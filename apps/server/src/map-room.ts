@@ -14,8 +14,8 @@ import { RateLimit } from "./rate";
 
 /** What each socket carries across hibernation. */
 interface Attachment {
+  /** The player (from their account, so one socket per player per room). */
   id: PlayerId;
-  userId: string;
   look: HeroLook | null;
   state: GhostState | null;
   card: GuestCard | null;
@@ -41,20 +41,24 @@ export class MapRoom extends DurableObject<Env> {
   }
 
   override async fetch(req: Request): Promise<Response> {
-    const userId = req.headers.get("X-User-Id");
+    const id = req.headers.get("X-Player");
     const channel = Number(req.headers.get("X-Channel"));
-    if (!userId || req.headers.get("Upgrade") !== "websocket")
+    if (!id || req.headers.get("Upgrade") !== "websocket")
       return new Response("bad request", { status: 400 });
 
     const { 0: client, 1: server } = new WebSocketPair();
     const others = this.ctx.getWebSockets();
     // One Hero per account per room: a second tab replaces the first.
     for (const ws of others) {
-      if (att(ws).userId !== userId) continue;
+      if (att(ws)?.id !== id) continue;
+      ws.serializeAttachment(null); // its close event then announces nothing
       ws.close(CLOSE_REPLACED, "connected elsewhere");
-      this.left(ws);
+      this.limits.delete(ws);
     }
-    const present = others.filter((ws) => att(ws).userId !== userId);
+    const present = others.flatMap((ws) => {
+      const a = att(ws);
+      return a && a.id !== id ? [a] : [];
+    });
     this.ctx.acceptWebSocket(server);
     if (present.length >= LIMITS.channelSize) {
       server.close(CLOSE_FULL, "channel full");
@@ -62,14 +66,13 @@ export class MapRoom extends DurableObject<Env> {
     }
 
     const me: Attachment = {
-      id: crypto.randomUUID().slice(0, 8),
-      userId,
+      id,
       look: null,
       state: null,
       card: null,
     };
     server.serializeAttachment(me);
-    send(server, { t: "welcome", you: me.id, channel, players: present.map((ws) => player(att(ws))) });
+    send(server, { t: "welcome", you: me.id, channel, players: present.map(player) });
     this.broadcast({ t: "join", player: player(me) }, server);
     return new Response(null, { status: 101, webSocket: client });
   }
@@ -85,6 +88,7 @@ export class MapRoom extends DurableObject<Env> {
     const msg = parseClientMessage(raw);
     if (!msg) return send(ws, { t: "error", message: "bad message" });
     const me = att(ws);
+    if (!me) return;
     switch (msg.t) {
       case "state":
         me.state = msg.s;
@@ -121,7 +125,7 @@ export class MapRoom extends DurableObject<Env> {
 
   private left(ws: WebSocket) {
     this.limits.delete(ws);
-    const a = ws.deserializeAttachment() as Attachment | null;
+    const a = att(ws);
     if (a) this.broadcast({ t: "leave", id: a.id }, ws);
   }
 
@@ -133,7 +137,8 @@ export class MapRoom extends DurableObject<Env> {
   }
 }
 
-const att = (ws: WebSocket) => ws.deserializeAttachment() as Attachment;
+/** null for a socket that was replaced by the same player's new one. */
+const att = (ws: WebSocket) => ws.deserializeAttachment() as Attachment | null;
 const player = (a: Attachment): RoomPlayer => ({ id: a.id, look: a.look, state: a.state, card: a.card });
 function send(ws: WebSocket, msg: ServerMessage) {
   ws.send(JSON.stringify(msg));

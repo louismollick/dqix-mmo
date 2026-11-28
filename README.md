@@ -43,6 +43,7 @@ ROM and two saves standing in the Quester's Rest; see each script's header):
 cd apps/web
 bun e2e/ghosts.ts rom.nds a.sav b.sav     # each sees the other's Ghost walk, in its own look
 bun e2e/canvass.ts rom.nds a.sav b.sav    # each canvasses the other
+bun e2e/party.ts rom.nds a.sav b.sav      # A invites B, Party chat, a whisper
 ```
 
 They expect `bun run dev` on the default ports; with the site elsewhere, set

@@ -118,6 +118,6 @@ describe("Ghosts", () => {
     // the engine projected slot 0's nameplate
     for (const [w, v] of [1, 100, 300].entries()) table.setInt32((9 + w) * 4, v, true);
     const labels = g.tick(table, room(...far), null, at(0, 0), 16);
-    expect(labels).toEqual([{ x: 100, y: 300, name: "p0" }]);
+    expect(labels).toEqual([{ id: "p0", x: 100, y: 300, name: "p0" }]);
   });
 });

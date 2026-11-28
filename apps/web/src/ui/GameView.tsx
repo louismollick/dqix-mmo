@@ -6,13 +6,14 @@ import { Ghosts, ghostTable } from "../game/ghosts";
 import { readHero, readMap } from "../game/hero";
 import { trackKeys } from "../game/input";
 import { MapRoomClient } from "../net/map-room";
+import { SocialClient } from "../net/social";
 import { writeFile } from "../storage";
-import { Chat } from "./Chat";
+import { type Picked, Social } from "./Social";
 import { Screens } from "./screens";
 
 /**
- * The game, full window, with the MMO layer over it: who's on this Map and
- * Map chat. Each frame it reads the local Hero, keeps the Map room in sync and
+ * The game, full window, with the MMO layer over it (Social: who's on this
+ * Map, the Party, chat). Each frame it reads the local Hero, keeps the Map room in sync and
  * draws everyone else there as Ghosts.
  */
 export function GameView(props: {
@@ -23,6 +24,8 @@ export function GameView(props: {
 }) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const [room] = useState(() => new MapRoomClient(props.token));
+  const [social] = useState(() => new SocialClient(props.token));
+  const [picked, pick] = useState<Picked | null>(null);
   const view = useSyncExternalStore(
     (fn) => room.subscribe(fn),
     () => room.current,
@@ -33,6 +36,7 @@ export function GameView(props: {
     const el = canvas.current;
     if (!el) return;
     const screens = new Screens(el);
+    screens.onPlate = (id, at) => pick({ id, at });
     const keys = trackKeys();
     let lookKey = "";
     let canvassing: Canvassing | null = null;
@@ -47,7 +51,7 @@ export function GameView(props: {
       ...(import.meta.env.DEV && { env: Object.fromEntries(new URLSearchParams(location.search).entries()) }),
       onSave: (save) => void writeFile("dqix.sav", save),
       onFrame(f) {
-        if (import.meta.env.DEV) Object.assign(window, { __dqix: { module: f.module, room } }); // for e2e scripts
+        if (import.meta.env.DEV) Object.assign(window, { __dqix: { module: f.module, room, social } }); // for e2e scripts
         room.setMap(readMap(f.module));
         const hero = readHero(f.module);
         if (hero) {
@@ -55,6 +59,8 @@ export function GameView(props: {
           if (key !== lookKey) {
             lookKey = key;
             room.sendLook(hero.look);
+            const { name, vocation, level } = hero.look;
+            social.sendHero({ name, vocation, level });
           }
           room.sendState(hero.state);
         }
@@ -73,27 +79,15 @@ export function GameView(props: {
       keys.dispose();
       screens.dispose();
       room.close();
+      social.close();
     };
   }, []);
 
-  const others = [...view.players.values()].filter((p) => p.id !== view.you);
   return (
     <div className="game">
       <canvas ref={canvas} />
       {error && <p className="error who">{error}</p>}
-      {view.map !== null && (
-        <div className="who">
-          <div className="dim">
-            Map {view.map} · ch {view.channel} · {view.status}
-          </div>
-          {others.map((p) => (
-            <div key={p.id}>
-              {p.look?.name ?? "..."} {p.look && <span className="dim">Lv {p.look.level}</span>}
-            </div>
-          ))}
-        </div>
-      )}
-      <Chat lines={view.chat} canSend={view.status === "open"} onSend={(t) => room.sendChat(t)} />
+      <Social room={room} view={view} social={social} picked={picked} pick={pick} />
     </div>
   );
 }

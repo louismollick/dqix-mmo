@@ -6,6 +6,8 @@
   --line: #333;
   --accent: #6cf;
   --bad: #f66;
+  --party: #7d7;
+  --whisper: #e8e;
   font:
     13px / 1.35 ui-sans-serif,
     system-ui,
@@ -108,9 +110,6 @@ input:focus {
   padding: 4px 8px;
   text-align: right;
 }
-.who .dim {
-  color: var(--dim);
-}
 
 .bar {
   width: 320px;
@@ -122,4 +121,58 @@ input:focus {
   height: 100%;
   background: var(--fg);
   transition: width 0.3s;
+}
+
+.party-panel {
+  position: absolute;
+  left: 8px;
+  top: 8px;
+  background: rgba(0, 0, 0, 0.6);
+  padding: 4px 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.card {
+  position: fixed;
+  z-index: 1;
+  min-width: 140px;
+  background: var(--bg);
+  border: 1px solid var(--line);
+  padding: 4px 8px;
+}
+.row {
+  display: flex;
+  gap: 4px;
+  align-items: baseline;
+  margin-top: 2px;
+}
+.party-panel button,
+.card button {
+  padding: 0 6px;
+}
+button.link {
+  border: 0;
+  padding: 0;
+  cursor: pointer;
+}
+button.link:hover {
+  text-decoration: underline;
+}
+button.kick {
+  margin-left: 6px;
+}
+.dim {
+  color: var(--dim);
+}
+.mate,
+.chat .party .name {
+  color: var(--party);
+}
+.chat li.notice {
+  color: var(--dim);
+}
+.chat li.whisper,
+.chat .whisper .name {
+  color: var(--whisper);
 }

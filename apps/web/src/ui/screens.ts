@@ -1,10 +1,12 @@
+import type { PlayerId } from "@dqix-mmo/protocol";
 import type { NameLabel } from "../game/ghosts";
 
 /**
  * Draws the game's two screens into one desktop view: the bottom screen
  * (DQIX's field, and the touch screen) as large as the window allows, where
  * the mouse acts as the stylus, and the top screen (the map) small in the
- * bottom-right corner. Ghosts' names go over whichever screen they are on.
+ * bottom-right corner. Ghosts' names go over whichever screen they are on;
+ * clicking one calls `onPlate` instead of touching the screen.
  *
  * This is the stopgap layout until the engine's single-screen mode (the
  * game's own windows moved over the field) runs in the browser.
@@ -17,11 +19,15 @@ export class Screens {
   private readonly px = new Uint32Array(this.img.data.buffer);
   private bottom = { x: 0, y: 0, w: 0, h: 0 };
   private pointer: { x: number; y: number } | null = null;
+  /** Where the nameplates were drawn last frame (canvas pixels). */
+  private plates: Array<{ id: PlayerId; x: number; y: number; w: number; h: number }> = [];
   private readonly onDown: (e: PointerEvent) => void;
   private readonly onUp: () => void;
 
   /** Where the stylus is on the bottom screen (DS pixels), or null. */
   touch: { x: number; y: number } | null = null;
+  /** A click on a Ghost's nameplate (at that point of the page). */
+  onPlate: ((id: PlayerId, at: { x: number; y: number }) => void) | null = null;
 
   constructor(private readonly canvas: HTMLCanvasElement) {
     const ctx = canvas.getContext("2d");
@@ -32,8 +38,13 @@ export class Screens {
     this.ctx = ctx;
     this.srcCtx = srcCtx;
     this.onDown = (e) => {
+      const at = { x: e.offsetX * devicePixelRatio, y: e.offsetY * devicePixelRatio };
+      const plate = this.plates.find(
+        (r) => at.x >= r.x && at.x < r.x + r.w && at.y >= r.y && at.y < r.y + r.h,
+      );
+      if (plate && this.onPlate) return this.onPlate(plate.id, { x: e.clientX, y: e.clientY });
       canvas.setPointerCapture(e.pointerId);
-      this.pointer = { x: e.offsetX * devicePixelRatio, y: e.offsetY * devicePixelRatio };
+      this.pointer = at;
       canvas.onpointermove = (m) => {
         this.pointer = { x: m.offsetX * devicePixelRatio, y: m.offsetY * devicePixelRatio };
       };
@@ -84,6 +95,7 @@ export class Screens {
     ctx.strokeStyle = "#000";
     ctx.fillStyle = "#fff";
     ctx.lineJoin = "round";
+    this.plates = [];
     for (const l of labels) {
       if (l.x < 0 || l.x >= 256 || l.y < 0 || l.y >= 384 || l.y % 192 < 8) continue; // off its screen
       const r = l.y >= 192 ? big : small;
@@ -94,6 +106,9 @@ export class Screens {
       const y = r.y + (l.y % 192) * k;
       ctx.strokeText(l.name, x, y);
       ctx.fillText(l.name, x, y);
+      const size = Number.parseInt(ctx.font, 10);
+      const w = ctx.measureText(l.name).width + 8;
+      this.plates.push({ id: l.id, x: x - w / 2, y: y - size - 4, w, h: size + 6 });
     }
 
     const p = this.pointer;
