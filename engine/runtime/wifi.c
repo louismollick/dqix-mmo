@@ -92,6 +92,12 @@ static uint32_t g_cycle_acc;                     /* bus cycles not yet turned in
 static int g_log = -1;
 #define WLOG(...) do { if (g_log < 0) g_log = getenv("DQIX_WIFILOG") != NULL; if (g_log) fprintf(stderr, __VA_ARGS__); } while (0)
 
+/* DQIX_AIRLOG=from,to: trace this console's radio between those frames (debugging) */
+static int alog_on(void) {
+    static long long lo = -2, hi; if (lo == -2) { const char* e = getenv("DQIX_AIRLOG"); lo = -1; if (e) sscanf(e, "%lld,%lld", &lo, &hi); }
+    return lo >= 0 && (long long)g_frame >= lo && (long long)g_frame <= hi;
+}
+#define ALOG(fmt, ...) do { if (alog_on()) fprintf(stderr, "air c%d f%llu t%llu " fmt "\n", air_index(), (unsigned long long)g_frame, (unsigned long long)g_tick, __VA_ARGS__); } while (0)
 static int mac_eq(const uint8_t* a, const uint8_t* b) { return !memcmp(a, b, 6); }
 static int mac_bcast(const uint8_t* a) { static const uint8_t f[6] = { 255, 255, 255, 255, 255, 255 }; return !memcmp(a, f, 6); }
 
@@ -294,6 +300,8 @@ static void air_out(const uint8_t* frame, int len, int kind, uint32_t cmd_id, in
     if (!air_active()) return;
     WLOG("wifi: tick %llu send %s ch %d fc %04x len %d to %02x:%02x:%02x:%02x:%02x:%02x\n", (unsigned long long)g_tick, kind == AIR_REPLY ? "reply" : "frame",
          frame[9], frame[12] | frame[13] << 8, len, frame[16], frame[17], frame[18], frame[19], frame[20], frame[21]);
+    ALOG("tx %s ch %d fc %04x len %d aid %d to %02x:%02x:%02x:%02x:%02x:%02x from %02x bssid %02x%s", kind == AIR_REPLY ? "reply" : "frame", frame[9], frame[12] | frame[13] << 8, len, IOPORT(W_AIDLow),
+         frame[16], frame[17], frame[18], frame[19], frame[20], frame[21], frame[27], frame[33], cmd_id && kind == AIR_FRAME ? " CMD" : "");
     air_send(g_tick + (uint64_t)ticks_for(preamble_us), kind, IOPORT(W_AIDLow), cmd_id, frame, len);
 }
 
@@ -420,6 +428,7 @@ static void send_mp_reply(uint16_t clienttime, uint16_t clientmask) {
         uint32_t dur = (uint32_t)preamble_len(s->rate) + s->length * 4u;
         if (dur > clienttime) s->valid = 0;                       /* too long for the reply window: not sent */
     }
+    ALOG("reply: %s", s->valid ? "data" : "empty");
     if (s->valid) { s->phase = 0; s->sent = 1; tx_send_frame(s, 5); }
     else { s->phase = 10; s->sent = 1; send_mp_default_reply(); }
     int clientnum = 0;
@@ -524,6 +533,7 @@ static int process_tx(TXSlot* s, int num) {
         IOPORT(W_RXTXAddr) = 0xFC0;
         s->phase_time = 32 * (s->rate == 2 ? 4 : 8);
         for (int i = 1; i < 16; i++) if (g_mp_client_fail & (1 << i)) IOPORT8(W_CMDStat0 + i)++;
+        if (g_mp_client_fail) ALOG("cmd: no reply from %04x", g_mp_client_fail);
         send_mp_ack((uint16_t)((g_cmd_counter + 9) / 10), g_mp_client_fail);
         s->phase = 3;
         return 0;
@@ -560,8 +570,25 @@ static void inc_rx_addr(uint16_t* a, int inc) {
     }
 }
 
+/* Room in the RX ring for a frame of `len` bytes: its 12-byte header, the
+ * frame, and the padding to 4 bytes must all fit before the read cursor, and
+ * the write cursor must stay behind it (equal cursors mean "empty" to the
+ * firmware). Checking only while the frame is written (as melonDS does)
+ * misses a frame that ends exactly at the read cursor: the next frame then
+ * overwrites what the firmware has not read yet, and its RX parser runs off
+ * into garbage (seen in the Guests still there after one of 3-4 went home,
+ * when their rings filled up: see finish_rx). */
+static int rx_fits(uint16_t len) {
+    uint32_t begin = IOPORT(W_RXBufBegin) & 0x1FFE, end = IOPORT(W_RXBufEnd) & 0x1FFE;
+    uint32_t wr = (uint32_t)IOPORT(W_RXBufWriteCursor) << 1, rd = (uint32_t)IOPORT(W_RXBufReadCursor) << 1;
+    if (end <= begin || rd < begin || rd >= end || wr < begin || wr >= end) return 1;   /* not a ring we can reason about */
+    uint32_t free = rd > wr ? rd - wr : end - begin - (wr - rd);
+    return 12u + ((len + 3u) & ~3u) < free;
+}
+
 static void start_rx(void) {
     uint16_t len = (uint16_t)(g_rxbuf[8] | g_rxbuf[9] << 8), rate = (uint16_t)(g_rxbuf[6] | g_rxbuf[7] << 8);
+    if (!rx_fits(len)) { ALOG("rx full: dropped a frame of %d bytes", len); return; }
     g_rx_time = len;
     if (rate == 0x14) { g_rx_time *= 4; g_rx_halfword_mask = 0x7 & TIME_CHECK_MASK; }
     else { g_rx_time *= 8; g_rx_halfword_mask = 0xF & TIME_CHECK_MASK; }
@@ -613,7 +640,21 @@ static void finish_rx(void) {
         if ((fc & (1 << 11)) && !(filt & 1)) return;
         /* MP frames: the hardware looks at these addresses */
         if (mac_eq(&g_rxbuf[12 + 16], MP_REPLY_MAC)) flags |= (fc & 0xF0) == 0x50 ? 0x000F : 0x000E;
-        else if (mac_eq(&g_rxbuf[12 + 4], MP_CMD_MAC)) { if (seqno == g_mp_last_seqno) cmd_dupe = 1; g_mp_last_seqno = seqno; flags |= 0x000C; }
+        else if (mac_eq(&g_rxbuf[12 + 4], MP_CMD_MAC)) {
+            if (seqno == g_mp_last_seqno) cmd_dupe = 1;
+            g_mp_last_seqno = seqno;
+            flags |= 0x000C;
+            uint16_t mask = (uint16_t)(g_rxbuf[0xC + 26] | g_rxbuf[0xC + 27] << 8);
+            /* A CMD that doesn't poll this client (the Host retrying the
+             * clients that didn't answer) isn't stored. The firmware still
+             * sees it go by (it reads the frame as it comes in), but only
+             * drains its RX ring after exchanges it took part in: stored,
+             * these filled the ring of every Guest still there whenever the
+             * Host retried one that had gone home. Real DSes would then lose
+             * their link on any lost reply, so the hardware can't be storing
+             * them (GBATEK doesn't say). */
+            if (IOPORT(W_AIDLow) && (flags & 0x8000) && !(mask & (1 << IOPORT(W_AIDLow)))) return;
+        }
         else if (mac_eq(&g_rxbuf[12 + 4], MP_ACK_MAC)) flags |= 0x000D;
         else flags |= 0x0008;
         switch ((fc >> 4) & 0xF) {
@@ -635,6 +676,7 @@ static void finish_rx(void) {
         break;
     }
     }
+    ALOG("rx fc %04x flags %04x to %02x:%02x from %02x bssid-ok %d%s", fc, flags, dst[0], dst[5], g_rxbuf[12 + 15], !!(flags & 0x8000), cmd_dupe ? " dupe" : "");
     if (!cmd_dupe) {
         uint16_t h = (uint16_t)(IOPORT(W_RXBufWriteCursor) << 1);
         RAM16(h) = flags; inc_rx_addr(&h, 2);
@@ -781,6 +823,7 @@ static void us_tick(void) {
             g_rxbuf_ptr += 2;
             if (g_rx_time <= 0) finish_rx();
             else if (a == (uint16_t)(IOPORT(W_RXBufReadCursor) << 1)) {      /* RX buffer full: drop the frame */
+                ALOG("rx full: drop at %04x (write cursor %04x, read cursor %04x, tx %d)", a, IOPORT(W_RXBufWriteCursor) << 1, IOPORT(W_RXBufReadCursor) << 1, g_tx_cur);
                 g_rx_time = 0;
                 set_status(1);
                 if (g_tx_cur < 0) { g_com &= ~1u; g_rx_counter = 0; }
@@ -811,6 +854,7 @@ static void change_channel(void) {
     g_channel = 0;
     for (int i = 0; i < 14; i++) if (v1 == g_rf_chan_data[i][0] && v2 == g_rf_chan_data[i][1]) { g_channel = i + 1; break; }
     WLOG("wifi: channel %d\n", g_channel);
+    ALOG("channel %d", g_channel);
 }
 static void rf_transfer_type3(void) {
     uint32_t id = (IOPORT(W_RFData1) >> 8) & 0x3F, cmd = IOPORT(W_RFData2) & 0xF;
@@ -837,6 +881,7 @@ static void update_power_on(void) {
     if (on == g_power_on) return;
     g_power_on = on;
     WLOG("wifi: %s\n", on ? "on" : "off");
+    ALOG("power %d", on);
 }
 
 /* POWCNT2 bit 1 */
@@ -962,7 +1007,7 @@ void wifi_write16(uint32_t addr, uint16_t val) {
     case W_IE: { uint16_t old = IOPORT(W_IF) & IOPORT(W_IE); IOPORT(W_IE) = val; check_irq(old); return; }
     case W_IF: IOPORT(W_IF) &= (uint16_t)~val; return;
     case W_IFSet: { uint16_t old = IOPORT(W_IF) & IOPORT(W_IE); IOPORT(W_IF) |= val & 0xFBFF; check_irq(old); return; }
-    case W_AIDLow: IOPORT(W_AIDLow) = val & 0xF; return;
+    case W_AIDLow: if ((val & 0xF) != IOPORT(W_AIDLow)) ALOG("aid %d", val & 0xF); IOPORT(W_AIDLow) = val & 0xF; return;
     case W_AIDFull: IOPORT(W_AIDFull) = val & 0x7FF; return;
     case W_PowerUS: IOPORT(W_PowerUS) = val & 3; update_power_on(); return;
     case W_PowerTX:

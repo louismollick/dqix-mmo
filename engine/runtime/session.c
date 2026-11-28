@@ -685,6 +685,7 @@ static int host_console(int k) {
     if (getenv("DQIX_VISIT_BOT")) snprintf(h->envbuf[e++], 300, "DQIX_VISIT_BOT=%.200s", getenv("DQIX_VISIT_BOT"));
     if (getenv("DQIX_VISIT_LEAVE")) snprintf(h->envbuf[e++], 300, "DQIX_VISIT_LEAVE=%.40s", getenv("DQIX_VISIT_LEAVE"));
     if (getenv("DQIX_BOTLOG")) snprintf(h->envbuf[e++], 300, "DQIX_BOTLOG=%.20s", getenv("DQIX_BOTLOG"));
+    if (getenv("DQIX_AIRLOG")) snprintf(h->envbuf[e++], 300, "DQIX_AIRLOG=%.40s", getenv("DQIX_AIRLOG"));
     if (getenv("DQIX_HIDDEN_DUMP") && getenv("DQIX_DUMP_AT")) {            /* tests: the hidden screens too */
         snprintf(h->envbuf[e++], 300, "DQIX_DUMP=%s%d,1", getenv("DQIX_HIDDEN_DUMP"), k + 1);
         snprintf(h->envbuf[e++], 300, "DQIX_DUMP_AT=%.280s", getenv("DQIX_DUMP_AT"));
