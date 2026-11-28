@@ -25,7 +25,7 @@ WEB_PORTABLE="-fsigned-char -ffp-contract=off"
 # NET_LIBS/SYS_LIBS: no host libraries in the browser.
 WEB_MAKE=(CC=emcc FRONTEND=none TLS=0 OBJ=build/obj-web CFLAGS="$WEB_CFLAGS" PORTABLE="$WEB_PORTABLE" NET_LIBS= SYS_LIBS=)
 # Link: -O1 runs wasm-ld only (no wasm-opt), which is all the browser's LLD does.
-WEB_LDFLAGS="-O1 -sJSPI -sJSPI_EXPORTS=main,coro_jspi_entry -sMODULARIZE -sEXPORT_ES6 -sENVIRONMENT=web \
+WEB_LDFLAGS="-O1 -sJSPI -sJSPI_EXPORTS=main,coro_jspi_entry -sMODULARIZE -sEXPORT_ES6 -sENVIRONMENT=web,worker \
   -sALLOW_MEMORY_GROWTH -sSTACK_SIZE=4MB -sINVOKE_RUN=0 -sEXIT_RUNTIME=0 -sFORCE_FILESYSTEM \
   -sEXPORTED_FUNCTIONS=_main,_coro_jspi_entry,_dqix_screen,_dqix_frame,_dqix_keys,_dqix_set_touch,_dqix_ram,_dqix_canvass_card,_dqix_canvass_inject,_dqix_in_questers_rest,_dqix_player_id,_malloc,_free \
   -sEXPORTED_RUNTIME_METHODS=FS,ENV,HEAPU8,HEAPU16,HEAPU32,callMain"

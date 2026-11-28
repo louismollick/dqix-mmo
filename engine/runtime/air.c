@@ -4,6 +4,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <stddef.h>
 #include "air.h"
 #include "nds.h"
 
@@ -26,7 +27,7 @@ typedef struct {
     volatile uint64_t count;                      /* frames written */
     volatile uint64_t read;                       /* the console's own position (writers don't overtake it by INRING) */
     uint8_t pad[48];
-    uint32_t v[INRING];
+    volatile uint32_t v[INRING];
 } AirInput;
 
 typedef struct {
@@ -37,7 +38,7 @@ typedef struct {
 } AirConsole;
 
 typedef struct {
-    uint32_t magic, count;
+    volatile uint32_t magic, count;
     uint8_t pad0[56];
     AirConsole con[AIR_MAX];
     volatile uint64_t wr[AIR_MAX];                /* frames written by each sender */
@@ -62,8 +63,64 @@ static uint64_t g_qseq[LOCAL];
 static int g_qn;
 static uint64_t g_pulled_seq;
 
-static uint64_t ld(volatile uint64_t* p) { return __atomic_load_n(p, __ATOMIC_ACQUIRE); }
+/* Every access to the shared air goes through these. Natively the air is
+ * mapped into this process. In the browser each console is its own wasm
+ * instance in its own Worker, so the air can't be in any one console's
+ * memory: it is a SharedArrayBuffer the page hands every Worker (Module.air),
+ * reached through small JS imports. g_air is then only the base the field
+ * offsets are taken from, an address no wasm memory reaches (a stray direct
+ * access traps instead of silently reading this console's own memory). */
+#ifdef __EMSCRIPTEN__
+#include <emscripten.h>
+#define AIR_BASE ((uintptr_t)0xC0000000u)
+static inline uint32_t air_off(const volatile void* p) { return (uint32_t)((uintptr_t)p - AIR_BASE); }
+/* Waiting (relax) parks on the bell; every store rings it, and wakes
+ * sleepers only if there are any (Module.airI32[0] counts them, [1] is the bell). */
+EM_JS(int, air_js_attach, (uint32_t size), {
+    const a = Module.air;
+    if (!a || a.byteLength < size + 64) return 0;
+    Module.airU8 = new Uint8Array(a, 64); Module.airI32 = new Int32Array(a, 0, 16);
+    Module.airI32x = new Int32Array(a, 64); Module.airI64 = new BigUint64Array(a, 64);
+    Module.airRing = () => { const b = Module.airI32; Atomics.add(b, 1, 1); if (Atomics.load(b, 0)) Atomics.notify(b, 1); };
+    return 1;
+});
+EM_JS(uint64_t, air_js_ld64, (uint32_t off), { return Atomics.load(Module.airI64, off >> 3); });
+EM_JS(void, air_js_st64, (uint32_t off, uint64_t v), { Atomics.store(Module.airI64, off >> 3, v); Module.airRing(); });
+EM_JS(uint32_t, air_js_ld32, (uint32_t off), { return Atomics.load(Module.airI32x, off >> 2); });
+EM_JS(void, air_js_st32, (uint32_t off, uint32_t v), { Atomics.store(Module.airI32x, off >> 2, v); Module.airRing(); });
+EM_JS(void, air_js_get, (void* dst, uint32_t off, uint32_t n), { HEAPU8.set(Module.airU8.subarray(off, off + n), dst); });
+EM_JS(void, air_js_put, (uint32_t off, const void* src, uint32_t n), { Module.airU8.set(HEAPU8.subarray(src, src + n), off); });
+/* returns the bell; sleeps (up to ms) only while it still reads `seen` */
+EM_JS(int, air_js_bell_wait, (int seen, double ms), {
+    const b = Module.airI32;
+    Atomics.add(b, 0, 1);
+    if (Atomics.load(b, 1) === seen) Atomics.wait(b, 1, seen, ms);
+    Atomics.sub(b, 0, 1);
+    return Atomics.load(b, 1);
+});
+EM_JS(int, air_js_bell, (void), { return Atomics.load(Module.airI32, 1); });
+static uint64_t ld(const volatile uint64_t* p) { return air_js_ld64(air_off(p)); }
+static void st(volatile uint64_t* p, uint64_t v) { air_js_st64(air_off(p), v); }
+static uint32_t ld32(const volatile uint32_t* p) { return air_js_ld32(air_off(p)); }
+static void st32(volatile uint32_t* p, uint32_t v) { air_js_st32(air_off(p), v); }
+static void air_get(void* dst, const volatile void* src, size_t n) { air_js_get(dst, air_off(src), (uint32_t)n); }
+static void air_put(volatile void* dst, const void* src, size_t n) { air_js_put(air_off(dst), src, (uint32_t)n); }
+#else
+static uint64_t ld(const volatile uint64_t* p) { return __atomic_load_n(p, __ATOMIC_ACQUIRE); }
 static void st(volatile uint64_t* p, uint64_t v) { __atomic_store_n(p, v, __ATOMIC_RELEASE); }
+static uint32_t ld32(const volatile uint32_t* p) { return __atomic_load_n(p, __ATOMIC_ACQUIRE); }
+static void st32(volatile uint32_t* p, uint32_t v) { __atomic_store_n(p, v, __ATOMIC_RELEASE); }
+static void air_get(void* dst, const volatile void* src, size_t n) { memcpy(dst, (const void*)src, n); }
+static void air_put(volatile void* dst, const void* src, size_t n) { memcpy((void*)dst, src, n); }
+#endif
+#define FRAME_HEAD offsetof(AirFrame, data)
+/* a frame out of a ring: its header, then only the bytes it has */
+static void read_frame(AirFrame* out, const AirFrame* f) {
+    air_get(out, f, FRAME_HEAD);
+    if (out->len > AIR_FRAME_MAX) out->len = AIR_FRAME_MAX;
+    air_get(out->data, f->data, out->len);
+}
+static uint64_t frame_tick(const AirFrame* f) { return ld(&f->rx_tick); }
 
 static double now_ms(void) {
 #ifdef _WIN32
@@ -87,6 +144,15 @@ static inline void cpu_relax(void) {                            /* a spin-wait h
 static void relax(unsigned* spins) {
     if (rt_yield()) return;                                     /* one of several consoles on a thread: let the others run */
     ++*spins;
+#ifdef __EMSCRIPTEN__
+    /* a Worker may block: spin a little, then sleep until some console stores something */
+    static int seen;
+    if (*spins < 64) return;
+    int b = air_js_bell();
+    if (b != seen) { seen = b; return; }                         /* something changed since the last look: look again */
+    seen = air_js_bell_wait(seen, 5.0);
+    return;
+#endif
     if (*spins < 256) { cpu_relax(); return; }
     if (*spins == 256) g_wait_start = now_ms();
     if (now_ms() - g_wait_start < 2.0) {
@@ -139,7 +205,7 @@ void air_status(char* buf, size_t n) {
     for (int k = 0; k < g_n && o < n; k++)
         o += (size_t)snprintf(buf + o, n - o, "%sP%d tick %llu in %llu/%llu%s", k ? ", " : "", k + 1,
                               (unsigned long long)ld(&g_air->con[k].tick), (unsigned long long)ld(&g_air->in[k].read),
-                              (unsigned long long)ld(&g_air->in[k].count), g_air->con[k].gone ? " gone" : "");
+                              (unsigned long long)ld(&g_air->in[k].count), ld32(&g_air->con[k].gone) ? " gone" : "");
 }
 
 /* The radio was off up to this tick: frames that reached this console by then
@@ -158,9 +224,9 @@ static void drain_deaf(void) {
     if (!g_air) return;
     for (int k = 0; k < g_n; k++) {
         if (k == g_me) continue;
-        uint64_t r = g_air->rd[g_me][k];
-        while (r < ld(&g_air->wr[k]) && g_air->ring[k][r % RING].rx_tick <= g_deaf_until) r++;
-        if (r != g_air->rd[g_me][k]) st(&g_air->rd[g_me][k], r);
+        uint64_t r0 = ld(&g_air->rd[g_me][k]), r = r0;
+        while (r < ld(&g_air->wr[k]) && frame_tick(&g_air->ring[k][r % RING]) <= g_deaf_until) r++;
+        if (r != r0) st(&g_air->rd[g_me][k], r);
     }
 }
 
@@ -174,13 +240,13 @@ static void waiting(double* last) {
 }
 
 /* this console is switched off: nobody waits for it any more */
-static void air_leave(void) { if (g_air && g_me >= 0) g_air->con[g_me].gone = 1; }
+static void air_leave(void) { if (g_air && g_me >= 0) st32(&g_air->con[g_me].gone, 1); }
 void air_leave_now(void) { air_leave(); }
 /* how far all the consoles have got, together (a host sees whether anything moved) */
 uint64_t air_progress(void) {
     if (!g_air) return 0;
     uint64_t p = 0;
-    for (int k = 0; k < g_n; k++) p += ld(&g_air->con[k].tick) + ld(&g_air->in[k].count) * 1000003u + ld(&g_air->in[k].read) * 7919u + g_air->con[k].gone;
+    for (int k = 0; k < g_n; k++) p += ld(&g_air->con[k].tick) + ld(&g_air->in[k].count) * 1000003u + ld(&g_air->in[k].read) * 7919u + ld32(&g_air->con[k].gone);
     return p;
 }
 
@@ -188,7 +254,11 @@ int air_init(const char* name, int index, int count) {
     if (count < 1 || count > AIR_MAX || index < 0 || index >= count) return 0;
     size_t size = sizeof(AirShared);
     char nm[160];
-#ifdef _WIN32
+#ifdef __EMSCRIPTEN__
+    (void)nm;
+    if (!air_js_attach((uint32_t)size)) { LOG_WARN("air: the page gave no SharedArrayBuffer of %u bytes (Module.air)\n", (unsigned)size + 64); return 0; }
+    g_air = (AirShared*)AIR_BASE;
+#elif defined(_WIN32)
     snprintf(nm, sizeof nm, "Local\\dqix-air-%s", name);
     HANDLE h = CreateFileMappingA(INVALID_HANDLE_VALUE, NULL, PAGE_READWRITE, 0, (DWORD)size, nm);
     if (!h) { LOG_WARN("air: cannot create shared memory %s\n", nm); return 0; }
@@ -204,9 +274,9 @@ int air_init(const char* name, int index, int count) {
     g_air = p == MAP_FAILED ? NULL : (AirShared*)p;
 #endif
     if (!g_air) return 0;
-    if (g_air->magic != AIR_MAGIC) { g_air->count = (uint32_t)count; g_air->magic = AIR_MAGIC; }
+    if (ld32(&g_air->magic) != AIR_MAGIC) { st32(&g_air->count, (uint32_t)count); st32(&g_air->magic, AIR_MAGIC); }
     g_me = index; g_n = count;
-    g_air->con[g_me].attached = 1;
+    st32(&g_air->con[g_me].attached, 1);
 #ifdef _WIN32
     { HMODULE w = LoadLibraryA("winmm.dll");                    /* 1 ms sleeps instead of 15.6 ms */
       typedef unsigned (__stdcall *TBP)(unsigned); TBP tbp = w ? (TBP)(void*)GetProcAddress(w, "timeBeginPeriod") : NULL;
@@ -220,7 +290,7 @@ int air_init(const char* name, int index, int count) {
 int air_active(void) { return g_air != NULL; }
 int air_index(void) { return g_me; }
 int air_count(void) { return g_n; }
-void air_set_gone(int index) { if (g_air && index >= 0 && index < g_n) g_air->con[index].gone = 1; }
+void air_set_gone(int index) { if (g_air && index >= 0 && index < g_n) st32(&g_air->con[index].gone, 1); }
 
 void air_reach(uint64_t tick, int listening) {
     if (!g_air) return;
@@ -230,9 +300,9 @@ void air_reach(uint64_t tick, int listening) {
     for (int k = 0; k < g_n; k++) {
         if (k == g_me) continue;
         unsigned spins = 0; double last = 0;
-        if (g_air->con[k].gone || ld(&g_air->con[k].tick) >= need) continue;
+        if (ld(&g_air->con[k].tick) >= need || ld32(&g_air->con[k].gone)) continue;
         wait_begin(W_TICK, k, need);
-        while (!g_air->con[k].gone && ld(&g_air->con[k].tick) < need) { relax(&spins); waiting(&last); }
+        while (ld(&g_air->con[k].tick) < need && !ld32(&g_air->con[k].gone)) { relax(&spins); waiting(&last); }
         wait_end();
     }
 }
@@ -240,19 +310,21 @@ void air_reach(uint64_t tick, int listening) {
 void air_send(uint64_t rx_tick, int kind, int aid, uint32_t cmd_id, const uint8_t* data, int len) {
     if (!g_air || len <= 0) return;
     if (len > AIR_FRAME_MAX) len = AIR_FRAME_MAX;
-    uint64_t w = g_air->wr[g_me];
+    uint64_t w = ld(&g_air->wr[g_me]);
     /* ring full: wait until every receiver that is still around has taken the oldest */
     for (int k = 0; k < g_n; k++) {
         if (k == g_me) continue;
         unsigned spins = 0; double last = 0;
         wait_begin(W_RING, k, w);
-        while (!g_air->con[k].gone && w - ld(&g_air->rd[k][g_me]) >= RING) { relax(&spins); waiting(&last); }
+        while (w - ld(&g_air->rd[k][g_me]) >= RING && !ld32(&g_air->con[k].gone)) { relax(&spins); waiting(&last); }
         wait_end();
     }
-    AirFrame* f = &g_air->ring[g_me][w % RING];
-    f->rx_tick = rx_tick; f->cmd_id = cmd_id; f->kind = (uint8_t)kind; f->aid = (uint8_t)aid; f->from = (uint8_t)g_me;
-    f->len = (uint16_t)len;
-    memcpy(f->data, data, (size_t)len);
+    AirFrame* f = &g_air->ring[g_me][w % RING], h;
+    memset(&h, 0, FRAME_HEAD);
+    h.rx_tick = rx_tick; h.cmd_id = cmd_id; h.kind = (uint8_t)kind; h.aid = (uint8_t)aid; h.from = (uint8_t)g_me;
+    h.len = (uint16_t)len;
+    air_put(f, &h, FRAME_HEAD);
+    air_put(f->data, data, (size_t)len);
     st(&g_air->wr[g_me], w + 1);
 }
 
@@ -263,19 +335,20 @@ static void pull(uint64_t now) {
         int best = -1; uint64_t bt = 0;
         for (int k = 0; k < g_n; k++) {
             if (k == g_me) continue;
-            uint64_t r = g_air->rd[g_me][k];
+            uint64_t r = ld(&g_air->rd[g_me][k]);
             if (r >= ld(&g_air->wr[k])) continue;
-            const AirFrame* f = &g_air->ring[k][r % RING];
-            if (f->rx_tick <= g_deaf_until) { st(&g_air->rd[g_me][k], r + 1); k--; continue; }   /* sent while we were deaf */
-            if (f->rx_tick > now) continue;
-            if (best < 0 || f->rx_tick < bt) { best = k; bt = f->rx_tick; }
+            uint64_t t = frame_tick(&g_air->ring[k][r % RING]);
+            if (t <= g_deaf_until) { st(&g_air->rd[g_me][k], r + 1); k--; continue; }   /* sent while we were deaf */
+            if (t > now) continue;
+            if (best < 0 || t < bt) { best = k; bt = t; }
         }
         if (best < 0) return;
-        uint64_t r = g_air->rd[g_me][best];
+        uint64_t r = ld(&g_air->rd[g_me][best]);
         const AirFrame* f = &g_air->ring[best][r % RING];
-        if (f->kind == AIR_REPLY && (int)(f->cmd_id >> 28) != g_me) { st(&g_air->rd[g_me][best], r + 1); continue; }   /* a reply to another host */
+        AirFrame h; air_get(&h, f, FRAME_HEAD);
+        if (h.kind == AIR_REPLY && (int)(h.cmd_id >> 28) != g_me) { st(&g_air->rd[g_me][best], r + 1); continue; }   /* a reply to another host */
         if (g_qn == LOCAL) { memmove(&g_q[0], &g_q[1], sizeof(AirFrame) * (LOCAL - 1)); memmove(&g_qseq[0], &g_qseq[1], 8 * (LOCAL - 1)); g_qn--; }
-        g_q[g_qn] = g_air->ring[best][r % RING];
+        read_frame(&g_q[g_qn], f);
         g_qseq[g_qn++] = g_pulled_seq++;
         st(&g_air->rd[g_me][best], r + 1);
     }
@@ -333,14 +406,14 @@ void air_init_from_env(void) {
 void air_input_put(int k, uint64_t frame, uint32_t v) {
     if (!g_air || k < 0 || k >= g_n) return;
     AirInput* in = &g_air->in[k];
-    uint64_t c = in->count;
+    uint64_t c = ld(&in->count);
     if (frame < c) return;                                    /* already there */
     while (c <= frame) {
         unsigned spins = 0; double last = 0;
         wait_begin(W_INRING, k, c);
-        while (c - ld(&in->read) >= INRING && !g_air->con[k].gone) { relax(&spins); waiting(&last); }
+        while (c - ld(&in->read) >= INRING && !ld32(&g_air->con[k].gone)) { relax(&spins); waiting(&last); }
         wait_end();
-        in->v[c % INRING] = c == frame ? v : 0;
+        st32(&in->v[c % INRING], c == frame ? v : 0);
         c++;
         st(&in->count, c);
     }
@@ -351,7 +424,7 @@ int air_input_peek(int k, uint64_t frame, uint32_t* v) {
     AirInput* in = &g_air->in[k];
     uint64_t c = ld(&in->count);
     if (frame >= c || c - frame > INRING) return 0;
-    *v = in->v[frame % INRING];
+    *v = ld32(&in->v[frame % INRING]);
     return 1;
 }
 uint32_t air_input_get(int k, uint64_t frame) {
@@ -360,7 +433,7 @@ uint32_t air_input_get(int k, uint64_t frame) {
     wait_begin(W_INPUT, k, frame);
     while (ld(&in->count) <= frame) { relax(&spins); waiting(&last); }
     wait_end();
-    uint32_t v = in->v[frame % INRING];
+    uint32_t v = ld32(&in->v[frame % INRING]);
     if (k == g_me) st(&in->read, frame);
     return v;
 }
@@ -369,12 +442,12 @@ uint32_t air_input_get(int k, uint64_t frame) {
 void air_hash_put(int k, uint64_t frame, uint64_t h) {
     if (!g_air || k < 0 || k >= g_n) return;
     int i = (int)((frame / 60) % HASHN);
-    g_air->hash[k][i] = h;
+    st(&g_air->hash[k][i], h);
     st(&g_air->hash_frame[k][i], frame + 1);
 }
 int air_hash_get(int k, uint64_t frame, uint64_t* h) {
     if (!g_air || k < 0 || k >= g_n) return 0;
     for (int i = 0; i < HASHN; i++)
-        if (ld(&g_air->hash_frame[k][i]) == frame + 1) { *h = g_air->hash[k][i]; return 1; }
+        if (ld(&g_air->hash_frame[k][i]) == frame + 1) { *h = ld(&g_air->hash[k][i]); return 1; }
     return 0;
 }
