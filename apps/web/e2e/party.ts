@@ -26,6 +26,12 @@ import { keptSave, openPlayer, playTime, sleep } from "./player";
 const [rom, saveA, saveB] = process.argv.slice(2);
 if (!rom || !saveA || !saveB) throw new Error("usage: bun e2e/party.ts <rom.nds> <a.sav> <b.sav>");
 
+/** The page is back on its Home World page (the Visit's page went home). */
+const atHome = (page: Page) => !new URL(page.url()).searchParams.has("visit");
+const same = (x: Uint8Array, y: Uint8Array) => x.length === y.length && x.every((v, i) => v === y[i]);
+/** The Party's grace for a member who is away (SOCIAL_LIMITS.graceMs): the Visit lasts longer. */
+const GRACE_MS = 60_000;
+
 type Probe = {
   /** The other player's Hero name, from the Map room. */
   other: string | null;
@@ -276,12 +282,6 @@ function visitProbe(page: Page): Promise<VisitProbe | null> {
     })
     .catch(() => null); // navigating
 }
-
-/** The page is back on its Home World page (the Visit's page went home). */
-const atHome = (page: Page) => !new URL(page.url()).searchParams.has("visit");
-const same = (x: Uint8Array, y: Uint8Array) => x.length === y.length && x.every((v, i) => v === y[i]);
-/** The Party's grace for a member who is away (SOCIAL_LIMITS.graceMs): the Visit lasts longer. */
-const GRACE_MS = 60_000;
 
 /** Both tabs into the Leader's Visit, longer than the Party's grace, End Visit, and both saves checked. */
 async function partyVisit(a: Page, b: Page, before: readonly [Uint8Array, Uint8Array]) {
