@@ -3,7 +3,7 @@ import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import type { GameBuild } from "../game/build";
 import { writeFile } from "../storage";
 import { Screens } from "../ui/screens";
-import { BotPhase, endingText, startingText } from "./bot";
+import { endingText, startingText } from "./bot";
 import { setActiveVisit } from "./launch";
 import { VisitRoomClient } from "./room";
 import { DS_FPS, VisitRunner } from "./runner";
@@ -58,6 +58,8 @@ export function VisitView(props: {
   const [error, setError] = useState<string | null>(null);
   /** The loading screen's line (starting or ending the Visit), or null while playing. */
   const [screen, setScreen] = useState<string | null>(null);
+  /** Why the Visit ended without this player's save (what they earned there is lost), or null. */
+  const [lost, setLost] = useState<string | null>(null);
   const [runner, setRunner] = useState<VisitRunner | null>(null);
 
   useEffect(() => {
@@ -84,20 +86,19 @@ export function VisitView(props: {
           setScreen(ending ? endingText(names, bots, start.you) : startingText(names, bots, start.you));
         },
         onEnded: () => {
-          const bots = runner?.stats.bots ?? [];
-          const unsaved = bots.flatMap((b, k) =>
-            b.phase === BotPhase.home ? [] : [start.players[k]?.name ?? "?"],
-          );
-          setScreen(unsaved.length ? `Visit over (not saved: ${unsaved.join(", ")})` : "Visit over");
           room.close();
           runner?.stop();
-          props.onExit?.();
+          if (!params.bot || runner?.home) {
+            setScreen("Visit over");
+            props.onExit?.();
+          } else setLost("your game didn't get home to save in time");
         },
         onLog: (k, line) => console.log(`console ${k}: ${line}`),
         onError: (message) => {
           setError(message);
           room.close();
           runner?.stop();
+          if (started()) setLost(message);
         },
       });
       setRunner(runner);
@@ -105,7 +106,13 @@ export function VisitView(props: {
       if (import.meta.env.DEV) Object.assign(window, { __visit: { runner, room } }); // for e2e scripts
     };
     // Another PC closing at the end is the end, once this player is home and saved.
-    room.onEnd = () => (runner?.home ? runner.ended() : runner?.stop());
+    room.onEnd = (reason) => {
+      if (runner?.home) return runner.ended();
+      runner?.stop();
+      if (started()) setLost(reason);
+    };
+    /** The players had the buttons: something was earned that only a save at home keeps. */
+    const started = () => params.bot && runner?.stats.readyAt != null;
     room.connect();
     return () => {
       runner?.stop();
@@ -136,6 +143,21 @@ export function VisitView(props: {
     if (everyone && view.status === "lobby") start();
   }, [everyone, view.status]);
 
+  if (lost)
+    return (
+      <div className="center">
+        <div className="stack">
+          <p className="error">Not saved: {lost}.</p>
+          <p>
+            What you earned on this Visit is lost. Your game goes back to your save from the start of the
+            Visit.
+          </p>
+          <button type="button" onClick={props.onExit}>
+            Back to your world
+          </button>
+        </div>
+      </div>
+    );
   return (
     <div className="game">
       <canvas ref={canvas} />
