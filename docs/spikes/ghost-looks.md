@@ -27,32 +27,32 @@ The spike (in `runtime/ghost.c`) does this once the Hero is free to walk:
 
 ### Functions and addresses (USA)
 
-| What | Where |
-|---|---|
-| Spawn a character on the field | `func_ov017_0218f064(field, index, kind, build, [sp])` (wrapped as `spawn`) |
-| Free slot from the pool of 4 (`field+0x12c8`, 0x5ec each, index s16 at +0, < 0 free) | `func_ov017_021a11b4` |
-| Slot's model heap / texture arena | SafeAllocator `field+0x38+(slot+1)*0x14`, TextureArena `field+0x2cc+(slot+1)*0x70` |
-| Follower GameObject constructor (0x2d4) | `func_02054664` |
-| Record for an index (index must be < 4) / free record | `func_020108f0` / `func_02010954`; 4 records at GameState+0x474, 0x964 each, id at +0x568 |
-| Set an object's record | `func_02053c4c(obj, rec)` (`+0x150`, `+0x130/134/138`) |
-| Look list from the record | `func_02072afc(index, ids[11], items[11])` |
-| Queue/force a model build | `func_ov017_0218f5a4(field, index, 0, 0, [sp] force)`; jobs at `field+0x373c`, 12 x 0x48 |
-| Draw one character, body and parts | `func_ov017_0218eafc(field, index)` |
-| Field pointer (QR and Observatory) | `0x022a6c28` |
-| Lounge guest path | kind 0x4000: record from field globals +0x1840+0xb58, own heap `field+0x1dc`, arena 21 |
+| What                                                                                 | Where                                                                                     |
+| ------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------- |
+| Spawn a character on the field                                                       | `func_ov017_0218f064(field, index, kind, build, [sp])` (wrapped as `spawn`)               |
+| Free slot from the pool of 4 (`field+0x12c8`, 0x5ec each, index s16 at +0, < 0 free) | `func_ov017_021a11b4`                                                                     |
+| Slot's model heap / texture arena                                                    | SafeAllocator `field+0x38+(slot+1)*0x14`, TextureArena `field+0x2cc+(slot+1)*0x70`        |
+| Follower GameObject constructor (0x2d4)                                              | `func_02054664`                                                                           |
+| Record for an index (index must be < 4) / free record                                | `func_020108f0` / `func_02010954`; 4 records at GameState+0x474, 0x964 each, id at +0x568 |
+| Set an object's record                                                               | `func_02053c4c(obj, rec)` (`+0x150`, `+0x130/134/138`)                                    |
+| Look list from the record                                                            | `func_02072afc(index, ids[11], items[11])`                                                |
+| Queue/force a model build                                                            | `func_ov017_0218f5a4(field, index, 0, 0, [sp] force)`; jobs at `field+0x373c`, 12 x 0x48  |
+| Draw one character, body and parts                                                   | `func_ov017_0218eafc(field, index)`                                                       |
+| Field pointer (QR and Observatory)                                                   | `0x022a6c28`                                                                              |
+| Lounge guest path                                                                    | kind 0x4000: record from field globals +0x1840+0xb58, own heap `field+0x1dc`, arena 21    |
 
 ## Limits and costs
 
 Measured per character (the same for the Hero, followers and Ghosts):
 
-| Resource | Reserved per slot | Used by one character |
-|---|---|---|
-| Texture VRAM | 16 KB (0x4000) | ~11.6 KB (0x2e40) |
-| Palette VRAM | 1.5 KB (0x600) | ~0.6 KB |
-| Main RAM (model heap, incl. 3 KB object heap) | ~70 KB | (not measured) |
-| Object table | 1 + 12 entries | |
-| ARM9 draw | | ~110k cycles, same as a Hero-look Ghost |
-| Polygons | | 120-180 |
+| Resource                                      | Reserved per slot | Used by one character                   |
+| --------------------------------------------- | ----------------- | --------------------------------------- |
+| Texture VRAM                                  | 16 KB (0x4000)    | ~11.6 KB (0x2e40)                       |
+| Palette VRAM                                  | 1.5 KB (0x600)    | ~0.6 KB                                 |
+| Main RAM (model heap, incl. 3 KB object heap) | ~70 KB            | (not measured)                          |
+| Object table                                  | 1 + 12 entries    |                                         |
+| ARM9 draw                                     |                   | ~110k cycles, same as a Hero-look Ghost |
+| Polygons                                      |                   | 120-180                                 |
 
 Ghosts in free slots cost **nothing extra**: the field reserved that memory anyway.
 
@@ -118,11 +118,11 @@ Research tools in `tools/`: `da.py` disassembles a function by address with deco
 
 One developer, networking excluded. This is on top of the Ghosts reader and draw policy (1-1.5 weeks, previous spike).
 
-| Piece | Estimate |
-|---|---|
-| Lifecycle: spawn during map load, re-spawn after `SwitchZone`, wait on the field's build jobs instead of a timer, rebuild on look change (forced `0218f5a4`), hide in battles and cutscenes | ~1 week |
-| Local party of 2-4: hide or despawn the local followers on shared maps and restore them after (RE of follower teardown) | ~1 week, moderate RE risk |
-| More Ghosts than free slots: nearest-K level of detail, slot rotation, fallback to a built look | 3-5 days |
-| Safety: validate network look records (wrong-kind items make a broken, invisible model, as transmog found), copy only what the builder needs instead of the whole Hero record, save and battle tests, EU addresses (+0x10 in main) | ~1 week |
+| Piece                                                                                                                                                                                                                              | Estimate                  |
+| ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------- |
+| Lifecycle: spawn during map load, re-spawn after `SwitchZone`, wait on the field's build jobs instead of a timer, rebuild on look change (forced `0218f5a4`), hide in battles and cutscenes                                        | ~1 week                   |
+| Local party of 2-4: hide or despawn the local followers on shared maps and restore them after (RE of follower teardown)                                                                                                            | ~1 week, moderate RE risk |
+| More Ghosts than free slots: nearest-K level of detail, slot rotation, fallback to a built look                                                                                                                                    | 3-5 days                  |
+| Safety: validate network look records (wrong-kind items make a broken, invisible model, as transmog found), copy only what the builder needs instead of the whole Hero record, save and battle tests, EU addresses (+0x10 in main) | ~1 week                   |
 
 **Full-fidelity looks for up to 3 Ghosts (solo) take about 3-4 weeks.** That is down from 3-5 weeks with open RE risk: the builder, slot pool and memory budget are now known, and the remaining risk is follower teardown. With the reader and draw policy, Ghosts with their own looks come to about 5 weeks in total.
