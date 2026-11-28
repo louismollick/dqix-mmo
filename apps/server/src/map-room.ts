@@ -1,6 +1,7 @@
 import { DurableObject } from "cloudflare:workers";
 import {
   type GhostState,
+  type GuestCard,
   type HeroLook,
   LIMITS,
   type PlayerId,
@@ -17,6 +18,7 @@ interface Attachment {
   userId: string;
   look: HeroLook | null;
   state: GhostState | null;
+  card: GuestCard | null;
 }
 
 /** Close codes the client acts on. */
@@ -59,7 +61,13 @@ export class MapRoom extends DurableObject<Env> {
       return new Response(null, { status: 101, webSocket: client });
     }
 
-    const me: Attachment = { id: crypto.randomUUID().slice(0, 8), userId, look: null, state: null };
+    const me: Attachment = {
+      id: crypto.randomUUID().slice(0, 8),
+      userId,
+      look: null,
+      state: null,
+      card: null,
+    };
     server.serializeAttachment(me);
     send(server, { t: "welcome", you: me.id, channel, players: present.map((ws) => player(att(ws))) });
     this.broadcast({ t: "join", player: player(me) }, server);
@@ -86,6 +94,11 @@ export class MapRoom extends DurableObject<Env> {
         me.look = msg.l;
         ws.serializeAttachment(me);
         return this.broadcast({ t: "look", id: me.id, l: msg.l }, ws);
+      case "card":
+        if (me.card === msg.card) return;
+        me.card = msg.card;
+        ws.serializeAttachment(me);
+        return this.broadcast({ t: "card", id: me.id, card: msg.card }, ws);
       case "chat":
         // Everyone, the sender included, so all clients show the same order.
         return this.broadcast({
@@ -121,7 +134,7 @@ export class MapRoom extends DurableObject<Env> {
 }
 
 const att = (ws: WebSocket) => ws.deserializeAttachment() as Attachment;
-const player = (a: Attachment): RoomPlayer => ({ id: a.id, look: a.look, state: a.state });
+const player = (a: Attachment): RoomPlayer => ({ id: a.id, look: a.look, state: a.state, card: a.card });
 function send(ws: WebSocket, msg: ServerMessage) {
   ws.send(JSON.stringify(msg));
 }

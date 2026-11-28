@@ -1,5 +1,6 @@
 import {
   type GhostState,
+  type GuestCard,
   type HeroLook,
   type MapId,
   mapRoomPath,
@@ -45,6 +46,7 @@ export class MapRoomClient {
   private view: RoomView = { map: null, channel: 1, you: null, players: new Map(), chat: [], status: "idle" };
   private readonly listeners = new Set<(v: RoomView) => void>();
   private look: HeroLook | null = null;
+  private card: GuestCard | null = null;
   private lastState: GhostState | null = null;
   private lastSentAt = 0;
   private pending: GhostState | null = null;
@@ -65,6 +67,7 @@ export class MapRoomClient {
 
   setMap(map: MapId | null) {
     if (map === this.view.map) return;
+    this.card = null; // cards belong to the Quester's Rest; the client re-sends one there
     this.update({ map, channel: 1, you: null, players: new Map(), chat: [] });
     this.connect();
   }
@@ -72,6 +75,13 @@ export class MapRoomClient {
   sendLook(look: HeroLook) {
     this.look = look;
     this.send({ t: "look", l: look });
+  }
+
+  /** Our guest card, while in the Quester's Rest (re-sent on reconnect). */
+  sendCard(card: GuestCard) {
+    if (card === this.card) return;
+    this.card = card;
+    this.send({ t: "card", card });
   }
 
   sendState(s: GhostState) {
@@ -126,6 +136,7 @@ export class MapRoomClient {
       this.retry = 0;
       this.ping = setInterval(() => ws.readyState === WebSocket.OPEN && ws.send("ping"), 30_000);
       if (this.look) this.sendLook(this.look);
+      if (this.card) this.send({ t: "card", card: this.card });
       if (this.lastState) this.flushState(this.lastState, performance.now());
     };
     ws.onmessage = (e) => this.receive(e.data);
@@ -170,9 +181,17 @@ export class MapRoomClient {
         players.delete(msg.id);
         return this.update({ players });
       case "state":
-      case "look": {
-        const p = players.get(msg.id) ?? { id: msg.id, look: null, state: null };
-        players.set(msg.id, msg.t === "state" ? { ...p, state: msg.s } : { ...p, look: msg.l });
+      case "look":
+      case "card": {
+        const p = players.get(msg.id) ?? { id: msg.id, look: null, state: null, card: null };
+        players.set(
+          msg.id,
+          msg.t === "state"
+            ? { ...p, state: msg.s }
+            : msg.t === "look"
+              ? { ...p, look: msg.l }
+              : { ...p, card: msg.card },
+        );
         return this.update({ players });
       }
       case "chat":

@@ -46,6 +46,17 @@ export const HeroLook = z.object({
 });
 export type HeroLook = z.infer<typeof HeroLook>;
 
+/**
+ * A Hero's guest card for Canvassing: the game's own 232-byte tag-mode record
+ * (name, look, records, message, maybe a treasure map), base64. Sent while in
+ * the Quester's Rest; each receiving game checks and files it itself.
+ */
+export const GuestCard = z
+  .string()
+  .length(312)
+  .regex(/^[A-Za-z0-9+/]+={0,2}$/);
+export type GuestCard = z.infer<typeof GuestCard>;
+
 /** Server-assigned id of a connection in a Map room. */
 export const PlayerId = z.string().min(1).max(64);
 export type PlayerId = z.infer<typeof PlayerId>;
@@ -53,6 +64,7 @@ export type PlayerId = z.infer<typeof PlayerId>;
 export const ClientMessage = z.discriminatedUnion("t", [
   z.object({ t: z.literal("state"), s: GhostState }),
   z.object({ t: z.literal("look"), l: HeroLook }),
+  z.object({ t: z.literal("card"), card: GuestCard }),
   z.object({ t: z.literal("chat"), text: z.string().trim().min(1).max(LIMITS.chatLength) }),
 ]);
 export type ClientMessage = z.infer<typeof ClientMessage>;
@@ -62,6 +74,7 @@ export const RoomPlayer = z.object({
   id: PlayerId,
   look: HeroLook.nullable(),
   state: GhostState.nullable(),
+  card: GuestCard.nullable(),
 });
 export type RoomPlayer = z.infer<typeof RoomPlayer>;
 
@@ -77,6 +90,7 @@ export const ServerMessage = z.discriminatedUnion("t", [
   z.object({ t: z.literal("leave"), id: PlayerId }),
   z.object({ t: z.literal("state"), id: PlayerId, s: GhostState }),
   z.object({ t: z.literal("look"), id: PlayerId, l: HeroLook }),
+  z.object({ t: z.literal("card"), id: PlayerId, card: GuestCard }),
   z.object({ t: z.literal("chat"), id: PlayerId, name: z.string(), text: z.string(), at: z.number() }),
   z.object({ t: z.literal("error"), message: z.string() }),
 ]);
