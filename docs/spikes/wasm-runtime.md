@@ -2,7 +2,7 @@
 
 **Verdict: feasible.** The unmodified recompiled game (the generated C plus the runtime) compiles with Emscripten. It boots to the same pixels as native, frame for frame, and runs at about 500 fps uncapped in headless Chrome on the page's main thread, using JSPI coroutines. That is roughly 8x the DS's 60 fps.
 
-The hard problem is distribution, not performance: the .wasm *is* the game's code (see "Production port").
+The hard problem is distribution, not performance: the .wasm _is_ the game's code (see "Production port").
 
 Machine: Apple Silicon Mac (12 cores), macOS 25.6, Node 24.19, Emscripten 7.0.1, Chrome for Testing 156 (headless, from the Playwright cache). Repo: sackchief/dqix-enhanced at `21dd0a1` (v34), on a local branch `spike-wasm`. Everything built from the ROM is under `spike-wasm/` and nothing was uploaded.
 
@@ -10,14 +10,14 @@ Machine: Apple Silicon Mac (12 cores), macOS 25.6, Node 24.19, Emscripten 7.0.1,
 
 Workload: boot, logos, the opening movie (Mobiclip video decode), then START at frame 3000 to reach the title menu. `DQIX_RTC=1760000000`. Uncapped, headless, 2D software rendering. There is no 3D in this stretch, because scripted input could not get past "Create a new adventure log" (see Limits).
 
-| build | 3600 frames | fps | vs native | 6800 frames | peak RSS | .wasm (brotli) |
-|---|---|---|---|---|---|---|
-| native (clang -O1/-O2) | 5.3 s | 680 | 1.0x | 9.9 s (689 fps) | 315 MB | n/a |
-| wasm + **JSPI** coroutines (Node) | 7.2 s | **500** | 1.36x | 13.8 s (492 fps) | 437 MB | 16.6 MB (2.4 MB) |
-| wasm + Asyncify fibers (Node) | 10.1 s | 356 | 1.9x | n/a | 505 MB | 35.4 MB (3.9 MB) |
-| wasm + pthread-per-coroutine (Node) | 13.6 s | 265 | 2.6x | 25.6 s (266 fps) | 1.45 GB* | 16.6 MB |
-| JSPI in headless Chrome, main thread | n/a | ~517 (430-800) | | 12,939 frames in 25 s | JS heap 283 MB | |
-| pthreads in headless Chrome (worker) | n/a | ~255 at menu, ~350 in movie | | | | |
+| build                                | 3600 frames | fps                         | vs native | 6800 frames           | peak RSS       | .wasm (brotli)   |
+| ------------------------------------ | ----------- | --------------------------- | --------- | --------------------- | -------------- | ---------------- |
+| native (clang -O1/-O2)               | 5.3 s       | 680                         | 1.0x      | 9.9 s (689 fps)       | 315 MB         | n/a              |
+| wasm + **JSPI** coroutines (Node)    | 7.2 s       | **500**                     | 1.36x     | 13.8 s (492 fps)      | 437 MB         | 16.6 MB (2.4 MB) |
+| wasm + Asyncify fibers (Node)        | 10.1 s      | 356                         | 1.9x      | n/a                   | 505 MB         | 35.4 MB (3.9 MB) |
+| wasm + pthread-per-coroutine (Node)  | 13.6 s      | 265                         | 2.6x      | 25.6 s (266 fps)      | 1.45 GB*       | 16.6 MB          |
+| JSPI in headless Chrome, main thread | n/a         | ~517 (430-800)              |           | 12,939 frames in 25 s | JS heap 283 MB |                  |
+| pthreads in headless Chrome (worker) | n/a         | ~255 at menu, ~350 in movie |           |                       |                |                  |
 
 \* The pthread build used a fixed 1.5 GB of memory plus a worker per coroutine, and wasn't tuned.
 
@@ -26,12 +26,12 @@ Workload: boot, logos, the opening movie (Mobiclip video decode), then START at 
 - **Coroutine traffic** (native and wasm agree): 952,463 ARM9-to-ARM7 round trips and 113,775 game-thread switches in 3600 frames. At 60 fps that is about **15.9k ARM7 round trips/s** (264 per frame, one per scanline) plus **1.9k thread switches/s**. Only 12 coroutines get created in 6800 frames.
 - **Switch cost microbenchmark** (`microbench/coro_bench.c`, main to one coroutine and back):
 
-  | backend | one round trip |
-  |---|---|
-  | native macOS ucontext | 0.74 µs (swapcontext makes a syscall) |
-  | Asyncify | 0.22 µs on a trivial stack; grows with stack depth, and every function in the module is instrumented |
-  | JSPI | 0.29-0.31 µs, independent of stack depth |
-  | pthread semaphore handoff | 4.6 µs |
+  | backend                   | one round trip                                                                                       |
+  | ------------------------- | ---------------------------------------------------------------------------------------------------- |
+  | native macOS ucontext     | 0.74 µs (swapcontext makes a syscall)                                                                |
+  | Asyncify                  | 0.22 µs on a trivial stack; grows with stack depth, and every function in the module is instrumented |
+  | JSPI                      | 0.29-0.31 µs, independent of stack depth                                                             |
+  | pthread semaphore handoff | 4.6 µs                                                                                               |
 
   At 60 fps the ARM7 round trips cost about 0.5% of a core with JSPI, versus about 7% with pthreads.
 - **Build times** (12 cores):

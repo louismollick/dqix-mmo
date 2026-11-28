@@ -7,31 +7,34 @@ All work is in this folder. Build: `build.sh` (headless native, about 2 min). Ru
 ## 1. What a tag exchange transfers, and where it lands
 
 **On the air** there are two things:
+
 - A compact profile, about 40 bytes: name, 6-byte player ID, title, message. This drives the "Herbalist Bobbo" banner on the canvassing screen (receiver heap, 0x0238962C in our run).
 - The full 232-byte guest record (receiver heap, 0x023897EC in our run, run-specific). It is byte-identical to the saved guest format, except that bytes 11-16 are filled in on commit.
 
 **The guest record** is 232 bytes. Layout from DQIX/editor `src/game/layout.js`, all confirmed in-game:
 
-| off | what |
-|---|---|
-| 0 | name, 10 bytes, DQIX charset (A=0x12, a=0x2c, 0=0x08) |
-| 11 | bit 7 = holding a treasure map; low 7 bits = check-in year - 2000 |
-| 12 | low nibble vocation, high nibble location (2 = lounge level 1, 3-6 = upper floors, 9/10 = royal suites) |
-| 13-14 | u16: level (7 bits), check-in month (4 bits), check-in day (5 bits) |
-| 15-16 | render style (10 bits); u32@16 >> 2 = canvass order index (0 = empty slot) |
-| 20 | player ID, 48 bits. This is the guest's identity, used for dedupe. |
-| 26-53 | equipment, face, hairstyle, gender/colours, hair colour, body w/h |
-| 56-75 | playtime, multiplayer time, victories, alchemy, accolades, quests, grottos, guests canvassed, completion percentages (bitfields) |
-| 76-79 | top title, revocations, colour |
-| 80-107 | the shared treasure map: a 28-byte grotto record, same as the player's own map list |
-| 108-115 | birthday, speech style, age, title/origin |
-| 116-172 | message, 57 bytes |
+| off     | what                                                                                                                             |
+| ------- | -------------------------------------------------------------------------------------------------------------------------------- |
+| 0       | name, 10 bytes, DQIX charset (A=0x12, a=0x2c, 0=0x08)                                                                            |
+| 11      | bit 7 = holding a treasure map; low 7 bits = check-in year - 2000                                                                |
+| 12      | low nibble vocation, high nibble location (2 = lounge level 1, 3-6 = upper floors, 9/10 = royal suites)                          |
+| 13-14   | u16: level (7 bits), check-in month (4 bits), check-in day (5 bits)                                                              |
+| 15-16   | render style (10 bits); u32@16 >> 2 = canvass order index (0 = empty slot)                                                       |
+| 20      | player ID, 48 bits. This is the guest's identity, used for dedupe.                                                               |
+| 26-53   | equipment, face, hairstyle, gender/colours, hair colour, body w/h                                                                |
+| 56-75   | playtime, multiplayer time, victories, alchemy, accolades, quests, grottos, guests canvassed, completion percentages (bitfields) |
+| 76-79   | top title, revocations, colour                                                                                                   |
+| 80-107  | the shared treasure map: a 28-byte grotto record, same as the player's own map list                                              |
+| 108-115 | birthday, speech style, age, title/origin                                                                                        |
+| 116-172 | message, 57 bytes                                                                                                                |
 
 **Where it lives:**
+
 - Save slot (two 32 KB slots, each with 3 CRC32s): guest table at offset 16200, 30 slots x 232. Current guests u32 at 23160, total canvassed u32 at 23164, guests-canvassed stat byte at 16041. Player's own ID at 11520. Map list count at 24204, maps at 24206 (28 bytes each, max 99).
 - RAM (USA): the live guest table is at **0x020FBC30**, same 30x232 layout as the save. Counters are at 0x020FD764 and 0x020FD768, the stat byte at 0x020FA929, and the map list count at 0x020F98CC (maps from 0x020F98CE). There is also a flat serialized copy of the save slot at 0x021462B8 (save offset + 0x021462B8, CRCs included), which the game rebuilds when it saves.
 
 **Code paths.** Found with DQIX_WATCH in a real 2-console tag exchange (`DQIX_SESSION=local:2`).
+
 - During canvassing, received records stay in the heap buffer. The guest table is not touched.
 - The commit happens on "Back to Quester's Rest" (frame 12857 in our run): `func_ov003_0216fb6c` (overlay 3, Erinn's counter) -> `func_02098630` -> `func_02098a84` -> `func_02098834`, which copies the record byte by byte into the first free slot. It sets the check-in date from the RTC (bytes 11/13/14), the location floor (12), the order index (16) and the render style (15).
 - Map handover is not at tag time. Erinn says "I've shown the guest you canvassed into the lounge. Why don't you go and say hello?" When you talk to the guest, they say their name, age and origin, then their message ("Hello from the MMO"), then "Adenine receives a map leading to the Baramos's Map Lv. 1 from Bobbo." The 28 bytes at +80 are appended to the hero's map list (71 -> 72), the guest's holding bit (byte 11 bit 7) is cleared, and byte 15 bit 0 is set (greeted). I didn't pin down the function that appends the map: the watch missed it because it's a memcpy fast path.
@@ -47,6 +50,7 @@ Saves used: DQIX/editor's public demo save (USA, hero Adenine Lv91, 71 maps), wi
 - **Oracle**, real tag mode over the emulated air (`frames/oracle-tag-bobbo.png`): Erinn > Canvass > tutorial > pick a map to share > save > "Go get 'em!" > A. The two consoles find each other about 4,500 frames (~75 s) later.
 
 **The editor's card vs. the game's own bytes.** The editor-built card differs from what the game itself sends in 14 bytes:
+
 - live stats: playtime minutes and completion percentages
 - the guests-canvassed bits (the editor writes +1, the game writes 0)
 - the revocation byte

@@ -8,13 +8,13 @@ Machine: M4 Pro (12 cores, 48 GB), macOS 25.6, Chrome 158 headless (Playwright, 
 
 Uncapped. Wall time covers power-on through the whole Visit start.
 
-| run | frames | wall | avg fps | CPU cores | per console, ms/frame | peak memory |
-|---|---|---|---|---|---|---|
-| native local:2 (upstream scheduler) | 11000 | 39.5 s | 278 | 1.96 | | 417 MB RSS |
-| **browser N=2** | 11000 | 49.5 s (3 runs: 49.5, 50.6, 51.7; one outlier 74.9) | 222 | 2.0 | 4.4 | 2.26 GB (renderer 1.8 GB) |
-| native local:4 | 13000 | 164 s | 79 | 1.4 | | 641 MB |
-| **browser N=4** | 13000 | 71 s | 183 | 3.9 | 5.4 | 2.9 GB (renderer 2.5 GB) |
-| browser N=4, hidden consoles skip 3D raster | 13000 | 68.5 s | 190 | 3.1 | 5.2 drawn, 3.6 hidden | 2.9 GB |
+| run                                         | frames | wall                                                | avg fps | CPU cores | per console, ms/frame | peak memory               |
+| ------------------------------------------- | ------ | --------------------------------------------------- | ------- | --------- | --------------------- | ------------------------- |
+| native local:2 (upstream scheduler)         | 11000  | 39.5 s                                              | 278     | 1.96      |                       | 417 MB RSS                |
+| **browser N=2**                             | 11000  | 49.5 s (3 runs: 49.5, 50.6, 51.7; one outlier 74.9) | 222     | 2.0       | 4.4                   | 2.26 GB (renderer 1.8 GB) |
+| native local:4                              | 13000  | 164 s                                               | 79      | 1.4       |                       | 641 MB                    |
+| **browser N=4**                             | 13000  | 71 s                                                | 183     | 3.9       | 5.4                   | 2.9 GB (renderer 2.5 GB)  |
+| browser N=4, hidden consoles skip 3D raster | 13000  | 68.5 s                                              | 190     | 3.1       | 5.2 drawn, 3.6 hidden | 2.9 GB                    |
 
 - **Determinism.** I fingerprinted each console's 4 MB main RAM every 120 frames (the session's own `ram_hash`). Every value in every browser run equals the native run, for every console. The draw on/off and no-3D variants match too.
 - **Scaling.** Native N=4 is bound by upstream's single thread for all hidden consoles (79 fps). With one Worker each, N=4 costs about 5.4 ms per console per frame, close to N=2's 4.4 ms. The lockstep and the air add little.
@@ -36,6 +36,7 @@ The scripted Visit reaches the same picture as native. At N=2, by frame 10000 Ad
 Cost: about 2,100 air ticks per frame, each a handful of JS-boundary atomics. It doesn't show up. Per-console time at N=2 (4.4 ms/frame averaged over the run, logos included) is no worse than the native spike's 4 ms/frame times the 1.36x wasm factor.
 
 **Cross-origin isolation.** SharedArrayBuffer needs `crossOriginIsolated`, so every page response carries `Cross-Origin-Opener-Policy: same-origin` and `Cross-Origin-Embedder-Policy: require-corp` (or `credentialless`). For this site that means:
+
 - The Cloudflare Worker and the Vite dev server must send both headers on the HTML (a `_headers` file or the Worker; a Vite `server.headers` entry).
 - Every cross-origin subresource must opt in, with CORP or CORS. Clerk's script from its Frontend API domain is the one to check; `credentialless` is the easier COEP if Clerk or fonts don't send CORP. Google Fonts CSS and fonts work with `crossorigin`.
 - COOP `same-origin` cuts `window.opener` for popups. OAuth popup sign-in breaks, so use Clerk's redirect flow.
@@ -56,15 +57,15 @@ One fix was needed along the way. In the wasm build `rt_exit` never ran the atex
 
 ## Q4. What's left for production
 
-| piece | what | estimate |
-|---|---|---|
-| Network | A Visit room on the server (Durable Object, WebSocket). Each PC sends its own console's input per frame (one u32, batched like session.c's `M_INPUT`) and its fingerprints. The page writes remote inputs into the SAB's input rings; that needs the ring offsets exported from C or a tiny C export each Worker calls. Input delay from RTT as in `compute_delay`; compare fingerprints across PCs and stop on mismatch. | 1-1.5 weeks |
-| Local input and pacing | Console 0's Worker reads keys and touch from a small control SAB the page writes, and paces itself to 60 fps (it can't use rAF in a Worker; sleep with `Atomics.wait` on a page-driven tick). The others follow through lockstep. | 2-3 days |
-| Save exchange at start | Each PC sends its save (64 KB) and name through the room. The Host picks `n`, `delay`, RTC base and UTC offset and sends them out. Firmware is derived from the console index (MAC xor), so it never travels. After the Visit, each PC keeps only its own console's save. Saves are player data, not ROM data, and the server only relays them. | 2-3 days |
-| Start-Visit automation | The RAM-driven bot from the native spike (title, Continue, Pavo, invite/visit, retry the first failed bridge). It runs inside each console from that console's own RAM, so it's deterministic and needs no inputs over the network. The start can run uncapped behind a loading screen: about 20-40 s at N=2-4 in the browser. | 1-2 weeks (unchanged from the native spike) |
-| Shared ROM | Read the ROM through `rom_read(dst, off, n)` instead of `g_rom`: `main.c` boot, `card.c` card reads and file table, `music.c` SDAT scan, `transmog_items.c`, `rom_is_eur()`. In the browser that's a copy out of the page's shared ROM. Saves 256 MB per console, about 1 GB at N=4 (2.9 GB to about 1.9 GB). | 1-2 days |
-| Hidden consoles skip 3D raster | Validate NO3D over battles and transitions, then turn it on for hidden consoles. | 1-2 days |
-| COOP/COEP | Headers in the Worker and Vite, Clerk redirect flow, check third-party resources. | 1 day |
+| piece                          | what                                                                                                                                                                                                                                                                                                                                                                                                                      | estimate                                    |
+| ------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------- |
+| Network                        | A Visit room on the server (Durable Object, WebSocket). Each PC sends its own console's input per frame (one u32, batched like session.c's `M_INPUT`) and its fingerprints. The page writes remote inputs into the SAB's input rings; that needs the ring offsets exported from C or a tiny C export each Worker calls. Input delay from RTT as in `compute_delay`; compare fingerprints across PCs and stop on mismatch. | 1-1.5 weeks                                 |
+| Local input and pacing         | Console 0's Worker reads keys and touch from a small control SAB the page writes, and paces itself to 60 fps (it can't use rAF in a Worker; sleep with `Atomics.wait` on a page-driven tick). The others follow through lockstep.                                                                                                                                                                                         | 2-3 days                                    |
+| Save exchange at start         | Each PC sends its save (64 KB) and name through the room. The Host picks `n`, `delay`, RTC base and UTC offset and sends them out. Firmware is derived from the console index (MAC xor), so it never travels. After the Visit, each PC keeps only its own console's save. Saves are player data, not ROM data, and the server only relays them.                                                                           | 2-3 days                                    |
+| Start-Visit automation         | The RAM-driven bot from the native spike (title, Continue, Pavo, invite/visit, retry the first failed bridge). It runs inside each console from that console's own RAM, so it's deterministic and needs no inputs over the network. The start can run uncapped behind a loading screen: about 20-40 s at N=2-4 in the browser.                                                                                            | 1-2 weeks (unchanged from the native spike) |
+| Shared ROM                     | Read the ROM through `rom_read(dst, off, n)` instead of `g_rom`: `main.c` boot, `card.c` card reads and file table, `music.c` SDAT scan, `transmog_items.c`, `rom_is_eur()`. In the browser that's a copy out of the page's shared ROM. Saves 256 MB per console, about 1 GB at N=4 (2.9 GB to about 1.9 GB).                                                                                                             | 1-2 days                                    |
+| Hidden consoles skip 3D raster | Validate NO3D over battles and transitions, then turn it on for hidden consoles.                                                                                                                                                                                                                                                                                                                                          | 1-2 days                                    |
+| COOP/COEP                      | Headers in the Worker and Vite, Clerk redirect flow, check third-party resources.                                                                                                                                                                                                                                                                                                                                         | 1 day                                       |
 
 That is about 4-6 weeks for one developer, on top of the single-console browser build and the open distribution question (the .wasm is the game's code; see the wasm spike).
 
