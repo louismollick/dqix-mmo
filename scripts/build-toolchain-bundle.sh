@@ -53,8 +53,10 @@ tar -xzf "$DL/pyodide-314.0.8.tgz" -C "$STAGE/pyodide" --strip-components 1 \
 
 echo "== Compiling the runtime"
 cd "$ROOT/engine"
-make -f build.mk -j"$NPROC" "${WEB_MAKE[@]}" runtime-objs
-O=build/obj-web
+# Into a fresh directory: everything in it is linked, so nothing stale (or
+# from a game build) may be there.
+O="$TMP/obj"
+make -f build.mk -j"$NPROC" "${WEB_MAKE[@]}" OBJ="$O" runtime-objs
 LD="$EMSDK/upstream/bin/wasm-ld"
 # web_export.o stays a plain object: emcc only finds its EM_ASYNC_JS hook there
 "$LD" -r --strip-debug -o "$STAGE/sdk/link/runtime.o" $(ls $O/rt/*.o | grep -v '/web_export.o$') $O/slirp/*/*.o
@@ -114,7 +116,11 @@ mkdir -p "$STAGE/sdk/recomp/recomp" "$STAGE/sdk/recomp/tools" "$STAGE/sdk/recomp
 cp recomp/build.py recomp/arm7.py recomp/insn.py "$STAGE/sdk/recomp/recomp/"
 cp tools/extract_rom.py "$STAGE/sdk/recomp/tools/"
 cp hle.txt hle7.txt interpret.txt patches.txt tags.txt wrap.txt "$STAGE/sdk/recomp/"
-cp -R config/usa "$STAGE/sdk/recomp/config/"
+# Only the tracked config files (symbols and relocs), whatever else is in the directory
+git ls-files -z config/usa | while IFS= read -r -d '' f; do
+  mkdir -p "$STAGE/sdk/recomp/$(dirname "$f")"
+  cp "$f" "$STAGE/sdk/recomp/$f"
+done
 "$PY" -c 'import json, sys; a = sys.argv[1:]; i = a.index("--"); print(json.dumps({"arm9": a[:i], "arm7": a[i + 1:]}))' \
   "${RECOMP_ARM9_ARGS[@]}" -- "${RECOMP_ARM7_ARGS[@]}" > "$STAGE/sdk/recomp/args.json"
 
