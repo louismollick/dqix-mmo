@@ -29,14 +29,17 @@
  *
  * Ending, when this console's input carries VISIT_LEAVE_BIT (the page asks
  * every console once any player ends the Visit):
- *   - a Guest walks to Pavo in the Host's Quester's Rest: "Return to your
- *     own world". Going home writes no save, so:
- *   - home (a Guest back in its world; the Host once every Guest is gone,
- *     after "Stop inviting friends"), it asks Pavo to "Visit another world"
+ *   - the Guests, one at a time (the last console first), walk to Pavo in
+ *     the Host's Quester's Rest: "Return to your own world". (The Host
+ *     can't close the Rapportal on its Guests: Pavo refuses.) Going home
+ *     writes no save, so:
+ *   - home (a Guest back in its world; the Host once every Guest is gone),
+ *     it asks Pavo to "Visit another world"
  *     only for the save he makes first ("commit your story to the adventure
- *     log": Yes), then B on the search, on any world it finds (the Host's
- *     Rapportal may still be open) and on Pavo's menu after.
- *   - home and saved: BOT_HOME.
+ *     log": Yes). The save file is written once he says "I have made a
+ *     record of your deeds": BOT_HOME, and the page closes the Visit. (The
+ *     search he starts next is never answered. Cancelling it was tried:
+ *     with several Guests cancelling at once, some consoles never came back.)
  *
  * RAM it reads (USA addresses, from RAM diffs and the DQIX wiki):
  *   0x020F33E0  a table of the field's interface parts: 0 until a save is
@@ -96,7 +99,7 @@ static struct {
     int leaving;            /* ending the Visit (VISIT_LEAVE_BIT) */
     int home;               /* ending: a Guest back in its own world, the Host with its Guests gone */
     int closed, saving;     /* ending: the Host's Rapportal is closed; asked Pavo for the save */
-    int yes, saved, cancelled;   /* home: said yes to Pavo's save, it's written, the search after it cancelled */
+    int yes, saved;         /* home: said yes to Pavo's save; it's written */
     int opened;             /* Host: the Rapportal is open */
     int log;
 } B;
@@ -167,7 +170,7 @@ static void decide(void) {
             B.home = 1; B.chose = 0; B.yes = 0; B.saved = 0;
             say("home: saving");
         }
-        if (B.cancelled && party == 1 && B.still >= SETTLE) {
+        if (B.saved) {
             g_visit_bot.phase = BOT_HOME;
             say("home and saved");
             return;
@@ -179,7 +182,7 @@ static void decide(void) {
         return;
     }
     if (st == 1 || st == 2) {                       /* a line waiting for a button */
-        if (B.yes) B.saved = 1;                     /* home: "I have made a record of your deeds" */
+        if (B.yes) { B.saved = 1; return; }         /* home: "I have made a record of your deeds" (the next decision ends it) */
         press(K_A, 4, 6); return;
     }
     if (B.stuck > 45) { press(K_A, 4, 6); B.stuck = 0; return; }   /* a line's last page, closed by a button too */
@@ -187,14 +190,6 @@ static void decide(void) {
     if (st == 3 && hx >= 128) {                     /* Pavo's own Yes/No ("...the adventure log. Do you accept?") */
         press(B.chose ? K_A : K_B, 4, 10); say(B.chose ? "Yes" : "No");
         if (B.saving) B.yes = 1;
-        return;
-    }
-    if (st == 3 && B.home && B.saved && (B.cancelled ? hx >= 0 : hx < 32)) {
-        /* Home and saved: the search for worlds isn't wanted, nor a world it
-         * finds (the Host's Rapportal is still open), nor Pavo's menu after. */
-        press(K_B, 4, 30);
-        if (!B.cancelled) say("saved: cancel the search");
-        B.cancelled = 1;
         return;
     }
     if (st == 3 && hx >= 0 && hx < 32) {            /* Guest: the worlds found ("Could this be your destination?"): the Host's is the only one */
@@ -222,14 +217,16 @@ static void decide(void) {
      * before the Rapportal takes it: only then is it a failure. */
     if (B.leaving && B.chose && !B.home && B.still < 3 * SETTLE) return;
     if (B.leaving && B.host && !B.home) return;     /* the Host waits for its Guests to go */
+    /* Guests go one at a time, the last console first. */
+    if (B.leaving && !B.host && !B.home && !B.chose && party > session_console() + 1) return;
     if (B.chose) {
         B.chose = 0;
-        if (B.leaving) { if (!B.cancelled) say(B.home ? "not saved yet: Pavo again" : "still here: Pavo again"); }
+        if (B.leaving) say(B.home ? "not saved yet: Pavo again" : "still here: Pavo again");
         else if (B.host) { B.opened = 1; g_visit_bot.phase = BOT_WAITING; say("the Rapportal is open"); }
         else if (party < 2) say("not there yet: Pavo again");
     }
     if (!B.host && party >= 2 && !B.opened) { B.opened = 1; g_visit_bot.phase = BOT_WAITING; say("arrived"); }
-    if ((B.opened && !B.leaving) || B.cancelled) return;   /* the Host, and Guests who arrived, wait standing still */
+    if (B.opened && !B.leaving) return;             /* the Host, and Guests who arrived, wait standing still */
     if (mem_read16(PLACE) != QUESTERS_REST_1F) return;
     GhostHero h;
     if (!ghost_read_hero(&h)) return;
@@ -275,7 +272,7 @@ int visit_bot_frame(uint64_t frame, uint32_t* v) {
         if (leave_at == -2) { const char* e = getenv("DQIX_VISIT_LEAVE"); leave_at = e ? atoll(e) : -1; }
         if (leave_at >= 0 && (long long)frame == leave_at) visit_bot_input(VISIT_LEAVE_BIT);
     }
-    if ((g_visit_bot.phase == BOT_DONE && B.log < 3) || g_visit_bot.phase == BOT_HOME) return 0;
+    if (g_visit_bot.phase == BOT_DONE || g_visit_bot.phase == BOT_HOME) return 0;
     step(frame);
     if (g_visit_bot.phase == BOT_DONE || g_visit_bot.phase == BOT_HOME) return 0;
     *v = frame < B.release_at ? B.press : 0;

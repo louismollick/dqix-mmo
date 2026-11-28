@@ -20,7 +20,8 @@
  *     with a spare input bit. Every PC sees that bit in its inputs and asks
  *     its own console too, so every Guest goes home through Pavo and every
  *     player, the Host included, saves there. Once every console is home
- *     (and this PC has sent what the others need), onEnded.
+ *     (and this PC has sent what the others need), onEnded; at the latest
+ *     after ENDING_LIMIT_MS, with the saves written so far.
  */
 import type { GameBuild } from "../game/build";
 import { trackKeys } from "../game/input";
@@ -40,6 +41,13 @@ const BATCH = 600; // frames of buttons per message at most (VISIT_LIMITS.inputB
 const SEND_EVERY_MS = 8;
 /** After every console is home, how long this PC keeps running before closing. */
 const ENDED_GRACE_MS = 3000;
+/**
+ * The longest an ending may take before the page closes anyway, with the
+ * saves written so far. Two players take about 40 s; with three or four,
+ * the Guests still there lose their link once the first goes home (an open
+ * problem), so they would never get home.
+ */
+const ENDING_LIMIT_MS = 120_000;
 
 export interface VisitOptions {
   start: VisitStart;
@@ -220,6 +228,7 @@ export class VisitRunner {
   end() {
     if (this.stats.endingAt !== null) return;
     this.stats.endingAt = performance.now();
+    setTimeout(() => this.ended(), ENDING_LIMIT_MS);
     Atomics.store(this.control, CONTROL.leave, 1);
     Atomics.store(this.control, CONTROL.paced, 0); // the bots play it out behind the screen, as fast as they go
   }

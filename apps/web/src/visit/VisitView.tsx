@@ -3,7 +3,7 @@ import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import type { GameBuild } from "../game/build";
 import { writeFile } from "../storage";
 import { Screens } from "../ui/screens";
-import { endingText, startingText } from "./bot";
+import { BotPhase, endingText, startingText } from "./bot";
 import { setActiveVisit } from "./launch";
 import { VisitRoomClient } from "./room";
 import { DS_FPS, VisitRunner } from "./runner";
@@ -84,7 +84,11 @@ export function VisitView(props: {
           setScreen(ending ? endingText(names, bots, start.you) : startingText(names, bots, start.you));
         },
         onEnded: () => {
-          setScreen("Visit over");
+          const bots = runner?.stats.bots ?? [];
+          const unsaved = bots.flatMap((b, k) =>
+            b.phase === BotPhase.home ? [] : [start.players[k]?.name ?? "?"],
+          );
+          setScreen(unsaved.length ? `Visit over (not saved: ${unsaved.join(", ")})` : "Visit over");
           room.close();
           runner?.stop();
           props.onExit?.();

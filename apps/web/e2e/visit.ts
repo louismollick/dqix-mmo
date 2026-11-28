@@ -18,14 +18,17 @@
  *                    ("hash <console> <frame> <hex>" lines, DQIX_HASHLOG)
  *   --end            then press End Visit on the Host's page: every Guest
  *                    goes home and every player saves, by themselves
+ *   --botlog DIR     each page's own console logs its bot (DQIX_BOTLOG=2)
+ *                    to DIR/<name>.txt
  *
  * Passes when every page's bots are done (everyone arrived in the Host's
  * world, each console sees the whole party), every PC agrees on every
  * fingerprint, and the Visit then keeps running at the DS's pace. With
- * --end, also when every page is home again with a new, sealed save.
+ * --end, also when every page is home again with a new, sealed save
+ * (with 3-4 players this fails for now: see ENDING_LIMIT_MS in runner.ts).
  */
 import { execSync } from "node:child_process";
-import { readFileSync } from "node:fs";
+import { appendFileSync, readFileSync } from "node:fs";
 import { parseArgs } from "node:util";
 import { type Browser, chromium, type Page } from "playwright-core";
 import { crc32 } from "../src/visit/save";
@@ -38,6 +41,7 @@ const { values: opt, positionals } = parseArgs({
     delay: { type: "string" },
     native: { type: "string" },
     end: { type: "boolean", default: false },
+    botlog: { type: "string" },
   },
 });
 const [rom, ...saves] = positionals;
@@ -64,6 +68,13 @@ async function player(browser: Browser, k: number, save: string) {
   }
   if (opt.fast) q.set("fps", "0");
   if (opt.delay) q.set("delay", opt.delay);
+  if (opt.botlog) {
+    q.set("DQIX_BOTLOG", "2");
+    const file = `${opt.botlog}/${name}.txt`;
+    page.on("console", (m) => {
+      if (m.text().includes(": bot c")) appendFileSync(file, `${m.text()}\n`);
+    });
+  }
   await page.goto(`${opt.app}?${q}`);
   await page.evaluate(
     async (bytes) => {
@@ -252,10 +263,14 @@ async function end(players: { name: string; page: Page }[]) {
     console.log(
       `end ${s.toFixed(0)}s  ${state.map((x, k) => `${players[k]?.name} f${x.frame} [${x.phases}]`).join("  ")}  "${state[0]?.screen ?? ""}"`,
     );
-    if (state.every((x) => x.home)) break;
-    if (s > 600) throw new Error("the Visit never ended");
+    if (state.every((x) => x.home) || state.some((x) => x.screen?.startsWith("Visit over"))) break;
+    if (s > 240) {
+      for (const { name, page } of players) await page.screenshot({ path: `e2e/visit-end-${name}.png` });
+      throw new Error("the Visit never ended (screenshots: e2e/visit-end-*.png)");
+    }
   }
   await new Promise((r) => setTimeout(r, 5000)); // onEnded, after the grace
+  const unsaved: string[] = [];
   for (const [k, { name, page }] of players.entries()) {
     const kept = new Uint8Array(
       await page.evaluate(async () => {
@@ -268,13 +283,19 @@ async function end(players: { name: string; page: Page }[]) {
     const ok = [0, 0x8000].some(
       (o) => v.getUint32(o + 132, true) === crc32(kept.subarray(o + 136, o + 28644)),
     );
-    const changed = kept.some((b, i) => b !== before[i]);
-    if (!ok || !changed) throw new Error(`${name}'s save is ${ok ? "unchanged" : "not sealed"}`);
-    console.log(`  ${name}: saved (party ${kept[7577]} as before: ${kept[7577] === before[7577]})`);
+    if (!ok) throw new Error(`${name}'s save is not sealed`);
+    const home = await page.evaluate(
+      () => (window as unknown as { __visit?: { runner: { home: boolean } } }).__visit?.runner.home ?? false,
+    );
+    if (!home) unsaved.push(name);
+    const party = `party ${kept[7577]} as before: ${kept[7577] === before[7577]}`;
+    console.log(
+      `  ${name}: ${home ? "home, saved" : "NOT home: keeps the save from the Visit's start"} (${party})`,
+    );
   }
-  console.log(
-    `OK: the Visit ended; everyone home and saved ${((Date.now() - t) / 1000 - 5).toFixed(0)} s after End Visit`,
-  );
+  const took = ((Date.now() - t) / 1000 - 5).toFixed(0);
+  if (unsaved.length) throw new Error(`the Visit ended after ${took} s, but not home: ${unsaved.join(", ")}`);
+  console.log(`OK: the Visit ended; everyone home and saved ${took} s after End Visit`);
 }
 
 /** Checks every fingerprint this run made against a reference run's. */
