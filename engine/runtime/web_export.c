@@ -33,6 +33,14 @@ EMSCRIPTEN_KEEPALIVE void dqix_set_touch(int down, int x, int y) { g_fe_touch = 
  * suspends here and lets the browser draw and handle input (Module.webFrame:
  * present g_screen, then wait for the next animation frame). No-op when the
  * page sets none. */
+/* The Visit bot's progress (visit_bot.c), only when it changes: the page's
+ * loading screen (apps/web/src/visit/console-worker.ts). Here, not in
+ * visit_bot.c: emcc finds EM_JS only in this plain object (see
+ * scripts/build-toolchain-bundle.sh). */
+EM_JS(void, bot_news, (int phase, int party, int tries, int frame), {
+    if (Module.onVisitBot) Module.onVisitBot(phase, party, tries, frame);
+});
+
 EM_ASYNC_JS(void, web_frame_hook, (void), {
     if (Module.webFrame) await Module.webFrame();
 });

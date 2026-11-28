@@ -1,23 +1,25 @@
 /**
- * Two players on a Visit, end to end: two browser profiles, the real web app
- * and the local server. The Host's and the guest's consoles run on both PCs
- * in lockstep, their buttons and fingerprints going through the Visit room.
+ * A Visit end to end, started by nobody: 2 to 4 browser profiles, the real
+ * web app and the local server. Every player's PC runs every console in
+ * lockstep, their buttons and fingerprints going through the Visit room,
+ * and the Visit bot (engine/runtime/visit_bot.c) in each console does the
+ * title, Pavo and the bridging behind the loading screen. No input scripts.
  *
- * Needs your ROM, two saves standing in the Quester's Rest that never met
- * Pavo, and the scripted presses that walk each to Pavo and start the Visit
- * (the native Visits spike's host.txt and guest.txt; never committed). Each
- * profile builds the game from the ROM first. With `bun run dev`:
+ * Needs your ROM and a save for each player (the first is the Host's; any
+ * save past the point where Pavo opens the Rapportal, anywhere in the
+ * world). Each profile builds the game from the ROM first. With `bun run dev`:
  *
- *   bun e2e/visit.ts <rom.nds> <host.sav> <guest.sav> <host.txt> <guest.txt> [options]
+ *   bun e2e/visit.ts <rom.nds> <host.sav> <guest.sav> [<guest.sav> ...] [options]
  *
  *   --app URL        the site (default http://localhost:5173/)
- *   --fast           run uncapped instead of at the DS's 60 fps
- *   --delay N        fix the input delay (2 matches the spikes' runs)
+ *   --fast           run uncapped after the start too, instead of at the DS's 60 fps
+ *   --delay N        fix the input delay
  *   --native FILE    compare every fingerprint with a reference run's
  *                    ("hash <console> <frame> <hex>" lines, DQIX_HASHLOG)
  *
- * Passes when the guest has arrived in the Host's world (both consoles see a
- * party of two) and both PCs agree on every fingerprint up to there.
+ * Passes when every page's bots are done (everyone arrived in the Host's
+ * world, each console sees the whole party), every PC agrees on every
+ * fingerprint, and the Visit then keeps running at the DS's pace.
  */
 import { execSync } from "node:child_process";
 import { readFileSync } from "node:fs";
@@ -33,33 +35,30 @@ const { values: opt, positionals } = parseArgs({
     native: { type: "string" },
   },
 });
-const [rom, hostSave, guestSave, hostScript, guestScript] = positionals;
-if (!rom || !hostSave || !guestSave || !hostScript || !guestScript)
-  throw new Error(
-    "usage: bun e2e/visit.ts <rom.nds> <host.sav> <guest.sav> <host.txt> <guest.txt> [options]",
-  );
+const [rom, ...saves] = positionals;
+if (!rom || saves.length < 2 || saves.length > 4)
+  throw new Error("usage: bun e2e/visit.ts <rom.nds> <host.sav> <guest.sav> [<guest.sav> ...] [options]");
 
 const CODE = `E2E${Date.now().toString(36).toUpperCase()}`;
-/**
- * Heroes in the Visit's party (u8), as each console sees it: 1 alone, 2 once
- * the guest has arrived. Found by diffing RAM around the arrival; the save's
- * own party size (0x020F6D58) stays 1.
- */
-const PARTY_SIZE = 0x020f8af9;
-const TIMEOUT_S = opt.fast ? 600 : 900;
+const NAMES = ["Ann", "Bobbo", "Cid", "Dee"];
+const TIMEOUT_S = 1200;
+/** Frames to keep playing (paced) after the start, checking fingerprints. */
+const AFTER = 600;
 // Only this browser's processes, for CPU and memory: the one with our marker, and its descendants.
 const MARK = `--dqix-visit-e2e=${process.pid}`;
 
 /** Opens the app in a fresh profile with this save, then gives it the ROM. */
-async function player(browser: Browser, name: string, host: boolean, save: string, script: string) {
+async function player(browser: Browser, k: number, save: string) {
+  const name = NAMES[k] ?? `P${k}`;
   const page = await (await browser.newContext({ viewport: { width: 960, height: 720 } })).newPage();
   page.on("pageerror", (e) => console.log(`${name} pageerror:`, e.message));
-  const q = new URLSearchParams({ visit: CODE, name, DQIX_INPUT: readFileSync(script, "utf8").trim() });
-  if (host) q.set("host", "1");
+  const q = new URLSearchParams({ visit: CODE, name, rtc: "1760000000", utc: "0" });
+  if (k === 0) {
+    q.set("host", "1");
+    q.set("players", String(saves.length));
+  }
   if (opt.fast) q.set("fps", "0");
   if (opt.delay) q.set("delay", opt.delay);
-  q.set("rtc", "1760000000");
-  q.set("utc", "0");
   await page.goto(`${opt.app}?${q}`);
   await page.evaluate(
     async (bytes) => {
@@ -71,36 +70,48 @@ async function player(browser: Browser, name: string, host: boolean, save: strin
     [...readFileSync(save)],
   );
   await page.locator('input[type="file"]').setInputFiles(rom as string);
-  return page;
+  return { name, page };
 }
 
 type Probe = {
   status: string;
   reason: string | null;
+  loading: string | null;
   frame: number;
-  party: number;
+  ready: boolean;
+  phases: number[];
   fingerprints: string[];
 };
 /** What a page's Visit is doing (window.__visit, set in dev). */
 const probe = (page: Page) =>
-  page.evaluate((party): Probe | null => {
+  page.evaluate((): Probe | null => {
     const v = (
       window as unknown as {
         __visit?: {
-          runner: { stats: { frame: number; fingerprints: string[] }; ram: Uint8Array };
+          runner: {
+            stats: {
+              frame: number;
+              fingerprints: string[];
+              bots: { phase: number }[];
+              readyAt: number | null;
+            };
+          };
           room: { current: { status: string; reason: string | null } };
         };
       }
     ).__visit;
     if (!v) return null;
+    const s = v.runner.stats;
     return {
       status: v.room.current.status,
       reason: v.room.current.reason,
-      frame: v.runner.stats.frame,
-      party: v.runner.ram[party - 0x02000000] ?? 0,
-      fingerprints: v.runner.stats.fingerprints,
+      loading: document.querySelector(".loading")?.textContent ?? null,
+      frame: s.frame,
+      ready: s.readyAt !== null,
+      phases: s.bots.map((b) => b.phase),
+      fingerprints: s.fingerprints,
     };
-  }, PARTY_SIZE);
+  });
 
 /** CPU seconds and resident memory of this browser's processes. */
 function usage() {
@@ -134,47 +145,69 @@ function usage() {
   return { cpu: ps.reduce((a, p) => a + p.cpu, 0), rss: ps.reduce((a, p) => a + p.rss, 0) };
 }
 
+/** Every page's fingerprints agree, as far as they all got. */
+function agree(probes: Probe[]) {
+  const shared = Math.min(...probes.map((p) => p.fingerprints.length));
+  const first = probes[0]?.fingerprints ?? [];
+  for (const p of probes.slice(1)) {
+    const differ = p.fingerprints.slice(0, shared).filter((x, i) => x !== first[i]);
+    if (differ.length) throw new Error(`fingerprints differ: ${differ.slice(0, 3).join(", ")}`);
+  }
+  return shared;
+}
+
 const browser = await chromium.launch({ channel: "chrome", headless: true, args: [MARK] });
 try {
-  const host = await player(browser, "Adenine", true, hostSave, hostScript);
-  const guest = await player(browser, "Bdenine", false, guestSave, guestScript);
   const t0 = Date.now();
-  const start = host.getByRole("button", { name: "Start" });
-  await start.waitFor({ timeout: 300_000 });
-  console.log(`both built and in the lobby after ${((Date.now() - t0) / 1000).toFixed(0)} s`);
-  await start.click();
-  const startedAt = Date.now();
-  const cpu0 = usage().cpu;
+  const players = [];
+  for (const [k, save] of saves.entries()) players.push(await player(browser, k, save));
+  let startedAt = 0;
+  let cpu0 = 0;
   let peak = 0;
-  let arrived: number | null = null;
+  const readyAt = new Map<string, { s: number; frame: number }>();
+  let doneFrame: number | null = null;
   for (;;) {
     await new Promise((r) => setTimeout(r, 2000));
-    const [h, g] = [await probe(host), await probe(guest)];
+    const probes = await Promise.all(players.map((p) => probe(p.page)));
+    if (!startedAt) {
+      if (probes.every((p) => p?.status === "playing")) {
+        startedAt = Date.now();
+        cpu0 = usage().cpu;
+        console.log(`all built and started after ${((startedAt - t0) / 1000).toFixed(0)} s`);
+      } else if ((Date.now() - t0) / 1000 > 600) throw new Error("never started");
+      continue;
+    }
     const u = usage();
     peak = Math.max(peak, u.rss);
     const s = (Date.now() - startedAt) / 1000;
+    for (const [k, p] of probes.entries()) {
+      if (!p) continue;
+      if (p.status === "ended") throw new Error(`the Visit ended: ${p.reason}`);
+      const name = players[k]?.name ?? "";
+      if (p.ready && !readyAt.has(name)) readyAt.set(name, { s, frame: p.frame });
+    }
+    const line = probes.map((p, k) => `${players[k]?.name} f${p?.frame} [${p?.phases.join("")}]`).join("  ");
     console.log(
-      `${s.toFixed(0)}s  host frame ${h?.frame} party ${h?.party}  guest frame ${g?.frame}  ` +
-        `fingerprints ${h?.fingerprints.length}/${g?.fingerprints.length}  cpu ${(u.cpu - cpu0).toFixed(0)}s  ${(u.rss / 2 ** 30).toFixed(2)} GB`,
+      `${s.toFixed(0)}s  ${line}  "${probes[0]?.loading ?? ""}"  cpu ${(u.cpu - cpu0).toFixed(0)}s  ${(u.rss / 2 ** 30).toFixed(2)} GB`,
     );
-    for (const p of [h, g]) if (p?.status === "ended") throw new Error(`the Visit ended: ${p.reason}`);
-    if (h && g && arrived === null && h.party >= 2 && g.party >= 2) arrived = h.frame;
-    // Done a little after the arrival, once both PCs have fingerprinted past it.
-    if (h && g && arrived !== null && Math.min(h.frame, g.frame) > arrived + 600) {
-      const shared = Math.min(h.fingerprints.length, g.fingerprints.length);
-      const differ = h.fingerprints.slice(0, shared).filter((x, i) => x !== g.fingerprints[i]);
-      if (differ.length) throw new Error(`fingerprints differ: ${differ.slice(0, 3).join(", ")}`);
-      const wall = (Date.now() - startedAt) / 1000;
-      const cpu = usage().cpu - cpu0;
-      await host.screenshot({ path: "e2e/visit-host.png" });
-      await guest.screenshot({ path: "e2e/visit-guest.png" });
-      console.log(
-        `OK: the guest arrived at frame ${arrived}; ${shared} fingerprints agree on both PCs.\n` +
-          `  ${wall.toFixed(0)} s from Start, ${cpu.toFixed(0)} s CPU (${(cpu / wall).toFixed(1)} cores), ` +
-          `peak ${(peak / 2 ** 30).toFixed(2)} GB for both profiles`,
-      );
-      if (opt.native) compareNative(opt.native, h.fingerprints);
-      break;
+    const all = probes.filter((p): p is Probe => p !== null);
+    if (all.length === players.length && all.every((p) => p.ready)) {
+      doneFrame ??= Math.max(...all.map((p) => p.frame));
+      if (Math.min(...all.map((p) => p.frame)) > doneFrame + AFTER) {
+        const shared = agree(all);
+        const wall = (Date.now() - startedAt) / 1000;
+        const cpu = usage().cpu - cpu0;
+        for (const { name, page } of players) await page.screenshot({ path: `e2e/visit-${name}.png` });
+        const ready = [...readyAt].map(([n, r]) => `${n} ${r.s.toFixed(0)} s (frame ${r.frame})`).join(", ");
+        console.log(
+          `OK: ${players.length} players, everyone arrived; ${shared} fingerprints agree on every PC.\n` +
+            `  ready (loading screen gone): ${ready}\n` +
+            `  ${wall.toFixed(0)} s from the start, ${cpu.toFixed(0)} s CPU (${(cpu / wall).toFixed(1)} cores), ` +
+            `peak ${(peak / 2 ** 30).toFixed(2)} GB for all profiles`,
+        );
+        if (opt.native) compareNative(opt.native, all[0]?.fingerprints ?? []);
+        break;
+      }
     }
     if (s > TIMEOUT_S) throw new Error("timed out");
   }

@@ -67,12 +67,7 @@ enum { K_A = 1 << 0, K_B = 1 << 1, K_RIGHT = 1 << 4, K_LEFT = 1 << 5, K_UP = 1 <
 VisitBotState g_visit_bot;
 
 #ifdef __EMSCRIPTEN__
-#include <emscripten.h>
-/* The page's loading screen (apps/web/src/visit/console-worker.ts), told
- * only when something changes: hidden consoles have no per-frame hook. */
-EM_JS(void, bot_news, (int phase, int party, int tries, int frame), {
-    if (Module.onVisitBot) Module.onVisitBot(phase, party, tries, frame);
-});
+void bot_news(int phase, int party, int tries, int frame);   /* web_export.c: tells the page */
 #else
 static void bot_news(int phase, int party, int tries, int frame) { (void)phase; (void)party; (void)tries; (void)frame; }
 #endif
