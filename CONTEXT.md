@@ -24,6 +24,10 @@ _Avoid_: avatar, character, toon
 Up to 4 players who have teamed up. A Party can walk together as Ghosts without being on a Visit.
 _Avoid_: group, team
 
+**Party leader**:
+The Party member who invites, kicks and starts Visits. When the Party leaves, the next member leads.
+_Avoid_: owner, captain
+
 **Hero card**:
 What others see when they inspect a Hero (its Ghost's nameplate, or its name in a list): name, vocation and level.
 _Avoid_: profile, guest card (that is Canvassing's)
@@ -37,12 +41,16 @@ A Party playing together in one member's Home World, using DQIX's own co-op, eac
 _Avoid_: session, instance, raid
 
 **Host**:
-The Party member whose Home World a Visit takes place in.
-_Avoid_: leader, owner
+The Party member whose Home World a Visit takes place in: the Party leader who started it.
+_Avoid_: owner, server
 
 **Guest**:
 A Party member on a Visit to the Host's Home World. Keeps what their Hero earns there.
 _Avoid_: visitor, member
+
+**Guest card**:
+A Hero's record as Canvassing passes it on: name, look, records, message and maybe a treasure map. The game files it as a canvassed guest.
+_Avoid_: Hero card (that is for inspecting)
 
 **Canvassing**:
 DQIX's tag mode at the Quester's Rest, where every Ghost there counts as a nearby player, so guest cards and treasure maps are swapped with real players.
