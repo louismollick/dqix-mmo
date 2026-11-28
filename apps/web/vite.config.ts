@@ -37,12 +37,23 @@ function localToolchain(): Plugin {
   };
 }
 
+/**
+ * Cross-origin isolation: SharedArrayBuffer needs it, and a Visit runs one
+ * Worker per console over shared memory. `credentialless` rather than
+ * `require-corp`, so cross-origin loads that don't send CORP (Clerk's images)
+ * still work. Production sends the same from public/_headers.
+ */
+const ISOLATION = {
+  "Cross-Origin-Opener-Policy": "same-origin",
+  "Cross-Origin-Embedder-Policy": "credentialless",
+};
+
 // In dev, /api goes to `wrangler dev` (apps/server), on its default port unless DQIX_API says otherwise.
-const API = process.env.DQIX_API ?? "http://localhost:8787";
+const api = { "/api": { target: process.env.DQIX_API ?? "http://localhost:8787", ws: true } };
 export default defineConfig({
   plugins: [localToolchain(), react()],
   define: { "import.meta.env.VITE_TOOLCHAIN_VERSION": JSON.stringify(VERSION) },
   worker: { format: "es" },
-  server: { proxy: { "/api": { target: API, ws: true } } },
-  preview: { proxy: { "/api": { target: API, ws: true } } },
+  server: { headers: ISOLATION, proxy: api },
+  preview: { headers: ISOLATION, proxy: api },
 });

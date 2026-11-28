@@ -1405,19 +1405,24 @@ void session_boot(void) {
     const char* e = getenv("DQIX_SESSION");
     if (!e) return;
     if (!strncmp(e, "web:", 4)) {
-        /* The browser: this is console k of n, each in its own Worker (one wasm
-         * instance per console); the page set up the air for all of them
-         * (air.c, a SharedArrayBuffer) and moves the buttons between PCs. Every
-         * console gets the same DQIX_RTC and DQIX_UTC_OFFSET, and its buttons
-         * from this page (its player's own) or the network (everyone else's). */
-        if (sscanf(e + 4, "%d:%d", &g_me, &g_n) != 2 || g_n < 1 || g_n > SESSION_MAX || g_me < 0 || g_me >= g_n) { news("bad DQIX_SESSION %s", e); return; }
+        /* The browser: web:k:n[:mine], this is console k of n, each in its own
+         * Worker (one wasm instance per console); the page set up the air for
+         * all of them (air.c, a SharedArrayBuffer) and moves the buttons
+         * between PCs. Every console gets the same DQIX_RTC and
+         * DQIX_UTC_OFFSET. Console `mine` is this PC's player's: it puts its
+         * own buttons (keys, DQIX_INPUT) into its ring. Every other console's
+         * come from the network, which the page writes into their rings, so
+         * they run hidden. Without `mine` every console is its own (tests). */
+        int mine = -1;
+        if (sscanf(e + 4, "%d:%d:%d", &g_me, &g_n, &mine) < 2 || g_n < 1 || g_n > SESSION_MAX || g_me < 0 || g_me >= g_n) { news("bad DQIX_SESSION %s", e); return; }
+        if (mine >= 0 && mine != g_me) g_hidden = 1;
         g_delay = getenv("DQIX_DELAY") ? atoi(getenv("DQIX_DELAY")) : 2;
         rtc_set_base(rtc_base());
         /* each console its own MAC, the way a local session gives them out */
         if (g_me) { uint32_t n; uint8_t* fw = (uint8_t*)firmware_image(&n); uint8_t mac[6]; memcpy(mac, &fw[0x36], 6);
             mac[5] ^= (uint8_t)(0x40 + g_me); firmware_image_set_mac(fw, mac); wifi_reset(fw); }
         if (!air_init("web", g_me, g_n)) { news("could not reach the shared air"); return; }
-        for (int f = 0; f < g_delay; f++) air_input_put(g_me, (uint64_t)f, 0);
+        if (!g_hidden) for (int f = 0; f < g_delay; f++) air_input_put(g_me, (uint64_t)f, 0);
         g_running = 1;
         return;
     }

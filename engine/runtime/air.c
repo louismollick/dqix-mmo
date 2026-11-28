@@ -393,6 +393,20 @@ int air_take_reply(uint64_t now, uint32_t cmd_id, int aid, AirFrame* out) {
     return 0;
 }
 
+#ifdef __EMSCRIPTEN__
+/* Where things are in the air, for the page (apps/web/src/visit/air.ts): it
+ * writes the buttons that come over the network into the input rings and
+ * reads this PC's own console's ring and the fingerprints, straight from the
+ * SharedArrayBuffer (offsets from its byte 64, after the bell). */
+EMSCRIPTEN_KEEPALIVE void dqix_air_layout(uint32_t* out) {
+    out[0] = sizeof(AirShared);
+    out[1] = offsetof(AirShared, in); out[2] = sizeof(AirInput);
+    out[3] = offsetof(AirInput, count); out[4] = offsetof(AirInput, read); out[5] = offsetof(AirInput, v); out[6] = INRING;
+    out[7] = offsetof(AirShared, hash_frame); out[8] = offsetof(AirShared, hash); out[9] = HASHN;
+    out[10] = offsetof(AirShared, con); out[11] = sizeof(AirConsole); out[12] = offsetof(AirConsole, gone);
+}
+#endif
+
 /* DQIX_AIR="name,index,count" (tests: several copies on one PC). */
 void air_init_from_env(void) {
     static int done; if (done) return; done = 1;

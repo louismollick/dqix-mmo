@@ -9,11 +9,39 @@
 
 uint8_t* g_rom;
 size_t g_rom_size;
+char g_rom_code[4];
 extern unsigned long long g_calls_traced;
 
+#ifdef __EMSCRIPTEN__
+#include <emscripten.h>
+/* The browser: the page passes the ROM as Module.rom (a Uint8Array, over a
+ * SharedArrayBuffer when several consoles share it), and it stays there. */
+EM_JS(double, rom_js_size, (void), { return Module.rom ? Module.rom.length : 0; });
+EM_JS(void, rom_js_read, (void* dst, uint32_t off, uint32_t n), {
+    off >>>= 0; HEAPU8.set(Module.rom.subarray(off, off + (n >>> 0)), dst >>> 0);
+});
+#endif
+
+void rom_read(void* dst, uint32_t off, uint32_t n) {
+    uint8_t* d = dst;
+    uint32_t have = off >= g_rom_size ? 0 : g_rom_size - off < n ? (uint32_t)(g_rom_size - off) : n;
+#ifdef __EMSCRIPTEN__
+    if (have) rom_js_read(d, off, have);
+#else
+    if (have) memcpy(d, g_rom + off, have);
+#endif
+    memset(d + have, 0, n - have);
+}
+uint32_t rom_u32(uint32_t off) { uint32_t v; rom_read(&v, off, 4); return v; }
+
 static void load_rom(const char* path) {
+#ifdef __EMSCRIPTEN__
+    (void)path;
+    g_rom_size = (size_t)rom_js_size();
+    if (g_rom_size < 0x200) rt_fatal("no ROM (Module.rom)\n");
+#else
     const uint8_t* shared; size_t n;
-    if (rt_host_rom(&shared, &n)) { g_rom = (uint8_t*)shared; g_rom_size = n; return; }   /* hosted: the host's copy */
+    if (rt_host_rom(&shared, &n)) { g_rom = (uint8_t*)shared; g_rom_size = n; rom_read(g_rom_code, 12, 4); return; }   /* hosted: the host's copy */
     FILE* f = fopen(path, "rb");
     if (!f) rt_fatal("cannot open ROM %s\n", path);
     fseek(f, 0, SEEK_END);
@@ -22,24 +50,25 @@ static void load_rom(const char* path) {
     g_rom = malloc(g_rom_size);
     if (fread(g_rom, 1, g_rom_size, f) != g_rom_size) rt_fatal("short read on ROM\n");
     fclose(f);
+#endif
+    rom_read(g_rom_code, 12, 4);
 }
 
-static uint32_t rom32(uint32_t off) { uint32_t v; memcpy(&v, g_rom + off, 4); return v; }
 static void ram32(uint32_t a, uint32_t v) { memcpy(&g_main_ram[a & (MAIN_RAM_SIZE - 1)], &v, 4); }
 static void ram16(uint32_t a, uint16_t v) { memcpy(&g_main_ram[a & (MAIN_RAM_SIZE - 1)], &v, 2); }
 static void ram8(uint32_t a, uint8_t v) { g_main_ram[a & (MAIN_RAM_SIZE - 1)] = v; }
 
 /* What the BIOS + firmware leave behind when they start a game card. */
 static void boot_firmware(void) {
-    uint32_t a9_rom = rom32(0x20), a9_load = rom32(0x28), a9_size = rom32(0x2C);
-    uint32_t a7_rom = rom32(0x30), a7_load = rom32(0x38), a7_size = rom32(0x3C);
-    memcpy(&g_main_ram[a9_load & (MAIN_RAM_SIZE - 1)], g_rom + a9_rom, a9_size);
-    memcpy(&g_main_ram[a7_load & (MAIN_RAM_SIZE - 1)], g_rom + a7_rom, a7_size);
-    memcpy(&g_main_ram[0x027FFE00 & (MAIN_RAM_SIZE - 1)], g_rom, 0x170);   /* cartridge header */
+    uint32_t a9_rom = rom_u32(0x20), a9_load = rom_u32(0x28), a9_size = rom_u32(0x2C);
+    uint32_t a7_rom = rom_u32(0x30), a7_load = rom_u32(0x38), a7_size = rom_u32(0x3C);
+    rom_read(&g_main_ram[a9_load & (MAIN_RAM_SIZE - 1)], a9_rom, a9_size);
+    rom_read(&g_main_ram[a7_load & (MAIN_RAM_SIZE - 1)], a7_rom, a7_size);
+    rom_read(&g_main_ram[0x027FFE00 & (MAIN_RAM_SIZE - 1)], 0, 0x170);   /* cartridge header */
     uint32_t chip = 0x00003FC2;
     ram32(0x027FF800, chip); ram32(0x027FF804, chip); ram32(0x027FFC00, chip); ram32(0x027FFC04, chip);
-    ram16(0x027FF808, (uint16_t)rom32(0x15E)); ram16(0x027FFC08, (uint16_t)rom32(0x15E));
-    ram16(0x027FF80A, (uint16_t)rom32(0x06C)); ram16(0x027FFC0A, (uint16_t)rom32(0x06C));
+    ram16(0x027FF808, (uint16_t)rom_u32(0x15E)); ram16(0x027FFC08, (uint16_t)rom_u32(0x15E));
+    ram16(0x027FF80A, (uint16_t)rom_u32(0x06C)); ram16(0x027FFC0A, (uint16_t)rom_u32(0x06C));
     ram16(0x027FFC10, 0x5835);
     ram16(0x027FFC40, 1);                    /* booted from a card */
     /* what the firmware leaves in RAM: the user settings from the flash
@@ -59,7 +88,7 @@ static void boot_firmware(void) {
     g_arm7.bank_r13[2] = 0x0380FF80;         /* IRQ */
     g_arm7.bank_r13[3] = 0x0380FFC0;         /* SVC */
     LOG_INFO("ARM9: %u bytes at %08x, entry %08x; ARM7: %u bytes at %08x, entry %08x\n",
-             a9_size, a9_load, rom32(0x24), a7_size, a7_load, rom32(0x34));
+             a9_size, a9_load, rom_u32(0x24), a7_size, a7_load, rom_u32(0x34));
 }
 
 void prof_report(FILE* f);
@@ -95,8 +124,8 @@ int dqix_main(int argc, char** argv) {
     boot_firmware();
     vram_remap();
     threads_init();
-    threads_start_arm7(rom32(0x34));
-    dispatch_call(&g_arm9, rom32(0x24), 0);
+    threads_start_arm7(rom_u32(0x34));
+    dispatch_call(&g_arm9, rom_u32(0x24), 0);
     LOG_WARN("the game's entry function returned\n");
     return 0;
 }

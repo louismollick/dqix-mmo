@@ -5,13 +5,15 @@ import { persist, readBlob, readFile, writeFile } from "./storage";
 import { Building } from "./ui/Building";
 import { GameView } from "./ui/GameView";
 import { RomPicker } from "./ui/RomPicker";
+import { type VisitParams, VisitView, visitFromUrl } from "./visit/VisitView";
 
 type Step =
   | { s: "loading" }
   | { s: "need-rom" }
   | { s: "building"; progress: BuildProgress }
   | { s: "failed"; reason: string }
-  | { s: "ready"; rom: Uint8Array; save: Uint8Array | null; build: GameBuild };
+  | { s: "ready"; rom: Uint8Array; save: Uint8Array | null; build: GameBuild }
+  | { s: "visit"; params: VisitParams; rom: Blob; save: Uint8Array | null; build: GameBuild };
 
 /**
  * The whole flow: sign in (when the server has accounts), bring your ROM
@@ -27,7 +29,8 @@ function WithAccount() {
   if (!isSignedIn)
     return (
       <div className="center">
-        <SignIn />
+        {/* Redirects, never popups: cross-origin isolation (COOP) cuts a popup off from this page. */}
+        <SignIn oauthFlow="redirect" />
       </div>
     );
   return <Flow token={() => getToken()} />;
@@ -42,6 +45,8 @@ function Flow({ token }: { token: () => Promise<string | null> }) {
     if (!rom) return setStep({ s: "need-rom" });
     try {
       const build = await loadGame(rom, (progress) => setStep({ s: "building", progress }));
+      const visit = visitFromUrl(location.search);
+      if (visit) return setStep({ s: "visit", params: visit, rom, save: await readFile("dqix.sav"), build });
       const bytes = new Uint8Array(await rom.arrayBuffer());
       setStep({ s: "ready", rom: bytes, save: await readFile("dqix.sav"), build });
     } catch (e) {
@@ -79,5 +84,13 @@ function Flow({ token }: { token: () => Promise<string | null> }) {
       );
     case "ready":
       return <GameView rom={step.rom} save={step.save} build={step.build} token={token} />;
+    case "visit":
+      return step.save ? (
+        <VisitView params={step.params} rom={step.rom} save={step.save} build={step.build} token={token} />
+      ) : (
+        <div className="center">
+          <p className="error">A Visit needs your save: play and save once first.</p>
+        </div>
+      );
   }
 }

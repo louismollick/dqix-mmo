@@ -1,0 +1,6 @@
+# Cross-origin isolation, so the game can share memory between Workers
+# (SharedArrayBuffer: a Visit runs one Worker per console). Same values as
+# ISOLATION in vite.config.ts. Workers static assets apply this file.
+/*
+  Cross-Origin-Opener-Policy: same-origin
+  Cross-Origin-Embedder-Policy: credentialless

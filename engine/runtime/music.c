@@ -82,49 +82,73 @@ static void silence(uint8_t* d, uint32_t n) {
 
 static uint32_t rd32(const uint8_t* p) { uint32_t v; memcpy(&v, p, 4); return v; }
 
+/* One sound archive (SDAT) at `at` in the ROM: its sequences with their
+ * names. `s` is a copy of the archive's tables (everything before its FILE
+ * block, `hl` bytes); the sequences themselves are read from the ROM. */
+static void scan_sdat(uint32_t at, const uint8_t* s, uint32_t hl, uint32_t ssize) {
+    uint32_t symb = rd32(s + 0x10), info = rd32(s + 0x18), fat = rd32(s + 0x20);
+    if (!info || !fat || info + 0x40 > hl || fat + 12 > hl) return;
+    uint32_t irec = info + rd32(s + info + 8);                /* INFO: record 0, the sequences */
+    if (irec + 4 > hl) return;
+    uint32_t nseq = rd32(s + irec), nfat = rd32(s + fat + 8);
+    if (nseq > 4096 || irec + 4 + nseq * 4 > hl || fat + 12 + nfat * 16 > hl) return;
+    uint32_t srec = 0, nsym = 0;
+    if (symb && symb + 0x40 < hl) { srec = symb + rd32(s + symb + 8); if (srec + 4 < hl) nsym = rd32(s + srec); if (srec + 4 + nsym * 4 > hl) nsym = 0; }
+    for (uint32_t k = 0; k < nseq; k++) {
+        uint32_t p = rd32(s + irec + 4 + k * 4);
+        if (!p || info + p + 8 > hl) continue;
+        uint32_t fid = rd32(s + info + p) & 0xFFFFFF;
+        if (fid >= nfat) continue;
+        uint32_t off = rd32(s + fat + 12 + fid * 16), len = rd32(s + fat + 12 + fid * 16 + 4);
+        uint8_t head[0x1C];
+        if (off + len > ssize || len < 0x20) continue;
+        rom_read(head, at + off, sizeof head);
+        if (memcmp(head, "SSEQ", 4)) continue;
+        uint32_t doff = rd32(head + 0x18);
+        if (doff >= len) continue;
+        Song g; memset(&g, 0, sizeof g);
+        const char* nm = NULL;
+        if (k < nsym) { uint32_t np = rd32(s + srec + 4 + k * 4); if (np && symb + np < hl) nm = (const char*)s + symb + np; }
+        if (nm) { size_t l = 0; while (l < sizeof g.name - 1 && nm[l] && symb + (uint32_t)(nm - (const char*)s - symb) + l < hl) { char ch = nm[l]; g.name[l] = (ch >= 'A' && ch <= 'Z') || (ch >= 'a' && ch <= 'z') || (ch >= '0' && ch <= '9') || ch == '_' || ch == '-' ? ch : '_'; l++; } }
+        if (!g.name[0]) snprintf(g.name, sizeof g.name, "SEQ_%03u", k);
+        g.rom_off = at + off + doff; g.len = len - doff;
+        uint8_t* m = malloc(g.len);
+        if (!m) continue;
+        rom_read(m, g.rom_off, g.len);
+        g.key = fnv(m, g.len < 32 ? g.len : 32); g.full = fnv(m, g.len);
+        silence(m, g.len);
+        g.mkey = fnv(m, g.len < 32 ? g.len : 32); g.mfull = fnv(m, g.len);
+        free(m);
+        Song* ng = realloc(g_songs, sizeof(Song) * (size_t)(g_nsongs + 1));
+        if (!ng) break;
+        g_songs = ng; g_songs[g_nsongs++] = g;
+    }
+}
+
 /* The sound archives in the ROM: their sequences with their names. */
 static void scan_rom(void) {
-    if (g_songs || !g_rom || g_rom_size < 0x1000) return;
+    if (g_songs || g_rom_size < 0x1000) return;
     const uint8_t magic[8] = { 'S', 'D', 'A', 'T', 0xFF, 0xFE, 0x00, 0x01 };
-    for (size_t at = 0; at + 0x40 < g_rom_size; at += 0x200) {   /* files in the ROM start at 512-byte steps */
-        if (memcmp(g_rom + at, magic, 8)) continue;
-        const uint8_t* s = g_rom + at; uint32_t ssize = rd32(s + 8);
-        if (ssize < 0x40 || at + ssize > g_rom_size) continue;
-        uint32_t symb = rd32(s + 0x10), info = rd32(s + 0x18), fat = rd32(s + 0x20);
-        if (!info || !fat || info + 0x40 > ssize || fat + 12 > ssize) continue;
-        uint32_t irec = info + rd32(s + info + 8);                /* INFO: record 0, the sequences */
-        if (irec + 4 > ssize) continue;
-        uint32_t nseq = rd32(s + irec), nfat = rd32(s + fat + 8);
-        if (nseq > 4096 || irec + 4 + nseq * 4 > ssize || fat + 12 + nfat * 16 > ssize) continue;
-        uint32_t srec = 0, nsym = 0;
-        if (symb && symb + 0x40 < ssize) { srec = symb + rd32(s + symb + 8); if (srec + 4 < ssize) nsym = rd32(s + srec); if (srec + 4 + nsym * 4 > ssize) nsym = 0; }
-        for (uint32_t k = 0; k < nseq; k++) {
-            uint32_t p = rd32(s + irec + 4 + k * 4);
-            if (!p || info + p + 8 > ssize) continue;
-            uint32_t fid = rd32(s + info + p) & 0xFFFFFF;
-            if (fid >= nfat) continue;
-            uint32_t off = rd32(s + fat + 12 + fid * 16), len = rd32(s + fat + 12 + fid * 16 + 4);
-            if (off + len > ssize || len < 0x20 || memcmp(s + off, "SSEQ", 4)) continue;
-            uint32_t doff = rd32(s + off + 0x18);
-            if (doff >= len) continue;
-            Song g; memset(&g, 0, sizeof g);
-            const char* nm = NULL;
-            if (k < nsym) { uint32_t np = rd32(s + srec + 4 + k * 4); if (np && symb + np < ssize) nm = (const char*)s + symb + np; }
-            if (nm) { size_t l = 0; while (l < sizeof g.name - 1 && nm[l] && symb + (uint32_t)(nm - (const char*)s - symb) + l < ssize) { char ch = nm[l]; g.name[l] = (ch >= 'A' && ch <= 'Z') || (ch >= 'a' && ch <= 'z') || (ch >= '0' && ch <= '9') || ch == '_' || ch == '-' ? ch : '_'; l++; } }
-            if (!g.name[0]) snprintf(g.name, sizeof g.name, "SEQ_%03u", k);
-            g.rom_off = (uint32_t)at + off + doff; g.len = len - doff;
-            const uint8_t* d = g_rom + g.rom_off;
-            g.key = fnv(d, g.len < 32 ? g.len : 32); g.full = fnv(d, g.len);
-            uint8_t* m = malloc(g.len);
-            if (!m) continue;
-            memcpy(m, d, g.len); silence(m, g.len);
-            g.mkey = fnv(m, g.len < 32 ? g.len : 32); g.mfull = fnv(m, g.len);
-            free(m);
-            Song* ng = realloc(g_songs, sizeof(Song) * (size_t)(g_nsongs + 1));
-            if (!ng) break;
-            g_songs = ng; g_songs[g_nsongs++] = g;
+    enum { CHUNK = 1 << 20 };
+    uint8_t* buf = malloc(CHUNK);
+    if (!buf) return;
+    for (uint32_t base = 0; base + 0x40 < g_rom_size; base += CHUNK) {
+        rom_read(buf, base, CHUNK);
+        for (uint32_t i = 0; i < CHUNK; i += 0x200) {             /* files in the ROM start at 512-byte steps */
+            uint32_t at = base + i;
+            if (at + 0x40 >= g_rom_size) break;
+            if (memcmp(buf + i, magic, 8)) continue;
+            uint8_t hdr[0x30]; rom_read(hdr, at, sizeof hdr);
+            uint32_t ssize = rd32(hdr + 8), hl = rd32(hdr + 0x28);   /* the FILE block: the tables end there */
+            if (ssize < 0x40 || at + ssize > g_rom_size || hl < 0x40 || hl > ssize || hl > (8u << 20)) continue;
+            uint8_t* s = malloc(hl);
+            if (!s) continue;
+            rom_read(s, at, hl);
+            scan_sdat(at, s, hl, ssize);
+            free(s);
         }
     }
+    free(buf);
 }
 
 /* main RAM, as the ARM9 sees it */
@@ -165,7 +189,7 @@ static void unmute_where_no_file(int all) {
         Muted m = g_muted[i]; Song* g = &g_songs[m.song];
         if (!all && g->file[0]) { g_muted[k++] = m; continue; }
         uint8_t* d = ram(m.addr, g->len);
-        if (d && fnv(d, g->len) == g->mfull) memcpy(d, g_rom + g->rom_off, g->len);   /* still there, still ours */
+        if (d && fnv(d, g->len) == g->mfull) rom_read(d, g->rom_off, g->len);   /* still there, still ours */
     }
     g_nmuted = k;
 }
@@ -379,7 +403,7 @@ static void seq_cmd(int player, uint32_t base, int prepare) {
         }
         else if (muted && (!g_on || !g_songs[song].file[0])) {    /* silenced earlier, no file now: the notes back */
             uint8_t* d = ram(base, g_songs[song].len);
-            if (d) memcpy(d, g_rom + g_songs[song].rom_off, g_songs[song].len);
+            if (d) rom_read(d, g_songs[song].rom_off, g_songs[song].len);
         }
     }
     if (prepare) g_prepared[player] = song + 1;

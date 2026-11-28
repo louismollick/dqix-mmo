@@ -49,6 +49,12 @@ They expect `bun run dev` on the default ports; with the site elsewhere, set
 `APP=http://localhost:5180/` (and start Vite with `DQIX_API` pointing at
 `wrangler dev`).
 
+Visits (co-op in one player's world, ADR 0004) start from the URL for now:
+the Host opens `/?visit=CODE&host=1&name=Ann`, friends open `/?visit=CODE`,
+and the Host presses Start once everyone is listed. Each needs a save. The
+end-to-end test runs one between two browser profiles: see
+`apps/web/e2e/visit.ts`.
+
 `scripts/build-engine-web.sh rom.nds` builds the same engine natively with
 emsdk (into `engine/build/web/`, gitignored), for debugging the engine
 outside the browser.

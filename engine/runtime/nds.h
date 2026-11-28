@@ -30,13 +30,18 @@ void rt_log(int level, const char* fmt, ...);
 _Noreturn void rt_fatal(const char* fmt, ...);
 
 /* ---- cartridge ---- */
+/* Read the ROM with rom_read. g_rom is the whole ROM in this process's
+ * memory natively, and NULL in the browser: there every console of a Visit
+ * reads the page's one copy (Module.rom), instead of holding 256 MB each. */
 extern uint8_t* g_rom;
 extern size_t g_rom_size;
+extern char g_rom_code[4];                /* the game code from the header, e.g. YDQE */
+/* n bytes of the ROM at off into dst; past its end reads as zeros */
+void rom_read(void* dst, uint32_t off, uint32_t n);
+uint32_t rom_u32(uint32_t off);
 /* The European version (game code YDQP): its main ARM9 code has 16 bytes more
  * (the language choice), so the code after them is 0x10 further on. */
-static inline int rom_is_eur(void) {
-    return g_rom && g_rom_size >= 16 && g_rom[12] == 'Y' && g_rom[13] == 'D' && g_rom[14] == 'Q' && g_rom[15] == 'P';
-}
+static inline int rom_is_eur(void) { return !memcmp(g_rom_code, "YDQP", 4); }
 
 /* ---- memory ---- */
 #define MAIN_RAM_SIZE (4u << 20)
