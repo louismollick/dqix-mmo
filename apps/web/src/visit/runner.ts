@@ -30,7 +30,7 @@ import { trackKeys } from "../game/input";
 import type { Screens } from "../ui/screens";
 import { AIR_BYTES, Air, airLayout, INPUT_END } from "./air";
 import { allDone, allHome, BotPhase, type BotStatus, botStart, LEAVE_BIT, LEAVE_FRAME } from "./bot";
-import { CONTROL, type ConsoleOut, type ConsoleStart, RAM_BYTES, SCREEN_BYTES } from "./console-worker";
+import { CONTROL, type ConsoleOut, type ConsoleStart, RAM_BYTES, SCREEN_BYTES } from "./console";
 import { fromBase64, type VisitRoomClient, type VisitStart } from "./room";
 import { forVisit, withParty } from "./save";
 

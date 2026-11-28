@@ -16,54 +16,13 @@
  */
 import type { DqixModule } from "../engine/engine";
 import { BotPhase } from "./bot";
-
-export interface ConsoleStart {
-  k: number;
-  n: number;
-  /** This PC's player's console. */
-  mine: number;
-  glueUrl: string;
-  module: WebAssembly.Module;
-  air: SharedArrayBuffer;
-  /** The ROM, shared by every console (engine/runtime/main.c rom_read). */
-  rom: Uint8Array<SharedArrayBuffer>;
-  extract: ReadonlyMap<string, Uint8Array>;
-  save: Uint8Array;
-  /** DQIX_* environment: the session, clock, delay; scripted presses in dev. */
-  env: Record<string, string>;
-  /** Own console only: its picture for the page (Screen), and the page's keys (Control). */
-  screen: SharedArrayBuffer | null;
-  control: SharedArrayBuffer | null;
-  /** Own console only: a copy of its main RAM, refreshed every RAM_EVERY frames (the MMO layer, tests). */
-  ram: SharedArrayBuffer | null;
-  /** Own console only: frames per second to pace at (0: as fast as it goes). */
-  fps: number;
-}
-
-export type ConsoleOut =
-  | { t: "layout"; layout: number[] }
-  | { t: "frame"; frame: number }
-  | { t: "save"; save: Uint8Array<ArrayBuffer> }
-  | { t: "log"; line: string }
-  | { t: "bot"; phase: BotPhase; party: number; tries: number; frame: number }
-  | { t: "exit"; frame: number; heap: number };
-
-/**
- * Words of the control buffer (Int32Array) the page writes. `paced`: 1 to
- * keep the DS's pace (once the Visit has started); `leave`: to end the Visit,
- * the frame its Guests talk to Pavo to go home (from another PC), or -1 for this one to pick it.
- */
-export const CONTROL = { keys: 0, touch: 1, x: 2, y: 3, sleep: 4, paced: 5, leave: 6, words: 8 } as const;
-/** The screen buffer: a frame counter (u32), then 256x384 pixels, 0x00RRGGBB. */
-export const SCREEN_BYTES = 4 + 256 * 384 * 4;
+import { CONTROL, type ConsoleOut, type ConsoleStart, RAM_BYTES, RAM_EVERY } from "./console";
 
 type VisitModule = DqixModule & { _dqix_air_layout(out: number): void; _dqix_visit_leave(at: number): void };
 type Create = (opts: Record<string, unknown>) => Promise<VisitModule>;
 
 const SAVE_PATH = "/dqix.sav";
 const SAVE_CHECK_EVERY = 120; // frames
-export const RAM_EVERY = 30; // frames
-export const RAM_BYTES = 4 << 20;
 
 const worker = self as unknown as Worker;
 const post = (msg: ConsoleOut, transfer: Transferable[] = []) => worker.postMessage(msg, transfer);
