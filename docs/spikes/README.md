@@ -11,3 +11,4 @@ machines they ran on.
 - `native-visits.md`: co-op Visits natively: cost, start time, guest limits.
 - `browser-visits.md`: Visits in the browser, one Worker per console.
 - `ghost-looks.md`: Ghosts in their own look, via the game's own character builder (up to 3).
+- `visit-ending.md`: ending a 3-4 player Visit: two wireless chip bugs, and every Guest home at once.

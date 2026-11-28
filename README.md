@@ -56,18 +56,22 @@ opens `/?visit=CODE&host=1&name=Ann&players=2`, friends open
 `/?visit=CODE&name=Bobbo`. Nobody presses anything in the game: the Visit
 bot (`engine/runtime/visit_bot.c`) in every console walks each Hero to Pavo
 and brings the Guests over behind a loading screen, and End Visit sends
-them home and saves everyone (with 3-4 players, for now only the Host's
-save is sure; Guests may keep the one from the Visit's start: see
-`ENDING_LIMIT_MS` in `apps/web/src/visit/runner.ts`). Each player needs a save past the point
+them home and saves everyone (a player whose game doesn't get home in time
+is told their Visit wasn't saved). Each player needs a save past the point
 where Pavo opens the Rapportal. The end-to-end test runs one between 2 to 4
-browser profiles (`apps/web/e2e/visit.ts`):
+browser profiles (`apps/web/e2e/visit.ts`); `party.ts` starts one from the
+Party's Start Visit and ends it:
 
 ```sh
 bun e2e/visit.ts rom.nds host.sav guest.sav [guest.sav ...] [--end]
 ```
 
 Natively, `DQIX_SESSION=local:N DQIX_VISIT_BOT=1` runs the same bot in N
-consoles on one PC (`DQIX_BOTLOG=1` prints what it does).
+consoles on one PC (`DQIX_BOTLOG=1` prints what it does, `DQIX_VISIT_LEAVE=frame`
+ends the Visit then). For tests: `DQIX_AIR_DEAF=console,from,to` makes a
+console deaf to the others (a Guest's bridge fails), `DQIX_POKE=console,frame,address,value`
+writes RAM (e.g. a Guest's gold at `020f6d48`), `DQIX_AIRLOG=from,to` traces
+every console's radio. See `docs/spikes/visit-ending.md`.
 
 `scripts/build-engine-web.sh rom.nds` builds the same engine natively with
 emsdk (into `engine/build/web/`, gitignored), for debugging the engine
