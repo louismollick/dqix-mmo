@@ -1,0 +1,26 @@
+# Never commit anything from the game. The ROM, saves and everything built
+# from the ROM (extracted code, generated C, compiled wasm, frame dumps) stay
+# on the machine that made them. .githooks/pre-commit enforces this too.
+*.nds
+*.sav
+*.zip
+*.ppm
+*.bmp
+/rom/
+/local/
+engine/build/
+engine/game/
+engine/gen/
+engine/gen7/
+engine/extract/
+apps/web/public/game/
+
+# Toolchains (emsdk, python) installed by scripts/setup-toolchain.sh
+/.tools/
+
+node_modules/
+dist/
+.wrangler/
+.dev.vars
+*.log
+.DS_Store
