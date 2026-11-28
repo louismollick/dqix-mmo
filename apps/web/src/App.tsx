@@ -27,7 +27,8 @@ function WithAccount() {
   if (!isSignedIn)
     return (
       <div className="center">
-        <SignIn />
+        {/* Redirects, never popups: cross-origin isolation (COOP) cuts a popup off from this page. */}
+        <SignIn oauthFlow="redirect" />
       </div>
     );
   return <Flow token={() => getToken()} />;
