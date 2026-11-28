@@ -10,7 +10,9 @@
     "setup": "git config core.hooksPath .githooks",
     "dev": "bun run --filter '*' dev",
     "check": "biome check . && bun run --filter '*' typecheck && bun run --filter '*' test",
-    "fix": "biome check --write ."
+    "fix": "biome check --write .",
+    "deploy": "bun run --filter @dqix-mmo/web build && bun run --filter @dqix-mmo/server deploy",
+    "test": "bun run --filter '*' test"
   },
   "devDependencies": {
     "@biomejs/biome": "2.6.9",
