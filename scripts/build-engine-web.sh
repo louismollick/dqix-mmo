@@ -33,7 +33,7 @@ make -f build.mk -j"$(sysctl -n hw.ncpu 2>/dev/null || nproc)" CC=emcc FRONTEND=
   CFLAGS="-O1 -w" PORTABLE="-fsigned-char -ffp-contract=off" NET_LIBS= SYS_LIBS= \
   LDFLAGS="-O2 -sJSPI -sJSPI_EXPORTS=main,coro_jspi_entry -sMODULARIZE -sEXPORT_ES6 -sENVIRONMENT=web \
     -sALLOW_MEMORY_GROWTH -sSTACK_SIZE=4MB -sINVOKE_RUN=0 -sEXIT_RUNTIME=0 -sFORCE_FILESYSTEM \
-    -sEXPORTED_FUNCTIONS=_main,_coro_jspi_entry,_dqix_screen,_dqix_frame,_dqix_keys,_dqix_set_touch,_dqix_ram \
+    -sEXPORTED_FUNCTIONS=_main,_coro_jspi_entry,_dqix_screen,_dqix_frame,_dqix_keys,_dqix_set_touch,_dqix_ram,_dqix_canvass_card,_dqix_canvass_inject,_dqix_in_questers_rest,_dqix_player_id,_malloc,_free \
     -sEXPORTED_RUNTIME_METHODS=FS,ENV,HEAPU8,HEAPU16,HEAPU32,callMain"
 
 mkdir -p "$OUT"

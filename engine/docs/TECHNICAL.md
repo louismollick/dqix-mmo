@@ -286,6 +286,8 @@ DQIX_WATCHREAD=addr[,len]                      log the code that reads those byt
 DQIX_TRACESTR="addr:rN,addr:sN"                log the text an argument points to when a function is entered (rN register, sN stack word)
 DQIX_TRANSMOG=transmog.ini / DQIX_TRANSMOGLOG=1 transmog on with that file (headless tests) / log each character's model items
 DQIX_TRANSMOG_RELOAD="frame:file,..."         read each transmog.ini at its frame, as Reload does ("frame:write=file": as Choose the looks)
+DQIX_CANVASS_CARD=file[:map]                   in the Quester's Rest: write the Hero's guest card (tests/canvass/run.sh)
+DQIX_CANVASS_INJECT=file,...                   in the Quester's Rest: check in these guest cards
 DQIX_DUMP=dir,30                               write every 30th frame as .ppm
 DQIX_RTC=1760000000                            fixed clock start (reproducible runs)
 DQIX_PROF=from,to                              function-entry profile for those frames
@@ -340,6 +342,7 @@ runtime/gl_render.c    OpenGL: Enhanced 3D, composition, the DS Lite screen + co
 runtime/frontend_none.c headless frontend (tests)
 runtime/report.c       F10 / crash reports (inputs, saves, screenshot, log)
 runtime/transmog.c     Mods > Transmog: characters look as if they wore other equipment (transmog.ini)
+runtime/canvass.c      the Hero's guest card, and other players' cards checked in as canvassed guests (MMO)
 runtime/transmog_items.c the item numbers list (transmog_items.txt) from the ROM's itemname.gp2 (Level-5 GPC, LZ10/Huffman/RLE)
 patches.txt            instruction overrides applied when recompiling
 build-pc.bat           one-click Windows build (installs MSYS2 first time)

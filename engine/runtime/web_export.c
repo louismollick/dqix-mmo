@@ -7,13 +7,20 @@
 #include <stdint.h>
 #include "nds.h"
 #include "frontend.h"
+#include "canvass.h"
 
 EMSCRIPTEN_KEEPALIVE uint32_t* dqix_screen(void) { return &g_screen[0][0]; }
 EMSCRIPTEN_KEEPALIVE uint64_t* dqix_frame(void) { return &g_frame; }
 EMSCRIPTEN_KEEPALIVE uint16_t* dqix_keys(void) { return &g_fe_keys; }
 /* The DS's 4 MB main RAM (0x02000000-0x023FFFFF): the MMO layer reads the
- * Hero from it and writes received guest cards into it. */
+ * Hero from it. */
 EMSCRIPTEN_KEEPALIVE uint8_t* dqix_ram(void) { return g_main_ram; }
+/* Canvassing (canvass.h). Cards are 232 bytes the page copies in and out of
+ * wasm memory (malloc'd). The ID is 48 bits, exact in a JS number. */
+EMSCRIPTEN_KEEPALIVE int dqix_canvass_card(uint8_t* out, int map) { return canvass_card(out, map); }
+EMSCRIPTEN_KEEPALIVE int dqix_canvass_inject(const uint8_t* card) { return canvass_inject(card); }
+EMSCRIPTEN_KEEPALIVE int dqix_in_questers_rest(void) { return canvass_in_rest(); }
+EMSCRIPTEN_KEEPALIVE double dqix_player_id(void) { return (double)canvass_player_id(); }
 /* The mouse on the bottom screen, in its pixels (0-255, 0-191). */
 EMSCRIPTEN_KEEPALIVE void dqix_set_touch(int down, int x, int y) { g_fe_touch = down; g_fe_tx = x; g_fe_ty = y; }
 
