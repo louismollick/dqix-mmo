@@ -85,6 +85,8 @@ export interface VisitStats {
   /** performance.now() when this PC asked to end the Visit, and when every console was home, or null. */
   endingAt: number | null;
   homeAt: number | null;
+  /** performance.now() when it ended (onEnded), or null. */
+  endedAt: number | null;
 }
 
 export class VisitRunner {
@@ -96,6 +98,7 @@ export class VisitRunner {
     readyAt: null,
     endingAt: null,
     homeAt: null,
+    endedAt: null,
   };
   private readonly workers: Worker[] = [];
   private readonly airBuffer = new SharedArrayBuffer(AIR_BYTES);
@@ -110,7 +113,6 @@ export class VisitRunner {
   private lastSend = 0;
   private sendTimer: ReturnType<typeof setTimeout> | null = null;
   private drawn = 0;
-  private endedOnce = false;
   private raf = 0;
   private readonly keys = trackKeys();
 
@@ -219,8 +221,8 @@ export class VisitRunner {
 
   /** The Visit is over for this player (once): onEnded. Also when another PC closed first, once this one is home. */
   ended() {
-    if (this.endedOnce) return;
-    this.endedOnce = true;
+    if (this.stats.endedAt !== null) return;
+    this.stats.endedAt = performance.now();
     this.o.onEnded();
   }
 

@@ -247,13 +247,13 @@ async function end(players: { name: string; page: Page }[]) {
           const v = (
             window as unknown as {
               __visit?: {
-                runner: { stats: { frame: number; homeAt: number | null; bots: { phase: number }[] } };
+                runner: { stats: { frame: number; endedAt: number | null; bots: { phase: number }[] } };
               };
             }
           ).__visit;
           return {
             frame: v?.runner.stats.frame ?? 0,
-            home: v?.runner.stats.homeAt != null,
+            ended: v?.runner.stats.endedAt != null,
             phases: v?.runner.stats.bots.map((b) => b.phase).join("") ?? "",
             screen: document.querySelector(".loading")?.textContent ?? null,
           };
@@ -263,13 +263,13 @@ async function end(players: { name: string; page: Page }[]) {
     console.log(
       `end ${s.toFixed(0)}s  ${state.map((x, k) => `${players[k]?.name} f${x.frame} [${x.phases}]`).join("  ")}  "${state[0]?.screen ?? ""}"`,
     );
-    if (state.every((x) => x.home) || state.some((x) => x.screen?.startsWith("Visit over"))) break;
+    if (state.every((x) => x.ended)) break;
     if (s > 240) {
       for (const { name, page } of players) await page.screenshot({ path: `e2e/visit-end-${name}.png` });
       throw new Error("the Visit never ended (screenshots: e2e/visit-end-*.png)");
     }
   }
-  await new Promise((r) => setTimeout(r, 5000)); // onEnded, after the grace
+  await new Promise((r) => setTimeout(r, 2000)); // the last saves to storage
   const unsaved: string[] = [];
   for (const [k, { name, page }] of players.entries()) {
     const kept = new Uint8Array(
@@ -293,7 +293,7 @@ async function end(players: { name: string; page: Page }[]) {
       `  ${name}: ${home ? "home, saved" : "NOT home: keeps the save from the Visit's start"} (${party})`,
     );
   }
-  const took = ((Date.now() - t) / 1000 - 5).toFixed(0);
+  const took = ((Date.now() - t) / 1000 - 2).toFixed(0);
   if (unsaved.length) throw new Error(`the Visit ended after ${took} s, but not home: ${unsaved.join(", ")}`);
   console.log(`OK: the Visit ended; everyone home and saved ${took} s after End Visit`);
 }

@@ -56,7 +56,9 @@ opens `/?visit=CODE&host=1&name=Ann&players=2`, friends open
 `/?visit=CODE&name=Bobbo`. Nobody presses anything in the game: the Visit
 bot (`engine/runtime/visit_bot.c`) in every console walks each Hero to Pavo
 and brings the Guests over behind a loading screen, and End Visit sends
-them home and saves everyone. Each player needs a save past the point
+them home and saves everyone (with 3-4 players, for now only the Host's
+save is sure; Guests may keep the one from the Visit's start: see
+`ENDING_LIMIT_MS` in `apps/web/src/visit/runner.ts`). Each player needs a save past the point
 where Pavo opens the Rapportal. The end-to-end test runs one between 2 to 4
 browser profiles (`apps/web/e2e/visit.ts`):
 
