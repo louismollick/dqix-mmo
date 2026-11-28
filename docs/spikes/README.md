@@ -10,3 +10,4 @@ machines they ran on.
 - `ghosts.md`: reading the Hero and drawing other players in the field.
 - `native-visits.md`: co-op Visits natively: cost, start time, guest limits.
 - `browser-visits.md`: Visits in the browser, one Worker per console.
+- `ghost-looks.md`: Ghosts in their own look, via the game's own character builder (up to 3).
