@@ -41,26 +41,28 @@ uint64_t g_scene_movie_frame;                 /* when the movie last read data *
 typedef struct { uint32_t start, end; uint16_t kind; char name[26]; } SceneFile;   /* kind: 1 map, 2 movie */
 static SceneFile* g_sfiles; static int g_nsfiles = -1;
 static int sfile_cmp(const void* a, const void* b) { uint32_t x = ((const SceneFile*)a)->start, y = ((const SceneFile*)b)->start; return x < y ? -1 : x > y; }
-static void scene_walk(uint32_t fnt, uint32_t fat, uint16_t dir, const char* path, int depth) {
-    if (depth > 8 || fnt + (dir & 0xFFF) * 8u + 8 > g_rom_size) return;
-    uint32_t sub; uint16_t first; memcpy(&sub, g_rom + fnt + (dir & 0xFFF) * 8, 4); memcpy(&first, g_rom + fnt + (dir & 0xFFF) * 8 + 4, 2);
-    uint32_t p = fnt + sub; uint16_t fid = first;
-    while (p < g_rom_size) {
-        uint8_t b = g_rom[p++]; if (!b) break;
-        int l = b & 0x7F; if (p + (uint32_t)l + 2 > g_rom_size) break;
-        char name[128]; memcpy(name, g_rom + p, (size_t)l); name[l] = 0; p += (uint32_t)l;
+/* fnt, fat: copies of the ROM's file name and allocation tables */
+typedef struct { const uint8_t *fnt, *fat; uint32_t fnt_len, fat_len; } RomTables;
+static void scene_walk(const RomTables* t, uint16_t dir, const char* path, int depth) {
+    if (depth > 8 || (dir & 0xFFF) * 8u + 8 > t->fnt_len) return;
+    uint32_t sub; uint16_t first; memcpy(&sub, t->fnt + (dir & 0xFFF) * 8, 4); memcpy(&first, t->fnt + (dir & 0xFFF) * 8 + 4, 2);
+    uint32_t p = sub; uint16_t fid = first;
+    while (p < t->fnt_len) {
+        uint8_t b = t->fnt[p++]; if (!b) break;
+        int l = b & 0x7F; if (p + (uint32_t)l + 2 > t->fnt_len) break;
+        char name[128]; memcpy(name, t->fnt + p, (size_t)l); name[l] = 0; p += (uint32_t)l;
         char full[256]; snprintf(full, sizeof full, "%s%s", path, name);
         if (b & 0x80) {
-            uint16_t sid; memcpy(&sid, g_rom + p, 2); p += 2;
+            uint16_t sid; memcpy(&sid, t->fnt + p, 2); p += 2;
             char np[256]; snprintf(np, sizeof np, "%s/", full);
-            scene_walk(fnt, fat, sid, np, depth + 1);
+            scene_walk(t, sid, np, depth + 1);
             continue;
         }
         /* places: data/map/<letter><digits>... (not its lists: ats_*, maplist, mapname); movies: *.mods */
         int kind = !strncmp(full, "data/map/", 9) && full[9] >= 'A' && full[9] <= 'Z' && full[10] >= '0' && full[10] <= '9' ? 1
                  : !strncmp(full, "data/movie/", 11) && strstr(full, ".mods") ? 2 : 0;
-        if (kind && fat + fid * 8u + 8 <= g_rom_size) {
-            SceneFile f; memcpy(&f.start, g_rom + fat + fid * 8, 4); memcpy(&f.end, g_rom + fat + fid * 8 + 4, 4); f.kind = (uint16_t)kind;
+        if (kind && fid * 8u + 8 <= t->fat_len) {
+            SceneFile f; memcpy(&f.start, t->fat + fid * 8, 4); memcpy(&f.end, t->fat + fid * 8 + 4, 4); f.kind = (uint16_t)kind;
             const char* base = full + (kind == 1 ? 9 : 11);
             snprintf(f.name, sizeof f.name, "%s", base);
             if (kind == 1) { char* dot = strchr(f.name, '.'); if (dot) *dot = 0; }   /* a map's files share its name */
@@ -74,8 +76,16 @@ static void scene_note_read(uint32_t addr) {
     if (g_nsfiles < 0) {
         g_nsfiles = 0;
         if (g_rom_size < 0x50) return;
-        uint32_t fnt, fat; memcpy(&fnt, g_rom + 0x40, 4); memcpy(&fat, g_rom + 0x48, 4);
-        scene_walk(fnt, fat, 0xF000, "", 0);
+        RomTables t = { 0 };
+        t.fnt_len = rom_u32(0x44); t.fat_len = rom_u32(0x4C);
+        if (t.fnt_len > (16u << 20) || t.fat_len > (16u << 20)) return;
+        uint8_t *fnt = malloc(t.fnt_len + 1), *fat = malloc(t.fat_len + 1);
+        if (fnt && fat) {
+            rom_read(fnt, rom_u32(0x40), t.fnt_len); rom_read(fat, rom_u32(0x48), t.fat_len);
+            t.fnt = fnt; t.fat = fat;
+            scene_walk(&t, 0xF000, "", 0);
+        }
+        free(fnt); free(fat);
         if (g_nsfiles) qsort(g_sfiles, (size_t)g_nsfiles, sizeof(SceneFile), sfile_cmp);
     }
     int lo = 0, hi = g_nsfiles - 1, at = -1;
@@ -106,10 +116,11 @@ static void rom_start(Core* k, uint32_t ctl) {
     if (cmd[0] == 0xB7) {
         uint32_t addr = ((uint32_t)cmd[1] << 24) | (cmd[2] << 16) | (cmd[3] << 8) | cmd[4];
         if (len) scene_note_read(addr);
-        for (uint32_t i = 0; i < len; i++) {
+        if (addr >= 0x8000 && (uint64_t)addr + len <= g_rom_size) rom_read(g_card_buf, addr, len);
+        else for (uint32_t i = 0; i < len; i++) {                 /* the secure area, or wrapping round the end */
             uint32_t a = addr + i;
             if (a < 0x8000) a = 0x8000 + (a & 0x1FF);
-            g_card_buf[i] = g_rom[a % g_rom_size];
+            rom_read(&g_card_buf[i], (uint32_t)(a % g_rom_size), 1);
         }
         int dmas = 0;
         for (int ch = 0; ch < 4; ch++) if (k->dma[ch].pending == DMA_CARD && (k->dma[ch].ctl & 0x80000000u)) {

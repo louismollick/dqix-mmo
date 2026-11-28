@@ -22,45 +22,59 @@
 static uint32_t rd32(const uint8_t* p) { return (uint32_t)p[0] | (uint32_t)p[1] << 8 | (uint32_t)p[2] << 16 | (uint32_t)p[3] << 24; }
 static uint32_t rd16(const uint8_t* p) { return (uint32_t)p[0] | (uint32_t)p[1] << 8; }
 
-/* A file of the ROM's file system by its path, or NULL. */
-static const uint8_t* rom_file(const char* path, uint32_t* len) {
-    if (!g_rom || g_rom_size < 0x200) return NULL;
-    uint32_t fnt = rd32(g_rom + 0x40), fnt_len = rd32(g_rom + 0x44), fat = rd32(g_rom + 0x48), fat_len = rd32(g_rom + 0x4c);
-    if (fnt + fnt_len > g_rom_size || fat + fat_len > g_rom_size || fnt_len < 8) return NULL;
+/* Where a file of the ROM's file system is, by its path: 0 if it isn't.
+ * fnt and fat are copies of the ROM's file name and allocation tables. */
+static int rom_file_at(const uint8_t* fnt, uint32_t fnt_len, const uint8_t* fat, uint32_t fat_len,
+                       const char* path, uint32_t* start, uint32_t* len) {
     uint32_t dir = 0xF000;                                     /* the root */
     for (;;) {
         const char* slash = strchr(path, '/');
         size_t want = slash ? (size_t)(slash - path) : strlen(path);
         uint32_t d = dir & 0xFFF;
-        if (8 * d + 8 > fnt_len) return NULL;
-        uint32_t sub = fnt + rd32(g_rom + fnt + 8 * d), id = rd16(g_rom + fnt + 8 * d + 4), found = 0, is_dir = 0, next = 0;
-        while (sub < fnt + fnt_len) {
-            uint8_t t = g_rom[sub++];
+        if (8 * d + 8 > fnt_len) return 0;
+        uint32_t sub = rd32(fnt + 8 * d), id = rd16(fnt + 8 * d + 4), found = 0, is_dir = 0, next = 0;
+        while (sub < fnt_len) {
+            uint8_t t = fnt[sub++];
             if (!t) break;
             uint32_t n = t & 0x7F;
-            if (sub + n > fnt + fnt_len) return NULL;
-            int match = n == want && !memcmp(g_rom + sub, path, want);
+            if (sub + n > fnt_len) return 0;
+            int match = n == want && !memcmp(fnt + sub, path, want);
             sub += n;
             if (t & 0x80) {                                    /* a folder: its number follows */
-                if (match) { found = 1; is_dir = 1; next = rd16(g_rom + sub); break; }
+                if (match) { found = 1; is_dir = 1; next = rd16(fnt + sub); break; }
                 sub += 2;
             } else {
                 if (match) { found = 1; next = id; break; }
                 id++;
             }
         }
-        if (!found) return NULL;
+        if (!found) return 0;
         if (!slash) {
-            if (is_dir || 8 * next + 8 > fat_len) return NULL;
-            uint32_t a = rd32(g_rom + fat + 8 * next), b = rd32(g_rom + fat + 8 * next + 4);
-            if (b < a || b > g_rom_size) return NULL;
-            *len = b - a;
-            return g_rom + a;
+            if (is_dir || 8 * next + 8 > fat_len) return 0;
+            uint32_t a = rd32(fat + 8 * next), b = rd32(fat + 8 * next + 4);
+            if (b < a || b > g_rom_size) return 0;
+            *start = a; *len = b - a;
+            return 1;
         }
-        if (!is_dir) return NULL;
+        if (!is_dir) return 0;
         dir = next;
         path = slash + 1;
     }
+}
+
+/* A file of the ROM's file system by its path, read into a new buffer (free
+ * it), or NULL. */
+static uint8_t* rom_file(const char* path, uint32_t* len) {
+    if (g_rom_size < 0x200) return NULL;
+    uint32_t fnt_len = rom_u32(0x44), fat_len = rom_u32(0x4c), start;
+    if (fnt_len < 8 || fnt_len > (16u << 20) || fat_len > (16u << 20)) return NULL;
+    uint8_t *fnt = malloc(fnt_len), *fat = malloc(fat_len + 1), *out = NULL;
+    if (fnt && fat) {
+        rom_read(fnt, rom_u32(0x40), fnt_len); rom_read(fat, rom_u32(0x48), fat_len);
+        if (rom_file_at(fnt, fnt_len, fat, fat_len, path, &start, len) && (out = malloc(*len ? *len : 1))) rom_read(out, start, *len);
+    }
+    free(fnt); free(fat);
+    return out;
 }
 
 /* ---------------------------------------------------------------- Level-5 compression */
@@ -224,15 +238,16 @@ int transmog_write_items(const char* path, int language) {
     static const char* const CODE[] = { "en", "en", "fr", "de", "it", "es" };
     static const char* const NAME[] = { "English", "English", "French", "German", "Italian", "Spanish" };
     if (language < 1 || language > 5) language = 1;
-    if (g_rom_size >= 16 && g_rom[15] == 'E' && (language == 3 || language == 4)) language = 1;   /* the USA game: English, French, Spanish */
+    if (g_rom_code[3] == 'E' && (language == 3 || language == 4)) language = 1;   /* the USA game: English, French, Spanish */
     uint32_t glen;
-    const uint8_t* g = rom_file("data/prm/itemname.gp2", &glen);
+    uint8_t* g = rom_file("data/prm/itemname.gp2", &glen);
     if (!g) return -1;
     char file[32];
     snprintf(file, sizeof file, "itemname_%s.nat", CODE[language]);
     uint32_t len;
     uint8_t* d = gpc_file(g, glen, file, &len);
     if (!d && language != 1) { language = 1; d = gpc_file(g, glen, "itemname_en.nat", &len); }
+    free(g);
     if (!d) return -1;
     uint32_t count = len >= 4 ? rd32(d) & 0xFFF : 0, pool = 4 + 16 * count;
     Item* items = pool <= len ? malloc(sizeof(Item) * (count ? count : 1)) : NULL;

@@ -34,6 +34,8 @@ export interface DqixModule {
 }
 
 type ModuleOptions = {
+  /** The ROM, read in place (engine/runtime/main.c rom_read): never copied into wasm memory. */
+  rom: Uint8Array;
   locateFile: (path: string) => string;
   webFrame: () => Promise<void>;
   preRun: Array<(m: DqixModule) => void>;
@@ -91,12 +93,12 @@ export async function startEngine(opts: EngineOptions): Promise<void> {
   };
 
   mod = await create({
+    rom: opts.rom,
     locateFile: (path) => (path.endsWith(".wasm") ? wasmUrl : path),
     preRun: [
       (m) => {
         m.ENV.DQIX_NO_SETTINGS = "1";
         Object.assign(m.ENV, opts.env);
-        m.FS.writeFile("/rom.nds", opts.rom);
         for (const [path, data] of opts.extract) {
           m.FS.mkdirTree(`/extract/${path.split("/").slice(0, -1).join("/")}`);
           m.FS.writeFile(`/extract/${path}`, data);
@@ -123,7 +125,7 @@ export async function startEngine(opts: EngineOptions): Promise<void> {
     printErr: (s) => console.warn(s),
   });
   URL.revokeObjectURL(wasmUrl);
-  // frames=0 means run forever; log level 1 = errors only.
+  // The ROM path is unused (Module.rom). frames=0 means run forever; log level 1 = errors only.
   mod.callMain(["/rom.nds", "/extract", "0", "1", SAVE_PATH]);
 }
 
