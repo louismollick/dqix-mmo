@@ -17,17 +17,19 @@
  *     so everything runs as fast as this PC goes until every console's bot
  *     is done (onBots), then at the DS's pace.
  *   - Ending (end()): this player's console asks its bot to end the Visit
- *     with a spare input bit. Every PC sees that bit in its inputs and asks
- *     its own console too, so every Guest goes home through Pavo and every
- *     player, the Host included, saves there. Once every console is home
- *     (and this PC has sent what the others need), onEnded; at the latest
- *     after ENDING_LIMIT_MS, with the saves written so far.
+ *     with a spare input bit, and the frame the Guests talk to Pavo under it.
+ *     Every PC sees that in its inputs and asks its own console too, with
+ *     the same frame, so every Guest goes home through Pavo at once and
+ *     every player, the Host included, saves there. Once every console is
+ *     home (and this PC has sent what the others need), onEnded; at the
+ *     latest after ENDING_LIMIT_MS, with the saves written so far (the
+ *     page then tells a player who isn't home that their Visit wasn't saved).
  */
 import type { GameBuild } from "../game/build";
 import { trackKeys } from "../game/input";
 import type { Screens } from "../ui/screens";
 import { AIR_BYTES, Air, airLayout, INPUT_END } from "./air";
-import { allDone, allHome, BotPhase, type BotStatus, botStart, LEAVE_BIT } from "./bot";
+import { allDone, allHome, BotPhase, type BotStatus, botStart, LEAVE_BIT, LEAVE_FRAME } from "./bot";
 import { CONTROL, type ConsoleOut, type ConsoleStart, RAM_BYTES, SCREEN_BYTES } from "./console-worker";
 import { fromBase64, type VisitRoomClient, type VisitStart } from "./room";
 import { forVisit, withParty } from "./save";
@@ -43,9 +45,7 @@ const SEND_EVERY_MS = 8;
 const ENDED_GRACE_MS = 3000;
 /**
  * The longest an ending may take before the page closes anyway, with the
- * saves written so far. Two players take about 40 s; with three or four,
- * the Guests still there lose their link once the first goes home (an open
- * problem), so they would never get home.
+ * saves written so far. It takes 15-40 s (2-4 players, docs/spikes/visit-ending.md).
  */
 const ENDING_LIMIT_MS = 120_000;
 
@@ -226,18 +226,22 @@ export class VisitRunner {
     this.o.onEnded();
   }
 
-  /** Ends the Visit for everyone (only once it has started). */
-  end() {
+  /**
+   * Ends the Visit for everyone (only once it has started). `at`: the frame
+   * its Guests talk to Pavo, from the PC that ended it (none: this PC picks it).
+   */
+  end(at?: number) {
     if (this.stats.endingAt !== null) return;
     this.stats.endingAt = performance.now();
     setTimeout(() => this.ended(), ENDING_LIMIT_MS);
-    Atomics.store(this.control, CONTROL.leave, 1);
+    Atomics.store(this.control, CONTROL.leave, at ?? -1);
     Atomics.store(this.control, CONTROL.paced, 0); // the bots play it out behind the screen, as fast as they go
   }
 
   /** Buttons from another PC, for its console k. */
   private received(k: number, first: number, v: number[]) {
-    if (v.some((x) => x !== INPUT_END && x & LEAVE_BIT)) this.end(); // someone ended the Visit
+    const leave = v.find((x) => x !== INPUT_END && x & LEAVE_BIT);
+    if (leave !== undefined) this.end(leave & LEAVE_FRAME); // someone ended the Visit: the same frame here
     const q = this.pending.get(k) ?? [];
     q.push({ first, v });
     this.pending.set(k, q);

@@ -50,13 +50,14 @@ export type ConsoleOut =
 
 /**
  * Words of the control buffer (Int32Array) the page writes. `paced`: 1 to
- * keep the DS's pace (once the Visit has started); `leave`: 1 to end the Visit.
+ * keep the DS's pace (once the Visit has started); `leave`: to end the Visit,
+ * the frame its Guests talk to Pavo to go home (from another PC), or -1 for this one to pick it.
  */
 export const CONTROL = { keys: 0, touch: 1, x: 2, y: 3, sleep: 4, paced: 5, leave: 6, words: 8 } as const;
 /** The screen buffer: a frame counter (u32), then 256x384 pixels, 0x00RRGGBB. */
 export const SCREEN_BYTES = 4 + 256 * 384 * 4;
 
-type VisitModule = DqixModule & { _dqix_air_layout(out: number): void; _dqix_visit_leave(): void };
+type VisitModule = DqixModule & { _dqix_air_layout(out: number): void; _dqix_visit_leave(at: number): void };
 type Create = (opts: Record<string, unknown>) => Promise<VisitModule>;
 
 const SAVE_PATH = "/dqix.sav";
@@ -108,9 +109,10 @@ worker.onmessage = async ({ data: d }: MessageEvent<ConsoleStart>) => {
     }
     if (ram && frame % RAM_EVERY === 0) ram.set(m.HEAPU8.subarray(m._dqix_ram(), m._dqix_ram() + RAM_BYTES));
     if (frame % SAVE_CHECK_EVERY === 0) checkSave(m);
-    if (!leaving && control && Atomics.load(control, CONTROL.leave)) {
+    const leave = control ? Atomics.load(control, CONTROL.leave) : 0;
+    if (!leaving && leave) {
       leaving = true;
-      m._dqix_visit_leave();
+      m._dqix_visit_leave(Math.max(leave, 0));
     }
     post({ t: "frame", frame });
     if (frameMs && control && Atomics.load(control, CONTROL.paced)) {
