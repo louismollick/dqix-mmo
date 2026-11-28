@@ -24,6 +24,14 @@ _Avoid_: avatar, character, toon
 Up to 4 players who have teamed up. A Party can walk together as Ghosts without being on a Visit.
 _Avoid_: group, team
 
+**Hero card**:
+What others see when they inspect a Hero (its Ghost's nameplate, or its name in a list): name, vocation and level.
+_Avoid_: profile, guest card (that is Canvassing's)
+
+**Whisper**:
+A chat line to one player, wherever they are. Map chat reaches everyone in your Channel, Party chat your Party.
+_Avoid_: DM, tell, PM
+
 **Visit**:
 A Party playing together in one member's Home World, using DQIX's own co-op, each player as their own Hero. Story progress there belongs only to the Host.
 _Avoid_: session, instance, raid
