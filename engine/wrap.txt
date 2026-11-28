@@ -44,3 +44,7 @@ ov017 0218e8c8 party_frame
 # The field, once a frame: func_ov017_02196398(field). canvass.c makes the
 # Hero's guest card there and checks in the cards of other players.
 ov017 02196398 field_frame
+# One party member drawn on the field, body and parts:
+# func_ov017_0218eafc(field, object index). ghost.c draws the Ghosts there,
+# each as the Hero with its pose swapped in, before the Hero itself.
+ov017 0218eafc party_draw
