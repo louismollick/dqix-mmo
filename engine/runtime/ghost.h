@@ -31,11 +31,13 @@ typedef struct {
  * every frame (look: the player's appearance packet as their GhostHero had
  * it, all zero while not known yet); the engine writes where its nameplate
  * goes in the picture on screen, in pixels of both screens one above the
- * other (256x384, as dqix_screen). */
+ * other (256x384, as dqix_screen), and whether it was drawn in its own look
+ * (`own`; else as the Hero). */
 typedef struct {
     int32_t on;
     GhostPose pose;
     int32_t plate_on, plate_x, plate_y;
+    int32_t own;
     uint8_t look[GHOST_LOOK_SIZE];
 } Ghost;
 

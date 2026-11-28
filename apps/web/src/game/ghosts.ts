@@ -12,9 +12,9 @@ const SNAP = 8 * 4096;
 /** A GhostPose (engine/runtime/ghost.h): a state plus the animation's time. */
 export type Pose = GhostState & { time: number };
 const POSE_WORDS = 8;
-/** A Ghost table slot: on, the pose, plate_on, plate_x, plate_y, then the look's bytes. */
+/** A Ghost table slot: on, the pose, plate_on, plate_x, plate_y, own, then the look's bytes. */
 const PLATE_WORD = 1 + POSE_WORDS;
-const LOOK_BYTE = (PLATE_WORD + 3) * 4;
+const LOOK_BYTE = (PLATE_WORD + 4) * 4;
 const SLOT_WORDS = (LOOK_BYTE + APPEARANCE_SIZE) / 4;
 export const GHOST_TABLE_SIZE = GHOST_MAX * SLOT_WORDS * 4;
 

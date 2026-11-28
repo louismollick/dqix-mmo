@@ -66,7 +66,7 @@
 #define POLY_LIMIT  1400              /* no more Ghosts past this many polygons (the DS has 2048): leave the Hero and the rest of the scene room */
 #define NAME_Y      (int32_t)(1.8 * 4096)   /* the nameplate, above the feet */
 
-_Static_assert(sizeof(GhostPose) == 32 && sizeof(Ghost) == 76 && sizeof(GhostHero) == 88,
+_Static_assert(sizeof(GhostPose) == 32 && sizeof(Ghost) == 80 && sizeof(GhostHero) == 88,
                "the page reads and writes these (apps/web/src/game/ghosts.ts)");
 
 Ghost g_ghosts[GHOST_MAX];
@@ -125,7 +125,7 @@ int ghost_read_hero(GhostHero* h) {
 }
 
 /* ---------------------------------------------------------------- nameplates */
-typedef struct { int on, x, y; } Plate;
+typedef struct { int on, x, y, own; } Plate;
 static Plate g_plates[GHOST_MAX];     /* the picture being drawn */
 static int g_field_drawn;             /* the Hero was drawn on the field since the last swap */
 void gpu3d_get_proj(int32_t out[16]);
@@ -140,8 +140,8 @@ static Plate project(const GhostPose* p) {
     }
     gpu3d_get_proj(proj);
     for (int c = 0; c < 4; c++) clip[c] = (v[0] * proj[c] + v[1] * proj[4 + c] + v[2] * proj[8 + c] + proj[12 + c]) / 4096.0;
-    if (clip[3] <= 0.01) return (Plate){ 0, 0, 0 };
-    return (Plate){ 1, (int)((clip[0] / clip[3] + 1) * 128), (int)((1 - clip[1] / clip[3]) * 96) };
+    if (clip[3] <= 0.01) return (Plate){ 0, 0, 0, 0 };
+    return (Plate){ 1, (int)((clip[0] / clip[3] + 1) * 128), (int)((1 - clip[1] / clip[3]) * 96), 0 };
 }
 
 /* The picture finished is the one drawn since the last swap. A swap without
@@ -153,6 +153,7 @@ void ghost_swap(void) {
     for (int g = 0; g < GHOST_MAX; g++) {
         g_ghosts[g].plate_on = g_plates[g].on; g_ghosts[g].plate_x = g_plates[g].x;
         g_ghosts[g].plate_y = g_plates[g].y + (bottom ? 192 : 0);
+        g_ghosts[g].own = g_plates[g].own;
     }
     memset(g_plates, 0, sizeof g_plates);
     g_field_drawn = 0;
@@ -176,6 +177,11 @@ void ghost_swap(void) {
  * filling a free record with a copy of the Hero's carrying the Ghost's look
  * and spawning a free index (1..3).
  *
+ * A build takes 20-60 frames. If the game took the slot back in the middle of
+ * one (a battle starting within that time), the part files still loading
+ * could land in its new allocations: builds start only while the Hero is
+ * free to walk, which keeps that window short, but it isn't closed.
+ *
  * Out of the game: the game must never see a Ghost, so it is in the game's
  * tables only while the game works on it for us, during the spawn, each step
  * of its build job (wrap_model_job) and its draw. Between those, its object
@@ -189,7 +195,9 @@ void ghost_swap(void) {
  * together (session.c: every console must stay identical).
  *
  * Which: the nearest Ghosts get the free slots (up to 3, 4 minus the party's
- * size). One build at a time; a Ghost with a look takes BIAS less distance,
+ * size: none with a full party. Hiding the Hero's followers on shared Maps
+ * would free their slots, but they are the real party, which the HUD, menus
+ * and battles use, so that is left for later). One build at a time; a Ghost with a look takes BIAS less distance,
  * so two at about the same distance don't take a slot from each other in
  * turn. A Ghost whose look is the Hero's, or not known yet or not a look the
  * game could make (look_ok, and not one whose build made no model before:
@@ -519,7 +527,7 @@ void wrap_party_draw(Cpu* c) {
     uint8_t* hero = ram(o, WINDOW);
     memcpy(g_saved, hero, WINDOW);
     for (int g = 0; g < GHOST_MAX; g++) {
-        g_plates[g].on = 0;
+        g_plates[g] = (Plate){ 0, 0, 0, 0 };
         if (!g_ghosts[g].on || (gx_read(0x604) & 0xFFFF) > POLY_LIMIT) continue;
         Look* L = in.r[0] == g_field ? look_of(g_ghosts[g].look, LOOK_READY) : 0;
         if (L && !still_ours(L)) { drop(L, "the game took its place"); L = 0; }
@@ -538,6 +546,7 @@ void wrap_party_draw(Cpu* c) {
         }
         g_ghost_free_syncs = 0;
         g_plates[g] = project(&g_ghosts[g].pose);
+        g_plates[g].own = L != 0;
     }
     *c = in;
     wrap_party_draw_orig(c);                                    /* the Hero itself, last */

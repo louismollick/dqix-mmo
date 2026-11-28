@@ -74,11 +74,11 @@ describe("Ghosts", () => {
     card: null,
   });
   const SLOT = GHOST_TABLE_SIZE / GHOST_MAX;
-  /** Slot words: on, x, y, z, facing, pkg, anim, time, step, plate on, x, y (then the look). */
+  /** Slot words: on, x, y, z, facing, pkg, anim, time, step, plate on, x, y (then own and the look). */
   const slot = (t: DataView, i: number) =>
     Array.from({ length: 12 }, (_, w) => t.getInt32(i * SLOT + w * 4, true));
   const lookOf = (t: DataView, i: number) =>
-    Array.from({ length: 28 }, (_, b) => t.getUint8(i * SLOT + 48 + b));
+    Array.from({ length: 28 }, (_, b) => t.getUint8(i * SLOT + 52 + b));
   const room = (...ps: RoomPlayer[]) => new Map(ps.map((p) => [p.id, p]));
 
   test("fills the table with everyone else, animates them, and drops who leaves", () => {
