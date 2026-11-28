@@ -15,6 +15,8 @@ export interface VisitRoomView {
   status: "connecting" | "lobby" | "playing" | "ended";
   you: string | null;
   players: readonly VisitPlayer[];
+  /** A Party's Visit: how many players the Host waits for (the Host included); null for a dev Visit. */
+  invited: number | null;
   /** Why the Visit ended (or couldn't start). */
   reason: string | null;
 }
@@ -29,17 +31,20 @@ const PINGS = 5;
  */
 export class VisitRoomClient {
   private ws: WebSocket | null = null;
-  private view: VisitRoomView = { status: "connecting", you: null, players: [], reason: null };
+  private view: VisitRoomView = { status: "connecting", you: null, players: [], invited: null, reason: null };
   private readonly listeners = new Set<(v: VisitRoomView) => void>();
   private pingSent = 0;
   private rtts: number[] = [];
 
   onStart: (s: VisitStart) => void = () => {};
   onInput: (k: number, first: number, v: number[]) => void = () => {};
+  /** Console k's player wants to end the Visit, and is (or isn't yet) in the Quester's Rest 1F. */
+  onLeaving: (k: number, here: boolean) => void = () => {};
   onEnd: (reason: string) => void = () => {};
 
   constructor(
     private readonly code: VisitCode,
+    /** `host`: only a dev Visit's (a Party's Host is its leader, the room knows). */
     private readonly me: { name: string; host: boolean; save: Uint8Array },
     private readonly token: () => Promise<string | null>,
   ) {}
@@ -88,6 +93,11 @@ export class VisitRoomClient {
     this.send({ t: "fp", f: frame, h });
   }
 
+  /** Ending: this player wants to end, and is (or isn't yet) in the Quester's Rest 1F. */
+  sendLeaving(here: boolean) {
+    this.send({ t: "leaving", here });
+  }
+
   close() {
     this.view = { ...this.view, status: "ended" };
     this.ws?.close();
@@ -114,12 +124,14 @@ export class VisitRoomClient {
     if (!msg) return;
     switch (msg.t) {
       case "lobby":
-        return this.update({ status: "lobby", you: msg.you, players: msg.players });
+        return this.update({ status: "lobby", you: msg.you, players: msg.players, invited: msg.invited });
       case "start":
         this.update({ status: "playing" });
         return this.onStart(msg);
       case "in":
         return this.onInput(msg.k, msg.f, msg.v);
+      case "leaving":
+        return this.onLeaving(msg.k, msg.here);
       case "end":
         return this.ended(msg.reason);
       case "error":

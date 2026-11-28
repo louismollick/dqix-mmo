@@ -16,6 +16,11 @@
  *     from saves moved to the Quester's Rest, the Hero alone (save.ts). It needs no network,
  *     so everything runs as fast as this PC goes until every console's bot
  *     is done (onBots), then at the DS's pace.
+ *   - Asking to end (askEnd()): the bot only knows the way home from the
+ *     Quester's Rest 1F, so first every player goes back there. Each PC
+ *     tells the others when its player is there ("leaving"), and that
+ *     player's buttons stop (so they stay); the others keep theirs until
+ *     they are there too. Once all are, the Host's PC ends it (end()).
  *   - Ending (end()): this player's console asks its bot to end the Visit
  *     with a spare input bit, and the frame the Guests talk to Pavo under it.
  *     Every PC sees that in its inputs and asks its own console too, with
@@ -32,7 +37,7 @@ import { AIR_BYTES, Air, airLayout, INPUT_END } from "./air";
 import { allDone, allHome, BotPhase, type BotStatus, botStart, LEAVE_BIT, LEAVE_FRAME } from "./bot";
 import { CONTROL, type ConsoleOut, type ConsoleStart, RAM_BYTES, SCREEN_BYTES } from "./console";
 import { fromBase64, type VisitRoomClient, type VisitStart } from "./room";
-import { forVisit, withParty } from "./save";
+import { forVisit, QUESTERS_REST_1F, withParty } from "./save";
 
 /** The DS's refresh rate. */
 export const DS_FPS = 59.8261;
@@ -48,6 +53,10 @@ const ENDED_GRACE_MS = 3000;
  * saves written so far. It takes 15-40 s (2-4 players, docs/spikes/visit-ending.md).
  */
 const ENDING_LIMIT_MS = 120_000;
+/** The longest the bots may take to start the Visit (20-40 s usually) before it is given up. */
+const START_LIMIT_MS = 180_000;
+/** The Map (u16) in main RAM (engine/runtime/visit_bot.c's PLACE), as an offset into `ram`. */
+const PLACE = 0x020fb3f0 - 0x02000000;
 
 export interface VisitOptions {
   start: VisitStart;
@@ -66,6 +75,8 @@ export interface VisitOptions {
   onSave: (save: Uint8Array<ArrayBuffer>) => void;
   /** Every console's bot, whenever one changes. */
   onBots: (bots: readonly BotStatus[]) => void;
+  /** Asked to end, while players come back to the Quester's Rest 1F: the consoles not there yet. */
+  onLeaving: (away: readonly number[]) => void;
   /** The Visit ended (end()) and every save is written: it can be closed. */
   onEnded: () => void;
   onLog: (k: number, line: string) => void;
@@ -115,6 +126,9 @@ export class VisitRunner {
   private drawn = 0;
   private raf = 0;
   private readonly keys = trackKeys();
+  /** Asked to end (askEnd): which consoles' players are in the Quester's Rest 1F; null before. */
+  private leaving: boolean[] | null = null;
+  private startLimit: ReturnType<typeof setTimeout> | null = null;
 
   private constructor(private readonly o: VisitOptions) {}
 
@@ -126,12 +140,14 @@ export class VisitRunner {
   static start(o: VisitOptions): VisitRunner {
     const r = new VisitRunner(o);
     o.room.onInput = (k, first, v) => r.received(k, first, v);
+    o.room.onLeaving = (k, here) => r.leavingNews(k, here);
     r.launch().catch((e: unknown) => o.onError(`Couldn't start the game: ${String(e)}`));
     return r;
   }
 
   stop() {
     if (this.sendTimer) clearTimeout(this.sendTimer);
+    if (this.startLimit) clearTimeout(this.startLimit);
     for (const w of this.workers) w.terminate();
     cancelAnimationFrame(this.raf);
     this.keys.dispose();
@@ -143,6 +159,15 @@ export class VisitRunner {
     const n = start.players.length;
     this.stats.bots = start.players.map(() => botStart());
     if (!this.o.bot) this.ready();
+    this.startLimit = setTimeout(() => {
+      if (this.stats.readyAt !== null) return;
+      const late = this.stats.bots.flatMap((b, k) =>
+        b.phase === BotPhase.done ? [] : [start.players[k]?.name ?? `Player ${k + 1}`],
+      );
+      this.o.onError(
+        `The Visit didn't start: ${late.join(", ")} didn't get there in time. Each player needs a save from after Pavo opens the Rapportal.`,
+      );
+    }, START_LIMIT_MS);
     for (let k = 0; k < n; k++) {
       const own = k === start.you;
       const w = new Worker(new URL("./console-worker.ts", import.meta.url), { type: "module" });
@@ -208,6 +233,40 @@ export class VisitRunner {
     }
   }
 
+  /**
+   * End Visit: asks every player back to the Quester's Rest 1F (see the top).
+   * Once the Visit has started; only once.
+   */
+  askEnd() {
+    if (this.stats.readyAt === null || this.leaving) return;
+    this.leaving = this.o.start.players.map(() => false);
+    this.o.room.sendLeaving(false);
+    this.checkLeaving(true);
+  }
+
+  /** Another PC's player asked to end, or got to the Quester's Rest 1F. */
+  private leavingNews(k: number, here: boolean) {
+    if (!this.leaving) this.askEnd();
+    if (this.leaving) this.leaving[k] = here;
+    this.checkLeaving(true);
+  }
+
+  /** Each frame while asked to end: is this player there yet; and on news, is everyone? */
+  private checkLeaving(news = false) {
+    const leaving = this.leaving;
+    if (!leaving || this.stats.endingAt !== null) return;
+    const you = this.o.start.you;
+    if (!leaving[you] && ((this.ram[PLACE] ?? 0) | ((this.ram[PLACE + 1] ?? 0) << 8)) === QUESTERS_REST_1F) {
+      leaving[you] = true; // and from now on their buttons stop (draw), so they stay
+      this.o.room.sendLeaving(true);
+      news = true;
+    }
+    if (!news) return;
+    if (leaving.every(Boolean)) {
+      if (you === 0) this.end(); // the Host's PC picks the frame; the others see it in its buttons
+    } else this.o.onLeaving(leaving.flatMap((here, k) => (here ? [] : [k])));
+  }
+
   /** The Visit has started: this player's console keeps the DS's pace (until it ends). */
   private ready() {
     this.stats.readyAt ??= performance.now();
@@ -271,6 +330,7 @@ export class VisitRunner {
     if (!air) return;
     this.flushPending();
     this.sendInputs(air);
+    this.checkLeaving();
     for (;;) {
       const f = this.nextFingerprint;
       const h = this.o.start.players.map((_, k) => air.hash(k, f));
@@ -311,7 +371,9 @@ export class VisitRunner {
       this.o.screens.draw(new Uint32Array(this.screenBuffer, 4, 256 * 384));
     }
     // Behind the loading screen (starting or ending) the bot has the buttons: the player waits.
-    const playing = this.stats.readyAt !== null && this.stats.endingAt === null;
+    // So does a player back in the Quester's Rest for the end, until the others are.
+    const playing =
+      this.stats.readyAt !== null && this.stats.endingAt === null && !this.leaving?.[this.o.start.you];
     const touch = playing ? this.o.screens.touch : null;
     Atomics.store(this.control, CONTROL.keys, playing ? this.keys.keys() : 0);
     Atomics.store(this.control, CONTROL.touch, touch ? 1 : 0);

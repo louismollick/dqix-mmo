@@ -40,7 +40,8 @@ const LINES_KEEP = 100;
 
 /**
  * The connection to the Social room: Parties, Party chat and whispers, the
- * same on every Map. One per tab, open for as long as the game is.
+ * same on every Map. One per page, open for as long as it is (a Visit's page
+ * keeps one too, so its player stays in their Party).
  *
  * Call `sendHero` whenever the Hero's card changes (it is re-sent on
  * reconnect). Subscribe to read the view, and `onVisit` for the leader's
@@ -110,6 +111,11 @@ export class SocialClient {
 
   startVisit() {
     this.send({ t: "visit" });
+  }
+
+  /** Won't join the Visit `code`: its Host doesn't wait for us. */
+  declineVisit(code: string) {
+    this.send({ t: "visit-decline", code });
   }
 
   close() {

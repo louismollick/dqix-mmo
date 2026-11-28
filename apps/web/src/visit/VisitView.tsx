@@ -1,19 +1,20 @@
 import type { VisitCode } from "@dqix-mmo/protocol/visit";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import type { GameBuild } from "../game/build";
+import { SocialClient } from "../net/social";
 import { writeFile } from "../storage";
 import { Screens } from "../ui/screens";
 import { endingText, startingText } from "./bot";
-import { setActiveVisit } from "./launch";
 import { VisitRoomClient } from "./room";
 import { DS_FPS, VisitRunner } from "./runner";
 
-/** How this page takes part in a Visit (startVisit in launch.ts, or the dev URL, see visitFromUrl). */
+/** How this page takes part in a Visit: from its URL (visitUrl, visitFromUrl). */
 export interface VisitParams {
   code: VisitCode;
+  /** Dev Visits only: this player hosts (a Party's Host is its leader, the room knows). */
   host: boolean;
   name: string;
-  /** Host: start as soon as this many players (the Host included) are in; without it, the Host presses Start. */
+  /** Dev Host: start as soon as this many players (the Host included) are in. */
   players?: number;
   fps: number;
   /** The Visit bot starts the Visit behind a loading screen (false: the players do it, dev). */
@@ -26,11 +27,20 @@ export interface VisitParams {
   env: Record<string, string>;
 }
 
+/** Back to the player's own world: the Home World page, from scratch (nothing of the Visit stays). */
+const home = () => location.replace("/");
+
 /**
- * A Visit, full window: the lobby (who's in, the Host's Start), the loading
- * screen while the Visit bot starts it, then this player's console. End
- * Visit (or endVisit()) sends everyone home through Pavo, saving, behind
- * the same screen; then onExit. Ends with the reason when the room ends it.
+ * A Visit, full window, on its own page: the lobby (who's in, the Host's
+ * Start), the loading screen while the Visit bot starts it, then this
+ * player's console. End Visit asks everyone back to the Quester's Rest,
+ * then sends everyone home through Pavo, saving, behind the same screen;
+ * then back to the Home World page. Ends with the reason when the room ends it.
+ *
+ * The player's save (dqix.sav) changes only once their game is home and
+ * saved: until then the Visit's saves stay here, so a Visit that fails
+ * leaves the save from before it. The page keeps its own connection to the
+ * Social room, so the Party outlasts the Visit.
  */
 export function VisitView(props: {
   params: VisitParams;
@@ -38,8 +48,6 @@ export function VisitView(props: {
   save: Uint8Array;
   build: GameBuild;
   token: () => Promise<string | null>;
-  /** The Visit ended and this player's save is written. */
-  onExit?: () => void;
 }) {
   const { params } = props;
   const canvas = useRef<HTMLCanvasElement>(null);
@@ -58,6 +66,8 @@ export function VisitView(props: {
   const [error, setError] = useState<string | null>(null);
   /** The loading screen's line (starting or ending the Visit), or null while playing. */
   const [screen, setScreen] = useState<string | null>(null);
+  /** Asked to end: who isn't back in the Quester's Rest yet, or null. */
+  const [away, setAway] = useState<string | null>(null);
   /** Why the Visit ended without this player's save (what they earned there is lost), or null. */
   const [lost, setLost] = useState<string | null>(null);
   const [runner, setRunner] = useState<VisitRunner | null>(null);
@@ -65,10 +75,14 @@ export function VisitView(props: {
   useEffect(() => {
     const el = canvas.current;
     if (!el) return;
+    const social = new SocialClient(props.token);
     const screens = new Screens(el);
     const module = WebAssembly.compile(props.build.wasm);
     let runner: VisitRunner | null = null;
+    /** The newest save this player's game wrote on the Visit: kept once it is home. */
+    let staged: Uint8Array<ArrayBuffer> | null = null;
     room.onStart = (start) => {
+      const names = start.players.map((p) => p.name);
       runner = VisitRunner.start({
         start,
         room,
@@ -79,19 +93,33 @@ export function VisitView(props: {
         fps: params.fps,
         bot: params.bot,
         env: params.env,
-        onSave: (save) => void writeFile("dqix.sav", save),
+        onSave: (save) => {
+          staged = save;
+        },
         onBots: (bots) => {
-          const names = start.players.map((p) => p.name);
           const ending = runner?.stats.endingAt != null;
+          setAway(null);
           setScreen(ending ? endingText(names, bots, start.you) : startingText(names, bots, start.you));
         },
-        onEnded: () => {
+        onLeaving: (consoles) => {
+          const others = consoles.filter((k) => k !== start.you).map((k) => names[k] ?? `Player ${k + 1}`);
+          setAway(
+            consoles.includes(start.you)
+              ? "End Visit: back to the Quester's Rest 1F"
+              : `End Visit: waiting for ${others.join(", ")} to come back to the Quester's Rest 1F`,
+          );
+        },
+        onEnded: async () => {
           room.close();
           runner?.stop();
-          if (!params.bot || runner?.home) {
-            setScreen("Visit over");
-            props.onExit?.();
-          } else setLost("your game didn't get home to save in time");
+          if (!runner?.home || !staged) return setLost("your game didn't get home to save in time");
+          setScreen("Visit over");
+          try {
+            await writeFile("dqix.sav", staged); // replaces the old save whole, or not at all
+            home();
+          } catch (e) {
+            setLost(`your save couldn't be written (${String(e)})`);
+          }
         },
         onLog: (k, line) => console.log(`console ${k}: ${line}`),
         onError: (message) => {
@@ -117,10 +145,12 @@ export function VisitView(props: {
     return () => {
       runner?.stop();
       room.close();
+      social.close();
       screens.dispose();
     };
   }, []);
 
+  const host = view.players.find((p) => p.id === view.you)?.host ?? false;
   const start = () => {
     const { delay, rtc, utcOffset } = params;
     room.start({
@@ -129,16 +159,11 @@ export function VisitView(props: {
       ...(utcOffset !== undefined && { utcOffset }),
     });
   };
-  const end = () => {
-    if (!runner || runner.stats.readyAt === null) return;
-    runner.end();
-    setScreen("Ending Visit: saving");
-  };
-  useEffect(() => setActiveVisit(end), [runner]);
   const playing = view.status === "playing" && screen === null && runner !== null && params.bot;
 
-  // Host: start once everyone expected is in.
-  const everyone = params.host && params.players !== undefined && view.players.length >= params.players;
+  // Host: start once everyone expected is in (a Party's members who said yes, or `players`).
+  const expected = view.invited ?? params.players;
+  const everyone = host && expected !== undefined && view.players.length >= expected;
   useEffect(() => {
     if (everyone && view.status === "lobby") start();
   }, [everyone, view.status]);
@@ -148,11 +173,8 @@ export function VisitView(props: {
       <div className="center">
         <div className="stack">
           <p className="error">Not saved: {lost}.</p>
-          <p>
-            What you earned on this Visit is lost. Your game goes back to your save from the start of the
-            Visit.
-          </p>
-          <button type="button" onClick={props.onExit}>
+          <p>What you earned on this Visit is lost. Your game goes back to your save from before it.</p>
+          <button type="button" onClick={home}>
             Back to your world
           </button>
         </div>
@@ -175,31 +197,40 @@ export function VisitView(props: {
               {p.host && " (Host)"} <span className="dim">{p.rtt === null ? "" : `${p.rtt} ms`}</span>
             </div>
           ))}
-        {view.status === "lobby" &&
-          params.host &&
-          params.players === undefined &&
-          view.players.length >= 2 && (
-            <button type="button" onClick={start}>
-              Start
-            </button>
-          )}
-        {playing && (
-          <button type="button" onClick={end}>
+        {view.status === "lobby" && host && view.players.length >= 2 && (
+          <button type="button" onClick={start}>
+            Start
+          </button>
+        )}
+        {playing && !away && (
+          <button type="button" onClick={() => runner?.askEnd()}>
             End Visit
           </button>
         )}
+        {playing && away && <p>{away}</p>}
         {(error ?? view.reason) && <p className="error">{error ?? view.reason}</p>}
+        {/* Before the players have the buttons nothing is lost by leaving. */}
+        {(!runner?.stats.readyAt || error) && (
+          <button type="button" onClick={home}>
+            Back to your world
+          </button>
+        )}
       </div>
     </div>
   );
 }
 
+/** The Visit page's URL for a Party's Visit (Social: the leader's Start Visit). */
+export function visitUrl(code: string, name: string): string {
+  return `/?${new URLSearchParams({ visit: code, name })}`;
+}
+
 /**
- * A Visit from the page URL (dev; the Party UI calls startVisit instead):
- * ?visit=CODE&host=1&name=Ann, and optionally players (Host: start when
- * that many are in), fps (0: uncapped), bot=0 (no Visit bot: press
- * through it yourself, or DQIX_INPUT), delay, rtc, utc (seconds east of
- * UTC), and in dev DQIX_* variables for this player's console.
+ * A Visit from the page URL: ?visit=CODE&name=Ann (a Party's, visitUrl),
+ * and for a dev Visit (no accounts) host=1, and optionally players (Host:
+ * start when that many are in), fps (0: uncapped), bot=0 (no Visit bot:
+ * press through it yourself, or DQIX_INPUT; nothing is saved), delay, rtc,
+ * utc (seconds east of UTC), and in dev DQIX_* variables for this player's console.
  */
 export function visitFromUrl(search: string): VisitParams | null {
   const q = new URLSearchParams(search);

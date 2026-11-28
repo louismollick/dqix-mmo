@@ -6,6 +6,15 @@ import type { MapRoomClient, RoomView } from "../net/map-room";
 import type { SocialClient } from "../net/social";
 import { Chat, type WhisperTo } from "./Chat";
 
+/** A Visit the Party's leader started, for this member to join or not. */
+export interface VisitAsk {
+  code: string;
+  /** The Host's Hero name. */
+  host: string;
+  /** The Visit's page. */
+  url: string;
+}
+
 /** A Hero card asked for: whose, and where on the page (the click). */
 export interface Picked {
   id: PlayerId;
@@ -23,18 +32,24 @@ export function Social({
   social,
   picked,
   pick,
+  ask,
+  answer,
 }: {
   room: MapRoomClient;
   view: RoomView;
   social: SocialClient;
   picked: Picked | null;
   pick: (p: Picked | null) => void;
+  ask: VisitAsk | null;
+  answer: (join: boolean) => void;
 }) {
   const s = useSyncExternalStore(
     (fn) => social.subscribe(fn),
     () => social.current,
   );
   const [whisperTo, setWhisperTo] = useState<WhisperTo | null>(null);
+  /** The leader pressed Start Visit and is asked to confirm. */
+  const [confirming, setConfirming] = useState(false);
   const party = s.party;
   const you = s.you ?? view.you;
   const lead = party?.leader === you;
@@ -84,10 +99,39 @@ export function Social({
               )}
             </div>
           ))}
+          {/* Going into a Visit leaves this game: what wasn't saved is lost. */}
+          {lead && confirming && (
+            <div className="row">
+              <span>Start a Visit? Progress since your last save is lost.</span>
+              <button
+                type="button"
+                onClick={() => {
+                  setConfirming(false);
+                  social.startVisit();
+                }}
+              >
+                Start
+              </button>
+              <button type="button" onClick={() => setConfirming(false)}>
+                No
+              </button>
+            </div>
+          )}
+          {ask && (
+            <div className="row">
+              <span>Join {ask.host}'s Visit? Progress since your last save is lost.</span>
+              <button type="button" onClick={() => answer(true)}>
+                Join
+              </button>
+              <button type="button" onClick={() => answer(false)}>
+                No
+              </button>
+            </div>
+          )}
           {party && (
             <div className="row">
-              {lead && (
-                <button type="button" onClick={() => social.startVisit()}>
+              {lead && !confirming && (
+                <button type="button" onClick={() => setConfirming(true)}>
                   Start Visit
                 </button>
               )}

@@ -2,11 +2,13 @@
  * Two players team up, end to end, through the UI as a player would: two
  * browser profiles, the real web app and the local server. A opens B's Hero
  * card from B's Ghost nameplate and invites B; B joins; they talk in Party
- * chat both ways; B whispers A from the who-list. A presses Start Visit:
- * both tabs go into the Visit (the Visit bot brings B over to A's world),
- * they play a few seconds, A presses End Visit, and both are back in their
- * own games with a save written at the end (more play time than the one
- * the game wrote when they entered). Then B leaves the Party.
+ * chat both ways; B whispers A from the who-list. A presses Start Visit
+ * (and confirms), B is asked and joins: both tabs go to the Visit's page
+ * (the Visit bot brings B over to A's world), their saves untouched while
+ * it lasts. It runs longer than the Party's grace for a member who is away
+ * (a Visit page keeps its own Social connection), A presses End Visit, and
+ * both are back on their Home World pages with a save written at the end
+ * (more play time than before the Visit), still a Party. Then B leaves it.
  *
  * Needs your ROM and two saves standing in the Quester's Rest lobby with
  * different Hero names, past the point where Pavo opens the Rapportal
@@ -173,16 +175,40 @@ try {
   await a.screenshot({ path: "e2e/party-a.png" });
   await b.screenshot({ path: "e2e/party-b.png" });
 
-  // The leader starts a Visit: both tabs go into it, and End Visit brings both home, saved.
+  // The leader starts a Visit, B is asked and joins; End Visit brings both home, saved.
+  const before = [await keptSave(a), await keptSave(b)] as const;
   await a.getByRole("button", { name: "Start Visit" }).click();
-  await partyVisit(a, b);
+  await a
+    .locator(".party-panel .row", { hasText: "Start a Visit?" })
+    .getByRole("button", { name: "Start" })
+    .click();
+  const ask = b.locator(".party-panel .row", { hasText: `Join ${nameA}'s Visit?` });
+  check(
+    await ask.waitFor({ timeout: 10_000 }).then(
+      () => true,
+      () => false,
+    ),
+    `B is asked to join ${nameA}'s Visit`,
+  );
+  await ask.getByRole("button", { name: "Join" }).click();
+  await partyVisit(a, b, before);
 
   // Back in their own games, still a Party: B leaves, and the Party of one ends.
-  await b
-    .locator(".party-panel button.mate")
-    .nth(1)
-    .waitFor({ timeout: 30_000 })
-    .catch(() => {});
+  for (const [p, who] of [
+    [a, "A"],
+    [b, "B"],
+  ] as const)
+    check(
+      await p
+        .locator(".party-panel button.mate")
+        .nth(1)
+        .waitFor({ timeout: 60_000 })
+        .then(
+          () => true,
+          () => false,
+        ),
+      `${who} is still in the Party after the Visit`,
+    );
   await b.locator(".party-panel").getByRole("button", { name: "Leave" }).click();
   check(await line(a, "notice", `${nameB} left the Party.`), "A is told B left");
   await a
@@ -216,40 +242,49 @@ type VisitProbe = {
   screen: string | null;
 };
 /** What a tab's Visit is doing (window.__visit, set in dev), or null before it has one. */
-function visitProbe(page: Page) {
-  return page.evaluate((): VisitProbe | null => {
-    const v = (
-      window as unknown as {
-        __visit?: {
-          runner: {
-            stats: {
-              frame: number;
-              readyAt: number | null;
-              endedAt: number | null;
-              bots: { phase: number }[];
+function visitProbe(page: Page): Promise<VisitProbe | null> {
+  if (!new URL(page.url()).searchParams.has("visit")) return Promise.resolve(null);
+  return page
+    .evaluate((): VisitProbe | null => {
+      const v = (
+        window as unknown as {
+          __visit?: {
+            runner: {
+              stats: {
+                frame: number;
+                readyAt: number | null;
+                endedAt: number | null;
+                bots: { phase: number }[];
+              };
             };
+            room: { current: { status: string; reason: string | null; players: unknown[] } };
           };
-          room: { current: { status: string; reason: string | null; players: unknown[] } };
-        };
-      }
-    ).__visit;
-    if (!v) return null;
-    const s = v.runner.stats;
-    return {
-      status: v.room.current.status,
-      reason: v.room.current.reason,
-      frame: s.frame,
-      ready: s.readyAt !== null,
-      ended: s.endedAt !== null,
-      phases: s.bots.map((b) => b.phase).join(""),
-      players: v.room.current.players.length,
-      screen: document.querySelector(".loading, .center")?.textContent ?? null,
-    };
-  });
+        }
+      ).__visit;
+      if (!v) return null;
+      const s = v.runner.stats;
+      return {
+        status: v.room.current.status,
+        reason: v.room.current.reason,
+        frame: s.frame,
+        ready: s.readyAt !== null,
+        ended: s.endedAt !== null,
+        phases: s.bots.map((b) => b.phase).join(""),
+        players: v.room.current.players.length,
+        screen: document.querySelector(".loading, .center")?.textContent ?? null,
+      };
+    })
+    .catch(() => null); // navigating
 }
 
-/** Both tabs into the Leader's Visit, a few seconds of it, End Visit, and both saves checked. */
-async function partyVisit(a: Page, b: Page) {
+/** The page is back on its Home World page (the Visit's page went home). */
+const atHome = (page: Page) => !new URL(page.url()).searchParams.has("visit");
+const same = (x: Uint8Array, y: Uint8Array) => x.length === y.length && x.every((v, i) => v === y[i]);
+/** The Party's grace for a member who is away (SOCIAL_LIMITS.graceMs): the Visit lasts longer. */
+const GRACE_MS = 60_000;
+
+/** Both tabs into the Leader's Visit, longer than the Party's grace, End Visit, and both saves checked. */
+async function partyVisit(a: Page, b: Page, before: readonly [Uint8Array, Uint8Array]) {
   const t0 = Date.now();
   const s = () => ((Date.now() - t0) / 1000).toFixed(0);
   const show = (p: VisitProbe | null) => (p ? `f${p.frame} [${p.phases}] "${p.screen ?? ""}"` : "-");
@@ -268,35 +303,42 @@ async function partyVisit(a: Page, b: Page) {
   const ready = (Date.now() - t0) / 1000;
   await a.screenshot({ path: "e2e/party-visit-a.png" });
   await b.screenshot({ path: "e2e/party-visit-b.png" });
-  // The save each game wrote when it went into the Visit (at Pavo).
-  const entered = [playTime(await keptSave(a)), playTime(await keptSave(b))];
+  // The game saved at Pavo going in, but the save the player keeps is still the one from before.
+  check(
+    same(await keptSave(a), before[0]) && same(await keptSave(b), before[1]),
+    "the saves are untouched during the Visit",
+  );
 
-  // Play ten seconds, then end it from the Leader's tab.
+  // Play past the Party's grace (and ten seconds at least), then end it from the Leader's tab.
   const from = Math.max(pa.frame, pb.frame);
-  while (Math.min((await visitProbe(a))?.frame ?? 0, (await visitProbe(b))?.frame ?? 0) < from + 600)
+  while (
+    Date.now() - t0 < GRACE_MS + 5000 ||
+    Math.min((await visitProbe(a))?.frame ?? 0, (await visitProbe(b))?.frame ?? 0) < from + 600
+  )
     await sleep(1000);
   const tEnd = Date.now();
   await a.getByRole("button", { name: "End Visit" }).click();
   for (;;) {
     await sleep(2000);
     [pa, pb] = [await visitProbe(a), await visitProbe(b)];
-    console.log(`end ${((Date.now() - tEnd) / 1000).toFixed(0)}s  A ${show(pa)}  B ${show(pb)}`);
-    if (pa?.ended && pb?.ended) break;
+    console.log(
+      `end ${((Date.now() - tEnd) / 1000).toFixed(0)}s  A ${atHome(a) ? "home" : show(pa)}  B ${atHome(b) ? "home" : show(pb)}`,
+    );
+    const done = (p: Page, x: VisitProbe | null) => atHome(p) || !!x?.screen?.includes("Not saved");
+    if (done(a, pa) && done(b, pb)) break;
     if (Date.now() - tEnd > 300_000) throw new Error("the Visit never ended");
   }
-  await sleep(3000); // the last save to storage, and back to the game
-  for (const [who, page, before] of [
-    ["A", a, entered[0]],
-    ["B", b, entered[1]],
+  for (const [who, page, was] of [
+    ["A", a, before[0]],
+    ["B", b, before[1]],
   ] as const) {
-    const lost = await page.locator(".center .error", { hasText: "Not saved" }).count();
-    const after = playTime(await keptSave(page));
+    const [from, to] = [playTime(was), playTime(await keptSave(page))];
     check(
-      !lost && before !== null && after !== null && after > before,
-      `${who} is home with a sealed save written at the end (play time ${before} s when entering, ${after} s kept)`,
+      atHome(page) && from !== null && to !== null && to > from,
+      `${who} is home with a sealed save written at the end (play time ${from} s before the Visit, ${to} s kept)`,
     );
   }
   console.log(
-    `visit: everyone in after ${ready.toFixed(0)} s; ended ${((Date.now() - tEnd) / 1000 - 3).toFixed(0)} s after End Visit`,
+    `visit: everyone in after ${ready.toFixed(0)} s; home ${((Date.now() - tEnd) / 1000).toFixed(0)} s after End Visit; ${((Date.now() - t0) / 1000).toFixed(0)} s in all`,
   );
 }

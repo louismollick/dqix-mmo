@@ -50,15 +50,19 @@ They expect `bun run dev` on the default ports; with the site elsewhere, set
 `APP=http://localhost:5180/` (and start Vite with `DQIX_API` pointing at
 `wrangler dev`).
 
-Visits (co-op in one player's world, ADR 0004) start from the app with
-`startVisit()` (`apps/web/src/visit/launch.ts`), or from the URL: the Host
-opens `/?visit=CODE&host=1&name=Ann&players=2`, friends open
-`/?visit=CODE&name=Bobbo`. Nobody presses anything in the game: the Visit
-bot (`engine/runtime/visit_bot.c`) in every console walks each Hero to Pavo
-and brings the Guests over behind a loading screen, and End Visit sends
-them home and saves everyone (a player whose game doesn't get home in time
-is told their Visit wasn't saved). Each player needs a save past the point
-where Pavo opens the Rapportal. The end-to-end test runs one between 2 to 4
+Visits (co-op in one player's world, ADR 0004) start from the Party's
+Start Visit: each member is asked, and those who join go to the Visit's own
+page (`/?visit=CODE&name=Bobbo`); only the Party's members get into its
+Visit room, its leader as the Host. Without accounts, a dev Visit works from
+the URL alone: the Host opens `/?visit=CODE&host=1&name=Ann&players=2`,
+friends open `/?visit=CODE&name=Bobbo`. Nobody presses anything in the
+game: the Visit bot (`engine/runtime/visit_bot.c`) in every console walks
+each Hero to Pavo and brings the Guests over behind a loading screen. End
+Visit asks everyone back to the Quester's Rest 1F, then sends them home and
+saves everyone; a player's save changes only once their game is home and
+saved (one whose game doesn't get home in time is told so, and keeps the
+save from before the Visit). Each player needs a save past the point where
+Pavo opens the Rapportal. The end-to-end test runs one between 2 to 4
 browser profiles (`apps/web/e2e/visit.ts`); `party.ts` starts one from the
 Party's Start Visit and ends it:
 

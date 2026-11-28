@@ -5,7 +5,6 @@ import { persist, readBlob, readFile, writeFile } from "./storage";
 import { Building } from "./ui/Building";
 import { GameView } from "./ui/GameView";
 import { RomPicker } from "./ui/RomPicker";
-import { onVisitRequest } from "./visit/launch";
 import { type VisitParams, VisitView, visitFromUrl } from "./visit/VisitView";
 
 type Step =
@@ -18,7 +17,9 @@ type Step =
 
 /**
  * The whole flow: sign in (when the server has accounts), bring your ROM
- * once, build the game from it (first visit only), then play. `accounts` is false when no Clerk key is configured.
+ * once, build the game from it (first visit only), then play. A Visit is
+ * its own page (?visit=..., visitFromUrl): the Home World and a Visit never
+ * run in one page. `accounts` is false when no Clerk key is configured.
  */
 export function App({ accounts }: { accounts: boolean }) {
   return accounts ? <WithAccount /> : <Flow token={async () => null} />;
@@ -54,18 +55,6 @@ function Flow({ token }: { token: () => Promise<string | null> }) {
       setStep({ s: "failed", reason: e instanceof Error ? e.message : String(e) });
     }
   };
-
-  // A Visit asked for from the app (visit/launch.ts): leave the game, join it.
-  useEffect(
-    () =>
-      onVisitRequest(async (params) => {
-        const rom = await readBlob("rom.nds");
-        if (!rom) return setStep({ s: "need-rom" });
-        const build = await loadGame(rom, (progress) => setStep({ s: "building", progress }));
-        setStep({ s: "visit", params, rom, save: await readFile("dqix.sav"), build });
-      }),
-    [],
-  );
 
   useEffect(() => {
     // once, even when StrictMode runs effects twice: a build is expensive
@@ -106,15 +95,15 @@ function Flow({ token }: { token: () => Promise<string | null> }) {
           save={step.save}
           build={step.build}
           token={token}
-          onExit={() => {
-            // Back to the game, with the save the Visit wrote (and without ?visit=).
-            history.replaceState(null, "", location.pathname);
-            load();
-          }}
         />
       ) : (
         <div className="center">
-          <p className="error">A Visit needs your save: play and save once first.</p>
+          <div className="stack">
+            <p className="error">A Visit needs your save: play and save once first.</p>
+            <button type="button" onClick={() => location.replace("/")}>
+              Back to your world
+            </button>
+          </div>
         </div>
       );
   }

@@ -24,8 +24,9 @@
  * Passes when every page's bots are done (everyone arrived in the Host's
  * world, each console sees the whole party), every PC agrees on every
  * fingerprint, and the Visit then keeps running at the DS's pace. With
- * --end, also when every page is home again with a new, sealed save
- * (e2e/visit-ending-*.png: every game's screen a minute into the ending,
+ * --end, also when every page is back on its Home World page with a new,
+ * sealed save (one that isn't home keeps its save from before the Visit;
+ * e2e/visit-ending-*.png: every game's screen a minute into the ending,
  * when it takes that long; e2e/visit-end-*.png: a page not home at the end).
  */
 import { execSync } from "node:child_process";
@@ -240,28 +241,11 @@ async function end(players: { name: string; page: Page }[]) {
   const t = Date.now();
   await host.getByRole("button", { name: "End Visit" }).click();
   let shot = false;
+  let state: Awaited<ReturnType<typeof ending>>[] = [];
   for (;;) {
     await new Promise((r) => setTimeout(r, 2000));
     const s = (Date.now() - t) / 1000;
-    const state = await Promise.all(
-      players.map(({ page }) =>
-        page.evaluate(() => {
-          const v = (
-            window as unknown as {
-              __visit?: {
-                runner: { stats: { frame: number; endedAt: number | null; bots: { phase: number }[] } };
-              };
-            }
-          ).__visit;
-          return {
-            frame: v?.runner.stats.frame ?? 0,
-            ended: v?.runner.stats.endedAt != null,
-            phases: v?.runner.stats.bots.map((b) => b.phase).join("") ?? "",
-            screen: document.querySelector(".loading")?.textContent ?? null,
-          };
-        }),
-      ),
-    );
+    state = await Promise.all(players.map(({ page }) => ending(page)));
     console.log(
       `end ${s.toFixed(0)}s  ${state.map((x, k) => `${players[k]?.name} f${x.frame} [${x.phases}]`).join("  ")}  "${state[0]?.screen ?? ""}"`,
     );
@@ -278,9 +262,9 @@ async function end(players: { name: string; page: Page }[]) {
       throw new Error("the Visit never ended (screenshots: e2e/visit-end-*.png)");
     }
   }
-  await new Promise((r) => setTimeout(r, 2000)); // the last saves to storage
   const unsaved: string[] = [];
   for (const [k, { name, page }] of players.entries()) {
+    const home = state[k]?.home ?? false;
     const kept = new Uint8Array(
       await page.evaluate(async () => {
         const f = await (await (await navigator.storage.getDirectory()).getFileHandle("dqix.sav")).getFile();
@@ -293,9 +277,11 @@ async function end(players: { name: string; page: Page }[]) {
       (o) => v.getUint32(o + 132, true) === crc32(kept.subarray(o + 136, o + 28644)),
     );
     if (!ok) throw new Error(`${name}'s save is not sealed`);
-    const home = await page.evaluate(
-      () => (window as unknown as { __visit?: { runner: { home: boolean } } }).__visit?.runner.home ?? false,
-    );
+    const same = kept.length === before.length && kept.every((x, i) => x === before[i]);
+    if (home === same)
+      throw new Error(
+        `${name}: ${home ? "home, but the save is the old one" : "not home, but the save changed"}`,
+      );
     if (!home) {
       unsaved.push(name);
       await page.screenshot({ path: `e2e/visit-end-${name}.png` });
@@ -308,6 +294,39 @@ async function end(players: { name: string; page: Page }[]) {
   const took = ((Date.now() - t) / 1000 - 2).toFixed(0);
   if (unsaved.length) throw new Error(`the Visit ended after ${took} s, but not home: ${unsaved.join(", ")}`);
   console.log(`OK: the Visit ended; everyone home and saved ${took} s after End Visit`);
+}
+
+/**
+ * A page while its Visit ends: back on its Home World page (home), on the
+ * "Not saved" screen (ended, not home), or still ending.
+ */
+async function ending(page: Page) {
+  if (!new URL(page.url()).searchParams.has("visit"))
+    return { frame: 0, ended: true, home: true, phases: "home", screen: null };
+  const x = await page
+    .evaluate(() => {
+      const v = (
+        window as unknown as {
+          __visit?: {
+            runner: { stats: { frame: number; endedAt: number | null; bots: { phase: number }[] } };
+          };
+        }
+      ).__visit;
+      return {
+        frame: v?.runner.stats.frame ?? 0,
+        lost: !!document.querySelector(".center .error"),
+        phases: v?.runner.stats.bots.map((b) => b.phase).join("") ?? "",
+        screen: document.querySelector(".loading")?.textContent ?? null,
+      };
+    })
+    .catch(() => null); // navigating home
+  return {
+    frame: x?.frame ?? 0,
+    ended: !!x?.lost,
+    home: false,
+    phases: x?.phases ?? "",
+    screen: x?.screen ?? null,
+  };
 }
 
 /** Checks every fingerprint this run made against a reference run's. */

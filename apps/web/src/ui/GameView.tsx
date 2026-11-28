@@ -1,3 +1,4 @@
+import { SOCIAL_LIMITS } from "@dqix-mmo/protocol/social";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { startEngine } from "../engine/engine";
 import type { GameBuild } from "../game/build";
@@ -8,8 +9,8 @@ import { trackKeys } from "../game/input";
 import { MapRoomClient } from "../net/map-room";
 import { SocialClient } from "../net/social";
 import { writeFile } from "../storage";
-import { startVisit } from "../visit/launch";
-import { type Picked, Social } from "./Social";
+import { visitUrl } from "../visit/VisitView";
+import { type Picked, Social, type VisitAsk } from "./Social";
 import { Screens } from "./screens";
 
 /**
@@ -27,23 +28,25 @@ export function GameView(props: {
   const [room] = useState(() => new MapRoomClient(props.token));
   const [social] = useState(() => new SocialClient(props.token));
   const [picked, pick] = useState<Picked | null>(null);
+  /** A Visit this player is asked to join, or null. */
+  const [ask, setAsk] = useState<VisitAsk | null>(null);
   const view = useSyncExternalStore(
     (fn) => room.subscribe(fn),
     () => room.current,
   );
   const [error, setError] = useState<string | null>(null);
 
-  // The Party's leader started a Visit: everyone joins it (the leader as its Host).
+  // The Party's leader started a Visit: the leader goes (they asked), the others are asked.
   useEffect(
     () =>
       social.onVisit((v) => {
         const you = social.current.you;
-        startVisit({
-          code: v.code,
-          host: v.host === you,
-          name: v.party?.members.find((m) => m.id === you)?.hero?.name ?? "Player",
-          players: v.party?.members.filter((m) => m.online).length ?? 2,
-        });
+        const name = (id: string) => v.party?.members.find((m) => m.id === id)?.hero?.name ?? "Player";
+        const url = visitUrl(v.code, name(you ?? ""));
+        if (v.host === you) return location.assign(url);
+        const asked: VisitAsk = { code: v.code, host: name(v.host), url };
+        setAsk(asked);
+        setTimeout(() => setAsk((a) => (a === asked ? null : a)), SOCIAL_LIMITS.inviteMs);
       }),
     [],
   );
@@ -103,7 +106,20 @@ export function GameView(props: {
     <div className="game">
       <canvas ref={canvas} />
       {error && <p className="error who">{error}</p>}
-      <Social room={room} view={view} social={social} picked={picked} pick={pick} />
+      <Social
+        room={room}
+        view={view}
+        social={social}
+        picked={picked}
+        pick={pick}
+        ask={ask}
+        answer={(join) => {
+          if (!ask) return;
+          setAsk(null);
+          if (join) location.assign(ask.url);
+          else social.declineVisit(ask.code);
+        }}
+      />
     </div>
   );
 }
