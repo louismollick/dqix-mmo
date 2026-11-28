@@ -8,6 +8,7 @@ import { trackKeys } from "../game/input";
 import { MapRoomClient } from "../net/map-room";
 import { SocialClient } from "../net/social";
 import { writeFile } from "../storage";
+import { startVisit } from "../visit/launch";
 import { type Picked, Social } from "./Social";
 import { Screens } from "./screens";
 
@@ -31,6 +32,21 @@ export function GameView(props: {
     () => room.current,
   );
   const [error, setError] = useState<string | null>(null);
+
+  // The Party's leader started a Visit: everyone joins it (the leader as its Host).
+  useEffect(
+    () =>
+      social.onVisit((v) => {
+        const you = social.current.you;
+        startVisit({
+          code: v.code,
+          host: v.host === you,
+          name: v.party?.members.find((m) => m.id === you)?.hero?.name ?? "Player",
+          players: v.party?.members.filter((m) => m.online).length ?? 2,
+        });
+      }),
+    [],
+  );
 
   useEffect(() => {
     const el = canvas.current;
