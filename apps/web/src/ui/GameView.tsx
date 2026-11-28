@@ -1,5 +1,6 @@
 import { SOCIAL_LIMITS } from "@dqix-mmo/protocol/social";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { GameAudio } from "../engine/audio";
 import { startEngine } from "../engine/engine";
 import type { GameBuild } from "../game/build";
 import { Canvassing } from "../game/canvass";
@@ -64,6 +65,7 @@ export function GameView(props: {
     const screens = new Screens(el);
     screens.onPlate = (id, at) => pick({ id, at });
     const keys = trackKeys();
+    const audio = new GameAudio();
     let lookKey = "";
     let canvassing: Canvassing | null = null;
     const ghosts = new Ghosts();
@@ -77,6 +79,7 @@ export function GameView(props: {
       ...(import.meta.env.DEV && { env: Object.fromEntries(new URLSearchParams(location.search).entries()) }),
       onSave: (save) => void writeFile("dqix.sav", save),
       onFrame(f) {
+        audio.push(f.audio);
         if (import.meta.env.DEV) Object.assign(window, { __dqix: { module: f.module, room, social } }); // for e2e scripts
         room.setMap(readMap(f.module));
         const hero = readHero(f.module);
@@ -103,6 +106,7 @@ export function GameView(props: {
     }).catch((e: unknown) => setError(String(e)));
     return () => {
       keys.dispose();
+      audio.dispose();
       screens.dispose();
       room.close();
       social.close();

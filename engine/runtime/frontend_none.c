@@ -104,6 +104,10 @@ static void pace(void) {
 
 #if defined(__EMSCRIPTEN__)
 void web_frame_hook(void);
+/* One frame's sound for the page: stereo 16-bit at the DS rate (~32728 Hz), about 550 frames. */
+#define WEB_AUDIO_MAX 4096
+int16_t g_web_audio[WEB_AUDIO_MAX * 2];
+uint32_t g_web_audio_frames;
 #endif
 /* DQIX_RAMDUMP=frame[,frame...]: the main RAM to ram<frame>.bin (tests, as frontend_sdl.c) */
 static void ram_dump(void) {
@@ -120,11 +124,15 @@ void frontend_frame(void) {
     frame_time();
     pace();
     ram_dump();
-#if defined(__EMSCRIPTEN__)
-    web_frame_hook();                                       /* the page draws and takes input (web_export.c) */
-#endif
     int16_t buf[2048 * 2];
     uint32_t n;
+#if defined(__EMSCRIPTEN__)
+    /* the frame's sound goes to the page with the picture (web_export.c) */
+    g_web_audio_frames = 0;
+    while (g_web_audio_frames < WEB_AUDIO_MAX && (n = sound_read(g_web_audio + 2 * g_web_audio_frames, WEB_AUDIO_MAX - g_web_audio_frames)) > 0)
+        g_web_audio_frames += n;
+    web_frame_hook();                                       /* the page draws, plays and takes input */
+#endif
     while ((n = sound_read(buf, 2048)) > 0)
         if (g_wav) { fwrite(buf, 4, n, g_wav); g_wav_frames += n; }
 }

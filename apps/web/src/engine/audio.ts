@@ -1,0 +1,78 @@
+/**
+ * Plays the game's sound: each frame the engine hands over ~550 stereo
+ * samples at the DS rate, which go to an AudioWorklet that plays them in
+ * order. A short queue absorbs uneven frame timing; on a stall it plays
+ * silence, and when it runs far ahead (a background tab) it skips to catch up.
+ *
+ * Browsers (iOS above all) only start audio after a tap or key press, so the
+ * first one resumes it.
+ */
+
+const DS_RATE = 32768;
+
+// The worklet, as source: a separate module file would need its own build step.
+const WORKLET = `
+class Player extends AudioWorkletProcessor {
+  constructor() {
+    super();
+    this.chunks = [];  // Float32Array, interleaved stereo
+    this.at = 0;       // read position in chunks[0], in samples
+    this.queued = 0;   // stereo frames queued
+    this.port.onmessage = ({ data }) => {
+      this.chunks.push(data);
+      this.queued += data.length / 2;
+      // more than 0.25 s behind: drop the oldest down to 0.06 s
+      while (this.queued > sampleRate * 0.25 && this.chunks.length > 1) {
+        const c = this.chunks.shift();
+        this.queued -= (c.length - this.at) / 2;
+        this.at = 0;
+      }
+    };
+  }
+  process(_in, [out]) {
+    const [l, r] = out;
+    for (let i = 0; i < l.length; i++) {
+      const c = this.chunks[0];
+      if (!c) { l[i] = r[i] = 0; continue; }
+      l[i] = c[this.at]; r[i] = c[this.at + 1];
+      this.at += 2;
+      this.queued--;
+      if (this.at >= c.length) { this.chunks.shift(); this.at = 0; }
+    }
+    return true;
+  }
+}
+registerProcessor("dqix-player", Player);
+`;
+
+export class GameAudio {
+  private readonly ctx = new AudioContext({ sampleRate: DS_RATE });
+  private node: AudioWorkletNode | null = null;
+  private readonly resume = () => void this.ctx.resume();
+
+  constructor() {
+    const url = URL.createObjectURL(new Blob([WORKLET], { type: "text/javascript" }));
+    this.ctx.audioWorklet
+      .addModule(url)
+      .then(() => {
+        this.node = new AudioWorkletNode(this.ctx, "dqix-player", { outputChannelCount: [2] });
+        this.node.connect(this.ctx.destination);
+      })
+      .catch((e: unknown) => console.warn("no sound:", e))
+      .finally(() => URL.revokeObjectURL(url));
+    for (const e of ["pointerdown", "keydown", "touchend"]) addEventListener(e, this.resume);
+  }
+
+  /** One frame's sound: interleaved stereo int16 samples (copied, so a view into wasm memory is fine). */
+  push(samples: Int16Array) {
+    if (!this.node || this.ctx.state !== "running" || samples.length === 0) return;
+    const f = new Float32Array(samples.length);
+    for (let i = 0; i < samples.length; i++) f[i] = (samples[i] ?? 0) / 32768;
+    this.node.port.postMessage(f, [f.buffer]);
+  }
+
+  dispose() {
+    for (const e of ["pointerdown", "keydown", "touchend"]) removeEventListener(e, this.resume);
+    void this.ctx.close();
+  }
+}

@@ -14,6 +14,11 @@
 EMSCRIPTEN_KEEPALIVE uint32_t* dqix_screen(void) { return &g_screen[0][0]; }
 EMSCRIPTEN_KEEPALIVE uint64_t* dqix_frame(void) { return &g_frame; }
 EMSCRIPTEN_KEEPALIVE uint16_t* dqix_keys(void) { return &g_fe_keys; }
+/* This frame's sound (frontend_none.c): stereo int16 samples, and how many frames of them. */
+extern int16_t g_web_audio[];
+extern uint32_t g_web_audio_frames;
+EMSCRIPTEN_KEEPALIVE int16_t* dqix_audio(void) { return g_web_audio; }
+EMSCRIPTEN_KEEPALIVE uint32_t dqix_audio_frames(void) { return g_web_audio_frames; }
 /* The DS's 4 MB main RAM (0x02000000-0x023FFFFF): the MMO layer reads the
  * Hero from it. */
 EMSCRIPTEN_KEEPALIVE uint8_t* dqix_ram(void) { return g_main_ram; }

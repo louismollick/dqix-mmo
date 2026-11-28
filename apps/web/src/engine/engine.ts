@@ -23,6 +23,8 @@ export interface DqixModule {
   callMain(args: string[]): void;
   _dqix_screen(): number;
   _dqix_keys(): number;
+  _dqix_audio(): number;
+  _dqix_audio_frames(): number;
   _dqix_set_touch(down: number, x: number, y: number): void;
   _dqix_ram(): number;
   _dqix_canvass_card(out: number, map: number): number;
@@ -76,6 +78,8 @@ export interface FrameContext {
   frame: number;
   /** Both screens, 256x384, 0x00RRGGBB per pixel, a view into wasm memory (valid during the call only). */
   screen: Uint32Array;
+  /** This frame's sound: interleaved stereo int16 at the DS rate, a view into wasm memory (valid during the call only). */
+  audio: Int16Array;
   setInput(input: EngineInput): void;
 }
 
@@ -115,7 +119,8 @@ export async function startEngine(opts: EngineOptions): Promise<void> {
       if (!m) return;
       frame++;
       const screen = m.HEAPU32.subarray(m._dqix_screen() >> 2, (m._dqix_screen() >> 2) + 256 * 384);
-      opts.onFrame({ module: m, frame, screen, setInput });
+      const audio = new Int16Array(m.HEAPU8.buffer, m._dqix_audio(), m._dqix_audio_frames() * 2);
+      opts.onFrame({ module: m, frame, screen, audio, setInput });
       if (frame % SAVE_CHECK_EVERY === 0) {
         const save = m.FS.analyzePath(SAVE_PATH).exists ? m.FS.readFile(SAVE_PATH) : null;
         if (save && !sameBytes(save, lastSave)) {
