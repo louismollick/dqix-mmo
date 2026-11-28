@@ -25,7 +25,8 @@
  * world, each console sees the whole party), every PC agrees on every
  * fingerprint, and the Visit then keeps running at the DS's pace. With
  * --end, also when every page is home again with a new, sealed save
- * (with 3-4 players this fails for now: see ENDING_LIMIT_MS in runner.ts).
+ * (e2e/visit-ending-*.png: every game's screen a minute into the ending,
+ * when it takes that long; e2e/visit-end-*.png: a page not home at the end).
  */
 import { execSync } from "node:child_process";
 import { appendFileSync, readFileSync } from "node:fs";
@@ -238,6 +239,7 @@ async function end(players: { name: string; page: Page }[]) {
   if (!host) return;
   const t = Date.now();
   await host.getByRole("button", { name: "End Visit" }).click();
+  let shot = false;
   for (;;) {
     await new Promise((r) => setTimeout(r, 2000));
     const s = (Date.now() - t) / 1000;
@@ -264,6 +266,13 @@ async function end(players: { name: string; page: Page }[]) {
       `end ${s.toFixed(0)}s  ${state.map((x, k) => `${players[k]?.name} f${x.frame} [${x.phases}]`).join("  ")}  "${state[0]?.screen ?? ""}"`,
     );
     if (state.every((x) => x.ended)) break;
+    if (s > 60 && !shot) {
+      shot = true; // what everyone's screen shows a minute in (e2e/visit-ending-*.png)
+      for (const { name, page } of players) {
+        await page.addStyleTag({ content: ".loading { display: none !important; }" }); // the game behind the screen
+        await page.screenshot({ path: `e2e/visit-ending-${name}.png` });
+      }
+    }
     if (s > 240) {
       for (const { name, page } of players) await page.screenshot({ path: `e2e/visit-end-${name}.png` });
       throw new Error("the Visit never ended (screenshots: e2e/visit-end-*.png)");
@@ -287,7 +296,10 @@ async function end(players: { name: string; page: Page }[]) {
     const home = await page.evaluate(
       () => (window as unknown as { __visit?: { runner: { home: boolean } } }).__visit?.runner.home ?? false,
     );
-    if (!home) unsaved.push(name);
+    if (!home) {
+      unsaved.push(name);
+      await page.screenshot({ path: `e2e/visit-end-${name}.png` });
+    }
     const party = `party ${kept[7577]} as before: ${kept[7577] === before[7577]}`;
     console.log(
       `  ${name}: ${home ? "home, saved" : "NOT home: keeps the save from the Visit's start"} (${party})`,
