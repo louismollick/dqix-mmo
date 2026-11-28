@@ -683,6 +683,7 @@ static int host_console(int k) {
     snprintf(h->envbuf[e++], 300, "DQIX_DELAY=%d", g_delay);
     if (getenv("DQIX_HASHLOG")) snprintf(h->envbuf[e++], 300, "DQIX_HASHLOG=1");
     if (getenv("DQIX_VISIT_BOT")) snprintf(h->envbuf[e++], 300, "DQIX_VISIT_BOT=%.200s", getenv("DQIX_VISIT_BOT"));
+    if (getenv("DQIX_VISIT_LEAVE")) snprintf(h->envbuf[e++], 300, "DQIX_VISIT_LEAVE=%.40s", getenv("DQIX_VISIT_LEAVE"));
     if (getenv("DQIX_BOTLOG")) snprintf(h->envbuf[e++], 300, "DQIX_BOTLOG=%.20s", getenv("DQIX_BOTLOG"));
     if (getenv("DQIX_HIDDEN_DUMP") && getenv("DQIX_DUMP_AT")) {            /* tests: the hidden screens too */
         snprintf(h->envbuf[e++], 300, "DQIX_DUMP=%s%d,1", getenv("DQIX_HIDDEN_DUMP"), k + 1);
@@ -1533,11 +1534,12 @@ uint32_t session_frame_input(uint64_t frame, uint32_t local) {
      * next `delay` frames are already there, the same on every PC. */
     uint32_t bot = 0;
     int botting = visit_bot_frame(frame, &bot);
-    if (!g_hidden || botting) air_input_put(g_me, frame + (uint64_t)g_delay, botting ? 0 : local);
+    if (!g_hidden || botting) air_input_put(g_me, frame + (uint64_t)g_delay, botting ? 0 : local | (g_visit_leave ? VISIT_LEAVE_BIT : 0));
     if (g_local) { uint32_t input_script_for(int, uint64_t); for (int k = 1; k < g_n; k++) air_input_put(k, frame + (uint64_t)g_delay, input_script_for(k, frame)); }
     uint32_t v = air_input_get(g_me, frame);
     if (v == AIR_INPUT_END) { LOG_WARN("session: this console was switched off at frame %llu\n", (unsigned long long)frame); backup_flush(); rt_exit(0); }
-    return botting ? bot : v;
+    if (!botting) visit_bot_input(v);
+    return botting ? bot : v & ~VISIT_LEAVE_BIT;
 }
 
 /* ---------------------------------------------------------------- for the window */

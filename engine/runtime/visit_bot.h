@@ -12,6 +12,7 @@ enum {
     BOT_WAITING,        /* Host: the Rapportal is open; Guest: searching, bridging */
     BOT_DONE,           /* everyone has arrived: the players have the buttons */
     BOT_LEAVING,        /* a Guest going home */
+    BOT_HOME,           /* a Guest back in its own world, saved */
 };
 typedef struct {
     int32_t phase;      /* BOT_* */
@@ -26,6 +27,15 @@ extern VisitBotState g_visit_bot;
  * every PC presses the same for this console without any network. */
 int visit_bot_frame(uint64_t frame, uint32_t* v);
 
-/* Input bit a player's console sends to ask the bot to take them home (a
- * Guest leaving). Not a DS button: session_pack never sets it. */
+/* Lockstep, after each frame's input is known (only while the bot is done):
+ * a Guest's input with VISIT_LEAVE_BIT starts it going home. */
+void visit_bot_input(uint32_t v);
+
+/* The page asks this PC's console to end the Visit (web_export.c): from
+ * then on its input carries VISIT_LEAVE_BIT, which every PC sees. */
+extern int g_visit_leave;
+
+/* Input bit a player's console sends to end the Visit: its bot takes a
+ * Guest home, or the Host back to its own Rapportal, and saves. Not a DS
+ * button: session_pack never sets it. */
 #define VISIT_LEAVE_BIT (1u << 30)

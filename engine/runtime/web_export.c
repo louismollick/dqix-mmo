@@ -9,6 +9,7 @@
 #include "frontend.h"
 #include "canvass.h"
 #include "ghost.h"
+#include "visit_bot.h"
 
 EMSCRIPTEN_KEEPALIVE uint32_t* dqix_screen(void) { return &g_screen[0][0]; }
 EMSCRIPTEN_KEEPALIVE uint64_t* dqix_frame(void) { return &g_frame; }
@@ -26,6 +27,8 @@ EMSCRIPTEN_KEEPALIVE double dqix_player_id(void) { return (double)canvass_player
  * the next call; and the Ghost table the page fills each frame. */
 EMSCRIPTEN_KEEPALIVE GhostHero* dqix_hero(void) { static GhostHero h; return ghost_read_hero(&h) ? &h : 0; }
 EMSCRIPTEN_KEEPALIVE Ghost* dqix_ghosts(void) { return g_ghosts; }
+/* A Visit: this player ends it (visit_bot.h). */
+EMSCRIPTEN_KEEPALIVE void dqix_visit_leave(void) { g_visit_leave = 1; }
 /* The mouse on the bottom screen, in its pixels (0-255, 0-191). */
 EMSCRIPTEN_KEEPALIVE void dqix_set_touch(int down, int x, int y) { g_fe_touch = down; g_fe_tx = x; g_fe_ty = y; }
 
