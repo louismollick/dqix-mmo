@@ -186,6 +186,14 @@ export class SocialClient {
         return this.line({ scope: "notice", id: null, name: "", text: msg.text, at: Date.now() });
       case "visit": {
         const start = { code: msg.code, host: msg.host, party: this.view.party };
+        const host = start.party?.members.find((m) => m.id === msg.host)?.hero?.name ?? "the leader";
+        this.line({
+          scope: "notice",
+          id: null,
+          name: "",
+          text: `Visit ${msg.code} to ${host}'s world.`,
+          at: Date.now(),
+        });
         for (const fn of this.visitListeners) fn(start);
         return;
       }
