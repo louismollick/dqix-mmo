@@ -1,8 +1,10 @@
 /**
  * Plays the game's sound: each frame the engine hands over ~550 stereo
  * samples at the DS rate, which go to an AudioWorklet that plays them in
- * order. A short queue absorbs uneven frame timing; on a stall it plays
- * silence, and when it runs far ahead (a background tab) it skips to catch up.
+ * order. It keeps ~80 ms queued so late frames (heavy scenes, a busy phone)
+ * don't leave gaps, which crackle: it starts once that much is queued, and
+ * after running dry it waits to refill rather than playing scraps. When it
+ * runs far ahead (a background tab) it skips to catch up.
  *
  * Browsers (iOS above all) only start audio after a tap or key press, so the
  * first one resumes it.
@@ -18,22 +20,25 @@ class Player extends AudioWorkletProcessor {
     this.chunks = [];  // Float32Array, interleaved stereo
     this.at = 0;       // read position in chunks[0], in samples
     this.queued = 0;   // stereo frames queued
+    this.playing = false;
     this.port.onmessage = ({ data }) => {
       this.chunks.push(data);
       this.queued += data.length / 2;
-      // more than 0.25 s behind: drop the oldest down to 0.06 s
-      while (this.queued > sampleRate * 0.25 && this.chunks.length > 1) {
-        const c = this.chunks.shift();
-        this.queued -= (c.length - this.at) / 2;
-        this.at = 0;
-      }
+      if (this.queued >= sampleRate * 0.08) this.playing = true;
+      // more than 0.3 s behind: drop the oldest down to about 0.08 s
+      if (this.queued > sampleRate * 0.3)
+        while (this.queued > sampleRate * 0.08 && this.chunks.length > 1) {
+          const c = this.chunks.shift();
+          this.queued -= (c.length - this.at) / 2;
+          this.at = 0;
+        }
     };
   }
   process(_in, [out]) {
     const [l, r] = out;
     for (let i = 0; i < l.length; i++) {
-      const c = this.chunks[0];
-      if (!c) { l[i] = r[i] = 0; continue; }
+      const c = this.playing && this.chunks[0];
+      if (!c) { l[i] = r[i] = 0; this.playing = false; continue; }
       l[i] = c[this.at]; r[i] = c[this.at + 1];
       this.at += 2;
       this.queued--;
