@@ -1,0 +1,12 @@
+# Spikes
+
+Throwaway experiments that answered "can this work?" before we built it.
+Kept for the numbers, addresses and dead ends. Paths in them point at the
+machines they ran on.
+
+- `wasm-runtime.md`: the engine in WebAssembly; why JSPI (ADR 0002).
+- `browser-build.md`: building the game from the ROM inside the tab (ADR 0003).
+- `canvassing.md`: tag mode without the radio: guest cards.
+- `ghosts.md`: reading the Hero and drawing other players in the field.
+- `native-visits.md`: co-op Visits natively: cost, start time, guest limits.
+- `browser-visits.md`: Visits in the browser, one Worker per console.
