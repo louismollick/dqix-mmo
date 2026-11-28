@@ -1,6 +1,6 @@
 {
   "$schema": "https://biomejs.dev/schemas/2.6.9/schema.json",
-  "files": { "includes": ["**", "!engine", "!**/dist", "!**/.wrangler", "!apps/web/public/game"] },
+  "files": { "includes": ["**", "!engine", "!**/dist", "!**/.wrangler", "!apps/web/game-build"] },
   "formatter": { "indentStyle": "space", "indentWidth": 2, "lineWidth": 110 },
   "linter": { "rules": { "suspicious": { "noExplicitAny": "error" } } },
   "assist": { "actions": { "source": { "organizeImports": "on" } } }

@@ -1,7 +1,7 @@
 #!/bin/bash
 # Developer build of the browser engine from YOUR ROM, into
-# apps/web/public/game/ (gitignored: it is the game's code, never commit or
-# deploy it). Players will get the same thing built inside their browser.
+# apps/web/game-build/ (gitignored, and outside public/ so it never ends up in
+# a deploy: it is the game's code). Players get the same, built in their browser.
 #
 #   scripts/setup-toolchain.sh             # once
 #   scripts/build-engine-web.sh path/to/rom.nds
@@ -9,7 +9,7 @@ set -euo pipefail
 ROM=$(cd "$(dirname "${1:?usage: scripts/build-engine-web.sh path/to/rom.nds}")" && pwd)/$(basename "$1")
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
 T="$ROOT/.tools"
-OUT="$ROOT/apps/web/public/game"
+OUT="$ROOT/apps/web/game-build"
 PY="$T/venv/bin/python"
 export EMSDK_PYTHON="$PY" EMSDK_QUIET=1
 # shellcheck disable=SC1091
