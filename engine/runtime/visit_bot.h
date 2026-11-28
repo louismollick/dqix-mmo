@@ -1,0 +1,31 @@
+/* The Visit bot (visit_bot.c): presses the buttons that start a Visit, so
+ * players never do it themselves. */
+#pragma once
+#include <stdint.h>
+
+/* Where the bot is, for the page's loading screen (web_export.c). */
+enum {
+    BOT_OFF = 0,        /* not a bot-driven Visit */
+    BOT_TITLE,          /* power-on, logos, the title menu, Continue */
+    BOT_FIELD,          /* the save's own "welcome back" lines */
+    BOT_PAVO,           /* walking to Pavo, talking, saving */
+    BOT_WAITING,        /* Host: the Rapportal is open; Guest: searching, bridging */
+    BOT_DONE,           /* everyone has arrived: the players have the buttons */
+    BOT_LEAVING,        /* a Guest going home */
+};
+typedef struct {
+    int32_t phase;      /* BOT_* */
+    int32_t party;      /* Heroes in the Visit's party, as this console sees it */
+    int32_t tries;      /* Guest: times it asked Pavo to visit */
+    int32_t done_frame; /* the frame it finished (0: not yet) */
+} VisitBotState;
+extern VisitBotState g_visit_bot;
+
+/* Lockstep (session.c), once a frame: 1 while the bot has the buttons. Then
+ * `*v` is the input it presses this frame, from this console's own RAM, so
+ * every PC presses the same for this console without any network. */
+int visit_bot_frame(uint64_t frame, uint32_t* v);
+
+/* Input bit a player's console sends to ask the bot to take them home (a
+ * Guest leaving). Not a DS button: session_pack never sets it. */
+#define VISIT_LEAVE_BIT (1u << 30)

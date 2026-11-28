@@ -2,6 +2,7 @@
  * DQIX_WAV=path (for testing); otherwise it is discarded. */
 #include <stdio.h>
 #include <stdlib.h>
+#include <string.h>
 #include <time.h>
 #include "nds.h"
 #include "frontend.h"
@@ -104,9 +105,21 @@ static void pace(void) {
 #if defined(__EMSCRIPTEN__)
 void web_frame_hook(void);
 #endif
+/* DQIX_RAMDUMP=frame[,frame...]: the main RAM to ram<frame>.bin (tests, as frontend_sdl.c) */
+static void ram_dump(void) {
+    static char rl[4000]; static int ri;
+    if (!ri) { ri = 1; const char* e = getenv("DQIX_RAMDUMP"); if (e) snprintf(rl, sizeof rl, ",%s,", e); }
+    if (!rl[0]) return;
+    char key[32]; snprintf(key, sizeof key, ",%llu,", (unsigned long long)g_frame);
+    if (!strstr(rl, key)) return;
+    char path[64]; snprintf(path, sizeof path, "ram%llu.bin", (unsigned long long)g_frame);
+    FILE* f = fopen(path, "wb"); if (f) { fwrite(g_main_ram, 1, MAIN_RAM_SIZE, f); fclose(f); }
+}
+
 void frontend_frame(void) {
     frame_time();
     pace();
+    ram_dump();
 #if defined(__EMSCRIPTEN__)
     web_frame_hook();                                       /* the page draws and takes input (web_export.c) */
 #endif

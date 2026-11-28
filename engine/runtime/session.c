@@ -7,6 +7,7 @@
 #include "nds.h"
 #include "air.h"
 #include "session.h"
+#include "visit_bot.h"
 #include "version.h"
 #include "upnp.h"
 #include "portmap.h"
@@ -566,8 +567,8 @@ typedef struct {
     LibHandle lib;
     int (*core_main)(int, char**);
     CoreHost host;
-    char* env[16];
-    char envbuf[15][300];
+    char* env[24];
+    char envbuf[23][300];
     char* argv[8];
     char argbuf[3][300];
 #ifdef _WIN32
@@ -679,7 +680,10 @@ static int host_console(int k) {
     snprintf(h->envbuf[e++], 300, "DQIX_NO_SETTINGS=1");
     snprintf(h->envbuf[e++], 300, "DQIX_UTC_OFFSET=%lld", (long long)g_utc_off);
     snprintf(h->envbuf[e++], 300, "DQIX_NOWINDOW=1");
+    snprintf(h->envbuf[e++], 300, "DQIX_DELAY=%d", g_delay);
     if (getenv("DQIX_HASHLOG")) snprintf(h->envbuf[e++], 300, "DQIX_HASHLOG=1");
+    if (getenv("DQIX_VISIT_BOT")) snprintf(h->envbuf[e++], 300, "DQIX_VISIT_BOT=%.200s", getenv("DQIX_VISIT_BOT"));
+    if (getenv("DQIX_BOTLOG")) snprintf(h->envbuf[e++], 300, "DQIX_BOTLOG=%.20s", getenv("DQIX_BOTLOG"));
     if (getenv("DQIX_HIDDEN_DUMP") && getenv("DQIX_DUMP_AT")) {            /* tests: the hidden screens too */
         snprintf(h->envbuf[e++], 300, "DQIX_DUMP=%s%d,1", getenv("DQIX_HIDDEN_DUMP"), k + 1);
         snprintf(h->envbuf[e++], 300, "DQIX_DUMP_AT=%.280s", getenv("DQIX_DUMP_AT"));
@@ -1399,6 +1403,7 @@ void session_boot(void) {
         g_me = getenv("DQIX_CONSOLE") ? atoi(getenv("DQIX_CONSOLE")) : 0;
         g_n = getenv("DQIX_COUNT") ? atoi(getenv("DQIX_COUNT")) : 1;
         if (!shm || !air_init(shm, g_me, g_n)) { LOG_WARN("session: hidden console without a session\n"); rt_exit(3); }
+        if (getenv("DQIX_DELAY")) g_delay = atoi(getenv("DQIX_DELAY"));
         g_running = 1;
         return;
     }
@@ -1521,11 +1526,18 @@ uint32_t session_frame_input(uint64_t frame, uint32_t local) {
         static int hl = -1; if (hl < 0) hl = getenv("DQIX_HASHLOG") != NULL;   /* tests: every console's fingerprints, to compare runs */
         if (hl) fprintf(stderr, "hash %d %llu %016llx\n", g_me, (unsigned long long)frame, (unsigned long long)h);
     }
-    if (!g_hidden) air_input_put(g_me, frame + (uint64_t)g_delay, local);
+    /* The Visit bot (visit_bot.c) decides from this console's RAM, the same on
+     * every PC. While it plays, every copy of this console (hidden ones too)
+     * puts nothing pressed in its own ring, so none waits for the network,
+     * and the bot's press is used instead of the ring's. When it stops, the
+     * next `delay` frames are already there, the same on every PC. */
+    uint32_t bot = 0;
+    int botting = visit_bot_frame(frame, &bot);
+    if (!g_hidden || botting) air_input_put(g_me, frame + (uint64_t)g_delay, botting ? 0 : local);
     if (g_local) { uint32_t input_script_for(int, uint64_t); for (int k = 1; k < g_n; k++) air_input_put(k, frame + (uint64_t)g_delay, input_script_for(k, frame)); }
     uint32_t v = air_input_get(g_me, frame);
     if (v == AIR_INPUT_END) { LOG_WARN("session: this console was switched off at frame %llu\n", (unsigned long long)frame); backup_flush(); rt_exit(0); }
-    return v;
+    return botting ? bot : v;
 }
 
 /* ---------------------------------------------------------------- for the window */
