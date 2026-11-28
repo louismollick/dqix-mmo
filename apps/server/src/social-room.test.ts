@@ -213,6 +213,12 @@ async function visit(code: string, anon: string) {
             | undefined,
       ),
     closing: () => until(() => closed ?? undefined),
+    /** Why the room ended the Visit. */
+    ended: () =>
+      until(
+        () =>
+          (inbox.find((m) => m.t === "end") as Extract<VisitServerMessage, { t: "end" }> | undefined)?.reason,
+      ),
     close: () => ws.close(),
   };
 }
@@ -250,4 +256,24 @@ test("a Party's Visit: only its members get in, the leader hosts, a member who s
   expect((await host.lobby((m) => m.invited === 2)).players).toHaveLength(2);
   for (const x of [host, guest]) x.close();
   for (const x of [a, b, c]) x.ws.close();
+});
+
+test("a Party's Visit ends when nobody else is coming", async () => {
+  const [a, b] = await Promise.all(["A", "B"].map((n) => connect(uid(), n)));
+  if (!a || !b) throw new Error("unreachable");
+  await new Promise((r) => setTimeout(r, 50));
+  a.send({ t: "invite", to: b.you });
+  await b.next("invite");
+  b.send({ t: "accept", from: a.you });
+  await a.notice("B joined the Party.");
+  a.send({ t: "visit" });
+  const { code } = await a.next("visit");
+  await b.next("visit");
+
+  const host = await visit(code, a.anon);
+  host.send({ t: "join", name: "A", host: true, save: btoa("save") });
+  await host.lobby((m) => m.players.length === 1);
+  b.send({ t: "visit-decline", code });
+  expect(await host.ended()).toMatch(/Nobody else is coming/);
+  for (const x of [a, b]) x.ws.close();
 });

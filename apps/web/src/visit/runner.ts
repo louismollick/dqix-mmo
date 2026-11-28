@@ -246,6 +246,11 @@ export class VisitRunner {
 
   /** Another PC's player asked to end, or got to the Quester's Rest 1F. */
   private leavingNews(k: number, here: boolean) {
+    // Too early (this PC's bots are still starting the Visit): look again in a second, so it isn't lost.
+    if (this.stats.readyAt === null) {
+      setTimeout(() => this.leavingNews(k, here), 1000);
+      return;
+    }
     if (!this.leaving) this.askEnd();
     if (this.leaving) this.leaving[k] = here;
     this.checkLeaving(true);

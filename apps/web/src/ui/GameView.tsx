@@ -30,6 +30,8 @@ export function GameView(props: {
   const [picked, pick] = useState<Picked | null>(null);
   /** A Visit this player is asked to join, or null. */
   const [ask, setAsk] = useState<VisitAsk | null>(null);
+  const askRef = useRef<VisitAsk | null>(null);
+  askRef.current = ask;
   const view = useSyncExternalStore(
     (fn) => room.subscribe(fn),
     () => room.current,
@@ -46,7 +48,12 @@ export function GameView(props: {
         if (v.host === you) return location.assign(url);
         const asked: VisitAsk = { code: v.code, host: name(v.host), url };
         setAsk(asked);
-        setTimeout(() => setAsk((a) => (a === asked ? null : a)), SOCIAL_LIMITS.inviteMs);
+        // Not answering is a No, so the Host isn't left waiting.
+        setTimeout(() => {
+          if (askRef.current !== asked) return;
+          social.declineVisit(asked.code);
+          setAsk(null);
+        }, SOCIAL_LIMITS.inviteMs);
       }),
     [],
   );

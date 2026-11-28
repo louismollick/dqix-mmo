@@ -214,6 +214,7 @@ static int card_ok(uint8_t* card) {
     uint32_t w = get32(card + 12);
     int vocation = w & 0xF, level = w >> 8 & 0x7F;
     if (!card[0] || !memchr(card, 0, 11) || vocation > 12 || level < 1 || level > 99 || !ghost_look_ok(card + 26)) return 0;
+    card[116 + 56] = 0;                                /* the message (116, 57 bytes) always ends */
     if (card[11] & 0x80 && !map_ok(card + 80)) {
         card[11] &= 0x7F;
         memset(card + 80, 0, MAP_SIZE);

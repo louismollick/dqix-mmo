@@ -40,6 +40,8 @@ export const CLOSE_ENDED = 4010;
 const MAX_PENDING_FINGERPRINTS = 1000;
 /** A PC that sends no buttons for this long has stopped: the Visit ends (ms). */
 export const STALL_MS = 30_000;
+/** Extra time for the first buttons: each PC still copies the ROM and boots its consoles. */
+const BOOT_GRACE_MS = 60_000;
 
 /**
  * One Visit, keyed by its code: a lobby until the Host starts, then the wire
@@ -76,6 +78,7 @@ export class VisitRoom extends DurableObject<Env> {
     if (!party || this.started || player === party.host) return;
     party.invited = party.invited.filter((p) => p !== player);
     await this.ctx.storage.put("party", party);
+    if (party.invited.length < 2) return this.end("Nobody else is coming.");
     this.sendLobby();
   }
 
@@ -166,7 +169,7 @@ export class VisitRoom extends DurableObject<Env> {
     const now = Date.now();
     players.forEach((m, k) => {
       m.k = k;
-      m.lastInput = now;
+      m.lastInput = now + BOOT_GRACE_MS;
     });
     for (const m of this.members.filter((m) => m.k === null))
       m.ws.close(CLOSE_ENDED, "The Visit started without you.");
