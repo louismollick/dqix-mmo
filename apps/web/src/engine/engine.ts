@@ -24,6 +24,13 @@ export interface DqixModule {
   _dqix_screen(): number;
   _dqix_keys(): number;
   _dqix_set_touch(down: number, x: number, y: number): void;
+  _dqix_ram(): number;
+  _dqix_canvass_card(out: number, map: number): number;
+  _dqix_canvass_inject(card: number): number;
+  _dqix_in_questers_rest(): number;
+  _dqix_player_id(): number;
+  _malloc(size: number): number;
+  _free(ptr: number): void;
 }
 
 type ModuleOptions = {

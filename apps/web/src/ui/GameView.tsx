@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { startEngine } from "../engine/engine";
 import type { GameBuild } from "../game/build";
-import { readHero } from "../game/hero";
+import { Canvassing } from "../game/canvass";
+import { readHero, readMap } from "../game/hero";
 import { trackKeys } from "../game/input";
 import { MapRoomClient } from "../net/map-room";
 import { writeFile } from "../storage";
@@ -32,6 +33,7 @@ export function GameView(props: {
     const screens = new Screens(el);
     const keys = trackKeys();
     let lookKey = "";
+    let canvassing: Canvassing | null = null;
     startEngine({
       url: props.build.engineUrl,
       rom: props.rom,
@@ -41,8 +43,10 @@ export function GameView(props: {
       onFrame(f) {
         screens.draw(f.screen);
         f.setInput({ keys: keys.keys(), touch: screens.touch });
+        room.setMap(readMap(f.module));
+        canvassing ??= new Canvassing(f.module);
+        canvassing.tick(f.frame, room.current.players.values(), (card) => room.sendCard(card));
         const hero = readHero(f.module);
-        room.setMap(hero?.map ?? null);
         if (hero) {
           const key = JSON.stringify(hero.look);
           if (key !== lookKey) {
