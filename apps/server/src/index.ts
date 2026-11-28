@@ -1,0 +1,50 @@
+import { verifyToken } from "@clerk/backend";
+import { MapId } from "@dqix-mmo/protocol";
+import type { Env } from "./env";
+
+export { MapRoom } from "./map-room";
+
+const MAP_WS = /^\/api\/maps\/(\d+)\/ws$/;
+
+/**
+ * Routes:
+ *   GET /api/maps/:map/ws?channel=N&token=JWT   WebSocket into that Map Channel's room
+ * Everything else is the website (static assets, see wrangler.jsonc).
+ */
+export default {
+  async fetch(req: Request, env: Env): Promise<Response> {
+    const url = new URL(req.url);
+    const m = url.pathname.match(MAP_WS);
+    if (!m) return new Response("not found", { status: 404 });
+
+    const map = MapId.safeParse(Number(m[1]));
+    const channel = Number(url.searchParams.get("channel") ?? "1");
+    if (!map.success || !Number.isInteger(channel) || channel < 1 || channel > 99) {
+      return new Response("bad map or channel", { status: 400 });
+    }
+    const userId = await authenticate(url.searchParams.get("token"), env);
+    if (!userId) return new Response("sign in first", { status: 401 });
+
+    const room = env.MAP_ROOM.get(env.MAP_ROOM.idFromName(`${map.data}:${channel}`));
+    const fwd = new Request(req);
+    fwd.headers.set("X-User-Id", userId);
+    fwd.headers.set("X-Channel", String(channel));
+    return room.fetch(fwd);
+  },
+} satisfies ExportedHandler<Env>;
+
+/**
+ * The account behind a connection: the Clerk user id from a session token.
+ * Without CLERK_SECRET_KEY (local dev, or a self-hosted server that wants no
+ * accounts), every connection gets a fresh anonymous id.
+ */
+async function authenticate(token: string | null, env: Env): Promise<string | null> {
+  if (!env.CLERK_SECRET_KEY) return `anon-${crypto.randomUUID()}`;
+  if (!token) return null;
+  try {
+    const payload = await verifyToken(token, { secretKey: env.CLERK_SECRET_KEY });
+    return payload.sub;
+  } catch {
+    return null;
+  }
+}

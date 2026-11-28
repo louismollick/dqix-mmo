@@ -1,0 +1,20 @@
+// The whole server: one Worker, one Durable Object class (a room per Map
+// Channel), and the website as static assets. `bun run deploy` creates all
+// of it in your Cloudflare account. Secrets: `wrangler secret put
+// CLERK_SECRET_KEY` (without it, anyone can connect: fine for local dev).
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "dqix-mmo",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-11-01",
+  "assets": {
+    "directory": "../web/dist",
+    "not_found_handling": "single-page-application",
+    "run_worker_first": ["/api/*"]
+  },
+  "durable_objects": {
+    "bindings": [{ "name": "MAP_ROOM", "class_name": "MapRoom" }]
+  },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["MapRoom"] }],
+  "observability": { "enabled": true }
+}

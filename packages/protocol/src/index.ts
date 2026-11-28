@@ -1,0 +1,107 @@
+/**
+ * Messages between the game client and a Map room on the server.
+ *
+ * Every message is JSON with a `t` tag. The server parses everything it
+ * receives with these schemas (clients are untrusted); clients parse what the
+ * server sends with the same schemas, so both sides share one source of truth.
+ */
+import { z } from "zod";
+
+/** Limits the server enforces. */
+export const LIMITS = {
+  chatLength: 200,
+  /** Max messages a client may send per second, averaged over a few seconds. */
+  messagesPerSecond: 12,
+  /** Players per Map Channel before a new Channel is opened. */
+  channelSize: 50,
+} as const;
+
+/** A Map as the game numbers it. */
+export const MapId = z.number().int().min(0).max(0xffff);
+export type MapId = z.infer<typeof MapId>;
+
+/** Where a Hero is and what it's doing, in the game's own units (fx32 world coordinates). */
+export const GhostState = z.object({
+  x: z.number().int(),
+  y: z.number().int(),
+  z: z.number().int(),
+  /** Facing angle, the game's 16-bit angle units. */
+  facing: z.number().int().min(0).max(0xffff),
+  /** The game's motion (animation) number: standing, walking, running... */
+  motion: z.number().int().min(0).max(0xffff),
+});
+export type GhostState = z.infer<typeof GhostState>;
+
+/**
+ * What a Hero looks like and the nameplate. `parts` is the game's own
+ * appearance data (body, hair, colours, visible equipment), copied from the
+ * sender's game and fed to the receiver's model builder; it never leaves the
+ * bounds the game accepts because the receiver validates it again.
+ */
+export const HeroLook = z.object({
+  name: z.string().min(1).max(16),
+  vocation: z.number().int().min(0).max(31),
+  level: z.number().int().min(1).max(99),
+  parts: z.array(z.number().int().min(0).max(0xffff)).max(64),
+});
+export type HeroLook = z.infer<typeof HeroLook>;
+
+/** Server-assigned id of a connection in a Map room. */
+export const PlayerId = z.string().min(1).max(64);
+export type PlayerId = z.infer<typeof PlayerId>;
+
+export const ClientMessage = z.discriminatedUnion("t", [
+  z.object({ t: z.literal("state"), s: GhostState }),
+  z.object({ t: z.literal("look"), l: HeroLook }),
+  z.object({ t: z.literal("chat"), text: z.string().trim().min(1).max(LIMITS.chatLength) }),
+]);
+export type ClientMessage = z.infer<typeof ClientMessage>;
+
+/** A player in a Map room. Their nameplate is their Hero's name, from `look`. */
+export const RoomPlayer = z.object({
+  id: PlayerId,
+  look: HeroLook.nullable(),
+  state: GhostState.nullable(),
+});
+export type RoomPlayer = z.infer<typeof RoomPlayer>;
+
+export const ServerMessage = z.discriminatedUnion("t", [
+  /** First message after connecting: who you are and who's already here. */
+  z.object({
+    t: z.literal("welcome"),
+    you: PlayerId,
+    channel: z.number().int(),
+    players: z.array(RoomPlayer),
+  }),
+  z.object({ t: z.literal("join"), player: RoomPlayer }),
+  z.object({ t: z.literal("leave"), id: PlayerId }),
+  z.object({ t: z.literal("state"), id: PlayerId, s: GhostState }),
+  z.object({ t: z.literal("look"), id: PlayerId, l: HeroLook }),
+  z.object({ t: z.literal("chat"), id: PlayerId, name: z.string(), text: z.string(), at: z.number() }),
+  z.object({ t: z.literal("error"), message: z.string() }),
+]);
+export type ServerMessage = z.infer<typeof ServerMessage>;
+
+/** Parses one raw WebSocket message; returns null for anything malformed. */
+export function parseClientMessage(raw: unknown): ClientMessage | null {
+  if (typeof raw !== "string" || raw.length > 4096) return null;
+  try {
+    const r = ClientMessage.safeParse(JSON.parse(raw));
+    return r.success ? r.data : null;
+  } catch {
+    return null;
+  }
+}
+
+export function parseServerMessage(raw: unknown): ServerMessage | null {
+  if (typeof raw !== "string") return null;
+  try {
+    const r = ServerMessage.safeParse(JSON.parse(raw));
+    return r.success ? r.data : null;
+  } catch {
+    return null;
+  }
+}
+
+/** The WebSocket path for a Map room. */
+export const mapRoomPath = (map: MapId) => `/api/maps/${map}/ws`;

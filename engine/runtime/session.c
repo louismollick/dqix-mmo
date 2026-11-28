@@ -548,6 +548,13 @@ static void* lib_sym(LibHandle h, const char* n) { return (void*)GetProcAddress(
 #else
 #include <dlfcn.h>
 #include <ucontext.h>    /* macOS: build.mk defines _XOPEN_SOURCE for it */
+#ifdef __EMSCRIPTEN__
+/* WebAssembly: no ucontext, and no in-process hosted consoles (dlopen) anyway */
+#define getcontext(x) ((void)(x), abort(), 0)
+#define setcontext(x) ((void)(x), abort(), 0)
+#define swapcontext(a, b) ((void)(a), (void)(b), abort(), 0)
+#define makecontext(c, f, n) ((void)(c), (void)(f), abort())
+#endif
 typedef void* LibHandle;
 #define LIB_EXT ".so"
 static LibHandle lib_open(const char* p) { return dlopen(p, RTLD_NOW | RTLD_LOCAL); }

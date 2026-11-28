@@ -6,6 +6,9 @@
  * wait (yield: let the other consoles run) and to stop (exit: this console
  * only), and the ROM it already has in memory. Standalone, all of this
  * falls back to the usual getenv / exit. */
+#ifdef __EMSCRIPTEN__
+#include <emscripten.h>
+#endif
 #include <stdlib.h>
 #include <string.h>
 #include "nds.h"
@@ -41,6 +44,11 @@ _Noreturn void rt_exit(int code) {
         air_leave_now();
         g_host->exit_console(code);                             /* doesn't come back */
     }
+#ifdef __EMSCRIPTEN__
+    /* suspended coroutines (JSPI/Asyncify) count as "keep the runtime alive",
+     * which would make exit() skip the atexit handlers (report, stdio flush) */
+    emscripten_force_exit(code);
+#endif
     exit(code);
 }
 

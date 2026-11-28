@@ -1,0 +1,130 @@
+/**
+ * Runs the game (the engine built from the player's ROM, see
+ * scripts/build-engine-web.sh) on this page and gives the rest of the client
+ * a per-frame window into it.
+ *
+ * The engine is an Emscripten module whose game threads are JSPI coroutines,
+ * so it runs on the main thread and suspends once per frame in
+ * `Module.webFrame`, where we draw, feed input and run `onFrame`.
+ */
+
+/** The parts of the Emscripten module we use (engine/runtime/web_export.c). */
+export interface DqixModule {
+  HEAPU8: Uint8Array;
+  HEAPU16: Uint16Array;
+  HEAPU32: Uint32Array;
+  FS: {
+    mkdirTree(path: string): void;
+    writeFile(path: string, data: Uint8Array): void;
+    readFile(path: string): Uint8Array;
+    analyzePath(path: string): { exists: boolean };
+  };
+  ENV: Record<string, string>;
+  callMain(args: string[]): void;
+  _dqix_screen(): number;
+  _dqix_keys(): number;
+  _dqix_set_touch(down: number, x: number, y: number): void;
+}
+
+type ModuleOptions = {
+  webFrame: () => Promise<void>;
+  preRun: Array<(m: DqixModule) => void>;
+  print: (s: string) => void;
+  printErr: (s: string) => void;
+};
+type CreateModule = (opts: ModuleOptions) => Promise<DqixModule>;
+
+export interface EngineInput {
+  /** DS buttons, bits: A B SELECT START RIGHT LEFT UP DOWN R L X Y. */
+  keys: number;
+  touch: { x: number; y: number } | null;
+}
+
+export interface EngineOptions {
+  /** URL of the engine's Emscripten JS (its .wasm sits next to it). */
+  url: string;
+  rom: Uint8Array;
+  /** The game's code taken out of the ROM, as paths relative to the extract dir. */
+  extract: ReadonlyMap<string, Uint8Array>;
+  save: Uint8Array | null;
+  /** Called every frame after the game drew it: read input, present, sync the MMO layer. */
+  onFrame: (frame: FrameContext) => void;
+  /** Called when the game wrote its save. */
+  onSave: (save: Uint8Array<ArrayBuffer>) => void;
+}
+
+export interface FrameContext {
+  module: DqixModule;
+  frame: number;
+  /** Both screens, 256x384, 0x00RRGGBB per pixel, a view into wasm memory (valid during the call only). */
+  screen: Uint32Array;
+  setInput(input: EngineInput): void;
+}
+
+const SAVE_PATH = "/dqix.sav";
+const DS_FRAME_MS = 1000 / 59.8261;
+const SAVE_CHECK_EVERY = 120; // frames
+
+export async function startEngine(opts: EngineOptions): Promise<void> {
+  const { default: create } = (await import(/* @vite-ignore */ opts.url)) as { default: CreateModule };
+  let frame = 0;
+  let lastSave: Uint8Array<ArrayBuffer> | null = opts.save ? new Uint8Array(opts.save) : null;
+  let mod: DqixModule | null = null;
+
+  const setInput = (input: EngineInput) => {
+    if (!mod) return;
+    mod.HEAPU16[mod._dqix_keys() >> 1] = input.keys;
+    mod._dqix_set_touch(input.touch ? 1 : 0, input.touch?.x ?? 0, input.touch?.y ?? 0);
+  };
+
+  mod = await create({
+    preRun: [
+      (m) => {
+        m.ENV.DQIX_NO_SETTINGS = "1";
+        m.FS.writeFile("/rom.nds", opts.rom);
+        for (const [path, data] of opts.extract) {
+          m.FS.mkdirTree(`/extract/${path.split("/").slice(0, -1).join("/")}`);
+          m.FS.writeFile(`/extract/${path}`, data);
+        }
+        if (opts.save) m.FS.writeFile(SAVE_PATH, opts.save);
+      },
+    ],
+    async webFrame() {
+      const m = mod;
+      if (!m) return;
+      frame++;
+      const screen = m.HEAPU32.subarray(m._dqix_screen() >> 2, (m._dqix_screen() >> 2) + 256 * 384);
+      opts.onFrame({ module: m, frame, screen, setInput });
+      if (frame % SAVE_CHECK_EVERY === 0) {
+        const save = m.FS.analyzePath(SAVE_PATH).exists ? m.FS.readFile(SAVE_PATH) : null;
+        if (save && !sameBytes(save, lastSave)) {
+          lastSave = new Uint8Array(save);
+          opts.onSave(lastSave);
+        }
+      }
+      await nextFrameTime();
+    },
+    print: (s) => console.log(s),
+    printErr: (s) => console.warn(s),
+  });
+  // frames=0 means run forever; log level 1 = errors only.
+  mod.callMain(["/rom.nds", "/extract", "0", "1", SAVE_PATH]);
+}
+
+/** Waits for the display, but never runs faster than the DS (120 Hz screens skip every other refresh). */
+let nextDue = 0;
+async function nextFrameTime() {
+  for (;;) {
+    const t = await new Promise<number>((r) => requestAnimationFrame(r));
+    if (t >= nextDue - 2) {
+      nextDue = Math.max(nextDue + DS_FRAME_MS, t);
+      return;
+    }
+  }
+}
+
+function sameBytes(a: Uint8Array, b: Uint8Array | null) {
+  if (!b || a.length !== b.length) return false;
+  for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return false;
+  return true;
+}

@@ -101,9 +101,15 @@ static void pace(void) {
     }
 }
 
+#if defined(__EMSCRIPTEN__)
+void web_frame_hook(void);
+#endif
 void frontend_frame(void) {
     frame_time();
     pace();
+#if defined(__EMSCRIPTEN__)
+    web_frame_hook();                                       /* the page draws and takes input (web_export.c) */
+#endif
     int16_t buf[2048 * 2];
     uint32_t n;
     while ((n = sound_read(buf, 2048)) > 0)
