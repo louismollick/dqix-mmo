@@ -118,7 +118,10 @@ static Plate g_plates[GHOST_MAX];     /* the picture being drawn */
 static int g_field_drawn;             /* the Hero was drawn on the field since the last swap */
 void gpu3d_get_proj(int32_t out[16]);
 
-/* Where a point above the Ghost's feet lands on the top screen. */
+/* Where a point above the Ghost's feet lands in the 3D picture (256x192), or
+ * off when outside it. ghost_swap then adds the screen the 3D is on, so a
+ * point just past the picture's edge must not count: it would land on the
+ * other screen (a name drawn over the top screen's party bar). */
 static Plate project(const GhostPose* p) {
     int32_t w[3] = { p->x, p->y + NAME_Y, p->z }, proj[16];
     double v[3], clip[4];
@@ -129,7 +132,9 @@ static Plate project(const GhostPose* p) {
     gpu3d_get_proj(proj);
     for (int c = 0; c < 4; c++) clip[c] = (v[0] * proj[c] + v[1] * proj[4 + c] + v[2] * proj[8 + c] + proj[12 + c]) / 4096.0;
     if (clip[3] <= 0.01) return (Plate){ 0, 0, 0 };
-    return (Plate){ 1, (int)((clip[0] / clip[3] + 1) * 128), (int)((1 - clip[1] / clip[3]) * 96) };
+    double x = (clip[0] / clip[3] + 1) * 128, y = (1 - clip[1] / clip[3]) * 96;
+    if (x < 0 || x >= 256 || y < 0 || y >= 192) return (Plate){ 0, 0, 0 };
+    return (Plate){ 1, (int)x, (int)y };
 }
 
 /* The picture finished is the one drawn since the last swap. A swap without
