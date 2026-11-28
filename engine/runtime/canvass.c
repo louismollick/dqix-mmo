@@ -57,6 +57,7 @@
 #include "nds.h"
 #include "session.h"
 #include "canvass.h"
+#include "ghost.h"
 
 #define GAMESTATE   0x020F33D8u   /* GameState (func_0200f398) */
 #define PLACE       0x020FB3F0u   /* func_02012fe4: the map the Hero is on (u16), the guests at +0x840 */
@@ -195,9 +196,36 @@ static int known(const uint8_t* card) {
     return 0;
 }
 
+/* A shared map the game could have made (TreasureMapMetadata's
+ * InitialiseAsNonLegacyMap and InitialiseAsLegacyBossMap, dqix-decomp): a
+ * regular map (type 1) of quality 2-248, or a legacy boss's (type 2), boss
+ * 1-13 at level 1-99; at a location 1-150. */
+static int map_ok(const uint8_t* m) {
+    int type = m[0] >> 3 & 3, location = m[21], quality = m[23], level = m[24];
+    if (location < 1 || location > 150) return 0;
+    if (type == 1) return quality >= 2 && quality <= 248;
+    return type == 2 && quality >= 1 && quality <= 13 && level >= 1 && level <= 99;
+}
+
+/* Whether a card from the network is one the game could have made: a name
+ * of at most 10 characters, a vocation and level it has, a look it can build
+ * (ghost.c). A map it couldn't have made is dropped, the rest kept. */
+static int card_ok(uint8_t* card) {
+    uint32_t w = get32(card + 12);
+    int vocation = w & 0xF, level = w >> 8 & 0x7F;
+    if (!card[0] || !memchr(card, 0, 11) || vocation > 12 || level < 1 || level > 99 || !ghost_look_ok(card + 26)) return 0;
+    if (card[11] & 0x80 && !map_ok(card + 80)) {
+        card[11] &= 0x7F;
+        memset(card + 80, 0, MAP_SIZE);
+    }
+    return 1;
+}
+
 int canvass_inject(const uint8_t* card) {
     if (g_queued == GUEST_MAX || known(card)) return 0;
-    memcpy(g_queue[g_queued++], card, CANVASS_CARD_SIZE);
+    memcpy(g_queue[g_queued], card, CANVASS_CARD_SIZE);
+    if (!card_ok(g_queue[g_queued])) return 0;
+    g_queued++;
     return 1;
 }
 

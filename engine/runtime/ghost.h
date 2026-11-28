@@ -43,6 +43,7 @@ typedef struct {
 
 extern Ghost g_ghosts[GHOST_MAX];
 int ghost_read_hero(GhostHero* out);   /* 0 when there is no Hero (title screen, loading) */
+int ghost_look_ok(const uint8_t* look);   /* a look from the network is one the game can make (ghost.c) */
 extern int g_ghost_free_syncs;         /* > 0 while Ghosts are drawn: those ARM9 syncs cost no DS time (dispatch.c) */
 void ghost_swap(void);                 /* the 3D picture was swapped (gpu3d.c) */
 void ghost_party_frame(Cpu* c, uint32_t field);   /* after the party's frame on the field (transmog.c) */

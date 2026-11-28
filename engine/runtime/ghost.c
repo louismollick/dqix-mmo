@@ -205,7 +205,7 @@ void ghost_swap(void) {
  * and battles use, so that is left for later). One build at a time; a Ghost with a look takes BIAS less distance,
  * so two at about the same distance don't take a slot from each other in
  * turn. A Ghost whose look is the Hero's, or not known yet or not a look the
- * game could make (look_ok, and not one whose build made no model before:
+ * game could make (ghost_look_ok, and not one whose build made no model before:
  * an item id of the right kind that names no item), is drawn as the Hero. */
 #define SLOTS       0x12C8u
 #define SLOT_SIZE   0x5ECu
@@ -257,7 +257,7 @@ static const char* say(const uint8_t* look) {
  * a sane build. Anything else could make a broken model (an item of the
  * wrong kind makes an invisible one) or read past the game's tables, so it
  * is drawn as the Hero instead. */
-static int look_ok(const uint8_t* l) {
+int ghost_look_ok(const uint8_t* l) {
     static const struct { int lo, hi, none; } part[10] = {
         { 13000, 13999, 1 }, { 16000, 16999, 1 }, { 9020, 9033, 0 }, { 9000, 9013, 0 }, { 14000, 15999, 1 },
         { 17000, 17999, 1 }, { 12000, 12999, 1 }, { 19000, 20999, 1 }, { 21000, 21999, 1 }, { 18000, 18999, 1 },
@@ -469,7 +469,7 @@ void ghost_party_frame(Cpu* c, uint32_t field) {
         const Ghost* G = &g_ghosts[g];
         int failed = 0;
         for (int f = 0; f < 8; f++) failed |= !memcmp(g_failed[f], G->look, GHOST_LOOK_SIZE);
-        if (!G->on || failed || !look_ok(G->look) || !memcmp(G->look, hero.look, GHOST_LOOK_SIZE)) continue;
+        if (!G->on || failed || !ghost_look_ok(G->look) || !memcmp(G->look, hero.look, GHOST_LOOK_SIZE)) continue;
         int dup = 0;
         for (int k = 0; k < n; k++) dup |= !memcmp(g_ghosts[order[k]].look, G->look, GHOST_LOOK_SIZE);
         int32_t d = distance(&G->pose, &hero.pose);
