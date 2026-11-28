@@ -13,7 +13,7 @@ const MAP_SIZE = 28;
  * Canvassing: while the Hero is in the Quester's Rest, our guest card goes to
  * the Map room and everyone else's cards go into our game, which files them
  * as canvassed guests (they show up in the lounge with their message and
- * treasure map). The game itself refuses duplicates and our own card.
+ * treasure map). The engine checks each card and refuses duplicates and our own.
  *
  * Call `tick` every frame from the game's frame hook.
  */
@@ -34,7 +34,9 @@ export class Canvassing {
     for (const p of players) {
       if (!p.card || this.offered.has(p.card)) continue;
       this.offered.add(p.card);
-      m.HEAPU8.set(fromBase64(p.card), this.buf);
+      const card = fromBase64(p.card);
+      if (card.length !== CARD_SIZE) continue;
+      m.HEAPU8.set(card, this.buf);
       m._dqix_canvass_inject(this.buf);
     }
   }

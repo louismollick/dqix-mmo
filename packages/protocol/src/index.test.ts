@@ -17,3 +17,11 @@ test("refuses what the game can't have", () => {
   expect(parse({ t: "look", l: { ...look, appearance: new Array(28).fill(256) } })).toBeNull();
   expect(parse({ t: "look", l: { ...look, level: 0 } })).toBeNull();
 });
+
+test("a guest card is exactly 232 bytes", () => {
+  const card = (bytes: number) => btoa("x".repeat(bytes));
+  expect(parse({ t: "card", card: card(232) })).toEqual({ t: "card", card: card(232) });
+  expect(parse({ t: "card", card: card(233) })).toBeNull(); // also 312 characters
+  expect(parse({ t: "card", card: card(234) })).toBeNull();
+  expect(parse({ t: "card", card: card(231) })).toBeNull();
+});

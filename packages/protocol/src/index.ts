@@ -58,13 +58,11 @@ export type HeroLook = z.infer<typeof HeroLook>;
 
 /**
  * A Hero's guest card for Canvassing: the game's own 232-byte tag-mode record
- * (name, look, records, message, maybe a treasure map), base64. Sent while in
- * the Quester's Rest; each receiving game checks and files it itself.
+ * (name, look, records, message, maybe a treasure map), base64: exactly 232
+ * bytes. Sent while in the Quester's Rest; the receiving engine checks the
+ * fields it can before the game files it (engine/runtime/canvass.c, card_ok).
  */
-export const GuestCard = z
-  .string()
-  .length(312)
-  .regex(/^[A-Za-z0-9+/]+={0,2}$/);
+export const GuestCard = z.string().regex(/^[A-Za-z0-9+/]{310}==$/);
 export type GuestCard = z.infer<typeof GuestCard>;
 
 /**
