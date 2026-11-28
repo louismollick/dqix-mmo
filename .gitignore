@@ -17,6 +17,8 @@ apps/web/game-build/
 
 # Toolchains (emsdk, python) installed by scripts/setup-toolchain.sh
 /.tools/
+# The toolchain bundle (scripts/build-toolchain-bundle.sh)
+/build/
 
 node_modules/
 dist/

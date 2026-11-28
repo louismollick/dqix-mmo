@@ -86,6 +86,9 @@ CORE_LDFLAGS ?= -lpthread
 else
 CORE_LDFLAGS ?= -Wl,-Bsymbolic -lpthread
 endif
+# The runtime's objects alone, no generated code (scripts/build-toolchain-bundle.sh)
+runtime-objs: $(RTOBJ) $(SLIRPOBJ) $(OBJ)/rt/exe_main.o
+
 core: $(CORE)
 $(CORE): $(GENOBJ) $(GEN7OBJ) $(CORE_RTOBJ) $(SLIRPOBJ)
 	$(CC) -shared -o $@ $^ -lm $(NET_LIBS) $(SYS_LIBS) $(CORE_LDFLAGS)
@@ -151,4 +154,4 @@ $(OBJ)/rt/%.o: runtime/%.c runtime/nds.h runtime/cpu.h runtime/coro.h runtime/fr
 clean:
 	rm -rf $(OBJ) $(OUT) $(CORE)
 
-.PHONY: core clean
+.PHONY: core clean runtime-objs
