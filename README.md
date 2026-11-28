@@ -41,7 +41,7 @@ ROM and two saves standing in the Quester's Rest; see each script's header):
 
 ```sh
 cd apps/web
-bun e2e/ghosts.ts rom.nds a.sav b.sav     # each sees the other's Ghost walk
+bun e2e/ghosts.ts rom.nds a.sav b.sav     # each sees the other's Ghost walk, in its own look
 bun e2e/canvass.ts rom.nds a.sav b.sav    # each canvasses the other
 ```
 
