@@ -1,0 +1,240 @@
+/**
+ * Runs a Visit on this PC: every player's console, one Worker each
+ * (console-worker.ts), in lockstep through the air (air.ts), with the Visit
+ * room (room.ts) as the wire to the other PCs.
+ *
+ *   - Other players' buttons arrive from the room; they go into their
+ *     consoles' input rings.
+ *   - This player's console takes the keyboard and mouse, is the one drawn,
+ *     and paces everything at the DS's 60 fps. Each frame it tells the page,
+ *     which then sends its new buttons and, every 120 frames, every
+ *     console's fingerprint to the room.
+ *   - Only this player's own save is kept (onSave); the others' saves only
+ *     ever live inside their hidden consoles.
+ */
+import type { GameBuild } from "../game/build";
+import { trackKeys } from "../game/input";
+import type { Screens } from "../ui/screens";
+import { AIR_BYTES, Air, airLayout } from "./air";
+import { CONTROL, type ConsoleOut, type ConsoleStart, RAM_BYTES, SCREEN_BYTES } from "./console-worker";
+import { fromBase64, type VisitRoomClient, type VisitStart } from "./room";
+
+/** The DS's refresh rate. */
+export const DS_FPS = 59.8261;
+const FINGERPRINT_EVERY = 120; // frames, session.c's HASH_EVERY
+const BATCH = 600; // frames of buttons per message at most (VISIT_LIMITS.inputBatch)
+// At most one message of buttons per this many ms (the room allows 150 a second).
+// At 60 fps that is every frame; uncapped, several frames go together.
+const SEND_EVERY_MS = 8;
+
+export interface VisitOptions {
+  start: VisitStart;
+  room: VisitRoomClient;
+  rom: Blob;
+  build: GameBuild;
+  /** The engine's wasm, compiled once for every console. */
+  module: Promise<WebAssembly.Module>;
+  screens: Screens;
+  /** Frames per second for this player's console; 0 runs as fast as the lockstep allows (tests). */
+  fps: number;
+  /** Extra environment for this player's console only (dev: DQIX_INPUT scripted presses). */
+  env: Record<string, string>;
+  onSave: (save: Uint8Array<ArrayBuffer>) => void;
+  onLog: (k: number, line: string) => void;
+  onError: (message: string) => void;
+}
+
+/** What tests read (window.__visit in dev). */
+export interface VisitStats {
+  frame: number;
+  inputsSent: number;
+  /** Every fingerprint sent, "<console> <frame> <hex>" (DQIX_HASHLOG's format). */
+  fingerprints: string[];
+}
+
+export class VisitRunner {
+  readonly stats: VisitStats = {
+    frame: 0,
+    inputsSent: 0,
+    fingerprints: [],
+  };
+  private readonly workers: Worker[] = [];
+  private readonly airBuffer = new SharedArrayBuffer(AIR_BYTES);
+  private readonly control = new Int32Array(new SharedArrayBuffer(CONTROL.words * 4));
+  private readonly screenBuffer = new SharedArrayBuffer(SCREEN_BYTES);
+  /** This player's console's main RAM (0x02000000-0x023FFFFF), a few frames old at most. */
+  readonly ram = new Uint8Array(new SharedArrayBuffer(RAM_BYTES));
+  private air: Air | null = null;
+  /** Other consoles' buttons not yet in their rings (before the air is known, or a full ring). */
+  private readonly pending = new Map<number, { first: number; v: number[] }[]>();
+  private nextFingerprint = FINGERPRINT_EVERY;
+  private lastSend = 0;
+  private sendTimer: ReturnType<typeof setTimeout> | null = null;
+  private drawn = 0;
+  private raf = 0;
+  private readonly keys = trackKeys();
+
+  private constructor(private readonly o: VisitOptions) {}
+
+  /**
+   * Starts every console for the room's start message. Call it as soon as the
+   * start arrives: from then on it takes the other PCs' buttons (they may
+   * come before the consoles are up).
+   */
+  static start(o: VisitOptions): VisitRunner {
+    const r = new VisitRunner(o);
+    o.room.onInput = (k, first, v) => r.received(k, first, v);
+    r.launch().catch((e: unknown) => o.onError(`Couldn't start the game: ${String(e)}`));
+    return r;
+  }
+
+  stop() {
+    if (this.sendTimer) clearTimeout(this.sendTimer);
+    for (const w of this.workers) w.terminate();
+    cancelAnimationFrame(this.raf);
+    this.keys.dispose();
+  }
+
+  private async launch() {
+    const { start, build } = this.o;
+    const [rom, module] = await Promise.all([sharedCopy(this.o.rom), this.o.module]);
+    const n = start.players.length;
+    for (let k = 0; k < n; k++) {
+      const own = k === start.you;
+      const w = new Worker(new URL("./console-worker.ts", import.meta.url), { type: "module" });
+      w.onmessage = ({ data }: MessageEvent<ConsoleOut>) => this.fromConsole(k, data);
+      w.onerror = (e) => this.o.onError(`Console ${k + 1} stopped: ${e.message}`);
+      const save = fromBase64(start.players[k]?.save ?? "");
+      w.postMessage({
+        k,
+        n,
+        mine: start.you,
+        glueUrl: build.glueUrl,
+        module,
+        air: this.airBuffer,
+        rom,
+        extract: build.extract,
+        save,
+        env: {
+          DQIX_SESSION: `web:${k}:${n}:${start.you}`,
+          DQIX_RTC: String(start.rtc),
+          DQIX_UTC_OFFSET: String(start.utcOffset),
+          DQIX_DELAY: String(start.delay),
+          ...(own ? this.o.env : {}),
+        },
+        screen: own ? this.screenBuffer : null,
+        control: own ? this.control.buffer : null,
+        ram: own ? this.ram.buffer : null,
+        fps: this.o.fps,
+      } satisfies ConsoleStart);
+      this.workers.push(w);
+    }
+    this.raf = requestAnimationFrame(() => this.draw());
+  }
+
+  private fromConsole(k: number, m: ConsoleOut) {
+    switch (m.t) {
+      case "layout":
+        this.air = new Air(this.airBuffer, airLayout(m.layout));
+        return this.flushPending();
+      case "frame":
+        this.stats.frame = m.frame;
+        return this.pump(m.frame);
+      case "save":
+        return this.o.onSave(m.save);
+      case "log":
+        return this.o.onLog(k, m.line);
+      case "exit":
+        return this.o.onLog(k, `stopped at frame ${m.frame}`);
+    }
+  }
+
+  /** Buttons from another PC, for its console k. */
+  private received(k: number, first: number, v: number[]) {
+    const q = this.pending.get(k) ?? [];
+    q.push({ first, v });
+    this.pending.set(k, q);
+    this.flushPending();
+  }
+
+  private flushPending() {
+    const air = this.air;
+    if (!air) return;
+    for (const [k, q] of this.pending) {
+      while (q.length) {
+        const b = q[0];
+        if (!b) break;
+        const took = air.writeInputs(k, b.first, b.v);
+        if (took < b.v.length) {
+          q[0] = { first: b.first + took, v: b.v.slice(took) };
+          break; // ring full: the console uses them up first
+        }
+        q.shift();
+      }
+    }
+  }
+
+  /** After each frame of this player's console: send its new buttons and the fingerprints. */
+  private pump(frame: number) {
+    const air = this.air;
+    if (!air) return;
+    this.flushPending();
+    this.sendInputs(air);
+    for (;;) {
+      const f = this.nextFingerprint;
+      const h = this.o.start.players.map((_, k) => air.hash(k, f));
+      if (h.every((x): x is string => x !== null)) {
+        this.o.room.sendFingerprints(f, h);
+        this.stats.fingerprints.push(...h.map((x, k) => `${k} ${f} ${x}`));
+      } else if (frame - f < 3000) break; // not there yet; much older ones are gone from the ring
+      this.nextFingerprint += FINGERPRINT_EVERY;
+    }
+  }
+
+  /** Sends this console's new buttons, or soon if a message just went out. */
+  private sendInputs(air: Air) {
+    const wait = this.lastSend + SEND_EVERY_MS - performance.now();
+    if (wait > 0) {
+      this.sendTimer ??= setTimeout(() => {
+        this.sendTimer = null;
+        this.sendInputs(air);
+      }, wait);
+      return;
+    }
+    const mine = this.o.start.you;
+    const have = air.inputCount(mine);
+    while (this.stats.inputsSent < have) {
+      const from = this.stats.inputsSent;
+      const to = Math.min(have, from + BATCH);
+      this.o.room.sendInputs(from, air.readInputs(mine, from, to));
+      this.stats.inputsSent = to;
+      this.lastSend = performance.now();
+    }
+  }
+
+  /** Each display frame: draw this player's console when it has a new picture, and pass on the keys. */
+  private draw() {
+    const frame = Atomics.load(new Uint32Array(this.screenBuffer, 0, 1), 0);
+    if (frame !== this.drawn) {
+      this.drawn = frame;
+      this.o.screens.draw(new Uint32Array(this.screenBuffer, 4, 256 * 384));
+    }
+    const touch = this.o.screens.touch;
+    Atomics.store(this.control, CONTROL.keys, this.keys.keys());
+    Atomics.store(this.control, CONTROL.touch, touch ? 1 : 0);
+    Atomics.store(this.control, CONTROL.x, touch?.x ?? 0);
+    Atomics.store(this.control, CONTROL.y, touch?.y ?? 0);
+    this.raf = requestAnimationFrame(() => this.draw());
+  }
+}
+
+/** The ROM in shared memory, read straight from storage: every console reads this one copy. */
+async function sharedCopy(rom: Blob): Promise<Uint8Array<SharedArrayBuffer>> {
+  const out = new Uint8Array(new SharedArrayBuffer(rom.size));
+  let at = 0;
+  for await (const chunk of rom.stream()) {
+    out.set(chunk, at);
+    at += chunk.length;
+  }
+  return out;
+}

@@ -1,0 +1,162 @@
+import {
+  parseVisitServerMessage,
+  type VisitClientMessage,
+  type VisitCode,
+  type VisitPlayer,
+  type VisitServerMessage,
+  visitRoomPath,
+} from "@dqix-mmo/protocol/visit";
+
+export type VisitStart = Extract<VisitServerMessage, { t: "start" }>;
+
+/** What the Visit screen shows. Replaced (not mutated) on every change. */
+export interface VisitRoomView {
+  status: "connecting" | "lobby" | "playing" | "ended";
+  you: string | null;
+  players: readonly VisitPlayer[];
+  /** Why the Visit ended (or couldn't start). */
+  reason: string | null;
+}
+
+const PINGS = 5;
+
+/**
+ * The connection to a Visit room (apps/server/src/visit-room.ts). Joins with
+ * the player's save, measures the round trip to the room for the Host's
+ * input delay, and, once the Host starts, hands the start and every other
+ * console's buttons to the runner (`onStart`, `onInput`).
+ */
+export class VisitRoomClient {
+  private ws: WebSocket | null = null;
+  private view: VisitRoomView = { status: "connecting", you: null, players: [], reason: null };
+  private readonly listeners = new Set<(v: VisitRoomView) => void>();
+  private pingSent = 0;
+  private rtts: number[] = [];
+
+  onStart: (s: VisitStart) => void = () => {};
+  onInput: (k: number, first: number, v: number[]) => void = () => {};
+  onEnd: (reason: string) => void = () => {};
+
+  constructor(
+    private readonly code: VisitCode,
+    private readonly me: { name: string; host: boolean; save: Uint8Array },
+    private readonly token: () => Promise<string | null>,
+  ) {}
+
+  get current(): VisitRoomView {
+    return this.view;
+  }
+
+  subscribe(fn: (v: VisitRoomView) => void): () => void {
+    this.listeners.add(fn);
+    return () => this.listeners.delete(fn);
+  }
+
+  async connect() {
+    const url = new URL(visitRoomPath(this.code), location.href);
+    url.protocol = url.protocol === "https:" ? "wss:" : "ws:";
+    const token = await this.token();
+    if (token) url.searchParams.set("token", token);
+    const ws = new WebSocket(url);
+    this.ws = ws;
+    ws.onopen = () => {
+      this.send({ t: "join", name: this.me.name, host: this.me.host, save: base64(this.me.save) });
+      this.ping();
+    };
+    ws.onmessage = (e) => this.receive(e.data);
+    ws.onclose = (e) => {
+      if (this.view.status !== "ended") this.ended(e.reason || "Lost the connection to the Visit.");
+    };
+  }
+
+  /** Host: starts with everyone in the lobby. The delay covers the slowest player's round trip. */
+  start(opts: { delay?: number; rtc?: number; utcOffset?: number } = {}) {
+    const worst = Math.max(0, ...this.view.players.map((p) => p.rtt ?? 100));
+    this.send({
+      t: "start",
+      delay: opts.delay ?? inputDelay(worst),
+      rtc: opts.rtc ?? Math.floor(Date.now() / 1000),
+      utcOffset: opts.utcOffset ?? -new Date().getTimezoneOffset() * 60,
+    });
+  }
+
+  /** This PC's console's buttons for frames first, first+1, ... */
+  sendInputs(first: number, v: number[]) {
+    this.send({ t: "in", f: first, v });
+  }
+
+  /** Every console's fingerprint at `frame`, as this PC sees them. */
+  sendFingerprints(frame: number, h: string[]) {
+    this.send({ t: "fp", f: frame, h });
+  }
+
+  close() {
+    this.view = { ...this.view, status: "ended" };
+    this.ws?.close();
+  }
+
+  private send(msg: VisitClientMessage) {
+    if (this.ws?.readyState === WebSocket.OPEN) this.ws.send(JSON.stringify(msg));
+  }
+
+  /** A few pings to the room; the best round trip goes to the lobby. */
+  private ping() {
+    this.pingSent = performance.now();
+    this.ws?.send("ping");
+  }
+
+  private receive(raw: unknown) {
+    if (raw === "pong") {
+      this.rtts.push(Math.round(performance.now() - this.pingSent));
+      if (this.rtts.length < PINGS) setTimeout(() => this.ping(), 200);
+      else this.send({ t: "rtt", ms: Math.min(...this.rtts) });
+      return;
+    }
+    const msg = parseVisitServerMessage(raw);
+    if (!msg) return;
+    switch (msg.t) {
+      case "lobby":
+        return this.update({ status: "lobby", you: msg.you, players: msg.players });
+      case "start":
+        this.update({ status: "playing" });
+        return this.onStart(msg);
+      case "in":
+        return this.onInput(msg.k, msg.f, msg.v);
+      case "end":
+        return this.ended(msg.reason);
+      case "error":
+        console.warn("visit room:", msg.message);
+    }
+  }
+
+  private ended(reason: string) {
+    if (this.view.status === "ended") return;
+    this.update({ status: "ended", reason });
+    this.onEnd(reason);
+  }
+
+  private update(patch: Partial<VisitRoomView>) {
+    this.view = { ...this.view, ...patch };
+    for (const fn of this.listeners) fn(this.view);
+  }
+}
+
+/**
+ * Frames between a press and the frame it acts on, from the worst round
+ * trip to the room in ms: a press goes PC -> room -> other PCs in about one
+ * round trip, plus a margin (session.c's compute_delay).
+ */
+export function inputDelay(worstRttMs: number): number {
+  return Math.min(20, Math.max(3, Math.floor((worstRttMs + 25) / 16.7) + 2));
+}
+
+function base64(bytes: Uint8Array): string {
+  let s = "";
+  for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+  return btoa(s);
+}
+
+/** Decodes a save from the room. */
+export function fromBase64(s: string): Uint8Array<ArrayBuffer> {
+  return Uint8Array.from(atob(s), (c) => c.charCodeAt(0));
+}
