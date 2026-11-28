@@ -46,7 +46,10 @@ _Noreturn void rt_exit(int code) {
     }
 #ifdef __EMSCRIPTEN__
     /* suspended coroutines (JSPI/Asyncify) count as "keep the runtime alive",
-     * which would make exit() skip the atexit handlers (report, stdio flush) */
+     * which would make exit() skip the atexit handlers (report, stdio flush).
+     * Built without EXIT_RUNTIME they don't run at all, so the other consoles
+     * of a Visit (other Workers) are told here that this one stopped. */
+    air_leave_now();
     emscripten_force_exit(code);
 #endif
     exit(code);

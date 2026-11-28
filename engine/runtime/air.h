@@ -1,6 +1,6 @@
 /* The air between DS consoles: lets the wireless chips of up to four copies
- * of the game (separate processes on one PC) hear each other, the way DSes
- * lying side by side do.
+ * of the game (separate processes on one PC, or one Web Worker each in the
+ * browser, see air.c) hear each other, the way DSes lying side by side do.
  *
  * Everything is deterministic. All consoles count time in the same 8 us
  * ticks since they were switched on together. A frame a console starts to

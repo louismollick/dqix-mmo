@@ -566,8 +566,8 @@ typedef struct {
     LibHandle lib;
     int (*core_main)(int, char**);
     CoreHost host;
-    char* env[12];
-    char envbuf[14][300];
+    char* env[16];
+    char envbuf[15][300];
     char* argv[8];
     char argbuf[3][300];
 #ifdef _WIN32
@@ -679,6 +679,7 @@ static int host_console(int k) {
     snprintf(h->envbuf[e++], 300, "DQIX_NO_SETTINGS=1");
     snprintf(h->envbuf[e++], 300, "DQIX_UTC_OFFSET=%lld", (long long)g_utc_off);
     snprintf(h->envbuf[e++], 300, "DQIX_NOWINDOW=1");
+    if (getenv("DQIX_HASHLOG")) snprintf(h->envbuf[e++], 300, "DQIX_HASHLOG=1");
     if (getenv("DQIX_HIDDEN_DUMP") && getenv("DQIX_DUMP_AT")) {            /* tests: the hidden screens too */
         snprintf(h->envbuf[e++], 300, "DQIX_DUMP=%s%d,1", getenv("DQIX_HIDDEN_DUMP"), k + 1);
         snprintf(h->envbuf[e++], 300, "DQIX_DUMP_AT=%.280s", getenv("DQIX_DUMP_AT"));
@@ -1403,6 +1404,23 @@ void session_boot(void) {
     }
     const char* e = getenv("DQIX_SESSION");
     if (!e) return;
+    if (!strncmp(e, "web:", 4)) {
+        /* The browser: this is console k of n, each in its own Worker (one wasm
+         * instance per console); the page set up the air for all of them
+         * (air.c, a SharedArrayBuffer) and moves the buttons between PCs. Every
+         * console gets the same DQIX_RTC and DQIX_UTC_OFFSET, and its buttons
+         * from this page (its player's own) or the network (everyone else's). */
+        if (sscanf(e + 4, "%d:%d", &g_me, &g_n) != 2 || g_n < 1 || g_n > SESSION_MAX || g_me < 0 || g_me >= g_n) { news("bad DQIX_SESSION %s", e); return; }
+        g_delay = getenv("DQIX_DELAY") ? atoi(getenv("DQIX_DELAY")) : 2;
+        rtc_set_base(rtc_base());
+        /* each console its own MAC, the way a local session gives them out */
+        if (g_me) { uint32_t n; uint8_t* fw = (uint8_t*)firmware_image(&n); uint8_t mac[6]; memcpy(mac, &fw[0x36], 6);
+            mac[5] ^= (uint8_t)(0x40 + g_me); firmware_image_set_mac(fw, mac); wifi_reset(fw); }
+        if (!air_init("web", g_me, g_n)) { news("could not reach the shared air"); return; }
+        for (int f = 0; f < g_delay; f++) air_input_put(g_me, (uint64_t)f, 0);
+        g_running = 1;
+        return;
+    }
     mx_init();
     if (!net_up()) { news("networking is not available"); return; }
     char mode[16] = { 0 }, a[128] = { 0 };
@@ -1492,7 +1510,12 @@ static uint64_t ram_hash(void) {
 
 uint32_t session_frame_input(uint64_t frame, uint32_t local) {
     if (!g_running) return local;
-    if (frame && frame % HASH_EVERY == 0) air_hash_put(g_me, frame, ram_hash());
+    if (frame && frame % HASH_EVERY == 0) {
+        uint64_t h = ram_hash();
+        air_hash_put(g_me, frame, h);
+        static int hl = -1; if (hl < 0) hl = getenv("DQIX_HASHLOG") != NULL;   /* tests: every console's fingerprints, to compare runs */
+        if (hl) fprintf(stderr, "hash %d %llu %016llx\n", g_me, (unsigned long long)frame, (unsigned long long)h);
+    }
     if (!g_hidden) air_input_put(g_me, frame + (uint64_t)g_delay, local);
     if (g_local) { uint32_t input_script_for(int, uint64_t); for (int k = 1; k < g_n; k++) air_input_put(k, frame + (uint64_t)g_delay, input_script_for(k, frame)); }
     uint32_t v = air_input_get(g_me, frame);

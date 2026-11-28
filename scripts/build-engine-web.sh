@@ -31,7 +31,7 @@ mkdir -p build/web
 make -f build.mk -j"$(sysctl -n hw.ncpu 2>/dev/null || nproc)" CC=emcc FRONTEND=none TLS=0 \
   GEN=build/recomp GEN7=build/recomp7 OBJ=build/obj-web OUT=build/web/dqix.js \
   CFLAGS="-O1 -w" PORTABLE="-fsigned-char -ffp-contract=off" NET_LIBS= SYS_LIBS= \
-  LDFLAGS="-O2 -sJSPI -sJSPI_EXPORTS=main,coro_jspi_entry -sMODULARIZE -sEXPORT_ES6 -sENVIRONMENT=web \
+  LDFLAGS="-O2 -sJSPI -sJSPI_EXPORTS=main,coro_jspi_entry -sMODULARIZE -sEXPORT_ES6 -sENVIRONMENT=web,worker \
     -sALLOW_MEMORY_GROWTH -sSTACK_SIZE=4MB -sINVOKE_RUN=0 -sEXIT_RUNTIME=0 -sFORCE_FILESYSTEM \
     -sEXPORTED_FUNCTIONS=_main,_coro_jspi_entry,_dqix_screen,_dqix_frame,_dqix_keys,_dqix_set_touch,_dqix_ram \
     -sEXPORTED_RUNTIME_METHODS=FS,ENV,HEAPU8,HEAPU16,HEAPU32,callMain"
