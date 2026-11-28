@@ -1,0 +1,26 @@
+# Each player's browser builds the game from their ROM
+
+The game's code comes from the ROM, so we can't host it: every player has to
+compile their own. That happens in the tab. Pyodide runs the recompiler
+unmodified, Clang 22 compiled to WASI compiles the generated C in one worker
+per core, and LLD links it against a runtime we prebuild with emsdk. The
+result goes into OPFS, keyed by ROM and toolchain version.
+
+The toolchain bundle (scripts/build-toolchain-bundle.sh) holds everything
+except the ROM, so it can be hosted. It lives in R2, because clang.wasm is too
+big for static assets.
+
+Measured (12-core Mac, headless Chrome): about 22 s from dropping the ROM to
+the first frame, about 3 GB peak, under 1 s on later visits. The spike's
+3600 frame checksums matched the native build.
+
+We chose this over having the recompiler emit wasm directly, with no C
+compiler: weeks of work, and new bit-exactness bugs, to save 15-40 s once.
+
+## Consequences
+
+- Changing the runtime, the recompiler or the compile flags makes a new
+  toolchain version, and every player builds the game again (20-60 s).
+- The browser's compiler is LLVM 22 and emsdk's is LLVM 24. The glue and
+  link line come from emsdk, the C compile from LLVM 22. A mismatch would show
+  up as a difference from the native debug build (scripts/build-engine-web.sh).

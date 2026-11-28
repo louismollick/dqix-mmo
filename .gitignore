@@ -13,7 +13,6 @@ engine/game/
 engine/gen/
 engine/gen7/
 engine/extract/
-apps/web/game-build/
 
 # Toolchains (emsdk, python) installed by scripts/setup-toolchain.sh
 /.tools/
