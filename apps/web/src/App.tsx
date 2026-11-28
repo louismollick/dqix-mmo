@@ -1,6 +1,7 @@
 import { SignIn, useAuth } from "@clerk/clerk-react";
 import { useEffect, useRef, useState } from "react";
 import { type BuildProgress, type GameBuild, loadGame } from "./game/build";
+import { SUPPORTED_ROM } from "./rom";
 import { persist, readBlob, readFile, writeFile } from "./storage";
 import { Building } from "./ui/Building";
 import { GameView } from "./ui/GameView";
@@ -38,12 +39,19 @@ function WithAccount() {
   return <Flow token={() => getToken()} />;
 }
 
+/** The ROM stored on an earlier visit, unless it didn't store whole. */
+async function storedRom(): Promise<Blob | null> {
+  const rom = await readBlob("rom.nds");
+  return rom?.size === SUPPORTED_ROM.size ? rom : null;
+}
+
 function Flow({ token }: { token: () => Promise<string | null> }) {
   const [step, setStep] = useState<Step>({ s: "loading" });
   const started = useRef(false);
 
-  const load = async () => {
-    const rom = await readBlob("rom.nds");
+  /** @param picked the ROM just picked; otherwise the one stored on an earlier visit. */
+  const load = async (picked?: Blob) => {
+    const rom = picked ?? (await storedRom());
     if (!rom) return setStep({ s: "need-rom" });
     try {
       const build = await loadGame(rom, (progress) => setStep({ s: "building", progress }));
@@ -70,9 +78,11 @@ function Flow({ token }: { token: () => Promise<string | null> }) {
       return (
         <RomPicker
           onRom={async (rom) => {
+            // Build from the ROM in hand: storing it is only for next time, and iOS
+            // has been seen to store it as an empty file without an error.
             await persist();
-            await writeFile("rom.nds", rom);
-            await load();
+            await writeFile("rom.nds", rom).catch(() => {});
+            await load(new Blob([rom]));
           }}
         />
       );
@@ -81,7 +91,12 @@ function Flow({ token }: { token: () => Promise<string | null> }) {
     case "failed":
       return (
         <div className="center">
-          <p className="error">{step.reason}</p>
+          <div className="stack">
+            <p className="error">{step.reason}</p>
+            <button type="button" onClick={() => setStep({ s: "need-rom" })}>
+              Choose your ROM again
+            </button>
+          </div>
         </div>
       );
     case "ready":

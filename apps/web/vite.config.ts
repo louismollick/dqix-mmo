@@ -39,13 +39,14 @@ function localToolchain(): Plugin {
 
 /**
  * Cross-origin isolation: SharedArrayBuffer needs it, and a Visit runs one
- * Worker per console over shared memory. `credentialless` rather than
- * `require-corp`, so cross-origin loads that don't send CORP (Clerk's images)
- * still work. Production sends the same from public/_headers.
+ * Worker per console over shared memory. `require-corp`, the one Safari
+ * supports (it ignores `credentialless`); everything the site loads is its
+ * own. With accounts on, check Clerk's cross-origin script and images still
+ * load (they need CORP or CORS). Production sends the same from public/_headers.
  */
 const ISOLATION = {
   "Cross-Origin-Opener-Policy": "same-origin",
-  "Cross-Origin-Embedder-Policy": "credentialless",
+  "Cross-Origin-Embedder-Policy": "require-corp",
 };
 
 // In dev, /api goes to `wrangler dev` (apps/server), on its default port unless DQIX_API says otherwise.
