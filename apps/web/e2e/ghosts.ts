@@ -122,6 +122,28 @@ try {
   );
   await a.screenshot({ path: "e2e/ghosts-a.png" });
   await b.screenshot({ path: "e2e/ghosts-b.png" });
+
+  // B walks back right and on down until A is above B's view: A's nameplate
+  // leaves with it rather than spilling onto B's top screen (it once covered
+  // B's party bar there).
+  const plates: string[] = [];
+  let spilled = false;
+  for (const [key, steps] of [
+    ["ArrowRight", 3],
+    ["ArrowDown", 10],
+  ] as const) {
+    await b.keyboard.down(key);
+    for (let i = 0; i < steps; i++) {
+      await sleep(200);
+      const [on, , y] = (await probe(b))?.ghosts[0]?.plate ?? [0, 0, 0];
+      plates.push(on ? `${y}` : "off");
+      if (on && y < 192) spilled = true;
+    }
+    await b.keyboard.up(key);
+  }
+  console.log(`A's nameplate on B (y) while B walked away: ${plates.join(" -> ")}`);
+  check(plates.at(-1) === "off", "A went out of B's view, and its nameplate with it");
+  check(!spilled, "A's nameplate on B never landed on B's top screen");
 } finally {
   await browser.close();
 }
