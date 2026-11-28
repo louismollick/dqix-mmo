@@ -36,6 +36,12 @@ so it can be hosted. Rebuild it after changing the runtime, the recompiler or
 the flags in `scripts/web-env.sh`, and restart `bun run dev`: the site then
 builds the game again.
 
+Visits (co-op in one player's world, ADR 0004) start from the URL for now:
+the Host opens `/?visit=CODE&host=1&name=Ann`, friends open `/?visit=CODE`,
+and the Host presses Start once everyone is listed. Each needs a save. The
+end-to-end test runs one between two browser profiles: see
+`apps/web/e2e/visit.ts`.
+
 `scripts/build-engine-web.sh rom.nds` builds the same engine natively with
 emsdk (into `engine/build/web/`, gitignored), for debugging the engine
 outside the browser.
