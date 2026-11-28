@@ -40,7 +40,7 @@
  *     usually closing its Rapportal) its DS goes out of range
  *     (wifi_out_of_range, the same frame on every PC), as if switched off:
  *     in the browser a Guest's going home sometimes never reached the
- *     Host's game, or Pavo stopped answering the Host.
+ *     Host's game, and Pavo won't close the Rapportal on a Guest it counts.
  *   - home (a Guest back in its world; the Host once every Guest is gone),
  *     it asks Pavo to "Visit another world"
  *     only for the save he makes first ("commit your story to the adventure
@@ -109,6 +109,7 @@ static struct {
     uint64_t leave_at;      /* the frame it started ending */
     uint64_t go_at;         /* ending, a Guest: the frame it talks to Pavo, the same for every Guest */
     int away;               /* Host: gone out of range (HOST_WAIT) */
+    int faced;              /* at Pavo: turned to him, A next */
     int home;               /* ending: a Guest back in its own world, the Host with its Guests gone */
     int closed, saving;     /* ending: the Host's Rapportal is closed; asked Pavo for the save */
     int yes, saved;         /* home: said yes to Pavo's save; it's written */
@@ -251,10 +252,14 @@ static void decide(void) {
     else if (z < PAVO_Z - 4) press(K_DOWN, 1, 0);
     else {
         /* Going home, every Guest talks to Pavo at the same frame, so they say
-         * Yes together: one gone while another still talks to Pavo wedged that
-         * one (3-4 players), and one talking first stops the others with a
-         * line that waits for it. */
+         * Yes together: one gone while another still talked to Pavo wedged
+         * that one (3-4 players). */
         if (B.leaving && !B.host && !B.home && g_frame < B.go_at) return;
+        /* face him first: a Hero that stood there a while may look elsewhere
+         * (seen: a Host pressing A at Pavo's back for minutes); Up only turns
+         * it, the counter is in the way */
+        if (!B.faced) { B.faced = 1; press(K_UP, 2, 4); return; }
+        B.faced = 0;
         press(K_A, 4, 30);
         if (!B.host) g_visit_bot.tries++;
         say("talk to Pavo");
