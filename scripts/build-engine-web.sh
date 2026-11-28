@@ -12,13 +12,11 @@ ROM=$(cd "$(dirname "${1:?usage: scripts/build-engine-web.sh path/to/rom.nds}")"
 source "$(dirname "$0")/web-env.sh"
 
 cd "$ROOT/engine"
-CFG=config/usa
 echo "== Extracting the game's code"
 "$PY" tools/extract_rom.py "$ROM" build/extract
 echo "== Recompiling it to C"
-"$PY" recomp/build.py --extract build/extract --config $CFG/arm9 --out build/recomp \
-  --hle hle.txt --interpret interpret.txt --patch patches.txt --tags tags.txt --wrap wrap.txt
-"$PY" recomp/arm7.py --extract build/extract --out build/recomp7 --hle hle7.txt
+"$PY" recomp/build.py --extract build/extract --out build/recomp "${RECOMP_ARM9_ARGS[@]}"
+"$PY" recomp/arm7.py --extract build/extract --out build/recomp7 "${RECOMP_ARM7_ARGS[@]}"
 
 echo "== Compiling to WebAssembly"
 mkdir -p build/web

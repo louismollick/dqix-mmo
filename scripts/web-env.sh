@@ -13,6 +13,10 @@ source "$T/emsdk/emsdk_env.sh"
 [ -n "$_em_cache" ] && export EM_CACHE="$_em_cache"
 NPROC=$(sysctl -n hw.ncpu 2>/dev/null || nproc)
 
+# Recompiler flags besides --extract/--out (the bundle passes them to the browser in recomp/args.json)
+RECOMP_ARM9_ARGS=(--config config/usa/arm9 --hle hle.txt --interpret interpret.txt --patch patches.txt --tags tags.txt --wrap wrap.txt)
+RECOMP_ARM7_ARGS=(--hle hle7.txt)
+
 # Generated C: build.mk compiles it with $(CFLAGS) $(PORTABLE). The browser
 # runs the same compile, as the clang -cc1 line emcc makes from these.
 WEB_CFLAGS="-O1 -w"

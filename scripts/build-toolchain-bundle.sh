@@ -9,7 +9,8 @@
 #                          link.rsp    the wasm-ld line emcc uses, plus link/: the
 #                                      prelinked runtime and Emscripten's system libs
 #                          sysroot/    the headers the generated C includes
-#                          recomp/     the recompiler (Python) and its config
+#                          recomp/     the recompiler (Python), its config, and
+#                                      args.json: its flags (web-env.sh)
 #
 # Output: build/toolchain/<version>/ with build/toolchain/version naming it.
 # The version is a hash of the contents, so it can be cached forever.
@@ -114,6 +115,8 @@ cp recomp/build.py recomp/arm7.py recomp/insn.py "$STAGE/sdk/recomp/recomp/"
 cp tools/extract_rom.py "$STAGE/sdk/recomp/tools/"
 cp hle.txt hle7.txt interpret.txt patches.txt tags.txt wrap.txt "$STAGE/sdk/recomp/"
 cp -R config/usa "$STAGE/sdk/recomp/config/"
+"$PY" -c 'import json, sys; a = sys.argv[1:]; i = a.index("--"); print(json.dumps({"arm9": a[:i], "arm7": a[i + 1:]}))' \
+  "${RECOMP_ARM9_ARGS[@]}" -- "${RECOMP_ARM7_ARGS[@]}" > "$STAGE/sdk/recomp/args.json"
 
 echo "== Packing"
 cd "$STAGE"
