@@ -1,7 +1,9 @@
-/* Ghosts (CONTEXT.md): other players drawn in this game as copies of the
- * Hero, and the Hero's own state for the MMO layer to send (ghost.c). */
+/* Ghosts (CONTEXT.md): other players drawn in this game, each in their own
+ * look when there is room for it (else as copies of the Hero), and the
+ * Hero's own state for the MMO layer to send (ghost.c). */
 #pragma once
 #include <stdint.h>
+#include "cpu.h"
 
 enum { GHOST_MAX = 8, GHOST_LOOK_SIZE = 28, GHOST_NAME_SIZE = 12 };
 
@@ -25,16 +27,20 @@ typedef struct {
     int32_t vocation, level;
 } GhostHero;
 
-/* One slot of the Ghost table. The page writes `on` and `pose` every frame;
- * the engine writes where its nameplate goes in the picture on screen, in
- * pixels of both screens one above the other (256x384, as dqix_screen). */
+/* One slot of the Ghost table. The page writes `on`, `pose` and `look`
+ * every frame (look: the player's appearance packet as their GhostHero had
+ * it, all zero while not known yet); the engine writes where its nameplate
+ * goes in the picture on screen, in pixels of both screens one above the
+ * other (256x384, as dqix_screen). */
 typedef struct {
     int32_t on;
     GhostPose pose;
     int32_t plate_on, plate_x, plate_y;
+    uint8_t look[GHOST_LOOK_SIZE];
 } Ghost;
 
 extern Ghost g_ghosts[GHOST_MAX];
 int ghost_read_hero(GhostHero* out);   /* 0 when there is no Hero (title screen, loading) */
 extern int g_ghost_free_syncs;         /* > 0 while Ghosts are drawn: those ARM9 syncs cost no DS time (dispatch.c) */
 void ghost_swap(void);                 /* the 3D picture was swapped (gpu3d.c) */
+void ghost_party_frame(Cpu* c, uint32_t field);   /* after the party's frame on the field (transmog.c) */
