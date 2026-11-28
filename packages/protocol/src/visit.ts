@@ -1,0 +1,145 @@
+/**
+ * Messages between the game client and a Visit room on the server.
+ *
+ * A Visit runs every player's DS console on every player's PC, in lockstep
+ * (engine/runtime/session.c, air.c). The room is the wire between the PCs:
+ *
+ *   1. Everyone joins with their Hero's save. The Host sees who's there and
+ *      each player's round trip to the room.
+ *   2. The Host starts: it fixes the input delay, the clock (RTC base and
+ *      UTC offset). The room sends everyone the same start: each console's
+ *      save, in console order (the Host is console 0).
+ *   3. Each PC sends its own console's buttons per frame, batched; the room
+ *      passes them to the others. Each PC also sends every console's memory
+ *      fingerprint every so often; the room compares them and ends the Visit
+ *      if two PCs disagree.
+ *
+ * Like the Map room messages (index.ts) these are JSON with a `t` tag, and
+ * both sides parse what they receive with these schemas.
+ */
+import { z } from "zod";
+
+export const VISIT_LIMITS = {
+  /** Consoles in a Visit: DQIX's own co-op takes up to 4. */
+  players: 4,
+  /** A DQIX save is 64 KB; base64 makes that 87,384 characters. */
+  saveBase64: 87_384,
+  /** Frames of buttons in one message. */
+  inputBatch: 600,
+  /** Messages per second per player, averaged (inputs go out about once a frame). */
+  messagesPerSecond: 150,
+} as const;
+
+/** The code friends share to meet in one Visit room. */
+export const VisitCode = z
+  .string()
+  .regex(/^[A-Za-z0-9]{4,16}$/)
+  .transform((s) => s.toUpperCase());
+export type VisitCode = z.infer<typeof VisitCode>;
+
+/** A player in the room's lobby (before the start). */
+export const VisitPlayer = z.object({
+  id: z.string().min(1).max(64),
+  name: z.string().min(1).max(16),
+  host: z.boolean(),
+  /** Their round trip to the room in ms, once measured. */
+  rtt: z.number().int().min(0).max(60_000).nullable(),
+});
+export type VisitPlayer = z.infer<typeof VisitPlayer>;
+
+/** Frame numbers: the consoles count frames from power-on. */
+const Frame = z
+  .number()
+  .int()
+  .min(0)
+  .max(2 ** 40);
+/** One frame of a console's buttons and stylus (session_pack in engine/runtime). */
+const Buttons = z.number().int().min(0).max(0xffffffff);
+/** A 64-bit memory fingerprint, as 16 hex digits. */
+const Fingerprint = z.string().regex(/^[0-9a-f]{16}$/);
+
+export const VisitClientMessage = z.discriminatedUnion("t", [
+  /** First message after connecting. `save` is the player's own save, base64. */
+  z.object({
+    t: z.literal("join"),
+    name: z.string().trim().min(1).max(16),
+    host: z.boolean(),
+    save: z.string().min(1).max(VISIT_LIMITS.saveBase64).base64(),
+  }),
+  /** The player's round trip to the room, measured with "ping"/"pong". */
+  z.object({ t: z.literal("rtt"), ms: z.number().int().min(0).max(60_000) }),
+  /** Host only: start with everyone in the lobby now. */
+  z.object({
+    t: z.literal("start"),
+    /** Frames between a press and the frame it acts on: covers the trip to the other PCs. */
+    delay: z.number().int().min(1).max(30),
+    /** The consoles' clock at power-on, Unix seconds (DQIX_RTC). */
+    rtc: z
+      .number()
+      .int()
+      .min(0)
+      .max(2 ** 40),
+    /** The Host's time zone, seconds east of UTC (DQIX_UTC_OFFSET). */
+    utcOffset: z
+      .number()
+      .int()
+      .min(-14 * 3600)
+      .max(14 * 3600),
+  }),
+  /** This PC's own console's buttons for frames f, f+1, ... */
+  z.object({ t: z.literal("in"), f: Frame, v: z.array(Buttons).min(1).max(VISIT_LIMITS.inputBatch) }),
+  /** Every console's fingerprint at frame f on this PC, in console order. */
+  z.object({ t: z.literal("fp"), f: Frame, h: z.array(Fingerprint).min(1).max(VISIT_LIMITS.players) }),
+]);
+export type VisitClientMessage = z.infer<typeof VisitClientMessage>;
+
+export const VisitServerMessage = z.discriminatedUnion("t", [
+  /** Who's in the room; sent on every change until the start. */
+  z.object({ t: z.literal("lobby"), you: z.string(), players: z.array(VisitPlayer) }),
+  /** The Visit starts. Console k runs `players[k].save`; this PC's own console is `you`. */
+  z.object({
+    t: z.literal("start"),
+    you: z
+      .number()
+      .int()
+      .min(0)
+      .max(VISIT_LIMITS.players - 1),
+    delay: z.number().int(),
+    rtc: z.number().int(),
+    utcOffset: z.number().int(),
+    players: z
+      .array(z.object({ name: z.string(), save: z.string() }))
+      .min(1)
+      .max(VISIT_LIMITS.players),
+  }),
+  /** Console k's buttons for frames f, f+1, ... (from that console's PC). */
+  z.object({ t: z.literal("in"), k: z.number().int().min(0), f: Frame, v: z.array(Buttons) }),
+  /** The Visit is over for everyone (someone left, or the PCs drifted apart). */
+  z.object({ t: z.literal("end"), reason: z.string() }),
+  z.object({ t: z.literal("error"), message: z.string() }),
+]);
+export type VisitServerMessage = z.infer<typeof VisitServerMessage>;
+
+/** Parses one raw WebSocket message from a player; null for anything malformed. */
+export function parseVisitClientMessage(raw: unknown): VisitClientMessage | null {
+  if (typeof raw !== "string" || raw.length > VISIT_LIMITS.saveBase64 + 200) return null;
+  try {
+    const r = VisitClientMessage.safeParse(JSON.parse(raw));
+    return r.success ? r.data : null;
+  } catch {
+    return null;
+  }
+}
+
+export function parseVisitServerMessage(raw: unknown): VisitServerMessage | null {
+  if (typeof raw !== "string") return null;
+  try {
+    const r = VisitServerMessage.safeParse(JSON.parse(raw));
+    return r.success ? r.data : null;
+  } catch {
+    return null;
+  }
+}
+
+/** The WebSocket path for a Visit room. */
+export const visitRoomPath = (code: VisitCode) => `/api/visits/${code}/ws`;

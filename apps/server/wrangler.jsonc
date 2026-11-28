@@ -1,5 +1,5 @@
-// The whole server: one Worker, one Durable Object class (a room per Map
-// Channel), the website as static assets, and an R2 bucket for the toolchain
+// The whole server: one Worker, two Durable Object classes (a room per Map
+// Channel, a room per Visit), the website as static assets, and an R2 bucket for the toolchain
 // bundle (too big for static assets). `bun run deploy` creates all of it in
 // your Cloudflare account. Secrets: `wrangler secret put
 // CLERK_SECRET_KEY` (without it, anyone can connect: fine for local dev).
@@ -14,9 +14,15 @@
     "run_worker_first": ["/api/*", "/toolchain/*"]
   },
   "durable_objects": {
-    "bindings": [{ "name": "MAP_ROOM", "class_name": "MapRoom" }]
+    "bindings": [
+      { "name": "MAP_ROOM", "class_name": "MapRoom" },
+      { "name": "VISIT_ROOM", "class_name": "VisitRoom" }
+    ]
   },
   "r2_buckets": [{ "binding": "TOOLCHAIN", "bucket_name": "dqix-mmo-toolchain" }],
-  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["MapRoom"] }],
+  "migrations": [
+    { "tag": "v1", "new_sqlite_classes": ["MapRoom"] },
+    { "tag": "v2", "new_sqlite_classes": ["VisitRoom"] }
+  ],
   "observability": { "enabled": true }
 }
