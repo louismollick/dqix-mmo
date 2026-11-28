@@ -11,6 +11,7 @@
  */
 import { z } from "zod";
 import { LIMITS, PlayerId } from "./index";
+import { VisitCode } from "./visit";
 
 export const SOCIAL_LIMITS = {
   /** Players in a Party: DQIX's own co-op takes up to 4. */
@@ -56,6 +57,8 @@ export const SocialClientMessage = z.discriminatedUnion("t", [
   }),
   /** Leader only: start a Visit to the leader's Home World with the Party. */
   z.object({ t: z.literal("visit") }),
+  /** A member won't join the Visit `code` (the Host then doesn't wait for them). */
+  z.object({ t: z.literal("visit-decline"), code: VisitCode }),
 ]);
 export type SocialClientMessage = z.infer<typeof SocialClientMessage>;
 
@@ -90,7 +93,11 @@ export const SocialServerMessage = z.discriminatedUnion("t", [
   }),
   /** Something to tell the player (a member joined, a whisper found nobody...). */
   z.object({ t: z.literal("notice"), text: z.string() }),
-  /** The leader started a Visit: meet in Visit room `code`, `host`'s Home World. */
+  /**
+   * The leader started a Visit: meet in Visit room `code`, `host`'s Home
+   * World. Each member (but the leader, who asked) is asked first: joining
+   * loses what they did since their last save.
+   */
   z.object({ t: z.literal("visit"), code: z.string(), host: PlayerId }),
   z.object({ t: z.literal("error"), message: z.string() }),
 ]);

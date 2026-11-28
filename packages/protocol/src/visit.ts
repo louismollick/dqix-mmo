@@ -4,15 +4,22 @@
  * A Visit runs every player's DS console on every player's PC, in lockstep
  * (engine/runtime/session.c, air.c). The room is the wire between the PCs:
  *
- *   1. Everyone joins with their Hero's save. The Host sees who's there and
- *      each player's round trip to the room.
+ *   1. Everyone joins with their Hero's save. A Party's Visit admits only
+ *      the Party members the Social room invited, and its leader is the Host
+ *      (apps/server/src/social-room.ts); without accounts, a room nobody
+ *      opened takes anyone, and the Host says so itself (dev). The Host sees
+ *      who's there and each player's round trip to the room.
  *   2. The Host starts: it fixes the input delay, the clock (RTC base and
  *      UTC offset). The room sends everyone the same start: each console's
  *      save, in console order (the Host is console 0).
  *   3. Each PC sends its own console's buttons per frame, batched; the room
- *      passes them to the others. Each PC also sends every console's memory
- *      fingerprint every so often; the room compares them and ends the Visit
- *      if two PCs disagree.
+ *      passes them to the others, in order, and ends the Visit when a PC
+ *      stops sending. Each PC also sends every console's memory fingerprint
+ *      every so often; the room compares them and ends the Visit if two PCs
+ *      disagree.
+ *   4. Ending: End Visit asks everyone back to the Quester's Rest ("leaving",
+ *      with whether this player is there); once all are, the Host's PC ends
+ *      it through its buttons (runner.ts).
  *
  * Like the Map room messages (index.ts) these are JSON with a `t` tag, and
  * both sides parse what they receive with these schemas.
@@ -53,8 +60,11 @@ const Frame = z
   .int()
   .min(0)
   .max(2 ** 40);
-/** One frame of a console's buttons and stylus (session_pack in engine/runtime). */
-const Buttons = z.number().int().min(0).max(0xffffffff);
+/**
+ * One frame of a console's buttons and stylus (session_pack in engine/runtime).
+ * Not 0xffffffff: that is the air's own "switched off" (AIR_INPUT_END).
+ */
+const Buttons = z.number().int().min(0).max(0xfffffffe);
 /** A 64-bit memory fingerprint, as 16 hex digits. */
 const Fingerprint = z.string().regex(/^[0-9a-f]{16}$/);
 
@@ -90,12 +100,23 @@ export const VisitClientMessage = z.discriminatedUnion("t", [
   z.object({ t: z.literal("in"), f: Frame, v: z.array(Buttons).min(1).max(VISIT_LIMITS.inputBatch) }),
   /** Every console's fingerprint at frame f on this PC, in console order. */
   z.object({ t: z.literal("fp"), f: Frame, h: z.array(Fingerprint).min(1).max(VISIT_LIMITS.players) }),
+  /** Ending: this player wants to end the Visit, and is (or isn't yet) in the Quester's Rest 1F. */
+  z.object({ t: z.literal("leaving"), here: z.boolean() }),
 ]);
 export type VisitClientMessage = z.infer<typeof VisitClientMessage>;
 
 export const VisitServerMessage = z.discriminatedUnion("t", [
-  /** Who's in the room; sent on every change until the start. */
-  z.object({ t: z.literal("lobby"), you: z.string(), players: z.array(VisitPlayer) }),
+  /**
+   * Who's in the room; sent on every change until the start. `invited`: a
+   * Party's Visit, how many players to wait for (the Host included, without
+   * those who said no); null for a dev Visit.
+   */
+  z.object({
+    t: z.literal("lobby"),
+    you: z.string(),
+    players: z.array(VisitPlayer),
+    invited: z.number().int().min(0).max(VISIT_LIMITS.players).nullable(),
+  }),
   /** The Visit starts. Console k runs `players[k].save`; this PC's own console is `you`. */
   z.object({
     t: z.literal("start"),
@@ -114,6 +135,8 @@ export const VisitServerMessage = z.discriminatedUnion("t", [
   }),
   /** Console k's buttons for frames f, f+1, ... (from that console's PC). */
   z.object({ t: z.literal("in"), k: z.number().int().min(0), f: Frame, v: z.array(Buttons) }),
+  /** Console k's player's "leaving" (another PC's). */
+  z.object({ t: z.literal("leaving"), k: z.number().int().min(0), here: z.boolean() }),
   /** The Visit is over for everyone (someone left, or the PCs drifted apart). */
   z.object({ t: z.literal("end"), reason: z.string() }),
   z.object({ t: z.literal("error"), message: z.string() }),

@@ -6,6 +6,7 @@ import {
   type VisitServerMessage,
   visitRoomPath,
 } from "@dqix-mmo/protocol/visit";
+import { roomUrl } from "../net/url";
 
 export type VisitStart = Extract<VisitServerMessage, { t: "start" }>;
 
@@ -53,11 +54,8 @@ export class VisitRoomClient {
   }
 
   async connect() {
-    const url = new URL(visitRoomPath(this.code), location.href);
-    url.protocol = url.protocol === "https:" ? "wss:" : "ws:";
-    const token = await this.token();
-    if (token) url.searchParams.set("token", token);
-    const ws = new WebSocket(url);
+    // As the same player as in the Social room: a Party's Visit lets only its members in.
+    const ws = new WebSocket(roomUrl(visitRoomPath(this.code), await this.token()));
     this.ws = ws;
     ws.onopen = () => {
       this.send({ t: "join", name: this.me.name, host: this.me.host, save: base64(this.me.save) });

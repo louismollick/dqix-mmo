@@ -27,6 +27,8 @@ interface Player {
 interface PartyState {
   leader: PlayerId;
   members: PlayerId[];
+  /** The code of the last Visit its leader started, for members' answers. */
+  visit: string | null;
 }
 
 /**
@@ -80,8 +82,8 @@ export class SocialRoom extends DurableObject<Env> {
 
   private receive(me: Player, ws: WebSocket, raw: string | ArrayBuffer) {
     if (me.ws !== ws) return;
-    if (raw === "ping") return ws.send("pong");
     if (!me.limit.take(Date.now())) return ws.close(CLOSE_FLOOD, "too many messages");
+    if (raw === "ping") return ws.send("pong");
     const msg = parseSocialClientMessage(raw);
     if (!msg) return send(me, { t: "error", message: "bad message" });
     switch (msg.t) {
@@ -125,16 +127,35 @@ export class SocialRoom extends DurableObject<Env> {
         if (to !== me) send(me, line);
         return;
       }
-      case "visit": {
-        const party = me.party;
-        if (!party || party.leader !== me.id) return notice(me, "Only the Party's leader can start a Visit.");
-        const here = party.members.flatMap((id) => this.online(id) ?? []);
-        if (here.length < 2) return notice(me, "Nobody in the Party to Visit with.");
-        const code = visitCode();
-        for (const p of here) send(p, { t: "visit", code, host: me.id });
-        return;
+      case "visit":
+        return void this.startVisit(me);
+      case "visit-decline": {
+        if (!me.party || me.party.visit !== msg.code) return;
+        return void this.visitRoom(msg.code).decline(me.id);
       }
     }
+  }
+
+  /**
+   * The leader's Start Visit: opens a Visit room for the members online now
+   * (only they get in, the leader as its Host), then asks each to join.
+   */
+  private async startVisit(me: Player) {
+    const party = me.party;
+    if (!party || party.leader !== me.id) return notice(me, "Only the Party's leader can start a Visit.");
+    const here = party.members.flatMap((id) => this.online(id) ?? []);
+    if (here.length < 2) return notice(me, "Nobody in the Party to Visit with.");
+    const code = visitCode();
+    await this.visitRoom(code).open(
+      me.id,
+      here.map((p) => p.id),
+    );
+    party.visit = code;
+    for (const p of here) send(p, { t: "visit", code, host: me.id });
+  }
+
+  private visitRoom(code: string) {
+    return this.env.VISIT_ROOM.get(this.env.VISIT_ROOM.idFromName(code));
   }
 
   private invite(me: Player, to: PlayerId) {
@@ -165,7 +186,7 @@ export class SocialRoom extends DurableObject<Env> {
     if (leader.party && leader.party.leader !== leader.id) return notice(me, "That invite has lapsed.");
     if (leader.party && leader.party.members.length >= SOCIAL_LIMITS.partySize)
       return notice(me, "That Party is full.");
-    const party = leader.party ?? { leader: leader.id, members: [leader.id] };
+    const party = leader.party ?? { leader: leader.id, members: [leader.id], visit: null };
     leader.party = party;
     party.members.push(me.id);
     me.party = party;

@@ -19,7 +19,7 @@ const VISIT_WS = /^\/api\/visits\/([^/]+)\/ws$/;
  *   GET /api/visits/:code/ws?token=JWT          WebSocket into that Visit's room
  *   GET /toolchain/:version/:path               the toolchain bundle, from R2 (toolchain.ts)
  * Everything else is the website (static assets, see wrangler.jsonc).
- * Without accounts, the Map and Social sockets also take `anon=ID` (AnonId).
+ * Without accounts, every socket also takes `anon=ID` (AnonId).
  */
 export default {
   async fetch(req: Request, env: Env): Promise<Response> {
@@ -30,8 +30,9 @@ export default {
     if (v) {
       const code = VisitCode.safeParse(v[1]);
       if (!code.success) return new Response("bad Visit code", { status: 400 });
-      if (!(await authenticate(url, env))) return new Response("sign in first", { status: 401 });
-      return env.VISIT_ROOM.get(env.VISIT_ROOM.idFromName(code.data)).fetch(req);
+      const player = await playerId(url, env);
+      if (!player) return new Response("sign in first", { status: 401 });
+      return env.VISIT_ROOM.get(env.VISIT_ROOM.idFromName(code.data)).fetch(withPlayer(req, player));
     }
     if (url.pathname === SOCIAL_PATH) {
       const player = await playerId(url, env);

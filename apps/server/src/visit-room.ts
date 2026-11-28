@@ -1,4 +1,5 @@
 import { DurableObject } from "cloudflare:workers";
+import type { PlayerId } from "@dqix-mmo/protocol";
 import {
   parseVisitClientMessage,
   VISIT_LIMITS,
@@ -11,13 +12,25 @@ import { RateLimit } from "./rate";
 /** A player in the room. `k` is their console once the Visit started. */
 interface Member {
   id: string;
+  player: PlayerId;
   ws: WebSocket;
   name: string | null;
   host: boolean;
   save: string | null;
   rtt: number | null;
   k: number | null;
+  /** The next frame of buttons expected from them (they come in order). */
+  next: number;
+  /** When their last buttons came (Date.now()). */
+  lastInput: number;
   limit: RateLimit;
+}
+
+/** A Party's Visit, as the Social room opened it: who may join, and who hosts. */
+interface PartyVisit {
+  host: PlayerId;
+  /** The members asked to join, the Host included; one who says no is taken off. */
+  invited: PlayerId[];
 }
 
 /** Close codes the client acts on. */
@@ -25,39 +38,74 @@ export const CLOSE_ENDED = 4010;
 
 /** Fingerprints kept waiting for the other PCs' (a PC far behind sends its own late). */
 const MAX_PENDING_FINGERPRINTS = 1000;
+/** A PC that sends no buttons for this long has stopped: the Visit ends (ms). */
+export const STALL_MS = 30_000;
 
 /**
  * One Visit, keyed by its code: a lobby until the Host starts, then the wire
  * between the players' PCs (protocol: packages/protocol/src/visit.ts).
  *
+ * A Party's Visit is opened by the Social room (open()) with the members it
+ * asked: only they get in, and the Party's leader is the Host. Without
+ * accounts (local dev), a room nobody opened takes anyone, and the Host says
+ * so itself (the dev URL, apps/web/src/visit/VisitView.tsx).
+ *
  * Unlike the Map rooms it keeps state in memory (the saves, who is which
  * console, fingerprints waiting to be compared), so it doesn't hibernate:
  * the object stays up while anyone is connected, and during play inputs
- * arrive every frame anyway.
+ * arrive every frame anyway. Only the Party's opening is stored, as the
+ * members may take a while to answer.
  */
 export class VisitRoom extends DurableObject<Env> {
   private members: Member[] = [];
   private started = false;
+  private party: PartyVisit | null = null;
   /** fingerprints[frame]: the first PC's, and how many PCs have sent theirs */
   private readonly fingerprints = new Map<number, { h: string[]; from: number }>();
+  private watch: ReturnType<typeof setInterval> | null = null;
+
+  /** The Social room: a Party's Visit, for these members (the Host among them). */
+  async open(host: PlayerId, invited: PlayerId[]): Promise<void> {
+    this.party = { host, invited };
+    await this.ctx.storage.put("party", this.party);
+  }
+
+  /** The Social room: an invited member said no; the Host doesn't wait for them. */
+  async decline(player: PlayerId): Promise<void> {
+    const party = await this.loadParty();
+    if (!party || this.started || player === party.host) return;
+    party.invited = party.invited.filter((p) => p !== player);
+    await this.ctx.storage.put("party", party);
+    this.sendLobby();
+  }
 
   override async fetch(req: Request): Promise<Response> {
-    if (req.headers.get("Upgrade") !== "websocket") return new Response("bad request", { status: 400 });
+    const player = req.headers.get("X-Player");
+    if (!player || req.headers.get("Upgrade") !== "websocket")
+      return new Response("bad request", { status: 400 });
+    const party = await this.loadParty();
     const { 0: client, 1: server } = new WebSocketPair();
     server.accept();
-    if (this.started) {
-      // Joining a Visit in progress means restarting it with one more console (not yet).
-      server.close(CLOSE_ENDED, "This Visit has already started.");
+    const refuse = (reason: string) => {
+      server.close(CLOSE_ENDED, reason);
       return new Response(null, { status: 101, webSocket: client });
-    }
+    };
+    // Joining a Visit in progress means restarting it with one more console (not yet).
+    if (this.started) return refuse("This Visit has already started.");
+    if (party ? !party.invited.includes(player) : !!this.env.CLERK_SECRET_KEY)
+      return refuse("This Visit is only for the Party that started it.");
+    if (this.members.some((m) => m.player === player)) return refuse("You're already in this Visit.");
     const me: Member = {
       id: crypto.randomUUID().slice(0, 8),
+      player,
       ws: server,
       name: null,
       host: false,
       save: null,
       rtt: null,
       k: null,
+      next: 0,
+      lastInput: 0,
       limit: new RateLimit(VISIT_LIMITS.messagesPerSecond, VISIT_LIMITS.messagesPerSecond * 3, Date.now()),
     };
     this.members.push(me);
@@ -67,9 +115,14 @@ export class VisitRoom extends DurableObject<Env> {
     return new Response(null, { status: 101, webSocket: client });
   }
 
+  private async loadParty(): Promise<PartyVisit | null> {
+    this.party ??= (await this.ctx.storage.get<PartyVisit>("party")) ?? null;
+    return this.party;
+  }
+
   private receive(me: Member, raw: string | ArrayBuffer) {
-    if (raw === "ping") return me.ws.send("pong");
     if (!me.limit.take(Date.now())) return this.end(`${me.name ?? "A player"} sent too many messages.`);
+    if (raw === "ping") return me.ws.send("pong");
     const msg = parseVisitClientMessage(raw);
     if (!msg) return send(me.ws, { t: "error", message: "bad message" });
     switch (msg.t) {
@@ -77,9 +130,11 @@ export class VisitRoom extends DurableObject<Env> {
         if (this.started || me.name !== null) return;
         if (this.joined().length >= VISIT_LIMITS.players)
           return me.ws.close(CLOSE_ENDED, "This Visit is full.");
-        if (msg.host && this.members.some((m) => m.host))
+        // A Party's Host is its leader; a dev Visit's says so itself.
+        const host = this.party ? this.party.host === me.player : msg.host;
+        if (host && this.members.some((m) => m.host))
           return me.ws.close(CLOSE_ENDED, "This Visit already has a Host.");
-        Object.assign(me, { name: msg.name, host: msg.host, save: msg.save });
+        Object.assign(me, { name: msg.name, host, save: msg.save });
         return this.sendLobby();
       }
       case "rtt":
@@ -89,9 +144,15 @@ export class VisitRoom extends DurableObject<Env> {
         return this.start(me, msg.delay, msg.rtc, msg.utcOffset);
       case "in":
         if (me.k === null) return;
+        if (msg.f !== me.next) return this.end(`${me.name}'s game sent its buttons out of order.`);
+        me.next += msg.v.length;
+        me.lastInput = Date.now();
         return this.broadcast({ t: "in", k: me.k, f: msg.f, v: msg.v }, me);
       case "fp":
         return this.compare(msg.f, msg.h);
+      case "leaving":
+        if (me.k === null) return;
+        return this.broadcast({ t: "leaving", k: me.k, here: msg.here }, me);
     }
   }
 
@@ -102,8 +163,10 @@ export class VisitRoom extends DurableObject<Env> {
     if (players.length < 2) return send(by.ws, { t: "error", message: "nobody to play with yet" });
     players.sort((a, b) => Number(b.host) - Number(a.host));
     this.started = true;
+    const now = Date.now();
     players.forEach((m, k) => {
       m.k = k;
+      m.lastInput = now;
     });
     for (const m of this.members.filter((m) => m.k === null))
       m.ws.close(CLOSE_ENDED, "The Visit started without you.");
@@ -112,6 +175,16 @@ export class VisitRoom extends DurableObject<Env> {
       send(m.ws, { t: "start", you: m.k ?? 0, delay, rtc, utcOffset, players: saves });
       m.save = null; // the room only passes saves on
     }
+    this.watch = setInterval(() => this.stalled(), 5000);
+  }
+
+  /** A PC that sends no buttons any more has stopped (its tab froze, or it waits for one that did). */
+  private stalled() {
+    const players = this.joined();
+    if (!players.some((m) => Date.now() - m.lastInput > STALL_MS)) return;
+    // Everyone waits for the one furthest behind.
+    const behind = players.reduce((a, b) => (b.next < a.next ? b : a));
+    this.end(`${behind.name ?? "A player"}'s game stopped. The Visit can't go on.`);
   }
 
   /** Every PC reports every console's fingerprint at the same frames; they must all agree. */
@@ -142,23 +215,22 @@ export class VisitRoom extends DurableObject<Env> {
     this.members = this.members.filter((m) => m !== me);
     if (this.started && me.k !== null) return this.end(`${me.name ?? "A player"} left the Visit.`);
     if (!this.started) this.sendLobby();
-    if (this.members.length === 0) this.reset();
   }
 
-  /** Ends the Visit for everyone; the room is then free for a new one. */
+  /** Ends the Visit for everyone; the room is then closed to the Party (open for a dev Visit). */
   private end(reason: string) {
     const everyone = this.members;
-    this.reset();
+    this.members = [];
+    this.started = false;
+    this.fingerprints.clear();
+    if (this.watch) clearInterval(this.watch);
+    this.watch = null;
+    if (this.party) void this.ctx.storage.delete("party");
+    this.party = null;
     for (const m of everyone) {
       send(m.ws, { t: "end", reason });
       m.ws.close(CLOSE_ENDED, "Visit ended");
     }
-  }
-
-  private reset() {
-    this.members = [];
-    this.started = false;
-    this.fingerprints.clear();
   }
 
   private joined() {
@@ -172,7 +244,8 @@ export class VisitRoom extends DurableObject<Env> {
       host: m.host,
       rtt: m.rtt,
     }));
-    for (const m of this.members) send(m.ws, { t: "lobby", you: m.id, players });
+    const invited = this.party?.invited.length ?? null;
+    for (const m of this.members) send(m.ws, { t: "lobby", you: m.id, players, invited });
   }
 
   private broadcast(msg: VisitServerMessage, except: Member) {

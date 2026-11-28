@@ -1,6 +1,7 @@
 import { mkdirSync } from "node:fs";
 import { parseServerMessage } from "@dqix-mmo/protocol";
 import { parseSocialServerMessage, type SocialServerMessage } from "@dqix-mmo/protocol/social";
+import { parseVisitServerMessage, type VisitServerMessage } from "@dqix-mmo/protocol/visit";
 import { afterAll, beforeAll, expect, test } from "vitest";
 import { unstable_startWorker } from "wrangler";
 
@@ -173,4 +174,80 @@ test("a second tab replaces the first; junk and floods are refused", async () =>
   expect((await a2.next("error")).message).toBe("bad message");
   for (let i = 0; i < 30; i++) a2.send({ t: "leave" });
   await expect(a2.next("party")).rejects.toThrow("closed (4004)");
+});
+
+/** A player's socket into a Visit room: what it was sent, and why it closed. */
+async function visit(code: string, anon: string) {
+  const ws = new WebSocket(new URL(`api/visits/${code}/ws?anon=${anon}`, base).href);
+  const inbox: VisitServerMessage[] = [];
+  let closed: string | null = null;
+  let wake = () => {};
+  ws.onmessage = (e) => {
+    const m = parseVisitServerMessage(e.data);
+    if (m) inbox.push(m);
+    wake();
+  };
+  ws.onclose = (e) => {
+    closed = e.reason;
+    wake();
+  };
+  await new Promise((r) => {
+    ws.onopen = r;
+    ws.onerror = r;
+  });
+  const until = async <T>(get: () => T | undefined): Promise<T> => {
+    for (;;) {
+      const v = get();
+      if (v !== undefined) return v;
+      await new Promise<void>((r) => (wake = r));
+    }
+  };
+  return {
+    send: (m: object) => ws.send(JSON.stringify(m)),
+    /** The newest lobby once `where` holds for it. */
+    lobby: (where: (m: Extract<VisitServerMessage, { t: "lobby" }>) => boolean) =>
+      until(
+        () =>
+          inbox.findLast((m) => m.t === "lobby" && where(m)) as
+            | Extract<VisitServerMessage, { t: "lobby" }>
+            | undefined,
+      ),
+    closing: () => until(() => closed ?? undefined),
+    close: () => ws.close(),
+  };
+}
+
+test("a Party's Visit: only its members get in, the leader hosts, a member who says no isn't waited for", async () => {
+  const [a, b, c] = await Promise.all(["A", "B", "C"].map((n) => connect(uid(), n)));
+  if (!a || !b || !c) throw new Error("unreachable");
+  await new Promise((r) => setTimeout(r, 50));
+  for (const x of [b, c]) {
+    a.send({ t: "invite", to: x.you });
+    await x.next("invite");
+    x.send({ t: "accept", from: a.you });
+    await a.notice(`${x === b ? "B" : "C"} joined the Party.`);
+  }
+  a.send({ t: "visit" });
+  const { code } = await a.next("visit");
+  await b.next("visit");
+
+  const save = btoa("save");
+  const host = await visit(code, a.anon);
+  host.send({ t: "join", name: "A", host: false, save }); // the room decides who hosts
+  expect((await host.lobby((m) => m.players.length === 1)).players[0]?.host).toBe(true);
+  const guest = await visit(code, b.anon);
+  guest.send({ t: "join", name: "B", host: true, save });
+  const lobby = await host.lobby((m) => m.players.length === 2);
+  expect(lobby.players.map((p) => p.host)).toEqual([true, false]);
+  expect(lobby.invited).toBe(3);
+
+  const stranger = await visit(code, uid());
+  expect(await stranger.closing()).toMatch(/only for the Party/);
+  const twice = await visit(code, b.anon);
+  expect(await twice.closing()).toMatch(/already in this Visit/);
+
+  c.send({ t: "visit-decline", code });
+  expect((await host.lobby((m) => m.invited === 2)).players).toHaveLength(2);
+  for (const x of [host, guest]) x.close();
+  for (const x of [a, b, c]) x.ws.close();
 });

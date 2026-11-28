@@ -77,10 +77,16 @@ test("the Host starts a Visit: everyone gets every save in console order, then e
     { name: "Bdenine", save: save(2) },
   ]);
 
-  guest.send({ t: "in", f: 0, v: [0, 0, 1, 0xffffffff] });
-  expect(await host.next("in")).toEqual({ t: "in", k: 1, f: 0, v: [0, 0, 1, 0xffffffff] });
+  guest.send({ t: "in", f: 0, v: [0, 0, 1, 0xfffffffe] });
+  expect(await host.next("in")).toEqual({ t: "in", k: 1, f: 0, v: [0, 0, 1, 0xfffffffe] });
   host.send({ t: "in", f: 0, v: [16] });
   expect(await guest.next("in")).toEqual({ t: "in", k: 0, f: 0, v: [16] });
+  // The air's own "switched off" isn't a player's to send.
+  guest.send({ t: "in", f: 4, v: [0xffffffff] });
+  expect((await guest.next("error")).message).toBe("bad message");
+  // Ending: who is back in the Quester's Rest goes to the others.
+  guest.send({ t: "leaving", here: true });
+  expect(await host.next("leaving")).toEqual({ t: "leaving", k: 1, here: true });
 
   // Matching fingerprints are fine; a third player can't join a started Visit.
   host.send({ t: "fp", f: 120, h: ["0123456789abcdef", "fedcba9876543210"] });
@@ -113,4 +119,12 @@ test("only the Host starts, and only with someone to play with", async () => {
   second.send({ t: "join", name: "Cdenine", host: true, save: save(3) });
   expect(await second.closing()).toMatch(/already has a Host/);
   for (const x of [host, guest]) x.ws.close();
+});
+
+test("buttons must come in order", async () => {
+  const { host, guest } = await started("ORDER");
+  guest.send({ t: "in", f: 0, v: [0, 0] });
+  await host.next("in");
+  guest.send({ t: "in", f: 5, v: [0] }); // frames 2-4 skipped
+  for (const p of [host, guest]) expect((await p.next("end")).reason).toMatch(/Bdenine.*out of order/);
 });
