@@ -67,7 +67,11 @@ export const GuestCard = z
   .regex(/^[A-Za-z0-9+/]+={0,2}$/);
 export type GuestCard = z.infer<typeof GuestCard>;
 
-/** Server-assigned id of a connection in a Map room. */
+/**
+ * A player's public id, the same in every room: the server derives it from
+ * their account (apps/server/src/index.ts), so it is stable across Maps and
+ * reloads and never shows the account itself.
+ */
 export const PlayerId = z.string().min(1).max(64);
 export type PlayerId = z.infer<typeof PlayerId>;
 
@@ -126,6 +130,12 @@ export function parseServerMessage(raw: unknown): ServerMessage | null {
     return null;
   }
 }
+
+/**
+ * Without accounts (local dev), a tab's own random id, sent as `?anon=`
+ * so its Map room and Social room connections are the same player.
+ */
+export const AnonId = z.string().regex(/^[A-Za-z0-9-]{8,64}$/);
 
 /** The WebSocket path for a Map room. */
 export const mapRoomPath = (map: MapId) => `/api/maps/${map}/ws`;
