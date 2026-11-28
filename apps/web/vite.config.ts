@@ -1,38 +1,47 @@
-import { createReadStream, existsSync } from "node:fs";
+import { createReadStream, existsSync, readFileSync, statSync } from "node:fs";
 import { join, normalize } from "node:path";
 import react from "@vitejs/plugin-react";
-import { defineConfig, type Plugin } from "vite";
+import { type Connect, defineConfig, type Plugin } from "vite";
 
-const GAME_BUILD = join(import.meta.dirname, "game-build");
+// The toolchain bundle (scripts/build-toolchain-bundle.sh). The site is built
+// for one version of it; production serves it from R2 (apps/server).
+const TOOLCHAIN = join(import.meta.dirname, "../../build/toolchain");
+const VERSION_FILE = join(TOOLCHAIN, "version");
+const VERSION = existsSync(VERSION_FILE) ? readFileSync(VERSION_FILE, "utf8").trim() : "";
 const TYPES: Record<string, string> = {
-  ".js": "text/javascript",
   ".wasm": "application/wasm",
+  ".mjs": "text/javascript",
+  ".js": "text/javascript",
+  ".json": "application/json",
   ".zip": "application/zip",
 };
 
-/**
- * Dev server only: serves your local game build (scripts/build-engine-web.sh)
- * at /game/. It lives outside public/ on purpose, so `vite build` never puts
- * the game's code into a deploy.
- */
-function devGameBuild(): Plugin {
+/** Serves the local toolchain bundle at /toolchain/ in `vite` and `vite preview`, like the Worker does. */
+function localToolchain(): Plugin {
+  const serve: Connect.NextHandleFunction = (req, res, next) => {
+    const name = normalize(decodeURIComponent((req.url ?? "").split("?")[0] ?? "")).replace(/^\/+/, "");
+    const file = join(TOOLCHAIN, name);
+    if (!file.startsWith(`${TOOLCHAIN}/`) || !existsSync(file) || !statSync(file).isFile()) return next();
+    res.setHeader("Content-Type", TYPES[name.slice(name.lastIndexOf("."))] ?? "application/octet-stream");
+    res.setHeader("Cache-Control", "public, max-age=31536000, immutable");
+    createReadStream(file).pipe(res);
+  };
   return {
-    name: "dev-game-build",
-    apply: "serve",
-    configureServer(server) {
-      server.middlewares.use("/game/", (req, res, next) => {
-        const name = normalize(decodeURIComponent((req.url ?? "").split("?")[0] ?? "")).replace(/^\/+/, "");
-        const file = join(GAME_BUILD, name);
-        if (!file.startsWith(GAME_BUILD) || !existsSync(file)) return next();
-        res.setHeader("Content-Type", TYPES[name.slice(name.lastIndexOf("."))] ?? "application/octet-stream");
-        createReadStream(file).pipe(res);
-      });
+    name: "local-toolchain",
+    config(_, { command }) {
+      if (command === "build" && !VERSION)
+        throw new Error("No toolchain bundle: run scripts/build-toolchain-bundle.sh");
     },
+    configureServer: (server) => void server.middlewares.use("/toolchain/", serve),
+    configurePreviewServer: (server) => void server.middlewares.use("/toolchain/", serve),
   };
 }
 
 // In dev, /api goes to `wrangler dev` (apps/server) on its default port.
 export default defineConfig({
-  plugins: [devGameBuild(), react()],
+  plugins: [localToolchain(), react()],
+  define: { "import.meta.env.VITE_TOOLCHAIN_VERSION": JSON.stringify(VERSION) },
+  worker: { format: "es" },
   server: { proxy: { "/api": { target: "http://localhost:8787", ws: true } } },
+  preview: { proxy: { "/api": { target: "http://localhost:8787", ws: true } } },
 });

@@ -1,6 +1,6 @@
 /**
  * Runs the game (the engine built from the player's ROM, see
- * scripts/build-engine-web.sh) on this page and gives the rest of the client
+ * game/build.ts) on this page and gives the rest of the client
  * a per-frame window into it.
  *
  * The engine is an Emscripten module whose game threads are JSPI coroutines,
@@ -27,6 +27,7 @@ export interface DqixModule {
 }
 
 type ModuleOptions = {
+  locateFile: (path: string) => string;
   webFrame: () => Promise<void>;
   preRun: Array<(m: DqixModule) => void>;
   print: (s: string) => void;
@@ -41,8 +42,10 @@ export interface EngineInput {
 }
 
 export interface EngineOptions {
-  /** URL of the engine's Emscripten JS (its .wasm sits next to it). */
-  url: string;
+  /** URL of the engine's Emscripten JS glue (an ES module). */
+  glueUrl: string;
+  /** The engine's wasm, built for this glue. */
+  wasm: Uint8Array<ArrayBuffer>;
   rom: Uint8Array;
   /** The game's code taken out of the ROM, as paths relative to the extract dir. */
   extract: ReadonlyMap<string, Uint8Array>;
@@ -66,7 +69,8 @@ const DS_FRAME_MS = 1000 / 59.8261;
 const SAVE_CHECK_EVERY = 120; // frames
 
 export async function startEngine(opts: EngineOptions): Promise<void> {
-  const { default: create } = (await import(/* @vite-ignore */ opts.url)) as { default: CreateModule };
+  const { default: create } = (await import(/* @vite-ignore */ opts.glueUrl)) as { default: CreateModule };
+  const wasmUrl = URL.createObjectURL(new Blob([opts.wasm], { type: "application/wasm" }));
   let frame = 0;
   let lastSave: Uint8Array<ArrayBuffer> | null = opts.save ? new Uint8Array(opts.save) : null;
   let mod: DqixModule | null = null;
@@ -78,6 +82,7 @@ export async function startEngine(opts: EngineOptions): Promise<void> {
   };
 
   mod = await create({
+    locateFile: (path) => (path.endsWith(".wasm") ? wasmUrl : path),
     preRun: [
       (m) => {
         m.ENV.DQIX_NO_SETTINGS = "1";
@@ -107,6 +112,7 @@ export async function startEngine(opts: EngineOptions): Promise<void> {
     print: (s) => console.log(s),
     printErr: (s) => console.warn(s),
   });
+  URL.revokeObjectURL(wasmUrl);
   // frames=0 means run forever; log level 1 = errors only.
   mod.callMain(["/rom.nds", "/extract", "0", "1", SAVE_PATH]);
 }

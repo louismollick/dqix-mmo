@@ -1,27 +1,47 @@
 /**
  * Files kept in the browser's private storage (OPFS): the player's ROM, the
- * game built from it, and saves. Never uploaded; ROM-derived files must not be.
+ * game built from it (builds/<key>/, see game/build.ts), and saves. Never
+ * uploaded; ROM-derived files must not be.
  */
-export type StoredFile = "rom.nds" | "dqix.sav";
+export type StoredFile = "rom.nds" | "dqix.sav" | `builds/${string}/${string}`;
 
-async function root() {
-  return navigator.storage.getDirectory();
+/** The directory a stored file lives in (made on the way when `create`), and its name there. */
+async function locate(path: StoredFile, create: boolean) {
+  const parts = path.split("/");
+  const name = parts.pop() ?? path;
+  let dir = await navigator.storage.getDirectory();
+  for (const part of parts) dir = await dir.getDirectoryHandle(part, { create });
+  return { dir, name };
 }
 
-export async function readFile(name: StoredFile): Promise<Uint8Array | null> {
+/** The file without reading it: a Blob that workers can read in place, with no copy. */
+export async function readBlob(path: StoredFile): Promise<File | null> {
   try {
-    const h = await (await root()).getFileHandle(name);
-    return new Uint8Array(await (await h.getFile()).arrayBuffer());
+    const { dir, name } = await locate(path, false);
+    return await (await dir.getFileHandle(name)).getFile();
   } catch {
     return null;
   }
 }
 
-export async function writeFile(name: StoredFile, data: Uint8Array<ArrayBuffer>): Promise<void> {
-  const h = await (await root()).getFileHandle(name, { create: true });
-  const w = await h.createWritable();
+export async function readFile(path: StoredFile): Promise<Uint8Array<ArrayBuffer> | null> {
+  const blob = await readBlob(path);
+  return blob && new Uint8Array(await blob.arrayBuffer());
+}
+
+export async function writeFile(path: StoredFile, data: Uint8Array<ArrayBuffer>): Promise<void> {
+  const { dir, name } = await locate(path, true);
+  const w = await (await dir.getFileHandle(name, { create: true })).createWritable();
   await w.write(data);
   await w.close();
+}
+
+/** Deletes every build but `keep` (ones for an older toolchain): they're big. */
+export async function removeBuildsExcept(keep: string): Promise<void> {
+  const root = await navigator.storage.getDirectory();
+  const builds = await root.getDirectoryHandle("builds", { create: true });
+  for await (const name of builds.keys())
+    if (name !== keep) await builds.removeEntry(name, { recursive: true });
 }
 
 /** Asks the browser not to evict our storage under pressure (the ROM is big). */

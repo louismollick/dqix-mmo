@@ -33,7 +33,8 @@ export function GameView(props: {
     const keys = trackKeys();
     let lookKey = "";
     startEngine({
-      url: props.build.engineUrl,
+      glueUrl: props.build.glueUrl,
+      wasm: props.build.wasm,
       rom: props.rom,
       extract: props.build.extract,
       save: props.save,
