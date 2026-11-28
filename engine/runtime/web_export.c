@@ -8,6 +8,7 @@
 #include "nds.h"
 #include "frontend.h"
 #include "canvass.h"
+#include "ghost.h"
 
 EMSCRIPTEN_KEEPALIVE uint32_t* dqix_screen(void) { return &g_screen[0][0]; }
 EMSCRIPTEN_KEEPALIVE uint64_t* dqix_frame(void) { return &g_frame; }
@@ -21,6 +22,10 @@ EMSCRIPTEN_KEEPALIVE int dqix_canvass_card(uint8_t* out, int map) { return canva
 EMSCRIPTEN_KEEPALIVE int dqix_canvass_inject(const uint8_t* card) { return canvass_inject(card); }
 EMSCRIPTEN_KEEPALIVE int dqix_in_questers_rest(void) { return canvass_in_rest(); }
 EMSCRIPTEN_KEEPALIVE double dqix_player_id(void) { return (double)canvass_player_id(); }
+/* Ghosts (ghost.h): the Hero's state, or 0 when there is none, valid until
+ * the next call; and the Ghost table the page fills each frame. */
+EMSCRIPTEN_KEEPALIVE GhostHero* dqix_hero(void) { static GhostHero h; return ghost_read_hero(&h) ? &h : 0; }
+EMSCRIPTEN_KEEPALIVE Ghost* dqix_ghosts(void) { return g_ghosts; }
 /* The mouse on the bottom screen, in its pixels (0-255, 0-191). */
 EMSCRIPTEN_KEEPALIVE void dqix_set_touch(int down, int x, int y) { g_fe_touch = down; g_fe_tx = x; g_fe_ty = y; }
 

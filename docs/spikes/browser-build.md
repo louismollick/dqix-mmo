@@ -26,12 +26,12 @@ Machine load was heavy: other agents were building at the same time, with a load
 
 ## Numbers (headless Chrome 156, cold, toolchain served from localhost)
 
-| workers | ROM picked -> recompiled | -> all compiled | -> linked | -> first frame | browser peak RSS |
-|---|---|---|---|---|---|
-| 12 (run 1) | 8.7 s | 22.4 s | 22.6 s | **22.7 s** | 3.07 GB (baseline 0.91) |
-| 12 (run 2) | 8.0 s | 21.4 s | 21.6 s | **21.7 s** | 3.12 GB |
-| 4 | 8.1 s | 35.7 s | 35.9 s | **36.0 s** | 2.71 GB |
-| 2 | 8.4 s | 58.9 s | 59.1 s | **59.1 s** | 2.68 GB |
+| workers    | ROM picked -> recompiled | -> all compiled | -> linked | -> first frame | browser peak RSS        |
+| ---------- | ------------------------ | --------------- | --------- | -------------- | ----------------------- |
+| 12 (run 1) | 8.7 s                    | 22.4 s          | 22.6 s    | **22.7 s**     | 3.07 GB (baseline 0.91) |
+| 12 (run 2) | 8.0 s                    | 21.4 s          | 21.6 s    | **21.7 s**     | 3.12 GB                 |
+| 4          | 8.1 s                    | 35.7 s          | 35.9 s    | **36.0 s**     | 2.71 GB                 |
+| 2          | 8.4 s                    | 58.9 s          | 59.1 s    | **59.1 s**     | 2.68 GB                 |
 
 - **Pyodide steps:** load 0.95 s, extract 0.6 s, build.py 4.6 s, arm7.py 2.1 s. Native CPython takes 0.25 / 2.4 / 1.05 s.
 - **Compile:** 69 files, 63 MB of C.

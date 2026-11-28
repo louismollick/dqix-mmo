@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { startEngine } from "../engine/engine";
 import type { GameBuild } from "../game/build";
 import { Canvassing } from "../game/canvass";
+import { Ghosts, ghostTable } from "../game/ghosts";
 import { readHero, readMap } from "../game/hero";
 import { trackKeys } from "../game/input";
 import { MapRoomClient } from "../net/map-room";
@@ -11,7 +12,8 @@ import { Screens } from "./screens";
 
 /**
  * The game, full window, with the MMO layer over it: who's on this Map and
- * Map chat. Each frame it reads the local Hero and keeps the Map room in sync.
+ * Map chat. Each frame it reads the local Hero, keeps the Map room in sync and
+ * draws everyone else there as Ghosts.
  */
 export function GameView(props: {
   rom: Uint8Array;
@@ -34,6 +36,7 @@ export function GameView(props: {
     const keys = trackKeys();
     let lookKey = "";
     let canvassing: Canvassing | null = null;
+    const ghosts = new Ghosts();
     startEngine({
       glueUrl: props.build.glueUrl,
       wasm: props.build.wasm,
@@ -45,11 +48,7 @@ export function GameView(props: {
       onSave: (save) => void writeFile("dqix.sav", save),
       onFrame(f) {
         if (import.meta.env.DEV) Object.assign(window, { __dqix: { module: f.module, room } }); // for e2e scripts
-        screens.draw(f.screen);
-        f.setInput({ keys: keys.keys(), touch: screens.touch });
         room.setMap(readMap(f.module));
-        canvassing ??= new Canvassing(f.module);
-        canvassing.tick(f.frame, room.current.players.values(), (card) => room.sendCard(card));
         const hero = readHero(f.module);
         if (hero) {
           const key = JSON.stringify(hero.look);
@@ -60,6 +59,14 @@ export function GameView(props: {
           room.sendState(hero.state);
         }
         room.tick();
+        const { players, you } = room.current;
+        screens.draw(
+          f.screen,
+          ghosts.tick(ghostTable(f.module), players, you, hero?.state ?? null, performance.now()),
+        );
+        f.setInput({ keys: keys.keys(), touch: screens.touch });
+        canvassing ??= new Canvassing(f.module);
+        canvassing.tick(f.frame, players.values(), (card) => room.sendCard(card));
       },
     }).catch((e: unknown) => setError(String(e)));
     return () => {

@@ -29,6 +29,10 @@ export interface DqixModule {
   _dqix_canvass_inject(card: number): number;
   _dqix_in_questers_rest(): number;
   _dqix_player_id(): number;
+  /** The Hero (a GhostHero, engine/runtime/ghost.h), or 0 when there is none. */
+  _dqix_hero(): number;
+  /** The Ghost table (GHOST_MAX Ghost slots) the page fills each frame. */
+  _dqix_ghosts(): number;
   _malloc(size: number): number;
   _free(ptr: number): void;
 }

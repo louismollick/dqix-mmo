@@ -30,7 +30,8 @@ export interface RoomView {
   status: "idle" | "connecting" | "open" | "closed";
 }
 
-const MIN_STATE_INTERVAL_MS = 200; // presence at most 5 Hz
+/** Presence goes out at most this often (5 Hz); Ghosts glide over it (game/ghosts.ts). */
+export const STATE_INTERVAL_MS = 200;
 const CHAT_KEEP = 100;
 
 /**
@@ -85,12 +86,10 @@ export class MapRoomClient {
   }
 
   sendState(s: GhostState) {
-    const l = this.lastState;
-    if (l && l.x === s.x && l.y === s.y && l.z === s.z && l.facing === s.facing && l.motion === s.motion)
-      return;
+    if (this.lastState && JSON.stringify(this.lastState) === JSON.stringify(s)) return;
     this.lastState = s;
     const now = performance.now();
-    if (now - this.lastSentAt >= MIN_STATE_INTERVAL_MS) this.flushState(s, now);
+    if (now - this.lastSentAt >= STATE_INTERVAL_MS) this.flushState(s, now);
     else this.pending = s;
   }
 
@@ -101,7 +100,7 @@ export class MapRoomClient {
   /** Called once per game frame to send a held-back state when its time comes. */
   tick() {
     const now = performance.now();
-    if (this.pending && now - this.lastSentAt >= MIN_STATE_INTERVAL_MS) this.flushState(this.pending, now);
+    if (this.pending && now - this.lastSentAt >= STATE_INTERVAL_MS) this.flushState(this.pending, now);
   }
 
   close() {

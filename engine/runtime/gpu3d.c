@@ -623,6 +623,7 @@ static void seen_add(const s16* b, s32 x, s32 y, s32 w) {
     SeenBox* e = &g_seen[g_seen_next]; g_seen_next = (g_seen_next + 1) % SEEN_MAX;
     memcpy(e->b, b, sizeof e->b); e->x = x; e->y = y; e->w = w; e->frame = g_frame;
 }
+void gpu3d_get_proj(int32_t out[16]) { for (int i = 0; i < 16; i++) out[i] = m_proj[i]; }   /* ghost.c: nameplates */
 void gpu3d_debug_proj(void) {
     fprintf(stderr, "proj:"); for (int i = 0; i < 16; i++) fprintf(stderr, " %08x", (u32)m_proj[i]); fprintf(stderr, "\n");
 }
@@ -1937,6 +1938,7 @@ void gpu3d_vblank(void) {
         cur_pram = &pram[cur_bank ? POLY_MAX : 0];
         n_vtx = 0; n_poly = 0; n_opaque = 0;
         flush_request = 0;
+        { extern void ghost_swap(void); ghost_swap(); }         /* ghost.c: nameplates follow the picture */
     }
     /* the GPU renderer draws the new list at scanline 215 (gpu3d_render_start),
      * like the DS, which starts drawing at 214: the textures the game changes

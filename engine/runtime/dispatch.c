@@ -154,6 +154,12 @@ static void arm9_sync(void) {
 void cpu_time_sync(void) { if (g_cyc) arm9_sync(); }
 
 void recomp_budget_expired(Cpu* c) {
+    extern int g_ghost_free_syncs;             /* ghost.c: while a Ghost is drawn, no DS time passes */
+    if (g_ghost_free_syncs > 0 && c != &g_arm7) {
+        g_ghost_free_syncs--; g_cyc = 0;
+        irq_service(&g_arm9);                  /* (the draw waits on DMA completions) */
+        return;
+    }
     if (c == &g_arm7) { g_cyc7 = 0; arm7_yield(); }
     else arm9_sync();
 }

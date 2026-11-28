@@ -25,19 +25,19 @@ Post-game test: `../saves/qr-adenine.sav` with `runs/qr_in.txt` puts you in Ques
 
 ## A. Hero state, read every frame (USA addresses)
 
-| What | Where |
-|---|---|
-| GameState | `0x020f33d8`. Object table at `+8`; object 0 is the Hero (`0x022bbbdc` in both runs). |
-| Object3D fields | Layout from the decomp's `Object3D.h`, checked in RAM: `+0x08` Model3D*, `+0x10` active AnimationPackage*, `+0x18` anim index (0 stand, 1 run on the field), `+0x1c` anim time (fx32), `+0x2c` blend, `+0x44` position (fx32 x,y,z; 4096 = 1 unit), `+0x50` rotation (`+0x54` = facing, 0x6488 = 2π), `+0x5c` scale. |
-| GameObject fields | `+0xbe` movement state (0 stand, 1 walk), `+0xc0` animation kind, `+0x98` child (weapon). |
-| Live character data | `obj+0x150`. Fields below are offsets into it. |
-| Name | `+0x3c` |
-| Look | `+0x488`: 10 halfwords (torso, legs, face, hairstyle, arms, feet, head, weapon, shield, accessory; item ids as in the save editor). `+0x49c`: sex bit 0, skin bits 1-3, eyes bits 4-7. `+0x49d`: hair colour. `+0x49e`: sleeves. `+0x4a0`: body build (2 halfwords). 28 bytes is the whole "appearance packet". |
-| Level per vocation | `+0x16c` (13 halfwords) |
-| Current vocation id | `+0x950` |
-| Experience | `+0x138`, 13 words (inferred) |
-| Map id | Zone3D `0x020fb3f0` `+0` (u16). `Zone3D::SwitchZone` `0x0201383c` is wrapped and logs changes. Examples: 4105 Observatory L1, 50101 Quester's Rest 1F. |
-| Free to walk | byte `0x02109da4` == 1 (2 in dialogue and menus) |
+| What                | Where                                                                                                                                                                                                                                                                                                                |
+| ------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| GameState           | `0x020f33d8`. Object table at `+8`; object 0 is the Hero (`0x022bbbdc` in both runs).                                                                                                                                                                                                                                |
+| Object3D fields     | Layout from the decomp's `Object3D.h`, checked in RAM: `+0x08` Model3D*, `+0x10` active AnimationPackage*, `+0x18` anim index (0 stand, 1 run on the field), `+0x1c` anim time (fx32), `+0x2c` blend, `+0x44` position (fx32 x,y,z; 4096 = 1 unit), `+0x50` rotation (`+0x54` = facing, 0x6488 = 2π), `+0x5c` scale. |
+| GameObject fields   | `+0xbe` movement state (0 stand, 1 walk), `+0xc0` animation kind, `+0x98` child (weapon).                                                                                                                                                                                                                            |
+| Live character data | `obj+0x150`. Fields below are offsets into it.                                                                                                                                                                                                                                                                       |
+| Name                | `+0x3c`                                                                                                                                                                                                                                                                                                              |
+| Look                | `+0x488`: 10 halfwords (torso, legs, face, hairstyle, arms, feet, head, weapon, shield, accessory; item ids as in the save editor). `+0x49c`: sex bit 0, skin bits 1-3, eyes bits 4-7. `+0x49d`: hair colour. `+0x49e`: sleeves. `+0x4a0`: body build (2 halfwords). 28 bytes is the whole "appearance packet".      |
+| Level per vocation  | `+0x16c` (13 halfwords)                                                                                                                                                                                                                                                                                              |
+| Current vocation id | `+0x950`                                                                                                                                                                                                                                                                                                             |
+| Experience          | `+0x138`, 13 words (inferred)                                                                                                                                                                                                                                                                                        |
+| Map id              | Zone3D `0x020fb3f0` `+0` (u16). `Zone3D::SwitchZone` `0x0201383c` is wrapped and logs changes. Examples: 4105 Observatory L1, 50101 Quester's Rest 1F.                                                                                                                                                               |
+| Free to walk        | byte `0x02109da4` == 1 (2 in dialogue and menus)                                                                                                                                                                                                                                                                     |
 
 Vocation and level are checked against two states: a new game reads id 6, Lv 1, and the demo save reads id 10, Lv 91. The id to vocation name mapping is not checked.
 
@@ -129,11 +129,11 @@ Paths are relative to this directory.
 
 Networking excluded, one developer:
 
-| Piece | Estimate |
-|---|---|
-| Hardened state reader and "when to draw" policy: field-only gating, map transitions, battle/menu/cutscene hide, interpolation between network updates, package-id animation lookup, EU addresses | 1-1.5 weeks |
-| Palette variants (hair, skin, eyes per Ghost) | ~1 week |
-| Full per-player equipment via the game's model builder (option 2) | 3-5 weeks, with RE risk on object and model creation and the heap budget. The host-side renderer (option 3) is similar effort, lower risk, unlimited. |
-| Nameplates polished (game font, both renderers) | 2-3 days |
+| Piece                                                                                                                                                                                            | Estimate                                                                                                                                              |
+| ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Hardened state reader and "when to draw" policy: field-only gating, map transitions, battle/menu/cutscene hide, interpolation between network updates, package-id animation lookup, EU addresses | 1-1.5 weeks                                                                                                                                           |
+| Palette variants (hair, skin, eyes per Ghost)                                                                                                                                                    | ~1 week                                                                                                                                               |
+| Full per-player equipment via the game's model builder (option 2)                                                                                                                                | 3-5 weeks, with RE risk on object and model creation and the heap budget. The host-side renderer (option 3) is similar effort, lower risk, unlimited. |
+| Nameplates polished (game font, both renderers)                                                                                                                                                  | 2-3 days                                                                                                                                              |
 
 MVP: Ghosts that look like your own Hero but recoloured, with names, in about 2-3 weeks. Full-fidelity looks: about 6-8 weeks total.

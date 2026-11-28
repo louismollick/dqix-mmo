@@ -48,11 +48,11 @@ test("players on a Map see each other move, look, chat and share cards", async (
   expect(wb.players.map((p) => p.id)).toEqual([wa.you]);
   expect((await a.next("join")).player.id).toBe(wb.you);
 
-  const look = { name: "Bobbo", vocation: 3, level: 12, parts: [1, 2, 3] };
+  const look = { name: "Bobbo", vocation: 3, level: 12, appearance: new Array(28).fill(7) };
   b.send({ t: "look", l: look });
   expect((await a.next("look")).l).toEqual(look);
 
-  const s = { x: 100, y: 0, z: -50, facing: 0x4000, motion: 1 };
+  const s = { x: 100, y: 0, z: -50, facing: 0x4000, pkg: 0, anim: 1, step: 3180 };
   b.send({ t: "state", s });
   expect((await a.next("state")).s).toEqual(s);
 

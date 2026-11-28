@@ -37,11 +37,12 @@ function localToolchain(): Plugin {
   };
 }
 
-// In dev, /api goes to `wrangler dev` (apps/server) on its default port.
+// In dev, /api goes to `wrangler dev` (apps/server), on its default port unless DQIX_API says otherwise.
+const API = process.env.DQIX_API ?? "http://localhost:8787";
 export default defineConfig({
   plugins: [localToolchain(), react()],
   define: { "import.meta.env.VITE_TOOLCHAIN_VERSION": JSON.stringify(VERSION) },
   worker: { format: "es" },
-  server: { proxy: { "/api": { target: "http://localhost:8787", ws: true } } },
-  preview: { proxy: { "/api": { target: "http://localhost:8787", ws: true } } },
+  server: { proxy: { "/api": { target: API, ws: true } } },
+  preview: { proxy: { "/api": { target: API, ws: true } } },
 });
