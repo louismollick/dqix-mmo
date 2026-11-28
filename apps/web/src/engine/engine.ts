@@ -56,6 +56,8 @@ export interface EngineOptions {
   save: Uint8Array | null;
   /** Called every frame after the game drew it: read input, present, sync the MMO layer. */
   onFrame: (frame: FrameContext) => void;
+  /** Extra engine environment variables (dev/e2e only, e.g. DQIX_INPUT scripted presses). */
+  env?: Record<string, string>;
   /** Called when the game wrote its save. */
   onSave: (save: Uint8Array<ArrayBuffer>) => void;
 }
@@ -88,6 +90,7 @@ export async function startEngine(opts: EngineOptions): Promise<void> {
     preRun: [
       (m) => {
         m.ENV.DQIX_NO_SETTINGS = "1";
+        Object.assign(m.ENV, opts.env);
         m.FS.writeFile("/rom.nds", opts.rom);
         for (const [path, data] of opts.extract) {
           m.FS.mkdirTree(`/extract/${path.split("/").slice(0, -1).join("/")}`);

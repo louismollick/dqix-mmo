@@ -39,8 +39,11 @@ export function GameView(props: {
       rom: props.rom,
       extract: props.build.extract,
       save: props.save,
+      // e2e scripts pass scripted presses as ?input= (engine/runtime/input.c format)
+      ...(import.meta.env.DEV && { env: Object.fromEntries(new URLSearchParams(location.search).entries()) }),
       onSave: (save) => void writeFile("dqix.sav", save),
       onFrame(f) {
+        if (import.meta.env.DEV) Object.assign(window, { __dqix: { module: f.module, room } }); // for e2e scripts
         screens.draw(f.screen);
         f.setInput({ keys: keys.keys(), touch: screens.touch });
         room.setMap(readMap(f.module));
