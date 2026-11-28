@@ -17,7 +17,7 @@ afterAll(() => worker?.dispose());
 
 /** A test client that queues what the room sends it. */
 async function join(map: number) {
-  const ws = new WebSocket(new URL(`api/maps/${map}/ws`, base));
+  const ws = new WebSocket(new URL(`api/maps/${map}/ws`, base).href);
   const inbox: ServerMessage[] = [];
   const waiters: Array<() => void> = [];
   ws.onmessage = (e) => {
