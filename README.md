@@ -16,6 +16,28 @@ Not affiliated with or endorsed by the game's rights holders.
 
 Licence: GPL-3.0-or-later.
 
+## Status
+
+Works end to end in Chrome (tested with two to four browser profiles against
+the local server; never deployed yet):
+
+- Drop your USA ROM: your tab builds the game (about 20 s once, then cached).
+- Ghosts: other players on your Map walk in your game with a nameplate; the
+  3 nearest wear their own look.
+- Map chat, Party chat, whispers, Hero cards, Parties of up to 4.
+- Canvassing: everyone in the Quester's Rest swaps guest cards and treasure maps.
+- Visits: the Party leader starts one, members accept, the game's own co-op
+  starts by itself, End Visit takes everyone home with what they earned.
+
+Known limits:
+
+- USA ROM only; desktop Chrome/Edge (JSPI); Firefox 153+ and Safari 27 untested.
+- Own looks only for as many Ghosts as your party leaves character slots free
+  (a full party of 4 sees everyone in the Hero's look).
+- End Visit waits for every player to walk back to the Quester's Rest 1F; one
+  who never does holds the others.
+- No Ghosts during a Visit; joining a Visit already running means starting a new one.
+
 ## Developing
 
 You need [bun](https://bun.sh), [uv](https://docs.astral.sh/uv/) and your own ROM.
