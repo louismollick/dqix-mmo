@@ -2,7 +2,7 @@ import { useState } from "react";
 import { readRom } from "../rom";
 
 /** Asks for the player's ROM once; it stays in this browser only. */
-export function RomPicker({ onRom }: { onRom: (rom: Uint8Array<ArrayBuffer>) => void }) {
+export function RomPicker({ onRom }: { onRom: (rom: Blob) => void }) {
   const [error, setError] = useState<string | null>(null);
   const [over, setOver] = useState(false);
 

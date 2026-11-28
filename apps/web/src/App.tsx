@@ -82,7 +82,7 @@ function Flow({ token }: { token: () => Promise<string | null> }) {
             // has been seen to store it as an empty file without an error.
             await persist();
             await writeFile("rom.nds", rom).catch(() => {});
-            await load(new Blob([rom]));
+            await load(rom);
           }}
         />
       );

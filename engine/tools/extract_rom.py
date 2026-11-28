@@ -15,7 +15,15 @@ game reads itself while it runs.
 """
 import os, struct, sys
 
-def u32(b, o): return struct.unpack_from('<I', b, o)[0]
+def u32(b, o): return struct.unpack_from('<I', b[o:o + 4])[0]
+
+class Rom:
+    """The ROM file, read only where asked (rom[a:b]): the code is a few MB of
+    a 256 MB file, and in a browser tab the whole file in memory is too much."""
+    def __init__(self, path): self.f = open(path, 'rb')
+    def __getitem__(self, s):
+        self.f.seek(s.start)
+        return self.f.read(s.stop - s.start)
 
 def blz_decompress(data):
     """Nintendo's backward LZ ("BLZ"): the footer gives the compressed length and
@@ -61,7 +69,7 @@ def yaml_write(path, d):
 
 def main():
     rom_path, out = sys.argv[1], sys.argv[2]
-    rom = open(rom_path, 'rb').read()
+    rom = Rom(rom_path)
     a9_off, a9_entry, a9_load, a9_size = (u32(rom, 0x20 + 4 * i) for i in range(4))
     a7_off, a7_entry, a7_load, a7_size = (u32(rom, 0x30 + 4 * i) for i in range(4))
     fat_off = u32(rom, 0x48)
@@ -105,7 +113,7 @@ def main():
     # ARM9 overlays
     lines = ['table_signed: false', 'overlays:']
     for i in range(ovt_size // 32):
-        oid, ram, size, bss, ctor_s, ctor_e, fid, flags = struct.unpack_from('<8I', rom, ovt_off + 32 * i)
+        oid, ram, size, bss, ctor_s, ctor_e, fid, flags = struct.unpack_from('<8I', rom[ovt_off + 32 * i:ovt_off + 32 * i + 32])
         start, end = u32(rom, fat_off + 8 * fid), u32(rom, fat_off + 8 * fid + 4)
         data = rom[start:end]
         comp = bool(flags >> 24 & 1)

@@ -59,6 +59,12 @@ export async function loadGame(rom: Blob, onProgress: (p: BuildProgress) => void
   return game;
 }
 
+/** Phones and tablets: a tab gets far less memory there than on a desktop. `?lowmem` forces it (tests). */
+const LOW_MEMORY =
+  /iPhone|iPad|Android/.test(navigator.userAgent) ||
+  (navigator.maxTouchPoints > 1 && /Macintosh/.test(navigator.userAgent)) ||
+  new URLSearchParams(location.search).has("lowmem");
+
 // How far into the recompile each step ends (Pyodide timings on a desktop).
 const RECOMP_DONE: Record<RecompStep, number> = { load: 0.12, extract: 0.19, build: 0.75, arm7: 1 };
 
@@ -91,10 +97,17 @@ async function build(rom: Blob, onProgress: (p: BuildProgress) => void): Promise
   };
   report();
 
-  const clangPool = clang.then((m) => {
-    clangReady = true;
-    return toolPool(m, under("sysroot/", "/sysroot/"), Math.min(navigator.hardwareConcurrency || 4, 16));
-  });
+  // Phones can't hold Pyodide (~600 MB) and a compiler per core (~210 MB each)
+  // at once: there, compile only once the recompiler is gone, one file at a time.
+  let recompiled = () => {};
+  const recompGone = new Promise<void>((r) => (recompiled = r));
+  const clangPool = (LOW_MEMORY ? recompGone : Promise.resolve())
+    .then(() => clang)
+    .then((m) => {
+      clangReady = true;
+      const workers = LOW_MEMORY ? 1 : Math.min(navigator.hardwareConcurrency || 4, 16);
+      return toolPool(m, under("sysroot/", "/sysroot/"), workers);
+    });
   // Compiles each generated C file of a step (dir: recomp or recomp7) as soon as it is written
   const objects: Promise<[string, Uint8Array]>[] = [];
   const compileAll = (dir: string, files: Files) => {
@@ -138,7 +151,10 @@ async function build(rom: Blob, onProgress: (p: BuildProgress) => void): Promise
       if (data.step === "arm7") resolve();
     };
     py.postMessage({ rom, recomp: under("recomp/", ""), indexURL: `${BASE}/pyodide/` } satisfies RecompIn);
-  }).finally(() => py.terminate()); // frees Pyodide's ~1 GB before the game starts
+  }).finally(() => {
+    py.terminate(); // frees Pyodide's memory before compiling (on phones) and before the game starts
+    recompiled();
+  });
 
   const objs = await Promise.all(objects).finally(() => clangPool.then((p) => p.close()));
   onProgress({ text: "Linking", done: 0.97 });

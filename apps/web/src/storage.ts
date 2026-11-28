@@ -29,7 +29,7 @@ export async function readFile(path: StoredFile): Promise<Uint8Array<ArrayBuffer
   return blob && new Uint8Array(await blob.arrayBuffer());
 }
 
-export async function writeFile(path: StoredFile, data: Uint8Array<ArrayBuffer>): Promise<void> {
+export async function writeFile(path: StoredFile, data: Uint8Array<ArrayBuffer> | Blob): Promise<void> {
   const { dir, name } = await locate(path, true);
   const w = await (await dir.getFileHandle(name, { create: true })).createWritable();
   await w.write(data);
