@@ -35,7 +35,8 @@ export function GameView(props: {
     let lookKey = "";
     let canvassing: Canvassing | null = null;
     startEngine({
-      url: props.build.engineUrl,
+      glueUrl: props.build.glueUrl,
+      wasm: props.build.wasm,
       rom: props.rom,
       extract: props.build.extract,
       save: props.save,

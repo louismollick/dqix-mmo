@@ -1,3 +1,4 @@
+import { mkdirSync } from "node:fs";
 import { parseServerMessage, type ServerMessage } from "@dqix-mmo/protocol";
 import { afterAll, beforeAll, expect, test } from "vitest";
 import { unstable_startWorker } from "wrangler";
@@ -7,6 +8,7 @@ let worker: Awaited<ReturnType<typeof unstable_startWorker>>;
 let base: string;
 
 beforeAll(async () => {
+  mkdirSync("../web/dist", { recursive: true }); // wrangler.jsonc serves the site from there
   worker = await unstable_startWorker({
     config: "wrangler.jsonc",
     dev: { server: { port: 0 }, inspector: false },

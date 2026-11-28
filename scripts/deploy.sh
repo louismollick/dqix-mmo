@@ -1,0 +1,28 @@
+#!/bin/bash
+# `bun run deploy`: builds the toolchain bundle and uploads it to R2 (once per
+# version), then builds the site (which names that version) and deploys the
+# Worker. Needs scripts/setup-toolchain.sh once, and `bunx wrangler login`.
+set -euo pipefail
+ROOT=$(cd "$(dirname "$0")/.." && pwd)
+BUCKET=dqix-mmo-toolchain # r2_buckets in apps/server/wrangler.jsonc
+
+"$ROOT/scripts/build-toolchain-bundle.sh"
+V=$(cat "$ROOT/build/toolchain/version")
+
+cd "$ROOT/apps/server"
+wrangler() { bunx wrangler "$@"; }
+wrangler r2 bucket info "$BUCKET" >/dev/null 2>&1 || wrangler r2 bucket create "$BUCKET"
+# sdk.zip goes up last, so its presence means the whole version is there
+if wrangler r2 object get "$BUCKET/$V/sdk.zip" --remote --pipe >/dev/null 2>&1; then
+  echo "== Toolchain $V is already uploaded"
+else
+  echo "== Uploading toolchain $V"
+  (cd "$ROOT/build/toolchain/$V" && find . -type f ! -name sdk.zip | sed 's|^\./||'; echo sdk.zip) |
+    while read -r f; do
+      wrangler r2 object put "$BUCKET/$V/$f" --remote --file "$ROOT/build/toolchain/$V/$f" </dev/null
+    done
+fi
+
+cd "$ROOT"
+bun run --filter @dqix-mmo/web build
+bun run --filter @dqix-mmo/server deploy

@@ -1,19 +1,21 @@
 import { SignIn, useAuth } from "@clerk/clerk-react";
-import { useEffect, useState } from "react";
-import { type GameBuild, loadGameBuild } from "./game/build";
-import { persist, readFile, writeFile } from "./storage";
+import { useEffect, useRef, useState } from "react";
+import { type BuildProgress, type GameBuild, loadGame } from "./game/build";
+import { persist, readBlob, readFile, writeFile } from "./storage";
+import { Building } from "./ui/Building";
 import { GameView } from "./ui/GameView";
 import { RomPicker } from "./ui/RomPicker";
 
 type Step =
   | { s: "loading" }
   | { s: "need-rom" }
-  | { s: "need-build"; reason: string }
+  | { s: "building"; progress: BuildProgress }
+  | { s: "failed"; reason: string }
   | { s: "ready"; rom: Uint8Array; save: Uint8Array | null; build: GameBuild };
 
 /**
  * The whole flow: sign in (when the server has accounts), bring your ROM
- * once, then play. `accounts` is false when no Clerk key is configured.
+ * once, build the game from it (first visit only), then play. `accounts` is false when no Clerk key is configured.
  */
 export function App({ accounts }: { accounts: boolean }) {
   return accounts ? <WithAccount /> : <Flow token={async () => null} />;
@@ -33,16 +35,24 @@ function WithAccount() {
 
 function Flow({ token }: { token: () => Promise<string | null> }) {
   const [step, setStep] = useState<Step>({ s: "loading" });
+  const started = useRef(false);
 
   const load = async () => {
-    const rom = await readFile("rom.nds");
+    const rom = await readBlob("rom.nds");
     if (!rom) return setStep({ s: "need-rom" });
-    const build = await loadGameBuild();
-    if (!build.ok) return setStep({ s: "need-build", reason: build.reason });
-    setStep({ s: "ready", rom, save: await readFile("dqix.sav"), build: build.build });
+    try {
+      const build = await loadGame(rom, (progress) => setStep({ s: "building", progress }));
+      const bytes = new Uint8Array(await rom.arrayBuffer());
+      setStep({ s: "ready", rom: bytes, save: await readFile("dqix.sav"), build });
+    } catch (e) {
+      setStep({ s: "failed", reason: e instanceof Error ? e.message : String(e) });
+    }
   };
 
   useEffect(() => {
+    // once, even when StrictMode runs effects twice: a build is expensive
+    if (started.current) return;
+    started.current = true;
     load();
   }, []);
 
@@ -59,7 +69,9 @@ function Flow({ token }: { token: () => Promise<string | null> }) {
           }}
         />
       );
-    case "need-build":
+    case "building":
+      return <Building progress={step.progress} />;
+    case "failed":
       return (
         <div className="center">
           <p className="error">{step.reason}</p>

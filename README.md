@@ -23,22 +23,31 @@ You need [bun](https://bun.sh), [uv](https://docs.astral.sh/uv/) and your own RO
 ```sh
 bun install && bun run setup        # dependencies, and the ROM guard git hook
 scripts/setup-toolchain.sh          # Python + Emscripten into .tools/
-scripts/build-engine-web.sh rom.nds # the browser engine from your ROM, into apps/web/game-build/
+scripts/build-toolchain-bundle.sh   # the toolchain bundle, into build/toolchain/
 bun run dev                         # web on :5173, server on :8787
 bun run check                       # lint, typecheck, tests
 ```
 
-Until the in-browser build lands, the web app plays the engine you built
-with `build-engine-web.sh`. That build is the game's code: it is gitignored
-and kept out of `public/`, so it never gets committed or deployed.
+Open the site and drop your ROM: the game is built in the tab (Pyodide runs
+the recompiler, Clang and LLD compiled to WebAssembly compile and link it)
+and kept in the browser's storage, so later visits start right away. The
+toolchain bundle is everything that build needs except the ROM: no game code,
+so it can be hosted. Rebuild it after changing the runtime, the recompiler or
+the flags in `scripts/web-env.sh`, and restart `bun run dev`: the site then
+builds the game again.
+
+`scripts/build-engine-web.sh rom.nds` builds the same engine natively with
+emsdk (into `engine/build/web/`, gitignored), for debugging the engine
+outside the browser.
 
 ## Hosting your own server
 
 Everything is in `apps/server/wrangler.jsonc`. With a Cloudflare account:
 
 ```sh
+scripts/setup-toolchain.sh           # once
 bunx wrangler login
-bun run deploy                       # builds the site, creates the Worker and Durable Objects
+bun run deploy                       # toolchain bundle to R2, then the site, the Worker and Durable Objects
 ```
 
 Accounts are optional. Without them anyone can join anonymously. To require

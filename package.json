@@ -11,7 +11,7 @@
     "dev": "bun run --filter '*' dev",
     "check": "biome check . && bun run --filter '*' typecheck && bun run --filter '*' test",
     "fix": "biome check --write .",
-    "deploy": "bun run --filter @dqix-mmo/web build && bun run --filter @dqix-mmo/server deploy",
+    "deploy": "scripts/deploy.sh",
     "test": "bun run --filter '*' test"
   },
   "devDependencies": {

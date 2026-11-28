@@ -1,6 +1,7 @@
 import { verifyToken } from "@clerk/backend";
 import { MapId } from "@dqix-mmo/protocol";
 import type { Env } from "./env";
+import { serveToolchain, TOOLCHAIN_ROUTE } from "./toolchain";
 
 export { MapRoom } from "./map-room";
 
@@ -9,11 +10,14 @@ const MAP_WS = /^\/api\/maps\/(\d+)\/ws$/;
 /**
  * Routes:
  *   GET /api/maps/:map/ws?channel=N&token=JWT   WebSocket into that Map Channel's room
+ *   GET /toolchain/:version/:path                the toolchain bundle, from R2 (toolchain.ts)
  * Everything else is the website (static assets, see wrangler.jsonc).
  */
 export default {
   async fetch(req: Request, env: Env): Promise<Response> {
     const url = new URL(req.url);
+    const tc = url.pathname.match(TOOLCHAIN_ROUTE);
+    if (tc?.[1] && req.method === "GET") return serveToolchain(tc[1], env.TOOLCHAIN);
     const m = url.pathname.match(MAP_WS);
     if (!m) return new Response("not found", { status: 404 });
 
