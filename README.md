@@ -36,6 +36,19 @@ so it can be hosted. Rebuild it after changing the runtime, the recompiler or
 the flags in `scripts/web-env.sh`, and restart `bun run dev`: the site then
 builds the game again.
 
+End to end, two browser profiles play against the local server (needs your
+ROM and two saves standing in the Quester's Rest; see each script's header):
+
+```sh
+cd apps/web
+bun e2e/ghosts.ts rom.nds a.sav b.sav     # each sees the other's Ghost walk
+bun e2e/canvass.ts rom.nds a.sav b.sav    # each canvasses the other
+```
+
+They expect `bun run dev` on the default ports; with the site elsewhere, set
+`APP=http://localhost:5180/` (and start Vite with `DQIX_API` pointing at
+`wrangler dev`).
+
 `scripts/build-engine-web.sh rom.nds` builds the same engine natively with
 emsdk (into `engine/build/web/`, gitignored), for debugging the engine
 outside the browser.

@@ -15,7 +15,7 @@ engine/gen7/
 engine/extract/
 
 # Toolchains (emsdk, python) installed by scripts/setup-toolchain.sh
-/.tools/
+/.tools
 # The toolchain bundle (scripts/build-toolchain-bundle.sh)
 /build/
 
