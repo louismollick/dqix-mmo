@@ -288,6 +288,8 @@ DQIX_TRANSMOG=transmog.ini / DQIX_TRANSMOGLOG=1 transmog on with that file (head
 DQIX_TRANSMOG_RELOAD="frame:file,..."         read each transmog.ini at its frame, as Reload does ("frame:write=file": as Choose the looks)
 DQIX_CANVASS_CARD=file[:map]                   in the Quester's Rest: write the Hero's guest card (tests/canvass/run.sh)
 DQIX_CANVASS_INJECT=file,...                   in the Quester's Rest: check in these guest cards
+DQIX_GHOSTS_TEST="dx,dz,look[,from[,to]];..."  Ghosts beside the Hero, in these looks (56 hex digits; tests/ghosts/run.sh)
+DQIX_GHOST_LOG=1                               log the Ghosts' looks being built and given up
 DQIX_DUMP=dir,30                               write every 30th frame as .ppm
 DQIX_RTC=1760000000                            fixed clock start (reproducible runs)
 DQIX_PROF=from,to                              function-entry profile for those frames

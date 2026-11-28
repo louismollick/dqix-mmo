@@ -1,4 +1,4 @@
-import type { GhostState, PlayerId, RoomPlayer } from "@dqix-mmo/protocol";
+import { APPEARANCE_SIZE, type GhostState, type PlayerId, type RoomPlayer } from "@dqix-mmo/protocol";
 import type { DqixModule } from "../engine/engine";
 import { STATE_INTERVAL_MS } from "../net/map-room";
 
@@ -12,8 +12,10 @@ const SNAP = 8 * 4096;
 /** A GhostPose (engine/runtime/ghost.h): a state plus the animation's time. */
 export type Pose = GhostState & { time: number };
 const POSE_WORDS = 8;
-/** A Ghost table slot: on, the pose, then plate_on, plate_x, plate_y. */
-const SLOT_WORDS = 1 + POSE_WORDS + 3;
+/** A Ghost table slot: on, the pose, plate_on, plate_x, plate_y, own, then the look's bytes. */
+const PLATE_WORD = 1 + POSE_WORDS;
+const LOOK_BYTE = (PLATE_WORD + 4) * 4;
+const SLOT_WORDS = (LOOK_BYTE + APPEARANCE_SIZE) / 4;
 export const GHOST_TABLE_SIZE = GHOST_MAX * SLOT_WORDS * 4;
 
 /** Reads a GhostPose at a wasm address. */
@@ -108,8 +110,9 @@ export interface NameLabel {
 
 /**
  * The other players on the Hero's Map, drawn as Ghosts: each frame it writes
- * the nearest of them into the engine's Ghost table and returns their
- * nameplates. Players who leave the room leave the table at once.
+ * the nearest of them into the engine's Ghost table, with their look (the
+ * engine draws them in it when it has room, see engine/runtime/ghost.c), and
+ * returns their nameplates. Players who leave the room leave the table at once.
  */
 export class Ghosts {
   private slots: (PlayerId | null)[] = [];
@@ -155,8 +158,12 @@ export class Ghosts {
       const time = t && t.anim === at.anim ? (t.time + at.step) % 0x40000000 : 0;
       this.time.set(id, { anim: at.anim, time });
       writePose(table, word + 1, { ...at, time });
-      const plate = word + 1 + POSE_WORDS;
-      const name = players.get(id)?.look?.name;
+      const look = players.get(id)?.look;
+      // All zero while not known: the engine draws the Hero's look then.
+      for (let i = 0; i < APPEARANCE_SIZE; i++)
+        table.setUint8(word * 4 + LOOK_BYTE + i, look?.appearance[i] ?? 0);
+      const plate = word + PLATE_WORD;
+      const name = look?.name;
       if (name && table.getInt32(plate * 4, true))
         labels.push({
           x: table.getInt32((plate + 1) * 4, true),

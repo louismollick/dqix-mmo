@@ -39,12 +39,17 @@ main 02072e94 part_name
 ov017 0218f5a4 model_check
 # The party on the field, once a frame: after Reload transmog.ini or
 # Mods > Transmog, transmog.c makes the party's models again at its end
-# (the check above, forced), so a new look shows at once.
+# (the check above, forced), so a new look shows at once. ghost.c builds
+# the Ghosts' looks there too.
 ov017 0218e8c8 party_frame
 # The field, once a frame: func_ov017_02196398(field). canvass.c makes the
 # Hero's guest card there and checks in the cards of other players.
 ov017 02196398 field_frame
 # One party member drawn on the field, body and parts:
 # func_ov017_0218eafc(field, object index). ghost.c draws the Ghosts there,
-# each as the Hero with its pose swapped in, before the Hero itself.
+# each in its own look or as the Hero, posed, before the Hero itself.
 ov017 0218eafc party_draw
+# One step of a character model's build: func_ov017_021b2fac(job), the job
+# naming the character by its index (+8). ghost.c puts a Ghost's character
+# into the game's tables for the time of its own steps.
+ov017 021b2fac model_job

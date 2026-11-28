@@ -62,15 +62,23 @@ describe("pickSlots", () => {
 });
 
 describe("Ghosts", () => {
-  const player = (id: string, state: GhostState | null, name = id): RoomPlayer => ({
+  const player = (
+    id: string,
+    state: GhostState | null,
+    name = id,
+    appearance = new Array(28).fill(0),
+  ): RoomPlayer => ({
     id,
-    look: { name, vocation: 0, level: 1, appearance: new Array(28).fill(0) },
+    look: { name, vocation: 0, level: 1, appearance },
     state,
     card: null,
   });
-  /** Slot words: on, x, y, z, facing, pkg, anim, time, step, plate on, x, y. */
+  const SLOT = GHOST_TABLE_SIZE / GHOST_MAX;
+  /** Slot words: on, x, y, z, facing, pkg, anim, time, step, plate on, x, y (then own and the look). */
   const slot = (t: DataView, i: number) =>
-    Array.from({ length: 12 }, (_, w) => t.getInt32((i * 12 + w) * 4, true));
+    Array.from({ length: 12 }, (_, w) => t.getInt32(i * SLOT + w * 4, true));
+  const lookOf = (t: DataView, i: number) =>
+    Array.from({ length: 28 }, (_, b) => t.getUint8(i * SLOT + 52 + b));
   const room = (...ps: RoomPlayer[]) => new Map(ps.map((p) => [p.id, p]));
 
   test("fills the table with everyone else, animates them, and drops who leaves", () => {
@@ -86,6 +94,17 @@ describe("Ghosts", () => {
 
     g.tick(table, room(player("me", at(0, 0))), "me", at(0, 0), 32);
     expect(slot(table, 0)[0]).toBe(0);
+  });
+
+  test("writes each Ghost's look, and zeros while it isn't known", () => {
+    const table = new DataView(new ArrayBuffer(GHOST_TABLE_SIZE));
+    const g = new Ghosts();
+    const look = Array.from({ length: 28 }, (_, i) => i + 1);
+    g.tick(table, room(player("b", at(0, 4096), "b", look)), null, at(0, 0), 0);
+    expect(lookOf(table, 0)).toEqual(look);
+
+    g.tick(table, room({ id: "b", look: null, state: at(0, 4096), card: null }), null, at(0, 0), 16);
+    expect(lookOf(table, 0)).toEqual(new Array(28).fill(0));
   });
 
   test("draws the nearest, and names the ones the engine placed on screen", () => {

@@ -2,28 +2,56 @@
  * Two players in the Quester's Rest see each other as Ghosts, end to end: two
  * browser profiles, the real web app and the local server. B walks (keyboard,
  * as a player would), and A's Ghost table follows B's Hero to where it stops,
- * with B's nameplate over it.
+ * with B's nameplate over it, drawn in B's own look (and B sees A in A's).
  *
- * Needs your ROM and two saves standing in the Quester's Rest lobby (never
- * committed). Each profile builds the game from the ROM first
- * (scripts/build-toolchain-bundle.sh once). With `bun run dev`:
+ * Needs your ROM and two saves of Heroes that look different, standing in the
+ * Quester's Rest lobby (never committed; e.g. the canvass test's
+ * qr-adenine.sav and qr-bobbo.sav). Each plays with a party of 1 (the script
+ * edits a copy), so the field has room for Ghosts' own looks. Each profile
+ * builds the game from the ROM first (scripts/build-toolchain-bundle.sh once).
+ * With `bun run dev`:
  *
  *   bun e2e/ghosts.ts <rom.nds> <a.sav> <b.sav>
  *
  * Screenshots: e2e/ghosts-a.png and e2e/ghosts-b.png (each sees the other).
  */
+import { readFileSync } from "node:fs";
 import { chromium, type Page } from "playwright-core";
 import { openPlayer, sleep } from "./player";
 
 const [rom, saveA, saveB] = process.argv.slice(2);
 if (!rom || !saveA || !saveB) throw new Error("usage: bun e2e/ghosts.ts <rom.nds> <a.sav> <b.sav>");
 
+/** A copy of a save with a party of 1 (both slots; layout and checksums as FabLrc/dq9-rust's docs/re/save.md). */
+function partyOf1(file: string): Uint8Array {
+  const d = new Uint8Array(readFileSync(file));
+  const v = new DataView(d.buffer);
+  const crc = (a: number, b: number) => {
+    let c = ~0;
+    for (let i = a; i < b; i++) {
+      c ^= d[i] ?? 0;
+      for (let k = 0; k < 8; k++) c = c & 1 ? (c >>> 1) ^ 0xedb88320 : c >>> 1;
+    }
+    return ~c >>> 0;
+  };
+  for (const o of [0, 0x8000]) {
+    d[o + 7577] = 1;
+    for (const [at, a, b] of [
+      [16, 20, 36],
+      [36, 40, 132],
+      [132, 136, 28644],
+    ] as const)
+      v.setUint32(o + at, crc(o + a, o + b), true);
+  }
+  return d;
+}
+
 type Pose = { x: number; y: number; z: number; facing: number; anim: number };
 type Probe = {
   map: number | null;
-  hero: (Pose & { free: number }) | null;
+  hero: (Pose & { free: number; look: number[] }) | null;
   /** The Ghost slots that are on, read back from the engine's table. */
-  ghosts: Array<Pose & { plate: [number, number, number] }>;
+  ghosts: Array<Pose & { plate: [number, number, number]; own: number; look: number[] }>;
 };
 
 /** Reads the Hero and the Ghost table straight from the engine (layout: engine/runtime/ghost.h). */
@@ -43,18 +71,26 @@ const probe = (page: Page) =>
       facing: w[i + 3] ?? 0,
       anim: w[i + 5] ?? 0,
     });
-    const h = m._dqix_hero() ? words(m._dqix_hero(), 10) : null;
-    const t = words(m._dqix_ghosts(), 8 * 12);
+    const bytes = (at: number, n: number) => [...m.HEAPU8.subarray(at, at + n)];
+    const hero = m._dqix_hero();
+    const h = hero ? words(hero, 10) : null;
+    const t = words(m._dqix_ghosts(), 8 * 20);
     const ghosts = [];
     for (let s = 0; s < 8; s++) {
-      const w = t.slice(s * 12, s * 12 + 12);
+      const w = t.slice(s * 20, s * 20 + 20);
       if (w[0])
         ghosts.push({
           ...pose(w, 1),
           plate: [w[9] ?? 0, w[10] ?? 0, w[11] ?? 0] as [number, number, number],
+          own: w[12] ?? 0,
+          look: bytes(m._dqix_ghosts() + s * 80 + 52, 28),
         });
     }
-    return { map: d.room.current.map, hero: h && { ...pose(h, 2), free: h[1] ?? 0 }, ghosts };
+    return {
+      map: d.room.current.map,
+      hero: h && { ...pose(h, 2), free: h[1] ?? 0, look: bytes(hero + 40, 28) },
+      ghosts,
+    };
   });
 
 const UNIT = 4096;
@@ -68,8 +104,8 @@ function check(ok: boolean, what: string) {
 
 const browser = await chromium.launch({ channel: "chrome", headless: true });
 try {
-  const a = await openPlayer(browser, "A", rom, saveA);
-  const b = await openPlayer(browser, "B", rom, saveB);
+  const a = await openPlayer(browser, "A", rom, partyOf1(saveA));
+  const b = await openPlayer(browser, "B", rom, partyOf1(saveB));
 
   // Both in the field, each with the other's Ghost on.
   const start = Date.now();
@@ -102,7 +138,7 @@ try {
     }
     await b.keyboard.up(key);
   }
-  await sleep(1500); // B stops; A's Ghost catches up (5 Hz updates, then a glide)
+  await sleep(3000); // B stops; A's Ghost catches up (5 Hz updates, then a glide), its look is built
   const [pa, pb] = [await probe(a), await probe(b)];
   console.log(`B's Ghost on A while B walked: ${track.join(" -> ")}`);
   console.log(`B's Hero: ${fmt(before?.hero)} -> ${fmt(pb?.hero)}`);
@@ -120,6 +156,11 @@ try {
     !!pa?.hero && !!pb?.ghosts[0] && dist(pa.hero, pb.ghosts[0]) < 0.1,
     "B draws A's Ghost where A's Hero is",
   );
+  const same = (x: number[] | undefined, y: number[] | undefined) => !!x && !!y && x.join() === y.join();
+  check(!same(pa?.hero?.look, pb?.hero?.look), "A's and B's Heroes look different");
+  check(same(bGhost?.look, bHero?.look), "A's Ghost of B carries B's look");
+  check(bGhost?.own === 1, "A draws B's Ghost in B's own look");
+  check(pb?.ghosts[0]?.own === 1, "B draws A's Ghost in A's own look");
   await a.screenshot({ path: "e2e/ghosts-a.png" });
   await b.screenshot({ path: "e2e/ghosts-b.png" });
 
