@@ -106,6 +106,11 @@ function Flow({ token }: { token: () => Promise<string | null> }) {
           save={step.save}
           build={step.build}
           token={token}
+          onExit={() => {
+            // Back to the game, with the save the Visit wrote (and without ?visit=).
+            history.replaceState(null, "", location.pathname);
+            load();
+          }}
         />
       ) : (
         <div className="center">

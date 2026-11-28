@@ -16,15 +16,19 @@
  *   --delay N        fix the input delay
  *   --native FILE    compare every fingerprint with a reference run's
  *                    ("hash <console> <frame> <hex>" lines, DQIX_HASHLOG)
+ *   --end            then press End Visit on the Host's page: every Guest
+ *                    goes home and every player saves, by themselves
  *
  * Passes when every page's bots are done (everyone arrived in the Host's
  * world, each console sees the whole party), every PC agrees on every
- * fingerprint, and the Visit then keeps running at the DS's pace.
+ * fingerprint, and the Visit then keeps running at the DS's pace. With
+ * --end, also when every page is home again with a new, sealed save.
  */
 import { execSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { parseArgs } from "node:util";
 import { type Browser, chromium, type Page } from "playwright-core";
+import { crc32 } from "../src/visit/save";
 
 const { values: opt, positionals } = parseArgs({
   allowPositionals: true,
@@ -33,6 +37,7 @@ const { values: opt, positionals } = parseArgs({
     fast: { type: "boolean", default: false },
     delay: { type: "string" },
     native: { type: "string" },
+    end: { type: "boolean", default: false },
   },
 });
 const [rom, ...saves] = positionals;
@@ -206,6 +211,7 @@ try {
             `peak ${(peak / 2 ** 30).toFixed(2)} GB for all profiles`,
         );
         if (opt.native) compareNative(opt.native, all[0]?.fingerprints ?? []);
+        if (opt.end) await end(players);
         break;
       }
     }
@@ -213,6 +219,62 @@ try {
   }
 } finally {
   await browser.close();
+}
+
+/** Presses End Visit on the Host's page and waits for every player to be home with a new save. */
+async function end(players: { name: string; page: Page }[]) {
+  const host = players[0]?.page;
+  if (!host) return;
+  const t = Date.now();
+  await host.getByRole("button", { name: "End Visit" }).click();
+  for (;;) {
+    await new Promise((r) => setTimeout(r, 2000));
+    const s = (Date.now() - t) / 1000;
+    const state = await Promise.all(
+      players.map(({ page }) =>
+        page.evaluate(() => {
+          const v = (
+            window as unknown as {
+              __visit?: {
+                runner: { stats: { frame: number; homeAt: number | null; bots: { phase: number }[] } };
+              };
+            }
+          ).__visit;
+          return {
+            frame: v?.runner.stats.frame ?? 0,
+            home: v?.runner.stats.homeAt != null,
+            phases: v?.runner.stats.bots.map((b) => b.phase).join("") ?? "",
+            screen: document.querySelector(".loading")?.textContent ?? null,
+          };
+        }),
+      ),
+    );
+    console.log(
+      `end ${s.toFixed(0)}s  ${state.map((x, k) => `${players[k]?.name} f${x.frame} [${x.phases}]`).join("  ")}  "${state[0]?.screen ?? ""}"`,
+    );
+    if (state.every((x) => x.home)) break;
+    if (s > 600) throw new Error("the Visit never ended");
+  }
+  await new Promise((r) => setTimeout(r, 5000)); // onEnded, after the grace
+  for (const [k, { name, page }] of players.entries()) {
+    const kept = new Uint8Array(
+      await page.evaluate(async () => {
+        const f = await (await (await navigator.storage.getDirectory()).getFileHandle("dqix.sav")).getFile();
+        return [...new Uint8Array(await f.arrayBuffer())];
+      }),
+    );
+    const before = new Uint8Array(readFileSync(saves[k] as string));
+    const v = new DataView(kept.buffer);
+    const ok = [0, 0x8000].some(
+      (o) => v.getUint32(o + 132, true) === crc32(kept.subarray(o + 136, o + 28644)),
+    );
+    const changed = kept.some((b, i) => b !== before[i]);
+    if (!ok || !changed) throw new Error(`${name}'s save is ${ok ? "unchanged" : "not sealed"}`);
+    console.log(`  ${name}: saved (party ${kept[7577]} as before: ${kept[7577] === before[7577]})`);
+  }
+  console.log(
+    `OK: the Visit ended; everyone home and saved ${((Date.now() - t) / 1000 - 5).toFixed(0)} s after End Visit`,
+  );
 }
 
 /** Checks every fingerprint this run made against a reference run's. */

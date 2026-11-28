@@ -16,12 +16,17 @@
  *     from saves moved to the Quester's Rest, the Hero alone (save.ts). It needs no network,
  *     so everything runs as fast as this PC goes until every console's bot
  *     is done (onBots), then at the DS's pace.
+ *   - Ending (end()): this player's console asks its bot to end the Visit
+ *     with a spare input bit. Every PC sees that bit in its inputs and asks
+ *     its own console too, so every Guest goes home through Pavo and every
+ *     player, the Host included, saves there. Once every console is home
+ *     (and this PC has sent what the others need), onEnded.
  */
 import type { GameBuild } from "../game/build";
 import { trackKeys } from "../game/input";
 import type { Screens } from "../ui/screens";
-import { AIR_BYTES, Air, airLayout } from "./air";
-import { allDone, type BotStatus, botStart } from "./bot";
+import { AIR_BYTES, Air, airLayout, INPUT_END } from "./air";
+import { allDone, allHome, BotPhase, type BotStatus, botStart, LEAVE_BIT } from "./bot";
 import { CONTROL, type ConsoleOut, type ConsoleStart, RAM_BYTES, SCREEN_BYTES } from "./console-worker";
 import { fromBase64, type VisitRoomClient, type VisitStart } from "./room";
 import { forVisit, withParty } from "./save";
@@ -33,6 +38,8 @@ const BATCH = 600; // frames of buttons per message at most (VISIT_LIMITS.inputB
 // At most one message of buttons per this many ms (the room allows 150 a second).
 // At 60 fps that is every frame; uncapped, several frames go together.
 const SEND_EVERY_MS = 8;
+/** After every console is home, how long this PC keeps running before closing. */
+const ENDED_GRACE_MS = 3000;
 
 export interface VisitOptions {
   start: VisitStart;
@@ -51,6 +58,8 @@ export interface VisitOptions {
   onSave: (save: Uint8Array<ArrayBuffer>) => void;
   /** Every console's bot, whenever one changes. */
   onBots: (bots: readonly BotStatus[]) => void;
+  /** The Visit ended (end()) and every save is written: it can be closed. */
+  onEnded: () => void;
   onLog: (k: number, line: string) => void;
   onError: (message: string) => void;
 }
@@ -65,6 +74,9 @@ export interface VisitStats {
   bots: BotStatus[];
   /** performance.now() when every bot was done (the Visit started), or null. */
   readyAt: number | null;
+  /** performance.now() when this PC asked to end the Visit, and when every console was home, or null. */
+  endingAt: number | null;
+  homeAt: number | null;
 }
 
 export class VisitRunner {
@@ -74,6 +86,8 @@ export class VisitRunner {
     fingerprints: [],
     bots: [],
     readyAt: null,
+    endingAt: null,
+    homeAt: null,
   };
   private readonly workers: Worker[] = [];
   private readonly airBuffer = new SharedArrayBuffer(AIR_BYTES);
@@ -88,6 +102,7 @@ export class VisitRunner {
   private lastSend = 0;
   private sendTimer: ReturnType<typeof setTimeout> | null = null;
   private drawn = 0;
+  private endedOnce = false;
   private raf = 0;
   private readonly keys = trackKeys();
 
@@ -172,6 +187,10 @@ export class VisitRunner {
         this.stats.bots = this.stats.bots.map((b, i) => (i === k ? { phase, party, tries, frame } : b));
         this.o.onBots(this.stats.bots);
         if (allDone(this.stats.bots)) this.ready();
+        if (allHome(this.stats.bots) && this.stats.homeAt === null) {
+          this.stats.homeAt = performance.now();
+          setTimeout(() => this.ended(), ENDED_GRACE_MS); // the others may still need this PC's last buttons
+        }
         return;
       }
       case "exit":
@@ -179,14 +198,35 @@ export class VisitRunner {
     }
   }
 
-  /** The Visit has started: this player's console keeps the DS's pace from now on. */
+  /** The Visit has started: this player's console keeps the DS's pace (until it ends). */
   private ready() {
     this.stats.readyAt ??= performance.now();
     Atomics.store(this.control, CONTROL.paced, 1);
   }
 
+  /** This player's console has ended the Visit: home, its save written. */
+  get home(): boolean {
+    return this.stats.bots[this.o.start.you]?.phase === BotPhase.home;
+  }
+
+  /** The Visit is over for this player (once): onEnded. Also when another PC closed first, once this one is home. */
+  ended() {
+    if (this.endedOnce) return;
+    this.endedOnce = true;
+    this.o.onEnded();
+  }
+
+  /** Ends the Visit for everyone (only once it has started). */
+  end() {
+    if (this.stats.endingAt !== null) return;
+    this.stats.endingAt = performance.now();
+    Atomics.store(this.control, CONTROL.leave, 1);
+    Atomics.store(this.control, CONTROL.paced, 0); // the bots play it out behind the screen, as fast as they go
+  }
+
   /** Buttons from another PC, for its console k. */
   private received(k: number, first: number, v: number[]) {
+    if (v.some((x) => x !== INPUT_END && x & LEAVE_BIT)) this.end(); // someone ended the Visit
     const q = this.pending.get(k) ?? [];
     q.push({ first, v });
     this.pending.set(k, q);
@@ -255,8 +295,8 @@ export class VisitRunner {
       this.drawn = frame;
       this.o.screens.draw(new Uint32Array(this.screenBuffer, 4, 256 * 384));
     }
-    // Behind the loading screen the bot has the buttons: the player's wait.
-    const playing = this.stats.readyAt !== null;
+    // Behind the loading screen (starting or ending) the bot has the buttons: the player waits.
+    const playing = this.stats.readyAt !== null && this.stats.endingAt === null;
     const touch = playing ? this.o.screens.touch : null;
     Atomics.store(this.control, CONTROL.keys, playing ? this.keys.keys() : 0);
     Atomics.store(this.control, CONTROL.touch, touch ? 1 : 0);

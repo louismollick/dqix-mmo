@@ -14,7 +14,10 @@ export const BotPhase = {
   waiting: 4,
   /** Everyone is here: the player has the buttons. */
   done: 5,
+  /** Ending: going home (a Guest) or waiting for the Guests to go (the Host), then saving. */
   leaving: 6,
+  /** Ended: back in its own world, saved. */
+  home: 7,
 } as const;
 export type BotPhase = (typeof BotPhase)[keyof typeof BotPhase];
 
@@ -33,6 +36,12 @@ export const botStart = (): BotStatus => ({ phase: BotPhase.title, party: 0, tri
 /** Every console's bot has finished: the Visit is ready to play. */
 export const allDone = (bots: readonly BotStatus[]) => bots.every((b) => b.phase === BotPhase.done);
 
+/** Every console is home and saved: the Visit can close. */
+export const allHome = (bots: readonly BotStatus[]) => bots.every((b) => b.phase === BotPhase.home);
+
+/** The input bit that ends a Visit (VISIT_LEAVE_BIT in visit_bot.h). */
+export const LEAVE_BIT = 1 << 30;
+
 /**
  * The loading screen's line while the Visit starts, or null once it's ready.
  * `you` is this PC's console; the others are named.
@@ -50,4 +59,13 @@ export function startingText(
   return (bots[you]?.phase ?? 0) < BotPhase.waiting
     ? "Starting Visit: arriving"
     : "Starting Visit: almost there";
+}
+
+/** The screen's line while the Visit ends. */
+export function endingText(names: readonly string[], bots: readonly BotStatus[], you: number): string {
+  const late = bots.flatMap((b, k) =>
+    b.phase !== BotPhase.home && k !== you ? [names[k] ?? `Player ${k + 1}`] : [],
+  );
+  if ((bots[you]?.phase ?? 0) !== BotPhase.home) return "Ending Visit: saving";
+  return late.length ? `Ending Visit: waiting for ${late.join(", ")}` : "Visit over";
 }

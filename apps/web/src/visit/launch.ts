@@ -7,6 +7,9 @@
  * Every member calls it with the same code; the Host with `host: true` and
  * `players` (the Party's size), so the Visit starts by itself once they are
  * all in. The dev URL (?visit=CODE&host=1...) still works.
+ *
+ * endVisit() ends the Visit for everyone: each Guest goes home and every
+ * player saves, behind the same screen; then the app goes back to the game.
  */
 import type { VisitCode } from "@dqix-mmo/protocol/visit";
 import { DS_FPS } from "./runner";
@@ -43,4 +46,19 @@ export function startVisit(r: VisitRequest): void {
 export function onVisitRequest(fn: Listener): () => void {
   listeners.add(fn);
   return () => listeners.delete(fn);
+}
+
+let active: (() => void) | null = null;
+
+/** Ends the Visit this page is in, for everyone (once it has started; otherwise nothing). */
+export function endVisit(): void {
+  active?.();
+}
+
+/** VisitView: the running Visit's end, or null. */
+export function setActiveVisit(end: (() => void) | null): () => void {
+  active = end;
+  return () => {
+    if (active === end) active = null;
+  };
 }

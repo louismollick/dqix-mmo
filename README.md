@@ -50,11 +50,22 @@ They expect `bun run dev` on the default ports; with the site elsewhere, set
 `APP=http://localhost:5180/` (and start Vite with `DQIX_API` pointing at
 `wrangler dev`).
 
-Visits (co-op in one player's world, ADR 0004) start from the URL for now:
-the Host opens `/?visit=CODE&host=1&name=Ann`, friends open `/?visit=CODE`,
-and the Host presses Start once everyone is listed. Each needs a save. The
-end-to-end test runs one between two browser profiles: see
-`apps/web/e2e/visit.ts`.
+Visits (co-op in one player's world, ADR 0004) start from the app with
+`startVisit()` (`apps/web/src/visit/launch.ts`), or from the URL: the Host
+opens `/?visit=CODE&host=1&name=Ann&players=2`, friends open
+`/?visit=CODE&name=Bobbo`. Nobody presses anything in the game: the Visit
+bot (`engine/runtime/visit_bot.c`) in every console walks each Hero to Pavo
+and brings the Guests over behind a loading screen, and End Visit sends
+them home and saves everyone. Each player needs a save past the point
+where Pavo opens the Rapportal. The end-to-end test runs one between 2 to 4
+browser profiles (`apps/web/e2e/visit.ts`):
+
+```sh
+bun e2e/visit.ts rom.nds host.sav guest.sav [guest.sav ...] [--end]
+```
+
+Natively, `DQIX_SESSION=local:N DQIX_VISIT_BOT=1` runs the same bot in N
+consoles on one PC (`DQIX_BOTLOG=1` prints what it does).
 
 `scripts/build-engine-web.sh rom.nds` builds the same engine natively with
 emsdk (into `engine/build/web/`, gitignored), for debugging the engine

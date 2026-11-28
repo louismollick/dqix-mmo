@@ -15,7 +15,7 @@
  * it can until the page sets CONTROL.paced.
  */
 import type { DqixModule } from "../engine/engine";
-import type { BotPhase } from "./bot";
+import { BotPhase } from "./bot";
 
 export interface ConsoleStart {
   k: number;
@@ -48,12 +48,15 @@ export type ConsoleOut =
   | { t: "bot"; phase: BotPhase; party: number; tries: number; frame: number }
   | { t: "exit"; frame: number; heap: number };
 
-/** Words of the control buffer (Int32Array) the page writes. `paced`: 1 to keep the DS's pace (once the Visit has started). */
-export const CONTROL = { keys: 0, touch: 1, x: 2, y: 3, sleep: 4, paced: 5, words: 8 } as const;
+/**
+ * Words of the control buffer (Int32Array) the page writes. `paced`: 1 to
+ * keep the DS's pace (once the Visit has started); `leave`: 1 to end the Visit.
+ */
+export const CONTROL = { keys: 0, touch: 1, x: 2, y: 3, sleep: 4, paced: 5, leave: 6, words: 8 } as const;
 /** The screen buffer: a frame counter (u32), then 256x384 pixels, 0x00RRGGBB. */
 export const SCREEN_BYTES = 4 + 256 * 384 * 4;
 
-type VisitModule = DqixModule & { _dqix_air_layout(out: number): void };
+type VisitModule = DqixModule & { _dqix_air_layout(out: number): void; _dqix_visit_leave(): void };
 type Create = (opts: Record<string, unknown>) => Promise<VisitModule>;
 
 const SAVE_PATH = "/dqix.sav";
@@ -76,6 +79,17 @@ worker.onmessage = async ({ data: d }: MessageEvent<ConsoleStart>) => {
   let due = 0;
   let lastSave: Uint8Array | null = d.save;
   let mod: VisitModule | null = null;
+  let leaving = false;
+
+  /** Sends the save to the page if the game wrote a new one. */
+  const checkSave = (m: VisitModule) => {
+    if (!m.FS.analyzePath(SAVE_PATH).exists) return;
+    const save = m.FS.readFile(SAVE_PATH);
+    if (sameBytes(save, lastSave)) return;
+    lastSave = save;
+    const copy = new Uint8Array(save);
+    post({ t: "save", save: copy }, [copy.buffer]);
+  };
 
   /** Each frame of the player's own console: show it, take the keys, keep the pace. */
   const ownFrame = (m: VisitModule) => {
@@ -93,13 +107,10 @@ worker.onmessage = async ({ data: d }: MessageEvent<ConsoleStart>) => {
       );
     }
     if (ram && frame % RAM_EVERY === 0) ram.set(m.HEAPU8.subarray(m._dqix_ram(), m._dqix_ram() + RAM_BYTES));
-    if (frame % SAVE_CHECK_EVERY === 0 && m.FS.analyzePath(SAVE_PATH).exists) {
-      const save = m.FS.readFile(SAVE_PATH);
-      if (!sameBytes(save, lastSave)) {
-        lastSave = save;
-        const copy = new Uint8Array(save);
-        post({ t: "save", save: copy }, [copy.buffer]);
-      }
+    if (frame % SAVE_CHECK_EVERY === 0) checkSave(m);
+    if (!leaving && control && Atomics.load(control, CONTROL.leave)) {
+      leaving = true;
+      m._dqix_visit_leave();
     }
     post({ t: "frame", frame });
     if (frameMs && control && Atomics.load(control, CONTROL.paced)) {
@@ -132,8 +143,10 @@ worker.onmessage = async ({ data: d }: MessageEvent<ConsoleStart>) => {
           if (mod) ownFrame(mod);
         }
       : undefined,
-    onVisitBot: (phase: BotPhase, party: number, tries: number, frame: number) =>
-      post({ t: "bot", phase, party, tries, frame }),
+    onVisitBot: (phase: BotPhase, party: number, tries: number, frame: number) => {
+      if (own && phase === BotPhase.home && mod) checkSave(mod); // the save the bot just made, before the page closes
+      post({ t: "bot", phase, party, tries, frame });
+    },
     print: (s: string) => post({ t: "log", line: s }),
     printErr: (s: string) => post({ t: "log", line: s }),
     onExit: () => post({ t: "exit", frame, heap: mod?.HEAPU8.length ?? 0 }),

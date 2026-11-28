@@ -3,7 +3,8 @@ import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import type { GameBuild } from "../game/build";
 import { writeFile } from "../storage";
 import { Screens } from "../ui/screens";
-import { startingText } from "./bot";
+import { endingText, startingText } from "./bot";
+import { setActiveVisit } from "./launch";
 import { VisitRoomClient } from "./room";
 import { DS_FPS, VisitRunner } from "./runner";
 
@@ -27,8 +28,9 @@ export interface VisitParams {
 
 /**
  * A Visit, full window: the lobby (who's in, the Host's Start), the loading
- * screen while the Visit bot starts it, then this player's console. Ends
- * with the reason when the room ends it.
+ * screen while the Visit bot starts it, then this player's console. End
+ * Visit (or endVisit()) sends everyone home through Pavo, saving, behind
+ * the same screen; then onExit. Ends with the reason when the room ends it.
  */
 export function VisitView(props: {
   params: VisitParams;
@@ -36,6 +38,8 @@ export function VisitView(props: {
   save: Uint8Array;
   build: GameBuild;
   token: () => Promise<string | null>;
+  /** The Visit ended and this player's save is written. */
+  onExit?: () => void;
 }) {
   const { params } = props;
   const canvas = useRef<HTMLCanvasElement>(null);
@@ -52,7 +56,9 @@ export function VisitView(props: {
     () => room.current,
   );
   const [error, setError] = useState<string | null>(null);
-  const [starting, setStarting] = useState<string | null>(null);
+  /** The loading screen's line (starting or ending the Visit), or null while playing. */
+  const [screen, setScreen] = useState<string | null>(null);
+  const [runner, setRunner] = useState<VisitRunner | null>(null);
 
   useEffect(() => {
     const el = canvas.current;
@@ -72,14 +78,17 @@ export function VisitView(props: {
         bot: params.bot,
         env: params.env,
         onSave: (save) => void writeFile("dqix.sav", save),
-        onBots: (bots) =>
-          setStarting(
-            startingText(
-              start.players.map((p) => p.name),
-              bots,
-              start.you,
-            ),
-          ),
+        onBots: (bots) => {
+          const names = start.players.map((p) => p.name);
+          const ending = runner?.stats.endingAt != null;
+          setScreen(ending ? endingText(names, bots, start.you) : startingText(names, bots, start.you));
+        },
+        onEnded: () => {
+          setScreen("Visit over");
+          room.close();
+          runner?.stop();
+          props.onExit?.();
+        },
         onLog: (k, line) => console.log(`console ${k}: ${line}`),
         onError: (message) => {
           setError(message);
@@ -87,10 +96,12 @@ export function VisitView(props: {
           runner?.stop();
         },
       });
-      if (params.bot) setStarting("Starting Visit");
+      setRunner(runner);
+      if (params.bot) setScreen("Starting Visit");
       if (import.meta.env.DEV) Object.assign(window, { __visit: { runner, room } }); // for e2e scripts
     };
-    room.onEnd = () => runner?.stop();
+    // Another PC closing at the end is the end, once this player is home and saved.
+    room.onEnd = () => (runner?.home ? runner.ended() : runner?.stop());
     room.connect();
     return () => {
       runner?.stop();
@@ -107,6 +118,14 @@ export function VisitView(props: {
       ...(utcOffset !== undefined && { utcOffset }),
     });
   };
+  const end = () => {
+    if (!runner || runner.stats.readyAt === null) return;
+    runner.end();
+    setScreen("Ending Visit: saving");
+  };
+  useEffect(() => setActiveVisit(end), [runner]);
+  const playing = view.status === "playing" && screen === null && runner !== null && params.bot;
+
   // Host: start once everyone expected is in.
   const everyone = params.host && params.players !== undefined && view.players.length >= params.players;
   useEffect(() => {
@@ -116,8 +135,8 @@ export function VisitView(props: {
   return (
     <div className="game">
       <canvas ref={canvas} />
-      {(view.status !== "playing" || starting) && !error && (
-        <div className="loading">{view.status === "playing" ? starting : `Visit ${params.code}`}</div>
+      {(view.status !== "playing" || screen) && !error && (
+        <div className="loading">{view.status === "playing" ? screen : `Visit ${params.code}`}</div>
       )}
       <div className="who">
         <div className="dim">
@@ -138,6 +157,11 @@ export function VisitView(props: {
               Start
             </button>
           )}
+        {playing && (
+          <button type="button" onClick={end}>
+            End Visit
+          </button>
+        )}
         {(error ?? view.reason) && <p className="error">{error ?? view.reason}</p>}
       </div>
     </div>
