@@ -1,14 +1,4 @@
 #!/bin/sh
-# Refuse to commit ROMs, saves, or large files (anything built from the ROM is
-# large: generated C, wasm, extracted binaries). Enabled by `bun run setup`.
-bad=0
-for f in $(git diff --cached --name-only --diff-filter=AM); do
-  case "$f" in
-    *.nds|*.sav|*.NDS|*.SAV) echo "pre-commit: refusing ROM/save file: $f"; bad=1 ;;
-  esac
-  if [ -f "$f" ]; then
-    size=$(wc -c < "$f")
-    if [ "$size" -gt 2000000 ]; then echo "pre-commit: refusing large file (${size} bytes, maybe ROM-derived): $f"; bad=1; fi
-  fi
-done
-exit $bad
+# Refuse to commit ROMs, saves, or anything built from the ROM (the staged
+# blobs; see the script). Enabled by `bun run setup`.
+exec "$(git rev-parse --show-toplevel)/scripts/check-no-game-files.sh"
