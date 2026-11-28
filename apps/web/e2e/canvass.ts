@@ -3,7 +3,8 @@
  * two browser profiles, the real web app and the local server.
  *
  * Needs your ROM and two saves standing in the Quester's Rest lobby with
- * different player IDs (never committed). With `bun run dev` running:
+ * different player IDs (never committed). Each profile builds the game from
+ * the ROM first (scripts/build-toolchain-bundle.sh once). With `bun run dev`:
  *
  *   bun e2e/canvass.ts <rom.nds> <a.sav> <b.sav>
  */
@@ -66,7 +67,7 @@ try {
       `${((Date.now() - start) / 1000).toFixed(0)}s  A ${JSON.stringify(pa)}  B ${JSON.stringify(pb)}`,
     );
     if (pa && pb && pa.guests >= 1 && pb.guests >= 1) break;
-    if (Date.now() - start > 180_000) throw new Error("timed out");
+    if (Date.now() - start > 360_000) throw new Error("timed out");
     await new Promise((r) => setTimeout(r, 5000));
   }
   await a.screenshot({ path: "e2e/canvass-a.png" });
