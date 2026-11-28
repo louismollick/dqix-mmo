@@ -45,8 +45,8 @@ export const APPEARANCE_SIZE = 28;
 /**
  * What a Hero looks like and the nameplate. `appearance` is the game's own
  * 28 bytes (the look's part ids, colours and build) copied from the sender's
- * game; the receiver's game will build a model from it (not yet: every Ghost
- * wears the receiver's own Hero's look for now).
+ * game; the receiver's game checks it and builds the Ghost's model from it
+ * when it has room (engine/runtime/ghost.c), else draws its own Hero's look.
  */
 export const HeroLook = z.object({
   name: z.string().min(1).max(16),
