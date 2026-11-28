@@ -99,8 +99,9 @@ export function pickSlots(
   return slots;
 }
 
-/** A nameplate: a Ghost's name at a point of the top screen (DS pixels). */
+/** A nameplate: a Ghost's name at a point of the top screen (DS pixels), and whose it is. */
 export interface NameLabel {
+  id: PlayerId;
   x: number;
   y: number;
   name: string;
@@ -159,6 +160,7 @@ export class Ghosts {
       const name = players.get(id)?.look?.name;
       if (name && table.getInt32(plate * 4, true))
         labels.push({
+          id,
           x: table.getInt32((plate + 1) * 4, true),
           y: table.getInt32((plate + 2) * 4, true),
           name,

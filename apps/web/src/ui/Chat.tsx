@@ -1,15 +1,31 @@
+import type { PlayerId } from "@dqix-mmo/protocol";
 import { useEffect, useRef, useState } from "react";
 import type { ChatLine } from "../net/map-room";
+import { type ChatSend, parseChat } from "./chat-input";
 
-/** Map chat. Enter focuses the box when the game has focus; Escape gives it back. */
+/** A player picked to whisper to (a Hero card's Whisper); `n` changes on every pick. */
+export interface WhisperTo {
+  id: PlayerId;
+  name: string;
+  n: number;
+}
+
+/**
+ * The chat box: Map chat, Party chat (`/p`) and whispers (`/w Name`), in one
+ * list. Enter focuses the box when the game has focus; Escape gives it back.
+ */
 export function Chat({
   lines,
+  you,
   canSend,
   onSend,
+  whisperTo,
 }: {
   lines: readonly ChatLine[];
+  you: PlayerId | null;
   canSend: boolean;
-  onSend: (text: string) => void;
+  onSend: (send: ChatSend) => void;
+  whisperTo: WhisperTo | null;
 }) {
   const [text, setText] = useState("");
   const input = useRef<HTMLInputElement>(null);
@@ -30,32 +46,58 @@ export function Chat({
     return () => removeEventListener("keydown", onKey);
   }, []);
 
+  useEffect(() => {
+    if (!whisperTo) return;
+    setText(`/w ${whisperTo.name} `);
+    input.current?.focus();
+  }, [whisperTo]);
+
   return (
     <div className="chat">
       <ol ref={list}>
-        {lines.map((l) => (
-          <li key={`${l.at}-${l.id}`}>
-            <span className="name">{l.name}</span>
-            {l.text}
+        {lines.map((l, i) => (
+          <li key={i} className={l.scope}>
+            <Line l={l} you={you} />
           </li>
         ))}
       </ol>
       <input
         ref={input}
         value={text}
-        maxLength={200}
-        placeholder={canSend ? "T to chat" : "offline"}
+        maxLength={220}
+        placeholder={canSend ? "T to chat, /p Party, /w Name whisper" : "offline"}
         disabled={!canSend}
         onChange={(e) => setText(e.target.value)}
         onKeyDown={(e) => {
           if (e.key === "Escape") input.current?.blur();
           if (e.key !== "Enter") return;
-          const t = text.trim();
-          if (t) onSend(t);
+          const send = parseChat(text, whisperTo);
+          if (send) onSend(send);
           setText("");
           input.current?.blur();
         }}
       />
     </div>
   );
+}
+
+function Line({ l, you }: { l: ChatLine; you: PlayerId | null }) {
+  switch (l.scope) {
+    case "notice":
+      return <>{l.text}</>;
+    case "whisper":
+      return (
+        <>
+          <span className="name">{l.id === you ? `to ${l.to?.name ?? "?"}` : `from ${l.name}`}</span>
+          {l.text}
+        </>
+      );
+    default:
+      return (
+        <>
+          <span className="name">{l.name}</span>
+          {l.text}
+        </>
+      );
+  }
 }

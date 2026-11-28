@@ -8,14 +8,22 @@ import {
   parseServerMessage,
   type RoomPlayer,
 } from "@dqix-mmo/protocol";
+import { roomUrl } from "./url";
 
 /** Close codes from apps/server/src/map-room.ts. */
 const CLOSE_FULL = 4002;
 const CLOSE_REPLACED = 4003;
 
+/**
+ * A line in the chat box: Map chat (from this room), Party chat, a whisper
+ * or a notice (from the Social room, net/social.ts). `id` is who said it;
+ * a whisper's `to` is who it went to.
+ */
 export interface ChatLine {
-  id: PlayerId;
+  scope: "map" | "party" | "whisper" | "notice";
+  id: PlayerId | null;
   name: string;
+  to?: { id: PlayerId; name: string } | null;
   text: string;
   at: number;
 }
@@ -124,11 +132,7 @@ export class MapRoomClient {
     this.update({ status: "connecting" });
     const token = await this.token();
     if (map !== this.view.map || channel !== this.view.channel) return; // moved on meanwhile
-    const url = new URL(mapRoomPath(map), location.href);
-    url.protocol = url.protocol === "https:" ? "wss:" : "ws:";
-    url.searchParams.set("channel", String(channel));
-    if (token) url.searchParams.set("token", token);
-
+    const url = roomUrl(mapRoomPath(map), token, { channel: String(channel) });
     const ws = new WebSocket(url);
     this.ws = ws;
     ws.onopen = () => {
@@ -193,8 +197,10 @@ export class MapRoomClient {
         );
         return this.update({ players });
       }
-      case "chat":
-        return this.update({ chat: [...this.view.chat, msg].slice(-CHAT_KEEP) });
+      case "chat": {
+        const line: ChatLine = { scope: "map", id: msg.id, name: msg.name, text: msg.text, at: msg.at };
+        return this.update({ chat: [...this.view.chat, line].slice(-CHAT_KEEP) });
+      }
       case "error":
         console.warn("map room:", msg.message);
     }
