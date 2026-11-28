@@ -11,13 +11,20 @@
  *     console's fingerprint to the room.
  *   - Only this player's own save is kept (onSave); the others' saves only
  *     ever live inside their hidden consoles.
+ *   - Unless the player plays it themselves (dev: `bot: false`), the Visit
+ *     bot (engine/runtime/visit_bot.c) starts the Visit in every console,
+ *     from saves moved to the Quester's Rest, the Hero alone (save.ts). It needs no network,
+ *     so everything runs as fast as this PC goes until every console's bot
+ *     is done (onBots), then at the DS's pace.
  */
 import type { GameBuild } from "../game/build";
 import { trackKeys } from "../game/input";
 import type { Screens } from "../ui/screens";
 import { AIR_BYTES, Air, airLayout } from "./air";
+import { allDone, type BotStatus, botStart } from "./bot";
 import { CONTROL, type ConsoleOut, type ConsoleStart, RAM_BYTES, SCREEN_BYTES } from "./console-worker";
 import { fromBase64, type VisitRoomClient, type VisitStart } from "./room";
+import { forVisit, withParty } from "./save";
 
 /** The DS's refresh rate. */
 export const DS_FPS = 59.8261;
@@ -37,9 +44,13 @@ export interface VisitOptions {
   screens: Screens;
   /** Frames per second for this player's console; 0 runs as fast as the lockstep allows (tests). */
   fps: number;
+  /** The Visit bot starts the Visit (false: the players do it, dev). */
+  bot: boolean;
   /** Extra environment for this player's console only (dev: DQIX_INPUT scripted presses). */
   env: Record<string, string>;
   onSave: (save: Uint8Array<ArrayBuffer>) => void;
+  /** Every console's bot, whenever one changes. */
+  onBots: (bots: readonly BotStatus[]) => void;
   onLog: (k: number, line: string) => void;
   onError: (message: string) => void;
 }
@@ -50,6 +61,10 @@ export interface VisitStats {
   inputsSent: number;
   /** Every fingerprint sent, "<console> <frame> <hex>" (DQIX_HASHLOG's format). */
   fingerprints: string[];
+  /** Every console's bot. */
+  bots: BotStatus[];
+  /** performance.now() when every bot was done (the Visit started), or null. */
+  readyAt: number | null;
 }
 
 export class VisitRunner {
@@ -57,6 +72,8 @@ export class VisitRunner {
     frame: 0,
     inputsSent: 0,
     fingerprints: [],
+    bots: [],
+    readyAt: null,
   };
   private readonly workers: Worker[] = [];
   private readonly airBuffer = new SharedArrayBuffer(AIR_BYTES);
@@ -99,12 +116,15 @@ export class VisitRunner {
     const { start, build } = this.o;
     const [rom, module] = await Promise.all([sharedCopy(this.o.rom), this.o.module]);
     const n = start.players.length;
+    this.stats.bots = start.players.map(() => botStart());
+    if (!this.o.bot) this.ready();
     for (let k = 0; k < n; k++) {
       const own = k === start.you;
       const w = new Worker(new URL("./console-worker.ts", import.meta.url), { type: "module" });
       w.onmessage = ({ data }: MessageEvent<ConsoleOut>) => this.fromConsole(k, data);
       w.onerror = (e) => this.o.onError(`Console ${k + 1} stopped: ${e.message}`);
-      const save = fromBase64(start.players[k]?.save ?? "");
+      const raw = fromBase64(start.players[k]?.save ?? "");
+      const save = this.o.bot ? forVisit(raw) : raw;
       w.postMessage({
         k,
         n,
@@ -120,6 +140,7 @@ export class VisitRunner {
           DQIX_RTC: String(start.rtc),
           DQIX_UTC_OFFSET: String(start.utcOffset),
           DQIX_DELAY: String(start.delay),
+          ...(this.o.bot && { DQIX_VISIT_BOT: "1" }),
           ...(own ? this.o.env : {}),
         },
         screen: own ? this.screenBuffer : null,
@@ -140,13 +161,28 @@ export class VisitRunner {
       case "frame":
         this.stats.frame = m.frame;
         return this.pump(m.frame);
-      case "save":
-        return this.o.onSave(m.save);
+      case "save": {
+        const before = fromBase64(this.o.start.players[this.o.start.you]?.save ?? "");
+        return this.o.onSave(this.o.bot ? withParty(m.save, before) : m.save);
+      }
       case "log":
         return this.o.onLog(k, m.line);
+      case "bot": {
+        const { phase, party, tries, frame } = m;
+        this.stats.bots = this.stats.bots.map((b, i) => (i === k ? { phase, party, tries, frame } : b));
+        this.o.onBots(this.stats.bots);
+        if (allDone(this.stats.bots)) this.ready();
+        return;
+      }
       case "exit":
         return this.o.onLog(k, `stopped at frame ${m.frame}`);
     }
+  }
+
+  /** The Visit has started: this player's console keeps the DS's pace from now on. */
+  private ready() {
+    this.stats.readyAt ??= performance.now();
+    Atomics.store(this.control, CONTROL.paced, 1);
   }
 
   /** Buttons from another PC, for its console k. */
@@ -219,8 +255,10 @@ export class VisitRunner {
       this.drawn = frame;
       this.o.screens.draw(new Uint32Array(this.screenBuffer, 4, 256 * 384));
     }
-    const touch = this.o.screens.touch;
-    Atomics.store(this.control, CONTROL.keys, this.keys.keys());
+    // Behind the loading screen the bot has the buttons: the player's wait.
+    const playing = this.stats.readyAt !== null;
+    const touch = playing ? this.o.screens.touch : null;
+    Atomics.store(this.control, CONTROL.keys, playing ? this.keys.keys() : 0);
     Atomics.store(this.control, CONTROL.touch, touch ? 1 : 0);
     Atomics.store(this.control, CONTROL.x, touch?.x ?? 0);
     Atomics.store(this.control, CONTROL.y, touch?.y ?? 0);

@@ -9,8 +9,13 @@
  * sleeps until the next frame is due (a Worker has no requestAnimationFrame).
  * The others are hidden and get their buttons from the network; the lockstep
  * keeps them in step with it.
+ *
+ * While the Visit bot starts the Visit (engine/runtime/visit_bot.c), every
+ * console reports its progress ("bot"), and the own console runs as fast as
+ * it can until the page sets CONTROL.paced.
  */
 import type { DqixModule } from "../engine/engine";
+import type { BotPhase } from "./bot";
 
 export interface ConsoleStart {
   k: number;
@@ -40,10 +45,11 @@ export type ConsoleOut =
   | { t: "frame"; frame: number }
   | { t: "save"; save: Uint8Array<ArrayBuffer> }
   | { t: "log"; line: string }
+  | { t: "bot"; phase: BotPhase; party: number; tries: number; frame: number }
   | { t: "exit"; frame: number; heap: number };
 
-/** Words of the control buffer (Int32Array) the page writes. */
-export const CONTROL = { keys: 0, touch: 1, x: 2, y: 3, sleep: 4, words: 8 } as const;
+/** Words of the control buffer (Int32Array) the page writes. `paced`: 1 to keep the DS's pace (once the Visit has started). */
+export const CONTROL = { keys: 0, touch: 1, x: 2, y: 3, sleep: 4, paced: 5, words: 8 } as const;
 /** The screen buffer: a frame counter (u32), then 256x384 pixels, 0x00RRGGBB. */
 export const SCREEN_BYTES = 4 + 256 * 384 * 4;
 
@@ -96,7 +102,7 @@ worker.onmessage = async ({ data: d }: MessageEvent<ConsoleStart>) => {
       }
     }
     post({ t: "frame", frame });
-    if (frameMs && control) {
+    if (frameMs && control && Atomics.load(control, CONTROL.paced)) {
       const now = performance.now();
       due = Math.max(due + frameMs, now - 4 * frameMs); // after a stall, catch up a little, not all of it
       if (due > now) Atomics.wait(control, CONTROL.sleep, 0, due - now);
@@ -126,6 +132,8 @@ worker.onmessage = async ({ data: d }: MessageEvent<ConsoleStart>) => {
           if (mod) ownFrame(mod);
         }
       : undefined,
+    onVisitBot: (phase: BotPhase, party: number, tries: number, frame: number) =>
+      post({ t: "bot", phase, party, tries, frame }),
     print: (s: string) => post({ t: "log", line: s }),
     printErr: (s: string) => post({ t: "log", line: s }),
     onExit: () => post({ t: "exit", frame, heap: mod?.HEAPU8.length ?? 0 }),

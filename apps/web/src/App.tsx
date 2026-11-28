@@ -5,6 +5,7 @@ import { persist, readBlob, readFile, writeFile } from "./storage";
 import { Building } from "./ui/Building";
 import { GameView } from "./ui/GameView";
 import { RomPicker } from "./ui/RomPicker";
+import { onVisitRequest } from "./visit/launch";
 import { type VisitParams, VisitView, visitFromUrl } from "./visit/VisitView";
 
 type Step =
@@ -54,6 +55,18 @@ function Flow({ token }: { token: () => Promise<string | null> }) {
     }
   };
 
+  // A Visit asked for from the app (visit/launch.ts): leave the game, join it.
+  useEffect(
+    () =>
+      onVisitRequest(async (params) => {
+        const rom = await readBlob("rom.nds");
+        if (!rom) return setStep({ s: "need-rom" });
+        const build = await loadGame(rom, (progress) => setStep({ s: "building", progress }));
+        setStep({ s: "visit", params, rom, save: await readFile("dqix.sav"), build });
+      }),
+    [],
+  );
+
   useEffect(() => {
     // once, even when StrictMode runs effects twice: a build is expensive
     if (started.current) return;
@@ -86,7 +99,14 @@ function Flow({ token }: { token: () => Promise<string | null> }) {
       return <GameView rom={step.rom} save={step.save} build={step.build} token={token} />;
     case "visit":
       return step.save ? (
-        <VisitView params={step.params} rom={step.rom} save={step.save} build={step.build} token={token} />
+        <VisitView
+          key={step.params.code}
+          params={step.params}
+          rom={step.rom}
+          save={step.save}
+          build={step.build}
+          token={token}
+        />
       ) : (
         <div className="center">
           <p className="error">A Visit needs your save: play and save once first.</p>

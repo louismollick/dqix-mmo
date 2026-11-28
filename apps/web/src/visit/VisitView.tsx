@@ -3,15 +3,20 @@ import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import type { GameBuild } from "../game/build";
 import { writeFile } from "../storage";
 import { Screens } from "../ui/screens";
+import { startingText } from "./bot";
 import { VisitRoomClient } from "./room";
 import { DS_FPS, VisitRunner } from "./runner";
 
-/** How this page takes part in a Visit (for now from the dev URL, see visitFromUrl). */
+/** How this page takes part in a Visit (startVisit in launch.ts, or the dev URL, see visitFromUrl). */
 export interface VisitParams {
   code: VisitCode;
   host: boolean;
   name: string;
+  /** Host: start as soon as this many players (the Host included) are in; without it, the Host presses Start. */
+  players?: number;
   fps: number;
+  /** The Visit bot starts the Visit behind a loading screen (false: the players do it, dev). */
+  bot: boolean;
   /** Host only: fixed input delay, clock and time zone instead of measured / current ones. */
   delay?: number;
   rtc?: number;
@@ -21,8 +26,9 @@ export interface VisitParams {
 }
 
 /**
- * A Visit, full window: the lobby (who's in, the Host's Start), then this
- * player's console. Ends with the reason when the room ends it.
+ * A Visit, full window: the lobby (who's in, the Host's Start), the loading
+ * screen while the Visit bot starts it, then this player's console. Ends
+ * with the reason when the room ends it.
  */
 export function VisitView(props: {
   params: VisitParams;
@@ -46,6 +52,7 @@ export function VisitView(props: {
     () => room.current,
   );
   const [error, setError] = useState<string | null>(null);
+  const [starting, setStarting] = useState<string | null>(null);
 
   useEffect(() => {
     const el = canvas.current;
@@ -62,8 +69,17 @@ export function VisitView(props: {
         module,
         screens,
         fps: params.fps,
+        bot: params.bot,
         env: params.env,
         onSave: (save) => void writeFile("dqix.sav", save),
+        onBots: (bots) =>
+          setStarting(
+            startingText(
+              start.players.map((p) => p.name),
+              bots,
+              start.you,
+            ),
+          ),
         onLog: (k, line) => console.log(`console ${k}: ${line}`),
         onError: (message) => {
           setError(message);
@@ -71,6 +87,7 @@ export function VisitView(props: {
           runner?.stop();
         },
       });
+      if (params.bot) setStarting("Starting Visit");
       if (import.meta.env.DEV) Object.assign(window, { __visit: { runner, room } }); // for e2e scripts
     };
     room.onEnd = () => runner?.stop();
@@ -90,9 +107,18 @@ export function VisitView(props: {
       ...(utcOffset !== undefined && { utcOffset }),
     });
   };
+  // Host: start once everyone expected is in.
+  const everyone = params.host && params.players !== undefined && view.players.length >= params.players;
+  useEffect(() => {
+    if (everyone && view.status === "lobby") start();
+  }, [everyone, view.status]);
+
   return (
     <div className="game">
       <canvas ref={canvas} />
+      {(view.status !== "playing" || starting) && !error && (
+        <div className="loading">{view.status === "playing" ? starting : `Visit ${params.code}`}</div>
+      )}
       <div className="who">
         <div className="dim">
           Visit {params.code} · {view.status}
@@ -104,11 +130,14 @@ export function VisitView(props: {
               {p.host && " (Host)"} <span className="dim">{p.rtt === null ? "" : `${p.rtt} ms`}</span>
             </div>
           ))}
-        {view.status === "lobby" && params.host && view.players.length >= 2 && (
-          <button type="button" onClick={start}>
-            Start
-          </button>
-        )}
+        {view.status === "lobby" &&
+          params.host &&
+          params.players === undefined &&
+          view.players.length >= 2 && (
+            <button type="button" onClick={start}>
+              Start
+            </button>
+          )}
         {(error ?? view.reason) && <p className="error">{error ?? view.reason}</p>}
       </div>
     </div>
@@ -116,9 +145,11 @@ export function VisitView(props: {
 }
 
 /**
- * A Visit from the page URL, until the Party UI exists (dev):
- * ?visit=CODE&host=1&name=Ann, and optionally fps (0: uncapped), delay, rtc,
- * utc (seconds east of UTC), and in dev DQIX_* variables for this player's console.
+ * A Visit from the page URL (dev; the Party UI calls startVisit instead):
+ * ?visit=CODE&host=1&name=Ann, and optionally players (Host: start when
+ * that many are in), fps (0: uncapped), bot=0 (no Visit bot: press
+ * through it yourself, or DQIX_INPUT), delay, rtc, utc (seconds east of
+ * UTC), and in dev DQIX_* variables for this player's console.
  */
 export function visitFromUrl(search: string): VisitParams | null {
   const q = new URLSearchParams(search);
@@ -132,11 +163,14 @@ export function visitFromUrl(search: string): VisitParams | null {
   const delay = num("delay");
   const rtc = num("rtc");
   const utcOffset = num("utc");
+  const players = num("players");
   return {
     code: code.toUpperCase(),
     host,
     name: (q.get("name") ?? (host ? "Host" : "Guest")).slice(0, 16),
     fps: num("fps") ?? DS_FPS,
+    bot: q.get("bot") !== "0",
+    ...(players !== undefined && { players }),
     ...(delay !== undefined && { delay }),
     ...(rtc !== undefined && { rtc }),
     ...(utcOffset !== undefined && { utcOffset }),
