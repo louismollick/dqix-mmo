@@ -20,29 +20,39 @@ export const LIMITS = {
 export const MapId = z.number().int().min(0).max(0xffff);
 export type MapId = z.infer<typeof MapId>;
 
-/** Where a Hero is and what it's doing, in the game's own units (fx32 world coordinates). */
+/**
+ * Where a Hero is and what it's doing, in the game's own units (engine/runtime/ghost.h).
+ * The receiver animates it itself: it advances the animation by `step` each frame.
+ */
 export const GhostState = z.object({
+  /** Position, fx32 world units (4096 = 1). */
   x: z.number().int(),
   y: z.number().int(),
   z: z.number().int(),
-  /** Facing angle, the game's 16-bit angle units. */
-  facing: z.number().int().min(0).max(0xffff),
-  /** The game's motion (animation) number: standing, walking, running... */
-  motion: z.number().int().min(0).max(0xffff),
+  /** Rotation about the vertical axis, fx32 radians (0x6488 is a full turn). */
+  facing: z.number().int(),
+  /** Animation package id (0: the field's) and the animation in it (0 stand, 1 run...). */
+  pkg: z.number().int().min(-1).max(0xff),
+  anim: z.number().int().min(-1).max(0x7f),
+  /** How far the animation moves per frame (fx32 frames). */
+  step: z.number().int().min(0).max(0x10000),
 });
 export type GhostState = z.infer<typeof GhostState>;
 
+/** Size of the game's appearance packet (parts, colours, build). */
+export const APPEARANCE_SIZE = 28;
+
 /**
- * What a Hero looks like and the nameplate. `parts` is the game's own
- * appearance data (body, hair, colours, visible equipment), copied from the
- * sender's game and fed to the receiver's model builder; it never leaves the
- * bounds the game accepts because the receiver validates it again.
+ * What a Hero looks like and the nameplate. `appearance` is the game's own
+ * 28 bytes (the look's part ids, colours and build) copied from the sender's
+ * game; the receiver's game will build a model from it (not yet: every Ghost
+ * wears the receiver's own Hero's look for now).
  */
 export const HeroLook = z.object({
   name: z.string().min(1).max(16),
   vocation: z.number().int().min(0).max(31),
   level: z.number().int().min(1).max(99),
-  parts: z.array(z.number().int().min(0).max(0xffff)).max(64),
+  appearance: z.array(z.number().int().min(0).max(0xff)).length(APPEARANCE_SIZE),
 });
 export type HeroLook = z.infer<typeof HeroLook>;
 
