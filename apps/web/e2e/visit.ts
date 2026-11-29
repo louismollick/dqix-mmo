@@ -11,7 +11,7 @@
  *
  *   bun e2e/visit.ts <rom.nds> <host.sav> <guest.sav> [<guest.sav> ...] [options]
  *
- *   --app URL        the site (default http://localhost:5173/)
+ *   --app URL        the site (default: APP, as every e2e script, else http://localhost:5173/)
  *   --fast           run uncapped after the start too, instead of at the DS's 60 fps
  *   --delay N        fix the input delay
  *   --native FILE    compare every fingerprint with a reference run's
@@ -47,12 +47,12 @@ import { appendFileSync, readFileSync } from "node:fs";
 import { parseArgs } from "node:util";
 import type { Page } from "playwright-core";
 import { crc32 } from "../src/visit/save";
-import { DEV_PARAMS, type Profiles, prepare, profiles } from "./player";
+import { APP, DEV_PARAMS, type Profiles, prepare, profiles } from "./player";
 
 const { values: opt, positionals } = parseArgs({
   allowPositionals: true,
   options: {
-    app: { type: "string", default: "http://localhost:5173/" },
+    app: { type: "string", default: APP },
     fast: { type: "boolean", default: false },
     walk: { type: "boolean", default: false },
     classic: { type: "boolean", default: false },
