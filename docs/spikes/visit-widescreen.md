@@ -137,6 +137,12 @@ NO3D for hidden consoles, and running the Visit e2e with S on by default.
 Still to test before shipping: a battle with its transition, and a capture
 during a real Visit (canvassed guests in the Host's lounge).
 
+Since then (branch feat/webgl2-widescreen, in production): a battle with its
+transition ran in a browser Visit of 2 at S=43, the Host's console in
+Enhanced from its Worker: the Host walks out of the Quester's Rest, Zooms to
+Stornway and walks into a funghoul (`e2e/visit.ts --input`); 236
+fingerprints agreed on both PCs. A capture in a real Visit is still untested.
+
 ## Changes in this branch
 
 - `engine/runtime/gpu3d.c`, `gpu3d.h`: `DQIX_WIDE_CULL` (`gpu3d_wide_cull_fixed`).
