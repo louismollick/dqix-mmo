@@ -98,12 +98,6 @@ export function layoutMode(l: Float32Array): {
   };
 }
 
-/** A NUL-terminated UTF-8 string in wasm memory. */
-export function cString(m: Pick<DqixModule, "HEAPU8">, at: number): string {
-  const end = m.HEAPU8.indexOf(0, at);
-  return new TextDecoder().decode(m.HEAPU8.subarray(at, end < 0 ? at : end));
-}
-
 export interface EngineInput {
   /** DS buttons, bits: A B SELECT START RIGHT LEFT UP DOWN R L X Y. */
   keys: number;

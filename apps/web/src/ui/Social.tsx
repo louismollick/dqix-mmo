@@ -222,7 +222,7 @@ export function Social({
 }
 
 /** The game's party: name and level, HP and MP as bars and numbers; the one choosing commands outlined. */
-function PartyCards({ party }: { party: GameParty }) {
+export function PartyCards({ party }: { party: GameParty }) {
   return party.members.map((m, i) => (
     <div key={i} className={`pc${i === party.active ? " on" : ""}`}>
       <div className="row">

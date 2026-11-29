@@ -25,8 +25,10 @@ export interface ConsoleStart {
   /** Own console only: its picture for the page (Screen), and the page's keys (Control). */
   screen: SharedArrayBuffer | null;
   control: SharedArrayBuffer | null;
-  /** Own console only: a copy of its main RAM, refreshed every RAM_EVERY frames (the MMO layer, tests). */
+  /** Own console only: a copy of its main RAM, refreshed every RAM_EVERY frames (the HUD, tests). */
   ram: SharedArrayBuffer | null;
+  /** Own console only: what the engine tells the page's HUD, each frame (hud-mirror.ts). */
+  hud: SharedArrayBuffer | null;
   /** Own console only: frames per second to pace at (0: as fast as it goes). */
   fps: number;
   /** Own console only: the page's canvas, to draw Enhanced into with WebGL2 (engine/runtime/web_gl.c). */
@@ -75,5 +77,5 @@ export const CONTROL = {
 /** The screen buffer: a frame counter (u32), then 256x384 pixels, 0x00RRGGBB. */
 export const SCREEN_BYTES = 4 + 256 * 384 * 4;
 
-export const RAM_EVERY = 30; // frames
+export const RAM_EVERY = 10; // frames (the HUD's party cards and dots: 6 times a second)
 export const RAM_BYTES = 4 << 20;

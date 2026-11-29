@@ -1,15 +1,52 @@
 import { APPEARANCE_SIZE, type GhostState, type HeroLook, type MapId } from "@dqix-mmo/protocol";
 import type { DqixModule } from "../engine/engine";
 import { readPose } from "./ghosts";
-import { ram } from "./ram";
+import { type Ram, ram } from "./ram";
 
 /** The Map the Hero is on (u16, the game's map number; 0 before a game is loaded). */
 const PLACE = 0x020fb3f0;
 
 /** The Map the local Hero is on, or null on the title screen. */
 export function readMap(m: DqixModule): MapId | null {
-  const map = ram(m).u16(PLACE);
+  return mapIn(ram(m));
+}
+
+/** The same from any main RAM (a Visit's own console's copy). */
+export function mapIn(read: Pick<Ram, "u16">): MapId | null {
+  const map = read.u16(PLACE);
   return map === 0 ? null : map;
+}
+
+/**
+ * Where the Hero and the other players' Heroes are on the Map (fx32 world
+ * units), from main RAM alone, as engine/runtime/ghost.c finds the Hero:
+ * the game's objects at GAMESTATE + 8 (0xE9 of them), the Hero's index at
+ * GAMESTATE + 0x3AC; a character's object has its character record at +0x150
+ * (its name at +0x3C) and its place at +0x44 (x) and +0x4C (z). In a Visit
+ * the other players are such characters (each player brings the Hero alone,
+ * visit/save.ts); outside one the party's followers would be too.
+ */
+export function heroesIn(read: Ram): {
+  hero: { x: number; z: number } | null;
+  others: { x: number; z: number }[];
+} {
+  const GAMESTATE = 0x020f33d8;
+  const isRam = (a: number) => a >= 0x02000000 && a < 0x023ff000; // (room after it for what is read there)
+  const heroIndex = read.u32(GAMESTATE + 0x3ac);
+  let hero: { x: number; z: number } | null = null;
+  const others: { x: number; z: number }[] = [];
+  for (let i = 0; i < 0xe9; i++) {
+    const o = read.u32(GAMESTATE + 8 + 4 * i);
+    if (!isRam(o) || !isRam(read.u32(o + 8))) continue;
+    const d = read.u32(o + 0x150);
+    if (!isRam(d)) continue;
+    const c = read.u8(d + 0x3c); // a name: its first letter printable
+    if (c < 0x20 || c > 0x7e) continue;
+    const at = { x: read.u32(o + 0x44) | 0, z: read.u32(o + 0x4c) | 0 };
+    if (i === heroIndex) hero = at;
+    else others.push(at);
+  }
+  return { hero, others };
 }
 
 /** What other players need to draw the local Hero as a Ghost. */

@@ -23,6 +23,13 @@
  *                    Visit starts at about 5000), e.g. to walk into a battle
  *   --shots F,F      screenshots of every page when the Host's console passes
  *                    these frames (e2e/visit-<name>-<frame>.png); runs until the last
+ *   --hud            the HUD on a Visit (the one-screen rule, as e2e/layout.ts):
+ *                    every console plays the Visit harness's scenario (DQIX_VISIT_TEST,
+ *                    from frame HUD_AT): the Host opens the X menu, then warps to a
+ *                    field and meets a monster; screenshots of every page in the
+ *                    Quester's Rest, the X menu and the battle (e2e/visit-<name>-<state>.png),
+ *                    each checked: the window shows the world (no DS screen in a
+ *                    corner) and the HUD's party cards (and the minimap, out of battle)
  *   --botlog DIR     each page's own console logs its bot (DQIX_BOTLOG=2)
  *                    to DIR/<name>.txt
  *   --classic        every player's display set to Classic (software)
@@ -64,6 +71,7 @@ const { values: opt, positionals } = parseArgs({
     wide: { type: "string" },
     input: { type: "string" },
     shots: { type: "string" },
+    hud: { type: "boolean", default: false },
   },
 });
 const [rom, ...saves] = positionals;
@@ -81,6 +89,25 @@ const shots = (opt.shots ?? "")
   .filter(Boolean)
   .map(Number)
   .sort((a, b) => a - b);
+/**
+ * --hud: the scenario's anchor (after every bot is done, about frame 5000)
+ * and its steps (visit_test.c; @0: the Host's console), and the screenshots.
+ */
+const HUD_AT = 7000;
+const HUD_TEST = [
+  "200:X:6@0",
+  "700:B:6@0;760:B:6@0",
+  "900:warp=20002@0",
+  ...[1050, 1110, 1170, 1230].map((f) => `${f}:A:6@0`), // (the priest's line after a warp)
+  "1320:battle@0",
+].join(";");
+const HUD_SHOTS: Record<number, { name: string; minimap: boolean }> = {
+  [HUD_AT + 100]: { name: "field", minimap: true },
+  [HUD_AT + 450]: { name: "xmenu", minimap: true },
+  [HUD_AT + 1750]: { name: "battle", minimap: false },
+};
+if (opt.hud) shots.push(...Object.keys(HUD_SHOTS).map(Number));
+shots.sort((a, b) => a - b);
 const lastShot = shots.at(-1) ?? 0;
 // Only this browser's processes, for CPU and memory: the one with our marker, and its descendants.
 const MARK = `--dqix-visit-e2e=${process.pid}`;
@@ -111,6 +138,10 @@ async function player(browser: Profiles, k: number, save: string) {
   if (opt.delay) q.set("delay", opt.delay);
   if (opt.wide && k === 0) q.set("wide", opt.wide);
   if (opt.input && k === 0) q.set("DQIX_INPUT", opt.input);
+  if (opt.hud) {
+    q.set("DQIX_VISIT_TEST", HUD_TEST);
+    q.set("DQIX_VISIT_TEST_AT", String(HUD_AT));
+  }
   if (opt.botlog) {
     q.set("DQIX_BOTLOG", "2");
     const file = `${opt.botlog}/${name}.txt`;
@@ -252,6 +283,39 @@ function usage() {
   return { cpu: ps.reduce((a, p) => a + p.cpu, 0), rss: ps.reduce((a, p) => a + p.rss, 0) };
 }
 
+/**
+ * --hud: what the page shows, as e2e/layout.ts checks it: the own console's
+ * window shows the world (layout mode 0, LAYOUT_WORLD) with no second DS
+ * screen anywhere (one screen rect at most), and the HUD's party cards (and
+ * the minimap when it should be there) are up.
+ */
+async function hudCheck(page: Page, name: string, want: { name: string; minimap: boolean }) {
+  const got = await page.evaluate(() => {
+    const v = (window as unknown as { __visit?: { runner: { stats: { layout: number[] | null } } } }).__visit;
+    const shown = (sel: string) => [...document.querySelectorAll(sel)].some((e) => !e.closest(".off"));
+    return {
+      layout: v?.runner.stats.layout ?? null,
+      cards: document.querySelectorAll(".hud-tl .pc").length,
+      cardsShown: shown(".hud-tl"),
+      minimap: shown(".minimap"),
+      heroes: (window as unknown as { __visitHud?: { others: number; hero: boolean } }).__visitHud ?? null,
+    };
+  });
+  const what = `${name} ${want.name}`;
+  const l = got.layout;
+  if (!l) throw new Error(`${what}: no layout (not Enhanced?)`);
+  const screens = [l[2] ?? 0, l[8] ?? 0].filter((w) => w > 0).length;
+  if (l[14] !== 0) throw new Error(`${what}: the window shows layout mode ${l[14]}, not the world`);
+  if (screens > 1) throw new Error(`${what}: both DS screens shown (${l.slice(0, 12).join(",")})`);
+  if (!got.cards || !got.cardsShown) throw new Error(`${what}: no party cards`);
+  if (want.minimap && !got.minimap) throw new Error(`${what}: no minimap`);
+  if (want.minimap && !got.heroes?.others) throw new Error(`${what}: no other player for the minimap's dots`);
+  console.log(
+    `ok   ${what}: the world alone, ${got.cards} party card(s)${got.minimap ? ", the minimap" : ""}` +
+      ` (the Hero ${got.heroes?.hero ? "found" : "not found"}, ${got.heroes?.others ?? 0} other player(s) for the minimap's dots)`,
+  );
+}
+
 /** Every page's fingerprints agree, as far as they all got. */
 function agree(probes: Probe[]) {
   const shared = Math.min(...probes.map((p) => p.fingerprints.length));
@@ -274,7 +338,7 @@ try {
   const readyAt = new Map<string, { s: number; frame: number }>();
   let doneFrame: number | null = null;
   for (;;) {
-    await new Promise((r) => setTimeout(r, 2000));
+    await new Promise((r) => setTimeout(r, shots.length ? 500 : 2000)); // (closer to the screenshots' frames)
     const probes = await Promise.all(players.map((p) => probe(p.page)));
     if (!startedAt) {
       if (probes.every((p) => p?.status === "playing")) {
@@ -302,8 +366,12 @@ try {
       if (doneFrame === null && opt.walk) await walk(players[1]?.page);
       doneFrame ??= Math.max(...all.map((p) => p.frame));
       while (shots.length && (all[0]?.frame ?? 0) >= (shots[0] ?? 0)) {
-        const f = shots.shift();
-        for (const { name, page } of players) await page.screenshot({ path: `e2e/visit-${name}-${f}.png` });
+        const f = shots.shift() ?? 0;
+        const state = HUD_SHOTS[f];
+        for (const { name, page } of players) {
+          await page.screenshot({ path: `e2e/visit-${name}-${state?.name ?? f}.png` });
+          if (state && name === players[0]?.name) await hudCheck(page, name, state);
+        }
       }
       const min = Math.min(...all.map((p) => p.frame));
       if (min > doneFrame + AFTER && min > lastShot) {

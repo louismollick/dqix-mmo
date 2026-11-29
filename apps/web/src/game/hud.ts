@@ -1,5 +1,5 @@
 import type { DqixModule } from "../engine/engine";
-import type { ram } from "./ram";
+import { type Ram, ram } from "./ram";
 
 /** A rect on the page, in CSS pixels or canvas pixels (said where used). */
 export interface Rect {
@@ -45,9 +45,53 @@ const FLAG = {
   scene: 128,
 } as const;
 
+/** dqix_hud's int32s (web_gl.c): flags, the Hero's mark, the one choosing commands, then up to 64 rects. */
+export const HUD_INTS = 5 + 4 * 64;
+
+/**
+ * What the HUD reads each frame, wherever the game runs: the page's own
+ * engine (engineHud), or a Visit's own console in its Worker (visit/hud-mirror.ts).
+ */
+export interface HudSource {
+  frame: number;
+  /** dqix_hud's int32s (HUD_INTS). */
+  hud: Int32Array;
+  /** Enhanced: dqix_gl_layout's floats (engine.ts layoutMode); null when the page draws the screens (Classic). */
+  layout: Float32Array | null;
+  /** Both DS screens as the game drew them, 256x384, 0x00RRGGBB (the top one's place name plate). */
+  screen: Uint32Array;
+  /** The top screen's map layer (dqix_hud_map): RGBA, 256x192. */
+  map: Uint8Array;
+  /** The two-page panel's title ("" none). */
+  title: string;
+  /** Main RAM (the party's cards, the map's scale): maybe a few frames old. */
+  ram: Pick<Ram, "u8" | "u16" | "u32">;
+}
+
+/** A NUL-terminated UTF-8 string in `bytes` from `at`. */
+export function cText(bytes: Uint8Array, at: number, end = bytes.length): string {
+  const nul = bytes.subarray(at, end).indexOf(0);
+  return new TextDecoder().decode(bytes.slice(at, nul < 0 ? end : at + nul)); // (a copy: never a shared buffer)
+}
+
+/** The HUD's source from the page's own engine, this frame. */
+export function engineHud(
+  m: DqixModule,
+  f: { frame: number; screen: Uint32Array; layout: Float32Array | null },
+): HudSource {
+  return {
+    frame: f.frame,
+    hud: new Int32Array(m.HEAPU8.buffer, m._dqix_hud(), HUD_INTS),
+    layout: f.layout,
+    screen: f.screen,
+    map: new Uint8Array(m.HEAPU8.buffer, m._dqix_hud_map(), 256 * 192 * 4),
+    title: f.layout ? cText(m.HEAPU8, m._dqix_page_title()) : "",
+    ram: ram(m),
+  };
+}
+
 /** Reads dqix_hud (valid this frame only). */
-export function readEngineHud(m: DqixModule): EngineHud {
-  const v = new Int32Array(m.HEAPU8.buffer, m._dqix_hud(), 5 + 4 * 64);
+export function readEngineHud(v: Int32Array): EngineHud {
   const i32 = (i: number) => v[i] ?? 0;
   const f = i32(0);
   const windows: Rect[] = [];
@@ -93,7 +137,7 @@ export interface PartyMember {
  * is loaded (or while the numbers make no sense: the RAM isn't the game's
  * party yet).
  */
-export function readParty(read: Pick<ReturnType<typeof ram>, "u8" | "u16">, battle = false): PartyMember[] {
+export function readParty(read: Pick<Ram, "u8" | "u16">, battle = false): PartyMember[] {
   const NAMES = 0x020fb258;
   const RECORDS = 0x020f3888;
   const name = (at: number) => {
@@ -134,7 +178,7 @@ export function readParty(read: Pick<ReturnType<typeof ram>, "u8" | "u16">, batt
  * picture shown, its descriptor at the pointer 0x020FDC5C, pixels per unit
  * at +0x38 (20.12; Modern fork's mapmarks.c). 0 when there is none.
  */
-export function mapScale(read: Pick<ReturnType<typeof ram>, "u32">): number {
+export function mapScale(read: Pick<Ram, "u32">): number {
   const at = read.u32(0x020fdc5c);
   if (at < 0x02000000 || at + 0x3c > 0x02400000) return 0;
   const k = (read.u32(at + 0x38) | 0) / 4096;

@@ -19,6 +19,7 @@
 import { type DqixModule, writeFonts, writeInput } from "../engine/engine";
 import { BotPhase } from "./bot";
 import { CONTROL, type ConsoleOut, type ConsoleStart, RAM_BYTES, RAM_EVERY } from "./console";
+import { writeHudMirror } from "./hud-mirror";
 
 type VisitModule = DqixModule & { _dqix_air_layout(out: number): void; _dqix_visit_leave(at: number): void };
 type Create = (opts: Record<string, unknown>) => Promise<VisitModule>;
@@ -49,6 +50,7 @@ worker.onmessage = async ({ data: d }: MessageEvent<ConsoleStart>) => {
   const screenFrame = d.screen ? new Uint32Array(d.screen, 0, 1) : null;
   const screen = d.screen ? new Uint32Array(d.screen, 4, 256 * 384) : null;
   const ram = d.ram ? new Uint8Array(d.ram) : null;
+  const hud = d.hud;
   const frameMs = d.fps > 0 ? 1000 / d.fps : 0;
   let frame = 0;
   let due = 0;
@@ -84,7 +86,10 @@ worker.onmessage = async ({ data: d }: MessageEvent<ConsoleStart>) => {
   const ownFrame = (m: VisitModule) => {
     const enhanced = m._dqix_gl_enhanced() === 1;
     if (control) Atomics.store(control, CONTROL.enhanced, enhanced ? 1 : 0);
-    if (screen && screenFrame && !enhanced) {
+    // Once the Visit has started (paced; not while the bot fast-forwards): the HUD's data
+    const paced = !!control && Atomics.load(control, CONTROL.paced) === 1;
+    if (screen && screenFrame && (!enhanced || (paced && frame % 30 === 0))) {
+      // (Classic: the page draws it; Enhanced: only for the HUD, the top screen's place name)
       const at = m._dqix_screen() >> 2;
       screen.set(m.HEAPU32.subarray(at, at + 256 * 384));
       Atomics.store(screenFrame, 0, frame);
@@ -103,6 +108,7 @@ worker.onmessage = async ({ data: d }: MessageEvent<ConsoleStart>) => {
       });
     }
     if (ram && frame % RAM_EVERY === 0) ram.set(m.HEAPU8.subarray(m._dqix_ram(), m._dqix_ram() + RAM_BYTES));
+    if (hud && paced) writeHudMirror(m, hud);
     if (frame % SAVE_CHECK_EVERY === 0) checkSave(m);
     const leave = control ? Atomics.load(control, CONTROL.leave) : 0;
     if (!leaving && leave) {
@@ -154,6 +160,8 @@ worker.onmessage = async ({ data: d }: MessageEvent<ConsoleStart>) => {
     onExit: () => post({ t: "exit", frame, heap: mod?.HEAPU8.length ?? 0 }),
   });
   if (own) {
+    // The page's own HUD instead of the second DS screen (web_gl.c dqix_set_hud): what is shown, never the game
+    if (hud) mod._dqix_set_hud(1);
     const out = mod._malloc(64);
     mod._dqix_air_layout(out);
     post({ t: "layout", layout: [...mod.HEAPU32.subarray(out >> 2, (out >> 2) + 13)] });
