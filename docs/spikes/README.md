@@ -13,3 +13,4 @@ machines they ran on.
 - `ghost-looks.md`: Ghosts in their own look, via the game's own character builder (up to 3).
 - `visit-ending.md`: ending a 3-4 player Visit: two wireless chip bugs, and every Guest home at once.
 - `webgl2-widescreen.md`: upstream's GPU renderer on WebGL2 and Dynamic Widescreen in the browser (`?gl=1`).
+- `visit-widescreen.md`: 16:9 during Visits: wide culling at one fixed side in lockstep, and captures (the one way drawing reaches the game).

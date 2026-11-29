@@ -191,6 +191,8 @@ export class VisitRunner {
           DQIX_UTC_OFFSET: String(start.utcOffset),
           DQIX_DELAY: String(start.delay),
           ...(this.o.bot && { DQIX_VISIT_BOT: "1" }),
+          // Spike: wide culling at one side for every console (it changes game state, so all alike)
+          ...(this.o.env.DQIX_WIDE_CULL && { DQIX_WIDE_CULL: this.o.env.DQIX_WIDE_CULL }),
           ...(own ? this.o.env : {}),
         },
         screen: own ? this.screenBuffer : null,

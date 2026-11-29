@@ -567,8 +567,8 @@ typedef struct {
     LibHandle lib;
     int (*core_main)(int, char**);
     CoreHost host;
-    char* env[24];
-    char envbuf[23][300];
+    char* env[32];
+    char envbuf[31][300];
     char* argv[8];
     char argbuf[3][300];
 #ifdef _WIN32
@@ -682,6 +682,10 @@ static int host_console(int k) {
     snprintf(h->envbuf[e++], 300, "DQIX_NOWINDOW=1");
     snprintf(h->envbuf[e++], 300, "DQIX_DELAY=%d", g_delay);
     if (getenv("DQIX_HASHLOG")) snprintf(h->envbuf[e++], 300, "DQIX_HASHLOG=1");
+    if (getenv("DQIX_WIDE_CULL")) snprintf(h->envbuf[e++], 300, "DQIX_WIDE_CULL=%.10s", getenv("DQIX_WIDE_CULL"));   /* the Visit's fixed wide side: every console alike */
+    if (getenv("DQIX_CAPLOG")) snprintf(h->envbuf[e++], 300, "DQIX_CAPLOG=1");
+    if (getenv("DQIX_CAP_SCRAMBLE")) snprintf(h->envbuf[e++], 300, "DQIX_CAP_SCRAMBLE=1");
+    if (getenv("DQIX_BOXLOG")) snprintf(h->envbuf[e++], 300, "DQIX_BOXLOG=1");
     if (getenv("DQIX_VISIT_BOT")) snprintf(h->envbuf[e++], 300, "DQIX_VISIT_BOT=%.200s", getenv("DQIX_VISIT_BOT"));
     if (getenv("DQIX_VISIT_LEAVE")) snprintf(h->envbuf[e++], 300, "DQIX_VISIT_LEAVE=%.40s", getenv("DQIX_VISIT_LEAVE"));
     if (getenv("DQIX_BOTLOG")) snprintf(h->envbuf[e++], 300, "DQIX_BOTLOG=%.20s", getenv("DQIX_BOTLOG"));

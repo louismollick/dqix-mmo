@@ -43,6 +43,7 @@ extern int g_wide_side;
 /* Widescreen: the DS's box test (the game's "is it in view?") uses the wide
  * view too: DS pixels added each side, 0 = the DS's own view. */
 extern int g_wide_cull;
+int gpu3d_wide_cull_fixed(void);                /* DQIX_WIDE_CULL: a Visit's fixed side, or -1 */
 
 /* Texture helpers for renderers. */
 int  gpu3d_tex_size(uint32_t teximg, int* w, int* h);          /* 0 if no texture (format 0) */
