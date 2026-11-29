@@ -30,10 +30,10 @@ export function GameView(props: {
   const canvas = useRef<HTMLCanvasElement>(null);
   /** Enhanced: the engine draws into #dqix-gl, `canvas` over it carries the nameplates. */
   const glCanvas = useRef<HTMLCanvasElement>(null);
-  const [display, setDisplay] = useState(loadDisplay);
-  /** The setting for the engine's next frame (without WebGL2 Enhanced stays Classic). */
-  const displayRef = useRef(display);
-  displayRef.current = display;
+  /** The display setting the engine starts with (display.ts). */
+  const [display] = useState(loadDisplay);
+  /** A switch the player asked for, for the engine's next frame (null: none). */
+  const switchTo = useRef<DisplayMode | null>(null);
   /** What the engine draws now: Classic too when Enhanced can't be (no WebGL2, the GPU dropped the page). */
   const [running, setRunning] = useState<DisplayMode>(display);
   const [room] = useState(() => new MapRoomClient(props.token));
@@ -81,7 +81,6 @@ export function GameView(props: {
     let lookKey = "";
     let canvassing: Canvassing | null = null;
     const ghosts = new Ghosts();
-    let applied = display;
     let shown = display;
     startEngine({
       canvas: gl,
@@ -98,9 +97,9 @@ export function GameView(props: {
       },
       onSave: (save) => void writeFile("dqix.sav", save),
       onFrame(f) {
-        if (displayRef.current !== applied) {
-          applied = displayRef.current;
-          f.module._dqix_set_enhanced(applied === "enhanced" ? 1 : 0);
+        if (switchTo.current) {
+          f.module._dqix_set_enhanced(switchTo.current === "enhanced" ? 1 : 0);
+          switchTo.current = null;
         }
         const now = f.module._dqix_gl_enhanced() ? "enhanced" : "classic";
         if (now !== shown) {
@@ -153,7 +152,7 @@ export function GameView(props: {
         onClick={() => {
           const next = running === "enhanced" ? "classic" : "enhanced";
           saveDisplay(next);
-          setDisplay(next);
+          switchTo.current = next;
         }}
       >
         {running === "enhanced" ? "Enhanced" : "Classic"}
