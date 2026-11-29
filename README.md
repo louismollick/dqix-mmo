@@ -51,7 +51,9 @@ the local server; never deployed yet):
 - Canvassing: everyone in the Quester's Rest swaps guest cards and treasure maps.
 - Visits: the Party leader starts one, members accept, the game's own co-op
   starts by itself, End Visit takes everyone home with what they earned.
-  In 16:9 too: every console counts the same wide view as in view.
+  In 16:9 too: every console counts the same wide view as in view. A Visit
+  has the same HUD and one-screen rule, from the player's own console: the
+  party's cards, the minimap with a dot for each other player, Party chat.
 
 Known limits:
 
@@ -61,9 +63,7 @@ Known limits:
 - End Visit waits for every player to walk back to the Quester's Rest 1F; one
   who never does holds the others.
 - No Ghosts during a Visit; joining a Visit already running means starting a new one.
-- A Visit still shows the second DS screen small in a corner (the HUD is
-  the Home World's). Phones: Enhanced's 3D is capped at 4x, not yet tried on
-  a device.
+- Phones: Enhanced's 3D is capped at 4x, not yet tried on a device.
 - The HUD is part of the one-screen plan's design, not all of it yet: no
   orders on the battle cards ("Follow Orders"), the gold is still the game's
   own window (in the X menu), no Battle tab in the chat (battle messages are
@@ -161,6 +161,7 @@ bun e2e/ghosts.ts rom.nds a.sav b.sav     # each sees the other's Ghost walk, in
 bun e2e/canvass.ts rom.nds a.sav b.sav    # each canvasses the other
 bun e2e/party.ts rom.nds a.sav b.sav      # A invites B, Party chat, a whisper; a Visit from Start Visit
 bun e2e/visit.ts rom.nds host.sav guest.sav [guest.sav ...] [--end]   # a Visit of 2 to 4
+bun e2e/visit.ts rom.nds host.sav guest.sav --hud   # a Visit's HUD and layout: the field, the X menu, a battle
 bun e2e/layout.ts rom.nds qr.sav field.sav pavo.sav [--browser webkit] # every screen in Enhanced, desktop and phone sizes
 ```
 
