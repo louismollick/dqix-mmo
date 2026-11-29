@@ -24,6 +24,10 @@ static uint64_t g_last_battle;                                    /* the frame t
 static int g_hud_active = -1;                                     /* ...the one choosing commands (the tall panel), in the party's order */
 static int g_hud_cmd[4];                                          /* ...its commands' windows: x0, x1, y0, y1 (own_hud) */
 static int g_hud_sub[4];                                          /* ...a submenu's windows below it, across the others: x0, y0, x1, y1 (x1 0: none) */
+extern uint32_t g_engine_out[2][256 * 192];                       /* each 2D engine's picture (gpu2d.c) */
+static int g_mode = LAYOUT_WORLD, g_mode_screen = 1;              /* the browser's one screen (own_hud): what the window shows (mode_update) */
+static int g_held_which = -1, g_held_side;                        /* ...the world picture kept for LAYOUT_PAGES (gl_hold): its wide screen, its side */
+static float g_bar[4], g_pages[4];                                /* ...LAYOUT_PAGES: its title bar and its pages on the canvas */
 
 /* ---------------------------------------------------------------- scenes with their own widescreen
  * Some scenes are built only for the DS's width (beyond it the set ends: the
@@ -137,7 +141,147 @@ int layout_top_map(void) {
     memcpy(&disp, &g_io[base], 4); memcpy(&bg0, &g_io[base + 8], 2);
     return (disp & 0x100) && !(disp & 8) && (bg0 & 3) == 1;
 }
-static int top_page(void) { return !layout_top_map() && !g_small_blank; }
+
+/* ---------------------------------------------------------------- one screen (own_hud: the browser)
+ * The window is one screen, like a desktop game's: the 3D screen fills it and
+ * the page draws its own HUD instead of the other DS screen. That one is never
+ * shown whole, except as a page of a two-page menu or in a movie over both
+ * screens. Each frame mode_update() says which, from what the game shows:
+ *   the 3D on one screen, and on the other nothing, the field's map (the
+ *   page's minimap has it) or a battle's commands (pieces)  -> LAYOUT_WORLD
+ *   a cutscene (overlay 1): the screen with the scene, the other hidden   -> LAYOUT_WORLD
+ *   a menu screen of its own (g_ui_plain: Equip), or anything else on the
+ *   other screen (an item's card, Attributes, the name's keyboard)       -> LAYOUT_PAGES
+ *   no 3D, or a menu screen of its own: both screens with something      -> LAYOUT_PAGES
+ *          one of them (a 2D story screen; the other black)               -> LAYOUT_SINGLE
+ *   a movie: on both screens -> LAYOUT_STACKED, on one -> LAYOUT_SINGLE
+ * A fade (master brightness) or black on both screens decides nothing: the
+ * layout before it stays (upstream shows the DS's picture 4:3 then). A new
+ * layout must hold a few frames first, so a frame or two between two pages
+ * doesn't flicker. */
+static int screen_engine(int scr, int a_on_top) { return (scr == 0) == (a_on_top != 0) ? 0 : 1; }
+static int screen_lit(int scr, int a_on_top) {                    /* how much of a screen's 2D picture isn't black (0..100) */
+    const uint32_t* px = g_engine_out[screen_engine(scr, a_on_top)];
+    int n = 0, lit = 0;
+    for (int i = 0; i < 256 * 192; i += 13, n++) lit += (px[i] & 0xF0F0F0) != 0;
+    return lit * 100 / n;
+}
+static int fading(void) {                                         /* either engine's master brightness fading (or faded out) */
+    for (int e = 0; e < 2; e++) {
+        uint16_t mb; memcpy(&mb, &g_io[e * 0x1000 + 0x6C], 2);
+        if ((mb >> 14) >= 1 && (mb >> 14) <= 2 && (mb & 31)) return 1;
+    }
+    return 0;
+}
+/* What the game shows now (-1: a fade or black, nothing to go by) */
+static int mode_candidate(int a_on_top, int* scr) {
+    extern uint64_t overlays_loaded_mask(void);
+    uint64_t ov = overlays_loaded_mask();
+    int side = 0, which = gl_wide_shown(&side);
+    if (fading()) return -1;
+    int lit[2] = { screen_lit(0, a_on_top), screen_lit(1, a_on_top) };
+    if (scene_movie_playing() || g_scene_stack) {                 /* a movie: on both screens, or on one (a line or two under it: hidden) */
+        if (lit[0] < 1 && lit[1] < 1) return -1;
+        if (lit[0] >= 25 && lit[1] >= 25) return LAYOUT_STACKED;
+        *scr = lit[0] >= lit[1] ? 0 : 1;
+        return LAYOUT_SINGLE;
+    }
+    if (which >= 0) {
+        int other = 1 - which;
+        if (ov & 1) return LAYOUT_WORLD;                          /* a battle: its commands are pieces */
+        if (g_ui_plain) {                                         /* a menu screen of its own (alone if the other is black) */
+            if (lit[other] >= 1) return LAYOUT_PAGES;
+            *scr = which;
+            return LAYOUT_SINGLE;
+        }
+        if (ov & 2) return LAYOUT_WORLD;                          /* a cutscene: the other screen hidden */
+        if (lit[other] < 1 || (other == 0 && layout_top_map())) return LAYOUT_WORLD;
+        return LAYOUT_PAGES;
+    }
+    if (lit[0] < 1 && lit[1] < 1) return -1;                      /* no 3D: the screens with something */
+    if (lit[0] >= 1 && lit[1] >= 1) return LAYOUT_PAGES;
+    *scr = lit[0] >= 1 ? 0 : 1;
+    return LAYOUT_SINGLE;
+}
+static void mode_update(const LayoutOpts* o, int a_on_top) {
+    static int cand = LAYOUT_WORLD, cand_scr, frames;
+    if (!(o->gl && o->wide && o->own_hud)) { g_mode = LAYOUT_WORLD; return; }
+    int scr = 1, c = mode_candidate(a_on_top, &scr);
+    if (c < 0) frames = 0;
+    else if (c == g_mode && (c != LAYOUT_SINGLE || scr == g_mode_screen)) frames = 0;
+    else {
+        if (c != cand || scr != cand_scr) { cand = c; cand_scr = scr; frames = 0; }
+        int need = c == LAYOUT_PAGES ? 3 : (c == LAYOUT_SINGLE || c == LAYOUT_STACKED) && (scene_movie_playing() || g_scene_stack) ? 1 : 6;
+        if (++frames >= need) { g_mode = c; g_mode_screen = scr; frames = 0; }
+    }
+    {   static int lg = -1; if (lg < 0) lg = getenv("DQIX_MODELOG") != NULL;   /* tests: what it sees */
+        int side = 0, which = gl_wide_shown(&side);
+        extern uint64_t overlays_loaded_mask(void);
+        if (lg) fprintf(stderr, "mode f%llu: %d (cand %d scr %d) which %d plain %d lit %d/%d fade %d map %d ov %llx movie %d\n", (unsigned long long)g_frame, g_mode, c, scr, which,
+                        g_ui_plain, screen_lit(0, a_on_top), screen_lit(1, a_on_top), fading(), layout_top_map(), (unsigned long long)overlays_loaded_mask(), scene_movie_playing()); }
+    /* the world as it is now, for behind the pages later (a few times a second is enough):
+     * without the game's windows if it can (the field before its menu opened) */
+    int side = 0, which = gl_wide_shown(&side);
+    static unsigned n; static int bare;                           /* (held without windows since the last pages) */
+    extern int g_ui_windows3d, g_ui_scene;
+    {   uint16_t place; memcpy(&place, &g_main_ram[0x020FB3F0u - 0x02000000u], 2);   /* the Map the Hero is on (ghost.c PLACE) */
+        if (!place) g_held_which = -1;                            /* no game loaded (the title, a new game): no world behind the pages */
+    }
+    if (g_mode != LAYOUT_WORLD) bare = 0;
+    else if (c == LAYOUT_WORLD && which >= 0 && g_ui_scene >= 24 * 32 / 2 && n++ % 10 == 0) {   /* (a scene: not a page drawn in 3D) */
+        int clear = g_ui_windows3d == 0 && gl_ui_area() == 0;
+        if (clear || !bare) { gl_hold(); g_held_which = which; g_held_side = side; bare = clear; }
+    }
+}
+int layout_mode(int* screen, float bar[4], float pages[4]) {
+    if (screen) *screen = g_mode_screen;
+    if (bar) memcpy(bar, g_bar, sizeof g_bar);
+    if (pages) memcpy(pages, g_pages, sizeof g_pages);
+    return g_mode;
+}
+/* LAYOUT_PAGES' title, from the overlay the page is in (the menus' own, audit of the game's screens) */
+const char* layout_page_title(void) {
+    extern uint64_t overlays_loaded_mask(void);
+    uint64_t ov = overlays_loaded_mask();
+    static const struct { int ov; const char* title; } T[] = {
+        { 21, "New character" }, { 14, "Defeated Monster List" }, { 8, "Battle Records" }, { 12, "Profile Settings" },
+        { 6, "Alchemy" }, { 5, "Equipment" }, { -1, "" } };
+    for (int i = 0; T[i].ov >= 0; i++) if ((ov >> T[i].ov) & 1) return T[i].title;
+    return "";
+}
+/* The canvas for a layout other than LAYOUT_WORLD */
+static void own_canvas(const LayoutOpts* o, GlPresent* v) {
+    memset(g_bar, 0, sizeof g_bar); memset(g_pages, 0, sizeof g_pages);
+    v->topx[1] = v->botx[1] = 256;                                /* (the DS's picture, in the middle of a wide one) */
+    if (g_mode == LAYOUT_SINGLE || g_mode == LAYOUT_STACKED) {    /* 4:3, or both screens stacked, as big as the window allows (black beside it) */
+        v->cw = 256; v->ch = g_mode == LAYOUT_STACKED ? 384 : 192;
+        float* shown = g_mode_screen == 0 ? v->top : v->bot;
+        v->top[2] = v->bot[2] = 256; v->top[3] = v->bot[3] = 192;
+        v->bot[1] = g_mode == LAYOUT_STACKED ? 192 : 0;
+        if (g_mode == LAYOUT_SINGLE) { float* hid = shown == v->top ? v->bot : v->top; hid[0] = hid[1] = hid[2] = hid[3] = 0; }
+        return;
+    }
+    /* LAYOUT_PAGES: the world kept as it was, darker; both pages over it, side by side, and room for the page's title bar */
+    float S = (float)wide_side_target(o);
+    v->cw = 256 + 2 * S; v->ch = 192;
+    memset(v->top, 0, sizeof v->top); memset(v->bot, 0, sizeof v->bot);
+    if (g_held_which >= 0) {
+        float* r = g_held_which == 0 ? v->top : v->bot, *rx = g_held_which == 0 ? v->topx : v->botx;
+        r[0] = S - (float)g_held_side; r[1] = 0; r[2] = 256 + 2 * (float)g_held_side; r[3] = 192;
+        rx[0] = 0; rx[1] = r[2];
+        v->held = 1; v->dim = 0.65f;
+    }
+    const float gap = 4, t = 9, m = 4;                            /* between the pages; the title bar; the window's edge */
+    float k = fminf((v->cw - 2 * m - gap) / 512.0f, (192 - 2 * m - t) / 192.0f);
+    float w = 512 * k + gap, x0 = (v->cw - w) / 2, y0 = (192 - t - 192 * k) / 2 + t;
+    for (int s = 0; s < 2 && v->npiece < GL_MAX_PIECES; s++) {   /* (the touch screen on the right, as the DS's is the lower one) */
+        float* q = v->piece[v->npiece++];
+        q[0] = x0 + (float)s * (256 * k + gap); q[1] = y0; q[2] = 256 * k; q[3] = 192 * k;
+        q[4] = (float)s; q[5] = 0; q[6] = 0; q[7] = 256; q[8] = 192; q[9] = 0;
+    }
+    g_bar[0] = x0; g_bar[1] = y0 - t; g_bar[2] = w; g_bar[3] = t;
+    g_pages[0] = x0; g_pages[1] = y0; g_pages[2] = w; g_pages[3] = 192 * k;
+}
 
 /* Canvas (in DS pixels) for the current layout, and where the screens sit on it.
  * The DS Lite: 0.24 mm per pixel; the lid and base are 133 mm wide; the
@@ -145,15 +289,19 @@ static int top_page(void) { return !layout_top_map() && !g_small_blank; }
 void layout_canvas(const LayoutOpts* o, GlPresent* v, int ww, int wh, int second) {
     memset(v, 0, sizeof *v);
     int two = o->gl && o->two && !o->side_by_side && !o->single;
-    int wide = o->gl && o->wide && !o->side_by_side && !two && !g_scene_stack;
+    int wide = o->gl && o->wide && !o->side_by_side && !two && !(g_scene_stack && !o->own_hud);   /* (own_hud: a movie's first
+                                                                  * frames, before LAYOUT_SINGLE/STACKED, stay one screen, not both stacked) */
     int single = o->single && !wide;                              /* one screen (in widescreen the left trigger hides the small one instead) */
     int corner = o->gl && o->corner && !o->side_by_side && !wide && !two && !single;
-    int shell = o->gl && o->shell && !o->side_by_side && !corner && !wide && !two && !single && !(o->wide && g_scene_stack);   /* (a movie in widescreen: plain stacked, no console) */
+    int own = o->gl && o->wide && o->own_hud && g_mode != LAYOUT_WORLD;   /* the browser: one screen, unless it shows pages or a movie */
+    if (own) wide = two = single = corner = 0;
+    int shell = o->gl && o->shell && !o->side_by_side && !corner && !wide && !two && !single && !own && !(o->wide && g_scene_stack);   /* (a movie in widescreen: plain stacked, no console) */
     int side = 0, which = -1;
     if (o->gl) which = gl_wide_shown(&side);                      /* how the last picture was composed */
     int flip = alchemimicon_open();                               /* the Alchemimicon: its recipe list (the bottom screen) big */
     v->topx[0] = v->botx[0] = (float)side; v->topx[1] = v->botx[1] = 256;
-    if (wide) {
+    if (own) own_canvas(o, v);
+    else if (wide) {
         /* Modern: the screen with the 3D (the field, or the battle) fills the
          * window, wider than the DS's; the other screen sits small in a corner
          * over it, like a minimap (see-through: O).
@@ -174,7 +322,8 @@ void layout_canvas(const LayoutOpts* o, GlPresent* v, int ww, int wh, int second
         float* big = topbig ? v->top : v->bot, *small = topbig ? v->bot : v->top;
         float* bigx = topbig ? v->topx : v->botx;
         float wx0 = dyn ? 2 * S : S, wtx0 = (float)side, ww0 = 256;   /* wide: the field (or, without 3D, the DS's picture: dynamic, at the right) */
-        if (which >= 0 && !flip && !(dyn && g_ui_plain)) { wx0 = S - (float)side; wtx0 = 0; ww0 = 256 + 2 * (float)side; }   /* (a submenu: 4:3, at the right, black beside it) */
+        if (which >= 0 && !flip && !(dyn && g_ui_plain && !o->own_hud)) { wx0 = S - (float)side; wtx0 = 0; ww0 = 256 + 2 * (float)side; }   /* (a submenu: 4:3, at the right, black beside it; own_hud: LAYOUT_PAGES instead) */
+        else if (o->own_hud) wx0 = S;                             /* (own_hud, no 3D for a moment: in the middle) */
         float cx0 = v->cw - 256, ctx0 = (float)side, cww = 256;   /* corner: the DS's picture at the right */
         big[0] = cx0 + (wx0 - cx0) * t; big[2] = cww + (ww0 - cww) * t;
         bigx[0] = ctx0 + (wtx0 - ctx0) * t; bigx[1] = big[2];
@@ -189,7 +338,7 @@ void layout_canvas(const LayoutOpts* o, GlPresent* v, int ww, int wh, int second
         else if (which == 0 && g_last_battle && g_frame - g_last_battle < 60 * 10) small[2] = small[3] = 0;   /* dynamic, battles: the panels only, no small screen */
         else { small[0] = 0; small[1] = 2; small[2] = 256.0f / 3; small[3] = 64; }   /* top left; the windows start right of it */
         if (g_small_blank && t > 0.99f) small[2] = small[3] = 0;   /* black (battle intros, fades): leave the field whole */
-        if (o->own_hud && !(which == 1 && top_page())) small[2] = small[3] = 0;   /* the page's own map and party instead (a page still shows) */
+        if (o->own_hud) small[2] = small[3] = 0;                  /* the page's own map and party instead (a page: LAYOUT_PAGES) */
         v->front = small == v->bot;                               /* the small one in front */
         v->alpha = 1.0f + (o->small_alpha - 1.0f) * t;            /* see-through (O) while it is over the field */
         if (o->small_hide && !pop) small[2] = small[3] = 0;
@@ -295,13 +444,13 @@ void layout_canvas(const LayoutOpts* o, GlPresent* v, int ww, int wh, int second
         v->cw = 256; v->ch = (float)(384 + gap);
         v->top[0] = v->bot[0] = 0; v->top[1] = 0; v->bot[1] = (float)(192 + gap);
     }
-    if (!wide) { v->top[2] = v->bot[2] = 256; v->top[3] = v->bot[3] = 192; }
+    if (!wide && !own) { v->top[2] = v->bot[2] = 256; v->top[3] = v->bot[3] = 192; }
     if (corner) { v->top[2] = 256.0f / 3; v->top[3] = 64; }
     if (two || single) {                                         /* this window's screen: the bottom one in the first, unless swapped */
         int sw = o->swap != flip;
         float* off = (second ? !sw : sw) ? v->bot : v->top;
         off[0] = off[1] = off[2] = off[3] = 0;
-    } else if ((o->swap != flip) && !wide) {                     /* F9: the screens trade places */
+    } else if ((o->swap != flip) && !wide && !own) {                     /* F9: the screens trade places */
         for (int i = 0; i < 4; i++) { float tt = v->top[i]; v->top[i] = v->bot[i]; v->bot[i] = tt; }
         for (int i = 0; i < 2; i++) { float tt = v->topx[i]; v->topx[i] = v->botx[i]; v->botx[i] = tt; }
     }
@@ -316,7 +465,6 @@ void layout_canvas(const LayoutOpts* o, GlPresent* v, int ww, int wh, int second
 
 /* Widescreen: does the small screen show anything? From the engine that
  * draws it: all black (battle intros, fades) is left out. */
-extern uint32_t g_engine_out[2][256 * 192];
 static void small_update(const LayoutOpts* o, int a_on_top) {
     if (!o->wide) return;
     int side = 0, which = gl_wide_shown(&side);
@@ -450,11 +598,11 @@ static void hud_update(const LayoutOpts* o, int a_on_top) {
     #undef DARK
 }
 int layout_battle_active(void) { return g_hud_n > 0 ? g_hud_active : -1; }
-int layout_menu_page(void) { return g_ui_plain; }
 
 void layout_update(const LayoutOpts* o, int a_on_top) {
     small_update(o, a_on_top);
     hud_update(o, a_on_top);
+    mode_update(o, a_on_top);
 }
 
 float layout_scale_need(const GlPresent* v) {
@@ -509,11 +657,12 @@ void layout_state(const LayoutOpts* o) {
 void layout_ui(const LayoutOpts* o) {
     int side = 0; gl_wide_shown(&side);
     int on = o->gl && o->wide && o->wide_dyn && !o->wide_pop && !o->side_by_side && !(o->two && !o->single);
+    int still = on && o->own_hud && g_gl_bars;                    /* own_hud, a scene with black sides: its windows stay over it (not moved into the black) */
     extern int g_ui_shift3d, g_ui_battle3d, g_ui_hold, g_ui_area3d, g_ui_battle_left, g_ui_battle_top;
-    g_ui_shift3d = on ? side : 0; g_ui_battle3d = g_hud_n > 0;                                            /* (gpu3d.c) */
+    g_ui_shift3d = on && !still ? side : 0; g_ui_battle3d = g_hud_n > 0;                                  /* (gpu3d.c) */
     g_ui_battle_left = g_hud_right > 0 ? g_hud_right - side + 4 : 0;   /* the battle messages start right of the panels */
     g_ui_battle_top = g_hud_n > 0 ? g_hud_top : 0;
-    gl_set_ui_shift(on ? side : 0, g_hud_n > 0);                                                          /* (2D ones) */
+    gl_set_ui_shift(on && !still ? side : 0, g_hud_n > 0);                                                /* (2D ones) */
     /* a menu screen of its own (Stella's, Equipment: its own background over the whole picture):
      * the DS's picture as it is, 4:3 at the right, nothing moved; back once it's the field again.
      * Windows over the field (the menu, its lists) keep moving right instead. */
@@ -527,7 +676,8 @@ void layout_ui(const LayoutOpts* o) {
     if (!on) g_ui_plain = 0;
     else if (!g_ui_plain && over >= 2) g_ui_plain = 1;
     else if (g_ui_plain && (under >= 6 || (under >= 1 && g_ui_scene >= 24 * 32 * 3 / 4))) g_ui_plain = 0;   /* (the field back: at once) */
-    int hold = g_ui_plain || (o->own_hud && g_hud_n > 0);           /* (own_hud: the battle messages stay where the DS has them) */
+    int hold = g_ui_plain || (o->own_hud && (g_hud_n > 0 || g_mode == LAYOUT_PAGES));   /* (own_hud: the battle messages stay where the DS
+                                                                                          * has them; the pages as the game draws them) */
     g_ui_hold = hold; gl_set_ui_hold(hold);
     {   static int lg = -1; if (lg < 0) lg = getenv("DQIX_UILOG") != NULL;     /* tests: what the menu-screen test sees */
         extern int g_ui_npoly;
@@ -544,6 +694,7 @@ int layout_touch(const LayoutOpts* o, const GlPresent* v, float lx, float ly, in
             const float* q = v->piece[i];
             if (lx >= q[0] && lx < q[0] + q[2] && ly >= q[1] && ly < q[1] + q[3]) hit = i;
         }
+        if (hit >= 0 && v->piece[hit][4] < 0.5f) return 0;     /* a piece of the top screen: no touch there */
         if (hit < 0 && !(clamp && last < v->npiece)) return 0;   /* the rest of the commands screen isn't shown */
         if (hit >= 0) last = hit;
         const float* q = v->piece[last];

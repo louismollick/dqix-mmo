@@ -1,16 +1,18 @@
-import type { FrameContext } from "../engine/engine";
+import { layoutMode } from "../engine/engine";
 import {
   type EngineHud,
   type HudShown,
+  type HudSource,
   hudShown,
   mapScale,
   overlaps,
   type PartyMember,
+  PLATE_H,
+  placePlate,
   type Rect,
   readEngineHud,
   readParty,
 } from "../game/hud";
-import { ram } from "../game/ram";
 
 /** The game's party and who is choosing commands: what the party cards show (React reads it). */
 export interface GameParty {
@@ -55,6 +57,14 @@ export class HudFrame {
   private readonly mapImg = new ImageData(256, 192);
   private readonly onKey: (e: KeyboardEvent) => void;
   private readonly refs = new Map<HudPart, (el: HTMLElement | null) => void>();
+  /** The two-page panel's title bar (GameView), placed over the engine's panel each frame. */
+  pageBar: HTMLElement | null = null;
+  private pageTitle = "";
+  /** Who's here's place name: the game's own plate, cut from the top screen's map (data-shown once there is one for this Map). */
+  placeCanvas: HTMLCanvasElement | null = null;
+  /** A new character's name's keyboard shows: the keys typed go to it (GameView), not to the game's buttons. */
+  typing = false;
+  private plateMap: number | null = null;
 
   constructor() {
     this.map.width = 256;
@@ -93,33 +103,68 @@ export class HudFrame {
   }
 
   /**
-   * Once a frame.
+   * Once a frame, from the page's own engine or a Visit's own console.
+   * @param map the Map the Hero is on, or null (no game loaded)
    * @param hero where the Hero is (fx32), or null
    * @param dots everyone else on this Map with a known place
    * @param classic Classic: where the page drew the screens (canvas pixels: the big one first), to keep clear of
    */
   tick(
-    f: FrameContext,
-    inGame: boolean,
+    f: HudSource,
+    map: number | null,
     hero: { x: number; z: number } | null,
     dots: readonly MapDot[],
     classic: readonly Rect[],
   ) {
-    const e = readEngineHud(f.module);
+    const e = readEngineHud(f.hud);
+    const inGame = map !== null;
+    this.typing = e.nameKeys;
     const shown = hudShown(e, inGame);
+    if (map !== this.plateMap || (e.map && f.frame % 30 === 0)) this.drawPlate(f, e, map);
     if (f.frame % 10 === 0 || e.active !== this.current.active) this.readParty(f, e, inGame);
     const mapShown = shown.minimap && this.minimapOn && !!e.heroMark;
     if (mapShown) this.drawMinimap(f, e, hero, dots);
     this.fitClassic(classic[0]);
     this.place({ ...shown, minimap: mapShown }, [...e.windows, ...classic]);
+    this.placePageBar(f, inGame);
+  }
+
+  /**
+   * The title bar over the two pages (the engine's LAYOUT_PAGES, mockup B):
+   * where the engine left room for it, the page's name if the game tells it,
+   * and how to close it in a game (Esc is the game's B).
+   */
+  private placePageBar(f: HudSource, inGame: boolean) {
+    const bar = this.pageBar;
+    if (!bar) return;
+    const l = f.layout ? layoutMode(f.layout) : null;
+    if (l?.mode !== "pages" || !l.bar.w) {
+      bar.hidden = true;
+      return;
+    }
+    const title = f.title;
+    const close = this.typing ? "Type the name · Enter when done" : inGame ? "Esc to close" : "";
+    if (`${title}|${close}` !== this.pageTitle) {
+      this.pageTitle = `${title}|${close}`;
+      (bar.firstElementChild as HTMLElement).textContent = title;
+      (bar.lastElementChild as HTMLElement).textContent = close;
+    }
+    const dpr = devicePixelRatio;
+    Object.assign(bar.style, {
+      left: `${l.bar.x / dpr}px`,
+      top: `${l.bar.y / dpr}px`,
+      width: `${l.bar.w / dpr}px`,
+      height: `${l.bar.h / dpr}px`,
+    });
+    bar.hidden = false;
   }
 
   dispose() {
     removeEventListener("keydown", this.onKey);
   }
 
-  private readParty(f: FrameContext, e: EngineHud, inGame: boolean) {
-    const members = inGame ? readParty(ram(f.module), e.battle) : []; // no game loaded (title screen): no party
+  private readParty(f: HudSource, e: EngineHud, inGame: boolean) {
+    const members = inGame ? readParty(f.ram, e.battle) : []; // no game loaded (title screen): no party
     const next = { members, active: e.battle ? e.active : -1 };
     if (JSON.stringify(next) === JSON.stringify(this.current)) return;
     this.current = next;
@@ -146,6 +191,29 @@ export class HudFrame {
     }
   }
 
+  /** The place name's plate for this Map, cut from the top screen while it shows the map (kept until the Map changes). */
+  private drawPlate(f: HudSource, e: EngineHud, map: number | null) {
+    const c = this.placeCanvas;
+    if (!c) return;
+    if (map !== this.plateMap) {
+      this.plateMap = map;
+      delete c.dataset.shown;
+    }
+    const plate = e.map ? placePlate(f.screen) : null;
+    if (!plate) return;
+    c.width = plate.w;
+    c.height = PLATE_H;
+    const img = new ImageData(plate.w, PLATE_H);
+    const px = new Uint32Array(img.data.buffer);
+    for (let y = 0; y < PLATE_H; y++)
+      for (let x = 0; x < plate.w; x++) {
+        const p = f.screen[y * 256 + plate.x + x] ?? 0;
+        px[y * plate.w + x] = 0xff000000 | ((p & 0xff) << 16) | (p & 0xff00) | ((p >> 16) & 0xff);
+      }
+    c.getContext("2d")?.putImageData(img, 0, 0);
+    c.dataset.shown = "";
+  }
+
   /**
    * Classic: the HUD's corners as wide as the black side beside the picture
    * (--hud-side, styles.css), when there is a usable one; else as usual (and
@@ -161,7 +229,7 @@ export class HudFrame {
 
   /** The top screen's map round the Hero's mark, with a dot for the Hero and everyone else on the Map. */
   private drawMinimap(
-    f: FrameContext,
+    f: HudSource,
     e: EngineHud,
     hero: { x: number; z: number } | null,
     dots: readonly MapDot[],
@@ -177,8 +245,7 @@ export class HudFrame {
     }
     const ctx = c.getContext("2d");
     if (!ctx) return;
-    const m = f.module;
-    this.mapImg.data.set(new Uint8ClampedArray(m.HEAPU8.buffer, m._dqix_hud_map(), 256 * 192 * 4));
+    this.mapImg.data.set(f.map);
     this.mapCtx.putImageData(this.mapImg, 0, 0);
     const R = MINIMAP_RADIUS;
     const k = size / (2 * R);
@@ -198,7 +265,7 @@ export class HudFrame {
       ctx.lineWidth = Math.max(1, size / 160);
       ctx.stroke();
     };
-    const scale = mapScale(ram(m));
+    const scale = mapScale(f.ram);
     if (hero && scale)
       for (const d of dots) {
         const x = size / 2 + ((d.x - hero.x) / 4096) * scale * k;

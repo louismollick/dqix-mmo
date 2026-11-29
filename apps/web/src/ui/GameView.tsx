@@ -2,11 +2,12 @@ import { SOCIAL_LIMITS } from "@dqix-mmo/protocol/social";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { type DisplayMode, displayEnv, loadDisplay, saveDisplay } from "../display";
 import { GameAudio } from "../engine/audio";
-import { startEngine } from "../engine/engine";
+import { type FrameContext, startEngine } from "../engine/engine";
 import type { GameBuild } from "../game/build";
 import { Canvassing } from "../game/canvass";
 import { Ghosts, ghostTable } from "../game/ghosts";
 import { readHero, readHeroAt, readMap } from "../game/hero";
+import { engineHud } from "../game/hud";
 import { trackKeys } from "../game/input";
 import { MapRoomClient } from "../net/map-room";
 import { SocialClient } from "../net/social";
@@ -85,6 +86,26 @@ export function GameView(props: {
     const ghosts = new Ghosts();
     let shown = display;
     let hudOn = false;
+    let mod: FrameContext["module"] | null = null;
+    // A new character's name: the keys typed press the game's own keyboard's keys (engine/runtime/name_keys.c),
+    // before game/input.ts takes them for buttons.
+    const typed = (e: KeyboardEvent) => {
+      if (!hud.typing || !mod || e.ctrlKey || e.metaKey || e.altKey || e.target instanceof HTMLInputElement)
+        return;
+      const c =
+        e.key === "Backspace"
+          ? 8
+          : e.key === "Enter"
+            ? 10
+            : [...e.key].length === 1
+              ? e.key.codePointAt(0)
+              : undefined;
+      if (c === undefined) return;
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      if (!e.repeat || c === 8) mod._dqix_type(c);
+    };
+    addEventListener("keydown", typed, { capture: true });
     startEngine({
       canvas: gl,
       glueUrl: props.build.glueUrl,
@@ -100,6 +121,7 @@ export function GameView(props: {
       },
       onSave: (save) => void writeFile("dqix.sav", save),
       onFrame(f) {
+        mod = f.module;
         if (!hudOn) {
           hudOn = true;
           f.module._dqix_set_hud(1);
@@ -140,12 +162,19 @@ export function GameView(props: {
         const dots = [...players.values()].flatMap((p) =>
           p.id !== you && p.state ? [{ x: p.state.x, z: p.state.z, mate: mates.has(p.id) }] : [],
         );
-        hud.tick(f, map !== null, readHeroAt(f.module), dots, f.layout ? [] : screens.classicScreens);
+        hud.tick(
+          engineHud(f.module, f),
+          map,
+          readHeroAt(f.module),
+          dots,
+          f.layout ? [] : screens.classicScreens,
+        );
         canvassing ??= new Canvassing(f.module);
         canvassing.tick(f.frame, players.values(), (card) => room.sendCard(card));
       },
     }).catch((e: unknown) => setError(String(e)));
     return () => {
+      removeEventListener("keydown", typed, { capture: true });
       keys.dispose();
       audio.dispose();
       screens.dispose();
@@ -159,18 +188,16 @@ export function GameView(props: {
     <div className="game">
       <canvas id="dqix-gl" ref={glCanvas} />
       <canvas ref={canvas} className="over" />
-      <button
-        type="button"
-        className="display"
-        title="Classic: the DS's own picture. Enhanced: sharp 3D, widescreen."
-        onClick={() => {
-          const next = running === "enhanced" ? "classic" : "enhanced";
-          saveDisplay(next);
-          switchTo.current = next;
+      <div
+        className="pagebar"
+        hidden
+        ref={(el) => {
+          hud.pageBar = el;
         }}
       >
-        {running === "enhanced" ? "Enhanced" : "Classic"}
-      </button>
+        <span />
+        <span className="dim" />
+      </div>
       {error && <p className="error">{error}</p>}
       <Social
         room={room}
@@ -187,7 +214,15 @@ export function GameView(props: {
           else social.declineVisit(ask.code);
         }}
       />
-      <Controls />
+      <Controls
+        display={{
+          mode: running,
+          set: (next) => {
+            saveDisplay(next);
+            switchTo.current = next;
+          },
+        }}
+      />
     </div>
   );
 }

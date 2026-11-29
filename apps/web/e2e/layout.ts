@@ -1,23 +1,39 @@
 /**
  * Screenshots of the game in Enhanced (the engine's GPU renderer on WebGL2,
  * Dynamic Widescreen, engine/runtime/web_gl.c) in the real app, at desktop
- * and phone sizes, to compare by eye: the field, the X menu, Equip (opened by
- * touching it where the moved menu shows it), dialogue, a battle's commands
- * and its messages, and a cutscene. Then, at 1280x720: the Classic switch,
- * and the WebGL context lost (the game goes on in software).
+ * and phone sizes, one per state, to compare by eye, and a check of what the
+ * window shows in each (the engine's layout mode, engine/runtime/layout.h):
+ * the second DS screen is never shown whole, except a two-page menu's pages
+ * (side by side in one panel) and a movie over both screens. Fades keep the
+ * layout before them (sampled through an inn's night).
+ *
+ * States: the field, the X menu, Equip (touched where the moved menu shows
+ * it), dialogue, a battle's commands, messages and submenus, Pavo's scene;
+ * the item list with an item's card, Attributes, Battle Records and the
+ * monster list, the quest list, the treasure maps, the story so far, skill
+ * points, the canvass map pick, the guestbook, the Krak Pot, Zoom, the inn's
+ * night, the bank, Patty, the Starflight Express and Alltrades Abbey; and
+ * a new game from power-on: the opening movie, the title, character
+ * creation, its name typed on the keyboard (checked in RAM after), the
+ * starry sky, cutscenes and the Observatory climb. Then, at 1280x720: the
+ * Classic switch, and the WebGL context lost (the game goes on in software).
  *
  * Needs your ROM and three saves (never committed): one standing in the
  * Quester's Rest lobby (qr-adenine.sav), one in the field just outside a
  * town (field.sav: walking up and left meets a monster), and one in the
  * Quester's Rest before Pavo is met (visit-qr-party1-A.sav: his first scene).
  * One kept browser profile for desktop sizes and one for phones
- * (~/.cache/dqix-mmo-e2e/layout-*, as player.ts's; PREBUILT=1 skips the
- * in-tab build). With `bun run dev`:
+ * (E2E_PROFILES or ~/.cache/dqix-mmo-e2e/layout-*, as player.ts's;
+ * PREBUILT=1 skips the in-tab build). The game runs unpaced (`?fast`) and
+ * stops at each frame something happens (window.__dqixPause, engine.ts).
+ * With `bun run dev`:
  *
  *   bun e2e/layout.ts <rom.nds> <qr.sav> <field.sav> <pavo.sav> [options]
  *
  *   --browser B       chrome (default) or webkit
- *   --only SIZES      some of: 1080p,720p,phone,phone-portrait (default: all)
+ *   --only SIZES      some of: 1080p,phone,720p,phone-portrait (default: 1080p,phone,720p;
+ *                     720p: the first run and the switches only)
+ *   --runs NAMES      only these runs (comma-separated, by name)
  *   --classic-crc F   instead: the QR run in Classic, every frame's screen
  *                     checksum (DQIX_CRC) to F, to compare with a native
  *                     software build's (engine/docs/TECHNICAL.md)
@@ -35,7 +51,8 @@ const { values: opt, positionals } = parseArgs({
   allowPositionals: true,
   options: {
     browser: { type: "string", default: "chrome" },
-    only: { type: "string", default: "1080p,720p,phone,phone-portrait" },
+    only: { type: "string", default: "1080p,phone,720p" },
+    runs: { type: "string" },
     "classic-crc": { type: "string" },
   },
 });
@@ -55,8 +72,14 @@ const SIZES = {
 } as const;
 type Size = keyof typeof SIZES;
 
+/** What the window shows (engine/runtime/layout.h; src/engine/engine.ts layoutMode). */
+type Mode = "world" | "pages" | "single" | "stacked";
+const MODES: readonly Mode[] = ["world", "pages", "single", "stacked"];
+
 /** Scripted presses from the title screen into the field (player.ts). */
 const BOOT = "600:A:5;800:A:5;1000:A:5;1200:A:5;1400:A:5;1600:A:5;1800:A:5;2000:B:5;2200:B:5";
+/** The same from power-on (touching the title), standing at Erinn's counter from about frame 3440. */
+const QR = "1100:touch=128,160:5;1750:A:5;3100:A:5;3200:A:5;3300:A:5";
 /** Out of town: walk up, then left, then keep stepping until a monster appears, then Fight with A. */
 const FIGHT = [
   BOOT,
@@ -66,23 +89,52 @@ const FIGHT = [
     return `${f}:UP:4;${f + 10}:DOWN:4;${f + 20}:A:6`;
   }),
 ].join(";");
+/** A press every `every` frames from `from` to `to` (A through dialogue). */
+const presses = (key: string, from: number, to: number, every = 150) =>
+  Array.from({ length: Math.floor((to - from) / every) + 1 }, (_, i) => `${from + every * i}:${key}:5`).join(
+    ";",
+  );
+/**
+ * A new game from power-on: the opening movie, the title, Create a new
+ * adventure log, character creation (each tab's first choice), the name
+ * (typed on the keyboard at frame 4950, see NEW_NAME), then through the
+ * story with DOWN, UP, A every 40 frames (the audit of the game's screens).
+ */
+const NEW_GAME = [
+  "3000:START:10;3300:touch=80,22:6;3360:touch=80,22:6;3750:DOWN:8;3850:DOWN:8;3950:A:8",
+  ...Array.from({ length: 6 }, (_, i) => {
+    const f = 4050 + 120 * i;
+    return `${f}:RIGHT:6;${f + 30}:LEFT:6;${f + 60}:A:8`;
+  }),
+  "5300:DOWN:6;5340:UP:6;5380:A:8",
+  "5500:DOWN:4@40*450;5510:UP:4@40*450;5520:A:6@40*450", // (engine/runtime/input.c: every 40 frames, 450 times)
+].join(";");
+const NEW_NAME = "Mira";
 
 /**
- * A touch: on a window the engine moved right (`moved`: its DS point), at
- * a point of the wide 3D picture (`wide`: its canvas units, DS pixels from
- * its left edge), or on the battle's command window, docked at the bottom
- * (`command`: a point of it, as fractions of its width and height).
+ * A touch: on a window the engine moved right (`moved`: its DS point), on
+ * the battle's command window, docked at the bottom (`command`: a point of
+ * it, as fractions of its width and height), or on the touch screen's page
+ * of a two-page panel (`page`: its DS point).
  */
 type Tap =
   | { moved: [x: number, y: number] }
-  | { wide: [x: number, y: number] }
-  | { command: [x: number, y: number] };
-/** One page: a save, scripted presses, and screenshots and taps at frames. */
+  | { command: [x: number, y: number] }
+  | { page: [x: number, y: number] };
+/** One page: a save (null: none, a new game), scripted presses, and what happens at which frames. */
 interface Run {
-  save: string;
+  name: string;
+  save: string | null;
   input: string;
-  shots: Record<number, string>;
+  /** A screenshot at these frames, and what the window must show then. */
+  shots: Record<number, [name: string, mode: Mode | "classic"]>;
   taps?: Record<number, Tap>;
+  /** Text typed on the PC's keyboard at these frames (a new character's name). */
+  type?: Record<number, string>;
+  /** From, to, the mode it must keep all along (sampled every 4 frames): fades hold the layout. */
+  steady?: [from: number, to: number, mode: Mode | "one"][];
+  /** After the last event: a check of the game's RAM. */
+  after?: (page: Page) => Promise<void>;
   env?: Record<string, string>;
   /** With each screenshot: log the HUD's party cards, and save both DS screens as the game drew them (-ds.png: its own panels). */
   cards?: boolean;
@@ -90,56 +142,163 @@ interface Run {
 const RUNS: Run[] = [
   {
     // the X menu moves right; Equip is touched where it shows (DS (34, 33), moved), twice: picked, then opened
+    name: "equip",
     save: qrSave,
     input: `${BOOT};2600:X:5;3050:A:5`,
-    shots: { 2500: "field", 2700: "xmenu", 3000: "equip-who", 3250: "equip" },
+    shots: {
+      2500: ["field", "world"],
+      2700: ["xmenu", "world"],
+      3000: ["equip-who", "world"],
+      3250: ["equip", "pages"],
+    },
     taps: { 2800: { moved: [34, 33] }, 2880: { moved: [34, 33] } },
   },
   {
+    name: "dialogue",
     save: qrSave,
     input: `${BOOT};2600:UP:40;2700:A:5;2900:A:5`,
-    shots: { 2800: "dialogue", 3000: "dialogue2" },
+    shots: { 2800: ["dialogue", "world"], 3000: ["dialogue2", "world"] },
   },
   {
     // "Fight" touched on the command window (docked at the bottom in the middle): its commands open
+    name: "battle",
     save: fieldSave,
     input: FIGHT,
     shots: {
-      3500: "battle",
-      3580: "battle-touched",
-      3800: "battle-message",
-      4400: "battle-turn2",
-      5000: "battle-turn3",
-      5600: "battle-turn4",
+      3500: ["battle", "world"],
+      3580: ["battle-touched", "world"],
+      3800: ["battle-message", "world"],
+      4400: ["battle-turn2", "world"],
+      5000: ["battle-turn3", "world"],
+      5600: ["battle-turn4", "world"],
     },
     taps: { 3505: { command: [0.35, 0.2] } },
     cards: true,
   },
   {
     // a submenu across the panels: Fight's list, then Spells and its list (the same battle)
+    name: "battle-spells",
     save: fieldSave,
     input: `${BOOT};2600:UP:400;3000:LEFT:300;3620:A:6;3700:DOWN:4;3760:A:6`,
-    shots: { 3680: "battle-fight", 3880: "battle-spells" },
+    shots: { 3680: ["battle-fight", "world"], 3880: ["battle-spells", "world"] },
   },
   {
     // Classic, a battle: Heal cast (2 MP), to compare the party cards (RAM) with the game's own panels
+    name: "classic-battle",
     save: fieldSave,
     input: `${BOOT};2600:UP:400;3000:LEFT:300;3620:A:6;3700:DOWN:4;3760:A:6;3850:A:6;3950:A:6;4700:A:6;4800:A:6;4900:A:6`,
     shots: {
-      3500: "classic-battle",
-      4600: "classic-heal",
-      5300: "classic-heal2",
-      5700: "classic-heal3",
-      6100: "classic-heal4",
+      3500: ["classic-battle", "classic"],
+      4600: ["classic-heal", "classic"],
+      5300: ["classic-heal2", "classic"],
+      5700: ["classic-heal3", "classic"],
+      6100: ["classic-heal4", "classic"],
     },
     env: { DQIX_GL: "0" },
     cards: true,
   },
   // Pavo's first scene: he comes over, the camera moves, he talks
   {
+    // Pavo's first scene: he comes over, the camera moves, he talks
+    name: "pavo",
     save: pavoSave,
     input: `${BOOT};2600:RIGHT:50;2700:UP:30;2800:A:5`,
-    shots: { 3000: "cutscene", 3400: "cutscene2", 4000: "cutscene3" },
+    shots: { 3000: ["cutscene", "world"], 3400: ["cutscene2", "world"], 4000: ["cutscene3", "world"] },
+  },
+  // Two-page menus (the X menu's, from the Quester's Rest)
+  {
+    // Items > Everyday Items: the list on the touch screen, the item's card on the other; the item touched there
+    name: "items",
+    save: qrSave,
+    input: `${QR};3450:X:5;3560:A:5;3700:A:5;3850:A:5`,
+    shots: { 3950: ["items-card", "pages"], 4010: ["items-card-touched", "pages"] },
+    taps: { 3960: { page: [146, 47] } }, // ("Thief's Theory", the third)
+  },
+  {
+    name: "attributes",
+    save: qrSave,
+    input: `${QR};3450:X:5;3560:DOWN:5;3600:DOWN:5;3660:A:5;3850:A:5`,
+    shots: { 4000: ["attributes", "pages"] },
+  },
+  {
+    // Battle Records, then the Defeated Monster List
+    name: "records",
+    save: qrSave,
+    input: `${QR};3450:X:5;3560:RIGHT:5;3600:DOWN:5;3660:A:5;3850:A:5`,
+    shots: { 3800: ["records", "pages"], 4000: ["monsters", "pages"] },
+  },
+  {
+    name: "quests",
+    save: qrSave,
+    input: `${QR};3450:X:5;3560:RIGHT:5;3600:DOWN:5;3660:A:5;3850:UP:5;3890:UP:5;3940:A:5;4100:A:5`,
+    shots: { 4250: ["quests", "pages"] },
+  },
+  {
+    name: "treasure-maps",
+    save: qrSave,
+    input: `${QR};3450:X:5;3560:A:5;3640:DOWN:5;3680:DOWN:5;3720:A:5;3900:A:5;4050:A:5`,
+    shots: { 4100: ["treasure-maps", "pages"] },
+  },
+  {
+    // Y: the story so far
+    name: "story",
+    save: qrSave,
+    input: `${QR};3500:Y:5`,
+    shots: { 3650: ["story-so-far", "pages"] },
+  },
+  {
+    name: "skills",
+    save: qrSave,
+    input: `${QR};3450:X:5;3560:RIGHT:5;3600:DOWN:5;3640:DOWN:5;3700:A:5;3850:DOWN:5;3890:DOWN:5;3950:A:5;4100:A:5;4300:A:5`,
+    shots: { 4500: ["skill-points", "pages"] },
+  },
+  // Erinn's counter: the inn's night (a fade: the layout holds), the guestbook, the canvass map pick
+  {
+    name: "inn",
+    save: qrSave,
+    input: `${QR};3450:UP:20;3510:A:5;${presses("A", 3650, 5000)}`,
+    shots: { 4300: ["inn", "world"] },
+    steady: [[4300, 4700, "world"]],
+  },
+  {
+    name: "canvass",
+    save: qrSave,
+    input: `${QR};3450:UP:20;3510:A:5;3650:A:5;3800:DOWN:5;3860:A:5;${presses("A", 4000, 5500)}`,
+    shots: { 5200: ["canvass-pick", "pages"] },
+  },
+  // A new game from power-on
+  {
+    name: "new-game",
+    save: null,
+    input: NEW_GAME,
+    // the logos, then the opening movie's first frames (black, fading in): never both DS screens whole
+    steady: [[700, 1100, "one"]],
+    shots: {
+      2010: ["movie", "single"],
+      3300: ["title", "pages"],
+      4320: ["character", "pages"],
+      4960: ["name-keyboard", "pages"],
+      5100: ["name-typed", "pages"],
+      7680: ["starry-sky", "world"],
+      11100: ["cutscene-black-top", "world"],
+      17280: ["cutscene-angel-falls", "world"],
+      21000: ["observatory-climb", "world"],
+      23400: ["observatory", "world"],
+    },
+    type: { 4970: `${NEW_NAME}\n` },
+    after: async (page) => {
+      // the Hero's name as the engine reads it for Ghosts (engine/runtime/ghost.h GhostHero, src/game/hero.ts): what was typed
+      const name = await page.evaluate(() => {
+        const m = (window as unknown as { __dqix: { module: { HEAPU8: Uint8Array; _dqix_hero(): number } } })
+          .__dqix.module;
+        const at = m._dqix_hero();
+        if (!at) return "(no Hero)";
+        const bytes = m.HEAPU8.subarray(at + 68, at + 80);
+        return String.fromCharCode(...bytes.subarray(0, bytes.indexOf(0) < 0 ? 12 : bytes.indexOf(0))).trim();
+      });
+      if (name !== NEW_NAME) throw new Error(`the typed name: "${name}", not ${NEW_NAME}`);
+      console.log(`  the Hero's name, typed on the keyboard: ${name}`);
+    },
   },
 ];
 
@@ -148,8 +307,17 @@ async function open(size: Size): Promise<BrowserContext> {
   const profiles = process.env.E2E_PROFILES ?? join(homedir(), ".cache", "dqix-mmo-e2e");
   const dir = join(profiles, `layout-${BROWSER}-${size.startsWith("phone") ? "phone" : "desktop"}`);
   const s = SIZES[size];
-  if (BROWSER === "webkit") return webkit.launchPersistentContext(dir, { headless: true, ...s });
-  return chromium.launchPersistentContext(dir, { channel: "chrome", headless: true, ...s });
+  const ctx =
+    BROWSER === "webkit"
+      ? await webkit.launchPersistentContext(dir, { headless: true, ...s })
+      : await chromium.launchPersistentContext(dir, { channel: "chrome", headless: true, ...s });
+  const cores = Number(process.env.E2E_CORES);
+  if (cores)
+    await ctx.addInitScript(
+      (n) => Object.defineProperty(navigator, "hardwareConcurrency", { get: () => n }),
+      cores,
+    );
+  return ctx;
 }
 
 const frameOf = (page: Page) =>
@@ -158,12 +326,14 @@ const frameOf = (page: Page) =>
       .__dqix?.module;
     return m ? (m.HEAPU32[m._dqix_frame() >> 2] ?? 0) : -1;
   });
+/** Lets the game run to frame f and holds it there (engine.ts devFast). */
 async function untilFrame(page: Page, f: number) {
-  for (const t0 = Date.now(); (await frameOf(page)) < f; await page.waitForTimeout(50))
+  await page.evaluate((n) => Object.assign(window, { __dqixPause: n }), f);
+  for (const t0 = Date.now(); (await frameOf(page)) < f; await page.waitForTimeout(20))
     if (Date.now() - t0 > 900_000) throw new Error(`frame ${f} never came`);
 }
 
-/** The engine's layout this frame (web_gl.c dqix_gl_layout): the bottom screen's rect and `side`, or null in Classic. */
+/** The engine's layout this frame (web_gl.c dqix_gl_layout, 24 floats), or null in Classic. */
 const layout = (page: Page) =>
   page.evaluate(() => {
     const m = (
@@ -172,11 +342,37 @@ const layout = (page: Page) =>
       }
     ).__dqix?.module;
     const at = m?._dqix_gl_layout();
-    return m && at ? [...new Float32Array(m.HEAPU8.buffer, at, 14)] : null;
+    return m && at ? [...new Float32Array(m.HEAPU8.buffer, at, 24)] : null;
   });
 
-/** Touches where `t` shows (page pixels, from the layout), as a mouse press. */
-async function tap(page: Page, t: Tap) {
+/**
+ * What the window shows, and the rule: in "world" and "single" one DS
+ * screen at most has a rect (the other is never shown whole); "pages" and
+ * "stacked" show both, and only where the run expects them. "one": any
+ * mode, but never both DS screens whole (a movie's first frames: fades).
+ */
+function check(l: number[] | null, want: Mode | "classic" | "one", what: string): Mode | "classic" {
+  if (!l || want === "classic") {
+    if (l || want !== "classic") throw new Error(`${what}: ${l ? "Enhanced" : "Classic"}, not ${want}`);
+    return want;
+  }
+  const mode = MODES[l[14] ?? -1];
+  if (!mode) throw new Error(`${what}: no layout mode (${l[14]})`);
+  const shown = [l[2] ?? 0, l[8] ?? 0].filter((w) => w > 0).length;
+  if ((mode === "world" || mode === "single") && shown > 1)
+    throw new Error(`${what}: ${mode}, but both DS screens are shown (${l.slice(0, 12).join(",")})`);
+  if (mode === "pages" && !(l[22] ?? 0)) throw new Error(`${what}: pages, but no panel`);
+  if (want === "one") {
+    if (shown > 1)
+      throw new Error(`${what}: ${mode}, but both DS screens are shown (${l.slice(0, 12).join(",")})`);
+    return mode;
+  }
+  if (mode !== want) throw new Error(`${what}: the window shows ${mode}, not ${want}`);
+  return mode;
+}
+
+/** Touches where `t` shows (page pixels, from the layout), as a mouse press held 5 frames. */
+async function tap(page: Page, f: number, t: Tap) {
   const l = await layout(page);
   if (!l) throw new Error("tap: not Enhanced");
   const side = l[13] ?? 0;
@@ -195,35 +391,42 @@ async function tap(page: Page, t: Tap) {
     const [x = 0, y = 0, w = 0, h = 0] = r;
     px = x + t.command[0] * w;
     py = y + t.command[1] * h;
-  } else if ("moved" in t) {
+  } else if ("page" in t) {
+    // the panel's right half (its gap is 4 of the pages' 516 DS pixels across)
+    const [x = 0, y = 0, w = 0, h = 0] = l.slice(20, 24);
+    const k = w / 516;
+    px = x + (260 + t.page[0]) * k;
+    py = y + t.page[1] * (h / 192);
+  } else {
     // the bottom screen; the window is `side` DS pixels right of where the game has it
     const [bx = 0, by = 0, bw = 0, bh = 0, off = 0, cols = 256] = l.slice(6, 12);
     px = bx + (t.moved[0] + 2 * side - off) * (bw / cols);
     py = by + t.moved[1] * (bh / 192);
-  } else {
-    // the wider of the two screens: the 3D picture, `cols` canvas units across
-    const big = (l[2] ?? 0) >= (l[8] ?? 0) ? 0 : 6;
-    const [x = 0, y = 0, w = 0, h = 0, , cols = 256] = l.slice(big, big + 6);
-    px = x + t.wide[0] * (w / cols);
-    py = y + t.wide[1] * (h / 192);
   }
   await page.mouse.move(px / dpr, py / dpr);
   await page.mouse.down();
-  await page.waitForTimeout(120);
+  await untilFrame(page, f + 5);
   await page.mouse.up();
 }
 
-/** Opens the game with the run's save and presses (player.ts prepare), until its first frame. */
-async function start(ctx: BrowserContext, run: Run): Promise<Page> {
+/** Opens the game with the run's save and presses (player.ts prepare), held at its first event's frame. */
+async function start(ctx: BrowserContext, run: Run, first: number): Promise<Page> {
   const page = await ctx.newPage();
   const logs = new Set<string>();
   page.on("console", (m) => {
     if (/WebGL|GL renderer|3D at|HD text|context/i.test(m.text())) logs.add(m.text());
   });
   page.on("pageerror", (e) => console.log("pageerror:", e.message));
-  const q = new URLSearchParams({ DQIX_INPUT: run.input, DQIX_RTC: "1760000000", ...DEV_PARAMS, ...run.env });
+  const q = new URLSearchParams({
+    DQIX_INPUT: run.input,
+    DQIX_RTC: "1760000000",
+    fast: "1",
+    ...DEV_PARAMS,
+    ...run.env,
+  });
   const t0 = Date.now();
   await prepare(page, run.save);
+  await page.addInitScript((f) => Object.assign(window, { __dqixPause: f }), first);
   await page.goto(`${APP}?${q}`);
   await page.locator('input[type="file"]').setInputFiles(rom as string);
   while ((await frameOf(page)) < 0) {
@@ -259,29 +462,56 @@ async function dsScreens(page: Page, path: string) {
 
 const shotPath = (size: string, name: string) => `e2e/layout-${BROWSER}-${size}-${name}.png`;
 
+type Event =
+  | { f: number; shot: [string, Mode | "classic"] }
+  | { f: number; tap: Tap }
+  | { f: number; type: string }
+  | { f: number; steady: Mode | "one" };
+
 async function play(ctx: BrowserContext, size: Size, run: Run) {
-  const page = await start(ctx, run);
-  const events = [
-    ...Object.entries(run.shots).map(([f, name]) => ({ f: +f, name, tap: null })),
-    ...Object.entries(run.taps ?? {}).map(([f, tap]) => ({ f: +f, name: "", tap })),
+  const t0 = Date.now();
+  const events: Event[] = [
+    ...Object.entries(run.shots).map(([f, shot]) => ({ f: +f, shot })),
+    ...Object.entries(run.taps ?? {}).map(([f, tap]) => ({ f: +f, tap })),
+    ...Object.entries(run.type ?? {}).map(([f, type]) => ({ f: +f, type })),
+    ...(run.steady ?? []).flatMap(([from, to, steady]) =>
+      Array.from({ length: Math.floor((to - from) / 4) + 1 }, (_, i) => ({ f: from + 4 * i, steady })),
+    ),
   ].sort((a, b) => a.f - b.f);
+  const page = await start(ctx, run, events[0]?.f ?? 0);
   for (const e of events) {
     await untilFrame(page, e.f);
-    if (e.tap) await tap(page, e.tap);
-    else {
-      await page.screenshot({ path: shotPath(size, e.name) });
-      console.log(`  ${shotPath(size, e.name)}`);
-      if (run.cards) {
-        await dsScreens(page, shotPath(size, `${e.name}-ds`));
+    if ("tap" in e) await tap(page, e.f, e.tap);
+    else if ("type" in e) {
+      for (const ch of e.type) await page.keyboard.press(ch === "\n" ? "Enter" : ch);
+    } else {
+      const l = await layout(page);
+      if ("steady" in e) check(l, e.steady, `${run.name} frame ${e.f}`);
+      else {
+        // (the page's HUD placed for this frame: a moment for the DOM)
+        await page.waitForTimeout(150);
+        await page.screenshot({ path: shotPath(size, e.shot[0]) });
+        check(l, e.shot[1], `${run.name}: ${e.shot[0]} (frame ${e.f})`);
+        if (l) await clearOfWindows(page, `${run.name}: ${e.shot[0]} (frame ${e.f})`);
+        // Classic: the chat stays usable beside the DS pictures (in portrait the top screen goes above the big one)
+        else if (await page.locator(".chat.off").count())
+          throw new Error(`${run.name}: ${e.shot[0]}: Classic hides the chat`);
+        console.log(`  ${shotPath(size, e.shot[0])}: ${e.shot[1]}`);
+        if (run.cards) {
+          await dsScreens(page, shotPath(size, `${e.shot[0]}-ds`));
+          console.log(
+            `    cards: ${(await page.locator(".pc").allInnerTexts()).map((t) => t.replace(/\s+/g, " ")).join(" | ")}`,
+          );
+        }
       }
-      console.log(
-        `    cards: ${(await page.locator(".pc").allInnerTexts()).map((t) => t.replace(/\s+/g, " ")).join(" | ")}`,
-      );
     }
   }
+  if (run.steady)
+    console.log(`  ${run.name}: the layout held through ${run.steady.map(([a, b]) => `${a}-${b}`)}`);
+  await run.after?.(page);
   const l = await layout(page);
   console.log(
-    `  3D at ${l?.[12] ?? "-"}x, side ${l?.[13] ?? "-"}, ${await memory(page)}; ${[...(page as unknown as { logs: Set<string> }).logs].join(" | ")}`,
+    `  ${run.name}: ${((Date.now() - t0) / 1000).toFixed(0)} s; 3D at ${l?.[12] ?? "-"}x, side ${l?.[13] ?? "-"}, ${await memory(page)}; ${[...(page as unknown as { logs: Set<string> }).logs].join(" | ")}`,
   );
   return page;
 }
@@ -300,21 +530,66 @@ async function memory(page: Page) {
   });
 }
 
+/**
+ * The display setting in the Controls panel (Controls.tsx): opened with the
+ * chat box's ? button or the ? key, the mode picked, closed with Esc; then
+ * it shows as the one on.
+ */
+async function setDisplay(page: Page, mode: "Classic" | "Enhanced", open: "button" | "key") {
+  if (open === "button") await page.locator(".chat .help").click();
+  else await page.keyboard.press("?");
+  await page.locator(".controls").getByRole("button", { name: mode }).click();
+  await page.waitForTimeout(500);
+  const on = await page.locator(".controls button.on").innerText();
+  await page.keyboard.press("Escape");
+  if (on !== mode) throw new Error(`the display setting shows ${on}, not ${mode}`);
+}
+
+/**
+ * Nothing of ours over the game's windows: every HUD part shown (not .off)
+ * is clear of the rects the engine says the game's windows are at (web_gl.c
+ * dqix_hud), but for one being typed in or holding a question (hud-frame.ts).
+ */
+async function clearOfWindows(page: Page, what: string) {
+  const over = await page.evaluate(() => {
+    const m = (window as unknown as { __dqix: { module: { HEAPU8: Uint8Array; _dqix_hud(): number } } })
+      .__dqix.module;
+    const v = new Int32Array(m.HEAPU8.buffer, m._dqix_hud(), 5 + 4 * 64);
+    const rects = Array.from({ length: v[4] ?? 0 }, (_, i) => v.slice(5 + 4 * i, 9 + 4 * i));
+    const dpr = devicePixelRatio;
+    const parts = [...document.querySelectorAll<HTMLElement>(".hud-tl, .hud-tr > *, .chat, .pagebar")];
+    return parts.flatMap((el) => {
+      if (el.closest(".off") || el.hidden || el.querySelector("[data-urgent]") || !el.offsetWidth) return [];
+      if (el.classList.contains("pagebar")) return []; // (placed by the engine, beside the pages)
+      const b = el.getBoundingClientRect();
+      const [x, y, w, h] = [b.x * dpr, b.y * dpr, b.width * dpr, b.height * dpr];
+      const hit = rects.find(
+        ([rx = 0, ry = 0, rw = 0, rh = 0]) => x < rx + rw && rx < x + w && y < ry + rh && ry < y + h,
+      );
+      return hit ? [`${el.className} over a window at ${[...hit].join(",")}`] : [];
+    });
+  });
+  if (over.length) throw new Error(`${what}: ${over.join("; ")}`);
+}
+
 /** At 720p: the Classic switch (the DS's own picture) and back, then the WebGL context lost: software from then on. */
 async function switches(page: Page) {
-  // back from Equip to the field (B): over the game's windows the HUD's switch makes way
+  // back from Equip to the field (B), the game running again: over the game's windows the HUD's switch makes way
+  await page.evaluate(() => Object.assign(window, { __dqixPause: undefined }));
   for (let i = 0; i < 4; i++) {
     await page.keyboard.press("Escape");
     await page.waitForTimeout(700);
   }
-  const button = page.getByRole("button", { name: "Enhanced" });
-  await button.click();
+  await setDisplay(page, "Classic", "button");
   /** Waits n more frames. */
-  const later = async (n: number) => untilFrame(page, (await frameOf(page)) + n);
+  const later = async (n: number) => {
+    const f = (await frameOf(page)) + n;
+    while ((await frameOf(page)) < f) await page.waitForTimeout(20);
+  };
   await later(30);
   if (await layout(page)) throw new Error("Classic: the engine still draws the canvas");
   await page.screenshot({ path: shotPath("720p", "classic") });
-  await page.getByRole("button", { name: "Classic" }).click();
+  await setDisplay(page, "Enhanced", "key");
   await later(30);
   if (!(await layout(page))) throw new Error("Enhanced again: the engine doesn't draw the canvas");
   await page.evaluate(() => {
@@ -331,7 +606,7 @@ async function switches(page: Page) {
 async function classicCrc(out: string) {
   const ctx = await open("720p");
   const run = RUNS[0] as Run;
-  const page = await start(ctx, { ...run, env: { DQIX_GL: "0", DQIX_CRC: "/crc.txt" } });
+  const page = await start(ctx, { ...run, env: { DQIX_GL: "0", DQIX_CRC: "/crc.txt" } }, 3300);
   await untilFrame(page, 3300);
   const text = await page.evaluate(() => {
     const m = (window as unknown as { __dqix: { module: { FS: { readFile(p: string): Uint8Array } } } })
@@ -341,11 +616,11 @@ async function classicCrc(out: string) {
   writeFileSync(out, text);
   console.log(`${text.split("\n").length - 1} frames' checksums to ${out}; Classic: ${await memory(page)}`);
   // Classic made no WebGL context: the first switch to Enhanced makes it (web_gl.c gl_start)
-  await page.getByRole("button", { name: "Classic" }).click();
-  await untilFrame(page, (await frameOf(page)) + 60);
+  await page.evaluate(() => Object.assign(window, { __dqixPause: undefined }));
+  await setDisplay(page, "Enhanced", "key");
+  await page.waitForTimeout(2000);
   if (!(await layout(page)))
     throw new Error("Enhanced after starting in Classic: the engine doesn't draw the canvas");
-  await page.getByRole("button", { name: "Enhanced" }).waitFor({ timeout: 5000 });
   console.log(`started in Classic, then Enhanced on the first switch: ${await memory(page)}`);
   await ctx.close();
 }
@@ -366,9 +641,11 @@ if (opt["classic-crc"]) {
   const size = opt.only as Size;
   if (!(size in SIZES)) throw new Error(`unknown size ${size}`);
   console.log(`${BROWSER} ${size}`);
+  const only = opt.runs?.split(",");
+  const runs = size === "720p" ? RUNS.slice(0, 1) : RUNS.filter((r) => !only || only.includes(r.name));
   const ctx = await open(size);
   try {
-    for (const run of RUNS) {
+    for (const run of runs) {
       const page = await play(ctx, size, run);
       if (size === "720p" && run === RUNS[0]) await switches(page);
       await page.close();

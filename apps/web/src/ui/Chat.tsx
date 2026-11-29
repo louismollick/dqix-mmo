@@ -1,6 +1,7 @@
 import type { PlayerId } from "@dqix-mmo/protocol";
 import { type Ref, useEffect, useMemo, useRef, useState } from "react";
 import type { ChatLine } from "../net/map-room";
+import { toggleControls } from "./Controls";
 import { type ChatSend, parseChat } from "./chat-input";
 
 /** A player picked to whisper to (a Hero card's Whisper); `n` changes on every pick. */
@@ -92,6 +93,9 @@ export function Chat({
             {t.name}
           </button>
         ))}
+        <button type="button" className="help" title="Controls and settings (?)" onClick={toggleControls}>
+          ?
+        </button>
       </div>
       <ol ref={list}>
         {lines.map((l, i) => (

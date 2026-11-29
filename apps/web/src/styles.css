@@ -165,15 +165,6 @@ button.kick {
 .chat .whisper .name {
   color: var(--whisper);
 }
-.display {
-  position: absolute;
-  right: 8px;
-  bottom: 8px;
-  padding: 0 6px;
-  border: 0;
-  background: var(--panel);
-  font-size: 12px;
-}
 .game > .error {
   position: absolute;
   top: 8px;
@@ -192,8 +183,7 @@ button.kick {
 }
 .hud-tl,
 .hud-tr,
-.chat,
-.display {
+.chat {
   transition:
     opacity 0.15s,
     visibility 0.15s;
@@ -261,12 +251,25 @@ button.kick {
   justify-content: space-between;
   gap: 4px;
 }
+.who > div:first-child {
+  justify-content: flex-start;
+  align-items: center;
+}
+/* the game's own place name plate (hud-frame.ts), instead of the Map's number once there is one */
+.who .place {
+  height: 16px;
+  image-rendering: pixelated;
+}
+.who .place:not([data-shown]),
+.who .place[data-shown] + .map-id {
+  display: none;
+}
 
 .chat {
   position: absolute;
   left: 8px;
   bottom: 8px;
-  width: min(340px, calc(100% - 96px), var(--hud-side, 340px)); /* (clear of the switch, bottom right) */
+  width: min(340px, calc(100% - 16px), var(--hud-side, 340px));
   background: var(--panel);
   font-size: 12px;
 }
@@ -281,10 +284,29 @@ button.kick {
 .chat .tabs button.on {
   color: var(--fg);
 }
+.chat .tabs .help {
+  margin-left: auto; /* the Controls panel and the display setting (Controls.tsx) */
+}
 .chat ol {
   list-style: none;
   margin: 0;
   padding: 0 6px 3px;
   max-height: min(9.5em, 22vh);
   overflow-y: auto;
+}
+
+/* The title bar over the game's two-page menus (hud-frame.ts placePageBar). */
+.pagebar {
+  position: absolute;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 8px;
+  background: rgba(0, 0, 0, 0.8);
+  border-bottom: 1px solid var(--line);
+  font-size: clamp(10px, 1.1vw, 14px);
+  pointer-events: none;
+}
+.pagebar[hidden] {
+  display: none;
 }

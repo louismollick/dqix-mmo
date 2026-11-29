@@ -44,7 +44,8 @@ typedef struct {
     int npiece;                                       /* parts of a screen drawn over the canvas (widescreen battle HUD) */
     float piece[24][10];                              /* ...each: x, y, w, h on the canvas; screen (0 top, 1 bottom); x, y, w, h on it;
                                                        * see-through: 0 solid, else how solid its fill is (its white lines and letters stay solid) */
-    int held;                                         /* show the picture kept by gl_hold() instead of this frame's */
+    int held;                                         /* show the picture kept by gl_hold() instead of this frame's (the pieces are this frame's) */
+    float dim;                                        /* the screens and what is around them darker: 0 not, 1 black (the pieces stay as they are) */
     int overlay;                                      /* draw the in-game menu's layer on top (gl_set_overlay) */
 } GlPresent;
 #define GL_MAX_PIECES 24

@@ -25,23 +25,36 @@ the local server; never deployed yet):
 - Enhanced by default: upstream's GPU renderer on WebGL2 (sharp 3D at the
   window's resolution, HD text) with its Dynamic Widescreen: the field and
   battles fill a 16:9 or wider window, the game's windows move clear of our
-  HUD; the mouse touches them where they show. The switch in the bottom right
-  corner gives Classic, the DS's own picture. Without WebGL2, or when the GPU
+  HUD; the mouse touches them where they show. The Controls panel (? or the
+  chat box's ? button) has the display setting: Classic is the DS's own
+  picture. Without WebGL2, or when the GPU
   drops the page, the game goes on in Classic.
 - Our HUD instead of the second DS screen: the party's cards (HP, MP, level
   from the game; in battles the one choosing commands outlined, the game's
   command window docked bottom centre) and our Party's other players top
   left; a minimap (the game's own map round the Hero, a dot for everyone on
-  your Map; N hides it) and who's here top right; chat bottom left. It makes
-  way while someone talks, in cutscenes and on the game's menu screens, and
-  never covers one of the game's windows (in Classic: the DS pictures).
+  your Map; N hides it) and who's here top right, under the game's own place
+  name plate; chat bottom left. It makes way while someone talks, in
+  cutscenes and on the game's menu screens, and never covers one of the
+  game's windows (in Classic: the DS pictures).
+- One screen, like a desktop game: the second DS screen is never shown
+  whole. Two-page menus (Equip, Attributes, records, an item's list and its
+  card, the quest list, treasure maps, the canvass map pick, the story so
+  far, character creation) show both pages side by side in one panel over
+  the dimmed world, with a title bar (Esc closes); the mouse touches the
+  right page. Cutscenes fill the window with the scene; a movie or a 2D
+  story screen shows its own screen alone (both stacked if it spans both);
+  fades keep the layout before them. A new character's name is typed on the
+  keyboard.
 - Ghosts: other players on your Map walk in your game with a nameplate; the
   3 nearest wear their own look.
 - Map chat, Party chat, whispers, Hero cards, Parties of up to 4.
 - Canvassing: everyone in the Quester's Rest swaps guest cards and treasure maps.
 - Visits: the Party leader starts one, members accept, the game's own co-op
   starts by itself, End Visit takes everyone home with what they earned.
-  In 16:9 too: every console counts the same wide view as in view.
+  In 16:9 too: every console counts the same wide view as in view. A Visit
+  has the same HUD and one-screen rule, from the player's own console: the
+  party's cards, the minimap with a dot for each other player, Party chat.
 
 Known limits:
 
@@ -51,14 +64,15 @@ Known limits:
 - End Visit waits for every player to walk back to the Quester's Rest 1F; one
   who never does holds the others.
 - No Ghosts during a Visit; joining a Visit already running means starting a new one.
-- Menu pages of their own (Equip, records) are 4:3, and the top screen's
-  pages (an item's card) show small in the top left. A Visit still shows the
-  second DS screen small in a corner (the HUD is the Home World's). Phones:
-  Enhanced's 3D is capped at 4x, not yet tried on a device.
+- Phones: Enhanced's 3D is capped at 4x, not yet tried on a device.
 - The HUD is part of the one-screen plan's design, not all of it yet: no
   orders on the battle cards ("Follow Orders"), the gold is still the game's
-  own window (in the X menu), no Battle tab in the chat, and the Map shows by
-  its number, not its name.
+  own window (in the X menu), no Battle tab in the chat (battle messages are
+  3D text). Character creation's choices are the game's own pages in the
+  panel (only the name is typed).
+- Not yet checked against the one-screen rule (not reached in tests): shops,
+  the church, the bank, Alltrades Abbey's vocation change, grottoes, a level
+  up, a party wipe-out, DQVC's list, the ending, a movie over both screens.
 
 ## Developing
 
@@ -148,14 +162,21 @@ bun e2e/ghosts.ts rom.nds a.sav b.sav     # each sees the other's Ghost walk, in
 bun e2e/canvass.ts rom.nds a.sav b.sav    # each canvasses the other
 bun e2e/party.ts rom.nds a.sav b.sav      # A invites B, Party chat, a whisper; a Visit from Start Visit
 bun e2e/visit.ts rom.nds host.sav guest.sav [guest.sav ...] [--end]   # a Visit of 2 to 4
+bun e2e/visit.ts rom.nds host.sav guest.sav --hud   # a Visit's HUD and layout: the field, the X menu, a battle
 bun e2e/layout.ts rom.nds qr.sav field.sav pavo.sav [--browser webkit] # every screen in Enhanced, desktop and phone sizes
 ```
 
-`e2e/layout.ts` saves screenshots (field, X menu, Equip, dialogue, battle,
-a cutscene) at 1920x1080, 1280x720 and an iPhone's sizes into
-`e2e/layout-*.png` (gitignored), and at 1280x720 checks the Classic switch
-and a lost WebGL context; `--classic-crc` writes every frame's checksum in
-Classic, to compare with a native software build (`DQIX_CRC`).
+`e2e/layout.ts` saves a screenshot of every kind of screen (field, menus,
+two-page menus, dialogue, battle, cutscenes, the inn's night, a new game
+from the opening movie to the Observatory, its name typed) at 1920x1080 and
+an iPhone's size into `e2e/layout-*.png` (gitignored), and checks for each
+what the window shows (the engine's layout mode: the second DS screen only
+in a two-page panel or a movie over both) and that no part of the HUD
+covers one of the game's windows; at 1280x720 it checks the display
+setting (Classic and back) and a lost WebGL context. The game runs unpaced and stops at
+each frame a screenshot needs (`?fast`, dev only). `--runs equip,items`
+runs some; `--classic-crc` writes every frame's checksum in Classic, to
+compare with a native software build (`DQIX_CRC`).
 
 Each player's browser profile is kept in `~/.cache/dqix-mmo-e2e/` (outside the repo: it holds the ROM), so the
 game is built in the tab once (`FRESH=1` starts them empty, `E2E_CORES=n`

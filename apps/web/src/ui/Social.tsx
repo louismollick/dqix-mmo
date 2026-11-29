@@ -162,7 +162,13 @@ export function Social({
         {view.map !== null && (
           <div className="who" ref={hud.ref("who")}>
             <div className="dim">
-              Map {view.map} · ch {view.channel}
+              <canvas
+                className="place"
+                ref={(el) => {
+                  hud.placeCanvas = el;
+                }}
+              />
+              <span className="map-id">Map {view.map}</span> · ch {view.channel}
               {view.status !== "open" && ` · ${view.status}`}
             </div>
             {others.map((p) => (
@@ -216,7 +222,7 @@ export function Social({
 }
 
 /** The game's party: name and level, HP and MP as bars and numbers; the one choosing commands outlined. */
-function PartyCards({ party }: { party: GameParty }) {
+export function PartyCards({ party }: { party: GameParty }) {
   return party.members.map((m, i) => (
     <div key={i} className={`pc${i === party.active ? " on" : ""}`}>
       <div className="row">

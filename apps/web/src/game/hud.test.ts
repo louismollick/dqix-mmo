@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { type EngineHud, hudShown, mapScale, overlaps, readParty } from "./hud";
+import { type EngineHud, hudShown, mapScale, overlaps, placePlate, readParty } from "./hud";
 
 /** Main RAM as a sparse map of bytes, read like game/ram.ts. */
 function fakeRam() {
@@ -66,6 +66,9 @@ const field: EngineHud = {
   battle: false,
   dialogue: false,
   menuPage: false,
+  story: false,
+  nameKeys: false,
+  scene: false,
   heroMark: { x: 120, y: 90 },
   active: -1,
   windows: [],
@@ -79,6 +82,8 @@ test("what the HUD shows when", () => {
   expect(hudShown({ ...field, dialogue: true }, true)).toEqual({ ...none, minimap: true });
   expect(hudShown({ ...field, map: false, topBlank: true }, true)).toEqual(none); // cutscene
   expect(hudShown({ ...field, menuPage: true }, true)).toEqual(none);
+  expect(hudShown({ ...field, story: true }, true)).toEqual(none); // a movie
+  expect(hudShown({ ...field, scene: true }, true)).toEqual(none); // the starry sky's narration
   expect(hudShown({ ...field, map: false }, true)).toEqual({ ...all, minimap: false }); // an item's card
   // battles: no map; the battle's own message box isn't someone talking
   expect(hudShown({ ...field, map: false, battle: true, dialogue: true }, true)).toEqual({
@@ -86,6 +91,13 @@ test("what the HUD shows when", () => {
     minimap: false,
     who: false,
   });
+});
+
+test("the place name's plate", () => {
+  const top = new Uint32Array(256 * 192);
+  expect(placePlate(top)).toBeNull();
+  for (let x = 197; x < 253; x++) top[256 + x] = 0xd39230; // (its rim at 253-255)
+  expect(placePlate(top)).toEqual({ x: 196, w: 60 });
 });
 
 test("overlaps", () => {

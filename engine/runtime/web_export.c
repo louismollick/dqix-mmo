@@ -43,6 +43,9 @@ EMSCRIPTEN_KEEPALIVE void dqix_visit_leave(uint32_t at) {
 EMSCRIPTEN_KEEPALIVE int dqix_bootskip(void) { return bootskip_active(); }
 /* The mouse on the bottom screen, in its pixels (0-255, 0-191). */
 EMSCRIPTEN_KEEPALIVE void dqix_set_touch(int down, int x, int y) { g_fe_touch = down; g_fe_tx = x; g_fe_ty = y; }
+/* A character typed on the PC's keyboard while a new character's name's keyboard shows (dqix_hud
+ * flag 64): a Unicode code point, 8 the arrow back, 10 OK (name_keys.c presses the game's keys). */
+EMSCRIPTEN_KEEPALIVE void dqix_type(unsigned c) { extern void name_keys_type(uint32_t); name_keys_type(c); }
 /* A controller's sticks (-32767..32767, y down), like frontend_sdl.c's
  * pad_bits: the left one walks in any direction while the Hero is free to
  * walk and is the D-pad everywhere else (input.c); the right one turns the

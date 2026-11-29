@@ -280,7 +280,8 @@ Testing aids (environment variables):
 
 ```
 DQIX_INPUT="1780:touch=128,160:10;2400:A:20"   scripted input (frame:buttons+touch=x,y:frames)
-DQIX_INPUT_FILE=input.txt                      the same from a file (reports use this)
+DQIX_INPUT_FILE=input.txt                      the same from a file (reports use this); "5520:A:6@40*450": A every 40 frames, 450 times
+DQIX_MODELOG=1                                 the browser (layout.c own_hud): what the window shows each frame and why
 DQIX_WATCH=addr                                log every ARM9 write to that word, with a call trace
 DQIX_WATCHREAD=addr[,len]                      log the code that reads those bytes (each place once, with the calls before it)
 DQIX_TRACESTR="addr:rN,addr:sN"                log the text an argument points to when a function is entered (rN register, sN stack word)

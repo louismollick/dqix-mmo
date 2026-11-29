@@ -447,6 +447,7 @@ static const char* FS_SCREEN =
     "uniform float u_texw;            // the source texture's width (DS pixels)\n"
     "uniform int u_front;             // where the screens overlap: 1 = the bottom one in front\n"
     "uniform float u_alpha;           // ...and how solid the one in front is (1 = hides the other)\n"
+    "uniform float u_dim;             // how much darker it all is (0: as it is)\n"
     "uniform vec4 u_ctop, u_cbot;     // the console's upper and lower screen windows (the screens may be swapped)\n"
     "uniform int u_lcd, u_lcdcolor, u_grid;\n"
     "uniform float u_backlight;\n"
@@ -651,7 +652,7 @@ static const char* FS_SCREEN =
     "    } else {\n"
     "        outc = vec3(0.0);\n"
     "    }\n"
-    "    o_color = vec4(outc, 1.0);\n"
+    "    o_color = vec4(outc * (1.0 - u_dim), 1.0);\n"
     "}\n";
 
 /* LCD motion blur: each frame is mixed with what the screen still shows
@@ -1664,6 +1665,7 @@ int gl_ui_unshift(int* x, int y) {           /* a point on the 3D screen where a
 extern int gl_ui_dump_frame(void);
 int g_ui_bg2d;   /* 8x8 cells outside the 3D scene with a 2D picture there (not black): a menu screen's own background */
 static int g_ui_dialogue2d;   /* the browser's HUD (gl_ui_dialogue): a dialogue box among the 2D windows */
+static int g_ui_ran;          /* ...ui_classify ran for this frame (else gl_ui_cells and gl_ui_dialogue would tell an older frame's) */
 static int ui_classify(void) {
     memset(g_move, 0, sizeof g_move); g_ui_area = 0; g_ui_bg2d = 0; g_ui_shift_now = g_ui_shift; g_ui_split = 0;
     g_ui_dialogue2d = 0;
@@ -1850,7 +1852,7 @@ static int ui_classify(void) {
  * (no 3D, no widescreen). */
 int gl_ui_cells(uint8_t out[24][32]) {
     extern int g_comp_has3d;
-    if (!g_comp_has3d || g_wside <= 0 || g_ui_shift <= 0) return -1;
+    if (!g_ui_ran || g_ui_shift <= 0) return -1;
     for (int cy = 0; cy < 24; cy++) for (int cx = 0; cx < 32; cx++) {
         int n = 0;
         for (int y = cy * 8; y < cy * 8 + 8; y++) for (int x = cx * 8; x < cx * 8 + 8; x++) n += (g_comp_info[(y * 256 + x) * 4] & 3) != 1;
@@ -1858,7 +1860,7 @@ int gl_ui_cells(uint8_t out[24][32]) {
     }
     return g_ui_shift_now;
 }
-int gl_ui_dialogue(void) { extern int g_comp_has3d; return g_comp_has3d && g_wside > 0 && g_ui_dialogue2d; }   /* ...a dialogue box among them */
+int gl_ui_dialogue(void) { return g_ui_ran && g_ui_dialogue2d; }   /* ...a dialogue box among them */
 
 void gl_compose(int a_on_top, int lcd_on) {
     int hd[2] = { hd_upload(0), hd_upload(1) };
@@ -1874,7 +1876,7 @@ void gl_compose(int a_on_top, int lcd_on) {
     p_glViewport(0, 0, g_fb3_w, g_fb_h * 2);
     p_glDisable(GL_DEPTH_TEST); p_glDisable(GL_BLEND);
     p_glClearColor(0, 0, 0, 1); p_glClear(GL_COLOR_BUFFER_BIT);
-    g_wide_shown = -1;
+    g_wide_shown = -1; g_ui_ran = 0;
     if (!lcd_on) { g_ui_bg2d = 0; g_ui_area = 0; p_glBindFramebuffer(GL_FRAMEBUFFER, 0); return; }   /* (screens off: no menu screen either) */
     float W = (float)(256 + 2 * g_wside);
     p_glUseProgram(prog_comp);
@@ -1888,7 +1890,8 @@ void gl_compose(int a_on_top, int lcd_on) {
     p_glUniform1f(p_glGetUniformLocation(prog_comp, "u_wside"), (float)g_wside);
     p_glUniform1i(p_glGetUniformLocation(prog_comp, "u_bars"), g_gl_bars);
     {   /* dynamic widescreen: which of the 3D screen's 2D windows move right */
-        int sh = has3d && g_wside > 0 ? ui_classify() : 0;
+        g_ui_ran = has3d && g_wside > 0;
+        int sh = g_ui_ran ? ui_classify() : 0;
         if (!(has3d && g_wside > 0)) { g_ui_bg2d = 0; g_ui_area = 0; memset(g_move, 0, sizeof g_move); }
         p_glUniform1i(p_glGetUniformLocation(prog_comp, "u_shift"), sh);
         p_glUniform1i(p_glGetUniformLocation(prog_comp, "u_move"), 8);
@@ -2024,9 +2027,10 @@ static void draw_pieces(const GlPresent* v, GLuint src) {
 /* Draw the screens (and the console, if chosen) into the window. Call once
  * per emulated frame: the motion blur advances with every call. */
 void gl_present(const GlPresent* v) {
-    if (v->held && !held_tex) {                                   /* nothing kept yet: black */
+    if (v->held && !held_tex) {                                   /* nothing kept yet: black (and the pieces over it) */
         p_glBindFramebuffer(GL_FRAMEBUFFER, 0); p_glViewport(0, 0, v->win_w, v->win_h);
         p_glClearColor(0, 0, 0, 1); p_glClear(GL_COLOR_BUFFER_BIT);
+        if (v->npiece) draw_pieces(v, final_tex);
         return;
     }
     int ghost = v->lcd && v->ghost;
@@ -2064,6 +2068,7 @@ void gl_present(const GlPresent* v) {
     p_glUniform1f(p_glGetUniformLocation(P, "u_texw"), (float)(256 + 2 * g_wside));
     p_glUniform1i(p_glGetUniformLocation(P, "u_front"), v->front);
     p_glUniform1f(p_glGetUniformLocation(P, "u_alpha"), v->alpha > 0 ? v->alpha : 1.0f);
+    p_glUniform1f(p_glGetUniformLocation(P, "u_dim"), v->dim);
     {   /* the console's windows: upper and lower, wherever each screen is shown */
         const float* up = v->top[1] <= v->bot[1] ? v->top : v->bot, *lo = up == v->top ? v->bot : v->top;
         p_glUniform4f(p_glGetUniformLocation(P, "u_ctop"), up[0], up[1], up[2], up[3]);

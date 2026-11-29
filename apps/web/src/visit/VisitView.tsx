@@ -2,9 +2,13 @@ import type { VisitCode } from "@dqix-mmo/protocol/visit";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { loadDisplay } from "../display";
 import type { GameBuild } from "../game/build";
+import { heroesIn, mapIn } from "../game/hero";
 import { SocialClient } from "../net/social";
 import { writeFile } from "../storage";
+import { Chat } from "../ui/Chat";
 import { Controls } from "../ui/Controls";
+import { HudFrame } from "../ui/hud-frame";
+import { PartyCards } from "../ui/Social";
 import { Screens } from "../ui/screens";
 import { endingText, startingText } from "./bot";
 import { VisitRoomClient } from "./room";
@@ -40,6 +44,12 @@ const home = () => location.replace("/");
  * player's console. End Visit asks everyone back to the Quester's Rest,
  * then sends everyone home through Pavo, saving, behind the same screen;
  * then back to the Home World page. Ends with the reason when the room ends it.
+ *
+ * While playing, the same HUD as the Home World page's instead of the
+ * second DS screen, from this player's own console (hud-mirror.ts): the
+ * party's cards, the minimap with a dot for each other player, the Party's
+ * chat (everyone on the Visit is in it), the game's two-page menus in one
+ * panel.
  *
  * The player's save (dqix.sav) changes only once their game is home and
  * saved: until then the Visit's saves stay here, so a Visit that fails
@@ -77,12 +87,21 @@ export function VisitView(props: {
   /** Why the Visit ended without this player's save (what they earned there is lost), or null. */
   const [lost, setLost] = useState<string | null>(null);
   const [runner, setRunner] = useState<VisitRunner | null>(null);
+  const [hud] = useState(() => new HudFrame());
+  const [social] = useState(() => new SocialClient(props.token));
+  const s = useSyncExternalStore(
+    (fn) => social.subscribe(fn),
+    () => social.current,
+  );
+  const game = useSyncExternalStore(
+    (fn) => hud.subscribe(fn),
+    () => hud.party,
+  );
 
   useEffect(() => {
     const el = canvas.current;
     const gl = glCanvas.current;
     if (!el || !gl) return;
-    const social = new SocialClient(props.token);
     const screens = new Screens(el);
     const module = WebAssembly.compile(props.build.wasm);
     let runner: VisitRunner | null = null;
@@ -131,6 +150,19 @@ export function VisitView(props: {
           }
         },
         onLog: (k, line) => console.log(`console ${k}: ${line}`),
+        onHud: (src, enhanced) => {
+          // the other players: characters on the Map besides the Hero (everyone on the Visit is in the Party)
+          const { hero, others } = heroesIn(src.ram);
+          if (import.meta.env.DEV)
+            Object.assign(window, { __visitHud: { others: others.length, hero: !!hero } }); // e2e
+          hud.tick(
+            src,
+            mapIn(src.ram),
+            hero,
+            others.map((o) => ({ ...o, mate: true })),
+            enhanced ? [] : screens.classicScreens,
+          );
+        },
         onError: (message) => {
           setError(message);
           room.close();
@@ -155,6 +187,7 @@ export function VisitView(props: {
       runner?.stop();
       room.close();
       social.close();
+      hud.dispose();
       screens.dispose();
     };
   }, []);
@@ -194,39 +227,74 @@ export function VisitView(props: {
     <div className="game">
       <canvas id="dqix-gl" ref={glCanvas} />
       <canvas ref={canvas} className="over" />
+      <div
+        className="pagebar"
+        hidden
+        ref={(el) => {
+          hud.pageBar = el;
+        }}
+      >
+        <span />
+        <span className="dim" />
+      </div>
       {(view.status !== "playing" || screen) && !error && (
         <div className="loading">{view.status === "playing" ? screen : `Visit ${params.code}`}</div>
       )}
-      <div className="who">
-        <div className="dim">
-          Visit {params.code} · {view.status}
+      {playing && (
+        <div className="hud-tl" ref={hud.ref("party")}>
+          <PartyCards party={game} />
         </div>
-        {view.status === "lobby" &&
-          view.players.map((p) => (
-            <div key={p.id}>
-              {p.name}
-              {p.host && " (Host)"} <span className="dim">{p.rtt === null ? "" : `${p.rtt} ms`}</span>
-            </div>
-          ))}
-        {view.status === "lobby" && host && view.players.length >= 2 && (
-          <button type="button" onClick={start}>
-            Start
-          </button>
-        )}
-        {playing && !away && (
-          <button type="button" onClick={() => runner?.askEnd()}>
-            End Visit
-          </button>
-        )}
-        {playing && away && <p>{away}</p>}
-        {(error ?? view.reason) && <p className="error">{error ?? view.reason}</p>}
-        {/* Before the players have the buttons nothing is lost by leaving. */}
-        {(!runner?.stats.readyAt || error) && (
-          <button type="button" onClick={home}>
-            Back to your world
-          </button>
-        )}
+      )}
+      <div className="hud-tr">
+        {playing && <canvas className="minimap" ref={hud.ref("minimap")} />}
+        <div className="who" ref={playing ? hud.ref("who") : undefined}>
+          <div className="dim">
+            Visit {params.code} · {view.status}
+          </div>
+          {view.status === "lobby" &&
+            view.players.map((p) => (
+              <div key={p.id}>
+                {p.name}
+                {p.host && " (Host)"} <span className="dim">{p.rtt === null ? "" : `${p.rtt} ms`}</span>
+              </div>
+            ))}
+          {view.status === "lobby" && host && view.players.length >= 2 && (
+            <button type="button" onClick={start}>
+              Start
+            </button>
+          )}
+          {playing && !away && (
+            <button type="button" onClick={() => runner?.askEnd()}>
+              End Visit
+            </button>
+          )}
+          {playing && away && <p data-urgent>{away}</p>}
+          {(error ?? view.reason) && (
+            <p className="error" data-urgent>
+              {error ?? view.reason}
+            </p>
+          )}
+          {/* Before the players have the buttons nothing is lost by leaving. */}
+          {(!runner?.stats.readyAt || error) && (
+            <button type="button" onClick={home}>
+              Back to your world
+            </button>
+          )}
+        </div>
       </div>
+      {playing && (
+        <Chat
+          ref={hud.ref("chat")}
+          lines={s.lines}
+          you={s.you}
+          canSend={s.status === "open"}
+          whisperTo={null}
+          onSend={(m) => {
+            if (m.scope === "whisper") social.whisper(m.to, m.text);
+            else social.say(m.text); // (no Map chat on a Visit: the Party's)
+          }}
+        />
+      )}
       <Controls />
     </div>
   );

@@ -36,11 +36,13 @@
  */
 import { type DisplayMode, displayEnv } from "../display";
 import type { GameBuild } from "../game/build";
+import type { HudSource } from "../game/hud";
 import { trackKeys } from "../game/input";
 import type { Screens } from "../ui/screens";
 import { AIR_BYTES, Air, airLayout, INPUT_END } from "./air";
 import { allDone, allHome, BotPhase, type BotStatus, botStart, LEAVE_BIT, LEAVE_FRAME } from "./bot";
 import { CONTROL, type ConsoleOut, type ConsoleStart, RAM_BYTES, SCREEN_BYTES } from "./console";
+import { HUD_MIRROR_BYTES, readHudMirror } from "./hud-mirror";
 import { fromBase64, type VisitRoomClient, type VisitStart } from "./room";
 import { forVisit, QUESTERS_REST_1F, withParty } from "./save";
 
@@ -89,6 +91,12 @@ export interface VisitOptions {
   onEnded: () => void;
   onLog: (k: number, line: string) => void;
   onError: (message: string) => void;
+  /**
+   * Each display frame once the Visit has started: this player's console's
+   * HUD (what the engine tells it, its RAM), and whether it draws Enhanced
+   * (else the page drew its screens, `screens`).
+   */
+  onHud: (hud: HudSource, enhanced: boolean) => void;
 }
 
 /** What tests read (window.__visit in dev). */
@@ -108,6 +116,8 @@ export interface VisitStats {
   endedAt: number | null;
   /** This player's console draws Enhanced (with WebGL2, from its Worker); false: software, the page draws it. */
   enhanced: boolean;
+  /** Its window's layout (web_gl.c dqix_gl_layout, engine.ts layoutMode) once playing in Enhanced, else null (tests). */
+  layout: number[] | null;
 }
 
 export class VisitRunner {
@@ -121,6 +131,7 @@ export class VisitRunner {
     homeAt: null,
     endedAt: null,
     enhanced: false,
+    layout: null,
   };
   private readonly workers: Worker[] = [];
   private readonly airBuffer = new SharedArrayBuffer(AIR_BYTES);
@@ -128,6 +139,8 @@ export class VisitRunner {
   private readonly screenBuffer = new SharedArrayBuffer(SCREEN_BYTES);
   /** This player's console's main RAM (0x02000000-0x023FFFFF), a few frames old at most. */
   readonly ram = new Uint8Array(new SharedArrayBuffer(RAM_BYTES));
+  /** This player's console's HUD, each frame (hud-mirror.ts). */
+  private readonly hudBuffer = new SharedArrayBuffer(HUD_MIRROR_BYTES);
   private air: Air | null = null;
   /** Other consoles' buttons not yet in their rings (before the air is known, or a full ring). */
   private readonly pending = new Map<number, { first: number; v: number[] }[]>();
@@ -183,6 +196,10 @@ export class VisitRunner {
     const { start, build } = this.o;
     const [rom, module] = await Promise.all([sharedCopy(this.o.rom), this.o.module]);
     const n = start.players.length;
+    // dev, tests (e2e/visit.ts --hud): the Visit harness's scenario, on every console alike (visit_test.c)
+    const test = Object.fromEntries(
+      Object.entries(this.o.env).filter(([k]) => k.startsWith("DQIX_VISIT_TEST")),
+    );
     this.stats.bots = start.players.map(() => botStart());
     if (!this.o.bot) this.ready();
     this.startLimit = setTimeout(() => {
@@ -222,13 +239,14 @@ export class VisitRunner {
             ...(this.o.bot && { DQIX_VISIT_BOT: "1" }),
             ...(own
               ? { ...displayEnv(canvas ? this.o.display : "classic"), ...this.o.env }
-              : { DQIX_GL: "0", DQIX_NO3D: "1" }),
+              : { DQIX_GL: "0", DQIX_NO3D: "1", ...test }),
             // last, so nothing above can change it: the room's side, the same on every PC
             DQIX_WIDE_CULL: String(start.wideSide),
           },
           screen: own ? this.screenBuffer : null,
           control: own ? this.control.buffer : null,
           ram: own ? this.ram.buffer : null,
+          hud: own ? this.hudBuffer : null,
           fps: this.o.fps,
           canvas,
         } satisfies ConsoleStart,
@@ -450,6 +468,12 @@ export class VisitRunner {
     Atomics.store(this.control, CONTROL.pointer, pointer ? 1 : 0);
     Atomics.store(this.control, CONTROL.px, Math.round(pointer?.x ?? 0));
     Atomics.store(this.control, CONTROL.py, Math.round(pointer?.y ?? 0));
+    if (this.stats.readyAt !== null && this.stats.endingAt === null) {
+      const screen = new Uint32Array(this.screenBuffer, 4, 256 * 384);
+      const hud = readHudMirror(this.hudBuffer, screen, this.ram, this.stats.frame); // (the console's frame: the HUD reads RAM every 10th)
+      this.stats.layout = hud.layout ? [...hud.layout] : null;
+      this.o.onHud(hud, enhanced);
+    }
     this.raf = requestAnimationFrame(() => this.draw());
   }
 }
