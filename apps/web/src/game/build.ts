@@ -70,6 +70,10 @@ export async function loadGame(rom: Blob, onProgress: (p: BuildProgress) => void
 
 /** Phones and tablets have far less memory: build one file at a time there (see build). */
 const LOW_MEMORY = SMALL_DEVICE;
+/** Compilers at once: one per core (at most 16), or `?jobs=N` (tests, to spare the machine). */
+const JOBS =
+  Number(new URLSearchParams(location.search).get("jobs")) ||
+  Math.min(navigator.hardwareConcurrency || 4, 16);
 
 // How far into the recompile each step ends (Pyodide timings on a desktop).
 const RECOMP_DONE: Record<RecompStep, number> = { load: 0.12, extract: 0.19, build: 0.75, arm7: 1 };
@@ -124,7 +128,7 @@ async function build(rom: Blob, onProgress: (p: BuildProgress) => void): Promise
     .then(() => clang)
     .then((m) => {
       clangReady = true;
-      const workers = LOW_MEMORY ? 1 : Math.min(navigator.hardwareConcurrency || 4, 16);
+      const workers = LOW_MEMORY ? 1 : JOBS;
       return toolPool(m, under("sysroot/", "/sysroot/"), workers);
     });
   // Compiles each generated C file of a step (dir: recomp or recomp7) as soon as it is written

@@ -22,12 +22,20 @@ Works end to end in Chrome (tested with two to four browser profiles against
 the local server; never deployed yet):
 
 - Drop your USA ROM: your tab builds the game (about 20 s once, then cached).
+- Enhanced by default: upstream's GPU renderer on WebGL2 (sharp 3D at the
+  window's resolution, HD text) with its Dynamic Widescreen: the field and
+  battles fill a 16:9 or wider window, the game's windows move clear of the
+  map, the battle panels sit bottom left; the mouse touches them where they
+  show. The switch in the bottom right corner gives Classic, the DS's own
+  picture. Without WebGL2, or when the GPU drops the page, the game goes on
+  in Classic.
 - Ghosts: other players on your Map walk in your game with a nameplate; the
   3 nearest wear their own look.
 - Map chat, Party chat, whispers, Hero cards, Parties of up to 4.
 - Canvassing: everyone in the Quester's Rest swaps guest cards and treasure maps.
 - Visits: the Party leader starts one, members accept, the game's own co-op
   starts by itself, End Visit takes everyone home with what they earned.
+  In 16:9 too: every console counts the same wide view as in view.
 
 Known limits:
 
@@ -37,6 +45,9 @@ Known limits:
 - End Visit waits for every player to walk back to the Quester's Rest 1F; one
   who never does holds the others.
 - No Ghosts during a Visit; joining a Visit already running means starting a new one.
+- Upstream's widescreen still shows the second DS screen small in a corner
+  (map, party), and our panels sit over the game's; menu pages of their own
+  are 4:3. Phones: Enhanced's 3D is capped at 4x, not yet tried on a device.
 
 ## Developing
 
@@ -66,6 +77,14 @@ cd apps/web
 bun e2e/ghosts.ts rom.nds a.sav b.sav     # each sees the other's Ghost walk, in its own look
 bun e2e/canvass.ts rom.nds a.sav b.sav    # each canvasses the other
 bun e2e/party.ts rom.nds a.sav b.sav      # A invites B, Party chat, a whisper
+```
+
+Screenshots of every screen (field, X menu, Equip, dialogue, battle, a
+cutscene) in Enhanced at 1920x1080, 1280x720 and an iPhone's size, into
+`e2e/layout-*.png` (gitignored); see its header for the saves it needs:
+
+```sh
+bun e2e/layout.ts rom.nds qr.sav field.sav pavo.sav [--browser webkit]
 ```
 
 They expect `bun run dev` on the default ports; with the site elsewhere, set

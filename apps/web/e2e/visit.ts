@@ -7,7 +7,7 @@
  *
  * Needs your ROM and a save for each player (the first is the Host's; any
  * save past the point where Pavo opens the Rapportal, anywhere in the
- * world). Each profile builds the game from the ROM first. With `bun run dev`:
+ * world). Each player's kept profile builds the game once (player.ts). With `bun run dev`:
  *
  *   bun e2e/visit.ts <rom.nds> <host.sav> <guest.sav> [<guest.sav> ...] [options]
  *
@@ -19,6 +19,10 @@
  *   --end            then press End Visit on the Host's page: every Guest
  *                    goes home and every player saves, by themselves
  *   --wide S         the Visit's wide side (default 43, 16:9; 0: the DS's own view)
+ *   --input S        the Host's scripted presses (DQIX_INPUT, absolute frames; the
+ *                    Visit starts at about 5000), e.g. to walk into a battle
+ *   --shots F,F      screenshots of every page when the Host's console passes
+ *                    these frames (e2e/visit-<name>-<frame>.png); runs until the last
  *   --botlog DIR     each page's own console logs its bot (DQIX_BOTLOG=2)
  *                    to DIR/<name>.txt
  *
@@ -33,8 +37,9 @@
 import { execSync } from "node:child_process";
 import { appendFileSync, readFileSync } from "node:fs";
 import { parseArgs } from "node:util";
-import { type Browser, chromium, type Page } from "playwright-core";
+import type { Page } from "playwright-core";
 import { crc32 } from "../src/visit/save";
+import { closePlayers, playerPage, startGame } from "./player";
 
 const { values: opt, positionals } = parseArgs({
   allowPositionals: true,
@@ -46,6 +51,8 @@ const { values: opt, positionals } = parseArgs({
     end: { type: "boolean", default: false },
     botlog: { type: "string" },
     wide: { type: "string" },
+    input: { type: "string" },
+    shots: { type: "string" },
   },
 });
 const [rom, ...saves] = positionals;
@@ -57,13 +64,20 @@ const NAMES = ["Ann", "Bobbo", "Cid", "Dee"];
 const TIMEOUT_S = 1200;
 /** Frames to keep playing (paced) after the start, checking fingerprints. */
 const AFTER = 600;
+/** --shots: the Host's frames to take screenshots at, not taken yet. */
+const shots = (opt.shots ?? "")
+  .split(",")
+  .filter(Boolean)
+  .map(Number)
+  .sort((a, b) => a - b);
+const lastShot = shots.at(-1) ?? 0;
 // Only this browser's processes, for CPU and memory: the one with our marker, and its descendants.
 const MARK = `--dqix-visit-e2e=${process.pid}`;
 
-/** Opens the app in a fresh profile with this save, then gives it the ROM. */
-async function player(browser: Browser, k: number, save: string) {
+/** Opens the Visit's page in the kept profile of player k (player.ts) with this save. */
+async function player(k: number, save: string) {
   const name = NAMES[k] ?? `P${k}`;
-  const page = await (await browser.newContext({ viewport: { width: 960, height: 720 } })).newPage();
+  const page = await playerPage("ABCD"[k] ?? `P${k}`, { width: 960, height: 720 }, [MARK]);
   page.on("pageerror", (e) => console.log(`${name} pageerror:`, e.message));
   const q = new URLSearchParams({ visit: CODE, name, rtc: "1760000000", utc: "0" });
   if (k === 0) {
@@ -73,6 +87,7 @@ async function player(browser: Browser, k: number, save: string) {
   if (opt.fast) q.set("fps", "0");
   if (opt.delay) q.set("delay", opt.delay);
   if (opt.wide && k === 0) q.set("wide", opt.wide);
+  if (opt.input && k === 0) q.set("DQIX_INPUT", opt.input);
   if (opt.botlog) {
     q.set("DQIX_BOTLOG", "2");
     const file = `${opt.botlog}/${name}.txt`;
@@ -80,17 +95,7 @@ async function player(browser: Browser, k: number, save: string) {
       if (m.text().includes(": bot c")) appendFileSync(file, `${m.text()}\n`);
     });
   }
-  await page.goto(`${opt.app}?${q}`);
-  await page.evaluate(
-    async (bytes) => {
-      const h = await (await navigator.storage.getDirectory()).getFileHandle("dqix.sav", { create: true });
-      const w = await h.createWritable();
-      await w.write(new Uint8Array(bytes));
-      await w.close();
-    },
-    [...readFileSync(save)],
-  );
-  await page.locator('input[type="file"]').setInputFiles(rom as string);
+  await startGame(page, `${opt.app}?${q}`, rom as string, save);
   return { name, page };
 }
 
@@ -177,11 +182,10 @@ function agree(probes: Probe[]) {
   return shared;
 }
 
-const browser = await chromium.launch({ channel: "chrome", headless: true, args: [MARK] });
 try {
   const t0 = Date.now();
   const players = [];
-  for (const [k, save] of saves.entries()) players.push(await player(browser, k, save));
+  for (const [k, save] of saves.entries()) players.push(await player(k, save));
   let startedAt = 0;
   let cpu0 = 0;
   let peak = 0;
@@ -214,7 +218,12 @@ try {
     const all = probes.filter((p): p is Probe => p !== null);
     if (all.length === players.length && all.every((p) => p.ready)) {
       doneFrame ??= Math.max(...all.map((p) => p.frame));
-      if (Math.min(...all.map((p) => p.frame)) > doneFrame + AFTER) {
+      while (shots.length && (all[0]?.frame ?? 0) >= (shots[0] ?? 0)) {
+        const f = shots.shift();
+        for (const { name, page } of players) await page.screenshot({ path: `e2e/visit-${name}-${f}.png` });
+      }
+      const min = Math.min(...all.map((p) => p.frame));
+      if (min > doneFrame + AFTER && min > lastShot) {
         const shared = agree(all);
         const wall = (Date.now() - startedAt) / 1000;
         const cpu = usage().cpu - cpu0;
@@ -234,7 +243,7 @@ try {
     if (s > TIMEOUT_S) throw new Error("timed out");
   }
 } finally {
-  await browser.close();
+  await closePlayers();
 }
 
 /** Presses End Visit on the Host's page and waits for every player to be home with a new save. */

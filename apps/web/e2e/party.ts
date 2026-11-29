@@ -20,8 +20,9 @@
  * Screenshots: e2e/party-a.png and e2e/party-b.png (in the Party, after the chat),
  * e2e/party-visit-a.png and e2e/party-visit-b.png (in the Visit).
  */
-import { chromium, type Page } from "playwright-core";
-import { keptSave, openPlayer, playTime, sleep } from "./player";
+import type { Page } from "playwright-core";
+import type { DqixModule } from "../src/engine/engine";
+import { closePlayers, keptSave, openPlayer, playTime, sleep } from "./player";
 
 const [rom, saveA, saveB] = process.argv.slice(2);
 if (!rom || !saveA || !saveB) throw new Error("usage: bun e2e/party.ts <rom.nds> <a.sav> <b.sav>");
@@ -81,10 +82,9 @@ async function say(page: Page, text: string) {
   await input.press("Enter");
 }
 
-const browser = await chromium.launch({ channel: "chrome", headless: true });
 try {
-  const a = await openPlayer(browser, "A", rom, saveA);
-  const b = await openPlayer(browser, "B", rom, saveB);
+  const a = await openPlayer("A", rom, saveA);
+  const b = await openPlayer("B", rom, saveB);
 
   // Both in the field, each with the other's Ghost (and its nameplate) on.
   const start = Date.now();
@@ -100,13 +100,34 @@ try {
   }
   const [nameA, nameB] = [pb.other, pa.other];
 
-  // A clicks B's nameplate on the field (the big screen: Screens' layout, at 1024x768 that is 4x).
-  const [, px, py] = pa.plate ?? [0, 0, 0];
-  const box = await a.locator("canvas").boundingBox();
-  const k = Math.min((box?.width ?? 0) / 256, (box?.height ?? 0) / 192);
-  const ox = (box?.x ?? 0) + ((box?.width ?? 0) - 256 * k) / 2;
-  const oy = (box?.y ?? 0) + ((box?.height ?? 0) - 192 * k) / 2;
-  await a.mouse.click(ox + px * k, oy + (py - 192) * k - 8);
+  // A clicks B's nameplate on the field: where the bottom screen's point is on the page, through
+  // the engine's layout (Enhanced, web_gl.c dqix_gl_layout), or Screens' own (Classic: 4x at 1024x768)
+  const [, px = 0, py = 0] = pa.plate ?? [];
+  const at = await a.evaluate(
+    ([x, y]) => {
+      const m = (window as unknown as { __dqix: { module: DqixModule } }).__dqix.module;
+      const c = document.querySelector("canvas.over") as HTMLCanvasElement;
+      const box = c.getBoundingClientRect();
+      const l = m._dqix_gl_layout();
+      if (!l) {
+        const k = Math.min(box.width / 256, box.height / 192);
+        return {
+          x: box.x + (box.width - 256 * k) / 2 + x * k,
+          y: box.y + (box.height - 192 * k) / 2 + y * k,
+        };
+      }
+      const [bx = 0, by = 0, bw = 0, bh = 0, off = 0, cols = 256] = new Float32Array(
+        m.HEAPU8.buffer,
+        l + 24,
+        6,
+      );
+      const side = new Float32Array(m.HEAPU8.buffer, l, 14)[13] ?? 0;
+      const d = devicePixelRatio;
+      return { x: box.x + (bx + (x + side - off) * (bw / cols)) / d, y: box.y + (by + y * (bh / 192)) / d };
+    },
+    [px, py - 192],
+  );
+  await a.mouse.click(at.x, at.y - 8);
   const card = a.locator(".card");
   const opened = await card.waitFor({ timeout: 5000 }).then(
     () => true,
@@ -233,7 +254,7 @@ try {
     "B's Party is gone",
   );
 } finally {
-  await browser.close();
+  await closePlayers();
 }
 
 type VisitProbe = {

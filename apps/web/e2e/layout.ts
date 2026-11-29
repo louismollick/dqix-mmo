@@ -28,7 +28,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { parseArgs } from "node:util";
 import { type BrowserContext, chromium, type Page, webkit } from "playwright-core";
-import { APP } from "./player";
+import { APP, JOBS } from "./player";
 
 const { values: opt, positionals } = parseArgs({
   allowPositionals: true,
@@ -68,12 +68,17 @@ const FIGHT = [
   }),
 ].join(";");
 
-/** One page: a save, scripted presses, and screenshots at frames. `touch`: taps at a frame (see tap). */
+/**
+ * A touch: on a window the engine moved right (`moved`: its DS point), or at
+ * a point of the 3D screen's picture as shown (`picture`: fractions of it).
+ */
+type Tap = { moved: [x: number, y: number] } | { picture: [fx: number, fy: number] };
+/** One page: a save, scripted presses, and screenshots and taps at frames. */
 interface Run {
   save: string;
   input: string;
   shots: Record<number, string>;
-  taps?: Record<number, { x: number; y: number }>;
+  taps?: Record<number, Tap>;
   env?: Record<string, string>;
 }
 const RUNS: Run[] = [
@@ -82,14 +87,20 @@ const RUNS: Run[] = [
     save: qrSave,
     input: `${BOOT};2600:X:5;3050:A:5`,
     shots: { 2500: "field", 2700: "xmenu", 3000: "equip-who", 3250: "equip" },
-    taps: { 2800: { x: 34, y: 33 }, 2880: { x: 34, y: 33 } },
+    taps: { 2800: { moved: [34, 33] }, 2880: { moved: [34, 33] } },
   },
   {
     save: qrSave,
     input: `${BOOT};2600:UP:40;2700:A:5;2900:A:5`,
     shots: { 2800: "dialogue", 3000: "dialogue2" },
   },
-  { save: fieldSave, input: FIGHT, shots: { 3500: "battle", 3640: "battle-fight", 3800: "battle-message" } },
+  {
+    // "Fight" touched on the battle HUD's panel (bottom left, half size): its commands open
+    save: fieldSave,
+    input: FIGHT,
+    shots: { 3500: "battle", 3580: "battle-touched", 3800: "battle-message" },
+    taps: { 3505: { picture: [0.14, 0.74] } },
+  },
   // Pavo's first scene: he comes over, the camera moves, he talks
   {
     save: pavoSave,
@@ -129,19 +140,27 @@ const layout = (page: Page) =>
     return m && at ? [...new Float32Array(m.HEAPU8.buffer, at, 14)] : null;
   });
 
-/**
- * Touches DS point (x, y) of a window the engine moved right by `side`
- * (dynamic widescreen), where it shows: page pixels from the layout.
- */
-async function tap(page: Page, x: number, y: number) {
+/** Touches where `t` shows (page pixels, from the layout), as a mouse press. */
+async function tap(page: Page, t: Tap) {
   const l = await layout(page);
   if (!l) throw new Error("tap: not Enhanced");
-  const [bx = 0, by = 0, bw = 0, bh = 0, off = 0, cols = 256] = l.slice(6, 12);
   const side = l[13] ?? 0;
   const dpr = await page.evaluate(() => devicePixelRatio);
-  const px = (bx + (x + 2 * side - off) * (bw / cols)) / dpr;
-  const py = (by + y * (bh / 192)) / dpr;
-  await page.mouse.move(px, py);
+  let px: number;
+  let py: number;
+  if ("moved" in t) {
+    // the bottom screen; the window is `side` DS pixels right of where the game has it
+    const [bx = 0, by = 0, bw = 0, bh = 0, off = 0, cols = 256] = l.slice(6, 12);
+    px = bx + (t.moved[0] + 2 * side - off) * (bw / cols);
+    py = by + t.moved[1] * (bh / 192);
+  } else {
+    // the wider of the two screens: the 3D picture
+    const big = (l[2] ?? 0) >= (l[8] ?? 0) ? 0 : 6;
+    const [x = 0, y = 0, w = 0, h = 0] = l.slice(big, big + 4);
+    px = x + t.picture[0] * w;
+    py = y + t.picture[1] * h;
+  }
+  await page.mouse.move(px / dpr, py / dpr);
   await page.mouse.down();
   await page.waitForTimeout(120);
   await page.mouse.up();
@@ -165,7 +184,7 @@ async function start(ctx: BrowserContext, run: Run): Promise<Page> {
     },
     [...(await Bun.file(run.save).bytes())],
   );
-  const q = new URLSearchParams({ DQIX_INPUT: run.input, DQIX_RTC: "1760000000", ...run.env });
+  const q = new URLSearchParams({ DQIX_INPUT: run.input, DQIX_RTC: "1760000000", jobs: JOBS, ...run.env });
   await page.goto(`${APP}?${q}`);
   // a new profile asks for the ROM once (then builds); later ones start straight away
   const picker = page.locator('input[type="file"]');
@@ -191,7 +210,7 @@ async function play(ctx: BrowserContext, size: Size, run: Run) {
   ].sort((a, b) => a.f - b.f);
   for (const e of events) {
     await untilFrame(page, e.f);
-    if (e.tap) await tap(page, e.tap.x, e.tap.y);
+    if (e.tap) await tap(page, e.tap);
     else {
       await page.screenshot({ path: shotPath(size, e.name) });
       console.log(`  ${shotPath(size, e.name)}`);
