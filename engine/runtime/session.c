@@ -569,7 +569,7 @@ typedef struct {
     int (*core_main)(int, char**);
     CoreHost host;
     char* env[32];
-    char envbuf[31][300];
+    char envbuf[31][4096];                  /* a Visit test's scenario can be long */
     char* argv[8];
     char argbuf[3][300];
 #ifdef _WIN32
@@ -693,9 +693,9 @@ static int host_console(int k) {
     if (getenv("DQIX_POKE")) snprintf(h->envbuf[e++], 300, "DQIX_POKE=%.80s", getenv("DQIX_POKE"));
     if (getenv("DQIX_AIR_DEAF")) snprintf(h->envbuf[e++], 300, "DQIX_AIR_DEAF=%.40s", getenv("DQIX_AIR_DEAF"));
     {   /* tests: the Visit harness's switches (engine/tests/visit/run.sh) */
-        static const char* const pass[] = { "DQIX_VISIT_TEST", "DQIX_VISIT_TEST_AT", "DQIX_TEST_CONTROL", "DQIX_BOOTSKIP" };
+        static const char* const pass[] = { "DQIX_VISIT_TEST", "DQIX_VISIT_TEST_AT", "DQIX_TEST_CONTROL", "DQIX_BOOTSKIP", "DQIX_BATTLE" };
         for (size_t i = 0; i < sizeof pass / sizeof *pass; i++)
-            if (getenv(pass[i])) snprintf(h->envbuf[e++], 300, "%s=%.270s", pass[i], getenv(pass[i]));
+            if (getenv(pass[i])) snprintf(h->envbuf[e++], sizeof h->envbuf[0], "%s=%s", pass[i], getenv(pass[i]));
     }
     if (getenv("DQIX_HIDDEN_DUMP") && getenv("DQIX_DUMP_AT")) {            /* tests: the hidden screens too */
         snprintf(h->envbuf[e++], 300, "DQIX_DUMP=%s%d,1", getenv("DQIX_HIDDEN_DUMP"), k + 1);

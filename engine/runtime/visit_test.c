@@ -9,6 +9,9 @@
  * (digits, e.g. @0 or @12; all without it). `what` is buttons as in
  * DQIX_INPUT (A+UP, touch=x,y), held for `frames` (default 6), or:
  *   battle   a battle now, from the game's own encounter (battle_now.c)
+ *   warp=M   the party to map M's start point (battle_now.c: e.g. 20002,
+ *            a field with monsters; 50101 the Quester's Rest 1F). The game
+ *            then says a priest's line, which a step must close (A)
  *   end      End Visit: every Guest goes home, everyone saves (visit_bot.c);
  *            put it on every console, as it is the same frame for all
  *
@@ -32,10 +35,10 @@
 #include "visit_bot.h"
 #include "battle_now.h"
 
-enum { STEP_KEYS, STEP_BATTLE, STEP_END };
+enum { STEP_KEYS, STEP_BATTLE, STEP_WARP, STEP_END };
 typedef struct { long long after; int kind; uint32_t v; int len; unsigned consoles; } Step;
 
-#define MAX_STEPS 64
+#define MAX_STEPS 256
 #define TAIL 30        /* frames after the last step before the scenario is done */
 
 static struct {
@@ -80,6 +83,7 @@ static void parse(const char* text) {
         char what[100] = { 0 };
         if (sscanf(tok, "%lld:%99[^:]:%d", &st.after, what, &st.len) < 2) { say("bad step %s", tok); continue; }
         if (!strcmp(what, "battle")) { st.kind = STEP_BATTLE; st.len = 1; }
+        else if (!strncmp(what, "warp=", 5)) { st.kind = STEP_WARP; st.v = (uint32_t)atoi(what + 5); st.len = 1; }
         else if (!strcmp(what, "end")) { st.kind = STEP_END; st.len = 1; }
         else if (!(st.v = parse_what(what))) { say("bad step %s", tok); continue; }
         if (st.consoles & (1u << session_console())) T.s[T.n++] = st;
@@ -127,6 +131,7 @@ int visit_test_frame(uint64_t frame, uint32_t* v) {
         if (t < st->after || t >= st->after + st->len) continue;
         if (st->kind == STEP_KEYS) press |= st->v;
         else if (t == st->after && st->kind == STEP_BATTLE) { say("battle (%lld)", (long long)battle_now()); }
+        else if (t == st->after && st->kind == STEP_WARP) { say("warp to %u", st->v); warp_to((int)st->v); }
         else if (t == st->after && st->kind == STEP_END) {
             /* the end of a Visit, the way the page asks for it: every Guest talks to Pavo at frame + VISIT_LEAVE_AFTER */
             say("end");

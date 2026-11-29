@@ -52,7 +52,24 @@ const JOBS = process.env.DQIX_JOBS ?? "6";
 const PRESETS: Record<string, { steps: string; length: number }> = {
   walk: { steps: "0:DOWN:30;40:LEFT:30;80:UP:30;120:RIGHT:30", length: 200 },
   menu: { steps: "0:X:6;60:DOWN:6;90:DOWN:6;120:B:6;160:B:6", length: 240 },
-  battle: { steps: "0:battle@0", length: 1500 },
+  // The Host to a field (Western Stornway), a battle there, fights it (one
+  // blow at level 91), and back to the Quester's Rest 1F; each warp ends on
+  // a priest's line, closed with A.
+  battle: {
+    steps: [
+      "0:warp=20002@0",
+      ...[150, 210, 270, 330].map((f) => `${f}:A:6@0`),
+      "420:battle@0",
+      ...Array.from({ length: 25 }, (_, i) => 520 + 40 * i).flatMap((f) => [
+        `${f}:UP:4@0`,
+        `${f + 10}:DOWN:4@0`,
+        `${f + 20}:A:6@0`,
+      ]),
+      "1600:warp=50101@0",
+      ...[1750, 1810, 1870, 1930].map((f) => `${f}:A:6@0`),
+    ].join(";"),
+    length: 2100,
+  },
   end: { steps: "30:end", length: 31 },
 };
 
@@ -79,6 +96,8 @@ type Run = {
   arrived: ([number, number] | undefined)[];
   scenario: ([number, number] | undefined)[];
   home: ([number, number] | undefined)[];
+  /** Console k's battles starting and ending ("in battle f123", "over f456"). */
+  battles: string[][];
   anchor: number | null;
   hashes: Map<string, string>;
   problems: string[];
@@ -202,6 +221,7 @@ function runOnce(dir: string, saves: Uint8Array[], anchor: number | null): Promi
     arrived: [],
     scenario: [],
     home: [],
+    battles: [],
     anchor,
     hashes: new Map(),
     problems: [],
@@ -233,7 +253,7 @@ function runOnce(dir: string, saves: Uint8Array[], anchor: number | null): Promi
         if (finished()) p.kill();
         return;
       }
-      m = /^(bot|test) c(\d) f(\d+): (.*)$/.exec(line);
+      m = /^(bot|test|battle) c(\d) f(\d+): (.*)$/.exec(line);
       if (!m) return;
       const [, who, ks, fs, what = ""] = m;
       const k = Number(ks);
@@ -244,6 +264,10 @@ function runOnce(dir: string, saves: Uint8Array[], anchor: number | null): Promi
       if (who === "bot" && what === "home and saved" && !r.home[k]) r.home[k] = [f, ms];
       if (who === "test" && (what === "scenario done" || what === "end")) r.scenario[k] = [f, ms];
       if (who === "test" && /too late|not done yet|bad step/.test(what)) r.problems.push(line);
+      if (who === "battle" && (what === "in battle" || what === "over")) {
+        r.battles[k] ??= [];
+        r.battles[k].push(`${what} f${f}`);
+      }
       // Everyone is here: the scenario starts a little after the furthest console, the same frame for all.
       if (steps && r.anchor === null && all(r.arrived)) {
         r.anchor = maxFrame + 240;
@@ -308,6 +332,17 @@ const report = (r: Run, name: string) => {
 };
 report(first, "run 1");
 for (let k = 0; k < n; k++) if (!first.arrived[k]) problems.push(`console ${k} never arrived`);
+for (const [k, b] of first.battles.entries()) if (b) console.log(`  console ${k} battles: ${b.join(", ")}`);
+if (/:battle@/.test(steps)) {
+  // every console the scenario started a battle on had one, from start to end
+  for (const k of new Set(
+    [...steps.matchAll(/:battle@(\d+)/g)].flatMap((m) => [...(m[1] ?? "")].map(Number)),
+  )) {
+    const b = first.battles[k] ?? [];
+    if (!b.some((x) => x.startsWith("in battle")) || !b.at(-1)?.startsWith("over"))
+      problems.push(`console ${k}: no battle from start to end (${b.join(", ") || "none"})`);
+  }
+}
 if (ending) {
   for (let k = 0; k < n; k++) {
     const file = join(out, "run1", k ? `session/console${k + 1}.sav` : "game.sav");

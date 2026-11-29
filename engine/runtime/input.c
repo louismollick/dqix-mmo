@@ -15,6 +15,7 @@
 #include "nds.h"
 #include "session.h"
 #include "bootskip.h"
+#include "battle_now.h"
 
 typedef struct { uint64_t frame; uint32_t keys; int touch; int tx, ty; uint32_t len; } Press;
 
@@ -260,6 +261,7 @@ void input_update(void) {
         g_gx_hide = since < 8 && !g_fe_touch ? (g_gx_hide | 1) : (g_gx_hide & ~1);
     }
     bootskip_input(&g_touch_down, &g_touch_x, &g_touch_y);   /* DQIX_BOOTSKIP: through the title picture */
+    battle_now_frame();                                 /* tests: DQIX_BATTLE */
     if (session_running()) {                            /* lockstep: what was pressed `delay` frames ago, on every PC */
         uint32_t v = session_frame_input(g_frame, session_pack(g_keys_down, g_touch_down, g_touch_x, g_touch_y));
         session_unpack(v, &g_keys_down, &g_touch_down, &g_touch_x, &g_touch_y);
