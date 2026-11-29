@@ -113,12 +113,12 @@ export function readParty(read: Pick<ReturnType<typeof ram>, "u8" | "u16">): Par
  */
 export function mapScale(read: Pick<ReturnType<typeof ram>, "u32">): number {
   const at = read.u32(0x020fdc5c);
-  if (at < 0x02000000 || at >= 0x02400000) return 0;
+  if (at < 0x02000000 || at + 0x3c > 0x02400000) return 0;
   const k = (read.u32(at + 0x38) | 0) / 4096;
   return k > 0.1 && k < 64 ? k : 0;
 }
 
-/** Which parts of the HUD show (Hud.tsx). */
+/** Which parts of the HUD show (Social.tsx; hud-frame.ts shows and hides them). */
 export interface HudShown {
   party: boolean;
   minimap: boolean;
