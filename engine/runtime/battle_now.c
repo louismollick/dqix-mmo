@@ -5,7 +5,8 @@
  * DQIX wiki's Encounters) finds them touching on its next pass and does the
  * rest as when the Hero walks into one: the surprise roll, the battle's
  * setup, the transition, the battle. A RAM write at the start of a frame,
- * from this console's RAM only: deterministic, the same on every PC.
+ * from this console's RAM only: deterministic on one machine (it uses libm's
+ * sin/cos, which may differ in the last bit between platforms: a test tool).
  *
  *   DQIX_BATTLE=frame        battle_now() at that frame (one console, or every console of a session)
  *   DQIX_VISIT_TEST="...:battle@0"   in a Visit, once everyone has arrived (visit_test.c)

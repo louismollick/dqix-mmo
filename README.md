@@ -127,9 +127,9 @@ bun e2e/party.ts rom.nds a.sav b.sav      # A invites B, Party chat, a whisper; 
 bun e2e/visit.ts rom.nds host.sav guest.sav [guest.sav ...] [--end]   # a Visit of 2 to 4
 ```
 
-Each player's browser profile is kept in `apps/web/e2e/.profiles/`, so the
+Each player's browser profile is kept in `~/.cache/dqix-mmo-e2e/` (outside the repo: it holds the ROM), so the
 game is built in the tab once (`FRESH=1` starts them empty, `E2E_CORES=n`
-caps each tab's build at n compilers). `PREBUILT=1` skips that build: the
+caps each tab's build at n compilers). `PREBUILT=1` skips that build (rebuild it with `scripts/build-engine-web.sh` after engine changes, or the e2es test old code): the
 Vite dev server (never a production build) serves the engine
 `scripts/build-engine-web.sh` made, the same engine. `BOOTSKIP=1` runs
 power-on to the title's menu unseen and unpaced (`DQIX_BOOTSKIP`). With the

@@ -1,5 +1,6 @@
 /** Shared by the e2e scripts: a player in their own browser profile, in the real app. */
 import { readFileSync, rmSync } from "node:fs";
+import { homedir } from "node:os";
 import { join } from "node:path";
 import { type BrowserContext, chromium, type Page } from "playwright-core";
 import { sealed } from "../src/visit/save";
@@ -18,12 +19,13 @@ export const DEV_PARAMS: Record<string, string> = {
 /** Scripted presses from the title screen into the field (engine/tests/canvass/run.sh's BOOT). */
 const BOOT = "600:A:5;800:A:5;1000:A:5;1200:A:5;1400:A:5;1600:A:5;1800:A:5;2000:B:5;2200:B:5";
 /**
- * Browser profiles, kept between runs in e2e/.profiles/<name> (gitignored;
- * E2E_PROFILES=dir puts them elsewhere, FRESH=1 starts them empty): the game
+ * Browser profiles, kept between runs in ~/.cache/dqix-mmo-e2e/<name>, outside
+ * the repo since each holds the ROM and the game built from it
+ * (E2E_PROFILES=dir puts them elsewhere, FRESH=1 starts them empty): the game
  * the tab built stays in a profile's storage, so only its first run builds.
  * E2E_CORES=n caps each tab's build at n compilers.
  */
-const PROFILES = process.env.E2E_PROFILES ?? join(import.meta.dirname, ".profiles");
+const PROFILES = process.env.E2E_PROFILES ?? join(homedir(), ".cache", "dqix-mmo-e2e");
 
 /** The players' browsers: one persistent profile each, all closed together. */
 export function profiles(args: string[] = []) {

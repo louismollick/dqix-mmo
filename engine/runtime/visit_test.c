@@ -50,12 +50,13 @@ static struct {
     long long end;              /* frames after the anchor it is done */
 } T;
 
+/* One whole line per call: consoles on other threads write to stderr too, and the harness reads it line by line. */
 static void say(const char* fmt, ...) {
+    char msg[512];
     va_list ap; va_start(ap, fmt);
-    fprintf(stderr, "test c%d f%llu: ", session_console(), (unsigned long long)g_frame);
-    vfprintf(stderr, fmt, ap);
-    fputc('\n', stderr);
+    vsnprintf(msg, sizeof msg, fmt, ap);
     va_end(ap);
+    fprintf(stderr, "test c%d f%llu: %s\n", session_console(), (unsigned long long)g_frame, msg);
 }
 
 static const char* const KEYS[] = { "A", "B", "SELECT", "START", "RIGHT", "LEFT", "UP", "DOWN", "R", "L", "X", "Y" };
@@ -75,7 +76,9 @@ static uint32_t parse_what(const char* w) {
 
 static void parse(const char* text) {
     char* buf = strdup(text);
-    for (char* tok = strtok(buf, ";\n"); tok && T.n < MAX_STEPS; tok = strtok(NULL, ";\n")) {
+    char* save = NULL;    /* strtok_r: every console parses at about the same time, on its own thread */
+    for (char* tok = strtok_r(buf, ";\n", &save); tok; tok = strtok_r(NULL, ";\n", &save)) {
+        if (T.n == MAX_STEPS) { say("bad step %s: more than %d steps", tok, MAX_STEPS); break; }
         Step st = { 0 };
         st.len = 6; st.consoles = ~0u;
         char* at = strchr(tok, '@');

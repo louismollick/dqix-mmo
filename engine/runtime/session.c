@@ -693,7 +693,7 @@ static int host_console(int k) {
     if (getenv("DQIX_POKE")) snprintf(h->envbuf[e++], 300, "DQIX_POKE=%.80s", getenv("DQIX_POKE"));
     if (getenv("DQIX_AIR_DEAF")) snprintf(h->envbuf[e++], 300, "DQIX_AIR_DEAF=%.40s", getenv("DQIX_AIR_DEAF"));
     {   /* tests: the Visit harness's switches (engine/tests/visit/run.sh) */
-        static const char* const pass[] = { "DQIX_VISIT_TEST", "DQIX_VISIT_TEST_AT", "DQIX_TEST_CONTROL", "DQIX_BOOTSKIP", "DQIX_BATTLE" };
+        static const char* const pass[] = { "DQIX_VISIT_TEST", "DQIX_VISIT_TEST_AT", "DQIX_TEST_CONTROL", "DQIX_BOOTSKIP", "DQIX_BATTLE", "DQIX_WARP" };
         for (size_t i = 0; i < sizeof pass / sizeof *pass; i++)
             if (getenv(pass[i])) snprintf(h->envbuf[e++], sizeof h->envbuf[0], "%s=%s", pass[i], getenv(pass[i]));
     }
@@ -775,7 +775,8 @@ static void* hosted_thread(void* u)
 static int start_hosted(void) {
     if (!g_nhosted) return 0;
     static HostedRange ranges[SESSION_MAX];
-    int each = getenv("DQIX_HIDDEN_THREADS") != NULL, nt = each ? g_nhosted : 1;
+    const char* ht = getenv("DQIX_HIDDEN_THREADS");
+    int each = ht && atoi(ht) == 1, nt = each ? g_nhosted : 1;
     for (int i = 0; i < nt; i++) {
         ranges[i].from = each ? i : 0; ranges[i].to = each ? i + 1 : g_nhosted;
 #ifdef _WIN32

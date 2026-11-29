@@ -268,9 +268,10 @@ function runOnce(dir: string, saves: Uint8Array[], anchor: number | null): Promi
         r.battles[k] ??= [];
         r.battles[k].push(`${what} f${f}`);
       }
-      // Everyone is here: the scenario starts a little after the furthest console, the same frame for all.
+      // Everyone is here: the scenario starts a fixed time after the last arrival, the same frame for all
+      // and the same every run (arrival frames are deterministic; a console already past it reports "too late").
       if (steps && r.anchor === null && all(r.arrived)) {
-        r.anchor = maxFrame + 240;
+        r.anchor = Math.max(...r.arrived.map((a) => a?.[0] ?? 0)) + 600;
         writeFileSync(control, String(r.anchor));
       }
       if (finished()) p.kill();

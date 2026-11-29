@@ -308,7 +308,7 @@ DQIX_WIFILOG=1 / DQIX_NETLOG=1 / DQIX_NETHEX=1 log the wireless chip / network /
 DQIX_DUMP_AT=100,200                           with DQIX_DUMP=dir,1: only those frames
 DQIX_MODE=enhanced / DQIX_NO_SETTINGS=1        window build: force a mode / ignore settings.ini
 DQIX_BOOTSKIP=1                                power-on to the title's menu (Continue), tapping through the title
-                                               picture; frontends run those frames unseen and unpaced (bootskip.c)
+                                               picture; the solo web page runs those frames unseen and unpaced (bootskip.c; native frontends and a Visit's consoles don't)
 DQIX_BATTLE=frame                              a battle then: the nearest roaming monster in front of the Hero,
                                                the game's own encounter does the rest (battle_now.c; fields only)
 DQIX_WARP=frame,map                            the party to that map's start point, as after a wipe-out
