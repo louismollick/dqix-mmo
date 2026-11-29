@@ -18,6 +18,8 @@
  *   --ref FILE   compare the fingerprints with an earlier run's hashes.txt
  *   --out DIR    where runs go (default engine/build/visit/<n>-<scenario>)
  *   --frames N   give up after N frames (default 30000)
+ *   --after N    keep running N frames once everyone is done, standing
+ *                still (fingerprints to compare with e2e/visit.ts --native)
  *   --botlog     the bots' and scenario's lines as they come
  *   --no-build   don't rebuild the engine first
  *
@@ -92,6 +94,7 @@ const { values: opt, positionals } = parseArgs({
     ref: { type: "string" },
     out: { type: "string" },
     frames: { type: "string", default: "30000" },
+    after: { type: "string", default: "0" },
     botlog: { type: "boolean", default: false },
     "no-build": { type: "boolean", default: false },
   },
@@ -212,8 +215,13 @@ function runOnce(dir: string, saves: Uint8Array[], anchor: number | null): Promi
     stdio: ["ignore", "ignore", "pipe"],
   });
   const all = (xs: unknown[]) => xs.filter(Boolean).length === n;
-  const finished = () => all(r.arrived) && (!steps || (ending ? all(r.home) : all(r.scenario)));
   let maxFrame = 0;
+  const stepsDone = () => !steps || (ending ? all(r.home) : all(r.scenario));
+  let doneAt: number | null = null; // the frame everything was done
+  const finished = () => {
+    if (doneAt === null && all(r.arrived) && stepsDone()) doneAt = maxFrame;
+    return doneAt !== null && maxFrame >= doneAt + Number(opt.after);
+  };
   return new Promise((done) => {
     createInterface({ input: p.stderr }).on("line", (line) => {
       lines.push(line);
@@ -222,6 +230,7 @@ function runOnce(dir: string, saves: Uint8Array[], anchor: number | null): Promi
       if (m) {
         r.hashes.set(`${m[1]} ${m[2]}`, m[3] as string);
         maxFrame = Math.max(maxFrame, Number(m[2]));
+        if (finished()) p.kill();
         return;
       }
       m = /^(bot|test) c(\d) f(\d+): (.*)$/.exec(line);
