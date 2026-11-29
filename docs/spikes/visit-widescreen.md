@@ -85,6 +85,17 @@ capture, and captures are rare. It also settles browser-visits.md's NO3D
 caveat: hidden consoles can skip the 3D raster. In the lounge, NO3D and
 software give equal fingerprints through the capture.
 
+**Correction (review of PR #3):** that change fixed gap 2 but not gap 1.
+The software 3D was drawn, yet with the GPU renderer the 2D picture is
+composed with the 3D left out for the GPU, so a 2D+3D capture (bit 24
+clear) still got no 3D on the Enhanced console. It only went unseen because
+the lounge's capture is of the 3D alone, with BG0 off. Fixed in
+`gpu2d.c`: a capture takes the line composed again on the CPU with the
+software 3D. `engine/tests/capture/run.sh` forces a 2D+3D capture
+(`DQIX_CAP_XOR`, `DQIX_CAP_DISPCNT`) and checks software, NO3D and
+Enhanced's composition capture the same pixels and leave the same RAM; it
+fails without the fix.
+
 ## Numbers
 
 | run                                                                                     | frames | result                                                                                |

@@ -1,8 +1,10 @@
 /* The browser's front end for the GPU renderer: upstream's gl_render.c on
  * WebGL2, laid out by layout.c with Dynamic Widescreen (as frontend_sdl.c's
  * "widescreen dynamic" layout), drawn into a canvas the page owns. The page
- * still draws g_screen itself whenever this is off (Classic, no WebGL2, or the
- * context was lost): dqix_gl_layout() then returns 0.
+ * still draws g_screen itself whenever this is off (Classic; or software after
+ * a failure: no WebGL2, no GPU memory, the context lost): dqix_gl_enhanced()
+ * and dqix_gl_layout() then return 0. Classic makes no WebGL context: the
+ * first switch to Enhanced does.
  *
  * Environment (the page sets it; engine/docs/TECHNICAL.md):
  *   DQIX_GL=0            Classic: the software renderer, the DS's own picture (default: Enhanced)
@@ -32,11 +34,12 @@
 #include "stb_image_write.h"
 
 extern int g_comp_gl;
-static EMSCRIPTEN_WEBGL_CONTEXT_HANDLE g_ctx;   /* 0: never had WebGL2 (the page draws everything) */
-static int g_lost;                               /* the context was lost: software from then on */
+static EMSCRIPTEN_WEBGL_CONTEXT_HANDLE g_ctx;   /* made the first time Enhanced is asked for (Classic makes none) */
+static int g_failed;                             /* no WebGL2 or its extension, the context lost, or no GPU memory: software from now on */
 static int g_enhanced;                           /* the GPU renderer draws the canvas */
 static int g_scale_max;                          /* Auto at most (0: what the GPU holds) */
 static int g_res_auto = 1;
+static int g_hd_text = 1;                        /* HD text (Enhanced only) */
 static int g_own_hud;                            /* the page draws its own HUD (dqix_set_hud) */
 
 static void drawable(int* w, int* h) { emscripten_webgl_get_drawing_buffer_size(g_ctx, w, h); }
@@ -51,33 +54,24 @@ static const LayoutOpts* lopts(void) {
     return &o;
 }
 
-/* Classic, or Enhanced if there is WebGL2 (the page's switch; 0 when it can't be). */
-static int set_enhanced(int on) {
-    on = on && g_ctx > 0 && !g_lost;
-    g_enhanced = on;
-    g_renderer3d = on ? gl_renderer3d() : NULL;
-    g_comp_gl = on;
-    if (!on) {                                   /* as if never on: nothing widened, nothing moved */
-        static const LayoutOpts off;
-        layout_update(&off, 0); layout_ui(&off); layout_state(&off);
-    }
-    return on;
-}
-
 /* Phones drop the context when the tab goes to the background or the GPU
  * resets. The game goes on with the software renderer (the page draws it). */
+static int set_enhanced(int on);
 static EM_BOOL context_lost(int type, const void* reserved, void* user) {
     (void)type; (void)reserved; (void)user;
     fprintf(stderr, "WebGL2: context lost: software renderer from now on\n");
-    g_lost = 1;
+    g_failed = 1;
     set_enhanced(0);
     return EM_TRUE;
 }
 
-/* At start (frontend_none.c). Without WebGL2 or OES_draw_buffers_indexed: Classic. */
-void web_gl_init(void) {
-    const char* e = getenv("DQIX_GL");
-    int want = !e || atoi(e);
+/* The WebGL2 context on the page's canvas, the renderer and HD text's fonts,
+ * once; 0 (and software from then on) without WebGL2, OES_draw_buffers_indexed
+ * or GPU memory for the renderer. */
+static int gl_start(void) {
+    if (g_ctx) return 1;
+    if (g_failed) return 0;
+    g_failed = 1;
     const char* sel = getenv("DQIX_GL_CANVAS"); if (!sel) sel = "#dqix-gl";
     EmscriptenWebGLContextAttributes a;
     emscripten_webgl_init_context_attributes(&a);
@@ -86,24 +80,45 @@ void web_gl_init(void) {
     a.premultipliedAlpha = 0; a.preserveDrawingBuffer = 0;
     a.enableExtensionsByDefault = 0;             /* only what gl_render.c needs (WebKit warns about the others) */
     a.powerPreference = EM_WEBGL_POWER_PREFERENCE_HIGH_PERFORMANCE;
-    g_ctx = emscripten_webgl_create_context(sel, &a);
-    if (g_ctx <= 0) { g_ctx = 0; if (want) fprintf(stderr, "WebGL2: no context on %s: software renderer\n", sel); return; }
-    emscripten_webgl_make_context_current(g_ctx);
-    if (!emscripten_webgl_enable_extension(g_ctx, "OES_draw_buffers_indexed")) {
+    EMSCRIPTEN_WEBGL_CONTEXT_HANDLE ctx = emscripten_webgl_create_context(sel, &a);
+    if (ctx <= 0) { fprintf(stderr, "WebGL2: no context on %s: software renderer\n", sel); return 0; }
+    emscripten_webgl_make_context_current(ctx);
+    if (!emscripten_webgl_enable_extension(ctx, "OES_draw_buffers_indexed")) {
         fprintf(stderr, "WebGL2: no OES_draw_buffers_indexed: software renderer\n");
-        emscripten_webgl_destroy_context(g_ctx); g_ctx = 0; return;
+        emscripten_webgl_destroy_context(ctx); return 0;
     }
-    emscripten_webgl_enable_extension(g_ctx, "EXT_color_buffer_float");   /* (the DS Lite motion blur only) */
+    emscripten_webgl_enable_extension(ctx, "EXT_color_buffer_float");   /* (the DS Lite motion blur only) */
     emscripten_set_webglcontextlost_callback(sel, NULL, EM_FALSE, context_lost);
-    if ((e = getenv("DQIX_SCALE3D"))) g_res_auto = 0;
-    if ((e = getenv("DQIX_SCALE_MAX"))) g_scale_max = atoi(e);
-    e = getenv("DQIX_HDTEXT");
     gl_hd_fonts("/fonts");
-    gl_set_hd_text(!e || atoi(e));
     if (!gl_render_init(g_res_auto ? 2 : atoi(getenv("DQIX_SCALE3D")))) {
         fprintf(stderr, "WebGL2: renderer failed to start: software renderer\n");
-        emscripten_webgl_destroy_context(g_ctx); g_ctx = 0; return;
+        emscripten_webgl_destroy_context(ctx); return 0;
     }
+    g_ctx = ctx; g_failed = 0;
+    return 1;
+}
+
+/* Classic, or Enhanced if it can be (the page's switch): 1 if Enhanced is on after it. */
+static int set_enhanced(int on) {
+    on = on && !g_failed && gl_start();
+    g_enhanced = on;
+    g_renderer3d = on ? gl_renderer3d() : NULL;
+    g_comp_gl = on;
+    gl_set_hd_text(on && g_hd_text);             /* (the glyph tracking costs time: only while HD text shows) */
+    if (!on) {                                   /* as if never on: nothing widened, nothing moved */
+        static const LayoutOpts off;
+        layout_update(&off, 0); layout_ui(&off); layout_state(&off);
+    }
+    return on;
+}
+
+/* At start (frontend_none.c): Enhanced unless the page says Classic. */
+void web_gl_init(void) {
+    const char* e = getenv("DQIX_GL");
+    int want = !e || atoi(e);
+    if (getenv("DQIX_SCALE3D")) g_res_auto = 0;
+    if ((e = getenv("DQIX_SCALE_MAX"))) g_scale_max = atoi(e);
+    if ((e = getenv("DQIX_HDTEXT"))) g_hd_text = atoi(e) != 0;
     set_enhanced(want);
 }
 
@@ -114,6 +129,11 @@ void web_gl_frame(void) {
     int w = o->fit_w, h = o->fit_h;
     GlPresent v;
     if (g_res_auto) { layout_canvas(o, &v, w, h, 0); layout_auto_scale(layout_scale_need(&v), g_scale_max); }
+    if (!gl_render_ok()) {                       /* not even 1x fits in the GPU's memory */
+        fprintf(stderr, "WebGL2: no GPU memory for the 3D: software renderer\n");
+        g_failed = 1; set_enhanced(0);
+        return;
+    }
     layout_state(o);
     layout_ui(o);
     uint16_t pow; memcpy(&pow, &g_io[0x304], 2);
@@ -164,6 +184,8 @@ EMSCRIPTEN_KEEPALIVE int dqix_set_pointer(int down, float x, float y) {
 
 /* The page's Classic / Enhanced switch: 1 if Enhanced is on after it. */
 EMSCRIPTEN_KEEPALIVE int dqix_set_enhanced(int on) { return set_enhanced(on); }
+/* 1 while Enhanced draws the canvas (0: Classic, or software after a failure: the page draws g_screen). */
+EMSCRIPTEN_KEEPALIVE int dqix_gl_enhanced(void) { return g_enhanced; }
 #endif
 
 /* ---------------------------------------------------------------- the page's own HUD

@@ -11,8 +11,8 @@
  *  - The 2D engines still run on the CPU at 256x192. For engine A they mark
  *    where the 3D layer shows and how it blends (gpu2d.c); the composition
  *    pass samples the high-resolution 3D there.
- * Everything is loaded through SDL_GL_GetProcAddress (no link-time GL).
- * In the browser (__EMSCRIPTEN__) it runs on WebGL2: GLES 3.0 calls straight
+ * Everything is loaded through SDL_GL_GetProcAddress (no link-time GL). */
+/* In the browser (__EMSCRIPTEN__) it runs on WebGL2: GLES 3.0 calls straight
  * from Emscripten, the shaders as GLSL ES 3.00 (compile()), and the per-
  * attachment blend and colour masks from OES_draw_buffers_indexed (web_export.c). */
 #ifdef __EMSCRIPTEN__
@@ -25,6 +25,9 @@ void web_glColorMaski(GLuint i, GLboolean r, GLboolean g, GLboolean b, GLboolean
 #define glEnablei web_glEnablei
 #define glDisablei web_glDisablei
 #define glColorMaski web_glColorMaski
+/* not in WebGL2 (the shaders use layout(location)); never called */
+static void web_glBindFragDataLocation(GLuint p, GLuint c, const GLchar* n) { (void)p; (void)c; (void)n; }
+#define glBindFragDataLocation web_glBindFragDataLocation
 #else
 #include "SDL.h"
 #include "SDL_opengl.h"
@@ -86,6 +89,7 @@ void web_glColorMaski(GLuint i, GLboolean r, GLboolean g, GLboolean b, GLboolean
     X(GLuint, glCreateProgram, (void)) \
     X(void, glAttachShader, (GLuint, GLuint)) \
     X(void, glBindAttribLocation, (GLuint, GLuint, const GLchar*)) \
+    X(void, glBindFragDataLocation, (GLuint, GLuint, const GLchar*)) \
     X(void, glLinkProgram, (GLuint)) \
     X(void, glGetProgramiv, (GLuint, GLenum, GLint*)) \
     X(void, glGetProgramInfoLog, (GLuint, GLsizei, GLsizei*, GLchar*)) \
@@ -134,19 +138,15 @@ static int load_gl(void) {
 static const char* VS_POLY =
     "#version 330 core\n"
     "in vec4 a_pos; in vec4 a_color; in vec2 a_tex; in vec4 a_attr; in vec4 a_edge;\n"
-    "out vec4 v_color; out vec2 v_tex; flat out vec4 v_attr; flat out int v_ext;\n"
-    /* GLSL ES has no noperspective: v_bary * w and w, both perspective-correct, divided per pixel give it */
-    "#ifdef GL_ES\n out vec3 v_bw; out float v_w;\n#else\n noperspective out vec3 v_bary;\n#endif\n"
+    "out vec4 v_color; out vec2 v_tex; flat out vec4 v_attr; noperspective out vec3 v_bary; flat out int v_ext;\n"
     "uniform vec2 u_texsize;\n"
     "void main() { gl_Position = a_pos; v_color = a_color; v_tex = a_tex / u_texsize; v_attr = a_attr;\n"
-    "#ifdef GL_ES\n  v_bw = a_edge.xyz * a_pos.w; v_w = a_pos.w;\n#else\n  v_bary = a_edge.xyz;\n#endif\n"
-    "  v_ext = int(a_edge.w + 0.5); }\n";
+    "  v_bary = a_edge.xyz; v_ext = int(a_edge.w + 0.5); }\n";
 
 /* DS pixel pipeline, in 5-bit color steps like the hardware. */
 static const char* FS_POLY =
     "#version 330 core\n"
-    "in vec4 v_color; in vec2 v_tex; flat in vec4 v_attr; flat in int v_ext;\n"
-    "#ifdef GL_ES\n in vec3 v_bw; in float v_w;\n#define v_bary (v_bw / v_w)\n#else\n noperspective in vec3 v_bary;\n#endif\n"
+    "in vec4 v_color; in vec2 v_tex; flat in vec4 v_attr; noperspective in vec3 v_bary; flat in int v_ext;\n"
     "layout(location = 0) out vec4 o_color;\n"
     "layout(location = 1) out vec4 o_attr;\n"
     "uniform sampler2D u_tex;\n"
@@ -666,13 +666,28 @@ static GLuint compile(GLenum type, const char* src) {
     GLuint s = p_glCreateShader(type);
 #ifdef __EMSCRIPTEN__
     /* WebGL2: GLSL ES 3.00 in place of 3.30 core, everything high precision
-     * (the shaders do DS integer maths). GL_ES is defined there, for the
-     * few lines that differ (noperspective). */
-    static const char* V330 = "#version 330 core\n";
+     * (the shaders do DS integer maths). GLSL ES has no noperspective: the
+     * polygon shaders' v_bary goes as v_bary * w and w, both perspective-
+     * correct, divided per pixel (the shaders above stay upstream's). */
     static const char* ES = "#version 300 es\nprecision highp float; precision highp int;\n"
         "precision highp sampler2D; precision highp usampler2D; precision highp isampler2D;\n";
-    const char* srcs[2] = { ES, src + (strncmp(src, V330, strlen(V330)) ? 0 : strlen(V330)) };
+    static const char* SUB[][2] = {
+        { "#version 330 core\n", "" },
+        { "noperspective out vec3 v_bary;", "out vec3 v_bw; out float v_w;" },
+        { "v_bary = a_edge.xyz;", "v_bw = a_edge.xyz * a_pos.w; v_w = a_pos.w;" },
+        { "noperspective in vec3 v_bary;", "in vec3 v_bw; in float v_w;\n#define v_bary (v_bw / v_w)\n" },
+    };
+    size_t cap = strlen(src) + 512;
+    char* es = malloc(cap); snprintf(es, cap, "%s", src);
+    for (size_t i = 0; i < sizeof SUB / sizeof SUB[0]; i++) {
+        char* at = strstr(es, SUB[i][0]);
+        if (!at) continue;
+        size_t a = strlen(SUB[i][0]), b = strlen(SUB[i][1]);
+        memmove(at + b, at + a, strlen(at + a) + 1); memcpy(at, SUB[i][1], b);
+    }
+    const char* srcs[2] = { ES, es };
     p_glShaderSource(s, 2, srcs, NULL);
+    free(es);
 #else
     p_glShaderSource(s, 1, &src, NULL);
 #endif
@@ -1087,7 +1102,9 @@ static GLuint new_tex(GLint ifmt, int w, int h, GLenum fmt, GLenum type, GLint f
     return t;
 }
 
-static void make_fbs(void) {
+/* 0 if a framebuffer is incomplete (the GPU couldn't give that much memory) */
+static int make_fbs(void) {
+    int ok = 1;
     g_fb_w = 256 * g_scale; g_fb_h = 192 * g_scale;
     g_fb3_w = (256 + 2 * g_wside) * g_scale;
     for (int i = 0; i < 2; i++) {
@@ -1102,20 +1119,39 @@ static void make_fbs(void) {
         p_glFramebufferTexture2D(GL_FRAMEBUFFER, GL_DEPTH_STENCIL_ATTACHMENT, GL_TEXTURE_2D, f->depth, 0);
         GLenum bufs[2] = { GL_COLOR_ATTACHMENT0, GL_COLOR_ATTACHMENT1 };
         p_glDrawBuffers(2, bufs);
-        if (p_glCheckFramebufferStatus(GL_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE) fprintf(stderr, "GL: 3D framebuffer incomplete\n");
+        if (p_glCheckFramebufferStatus(GL_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE) { fprintf(stderr, "GL: 3D framebuffer incomplete\n"); ok = 0; }
         f->post = new_tex(GL_RGBA8, g_fb3_w, g_fb_h, GL_RGBA, GL_UNSIGNED_BYTE, GL_NEAREST);
         p_glGenFramebuffers(1, &f->post_fbo);
         p_glBindFramebuffer(GL_FRAMEBUFFER, f->post_fbo);
         p_glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, f->post, 0);
+        if (p_glCheckFramebufferStatus(GL_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE) { fprintf(stderr, "GL: post-process framebuffer incomplete\n"); ok = 0; }
         f->valid = 0;
     }
     final_tex = new_tex(GL_RGBA8, g_fb3_w, g_fb_h * 2, GL_RGBA, GL_UNSIGNED_BYTE, GL_LINEAR);
     p_glGenFramebuffers(1, &final_fbo);
     p_glBindFramebuffer(GL_FRAMEBUFFER, final_fbo);
     p_glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, final_tex, 0);
+    if (p_glCheckFramebufferStatus(GL_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE) { fprintf(stderr, "GL: final framebuffer incomplete\n"); ok = 0; }
     p_glBindFramebuffer(GL_FRAMEBUFFER, 0);
     g_fb_latest = g_fb_shown = -1;
+    return ok;
 }
+
+/* The framebuffers at g_scale, or as high below it as the GPU holds; 0 (and
+ * gl_render_ok() false) if not even 1x does: the frontend shows Classic. */
+static int g_fb_failed, g_fb_cap = GL_MAX_SCALE;             /* cap: below the lowest scale that failed (max_scale) */
+static void free_fbs(void);
+static int fit_fbs(void) {
+    while (!make_fbs()) {
+        free_fbs();
+        if (g_scale <= 1) { g_fb_failed = 1; return 0; }
+        g_fb_cap = g_scale - 1;
+        g_scale = g_scale > 2 ? g_scale / 2 : 1;
+        fprintf(stderr, "GL: trying the 3D at %dx\n", g_scale);
+    }
+    return 1;
+}
+int gl_render_ok(void) { return g_ready && !g_fb_failed; }
 
 static void free_fbs(void) {
     for (int i = 0; i < 2; i++) {
@@ -1132,6 +1168,7 @@ static void free_fbs(void) {
 static int max_scale(void) {
     GLint m = 4096; p_glGetIntegerv(GL_MAX_TEXTURE_SIZE, &m);
     int s = (int)m / 512;
+    if (s > g_fb_cap) s = g_fb_cap;
     return s < 1 ? 1 : s > GL_MAX_SCALE ? GL_MAX_SCALE : s;
 }
 int gl_render_max_scale(void) { return g_ready ? max_scale() : GL_MAX_SCALE; }
@@ -1206,7 +1243,7 @@ int gl_render_init(int scale) {
     g_decode = malloc(1024 * 1024 * 4);
     p_glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
     p_glPixelStorei(GL_PACK_ALIGNMENT, 1);
-    make_fbs();
+    if (!fit_fbs()) return 0;
     g_ready = 1;
     snprintf(g_gl_name, sizeof g_gl_name, "%s / %s / OpenGL %s", (const char*)p_glGetString(GL_VENDOR),
              (const char*)p_glGetString(GL_RENDERER), (const char*)p_glGetString(GL_VERSION));
@@ -1234,7 +1271,7 @@ void gl_render_set_scale(int scale) {
     if (!g_ready || scale == g_scale) return;
     free_fbs();
     g_scale = scale;
-    make_fbs();
+    fit_fbs();
     fprintf(stderr, "3D at %dx\n", g_scale);
 }
 
@@ -1307,7 +1344,7 @@ static void gl_render_(const Frame3D* f) {
         }
     }
     int side = f->width > 256 ? (f->width - 256) / 2 : 0;
-    if (side != g_wside) { free_fbs(); g_wside = side; make_fbs(); }   /* widescreen on/off: buffers of the new width */
+    if (side != g_wside) { free_fbs(); g_wside = side; fit_fbs(); }   /* widescreen on/off: buffers of the new width */
     g_half_w = (float)(256 + 2 * side) / 2.0f;
     uint16_t disp3d = IO16_(0x060);
     int textures_on = disp3d & 1;

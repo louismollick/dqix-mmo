@@ -289,6 +289,13 @@ async function classicCrc(out: string) {
   });
   writeFileSync(out, text);
   console.log(`${text.split("\n").length - 1} frames' checksums to ${out}; Classic: ${await memory(page)}`);
+  // Classic made no WebGL context: the first switch to Enhanced makes it (web_gl.c gl_start)
+  await page.getByRole("button", { name: "Classic" }).click();
+  await untilFrame(page, (await frameOf(page)) + 60);
+  if (!(await layout(page)))
+    throw new Error("Enhanced after starting in Classic: the engine doesn't draw the canvas");
+  await page.getByRole("button", { name: "Enhanced" }).waitFor({ timeout: 5000 });
+  console.log(`started in Classic, then Enhanced on the first switch: ${await memory(page)}`);
   await ctx.close();
 }
 

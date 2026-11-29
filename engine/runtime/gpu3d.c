@@ -627,7 +627,7 @@ void gpu3d_get_proj(int32_t out[16]) { for (int i = 0; i < 16; i++) out[i] = m_p
 void gpu3d_debug_proj(void) {
     fprintf(stderr, "proj:"); for (int i = 0; i < 16; i++) fprintf(stderr, " %08x", (u32)m_proj[i]); fprintf(stderr, "\n");
 }
-unsigned g_box_tests, g_box_in, g_box_widened;   /* tests (DQIX_BOXLOG) */
+unsigned g_box_tests, g_box_in, g_box_widened;   /* debugging (DQIX_POLYDUMP) */
 /* A Visit's wide side, DQIX_WIDE_CULL=S (-1 when unset): agreed at the Visit's
  * start and the same for every console on every PC, drawn or hidden, GPU
  * renderer or not. It then replaces g_wide_cull for good, so the box test
@@ -1889,12 +1889,6 @@ static void gl_frame(void) {
  * the polygon RAM banks and makes the new list the one to render. */
 void gpu3d_vblank(void) {
     if (gx_irq_line()) irq_raise(&g_c9, IRQ_GXFIFO);
-    if (gpu3d_wide_cull_fixed() >= 0) {   /* DQIX_BOXLOG with a fixed side: every console's box tests, per 600 frames (tests) */
-        static int lg = -1; if (lg < 0) lg = getenv("DQIX_BOXLOG") != NULL;
-        if (lg && g_frame % 600 == 0) { extern int session_console(void);
-            fprintf(stderr, "box c%d f%llu tests %u in %u widened %u\n", session_console(), (unsigned long long)g_frame, g_box_tests, g_box_in, g_box_widened);
-            g_box_tests = g_box_in = g_box_widened = 0; }
-    }
     if (g_renderer3d) g_renderer3d->vblank();
     int new_list = 0;
     if (flush_request) {

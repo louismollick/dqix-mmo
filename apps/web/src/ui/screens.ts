@@ -6,7 +6,7 @@ import type { NameLabel } from "../game/ghosts";
  * nameplate calls `onPlate` instead of touching the screen.
  *
  * Enhanced (the engine's GPU renderer, engine/runtime/web_gl.c): the engine
- * draws the screens into `glCanvas` under this one, and maps the mouse
+ * draws the screens into its canvas under this one, and maps the mouse
  * (`pointer`) to the touch screen itself. Classic (or no WebGL2): this canvas
  * draws both screens, the bottom one (DQIX's field, and the touch screen) as
  * large as the window allows and the top one (the map) small in the
@@ -43,10 +43,7 @@ export class Screens {
   /** A click on a Ghost's nameplate (at that point of the page). */
   onPlate: ((id: PlayerId, at: { x: number; y: number }) => void) | null = null;
 
-  constructor(
-    private readonly canvas: HTMLCanvasElement,
-    private readonly glCanvas: HTMLCanvasElement | null = null,
-  ) {
+  constructor(private readonly canvas: HTMLCanvasElement) {
     const ctx = canvas.getContext("2d");
     this.src.width = 256;
     this.src.height = 384;
@@ -84,11 +81,9 @@ export class Screens {
     const c = this.canvas;
     const w = Math.round(c.clientWidth * devicePixelRatio);
     const h = Math.round(c.clientHeight * devicePixelRatio);
-    for (const el of [c, this.glCanvas]) {
-      if (el && (el.width !== w || el.height !== h)) {
-        el.width = w;
-        el.height = h;
-      }
+    if (c.width !== w || c.height !== h) {
+      c.width = w;
+      c.height = h;
     }
     const ctx = this.ctx;
     let top: Shown;
@@ -160,6 +155,13 @@ export class Screens {
       !layout && p && p.x >= b.x && p.y >= b.y && p.x < b.x + b.w && p.y < b.y + b.h
         ? { x: Math.floor(((p.x - b.x) / b.w) * 256), y: Math.floor(((p.y - b.y) / b.h) * 192) }
         : null;
+  }
+
+  /** Lets go of the mouse (the page lost focus or was hidden: no pointerup may come). */
+  release() {
+    this.down = null;
+    this.touch = null;
+    this.canvas.onpointermove = null;
   }
 
   /** Enhanced in a Visit (the console's Worker draws the canvas under this one): nothing here. */

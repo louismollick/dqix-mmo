@@ -310,8 +310,9 @@ DQIX_MODE=enhanced / DQIX_NO_SETTINGS=1        window build: force a mode / igno
 DQIX_WIDE_CULL=43                              wide culling fixed at this side for good, on every console (a session's;
                                                the picture is never wider). Sessions pass it to hosted consoles
 DQIX_NO3D=1                                    headless: no 3D drawn (display captures still are, in software)
-DQIX_CAPLOG=1 / DQIX_CAP_SCRAMBLE=1            log display captures per console / garble what they capture (does it reach the game?)
-DQIX_BOXLOG=1                                  box tests per second (with DQIX_WIDE_CULL: per console, every 600 frames)
+DQIX_CAPLOG=1                                  log display captures per console, with a checksum of what each wrote
+DQIX_CAP_XOR=hex / DQIX_CAP_DISPCNT=hex        tests: flip these DISPCAPCNT bits / set these DISPCNT bits when a capture starts
+DQIX_COMP_GL=1                                 headless tests: compose the 2D as Enhanced does (the 3D left out for a GPU)
 DQIX_BOOTSKIP=1                                power-on to the title's menu (Continue), tapping through the title
                                                picture; the solo web page runs those frames unseen and unpaced (bootskip.c; native frontends and a Visit's consoles don't)
 DQIX_BATTLE=frame                              a battle then: the nearest roaming monster in front of the Hero,

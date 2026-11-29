@@ -66,9 +66,23 @@ worker.onmessage = async ({ data: d }: MessageEvent<ConsoleStart>) => {
     post({ t: "save", save: copy }, [copy.buffer]);
   };
 
+  /**
+   * The canvas to the page's size (only the Worker can size it now), after a
+   * frame is shown and before the next is drawn: resizing clears it.
+   */
+  const resize = () => {
+    if (!d.canvas || !control) return;
+    const w = Atomics.load(control, CONTROL.w);
+    const h = Atomics.load(control, CONTROL.h);
+    if (w > 0 && h > 0 && (d.canvas.width !== w || d.canvas.height !== h)) {
+      d.canvas.width = w;
+      d.canvas.height = h;
+    }
+  };
+
   /** Each frame of the player's own console: show it, take the keys, keep the pace. */
   const ownFrame = (m: VisitModule) => {
-    const enhanced = m._dqix_gl_layout() !== 0;
+    const enhanced = m._dqix_gl_enhanced() === 1;
     if (control) Atomics.store(control, CONTROL.enhanced, enhanced ? 1 : 0);
     if (screen && screenFrame && !enhanced) {
       const at = m._dqix_screen() >> 2;
@@ -76,13 +90,6 @@ worker.onmessage = async ({ data: d }: MessageEvent<ConsoleStart>) => {
       Atomics.store(screenFrame, 0, frame);
     }
     if (control) {
-      // the canvas is the Worker's now: only it can size it
-      const w = Atomics.load(control, CONTROL.w);
-      const h = Atomics.load(control, CONTROL.h);
-      if (d.canvas && w > 0 && h > 0 && (d.canvas.width !== w || d.canvas.height !== h)) {
-        d.canvas.width = w;
-        d.canvas.height = h;
-      }
       const at = (i: number, j: number) => ({ x: Atomics.load(control, i), y: Atomics.load(control, j) });
       writeInput(m, {
         keys: Atomics.load(control, CONTROL.keys),
@@ -135,6 +142,7 @@ worker.onmessage = async ({ data: d }: MessageEvent<ConsoleStart>) => {
           if (mod) ownFrame(mod);
           const paced = control && Atomics.load(control, CONTROL.paced);
           if (d.canvas && (paced || frame % UNPACED_PRESENT_EVERY === 0)) await yieldTask();
+          resize();
         }
       : undefined,
     onVisitBot: (phase: BotPhase, party: number, tries: number, frame: number) => {
