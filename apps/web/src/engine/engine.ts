@@ -24,10 +24,14 @@ export interface DqixModule {
   specialHTMLTargets: Record<string, OffscreenCanvas>;
   callMain(args: string[]): void;
   _dqix_screen(): number;
+  /** The engine's frame count (a u32 there). */
+  _dqix_frame(): number;
   _dqix_keys(): number;
   _dqix_audio(): number;
   _dqix_audio_frames(): number;
   _dqix_set_touch(down: number, x: number, y: number): void;
+  /** A character typed on a new character's name's keyboard: a code point, 8 back, 10 OK (engine/runtime/name_keys.c). */
+  _dqix_type(c: number): void;
   _dqix_set_sticks(lx: number, ly: number, rx: number): void;
   _dqix_ram(): number;
   _dqix_canvass_card(out: number, map: number): number;
@@ -38,8 +42,10 @@ export interface DqixModule {
   _dqix_hero(): number;
   /** The Ghost table (GHOST_MAX Ghost slots) the page fills each frame. */
   _dqix_ghosts(): number;
-  /** Enhanced: where each screen is on the GPU canvas (14 floats, engine/runtime/web_gl.c), or 0 when the page draws them. */
+  /** Enhanced: where each screen is on the GPU canvas and what the window shows (LAYOUT floats, engine/runtime/web_gl.c), or 0 when the page draws them. */
   _dqix_gl_layout(): number;
+  /** Enhanced: the two-page panel's title (a NUL-terminated UTF-8 string, "" none). */
+  _dqix_page_title(): number;
   /** Enhanced: the mouse at canvas pixels, mapped to the touch screen by the engine's layout; 0 when the page maps it. */
   _dqix_set_pointer(down: number, x: number, y: number): number;
   /** Classic (0) or Enhanced (1); returns 1 if Enhanced is on after it (it needs WebGL2). */
@@ -68,6 +74,35 @@ type ModuleOptions = {
   printErr: (s: string) => void;
 };
 type CreateModule = (opts: ModuleOptions) => Promise<DqixModule>;
+
+/** dqix_gl_layout's floats (engine/runtime/web_gl.c): see `Shown` in ui/screens.ts and `layoutMode`. */
+export const LAYOUT_FLOATS = 24;
+
+/** What the window shows (engine/runtime/layout.h LAYOUT_*): the world, two pages in a panel, one screen alone, both stacked. */
+export type LayoutMode = "world" | "pages" | "single" | "stacked";
+const MODES: readonly LayoutMode[] = ["world", "pages", "single", "stacked"];
+/** The window's layout from dqix_gl_layout: the mode, and the two-page panel's title bar and pages (canvas pixels). */
+export function layoutMode(l: Float32Array): {
+  mode: LayoutMode;
+  /** single: which screen shows. */
+  screen: "top" | "bottom";
+  bar: { x: number; y: number; w: number; h: number };
+  pages: { x: number; y: number; w: number; h: number };
+} {
+  const rect = (i: number) => ({ x: l[i] ?? 0, y: l[i + 1] ?? 0, w: l[i + 2] ?? 0, h: l[i + 3] ?? 0 });
+  return {
+    mode: MODES[l[14] ?? 0] ?? "world",
+    screen: l[15] === 0 ? "top" : "bottom",
+    bar: rect(16),
+    pages: rect(20),
+  };
+}
+
+/** A NUL-terminated UTF-8 string in wasm memory. */
+export function cString(m: Pick<DqixModule, "HEAPU8">, at: number): string {
+  const end = m.HEAPU8.indexOf(0, at);
+  return new TextDecoder().decode(m.HEAPU8.subarray(at, end < 0 ? at : end));
+}
 
 export interface EngineInput {
   /** DS buttons, bits: A B SELECT START RIGHT LEFT UP DOWN R L X Y. */
@@ -172,7 +207,7 @@ export async function startEngine(opts: EngineOptions): Promise<void> {
       const screen = m.HEAPU32.subarray(m._dqix_screen() >> 2, (m._dqix_screen() >> 2) + 256 * 384);
       const audio = new Int16Array(m.HEAPU8.buffer, m._dqix_audio(), m._dqix_audio_frames() * 2);
       const at = m._dqix_gl_layout();
-      const layout = at ? new Float32Array(m.HEAPU8.buffer, at, 14) : null;
+      const layout = at ? new Float32Array(m.HEAPU8.buffer, at, LAYOUT_FLOATS) : null;
       opts.onFrame({ module: m, frame, screen, audio, layout, setInput });
       if (frame % SAVE_CHECK_EVERY === 0) {
         const save = m.FS.analyzePath(SAVE_PATH).exists ? m.FS.readFile(SAVE_PATH) : null;
@@ -181,7 +216,7 @@ export async function startEngine(opts: EngineOptions): Promise<void> {
           opts.onSave(lastSave);
         }
       }
-      await nextFrameTime();
+      await (DEV_FAST ? devFast(m) : nextFrameTime());
       const c = opts.canvas;
       const w = Math.round(c.clientWidth * devicePixelRatio);
       const h = Math.round(c.clientHeight * devicePixelRatio);
@@ -196,6 +231,21 @@ export async function startEngine(opts: EngineOptions): Promise<void> {
   URL.revokeObjectURL(wasmUrl);
   // The ROM path is unused (Module.rom). frames=0 means run forever; log level 1 = errors only.
   mod.callMain(["/rom.nds", "/extract", "0", "1", SAVE_PATH]);
+}
+
+/**
+ * Dev and e2e only (`?fast`): the game unpaced, as fast as this PC goes, and
+ * `window.__dqixPause = frame` holds it at that engine frame (DQIX's own
+ * count, dqix_frame) until the script sets a later one, for screenshots of
+ * exact frames.
+ */
+const DEV_FAST = import.meta.env.DEV && new URLSearchParams(location.search).has("fast");
+let fastFrames = 0;
+async function devFast(m: DqixModule) {
+  const w = window as { __dqixPause?: number };
+  const at = () => m.HEAPU32[m._dqix_frame() >> 2] ?? 0;
+  while (w.__dqixPause !== undefined && at() >= w.__dqixPause) await new Promise((r) => setTimeout(r, 16));
+  if (++fastFrames % 4 === 0) await new Promise((r) => setTimeout(r, 0));
 }
 
 /** Waits for the display, but never runs faster than the DS (120 Hz screens skip every other refresh). */

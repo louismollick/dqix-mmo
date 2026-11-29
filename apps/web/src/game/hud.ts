@@ -18,8 +18,12 @@ export interface EngineHud {
   battle: boolean;
   /** Enhanced only: a dialogue box shows. */
   dialogue: boolean;
-  /** Enhanced only: a menu screen of its own (Equip, records...), 4:3. */
+  /** Enhanced only: two pages in a panel (Equip, records, an item's card...). */
   menuPage: boolean;
+  /** Enhanced only: a movie or a 2D story screen, one screen alone or both stacked. */
+  story: boolean;
+  /** A new character's name's keyboard shows: typed letters go to it (dqix_type). */
+  nameKeys: boolean;
   /** The game's mark of the Hero on the top screen's map (DS pixels), or null. */
   heroMark: { x: number; y: number } | null;
   /** The party member choosing commands in a battle (0-3), or -1. Enhanced only. */
@@ -28,7 +32,7 @@ export interface EngineHud {
   windows: Rect[];
 }
 
-const FLAG = { map: 1, topBlank: 2, battle: 4, dialogue: 8, menuPage: 16 } as const;
+const FLAG = { map: 1, topBlank: 2, battle: 4, dialogue: 8, menuPage: 16, story: 32, nameKeys: 64 } as const;
 
 /** Reads dqix_hud (valid this frame only). */
 export function readEngineHud(m: DqixModule): EngineHud {
@@ -47,6 +51,8 @@ export function readEngineHud(m: DqixModule): EngineHud {
     battle: !!(f & FLAG.battle),
     dialogue: !!(f & FLAG.dialogue),
     menuPage: !!(f & FLAG.menuPage),
+    story: !!(f & FLAG.story),
+    nameKeys: !!(f & FLAG.nameKeys),
     heroMark: hx < 0 ? null : { x: hx, y: i32(2) },
     active: i32(3),
     windows,
@@ -127,19 +133,36 @@ export interface HudShown {
 }
 
 /**
- * The HUD's rules: nothing in cutscenes (the top screen black) and on the
- * game's menu screens of their own; while someone talks only the minimap;
+ * The HUD's rules: nothing in cutscenes (the top screen black), movies and
+ * on the game's two-page menus; while someone talks only the minimap;
  * in battles the party cards and the chat (there is no map). Before a game is loaded (title
  * screen) the chat and our Party (the game's party cards are empty then).
  * Invites and Visit questions show whatever the game shows (hud-frame.ts, data-urgent).
  */
 export function hudShown(e: EngineHud, inGame: boolean): HudShown {
   if (!inGame) return { party: true, minimap: false, who: false, chat: true };
-  if (e.menuPage || (e.topBlank && !e.battle))
+  if (e.menuPage || e.story || (e.topBlank && !e.battle))
     return { party: false, minimap: false, who: false, chat: false };
   const talking = e.dialogue && !e.battle;
   return { party: !talking, minimap: e.map && !e.battle, who: !talking && !e.battle, chat: !talking };
 }
+
+/**
+ * The place name's plate on the top screen's map (its top right corner: a
+ * dark plate with a gold line along its top, row 1, 0xd39230; the game's own
+ * text, in whichever language it is): its left edge and width, or null when
+ * there is none (no map, a page).
+ * @param top the top screen, 256x192, 0x00RRGGBB
+ */
+export function placePlate(top: Uint32Array): { x: number; w: number } | null {
+  const GOLD = 0xd39230;
+  let x = 254;
+  while (x > 0 && ((top[256 + x] ?? 0) & 0xffffff) === GOLD) x--;
+  const w = 255 - x;
+  return w >= 24 && w < 200 ? { x: x - 1, w: w + 1 } : null;
+}
+/** The plate's height (rows 0-15). */
+export const PLATE_H = 16;
 
 /** Does `a` overlap any of `rects`? (Same units.) */
 export function overlaps(a: Rect, rects: readonly Rect[]): boolean {

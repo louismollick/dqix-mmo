@@ -1,4 +1,4 @@
-import type { FrameContext } from "../engine/engine";
+import { cString, type FrameContext, layoutMode } from "../engine/engine";
 import {
   type EngineHud,
   type HudShown,
@@ -6,6 +6,8 @@ import {
   mapScale,
   overlaps,
   type PartyMember,
+  PLATE_H,
+  placePlate,
   type Rect,
   readEngineHud,
   readParty,
@@ -53,6 +55,14 @@ export class HudFrame {
   private readonly mapImg = new ImageData(256, 192);
   private readonly onKey: (e: KeyboardEvent) => void;
   private readonly refs = new Map<HudPart, (el: HTMLElement | null) => void>();
+  /** The two-page panel's title bar (GameView), placed over the engine's panel each frame. */
+  pageBar: HTMLElement | null = null;
+  private pageTitle = "";
+  /** Who's here's place name: the game's own plate, cut from the top screen's map (data-shown once there is one for this Map). */
+  placeCanvas: HTMLCanvasElement | null = null;
+  /** A new character's name's keyboard shows: the keys typed go to it (GameView), not to the game's buttons. */
+  typing = false;
+  private plateMap: number | null = null;
 
   constructor() {
     this.map.width = 256;
@@ -92,23 +102,58 @@ export class HudFrame {
 
   /**
    * Once a frame.
+   * @param map the Map the Hero is on, or null (no game loaded)
    * @param hero where the Hero is (fx32), or null
    * @param dots everyone else on this Map with a known place
    * @param classicTop Classic: where the page drew the top screen (canvas pixels), to keep clear of
    */
   tick(
     f: FrameContext,
-    inGame: boolean,
+    map: number | null,
     hero: { x: number; z: number } | null,
     dots: readonly MapDot[],
     classicTop: Rect | null,
   ) {
     const e = readEngineHud(f.module);
+    const inGame = map !== null;
+    this.typing = e.nameKeys;
     const shown = hudShown(e, inGame);
+    if (map !== this.plateMap || (e.map && f.frame % 30 === 0)) this.drawPlate(f, e, map);
     if (f.frame % 10 === 0 || e.active !== this.current.active) this.readParty(f, e, inGame);
     const mapShown = shown.minimap && this.minimapOn && !!e.heroMark;
     if (mapShown) this.drawMinimap(f, e, hero, dots);
     this.place({ ...shown, minimap: mapShown }, e.windows, classicTop);
+    this.placePageBar(f, inGame);
+  }
+
+  /**
+   * The title bar over the two pages (the engine's LAYOUT_PAGES, mockup B):
+   * where the engine left room for it, the page's name if the game tells it,
+   * and how to close it in a game (Esc is the game's B).
+   */
+  private placePageBar(f: FrameContext, inGame: boolean) {
+    const bar = this.pageBar;
+    if (!bar) return;
+    const l = f.layout ? layoutMode(f.layout) : null;
+    if (l?.mode !== "pages" || !l.bar.w) {
+      bar.hidden = true;
+      return;
+    }
+    const title = cString(f.module, f.module._dqix_page_title());
+    const close = this.typing ? "Type the name · Enter when done" : inGame ? "Esc to close" : "";
+    if (`${title}|${close}` !== this.pageTitle) {
+      this.pageTitle = `${title}|${close}`;
+      (bar.firstElementChild as HTMLElement).textContent = title;
+      (bar.lastElementChild as HTMLElement).textContent = close;
+    }
+    const dpr = devicePixelRatio;
+    Object.assign(bar.style, {
+      left: `${l.bar.x / dpr}px`,
+      top: `${l.bar.y / dpr}px`,
+      width: `${l.bar.w / dpr}px`,
+      height: `${l.bar.h / dpr}px`,
+    });
+    bar.hidden = false;
   }
 
   dispose() {
@@ -142,6 +187,29 @@ export class HudFrame {
       const off = !keep && ((part !== "display" && !shown[part]) || overlaps(box, clear));
       el.classList.toggle("off", off);
     }
+  }
+
+  /** The place name's plate for this Map, cut from the top screen while it shows the map (kept until the Map changes). */
+  private drawPlate(f: FrameContext, e: EngineHud, map: number | null) {
+    const c = this.placeCanvas;
+    if (!c) return;
+    if (map !== this.plateMap) {
+      this.plateMap = map;
+      delete c.dataset.shown;
+    }
+    const plate = e.map ? placePlate(f.screen) : null;
+    if (!plate) return;
+    c.width = plate.w;
+    c.height = PLATE_H;
+    const img = new ImageData(plate.w, PLATE_H);
+    const px = new Uint32Array(img.data.buffer);
+    for (let y = 0; y < PLATE_H; y++)
+      for (let x = 0; x < plate.w; x++) {
+        const p = f.screen[y * 256 + plate.x + x] ?? 0;
+        px[y * plate.w + x] = 0xff000000 | ((p & 0xff) << 16) | (p & 0xff00) | ((p >> 16) & 0xff);
+      }
+    c.getContext("2d")?.putImageData(img, 0, 0);
+    c.dataset.shown = "";
   }
 
   /** The top screen's map round the Hero's mark, with a dot for the Hero and everyone else on the Map. */

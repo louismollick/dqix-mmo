@@ -7,6 +7,7 @@
 #include "nds.h"
 #include "frontend.h"
 #include "gpu3d.h"
+#include "name_keys.h"
 
 /* DQIX_NO3D: build 3D frames but do not draw them (measures what a GPU renderer leaves on the CPU). */
 static void null_vblank(void) {}
@@ -32,6 +33,7 @@ static void wav_close(void) {
 }
 
 #if defined(__EMSCRIPTEN__)
+int g_name_keys;                                            /* a new character's name's keyboard shows: typed letters press its keys (name_keys.c) */
 void web_gl_init(void);                                     /* web_gl.c: Enhanced mode on WebGL2, unless the page says Classic */
 void web_gl_frame(void);
 #endif
@@ -141,8 +143,15 @@ void frontend_frame(void) {
     g_web_audio_frames = 0;
     while (g_web_audio_frames < WEB_AUDIO_MAX && (n = sound_read(g_web_audio + 2 * g_web_audio_frames, WEB_AUDIO_MAX - g_web_audio_frames)) > 0)
         g_web_audio_frames += n;
+    {   extern uint64_t overlays_loaded_mask(void); extern uint32_t g_engine_out[2][256 * 192];
+        uint16_t pow; memcpy(&pow, &g_io[0x304], 2);         /* (the touch screen: engine B while A is on top) */
+        g_name_keys = name_keys_frame((overlays_loaded_mask() >> 21) & 1, g_engine_out[(pow & 0x8000) ? 1 : 0]);
+    }
     web_gl_frame();                                         /* Enhanced: the GPU composes and draws the canvas */
     web_frame_hook();                                       /* the page draws, plays and takes input */
+    {   int x, y;                                           /* a typed letter's key, pressed instead of the page's touch */
+        if (name_keys_touch(&x, &y)) { g_fe_touch = 1; g_fe_tx = x; g_fe_ty = y; }
+    }
 #endif
     while ((n = sound_read(buf, 2048)) > 0)
         if (g_wav) { fwrite(buf, 4, n, g_wav); g_wav_frames += n; }

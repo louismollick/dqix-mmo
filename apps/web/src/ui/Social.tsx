@@ -162,7 +162,13 @@ export function Social({
         {view.map !== null && (
           <div className="who" ref={hud.ref("who")}>
             <div className="dim">
-              Map {view.map} · ch {view.channel}
+              <canvas
+                className="place"
+                ref={(el) => {
+                  hud.placeCanvas = el;
+                }}
+              />
+              <span className="map-id">Map {view.map}</span> · ch {view.channel}
               {view.status !== "open" && ` · ${view.status}`}
             </div>
             {others.map((p) => (

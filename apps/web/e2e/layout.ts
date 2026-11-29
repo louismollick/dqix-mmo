@@ -148,7 +148,7 @@ const layout = (page: Page) =>
       }
     ).__dqix?.module;
     const at = m?._dqix_gl_layout();
-    return m && at ? [...new Float32Array(m.HEAPU8.buffer, at, 14)] : null;
+    return m && at ? [...new Float32Array(m.HEAPU8.buffer, at, 24)] : null;
   });
 
 /** Touches where `t` shows (page pixels, from the layout), as a mouse press. */

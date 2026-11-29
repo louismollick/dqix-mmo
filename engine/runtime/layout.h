@@ -60,6 +60,20 @@ void layout_auto_scale(float need, int top);
  * choosing commands in a battle (0-3 in the party's order, -1 none); the top screen shows the field's
  * map (BG0 at priority 1: not a page such as an item's card, not the battle). */
 int  layout_menu_page(void);
+/* The browser (own_hud): what the window shows, decided from what the game shows each frame
+ * (layout.c, "one screen"). The second DS screen is never shown whole, except as one of
+ * LAYOUT_PAGES' two pages or in LAYOUT_STACKED. */
+enum {
+    LAYOUT_WORLD,               /* the 3D screen fills the window (the other: hidden; in battles the commands' pieces) */
+    LAYOUT_PAGES,               /* both screens side by side in one panel over the last world picture, dimmed */
+    LAYOUT_SINGLE,              /* one screen alone, 4:3 (a movie, a 2D story screen: the other is black) */
+    LAYOUT_STACKED              /* both screens as one picture (a movie over both) */
+};
+/* this frame's; *screen: LAYOUT_SINGLE's (0 top, 1 bottom); panel: LAYOUT_PAGES' title bar over
+ * the pages and the pages, on the canvas (DS pixels: x, y, w, h each) */
+int  layout_mode(int* screen, float bar[4], float pages[4]);
+/* LAYOUT_PAGES' title: what the game shows, as far as its overlays tell ("" none) */
+const char* layout_page_title(void);
 int  layout_battle_active(void);
 int  layout_top_map(void);
 int  layout_touch(const LayoutOpts* o, const GlPresent* v, float lx, float ly, int* tx, int* ty, int clamp);

@@ -447,6 +447,7 @@ static const char* FS_SCREEN =
     "uniform float u_texw;            // the source texture's width (DS pixels)\n"
     "uniform int u_front;             // where the screens overlap: 1 = the bottom one in front\n"
     "uniform float u_alpha;           // ...and how solid the one in front is (1 = hides the other)\n"
+    "uniform float u_dim;             // how much darker it all is (0: as it is)\n"
     "uniform vec4 u_ctop, u_cbot;     // the console's upper and lower screen windows (the screens may be swapped)\n"
     "uniform int u_lcd, u_lcdcolor, u_grid;\n"
     "uniform float u_backlight;\n"
@@ -651,7 +652,7 @@ static const char* FS_SCREEN =
     "    } else {\n"
     "        outc = vec3(0.0);\n"
     "    }\n"
-    "    o_color = vec4(outc, 1.0);\n"
+    "    o_color = vec4(outc * (1.0 - u_dim), 1.0);\n"
     "}\n";
 
 /* LCD motion blur: each frame is mixed with what the screen still shows
@@ -2018,9 +2019,10 @@ static void draw_pieces(const GlPresent* v, GLuint src) {
 /* Draw the screens (and the console, if chosen) into the window. Call once
  * per emulated frame: the motion blur advances with every call. */
 void gl_present(const GlPresent* v) {
-    if (v->held && !held_tex) {                                   /* nothing kept yet: black */
+    if (v->held && !held_tex) {                                   /* nothing kept yet: black (and the pieces over it) */
         p_glBindFramebuffer(GL_FRAMEBUFFER, 0); p_glViewport(0, 0, v->win_w, v->win_h);
         p_glClearColor(0, 0, 0, 1); p_glClear(GL_COLOR_BUFFER_BIT);
+        if (v->npiece) draw_pieces(v, final_tex);
         return;
     }
     int ghost = v->lcd && v->ghost;
@@ -2058,6 +2060,7 @@ void gl_present(const GlPresent* v) {
     p_glUniform1f(p_glGetUniformLocation(P, "u_texw"), (float)(256 + 2 * g_wside));
     p_glUniform1i(p_glGetUniformLocation(P, "u_front"), v->front);
     p_glUniform1f(p_glGetUniformLocation(P, "u_alpha"), v->alpha > 0 ? v->alpha : 1.0f);
+    p_glUniform1f(p_glGetUniformLocation(P, "u_dim"), v->dim);
     {   /* the console's windows: upper and lower, wherever each screen is shown */
         const float* up = v->top[1] <= v->bot[1] ? v->top : v->bot, *lo = up == v->top ? v->bot : v->top;
         p_glUniform4f(p_glGetUniformLocation(P, "u_ctop"), up[0], up[1], up[2], up[3]);

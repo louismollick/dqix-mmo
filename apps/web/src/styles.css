@@ -261,6 +261,19 @@ button.kick {
   justify-content: space-between;
   gap: 4px;
 }
+.who > div:first-child {
+  justify-content: flex-start;
+  align-items: center;
+}
+/* the game's own place name plate (hud-frame.ts), instead of the Map's number once there is one */
+.who .place {
+  height: 16px;
+  image-rendering: pixelated;
+}
+.who .place:not([data-shown]),
+.who .place[data-shown] + .map-id {
+  display: none;
+}
 
 .chat {
   position: absolute;
@@ -287,4 +300,20 @@ button.kick {
   padding: 0 6px 3px;
   max-height: min(9.5em, 22vh);
   overflow-y: auto;
+}
+
+/* The title bar over the game's two-page menus (hud-frame.ts placePageBar). */
+.pagebar {
+  position: absolute;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 8px;
+  background: rgba(0, 0, 0, 0.8);
+  border-bottom: 1px solid var(--line);
+  font-size: clamp(10px, 1.1vw, 14px);
+  pointer-events: none;
+}
+.pagebar[hidden] {
+  display: none;
 }
