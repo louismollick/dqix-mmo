@@ -10,7 +10,8 @@ import type { NameLabel } from "../game/ghosts";
  * (`pointer`) to the touch screen itself. Classic (or no WebGL2): this canvas
  * draws both screens, the bottom one (DQIX's field, and the touch screen) as
  * large as the window allows and the top one (the map) small in the
- * bottom-right corner, and `touch` is where the mouse is on the bottom one.
+ * bottom-right corner (in portrait: above the big one, clear of the chat),
+ * and `touch` is where the mouse is on the bottom one.
  */
 /**
  * Where a screen is shown, in canvas pixels, and which DS columns it shows:
@@ -118,7 +119,16 @@ export class Screens {
         w: 256 * scale,
         h: 192 * scale,
       };
-      top = { ...NONE, x: w - 256 * ss - 8, y: h - 192 * ss - 8, w: 256 * ss, h: 192 * ss };
+      // the top screen small in the bottom right corner; in portrait, above the big one where
+      // there is room (as on the DS), so the chat along the bottom stays clear of it
+      const above = big.y >= 192 * ss + 16;
+      top = {
+        ...NONE,
+        x: w - 256 * ss - 8,
+        y: above ? big.y - 192 * ss - 8 : h - 192 * ss - 8,
+        w: 256 * ss,
+        h: 192 * ss,
+      };
       this.bottom = big;
       ctx.drawImage(this.src, 0, 192, 256, 192, big.x, big.y, big.w, big.h);
       ctx.globalAlpha = 0.9;

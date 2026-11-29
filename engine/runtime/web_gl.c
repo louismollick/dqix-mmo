@@ -225,7 +225,7 @@ static int hero_mark(int* x, int* y) {
     int found = -1;
     for (int i = 0; i < 128; i++) {
         uint16_t a0 = (uint16_t)(o[i * 8] | o[i * 8 + 1] << 8), a1 = (uint16_t)(o[i * 8 + 2] | o[i * 8 + 3] << 8), a2 = (uint16_t)(o[i * 8 + 4] | o[i * 8 + 5] << 8);
-        if ((a0 & 0x300) == 0x200 || (a0 & 0xEC00) || (a1 & 0xC000) || a2 != 0x4140) continue;   /* hidden; see-through, mosaic, 256 colours or not square; not the smallest size (8x8); another sprite */
+        if ((a0 & 0x300) == 0x200 || (a0 & 0xFC00) || (a1 & 0xC000) || a2 != 0x4140) continue;   /* hidden; see-through, mosaic, 256 colours or not square; not the smallest size (8x8); another sprite */
         if (found >= 0) return 0;
         found = i;
     }

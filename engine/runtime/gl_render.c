@@ -1665,6 +1665,7 @@ int gl_ui_unshift(int* x, int y) {           /* a point on the 3D screen where a
 extern int gl_ui_dump_frame(void);
 int g_ui_bg2d;   /* 8x8 cells outside the 3D scene with a 2D picture there (not black): a menu screen's own background */
 static int g_ui_dialogue2d;   /* the browser's HUD (gl_ui_dialogue): a dialogue box among the 2D windows */
+static int g_ui_ran;          /* ...ui_classify ran for this frame (else gl_ui_cells and gl_ui_dialogue would tell an older frame's) */
 static int ui_classify(void) {
     memset(g_move, 0, sizeof g_move); g_ui_area = 0; g_ui_bg2d = 0; g_ui_shift_now = g_ui_shift; g_ui_split = 0;
     g_ui_dialogue2d = 0;
@@ -1851,7 +1852,7 @@ static int ui_classify(void) {
  * (no 3D, no widescreen). */
 int gl_ui_cells(uint8_t out[24][32]) {
     extern int g_comp_has3d;
-    if (!g_comp_has3d || g_wside <= 0 || g_ui_shift <= 0) return -1;
+    if (!g_ui_ran || g_ui_shift <= 0) return -1;
     for (int cy = 0; cy < 24; cy++) for (int cx = 0; cx < 32; cx++) {
         int n = 0;
         for (int y = cy * 8; y < cy * 8 + 8; y++) for (int x = cx * 8; x < cx * 8 + 8; x++) n += (g_comp_info[(y * 256 + x) * 4] & 3) != 1;
@@ -1859,7 +1860,7 @@ int gl_ui_cells(uint8_t out[24][32]) {
     }
     return g_ui_shift_now;
 }
-int gl_ui_dialogue(void) { extern int g_comp_has3d; return g_comp_has3d && g_wside > 0 && g_ui_dialogue2d; }   /* ...a dialogue box among them */
+int gl_ui_dialogue(void) { return g_ui_ran && g_ui_dialogue2d; }   /* ...a dialogue box among them */
 
 void gl_compose(int a_on_top, int lcd_on) {
     int hd[2] = { hd_upload(0), hd_upload(1) };
@@ -1875,7 +1876,7 @@ void gl_compose(int a_on_top, int lcd_on) {
     p_glViewport(0, 0, g_fb3_w, g_fb_h * 2);
     p_glDisable(GL_DEPTH_TEST); p_glDisable(GL_BLEND);
     p_glClearColor(0, 0, 0, 1); p_glClear(GL_COLOR_BUFFER_BIT);
-    g_wide_shown = -1;
+    g_wide_shown = -1; g_ui_ran = 0;
     if (!lcd_on) { g_ui_bg2d = 0; g_ui_area = 0; p_glBindFramebuffer(GL_FRAMEBUFFER, 0); return; }   /* (screens off: no menu screen either) */
     float W = (float)(256 + 2 * g_wside);
     p_glUseProgram(prog_comp);
@@ -1889,7 +1890,8 @@ void gl_compose(int a_on_top, int lcd_on) {
     p_glUniform1f(p_glGetUniformLocation(prog_comp, "u_wside"), (float)g_wside);
     p_glUniform1i(p_glGetUniformLocation(prog_comp, "u_bars"), g_gl_bars);
     {   /* dynamic widescreen: which of the 3D screen's 2D windows move right */
-        int sh = has3d && g_wside > 0 ? ui_classify() : 0;
+        g_ui_ran = has3d && g_wside > 0;
+        int sh = g_ui_ran ? ui_classify() : 0;
         if (!(has3d && g_wside > 0)) { g_ui_bg2d = 0; g_ui_area = 0; memset(g_move, 0, sizeof g_move); }
         p_glUniform1i(p_glGetUniformLocation(prog_comp, "u_shift"), sh);
         p_glUniform1i(p_glGetUniformLocation(prog_comp, "u_move"), 8);

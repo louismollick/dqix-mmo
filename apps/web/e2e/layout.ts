@@ -485,11 +485,16 @@ async function play(ctx: BrowserContext, size: Size, run: Run) {
         await page.screenshot({ path: shotPath(size, e.shot[0]) });
         check(l, e.shot[1], `${run.name}: ${e.shot[0]} (frame ${e.f})`);
         if (l) await clearOfWindows(page, `${run.name}: ${e.shot[0]} (frame ${e.f})`);
+        // Classic: the chat stays usable beside the DS pictures (in portrait the top screen goes above the big one)
+        else if (await page.locator(".chat.off").count())
+          throw new Error(`${run.name}: ${e.shot[0]}: Classic hides the chat`);
         console.log(`  ${shotPath(size, e.shot[0])}: ${e.shot[1]}`);
-        if (run.cards) await dsScreens(page, shotPath(size, `${e.shot[0]}-ds`));
-        console.log(
-          `    cards: ${(await page.locator(".pc").allInnerTexts()).map((t) => t.replace(/\s+/g, " ")).join(" | ")}`,
-        );
+        if (run.cards) {
+          await dsScreens(page, shotPath(size, `${e.shot[0]}-ds`));
+          console.log(
+            `    cards: ${(await page.locator(".pc").allInnerTexts()).map((t) => t.replace(/\s+/g, " ")).join(" | ")}`,
+          );
+        }
       }
     }
   }
