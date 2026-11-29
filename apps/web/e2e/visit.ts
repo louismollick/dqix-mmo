@@ -18,8 +18,16 @@
  *                    ("hash <console> <frame> <hex>" lines, DQIX_HASHLOG)
  *   --end            then press End Visit on the Host's page: every Guest
  *                    goes home and every player saves, by themselves
+ *   --wide S         the Visit's wide side (default 43, 16:9; 0: the DS's own view)
+ *   --input S        the Host's scripted presses (DQIX_INPUT, absolute frames; the
+ *                    Visit starts at about 5000), e.g. to walk into a battle
+ *   --shots F,F      screenshots of every page when the Host's console passes
+ *                    these frames (e2e/visit-<name>-<frame>.png); runs until the last
  *   --botlog DIR     each page's own console logs its bot (DQIX_BOTLOG=2)
  *                    to DIR/<name>.txt
+ *   --classic        every player's display set to Classic (software)
+ *   --no-offscreen   no OffscreenCanvas in the pages: the own console falls
+ *                    back to software (as in a browser without it)
  *   --walk           once everyone arrived, the first Guest walks with a
  *                    controller's left stick (a stand-in for the Gamepad API):
  *                    passes when that Hero moves (also with a long input
@@ -47,10 +55,15 @@ const { values: opt, positionals } = parseArgs({
     app: { type: "string", default: "http://localhost:5173/" },
     fast: { type: "boolean", default: false },
     walk: { type: "boolean", default: false },
+    classic: { type: "boolean", default: false },
+    "no-offscreen": { type: "boolean", default: false },
     delay: { type: "string" },
     native: { type: "string" },
     end: { type: "boolean", default: false },
     botlog: { type: "string" },
+    wide: { type: "string" },
+    input: { type: "string" },
+    shots: { type: "string" },
   },
 });
 const [rom, ...saves] = positionals;
@@ -62,6 +75,13 @@ const NAMES = ["Ann", "Bobbo", "Cid", "Dee"];
 const TIMEOUT_S = 1200;
 /** Frames to keep playing (paced) after the start, checking fingerprints. */
 const AFTER = 600;
+/** --shots: the Host's frames to take screenshots at, not taken yet. */
+const shots = (opt.shots ?? "")
+  .split(",")
+  .filter(Boolean)
+  .map(Number)
+  .sort((a, b) => a - b);
+const lastShot = shots.at(-1) ?? 0;
 // Only this browser's processes, for CPU and memory: the one with our marker, and its descendants.
 const MARK = `--dqix-visit-e2e=${process.pid}`;
 
@@ -70,6 +90,15 @@ async function player(browser: Profiles, k: number, save: string) {
   const name = NAMES[k] ?? `P${k}`;
   const context = await browser.context(name, { width: 960, height: 720 });
   if (opt.walk) await context.addInitScript(PAD);
+  // the display setting (display.ts), every run: the profile keeps it
+  await context.addInitScript(
+    (mode) => localStorage.setItem("dqix.display", mode),
+    opt.classic ? "classic" : "enhanced",
+  );
+  if (opt["no-offscreen"])
+    await context.addInitScript(() => {
+      Reflect.deleteProperty(HTMLCanvasElement.prototype, "transferControlToOffscreen");
+    });
   const page = context.pages()[0] as Page;
   page.on("pageerror", (e) => console.log(`${name} pageerror:`, e.message));
   await prepare(page, save, opt.app);
@@ -80,6 +109,8 @@ async function player(browser: Profiles, k: number, save: string) {
   }
   if (opt.fast) q.set("fps", "0");
   if (opt.delay) q.set("delay", opt.delay);
+  if (opt.wide && k === 0) q.set("wide", opt.wide);
+  if (opt.input && k === 0) q.set("DQIX_INPUT", opt.input);
   if (opt.botlog) {
     q.set("DQIX_BOTLOG", "2");
     const file = `${opt.botlog}/${name}.txt`;
@@ -154,6 +185,7 @@ type Probe = {
   ready: boolean;
   phases: number[];
   fingerprints: string[];
+  enhanced: boolean;
 };
 /** What a page's Visit is doing (window.__visit, set in dev). */
 const probe = (page: Page) =>
@@ -167,6 +199,7 @@ const probe = (page: Page) =>
               fingerprints: string[];
               bots: { phase: number }[];
               readyAt: number | null;
+              enhanced: boolean;
             };
           };
           room: { current: { status: string; reason: string | null } };
@@ -183,6 +216,7 @@ const probe = (page: Page) =>
       ready: s.readyAt !== null,
       phases: s.bots.map((b) => b.phase),
       fingerprints: s.fingerprints,
+      enhanced: s.enhanced,
     };
   });
 
@@ -267,8 +301,21 @@ try {
     if (all.length === players.length && all.every((p) => p.ready)) {
       if (doneFrame === null && opt.walk) await walk(players[1]?.page);
       doneFrame ??= Math.max(...all.map((p) => p.frame));
-      if (Math.min(...all.map((p) => p.frame)) > doneFrame + AFTER) {
+      while (shots.length && (all[0]?.frame ?? 0) >= (shots[0] ?? 0)) {
+        const f = shots.shift();
+        for (const { name, page } of players) await page.screenshot({ path: `e2e/visit-${name}-${f}.png` });
+      }
+      const min = Math.min(...all.map((p) => p.frame));
+      if (min > doneFrame + AFTER && min > lastShot) {
         const shared = agree(all);
+        // each player's own console draws as asked: Enhanced, or software (--classic, --no-offscreen)
+        const want = !opt.classic && !opt["no-offscreen"];
+        const drawn = all
+          .map((p, k) => `${players[k]?.name} ${p.enhanced ? "Enhanced" : "software"}`)
+          .join(", ");
+        if (all.some((p) => p.enhanced !== want))
+          throw new Error(`own consoles drawn: ${drawn}; expected ${want ? "Enhanced" : "software"}`);
+        console.log(`own consoles drawn: ${drawn}`);
         const wall = (Date.now() - startedAt) / 1000;
         const cpu = usage().cpu - cpu0;
         for (const { name, page } of players) await page.screenshot({ path: `e2e/visit-${name}.png` });

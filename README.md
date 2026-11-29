@@ -22,12 +22,20 @@ Works end to end in Chrome (tested with two to four browser profiles against
 the local server; never deployed yet):
 
 - Drop your USA ROM: your tab builds the game (about 20 s once, then cached).
+- Enhanced by default: upstream's GPU renderer on WebGL2 (sharp 3D at the
+  window's resolution, HD text) with its Dynamic Widescreen: the field and
+  battles fill a 16:9 or wider window, the game's windows move clear of the
+  map, the battle panels sit bottom left; the mouse touches them where they
+  show. The switch in the bottom right corner gives Classic, the DS's own
+  picture. Without WebGL2, or when the GPU drops the page, the game goes on
+  in Classic.
 - Ghosts: other players on your Map walk in your game with a nameplate; the
   3 nearest wear their own look.
 - Map chat, Party chat, whispers, Hero cards, Parties of up to 4.
 - Canvassing: everyone in the Quester's Rest swaps guest cards and treasure maps.
 - Visits: the Party leader starts one, members accept, the game's own co-op
   starts by itself, End Visit takes everyone home with what they earned.
+  In 16:9 too: every console counts the same wide view as in view.
 
 Known limits:
 
@@ -37,6 +45,9 @@ Known limits:
 - End Visit waits for every player to walk back to the Quester's Rest 1F; one
   who never does holds the others.
 - No Ghosts during a Visit; joining a Visit already running means starting a new one.
+- Upstream's widescreen still shows the second DS screen small in a corner
+  (map, party), and our panels sit over the game's; menu pages of their own
+  are 4:3. Phones: Enhanced's 3D is capped at 4x, not yet tried on a device.
 
 ## Developing
 
@@ -106,7 +117,8 @@ steps in `DQIX_VISIT_TEST`'s syntax (`engine/runtime/visit_test.c`, e.g.
 fingerprint (main RAM, every 120 frames, every console): what lockstep
 needs from every PC. `--ref hashes.txt` compares with an earlier run, and
 `--after N` keeps it running so `e2e/visit.ts --native` can compare the
-browser with it (they agree). Times are on an M4 Pro; see
+browser with it (they agree). Every console culls at the app's 16:9 wide
+side, 43 (`--wide S` for another, 0 for the DS's own view). Times are on an M4 Pro; see
 `scripts/visit-test.ts` for the rest.
 
 `scripts/make-test-save.ts` writes the test saves (the place, party size,
@@ -125,7 +137,14 @@ bun e2e/ghosts.ts rom.nds a.sav b.sav     # each sees the other's Ghost walk, in
 bun e2e/canvass.ts rom.nds a.sav b.sav    # each canvasses the other
 bun e2e/party.ts rom.nds a.sav b.sav      # A invites B, Party chat, a whisper; a Visit from Start Visit
 bun e2e/visit.ts rom.nds host.sav guest.sav [guest.sav ...] [--end]   # a Visit of 2 to 4
+bun e2e/layout.ts rom.nds qr.sav field.sav pavo.sav [--browser webkit] # every screen in Enhanced, desktop and phone sizes
 ```
+
+`e2e/layout.ts` saves screenshots (field, X menu, Equip, dialogue, battle,
+a cutscene) at 1920x1080, 1280x720 and an iPhone's sizes into
+`e2e/layout-*.png` (gitignored), and at 1280x720 checks the Classic switch
+and a lost WebGL context; `--classic-crc` writes every frame's checksum in
+Classic, to compare with a native software build (`DQIX_CRC`).
 
 Each player's browser profile is kept in `~/.cache/dqix-mmo-e2e/` (outside the repo: it holds the ROM), so the
 game is built in the tab once (`FRESH=1` starts them empty, `E2E_CORES=n`

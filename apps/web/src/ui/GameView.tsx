@@ -1,5 +1,6 @@
 import { SOCIAL_LIMITS } from "@dqix-mmo/protocol/social";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { type DisplayMode, displayEnv, loadDisplay, saveDisplay } from "../display";
 import { GameAudio } from "../engine/audio";
 import { startEngine } from "../engine/engine";
 import type { GameBuild } from "../game/build";
@@ -27,6 +28,14 @@ export function GameView(props: {
   token: () => Promise<string | null>;
 }) {
   const canvas = useRef<HTMLCanvasElement>(null);
+  /** Enhanced: the engine draws into #dqix-gl, `canvas` over it carries the nameplates. */
+  const glCanvas = useRef<HTMLCanvasElement>(null);
+  /** The display setting the engine starts with (display.ts). */
+  const [display] = useState(loadDisplay);
+  /** A switch the player asked for, for the engine's next frame (null: none). */
+  const switchTo = useRef<DisplayMode | null>(null);
+  /** What the engine draws now: Classic too when Enhanced can't be (no WebGL2, the GPU dropped the page). */
+  const [running, setRunning] = useState<DisplayMode>(display);
   const [room] = useState(() => new MapRoomClient(props.token));
   const [social] = useState(() => new SocialClient(props.token));
   const [picked, pick] = useState<Picked | null>(null);
@@ -63,6 +72,8 @@ export function GameView(props: {
   useEffect(() => {
     const el = canvas.current;
     if (!el) return;
+    const gl = glCanvas.current;
+    if (!gl) return;
     const screens = new Screens(el);
     screens.onPlate = (id, at) => pick({ id, at });
     const keys = trackKeys();
@@ -70,16 +81,31 @@ export function GameView(props: {
     let lookKey = "";
     let canvassing: Canvassing | null = null;
     const ghosts = new Ghosts();
+    let shown = display;
     startEngine({
+      canvas: gl,
       glueUrl: props.build.glueUrl,
       wasm: props.build.wasm,
       rom: props.rom,
       extract: props.build.extract,
+      fonts: props.build.fonts,
       save: props.save,
-      // e2e scripts pass scripted presses as ?input= (engine/runtime/input.c format)
-      ...(import.meta.env.DEV && { env: Object.fromEntries(new URLSearchParams(location.search).entries()) }),
+      env: {
+        ...displayEnv(display),
+        // e2e scripts pass scripted presses as ?DQIX_INPUT= (engine/runtime/input.c format) and the like
+        ...(import.meta.env.DEV && Object.fromEntries(new URLSearchParams(location.search).entries())),
+      },
       onSave: (save) => void writeFile("dqix.sav", save),
       onFrame(f) {
+        if (switchTo.current) {
+          f.module._dqix_set_enhanced(switchTo.current === "enhanced" ? 1 : 0);
+          switchTo.current = null;
+        }
+        const now = f.module._dqix_gl_enhanced() ? "enhanced" : "classic";
+        if (now !== shown) {
+          shown = now;
+          setRunning(now);
+        }
         audio.push(f.audio);
         if (import.meta.env.DEV) Object.assign(window, { __dqix: { module: f.module, room, social } }); // for e2e scripts
         room.setMap(readMap(f.module));
@@ -99,8 +125,9 @@ export function GameView(props: {
         screens.draw(
           f.screen,
           ghosts.tick(ghostTable(f.module), players, you, hero?.state ?? null, performance.now()),
+          f.layout,
         );
-        f.setInput({ ...keys.read(), touch: screens.touch });
+        f.setInput({ ...keys.read(), pointer: screens.pointer, touch: screens.touch });
         canvassing ??= new Canvassing(f.module);
         canvassing.tick(f.frame, players.values(), (card) => room.sendCard(card));
       },
@@ -116,7 +143,20 @@ export function GameView(props: {
 
   return (
     <div className="game">
-      <canvas ref={canvas} />
+      <canvas id="dqix-gl" ref={glCanvas} />
+      <canvas ref={canvas} className="over" />
+      <button
+        type="button"
+        className="display"
+        title="Classic: the DS's own picture. Enhanced: sharp 3D, widescreen."
+        onClick={() => {
+          const next = running === "enhanced" ? "classic" : "enhanced";
+          saveDisplay(next);
+          switchTo.current = next;
+        }}
+      >
+        {running === "enhanced" ? "Enhanced" : "Classic"}
+      </button>
       {error && <p className="error who">{error}</p>}
       <Social
         room={room}

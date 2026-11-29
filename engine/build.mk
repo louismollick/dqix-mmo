@@ -21,12 +21,16 @@ PORTABLE += -D_XOPEN_SOURCE=700 -D_DARWIN_C_SOURCE
 endif
 
 RT = $(wildcard runtime/*.c)
-RT := $(filter-out runtime/stub_runtime.c runtime/frontend_%.c runtime/gl_render.c runtime/menu_win32.c runtime/menu_items.c runtime/menu_ingame.c runtime/controls.c runtime/discord.c runtime/exe_main.c,$(RT)) runtime/frontend_$(FRONTEND).c
+RT := $(filter-out runtime/stub_runtime.c runtime/frontend_%.c runtime/gl_render.c runtime/layout.c runtime/web_gl.c runtime/menu_win32.c runtime/menu_items.c runtime/menu_ingame.c runtime/controls.c runtime/discord.c runtime/exe_main.c,$(RT)) runtime/frontend_$(FRONTEND).c
+# WEB_GL=1 (the browser build, FRONTEND=none): the GPU renderer on WebGL2 too (web_gl.c)
+ifeq ($(WEB_GL),1)
+RT += runtime/gl_render.c runtime/layout.c runtime/web_gl.c
+endif
 
 ifeq ($(FRONTEND),sdl)
 SDL_CFLAGS ?= $(shell sdl2-config --cflags)
 SDL_LIBS ?= $(shell sdl2-config --libs)
-RT += runtime/gl_render.c runtime/menu_win32.c runtime/menu_items.c runtime/menu_ingame.c runtime/controls.c runtime/discord.c
+RT += runtime/gl_render.c runtime/layout.c runtime/menu_win32.c runtime/menu_items.c runtime/menu_ingame.c runtime/controls.c runtime/discord.c
 endif
 # macOS: the menu bar in the Mac's own bar (Objective-C)
 ifeq ($(FRONTEND)$(shell uname -s),sdlDarwin)

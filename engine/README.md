@@ -11,7 +11,7 @@ emulator running the DS's code. The game's code has been recompiled into
 native PC code, with the DS's hardware rebuilt around it. So it can play
 exactly like the original, and it can also do things the DS never could.
 
-**Join over 1,000 players on Discord: https://discord.gg/CczgRv36NK** for
+Join over 1,000 players on Discord: https://discord.gg/CczgRv36NK for
 help, news, and friends to play with.
 
 ## Why DQIX Enhanced
@@ -23,10 +23,11 @@ help, news, and friends to play with.
   DQVC, with the downloadable quests and special guests, even offline.
 - **Exactly like the DS, or better.** Classic mode matches a real DS pixel for
   pixel; Enhanced draws the 3D up to 12x sharper, with HD text and mods.
-- **Play on one screen.** Widescreen turns the DS's two screens into one wide
+- **Play on one screen or two.** Widescreen turns the DS's two screens into one wide
   view of the world, with the other screen small in a corner or hidden, and
-  **Dynamic Widescreen** (experimental) keeps the map in the corner while the
-  game's own windows, menus and battle panels move clear of it.
+  **Dynamic Widescreen** modifies the second screen into a seamless ingame UI.
+  For a more classic experience, there's dual monitor support with each screen having
+  its own space.
 - **Always improving.** Contributors add new features and fixes frequently:
   Linux, macOS, HD text and more.
 - **Built from your own cartridge.** Nothing from the game is included, and
@@ -140,6 +141,12 @@ You need your own Dragon Quest IX cartridge's ROM (`.nds`; the USA or
 European version, others can be tried; the European one plays in the language
 chosen in Game > Language), Windows 10 or 11 (64-bit), about 3 GB of free space, and the internet the
 first time.
+
+**The easiest way: [RecompLauncher](https://recomplauncher.com/game/dqix-enhanced).**
+Pick DQIX Enhanced there, choose your ROM, and it builds, starts and updates
+the game for you (Windows and Linux).
+
+Or install it yourself:
 
 1. Download the latest **stable** release from the
    **[Releases page](https://github.com/sackchief/dqix-enhanced/releases)**

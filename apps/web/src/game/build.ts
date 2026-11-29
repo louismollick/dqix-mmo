@@ -11,6 +11,7 @@
  * visit builds (about 20-60 s, depending on cores).
  */
 import { unzipSync, zipSync } from "fflate";
+import { SMALL_DEVICE } from "../display";
 import { SUPPORTED_ROM } from "../rom";
 import { readFile, removeBuildsExcept, writeFile } from "../storage";
 import type { RecompIn, RecompOut, RecompStep } from "./recomp-worker";
@@ -21,6 +22,8 @@ export interface GameBuild {
   glueUrl: string;
   wasm: Uint8Array<ArrayBuffer>;
   extract: ReadonlyMap<string, Uint8Array>;
+  /** HD text's fonts (the toolchain bundle's fonts/), by file name; empty if they didn't download. */
+  fonts: ReadonlyMap<string, Uint8Array>;
 }
 
 /** What a build is doing, and how much of it is done (0 to 1). */
@@ -46,10 +49,16 @@ export async function loadGame(rom: Blob, onProgress: (p: BuildProgress) => void
     readFile(`builds/${BUILD}/dqix.wasm`),
     readFile(`builds/${BUILD}/extract.zip`),
   ]);
+  const fonts = loadFonts();
   if (wasm && zip)
-    return { glueUrl: `${BASE}/dqix.js`, wasm, extract: new Map(Object.entries(unzipSync(zip))) };
+    return {
+      glueUrl: `${BASE}/dqix.js`,
+      wasm,
+      extract: new Map(Object.entries(unzipSync(zip))),
+      fonts: await fonts,
+    };
 
-  const game = await build(rom, onProgress);
+  const game = { ...(await build(rom, onProgress)), fonts: await fonts };
   onProgress({ text: "Saving it for next time", done: 1 });
   await removeBuildsExcept(BUILD);
   await writeFile(
@@ -71,20 +80,30 @@ async function prebuilt(): Promise<GameBuild> {
     if (!r.ok) throw new Error(`No prebuilt engine (${name}): run scripts/build-engine-web.sh rom.nds`);
     return new Uint8Array(await r.arrayBuffer());
   };
-  const [wasm, zip] = await Promise.all([get("dqix.wasm"), get("extract.zip")]);
-  return { glueUrl: "/@dev-engine/dqix.js", wasm, extract: new Map(Object.entries(unzipSync(zip))) };
+  const [wasm, zip, fonts] = await Promise.all([get("dqix.wasm"), get("extract.zip"), loadFonts()]);
+  return { glueUrl: "/@dev-engine/dqix.js", wasm, extract: new Map(Object.entries(unzipSync(zip))), fonts };
 }
 
-/** Phones and tablets: a tab gets far less memory there than on a desktop. `?lowmem` forces it (tests). */
-const LOW_MEMORY =
-  /iPhone|iPad|Android/.test(navigator.userAgent) ||
-  (navigator.maxTouchPoints > 1 && /Macintosh/.test(navigator.userAgent)) ||
-  new URLSearchParams(location.search).has("lowmem");
+/** Phones and tablets have far less memory: build one file at a time there (see build). */
+const LOW_MEMORY = SMALL_DEVICE;
 
 // How far into the recompile each step ends (Pyodide timings on a desktop).
 const RECOMP_DONE: Record<RecompStep, number> = { load: 0.12, extract: 0.19, build: 0.75, arm7: 1 };
 
-async function build(rom: Blob, onProgress: (p: BuildProgress) => void): Promise<GameBuild> {
+/** HD text's fonts, from the bundle (the browser caches them). Without them the game's own letters are smoothed. */
+async function loadFonts(): Promise<Map<string, Uint8Array>> {
+  const names = ["main.ttf", "small.ttf", "labels.bin"];
+  const got = await Promise.all(
+    names.map((n) =>
+      fetch(`${BASE}/fonts/${n}`)
+        .then((r) => (r.ok ? r.arrayBuffer() : null))
+        .catch(() => null),
+    ),
+  );
+  return new Map(names.flatMap((n, i) => (got[i] ? [[n, new Uint8Array(got[i])] as const] : [])));
+}
+
+async function build(rom: Blob, onProgress: (p: BuildProgress) => void): Promise<Omit<GameBuild, "fonts">> {
   const clang = WebAssembly.compileStreaming(fetch(`${BASE}/clang.wasm`));
   const lld = WebAssembly.compileStreaming(fetch(`${BASE}/lld.wasm`));
   const sdkRes = await fetch(`${BASE}/sdk.zip`);

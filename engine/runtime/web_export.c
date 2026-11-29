@@ -67,6 +67,19 @@ EM_JS(void, bot_news, (int phase, int party, int tries, int frame), {
     if (Module.onVisitBot) Module.onVisitBot(phase, party, tries, frame);
 });
 
+/* WebGL2 has no glEnablei/glDisablei/glColorMaski (GLES 3.2): gl_render.c
+ * calls these, through OES_draw_buffers_indexed (web_gl.c makes Enhanced
+ * need it). */
+EM_JS(void, web_glEnablei, (unsigned cap, unsigned i), {
+    (GLctx.dbi || (GLctx.dbi = GLctx.getExtension("OES_draw_buffers_indexed"))).enableiOES(cap, i);
+});
+EM_JS(void, web_glDisablei, (unsigned cap, unsigned i), {
+    (GLctx.dbi || (GLctx.dbi = GLctx.getExtension("OES_draw_buffers_indexed"))).disableiOES(cap, i);
+});
+EM_JS(void, web_glColorMaski, (unsigned i, int r, int g, int b, int a), {
+    (GLctx.dbi || (GLctx.dbi = GLctx.getExtension("OES_draw_buffers_indexed"))).colorMaskiOES(i, !!r, !!g, !!b, !!a);
+});
+
 EM_ASYNC_JS(void, web_frame_hook, (void), {
     if (Module.webFrame) await Module.webFrame();
 });

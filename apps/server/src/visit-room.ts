@@ -144,7 +144,7 @@ export class VisitRoom extends DurableObject<Env> {
         me.rtt = msg.ms;
         return this.started ? undefined : this.sendLobby();
       case "start":
-        return this.start(me, msg.delay, msg.rtc, msg.utcOffset);
+        return this.start(me, msg);
       case "in":
         if (me.k === null) return;
         if (msg.f !== me.next) return this.end(`${me.name}'s game sent its buttons out of order.`);
@@ -160,7 +160,10 @@ export class VisitRoom extends DurableObject<Env> {
   }
 
   /** The Host starts the Visit with everyone in the lobby: the Host is console 0, guests follow in join order. */
-  private start(by: Member, delay: number, rtc: number, utcOffset: number) {
+  private start(
+    by: Member,
+    { delay, rtc, utcOffset, wideSide }: { delay: number; rtc: number; utcOffset: number; wideSide: number },
+  ) {
     const players = this.joined();
     if (!by.host || this.started) return send(by.ws, { t: "error", message: "only the Host can start" });
     if (players.length < 2) return send(by.ws, { t: "error", message: "nobody to play with yet" });
@@ -175,7 +178,7 @@ export class VisitRoom extends DurableObject<Env> {
       m.ws.close(CLOSE_ENDED, "The Visit started without you.");
     const saves = players.map((m) => ({ name: m.name ?? "?", save: m.save ?? "" }));
     for (const m of players) {
-      send(m.ws, { t: "start", you: m.k ?? 0, delay, rtc, utcOffset, players: saves });
+      send(m.ws, { t: "start", you: m.k ?? 0, delay, rtc, utcOffset, wideSide, players: saves });
       m.save = null; // the room only passes saves on
     }
     this.watch = setInterval(() => this.stalled(), 5000);

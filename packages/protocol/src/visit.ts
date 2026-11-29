@@ -10,8 +10,9 @@
  *      opened takes anyone, and the Host says so itself (dev). The Host sees
  *      who's there and each player's round trip to the room.
  *   2. The Host starts: it fixes the input delay, the clock (RTC base and
- *      UTC offset). The room sends everyone the same start: each console's
- *      save, in console order (the Host is console 0).
+ *      UTC offset) and the wide side (what every console counts as in view).
+ *      The room sends everyone the same start: each console's save, in
+ *      console order (the Host is console 0).
  *   3. Each PC sends its own console's buttons per frame, batched; the room
  *      passes them to the others, in order, and ends the Visit when a PC
  *      stops sending. Each PC also sends every console's memory fingerprint
@@ -95,6 +96,12 @@ export const VisitClientMessage = z.discriminatedUnion("t", [
       .int()
       .min(-14 * 3600)
       .max(14 * 3600),
+    /**
+     * Widescreen: DS pixels each side of the view every console counts as in
+     * view (DQIX_WIDE_CULL), drawn or not; 43 is 16:9, 0 the DS's own view.
+     * The same on every PC, or the consoles drift apart.
+     */
+    wideSide: z.number().int().min(0).max(128),
   }),
   /** This PC's own console's buttons for frames f, f+1, ... */
   z.object({ t: z.literal("in"), f: Frame, v: z.array(Buttons).min(1).max(VISIT_LIMITS.inputBatch) }),
@@ -128,6 +135,7 @@ export const VisitServerMessage = z.discriminatedUnion("t", [
     delay: z.number().int(),
     rtc: z.number().int(),
     utcOffset: z.number().int(),
+    wideSide: z.number().int(),
     players: z
       .array(z.object({ name: z.string(), save: z.string() }))
       .min(1)

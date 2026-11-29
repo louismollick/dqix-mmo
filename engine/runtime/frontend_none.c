@@ -31,11 +31,21 @@ static void wav_close(void) {
     g_wav = NULL;
 }
 
+#if defined(__EMSCRIPTEN__)
+void web_gl_init(void);                                     /* web_gl.c: Enhanced mode on WebGL2, unless the page says Classic */
+void web_gl_frame(void);
+#endif
 void frontend_init(int argc, char** argv) {
     (void)argc; (void)argv;
+#if defined(__EMSCRIPTEN__)
+    web_gl_init();
+#endif
     const char* p = getenv("DQIX_WAV");
     if (p && (g_wav = fopen(p, "wb"))) { wav_header(g_wav, 0); atexit(wav_close); }
     if (getenv("DQIX_NO3D")) g_renderer3d = &g_null3d;
+    /* DQIX_COMP_GL=1 (tests/capture/run.sh): compose the 2D as Enhanced does, the 3D left
+     * out for a GPU (there is none here, so the picture shows no 3D; captures must not care) */
+    if (getenv("DQIX_COMP_GL")) { extern int g_comp_gl; g_comp_gl = 1; }
     if (getenv("DQIX_EXPORT_MUSIC")) {                          /* tests: the songs as WAV files, then quit */
         extern int music_export(const char*, void (*)(int, int));
         int n = music_export(getenv("DQIX_EXPORT_MUSIC"), NULL);
@@ -131,6 +141,7 @@ void frontend_frame(void) {
     g_web_audio_frames = 0;
     while (g_web_audio_frames < WEB_AUDIO_MAX && (n = sound_read(g_web_audio + 2 * g_web_audio_frames, WEB_AUDIO_MAX - g_web_audio_frames)) > 0)
         g_web_audio_frames += n;
+    web_gl_frame();                                         /* Enhanced: the GPU composes and draws the canvas */
     web_frame_hook();                                       /* the page draws, plays and takes input */
 #endif
     while ((n = sound_read(buf, 2048)) > 0)

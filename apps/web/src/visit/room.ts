@@ -22,6 +22,8 @@ export interface VisitRoomView {
 }
 
 const PINGS = 5;
+/** A Visit's wide side: 16:9 ((192 * 16 / 9 - 256) / 2 DS pixels each side). Wider windows draw no more than that. */
+const WIDE_16_9 = 43;
 
 /**
  * The connection to a Visit room (apps/server/src/visit-room.ts). Joins with
@@ -72,14 +74,18 @@ export class VisitRoomClient {
     };
   }
 
-  /** Host: starts with everyone in the lobby. The delay covers the slowest player's round trip. */
-  start(opts: { delay?: number; rtc?: number; utcOffset?: number } = {}) {
+  /**
+   * Host: starts with everyone in the lobby. The delay covers the slowest
+   * player's round trip; the wide side is 16:9 (dev: other sides, 0 none).
+   */
+  start(opts: { delay?: number; rtc?: number; utcOffset?: number; wideSide?: number } = {}) {
     const worst = Math.max(0, ...this.view.players.map((p) => p.rtt ?? 100));
     this.send({
       t: "start",
       delay: opts.delay ?? inputDelay(worst),
       rtc: opts.rtc ?? Math.floor(Date.now() / 1000),
       utcOffset: opts.utcOffset ?? -new Date().getTimezoneOffset() * 60,
+      wideSide: opts.wideSide ?? WIDE_16_9,
     });
   }
 
