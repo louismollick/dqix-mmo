@@ -86,10 +86,7 @@ worker.onmessage = async ({ data: d }: MessageEvent<ConsoleStart>) => {
   const ownFrame = (m: VisitModule) => {
     const enhanced = m._dqix_gl_enhanced() === 1;
     if (control) Atomics.store(control, CONTROL.enhanced, enhanced ? 1 : 0);
-    // Once the Visit has started (paced; not while the bot fast-forwards): the HUD's data
-    const paced = !!control && Atomics.load(control, CONTROL.paced) === 1;
-    if (screen && screenFrame && (!enhanced || (paced && frame % 30 === 0))) {
-      // (Classic: the page draws it; Enhanced: only for the HUD, the top screen's place name)
+    if (screen && screenFrame && !enhanced) {
       const at = m._dqix_screen() >> 2;
       screen.set(m.HEAPU32.subarray(at, at + 256 * 384));
       Atomics.store(screenFrame, 0, frame);
@@ -108,7 +105,8 @@ worker.onmessage = async ({ data: d }: MessageEvent<ConsoleStart>) => {
       });
     }
     if (ram && frame % RAM_EVERY === 0) ram.set(m.HEAPU8.subarray(m._dqix_ram(), m._dqix_ram() + RAM_BYTES));
-    if (hud && paced) writeHudMirror(m, hud);
+    // once the Visit has started (paced; not while the bot fast-forwards): the HUD's data
+    if (hud && control && Atomics.load(control, CONTROL.paced) === 1) writeHudMirror(m, hud);
     if (frame % SAVE_CHECK_EVERY === 0) checkSave(m);
     const leave = control ? Atomics.load(control, CONTROL.leave) : 0;
     if (!leaving && leave) {
