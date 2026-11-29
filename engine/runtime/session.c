@@ -580,12 +580,15 @@ typedef struct {
 } Hosted;
 
 static Hosted g_hosted[SESSION_MAX];
-static int g_nhosted, g_hosted_cur;
+static int g_nhosted;
+/* which console this thread runs now, and where it goes back to: per thread,
+ * as DQIX_HIDDEN_THREADS gives each hidden console a thread of its own */
+static _Thread_local int g_hosted_cur;
 static uint8_t* g_shared_rom; static size_t g_shared_rom_size;
 #ifdef _WIN32
-static void* g_sched_fiber;
+static _Thread_local void* g_sched_fiber;
 #else
-static ucontext_t g_sched_ctx;
+static _Thread_local ucontext_t g_sched_ctx;
 #endif
 
 static void hosted_yield(void) {
@@ -712,20 +715,22 @@ static int host_console(int k) {
     return 1;
 }
 
-/* the thread the others' consoles take turns on */
+/* the thread the others' consoles take turns on: consoles [from, to) of g_hosted */
+typedef struct { int from, to; } HostedRange;
 #ifdef _WIN32
 static DWORD WINAPI hosted_thread(LPVOID u)
 #else
 static void* hosted_thread(void* u)
 #endif
 {
-    (void)u;
+    const HostedRange* r = u;
+    int from = r->from, to = r->to;
 #ifdef _WIN32
     g_sched_fiber = ConvertThreadToFiber(NULL);
-    for (int i = 0; i < g_nhosted; i++)       /* the game's own code wants a deep stack (64 MB, reserved, not used) */
+    for (int i = from; i < to; i++)       /* the game's own code wants a deep stack (64 MB, reserved, not used) */
         g_hosted[i].fiber = CreateFiberEx(64 * 1024, 64 * 1024 * 1024, FIBER_FLAG_FLOAT_SWITCH, hosted_entry, &g_hosted[i]);
 #else
-    for (int i = 0; i < g_nhosted; i++) {
+    for (int i = from; i < to; i++) {
         Hosted* h = &g_hosted[i];
         getcontext(&h->ctx);
         h->stack = malloc(64u * 1024 * 1024);
@@ -737,7 +742,7 @@ static void* hosted_thread(void* u)
     for (;;) {
         uint64_t before = air_progress();
         int alive = 0;
-        for (int i = 0; i < g_nhosted; i++) {
+        for (int i = from; i < to; i++) {
             Hosted* h = &g_hosted[i];
             if (h->dead) continue;
             alive++;
@@ -764,15 +769,23 @@ static void* hosted_thread(void* u)
     return 0;
 }
 
+/* One thread for all the hidden consoles (about 2 cores for 4 players), or
+ * with DQIX_HIDDEN_THREADS=1 (tests: the Visit harness) one each, as the
+ * browser does with its Workers. */
 static int start_hosted(void) {
     if (!g_nhosted) return 0;
+    static HostedRange ranges[SESSION_MAX];
+    int each = getenv("DQIX_HIDDEN_THREADS") != NULL, nt = each ? g_nhosted : 1;
+    for (int i = 0; i < nt; i++) {
+        ranges[i].from = each ? i : 0; ranges[i].to = each ? i + 1 : g_nhosted;
 #ifdef _WIN32
-    HANDLE t = CreateThread(NULL, 1 << 20, hosted_thread, NULL, 0, NULL);
-    if (!t) return 0;
-    SetThreadPriority(t, THREAD_PRIORITY_ABOVE_NORMAL);
+        HANDLE t = CreateThread(NULL, 1 << 20, hosted_thread, &ranges[i], 0, NULL);
+        if (!t) return 0;
+        SetThreadPriority(t, THREAD_PRIORITY_ABOVE_NORMAL);
 #else
-    pthread_t t; if (pthread_create(&t, NULL, hosted_thread, NULL) != 0) return 0;
+        pthread_t t; if (pthread_create(&t, NULL, hosted_thread, &ranges[i]) != 0) return 0;
 #endif
+    }
     return 1;
 }
 

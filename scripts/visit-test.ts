@@ -186,6 +186,7 @@ function runOnce(dir: string, saves: Uint8Array[], anchor: number | null): Promi
     DQIX_VISIT_BOT: "1",
     DQIX_BOTLOG: "1",
     DQIX_HASHLOG: "1",
+    DQIX_HIDDEN_THREADS: "1", // a thread per console, as the browser has a Worker each
   };
   for (let k = 1; k < n; k++) env[`DQIX_SAVE_${k}`] = join(dir, `start${k}.sav`);
   if (steps) {
