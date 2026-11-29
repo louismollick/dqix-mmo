@@ -678,6 +678,7 @@ static void compose_line(Engine* e, int eng, int y, uint32_t disp, uint32_t* lin
         else render_affine_bg(e, eng, bg, kind, &bgl[bg]);
         if (mos) { bg_mosaic_x(&bgl[bg], R16(e, 0x4C) & 15); bgl[bg].tagged = 0; }
     }
+    { extern int g_hud_map; void hud_map_line(int, int, const uint32_t*); if (g_hud_map && dst) hud_map_line(eng, y, bg_on[0] && !bg_3d ? bgl[0].col : NULL); }   /* (the browser's minimap, hud_map.c) */
     int obj_on = (disp >> 12) & 1;
     if (obj_on) { render_objs(e, eng, y, &objl); obj_mosaic_x(&objl, (R16(e, 0x4C) >> 8) & 15); if ((R16(e, 0x4C) >> 8) & 15) objl.tagged = 0; }
     { static int lg = -1; if (lg < 0) lg = getenv("DQIX_MOSAICLOG") != NULL;

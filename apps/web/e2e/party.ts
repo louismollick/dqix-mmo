@@ -155,20 +155,18 @@ try {
     `B is invited by ${nameA}`,
   );
   await invite.getByRole("button", { name: "Join" }).click();
-  for (const [p, who] of [
-    [a, "A"],
-    [b, "B"],
+  // the Party panel lists the other players (your own Hero is the first of the game's party cards)
+  for (const [p, who, other] of [
+    [a, "A", nameB],
+    [b, "B", nameA],
   ] as const) {
     await p
       .locator(".party-panel button.mate")
-      .nth(1)
+      .first()
       .waitFor({ timeout: 10_000 })
       .catch(() => {});
     const names = await p.locator(".party-panel button.mate").allInnerTexts();
-    check(
-      names.join(",") === `${nameA},${nameB}`,
-      `${who}'s Party panel lists ${nameA}, ${nameB} (${names})`,
-    );
+    check(names.join(",") === other, `${who}'s Party panel lists ${other} (${names})`);
   }
   check(await line(a, "notice", `${nameB} joined the Party.`), "A is told B joined");
   check(
@@ -229,7 +227,7 @@ try {
     check(
       await p
         .locator(".party-panel button.mate")
-        .nth(1)
+        .first()
         .waitFor({ timeout: 60_000 })
         .then(
           () => true,

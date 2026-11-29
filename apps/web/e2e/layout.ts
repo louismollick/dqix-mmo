@@ -68,11 +68,15 @@ const FIGHT = [
 ].join(";");
 
 /**
- * A touch: on a window the engine moved right (`moved`: its DS point), or at
+ * A touch: on a window the engine moved right (`moved`: its DS point), at
  * a point of the wide 3D picture (`wide`: its canvas units, DS pixels from
- * its left edge; the battle panels sit at fixed ones, whatever the side).
+ * its left edge), or on the battle's command window, docked at the bottom
+ * (`command`: a point of it, as fractions of its width and height).
  */
-type Tap = { moved: [x: number, y: number] } | { wide: [x: number, y: number] };
+type Tap =
+  | { moved: [x: number, y: number] }
+  | { wide: [x: number, y: number] }
+  | { command: [x: number, y: number] };
 /** One page: a save, scripted presses, and screenshots and taps at frames. */
 interface Run {
   save: string;
@@ -80,6 +84,8 @@ interface Run {
   shots: Record<number, string>;
   taps?: Record<number, Tap>;
   env?: Record<string, string>;
+  /** With each screenshot: log the HUD's party cards, and save both DS screens as the game drew them (-ds.png: its own panels). */
+  cards?: boolean;
 }
 const RUNS: Run[] = [
   {
@@ -95,11 +101,39 @@ const RUNS: Run[] = [
     shots: { 2800: "dialogue", 3000: "dialogue2" },
   },
   {
-    // "Fight" touched on the battle HUD's panel (bottom left, half size): its commands open
+    // "Fight" touched on the command window (docked at the bottom in the middle): its commands open
     save: fieldSave,
     input: FIGHT,
-    shots: { 3500: "battle", 3580: "battle-touched", 3800: "battle-message" },
-    taps: { 3505: { wide: [48, 142] } },
+    shots: {
+      3500: "battle",
+      3580: "battle-touched",
+      3800: "battle-message",
+      4400: "battle-turn2",
+      5000: "battle-turn3",
+      5600: "battle-turn4",
+    },
+    taps: { 3505: { command: [0.35, 0.2] } },
+    cards: true,
+  },
+  {
+    // a submenu across the panels: Fight's list, then Spells and its list (the same battle)
+    save: fieldSave,
+    input: `${BOOT};2600:UP:400;3000:LEFT:300;3620:A:6;3700:DOWN:4;3760:A:6`,
+    shots: { 3680: "battle-fight", 3880: "battle-spells" },
+  },
+  {
+    // Classic, a battle: Heal cast (2 MP), to compare the party cards (RAM) with the game's own panels
+    save: fieldSave,
+    input: `${BOOT};2600:UP:400;3000:LEFT:300;3620:A:6;3700:DOWN:4;3760:A:6;3850:A:6;3950:A:6;4700:A:6;4800:A:6;4900:A:6`,
+    shots: {
+      3500: "classic-battle",
+      4600: "classic-heal",
+      5300: "classic-heal2",
+      5700: "classic-heal3",
+      6100: "classic-heal4",
+    },
+    env: { DQIX_GL: "0" },
+    cards: true,
   },
   // Pavo's first scene: he comes over, the camera moves, he talks
   {
@@ -149,7 +183,19 @@ async function tap(page: Page, t: Tap) {
   const dpr = await page.evaluate(() => devicePixelRatio);
   let px: number;
   let py: number;
-  if ("moved" in t) {
+  if ("command" in t) {
+    // the first of the engine's keep-clear rects in a battle is the command window (web_gl.c dqix_hud)
+    const r = await page.evaluate(() => {
+      const m = (window as unknown as { __dqix: { module: { HEAPU8: Uint8Array; _dqix_hud(): number } } })
+        .__dqix.module;
+      const v = new Int32Array(m.HEAPU8.buffer, m._dqix_hud(), 9);
+      return v[4] ? [v[5] ?? 0, v[6] ?? 0, v[7] ?? 0, v[8] ?? 0] : null;
+    });
+    if (!r) throw new Error("tap: no command window");
+    const [x = 0, y = 0, w = 0, h = 0] = r;
+    px = x + t.command[0] * w;
+    py = y + t.command[1] * h;
+  } else if ("moved" in t) {
     // the bottom screen; the window is `side` DS pixels right of where the game has it
     const [bx = 0, by = 0, bw = 0, bh = 0, off = 0, cols = 256] = l.slice(6, 12);
     px = bx + (t.moved[0] + 2 * side - off) * (bw / cols);
@@ -190,6 +236,27 @@ async function start(ctx: BrowserContext, run: Run): Promise<Page> {
   return page;
 }
 
+/** Both DS screens as the game drew them this frame (dqix_screen, 256x384), to a PNG. */
+async function dsScreens(page: Page, path: string) {
+  const url = await page.evaluate(() => {
+    const m = (window as unknown as { __dqix: { module: { HEAPU32: Uint32Array; _dqix_screen(): number } } })
+      .__dqix.module;
+    const px = m.HEAPU32.subarray(m._dqix_screen() >> 2, (m._dqix_screen() >> 2) + 256 * 384);
+    const img = new ImageData(256, 384);
+    const out = new Uint32Array(img.data.buffer);
+    for (let i = 0; i < px.length; i++) {
+      const p = px[i] ?? 0;
+      out[i] = 0xff000000 | ((p & 0xff) << 16) | (p & 0xff00) | ((p >> 16) & 0xff);
+    }
+    const c = document.createElement("canvas");
+    c.width = 256;
+    c.height = 384;
+    c.getContext("2d")?.putImageData(img, 0, 0);
+    return c.toDataURL("image/png");
+  });
+  writeFileSync(path, Buffer.from(url.split(",")[1] ?? "", "base64"));
+}
+
 const shotPath = (size: string, name: string) => `e2e/layout-${BROWSER}-${size}-${name}.png`;
 
 async function play(ctx: BrowserContext, size: Size, run: Run) {
@@ -204,6 +271,12 @@ async function play(ctx: BrowserContext, size: Size, run: Run) {
     else {
       await page.screenshot({ path: shotPath(size, e.name) });
       console.log(`  ${shotPath(size, e.name)}`);
+      if (run.cards) {
+        await dsScreens(page, shotPath(size, `${e.name}-ds`));
+      }
+      console.log(
+        `    cards: ${(await page.locator(".pc").allInnerTexts()).map((t) => t.replace(/\s+/g, " ")).join(" | ")}`,
+      );
     }
   }
   const l = await layout(page);
@@ -229,6 +302,11 @@ async function memory(page: Page) {
 
 /** At 720p: the Classic switch (the DS's own picture) and back, then the WebGL context lost: software from then on. */
 async function switches(page: Page) {
+  // back from Equip to the field (B): over the game's windows the HUD's switch makes way
+  for (let i = 0; i < 4; i++) {
+    await page.keyboard.press("Escape");
+    await page.waitForTimeout(700);
+  }
   const button = page.getByRole("button", { name: "Enhanced" });
   await button.click();
   /** Waits n more frames. */

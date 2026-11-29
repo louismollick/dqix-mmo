@@ -5,6 +5,7 @@ import { vocationName } from "../game/vocations";
 import type { MapRoomClient, RoomView } from "../net/map-room";
 import type { SocialClient } from "../net/social";
 import { Chat, type WhisperTo } from "./Chat";
+import type { GameParty, HudFrame } from "./hud-frame";
 
 /** A Visit the Party's leader started, for this member to join or not. */
 export interface VisitAsk {
@@ -22,14 +23,19 @@ export interface Picked {
 }
 
 /**
- * Everything over the game besides the screens: who's on this Map, the
- * Party, invites, a picked player's Hero card, and the chat box (Map chat
- * from the Map room, the rest from the Social room).
+ * The HUD over the game, in its corners (as mockup B): top left the game's
+ * party cards (HP, MP from RAM; the one choosing commands outlined in
+ * battles) and our Party's other players, its invites and Visit buttons; top
+ * right the minimap and who's on this Map; bottom left the chat box (Map chat
+ * from the Map room, the rest from the Social room). A picked player's Hero
+ * card pops up where they were clicked. `hud` (hud-frame.ts) draws the
+ * minimap and hides each corner when the game needs the screen.
  */
 export function Social({
   room,
   view,
   social,
+  hud,
   picked,
   pick,
   ask,
@@ -38,6 +44,7 @@ export function Social({
   room: MapRoomClient;
   view: RoomView;
   social: SocialClient;
+  hud: HudFrame;
   picked: Picked | null;
   pick: (p: Picked | null) => void;
   ask: VisitAsk | null;
@@ -46,6 +53,10 @@ export function Social({
   const s = useSyncExternalStore(
     (fn) => social.subscribe(fn),
     () => social.current,
+  );
+  const game = useSyncExternalStore(
+    (fn) => hud.subscribe(fn),
+    () => hud.party,
   );
   const [whisperTo, setWhisperTo] = useState<WhisperTo | null>(null);
   /** The leader pressed Start Visit and is asked to confirm. */
@@ -64,98 +75,111 @@ export function Social({
 
   return (
     <>
-      {view.map !== null && (
-        <div className="who">
-          <div className="dim">
-            Map {view.map} · ch {view.channel} · {view.status}
+      <div className="hud-tl" ref={hud.ref("party")}>
+        <PartyCards party={game} />
+        {(party || s.invites.length > 0 || ask) && (
+          <div className="party-panel">
+            {party?.members
+              .filter((m) => m.id !== you)
+              .map((m) => (
+                <div key={m.id} className={m.online ? "" : "dim"}>
+                  <button type="button" className="link mate" onClick={pickAt(m.id)}>
+                    {m.hero?.name ?? "..."}
+                  </button>{" "}
+                  <span className="dim">
+                    {m.hero && `Lv ${m.hero.level} ${vocationName(m.hero.vocation)}`}
+                    {m.id === party.leader && " · lead"}
+                    {!m.online && " · away"}
+                  </span>
+                  {lead && m.id !== you && (
+                    <button type="button" className="link dim kick" onClick={() => social.kick(m.id)}>
+                      kick
+                    </button>
+                  )}
+                </div>
+              ))}
+            {/* Going into a Visit leaves this game: what wasn't saved is lost. */}
+            {lead && confirming && (
+              <div className="row" data-urgent>
+                <span>Start a Visit? Progress since your last save is lost.</span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setConfirming(false);
+                    social.startVisit();
+                  }}
+                >
+                  Start
+                </button>
+                <button type="button" onClick={() => setConfirming(false)}>
+                  No
+                </button>
+              </div>
+            )}
+            {ask && (
+              <div className="row" data-urgent>
+                <span>Join {ask.host}'s Visit? Progress since your last save is lost.</span>
+                <button type="button" onClick={() => answer(true)}>
+                  Join
+                </button>
+                <button type="button" onClick={() => answer(false)}>
+                  No
+                </button>
+              </div>
+            )}
+            {party && (
+              <div className="row">
+                {lead && !confirming && (
+                  <button type="button" onClick={() => setConfirming(true)}>
+                    Start Visit
+                  </button>
+                )}
+                <button type="button" onClick={() => social.leave()}>
+                  Leave
+                </button>
+              </div>
+            )}
+            {s.invites.map((i) => (
+              <div key={i.from} className="row" data-urgent>
+                <span>
+                  {i.hero?.name ?? "Someone"} invites you{" "}
+                  {i.hero && <span className="dim">Lv {i.hero.level}</span>}
+                </span>
+                <button type="button" onClick={() => social.answer(i.from, true)}>
+                  Join
+                </button>
+                <button type="button" onClick={() => social.answer(i.from, false)}>
+                  No
+                </button>
+              </div>
+            ))}
           </div>
-          {others.map((p) => (
-            <div key={p.id}>
-              <button type="button" className={`link${inParty(p.id) ? " mate" : ""}`} onClick={pickAt(p.id)}>
-                {p.look?.name ?? "..."}
-              </button>{" "}
-              {p.look && <span className="dim">Lv {p.look.level}</span>}
-            </div>
-          ))}
-        </div>
-      )}
+        )}
+      </div>
 
-      {(party || s.invites.length > 0) && (
-        <div className="party-panel">
-          {party?.members.map((m) => (
-            <div key={m.id} className={m.online ? "" : "dim"}>
-              <button type="button" className="link mate" onClick={pickAt(m.id)}>
-                {m.hero?.name ?? "..."}
-              </button>{" "}
-              <span className="dim">
-                {m.hero && `Lv ${m.hero.level} ${vocationName(m.hero.vocation)}`}
-                {m.id === party.leader && " · lead"}
-                {!m.online && " · away"}
-              </span>
-              {lead && m.id !== you && (
-                <button type="button" className="link dim kick" onClick={() => social.kick(m.id)}>
-                  kick
+      <div className="hud-tr">
+        <canvas className="minimap" ref={hud.ref("minimap")} />
+        {view.map !== null && (
+          <div className="who" ref={hud.ref("who")}>
+            <div className="dim">
+              Map {view.map} · ch {view.channel}
+              {view.status !== "open" && ` · ${view.status}`}
+            </div>
+            {others.map((p) => (
+              <div key={p.id}>
+                <button
+                  type="button"
+                  className={`link${inParty(p.id) ? " mate" : ""}`}
+                  onClick={pickAt(p.id)}
+                >
+                  {p.look?.name ?? "..."}
                 </button>
-              )}
-            </div>
-          ))}
-          {/* Going into a Visit leaves this game: what wasn't saved is lost. */}
-          {lead && confirming && (
-            <div className="row">
-              <span>Start a Visit? Progress since your last save is lost.</span>
-              <button
-                type="button"
-                onClick={() => {
-                  setConfirming(false);
-                  social.startVisit();
-                }}
-              >
-                Start
-              </button>
-              <button type="button" onClick={() => setConfirming(false)}>
-                No
-              </button>
-            </div>
-          )}
-          {ask && (
-            <div className="row">
-              <span>Join {ask.host}'s Visit? Progress since your last save is lost.</span>
-              <button type="button" onClick={() => answer(true)}>
-                Join
-              </button>
-              <button type="button" onClick={() => answer(false)}>
-                No
-              </button>
-            </div>
-          )}
-          {party && (
-            <div className="row">
-              {lead && !confirming && (
-                <button type="button" onClick={() => setConfirming(true)}>
-                  Start Visit
-                </button>
-              )}
-              <button type="button" onClick={() => social.leave()}>
-                Leave
-              </button>
-            </div>
-          )}
-          {s.invites.map((i) => (
-            <div key={i.from} className="row">
-              <span>
-                {i.hero?.name ?? "Someone"} invites you{" "}
-                {i.hero && <span className="dim">Lv {i.hero.level}</span>}
-              </span>
-              <button type="button" onClick={() => social.answer(i.from, true)}>
-                Join
-              </button>
-              <button type="button" onClick={() => social.answer(i.from, false)}>
-                No
-              </button>
-            </div>
-          ))}
-        </div>
-      )}
+                {p.look && <span className="dim">Lv {p.look.level}</span>}
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
 
       {picked && (
         <Card
@@ -176,6 +200,7 @@ export function Social({
       )}
 
       <Chat
+        ref={hud.ref("chat")}
         lines={lines}
         you={you}
         canSend={view.status === "open" || s.status === "open"}
@@ -187,6 +212,32 @@ export function Social({
         }}
       />
     </>
+  );
+}
+
+/** The game's party: name and level, HP and MP as bars and numbers; the one choosing commands outlined. */
+function PartyCards({ party }: { party: GameParty }) {
+  return party.members.map((m, i) => (
+    <div key={i} className={`pc${i === party.active ? " on" : ""}`}>
+      <div className="row">
+        <b>{m.name}</b>
+        <span className="dim">Lv {m.level}</span>
+      </div>
+      <Bar now={m.hp} max={m.hpMax} kind="hp" />
+      <Bar now={m.mp} max={m.mpMax} kind="mp" />
+      <div className="row dim">
+        <span>HP {m.hp}</span>
+        <span>MP {m.mp}</span>
+      </div>
+    </div>
+  ));
+}
+
+function Bar({ now, max, kind }: { now: number; max: number; kind: "hp" | "mp" }) {
+  return (
+    <div className={`gauge ${kind}`}>
+      <i style={{ width: `${max ? (100 * now) / max : 0}%` }} />
+    </div>
   );
 }
 

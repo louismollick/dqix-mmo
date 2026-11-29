@@ -21,6 +21,9 @@ static int g_hud_whole, g_hud_solo_h = 71;                        /* ...a submen
 static int g_hud_win[4];                                          /* ...or a window alone there (experience, level up): x, y, w, h (w 0: none) */
 static int g_hud_right, g_hud_top;                                /* the battle panels' right edge on the canvas (0: none) */
 static uint64_t g_last_battle;                                    /* the frame the battle panels were last seen */
+static int g_hud_active = -1;                                     /* ...the one choosing commands (the tall panel), in the party's order */
+static int g_hud_cmd[4];                                          /* ...its commands' windows: x0, x1, y0, y1 (own_hud) */
+static int g_hud_sub[4];                                          /* ...a submenu's windows below it, across the others: x0, y0, x1, y1 (x1 0: none) */
 
 /* ---------------------------------------------------------------- scenes with their own widescreen
  * Some scenes are built only for the DS's width (beyond it the set ends: the
@@ -126,6 +129,16 @@ static int wide_side_target(const LayoutOpts* o) {
     return side < 0 ? 0 : side > 128 ? 128 : side;
 }
 
+/* The top screen shows the field's map: its BG0 (2D) at priority 1. An item's
+ * card and the like draw their BG0 at priority 0 (Modern fork's mapmarks.c). */
+int layout_top_map(void) {
+    uint16_t pow; memcpy(&pow, &g_io[0x304], 2);
+    uint32_t base = (pow & 0x8000) ? 0 : 0x1000, disp; uint16_t bg0;
+    memcpy(&disp, &g_io[base], 4); memcpy(&bg0, &g_io[base + 8], 2);
+    return (disp & 0x100) && !(disp & 8) && (bg0 & 3) == 1;
+}
+static int top_page(void) { return !layout_top_map() && !g_small_blank; }
+
 /* Canvas (in DS pixels) for the current layout, and where the screens sit on it.
  * The DS Lite: 0.24 mm per pixel; the lid and base are 133 mm wide; the
  * screens are 90 pixels (21.5 mm) apart. */
@@ -176,6 +189,7 @@ void layout_canvas(const LayoutOpts* o, GlPresent* v, int ww, int wh, int second
         else if (which == 0 && g_last_battle && g_frame - g_last_battle < 60 * 10) small[2] = small[3] = 0;   /* dynamic, battles: the panels only, no small screen */
         else { small[0] = 0; small[1] = 2; small[2] = 256.0f / 3; small[3] = 64; }   /* top left; the windows start right of it */
         if (g_small_blank && t > 0.99f) small[2] = small[3] = 0;   /* black (battle intros, fades): leave the field whole */
+        if (o->own_hud && !(which == 1 && top_page())) small[2] = small[3] = 0;   /* the page's own map and party instead (a page still shows) */
         v->front = small == v->bot;                               /* the small one in front */
         v->alpha = 1.0f + (o->small_alpha - 1.0f) * t;            /* see-through (O) while it is over the field */
         if (o->small_hide && !pop) small[2] = small[3] = 0;
@@ -200,6 +214,24 @@ void layout_canvas(const LayoutOpts* o, GlPresent* v, int ww, int wh, int second
                     q[4] = 1; q[5] = (float)g_hud_win[0]; q[6] = (float)g_hud_win[1]; q[7] = w; q[8] = h;
                     q[2] = w * kw; q[3] = h * kw; q[0] = (v->cw - q[2]) / 2; q[1] = 6; q[9] = 0.7f;   /* (see-through like the panels) */
                 }
+                if (o->own_hud) {                                     /* the page's own HUD has the party: only the commands' windows, */
+                    g_hud_right = g_hud_top = 0;                      /* and a submenu's below them, at the bottom in the middle */
+                    if (g_hud_active >= 0 && v->npiece + 2 <= GL_MAX_PIECES) {
+                        float x0 = (float)g_hud_cmd[0], x1 = (float)g_hud_cmd[1], y0 = (float)g_hud_cmd[2], y1 = (float)g_hud_cmd[3];
+                        float ux0 = x0, ux1 = x1, uy1 = y1;
+                        if (g_hud_sub[2]) { ux0 = fminf(ux0, (float)g_hud_sub[0]); ux1 = fmaxf(ux1, (float)g_hud_sub[2]); uy1 = (float)g_hud_sub[3]; }
+                        float k = fminf(0.75f, fminf(200.0f / (ux1 - ux0), 110.0f / (uy1 - y0)));
+                        float ox = (v->cw - (ux1 - ux0) * k) / 2, oy = 192 - (uy1 - y0) * k - 2;
+                        float* q = v->piece[v->npiece++];
+                        q[4] = 1; q[5] = x0; q[6] = y0; q[7] = x1 - x0; q[8] = y1 - y0;
+                        q[0] = ox + (x0 - ux0) * k; q[1] = oy; q[2] = q[7] * k; q[3] = q[8] * k; q[9] = 0.85f;
+                        if (g_hud_sub[2]) {
+                            q = v->piece[v->npiece++];
+                            q[4] = 1; q[5] = (float)g_hud_sub[0]; q[6] = (float)g_hud_sub[1]; q[7] = (float)(g_hud_sub[2] - g_hud_sub[0]); q[8] = (float)(g_hud_sub[3] - g_hud_sub[1]);
+                            q[0] = ox + (q[5] - ux0) * k; q[1] = oy + (q[6] - y0) * k; q[2] = q[7] * k; q[3] = q[8] * k; q[9] = 0.85f;
+                        }
+                    }
+                } else {
                 const float k = 0.5f, gap = 2, see = 0.7f;            /* half size; the fill 70% solid, white lines and letters solid */
                 float total = 0;
                 int tall = 0;
@@ -233,6 +265,7 @@ void layout_canvas(const LayoutOpts* o, GlPresent* v, int ww, int wh, int second
                 g_hud_right = 0; g_hud_top = 0;
                 for (int i = 0; i < v->npiece; i++) if (v->piece[i][1] > 80 && v->piece[i][0] + v->piece[i][2] > g_hud_right) g_hud_right = (int)(v->piece[i][0] + v->piece[i][2]);
                 if (tall) g_hud_top = (int)(192 - total);             /* (choosing commands: their top, for a message too wide to pass them) */
+                }
             }
         }
     } else if (two || single) {
@@ -322,13 +355,15 @@ static void hud_update(const LayoutOpts* o, int a_on_top) {
             c_sep = out[0]; c_frame = out[1];
         }
     }
-    int sep[192], nsep = 0, crossed = 0;                          /* (on the left: the names, never covered; a submenu's */
+    int sep[192], nsep = 0, crossed = 0, cut[192];                /* (on the left: the names, never covered; a submenu's */
     for (int y = 0; y < 192; y++) {                               /* windows on the right may cross the lines) */
         int n = 0, nl = 0;
         for (int x = 10; x < 246; x++) if ((px[y * 256 + x] & 0xFFFFFF) == c_sep) { n++; nl += x < 100; }
         sep[y] = nl > 80; nsep += sep[y];
-        if (sep[y] && n <= 200) crossed = 1;
+        cut[y] = sep[y] && n <= 200;
+        if (cut[y]) crossed = 1;
     }
+    g_hud_active = -1; g_hud_sub[2] = 0;
     if (nsep < 1) {                                               /* no panels: one window alone (experience, level up)? */
         if (!g_last_battle || g_frame - g_last_battle > 60 * 30) return;   /* only just after a battle (not the field's own windows) */
         int x0 = 256, y0 = 192, x1 = -1, y1 = -1, n = 0;              /* its inside: dark grey 0x303030, in both styles */
@@ -373,7 +408,49 @@ static void hud_update(const LayoutOpts* o, int a_on_top) {
         g_hud_band[n][0] = y0; g_hud_band[n][1] = y; n++;
     }
     if (n >= 1) { g_hud_n = n; g_last_battle = g_frame; g_hud_whole = crossed; }   /* (alone in the party: one) */
+    /* The page's own HUD (own_hud): the one choosing commands (the tall panel); its commands'
+     * windows, right of its name and HP/MP (x 70 on): the columns with their dark insides (the
+     * panel's fill is light), and their frames; a submenu's windows across the panels below it:
+     * from where they cut the grey lines down to their bottom frame line (or that panel's end) */
+    for (int i = 0; i < n; i++) if (g_hud_band[i][1] - g_hud_band[i][0] >= 50) g_hud_active = i;
+    if (g_hud_active < 0) return;
+    const int* b = g_hud_band[g_hud_active];
+    #define DARK(c) ((((c) >> 16) & 0xFF) < 0x50 && (((c) >> 8) & 0xFF) < 0x50 && ((c) & 0xFF) < 0x50)
+    int x0 = 256, x1 = -1;
+    for (int x = 70; x < 256; x++) {
+        int d = 0; for (int y = b[0]; y < b[1]; y++) d += DARK(px[y * 256 + x]);
+        if (d >= 8) { if (x < x0) x0 = x; x1 = x; }
+    }
+    g_hud_cmd[0] = x1 >= x0 ? x0 - 3 : 70; g_hud_cmd[1] = x1 >= x0 ? (x1 + 4 > 256 ? 256 : x1 + 4) : 256;
+    int y0 = 192, y1 = -1;
+    for (int y = b[0]; y < b[1]; y++) {
+        int d = 0; for (int x = g_hud_cmd[0]; x < g_hud_cmd[1]; x++) d += DARK(px[y * 256 + x]);
+        if (d >= 4) { if (y < y0) y0 = y; y1 = y; }
+    }
+    g_hud_cmd[2] = y1 >= y0 ? (y0 - 3 < b[0] ? b[0] : y0 - 3) : b[0]; g_hud_cmd[3] = y1 >= y0 ? (y1 + 4 > b[1] ? b[1] : y1 + 4) : b[1];
+    int sx0 = 256, last = -1;
+    for (int y = b[1]; y < 192; y++) {
+        if (!cut[y]) continue;
+        last = y;
+        for (int x = 100; x < 246; x++) if ((px[y * 256 + x] & 0xFFFFFF) != c_sep) { if (x < sx0) sx0 = x; break; }
+    }
+    if (last < 0 || sx0 > 240) return;
+    int y = last + 1, end = -1;
+    for (; y < 192 && end < 0; y++) {
+        int w = 0; for (int x = sx0 + 4; x < 250; x++) w += (px[y * 256 + x] & 0xFFFFFF) == c_frame;
+        if (w * 10 >= (250 - sx0 - 4) * 8) end = y + 2;
+        else if (sep[y] && !cut[y]) end = y;                       /* (no frame line: down to the panel's end) */
+    }
+    g_hud_sub[1] = g_hud_cmd[3]; g_hud_sub[2] = 256; g_hud_sub[3] = end < 0 ? 192 : end > 192 ? 192 : end;
+    g_hud_sub[0] = sx0 - 2;                                        /* (from its white left frame line: not the panel beside it) */
+    for (int x = sx0 - 4 < 0 ? 0 : sx0 - 4, found = 0, rows = g_hud_sub[3] - g_hud_sub[1]; x < 250 && !found; x++) {
+        int w = 0; for (int yy = g_hud_sub[1]; yy < g_hud_sub[3]; yy++) w += (px[yy * 256 + x] & 0xFFFFFF) == c_frame;
+        if (w * 10 >= rows * 7) { g_hud_sub[0] = x - 1; found = 1; }
+    }
+    #undef DARK
 }
+int layout_battle_active(void) { return g_hud_n > 0 ? g_hud_active : -1; }
+int layout_menu_page(void) { return g_ui_plain; }
 
 void layout_update(const LayoutOpts* o, int a_on_top) {
     small_update(o, a_on_top);
@@ -450,7 +527,8 @@ void layout_ui(const LayoutOpts* o) {
     if (!on) g_ui_plain = 0;
     else if (!g_ui_plain && over >= 2) g_ui_plain = 1;
     else if (g_ui_plain && (under >= 6 || (under >= 1 && g_ui_scene >= 24 * 32 * 3 / 4))) g_ui_plain = 0;   /* (the field back: at once) */
-    g_ui_hold = g_ui_plain; gl_set_ui_hold(g_ui_plain);
+    int hold = g_ui_plain || (o->own_hud && g_hud_n > 0);           /* (own_hud: the battle messages stay where the DS has them) */
+    g_ui_hold = hold; gl_set_ui_hold(hold);
     {   static int lg = -1; if (lg < 0) lg = getenv("DQIX_UILOG") != NULL;     /* tests: what the menu-screen test sees */
         extern int g_ui_npoly;
         if (lg && on) fprintf(stderr, "ui f%llu scene %d win3d %d area3d %d area2d %d battle %d plain %d n %d bg2d %d\n", (unsigned long long)g_frame,

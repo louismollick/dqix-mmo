@@ -36,6 +36,9 @@ typedef struct {
     float actual_sc;            /* > 0: real size, window pixels per DS pixel */
     int fit_w, fit_h;           /* widescreen as wide as this (fullscreen, a browser canvas); 0: 16:9 */
     int side_min;               /* ...but at least this many DS pixels each side */
+    int own_hud;                /* dynamic widescreen, the browser: the page draws its own map and party cards, so no small
+                                 * screen (unless it shows a page: an item's card), and in battles only the command window
+                                 * and its submenus, at the bottom in the middle (the battle messages stay where they are) */
 } LayoutOpts;
 
 int  layout_scene_rule(void);                       /* this scene: 0, 'b' black sides, 's' stacked (widescreen.txt) */
@@ -53,4 +56,10 @@ void layout_auto_scale(float need, int top);
 /* A point on the canvas of v (lx, ly in canvas units: DS pixels) -> the touch
  * screen's pixel; 0 when it isn't on it, unless clamp (a drag that started
  * on it stays on its edge, as a stylus would at the rim). */
+/* For the browser's HUD: a menu screen of its own shows (4:3, dynamic widescreen); the party member
+ * choosing commands in a battle (0-3 in the party's order, -1 none); the top screen shows the field's
+ * map (BG0 at priority 1: not a page such as an item's card, not the battle). */
+int  layout_menu_page(void);
+int  layout_battle_active(void);
+int  layout_top_map(void);
 int  layout_touch(const LayoutOpts* o, const GlPresent* v, float lx, float ly, int* tx, int* ty, int clamp);

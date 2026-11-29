@@ -8,6 +8,9 @@
   --bad: #f66;
   --party: #7d7;
   --whisper: #e8e;
+  --panel: rgba(0, 0, 0, 0.62);
+  --hp: #4a8cff;
+  --mp: #ff8a2a;
   font:
     13px / 1.35 ui-sans-serif,
     system-ui,
@@ -82,20 +85,6 @@ input:focus {
   inset: 0;
 }
 
-.chat {
-  position: absolute;
-  left: 8px;
-  bottom: 8px;
-  width: min(420px, calc(100% - 16px));
-  background: rgba(0, 0, 0, 0.6);
-}
-.chat ol {
-  list-style: none;
-  margin: 0;
-  padding: 4px 8px;
-  max-height: 30vh;
-  overflow-y: auto;
-}
 .chat .name {
   color: var(--accent);
   margin-right: 6px;
@@ -114,15 +103,6 @@ input:focus {
   background: var(--bg);
 }
 
-.who {
-  position: absolute;
-  right: 8px;
-  top: 8px;
-  background: rgba(0, 0, 0, 0.6);
-  padding: 4px 8px;
-  text-align: right;
-}
-
 .bar {
   width: 320px;
   max-width: 100%;
@@ -136,11 +116,8 @@ input:focus {
 }
 
 .party-panel {
-  position: absolute;
-  left: 8px;
-  top: 8px;
-  background: rgba(0, 0, 0, 0.6);
-  padding: 4px 8px;
+  background: var(--panel);
+  padding: 3px 6px;
   display: flex;
   flex-direction: column;
   gap: 2px;
@@ -193,5 +170,121 @@ button.kick {
   right: 8px;
   bottom: 8px;
   padding: 0 6px;
-  background: rgba(0, 0, 0, 0.6);
+  border: 0;
+  background: var(--panel);
+  font-size: 12px;
+}
+.game > .error {
+  position: absolute;
+  top: 8px;
+  left: 50%;
+  transform: translateX(-50%);
+  margin: 0;
+  padding: 3px 6px;
+  background: var(--panel);
+}
+
+/* The HUD (Social.tsx): its corners over the game. hud-frame.ts adds .off
+ * when one must make way (dialogue, cutscenes, the game's own windows). */
+.off {
+  visibility: hidden;
+  opacity: 0;
+}
+.hud-tl,
+.hud-tr,
+.chat,
+.display {
+  transition:
+    opacity 0.15s,
+    visibility 0.15s;
+}
+.hud-tl {
+  position: absolute;
+  left: 8px;
+  top: 8px;
+  width: min(clamp(140px, 11vw, 200px), var(--hud-side, 200px)); /* (--hud-side: Classic, hud-frame.ts) */
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  font-size: 12px;
+}
+.pc {
+  background: var(--panel);
+  padding: 3px 6px 4px;
+}
+.pc.on {
+  outline: 1px solid var(--fg);
+}
+.pc .row {
+  justify-content: space-between;
+  margin: 0;
+}
+.pc b {
+  font-weight: 600;
+}
+.gauge {
+  height: 3px;
+  margin-top: 2px;
+  background: var(--line);
+}
+.gauge i {
+  display: block;
+  height: 100%;
+  background: var(--hp);
+}
+.gauge.mp i {
+  background: var(--mp);
+}
+.hud-tr {
+  position: absolute;
+  right: 8px;
+  top: 8px;
+  width: min(clamp(110px, 11vw, 200px), var(--hud-side, 200px));
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 12px;
+}
+.minimap {
+  display: block;
+  width: 100%;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: var(--panel);
+}
+.who {
+  background: var(--panel);
+  padding: 3px 6px;
+}
+.who > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 4px;
+}
+
+.chat {
+  position: absolute;
+  left: 8px;
+  bottom: 8px;
+  width: min(340px, calc(100% - 96px), var(--hud-side, 340px)); /* (clear of the switch, bottom right) */
+  background: var(--panel);
+  font-size: 12px;
+}
+.chat .tabs {
+  display: flex;
+}
+.chat .tabs button {
+  border: 0;
+  padding: 2px 6px;
+  color: var(--dim);
+}
+.chat .tabs button.on {
+  color: var(--fg);
+}
+.chat ol {
+  list-style: none;
+  margin: 0;
+  padding: 0 6px 3px;
+  max-height: min(9.5em, 22vh);
+  overflow-y: auto;
 }
