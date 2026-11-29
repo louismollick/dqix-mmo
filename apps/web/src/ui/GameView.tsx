@@ -140,7 +140,7 @@ export function GameView(props: {
         const dots = [...players.values()].flatMap((p) =>
           p.id !== you && p.state ? [{ x: p.state.x, z: p.state.z, mate: mates.has(p.id) }] : [],
         );
-        hud.tick(f, map !== null, readHeroAt(f.module), dots, f.layout ? null : screens.classicTop);
+        hud.tick(f, map !== null, readHeroAt(f.module), dots, f.layout ? [] : screens.classicScreens);
         canvassing ??= new Canvassing(f.module);
         canvassing.tick(f.frame, players.values(), (card) => room.sendCard(card));
       },
@@ -160,7 +160,6 @@ export function GameView(props: {
       <canvas id="dqix-gl" ref={glCanvas} />
       <canvas ref={canvas} className="over" />
       <button
-        ref={hud.ref("display")}
         type="button"
         className="display"
         title="Classic: the DS's own picture. Enhanced: sharp 3D, widescreen."
