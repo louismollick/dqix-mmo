@@ -28,7 +28,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { parseArgs } from "node:util";
 import { type BrowserContext, chromium, type Page, webkit } from "playwright-core";
-import { APP, JOBS } from "./player";
+import { APP, startGame } from "./player";
 
 const { values: opt, positionals } = parseArgs({
   allowPositionals: true,
@@ -164,7 +164,7 @@ async function tap(page: Page, t: Tap) {
   await page.mouse.up();
 }
 
-/** Puts the save in the profile's storage (from a page of the site that doesn't start the game), then opens the game. */
+/** Opens the game with the run's save and presses (player.ts startGame), until its first frame. */
 async function start(ctx: BrowserContext, run: Run): Promise<Page> {
   const page = await ctx.newPage();
   const logs = new Set<string>();
@@ -172,23 +172,10 @@ async function start(ctx: BrowserContext, run: Run): Promise<Page> {
     if (/WebGL|GL renderer|3D at|HD text|context/i.test(m.text())) logs.add(m.text());
   });
   page.on("pageerror", (e) => console.log("pageerror:", e.message));
-  await page.goto(new URL("/toolchain/", APP).href);
-  await page.evaluate(
-    async (bytes) => {
-      const h = await (await navigator.storage.getDirectory()).getFileHandle("dqix.sav", { create: true });
-      const w = await h.createWritable();
-      await w.write(new Uint8Array(bytes));
-      await w.close();
-    },
-    [...(await Bun.file(run.save).bytes())],
-  );
-  const q = new URLSearchParams({ DQIX_INPUT: run.input, DQIX_RTC: "1760000000", jobs: JOBS, ...run.env });
-  await page.goto(`${APP}?${q}`);
-  // a new profile asks for the ROM once (then builds); later ones start straight away
-  const picker = page.locator('input[type="file"]');
+  const q = new URLSearchParams({ DQIX_INPUT: run.input, DQIX_RTC: "1760000000", ...run.env });
   const t0 = Date.now();
+  await startGame(page, `${APP}?${q}`, rom as string, run.save);
   while ((await frameOf(page)) < 0) {
-    if (await picker.count()) await picker.setInputFiles(rom as string);
     await page.waitForTimeout(500);
     if (Date.now() - t0 > 900_000) throw new Error("the game never started");
   }
