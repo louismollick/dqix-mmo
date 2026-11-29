@@ -1,5 +1,6 @@
 import type { VisitCode } from "@dqix-mmo/protocol/visit";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { loadDisplay } from "../display";
 import type { GameBuild } from "../game/build";
 import { SocialClient } from "../net/social";
 import { writeFile } from "../storage";
@@ -23,6 +24,8 @@ export interface VisitParams {
   delay?: number;
   rtc?: number;
   utcOffset?: number;
+  /** Host only: the wide side instead of 16:9's (room.ts; 0: the DS's own view). */
+  wideSide?: number;
   /** Extra environment for this player's console (dev: DQIX_INPUT scripted presses). */
   env: Record<string, string>;
 }
@@ -51,6 +54,8 @@ export function VisitView(props: {
 }) {
   const { params } = props;
   const canvas = useRef<HTMLCanvasElement>(null);
+  /** This player's console draws here in Enhanced (from its Worker); `canvas` over it in Classic. */
+  const glCanvas = useRef<HTMLCanvasElement>(null);
   const [room] = useState(
     () =>
       new VisitRoomClient(
@@ -74,7 +79,8 @@ export function VisitView(props: {
 
   useEffect(() => {
     const el = canvas.current;
-    if (!el) return;
+    const gl = glCanvas.current;
+    if (!el || !gl) return;
     const social = new SocialClient(props.token);
     const screens = new Screens(el);
     const module = WebAssembly.compile(props.build.wasm);
@@ -90,6 +96,8 @@ export function VisitView(props: {
         build: props.build,
         module,
         screens,
+        canvas: gl,
+        display: loadDisplay(),
         fps: params.fps,
         bot: params.bot,
         env: params.env,
@@ -152,11 +160,12 @@ export function VisitView(props: {
 
   const host = view.players.find((p) => p.id === view.you)?.host ?? false;
   const start = () => {
-    const { delay, rtc, utcOffset } = params;
+    const { delay, rtc, utcOffset, wideSide } = params;
     room.start({
       ...(delay !== undefined && { delay }),
       ...(rtc !== undefined && { rtc }),
       ...(utcOffset !== undefined && { utcOffset }),
+      ...(wideSide !== undefined && { wideSide }),
     });
   };
   const playing = view.status === "playing" && screen === null && runner !== null && params.bot;
@@ -182,7 +191,8 @@ export function VisitView(props: {
     );
   return (
     <div className="game">
-      <canvas ref={canvas} />
+      <canvas id="dqix-gl" ref={glCanvas} />
+      <canvas ref={canvas} className="over" />
       {(view.status !== "playing" || screen) && !error && (
         <div className="loading">{view.status === "playing" ? screen : `Visit ${params.code}`}</div>
       )}
@@ -230,7 +240,7 @@ export function visitUrl(code: string, name: string): string {
  * and for a dev Visit (no accounts) host=1, and optionally players (Host:
  * start when that many are in), fps (0: uncapped), bot=0 (no Visit bot:
  * press through it yourself, or DQIX_INPUT; nothing is saved), delay, rtc,
- * utc (seconds east of UTC), and in dev DQIX_* variables for this player's console.
+ * utc (seconds east of UTC), wide (the wide side, 0-128), and in dev DQIX_* variables for this player's console.
  */
 export function visitFromUrl(search: string): VisitParams | null {
   const q = new URLSearchParams(search);
@@ -245,6 +255,7 @@ export function visitFromUrl(search: string): VisitParams | null {
   const rtc = num("rtc");
   const utcOffset = num("utc");
   const players = num("players");
+  const wideSide = num("wide");
   return {
     code: code.toUpperCase(),
     host,
@@ -255,6 +266,7 @@ export function visitFromUrl(search: string): VisitParams | null {
     ...(delay !== undefined && { delay }),
     ...(rtc !== undefined && { rtc }),
     ...(utcOffset !== undefined && { utcOffset }),
+    ...(wideSide !== undefined && { wideSide }),
     env: import.meta.env.DEV
       ? Object.fromEntries([...q.entries()].filter(([k]) => k.startsWith("DQIX_")))
       : {},

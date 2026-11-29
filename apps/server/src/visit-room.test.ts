@@ -53,7 +53,7 @@ async function connect(code: string) {
 }
 
 const save = (fill: number) => btoa(String.fromCharCode(...new Uint8Array(64).fill(fill)));
-const START = { t: "start", delay: 4, rtc: 1760000000, utcOffset: 3600 };
+const START = { t: "start", delay: 4, rtc: 1760000000, utcOffset: 3600, wideSide: 43 };
 
 /** A Host and a guest in a started Visit. */
 async function started(code: string) {
@@ -70,7 +70,7 @@ async function started(code: string) {
 
 test("the Host starts a Visit: everyone gets every save in console order, then each other's buttons", async () => {
   const { host, guest, hs, gs } = await started("PLAY1");
-  expect(hs).toMatchObject({ you: 0, delay: 4, rtc: 1760000000, utcOffset: 3600 });
+  expect(hs).toMatchObject({ you: 0, delay: 4, rtc: 1760000000, utcOffset: 3600, wideSide: 43 });
   expect(gs.you).toBe(1);
   expect(gs.players).toEqual([
     { name: "Adenine", save: save(1) },

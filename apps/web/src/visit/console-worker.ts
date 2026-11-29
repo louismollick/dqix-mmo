@@ -4,17 +4,19 @@
  * to the others through the air (a SharedArrayBuffer, engine/runtime/air.c).
  * runner.ts starts one per console with a ConsoleStart.
  *
- * The player's own console (`mine`) is the one they see and steer: each
- * frame it copies its picture to the page, takes the keys the page wrote, and
- * sleeps until the next frame is due (a Worker has no requestAnimationFrame).
- * The others are hidden and get their buttons from the network; the lockstep
+ * The player's own console (`mine`) is the one they see and steer: in
+ * Enhanced it draws the page's canvas itself with WebGL2 (an OffscreenCanvas,
+ * engine/runtime/web_gl.c), otherwise each frame it copies its picture to the
+ * page; it takes the keys the page wrote, and sleeps until the next frame is
+ * due (a Worker has no requestAnimationFrame). The others are hidden (no 3D
+ * drawn, DQIX_NO3D) and get their buttons from the network; the lockstep
  * keeps them in step with it.
  *
  * While the Visit bot starts the Visit (engine/runtime/visit_bot.c), every
  * console reports its progress ("bot"), and the own console runs as fast as
  * it can until the page sets CONTROL.paced.
  */
-import type { DqixModule } from "../engine/engine";
+import { type DqixModule, writeFonts, writeInput } from "../engine/engine";
 import { BotPhase } from "./bot";
 import { CONTROL, type ConsoleOut, type ConsoleStart, RAM_BYTES, RAM_EVERY } from "./console";
 
@@ -26,6 +28,19 @@ const SAVE_CHECK_EVERY = 120; // frames
 
 const worker = self as unknown as Worker;
 const post = (msg: ConsoleOut, transfer: Transferable[] = []) => worker.postMessage(msg, transfer);
+
+const channel = new MessageChannel();
+/**
+ * Ends the Worker's task: an OffscreenCanvas shows what was drawn only then
+ * (a JSPI resume is a microtask, so without this the canvas stays black).
+ */
+const yieldTask = () =>
+  new Promise<void>((r) => {
+    channel.port1.onmessage = () => r();
+    channel.port2.postMessage(0);
+  });
+/** While unpaced (the bot fast-forwarding behind the loading screen), present every this many frames only. */
+const UNPACED_PRESENT_EVERY = 8;
 
 worker.onmessage = async ({ data: d }: MessageEvent<ConsoleStart>) => {
   const { default: create } = (await import(/* @vite-ignore */ d.glueUrl)) as { default: Create };
@@ -53,18 +68,27 @@ worker.onmessage = async ({ data: d }: MessageEvent<ConsoleStart>) => {
 
   /** Each frame of the player's own console: show it, take the keys, keep the pace. */
   const ownFrame = (m: VisitModule) => {
-    if (screen && screenFrame) {
+    const enhanced = m._dqix_gl_layout() !== 0;
+    if (control) Atomics.store(control, CONTROL.enhanced, enhanced ? 1 : 0);
+    if (screen && screenFrame && !enhanced) {
       const at = m._dqix_screen() >> 2;
       screen.set(m.HEAPU32.subarray(at, at + 256 * 384));
       Atomics.store(screenFrame, 0, frame);
     }
     if (control) {
-      m.HEAPU16[m._dqix_keys() >> 1] = Atomics.load(control, CONTROL.keys);
-      m._dqix_set_touch(
-        Atomics.load(control, CONTROL.touch),
-        Atomics.load(control, CONTROL.x),
-        Atomics.load(control, CONTROL.y),
-      );
+      // the canvas is the Worker's now: only it can size it
+      const w = Atomics.load(control, CONTROL.w);
+      const h = Atomics.load(control, CONTROL.h);
+      if (d.canvas && w > 0 && h > 0 && (d.canvas.width !== w || d.canvas.height !== h)) {
+        d.canvas.width = w;
+        d.canvas.height = h;
+      }
+      const at = (i: number, j: number) => ({ x: Atomics.load(control, i), y: Atomics.load(control, j) });
+      writeInput(m, {
+        keys: Atomics.load(control, CONTROL.keys),
+        pointer: Atomics.load(control, CONTROL.pointer) ? at(CONTROL.px, CONTROL.py) : null,
+        touch: Atomics.load(control, CONTROL.touch) ? at(CONTROL.x, CONTROL.y) : null,
+      });
     }
     if (ram && frame % RAM_EVERY === 0) ram.set(m.HEAPU8.subarray(m._dqix_ram(), m._dqix_ram() + RAM_BYTES));
     if (frame % SAVE_CHECK_EVERY === 0) checkSave(m);
@@ -90,7 +114,9 @@ worker.onmessage = async ({ data: d }: MessageEvent<ConsoleStart>) => {
     },
     preRun: [
       (m: VisitModule) => {
+        if (d.canvas) m.specialHTMLTargets["#dqix-gl"] = d.canvas; // web_gl.c's canvas (a Worker has no document)
         Object.assign(m.ENV, { DQIX_NO_SETTINGS: "1" }, d.env);
+        writeFonts(m, d.fonts);
         for (const [path, data] of d.extract) {
           m.FS.mkdirTree(`/extract/${path.split("/").slice(0, -1).join("/")}`);
           m.FS.writeFile(`/extract/${path}`, data);
@@ -99,9 +125,11 @@ worker.onmessage = async ({ data: d }: MessageEvent<ConsoleStart>) => {
       },
     ],
     webFrame: own
-      ? () => {
+      ? async () => {
           frame++;
           if (mod) ownFrame(mod);
+          const paced = control && Atomics.load(control, CONTROL.paced);
+          if (d.canvas && (paced || frame % UNPACED_PRESENT_EVERY === 0)) await yieldTask();
         }
       : undefined,
     onVisitBot: (phase: BotPhase, party: number, tries: number, frame: number) => {

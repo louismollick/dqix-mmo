@@ -17,6 +17,8 @@ export interface ConsoleStart {
   /** The ROM, shared by every console (engine/runtime/main.c rom_read). */
   rom: Uint8Array<SharedArrayBuffer>;
   extract: ReadonlyMap<string, Uint8Array>;
+  /** HD text's fonts (GameBuild.fonts). */
+  fonts: ReadonlyMap<string, Uint8Array>;
   save: Uint8Array;
   /** DQIX_* environment: the session, clock, delay; scripted presses in dev. */
   env: Record<string, string>;
@@ -27,6 +29,8 @@ export interface ConsoleStart {
   ram: SharedArrayBuffer | null;
   /** Own console only: frames per second to pace at (0: as fast as it goes). */
   fps: number;
+  /** Own console only: the page's canvas, to draw Enhanced into with WebGL2 (engine/runtime/web_gl.c). */
+  canvas: OffscreenCanvas | null;
 }
 
 export type ConsoleOut =
@@ -38,11 +42,32 @@ export type ConsoleOut =
   | { t: "exit"; frame: number; heap: number };
 
 /**
- * Words of the control buffer (Int32Array) the page writes. `paced`: 1 to
- * keep the DS's pace (once the Visit has started); `leave`: to end the Visit,
- * the frame its Guests talk to Pavo to go home (from another PC), or -1 for this one to pick it.
+ * Words of the control buffer (Int32Array) between the page and the own
+ * console. The page writes the keys and the mouse: `pointer` 1 while pressed
+ * at `px`, `py` canvas pixels (Enhanced: the engine maps it), `touch` at
+ * `x`, `y` on the touch screen as the page drew it (Classic); `w`, `h` the
+ * canvas's size in pixels; `paced` 1 to keep the DS's pace (once the Visit
+ * has started); `leave` to end the Visit, the frame its Guests talk to Pavo
+ * to go home (from another PC), or -1 for this one to pick it. The console
+ * writes `enhanced`: 1 while it draws the canvas itself (else the page draws
+ * the screen buffer).
  */
-export const CONTROL = { keys: 0, touch: 1, x: 2, y: 3, sleep: 4, paced: 5, leave: 6, words: 8 } as const;
+export const CONTROL = {
+  keys: 0,
+  touch: 1,
+  x: 2,
+  y: 3,
+  sleep: 4,
+  paced: 5,
+  leave: 6,
+  pointer: 7,
+  px: 8,
+  py: 9,
+  w: 10,
+  h: 11,
+  enhanced: 12,
+  words: 16,
+} as const;
 /** The screen buffer: a frame counter (u32), then 256x384 pixels, 0x00RRGGBB. */
 export const SCREEN_BYTES = 4 + 256 * 384 * 4;
 

@@ -18,7 +18,7 @@
  *                    ("hash <console> <frame> <hex>" lines, DQIX_HASHLOG)
  *   --end            then press End Visit on the Host's page: every Guest
  *                    goes home and every player saves, by themselves
- *   --wide S         wide culling at side S on every console (DQIX_WIDE_CULL)
+ *   --wide S         the Visit's wide side (default 43, 16:9; 0: the DS's own view)
  *   --botlog DIR     each page's own console logs its bot (DQIX_BOTLOG=2)
  *                    to DIR/<name>.txt
  *
@@ -72,7 +72,7 @@ async function player(browser: Browser, k: number, save: string) {
   }
   if (opt.fast) q.set("fps", "0");
   if (opt.delay) q.set("delay", opt.delay);
-  if (opt.wide) q.set("DQIX_WIDE_CULL", opt.wide);
+  if (opt.wide && k === 0) q.set("wide", opt.wide);
   if (opt.botlog) {
     q.set("DQIX_BOTLOG", "2");
     const file = `${opt.botlog}/${name}.txt`;

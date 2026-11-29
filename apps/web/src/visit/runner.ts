@@ -5,8 +5,12 @@
  *
  *   - Other players' buttons arrive from the room; they go into their
  *     consoles' input rings.
- *   - This player's console takes the keyboard and mouse, is the one drawn,
- *     and paces everything at the DS's 60 fps. Each frame it tells the page,
+ *   - This player's console takes the keyboard and mouse, is the one drawn
+ *     (Enhanced: by itself, with WebGL2 on the page's canvas), and paces
+ *     everything at the DS's 60 fps. The others draw no 3D (DQIX_NO3D).
+ *   - Every console counts the same wide view as in view (the start's
+ *     wideSide, DQIX_WIDE_CULL), drawn or not: what the game counts as in
+ *     view is game state. This player's picture is never wider than that. Each frame it tells the page,
  *     which then sends its new buttons and, every 120 frames, every
  *     console's fingerprint to the room.
  *   - Only this player's own save is kept (onSave); the others' saves only
@@ -30,6 +34,8 @@
  *     latest after ENDING_LIMIT_MS, with the saves written so far (the
  *     page then tells a player who isn't home that their Visit wasn't saved).
  */
+
+import { type DisplayMode, displayEnv } from "../display";
 import type { GameBuild } from "../game/build";
 import { trackKeys } from "../game/input";
 import type { Screens } from "../ui/screens";
@@ -66,6 +72,9 @@ export interface VisitOptions {
   /** The engine's wasm, compiled once for every console. */
   module: Promise<WebAssembly.Module>;
   screens: Screens;
+  /** The canvas this player's console draws in Enhanced (it goes to its Worker), and the setting. */
+  canvas: HTMLCanvasElement;
+  display: DisplayMode;
   /** Frames per second for this player's console; 0 runs as fast as the lockstep allows (tests). */
   fps: number;
   /** The Visit bot starts the Visit (false: the players do it, dev). */
@@ -170,36 +179,42 @@ export class VisitRunner {
     }, START_LIMIT_MS);
     for (let k = 0; k < n; k++) {
       const own = k === start.you;
+      // the canvas goes to the Worker for good (only once: one Visit per page)
+      const canvas = own ? this.o.canvas.transferControlToOffscreen() : null;
       const w = new Worker(new URL("./console-worker.ts", import.meta.url), { type: "module" });
       w.onmessage = ({ data }: MessageEvent<ConsoleOut>) => this.fromConsole(k, data);
       w.onerror = (e) => this.o.onError(`Console ${k + 1} stopped: ${e.message}`);
       const raw = fromBase64(start.players[k]?.save ?? "");
       const save = this.o.bot ? forVisit(raw) : raw;
-      w.postMessage({
-        k,
-        n,
-        mine: start.you,
-        glueUrl: build.glueUrl,
-        module,
-        air: this.airBuffer,
-        rom,
-        extract: build.extract,
-        save,
-        env: {
-          DQIX_SESSION: `web:${k}:${n}:${start.you}`,
-          DQIX_RTC: String(start.rtc),
-          DQIX_UTC_OFFSET: String(start.utcOffset),
-          DQIX_DELAY: String(start.delay),
-          ...(this.o.bot && { DQIX_VISIT_BOT: "1" }),
-          // Spike: wide culling at one side for every console (it changes game state, so all alike)
-          ...(this.o.env.DQIX_WIDE_CULL && { DQIX_WIDE_CULL: this.o.env.DQIX_WIDE_CULL }),
-          ...(own ? this.o.env : {}),
-        },
-        screen: own ? this.screenBuffer : null,
-        control: own ? this.control.buffer : null,
-        ram: own ? this.ram.buffer : null,
-        fps: this.o.fps,
-      } satisfies ConsoleStart);
+      w.postMessage(
+        {
+          k,
+          n,
+          mine: start.you,
+          glueUrl: build.glueUrl,
+          module,
+          air: this.airBuffer,
+          rom,
+          extract: build.extract,
+          fonts: build.fonts,
+          save,
+          env: {
+            DQIX_SESSION: `web:${k}:${n}:${start.you}`,
+            DQIX_RTC: String(start.rtc),
+            DQIX_UTC_OFFSET: String(start.utcOffset),
+            DQIX_DELAY: String(start.delay),
+            DQIX_WIDE_CULL: String(start.wideSide),
+            ...(this.o.bot && { DQIX_VISIT_BOT: "1" }),
+            ...(own ? { ...displayEnv(this.o.display), ...this.o.env } : { DQIX_GL: "0", DQIX_NO3D: "1" }),
+          },
+          screen: own ? this.screenBuffer : null,
+          control: own ? this.control.buffer : null,
+          ram: own ? this.ram.buffer : null,
+          fps: this.o.fps,
+          canvas,
+        } satisfies ConsoleStart,
+        canvas ? [canvas] : [],
+      );
       this.workers.push(w);
     }
     this.raf = requestAnimationFrame(() => this.draw());
@@ -370,22 +385,31 @@ export class VisitRunner {
     }
   }
 
-  /** Each display frame: draw this player's console when it has a new picture, and pass on the keys. */
+  /** Each display frame: draw this player's console when it has a new picture, and pass on the keys and the canvas's size. */
   private draw() {
     const frame = Atomics.load(new Uint32Array(this.screenBuffer, 0, 1), 0);
-    if (frame !== this.drawn) {
+    const enhanced = Atomics.load(this.control, CONTROL.enhanced) === 1;
+    if (enhanced) this.o.screens.clear();
+    else if (frame !== this.drawn) {
       this.drawn = frame;
       this.o.screens.draw(new Uint32Array(this.screenBuffer, 4, 256 * 384));
     }
+    const c = this.o.canvas;
+    Atomics.store(this.control, CONTROL.w, Math.round(c.clientWidth * devicePixelRatio));
+    Atomics.store(this.control, CONTROL.h, Math.round(c.clientHeight * devicePixelRatio));
     // Behind the loading screen (starting or ending) the bot has the buttons: the player waits.
     // So does a player back in the Quester's Rest for the end, until the others are.
     const playing =
       this.stats.readyAt !== null && this.stats.endingAt === null && !this.leaving?.[this.o.start.you];
     const touch = playing ? this.o.screens.touch : null;
+    const pointer = playing ? this.o.screens.pointer : null;
     Atomics.store(this.control, CONTROL.keys, playing ? this.keys.keys() : 0);
     Atomics.store(this.control, CONTROL.touch, touch ? 1 : 0);
     Atomics.store(this.control, CONTROL.x, touch?.x ?? 0);
     Atomics.store(this.control, CONTROL.y, touch?.y ?? 0);
+    Atomics.store(this.control, CONTROL.pointer, pointer ? 1 : 0);
+    Atomics.store(this.control, CONTROL.px, Math.round(pointer?.x ?? 0));
+    Atomics.store(this.control, CONTROL.py, Math.round(pointer?.y ?? 0));
     this.raf = requestAnimationFrame(() => this.draw());
   }
 }
