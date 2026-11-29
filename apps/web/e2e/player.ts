@@ -21,6 +21,7 @@ const BOOT = "600:A:5;800:A:5;1000:A:5;1200:A:5;1400:A:5;1600:A:5;1800:A:5;2000:
  * Browser profiles, kept between runs in e2e/.profiles/<name> (gitignored;
  * E2E_PROFILES=dir puts them elsewhere, FRESH=1 starts them empty): the game
  * the tab built stays in a profile's storage, so only its first run builds.
+ * E2E_CORES=n caps each tab's build at n compilers.
  */
 const PROFILES = process.env.E2E_PROFILES ?? join(import.meta.dirname, ".profiles");
 
@@ -37,6 +38,13 @@ export function profiles(args: string[] = []) {
         args,
         viewport,
       });
+      // E2E_CORES=n: the tab sees n cores, so its in-tab build runs n compilers (a shared machine)
+      const cores = Number(process.env.E2E_CORES);
+      if (cores)
+        await c.addInitScript(
+          (n) => Object.defineProperty(navigator, "hardwareConcurrency", { get: () => n }),
+          cores,
+        );
       open.push(c);
       return c;
     },
