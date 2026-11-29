@@ -303,16 +303,25 @@ void web_gl_frame(void) {
     gl_present(&v);
 }
 
-/* For the page: where the bottom (touch) screen is on the canvas, in canvas
- * pixels (x, y, w, h, then its DS x offset and width), so it can map the
- * mouse. Valid until the next frame. */
+/* For the page: where each screen is on the canvas, so it can map the mouse
+ * and place nameplates. 14 floats: the top screen's rect in canvas pixels
+ * (x, y, w, h; w 0 = not shown) and which part of the composed picture it
+ * shows (x offset, width, in DS pixels; the DS's x 0 is at `side` there),
+ * then the same for the bottom screen, then the 3D scale and `side`.
+ * A point at DS x on a screen r lands at r.x + (x + side - off) * r.w / width.
+ * Valid until the next frame; 0 when the GPU renderer is off. */
 EMSCRIPTEN_KEEPALIVE float* dqix_gl_layout(void) {
-    static float out[8];
+    static float out[14];
     if (!g_on) return 0;
     int w, h; drawable(&w, &h);
     GlPresent v; canvas_layout(&v, w, h);
-    out[0] = v.ox + v.bot[0] * v.sc; out[1] = v.oy + v.bot[1] * v.sc; out[2] = v.bot[2] * v.sc; out[3] = v.bot[3] * v.sc;
-    out[4] = v.botx[0]; out[5] = v.botx[1]; out[6] = (float)gl_render_scale(); out[7] = (float)g_wide_side;
+    int side = 0; gl_wide_shown(&side);
+    for (int s = 0; s < 2; s++) {
+        const float* r = s ? v.bot : v.top, *x = s ? v.botx : v.topx;
+        float* o = out + 6 * s;
+        o[0] = v.ox + r[0] * v.sc; o[1] = v.oy + r[1] * v.sc; o[2] = r[2] * v.sc; o[3] = r[3] * v.sc; o[4] = x[0]; o[5] = x[1];
+    }
+    out[12] = (float)gl_render_scale(); out[13] = (float)side;
     return out;
 }
 #endif
