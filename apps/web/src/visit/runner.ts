@@ -470,7 +470,7 @@ export class VisitRunner {
     Atomics.store(this.control, CONTROL.py, Math.round(pointer?.y ?? 0));
     if (this.stats.readyAt !== null && this.stats.endingAt === null) {
       const screen = new Uint32Array(this.screenBuffer, 4, 256 * 384);
-      const hud = readHudMirror(this.hudBuffer, screen, this.ram, frame);
+      const hud = readHudMirror(this.hudBuffer, screen, this.ram, this.stats.frame); // (the console's frame: the HUD reads RAM every 10th)
       this.stats.layout = hud.layout ? [...hud.layout] : null;
       this.o.onHud(hud, enhanced);
     }

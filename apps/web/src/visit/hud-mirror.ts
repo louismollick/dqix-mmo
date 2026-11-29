@@ -4,7 +4,9 @@
  * a SharedArrayBuffer the page reads as a HudSource (ui/hud-frame.ts), as the
  * Home World page reads its own engine. Only the own console writes it, and
  * only from what the engine shows: nothing goes back into the game, so the
- * lockstep is the same with it or without.
+ * lockstep is the same with it or without. No lock: the page may read while
+ * the Worker writes, a mix of two frames for one frame, which the HUD's own
+ * fades hide.
  */
 import { type DqixModule, LAYOUT_FLOATS } from "../engine/engine";
 import { cText, HUD_INTS, type HudSource } from "../game/hud";
