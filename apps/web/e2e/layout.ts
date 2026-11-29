@@ -217,13 +217,24 @@ async function play(ctx: BrowserContext, size: Size, run: Run) {
     }
   }
   const l = await layout(page);
-  const heap = await page.evaluate(
-    () => (window as unknown as { __dqix: { module: { HEAPU8: Uint8Array } } }).__dqix.module.HEAPU8.length,
-  );
   console.log(
-    `  3D at ${l?.[12] ?? "-"}x, side ${l?.[13] ?? "-"}, wasm heap ${(heap / 2 ** 20).toFixed(0)} MB; ${[...(page as unknown as { logs: Set<string> }).logs].join(" | ")}`,
+    `  3D at ${l?.[12] ?? "-"}x, side ${l?.[13] ?? "-"}, ${await memory(page)}; ${[...(page as unknown as { logs: Set<string> }).logs].join(" | ")}`,
   );
   return page;
+}
+
+/** The game's wasm memory, and (Chrome) the whole page's JS and wasm memory. */
+async function memory(page: Page) {
+  return page.evaluate(async () => {
+    const heap = (window as unknown as { __dqix: { module: { HEAPU8: Uint8Array } } }).__dqix.module.HEAPU8
+      .length;
+    const p = performance as Performance & {
+      measureUserAgentSpecificMemory?: () => Promise<{ bytes: number }>;
+    };
+    const all = p.measureUserAgentSpecificMemory ? (await p.measureUserAgentSpecificMemory()).bytes : 0;
+    const mb = (n: number) => `${(n / 2 ** 20).toFixed(0)} MB`;
+    return `wasm memory ${mb(heap)}${all ? `, page ${mb(all)}` : ""}`;
+  });
 }
 
 /** At 720p: the Classic switch (the DS's own picture) and back, then the WebGL context lost: software from then on. */
@@ -260,7 +271,7 @@ async function classicCrc(out: string) {
     return new TextDecoder().decode(m.FS.readFile("/crc.txt"));
   });
   writeFileSync(out, text);
-  console.log(`${text.split("\n").length - 1} frames' checksums to ${out}`);
+  console.log(`${text.split("\n").length - 1} frames' checksums to ${out}; Classic: ${await memory(page)}`);
   await ctx.close();
 }
 

@@ -7,12 +7,12 @@
  *     consoles' input rings.
  *   - This player's console takes the keyboard and mouse, is the one drawn
  *     (Enhanced: by itself, with WebGL2 on the page's canvas), and paces
- *     everything at the DS's 60 fps. The others draw no 3D (DQIX_NO3D).
+ *     everything at the DS's 60 fps. Each frame it tells the page, which
+ *     then sends its new buttons and, every 120 frames, every console's
+ *     fingerprint to the room. The others draw no 3D (DQIX_NO3D).
  *   - Every console counts the same wide view as in view (the start's
  *     wideSide, DQIX_WIDE_CULL), drawn or not: what the game counts as in
- *     view is game state. This player's picture is never wider than that. Each frame it tells the page,
- *     which then sends its new buttons and, every 120 frames, every
- *     console's fingerprint to the room.
+ *     view is game state. This player's picture is never wider than that.
  *   - Only this player's own save is kept (onSave); the others' saves only
  *     ever live inside their hidden consoles.
  *   - Unless the player plays it themselves (dev: `bot: false`), the Visit
@@ -34,7 +34,6 @@
  *     latest after ENDING_LIMIT_MS, with the saves written so far (the
  *     page then tells a player who isn't home that their Visit wasn't saved).
  */
-
 import { type DisplayMode, displayEnv } from "../display";
 import type { GameBuild } from "../game/build";
 import { trackKeys } from "../game/input";
