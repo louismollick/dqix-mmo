@@ -224,6 +224,9 @@ static void mode_update(const LayoutOpts* o, int a_on_top) {
     int side = 0, which = gl_wide_shown(&side);
     static unsigned n; static int bare;                           /* (held without windows since the last pages) */
     extern int g_ui_windows3d, g_ui_scene;
+    {   uint16_t place; memcpy(&place, &g_main_ram[0x020FB3F0u - 0x02000000u], 2);   /* the Map the Hero is on (ghost.c PLACE) */
+        if (!place) g_held_which = -1;                            /* no game loaded (the title, a new game): no world behind the pages */
+    }
     if (g_mode != LAYOUT_WORLD) bare = 0;
     else if (c == LAYOUT_WORLD && which >= 0 && g_ui_scene >= 24 * 32 / 2 && n++ % 10 == 0) {   /* (a scene: not a page drawn in 3D) */
         int clear = g_ui_windows3d == 0 && gl_ui_area() == 0;
