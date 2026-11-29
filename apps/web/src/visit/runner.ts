@@ -142,6 +142,8 @@ export class VisitRunner {
     o.room.onInput = (k, first, v) => r.received(k, first, v);
     o.room.onLeaving = (k, here) => r.leavingNews(k, here);
     r.launch().catch((e: unknown) => o.onError(`Couldn't start the game: ${String(e)}`));
+    addEventListener("blur", r.letGo);
+    document.addEventListener("visibilitychange", r.letGo);
     return r;
   }
 
@@ -151,7 +153,18 @@ export class VisitRunner {
     for (const w of this.workers) w.terminate();
     cancelAnimationFrame(this.raf);
     this.keys.dispose();
+    removeEventListener("blur", this.letGo);
+    document.removeEventListener("visibilitychange", this.letGo);
   }
+
+  /**
+   * Lets go of every button and stick when the page loses focus or is
+   * hidden: draw() then stops writing (no animation frames in a hidden tab),
+   * but the console keeps reading, so a held walk would go on in the Visit.
+   */
+  private readonly letGo = () => {
+    for (const w of ["keys", "touch", "lx", "ly", "rx"] as const) Atomics.store(this.control, CONTROL[w], 0);
+  };
 
   private async launch() {
     const { start, build } = this.o;

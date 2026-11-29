@@ -54,15 +54,19 @@ const MIN_PRESS_MS = 50;
 const axis = (v: number | undefined) => Math.round((v ?? 0) * 32767);
 
 /**
- * Tracks the DS buttons held on the keyboard and the first controller, and
- * the controller's sticks. Keys typed into a text field (chat) are ignored,
- * and so are browser shortcuts (Ctrl, Alt or Cmd held), so typing never moves
- * the Hero. Call `read` once per frame: it polls the controller.
+ * Tracks the DS buttons held on the keyboard and the first controller with
+ * the standard mapping (any other reports its buttons and axes in its own
+ * order), and that controller's sticks. Keys typed into a text field (chat)
+ * are ignored, and so are browser shortcuts (Ctrl, Alt or Cmd held), so
+ * typing never moves the Hero. Call `read` once per frame: it polls the
+ * controller.
  */
 export function trackKeys(): { read: () => Pick<EngineInput, "keys" | "sticks">; dispose: () => void } {
-  let held = 0;
-  /** When each held key went down (by DS bit), so a quick tap still presses for MIN_PRESS_MS. */
+  /** The bound keys down now, by KeyboardEvent.code (W and ↑ are both held, not just "up"). */
+  const held = new Set<string>();
+  /** When each DS button last went down, on the keyboard or the controller: a quick tap presses for MIN_PRESS_MS. */
   const downAt = new Map<number, number>();
+  let padBefore = 0;
   const ignored = (e: KeyboardEvent) =>
     e.ctrlKey ||
     e.altKey ||
@@ -71,39 +75,49 @@ export function trackKeys(): { read: () => Pick<EngineInput, "keys" | "sticks">;
     e.target instanceof HTMLTextAreaElement;
   const down = (e: KeyboardEvent) => {
     const bit = KEY_BIT.get(e.code);
-    if (bit === undefined || ignored(e)) return;
-    if (!(held & (1 << bit))) downAt.set(bit, performance.now()); // not the key's own repeats
-    held |= 1 << bit;
+    if (bit === undefined) return;
+    // A repeat never starts a press: Enter held after sending a chat line isn't Confirm.
+    if (e.repeat || ignored(e)) {
+      if (held.has(e.code)) e.preventDefault();
+      return;
+    }
+    held.add(e.code);
+    downAt.set(bit, performance.now());
     e.preventDefault(); // Tab, Space, Backspace: the game's, not the page's
   };
   const up = (e: KeyboardEvent) => {
-    const bit = KEY_BIT.get(e.code);
-    if (bit !== undefined) held &= ~(1 << bit);
+    if (e.key === "Meta")
+      release(); // macOS sends no keyup for keys let go while Cmd is down
+    else held.delete(e.code);
   };
-  const blur = () => {
-    held = 0;
+  const release = () => {
+    held.clear();
     downAt.clear();
   };
   addEventListener("keydown", down);
   addEventListener("keyup", up);
-  addEventListener("blur", blur);
+  addEventListener("blur", release);
   return {
     read() {
-      const pad = navigator.getGamepads?.().find((p) => p?.connected) ?? null;
-      let keys = held;
       const now = performance.now();
-      for (const [bit, at] of downAt)
-        if (now - at < MIN_PRESS_MS) keys |= 1 << bit;
-        else if (!(held & (1 << bit))) downAt.delete(bit);
+      const pad = navigator.getGamepads?.().find((p) => p?.connected && p.mapping === "standard") ?? null;
+      let padKeys = 0;
       if (pad)
         for (const [b, { pad: i }] of Object.entries(BINDINGS))
-          if (pad.buttons[i]?.pressed) keys |= 1 << DS_BIT[b as DsButton];
+          if (pad.buttons[i]?.pressed) padKeys |= 1 << DS_BIT[b as DsButton];
+      for (let bit = 0; bit < 12; bit++) if (padKeys & ~padBefore & (1 << bit)) downAt.set(bit, now);
+      padBefore = padKeys;
+      let keys = padKeys;
+      for (const code of held) keys |= 1 << (KEY_BIT.get(code) ?? 0);
+      for (const [bit, at] of downAt)
+        if (now - at < MIN_PRESS_MS) keys |= 1 << bit;
+        else downAt.delete(bit);
       return { keys, sticks: { lx: axis(pad?.axes[0]), ly: axis(pad?.axes[1]), rx: axis(pad?.axes[2]) } };
     },
     dispose() {
       removeEventListener("keydown", down);
       removeEventListener("keyup", up);
-      removeEventListener("blur", blur);
+      removeEventListener("blur", release);
     },
   };
 }

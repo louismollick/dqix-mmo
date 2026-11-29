@@ -35,6 +35,7 @@ const moved = (a: Hero | null, b: Hero | null) => (a && b ? Math.hypot(a.x - b.x
 const PAD = () => {
   const pad = {
     connected: true,
+    mapping: "standard",
     buttons: Array.from({ length: 17 }, () => ({ pressed: false })),
     axes: [0, 0, 0, 0],
   };
@@ -104,10 +105,11 @@ try {
     await sleep(500);
   }
 
-  // The left stick, diagonally (the D-pad's 8 directions can't): the Hero walks.
+  // The left stick, pushed less than its D-pad threshold (16000 of 32767) but past the walk's (9000): only
+  // the walk in any direction moves the Hero.
   await sleep(500);
   const before = await hero(page);
-  await setPad(page, [0.6, 0.6, 0, 0]);
+  await setPad(page, [0.35, 0.2, 0, 0]);
   await sleep(800);
   await setPad(page, [0, 0, 0, 0]);
   await sleep(300);
@@ -124,14 +126,23 @@ try {
   await setPad(page, [0, 0, 0, 0]);
   await check(page, await until(page, "free again", (h) => h.free === 1), "the right button closes it");
 
+  // The panel over the open menu: Esc, held (a repeat), closes the panel, and the menu stays open.
+  await tap(page, "Tab");
+  await until(page, "the menu", (h) => h.free !== 1);
+  await sleep(1000);
   await tap(page, "?");
   await check(page, await page.locator("table.controls").isVisible(), "? opens the Controls panel");
   await page.screenshot({ path: "e2e/controls-panel.png" });
-  const freeBefore = (await hero(page))?.free;
-  await tap(page, "Escape");
+  await page.keyboard.down("Escape");
+  await sleep(100);
+  await page.keyboard.down("Escape"); // a repeat
+  await sleep(100);
+  await page.keyboard.up("Escape");
   await check(page, !(await page.locator("table.controls").isVisible()), "Esc closes the panel");
-  await sleep(500);
-  await check(page, (await hero(page))?.free === freeBefore, "and doesn't reach the game");
+  await sleep(1000);
+  await check(page, (await hero(page))?.free !== 1, "and doesn't reach the game: the menu is still open");
+  await tap(page, "Escape");
+  await check(page, await until(page, "free again", (h) => h.free === 1), "the next Esc closes the menu");
   await tap(page, "?");
   await page.setViewportSize({ width: 390, height: 844 });
   await sleep(300);

@@ -20,6 +20,11 @@
  *                    goes home and every player saves, by themselves
  *   --botlog DIR     each page's own console logs its bot (DQIX_BOTLOG=2)
  *                    to DIR/<name>.txt
+ *   --walk           once everyone arrived, the first Guest walks with a
+ *                    controller's left stick (a stand-in for the Gamepad API):
+ *                    passes when that Hero moves (also with a long input
+ *                    delay, e.g. --delay 8: the walk is a stylus drag the game
+ *                    sees that much later)
  *
  * Passes when every page's bots are done (everyone arrived in the Host's
  * world, each console sees the whole party), every PC agrees on every
@@ -44,6 +49,7 @@ const { values: opt, positionals } = parseArgs({
     native: { type: "string" },
     end: { type: "boolean", default: false },
     botlog: { type: "string" },
+    walk: { type: "boolean", default: false },
   },
 });
 const [rom, ...saves] = positionals;
@@ -61,7 +67,9 @@ const MARK = `--dqix-visit-e2e=${process.pid}`;
 /** Opens the app in a fresh profile with this save, then gives it the ROM. */
 async function player(browser: Browser, k: number, save: string) {
   const name = NAMES[k] ?? `P${k}`;
-  const page = await (await browser.newContext({ viewport: { width: 960, height: 720 } })).newPage();
+  const context = await browser.newContext({ viewport: { width: 960, height: 720 } });
+  if (opt.walk) await context.addInitScript(PAD);
+  const page = await context.newPage();
   page.on("pageerror", (e) => console.log(`${name} pageerror:`, e.message));
   const q = new URLSearchParams({ visit: CODE, name, rtc: "1760000000", utc: "0" });
   if (k === 0) {
@@ -89,6 +97,60 @@ async function player(browser: Browser, k: number, save: string) {
   );
   await page.locator('input[type="file"]').setInputFiles(rom as string);
   return { name, page };
+}
+
+/** A controller the page sees through navigator.getGamepads (--walk): window.__pad's axes. */
+const PAD = () => {
+  const pad = {
+    connected: true,
+    mapping: "standard",
+    buttons: [] as { pressed: boolean }[],
+    axes: [0, 0, 0, 0],
+  };
+  Object.assign(window, { __pad: pad });
+  navigator.getGamepads = () => [pad as unknown as Gamepad];
+};
+
+/** The Hero's x, z (fx32) in this page's copy of its console's RAM (engine/runtime/ghost.c's hero_object). */
+const heroAt = (page: Page) =>
+  page.evaluate(() => {
+    const ram = (window as unknown as { __visit: { runner: { ram: Uint8Array } } }).__visit.runner.ram;
+    const v = new DataView(ram.buffer);
+    const u32 = (a: number) => v.getUint32(a - 0x02000000, true);
+    const o = u32(0x020f33d8 + 8 + 4 * u32(0x020f33d8 + 0x3ac));
+    return { x: v.getInt32(o + 0x44 - 0x02000000, true), z: v.getInt32(o + 0x4c - 0x02000000, true) };
+  });
+
+/**
+ * --walk: the Guest pushes the left stick (below its D-pad threshold, so only
+ * the walk in any direction) for 2 s, then back the other way: the Visit
+ * bot's way home to Pavo (--end) starts from about where the Guest arrived.
+ */
+async function walk(page: Page | undefined) {
+  if (!page) throw new Error("--walk needs a Guest");
+  const stick = async (axes: number[]) => {
+    await page.evaluate((axes) => {
+      (window as unknown as { __pad: { axes: number[] } }).__pad.axes = axes;
+    }, axes);
+    await new Promise((r) => setTimeout(r, 2000));
+    await page.evaluate(() => {
+      (window as unknown as { __pad: { axes: number[] } }).__pad.axes = [0, 0, 0, 0];
+    });
+    await new Promise((r) => setTimeout(r, 1000)); // the RAM copy is every 30 frames
+  };
+  const start = await heroAt(page);
+  await stick([0.35, 0.2, 0, 0]);
+  const there = await heroAt(page);
+  await stick([-0.35, -0.2, 0, 0]);
+  const back = await heroAt(page);
+  const dist = (a: { x: number; z: number }, b: { x: number; z: number }) =>
+    Math.hypot(a.x - b.x, a.z - b.z) / 4096;
+  const units = dist(start, there);
+  console.log(
+    `${units > 2 ? "OK" : "FAIL"}: the Guest walked ${units.toFixed(2)} units with the stick in 2 s, ` +
+      `and back to ${dist(start, back).toFixed(2)} from where it started`,
+  );
+  if (units <= 2) process.exitCode = 1;
 }
 
 type Probe = {
@@ -210,6 +272,7 @@ try {
     );
     const all = probes.filter((p): p is Probe => p !== null);
     if (all.length === players.length && all.every((p) => p.ready)) {
+      if (doneFrame === null && opt.walk) await walk(players[1]?.page);
       doneFrame ??= Math.max(...all.map((p) => p.frame));
       if (Math.min(...all.map((p) => p.frame)) > doneFrame + AFTER) {
         const shared = agree(all);

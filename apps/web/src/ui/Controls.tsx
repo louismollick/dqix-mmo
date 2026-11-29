@@ -56,12 +56,15 @@ function padText({ buttons, stick }: (typeof ROWS)[number]): string {
 export function Controls() {
   const [open, setOpen] = useState(false);
   useEffect(() => {
-    // Capture, so Esc closing the panel never reaches the game as Cancel.
+    // Capture, before the game's keys (game/input.ts): while the panel is open no key reaches the
+    // game behind it, and the Esc that closes it isn't Cancel. Browser shortcuts pass.
     const key = (e: KeyboardEvent) => {
       if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return;
-      if (e.key === "?") setOpen((o) => !o);
-      else if (e.key === "Escape" && open) setOpen(false);
-      else return;
+      if (e.ctrlKey || e.metaKey || e.altKey) return;
+      if (e.key === "?") {
+        if (!e.repeat) setOpen((o) => !o);
+      } else if (!open) return;
+      else if (e.key === "Escape" && !e.repeat) setOpen(false);
       e.preventDefault();
       e.stopPropagation();
     };
