@@ -595,7 +595,6 @@ static void hud_update(const LayoutOpts* o, int a_on_top) {
     #undef DARK
 }
 int layout_battle_active(void) { return g_hud_n > 0 ? g_hud_active : -1; }
-int layout_menu_page(void) { return g_mode == LAYOUT_PAGES || g_ui_plain; }
 
 void layout_update(const LayoutOpts* o, int a_on_top) {
     small_update(o, a_on_top);

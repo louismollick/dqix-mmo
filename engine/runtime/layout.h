@@ -53,13 +53,11 @@ void layout_canvas(const LayoutOpts* o, GlPresent* v, int ww, int wh, int second
  * top or what the GPU holds) once it has stayed the same for half a second. */
 float layout_scale_need(const GlPresent* v);
 void layout_auto_scale(float need, int top);
-/* A point on the canvas of v (lx, ly in canvas units: DS pixels) -> the touch
- * screen's pixel; 0 when it isn't on it, unless clamp (a drag that started
- * on it stays on its edge, as a stylus would at the rim). */
-/* For the browser's HUD: a menu screen of its own shows (4:3, dynamic widescreen); the party member
- * choosing commands in a battle (0-3 in the party's order, -1 none); the top screen shows the field's
- * map (BG0 at priority 1: not a page such as an item's card, not the battle). */
-int  layout_menu_page(void);
+/* For the browser's HUD: the party member choosing commands in a battle (0-3 in the party's order,
+ * -1 none); the top screen shows the field's map (BG0 at priority 1: not a page such as an item's
+ * card, not the battle). */
+int  layout_battle_active(void);
+int  layout_top_map(void);
 /* The browser (own_hud): what the window shows, decided from what the game shows each frame
  * (layout.c, "one screen"). The second DS screen is never shown whole, except as one of
  * LAYOUT_PAGES' two pages or in LAYOUT_STACKED. */
@@ -74,6 +72,7 @@ enum {
 int  layout_mode(int* screen, float bar[4], float pages[4]);
 /* LAYOUT_PAGES' title: what the game shows, as far as its overlays tell ("" none) */
 const char* layout_page_title(void);
-int  layout_battle_active(void);
-int  layout_top_map(void);
+/* A point on the canvas of v (lx, ly in canvas units: DS pixels) -> the touch
+ * screen's pixel; 0 when it isn't on it, unless clamp (a drag that started
+ * on it stays on its edge, as a stylus would at the rim). */
 int  layout_touch(const LayoutOpts* o, const GlPresent* v, float lx, float ly, int* tx, int* ty, int clamp);
