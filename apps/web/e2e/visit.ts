@@ -287,9 +287,10 @@ function usage() {
  * --hud: what the page shows, as e2e/layout.ts checks it: the own console's
  * window shows the world (layout mode 0, LAYOUT_WORLD) with no second DS
  * screen anywhere (one screen rect at most), and the HUD's party cards (and
- * the minimap when it should be there) are up.
+ * the minimap when it should be there) are up, and every other player is
+ * found for the minimap's dots.
  */
-async function hudCheck(page: Page, name: string, want: { name: string; minimap: boolean }) {
+async function hudCheck(page: Page, name: string, want: { name: string; minimap: boolean }, others: number) {
   const got = await page.evaluate(() => {
     const v = (window as unknown as { __visit?: { runner: { stats: { layout: number[] | null } } } }).__visit;
     const shown = (sel: string) => [...document.querySelectorAll(sel)].some((e) => !e.closest(".off"));
@@ -309,7 +310,10 @@ async function hudCheck(page: Page, name: string, want: { name: string; minimap:
   if (screens > 1) throw new Error(`${what}: both DS screens shown (${l.slice(0, 12).join(",")})`);
   if (!got.cards || !got.cardsShown) throw new Error(`${what}: no party cards`);
   if (want.minimap && !got.minimap) throw new Error(`${what}: no minimap`);
-  if (want.minimap && !got.heroes?.others) throw new Error(`${what}: no other player for the minimap's dots`);
+  if (got.heroes?.others !== others)
+    throw new Error(
+      `${what}: ${got.heroes?.others ?? 0} other players for the minimap's dots, not ${others}`,
+    );
   console.log(
     `ok   ${what}: the world alone, ${got.cards} party card(s)${got.minimap ? ", the minimap" : ""}` +
       ` (the Hero ${got.heroes?.hero ? "found" : "not found"}, ${got.heroes?.others ?? 0} other player(s) for the minimap's dots)`,
@@ -370,7 +374,7 @@ try {
         const state = HUD_SHOTS[f];
         for (const { name, page } of players) {
           await page.screenshot({ path: `e2e/visit-${name}-${state?.name ?? f}.png` });
-          if (state && name === players[0]?.name) await hudCheck(page, name, state);
+          if (state && name === players[0]?.name) await hudCheck(page, name, state, players.length - 1);
         }
       }
       const min = Math.min(...all.map((p) => p.frame));
