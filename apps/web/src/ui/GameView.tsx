@@ -1,6 +1,6 @@
 import { SOCIAL_LIMITS } from "@dqix-mmo/protocol/social";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
-import { displayEnv, loadDisplay, saveDisplay } from "../display";
+import { type DisplayMode, displayEnv, loadDisplay, saveDisplay } from "../display";
 import { GameAudio } from "../engine/audio";
 import { startEngine } from "../engine/engine";
 import type { GameBuild } from "../game/build";
@@ -34,6 +34,8 @@ export function GameView(props: {
   /** The setting for the engine's next frame (without WebGL2 Enhanced stays Classic). */
   const displayRef = useRef(display);
   displayRef.current = display;
+  /** What the engine draws now: Classic too when Enhanced can't be (no WebGL2, the GPU dropped the page). */
+  const [running, setRunning] = useState<DisplayMode>(display);
   const [room] = useState(() => new MapRoomClient(props.token));
   const [social] = useState(() => new SocialClient(props.token));
   const [picked, pick] = useState<Picked | null>(null);
@@ -70,7 +72,9 @@ export function GameView(props: {
   useEffect(() => {
     const el = canvas.current;
     if (!el) return;
-    const screens = new Screens(el, glCanvas.current);
+    const gl = glCanvas.current;
+    if (!gl) return;
+    const screens = new Screens(el);
     screens.onPlate = (id, at) => pick({ id, at });
     const keys = trackKeys();
     const audio = new GameAudio();
@@ -78,7 +82,9 @@ export function GameView(props: {
     let canvassing: Canvassing | null = null;
     const ghosts = new Ghosts();
     let applied = display;
+    let shown = display;
     startEngine({
+      canvas: gl,
       glueUrl: props.build.glueUrl,
       wasm: props.build.wasm,
       rom: props.rom,
@@ -95,6 +101,11 @@ export function GameView(props: {
         if (displayRef.current !== applied) {
           applied = displayRef.current;
           f.module._dqix_set_enhanced(applied === "enhanced" ? 1 : 0);
+        }
+        const now = f.module._dqix_gl_enhanced() ? "enhanced" : "classic";
+        if (now !== shown) {
+          shown = now;
+          setRunning(now);
         }
         audio.push(f.audio);
         if (import.meta.env.DEV) Object.assign(window, { __dqix: { module: f.module, room, social } }); // for e2e scripts
@@ -140,12 +151,12 @@ export function GameView(props: {
         className="display"
         title="Classic: the DS's own picture. Enhanced: sharp 3D, widescreen."
         onClick={() => {
-          const next = display === "enhanced" ? "classic" : "enhanced";
+          const next = running === "enhanced" ? "classic" : "enhanced";
           saveDisplay(next);
           setDisplay(next);
         }}
       >
-        {display === "enhanced" ? "Enhanced" : "Classic"}
+        {running === "enhanced" ? "Enhanced" : "Classic"}
       </button>
       {error && <p className="error who">{error}</p>}
       <Social

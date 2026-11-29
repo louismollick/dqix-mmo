@@ -44,6 +44,8 @@ export interface DqixModule {
   _dqix_set_pointer(down: number, x: number, y: number): number;
   /** Classic (0) or Enhanced (1); returns 1 if Enhanced is on after it (it needs WebGL2). */
   _dqix_set_enhanced(on: number): number;
+  /** 1 while Enhanced draws the canvas (0: Classic, or software after a failure). */
+  _dqix_gl_enhanced(): number;
   /** 1 while boot skip (DQIX_BOOTSKIP=1, dev) runs power-on to the title's menu: no pacing, nothing shown. */
   _dqix_bootskip?(): number;
   _malloc(size: number): number;
@@ -104,6 +106,8 @@ export interface EngineOptions {
    * dev/e2e scripted presses (DQIX_INPUT) and the like.
    */
   env: Record<string, string>;
+  /** The canvas Enhanced draws in (#dqix-gl): sized to the page here, before each frame is drawn (resizing clears it). */
+  canvas: HTMLCanvasElement;
   /** Called when the game wrote its save. */
   onSave: (save: Uint8Array<ArrayBuffer>) => void;
 }
@@ -172,6 +176,13 @@ export async function startEngine(opts: EngineOptions): Promise<void> {
         }
       }
       await nextFrameTime();
+      const c = opts.canvas;
+      const w = Math.round(c.clientWidth * devicePixelRatio);
+      const h = Math.round(c.clientHeight * devicePixelRatio);
+      if (c.width !== w || c.height !== h) {
+        c.width = w;
+        c.height = h;
+      }
     },
     print: (s) => console.log(s),
     printErr: (s) => console.warn(s),
