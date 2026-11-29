@@ -11,9 +11,24 @@
  *  - The 2D engines still run on the CPU at 256x192. For engine A they mark
  *    where the 3D layer shows and how it blends (gpu2d.c); the composition
  *    pass samples the high-resolution 3D there.
- * Everything is loaded through SDL_GL_GetProcAddress (no link-time GL). */
+ * Everything is loaded through SDL_GL_GetProcAddress (no link-time GL).
+ * In the browser (__EMSCRIPTEN__) it runs on WebGL2: GLES 3.0 calls straight
+ * from Emscripten, the shaders as GLSL ES 3.00 (compile()), and the per-
+ * attachment blend and colour masks from OES_draw_buffers_indexed (web_export.c). */
+#ifdef __EMSCRIPTEN__
+#include <GLES3/gl3.h>
+#include <emscripten.h>
+#define APIENTRY
+void web_glEnablei(GLenum cap, GLuint i);
+void web_glDisablei(GLenum cap, GLuint i);
+void web_glColorMaski(GLuint i, GLboolean r, GLboolean g, GLboolean b, GLboolean a);
+#define glEnablei web_glEnablei
+#define glDisablei web_glDisablei
+#define glColorMaski web_glColorMaski
+#else
 #include "SDL.h"
 #include "SDL_opengl.h"
+#endif
 #include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -71,7 +86,6 @@
     X(GLuint, glCreateProgram, (void)) \
     X(void, glAttachShader, (GLuint, GLuint)) \
     X(void, glBindAttribLocation, (GLuint, GLuint, const GLchar*)) \
-    X(void, glBindFragDataLocation, (GLuint, GLuint, const GLchar*)) \
     X(void, glLinkProgram, (GLuint)) \
     X(void, glGetProgramiv, (GLuint, GLenum, GLint*)) \
     X(void, glGetProgramInfoLog, (GLuint, GLsizei, GLsizei*, GLchar*)) \
@@ -104,7 +118,11 @@ GL_FUNCS(X)
 #undef X
 
 static int load_gl(void) {
+#ifdef __EMSCRIPTEN__
+#define X(ret, name, args) p_##name = name;
+#else
 #define X(ret, name, args) p_##name = (ret (APIENTRY*) args)SDL_GL_GetProcAddress(#name); if (!p_##name) { fprintf(stderr, "GL: missing %s\n", #name); return 0; }
+#endif
     GL_FUNCS(X)
 #undef X
     return 1;
@@ -116,15 +134,19 @@ static int load_gl(void) {
 static const char* VS_POLY =
     "#version 330 core\n"
     "in vec4 a_pos; in vec4 a_color; in vec2 a_tex; in vec4 a_attr; in vec4 a_edge;\n"
-    "out vec4 v_color; out vec2 v_tex; flat out vec4 v_attr; noperspective out vec3 v_bary; flat out int v_ext;\n"
+    "out vec4 v_color; out vec2 v_tex; flat out vec4 v_attr; flat out int v_ext;\n"
+    /* GLSL ES has no noperspective: v_bary * w and w, both perspective-correct, divided per pixel give it */
+    "#ifdef GL_ES\n out vec3 v_bw; out float v_w;\n#else\n noperspective out vec3 v_bary;\n#endif\n"
     "uniform vec2 u_texsize;\n"
     "void main() { gl_Position = a_pos; v_color = a_color; v_tex = a_tex / u_texsize; v_attr = a_attr;\n"
-    "  v_bary = a_edge.xyz; v_ext = int(a_edge.w + 0.5); }\n";
+    "#ifdef GL_ES\n  v_bw = a_edge.xyz * a_pos.w; v_w = a_pos.w;\n#else\n  v_bary = a_edge.xyz;\n#endif\n"
+    "  v_ext = int(a_edge.w + 0.5); }\n";
 
 /* DS pixel pipeline, in 5-bit color steps like the hardware. */
 static const char* FS_POLY =
     "#version 330 core\n"
-    "in vec4 v_color; in vec2 v_tex; flat in vec4 v_attr; noperspective in vec3 v_bary; flat in int v_ext;\n"
+    "in vec4 v_color; in vec2 v_tex; flat in vec4 v_attr; flat in int v_ext;\n"
+    "#ifdef GL_ES\n in vec3 v_bw; in float v_w;\n#define v_bary (v_bw / v_w)\n#else\n noperspective in vec3 v_bary;\n#endif\n"
     "layout(location = 0) out vec4 o_color;\n"
     "layout(location = 1) out vec4 o_attr;\n"
     "uniform sampler2D u_tex;\n"
@@ -642,7 +664,18 @@ static const char* FS_GHOST =
 
 static GLuint compile(GLenum type, const char* src) {
     GLuint s = p_glCreateShader(type);
+#ifdef __EMSCRIPTEN__
+    /* WebGL2: GLSL ES 3.00 in place of 3.30 core, everything high precision
+     * (the shaders do DS integer maths). GL_ES is defined there, for the
+     * few lines that differ (noperspective). */
+    static const char* V330 = "#version 330 core\n";
+    static const char* ES = "#version 300 es\nprecision highp float; precision highp int;\n"
+        "precision highp sampler2D; precision highp usampler2D; precision highp isampler2D;\n";
+    const char* srcs[2] = { ES, src + (strncmp(src, V330, strlen(V330)) ? 0 : strlen(V330)) };
+    p_glShaderSource(s, 2, srcs, NULL);
+#else
     p_glShaderSource(s, 1, &src, NULL);
+#endif
     p_glCompileShader(s);
     GLint ok; p_glGetShaderiv(s, GL_COMPILE_STATUS, &ok);
     if (!ok) { char log[2048]; p_glGetShaderInfoLog(s, sizeof log, NULL, log); fprintf(stderr, "GL shader error:\n%s\n", log); return 0; }
@@ -741,7 +774,11 @@ GlStats g_gl_stats;
 static char g_gl_name[300];
 const char* gl_renderer_name(void) { return g_gl_name; }
 int gl_render_scale(void) { return g_scale; }
+#ifdef __EMSCRIPTEN__
+static double perf_ms(void) { return emscripten_get_now(); }
+#else
 static double perf_ms(void) { return (double)SDL_GetPerformanceCounter() * 1000.0 / (double)SDL_GetPerformanceFrequency(); }
+#endif
 
 /* Smooth textures: a see-through texel's colour is never shown, but filtering
  * mixes it into its neighbours' (a dark fringe around every cut-out). Give
