@@ -190,7 +190,7 @@ const RUNS: Run[] = [
     save: qrSave,
     input: `${QR};3450:X:5;3560:A:5;3700:A:5;3850:A:5`,
     shots: { 3950: ["items-card", "pages"], 4010: ["items-card-touched", "pages"] },
-    taps: { 3960: { page: [190, 78] } },
+    taps: { 3960: { page: [146, 47] } }, // ("Thief's Theory", the third)
   },
   {
     name: "attributes",
@@ -263,14 +263,16 @@ const RUNS: Run[] = [
     },
     type: { 4970: `${NEW_NAME}\n` },
     after: async (page) => {
-      // the Hero's name in the party's names (game/hud.ts readParty): what was typed
+      // the Hero's name as the engine reads it for Ghosts (engine/runtime/ghost.h GhostHero, src/game/hero.ts): what was typed
       const name = await page.evaluate(() => {
-        const m = (window as unknown as { __dqix: { module: { HEAPU8: Uint8Array; _dqix_ram(): number } } })
+        const m = (window as unknown as { __dqix: { module: { HEAPU8: Uint8Array; _dqix_hero(): number } } })
           .__dqix.module;
-        const at = m._dqix_ram() + (0x020fb258 & 0x3fffff);
-        return String.fromCharCode(...m.HEAPU8.subarray(at, at + 12).filter((c) => c > 0));
+        const at = m._dqix_hero();
+        if (!at) return "(no Hero)";
+        const bytes = m.HEAPU8.subarray(at + 68, at + 80);
+        return String.fromCharCode(...bytes.subarray(0, bytes.indexOf(0) < 0 ? 12 : bytes.indexOf(0))).trim();
       });
-      if (!name.startsWith(NEW_NAME)) throw new Error(`the typed name: "${name}", not ${NEW_NAME}`);
+      if (name !== NEW_NAME) throw new Error(`the typed name: "${name}", not ${NEW_NAME}`);
       console.log(`  the Hero's name, typed on the keyboard: ${name}`);
     },
   },
