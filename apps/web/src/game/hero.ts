@@ -21,6 +21,14 @@ export interface LocalHero {
 /** Byte offsets in the engine's GhostHero (engine/runtime/ghost.h). */
 const HERO = { free: 4, pose: 8, look: 40, name: 68, nameSize: 12, vocation: 80, level: 84 } as const;
 
+/** Where the local Hero is (fx32 world units), free to walk or not; null when there is none. */
+export function readHeroAt(m: DqixModule): { x: number; z: number } | null {
+  const at = m._dqix_hero();
+  if (!at) return null;
+  const { x, z } = readPose(m, at + HERO.pose);
+  return { x, z };
+}
+
 /**
  * Reads the local Hero from the game (engine/runtime/ghost.c), or null when
  * there is none to show: title screen, loading, and whenever the Hero isn't

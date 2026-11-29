@@ -1,5 +1,5 @@
 import type { PlayerId } from "@dqix-mmo/protocol";
-import { useEffect, useRef, useState } from "react";
+import { type Ref, useEffect, useMemo, useRef, useState } from "react";
 import type { ChatLine } from "../net/map-room";
 import { type ChatSend, parseChat } from "./chat-input";
 
@@ -10,17 +10,28 @@ export interface WhisperTo {
   n: number;
 }
 
+type Tab = "map" | "party" | "whisper";
+const TABS: { tab: Tab; name: string }[] = [
+  { tab: "map", name: "Map" },
+  { tab: "party", name: "Party" },
+  { tab: "whisper", name: "Whisper" },
+];
+
 /**
- * The chat box: Map chat, Party chat (`/p`) and whispers (`/w Name`), in one
- * list. T focuses the box when the game has focus; Escape gives it back.
+ * The chat box: Map chat, Party chat and whispers, in one list. The tab
+ * picks where a plain line goes (Whisper: to whoever you last whispered
+ * with); `/p text` and `/w Name text` work from any tab. T focuses the box
+ * when the game has focus; Escape gives it back.
  */
 export function Chat({
+  ref,
   lines,
   you,
   canSend,
   onSend,
   whisperTo,
 }: {
+  ref?: Ref<HTMLDivElement>;
   lines: readonly ChatLine[];
   you: PlayerId | null;
   canSend: boolean;
@@ -28,6 +39,13 @@ export function Chat({
   whisperTo: WhisperTo | null;
 }) {
   const [text, setText] = useState("");
+  const [tab, setTab] = useState<Tab>("map");
+  /** Who a plain line on the Whisper tab goes to: the last one whispered with, or picked. */
+  const partner = useMemo(() => {
+    const last = lines.findLast((l) => l.scope === "whisper");
+    const fromLines = last && (last.id === you ? last.to : last.id ? { id: last.id, name: last.name } : null);
+    return fromLines ?? whisperTo;
+  }, [lines, you, whisperTo]);
   const input = useRef<HTMLInputElement>(null);
   const list = useRef<HTMLOListElement>(null);
 
@@ -48,12 +66,33 @@ export function Chat({
 
   useEffect(() => {
     if (!whisperTo) return;
+    setTab("whisper");
     setText(`/w ${whisperTo.name} `);
     input.current?.focus();
   }, [whisperTo]);
 
+  const placeholder = !canSend
+    ? "offline"
+    : tab === "whisper" && !partner
+      ? "/w Name text"
+      : `T to chat${tab === "whisper" && partner ? ` to ${partner.name}` : ""}, ? controls`;
   return (
-    <div className="chat">
+    <div className="chat" ref={ref}>
+      <div className="tabs">
+        {TABS.map((t) => (
+          <button
+            key={t.tab}
+            type="button"
+            className={t.tab === tab ? "on" : ""}
+            onClick={() => {
+              setTab(t.tab);
+              input.current?.focus();
+            }}
+          >
+            {t.name}
+          </button>
+        ))}
+      </div>
       <ol ref={list}>
         {lines.map((l, i) => (
           <li key={i} className={l.scope}>
@@ -65,13 +104,19 @@ export function Chat({
         ref={input}
         value={text}
         maxLength={220}
-        placeholder={canSend ? "T to chat, /p Party, /w Name whisper, ? controls" : "offline"}
+        placeholder={placeholder}
         disabled={!canSend}
         onChange={(e) => setText(e.target.value)}
         onKeyDown={(e) => {
           if (e.key === "Escape") input.current?.blur();
           if (e.key !== "Enter") return;
-          const send = parseChat(text, whisperTo);
+          const send = text.trim().startsWith("/")
+            ? parseChat(text, whisperTo)
+            : tab === "map"
+              ? parseChat(text, null)
+              : tab === "party"
+                ? parseChat(`/p ${text}`, null)
+                : partner && parseChat(`/w ${partner.name} ${text}`, partner);
           if (send) onSend(send);
           setText("");
           input.current?.blur();

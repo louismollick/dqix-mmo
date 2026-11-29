@@ -1,0 +1,146 @@
+import type { DqixModule } from "../engine/engine";
+import type { ram } from "./ram";
+
+/** A rect on the page, in CSS pixels or canvas pixels (said where used). */
+export interface Rect {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+}
+
+/** What the engine tells the HUD each frame (engine/runtime/web_gl.c dqix_hud). */
+export interface EngineHud {
+  /** The top screen shows the field's map (dqix_hud_map has it). */
+  map: boolean;
+  /** The top screen is black: a cutscene or a fade. */
+  topBlank: boolean;
+  battle: boolean;
+  /** Enhanced only: a dialogue box shows. */
+  dialogue: boolean;
+  /** Enhanced only: a menu screen of its own (Equip, records...), 4:3. */
+  menuPage: boolean;
+  /** The game's mark of the Hero on the top screen's map (DS pixels), or null. */
+  heroMark: { x: number; y: number } | null;
+  /** The party member choosing commands in a battle (0-3), or -1. Enhanced only. */
+  active: number;
+  /** Where the game's own windows are on the canvas (canvas pixels). Enhanced only. */
+  windows: Rect[];
+}
+
+const FLAG = { map: 1, topBlank: 2, battle: 4, dialogue: 8, menuPage: 16 } as const;
+
+/** Reads dqix_hud (valid this frame only). */
+export function readEngineHud(m: DqixModule): EngineHud {
+  const v = new Int32Array(m.HEAPU8.buffer, m._dqix_hud(), 5 + 4 * 64);
+  const i32 = (i: number) => v[i] ?? 0;
+  const f = i32(0);
+  const windows: Rect[] = [];
+  for (let i = 0; i < i32(4); i++) {
+    const r = 5 + 4 * i;
+    windows.push({ x: i32(r), y: i32(r + 1), w: i32(r + 2), h: i32(r + 3) });
+  }
+  const hx = i32(1);
+  return {
+    map: !!(f & FLAG.map),
+    topBlank: !!(f & FLAG.topBlank),
+    battle: !!(f & FLAG.battle),
+    dialogue: !!(f & FLAG.dialogue),
+    menuPage: !!(f & FLAG.menuPage),
+    heroMark: hx < 0 ? null : { x: hx, y: i32(2) },
+    active: i32(3),
+    windows,
+  };
+}
+
+/** One of the game's party members, as the menus show them. */
+export interface PartyMember {
+  name: string;
+  level: number;
+  hp: number;
+  hpMax: number;
+  mp: number;
+  mpMax: number;
+}
+
+/**
+ * The party from main RAM (USA; found by the Modern fork, partyhud.c): the
+ * names in the menus' order, 0x34 apart from 0x020FB258, the level at +0x32;
+ * each one's record among the party's four, 0x964 apart from 0x020F3888,
+ * found by its name: max HP and MP at +0x30 and +0x32, HP and MP now at
+ * -0x20 and -0x1E. Empty until a game is loaded (or while the numbers make
+ * no sense: the RAM isn't the game's party yet).
+ */
+export function readParty(read: Pick<ReturnType<typeof ram>, "u8" | "u16">): PartyMember[] {
+  const NAMES = 0x020fb258;
+  const RECORDS = 0x020f3888;
+  const name = (at: number) => {
+    let s = "";
+    for (let i = 0; i < 12; i++) {
+      const c = read.u8(at + i);
+      if (!c) break;
+      s += String.fromCharCode(c);
+    }
+    return s;
+  };
+  const party: PartyMember[] = [];
+  for (let slot = 0; slot < 4; slot++) {
+    const at = NAMES + 0x34 * slot;
+    const n = name(at);
+    if (!n) break;
+    let rec = 0;
+    for (let i = 0; i < 4 && !rec; i++) if (name(RECORDS + 0x964 * i) === n) rec = RECORDS + 0x964 * i;
+    if (!rec) break;
+    const m = {
+      name: n.trim(),
+      level: read.u16(at + 0x32),
+      hp: read.u16(rec - 0x20),
+      mp: read.u16(rec - 0x1e),
+      hpMax: read.u16(rec + 0x30),
+      mpMax: read.u16(rec + 0x32),
+    };
+    if (m.hpMax > 9999 || m.mpMax > 9999 || m.hp > m.hpMax || m.mp > m.mpMax || m.level < 1 || m.level > 99)
+      return [];
+    party.push(m);
+  }
+  return party;
+}
+
+/**
+ * How many top-screen map pixels one world unit (fx32 4096) is: the map
+ * picture shown, its descriptor at the pointer 0x020FDC5C, pixels per unit
+ * at +0x38 (20.12; Modern fork's mapmarks.c). 0 when there is none.
+ */
+export function mapScale(read: Pick<ReturnType<typeof ram>, "u32">): number {
+  const at = read.u32(0x020fdc5c);
+  if (at < 0x02000000 || at >= 0x02400000) return 0;
+  const k = (read.u32(at + 0x38) | 0) / 4096;
+  return k > 0.1 && k < 64 ? k : 0;
+}
+
+/** Which parts of the HUD show (Hud.tsx). */
+export interface HudShown {
+  party: boolean;
+  minimap: boolean;
+  who: boolean;
+  chat: boolean;
+}
+
+/**
+ * The HUD's rules: nothing in cutscenes (the top screen black) and on the
+ * game's menu screens of their own; while someone talks only the minimap;
+ * in battles the party cards and the chat (there is no map). Before a game is loaded (title
+ * screen) only the chat.
+ */
+export function hudShown(e: EngineHud, inGame: boolean): HudShown {
+  if (!inGame) return { party: false, minimap: false, who: false, chat: true };
+  if (e.menuPage || (e.topBlank && !e.battle))
+    return { party: false, minimap: false, who: false, chat: false };
+  const talking = e.dialogue && !e.battle;
+  return { party: !talking, minimap: e.map && !e.battle, who: !talking && !e.battle, chat: !talking };
+}
+
+/** Does `a` overlap any of `rects`? (Same units.) */
+export function overlaps(a: Rect, rects: readonly Rect[]): boolean {
+  return rects.some((r) => a.x < r.x + r.w && r.x < a.x + a.w && a.y < r.y + r.h && r.y < a.y + a.h);
+}

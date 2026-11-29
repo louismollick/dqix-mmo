@@ -6,13 +6,14 @@ import { startEngine } from "../engine/engine";
 import type { GameBuild } from "../game/build";
 import { Canvassing } from "../game/canvass";
 import { Ghosts, ghostTable } from "../game/ghosts";
-import { readHero, readMap } from "../game/hero";
+import { readHero, readHeroAt, readMap } from "../game/hero";
 import { trackKeys } from "../game/input";
 import { MapRoomClient } from "../net/map-room";
 import { SocialClient } from "../net/social";
 import { writeFile } from "../storage";
 import { visitUrl } from "../visit/VisitView";
 import { Controls } from "./Controls";
+import { HudFrame } from "./hud-frame";
 import { type Picked, Social, type VisitAsk } from "./Social";
 import { Screens } from "./screens";
 
@@ -35,6 +36,7 @@ export function GameView(props: {
   const displayRef = useRef(display);
   displayRef.current = display;
   const [room] = useState(() => new MapRoomClient(props.token));
+  const [hud] = useState(() => new HudFrame());
   const [social] = useState(() => new SocialClient(props.token));
   const [picked, pick] = useState<Picked | null>(null);
   /** A Visit this player is asked to join, or null. */
@@ -78,6 +80,7 @@ export function GameView(props: {
     let canvassing: Canvassing | null = null;
     const ghosts = new Ghosts();
     let applied = display;
+    let hudOn = false;
     startEngine({
       glueUrl: props.build.glueUrl,
       wasm: props.build.wasm,
@@ -92,13 +95,18 @@ export function GameView(props: {
       },
       onSave: (save) => void writeFile("dqix.sav", save),
       onFrame(f) {
+        if (!hudOn) {
+          hudOn = true;
+          f.module._dqix_set_hud(1);
+        }
         if (displayRef.current !== applied) {
           applied = displayRef.current;
           f.module._dqix_set_enhanced(applied === "enhanced" ? 1 : 0);
         }
         audio.push(f.audio);
         if (import.meta.env.DEV) Object.assign(window, { __dqix: { module: f.module, room, social } }); // for e2e scripts
-        room.setMap(readMap(f.module));
+        const map = readMap(f.module);
+        room.setMap(map);
         const hero = readHero(f.module);
         if (hero) {
           const key = JSON.stringify(hero.look);
@@ -118,6 +126,11 @@ export function GameView(props: {
           f.layout,
         );
         f.setInput({ ...keys.read(), pointer: screens.pointer, touch: screens.touch });
+        const mates = new Set(social.current.party?.members.map((m) => m.id));
+        const dots = [...players.values()].flatMap((p) =>
+          p.id !== you && p.state ? [{ x: p.state.x, z: p.state.z, mate: mates.has(p.id) }] : [],
+        );
+        hud.tick(f, map !== null, readHeroAt(f.module), dots, f.layout ? null : screens.classicTop);
         canvassing ??= new Canvassing(f.module);
         canvassing.tick(f.frame, players.values(), (card) => room.sendCard(card));
       },
@@ -126,6 +139,7 @@ export function GameView(props: {
       keys.dispose();
       audio.dispose();
       screens.dispose();
+      hud.dispose();
       room.close();
       social.close();
     };
@@ -136,6 +150,7 @@ export function GameView(props: {
       <canvas id="dqix-gl" ref={glCanvas} />
       <canvas ref={canvas} className="over" />
       <button
+        ref={hud.ref("display")}
         type="button"
         className="display"
         title="Classic: the DS's own picture. Enhanced: sharp 3D, widescreen."
@@ -147,11 +162,12 @@ export function GameView(props: {
       >
         {display === "enhanced" ? "Enhanced" : "Classic"}
       </button>
-      {error && <p className="error who">{error}</p>}
+      {error && <p className="error">{error}</p>}
       <Social
         room={room}
         view={view}
         social={social}
+        hud={hud}
         picked={picked}
         pick={pick}
         ask={ask}

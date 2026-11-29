@@ -68,11 +68,15 @@ const FIGHT = [
 ].join(";");
 
 /**
- * A touch: on a window the engine moved right (`moved`: its DS point), or at
+ * A touch: on a window the engine moved right (`moved`: its DS point), at
  * a point of the wide 3D picture (`wide`: its canvas units, DS pixels from
- * its left edge; the battle panels sit at fixed ones, whatever the side).
+ * its left edge), or on the battle's command window, docked at the bottom
+ * (`command`: a point of it, as fractions of its width and height).
  */
-type Tap = { moved: [x: number, y: number] } | { wide: [x: number, y: number] };
+type Tap =
+  | { moved: [x: number, y: number] }
+  | { wide: [x: number, y: number] }
+  | { command: [x: number, y: number] };
 /** One page: a save, scripted presses, and screenshots and taps at frames. */
 interface Run {
   save: string;
@@ -95,11 +99,11 @@ const RUNS: Run[] = [
     shots: { 2800: "dialogue", 3000: "dialogue2" },
   },
   {
-    // "Fight" touched on the battle HUD's panel (bottom left, half size): its commands open
+    // "Fight" touched on the command window (docked at the bottom in the middle): its commands open
     save: fieldSave,
     input: FIGHT,
     shots: { 3500: "battle", 3580: "battle-touched", 3800: "battle-message" },
-    taps: { 3505: { wide: [48, 142] } },
+    taps: { 3505: { command: [0.35, 0.2] } },
   },
   // Pavo's first scene: he comes over, the camera moves, he talks
   {
@@ -149,7 +153,19 @@ async function tap(page: Page, t: Tap) {
   const dpr = await page.evaluate(() => devicePixelRatio);
   let px: number;
   let py: number;
-  if ("moved" in t) {
+  if ("command" in t) {
+    // the first of the engine's keep-clear rects in a battle is the command window (web_gl.c dqix_hud)
+    const r = await page.evaluate(() => {
+      const m = (window as unknown as { __dqix: { module: { HEAPU8: Uint8Array; _dqix_hud(): number } } })
+        .__dqix.module;
+      const v = new Int32Array(m.HEAPU8.buffer, m._dqix_hud(), 9);
+      return v[4] ? [v[5] ?? 0, v[6] ?? 0, v[7] ?? 0, v[8] ?? 0] : null;
+    });
+    if (!r) throw new Error("tap: no command window");
+    const [x = 0, y = 0, w = 0, h = 0] = r;
+    px = x + t.command[0] * w;
+    py = y + t.command[1] * h;
+  } else if ("moved" in t) {
     // the bottom screen; the window is `side` DS pixels right of where the game has it
     const [bx = 0, by = 0, bw = 0, bh = 0, off = 0, cols = 256] = l.slice(6, 12);
     px = bx + (t.moved[0] + 2 * side - off) * (bw / cols);
