@@ -2,16 +2,15 @@ import type { PlayerId } from "@dqix-mmo/protocol";
 import type { NameLabel } from "../game/ghosts";
 
 /**
- * Draws the game's two screens into one desktop view: the bottom screen
- * (DQIX's field, and the touch screen) as large as the window allows, where
- * the mouse acts as the stylus, and the top screen (the map) small in the
- * bottom-right corner. Ghosts' names go over whichever screen they are on;
- * clicking one calls `onPlate` instead of touching the screen.
+ * The canvas over the game: Ghosts' nameplates, and the mouse. Clicking a
+ * nameplate calls `onPlate` instead of touching the screen.
  *
- * This is the stopgap layout until the engine's single-screen mode (the
- * game's own windows moved over the field) runs in the browser. With the
- * engine's GPU renderer on (`glCanvas`, Enhanced mode) the engine draws the
- * screens itself and this canvas only carries the nameplates over them.
+ * Enhanced (the engine's GPU renderer, engine/runtime/web_gl.c): the engine
+ * draws the screens into `glCanvas` under this one, and maps the mouse
+ * (`pointer`) to the touch screen itself. Classic (or no WebGL2): this canvas
+ * draws both screens, the bottom one (DQIX's field, and the touch screen) as
+ * large as the window allows and the top one (the map) small in the
+ * bottom-right corner, and `touch` is where the mouse is on the bottom one.
  */
 /**
  * Where a screen is shown, in canvas pixels, and which DS columns it shows:
@@ -27,13 +26,17 @@ export class Screens {
   private readonly img = new ImageData(256, 384);
   private readonly px = new Uint32Array(this.img.data.buffer);
   private bottom: Shown = NONE;
-  private pointer: { x: number; y: number } | null = null;
+  private down: { x: number; y: number } | null = null;
   /** Where the nameplates were drawn last frame (canvas pixels). */
   private plates: Array<{ id: PlayerId; x: number; y: number; w: number; h: number }> = [];
   private readonly onDown: (e: PointerEvent) => void;
   private readonly onUp: () => void;
 
-  /** Where the stylus is on the bottom screen (DS pixels), or null. */
+  /** Where the mouse is pressed on the canvas (canvas pixels), or null. */
+  get pointer(): { x: number; y: number } | null {
+    return this.down;
+  }
+  /** Classic: where the stylus is on the bottom screen as drawn here (DS pixels), or null. */
   touch: { x: number; y: number } | null = null;
   /** A click on a Ghost's nameplate (at that point of the page). */
   onPlate: ((id: PlayerId, at: { x: number; y: number }) => void) | null = null;
@@ -56,13 +59,13 @@ export class Screens {
       );
       if (plate && this.onPlate) return this.onPlate(plate.id, { x: e.clientX, y: e.clientY });
       canvas.setPointerCapture(e.pointerId);
-      this.pointer = at;
+      this.down = at;
       canvas.onpointermove = (m) => {
-        this.pointer = { x: m.offsetX * devicePixelRatio, y: m.offsetY * devicePixelRatio };
+        this.down = { x: m.offsetX * devicePixelRatio, y: m.offsetY * devicePixelRatio };
       };
     };
     this.onUp = () => {
-      this.pointer = null;
+      this.down = null;
       canvas.onpointermove = null;
     };
     canvas.addEventListener("pointerdown", this.onDown);
@@ -73,7 +76,7 @@ export class Screens {
   /**
    * @param screen 256x384 pixels, 0x00RRGGBB.
    * @param labels Ghosts' names, centred above their point (in the 256x384 picture of both screens).
-   * @param layout Enhanced mode: the engine drew the screens on the GPU canvas, here (engine/runtime/web_gl.c dqix_gl_layout).
+   * @param layout Enhanced: the engine drew the screens on the GPU canvas, here (engine/runtime/web_gl.c dqix_gl_layout).
    */
   draw(screen: Uint32Array, labels: readonly NameLabel[] = [], layout: Float32Array | null = null) {
     const c = this.canvas;
@@ -148,14 +151,24 @@ export class Screens {
       this.plates.push({ id: l.id, x: x - w / 2, y: y - size - 4, w, h: size + 6 });
     }
 
-    // (Enhanced: windows the engine moved aren't mapped back yet, nor the battle HUD's panels)
-    const p = this.pointer;
+    const p = this.down;
     const b = this.bottom;
-    const tx = p && b.w ? Math.floor(((p.x - b.x) / b.w) * b.cols + b.off - b.side) : -1;
     this.touch =
-      p && p.y >= b.y && p.y < b.y + b.h && tx >= 0 && tx < 256
-        ? { x: tx, y: Math.floor(((p.y - b.y) / b.h) * 192) }
+      !layout && p && p.x >= b.x && p.y >= b.y && p.x < b.x + b.w && p.y < b.y + b.h
+        ? { x: Math.floor(((p.x - b.x) / b.w) * 256), y: Math.floor(((p.y - b.y) / b.h) * 192) }
         : null;
+  }
+
+  /** Enhanced in a Visit (the console's Worker draws the canvas under this one): nothing here. */
+  clear() {
+    const c = this.canvas;
+    const w = Math.round(c.clientWidth * devicePixelRatio);
+    const h = Math.round(c.clientHeight * devicePixelRatio);
+    if (c.width !== w || c.height !== h) {
+      c.width = w;
+      c.height = h;
+    } else this.ctx.clearRect(0, 0, w, h);
+    this.touch = null;
   }
 
   dispose() {

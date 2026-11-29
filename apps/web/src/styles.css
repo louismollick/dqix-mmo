@@ -188,3 +188,10 @@ button.kick {
 .chat .whisper .name {
   color: var(--whisper);
 }
+.display {
+  position: absolute;
+  right: 8px;
+  bottom: 8px;
+  padding: 0 6px;
+  background: rgba(0, 0, 0, 0.6);
+}

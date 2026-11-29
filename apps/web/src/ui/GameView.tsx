@@ -1,5 +1,6 @@
 import { SOCIAL_LIMITS } from "@dqix-mmo/protocol/social";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { displayEnv, loadDisplay, saveDisplay } from "../display";
 import { GameAudio } from "../engine/audio";
 import { startEngine } from "../engine/engine";
 import type { GameBuild } from "../game/build";
@@ -26,9 +27,12 @@ export function GameView(props: {
   token: () => Promise<string | null>;
 }) {
   const canvas = useRef<HTMLCanvasElement>(null);
-  /** Enhanced mode (spike, ?gl=1): the engine draws into #dqix-gl, `canvas` only carries the nameplates. */
-  const [gl] = useState(() => new URLSearchParams(location.search).get("gl") === "1");
+  /** Enhanced: the engine draws into #dqix-gl, `canvas` over it carries the nameplates. */
   const glCanvas = useRef<HTMLCanvasElement>(null);
+  const [display, setDisplay] = useState(loadDisplay);
+  /** The setting for the engine's next frame (without WebGL2 Enhanced stays Classic). */
+  const displayRef = useRef(display);
+  displayRef.current = display;
   const [room] = useState(() => new MapRoomClient(props.token));
   const [social] = useState(() => new SocialClient(props.token));
   const [picked, pick] = useState<Picked | null>(null);
@@ -72,17 +76,25 @@ export function GameView(props: {
     let lookKey = "";
     let canvassing: Canvassing | null = null;
     const ghosts = new Ghosts();
+    let applied = display;
     startEngine({
       glueUrl: props.build.glueUrl,
       wasm: props.build.wasm,
       rom: props.rom,
       extract: props.build.extract,
+      fonts: props.build.fonts,
       save: props.save,
-      gl,
-      // e2e scripts pass scripted presses as ?input= (engine/runtime/input.c format)
-      ...(import.meta.env.DEV && { env: Object.fromEntries(new URLSearchParams(location.search).entries()) }),
+      env: {
+        ...displayEnv(display),
+        // e2e scripts pass scripted presses as ?DQIX_INPUT= (engine/runtime/input.c format) and the like
+        ...(import.meta.env.DEV && Object.fromEntries(new URLSearchParams(location.search).entries())),
+      },
       onSave: (save) => void writeFile("dqix.sav", save),
       onFrame(f) {
+        if (displayRef.current !== applied) {
+          applied = displayRef.current;
+          f.module._dqix_set_enhanced(applied === "enhanced" ? 1 : 0);
+        }
         audio.push(f.audio);
         if (import.meta.env.DEV) Object.assign(window, { __dqix: { module: f.module, room, social } }); // for e2e scripts
         room.setMap(readMap(f.module));
@@ -104,7 +116,7 @@ export function GameView(props: {
           ghosts.tick(ghostTable(f.module), players, you, hero?.state ?? null, performance.now()),
           f.layout,
         );
-        f.setInput({ keys: keys.keys(), touch: screens.touch });
+        f.setInput({ keys: keys.keys(), pointer: screens.pointer, touch: screens.touch });
         canvassing ??= new Canvassing(f.module);
         canvassing.tick(f.frame, players.values(), (card) => room.sendCard(card));
       },
@@ -120,8 +132,20 @@ export function GameView(props: {
 
   return (
     <div className="game">
-      {gl && <canvas id="dqix-gl" ref={glCanvas} />}
-      <canvas ref={canvas} className={gl ? "over" : undefined} />
+      <canvas id="dqix-gl" ref={glCanvas} />
+      <canvas ref={canvas} className="over" />
+      <button
+        type="button"
+        className="display"
+        title="Classic: the DS's own picture. Enhanced: sharp 3D, widescreen."
+        onClick={() => {
+          const next = display === "enhanced" ? "classic" : "enhanced";
+          saveDisplay(next);
+          setDisplay(next);
+        }}
+      >
+        {display === "enhanced" ? "Enhanced" : "Classic"}
+      </button>
       {error && <p className="error who">{error}</p>}
       <Social
         room={room}
