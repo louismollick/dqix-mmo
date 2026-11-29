@@ -32,7 +32,7 @@ static void wav_close(void) {
 }
 
 #if defined(__EMSCRIPTEN__)
-int web_gl_init(void);                                      /* web_gl.c: Enhanced mode on WebGL2, if the page asks */
+void web_gl_init(void);                                     /* web_gl.c: Enhanced mode on WebGL2, unless the page says Classic */
 void web_gl_frame(void);
 #endif
 void frontend_init(int argc, char** argv) {

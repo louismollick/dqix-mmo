@@ -5,6 +5,8 @@
 #   clang.wasm, lld.wasm   Clang/LLD 22 for WASI (pinned, from cppstudio-io/wasm-clang-runtime)
 #   pyodide/               Python in the browser, runs the recompiler unmodified (pinned)
 #   dqix.js                the engine's Emscripten JS glue (it doesn't depend on the ROM)
+#   fonts/                 HD text's fonts (engine/fonts: SIL Open Font Licence, licences
+#                          included) and labels.bin (hashes of the game's labels, no graphics)
 #   sdk.zip                cc1.txt     the clang -cc1 line emcc uses for generated C
 #                          link.rsp    the wasm-ld line emcc uses, plus link/: the
 #                                      prelinked runtime and Emscripten's system libs
@@ -50,6 +52,10 @@ cp "$DL/clang22.wasm" "$STAGE/clang.wasm"
 cp "$DL/lld22.wasm" "$STAGE/lld.wasm"
 tar -xzf "$DL/pyodide-314.0.8.tgz" -C "$STAGE/pyodide" --strip-components 1 \
   package/pyodide.mjs package/pyodide.asm.mjs package/pyodide.asm.wasm package/python_stdlib.zip package/pyodide-lock.json
+
+echo "== Adding HD text's fonts"
+mkdir -p "$STAGE/fonts"
+cp "$ROOT/engine/fonts/"{main.ttf,small.ttf,labels.bin,LICENSE-merriweather.txt,LICENSE-nunito.txt,README.txt} "$STAGE/fonts/"
 
 echo "== Compiling the runtime"
 cd "$ROOT/engine"
