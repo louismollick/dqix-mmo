@@ -105,6 +105,12 @@ const RUNS: Run[] = [
     shots: { 3500: "battle", 3580: "battle-touched", 3800: "battle-message" },
     taps: { 3505: { command: [0.35, 0.2] } },
   },
+  {
+    // a submenu across the panels: Fight's list, then Spells and its list (the same battle)
+    save: fieldSave,
+    input: `${BOOT};2600:UP:400;3000:LEFT:300;3620:A:6;3700:DOWN:4;3760:A:6`,
+    shots: { 3680: "battle-fight", 3880: "battle-spells" },
+  },
   // Pavo's first scene: he comes over, the camera moves, he talks
   {
     save: pavoSave,
@@ -245,6 +251,11 @@ async function memory(page: Page) {
 
 /** At 720p: the Classic switch (the DS's own picture) and back, then the WebGL context lost: software from then on. */
 async function switches(page: Page) {
+  // back from Equip to the field (B): over the game's windows the HUD's switch makes way
+  for (let i = 0; i < 4; i++) {
+    await page.keyboard.press("Escape");
+    await page.waitForTimeout(700);
+  }
   const button = page.getByRole("button", { name: "Enhanced" });
   await button.click();
   /** Waits n more frames. */

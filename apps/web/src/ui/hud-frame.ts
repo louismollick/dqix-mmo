@@ -108,7 +108,7 @@ export class HudFrame {
     if (f.frame % 10 === 0 || e.active !== this.current.active) this.readParty(f, e);
     const mapShown = shown.minimap && this.minimapOn && !!e.heroMark;
     if (mapShown) this.drawMinimap(f, e, hero, dots);
-    this.place({ ...shown, minimap: mapShown }, classicTop ? [...e.windows, classicTop] : e.windows);
+    this.place({ ...shown, minimap: mapShown }, e.windows, classicTop);
   }
 
   dispose() {
@@ -123,15 +123,21 @@ export class HudFrame {
     for (const fn of this.listeners) fn();
   }
 
-  /** Each part shown or not; never over the game's windows unless it has the keyboard (the chat being typed in). */
-  private place(shown: HudShown, windows: readonly Rect[]) {
+  /**
+   * Each part shown or not; never over the game's windows unless it is being
+   * typed in (the chat). The Classic/Enhanced switch may sit on Classic's
+   * small top screen: it is the way back.
+   */
+  private place(shown: HudShown, windows: readonly Rect[], classicTop: Rect | null) {
     const dpr = devicePixelRatio;
     for (const [part, el] of Object.entries(this.parts) as [HudPart, HTMLElement | null][]) {
       if (!el) continue;
       const r = el.getBoundingClientRect();
       const box = { x: r.x * dpr, y: r.y * dpr, w: r.width * dpr, h: r.height * dpr };
-      const typing = el.contains(document.activeElement) && document.activeElement !== document.body;
-      const off = !typing && ((part !== "display" && !shown[part]) || overlaps(box, windows));
+      const typing =
+        document.activeElement instanceof HTMLInputElement && el.contains(document.activeElement);
+      const clear = part === "display" || !classicTop ? windows : [...windows, classicTop];
+      const off = !typing && ((part !== "display" && !shown[part]) || overlaps(box, clear));
       el.classList.toggle("off", off);
     }
   }

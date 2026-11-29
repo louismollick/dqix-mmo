@@ -441,7 +441,12 @@ static void hud_update(const LayoutOpts* o, int a_on_top) {
         if (w * 10 >= (250 - sx0 - 4) * 8) end = y + 2;
         else if (sep[y] && !cut[y]) end = y;                       /* (no frame line: down to the panel's end) */
     }
-    g_hud_sub[0] = sx0 - 2; g_hud_sub[1] = g_hud_cmd[3]; g_hud_sub[2] = 256; g_hud_sub[3] = end < 0 ? 192 : end > 192 ? 192 : end;
+    g_hud_sub[1] = g_hud_cmd[3]; g_hud_sub[2] = 256; g_hud_sub[3] = end < 0 ? 192 : end > 192 ? 192 : end;
+    g_hud_sub[0] = sx0 - 2;                                        /* (from its dark inside, less its frame: not the panel beside it) */
+    for (int x = sx0 - 4 < 0 ? 0 : sx0 - 4, found = 0; x < 250 && !found; x++) {
+        int d = 0; for (int yy = g_hud_sub[1]; yy < g_hud_sub[3]; yy++) d += DARK(px[yy * 256 + x]);
+        if (d >= 8) { g_hud_sub[0] = x - 3; found = 1; }
+    }
     #undef DARK
 }
 int layout_battle_active(void) { return g_hud_n > 0 ? g_hud_active : -1; }

@@ -24,11 +24,17 @@ the local server; never deployed yet):
 - Drop your USA ROM: your tab builds the game (about 20 s once, then cached).
 - Enhanced by default: upstream's GPU renderer on WebGL2 (sharp 3D at the
   window's resolution, HD text) with its Dynamic Widescreen: the field and
-  battles fill a 16:9 or wider window, the game's windows move clear of the
-  map, the battle panels sit bottom left; the mouse touches them where they
-  show. The switch in the bottom right corner gives Classic, the DS's own
-  picture. Without WebGL2, or when the GPU drops the page, the game goes on
-  in Classic.
+  battles fill a 16:9 or wider window, the game's windows move clear of our
+  HUD; the mouse touches them where they show. The switch in the bottom right
+  corner gives Classic, the DS's own picture. Without WebGL2, or when the GPU
+  drops the page, the game goes on in Classic.
+- Our HUD instead of the second DS screen: the party's cards (HP, MP, level
+  from the game; in battles the one choosing commands outlined, the game's
+  command window docked bottom centre) and our Party's other players top
+  left; a minimap (the game's own map round the Hero, a dot for everyone on
+  your Map; N hides it) and who's here top right; chat bottom left. It makes
+  way while someone talks, in cutscenes and on the game's menu screens, and
+  never covers one of the game's windows. Classic has it too.
 - Ghosts: other players on your Map walk in your game with a nameplate; the
   3 nearest wear their own look.
 - Map chat, Party chat, whispers, Hero cards, Parties of up to 4.
@@ -45,9 +51,10 @@ Known limits:
 - End Visit waits for every player to walk back to the Quester's Rest 1F; one
   who never does holds the others.
 - No Ghosts during a Visit; joining a Visit already running means starting a new one.
-- Upstream's widescreen still shows the second DS screen small in a corner
-  (map, party), and our panels sit over the game's; menu pages of their own
-  are 4:3. Phones: Enhanced's 3D is capped at 4x, not yet tried on a device.
+- Menu pages of their own (Equip, records) are 4:3, and the top screen's
+  pages (an item's card) show small in the top left. A Visit still shows the
+  second DS screen small in a corner (the HUD is the Home World's). Phones:
+  Enhanced's 3D is capped at 4x, not yet tried on a device.
 
 ## Developing
 
