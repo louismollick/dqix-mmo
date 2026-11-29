@@ -1878,12 +1878,6 @@ static void gl_frame(void) {
  * the polygon RAM banks and makes the new list the one to render. */
 void gpu3d_vblank(void) {
     if (gx_irq_line()) irq_raise(&g_c9, IRQ_GXFIFO);
-    if (gpu3d_wide_cull_fixed() >= 0) {   /* DQIX_BOXLOG with a fixed side: every console's box tests, per 600 frames (tests) */
-        static int lg = -1; if (lg < 0) lg = getenv("DQIX_BOXLOG") != NULL;
-        if (lg && g_frame % 600 == 0) { extern int session_console(void);
-            fprintf(stderr, "box c%d f%llu tests %u in %u widened %u\n", session_console(), (unsigned long long)g_frame, g_box_tests, g_box_in, g_box_widened);
-            g_box_tests = g_box_in = g_box_widened = 0; }
-    }
     if (g_renderer3d) g_renderer3d->vblank();
     int new_list = 0;
     if (flush_request) {

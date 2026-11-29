@@ -501,6 +501,15 @@ extern int g_3d_present;
 
 static void capture_start(void) {
     uint32_t cnt; memcpy(&cnt, &g_io[0x64], 4);
+    {   /* tests/capture/run.sh: DQIX_CAP_XOR=hex flips these DISPCAPCNT bits, DQIX_CAP_DISPCNT=hex
+         * sets these DISPCNT bits (engine A) when a capture starts */
+        static long long xr = -1, ds;
+        if (xr < 0) { const char* e = getenv("DQIX_CAP_XOR"); xr = e ? (long long)strtoul(e, NULL, 16) : 0;
+                      e = getenv("DQIX_CAP_DISPCNT"); ds = e ? (long long)strtoul(e, NULL, 16) : 0; }
+        if ((xr || ds) && (cnt & 0x80000000u)) {
+            cnt ^= (uint32_t)xr; memcpy(&g_io[0x64], &cnt, 4);
+            uint32_t d; memcpy(&d, &g_io[0], 4); d |= (uint32_t)ds; memcpy(&g_io[0], &d, 4);
+        } }
     g_cap_active = 0;
     if (!(cnt & 0x80000000u)) return;
     int bank = (cnt >> 16) & 3;
@@ -508,7 +517,8 @@ static void capture_start(void) {
     g_cap_active = 1;
     if (((cnt >> 29) & 3) != 1) { extern void gpu3d_capture_needs_3d(void); gpu3d_capture_needs_3d(); }   /* the 3D (alone or in the 2D picture): drawn on the CPU, the same on every console */
     { static int lg = -1; if (lg < 0) lg = getenv("DQIX_CAPLOG") != NULL;
-      extern uint64_t g_frame; if (lg) { extern int session_console(void); fprintf(stderr, "capture c%d f%llu cnt %08x\n", session_console(), (unsigned long long)g_frame, cnt); } }
+      extern uint64_t g_frame; if (lg) { extern int session_console(void); uint32_t disp; memcpy(&disp, &g_io[0], 4);
+                  fprintf(stderr, "capture c%d f%llu cnt %08x dispcnt %08x\n", session_console(), (unsigned long long)g_frame, cnt, disp); } }
 }
 
 static void capture_line(int y, const uint32_t* line6) {
@@ -552,9 +562,17 @@ static void capture_line(int y, const uint32_t* line6) {
             if (r > 31) r = 31; if (g > 31) g = 31; if (bl > 31) bl = 31;
             out = (uint16_t)(r | (g << 5) | (bl << 10) | (ad << 15));
         }
-        { static int scr = -1; if (scr < 0) scr = getenv("DQIX_CAP_SCRAMBLE") != NULL;   /* tests: does anything read the captured picture back into the game's state? */
-          if (scr) out ^= (uint16_t)(0x5A5A + x + y * 7); }
         memcpy(dvram + (((daddr + (uint32_t)x) & 0xFFFF) * 2), &out, 2);
+    }
+    {   /* DQIX_CAPLOG: a checksum of what each capture wrote, once it is done (tests/capture/run.sh) */
+        static int lg = -1; static uint64_t h;
+        if (lg < 0) lg = getenv("DQIX_CAPLOG") != NULL;
+        if (lg) {
+            if (y == 0) h = 14695981039346656037ull;
+            for (int x = 0; x < width; x++) { uint16_t v; memcpy(&v, dvram + (((daddr + (uint32_t)x) & 0xFFFF) * 2), 2); h = (h ^ v) * 1099511628211ull; }
+            extern uint64_t g_frame; extern int session_console(void);
+            if (y == height - 1) fprintf(stderr, "capture c%d f%llu done %016llx\n", session_console(), (unsigned long long)g_frame, (unsigned long long)h);
+        }
     }
 }
 
@@ -594,7 +612,14 @@ static void render_engine_line(int eng, int y) {
             dst[x] = to_rgb6(master_bright(to6(c & 0x7FFF), mb));
         }
     } else if (!composed) for (int x = 0; x < 256; x++) dst[x] = to_rgb6(master_bright(line6[x], mb));
-    if (capture) capture_line(y, line6);
+    if (capture) {
+        /* The GPU renderer's composition (g_comp_gl) leaves the 3D out of line6 (the GPU adds it):
+         * a capture takes the line composed again on the CPU, with the 3D drawn in software
+         * (gpu3d_capture_needs_3d), as every other copy of this console captures it. */
+        static uint32_t cap6[256];
+        if (composed && g_comp_gl && dmode == 1) { compose_line(e, eng, y, disp, cap6, NULL, mb); capture_line(y, cap6); }
+        else capture_line(y, line6);
+    }
 }
 
 /* Compose one line of BG/OBJ layers (6-bit, before master brightness) into

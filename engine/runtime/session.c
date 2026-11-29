@@ -475,7 +475,8 @@ static void spawn_hidden(int k) {
     write_file(save, g_con[k].save, g_con[k].save_len);
     write_file(fw, g_con[k].fw, g_con[k].fw_len);
     /* environment: ours without DQIX_* (tests' scripts, dumps), plus the session's */
-    char extra[9][200];
+    char extra[10][200];
+    int nx = 9;
     snprintf(extra[0], 200, "DQIX_HIDDEN=1");
     snprintf(extra[1], 200, "DQIX_SESSION_SHM=%s", g_shm);
     snprintf(extra[2], 200, "DQIX_CONSOLE=%d", k);
@@ -485,12 +486,13 @@ static void spawn_hidden(int k) {
     snprintf(extra[6], 200, "DQIX_UTC_OFFSET=%lld", (long long)g_utc_off);
     snprintf(extra[7], 200, "DQIX_NOWINDOW=1");
     snprintf(extra[8], 200, "DQIX_NO_SETTINGS=1");
+    if (getenv("DQIX_WIDE_CULL")) snprintf(extra[nx++], 200, "DQIX_WIDE_CULL=%.10s", getenv("DQIX_WIDE_CULL"));   /* the fixed wide side: every console alike */
     char** cur = env_list();
     int ne = 0; for (char** e = cur; *e; e++) ne++;
-    char** env = calloc((size_t)ne + 10, sizeof(char*));
+    char** env = calloc((size_t)ne + 11, sizeof(char*));
     int m = 0;
     for (char** e = cur; *e; e++) if (strncmp(*e, "DQIX_", 5) && **e != '=') env[m++] = *e;
-    for (int i = 0; i < 9; i++) env[m++] = extra[i];
+    for (int i = 0; i < nx; i++) env[m++] = extra[i];
     env[m] = NULL;
 #ifdef _WIN32
     char exe[MAX_PATH]; GetModuleFileNameA(NULL, exe, MAX_PATH);
@@ -687,9 +689,6 @@ static int host_console(int k) {
     snprintf(h->envbuf[e++], 300, "DQIX_DELAY=%d", g_delay);
     if (getenv("DQIX_HASHLOG")) snprintf(h->envbuf[e++], 300, "DQIX_HASHLOG=1");
     if (getenv("DQIX_WIDE_CULL")) snprintf(h->envbuf[e++], 300, "DQIX_WIDE_CULL=%.10s", getenv("DQIX_WIDE_CULL"));   /* the Visit's fixed wide side: every console alike */
-    if (getenv("DQIX_CAPLOG")) snprintf(h->envbuf[e++], 300, "DQIX_CAPLOG=1");
-    if (getenv("DQIX_CAP_SCRAMBLE")) snprintf(h->envbuf[e++], 300, "DQIX_CAP_SCRAMBLE=1");
-    if (getenv("DQIX_BOXLOG")) snprintf(h->envbuf[e++], 300, "DQIX_BOXLOG=1");
     if (getenv("DQIX_VISIT_BOT")) snprintf(h->envbuf[e++], 300, "DQIX_VISIT_BOT=%.200s", getenv("DQIX_VISIT_BOT"));
     if (getenv("DQIX_VISIT_LEAVE")) snprintf(h->envbuf[e++], 300, "DQIX_VISIT_LEAVE=%.40s", getenv("DQIX_VISIT_LEAVE"));
     if (getenv("DQIX_BOTLOG")) snprintf(h->envbuf[e++], 300, "DQIX_BOTLOG=%.20s", getenv("DQIX_BOTLOG"));

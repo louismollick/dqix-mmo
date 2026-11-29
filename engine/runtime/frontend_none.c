@@ -43,6 +43,9 @@ void frontend_init(int argc, char** argv) {
     const char* p = getenv("DQIX_WAV");
     if (p && (g_wav = fopen(p, "wb"))) { wav_header(g_wav, 0); atexit(wav_close); }
     if (getenv("DQIX_NO3D")) g_renderer3d = &g_null3d;
+    /* DQIX_COMP_GL=1 (tests/capture/run.sh): compose the 2D as Enhanced does, the 3D left
+     * out for a GPU (there is none here, so the picture shows no 3D; captures must not care) */
+    if (getenv("DQIX_COMP_GL")) { extern int g_comp_gl; g_comp_gl = 1; }
     if (getenv("DQIX_EXPORT_MUSIC")) {                          /* tests: the songs as WAV files, then quit */
         extern int music_export(const char*, void (*)(int, int));
         int n = music_export(getenv("DQIX_EXPORT_MUSIC"), NULL);
