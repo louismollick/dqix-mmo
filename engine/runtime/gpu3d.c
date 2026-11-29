@@ -1790,7 +1790,6 @@ static int ui_shift_classify(HPoly** list, u32 count, int side) {
         }
         else mv = !dialogue && w >= 40 && hh >= 12 && !(w >= 240 && hh >= 150);                      /* windows (menus, lists, the gold); not the speech bubbles, */
                                                                         /* item icons or the draggable X Menu (they belong to the field) */
-        if (g_ui_battle3d == 2) mv = 0;                                  /* (battles, the page's own HUD: the messages stay where the DS has them) */
         if (r == a) g_ui_windows3d += (w + 1) * (hh + 1) / 64;
         if (r == a && dialogue) g_ui_dialogue3d = 1;
         if (r == a && g_ui_nwin < 32) {

@@ -127,7 +127,7 @@ interface Run {
   save: string | null;
   input: string;
   /** A screenshot at these frames, and what the window must show then. */
-  shots: Record<number, [name: string, mode: Mode]>;
+  shots: Record<number, [name: string, mode: Mode | "classic"]>;
   taps?: Record<number, Tap>;
   /** Text typed on the PC's keyboard at these frames (a new character's name). */
   type?: Record<number, string>;
@@ -136,6 +136,8 @@ interface Run {
   /** After the last event: a check of the game's RAM. */
   after?: (page: Page) => Promise<void>;
   env?: Record<string, string>;
+  /** With each screenshot: log the HUD's party cards, and save both DS screens as the game drew them (-ds.png: its own panels). */
+  cards?: boolean;
 }
 const RUNS: Run[] = [
   {
@@ -166,8 +168,12 @@ const RUNS: Run[] = [
       3500: ["battle", "world"],
       3580: ["battle-touched", "world"],
       3800: ["battle-message", "world"],
+      4400: ["battle-turn2", "world"],
+      5000: ["battle-turn3", "world"],
+      5600: ["battle-turn4", "world"],
     },
     taps: { 3505: { command: [0.35, 0.2] } },
+    cards: true,
   },
   {
     // a submenu across the panels: Fight's list, then Spells and its list (the same battle)
@@ -176,6 +182,22 @@ const RUNS: Run[] = [
     input: `${BOOT};2600:UP:400;3000:LEFT:300;3620:A:6;3700:DOWN:4;3760:A:6`,
     shots: { 3680: ["battle-fight", "world"], 3880: ["battle-spells", "world"] },
   },
+  {
+    // Classic, a battle: Heal cast (2 MP), to compare the party cards (RAM) with the game's own panels
+    name: "classic-battle",
+    save: fieldSave,
+    input: `${BOOT};2600:UP:400;3000:LEFT:300;3620:A:6;3700:DOWN:4;3760:A:6;3850:A:6;3950:A:6;4700:A:6;4800:A:6;4900:A:6`,
+    shots: {
+      3500: ["classic-battle", "classic"],
+      4600: ["classic-heal", "classic"],
+      5300: ["classic-heal2", "classic"],
+      5700: ["classic-heal3", "classic"],
+      6100: ["classic-heal4", "classic"],
+    },
+    env: { DQIX_GL: "0" },
+    cards: true,
+  },
+  // Pavo's first scene: he comes over, the camera moves, he talks
   {
     // Pavo's first scene: he comes over, the camera moves, he talks
     name: "pavo",
@@ -326,7 +348,11 @@ const layout = (page: Page) =>
  * screen at most has a rect (the other is never shown whole); "pages" and
  * "stacked" show both, and only where the run expects them.
  */
-function check(l: number[], want: Mode, what: string): Mode {
+function check(l: number[] | null, want: Mode | "classic", what: string): Mode | "classic" {
+  if (!l || want === "classic") {
+    if (l || want !== "classic") throw new Error(`${what}: ${l ? "Enhanced" : "Classic"}, not ${want}`);
+    return want;
+  }
   const mode = MODES[l[14] ?? -1];
   if (!mode) throw new Error(`${what}: no layout mode (${l[14]})`);
   const shown = [l[2] ?? 0, l[8] ?? 0].filter((w) => w > 0).length;
@@ -405,10 +431,31 @@ async function start(ctx: BrowserContext, run: Run, first: number): Promise<Page
   return page;
 }
 
+/** Both DS screens as the game drew them this frame (dqix_screen, 256x384), to a PNG. */
+async function dsScreens(page: Page, path: string) {
+  const url = await page.evaluate(() => {
+    const m = (window as unknown as { __dqix: { module: { HEAPU32: Uint32Array; _dqix_screen(): number } } })
+      .__dqix.module;
+    const px = m.HEAPU32.subarray(m._dqix_screen() >> 2, (m._dqix_screen() >> 2) + 256 * 384);
+    const img = new ImageData(256, 384);
+    const out = new Uint32Array(img.data.buffer);
+    for (let i = 0; i < px.length; i++) {
+      const p = px[i] ?? 0;
+      out[i] = 0xff000000 | ((p & 0xff) << 16) | (p & 0xff00) | ((p >> 16) & 0xff);
+    }
+    const c = document.createElement("canvas");
+    c.width = 256;
+    c.height = 384;
+    c.getContext("2d")?.putImageData(img, 0, 0);
+    return c.toDataURL("image/png");
+  });
+  writeFileSync(path, Buffer.from(url.split(",")[1] ?? "", "base64"));
+}
+
 const shotPath = (size: string, name: string) => `e2e/layout-${BROWSER}-${size}-${name}.png`;
 
 type Event =
-  | { f: number; shot: [string, Mode] }
+  | { f: number; shot: [string, Mode | "classic"] }
   | { f: number; tap: Tap }
   | { f: number; type: string }
   | { f: number; steady: Mode };
@@ -431,7 +478,6 @@ async function play(ctx: BrowserContext, size: Size, run: Run) {
       for (const ch of e.type) await page.keyboard.press(ch === "\n" ? "Enter" : ch);
     } else {
       const l = await layout(page);
-      if (!l) throw new Error(`${run.name} frame ${e.f}: not Enhanced`);
       if ("steady" in e) check(l, e.steady, `${run.name} frame ${e.f}`);
       else {
         // (the page's HUD placed for this frame: a moment for the DOM)
@@ -439,6 +485,10 @@ async function play(ctx: BrowserContext, size: Size, run: Run) {
         await page.screenshot({ path: shotPath(size, e.shot[0]) });
         check(l, e.shot[1], `${run.name}: ${e.shot[0]} (frame ${e.f})`);
         console.log(`  ${shotPath(size, e.shot[0])}: ${e.shot[1]}`);
+        if (run.cards) await dsScreens(page, shotPath(size, `${e.shot[0]}-ds`));
+        console.log(
+          `    cards: ${(await page.locator(".pc").allInnerTexts()).map((t) => t.replace(/\s+/g, " ")).join(" | ")}`,
+        );
       }
     }
   }

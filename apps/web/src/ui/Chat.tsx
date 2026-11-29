@@ -110,13 +110,17 @@ export function Chat({
         onKeyDown={(e) => {
           if (e.key === "Escape") input.current?.blur();
           if (e.key !== "Enter") return;
-          const send = text.trim().startsWith("/")
+          const t = text.trim();
+          if (t && !t.startsWith("/") && tab === "whisper" && !partner) return; // no one to whisper to yet: the line stays
+          const send: ChatSend | null = t.startsWith("/")
             ? parseChat(text, whisperTo)
-            : tab === "map"
-              ? parseChat(text, null)
-              : tab === "party"
-                ? parseChat(`/p ${text}`, null)
-                : partner && parseChat(`/w ${partner.name} ${text}`, partner);
+            : !t
+              ? null
+              : tab === "map"
+                ? { scope: "map", text: t }
+                : tab === "party"
+                  ? { scope: "party", text: t }
+                  : partner && { scope: "whisper", to: { id: partner.id }, text: t };
           if (send) onSend(send);
           setText("");
           input.current?.blur();

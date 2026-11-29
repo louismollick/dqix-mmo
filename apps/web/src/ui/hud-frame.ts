@@ -28,8 +28,8 @@ export interface MapDot {
   mate: boolean;
 }
 
-/** The HUD's parts the frame shows, hides and keeps clear of the game's windows. `display` is the Classic/Enhanced switch. */
-export type HudPart = keyof HudShown | "display";
+/** The HUD's parts the frame shows, hides and keeps clear of the game's windows (not the Classic/Enhanced switch: it is the way back). */
+export type HudPart = keyof HudShown;
 
 /** Map pixels from the Hero's mark to the minimap's edge. */
 const MINIMAP_RADIUS = 60;
@@ -48,6 +48,8 @@ export class HudFrame {
   readonly parts: Partial<Record<HudPart, HTMLElement | null>> = {};
   private minimap: HTMLCanvasElement | null = null;
   private minimapOn = true;
+  /** Classic: the --hud-side set ("" none). */
+  private side = "";
   private current: GameParty = { members: [], active: -1 };
   private readonly listeners = new Set<() => void>();
   private readonly map = document.createElement("canvas");
@@ -105,14 +107,14 @@ export class HudFrame {
    * @param map the Map the Hero is on, or null (no game loaded)
    * @param hero where the Hero is (fx32), or null
    * @param dots everyone else on this Map with a known place
-   * @param classicTop Classic: where the page drew the top screen (canvas pixels), to keep clear of
+   * @param classic Classic: where the page drew the screens (canvas pixels: the big one first), to keep clear of
    */
   tick(
     f: FrameContext,
     map: number | null,
     hero: { x: number; z: number } | null,
     dots: readonly MapDot[],
-    classicTop: Rect | null,
+    classic: readonly Rect[],
   ) {
     const e = readEngineHud(f.module);
     const inGame = map !== null;
@@ -122,7 +124,8 @@ export class HudFrame {
     if (f.frame % 10 === 0 || e.active !== this.current.active) this.readParty(f, e, inGame);
     const mapShown = shown.minimap && this.minimapOn && !!e.heroMark;
     if (mapShown) this.drawMinimap(f, e, hero, dots);
-    this.place({ ...shown, minimap: mapShown }, e.windows, classicTop);
+    this.fitClassic(classic[0]);
+    this.place({ ...shown, minimap: mapShown }, [...e.windows, ...classic]);
     this.placePageBar(f, inGame);
   }
 
@@ -161,7 +164,7 @@ export class HudFrame {
   }
 
   private readParty(f: FrameContext, e: EngineHud, inGame: boolean) {
-    const members = inGame ? readParty(ram(f.module)) : []; // no game loaded (title screen): no party
+    const members = inGame ? readParty(ram(f.module), e.battle) : []; // no game loaded (title screen): no party
     const next = { members, active: e.battle ? e.active : -1 };
     if (JSON.stringify(next) === JSON.stringify(this.current)) return;
     this.current = next;
@@ -171,10 +174,10 @@ export class HudFrame {
   /**
    * Each part shown or not; never over the game's windows unless it is being
    * typed in (the chat) or holds a question for the player (an invite, a
-   * Visit to join: data-urgent), which must never go unseen. The Classic/Enhanced switch may sit on Classic's
-   * small top screen: it is the way back.
+   * Visit to join: data-urgent), which must never go unseen. Classic's whole
+   * picture counts as the game's windows (the page has no finer ones there).
    */
-  private place(shown: HudShown, windows: readonly Rect[], classicTop: Rect | null) {
+  private place(shown: HudShown, windows: readonly Rect[]) {
     const dpr = devicePixelRatio;
     for (const [part, el] of Object.entries(this.parts) as [HudPart, HTMLElement | null][]) {
       if (!el) continue;
@@ -183,8 +186,7 @@ export class HudFrame {
       const keep =
         (document.activeElement instanceof HTMLInputElement && el.contains(document.activeElement)) ||
         !!el.querySelector("[data-urgent]");
-      const clear = part === "display" || !classicTop ? windows : [...windows, classicTop];
-      const off = !keep && ((part !== "display" && !shown[part]) || overlaps(box, clear));
+      const off = !keep && (!shown[part] || overlaps(box, windows));
       el.classList.toggle("off", off);
     }
   }
@@ -210,6 +212,19 @@ export class HudFrame {
       }
     c.getContext("2d")?.putImageData(img, 0, 0);
     c.dataset.shown = "";
+  }
+
+  /**
+   * Classic: the HUD's corners as wide as the black side beside the picture
+   * (--hud-side, styles.css), when there is a usable one; else as usual (and
+   * hidden where they would cover it).
+   */
+  private fitClassic(big: Rect | undefined) {
+    const side = big ? big.x / devicePixelRatio - 16 : 0;
+    const want = side >= 130 ? `${Math.floor(side)}px` : "";
+    if (want === this.side) return;
+    this.side = want;
+    document.documentElement.style.setProperty("--hud-side", want || null);
   }
 
   /** The top screen's map round the Hero's mark, with a dot for the Hero and everyone else on the Map. */

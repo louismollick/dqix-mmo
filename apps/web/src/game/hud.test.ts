@@ -40,6 +40,13 @@ test("the party: names in the menus' order, each record found by its name", () =
     { name: "Adenine", level: 91, hp: 481, hpMax: 500, mp: 5, mpMax: 9 },
     { name: "Emmett", level: 78, hp: 0, hpMax: 327, mp: 5, mpMax: 9 },
   ]);
+  // in a battle: the battle's own numbers (the record's wait for its end)
+  r.set(RECORDS + 0x964 + 0x58, 300, 2);
+  r.set(RECORDS + 0x964 + 0x5a, 4, 2);
+  r.set(RECORDS + 0x964 + 0x5c, 500, 2);
+  r.set(RECORDS + 0x964 + 0x5e, 9, 2);
+  expect(readParty(r, true)[0]).toEqual({ name: "Adenine", level: 91, hp: 300, hpMax: 500, mp: 4, mpMax: 9 });
+  expect(readParty(r, true)[1]).toEqual({ name: "Emmett", level: 78, hp: 0, hpMax: 327, mp: 5, mpMax: 9 }); // its battle numbers not set: the record's
   r.set(RECORDS + 0x964 - 0x20, 999, 2); // more HP than its max: not the game's party yet
   expect(readParty(r)).toEqual([]);
   expect(readParty(fakeRam())).toEqual([]);

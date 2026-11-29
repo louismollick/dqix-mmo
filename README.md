@@ -35,7 +35,7 @@ the local server; never deployed yet):
   your Map; N hides it) and who's here top right, under the game's own place
   name plate; chat bottom left. It makes way while someone talks, in
   cutscenes and on the game's menu screens, and never covers one of the
-  game's windows. Classic has it too.
+  game's windows (in Classic: the DS pictures).
 - One screen, like a desktop game: the second DS screen is never shown
   whole. Two-page menus (Equip, Attributes, records, an item's list and its
   card, the quest list, treasure maps, the canvass map pick, the story so
@@ -64,8 +64,11 @@ Known limits:
 - A Visit still shows the second DS screen small in a corner (the HUD is
   the Home World's). Phones: Enhanced's 3D is capped at 4x, not yet tried on
   a device.
-- Character creation's choices are the game's own pages in the panel (only
-  the name is typed). No Battle tab in chat yet (battle messages are 3D text).
+- The HUD is part of the one-screen plan's design, not all of it yet: no
+  orders on the battle cards ("Follow Orders"), the gold is still the game's
+  own window (in the X menu), no Battle tab in the chat (battle messages are
+  3D text). Character creation's choices are the game's own pages in the
+  panel (only the name is typed).
 - Not yet checked against the one-screen rule (not reached in tests): shops,
   the church, the bank, Alltrades Abbey's vocation change, grottoes, a level
   up, a party wipe-out, DQVC's list, the ending, a movie over both screens.

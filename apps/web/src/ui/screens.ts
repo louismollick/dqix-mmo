@@ -36,8 +36,8 @@ export class Screens {
   get pointer(): { x: number; y: number } | null {
     return this.down;
   }
-  /** Classic: where the top screen is drawn here (canvas pixels), for the HUD to keep clear of. */
-  classicTop: { x: number; y: number; w: number; h: number } | null = null;
+  /** Classic: where the screens are drawn here (canvas pixels: the big one, then the top one), for the HUD to keep clear of. */
+  classicScreens: { x: number; y: number; w: number; h: number }[] = [];
   /** Classic: where the stylus is on the bottom screen as drawn here (DS pixels), or null. */
   touch: { x: number; y: number } | null = null;
   /** A click on a Ghost's nameplate (at that point of the page). */
@@ -124,7 +124,7 @@ export class Screens {
       ctx.globalAlpha = 0.9;
       ctx.drawImage(this.src, 0, 0, 256, 192, top.x, top.y, top.w, top.h);
       ctx.globalAlpha = 1;
-      this.classicTop = { x: top.x, y: top.y, w: top.w, h: top.h };
+      this.classicScreens = [big, top].map(({ x, y, w, h }) => ({ x, y, w, h }));
     }
 
     ctx.textAlign = "center";
