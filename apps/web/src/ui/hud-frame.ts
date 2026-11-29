@@ -119,7 +119,7 @@ export class HudFrame {
   }
 
   private readParty(f: FrameContext, e: EngineHud, inGame: boolean) {
-    const members = inGame ? readParty(ram(f.module)) : []; // no game loaded (title screen): no party
+    const members = inGame ? readParty(ram(f.module), e.battle) : []; // no game loaded (title screen): no party
     const next = { members, active: e.battle ? e.active : -1 };
     if (JSON.stringify(next) === JSON.stringify(this.current)) return;
     this.current = next;

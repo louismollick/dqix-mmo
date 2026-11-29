@@ -68,10 +68,14 @@ export interface PartyMember {
  * names in the menus' order, 0x34 apart from 0x020FB258, the level at +0x32;
  * each one's record among the party's four, 0x964 apart from 0x020F3888,
  * found by its name: max HP and MP at +0x30 and +0x32, HP and MP now at
- * -0x20 and -0x1E. Empty until a game is loaded (or while the numbers make
- * no sense: the RAM isn't the game's party yet).
+ * -0x20 and -0x1E. In battles those wait for the battle's end: the battle's
+ * own HP, MP and maxima are at +0x58, +0x5A, +0x5C and +0x5E (the Modern
+ * fork's "HP stay full in battle" code; checked against the game's panels
+ * after a Heal: +0x58 481 -> 607 while -0x20 stayed 481). Empty until a game
+ * is loaded (or while the numbers make no sense: the RAM isn't the game's
+ * party yet).
  */
-export function readParty(read: Pick<ReturnType<typeof ram>, "u8" | "u16">): PartyMember[] {
+export function readParty(read: Pick<ReturnType<typeof ram>, "u8" | "u16">, battle = false): PartyMember[] {
   const NAMES = 0x020fb258;
   const RECORDS = 0x020f3888;
   const name = (at: number) => {
@@ -89,15 +93,16 @@ export function readParty(read: Pick<ReturnType<typeof ram>, "u8" | "u16">): Par
     const n = name(at);
     if (!n) break;
     let rec = 0;
-    for (let i = 0; i < 4 && !rec; i++) if (name(RECORDS + 0x964 * i) === n) rec = RECORDS + 0x964 * i;
+    for (let i = 0; i < 5 && !rec; i++) if (name(RECORDS + 0x964 * i) === n) rec = RECORDS + 0x964 * i; // (up to 5, the Hero's last)
     if (!rec) break;
+    const live = battle && read.u16(rec + 0x5c) > 0; // (0 once the battle is over, while its overlay is still loaded)
     const m = {
       name: n.trim(),
       level: read.u16(at + 0x32),
-      hp: read.u16(rec - 0x20),
-      mp: read.u16(rec - 0x1e),
-      hpMax: read.u16(rec + 0x30),
-      mpMax: read.u16(rec + 0x32),
+      hp: read.u16(live ? rec + 0x58 : rec - 0x20),
+      mp: read.u16(live ? rec + 0x5a : rec - 0x1e),
+      hpMax: read.u16(live ? rec + 0x5c : rec + 0x30),
+      mpMax: read.u16(live ? rec + 0x5e : rec + 0x32),
     };
     if (m.hpMax > 9999 || m.mpMax > 9999 || m.hp > m.hpMax || m.mp > m.mpMax || m.level < 1 || m.level > 99)
       return [];
