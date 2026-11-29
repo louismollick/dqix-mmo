@@ -35,6 +35,8 @@ export interface DqixModule {
   _dqix_hero(): number;
   /** The Ghost table (GHOST_MAX Ghost slots) the page fills each frame. */
   _dqix_ghosts(): number;
+  /** 1 while boot skip (DQIX_BOOTSKIP=1, dev) runs power-on to the title's menu: no pacing, nothing shown. */
+  _dqix_bootskip?(): number;
   _malloc(size: number): number;
   _free(ptr: number): void;
 }
@@ -118,6 +120,11 @@ export async function startEngine(opts: EngineOptions): Promise<void> {
       const m = mod;
       if (!m) return;
       frame++;
+      if (m._dqix_bootskip?.()) {
+        // Boot skip: as fast as it goes, letting the page breathe now and then.
+        if (frame % 60 === 0) await new Promise((r) => setTimeout(r, 0));
+        return;
+      }
       const screen = m.HEAPU32.subarray(m._dqix_screen() >> 2, (m._dqix_screen() >> 2) + 256 * 384);
       const audio = new Int16Array(m.HEAPU8.buffer, m._dqix_audio(), m._dqix_audio_frames() * 2);
       opts.onFrame({ module: m, frame, screen, audio, setInput });
