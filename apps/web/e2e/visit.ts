@@ -32,8 +32,9 @@
 import { execSync } from "node:child_process";
 import { appendFileSync, readFileSync } from "node:fs";
 import { parseArgs } from "node:util";
-import { type Browser, chromium, type Page } from "playwright-core";
+import type { Page } from "playwright-core";
 import { crc32 } from "../src/visit/save";
+import { DEV_PARAMS, type Profiles, prepare, profiles } from "./player";
 
 const { values: opt, positionals } = parseArgs({
   allowPositionals: true,
@@ -59,11 +60,12 @@ const AFTER = 600;
 const MARK = `--dqix-visit-e2e=${process.pid}`;
 
 /** Opens the app in a fresh profile with this save, then gives it the ROM. */
-async function player(browser: Browser, k: number, save: string) {
+async function player(browser: Profiles, k: number, save: string) {
   const name = NAMES[k] ?? `P${k}`;
-  const page = await (await browser.newContext({ viewport: { width: 960, height: 720 } })).newPage();
+  const page = (await browser.context(name, { width: 960, height: 720 })).pages()[0] as Page;
   page.on("pageerror", (e) => console.log(`${name} pageerror:`, e.message));
-  const q = new URLSearchParams({ visit: CODE, name, rtc: "1760000000", utc: "0" });
+  await prepare(page, save, opt.app);
+  const q = new URLSearchParams({ visit: CODE, name, rtc: "1760000000", utc: "0", ...DEV_PARAMS });
   if (k === 0) {
     q.set("host", "1");
     q.set("players", String(saves.length));
@@ -78,15 +80,6 @@ async function player(browser: Browser, k: number, save: string) {
     });
   }
   await page.goto(`${opt.app}?${q}`);
-  await page.evaluate(
-    async (bytes) => {
-      const h = await (await navigator.storage.getDirectory()).getFileHandle("dqix.sav", { create: true });
-      const w = await h.createWritable();
-      await w.write(new Uint8Array(bytes));
-      await w.close();
-    },
-    [...readFileSync(save)],
-  );
   await page.locator('input[type="file"]').setInputFiles(rom as string);
   return { name, page };
 }
@@ -174,7 +167,7 @@ function agree(probes: Probe[]) {
   return shared;
 }
 
-const browser = await chromium.launch({ channel: "chrome", headless: true, args: [MARK] });
+const browser = profiles([MARK]);
 try {
   const t0 = Date.now();
   const players = [];

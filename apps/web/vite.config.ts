@@ -1,6 +1,7 @@
-import { createReadStream, existsSync, readFileSync, statSync } from "node:fs";
+import { createReadStream, existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { join, normalize } from "node:path";
 import react from "@vitejs/plugin-react";
+import { zipSync } from "fflate";
 import { type Connect, defineConfig, type Plugin } from "vite";
 
 // The toolchain bundle (scripts/build-toolchain-bundle.sh). The site is built
@@ -38,6 +39,43 @@ function localToolchain(): Plugin {
 }
 
 /**
+ * Dev only (`vite`, never `vite build` or `vite preview`): the engine
+ * scripts/build-engine-web.sh built from your ROM (engine/build/web/, and
+ * the code it took out of the ROM, engine/build/extract/) at /@dev-engine/,
+ * so e2e scripts can skip the in-tab build with ?prebuilt (game/build.ts).
+ * It is the same engine the tab builds: same flags, same frame checksums.
+ * Also /@dev-engine/blank, an empty page for e2e scripts (e2e/player.ts).
+ */
+function devEngine(): Plugin {
+  const engine = join(import.meta.dirname, "../../engine/build");
+  const files = (dir: string, rel = ""): [string, Uint8Array][] =>
+    readdirSync(join(dir, rel), { withFileTypes: true }).flatMap((e) =>
+      e.isDirectory()
+        ? files(dir, `${rel}${e.name}/`)
+        : [[`${rel}${e.name}`, readFileSync(join(dir, rel, e.name))] as [string, Uint8Array]],
+    );
+  return {
+    name: "dev-engine",
+    apply: "serve",
+    configureServer: (server) =>
+      void server.middlewares.use("/@dev-engine/", (req, res, next) => {
+        const name = (req.url ?? "").split("?")[0]?.replace(/^\/+/, "");
+        if (name === "blank") {
+          // a page of this origin that isn't the app: e2e scripts set up its storage here (e2e/player.ts)
+          res.setHeader("Content-Type", "text/html");
+          res.end("<!doctype html><title>e2e</title>");
+        } else if (name === "extract.zip" && existsSync(join(engine, "extract"))) {
+          res.setHeader("Content-Type", "application/zip");
+          res.end(zipSync(Object.fromEntries(files(join(engine, "extract"))), { level: 0 }));
+        } else if ((name === "dqix.js" || name === "dqix.wasm") && existsSync(join(engine, "web", name))) {
+          res.setHeader("Content-Type", TYPES[name.slice(name.lastIndexOf("."))] ?? "");
+          createReadStream(join(engine, "web", name)).pipe(res);
+        } else next();
+      }),
+  };
+}
+
+/**
  * Cross-origin isolation: SharedArrayBuffer needs it, and a Visit runs one
  * Worker per console over shared memory. `require-corp`, the one Safari
  * supports (it ignores `credentialless`); everything the site loads is its
@@ -52,7 +90,7 @@ const ISOLATION = {
 // In dev, /api goes to `wrangler dev` (apps/server), on its default port unless DQIX_API says otherwise.
 const api = { "/api": { target: process.env.DQIX_API ?? "http://localhost:8787", ws: true } };
 export default defineConfig({
-  plugins: [localToolchain(), react()],
+  plugins: [localToolchain(), devEngine(), react()],
   define: { "import.meta.env.VITE_TOOLCHAIN_VERSION": JSON.stringify(VERSION) },
   worker: { format: "es" },
   server: { headers: ISOLATION, proxy: api },

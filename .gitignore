@@ -26,3 +26,5 @@ dist/
 *.log
 .DS_Store
 apps/web/e2e/*.png
+# e2e browser profiles, kept between runs (apps/web/e2e/player.ts)
+apps/web/e2e/.profiles/

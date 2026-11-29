@@ -20,8 +20,8 @@
  * Screenshots: e2e/party-a.png and e2e/party-b.png (in the Party, after the chat),
  * e2e/party-visit-a.png and e2e/party-visit-b.png (in the Visit).
  */
-import { chromium, type Page } from "playwright-core";
-import { keptSave, openPlayer, playTime, sleep } from "./player";
+import type { Page } from "playwright-core";
+import { keptSave, openPlayer, playTime, profiles, sleep } from "./player";
 
 const [rom, saveA, saveB] = process.argv.slice(2);
 if (!rom || !saveA || !saveB) throw new Error("usage: bun e2e/party.ts <rom.nds> <a.sav> <b.sav>");
@@ -81,7 +81,7 @@ async function say(page: Page, text: string) {
   await input.press("Enter");
 }
 
-const browser = await chromium.launch({ channel: "chrome", headless: true });
+const browser = profiles();
 try {
   const a = await openPlayer(browser, "A", rom, saveA);
   const b = await openPlayer(browser, "B", rom, saveB);

@@ -40,6 +40,7 @@ const BUILD = `${SUPPORTED_ROM.sha1}-${VERSION}`;
  * it, otherwise built now (reporting progress) and stored.
  */
 export async function loadGame(rom: Blob, onProgress: (p: BuildProgress) => void): Promise<GameBuild> {
+  if (import.meta.env.DEV && new URLSearchParams(location.search).has("prebuilt")) return prebuilt();
   if (!VERSION) throw new Error("No toolchain bundle. Run scripts/build-toolchain-bundle.sh.");
   const [wasm, zip] = await Promise.all([
     readFile(`builds/${BUILD}/dqix.wasm`),
@@ -57,6 +58,21 @@ export async function loadGame(rom: Blob, onProgress: (p: BuildProgress) => void
   );
   await writeFile(`builds/${BUILD}/dqix.wasm`, game.wasm); // last: its presence means the build is complete
   return game;
+}
+
+/**
+ * Dev only (e2e scripts, ?prebuilt): the engine scripts/build-engine-web.sh
+ * built natively, as the Vite dev server serves it (vite.config.ts
+ * devEngine), instead of building it in this tab.
+ */
+async function prebuilt(): Promise<GameBuild> {
+  const get = async (name: string) => {
+    const r = await fetch(`/@dev-engine/${name}`);
+    if (!r.ok) throw new Error(`No prebuilt engine (${name}): run scripts/build-engine-web.sh rom.nds`);
+    return new Uint8Array(await r.arrayBuffer());
+  };
+  const [wasm, zip] = await Promise.all([get("dqix.wasm"), get("extract.zip")]);
+  return { glueUrl: "/@dev-engine/dqix.js", wasm, extract: new Map(Object.entries(unzipSync(zip))) };
 }
 
 /** Phones and tablets: a tab gets far less memory there than on a desktop. `?lowmem` forces it (tests). */
