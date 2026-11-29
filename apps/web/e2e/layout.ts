@@ -69,9 +69,10 @@ const FIGHT = [
 
 /**
  * A touch: on a window the engine moved right (`moved`: its DS point), or at
- * a point of the 3D screen's picture as shown (`picture`: fractions of it).
+ * a point of the wide 3D picture (`wide`: its canvas units, DS pixels from
+ * its left edge; the battle panels sit at fixed ones, whatever the side).
  */
-type Tap = { moved: [x: number, y: number] } | { picture: [fx: number, fy: number] };
+type Tap = { moved: [x: number, y: number] } | { wide: [x: number, y: number] };
 /** One page: a save, scripted presses, and screenshots and taps at frames. */
 interface Run {
   save: string;
@@ -98,7 +99,7 @@ const RUNS: Run[] = [
     save: fieldSave,
     input: FIGHT,
     shots: { 3500: "battle", 3580: "battle-touched", 3800: "battle-message" },
-    taps: { 3505: { picture: [0.14, 0.74] } },
+    taps: { 3505: { wide: [48, 142] } },
   },
   // Pavo's first scene: he comes over, the camera moves, he talks
   {
@@ -154,11 +155,11 @@ async function tap(page: Page, t: Tap) {
     px = bx + (t.moved[0] + 2 * side - off) * (bw / cols);
     py = by + t.moved[1] * (bh / 192);
   } else {
-    // the wider of the two screens: the 3D picture
+    // the wider of the two screens: the 3D picture, `cols` canvas units across
     const big = (l[2] ?? 0) >= (l[8] ?? 0) ? 0 : 6;
-    const [x = 0, y = 0, w = 0, h = 0] = l.slice(big, big + 4);
-    px = x + t.picture[0] * w;
-    py = y + t.picture[1] * h;
+    const [x = 0, y = 0, w = 0, h = 0, , cols = 256] = l.slice(big, big + 6);
+    px = x + t.wide[0] * (w / cols);
+    py = y + t.wide[1] * (h / 192);
   }
   await page.mouse.move(px / dpr, py / dpr);
   await page.mouse.down();
