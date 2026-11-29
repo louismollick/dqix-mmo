@@ -45,11 +45,11 @@ const { values: opt, positionals } = parseArgs({
   options: {
     app: { type: "string", default: "http://localhost:5173/" },
     fast: { type: "boolean", default: false },
+    walk: { type: "boolean", default: false },
     delay: { type: "string" },
     native: { type: "string" },
     end: { type: "boolean", default: false },
     botlog: { type: "string" },
-    walk: { type: "boolean", default: false },
   },
 });
 const [rom, ...saves] = positionals;

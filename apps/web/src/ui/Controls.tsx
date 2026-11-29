@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { BINDINGS, type DsButton } from "../game/input";
+import "./controls.css";
 
 /**
  * The Controls panel's rows. Rows with `buttons` read their keys and
