@@ -286,7 +286,8 @@ static void own_canvas(const LayoutOpts* o, GlPresent* v) {
 void layout_canvas(const LayoutOpts* o, GlPresent* v, int ww, int wh, int second) {
     memset(v, 0, sizeof *v);
     int two = o->gl && o->two && !o->side_by_side && !o->single;
-    int wide = o->gl && o->wide && !o->side_by_side && !two && !g_scene_stack;
+    int wide = o->gl && o->wide && !o->side_by_side && !two && !(g_scene_stack && !o->own_hud);   /* (own_hud: a movie's first
+                                                                  * frames, before LAYOUT_SINGLE/STACKED, stay one screen, not both stacked) */
     int single = o->single && !wide;                              /* one screen (in widescreen the left trigger hides the small one instead) */
     int corner = o->gl && o->corner && !o->side_by_side && !wide && !two && !single;
     int own = o->gl && o->wide && o->own_hud && g_mode != LAYOUT_WORLD;   /* the browser: one screen, unless it shows pages or a movie */

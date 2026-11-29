@@ -132,7 +132,7 @@ interface Run {
   /** Text typed on the PC's keyboard at these frames (a new character's name). */
   type?: Record<number, string>;
   /** From, to, the mode it must keep all along (sampled every 4 frames): fades hold the layout. */
-  steady?: [from: number, to: number, mode: Mode][];
+  steady?: [from: number, to: number, mode: Mode | "one"][];
   /** After the last event: a check of the game's RAM. */
   after?: (page: Page) => Promise<void>;
   env?: Record<string, string>;
@@ -271,6 +271,8 @@ const RUNS: Run[] = [
     name: "new-game",
     save: null,
     input: NEW_GAME,
+    // the logos, then the opening movie's first frames (black, fading in): never both DS screens whole
+    steady: [[700, 1100, "one"]],
     shots: {
       2010: ["movie", "single"],
       3300: ["title", "pages"],
@@ -346,9 +348,10 @@ const layout = (page: Page) =>
 /**
  * What the window shows, and the rule: in "world" and "single" one DS
  * screen at most has a rect (the other is never shown whole); "pages" and
- * "stacked" show both, and only where the run expects them.
+ * "stacked" show both, and only where the run expects them. "one": any
+ * mode, but never both DS screens whole (a movie's first frames: fades).
  */
-function check(l: number[] | null, want: Mode | "classic", what: string): Mode | "classic" {
+function check(l: number[] | null, want: Mode | "classic" | "one", what: string): Mode | "classic" {
   if (!l || want === "classic") {
     if (l || want !== "classic") throw new Error(`${what}: ${l ? "Enhanced" : "Classic"}, not ${want}`);
     return want;
@@ -359,6 +362,11 @@ function check(l: number[] | null, want: Mode | "classic", what: string): Mode |
   if ((mode === "world" || mode === "single") && shown > 1)
     throw new Error(`${what}: ${mode}, but both DS screens are shown (${l.slice(0, 12).join(",")})`);
   if (mode === "pages" && !(l[22] ?? 0)) throw new Error(`${what}: pages, but no panel`);
+  if (want === "one") {
+    if (shown > 1)
+      throw new Error(`${what}: ${mode}, but both DS screens are shown (${l.slice(0, 12).join(",")})`);
+    return mode;
+  }
   if (mode !== want) throw new Error(`${what}: the window shows ${mode}, not ${want}`);
   return mode;
 }
@@ -458,7 +466,7 @@ type Event =
   | { f: number; shot: [string, Mode | "classic"] }
   | { f: number; tap: Tap }
   | { f: number; type: string }
-  | { f: number; steady: Mode };
+  | { f: number; steady: Mode | "one" };
 
 async function play(ctx: BrowserContext, size: Size, run: Run) {
   const t0 = Date.now();
