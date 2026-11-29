@@ -11,15 +11,18 @@ const BOOT = "600:A:5;800:A:5;1000:A:5;1200:A:5;1400:A:5;1600:A:5;1800:A:5;2000:
 /**
  * Opens the app in a fresh profile with this save (a file, or its bytes),
  * then gives it the ROM: the game builds (or comes from OPFS) and boots into
- * the field by itself.
+ * the field by itself. `init` runs in the page before the app (e.g. a stand-in controller).
  */
 export async function openPlayer(
   browser: Browser,
   name: string,
   rom: string,
   save: string | Uint8Array,
+  init?: () => void,
 ): Promise<Page> {
-  const page = await (await browser.newContext({ viewport: { width: 1024, height: 768 } })).newPage();
+  const context = await browser.newContext({ viewport: { width: 1024, height: 768 } });
+  if (init) await context.addInitScript(init);
+  const page = await context.newPage();
   page.on("pageerror", (e) => console.log(`${name} pageerror:`, e.message));
   await page.goto(`${APP}?DQIX_INPUT=${encodeURIComponent(BOOT)}&DQIX_RTC=1760000000`);
   await page.evaluate(

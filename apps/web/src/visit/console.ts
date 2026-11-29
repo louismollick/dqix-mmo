@@ -40,9 +40,22 @@ export type ConsoleOut =
 /**
  * Words of the control buffer (Int32Array) the page writes. `paced`: 1 to
  * keep the DS's pace (once the Visit has started); `leave`: to end the Visit,
- * the frame its Guests talk to Pavo to go home (from another PC), or -1 for this one to pick it.
+ * the frame its Guests talk to Pavo to go home (from another PC), or -1 for this one to pick it;
+ * `lx` `ly` `rx`: the controller's sticks (EngineInput.sticks).
  */
-export const CONTROL = { keys: 0, touch: 1, x: 2, y: 3, sleep: 4, paced: 5, leave: 6, words: 8 } as const;
+export const CONTROL = {
+  keys: 0,
+  touch: 1,
+  x: 2,
+  y: 3,
+  sleep: 4,
+  paced: 5,
+  leave: 6,
+  lx: 7,
+  ly: 8,
+  rx: 9,
+  words: 10,
+} as const;
 /** The screen buffer: a frame counter (u32), then 256x384 pixels, 0x00RRGGBB. */
 export const SCREEN_BYTES = 4 + 256 * 384 * 4;
 

@@ -380,10 +380,14 @@ export class VisitRunner {
     const playing =
       this.stats.readyAt !== null && this.stats.endingAt === null && !this.leaving?.[this.o.start.you];
     const touch = playing ? this.o.screens.touch : null;
-    Atomics.store(this.control, CONTROL.keys, playing ? this.keys.keys() : 0);
+    const { keys, sticks } = this.keys.read();
+    Atomics.store(this.control, CONTROL.keys, playing ? keys : 0);
     Atomics.store(this.control, CONTROL.touch, touch ? 1 : 0);
     Atomics.store(this.control, CONTROL.x, touch?.x ?? 0);
     Atomics.store(this.control, CONTROL.y, touch?.y ?? 0);
+    Atomics.store(this.control, CONTROL.lx, playing ? sticks.lx : 0);
+    Atomics.store(this.control, CONTROL.ly, playing ? sticks.ly : 0);
+    Atomics.store(this.control, CONTROL.rx, playing ? sticks.rx : 0);
     this.raf = requestAnimationFrame(() => this.draw());
   }
 }
