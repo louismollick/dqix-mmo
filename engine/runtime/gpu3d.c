@@ -1687,6 +1687,10 @@ int g_ui_shift3d, g_ui_battle3d, g_ui_hold, g_ui_area3d, g_ui_battle_left, g_ui_
 uint8_t g_ui_field[24][32];   /* 8x8 cells the 3D scene (not its windows) is drawn in */
 int g_ui_npoly;   /* polygons drawn (tests' log) */
 static int g_ui_nrect; static int g_ui_rect[32][5];   /* moved windows: x0, y0, x1, y1 where they really are, and how far */
+/* The browser's HUD (web_gl.c): every window found, where it shows (moved or
+ * not): x0, y0, x1, y1 in DS pixels of the 3D screen; and whether one of them
+ * is a dialogue box. */
+int g_ui_nwin, g_ui_win[32][4], g_ui_dialogue3d;
 int gl_ui_dump_frame(void) {             /* DQIX_UICELLS=frame[,frame...]: tests, log the windows found then */
     static char list[4000]; static int init;
     if (!init) { init = 1; const char* e = getenv("DQIX_UICELLS"); if (e) snprintf(list, sizeof list, ",%s,", e); }
@@ -1786,7 +1790,13 @@ static int ui_shift_classify(HPoly** list, u32 count, int side) {
         }
         else mv = !dialogue && w >= 40 && hh >= 12 && !(w >= 240 && hh >= 150);                      /* windows (menus, lists, the gold); not the speech bubbles, */
                                                                         /* item icons or the draggable X Menu (they belong to the field) */
+        if (g_ui_battle3d == 2) mv = 0;                                  /* (battles, the page's own HUD: the messages stay where the DS has them) */
         if (r == a) g_ui_windows3d += (w + 1) * (hh + 1) / 64;
+        if (r == a && dialogue) g_ui_dialogue3d = 1;
+        if (r == a && g_ui_nwin < 32) {
+            int s = mv && !g_ui_hold ? sh : 0, d = mv && !g_ui_hold ? dy : 0, *q = g_ui_win[g_ui_nwin++];
+            q[0] = gb[r][0] + s; q[1] = gb[r][1] + d; q[2] = gb[r][2] + s; q[3] = gb[r][3] + d;
+        }
         {                                                                /* tests: the windows found */
             if (r == a && gl_ui_dump_frame())
                 fprintf(stderr, "win3d f%llu: %d,%d - %d,%d dialogue %d move %d\n", (unsigned long long)g_frame, gb[r][0], gb[r][1], gb[r][2], gb[r][3], dialogue, mv); }
@@ -1843,6 +1853,7 @@ static void gl_frame(void) {
     int n = 0, nop = 0;
     HPoly** list = render_list; u32 count = render_n;
     if (w_render_side > 0) { list = wrender_list; count = wrender_n; }
+    g_ui_nwin = 0; g_ui_dialogue3d = 0;
     int shift_ui = w_render_side > 0 && g_ui_shift3d > 0 ? ui_shift_classify(list, count, w_render_side) : 0;
     for (u32 i = 0; i < count; i++) {
         HPoly* h = list[i];

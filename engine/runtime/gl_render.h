@@ -50,8 +50,10 @@ typedef struct {
 /* The in-game menu's layer: RGBA, rows top-down, the window's size; drawn over
  * the picture when GlPresent.overlay is set. rgba NULL: none. */
 void gl_set_overlay(const uint8_t* rgba, int w, int h);
-/* dynamic widescreen: the 3D screen's 2D windows moved right by px DS pixels (0: not); battle: only the battle messages */
+/* dynamic widescreen: the 3D screen's 2D windows moved right by px DS pixels (0: not); battle: only the battle messages (2: not even those) */
 void gl_set_ui_shift(int px, int battle);
+int gl_ui_cells(uint8_t out[24][32]);                 /* the browser's HUD: the 2D windows' 8x8 cells (2: moved by the return value); -1 none */
+int gl_ui_dialogue(void);                             /* ...a dialogue box among them */
 int gl_ui_unshift(int* x, int y);
 void gl_set_ui_hold(int on);                          /* a submenu: move nothing */
 int gl_ui_area(void);                                 /* 8x8 cells under the 2D windows that would move */                     /* a moved window's point back to where it really is (1: it was one) */

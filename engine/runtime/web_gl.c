@@ -23,6 +23,7 @@
 #include "gl_render.h"
 #include "gpu3d.h"
 #include "layout.h"
+#include <math.h>
 /* gl_render.c's texture packs and dumps need stb (frontend_sdl.c has them on the desktop) */
 #define STB_IMAGE_IMPLEMENTATION
 #define STBI_ONLY_PNG
@@ -36,6 +37,7 @@ static int g_lost;                               /* the context was lost: softwa
 static int g_enhanced;                           /* the GPU renderer draws the canvas */
 static int g_scale_max;                          /* Auto at most (0: what the GPU holds) */
 static int g_res_auto = 1;
+static int g_own_hud;                            /* the page draws its own HUD (dqix_set_hud) */
 
 static void drawable(int* w, int* h) { emscripten_webgl_get_drawing_buffer_size(g_ctx, w, h); }
 
@@ -45,7 +47,7 @@ static const LayoutOpts* lopts(void) {
     int w = 0, h = 0;
     if (g_enhanced) drawable(&w, &h);
     o = (LayoutOpts){ .gl = g_enhanced, .classic = !g_enhanced, .wide = 1, .wide_dyn = 1, .small_alpha = 0.5f,
-                      .fit_w = w, .fit_h = h, .side_min = 43 };
+                      .fit_w = w, .fit_h = h, .side_min = 43, .own_hud = g_own_hud };
     return &o;
 }
 
@@ -162,4 +164,124 @@ EMSCRIPTEN_KEEPALIVE int dqix_set_pointer(int down, float x, float y) {
 
 /* The page's Classic / Enhanced switch: 1 if Enhanced is on after it. */
 EMSCRIPTEN_KEEPALIVE int dqix_set_enhanced(int on) { return set_enhanced(on); }
+#endif
+
+/* ---------------------------------------------------------------- the page's own HUD
+ * (apps/web/src/ui/Hud.tsx) instead of the second DS screen: the page draws
+ * the minimap, the party's cards, who's here and the chat; the engine leaves
+ * out the small screen (layout.c own_hud) and tells the page what it needs. */
+#ifdef __EMSCRIPTEN__
+extern int g_hud_map;
+extern uint32_t g_hud_map_px[256 * 192];
+extern int g_ui_nwin, g_ui_win[32][4], g_ui_dialogue3d;
+extern uint64_t overlays_loaded_mask(void);
+
+/* On (1) or off: the page's HUD, and the top screen's map for it (dqix_hud_map). */
+EMSCRIPTEN_KEEPALIVE void dqix_set_hud(int on) { g_own_hud = on; g_hud_map = on; }
+
+/* The game's own mark of the Hero on the top screen's map: an 8x8 sprite,
+ * tile 0x140 in palette 4 (the party's other marks are see-through; the same
+ * in towns and fields; found by the Modern fork, mapmarks.c). Its middle, or
+ * 0 if there is none or two. */
+static int hero_mark(int* x, int* y) {
+    uint16_t pow; memcpy(&pow, &g_io[0x304], 2);
+    const uint8_t* o = g_oam + ((pow & 0x8000) ? 0 : 0x400);   /* the top screen's engine */
+    int found = -1;
+    for (int i = 0; i < 128; i++) {
+        uint16_t a0 = (uint16_t)(o[i * 8] | o[i * 8 + 1] << 8), a2 = (uint16_t)(o[i * 8 + 4] | o[i * 8 + 5] << 8);
+        if ((a0 & 0x300) == 0x200 || (a0 & 0xEC00) || a2 != 0x4140) continue;   /* hidden, see-through, not 8x8, another sprite */
+        if (found >= 0) return 0;
+        found = i;
+    }
+    if (found < 0) return 0;
+    *x = ((o[found * 8 + 2] | o[found * 8 + 3] << 8) & 0x1FF); *y = o[found * 8];
+    if (*x >= 256) *x -= 512;
+    if (*y >= 192) *y -= 256;
+    *x += 4; *y += 4;
+    return 1;
+}
+
+/* What the page's HUD needs this frame, as int32s:
+ *   [0] flags: 1 the top screen shows the field's map, 2 the top screen is
+ *       black (a cutscene, a fade), 4 a battle (its overlay is loaded),
+ *       8 a dialogue box shows, 16 a menu screen of its own (4:3); 8 and 16
+ *       only in Enhanced
+ *   [1] [2] the Hero's mark on the top screen (DS pixels; -1 none: kept a
+ *       second while it blinks)
+ *   [3] the party member choosing commands in a battle (-1 none; Enhanced)
+ *   [4] how many rects follow, then x, y, w, h each: where the game's own
+ *       windows (and the DS screens shown whole) are on the canvas, in
+ *       canvas pixels, for the HUD to keep clear of (Enhanced; none in Classic)
+ * Valid until the next frame. */
+enum { HUD_RECTS = 64 };
+static int32_t g_hud[5 + 4 * HUD_RECTS];
+static void hud_rect(float x, float y, float w, float h) {
+    if (g_hud[4] >= HUD_RECTS || w <= 0 || h <= 0) return;
+    int32_t* r = &g_hud[5 + 4 * g_hud[4]++];
+    r[0] = (int32_t)floorf(x); r[1] = (int32_t)floorf(y); r[2] = (int32_t)ceilf(w); r[3] = (int32_t)ceilf(h);
+}
+static void hud_rects(void) {
+    int w, h; drawable(&w, &h);
+    const LayoutOpts* o = lopts();
+    GlPresent v; layout_canvas(o, &v, w, h, 0);
+    int side = 0, which = gl_wide_shown(&side);
+    for (int i = 0; i < v.npiece; i++) { const float* q = v.piece[i]; hud_rect(v.ox + q[0] * v.sc, v.oy + q[1] * v.sc, q[2] * v.sc, q[3] * v.sc); }
+    const float* big = which == 0 ? v.top : v.bot, *bigx = which == 0 ? v.topx : v.botx;
+    const float* small = which == 0 ? v.bot : v.top;
+    if (which < 0 || layout_menu_page()) {                       /* no field: the screens shown are the game's */
+        for (int s = 0; s < 2; s++) { const float* r = s ? v.bot : v.top; hud_rect(v.ox + r[0] * v.sc, v.oy + r[1] * v.sc, r[2] * v.sc, r[3] * v.sc); }
+        return;
+    }
+    if (small[2] > 0) hud_rect(v.ox + small[0] * v.sc, v.oy + small[1] * v.sc, small[2] * v.sc, small[3] * v.sc);
+    float kx = big[2] / bigx[1] * v.sc, ky = big[3] / 192.0f * v.sc;
+    float bx = v.ox + (big[0] + ((float)side - bigx[0]) * big[2] / bigx[1]) * v.sc, by = v.oy + big[1] * v.sc;   /* the DS's x 0, y 0 */
+    for (int i = 0; i < g_ui_nwin; i++) {                         /* windows drawn by the 3D engine */
+        const int* q = g_ui_win[i];
+        hud_rect(bx + (float)q[0] * kx, by + (float)q[1] * ky, (float)(q[2] - q[0] + 1) * kx, (float)(q[3] - q[1] + 1) * ky);
+    }
+    static uint8_t cells[24][32];                                 /* ...and on the 2D layers: runs of 8x8 cells, joined down */
+    int sh = gl_ui_cells(cells);
+    if (sh < 0) return;
+    int prev0 = g_hud[4], prevn = 0;
+    for (int cy = 0; cy < 24; cy++) {
+        int row0 = g_hud[4];
+        for (int cx = 0; cx < 32;) {
+            int k = cells[cy][cx];
+            if (!k) { cx++; continue; }
+            int a = cx; while (cx < 32 && cells[cy][cx] == k) cx++;
+            float x = bx + (float)(a * 8 + (k == 2 ? sh : 0)) * kx, ww = (float)((cx - a) * 8) * kx;
+            int joined = 0;
+            for (int j = prev0; j < prev0 + prevn && !joined; j++) {
+                int32_t* r = &g_hud[5 + 4 * j];
+                if (r[0] == (int32_t)floorf(x) && r[2] == (int32_t)ceilf(ww)) { r[3] = (int32_t)ceilf(by + (float)(cy + 1) * 8 * ky) - r[1]; joined = 1; }
+            }
+            if (!joined) hud_rect(x, by + (float)(cy * 8) * ky, ww, 8 * ky);
+        }
+        prev0 = row0; prevn = g_hud[4] - row0;
+    }
+}
+EMSCRIPTEN_KEEPALIVE int32_t* dqix_hud(void) {
+    int32_t f = 0;
+    int blank = 1;
+    for (int i = 0; i < 256 * 192 && blank; i += 7) if (g_screen[0][i] & 0xFFFFFF) blank = 0;
+    if (layout_top_map() && !blank) f |= 1;
+    if (blank) f |= 2;
+    if (overlays_loaded_mask() & 1) f |= 4;
+    g_hud[3] = -1; g_hud[4] = 0;
+    if (g_enhanced) {
+        if (g_ui_dialogue3d || gl_ui_dialogue()) f |= 8;
+        if (layout_menu_page()) f |= 16;
+        g_hud[3] = layout_battle_active();
+        hud_rects();
+    }
+    g_hud[0] = f;
+    static int x = -1, y = -1, missed;
+    int mx, my;
+    if (hero_mark(&mx, &my)) { x = mx; y = my; missed = 0; }
+    else if (++missed > 60) x = y = -1;
+    g_hud[1] = x; g_hud[2] = y;
+    return g_hud;
+}
+/* The top screen's BG0 as RGBA, 256x192 (with dqix_set_hud on): in the field, the map. */
+EMSCRIPTEN_KEEPALIVE uint32_t* dqix_hud_map(void) { return g_hud_map_px; }
 #endif
