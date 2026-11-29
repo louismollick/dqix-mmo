@@ -58,20 +58,6 @@ so it can be hosted. Rebuild it after changing the runtime, the recompiler or
 the flags in `scripts/web-env.sh`, and restart `bun run dev`: the site then
 builds the game again.
 
-End to end, two browser profiles play against the local server (needs your
-ROM and two saves standing in the Quester's Rest; see each script's header):
-
-```sh
-cd apps/web
-bun e2e/ghosts.ts rom.nds a.sav b.sav     # each sees the other's Ghost walk, in its own look
-bun e2e/canvass.ts rom.nds a.sav b.sav    # each canvasses the other
-bun e2e/party.ts rom.nds a.sav b.sav      # A invites B, Party chat, a whisper
-```
-
-They expect `bun run dev` on the default ports; with the site elsewhere, set
-`APP=http://localhost:5180/` (and start Vite with `DQIX_API` pointing at
-`wrangler dev`).
-
 Visits (co-op in one player's world, ADR 0004) start from the Party's
 Start Visit: each member is asked, and those who join go to the Visit's own
 page (`/?visit=CODE&name=Bobbo`); only the Party's members get into its
@@ -84,13 +70,75 @@ Visit asks everyone back to the Quester's Rest 1F, then sends them home and
 saves everyone; a player's save changes only once their game is home and
 saved (one whose game doesn't get home in time is told so, and keeps the
 save from before the Visit). Each player needs a save past the point where
-Pavo opens the Rapportal. The end-to-end test runs one between 2 to 4
-browser profiles (`apps/web/e2e/visit.ts`); `party.ts` starts one from the
-Party's Start Visit and ends it:
+Pavo opens the Rapportal.
+
+`scripts/build-engine-web.sh rom.nds` builds the same engine natively with
+emsdk (into `engine/build/web/`, gitignored), for debugging the engine
+outside the browser.
+
+## Testing
+
+| Changed                                                | Run                                            | Takes   |
+| ------------------------------------------------------ | ---------------------------------------------- | ------- |
+| the engine: runtime, recompiler, Visit bot             | `engine/tests/visit/run.sh` (native, headless) | 15-40 s |
+| the site's wiring: pages, server, a Worker per console | `apps/web/e2e/*.ts` (browser profiles)         | 10-40 s |
+| anything                                               | `bun run check` (lint, types, unit tests)      |         |
+
+Test engine changes natively: the native harness runs N consoles of a Visit
+headless and uncapped on this PC (`DQIX_SESSION=local:N`, one thread per
+console, the Visit bot in each), from test saves it makes out of one base
+save. It checks that every Guest arrived, plays a scenario on every console
+from the same frame, and with `end` that End Visit saved everyone. It builds
+`engine/build/native/` first (make -j6; gitignored, it is the game's code).
 
 ```sh
-bun e2e/visit.ts rom.nds host.sav guest.sav [guest.sav ...] [--end]
+export DQIX_TEST_SAVE=base.sav                     # your save past Pavo's Rapportal; never in git
+engine/tests/visit/run.sh rom.nds 2                # 2 consoles arrive: about 17 s
+engine/tests/visit/run.sh rom.nds 4                # 4 consoles: about 24 s
+engine/tests/visit/run.sh rom.nds 2 battle         # the Host fights on a field in the Visit: about 26 s
+engine/tests/visit/run.sh rom.nds 4 battle,end     # then End Visit: everyone home and saved, about 51 s
+engine/tests/visit/run.sh rom.nds 2 walk,menu,end --twice   # twice from the same start: every fingerprint must agree
 ```
+
+Scenarios are `walk`, `menu`, `battle` and `end`, one after the other, or
+steps in `DQIX_VISIT_TEST`'s syntax (`engine/runtime/visit_test.c`, e.g.
+`"0:RIGHT:60@1;100:battle@0"`). `--twice` runs it again and compares every
+fingerprint (main RAM, every 120 frames, every console): what lockstep
+needs from every PC. `--ref hashes.txt` compares with an earlier run, and
+`--after N` keeps it running so `e2e/visit.ts --native` can compare the
+browser with it (they agree). Times are on an M4 Pro; see
+`scripts/visit-test.ts` for the rest.
+
+`scripts/make-test-save.ts` writes the test saves (the place, party size,
+Hero name and player ID, both slots sealed); keep them out of git too:
+
+```sh
+bun scripts/make-test-save.ts base.sav out.sav --place stornway-field --party 1 --player 1
+```
+
+The browser tests play against `bun run dev` (needs your ROM and saves
+standing in the Quester's Rest; see each script's header):
+
+```sh
+cd apps/web
+bun e2e/ghosts.ts rom.nds a.sav b.sav     # each sees the other's Ghost walk, in its own look
+bun e2e/canvass.ts rom.nds a.sav b.sav    # each canvasses the other
+bun e2e/party.ts rom.nds a.sav b.sav      # A invites B, Party chat, a whisper; a Visit from Start Visit
+bun e2e/visit.ts rom.nds host.sav guest.sav [guest.sav ...] [--end]   # a Visit of 2 to 4
+```
+
+Each player's browser profile is kept in `~/.cache/dqix-mmo-e2e/` (outside the repo: it holds the ROM), so the
+game is built in the tab once (`FRESH=1` starts them empty, `E2E_CORES=n`
+caps each tab's build at n compilers). `PREBUILT=1` skips that build (rebuild it with `scripts/build-engine-web.sh` after engine changes, or the e2es test old code): the
+Vite dev server (never a production build) serves the engine
+`scripts/build-engine-web.sh` made, the same engine. `BOOTSKIP=1` runs
+power-on to the title's menu unseen and unpaced (`DQIX_BOOTSKIP`). With the
+site elsewhere, set `APP=http://localhost:5180/` (and start Vite with
+`DQIX_API` pointing at `wrangler dev`).
+
+`e2e/visit.ts` with 2 players went from 84 s (fresh profiles, each tab
+building the game) to 36 s (`PREBUILT=1`, or a profile's second run), 28 s
+with `--fast`; `e2e/canvass.ts` from 32 s to 12 s with `BOOTSKIP=1`.
 
 Natively, `DQIX_SESSION=local:N DQIX_VISIT_BOT=1` runs the same bot in N
 consoles on one PC (`DQIX_BOTLOG=1` prints what it does, `DQIX_VISIT_LEAVE=frame`
@@ -98,10 +146,6 @@ ends the Visit then). For tests: `DQIX_AIR_DEAF=console,from,to` makes a
 console deaf to the others (a Guest's bridge fails), `DQIX_POKE=console,frame,address,value`
 writes RAM (e.g. a Guest's gold at `020f6d48`), `DQIX_AIRLOG=from,to` traces
 every console's radio. See `docs/spikes/visit-ending.md`.
-
-`scripts/build-engine-web.sh rom.nds` builds the same engine natively with
-emsdk (into `engine/build/web/`, gitignored), for debugging the engine
-outside the browser.
 
 ## Hosting your own server
 

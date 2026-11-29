@@ -12,8 +12,8 @@
  * Screenshots: e2e/controls-menu.png, e2e/controls-panel.png and e2e/controls-panel-phone.png
  * (and e2e/controls-fail-N.png for each failed check).
  */
-import { chromium, type Page } from "playwright-core";
-import { openPlayer, sleep } from "./player";
+import type { Page } from "playwright-core";
+import { openPlayer, profiles, sleep } from "./player";
 
 const [rom, save] = process.argv.slice(2);
 if (!rom || !save) throw new Error("usage: bun e2e/controls.ts <rom.nds> <save.sav>");
@@ -75,7 +75,7 @@ async function check(page: Page, ok: boolean, what: string) {
 /** A key tapped as a player would (about 5 frames), not in an instant. */
 const tap = (page: Page, key: string) => page.keyboard.press(key, { delay: 80 });
 
-const browser = await chromium.launch({ channel: "chrome", headless: true });
+const browser = profiles();
 try {
   const page = await openPlayer(browser, "P", rom, save, PAD);
   // In the field and free to walk, twice in a row (the opening chatter can take the Hero for a moment).

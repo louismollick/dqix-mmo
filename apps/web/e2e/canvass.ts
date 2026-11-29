@@ -8,8 +8,8 @@
  *
  *   bun e2e/canvass.ts <rom.nds> <a.sav> <b.sav>
  */
-import { chromium, type Page } from "playwright-core";
-import { openPlayer, sleep } from "./player";
+import type { Page } from "playwright-core";
+import { openPlayer, profiles, sleep } from "./player";
 
 const [rom, saveA, saveB] = process.argv.slice(2);
 if (!rom || !saveA || !saveB) throw new Error("usage: bun e2e/canvass.ts <rom.nds> <a.sav> <b.sav>");
@@ -35,7 +35,7 @@ const probe = (page: Page) =>
     };
   });
 
-const browser = await chromium.launch({ channel: "chrome", headless: true });
+const browser = profiles();
 try {
   const a = await openPlayer(browser, "A", rom, saveA);
   const b = await openPlayer(browser, "B", rom, saveB);
