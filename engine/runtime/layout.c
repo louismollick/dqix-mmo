@@ -654,7 +654,7 @@ void layout_state(const LayoutOpts* o) {
 void layout_ui(const LayoutOpts* o) {
     int side = 0; gl_wide_shown(&side);
     int on = o->gl && o->wide && o->wide_dyn && !o->wide_pop && !o->side_by_side && !(o->two && !o->single);
-    int still = on && g_gl_bars;                                  /* a scene with black sides: its windows stay over it (not moved into the black) */
+    int still = on && o->own_hud && g_gl_bars;                    /* own_hud, a scene with black sides: its windows stay over it (not moved into the black) */
     extern int g_ui_shift3d, g_ui_battle3d, g_ui_hold, g_ui_area3d, g_ui_battle_left, g_ui_battle_top;
     g_ui_shift3d = on && !still ? side : 0; g_ui_battle3d = g_hud_n > 0;                                  /* (gpu3d.c) */
     g_ui_battle_left = g_hud_right > 0 ? g_hud_right - side + 4 : 0;   /* the battle messages start right of the panels */
