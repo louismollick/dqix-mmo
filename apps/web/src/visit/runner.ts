@@ -106,6 +106,8 @@ export interface VisitStats {
   homeAt: number | null;
   /** performance.now() when it ended (onEnded), or null. */
   endedAt: number | null;
+  /** This player's console draws Enhanced (with WebGL2, from its Worker); false: software, the page draws it. */
+  enhanced: boolean;
 }
 
 export class VisitRunner {
@@ -118,6 +120,7 @@ export class VisitRunner {
     endingAt: null,
     homeAt: null,
     endedAt: null,
+    enhanced: false,
   };
   private readonly workers: Worker[] = [];
   private readonly airBuffer = new SharedArrayBuffer(AIR_BYTES);
@@ -171,7 +174,9 @@ export class VisitRunner {
    * but the console keeps reading, so a held walk would go on in the Visit.
    */
   private readonly letGo = () => {
-    for (const w of ["keys", "touch", "lx", "ly", "rx"] as const) Atomics.store(this.control, CONTROL[w], 0);
+    for (const w of ["keys", "touch", "lx", "ly", "rx", "pointer"] as const)
+      Atomics.store(this.control, CONTROL[w], 0);
+    this.o.screens.release();
   };
 
   private async launch() {
@@ -191,8 +196,7 @@ export class VisitRunner {
     }, START_LIMIT_MS);
     for (let k = 0; k < n; k++) {
       const own = k === start.you;
-      // the canvas goes to the Worker for good (only once: one Visit per page)
-      const canvas = own ? this.o.canvas.transferControlToOffscreen() : null;
+      const canvas = own ? this.offscreen() : null;
       const w = new Worker(new URL("./console-worker.ts", import.meta.url), { type: "module" });
       w.onmessage = ({ data }: MessageEvent<ConsoleOut>) => this.fromConsole(k, data);
       w.onerror = (e) => this.o.onError(`Console ${k + 1} stopped: ${e.message}`);
@@ -208,16 +212,19 @@ export class VisitRunner {
           air: this.airBuffer,
           rom,
           extract: build.extract,
-          fonts: build.fonts,
+          fonts: own ? build.fonts : new Map(), // (hidden consoles draw no text)
           save,
           env: {
             DQIX_SESSION: `web:${k}:${n}:${start.you}`,
             DQIX_RTC: String(start.rtc),
             DQIX_UTC_OFFSET: String(start.utcOffset),
             DQIX_DELAY: String(start.delay),
-            DQIX_WIDE_CULL: String(start.wideSide),
             ...(this.o.bot && { DQIX_VISIT_BOT: "1" }),
-            ...(own ? { ...displayEnv(this.o.display), ...this.o.env } : { DQIX_GL: "0", DQIX_NO3D: "1" }),
+            ...(own
+              ? { ...displayEnv(canvas ? this.o.display : "classic"), ...this.o.env }
+              : { DQIX_GL: "0", DQIX_NO3D: "1" }),
+            // last, so nothing above can change it: the room's side, the same on every PC
+            DQIX_WIDE_CULL: String(start.wideSide),
           },
           screen: own ? this.screenBuffer : null,
           control: own ? this.control.buffer : null,
@@ -230,6 +237,22 @@ export class VisitRunner {
       this.workers.push(w);
     }
     this.raf = requestAnimationFrame(() => this.draw());
+  }
+
+  /**
+   * The canvas for this player's console to draw Enhanced in, handed to its
+   * Worker for good (one Visit per page); null for Classic, or when the
+   * browser can't (no OffscreenCanvas): the console then draws in software.
+   */
+  private offscreen(): OffscreenCanvas | null {
+    const c = this.o.canvas;
+    if (this.o.display !== "enhanced" || !("transferControlToOffscreen" in c)) return null;
+    try {
+      return c.transferControlToOffscreen();
+    } catch (e) {
+      console.warn(`No OffscreenCanvas (${String(e)}): this console draws in software`);
+      return null;
+    }
   }
 
   private fromConsole(k: number, m: ConsoleOut) {
@@ -401,6 +424,7 @@ export class VisitRunner {
   private draw() {
     const frame = Atomics.load(new Uint32Array(this.screenBuffer, 0, 1), 0);
     const enhanced = Atomics.load(this.control, CONTROL.enhanced) === 1;
+    this.stats.enhanced = enhanced;
     if (enhanced) this.o.screens.clear();
     else if (frame !== this.drawn) {
       this.drawn = frame;
