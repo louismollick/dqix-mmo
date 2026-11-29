@@ -65,6 +65,11 @@ worker.onmessage = async ({ data: d }: MessageEvent<ConsoleStart>) => {
         Atomics.load(control, CONTROL.x),
         Atomics.load(control, CONTROL.y),
       );
+      m._dqix_set_sticks(
+        Atomics.load(control, CONTROL.lx),
+        Atomics.load(control, CONTROL.ly),
+        Atomics.load(control, CONTROL.rx),
+      );
     }
     if (ram && frame % RAM_EVERY === 0) ram.set(m.HEAPU8.subarray(m._dqix_ram(), m._dqix_ram() + RAM_BYTES));
     if (frame % SAVE_CHECK_EVERY === 0) checkSave(m);

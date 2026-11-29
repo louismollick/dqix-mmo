@@ -26,6 +26,7 @@ export interface DqixModule {
   _dqix_audio(): number;
   _dqix_audio_frames(): number;
   _dqix_set_touch(down: number, x: number, y: number): void;
+  _dqix_set_sticks(lx: number, ly: number, rx: number): void;
   _dqix_ram(): number;
   _dqix_canvass_card(out: number, map: number): number;
   _dqix_canvass_inject(card: number): number;
@@ -56,6 +57,8 @@ export interface EngineInput {
   /** DS buttons, bits: A B SELECT START RIGHT LEFT UP DOWN R L X Y. */
   keys: number;
   touch: { x: number; y: number } | null;
+  /** A controller's sticks, -32767..32767 (y down): the left walks, the right turns the camera. */
+  sticks: { lx: number; ly: number; rx: number };
 }
 
 export interface EngineOptions {
@@ -100,6 +103,7 @@ export async function startEngine(opts: EngineOptions): Promise<void> {
     if (!mod) return;
     mod.HEAPU16[mod._dqix_keys() >> 1] = input.keys;
     mod._dqix_set_touch(input.touch ? 1 : 0, input.touch?.x ?? 0, input.touch?.y ?? 0);
+    mod._dqix_set_sticks(input.sticks.lx, input.sticks.ly, input.sticks.rx);
   };
 
   mod = await create({

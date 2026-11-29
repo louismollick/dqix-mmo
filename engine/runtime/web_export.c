@@ -43,6 +43,17 @@ EMSCRIPTEN_KEEPALIVE void dqix_visit_leave(uint32_t at) {
 EMSCRIPTEN_KEEPALIVE int dqix_bootskip(void) { return bootskip_active(); }
 /* The mouse on the bottom screen, in its pixels (0-255, 0-191). */
 EMSCRIPTEN_KEEPALIVE void dqix_set_touch(int down, int x, int y) { g_fe_touch = down; g_fe_tx = x; g_fe_ty = y; }
+/* A controller's sticks (-32767..32767, y down), like frontend_sdl.c's
+ * pad_bits: the left one walks in any direction while the Hero is free to
+ * walk and is the D-pad everywhere else (input.c); the right one turns the
+ * camera. Exported by EMSCRIPTEN_KEEPALIVE alone (not in web-env.sh's list). */
+EMSCRIPTEN_KEEPALIVE void dqix_set_sticks(int lx, int ly, int rx) {
+    uint16_t s = 0;
+    if (lx > 16000) s |= 1 << 4; if (lx < -16000) s |= 1 << 5;
+    if (ly < -16000) s |= 1 << 6; if (ly > 16000) s |= 1 << 7;
+    g_fe_stick_x = lx; g_fe_stick_y = ly; g_fe_stick_keys = s; g_fe_rstick_x = rx;
+    g_analog_walk = 1;                                       /* the browser always walks in any direction */
+}
 
 /* The game runs on the page's main thread (JSPI), so once per frame it
  * suspends here and lets the browser draw and handle input (Module.webFrame:

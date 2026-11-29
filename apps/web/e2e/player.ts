@@ -78,15 +78,19 @@ export async function prepare(page: Page, save: string | Uint8Array, app = APP) 
 /**
  * Opens the app in this player's profile with this save (a file, or its
  * bytes), then gives it the ROM: the game builds (or comes from OPFS) and
- * boots into the field by itself.
+ * boots into the field by itself. `init` runs in the page before the app
+ * (e.g. a stand-in controller).
  */
 export async function openPlayer(
   browser: Profiles,
   name: string,
   rom: string,
   save: string | Uint8Array,
+  init?: () => void,
 ): Promise<Page> {
-  const page = (await browser.context(name)).pages()[0] as Page;
+  const context = await browser.context(name);
+  if (init) await context.addInitScript(init);
+  const page = context.pages()[0] as Page;
   page.on("pageerror", (e) => console.log(`${name} pageerror:`, e.message));
   await prepare(page, save);
   const q = new URLSearchParams({ DQIX_INPUT: BOOT, DQIX_RTC: "1760000000", ...DEV_PARAMS });
