@@ -510,11 +510,10 @@ void layout_ui(const LayoutOpts* o) {
     int side = 0; gl_wide_shown(&side);
     int on = o->gl && o->wide && o->wide_dyn && !o->wide_pop && !o->side_by_side && !(o->two && !o->single);
     extern int g_ui_shift3d, g_ui_battle3d, g_ui_hold, g_ui_area3d, g_ui_battle_left, g_ui_battle_top;
-    int battle = g_hud_n > 0 ? (o->own_hud ? 2 : 1) : 0;                                                 /* (2: the messages stay, own_hud) */
-    g_ui_shift3d = on ? side : 0; g_ui_battle3d = battle;                                                  /* (gpu3d.c) */
+    g_ui_shift3d = on ? side : 0; g_ui_battle3d = g_hud_n > 0;                                            /* (gpu3d.c) */
     g_ui_battle_left = g_hud_right > 0 ? g_hud_right - side + 4 : 0;   /* the battle messages start right of the panels */
     g_ui_battle_top = g_hud_n > 0 ? g_hud_top : 0;
-    gl_set_ui_shift(on ? side : 0, battle);                                                               /* (2D ones) */
+    gl_set_ui_shift(on ? side : 0, g_hud_n > 0);                                                          /* (2D ones) */
     /* a menu screen of its own (Stella's, Equipment: its own background over the whole picture):
      * the DS's picture as it is, 4:3 at the right, nothing moved; back once it's the field again.
      * Windows over the field (the menu, its lists) keep moving right instead. */
@@ -528,7 +527,8 @@ void layout_ui(const LayoutOpts* o) {
     if (!on) g_ui_plain = 0;
     else if (!g_ui_plain && over >= 2) g_ui_plain = 1;
     else if (g_ui_plain && (under >= 6 || (under >= 1 && g_ui_scene >= 24 * 32 * 3 / 4))) g_ui_plain = 0;   /* (the field back: at once) */
-    g_ui_hold = g_ui_plain; gl_set_ui_hold(g_ui_plain);
+    int hold = g_ui_plain || (o->own_hud && g_hud_n > 0);           /* (own_hud: the battle messages stay where the DS has them) */
+    g_ui_hold = hold; gl_set_ui_hold(hold);
     {   static int lg = -1; if (lg < 0) lg = getenv("DQIX_UILOG") != NULL;     /* tests: what the menu-screen test sees */
         extern int g_ui_npoly;
         if (lg && on) fprintf(stderr, "ui f%llu scene %d win3d %d area3d %d area2d %d battle %d plain %d n %d bg2d %d\n", (unsigned long long)g_frame,

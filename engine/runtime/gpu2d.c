@@ -479,12 +479,6 @@ static uint32_t color_composite(uint32_t v1, uint32_t v2, uint16_t bldcnt, int f
 
 /* GL mode outputs (engine A): see gl_render.c */
 int g_comp_gl;
-/* The browser's own HUD (web_gl.c, dqix_hud_map): with g_hud_map set, the
- * top screen's BG0 each frame as RGBA (0 where it has no pixel). In the
- * field that is the game's map without its parchment backdrop (BG1) and
- * without its sprites (the party bar, the marks). */
-int g_hud_map;
-uint32_t g_hud_map_px[256 * 192];
 /* HD text (text_hd.h) */
 uint32_t g_tx_notext[2][256 * 192];
 
@@ -684,15 +678,7 @@ static void compose_line(Engine* e, int eng, int y, uint32_t disp, uint32_t* lin
         else render_affine_bg(e, eng, bg, kind, &bgl[bg]);
         if (mos) { bg_mosaic_x(&bgl[bg], R16(e, 0x4C) & 15); bgl[bg].tagged = 0; }
     }
-    if (g_hud_map && dst && eng == ((g_io[0x305] & 0x80) ? 0 : 1)) {   /* the page's minimap: the top screen's BG0 alone */
-        uint32_t* m = &g_hud_map_px[y * 256];
-        for (int x = 0; x < 256; x++) {
-            uint32_t c = bg_on[0] && !bg_3d ? bgl[0].col[x] : 0;
-            if (!(c & PX_OPAQUE)) { m[x] = 0; continue; }
-            uint32_t r = c & 31, g = (c >> 5) & 31, b = (c >> 10) & 31;
-            m[x] = 0xFF000000u | (b << 19 | b << 14) & 0xFF0000u | (g << 11 | g << 6) & 0xFF00u | (r << 3 | r >> 2);
-        }
-    }
+    { extern int g_hud_map; void hud_map_line(int, int, const uint32_t*); if (g_hud_map && dst) hud_map_line(eng, y, bg_on[0] && !bg_3d ? bgl[0].col : NULL); }   /* (the browser's minimap, hud_map.c) */
     int obj_on = (disp >> 12) & 1;
     if (obj_on) { render_objs(e, eng, y, &objl); obj_mosaic_x(&objl, (R16(e, 0x4C) >> 8) & 15); if ((R16(e, 0x4C) >> 8) & 15) objl.tagged = 0; }
     { static int lg = -1; if (lg < 0) lg = getenv("DQIX_MOSAICLOG") != NULL;
