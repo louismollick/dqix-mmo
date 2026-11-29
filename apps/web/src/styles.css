@@ -266,7 +266,7 @@ button.kick {
   position: absolute;
   left: 8px;
   bottom: 8px;
-  width: min(340px, calc(100% - 16px));
+  width: min(340px, calc(100% - 96px)); /* (clear of the switch, bottom right) */
   background: var(--panel);
   font-size: 12px;
 }

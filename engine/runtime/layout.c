@@ -442,10 +442,10 @@ static void hud_update(const LayoutOpts* o, int a_on_top) {
         else if (sep[y] && !cut[y]) end = y;                       /* (no frame line: down to the panel's end) */
     }
     g_hud_sub[1] = g_hud_cmd[3]; g_hud_sub[2] = 256; g_hud_sub[3] = end < 0 ? 192 : end > 192 ? 192 : end;
-    g_hud_sub[0] = sx0 - 2;                                        /* (from its dark inside, less its frame: not the panel beside it) */
-    for (int x = sx0 - 4 < 0 ? 0 : sx0 - 4, found = 0; x < 250 && !found; x++) {
-        int d = 0; for (int yy = g_hud_sub[1]; yy < g_hud_sub[3]; yy++) d += DARK(px[yy * 256 + x]);
-        if (d >= 8) { g_hud_sub[0] = x - 3; found = 1; }
+    g_hud_sub[0] = sx0 - 2;                                        /* (from its white left frame line: not the panel beside it) */
+    for (int x = sx0 - 4 < 0 ? 0 : sx0 - 4, found = 0, rows = g_hud_sub[3] - g_hud_sub[1]; x < 250 && !found; x++) {
+        int w = 0; for (int yy = g_hud_sub[1]; yy < g_hud_sub[3]; yy++) w += (px[yy * 256 + x] & 0xFFFFFF) == c_frame;
+        if (w * 10 >= rows * 7) { g_hud_sub[0] = x - 1; found = 1; }
     }
     #undef DARK
 }
