@@ -275,19 +275,28 @@ async function classicCrc(out: string) {
 
 if (opt["classic-crc"]) {
   await classicCrc(opt["classic-crc"]);
+} else if (opt.only.includes(",")) {
+  // One process per size: a second browser started from the same process after a game
+  // session has twice never come up (Bun + Playwright), and this sidesteps it.
+  const rest = process.argv.slice(2).filter((a, i, all) => a !== "--only" && all[i - 1] !== "--only");
+  for (const size of opt.only.split(",")) {
+    const run = Bun.spawnSync(["bun", import.meta.path, ...rest, "--only", size], {
+      stdio: ["inherit", "inherit", "inherit"],
+    });
+    if (run.exitCode) process.exit(run.exitCode);
+  }
 } else {
-  for (const size of opt.only.split(",") as Size[]) {
-    if (!(size in SIZES)) throw new Error(`unknown size ${size}`);
-    console.log(`${BROWSER} ${size}`);
-    const ctx = await open(size);
-    try {
-      for (const run of RUNS) {
-        const page = await play(ctx, size, run);
-        if (size === "720p" && run === RUNS[0]) await switches(page);
-        await page.close();
-      }
-    } finally {
-      await ctx.close();
+  const size = opt.only as Size;
+  if (!(size in SIZES)) throw new Error(`unknown size ${size}`);
+  console.log(`${BROWSER} ${size}`);
+  const ctx = await open(size);
+  try {
+    for (const run of RUNS) {
+      const page = await play(ctx, size, run);
+      if (size === "720p" && run === RUNS[0]) await switches(page);
+      await page.close();
     }
+  } finally {
+    await ctx.close();
   }
 }
