@@ -16,7 +16,7 @@
  *   bun e2e/layout.ts <rom.nds> <qr.sav> <field.sav> <pavo.sav> [options]
  *
  *   --browser B       chrome (default) or webkit
- *   --only SIZES      some of: 1080p,720p,phone (default: all)
+ *   --only SIZES      some of: 1080p,720p,phone,phone-portrait (default: all)
  *   --classic-crc F   instead: the QR run in Classic, every frame's screen
  *                     checksum (DQIX_CRC) to F, to compare with a native
  *                     software build's (engine/docs/TECHNICAL.md)
@@ -34,7 +34,7 @@ const { values: opt, positionals } = parseArgs({
   allowPositionals: true,
   options: {
     browser: { type: "string", default: "chrome" },
-    only: { type: "string", default: "1080p,720p,phone" },
+    only: { type: "string", default: "1080p,720p,phone,phone-portrait" },
     "classic-crc": { type: "string" },
   },
 });
@@ -43,16 +43,14 @@ if (!rom || !qrSave || !fieldSave || !pavoSave)
   throw new Error("usage: bun e2e/layout.ts <rom.nds> <qr.sav> <field.sav> <pavo.sav> [options]");
 const BROWSER = opt.browser === "webkit" ? "webkit" : "chrome";
 
+const IPHONE =
+  "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1";
 const SIZES = {
   "1080p": { viewport: { width: 1920, height: 1080 }, deviceScaleFactor: 1 },
   "720p": { viewport: { width: 1280, height: 720 }, deviceScaleFactor: 1 },
-  // an iPhone in landscape: the page takes it for a phone (display.ts SMALL_DEVICE: Auto at most 4x)
-  phone: {
-    viewport: { width: 844, height: 390 },
-    deviceScaleFactor: 3,
-    userAgent:
-      "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1",
-  },
+  // an iPhone: the page takes it for a phone (display.ts SMALL_DEVICE: Auto at most 4x)
+  phone: { viewport: { width: 844, height: 390 }, deviceScaleFactor: 3, userAgent: IPHONE },
+  "phone-portrait": { viewport: { width: 390, height: 844 }, deviceScaleFactor: 3, userAgent: IPHONE },
 } as const;
 type Size = keyof typeof SIZES;
 
@@ -109,9 +107,9 @@ const RUNS: Run[] = [
   },
 ];
 
-/** A profile per browser and size, kept between runs (the game is built once per profile). */
+/** A profile per browser, desktop or phone, kept between runs (the game is built once per profile). */
 async function open(size: Size): Promise<BrowserContext> {
-  const dir = join(tmpdir(), `dqix-layout-${BROWSER}-${size}`);
+  const dir = join(tmpdir(), `dqix-layout-${BROWSER}-${size.startsWith("phone") ? "phone" : "desktop"}`);
   const s = SIZES[size];
   if (BROWSER === "webkit") return webkit.launchPersistentContext(dir, { headless: true, ...s });
   return chromium.launchPersistentContext(dir, { channel: "chrome", headless: true, ...s });
