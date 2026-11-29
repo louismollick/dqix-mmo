@@ -152,8 +152,8 @@ int layout_top_map(void) {
  *   a cutscene (overlay 1): the screen with the scene, the other hidden   -> LAYOUT_WORLD
  *   a menu screen of its own (g_ui_plain: Equip), or anything else on the
  *   other screen (an item's card, Attributes, the name's keyboard)       -> LAYOUT_PAGES
- *   no 3D: both screens with something                                    -> LAYOUT_PAGES
- *          one of them (a 2D story screen)                                -> LAYOUT_SINGLE
+ *   no 3D, or a menu screen of its own: both screens with something      -> LAYOUT_PAGES
+ *          one of them (a 2D story screen; the other black)               -> LAYOUT_SINGLE
  *   a movie: on both screens -> LAYOUT_STACKED, on one -> LAYOUT_SINGLE
  * A fade (master brightness) or black on both screens decides nothing: the
  * layout before it stays (upstream shows the DS's picture 4:3 then). A new
@@ -189,7 +189,11 @@ static int mode_candidate(int a_on_top, int* scr) {
     if (which >= 0) {
         int other = 1 - which;
         if (ov & 1) return LAYOUT_WORLD;                          /* a battle: its commands are pieces */
-        if (g_ui_plain) return LAYOUT_PAGES;                      /* a menu screen of its own */
+        if (g_ui_plain) {                                         /* a menu screen of its own (alone if the other is black) */
+            if (lit[other] >= 1) return LAYOUT_PAGES;
+            *scr = which;
+            return LAYOUT_SINGLE;
+        }
         if (ov & 2) return LAYOUT_WORLD;                          /* a cutscene: the other screen hidden */
         if (lit[other] < 1 || (other == 0 && layout_top_map())) return LAYOUT_WORLD;
         return LAYOUT_PAGES;
@@ -219,9 +223,9 @@ static void mode_update(const LayoutOpts* o, int a_on_top) {
      * without the game's windows if it can (the field before its menu opened) */
     int side = 0, which = gl_wide_shown(&side);
     static unsigned n; static int bare;                           /* (held without windows since the last pages) */
-    extern int g_ui_windows3d;
+    extern int g_ui_windows3d, g_ui_scene;
     if (g_mode != LAYOUT_WORLD) bare = 0;
-    else if (c == LAYOUT_WORLD && which >= 0 && n++ % 10 == 0) {
+    else if (c == LAYOUT_WORLD && which >= 0 && g_ui_scene >= 24 * 32 / 2 && n++ % 10 == 0) {   /* (a scene: not a page drawn in 3D) */
         int clear = g_ui_windows3d == 0 && gl_ui_area() == 0;
         if (clear || !bare) { gl_hold(); g_held_which = which; g_held_side = side; bare = clear; }
     }
@@ -650,12 +654,13 @@ void layout_state(const LayoutOpts* o) {
 void layout_ui(const LayoutOpts* o) {
     int side = 0; gl_wide_shown(&side);
     int on = o->gl && o->wide && o->wide_dyn && !o->wide_pop && !o->side_by_side && !(o->two && !o->single);
+    int still = on && g_gl_bars;                                  /* a scene with black sides: its windows stay over it (not moved into the black) */
     extern int g_ui_shift3d, g_ui_battle3d, g_ui_hold, g_ui_area3d, g_ui_battle_left, g_ui_battle_top;
     int battle = g_hud_n > 0 ? (o->own_hud ? 2 : 1) : 0;                                                 /* (2: the messages stay, own_hud) */
-    g_ui_shift3d = on ? side : 0; g_ui_battle3d = battle;                                                  /* (gpu3d.c) */
+    g_ui_shift3d = on && !still ? side : 0; g_ui_battle3d = battle;                                        /* (gpu3d.c) */
     g_ui_battle_left = g_hud_right > 0 ? g_hud_right - side + 4 : 0;   /* the battle messages start right of the panels */
     g_ui_battle_top = g_hud_n > 0 ? g_hud_top : 0;
-    gl_set_ui_shift(on ? side : 0, battle);                                                               /* (2D ones) */
+    gl_set_ui_shift(on && !still ? side : 0, battle);                                                     /* (2D ones) */
     /* a menu screen of its own (Stella's, Equipment: its own background over the whole picture):
      * the DS's picture as it is, 4:3 at the right, nothing moved; back once it's the field again.
      * Windows over the field (the menu, its lists) keep moving right instead. */

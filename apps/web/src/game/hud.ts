@@ -24,6 +24,8 @@ export interface EngineHud {
   story: boolean;
   /** A new character's name's keyboard shows: typed letters go to it (dqix_type). */
   nameKeys: boolean;
+  /** Enhanced only: a scene of the story (black sides; the starry sky's narration). */
+  scene: boolean;
   /** The game's mark of the Hero on the top screen's map (DS pixels), or null. */
   heroMark: { x: number; y: number } | null;
   /** The party member choosing commands in a battle (0-3), or -1. Enhanced only. */
@@ -32,7 +34,16 @@ export interface EngineHud {
   windows: Rect[];
 }
 
-const FLAG = { map: 1, topBlank: 2, battle: 4, dialogue: 8, menuPage: 16, story: 32, nameKeys: 64 } as const;
+const FLAG = {
+  map: 1,
+  topBlank: 2,
+  battle: 4,
+  dialogue: 8,
+  menuPage: 16,
+  story: 32,
+  nameKeys: 64,
+  scene: 128,
+} as const;
 
 /** Reads dqix_hud (valid this frame only). */
 export function readEngineHud(m: DqixModule): EngineHud {
@@ -53,6 +64,7 @@ export function readEngineHud(m: DqixModule): EngineHud {
     menuPage: !!(f & FLAG.menuPage),
     story: !!(f & FLAG.story),
     nameKeys: !!(f & FLAG.nameKeys),
+    scene: !!(f & FLAG.scene),
     heroMark: hx < 0 ? null : { x: hx, y: i32(2) },
     active: i32(3),
     windows,
@@ -141,7 +153,7 @@ export interface HudShown {
  */
 export function hudShown(e: EngineHud, inGame: boolean): HudShown {
   if (!inGame) return { party: true, minimap: false, who: false, chat: true };
-  if (e.menuPage || e.story || (e.topBlank && !e.battle))
+  if (e.menuPage || e.story || e.scene || (e.topBlank && !e.battle))
     return { party: false, minimap: false, who: false, chat: false };
   const talking = e.dialogue && !e.battle;
   return { party: !talking, minimap: e.map && !e.battle, who: !talking && !e.battle, chat: !talking };
@@ -155,11 +167,13 @@ export function hudShown(e: EngineHud, inGame: boolean): HudShown {
  * @param top the top screen, 256x192, 0x00RRGGBB
  */
 export function placePlate(top: Uint32Array): { x: number; w: number } | null {
-  const GOLD = 0xd39230;
-  let x = 254;
-  while (x > 0 && ((top[256 + x] ?? 0) & 0xffffff) === GOLD) x--;
-  const w = 255 - x;
-  return w >= 24 && w < 200 ? { x: x - 1, w: w + 1 } : null;
+  const gold = (x: number) => ((top[256 + x] ?? 0) & 0xffffff) === 0xd39230;
+  let right = 255;
+  while (right > 240 && !gold(right)) right--; // (its dark rim first)
+  let x = right;
+  while (x > 0 && gold(x)) x--;
+  const w = 256 - x;
+  return right - x >= 24 && w < 200 ? { x, w } : null;
 }
 /** The plate's height (rows 0-15). */
 export const PLATE_H = 16;

@@ -32,9 +32,19 @@ the local server; never deployed yet):
   from the game; in battles the one choosing commands outlined, the game's
   command window docked bottom centre) and our Party's other players top
   left; a minimap (the game's own map round the Hero, a dot for everyone on
-  your Map; N hides it) and who's here top right; chat bottom left. It makes
-  way while someone talks, in cutscenes and on the game's menu screens, and
-  never covers one of the game's windows. Classic has it too.
+  your Map; N hides it) and who's here top right, under the game's own place
+  name plate; chat bottom left. It makes way while someone talks, in
+  cutscenes and on the game's menu screens, and never covers one of the
+  game's windows. Classic has it too.
+- One screen, like a desktop game: the second DS screen is never shown
+  whole. Two-page menus (Equip, Attributes, records, an item's list and its
+  card, the quest list, treasure maps, the canvass map pick, the story so
+  far, character creation) show both pages side by side in one panel over
+  the dimmed world, with a title bar (Esc closes); the mouse touches the
+  right page. Cutscenes fill the window with the scene; a movie or a 2D
+  story screen shows its own screen alone (both stacked if it spans both);
+  fades keep the layout before them. A new character's name is typed on the
+  keyboard.
 - Ghosts: other players on your Map walk in your game with a nameplate; the
   3 nearest wear their own look.
 - Map chat, Party chat, whispers, Hero cards, Parties of up to 4.
@@ -51,10 +61,14 @@ Known limits:
 - End Visit waits for every player to walk back to the Quester's Rest 1F; one
   who never does holds the others.
 - No Ghosts during a Visit; joining a Visit already running means starting a new one.
-- Menu pages of their own (Equip, records) are 4:3, and the top screen's
-  pages (an item's card) show small in the top left. A Visit still shows the
-  second DS screen small in a corner (the HUD is the Home World's). Phones:
-  Enhanced's 3D is capped at 4x, not yet tried on a device.
+- A Visit still shows the second DS screen small in a corner (the HUD is
+  the Home World's). Phones: Enhanced's 3D is capped at 4x, not yet tried on
+  a device.
+- Character creation's choices are the game's own pages in the panel (only
+  the name is typed). No Battle tab in chat yet (battle messages are 3D text).
+- Not yet checked against the one-screen rule (not reached in tests): shops,
+  the church, the bank, Alltrades Abbey's vocation change, grottoes, a level
+  up, a party wipe-out, DQVC's list, the ending, a movie over both screens.
 
 ## Developing
 
@@ -147,11 +161,16 @@ bun e2e/visit.ts rom.nds host.sav guest.sav [guest.sav ...] [--end]   # a Visit 
 bun e2e/layout.ts rom.nds qr.sav field.sav pavo.sav [--browser webkit] # every screen in Enhanced, desktop and phone sizes
 ```
 
-`e2e/layout.ts` saves screenshots (field, X menu, Equip, dialogue, battle,
-a cutscene) at 1920x1080, 1280x720 and an iPhone's sizes into
-`e2e/layout-*.png` (gitignored), and at 1280x720 checks the Classic switch
-and a lost WebGL context; `--classic-crc` writes every frame's checksum in
-Classic, to compare with a native software build (`DQIX_CRC`).
+`e2e/layout.ts` saves a screenshot of every kind of screen (field, menus,
+two-page menus, dialogue, battle, cutscenes, the inn's night, a new game
+from the opening movie to the Observatory, its name typed) at 1920x1080 and
+an iPhone's size into `e2e/layout-*.png` (gitignored), and checks for each
+what the window shows (the engine's layout mode: the second DS screen only
+in a two-page panel or a movie over both); at 1280x720 it checks the
+Classic switch and a lost WebGL context. The game runs unpaced and stops at
+each frame a screenshot needs (`?fast`, dev only). `--runs equip,items`
+runs some; `--classic-crc` writes every frame's checksum in Classic, to
+compare with a native software build (`DQIX_CRC`).
 
 Each player's browser profile is kept in `~/.cache/dqix-mmo-e2e/` (outside the repo: it holds the ROM), so the
 game is built in the tab once (`FRESH=1` starts them empty, `E2E_CORES=n`

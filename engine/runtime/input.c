@@ -7,6 +7,8 @@
  *   `what` is buttons and/or a touch joined by '+':
  *   A B SELECT START RIGHT LEFT UP DOWN R L X Y touch=X,Y (bottom-screen pixels)
  *   e.g. "1800:START:6;2000:touch=128,175:6;2200:A+touch=20,30:6".
+ *   frame:what:frames@every*count presses it count times, every that many
+ *   frames (e.g. "5520:A:6@40*450": A through a long story).
  * The recording uses the same syntax. */
 #include <stdio.h>
 #include <stdlib.h>
@@ -118,8 +120,8 @@ static void parse_script(const char* text) {
     for (char* tok = strtok(buf, ";\r\n"); tok; tok = strtok(NULL, ";\r\n")) {
         Press p = { 0 };
         char what[160] = { 0 };
-        unsigned long long fr; unsigned len = 6;
-        if (sscanf(tok, "%llu:%159[^:]:%u", &fr, what, &len) < 2) continue;
+        unsigned long long fr; unsigned len = 6, every = 0, count = 1;
+        if (sscanf(tok, "%llu:%159[^:]:%u@%u*%u", &fr, what, &len, &every, &count) < 2) continue;
         p.frame = fr; p.len = len;
         for (char* k = what; *k;) {
             char* plus = strchr(k, '+');
@@ -128,7 +130,7 @@ static void parse_script(const char* text) {
             else p.keys |= key_bit(k, n);
             k += n + (plus ? 1 : 0);
         }
-        push(&g_script, &g_nscript, &g_cap, p);
+        for (unsigned i = 0; i < count && i < 100000; i++, p.frame += every) push(&g_script, &g_nscript, &g_cap, p);
     }
     free(buf);
 }

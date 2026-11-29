@@ -56,22 +56,25 @@ export function profiles(args: string[] = []) {
 export type Profiles = ReturnType<typeof profiles>;
 
 /**
- * Before the app opens: this save in the profile's storage, and no stored
- * ROM, so the app waits for the one the script gives it (the game it built
- * from it on an earlier run stays). On a blank page of the app's origin
- * (the dev server's, vite.config.ts), so the app doesn't start first.
+ * Before the app opens: this save in the profile's storage (null: none, a
+ * new game), and no stored ROM, so the app waits for the one the script
+ * gives it (the game it built from it on an earlier run stays). On a blank
+ * page of the app's origin (the dev server's, vite.config.ts), so the app
+ * doesn't start first.
  */
-export async function prepare(page: Page, save: string | Uint8Array, app = APP) {
+export async function prepare(page: Page, save: string | Uint8Array | null, app = APP) {
   await page.goto(new URL("@dev-engine/blank", app).href);
   await page.evaluate(
     async (bytes) => {
       const root = await navigator.storage.getDirectory();
       await root.removeEntry("rom.nds").catch(() => {});
+      await root.removeEntry("dqix.sav").catch(() => {});
+      if (!bytes) return;
       const w = await (await root.getFileHandle("dqix.sav", { create: true })).createWritable();
       await w.write(new Uint8Array(bytes));
       await w.close();
     },
-    [...(typeof save === "string" ? readFileSync(save) : save)],
+    save === null ? null : [...(typeof save === "string" ? readFileSync(save) : save)],
   );
 }
 

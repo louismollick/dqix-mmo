@@ -61,6 +61,7 @@ const field: EngineHud = {
   menuPage: false,
   story: false,
   nameKeys: false,
+  scene: false,
   heroMark: { x: 120, y: 90 },
   active: -1,
   windows: [],
@@ -75,6 +76,7 @@ test("what the HUD shows when", () => {
   expect(hudShown({ ...field, map: false, topBlank: true }, true)).toEqual(none); // cutscene
   expect(hudShown({ ...field, menuPage: true }, true)).toEqual(none);
   expect(hudShown({ ...field, story: true }, true)).toEqual(none); // a movie
+  expect(hudShown({ ...field, scene: true }, true)).toEqual(none); // the starry sky's narration
   expect(hudShown({ ...field, map: false }, true)).toEqual({ ...all, minimap: false }); // an item's card
   // battles: no map; the battle's own message box isn't someone talking
   expect(hudShown({ ...field, map: false, battle: true, dialogue: true }, true)).toEqual({
@@ -87,8 +89,8 @@ test("what the HUD shows when", () => {
 test("the place name's plate", () => {
   const top = new Uint32Array(256 * 192);
   expect(placePlate(top)).toBeNull();
-  for (let x = 197; x < 255; x++) top[256 + x] = 0xd39230;
-  expect(placePlate(top)).toEqual({ x: 195, w: 60 });
+  for (let x = 197; x < 253; x++) top[256 + x] = 0xd39230; // (its rim at 253-255)
+  expect(placePlate(top)).toEqual({ x: 196, w: 60 });
 });
 
 test("overlaps", () => {

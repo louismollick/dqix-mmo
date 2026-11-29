@@ -243,7 +243,9 @@ static int hero_mark(int* x, int* y) {
  *       8 a dialogue box shows, 16 two pages (a menu screen of its own,
  *       LAYOUT_PAGES), 32 a movie or a 2D story screen (LAYOUT_SINGLE or
  *       STACKED); 8, 16 and 32 only in Enhanced; 64 a new character's
- *       name's keyboard shows (dqix_type types on it)
+ *       name's keyboard shows (dqix_type types on it), 128 a scene of the
+ *       story (black sides, or the 3D on the top screen outside a battle:
+ *       the starry sky's narration; Enhanced)
  *   [1] [2] the Hero's mark on the top screen (DS pixels; -1 none: kept a
  *       second while it blinks)
  *   [3] the party member choosing commands in a battle (-1 none; Enhanced)
@@ -314,6 +316,8 @@ EMSCRIPTEN_KEEPALIVE int32_t* dqix_hud(void) {
         int mode = layout_mode(NULL, NULL, NULL);
         if (mode == LAYOUT_PAGES) f |= 16;
         if (mode == LAYOUT_SINGLE || mode == LAYOUT_STACKED) f |= 32;
+        int side = 0;
+        if (mode == LAYOUT_WORLD && (g_gl_bars || (gl_wide_shown(&side) == 0 && !(overlays_loaded_mask() & 1)))) f |= 128;
         g_hud[3] = layout_battle_active();
         hud_rects();
     }
