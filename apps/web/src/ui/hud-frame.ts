@@ -105,7 +105,7 @@ export class HudFrame {
   ) {
     const e = readEngineHud(f.module);
     const shown = hudShown(e, inGame);
-    if (f.frame % 10 === 0 || e.active !== this.current.active) this.readParty(f, e);
+    if (f.frame % 10 === 0 || e.active !== this.current.active) this.readParty(f, e, inGame);
     const mapShown = shown.minimap && this.minimapOn && !!e.heroMark;
     if (mapShown) this.drawMinimap(f, e, hero, dots);
     this.place({ ...shown, minimap: mapShown }, e.windows, classicTop);
@@ -115,8 +115,8 @@ export class HudFrame {
     removeEventListener("keydown", this.onKey);
   }
 
-  private readParty(f: FrameContext, e: EngineHud) {
-    const members = readParty(ram(f.module));
+  private readParty(f: FrameContext, e: EngineHud, inGame: boolean) {
+    const members = inGame ? readParty(ram(f.module)) : []; // no game loaded (title screen): no party
     const next = { members, active: e.battle ? e.active : -1 };
     if (JSON.stringify(next) === JSON.stringify(this.current)) return;
     this.current = next;
@@ -125,7 +125,8 @@ export class HudFrame {
 
   /**
    * Each part shown or not; never over the game's windows unless it is being
-   * typed in (the chat). The Classic/Enhanced switch may sit on Classic's
+   * typed in (the chat) or holds a question for the player (an invite, a
+   * Visit to join: data-urgent), which must never go unseen. The Classic/Enhanced switch may sit on Classic's
    * small top screen: it is the way back.
    */
   private place(shown: HudShown, windows: readonly Rect[], classicTop: Rect | null) {
@@ -134,10 +135,11 @@ export class HudFrame {
       if (!el) continue;
       const r = el.getBoundingClientRect();
       const box = { x: r.x * dpr, y: r.y * dpr, w: r.width * dpr, h: r.height * dpr };
-      const typing =
-        document.activeElement instanceof HTMLInputElement && el.contains(document.activeElement);
+      const keep =
+        (document.activeElement instanceof HTMLInputElement && el.contains(document.activeElement)) ||
+        !!el.querySelector("[data-urgent]");
       const clear = part === "display" || !classicTop ? windows : [...windows, classicTop];
-      const off = !typing && ((part !== "display" && !shown[part]) || overlaps(box, clear));
+      const off = !keep && ((part !== "display" && !shown[part]) || overlaps(box, clear));
       el.classList.toggle("off", off);
     }
   }

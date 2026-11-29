@@ -100,7 +100,7 @@ export function Social({
               ))}
             {/* Going into a Visit leaves this game: what wasn't saved is lost. */}
             {lead && confirming && (
-              <div className="row">
+              <div className="row" data-urgent>
                 <span>Start a Visit? Progress since your last save is lost.</span>
                 <button
                   type="button"
@@ -117,7 +117,7 @@ export function Social({
               </div>
             )}
             {ask && (
-              <div className="row">
+              <div className="row" data-urgent>
                 <span>Join {ask.host}'s Visit? Progress since your last save is lost.</span>
                 <button type="button" onClick={() => answer(true)}>
                   Join
@@ -140,7 +140,7 @@ export function Social({
               </div>
             )}
             {s.invites.map((i) => (
-              <div key={i.from} className="row">
+              <div key={i.from} className="row" data-urgent>
                 <span>
                   {i.hero?.name ?? "Someone"} invites you{" "}
                   {i.hero && <span className="dim">Lv {i.hero.level}</span>}

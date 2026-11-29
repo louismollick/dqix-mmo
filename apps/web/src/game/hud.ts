@@ -130,10 +130,11 @@ export interface HudShown {
  * The HUD's rules: nothing in cutscenes (the top screen black) and on the
  * game's menu screens of their own; while someone talks only the minimap;
  * in battles the party cards and the chat (there is no map). Before a game is loaded (title
- * screen) only the chat.
+ * screen) the chat and our Party (the game's party cards are empty then).
+ * Invites and Visit questions show whatever the game shows (hud-frame.ts, data-urgent).
  */
 export function hudShown(e: EngineHud, inGame: boolean): HudShown {
-  if (!inGame) return { party: false, minimap: false, who: false, chat: true };
+  if (!inGame) return { party: true, minimap: false, who: false, chat: true };
   if (e.menuPage || (e.topBlank && !e.battle))
     return { party: false, minimap: false, who: false, chat: false };
   const talking = e.dialogue && !e.battle;
