@@ -34,7 +34,7 @@ the local server; never deployed yet):
   left; a minimap (the game's own map round the Hero, a dot for everyone on
   your Map; N hides it) and who's here top right; chat bottom left. It makes
   way while someone talks, in cutscenes and on the game's menu screens, and
-  never covers one of the game's windows. Classic has it too.
+  never covers one of the game's windows (in Classic: the DS pictures).
 - Ghosts: other players on your Map walk in your game with a nameplate; the
   3 nearest wear their own look.
 - Map chat, Party chat, whispers, Hero cards, Parties of up to 4.
@@ -55,6 +55,10 @@ Known limits:
   pages (an item's card) show small in the top left. A Visit still shows the
   second DS screen small in a corner (the HUD is the Home World's). Phones:
   Enhanced's 3D is capped at 4x, not yet tried on a device.
+- The HUD is part of the one-screen plan's design, not all of it yet: no
+  orders on the battle cards ("Follow Orders"), the gold is still the game's
+  own window (in the X menu), no Battle tab in the chat, and the Map shows by
+  its number, not its name.
 
 ## Developing
 
