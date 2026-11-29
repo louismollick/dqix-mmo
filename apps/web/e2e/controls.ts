@@ -127,8 +127,9 @@ try {
   await check(page, await until(page, "free again", (h) => h.free === 1), "the right button closes it");
 
   // The panel over the open menu: Esc, held (a repeat), closes the panel, and the menu stays open.
+  await sleep(500); // the menu just closed: the game takes X again a moment later
   await tap(page, "Tab");
-  await until(page, "the menu", (h) => h.free !== 1);
+  await check(page, await until(page, "the menu", (h) => h.free !== 1), "Tab opens the menu again");
   await sleep(1000);
   await tap(page, "?");
   await check(page, await page.locator("table.controls").isVisible(), "? opens the Controls panel");
