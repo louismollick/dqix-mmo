@@ -22,3 +22,16 @@
 .controls td {
   padding: 3px 8px;
 }
+.controls tfoot td {
+  border-top: 1px solid var(--line);
+  padding-top: 6px;
+}
+.controls tfoot button {
+  padding: 0 6px;
+  margin-right: 4px;
+  color: var(--dim);
+}
+.controls tfoot button.on {
+  color: var(--fg);
+  border-color: var(--fg);
+}

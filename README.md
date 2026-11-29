@@ -25,8 +25,9 @@ the local server; never deployed yet):
 - Enhanced by default: upstream's GPU renderer on WebGL2 (sharp 3D at the
   window's resolution, HD text) with its Dynamic Widescreen: the field and
   battles fill a 16:9 or wider window, the game's windows move clear of our
-  HUD; the mouse touches them where they show. The switch in the bottom right
-  corner gives Classic, the DS's own picture. Without WebGL2, or when the GPU
+  HUD; the mouse touches them where they show. The Controls panel (? or the
+  chat box's ? button) has the display setting: Classic is the DS's own
+  picture. Without WebGL2, or when the GPU
   drops the page, the game goes on in Classic.
 - Our HUD instead of the second DS screen: the party's cards (HP, MP, level
   from the game; in battles the one choosing commands outlined, the game's
@@ -170,8 +171,9 @@ two-page menus, dialogue, battle, cutscenes, the inn's night, a new game
 from the opening movie to the Observatory, its name typed) at 1920x1080 and
 an iPhone's size into `e2e/layout-*.png` (gitignored), and checks for each
 what the window shows (the engine's layout mode: the second DS screen only
-in a two-page panel or a movie over both); at 1280x720 it checks the
-Classic switch and a lost WebGL context. The game runs unpaced and stops at
+in a two-page panel or a movie over both) and that no part of the HUD
+covers one of the game's windows; at 1280x720 it checks the display
+setting (Classic and back) and a lost WebGL context. The game runs unpaced and stops at
 each frame a screenshot needs (`?fast`, dev only). `--runs equip,items`
 runs some; `--classic-crc` writes every frame's checksum in Classic, to
 compare with a native software build (`DQIX_CRC`).

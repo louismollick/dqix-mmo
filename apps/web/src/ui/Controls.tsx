@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import type { DisplayMode } from "../display";
 import { BINDINGS, type DsButton } from "../game/input";
 import "./controls.css";
 
@@ -50,13 +51,25 @@ function padText({ buttons, stick }: (typeof ROWS)[number]): string {
     .join(", ");
 }
 
+/** Opens or closes the Controls panel (the chat box's ? button: no keyboard on a phone). */
+export const toggleControls = () => dispatchEvent(new Event(TOGGLE));
+const TOGGLE = "dqix-controls";
+
 /**
  * The Controls panel over the game: what every key and controller button
- * does. ? opens and closes it (the chat box's hint says so); Esc and a click
+ * does, and the display setting (Classic: the DS's own picture; Enhanced:
+ * sharp 3D, widescreen), so nothing of ours sits over the game for it.
+ * ? (or the chat box's ? button) opens and closes it; Esc and a click
  * outside close it.
+ * @param display the setting as the game runs now, and how to change it (none on a Visit: it keeps the one it started with)
  */
-export function Controls() {
+export function Controls({ display }: { display?: { mode: DisplayMode; set: (mode: DisplayMode) => void } }) {
   const [open, setOpen] = useState(false);
+  useEffect(() => {
+    const toggle = () => setOpen((o) => !o);
+    addEventListener(TOGGLE, toggle);
+    return () => removeEventListener(TOGGLE, toggle);
+  }, []);
   useEffect(() => {
     // Capture, before the game's keys (game/input.ts): while the panel is open no key reaches the
     // game behind it, and the Esc that closes it isn't Cancel. Browser shortcuts pass.
@@ -95,6 +108,29 @@ export function Controls() {
             </tr>
           ))}
         </tbody>
+        {display && (
+          <tfoot>
+            <tr>
+              <td>Display</td>
+              <td colSpan={2}>
+                {(["enhanced", "classic"] as const).map((m) => (
+                  <button
+                    key={m}
+                    type="button"
+                    className={display.mode === m ? "on" : ""}
+                    aria-pressed={display.mode === m}
+                    onClick={() => display.set(m)}
+                  >
+                    {m === "enhanced" ? "Enhanced" : "Classic"}
+                  </button>
+                ))}
+                <span className="dim">
+                  {display.mode === "enhanced" ? " sharp 3D, widescreen" : " the DS's own picture"}
+                </span>
+              </td>
+            </tr>
+          </tfoot>
+        )}
       </table>
     </div>
   );

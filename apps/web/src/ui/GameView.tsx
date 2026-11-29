@@ -198,18 +198,6 @@ export function GameView(props: {
         <span />
         <span className="dim" />
       </div>
-      <button
-        type="button"
-        className="display"
-        title="Classic: the DS's own picture. Enhanced: sharp 3D, widescreen."
-        onClick={() => {
-          const next = running === "enhanced" ? "classic" : "enhanced";
-          saveDisplay(next);
-          switchTo.current = next;
-        }}
-      >
-        {running === "enhanced" ? "Enhanced" : "Classic"}
-      </button>
       {error && <p className="error">{error}</p>}
       <Social
         room={room}
@@ -226,7 +214,15 @@ export function GameView(props: {
           else social.declineVisit(ask.code);
         }}
       />
-      <Controls />
+      <Controls
+        display={{
+          mode: running,
+          set: (next) => {
+            saveDisplay(next);
+            switchTo.current = next;
+          },
+        }}
+      />
     </div>
   );
 }

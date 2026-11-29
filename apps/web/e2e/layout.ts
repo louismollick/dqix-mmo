@@ -484,6 +484,7 @@ async function play(ctx: BrowserContext, size: Size, run: Run) {
         await page.waitForTimeout(150);
         await page.screenshot({ path: shotPath(size, e.shot[0]) });
         check(l, e.shot[1], `${run.name}: ${e.shot[0]} (frame ${e.f})`);
+        if (l) await clearOfWindows(page, `${run.name}: ${e.shot[0]} (frame ${e.f})`);
         console.log(`  ${shotPath(size, e.shot[0])}: ${e.shot[1]}`);
         if (run.cards) await dsScreens(page, shotPath(size, `${e.shot[0]}-ds`));
         console.log(
@@ -516,6 +517,48 @@ async function memory(page: Page) {
   });
 }
 
+/**
+ * The display setting in the Controls panel (Controls.tsx): opened with the
+ * chat box's ? button or the ? key, the mode picked, closed with Esc; then
+ * it shows as the one on.
+ */
+async function setDisplay(page: Page, mode: "Classic" | "Enhanced", open: "button" | "key") {
+  if (open === "button") await page.locator(".chat .help").click();
+  else await page.keyboard.press("?");
+  await page.locator(".controls").getByRole("button", { name: mode }).click();
+  await page.waitForTimeout(500);
+  const on = await page.locator(".controls button.on").innerText();
+  await page.keyboard.press("Escape");
+  if (on !== mode) throw new Error(`the display setting shows ${on}, not ${mode}`);
+}
+
+/**
+ * Nothing of ours over the game's windows: every HUD part shown (not .off)
+ * is clear of the rects the engine says the game's windows are at (web_gl.c
+ * dqix_hud), but for one being typed in or holding a question (hud-frame.ts).
+ */
+async function clearOfWindows(page: Page, what: string) {
+  const over = await page.evaluate(() => {
+    const m = (window as unknown as { __dqix: { module: { HEAPU8: Uint8Array; _dqix_hud(): number } } })
+      .__dqix.module;
+    const v = new Int32Array(m.HEAPU8.buffer, m._dqix_hud(), 5 + 4 * 64);
+    const rects = Array.from({ length: v[4] ?? 0 }, (_, i) => v.slice(5 + 4 * i, 9 + 4 * i));
+    const dpr = devicePixelRatio;
+    const parts = [...document.querySelectorAll<HTMLElement>(".hud-tl, .hud-tr > *, .chat, .pagebar")];
+    return parts.flatMap((el) => {
+      if (el.closest(".off") || el.hidden || el.querySelector("[data-urgent]") || !el.offsetWidth) return [];
+      if (el.classList.contains("pagebar")) return []; // (placed by the engine, beside the pages)
+      const b = el.getBoundingClientRect();
+      const [x, y, w, h] = [b.x * dpr, b.y * dpr, b.width * dpr, b.height * dpr];
+      const hit = rects.find(
+        ([rx = 0, ry = 0, rw = 0, rh = 0]) => x < rx + rw && rx < x + w && y < ry + rh && ry < y + h,
+      );
+      return hit ? [`${el.className} over a window at ${[...hit].join(",")}`] : [];
+    });
+  });
+  if (over.length) throw new Error(`${what}: ${over.join("; ")}`);
+}
+
 /** At 720p: the Classic switch (the DS's own picture) and back, then the WebGL context lost: software from then on. */
 async function switches(page: Page) {
   // back from Equip to the field (B), the game running again: over the game's windows the HUD's switch makes way
@@ -524,8 +567,7 @@ async function switches(page: Page) {
     await page.keyboard.press("Escape");
     await page.waitForTimeout(700);
   }
-  const button = page.getByRole("button", { name: "Enhanced" });
-  await button.click();
+  await setDisplay(page, "Classic", "button");
   /** Waits n more frames. */
   const later = async (n: number) => {
     const f = (await frameOf(page)) + n;
@@ -534,7 +576,7 @@ async function switches(page: Page) {
   await later(30);
   if (await layout(page)) throw new Error("Classic: the engine still draws the canvas");
   await page.screenshot({ path: shotPath("720p", "classic") });
-  await page.getByRole("button", { name: "Classic" }).click();
+  await setDisplay(page, "Enhanced", "key");
   await later(30);
   if (!(await layout(page))) throw new Error("Enhanced again: the engine doesn't draw the canvas");
   await page.evaluate(() => {
@@ -561,11 +603,11 @@ async function classicCrc(out: string) {
   writeFileSync(out, text);
   console.log(`${text.split("\n").length - 1} frames' checksums to ${out}; Classic: ${await memory(page)}`);
   // Classic made no WebGL context: the first switch to Enhanced makes it (web_gl.c gl_start)
-  await page.getByRole("button", { name: "Classic" }).click();
-  await untilFrame(page, (await frameOf(page)) + 60);
+  await page.evaluate(() => Object.assign(window, { __dqixPause: undefined }));
+  await setDisplay(page, "Enhanced", "key");
+  await page.waitForTimeout(2000);
   if (!(await layout(page)))
     throw new Error("Enhanced after starting in Classic: the engine doesn't draw the canvas");
-  await page.getByRole("button", { name: "Enhanced" }).waitFor({ timeout: 5000 });
   console.log(`started in Classic, then Enhanced on the first switch: ${await memory(page)}`);
   await ctx.close();
 }
