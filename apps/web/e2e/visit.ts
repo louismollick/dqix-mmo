@@ -232,7 +232,7 @@ function agree(probes: Probe[]) {
 const browser = profiles([MARK]);
 try {
   const t0 = Date.now();
-  const players: Page[] = [];
+  const players: Awaited<ReturnType<typeof player>>[] = [];
   for (const [k, save] of saves.entries()) players.push(await player(browser, k, save));
   let startedAt = 0;
   let cpu0 = 0;
