@@ -12,7 +12,7 @@ export interface WhisperTo {
 
 /**
  * The chat box: Map chat, Party chat (`/p`) and whispers (`/w Name`), in one
- * list. Enter focuses the box when the game has focus; Escape gives it back.
+ * list. T focuses the box when the game has focus; Escape gives it back.
  */
 export function Chat({
   lines,
@@ -65,7 +65,7 @@ export function Chat({
         ref={input}
         value={text}
         maxLength={220}
-        placeholder={canSend ? "T to chat, /p Party, /w Name whisper" : "offline"}
+        placeholder={canSend ? "T to chat, /p Party, /w Name whisper, ? controls" : "offline"}
         disabled={!canSend}
         onChange={(e) => setText(e.target.value)}
         onKeyDown={(e) => {
