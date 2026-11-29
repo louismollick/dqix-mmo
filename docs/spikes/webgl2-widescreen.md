@@ -1,5 +1,8 @@
 # Spike: upstream's GPU renderer on WebGL2, Dynamic Widescreen in the browser
 
+Since then: Enhanced is the default in the app (no `?gl=1`), laid out by
+`engine/runtime/layout.c`; see ADR 0005 and the README.
+
 Question: can we run dqix-enhanced's GL renderer (`gl_render.c`) and its
 Dynamic Widescreen in the browser, on Chrome and Safari, fast enough, and
 stay mergeable with upstream? (Plan: phases 0-2 of "one screen like a
