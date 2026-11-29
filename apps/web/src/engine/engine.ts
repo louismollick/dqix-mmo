@@ -28,6 +28,7 @@ export interface DqixModule {
   _dqix_audio(): number;
   _dqix_audio_frames(): number;
   _dqix_set_touch(down: number, x: number, y: number): void;
+  _dqix_set_sticks(lx: number, ly: number, rx: number): void;
   _dqix_ram(): number;
   _dqix_canvass_card(out: number, map: number): number;
   _dqix_canvass_inject(card: number): number;
@@ -43,6 +44,8 @@ export interface DqixModule {
   _dqix_set_pointer(down: number, x: number, y: number): number;
   /** Classic (0) or Enhanced (1); returns 1 if Enhanced is on after it (it needs WebGL2). */
   _dqix_set_enhanced(on: number): number;
+  /** 1 while boot skip (DQIX_BOOTSKIP=1, dev) runs power-on to the title's menu: no pacing, nothing shown. */
+  _dqix_bootskip?(): number;
   _malloc(size: number): number;
   _free(ptr: number): void;
 }
@@ -64,11 +67,14 @@ export interface EngineInput {
   /** Where the mouse is pressed: on the canvas (Enhanced: the engine maps it), and on the touch screen as the page drew it. */
   pointer: { x: number; y: number } | null;
   touch: { x: number; y: number } | null;
+  /** A controller's sticks, -32767..32767 (y down): the left walks, the right turns the camera. */
+  sticks: { lx: number; ly: number; rx: number };
 }
 
 /** Sends a frame's input to the engine (the page's own console or a Visit's Worker). */
 export function writeInput(m: DqixModule, input: EngineInput) {
   m.HEAPU16[m._dqix_keys() >> 1] = input.keys;
+  m._dqix_set_sticks(input.sticks.lx, input.sticks.ly, input.sticks.rx);
   const p = input.pointer;
   if (m._dqix_set_pointer(p ? 1 : 0, p?.x ?? 0, p?.y ?? 0)) return;
   m._dqix_set_touch(input.touch ? 1 : 0, input.touch?.x ?? 0, input.touch?.y ?? 0);
@@ -148,6 +154,11 @@ export async function startEngine(opts: EngineOptions): Promise<void> {
       const m = mod;
       if (!m) return;
       frame++;
+      if (m._dqix_bootskip?.()) {
+        // Boot skip: as fast as it goes, letting the page breathe now and then.
+        if (frame % 60 === 0) await new Promise((r) => setTimeout(r, 0));
+        return;
+      }
       const screen = m.HEAPU32.subarray(m._dqix_screen() >> 2, (m._dqix_screen() >> 2) + 256 * 384);
       const audio = new Int16Array(m.HEAPU8.buffer, m._dqix_audio(), m._dqix_audio_frames() * 2);
       const at = m._dqix_gl_layout();

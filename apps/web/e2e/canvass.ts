@@ -9,7 +9,7 @@
  *   bun e2e/canvass.ts <rom.nds> <a.sav> <b.sav>
  */
 import type { Page } from "playwright-core";
-import { closePlayers, openPlayer, sleep } from "./player";
+import { openPlayer, profiles, sleep } from "./player";
 
 const [rom, saveA, saveB] = process.argv.slice(2);
 if (!rom || !saveA || !saveB) throw new Error("usage: bun e2e/canvass.ts <rom.nds> <a.sav> <b.sav>");
@@ -35,9 +35,10 @@ const probe = (page: Page) =>
     };
   });
 
+const browser = profiles();
 try {
-  const a = await openPlayer("A", rom, saveA);
-  const b = await openPlayer("B", rom, saveB);
+  const a = await openPlayer(browser, "A", rom, saveA);
+  const b = await openPlayer(browser, "B", rom, saveB);
   const start = Date.now();
   for (;;) {
     const [pa, pb] = [await probe(a), await probe(b)];
@@ -51,5 +52,5 @@ try {
   await a.screenshot({ path: "e2e/canvass-a.png" });
   console.log(`OK: each canvassed the other (guest count at RAM +0x${GUEST_COUNT.toString(16)})`);
 } finally {
-  await closePlayers();
+  await browser.close();
 }

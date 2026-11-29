@@ -17,7 +17,7 @@
  */
 import { readFileSync } from "node:fs";
 import type { Page } from "playwright-core";
-import { closePlayers, openPlayer, sleep } from "./player";
+import { openPlayer, profiles, sleep } from "./player";
 
 const [rom, saveA, saveB] = process.argv.slice(2);
 if (!rom || !saveA || !saveB) throw new Error("usage: bun e2e/ghosts.ts <rom.nds> <a.sav> <b.sav>");
@@ -102,9 +102,10 @@ function check(ok: boolean, what: string) {
   if (!ok) process.exitCode = 1;
 }
 
+const browser = profiles();
 try {
-  const a = await openPlayer("A", rom, partyOf1(saveA));
-  const b = await openPlayer("B", rom, partyOf1(saveB));
+  const a = await openPlayer(browser, "A", rom, partyOf1(saveA));
+  const b = await openPlayer(browser, "B", rom, partyOf1(saveB));
 
   // Both in the field, each with the other's Ghost on.
   const start = Date.now();
@@ -185,5 +186,5 @@ try {
   check(plates.at(-1) === "off", "A went out of B's view, and its nameplate with it");
   check(!spilled, "A's nameplate on B never landed on B's top screen");
 } finally {
-  await closePlayers();
+  await browser.close();
 }

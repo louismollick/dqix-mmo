@@ -4,6 +4,7 @@ import { loadDisplay } from "../display";
 import type { GameBuild } from "../game/build";
 import { SocialClient } from "../net/social";
 import { writeFile } from "../storage";
+import { Controls } from "../ui/Controls";
 import { Screens } from "../ui/screens";
 import { endingText, startingText } from "./bot";
 import { VisitRoomClient } from "./room";
@@ -226,6 +227,7 @@ export function VisitView(props: {
           </button>
         )}
       </div>
+      <Controls />
     </div>
   );
 }

@@ -12,6 +12,7 @@ import { MapRoomClient } from "../net/map-room";
 import { SocialClient } from "../net/social";
 import { writeFile } from "../storage";
 import { visitUrl } from "../visit/VisitView";
+import { Controls } from "./Controls";
 import { type Picked, Social, type VisitAsk } from "./Social";
 import { Screens } from "./screens";
 
@@ -116,7 +117,7 @@ export function GameView(props: {
           ghosts.tick(ghostTable(f.module), players, you, hero?.state ?? null, performance.now()),
           f.layout,
         );
-        f.setInput({ keys: keys.keys(), pointer: screens.pointer, touch: screens.touch });
+        f.setInput({ ...keys.read(), pointer: screens.pointer, touch: screens.touch });
         canvassing ??= new Canvassing(f.module);
         canvassing.tick(f.frame, players.values(), (card) => room.sendCard(card));
       },
@@ -161,6 +162,7 @@ export function GameView(props: {
           else social.declineVisit(ask.code);
         }}
       />
+      <Controls />
     </div>
   );
 }

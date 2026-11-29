@@ -11,7 +11,7 @@ _em_cache=${EM_CACHE:-}
 # shellcheck disable=SC1091
 source "$T/emsdk/emsdk_env.sh"
 [ -n "$_em_cache" ] && export EM_CACHE="$_em_cache"
-NPROC=$(sysctl -n hw.ncpu 2>/dev/null || nproc)
+NPROC=${NPROC:-$(sysctl -n hw.ncpu 2>/dev/null || nproc)}   # NPROC=6: fewer parallel jobs
 
 # Recompiler flags besides --extract/--out (the bundle passes them to the browser in recomp/args.json)
 RECOMP_ARM9_ARGS=(--config config/usa/arm9 --hle hle.txt --interpret interpret.txt --patch patches.txt --tags tags.txt --wrap wrap.txt)
@@ -27,5 +27,5 @@ WEB_MAKE=(CC=emcc FRONTEND=none WEB_GL=1 TLS=0 OBJ=build/obj-web CFLAGS="$WEB_CF
 # Link: -O1 runs wasm-ld only (no wasm-opt), which is all the browser's LLD does.
 WEB_LDFLAGS="-O1 -sJSPI -sJSPI_EXPORTS=main,coro_jspi_entry -sMODULARIZE -sEXPORT_ES6 -sENVIRONMENT=web,worker \
   -sALLOW_MEMORY_GROWTH -sSTACK_SIZE=4MB -sMIN_WEBGL_VERSION=2 -sMAX_WEBGL_VERSION=2 -sINVOKE_RUN=0 -sEXIT_RUNTIME=0 -sFORCE_FILESYSTEM \
-  -sEXPORTED_FUNCTIONS=_main,_coro_jspi_entry,_dqix_screen,_dqix_frame,_dqix_keys,_dqix_audio,_dqix_audio_frames,_dqix_set_touch,_dqix_ram,_dqix_canvass_card,_dqix_canvass_inject,_dqix_in_questers_rest,_dqix_player_id,_dqix_hero,_dqix_ghosts,_dqix_air_layout,_dqix_visit_leave,_dqix_gl_layout,_dqix_set_pointer,_dqix_set_enhanced,_malloc,_free \
+  -sEXPORTED_FUNCTIONS=_main,_coro_jspi_entry,_dqix_screen,_dqix_frame,_dqix_keys,_dqix_audio,_dqix_audio_frames,_dqix_set_touch,_dqix_ram,_dqix_canvass_card,_dqix_canvass_inject,_dqix_in_questers_rest,_dqix_player_id,_dqix_hero,_dqix_ghosts,_dqix_air_layout,_dqix_visit_leave,_dqix_bootskip,_dqix_gl_layout,_dqix_set_pointer,_dqix_set_enhanced,_malloc,_free \
   -sEXPORTED_RUNTIME_METHODS=FS,ENV,HEAPU8,HEAPU16,HEAPU32,callMain,specialHTMLTargets"

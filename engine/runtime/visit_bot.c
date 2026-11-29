@@ -248,6 +248,7 @@ static void decide(void) {
     if (!B.leaving) g_visit_bot.phase = BOT_PAVO;
     if (x < PAVO_X - 3) press(K_RIGHT, 1, 0);
     else if (x > PAVO_X + 3 && z > -8) press(K_LEFT, 1, 0);
+    else if (x > PAVO_X + 3) press(K_DOWN, 1, 0);  /* past the counter's end, level with Pavo: down first, then left */
     else if (z > PAVO_Z + 2) press(K_UP, 1, 0);
     else if (z < PAVO_Z - 4) press(K_DOWN, 1, 0);
     else {

@@ -43,6 +43,7 @@ const BUILD = `${SUPPORTED_ROM.sha1}-${VERSION}`;
  * it, otherwise built now (reporting progress) and stored.
  */
 export async function loadGame(rom: Blob, onProgress: (p: BuildProgress) => void): Promise<GameBuild> {
+  if (import.meta.env.DEV && new URLSearchParams(location.search).has("prebuilt")) return prebuilt();
   if (!VERSION) throw new Error("No toolchain bundle. Run scripts/build-toolchain-bundle.sh.");
   const [wasm, zip] = await Promise.all([
     readFile(`builds/${BUILD}/dqix.wasm`),
@@ -68,12 +69,23 @@ export async function loadGame(rom: Blob, onProgress: (p: BuildProgress) => void
   return game;
 }
 
+/**
+ * Dev only (e2e scripts, ?prebuilt): the engine scripts/build-engine-web.sh
+ * built natively, as the Vite dev server serves it (vite.config.ts
+ * devEngine), instead of building it in this tab.
+ */
+async function prebuilt(): Promise<GameBuild> {
+  const get = async (name: string) => {
+    const r = await fetch(`/@dev-engine/${name}`);
+    if (!r.ok) throw new Error(`No prebuilt engine (${name}): run scripts/build-engine-web.sh rom.nds`);
+    return new Uint8Array(await r.arrayBuffer());
+  };
+  const [wasm, zip, fonts] = await Promise.all([get("dqix.wasm"), get("extract.zip"), loadFonts()]);
+  return { glueUrl: "/@dev-engine/dqix.js", wasm, extract: new Map(Object.entries(unzipSync(zip))), fonts };
+}
+
 /** Phones and tablets have far less memory: build one file at a time there (see build). */
 const LOW_MEMORY = SMALL_DEVICE;
-/** Compilers at once: one per core (at most 16), or `?jobs=N` (tests, to spare the machine). */
-const JOBS =
-  Number(new URLSearchParams(location.search).get("jobs")) ||
-  Math.min(navigator.hardwareConcurrency || 4, 16);
 
 // How far into the recompile each step ends (Pyodide timings on a desktop).
 const RECOMP_DONE: Record<RecompStep, number> = { load: 0.12, extract: 0.19, build: 0.75, arm7: 1 };
@@ -128,7 +140,7 @@ async function build(rom: Blob, onProgress: (p: BuildProgress) => void): Promise
     .then(() => clang)
     .then((m) => {
       clangReady = true;
-      const workers = LOW_MEMORY ? 1 : JOBS;
+      const workers = LOW_MEMORY ? 1 : Math.min(navigator.hardwareConcurrency || 4, 16);
       return toolPool(m, under("sysroot/", "/sysroot/"), workers);
     });
   // Compiles each generated C file of a step (dir: recomp or recomp7) as soon as it is written

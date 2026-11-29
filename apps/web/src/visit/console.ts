@@ -43,14 +43,15 @@ export type ConsoleOut =
 
 /**
  * Words of the control buffer (Int32Array) between the page and the own
- * console. The page writes the keys and the mouse: `pointer` 1 while pressed
- * at `px`, `py` canvas pixels (Enhanced: the engine maps it), `touch` at
- * `x`, `y` on the touch screen as the page drew it (Classic); `w`, `h` the
- * canvas's size in pixels; `paced` 1 to keep the DS's pace (once the Visit
- * has started); `leave` to end the Visit, the frame its Guests talk to Pavo
- * to go home (from another PC), or -1 for this one to pick it. The console
- * writes `enhanced`: 1 while it draws the canvas itself (else the page draws
- * the screen buffer).
+ * console. The page writes the keys, the controller's sticks (`lx` `ly` `rx`,
+ * EngineInput.sticks) and the mouse: `pointer` 1 while pressed at `px`, `py`
+ * canvas pixels (Enhanced: the engine maps it), `touch` at `x`, `y` on the
+ * touch screen as the page drew it (Classic); `w`, `h` the canvas's size in
+ * pixels; `paced` 1 to keep the DS's pace (once the Visit has started);
+ * `leave` to end the Visit, the frame its Guests talk to Pavo to go home
+ * (from another PC), or -1 for this one to pick it. The console writes
+ * `enhanced`: 1 while it draws the canvas itself (else the page draws the
+ * screen buffer).
  */
 export const CONTROL = {
   keys: 0,
@@ -60,12 +61,15 @@ export const CONTROL = {
   sleep: 4,
   paced: 5,
   leave: 6,
-  pointer: 7,
-  px: 8,
-  py: 9,
-  w: 10,
-  h: 11,
-  enhanced: 12,
+  lx: 7,
+  ly: 8,
+  rx: 9,
+  pointer: 10,
+  px: 11,
+  py: 12,
+  w: 13,
+  h: 14,
+  enhanced: 15,
   words: 16,
 } as const;
 /** The screen buffer: a frame counter (u32), then 256x384 pixels, 0x00RRGGBB. */

@@ -52,7 +52,7 @@ export function withParty(save: Uint8Array, before: Uint8Array): Uint8Array<Arra
 }
 
 /** A copy of `save` with `edit` applied to each valid slot (empty or broken ones the game ignores, so do we), sealed again. */
-function eachSlot(
+export function eachSlot(
   save: Uint8Array,
   edit: (out: Uint8Array<ArrayBuffer>, o: number) => void,
 ): Uint8Array<ArrayBuffer> {

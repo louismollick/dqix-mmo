@@ -312,6 +312,16 @@ DQIX_WIDE_CULL=43                              wide culling fixed at this side f
 DQIX_NO3D=1                                    headless: no 3D drawn (display captures still are, in software)
 DQIX_CAPLOG=1 / DQIX_CAP_SCRAMBLE=1            log display captures per console / garble what they capture (does it reach the game?)
 DQIX_BOXLOG=1                                  box tests per second (with DQIX_WIDE_CULL: per console, every 600 frames)
+DQIX_BOOTSKIP=1                                power-on to the title's menu (Continue), tapping through the title
+                                               picture; the solo web page runs those frames unseen and unpaced (bootskip.c; native frontends and a Visit's consoles don't)
+DQIX_BATTLE=frame                              a battle then: the nearest roaming monster in front of the Hero,
+                                               the game's own encounter does the rest (battle_now.c; fields only)
+DQIX_WARP=frame,map                            the party to that map's start point, as after a wipe-out
+DQIX_HIDDEN_THREADS=1                          local:N and sessions: a thread per hidden console, not one for all
+DQIX_VISIT_TEST="after:what[:frames][@consoles];..."  a Visit's scenario once everyone has arrived, from an
+                                               anchor frame (DQIX_VISIT_TEST_AT=frame, or the number the harness
+                                               writes to DQIX_TEST_CONTROL=file): buttons, battle, warp=map, end
+                                               (visit_test.c; engine/tests/visit/run.sh runs it)
 ```
 
 The browser build (FRONTEND=none with WEB_GL=1, runtime/web_gl.c) also reads:
@@ -323,6 +333,10 @@ DQIX_SCALE3D=n                                 3D at n times the DS's resolution
 DQIX_SCALE_MAX=4                               Auto at most this (the page sets it on phones and tablets)
 DQIX_HDTEXT=0                                  the game's own letters instead of HD text (fonts from /fonts)
 ```
+
+The native Visit harness, `tests/visit/run.sh <rom> <n> [scenario]`, runs a
+Visit of n consoles headless (`local:n`) from test saves, with the
+switches above; see the README's Testing section.
 
 ## Layout
 
@@ -362,6 +376,10 @@ runtime/frontend_none.c headless frontend (tests)
 runtime/report.c       F10 / crash reports (inputs, saves, screenshot, log)
 runtime/transmog.c     Mods > Transmog: characters look as if they wore other equipment (transmog.ini)
 runtime/canvass.c      the Hero's guest card, and other players' cards checked in as canvassed guests (MMO)
+runtime/visit_bot.c    the Visit bot: title, Pavo, bridging, End Visit, from each console's RAM (MMO)
+runtime/visit_test.c   tests: a Visit's scenario once everyone has arrived (DQIX_VISIT_TEST)
+runtime/battle_now.c   tests: a field battle now (DQIX_BATTLE), a warp to a map (DQIX_WARP)
+runtime/bootskip.c     dev and tests: power-on to the title's menu, unseen (DQIX_BOOTSKIP)
 runtime/transmog_items.c the item numbers list (transmog_items.txt) from the ROM's itemname.gp2 (Level-5 GPC, LZ10/Huffman/RLE)
 patches.txt            instruction overrides applied when recompiling
 build-pc.bat           one-click Windows build (installs MSYS2 first time)

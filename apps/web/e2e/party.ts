@@ -22,7 +22,7 @@
  */
 import type { Page } from "playwright-core";
 import type { DqixModule } from "../src/engine/engine";
-import { closePlayers, keptSave, openPlayer, playTime, sleep } from "./player";
+import { keptSave, openPlayer, playTime, profiles, sleep } from "./player";
 
 const [rom, saveA, saveB] = process.argv.slice(2);
 if (!rom || !saveA || !saveB) throw new Error("usage: bun e2e/party.ts <rom.nds> <a.sav> <b.sav>");
@@ -82,9 +82,10 @@ async function say(page: Page, text: string) {
   await input.press("Enter");
 }
 
+const browser = profiles();
 try {
-  const a = await openPlayer("A", rom, saveA);
-  const b = await openPlayer("B", rom, saveB);
+  const a = await openPlayer(browser, "A", rom, saveA);
+  const b = await openPlayer(browser, "B", rom, saveB);
 
   // Both in the field, each with the other's Ghost (and its nameplate) on.
   const start = Date.now();
@@ -104,7 +105,7 @@ try {
   // the engine's layout (Enhanced, web_gl.c dqix_gl_layout), or Screens' own (Classic: 4x at 1024x768)
   const [, px = 0, py = 0] = pa.plate ?? [];
   const at = await a.evaluate(
-    ([x, y]) => {
+    ([x = 0, y = 0]) => {
       const m = (window as unknown as { __dqix: { module: DqixModule } }).__dqix.module;
       const c = document.querySelector("canvas.over") as HTMLCanvasElement;
       const box = c.getBoundingClientRect();
@@ -254,7 +255,7 @@ try {
     "B's Party is gone",
   );
 } finally {
-  await closePlayers();
+  await browser.close();
 }
 
 type VisitProbe = {

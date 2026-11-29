@@ -10,8 +10,9 @@
  * Quester's Rest lobby (qr-adenine.sav), one in the field just outside a
  * town (field.sav: walking up and left meets a monster), and one in the
  * Quester's Rest before Pavo is met (visit-qr-party1-A.sav: his first scene).
- * Each browser profile builds the game once and keeps it (in the OS's temp
- * dir), so later runs start right away. With `bun run dev`:
+ * One kept browser profile for desktop sizes and one for phones
+ * (~/.cache/dqix-mmo-e2e/layout-*, as player.ts's; PREBUILT=1 skips the
+ * in-tab build). With `bun run dev`:
  *
  *   bun e2e/layout.ts <rom.nds> <qr.sav> <field.sav> <pavo.sav> [options]
  *
@@ -24,11 +25,11 @@
  * Screenshots: e2e/layout-<browser>-<size>-<state>.png. APP= for another site.
  */
 import { writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { homedir } from "node:os";
 import { join } from "node:path";
 import { parseArgs } from "node:util";
 import { type BrowserContext, chromium, type Page, webkit } from "playwright-core";
-import { APP, startGame } from "./player";
+import { APP, DEV_PARAMS, prepare } from "./player";
 
 const { values: opt, positionals } = parseArgs({
   allowPositionals: true,
@@ -109,7 +110,8 @@ const RUNS: Run[] = [
 
 /** A profile per browser, desktop or phone, kept between runs (the game is built once per profile). */
 async function open(size: Size): Promise<BrowserContext> {
-  const dir = join(tmpdir(), `dqix-layout-${BROWSER}-${size.startsWith("phone") ? "phone" : "desktop"}`);
+  const profiles = process.env.E2E_PROFILES ?? join(homedir(), ".cache", "dqix-mmo-e2e");
+  const dir = join(profiles, `layout-${BROWSER}-${size.startsWith("phone") ? "phone" : "desktop"}`);
   const s = SIZES[size];
   if (BROWSER === "webkit") return webkit.launchPersistentContext(dir, { headless: true, ...s });
   return chromium.launchPersistentContext(dir, { channel: "chrome", headless: true, ...s });
@@ -164,7 +166,7 @@ async function tap(page: Page, t: Tap) {
   await page.mouse.up();
 }
 
-/** Opens the game with the run's save and presses (player.ts startGame), until its first frame. */
+/** Opens the game with the run's save and presses (player.ts prepare), until its first frame. */
 async function start(ctx: BrowserContext, run: Run): Promise<Page> {
   const page = await ctx.newPage();
   const logs = new Set<string>();
@@ -172,9 +174,11 @@ async function start(ctx: BrowserContext, run: Run): Promise<Page> {
     if (/WebGL|GL renderer|3D at|HD text|context/i.test(m.text())) logs.add(m.text());
   });
   page.on("pageerror", (e) => console.log("pageerror:", e.message));
-  const q = new URLSearchParams({ DQIX_INPUT: run.input, DQIX_RTC: "1760000000", ...run.env });
+  const q = new URLSearchParams({ DQIX_INPUT: run.input, DQIX_RTC: "1760000000", ...DEV_PARAMS, ...run.env });
   const t0 = Date.now();
-  await startGame(page, `${APP}?${q}`, rom as string, run.save);
+  await prepare(page, run.save);
+  await page.goto(`${APP}?${q}`);
+  await page.locator('input[type="file"]').setInputFiles(rom as string);
   while ((await frameOf(page)) < 0) {
     await page.waitForTimeout(500);
     if (Date.now() - t0 > 900_000) throw new Error("the game never started");

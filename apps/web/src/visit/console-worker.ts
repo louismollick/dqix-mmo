@@ -86,6 +86,11 @@ worker.onmessage = async ({ data: d }: MessageEvent<ConsoleStart>) => {
       const at = (i: number, j: number) => ({ x: Atomics.load(control, i), y: Atomics.load(control, j) });
       writeInput(m, {
         keys: Atomics.load(control, CONTROL.keys),
+        sticks: {
+          lx: Atomics.load(control, CONTROL.lx),
+          ly: Atomics.load(control, CONTROL.ly),
+          rx: Atomics.load(control, CONTROL.rx),
+        },
         pointer: Atomics.load(control, CONTROL.pointer) ? at(CONTROL.px, CONTROL.py) : null,
         touch: Atomics.load(control, CONTROL.touch) ? at(CONTROL.x, CONTROL.y) : null,
       });

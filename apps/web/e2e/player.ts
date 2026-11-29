@@ -1,79 +1,101 @@
-/**
- * Shared by the e2e scripts: a player in their own browser profile, in the
- * real app. Profiles are kept between runs (in the OS's temp dir, one per
- * profile name), so each builds the game once per toolchain version instead
- * of every run; at most JOBS compilers at a time when it does.
- */
-import { readFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+/** Shared by the e2e scripts: a player in their own browser profile, in the real app. */
+import { readFileSync, rmSync } from "node:fs";
+import { homedir } from "node:os";
 import { join } from "node:path";
 import { type BrowserContext, chromium, type Page } from "playwright-core";
 import { sealed } from "../src/visit/save";
 
 /** The app under test (`bun run dev`). */
 export const APP = process.env.APP ?? "http://localhost:5173/";
+/**
+ * Dev switches every e2e page gets: PREBUILT=1 loads the engine
+ * scripts/build-engine-web.sh built (no in-tab build, game/build.ts),
+ * BOOTSKIP=1 runs power-on to the title's menu unseen and unpaced.
+ */
+export const DEV_PARAMS: Record<string, string> = {
+  ...(process.env.PREBUILT && { prebuilt: "1" }),
+  ...(process.env.BOOTSKIP && { DQIX_BOOTSKIP: "1" }),
+};
 /** Scripted presses from the title screen into the field (engine/tests/canvass/run.sh's BOOT). */
 const BOOT = "600:A:5;800:A:5;1000:A:5;1200:A:5;1400:A:5;1600:A:5;1800:A:5;2000:B:5;2200:B:5";
-/** Compilers at once when a profile builds the game (the page's ?jobs, game/build.ts). */
-export const JOBS = "4";
+/**
+ * Browser profiles, kept between runs in ~/.cache/dqix-mmo-e2e/<name>, outside
+ * the repo since each holds the ROM and the game built from it
+ * (E2E_PROFILES=dir puts them elsewhere, FRESH=1 starts them empty): the game
+ * the tab built stays in a profile's storage, so only its first run builds.
+ * E2E_CORES=n caps each tab's build at n compilers.
+ */
+const PROFILES = process.env.E2E_PROFILES ?? join(homedir(), ".cache", "dqix-mmo-e2e");
 
-const contexts: BrowserContext[] = [];
-
-/** A page in the kept browser profile `profile` (extra Chrome `args`, e.g. a marker for ps). */
-export async function playerPage(
-  profile: string,
-  viewport = { width: 1024, height: 768 },
-  args: string[] = [],
-): Promise<Page> {
-  const dir = join(tmpdir(), `dqix-e2e-${profile}`);
-  const ctx = await chromium.launchPersistentContext(dir, {
-    channel: "chrome",
-    headless: true,
-    viewport,
-    args,
-  });
-  contexts.push(ctx);
-  return ctx.pages()[0] ?? ctx.newPage();
+/** The players' browsers: one persistent profile each, all closed together. */
+export function profiles(args: string[] = []) {
+  const open: BrowserContext[] = [];
+  return {
+    async context(name: string, viewport = { width: 1024, height: 768 }): Promise<BrowserContext> {
+      const dir = join(PROFILES, name);
+      if (process.env.FRESH) rmSync(dir, { recursive: true, force: true });
+      const c = await chromium.launchPersistentContext(dir, {
+        channel: "chrome",
+        headless: true,
+        args,
+        viewport,
+      });
+      // E2E_CORES=n: the tab sees n cores, so its in-tab build runs n compilers (a shared machine)
+      const cores = Number(process.env.E2E_CORES);
+      if (cores)
+        await c.addInitScript(
+          (n) => Object.defineProperty(navigator, "hardwareConcurrency", { get: () => n }),
+          cores,
+        );
+      open.push(c);
+      return c;
+    },
+    close: () => Promise.all(open.map((c) => c.close())),
+  };
 }
-
-/** Closes every profile playerPage opened. */
-export async function closePlayers() {
-  await Promise.all(contexts.splice(0).map((c) => c.close()));
-}
+export type Profiles = ReturnType<typeof profiles>;
 
 /**
- * Opens `url` (the app; ?jobs is added) with this save (a file, or its
- * bytes) as the profile's dqix.sav. A profile's first run is given the ROM
- * and builds the game; later ones start with the ROM and game it kept.
+ * Before the app opens: this save in the profile's storage, and no stored
+ * ROM, so the app waits for the one the script gives it (the game it built
+ * from it on an earlier run stays). On a blank page of the app's origin
+ * (the dev server's, vite.config.ts), so the app doesn't start first.
  */
-export async function startGame(page: Page, url: string, rom: string, save: string | Uint8Array) {
-  // the save goes in from a page of the site that doesn't start the game (it reads the save as it starts)
-  await page.goto(new URL("/toolchain/", url).href);
+export async function prepare(page: Page, save: string | Uint8Array, app = APP) {
+  await page.goto(new URL("@dev-engine/blank", app).href);
   await page.evaluate(
     async (bytes) => {
-      const h = await (await navigator.storage.getDirectory()).getFileHandle("dqix.sav", { create: true });
-      const w = await h.createWritable();
+      const root = await navigator.storage.getDirectory();
+      await root.removeEntry("rom.nds").catch(() => {});
+      const w = await (await root.getFileHandle("dqix.sav", { create: true })).createWritable();
       await w.write(new Uint8Array(bytes));
       await w.close();
     },
     [...(typeof save === "string" ? readFileSync(save) : save)],
   );
-  const u = new URL(url);
-  u.searchParams.set("jobs", JOBS);
-  await page.goto(u.href);
-  await page.waitForFunction(() => (document.getElementById("root")?.childElementCount ?? 0) > 0);
-  const picker = page.locator('input[type="file"]');
-  if (await picker.count()) await picker.setInputFiles(rom);
 }
 
 /**
- * Opens the app in the profile `name` with this save, booting into the
- * field by itself (scripted presses).
+ * Opens the app in this player's profile with this save (a file, or its
+ * bytes), then gives it the ROM: the game builds (or comes from OPFS) and
+ * boots into the field by itself. `init` runs in the page before the app
+ * (e.g. a stand-in controller).
  */
-export async function openPlayer(name: string, rom: string, save: string | Uint8Array): Promise<Page> {
-  const page = await playerPage(name);
+export async function openPlayer(
+  browser: Profiles,
+  name: string,
+  rom: string,
+  save: string | Uint8Array,
+  init?: () => void,
+): Promise<Page> {
+  const context = await browser.context(name);
+  if (init) await context.addInitScript(init);
+  const page = context.pages()[0] as Page;
   page.on("pageerror", (e) => console.log(`${name} pageerror:`, e.message));
-  await startGame(page, `${APP}?DQIX_INPUT=${encodeURIComponent(BOOT)}&DQIX_RTC=1760000000`, rom, save);
+  await prepare(page, save);
+  const q = new URLSearchParams({ DQIX_INPUT: BOOT, DQIX_RTC: "1760000000", ...DEV_PARAMS });
+  await page.goto(`${APP}?${q}`);
+  await page.locator('input[type="file"]').setInputFiles(rom);
   return page;
 }
 
