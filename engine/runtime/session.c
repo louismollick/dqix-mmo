@@ -8,6 +8,7 @@
 #include "air.h"
 #include "session.h"
 #include "visit_bot.h"
+#include "visit_test.h"
 #include "version.h"
 #include "upnp.h"
 #include "portmap.h"
@@ -567,8 +568,8 @@ typedef struct {
     LibHandle lib;
     int (*core_main)(int, char**);
     CoreHost host;
-    char* env[24];
-    char envbuf[23][300];
+    char* env[32];
+    char envbuf[31][300];
     char* argv[8];
     char argbuf[3][300];
 #ifdef _WIN32
@@ -688,6 +689,11 @@ static int host_console(int k) {
     if (getenv("DQIX_AIRLOG")) snprintf(h->envbuf[e++], 300, "DQIX_AIRLOG=%.40s", getenv("DQIX_AIRLOG"));
     if (getenv("DQIX_POKE")) snprintf(h->envbuf[e++], 300, "DQIX_POKE=%.80s", getenv("DQIX_POKE"));
     if (getenv("DQIX_AIR_DEAF")) snprintf(h->envbuf[e++], 300, "DQIX_AIR_DEAF=%.40s", getenv("DQIX_AIR_DEAF"));
+    {   /* tests: the Visit harness's switches (engine/tests/visit/run.sh) */
+        static const char* const pass[] = { "DQIX_VISIT_TEST", "DQIX_VISIT_TEST_AT", "DQIX_TEST_CONTROL", "DQIX_BOOTSKIP" };
+        for (size_t i = 0; i < sizeof pass / sizeof *pass; i++)
+            if (getenv(pass[i])) snprintf(h->envbuf[e++], 300, "%s=%.270s", pass[i], getenv(pass[i]));
+    }
     if (getenv("DQIX_HIDDEN_DUMP") && getenv("DQIX_DUMP_AT")) {            /* tests: the hidden screens too */
         snprintf(h->envbuf[e++], 300, "DQIX_DUMP=%s%d,1", getenv("DQIX_HIDDEN_DUMP"), k + 1);
         snprintf(h->envbuf[e++], 300, "DQIX_DUMP_AT=%.280s", getenv("DQIX_DUMP_AT"));
@@ -1537,6 +1543,7 @@ uint32_t session_frame_input(uint64_t frame, uint32_t local) {
      * next `delay` frames are already there, the same on every PC. */
     uint32_t bot = 0;
     int botting = visit_bot_frame(frame, &bot);
+    if (!botting) botting = visit_test_frame(frame, &bot);        /* tests: once everyone is here (DQIX_VISIT_TEST) */
     if (!g_hidden || botting) air_input_put(g_me, frame + (uint64_t)g_delay, botting ? 0 : g_visit_leave ? VISIT_LEAVE_BIT | g_visit_leave : local);
     if (g_local) { uint32_t input_script_for(int, uint64_t); for (int k = 1; k < g_n; k++) air_input_put(k, frame + (uint64_t)g_delay, input_script_for(k, frame)); }
     uint32_t v = air_input_get(g_me, frame);
