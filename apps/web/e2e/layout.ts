@@ -84,6 +84,8 @@ interface Run {
   shots: Record<number, string>;
   taps?: Record<number, Tap>;
   env?: Record<string, string>;
+  /** With each screenshot: log the HUD's party cards, and save both DS screens as the game drew them (-ds.png: its own panels). */
+  cards?: boolean;
 }
 const RUNS: Run[] = [
   {
@@ -102,14 +104,36 @@ const RUNS: Run[] = [
     // "Fight" touched on the command window (docked at the bottom in the middle): its commands open
     save: fieldSave,
     input: FIGHT,
-    shots: { 3500: "battle", 3580: "battle-touched", 3800: "battle-message" },
+    shots: {
+      3500: "battle",
+      3580: "battle-touched",
+      3800: "battle-message",
+      4400: "battle-turn2",
+      5000: "battle-turn3",
+      5600: "battle-turn4",
+    },
     taps: { 3505: { command: [0.35, 0.2] } },
+    cards: true,
   },
   {
     // a submenu across the panels: Fight's list, then Spells and its list (the same battle)
     save: fieldSave,
     input: `${BOOT};2600:UP:400;3000:LEFT:300;3620:A:6;3700:DOWN:4;3760:A:6`,
     shots: { 3680: "battle-fight", 3880: "battle-spells" },
+  },
+  {
+    // Classic, a battle: Heal cast (2 MP), to compare the party cards (RAM) with the game's own panels
+    save: fieldSave,
+    input: `${BOOT};2600:UP:400;3000:LEFT:300;3620:A:6;3700:DOWN:4;3760:A:6;3850:A:6;3950:A:6;4700:A:6;4800:A:6;4900:A:6`,
+    shots: {
+      3500: "classic-battle",
+      4600: "classic-heal",
+      5300: "classic-heal2",
+      5700: "classic-heal3",
+      6100: "classic-heal4",
+    },
+    env: { DQIX_GL: "0" },
+    cards: true,
   },
   // Pavo's first scene: he comes over, the camera moves, he talks
   {
@@ -212,6 +236,27 @@ async function start(ctx: BrowserContext, run: Run): Promise<Page> {
   return page;
 }
 
+/** Both DS screens as the game drew them this frame (dqix_screen, 256x384), to a PNG. */
+async function dsScreens(page: Page, path: string) {
+  const url = await page.evaluate(() => {
+    const m = (window as unknown as { __dqix: { module: { HEAPU32: Uint32Array; _dqix_screen(): number } } })
+      .__dqix.module;
+    const px = m.HEAPU32.subarray(m._dqix_screen() >> 2, (m._dqix_screen() >> 2) + 256 * 384);
+    const img = new ImageData(256, 384);
+    const out = new Uint32Array(img.data.buffer);
+    for (let i = 0; i < px.length; i++) {
+      const p = px[i] ?? 0;
+      out[i] = 0xff000000 | ((p & 0xff) << 16) | (p & 0xff00) | ((p >> 16) & 0xff);
+    }
+    const c = document.createElement("canvas");
+    c.width = 256;
+    c.height = 384;
+    c.getContext("2d")?.putImageData(img, 0, 0);
+    return c.toDataURL("image/png");
+  });
+  writeFileSync(path, Buffer.from(url.split(",")[1] ?? "", "base64"));
+}
+
 const shotPath = (size: string, name: string) => `e2e/layout-${BROWSER}-${size}-${name}.png`;
 
 async function play(ctx: BrowserContext, size: Size, run: Run) {
@@ -226,6 +271,12 @@ async function play(ctx: BrowserContext, size: Size, run: Run) {
     else {
       await page.screenshot({ path: shotPath(size, e.name) });
       console.log(`  ${shotPath(size, e.name)}`);
+      if (run.cards) {
+        await dsScreens(page, shotPath(size, `${e.name}-ds`));
+      }
+      console.log(
+        `    cards: ${(await page.locator(".pc").allInnerTexts()).map((t) => t.replace(/\s+/g, " ")).join(" | ")}`,
+      );
     }
   }
   const l = await layout(page);
