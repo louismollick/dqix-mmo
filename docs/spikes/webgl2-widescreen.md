@@ -61,22 +61,23 @@ Built from the ROM, so not committed. In the spike's scratchpad
 (`/private/tmp/claude-501/-Users-louismollick--t3-worktrees-dqix-mmo-t3-b4b79db6-8625b6c2f8b6ee47/b2ffeb24-5d2f-4ae2-a9ac-35c6adef84bf/scratchpad/shots/`),
 1280x720 headless:
 
-| State | Chrome | WebKit | Software (stacked, for reference) |
-|---|---|---|---|
-| Field, Quester's Rest | `gl-boot-2500.png` | | |
-| X menu | `gl-xmenu-2700.png` | `wk-xmenu-2700.png` | `sw-xmenu-2700.png` |
-| Dialogue (Erinn) | `gl-talk-2800.png` | `wk-talk-2800.png` | `sw-talk-2800.png` |
-| Battle, commands | `gl-fight-3500.png` | `wk-fight-3500.png` | `sw-fight-3500.png` |
-| Battle, attack message | `gl-fight-3800.png` | `wk-fight-3800.png` | |
-| Ghosts in the side areas, with plates | `gl-ghosts-side-2700.png` | | `sw-ghosts-2700.png` |
-| Real app, `?gl=1` | `app-gl-2600.png` | `app-glwk-2600.png` | |
-| Ghosts e2e, `?gl=1` | `e2e-gl-ghosts-a.png`, `-b.png` | | |
+| State                                 | Chrome                          | WebKit              | Software (stacked, for reference) |
+| ------------------------------------- | ------------------------------- | ------------------- | --------------------------------- |
+| Field, Quester's Rest                 | `gl-boot-2500.png`              |                     |                                   |
+| X menu                                | `gl-xmenu-2700.png`             | `wk-xmenu-2700.png` | `sw-xmenu-2700.png`               |
+| Dialogue (Erinn)                      | `gl-talk-2800.png`              | `wk-talk-2800.png`  | `sw-talk-2800.png`                |
+| Battle, commands                      | `gl-fight-3500.png`             | `wk-fight-3500.png` | `sw-fight-3500.png`               |
+| Battle, attack message                | `gl-fight-3800.png`             | `wk-fight-3800.png` |                                   |
+| Ghosts in the side areas, with plates | `gl-ghosts-side-2700.png`       |                     | `sw-ghosts-2700.png`              |
+| Real app, `?gl=1`                     | `app-gl-2600.png`               | `app-glwk-2600.png` |                                   |
+| Ghosts e2e, `?gl=1`                   | `e2e-gl-ghosts-a.png`, `-b.png` |                     |                                   |
 
 Compared with upstream's `enhanced-4.jpg` (field + X menu) and
 `enhanced-3.jpg` (battle): same layout. Map and party cards top left at 1/3,
 X menu and gold moved right, dialogue centred with its name tag, battle
 panels bottom left (cut to name/HP/MP during attacks) with messages to their
 right. Differences:
+
 - The corner map is 50% see-through (frontend_sdl's default; solid on mouse
   hover there, which we don't have). Upstream's shot looks solid.
 - No HD text: `gl_hd_fonts()` needs upstream's `fonts/` shipped to the tab.
@@ -85,12 +86,12 @@ right. Differences:
 
 ## Browser support
 
-| | Chrome 158 (headless, Mac) | WebKit 27.2 (Playwright, Safari 27) | iPhone Safari |
-|---|---|---|---|
-| WebGL2 | yes (ANGLE Metal, real GPU) | yes | yes (iOS 15+) |
-| `OES_draw_buffers_indexed` (required) | yes | yes | yes from iOS 16 ([caniuse](https://caniuse.com/wf-webgl-oes-draw-buffers-indexed)) |
-| `EXT_color_buffer_float` (DS Lite blur only) | yes | yes | not checked |
-| JSPI | yes | yes | not checked on a device |
+|                                              | Chrome 158 (headless, Mac)  | WebKit 27.2 (Playwright, Safari 27) | iPhone Safari                                                                      |
+| -------------------------------------------- | --------------------------- | ----------------------------------- | ---------------------------------------------------------------------------------- |
+| WebGL2                                       | yes (ANGLE Metal, real GPU) | yes                                 | yes (iOS 15+)                                                                      |
+| `OES_draw_buffers_indexed` (required)        | yes                         | yes                                 | yes from iOS 16 ([caniuse](https://caniuse.com/wf-webgl-oes-draw-buffers-indexed)) |
+| `EXT_color_buffer_float` (DS Lite blur only) | yes                         | yes                                 | not checked                                                                        |
+| JSPI                                         | yes                         | yes                                 | not checked on a device                                                            |
 
 Nothing else outside core WebGL2 is used (integer textures, depth-stencil
 textures sampled, MRT, sampler objects, `textureGrad` are all core). WebKit
@@ -103,11 +104,11 @@ plus enabling the one we need would quiet it.
 CPU time per game frame, ms (the engine's share between two yields; GPU work
 is queued, not included):
 
-| | Chrome | WebKit |
-|---|---|---|
-| Software renderer | 4.4-4.8 | 5.0-6.1 |
-| GPU, 1x | 2.5-2.9 | 3.1-3.6 |
-| GPU, Auto at 720p (6x) | 2.6-2.9 | |
+|                         | Chrome  | WebKit  |
+| ----------------------- | ------- | ------- |
+| Software renderer       | 4.4-4.8 | 5.0-6.1 |
+| GPU, 1x                 | 2.5-2.9 | 3.1-3.6 |
+| GPU, Auto at 720p (6x)  | 2.6-2.9 |         |
 | GPU, Auto at 1080p (9x) | 2.7-3.1 | 3.2-3.7 |
 
 Paced to the display (rAF): 60 fps in every case, both engines, at most 4 of
@@ -120,12 +121,12 @@ Auto picks 1.5x the shown size: an iPhone in landscape (1179 px tall) gets
 each, plus the composed picture, about 40 bytes per pixel):
 
 | Scale | 3D picture | Memory |
-|---|---|---|
-| 2x | 684x384 | 10 MB |
-| 4x | 1368x768 | 40 MB |
-| 6x | 2052x1152 | 90 MB |
-| 10x | 3420x1920 | 250 MB |
-| 12x | 4104x2304 | 361 MB |
+| ----- | ---------- | ------ |
+| 2x    | 684x384    | 10 MB  |
+| 4x    | 1368x768   | 40 MB  |
+| 6x    | 2052x1152  | 90 MB  |
+| 10x   | 3420x1920  | 250 MB |
+| 12x   | 4104x2304  | 361 MB |
 
 Cap Auto on phones (4x is already sharper than the screen's DS pixels at
 1:1 on most phones) until we measure on a device.
@@ -165,14 +166,14 @@ The plan had phase 1 at 4-7 days and phase 2 at 4-6 days. The port was ~50
 lines and worked first time, and the copied layout already gives field,
 battle, dialogue and menus. What is left:
 
-| Work | Estimate |
-|---|---|
-| Phase 0: upstream pull | done (no conflicts); the screens.ts quick win is no longer worth doing |
-| Phase 1: settings (Classic/Enhanced, resolution), phone Auto cap, context loss, no-WebGL2 fallback path tested, extension auto-enable off, Classic CRC check vs software, HD text fonts in the bundle | 2-3 days |
-| Phase 2: move the layout into a shared `runtime/layout.c` (both front ends call it; offer upstream). It is ~450 lines in frontend_sdl.c tied to SDL window size, settings globals (`g_opt`, `g_small_*`, `g_peek`, pop-out, two windows) and its own touch mapping; the extraction is mostly passing a settings struct and the drawable size in | 2 days |
-| Phase 2: touch (moved windows, battle HUD pieces) and the page's mouse/touch mapping | 1 day |
-| Phase 2: e2e screenshots per state, Visit check (cull off), phone testing | 1-2 days |
-| Visits with WebGL2 in the Worker (OffscreenCanvas), if wanted | 1-2 days, separate |
+| Work                                                                                                                                                                                                                                                                                                                                            | Estimate                                                               |
+| ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------- |
+| Phase 0: upstream pull                                                                                                                                                                                                                                                                                                                          | done (no conflicts); the screens.ts quick win is no longer worth doing |
+| Phase 1: settings (Classic/Enhanced, resolution), phone Auto cap, context loss, no-WebGL2 fallback path tested, extension auto-enable off, Classic CRC check vs software, HD text fonts in the bundle                                                                                                                                           | 2-3 days                                                               |
+| Phase 2: move the layout into a shared `runtime/layout.c` (both front ends call it; offer upstream). It is ~450 lines in frontend_sdl.c tied to SDL window size, settings globals (`g_opt`, `g_small_*`, `g_peek`, pop-out, two windows) and its own touch mapping; the extraction is mostly passing a settings struct and the drawable size in | 2 days                                                                 |
+| Phase 2: touch (moved windows, battle HUD pieces) and the page's mouse/touch mapping                                                                                                                                                                                                                                                            | 1 day                                                                  |
+| Phase 2: e2e screenshots per state, Visit check (cull off), phone testing                                                                                                                                                                                                                                                                       | 1-2 days                                                               |
+| Visits with WebGL2 in the Worker (OffscreenCanvas), if wanted                                                                                                                                                                                                                                                                                   | 1-2 days, separate                                                     |
 
 Phases 1-2: about 6-8 days instead of 8-13. The risk moved from "does the
 port work" to "how does it run on a phone GPU".

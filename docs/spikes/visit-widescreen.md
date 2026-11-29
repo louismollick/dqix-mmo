@@ -49,12 +49,12 @@ to every Worker. So the box test depends only on S and the game's state.
 
 ## What feeds back from drawing into the game
 
-| path                                                     | reaches game state? | notes                                                                                                                                                                                                                                                                                                  |
-| -------------------------------------------------------- | ------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| box test                                                 | yes                 | fixed S on every console (above)                                                                                                                                                                                                                                                                       |
-| GX reads 0x600-0x6A4 (GXSTAT, RAM_COUNT, matrices, tests) | yes                 | geometry only; the renderer never touches them. RDLINES (0x320) isn't emulated                                                                                                                                                                                                                         |
-| GL renderer (`gl_render.c`)                              | no                  | reads VRAM and game RAM (scene rules), writes nothing. With it on, the software rasterizer only runs for captures                                                                                                                                                                                      |
-| **display capture (DISPCAPCNT)**                         | **yes**             | `DQIX_CAP_SCRAMBLE` (XORs every captured pixel) changes console 0's main-RAM fingerprint by frame 2040, after the capture at 1982. The game copies what it captured into RAM                                                                                                                       |
+| path                                                      | reaches game state? | notes                                                                                                                                                                        |
+| --------------------------------------------------------- | ------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| box test                                                  | yes                 | fixed S on every console (above)                                                                                                                                             |
+| GX reads 0x600-0x6A4 (GXSTAT, RAM_COUNT, matrices, tests) | yes                 | geometry only; the renderer never touches them. RDLINES (0x320) isn't emulated                                                                                               |
+| GL renderer (`gl_render.c`)                               | no                  | reads VRAM and game RAM (scene rules), writes nothing. With it on, the software rasterizer only runs for captures                                                            |
+| **display capture (DISPCAPCNT)**                          | **yes**             | `DQIX_CAP_SCRAMBLE` (XORs every captured pixel) changes console 0's main-RAM fingerprint by frame 2040, after the capture at 1982. The game copies what it captured into RAM |
 
 Where captures happen (`DQIX_CAPLOG`, every console): **once** across all
 runs. That was loading the Quester's Rest lounge with a canvassed guest:
@@ -75,7 +75,7 @@ console capture different pixels:
    no 3D layer.
 2. Picture-only hiding leaked into the captured picture: `g_newobj_hide`
    (wide culling), and `g_gx_hide` (the stylus arrow, hidden while the
-   *local* stick walks, so it differs between the drawn copy of a console and
+   _local_ stick walks, so it differs between the drawn copy of a console and
    its hidden copies on other PCs).
 
 **Change:** every capture that uses the screen as a source re-draws the 3D
@@ -87,19 +87,19 @@ software give equal fingerprints through the capture.
 
 ## Numbers
 
-| run                                                                                    | frames | result                                                                                    |
-| -------------------------------------------------------------------------------------- | ------ | ----------------------------------------------------------------------------------------- |
-| local:2, S=43 vs no wide culling                                                       | 9000   | fingerprints differ from frame 1440 on, both consoles. The test is meaningful              |
-| local:4, S=43 vs none                                                                  | 6000   | differ from frame 1440, all 4 consoles                                                     |
-| 2 PCs: A = SDL, GL renderer, 16:9 (1368x768, wide_dynamic), B = headless software; S=43 | 7000   | Visit start: 116/116 fingerprints equal, session check "same" 59 times                    |
-| same, A at S=43 and B with no wide culling                                             | 4000   | **OUT OF SYNC at frame 1440** (session check)                                              |
-| same 2 PCs, S=43, lounge save (the capture)                                            | 5000   | all common fingerprints equal, 42 "same"                                                  |
-| same, S=43, new-game opening from no save                                              | 25000  | 416 console/frame pairs, 0 conflicting, 208 "same", 0 captures                            |
-| same, S=43, Visit, menus, walk out into Stornway and back, camera, End Visit           | 14000  | 232 pairs, 0 conflicting, 116 "same"; Visit ended ("going home", Host "home: saving")     |
-| 4 PCs (PC 0 SDL GL 16:9, 3 headless), S=43                                             | 13000  | 432 fingerprints per PC, 0 conflicting, 0 "different"\*                                   |
-| browser N=2 (`e2e/visit.ts --wide 43 --fast`)                                          | ~5400  | passes; 90 fingerprints agree on both PCs **and equal native S=43**                        |
-| browser N=2 without `--wide`, against the native S=43 reference                        | ~5400  | 68 of 90 differ, from frame 1440 (they equal native without wide culling)                 |
-| local:2 lounge, `DQIX_CAP_SCRAMBLE`                                                    | 6000   | console 0 differs from frame 2040: captured pixels reach RAM                               |
+| run                                                                                     | frames | result                                                                                |
+| --------------------------------------------------------------------------------------- | ------ | ------------------------------------------------------------------------------------- |
+| local:2, S=43 vs no wide culling                                                        | 9000   | fingerprints differ from frame 1440 on, both consoles. The test is meaningful         |
+| local:4, S=43 vs none                                                                   | 6000   | differ from frame 1440, all 4 consoles                                                |
+| 2 PCs: A = SDL, GL renderer, 16:9 (1368x768, wide_dynamic), B = headless software; S=43 | 7000   | Visit start: 116/116 fingerprints equal, session check "same" 59 times                |
+| same, A at S=43 and B with no wide culling                                              | 4000   | **OUT OF SYNC at frame 1440** (session check)                                         |
+| same 2 PCs, S=43, lounge save (the capture)                                             | 5000   | all common fingerprints equal, 42 "same"                                              |
+| same, S=43, new-game opening from no save                                               | 25000  | 416 console/frame pairs, 0 conflicting, 208 "same", 0 captures                        |
+| same, S=43, Visit, menus, walk out into Stornway and back, camera, End Visit            | 14000  | 232 pairs, 0 conflicting, 116 "same"; Visit ended ("going home", Host "home: saving") |
+| 4 PCs (PC 0 SDL GL 16:9, 3 headless), S=43                                              | 13000  | 432 fingerprints per PC, 0 conflicting, 0 "different"\*                               |
+| browser N=2 (`e2e/visit.ts --wide 43 --fast`)                                           | ~5400  | passes; 90 fingerprints agree on both PCs **and equal native S=43**                   |
+| browser N=2 without `--wide`, against the native S=43 reference                         | ~5400  | 68 of 90 differ, from frame 1440 (they equal native without wide culling)             |
+| local:2 lounge, `DQIX_CAP_SCRAMBLE`                                                     | 6000   | console 0 differs from frame 2040: captured pixels reach RAM                          |
 
 \* The 4-PC TCP run's Visit bot never got past "arrived" (all 3 Guests at the
 same frame, never "done"), so the scripted walk and the ending didn't run
