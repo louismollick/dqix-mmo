@@ -11,7 +11,7 @@ _em_cache=${EM_CACHE:-}
 # shellcheck disable=SC1091
 source "$T/emsdk/emsdk_env.sh"
 [ -n "$_em_cache" ] && export EM_CACHE="$_em_cache"
-NPROC=$(sysctl -n hw.ncpu 2>/dev/null || nproc)
+NPROC=${NPROC:-$(sysctl -n hw.ncpu 2>/dev/null || nproc)}   # NPROC=6: fewer parallel jobs
 
 # Recompiler flags besides --extract/--out (the bundle passes them to the browser in recomp/args.json)
 RECOMP_ARM9_ARGS=(--config config/usa/arm9 --hle hle.txt --interpret interpret.txt --patch patches.txt --tags tags.txt --wrap wrap.txt)
