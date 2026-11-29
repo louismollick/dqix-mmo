@@ -1478,7 +1478,7 @@ static void present_gl_state(void) {
     }
     {   /* ...and what the game counts as in view (not in a session: every PC must decide alike) */
         static int off = -1; if (off < 0) off = getenv("DQIX_NO_WIDE_CULL") != NULL;
-        g_wide_cull = off || session_requested() ? 0 : g_wide_side;
+        g_wide_cull = gpu3d_wide_cull_fixed() >= 0 ? gpu3d_wide_cull_fixed() : off || session_requested() ? 0 : g_wide_side;
         extern unsigned g_box_tests, g_box_in, g_box_widened;
         static int lg = -1; if (lg < 0) lg = getenv("DQIX_BOXLOG") != NULL;
         if (lg && g_frame % 60 == 0) fprintf(stderr, "box: frame %llu tests %u in %u widened %u\n", (unsigned long long)g_frame, g_box_tests, g_box_in, g_box_widened);

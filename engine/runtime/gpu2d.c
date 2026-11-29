@@ -506,9 +506,9 @@ static void capture_start(void) {
     int bank = (cnt >> 16) & 3;
     if ((vram_bank_cnt(bank) & 0x87) != 0x80) return;               /* destination must be mapped to the LCDC */
     g_cap_active = 1;
-    if ((cnt & (1u << 24)) && ((cnt >> 29) & 3) != 1) { extern void gpu3d_capture_needs_3d(void); gpu3d_capture_needs_3d(); }   /* the 3D alone: drawn on the CPU too */
+    if (((cnt >> 29) & 3) != 1) { extern void gpu3d_capture_needs_3d(void); gpu3d_capture_needs_3d(); }   /* the 3D (alone or in the 2D picture): drawn on the CPU, the same on every console */
     { static int lg = -1; if (lg < 0) lg = getenv("DQIX_CAPLOG") != NULL;
-      extern uint64_t g_frame; if (lg) fprintf(stderr, "capture f%llu cnt %08x\n", (unsigned long long)g_frame, cnt); }
+      extern uint64_t g_frame; if (lg) { extern int session_console(void); fprintf(stderr, "capture c%d f%llu cnt %08x\n", session_console(), (unsigned long long)g_frame, cnt); } }
 }
 
 static void capture_line(int y, const uint32_t* line6) {
@@ -552,6 +552,8 @@ static void capture_line(int y, const uint32_t* line6) {
             if (r > 31) r = 31; if (g > 31) g = 31; if (bl > 31) bl = 31;
             out = (uint16_t)(r | (g << 5) | (bl << 10) | (ad << 15));
         }
+        { static int scr = -1; if (scr < 0) scr = getenv("DQIX_CAP_SCRAMBLE") != NULL;   /* tests: does anything read the captured picture back into the game's state? */
+          if (scr) out ^= (uint16_t)(0x5A5A + x + y * 7); }
         memcpy(dvram + (((daddr + (uint32_t)x) & 0xFFFF) * 2), &out, 2);
     }
 }

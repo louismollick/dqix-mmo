@@ -628,9 +628,19 @@ void gpu3d_debug_proj(void) {
     fprintf(stderr, "proj:"); for (int i = 0; i < 16; i++) fprintf(stderr, " %08x", (u32)m_proj[i]); fprintf(stderr, "\n");
 }
 unsigned g_box_tests, g_box_in, g_box_widened;   /* tests (DQIX_BOXLOG) */
+/* A Visit's wide side, DQIX_WIDE_CULL=S (-1 when unset): agreed at the Visit's
+ * start and the same for every console on every PC, drawn or hidden, GPU
+ * renderer or not. It then replaces g_wide_cull for good, so the box test
+ * (which the game reads) depends only on S and the game's own state. */
+int gpu3d_wide_cull_fixed(void) {
+    static int s = -2;
+    if (s == -2) { const char* e = getenv("DQIX_WIDE_CULL"); s = e ? atoi(e) : -1; if (s > 128) s = 128; }
+    return s;
+}
 static void box_test(const u32* p) {
     Vtx cube[8], face[10];
     gxstat &= ~2u;
+    { int s = gpu3d_wide_cull_fixed(); if (s >= 0) g_wide_cull = s; }
     s16 x0 = (s16)(p[0] & 0xFFFF), y0 = (s16)(p[0] >> 16), z0 = (s16)(p[1] & 0xFFFF);
     s16 x1 = (s16)(p[1] >> 16), y1 = (s16)(p[2] & 0xFFFF), z1 = (s16)(p[2] >> 16);
     x1 = (s16)(x1 + x0); y1 = (s16)(y1 + y0); z1 = (s16)(z1 + z0);
@@ -1636,12 +1646,13 @@ static void clear_buffers(void) {
 
 double g_t3d_ms;
 double g_t3d_part[4];
-static void render_frame(void) {
+/* all: polygons hidden from the picture (g_gx_hide, g_newobj_hide) too (a display capture) */
+static void render_frame(int all) {
     double t0 = ms_now();
     clear_buffers();
     int j = 0;
     for (u32 i = 0; i < render_n; i++) {
-        if (render_list[i]->degenerate || render_list[i]->hidden) continue;
+        if (render_list[i]->degenerate || (render_list[i]->hidden && !all)) continue;
         setup_polygon(&rpolys[j++], render_list[i]);
     }
     prev_shadowmask = 0;
@@ -1867,6 +1878,12 @@ static void gl_frame(void) {
  * the polygon RAM banks and makes the new list the one to render. */
 void gpu3d_vblank(void) {
     if (gx_irq_line()) irq_raise(&g_c9, IRQ_GXFIFO);
+    if (gpu3d_wide_cull_fixed() >= 0) {   /* DQIX_BOXLOG with a fixed side: every console's box tests, per 600 frames (tests) */
+        static int lg = -1; if (lg < 0) lg = getenv("DQIX_BOXLOG") != NULL;
+        if (lg && g_frame % 600 == 0) { extern int session_console(void);
+            fprintf(stderr, "box c%d f%llu tests %u in %u widened %u\n", session_console(), (unsigned long long)g_frame, g_box_tests, g_box_in, g_box_widened);
+            g_box_tests = g_box_in = g_box_widened = 0; }
+    }
     if (g_renderer3d) g_renderer3d->vblank();
     int new_list = 0;
     if (flush_request) {
@@ -1949,14 +1966,17 @@ void gpu3d_vblank(void) {
     g_render_pending = 1;
 }
 
-/* A display capture of the 3D screen (the inn's guests: each is drawn once by the 3D engine and
- * captured into a texture) needs the picture on the CPU: with the GPU renderer the software one
- * draws that frame too. Called when a capture of the 3D starts. */
+/* A display capture (the inn's guests: each is drawn once by the 3D engine and captured into a
+ * texture) needs the picture on the CPU, and the game reads what it captured back into its own
+ * memory: it is game state. So the software renderer draws that frame again, whatever draws the
+ * screen (GPU, software or nothing), with every polygon (the picture-only hiding left out: the
+ * stylus arrow, wide culling's new objects), so every copy of a console captures the same
+ * pixels. Called when a capture with the 3D/2D picture as a source starts. */
 static int g_soft_cap;                                              /* the software picture is of the list shown */
 void gpu3d_capture_needs_3d(void) {
-    if (!g_renderer3d || g_soft_cap) return;
+    if (g_soft_cap) return;
     double t0 = ms_now();
-    if (!g_renderer3d_verify) render_frame();                       /* (verifying: drawn already) */
+    render_frame(1);
     g_soft_cap = 1;
     g_t3d_ms += ms_now() - t0;
 }
@@ -1969,7 +1989,7 @@ void gpu3d_render_start(void) {
     if (g_renderer3d && !g_renderer3d_verify) return;
     { extern int draw_skipped(void); if (draw_skipped()) return; }  /* DQIX_PRESENT_FROM (fast replays) */
     double t0 = ms_now();
-    render_frame();
+    render_frame(0);
     g_t3d_ms += ms_now() - t0;
 }
 
