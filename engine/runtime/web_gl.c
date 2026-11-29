@@ -189,7 +189,7 @@ EMSCRIPTEN_KEEPALIVE int dqix_gl_enhanced(void) { return g_enhanced; }
 #endif
 
 /* ---------------------------------------------------------------- the page's own HUD
- * (apps/web/src/ui/Hud.tsx) instead of the second DS screen: the page draws
+ * (apps/web/src/ui/Social.tsx, its per-frame side ui/hud-frame.ts) instead of the second DS screen: the page draws
  * the minimap, the party's cards, who's here and the chat; the engine leaves
  * out the small screen (layout.c own_hud) and tells the page what it needs. */
 #ifdef __EMSCRIPTEN__
@@ -210,8 +210,8 @@ static int hero_mark(int* x, int* y) {
     const uint8_t* o = g_oam + ((pow & 0x8000) ? 0 : 0x400);   /* the top screen's engine */
     int found = -1;
     for (int i = 0; i < 128; i++) {
-        uint16_t a0 = (uint16_t)(o[i * 8] | o[i * 8 + 1] << 8), a2 = (uint16_t)(o[i * 8 + 4] | o[i * 8 + 5] << 8);
-        if ((a0 & 0x300) == 0x200 || (a0 & 0xEC00) || a2 != 0x4140) continue;   /* hidden, see-through, not 8x8, another sprite */
+        uint16_t a0 = (uint16_t)(o[i * 8] | o[i * 8 + 1] << 8), a1 = (uint16_t)(o[i * 8 + 2] | o[i * 8 + 3] << 8), a2 = (uint16_t)(o[i * 8 + 4] | o[i * 8 + 5] << 8);
+        if ((a0 & 0x300) == 0x200 || (a0 & 0xEC00) || (a1 & 0xC000) || a2 != 0x4140) continue;   /* hidden; see-through, mosaic, 256 colours or not square; not the smallest size (8x8); another sprite */
         if (found >= 0) return 0;
         found = i;
     }
@@ -264,22 +264,21 @@ static void hud_rects(void) {
     static uint8_t cells[24][32];                                 /* ...and on the 2D layers: runs of 8x8 cells, joined down */
     int sh = gl_ui_cells(cells);
     if (sh < 0) return;
-    int prev0 = g_hud[4], prevn = 0;
+    int prev[16][4], nprev = 0;                                   /* the last row's runs: first cell, end, kind, rect (joined ones too) */
     for (int cy = 0; cy < 24; cy++) {
-        int row0 = g_hud[4];
+        int cur[16][4], ncur = 0;
         for (int cx = 0; cx < 32;) {
             int k = cells[cy][cx];
             if (!k) { cx++; continue; }
             int a = cx; while (cx < 32 && cells[cy][cx] == k) cx++;
-            float x = bx + (float)(a * 8 + (k == 2 ? sh : 0)) * kx, ww = (float)((cx - a) * 8) * kx;
-            int joined = 0;
-            for (int j = prev0; j < prev0 + prevn && !joined; j++) {
-                int32_t* r = &g_hud[5 + 4 * j];
-                if (r[0] == (int32_t)floorf(x) && r[2] == (int32_t)ceilf(ww)) { r[3] = (int32_t)ceilf(by + (float)(cy + 1) * 8 * ky) - r[1]; joined = 1; }
-            }
-            if (!joined) hud_rect(x, by + (float)(cy * 8) * ky, ww, 8 * ky);
+            int idx = -1;
+            for (int j = 0; j < nprev && idx < 0; j++)
+                if (prev[j][0] == a && prev[j][1] == cx && prev[j][2] == k) idx = prev[j][3];
+            if (idx >= 0) { int32_t* r = &g_hud[5 + 4 * idx]; r[3] = (int32_t)ceilf(by + (float)(cy + 1) * 8 * ky) - r[1]; }
+            else if (g_hud[4] < HUD_RECTS) { idx = g_hud[4]; hud_rect(bx + (float)(a * 8 + (k == 2 ? sh : 0)) * kx, by + (float)(cy * 8) * ky, (float)((cx - a) * 8) * kx, 8 * ky); }
+            if (idx >= 0 && ncur < 16) { cur[ncur][0] = a; cur[ncur][1] = cx; cur[ncur][2] = k; cur[ncur][3] = idx; ncur++; }
         }
-        prev0 = row0; prevn = g_hud[4] - row0;
+        memcpy(prev, cur, sizeof cur); nprev = ncur;
     }
 }
 EMSCRIPTEN_KEEPALIVE int32_t* dqix_hud(void) {
