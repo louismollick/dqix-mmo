@@ -627,7 +627,7 @@ void gpu3d_get_proj(int32_t out[16]) { for (int i = 0; i < 16; i++) out[i] = m_p
 void gpu3d_debug_proj(void) {
     fprintf(stderr, "proj:"); for (int i = 0; i < 16; i++) fprintf(stderr, " %08x", (u32)m_proj[i]); fprintf(stderr, "\n");
 }
-unsigned g_box_tests, g_box_in, g_box_widened;   /* tests (DQIX_BOXLOG) */
+unsigned g_box_tests, g_box_in, g_box_widened;   /* debugging (DQIX_POLYDUMP) */
 /* A Visit's wide side, DQIX_WIDE_CULL=S (-1 when unset): agreed at the Visit's
  * start and the same for every console on every PC, drawn or hidden, GPU
  * renderer or not. It then replaces g_wide_cull for good, so the box test

@@ -34,7 +34,8 @@ for xor in 0 01000000; do
   [ "$xor" = 0 ] && bg0=0 || bg0=100
   for mode in software no3d enhanced; do
     d=$OUT/$xor-$mode; rm -rf "$d"; mkdir -p "$d"; cp "$SAVE" "$d/a.sav"
-    case $mode in no3d) extra="DQIX_NO3D=1" ;; enhanced) extra="DQIX_COMP_GL=1" ;; *) extra="" ;; esac
+    # enhanced: GL composition with no CPU 3D except what a capture asks for, as on a GPU-rendered console
+    case $mode in no3d) extra="DQIX_NO3D=1" ;; enhanced) extra="DQIX_NO3D=1 DQIX_COMP_GL=1" ;; *) extra="" ;; esac
     (cd "$d" && env $extra DQIX_CAP_XOR=$xor DQIX_CAP_DISPCNT=$bg0 DQIX_CAPLOG=1 DQIX_RAMDUMP=$END DQIX_RTC=1760000000 DQIX_NO_SETTINGS=1 \
       DQIX_INPUT="$BOOT" "$BIN" "$ROM" "$E/build/extract" $((END + 1)) 1 a.sav 2> err.log > /dev/null || true)
     grep "done" "$d/err.log" | sed 's/^capture c0 //' > "$d/captures.txt"
