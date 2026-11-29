@@ -117,7 +117,8 @@ steps in `DQIX_VISIT_TEST`'s syntax (`engine/runtime/visit_test.c`, e.g.
 fingerprint (main RAM, every 120 frames, every console): what lockstep
 needs from every PC. `--ref hashes.txt` compares with an earlier run, and
 `--after N` keeps it running so `e2e/visit.ts --native` can compare the
-browser with it (they agree). Times are on an M4 Pro; see
+browser with it (they agree). Every console culls at the app's 16:9 wide
+side, 43 (`--wide S` for another, 0 for the DS's own view). Times are on an M4 Pro; see
 `scripts/visit-test.ts` for the rest.
 
 `scripts/make-test-save.ts` writes the test saves (the place, party size,

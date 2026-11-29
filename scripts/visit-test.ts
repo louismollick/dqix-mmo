@@ -18,6 +18,8 @@
  *   --ref FILE   compare the fingerprints with an earlier run's hashes.txt
  *   --out DIR    where runs go (default engine/build/visit/<n>-<scenario>)
  *   --frames N   give up after N frames (default 30000)
+ *   --wide S     every console culls at wide side S, as a Visit in the app
+ *                does (DQIX_WIDE_CULL; default 43, 16:9; 0: the DS's own view)
  *   --after N    keep running N frames once everyone is done, standing
  *                still (fingerprints to compare with e2e/visit.ts --native)
  *   --botlog     the bots' and scenario's lines as they come
@@ -114,6 +116,7 @@ const { values: opt, positionals } = parseArgs({
     out: { type: "string" },
     frames: { type: "string", default: "30000" },
     after: { type: "string", default: "0" },
+    wide: { type: "string", default: "43" },
     botlog: { type: "boolean", default: false },
     "no-build": { type: "boolean", default: false },
   },
@@ -209,6 +212,7 @@ function runOnce(dir: string, saves: Uint8Array[], anchor: number | null): Promi
     DQIX_BOTLOG: "1",
     DQIX_HASHLOG: "1",
     DQIX_HIDDEN_THREADS: "1", // a thread per console, as the browser has a Worker each
+    DQIX_WIDE_CULL: opt.wide, // what every console counts as in view: the room's wideSide in the app
   };
   for (let k = 1; k < n; k++) env[`DQIX_SAVE_${k}`] = join(dir, `start${k}.sav`);
   if (steps) {
@@ -319,7 +323,7 @@ const saves: Uint8Array[] = opt.saves
     })();
 if (saves.length !== n) throw new Error(`${saves.length} saves for ${n} consoles`);
 
-console.log(`== ${n} consoles${steps ? `, scenario ${steps}` : ""} (${out})`);
+console.log(`== ${n} consoles, wide side ${opt.wide}${steps ? `, scenario ${steps}` : ""} (${out})`);
 const first = await runOnce(join(out, "run1"), saves, null);
 const problems = [...first.problems];
 const report = (r: Run, name: string) => {
