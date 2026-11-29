@@ -68,19 +68,16 @@ EM_JS(void, bot_news, (int phase, int party, int tries, int frame), {
 });
 
 /* WebGL2 has no glEnablei/glDisablei/glColorMaski (GLES 3.2): gl_render.c
- * calls these, through OES_draw_buffers_indexed (every attachment at once
- * without it: gl_render.c then only blends where attachment 1 is unchanged). */
+ * calls these, through OES_draw_buffers_indexed (web_gl.c makes Enhanced
+ * need it). */
 EM_JS(void, web_glEnablei, (unsigned cap, unsigned i), {
-    var x = GLctx.dbi === undefined ? (GLctx.dbi = GLctx.getExtension("OES_draw_buffers_indexed")) : GLctx.dbi;
-    if (x) x.enableiOES(cap, i); else GLctx.enable(cap);
+    (GLctx.dbi || (GLctx.dbi = GLctx.getExtension("OES_draw_buffers_indexed"))).enableiOES(cap, i);
 });
 EM_JS(void, web_glDisablei, (unsigned cap, unsigned i), {
-    var x = GLctx.dbi === undefined ? (GLctx.dbi = GLctx.getExtension("OES_draw_buffers_indexed")) : GLctx.dbi;
-    if (x) x.disableiOES(cap, i); else GLctx.disable(cap);
+    (GLctx.dbi || (GLctx.dbi = GLctx.getExtension("OES_draw_buffers_indexed"))).disableiOES(cap, i);
 });
 EM_JS(void, web_glColorMaski, (unsigned i, int r, int g, int b, int a), {
-    var x = GLctx.dbi === undefined ? (GLctx.dbi = GLctx.getExtension("OES_draw_buffers_indexed")) : GLctx.dbi;
-    if (x) x.colorMaskiOES(i, !!r, !!g, !!b, !!a); else if (i == 0) GLctx.colorMask(!!r, !!g, !!b, !!a);
+    (GLctx.dbi || (GLctx.dbi = GLctx.getExtension("OES_draw_buffers_indexed"))).colorMaskiOES(i, !!r, !!g, !!b, !!a);
 });
 
 EM_ASYNC_JS(void, web_frame_hook, (void), {
