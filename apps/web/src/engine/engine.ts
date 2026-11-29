@@ -35,6 +35,8 @@ export interface DqixModule {
   _dqix_hero(): number;
   /** The Ghost table (GHOST_MAX Ghost slots) the page fills each frame. */
   _dqix_ghosts(): number;
+  /** Enhanced mode: where each screen is on the GPU canvas (14 floats, engine/runtime/web_gl.c), or 0 when off. */
+  _dqix_gl_layout(): number;
   _malloc(size: number): number;
   _free(ptr: number): void;
 }
@@ -69,6 +71,12 @@ export interface EngineOptions {
   onFrame: (frame: FrameContext) => void;
   /** Extra engine environment variables (dev/e2e only, e.g. DQIX_INPUT scripted presses). */
   env?: Record<string, string>;
+  /**
+   * Enhanced mode (spike): the engine draws the game itself with WebGL2 into
+   * the page's `<canvas id="dqix-gl">`, widescreen; falls back to the
+   * software renderer (and `screen`) when WebGL2 isn't there.
+   */
+  gl?: boolean;
   /** Called when the game wrote its save. */
   onSave: (save: Uint8Array<ArrayBuffer>) => void;
 }
@@ -80,6 +88,8 @@ export interface FrameContext {
   screen: Uint32Array;
   /** This frame's sound: interleaved stereo int16 at the DS rate, a view into wasm memory (valid during the call only). */
   audio: Int16Array;
+  /** Enhanced mode: where each screen is on the GPU canvas (see Screens.draw), or null when the page draws `screen`. */
+  layout: Float32Array | null;
   setInput(input: EngineInput): void;
 }
 
@@ -106,6 +116,7 @@ export async function startEngine(opts: EngineOptions): Promise<void> {
     preRun: [
       (m) => {
         m.ENV.DQIX_NO_SETTINGS = "1";
+        if (opts.gl) m.ENV.DQIX_GL = "1";
         Object.assign(m.ENV, opts.env);
         for (const [path, data] of opts.extract) {
           m.FS.mkdirTree(`/extract/${path.split("/").slice(0, -1).join("/")}`);
@@ -120,7 +131,9 @@ export async function startEngine(opts: EngineOptions): Promise<void> {
       frame++;
       const screen = m.HEAPU32.subarray(m._dqix_screen() >> 2, (m._dqix_screen() >> 2) + 256 * 384);
       const audio = new Int16Array(m.HEAPU8.buffer, m._dqix_audio(), m._dqix_audio_frames() * 2);
-      opts.onFrame({ module: m, frame, screen, audio, setInput });
+      const at = m._dqix_gl_layout();
+      const layout = at ? new Float32Array(m.HEAPU8.buffer, at, 14) : null;
+      opts.onFrame({ module: m, frame, screen, audio, layout, setInput });
       if (frame % SAVE_CHECK_EVERY === 0) {
         const save = m.FS.analyzePath(SAVE_PATH).exists ? m.FS.readFile(SAVE_PATH) : null;
         if (save && !sameBytes(save, lastSave)) {

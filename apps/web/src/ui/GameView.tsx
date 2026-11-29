@@ -26,6 +26,9 @@ export function GameView(props: {
   token: () => Promise<string | null>;
 }) {
   const canvas = useRef<HTMLCanvasElement>(null);
+  /** Enhanced mode (spike, ?gl=1): the engine draws into #dqix-gl, `canvas` only carries the nameplates. */
+  const [gl] = useState(() => new URLSearchParams(location.search).get("gl") === "1");
+  const glCanvas = useRef<HTMLCanvasElement>(null);
   const [room] = useState(() => new MapRoomClient(props.token));
   const [social] = useState(() => new SocialClient(props.token));
   const [picked, pick] = useState<Picked | null>(null);
@@ -62,7 +65,7 @@ export function GameView(props: {
   useEffect(() => {
     const el = canvas.current;
     if (!el) return;
-    const screens = new Screens(el);
+    const screens = new Screens(el, glCanvas.current);
     screens.onPlate = (id, at) => pick({ id, at });
     const keys = trackKeys();
     const audio = new GameAudio();
@@ -75,6 +78,7 @@ export function GameView(props: {
       rom: props.rom,
       extract: props.build.extract,
       save: props.save,
+      gl,
       // e2e scripts pass scripted presses as ?input= (engine/runtime/input.c format)
       ...(import.meta.env.DEV && { env: Object.fromEntries(new URLSearchParams(location.search).entries()) }),
       onSave: (save) => void writeFile("dqix.sav", save),
@@ -98,6 +102,7 @@ export function GameView(props: {
         screens.draw(
           f.screen,
           ghosts.tick(ghostTable(f.module), players, you, hero?.state ?? null, performance.now()),
+          f.layout,
         );
         f.setInput({ keys: keys.keys(), touch: screens.touch });
         canvassing ??= new Canvassing(f.module);
@@ -115,7 +120,8 @@ export function GameView(props: {
 
   return (
     <div className="game">
-      <canvas ref={canvas} />
+      {gl && <canvas id="dqix-gl" ref={glCanvas} />}
+      <canvas ref={canvas} className={gl ? "over" : undefined} />
       {error && <p className="error who">{error}</p>}
       <Social
         room={room}

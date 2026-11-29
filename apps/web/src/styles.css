@@ -77,6 +77,10 @@ input:focus {
   height: 100%;
   image-rendering: pixelated;
 }
+.game canvas.over {
+  position: absolute;
+  inset: 0;
+}
 
 .chat {
   position: absolute;
