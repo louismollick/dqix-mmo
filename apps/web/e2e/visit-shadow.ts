@@ -39,6 +39,7 @@ import { parseArgs } from "node:util";
 import type { HeroRow } from "@dqix-mmo/protocol/heroes";
 import { hasQuickSave, meetable, quickSpot, resumeSlot } from "@dqix-mmo/protocol/save";
 import type { Page } from "playwright-core";
+import { BotPhase } from "../src/visit/bot";
 import { APP, BOOT, DEV_PARAMS, keptSave, prepare, profiles, sleep } from "./player";
 
 const { positionals, values } = parseArgs({
@@ -97,7 +98,12 @@ const probe = (page: Page) =>
           __visit?: {
             runner: {
               ram: Uint8Array;
-              stats: { frame: number; readyAt: number | null; fingerprints: string[] };
+              stats: {
+                frame: number;
+                readyAt: number | null;
+                fingerprints: string[];
+                bots: { phase: number }[];
+              };
             };
             room: { current: { status: string; reason: string | null; saved: true | string | null } };
           };
@@ -111,6 +117,8 @@ const probe = (page: Page) =>
         frame: v.runner.stats.frame,
         ready: v.runner.stats.readyAt !== null,
         fingerprints: v.runner.stats.fingerprints.length,
+        phases: v.runner.stats.bots.map((b) => b.phase).join(""),
+        loading: document.querySelector(".loading")?.textContent ?? null,
         gold: new DataView(v.runner.ram.buffer).getUint32(gold, true),
         lost: document.querySelector(".center .error")?.textContent ?? null,
       };
@@ -136,15 +144,28 @@ async function visit(pages: [Page, Page], heroes: [string, string], code: string
   }
 }
 
-/** Waits until both pages are back home (or one shows why it wasn't saved). */
+/**
+ * Waits until both pages are back home (or one shows why it wasn't saved),
+ * pressing A for a player whose console hasn't started home: a battle or a
+ * line is theirs to finish first.
+ */
 async function home(pages: Page[], ms = 240_000) {
   const t0 = Date.now();
-  while (pages.some((p) => inVisit(p))) {
-    for (const p of pages) {
-      const s = inVisit(p) ? await probe(p) : null;
-      if (s?.lost) return;
+  for (let i = 0; pages.some((p) => inVisit(p)); i++) {
+    const ps = await Promise.all(pages.map((p) => (inVisit(p) ? probe(p) : null)));
+    if (ps.some((s) => s?.lost)) return;
+    await Promise.all(
+      pages.map((p, k) => (ps[k]?.phases[k] === String(BotPhase.done) ? p.keyboard.press("Enter") : null)),
+    );
+    if (i % 5 === 0)
+      console.log(
+        `ending: ${ps.map((s) => (s ? `f${s.frame} [${s.phases}] ${s.loading ?? ""}` : "home")).join(" | ")}`,
+      );
+    if (Date.now() - t0 > ms) {
+      for (const [k, p] of pages.entries())
+        if (inVisit(p)) await p.screenshot({ path: `${SHOTS}-end-${k}.png` });
+      throw new Error("the Visit never ended");
     }
-    if (Date.now() - t0 > ms) throw new Error("the Visit never ended");
     await sleep(2000);
   }
 }
@@ -214,10 +235,6 @@ try {
   );
   // (the HUD hides it while one of the game's windows is under it; each player goes home once free)
   await host.locator("button", { hasText: "End the party's Visit" }).dispatchEvent("click");
-  for (let i = 0; i < 6; i++) {
-    await Promise.all(pages.map((p) => p.keyboard.press("Enter"))); // on through a battle still going
-    await sleep(1500);
-  }
   const ended = Date.now();
   await home(pages);
   console.log(`home ${((Date.now() - ended) / 1000).toFixed(0)} s after End Visit`);
