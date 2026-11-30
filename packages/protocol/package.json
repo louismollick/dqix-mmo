@@ -5,7 +5,9 @@
   "exports": {
     ".": "./src/index.ts",
     "./visit": "./src/visit.ts",
-    "./social": "./src/social.ts"
+    "./social": "./src/social.ts",
+    "./save": "./src/save.ts",
+    "./heroes": "./src/heroes.ts"
   },
   "scripts": {
     "typecheck": "tsc -p .",

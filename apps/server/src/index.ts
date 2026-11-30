@@ -1,10 +1,13 @@
 import { verifyToken } from "@clerk/backend";
 import { AnonId, MapId } from "@dqix-mmo/protocol";
+import { HEROES_PATH, LEASE_HEADER } from "@dqix-mmo/protocol/heroes";
+import { SAVE_SIZE } from "@dqix-mmo/protocol/save";
 import { SOCIAL_PATH } from "@dqix-mmo/protocol/social";
 import { VisitCode } from "@dqix-mmo/protocol/visit";
 import type { Env } from "./env";
 import { serveToolchain, TOOLCHAIN_ROUTE } from "./toolchain";
 
+export { Account } from "./account";
 export { MapRoom } from "./map-room";
 export { SocialRoom } from "./social-room";
 export { VisitRoom } from "./visit-room";
@@ -17,6 +20,7 @@ const VISIT_WS = /^\/api\/visits\/([^/]+)\/ws$/;
  *   GET /api/maps/:map/ws?channel=N&token=JWT   WebSocket into that Map Channel's room
  *   GET /api/social/ws?token=JWT                WebSocket into the Social room (Parties, whispers)
  *   GET /api/visits/:code/ws?token=JWT          WebSocket into that Visit's room
+ *   /api/heroes...?token=JWT                    the account's Heroes and saves (heroes())
  *   GET /toolchain/:version/:path               the toolchain bundle, from R2 (toolchain.ts)
  * Everything else is the website (static assets, see wrangler.jsonc).
  * Without accounts, every socket also takes `anon=ID` (AnonId).
@@ -26,6 +30,8 @@ export default {
     const url = new URL(req.url);
     const tc = url.pathname.match(TOOLCHAIN_ROUTE);
     if (tc?.[1] && req.method === "GET") return serveToolchain(tc[1], env.TOOLCHAIN);
+    if (url.pathname === HEROES_PATH || url.pathname.startsWith(`${HEROES_PATH}/`))
+      return heroes(req, url, env);
     const v = url.pathname.match(VISIT_WS);
     if (v) {
       const code = VisitCode.safeParse(v[1]);
@@ -91,4 +97,54 @@ async function playerId(url: URL, env: Env): Promise<string | null> {
   if (!account) return null;
   const hash = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(account));
   return [...new Uint8Array(hash, 0, 8)].map((b) => b.toString(16).padStart(2, "0")).join("");
+}
+
+const HERO = /^\/api\/heroes\/([0-9a-f-]{36})(\/open|\/save)?$/;
+
+/** A body bigger than a save, by its Content-Length (refused before reading it). */
+const tooBig = (req: Request) => Number(req.headers.get("Content-Length") ?? 0) > SAVE_SIZE;
+
+/** The account's Heroes and their saves (packages/protocol/src/heroes.ts). */
+async function heroes(req: Request, url: URL, env: Env): Promise<Response> {
+  const player = await playerId(url, env);
+  if (!player) return new Response("sign in first", { status: 401 });
+  const account = env.ACCOUNT.get(env.ACCOUNT.idFromName(player));
+  if (url.pathname === HEROES_PATH) {
+    if (req.method === "GET") return Response.json(await account.list());
+    if (req.method === "POST") {
+      if (tooBig(req)) return new Response("not a DQIX save", { status: 400 });
+      const body = new Uint8Array(await req.arrayBuffer());
+      const row = await account.create(body.byteLength ? body : null);
+      if (row === "full") return new Response("no free Hero slot", { status: 409 });
+      if (row === "bad save") return new Response("not a DQIX save the game can load", { status: 400 });
+      return Response.json(row);
+    }
+  }
+  const m = url.pathname.match(HERO);
+  const id = m?.[1];
+  if (!id) return new Response("not found", { status: 404 });
+  const what = m[2] ?? "";
+  if (req.method === "DELETE" && !what) {
+    await account.remove(id);
+    return new Response(null, { status: 204 });
+  }
+  if (req.method === "POST" && what === "/open") {
+    const open = await account.open(id);
+    if (!open) return new Response("no such Hero", { status: 404 });
+    const headers = { [LEASE_HEADER]: open.lease };
+    return open.save ? new Response(open.save, { headers }) : new Response(null, { status: 204, headers });
+  }
+  if (req.method === "GET" && what === "/save") {
+    const save = await account.read(id);
+    if (save === undefined) return new Response("no such Hero", { status: 404 });
+    return save ? new Response(save) : new Response(null, { status: 204 });
+  }
+  if (req.method === "PUT" && what === "/save") {
+    if (tooBig(req)) return new Response("not a DQIX save", { status: 400 });
+    const lease = req.headers.get(LEASE_HEADER) ?? "";
+    const r = await account.write(id, lease, new Uint8Array(await req.arrayBuffer()));
+    const status = { ok: 204, taken: 409, missing: 404, "bad save": 400 }[r];
+    return new Response(r === "ok" ? null : r, { status });
+  }
+  return new Response("not found", { status: 404 });
 }

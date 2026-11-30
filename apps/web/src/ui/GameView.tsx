@@ -9,9 +9,9 @@ import { Ghosts, ghostTable } from "../game/ghosts";
 import { readHero, readHeroAt, readMap } from "../game/hero";
 import { engineHud } from "../game/hud";
 import { trackKeys } from "../game/input";
+import type { HeroSaver } from "../net/heroes";
 import { MapRoomClient } from "../net/map-room";
 import { SocialClient } from "../net/social";
-import { writeFile } from "../storage";
 import { visitUrl } from "../visit/VisitView";
 import { Controls } from "./Controls";
 import { HudFrame } from "./hud-frame";
@@ -26,6 +26,8 @@ import { Screens } from "./screens";
 export function GameView(props: {
   rom: Uint8Array;
   save: Uint8Array | null;
+  /** Stores the Hero's save on the server as the game writes it. */
+  saver: HeroSaver;
   build: GameBuild;
   token: () => Promise<string | null>;
 }) {
@@ -51,6 +53,24 @@ export function GameView(props: {
     () => room.current,
   );
   const [error, setError] = useState<string | null>(null);
+  /** To the Visit page, once the latest save is stored: that page opens the Hero from the server. */
+  const go = async (url: string) => {
+    try {
+      await props.saver.settled();
+      location.assign(url);
+    } catch (e) {
+      setError(String(e));
+    }
+  };
+  const saving = useSyncExternalStore(
+    (fn) => {
+      props.saver.onChange = fn;
+      return () => {
+        props.saver.onChange = () => {};
+      };
+    },
+    () => props.saver.stopped ?? (props.saver.failing ? "failing" : "ok"),
+  );
 
   // The Party's leader started a Visit: the leader goes (they asked), the others are asked.
   useEffect(
@@ -58,8 +78,8 @@ export function GameView(props: {
       social.onVisit((v) => {
         const you = social.current.you;
         const name = (id: string) => v.party?.members.find((m) => m.id === id)?.hero?.name ?? "Player";
-        const url = visitUrl(v.code, name(you ?? ""));
-        if (v.host === you) return location.assign(url);
+        const url = visitUrl(v.code, name(you ?? ""), props.saver.id);
+        if (v.host === you) return void go(url);
         const asked: VisitAsk = { code: v.code, host: name(v.host), url };
         setAsk(asked);
         // Not answering is a No, so the Host isn't left waiting.
@@ -119,7 +139,7 @@ export function GameView(props: {
         // e2e scripts pass scripted presses as ?DQIX_INPUT= (engine/runtime/input.c format) and the like
         ...(import.meta.env.DEV && Object.fromEntries(new URLSearchParams(location.search).entries())),
       },
-      onSave: (save) => void writeFile("dqix.sav", save),
+      onSave: (save) => props.saver.push(save),
       onFrame(f) {
         mod = f.module;
         if (!hudOn) {
@@ -199,6 +219,17 @@ export function GameView(props: {
         <span className="dim" />
       </div>
       {error && <p className="error">{error}</p>}
+      {saving === "failing" && <p className="error">Not saved to the server yet: retrying</p>}
+      {saving !== "ok" && saving !== "failing" && (
+        <div className="loading">
+          <div className="stack">
+            <p>{saving}</p>
+            <button type="button" onClick={() => location.replace("/")}>
+              Your Heroes
+            </button>
+          </div>
+        </div>
+      )}
       <Social
         room={room}
         view={view}
@@ -210,7 +241,7 @@ export function GameView(props: {
         answer={(join) => {
           if (!ask) return;
           setAsk(null);
-          if (join) location.assign(ask.url);
+          if (join) void go(ask.url);
           else social.declineVisit(ask.code);
         }}
       />

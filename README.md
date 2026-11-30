@@ -22,6 +22,10 @@ Works end to end in Chrome (tested with two to four browser profiles against
 the local server; never deployed yet):
 
 - Drop your USA ROM: your tab builds the game (about 20 s once, then cached).
+- Your Heroes live on the server, up to 4 per account: pick one (or start a
+  new one, import a .sav, download one), and it saves there as the game
+  saves, so any device continues it. One device plays a Hero at a time: the
+  one that opened it last.
 - Enhanced by default: upstream's GPU renderer on WebGL2 (sharp 3D at the
   window's resolution, HD text) with its Dynamic Widescreen: the field and
   battles fill a 16:9 or wider window, the game's windows move clear of our
@@ -94,12 +98,16 @@ so it can be hosted. Rebuild it after changing the runtime, the recompiler or
 the flags in `scripts/web-env.sh`, and restart `bun run dev`: the site then
 builds the game again.
 
+Without accounts (no Clerk key), each tab is its own anonymous player, and
+its Heroes on the local server last as long as the tab. `/?hero=ID` opens a
+Hero directly.
+
 Visits (co-op in one player's world, ADR 0004) start from the Party's
 Start Visit: each member is asked, and those who join go to the Visit's own
-page (`/?visit=CODE&name=Bobbo`); only the Party's members get into its
+page (`/?visit=CODE&name=Bobbo&hero=ID`); only the Party's members get into its
 Visit room, its leader as the Host. Without accounts, a dev Visit works from
 the URL alone: the Host opens `/?visit=CODE&host=1&name=Ann&players=2`,
-friends open `/?visit=CODE&name=Bobbo`. Nobody presses anything in the
+friends open `/?visit=CODE&name=Bobbo` (each picks a Hero first). Nobody presses anything in the
 game: the Visit bot (`engine/runtime/visit_bot.c`) in every console walks
 each Hero to Pavo and brings the Guests over behind a loading screen. End
 Visit asks everyone back to the Quester's Rest 1F, then sends them home and
@@ -154,10 +162,12 @@ bun scripts/make-test-save.ts base.sav out.sav --place stornway-field --party 1 
 ```
 
 The browser tests play against `bun run dev` (needs your ROM and saves
-standing in the Quester's Rest; see each script's header):
+standing in the Quester's Rest; see each script's header). Each player is a
+new anonymous account whose Hero the script makes from its save:
 
 ```sh
 cd apps/web
+bun e2e/heroes.ts rom.nds a.sav           # the Hero list: import a save, play it, a reload goes back in
 bun e2e/ghosts.ts rom.nds a.sav b.sav     # each sees the other's Ghost walk, in its own look
 bun e2e/canvass.ts rom.nds a.sav b.sav    # each canvasses the other
 bun e2e/party.ts rom.nds a.sav b.sav      # A invites B, Party chat, a whisper; a Visit from Start Visit

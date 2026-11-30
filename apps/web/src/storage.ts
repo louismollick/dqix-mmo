@@ -1,7 +1,8 @@
 /**
- * Files kept in the browser's private storage (OPFS): the player's ROM, the
- * game built from it (builds/<key>/, see game/build.ts), and saves. Never
- * uploaded; ROM-derived files must not be.
+ * Files kept in the browser's private storage (OPFS): the player's ROM and
+ * the game built from it (builds/<key>/, see game/build.ts). Never uploaded;
+ * ROM-derived files must not be. Saves live on the server (net/heroes.ts);
+ * dqix.sav is where they were kept before, read once to import it.
  */
 export type StoredFile = "rom.nds" | "dqix.sav" | `builds/${string}/${string}`;
 

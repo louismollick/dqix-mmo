@@ -23,3 +23,11 @@ export function roomUrl(path: string, token: string | null, params: Record<strin
   else url.searchParams.set("anon", anonId());
   return url;
 }
+
+/** An HTTP URL for our server's API (the Heroes API), signed in the same way as roomUrl. */
+export function apiUrl(path: string, token: string | null): URL {
+  const url = new URL(path, location.href);
+  if (token) url.searchParams.set("token", token);
+  else url.searchParams.set("anon", anonId());
+  return url;
+}

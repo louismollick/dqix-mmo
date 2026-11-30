@@ -3,8 +3,8 @@ import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { loadDisplay } from "../display";
 import type { GameBuild } from "../game/build";
 import { heroesIn, mapIn } from "../game/hero";
+import type { HeroSaver } from "../net/heroes";
 import { SocialClient } from "../net/social";
-import { writeFile } from "../storage";
 import { Chat } from "../ui/Chat";
 import { Controls } from "../ui/Controls";
 import { HudFrame } from "../ui/hud-frame";
@@ -35,8 +35,8 @@ export interface VisitParams {
   env: Record<string, string>;
 }
 
-/** Back to the player's own world: the Home World page, from scratch (nothing of the Visit stays). */
-const home = () => location.replace("/");
+/** Back to the player's own world: the Home World page with this Hero, from scratch (nothing of the Visit stays). */
+const homeOf = (hero: string) => () => location.replace(`/?hero=${hero}`);
 
 /**
  * A Visit, full window, on its own page: the lobby (who's in, the Host's
@@ -51,7 +51,7 @@ const home = () => location.replace("/");
  * chat (everyone on the Visit is in it), the game's two-page menus in one
  * panel.
  *
- * The player's save (dqix.sav) changes only once their game is home and
+ * The Hero's save on the server changes only once their game is home and
  * saved: until then the Visit's saves stay here, so a Visit that fails
  * leaves the save from before it. The page keeps its own connection to the
  * Social room, so the Party outlasts the Visit.
@@ -60,10 +60,13 @@ export function VisitView(props: {
   params: VisitParams;
   rom: Blob;
   save: Uint8Array;
+  /** Stores the Hero's save on the server (this page opened the Hero). */
+  saver: HeroSaver;
   build: GameBuild;
   token: () => Promise<string | null>;
 }) {
   const { params } = props;
+  const home = homeOf(props.saver.id);
   const canvas = useRef<HTMLCanvasElement>(null);
   /** This player's console draws here in Enhanced (from its Worker); `canvas` over it in Classic. */
   const glCanvas = useRef<HTMLCanvasElement>(null);
@@ -92,6 +95,15 @@ export function VisitView(props: {
   const s = useSyncExternalStore(
     (fn) => social.subscribe(fn),
     () => social.current,
+  );
+  const storing = useSyncExternalStore(
+    (fn) => {
+      props.saver.onChange = fn;
+      return () => {
+        props.saver.onChange = () => {};
+      };
+    },
+    () => props.saver.failing,
   );
   const game = useSyncExternalStore(
     (fn) => hud.subscribe(fn),
@@ -143,7 +155,7 @@ export function VisitView(props: {
           if (!runner?.home || !staged) return setLost("your game didn't get home to save in time");
           setScreen("Visit over");
           try {
-            await writeFile("dqix.sav", staged); // replaces the old save whole, or not at all
+            await props.saver.flush(staged); // replaces the old save whole, or not at all
             home();
           } catch (e) {
             setLost(`your save couldn't be written (${String(e)})`);
@@ -237,6 +249,7 @@ export function VisitView(props: {
         <span />
         <span className="dim" />
       </div>
+      {storing && <p className="error">Not saved to the server yet: retrying</p>}
       {(view.status !== "playing" || screen) && !error && (
         <div className="loading">{view.status === "playing" ? screen : `Visit ${params.code}`}</div>
       )}
@@ -300,13 +313,14 @@ export function VisitView(props: {
   );
 }
 
-/** The Visit page's URL for a Party's Visit (Social: the leader's Start Visit). */
-export function visitUrl(code: string, name: string): string {
-  return `/?${new URLSearchParams({ visit: code, name })}`;
+/** The Visit page's URL for a Party's Visit (Social: the leader's Start Visit), with the Hero going. */
+export function visitUrl(code: string, name: string, hero: string): string {
+  return `/?${new URLSearchParams({ visit: code, name, hero })}`;
 }
 
 /**
- * A Visit from the page URL: ?visit=CODE&name=Ann (a Party's, visitUrl),
+ * A Visit from the page URL: ?visit=CODE&name=Ann&hero=ID (a Party's, visitUrl;
+ * without `hero` the page asks which Hero first),
  * and for a dev Visit (no accounts) host=1, and optionally players (Host:
  * start when that many are in), fps (0: uncapped), bot=0 (no Visit bot:
  * press through it yourself, or DQIX_INPUT; nothing is saved), delay, rtc,

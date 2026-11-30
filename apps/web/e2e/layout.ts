@@ -425,7 +425,7 @@ async function start(ctx: BrowserContext, run: Run, first: number): Promise<Page
     ...run.env,
   });
   const t0 = Date.now();
-  await prepare(page, run.save);
+  q.set("hero", await prepare(page, run.save));
   await page.addInitScript((f) => Object.assign(window, { __dqixPause: f }), first);
   await page.goto(`${APP}?${q}`);
   await page.locator('input[type="file"]').setInputFiles(rom as string);

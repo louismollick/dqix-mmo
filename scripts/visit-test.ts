@@ -39,7 +39,7 @@ import { existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } 
 import { dirname, join, resolve } from "node:path";
 import { createInterface } from "node:readline";
 import { parseArgs } from "node:util";
-import { sealed } from "../apps/web/src/visit/save";
+import { sealed } from "@dqix-mmo/protocol/save";
 import { playerSave } from "./make-test-save";
 
 const ROOT = resolve(dirname(new URL(import.meta.url).pathname), "..");
