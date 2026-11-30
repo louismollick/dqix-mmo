@@ -23,6 +23,8 @@ describe("startingText", () => {
       "Starting Visit: almost there",
     );
     expect(startingText(names, [bot(BotPhase.done), bot(BotPhase.done), bot(BotPhase.done)], 0)).toBeNull();
+    // asked to end, some already back in the Quester's Rest: still playing, no loading screen
+    expect(startingText(names, [bot(BotPhase.ready), bot(BotPhase.done), bot(BotPhase.ready)], 0)).toBeNull();
   });
 });
 
@@ -55,6 +57,15 @@ describe("forVisit and withParty", () => {
     expect(out[7577]).toBe(1);
     expect(sealed(out, 0)).toBe(true);
     expect(savedMap(s, 0)).toBe(109); // the input is left alone
+  });
+
+  test("the Host keeps the companions the Guests leave room for", () => {
+    expect(forVisit(fakeSave(), 3)[7577]).toBe(3); // 2 players: the Hero and 2 companions
+    expect(forVisit(fakeSave(), 1)[7577]).toBe(1);
+    const two = eachSlot(fakeSave(), (out) => {
+      out[7577] = 2;
+    });
+    expect(forVisit(two, 3)[7577]).toBe(2); // no more than it has
   });
 
   test("gives the kept save its party back", () => {

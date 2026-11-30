@@ -84,8 +84,16 @@ void battle_now_frame(void) {
     else if (g_watch == 2 && !in) { g_watch = 0; say("over"); }
 }
 
+int place_hero(int32_t x, int32_t y, int32_t z) {
+    int hi = (int)mem_read32(HERO_INDEX);
+    uint32_t hero = hi >= 0 && hi < NOBJECTS ? object(hi) : 0;
+    if (!hero) return 0;
+    mem_write32(hero + 0x44, (uint32_t)x); mem_write32(hero + 0x48, (uint32_t)y); mem_write32(hero + 0x4C, (uint32_t)z);
+    return 1;
+}
+
 /* ---------------------------------------------------------------- warp
- * Tests: the party to a map's start point, the way the game sends it on
+ * The party to a map's start point (the Visit bot; tests), the way the game sends it on
  * after a wipe-out (func_ov017_0219bfb4(2, map), DQIX wiki "Travel"), from
  * the field's own frame (transmog.c's wrap_party_frame, the game's thread).
  * DQIX_WARP=frame,map, or warp_to() (visit_test.c's "warp=map"). */

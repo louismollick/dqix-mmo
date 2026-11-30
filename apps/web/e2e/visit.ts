@@ -52,7 +52,7 @@
 import { execSync } from "node:child_process";
 import { appendFileSync, readFileSync } from "node:fs";
 import { parseArgs } from "node:util";
-import { crc32 } from "@dqix-mmo/protocol/save";
+import { crc32, quickSpot } from "@dqix-mmo/protocol/save";
 import type { Page } from "playwright-core";
 import { APP, DEV_PARAMS, keptSave, type Profiles, prepare, profiles } from "./player";
 
@@ -456,7 +456,8 @@ async function end(players: { name: string; page: Page }[]) {
       unsaved.push(name);
       await page.screenshot({ path: `e2e/visit-end-${name}.png` });
     }
-    const party = `party ${kept[7577]} as before: ${kept[7577] === before[7577]}`;
+    const spot = quickSpot(kept);
+    const party = `party ${kept[7577]} as before: ${kept[7577] === before[7577]}; ${spot ? `back on map ${spot.map} at ${spot.x},${spot.z}` : "in the Quester's Rest"}`;
     console.log(
       `  ${name}: ${home ? "home, saved" : "NOT home: keeps the save from the Visit's start"} (${party})`,
     );

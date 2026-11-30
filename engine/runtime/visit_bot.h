@@ -13,6 +13,7 @@ enum {
     BOT_DONE,           /* everyone has arrived: the players have the buttons */
     BOT_LEAVING,        /* a Guest going home */
     BOT_HOME,           /* a Guest back in its own world, saved */
+    BOT_READY,          /* asked to end: in the Quester's Rest 1F, free, standing still (the page stops its buttons) */
 };
 typedef struct {
     int32_t phase;      /* BOT_* */
@@ -28,8 +29,18 @@ extern VisitBotState g_visit_bot;
 int visit_bot_frame(uint64_t frame, uint32_t* v);
 
 /* Lockstep, after each frame's input is known (only while the bot is done):
- * an input with VISIT_LEAVE_BIT starts it ending the Visit. */
+ * an input with VISIT_GO_HOME_BIT sends it to the Quester's Rest 1F once
+ * the player is free to walk (BOT_READY there); one with VISIT_LEAVE_BIT
+ * starts it ending the Visit. */
 void visit_bot_input(uint32_t v);
+
+/* The page asks this PC's console to go back to the Quester's Rest 1F (End
+ * Visit, web_export.c): from then on its input carries VISIT_GO_HOME_BIT,
+ * with the player's buttons, which every PC sees. */
+extern int g_visit_go_home;
+/* Not a DS button (session_pack's highest is bit 29); never with all the
+ * others (0xffffffff is the air's "switched off"). */
+#define VISIT_GO_HOME_BIT (1u << 31)
 
 /* The page asks this PC's console to end the Visit (web_export.c): from
  * then on its input is VISIT_LEAVE_BIT | g_visit_leave, which every PC sees.

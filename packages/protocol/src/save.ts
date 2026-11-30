@@ -215,3 +215,73 @@ export function promote(save: Uint8Array): Uint8Array<ArrayBuffer> {
   out.set(out.subarray(16, SLOT), SLOT + 16);
   return out;
 }
+
+/** A spot on a map: the map id and the position in fx32 world units (4096 = 1). */
+export interface Spot {
+  map: number;
+  x: number;
+  y: number;
+  z: number;
+}
+
+/** Where a save's quick save resumes (its Warp block), or null without one. */
+export function quickSpot(save: Uint8Array): Spot | null {
+  if (!hasQuickSave(save)) return null;
+  const v = view(save);
+  const w = SLOT + WARP;
+  return {
+    map: v.getUint16(w, true),
+    x: v.getInt32(w + 4, true),
+    y: v.getInt32(w + 8, true),
+    z: v.getInt32(w + 12, true),
+  };
+}
+
+/**
+ * Towns and fields (the ROM's map list: C and M towns, H and F regions), where
+ * a Visit's party may meet on the Host's spot. Not dungeons, grottos, the
+ * Observatory, the sea or the Quester's Rest's own maps: some places act
+ * differently in multiplayer, and a warp there would skip that.
+ */
+export function meetable(map: number): boolean {
+  return (
+    (map >= 100 && map <= 410) ||
+    (map >= 1100 && map <= 2399) ||
+    (map >= 15100 && map <= 17000) ||
+    (map >= 20000 && map <= 20341)
+  );
+}
+
+/** Grottos (the ROM's Z maps), generated from treasure maps. */
+export const isGrotto = (map: number) => map >= 40000 && map < 42000;
+
+const STORY = 11568; // chapter, step, substep (u32 each)
+
+/** The story's chapter, step and substep words of the slot at `o` are the same in both saves. */
+export function sameStory(a: Uint8Array, b: Uint8Array, o = 0): boolean {
+  return a.subarray(o + STORY, o + STORY + 12).every((x, i) => x === b[o + STORY + i]);
+}
+
+const MAIN_SAVE_FLAG = 11562; // 1 only for some normal saves (Save_Serialize); 0 in a quick save
+
+/**
+ * Back where you were: `after` (a save written in the Quester's Rest, its
+ * adventure log in slot 0) as a quick save on `before`'s quick-save spot, as
+ * if the player had quick-saved there with everything `after` holds. Slot 1
+ * gets slot 0's image with `before`'s Warp block (the spot), Suspend block
+ * (the field's own state there) and map word, the intermission byte set,
+ * sealed. `after` unchanged when `before` has no quick save.
+ */
+export function synthesize(after: Uint8Array, before: Uint8Array): Uint8Array<ArrayBuffer> {
+  const out = new Uint8Array(after);
+  if (!hasQuickSave(before) || !sealed(after, 0)) return out;
+  out.set(after.subarray(16, SLOT), SLOT + 16);
+  out.set(before.subarray(SLOT + WARP, SLOT + WARP + 28), SLOT + WARP);
+  out.set(before.subarray(SLOT + SUSPEND, SLOT + SUSPEND + SUSPEND_BYTES), SLOT + SUSPEND);
+  out.set(before.subarray(SLOT + MAP, SLOT + MAP + 2), SLOT + MAP);
+  out[SLOT + MAIN_SAVE_FLAG] = 0;
+  out[SLOT + INTERMISSION] = 1;
+  out[SLOT + EXISTS] = 1;
+  seal(out, SLOT);
+  return out;
+}

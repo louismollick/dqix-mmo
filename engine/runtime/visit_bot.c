@@ -25,7 +25,17 @@
  *   - a Guest whose bridge failed ("Something hinders the bridging of the
  *     void") is back on the field, so it talks to Pavo again.
  *   - done once this console's party holds every player and it is free on
- *     the field. The page then hands the buttons to the players.
+ *     the field (the Host's companions count: DQIX_VISIT_HOST_PARTY is the
+ *     Host's party size, the same on every console; a Guest comes alone).
+ *     With DQIX_VISIT_MEET=map,x,y,z (the Host's spot from before the
+ *     Visit: a town or a field), every console first goes there (warp_to,
+ *     the priest's line, place_hero). The page then hands the buttons to
+ *     the players.
+ *   - End Visit, before the ending below: a console whose input carries
+ *     VISIT_GO_HOME_BIT goes back to the Quester's Rest 1F once its player is
+ *     free to walk (a battle, a line, a menu are theirs to finish), and
+ *     stands still there (BOT_READY): the page waits for every console to be
+ *     ready before it ends the Visit.
  *
  * Ending, when this console's input carries VISIT_LEAVE_BIT (the page asks
  * every console once any player ends the Visit):
@@ -69,6 +79,7 @@
 #include "session.h"
 #include "ghost.h"
 #include "visit_bot.h"
+#include "battle_now.h"
 
 #define FIELD_PTR   0x020F33E0u
 #define WALK_FLAG   0x02109DA4u
@@ -89,6 +100,7 @@ enum { K_A = 1 << 0, K_B = 1 << 1, K_RIGHT = 1 << 4, K_LEFT = 1 << 5, K_UP = 1 <
 
 VisitBotState g_visit_bot;
 uint32_t g_visit_leave;
+int g_visit_go_home;
 
 #ifdef __EMSCRIPTEN__
 void bot_news(int phase, int party, int tries, int frame);   /* web_export.c: tells the page */
@@ -98,6 +110,11 @@ static void bot_news(int phase, int party, int tries, int frame) { (void)phase; 
 
 static struct {
     int on, host, n;
+    int own;                /* this console's own party size: the Host's (companions stay), a Guest's 1 */
+    int full;               /* everyone here: the Host's party and every Guest */
+    int meet, met;          /* DQIX_VISIT_MEET: going to the Host's spot; there */
+    int32_t meet_map, meet_x, meet_y, meet_z;
+    int going, warped;      /* asked to go home (VISIT_GO_HOME_BIT); warped to the Quester's Rest 1F */
     uint64_t busy_until;    /* a press or its release still running */
     uint32_t press;         /* what is held until then */
     uint64_t release_at;    /* from here to busy_until, nothing is held */
@@ -171,7 +188,7 @@ static void decide(void) {
     B.still = walk == 1 && st == 0 ? B.still + 1 : 0;
     B.stuck = walk == 2 && st == 0 ? B.stuck + 1 : 0;
 
-    if (party < B.n) B.full_at = 0;
+    if (party < B.full) B.full_at = 0;
     else if (!B.full_at) B.full_at = g_frame;
     /* Everyone here, and nothing more to show. The count goes up as a Guest
      * connects; its arrival plays on for about 900 frames after that, and
@@ -179,7 +196,7 @@ static void decide(void) {
     if (B.leaving) {
         /* A Guest back in its own world, alone; the Host once every Guest has
          * gone: now save. */
-        if (!B.home && party == 1 && (B.host || B.chose)) {
+        if (!B.home && party == B.own && (B.host || B.chose)) {
             B.home = 1; B.chose = 0; B.yes = 0; B.saved = 0;
             say("home: saving");
         }
@@ -191,10 +208,20 @@ static void decide(void) {
             say("home and saved");
             return;
         }
-    } else if (party >= B.n && B.still >= SETTLE && (!B.host || g_frame >= B.full_at + ARRIVAL)) {
+    } else if (party >= B.full && B.still >= SETTLE && (!B.host || g_frame >= B.full_at + ARRIVAL)) {
+        if (B.meet && !B.met) {                     /* everyone here: now to the Host's spot */
+            if (!B.warped) { B.warped = 1; warp_to(B.meet_map); say("to the Host's spot"); }
+            return;
+        }
         g_visit_bot.phase = BOT_DONE;
         g_visit_bot.done_frame = (int32_t)g_frame;
         say("done: everyone is here");
+        return;
+    }
+    if (B.meet && B.warped && !B.met && mem_read16(PLACE) == (uint32_t)B.meet_map && B.still >= STILL) {
+        B.met = place_hero(B.meet_x, B.meet_y, B.meet_z);   /* free on its map, after the priest's line */
+        B.still = 0;
+        if (B.met) say("at the Host's spot");
         return;
     }
     if (st == 1 || st == 2) {                       /* a line waiting for a button */
@@ -239,7 +266,7 @@ static void decide(void) {
         else if (B.host) { B.opened = 1; g_visit_bot.phase = BOT_WAITING; say("the Rapportal is open"); }
         else if (party < 2) say("not there yet: Pavo again");
     }
-    if (!B.host && party >= 2 && !B.opened) { B.opened = 1; g_visit_bot.phase = BOT_WAITING; say("arrived"); }
+    if (!B.host && party > B.own && !B.opened) { B.opened = 1; g_visit_bot.phase = BOT_WAITING; say("arrived"); }
     if (B.opened && !B.leaving) return;             /* the Host, and Guests who arrived, wait standing still */
     if (mem_read16(PLACE) != QUESTERS_REST_1F) return;
     GhostHero h;
@@ -274,9 +301,50 @@ static void step(uint64_t frame) {
         bot_news(g_visit_bot.phase, g_visit_bot.party, g_visit_bot.tries, (int)frame);
 }
 
+/* End Visit asked (VISIT_GO_HOME_BIT): once the player is free to walk, to the
+ * Quester's Rest 1F, the priest's line closed, then still there (BOT_READY).
+ * 1 while it has the buttons. */
+static int go_home(uint64_t frame, uint32_t* v) {
+    uint32_t win = mem_read32(MSG_WINDOW);
+    int st = is_ram(win) ? (int)mem_read32(win + 0x9a0) : -1;
+    int walk = mem_read8(WALK_FLAG);
+    int free = walk == 1 && st == 0 && mem_read32(FIELD_PTR) != 0;   /* (in a battle the walk flag is 2) */
+    B.still = free ? B.still + 1 : 0;
+    if (!B.warped) {
+        if (B.still < STILL) return 0;              /* the player's, until they are free */
+        B.warped = 1; B.still = 0;
+        warp_to(QUESTERS_REST_1F);
+        say("End Visit: to the Quester's Rest 1F");
+    }
+    B.stuck = walk == 2 && st == 0 ? B.stuck + 1 : 0;
+    if (frame >= B.busy_until) {
+        if (st == 1 || st == 2 || B.stuck > 45) { press(K_A, 4, 6); B.stuck = 0; }   /* the priest's line */
+        else if (mem_read16(PLACE) != QUESTERS_REST_1F && B.still >= SETTLE) {
+            /* landed elsewhere (seen: the Host right after a battle came back on the field's start) */
+            B.still = 0;
+            warp_to(QUESTERS_REST_1F);
+            say("not there: to the Quester's Rest 1F again");
+        }
+        else if (mem_read16(PLACE) == QUESTERS_REST_1F && B.still >= SETTLE) {
+            g_visit_bot.phase = BOT_READY;
+            B.still = 0;
+            bot_news(g_visit_bot.phase, g_visit_bot.party, g_visit_bot.tries, (int)frame);
+            say("ready to end the Visit");
+            return 0;
+        }
+    }
+    *v = frame < B.release_at ? B.press : 0;
+    return 1;
+}
+
 void visit_bot_input(uint32_t v) {
-    if (!B.on || B.leaving || g_visit_bot.phase != BOT_DONE || !(v & VISIT_LEAVE_BIT)) return;
-    B.leaving = 1; B.chose = 0; B.still = 0; B.leave_at = g_frame; B.go_at = v & VISIT_LEAVE_FRAME;
+    if (!B.on || B.leaving) return;
+    if (g_visit_bot.phase == BOT_DONE && (v & VISIT_GO_HOME_BIT) && !(v & VISIT_LEAVE_BIT) && !B.going) {
+        B.going = 1; B.warped = 0; B.still = 0;
+        say("End Visit asked");
+    }
+    if ((g_visit_bot.phase != BOT_DONE && g_visit_bot.phase != BOT_READY) || !(v & VISIT_LEAVE_BIT)) return;
+    B.leaving = 1; B.chose = 0; B.still = 0; B.faced = 0; B.leave_at = g_frame; B.go_at = v & VISIT_LEAVE_FRAME;
     g_visit_bot.phase = BOT_LEAVING;
     say("going home");
 }
@@ -289,6 +357,12 @@ int visit_bot_frame(uint64_t frame, uint32_t* v) {
         const char* e = getenv("DQIX_VISIT_BOT");
         if (!e || atoi(e) != 1 || !session_running()) return 0;
         B.on = 1; B.host = session_console() == 0; B.n = session_players();
+        const char* hp = getenv("DQIX_VISIT_HOST_PARTY");
+        int host_party = hp && atoi(hp) >= 1 && atoi(hp) <= 4 ? atoi(hp) : 1;
+        B.own = B.host ? host_party : 1;
+        B.full = host_party + B.n - 1;
+        const char* m = getenv("DQIX_VISIT_MEET");
+        B.meet = m && sscanf(m, "%d,%d,%d,%d", &B.meet_map, &B.meet_x, &B.meet_y, &B.meet_z) == 4 && B.meet_map > 0;
         B.log = getenv("DQIX_BOTLOG") ? atoi(getenv("DQIX_BOTLOG")) : 0;
         g_visit_bot.phase = BOT_TITLE;
     }
@@ -303,7 +377,8 @@ int visit_bot_frame(uint64_t frame, uint32_t* v) {
         if (k == -2) { const char* e = getenv("DQIX_POKE"); if (!e || sscanf(e, "%lld,%lld,%x,%u", &k, &at, &addr, &val) != 4) k = -1; }
         if (k == session_console() && (long long)frame == at && is_ram(addr)) { mem_write32(addr, val); say("poke"); }
     }
-    if (g_visit_bot.phase == BOT_DONE || g_visit_bot.phase == BOT_HOME) return 0;
+    if (g_visit_bot.phase == BOT_DONE && B.going) return go_home(frame, v);
+    if (g_visit_bot.phase == BOT_DONE || g_visit_bot.phase == BOT_HOME || g_visit_bot.phase == BOT_READY) return 0;
     step(frame);
     if (g_visit_bot.phase == BOT_DONE || g_visit_bot.phase == BOT_HOME) return 0;
     *v = frame < B.release_at ? B.press : 0;

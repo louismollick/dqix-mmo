@@ -21,7 +21,11 @@ import { BotPhase } from "./bot";
 import { CONTROL, type ConsoleOut, type ConsoleStart, RAM_BYTES, RAM_EVERY } from "./console";
 import { writeHudMirror } from "./hud-mirror";
 
-type VisitModule = DqixModule & { _dqix_air_layout(out: number): void; _dqix_visit_leave(at: number): void };
+type VisitModule = DqixModule & {
+  _dqix_air_layout(out: number): void;
+  _dqix_visit_leave(at: number): void;
+  _dqix_visit_go_home(): void;
+};
 type Create = (opts: Record<string, unknown>) => Promise<VisitModule>;
 
 const SAVE_PATH = "/dqix.sav";
@@ -57,6 +61,7 @@ worker.onmessage = async ({ data: d }: MessageEvent<ConsoleStart>) => {
   let lastSave: Uint8Array | null = d.save;
   let mod: VisitModule | null = null;
   let leaving = false;
+  let goingHome = false;
 
   /** Sends the save to the page if the game wrote a new one. */
   const checkSave = (m: VisitModule) => {
@@ -108,6 +113,10 @@ worker.onmessage = async ({ data: d }: MessageEvent<ConsoleStart>) => {
     // once the Visit has started (paced; not while the bot fast-forwards): the HUD's data
     if (hud && control && Atomics.load(control, CONTROL.paced) === 1) writeHudMirror(m, hud);
     if (frame % SAVE_CHECK_EVERY === 0) checkSave(m);
+    if (!goingHome && control && Atomics.load(control, CONTROL.goHome)) {
+      goingHome = true;
+      m._dqix_visit_go_home();
+    }
     const leave = control ? Atomics.load(control, CONTROL.leave) : 0;
     if (!leaving && leave) {
       leaving = true;

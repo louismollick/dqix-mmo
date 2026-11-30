@@ -7,10 +7,12 @@
  *     made on and the game stands the party on that map's start point
  *     (FabLrc/dq9-rust docs/re/save.md, "Position on resume"), so changing
  *     the map is all it takes.
- *   - the Hero alone in the party: Pavo opens no Rapportal for a Host whose
- *     party has no room ("You have a sufficiency of companions already").
- *     The game then only knows the Hero: the save it writes on the Visit
- *     has the companions' character records zeroed. The saves the player
+ *   - room in the party: Pavo opens no Rapportal for a Host whose party
+ *     has none ("You have a sufficiency of companions already"), so the
+ *     Host keeps as many companions as the Guests leave room for, and each
+ *     Guest comes alone, as in the original. The game then only knows those:
+ *     the save it writes on the Visit has the others' character records
+ *     zeroed. The saves the player
  *     keeps get them back from the save before the Visit (withParty).
  *
  * Every PC patches every save the same way before booting it, so the
@@ -34,13 +36,20 @@ const HELD_BYTES = 18;
 /** The Quester's Rest 1F (R01M01). */
 export const QUESTERS_REST_1F = 50101;
 
-/** A copy of `save` whose slots (the valid ones) resume in the Quester's Rest 1F with the Hero alone. */
-export function forVisit(save: Uint8Array): Uint8Array<ArrayBuffer> {
+/**
+ * A copy of `save` whose slots (the valid ones) resume in the Quester's Rest
+ * 1F with only its first `keep` party members (the Host keeps companions in
+ * the places the Guests leave free; a Guest comes alone).
+ */
+export function forVisit(save: Uint8Array, keep = 1): Uint8Array<ArrayBuffer> {
   return eachSlot(save, (out, o) => {
     new DataView(out.buffer).setUint16(o + MAP, QUESTERS_REST_1F, true);
-    out[o + PARTY_SIZE] = 1;
+    out[o + PARTY_SIZE] = Math.max(1, Math.min(out[o + PARTY_SIZE] ?? 1, keep));
   });
 }
+
+/** The party size a save resumes with (its slot 0). */
+export const partySize = (save: Uint8Array) => save[PARTY_SIZE] ?? 1;
 
 /**
  * A save the Visit wrote, with the party of the player's own save before

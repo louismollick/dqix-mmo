@@ -690,6 +690,9 @@ static int host_console(int k) {
     if (getenv("DQIX_HASHLOG")) snprintf(h->envbuf[e++], 300, "DQIX_HASHLOG=1");
     if (getenv("DQIX_WIDE_CULL")) snprintf(h->envbuf[e++], 300, "DQIX_WIDE_CULL=%.10s", getenv("DQIX_WIDE_CULL"));   /* the Visit's fixed wide side: every console alike */
     if (getenv("DQIX_VISIT_BOT")) snprintf(h->envbuf[e++], 300, "DQIX_VISIT_BOT=%.200s", getenv("DQIX_VISIT_BOT"));
+    /* the Visit bot's view of the Host (visit_bot.c): its party size and spot, every console alike */
+    if (getenv("DQIX_VISIT_HOST_PARTY")) snprintf(h->envbuf[e++], 300, "DQIX_VISIT_HOST_PARTY=%.4s", getenv("DQIX_VISIT_HOST_PARTY"));
+    if (getenv("DQIX_VISIT_MEET")) snprintf(h->envbuf[e++], 300, "DQIX_VISIT_MEET=%.60s", getenv("DQIX_VISIT_MEET"));
     if (getenv("DQIX_VISIT_LEAVE")) snprintf(h->envbuf[e++], 300, "DQIX_VISIT_LEAVE=%.40s", getenv("DQIX_VISIT_LEAVE"));
     if (getenv("DQIX_BOTLOG")) snprintf(h->envbuf[e++], 300, "DQIX_BOTLOG=%.20s", getenv("DQIX_BOTLOG"));
     if (getenv("DQIX_AIRLOG")) snprintf(h->envbuf[e++], 300, "DQIX_AIRLOG=%.40s", getenv("DQIX_AIRLOG"));
@@ -1561,12 +1564,12 @@ uint32_t session_frame_input(uint64_t frame, uint32_t local) {
     uint32_t bot = 0;
     int botting = visit_bot_frame(frame, &bot);
     if (!botting) botting = visit_test_frame(frame, &bot);        /* tests: once everyone is here (DQIX_VISIT_TEST) */
-    if (!g_hidden || botting) air_input_put(g_me, frame + (uint64_t)g_delay, botting ? 0 : g_visit_leave ? VISIT_LEAVE_BIT | g_visit_leave : local);
+    if (!g_hidden || botting) air_input_put(g_me, frame + (uint64_t)g_delay, botting ? 0 : g_visit_leave ? VISIT_LEAVE_BIT | g_visit_leave : g_visit_go_home ? VISIT_GO_HOME_BIT | local : local);
     if (g_local) { uint32_t input_script_for(int, uint64_t); for (int k = 1; k < g_n; k++) air_input_put(k, frame + (uint64_t)g_delay, input_script_for(k, frame)); }
     uint32_t v = air_input_get(g_me, frame);
     if (v == AIR_INPUT_END) { LOG_WARN("session: this console was switched off at frame %llu\n", (unsigned long long)frame); backup_flush(); rt_exit(0); }
     if (!botting) visit_bot_input(v);
-    return botting ? bot : v & VISIT_LEAVE_BIT ? 0 : v;           /* (the bits under VISIT_LEAVE_BIT are a frame, not buttons) */
+    return botting ? bot : v & VISIT_LEAVE_BIT ? 0 : v & ~VISIT_GO_HOME_BIT;   /* (the bits under VISIT_LEAVE_BIT are a frame, not buttons) */
 }
 
 /* ---------------------------------------------------------------- for the window */
