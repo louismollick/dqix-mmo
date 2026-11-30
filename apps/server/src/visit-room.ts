@@ -155,7 +155,7 @@ export class VisitRoom extends DurableObject<Env> {
         return this.compare(msg.f, msg.h);
       case "leaving":
         if (me.k === null) return;
-        return this.broadcast({ t: "leaving", k: me.k, here: msg.here }, me);
+        return this.broadcast({ t: "leaving", k: me.k }, me);
     }
   }
 

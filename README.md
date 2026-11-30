@@ -62,6 +62,13 @@ the local server; never deployed yet):
 - Canvassing: everyone in the Quester's Rest swaps guest cards and treasure maps.
 - Visits: the Party leader starts one, members accept, the game's own co-op
   starts by itself, End Visit takes everyone home with what they earned.
+  The Host keeps the companions the Guests leave room for (Guests come
+  alone, as in the original). When the Host was in a town or a field,
+  everyone meets on the Host's spot; afterwards each player is back on
+  their own spot from before the Visit (as a quick save), except a Host
+  whose story moved on during it, and from a grotto. Ending stays
+  all-or-nothing: one player can't leave while others stay (with 3-4
+  players the ones who stay froze, docs/spikes/visit-ending.md).
   In 16:9 too: every console counts the same wide view as in view. A Visit
   has the same HUD and one-screen rule, from the player's own console: the
   party's cards, the minimap with a dot for each other player, Party chat.
@@ -71,8 +78,8 @@ Known limits:
 - USA ROM only; desktop Chrome/Edge (JSPI); Firefox 153+ and Safari 27 untested.
 - Own looks only for as many Ghosts as your party leaves character slots free
   (a full party of 4 sees everyone in the Hero's look).
-- End Visit waits for every player to walk back to the Quester's Rest 1F; one
-  who never does holds the others.
+- End Visit takes every player back to the Quester's Rest 1F once they're
+  out of battles and menus; one who never is holds the others.
 - No Ghosts during a Visit; joining a Visit already running means starting a new one.
 - Phones: Enhanced's 3D is capped at 4x, not yet tried on a device.
 - The HUD is part of the one-screen plan's design, not all of it yet: no
@@ -116,7 +123,8 @@ the URL alone: the Host opens `/?visit=CODE&host=1&name=Ann&players=2`,
 friends open `/?visit=CODE&name=Bobbo` (each picks a Hero first). Nobody presses anything in the
 game: the Visit bot (`engine/runtime/visit_bot.c`) in every console walks
 each Hero to Pavo and brings the Guests over behind a loading screen. End
-Visit asks everyone back to the Quester's Rest 1F, then sends them home and
+Visit takes everyone back to the Quester's Rest 1F (each once they're out of
+battles and menus), then sends them home and
 saves everyone; a player's save changes only once their game is home and
 saved (one whose game doesn't get home in time is told so, and keeps the
 save from before the Visit). Each player needs a save past the point where

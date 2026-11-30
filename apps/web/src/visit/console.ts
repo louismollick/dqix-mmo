@@ -50,8 +50,10 @@ export type ConsoleOut =
  * canvas pixels (Enhanced: the engine maps it), `touch` at `x`, `y` on the
  * touch screen as the page drew it (Classic); `w`, `h` the canvas's size in
  * pixels; `paced` 1 to keep the DS's pace (once the Visit has started);
- * `leave` to end the Visit, the frame its Guests talk to Pavo to go home
- * (from another PC), or -1 for this one to pick it. The console writes
+ * `goHome` 1 once End Visit was asked (the console goes back to the
+ * Quester's Rest 1F when its player is free to walk); `leave` to end the
+ * Visit, the frame its Guests talk to Pavo to go home (from another PC), or
+ * -1 for this one to pick it. The console writes
  * `enhanced`: 1 while it draws the canvas itself (else the page draws the
  * screen buffer).
  */
@@ -72,7 +74,8 @@ export const CONTROL = {
   w: 13,
   h: 14,
   enhanced: 15,
-  words: 16,
+  goHome: 16,
+  words: 17,
 } as const;
 /** The screen buffer: a frame counter (u32), then 256x384 pixels, 0x00RRGGBB. */
 export const SCREEN_BYTES = 4 + 256 * 384 * 4;

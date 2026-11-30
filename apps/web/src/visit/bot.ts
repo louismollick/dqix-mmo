@@ -18,6 +18,8 @@ export const BotPhase = {
   leaving: 6,
   /** Ended: back in its own world, saved. */
   home: 7,
+  /** Asked to end: back in the Quester's Rest 1F, free, standing still (VISIT_GO_HOME_BIT). */
+  ready: 8,
 } as const;
 export type BotPhase = (typeof BotPhase)[keyof typeof BotPhase];
 
@@ -33,8 +35,9 @@ export interface BotStatus {
 
 export const botStart = (): BotStatus => ({ phase: BotPhase.title, party: 0, tries: 0, frame: 0 });
 
-/** Every console's bot has finished: the Visit is ready to play. */
-export const allDone = (bots: readonly BotStatus[]) => bots.every((b) => b.phase === BotPhase.done);
+/** Every console's bot has finished: the Visit is ready to play (one back in the Quester's Rest to end it still plays). */
+export const allDone = (bots: readonly BotStatus[]) =>
+  bots.every((b) => b.phase === BotPhase.done || b.phase === BotPhase.ready);
 
 /** Every console is home and saved: the Visit can close. */
 export const allHome = (bots: readonly BotStatus[]) => bots.every((b) => b.phase === BotPhase.home);

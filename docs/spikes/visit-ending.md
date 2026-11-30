@@ -136,3 +136,20 @@ Visit.
   (the 3 ms drain delay). The aligned ending avoids it, it doesn't fix it.
 - Why a Guest's departure sometimes doesn't reach the Host's game (the
   Host's out-of-range fallback covers it, untested since the frame fix).
+
+## One Guest leaving while the others stay (later spike)
+
+Asked again: could one Guest go home while the Host and the other Guests
+play on? Natively, with only that Guest's ending (the others standing still,
+out of dialogue): 0 of 5 runs with 3 players and 0 of 2 with 4 kept the
+staying Guests; the leaver always got home and saved. From the radio trace
+(3 players, Guest 2 leaving): Guest 2 stops answering 13 frames before its
+goodbye; the Host's retries reach Guest 1 only as acknowledgements, and its
+firmware re-queues its last reply on each; right after the goodbye the Host
+polls Guest 1 twice within 3.4 ms, while its firmware needs about 8 ms to
+ready the next reply, so both get an empty one, and it never queues a reply
+again. A Host waiting 8 ms before each new poll got 2 of 4 runs through with
+3 players, but other leave timings then fail differently (the leaver goes
+quiet much earlier and the Host's own game stops sending). Closing that is
+about how fast the recompiled processors answer interrupts, not wifi.c, so
+the ending stays all-or-nothing.

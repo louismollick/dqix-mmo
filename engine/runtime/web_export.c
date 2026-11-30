@@ -45,6 +45,9 @@ EMSCRIPTEN_KEEPALIVE void dqix_visit_leave(uint32_t at) {
 EMSCRIPTEN_KEEPALIVE void dqix_quick_save(void) { autosave_request(); }
 EMSCRIPTEN_KEEPALIVE uint32_t dqix_quick_saves(void) { return autosave_count(); }
 EMSCRIPTEN_KEEPALIVE uint32_t dqix_quick_saves_failed(void) { return autosave_failed(); }
+/* A Visit: this player asked to end it, or learned another did: their console goes back to the
+ * Quester's Rest 1F once they are free to walk (visit_bot.h). */
+EMSCRIPTEN_KEEPALIVE void dqix_visit_go_home(void) { g_visit_go_home = 1; }
 /* Boot skip (bootskip.h, DQIX_BOOTSKIP=1): 1 while the page should run frames unseen and unpaced. */
 EMSCRIPTEN_KEEPALIVE int dqix_bootskip(void) { return bootskip_active(); }
 /* The mouse on the bottom screen, in its pixels (0-255, 0-191). */

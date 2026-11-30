@@ -40,8 +40,8 @@ export class VisitRoomClient {
 
   onStart: (s: VisitStart) => void = () => {};
   onInput: (k: number, first: number, v: number[]) => void = () => {};
-  /** Console k's player wants to end the Visit, and is (or isn't yet) in the Quester's Rest 1F. */
-  onLeaving: (k: number, here: boolean) => void = () => {};
+  /** Console k's player asked to end the Visit. */
+  onLeaving: (k: number) => void = () => {};
   onEnd: (reason: string) => void = () => {};
 
   constructor(
@@ -99,9 +99,9 @@ export class VisitRoomClient {
     this.send({ t: "fp", f: frame, h });
   }
 
-  /** Ending: this player wants to end, and is (or isn't yet) in the Quester's Rest 1F. */
-  sendLeaving(here: boolean) {
-    this.send({ t: "leaving", here });
+  /** Ending: this player wants to end (everyone goes back to the Quester's Rest 1F first). */
+  sendLeaving() {
+    this.send({ t: "leaving" });
   }
 
   close() {
@@ -137,7 +137,7 @@ export class VisitRoomClient {
       case "in":
         return this.onInput(msg.k, msg.f, msg.v);
       case "leaving":
-        return this.onLeaving(msg.k, msg.here);
+        return this.onLeaving(msg.k);
       case "end":
         return this.ended(msg.reason);
       case "error":

@@ -3,13 +3,18 @@ import {
   complete,
   crc32,
   hasQuickSave,
+  isGrotto,
+  meetable,
   promote,
+  quickSpot,
   resumeSlot,
   SAVE_SIZE,
   SLOT,
+  sameStory,
   seal,
   sealed,
   summarize,
+  synthesize,
   withoutQuickSave,
 } from "./save";
 
@@ -76,4 +81,32 @@ test("without the quick save the title offers the church's save, its version str
   expect(v.getUint32(SLOT + 16, true)).toBe(crc32(w.subarray(SLOT + 20, SLOT + 36)));
   expect(complete(w)).toBe(true);
   expect(withoutQuickSave(card(false))).toEqual(card(false));
+});
+
+test("synthesize: the save after a Visit as a quick save on the spot from before it", () => {
+  const before = card(true); // quick save on map 100
+  const after = card(false); // the Visit's save: 100 gold in both slots, map 109
+  new DataView(after.buffer).setUint32(11448, 999, true); // earned on the Visit
+  seal(after, 0);
+  const s = synthesize(after, before);
+  expect(hasQuickSave(s)).toBe(true);
+  expect(quickSpot(s)?.map).toBe(100);
+  expect(gold(s, SLOT)).toBe(999);
+  expect(s.subarray(0, SLOT)).toEqual(after.subarray(0, SLOT)); // the adventure log as the Visit wrote it
+  expect(s[SLOT + 28112]).toBe(9); // the quick save's own Suspend block
+  expect(synthesize(after, card(false))).toEqual(after); // no spot from before: as it is
+});
+
+test("where a Visit's party may meet: towns and fields only", () => {
+  expect([100, 1100, 15100, 20002].every(meetable)).toBe(true);
+  expect([50101, 7101, 40001, 4100, 10000].some(meetable)).toBe(false);
+  expect(isGrotto(40001)).toBe(true);
+});
+
+test("the story words tell whether a Visit moved the Host's story", () => {
+  const a = card(false);
+  const b = card(false);
+  expect(sameStory(a, b)).toBe(true);
+  new DataView(b.buffer).setUint32(11572, 3, true);
+  expect(sameStory(a, b)).toBe(false);
 });

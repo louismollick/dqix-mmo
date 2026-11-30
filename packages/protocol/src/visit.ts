@@ -18,9 +18,9 @@
  *      stops sending. Each PC also sends every console's memory fingerprint
  *      every so often; the room compares them and ends the Visit if two PCs
  *      disagree.
- *   4. Ending: End Visit asks everyone back to the Quester's Rest ("leaving",
- *      with whether this player is there); once all are, the Host's PC ends
- *      it through its buttons (runner.ts).
+ *   4. Ending: End Visit asks everyone back to the Quester's Rest
+ *      ("leaving"); every PC sees each console's bot get there, then the
+ *      Host's PC ends it through its buttons (runner.ts).
  *
  * Like the Map room messages (index.ts) these are JSON with a `t` tag, and
  * both sides parse what they receive with these schemas.
@@ -107,8 +107,8 @@ export const VisitClientMessage = z.discriminatedUnion("t", [
   z.object({ t: z.literal("in"), f: Frame, v: z.array(Buttons).min(1).max(VISIT_LIMITS.inputBatch) }),
   /** Every console's fingerprint at frame f on this PC, in console order. */
   z.object({ t: z.literal("fp"), f: Frame, h: z.array(Fingerprint).min(1).max(VISIT_LIMITS.players) }),
-  /** Ending: this player wants to end the Visit, and is (or isn't yet) in the Quester's Rest 1F. */
-  z.object({ t: z.literal("leaving"), here: z.boolean() }),
+  /** Ending: this player wants to end the Visit (everyone goes back to the Quester's Rest 1F first). */
+  z.object({ t: z.literal("leaving") }),
 ]);
 export type VisitClientMessage = z.infer<typeof VisitClientMessage>;
 
@@ -144,7 +144,7 @@ export const VisitServerMessage = z.discriminatedUnion("t", [
   /** Console k's buttons for frames f, f+1, ... (from that console's PC). */
   z.object({ t: z.literal("in"), k: z.number().int().min(0), f: Frame, v: z.array(Buttons) }),
   /** Console k's player's "leaving" (another PC's). */
-  z.object({ t: z.literal("leaving"), k: z.number().int().min(0), here: z.boolean() }),
+  z.object({ t: z.literal("leaving"), k: z.number().int().min(0) }),
   /** The Visit is over for everyone (someone left, or the PCs drifted apart). */
   z.object({ t: z.literal("end"), reason: z.string() }),
   z.object({ t: z.literal("error"), message: z.string() }),
