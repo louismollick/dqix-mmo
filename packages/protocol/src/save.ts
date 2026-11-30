@@ -30,6 +30,7 @@ const CHARACTER_COUNT = 13;
 const VOCATIONS = 13;
 const STANDBY = 7572;
 const MAP = 11476;
+const PLAY_TIME = 16024;
 const WARP = 27104;
 
 let table: Uint32Array | null = null;
@@ -114,6 +115,8 @@ export interface HeroSummary {
   vocation: number;
   level: number;
   map: number;
+  /** The title resumes a quick save (the church's save is behind it). */
+  quick: boolean;
 }
 
 /** The Hero of the slot the title resumes, or null when there is none. */
@@ -140,5 +143,75 @@ export function summarize(save: Uint8Array): HeroSummary | null {
             ? String(c - 8)
             : "?";
   }
-  return { name, vocation, level: save[hero + 2 + vocation] ?? 0, map: savedMap(save, o) };
+  return {
+    name,
+    vocation,
+    level: save[hero + 2 + vocation] ?? 0,
+    map: savedMap(save, o),
+    quick: o === SLOT && hasQuickSave(save),
+  };
+}
+
+/** Play time in seconds of the slot at `o` (u16 hours, u8 minutes, u8 seconds). */
+export function playTime(save: Uint8Array, o: number): number {
+  const v = view(save);
+  return (
+    v.getUint16(o + PLAY_TIME, true) * 3600 +
+    v.getUint8(o + PLAY_TIME + 2) * 60 +
+    v.getUint8(o + PLAY_TIME + 3)
+  );
+}
+
+/**
+ * No slot is half-written: every slot the game marked as existing is
+ * sealed (a save mid-write isn't), and a quick save isn't older than the
+ * adventure log (a church save writes slot 0, then slot 1 over the quick
+ * save: in between the card has both, which the game never leaves).
+ */
+export function complete(save: Uint8Array): boolean {
+  if (save.length !== SAVE_SIZE) return false;
+  if (![0, SLOT].every((o) => save[o + EXISTS] !== 1 || sealed(save, o))) return false;
+  return !hasQuickSave(save) || save[EXISTS] !== 1 || playTime(save, SLOT) >= playTime(save, 0);
+}
+
+/**
+ * The save without its quick save: slot 1 emptied the way the title does
+ * once a quick save is used (Save_WriteHeaderA: its header's intermission,
+ * exists and day timer bytes zeroed, the version string kept, the header's
+ * own checksum written again; the blocks left), so the title offers
+ * Continue (the church's save) again. Unchanged without one.
+ */
+export function withoutQuickSave(save: Uint8Array): Uint8Array<ArrayBuffer> {
+  const out = new Uint8Array(save);
+  if (!hasQuickSave(save)) return out;
+  out.fill(0, SLOT + INTERMISSION, SLOT + 24);
+  out.fill(0, SLOT + 32, SLOT + 36);
+  const [at, from, to] = SEALS[0] as readonly [number, number, number];
+  view(out).setUint32(SLOT + at, crc32(out.subarray(SLOT + from, SLOT + to)), true);
+  return out;
+}
+
+const SUSPEND = 28112;
+const SUSPEND_BYTES = 532;
+
+/**
+ * The save with its quick save made the adventure log: slot 0 = the quick
+ * save's state as a normal save (its intermission byte cleared, its map the
+ * quick save's, the normal log's own Suspend block kept: a normal save reads
+ * that block differently), and slot 1 its mirror, as a normal save leaves the
+ * card. What a Visit boots, so nothing since the last church is lost.
+ * Unchanged without a quick save.
+ */
+export function promote(save: Uint8Array): Uint8Array<ArrayBuffer> {
+  const out = new Uint8Array(save);
+  if (!hasQuickSave(save)) return out;
+  const v = view(out);
+  out.set(save.subarray(SLOT + 16, SLOT + SLOT), 16);
+  out[INTERMISSION] = 0;
+  if (sealed(save, 0)) out.set(save.subarray(SUSPEND, SUSPEND + SUSPEND_BYTES), SUSPEND);
+  else out.fill(0, SUSPEND, SUSPEND + SUSPEND_BYTES); // no list
+  v.setUint16(MAP, v.getUint16(SLOT + WARP, true), true);
+  seal(out, 0);
+  out.set(out.subarray(16, SLOT), SLOT + 16);
+  return out;
 }

@@ -36,6 +36,7 @@
 #include "transmog.h"
 #include "ghost.h"
 #include "battle_now.h"
+#include "autosave.h"
 
 #define OBJ_CHARDATA   0x150   /* object -> the character's data */
 #define CHAR_EQUIPMENT 0x488   /* in it: the equipment (func_02052e14) */
@@ -471,6 +472,7 @@ void wrap_party_frame(Cpu* c) {
     wrap_party_frame_orig(c);
     ghost_party_frame(c, field);                               /* Ghosts' looks (ghost.c) */
     battle_now_field(c);                                       /* tests: DQIX_WARP (battle_now.c) */
+    autosave_field(c);                                         /* auto-save (autosave.c) */
     test_reload();
     if (!g_refresh || g_blocked || (getenv("DQIX_INPUT_FILE") && !getenv("DQIX_TRANSMOG_IN_REPLAYS"))) return;
     if (!g_field || field != g_field) return;                  /* not a field the game has checked models on */

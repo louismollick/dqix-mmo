@@ -18,6 +18,13 @@ import { HudFrame } from "./hud-frame";
 import { type Picked, Social, type VisitAsk } from "./Social";
 import { Screens } from "./screens";
 
+/** Resolves once `done()` holds (checked 10 times a second). */
+const until = (done: () => boolean) =>
+  new Promise<void>((resolve) => {
+    const check = () => (done() ? resolve() : setTimeout(check, 100));
+    check();
+  });
+
 /**
  * The game, full window, with the MMO layer over it (Social: who's on this
  * Map, the Party, chat). Each frame it reads the local Hero, keeps the Map room in sync and
@@ -53,12 +60,34 @@ export function GameView(props: {
     () => room.current,
   );
   const [error, setError] = useState<string | null>(null);
-  /** To the Visit page, once the latest save is stored: that page opens the Hero from the server. */
+  /** The engine, once it runs (for the quick save before a Visit). */
+  const engine = useRef<FrameContext["module"] | null>(null);
+  /** Saves the game wrote so far (onSave). */
+  const written = useRef(0);
+  /** Going to a Visit: the quick save it starts from is being made. */
+  const [leaving, setLeaving] = useState(false);
+  /**
+   * To the Visit page, once a quick save of right now is written and stored:
+   * that page opens the Hero from the server and boots from it, so nothing
+   * since the last church is lost. The engine makes it once the player is
+   * free to walk (out of menus, lines and battles).
+   */
   const go = async (url: string) => {
+    setLeaving(true);
     try {
+      const m = engine.current;
+      if (m) {
+        const [made, failed] = [m._dqix_quick_saves(), m._dqix_quick_saves_failed()];
+        m._dqix_quick_save();
+        await until(() => m._dqix_quick_saves() > made || m._dqix_quick_saves_failed() > failed);
+        const seen = written.current;
+        // the page has the file with it (engine.ts reads it every 2 s); without one, the save stored before
+        if (m._dqix_quick_saves() > made) await until(() => written.current > seen);
+      }
       await props.saver.settled();
       location.assign(url);
     } catch (e) {
+      setLeaving(false);
       setError(String(e));
     }
   };
@@ -139,9 +168,13 @@ export function GameView(props: {
         // e2e scripts pass scripted presses as ?DQIX_INPUT= (engine/runtime/input.c format) and the like
         ...(import.meta.env.DEV && Object.fromEntries(new URLSearchParams(location.search).entries())),
       },
-      onSave: (save) => props.saver.push(save),
+      onSave: (save) => {
+        written.current++;
+        props.saver.push(save);
+      },
       onFrame(f) {
         mod = f.module;
+        engine.current = f.module;
         if (!hudOn) {
           hudOn = true;
           f.module._dqix_set_hud(1);
@@ -220,6 +253,9 @@ export function GameView(props: {
       </div>
       {error && <p className="error">{error}</p>}
       {saving === "failing" && <p className="error">Not saved to the server yet: retrying</p>}
+      {leaving && (saving === "ok" || saving === "failing") && (
+        <p className="notice">Saving before the Visit (once you're out of menus and battles)</p>
+      )}
       {saving !== "ok" && saving !== "failing" && (
         <div className="loading">
           <div className="stack">

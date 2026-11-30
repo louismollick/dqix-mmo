@@ -165,7 +165,8 @@ button.kick {
 .chat .whisper .name {
   color: var(--whisper);
 }
-.game > .error {
+.game > .error,
+.game > .notice {
   position: absolute;
   top: 8px;
   left: 50%;

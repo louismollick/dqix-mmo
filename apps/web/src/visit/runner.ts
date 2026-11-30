@@ -34,6 +34,8 @@
  *     latest after ENDING_LIMIT_MS, with the saves written so far (the
  *     page then tells a player who isn't home that their Visit wasn't saved).
  */
+
+import { promote } from "@dqix-mmo/protocol/save";
 import { type DisplayMode, displayEnv } from "../display";
 import type { GameBuild } from "../game/build";
 import type { HudSource } from "../game/hud";
@@ -218,7 +220,7 @@ export class VisitRunner {
       w.onmessage = ({ data }: MessageEvent<ConsoleOut>) => this.fromConsole(k, data);
       w.onerror = (e) => this.o.onError(`Console ${k + 1} stopped: ${e.message}`);
       const raw = fromBase64(start.players[k]?.save ?? "");
-      const save = this.o.bot ? forVisit(raw) : raw;
+      const save = this.o.bot ? forVisit(promote(raw)) : raw; // from the quick save made before the Visit
       w.postMessage(
         {
           k,
@@ -283,7 +285,7 @@ export class VisitRunner {
         return this.pump(m.frame);
       case "save": {
         const before = fromBase64(this.o.start.players[this.o.start.you]?.save ?? "");
-        return this.o.onSave(this.o.bot ? withParty(m.save, before) : m.save);
+        return this.o.onSave(this.o.bot ? withParty(m.save, promote(before)) : m.save);
       }
       case "log":
         return this.o.onLog(k, m.line);

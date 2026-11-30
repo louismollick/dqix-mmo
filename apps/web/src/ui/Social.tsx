@@ -101,7 +101,7 @@ export function Social({
             {/* Going into a Visit leaves this game: what wasn't saved is lost. */}
             {lead && confirming && (
               <div className="row" data-urgent>
-                <span>Start a Visit? Progress since your last save is lost.</span>
+                <span>Start a Visit?</span>
                 <button
                   type="button"
                   onClick={() => {
@@ -118,7 +118,7 @@ export function Social({
             )}
             {ask && (
               <div className="row" data-urgent>
-                <span>Join {ask.host}'s Visit? Progress since your last save is lost.</span>
+                <span>Join {ask.host}'s Visit?</span>
                 <button type="button" onClick={() => answer(true)}>
                   Join
                 </button>

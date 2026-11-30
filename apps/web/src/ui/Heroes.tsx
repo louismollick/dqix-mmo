@@ -18,12 +18,21 @@ function ago(ms: number): string {
 
 /**
  * The account's Heroes (up to MAX_HEROES), like a character select: play
- * one, start a new one, import a .sav, download or delete one. A save this
+ * one, start a new one, import a .sav, download or delete one. The game's
+ * title resumes a Hero's quick save (the auto-save) when it has one, as the
+ * original does; "Load church save" plays from the church's save instead. A save this
  * browser kept before Heroes lived on the server (dqix.sav in its storage)
  * is offered until it's imported once. The file stays: without accounts a
  * Hero lasts only as long as the tab.
  */
-export function Heroes({ token, onPlay }: { token: Token; onPlay: (id: string) => void }) {
+export function Heroes({
+  token,
+  onPlay,
+}: {
+  token: Token;
+  /** `church`: from the church's save, the quick save on top of it dropped. */
+  onPlay: (id: string, church: boolean) => void;
+}) {
   const [heroes, setHeroes] = useState<HeroRow[] | null>(null);
   const [old, setOld] = useState<Uint8Array<ArrayBuffer> | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -65,13 +74,18 @@ export function Heroes({ token, onPlay }: { token: Token; onPlay: (id: string) =
         <h1>DQIX MMO</h1>
         {heroes?.map((h) => (
           <div className="hero-row" key={h.id}>
-            <button type="button" className="link" disabled={busy} onClick={() => onPlay(h.id)}>
+            <button type="button" className="link" disabled={busy} onClick={() => onPlay(h.id, false)}>
               {h.summary ? h.summary.name : "New Hero"}
             </button>
             <span className="dim">
               {h.summary ? `${vocationName(h.summary.vocation)} Lv ${h.summary.level}` : "not saved yet"}
             </span>
             <span className="dim">{h.updated ? ago(h.updated) : ""}</span>
+            {h.summary?.quick && (
+              <button type="button" disabled={busy} onClick={() => onPlay(h.id, true)}>
+                Load church save
+              </button>
+            )}
             <button type="button" disabled={busy || !h.updated} onClick={() => download(h)}>
               Download
             </button>

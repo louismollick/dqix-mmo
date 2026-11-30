@@ -11,6 +11,7 @@
 #include "ghost.h"
 #include "visit_bot.h"
 #include "bootskip.h"
+#include "autosave.h"
 
 EMSCRIPTEN_KEEPALIVE uint32_t* dqix_screen(void) { return &g_screen[0][0]; }
 EMSCRIPTEN_KEEPALIVE uint64_t* dqix_frame(void) { return &g_frame; }
@@ -39,6 +40,11 @@ EMSCRIPTEN_KEEPALIVE Ghost* dqix_ghosts(void) { return g_ghosts; }
 EMSCRIPTEN_KEEPALIVE void dqix_visit_leave(uint32_t at) {
     if (!g_visit_leave) g_visit_leave = (at ? at : (uint32_t)g_frame + VISIT_LEAVE_AFTER) & VISIT_LEAVE_FRAME;
 }
+/* Auto-save (autosave.h): a quick save as soon as the player is free to walk; how many were
+ * written, and how many asked for couldn't be made. */
+EMSCRIPTEN_KEEPALIVE void dqix_quick_save(void) { autosave_request(); }
+EMSCRIPTEN_KEEPALIVE uint32_t dqix_quick_saves(void) { return autosave_count(); }
+EMSCRIPTEN_KEEPALIVE uint32_t dqix_quick_saves_failed(void) { return autosave_failed(); }
 /* Boot skip (bootskip.h, DQIX_BOOTSKIP=1): 1 while the page should run frames unseen and unpaced. */
 EMSCRIPTEN_KEEPALIVE int dqix_bootskip(void) { return bootskip_active(); }
 /* The mouse on the bottom screen, in its pixels (0-255, 0-191). */

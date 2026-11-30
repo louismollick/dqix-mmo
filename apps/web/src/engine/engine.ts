@@ -32,6 +32,11 @@ export interface DqixModule {
   _dqix_set_touch(down: number, x: number, y: number): void;
   /** A character typed on a new character's name's keyboard: a code point, 8 back, 10 OK (engine/runtime/name_keys.c). */
   _dqix_type(c: number): void;
+  /** Auto-save (engine/runtime/autosave.c): a quick save as soon as the player is free to walk, and how many were written. */
+  _dqix_quick_save(): void;
+  _dqix_quick_saves(): number;
+  /** Asked-for quick saves that couldn't be made (no church save yet, refused). */
+  _dqix_quick_saves_failed(): number;
   _dqix_set_sticks(lx: number, ly: number, rx: number): void;
   _dqix_ram(): number;
   _dqix_canvass_card(out: number, map: number): number;

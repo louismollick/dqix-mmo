@@ -2,13 +2,16 @@
  * The Hero list end to end, in the real web app with the local server: an
  * anonymous player with no Heroes picks their ROM, imports a save as a Hero,
  * plays it (the page's URL then names it, ?hero=), and a reload goes
- * straight back into the game. Screenshots of the list at desktop and phone
- * size (e2e/heroes-*.png, gitignored).
+ * straight back into the game. In the field the game auto-saves (a quick
+ * save, engine/runtime/autosave.c) and the server gets it; the list then
+ * offers Load church save, which plays the church's save. Screenshots of the
+ * list at desktop and phone size (e2e/heroes-*.png, gitignored).
  *
  *   bun e2e/heroes.ts <rom.nds> <a.sav>
  */
+import { hasQuickSave } from "@dqix-mmo/protocol/save";
 import type { Page } from "playwright-core";
-import { APP, DEV_PARAMS, profiles } from "./player";
+import { APP, BOOT, DEV_PARAMS, keptSave, profiles } from "./player";
 
 const [rom, save] = process.argv.slice(2);
 if (!rom || !save) throw new Error("usage: bun e2e/heroes.ts <rom.nds> <a.sav>");
@@ -31,7 +34,9 @@ try {
     sessionStorage.setItem("dqix-anon", crypto.randomUUID());
     await (await navigator.storage.getDirectory()).removeEntry("rom.nds").catch(() => {});
   });
-  await page.goto(`${APP}?${new URLSearchParams(DEV_PARAMS)}`);
+  // Into the field by itself once a Hero plays (the title's presses, as openPlayer's)
+  const into = new URLSearchParams({ DQIX_INPUT: BOOT, DQIX_RTC: "1760000000", ...DEV_PARAMS });
+  await page.goto(`${APP}?${into}`);
   await page.locator('input[type="file"]').setInputFiles(rom);
 
   await page.getByRole("button", { name: "New Hero" }).waitFor({ timeout: 900_000 });
@@ -40,10 +45,6 @@ try {
   const hero = page.locator(".hero-row").first();
   await hero.getByText(/Lv \d+/).waitFor();
   console.log(`imported: ${(await hero.textContent())?.replace(/\s+/g, " ")}`);
-  await page.screenshot({ path: "e2e/heroes-desktop.png" });
-  await page.setViewportSize({ width: 390, height: 844 });
-  await page.screenshot({ path: "e2e/heroes-phone.png" });
-  await page.setViewportSize({ width: 1280, height: 720 });
 
   await hero.locator("button.link").click();
   const t0 = Date.now();
@@ -68,7 +69,40 @@ try {
       throw new Error("the reload showed the list");
     await page.waitForTimeout(500);
   }
-  console.log("OK: imported, played, and a reload went back into the Hero's game");
+  console.log("ok   a reload went back into the Hero's game");
+
+  // The auto-save reaches the server (the page stores the card when it changes).
+  const t2 = Date.now();
+  while (!hasQuickSave(await keptSave(page))) {
+    if (Date.now() - t2 > 120_000) throw new Error("no quick save on the server");
+    await page.waitForTimeout(1000);
+  }
+  console.log("ok   the game auto-saved, and the server has the quick save");
+
+  // The list offers the church's save behind it: in a new tab of the same
+  // player (a headless tab runs out of memory after three games).
+  const anon = await page.evaluate(() => sessionStorage.getItem("dqix-anon"));
+  await page.close();
+  await context.addInitScript((id) => sessionStorage.setItem("dqix-anon", id ?? ""), anon);
+  const list = await context.newPage();
+  list.on("pageerror", (e) => console.log("pageerror:", e.message));
+  await list.goto(`${APP}?${into}`);
+  const church = list.getByRole("button", { name: "Load church save" });
+  await church.waitFor({ timeout: 120_000 });
+  await list.screenshot({ path: "e2e/heroes-desktop.png" });
+  await list.setViewportSize({ width: 390, height: 844 });
+  await list.screenshot({ path: "e2e/heroes-phone.png" });
+  await list.setViewportSize({ width: 1280, height: 720 });
+  await church.click();
+  const t3 = Date.now();
+  while ((await frameOf(list)) < 600) {
+    if (Date.now() - t3 > 120_000) throw new Error("Load church save never started the game");
+    await list.waitForTimeout(500);
+  }
+  if (new URL(list.url()).searchParams.has("church")) throw new Error("?church stayed in the URL");
+  console.log("ok   Load church save plays (the title offers Continue)");
+  await list.screenshot({ path: "e2e/heroes-church.png" });
+  console.log("OK");
 } finally {
   await browser.close();
 }
