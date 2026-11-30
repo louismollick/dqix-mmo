@@ -58,8 +58,14 @@ const cfg: SessionConfig = {
 const max = Number(process.env.MAX_SESSIONS ?? 15 * cpus().length);
 /** Sessions one account may have at once (its Heroes: protocol MAX_HEROES). */
 const PER_ACCOUNT = 4;
-/** A page that sent nothing for this long (a hidden or sleeping tab) is let go: its session stores its last save. */
+/**
+ * When the host is full, the session whose page sent nothing for longest (a
+ * hidden or sleeping tab), if that's at least this long, is let go to make
+ * room: it stores its last save and its page says it lost the connection.
+ */
 const IDLE_MS = 10 * 60 * 1000;
+/** Sessions whose server call hasn't returned yet: they count against the limits too. */
+const starting = new Set<Session>();
 
 /** The sessions running, by Hero (one each: opening a Hero elsewhere ends the old one). */
 const sessions = new Map<string, Session>();
@@ -95,20 +101,29 @@ const server = Bun.serve<Socket>({
       }
       const t = ws.data.ticket;
       if (!start.success) return ws.close(1008, "bad start");
-      const mine = [...sessions.values()].filter(
-        (s) => s.ticket.player === t.player && s.ticket.hero !== t.hero,
-      );
-      if (sessions.size >= max || mine.length >= PER_ACCOUNT) {
-        send({ t: "error", message: "the server's copies are all busy" });
+      const all = [...sessions.values(), ...starting];
+      if (all.filter((s) => s.ticket.player === t.player && s.ticket.hero !== t.hero).length >= PER_ACCOUNT) {
+        send({ t: "error", message: "this account already plays as many Heroes as it can at once" });
         return ws.close(1013, "busy");
       }
+      if (all.length >= max) {
+        const idlest = [...sessions.values()].sort((a, b) => a.heard - b.heard)[0];
+        if (!idlest || Date.now() - idlest.heard < IDLE_MS) {
+          send({ t: "error", message: "the server's copies are all busy" });
+          return ws.close(1013, "busy");
+        }
+        idlest.leave(); // its page has been gone a while: room for this one
+      }
       const session = new Session(t, ws.data.token, cfg, send, () => {
+        starting.delete(session);
         if (sessions.get(t.hero) === session) sessions.delete(t.hero);
         ws.close(1000, "done");
       });
       ws.data.session = session;
+      starting.add(session);
       // Once the server says this lease is the Hero's, it replaces any other session of the Hero.
       void session.start(start.data, () => {
+        starting.delete(session);
         const old = sessions.get(t.hero);
         sessions.set(t.hero, session);
         if (old && old !== session) old.stop();
@@ -119,8 +134,5 @@ const server = Bun.serve<Socket>({
     },
   },
 });
-setInterval(() => {
-  for (const s of sessions.values()) if (Date.now() - s.heard > IDLE_MS) s.leave();
-}, 60_000);
 console.log(`engine ${version}`);
 console.log(`shadow host on :${server.port}, up to ${max} games, the game from ${rom}`);

@@ -65,8 +65,8 @@ export interface Saver {
   /** Saving is failing for now (it keeps trying). */
   readonly failing: boolean;
   onChange: () => void;
-  /** The game wrote this save. */
-  push(save: Uint8Array<ArrayBuffer>): void;
+  /** The game wrote this save: true when it's one that gets stored (protocol save.ts storable). */
+  push(save: Uint8Array<ArrayBuffer>): boolean;
   /** Resolves once every save pushed so far is stored. */
   settled(): Promise<void>;
 }

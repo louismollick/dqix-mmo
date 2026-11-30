@@ -109,6 +109,8 @@ Known limits:
   room vouched for. A shadowed game's widescreen counts a 16:9 view as in
   view, as a Visit's; its saves stop if the shadow host is down or full, or
   the connection to it drops (a reload goes on from the last stored save).
+  A tab hidden for 10 minutes or more may be let go when the shadow host is
+  full (its page then says it lost the connection).
 - The HUD is part of the one-screen plan's design, not all of it yet: no
   orders on the battle cards ("Follow Orders"), the gold is still the game's
   own window (in the X menu), no Battle tab in the chat (battle messages are

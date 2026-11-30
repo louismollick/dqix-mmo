@@ -40,8 +40,9 @@ export interface SessionConfig {
   version: string;
 }
 
-/** Waits between tries of a save the server didn't take (as the page's HeroSaver). */
+/** Waits between tries of a save the server didn't take (as the page's HeroSaver), and when to give up. */
 const RETRY_MS = [1000, 3000, 10_000, 30_000];
+const GIVE_UP_MS = 5 * 60 * 1000;
 
 export class Session {
   /** Checked up to this frame (0: no fingerprint has agreed yet). */
@@ -195,6 +196,7 @@ export class Session {
   /** Stores the newest waiting save, retrying what the server didn't take for now (a newer save replaces it). */
   private async storeAll(): Promise<void> {
     let tries = 0;
+    let failing = 0;
     while (this.waiting && !this.finished) {
       const save = this.waiting;
       const r = await this.call("/save", { method: "PUT", body: save }).catch(() => null);
@@ -202,10 +204,16 @@ export class Session {
       else if (r && [400, 403, 404].includes(r.status))
         this.fail(`the server refused the save (${r.status})`);
       else if (!r?.ok) {
+        failing ||= Date.now();
+        if (Date.now() - failing > GIVE_UP_MS) {
+          this.fail("the server hasn't taken the saves for minutes");
+          break;
+        }
         await Bun.sleep(RETRY_MS[Math.min(tries++, RETRY_MS.length - 1)] ?? 30_000);
         continue;
       }
       tries = 0;
+      failing = 0;
       if (this.waiting === save) this.waiting = null;
       if (this.finished) break;
       this.send({ t: "progress", frame: this.frame, pending: this.waiting ? 1 : 0 });

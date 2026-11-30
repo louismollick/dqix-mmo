@@ -10,6 +10,7 @@
  * can be saved from here (the game no longer matched, the connection to the
  * server's copy dropped, the Hero was opened elsewhere).
  */
+import { storable } from "@dqix-mmo/protocol/save";
 import { SHADOW_WIDE_CULL, type ShadowMessage, type ShadowStart } from "@dqix-mmo/protocol/shadow";
 import type { DqixModule } from "../engine/engine";
 import type { Saver } from "./heroes";
@@ -35,6 +36,8 @@ export class ShadowSaver implements Saver {
   private sendNow = false;
   private waiting: { done: () => void; fail: (e: Error) => void }[] = [];
   private module: DqixModule | null = null;
+  /** The newest save the game wrote that the server's copy will store too (storable's rule). */
+  private latest: Uint8Array | null;
 
   constructor(
     readonly id: string,
@@ -42,7 +45,10 @@ export class ShadowSaver implements Saver {
     ticket: string,
     /** The page starts the title from the church's save (save.ts withoutQuickSave). */
     church: boolean,
+    /** The save as the server has it (the server's copy starts from it). */
+    stored: Uint8Array | null,
   ) {
+    this.latest = stored;
     // The game's clock, as the engine would set it: local time as if it were UTC (io7.c rtc_base).
     const utcOffset = -new Date().getTimezoneOffset() * 60;
     const rtc = Math.floor(Date.now() / 1000) + utcOffset;
@@ -79,11 +85,14 @@ export class ShadowSaver implements Saver {
     this.flush();
   }
 
-  /** The game saved (engine.ts read the card): the server's copy stores the same save itself. */
-  push(_save: Uint8Array<ArrayBuffer>): void {
+  /** The game saved (engine.ts read the card): the server's copy stores the same save itself; true when it's one it stores. */
+  push(save: Uint8Array<ArrayBuffer>): boolean {
+    if (!storable(save, this.latest)) return false;
+    this.latest = save;
     const m = this.module;
     if (m) this.savedAt = m.HEAPU32[m._dqix_frame() >> 2] ?? 0;
     this.sendNow = true;
+    return true;
   }
 
   /** Resolves once the server's copy checked past the newest save and stored it. */

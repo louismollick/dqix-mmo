@@ -25,13 +25,15 @@ export const ENGINE_SOURCES = [
   "config",
 ];
 
+/** What the image doesn't have (.dockerignore) or Python leaves behind: never part of the version. */
+const SKIP = /^(\..*|__pycache__|node_modules|.*\.(nds|sav|pyc))$/;
+
 export function engineVersion(engine: string): string {
   const hash = createHash("sha256");
   const walk = (rel: string) => {
     const path = join(engine, rel);
     if (statSync(path).isDirectory()) {
-      for (const name of readdirSync(path).sort())
-        if (name !== "__pycache__" && !name.startsWith(".")) walk(join(rel, name));
+      for (const name of readdirSync(path).sort()) if (!SKIP.test(name)) walk(join(rel, name));
     } else hash.update(rel).update("\0").update(readFileSync(path)).update("\0");
   };
   for (const p of ENGINE_SOURCES) walk(p);

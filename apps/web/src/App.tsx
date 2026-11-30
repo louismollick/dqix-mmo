@@ -95,7 +95,7 @@ function Flow({ token }: { token: () => Promise<string | null> }) {
       const bytes = new Uint8Array(await rom.arrayBuffer());
       // Played solo with a shadow on the server: its copy of the game stores the saves (Visits store their own).
       const { shadow } = opened;
-      const solo = shadow ? new ShadowSaver(saver.id, shadow.url, shadow.ticket, church) : saver;
+      const solo = shadow ? new ShadowSaver(saver.id, shadow.url, shadow.ticket, church, opened.save) : saver;
       setStep({ s: "ready", rom: bytes, save, saver: solo, build });
     } catch (e) {
       setStep({ s: "failed", reason: e instanceof Error ? e.message : String(e) });

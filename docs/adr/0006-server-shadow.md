@@ -58,6 +58,10 @@ catches every change the inputs don't explain without any rule about the game.
 - The page and the shadow must run the same engine: the page's build sends
   its version (a hash of the engine's source), and another one isn't checked
   (an error, never a catch). Deploy the site and update the image together.
+- The shadow can't follow a sound capture (it decodes no sound): a game
+  that starts one ends its session with an error. None happened in the
+  scenes tested (the title, fields, battles, menus, Ghosts); a scene that
+  does would show up as that error, never as a catch.
 - A difference before any fingerprint agreed is reported as a game the
   shadow can't follow, not a cheat; the host refuses to start with any ROM
   but the one players must have.
