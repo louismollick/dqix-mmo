@@ -70,8 +70,14 @@ function save(hero: string, maps: Map[]): Uint8Array<ArrayBuffer> {
   return s;
 }
 
-/** A verified Hero (a new game) whose saves the shadow then stores, in order: the test plays the shadow host. */
-async function verified(player: string, ...saves: Uint8Array<ArrayBuffer>[]): Promise<HeroRow> {
+/**
+ * A verified Hero (a new game) whose saves the shadow then stores, in order: the test plays the shadow host.
+ * `unverified`: stored as a Visit's on which some Hero wasn't verified (visit-room.ts).
+ */
+async function verified(
+  player: string,
+  ...saves: (Uint8Array<ArrayBuffer> | { unverified: true })[]
+): Promise<HeroRow> {
   const api = as(player);
   const hero = (await (await api("api/heroes", { method: "POST" })).json()) as HeroRow;
   const lease = (await api(`api/heroes/${hero.id}/open`, { method: "POST" })).headers.get("X-Lease") ?? "";
@@ -80,8 +86,10 @@ async function verified(player: string, ...saves: Uint8Array<ArrayBuffer>[]): Pr
     hero: hero.id,
     lease,
     exp: Date.now() + 60_000,
+    ...(saves.some((x) => "unverified" in x) && { unverified: true as const }),
   });
   for (const body of saves) {
+    if (!(body instanceof Uint8Array)) continue;
     const r = await fetch(new URL(`api/shadow/save?ticket=${encodeURIComponent(ticket)}`, base), {
       method: "PUT",
       body,
@@ -211,6 +219,18 @@ test("the first verified Hero to discover a map is credited; canvassed copies, n
   expect(keys(await registry("?min=90"))).toEqual(["g248-165", "l13-99", "g248-133"]);
   expect((await as("reader")("api/registry?tier=nonsense")).status).toBe(200); // a bad filter is ignored
   watcher.ws.close();
+});
+
+test("a map found on a Visit is credited when every Hero on it was verified, not otherwise", async () => {
+  // The server's copy of a Visit stores each player's save with their ticket (visit-room.ts):
+  // Fay's Visit had only verified Heroes, Gil's had one that wasn't.
+  const nameless = (seed: number) => ({ kind: 1, q: 200, seed, state: 1, by: "" });
+  const found = (seed: number, by: string) => ({ kind: 1, q: 200, seed, state: 2, by });
+  const fay = await verified("fay", save("Fay", [nameless(7)]), save("Fay", [found(7, "Fay")]));
+  await verified("gil", { unverified: true }, save("Gil", [nameless(9)]), save("Gil", [found(9, "Gil")]));
+  const all = await registry("", (e) => !!find(e, "g200-7")?.discoverer && !!find(e, "g200-9"));
+  expect(find(all, "g200-7")?.discoverer?.hero).toBe(fay.id);
+  expect(find(all, "g200-9")).toMatchObject({ foundBy: "Gil", discoverer: null });
 });
 
 /** A Map room client that queues what the room sends it. */

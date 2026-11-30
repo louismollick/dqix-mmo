@@ -22,6 +22,12 @@ import {
 
 /** How far the page's clock may be from the server's (seconds): the game's day and timers run on it. */
 const CLOCK_SLACK_S = 5 * 60;
+/** A game's clock (DQIX_RTC, DQIX_UTC_OFFSET) is the time now, give or take CLOCK_SLACK_S, in any zone. */
+export const clockOk = (rtc: number, utcOffset: number, now = Date.now()) =>
+  Math.abs(utcOffset) <= 14 * 3600 && Math.abs(rtc - (now / 1000 + utcOffset)) <= CLOCK_SLACK_S;
+/** A game's DQVC week is this one, give or take CLOCK_SLACK_S (a page that opened just before the restock). */
+export const weekOk = (week: number, now = Date.now()) =>
+  week >= dqvcWeek(now - CLOCK_SLACK_S * 1000) && week <= dqvcWeek(now + CLOCK_SLACK_S * 1000);
 /** Journal the page may send before the engine runs (bytes). */
 const EARLY_MAX = 4 << 20;
 /** How long the server may take to hand over the starting save (ms). */
@@ -42,7 +48,7 @@ export interface SessionConfig {
 }
 
 /** Waits between tries of a save the server didn't take (as the page's HeroSaver), and when to give up. */
-const RETRY_MS = [1000, 3000, 10_000, 30_000];
+export const RETRY_MS = [1000, 3000, 10_000, 30_000];
 const GIVE_UP_MS = 5 * 60 * 1000;
 
 export class Session {
@@ -80,13 +86,9 @@ export class Session {
     try {
       if (s.engine !== this.cfg.version)
         return this.fail("the server's copy runs another version of the game");
-      const skew = Math.abs(s.rtc - (now / 1000 + s.utcOffset));
-      if (Math.abs(s.utcOffset) > 14 * 3600 || skew > CLOCK_SLACK_S)
-        return this.fail("the game's clock isn't the time now");
+      if (!clockOk(s.rtc, s.utcOffset, now)) return this.fail("the game's clock isn't the time now");
       // the week the server gave the page: this one, or the last one for a page that opened just before the restock
-      const slack = CLOCK_SLACK_S * 1000;
-      if (s.dqvcWeek < dqvcWeek(now - slack) || s.dqvcWeek > dqvcWeek(now + slack))
-        return this.fail("the game's DQVC week isn't this week");
+      if (!weekOk(s.dqvcWeek, now)) return this.fail("the game's DQVC week isn't this week");
       const r = await this.call("/save", { signal: AbortSignal.timeout(START_MS) });
       if (this.closed) return;
       if (r.status === 409) return this.fail("this Hero was opened elsewhere");

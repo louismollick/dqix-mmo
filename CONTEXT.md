@@ -65,7 +65,7 @@ DQIX's tag mode at the Quester's Rest, where every Ghost there counts as a nearb
 _Avoid_: tag mode, passing
 
 **Shadow**:
-The server's own copy of a player's solo game, run from the same save with the inputs the player's game took (its journal). The Hero's saves are the ones the Shadow writes; a game whose memory stops matching it is caught.
+The server's own copy of a player's game, run from the same save with the inputs the player's game took: a solo game's journal, a Visit's buttons as its room relays them (every console of it). The Hero's saves are the ones the Shadow writes; a game whose memory stops matching it is caught.
 _Avoid_: replay, server instance, validator
 
 **Channel**:

@@ -41,6 +41,9 @@ export interface VisitParams {
   env: Record<string, string>;
 }
 
+/** How long the server's copy may take to store this player's save once their game is home (ms). */
+const SERVER_SAVED_LIMIT_MS = 120_000;
+
 /** The URL part that tells the Host's page where to meet (visitFromUrl's `meet`). */
 const meetParam = ({ map, x, y, z }: Spot) => `&meet=${map},${x},${y},${z}`;
 
@@ -67,7 +70,10 @@ const homeOf = (hero: string) => () => location.replace(`/?hero=${hero}`);
  *
  * The Hero's save on the server changes only once their game is home and
  * saved: until then the Visit's saves stay here, so a Visit that fails
- * leaves the save from before it.
+ * leaves the save from before it. With a shadow on the server
+ * (docs/adr/0006-server-shadow.md) this page stores nothing: the server's
+ * own copy of the Visit stores what the player keeps, and the page goes home
+ * once it has.
  */
 export function VisitView(props: {
   params: VisitParams;
@@ -75,6 +81,8 @@ export function VisitView(props: {
   save: Uint8Array;
   /** Stores the Hero's save on the server (this page opened the Hero). */
   saver: HeroSaver;
+  /** The server has a shadow: the server's copy of the Visit stores the save, not this page. */
+  shadowed: boolean;
   build: GameBuild;
   token: () => Promise<string | null>;
 }) {
@@ -107,8 +115,12 @@ export function VisitView(props: {
   const [screen, setScreen] = useState<string | null>(null);
   /** Asked to end: who isn't back in the Quester's Rest yet, or null. */
   const [away, setAway] = useState<string | null>(null);
-  /** Why the Visit ended without this player's save (what they earned there is lost), or null. */
-  const [lost, setLost] = useState<string | null>(null);
+  /**
+   * Why the Visit ended without this player's save (what they earned there is
+   * lost), or null; `others`: the other PCs may still take this player's
+   * game home, and the server's copy save it then.
+   */
+  const [lost, setLost] = useState<{ why: string; others?: boolean } | null>(null);
   const [runner, setRunner] = useState<VisitRunner | null>(null);
   const [hud] = useState(() => new HudFrame());
   const [social] = useState(() => {
@@ -199,16 +211,19 @@ export function VisitView(props: {
         },
         onEnded: async () => {
           runner?.stop();
-          if (!runner?.home || !staged) {
+          if (!runner?.home || (!props.shadowed && !staged)) {
             room.close();
-            return setLost("your game didn't get home to save in time");
+            return setLost({ why: "your game didn't get home to save in time", others: props.shadowed });
           }
           setScreen(next ? "Restarting the Visit to let one more in" : "Visit over");
           try {
-            await props.saver.flush(staged); // replaces the old save whole, or not at all
+            if (props.shadowed) await room.serverSaved(SERVER_SAVED_LIMIT_MS);
+            else if (staged) await props.saver.flush(staged); // replaces the old save whole, or not at all
           } catch (e) {
             room.close(); // (not bye: the others may still store it)
-            return setLost(`your save couldn't be written (${String(e)})`);
+            return setLost({
+              why: `your save couldn't be written (${e instanceof Error ? e.message : String(e)})`,
+            });
           }
           room.bye();
           if (!next) return home();
@@ -237,7 +252,7 @@ export function VisitView(props: {
           setError(message);
           room.close();
           runner?.stop();
-          if (started()) setLost(message);
+          if (started()) setLost({ why: message });
         },
       });
       setRunner(runner);
@@ -249,7 +264,7 @@ export function VisitView(props: {
     room.onEnd = (reason) => {
       if (runner?.home) return runner.ended();
       runner?.stop();
-      if (started()) setLost(reason);
+      if (started()) setLost({ why: reason });
     };
     /** The players had the buttons: something was earned that only a save at home keeps. */
     const started = () => params.bot && runner?.stats.readyAt != null;
@@ -298,8 +313,12 @@ export function VisitView(props: {
     return (
       <div className="center">
         <div className="stack">
-          <p className="error">Not saved: {lost}.</p>
-          <p>What you earned on this Visit is lost. Your game goes back to your save from before it.</p>
+          <p className="error">Not saved: {lost.why}.</p>
+          <p>
+            {lost.others
+              ? "If the others take your Hero home, the server's copy keeps what you earned. If not, it goes back to your save from before the Visit."
+              : "What you earned on this Visit is lost. Your game goes back to your save from before it."}
+          </p>
           <button type="button" onClick={home}>
             Back to your world
           </button>

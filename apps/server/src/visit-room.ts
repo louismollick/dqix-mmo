@@ -2,12 +2,21 @@ import { DurableObject } from "cloudflare:workers";
 import type { PlayerId } from "@dqix-mmo/protocol";
 import { dqvcWeek } from "@dqix-mmo/protocol/dqvc";
 import {
+  SHADOW_SECRET_HEADER,
+  SHADOW_VISIT_PATH,
+  type ShadowVisitIn,
+  type ShadowVisitOut,
+  type ShadowVisitStart,
+  signTicket,
+  TICKET_MS,
+} from "@dqix-mmo/protocol/shadow";
+import {
   parseVisitClientMessage,
   VISIT_LIMITS,
   type VisitPlayer,
   type VisitServerMessage,
 } from "@dqix-mmo/protocol/visit";
-import type { Env } from "./env";
+import { type Env, shadowOn } from "./env";
 import { RateLimit } from "./rate";
 
 /** A player in the room. `k` is their console once the Visit started. */
@@ -20,6 +29,8 @@ interface Member {
   save: string | null;
   /** The Hero this player plays and the lease their page opened it with (where a gone PC's save goes). */
   hero: { id: string; lease: string } | null;
+  /** The engine their page runs (the server's copy runs only its own). */
+  engine: string;
   rtt: number | null;
   k: number | null;
   /** The next frame of buttons expected from them (they come in order). */
@@ -28,6 +39,8 @@ interface Member {
   lastInput: number;
   /** Past its loading screen: every bot done (the "ready" message). */
   ready: boolean;
+  /** With a shadow: its console is home in the server's copy, its page waits for the save (no more buttons). */
+  home: boolean;
   limit: RateLimit;
 }
 
@@ -65,6 +78,14 @@ const BOOT_GRACE_MS = 60_000;
  * nobody opened takes anyone, and the Host says so itself (the dev URL,
  * apps/web/src/visit/VisitView.tsx).
  *
+ * Each console starts from its player's Hero's save as the server has it
+ * (Account.visitStart; the page's own only for a player without a Hero, dev).
+ * With a shadow (docs/adr/0006-server-shadow.md) the room also runs the
+ * server's own copy of the Visit: a WebSocket to the shadow host, which gets
+ * the start and every console's buttons as the room relays them, sends back
+ * every console's fingerprints (each PC's are compared with those instead of
+ * each other's) and stores each player's save once they are home.
+ *
  * Unlike the Map rooms it keeps state in memory (the saves, who is which
  * console, fingerprints waiting to be compared), so it doesn't hibernate:
  * the object stays up while anyone is connected, and during play inputs
@@ -74,9 +95,17 @@ const BOOT_GRACE_MS = 60_000;
 export class VisitRoom extends DurableObject<Env> {
   private members: Member[] = [];
   private started = false;
+  /** Counts Visits ended: a start that awaited the server finds out whether its Visit is still on. */
+  private epoch = 0;
   private invited: Invited | null = null;
-  /** fingerprints[frame]: the first PC's, and how many PCs have sent theirs */
-  private readonly fingerprints = new Map<number, { h: string[]; from: number }>();
+  /** fingerprints[frame]: each PC's that came, and the server's copy's (with a shadow) */
+  private readonly fingerprints = new Map<number, { pcs: Map<Member, string[]>; shadow: string[] | null }>();
+  /** The server's copy of this Visit (with a shadow), while it plays. */
+  private shadow: WebSocket | null = null;
+  /** A gone console's next frame the server's copy needs (the PCs still here fill it, "fill"). */
+  private readonly filled = new Map<number, number>();
+  /** Consoles whose save the server's copy stored or couldn't ("saved"): nothing to hold for. */
+  private readonly answered = new Set<number>();
   private watch: ReturnType<typeof setInterval> | null = null;
   /** Every PC said every bot is done: from now on a PC that goes is played home by the others (before that, every copy of its console may not be at the same point yet). */
   private ready = false;
@@ -130,11 +159,13 @@ export class VisitRoom extends DurableObject<Env> {
       host: false,
       save: null,
       hero: null,
+      engine: "",
       rtt: null,
       k: null,
       next: 0,
       lastInput: 0,
       ready: false,
+      home: false,
       limit: new RateLimit(VISIT_LIMITS.messagesPerSecond, VISIT_LIMITS.messagesPerSecond * 3, Date.now()),
     };
     this.members.push(me);
@@ -165,7 +196,13 @@ export class VisitRoom extends DurableObject<Env> {
         const host = this.invited ? this.invited.host === me.player : msg.host;
         if (host && this.members.some((m) => m.host))
           return me.ws.close(CLOSE_ENDED, "This Visit already has a Host.");
-        Object.assign(me, { name: msg.name, host, save: msg.save, hero: msg.hero ?? null });
+        Object.assign(me, {
+          name: msg.name,
+          host,
+          save: msg.save,
+          hero: msg.hero ?? null,
+          engine: msg.engine ?? "",
+        });
         return this.sendLobby();
       }
       case "say": {
@@ -177,16 +214,25 @@ export class VisitRoom extends DurableObject<Env> {
       case "rtt":
         me.rtt = msg.ms;
         return this.started ? undefined : this.sendLobby();
-      case "start":
-        return this.start(me, msg);
+      case "start": {
+        const epoch = this.epoch;
+        return void this.start(me, msg).catch((e: unknown) => {
+          console.error("visit: start", e);
+          if (this.started && this.epoch === epoch)
+            this.end("The Visit couldn't start: try again in a while.");
+        });
+      }
       case "in":
         if (me.k === null) return;
         if (msg.f !== me.next) return this.end(`${me.name}'s game sent its buttons out of order.`);
         me.next += msg.v.length;
         me.lastInput = Date.now();
+        this.toShadow({ t: "in", k: me.k, f: msg.f, v: msg.v });
         return this.broadcast({ t: "in", k: me.k, f: msg.f, v: msg.v }, me);
+      case "fill":
+        return this.fill(msg.k, msg.f, msg.v);
       case "fp":
-        return this.compare(msg.f, msg.h);
+        return this.compare(msg.f, me, msg.h);
       case "leaving":
         if (me.k === null) return;
         return this.broadcast({ t: "leaving", k: me.k, ...(msg.next && { next: msg.next }) }, me);
@@ -197,6 +243,9 @@ export class VisitRoom extends DurableObject<Env> {
       case "bye":
         // home and stored: closing now is no loss, not a PC gone (in the lobby: a Guest backing out frees their place)
         this.members = this.members.filter((m) => m !== me);
+        // (backing out while the Visit starts: as leaving before every PC is ready)
+        if (this.started && me.k !== null && !this.ready)
+          return this.end(`${me.name ?? "A player"} left the Visit.`);
         if (!this.started && me.host) return this.end(`${me.name ?? "The Host"} left, so the Visit is off.`);
         if (!this.started && this.invited) {
           this.invited.invited = this.invited.invited.filter((p) => p !== me.player);
@@ -208,13 +257,18 @@ export class VisitRoom extends DurableObject<Env> {
         return;
       case "save":
         // every PC still here sends the same one (its console home there, runner.ts): the first is stored
-        if (me.k === null) return;
+        // (with a shadow, the server's copy stores it)
+        if (me.k === null || this.shadow) return;
         return this.storeSave(msg.k, msg.save);
     }
   }
 
-  /** The Host starts the Visit with everyone in the lobby: the Host is console 0, guests follow in join order. */
-  private start(
+  /**
+   * The Host starts the Visit with everyone in the lobby: the Host is console
+   * 0, guests follow in join order. Each console starts from its Hero's save
+   * as the server has it; with a shadow, the server's copy starts too.
+   */
+  private async start(
     by: Member,
     {
       delay,
@@ -235,21 +289,44 @@ export class VisitRoom extends DurableObject<Env> {
     if (players.length < 2) return send(by.ws, { t: "error", message: "nobody to play with yet" });
     players.sort((a, b) => Number(b.host) - Number(a.host));
     this.started = true;
-    const now = Date.now();
+    const epoch = this.epoch;
     players.forEach((m, k) => {
       m.k = k;
-      m.lastInput = now + BOOT_GRACE_MS;
     });
     for (const m of this.members.filter((m) => m.k === null))
       m.ws.close(CLOSE_ENDED, "The Visit started without you.");
-    // Visits aren't shadowed (docs/adr/0006-server-shadow.md): their pages store their own saves.
-    for (const m of players)
-      if (m.hero) {
-        const { id, lease } = m.hero;
-        this.inOrder(m.player, () => this.account(m.player).permitVisit(id, lease));
-      }
-    const saves = players.map((m) => ({ name: m.name ?? "?", save: m.save ?? "" }));
-    const week = dqvcWeek(now);
+    const shadowed = shadowOn(this.env);
+    // Every console from its Hero's save as the server has it (without a shadow its page may then store its own).
+    const heroes = await Promise.all(
+      players.map((m) => (m.hero ? this.account(m.player).visitStart(m.hero.id, m.hero.lease) : null)),
+    );
+    if (this.epoch !== epoch) return; // (ended meanwhile: someone left)
+    const saves: string[] = [];
+    for (const [k, m] of players.entries()) {
+      const h = heroes[k];
+      const who = m.name ?? "A player";
+      if (h === "taken" || h === "missing") return this.end(`${who}'s Hero was opened elsewhere.`);
+      if (h && !h.save) return this.end(`${who}'s Hero has no save yet.`);
+      if (!h && shadowed) return this.end(`${who} has no Hero: the server's copy of a Visit needs one.`);
+      saves.push(h?.save ? toBase64(h.save) : (m.save ?? ""));
+    }
+    const week = dqvcWeek();
+    if (shadowed) {
+      const unverified = heroes.some((h) => h && typeof h === "object" && !h.verified);
+      const shadow = await this.runShadow(players, saves, unverified, {
+        delay,
+        rtc,
+        utcOffset,
+        wideSide,
+        dqvcWeek: week,
+        meet,
+      });
+      if (this.epoch !== epoch) return void shadow?.close();
+      if (!shadow) return this.end("The server's copy of the Visit couldn't start: try again in a while.");
+      this.shadow = shadow;
+    }
+    const now = Date.now();
+    for (const m of players) m.lastInput = now + BOOT_GRACE_MS;
     for (const m of players) {
       send(m.ws, {
         t: "start",
@@ -259,7 +336,7 @@ export class VisitRoom extends DurableObject<Env> {
         utcOffset,
         wideSide,
         dqvcWeek: week,
-        players: saves,
+        players: players.map((p, k) => ({ name: p.name ?? "?", save: saves[k] ?? "" })),
         ...(meet && { meet }),
       });
       m.save = null; // the room only passes saves on
@@ -267,9 +344,109 @@ export class VisitRoom extends DurableObject<Env> {
     this.watch = setInterval(() => this.stalled(), 5000);
   }
 
+  /**
+   * The server's copy of this Visit (docs/adr/0006-server-shadow.md): a
+   * WebSocket to the shadow host with the start, each console's save and its
+   * player's ticket (`unverified`: some Hero on it isn't verified, so nothing
+   * it stores is). Null when the shadow host can't be reached.
+   */
+  private async runShadow(
+    players: Member[],
+    saves: string[],
+    unverified: boolean,
+    o: Omit<ShadowVisitStart, "t" | "players">,
+  ): Promise<WebSocket | null> {
+    if (!shadowOn(this.env)) return null;
+    const secret = this.env.SHADOW_SECRET;
+    const exp = Date.now() + TICKET_MS;
+    const tickets = await Promise.all(
+      players.map((m) =>
+        signTicket(secret, {
+          player: m.player,
+          hero: m.hero?.id ?? "",
+          lease: m.hero?.lease ?? "",
+          exp,
+          visit: true,
+          ...(unverified && { unverified: true as const }),
+        }),
+      ),
+    );
+    const url = `${this.env.SHADOW_URL.replace(/^ws/, "http").replace(/\/$/, "")}${SHADOW_VISIT_PATH}`;
+    const r = await fetch(url, { headers: { Upgrade: "websocket", [SHADOW_SECRET_HEADER]: secret } }).catch(
+      (e: unknown) => {
+        console.warn(`shadow: can't reach ${url}: ${String(e)}`);
+        return null;
+      },
+    );
+    const ws = r?.webSocket;
+    if (!ws) return null;
+    ws.accept();
+    const start: ShadowVisitStart = {
+      t: "start",
+      ...o,
+      players: players.map((m, k) => ({ ticket: tickets[k] ?? "", save: saves[k] ?? "", engine: m.engine })),
+    };
+    ws.send(JSON.stringify(start));
+    ws.addEventListener("message", (e) => {
+      if (this.shadow !== ws) return;
+      let m: ShadowVisitOut;
+      try {
+        m = JSON.parse(String(e.data)) as ShadowVisitOut;
+      } catch {
+        return;
+      }
+      if (m.t === "fp") this.compare(m.f, null, m.h);
+      else if (m.t === "saved") this.saved(m.k, m.error);
+      else if (m.t === "home") this.home(m.k);
+      else if (m.t === "error") this.end(`The server's copy of the Visit stopped: ${m.message}.`);
+    });
+    ws.addEventListener("close", () => {
+      if (this.shadow === ws) this.end("The server's copy of the Visit stopped.");
+    });
+    return ws;
+  }
+
+  private toShadow(m: ShadowVisitIn) {
+    if (this.shadow?.readyState === WebSocket.OPEN) this.shadow.send(JSON.stringify(m));
+  }
+
+  /**
+   * A gone console's words as a PC still here filled them (only the gone
+   * markers, protocol GoneWord): the first PC's go to the server's copy. Its
+   * fill may start after the frames the room relayed: those between are the
+   * bot's own nothing-pressed, which every copy of the console writes itself,
+   * and the server's copy reads a gap as that too (air_input_put).
+   */
+  private fill(k: number, f: number, v: number[]) {
+    const next = this.filled.get(k);
+    if (next === undefined || f + v.length <= next) return;
+    const from = Math.max(f, next);
+    this.toShadow({ t: "in", k, f: from, v: v.slice(from - f) });
+    this.filled.set(k, f + v.length);
+  }
+
+  /** Console k is home in the server's copy: its page sends no more buttons while it waits for the save. */
+  private home(k: number) {
+    const m = this.members.find((m) => m.k === k);
+    if (m) m.home = true;
+  }
+
+  /** The server's copy stored console k's player's save (they're home), or couldn't: their page, or their hold. */
+  private saved(k: number, error: string | undefined) {
+    this.answered.add(k);
+    const m = this.members.find((m) => m.k === k);
+    if (m) send(m.ws, { t: "saved", ...(error && { error }) });
+    const gone = this.gone.get(k);
+    if (!gone) return;
+    this.gone.delete(k); // stored (which lets the Hero go), or not: let it go
+    if (error)
+      this.inOrder(gone.player, () => this.account(gone.player).release(gone.hero.id, gone.hero.lease));
+  }
+
   /** A PC that sends no buttons any more has stopped (its tab froze, or it waits for one that did). */
   private stalled() {
-    const players = this.joined();
+    const players = this.joined().filter((m) => !m.home); // (home ones wait for the server's copy, sending nothing)
+    if (!players.length) return;
     if (!players.some((m) => Date.now() - m.lastInput > STALL_MS)) return;
     // Everyone waits for the one furthest behind.
     const behind = players.reduce((a, b) => (b.next < a.next ? b : a));
@@ -277,6 +454,29 @@ export class VisitRoom extends DurableObject<Env> {
     this.members = this.members.filter((m) => m !== behind);
     behind.ws.close(CLOSE_ENDED, "Your game stopped; the others take you home.");
     this.goneFrom(behind);
+  }
+
+  /**
+   * A PC whose own console stopped matching the server's copy at `frame`: its
+   * Hero's lease is void (nothing from this Visit is kept for it, as a solo
+   * game caught), and it is gone from the Visit; the others play its console
+   * home (once every PC is ready; before that the Visit ends).
+   */
+  private caught(m: Member, frame: number) {
+    if (!this.members.includes(m)) return; // (caught already: its earlier fingerprints still wait)
+    if (m.hero) {
+      const { id, lease } = m.hero;
+      this.inOrder(m.player, () => this.account(m.player).caught(id, lease, frame));
+    }
+    m.hero = null; // nothing to hold or store
+    const who = m.name ?? "A player";
+    if (!this.ready) return this.end(`${who}'s game stopped matching the server's copy of the Visit.`);
+    this.members = this.members.filter((x) => x !== m);
+    m.ws.close(
+      CLOSE_ENDED,
+      "Your game stopped matching the server's copy of the Visit, so nothing from it is kept for you",
+    );
+    this.goneFrom(m);
   }
 
   /**
@@ -288,7 +488,9 @@ export class VisitRoom extends DurableObject<Env> {
   private goneFrom(me: Member) {
     if (me.k === null) return;
     if (this.joined().length === 0) return this.end(`${me.name ?? "A player"} left the Visit.`);
-    if (me.hero) {
+    if (!this.filled.has(me.k)) this.filled.set(me.k, me.next);
+    // (its save already stored, or refused: nothing to wait for)
+    if (me.hero && !this.answered.has(me.k)) {
       this.gone.set(me.k, { player: me.player, hero: me.hero });
       const { id, lease } = me.hero;
       this.inOrder(me.player, () => this.account(me.player).hold(id, lease));
@@ -318,27 +520,45 @@ export class VisitRoom extends DurableObject<Env> {
     );
   }
 
-  /** Every PC reports every console's fingerprint at the same frames; they must all agree. */
-  private compare(frame: number, h: string[]) {
-    const n = this.joined().length;
-    const seen = this.fingerprints.get(frame);
+  /**
+   * Every PC reports every console's fingerprint at the same frames (`from`;
+   * null: the server's copy). Without a shadow they must all agree; with
+   * one, each PC must agree with the server's copy, and a PC whose own
+   * console differs is caught.
+   */
+  private compare(frame: number, from: Member | null, h: string[]) {
+    let seen = this.fingerprints.get(frame);
     if (!seen) {
-      this.fingerprints.set(frame, { h, from: 1 });
+      seen = { pcs: new Map(), shadow: null };
+      this.fingerprints.set(frame, seen);
       if (this.fingerprints.size > MAX_PENDING_FINGERPRINTS) {
         const oldest = this.fingerprints.keys().next().value;
         if (oldest !== undefined) this.fingerprints.delete(oldest);
       }
-      return;
     }
-    const differs = h.findIndex((x, i) => x !== seen.h[i]);
-    if (differs >= 0 || h.length !== seen.h.length) {
+    if (from) seen.pcs.set(from, h);
+    else seen.shadow = h;
+    const shadowed = !!this.shadow;
+    // the reference: the server's copy's, else the first PC's; what to check against it now: what just came
+    const ref = shadowed ? seen.shadow : ([...seen.pcs.values()][0] ?? null);
+    if (!ref) return;
+    const check: [Member, string[]][] = from ? [[from, h]] : [...seen.pcs];
+    for (const [m, pc] of check) {
+      if (!this.members.includes(m)) continue; // (gone since)
+      const differs = pc.findIndex((x, i) => x !== ref[i]);
+      if (differs < 0 && pc.length === ref.length) continue;
+      // Caught: its own console differs, while it agrees about every gone one (whose words the first PC
+      // still here sent: a page that sent others can't get an honest PC caught, only end the Visit).
+      const gone = [...this.filled.keys()];
+      const own = m.k !== null && pc[m.k] !== ref[m.k];
+      if (shadowed && own && gone.every((g) => pc[g] === ref[g])) return this.caught(m, frame);
       const k = Math.max(0, differs);
-      const who = this.members.find((m) => m.k === k)?.name ?? `console ${k + 1}`;
+      const who = this.members.find((x) => x.k === k)?.name ?? `console ${k + 1}`;
       return this.end(
         `Out of sync: the PCs disagree about ${who}'s game at frame ${frame}. The Visit can't go on; start a new one.`,
       );
     }
-    if (++seen.from >= n) this.fingerprints.delete(frame);
+    if (seen.pcs.size >= this.joined().length && (!shadowed || seen.shadow)) this.fingerprints.delete(frame);
   }
 
   private left(me: Member) {
@@ -357,15 +577,28 @@ export class VisitRoom extends DurableObject<Env> {
     const everyone = this.members;
     this.members = [];
     this.started = false;
+    this.epoch++;
     this.fingerprints.clear();
+    this.filled.clear();
+    this.answered.clear();
     if (this.watch) clearInterval(this.watch);
     this.watch = null;
     if (this.invited) void this.ctx.storage.delete("invited");
     this.invited = null;
     this.ready = false;
-    for (const { player, hero } of this.gone.values())
-      this.inOrder(player, () => this.account(player).release(hero.id, hero.lease));
+    // Gone players' Heroes, held for their saves: let go now, or with a shadow once its copy has stored what got home.
+    const gone = [...this.gone.values()];
     this.gone.clear();
+    const release = () => {
+      for (const { player, hero } of gone)
+        this.inOrder(player, () => this.account(player).release(hero.id, hero.lease));
+    };
+    const shadow = this.shadow;
+    this.shadow = null;
+    if (shadow?.readyState === WebSocket.OPEN) {
+      shadow.send(JSON.stringify({ t: "end" } satisfies ShadowVisitIn));
+      shadow.addEventListener("close", release);
+    } else release();
     for (const m of everyone) {
       send(m.ws, { t: "end", reason });
       m.ws.close(CLOSE_ENDED, "Visit ended");
@@ -392,6 +625,13 @@ export class VisitRoom extends DurableObject<Env> {
     for (const m of this.members)
       if (m !== except && m.k !== null && m.ws.readyState === WebSocket.OPEN) m.ws.send(data);
   }
+}
+
+function toBase64(b: ArrayBuffer): string {
+  const bytes = new Uint8Array(b);
+  let s = "";
+  for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+  return btoa(s);
 }
 
 function send(ws: WebSocket, msg: VisitServerMessage) {

@@ -1,4 +1,4 @@
-# The server runs its own copy of every solo game, and keeps only its saves
+# The server runs its own copy of every game, and keeps only its saves
 
 ADR 0001 left the server trusting every client, so nothing a player owned
 could be traded. To check a game we run it a second time: while a Hero is
@@ -6,6 +6,21 @@ played solo, a shadow host on the operator's machine (apps/shadow) runs the
 same session from the same save, and the Hero's saves are the ones that copy
 writes. The page sends what the game took from outside each frame, its
 journal (engine/runtime/journal.c), never its saves.
+
+A Visit needs no journal: its consoles already take nothing from outside but
+the buttons the Visit room relays (ADR 0004). So the room itself opens the
+shadow host's Visit socket, starts every console from its Hero's save as the
+server has it (the pages boot the same bytes), and passes it every
+console's buttons as it relays them; a gone player's console gets the words
+the PCs still there fill in. The shadow host runs the Visit's consoles in one
+process, as the native harness does (DQIX_SESSION=shadow:N, session.c), and
+stores each player's save once their console is home at the Visit's end,
+after the same companion cut and restore every PC makes
+(packages/protocol visit-save.ts). It sends the room every console's
+fingerprints, and the room compares each PC's with those instead of with
+each other's: a PC whose own console differs is caught. Its lease is void,
+as a solo game's, and it is gone from the Visit: the others play its console
+home, and the server's copy stores nothing for it.
 
 The journal carries the frame's buttons and touch as the game read them, the
 Ghost table the page writes, quick saves asked for and guest cards handed in,
@@ -39,14 +54,28 @@ catches every change the inputs don't explain without any rule about the game.
   from their own ROM (ADR 0001 kept it off the server). Whether that is
   acceptable is the operator's call; without SHADOW_URL nothing changes.
 - Each solo player online costs a share of a CPU core on the shadow host
-  (MAX_SESSIONS). The host being down means solo games aren't saved.
-- Visits aren't shadowed yet: every PC already checks every console's
-  fingerprints, and their pages store their own saves, but only under a
-  lease the Visit room vouched for (and the shadow can't write under it: one
-  writer). Each stored save says where it came from (HeroRow.source) and
-  which session wrote it; HeroRow.verified holds while every save the Hero
-  ever had came from the shadow (a new game played only shadowed). An
-  import, a Visit or a page's own save ends it for good.
+  (MAX_SESSIONS), and a Visit one per player. The host being down means solo
+  games aren't saved and Visits don't start; a Visit whose server copy stops
+  ends.
+- Each stored save says where it came from (HeroRow.source) and which
+  session wrote it; HeroRow.verified holds while every save the Hero ever had
+  came from the shadow (a new game played only shadowed), Visits included.
+  An import or a page's own save ends it for good, and so does a save from a
+  Visit on which some Hero wasn't verified (source "visit"): the Visit's
+  world is the Host's save, and the Guests' loot comes from it.
+- A Visit's shadow runs every console besides the first from its own copy
+  of the game's library (dqixcore.so, as the native harness): the shadow's
+  build compiles everything position-independent on Linux, and each Visit
+  copies the library once per Guest while it plays.
+- A gone player's console is played home with the words the first PC still
+  there sends, which can only be the markers that send it home (never
+  buttons): a modified page could send others first. That only changes how
+  the gone player's console gets home (the game still computes it), and the
+  PCs that disagree end the Visit without anyone caught: a PC is caught only
+  when its own console differs while it agrees about every gone one.
+- One writer per lease: the lease a Visit starts with takes only that
+  Visit's tickets (the room's), so the solo ticket its page also got can't
+  start a session or store a save under it.
 - Guest cards come from other players' pages (Canvassing), and the shadow
   takes them as the page did. The Map room keeps a card's treasure map only
   when the sender's stored save holds it, cleared (the treasure-map
@@ -78,7 +107,12 @@ catches every change the inputs don't explain without any rule about the game.
   but the one players must have.
 - Anything the page can do to the game must go through the journal, or the
   honest player is caught. The e2e (apps/web/e2e/shadow.ts) and the native
-  test (engine/tests/shadow/run.sh) play with Ghosts, menus and battles.
+  test (engine/tests/shadow/run.sh) play with Ghosts, menus and battles. On a
+  Visit, anything a page does to a console must go through its buttons:
+  test hooks (DQIX_VISIT_TEST, DQIX_POKE, a dev Visit without the bot) make
+  a page differ from the server's copy. The Visit e2e
+  (apps/web/e2e/visit-shadow.ts) and the native harness's --shadow play a
+  Visit with battles and End Visit.
 - Bots and RNG manipulation are real play: they replay fine.
 - The built-in Wi-Fi (DQVC) runs inside both copies, sealed: only the server
   built into the engine, the virtual router's DHCP and ARP, all in game time.

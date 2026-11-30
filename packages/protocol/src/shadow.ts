@@ -15,8 +15,19 @@
  *      stores each save it writes (PUT /api/shadow/save?ticket=..., with
  *      SHADOW_SECRET_HEADER). If the fingerprints ever differ it tells the
  *      server (POST /api/shadow/caught?ticket=...&frame=F) and the page.
+ *
+ * A Visit (ADR 0004: every console on every PC, only buttons travel): the
+ * Visit room itself opens a WebSocket to `${url}/visit` with
+ * SHADOW_SECRET_HEADER and sends ShadowVisitStart (each player's save as the
+ * server has it, and a ticket for each), then every console's buttons as it
+ * relays them (ShadowVisitIn). The shadow host runs every console in one
+ * process (engine/runtime/session.c, DQIX_SESSION=shadow:N), sends back
+ * every console's fingerprints (the room compares each PC's with them) and
+ * stores each player's save once their console is home at the Visit's end,
+ * with that player's ticket, as a solo session's.
  */
 import { z } from "zod";
+import { Spot, VISIT_LIMITS } from "./visit";
 
 export const SHADOW_URL_HEADER = "X-Shadow-Url";
 export const SHADOW_TICKET_HEADER = "X-Shadow-Ticket";
@@ -37,6 +48,10 @@ export interface Ticket {
   lease: string;
   /** Unix ms after which it's no good. */
   exp: number;
+  /** A Visit's (its room's, for the server's copy of the Visit): a lease a Visit started with takes only these. */
+  visit?: true;
+  /** A Visit's, on which some Hero wasn't verified (HeroRow.verified): what it stores isn't either. */
+  unverified?: true;
 }
 
 const b64url = (b: Uint8Array) =>
@@ -64,6 +79,8 @@ const TicketSchema = z.object({
   hero: z.string().min(1),
   lease: z.string().min(1),
   exp: z.number(),
+  visit: z.literal(true).optional(),
+  unverified: z.literal(true).optional(),
 });
 
 /** The ticket's session, if it was signed with this secret and hasn't expired. */
@@ -79,7 +96,9 @@ export async function verifyTicket(secret: string, ticket: string, now = Date.no
     );
     if (!ok) return null;
     const t = TicketSchema.safeParse(JSON.parse(new TextDecoder().decode(unb64url(payload))));
-    return t.success && t.data.exp > now ? t.data : null;
+    if (!t.success || t.data.exp <= now) return null;
+    const { visit, unverified, ...rest } = t.data;
+    return { ...rest, ...(visit && { visit }), ...(unverified && { unverified }) };
   } catch {
     return null;
   }
@@ -110,4 +129,70 @@ export type ShadowMessage =
   /** The game's memory stopped matching at this frame: nothing after the last stored save counts. */
   | { t: "caught"; frame: number }
   /** The session can't be checked (no shadow free, a bad start...): its saves aren't stored. */
+  | { t: "error"; message: string };
+
+/** The path of a Visit's WebSocket on the shadow host (the Visit room's, with SHADOW_SECRET_HEADER). */
+export const SHADOW_VISIT_PATH = "/visit";
+
+const Frame = z
+  .number()
+  .int()
+  .min(0)
+  .max(2 ** 40);
+
+/**
+ * The Visit room's start for the server's copy of a Visit: what each PC's
+ * start has (visit.ts), each console's save as the server has it (base64:
+ * what every PC boots, protocol visit-save.ts), its player's ticket, and the
+ * engine each PC's page runs.
+ */
+export const ShadowVisitStart = z.object({
+  t: z.literal("start"),
+  delay: z.number().int().min(1).max(30),
+  rtc: z.number().int(),
+  utcOffset: z.number().int(),
+  wideSide: z.number().int().min(0).max(128),
+  /** The week every console's DQVC stocks (DQIX_DQVC_WEEK, protocol dqvc.ts): the room's. */
+  dqvcWeek: z.number().int(),
+  meet: Spot.optional(),
+  players: z
+    .array(
+      z.object({
+        ticket: z.string().min(1).max(2000),
+        save: z.string().min(1).max(VISIT_LIMITS.saveBase64).base64(),
+        engine: z.string().max(64),
+      }),
+    )
+    .min(2)
+    .max(VISIT_LIMITS.players),
+});
+export type ShadowVisitStart = z.infer<typeof ShadowVisitStart>;
+
+/** The Visit room to the shadow host, after the start. */
+export const ShadowVisitIn = z.discriminatedUnion("t", [
+  /** Console k's words for frames f, f+1, ... as its PC put them in its ring (a gone player's: as the PCs still there did). */
+  z.object({
+    t: z.literal("in"),
+    k: z
+      .number()
+      .int()
+      .min(0)
+      .max(VISIT_LIMITS.players - 1),
+    f: Frame,
+    v: z.array(z.number().int().min(0).max(0xfffffffe)).min(1).max(VISIT_LIMITS.inputBatch),
+  }),
+  /** The Visit is over: run what came, store what gets home, then close. */
+  z.object({ t: z.literal("end") }),
+]);
+export type ShadowVisitIn = z.infer<typeof ShadowVisitIn>;
+
+/** The shadow host to the Visit room. */
+export type ShadowVisitOut =
+  /** Every console's fingerprint at frame f, in console order, as the server's copy computed them. */
+  | { t: "fp"; f: number; h: string[] }
+  /** Console k is home: its save is being stored (its page sends nothing more meanwhile). */
+  | { t: "home"; k: number }
+  /** Console k's player's save is stored (they are home), or why it couldn't be. */
+  | { t: "saved"; k: number; error?: string }
+  /** The server's copy can't run this Visit (busy, another engine...), or stopped. */
   | { t: "error"; message: string };

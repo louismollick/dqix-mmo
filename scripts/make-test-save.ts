@@ -19,7 +19,7 @@
  * Pavo opens the Rapportal for Visits; no flag is set for it here: the Visit
  * bot answers Pavo's first-time explanations by itself.
  *
- * Layout (per slot; see apps/web/src/visit/save.ts for the seals): characters
+ * Layout (per slot; see packages/protocol/src/visit-save.ts for the seals): characters
  * from +136, 572 bytes each, the Hero first after the ones waiting at Patty's
  * (their count at +7572); a name at +320 in a character, 10 bytes in the
  * game's charset (A-Z 18.., a-z 44.., 0-9 8.., 0 pads); the player ID at

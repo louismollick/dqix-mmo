@@ -10,7 +10,7 @@ uploaded or stored here.
 - `apps/web/`: the website and game client (React, Vite).
 - `apps/server/`: the server (a Cloudflare Worker with Durable Objects).
 - `apps/shadow/`: the shadow host (optional): the server's own copy of every
-  solo game, on the operator's machine (docs/adr/0006).
+  game, solo or on a Visit, on the operator's machine (docs/adr/0006).
 - `packages/protocol/`: the messages between them.
 - `CONTEXT.md`: the words we use. `docs/adr/`: decisions and why.
 
@@ -94,11 +94,16 @@ the local server; never deployed yet):
 - The Shadow (when the server has one, docs/adr/0006): while a Hero is played
   solo, the server's own copy of the game runs the same session from the
   page's journal (each frame's buttons and touch, the Ghosts, quick saves and
-  guest cards), and the Hero's saves are the ones that copy writes. A game
-  whose memory stops matching it (a cheat: a save editor, a memory edit) is
-  caught within seconds: the page says so, and the Hero goes back to its last
-  checked save. Each Hero's save says where it came from (the Hero list's
-  `source`: shadow, visit, page or import).
+  guest cards), and the Hero's saves are the ones that copy writes. A Visit
+  too: the server's copy runs every console of it from the buttons the Visit
+  room relays, and stores each player's save once they're home. A game whose
+  memory stops matching it (a cheat: a save editor, a memory edit) is caught
+  within seconds: the page says so, and the Hero goes back to its last
+  checked save (on a Visit, the others play on and take that player's
+  console home). Each Hero's save says where it came from (the Hero list's
+  `source`: shadow, visit, page or import), and a Hero stays verified while
+  every save it had came from the server's copy, on Visits too (unless a
+  Hero on the Visit wasn't verified).
 
 Known limits:
 
@@ -112,11 +117,11 @@ Known limits:
 - A game keeps the DQVC week it started with: one played across Friday's
   restock gets the new stock once it's reloaded (a Visit: once it starts again).
 - Phones: Enhanced's 3D is capped at 4x, not yet tried on a device.
-- Visits aren't shadowed yet: their pages store their own saves (every PC
-  still checks every console's fingerprints), only under a lease the Visit
-  room vouched for. A shadowed game's widescreen counts a 16:9 view as in
-  view, as a Visit's; its saves stop if the shadow host is down or full, or
-  the connection to it drops (a reload goes on from the last stored save).
+- A shadowed game's widescreen counts a 16:9 view as in view, as a Visit's;
+  its saves stop if the shadow host is down or full, or the connection to it
+  drops (a reload goes on from the last stored save). A Visit doesn't start
+  when the shadow host is down, full or on another engine, and one whose
+  shadow stops ends.
   A tab hidden for 10 minutes or more may be let go when the shadow host is
   full (its page then says it lost the connection).
 - The HUD is part of the one-screen plan's design, not all of it yet: no
@@ -173,13 +178,14 @@ outside the browser.
 
 ## Testing
 
-| Changed                                                | Run                                              | Takes   |
-| ------------------------------------------------------ | ------------------------------------------------ | ------- |
-| the engine: runtime, recompiler, Visit bot             | `engine/tests/visit/run.sh` (native, headless)   | 15-40 s |
-| auto-save                                              | `engine/tests/autosave/run.sh rom.nds field.sav` | 30 s    |
-| the journal, the shadow                                | `engine/tests/shadow/run.sh rom.nds field.sav`   | 40 s    |
-| the site's wiring: pages, server, a Worker per console | `apps/web/e2e/*.ts` (browser profiles)           | 10-40 s |
-| anything                                               | `bun run check` (lint, types, unit tests)        |         |
+| Changed                                                | Run                                                       | Takes   |
+| ------------------------------------------------------ | --------------------------------------------------------- | ------- |
+| the engine: runtime, recompiler, Visit bot             | `engine/tests/visit/run.sh` (native, headless)            | 15-40 s |
+| auto-save                                              | `engine/tests/autosave/run.sh rom.nds field.sav`          | 30 s    |
+| the journal, the shadow                                | `engine/tests/shadow/run.sh rom.nds field.sav`            | 40 s    |
+| a Visit's shadow (`DQIX_SESSION=shadow:N`)             | `engine/tests/visit/run.sh rom.nds 2 battle,end --shadow` | 45 s    |
+| the site's wiring: pages, server, a Worker per console | `apps/web/e2e/*.ts` (browser profiles)                    | 10-40 s |
+| anything                                               | `bun run check` (lint, types, unit tests)                 |         |
 
 Test engine changes natively: the native harness runs N consoles of a Visit
 headless and uncapped on this PC (`DQIX_SESSION=local:N`, one thread per
@@ -195,6 +201,7 @@ engine/tests/visit/run.sh rom.nds 4                # 4 consoles: about 24 s
 engine/tests/visit/run.sh rom.nds 2 battle         # the Host fights on a field in the Visit: about 26 s
 engine/tests/visit/run.sh rom.nds 4 battle,end     # then End Visit: everyone home and saved, about 51 s
 engine/tests/visit/run.sh rom.nds 2 walk,menu,end --twice   # twice from the same start: every fingerprint must agree
+engine/tests/visit/run.sh rom.nds 2 battle,end --shadow     # then the server's copy of it: the same fingerprints and saves
 ```
 
 Scenarios are `walk`, `menu`, `battle` and `end`, one after the other, or
@@ -230,6 +237,7 @@ bun e2e/invite.ts rom.nds a.sav b.sav --restart   # a third player asks mid-Visi
 bun e2e/invite.ts rom.nds a.sav b.sav --crash     # B's tab closes mid-Visit: A's PC plays B home and stores B's save
 bun e2e/visit.ts rom.nds host.sav guest.sav [guest.sav ...] [--end]   # a Visit of 2 to 4
 bun e2e/visit.ts rom.nds host.sav guest.sav --hud   # a Visit's HUD and layout: the field, the X menu, a battle
+bun e2e/visit-shadow.ts rom.nds host.sav guest.sav  # a Visit on the server's copy: the Guest's loot saved and verified; a cheat caught
 bun e2e/layout.ts rom.nds qr.sav field.sav pavo.sav [--browser webkit] # every screen in Enhanced, desktop and phone sizes
 ```
 
@@ -287,7 +295,9 @@ The shadow (docs/adr/0006) runs on a machine of yours: the image
 `.github/workflows/shadow-image.yml`; `latest` is main's). It holds no game:
 at its first start it builds the game from your ROM (about 30 s on 12 cores,
 a few minutes on 2) into its data folder. Each solo player online takes about
-5% of an ARM VPS core and 10 MB.
+5% of an ARM VPS core and 10 MB; a Visit takes that for each of its players
+(`MAX_SESSIONS` counts consoles), and the game's library on disk for each
+console besides the Host's while it plays (about 50 MB each).
 
 ```sh
 echo "$GITHUB_PAT" | docker login ghcr.io -u louismollick --password-stdin   # a token with read:packages (private repo)
@@ -296,7 +306,7 @@ docker run -d --name dqix-shadow --restart unless-stopped -p 8790:8790 \
   -v ~/dqix-shadow:/data \
   -e SHADOW_API=https://your-site.example -e SHADOW_SECRET=... -e MAX_SESSIONS=30 \
   ghcr.io/louismollick/dqix-mmo-shadow:latest
-curl localhost:8790/health                                                     # {"sessions":0,"max":30}
+curl localhost:8790/health                                                     # {"sessions":0,"visits":0,"max":30}
 ```
 
 Pages connect to it directly, so put it behind HTTPS (your reverse proxy, or
@@ -310,6 +320,8 @@ bunx wrangler secret put SHADOW_SECRET
 Without `SHADOW_URL` nothing changes: pages store their own saves. The page
 and the shadow must run the same engine (a hash of `engine/`'s source): after
 a change to the engine, deploy the site and pull the new image together, or
-games aren't checked (and not saved) meanwhile. The host's clock must be
-right too: it checks each page's clock and DQVC week against its own. Locally,
-`apps/web/e2e/shadow.ts` says how to run the shadow host from source.
+games aren't checked (and not saved) meanwhile, and Visits don't start. The
+host's clock must be right too: it checks each page's clock and DQVC week
+against its own. The Visit rooms connect to it too (at `SHADOW_URL`, with the
+secret). Locally, `apps/web/e2e/shadow.ts` and `apps/web/e2e/visit-shadow.ts`
+say how to run the shadow host from source.

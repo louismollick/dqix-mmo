@@ -3,6 +3,7 @@
  * visit_bot.h, VisitBotState): the loading screen's text, and when the
  * players get the buttons.
  */
+import { VISIT_WORDS } from "@dqix-mmo/protocol/visit";
 
 /** BOT_* in visit_bot.h. */
 export const BotPhase = {
@@ -46,7 +47,7 @@ export const allHome = (bots: readonly BotStatus[]) => bots.every((b) => b.phase
  * The input bit that ends a Visit (VISIT_LEAVE_BIT in visit_bot.h); the bits
  * under it hold the frame its Guests talk to Pavo to go home (VISIT_LEAVE_FRAME).
  */
-export const LEAVE_BIT = 1 << 30;
+export const LEAVE_BIT = VISIT_WORDS.leaveBit;
 export const LEAVE_FRAME = LEAVE_BIT - 1;
 
 /**
@@ -54,13 +55,13 @@ export const LEAVE_FRAME = LEAVE_BIT - 1;
  * visit_bot.h): the go-home bit with a touch no player can make (y 255 is
  * off the screen). Its bot then plays it home by itself.
  */
-export const GONE = 0xbfffe000;
+export const GONE = VISIT_WORDS.gone;
 /**
  * The same without the go-home bit (VISIT_GONE_STAY): a gone Host's console
  * until every Guest is back, so the Host goes last as always (runner.ts
  * fillGone). Its bot finishes battles and lines but stays where it is.
  */
-export const GONE_STAY = 0x3fffe000;
+export const GONE_STAY = VISIT_WORDS.goneStay;
 
 /**
  * The loading screen's line while the Visit starts, or null once it's ready.

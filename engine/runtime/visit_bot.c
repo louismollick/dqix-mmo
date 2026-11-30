@@ -11,7 +11,7 @@
  * What it does, from power-on:
  *   - the title: tap "Begin your adventure", then A on the menu (Continue
  *     is the first line). The save is in the Quester's Rest 1F (the page
- *     moves it there, apps/web/src/visit/save.ts), so the Hero starts at
+ *     moves it there, packages/protocol/src/visit-save.ts), so the Hero starts at
  *     Erinn's counter, the map's start point.
  *   - any line waiting for a button: A. A Yes/No: No (B) while Pavo
  *     explains things, Yes (A) once his menu has been answered ("Could this

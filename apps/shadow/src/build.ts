@@ -5,7 +5,9 @@
  * `${data}/build`, again when the ROM or the engine changes (a stamp).
  *
  * The shadow's build: direct RAM access in the generated code
- * (RECOMP_FAST_MEM, runtime/cpu.h), no TLS (the relay isn't used), headless.
+ * (RECOMP_FAST_MEM, runtime/cpu.h), no TLS (the relay isn't used), headless;
+ * and the game as a library next to it (dqixcore.so), which a Visit's other
+ * consoles run from (engine/runtime/session.c, one copy each).
  */
 import { existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { cpus } from "node:os";
@@ -63,10 +65,12 @@ export function buildGame(opts: {
     opts.engine,
     log,
   );
+  // (Linux: a library's objects must be position-independent, and the program shares them)
+  const pic = process.platform === "linux" ? ["PIC=-fPIC"] : [];
   // biome-ignore format: make's variables
-  run(["make", "-f", "build.mk", `-j${Math.max(1, cpus().length)}`, "TLS=0", "CFLAGS=-O1 -g0 -w -DRECOMP_FAST_MEM",
+  run(["make", "-f", "build.mk", `-j${Math.max(1, cpus().length)}`, "TLS=0", "CFLAGS=-O1 -g0 -w -DRECOMP_FAST_MEM", ...pic,
     `GEN=${join(out, "recomp")}`, `GEN7=${join(out, "recomp7")}`, `OBJ=${join(out, "obj")}`, `OUT=${built.bin}`,
-    `CORE=${join(out, "dqixcore.so")}`, built.bin], opts.engine, log);
+    `CORE=${join(out, "dqixcore.so")}`, built.bin, "core"], opts.engine, log);
   writeFileSync(stampFile, stamp);
   log(`built in ${Math.round((performance.now() - t0) / 1000)} s`);
   return built;

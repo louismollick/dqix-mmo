@@ -23,6 +23,8 @@ export interface VisitRoomView {
   lines: readonly ChatLine[];
   /** Why the Visit ended (or couldn't start). */
   reason: string | null;
+  /** With a shadow: the server's copy stored this player's save (true), or couldn't (why); null until then. */
+  saved: true | string | null;
 }
 
 const PINGS = 5;
@@ -44,6 +46,7 @@ export class VisitRoomClient {
     invited: null,
     lines: [],
     reason: null,
+    saved: null,
   };
   private readonly listeners = new Set<(v: VisitRoomView) => void>();
   private pingSent = 0;
@@ -85,7 +88,8 @@ export class VisitRoomClient {
     this.ws = ws;
     ws.onopen = () => {
       const { name, host, save, hero } = this.me;
-      this.send({ t: "join", name, host, save: base64(save), ...(hero && { hero }) });
+      const engine = import.meta.env.VITE_ENGINE_VERSION;
+      this.send({ t: "join", name, host, save: base64(save), engine, ...(hero && { hero }) });
       this.ping();
     };
     ws.onmessage = (e) => this.receive(e.data);
@@ -100,11 +104,13 @@ export class VisitRoomClient {
    */
   start(opts: { delay?: number; rtc?: number; utcOffset?: number; wideSide?: number; meet?: Spot } = {}) {
     const worst = Math.max(0, ...this.view.players.map((p) => p.rtt ?? 100));
+    const utcOffset = opts.utcOffset ?? -new Date().getTimezoneOffset() * 60;
     this.send({
       t: "start",
       delay: opts.delay ?? inputDelay(worst),
-      rtc: opts.rtc ?? Math.floor(Date.now() / 1000),
-      utcOffset: opts.utcOffset ?? -new Date().getTimezoneOffset() * 60,
+      // the consoles' clock as the engine takes it: local time as if it were UTC (io7.c rtc_base)
+      rtc: opts.rtc ?? Math.floor(Date.now() / 1000) + utcOffset,
+      utcOffset,
       wideSide: opts.wideSide ?? WIDE_16_9,
       ...(opts.meet && { meet: opts.meet }),
     });
@@ -118,6 +124,11 @@ export class VisitRoomClient {
   /** This PC's console's buttons for frames first, first+1, ... */
   sendInputs(first: number, v: number[]) {
     this.send({ t: "in", f: first, v });
+  }
+
+  /** A gone player's console k's words for frames first, first+1, ... as this PC filled them. */
+  sendFill(k: number, first: number, v: number[]) {
+    this.send({ t: "fill", k, f: first, v });
   }
 
   /** Every console's fingerprint at `frame`, as this PC sees them. */
@@ -138,6 +149,30 @@ export class VisitRoomClient {
   /** The save console k made at home, for its gone player (every PC still here sends it). */
   sendSave(k: number, save: Uint8Array) {
     this.send({ t: "save", k, save: base64(save) });
+  }
+
+  /**
+   * With a shadow: resolves once the server's copy stored this player's save
+   * (their game is home), rejects if it couldn't, the Visit ended first, or
+   * it takes longer than `ms`.
+   */
+  serverSaved(ms: number): Promise<void> {
+    return new Promise((done, fail) => {
+      const check = (v: VisitRoomView) => {
+        if (v.saved === true) done();
+        else if (v.saved !== null) fail(new Error(v.saved));
+        else if (v.status === "ended") fail(new Error(v.reason ?? "the Visit ended"));
+        else return;
+        clearTimeout(timer);
+        off();
+      };
+      const timer = setTimeout(() => {
+        off();
+        fail(new Error("the server's copy of the Visit didn't save it in time"));
+      }, ms);
+      const off = this.subscribe(check);
+      check(this.view);
+    });
   }
 
   /** This player's game is home and its save stored: closing now is no loss. */
@@ -186,6 +221,8 @@ export class VisitRoomClient {
         const line: ChatLine = { scope: "visit", id: null, name: msg.name, text: msg.text, at: msg.at };
         return this.update({ lines: [...this.view.lines, line].slice(-100) });
       }
+      case "saved":
+        return this.update({ saved: msg.error ?? true });
       case "end":
         return this.ended(msg.reason);
       case "error":

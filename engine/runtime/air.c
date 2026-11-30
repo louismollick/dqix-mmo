@@ -54,6 +54,7 @@ typedef struct {
 
 static AirShared* g_air;
 static int g_me = -1, g_n;
+static char g_air_name[160];                     /* the shared memory's name (not the browser's) */
 void (*air_idle_hook)(void);
 
 /* frames taken from the rings with rx_tick <= now, not yet delivered */
@@ -265,6 +266,7 @@ int air_init(const char* name, int index, int count) {
     g_air = (AirShared*)MapViewOfFile(h, FILE_MAP_ALL_ACCESS, 0, 0, size);
 #else
     snprintf(nm, sizeof nm, "/dqix-air-%s", name);
+    snprintf(g_air_name, sizeof g_air_name, "%s", nm);
     int fd = shm_open(nm, O_CREAT | O_RDWR, 0600);
     if (fd < 0) { LOG_WARN("air: cannot open shared memory %s\n", nm); return 0; }
     /* macOS: a POSIX shared memory object can only be sized once; the second console finds it sized */
@@ -288,6 +290,16 @@ int air_init(const char* name, int index, int count) {
 }
 
 int air_active(void) { return g_air != NULL; }
+/* The shared memory's name goes once every console has it mapped (the memory stays until they all
+ * end): nothing else joins later, and a name left behind would hold the memory after them. */
+void air_forget_name(void) {
+#if !defined(_WIN32) && !defined(__EMSCRIPTEN__)
+    if (!g_air || !g_air_name[0]) return;
+    for (int k = 0; k < g_n; k++) if (!ld32(&g_air->con[k].attached)) return;
+    shm_unlink(g_air_name);
+    g_air_name[0] = 0;
+#endif
+}
 int air_index(void) { return g_me; }
 int air_count(void) { return g_n; }
 void air_set_gone(int index) { if (g_air && index >= 0 && index < g_n) st32(&g_air->con[index].gone, 1); }

@@ -19,6 +19,10 @@
  *   DQIX_SESSION=join:address[:port]       join
  *   DQIX_SESSION=join:DQ-XXXX-XXXX         join with a code (through the relay, relay.h)
  *   DQIX_DELAY=frames                       input delay (default: from the pings)
+ *
+ * Tests run every console on one PC (DQIX_SESSION=local:N), and so does the
+ * server's copy of a Visit (DQIX_SESSION=shadow:N with DQIX_SHADOW, apps/shadow),
+ * with every console's buttons from stdin as the Visit room relays them.
  */
 #pragma once
 #include <stdint.h>

@@ -25,6 +25,8 @@ type Step =
       rom: Blob;
       save: Uint8Array | null;
       saver: HeroSaver;
+      /** The server has a shadow: the server's copy of the Visit stores the save. */
+      shadowed: boolean;
       build: GameBuild;
     };
 
@@ -91,10 +93,10 @@ function Flow({ token }: { token: () => Promise<string | null> }) {
         history.replaceState(null, "", `?${q}`);
       }
       const visit = visitFromUrl(location.search);
-      if (visit) return setStep({ s: "visit", params: visit, rom, save, saver, build });
-      const bytes = new Uint8Array(await rom.arrayBuffer());
-      // Played solo with a shadow on the server: its copy of the game stores the saves (Visits store their own).
       const { shadow, dqvcWeek } = opened;
+      if (visit) return setStep({ s: "visit", params: visit, rom, save, saver, shadowed: !!shadow, build });
+      const bytes = new Uint8Array(await rom.arrayBuffer());
+      // With a shadow on the server its copy of the game stores the saves (a Visit's too: VisitView).
       const solo = shadow
         ? new ShadowSaver(saver.id, shadow.url, shadow.ticket, church, opened.save, dqvcWeek)
         : saver;
@@ -174,6 +176,7 @@ function Flow({ token }: { token: () => Promise<string | null> }) {
           rom={step.rom}
           save={step.save}
           saver={step.saver}
+          shadowed={step.shadowed}
           build={step.build}
           token={token}
         />

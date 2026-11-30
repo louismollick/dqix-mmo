@@ -26,7 +26,7 @@ const CLEARERS = 5;
  * online (the Social room's notices).
  *
  * Credit is earned once and kept: a Hero who later stops being verified
- * (a Visit, a page's own save) keeps what it was credited for, since that
+ * (a page's own save, a Visit with a Hero that wasn't verified) keeps what it was credited for, since that
  * save was the server's own.
  */
 export class Registry extends DurableObject<Env> {
