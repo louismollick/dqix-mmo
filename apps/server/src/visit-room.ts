@@ -196,7 +196,8 @@ export class VisitRoom extends DurableObject<Env> {
       case "bye":
         // home and stored: closing now is no loss, not a PC gone (in the lobby: a Guest backing out frees their place)
         this.members = this.members.filter((m) => m !== me);
-        if (!this.started && this.invited && !me.host) {
+        if (!this.started && me.host) return this.end(`${me.name ?? "The Host"} left, so the Visit is off.`);
+        if (!this.started && this.invited) {
           this.invited.invited = this.invited.invited.filter((p) => p !== me.player);
           void this.ctx.storage.put("invited", this.invited);
           this.sendLobby();

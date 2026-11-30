@@ -224,11 +224,11 @@ test("a yes opens a Visit in the Host's world: only those let in get in, more jo
   back.send({ t: "bye" });
   expect((await host.lobby((m) => m.invited === 2 && m.players.length === 1)).players[0]?.name).toBe("A");
 
-  // the Host leaving the lobby calls it off
+  // the Host leaving the lobby (backing out, bye) calls it off
   const other = await visit(code, c.anon);
   other.send({ t: "join", name: "C", host: false, save });
   await host.lobby((m) => m.players.length === 2);
-  host.close();
+  host.send({ t: "bye" });
   expect(await other.ended()).toMatch(/A left, so the Visit is off/);
   for (const x of [a, b, c]) x.ws.close();
 });
