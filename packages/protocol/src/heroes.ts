@@ -18,6 +18,14 @@ import type { HeroSummary } from "./save";
 /** Heroes per account (PokeMMO-style character slots). */
 export const MAX_HEROES = 4;
 
+/**
+ * Where a Hero's stored save came from: the server's own copy of the game
+ * ("shadow": a solo session it checked, docs/adr/0006-server-shadow.md), a
+ * Visit's page (Visits aren't shadowed yet), the player's page on a server
+ * without a shadow, or an imported .sav. Only "shadow" saves are checked.
+ */
+export type SaveSource = "shadow" | "visit" | "page" | "import";
+
 export interface HeroRow {
   id: string;
   /** Unix ms. `updated` is the last stored save (null: never saved). */
@@ -27,6 +35,14 @@ export interface HeroRow {
   summary: HeroSummary | null;
   /** What it has collected (collection.ts), from the same save. */
   collection: CollectionSummary | null;
+  /** Where the stored save came from (null: none yet). */
+  source: SaveSource | null;
+  /**
+   * Every save this Hero ever had came from the server's copy (a new game
+   * played only shadowed): what it holds was all earned under the shadow. An
+   * import, a Visit or a page's own save ends that for good.
+   */
+  verified: boolean;
 }
 
 /** A Hero's collection page: who, and everything their save holds. */

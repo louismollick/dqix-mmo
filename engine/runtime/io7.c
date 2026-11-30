@@ -457,6 +457,7 @@ static uint32_t reg7_read32(uint32_t off) {
     }
     default:
         if (off >= 0x400 && off < 0x500 && (off & 0xF) == 0) {     /* SOUNDxCNT: busy while the channel plays */
+            sound_flush();                                        /* (the shadow's channels catch up first, sound.c) */
             uint32_t v = IO7_32(off) & ~0x80000000u;
             if (sound_chan_busy((off - 0x400) / 16)) v |= 0x80000000u;
             return v;
@@ -526,6 +527,7 @@ void io7_write(uint32_t a, uint32_t v, int size) {
         }
         break;
     }
+    if (base >= 0x400 && base < 0x520) sound_flush();             /* the shadow's channels catch up first (sound.c) */
     uint32_t old_cnt = IO7_32(base);
     memcpy(&g_io7[off], &v, size);
     if (base >= 0x400 && base < 0x500 && (base & 0xF) == 0) sound_cnt_written((base - 0x400) / 16, old_cnt);

@@ -9,8 +9,9 @@ import { Ghosts, ghostTable } from "../game/ghosts";
 import { readHero, readHeroAt, readMap } from "../game/hero";
 import { engineHud } from "../game/hud";
 import { trackKeys } from "../game/input";
-import type { HeroSaver } from "../net/heroes";
+import type { Saver } from "../net/heroes";
 import { MapRoomClient } from "../net/map-room";
+import { ShadowSaver } from "../net/shadow";
 import { SocialClient } from "../net/social";
 import { visitUrl } from "../visit/VisitView";
 import { Controls } from "./Controls";
@@ -33,8 +34,8 @@ const until = (done: () => boolean) =>
 export function GameView(props: {
   rom: Uint8Array;
   save: Uint8Array | null;
-  /** Stores the Hero's save on the server as the game writes it. */
-  saver: HeroSaver;
+  /** Where the Hero's saves go as the game writes them: the server, or its shadow (net/shadow.ts). */
+  saver: Saver;
   build: GameBuild;
   token: () => Promise<string | null>;
 }) {
@@ -154,6 +155,8 @@ export function GameView(props: {
         ...displayEnv(display),
         // e2e scripts pass scripted presses as ?DQIX_INPUT= (engine/runtime/input.c format) and the like
         ...(import.meta.env.DEV && Object.fromEntries(new URLSearchParams(location.search).entries())),
+        // A game the server's shadow follows: the journal on, and the clock and culling both copies share (last: nothing overrides them).
+        ...(props.saver instanceof ShadowSaver && props.saver.env),
       },
       onSave: (save) => {
         read.current = engine.current?._dqix_quick_saves() ?? 0;
@@ -163,6 +166,7 @@ export function GameView(props: {
       onFrame(f) {
         mod = f.module;
         engine.current = f.module;
+        if (props.saver instanceof ShadowSaver) props.saver.frame(f.module, f.frame);
         if (!hudOn) {
           hudOn = true;
           f.module._dqix_set_hud(1);
@@ -177,7 +181,8 @@ export function GameView(props: {
           setRunning(now);
         }
         audio.push(f.audio);
-        if (import.meta.env.DEV) Object.assign(window, { __dqix: { module: f.module, room, social } }); // for e2e scripts
+        if (import.meta.env.DEV)
+          Object.assign(window, { __dqix: { module: f.module, room, social, saver: props.saver } }); // for e2e scripts
         const map = readMap(f.module);
         room.setMap(map);
         const hero = readHero(f.module);

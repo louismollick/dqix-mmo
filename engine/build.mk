@@ -145,6 +145,9 @@ $(OBJ)/rt/frontend_sdl.o: runtime/frontend_sdl.c runtime/nds.h runtime/frontend.
 	@mkdir -p $(dir $@)
 	$(CC) -O2 -g -Wall -Wno-unused-parameter $(PIC) $(PORTABLE) $(DETERMINISM) $(SDL_CFLAGS) $(DEFS) -Iruntime -c $< -o $@
 
+# Coroutines switch stacks with _longjmp (coro.h), which glibc's fortified longjmp refuses.
+$(OBJ)/rt/threads.o: override DEFS += -U_FORTIFY_SOURCE -D_FORTIFY_SOURCE=0
+
 # Sessions need every PC to compute exactly the same: no stack garbage in uninitialised variables.
 DETERMINISM ?= -ftrivial-auto-var-init=zero
 $(OBJ)/rt/relay.o: runtime/relay.h runtime/relay_url.h runtime/relay_tls.h

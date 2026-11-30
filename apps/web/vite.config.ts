@@ -3,6 +3,7 @@ import { join, normalize } from "node:path";
 import react from "@vitejs/plugin-react";
 import { zipSync } from "fflate";
 import { type Connect, defineConfig, type Plugin } from "vite";
+import { engineVersion } from "../shadow/src/engine-version";
 
 // The toolchain bundle (scripts/build-toolchain-bundle.sh). The site is built
 // for one version of it; production serves it from R2 (apps/server).
@@ -91,7 +92,13 @@ const ISOLATION = {
 const api = { "/api": { target: process.env.DQIX_API ?? "http://localhost:8787", ws: true } };
 export default defineConfig({
   plugins: [localToolchain(), devEngine(), react()],
-  define: { "import.meta.env.VITE_TOOLCHAIN_VERSION": JSON.stringify(VERSION) },
+  define: {
+    "import.meta.env.VITE_TOOLCHAIN_VERSION": JSON.stringify(VERSION),
+    // the engine this build's game runs, for the server's shadow (apps/shadow/src/engine-version.ts)
+    "import.meta.env.VITE_ENGINE_VERSION": JSON.stringify(
+      engineVersion(join(import.meta.dirname, "../../engine")),
+    ),
+  },
   worker: { format: "es" },
   server: { headers: ISOLATION, proxy: api },
   preview: { headers: ISOLATION, proxy: api },

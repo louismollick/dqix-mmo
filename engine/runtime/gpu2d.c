@@ -7,6 +7,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include "nds.h"
+#include "journal.h"
 #include "text_hd.h"
 #include <stdio.h>
 #ifdef DQIX_PIXDBG
@@ -593,7 +594,7 @@ static void render_engine_line(int eng, int y) {
      * or for display capture (which can grab it while a VRAM bank is shown). */
     static uint32_t line6[256];
     int capture = eng == 0 && g_cap_active;
-    int need = dmode == 1 || capture;
+    int need = (dmode == 1 && !shadow_mode()) || capture;              /* the shadow makes no picture (journal.h) */
     int composed = 0;
     if (need) {
         if (!(pow & (eng == 0 ? 0x2 : 0x200))) {                    /* engine powered off: A black, B white */
@@ -996,7 +997,7 @@ void gpu_render_line_(int line) {
     if (draw) gpu3d_render_line(line);
     for (int eng = 0; eng < 2; eng++) {
         line_regs_pre(eng, line);
-        if (draw) render_engine_line(eng, line);
+        if (draw && !(shadow_mode() && !g_cap_active)) render_engine_line(eng, line);
         line_regs_post(eng, line);
     }
     if (line == 191 && g_cap_active) { g_io[0x67] &= 0x7F; g_cap_active = 0; }   /* capture done: enable bit clears */

@@ -241,6 +241,12 @@ export class VisitRoom extends DurableObject<Env> {
     });
     for (const m of this.members.filter((m) => m.k === null))
       m.ws.close(CLOSE_ENDED, "The Visit started without you.");
+    // Visits aren't shadowed (docs/adr/0006-server-shadow.md): their pages store their own saves.
+    for (const m of players)
+      if (m.hero) {
+        const { id, lease } = m.hero;
+        this.inOrder(m.player, () => this.account(m.player).permitVisit(id, lease));
+      }
     const saves = players.map((m) => ({ name: m.name ?? "?", save: m.save ?? "" }));
     for (const m of players) {
       send(m.ws, {

@@ -38,6 +38,9 @@ export interface DqixModule {
   /** Asked-for quick saves that couldn't be made (no church save yet, refused). */
   _dqix_quick_saves_failed(): number;
   _dqix_set_sticks(lx: number, ly: number, rx: number): void;
+  /** The journal (engine/runtime/journal.c, with DQIX_JOURNAL=1): what was recorded since the last take, its length; its bytes are at _dqix_journal_taken() until the next. */
+  _dqix_journal_take(): number;
+  _dqix_journal_taken(): number;
   _dqix_ram(): number;
   _dqix_canvass_card(out: number, map: number): number;
   _dqix_canvass_inject(card: number): number;

@@ -1,11 +1,15 @@
 /* DQIX PC runtime entry point: load the ROM, set up the machine the way the
  * DS firmware leaves it, and run the recompiled game on both CPUs. */
 #include <stdlib.h>
+#ifndef _WIN32
+#include <sys/mman.h>
+#endif
 #include <string.h>
 #include "nds.h"
 #include "frontend.h"
 #include "dispatch.h"
 #include "session.h"
+#include "journal.h"
 
 uint8_t* g_rom;
 size_t g_rom_size;
@@ -47,6 +51,16 @@ static void load_rom(const char* path) {
     fseek(f, 0, SEEK_END);
     g_rom_size = (size_t)ftell(f);
     fseek(f, 0, SEEK_SET);
+#ifndef _WIN32
+    if (shadow_mode()) {                                            /* the shadow: one copy for every shadow on the machine */
+        void* m = mmap(NULL, g_rom_size, PROT_READ, MAP_SHARED, fileno(f), 0);
+        if (m == MAP_FAILED) rt_fatal("cannot map ROM %s\n", path);
+        g_rom = (uint8_t*)m;
+        fclose(f);
+        rom_read(g_rom_code, 12, 4);
+        return;
+    }
+#endif
     g_rom = malloc(g_rom_size);
     if (fread(g_rom, 1, g_rom_size, f) != g_rom_size) rt_fatal("short read on ROM\n");
     fclose(f);

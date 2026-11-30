@@ -3,7 +3,8 @@
  * the list, a new or imported Hero, opening one to play here, and its saves.
  */
 import { HEROES_PATH, type HeroRow, heroPath, LEASE_HEADER } from "@dqix-mmo/protocol/heroes";
-import { complete, hasQuickSave, resumeSlot, SLOT } from "@dqix-mmo/protocol/save";
+import { storable } from "@dqix-mmo/protocol/save";
+import { SHADOW_TICKET_HEADER, SHADOW_URL_HEADER } from "@dqix-mmo/protocol/shadow";
 import { apiUrl } from "./url";
 
 export type Token = () => Promise<string | null>;
@@ -31,14 +32,43 @@ export const deleteHero = (token: Token, id: string) => call(token, heroPath(id)
 export const downloadSave = async (token: Token, id: string) =>
   bytes(await call(token, heroPath(id, "/save")));
 
-/** Plays a Hero here: its save (null: a new game) and a saver that keeps storing it. */
+/**
+ * Plays a Hero here: its save (null: a new game), a saver that keeps storing
+ * it, and, when the server has a shadow (docs/adr/0006-server-shadow.md),
+ * where it is and this session's ticket (a solo game's saves then come from
+ * the shadow: net/shadow.ts).
+ */
 export async function openHero(
   token: Token,
   id: string,
-): Promise<{ save: Uint8Array<ArrayBuffer> | null; saver: HeroSaver }> {
+): Promise<{
+  save: Uint8Array<ArrayBuffer> | null;
+  saver: HeroSaver;
+  shadow: { url: string; ticket: string } | null;
+}> {
   const r = await call(token, heroPath(id, "/open"), { method: "POST" });
   const save = await bytes(r);
-  return { save, saver: new HeroSaver(token, id, r.headers.get(LEASE_HEADER) ?? "", save) };
+  const url = r.headers.get(SHADOW_URL_HEADER);
+  const ticket = r.headers.get(SHADOW_TICKET_HEADER);
+  return {
+    save,
+    saver: new HeroSaver(token, id, r.headers.get(LEASE_HEADER) ?? "", save),
+    shadow: url && ticket ? { url, ticket } : null,
+  };
+}
+
+/** What GameView needs from where its saves go: HeroSaver (the page stores them), or ShadowSaver (net/shadow.ts). */
+export interface Saver {
+  readonly id: string;
+  /** Why nothing more is saved from here, or null. */
+  readonly stopped: string | null;
+  /** Saving is failing for now (it keeps trying). */
+  readonly failing: boolean;
+  onChange: () => void;
+  /** The game wrote this save: true when it's one that gets stored (protocol save.ts storable). */
+  push(save: Uint8Array<ArrayBuffer>): boolean;
+  /** Resolves once every save pushed so far is stored. */
+  settled(): Promise<void>;
 }
 
 const RETRY_MS = [1000, 3000, 10_000, 30_000];
@@ -47,6 +77,7 @@ const REFUSED: Record<number, string> = {
   409: "This Hero is being played on another device. Nothing more is saved here.",
   404: "This Hero was deleted. Nothing more is saved here.",
   400: "The server refused this save. Nothing more is saved here.",
+  403: "This Hero's saves come from the server's copy of the game, which this page isn't connected to. Nothing more is saved here.",
 };
 
 /**
@@ -61,7 +92,7 @@ const REFUSED: Record<number, string> = {
  * opened the Hero since, it was deleted, or the save is refused), it stops
  * and says why (`stopped`).
  */
-export class HeroSaver {
+export class HeroSaver implements Saver {
   /** Why nothing more is stored from here (another device opened the Hero since...), or null. */
   stopped: string | null = null;
   /** The last upload failed (it keeps retrying). */
@@ -85,7 +116,7 @@ export class HeroSaver {
 
   /** Stores `save` (soon); false when it isn't one it stores (see the top). */
   push(save: Uint8Array<ArrayBuffer>): boolean {
-    if (this.stopped || resumeSlot(save) === null || !complete(save) || this.backupCopy(save)) return false;
+    if (this.stopped || !storable(save, this.latest)) return false;
     this.latest = save;
     this.waiting = { save, n: ++this.pushed };
     void this.run();
@@ -108,13 +139,6 @@ export class HeroSaver {
     if (!this.waiting) return Promise.resolve();
     const n = this.pushed;
     return new Promise((done, fail) => this.flushed.push({ n, done, fail }));
-  }
-
-  /** The title's "Creating backup" copy of `latest` (see the top). */
-  private backupCopy(save: Uint8Array): boolean {
-    const was = this.latest;
-    if (!was || !hasQuickSave(was) || hasQuickSave(save)) return false;
-    return was.subarray(0, SLOT).every((b, i) => b === save[i]);
   }
 
   private async run(): Promise<void> {

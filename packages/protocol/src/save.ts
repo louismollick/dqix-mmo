@@ -175,6 +175,21 @@ export function complete(save: Uint8Array): boolean {
 }
 
 /**
+ * Whether a save the game wrote is one to store, after `latest` (the newest
+ * stored or on its way): one the title can resume, no slot half-written, and
+ * not the title's "Creating backup" copy of `latest` (when the title loads a
+ * quick save it writes slot 0 as it was, the quick save gone, and the
+ * auto-save writes a new quick save moments later; storing that copy would
+ * replace the newer quick save). The page's HeroSaver and the shadow host
+ * (apps/shadow) store by the same rule.
+ */
+export function storable(save: Uint8Array, latest: Uint8Array | null): boolean {
+  if (resumeSlot(save) === null || !complete(save)) return false;
+  if (!latest || !hasQuickSave(latest) || hasQuickSave(save)) return true;
+  return !latest.subarray(0, SLOT).every((b, i) => b === save[i]);
+}
+
+/**
  * The save without its quick save: slot 1 emptied the way the title does
  * once a quick save is used (Save_WriteHeaderA: its header's intermission,
  * exists and day timer bytes zeroed, the version string kept, the header's

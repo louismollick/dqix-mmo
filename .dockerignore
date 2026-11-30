@@ -1,0 +1,12 @@
+# Docker builds (apps/shadow/Dockerfile) copy named paths only; this keeps the
+# context small and anything from the game out of it.
+**/node_modules
+**/.wrangler
+.tools
+build
+engine/build
+engine/rom
+apps/web/dist
+apps/web/e2e
+*.nds
+*.sav

@@ -1,0 +1,274 @@
+/**
+ * One shadowed session: the server's own copy of one player's game
+ * (docs/adr/0006-server-shadow.md). It starts from the Hero's save as the
+ * server has it, runs the player's journal (engine/runtime/journal.c, from
+ * the page's WebSocket) through the engine in shadow mode, stores each save
+ * that copy writes, and if the two games' memory ever differs it tells the
+ * server (the lease is void: nothing after the last stored save counts) and
+ * the page.
+ */
+import { mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { storable, withoutQuickSave } from "@dqix-mmo/protocol/save";
+import {
+  SHADOW_PATH,
+  SHADOW_SECRET_HEADER,
+  SHADOW_WIDE_CULL,
+  type ShadowMessage,
+  type ShadowStart,
+  type Ticket,
+} from "@dqix-mmo/protocol/shadow";
+
+/** How far the page's clock may be from the server's (seconds): the game's day and timers run on it. */
+const CLOCK_SLACK_S = 5 * 60;
+/** Journal the page may send before the engine runs (bytes). */
+const EARLY_MAX = 4 << 20;
+/** How long the server may take to hand over the starting save (ms). */
+const START_MS = 30_000;
+
+export interface SessionConfig {
+  /** The server's base URL (its /api/shadow calls). */
+  api: string;
+  secret: string;
+  /** The engine's command, before its arguments (the built binary; tests put a fake one). */
+  engine: string[];
+  rom: string;
+  extract: string;
+  /** Where sessions keep their card (a directory of their own each). */
+  work: string;
+  /** The engine's version (engine-version.ts): a page running another isn't checked. */
+  version: string;
+}
+
+/** Waits between tries of a save the server didn't take (as the page's HeroSaver), and when to give up. */
+const RETRY_MS = [1000, 3000, 10_000, 30_000];
+const GIVE_UP_MS = 5 * 60 * 1000;
+
+export class Session {
+  /** Checked up to this frame (0: no fingerprint has agreed yet). */
+  frame = 0;
+  private proc: ReturnType<typeof Bun.spawn<"pipe", "pipe", "ignore">> | null = null;
+  private early: Uint8Array[] = [];
+  private earlyBytes = 0;
+  private latest: Uint8Array | null = null;
+  /** The newest save not stored yet (a newer one replaces it), and whether one is being stored. */
+  private waiting: Uint8Array<ArrayBuffer> | null = null;
+  private storing: Promise<void> | null = null;
+  /** No more saves are taken (caught, or the session failed). */
+  private closed = false;
+  private finished = false;
+  private readonly dir: string;
+
+  constructor(
+    readonly ticket: Ticket,
+    private readonly token: string,
+    private readonly cfg: SessionConfig,
+    private readonly send: (m: ShadowMessage) => void,
+    /** Called once when the session is done (the page's socket closes after it). */
+    private readonly done: () => void,
+  ) {
+    this.dir = join(cfg.work, crypto.randomUUID());
+  }
+
+  /**
+   * The page's start: the save it played from, the clock; then the engine
+   * runs. `claim` runs once the server confirmed this lease is the Hero's
+   * (the host then ends any other session of the Hero).
+   */
+  async start(s: ShadowStart, claim: () => void = () => {}, now = Date.now()): Promise<void> {
+    try {
+      if (s.engine !== this.cfg.version)
+        return this.fail("the server's copy runs another version of the game");
+      const skew = Math.abs(s.rtc - (now / 1000 + s.utcOffset));
+      if (Math.abs(s.utcOffset) > 14 * 3600 || skew > CLOCK_SLACK_S)
+        return this.fail("the game's clock isn't the time now");
+      const r = await this.call("/save", { signal: AbortSignal.timeout(START_MS) });
+      if (this.closed) return;
+      if (r.status === 409) return this.fail("this Hero was opened elsewhere");
+      if (!r.ok && r.status !== 204) return this.fail(`the server answered ${r.status}`);
+      const stored = r.status === 204 ? null : new Uint8Array(await r.arrayBuffer());
+      if (this.closed) return;
+      claim();
+      this.latest = stored;
+      mkdirSync(this.dir, { recursive: true });
+      const card = join(this.dir, "game.sav");
+      if (stored) writeFileSync(card, s.church ? withoutQuickSave(stored) : stored);
+      this.proc = Bun.spawn([...this.cfg.engine, this.cfg.rom, this.cfg.extract, "0", "1", card], {
+        cwd: this.dir,
+        stdin: "pipe",
+        stdout: "pipe",
+        stderr: "ignore",
+        env: {
+          PATH: process.env.PATH ?? "",
+          DQIX_SHADOW: "1",
+          DQIX_JOURNAL_IN: "-",
+          DQIX_NO_SETTINGS: "1",
+          DQIX_RTC: String(s.rtc),
+          DQIX_UTC_OFFSET: String(s.utcOffset),
+          DQIX_WIDE_CULL: String(SHADOW_WIDE_CULL),
+        },
+      });
+      for (const b of this.early.splice(0)) this.proc.stdin.write(b);
+      this.proc.stdin.flush();
+      void this.read(this.proc.stdout);
+      void this.proc.exited.then((code) => {
+        if (code !== 0 && !this.closed) this.fail(`the shadow stopped (${code})`); // (closed: we stopped it)
+      });
+    } catch (e) {
+      this.fail(`couldn't start: ${e instanceof Error ? e.message : String(e)}`);
+    }
+  }
+
+  /** When the page last sent journal (ms): a tab that stopped (hidden, asleep) is let go (main.ts). */
+  heard = Date.now();
+
+  /** A piece of the journal from the page. */
+  journal(bytes: Uint8Array): void {
+    this.heard = Date.now();
+    if (this.closed) return;
+    if (this.proc) {
+      this.proc.stdin.write(bytes);
+      this.proc.stdin.flush();
+      return;
+    }
+    this.earlyBytes += bytes.byteLength;
+    if (this.earlyBytes > EARLY_MAX) this.fail("too much journal before the game started");
+    else this.early.push(bytes);
+  }
+
+  /** The page left: the engine runs to the journal's end, stores the last save, and stops. */
+  leave(): void {
+    if (this.proc) void this.proc.stdin.end();
+    else this.stop();
+  }
+
+  /** Stops it now (the Hero was opened elsewhere, the host shuts down). */
+  stop(): void {
+    this.closed = true;
+    this.proc?.kill();
+    this.finish();
+  }
+
+  private async read(stdout: ReadableStream<Uint8Array>): Promise<void> {
+    const decoder = new TextDecoder();
+    let buf = "";
+    for await (const chunk of stdout) {
+      buf += decoder.decode(chunk, { stream: true });
+      for (let nl = buf.indexOf("\n"); nl >= 0; nl = buf.indexOf("\n")) {
+        const line = buf.slice(0, nl);
+        buf = buf.slice(nl + 1);
+        await this.line(line);
+        if (this.closed) return;
+      }
+    }
+  }
+
+  private async line(line: string): Promise<void> {
+    const [what, f = "0", rest = ""] = line.split(" ", 3);
+    const frame = Number(f);
+    if (what === "ok") {
+      this.frame = frame;
+      this.send({ t: "progress", frame, pending: this.pending() });
+    } else if (what === "save") {
+      this.store(Uint8Array.from(atob(rest), (c) => c.charCodeAt(0)));
+    } else if (what === "mismatch") {
+      await this.caught(frame);
+    } else if (what === "end") {
+      await this.settled();
+      this.finish();
+    } else if (what === "error") {
+      this.fail(`${f} ${rest}`.trim());
+    }
+  }
+
+  private pending(): number {
+    return (this.waiting ? 1 : 0) + (this.storing ? 1 : 0);
+  }
+
+  /** A save the shadow's copy wrote: stored if it's one to store, the newest when several wait. */
+  private store(save: Uint8Array<ArrayBuffer>): void {
+    if (this.closed || !storable(save, this.latest)) return;
+    this.latest = save;
+    this.waiting = save;
+    this.storing ??= this.storeAll();
+  }
+
+  /** Stores the newest waiting save, retrying what the server didn't take for now (a newer save replaces it). */
+  private async storeAll(): Promise<void> {
+    let tries = 0;
+    let failing = 0;
+    while (this.waiting && !this.finished) {
+      const save = this.waiting;
+      const r = await this.call("/save", { method: "PUT", body: save }).catch(() => null);
+      if (r?.status === 409) this.fail("this Hero was opened elsewhere");
+      else if (r && [400, 403, 404].includes(r.status))
+        this.fail(`the server refused the save (${r.status})`);
+      else if (!r?.ok) {
+        failing ||= Date.now();
+        if (Date.now() - failing > GIVE_UP_MS) {
+          this.fail("the server hasn't taken the saves for minutes");
+          break;
+        }
+        await Bun.sleep(RETRY_MS[Math.min(tries++, RETRY_MS.length - 1)] ?? 30_000);
+        continue;
+      }
+      tries = 0;
+      failing = 0;
+      if (this.waiting === save) this.waiting = null;
+      if (this.finished) break;
+      this.send({ t: "progress", frame: this.frame, pending: this.waiting ? 1 : 0 });
+    }
+    this.storing = null;
+  }
+
+  /** Every save taken so far is stored (or given up). */
+  private async settled(): Promise<void> {
+    while (this.storing) await this.storing;
+  }
+
+  /**
+   * The game's memory differs from the shadow's at this frame. The saves the
+   * shadow made before it are stored (they are its own), then the server
+   * voids the lease, and only then is the page told. A difference before any
+   * fingerprint ever agreed is a game the shadow can't follow (another
+   * engine version), not a cheat.
+   */
+  private async caught(frame: number): Promise<void> {
+    this.closed = true;
+    this.proc?.kill();
+    await this.settled();
+    if (this.frame === 0) {
+      this.send({ t: "error", message: "the server's copy doesn't run this version of the game" });
+      return this.finish();
+    }
+    const r = await this.call("/caught", { method: "POST" }, `&frame=${frame}`).catch(() => null);
+    if (r?.ok) this.send({ t: "caught", frame });
+    else
+      this.send({
+        t: "error",
+        message: "the game stopped matching the server's copy, which couldn't tell the server",
+      });
+    this.finish();
+  }
+
+  private fail(message: string): void {
+    if (this.finished) return;
+    this.closed = true;
+    this.proc?.kill();
+    this.send({ t: "error", message });
+    this.finish();
+  }
+
+  private finish(): void {
+    if (this.finished) return;
+    this.finished = true;
+    this.closed = true;
+    rmSync(this.dir, { recursive: true, force: true });
+    this.done();
+  }
+
+  private call(what: string, init?: RequestInit, extra = ""): Promise<Response> {
+    const url = `${this.cfg.api}${SHADOW_PATH}${what}?ticket=${encodeURIComponent(this.token)}${extra}`;
+    return fetch(url, { ...init, headers: { [SHADOW_SECRET_HEADER]: this.cfg.secret } });
+  }
+}

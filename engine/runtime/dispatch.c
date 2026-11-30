@@ -1,9 +1,13 @@
 /* Function lookup for indirect calls (both CPUs), overlay detection, the call
  * budget, and tracing. */
 #include <stdlib.h>
+#ifndef _WIN32
+#include <sys/mman.h>
+#endif
 #include <string.h>
 #include "nds.h"
 #include "dispatch.h"
+#include "journal.h"
 
 extern const RecompFunc g_recomp7_funcs[];
 extern const unsigned g_recomp7_func_count;
@@ -55,8 +59,15 @@ void overlays_init(const char* extract) {
         snprintf(path, sizeof path, "%s/arm9_overlays/ov%03d.bin", extract, i);
         FILE* b = fopen(path, "rb");
         if (!b) rt_fatal("cannot open %s\n", path);
-        g_ovl[i].img = malloc(g_ovl[i].size + 1);
-        if (fread(g_ovl[i].img, 1, g_ovl[i].size, b) != g_ovl[i].size) rt_fatal("short read %s\n", path);
+#ifndef _WIN32
+        void* m = shadow_mode() && g_ovl[i].size ? mmap(NULL, g_ovl[i].size, PROT_READ, MAP_SHARED, fileno(b), 0) : MAP_FAILED;
+        if (m != MAP_FAILED) g_ovl[i].img = (uint8_t*)m;             /* the shadow: shared by every shadow (only compared against) */
+        else
+#endif
+        {
+            g_ovl[i].img = malloc(g_ovl[i].size + 1);
+            if (fread(g_ovl[i].img, 1, g_ovl[i].size, b) != g_ovl[i].size) rt_fatal("short read %s\n", path);
+        }
         fclose(b);
         g_ovl[i].gen = ~0u;
         if (g_ovl[i].base < lo) lo = g_ovl[i].base;

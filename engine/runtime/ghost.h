@@ -42,6 +42,7 @@ typedef struct {
 } Ghost;
 
 extern Ghost g_ghosts[GHOST_MAX];
+void ghost_test_page(void);       /* tests: DQIX_GHOSTS_TEST writes the table, where the page does */
 int ghost_read_hero(GhostHero* out);   /* 0 when there is no Hero (title screen, loading) */
 int ghost_look_ok(const uint8_t* look);   /* a look from the network is one the game can make (ghost.c) */
 extern int g_ghost_free_syncs;         /* > 0 while Ghosts are drawn: those ARM9 syncs cost no DS time (dispatch.c) */

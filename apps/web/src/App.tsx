@@ -2,7 +2,8 @@ import { SignIn, useAuth } from "@clerk/clerk-react";
 import { withoutQuickSave } from "@dqix-mmo/protocol/save";
 import { useEffect, useRef, useState } from "react";
 import { type BuildProgress, type GameBuild, loadGame } from "./game/build";
-import { type HeroSaver, openHero } from "./net/heroes";
+import { type HeroSaver, openHero, type Saver } from "./net/heroes";
+import { ShadowSaver } from "./net/shadow";
 import { SUPPORTED_ROM } from "./rom";
 import { persist, readBlob, writeFile } from "./storage";
 import { Building } from "./ui/Building";
@@ -17,7 +18,7 @@ type Step =
   | { s: "building"; progress: BuildProgress }
   | { s: "failed"; reason: string }
   | { s: "heroes"; rom: Blob; build: GameBuild }
-  | { s: "ready"; rom: Uint8Array; save: Uint8Array | null; saver: HeroSaver; build: GameBuild }
+  | { s: "ready"; rom: Uint8Array; save: Uint8Array | null; saver: Saver; build: GameBuild }
   | {
       s: "visit";
       params: VisitParams;
@@ -83,7 +84,8 @@ function Flow({ token }: { token: () => Promise<string | null> }) {
       const opened = await openHero(token, hero);
       const { saver } = opened;
       // ?church=1 (the Hero list's Load church save): the title offers Continue, not the quick save
-      const save = q.has("church") && opened.save ? withoutQuickSave(opened.save) : opened.save;
+      const church = q.has("church") && opened.save !== null;
+      const save = church && opened.save ? withoutQuickSave(opened.save) : opened.save;
       if (q.has("church")) {
         q.delete("church");
         history.replaceState(null, "", `?${q}`);
@@ -91,7 +93,10 @@ function Flow({ token }: { token: () => Promise<string | null> }) {
       const visit = visitFromUrl(location.search);
       if (visit) return setStep({ s: "visit", params: visit, rom, save, saver, build });
       const bytes = new Uint8Array(await rom.arrayBuffer());
-      setStep({ s: "ready", rom: bytes, save, saver, build });
+      // Played solo with a shadow on the server: its copy of the game stores the saves (Visits store their own).
+      const { shadow } = opened;
+      const solo = shadow ? new ShadowSaver(saver.id, shadow.url, shadow.ticket, church, opened.save) : saver;
+      setStep({ s: "ready", rom: bytes, save, saver: solo, build });
     } catch (e) {
       setStep({ s: "failed", reason: e instanceof Error ? e.message : String(e) });
     }
