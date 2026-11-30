@@ -4,6 +4,7 @@ import { type HeroCollection, type HeroRow, MAX_HEROES, type SaveSource } from "
 import { type HeroSummary, resumeSlot, SAVE_SIZE, summarize } from "@dqix-mmo/protocol/save";
 import { page, refresh, summaryJson } from "./collection";
 import { type Env, shadowOn } from "./env";
+import { report } from "./registry";
 
 /** How old the kept backup may get before the next save replaces it (ms). */
 const BACKUP_EVERY_MS = 60 * 60 * 1000;
@@ -111,6 +112,7 @@ export class Account extends DurableObject<Env> {
       row.source,
       row.verified ? 1 : 0,
     );
+    if (save) this.report(row.id, save);
     return row;
   }
 
@@ -211,7 +213,22 @@ export class Account extends DurableObject<Env> {
       source === "shadow" ? 1 : 0,
       id,
     );
+    this.report(id, save);
     return "ok";
+  }
+
+  /** Tells the treasure-map registry (registry.ts) what the save just stored holds; stored whether or not it hears. */
+  private report(id: string, save: Uint8Array): void {
+    const player = this.ctx.id.name; // (the PlayerId: index.ts names each Account by it)
+    if (!player) return console.warn("registry: an Account without its name");
+    const { verified } = this.sql
+      .exec<{ verified: number }>("SELECT verified FROM heroes WHERE id = ?", id)
+      .one();
+    this.ctx.waitUntil(
+      report(this.env, { player, hero: id, verified: verified === 1 }, save).catch((e: unknown) =>
+        console.error("registry: report", e),
+      ),
+    );
   }
 
   /** The Hero's collection page (collection.ts), null without such a Hero or a save. */

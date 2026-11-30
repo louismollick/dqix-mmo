@@ -47,9 +47,17 @@ catches every change the inputs don't explain without any rule about the game.
   ever had came from the shadow (a new game played only shadowed). An
   import, a Visit or a page's own save ends it for good.
 - Guest cards come from other players' pages (Canvassing), and the shadow
-  takes them as the page did: a forged card's treasure map isn't caught, and
-  forged cards count as guests canvassed. Checking cards and maps against
-  where they came from is the treasure-map registry's job.
+  takes them as the page did. The Map room keeps a card's treasure map only
+  when the sender's stored save holds it, cleared (the treasure-map
+  registry, apps/server/src/registry.ts), so a map made up in a page doesn't
+  reach anyone else. A page can still hand its own game a made-up card (the
+  journal carries it, and the shadow takes it): forged cards count as guests
+  canvassed, and a forged map can land in that player's own verified save.
+  The registry credits a discovery only when the Hero's verified saves held
+  the map nameless first (as a grotto boss hands it out; a canvassed map
+  always carries its finder's name), so no forged card earns credit, but
+  such a map is listed and its clears count. Taking only cards the room
+  relayed would close that; it is left for later.
 - The page picks its clock's zone (within the server's time, any offset
   of up to 14 hours): a player can choose the time of day at each start.
 - A dropped connection (a laptop asleep, a network change) ends the session:

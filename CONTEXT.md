@@ -56,6 +56,10 @@ _Avoid_: visitor, member
 A Hero's record as Canvassing passes it on: name, look, records, message and maybe a treasure map. The game files it as a canvassed guest.
 _Avoid_: Hero card (that is for inspecting)
 
+**Registry**:
+Every treasure map seen in a Hero's save, with its rarity tier, the first Hero to discover it and who has cleared it. Only a Hero whose saves all came from the Shadow is credited, and only for a map it held before anyone's name was on it: a map passed on by Canvassing keeps its finder.
+_Avoid_: leaderboard, map database
+
 **Canvassing**:
 DQIX's tag mode at the Quester's Rest, where every Ghost there counts as a nearby player, so guest cards and treasure maps are swapped with real players.
 _Avoid_: tag mode, passing

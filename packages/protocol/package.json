@@ -9,6 +9,7 @@
     "./save": "./src/save.ts",
     "./heroes": "./src/heroes.ts",
     "./collection": "./src/collection.ts",
+    "./registry": "./src/registry.ts",
     "./shadow": "./src/shadow.ts",
     "./rom": "./src/rom.ts"
   },

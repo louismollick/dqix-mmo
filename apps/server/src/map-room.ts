@@ -9,6 +9,8 @@ import {
   type RoomPlayer,
   type ServerMessage,
 } from "@dqix-mmo/protocol";
+import { mapRecords } from "@dqix-mmo/protocol/collection";
+import { cardHoldsMap, checkCardMap } from "@dqix-mmo/protocol/registry";
 import type { Env } from "./env";
 import { RateLimit } from "./rate";
 
@@ -18,7 +20,9 @@ interface Attachment {
   id: PlayerId;
   look: HeroLook | null;
   state: GhostState | null;
+  /** The guest card as relayed (its map checked), and as the player last sent it. */
   card: GuestCard | null;
+  sent?: GuestCard;
 }
 
 /** Close codes the client acts on. */
@@ -98,11 +102,16 @@ export class MapRoom extends DurableObject<Env> {
         me.look = msg.l;
         ws.serializeAttachment(me);
         return this.broadcast({ t: "look", id: me.id, l: msg.l }, ws);
-      case "card":
-        if (me.card === msg.card) return;
-        me.card = msg.card;
-        ws.serializeAttachment(me);
-        return this.broadcast({ t: "card", id: me.id, card: msg.card }, ws);
+      case "card": {
+        if (me.sent === msg.card) return;
+        const card = await this.checked(me, msg.card);
+        const now = att(ws); // (other messages may have come in meanwhile)
+        if (!now) return;
+        now.sent = msg.card;
+        now.card = card;
+        ws.serializeAttachment(now);
+        return this.broadcast({ t: "card", id: now.id, card }, ws);
+      }
       case "chat":
         // Everyone, the sender included, so all clients show the same order.
         return this.broadcast({
@@ -113,6 +122,21 @@ export class MapRoom extends DurableObject<Env> {
           at: Date.now(),
         });
     }
+  }
+
+  /**
+   * The card with its treasure map dropped unless the sender's stored save
+   * holds it as one of their cleared maps (protocol registry.ts
+   * checkCardMap), so a map made up in a page doesn't spread. The save is
+   * the Hero's in their look (one of their own account's).
+   */
+  private async checked(me: Attachment, card: GuestCard): Promise<GuestCard> {
+    const bytes = Uint8Array.from(atob(card), (c) => c.charCodeAt(0));
+    if (!cardHoldsMap(bytes)) return card;
+    const hero = me.look?.hero;
+    const save = hero ? await this.env.ACCOUNT.get(this.env.ACCOUNT.idFromName(me.id)).read(hero) : null;
+    const out = checkCardMap(bytes, save ? mapRecords(new Uint8Array(save)) : []);
+    return out === bytes ? card : btoa(String.fromCharCode(...out));
   }
 
   override async webSocketClose(ws: WebSocket): Promise<void> {
