@@ -120,8 +120,8 @@ export class Session {
       return;
     }
     this.earlyBytes += bytes.byteLength;
-    if (this.earlyBytes > EARLY_MAX) return this.fail("too much journal before the game started");
-    this.early.push(bytes);
+    if (this.earlyBytes > EARLY_MAX) this.fail("too much journal before the game started");
+    else this.early.push(bytes);
   }
 
   /** The page left: the engine runs to the journal's end, stores the last save, and stops. */
