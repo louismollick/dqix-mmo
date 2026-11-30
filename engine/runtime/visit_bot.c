@@ -67,7 +67,7 @@
  *   0x0210781C  the message window; its +0x9a0 state: 0 closed, 5 typing,
  *               1 waiting for a button, 6 a Yes/No, 3 waiting for the next
  *               message (Pavo's menu, saving), 2 between pages
- *   0x020F8AF9  Heroes in the Visit's party (u8): 1 alone; a Guest counts
+ *   0x020F8AF9  the party's size (u8), companions included: a Guest counts
  *               from the moment it connects, before its arrival plays
  *   the Hero's position (ghost_read_hero), in the map's units
  *   main OAM: the menu's hand, palette 11, its y = 3 or 4 + 20 x the line
@@ -196,7 +196,7 @@ static void decide(void) {
     if (B.leaving) {
         /* A Guest back in its own world, alone; the Host once every Guest has
          * gone: now save. */
-        if (!B.home && party == B.own && (B.host || B.chose)) {
+        if (!B.home && party <= B.own && (B.host || B.chose)) {
             B.home = 1; B.chose = 0; B.yes = 0; B.saved = 0;
             say("home: saving");
         }
@@ -209,8 +209,13 @@ static void decide(void) {
             return;
         }
     } else if (party >= B.full && B.still >= SETTLE && (!B.host || g_frame >= B.full_at + ARRIVAL)) {
-        if (B.meet && !B.met) {                     /* everyone here: now to the Host's spot */
-            if (!B.warped) { B.warped = 1; warp_to(B.meet_map); say("to the Host's spot"); }
+        if (B.meet && !B.met) {                     /* everyone here, every arrival played: now to the Host's spot */
+            if (g_frame < B.full_at + ARRIVAL) return;
+            if (!B.warped || mem_read16(PLACE) != (uint32_t)B.meet_map) {   /* (again if it landed elsewhere) */
+                B.warped = 1; B.still = 0;
+                warp_to(B.meet_map);
+                say("to the Host's spot");
+            }
             return;
         }
         g_visit_bot.phase = BOT_DONE;

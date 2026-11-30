@@ -85,8 +85,8 @@ test("the Host starts a Visit: everyone gets every save in console order, then e
   guest.send({ t: "in", f: 4, v: [0xffffffff] });
   expect((await guest.next("error")).message).toBe("bad message");
   // Ending: who is back in the Quester's Rest goes to the others.
-  guest.send({ t: "leaving", here: true });
-  expect(await host.next("leaving")).toEqual({ t: "leaving", k: 1, here: true });
+  guest.send({ t: "leaving" });
+  expect(await host.next("leaving")).toEqual({ t: "leaving", k: 1 });
 
   // Matching fingerprints are fine; a third player can't join a started Visit.
   host.send({ t: "fp", f: 120, h: ["0123456789abcdef", "fedcba9876543210"] });

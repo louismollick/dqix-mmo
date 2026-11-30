@@ -60,6 +60,13 @@ import { HUD_MIRROR_BYTES, readHudMirror } from "./hud-mirror";
 import { fromBase64, type VisitRoomClient, type VisitStart } from "./room";
 import { forVisit, partySize, withParty } from "./save";
 
+/**
+ * The save console k boots on a Visit of n: from the quick save made before
+ * it (promote), in the Quester's Rest, the Host with the companions the
+ * Guests leave room for, a Guest alone (forVisit).
+ */
+const visitSave = (raw: Uint8Array, k: number, n: number) => forVisit(promote(raw), k === 0 ? 5 - n : 1);
+
 /** The DS's refresh rate. */
 export const DS_FPS = 59.8261;
 const FINGERPRINT_EVERY = 120; // frames, session.c's HASH_EVERY
@@ -162,8 +169,8 @@ export class VisitRunner {
   private drawn = 0;
   private raf = 0;
   private readonly keys = trackKeys();
-  /** Asked to end (askEnd): which consoles' players are in the Quester's Rest 1F; null before. */
-  private leaving: boolean[] | null = null;
+  /** End Visit was asked (askEnd), here or on another PC. */
+  private asked = false;
   private startLimit: ReturnType<typeof setTimeout> | null = null;
 
   private constructor(private readonly o: VisitOptions) {}
@@ -230,8 +237,7 @@ export class VisitRunner {
       w.onmessage = ({ data }: MessageEvent<ConsoleOut>) => this.fromConsole(k, data);
       w.onerror = (e) => this.o.onError(`Console ${k + 1} stopped: ${e.message}`);
       const raw = fromBase64(start.players[k]?.save ?? "");
-      // from the quick save made before the Visit; the Host keeps the companions the Guests leave room for
-      const save = this.o.bot ? forVisit(promote(raw), k === 0 ? 5 - n : 1) : raw;
+      const save = this.o.bot ? visitSave(raw, k, n) : raw;
       w.postMessage(
         {
           k,
@@ -324,7 +330,7 @@ export class VisitRunner {
     const raw = fromBase64(this.o.start.players[0]?.save ?? "");
     const spot = quickSpot(raw);
     return {
-      DQIX_VISIT_HOST_PARTY: String(partySize(forVisit(promote(raw), 5 - n))),
+      DQIX_VISIT_HOST_PARTY: String(partySize(visitSave(raw, 0, n))),
       ...(spot && meetable(spot.map) && { DQIX_VISIT_MEET: `${spot.map},${spot.x},${spot.y},${spot.z}` }),
     };
   }
@@ -350,46 +356,44 @@ export class VisitRunner {
    * Once the Visit has started; only once.
    */
   askEnd() {
-    if (this.stats.readyAt === null || this.leaving) return;
-    this.leaving = this.o.start.players.map(() => false);
-    Atomics.store(this.control, CONTROL.goHome, 1); // this player's console goes back once they are free
-    this.o.room.sendLeaving(false);
-    this.checkLeaving(true);
+    if (this.stats.readyAt === null || this.asked) return;
+    this.asked = true;
+    this.o.room.sendLeaving();
+    this.checkLeaving();
   }
 
-  /** Another PC's player asked to end, or got to the Quester's Rest 1F. */
+  /** Another PC's player asked to end. */
   private leavingNews() {
     // Too early (this PC's bots are still starting the Visit): look again in a second, so it isn't lost.
     if (this.stats.readyAt === null) {
       setTimeout(() => this.leavingNews(), 1000);
       return;
     }
-    if (!this.leaving) this.askEnd(); // (who is back comes from the bots: checkLeaving)
+    this.askEnd();
   }
 
   /**
-   * Each frame while asked to end: who is back in the Quester's Rest 1F,
-   * standing ready (every console's bot, the same on every PC); once all
-   * are, the Host's PC ends it. This player's buttons stop once theirs is.
+   * While asked to end, on each bot news: this player's console goes back
+   * (CONTROL.goHome; the Host's only once every Guest is back, so no Guest
+   * is left in a battle on the Host's map); once every console stands ready
+   * (every console's bot, the same on every PC), the Host's PC ends it.
+   * This player's buttons stop once theirs is ready.
    */
-  private checkLeaving(news = false) {
-    const leaving = this.leaving;
-    if (!leaving || this.stats.endingAt !== null) return;
+  private checkLeaving() {
+    if (!this.asked || this.stats.endingAt !== null) return;
     const bots = this.stats.bots;
-    for (const [k, b] of bots.entries())
-      if (!leaving[k] && b.phase === BotPhase.ready) {
-        leaving[k] = true;
-        news = true;
-      }
-    if (!news) return;
-    if (allReady(bots)) {
-      if (this.o.start.you === 0) this.end(); // the Host's PC picks the frame; the others see it in its buttons
-    } else this.o.onLeaving(leaving.flatMap((here, k) => (here ? [] : [k])));
+    const away = bots.flatMap((b, k) => (b.phase === BotPhase.ready ? [] : [k]));
+    const you = this.o.start.you;
+    if (you !== 0 || away.every((k) => k === 0)) Atomics.store(this.control, CONTROL.goHome, 1);
+    if (!away.length) {
+      if (you === 0) this.end(); // the Host's PC picks the frame; the others see it in its buttons
+    } else this.o.onLeaving(away);
   }
 
   /** The Visit has started: this player's console keeps the DS's pace (until it ends). */
   private ready() {
-    this.stats.readyAt ??= performance.now();
+    if (this.stats.readyAt !== null) return; // (once: the ending plays unpaced)
+    this.stats.readyAt = performance.now();
     Atomics.store(this.control, CONTROL.paced, 1);
   }
 
@@ -450,7 +454,6 @@ export class VisitRunner {
     if (!air) return;
     this.flushPending();
     this.sendInputs(air);
-    this.checkLeaving();
     for (;;) {
       const f = this.nextFingerprint;
       const h = this.o.start.players.map((_, k) => air.hash(k, f));
@@ -499,7 +502,9 @@ export class VisitRunner {
     // Behind the loading screen (starting or ending) the bot has the buttons: the player waits.
     // So does a player back in the Quester's Rest for the end, until the others are.
     const playing =
-      this.stats.readyAt !== null && this.stats.endingAt === null && !this.leaving?.[this.o.start.you];
+      this.stats.readyAt !== null &&
+      this.stats.endingAt === null &&
+      this.stats.bots[this.o.start.you]?.phase !== BotPhase.ready;
     const touch = playing ? this.o.screens.touch : null;
     const pointer = playing ? this.o.screens.pointer : null;
     const { keys, sticks } = this.keys.read();
