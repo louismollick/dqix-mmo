@@ -55,7 +55,7 @@ export function Heroes({ token, onPlay }: { token: Token; onPlay: (id: string) =
       a.href = URL.createObjectURL(new Blob([save]));
       a.download = `${h.summary?.name ?? "hero"}.sav`;
       a.click();
-      URL.revokeObjectURL(a.href);
+      setTimeout(() => URL.revokeObjectURL(a.href), 60_000);
     });
   const full = (heroes?.length ?? 0) >= MAX_HEROES;
 

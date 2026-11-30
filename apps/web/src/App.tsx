@@ -15,7 +15,7 @@ type Step =
   | { s: "need-rom" }
   | { s: "building"; progress: BuildProgress }
   | { s: "failed"; reason: string }
-  | { s: "heroes"; rom: Blob }
+  | { s: "heroes"; rom: Blob; build: GameBuild }
   | { s: "ready"; rom: Uint8Array; save: Uint8Array | null; saver: HeroSaver; build: GameBuild }
   | {
       s: "visit";
@@ -67,9 +67,17 @@ function Flow({ token }: { token: () => Promise<string | null> }) {
     const rom = picked ?? (await storedRom());
     if (!rom) return setStep({ s: "need-rom" });
     try {
-      const build = await loadGame(rom, (progress) => setStep({ s: "building", progress }));
+      await enter(rom, await loadGame(rom, (progress) => setStep({ s: "building", progress })));
+    } catch (e) {
+      setStep({ s: "failed", reason: e instanceof Error ? e.message : String(e) });
+    }
+  };
+
+  /** The game is built: the Hero in the URL (its game, or its Visit), else the Hero list. */
+  const enter = async (rom: Blob, build: GameBuild) => {
+    try {
       const hero = new URLSearchParams(location.search).get("hero");
-      if (!hero) return setStep({ s: "heroes", rom });
+      if (!hero) return setStep({ s: "heroes", rom, build });
       const { save, saver } = await openHero(token, hero);
       const visit = visitFromUrl(location.search);
       if (visit) return setStep({ s: "visit", params: visit, rom, save, saver, build });
@@ -112,7 +120,7 @@ function Flow({ token }: { token: () => Promise<string | null> }) {
             const q = new URLSearchParams(location.search);
             q.set("hero", id);
             history.replaceState(null, "", `?${q}`);
-            void load(step.rom);
+            void enter(step.rom, step.build);
           }}
         />
       );

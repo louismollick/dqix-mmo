@@ -69,7 +69,7 @@ export function GameView(props: {
         props.saver.onChange = () => {};
       };
     },
-    () => (props.saver.taken ? "taken" : props.saver.failing ? "failing" : "ok"),
+    () => props.saver.stopped ?? (props.saver.failing ? "failing" : "ok"),
   );
 
   // The Party's leader started a Visit: the leader goes (they asked), the others are asked.
@@ -220,10 +220,10 @@ export function GameView(props: {
       </div>
       {error && <p className="error">{error}</p>}
       {saving === "failing" && <p className="error">Not saved to the server yet: retrying</p>}
-      {saving === "taken" && (
+      {saving !== "ok" && saving !== "failing" && (
         <div className="loading">
           <div className="stack">
-            <p>This Hero is being played on another device. Nothing more is saved here.</p>
+            <p>{saving}</p>
             <button type="button" onClick={() => location.replace("/")}>
               Your Heroes
             </button>

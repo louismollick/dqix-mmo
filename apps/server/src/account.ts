@@ -14,8 +14,9 @@ const BACKUP_EVERY_MS = 60 * 60 * 1000;
  * voids the one before, so the device that lost it gets "taken" on its next
  * write instead of overwriting newer progress.
  *
- * Each Hero also keeps one older save (`backup`, an hour old or more), for
- * us to put back by hand if a save goes wrong; players don't see it.
+ * Each Hero also keeps one older save (`backup`, from the last hourly
+ * rotation: up to about an hour old), for us to put back by hand if a save
+ * goes wrong; players don't see it.
  */
 export class Account extends DurableObject<Env> {
   private readonly sql = this.ctx.storage.sql;

@@ -1,6 +1,7 @@
 import { verifyToken } from "@clerk/backend";
 import { AnonId, MapId } from "@dqix-mmo/protocol";
 import { HEROES_PATH, LEASE_HEADER } from "@dqix-mmo/protocol/heroes";
+import { SAVE_SIZE } from "@dqix-mmo/protocol/save";
 import { SOCIAL_PATH } from "@dqix-mmo/protocol/social";
 import { VisitCode } from "@dqix-mmo/protocol/visit";
 import type { Env } from "./env";
@@ -100,6 +101,9 @@ async function playerId(url: URL, env: Env): Promise<string | null> {
 
 const HERO = /^\/api\/heroes\/([0-9a-f-]{36})(\/open|\/save)?$/;
 
+/** A body bigger than a save, by its Content-Length (refused before reading it). */
+const tooBig = (req: Request) => Number(req.headers.get("Content-Length") ?? 0) > SAVE_SIZE;
+
 /** The account's Heroes and their saves (packages/protocol/src/heroes.ts). */
 async function heroes(req: Request, url: URL, env: Env): Promise<Response> {
   const player = await playerId(url, env);
@@ -108,6 +112,7 @@ async function heroes(req: Request, url: URL, env: Env): Promise<Response> {
   if (url.pathname === HEROES_PATH) {
     if (req.method === "GET") return Response.json(await account.list());
     if (req.method === "POST") {
+      if (tooBig(req)) return new Response("not a DQIX save", { status: 400 });
       const body = new Uint8Array(await req.arrayBuffer());
       const row = await account.create(body.byteLength ? body : null);
       if (row === "full") return new Response("no free Hero slot", { status: 409 });
@@ -135,6 +140,7 @@ async function heroes(req: Request, url: URL, env: Env): Promise<Response> {
     return save ? new Response(save) : new Response(null, { status: 204 });
   }
   if (req.method === "PUT" && what === "/save") {
+    if (tooBig(req)) return new Response("not a DQIX save", { status: 400 });
     const lease = req.headers.get(LEASE_HEADER) ?? "";
     const r = await account.write(id, lease, new Uint8Array(await req.arrayBuffer()));
     const status = { ok: 204, taken: 409, missing: 404, "bad save": 400 }[r];

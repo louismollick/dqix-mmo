@@ -26,7 +26,5 @@ export interface HeroRow {
 
 export const HEROES_PATH = "/api/heroes";
 export const heroPath = (id: string, what: "" | "/open" | "/save" = "") => `${HEROES_PATH}/${id}${what}`;
-/** A Hero id, as the server makes them (crypto.randomUUID). */
-export const HERO_ID = /^[0-9a-f-]{36}$/;
 /** The header carrying a lease. */
 export const LEASE_HEADER = "X-Lease";

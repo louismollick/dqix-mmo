@@ -96,6 +96,15 @@ export function VisitView(props: {
     (fn) => social.subscribe(fn),
     () => social.current,
   );
+  const storing = useSyncExternalStore(
+    (fn) => {
+      props.saver.onChange = fn;
+      return () => {
+        props.saver.onChange = () => {};
+      };
+    },
+    () => props.saver.failing,
+  );
   const game = useSyncExternalStore(
     (fn) => hud.subscribe(fn),
     () => hud.party,
@@ -240,6 +249,7 @@ export function VisitView(props: {
         <span />
         <span className="dim" />
       </div>
+      {storing && <p className="error">Not saved to the server yet: retrying</p>}
       {(view.status !== "playing" || screen) && !error && (
         <div className="loading">{view.status === "playing" ? screen : `Visit ${params.code}`}</div>
       )}

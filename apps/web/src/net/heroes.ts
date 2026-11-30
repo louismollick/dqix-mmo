@@ -41,17 +41,24 @@ export async function openHero(
 }
 
 const RETRY_MS = [1000, 3000, 10_000, 30_000];
+/** Answers that won't change by retrying. */
+const REFUSED: Record<number, string> = {
+  409: "This Hero is being played on another device. Nothing more is saved here.",
+  404: "This Hero was deleted. Nothing more is saved here.",
+  400: "The server refused this save. Nothing more is saved here.",
+};
 
 /**
  * Stores a Hero's save on the server as the game writes it: one upload at a
  * time, the newest snapshot only (a newer one replaces a waiting one), retried
  * with growing waits. Saves the title can't resume (a new game before its first
- * save) aren't sent. Once another device opens the Hero, writes are refused
- * ("taken") and it stops for good.
+ * save) aren't sent. Once the server refuses one for good (another device
+ * opened the Hero since, it was deleted, or the save is refused), it stops
+ * and says why (`stopped`).
  */
 export class HeroSaver {
-  /** Another device opened this Hero since: nothing more is stored from here. */
-  taken = false;
+  /** Why nothing more is stored from here (another device opened the Hero since...), or null. */
+  stopped: string | null = null;
   /** The last upload failed (it keeps retrying). */
   failing = false;
   onChange: () => void = () => {};
@@ -69,14 +76,14 @@ export class HeroSaver {
   ) {}
 
   push(save: Uint8Array<ArrayBuffer>): void {
-    if (this.taken || resumeSlot(save) === null) return;
+    if (this.stopped || resumeSlot(save) === null) return;
     this.waiting = { save, n: ++this.pushed };
     void this.run();
   }
 
   /** Resolves once `save` (or a newer one) is stored; at once if it's not a save the saver takes. */
   flush(save: Uint8Array<ArrayBuffer>): Promise<void> {
-    if (this.taken) return Promise.reject(new Error("this Hero is being played on another device"));
+    if (this.stopped) return Promise.reject(new Error(this.stopped));
     if (resumeSlot(save) === null) return Promise.resolve();
     this.push(save);
     const n = this.pushed;
@@ -85,7 +92,7 @@ export class HeroSaver {
 
   /** Resolves once every snapshot pushed so far is stored (before leaving the page). */
   settled(): Promise<void> {
-    if (this.taken) return Promise.reject(new Error("this Hero is being played on another device"));
+    if (this.stopped) return Promise.reject(new Error(this.stopped));
     if (!this.waiting) return Promise.resolve();
     const n = this.pushed;
     return new Promise((done, fail) => this.flushed.push({ n, done, fail }));
@@ -95,7 +102,7 @@ export class HeroSaver {
     if (this.busy) return;
     this.busy = true;
     let tries = 0;
-    while (this.waiting && !this.taken) {
+    while (this.waiting && !this.stopped) {
       const { save, n } = this.waiting;
       try {
         const r = await fetch(apiUrl(heroPath(this.id, "/save"), await this.token()), {
@@ -103,7 +110,7 @@ export class HeroSaver {
           body: save,
           headers: { [LEASE_HEADER]: this.lease },
         });
-        if (r.status === 409) this.taken = true;
+        if (r.status in REFUSED) this.stopped = REFUSED[r.status] ?? null;
         else if (!r.ok) throw new Error(`${r.status}`);
         else {
           if (this.waiting?.n === n) this.waiting = null;
@@ -118,8 +125,9 @@ export class HeroSaver {
       }
     }
     this.busy = false;
-    if (!this.taken) return;
-    for (const f of this.flushed.splice(0)) f.fail(new Error("this Hero is being played on another device"));
+    const why = this.stopped;
+    if (!why) return;
+    for (const f of this.flushed.splice(0)) f.fail(new Error(why));
     this.onChange();
   }
 

@@ -27,6 +27,7 @@ const EXISTS = 21;
 const CHARACTERS = 136;
 const CHARACTER = 572;
 const CHARACTER_COUNT = 13;
+const VOCATIONS = 13;
 const STANDBY = 7572;
 const MAP = 11476;
 const WARP = 27104;
@@ -125,7 +126,7 @@ export function summarize(save: Uint8Array): HeroSummary | null {
   if (n >= CHARACTER_COUNT) return null;
   const hero = o + CHARACTERS + CHARACTER * n;
   const vocation = v.getUint32(hero + 80, true);
-  if (vocation >= CHARACTER_COUNT) return null;
+  if (vocation >= VOCATIONS) return null;
   let name = "";
   for (const c of save.subarray(hero + 320, hero + 330)) {
     if (c === 0) break;
