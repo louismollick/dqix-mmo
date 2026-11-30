@@ -60,6 +60,9 @@ export class Account extends DurableObject<Env> {
     // session found cheating later can be traced to the saves it made.
     if (!columns.has("source")) this.sql.exec("ALTER TABLE heroes ADD COLUMN source TEXT");
     if (!columns.has("session")) this.sql.exec("ALTER TABLE heroes ADD COLUMN session TEXT");
+    // HeroRow.verified: 1 while every save the Hero had came from the shadow (heroes made before it: 0).
+    if (!columns.has("verified"))
+      this.sql.exec("ALTER TABLE heroes ADD COLUMN verified INTEGER NOT NULL DEFAULT 0");
   }
 
   list(): HeroRow[] {
@@ -71,12 +74,14 @@ export class Account extends DurableObject<Env> {
         summary: string | null;
         collection: string | null;
         source: SaveSource | null;
-      }>("SELECT id, created, updated, summary, collection, source FROM heroes ORDER BY created")
+        verified: number;
+      }>("SELECT id, created, updated, summary, collection, source, verified FROM heroes ORDER BY created")
       .toArray()
       .map((r) => ({
         ...r,
         summary: r.summary ? (JSON.parse(r.summary) as HeroSummary) : null,
         collection: r.collection ? (JSON.parse(r.collection) as CollectionSummary) : null,
+        verified: r.verified === 1,
       }));
   }
 
@@ -93,9 +98,10 @@ export class Account extends DurableObject<Env> {
       summary: save && summarize(save),
       collection: collection ? (JSON.parse(collection) as CollectionSummary) : null,
       source: save ? "import" : null,
+      verified: !save,
     };
     this.sql.exec(
-      "INSERT INTO heroes (id, created, updated, save, summary, collection, source) VALUES (?, ?, ?, ?, ?, ?, ?)",
+      "INSERT INTO heroes (id, created, updated, save, summary, collection, source, verified) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
       row.id,
       row.created,
       row.updated,
@@ -103,6 +109,7 @@ export class Account extends DurableObject<Env> {
       row.summary && JSON.stringify(row.summary),
       collection,
       row.source,
+      row.verified ? 1 : 0,
     );
     return row;
   }
@@ -138,6 +145,11 @@ export class Account extends DurableObject<Env> {
 
   /** The shadow host's write: the save its own copy of the game wrote. */
   shadowWrite(id: string, lease: string, save: Uint8Array): "ok" | "taken" | "missing" | "bad save" {
+    // One writer per lease: one a Visit vouched for is its page's.
+    const row = this.sql
+      .exec<{ visit_lease: string | null }>("SELECT visit_lease FROM heroes WHERE id = ?", id)
+      .toArray()[0];
+    if (row?.visit_lease === lease) return "taken";
     return this.store(id, lease, save, "shadow");
   }
 
@@ -189,13 +201,14 @@ export class Account extends DurableObject<Env> {
     if (row.save && (row.backup_at === null || now - row.backup_at >= BACKUP_EVERY_MS))
       this.sql.exec("UPDATE heroes SET backup = save, backup_at = ? WHERE id = ?", now, id);
     this.sql.exec(
-      "UPDATE heroes SET save = ?, updated = ?, summary = ?, collection = ?, source = ?, session = ? WHERE id = ?",
+      "UPDATE heroes SET save = ?, updated = ?, summary = ?, collection = ?, source = ?, session = ?, verified = verified AND ? WHERE id = ?",
       save,
       now,
       JSON.stringify(summarize(save)),
       summaryJson(save),
       source,
       lease,
+      source === "shadow" ? 1 : 0,
       id,
     );
     return "ok";

@@ -9,7 +9,8 @@
     "./save": "./src/save.ts",
     "./heroes": "./src/heroes.ts",
     "./collection": "./src/collection.ts",
-    "./shadow": "./src/shadow.ts"
+    "./shadow": "./src/shadow.ts",
+    "./rom": "./src/rom.ts"
   },
   "scripts": {
     "typecheck": "tsc -p .",

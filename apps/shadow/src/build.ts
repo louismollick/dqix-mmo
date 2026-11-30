@@ -7,7 +7,7 @@
  * The shadow's build: direct RAM access in the generated code
  * (RECOMP_FAST_MEM, runtime/cpu.h), no TLS (the relay isn't used), headless.
  */
-import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { cpus } from "node:os";
 import { join } from "node:path";
 
@@ -43,11 +43,12 @@ export function buildGame(opts: {
   const out = join(opts.data, "build");
   const built: Built = { bin: join(out, "dqix"), extract: join(out, "extract") };
   const rom = statSync(opts.rom);
-  const stamp = `${rom.size} ${rom.mtimeMs} ${opts.version}`;
+  const stamp = `${rom.size} ${rom.mtimeMs} ${opts.version} ${process.arch}`;
   const stampFile = join(out, "stamp");
   if (existsSync(built.bin) && existsSync(stampFile) && readFileSync(stampFile, "utf8") === stamp)
     return built;
 
+  rmSync(out, { recursive: true, force: true }); // nothing left from an older build (its generated C)
   mkdirSync(out, { recursive: true });
   const py = opts.python ?? "python3";
   const t0 = performance.now();

@@ -95,18 +95,35 @@ test("an honest session: the journal goes to the engine, its saves are stored in
   expect(got).toContainEqual({ t: "progress", frame: 240, pending: 0 });
 });
 
-test("a cheat: the server is told the frame, the page is told it was caught, nothing more is stored", async () => {
+test("a cheat: the saves made before it are stored, then the server voids the lease, then the page is told", async () => {
   calls.length = 0;
   const { s, got, finished } = session([
     "ok 2400",
+    `save 2410 ${b64(save(8))}`,
     "mismatch 2520 0123456789abcdef fedcba9876543210",
     `save 2640 ${b64(save(9))}`,
   ]);
   await s.start(start);
   s.leave();
   await finished;
-  expect(calls).toEqual([{ what: "caught", frame: "2520" }]);
+  expect(calls).toEqual([
+    { what: "save", level: 8 },
+    { what: "caught", frame: "2520" },
+  ]);
   expect(got.at(-1)).toEqual({ t: "caught", frame: 2520 });
+});
+
+test("a difference before any fingerprint agreed is a game the shadow can't follow, not a cheat", async () => {
+  calls.length = 0;
+  const { s, got, finished } = session(["mismatch 120 0123456789abcdef fedcba9876543210"]);
+  await s.start(start);
+  s.leave();
+  await finished;
+  expect(calls).toEqual([]);
+  expect(got.at(-1)).toEqual({
+    t: "error",
+    message: "the server's copy doesn't run this version of the game",
+  });
 });
 
 test("a game whose clock isn't the time now isn't checked", async () => {

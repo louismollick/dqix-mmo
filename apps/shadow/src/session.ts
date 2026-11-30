@@ -21,6 +21,10 @@ import {
 
 /** How far the page's clock may be from the server's (seconds): the game's day and timers run on it. */
 const CLOCK_SLACK_S = 5 * 60;
+/** Journal the page may send before the engine runs (bytes). */
+const EARLY_MAX = 4 << 20;
+/** How long the server may take to hand over the starting save (ms). */
+const START_MS = 30_000;
 
 export interface SessionConfig {
   /** The server's base URL (its /api/shadow calls). */
@@ -35,14 +39,17 @@ export interface SessionConfig {
 }
 
 export class Session {
-  /** Checked up to this frame. */
+  /** Checked up to this frame (0: no fingerprint has agreed yet). */
   frame = 0;
   private proc: ReturnType<typeof Bun.spawn<"pipe", "pipe", "ignore">> | null = null;
   private early: Uint8Array[] = [];
+  private earlyBytes = 0;
   private latest: Uint8Array | null = null;
-  private stores: Promise<void> = Promise.resolve();
-  private pending = 0;
-  private over = false;
+  /** The newest save not stored yet (a newer one replaces it), and whether one is being stored. */
+  private waiting: Uint8Array<ArrayBuffer> | null = null;
+  private storing: Promise<void> | null = null;
+  /** No more saves are taken (caught, or the session failed). */
+  private closed = false;
   private finished = false;
   private readonly dir: string;
 
@@ -57,62 +64,75 @@ export class Session {
     this.dir = join(cfg.work, crypto.randomUUID());
   }
 
-  /** The page's start: the save it played from, the clock; then the engine runs. */
-  async start(s: ShadowStart, now = Date.now()): Promise<void> {
-    const skew = Math.abs(s.rtc - (now / 1000 + s.utcOffset));
-    if (Math.abs(s.utcOffset) > 14 * 3600 || skew > CLOCK_SLACK_S)
-      return this.fail("the game's clock isn't the time now");
-    const r = await this.call("/save");
-    if (r.status === 409) return this.fail("this Hero was opened elsewhere");
-    if (!r.ok && r.status !== 204) return this.fail(`the server answered ${r.status}`);
-    const stored = r.status === 204 ? null : new Uint8Array(await r.arrayBuffer());
-    this.latest = stored;
-    mkdirSync(this.dir, { recursive: true });
-    const card = join(this.dir, "game.sav");
-    if (stored) writeFileSync(card, s.church ? withoutQuickSave(stored) : stored);
-    if (this.over) return;
-    this.proc = Bun.spawn([...this.cfg.engine, this.cfg.rom, this.cfg.extract, "0", "1", card], {
-      cwd: this.dir,
-      stdin: "pipe",
-      stdout: "pipe",
-      stderr: "ignore",
-      env: {
-        PATH: process.env.PATH ?? "",
-        DQIX_SHADOW: "1",
-        DQIX_JOURNAL_IN: "-",
-        DQIX_NO_SETTINGS: "1",
-        DQIX_RTC: String(s.rtc),
-        DQIX_UTC_OFFSET: String(s.utcOffset),
-        DQIX_WIDE_CULL: String(SHADOW_WIDE_CULL),
-      },
-    });
-    for (const b of this.early.splice(0)) this.proc.stdin.write(b);
-    this.proc.stdin.flush();
-    void this.read(this.proc.stdout);
-    void this.proc.exited.then((code) => {
-      if (!this.over && code !== 0) this.fail(`the shadow stopped (${code})`);
-    });
+  /**
+   * The page's start: the save it played from, the clock; then the engine
+   * runs. `claim` runs once the server confirmed this lease is the Hero's
+   * (the host then ends any other session of the Hero).
+   */
+  async start(s: ShadowStart, claim: () => void = () => {}, now = Date.now()): Promise<void> {
+    try {
+      const skew = Math.abs(s.rtc - (now / 1000 + s.utcOffset));
+      if (Math.abs(s.utcOffset) > 14 * 3600 || skew > CLOCK_SLACK_S)
+        return this.fail("the game's clock isn't the time now");
+      const r = await this.call("/save", { signal: AbortSignal.timeout(START_MS) });
+      if (this.closed) return;
+      if (r.status === 409) return this.fail("this Hero was opened elsewhere");
+      if (!r.ok && r.status !== 204) return this.fail(`the server answered ${r.status}`);
+      const stored = r.status === 204 ? null : new Uint8Array(await r.arrayBuffer());
+      if (this.closed) return;
+      claim();
+      this.latest = stored;
+      mkdirSync(this.dir, { recursive: true });
+      const card = join(this.dir, "game.sav");
+      if (stored) writeFileSync(card, s.church ? withoutQuickSave(stored) : stored);
+      this.proc = Bun.spawn([...this.cfg.engine, this.cfg.rom, this.cfg.extract, "0", "1", card], {
+        cwd: this.dir,
+        stdin: "pipe",
+        stdout: "pipe",
+        stderr: "ignore",
+        env: {
+          PATH: process.env.PATH ?? "",
+          DQIX_SHADOW: "1",
+          DQIX_JOURNAL_IN: "-",
+          DQIX_NO_SETTINGS: "1",
+          DQIX_RTC: String(s.rtc),
+          DQIX_UTC_OFFSET: String(s.utcOffset),
+          DQIX_WIDE_CULL: String(SHADOW_WIDE_CULL),
+        },
+      });
+      for (const b of this.early.splice(0)) this.proc.stdin.write(b);
+      this.proc.stdin.flush();
+      void this.read(this.proc.stdout);
+      void this.proc.exited.then((code) => {
+        if (code !== 0) this.fail(`the shadow stopped (${code})`);
+      });
+    } catch (e) {
+      this.fail(`couldn't start: ${e instanceof Error ? e.message : String(e)}`);
+    }
   }
 
   /** A piece of the journal from the page. */
   journal(bytes: Uint8Array): void {
-    if (this.over) return;
-    if (!this.proc) this.early.push(bytes);
-    else {
+    if (this.closed) return;
+    if (this.proc) {
       this.proc.stdin.write(bytes);
       this.proc.stdin.flush();
+      return;
     }
+    this.earlyBytes += bytes.byteLength;
+    if (this.earlyBytes > EARLY_MAX) return this.fail("too much journal before the game started");
+    this.early.push(bytes);
   }
 
   /** The page left: the engine runs to the journal's end, stores the last save, and stops. */
   leave(): void {
     if (this.proc) void this.proc.stdin.end();
-    else this.finish();
+    else this.stop();
   }
 
   /** Stops it now (the Hero was opened elsewhere, the host shuts down). */
   stop(): void {
-    this.over = true;
+    this.closed = true;
     this.proc?.kill();
     this.finish();
   }
@@ -126,7 +146,7 @@ export class Session {
         const line = buf.slice(0, nl);
         buf = buf.slice(nl + 1);
         await this.line(line);
-        if (this.over) return;
+        if (this.closed) return;
       }
     }
   }
@@ -136,46 +156,77 @@ export class Session {
     const frame = Number(f);
     if (what === "ok") {
       this.frame = frame;
-      this.send({ t: "progress", frame, pending: this.pending });
+      this.send({ t: "progress", frame, pending: this.pending() });
     } else if (what === "save") {
       this.store(Uint8Array.from(atob(rest), (c) => c.charCodeAt(0)));
     } else if (what === "mismatch") {
       await this.caught(frame);
     } else if (what === "end") {
-      await this.stores;
+      await this.settled();
       this.finish();
     } else if (what === "error") {
       this.fail(`${f} ${rest}`.trim());
     }
   }
 
-  /** A save the shadow's copy wrote: stored in order, if it's one to store. */
-  private store(save: Uint8Array<ArrayBuffer>): void {
-    if (!storable(save, this.latest)) return;
-    this.latest = save;
-    this.pending++;
-    this.stores = this.stores.then(async () => {
-      if (this.over) return;
-      const r = await this.call("/save", { method: "PUT", body: save }).catch(() => null);
-      this.pending--;
-      if (r?.status === 409) return this.fail("this Hero was opened elsewhere");
-      if (!r?.ok) return this.fail("the server didn't take the save");
-      this.send({ t: "progress", frame: this.frame, pending: this.pending });
-    });
+  private pending(): number {
+    return (this.waiting ? 1 : 0) + (this.storing ? 1 : 0);
   }
 
+  /** A save the shadow's copy wrote: stored if it's one to store, the newest when several wait. */
+  private store(save: Uint8Array<ArrayBuffer>): void {
+    if (this.closed || !storable(save, this.latest)) return;
+    this.latest = save;
+    this.waiting = save;
+    this.storing ??= this.storeAll();
+  }
+
+  private async storeAll(): Promise<void> {
+    while (this.waiting) {
+      const save = this.waiting;
+      this.waiting = null;
+      const r = await this.call("/save", { method: "PUT", body: save }).catch(() => null);
+      if (r?.status === 409) this.fail("this Hero was opened elsewhere");
+      else if (!r?.ok) this.fail("the server didn't take the save");
+      if (this.finished) break;
+      this.send({ t: "progress", frame: this.frame, pending: this.waiting ? 1 : 0 });
+    }
+    this.storing = null;
+  }
+
+  /** Every save taken so far is stored (or given up). */
+  private async settled(): Promise<void> {
+    while (this.storing) await this.storing;
+  }
+
+  /**
+   * The game's memory differs from the shadow's at this frame. The saves the
+   * shadow made before it are stored (they are its own), then the server
+   * voids the lease, and only then is the page told. A difference before any
+   * fingerprint ever agreed is a game the shadow can't follow (another
+   * engine version), not a cheat.
+   */
   private async caught(frame: number): Promise<void> {
-    this.over = true;
+    this.closed = true;
     this.proc?.kill();
-    await this.stores;
-    await this.call("/caught", { method: "POST" }, `&frame=${frame}`).catch(() => null);
-    this.send({ t: "caught", frame });
+    await this.settled();
+    if (this.frame === 0) {
+      this.send({ t: "error", message: "the server's copy doesn't run this version of the game" });
+      return this.finish();
+    }
+    const r = await this.call("/caught", { method: "POST" }, `&frame=${frame}`).catch(() => null);
+    if (r?.ok) this.send({ t: "caught", frame });
+    else
+      this.send({
+        t: "error",
+        message: "the game stopped matching the server's copy, which couldn't tell the server",
+      });
     this.finish();
   }
 
   private fail(message: string): void {
     if (this.finished) return;
-    this.over = true;
+    this.closed = true;
     this.proc?.kill();
     this.send({ t: "error", message });
     this.finish();
@@ -184,7 +235,7 @@ export class Session {
   private finish(): void {
     if (this.finished) return;
     this.finished = true;
-    this.over = true;
+    this.closed = true;
     rmSync(this.dir, { recursive: true, force: true });
     this.done();
   }

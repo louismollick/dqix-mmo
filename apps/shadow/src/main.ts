@@ -19,8 +19,11 @@
  *   GET /session?ticket=T   the page's WebSocket: ShadowStart, then the journal
  *   GET /health             {"sessions": n, "max": m}
  */
+
+import { readFileSync } from "node:fs";
 import { cpus } from "node:os";
 import { join, resolve } from "node:path";
+import { SUPPORTED_ROM } from "@dqix-mmo/protocol/rom";
 import { type ShadowMessage, ShadowStart, type Ticket, verifyTicket } from "@dqix-mmo/protocol/shadow";
 import { buildGame } from "./build";
 import { Session, type SessionConfig } from "./session";
@@ -34,6 +37,9 @@ const env = (name: string, fallback?: string): string => {
 const data = env("DQIX_DATA", "/data");
 const rom = env("DQIX_ROM", join(data, "rom.nds"));
 const secret = env("SHADOW_SECRET");
+// The same dump every player's page requires (apps/web/src/rom.ts): another would catch everyone.
+const romSha1 = new Bun.CryptoHasher("sha1").update(readFileSync(rom)).digest("hex");
+if (romSha1 !== SUPPORTED_ROM.sha1) throw new Error(`${rom} isn't the supported ROM (sha1 ${romSha1})`);
 const built = process.env.DQIX_SHADOW_BIN
   ? { bin: process.env.DQIX_SHADOW_BIN, extract: env("DQIX_SHADOW_EXTRACT") }
   : buildGame({
@@ -69,6 +75,7 @@ const server = Bun.serve<Socket>({
     return new Response("WebSocket only", { status: 400 });
   },
   websocket: {
+    maxPayloadLength: 1 << 20,
     message(ws, msg) {
       const send = (m: ShadowMessage) => ws.send(JSON.stringify(m));
       if (typeof msg !== "string") {
@@ -84,7 +91,6 @@ const server = Bun.serve<Socket>({
       }
       const t = ws.data.ticket;
       if (!start.success) return ws.close(1008, "bad start");
-      sessions.get(t.hero)?.stop();
       if (sessions.size >= max) {
         send({ t: "error", message: "the server's copies are all busy" });
         return ws.close(1013, "busy");
@@ -94,8 +100,12 @@ const server = Bun.serve<Socket>({
         ws.close(1000, "done");
       });
       ws.data.session = session;
-      sessions.set(t.hero, session);
-      void session.start(start.data);
+      // Once the server says this lease is the Hero's, it replaces any other session of the Hero.
+      void session.start(start.data, () => {
+        const old = sessions.get(t.hero);
+        sessions.set(t.hero, session);
+        if (old && old !== session) old.stop();
+      });
     },
     close(ws) {
       ws.data.session?.leave();

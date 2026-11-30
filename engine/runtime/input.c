@@ -272,7 +272,7 @@ void input_update(void) {
         session_unpack(v, &g_keys_down, &g_touch_down, &g_touch_x, &g_touch_y);
     }
     journal_inputs(&g_keys_down, &g_touch_down, &g_touch_x, &g_touch_y);   /* journal.c: recorded, or replayed */
-    record(g_keys_down, g_touch_down, g_touch_x, g_touch_y);
+    if (!journal_replaying()) record(g_keys_down, g_touch_down, g_touch_x, g_touch_y);   /* (bug reports; the shadow has its journal) */
 }
 
 /* Register views (active-low). */

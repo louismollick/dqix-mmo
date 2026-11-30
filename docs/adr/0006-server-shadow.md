@@ -41,8 +41,18 @@ catches every change the inputs don't explain without any rule about the game.
   (MAX_SESSIONS). The host being down means solo games aren't saved.
 - Visits aren't shadowed yet: every PC already checks every console's
   fingerprints, and their pages store their own saves, but only under a
-  lease the Visit room vouched for. Each stored save says where it came from
-  (HeroRow.source); only "shadow" saves are checked.
+  lease the Visit room vouched for (and the shadow can't write under it: one
+  writer). Each stored save says where it came from (HeroRow.source) and
+  which session wrote it; HeroRow.verified holds while every save the Hero
+  ever had came from the shadow (a new game played only shadowed). An
+  import, a Visit or a page's own save ends it for good.
+- Guest cards come from other players' pages (Canvassing), and the shadow
+  takes them as the page did: a forged card's treasure map isn't caught.
+  Checking maps against where they came from is the treasure-map registry's
+  job.
+- A difference before any fingerprint agreed is reported as a game the
+  shadow can't follow (another engine version), not a cheat; the host
+  refuses to start with any ROM but the one players must have.
 - Anything the page can do to the game must go through the journal, or the
   honest player is caught. The e2e (apps/web/e2e/shadow.ts) and the native
   test (engine/tests/shadow/run.sh) play with Ghosts, menus and battles.

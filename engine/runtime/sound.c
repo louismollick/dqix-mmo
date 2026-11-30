@@ -245,6 +245,13 @@ static void cap_run(int i, u32 cycles, s32 sample) {
 /* SOUNDCAP0/1CNT written (0x04000508/9). */
 void sound_capture_written(int i, u8 v) {
     Cap* c = &g_cap[i];
+    if ((v & 0x80) && !(c->cnt & 0x80) && shadow_mode()) {
+        /* The shadow's channels never decoded a sample (chan_skip): what a capture
+         * writes into memory would differ. The session can't be checked this way. */
+        printf("error the game started a sound capture at frame %llu\n", (unsigned long long)g_frame);
+        fflush(stdout);
+        exit(3);
+    }
     if ((v & 0x80) && !(c->cnt & 0x80)) {
         c->timer = cap_reload(i); c->pos = 0;
         c->frpos = c->fwpos = c->fwoff = c->flevel = 0;
@@ -262,7 +269,8 @@ void sound_capture_written(int i, u8 v) {
  * Time is banked and the channels catch up only when the game touches a
  * sound register (io7.c calls sound_flush first), in the mixer's 1024-cycle
  * steps, so what it reads is what it would have read. Sound
- * capture (which writes into memory) mixes as usual. */
+ * capture (which writes into memory) would need the samples: a shadow whose
+ * game starts one stops (sound_capture_written). */
 static void chan_skip(int n, u32 cycles) {
     Chan* c = &g_ch[n];
     if (!(c->cnt & (1u << 31))) return;
@@ -350,10 +358,7 @@ void sound_flush(void) {
 
 /* Advance the sound hardware by `cycles` (33.51 MHz bus cycles). */
 void sound_advance(uint32_t cycles) {
-    if (shadow_mode()) {
-        if (!(g_cap[0].cnt & 0x80) && !(g_cap[1].cnt & 0x80)) { g_banked += cycles; if (g_banked > (1u << 24)) sound_flush(); return; }
-        sound_flush();
-    }
+    if (shadow_mode()) { g_banked += cycles; if (g_banked > (1u << 24)) sound_flush(); return; }
     while (cycles) {
         uint32_t step = 1024 - g_mix_cycles;
         if (step > cycles) step = cycles;

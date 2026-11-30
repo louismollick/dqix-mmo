@@ -1,11 +1,7 @@
+import { SUPPORTED_ROM } from "@dqix-mmo/protocol/rom";
 import { unzipSync } from "fflate";
 
-/** The one ROM we support for now: DQIX, USA (En/Fr/Es). */
-export const SUPPORTED_ROM = {
-  code: "YDQE",
-  sha1: "c7c3014c237900c8281289b8bc76a781969b6278",
-  size: 256 << 20,
-} as const;
+export { SUPPORTED_ROM };
 
 export type RomCheck = { ok: true; rom: Blob } | { ok: false; reason: string };
 

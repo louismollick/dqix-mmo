@@ -35,9 +35,11 @@
  *   end F                   the journal ended after frame F (the player left)
  *   error TEXT              the session can't be checked (a bad journal, ...)
  */
+#include <stdarg.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <time.h>
 #ifndef _WIN32
 #include <unistd.h>
 #endif
@@ -120,8 +122,8 @@ static uint32_t g_upto; static int g_have_upto, g_eof;
 static uint16_t g_keys; static int g_touch, g_tx, g_ty;
 static uint8_t g_save_was[0x10000]; static uint32_t g_save_len;
 
-static void say(const char* fmt, unsigned long long a, const char* rest) {
-    printf(fmt, a, rest ? rest : ""); fflush(stdout);
+static void say(const char* fmt, ...) {
+    va_list ap; va_start(ap, fmt); vprintf(fmt, ap); va_end(ap); fflush(stdout);
 }
 
 /* The card as the session started (the save the host gave it) is not news. */
@@ -152,16 +154,34 @@ static size_t data_size(int type) {
     }
 }
 
-/* Reads one record (blocking); 0 at the journal's end. */
+/* How far ahead of real time a journal may run (frames): the game's own
+ * pace, and slack for a slow start or a boot run unpaced (DQIX_BOOTSKIP). */
+#define AHEAD_SLACK 6000
+#define QUEUE_MAX   (1u << 20)
+static double now_s(void) { struct timespec t; clock_gettime(CLOCK_MONOTONIC, &t); return (double)t.tv_sec + t.tv_nsec / 1e9; }
+
+/* Reads one record (blocking); 0 at the journal's end. A record cut off, or
+ * a journal running faster than the game can be played, isn't one to check. */
 static int read_rec(void) {
+    static double start = -1;
+    if (start < 0) start = now_s();
     uint8_t h[5];
-    if (fread(h, 1, 5, g_in) != 5) return 0;
+    size_t got = fread(h, 1, 5, g_in);
+    if (got == 0) return 0;
     Rec r = { .type = h[0] };
-    memcpy(&r.frame, h + 1, 4);
     size_t n = data_size(r.type);
-    if (n == (size_t)-1) { say("error bad record type %llu%s\n", r.type, NULL); exit(2); }
-    if (n && fread(r.data, 1, n, g_in) != n) return 0;
-    if (r.type == J_COMPLETE) { g_upto = r.frame; g_have_upto = 1; return 1; }
+    if (n == (size_t)-1) { say("error bad record type %u\n", (unsigned)r.type); exit(2); }
+    if (got != 5 || (n && fread(r.data, 1, n, g_in) != n)) { say("error the journal was cut off\n"); exit(2); }
+    memcpy(&r.frame, h + 1, 4);
+    if (r.type == J_COMPLETE) {
+        if (g_in == stdin && r.frame > (now_s() - start) * 60 * 1.05 + AHEAD_SLACK) {   /* (live: a file replays at any speed) */
+            say("error the journal runs ahead of real time at frame %u\n", r.frame);
+            exit(2);
+        }
+        g_upto = r.frame; g_have_upto = 1;
+        return 1;
+    }
+    if (g_qn - g_qhead >= QUEUE_MAX) { say("error too much journal at once\n"); exit(2); }
     if (g_qn == g_qcap) { g_qcap = g_qcap ? g_qcap * 2 : 1024; g_q = realloc(g_q, sizeof(Rec) * g_qcap); }
     g_q[g_qn++] = r;
     return 1;
@@ -172,7 +192,7 @@ static void need(uint32_t f) {
     while (!g_eof && (!g_have_upto || g_upto < f)) if (!read_rec()) g_eof = 1;
     if (g_have_upto && g_upto >= f) return;
     emit_save_if_changed();                      /* the card as the player left it */
-    say("end %llu%s\n", g_have_upto ? g_upto : 0, NULL);
+    say("end %u\n", g_have_upto ? g_upto : 0);
     exit(0);
 }
 
@@ -180,7 +200,7 @@ static void need(uint32_t f) {
 static Rec* next_for(uint32_t f, unsigned types) {
     if (g_qhead == g_qn) { g_qhead = g_qn = 0; return NULL; }
     Rec* r = &g_q[g_qhead];
-    if (r->frame < f) { say("error a record for frame %llu came too late%s\n", r->frame, NULL); exit(2); }
+    if (r->frame < f) { say("error a record for frame %u came too late\n", r->frame); exit(2); }
     if (r->frame != f || !(types & (1u << r->type))) return NULL;
     g_qhead++;
     return r;
@@ -243,8 +263,8 @@ void journal_inputs(uint16_t* keys, int* touch, int* x, int* y) {
                 continue;
             }
             uint64_t theirs, mine = ram_hash(); memcpy(&theirs, r->data, 8);
-            if (mine == theirs) say("ok %llu%s\n", f, NULL);
-            else { printf("mismatch %u %016llx %016llx\n", f, (unsigned long long)mine, (unsigned long long)theirs); fflush(stdout); }
+            if (mine == theirs) say("ok %u\n", f);
+            else say("mismatch %u %016llx %016llx\n", f, (unsigned long long)mine, (unsigned long long)theirs);
         }
         *keys = g_keys; *touch = g_touch; *x = g_tx; *y = g_ty;
         if (f % EVERY == 0) emit_save_if_changed();

@@ -37,6 +37,12 @@ export interface HeroRow {
   collection: CollectionSummary | null;
   /** Where the stored save came from (null: none yet). */
   source: SaveSource | null;
+  /**
+   * Every save this Hero ever had came from the server's copy (a new game
+   * played only shadowed): what it holds was all earned under the shadow. An
+   * import, a Visit or a page's own save ends that for good.
+   */
+  verified: boolean;
 }
 
 /** A Hero's collection page: who, and everything their save holds. */

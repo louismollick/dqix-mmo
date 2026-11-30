@@ -82,6 +82,10 @@ test("a solo Hero's saves come from the shadow; a caught game's lease is void an
   expect((await host("api/shadow/save", a.ticket, { method: "PUT", body: save(6) })).status).toBe(204);
   expect(await levelOf(await api(`api/heroes/${a.id}/save`))).toBe(6);
   expect(await sourceOf()).toBe("shadow");
+  // An imported Hero stays unverified even once the shadow saves it: it didn't earn its start there.
+  const rowOf = async () =>
+    ((await (await api("api/heroes")).json()) as HeroRow[]).find((h) => h.id === a.id);
+  expect((await rowOf())?.verified).toBe(false);
 
   // Caught: the lease is void, so nothing more is stored from this session...
   expect((await host("api/shadow/caught", a.ticket, { method: "POST" }, SECRET, "&frame=2520")).status).toBe(
@@ -91,6 +95,16 @@ test("a solo Hero's saves come from the shadow; a caught game's lease is void an
   // ...and the Hero opens again at its last checked save.
   const again = await api(`api/heroes/${a.id}/open`, { method: "POST" });
   expect(await levelOf(again)).toBe(6);
+});
+
+test("a new game played only under the shadow stays verified", async () => {
+  const api = as("shadow-verified");
+  const a = await opened(api);
+  const verified = async () =>
+    ((await (await api("api/heroes")).json()) as HeroRow[]).find((h) => h.id === a.id)?.verified;
+  expect(await verified()).toBe(true);
+  expect((await host("api/shadow/save", a.ticket, { method: "PUT", body: save(2) })).status).toBe(204);
+  expect(await verified()).toBe(true);
 });
 
 test("a ticket is for its own lease: once the Hero is opened elsewhere, its session stores nothing", async () => {
@@ -131,6 +145,8 @@ test("a Visit's pages store their own saves (Visits aren't shadowed), only once 
   expect((await put(apiA, a)).status).toBe(204);
   const rows = (await (await apiB("api/heroes")).json()) as HeroRow[];
   expect(rows.find((h) => h.id === b.id)?.source).toBe("visit");
+  // One writer per lease: the shadow can't write under the one the Visit vouched for.
+  expect((await host("api/shadow/save", b.ticket, { method: "PUT", body: save(9) })).status).toBe(409);
   ha.sock.close();
   hb.sock.close();
 });
