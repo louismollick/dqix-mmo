@@ -1,6 +1,7 @@
 import { verifyToken } from "@clerk/backend";
 import { AnonId, MapId } from "@dqix-mmo/protocol";
 import { HEROES_PATH, LEASE_HEADER } from "@dqix-mmo/protocol/heroes";
+import { REGISTRY_PATH } from "@dqix-mmo/protocol/registry";
 import { SAVE_SIZE } from "@dqix-mmo/protocol/save";
 import {
   SHADOW_PATH,
@@ -15,10 +16,12 @@ import { SOCIAL_PATH } from "@dqix-mmo/protocol/social";
 import { VisitCode } from "@dqix-mmo/protocol/visit";
 import { COLLECTION_ROUTE, serveCollection } from "./collection";
 import { type Env, shadowOn } from "./env";
+import { serveRegistry } from "./registry";
 import { serveToolchain, TOOLCHAIN_ROUTE } from "./toolchain";
 
 export { Account } from "./account";
 export { MapRoom } from "./map-room";
+export { Registry } from "./registry";
 export { SocialRoom } from "./social-room";
 export { VisitRoom } from "./visit-room";
 
@@ -32,6 +35,7 @@ const VISIT_WS = /^\/api\/visits\/([^/]+)\/ws$/;
  *   GET /api/visits/:code/ws?token=JWT          WebSocket into that Visit's room
  *   /api/heroes...?token=JWT                    the account's Heroes and saves (heroes())
  *   GET /api/collections/:player/:hero?token=JWT a Hero's collection (collection.ts)
+ *   GET /api/registry?token=JWT                 the treasure-map registry (registry.ts)
  *   /api/shadow/...?ticket=T                    the shadow host's: a session's saves (shadow())
  *   GET /toolchain/:version/:path               the toolchain bundle, from R2 (toolchain.ts)
  * Everything else is the website (static assets, see wrangler.jsonc).
@@ -49,6 +53,10 @@ export default {
       const player = await playerId(url, env);
       return player ? serveCollection(c, player, env) : new Response("sign in first", { status: 401 });
     }
+    if (url.pathname === REGISTRY_PATH && req.method === "GET")
+      return (await playerId(url, env))
+        ? serveRegistry(url, env)
+        : new Response("sign in first", { status: 401 });
     if (url.pathname.startsWith(`${SHADOW_PATH}/`)) return shadow(req, url, env);
     const v = url.pathname.match(VISIT_WS);
     if (v) {

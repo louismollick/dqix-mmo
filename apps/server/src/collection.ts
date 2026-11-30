@@ -30,9 +30,12 @@ export function page(save: Uint8Array | null): HeroCollection | null {
 /**
  * Adds the `collection` column to an older table, and makes the summary of
  * every save stored before it or by an older decoder. A handful of rows
- * (MAX_HEROES), so it runs whenever the Account starts.
+ * (MAX_HEROES), so it runs whenever the Account starts. Returns the Heroes
+ * it redid (their saves are new to a new decoder: the Account reports them
+ * to the treasure-map registry).
  */
-export function refresh(sql: SqlStorage): void {
+export function refresh(sql: SqlStorage): string[] {
+  const redone: string[] = [];
   if (!sql.exec("SELECT * FROM heroes LIMIT 0").columnNames.includes("collection"))
     sql.exec("ALTER TABLE heroes ADD COLUMN collection TEXT");
   const rows = sql
@@ -44,7 +47,9 @@ export function refresh(sql: SqlStorage): void {
     if (r.collection && (JSON.parse(r.collection) as { v?: number }).v === COLLECTION_VERSION) continue;
     const save = sql.exec<{ save: ArrayBuffer }>("SELECT save FROM heroes WHERE id = ?", r.id).one().save;
     sql.exec("UPDATE heroes SET collection = ? WHERE id = ?", summaryJson(new Uint8Array(save)), r.id);
+    redone.push(r.id);
   }
+  return redone;
 }
 
 export const COLLECTION_ROUTE = /^\/api\/collections\/(me|[0-9a-f]{16})\/([0-9a-f-]{36})$/;

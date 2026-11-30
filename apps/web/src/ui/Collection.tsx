@@ -7,19 +7,21 @@ import {
   titleName,
 } from "@dqix-mmo/protocol/collection";
 import type { HeroCollection } from "@dqix-mmo/protocol/heroes";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { vocationName } from "../game/vocations";
 import { fetchCollection } from "../net/collection";
 import type { Token } from "../net/heroes";
+import { RegistryPage } from "./Registry";
 
 const pct = (have: number, total: number) => `${Math.floor((100 * have) / total)}%`;
 
 /**
  * A Hero's collection, read from their save on the server: each list's
  * completion, the titles (earned bright, the rest dim with what earns
- * them) and every treasure map they hold, best first. `player` is "me" for
- * one of ours, else the PlayerId from their Hero card. Closes on Escape;
- * the keyboard is the page's while it is open.
+ * them) and every treasure map they hold, best first, with the way to the
+ * treasure-map registry (Registry.tsx). `player` is "me" for one of ours,
+ * else the PlayerId from their Hero card. Escape closes the registry, then
+ * the page; the keyboard is the page's while it is open.
  */
 export function CollectionPage({
   token,
@@ -34,17 +36,23 @@ export function CollectionPage({
 }) {
   const [page, setPage] = useState<HeroCollection | null | undefined>(undefined);
   const [error, setError] = useState<string | null>(null);
+  const [registry, setRegistry] = useState(false);
+  const inRegistry = useRef(false);
+  inRegistry.current = registry;
   useEffect(() => {
     fetchCollection(token, player, hero).then(setPage, (e: unknown) => setError(String(e)));
     // Keys are the page's while it is open, not the game's under it (game/input.ts listens after this).
     const key = (e: KeyboardEvent) => {
       e.stopImmediatePropagation();
-      if (e.key === "Escape") onClose();
+      if (e.key !== "Escape") return;
+      if (inRegistry.current) setRegistry(false);
+      else onClose();
     };
     addEventListener("keydown", key, { capture: true });
     return () => removeEventListener("keydown", key, { capture: true });
   }, [player, hero]);
 
+  if (registry) return <RegistryPage token={token} onClose={() => setRegistry(false)} />;
   return (
     <div className="collection">
       <div className="row head">
@@ -66,12 +74,12 @@ export function CollectionPage({
         </button>
       </div>
       {error && <p className="error">{error}</p>}
-      {page && <Body c={page.collection} />}
+      {page && <Body c={page.collection} onRegistry={() => setRegistry(true)} />}
     </div>
   );
 }
 
-function Body({ c }: { c: Collection }) {
+function Body({ c, onRegistry }: { c: Collection; onRegistry: () => void }) {
   const maps = [...c.maps].sort(byBest);
   const cleared = maps.filter((m) => m.state === "cleared").length;
   return (
@@ -122,6 +130,9 @@ function Body({ c }: { c: Collection }) {
       <h2>
         Treasure maps{" "}
         <span className="dim">{maps.length ? `${maps.length}, ${cleared} cleared` : "none"}</span>
+        <button type="button" className="link registry-link" onClick={onRegistry}>
+          Registry
+        </button>
       </h2>
       {maps.length > 0 && (
         <table className="maps">

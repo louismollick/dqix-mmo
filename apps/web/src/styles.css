@@ -5,6 +5,7 @@
   --dim: #888;
   --line: #333;
   --accent: #6cf;
+  --legendary: #fc4;
   --bad: #f66;
   --mate: #7d7;
   --whisper: #e8e;
@@ -408,5 +409,59 @@ label.button:hover {
 @media (max-width: 520px) {
   .collection .by {
     display: none;
+  }
+}
+
+/* The treasure-map registry (Registry.tsx), in a collection page's place. Tier colours: name and filter alike. */
+.collection .registry-link {
+  float: right;
+  font-weight: normal;
+  color: var(--accent);
+}
+.registry .filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 12px;
+  align-items: center;
+  margin: 0 0 8px;
+}
+.registry .tiers {
+  display: flex;
+  gap: 10px;
+  flex: 1 1 100%;
+}
+.registry .tiers .link {
+  color: var(--dim);
+}
+.registry .tiers .link.on {
+  text-decoration: underline;
+}
+.registry input[type="search"] {
+  flex: 1 1 160px;
+  min-width: 0;
+}
+.registry input.lv {
+  width: 5em;
+}
+.registry .tiers .legendary.on,
+.registry .legendary {
+  color: var(--legendary);
+}
+.registry .tiers .rare.on,
+.registry .rare {
+  color: var(--accent);
+}
+.registry .tiers .link.on:not(.legendary):not(.rare) {
+  color: var(--fg);
+}
+.registry .common {
+  color: var(--dim);
+}
+@media (max-width: 520px) {
+  .registry .tier {
+    display: none;
+  }
+  .registry .who {
+    white-space: normal;
   }
 }

@@ -4,6 +4,7 @@ import { type HeroCollection, type HeroRow, MAX_HEROES, type SaveSource } from "
 import { type HeroSummary, resumeSlot, SAVE_SIZE, summarize } from "@dqix-mmo/protocol/save";
 import { page, refresh, summaryJson } from "./collection";
 import { type Env, shadowOn } from "./env";
+import { report } from "./registry";
 
 /** How old the kept backup may get before the next save replaces it (ms). */
 const BACKUP_EVERY_MS = 60 * 60 * 1000;
@@ -37,6 +38,8 @@ const HOLD_MS = 3 * 60 * 1000;
  */
 export class Account extends DurableObject<Env> {
   private readonly sql = this.ctx.storage.sql;
+  /** The registry's reports, one after another: a Hero's saves reach it in the order they were stored. */
+  private reported: Promise<void> = Promise.resolve();
 
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
@@ -46,7 +49,7 @@ export class Account extends DurableObject<Env> {
     this.sql.exec(
       "CREATE TABLE IF NOT EXISTS holds (id TEXT PRIMARY KEY, lease TEXT NOT NULL, until INTEGER NOT NULL)",
     );
-    refresh(this.sql); // the `collection` column (collection.ts)
+    const redone = refresh(this.sql); // the `collection` column (collection.ts)
     const columns = new Set(
       this.sql
         .exec<{ name: string }>("PRAGMA table_info(heroes)")
@@ -63,6 +66,11 @@ export class Account extends DurableObject<Env> {
     // HeroRow.verified: 1 while every save the Hero had came from the shadow (heroes made before it: 0).
     if (!columns.has("verified"))
       this.sql.exec("ALTER TABLE heroes ADD COLUMN verified INTEGER NOT NULL DEFAULT 0");
+    // Saves stored before the registry (or its decoder) knew them: reported once.
+    for (const id of redone) {
+      const save = this.read(id);
+      if (save) this.report(id, new Uint8Array(save));
+    }
   }
 
   list(): HeroRow[] {
@@ -111,6 +119,7 @@ export class Account extends DurableObject<Env> {
       row.source,
       row.verified ? 1 : 0,
     );
+    if (save) this.report(row.id, save);
     return row;
   }
 
@@ -211,7 +220,24 @@ export class Account extends DurableObject<Env> {
       source === "shadow" ? 1 : 0,
       id,
     );
+    this.report(id, save);
     return "ok";
+  }
+
+  /** Tells the treasure-map registry (registry.ts) what the save just stored holds; stored whether or not it hears. */
+  private report(id: string, save: Uint8Array): void {
+    const player = this.ctx.id.name; // (the PlayerId: index.ts names each Account by it)
+    if (!player) {
+      console.warn("registry: an Account without its name");
+      return;
+    }
+    const { verified } = this.sql
+      .exec<{ verified: number }>("SELECT verified FROM heroes WHERE id = ?", id)
+      .one();
+    this.reported = this.reported
+      .then(() => report(this.env, { player, hero: id, verified: verified === 1 }, save))
+      .catch((e: unknown) => console.error("registry: report", e));
+    this.ctx.waitUntil(this.reported);
   }
 
   /** The Hero's collection page (collection.ts), null without such a Hero or a save. */

@@ -200,10 +200,13 @@ static int known(const uint8_t* card) {
 /* A shared map the game could have made (TreasureMapMetadata's
  * InitialiseAsNonLegacyMap and InitialiseAsLegacyBossMap, dqix-decomp): a
  * regular map (type 1) of quality 2-248, or a legacy boss's (type 2), boss
- * 1-13 at level 1-99; at a location 1-150. */
+ * 1-13 at level 1-99; at a location 1-150. Only a cleared map is shared, so
+ * it carries who found and who cleared it: a nameless one would pass for a
+ * grotto boss's fresh drop (the server's treasure-map registry credits
+ * those, apps/server/src/registry.ts). */
 static int map_ok(const uint8_t* m) {
     int type = m[0] >> 3 & 3, location = m[21], quality = m[23], level = m[24];
-    if (location < 1 || location > 150) return 0;
+    if (location < 1 || location > 150 || !m[1] || !m[11]) return 0;
     if (type == 1) return quality >= 2 && quality <= 248;
     return type == 2 && quality >= 1 && quality <= 13 && level >= 1 && level <= 99;
 }

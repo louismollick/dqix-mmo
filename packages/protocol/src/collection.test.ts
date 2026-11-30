@@ -35,9 +35,9 @@ function map(o: { state: number; kind: number; location: number; q: number; leve
 
 test("a regular map's name and level are the game's: the story's first map is the Granite Tunnel of Woe, Lv 1", () => {
   // Quality 2, seed 50: the map Stornway's soldier hands out.
-  expect(rollGrotto(50, 2)).toEqual({ name: "Granite Tunnel of Woe", level: 1 });
+  expect(rollGrotto(50, 2)).toEqual({ name: "Granite Tunnel of Woe", level: 1, boss: 1 });
   // From the demo save's list (DQIX/editor and Grotto-Searcher roll the same).
-  expect(rollGrotto(13830, 187)).toEqual({ name: "Bronze Nest of Doom", level: 88 });
+  expect(rollGrotto(13830, 187)).toMatchObject({ name: "Bronze Nest of Doom", level: 88 });
 });
 
 test("map entries: regular, legacy, and ones the game couldn't have made", () => {
@@ -49,6 +49,7 @@ test("map entries: regular, legacy, and ones the game couldn't have made", () =>
     location: 5,
     quality: 2,
     seed: 50,
+    boss: 1,
     discoveredBy: "Ann",
     clearedBy: null,
   });

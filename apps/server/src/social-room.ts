@@ -68,6 +68,11 @@ export class SocialRoom extends DurableObject<Env> {
     return new Response(null, { status: 101, webSocket: client });
   }
 
+  /** A line to everyone online, as a notice (the treasure-map registry's announcements, registry.ts). */
+  announce(text: string): void {
+    for (const p of this.players.values()) notice(p, text);
+  }
+
   private receive(me: Player, raw: string | ArrayBuffer) {
     if (this.players.get(me.id) !== me) return;
     if (!me.limit.take(Date.now())) return me.ws.close(CLOSE_FLOOD, "too many messages");

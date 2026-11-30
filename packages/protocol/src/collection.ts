@@ -33,7 +33,7 @@ import { z } from "zod";
 import { resumeSlot } from "./save";
 
 /** Bump when readCollection changes: the server reruns it on the saves it holds. */
-export const COLLECTION_VERSION = 1;
+export const COLLECTION_VERSION = 2;
 
 /** How many of a list the Hero has. */
 export interface Tally {
@@ -53,6 +53,8 @@ export interface TreasureMap {
   /** A regular map's quality (2-248) and seed: they make the grotto. Null on a legacy map. */
   quality: number | null;
   seed: number | null;
+  /** The boss, by the game's numbers: a grotto's 1-12 (rollGrotto), a legacy map's 1-13. */
+  boss: number;
   discoveredBy: string | null;
   clearedBy: string | null;
 }
@@ -238,12 +240,7 @@ export function readCollection(save: Uint8Array): Collection | null {
 
   const records = v.getUint32(o + RECORDS + 0x0c, true);
   const tally = (k: Category, have: number): Tally => ({ have: Math.min(have, TOTALS[k]), total: TOTALS[k] });
-  const maps: TreasureMap[] = [];
-  const held = Math.min(save[o + MAP_COUNT] ?? 0, MAP_MAX);
-  for (let i = 0; i < held; i++) {
-    const m = readMap(save.subarray(o + MAPS + MAP_SIZE * i, o + MAPS + MAP_SIZE * (i + 1)));
-    if (m) maps.push(m);
-  }
+  const maps = mapRecords(save).flatMap((r) => readMap(r) ?? []);
 
   const c: Omit<Collection, "titles"> = {
     v: COLLECTION_VERSION,
@@ -308,6 +305,16 @@ export function summarizeCollection(c: Collection): CollectionSummary {
 export const byBest = (a: TreasureMap, b: TreasureMap) =>
   b.level - a.level || (a.kind === b.kind ? 0 : a.kind === "legacy" ? -1 : 1);
 
+/** The raw 28-byte entries of the map list in the slot the title resumes (none without one). */
+export function mapRecords(save: Uint8Array): Uint8Array[] {
+  const o = resumeSlot(save);
+  if (o === null) return [];
+  const held = Math.min(save[o + MAP_COUNT] ?? 0, MAP_MAX);
+  return Array.from({ length: held }, (_, i) =>
+    save.subarray(o + MAPS + MAP_SIZE * i, o + MAPS + MAP_SIZE * (i + 1)),
+  );
+}
+
 const STATES = { 1: "undiscovered", 2: "discovered", 4: "cleared" } as const;
 
 /** One 28-byte map entry, or null for one the game couldn't have made. */
@@ -320,8 +327,8 @@ export function readMap(m: Uint8Array): TreasureMap | null {
   if (!state || location < 1 || location > 150) return null;
   const names = { discoveredBy: gameText(m.subarray(1, 11)), clearedBy: gameText(m.subarray(11, 21)) };
   if (kind === 1 && quality >= 2 && quality <= 248) {
-    const { name, level } = rollGrotto(seed, quality);
-    return { kind: "regular", state, name, level, location, quality, seed, ...names };
+    const { name, level, boss } = rollGrotto(seed, quality);
+    return { kind: "regular", state, name, level, location, quality, seed, boss, ...names };
   }
   const boss = LEGACY_BOSSES[quality - 1];
   const level = m[24] ?? 0;
@@ -334,6 +341,7 @@ export function readMap(m: Uint8Array): TreasureMap | null {
       location,
       quality: null,
       seed: null,
+      boss: quality,
       ...names,
     };
   return null;
@@ -443,11 +451,11 @@ const LEGACY_BOSSES =
   );
 
 /**
- * A regular map's name and level, as the game rolls them from its seed and
- * quality: its rand() (the C library's LCG) seeded with the map's seed,
- * then one draw per step in Populate's order.
+ * A regular map's name, level and boss (1-12), as the game rolls them from
+ * its seed and quality: its rand() (the C library's LCG) seeded with the
+ * map's seed, then one draw per step in Populate's order.
  */
-export function rollGrotto(seed: number, quality: number): { name: string; level: number } {
+export function rollGrotto(seed: number, quality: number): { name: string; level: number; boss: number } {
   let x = seed >>> 0;
   const rand = () => {
     x = (Math.imul(x, 1103515245) + 12345) >>> 0;
@@ -481,5 +489,5 @@ export function rollGrotto(seed: number, quality: number): { name: string; level
   const locale = roll(LOCALES_BY_FLOORS, floors);
   const level = Math.min(99, Math.max(1, (rand() % 11) - 5 + (floors + rank + boss - 4) * 3));
   const place = LOCALES[locale - 1]?.[environ - 1];
-  return { name: `${PREFIXES[prefix - 1]} ${place} of ${SUFFIXES[suffix - 1]}`, level };
+  return { name: `${PREFIXES[prefix - 1]} ${place} of ${SUFFIXES[suffix - 1]}`, level, boss };
 }
