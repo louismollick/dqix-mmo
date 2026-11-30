@@ -162,8 +162,15 @@ test("the first verified Hero to discover a map is credited; canvassed copies, n
   ]);
 
   // Cat (verified) holds a map found by "Cat" that she never held nameless: one canvassed to her
-  // from a namesake (her own imported save, say). Listed, not credited.
-  await verified("cat", save("Cat", [{ ...LV78, state: 2, by: "Cat" }]));
+  // from a namesake (her own imported save, say). Listed, not credited, even beside a nameless
+  // copy in the same save (only an earlier save's nameless copy counts).
+  await verified(
+    "cat",
+    save("Cat", [
+      { ...LV78, state: 1, by: "" },
+      { ...LV78, state: 2, by: "Cat" },
+    ]),
+  );
   all = await registry("", (e) => !!find(e, "g200-0"));
   expect(find(all, "g200-0")).toMatchObject({ foundBy: "Cat", discoverer: null });
 

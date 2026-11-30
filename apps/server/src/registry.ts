@@ -71,7 +71,7 @@ export class Registry extends DurableObject<Env> {
         m.discoveredBy,
         now,
       );
-      if (s.fresh) this.sql.exec("INSERT OR IGNORE INTO fresh (key, hero) VALUES (?, ?)", s.key, h.hero);
+      // (held nameless in an earlier save: this one's nameless copy counts from the next)
       const found =
         s.discovers &&
         this.sql.exec(
@@ -85,6 +85,7 @@ export class Registry extends DurableObject<Env> {
           s.key,
           h.hero,
         ).rowsWritten > 0;
+      if (s.fresh) this.sql.exec("INSERT OR IGNORE INTO fresh (key, hero) VALUES (?, ?)", s.key, h.hero);
       const firstClear =
         s.clears &&
         h.verified &&

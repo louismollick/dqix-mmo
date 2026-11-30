@@ -109,6 +109,7 @@ export function sightings(holder: Pick<Holder, "name" | "verified">, maps: Treas
       had
         ? {
             ...had,
+            map: had.map.discoveredBy ? had.map : map, // (the copy with its finder's name)
             fresh: had.fresh || s.fresh,
             discovers: had.discovers || s.discovers,
             clears: had.clears || s.clears,

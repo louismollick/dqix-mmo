@@ -49,7 +49,7 @@ export class Account extends DurableObject<Env> {
     this.sql.exec(
       "CREATE TABLE IF NOT EXISTS holds (id TEXT PRIMARY KEY, lease TEXT NOT NULL, until INTEGER NOT NULL)",
     );
-    refresh(this.sql); // the `collection` column (collection.ts)
+    const redone = refresh(this.sql); // the `collection` column (collection.ts)
     const columns = new Set(
       this.sql
         .exec<{ name: string }>("PRAGMA table_info(heroes)")
@@ -66,6 +66,11 @@ export class Account extends DurableObject<Env> {
     // HeroRow.verified: 1 while every save the Hero had came from the shadow (heroes made before it: 0).
     if (!columns.has("verified"))
       this.sql.exec("ALTER TABLE heroes ADD COLUMN verified INTEGER NOT NULL DEFAULT 0");
+    // Saves stored before the registry (or its decoder) knew them: reported once.
+    for (const id of redone) {
+      const save = this.read(id);
+      if (save) this.report(id, new Uint8Array(save));
+    }
   }
 
   list(): HeroRow[] {
