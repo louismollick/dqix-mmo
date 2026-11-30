@@ -1,6 +1,6 @@
 import { describe, expect, test } from "vitest";
 import { BotPhase, type BotStatus, startingText } from "./bot";
-import { crc32, forVisit, QUESTERS_REST_1F, savedMap, sealed, withParty } from "./save";
+import { crc32, eachSlot, forVisit, QUESTERS_REST_1F, savedMap, sealed, withParty } from "./save";
 
 const bot = (phase: BotPhase): BotStatus => ({ phase, party: 1, tries: 0, frame: 0 });
 
@@ -61,6 +61,23 @@ describe("forVisit and withParty", () => {
     const back = withParty(forVisit(before), before);
     expect([...back.subarray(7573, 7578)]).toEqual([0, 3, 2, 1, 4]);
     expect(savedMap(back, 0)).toBe(QUESTERS_REST_1F);
+    expect(sealed(back, 0)).toBe(true);
+  });
+
+  test("brings back the companions the game zeroed, and keeps what the Hero earned", () => {
+    const before = fakeSave();
+    const record = (s: Uint8Array, n: number) => s.subarray(136 + 572 * n, 136 + 572 * (n + 1));
+    // The save the Visit wrote: only the Hero (character 0) known, its record changed, the others zeroed.
+    const after = eachSlot(forVisit(before), (out) => {
+      record(out, 0).fill(7);
+      for (const n of [1, 2, 3]) record(out, n).fill(0);
+      out.fill(0, 7578 + 18, 7578 + 18 * 4); // the companions' places held nothing
+    });
+    const back = withParty(after, before);
+    expect([...record(back, 0)]).toEqual(new Array(572).fill(7));
+    for (const n of [1, 2, 3]) expect(record(back, n)).toEqual(record(before, n));
+    expect(back.subarray(7578, 7578 + 18)).toEqual(after.subarray(7578, 7578 + 18)); // the Hero's own
+    expect(back.subarray(7578 + 18, 7578 + 18 * 4)).toEqual(before.subarray(7578 + 18, 7578 + 18 * 4));
     expect(sealed(back, 0)).toBe(true);
   });
 

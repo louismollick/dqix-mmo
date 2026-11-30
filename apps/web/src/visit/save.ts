@@ -9,21 +9,28 @@
  *     the map is all it takes.
  *   - the Hero alone in the party: Pavo opens no Rapportal for a Host whose
  *     party has no room ("You have a sufficiency of companions already").
- *     The companions wait at Patty's; the saves the player keeps get their
- *     party back (withParty).
+ *     The game then only knows the Hero: the save it writes on the Visit
+ *     has the companions' character records zeroed. The saves the player
+ *     keeps get them back from the save before the Visit (withParty).
  *
  * Every PC patches every save the same way before booting it, so the
  * consoles stay in lockstep.
  *
  * Layout: two 0x8000-byte slots, each sealed by three CRC-32s (header at
  * +16 over +20..+36, +36 over +40..+132, +132 over +136..+28644); in each,
- * the party order (4 character numbers) at +7573, the party size at +7577,
- * the map id (u16) at +11476.
+ * the character records (572 bytes each, by character number) at +136, the
+ * party order (4 character numbers) at +7573, the party size at +7577, each
+ * party place's held items (18 bytes) at +7578, the map id (u16) at +11476.
  */
 const SLOT = 0x8000;
 const MAP = 11476;
+const CHARACTERS = 136;
+const CHARACTER = 572;
+const CHARACTER_COUNT = 13;
 const PARTY = 7573; // order (4 bytes), then the size
-const PARTY_BYTES = 5;
+const PARTY_SIZE = PARTY + 4;
+const HELD = 7578;
+const HELD_BYTES = 18;
 /** The Quester's Rest 1F (R01M01). */
 export const QUESTERS_REST_1F = 50101;
 const SEALS: readonly [at: number, from: number, to: number][] = [
@@ -36,18 +43,33 @@ const SEALS: readonly [at: number, from: number, to: number][] = [
 export function forVisit(save: Uint8Array): Uint8Array<ArrayBuffer> {
   return eachSlot(save, (out, o) => {
     new DataView(out.buffer).setUint16(o + MAP, QUESTERS_REST_1F, true);
-    out[o + PARTY + 4] = 1;
+    out[o + PARTY_SIZE] = 1;
   });
 }
 
 /**
  * A save the Visit wrote, with the party of the player's own save before
- * the Visit (`before`) put back: what the player keeps.
+ * the Visit (`before`) put back: what the player keeps. Those who were on
+ * the Visit keep what they earned there; the companions who stayed behind
+ * come back from `before` (their records, which the game zeroed, and what
+ * they held).
  */
 export function withParty(save: Uint8Array, before: Uint8Array): Uint8Array<ArrayBuffer> {
   return eachSlot(save, (out, o) => {
-    if (o + SLOT <= before.length && sealed(before, o))
-      out.set(before.subarray(o + PARTY, o + PARTY + PARTY_BYTES), o + PARTY);
+    if (o + SLOT > before.length || !sealed(before, o)) return;
+    const went = out[o + PARTY_SIZE] ?? 0;
+    const size = before[o + PARTY_SIZE] ?? 0;
+    for (let i = went; i < size && i < 4; i++) {
+      const n = before[o + PARTY + i] ?? 0;
+      if (n >= CHARACTER_COUNT) continue;
+      const at = o + CHARACTERS + CHARACTER * n;
+      out.set(before.subarray(at, at + CHARACTER), at);
+      out.set(
+        before.subarray(o + HELD + HELD_BYTES * i, o + HELD + HELD_BYTES * (i + 1)),
+        o + HELD + HELD_BYTES * i,
+      );
+    }
+    out.set(before.subarray(o + PARTY, o + PARTY_SIZE + 1), o + PARTY);
   });
 }
 
