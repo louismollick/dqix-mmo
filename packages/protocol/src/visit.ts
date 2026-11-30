@@ -130,8 +130,6 @@ export const VisitClientMessage = z.discriminatedUnion("t", [
   z.object({ t: z.literal("ready") }),
   /** This player's game is home and its save stored, or (in the lobby) they back out: their page closes now, which is no loss. */
   z.object({ t: z.literal("bye") }),
-  /** With a shadow: this player's game is home, its page waits for the server's copy to store it (it sends no more buttons). */
-  z.object({ t: z.literal("home") }),
   /** The save console k keeps (a gone player's, played home by the others), base64. */
   z.object({
     t: z.literal("save"),

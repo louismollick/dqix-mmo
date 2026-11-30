@@ -175,11 +175,6 @@ export class VisitRoomClient {
     });
   }
 
-  /** With a shadow: this player's game is home, and this page now waits for the server's copy (sending nothing). */
-  sendHome() {
-    this.send({ t: "home" });
-  }
-
   /** This player's game is home and its save stored: closing now is no loss. */
   bye() {
     this.send({ t: "bye" });

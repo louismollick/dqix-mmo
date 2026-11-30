@@ -164,6 +164,7 @@ export class VisitShadow {
       const k = Number(home[1]);
       if (k < this.n && !this.home.has(k)) {
         this.home.add(k);
+        this.send({ t: "home", k });
         this.storing.push(this.store(k));
       }
     }

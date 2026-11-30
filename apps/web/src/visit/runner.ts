@@ -437,7 +437,11 @@ export class VisitRunner {
         if (from < 0 || air.inputCount(from) <= n) break;
         const w = air.readInputs(from, n, n + 1)[0] ?? 0;
         const word =
-          w !== INPUT_END && w & LEAVE_BIT ? w : k === 0 && n < this.hostBackAt() ? GONE_STAY : GONE;
+          w !== INPUT_END && w & LEAVE_BIT
+            ? LEAVE_BIT | (w & LEAVE_FRAME)
+            : k === 0 && n < this.hostBackAt()
+              ? GONE_STAY
+              : GONE;
         if (air.writeInputs(k, n, [word]) < 1) break; // ring full: the console uses them up first
         const q = this.fills.get(k);
         if (q && q.first + q.v.length === n) q.v.push(word);

@@ -2,6 +2,7 @@ import { afterAll, beforeAll, expect, test } from "bun:test";
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { dqvcWeek } from "@dqix-mmo/protocol/dqvc";
 import { SAVE_SIZE, SLOT, seal } from "@dqix-mmo/protocol/save";
 import type { ShadowVisitOut, ShadowVisitStart } from "@dqix-mmo/protocol/shadow";
 import { visitBoot, visitKept } from "@dqix-mmo/protocol/visit-save";
@@ -51,6 +52,7 @@ const start = (tickets = ["ta", "tb"]): ShadowVisitStart => ({
   rtc: Math.round(Date.now() / 1000),
   utcOffset: 0,
   wideSide: 43,
+  dqvcWeek: dqvcWeek(),
   players: [
     { ticket: tickets[0] ?? "", save: b64(save(5)), engine: "test-engine" },
     { ticket: tickets[1] ?? "", save: b64(save(6)), engine: "test-engine" },
@@ -125,6 +127,7 @@ test("a Visit: every console from its save, the room's buttons to the engine, fi
   // every console's fingerprint at 120, once both came
   expect(got).toContainEqual({ t: "fp", f: 120, h: ["0000000000000001", "0000000000000002"] });
   // console 1 home: what its player keeps, with its ticket
+  expect(got).toContainEqual({ t: "home", k: 1 }); // (the room stops looking for its page's buttons)
   expect(got).toContainEqual({ t: "saved", k: 1 });
   expect(stored).toHaveLength(1);
   expect(stored[0]?.ticket).toBe("tb");

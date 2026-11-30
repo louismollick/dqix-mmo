@@ -39,7 +39,7 @@ interface Member {
   lastInput: number;
   /** Past its loading screen: every bot done (the "ready" message). */
   ready: boolean;
-  /** With a shadow: its game is home, its page waits for the server's copy to store it (no more buttons). */
+  /** With a shadow: its console is home in the server's copy, its page waits for the save (no more buttons). */
   home: boolean;
   limit: RateLimit;
 }
@@ -214,11 +214,14 @@ export class VisitRoom extends DurableObject<Env> {
       case "rtt":
         me.rtt = msg.ms;
         return this.started ? undefined : this.sendLobby();
-      case "start":
+      case "start": {
+        const epoch = this.epoch;
         return void this.start(me, msg).catch((e: unknown) => {
           console.error("visit: start", e);
-          if (this.started) this.end("The Visit couldn't start: try again in a while.");
+          if (this.started && this.epoch === epoch)
+            this.end("The Visit couldn't start: try again in a while.");
         });
+      }
       case "in":
         if (me.k === null) return;
         if (msg.f !== me.next) return this.end(`${me.name}'s game sent its buttons out of order.`);
@@ -236,9 +239,6 @@ export class VisitRoom extends DurableObject<Env> {
       case "ready":
         me.ready = true;
         this.ready ||= this.started && this.joined().every((m) => m.ready);
-        return;
-      case "home":
-        me.home = true;
         return;
       case "bye":
         // home and stored: closing now is no loss, not a PC gone (in the lobby: a Guest backing out frees their place)
@@ -397,6 +397,7 @@ export class VisitRoom extends DurableObject<Env> {
       }
       if (m.t === "fp") this.compare(m.f, null, m.h);
       else if (m.t === "saved") this.saved(m.k, m.error);
+      else if (m.t === "home") this.home(m.k);
       else if (m.t === "error") this.end(`The server's copy of the Visit stopped: ${m.message}.`);
     });
     ws.addEventListener("close", () => {
@@ -422,6 +423,12 @@ export class VisitRoom extends DurableObject<Env> {
     const from = Math.max(f, next);
     this.toShadow({ t: "in", k, f: from, v: v.slice(from - f) });
     this.filled.set(k, f + v.length);
+  }
+
+  /** Console k is home in the server's copy: its page sends no more buttons while it waits for the save. */
+  private home(k: number) {
+    const m = this.members.find((m) => m.k === k);
+    if (m) m.home = true;
   }
 
   /** The server's copy stored console k's player's save (they're home), or couldn't: their page, or their hold. */

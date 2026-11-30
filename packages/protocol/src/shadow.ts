@@ -190,6 +190,8 @@ export type ShadowVisitIn = z.infer<typeof ShadowVisitIn>;
 export type ShadowVisitOut =
   /** Every console's fingerprint at frame f, in console order, as the server's copy computed them. */
   | { t: "fp"; f: number; h: string[] }
+  /** Console k is home: its save is being stored (its page sends nothing more meanwhile). */
+  | { t: "home"; k: number }
   /** Console k's player's save is stored (they are home), or why it couldn't be. */
   | { t: "saved"; k: number; error?: string }
   /** The server's copy can't run this Visit (busy, another engine...), or stopped. */
