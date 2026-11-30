@@ -17,7 +17,7 @@
  *     ever live inside their hidden consoles.
  *   - Unless the player plays it themselves (dev: `bot: false`), the Visit
  *     bot (engine/runtime/visit_bot.c) starts the Visit in every console,
- *     from saves moved to the Quester's Rest, the Hero alone (save.ts). It needs no network,
+ *     from saves moved to the Quester's Rest, the Hero alone (protocol visit-save.ts). It needs no network,
  *     so everything runs as fast as this PC goes until every console's bot
  *     is done (onBots), then at the DS's pace.
  *   - Asking to end (askEnd()): the bot only knows the way home from the
@@ -39,7 +39,7 @@
  *     page then tells a player who isn't home that their Visit wasn't saved).
  */
 
-import { isGrotto, meetable, promote, quickSpot, sameStory, synthesize } from "@dqix-mmo/protocol/save";
+import { visitBoot, visitHostEnv, visitKept } from "@dqix-mmo/protocol/visit-save";
 import { type DisplayMode, displayEnv } from "../display";
 import type { GameBuild } from "../game/build";
 import type { HudSource } from "../game/hud";
@@ -60,14 +60,6 @@ import {
 import { CONTROL, type ConsoleOut, type ConsoleStart, RAM_BYTES, SCREEN_BYTES } from "./console";
 import { HUD_MIRROR_BYTES, readHudMirror } from "./hud-mirror";
 import { fromBase64, type VisitRoomClient, type VisitStart } from "./room";
-import { forVisit, partySize, withParty } from "./save";
-
-/**
- * The save console k boots on a Visit of n: from the quick save made before
- * it (promote), in the Quester's Rest, the Host with the companions the
- * Guests leave room for, a Guest alone (forVisit).
- */
-const visitSave = (raw: Uint8Array, k: number, n: number) => forVisit(promote(raw), k === 0 ? 5 - n : 1);
 
 /** The DS's refresh rate. */
 export const DS_FPS = 59.8261;
@@ -76,6 +68,8 @@ const BATCH = 600; // frames of buttons per message at most (VISIT_LIMITS.inputB
 // At most one message of buttons per this many ms (the room allows 150 a second).
 // At 60 fps that is every frame; uncapped, several frames go together.
 const SEND_EVERY_MS = 8;
+/** A gone player's console's words go to the room (for the server's copy) this often, batched (ms). */
+const FILL_EVERY_MS = 100;
 /** After every console is home, how long this PC keeps running before closing. */
 const ENDED_GRACE_MS = 3000;
 /**
@@ -180,6 +174,9 @@ export class VisitRunner {
   /** The latest save of each other console here (kept()): a gone player's is sent once its console is home. */
   private readonly homeSaves = new Map<number, Uint8Array<ArrayBuffer>>();
   private readonly sentSaves = new Set<number>();
+  /** Gone consoles' words filled here, not sent to the room yet (sendFills). */
+  private readonly fills = new Map<number, { first: number; v: number[] }>();
+  private fillTimer: ReturnType<typeof setTimeout> | null = null;
   /** Frames after the last Guest is back before a gone Host's console goes back too (far beyond any PC's lead). */
   private static readonly HOST_AFTER = 600;
   private startLimit: ReturnType<typeof setTimeout> | null = null;
@@ -204,6 +201,7 @@ export class VisitRunner {
 
   stop() {
     if (this.sendTimer) clearTimeout(this.sendTimer);
+    if (this.fillTimer) clearTimeout(this.fillTimer);
     if (this.startLimit) clearTimeout(this.startLimit);
     for (const w of this.workers) w.terminate();
     cancelAnimationFrame(this.raf);
@@ -249,7 +247,7 @@ export class VisitRunner {
       w.onmessage = ({ data }: MessageEvent<ConsoleOut>) => this.fromConsole(k, data);
       w.onerror = (e) => this.o.onError(`Console ${k + 1} stopped: ${e.message}`);
       const raw = fromBase64(start.players[k]?.save ?? "");
-      const save = this.o.bot ? visitSave(raw, k, n) : raw;
+      const save = this.o.bot ? visitBoot(raw, k, n) : raw;
       w.postMessage(
         {
           k,
@@ -267,7 +265,10 @@ export class VisitRunner {
             DQIX_RTC: String(start.rtc),
             DQIX_UTC_OFFSET: String(start.utcOffset),
             DQIX_DELAY: String(start.delay),
-            ...(this.o.bot && { DQIX_VISIT_BOT: "1", ...this.hostEnv(n) }),
+            ...(this.o.bot && {
+              DQIX_VISIT_BOT: "1",
+              ...visitHostEnv(fromBase64(start.players[0]?.save ?? ""), n, start.meet),
+            }),
             ...(own
               ? { ...displayEnv(canvas ? this.o.display : "classic"), ...this.o.env }
               : { DQIX_GL: "0", DQIX_NO3D: "1", ...test }),
@@ -338,34 +339,9 @@ export class VisitRunner {
     }
   }
 
-  /**
-   * What every console's bot knows of the Host, from its save (the same on
-   * every PC): its party size on the Visit, and its spot from before the
-   * Visit when the party can meet there (a town or a field).
-   */
-  private hostEnv(n: number): Record<string, string> {
-    const raw = fromBase64(this.o.start.players[0]?.save ?? "");
-    const spot = this.o.start.meet ?? quickSpot(raw); // a restart: where the Host stood
-    return {
-      DQIX_VISIT_HOST_PARTY: String(partySize(visitSave(raw, 0, n))),
-      ...(spot && meetable(spot.map) && { DQIX_VISIT_MEET: `${spot.map},${spot.x},${spot.y},${spot.z}` }),
-    };
-  }
-
-  /**
-   * The save this player keeps after the Visit: what the Visit's save holds,
-   * the companions who stayed behind back (withParty), as a quick save on
-   * their spot from before the Visit (synthesize). Not into a grotto, and
-   * not for a Host whose story moved on the Visit (that spot may not be there
-   * any more): those stay in the Quester's Rest.
-   */
+  /** The save console k's player keeps after the Visit (protocol visit-save.ts visitKept). */
   private kept(save: Uint8Array, k = this.o.start.you): Uint8Array<ArrayBuffer> {
-    const before = fromBase64(this.o.start.players[k]?.save ?? "");
-    const after = withParty(save, promote(before));
-    const spot = quickSpot(before);
-    const host = k === 0;
-    if (!spot || isGrotto(spot.map) || (host && !sameStory(after, promote(before)))) return after;
-    return synthesize(after, before);
+    return visitKept(save, fromBase64(this.o.start.players[k]?.save ?? ""), k);
   }
 
   /**
@@ -444,7 +420,8 @@ export class VisitRunner {
    * A gone console's buttons for frame n, the same on every PC: GONE, or the
    * end's LEAVE word when the lowest console still there at n has it. Written
    * once that console's frame n is known here, after the gone PC's own
-   * buttons (up to its last frame) are all in.
+   * buttons (up to its last frame) are all in; and sent to the room, for the
+   * server's copy of the Visit (sendFills).
    */
   private fillGone() {
     const air = this.air;
@@ -462,8 +439,20 @@ export class VisitRunner {
         const word =
           w !== INPUT_END && w & LEAVE_BIT ? w : k === 0 && n < this.hostBackAt() ? GONE_STAY : GONE;
         if (air.writeInputs(k, n, [word]) < 1) break; // ring full: the console uses them up first
+        const q = this.fills.get(k);
+        if (q && q.first + q.v.length === n) q.v.push(word);
+        else this.fills.set(k, { first: n, v: [word] });
+        this.fillTimer ??= setTimeout(() => this.sendFills(), FILL_EVERY_MS);
       }
     }
+  }
+
+  /** The words filled for gone consoles, to the room: the server's copy plays them home with the first PC's. */
+  private sendFills() {
+    this.fillTimer = null;
+    for (const [k, { first, v }] of this.fills)
+      for (let i = 0; i < v.length; i += BATCH) this.o.room.sendFill(k, first + i, v.slice(i, i + BATCH));
+    this.fills.clear();
   }
 
   /**

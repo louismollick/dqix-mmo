@@ -221,7 +221,8 @@ async function shadow(req: Request, url: URL, env: Env): Promise<Response> {
   }
   if (what === "/save" && req.method === "PUT") {
     if (tooBig(req)) return new Response("not a DQIX save", { status: 400 });
-    const r = await account.shadowWrite(t.hero, t.lease, new Uint8Array(await req.arrayBuffer()));
+    const body = new Uint8Array(await req.arrayBuffer());
+    const r = await account.shadowWrite(t.hero, t.lease, body, t.unverified ? "visit" : "shadow");
     const status = { ok: 204, taken: 409, missing: 404, "bad save": 400 }[r];
     return new Response(r === "ok" ? null : r, { status });
   }

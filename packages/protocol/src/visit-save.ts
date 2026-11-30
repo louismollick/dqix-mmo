@@ -1,5 +1,7 @@
 /**
- * A save as a Visit boots it, and back:
+ * A save as a Visit boots it, and back, the same in every player's browser
+ * (apps/web/src/visit/runner.ts) and on the shadow host (apps/shadow), which
+ * runs the same consoles from the same saves:
  *
  *   - moved to the Quester's Rest 1F, so the Visit bot (engine/runtime/
  *     visit_bot.c) always starts at Erinn's counter, a few steps from Pavo,
@@ -15,15 +17,26 @@
  *     zeroed. The saves the player
  *     keeps get them back from the save before the Visit (withParty).
  *
- * Every PC patches every save the same way before booting it, so the
+ * Every copy patches every save the same way before booting it, so the
  * consoles stay in lockstep.
  *
- * Layout (the seals and more: packages/protocol/src/save.ts): in each slot,
+ * Layout (the seals and more: save.ts): in each slot,
  * the character records (572 bytes each, by character number) at +136, the
  * party order (4 character numbers) at +7573, the party size at +7577, each
  * party place's held items (18 bytes) at +7578, the map id (u16) at +11476.
  */
-import { eachSlot, SLOT, sealed } from "@dqix-mmo/protocol/save";
+import {
+  eachSlot,
+  isGrotto,
+  meetable,
+  promote,
+  quickSpot,
+  SLOT,
+  type Spot,
+  sameStory,
+  sealed,
+  synthesize,
+} from "./save";
 
 const MAP = 11476;
 const CHARACTERS = 136;
@@ -75,4 +88,43 @@ export function withParty(save: Uint8Array, before: Uint8Array): Uint8Array<Arra
     }
     out.set(before.subarray(o + PARTY, o + PARTY_SIZE + 1), o + PARTY);
   });
+}
+
+/**
+ * The save console k boots on a Visit of n (with the Visit bot), from its
+ * player's save as the Visit started: from the quick save made before it
+ * (promote), in the Quester's Rest, the Host with the companions the Guests
+ * leave room for, a Guest alone (forVisit).
+ */
+export const visitBoot = (start: Uint8Array, k: number, n: number) =>
+  forVisit(promote(start), k === 0 ? 5 - n : 1);
+
+/**
+ * What every console's bot knows of the Host, from its save as the Visit
+ * started (the same on every copy): its party size on the Visit, and its
+ * spot from before the Visit when the party can meet there (a town or a
+ * field); `meet`: a restart's, where the Host stood. The Visit bot's
+ * environment (DQIX_VISIT_HOST_PARTY, DQIX_VISIT_MEET).
+ */
+export function visitHostEnv(host: Uint8Array, n: number, meet?: Spot): Record<string, string> {
+  const spot = meet ?? quickSpot(host);
+  return {
+    DQIX_VISIT_HOST_PARTY: String(partySize(visitBoot(host, 0, n))),
+    ...(spot && meetable(spot.map) && { DQIX_VISIT_MEET: `${spot.map},${spot.x},${spot.y},${spot.z}` }),
+  };
+}
+
+/**
+ * The save console k's player keeps after the Visit, from the save the
+ * Visit wrote at home and the one it started from: the companions who
+ * stayed behind back (withParty), as a quick save on their spot from before
+ * the Visit (synthesize). Not into a grotto, and not for a Host (k 0) whose
+ * story moved on the Visit (that spot may not be there any more): those stay
+ * in the Quester's Rest.
+ */
+export function visitKept(save: Uint8Array, start: Uint8Array, k: number): Uint8Array<ArrayBuffer> {
+  const after = withParty(save, promote(start));
+  const spot = quickSpot(start);
+  if (!spot || isGrotto(spot.map) || (k === 0 && !sameStory(after, promote(start)))) return after;
+  return synthesize(after, start);
 }

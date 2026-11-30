@@ -24,7 +24,7 @@ export function mapIn(read: Pick<Ram, "u16">): MapId | null {
  * GAMESTATE + 0x3AC; a character's object has its character record at +0x150
  * (its name at +0x3C) and its place at +0x44 (x) and +0x4C (z). In a Visit
  * the other players are such characters (each player brings the Hero alone,
- * visit/save.ts); outside one the party's followers would be too.
+ * protocol visit-save.ts); outside one the party's followers would be too.
  */
 export function heroesIn(read: Ram): {
   hero: { x: number; z: number } | null;

@@ -31,6 +31,16 @@
  *      room stores the first for that player's Hero (the Hero and lease it
  *      joined with), unless they opened it elsewhere.
  *
+ * With a shadow on the server (docs/adr/0006-server-shadow.md) the room
+ * starts each console from its Hero's save as the server has it, and the
+ * server's own copy of the Visit runs every console from the buttons the
+ * room relays (a gone console's: as the PCs still there fill them, "fill").
+ * It stores each player's save once they are home ("saved" tells their
+ * page), and the room compares every PC's fingerprints with its own: a PC
+ * whose own console differs is caught (its Hero's lease is void, nothing
+ * from the Visit is kept for it) and is gone from the Visit. Pages then store
+ * no saves, and "save" isn't used.
+ *
  * Like the Map room messages (index.ts) these are JSON with a `t` tag, and
  * both sides parse what they receive with these schemas.
  */
@@ -38,7 +48,7 @@ import { z } from "zod";
 import { LIMITS } from "./index";
 
 /** A spot on a map: the map id and the position in fx32 world units (save.ts Spot). */
-const Spot = z.object({
+export const Spot = z.object({
   map: z.number().int().min(0).max(0xffff),
   x: z.number().int(),
   y: z.number().int(),
@@ -52,8 +62,8 @@ export const VISIT_LIMITS = {
   saveBase64: 87_384,
   /** Frames of buttons in one message. */
   inputBatch: 600,
-  /** Messages per second per player, averaged (inputs go out about once a frame). */
-  messagesPerSecond: 150,
+  /** Messages per second per player, averaged (inputs go out about once a frame, a gone player's 10 times a second). */
+  messagesPerSecond: 200,
 } as const;
 
 /** The code friends share to meet in one Visit room. */
@@ -96,6 +106,8 @@ export const VisitClientMessage = z.discriminatedUnion("t", [
     save: z.string().min(1).max(VISIT_LIMITS.saveBase64).base64(),
     /** The Hero this save is, and the lease this page opened it with (heroes.ts): where its save goes if this PC is gone. */
     hero: z.object({ id: z.uuid(), lease: z.uuid() }).optional(),
+    /** The engine this page runs (apps/shadow/src/engine-version.ts): the server's copy runs only its own. */
+    engine: z.string().max(64).optional(),
   }),
   /** Every console's bot is done on this PC: the Visit has started (a PC gone after this is played home). */
   z.object({ t: z.literal("ready") }),
@@ -116,7 +128,7 @@ export const VisitClientMessage = z.discriminatedUnion("t", [
     t: z.literal("start"),
     /** Frames between a press and the frame it acts on: covers the trip to the other PCs. */
     delay: z.number().int().min(1).max(30),
-    /** The consoles' clock at power-on, Unix seconds (DQIX_RTC). */
+    /** The consoles' clock at power-on: local time as if it were UTC, in seconds (DQIX_RTC). */
     rtc: z
       .number()
       .int()
@@ -139,6 +151,17 @@ export const VisitClientMessage = z.discriminatedUnion("t", [
   }),
   /** This PC's own console's buttons for frames f, f+1, ... */
   z.object({ t: z.literal("in"), f: Frame, v: z.array(Buttons).min(1).max(VISIT_LIMITS.inputBatch) }),
+  /** A gone player's console k's words for frames f, f+1, ... as this PC filled them (runner.ts fillGone). */
+  z.object({
+    t: z.literal("fill"),
+    k: z
+      .number()
+      .int()
+      .min(0)
+      .max(VISIT_LIMITS.players - 1),
+    f: Frame,
+    v: z.array(Buttons).min(1).max(VISIT_LIMITS.inputBatch),
+  }),
   /** Every console's fingerprint at frame f on this PC, in console order. */
   z.object({ t: z.literal("fp"), f: Frame, h: z.array(Fingerprint).min(1).max(VISIT_LIMITS.players) }),
   /** Ending: this player wants to end the Visit (`next`: everyone goes on to that Visit, with one more player). */
@@ -185,6 +208,8 @@ export const VisitServerMessage = z.discriminatedUnion("t", [
   z.object({ t: z.literal("gone"), k: z.number().int().min(0), f: z.number().int().min(-1) }),
   /** Someone's Visit chat line. */
   z.object({ t: z.literal("chat"), name: z.string(), text: z.string(), at: z.number() }),
+  /** With a shadow: the server's copy stored this player's save (they are home), or why it couldn't. */
+  z.object({ t: z.literal("saved"), error: z.string().optional() }),
   /** The Visit is over for everyone (someone left, or the PCs drifted apart). */
   z.object({ t: z.literal("end"), reason: z.string() }),
   z.object({ t: z.literal("error"), message: z.string() }),

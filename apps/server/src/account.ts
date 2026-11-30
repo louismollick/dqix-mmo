@@ -20,21 +20,23 @@ const HOLD_MS = 3 * 60 * 1000;
  * write instead of overwriting newer progress.
  *
  * A Visit whose PC for this Hero is gone holds it (hold()) until the other
- * PCs send the save they played home (visitWrite()), the player stores
- * their own under the same lease, the Visit ends without one, or HOLD_MS
- * pass: meanwhile open() answers "saving", so a reload doesn't start from
- * the save before the Visit and then lose the Visit's earnings to it.
+ * PCs send the save they played home (visitWrite(); with a shadow, its copy
+ * stores it), the player stores their own under the same lease, the Visit
+ * ends without one, or HOLD_MS pass: meanwhile open() answers "saving", so a
+ * reload doesn't start from the save before the Visit and then lose the
+ * Visit's earnings to it.
  *
  * Each Hero also keeps one older save (`backup`, from the last hourly
  * rotation: up to about an hour old), for us to put back by hand if a save
  * goes wrong; players don't see it.
  *
  * With a shadow (env.SHADOW_URL, docs/adr/0006-server-shadow.md), a Hero
- * played solo is saved only by the shadow host (shadowWrite): the page's own
- * writes are refused, except under a lease the Visit room vouched for
- * (permitVisit: Visits aren't shadowed yet). A shadow that catches a game no
- * longer matching (caught) voids the lease: nothing that game saves after
- * its last checked save is kept, and `caught` counts how often it happened.
+ * is saved only by the shadow host (shadowWrite), solo or on a Visit: the
+ * page's own writes are refused. A game caught no longer matching the
+ * shadow's (caught, from the shadow host or the Visit room) voids the lease:
+ * nothing that game saves after its last checked save is kept, and `caught`
+ * counts how often it happened. Without a shadow a Visit's pages store their
+ * own saves, only under the lease the Visit started with (visitStart).
  */
 export class Account extends DurableObject<Env> {
   private readonly sql = this.ctx.storage.sql;
@@ -152,14 +154,23 @@ export class Account extends DurableObject<Env> {
     return this.store(id, lease, save, visit ? "visit" : "page");
   }
 
-  /** The shadow host's write: the save its own copy of the game wrote. */
-  shadowWrite(id: string, lease: string, save: Uint8Array): "ok" | "taken" | "missing" | "bad save" {
-    // One writer per lease: one a Visit vouched for is its page's.
+  /**
+   * The shadow host's write: the save its own copy of the game wrote
+   * ("visit": on a Visit with a Hero that wasn't verified, so this one
+   * isn't either, see visitStart).
+   */
+  shadowWrite(
+    id: string,
+    lease: string,
+    save: Uint8Array,
+    source: "shadow" | "visit" = "shadow",
+  ): "ok" | "taken" | "missing" | "bad save" {
+    // One writer per lease: one a Visit vouched for (no shadow then) is its page's.
     const row = this.sql
       .exec<{ visit_lease: string | null }>("SELECT visit_lease FROM heroes WHERE id = ?", id)
       .toArray()[0];
     if (row?.visit_lease === lease) return "taken";
-    return this.store(id, lease, save, "shadow");
+    return this.store(id, lease, save, source);
   }
 
   /** The save the shadow starts from: the Hero's, while this lease is the one playing it. */
@@ -185,9 +196,26 @@ export class Account extends DurableObject<Env> {
     return "ok";
   }
 
-  /** A Visit started with this Hero under this lease: its page may store its saves (Visits aren't shadowed). */
-  permitVisit(id: string, lease: string): void {
-    this.sql.exec("UPDATE heroes SET visit_lease = ? WHERE id = ? AND lease = ?", lease, id, lease);
+  /**
+   * A Visit starts with this Hero under this lease: the save it starts from
+   * (null: none yet) and whether the Hero is verified, unless the lease
+   * isn't the Hero's any more. Without a shadow its page may then store its
+   * own saves under that lease.
+   */
+  visitStart(
+    id: string,
+    lease: string,
+  ): { save: ArrayBuffer | null; verified: boolean } | "taken" | "missing" {
+    const row = this.sql
+      .exec<{ save: ArrayBuffer | null; lease: string | null; verified: number }>(
+        "SELECT save, lease, verified FROM heroes WHERE id = ?",
+        id,
+      )
+      .toArray()[0];
+    if (!row) return "missing";
+    if (row.lease !== lease) return "taken";
+    if (!shadowOn(this.env)) this.sql.exec("UPDATE heroes SET visit_lease = ? WHERE id = ?", lease, id);
+    return { save: row.save, verified: row.verified === 1 };
   }
 
   private store(

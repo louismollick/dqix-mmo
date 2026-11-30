@@ -9,6 +9,7 @@
 #include "session.h"
 #include "visit_bot.h"
 #include "visit_test.h"
+#include "journal.h"
 #include "version.h"
 #include "upnp.h"
 #include "portmap.h"
@@ -126,6 +127,7 @@ static char g_addr[128], g_msg[256], g_name[32] = "Player", g_hint[1000];
 static int g_port = SESSION_PORT, g_upnp_done;
 static int g_reach;                     /* host: 1 direct, 2 a code (the relay), 3 the home network only */
 static int g_desync, g_local;
+static int g_relayed;                  /* shadow:N: every console's buttons from stdin (relay_thread) */
 static Peer g_peer[SESSION_MAX];    /* host: guests 1..3 (by slot); guest: [0] = the host */
 static sock_t g_listen = BADSOCK;
 static int64_t g_rtc;
@@ -688,6 +690,7 @@ static int host_console(int k) {
     snprintf(h->envbuf[e++], 300, "DQIX_NOWINDOW=1");
     snprintf(h->envbuf[e++], 300, "DQIX_DELAY=%d", g_delay);
     if (getenv("DQIX_HASHLOG")) snprintf(h->envbuf[e++], 300, "DQIX_HASHLOG=1");
+    if (shadow_mode()) snprintf(h->envbuf[e++], 300, "DQIX_SHADOW=1");     /* the server's copy of a Visit: no picture or sound */
     if (getenv("DQIX_WIDE_CULL")) snprintf(h->envbuf[e++], 300, "DQIX_WIDE_CULL=%.10s", getenv("DQIX_WIDE_CULL"));   /* the Visit's fixed wide side: every console alike */
     if (getenv("DQIX_VISIT_BOT")) snprintf(h->envbuf[e++], 300, "DQIX_VISIT_BOT=%.200s", getenv("DQIX_VISIT_BOT"));
     /* the Visit bot's view of the Host (visit_bot.c): its party size and spot, every console alike */
@@ -699,7 +702,8 @@ static int host_console(int k) {
     if (getenv("DQIX_POKE")) snprintf(h->envbuf[e++], 300, "DQIX_POKE=%.80s", getenv("DQIX_POKE"));
     if (getenv("DQIX_AIR_DEAF")) snprintf(h->envbuf[e++], 300, "DQIX_AIR_DEAF=%.40s", getenv("DQIX_AIR_DEAF"));
     {   /* tests: the Visit harness's switches (engine/tests/visit/run.sh) */
-        static const char* const pass[] = { "DQIX_VISIT_TEST", "DQIX_VISIT_TEST_AT", "DQIX_TEST_CONTROL", "DQIX_BOOTSKIP", "DQIX_BATTLE", "DQIX_WARP" };
+        static const char* const pass[] = { "DQIX_VISIT_TEST", "DQIX_VISIT_TEST_AT", "DQIX_TEST_CONTROL", "DQIX_BOOTSKIP", "DQIX_BATTLE", "DQIX_WARP", "DQIX_INLOG",
+            "DQIX_DQVC_WEEK" /* the Visit's DQVC week, every console alike (runner.ts, apps/shadow) */ };
         for (size_t i = 0; i < sizeof pass / sizeof *pass; i++)
             if (getenv(pass[i])) snprintf(h->envbuf[e++], sizeof h->envbuf[0], "%s=%s", pass[i], getenv(pass[i]));
     }
@@ -1417,6 +1421,29 @@ static void get_wfc(Rd* r) {
     flog("built-in Wi-Fi: %u files from the host", (unsigned)written);
 }
 
+#ifndef _WIN32
+/* shadow:N: the Visit room's relayed buttons, from stdin (apps/shadow/src/visit.ts):
+ * records of u8 console, u32 first frame, u16 count, then count u32 words, each
+ * console's in order, as that console's PC put them in its ring (session_pack's
+ * buttons, the Visit bits; a gone player's from the PCs still there). At the
+ * end of stdin every console is switched off after the last frame it got. */
+static void* relay_thread(void* u) {
+    (void)u;
+    static uint32_t v[65535];
+    for (;;) {
+        uint8_t h[7];
+        if (fread(h, 1, 7, stdin) != 7) break;
+        int k = h[0];
+        uint32_t f; memcpy(&f, h + 1, 4);
+        uint16_t n; memcpy(&n, h + 5, 2);
+        if (k >= g_n || fread(v, 4, n, stdin) != n) break;
+        for (uint16_t i = 0; i < n; i++) air_input_put(k, (uint64_t)f + i, v[i]);
+    }
+    for (int k = 0; k < g_n; k++) air_input_put(k, air_input_count(k), AIR_INPUT_END);
+    return NULL;
+}
+#endif
+
 void session_pre_boot(int argc, char** argv) {
     if (argc > 1) snprintf(g_rom_path, sizeof g_rom_path, "%s", argv[1]);
     if (argc > 2) snprintf(g_extract_path, sizeof g_extract_path, "%s", argv[2]);
@@ -1502,10 +1529,13 @@ void session_boot(void) {
         if (home_address(a)) news("%s is an address inside one home network: it only works for players in that home. "
                                   "For a friend far away, ask them for the code their game shows.", a);
         if (!start_join(a, port)) { g_state = 5; }
-    } else if (!strncmp(e, "local:", 6)) {
-        /* tests: N consoles on this PC only, the others' buttons from DQIX_INPUT_1..3, each its own MAC */
-        int n = atoi(e + 6); if (n < 2) n = 2; if (n > SESSION_MAX) n = SESSION_MAX;
-        g_host = 1; g_me = 0; g_n = n; g_local = 1;
+    } else if (!strncmp(e, "local:", 6) || !strncmp(e, "shadow:", 7)) {
+        /* tests: N consoles on this PC only, the others' buttons from DQIX_INPUT_1..3, each its own MAC.
+         * shadow:N, the server's copy of a Visit (apps/shadow, ADR 0006): the same consoles, every
+         * one's buttons from stdin as the Visit room relays them (relay_thread), DQIX_DELAY's delay. */
+        g_relayed = e[0] == 's';
+        int n = atoi(strchr(e, ':') + 1); if (n < 2) n = 2; if (n > SESSION_MAX) n = SESSION_MAX;
+        g_host = 1; g_me = 0; g_n = n; g_local = !g_relayed;
         g_rtc = rtc_base(); g_utc_off = rtc_utc_offset();
         for (int k = 0; k < n; k++) {
             my_console(&g_con[k]);
@@ -1518,9 +1548,12 @@ void session_boot(void) {
             snprintf(nm, sizeof nm, "DQIX_FW_%d", k);
             if (k && (path = getenv(nm))) { FILE* f = fopen(path, "rb"); if (f) { size_t got = fread(g_con[k].fw, 1, g_con[k].fw_len, f); (void)got; fclose(f); } }
         }
-        g_delay = 2;
+        g_delay = g_relayed && getenv("DQIX_DELAY") ? atoi(getenv("DQIX_DELAY")) : 2;
         { Buf b = { 0 }; put_wfc(&b); Rd own = { b.d, b.n, 0, 0 }; g_wfc_rd = own; g_wfc_buf = b.d; }
         do_start();
+#ifndef _WIN32
+        if (g_relayed) { pthread_t t; pthread_create(&t, NULL, relay_thread, NULL); }
+#endif
         return;
     } else { snprintf(mode, sizeof mode, "%.15s", e); news("unknown DQIX_SESSION %s", mode); return; }
     if (g_state == 5) {
@@ -1564,10 +1597,20 @@ uint32_t session_frame_input(uint64_t frame, uint32_t local) {
     uint32_t bot = 0;
     int botting = visit_bot_frame(frame, &bot);
     if (!botting) botting = visit_test_frame(frame, &bot);        /* tests: once everyone is here (DQIX_VISIT_TEST) */
-    if (!g_hidden || (botting && !visit_bot_gone())) air_input_put(g_me, frame + (uint64_t)g_delay, botting ? 0 : g_visit_leave ? VISIT_LEAVE_BIT | g_visit_leave : g_visit_go_home ? VISIT_GO_HOME_BIT | local : local);
+    if (!(g_hidden || g_relayed) || (botting && !visit_bot_gone())) air_input_put(g_me, frame + (uint64_t)g_delay, botting ? 0 : g_visit_leave ? VISIT_LEAVE_BIT | g_visit_leave : g_visit_go_home ? VISIT_GO_HOME_BIT | local : local);
     if (g_local) { uint32_t input_script_for(int, uint64_t); for (int k = 1; k < g_n; k++) air_input_put(k, frame + (uint64_t)g_delay, input_script_for(k, frame)); }
     uint32_t v = air_input_get(g_me, frame);
-    if (v == AIR_INPUT_END) { LOG_WARN("session: this console was switched off at frame %llu\n", (unsigned long long)frame); backup_flush(); rt_exit(0); }
+    static int il = -1; if (il < 0) il = getenv("DQIX_INLOG") != NULL;     /* tests: every word each console takes (scripts/visit-test.ts --shadow replays them) */
+    if (il && v != AIR_INPUT_END) fprintf(stderr, "in %d %llu %x\n", g_me, (unsigned long long)frame, v);
+    if (v == AIR_INPUT_END) {
+        LOG_WARN("session: this console was switched off at frame %llu\n", (unsigned long long)frame);
+        backup_flush();
+        if (g_relayed) {   /* the relay ended: the others may still have frames to run (their saves) */
+            air_leave_now();
+            for (int busy = 1; busy;) { busy = 0; for (int i = 0; i < g_nhosted; i++) busy |= !g_hosted[i].dead; if (busy) sleep_ms(5); }
+        }
+        rt_exit(0);
+    }
     visit_bot_input(v);   /* (while it plays the ring holds 0s, or a gone player's markers it must see) */
     return botting ? bot : v & VISIT_LEAVE_BIT || v == VISIT_GONE || v == VISIT_GONE_STAY ? 0 : v & ~VISIT_GO_HOME_BIT;   /* (the bits under VISIT_LEAVE_BIT are a frame, not buttons) */
 }

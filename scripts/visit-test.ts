@@ -22,6 +22,10 @@
  *                does (DQIX_WIDE_CULL; default 43, 16:9; 0: the DS's own view)
  *   --after N    keep running N frames once everyone is done, standing
  *                still (fingerprints to compare with e2e/visit.ts --native)
+ *   --shadow     then the server's copy of the same Visit (DQIX_SESSION=shadow:N,
+ *                DQIX_SHADOW, as apps/shadow runs it): every console's words as
+ *                the first run took them (DQIX_INLOG), fed on stdin; passes when
+ *                every fingerprint and every save it ends with is the first run's
  *   --botlog     the bots' and scenario's lines as they come
  *   --no-build   don't rebuild the engine first
  *
@@ -102,6 +106,8 @@ type Run = {
   battles: string[][];
   anchor: number | null;
   hashes: Map<string, string>;
+  /** --shadow: console k's words, by frame, as it took them (DQIX_INLOG). */
+  words: number[][];
   problems: string[];
   log: string;
 };
@@ -119,6 +125,7 @@ const { values: opt, positionals } = parseArgs({
     wide: { type: "string", default: "43" },
     botlog: { type: "boolean", default: false },
     "no-build": { type: "boolean", default: false },
+    shadow: { type: "boolean", default: false },
   },
 });
 const [romArg, nArg, scenarioArg] = positionals;
@@ -213,6 +220,7 @@ function runOnce(dir: string, saves: Uint8Array[], anchor: number | null): Promi
     DQIX_HASHLOG: "1",
     DQIX_HIDDEN_THREADS: "1", // a thread per console, as the browser has a Worker each
     DQIX_WIDE_CULL: opt.wide, // what every console counts as in view: the room's wideSide in the app
+    ...(opt.shadow && { DQIX_INLOG: "1" }),
   };
   for (let k = 1; k < n; k++) env[`DQIX_SAVE_${k}`] = join(dir, `start${k}.sav`);
   if (steps) {
@@ -228,6 +236,7 @@ function runOnce(dir: string, saves: Uint8Array[], anchor: number | null): Promi
     battles: [],
     anchor,
     hashes: new Map(),
+    words: Array.from({ length: n }, () => []),
     problems: [],
     log: join(dir, "err.log"),
   };
@@ -248,6 +257,12 @@ function runOnce(dir: string, saves: Uint8Array[], anchor: number | null): Promi
   };
   return new Promise((done) => {
     createInterface({ input: p.stderr }).on("line", (line) => {
+      const w = /^in (\d) (\d+) ([0-9a-f]+)$/.exec(line);
+      if (w) {
+        const words = r.words[Number(w[1])];
+        if (words) words[Number(w[2])] = Number.parseInt(w[3] as string, 16);
+        return;
+      }
       lines.push(line);
       const ms = performance.now() - t0;
       let m = /^hash (\d) (\d+) ([0-9a-f]+)$/.exec(line);
@@ -310,6 +325,62 @@ function compare(a: Map<string, string>, b: Map<string, string>, what: string, p
   if (differ.length)
     problems.push(`fingerprints differ from ${what} (console frame): ${differ.slice(0, 5).join(", ")}`);
   if (!same && !differ.length) problems.push(`no fingerprints in common with ${what}`);
+}
+
+/**
+ * --shadow: the server's copy of run `r` (apps/shadow/src/visit.ts): every
+ * console in one process, no picture or sound, from the same saves, every
+ * console's words from stdin as the Visit room would relay them (a few
+ * frames of each console at a time). Its fingerprints and its end saves.
+ */
+function replayShadow(
+  dir: string,
+  saves: Uint8Array[],
+  r: Run,
+): Promise<{ hashes: Map<string, string>; wallMs: number }> {
+  rmSync(dir, { recursive: true, force: true });
+  mkdirSync(join(dir, "session"), { recursive: true });
+  for (const [k, s] of saves.entries()) writeFileSync(join(dir, k ? `start${k}.sav` : "game.sav"), s);
+  const env: Record<string, string> = {
+    PATH: process.env.PATH ?? "",
+    DQIX_RTC: "1760000000",
+    DQIX_NO_SETTINGS: "1",
+    DQIX_SESSION: `shadow:${n}`,
+    DQIX_SHADOW: "1",
+    DQIX_DELAY: "2", // local:N's
+    DQIX_VISIT_BOT: "1",
+    DQIX_HASHLOG: "1",
+    DQIX_WIDE_CULL: opt.wide,
+    ...(steps && { DQIX_VISIT_TEST: steps, DQIX_VISIT_TEST_AT: String(r.anchor ?? 0) }),
+  };
+  for (let k = 1; k < n; k++) env[`DQIX_SAVE_${k}`] = join(dir, `start${k}.sav`);
+  const hashes = new Map<string, string>();
+  const t0 = performance.now();
+  const p = spawn(BIN, [rom, join(BUILD, "extract"), "0", "1", "game.sav"], {
+    cwd: dir,
+    env,
+    stdio: ["pipe", "ignore", "pipe"],
+  });
+  createInterface({ input: p.stderr }).on("line", (line) => {
+    const m = /^hash (\d) (\d+) ([0-9a-f]+)$/.exec(line);
+    if (m) hashes.set(`${m[1]} ${m[2]}`, m[3] as string);
+  });
+  // a record: u8 console, u32 first frame, u16 count, the words (session.c relay_thread)
+  const CHUNK = 60;
+  const longest = Math.max(...r.words.map((w) => w.length));
+  for (let f = 0; f < longest; f += CHUNK)
+    for (const [k, words] of r.words.entries()) {
+      const v = Array.from(words.slice(f, f + CHUNK), (x) => x ?? 0);
+      if (!v.length) continue;
+      const b = Buffer.alloc(7 + 4 * v.length);
+      b.writeUInt8(k, 0);
+      b.writeUInt32LE(f, 1);
+      b.writeUInt16LE(v.length, 5);
+      for (const [i, x] of v.entries()) b.writeUInt32LE(x, 7 + 4 * i);
+      p.stdin.write(b);
+    }
+  p.stdin.end(); // every console switched off after its last word: the process ends once all are
+  return new Promise((done) => p.on("exit", () => done({ hashes, wallMs: performance.now() - t0 })));
 }
 
 if (!opt["no-build"]) build();
@@ -375,6 +446,23 @@ if (opt.twice) {
   report(second, "run 2");
   problems.push(...second.problems);
   compare(first.hashes, second.hashes, "run 2", problems);
+}
+if (opt.shadow) {
+  const shadow = await replayShadow(join(out, "shadow"), saves, first);
+  console.log(`the server's copy: ${t(shadow.wallMs)} wall, ${shadow.hashes.size} fingerprints`);
+  compare(first.hashes, shadow.hashes, "the server's copy", problems);
+  if (shadow.hashes.size < first.hashes.size * 0.9)
+    problems.push(
+      `the server's copy stopped early (${shadow.hashes.size} of ${first.hashes.size} fingerprints)`,
+    );
+  if (ending)
+    for (let k = 0; k < n; k++) {
+      const file = (d: string) => join(out, d, k ? `session/console${k + 1}.sav` : "game.sav");
+      const same =
+        existsSync(file("shadow")) && readFileSync(file("shadow")).equals(readFileSync(file("run1")));
+      console.log(`  console ${k}: the server's copy's save is ${same ? "the same" : "DIFFERENT"}`);
+      if (!same) problems.push(`console ${k}'s save from the server's copy differs`);
+    }
 }
 console.log(`logs: ${first.log}, fingerprints: ${join(out, "run1", "hashes.txt")}`);
 for (const p of problems) console.log(`FAIL ${p}`);
