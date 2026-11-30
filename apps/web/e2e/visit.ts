@@ -414,7 +414,7 @@ async function end(players: { name: string; page: Page }[]) {
   const host = players[0]?.page;
   if (!host) return;
   const t = Date.now();
-  await host.getByRole("button", { name: "End Visit" }).click();
+  await host.getByRole("button", { name: "End the party's Visit" }).click();
   let shot = false;
   let state: Awaited<ReturnType<typeof ending>>[] = [];
   for (;;) {

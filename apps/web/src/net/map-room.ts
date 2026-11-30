@@ -15,12 +15,12 @@ const CLOSE_FULL = 4002;
 const CLOSE_REPLACED = 4003;
 
 /**
- * A line in the chat box: Map chat (from this room), Party chat, a whisper
- * or a notice (from the Social room, net/social.ts). `id` is who said it;
- * a whisper's `to` is who it went to.
+ * A line in the chat box: Map chat (from this room), Visit chat (from the
+ * Visit room, on a Visit's page), a whisper or a notice (from the Social
+ * room, net/social.ts). `id` is who said it; a whisper's `to` is who it went to.
  */
 export interface ChatLine {
-  scope: "map" | "party" | "whisper" | "notice";
+  scope: "map" | "visit" | "whisper" | "notice";
   id: PlayerId | null;
   name: string;
   to?: { id: PlayerId; name: string } | null;

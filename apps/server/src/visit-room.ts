@@ -30,12 +30,19 @@ interface Member {
   limit: RateLimit;
 }
 
-/** A Party's Visit, as the Social room opened it: who may join, and who hosts. */
-interface PartyVisit {
+/** A Visit as the Social room opened it: who hosts, and who may join. */
+interface Invited {
   host: PlayerId;
-  /** The members asked to join, the Host included; one who says no is taken off. */
+  /** The players let in, the Host included, in the order they were. */
   invited: PlayerId[];
 }
+
+/** What admit() did: let them in, or why not (the Visit plays already: who is on it). */
+export type Admitted =
+  | { t: "added" }
+  | { t: "full" }
+  | { t: "closed" }
+  | { t: "started"; players: PlayerId[] };
 
 /** Close codes the client acts on. */
 export const CLOSE_ENDED = 4010;
@@ -51,21 +58,22 @@ const BOOT_GRACE_MS = 60_000;
  * One Visit, keyed by its code: a lobby until the Host starts, then the wire
  * between the players' PCs (protocol: packages/protocol/src/visit.ts).
  *
- * A Party's Visit is opened by the Social room (open()) with the members it
- * asked: only they get in, and the Party's leader is the Host. Without
- * accounts (local dev), a room nobody opened takes anyone, and the Host says
- * so itself (the dev URL, apps/web/src/visit/VisitView.tsx).
+ * The Social room opens it (open()) once an ask is answered yes, and lets
+ * more players in (admit()) until the Host starts: only they get in, and the
+ * Host is the one whose world it is. Without accounts (local dev), a room
+ * nobody opened takes anyone, and the Host says so itself (the dev URL,
+ * apps/web/src/visit/VisitView.tsx).
  *
  * Unlike the Map rooms it keeps state in memory (the saves, who is which
  * console, fingerprints waiting to be compared), so it doesn't hibernate:
  * the object stays up while anyone is connected, and during play inputs
- * arrive every frame anyway. Only the Party's opening is stored, as the
- * members may take a while to answer.
+ * arrive every frame anyway. Only who was let in is stored, as they may take
+ * a while to come.
  */
 export class VisitRoom extends DurableObject<Env> {
   private members: Member[] = [];
   private started = false;
-  private party: PartyVisit | null = null;
+  private invited: Invited | null = null;
   /** fingerprints[frame]: the first PC's, and how many PCs have sent theirs */
   private readonly fingerprints = new Map<number, { h: string[]; from: number }>();
   private watch: ReturnType<typeof setInterval> | null = null;
@@ -74,37 +82,44 @@ export class VisitRoom extends DurableObject<Env> {
   /** Gone players whose save the others will send: console k, whose Hero, with which lease. */
   private readonly gone = new Map<number, { player: string; hero: { id: string; lease: string } }>();
 
-  /** The Social room: a Party's Visit, for these members (the Host among them). */
+  /** The Social room: a Visit in `host`'s world, for these players (the Host among them). */
   async open(host: PlayerId, invited: PlayerId[]): Promise<void> {
-    this.party = { host, invited };
-    await this.ctx.storage.put("party", this.party);
+    this.invited = { host, invited };
+    await this.ctx.storage.put("invited", this.invited);
   }
 
-  /** The Social room: an invited member said no; the Host doesn't wait for them. */
-  async decline(player: PlayerId): Promise<void> {
-    const party = await this.loadParty();
-    if (!party || this.started || player === party.host) return;
-    party.invited = party.invited.filter((p) => p !== player);
-    await this.ctx.storage.put("party", party);
-    if (party.invited.length < 2) return this.end("Nobody else is coming.");
+  /** The Social room: one more player for this Visit, while it hasn't started. */
+  async admit(player: PlayerId): Promise<Admitted> {
+    const v = await this.loadInvited();
+    if (!v) return { t: "closed" };
+    if (this.started) {
+      const players = this.joined().map((m) => m.player);
+      if (players.includes(player)) return { t: "added" }; // (on it already)
+      return players.length >= VISIT_LIMITS.players ? { t: "full" } : { t: "started", players };
+    }
+    if (v.invited.includes(player)) return { t: "added" };
+    if (v.invited.length >= VISIT_LIMITS.players) return { t: "full" };
+    v.invited.push(player);
+    await this.ctx.storage.put("invited", v);
     this.sendLobby();
+    return { t: "added" };
   }
 
   override async fetch(req: Request): Promise<Response> {
     const player = req.headers.get("X-Player");
     if (!player || req.headers.get("Upgrade") !== "websocket")
       return new Response("bad request", { status: 400 });
-    const party = await this.loadParty();
+    const invited = await this.loadInvited();
     const { 0: client, 1: server } = new WebSocketPair();
     server.accept();
     const refuse = (reason: string) => {
       server.close(CLOSE_ENDED, reason);
       return new Response(null, { status: 101, webSocket: client });
     };
-    // Joining a Visit in progress means restarting it with one more console (not yet).
-    if (this.started) return refuse("This Visit has already started.");
-    if (party ? !party.invited.includes(player) : !!this.env.CLERK_SECRET_KEY)
-      return refuse("This Visit is only for the Party that started it.");
+    // Joining a Visit in progress means restarting it with one more console: ask its Host again.
+    if (this.started) return refuse("This Visit has already started: ask its Host again to be let in.");
+    if (invited ? !invited.invited.includes(player) : !!this.env.CLERK_SECRET_KEY)
+      return refuse("This Visit is only for the players its Host let in.");
     if (this.members.some((m) => m.player === player)) return refuse("You're already in this Visit.");
     const me: Member = {
       id: crypto.randomUUID().slice(0, 8),
@@ -128,9 +143,9 @@ export class VisitRoom extends DurableObject<Env> {
     return new Response(null, { status: 101, webSocket: client });
   }
 
-  private async loadParty(): Promise<PartyVisit | null> {
-    this.party ??= (await this.ctx.storage.get<PartyVisit>("party")) ?? null;
-    return this.party;
+  private async loadInvited(): Promise<Invited | null> {
+    this.invited ??= (await this.ctx.storage.get<Invited>("invited")) ?? null;
+    return this.invited;
   }
 
   private receive(me: Member, raw: string | ArrayBuffer) {
@@ -145,12 +160,18 @@ export class VisitRoom extends DurableObject<Env> {
         if (this.started || me.name !== null) return;
         if (this.joined().length >= VISIT_LIMITS.players)
           return me.ws.close(CLOSE_ENDED, "This Visit is full.");
-        // A Party's Host is its leader; a dev Visit's says so itself.
-        const host = this.party ? this.party.host === me.player : msg.host;
+        // The Host is the one whose world it is; a dev Visit's says so itself.
+        const host = this.invited ? this.invited.host === me.player : msg.host;
         if (host && this.members.some((m) => m.host))
           return me.ws.close(CLOSE_ENDED, "This Visit already has a Host.");
         Object.assign(me, { name: msg.name, host, save: msg.save, hero: msg.hero ?? null });
         return this.sendLobby();
+      }
+      case "say": {
+        if (me.name === null) return;
+        const line: VisitServerMessage = { t: "chat", name: me.name, text: msg.text, at: Date.now() };
+        for (const m of this.joined()) send(m.ws, line);
+        return;
       }
       case "rtt":
         me.rtt = msg.ms;
@@ -167,14 +188,20 @@ export class VisitRoom extends DurableObject<Env> {
         return this.compare(msg.f, msg.h);
       case "leaving":
         if (me.k === null) return;
-        return this.broadcast({ t: "leaving", k: me.k, restart: msg.restart }, me);
+        return this.broadcast({ t: "leaving", k: me.k, ...(msg.next && { next: msg.next }) }, me);
       case "ready":
         me.ready = true;
         this.ready ||= this.started && this.joined().every((m) => m.ready);
         return;
       case "bye":
-        // home and stored: closing now is no loss, not a PC gone
+        // home and stored: closing now is no loss, not a PC gone (in the lobby: a Guest backing out frees their place)
         this.members = this.members.filter((m) => m !== me);
+        if (!this.started && me.host) return this.end(`${me.name ?? "The Host"} left, so the Visit is off.`);
+        if (!this.started && this.invited) {
+          this.invited.invited = this.invited.invited.filter((p) => p !== me.player);
+          void this.ctx.storage.put("invited", this.invited);
+          this.sendLobby();
+        }
         me.ws.close(CLOSE_ENDED, "Visit over");
         if (this.started && this.joined().length === 0) this.end("Visit over");
         return;
@@ -312,10 +339,11 @@ export class VisitRoom extends DurableObject<Env> {
       if (this.ready) return this.goneFrom(me);
       return this.end(`${me.name ?? "A player"} left the Visit.`);
     }
-    if (!this.started) this.sendLobby();
+    if (me.host) return this.end(`${me.name ?? "The Host"} left, so the Visit is off.`);
+    this.sendLobby();
   }
 
-  /** Ends the Visit for everyone; the room is then closed to the Party (open for a dev Visit). */
+  /** Ends the Visit for everyone; the room is then closed to its players (open for a dev Visit). */
   private end(reason: string) {
     const everyone = this.members;
     this.members = [];
@@ -323,8 +351,8 @@ export class VisitRoom extends DurableObject<Env> {
     this.fingerprints.clear();
     if (this.watch) clearInterval(this.watch);
     this.watch = null;
-    if (this.party) void this.ctx.storage.delete("party");
-    this.party = null;
+    if (this.invited) void this.ctx.storage.delete("invited");
+    this.invited = null;
     this.ready = false;
     for (const { player, hero } of this.gone.values())
       this.inOrder(player, () => this.account(player).release(hero.id, hero.lease));
@@ -346,7 +374,7 @@ export class VisitRoom extends DurableObject<Env> {
       host: m.host,
       rtt: m.rtt,
     }));
-    const invited = this.party?.invited.length ?? null;
+    const invited = this.invited?.invited.length ?? null;
     for (const m of this.members) send(m.ws, { t: "lobby", you: m.id, players, invited });
   }
 

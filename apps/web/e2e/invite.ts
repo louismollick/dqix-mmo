@@ -1,54 +1,51 @@
 /**
- * Two players team up, end to end, through the UI as a player would: two
- * browser profiles, the real web app and the local server. A opens B's Hero
- * card from B's Ghost nameplate and invites B; B joins; they talk in Party
- * chat both ways; B whispers A from the who-list. A presses Start Visit
- * (and confirms), B is asked and joins: both tabs go to the Visit's page
- * (the Visit bot brings B over to A's world), their saves untouched while
- * it lasts. It runs longer than the Party's grace for a member who is away
- * (a Visit page keeps its own Social connection), A presses End Visit, and
- * both are back on their Home World pages with a save written at the end
- * (more play time than before the Visit), still a Party. Then B leaves it.
- * Going in, each page first makes and stores a quick save (the Visit boots
- * from it).
+ * Two players go on a Visit, end to end, through the UI as a player would:
+ * two browser profiles, the real web app and the local server. B whispers A
+ * from the who-list; A opens B's Hero card from B's Ghost nameplate and
+ * invites B to A's world; B says Visit: both tabs go to the Visit's page, A
+ * presses Start in the lobby (the Visit bot brings B over to A's world),
+ * their saves untouched while it lasts. They talk in Visit chat, A presses
+ * End the party's Visit, and both are back on their Home World pages with a
+ * save written at the end (more play time than before the Visit). Going in,
+ * each page first makes and stores a quick save (the Visit boots from it).
  *
  * Needs your ROM and two saves standing in the Quester's Rest lobby with
  * different Hero names, past the point where Pavo opens the Rapportal
  * (never committed). Each profile builds the game from the ROM first
  * (scripts/build-toolchain-bundle.sh once). With `bun run dev`:
  *
- *   bun e2e/party.ts <rom.nds> <a.sav> <b.sav> [--restart | --crash]
+ *   bun e2e/invite.ts <rom.nds> <a.sav> <b.sav> [--restart | --crash]
  *
- *   --restart  before ending, A restarts the Visit for the whole Party (the
- *              Visit page's Restart; its button shows only with someone
- *              missing, so through window.__restart): both end, store, and
- *              go straight on to a new Visit, then End Visit as usual
+ *   --restart  before ending, a third player (a bare Social socket, no game)
+ *              asks to visit A's world and A allows it: both end, store, and
+ *              go straight on to the next Visit, A presses Start without
+ *              waiting for the third, then the end as usual
  *   --crash    before ending, B's tab closes: A's PC plays B's console home,
  *              the Visit ends by itself, and B's Hero on the server gets the
  *              save B earned (more play time); then the script stops
  *   --crash-host   the same with A's tab (the Host's): B's PC plays it home,
  *              after B's own console is back
  *
- * Screenshots: e2e/party-a.png and e2e/party-b.png (in the Party, after the chat),
- * e2e/party-visit-a.png and e2e/party-visit-b.png (in the Visit).
+ * Screenshots: e2e/invite-a.png and e2e/invite-b.png (asked, before the
+ * Visit), e2e/invite-lobby-a.png (the lobby), e2e/invite-visit-a.png and
+ * e2e/invite-visit-b.png (in the Visit), e2e/invite-allow-a.png (--restart:
+ * the Host asked).
  */
 
 import { hasQuickSave } from "@dqix-mmo/protocol/save";
 import type { Page } from "playwright-core";
 import type { DqixModule } from "../src/engine/engine";
-import { keptSave, openPlayer, playTime, profiles, sleep } from "./player";
+import { APP, keptSave, openPlayer, playTime, profiles, sleep } from "./player";
 
 const [rom, saveA, saveB] = process.argv.slice(2).filter((a) => !a.startsWith("--"));
 const RESTART = process.argv.includes("--restart");
 const CRASH_HOST = process.argv.includes("--crash-host");
 const CRASH = process.argv.includes("--crash") || CRASH_HOST;
-if (!rom || !saveA || !saveB) throw new Error("usage: bun e2e/party.ts <rom.nds> <a.sav> <b.sav>");
+if (!rom || !saveA || !saveB) throw new Error("usage: bun e2e/invite.ts <rom.nds> <a.sav> <b.sav>");
 
 /** The page is back on its Home World page (the Visit's page went home). */
 const atHome = (page: Page) => !new URL(page.url()).searchParams.has("visit");
 const same = (x: Uint8Array, y: Uint8Array) => x.length === y.length && x.every((v, i) => v === y[i]);
-/** The Party's grace for a member who is away (SOCIAL_LIMITS.graceMs): the Visit lasts longer. */
-const GRACE_MS = 60_000;
 
 type Probe = {
   /** The other player's Hero name, from the Map room. */
@@ -91,6 +88,15 @@ const line = (page: Page, scope: string, text: string) =>
     .waitFor({ timeout: 10_000 })
     .then(() => true)
     .catch(() => false);
+/** A screenshot at desktop size and one at a phone's (landscape, as the game plays): e2e/<name>.png and <name>-phone.png. */
+async function shots(page: Page, name: string) {
+  await page.screenshot({ path: `e2e/${name}.png` });
+  const was = page.viewportSize();
+  await page.setViewportSize({ width: 844, height: 390 });
+  await sleep(800);
+  await page.screenshot({ path: `e2e/${name}-phone.png` });
+  if (was) await page.setViewportSize(was);
+}
 /** Says something in the chat box, as typed. */
 async function say(page: Page, text: string) {
   const input = page.locator(".chat input");
@@ -118,6 +124,22 @@ try {
   }
   const [nameA, nameB] = [pb.other, pa.other];
 
+  // B whispers A from A's Hero card in the who-list.
+  await b.locator(".who button", { hasText: nameA }).click();
+  await b.locator(".card").getByRole("button", { name: "Whisper" }).click();
+  let draft = "";
+  for (let i = 0; i < 20 && !draft; i++) {
+    draft = await b.locator(".chat input").inputValue();
+    if (!draft) await sleep(100);
+  }
+  if (!draft) await b.screenshot({ path: "e2e/invite-b-whisper.png" });
+  check(draft === `/w ${nameA} `, `Whisper starts "/w ${nameA} " (${JSON.stringify(draft)})`);
+  await b.locator(".chat input").pressSequentially("just you");
+  await b.locator(".chat input").press("Enter");
+  check(await line(a, "whisper", `from ${nameB}just you`), "A gets B's whisper");
+  check(await line(b, "whisper", `to ${nameA}just you`), "B sees it sent");
+  await say(a, "and Map chat for all");
+  check(await line(b, "map", "and Map chat for all"), "Map chat still works");
   // A clicks B's nameplate on the field: where the bottom screen's point is on the page, through
   // the engine's layout (Enhanced, web_gl.c dqix_gl_layout), or Screens' own (Classic: 4x at 1024x768)
   const [, px = 0, py = 0] = pa.plate ?? [];
@@ -160,118 +182,36 @@ try {
     await a.locator(".who button", { hasText: nameB }).click();
   }
   console.log(`card: ${(await card.locator("> *").allInnerTexts()).join(" | ")}`);
-  await card.getByRole("button", { name: "Invite" }).click();
-
-  // B joins.
-  const invite = b.locator(".party-panel .row", { hasText: `${nameA} invites you` });
-  check(
-    await invite.waitFor({ timeout: 10_000 }).then(
-      () => true,
-      () => false,
-    ),
-    `B is invited by ${nameA}`,
-  );
-  await invite.getByRole("button", { name: "Join" }).click();
-  // the Party panel lists the other players (your own Hero is the first of the game's party cards)
-  for (const [p, who, other] of [
-    [a, "A", nameB],
-    [b, "B", nameA],
-  ] as const) {
-    await p
-      .locator(".party-panel button.mate")
-      .first()
-      .waitFor({ timeout: 10_000 })
-      .catch(() => {});
-    const names = await p.locator(".party-panel button.mate").allInnerTexts();
-    check(names.join(",") === other, `${who}'s Party panel lists ${other} (${names})`);
-  }
-  check(await line(a, "notice", `${nameB} joined the Party.`), "A is told B joined");
-  check(
-    (await a.locator(".who button.mate", { hasText: nameB }).count()) === 1,
-    "A's who-list marks B as Party",
-  );
-  check((await a.getByRole("button", { name: "Start Visit" }).count()) === 1, "the leader has Start Visit");
-  check((await b.getByRole("button", { name: "Start Visit" }).count()) === 0, "others don't");
-
-  // Party chat both ways.
-  await say(a, "/p ready when you are");
-  check(await line(b, "party", "ready when you are"), "B gets A's Party chat");
-  await say(b, "/p on my way");
-  check(await line(a, "party", "on my way"), "A gets B's Party chat");
-
-  // B whispers A from A's Hero card in the who-list.
-  await b.locator(".who button", { hasText: nameA }).click();
-  await b.locator(".card").getByRole("button", { name: "Whisper" }).click();
-  let draft = "";
-  for (let i = 0; i < 20 && !draft; i++) {
-    draft = await b.locator(".chat input").inputValue();
-    if (!draft) await sleep(100);
-  }
-  if (!draft) await b.screenshot({ path: "e2e/party-b-whisper.png" });
-  check(draft === `/w ${nameA} `, `Whisper starts "/w ${nameA} " (${JSON.stringify(draft)})`);
-  await b.locator(".chat input").pressSequentially("just you");
-  await b.locator(".chat input").press("Enter");
-  check(await line(a, "whisper", `from ${nameB}just you`), "A gets B's whisper");
-  check(await line(b, "whisper", `to ${nameA}just you`), "B sees it sent");
-  await say(a, "and Map chat for all");
-  check(await line(b, "map", "and Map chat for all"), "Map chat still works");
-  await a.screenshot({ path: "e2e/party-a.png" });
-  await b.screenshot({ path: "e2e/party-b.png" });
-
-  // The leader starts a Visit, B is asked and joins; End Visit brings both home, saved.
   const before = [await keptSave(a), await keptSave(b)] as const; // (before the quick save each makes going in)
-  await a.getByRole("button", { name: "Start Visit" }).click();
-  await a
-    .locator(".party-panel .row", { hasText: "Start a Visit?" })
-    .getByRole("button", { name: "Start" })
-    .click();
-  const ask = b.locator(".party-panel .row", { hasText: `Join ${nameA}'s Visit?` });
+  await card.getByRole("button", { name: "Invite" }).click();
+  check(await line(a, "notice", `Invited ${nameB} to your world.`), "A is told the invite went");
+
+  // B is asked, and says Visit: both go to the Visit's page.
+  const ask = b.locator(".asks [data-urgent]", { hasText: `Visit ${nameA}'s world?` });
   check(
     await ask.waitFor({ timeout: 10_000 }).then(
       () => true,
       () => false,
     ),
-    `B is asked to join ${nameA}'s Visit`,
+    `B is asked to visit ${nameA}'s world`,
   );
-  await ask.getByRole("button", { name: "Join" }).click();
-  await partyVisit(a, b, before);
+  await a.screenshot({ path: "e2e/invite-a.png" });
+  await shots(b, "invite-b");
+  await ask.getByRole("button", { name: "Visit" }).click();
 
-  // (--crash: B's tab is closed, nothing more to check)
-  if (!CRASH) {
-    // Back in their own games, still a Party: B leaves, and the Party of one ends.
-    for (const [p, who] of [
-      [a, "A"],
-      [b, "B"],
-    ] as const)
-      check(
-        await p
-          .locator(".party-panel button.mate")
-          .first()
-          .waitFor({ timeout: 60_000 })
-          .then(
-            () => true,
-            () => false,
-          ),
-        `${who} is still in the Party after the Visit`,
-      );
-    await b.locator(".party-panel").getByRole("button", { name: "Leave" }).click();
-    check(await line(a, "notice", `${nameB} left the Party.`), "A is told B left");
-    await a
-      .locator(".party-panel")
-      .waitFor({ state: "detached", timeout: 10_000 })
-      .catch(() => {});
-    check((await a.locator(".party-panel").count()) === 0, "A's Party is gone");
-    check(
-      await b
-        .locator(".party-panel")
-        .waitFor({ state: "detached", timeout: 10_000 })
-        .then(
-          () => true,
-          () => false,
-        ),
-      "B's Party is gone",
-    );
-  }
+  // The lobby: A (the Host) presses Start once B is in.
+  const startButton = a.locator(".who").getByRole("button", { name: "Start" });
+  check(
+    await startButton.waitFor({ timeout: 300_000 }).then(
+      () => true,
+      () => false,
+    ),
+    "A's lobby has Start once B is in",
+  );
+  check((await b.locator(".who").getByRole("button", { name: "Start" }).count()) === 0, "B has no Start");
+  await shots(a, "invite-lobby-a");
+  await startButton.click();
+  await partyVisit(a, b, before, nameA);
 } finally {
   await browser.close();
 }
@@ -323,8 +263,8 @@ function visitProbe(page: Page): Promise<VisitProbe | null> {
     .catch(() => null); // navigating
 }
 
-/** Both tabs into the Leader's Visit, longer than the Party's grace, End Visit, and both saves checked. */
-async function partyVisit(a: Page, b: Page, before: readonly [Uint8Array, Uint8Array]) {
+/** Both tabs into A's Visit, Visit chat, the end (after a restart with --restart), and both saves checked. */
+async function partyVisit(a: Page, b: Page, before: readonly [Uint8Array, Uint8Array], nameA: string) {
   const t0 = Date.now();
   const s = () => ((Date.now() - t0) / 1000).toFixed(0);
   const show = (p: VisitProbe | null) => (p ? `f${p.frame} [${p.phases}] "${p.screen ?? ""}"` : "-");
@@ -339,10 +279,12 @@ async function partyVisit(a: Page, b: Page, before: readonly [Uint8Array, Uint8A
     if (pa?.ready && pb?.ready) break;
     if (Date.now() - t0 > 600_000) throw new Error("the Visit never started");
   }
-  check(pa.players === 2 && pb.players === 2, "both tabs are in the Leader's Visit");
+  check(pa.players === 2 && pb.players === 2, "both tabs are in A's Visit");
   const ready = (Date.now() - t0) / 1000;
-  await a.screenshot({ path: "e2e/party-visit-a.png" });
-  await b.screenshot({ path: "e2e/party-visit-b.png" });
+  await say(a, "made it");
+  check(await line(b, "visit", "made it"), "B gets A's Visit chat");
+  await a.screenshot({ path: "e2e/invite-visit-a.png" });
+  await b.screenshot({ path: "e2e/invite-visit-b.png" });
   // Each page made and stored a quick save before going (GameView's go()); the
   // game saved at Pavo going in, but the save the player keeps stays that one.
   const started = [await keptSave(a), await keptSave(b)] as const;
@@ -353,16 +295,29 @@ async function partyVisit(a: Page, b: Page, before: readonly [Uint8Array, Uint8A
     "the saves are untouched during the Visit",
   );
 
-  // Play past the Party's grace (and ten seconds at least), then end it from the Leader's tab.
+  // Play ten seconds at least, then end it from A's tab.
   const from = Math.max(pa.frame, pb.frame);
-  while (
-    Date.now() - t0 < GRACE_MS + 5000 ||
-    Math.min((await visitProbe(a))?.frame ?? 0, (await visitProbe(b))?.frame ?? 0) < from + 600
-  )
+  while (Math.min((await visitProbe(a))?.frame ?? 0, (await visitProbe(b))?.frame ?? 0) < from + 600)
     await sleep(1000);
   if (RESTART) {
     const was = new URL(a.url()).searchParams.get("visit");
-    await a.evaluate(() => (window as unknown as { __restart(): void }).__restart());
+    // Cid, online with no game: asks to visit A's world (by name, as /visit Ann does); A allows it.
+    const cid = await bareSocial("Cid");
+    cid.send({ t: "ask", to: { name: nameA }, kind: "visit" });
+    const allow = a.locator(".asks [data-urgent]", { hasText: "Allow Cid into your world?" });
+    check(
+      await allow.waitFor({ timeout: 10_000 }).then(
+        () => true,
+        () => false,
+      ),
+      "A is asked to allow Cid in, mid-Visit",
+    );
+    check(
+      ((await allow.textContent()) ?? "").includes("Everyone reloads for a moment"),
+      "with the note that everyone reloads",
+    );
+    await shots(a, "invite-allow-a");
+    await allow.getByRole("button", { name: "Allow" }).click();
     const t1 = Date.now();
     for (;;) {
       await sleep(2000);
@@ -371,10 +326,21 @@ async function partyVisit(a: Page, b: Page, before: readonly [Uint8Array, Uint8A
       console.log(
         `restart ${((Date.now() - t1) / 1000).toFixed(0)}s  ${codes.join(" ")}  A ${show(pa)}  B ${show(pb)}`,
       );
+      if (codes.every((c) => c && c !== was) && !pa?.ready) {
+        // (Cid never comes: A starts without waiting)
+        const go = a.locator(".who").getByRole("button", { name: "Start" });
+        if (await go.isVisible().catch(() => false)) {
+          const coming = await a.locator(".who").textContent();
+          check(!!coming?.includes("1 on the way"), `A's lobby shows Cid on the way (${coming})`);
+          await go.click();
+        }
+      }
       if (codes.every((c) => c && c !== was) && pa?.ready && pb?.ready) break;
       if (Date.now() - t1 > 600_000) throw new Error("the restarted Visit never started");
     }
     check(pa.players === 2 && pb.players === 2, "both went straight on to the new Visit");
+    console.log(`restart: playing again ${((Date.now() - t1) / 1000).toFixed(0)} s after Allow`);
+    cid.close();
   }
   if (CRASH) {
     const [lost, stays, who, was] = CRASH_HOST ? [a, b, "A", before[0]] : [b, a, "B", before[1]];
@@ -412,7 +378,7 @@ async function partyVisit(a: Page, b: Page, before: readonly [Uint8Array, Uint8A
     return;
   }
   const tEnd = Date.now();
-  await a.getByRole("button", { name: "End Visit" }).click();
+  await a.getByRole("button", { name: "End the party's Visit" }).click();
   for (;;) {
     await sleep(2000);
     [pa, pb] = [await visitProbe(a), await visitProbe(b)];
@@ -434,6 +400,20 @@ async function partyVisit(a: Page, b: Page, before: readonly [Uint8Array, Uint8A
     );
   }
   console.log(
-    `visit: everyone in after ${ready.toFixed(0)} s; home ${((Date.now() - tEnd) / 1000).toFixed(0)} s after End Visit; ${((Date.now() - t0) / 1000).toFixed(0)} s in all`,
+    `visit: everyone in after ${ready.toFixed(0)} s; home ${((Date.now() - tEnd) / 1000).toFixed(0)} s after the end was asked; ${((Date.now() - t0) / 1000).toFixed(0)} s in all`,
   );
+}
+
+/** A player online in the Social room with no game: a socket that sends its Hero card and whatever it's told. */
+async function bareSocial(name: string) {
+  const url = new URL(`api/social/ws?anon=${crypto.randomUUID()}`, APP);
+  url.protocol = url.protocol.replace("http", "ws");
+  const ws = new WebSocket(url);
+  await new Promise((r, e) => {
+    ws.onopen = r;
+    ws.onerror = e;
+  });
+  const send = (m: object) => ws.send(JSON.stringify(m));
+  send({ t: "hero", hero: { name, vocation: 0, level: 1 } });
+  return { send, close: () => ws.close() };
 }

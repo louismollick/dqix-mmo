@@ -1,4 +1,4 @@
-import type { Spot } from "@dqix-mmo/protocol/save";
+import { type Spot, summarize } from "@dqix-mmo/protocol/save";
 import type { VisitCode } from "@dqix-mmo/protocol/visit";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { loadDisplay } from "../display";
@@ -10,7 +10,7 @@ import { SocialClient } from "../net/social";
 import { Chat } from "../ui/Chat";
 import { Controls } from "../ui/Controls";
 import { HudFrame } from "../ui/hud-frame";
-import { PartyCards } from "../ui/Social";
+import { Asks, PartyCards } from "../ui/Social";
 import { Screens } from "../ui/screens";
 import { endingText, startingText } from "./bot";
 import { VisitRoomClient } from "./room";
@@ -19,7 +19,7 @@ import { DS_FPS, VisitRunner } from "./runner";
 /** How this page takes part in a Visit: from its URL (visitUrl, visitFromUrl). */
 export interface VisitParams {
   code: VisitCode;
-  /** Dev Visits only: this player hosts (a Party's Host is its leader, the room knows). */
+  /** Dev Visits only: this player hosts (else the room knows whose world it is). */
   host: boolean;
   name: string;
   /** Dev Host: start as soon as this many players (the Host included) are in. */
@@ -33,14 +33,14 @@ export interface VisitParams {
   utcOffset?: number;
   /** Host only: the wide side instead of 16:9's (room.ts; 0: the DS's own view). */
   wideSide?: number;
-  /** Host only, a restart: where the Host stood when the last Visit ended; everyone meets there. */
+  /** Host only, after a restart: where the Host stood when the last Visit ended; everyone meets there. */
   meet?: Spot;
+  /** Host only, after a restart: start once everyone let in is here (they were all playing a moment ago). */
+  again: boolean;
   /** Extra environment for this player's console (dev: DQIX_INPUT scripted presses). */
   env: Record<string, string>;
 }
 
-/** How long a restarted Visit's page waits for the leader's new Visit before going home (ms). */
-const RESTART_WAIT_MS = 60_000;
 /** The URL part that tells the Host's page where to meet (visitFromUrl's `meet`). */
 const meetParam = ({ map, x, y, z }: Spot) => `&meet=${map},${x},${y},${z}`;
 
@@ -50,20 +50,24 @@ const homeOf = (hero: string) => () => location.replace(`/?hero=${hero}`);
 /**
  * A Visit, full window, on its own page: the lobby (who's in, the Host's
  * Start), the loading screen while the Visit bot starts it, then this
- * player's console. End Visit asks everyone back to the Quester's Rest,
+ * player's console. Ending it asks everyone back to the Quester's Rest,
  * then sends everyone home through Pavo, saving, behind the same screen;
  * then back to the Home World page. Ends with the reason when the room ends it.
  *
  * While playing, the same HUD as the Home World page's instead of the
  * second DS screen, from this player's own console (hud-mirror.ts): the
- * party's cards, the minimap with a dot for each other player, the Party's
- * chat (everyone on the Visit is in it), the game's two-page menus in one
- * panel.
+ * party's cards, the minimap with a dot for each other player, Visit chat,
+ * the game's two-page menus in one panel.
+ *
+ * The page keeps its own connection to the Social room, for whispers and
+ * for the Host to let one more player in: in the lobby they just come; once
+ * playing, the Social room opens the next Visit with everyone plus them and
+ * sends the Host's page there, which ends this Visit with that Visit's code
+ * ("leaving" `next`, runner.ts): every page goes straight on to it.
  *
  * The Hero's save on the server changes only once their game is home and
  * saved: until then the Visit's saves stay here, so a Visit that fails
- * leaves the save from before it. The page keeps its own connection to the
- * Social room, so the Party outlasts the Visit.
+ * leaves the save from before it.
  */
 export function VisitView(props: {
   params: VisitParams;
@@ -107,7 +111,12 @@ export function VisitView(props: {
   const [lost, setLost] = useState<string | null>(null);
   const [runner, setRunner] = useState<VisitRunner | null>(null);
   const [hud] = useState(() => new HudFrame());
-  const [social] = useState(() => new SocialClient(props.token));
+  const [social] = useState(() => {
+    const c = new SocialClient(props.token);
+    const h = summarize(props.save);
+    if (h?.name) c.sendHero({ name: h.name, vocation: h.vocation, level: h.level });
+    return c;
+  });
   const s = useSyncExternalStore(
     (fn) => social.subscribe(fn),
     () => social.current,
@@ -133,19 +142,24 @@ export function VisitView(props: {
     const screens = new Screens(el);
     const module = WebAssembly.compile(props.build.wasm);
     let runner: VisitRunner | null = null;
-    /** Someone asked to end this Visit to start it again with the whole Party: go straight on to it. */
-    let restarting = false;
-    /** The leader's new Visit (Social), once it comes: this page goes on to it after its own end. */
+    /** The Visit to go straight on to after this one (someone was let in while it played), or null. */
     let next: string | null = null;
+    /** The Host let one more in while this Visit plays: the Social room's next Visit, to end this one for. */
+    let letIn: string | null = null;
+    // Only for this Visit's Host: a page that is a Guest here hosts nothing now.
     social.onVisit((v) => {
-      const name = props.params.name;
-      next =
-        visitUrl(v.code, name, props.saver.id) +
-        (v.host === social.current.you && meet.current ? meetParam(meet.current) : "");
-      if (restarting && runner?.stats.endedAt != null && stored) location.assign(next);
+      const me = room.current.players.find((p) => p.id === room.current.you);
+      if (v.code === params.code || v.host !== social.current.you || !me?.host) return;
+      letIn = v.code;
+      restartWhenReady();
     });
-    /** This player's save after the Visit is stored. */
-    let stored = false;
+    /** Ends this Visit for the next one, once it plays (it can't end before; the room ends a Visit that never does). */
+    const restartWhenReady = () => {
+      if (!runner || !letIn) return; // (before the start: onStart comes back here)
+      if (runner.stats.readyAt === null) return void setTimeout(restartWhenReady, 1000);
+      meet.current = heroSpotIn(ramOf(runner.ram));
+      runner.askEnd(letIn);
+    };
     /** The newest save this player's game wrote on the Visit: kept once it is home. */
     let staged: Uint8Array<ArrayBuffer> | null = null;
     room.onStart = (start) => {
@@ -176,12 +190,12 @@ export function VisitView(props: {
           const mine = consoles.includes(start.you) && (start.you !== 0 || !others.length);
           setAway(
             mine
-              ? "End Visit: back to the Quester's Rest 1F once you're out of battles and menus"
-              : `End Visit: waiting for ${others.join(", ")} (out of battles and menus first)`,
+              ? "Ending the Visit: back to the Quester's Rest 1F once you're out of battles and menus"
+              : `Ending the Visit: waiting for ${others.join(", ")} (out of battles and menus first)`,
           );
         },
-        onRestart: () => {
-          restarting = true;
+        onRestart: (code) => {
+          next = code;
         },
         onEnded: async () => {
           runner?.stop();
@@ -189,24 +203,25 @@ export function VisitView(props: {
             room.close();
             return setLost("your game didn't get home to save in time");
           }
-          setScreen(restarting ? "Restarting the Visit with the whole Party" : "Visit over");
+          setScreen(next ? "Restarting the Visit to let one more in" : "Visit over");
           try {
             await props.saver.flush(staged); // replaces the old save whole, or not at all
           } catch (e) {
             room.close(); // (not bye: the others may still store it)
             return setLost(`your save couldn't be written (${String(e)})`);
           }
-          stored = true;
           room.bye();
-          if (!restarting) return home();
-          // The leader starts the new Visit; everyone who was on this one goes on to it.
-          if (start.you === 0) social.startVisit();
-          if (next) return location.assign(next);
-          setTimeout(() => home(), RESTART_WAIT_MS); // (it never came)
+          if (!next) return home();
+          // Everyone who was on this one goes on to the next; the Host meets them on its spot.
+          const host = start.you === 0;
+          location.assign(
+            visitUrl(next, params.name, props.saver.id) +
+              (host ? `&again=1${meet.current ? meetParam(meet.current) : ""}` : ""),
+          );
         },
         onLog: (k, line) => console.log(`console ${k}: ${line}`),
         onHud: (src, enhanced) => {
-          // the other players: characters on the Map besides the Hero (everyone on the Visit is in the Party)
+          // the other players: characters on the Map besides the Hero (everyone else on the Visit)
           const { hero, others } = heroesIn(src.ram);
           if (import.meta.env.DEV)
             Object.assign(window, { __visitHud: { others: others.length, hero: !!hero } }); // e2e
@@ -227,6 +242,7 @@ export function VisitView(props: {
       });
       setRunner(runner);
       if (params.bot) setScreen("Starting Visit");
+      restartWhenReady(); // (Allow right after Start: the next Visit came before this one started)
       if (import.meta.env.DEV) Object.assign(window, { __visit: { runner, room } }); // for e2e scripts
     };
     // Another PC closing at the end is the end, once this player is home and saved.
@@ -258,23 +274,25 @@ export function VisitView(props: {
       ...(meet && { meet }),
     });
   };
-  /** Party members not on this Visit (the leader may restart it with them). */
-  const missing = (s.party?.members.length ?? 0) - view.players.length;
-  /** The leader: end this Visit and start it again at once with the whole Party, meeting where the Host stands. */
-  const restart = () => {
-    if (!runner) return;
-    meet.current = heroSpotIn(ramOf(runner.ram));
-    runner.askEnd(true);
-  };
-  if (import.meta.env.DEV) Object.assign(window, { __restart: restart }); // e2e/party.ts --restart
   const playing = view.status === "playing" && screen === null && runner !== null && params.bot;
+  /** Players let in who aren't in the lobby yet. */
+  const coming = view.status === "lobby" && view.invited !== null ? view.invited - view.players.length : 0;
 
-  // Host: start once everyone expected is in (a Party's members who said yes, or `players`).
-  const expected = view.invited ?? params.players;
+  // Start by itself: after a restart once everyone let in is back, a dev Host's once `players` are in (else the Host presses Start).
+  const expected = view.invited === null ? params.players : params.again ? view.invited : undefined;
   const everyone = host && expected !== undefined && view.players.length >= expected;
   useEffect(() => {
     if (everyone && view.status === "lobby") start();
   }, [everyone, view.status]);
+
+  // Only the Host answers asks here, and only to visit this world: the rest get a No.
+  const mine = (a: { kind: string }) => host && a.kind === "visit";
+  useEffect(() => {
+    if (!view.players.some((p) => p.id === view.you)) return; // (who hosts isn't known before)
+    for (const a of s.asks) if (!mine(a)) social.answer(a.from, false);
+  }, [s.asks, view.you, host]);
+  // (not once the Visit is ending: everyone is on the way home)
+  const asks = view.status === "lobby" || (playing && !away) ? s.asks.filter(mine) : [];
 
   if (lost)
     return (
@@ -324,6 +342,7 @@ export function VisitView(props: {
                 {p.host && " (Host)"} <span className="dim">{p.rtt === null ? "" : `${p.rtt} ms`}</span>
               </div>
             ))}
+          {coming > 0 && <div className="dim">{coming} on the way</div>}
           {view.status === "lobby" && host && view.players.length >= 2 && (
             <button type="button" onClick={start}>
               Start
@@ -331,12 +350,7 @@ export function VisitView(props: {
           )}
           {playing && !away && (
             <button type="button" onClick={() => runner?.askEnd()}>
-              End Visit
-            </button>
-          )}
-          {playing && !away && host && missing > 0 && (
-            <button type="button" onClick={restart}>
-              Restart with the whole Party
+              End the party's Visit
             </button>
           )}
           {playing && away && <p data-urgent>{away}</p>}
@@ -347,22 +361,40 @@ export function VisitView(props: {
           )}
           {/* Before the players have the buttons nothing is lost by leaving. */}
           {(!runner?.stats.readyAt || error) && (
-            <button type="button" onClick={home}>
+            <button
+              type="button"
+              onClick={() => {
+                if (view.status === "lobby") room.bye(); // (backing out: frees this place for someone else)
+                home();
+              }}
+            >
               Back to your world
             </button>
           )}
         </div>
+        <Asks
+          asks={asks}
+          answer={(a, yes) => social.answer(a.from, yes)}
+          {...(playing && { note: "Everyone reloads for a moment; nothing earned is lost." })}
+        />
       </div>
       {playing && (
         <Chat
           ref={hud.ref("chat")}
-          lines={s.lines}
+          lines={[...view.lines, ...s.lines].sort((a, b) => a.at - b.at)}
           you={s.you}
-          canSend={s.status === "open"}
+          canSend
+          here="Visit"
           whisperTo={null}
           onSend={(m) => {
             if (m.scope === "whisper") social.whisper(m.to, m.text);
-            else social.say(m.text); // (no Map chat on a Visit: the Party's)
+            // from a Visit only its Host can let one more in; asking to visit elsewhere waits for home
+            else if (m.scope === "ask" && host && m.kind === "invite") social.ask(m.to, m.kind);
+            else if (m.scope === "ask")
+              social.tell(
+                host ? "Back in your world first, to visit someone." : "Only the Host can invite here.",
+              );
+            else room.say(m.text); // (no Map chat on a Visit: the Visit's own)
           }}
         />
       )}
@@ -371,19 +403,19 @@ export function VisitView(props: {
   );
 }
 
-/** The Visit page's URL for a Party's Visit (Social: the leader's Start Visit), with the Hero going. */
+/** The Visit page's URL for a Visit the Social room opened (an ask answered yes), with the Hero going. */
 export function visitUrl(code: string, name: string, hero: string): string {
   return `/?${new URLSearchParams({ visit: code, name, hero })}`;
 }
 
 /**
- * A Visit from the page URL: ?visit=CODE&name=Ann&hero=ID (a Party's, visitUrl;
+ * A Visit from the page URL: ?visit=CODE&name=Ann&hero=ID (visitUrl;
  * without `hero` the page asks which Hero first),
  * and for a dev Visit (no accounts) host=1, and optionally players (Host:
  * start when that many are in), fps (0: uncapped), bot=0 (no Visit bot:
  * press through it yourself, or DQIX_INPUT; nothing is saved), delay, rtc,
  * utc (seconds east of UTC), wide (the wide side, 0-128), meet (a restart's
- * meeting spot, map,x,y,z: the Host's page), and in dev DQIX_* variables for this player's console.
+ * meeting spot, map,x,y,z: the Host's page), again=1 (the Host's page after a restart: start once all are back), and in dev DQIX_* variables for this player's console.
  */
 export function visitFromUrl(search: string): VisitParams | null {
   const q = new URLSearchParams(search);
@@ -410,6 +442,7 @@ export function visitFromUrl(search: string): VisitParams | null {
     name: (q.get("name") ?? (host ? "Host" : "Guest")).slice(0, 16),
     fps: num("fps") ?? DS_FPS,
     bot: q.get("bot") !== "0",
+    again: q.get("again") === "1",
     ...(players !== undefined && { players }),
     ...(delay !== undefined && { delay }),
     ...(rtc !== undefined && { rtc }),

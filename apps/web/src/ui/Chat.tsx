@@ -11,18 +11,13 @@ export interface WhisperTo {
   n: number;
 }
 
-type Tab = "map" | "party" | "whisper";
-const TABS: { tab: Tab; name: string }[] = [
-  { tab: "map", name: "Map" },
-  { tab: "party", name: "Party" },
-  { tab: "whisper", name: "Whisper" },
-];
+type Tab = "map" | "whisper";
 
 /**
- * The chat box: Map chat, Party chat and whispers, in one list. The tab
- * picks where a plain line goes (Whisper: to whoever you last whispered
- * with); `/p text` and `/w Name text` work from any tab. T focuses the box
- * when the game has focus; Escape gives it back.
+ * The chat box: Map chat (or on a Visit, Visit chat: `here` names that tab)
+ * and whispers, in one list. The tab picks where a plain line goes (Whisper:
+ * to whoever you last whispered with); `/w Name text` works from either tab.
+ * T focuses the box when the game has focus; Escape gives it back.
  */
 export function Chat({
   ref,
@@ -31,8 +26,10 @@ export function Chat({
   canSend,
   onSend,
   whisperTo,
+  here = "Map",
 }: {
   ref?: Ref<HTMLDivElement>;
+  here?: string;
   lines: readonly ChatLine[];
   you: PlayerId | null;
   canSend: boolean;
@@ -80,7 +77,12 @@ export function Chat({
   return (
     <div className="chat" ref={ref}>
       <div className="tabs">
-        {TABS.map((t) => (
+        {(
+          [
+            { tab: "map", name: here },
+            { tab: "whisper", name: "Whisper" },
+          ] as const
+        ).map((t) => (
           <button
             key={t.tab}
             type="button"
@@ -122,9 +124,7 @@ export function Chat({
               ? null
               : tab === "map"
                 ? { scope: "map", text: t }
-                : tab === "party"
-                  ? { scope: "party", text: t }
-                  : partner && { scope: "whisper", to: { id: partner.id }, text: t };
+                : partner && { scope: "whisper", to: { id: partner.id }, text: t };
           if (send) onSend(send);
           setText("");
           input.current?.blur();

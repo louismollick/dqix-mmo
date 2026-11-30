@@ -17,6 +17,8 @@ const ROWS: { does: string; buttons?: DsButton[]; join?: string; stick?: string;
   { does: "Turn the camera (both: reset)", buttons: ["l", "r"], join: " / ", stick: "right stick" },
   { does: "Touch the screen", keys: "Left click" },
   { does: "Chat", keys: "T" },
+  { does: "Whisper", keys: "/w Name text" },
+  { does: "Ask to visit, invite to yours", keys: "/visit Name, /invite Name" },
   { does: "Show or hide the minimap", keys: "N" },
   { does: "Controls", keys: "?" },
 ];

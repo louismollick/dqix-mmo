@@ -1,4 +1,3 @@
-import { SOCIAL_LIMITS } from "@dqix-mmo/protocol/social";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { type DisplayMode, displayEnv, loadDisplay, saveDisplay } from "../display";
 import { GameAudio } from "../engine/audio";
@@ -15,7 +14,7 @@ import { SocialClient } from "../net/social";
 import { visitUrl } from "../visit/VisitView";
 import { Controls } from "./Controls";
 import { HudFrame } from "./hud-frame";
-import { type Picked, Social, type VisitAsk } from "./Social";
+import { type Picked, Social } from "./Social";
 import { Screens } from "./screens";
 
 /** Resolves once `done()` holds (checked 10 times a second). */
@@ -27,7 +26,7 @@ const until = (done: () => boolean) =>
 
 /**
  * The game, full window, with the MMO layer over it (Social: who's on this
- * Map, the Party, chat). Each frame it reads the local Hero, keeps the Map room in sync and
+ * Map, asks to visit, chat). Each frame it reads the local Hero, keeps the Map room in sync and
  * draws everyone else there as Ghosts.
  */
 export function GameView(props: {
@@ -51,10 +50,6 @@ export function GameView(props: {
   const [hud] = useState(() => new HudFrame());
   const [social] = useState(() => new SocialClient(props.token));
   const [picked, pick] = useState<Picked | null>(null);
-  /** A Visit this player is asked to join, or null. */
-  const [ask, setAsk] = useState<VisitAsk | null>(null);
-  const askRef = useRef<VisitAsk | null>(null);
-  askRef.current = ask;
   const view = useSyncExternalStore(
     (fn) => room.subscribe(fn),
     () => room.current,
@@ -72,7 +67,10 @@ export function GameView(props: {
    * since the last church is lost. The engine makes it once the player is
    * free to walk (out of menus, lines and battles).
    */
+  const going = useRef(false);
   const go = async (url: string) => {
+    if (going.current) return; // (one Visit at a time: a second yes waits for the next)
+    going.current = true;
     setLeaving(true);
     try {
       const m = engine.current;
@@ -86,6 +84,7 @@ export function GameView(props: {
       await props.saver.settled();
       location.assign(url);
     } catch (e) {
+      going.current = false;
       setLeaving(false);
       setError(String(e));
     }
@@ -100,23 +99,9 @@ export function GameView(props: {
     () => props.saver.stopped ?? (props.saver.failing ? "failing" : "ok"),
   );
 
-  // The Party's leader started a Visit: the leader goes (they asked), the others are asked.
+  // An ask was answered yes (ours or theirs): both already said so, so off to the Visit.
   useEffect(
-    () =>
-      social.onVisit((v) => {
-        const you = social.current.you;
-        const name = (id: string) => v.party?.members.find((m) => m.id === id)?.hero?.name ?? "Player";
-        const url = visitUrl(v.code, name(you ?? ""), props.saver.id);
-        if (v.host === you) return void go(url);
-        const asked: VisitAsk = { code: v.code, host: name(v.host), url };
-        setAsk(asked);
-        // Not answering is a No, so the Host isn't left waiting.
-        setTimeout(() => {
-          if (askRef.current !== asked) return;
-          social.declineVisit(asked.code);
-          setAsk(null);
-        }, SOCIAL_LIMITS.inviteMs);
-      }),
+    () => social.onVisit((v) => void go(visitUrl(v.code, social.name ?? "Player", props.saver.id))),
     [],
   );
 
@@ -210,9 +195,8 @@ export function GameView(props: {
           f.layout,
         );
         f.setInput({ ...keys.read(), pointer: screens.pointer, touch: screens.touch });
-        const mates = new Set(social.current.party?.members.map((m) => m.id));
         const dots = [...players.values()].flatMap((p) =>
-          p.id !== you && p.state ? [{ x: p.state.x, z: p.state.z, mate: mates.has(p.id) }] : [],
+          p.id !== you && p.state ? [{ x: p.state.x, z: p.state.z, mate: false }] : [],
         );
         hud.tick(
           engineHud(f.module, f),
@@ -272,13 +256,7 @@ export function GameView(props: {
         hud={hud}
         picked={picked}
         pick={pick}
-        ask={ask}
-        answer={(join) => {
-          if (!ask) return;
-          setAsk(null);
-          if (join) void go(ask.url);
-          else social.declineVisit(ask.code);
-        }}
+        leaving={leaving}
       />
       <Controls
         display={{

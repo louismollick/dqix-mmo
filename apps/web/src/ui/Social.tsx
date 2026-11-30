@@ -1,20 +1,11 @@
 import type { PlayerId } from "@dqix-mmo/protocol";
-import type { HeroCard } from "@dqix-mmo/protocol/social";
+import type { AskKind, HeroCard } from "@dqix-mmo/protocol/social";
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { vocationName } from "../game/vocations";
 import type { MapRoomClient, RoomView } from "../net/map-room";
-import type { SocialClient } from "../net/social";
+import type { Ask, SocialClient } from "../net/social";
 import { Chat, type WhisperTo } from "./Chat";
 import type { GameParty, HudFrame } from "./hud-frame";
-
-/** A Visit the Party's leader started, for this member to join or not. */
-export interface VisitAsk {
-  code: string;
-  /** The Host's Hero name. */
-  host: string;
-  /** The Visit's page. */
-  url: string;
-}
 
 /** A Hero card asked for: whose, and where on the page (the click). */
 export interface Picked {
@@ -25,11 +16,13 @@ export interface Picked {
 /**
  * The HUD over the game, in its corners (as mockup B): top left the game's
  * party cards (HP, MP from RAM; the one choosing commands outlined in
- * battles) and our Party's other players, its invites and Visit buttons; top
- * right the minimap and who's on this Map; bottom left the chat box (Map chat
- * from the Map room, the rest from the Social room). A picked player's Hero
- * card pops up where they were clicked. `hud` (hud-frame.ts) draws the
- * minimap and hides each corner when the game needs the screen.
+ * battles) and the asks waiting for our answer; top right the minimap and
+ * who's on this Map; bottom left the chat box (Map chat from the Map room,
+ * the rest from the Social room). A picked player's Hero card pops up where
+ * they were clicked, to ask to visit their world, invite them to ours or
+ * whisper. Yes to an ask, ours or theirs, takes both to the Visit
+ * (GameView's onVisit). `hud` (hud-frame.ts) draws the minimap and hides
+ * each corner when the game needs the screen.
  */
 export function Social({
   room,
@@ -38,8 +31,7 @@ export function Social({
   hud,
   picked,
   pick,
-  ask,
-  answer,
+  leaving,
 }: {
   room: MapRoomClient;
   view: RoomView;
@@ -47,8 +39,8 @@ export function Social({
   hud: HudFrame;
   picked: Picked | null;
   pick: (p: Picked | null) => void;
-  ask: VisitAsk | null;
-  answer: (join: boolean) => void;
+  /** Off to a Visit: no more asks to answer here. */
+  leaving: boolean;
 }) {
   const s = useSyncExternalStore(
     (fn) => social.subscribe(fn),
@@ -59,16 +51,10 @@ export function Social({
     () => hud.party,
   );
   const [whisperTo, setWhisperTo] = useState<WhisperTo | null>(null);
-  /** The leader pressed Start Visit and is asked to confirm. */
-  const [confirming, setConfirming] = useState(false);
-  const party = s.party;
   const you = s.you ?? view.you;
-  const lead = party?.leader === you;
-  const inParty = (id: PlayerId) => !!party?.members.some((m) => m.id === id);
 
-  /** A player's Hero card, from their Ghost on this Map or their place in the Party. */
-  const hero = (id: PlayerId): HeroCard | null =>
-    view.players.get(id)?.look ?? party?.members.find((m) => m.id === id)?.hero ?? null;
+  /** A player's Hero card, from their Ghost on this Map. */
+  const hero = (id: PlayerId): HeroCard | null => view.players.get(id)?.look ?? null;
   const lines = useMemo(() => [...view.chat, ...s.lines].sort((a, b) => a.at - b.at), [view.chat, s.lines]);
   const others = [...view.players.values()].filter((p) => p.id !== view.you);
   const pickAt = (id: PlayerId) => (e: React.MouseEvent) => pick({ id, at: { x: e.clientX, y: e.clientY } });
@@ -77,84 +63,7 @@ export function Social({
     <>
       <div className="hud-tl" ref={hud.ref("party")}>
         <PartyCards party={game} />
-        {(party || s.invites.length > 0 || ask) && (
-          <div className="party-panel">
-            {party?.members
-              .filter((m) => m.id !== you)
-              .map((m) => (
-                <div key={m.id} className={m.online ? "" : "dim"}>
-                  <button type="button" className="link mate" onClick={pickAt(m.id)}>
-                    {m.hero?.name ?? "..."}
-                  </button>{" "}
-                  <span className="dim">
-                    {m.hero && `Lv ${m.hero.level} ${vocationName(m.hero.vocation)}`}
-                    {m.id === party.leader && " · lead"}
-                    {!m.online && " · away"}
-                  </span>
-                  {lead && m.id !== you && (
-                    <button type="button" className="link dim kick" onClick={() => social.kick(m.id)}>
-                      kick
-                    </button>
-                  )}
-                </div>
-              ))}
-            {/* Going into a Visit leaves this game: what wasn't saved is lost. */}
-            {lead && confirming && (
-              <div className="row" data-urgent>
-                <span>Start a Visit?</span>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setConfirming(false);
-                    social.startVisit();
-                  }}
-                >
-                  Start
-                </button>
-                <button type="button" onClick={() => setConfirming(false)}>
-                  No
-                </button>
-              </div>
-            )}
-            {ask && (
-              <div className="row" data-urgent>
-                <span>Join {ask.host}'s Visit?</span>
-                <button type="button" onClick={() => answer(true)}>
-                  Join
-                </button>
-                <button type="button" onClick={() => answer(false)}>
-                  No
-                </button>
-              </div>
-            )}
-            {party && (
-              <div className="row">
-                {lead && !confirming && (
-                  <button type="button" onClick={() => setConfirming(true)}>
-                    Start Visit
-                  </button>
-                )}
-                <button type="button" onClick={() => social.leave()}>
-                  Leave
-                </button>
-              </div>
-            )}
-            {s.invites.map((i) => (
-              <div key={i.from} className="row" data-urgent>
-                <span>
-                  {i.hero?.name ?? "Someone"} invites you{" "}
-                  {i.hero && <span className="dim">Lv {i.hero.level}</span>}
-                </span>
-                <button type="button" onClick={() => social.answer(i.from, true)}>
-                  Join
-                </button>
-                <button type="button" onClick={() => social.answer(i.from, false)}>
-                  No
-                </button>
-              </div>
-            ))}
-          </div>
-        )}
+        <Asks asks={leaving ? [] : s.asks} answer={(a, yes) => social.answer(a.from, yes)} />
       </div>
 
       <div className="hud-tr">
@@ -173,11 +82,7 @@ export function Social({
             </div>
             {others.map((p) => (
               <div key={p.id}>
-                <button
-                  type="button"
-                  className={`link${inParty(p.id) ? " mate" : ""}`}
-                  onClick={pickAt(p.id)}
-                >
+                <button type="button" className="link" onClick={pickAt(p.id)}>
                   {p.look?.name ?? "..."}
                 </button>
                 {p.look && <span className="dim">Lv {p.look.level}</span>}
@@ -192,10 +97,9 @@ export function Social({
           at={picked.at}
           hero={hero(picked.id)}
           onClose={() => pick(null)}
-          canInvite={picked.id !== you && !inParty(picked.id) && (!party || lead)}
-          canWhisper={picked.id !== you}
-          onInvite={() => {
-            social.invite(picked.id);
+          other={picked.id !== you}
+          onAsk={(kind) => {
+            social.ask({ id: picked.id }, kind);
             pick(null);
           }}
           onWhisper={() => {
@@ -213,11 +117,52 @@ export function Social({
         whisperTo={whisperTo}
         onSend={(m) => {
           if (m.scope === "map") room.sendChat(m.text);
-          else if (m.scope === "party") social.say(m.text);
+          else if (m.scope === "ask") social.ask(m.to, m.kind);
           else social.whisper(m.to, m.text);
         }}
       />
     </>
+  );
+}
+
+/**
+ * The asks waiting for our answer: someone who wants to visit our world
+ * ("Allow Cid into your world?"), or invites us to theirs ("Visit Ann's
+ * world?"). `note` goes under an ask to visit (a Visit page's: everyone reloads).
+ */
+export function Asks({
+  asks,
+  answer,
+  note,
+}: {
+  asks: readonly Ask[];
+  answer: (a: Ask, yes: boolean) => void;
+  note?: string;
+}) {
+  if (!asks.length) return null;
+  return (
+    <div className="asks">
+      {asks.map((a) => {
+        const who = a.hero?.name ?? "Someone";
+        return (
+          <div key={a.from} data-urgent>
+            <div>
+              {a.kind === "visit" ? `Allow ${who} into your world?` : `Visit ${who}'s world?`}
+              {a.hero && <span className="dim"> Lv {a.hero.level}</span>}
+            </div>
+            {a.kind === "visit" && note && <div className="dim">{note}</div>}
+            <div className="row">
+              <button type="button" onClick={() => answer(a, true)}>
+                {a.kind === "visit" ? "Allow" : "Visit"}
+              </button>
+              <button type="button" onClick={() => answer(a, false)}>
+                No
+              </button>
+            </div>
+          </div>
+        );
+      })}
+    </div>
   );
 }
 
@@ -247,13 +192,16 @@ function Bar({ now, max, kind }: { now: number; max: number; kind: "hp" | "mp" }
   );
 }
 
-/** A player's Hero card: name, level and vocation; Invite and Whisper. Closes on a click elsewhere or Escape. */
+/**
+ * A player's Hero card: name, level and vocation; for someone else, Visit
+ * (ask to visit their world), Invite (to ours) and Whisper. Closes on a
+ * click elsewhere or Escape.
+ */
 function Card(props: {
   at: { x: number; y: number };
   hero: HeroCard | null;
-  canInvite: boolean;
-  canWhisper: boolean;
-  onInvite: () => void;
+  other: boolean;
+  onAsk: (kind: AskKind) => void;
   onWhisper: () => void;
   onClose: () => void;
 }) {
@@ -284,18 +232,17 @@ function Card(props: {
           Lv {props.hero.level} {vocationName(props.hero.vocation)}
         </div>
       )}
-      {(props.canInvite || props.canWhisper) && (
+      {props.other && (
         <div className="row">
-          {props.canInvite && (
-            <button type="button" onClick={props.onInvite}>
-              Invite
-            </button>
-          )}
-          {props.canWhisper && (
-            <button type="button" onClick={props.onWhisper}>
-              Whisper
-            </button>
-          )}
+          <button type="button" title="Ask to visit their world" onClick={() => props.onAsk("visit")}>
+            Visit
+          </button>
+          <button type="button" title="Invite them to your world" onClick={() => props.onAsk("invite")}>
+            Invite
+          </button>
+          <button type="button" onClick={props.onWhisper}>
+            Whisper
+          </button>
         </div>
       )}
     </div>

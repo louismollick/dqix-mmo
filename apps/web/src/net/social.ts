@@ -1,7 +1,7 @@
 import type { PlayerId } from "@dqix-mmo/protocol";
 import {
+  type AskKind,
   type HeroCard,
-  type Party,
   parseSocialServerMessage,
   SOCIAL_LIMITS,
   SOCIAL_PATH,
@@ -13,43 +13,44 @@ import { roomUrl } from "./url";
 /** Close codes from apps/server/src/map-room.ts (the Social room uses the same). */
 const CLOSE_REPLACED = 4003;
 
-/** An invite waiting for our answer. */
-export interface Invite {
+/** An ask waiting for our answer: to visit our world, or an invite to theirs. */
+export interface Ask {
   from: PlayerId;
   hero: HeroCard | null;
+  kind: AskKind;
 }
 
 /** What the UI reads. Replaced (not mutated) on every change. */
 export interface SocialView {
   you: PlayerId | null;
   status: "connecting" | "open" | "closed";
-  party: Party | null;
-  invites: readonly Invite[];
-  /** Party chat, whispers and notices. */
+  asks: readonly Ask[];
+  /** Whispers and notices. */
   lines: readonly ChatLine[];
 }
 
-/** The leader started a Visit: everyone in the Party meets in Visit room `code`, in `host`'s Home World. */
+/** An ask was answered yes: go to Visit room `code`, in `host`'s Home World (`name`: the Host's Hero). */
 export interface VisitStart {
   code: string;
   host: PlayerId;
-  party: Party | null;
+  name: string;
 }
 
 const LINES_KEEP = 100;
 
 /**
- * The connection to the Social room: Parties, Party chat and whispers, the
- * same on every Map. One per page, open for as long as it is (a Visit's page
- * keeps one too, so its player stays in their Party).
+ * The connection to the Social room: asks to visit, invites and whispers,
+ * the same on every Map. One per page, open for as long as it is (a Visit's
+ * page keeps one too: its Host can let one more in, and everyone goes on to
+ * the next Visit from it).
  *
  * Call `sendHero` whenever the Hero's card changes (it is re-sent on
- * reconnect). Subscribe to read the view, and `onVisit` for the leader's
- * "Start Visit".
+ * reconnect). Subscribe to read the view, and `onVisit` for an ask answered
+ * yes (ours or theirs): the Visit to go to.
  */
 export class SocialClient {
   private ws: WebSocket | null = null;
-  private view: SocialView = { you: null, status: "connecting", party: null, invites: [], lines: [] };
+  private view: SocialView = { you: null, status: "connecting", asks: [], lines: [] };
   private readonly listeners = new Set<(v: SocialView) => void>();
   private readonly visitListeners = new Set<(v: VisitStart) => void>();
   private hero: HeroCard | null = null;
@@ -71,7 +72,7 @@ export class SocialClient {
     return () => this.listeners.delete(fn);
   }
 
-  /** Called when the Party's leader starts a Visit (on every member's tab, the leader's too). */
+  /** Called when an ask is answered yes, on both players' tabs (and on a playing Visit's, for the next one). */
   onVisit(fn: (v: VisitStart) => void): () => void {
     this.visitListeners.add(fn);
     return () => this.visitListeners.delete(fn);
@@ -83,39 +84,31 @@ export class SocialClient {
     this.send({ t: "hero", hero });
   }
 
-  invite(to: PlayerId) {
-    this.send({ t: "invite", to });
+  /** The Hero name we last sent (sendHero), or null. */
+  get name(): string | null {
+    return this.hero?.name ?? null;
   }
 
-  answer(from: PlayerId, accept: boolean) {
-    this.update({ invites: this.view.invites.filter((i) => i.from !== from) });
-    this.send({ t: accept ? "accept" : "decline", from });
+  /** Asks to visit that player's world ("visit"), or invites them to ours ("invite"). */
+  ask(to: { id: PlayerId } | { name: string }, kind: AskKind) {
+    this.send({ t: "ask", to, kind });
   }
 
-  leave() {
-    this.send({ t: "leave" });
+  /** A notice in the chat box, from this page (not the server). */
+  tell(text: string) {
+    this.line({ scope: "notice", id: null, name: "", text, at: Date.now() });
   }
 
-  kick(id: PlayerId) {
-    this.send({ t: "kick", id });
-  }
-
-  /** Party chat. */
-  say(text: string) {
-    this.send({ t: "say", text });
+  /** Answers an ask. A yes is a No to every other one waiting: one Visit at a time. */
+  answer(from: PlayerId, yes: boolean) {
+    const others = yes ? this.view.asks.filter((a) => a.from !== from) : [];
+    this.update({ asks: this.view.asks.filter((a) => a.from !== from && !yes) });
+    this.send({ t: "answer", from, yes });
+    for (const a of others) this.send({ t: "answer", from: a.from, yes: false });
   }
 
   whisper(to: { id: PlayerId } | { name: string }, text: string) {
     this.send({ t: "whisper", to, text });
-  }
-
-  startVisit() {
-    this.send({ t: "visit" });
-  }
-
-  /** Won't join the Visit `code`: its Host doesn't wait for us. */
-  declineVisit(code: string) {
-    this.send({ t: "visit-decline", code });
   }
 
   close() {
@@ -167,21 +160,16 @@ export class SocialClient {
     switch (msg.t) {
       case "welcome":
         return this.update({ status: "open", you: msg.you });
-      case "party":
-        return this.update({ party: msg.party });
-      case "invite": {
-        const invite = { from: msg.from, hero: msg.hero };
-        this.update({ invites: [...this.view.invites.filter((i) => i.from !== msg.from), invite] });
+      case "ask": {
+        const ask: Ask = { from: msg.from, hero: msg.hero, kind: msg.kind };
+        this.update({ asks: [...this.view.asks.filter((a) => a.from !== msg.from), ask] });
         // The server lets it lapse; so does the prompt.
-        setTimeout(
-          () => this.update({ invites: this.view.invites.filter((i) => i !== invite) }),
-          SOCIAL_LIMITS.inviteMs,
-        );
+        setTimeout(() => this.update({ asks: this.view.asks.filter((a) => a !== ask) }), SOCIAL_LIMITS.askMs);
         return;
       }
       case "chat":
         return this.line({
-          scope: msg.scope,
+          scope: "whisper",
           id: msg.from.id,
           name: msg.from.name,
           to: msg.to,
@@ -191,13 +179,13 @@ export class SocialClient {
       case "notice":
         return this.line({ scope: "notice", id: null, name: "", text: msg.text, at: Date.now() });
       case "visit": {
-        const start = { code: msg.code, host: msg.host, party: this.view.party };
-        const host = start.party?.members.find((m) => m.id === msg.host)?.hero?.name ?? "the leader";
+        const start = { code: msg.code, host: msg.host, name: msg.name };
+        const whose = msg.host === this.view.you ? "your" : `${msg.name}'s`;
         this.line({
           scope: "notice",
           id: null,
           name: "",
-          text: `Visit ${msg.code} to ${host}'s world.`,
+          text: `Visit ${msg.code} to ${whose} world.`,
           at: Date.now(),
         });
         for (const fn of this.visitListeners) fn(start);
