@@ -267,6 +267,7 @@ export class VisitRunner {
             DQIX_RTC: String(start.rtc),
             DQIX_UTC_OFFSET: String(start.utcOffset),
             DQIX_DELAY: String(start.delay),
+            DQIX_DQVC_WEEK: String(start.dqvcWeek),
             ...(this.o.bot && { DQIX_VISIT_BOT: "1", ...this.hostEnv(n) }),
             ...(own
               ? { ...displayEnv(canvas ? this.o.display : "classic"), ...this.o.env }

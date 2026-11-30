@@ -18,7 +18,7 @@ type Step =
   | { s: "building"; progress: BuildProgress }
   | { s: "failed"; reason: string }
   | { s: "heroes"; rom: Blob; build: GameBuild }
-  | { s: "ready"; rom: Uint8Array; save: Uint8Array | null; saver: Saver; build: GameBuild }
+  | { s: "ready"; rom: Uint8Array; save: Uint8Array | null; saver: Saver; build: GameBuild; dqvcWeek: number }
   | {
       s: "visit";
       params: VisitParams;
@@ -94,9 +94,11 @@ function Flow({ token }: { token: () => Promise<string | null> }) {
       if (visit) return setStep({ s: "visit", params: visit, rom, save, saver, build });
       const bytes = new Uint8Array(await rom.arrayBuffer());
       // Played solo with a shadow on the server: its copy of the game stores the saves (Visits store their own).
-      const { shadow } = opened;
-      const solo = shadow ? new ShadowSaver(saver.id, shadow.url, shadow.ticket, church, opened.save) : saver;
-      setStep({ s: "ready", rom: bytes, save, saver: solo, build });
+      const { shadow, dqvcWeek } = opened;
+      const solo = shadow
+        ? new ShadowSaver(saver.id, shadow.url, shadow.ticket, church, opened.save, dqvcWeek)
+        : saver;
+      setStep({ s: "ready", rom: bytes, save, saver: solo, build, dqvcWeek });
     } catch (e) {
       setStep({ s: "failed", reason: e instanceof Error ? e.message : String(e) });
     }
@@ -154,7 +156,16 @@ function Flow({ token }: { token: () => Promise<string | null> }) {
         </div>
       );
     case "ready":
-      return <GameView rom={step.rom} save={step.save} saver={step.saver} build={step.build} token={token} />;
+      return (
+        <GameView
+          rom={step.rom}
+          save={step.save}
+          saver={step.saver}
+          build={step.build}
+          dqvcWeek={step.dqvcWeek}
+          token={token}
+        />
+      );
     case "visit":
       return step.save ? (
         <VisitView

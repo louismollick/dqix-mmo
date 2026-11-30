@@ -1,5 +1,6 @@
 import { DurableObject } from "cloudflare:workers";
 import type { PlayerId } from "@dqix-mmo/protocol";
+import { dqvcWeek } from "@dqix-mmo/protocol/dqvc";
 import {
   parseVisitClientMessage,
   VISIT_LIMITS,
@@ -248,6 +249,7 @@ export class VisitRoom extends DurableObject<Env> {
         this.inOrder(m.player, () => this.account(m.player).permitVisit(id, lease));
       }
     const saves = players.map((m) => ({ name: m.name ?? "?", save: m.save ?? "" }));
+    const week = dqvcWeek(now);
     for (const m of players) {
       send(m.ws, {
         t: "start",
@@ -256,6 +258,7 @@ export class VisitRoom extends DurableObject<Env> {
         rtc,
         utcOffset,
         wideSide,
+        dqvcWeek: week,
         players: saves,
         ...(meet && { meet }),
       });

@@ -2,6 +2,7 @@ import { afterAll, beforeAll, expect, test } from "bun:test";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { dqvcWeek } from "@dqix-mmo/protocol/dqvc";
 import { SAVE_SIZE, SLOT, seal } from "@dqix-mmo/protocol/save";
 import type { ShadowMessage } from "@dqix-mmo/protocol/shadow";
 import { Session } from "./session";
@@ -77,6 +78,7 @@ const start = {
   engine: "test-engine",
   rtc: Math.round(Date.now() / 1000),
   utcOffset: 0,
+  dqvcWeek: dqvcWeek(),
   church: false,
 } as const;
 

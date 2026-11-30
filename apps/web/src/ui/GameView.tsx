@@ -1,4 +1,5 @@
 import { heroTitle } from "@dqix-mmo/protocol/collection";
+import { dqvcEnv } from "@dqix-mmo/protocol/dqvc";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { type DisplayMode, displayEnv, loadDisplay, saveDisplay } from "../display";
 import { GameAudio } from "../engine/audio";
@@ -37,6 +38,8 @@ export function GameView(props: {
   /** Where the Hero's saves go as the game writes them: the server, or its shadow (net/shadow.ts). */
   saver: Saver;
   build: GameBuild;
+  /** DQVC's week by the server's calendar: the built-in Wi-Fi serves its stock (protocol dqvc.ts). */
+  dqvcWeek: number;
   token: () => Promise<string | null>;
 }) {
   const canvas = useRef<HTMLCanvasElement>(null);
@@ -153,6 +156,8 @@ export function GameView(props: {
       save: props.save,
       env: {
         ...displayEnv(display),
+        // the built-in Wi-Fi (DQVC at the Quester's Rest), on the server's week
+        ...dqvcEnv(props.dqvcWeek),
         // e2e scripts pass scripted presses as ?DQIX_INPUT= (engine/runtime/input.c format) and the like
         ...(import.meta.env.DEV && Object.fromEntries(new URLSearchParams(location.search).entries())),
         // A game the server's shadow follows: the journal on, and the clock and culling both copies share (last: nothing overrides them).

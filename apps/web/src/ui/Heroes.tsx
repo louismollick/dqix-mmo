@@ -1,4 +1,5 @@
 import { titleName } from "@dqix-mmo/protocol/collection";
+import { dqvcRestock, dqvcWeek } from "@dqix-mmo/protocol/dqvc";
 import { type HeroRow, MAX_HEROES } from "@dqix-mmo/protocol/heroes";
 import { useEffect, useState } from "react";
 import { vocationName } from "../game/vocations";
@@ -151,7 +152,16 @@ export function Heroes({
           </div>
         )}
         {error && <p className="error">{error}</p>}
+        <p className="dim">This week's DQVC runs until {restock()}</p>
       </div>
     </div>
   );
 }
+
+/** When DQVC's stock changes next (protocol dqvc.ts: the same moment for everyone), e.g. "Fri 3:00 AM". */
+const restock = () =>
+  new Date(dqvcRestock(dqvcWeek())).toLocaleString(undefined, {
+    weekday: "short",
+    hour: "numeric",
+    minute: "2-digit",
+  });

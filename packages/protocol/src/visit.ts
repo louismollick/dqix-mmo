@@ -169,6 +169,8 @@ export const VisitServerMessage = z.discriminatedUnion("t", [
     rtc: z.number().int(),
     utcOffset: z.number().int(),
     wideSide: z.number().int(),
+    /** DQVC's week by the server's calendar (dqvc.ts), the same on every console. */
+    dqvcWeek: z.number().int(),
     players: z
       .array(z.object({ name: z.string(), save: z.string() }))
       .min(1)

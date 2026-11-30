@@ -75,7 +75,8 @@ typedef ptrdiff_t ssize_t;
         __builtin_unreachable(); \
     } while (false)
 
-#define GLIB_SIZEOF_VOID_P 8
+/* the pointer size, so ip.h's struct ipovly overlays the 20-byte IP header (4 in WebAssembly, 8 on 64-bit PCs) */
+#define GLIB_SIZEOF_VOID_P __SIZEOF_POINTER__
 #ifndef MAX
 #define MAX(a, b) ((a) > (b) ? (a) : (b))
 #endif

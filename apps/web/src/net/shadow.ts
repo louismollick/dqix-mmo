@@ -10,6 +10,7 @@
  * can be saved from here (the game no longer matched, the connection to the
  * server's copy dropped, the Hero was opened elsewhere).
  */
+import { dqvcEnv } from "@dqix-mmo/protocol/dqvc";
 import { storable } from "@dqix-mmo/protocol/save";
 import { SHADOW_WIDE_CULL, type ShadowMessage, type ShadowStart } from "@dqix-mmo/protocol/shadow";
 import type { DqixModule } from "../engine/engine";
@@ -24,7 +25,7 @@ export class ShadowSaver implements Saver {
   stopped: string | null = null;
   failing = false;
   onChange: () => void = () => {};
-  /** The engine's environment for a game the shadow follows: the journal on, and what it can't journal. */
+  /** The engine's environment for a game the shadow follows: the journal on, and what it can't journal (the clock, the culling, DQVC's week). */
   readonly env: Record<string, string>;
   private readonly ws: WebSocket;
   private readonly unsent: Uint8Array<ArrayBuffer>[] = [];
@@ -47,6 +48,8 @@ export class ShadowSaver implements Saver {
     church: boolean,
     /** The save as the server has it (the server's copy starts from it). */
     stored: Uint8Array | null,
+    /** DQVC's week, as the server gave it (protocol dqvc.ts). */
+    dqvcWeek: number,
   ) {
     this.latest = stored;
     // The game's clock, as the engine would set it: local time as if it were UTC (io7.c rtc_base).
@@ -57,9 +60,10 @@ export class ShadowSaver implements Saver {
       DQIX_RTC: String(rtc),
       DQIX_UTC_OFFSET: String(utcOffset),
       DQIX_WIDE_CULL: String(SHADOW_WIDE_CULL),
+      ...dqvcEnv(dqvcWeek),
     };
     const engine = import.meta.env.VITE_ENGINE_VERSION;
-    const start: ShadowStart = { t: "start", engine, rtc, utcOffset, church };
+    const start: ShadowStart = { t: "start", engine, rtc, utcOffset, dqvcWeek, church };
     this.ws = new WebSocket(`${url.replace(/\/$/, "")}/session?ticket=${encodeURIComponent(ticket)}`);
     this.ws.binaryType = "arraybuffer";
     this.ws.onopen = () => {
