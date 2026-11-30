@@ -26,8 +26,9 @@
  *     console's buttons (CONTROL.goHome): once that player is free to walk
  *     (a battle, a line or a menu is theirs to finish), its bot warps it to
  *     the Quester's Rest 1F and stands it there ready. Every PC sees every
- *     console's bot; this player's buttons stop once theirs is ready, and once
- *     all are, the Host's PC ends it (end()).
+ *     console's bot (the Host's PC sets its bit last, once every Guest is
+ *     ready); this player's buttons stop once theirs is ready, and once all
+ *     are, the Host's PC ends it (end()).
  *   - Ending (end()): this player's console asks its bot to end the Visit
  *     with a spare input bit, and the frame the Guests talk to Pavo under it.
  *     Every PC sees that in its inputs and asks its own console too, with
@@ -45,16 +46,7 @@ import type { HudSource } from "../game/hud";
 import { trackKeys } from "../game/input";
 import type { Screens } from "../ui/screens";
 import { AIR_BYTES, Air, airLayout, INPUT_END } from "./air";
-import {
-  allDone,
-  allHome,
-  allReady,
-  BotPhase,
-  type BotStatus,
-  botStart,
-  LEAVE_BIT,
-  LEAVE_FRAME,
-} from "./bot";
+import { allDone, allHome, BotPhase, type BotStatus, botStart, LEAVE_BIT, LEAVE_FRAME } from "./bot";
 import { CONTROL, type ConsoleOut, type ConsoleStart, RAM_BYTES, SCREEN_BYTES } from "./console";
 import { HUD_MIRROR_BYTES, readHudMirror } from "./hud-mirror";
 import { fromBase64, type VisitRoomClient, type VisitStart } from "./room";

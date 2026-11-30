@@ -143,8 +143,10 @@ export function VisitView(props: {
         },
         onLeaving: (consoles) => {
           const others = consoles.filter((k) => k !== start.you).map((k) => names[k] ?? `Player ${k + 1}`);
+          // (the Host goes back last, once every Guest is)
+          const mine = consoles.includes(start.you) && (start.you !== 0 || !others.length);
           setAway(
-            consoles.includes(start.you)
+            mine
               ? "End Visit: back to the Quester's Rest 1F once you're out of battles and menus"
               : `End Visit: waiting for ${others.join(", ")} (out of battles and menus first)`,
           );

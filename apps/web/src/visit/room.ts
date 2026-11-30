@@ -40,7 +40,7 @@ export class VisitRoomClient {
 
   onStart: (s: VisitStart) => void = () => {};
   onInput: (k: number, first: number, v: number[]) => void = () => {};
-  /** Console k's player wants to end the Visit, and is (or isn't yet) in the Quester's Rest 1F. */
+  /** Console k's player asked to end the Visit. */
   onLeaving: (k: number) => void = () => {};
   onEnd: (reason: string) => void = () => {};
 

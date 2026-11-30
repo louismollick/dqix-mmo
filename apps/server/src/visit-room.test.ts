@@ -84,7 +84,7 @@ test("the Host starts a Visit: everyone gets every save in console order, then e
   // The air's own "switched off" isn't a player's to send.
   guest.send({ t: "in", f: 4, v: [0xffffffff] });
   expect((await guest.next("error")).message).toBe("bad message");
-  // Ending: who is back in the Quester's Rest goes to the others.
+  // Ending: a player asking to end it goes to the others.
   guest.send({ t: "leaving" });
   expect(await host.next("leaving")).toEqual({ t: "leaving", k: 1 });
 
