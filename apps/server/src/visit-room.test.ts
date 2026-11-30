@@ -153,6 +153,7 @@ test("a PC gone after the start: the others play it home, and its Hero gets the 
   guest.send({ t: "in", f: 0, v: [0, 0, 0] });
   await host.next("in");
   host.send({ t: "ready" });
+  guest.send({ t: "ready" }); // (a PC gone before every PC is past its loading screen ends it: the next test)
   await new Promise((r) => setTimeout(r, 100));
 
   guest.ws.close(); // its tab closed
@@ -171,4 +172,12 @@ test("a PC gone after the start: the others play it home, and its Hero gets the 
   }
   expect(new Uint8Array(await (await api(`api/heroes/${hero.id}/save`)).arrayBuffer())[100]).toBe(7);
   expect((await api(`api/heroes/${hero.id}/open`, { method: "POST" })).status).toBe(200);
+});
+
+test("a PC gone while another still loads ends the Visit (its console may not be at the same point everywhere)", async () => {
+  const { host, guest } = await started("GONE2");
+  host.send({ t: "ready" }); // the guest's PC isn't yet
+  await new Promise((r) => setTimeout(r, 100));
+  guest.ws.close();
+  expect((await host.next("end")).reason).toMatch(/Bdenine left/);
 });

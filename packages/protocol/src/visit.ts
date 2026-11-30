@@ -22,11 +22,12 @@
  *      ("leaving"; `restart`: to start again at once with the whole Party);
  *      every PC sees each console's bot get there, then the lowest console
  *      still there ends it through its buttons (runner.ts).
- *   5. A PC that closes or stalls once every bot is done ("ready") doesn't
- *      end the Visit: the room tells the others it is gone at its last frame,
- *      they play its console home on their own, and one of them sends its
- *      save ("save"), which the room stores for that player's Hero (the
- *      Hero and lease it joined with), unless they opened it elsewhere.
+ *   5. A PC that closes or stalls once every PC is past its loading screen
+ *      ("ready") doesn't end the Visit: the room tells the others it is gone
+ *      at its last frame, they play its console home on their own, and each
+ *      sends the save it made there ("save", the same bytes on every PC); the
+ *      room stores the first for that player's Hero (the Hero and lease it
+ *      joined with), unless they opened it elsewhere.
  *
  * Like the Map room messages (index.ts) these are JSON with a `t` tag, and
  * both sides parse what they receive with these schemas.

@@ -120,7 +120,7 @@ export class VisitRoomClient {
     this.send({ t: "ready" });
   }
 
-  /** The save console k keeps, for its gone player (from the PC that plays it home). */
+  /** The save console k made at home, for its gone player (every PC still here sends it). */
   sendSave(k: number, save: Uint8Array) {
     this.send({ t: "save", k, save: base64(save) });
   }

@@ -367,8 +367,10 @@ void visit_bot_input(uint32_t v) {
     if (!B.on || B.leaving) return;
     if ((v == VISIT_GONE || v == VISIT_GONE_STAY) && !B.gone) { B.gone = 1; say("its player is gone: the bot plays it"); }
     /* A gone console's ring also got this PC's own 0s for `delay` frames after it stood ready (session.c):
-     * an end's LEAVE word there may not be on every PC, so only from then on. */
-    if (B.gone && g_visit_bot.phase == BOT_READY && g_frame < B.ready_frame + (uint64_t)B.delay + 1) return;
+     * an end's LEAVE word there may not be on every PC, so only from then on. Every console alike (whether
+     * a PC has seen it gone yet can differ); no LEAVE word comes that soon anyway (the page hears of READY
+     * after that frame, and its buttons are `delay` frames ahead). */
+    if (g_visit_bot.phase == BOT_READY && g_frame < B.ready_frame + (uint64_t)B.delay + 1) return;
     if (g_visit_bot.phase == BOT_DONE && (v & VISIT_GO_HOME_BIT) && !(v & VISIT_LEAVE_BIT) && !B.going) {
         B.going = 1; B.warped = 0; B.still = 0;
         say("End Visit asked");

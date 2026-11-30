@@ -177,7 +177,7 @@ export class VisitRunner {
   private asked = false;
   /** Gone players' consoles (their PC closed or stalled): the last frame of their own buttons. */
   private readonly gone = new Map<number, number>();
-  /** The save each other console keeps, once home here (kept()): a gone player's is sent from these. */
+  /** The latest save of each other console here (kept()): a gone player's is sent once its console is home. */
   private readonly homeSaves = new Map<number, Uint8Array<ArrayBuffer>>();
   private readonly sentSaves = new Set<number>();
   /** Frames after the last Guest is back before a gone Host's console goes back too (far beyond any PC's lead). */
@@ -314,15 +314,16 @@ export class VisitRunner {
         return this.pump(m.frame);
       case "save":
         if (k === this.o.start.you) return this.o.onSave(this.o.bot ? this.kept(m.save) : m.save);
-        // another console, home here: kept in case its player's PC is gone (sendGoneSaves)
+        // another console: kept in case its player's PC is gone (sendGoneSaves, once it's home)
         if (this.o.bot) this.homeSaves.set(k, this.kept(m.save, k));
-        return this.sendGoneSaves();
+        return;
       case "log":
         return this.o.onLog(k, m.line);
       case "bot": {
         const { phase, party, tries, frame } = m;
         this.stats.bots = this.stats.bots.map((b, i) => (i === k ? { phase, party, tries, frame } : b));
         this.o.onBots(this.stats.bots);
+        if (phase === BotPhase.home) this.sendGoneSaves(); // (its home save came just before, console-worker.ts)
         if (allDone(this.stats.bots)) this.ready();
         this.checkLeaving();
         if (allHome(this.stats.bots) && this.stats.homeAt === null) {
@@ -402,11 +403,13 @@ export class VisitRunner {
     this.askEnd();
   }
 
-  /** Gone players' saves already home on this PC, from the lowest console still here (once each). */
+  /**
+   * Gone players' saves made at home on this PC (once each). Every PC still
+   * here sends the same bytes; the room stores the first.
+   */
   private sendGoneSaves() {
-    if (this.lowestHere() !== this.o.start.you) return;
     for (const [k, save] of this.homeSaves)
-      if (this.gone.has(k) && !this.sentSaves.has(k)) {
+      if (this.gone.has(k) && this.stats.bots[k]?.phase === BotPhase.home && !this.sentSaves.has(k)) {
         this.sentSaves.add(k);
         this.o.room.sendSave(k, save);
       }
@@ -429,7 +432,7 @@ export class VisitRunner {
     return Math.max(0, ...guests.map((b) => b.frame)) + VisitRunner.HOST_AFTER;
   }
 
-  /** The lowest console whose PC is still here: it picks the end's frame, and sends gone players' saves. */
+  /** The lowest console whose PC is still here: it picks the end's frame. */
   private lowestHere(): number {
     return this.o.start.players.findIndex((_, k) => !this.gone.has(k));
   }

@@ -402,9 +402,12 @@ async function partyVisit(a: Page, b: Page, before: readonly [Uint8Array, Uint8A
       kept = await saved();
     }
     const [from, to] = [playTime(was), playTime(kept)];
+    // Made at home at the end, like the save the other player kept (the same frames ran on both
+    // consoles), not one from earlier in the Visit (going in is minutes before).
+    const other = playTime(await keptSave(stays));
     check(
-      from !== null && to !== null && to > from,
-      `${who}'s Hero has the save the other PC played home for it (play time ${from} s before, ${to} s)`,
+      from !== null && to !== null && other !== null && to > from && Math.abs(to - other) <= 30,
+      `${who}'s Hero has the save the other PC played home for it (play time ${from} s before, ${to} s; the other's ${other} s)`,
     );
     return;
   }

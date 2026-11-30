@@ -25,6 +25,8 @@ interface Member {
   next: number;
   /** When their last buttons came (Date.now()). */
   lastInput: number;
+  /** Past its loading screen: every bot done (the "ready" message). */
+  ready: boolean;
   limit: RateLimit;
 }
 
@@ -67,7 +69,7 @@ export class VisitRoom extends DurableObject<Env> {
   /** fingerprints[frame]: the first PC's, and how many PCs have sent theirs */
   private readonly fingerprints = new Map<number, { h: string[]; from: number }>();
   private watch: ReturnType<typeof setInterval> | null = null;
-  /** A PC said every bot is done: from now on a PC that goes is played home by the others. */
+  /** Every PC said every bot is done: from now on a PC that goes is played home by the others (before that, every copy of its console may not be at the same point yet). */
   private ready = false;
   /** Gone players whose save the others will send: console k, whose Hero, with which lease. */
   private readonly gone = new Map<number, { player: string; hero: { id: string; lease: string } }>();
@@ -116,6 +118,7 @@ export class VisitRoom extends DurableObject<Env> {
       k: null,
       next: 0,
       lastInput: 0,
+      ready: false,
       limit: new RateLimit(VISIT_LIMITS.messagesPerSecond, VISIT_LIMITS.messagesPerSecond * 3, Date.now()),
     };
     this.members.push(me);
@@ -131,10 +134,10 @@ export class VisitRoom extends DurableObject<Env> {
   }
 
   private receive(me: Member, raw: string | ArrayBuffer) {
-    if (!me.limit.take(Date.now())) return this.end(`${me.name ?? "A player"} sent too many messages.`);
-    if (raw === "ping") return me.ws.send("pong");
     // A PC already gone (stalled, closed) or said bye: what it still sends is late, and others filled its frames.
     if (!this.members.includes(me)) return;
+    if (!me.limit.take(Date.now())) return this.end(`${me.name ?? "A player"} sent too many messages.`);
+    if (raw === "ping") return me.ws.send("pong");
     const msg = parseVisitClientMessage(raw);
     if (!msg) return send(me.ws, { t: "error", message: "bad message" });
     switch (msg.t) {
@@ -166,7 +169,8 @@ export class VisitRoom extends DurableObject<Env> {
         if (me.k === null) return;
         return this.broadcast({ t: "leaving", k: me.k, restart: msg.restart }, me);
       case "ready":
-        this.ready ||= this.started;
+        me.ready = true;
+        this.ready ||= this.started && this.joined().every((m) => m.ready);
         return;
       case "bye":
         // home and stored: closing now is no loss, not a PC gone
@@ -174,12 +178,10 @@ export class VisitRoom extends DurableObject<Env> {
         me.ws.close(CLOSE_ENDED, "Visit over");
         if (this.started && this.joined().length === 0) this.end("Visit over");
         return;
-      case "save": {
-        // only from the lowest console still here (the one that sends gone players' saves, runner.ts)
-        const lowest = Math.min(...this.joined().flatMap((m) => (m.k === null ? [] : [m.k])));
-        if (me.k !== lowest) return;
+      case "save":
+        // every PC still here sends the same one (its console home there, runner.ts): the first is stored
+        if (me.k === null) return;
         return this.storeSave(msg.k, msg.save);
-      }
     }
   }
 
