@@ -153,8 +153,11 @@ static int dns(const uint8_t* q, int len) {
  * The site (DQIX_DQVC_WEEK=N, packages/protocol/src/dqvc.ts) picks the week
  * instead: the server's calendar, the same for every player whatever their
  * DS clock says. Week N is the one from Friday 16 July 2010 08:00 UTC + 7N
- * days, and its stock is that Friday's all week. The site serves DQVC only:
- * the quest and news downloads are Nintendo's files, which it doesn't serve.
+ * days; the k-th Friday of a cycle serves its k-th sale, all week, so every
+ * sale gets one week in order (by the 2011 dates, the holiday ones fall
+ * between Fridays). The site serves DQVC only, from the numbers built in: it
+ * reads no files, and the quest and news downloads are Nintendo's files,
+ * which it doesn't serve.
  */
 static int64_t site_week(void) {                            /* -1: none (the DS's clock decides) */
     static int64_t w = -2;
@@ -219,7 +222,7 @@ static const char* news_file(const char* gamecd) { return !strcmp(gamecd, "YDQP"
  * for reading), else the one built in (numbers only, dqvc_schedule.h; USA's, used for Europe too). */
 static int dqvc_schedule(const char* gamecd, DqvcWeek** weeks_out, DqvcItem** items_out, int* nweeks) {
     char p[700]; snprintf(p, sizeof p, "%s/%s/dqvc.txt", g_dir, gamecd);
-    int n = 0; char* txt = load_file(p, &n);
+    int n = 0; char* txt = site_week() >= 0 ? NULL : load_file(p, &n);   /* the site: the built-in one */
     if (!txt) {
         if (!builtin_game(gamecd)) return 0;
         *weeks_out = (DqvcWeek*)DQVC_WEEKS; *items_out = (DqvcItem*)DQVC_ITEMS;
@@ -269,6 +272,10 @@ static uint8_t* dqvc_week(const char* gamecd, char* name, int namecap, int* len,
     if (day < cycle) cycle = cycle_start(--y);
     int w = 0;
     for (int i = 0; i < weeks; i++) if (starts[i] >= 0 && starts[i] <= day - cycle) w = i;
+    if (site_week() >= 0) {                                 /* the site: the cycle's k-th Friday, its k-th sale (each one week; a 53rd keeps the last) */
+        int64_t k = (day - cycle) / 7;
+        w = (int)(k < weeks ? k : weeks - 1);
+    }
     int64_t abs_week = (int64_t)(y - 2010) * weeks + w;
     int64_t abs_day = day - civil_days(2010, 7, 1);         /* a new stock file every day */
     /* the items of week w */
@@ -490,7 +497,7 @@ static char* http(const char* req, int reqlen, int* outlen) {
         int okcd = strlen(gamecd) == 4;
         for (int i = 0; i < 4 && okcd; i++) okcd = (gamecd[i] >= 'A' && gamecd[i] <= 'Z') || (gamecd[i] >= '0' && gamecd[i] <= '9');
         char p[700]; snprintf(p, sizeof p, "%s/%s/_list.txt", g_dir, okcd ? gamecd : "none");
-        int ln = 0; char* list = okcd ? load_file(p, &ln) : NULL;
+        int ln = 0; char* list = okcd && site_week() < 0 ? load_file(p, &ln) : NULL;
         if (!list && okcd && builtin_game(gamecd)) {
             /* no _list.txt: the quests and DQVC built in, and the news if the build fetched it (the site: DQVC only) */
             int ql = 0; free(dlc_quest_file(&ql));
@@ -529,7 +536,7 @@ static char* http(const char* req, int reqlen, int* outlen) {
                 if (bin && strcmp(wn, name)) { free(bin); bin = NULL; }     /* a week that is over */
                 binlen = wl;
             } else
-            bin = okn && okcd ? load_file(p, &binlen) : NULL;
+            bin = okn && okcd && site_week() < 0 ? load_file(p, &binlen) : NULL;
             if (!bin && okn && builtin_game(gamecd) && site_week() < 0 && !strcmp(name, DLC_QUEST_FILE)) bin = (char*)dlc_quest_file(&binlen);   /* built in */
             if (bin) { ctype = "application/x-dsdl"; snprintf(extrab, sizeof extrab, "Content-Disposition: attachment; filename=\"%s\"\r\n", name); extra = extrab; }
             else status = 404;

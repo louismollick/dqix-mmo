@@ -97,7 +97,7 @@ core: $(CORE)
 $(CORE): $(GENOBJ) $(GEN7OBJ) $(CORE_RTOBJ) $(SLIRPOBJ)
 	$(CC) -shared -o $@ $^ -lm $(NET_LIBS) $(SYS_LIBS) $(CORE_LDFLAGS)
 
-$(OBJ)/slirp/%.o: third_party/libslirp/%.c
+$(OBJ)/slirp/%.o: third_party/libslirp/%.c third_party/libslirp/glib/glib.h
 	@mkdir -p $(dir $@)
 	$(CC) -O2 -w $(PIC) $(PORTABLE) -DLIBSLIRP_STATIC_BUILD -DBUILDING_LIBSLIRP -DG_LOG_DOMAIN=\"Slirp\" $(SLIRP_INC) -c $< -o $@
 

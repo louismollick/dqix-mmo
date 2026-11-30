@@ -267,13 +267,13 @@ export class VisitRunner {
             DQIX_RTC: String(start.rtc),
             DQIX_UTC_OFFSET: String(start.utcOffset),
             DQIX_DELAY: String(start.delay),
-            DQIX_DQVC_WEEK: String(start.dqvcWeek),
             ...(this.o.bot && { DQIX_VISIT_BOT: "1", ...this.hostEnv(n) }),
             ...(own
               ? { ...displayEnv(canvas ? this.o.display : "classic"), ...this.o.env }
               : { DQIX_GL: "0", DQIX_NO3D: "1", ...test }),
-            // last, so nothing above can change it: the room's side, the same on every PC
+            // last, so nothing above can change them: the room's side and DQVC week, the same on every PC
             DQIX_WIDE_CULL: String(start.wideSide),
+            DQIX_DQVC_WEEK: String(start.dqvcWeek),
           },
           screen: own ? this.screenBuffer : null,
           control: own ? this.control.buffer : null,

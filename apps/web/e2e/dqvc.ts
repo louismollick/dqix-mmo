@@ -43,21 +43,25 @@ const STOCK_AT = 17200;
 const DONE_AT = 19000;
 
 const week = values.week ?? String(dqvcWeek());
+/** The gold on hand, in the game's memory (GameState+0x3970, as e2e/shadow.ts). */
+const GOLD = 0xf6d48;
 type Dqix = {
-  module: { HEAPU32: Uint32Array; _dqix_frame(): number };
+  module: { HEAPU8: Uint8Array; HEAPU32: Uint32Array; _dqix_frame(): number; _dqix_ram(): number };
   saver: { checked?: number; stopped: string | null };
 };
 const game = (page: Page) =>
-  page.evaluate(() => {
+  page.evaluate((gold) => {
     const d = (window as unknown as { __dqix?: Dqix }).__dqix;
     if (!d) return null;
+    const m = d.module;
     return {
-      frame: d.module.HEAPU32[d.module._dqix_frame() / 4] ?? 0,
+      frame: m.HEAPU32[m._dqix_frame() / 4] ?? 0,
+      gold: new DataView(m.HEAPU8.buffer, m._dqix_ram() + gold, 4).getUint32(0, true),
       shadowed: d.saver.checked !== undefined,
       checked: d.saver.checked ?? -1,
       stopped: d.saver.stopped,
     };
-  });
+  }, GOLD);
 const until = async (page: Page, frame: number) => {
   const t0 = Date.now();
   for (;;) {
@@ -85,9 +89,12 @@ try {
     const line = m.text().match(/wfc: (.*)/)?.[1];
     if (line && !line.includes(" now http")) wfc.push(line);
   });
-  await until(page, STOCK_AT);
+  const at = await until(page, STOCK_AT);
+  if (values.week && at.shadowed)
+    throw new Error("--week needs a server without a shadow (it keeps the server's week)");
   await page.screenshot({ path: `e2e/dqvc-week${week}.png` });
   const g = await until(page, DONE_AT);
+  check(`the first item was bought (gold ${at.gold} -> ${g.gold})`, g.gold < at.gold);
   await sleep(3000); // the shadow's next fingerprints
   const end = await game(page);
   console.log(wfc.join("\n"));

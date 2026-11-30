@@ -3,7 +3,7 @@
  * the list, a new or imported Hero, opening one to play here, and its saves.
  */
 
-import { DQVC_WEEK_HEADER } from "@dqix-mmo/protocol/dqvc";
+import { DQVC_WEEK_HEADER, dqvcWeek } from "@dqix-mmo/protocol/dqvc";
 import { HEROES_PATH, type HeroRow, heroPath, LEASE_HEADER } from "@dqix-mmo/protocol/heroes";
 import { storable } from "@dqix-mmo/protocol/save";
 import { SHADOW_TICKET_HEADER, SHADOW_URL_HEADER } from "@dqix-mmo/protocol/shadow";
@@ -58,7 +58,8 @@ export async function openHero(
     save,
     saver: new HeroSaver(token, id, r.headers.get(LEASE_HEADER) ?? "", save),
     shadow: url && ticket ? { url, ticket } : null,
-    dqvcWeek: Number(r.headers.get(DQVC_WEEK_HEADER)),
+    // (an older server without it: the same calendar, by this page's clock)
+    dqvcWeek: Number(r.headers.get(DQVC_WEEK_HEADER) ?? dqvcWeek()),
   };
 }
 
