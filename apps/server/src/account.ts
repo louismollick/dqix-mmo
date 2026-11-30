@@ -1,6 +1,8 @@
 import { DurableObject } from "cloudflare:workers";
-import { type HeroRow, MAX_HEROES } from "@dqix-mmo/protocol/heroes";
+import type { CollectionSummary } from "@dqix-mmo/protocol/collection";
+import { type HeroCollection, type HeroRow, MAX_HEROES } from "@dqix-mmo/protocol/heroes";
 import { type HeroSummary, resumeSlot, SAVE_SIZE, summarize } from "@dqix-mmo/protocol/save";
+import { page, refresh, summaryJson } from "./collection";
 import type { Env } from "./env";
 
 /** How old the kept backup may get before the next save replaces it (ms). */
@@ -37,15 +39,24 @@ export class Account extends DurableObject<Env> {
     this.sql.exec(
       "CREATE TABLE IF NOT EXISTS holds (id TEXT PRIMARY KEY, lease TEXT NOT NULL, until INTEGER NOT NULL)",
     );
+    refresh(this.sql); // the `collection` column (collection.ts)
   }
 
   list(): HeroRow[] {
     return this.sql
-      .exec<{ id: string; created: number; updated: number | null; summary: string | null }>(
-        "SELECT id, created, updated, summary FROM heroes ORDER BY created",
-      )
+      .exec<{
+        id: string;
+        created: number;
+        updated: number | null;
+        summary: string | null;
+        collection: string | null;
+      }>("SELECT id, created, updated, summary, collection FROM heroes ORDER BY created")
       .toArray()
-      .map((r) => ({ ...r, summary: r.summary ? (JSON.parse(r.summary) as HeroSummary) : null }));
+      .map((r) => ({
+        ...r,
+        summary: r.summary ? (JSON.parse(r.summary) as HeroSummary) : null,
+        collection: r.collection ? (JSON.parse(r.collection) as CollectionSummary) : null,
+      }));
   }
 
   /** A new Hero: a new game, or an imported save (refused unless the title could resume it). */
@@ -53,19 +64,22 @@ export class Account extends DurableObject<Env> {
     if (save && (save.byteLength !== SAVE_SIZE || resumeSlot(save) === null)) return "bad save";
     if (this.list().length >= MAX_HEROES) return "full";
     const now = Date.now();
+    const collection = summaryJson(save);
     const row: HeroRow = {
       id: crypto.randomUUID(),
       created: now,
       updated: save ? now : null,
       summary: save && summarize(save),
+      collection: collection ? (JSON.parse(collection) as CollectionSummary) : null,
     };
     this.sql.exec(
-      "INSERT INTO heroes (id, created, updated, save, summary) VALUES (?, ?, ?, ?, ?)",
+      "INSERT INTO heroes (id, created, updated, save, summary, collection) VALUES (?, ?, ?, ?, ?, ?)",
       row.id,
       row.created,
       row.updated,
       save,
       row.summary && JSON.stringify(row.summary),
+      collection,
     );
     return row;
   }
@@ -104,13 +118,20 @@ export class Account extends DurableObject<Env> {
     if (row.save && (row.backup_at === null || now - row.backup_at >= BACKUP_EVERY_MS))
       this.sql.exec("UPDATE heroes SET backup = save, backup_at = ? WHERE id = ?", now, id);
     this.sql.exec(
-      "UPDATE heroes SET save = ?, updated = ?, summary = ? WHERE id = ?",
+      "UPDATE heroes SET save = ?, updated = ?, summary = ?, collection = ? WHERE id = ?",
       save,
       now,
       JSON.stringify(summarize(save)),
+      summaryJson(save),
       id,
     );
     return "ok";
+  }
+
+  /** The Hero's collection page (collection.ts), null without such a Hero or a save. */
+  collection(id: string): HeroCollection | null {
+    const save = this.read(id);
+    return page(save ? new Uint8Array(save) : null);
   }
 
   /** A Visit's PC for this Hero is gone: its save comes from the others (see the top). */

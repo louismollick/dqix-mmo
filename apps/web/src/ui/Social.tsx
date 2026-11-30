@@ -1,10 +1,13 @@
 import type { PlayerId } from "@dqix-mmo/protocol";
+import { titleName } from "@dqix-mmo/protocol/collection";
 import type { AskKind, HeroCard } from "@dqix-mmo/protocol/social";
-import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { vocationName } from "../game/vocations";
+import type { Token } from "../net/heroes";
 import type { MapRoomClient, RoomView } from "../net/map-room";
 import type { Ask, SocialClient } from "../net/social";
 import { Chat, type WhisperTo } from "./Chat";
+import { CollectionPage } from "./Collection";
 import type { GameParty, HudFrame } from "./hud-frame";
 
 /** A Hero card asked for: whose, and where on the page (the click). */
@@ -19,12 +22,13 @@ export interface Picked {
  * battles) and the asks waiting for our answer; top right the minimap and
  * who's on this Map; bottom left the chat box (Map chat from the Map room,
  * the rest from the Social room). A picked player's Hero card pops up where
- * they were clicked, to ask to visit their world, invite them to ours or
- * whisper. Yes to an ask, ours or theirs, takes both to the Visit
- * (GameView's onVisit). `hud` (hud-frame.ts) draws the minimap and hides
- * each corner when the game needs the screen.
+ * they were clicked, to ask to visit their world, invite them to ours,
+ * whisper, or open their collection over the game. Yes to an ask, ours or
+ * theirs, takes both to the Visit (GameView's onVisit). `hud` (hud-frame.ts)
+ * draws the minimap and hides each corner when the game needs the screen.
  */
 export function Social({
+  token,
   room,
   view,
   social,
@@ -33,6 +37,7 @@ export function Social({
   pick,
   leaving,
 }: {
+  token: Token;
   room: MapRoomClient;
   view: RoomView;
   social: SocialClient;
@@ -51,6 +56,8 @@ export function Social({
     () => hud.party,
   );
   const [whisperTo, setWhisperTo] = useState<WhisperTo | null>(null);
+  /** The collection open over the game: whose Hero. */
+  const [viewing, setViewing] = useState<{ player: PlayerId; hero: string } | null>(null);
   const you = s.you ?? view.you;
 
   /** A player's Hero card, from their Ghost on this Map. */
@@ -106,7 +113,22 @@ export function Social({
             setWhisperTo({ id: picked.id, name: hero(picked.id)?.name ?? "?", n: Date.now() });
             pick(null);
           }}
+          onCollection={(h) => {
+            setViewing({ player: picked.id, hero: h });
+            pick(null);
+          }}
         />
+      )}
+
+      {viewing && (
+        <div className="collection-over">
+          <CollectionPage
+            token={token}
+            player={viewing.player === you ? "me" : viewing.player}
+            hero={viewing.hero}
+            onClose={() => setViewing(null)}
+          />
+        </div>
       )}
 
       <Chat
@@ -193,9 +215,9 @@ function Bar({ now, max, kind }: { now: number; max: number; kind: "hp" | "mp" }
 }
 
 /**
- * A player's Hero card: name, level and vocation; for someone else, Visit
- * (ask to visit their world), Invite (to ours) and Whisper. Closes on a
- * click elsewhere or Escape.
+ * A player's Hero card: name, title, level and vocation; for someone else,
+ * Visit (ask to visit their world), Invite (to ours) and Whisper; their
+ * Collection. Closes on a click elsewhere or Escape.
  */
 function Card(props: {
   at: { x: number; y: number };
@@ -203,6 +225,7 @@ function Card(props: {
   other: boolean;
   onAsk: (kind: AskKind) => void;
   onWhisper: () => void;
+  onCollection: (hero: string) => void;
   onClose: () => void;
 }) {
   const el = useRef<HTMLDivElement>(null);
@@ -222,27 +245,45 @@ function Card(props: {
       removeEventListener("keydown", key);
     };
   }, []);
-  const left = Math.min(props.at.x, innerWidth - 180);
-  const top = Math.min(props.at.y + 8, innerHeight - 90);
+  // Where it was clicked, kept inside the window by its own size.
+  const [at, setAt] = useState({ left: props.at.x, top: props.at.y + 8 });
+  useLayoutEffect(() => {
+    const r = el.current?.getBoundingClientRect();
+    if (!r) return;
+    setAt({
+      left: Math.max(0, Math.min(props.at.x, innerWidth - r.width - 8)),
+      top: Math.max(0, Math.min(props.at.y + 8, innerHeight - r.height - 8)),
+    });
+  }, [props.at.x, props.at.y, props.hero]);
   return (
-    <div ref={el} className="card" style={{ left, top }}>
+    <div ref={el} className="card" style={at}>
       <div>{props.hero?.name ?? "..."}</div>
+      {props.hero?.title && <div className="title">{titleName(props.hero.title)}</div>}
       {props.hero && (
         <div className="dim">
           Lv {props.hero.level} {vocationName(props.hero.vocation)}
         </div>
       )}
-      {props.other && (
+      {(props.other || props.hero?.hero) && (
         <div className="row">
-          <button type="button" title="Ask to visit their world" onClick={() => props.onAsk("visit")}>
-            Visit
-          </button>
-          <button type="button" title="Invite them to your world" onClick={() => props.onAsk("invite")}>
-            Invite
-          </button>
-          <button type="button" onClick={props.onWhisper}>
-            Whisper
-          </button>
+          {props.other && (
+            <>
+              <button type="button" title="Ask to visit their world" onClick={() => props.onAsk("visit")}>
+                Visit
+              </button>
+              <button type="button" title="Invite them to your world" onClick={() => props.onAsk("invite")}>
+                Invite
+              </button>
+              <button type="button" onClick={props.onWhisper}>
+                Whisper
+              </button>
+            </>
+          )}
+          {props.hero?.hero && (
+            <button type="button" onClick={() => props.hero?.hero && props.onCollection(props.hero.hero)}>
+              Collection
+            </button>
+          )}
         </div>
       )}
     </div>

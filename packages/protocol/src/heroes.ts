@@ -9,7 +9,10 @@
  *   PUT    /api/heroes/:id/save      body: the save, X-Lease: the lease (409: opened on another device since)
  *   GET    /api/heroes/:id/save      download its save (204: none yet)
  *   DELETE /api/heroes/:id
+ *   GET    /api/collections/:player/:id   a Hero's collection (HeroCollection): anyone's, by the
+ *                                         PlayerId and Hero id on their Hero card, or `me` for ours
  */
+import type { Collection, CollectionSummary } from "./collection";
 import type { HeroSummary } from "./save";
 
 /** Heroes per account (PokeMMO-style character slots). */
@@ -22,9 +25,19 @@ export interface HeroRow {
   updated: number | null;
   /** From the slot the title resumes (null before the first save). */
   summary: HeroSummary | null;
+  /** What it has collected (collection.ts), from the same save. */
+  collection: CollectionSummary | null;
+}
+
+/** A Hero's collection page: who, and everything their save holds. */
+export interface HeroCollection {
+  hero: Pick<HeroSummary, "name" | "vocation" | "level">;
+  collection: Collection;
 }
 
 export const HEROES_PATH = "/api/heroes";
 export const heroPath = (id: string, what: "" | "/open" | "/save" = "") => `${HEROES_PATH}/${id}${what}`;
+/** `player`: a PlayerId, or "me". */
+export const collectionPath = (player: string, id: string) => `/api/collections/${player}/${id}`;
 /** The header carrying a lease. */
 export const LEASE_HEADER = "X-Lease";

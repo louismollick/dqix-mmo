@@ -334,3 +334,79 @@ label.button {
 label.button:hover {
   border-color: var(--fg);
 }
+.hero-row .title,
+.card .title,
+.collection .title {
+  color: var(--accent);
+}
+
+/* A Hero's collection (Collection.tsx): on the Hero list, and over the game from a Hero card. */
+.collection {
+  width: 100%;
+  max-width: 640px;
+  margin: 0 auto;
+  padding: 12px 16px 24px;
+}
+.game > .collection-over {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  overflow-y: auto;
+  background: var(--bg);
+}
+.collection .head {
+  gap: 8px;
+  margin: 0 0 8px;
+}
+.collection .close {
+  margin-left: auto;
+}
+.collection h2 {
+  font-size: inherit;
+  font-weight: 600;
+  margin: 14px 0 4px;
+}
+.collection table {
+  border-collapse: collapse;
+  width: 100%;
+}
+.collection td,
+.collection th {
+  padding: 1px 12px 1px 0;
+  text-align: left;
+  font-weight: normal;
+  white-space: nowrap;
+}
+.collection td:last-child,
+.collection th:last-child {
+  padding-right: 0;
+}
+.collection .num {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.collection .wide {
+  width: 100%;
+  white-space: normal;
+}
+.collection .full {
+  color: var(--party);
+}
+.collection .legacy .wide {
+  color: var(--accent);
+}
+.collection .titles {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  columns: 2 220px;
+}
+.collection .how {
+  margin-left: 4px;
+  font-size: 12px;
+}
+@media (max-width: 520px) {
+  .collection .by {
+    display: none;
+  }
+}

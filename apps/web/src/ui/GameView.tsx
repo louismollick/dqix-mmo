@@ -1,3 +1,4 @@
+import { heroTitle } from "@dqix-mmo/protocol/collection";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { type DisplayMode, displayEnv, loadDisplay, saveDisplay } from "../display";
 import { GameAudio } from "../engine/audio";
@@ -115,6 +116,8 @@ export function GameView(props: {
     const keys = trackKeys();
     const audio = new GameAudio();
     let lookKey = "";
+    /** The title our save earned (collection.ts), for our Hero card: again on every save. */
+    let title = heroTitle(props.save);
     let canvassing: Canvassing | null = null;
     const ghosts = new Ghosts();
     let shown = display;
@@ -154,7 +157,8 @@ export function GameView(props: {
       },
       onSave: (save) => {
         read.current = engine.current?._dqix_quick_saves() ?? 0;
-        props.saver.push(save);
+        // the title of the save the server keeps (not the title screen's backup copy)
+        if (props.saver.push(save)) title = heroTitle(save);
       },
       onFrame(f) {
         mod = f.module;
@@ -178,12 +182,13 @@ export function GameView(props: {
         room.setMap(map);
         const hero = readHero(f.module);
         if (hero) {
-          const key = JSON.stringify(hero.look);
+          const key = JSON.stringify(hero.look) + title;
           if (key !== lookKey) {
             lookKey = key;
-            room.sendLook(hero.look);
+            const id = props.saver.id;
+            room.sendLook({ ...hero.look, title, hero: id });
             const { name, vocation, level } = hero.look;
-            social.sendHero({ name, vocation, level });
+            social.sendHero({ name, vocation, level, title, hero: id });
           }
           room.sendState(hero.state);
         }
@@ -250,6 +255,7 @@ export function GameView(props: {
         </div>
       )}
       <Social
+        token={props.token}
         room={room}
         view={view}
         social={social}

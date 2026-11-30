@@ -1,8 +1,10 @@
+import { titleName } from "@dqix-mmo/protocol/collection";
 import { type HeroRow, MAX_HEROES } from "@dqix-mmo/protocol/heroes";
 import { useEffect, useState } from "react";
 import { vocationName } from "../game/vocations";
 import { createHero, deleteHero, downloadSave, listHeroes, type Token } from "../net/heroes";
 import { readFile } from "../storage";
+import { CollectionPage } from "./Collection";
 
 /** Set once this browser's old dqix.sav was imported. */
 const IMPORTED = "dqix.imported";
@@ -18,7 +20,8 @@ function ago(ms: number): string {
 
 /**
  * The account's Heroes (up to MAX_HEROES), like a character select: play
- * one, start a new one, import a .sav, download or delete one. The game's
+ * one, start a new one, import a .sav, download or delete one, or look at
+ * what it has collected (its title shows by its name). The game's
  * title resumes a Hero's quick save (the auto-save) when it has one, as the
  * original does; "Load church save" plays from the church's save instead. A save this
  * browser kept before Heroes lived on the server (dqix.sav in its storage)
@@ -37,6 +40,8 @@ export function Heroes({
   const [old, setOld] = useState<Uint8Array<ArrayBuffer> | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  /** The Hero whose collection is open, or null for the list. */
+  const [viewing, setViewing] = useState<string | null>(null);
 
   const act = async (f: () => Promise<unknown>) => {
     setBusy(true);
@@ -68,6 +73,8 @@ export function Heroes({
     });
   const full = (heroes?.length ?? 0) >= MAX_HEROES;
 
+  if (viewing)
+    return <CollectionPage token={token} player="me" hero={viewing} onClose={() => setViewing(null)} />;
   return (
     <div className="center">
       <div className="stack heroes">
@@ -77,6 +84,7 @@ export function Heroes({
             <button type="button" className="link" disabled={busy} onClick={() => onPlay(h.id, false)}>
               {h.summary ? h.summary.name : "New Hero"}
             </button>
+            {h.collection?.titles[0] && <span className="title">{titleName(h.collection.titles[0])}</span>}
             <span className="dim">
               {h.summary ? `${vocationName(h.summary.vocation)} Lv ${h.summary.level}` : "not saved yet"}
             </span>
@@ -84,6 +92,11 @@ export function Heroes({
             {h.summary?.quick && (
               <button type="button" disabled={busy} onClick={() => onPlay(h.id, true)}>
                 Load church save
+              </button>
+            )}
+            {h.collection && (
+              <button type="button" disabled={busy} onClick={() => setViewing(h.id)}>
+                Collection
               </button>
             )}
             <button type="button" disabled={busy || !h.updated} onClick={() => download(h)}>

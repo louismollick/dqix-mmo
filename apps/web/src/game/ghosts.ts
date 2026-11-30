@@ -1,4 +1,5 @@
 import { APPEARANCE_SIZE, type GhostState, type PlayerId, type RoomPlayer } from "@dqix-mmo/protocol";
+import { titleName } from "@dqix-mmo/protocol/collection";
 import type { DqixModule } from "../engine/engine";
 import { STATE_INTERVAL_MS } from "../net/map-room";
 
@@ -101,12 +102,13 @@ export function pickSlots(
   return slots;
 }
 
-/** A nameplate: a Ghost's name at a point of the top screen (DS pixels), and whose it is. */
+/** A nameplate: a Ghost's name (and title, "" for none) at a point of the top screen (DS pixels), and whose it is. */
 export interface NameLabel {
   id: PlayerId;
   x: number;
   y: number;
   name: string;
+  title: string;
 }
 
 /**
@@ -171,6 +173,7 @@ export class Ghosts {
           x: table.getInt32((plate + 1) * 4, true),
           y: table.getInt32((plate + 2) * 4, true),
           name,
+          title: titleName(look?.title),
         });
     }
     return labels;
