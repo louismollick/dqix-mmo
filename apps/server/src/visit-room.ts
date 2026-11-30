@@ -133,6 +133,8 @@ export class VisitRoom extends DurableObject<Env> {
   private receive(me: Member, raw: string | ArrayBuffer) {
     if (!me.limit.take(Date.now())) return this.end(`${me.name ?? "A player"} sent too many messages.`);
     if (raw === "ping") return me.ws.send("pong");
+    // A PC already gone (stalled, closed) or said bye: what it still sends is late, and others filled its frames.
+    if (!this.members.includes(me)) return;
     const msg = parseVisitClientMessage(raw);
     if (!msg) return send(me.ws, { t: "error", message: "bad message" });
     switch (msg.t) {
@@ -169,10 +171,15 @@ export class VisitRoom extends DurableObject<Env> {
       case "bye":
         // home and stored: closing now is no loss, not a PC gone
         this.members = this.members.filter((m) => m !== me);
-        return me.ws.close(CLOSE_ENDED, "Visit over");
-      case "save":
-        if (me.k === null) return;
-        return void this.storeSave(msg.k, msg.save);
+        me.ws.close(CLOSE_ENDED, "Visit over");
+        if (this.started && this.joined().length === 0) this.end("Visit over");
+        return;
+      case "save": {
+        // only from the lowest console still here (the one that sends gone players' saves, runner.ts)
+        const lowest = Math.min(...this.joined().flatMap((m) => (m.k === null ? [] : [m.k])));
+        if (me.k !== lowest) return;
+        return this.storeSave(msg.k, msg.save);
+      }
     }
   }
 
@@ -244,7 +251,8 @@ export class VisitRoom extends DurableObject<Env> {
     if (this.joined().length === 0) return this.end(`${me.name ?? "A player"} left the Visit.`);
     if (me.hero) {
       this.gone.set(me.k, { player: me.player, hero: me.hero });
-      void this.account(me.player).hold(me.hero.id, me.hero.lease);
+      const { id, lease } = me.hero;
+      this.inOrder(me.player, () => this.account(me.player).hold(id, lease));
     }
     this.broadcast({ t: "gone", k: me.k, f: me.next - 1 }, me);
   }
@@ -253,13 +261,22 @@ export class VisitRoom extends DurableObject<Env> {
     return this.env.ACCOUNT.get(this.env.ACCOUNT.idFromName(player));
   }
 
+  /** Account calls for a player, one after another (a hold must not land after its save or release). */
+  private readonly queued = new Map<string, Promise<unknown>>();
+  private inOrder(player: string, call: () => Promise<unknown>) {
+    const next = (this.queued.get(player) ?? Promise.resolve()).then(call, call);
+    this.queued.set(player, next);
+  }
+
   /** The save a gone player's console made at home, from one of the others. */
-  private async storeSave(k: number, save: string) {
+  private storeSave(k: number, save: string) {
     const gone = this.gone.get(k);
     if (!gone) return;
     this.gone.delete(k);
     const bytes = Uint8Array.from(atob(save), (c) => c.charCodeAt(0));
-    await this.account(gone.player).visitWrite(gone.hero.id, gone.hero.lease, bytes);
+    this.inOrder(gone.player, () =>
+      this.account(gone.player).visitWrite(gone.hero.id, gone.hero.lease, bytes),
+    );
   }
 
   /** Every PC reports every console's fingerprint at the same frames; they must all agree. */
@@ -306,7 +323,8 @@ export class VisitRoom extends DurableObject<Env> {
     if (this.party) void this.ctx.storage.delete("party");
     this.party = null;
     this.ready = false;
-    for (const { player, hero } of this.gone.values()) void this.account(player).release(hero.id, hero.lease);
+    for (const { player, hero } of this.gone.values())
+      this.inOrder(player, () => this.account(player).release(hero.id, hero.lease));
     this.gone.clear();
     for (const m of everyone) {
       send(m.ws, { t: "end", reason });

@@ -46,7 +46,17 @@ import type { HudSource } from "../game/hud";
 import { trackKeys } from "../game/input";
 import type { Screens } from "../ui/screens";
 import { AIR_BYTES, Air, airLayout, INPUT_END } from "./air";
-import { allDone, allHome, BotPhase, type BotStatus, botStart, GONE, LEAVE_BIT, LEAVE_FRAME } from "./bot";
+import {
+  allDone,
+  allHome,
+  BotPhase,
+  type BotStatus,
+  botStart,
+  GONE,
+  GONE_STAY,
+  LEAVE_BIT,
+  LEAVE_FRAME,
+} from "./bot";
 import { CONTROL, type ConsoleOut, type ConsoleStart, RAM_BYTES, SCREEN_BYTES } from "./console";
 import { HUD_MIRROR_BYTES, readHudMirror } from "./hud-mirror";
 import { fromBase64, type VisitRoomClient, type VisitStart } from "./room";
@@ -167,6 +177,11 @@ export class VisitRunner {
   private asked = false;
   /** Gone players' consoles (their PC closed or stalled): the last frame of their own buttons. */
   private readonly gone = new Map<number, number>();
+  /** The save each other console keeps, once home here (kept()): a gone player's is sent from these. */
+  private readonly homeSaves = new Map<number, Uint8Array<ArrayBuffer>>();
+  private readonly sentSaves = new Set<number>();
+  /** Frames after the last Guest is back before a gone Host's console goes back too (far beyond any PC's lead). */
+  private static readonly HOST_AFTER = 600;
   private startLimit: ReturnType<typeof setTimeout> | null = null;
 
   private constructor(private readonly o: VisitOptions) {}
@@ -299,10 +314,9 @@ export class VisitRunner {
         return this.pump(m.frame);
       case "save":
         if (k === this.o.start.you) return this.o.onSave(this.o.bot ? this.kept(m.save) : m.save);
-        // a gone player's console, home on this PC: one PC sends its save (the lowest still here)
-        if (this.gone.has(k) && this.lowestHere() === this.o.start.you && this.o.bot)
-          this.o.room.sendSave(k, this.kept(m.save, k));
-        return;
+        // another console, home here: kept in case its player's PC is gone (sendGoneSaves)
+        if (this.o.bot) this.homeSaves.set(k, this.kept(m.save, k));
+        return this.sendGoneSaves();
       case "log":
         return this.o.onLog(k, m.line);
       case "bot": {
@@ -383,7 +397,36 @@ export class VisitRunner {
   private goneNews(k: number, f: number) {
     this.gone.set(k, f);
     this.fillGone();
-    this.checkLeaving();
+    this.sendGoneSaves();
+    // Its save is made at home: the Visit ends now, as any ending (its player can reload once it's stored).
+    this.askEnd();
+  }
+
+  /** Gone players' saves already home on this PC, from the lowest console still here (once each). */
+  private sendGoneSaves() {
+    if (this.lowestHere() !== this.o.start.you) return;
+    for (const [k, save] of this.homeSaves)
+      if (this.gone.has(k) && !this.sentSaves.has(k)) {
+        this.sentSaves.add(k);
+        this.o.room.sendSave(k, save);
+      }
+  }
+
+  /**
+   * The frame from which a gone Host's console gets GONE (goes back): once
+   * every Guest's bot is ready (their frames, the same on every PC) plus
+   * HOST_AFTER, so every PC knows it before writing that frame; until then
+   * GONE_STAY. Infinity while a Guest is still away.
+   */
+  private hostBackAt(): number {
+    const guests = this.stats.bots.slice(1);
+    if (
+      !guests.every(
+        (b) => b.phase === BotPhase.ready || b.phase === BotPhase.leaving || b.phase === BotPhase.home,
+      )
+    )
+      return Number.POSITIVE_INFINITY;
+    return Math.max(0, ...guests.map((b) => b.frame)) + VisitRunner.HOST_AFTER;
   }
 
   /** The lowest console whose PC is still here: it picks the end's frame, and sends gone players' saves. */
@@ -410,7 +453,8 @@ export class VisitRunner {
         );
         if (from < 0 || air.inputCount(from) <= n) break;
         const w = air.readInputs(from, n, n + 1)[0] ?? 0;
-        const word = w !== INPUT_END && w & LEAVE_BIT ? w : GONE;
+        const word =
+          w !== INPUT_END && w & LEAVE_BIT ? w : k === 0 && n < this.hostBackAt() ? GONE_STAY : GONE;
         if (air.writeInputs(k, n, [word]) < 1) break; // ring full: the console uses them up first
       }
     }
@@ -491,6 +535,7 @@ export class VisitRunner {
         q.shift();
       }
     }
+    this.fillGone(); // (any console's buttons can be the ones a gone console's wait for)
   }
 
   /** After each frame of this player's console: send its new buttons and the fingerprints. */
@@ -498,7 +543,6 @@ export class VisitRunner {
     const air = this.air;
     if (!air) return;
     this.flushPending();
-    this.fillGone();
     this.sendInputs(air);
     for (;;) {
       const f = this.nextFingerprint;

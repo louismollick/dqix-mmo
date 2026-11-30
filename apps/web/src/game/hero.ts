@@ -49,9 +49,16 @@ export function heroesIn(read: Ram): {
   return { hero, others };
 }
 
-/** The Hero's map and place (fx32 world units) from main RAM, or null without a Hero. */
+/**
+ * The Hero's map and place (fx32 world units) from main RAM, or null without
+ * a Hero or while it isn't free to walk (a battle, a line, a menu, a door:
+ * the walk flag at 0x02109DA4 is 1 only when free, and no message window).
+ */
 export function heroSpotIn(read: Ram): { map: number; x: number; y: number; z: number } | null {
   const GAMESTATE = 0x020f33d8;
+  const win = read.u32(0x0210781c);
+  const talking = win >= 0x02000000 && win < 0x023ff000 && read.u32(win + 0x9a0) !== 0;
+  if (read.u8(0x02109da4) !== 1 || talking) return null;
   const o = read.u32(GAMESTATE + 8 + 4 * read.u32(GAMESTATE + 0x3ac));
   const map = read.u16(PLACE);
   if (o < 0x02000000 || o >= 0x023ff000 || !map) return null;

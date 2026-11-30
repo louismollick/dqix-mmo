@@ -24,8 +24,10 @@
  *              missing, so through window.__restart): both end, store, and
  *              go straight on to a new Visit, then End Visit as usual
  *   --crash    before ending, B's tab closes: A's PC plays B's console home,
- *              A ends the Visit, and B's Hero on the server gets the save B
- *              earned (more play time); then the script stops
+ *              the Visit ends by itself, and B's Hero on the server gets the
+ *              save B earned (more play time); then the script stops
+ *   --crash-host   the same with A's tab (the Host's): B's PC plays it home,
+ *              after B's own console is back
  *
  * Screenshots: e2e/party-a.png and e2e/party-b.png (in the Party, after the chat),
  * e2e/party-visit-a.png and e2e/party-visit-b.png (in the Visit).
@@ -38,7 +40,8 @@ import { keptSave, openPlayer, playTime, profiles, sleep } from "./player";
 
 const [rom, saveA, saveB] = process.argv.slice(2).filter((a) => !a.startsWith("--"));
 const RESTART = process.argv.includes("--restart");
-const CRASH = process.argv.includes("--crash");
+const CRASH_HOST = process.argv.includes("--crash-host");
+const CRASH = process.argv.includes("--crash") || CRASH_HOST;
 if (!rom || !saveA || !saveB) throw new Error("usage: bun e2e/party.ts <rom.nds> <a.sav> <b.sav>");
 
 /** The page is back on its Home World page (the Visit's page went home). */
@@ -374,28 +377,34 @@ async function partyVisit(a: Page, b: Page, before: readonly [Uint8Array, Uint8A
     check(pa.players === 2 && pb.players === 2, "both went straight on to the new Visit");
   }
   if (CRASH) {
-    const hero = new URL(b.url()).searchParams.get("hero");
-    const anon = await b.evaluate(() => sessionStorage.getItem("dqix-anon"));
-    await b.close(); // B's PC is gone
+    const [lost, stays, who, was] = CRASH_HOST ? [a, b, "A", before[0]] : [b, a, "B", before[1]];
+    const hero = new URL(lost.url()).searchParams.get("hero");
+    const anon = await lost.evaluate(() => sessionStorage.getItem("dqix-anon"));
+    await lost.close(); // that player's PC is gone: the Visit ends by itself
     const tGone = Date.now();
-    await a.getByRole("button", { name: "End Visit" }).click();
-    while (!atHome(a)) {
+    while (!atHome(stays)) {
       await sleep(2000);
-      console.log(`crash ${((Date.now() - tGone) / 1000).toFixed(0)}s  A ${show(await visitProbe(a))}`);
-      if (Date.now() - tGone > 300_000) throw new Error("A's Visit never ended after B's tab closed");
+      console.log(`crash ${((Date.now() - tGone) / 1000).toFixed(0)}s  ${show(await visitProbe(stays))}`);
+      if (Date.now() - tGone > 300_000) throw new Error("the Visit never ended after the tab closed");
     }
-    const kept = new Uint8Array(
-      await a.evaluate(
-        async ([h, id]) => [
-          ...new Uint8Array(await (await fetch(`/api/heroes/${h}/save?anon=${id}`)).arrayBuffer()),
-        ],
-        [hero, anon] as const,
-      ),
-    );
-    const [from, to] = [playTime(before[1]), playTime(kept)];
+    const saved = async () =>
+      new Uint8Array(
+        await stays.evaluate(
+          async ([h, id]) => [
+            ...new Uint8Array(await (await fetch(`/api/heroes/${h}/save?anon=${id}`)).arrayBuffer()),
+          ],
+          [hero, anon] as const,
+        ),
+      );
+    let kept = await saved();
+    for (let i = 0; i < 10 && (playTime(kept) ?? 0) <= (playTime(was) ?? 0); i++) {
+      await sleep(1000);
+      kept = await saved();
+    }
+    const [from, to] = [playTime(was), playTime(kept)];
     check(
       from !== null && to !== null && to > from,
-      `B's Hero has the save A's PC played home for it (play time ${from} s before, ${to} s)`,
+      `${who}'s Hero has the save the other PC played home for it (play time ${from} s before, ${to} s)`,
     );
     return;
   }

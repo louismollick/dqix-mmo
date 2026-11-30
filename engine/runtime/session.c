@@ -1564,12 +1564,12 @@ uint32_t session_frame_input(uint64_t frame, uint32_t local) {
     uint32_t bot = 0;
     int botting = visit_bot_frame(frame, &bot);
     if (!botting) botting = visit_test_frame(frame, &bot);        /* tests: once everyone is here (DQIX_VISIT_TEST) */
-    if (!g_hidden || botting) air_input_put(g_me, frame + (uint64_t)g_delay, botting ? 0 : g_visit_leave ? VISIT_LEAVE_BIT | g_visit_leave : g_visit_go_home ? VISIT_GO_HOME_BIT | local : local);
+    if (!g_hidden || (botting && !visit_bot_gone())) air_input_put(g_me, frame + (uint64_t)g_delay, botting ? 0 : g_visit_leave ? VISIT_LEAVE_BIT | g_visit_leave : g_visit_go_home ? VISIT_GO_HOME_BIT | local : local);
     if (g_local) { uint32_t input_script_for(int, uint64_t); for (int k = 1; k < g_n; k++) air_input_put(k, frame + (uint64_t)g_delay, input_script_for(k, frame)); }
     uint32_t v = air_input_get(g_me, frame);
     if (v == AIR_INPUT_END) { LOG_WARN("session: this console was switched off at frame %llu\n", (unsigned long long)frame); backup_flush(); rt_exit(0); }
-    if (!botting) visit_bot_input(v);
-    return botting ? bot : v & VISIT_LEAVE_BIT || v == VISIT_GONE ? 0 : v & ~VISIT_GO_HOME_BIT;   /* (the bits under VISIT_LEAVE_BIT are a frame, not buttons) */
+    visit_bot_input(v);   /* (while it plays the ring holds 0s, or a gone player's markers it must see) */
+    return botting ? bot : v & VISIT_LEAVE_BIT || v == VISIT_GONE || v == VISIT_GONE_STAY ? 0 : v & ~VISIT_GO_HOME_BIT;   /* (the bits under VISIT_LEAVE_BIT are a frame, not buttons) */
 }
 
 /* ---------------------------------------------------------------- for the window */

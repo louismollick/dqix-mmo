@@ -55,6 +55,12 @@ export const LEAVE_FRAME = LEAVE_BIT - 1;
  * off the screen). Its bot then plays it home by itself.
  */
 export const GONE = 0xbfffe000;
+/**
+ * The same without the go-home bit (VISIT_GONE_STAY): a gone Host's console
+ * until every Guest is back, so the Host goes last as always (runner.ts
+ * fillGone). Its bot finishes battles and lines but stays where it is.
+ */
+export const GONE_STAY = 0x3fffe000;
 
 /**
  * The loading screen's line while the Visit starts, or null once it's ready.
