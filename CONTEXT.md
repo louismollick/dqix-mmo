@@ -20,32 +20,28 @@ _Avoid_: zone, area, room
 A player's own main character from their save: name, look, vocation, level, skills and gear. It is what they bring on a Visit and what others see as their Ghost.
 _Avoid_: avatar, character, toon
 
-**Party**:
-Up to 4 players who have teamed up. A Party can walk together as Ghosts without being on a Visit.
-_Avoid_: group, team
-
-**Party leader**:
-The Party member who invites, kicks and starts Visits. When the Party leaves, the next member leads.
-_Avoid_: owner, captain
-
 **Hero card**:
 What others see when they inspect a Hero (its Ghost's nameplate, or its name in a list): name, vocation and level.
 _Avoid_: profile, guest card (that is Canvassing's)
 
 **Whisper**:
-A chat line to one player, wherever they are. Map chat reaches everyone in your Channel, Party chat your Party.
+A chat line to one player, wherever they are. Map chat reaches everyone in your Channel, Visit chat everyone on your Visit.
 _Avoid_: DM, tell, PM
 
+**Ask**:
+Asking to visit another player's world, or inviting them to yours (the game's own "Visit another world" and "Invite friends from other worlds"). A yes takes both to the Host's Visit.
+_Avoid_: party invite, friend request
+
 **Visit**:
-A Party playing together in one member's Home World, using DQIX's own co-op, each player as their own Hero. Story progress there belongs only to the Host.
+Up to 4 players playing together in the Host's Home World, using DQIX's own co-op, each player as their own Hero. Story progress there belongs only to the Host.
 _Avoid_: session, instance, raid
 
 **Host**:
-The Party member whose Home World a Visit takes place in: the Party leader who started it.
-_Avoid_: owner, server
+The player whose Home World a Visit takes place in. Lets players in and presses Start.
+_Avoid_: owner, server, leader
 
 **Guest**:
-A Party member on a Visit to the Host's Home World. Keeps what their Hero earns there.
+A player on a Visit to the Host's Home World. Keeps what their Hero earns there.
 _Avoid_: visitor, member
 
 **Guest card**:

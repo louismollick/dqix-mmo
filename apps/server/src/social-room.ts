@@ -1,8 +1,8 @@
 import { DurableObject } from "cloudflare:workers";
 import type { PlayerId } from "@dqix-mmo/protocol";
 import {
+  type AskKind,
   type HeroCard,
-  type Party,
   parseSocialClientMessage,
   SOCIAL_LIMITS,
   type SocialServerMessage,
@@ -11,38 +11,36 @@ import type { Env } from "./env";
 import { CLOSE_FLOOD, CLOSE_REPLACED } from "./map-room";
 import { RateLimit } from "./rate";
 
-/** A player who is online, or a Party member briefly away (ws null). */
+/** A player who is online. */
 interface Player {
   id: PlayerId;
-  ws: WebSocket | null;
+  ws: WebSocket;
   hero: HeroCard | null;
-  party: PartyState | null;
-  /** Invites waiting for this player's answer: inviter -> when it lapses. */
-  invites: Map<PlayerId, number>;
+  /** Asks waiting for this player's answer: asker -> what for, and when it lapses. */
+  asks: Map<PlayerId, { kind: AskKind; until: number }>;
   limit: RateLimit;
-  /** Drops an away member from their Party when the grace period ends. */
-  gone: ReturnType<typeof setTimeout> | null;
-}
-
-interface PartyState {
-  leader: PlayerId;
-  members: PlayerId[];
-  /** The code of the last Visit its leader started, for members' answers. */
-  visit: string | null;
 }
 
 /**
- * Everyone online, in one room for the whole game: Parties, invites, Party
- * chat and whispers, which reach a player on any Map (Map chat stays in the
- * Map rooms). Protocol: packages/protocol/src/social.ts.
+ * Everyone online, in one room for the whole game: asks to visit, invites
+ * and whispers, which reach a player on any Map (Map chat stays in the Map
+ * rooms, Visit chat in the Visit's). Protocol: packages/protocol/src/social.ts.
  *
- * Like the Visit room it keeps state in memory and doesn't hibernate: a
- * Party lasts while its members are connected (plus a grace period for a
- * reload), and nothing is stored. One object handles a lot of chat; if it
- * ever isn't enough, Parties can move to their own objects.
+ * An ask answered yes opens a Visit room in the Host's world for the two of
+ * them, or adds the Guest to the one the Host has open; when that Visit is
+ * already playing, the next one opens with everyone on it plus the Guest
+ * (the Host's page restarts the Visit, visit/VisitView.tsx).
+ *
+ * Like the Visit room it keeps state in memory and doesn't hibernate:
+ * nothing is stored. One object handles a lot of whispers; if it ever isn't
+ * enough, it can be split by player.
  */
 export class SocialRoom extends DurableObject<Env> {
   private readonly players = new Map<PlayerId, Player>();
+  /** The last Visit each player opened as its Host (it outlives their page switch to it). */
+  private readonly hosting = new Map<PlayerId, string>();
+  /** Answers are let in one at a time: two at once could each open a Visit for the same Host. */
+  private admitting: Promise<void> = Promise.resolve();
 
   override async fetch(req: Request): Promise<Response> {
     const id = req.headers.get("X-Player");
@@ -51,186 +49,136 @@ export class SocialRoom extends DurableObject<Env> {
     const { 0: client, 1: ws } = new WebSocketPair();
     ws.accept();
 
-    let me = this.players.get(id);
-    if (me?.ws) {
-      // A second tab replaces the first, and takes over its Party.
-      const old = me.ws;
-      me.ws = null;
-      old.close(CLOSE_REPLACED, "connected elsewhere");
-    }
-    if (me?.gone) clearTimeout(me.gone);
-    me ??= {
+    const old = this.players.get(id);
+    // A second tab replaces the first.
+    if (old) old.ws.close(CLOSE_REPLACED, "connected elsewhere");
+    const me: Player = {
       id,
-      ws: null,
-      hero: null,
-      party: null,
-      invites: new Map(),
+      ws,
+      hero: old?.hero ?? null,
+      asks: new Map(), // (the new page never showed the old one's)
       limit: new RateLimit(SOCIAL_LIMITS.messagesPerSecond, SOCIAL_LIMITS.messagesPerSecond * 3, Date.now()),
-      gone: null,
     };
-    Object.assign(me, { ws, gone: null });
     this.players.set(id, me);
-    const player = me;
-    ws.addEventListener("message", (e) => this.receive(player, ws, e.data));
-    ws.addEventListener("close", () => this.left(player, ws));
-    ws.addEventListener("error", () => this.left(player, ws));
+    ws.addEventListener("message", (e) => this.receive(me, e.data));
+    ws.addEventListener("close", () => this.left(me));
+    ws.addEventListener("error", () => this.left(me));
 
-    send(player, { t: "welcome", you: id });
-    if (player.party) this.sendParty(player.party);
+    send(me, { t: "welcome", you: id });
     return new Response(null, { status: 101, webSocket: client });
   }
 
-  private receive(me: Player, ws: WebSocket, raw: string | ArrayBuffer) {
-    if (me.ws !== ws) return;
-    if (!me.limit.take(Date.now())) return ws.close(CLOSE_FLOOD, "too many messages");
-    if (raw === "ping") return ws.send("pong");
+  private receive(me: Player, raw: string | ArrayBuffer) {
+    if (this.players.get(me.id) !== me) return;
+    if (!me.limit.take(Date.now())) return me.ws.close(CLOSE_FLOOD, "too many messages");
+    if (raw === "ping") return me.ws.send("pong");
     const msg = parseSocialClientMessage(raw);
     if (!msg) return send(me, { t: "error", message: "bad message" });
     switch (msg.t) {
       case "hero":
         me.hero = msg.hero;
-        if (me.party) this.sendParty(me.party);
         return;
-      case "invite":
-        return this.invite(me, msg.to);
-      case "accept":
-        return this.accept(me, msg.from);
-      case "decline": {
-        if (!me.invites.delete(msg.from)) return;
-        const from = this.online(msg.from);
-        if (from) notice(from, `${name(me)} declined.`);
-        return;
+      case "ask": {
+        const to = this.find(me, msg.to);
+        return to && this.ask(me, to, msg.kind);
       }
-      case "leave":
-        return this.leaveParty(me, "left the Party");
-      case "kick": {
-        const them = this.players.get(msg.id);
-        if (!me.party || me.party.leader !== me.id || !them || them.party !== me.party || them === me) return;
-        notice(them, "You were removed from the Party.");
-        return this.leaveParty(them, "was removed from the Party");
-      }
-      case "say": {
-        if (!me.party) return notice(me, "You're not in a Party.");
-        const line = chat("party", me, null, msg.text);
-        for (const id of me.party.members) {
-          const p = this.online(id);
-          if (p) send(p, line);
-        }
-        return;
-      }
+      case "answer":
+        return this.answer(me, msg.from, msg.yes);
       case "whisper": {
-        const to = "id" in msg.to ? this.online(msg.to.id) : this.byName(me, msg.to.name);
-        if (to === undefined) return notice(me, "They're not online.");
-        if (to === null) return;
-        const line = chat("whisper", me, to, msg.text);
+        const to = this.find(me, msg.to);
+        if (!to) return;
+        const line = whisper(me, to, msg.text);
         send(to, line);
         if (to !== me) send(me, line);
         return;
       }
-      case "visit":
-        return void this.startVisit(me);
-      case "visit-decline": {
-        if (!me.party || me.party.visit !== msg.code) return;
-        return void this.visitRoom(msg.code).decline(me.id);
-      }
     }
   }
 
-  /**
-   * The leader's Start Visit: opens a Visit room for the members online now
-   * (only they get in, the leader as its Host), then asks each to join.
-   */
-  private async startVisit(me: Player) {
-    const party = me.party;
-    if (!party || party.leader !== me.id) return notice(me, "Only the Party's leader can start a Visit.");
-    const here = party.members.flatMap((id) => this.online(id) ?? []);
-    if (here.length < 2) return notice(me, "Nobody in the Party to Visit with.");
-    const code = visitCode();
-    await this.visitRoom(code).open(
-      me.id,
-      here.map((p) => p.id),
+  private ask(me: Player, them: Player, kind: AskKind) {
+    if (them === me) return;
+    if (them.asks.size >= SOCIAL_LIMITS.pendingAsks && !them.asks.has(me.id)) {
+      const oldest = them.asks.keys().next().value;
+      if (oldest !== undefined) them.asks.delete(oldest);
+    }
+    them.asks.delete(me.id); // asking again renews it, as the newest
+    them.asks.set(me.id, { kind, until: Date.now() + SOCIAL_LIMITS.askMs });
+    send(them, { t: "ask", from: me.id, hero: me.hero, kind });
+    notice(
+      me,
+      kind === "visit" ? `Asked to visit ${name(them)}'s world.` : `Invited ${name(them)} to your world.`,
     );
-    party.visit = code;
-    for (const p of here) send(p, { t: "visit", code, host: me.id });
+  }
+
+  private answer(me: Player, from: PlayerId, yes: boolean) {
+    const ask = me.asks.get(from);
+    me.asks.delete(from);
+    const them = this.players.get(from);
+    if (!yes) return them && notice(them, `${name(me)} said no.`);
+    if (!ask || ask.until < Date.now()) return notice(me, "That ask has lapsed.");
+    if (!them) return notice(me, "They're not online any more.");
+    const [host, guest] = ask.kind === "visit" ? [me, them] : [them, me];
+    const next = this.admitting.then(() => this.admit(host, guest));
+    this.admitting = next.catch((e: unknown) => console.error("social room: admit", e));
+  }
+
+  /**
+   * Lets `guest` into `host`'s Visit: the one the Host has open if it hasn't
+   * started (only the Guest is sent there), else a new one, for the two of
+   * them or, after a Visit that is playing, for everyone on it as well.
+   */
+  private async admit(host: Player, guest: Player) {
+    const open = this.hosting.get(host.id);
+    const now = open ? await this.visitRoom(open).admit(guest.id) : { t: "closed" as const };
+    if (now.t === "full") {
+      for (const p of [host, guest]) notice(p, `${name(host)}'s Visit is full.`);
+      return;
+    }
+    if (now.t === "added" && open) return this.sendVisit([guest.id], open, host);
+    const others = now.t === "started" ? now.players.filter((id) => id !== host.id && id !== guest.id) : [];
+    const invited = [host.id, ...others, guest.id];
+    const code = visitCode();
+    await this.visitRoom(code).open(host.id, invited);
+    this.hosting.set(host.id, code);
+    // (the others on a playing Visit hear of it from the Host's page, as it ends that one: "leaving" next)
+    this.sendVisit([host.id, guest.id], code, host);
+  }
+
+  /**
+   * Each to the Visit `code` (looked up now: a page may have reconnected
+   * during the Visit room's call). What they asked or were asked before is
+   * dropped: a late yes would send them somewhere else.
+   */
+  private sendVisit(to: PlayerId[], code: string, host: Player) {
+    for (const id of to) {
+      for (const p of this.players.values()) p.asks.delete(id);
+      const p = this.players.get(id);
+      if (!p) continue;
+      p.asks.clear();
+      send(p, { t: "visit", code, host: host.id, name: name(host) });
+    }
   }
 
   private visitRoom(code: string) {
     return this.env.VISIT_ROOM.get(this.env.VISIT_ROOM.idFromName(code));
   }
 
-  private invite(me: Player, to: PlayerId) {
-    const them = this.online(to);
-    if (!them || them === me) return notice(me, "They're not online.");
-    const party = me.party;
-    if (party && party.leader !== me.id) return notice(me, "Only the Party's leader can invite.");
-    if (party && party.members.length >= SOCIAL_LIMITS.partySize) return notice(me, "The Party is full.");
-    if (them.party) return notice(me, `${name(them)} is already in a Party.`);
-    if (them.invites.size >= SOCIAL_LIMITS.pendingInvites && !them.invites.has(me.id)) {
-      const oldest = them.invites.keys().next().value;
-      if (oldest !== undefined) them.invites.delete(oldest);
-    }
-    them.invites.delete(me.id); // re-inviting renews it, as the newest
-    them.invites.set(me.id, Date.now() + SOCIAL_LIMITS.inviteMs);
-    send(them, { t: "invite", from: me.id, hero: me.hero });
-    notice(me, `Invited ${name(them)}.`);
+  private left(me: Player) {
+    if (this.players.get(me.id) === me) this.players.delete(me.id); // (not if a newer tab replaced it)
   }
 
-  /** Joins the inviter's Party, making one if they have none yet. */
-  private accept(me: Player, from: PlayerId) {
-    const until = me.invites.get(from);
-    me.invites.delete(from);
-    if (until === undefined || until < Date.now()) return notice(me, "That invite has lapsed.");
-    if (me.party) return notice(me, "Leave your Party first.");
-    const leader = this.online(from);
-    if (!leader) return notice(me, "They're not online any more.");
-    if (leader.party && leader.party.leader !== leader.id) return notice(me, "That invite has lapsed.");
-    if (leader.party && leader.party.members.length >= SOCIAL_LIMITS.partySize)
-      return notice(me, "That Party is full.");
-    const party = leader.party ?? { leader: leader.id, members: [leader.id], visit: null };
-    leader.party = party;
-    party.members.push(me.id);
-    me.party = party;
-    me.invites.clear();
-    this.tell(party, `${name(me)} joined the Party.`);
-    this.sendParty(party);
-  }
-
-  /** Takes a player out of their Party: the next member leads if they led, and a Party of one ends. */
-  private leaveParty(me: Player, why: string) {
-    const party = me.party;
-    if (!party) return;
-    me.party = null;
-    send(me, { t: "party", party: null });
-    party.members = party.members.filter((id) => id !== me.id);
-    if (!me.ws) this.players.delete(me.id);
-    if (party.leader === me.id && party.members[0]) party.leader = party.members[0];
-    this.tell(party, `${name(me)} ${why}.`);
-    if (party.members.length > 1) return this.sendParty(party);
-    // Alone now: no Party.
-    for (const id of party.members) {
-      const p = this.players.get(id);
-      if (!p) continue;
-      p.party = null;
-      send(p, { t: "party", party: null });
-      if (!p.ws) this.players.delete(id);
-    }
-  }
-
-  private left(me: Player, ws: WebSocket) {
-    if (me.ws !== ws) return; // replaced by a newer tab
-    me.ws = null;
-    me.invites.clear();
-    if (!me.party) return void this.players.delete(me.id);
-    this.sendParty(me.party);
-    me.gone = setTimeout(() => {
-      if (!me.ws) this.leaveParty(me, "left the Party");
-    }, SOCIAL_LIMITS.graceMs);
+  /** The player picked, by id or by Hero name; null after telling `me` why there's none. */
+  private find(me: Player, to: { id: PlayerId } | { name: string }): Player | null {
+    if ("name" in to) return this.byName(me, to.name);
+    const p = this.players.get(to.id);
+    if (!p) notice(me, "They're not online.");
+    return p ?? null;
   }
 
   /** The one online player with this Hero name (any case); null after telling `me` why there's none to pick. */
   private byName(me: Player, wanted: string): Player | null {
     const key = wanted.toLowerCase();
-    const found = [...this.players.values()].filter((p) => p.ws && p.hero?.name.toLowerCase() === key);
+    const found = [...this.players.values()].filter((p) => p.hero?.name.toLowerCase() === key);
     if (found.length > 1) {
       notice(me, `More than one ${wanted} is online: pick yours from the list.`);
       return null;
@@ -241,47 +189,15 @@ export class SocialRoom extends DurableObject<Env> {
     }
     return found[0];
   }
-
-  private online(id: PlayerId): Player | undefined {
-    const p = this.players.get(id);
-    return p?.ws ? p : undefined;
-  }
-
-  private sendParty(party: PartyState) {
-    const view: Party = {
-      leader: party.leader,
-      members: party.members.map((id) => {
-        const p = this.players.get(id);
-        return { id, hero: p?.hero ?? null, online: !!p?.ws };
-      }),
-    };
-    for (const id of party.members) {
-      const p = this.online(id);
-      if (p) send(p, { t: "party", party: view });
-    }
-  }
-
-  private tell(party: PartyState, text: string) {
-    for (const id of party.members) {
-      const p = this.online(id);
-      if (p) notice(p, text);
-    }
-  }
 }
 
 const name = (p: Player) => p.hero?.name ?? "Someone";
 
-function chat(
-  scope: "party" | "whisper",
-  from: Player,
-  to: Player | null,
-  text: string,
-): SocialServerMessage {
+function whisper(from: Player, to: Player, text: string): SocialServerMessage {
   return {
     t: "chat",
-    scope,
     from: { id: from.id, name: name(from) },
-    to: to && { id: to.id, name: name(to) },
+    to: { id: to.id, name: name(to) },
     text,
     at: Date.now(),
   };
@@ -298,5 +214,5 @@ function notice(p: Player, text: string) {
 }
 
 function send(p: Player, msg: SocialServerMessage) {
-  if (p.ws?.readyState === WebSocket.OPEN) p.ws.send(JSON.stringify(msg));
+  if (p.ws.readyState === WebSocket.OPEN) p.ws.send(JSON.stringify(msg));
 }

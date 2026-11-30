@@ -108,8 +108,8 @@ export interface VisitOptions {
   onBots: (bots: readonly BotStatus[]) => void;
   /** Asked to end, while players come back to the Quester's Rest 1F: the consoles not there yet. */
   onLeaving: (away: readonly number[]) => void;
-  /** Someone asked to end the Visit to start it again at once with the whole Party (askEnd's `restart`). */
-  onRestart: () => void;
+  /** Someone asked to end the Visit to go on at once to Visit `next`, with one more player (askEnd's `next`). */
+  onRestart: (next: string) => void;
   /** The Visit ended (end()) and every save is written: it can be closed. */
   onEnded: () => void;
   onLog: (k: number, line: string) => void;
@@ -194,7 +194,7 @@ export class VisitRunner {
   static start(o: VisitOptions): VisitRunner {
     const r = new VisitRunner(o);
     o.room.onInput = (k, first, v) => r.received(k, first, v);
-    o.room.onLeaving = (_k, restart) => r.leavingNews(restart);
+    o.room.onLeaving = (_k, next) => r.leavingNews(next);
     o.room.onGone = (k, f) => r.goneNews(k, f);
     r.launch().catch((e: unknown) => o.onError(`Couldn't start the game: ${String(e)}`));
     addEventListener("blur", r.letGo);
@@ -371,20 +371,22 @@ export class VisitRunner {
    * End Visit: asks every player back to the Quester's Rest 1F (see the top).
    * Once the Visit has started; only once.
    */
-  askEnd(restart = false) {
-    if (restart) this.o.onRestart();
-    if (this.stats.readyAt === null || this.asked) return;
+  askEnd(next: string | null = null) {
+    if (next) this.o.onRestart(next);
+    if (this.stats.readyAt === null) return;
+    // (an end already on its way: the others still need to hear where to go on to)
+    if (this.asked) return void (next && this.o.room.sendLeaving(next));
     this.asked = true;
-    this.o.room.sendLeaving(restart);
+    this.o.room.sendLeaving(next);
     this.checkLeaving();
   }
 
-  /** Another PC's player asked to end. */
-  private leavingNews(restart: boolean) {
-    if (restart) this.o.onRestart();
+  /** Another PC's player asked to end (`next`: to go on to that Visit). */
+  private leavingNews(next: string | null) {
+    if (next) this.o.onRestart(next);
     // Too early (this PC's bots are still starting the Visit): look again in a second, so it isn't lost.
     if (this.stats.readyAt === null) {
-      setTimeout(() => this.leavingNews(false), 1000);
+      setTimeout(() => this.leavingNews(null), 1000);
       return;
     }
     this.askEnd();

@@ -6,7 +6,7 @@
   --line: #333;
   --accent: #6cf;
   --bad: #f66;
-  --party: #7d7;
+  --mate: #7d7;
   --whisper: #e8e;
   --panel: rgba(0, 0, 0, 0.62);
   --hp: #4a8cff;
@@ -115,7 +115,7 @@ input:focus {
   transition: width 0.3s;
 }
 
-.party-panel {
+.asks {
   background: var(--panel);
   padding: 3px 6px;
   display: flex;
@@ -136,7 +136,7 @@ input:focus {
   align-items: baseline;
   margin-top: 2px;
 }
-.party-panel button,
+.asks button,
 .card button {
   padding: 0 6px;
 }
@@ -148,15 +148,12 @@ button.link {
 button.link:hover {
   text-decoration: underline;
 }
-button.kick {
-  margin-left: 6px;
-}
 .dim {
   color: var(--dim);
 }
 .mate,
-.chat .party .name {
-  color: var(--party);
+.chat .visit .name {
+  color: var(--mate);
 }
 .chat li.notice {
   color: var(--dim);

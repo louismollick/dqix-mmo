@@ -7,6 +7,7 @@ import {
   type VisitServerMessage,
   visitRoomPath,
 } from "@dqix-mmo/protocol/visit";
+import type { ChatLine } from "../net/map-room";
 import { roomUrl } from "../net/url";
 
 export type VisitStart = Extract<VisitServerMessage, { t: "start" }>;
@@ -16,8 +17,10 @@ export interface VisitRoomView {
   status: "connecting" | "lobby" | "playing" | "ended";
   you: string | null;
   players: readonly VisitPlayer[];
-  /** A Party's Visit: how many players the Host waits for (the Host included); null for a dev Visit. */
+  /** How many players the Host let in (the Host included); null for a dev Visit. */
   invited: number | null;
+  /** Visit chat. */
+  lines: readonly ChatLine[];
   /** Why the Visit ended (or couldn't start). */
   reason: string | null;
 }
@@ -34,22 +37,29 @@ const WIDE_16_9 = 43;
  */
 export class VisitRoomClient {
   private ws: WebSocket | null = null;
-  private view: VisitRoomView = { status: "connecting", you: null, players: [], invited: null, reason: null };
+  private view: VisitRoomView = {
+    status: "connecting",
+    you: null,
+    players: [],
+    invited: null,
+    lines: [],
+    reason: null,
+  };
   private readonly listeners = new Set<(v: VisitRoomView) => void>();
   private pingSent = 0;
   private rtts: number[] = [];
 
   onStart: (s: VisitStart) => void = () => {};
   onInput: (k: number, first: number, v: number[]) => void = () => {};
-  /** Console k's player asked to end the Visit (`restart`: to start again with the whole Party). */
-  onLeaving: (k: number, restart: boolean) => void = () => {};
+  /** Console k's player asked to end the Visit (`next`: to go on to that Visit, with one more player; else null). */
+  onLeaving: (k: number, next: string | null) => void = () => {};
   /** Console k's PC is gone: its buttons stop after frame f (the others play it home). */
   onGone: (k: number, f: number) => void = () => {};
   onEnd: (reason: string) => void = () => {};
 
   constructor(
     private readonly code: VisitCode,
-    /** `host`: only a dev Visit's (a Party's Host is its leader, the room knows). */
+    /** `host`: only a dev Visit's (else the room knows whose world it is). */
     private readonly me: {
       name: string;
       host: boolean;
@@ -70,7 +80,7 @@ export class VisitRoomClient {
   }
 
   async connect() {
-    // As the same player as in the Social room: a Party's Visit lets only its members in.
+    // As the same player as in the Social room: a Visit lets in only the players its Host did.
     const ws = new WebSocket(roomUrl(visitRoomPath(this.code), await this.token()));
     this.ws = ws;
     ws.onopen = () => {
@@ -100,6 +110,11 @@ export class VisitRoomClient {
     });
   }
 
+  /** Visit chat, to everyone in the room. */
+  say(text: string) {
+    this.send({ t: "say", text });
+  }
+
   /** This PC's console's buttons for frames first, first+1, ... */
   sendInputs(first: number, v: number[]) {
     this.send({ t: "in", f: first, v });
@@ -111,8 +126,8 @@ export class VisitRoomClient {
   }
 
   /** Ending: this player wants to end (everyone goes back to the Quester's Rest 1F first). */
-  sendLeaving(restart = false) {
-    this.send({ t: "leaving", ...(restart && { restart }) });
+  sendLeaving(next: string | null = null) {
+    this.send({ t: "leaving", ...(next && { next }) });
   }
 
   /** Every console's bot is done on this PC: from now on a PC gone is played home by the others. */
@@ -164,9 +179,13 @@ export class VisitRoomClient {
       case "in":
         return this.onInput(msg.k, msg.f, msg.v);
       case "leaving":
-        return this.onLeaving(msg.k, msg.restart ?? false);
+        return this.onLeaving(msg.k, msg.next ?? null);
       case "gone":
         return this.onGone(msg.k, msg.f);
+      case "chat": {
+        const line: ChatLine = { scope: "visit", id: null, name: msg.name, text: msg.text, at: msg.at };
+        return this.update({ lines: [...this.view.lines, line].slice(-100) });
+      }
       case "end":
         return this.ended(msg.reason);
       case "error":

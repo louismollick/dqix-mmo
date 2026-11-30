@@ -1,14 +1,17 @@
 import type { PlayerId } from "@dqix-mmo/protocol";
+import type { AskKind } from "@dqix-mmo/protocol/social";
 
 /** What a line typed into the chat box asks for. */
 export type ChatSend =
   | { scope: "map"; text: string }
-  | { scope: "party"; text: string }
-  | { scope: "whisper"; to: { id: PlayerId } | { name: string }; text: string };
+  | { scope: "whisper"; to: { id: PlayerId } | { name: string }; text: string }
+  | { scope: "ask"; to: { name: string }; kind: AskKind };
 
 /**
- * Reads the chat box: plain text is Map chat, `/p text` Party chat and
- * `/w Name text` a whisper. `picked` is a player chosen from a Ghost or a
+ * Reads the chat box: plain text is Map chat (on a Visit's page, Visit
+ * chat), `/w Name text` a whisper, `/visit Name` asks to visit their world
+ * and `/invite Name` invites them to ours (for someone whose Ghost isn't
+ * here: on a Visit, say). `picked` is a player chosen from a Ghost or a
  * list (their Hero card's Whisper): a whisper to that name goes to them by
  * id, so it reaches the right one when names clash. Null for nothing to send.
  */
@@ -18,9 +21,11 @@ export function parseChat(line: string, picked: { id: PlayerId; name: string } |
   if (!cmd) return s ? { scope: "map", text: s } : null;
   const [, word = "", rest = ""] = cmd;
   switch (word.toLowerCase()) {
-    case "p":
-    case "party":
-      return rest.trim() ? { scope: "party", text: rest.trim() } : null;
+    case "visit":
+    case "invite": {
+      const name = rest.trim();
+      return /^\S+$/.test(name) ? { scope: "ask", to: { name }, kind: word.toLowerCase() as AskKind } : null;
+    }
     case "w":
     case "whisper": {
       const w = rest.match(/^(\S+)\s+(.+)$/s);

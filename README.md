@@ -41,7 +41,7 @@ the local server; never deployed yet):
   drops the page, the game goes on in Classic.
 - Our HUD instead of the second DS screen: the party's cards (HP, MP, level
   from the game; in battles the one choosing commands outlined, the game's
-  command window docked bottom centre) and our Party's other players top
+  command window docked bottom centre) and asks waiting for an answer top
   left; a minimap (the game's own map round the Hero, a dot for everyone on
   your Map; N hides it) and who's here top right, under the game's own place
   name plate; chat bottom left. It makes way while someone talks, in
@@ -58,17 +58,22 @@ the local server; never deployed yet):
   keyboard.
 - Ghosts: other players on your Map walk in your game with a nameplate; the
   3 nearest wear their own look.
-- Map chat, Party chat, whispers, Hero cards, Parties of up to 4.
+- Map chat, whispers, Hero cards (Visit, Invite, Whisper).
 - Canvassing: everyone in the Quester's Rest swaps guest cards and treasure maps.
-- Visits: the Party leader starts one, members accept, the game's own co-op
-  starts by itself, End Visit takes everyone home with what they earned.
+- Visits: on someone's Hero card, Visit asks to visit their world and
+  Invite asks them to yours, as in the original's "Visit another world" and
+  "Invite friends from other worlds"; a yes takes both to the Host's waiting
+  room, where more can be let in until the Host presses Start. The game's
+  own co-op then starts by itself, and End the party's Visit takes everyone
+  home with what they earned.
   The Host keeps the companions the Guests leave room for (Guests come
   alone, as in the original). When the Host was in a town or a field,
   everyone meets on the Host's spot; afterwards each player is back on
   their own spot from before the Visit (as a quick save), except a Host
-  whose story moved on during it, and from a grotto. The Party leader can
-  restart a running Visit with the whole Party (everyone ends, stores, and
-  goes straight on to the new one; the newcomer is asked as for any Visit).
+  whose story moved on during it, and from a grotto. Someone who asks once
+  it plays: the Host can still let them in ("Allow Cid into your world?"),
+  and the Visit restarts with them (everyone ends, stores, and goes straight
+  on to the new one, about 35 s with 2 players).
   A player whose tab closes or stalls once the Visit has started doesn't end
   it: the others' PCs play that console home and store its save for that
   player's Hero (who sees "Your Visit is still saving" if they reload
@@ -77,7 +82,7 @@ the local server; never deployed yet):
   players the ones who stay froze, docs/spikes/visit-ending.md).
   In 16:9 too: every console counts the same wide view as in view. A Visit
   has the same HUD and one-screen rule, from the player's own console: the
-  party's cards, the minimap with a dot for each other player, Party chat.
+  party's cards, the minimap with a dot for each other player, Visit chat.
 
 Known limits:
 
@@ -122,15 +127,15 @@ Without accounts (no Clerk key), each tab is its own anonymous player, and
 its Heroes on the local server last as long as the tab. `/?hero=ID` opens a
 Hero directly.
 
-Visits (co-op in one player's world, ADR 0004) start from the Party's
-Start Visit: each member is asked, and those who join go to the Visit's own
-page (`/?visit=CODE&name=Bobbo&hero=ID`); only the Party's members get into its
-Visit room, its leader as the Host. Without accounts, a dev Visit works from
+Visits (co-op in one player's world, ADR 0004) start from an ask answered
+yes: both go to the Visit's own page (`/?visit=CODE&name=Bobbo&hero=ID`); only
+the players let in get into its Visit room, the one whose world it is as the
+Host, who presses Start. Without accounts, a dev Visit works from
 the URL alone: the Host opens `/?visit=CODE&host=1&name=Ann&players=2`,
 friends open `/?visit=CODE&name=Bobbo` (each picks a Hero first). Nobody presses anything in the
 game: the Visit bot (`engine/runtime/visit_bot.c`) in every console walks
-each Hero to Pavo and brings the Guests over behind a loading screen. End
-Visit takes everyone back to the Quester's Rest 1F (each once they're out of
+each Hero to Pavo and brings the Guests over behind a loading screen. Ending
+the Visit takes everyone back to the Quester's Rest 1F (each once they're out of
 battles and menus), then sends them home and
 saves everyone; a player's save changes only once their game is home and
 saved (one whose game doesn't get home in time is told so, and keeps the
@@ -192,9 +197,9 @@ cd apps/web
 bun e2e/heroes.ts rom.nds a.sav           # the Hero list: import a save, play it, a reload goes back in
 bun e2e/ghosts.ts rom.nds a.sav b.sav     # each sees the other's Ghost walk, in its own look
 bun e2e/canvass.ts rom.nds a.sav b.sav    # each canvasses the other
-bun e2e/party.ts rom.nds a.sav b.sav      # A invites B, Party chat, a whisper; a Visit from Start Visit
-bun e2e/party.ts rom.nds a.sav b.sav --restart   # the leader restarts the Visit: both go straight on to the new one
-bun e2e/party.ts rom.nds a.sav b.sav --crash     # B's tab closes mid-Visit: A's PC plays B home and stores B's save
+bun e2e/invite.ts rom.nds a.sav b.sav      # A invites B from the nameplate, a whisper; the Host's Start, Visit chat, End
+bun e2e/invite.ts rom.nds a.sav b.sav --restart   # a third player asks mid-Visit, A allows: both go straight on to the new one
+bun e2e/invite.ts rom.nds a.sav b.sav --crash     # B's tab closes mid-Visit: A's PC plays B home and stores B's save
 bun e2e/visit.ts rom.nds host.sav guest.sav [guest.sav ...] [--end]   # a Visit of 2 to 4
 bun e2e/visit.ts rom.nds host.sav guest.sav --hud   # a Visit's HUD and layout: the field, the X menu, a battle
 bun e2e/layout.ts rom.nds qr.sav field.sav pavo.sav [--browser webkit] # every screen in Enhanced, desktop and phone sizes
