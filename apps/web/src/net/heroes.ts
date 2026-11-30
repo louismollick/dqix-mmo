@@ -94,8 +94,7 @@ export class HeroSaver {
     if (this.stopped) return Promise.reject(new Error(this.stopped));
     const was = this.pushed;
     this.push(save);
-    if (this.pushed === was && this.latest !== save)
-      return Promise.reject(new Error("the game's save isn't one that can be stored"));
+    if (this.pushed === was) return Promise.reject(new Error("the game's save isn't one that can be stored"));
     const n = this.pushed;
     return new Promise((done, fail) => this.flushed.push({ n, done, fail }));
   }

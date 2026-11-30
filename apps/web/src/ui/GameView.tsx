@@ -62,8 +62,8 @@ export function GameView(props: {
   const [error, setError] = useState<string | null>(null);
   /** The engine, once it runs (for the quick save before a Visit). */
   const engine = useRef<FrameContext["module"] | null>(null);
-  /** Saves the game wrote so far (onSave). */
-  const written = useRef(0);
+  /** The engine's quick-save count when the page last read the card (onSave): it holds those. */
+  const read = useRef(0);
   /** Going to a Visit: the quick save it starts from is being made. */
   const [leaving, setLeaving] = useState(false);
   /**
@@ -80,9 +80,8 @@ export function GameView(props: {
         const [made, failed] = [m._dqix_quick_saves(), m._dqix_quick_saves_failed()];
         m._dqix_quick_save();
         await until(() => m._dqix_quick_saves() > made || m._dqix_quick_saves_failed() > failed);
-        const seen = written.current;
-        // the page has the file with it (engine.ts reads it every 2 s); without one, the save stored before
-        if (m._dqix_quick_saves() > made) await until(() => written.current > seen);
+        // the page has read the card with it (engine.ts reads it every 2 s); without one, the save stored before
+        if (m._dqix_quick_saves() > made) await until(() => read.current > made);
       }
       await props.saver.settled();
       location.assign(url);
@@ -169,7 +168,7 @@ export function GameView(props: {
         ...(import.meta.env.DEV && Object.fromEntries(new URLSearchParams(location.search).entries())),
       },
       onSave: (save) => {
-        written.current++;
+        read.current = engine.current?._dqix_quick_saves() ?? 0;
         props.saver.push(save);
       },
       onFrame(f) {
