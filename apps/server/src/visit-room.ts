@@ -245,8 +245,9 @@ export class VisitRoom extends DurableObject<Env> {
 
   /**
    * A PC has gone after the start (closed, or stalled): the others play its
-   * console home from its last frame (runner.ts), and one of them sends its
-   * save. Its Hero is held meanwhile (account.ts). Nobody left: the end.
+   * console home from its last frame (runner.ts), and each sends the save it
+   * made there; the first is stored. Its Hero is held meanwhile (account.ts).
+   * Nobody left: the end.
    */
   private goneFrom(me: Member) {
     if (me.k === null) return;
