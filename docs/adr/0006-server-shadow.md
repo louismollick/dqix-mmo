@@ -10,8 +10,9 @@ journal (engine/runtime/journal.c), never its saves.
 The journal carries the frame's buttons and touch as the game read them, the
 Ghost table the page writes, quick saves asked for and guest cards handed in,
 and every 120 frames a fingerprint of main RAM. What it can't carry is fixed
-for both copies at the start: the clock (checked against the server's), and
-the wide culling side (a Visit's, 43). If a fingerprint differs, the player's
+for both copies at the start: the clock (checked against the server's), the
+wide culling side (a Visit's, 43), and DQVC's week (the server's calendar,
+checked the same way) for the built-in Wi-Fi both run. If a fingerprint differs, the player's
 game computed something the game wouldn't have: the shadow tells the server,
 which voids the lease, so nothing after the last stored save counts. The
 cheat is never saved; that is the rollback. The fingerprints only make it
@@ -79,3 +80,9 @@ catches every change the inputs don't explain without any rule about the game.
   honest player is caught. The e2e (apps/web/e2e/shadow.ts) and the native
   test (engine/tests/shadow/run.sh) play with Ghosts, menus and battles.
 - Bots and RNG manipulation are real play: they replay fine.
+- The built-in Wi-Fi (DQVC) runs inside both copies, sealed: only the server
+  built into the engine, the virtual router's DHCP and ARP, all in game time.
+  It must compute the same in the page's WebAssembly and the shadow's native
+  build: libslirp once didn't (its IP header overlay assumed 8-byte
+  pointers), so every connection was caught. e2e/dqvc.ts connects and buys
+  with the shadow on.

@@ -62,6 +62,12 @@ the local server; never deployed yet):
   3 nearest wear their own look.
 - Map chat, whispers, Hero cards (Visit, Invite, Whisper).
 - Canvassing: everyone in the Quester's Rest swaps guest cards and treasure maps.
+- DQVC: Sellma's shop at the Quester's Rest, over the game's own Wi-Fi to the
+  server built into the engine (engine/runtime/wfc.c). Its stock changes every
+  Friday at 08:00 UTC, as the original's did, and the week is the server's
+  (packages/protocol/src/dqvc.ts), so everyone shops in the same sale; the Hero
+  list says when it changes. Only DQVC: the downloadable quests and news are
+  Nintendo's files, which the site doesn't serve.
 - Visits: on someone's Hero card, Visit asks to visit their world and
   Invite asks them to yours, as in the original's "Visit another world" and
   "Invite friends from other worlds"; a yes takes both to the Host's waiting
@@ -103,6 +109,8 @@ Known limits:
   out of battles and menus; one who never is holds the others.
 - No Ghosts during a Visit; joining a Visit already running restarts it (a
   full ending, then a full start).
+- A game keeps the DQVC week it started with: one played across Friday's
+  restock gets the new stock once it's reloaded (a Visit: once it starts again).
 - Phones: Enhanced's 3D is capped at 4x, not yet tried on a device.
 - Visits aren't shadowed yet: their pages store their own saves (every PC
   still checks every console's fingerprints), only under a lease the Visit
@@ -215,6 +223,7 @@ cd apps/web
 bun e2e/heroes.ts rom.nds a.sav           # the Hero list: import a save, play it, a reload goes back in
 bun e2e/ghosts.ts rom.nds a.sav b.sav     # each sees the other's Ghost walk, in its own look
 bun e2e/canvass.ts rom.nds a.sav b.sav    # each canvasses the other
+bun e2e/dqvc.ts rom.nds qr-adenine.sav    # Sellma, Connect, this week's stock, a purchase (and the shadow follows it)
 bun e2e/collection.ts rom.nds a.sav b.sav # A's title on the Hero list, nameplate and card; its collection page
 bun e2e/invite.ts rom.nds a.sav b.sav      # A invites B from the nameplate, a whisper; the Host's Start, Visit chat, End
 bun e2e/invite.ts rom.nds a.sav b.sav --restart   # a third player asks mid-Visit, A allows: both go straight on to the new one
@@ -301,5 +310,6 @@ bunx wrangler secret put SHADOW_SECRET
 Without `SHADOW_URL` nothing changes: pages store their own saves. The page
 and the shadow must run the same engine (a hash of `engine/`'s source): after
 a change to the engine, deploy the site and pull the new image together, or
-games aren't checked (and not saved) meanwhile. Locally,
+games aren't checked (and not saved) meanwhile. The host's clock must be
+right too: it checks each page's clock and DQVC week against its own. Locally,
 `apps/web/e2e/shadow.ts` says how to run the shadow host from source.

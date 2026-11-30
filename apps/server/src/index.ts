@@ -1,5 +1,6 @@
 import { verifyToken } from "@clerk/backend";
 import { AnonId, MapId } from "@dqix-mmo/protocol";
+import { DQVC_WEEK_HEADER, dqvcWeek } from "@dqix-mmo/protocol/dqvc";
 import { HEROES_PATH, LEASE_HEADER } from "@dqix-mmo/protocol/heroes";
 import { REGISTRY_PATH } from "@dqix-mmo/protocol/registry";
 import { SAVE_SIZE } from "@dqix-mmo/protocol/save";
@@ -158,7 +159,10 @@ async function heroes(req: Request, url: URL, env: Env): Promise<Response> {
     const open = await account.open(id);
     if (!open) return new Response("no such Hero", { status: 404 });
     if (open === "saving") return new Response("Your Visit is still saving", { status: 423 });
-    const headers: Record<string, string> = { [LEASE_HEADER]: open.lease };
+    const headers: Record<string, string> = {
+      [LEASE_HEADER]: open.lease,
+      [DQVC_WEEK_HEADER]: String(dqvcWeek()),
+    };
     if (shadowOn(env)) {
       headers[SHADOW_URL_HEADER] = env.SHADOW_URL;
       const exp = Date.now() + TICKET_MS;

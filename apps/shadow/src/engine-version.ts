@@ -23,6 +23,7 @@ export const ENGINE_SOURCES = [
   "recomp",
   "tools",
   "config",
+  "third_party/libslirp",
 ];
 
 /** What the image doesn't have (.dockerignore) or Python leaves behind: never part of the version. */

@@ -210,8 +210,11 @@ int net_send(const uint8_t* eth, int len) {
     if (wfc_input(eth, len)) return len;                     /* the built-in server's */
     if (g_sealed) {                                           /* only ARP and DHCP go to the router */
         int arp = len >= 14 && eth[12] == 8 && eth[13] == 6;
-        int dhcp = len >= 14 + 20 + 8 && eth[12] == 8 && eth[13] == 0 && eth[14 + 9] == 17 &&
-                   (eth[14 + (eth[14] & 15) * 4 + 2] << 8 | eth[14 + (eth[14] & 15) * 4 + 3]) == 67;
+        static const uint8_t router[4] = { 10, 64, 0, 1 }, all[4] = { 255, 255, 255, 255 };
+        int ihl = (eth[14] & 15) * 4;
+        int dhcp = ihl >= 20 && len >= 14 + ihl + 8 && eth[12] == 8 && eth[13] == 0 && eth[14 + 9] == 17 &&
+                   (eth[14 + ihl + 2] << 8 | eth[14 + ihl + 3]) == 67 &&
+                   (!memcmp(eth + 14 + 16, router, 4) || !memcmp(eth + 14 + 16, all, 4));   /* else libslirp would open a socket */
         if (!arp && !dhcp) { summarize(eth, len, 1); return len; }
     }
     summarize(eth, len, 1);

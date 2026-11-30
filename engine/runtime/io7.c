@@ -141,6 +141,7 @@ void firmware_init(void) {
         g_wireless.online = 1;
         g_wireless.builtin = !strcmp(getenv("DQIX_ONLINE"), "builtin");
         snprintf(g_wireless.dns, sizeof g_wireless.dns, "%s", g_wireless.builtin ? "10.64.0.2" : getenv("DQIX_ONLINE"));
+        if (g_wireless.builtin) net_seal(1);    /* only the built-in server, in game time: the browser's, so the shadow computes the same */
     }
     wfc_enable(g_wireless.online && g_wireless.builtin, session_requested() ? "session/wfc" : getenv("DQIX_WFC_DIR"));   /* sessions: the host's files */
     const char* m = getenv("DQIX_MAC");                          /* replaying a report: its mac line */

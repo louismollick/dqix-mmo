@@ -9,6 +9,7 @@
  */
 import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { dqvcEnv, dqvcWeek } from "@dqix-mmo/protocol/dqvc";
 import { storable, withoutQuickSave } from "@dqix-mmo/protocol/save";
 import {
   SHADOW_PATH,
@@ -71,7 +72,7 @@ export class Session {
   }
 
   /**
-   * The page's start: the save it played from, the clock; then the engine
+   * The page's start: the save it played from, the clock, DQVC's week; then the engine
    * runs. `claim` runs once the server confirmed this lease is the Hero's
    * (the host then ends any other session of the Hero).
    */
@@ -82,6 +83,10 @@ export class Session {
       const skew = Math.abs(s.rtc - (now / 1000 + s.utcOffset));
       if (Math.abs(s.utcOffset) > 14 * 3600 || skew > CLOCK_SLACK_S)
         return this.fail("the game's clock isn't the time now");
+      // the week the server gave the page: this one, or the last one for a page that opened just before the restock
+      const slack = CLOCK_SLACK_S * 1000;
+      if (s.dqvcWeek < dqvcWeek(now - slack) || s.dqvcWeek > dqvcWeek(now + slack))
+        return this.fail("the game's DQVC week isn't this week");
       const r = await this.call("/save", { signal: AbortSignal.timeout(START_MS) });
       if (this.closed) return;
       if (r.status === 409) return this.fail("this Hero was opened elsewhere");
@@ -106,6 +111,7 @@ export class Session {
           DQIX_RTC: String(s.rtc),
           DQIX_UTC_OFFSET: String(s.utcOffset),
           DQIX_WIDE_CULL: String(SHADOW_WIDE_CULL),
+          ...dqvcEnv(s.dqvcWeek),
         },
       });
       for (const b of this.early.splice(0)) this.proc.stdin.write(b);

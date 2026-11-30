@@ -271,8 +271,9 @@ export class VisitRunner {
             ...(own
               ? { ...displayEnv(canvas ? this.o.display : "classic"), ...this.o.env }
               : { DQIX_GL: "0", DQIX_NO3D: "1", ...test }),
-            // last, so nothing above can change it: the room's side, the same on every PC
+            // last, so nothing above can change them: the room's side and DQVC week, the same on every PC
             DQIX_WIDE_CULL: String(start.wideSide),
+            DQIX_DQVC_WEEK: String(start.dqvcWeek),
           },
           screen: own ? this.screenBuffer : null,
           control: own ? this.control.buffer : null,

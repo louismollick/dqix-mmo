@@ -1,4 +1,5 @@
 import { mkdirSync } from "node:fs";
+import { dqvcWeek } from "@dqix-mmo/protocol/dqvc";
 import { SAVE_SIZE, seal } from "@dqix-mmo/protocol/save";
 import { parseVisitServerMessage, type VisitServerMessage } from "@dqix-mmo/protocol/visit";
 import { afterAll, beforeAll, expect, test } from "vitest";
@@ -73,6 +74,9 @@ test("the Host starts a Visit: everyone gets every save in console order, then e
   const { host, guest, hs, gs } = await started("PLAY1");
   expect(hs).toMatchObject({ you: 0, delay: 4, rtc: 1760000000, utcOffset: 3600, wideSide: 43 });
   expect(gs.you).toBe(1);
+  // DQVC's week is the server's, the same for every console
+  expect(hs.dqvcWeek).toBe(dqvcWeek());
+  expect(gs.dqvcWeek).toBe(hs.dqvcWeek);
   expect(gs.players).toEqual([
     { name: "Adenine", save: save(1) },
     { name: "Bdenine", save: save(2) },

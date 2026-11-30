@@ -32,9 +32,10 @@ N=cf32573f3c232823ffffe042ffff244effffffff3a03b73600100010
 FIGHT=""; f=3300; while [ $f -le 4600 ]; do FIGHT="$FIGHT;$f:UP:4;$((f + 10)):DOWN:4;$((f + 20)):A:6"; f=$((f + 40)); done
 INPUT="600:touch=128,160:4;800:A:5;1000:A:5;1200:A:5;1400:A:5;1600:A:5;1900:A:5;2000:A:5$FIGHT;4800:LEFT:200;5100:UP:300"
 FRAMES=5600
-# What both copies share: the clock, a Visit's wide culling side, and the test's
+# What both copies share: the clock, a Visit's wide culling side, the built-in
+# Wi-Fi on a DQVC week (as the site runs both: protocol dqvc.ts), and the test's
 # own engine hooks (a monster put in front of the Hero, the same in both).
-SHARED="DQIX_RTC=1760000000 DQIX_UTC_OFFSET=0 DQIX_WIDE_CULL=43 DQIX_NO_SETTINGS=1 DQIX_BATTLE=3200"
+SHARED="DQIX_RTC=1760000000 DQIX_UTC_OFFSET=0 DQIX_WIDE_CULL=43 DQIX_ONLINE=builtin DQIX_DQVC_WEEK=854 DQIX_NO_SETTINGS=1 DQIX_BATTLE=3200"
 
 play() {   # dir [env...]: the player's game, recording
     d=$OUT/$1; shift; cp "$SAVE" "$d/a.sav"

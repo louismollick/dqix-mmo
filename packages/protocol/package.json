@@ -11,6 +11,7 @@
     "./collection": "./src/collection.ts",
     "./registry": "./src/registry.ts",
     "./shadow": "./src/shadow.ts",
+    "./dqvc": "./src/dqvc.ts",
     "./rom": "./src/rom.ts"
   },
   "scripts": {
