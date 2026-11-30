@@ -38,6 +38,8 @@ const HOLD_MS = 3 * 60 * 1000;
  */
 export class Account extends DurableObject<Env> {
   private readonly sql = this.ctx.storage.sql;
+  /** The registry's reports, one after another: a Hero's saves reach it in the order they were stored. */
+  private reported: Promise<void> = Promise.resolve();
 
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
@@ -220,15 +222,17 @@ export class Account extends DurableObject<Env> {
   /** Tells the treasure-map registry (registry.ts) what the save just stored holds; stored whether or not it hears. */
   private report(id: string, save: Uint8Array): void {
     const player = this.ctx.id.name; // (the PlayerId: index.ts names each Account by it)
-    if (!player) return console.warn("registry: an Account without its name");
+    if (!player) {
+      console.warn("registry: an Account without its name");
+      return;
+    }
     const { verified } = this.sql
       .exec<{ verified: number }>("SELECT verified FROM heroes WHERE id = ?", id)
       .one();
-    this.ctx.waitUntil(
-      report(this.env, { player, hero: id, verified: verified === 1 }, save).catch((e: unknown) =>
-        console.error("registry: report", e),
-      ),
-    );
+    this.reported = this.reported
+      .then(() => report(this.env, { player, hero: id, verified: verified === 1 }, save))
+      .catch((e: unknown) => console.error("registry: report", e));
+    this.ctx.waitUntil(this.reported);
   }
 
   /** The Hero's collection page (collection.ts), null without such a Hero or a save. */

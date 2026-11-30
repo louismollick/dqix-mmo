@@ -186,6 +186,15 @@ test("the first verified Hero to discover a map is credited; canvassed copies, n
   expect(watcher.notices).toHaveLength(3);
   expect(find(await registry(), "g200-0")?.discoverer).toBeNull();
 
+  // Dan (verified) brought Rhapthorne to Lv 99 and beat him: the first verified clear, announced.
+  // A legacy map is never a discovery (its level rises on a copy that already has a name).
+  const dan = await verified("dan", save("Dan", [{ kind: 2, q: 13, level: 99, state: 4, by: "Dan" }]));
+  all = await registry("", (e) => find(e, "l13-99")?.clears === 2);
+  expect(find(all, "l13-99")).toMatchObject({ discoverer: null, clearers: [{ hero: dan.id }], clears: 2 });
+  expect(watcher.notices.slice(3)).toEqual([
+    "Dan is the first to clear Rhapthorne's Map Lv 99, a Legendary map!",
+  ]);
+
   // The page's filters: tier, part of a name (the map's or its finder's), lowest level.
   const keys = (e: RegistryEntry[]) => e.map((x) => x.key);
   expect(keys(await registry("?tier=legendary"))).toEqual(["g248-165", "l13-99"]);

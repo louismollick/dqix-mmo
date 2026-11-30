@@ -85,6 +85,9 @@ test("credit: only a verified Hero's own discovery, never a canvassed or undisco
     false,
     false,
   ]);
+  // A legacy map is only ever credited by its clears.
+  const legacy = sightings({ name: "Ann", verified: true }, [map({ state: 4, kind: 2, q: 3, level: 99 })]);
+  expect(legacy[0]).toMatchObject({ discovers: false, clears: true });
   // The same map twice in one save is one sighting.
   const twice = sightings({ name: "Ann", verified: true }, [
     map({ ...LV99, state: 1 }),

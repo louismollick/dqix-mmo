@@ -104,10 +104,12 @@ export class MapRoom extends DurableObject<Env> {
         return this.broadcast({ t: "look", id: me.id, l: msg.l }, ws);
       case "card": {
         if (me.sent === msg.card) return;
+        me.sent = msg.card;
+        ws.serializeAttachment(me);
         const card = await this.checked(me, msg.card);
-        const now = att(ws); // (other messages may have come in meanwhile)
-        if (!now) return;
-        now.sent = msg.card;
+        // Other messages may have come in meanwhile: only the newest card goes out, while the player is here.
+        const now = att(ws);
+        if (!now || now.sent !== msg.card || ws.readyState !== WebSocket.OPEN) return;
         now.card = card;
         ws.serializeAttachment(now);
         return this.broadcast({ t: "card", id: now.id, card }, ws);

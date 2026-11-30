@@ -94,7 +94,13 @@ export function sightings(holder: Pick<Holder, "name" | "verified">, maps: Treas
       key,
       map,
       fresh: holder.verified && map.discoveredBy === null,
-      discovers: holder.verified && map.state !== "undiscovered" && map.discoveredBy === holder.name,
+      // A legacy map's level rises on a copy that already carries its finder's name, so it is never
+      // held nameless at the level it is filed under: legacy maps are credited by their clears.
+      discovers:
+        holder.verified &&
+        map.kind === "regular" &&
+        map.state !== "undiscovered" &&
+        map.discoveredBy === holder.name,
       clears: map.state === "cleared",
     };
     const had = seen.get(key);
