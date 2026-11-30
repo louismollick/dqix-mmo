@@ -66,7 +66,13 @@ the local server; never deployed yet):
   alone, as in the original). When the Host was in a town or a field,
   everyone meets on the Host's spot; afterwards each player is back on
   their own spot from before the Visit (as a quick save), except a Host
-  whose story moved on during it, and from a grotto. Ending stays
+  whose story moved on during it, and from a grotto. The Party leader can
+  restart a running Visit with the whole Party (everyone ends, stores, and
+  goes straight on to the new one; the newcomer is asked as for any Visit).
+  A player whose tab closes or stalls once the Visit has started doesn't end
+  it: the others' PCs play that console home and store its save for that
+  player's Hero (who sees "Your Visit is still saving" if they reload
+  meanwhile). Ending stays
   all-or-nothing: one player can't leave while others stay (with 3-4
   players the ones who stay froze, docs/spikes/visit-ending.md).
   In 16:9 too: every console counts the same wide view as in view. A Visit
@@ -80,7 +86,8 @@ Known limits:
   (a full party of 4 sees everyone in the Hero's look).
 - End Visit takes every player back to the Quester's Rest 1F once they're
   out of battles and menus; one who never is holds the others.
-- No Ghosts during a Visit; joining a Visit already running means starting a new one.
+- No Ghosts during a Visit; joining a Visit already running restarts it (a
+  full ending, then a full start).
 - Phones: Enhanced's 3D is capped at 4x, not yet tried on a device.
 - The HUD is part of the one-screen plan's design, not all of it yet: no
   orders on the battle cards ("Follow Orders"), the gold is still the game's
@@ -186,6 +193,8 @@ bun e2e/heroes.ts rom.nds a.sav           # the Hero list: import a save, play i
 bun e2e/ghosts.ts rom.nds a.sav b.sav     # each sees the other's Ghost walk, in its own look
 bun e2e/canvass.ts rom.nds a.sav b.sav    # each canvasses the other
 bun e2e/party.ts rom.nds a.sav b.sav      # A invites B, Party chat, a whisper; a Visit from Start Visit
+bun e2e/party.ts rom.nds a.sav b.sav --restart   # the leader restarts the Visit: both go straight on to the new one
+bun e2e/party.ts rom.nds a.sav b.sav --crash     # B's tab closes mid-Visit: A's PC plays B home and stores B's save
 bun e2e/visit.ts rom.nds host.sav guest.sav [guest.sav ...] [--end]   # a Visit of 2 to 4
 bun e2e/visit.ts rom.nds host.sav guest.sav --hud   # a Visit's HUD and layout: the field, the X menu, a battle
 bun e2e/layout.ts rom.nds qr.sav field.sav pavo.sav [--browser webkit] # every screen in Enhanced, desktop and phone sizes

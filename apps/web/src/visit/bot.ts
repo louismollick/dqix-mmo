@@ -50,6 +50,13 @@ export const LEAVE_BIT = 1 << 30;
 export const LEAVE_FRAME = LEAVE_BIT - 1;
 
 /**
+ * The input a gone player's console gets on every PC (VISIT_GONE in
+ * visit_bot.h): the go-home bit with a touch no player can make (y 255 is
+ * off the screen). Its bot then plays it home by itself.
+ */
+export const GONE = 0xbfffe000;
+
+/**
  * The loading screen's line while the Visit starts, or null once it's ready.
  * `you` is this PC's console; the others are named.
  */

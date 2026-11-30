@@ -49,6 +49,15 @@ export function heroesIn(read: Ram): {
   return { hero, others };
 }
 
+/** The Hero's map and place (fx32 world units) from main RAM, or null without a Hero. */
+export function heroSpotIn(read: Ram): { map: number; x: number; y: number; z: number } | null {
+  const GAMESTATE = 0x020f33d8;
+  const o = read.u32(GAMESTATE + 8 + 4 * read.u32(GAMESTATE + 0x3ac));
+  const map = read.u16(PLACE);
+  if (o < 0x02000000 || o >= 0x023ff000 || !map) return null;
+  return { map, x: read.u32(o + 0x44) | 0, y: read.u32(o + 0x48) | 0, z: read.u32(o + 0x4c) | 0 };
+}
+
 /** What other players need to draw the local Hero as a Ghost. */
 export interface LocalHero {
   state: GhostState;

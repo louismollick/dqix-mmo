@@ -17,7 +17,15 @@
  * (never committed). Each profile builds the game from the ROM first
  * (scripts/build-toolchain-bundle.sh once). With `bun run dev`:
  *
- *   bun e2e/party.ts <rom.nds> <a.sav> <b.sav>
+ *   bun e2e/party.ts <rom.nds> <a.sav> <b.sav> [--restart | --crash]
+ *
+ *   --restart  before ending, A restarts the Visit for the whole Party (the
+ *              Visit page's Restart; its button shows only with someone
+ *              missing, so through window.__restart): both end, store, and
+ *              go straight on to a new Visit, then End Visit as usual
+ *   --crash    before ending, B's tab closes: A's PC plays B's console home,
+ *              A ends the Visit, and B's Hero on the server gets the save B
+ *              earned (more play time); then the script stops
  *
  * Screenshots: e2e/party-a.png and e2e/party-b.png (in the Party, after the chat),
  * e2e/party-visit-a.png and e2e/party-visit-b.png (in the Visit).
@@ -28,7 +36,9 @@ import type { Page } from "playwright-core";
 import type { DqixModule } from "../src/engine/engine";
 import { keptSave, openPlayer, playTime, profiles, sleep } from "./player";
 
-const [rom, saveA, saveB] = process.argv.slice(2);
+const [rom, saveA, saveB] = process.argv.slice(2).filter((a) => !a.startsWith("--"));
+const RESTART = process.argv.includes("--restart");
+const CRASH = process.argv.includes("--crash");
 if (!rom || !saveA || !saveB) throw new Error("usage: bun e2e/party.ts <rom.nds> <a.sav> <b.sav>");
 
 /** The page is back on its Home World page (the Visit's page went home). */
@@ -223,39 +233,42 @@ try {
   await ask.getByRole("button", { name: "Join" }).click();
   await partyVisit(a, b, before);
 
-  // Back in their own games, still a Party: B leaves, and the Party of one ends.
-  for (const [p, who] of [
-    [a, "A"],
-    [b, "B"],
-  ] as const)
+  // (--crash: B's tab is closed, nothing more to check)
+  if (!CRASH) {
+    // Back in their own games, still a Party: B leaves, and the Party of one ends.
+    for (const [p, who] of [
+      [a, "A"],
+      [b, "B"],
+    ] as const)
+      check(
+        await p
+          .locator(".party-panel button.mate")
+          .first()
+          .waitFor({ timeout: 60_000 })
+          .then(
+            () => true,
+            () => false,
+          ),
+        `${who} is still in the Party after the Visit`,
+      );
+    await b.locator(".party-panel").getByRole("button", { name: "Leave" }).click();
+    check(await line(a, "notice", `${nameB} left the Party.`), "A is told B left");
+    await a
+      .locator(".party-panel")
+      .waitFor({ state: "detached", timeout: 10_000 })
+      .catch(() => {});
+    check((await a.locator(".party-panel").count()) === 0, "A's Party is gone");
     check(
-      await p
-        .locator(".party-panel button.mate")
-        .first()
-        .waitFor({ timeout: 60_000 })
+      await b
+        .locator(".party-panel")
+        .waitFor({ state: "detached", timeout: 10_000 })
         .then(
           () => true,
           () => false,
         ),
-      `${who} is still in the Party after the Visit`,
+      "B's Party is gone",
     );
-  await b.locator(".party-panel").getByRole("button", { name: "Leave" }).click();
-  check(await line(a, "notice", `${nameB} left the Party.`), "A is told B left");
-  await a
-    .locator(".party-panel")
-    .waitFor({ state: "detached", timeout: 10_000 })
-    .catch(() => {});
-  check((await a.locator(".party-panel").count()) === 0, "A's Party is gone");
-  check(
-    await b
-      .locator(".party-panel")
-      .waitFor({ state: "detached", timeout: 10_000 })
-      .then(
-        () => true,
-        () => false,
-      ),
-    "B's Party is gone",
-  );
+  }
 } finally {
   await browser.close();
 }
@@ -344,6 +357,48 @@ async function partyVisit(a: Page, b: Page, before: readonly [Uint8Array, Uint8A
     Math.min((await visitProbe(a))?.frame ?? 0, (await visitProbe(b))?.frame ?? 0) < from + 600
   )
     await sleep(1000);
+  if (RESTART) {
+    const was = new URL(a.url()).searchParams.get("visit");
+    await a.evaluate(() => (window as unknown as { __restart(): void }).__restart());
+    const t1 = Date.now();
+    for (;;) {
+      await sleep(2000);
+      const codes = [a, b].map((p) => new URL(p.url()).searchParams.get("visit"));
+      [pa, pb] = [await visitProbe(a), await visitProbe(b)];
+      console.log(
+        `restart ${((Date.now() - t1) / 1000).toFixed(0)}s  ${codes.join(" ")}  A ${show(pa)}  B ${show(pb)}`,
+      );
+      if (codes.every((c) => c && c !== was) && pa?.ready && pb?.ready) break;
+      if (Date.now() - t1 > 600_000) throw new Error("the restarted Visit never started");
+    }
+    check(pa.players === 2 && pb.players === 2, "both went straight on to the new Visit");
+  }
+  if (CRASH) {
+    const hero = new URL(b.url()).searchParams.get("hero");
+    const anon = await b.evaluate(() => sessionStorage.getItem("dqix-anon"));
+    await b.close(); // B's PC is gone
+    const tGone = Date.now();
+    await a.getByRole("button", { name: "End Visit" }).click();
+    while (!atHome(a)) {
+      await sleep(2000);
+      console.log(`crash ${((Date.now() - tGone) / 1000).toFixed(0)}s  A ${show(await visitProbe(a))}`);
+      if (Date.now() - tGone > 300_000) throw new Error("A's Visit never ended after B's tab closed");
+    }
+    const kept = new Uint8Array(
+      await a.evaluate(
+        async ([h, id]) => [
+          ...new Uint8Array(await (await fetch(`/api/heroes/${h}/save?anon=${id}`)).arrayBuffer()),
+        ],
+        [hero, anon] as const,
+      ),
+    );
+    const [from, to] = [playTime(before[1]), playTime(kept)];
+    check(
+      from !== null && to !== null && to > from,
+      `B's Hero has the save A's PC played home for it (play time ${from} s before, ${to} s)`,
+    );
+    return;
+  }
   const tEnd = Date.now();
   await a.getByRole("button", { name: "End Visit" }).click();
   for (;;) {

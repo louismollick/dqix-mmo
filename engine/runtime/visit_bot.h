@@ -41,6 +41,11 @@ extern int g_visit_go_home;
 /* Not a DS button (session_pack's highest is bit 29); never with all the
  * others (0xffffffff is the air's "switched off"). */
 #define VISIT_GO_HOME_BIT (1u << 31)
+/* The input every PC gives the console of a player whose PC is gone
+ * (apps/web/src/visit/runner.ts): VISIT_GO_HOME_BIT with a touch at 255,255,
+ * which no player can make (y 255 is off the screen). Its bot then plays it
+ * home on its own, battles and lines included, and the game never sees it. */
+#define VISIT_GONE 0xBFFFE000u
 
 /* The page asks this PC's console to end the Visit (web_export.c): from
  * then on its input is VISIT_LEAVE_BIT | g_visit_leave, which every PC sees.

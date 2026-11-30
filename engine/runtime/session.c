@@ -1569,7 +1569,7 @@ uint32_t session_frame_input(uint64_t frame, uint32_t local) {
     uint32_t v = air_input_get(g_me, frame);
     if (v == AIR_INPUT_END) { LOG_WARN("session: this console was switched off at frame %llu\n", (unsigned long long)frame); backup_flush(); rt_exit(0); }
     if (!botting) visit_bot_input(v);
-    return botting ? bot : v & VISIT_LEAVE_BIT ? 0 : v & ~VISIT_GO_HOME_BIT;   /* (the bits under VISIT_LEAVE_BIT are a frame, not buttons) */
+    return botting ? bot : v & VISIT_LEAVE_BIT || v == VISIT_GONE ? 0 : v & ~VISIT_GO_HOME_BIT;   /* (the bits under VISIT_LEAVE_BIT are a frame, not buttons) */
 }
 
 /* ---------------------------------------------------------------- for the window */

@@ -1,8 +1,10 @@
+import type { Spot } from "@dqix-mmo/protocol/save";
 import type { VisitCode } from "@dqix-mmo/protocol/visit";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { loadDisplay } from "../display";
 import type { GameBuild } from "../game/build";
-import { heroesIn, mapIn } from "../game/hero";
+import { heroesIn, heroSpotIn, mapIn } from "../game/hero";
+import { ramOf } from "../game/ram";
 import type { HeroSaver } from "../net/heroes";
 import { SocialClient } from "../net/social";
 import { Chat } from "../ui/Chat";
@@ -31,9 +33,16 @@ export interface VisitParams {
   utcOffset?: number;
   /** Host only: the wide side instead of 16:9's (room.ts; 0: the DS's own view). */
   wideSide?: number;
+  /** Host only, a restart: where the Host stood when the last Visit ended; everyone meets there. */
+  meet?: Spot;
   /** Extra environment for this player's console (dev: DQIX_INPUT scripted presses). */
   env: Record<string, string>;
 }
+
+/** How long a restarted Visit's page waits for the leader's new Visit before going home (ms). */
+const RESTART_WAIT_MS = 60_000;
+/** The URL part that tells the Host's page where to meet (visitFromUrl's `meet`). */
+const meetParam = ({ map, x, y, z }: Spot) => `&meet=${map},${x},${y},${z}`;
 
 /** Back to the player's own world: the Home World page with this Hero, from scratch (nothing of the Visit stays). */
 const homeOf = (hero: string) => () => location.replace(`/?hero=${hero}`);
@@ -74,7 +83,12 @@ export function VisitView(props: {
     () =>
       new VisitRoomClient(
         params.code,
-        { name: params.name, host: params.host, save: props.save },
+        {
+          name: params.name,
+          host: params.host,
+          save: props.save,
+          hero: { id: props.saver.id, lease: props.saver.lease },
+        },
         props.token,
       ),
   );
@@ -83,6 +97,8 @@ export function VisitView(props: {
     () => room.current,
   );
   const [error, setError] = useState<string | null>(null);
+  /** A restart's meeting spot: where this page's Hero (the Host) stood when it was asked. */
+  const meet = useRef<Spot | null>(null);
   /** The loading screen's line (starting or ending the Visit), or null while playing. */
   const [screen, setScreen] = useState<string | null>(null);
   /** Asked to end: who isn't back in the Quester's Rest yet, or null. */
@@ -117,6 +133,19 @@ export function VisitView(props: {
     const screens = new Screens(el);
     const module = WebAssembly.compile(props.build.wasm);
     let runner: VisitRunner | null = null;
+    /** Someone asked to end this Visit to start it again with the whole Party: go straight on to it. */
+    let restarting = false;
+    /** The leader's new Visit (Social), once it comes: this page goes on to it after its own end. */
+    let next: string | null = null;
+    social.onVisit((v) => {
+      const name = props.params.name;
+      next =
+        visitUrl(v.code, name, props.saver.id) +
+        (v.host === social.current.you && meet.current ? meetParam(meet.current) : "");
+      if (restarting && runner?.stats.endedAt != null && stored) location.assign(next);
+    });
+    /** This player's save after the Visit is stored. */
+    let stored = false;
     /** The newest save this player's game wrote on the Visit: kept once it is home. */
     let staged: Uint8Array<ArrayBuffer> | null = null;
     room.onStart = (start) => {
@@ -151,17 +180,29 @@ export function VisitView(props: {
               : `End Visit: waiting for ${others.join(", ")} (out of battles and menus first)`,
           );
         },
+        onRestart: () => {
+          restarting = true;
+        },
         onEnded: async () => {
-          room.close();
           runner?.stop();
-          if (!runner?.home || !staged) return setLost("your game didn't get home to save in time");
-          setScreen("Visit over");
+          if (!runner?.home || !staged) {
+            room.close();
+            return setLost("your game didn't get home to save in time");
+          }
+          setScreen(restarting ? "Restarting the Visit with the whole Party" : "Visit over");
           try {
             await props.saver.flush(staged); // replaces the old save whole, or not at all
-            home();
           } catch (e) {
-            setLost(`your save couldn't be written (${String(e)})`);
+            room.close(); // (not bye: the others may still store it)
+            return setLost(`your save couldn't be written (${String(e)})`);
           }
+          stored = true;
+          room.bye();
+          if (!restarting) return home();
+          // The leader starts the new Visit; everyone who was on this one goes on to it.
+          if (start.you === 0) social.startVisit();
+          if (next) return location.assign(next);
+          setTimeout(() => home(), RESTART_WAIT_MS); // (it never came)
         },
         onLog: (k, line) => console.log(`console ${k}: ${line}`),
         onHud: (src, enhanced) => {
@@ -208,14 +249,24 @@ export function VisitView(props: {
 
   const host = view.players.find((p) => p.id === view.you)?.host ?? false;
   const start = () => {
-    const { delay, rtc, utcOffset, wideSide } = params;
+    const { delay, rtc, utcOffset, wideSide, meet } = params;
     room.start({
       ...(delay !== undefined && { delay }),
       ...(rtc !== undefined && { rtc }),
       ...(utcOffset !== undefined && { utcOffset }),
       ...(wideSide !== undefined && { wideSide }),
+      ...(meet && { meet }),
     });
   };
+  /** Party members not on this Visit (the leader may restart it with them). */
+  const missing = (s.party?.members.length ?? 0) - view.players.length;
+  /** The leader: end this Visit and start it again at once with the whole Party, meeting where the Host stands. */
+  const restart = () => {
+    if (!runner) return;
+    meet.current = heroSpotIn(ramOf(runner.ram));
+    runner.askEnd(true);
+  };
+  if (import.meta.env.DEV) Object.assign(window, { __restart: restart }); // e2e/party.ts --restart
   const playing = view.status === "playing" && screen === null && runner !== null && params.bot;
 
   // Host: start once everyone expected is in (a Party's members who said yes, or `players`).
@@ -283,6 +334,11 @@ export function VisitView(props: {
               End Visit
             </button>
           )}
+          {playing && !away && host && missing > 0 && (
+            <button type="button" onClick={restart}>
+              Restart with the whole Party
+            </button>
+          )}
           {playing && away && <p data-urgent>{away}</p>}
           {(error ?? view.reason) && (
             <p className="error" data-urgent>
@@ -326,7 +382,8 @@ export function visitUrl(code: string, name: string, hero: string): string {
  * and for a dev Visit (no accounts) host=1, and optionally players (Host:
  * start when that many are in), fps (0: uncapped), bot=0 (no Visit bot:
  * press through it yourself, or DQIX_INPUT; nothing is saved), delay, rtc,
- * utc (seconds east of UTC), wide (the wide side, 0-128), and in dev DQIX_* variables for this player's console.
+ * utc (seconds east of UTC), wide (the wide side, 0-128), meet (a restart's
+ * meeting spot, map,x,y,z: the Host's page), and in dev DQIX_* variables for this player's console.
  */
 export function visitFromUrl(search: string): VisitParams | null {
   const q = new URLSearchParams(search);
@@ -342,6 +399,11 @@ export function visitFromUrl(search: string): VisitParams | null {
   const utcOffset = num("utc");
   const players = num("players");
   const wideSide = num("wide");
+  const m = (q.get("meet") ?? "").split(",").map(Number);
+  const meet =
+    m.length === 4 && m.every(Number.isInteger)
+      ? { map: m[0] ?? 0, x: m[1] ?? 0, y: m[2] ?? 0, z: m[3] ?? 0 }
+      : undefined;
   return {
     code: code.toUpperCase(),
     host,
@@ -353,6 +415,7 @@ export function visitFromUrl(search: string): VisitParams | null {
     ...(rtc !== undefined && { rtc }),
     ...(utcOffset !== undefined && { utcOffset }),
     ...(wideSide !== undefined && { wideSide }),
+    ...(meet && { meet }),
     env: import.meta.env.DEV
       ? Object.fromEntries([...q.entries()].filter(([k]) => k.startsWith("DQIX_")))
       : {},

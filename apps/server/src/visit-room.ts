@@ -17,6 +17,8 @@ interface Member {
   name: string | null;
   host: boolean;
   save: string | null;
+  /** The Hero this player plays and the lease their page opened it with (where a gone PC's save goes). */
+  hero: { id: string; lease: string } | null;
   rtt: number | null;
   k: number | null;
   /** The next frame of buttons expected from them (they come in order). */
@@ -65,6 +67,10 @@ export class VisitRoom extends DurableObject<Env> {
   /** fingerprints[frame]: the first PC's, and how many PCs have sent theirs */
   private readonly fingerprints = new Map<number, { h: string[]; from: number }>();
   private watch: ReturnType<typeof setInterval> | null = null;
+  /** A PC said every bot is done: from now on a PC that goes is played home by the others. */
+  private ready = false;
+  /** Gone players whose save the others will send: console k, whose Hero, with which lease. */
+  private readonly gone = new Map<number, { player: string; hero: { id: string; lease: string } }>();
 
   /** The Social room: a Party's Visit, for these members (the Host among them). */
   async open(host: PlayerId, invited: PlayerId[]): Promise<void> {
@@ -105,6 +111,7 @@ export class VisitRoom extends DurableObject<Env> {
       name: null,
       host: false,
       save: null,
+      hero: null,
       rtt: null,
       k: null,
       next: 0,
@@ -137,7 +144,7 @@ export class VisitRoom extends DurableObject<Env> {
         const host = this.party ? this.party.host === me.player : msg.host;
         if (host && this.members.some((m) => m.host))
           return me.ws.close(CLOSE_ENDED, "This Visit already has a Host.");
-        Object.assign(me, { name: msg.name, host, save: msg.save });
+        Object.assign(me, { name: msg.name, host, save: msg.save, hero: msg.hero ?? null });
         return this.sendLobby();
       }
       case "rtt":
@@ -155,14 +162,36 @@ export class VisitRoom extends DurableObject<Env> {
         return this.compare(msg.f, msg.h);
       case "leaving":
         if (me.k === null) return;
-        return this.broadcast({ t: "leaving", k: me.k }, me);
+        return this.broadcast({ t: "leaving", k: me.k, restart: msg.restart }, me);
+      case "ready":
+        this.ready ||= this.started;
+        return;
+      case "bye":
+        // home and stored: closing now is no loss, not a PC gone
+        this.members = this.members.filter((m) => m !== me);
+        return me.ws.close(CLOSE_ENDED, "Visit over");
+      case "save":
+        if (me.k === null) return;
+        return void this.storeSave(msg.k, msg.save);
     }
   }
 
   /** The Host starts the Visit with everyone in the lobby: the Host is console 0, guests follow in join order. */
   private start(
     by: Member,
-    { delay, rtc, utcOffset, wideSide }: { delay: number; rtc: number; utcOffset: number; wideSide: number },
+    {
+      delay,
+      rtc,
+      utcOffset,
+      wideSide,
+      meet,
+    }: {
+      delay: number;
+      rtc: number;
+      utcOffset: number;
+      wideSide: number;
+      meet?: { map: number; x: number; y: number; z: number } | undefined;
+    },
   ) {
     const players = this.joined();
     if (!by.host || this.started) return send(by.ws, { t: "error", message: "only the Host can start" });
@@ -178,7 +207,16 @@ export class VisitRoom extends DurableObject<Env> {
       m.ws.close(CLOSE_ENDED, "The Visit started without you.");
     const saves = players.map((m) => ({ name: m.name ?? "?", save: m.save ?? "" }));
     for (const m of players) {
-      send(m.ws, { t: "start", you: m.k ?? 0, delay, rtc, utcOffset, wideSide, players: saves });
+      send(m.ws, {
+        t: "start",
+        you: m.k ?? 0,
+        delay,
+        rtc,
+        utcOffset,
+        wideSide,
+        players: saves,
+        ...(meet && { meet }),
+      });
       m.save = null; // the room only passes saves on
     }
     this.watch = setInterval(() => this.stalled(), 5000);
@@ -190,7 +228,38 @@ export class VisitRoom extends DurableObject<Env> {
     if (!players.some((m) => Date.now() - m.lastInput > STALL_MS)) return;
     // Everyone waits for the one furthest behind.
     const behind = players.reduce((a, b) => (b.next < a.next ? b : a));
-    this.end(`${behind.name ?? "A player"}'s game stopped. The Visit can't go on.`);
+    if (!this.ready) return this.end(`${behind.name ?? "A player"}'s game stopped. The Visit can't go on.`);
+    this.members = this.members.filter((m) => m !== behind);
+    behind.ws.close(CLOSE_ENDED, "Your game stopped; the others take you home.");
+    this.goneFrom(behind);
+  }
+
+  /**
+   * A PC has gone after the start (closed, or stalled): the others play its
+   * console home from its last frame (runner.ts), and one of them sends its
+   * save. Its Hero is held meanwhile (account.ts). Nobody left: the end.
+   */
+  private goneFrom(me: Member) {
+    if (me.k === null) return;
+    if (this.joined().length === 0) return this.end(`${me.name ?? "A player"} left the Visit.`);
+    if (me.hero) {
+      this.gone.set(me.k, { player: me.player, hero: me.hero });
+      void this.account(me.player).hold(me.hero.id, me.hero.lease);
+    }
+    this.broadcast({ t: "gone", k: me.k, f: me.next - 1 }, me);
+  }
+
+  private account(player: string) {
+    return this.env.ACCOUNT.get(this.env.ACCOUNT.idFromName(player));
+  }
+
+  /** The save a gone player's console made at home, from one of the others. */
+  private async storeSave(k: number, save: string) {
+    const gone = this.gone.get(k);
+    if (!gone) return;
+    this.gone.delete(k);
+    const bytes = Uint8Array.from(atob(save), (c) => c.charCodeAt(0));
+    await this.account(gone.player).visitWrite(gone.hero.id, gone.hero.lease, bytes);
   }
 
   /** Every PC reports every console's fingerprint at the same frames; they must all agree. */
@@ -219,7 +288,10 @@ export class VisitRoom extends DurableObject<Env> {
   private left(me: Member) {
     if (!this.members.includes(me)) return;
     this.members = this.members.filter((m) => m !== me);
-    if (this.started && me.k !== null) return this.end(`${me.name ?? "A player"} left the Visit.`);
+    if (this.started && me.k !== null) {
+      if (this.ready) return this.goneFrom(me);
+      return this.end(`${me.name ?? "A player"} left the Visit.`);
+    }
     if (!this.started) this.sendLobby();
   }
 
@@ -233,6 +305,9 @@ export class VisitRoom extends DurableObject<Env> {
     this.watch = null;
     if (this.party) void this.ctx.storage.delete("party");
     this.party = null;
+    this.ready = false;
+    for (const { player, hero } of this.gone.values()) void this.account(player).release(hero.id, hero.lease);
+    this.gone.clear();
     for (const m of everyone) {
       send(m.ws, { t: "end", reason });
       m.ws.close(CLOSE_ENDED, "Visit ended");

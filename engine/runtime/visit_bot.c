@@ -115,6 +115,8 @@ static struct {
     int meet, met;          /* DQIX_VISIT_MEET: going to the Host's spot; there */
     int32_t meet_map, meet_x, meet_y, meet_z;
     int going, warped;      /* asked to go home (VISIT_GO_HOME_BIT); warped to the Quester's Rest 1F */
+    int gone;               /* its player's PC is gone (VISIT_GONE): the bot has its buttons from now on */
+    int beat;               /* gone, not free: presses so far (A, and B now and then for a menu) */
     uint64_t busy_until;    /* a press or its release still running */
     uint32_t press;         /* what is held until then */
     uint64_t release_at;    /* from here to busy_until, nothing is held */
@@ -315,8 +317,14 @@ static int go_home(uint64_t frame, uint32_t* v) {
     int walk = mem_read8(WALK_FLAG);
     int free = walk == 1 && st == 0 && mem_read32(FIELD_PTR) != 0;   /* (in a battle the walk flag is 2) */
     B.still = free ? B.still + 1 : 0;
+    if (!B.warped && !free && B.gone) {
+        /* nobody to finish a battle, a line or a menu: A through them (commands, lines), B now and then (a menu) */
+        if (frame >= B.busy_until) press(++B.beat % 4 ? K_A : K_B, 4, 8);
+        *v = frame < B.release_at ? B.press : 0;
+        return 1;
+    }
     if (!B.warped) {
-        if (B.still < STILL) return 0;              /* the player's, until they are free */
+        if (B.still < STILL) return B.gone ? (*v = 0, 1) : 0;   /* the player's, until they are free */
         B.warped = 1; B.still = 0;
         warp_to(QUESTERS_REST_1F);
         say("End Visit: to the Quester's Rest 1F");
@@ -344,6 +352,7 @@ static int go_home(uint64_t frame, uint32_t* v) {
 
 void visit_bot_input(uint32_t v) {
     if (!B.on || B.leaving) return;
+    if (v == VISIT_GONE && !B.gone) { B.gone = 1; say("its player is gone: the bot plays it home"); }
     if (g_visit_bot.phase == BOT_DONE && (v & VISIT_GO_HOME_BIT) && !(v & VISIT_LEAVE_BIT) && !B.going) {
         B.going = 1; B.warped = 0; B.still = 0;
         say("End Visit asked");

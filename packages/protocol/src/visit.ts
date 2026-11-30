@@ -19,13 +19,27 @@
  *      every so often; the room compares them and ends the Visit if two PCs
  *      disagree.
  *   4. Ending: End Visit asks everyone back to the Quester's Rest
- *      ("leaving"); every PC sees each console's bot get there, then the
- *      Host's PC ends it through its buttons (runner.ts).
+ *      ("leaving"; `restart`: to start again at once with the whole Party);
+ *      every PC sees each console's bot get there, then the lowest console
+ *      still there ends it through its buttons (runner.ts).
+ *   5. A PC that closes or stalls once every bot is done ("ready") doesn't
+ *      end the Visit: the room tells the others it is gone at its last frame,
+ *      they play its console home on their own, and one of them sends its
+ *      save ("save"), which the room stores for that player's Hero (the
+ *      Hero and lease it joined with), unless they opened it elsewhere.
  *
  * Like the Map room messages (index.ts) these are JSON with a `t` tag, and
  * both sides parse what they receive with these schemas.
  */
 import { z } from "zod";
+
+/** A spot on a map: the map id and the position in fx32 world units (save.ts Spot). */
+const Spot = z.object({
+  map: z.number().int().min(0).max(0xffff),
+  x: z.number().int(),
+  y: z.number().int(),
+  z: z.number().int(),
+});
 
 export const VISIT_LIMITS = {
   /** Consoles in a Visit: DQIX's own co-op takes up to 4. */
@@ -76,6 +90,18 @@ export const VisitClientMessage = z.discriminatedUnion("t", [
     name: z.string().trim().min(1).max(16),
     host: z.boolean(),
     save: z.string().min(1).max(VISIT_LIMITS.saveBase64).base64(),
+    /** The Hero this save is, and the lease this page opened it with (heroes.ts): where its save goes if this PC is gone. */
+    hero: z.object({ id: z.uuid(), lease: z.uuid() }).optional(),
+  }),
+  /** Every console's bot is done on this PC: the Visit has started (a PC gone after this is played home). */
+  z.object({ t: z.literal("ready") }),
+  /** This player's game is home and its save stored: their page closes now, which is no loss. */
+  z.object({ t: z.literal("bye") }),
+  /** The save console k keeps (a gone player's, played home by the others), base64. */
+  z.object({
+    t: z.literal("save"),
+    k: z.number().int().min(0),
+    save: z.string().min(1).max(VISIT_LIMITS.saveBase64).base64(),
   }),
   /** The player's round trip to the room, measured with "ping"/"pong". */
   z.object({ t: z.literal("rtt"), ms: z.number().int().min(0).max(60_000) }),
@@ -102,13 +128,15 @@ export const VisitClientMessage = z.discriminatedUnion("t", [
      * The same on every PC, or the consoles drift apart.
      */
     wideSide: z.number().int().min(0).max(128),
+    /** A restart: where the Host stood when the last Visit ended; everyone meets there (else the Host's save says). */
+    meet: Spot.optional(),
   }),
   /** This PC's own console's buttons for frames f, f+1, ... */
   z.object({ t: z.literal("in"), f: Frame, v: z.array(Buttons).min(1).max(VISIT_LIMITS.inputBatch) }),
   /** Every console's fingerprint at frame f on this PC, in console order. */
   z.object({ t: z.literal("fp"), f: Frame, h: z.array(Fingerprint).min(1).max(VISIT_LIMITS.players) }),
-  /** Ending: this player wants to end the Visit (everyone goes back to the Quester's Rest 1F first). */
-  z.object({ t: z.literal("leaving") }),
+  /** Ending: this player wants to end the Visit (`restart`: to start a new one with the whole Party). */
+  z.object({ t: z.literal("leaving"), restart: z.boolean().optional() }),
 ]);
 export type VisitClientMessage = z.infer<typeof VisitClientMessage>;
 
@@ -140,11 +168,14 @@ export const VisitServerMessage = z.discriminatedUnion("t", [
       .array(z.object({ name: z.string(), save: z.string() }))
       .min(1)
       .max(VISIT_LIMITS.players),
+    meet: Spot.optional(),
   }),
   /** Console k's buttons for frames f, f+1, ... (from that console's PC). */
   z.object({ t: z.literal("in"), k: z.number().int().min(0), f: Frame, v: z.array(Buttons) }),
   /** Console k's player's "leaving" (another PC's). */
-  z.object({ t: z.literal("leaving"), k: z.number().int().min(0) }),
+  z.object({ t: z.literal("leaving"), k: z.number().int().min(0), restart: z.boolean().optional() }),
+  /** Console k's PC is gone: its buttons stop after frame f; the others play it home (runner.ts). */
+  z.object({ t: z.literal("gone"), k: z.number().int().min(0), f: z.number().int().min(-1) }),
   /** The Visit is over for everyone (someone left, or the PCs drifted apart). */
   z.object({ t: z.literal("end"), reason: z.string() }),
   z.object({ t: z.literal("error"), message: z.string() }),
