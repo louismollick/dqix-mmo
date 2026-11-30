@@ -39,6 +39,8 @@ interface Member {
   lastInput: number;
   /** Past its loading screen: every bot done (the "ready" message). */
   ready: boolean;
+  /** With a shadow: its game is home, its page waits for the server's copy to store it (no more buttons). */
+  home: boolean;
   limit: RateLimit;
 }
 
@@ -102,6 +104,8 @@ export class VisitRoom extends DurableObject<Env> {
   private shadow: WebSocket | null = null;
   /** A gone console's next frame the server's copy needs (the PCs still here fill it, "fill"). */
   private readonly filled = new Map<number, number>();
+  /** Consoles whose save the server's copy stored or couldn't ("saved"): nothing to hold for. */
+  private readonly answered = new Set<number>();
   private watch: ReturnType<typeof setInterval> | null = null;
   /** Every PC said every bot is done: from now on a PC that goes is played home by the others (before that, every copy of its console may not be at the same point yet). */
   private ready = false;
@@ -161,6 +165,7 @@ export class VisitRoom extends DurableObject<Env> {
       next: 0,
       lastInput: 0,
       ready: false,
+      home: false,
       limit: new RateLimit(VISIT_LIMITS.messagesPerSecond, VISIT_LIMITS.messagesPerSecond * 3, Date.now()),
     };
     this.members.push(me);
@@ -210,7 +215,10 @@ export class VisitRoom extends DurableObject<Env> {
         me.rtt = msg.ms;
         return this.started ? undefined : this.sendLobby();
       case "start":
-        return void this.start(me, msg);
+        return void this.start(me, msg).catch((e: unknown) => {
+          console.error("visit: start", e);
+          if (this.started) this.end("The Visit couldn't start: try again in a while.");
+        });
       case "in":
         if (me.k === null) return;
         if (msg.f !== me.next) return this.end(`${me.name}'s game sent its buttons out of order.`);
@@ -229,9 +237,15 @@ export class VisitRoom extends DurableObject<Env> {
         me.ready = true;
         this.ready ||= this.started && this.joined().every((m) => m.ready);
         return;
+      case "home":
+        me.home = true;
+        return;
       case "bye":
         // home and stored: closing now is no loss, not a PC gone (in the lobby: a Guest backing out frees their place)
         this.members = this.members.filter((m) => m !== me);
+        // (backing out while the Visit starts: as leaving before every PC is ready)
+        if (this.started && me.k !== null && !this.ready)
+          return this.end(`${me.name ?? "A player"} left the Visit.`);
         if (!this.started && me.host) return this.end(`${me.name ?? "The Host"} left, so the Visit is off.`);
         if (!this.started && this.invited) {
           this.invited.invited = this.invited.invited.filter((p) => p !== me.player);
@@ -352,6 +366,7 @@ export class VisitRoom extends DurableObject<Env> {
           hero: m.hero?.id ?? "",
           lease: m.hero?.lease ?? "",
           exp,
+          visit: true,
           ...(unverified && { unverified: true as const }),
         }),
       ),
@@ -394,16 +409,24 @@ export class VisitRoom extends DurableObject<Env> {
     if (this.shadow?.readyState === WebSocket.OPEN) this.shadow.send(JSON.stringify(m));
   }
 
-  /** A gone console's words as a PC still here filled them: the first PC's go to the server's copy. */
+  /**
+   * A gone console's words as a PC still here filled them (only the gone
+   * markers, protocol GoneWord): the first PC's go to the server's copy. Its
+   * fill may start after the frames the room relayed: those between are the
+   * bot's own nothing-pressed, which every copy of the console writes itself,
+   * and the server's copy reads a gap as that too (air_input_put).
+   */
   private fill(k: number, f: number, v: number[]) {
     const next = this.filled.get(k);
-    if (next === undefined || f > next || f + v.length <= next) return;
-    this.toShadow({ t: "in", k, f: next, v: v.slice(next - f) });
+    if (next === undefined || f + v.length <= next) return;
+    const from = Math.max(f, next);
+    this.toShadow({ t: "in", k, f: from, v: v.slice(from - f) });
     this.filled.set(k, f + v.length);
   }
 
   /** The server's copy stored console k's player's save (they're home), or couldn't: their page, or their hold. */
   private saved(k: number, error: string | undefined) {
+    this.answered.add(k);
     const m = this.members.find((m) => m.k === k);
     if (m) send(m.ws, { t: "saved", ...(error && { error }) });
     const gone = this.gone.get(k);
@@ -415,7 +438,8 @@ export class VisitRoom extends DurableObject<Env> {
 
   /** A PC that sends no buttons any more has stopped (its tab froze, or it waits for one that did). */
   private stalled() {
-    const players = this.joined();
+    const players = this.joined().filter((m) => !m.home); // (home ones wait for the server's copy, sending nothing)
+    if (!players.length) return;
     if (!players.some((m) => Date.now() - m.lastInput > STALL_MS)) return;
     // Everyone waits for the one furthest behind.
     const behind = players.reduce((a, b) => (b.next < a.next ? b : a));
@@ -432,6 +456,7 @@ export class VisitRoom extends DurableObject<Env> {
    * home (once every PC is ready; before that the Visit ends).
    */
   private caught(m: Member, frame: number) {
+    if (!this.members.includes(m)) return; // (caught already: its earlier fingerprints still wait)
     if (m.hero) {
       const { id, lease } = m.hero;
       this.inOrder(m.player, () => this.account(m.player).caught(id, lease, frame));
@@ -456,8 +481,9 @@ export class VisitRoom extends DurableObject<Env> {
   private goneFrom(me: Member) {
     if (me.k === null) return;
     if (this.joined().length === 0) return this.end(`${me.name ?? "A player"} left the Visit.`);
-    this.filled.set(me.k, me.next);
-    if (me.hero) {
+    if (!this.filled.has(me.k)) this.filled.set(me.k, me.next);
+    // (its save already stored, or refused: nothing to wait for)
+    if (me.hero && !this.answered.has(me.k)) {
       this.gone.set(me.k, { player: me.player, hero: me.hero });
       const { id, lease } = me.hero;
       this.inOrder(me.player, () => this.account(me.player).hold(id, lease));
@@ -511,9 +537,14 @@ export class VisitRoom extends DurableObject<Env> {
     if (!ref) return;
     const check: [Member, string[]][] = from ? [[from, h]] : [...seen.pcs];
     for (const [m, pc] of check) {
+      if (!this.members.includes(m)) continue; // (gone since)
       const differs = pc.findIndex((x, i) => x !== ref[i]);
       if (differs < 0 && pc.length === ref.length) continue;
-      if (shadowed && m.k !== null && pc[m.k] !== ref[m.k]) return this.caught(m, frame);
+      // Caught: its own console differs, while it agrees about every gone one (whose words the first PC
+      // still here sent: a page that sent others can't get an honest PC caught, only end the Visit).
+      const gone = [...this.filled.keys()];
+      const own = m.k !== null && pc[m.k] !== ref[m.k];
+      if (shadowed && own && gone.every((g) => pc[g] === ref[g])) return this.caught(m, frame);
       const k = Math.max(0, differs);
       const who = this.members.find((x) => x.k === k)?.name ?? `console ${k + 1}`;
       return this.end(
@@ -542,6 +573,7 @@ export class VisitRoom extends DurableObject<Env> {
     this.epoch++;
     this.fingerprints.clear();
     this.filled.clear();
+    this.answered.clear();
     if (this.watch) clearInterval(this.watch);
     this.watch = null;
     if (this.invited) void this.ctx.storage.delete("invited");

@@ -217,8 +217,10 @@ export function VisitView(props: {
           }
           setScreen(next ? "Restarting the Visit to let one more in" : "Visit over");
           try {
-            if (props.shadowed) await room.serverSaved(SERVER_SAVED_LIMIT_MS);
-            else if (staged) await props.saver.flush(staged); // replaces the old save whole, or not at all
+            if (props.shadowed) {
+              room.sendHome();
+              await room.serverSaved(SERVER_SAVED_LIMIT_MS);
+            } else if (staged) await props.saver.flush(staged); // replaces the old save whole, or not at all
           } catch (e) {
             room.close(); // (not bye: the others may still store it)
             return setLost({

@@ -151,7 +151,12 @@ async function verifiedHero(api: ReturnType<typeof as>, level: number) {
   const solo = await opened(api);
   await host("api/shadow/save", solo.ticket, { method: "PUT", body: save(level) });
   const r = await api(`api/heroes/${solo.id}/open`, { method: "POST" }); // the Visit page's
-  return { id: solo.id, lease: r.headers.get("X-Lease") ?? "" };
+  // (`ticket`: the solo one that open hands that page too, which a Visit's lease doesn't take)
+  return {
+    id: solo.id,
+    lease: r.headers.get("X-Lease") ?? "",
+    ticket: r.headers.get("X-Shadow-Ticket") ?? "",
+  };
 }
 
 /** Two pages in a Visit with Heroes, started; the stand-in shadow host's side of it. */
@@ -221,6 +226,9 @@ test("a Visit runs on the server's copy: it starts from the stored saves, gets e
       (g) => g.length > 1,
     ),
   ).toContainEqual({ t: "in", k: 1, f: 0, v: [0, 0, 16] });
+  // One writer per lease: a solo shadow session with that page's own ticket can't start or store.
+  expect((await host("api/shadow/save", b.ticket)).status).toBe(409);
+  expect((await host("api/shadow/save", b.ticket, { method: "PUT", body: save(98) })).status).toBe(409);
   // Pages store nothing: a Visit's saves are the server's copy's.
   const own = await apiB(`api/heroes/${b.id}/save`, {
     method: "PUT",
@@ -305,18 +313,31 @@ test("a page whose own console stops matching the server's copy is caught: its l
     k: 1,
     f: 2,
   });
-  pa.send({ t: "fill", k: 1, f: 3, v: [0xbfffe000, 0xbfffe000] });
+  const relayed = (f: number) =>
+    until(
+      () => v.got,
+      (g) => g.some((m) => m.t === "in" && m.k === 1 && m.f === f),
+    );
+  // Only the gone markers: never buttons for a player who isn't there.
+  pa.send({ t: "fill", k: 1, f: 3, v: [16] });
   expect(
     await until(
-      () => v.got,
-      (g) => g.some((m) => m.t === "in" && m.k === 1 && m.f === 3),
+      () => pa.inbox,
+      (x) => x.some((m) => m.t === "error"),
     ),
   ).toContainEqual({
-    t: "in",
-    k: 1,
-    f: 3,
-    v: [0xbfffe000, 0xbfffe000],
+    t: "error",
+    message: "bad message",
   });
+  // A fill after frames its PC's copy wrote itself (the bot's nothing-pressed) goes on from there.
+  pa.send({ t: "fill", k: 1, f: 5, v: [0xbfffe000, 0xbfffe000] });
+  expect(await relayed(5)).toContainEqual({ t: "in", k: 1, f: 5, v: [0xbfffe000, 0xbfffe000] });
+  // B's fingerprints still waiting from before it was caught don't catch it again (nor move its fills back).
+  pb.send({ t: "fp", f: 360, h: ["0000000000000001", "00000000000000ff"] }); // (closed: never arrives)
+  v.ws.send(JSON.stringify({ t: "fp", f: 240, h: ["0000000000000001", "0000000000000002"] }));
+  pa.send({ t: "fill", k: 1, f: 7, v: [0xbfffe000] });
+  expect(await relayed(7)).toContainEqual({ t: "in", k: 1, f: 7, v: [0xbfffe000] });
+  expect(pa.inbox.filter((m) => m.t === "gone")).toHaveLength(1);
   // Nothing from this Visit is kept for B: its ticket's lease is void.
   const r = await host("api/shadow/save", start.players[1]?.ticket ?? "", { method: "PUT", body: save(9) });
   expect(r.status).toBe(409);

@@ -144,36 +144,33 @@ export class Account extends DurableObject<Env> {
       .toArray()[0]?.save;
   }
 
-  /** The page's write (the player's own game): with a shadow, only under a Visit's lease. */
+  /** The page's write (the player's own game): never with a shadow (its copy writes them all). */
   write(id: string, lease: string, save: Uint8Array): "ok" | "taken" | "missing" | "bad save" | "shadowed" {
     const row = this.sql
       .exec<{ visit_lease: string | null }>("SELECT visit_lease FROM heroes WHERE id = ?", id)
       .toArray()[0];
-    const visit = !!row && row.visit_lease === lease;
-    if (shadowOn(this.env) && row && !visit) return "shadowed";
-    return this.store(id, lease, save, visit ? "visit" : "page");
+    if (shadowOn(this.env) && row) return "shadowed";
+    return this.store(id, lease, save, row?.visit_lease === lease ? "visit" : "page");
   }
 
   /**
-   * The shadow host's write: the save its own copy of the game wrote
-   * ("visit": on a Visit with a Hero that wasn't verified, so this one
-   * isn't either, see visitStart).
+   * The shadow host's write: the save its own copy of the game wrote, a solo
+   * session's or (`visit`) a Visit's ("visit" source: on a Visit with a Hero
+   * that wasn't verified, so this one isn't either, see visitStart). One
+   * writer per lease: a lease a Visit started with takes only that Visit's.
    */
   shadowWrite(
     id: string,
     lease: string,
     save: Uint8Array,
-    source: "shadow" | "visit" = "shadow",
+    source: "shadow" | "visit",
+    visit: boolean,
   ): "ok" | "taken" | "missing" | "bad save" {
-    // One writer per lease: one a Visit vouched for (no shadow then) is its page's.
-    const row = this.sql
-      .exec<{ visit_lease: string | null }>("SELECT visit_lease FROM heroes WHERE id = ?", id)
-      .toArray()[0];
-    if (row?.visit_lease === lease) return "taken";
+    if (this.visitLease(id, lease) !== visit) return "taken";
     return this.store(id, lease, save, source);
   }
 
-  /** The save the shadow starts from: the Hero's, while this lease is the one playing it. */
+  /** The save a solo session's shadow starts from: the Hero's, while this lease is the one playing it (and not on a Visit). */
   shadowRead(id: string, lease: string): ArrayBuffer | null | "taken" | "missing" {
     const row = this.sql
       .exec<{ save: ArrayBuffer | null; lease: string | null }>(
@@ -182,7 +179,15 @@ export class Account extends DurableObject<Env> {
       )
       .toArray()[0];
     if (!row) return "missing";
-    return row.lease === lease ? row.save : "taken";
+    return row.lease === lease && !this.visitLease(id, lease) ? row.save : "taken";
+  }
+
+  /** This lease is the one a Visit started with (visitStart). */
+  private visitLease(id: string, lease: string): boolean {
+    const row = this.sql
+      .exec<{ visit_lease: string | null }>("SELECT visit_lease FROM heroes WHERE id = ?", id)
+      .toArray()[0];
+    return row?.visit_lease === lease;
   }
 
   /** The shadow caught this lease's game no longer matching (at that frame): its lease is void. */
@@ -199,8 +204,8 @@ export class Account extends DurableObject<Env> {
   /**
    * A Visit starts with this Hero under this lease: the save it starts from
    * (null: none yet) and whether the Hero is verified, unless the lease
-   * isn't the Hero's any more. Without a shadow its page may then store its
-   * own saves under that lease.
+   * isn't the Hero's any more. From then on that lease's saves come only
+   * from the Visit: its server copy's, or without a shadow its page's.
    */
   visitStart(
     id: string,
@@ -214,7 +219,7 @@ export class Account extends DurableObject<Env> {
       .toArray()[0];
     if (!row) return "missing";
     if (row.lease !== lease) return "taken";
-    if (!shadowOn(this.env)) this.sql.exec("UPDATE heroes SET visit_lease = ? WHERE id = ?", lease, id);
+    this.sql.exec("UPDATE heroes SET visit_lease = ? WHERE id = ?", lease, id);
     return { save: row.save, verified: row.verified === 1 };
   }
 

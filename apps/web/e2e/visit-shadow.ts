@@ -120,6 +120,14 @@ const probe = (page: Page) =>
         phases: v.runner.stats.bots.map((b) => b.phase).join(""),
         loading: document.querySelector(".loading")?.textContent ?? null,
         gold: new DataView(v.runner.ram.buffer).getUint32(gold, true),
+        // free to walk (game/hero.ts heroSpotIn): the walk flag, and no message window
+        free: (() => {
+          const d = new DataView(v.runner.ram.buffer);
+          const win = d.getUint32(0x10781c, true);
+          const talking =
+            win >= 0x02000000 && win < 0x023ff000 && d.getUint32(win - 0x02000000 + 0x9a0, true) !== 0;
+          return d.getUint8(0x109da4) === 1 && !talking;
+        })(),
         lost: document.querySelector(".center .error")?.textContent ?? null,
       };
     }, GOLD_RAM)
@@ -214,10 +222,13 @@ try {
   console.log(`both arrived (frame ${readyFrame}); the Guest plays for ${values.minutes} min`);
   const until = Date.now() + Number(values.minutes) * 60_000;
   for (let round = 0; Date.now() < until; round++) {
+    // walk only while free: in a battle the arrows would move its command cursor (onto Tactics, say)
     const walk = ["ArrowLeft", "ArrowUp", "ArrowRight", "ArrowDown"][round % 4] as string;
-    await guest.keyboard.down(walk);
-    await sleep(1200);
-    await guest.keyboard.up(walk);
+    if ((await probe(guest))?.free) {
+      await guest.keyboard.down(walk);
+      await sleep(1200);
+      await guest.keyboard.up(walk);
+    }
     for (let i = 0; i < 5; i++) {
       // a battle's Fight, and on through its lines: the Host too (a battle with both waits for each one's command)
       await Promise.all(pages.map((p) => p.keyboard.press("Enter")));

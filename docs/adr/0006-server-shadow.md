@@ -68,10 +68,14 @@ catches every change the inputs don't explain without any rule about the game.
   build compiles everything position-independent on Linux, and each Visit
   copies the library once per Guest while it plays.
 - A gone player's console is played home with the words the first PC still
-  there sends: a modified page could send others first. That only changes
-  how the gone player's console gets home (the game still computes it), and
-  the PCs that disagree end the Visit without anyone caught: a PC is caught
-  only when its own console differs.
+  there sends, which can only be the markers that send it home (never
+  buttons): a modified page could send others first. That only changes how
+  the gone player's console gets home (the game still computes it), and the
+  PCs that disagree end the Visit without anyone caught: a PC is caught only
+  when its own console differs while it agrees about every gone one.
+- One writer per lease: the lease a Visit starts with takes only that
+  Visit's tickets (the room's), so the solo ticket its page also got can't
+  start a session or store a save under it.
 - Guest cards come from other players' pages (Canvassing), and the shadow
   takes them as the page did. The Map room keeps a card's treasure map only
   when the sender's stored save holds it, cleared (the treasure-map

@@ -32,6 +32,7 @@ typedef struct {
  * connected to the air. */
 int air_init(const char* name, int index, int count);
 int air_active(void);
+void air_forget_name(void);               /* every console attached: the name can go (shadow:N) */
 int air_index(void);
 int air_count(void);
 

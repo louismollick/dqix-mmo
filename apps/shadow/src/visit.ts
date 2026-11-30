@@ -24,6 +24,8 @@ import { clockOk, RETRY_MS, type SessionConfig, weekOk } from "./session";
 
 /** How long a player's save may fail to store before it is given up (ms). */
 const GIVE_UP_MS = 2 * 60 * 1000;
+/** How long the consoles may still run once the Visit is over (its last buttons), before they are stopped. */
+const END_MS = 5 * 60 * 1000;
 
 const fromBase64 = (s: string) => new Uint8Array(Buffer.from(s, "base64"));
 
@@ -89,10 +91,11 @@ export class VisitShadow {
         stdout: "ignore",
         stderr: "pipe",
       });
-      void this.read(this.proc.stderr);
+      const reading = this.read(this.proc.stderr);
       void this.proc.exited.then(async (code) => {
-        if (code !== 0 && !this.finished)
+        if (code !== 0 && !this.finished && !this.ended)
           this.send({ t: "error", message: `the server's copy stopped (${code})` });
+        await reading; // (its last lines: a console home just before the end)
         await Promise.all(this.storing);
         this.finish();
       });
@@ -117,8 +120,12 @@ export class VisitShadow {
   end(): void {
     if (this.ended) return;
     this.ended = true;
-    if (this.proc) void this.proc.stdin.end();
-    else this.finish();
+    if (!this.proc) {
+      this.finish();
+      return;
+    }
+    void this.proc.stdin.end();
+    setTimeout(() => this.proc?.kill(), END_MS).unref(); // (a console that never gets to its end)
   }
 
   /** Stops it now (the host shuts down). */

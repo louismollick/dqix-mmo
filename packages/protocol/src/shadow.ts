@@ -48,6 +48,8 @@ export interface Ticket {
   lease: string;
   /** Unix ms after which it's no good. */
   exp: number;
+  /** A Visit's (its room's, for the server's copy of the Visit): a lease a Visit started with takes only these. */
+  visit?: true;
   /** A Visit's, on which some Hero wasn't verified (HeroRow.verified): what it stores isn't either. */
   unverified?: true;
 }
@@ -77,6 +79,7 @@ const TicketSchema = z.object({
   hero: z.string().min(1),
   lease: z.string().min(1),
   exp: z.number(),
+  visit: z.literal(true).optional(),
   unverified: z.literal(true).optional(),
 });
 
@@ -94,8 +97,8 @@ export async function verifyTicket(secret: string, ticket: string, now = Date.no
     if (!ok) return null;
     const t = TicketSchema.safeParse(JSON.parse(new TextDecoder().decode(unb64url(payload))));
     if (!t.success || t.data.exp <= now) return null;
-    const { unverified, ...rest } = t.data;
-    return unverified ? { ...rest, unverified } : rest;
+    const { visit, unverified, ...rest } = t.data;
+    return { ...rest, ...(visit && { visit }), ...(unverified && { unverified }) };
   } catch {
     return null;
   }

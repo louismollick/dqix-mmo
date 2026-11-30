@@ -691,6 +691,7 @@ static int host_console(int k) {
     snprintf(h->envbuf[e++], 300, "DQIX_DELAY=%d", g_delay);
     if (getenv("DQIX_HASHLOG")) snprintf(h->envbuf[e++], 300, "DQIX_HASHLOG=1");
     if (shadow_mode()) snprintf(h->envbuf[e++], 300, "DQIX_SHADOW=1");     /* the server's copy of a Visit: no picture or sound */
+    if (g_relayed) snprintf(h->envbuf[e++], 300, "DQIX_RELAYED=1");      /* its buttons only from stdin (relay_thread) */
     if (getenv("DQIX_WIDE_CULL")) snprintf(h->envbuf[e++], 300, "DQIX_WIDE_CULL=%.10s", getenv("DQIX_WIDE_CULL"));   /* the Visit's fixed wide side: every console alike */
     if (getenv("DQIX_VISIT_BOT")) snprintf(h->envbuf[e++], 300, "DQIX_VISIT_BOT=%.200s", getenv("DQIX_VISIT_BOT"));
     /* the Visit bot's view of the Host (visit_bot.c): its party size and spot, every console alike */
@@ -1447,7 +1448,7 @@ static void* relay_thread(void* u) {
 void session_pre_boot(int argc, char** argv) {
     if (argc > 1) snprintf(g_rom_path, sizeof g_rom_path, "%s", argv[1]);
     if (argc > 2) snprintf(g_extract_path, sizeof g_extract_path, "%s", argv[2]);
-    if (getenv("DQIX_HIDDEN")) { g_hidden = 1; session_wireless(); return; }
+    if (getenv("DQIX_HIDDEN")) { g_hidden = 1; g_relayed = getenv("DQIX_RELAYED") != NULL; session_wireless(); return; }
     if (getenv("DQIX_SESSION")) { g_requested = 1; session_wireless(); }
     const char* nm = getenv("DQIX_PLAYER_NAME");
     if (nm && *nm) snprintf(g_name, sizeof g_name, "%s", nm);
@@ -1597,7 +1598,10 @@ uint32_t session_frame_input(uint64_t frame, uint32_t local) {
     uint32_t bot = 0;
     int botting = visit_bot_frame(frame, &bot);
     if (!botting) botting = visit_test_frame(frame, &bot);        /* tests: once everyone is here (DQIX_VISIT_TEST) */
-    if (!(g_hidden || g_relayed) || (botting && !visit_bot_gone())) air_input_put(g_me, frame + (uint64_t)g_delay, botting ? 0 : g_visit_leave ? VISIT_LEAVE_BIT | g_visit_leave : g_visit_go_home ? VISIT_GO_HOME_BIT | local : local);
+    /* shadow:N: every console's words come from stdin only (relay_thread, one writer per ring):
+     * each PC's carry its bot's nothing-pressed too, and a gone console's gaps read as that */
+    if (g_relayed) { if (g_me == 0) air_forget_name(); }
+    else if (!g_hidden || (botting && !visit_bot_gone())) air_input_put(g_me, frame + (uint64_t)g_delay, botting ? 0 : g_visit_leave ? VISIT_LEAVE_BIT | g_visit_leave : g_visit_go_home ? VISIT_GO_HOME_BIT | local : local);
     if (g_local) { uint32_t input_script_for(int, uint64_t); for (int k = 1; k < g_n; k++) air_input_put(k, frame + (uint64_t)g_delay, input_script_for(k, frame)); }
     uint32_t v = air_input_get(g_me, frame);
     static int il = -1; if (il < 0) il = getenv("DQIX_INLOG") != NULL;     /* tests: every word each console takes (scripts/visit-test.ts --shadow replays them) */

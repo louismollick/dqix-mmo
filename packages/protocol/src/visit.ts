@@ -94,6 +94,23 @@ const Frame = z
  * Not 0xffffffff: that is the air's own "switched off" (AIR_INPUT_END).
  */
 const Buttons = z.number().int().min(0).max(0xfffffffe);
+
+/**
+ * The words a gone player's console gets (runner.ts fillGone, visit_bot.h):
+ * GONE (its bot takes it home), GONE_STAY (a gone Host's, until every Guest
+ * is back), or the end's LEAVE_BIT with the frame its Guests go home under it.
+ */
+export const VISIT_WORDS = { leaveBit: 1 << 30, gone: 0xbfffe000, goneStay: 0x3fffe000 } as const;
+/** Only those: never a player's buttons, which the PCs still here have no say in. */
+const GoneWord = z
+  .number()
+  .int()
+  .refine(
+    (w) =>
+      w === VISIT_WORDS.gone ||
+      w === VISIT_WORDS.goneStay ||
+      (w >= VISIT_WORDS.leaveBit && w < 2 * VISIT_WORDS.leaveBit),
+  );
 /** A 64-bit memory fingerprint, as 16 hex digits. */
 const Fingerprint = z.string().regex(/^[0-9a-f]{16}$/);
 
@@ -113,6 +130,8 @@ export const VisitClientMessage = z.discriminatedUnion("t", [
   z.object({ t: z.literal("ready") }),
   /** This player's game is home and its save stored, or (in the lobby) they back out: their page closes now, which is no loss. */
   z.object({ t: z.literal("bye") }),
+  /** With a shadow: this player's game is home, its page waits for the server's copy to store it (it sends no more buttons). */
+  z.object({ t: z.literal("home") }),
   /** The save console k keeps (a gone player's, played home by the others), base64. */
   z.object({
     t: z.literal("save"),
@@ -160,7 +179,7 @@ export const VisitClientMessage = z.discriminatedUnion("t", [
       .min(0)
       .max(VISIT_LIMITS.players - 1),
     f: Frame,
-    v: z.array(Buttons).min(1).max(VISIT_LIMITS.inputBatch),
+    v: z.array(GoneWord).min(1).max(VISIT_LIMITS.inputBatch),
   }),
   /** Every console's fingerprint at frame f on this PC, in console order. */
   z.object({ t: z.literal("fp"), f: Frame, h: z.array(Fingerprint).min(1).max(VISIT_LIMITS.players) }),

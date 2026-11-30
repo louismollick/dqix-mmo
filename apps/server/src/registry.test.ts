@@ -221,7 +221,6 @@ test("the first verified Hero to discover a map is credited; canvassed copies, n
   watcher.ws.close();
 });
 
-/** A Map room client that queues what the room sends it. */
 test("a map found on a Visit is credited when every Hero on it was verified, not otherwise", async () => {
   // The server's copy of a Visit stores each player's save with their ticket (visit-room.ts):
   // Fay's Visit had only verified Heroes, Gil's had one that wasn't.
@@ -234,6 +233,7 @@ test("a map found on a Visit is credited when every Hero on it was verified, not
   expect(find(all, "g200-9")).toMatchObject({ foundBy: "Gil", discoverer: null });
 });
 
+/** A Map room client that queues what the room sends it. */
 async function join(player: string, map: number) {
   const ws = new WebSocket(
     new URL(`api/maps/${map}/ws?anon=${anon(player)}`, base.replace(/^http/, "ws")).href,
