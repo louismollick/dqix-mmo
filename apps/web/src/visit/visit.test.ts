@@ -1,6 +1,7 @@
+import { crc32, eachSlot, savedMap, sealed } from "@dqix-mmo/protocol/save";
 import { describe, expect, test } from "vitest";
 import { BotPhase, type BotStatus, startingText } from "./bot";
-import { crc32, eachSlot, forVisit, QUESTERS_REST_1F, savedMap, sealed, withParty } from "./save";
+import { forVisit, QUESTERS_REST_1F, withParty } from "./save";
 
 const bot = (phase: BotPhase): BotStatus => ({ phase, party: 1, tries: 0, frame: 0 });
 

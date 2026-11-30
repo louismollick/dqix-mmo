@@ -52,9 +52,9 @@
 import { execSync } from "node:child_process";
 import { appendFileSync, readFileSync } from "node:fs";
 import { parseArgs } from "node:util";
+import { crc32 } from "@dqix-mmo/protocol/save";
 import type { Page } from "playwright-core";
-import { crc32 } from "../src/visit/save";
-import { APP, DEV_PARAMS, type Profiles, prepare, profiles } from "./player";
+import { APP, DEV_PARAMS, keptSave, type Profiles, prepare, profiles } from "./player";
 
 const { values: opt, positionals } = parseArgs({
   allowPositionals: true,
@@ -128,8 +128,8 @@ async function player(browser: Profiles, k: number, save: string) {
     });
   const page = context.pages()[0] as Page;
   page.on("pageerror", (e) => console.log(`${name} pageerror:`, e.message));
-  await prepare(page, save, opt.app);
-  const q = new URLSearchParams({ visit: CODE, name, rtc: "1760000000", utc: "0", ...DEV_PARAMS });
+  const hero = await prepare(page, save, opt.app);
+  const q = new URLSearchParams({ visit: CODE, name, hero, rtc: "1760000000", utc: "0", ...DEV_PARAMS });
   if (k === 0) {
     q.set("host", "1");
     q.set("players", String(saves.length));
@@ -440,12 +440,7 @@ async function end(players: { name: string; page: Page }[]) {
   const unsaved: string[] = [];
   for (const [k, { name, page }] of players.entries()) {
     const home = state[k]?.home ?? false;
-    const kept = new Uint8Array(
-      await page.evaluate(async () => {
-        const f = await (await (await navigator.storage.getDirectory()).getFileHandle("dqix.sav")).getFile();
-        return [...new Uint8Array(await f.arrayBuffer())];
-      }),
-    );
+    const kept = await keptSave(page);
     const before = new Uint8Array(readFileSync(saves[k] as string));
     const v = new DataView(kept.buffer);
     const ok = [0, 0x8000].some(

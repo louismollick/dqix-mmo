@@ -27,7 +27,7 @@
  */
 import { readFileSync, writeFileSync } from "node:fs";
 import { parseArgs } from "node:util";
-import { eachSlot, savedMap } from "../apps/web/src/visit/save";
+import { eachSlot, savedMap } from "@dqix-mmo/protocol/save";
 
 const STANDBY = 7572;
 const PARTY_SIZE = 7577;

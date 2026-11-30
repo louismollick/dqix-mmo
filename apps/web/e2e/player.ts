@@ -2,8 +2,8 @@
 import { readFileSync, rmSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
+import { sealed } from "@dqix-mmo/protocol/save";
 import { type BrowserContext, chromium, type Page } from "playwright-core";
-import { sealed } from "../src/visit/save";
 
 /** The app under test (`bun run dev`). */
 export const APP = process.env.APP ?? "http://localhost:5173/";
@@ -56,23 +56,30 @@ export function profiles(args: string[] = []) {
 export type Profiles = ReturnType<typeof profiles>;
 
 /**
- * Before the app opens: this save in the profile's storage (null: none, a
- * new game), and no stored ROM, so the app waits for the one the script
- * gives it (the game it built from it on an earlier run stays). On a blank
- * page of the app's origin (the dev server's, vite.config.ts), so the app
- * doesn't start first.
+ * Before the app opens: a new Hero on the server for this tab's anonymous
+ * player with this save (null: a new game), and no stored ROM, so the app
+ * waits for the one the script gives it (the game it built from it on an
+ * earlier run stays). On a blank page of the app's origin (the dev server's,
+ * vite.config.ts), so the app doesn't start first; the tab keeps its
+ * anonymous id (sessionStorage), so the app is the same player. Returns the
+ * Hero's id, for the app's ?hero=.
  */
-export async function prepare(page: Page, save: string | Uint8Array | null, app = APP) {
+export async function prepare(page: Page, save: string | Uint8Array | null, app = APP): Promise<string> {
   await page.goto(new URL("@dev-engine/blank", app).href);
-  await page.evaluate(
+  return page.evaluate(
     async (bytes) => {
       const root = await navigator.storage.getDirectory();
       await root.removeEntry("rom.nds").catch(() => {});
       await root.removeEntry("dqix.sav").catch(() => {});
-      if (!bytes) return;
-      const w = await (await root.getFileHandle("dqix.sav", { create: true })).createWritable();
-      await w.write(new Uint8Array(bytes));
-      await w.close();
+      // net/url.ts's anonId
+      const anon = sessionStorage.getItem("dqix-anon") ?? crypto.randomUUID();
+      sessionStorage.setItem("dqix-anon", anon);
+      const r = await fetch(`/api/heroes?anon=${anon}`, {
+        method: "POST",
+        ...(bytes && { body: new Uint8Array(bytes) }),
+      });
+      if (!r.ok) throw new Error(`creating the Hero: ${r.status} ${await r.text()}`);
+      return ((await r.json()) as { id: string }).id;
     },
     save === null ? null : [...(typeof save === "string" ? readFileSync(save) : save)],
   );
@@ -95,8 +102,8 @@ export async function openPlayer(
   if (init) await context.addInitScript(init);
   const page = context.pages()[0] as Page;
   page.on("pageerror", (e) => console.log(`${name} pageerror:`, e.message));
-  await prepare(page, save);
-  const q = new URLSearchParams({ DQIX_INPUT: BOOT, DQIX_RTC: "1760000000", ...DEV_PARAMS });
+  const hero = await prepare(page, save);
+  const q = new URLSearchParams({ hero, DQIX_INPUT: BOOT, DQIX_RTC: "1760000000", ...DEV_PARAMS });
   await page.goto(`${APP}?${q}`);
   await page.locator('input[type="file"]').setInputFiles(rom);
   return page;
@@ -104,12 +111,13 @@ export async function openPlayer(
 
 export const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
-/** The save this profile keeps (dqix.sav in its storage). */
+/** The save this player's Hero has on the server now (the Hero in the page's ?hero=). */
 export async function keptSave(page: Page): Promise<Uint8Array> {
   return new Uint8Array(
     await page.evaluate(async () => {
-      const f = await (await (await navigator.storage.getDirectory()).getFileHandle("dqix.sav")).getFile();
-      return [...new Uint8Array(await f.arrayBuffer())];
+      const hero = new URLSearchParams(location.search).get("hero");
+      const r = await fetch(`/api/heroes/${hero}/save?anon=${sessionStorage.getItem("dqix-anon")}`);
+      return [...new Uint8Array(await r.arrayBuffer())];
     }),
   );
 }

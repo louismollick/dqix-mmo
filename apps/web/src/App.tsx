@@ -1,10 +1,12 @@
 import { SignIn, useAuth } from "@clerk/clerk-react";
 import { useEffect, useRef, useState } from "react";
 import { type BuildProgress, type GameBuild, loadGame } from "./game/build";
+import { type HeroSaver, openHero } from "./net/heroes";
 import { SUPPORTED_ROM } from "./rom";
-import { persist, readBlob, readFile, writeFile } from "./storage";
+import { persist, readBlob, writeFile } from "./storage";
 import { Building } from "./ui/Building";
 import { GameView } from "./ui/GameView";
+import { Heroes } from "./ui/Heroes";
 import { RomPicker } from "./ui/RomPicker";
 import { type VisitParams, VisitView, visitFromUrl } from "./visit/VisitView";
 
@@ -13,14 +15,25 @@ type Step =
   | { s: "need-rom" }
   | { s: "building"; progress: BuildProgress }
   | { s: "failed"; reason: string }
-  | { s: "ready"; rom: Uint8Array; save: Uint8Array | null; build: GameBuild }
-  | { s: "visit"; params: VisitParams; rom: Blob; save: Uint8Array | null; build: GameBuild };
+  | { s: "heroes"; rom: Blob }
+  | { s: "ready"; rom: Uint8Array; save: Uint8Array | null; saver: HeroSaver; build: GameBuild }
+  | {
+      s: "visit";
+      params: VisitParams;
+      rom: Blob;
+      save: Uint8Array | null;
+      saver: HeroSaver;
+      build: GameBuild;
+    };
 
 /**
  * The whole flow: sign in (when the server has accounts), bring your ROM
- * once, build the game from it (first visit only), then play. A Visit is
- * its own page (?visit=..., visitFromUrl): the Home World and a Visit never
- * run in one page. `accounts` is false when no Clerk key is configured.
+ * once, build the game from it (first visit only), pick a Hero (its save is
+ * on the server), then play. ?hero=ID picks it in the URL, so a reload or the
+ * way back from a Visit goes straight into the game. A Visit is its own page
+ * (?visit=..., visitFromUrl), with the Hero in its URL too: the Home World
+ * and a Visit never run in one page. `accounts` is false when no Clerk key
+ * is configured.
  */
 export function App({ accounts }: { accounts: boolean }) {
   return accounts ? <WithAccount /> : <Flow token={async () => null} />;
@@ -55,10 +68,13 @@ function Flow({ token }: { token: () => Promise<string | null> }) {
     if (!rom) return setStep({ s: "need-rom" });
     try {
       const build = await loadGame(rom, (progress) => setStep({ s: "building", progress }));
+      const hero = new URLSearchParams(location.search).get("hero");
+      if (!hero) return setStep({ s: "heroes", rom });
+      const { save, saver } = await openHero(token, hero);
       const visit = visitFromUrl(location.search);
-      if (visit) return setStep({ s: "visit", params: visit, rom, save: await readFile("dqix.sav"), build });
+      if (visit) return setStep({ s: "visit", params: visit, rom, save, saver, build });
       const bytes = new Uint8Array(await rom.arrayBuffer());
-      setStep({ s: "ready", rom: bytes, save: await readFile("dqix.sav"), build });
+      setStep({ s: "ready", rom: bytes, save, saver, build });
     } catch (e) {
       setStep({ s: "failed", reason: e instanceof Error ? e.message : String(e) });
     }
@@ -88,6 +104,18 @@ function Flow({ token }: { token: () => Promise<string | null> }) {
       );
     case "building":
       return <Building progress={step.progress} />;
+    case "heroes":
+      return (
+        <Heroes
+          token={token}
+          onPlay={(id) => {
+            const q = new URLSearchParams(location.search);
+            q.set("hero", id);
+            history.replaceState(null, "", `?${q}`);
+            void load(step.rom);
+          }}
+        />
+      );
     case "failed":
       return (
         <div className="center">
@@ -96,11 +124,14 @@ function Flow({ token }: { token: () => Promise<string | null> }) {
             <button type="button" onClick={() => setStep({ s: "need-rom" })}>
               Choose your ROM again
             </button>
+            <button type="button" onClick={() => location.replace("/")}>
+              Your Heroes
+            </button>
           </div>
         </div>
       );
     case "ready":
-      return <GameView rom={step.rom} save={step.save} build={step.build} token={token} />;
+      return <GameView rom={step.rom} save={step.save} saver={step.saver} build={step.build} token={token} />;
     case "visit":
       return step.save ? (
         <VisitView
@@ -108,6 +139,7 @@ function Flow({ token }: { token: () => Promise<string | null> }) {
           params={step.params}
           rom={step.rom}
           save={step.save}
+          saver={step.saver}
           build={step.build}
           token={token}
         />
@@ -115,7 +147,7 @@ function Flow({ token }: { token: () => Promise<string | null> }) {
         <div className="center">
           <div className="stack">
             <p className="error">A Visit needs your save: play and save once first.</p>
-            <button type="button" onClick={() => location.replace("/")}>
+            <button type="button" onClick={() => location.replace(`/?hero=${step.saver.id}`)}>
               Back to your world
             </button>
           </div>
