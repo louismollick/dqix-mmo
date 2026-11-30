@@ -17,7 +17,7 @@ export const DEV_PARAMS: Record<string, string> = {
   ...(process.env.BOOTSKIP && { DQIX_BOOTSKIP: "1" }),
 };
 /** Scripted presses from the title screen into the field (engine/tests/canvass/run.sh's BOOT). */
-const BOOT = "600:A:5;800:A:5;1000:A:5;1200:A:5;1400:A:5;1600:A:5;1800:A:5;2000:B:5;2200:B:5";
+export const BOOT = "600:A:5;800:A:5;1000:A:5;1200:A:5;1400:A:5;1600:A:5;1800:A:5;2000:B:5;2200:B:5";
 /**
  * Browser profiles, kept between runs in ~/.cache/dqix-mmo-e2e/<name>, outside
  * the repo since each holds the ROM and the game built from it

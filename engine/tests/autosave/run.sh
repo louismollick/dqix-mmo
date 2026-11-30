@@ -1,0 +1,82 @@
+#!/bin/sh
+# Auto-save (engine/runtime/autosave.c), natively and headless:
+#   1. play: the quick saves the engine makes on its own, after loading,
+#      after a battle and on a new map (a warp to Stornway); the card's slot 1
+#      then is a sealed quick save on the spot the Hero stood, slot 0 (the
+#      church's save) untouched.
+#   2. resume it from the title ("Load quick save data"): the Hero stands on
+#      that spot, with the quick save's gold (the battle's, not the church's).
+#   3. without the quick save (the Hero list's Load church save,
+#      packages/protocol/src/save.ts withoutQuickSave): the title's Continue
+#      loads the church's save.
+#
+#   engine/tests/autosave/run.sh <rom.nds> <field.sav>
+#
+# The save: a church save on a field with monsters, e.g.
+#   bun scripts/make-test-save.ts base.sav field.sav --place stornway-field
+# (never in git). Uses engine/build/native/dqix (the Visit harness,
+# tests/visit/run.sh, builds it). Prints ALL OK or what failed.
+set -eu
+ROM=$(cd "$(dirname "$1")" && pwd)/$(basename "$1")
+SAVE=$(cd "$(dirname "$2")" && pwd)/$(basename "$2")
+E=$(cd "$(dirname "$0")/../.." && pwd)
+ROOT=$(cd "$E/.." && pwd)
+BIN=$E/build/native/dqix
+[ -x "$BIN" ] || { echo "no $BIN: run engine/tests/visit/run.sh once (it builds it)"; exit 1; }
+OUT=$E/build/autosave
+rm -rf "$OUT"; mkdir -p "$OUT/play" "$OUT/resume" "$OUT/church"
+TITLE="600:touch=128,160:4;800:A:5;1000:A:5;1200:A:5;1400:A:5;1600:A:5;1800:A:5"
+fail=0
+
+# 1. Load (close the priest's lines), a battle (fought with Up/Down/A: these exact
+# presses win it), then a warp to Stornway.
+FIGHT=""; f=3300; while [ $f -le 4600 ]; do FIGHT="$FIGHT;$f:UP:4;$((f + 10)):DOWN:4;$((f + 20)):A:6"; f=$((f + 40)); done
+cp "$SAVE" "$OUT/play/a.sav"
+(cd "$OUT/play" && env DQIX_RTC=1760000000 DQIX_NO_SETTINGS=1 DQIX_AUTOSAVE_LOG=1 DQIX_BATTLE=3200 DQIX_WARP=5200,100 \
+  DQIX_INPUT="600:touch=128,160:4;800:A:5;1000:A:5;1200:A:5;1400:A:5;1600:A:5;1900:A:5;2000:A:5$FIGHT;5400:A:5;5500:A:5;5600:A:5;5700:A:5" \
+  "$BIN" "$ROM" "$E/build/extract" 6200 1 a.sav 2> err.log > /dev/null || true)
+grep "^autosave" "$OUT/play/err.log" || true
+n=$(grep -c "^autosave.*quick save" "$OUT/play/err.log" || true)
+[ "$n" -ge 3 ] || { echo "FAIL play: $n quick saves, wanted 3 (loading, after the battle, Stornway)"; fail=1; }
+
+# What the card holds, and (2) where the resumed Hero stands.
+cp "$OUT/play/a.sav" "$OUT/resume/a.sav"
+(cd "$OUT/resume" && env DQIX_RTC=1760000000 DQIX_NO_SETTINGS=1 DQIX_RAMDUMP=2800 DQIX_INPUT="$TITLE" \
+  "$BIN" "$ROM" "$E/build/extract" 2801 1 a.sav 2> err.log > /dev/null || true)
+# 3. The same card without its quick save: Continue, the church's save.
+(cd "$ROOT" && bun -e '
+  const { readFileSync, writeFileSync } = require("node:fs");
+  const { withoutQuickSave } = require("./packages/protocol/src/save.ts");
+  writeFileSync(process.argv[2], withoutQuickSave(readFileSync(process.argv[1])));' "$OUT/play/a.sav" "$OUT/church/a.sav")
+(cd "$OUT/church" && env DQIX_RTC=1760000000 DQIX_NO_SETTINGS=1 DQIX_RAMDUMP=2800 DQIX_INPUT="$TITLE" \
+  "$BIN" "$ROM" "$E/build/extract" 2801 1 a.sav 2> err.log > /dev/null || true)
+
+python3 - "$SAVE" "$OUT" <<'EOF' || fail=1
+import struct, sys, zlib
+base, out = open(sys.argv[1], 'rb').read(), sys.argv[2]
+card = open(f'{out}/play/a.sav', 'rb').read()
+def sealed(d, o):
+    return all(struct.unpack_from('<I', d, o + at)[0] == zlib.crc32(d[o + a:o + b]) for at, a, b in ((16, 20, 36), (36, 40, 132), (132, 136, 28644)))
+def ram(run):
+    r = open(f'{out}/{run}/ram2800.bin', 'rb').read()
+    gs = 0xF33D8
+    hero = struct.unpack_from('<I', r, gs + 8 + 4 * struct.unpack_from('<I', r, gs + 0x3AC)[0])[0] - 0x02000000
+    return struct.unpack_from('<H', r, 0xFB3F0)[0], struct.unpack_from('<3i', r, hero + 0x44), struct.unpack_from('<I', r, 0xF6D48)[0]
+ok = True
+def check(what, good):
+    global ok
+    print(('ok   ' if good else 'FAIL ') + what)
+    ok = ok and good
+check('slot 1 is a sealed quick save', card[0x8000 + 20] == 1 and sealed(card, 0x8000))
+check('slot 0, the church\'s save, is untouched', card[:0x8000] == base[:0x8000])
+spot = struct.unpack_from('<H', card, 0x8000 + 27104)[0], struct.unpack_from('<3i', card, 0x8000 + 27104 + 4)
+gold = struct.unpack_from('<I', card, 0x8000 + 11448)[0], struct.unpack_from('<I', card, 11448)[0]
+print(f'     quick save: map {spot[0]} at {spot[1]}, gold {gold[0]} (church save: {gold[1]})')
+check('the battle\'s gold is in the quick save', gold[0] > gold[1])
+m, pos, g = ram('resume')
+check(f'resumed on the spot: map {m} at {pos}, gold {g}', (m, pos, g) == (spot[0], spot[1], gold[0]))
+m, pos, g = ram('church')
+check(f'Load church save: map {m}, gold {g}', m == struct.unpack_from('<H', card, 11476)[0] and g == gold[1])
+sys.exit(0 if ok else 1)
+EOF
+[ $fail = 0 ] && echo "ALL OK" || { echo "FAILED"; exit 1; }

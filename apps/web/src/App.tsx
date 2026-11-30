@@ -1,4 +1,5 @@
 import { SignIn, useAuth } from "@clerk/clerk-react";
+import { withoutQuickSave } from "@dqix-mmo/protocol/save";
 import { useEffect, useRef, useState } from "react";
 import { type BuildProgress, type GameBuild, loadGame } from "./game/build";
 import { type HeroSaver, openHero } from "./net/heroes";
@@ -76,9 +77,17 @@ function Flow({ token }: { token: () => Promise<string | null> }) {
   /** The game is built: the Hero in the URL (its game, or its Visit), else the Hero list. */
   const enter = async (rom: Blob, build: GameBuild) => {
     try {
-      const hero = new URLSearchParams(location.search).get("hero");
+      const q = new URLSearchParams(location.search);
+      const hero = q.get("hero");
       if (!hero) return setStep({ s: "heroes", rom, build });
-      const { save, saver } = await openHero(token, hero);
+      const opened = await openHero(token, hero);
+      const { saver } = opened;
+      // ?church=1 (the Hero list's Load church save): the title offers Continue, not the quick save
+      const save = q.has("church") && opened.save ? withoutQuickSave(opened.save) : opened.save;
+      if (q.has("church")) {
+        q.delete("church");
+        history.replaceState(null, "", `?${q}`);
+      }
       const visit = visitFromUrl(location.search);
       if (visit) return setStep({ s: "visit", params: visit, rom, save, saver, build });
       const bytes = new Uint8Array(await rom.arrayBuffer());
@@ -116,9 +125,10 @@ function Flow({ token }: { token: () => Promise<string | null> }) {
       return (
         <Heroes
           token={token}
-          onPlay={(id) => {
+          onPlay={(id, church) => {
             const q = new URLSearchParams(location.search);
             q.set("hero", id);
+            if (church) q.set("church", "1");
             history.replaceState(null, "", `?${q}`);
             void enter(step.rom, step.build);
           }}

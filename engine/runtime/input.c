@@ -18,6 +18,7 @@
 #include "session.h"
 #include "bootskip.h"
 #include "battle_now.h"
+#include "autosave.h"
 
 typedef struct { uint64_t frame; uint32_t keys; int touch; int tx, ty; uint32_t len; } Press;
 
@@ -264,6 +265,7 @@ void input_update(void) {
     }
     bootskip_input(&g_touch_down, &g_touch_x, &g_touch_y);   /* DQIX_BOOTSKIP: through the title picture */
     battle_now_frame();                                 /* tests: DQIX_BATTLE */
+    autosave_frame();                                   /* auto-save: battles ending (autosave.c) */
     if (session_running()) {                            /* lockstep: what was pressed `delay` frames ago, on every PC */
         uint32_t v = session_frame_input(g_frame, session_pack(g_keys_down, g_touch_down, g_touch_x, g_touch_y));
         session_unpack(v, &g_keys_down, &g_touch_down, &g_touch_x, &g_touch_y);

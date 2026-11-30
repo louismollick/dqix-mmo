@@ -9,6 +9,8 @@
  * (a Visit page keeps its own Social connection), A presses End Visit, and
  * both are back on their Home World pages with a save written at the end
  * (more play time than before the Visit), still a Party. Then B leaves it.
+ * Going in, each page first makes and stores a quick save (the Visit boots
+ * from it).
  *
  * Needs your ROM and two saves standing in the Quester's Rest lobby with
  * different Hero names, past the point where Pavo opens the Rapportal
@@ -20,6 +22,8 @@
  * Screenshots: e2e/party-a.png and e2e/party-b.png (in the Party, after the chat),
  * e2e/party-visit-a.png and e2e/party-visit-b.png (in the Visit).
  */
+
+import { hasQuickSave } from "@dqix-mmo/protocol/save";
 import type { Page } from "playwright-core";
 import type { DqixModule } from "../src/engine/engine";
 import { keptSave, openPlayer, playTime, profiles, sleep } from "./player";
@@ -202,7 +206,7 @@ try {
   await b.screenshot({ path: "e2e/party-b.png" });
 
   // The leader starts a Visit, B is asked and joins; End Visit brings both home, saved.
-  const before = [await keptSave(a), await keptSave(b)] as const;
+  const before = [await keptSave(a), await keptSave(b)] as const; // (before the quick save each makes going in)
   await a.getByRole("button", { name: "Start Visit" }).click();
   await a
     .locator(".party-panel .row", { hasText: "Start a Visit?" })
@@ -323,9 +327,13 @@ async function partyVisit(a: Page, b: Page, before: readonly [Uint8Array, Uint8A
   const ready = (Date.now() - t0) / 1000;
   await a.screenshot({ path: "e2e/party-visit-a.png" });
   await b.screenshot({ path: "e2e/party-visit-b.png" });
-  // The game saved at Pavo going in, but the save the player keeps is still the one from before.
+  // Each page made and stored a quick save before going (GameView's go()); the
+  // game saved at Pavo going in, but the save the player keeps stays that one.
+  const started = [await keptSave(a), await keptSave(b)] as const;
+  check(hasQuickSave(started[0]) && hasQuickSave(started[1]), "both stored a quick save before the Visit");
+  await sleep(5000);
   check(
-    same(await keptSave(a), before[0]) && same(await keptSave(b), before[1]),
+    same(await keptSave(a), started[0]) && same(await keptSave(b), started[1]),
     "the saves are untouched during the Visit",
   );
 

@@ -186,6 +186,7 @@ void backup_replace(const uint8_t* img, uint32_t size);      /* a new save, writ
 const char* backup_path(void);
 void backup_flush(void);
 const uint8_t* backup_image(uint32_t* size);   /* the save as the game will see it */
+void backup_store(uint32_t at, const uint8_t* p, uint32_t n);  /* writes bytes into the save at once (autosave.c) */
 int backup_unlock_dlc(void);              /* downloadable quests + special guests (see card.c) */
 void math_div(void);
 void math_sqrt(void);

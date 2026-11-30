@@ -204,6 +204,13 @@ void backup_write_now(FILE* f) { fwrite(g_backup, 1, g_backup_size, f); }
 
 const uint8_t* backup_image(uint32_t* size) { *size = g_backup_size; return g_backup; }
 
+void backup_store(uint32_t at, const uint8_t* p, uint32_t n) {
+    if (at > g_backup_size || n > g_backup_size - at) return;
+    memcpy(&g_backup[at], p, n);
+    g_backup_dirty = 1;
+    backup_flush();
+}
+
 void backup_flush(void) {
     if (!g_backup_dirty || !g_backup_path[0]) return;
     FILE* f = fopen(g_backup_path, "wb");

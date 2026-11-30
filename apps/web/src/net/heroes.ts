@@ -3,7 +3,7 @@
  * the list, a new or imported Hero, opening one to play here, and its saves.
  */
 import { HEROES_PATH, type HeroRow, heroPath, LEASE_HEADER } from "@dqix-mmo/protocol/heroes";
-import { resumeSlot } from "@dqix-mmo/protocol/save";
+import { complete, hasQuickSave, resumeSlot, SLOT } from "@dqix-mmo/protocol/save";
 import { apiUrl } from "./url";
 
 export type Token = () => Promise<string | null>;
@@ -37,7 +37,8 @@ export async function openHero(
   id: string,
 ): Promise<{ save: Uint8Array<ArrayBuffer> | null; saver: HeroSaver }> {
   const r = await call(token, heroPath(id, "/open"), { method: "POST" });
-  return { save: await bytes(r), saver: new HeroSaver(token, id, r.headers.get(LEASE_HEADER) ?? "") };
+  const save = await bytes(r);
+  return { save, saver: new HeroSaver(token, id, r.headers.get(LEASE_HEADER) ?? "", save) };
 }
 
 const RETRY_MS = [1000, 3000, 10_000, 30_000];
@@ -51,8 +52,12 @@ const REFUSED: Record<number, string> = {
 /**
  * Stores a Hero's save on the server as the game writes it: one upload at a
  * time, the newest snapshot only (a newer one replaces a waiting one), retried
- * with growing waits. Saves the title can't resume (a new game before its first
- * save) aren't sent. Once the server refuses one for good (another device
+ * with growing waits. Not sent: saves the title can't resume (a new game
+ * before its first save), a save the game is still writing (a slot not
+ * sealed yet), and the copy the title makes when it loads a quick save
+ * ("Creating backup": slot 0 as before, the quick save gone), which would
+ * replace the newer quick save on the server; the auto-save writes a new one
+ * moments later. Once the server refuses one for good (another device
  * opened the Hero since, it was deleted, or the save is refused), it stops
  * and says why (`stopped`).
  */
@@ -73,19 +78,23 @@ export class HeroSaver {
     private readonly token: Token,
     readonly id: string,
     private readonly lease: string,
+    /** The newest save the server has or will have: the one opened, then each one pushed. */
+    private latest: Uint8Array | null,
   ) {}
 
   push(save: Uint8Array<ArrayBuffer>): void {
-    if (this.stopped || resumeSlot(save) === null) return;
+    if (this.stopped || resumeSlot(save) === null || !complete(save) || this.backupCopy(save)) return;
+    this.latest = save;
     this.waiting = { save, n: ++this.pushed };
     void this.run();
   }
 
-  /** Resolves once `save` (or a newer one) is stored; at once if it's not a save the saver takes. */
+  /** Resolves once `save` (or a newer one) is stored; rejects if it's not one the saver stores. */
   flush(save: Uint8Array<ArrayBuffer>): Promise<void> {
     if (this.stopped) return Promise.reject(new Error(this.stopped));
-    if (resumeSlot(save) === null) return Promise.resolve();
+    const was = this.pushed;
     this.push(save);
+    if (this.pushed === was) return Promise.reject(new Error("the game's save isn't one that can be stored"));
     const n = this.pushed;
     return new Promise((done, fail) => this.flushed.push({ n, done, fail }));
   }
@@ -96,6 +105,13 @@ export class HeroSaver {
     if (!this.waiting) return Promise.resolve();
     const n = this.pushed;
     return new Promise((done, fail) => this.flushed.push({ n, done, fail }));
+  }
+
+  /** The title's "Creating backup" copy of `latest` (see the top). */
+  private backupCopy(save: Uint8Array): boolean {
+    const was = this.latest;
+    if (!was || !hasQuickSave(was) || hasQuickSave(save)) return false;
+    return was.subarray(0, SLOT).every((b, i) => b === save[i]);
   }
 
   private async run(): Promise<void> {

@@ -26,6 +26,12 @@ the local server; never deployed yet):
   new one, import a .sav, download one), and it saves there as the game
   saves, so any device continues it. One device plays a Hero at a time: the
   one that opened it last.
+- Auto-save: the game's own Quick Save, made by the engine without its menu
+  on every new map, after every battle and every 5 minutes while you're free
+  to walk (engine/runtime/autosave.c). The title resumes it as the original
+  does ("Load quick save data"); the church's save stays behind it, and the
+  Hero list's Load church save plays that instead. Starting or joining a
+  Visit makes one first, so nothing since the last church is lost.
 - Enhanced by default: upstream's GPU renderer on WebGL2 (sharp 3D at the
   window's resolution, HD text) with its Dynamic Widescreen: the field and
   battles fill a 16:9 or wider window, the game's windows move clear of our
@@ -122,11 +128,12 @@ outside the browser.
 
 ## Testing
 
-| Changed                                                | Run                                            | Takes   |
-| ------------------------------------------------------ | ---------------------------------------------- | ------- |
-| the engine: runtime, recompiler, Visit bot             | `engine/tests/visit/run.sh` (native, headless) | 15-40 s |
-| the site's wiring: pages, server, a Worker per console | `apps/web/e2e/*.ts` (browser profiles)         | 10-40 s |
-| anything                                               | `bun run check` (lint, types, unit tests)      |         |
+| Changed                                                | Run                                              | Takes   |
+| ------------------------------------------------------ | ------------------------------------------------ | ------- |
+| the engine: runtime, recompiler, Visit bot             | `engine/tests/visit/run.sh` (native, headless)   | 15-40 s |
+| auto-save                                              | `engine/tests/autosave/run.sh rom.nds field.sav` | 30 s    |
+| the site's wiring: pages, server, a Worker per console | `apps/web/e2e/*.ts` (browser profiles)           | 10-40 s |
+| anything                                               | `bun run check` (lint, types, unit tests)        |         |
 
 Test engine changes natively: the native harness runs N consoles of a Visit
 headless and uncapped on this PC (`DQIX_SESSION=local:N`, one thread per
