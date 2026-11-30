@@ -36,7 +36,12 @@ export interface SessionConfig {
   extract: string;
   /** Where sessions keep their card (a directory of their own each). */
   work: string;
+  /** The engine's version (engine-version.ts): a page running another isn't checked. */
+  version: string;
 }
+
+/** Waits between tries of a save the server didn't take (as the page's HeroSaver). */
+const RETRY_MS = [1000, 3000, 10_000, 30_000];
 
 export class Session {
   /** Checked up to this frame (0: no fingerprint has agreed yet). */
@@ -71,6 +76,8 @@ export class Session {
    */
   async start(s: ShadowStart, claim: () => void = () => {}, now = Date.now()): Promise<void> {
     try {
+      if (s.engine !== this.cfg.version)
+        return this.fail("the server's copy runs another version of the game");
       const skew = Math.abs(s.rtc - (now / 1000 + s.utcOffset));
       if (Math.abs(s.utcOffset) > 14 * 3600 || skew > CLOCK_SLACK_S)
         return this.fail("the game's clock isn't the time now");
@@ -104,15 +111,19 @@ export class Session {
       this.proc.stdin.flush();
       void this.read(this.proc.stdout);
       void this.proc.exited.then((code) => {
-        if (code !== 0) this.fail(`the shadow stopped (${code})`);
+        if (code !== 0 && !this.closed) this.fail(`the shadow stopped (${code})`); // (closed: we stopped it)
       });
     } catch (e) {
       this.fail(`couldn't start: ${e instanceof Error ? e.message : String(e)}`);
     }
   }
 
+  /** When the page last sent journal (ms): a tab that stopped (hidden, asleep) is let go (main.ts). */
+  heard = Date.now();
+
   /** A piece of the journal from the page. */
   journal(bytes: Uint8Array): void {
+    this.heard = Date.now();
     if (this.closed) return;
     if (this.proc) {
       this.proc.stdin.write(bytes);
@@ -181,13 +192,21 @@ export class Session {
     this.storing ??= this.storeAll();
   }
 
+  /** Stores the newest waiting save, retrying what the server didn't take for now (a newer save replaces it). */
   private async storeAll(): Promise<void> {
-    while (this.waiting) {
+    let tries = 0;
+    while (this.waiting && !this.finished) {
       const save = this.waiting;
-      this.waiting = null;
       const r = await this.call("/save", { method: "PUT", body: save }).catch(() => null);
       if (r?.status === 409) this.fail("this Hero was opened elsewhere");
-      else if (!r?.ok) this.fail("the server didn't take the save");
+      else if (r && [400, 403, 404].includes(r.status))
+        this.fail(`the server refused the save (${r.status})`);
+      else if (!r?.ok) {
+        await Bun.sleep(RETRY_MS[Math.min(tries++, RETRY_MS.length - 1)] ?? 30_000);
+        continue;
+      }
+      tries = 0;
+      if (this.waiting === save) this.waiting = null;
       if (this.finished) break;
       this.send({ t: "progress", frame: this.frame, pending: this.waiting ? 1 : 0 });
     }

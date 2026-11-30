@@ -28,8 +28,7 @@ COPY engine/tools engine/tools
 COPY engine/config engine/config
 COPY engine/third_party/libslirp engine/third_party/libslirp
 
-ARG ENGINE_VERSION=dev
-ENV ENGINE_VERSION=$ENGINE_VERSION DQIX_DATA=/data DQIX_ENGINE=/app/engine
+ENV DQIX_DATA=/data DQIX_ENGINE=/app/engine
 VOLUME /data
 EXPOSE 8790
 CMD ["bun", "apps/shadow/src/main.ts"]

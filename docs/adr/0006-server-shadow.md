@@ -47,12 +47,20 @@ catches every change the inputs don't explain without any rule about the game.
   ever had came from the shadow (a new game played only shadowed). An
   import, a Visit or a page's own save ends it for good.
 - Guest cards come from other players' pages (Canvassing), and the shadow
-  takes them as the page did: a forged card's treasure map isn't caught.
-  Checking maps against where they came from is the treasure-map registry's
-  job.
+  takes them as the page did: a forged card's treasure map isn't caught, and
+  forged cards count as guests canvassed. Checking cards and maps against
+  where they came from is the treasure-map registry's job.
+- The page picks its clock's zone (within the server's time, any offset
+  of up to 14 hours): a player can choose the time of day at each start.
+- A dropped connection (a laptop asleep, a network change) ends the session:
+  nothing more is saved until the page reloads, from the last stored save.
+  Reattaching a page to its running session is left for later.
+- The page and the shadow must run the same engine: the page's build sends
+  its version (a hash of the engine's source), and another one isn't checked
+  (an error, never a catch). Deploy the site and update the image together.
 - A difference before any fingerprint agreed is reported as a game the
-  shadow can't follow (another engine version), not a cheat; the host
-  refuses to start with any ROM but the one players must have.
+  shadow can't follow, not a cheat; the host refuses to start with any ROM
+  but the one players must have.
 - Anything the page can do to the game must go through the journal, or the
   honest player is caught. The e2e (apps/web/e2e/shadow.ts) and the native
   test (engine/tests/shadow/run.sh) play with Ghosts, menus and battles.

@@ -26,8 +26,8 @@ export const SHADOW_SECRET_HEADER = "X-Shadow-Secret";
 export const SHADOW_PATH = "/api/shadow";
 /** What the game counts as in view on a widescreen: a Visit's side (16:9), the same for both copies. */
 export const SHADOW_WIDE_CULL = 43;
-/** How long a ticket lets the shadow host fetch and store a session's saves (ms). */
-export const TICKET_MS = 24 * 60 * 60 * 1000;
+/** How long a ticket lets the shadow host fetch and store a session's saves (ms): longer than any session. */
+export const TICKET_MS = 7 * 24 * 60 * 60 * 1000;
 
 /** Whose session a ticket is for. */
 export interface Ticket {
@@ -93,6 +93,8 @@ export async function verifyTicket(secret: string, ticket: string, now = Date.no
  */
 export const ShadowStart = z.object({
   t: z.literal("start"),
+  /** The engine the page's game runs (apps/shadow/src/engine-version.ts): another one isn't checked. */
+  engine: z.string().max(64),
   rtc: z.number().int(),
   utcOffset: z.number().int(),
   church: z.boolean(),

@@ -157,7 +157,7 @@ static size_t data_size(int type) {
 /* How far ahead of real time a journal may run (frames): the game's own
  * pace, and slack for a slow start or a boot run unpaced (DQIX_BOOTSKIP). */
 #define AHEAD_SLACK 6000
-#define QUEUE_MAX   (1u << 20)
+#define QUEUE_MAX   (1u << 16)
 static double now_s(void) { struct timespec t; clock_gettime(CLOCK_MONOTONIC, &t); return (double)t.tv_sec + t.tv_nsec / 1e9; }
 
 /* Reads one record (blocking); 0 at the journal's end. A record cut off, or

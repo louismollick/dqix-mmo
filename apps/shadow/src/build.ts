@@ -29,7 +29,7 @@ function run(cmd: string[], cwd: string, log: (line: string) => void): void {
 
 /**
  * @param engine the engine's source (the repo's engine/)
- * @param version what the engine is (the image's commit): a new one builds again
+ * @param version the engine's version (engine-version.ts): a new one builds again
  */
 export function buildGame(opts: {
   rom: string;

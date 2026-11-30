@@ -107,7 +107,8 @@ Known limits:
 - Visits aren't shadowed yet: their pages store their own saves (every PC
   still checks every console's fingerprints), only under a lease the Visit
   room vouched for. A shadowed game's widescreen counts a 16:9 view as in
-  view, as a Visit's; its saves stop if the shadow host is down or full.
+  view, as a Visit's; its saves stop if the shadow host is down or full, or
+  the connection to it drops (a reload goes on from the last stored save).
 - The HUD is part of the one-screen plan's design, not all of it yet: no
   orders on the battle cards ("Follow Orders"), the gold is still the game's
   own window (in the X menu), no Battle tab in the chat (battle messages are
@@ -295,5 +296,8 @@ a Cloudflare Tunnel) and give the server its address and the same secret:
 bunx wrangler secret put SHADOW_SECRET
 ```
 
-Without `SHADOW_URL` nothing changes: pages store their own saves. Locally,
+Without `SHADOW_URL` nothing changes: pages store their own saves. The page
+and the shadow must run the same engine (a hash of `engine/`'s source): after
+a change to the engine, deploy the site and pull the new image together, or
+games aren't checked (and not saved) meanwhile. Locally,
 `apps/web/e2e/shadow.ts` says how to run the shadow host from source.

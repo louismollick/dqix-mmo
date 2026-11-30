@@ -14,7 +14,7 @@ import {
 import { SOCIAL_PATH } from "@dqix-mmo/protocol/social";
 import { VisitCode } from "@dqix-mmo/protocol/visit";
 import { COLLECTION_ROUTE, serveCollection } from "./collection";
-import type { Env } from "./env";
+import { type Env, shadowOn } from "./env";
 import { serveToolchain, TOOLCHAIN_ROUTE } from "./toolchain";
 
 export { Account } from "./account";
@@ -151,7 +151,7 @@ async function heroes(req: Request, url: URL, env: Env): Promise<Response> {
     if (!open) return new Response("no such Hero", { status: 404 });
     if (open === "saving") return new Response("Your Visit is still saving", { status: 423 });
     const headers: Record<string, string> = { [LEASE_HEADER]: open.lease };
-    if (env.SHADOW_URL && env.SHADOW_SECRET) {
+    if (shadowOn(env)) {
       headers[SHADOW_URL_HEADER] = env.SHADOW_URL;
       const exp = Date.now() + TICKET_MS;
       headers[SHADOW_TICKET_HEADER] = await signTicket(env.SHADOW_SECRET, {

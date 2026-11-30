@@ -9,8 +9,8 @@
  *   SHADOW_SECRET   shared with the server (wrangler secret SHADOW_SECRET)
  *   DQIX_ROM        the operator's ROM (default /data/rom.nds)
  *   DQIX_DATA       where the game is built and sessions keep their card (default /data)
- *   DQIX_ENGINE     the engine's source (default ../../engine)
- *   ENGINE_VERSION  the engine's commit (a new one builds the game again)
+ *   DQIX_ENGINE     the engine's source (default ../../engine): its hash is the engine's
+ *                   version (engine-version.ts); a new one builds the game again
  *   MAX_SESSIONS    games at once (default 15 per CPU core); more are turned away
  *   PORT            default 8790
  *   DQIX_SHADOW_BIN, DQIX_SHADOW_EXTRACT   an engine already built (tests): no build
@@ -26,6 +26,7 @@ import { join, resolve } from "node:path";
 import { SUPPORTED_ROM } from "@dqix-mmo/protocol/rom";
 import { type ShadowMessage, ShadowStart, type Ticket, verifyTicket } from "@dqix-mmo/protocol/shadow";
 import { buildGame } from "./build";
+import { engineVersion } from "./engine-version";
 import { Session, type SessionConfig } from "./session";
 
 const env = (name: string, fallback?: string): string => {
@@ -40,14 +41,11 @@ const secret = env("SHADOW_SECRET");
 // The same dump every player's page requires (apps/web/src/rom.ts): another would catch everyone.
 const romSha1 = new Bun.CryptoHasher("sha1").update(readFileSync(rom)).digest("hex");
 if (romSha1 !== SUPPORTED_ROM.sha1) throw new Error(`${rom} isn't the supported ROM (sha1 ${romSha1})`);
+const engine = resolve(env("DQIX_ENGINE", join(import.meta.dir, "../../../engine")));
+const version = engineVersion(engine);
 const built = process.env.DQIX_SHADOW_BIN
   ? { bin: process.env.DQIX_SHADOW_BIN, extract: env("DQIX_SHADOW_EXTRACT") }
-  : buildGame({
-      rom,
-      engine: resolve(env("DQIX_ENGINE", join(import.meta.dir, "../../../engine"))),
-      data,
-      version: env("ENGINE_VERSION", "dev"),
-    });
+  : buildGame({ rom, engine, data, version });
 const cfg: SessionConfig = {
   api: env("SHADOW_API").replace(/\/$/, ""),
   secret,
@@ -55,8 +53,13 @@ const cfg: SessionConfig = {
   rom,
   extract: built.extract,
   work: join(data, "sessions"),
+  version,
 };
 const max = Number(process.env.MAX_SESSIONS ?? 15 * cpus().length);
+/** Sessions one account may have at once (its Heroes: protocol MAX_HEROES). */
+const PER_ACCOUNT = 4;
+/** A page that sent nothing for this long (a hidden or sleeping tab) is let go: its session stores its last save. */
+const IDLE_MS = 10 * 60 * 1000;
 
 /** The sessions running, by Hero (one each: opening a Hero elsewhere ends the old one). */
 const sessions = new Map<string, Session>();
@@ -76,6 +79,7 @@ const server = Bun.serve<Socket>({
   },
   websocket: {
     maxPayloadLength: 1 << 20,
+    perMessageDeflate: true, // the journal (the Ghosts' poses) compresses well
     message(ws, msg) {
       const send = (m: ShadowMessage) => ws.send(JSON.stringify(m));
       if (typeof msg !== "string") {
@@ -91,7 +95,10 @@ const server = Bun.serve<Socket>({
       }
       const t = ws.data.ticket;
       if (!start.success) return ws.close(1008, "bad start");
-      if (sessions.size >= max) {
+      const mine = [...sessions.values()].filter(
+        (s) => s.ticket.player === t.player && s.ticket.hero !== t.hero,
+      );
+      if (sessions.size >= max || mine.length >= PER_ACCOUNT) {
         send({ t: "error", message: "the server's copies are all busy" });
         return ws.close(1013, "busy");
       }
@@ -112,4 +119,8 @@ const server = Bun.serve<Socket>({
     },
   },
 });
+setInterval(() => {
+  for (const s of sessions.values()) if (Date.now() - s.heard > IDLE_MS) s.leave();
+}, 60_000);
+console.log(`engine ${version}`);
 console.log(`shadow host on :${server.port}, up to ${max} games, the game from ${rom}`);

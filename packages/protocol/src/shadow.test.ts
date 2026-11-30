@@ -22,7 +22,18 @@ test("a ticket is good only with its secret, unchanged and before it expires", a
 
 test("the page's start message", () => {
   expect(
-    ShadowStart.safeParse({ t: "start", rtc: 1_760_000_000, utcOffset: -18000, church: false }).success,
+    ShadowStart.safeParse({
+      t: "start",
+      engine: "938c4ffd3345f52b",
+      rtc: 1_760_000_000,
+      utcOffset: -18000,
+      church: false,
+    }).success,
   ).toBe(true);
-  expect(ShadowStart.safeParse({ t: "start", rtc: 1.5, utcOffset: 0, church: false }).success).toBe(false);
+  expect(
+    ShadowStart.safeParse({ t: "start", engine: "x", rtc: 1.5, utcOffset: 0, church: false }).success,
+  ).toBe(false);
+  expect(ShadowStart.safeParse({ t: "start", rtc: 1_760_000_000, utcOffset: 0, church: false }).success).toBe(
+    false,
+  );
 });

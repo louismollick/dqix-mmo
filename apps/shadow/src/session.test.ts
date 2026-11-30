@@ -48,7 +48,7 @@ afterAll(() => {
 });
 
 /** A session whose "engine" keeps the journal it gets, then reports these lines. */
-function session(lines: string[]) {
+function session(lines: string[], after = "") {
   const report = join(work, `${crypto.randomUUID()}.txt`);
   const kept = join(work, `${crypto.randomUUID()}.bin`);
   writeFileSync(report, `${lines.join("\n")}\n`);
@@ -61,17 +61,24 @@ function session(lines: string[]) {
     {
       api: `http://localhost:${api.port}`,
       secret: "s",
-      engine: ["sh", "-c", `cat > ${kept}; cat ${report}`, "engine"],
+      engine: ["sh", "-c", after ? `cat ${report}; ${after}` : `cat > ${kept}; cat ${report}`, "engine"],
       rom: "rom.nds",
       extract: "extract",
       work,
+      version: "test-engine",
     },
     (m) => got.push(m),
     resolve,
   );
   return { s, got, finished, kept };
 }
-const start = { t: "start", rtc: Math.round(Date.now() / 1000), utcOffset: 0, church: false } as const;
+const start = {
+  t: "start",
+  engine: "test-engine",
+  rtc: Math.round(Date.now() / 1000),
+  utcOffset: 0,
+  church: false,
+} as const;
 
 test("an honest session: the journal goes to the engine, its saves are stored in order", async () => {
   calls.length = 0;
@@ -97,14 +104,11 @@ test("an honest session: the journal goes to the engine, its saves are stored in
 
 test("a cheat: the saves made before it are stored, then the server voids the lease, then the page is told", async () => {
   calls.length = 0;
-  const { s, got, finished } = session([
-    "ok 2400",
-    `save 2410 ${b64(save(8))}`,
-    "mismatch 2520 0123456789abcdef fedcba9876543210",
-    `save 2640 ${b64(save(9))}`,
-  ]);
+  const { s, got, finished } = session(
+    ["ok 2400", `save 2410 ${b64(save(8))}`, "mismatch 2520 0123456789abcdef fedcba9876543210"],
+    "sleep 30", // the engine runs on until the shadow kills it, as the real one does
+  );
   await s.start(start);
-  s.leave();
   await finished;
   expect(calls).toEqual([
     { what: "save", level: 8 },
@@ -124,6 +128,15 @@ test("a difference before any fingerprint agreed is a game the shadow can't foll
     t: "error",
     message: "the server's copy doesn't run this version of the game",
   });
+});
+
+test("a game on another engine isn't checked", async () => {
+  calls.length = 0;
+  const { s, got, finished } = session(["end 0"]);
+  await s.start({ ...start, engine: "another" });
+  await finished;
+  expect(got).toEqual([{ t: "error", message: "the server's copy runs another version of the game" }]);
+  expect(calls).toEqual([]);
 });
 
 test("a game whose clock isn't the time now isn't checked", async () => {

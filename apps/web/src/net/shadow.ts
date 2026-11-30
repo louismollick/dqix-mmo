@@ -52,7 +52,8 @@ export class ShadowSaver implements Saver {
       DQIX_UTC_OFFSET: String(utcOffset),
       DQIX_WIDE_CULL: String(SHADOW_WIDE_CULL),
     };
-    const start: ShadowStart = { t: "start", rtc, utcOffset, church };
+    const engine = import.meta.env.VITE_ENGINE_VERSION;
+    const start: ShadowStart = { t: "start", engine, rtc, utcOffset, church };
     this.ws = new WebSocket(`${url.replace(/\/$/, "")}/session?ticket=${encodeURIComponent(ticket)}`);
     this.ws.binaryType = "arraybuffer";
     this.ws.onopen = () => {

@@ -3,7 +3,7 @@ import type { CollectionSummary } from "@dqix-mmo/protocol/collection";
 import { type HeroCollection, type HeroRow, MAX_HEROES, type SaveSource } from "@dqix-mmo/protocol/heroes";
 import { type HeroSummary, resumeSlot, SAVE_SIZE, summarize } from "@dqix-mmo/protocol/save";
 import { page, refresh, summaryJson } from "./collection";
-import type { Env } from "./env";
+import { type Env, shadowOn } from "./env";
 
 /** How old the kept backup may get before the next save replaces it (ms). */
 const BACKUP_EVERY_MS = 60 * 60 * 1000;
@@ -139,7 +139,7 @@ export class Account extends DurableObject<Env> {
       .exec<{ visit_lease: string | null }>("SELECT visit_lease FROM heroes WHERE id = ?", id)
       .toArray()[0];
     const visit = !!row && row.visit_lease === lease;
-    if (this.env.SHADOW_URL && row && !visit) return "shadowed";
+    if (shadowOn(this.env) && row && !visit) return "shadowed";
     return this.store(id, lease, save, visit ? "visit" : "page");
   }
 

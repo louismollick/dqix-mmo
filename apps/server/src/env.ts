@@ -21,3 +21,7 @@ export interface Env {
   SHADOW_URL?: string;
   SHADOW_SECRET?: string;
 }
+
+/** The server has a shadow (both set): pages get tickets, and solo saves come only from it. */
+export const shadowOn = (env: Env): env is Env & { SHADOW_URL: string; SHADOW_SECRET: string } =>
+  !!env.SHADOW_URL && !!env.SHADOW_SECRET;

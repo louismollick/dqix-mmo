@@ -77,6 +77,7 @@ const REFUSED: Record<number, string> = {
   409: "This Hero is being played on another device. Nothing more is saved here.",
   404: "This Hero was deleted. Nothing more is saved here.",
   400: "The server refused this save. Nothing more is saved here.",
+  403: "This Hero's saves come from the server's copy of the game, which this page isn't connected to. Nothing more is saved here.",
 };
 
 /**
