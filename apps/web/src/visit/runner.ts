@@ -46,7 +46,17 @@ import type { HudSource } from "../game/hud";
 import { trackKeys } from "../game/input";
 import type { Screens } from "../ui/screens";
 import { AIR_BYTES, Air, airLayout, INPUT_END } from "./air";
-import { allDone, allHome, BotPhase, type BotStatus, botStart, LEAVE_BIT, LEAVE_FRAME } from "./bot";
+import {
+  allDone,
+  allHome,
+  BotPhase,
+  type BotStatus,
+  botStart,
+  GONE,
+  GONE_STAY,
+  LEAVE_BIT,
+  LEAVE_FRAME,
+} from "./bot";
 import { CONTROL, type ConsoleOut, type ConsoleStart, RAM_BYTES, SCREEN_BYTES } from "./console";
 import { HUD_MIRROR_BYTES, readHudMirror } from "./hud-mirror";
 import { fromBase64, type VisitRoomClient, type VisitStart } from "./room";
@@ -98,6 +108,8 @@ export interface VisitOptions {
   onBots: (bots: readonly BotStatus[]) => void;
   /** Asked to end, while players come back to the Quester's Rest 1F: the consoles not there yet. */
   onLeaving: (away: readonly number[]) => void;
+  /** Someone asked to end the Visit to start it again at once with the whole Party (askEnd's `restart`). */
+  onRestart: () => void;
   /** The Visit ended (end()) and every save is written: it can be closed. */
   onEnded: () => void;
   onLog: (k: number, line: string) => void;
@@ -163,6 +175,13 @@ export class VisitRunner {
   private readonly keys = trackKeys();
   /** End Visit was asked (askEnd), here or on another PC. */
   private asked = false;
+  /** Gone players' consoles (their PC closed or stalled): the last frame of their own buttons. */
+  private readonly gone = new Map<number, number>();
+  /** The latest save of each other console here (kept()): a gone player's is sent once its console is home. */
+  private readonly homeSaves = new Map<number, Uint8Array<ArrayBuffer>>();
+  private readonly sentSaves = new Set<number>();
+  /** Frames after the last Guest is back before a gone Host's console goes back too (far beyond any PC's lead). */
+  private static readonly HOST_AFTER = 600;
   private startLimit: ReturnType<typeof setTimeout> | null = null;
 
   private constructor(private readonly o: VisitOptions) {}
@@ -175,7 +194,8 @@ export class VisitRunner {
   static start(o: VisitOptions): VisitRunner {
     const r = new VisitRunner(o);
     o.room.onInput = (k, first, v) => r.received(k, first, v);
-    o.room.onLeaving = () => r.leavingNews();
+    o.room.onLeaving = (_k, restart) => r.leavingNews(restart);
+    o.room.onGone = (k, f) => r.goneNews(k, f);
     r.launch().catch((e: unknown) => o.onError(`Couldn't start the game: ${String(e)}`));
     addEventListener("blur", r.letGo);
     document.addEventListener("visibilitychange", r.letGo);
@@ -293,13 +313,17 @@ export class VisitRunner {
         this.stats.frame = m.frame;
         return this.pump(m.frame);
       case "save":
-        return this.o.onSave(this.o.bot ? this.kept(m.save) : m.save);
+        if (k === this.o.start.you) return this.o.onSave(this.o.bot ? this.kept(m.save) : m.save);
+        // another console: kept in case its player's PC is gone (sendGoneSaves, once it's home)
+        if (this.o.bot) this.homeSaves.set(k, this.kept(m.save, k));
+        return;
       case "log":
         return this.o.onLog(k, m.line);
       case "bot": {
         const { phase, party, tries, frame } = m;
         this.stats.bots = this.stats.bots.map((b, i) => (i === k ? { phase, party, tries, frame } : b));
         this.o.onBots(this.stats.bots);
+        if (phase === BotPhase.home) this.sendGoneSaves(); // (its home save came just before, console-worker.ts)
         if (allDone(this.stats.bots)) this.ready();
         this.checkLeaving();
         if (allHome(this.stats.bots) && this.stats.homeAt === null) {
@@ -320,7 +344,7 @@ export class VisitRunner {
    */
   private hostEnv(n: number): Record<string, string> {
     const raw = fromBase64(this.o.start.players[0]?.save ?? "");
-    const spot = quickSpot(raw);
+    const spot = this.o.start.meet ?? quickSpot(raw); // a restart: where the Host stood
     return {
       DQIX_VISIT_HOST_PARTY: String(partySize(visitSave(raw, 0, n))),
       ...(spot && meetable(spot.map) && { DQIX_VISIT_MEET: `${spot.map},${spot.x},${spot.y},${spot.z}` }),
@@ -334,11 +358,11 @@ export class VisitRunner {
    * not for a Host whose story moved on the Visit (that spot may not be there
    * any more): those stay in the Quester's Rest.
    */
-  private kept(save: Uint8Array): Uint8Array<ArrayBuffer> {
-    const before = fromBase64(this.o.start.players[this.o.start.you]?.save ?? "");
+  private kept(save: Uint8Array, k = this.o.start.you): Uint8Array<ArrayBuffer> {
+    const before = fromBase64(this.o.start.players[k]?.save ?? "");
     const after = withParty(save, promote(before));
     const spot = quickSpot(before);
-    const host = this.o.start.you === 0;
+    const host = k === 0;
     if (!spot || isGrotto(spot.map) || (host && !sameStory(after, promote(before)))) return after;
     return synthesize(after, before);
   }
@@ -347,21 +371,96 @@ export class VisitRunner {
    * End Visit: asks every player back to the Quester's Rest 1F (see the top).
    * Once the Visit has started; only once.
    */
-  askEnd() {
+  askEnd(restart = false) {
+    if (restart) this.o.onRestart();
     if (this.stats.readyAt === null || this.asked) return;
     this.asked = true;
-    this.o.room.sendLeaving();
+    this.o.room.sendLeaving(restart);
     this.checkLeaving();
   }
 
   /** Another PC's player asked to end. */
-  private leavingNews() {
+  private leavingNews(restart: boolean) {
+    if (restart) this.o.onRestart();
     // Too early (this PC's bots are still starting the Visit): look again in a second, so it isn't lost.
     if (this.stats.readyAt === null) {
-      setTimeout(() => this.leavingNews(), 1000);
+      setTimeout(() => this.leavingNews(false), 1000);
       return;
     }
     this.askEnd();
+  }
+
+  /**
+   * Console k's PC is gone, its own buttons stop after frame f: from then on
+   * every PC gives that console the same buttons (fillGone), so its bot plays
+   * it home and the Visit goes on to its end.
+   */
+  private goneNews(k: number, f: number) {
+    this.gone.set(k, f);
+    this.fillGone();
+    this.sendGoneSaves();
+    // Its save is made at home: the Visit ends now, as any ending (its player can reload once it's stored).
+    this.askEnd();
+  }
+
+  /**
+   * Gone players' saves made at home on this PC (once each). Every PC still
+   * here sends the same bytes; the room stores the first.
+   */
+  private sendGoneSaves() {
+    for (const [k, save] of this.homeSaves)
+      if (this.gone.has(k) && this.stats.bots[k]?.phase === BotPhase.home && !this.sentSaves.has(k)) {
+        this.sentSaves.add(k);
+        this.o.room.sendSave(k, save);
+      }
+  }
+
+  /**
+   * The frame from which a gone Host's console gets GONE (goes back): once
+   * every Guest's bot is ready (their frames, the same on every PC) plus
+   * HOST_AFTER, so every PC knows it before writing that frame; until then
+   * GONE_STAY. Infinity while a Guest is still away.
+   */
+  private hostBackAt(): number {
+    const guests = this.stats.bots.slice(1);
+    if (
+      !guests.every(
+        (b) => b.phase === BotPhase.ready || b.phase === BotPhase.leaving || b.phase === BotPhase.home,
+      )
+    )
+      return Number.POSITIVE_INFINITY;
+    return Math.max(0, ...guests.map((b) => b.frame)) + VisitRunner.HOST_AFTER;
+  }
+
+  /** The lowest console whose PC is still here: it picks the end's frame. */
+  private lowestHere(): number {
+    return this.o.start.players.findIndex((_, k) => !this.gone.has(k));
+  }
+
+  /**
+   * A gone console's buttons for frame n, the same on every PC: GONE, or the
+   * end's LEAVE word when the lowest console still there at n has it. Written
+   * once that console's frame n is known here, after the gone PC's own
+   * buttons (up to its last frame) are all in.
+   */
+  private fillGone() {
+    const air = this.air;
+    if (!air) return;
+    for (const [k, last] of this.gone) {
+      if (this.pending.get(k)?.length) continue; // its own buttons first
+      for (;;) {
+        const n = air.inputCount(k);
+        if (n <= last) break; // (they come with the room's messages before "gone")
+        const from = this.o.start.players.findIndex(
+          (_, j) => (this.gone.get(j) ?? Number.POSITIVE_INFINITY) >= n,
+        );
+        if (from < 0 || air.inputCount(from) <= n) break;
+        const w = air.readInputs(from, n, n + 1)[0] ?? 0;
+        const word =
+          w !== INPUT_END && w & LEAVE_BIT ? w : k === 0 && n < this.hostBackAt() ? GONE_STAY : GONE;
+        if (air.writeInputs(k, n, [word]) < 1) break; // ring full: the console uses them up first
+      }
+    }
   }
 
   /**
@@ -378,7 +477,7 @@ export class VisitRunner {
     const you = this.o.start.you;
     if (you !== 0 || away.every((k) => k === 0)) Atomics.store(this.control, CONTROL.goHome, 1);
     if (!away.length) {
-      if (you === 0) this.end(); // the Host's PC picks the frame; the others see it in its buttons
+      if (you === this.lowestHere()) this.end(); // one PC picks the frame (the Host's, unless gone); the others see it in its buttons
     } else this.o.onLeaving(away);
   }
 
@@ -386,6 +485,7 @@ export class VisitRunner {
   private ready() {
     if (this.stats.readyAt !== null) return; // (once: the ending plays unpaced)
     this.stats.readyAt = performance.now();
+    this.o.room.sendReady();
     Atomics.store(this.control, CONTROL.paced, 1);
   }
 
@@ -438,6 +538,7 @@ export class VisitRunner {
         q.shift();
       }
     }
+    this.fillGone(); // (any console's buttons can be the ones a gone console's wait for)
   }
 
   /** After each frame of this player's console: send its new buttons and the fingerprints. */

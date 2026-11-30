@@ -97,6 +97,7 @@ enum { K_A = 1 << 0, K_B = 1 << 1, K_RIGHT = 1 << 4, K_LEFT = 1 << 5, K_UP = 1 <
 #define SETTLE 120          /* frames free on the field with everyone there before it is done */
 #define STILL 40            /* frames free on the field before it counts as free (lines can pause that long) */
 #define HOST_WAIT 1500      /* ending: frames after which the Host, if not saved yet, goes out of range */
+#define GONE_STUCK 1800     /* a gone console never free this long goes back anyway */
 
 VisitBotState g_visit_bot;
 uint32_t g_visit_leave;
@@ -115,6 +116,11 @@ static struct {
     int meet, met;          /* DQIX_VISIT_MEET: going to the Host's spot; there */
     int32_t meet_map, meet_x, meet_y, meet_z;
     int going, warped;      /* asked to go home (VISIT_GO_HOME_BIT); warped to the Quester's Rest 1F */
+    int gone;               /* its player's PC is gone (VISIT_GONE): the bot has its buttons from now on */
+    int beat;               /* gone, not free: presses so far (A, and B now and then for a menu) */
+    int busy_frames;        /* gone and going home, not free for this many frames */
+    uint64_t ready_frame;   /* when it stood ready (BOT_READY) */
+    int delay;              /* the Visit's input delay (DQIX_DELAY) */
     uint64_t busy_until;    /* a press or its release still running */
     uint32_t press;         /* what is held until then */
     uint64_t release_at;    /* from here to busy_until, nothing is held */
@@ -315,8 +321,21 @@ static int go_home(uint64_t frame, uint32_t* v) {
     int walk = mem_read8(WALK_FLAG);
     int free = walk == 1 && st == 0 && mem_read32(FIELD_PTR) != 0;   /* (in a battle the walk flag is 2) */
     B.still = free ? B.still + 1 : 0;
+    B.busy_frames = free ? 0 : B.busy_frames + 1;
+    if (!B.warped && !free && B.gone && B.busy_frames > GONE_STUCK) {
+        /* never free (a shop, a scene nobody answers): back anyway */
+        B.warped = 1; B.still = 0;
+        warp_to(QUESTERS_REST_1F);
+        say("gone and stuck: to the Quester's Rest 1F anyway");
+    }
+    if (!B.warped && !free && B.gone) {
+        /* nobody to finish a battle, a line or a menu: A through them (commands, lines), B now and then (a menu) */
+        if (frame >= B.busy_until) press(++B.beat % 4 ? K_A : K_B, 4, 8);
+        *v = frame < B.release_at ? B.press : 0;
+        return 1;
+    }
     if (!B.warped) {
-        if (B.still < STILL) return 0;              /* the player's, until they are free */
+        if (B.still < STILL) return B.gone ? (*v = 0, 1) : 0;   /* the player's, until they are free */
         B.warped = 1; B.still = 0;
         warp_to(QUESTERS_REST_1F);
         say("End Visit: to the Quester's Rest 1F");
@@ -332,7 +351,7 @@ static int go_home(uint64_t frame, uint32_t* v) {
         }
         else if (mem_read16(PLACE) == QUESTERS_REST_1F && B.still >= SETTLE) {
             g_visit_bot.phase = BOT_READY;
-            B.still = 0;
+            B.still = 0; B.ready_frame = frame;
             bot_news(g_visit_bot.phase, g_visit_bot.party, g_visit_bot.tries, (int)frame);
             say("ready to end the Visit");
             return 0;
@@ -342,8 +361,16 @@ static int go_home(uint64_t frame, uint32_t* v) {
     return 1;
 }
 
+int visit_bot_gone(void) { return B.gone; }
+
 void visit_bot_input(uint32_t v) {
     if (!B.on || B.leaving) return;
+    if ((v == VISIT_GONE || v == VISIT_GONE_STAY) && !B.gone) { B.gone = 1; say("its player is gone: the bot plays it"); }
+    /* A gone console's ring also got this PC's own 0s for `delay` frames after it stood ready (session.c):
+     * an end's LEAVE word there may not be on every PC, so only from then on. Every console alike (whether
+     * a PC has seen it gone yet can differ); no LEAVE word comes that soon anyway (the page hears of READY
+     * after that frame, and its buttons are `delay` frames ahead). */
+    if (g_visit_bot.phase == BOT_READY && g_frame < B.ready_frame + (uint64_t)B.delay + 1) return;
     if (g_visit_bot.phase == BOT_DONE && (v & VISIT_GO_HOME_BIT) && !(v & VISIT_LEAVE_BIT) && !B.going) {
         B.going = 1; B.warped = 0; B.still = 0;
         say("End Visit asked");
@@ -362,6 +389,7 @@ int visit_bot_frame(uint64_t frame, uint32_t* v) {
         const char* e = getenv("DQIX_VISIT_BOT");
         if (!e || atoi(e) != 1 || !session_running()) return 0;
         B.on = 1; B.host = session_console() == 0; B.n = session_players();
+        B.delay = getenv("DQIX_DELAY") ? atoi(getenv("DQIX_DELAY")) : 0;
         const char* hp = getenv("DQIX_VISIT_HOST_PARTY");
         int host_party = hp && atoi(hp) >= 1 && atoi(hp) <= 4 ? atoi(hp) : 1;
         B.own = B.host ? host_party : 1;
@@ -383,6 +411,14 @@ int visit_bot_frame(uint64_t frame, uint32_t* v) {
         if (k == session_console() && (long long)frame == at && is_ram(addr)) { mem_write32(addr, val); say("poke"); }
     }
     if (g_visit_bot.phase == BOT_DONE && B.going) return go_home(frame, v);
+    if (g_visit_bot.phase == BOT_DONE && B.gone) {    /* a gone Host before the Guests are back: battles and lines only */
+        uint32_t win = mem_read32(MSG_WINDOW);
+        int st = is_ram(win) ? (int)mem_read32(win + 0x9a0) : -1;
+        int free = mem_read8(WALK_FLAG) == 1 && st == 0;
+        if (!free && frame >= B.busy_until) press(++B.beat % 4 ? K_A : K_B, 4, 8);
+        *v = !free && frame < B.release_at ? B.press : 0;
+        return 1;
+    }
     if (g_visit_bot.phase == BOT_DONE || g_visit_bot.phase == BOT_HOME || g_visit_bot.phase == BOT_READY) return 0;
     step(frame);
     if (g_visit_bot.phase == BOT_DONE || g_visit_bot.phase == BOT_HOME) return 0;

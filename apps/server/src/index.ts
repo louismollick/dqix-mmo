@@ -131,6 +131,7 @@ async function heroes(req: Request, url: URL, env: Env): Promise<Response> {
   if (req.method === "POST" && what === "/open") {
     const open = await account.open(id);
     if (!open) return new Response("no such Hero", { status: 404 });
+    if (open === "saving") return new Response("Your Visit is still saving", { status: 423 });
     const headers = { [LEASE_HEADER]: open.lease };
     return open.save ? new Response(open.save, { headers }) : new Response(null, { status: 204, headers });
   }

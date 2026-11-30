@@ -77,7 +77,8 @@ export class HeroSaver {
   constructor(
     private readonly token: Token,
     readonly id: string,
-    private readonly lease: string,
+    /** The lease this page opened the Hero with (a Visit passes it on: where its save goes if this PC is gone). */
+    readonly lease: string,
     /** The newest save the server has or will have: the one opened, then each one pushed. */
     private latest: Uint8Array | null,
   ) {}

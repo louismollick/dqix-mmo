@@ -5,6 +5,8 @@ import type { Env } from "./env";
 
 /** How old the kept backup may get before the next save replaces it (ms). */
 const BACKUP_EVERY_MS = 60 * 60 * 1000;
+/** The longest a Visit may take to send a gone player's save (ms): the others play it home first. */
+const HOLD_MS = 3 * 60 * 1000;
 
 /**
  * One per account (keyed by PlayerId): its Heroes, each with its save
@@ -13,6 +15,12 @@ const BACKUP_EVERY_MS = 60 * 60 * 1000;
  * A Hero is played on one device at a time: open() hands out a lease and
  * voids the one before, so the device that lost it gets "taken" on its next
  * write instead of overwriting newer progress.
+ *
+ * A Visit whose PC for this Hero is gone holds it (hold()) until the other
+ * PCs send the save they played home (visitWrite()), the player stores
+ * their own under the same lease, the Visit ends without one, or HOLD_MS
+ * pass: meanwhile open() answers "saving", so a reload doesn't start from
+ * the save before the Visit and then lose the Visit's earnings to it.
  *
  * Each Hero also keeps one older save (`backup`, from the last hourly
  * rotation: up to about an hour old), for us to put back by hand if a save
@@ -26,6 +34,9 @@ export class Account extends DurableObject<Env> {
     this.sql.exec(`CREATE TABLE IF NOT EXISTS heroes (
       id TEXT PRIMARY KEY, created INTEGER NOT NULL, updated INTEGER,
       save BLOB, lease TEXT, summary TEXT, backup BLOB, backup_at INTEGER)`);
+    this.sql.exec(
+      "CREATE TABLE IF NOT EXISTS holds (id TEXT PRIMARY KEY, lease TEXT NOT NULL, until INTEGER NOT NULL)",
+    );
   }
 
   list(): HeroRow[] {
@@ -60,11 +71,12 @@ export class Account extends DurableObject<Env> {
   }
 
   /** Starts playing a Hero on this device: its save (null: a new game) and the lease its writes need. */
-  open(id: string): { save: ArrayBuffer | null; lease: string } | null {
+  open(id: string): { save: ArrayBuffer | null; lease: string } | "saving" | null {
     const row = this.sql
       .exec<{ save: ArrayBuffer | null }>("SELECT save FROM heroes WHERE id = ?", id)
       .toArray()[0];
     if (!row) return null;
+    if (this.held(id)) return "saving";
     const lease = crypto.randomUUID();
     this.sql.exec("UPDATE heroes SET lease = ? WHERE id = ?", lease, id);
     return { save: row.save, lease };
@@ -87,6 +99,7 @@ export class Account extends DurableObject<Env> {
       .toArray()[0];
     if (!row) return "missing";
     if (row.lease !== lease) return "taken";
+    this.sql.exec("DELETE FROM holds WHERE id = ? AND lease = ?", id, lease); // the player stored their own
     const now = Date.now();
     if (row.save && (row.backup_at === null || now - row.backup_at >= BACKUP_EVERY_MS))
       this.sql.exec("UPDATE heroes SET backup = save, backup_at = ? WHERE id = ?", now, id);
@@ -98,6 +111,33 @@ export class Account extends DurableObject<Env> {
       id,
     );
     return "ok";
+  }
+
+  /** A Visit's PC for this Hero is gone: its save comes from the others (see the top). */
+  hold(id: string, lease: string): void {
+    this.sql.exec(
+      "INSERT OR REPLACE INTO holds (id, lease, until) VALUES (?, ?, ?)",
+      id,
+      lease,
+      Date.now() + HOLD_MS,
+    );
+  }
+
+  /** The Visit ended without that save. */
+  release(id: string, lease: string): void {
+    this.sql.exec("DELETE FROM holds WHERE id = ? AND lease = ?", id, lease);
+  }
+
+  /** The save the others played home for a gone PC: stored if the Hero wasn't opened elsewhere since. */
+  visitWrite(id: string, lease: string, save: Uint8Array): "ok" | "taken" | "missing" | "bad save" {
+    const r = this.write(id, lease, save);
+    this.release(id, lease);
+    return r;
+  }
+
+  private held(id: string): boolean {
+    const hold = this.sql.exec<{ until: number }>("SELECT until FROM holds WHERE id = ?", id).toArray()[0];
+    return !!hold && hold.until > Date.now();
   }
 
   remove(id: string): void {

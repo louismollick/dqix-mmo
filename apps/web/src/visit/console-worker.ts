@@ -159,7 +159,8 @@ worker.onmessage = async ({ data: d }: MessageEvent<ConsoleStart>) => {
         }
       : undefined,
     onVisitBot: (phase: BotPhase, party: number, tries: number, frame: number) => {
-      if (own && phase === BotPhase.home && mod) checkSave(mod); // the save the bot just made, before the page closes
+      // the save the bot just made, before the page closes; every console's, for a player gone from the Visit (runner.ts)
+      if (phase === BotPhase.home && mod) checkSave(mod);
       post({ t: "bot", phase, party, tries, frame });
     },
     print: (s: string) => post({ t: "log", line: s }),

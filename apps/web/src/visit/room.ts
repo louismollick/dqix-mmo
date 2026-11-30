@@ -1,3 +1,4 @@
+import type { Spot } from "@dqix-mmo/protocol/save";
 import {
   parseVisitServerMessage,
   type VisitClientMessage,
@@ -40,14 +41,22 @@ export class VisitRoomClient {
 
   onStart: (s: VisitStart) => void = () => {};
   onInput: (k: number, first: number, v: number[]) => void = () => {};
-  /** Console k's player asked to end the Visit. */
-  onLeaving: (k: number) => void = () => {};
+  /** Console k's player asked to end the Visit (`restart`: to start again with the whole Party). */
+  onLeaving: (k: number, restart: boolean) => void = () => {};
+  /** Console k's PC is gone: its buttons stop after frame f (the others play it home). */
+  onGone: (k: number, f: number) => void = () => {};
   onEnd: (reason: string) => void = () => {};
 
   constructor(
     private readonly code: VisitCode,
     /** `host`: only a dev Visit's (a Party's Host is its leader, the room knows). */
-    private readonly me: { name: string; host: boolean; save: Uint8Array },
+    private readonly me: {
+      name: string;
+      host: boolean;
+      save: Uint8Array;
+      /** The Hero and the lease this page opened it with: where its save goes if this PC is gone. */
+      hero?: { id: string; lease: string };
+    },
     private readonly token: () => Promise<string | null>,
   ) {}
 
@@ -65,7 +74,8 @@ export class VisitRoomClient {
     const ws = new WebSocket(roomUrl(visitRoomPath(this.code), await this.token()));
     this.ws = ws;
     ws.onopen = () => {
-      this.send({ t: "join", name: this.me.name, host: this.me.host, save: base64(this.me.save) });
+      const { name, host, save, hero } = this.me;
+      this.send({ t: "join", name, host, save: base64(save), ...(hero && { hero }) });
       this.ping();
     };
     ws.onmessage = (e) => this.receive(e.data);
@@ -78,7 +88,7 @@ export class VisitRoomClient {
    * Host: starts with everyone in the lobby. The delay covers the slowest
    * player's round trip; the wide side is 16:9 (dev: other sides, 0 none).
    */
-  start(opts: { delay?: number; rtc?: number; utcOffset?: number; wideSide?: number } = {}) {
+  start(opts: { delay?: number; rtc?: number; utcOffset?: number; wideSide?: number; meet?: Spot } = {}) {
     const worst = Math.max(0, ...this.view.players.map((p) => p.rtt ?? 100));
     this.send({
       t: "start",
@@ -86,6 +96,7 @@ export class VisitRoomClient {
       rtc: opts.rtc ?? Math.floor(Date.now() / 1000),
       utcOffset: opts.utcOffset ?? -new Date().getTimezoneOffset() * 60,
       wideSide: opts.wideSide ?? WIDE_16_9,
+      ...(opts.meet && { meet: opts.meet }),
     });
   }
 
@@ -100,8 +111,24 @@ export class VisitRoomClient {
   }
 
   /** Ending: this player wants to end (everyone goes back to the Quester's Rest 1F first). */
-  sendLeaving() {
-    this.send({ t: "leaving" });
+  sendLeaving(restart = false) {
+    this.send({ t: "leaving", ...(restart && { restart }) });
+  }
+
+  /** Every console's bot is done on this PC: from now on a PC gone is played home by the others. */
+  sendReady() {
+    this.send({ t: "ready" });
+  }
+
+  /** The save console k made at home, for its gone player (every PC still here sends it). */
+  sendSave(k: number, save: Uint8Array) {
+    this.send({ t: "save", k, save: base64(save) });
+  }
+
+  /** This player's game is home and its save stored: closing now is no loss. */
+  bye() {
+    this.send({ t: "bye" });
+    this.close();
   }
 
   close() {
@@ -137,7 +164,9 @@ export class VisitRoomClient {
       case "in":
         return this.onInput(msg.k, msg.f, msg.v);
       case "leaving":
-        return this.onLeaving(msg.k);
+        return this.onLeaving(msg.k, msg.restart ?? false);
+      case "gone":
+        return this.onGone(msg.k, msg.f);
       case "end":
         return this.ended(msg.reason);
       case "error":

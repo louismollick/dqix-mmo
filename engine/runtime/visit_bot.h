@@ -28,11 +28,16 @@ extern VisitBotState g_visit_bot;
  * every PC presses the same for this console without any network. */
 int visit_bot_frame(uint64_t frame, uint32_t* v);
 
-/* Lockstep, after each frame's input is known (only while the bot is done):
+/* Lockstep, after each frame's input is known:
  * an input with VISIT_GO_HOME_BIT sends it to the Quester's Rest 1F once
  * the player is free to walk (BOT_READY there); one with VISIT_LEAVE_BIT
  * starts it ending the Visit. */
 void visit_bot_input(uint32_t v);
+
+/* 1 once this console's player's PC is gone (VISIT_GONE seen): its copies on
+ * the other PCs then write nothing into its ring, so the page's words are
+ * the only ones there (session.c), the same on every PC. */
+int visit_bot_gone(void);
 
 /* The page asks this PC's console to go back to the Quester's Rest 1F (End
  * Visit, web_export.c): from then on its input carries VISIT_GO_HOME_BIT,
@@ -41,6 +46,15 @@ extern int g_visit_go_home;
 /* Not a DS button (session_pack's highest is bit 29); never with all the
  * others (0xffffffff is the air's "switched off"). */
 #define VISIT_GO_HOME_BIT (1u << 31)
+/* The input every PC gives the console of a player whose PC is gone
+ * (apps/web/src/visit/runner.ts): VISIT_GO_HOME_BIT with a touch at 255,255,
+ * which no player can make (y 255 is off the screen). Its bot then plays it
+ * home on its own, battles and lines included, and the game never sees it. */
+#define VISIT_GONE 0xBFFFE000u
+/* The same without VISIT_GO_HOME_BIT: a gone Host's console until every
+ * Guest is back (the Host goes last): its bot finishes battles and lines but
+ * stays where it is. */
+#define VISIT_GONE_STAY 0x3FFFE000u
 
 /* The page asks this PC's console to end the Visit (web_export.c): from
  * then on its input is VISIT_LEAVE_BIT | g_visit_leave, which every PC sees.

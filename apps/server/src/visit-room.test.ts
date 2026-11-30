@@ -1,4 +1,5 @@
 import { mkdirSync } from "node:fs";
+import { SAVE_SIZE, seal } from "@dqix-mmo/protocol/save";
 import { parseVisitServerMessage, type VisitServerMessage } from "@dqix-mmo/protocol/visit";
 import { afterAll, beforeAll, expect, test } from "vitest";
 import { unstable_startWorker } from "wrangler";
@@ -18,8 +19,8 @@ beforeAll(async () => {
 afterAll(() => worker?.dispose());
 
 /** A test client that queues what the room sends it, and how it was closed. */
-async function connect(code: string) {
-  const ws = new WebSocket(new URL(`api/visits/${code}/ws`, base).href);
+async function connect(code: string, anon?: string) {
+  const ws = new WebSocket(new URL(`api/visits/${code}/ws${anon ? `?anon=${anon}` : ""}`, base).href);
   const inbox: VisitServerMessage[] = [];
   const waiters: Array<() => void> = [];
   let closed: string | null = null;
@@ -127,4 +128,56 @@ test("buttons must come in order", async () => {
   await host.next("in");
   guest.send({ t: "in", f: 5, v: [0] }); // frames 2-4 skipped
   for (const p of [host, guest]) expect((await p.next("end")).reason).toMatch(/Bdenine.*out of order/);
+});
+
+test("a PC gone after the start: the others play it home, and its Hero gets the save they send", async () => {
+  const http = base.replace(/^ws/, "http");
+  const anon = `gone-${crypto.randomUUID()}`;
+  const api = (path: string, init?: RequestInit) => fetch(new URL(`${path}?anon=${anon}`, http), init);
+  // The guest's Hero on the server: a save the game can load (slot 0 sealed), opened by the Visit page.
+  const card = new Uint8Array(SAVE_SIZE);
+  card[21] = 1;
+  seal(card, 0);
+  const hero = (await (await api("api/heroes", { method: "POST", body: card })).json()) as { id: string };
+  const lease = (await api(`api/heroes/${hero.id}/open`, { method: "POST" })).headers.get("X-Lease") ?? "";
+
+  const host = await connect("GONE1");
+  host.send({ t: "join", name: "Adenine", host: true, save: save(1) });
+  await host.next("lobby");
+  const guest = await connect("GONE1", anon);
+  guest.send({ t: "join", name: "Bdenine", host: false, save: save(2), hero: { id: hero.id, lease } });
+  for (;;) if ((await host.next("lobby")).players.length === 2) break;
+  host.send(START);
+  await host.next("start");
+  await guest.next("start");
+  guest.send({ t: "in", f: 0, v: [0, 0, 0] });
+  await host.next("in");
+  host.send({ t: "ready" });
+  guest.send({ t: "ready" }); // (a PC gone before every PC is past its loading screen ends it: the next test)
+  await new Promise((r) => setTimeout(r, 100));
+
+  guest.ws.close(); // its tab closed
+  expect(await host.next("gone")).toEqual({ t: "gone", k: 1, f: 2 });
+  // Meanwhile the Hero is held: a reload waits for the Visit's save.
+  expect((await api(`api/heroes/${hero.id}/open`, { method: "POST" })).status).toBe(423);
+  // The Host's PC played it home and sends what it keeps.
+  const kept = new Uint8Array(card);
+  kept[100] = 7;
+  seal(kept, 0);
+  host.send({ t: "save", k: 1, save: btoa(String.fromCharCode(...kept)) });
+  for (let i = 0; i < 20; i++) {
+    const r = await api(`api/heroes/${hero.id}/save`);
+    if (new Uint8Array(await r.arrayBuffer())[100] === 7) break;
+    await new Promise((r) => setTimeout(r, 50));
+  }
+  expect(new Uint8Array(await (await api(`api/heroes/${hero.id}/save`)).arrayBuffer())[100]).toBe(7);
+  expect((await api(`api/heroes/${hero.id}/open`, { method: "POST" })).status).toBe(200);
+});
+
+test("a PC gone while another still loads ends the Visit (its console may not be at the same point everywhere)", async () => {
+  const { host, guest } = await started("GONE2");
+  host.send({ t: "ready" }); // the guest's PC isn't yet
+  await new Promise((r) => setTimeout(r, 100));
+  guest.ws.close();
+  expect((await host.next("end")).reason).toMatch(/Bdenine left/);
 });
