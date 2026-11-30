@@ -7,7 +7,8 @@
     "./visit": "./src/visit.ts",
     "./social": "./src/social.ts",
     "./save": "./src/save.ts",
-    "./heroes": "./src/heroes.ts"
+    "./heroes": "./src/heroes.ts",
+    "./collection": "./src/collection.ts"
   },
   "scripts": {
     "typecheck": "tsc -p .",
@@ -15,5 +16,8 @@
   },
   "dependencies": {
     "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "@types/node": "24.19.4"
   }
 }

@@ -11,6 +11,7 @@
  * both sides parse what they receive with these schemas.
  */
 import { z } from "zod";
+import { WireTitle } from "./collection";
 import { LIMITS, PlayerId } from "./index";
 import { VisitCode } from "./visit";
 
@@ -28,6 +29,10 @@ export const HeroCard = z.object({
   name: z.string().trim().min(1).max(16),
   vocation: z.number().int().min(0).max(31),
   level: z.number().int().min(1).max(99),
+  /** The title its save earned (collection.ts). Trusted, like the save it comes from. */
+  title: WireTitle,
+  /** Its id on the account: with the player's id, the way to its collection page. */
+  hero: z.uuid().optional(),
 });
 export type HeroCard = z.infer<typeof HeroCard>;
 

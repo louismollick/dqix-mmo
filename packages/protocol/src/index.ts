@@ -6,6 +6,7 @@
  * server sends with the same schemas, so both sides share one source of truth.
  */
 import { z } from "zod";
+import { WireTitle } from "./collection";
 
 /** Limits the server enforces. */
 export const LIMITS = {
@@ -53,6 +54,10 @@ export const HeroLook = z.object({
   vocation: z.number().int().min(0).max(31),
   level: z.number().int().min(1).max(99),
   appearance: z.array(z.number().int().min(0).max(0xff)).length(APPEARANCE_SIZE),
+  /** The title its save earned (collection.ts), shown on the nameplate. */
+  title: WireTitle,
+  /** Its id on the account: with the player's id, the way to its collection page. */
+  hero: z.uuid().optional(),
 });
 export type HeroLook = z.infer<typeof HeroLook>;
 

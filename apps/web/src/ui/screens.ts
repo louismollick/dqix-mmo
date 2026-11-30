@@ -149,14 +149,26 @@ export class Screens {
       const k = r.w / r.cols;
       const x = r.x + (l.x + r.side - r.off) * k;
       if (x < r.x || x >= r.x + r.w) continue;
-      ctx.font = `${Math.max(11, Math.round(k * 6))}px ui-sans-serif, system-ui, sans-serif`;
+      const size = Math.max(11, Math.round(k * 6));
+      ctx.font = `${size}px ui-sans-serif, system-ui, sans-serif`;
       ctx.lineWidth = Math.max(2, k);
       const y = r.y + (l.y % 192) * k;
       ctx.strokeText(l.name, x, y);
       ctx.fillText(l.name, x, y);
-      const size = Number.parseInt(ctx.font, 10);
-      const w = ctx.measureText(l.name).width + 8;
-      this.plates.push({ id: l.id, x: x - w / 2, y: y - size - 4, w, h: size + 6 });
+      let w = ctx.measureText(l.name).width + 8;
+      let h = size + 6;
+      // The title above the name, smaller, in the accent colour (styles.css --accent).
+      if (l.title) {
+        const small = Math.max(10, Math.round(size * 0.8));
+        ctx.font = `${small}px ui-sans-serif, system-ui, sans-serif`;
+        ctx.fillStyle = "#6cf";
+        ctx.strokeText(l.title, x, y - size - 1);
+        ctx.fillText(l.title, x, y - size - 1);
+        ctx.fillStyle = "#fff";
+        w = Math.max(w, ctx.measureText(l.title).width + 8);
+        h += small + 1;
+      }
+      this.plates.push({ id: l.id, x: x - w / 2, y: y - h + 2, w, h });
     }
 
     const p = this.down;

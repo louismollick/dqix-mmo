@@ -197,6 +197,7 @@ cd apps/web
 bun e2e/heroes.ts rom.nds a.sav           # the Hero list: import a save, play it, a reload goes back in
 bun e2e/ghosts.ts rom.nds a.sav b.sav     # each sees the other's Ghost walk, in its own look
 bun e2e/canvass.ts rom.nds a.sav b.sav    # each canvasses the other
+bun e2e/collection.ts rom.nds a.sav b.sav # A's title on the Hero list, nameplate and card; its collection page
 bun e2e/invite.ts rom.nds a.sav b.sav      # A invites B from the nameplate, a whisper; the Host's Start, Visit chat, End
 bun e2e/invite.ts rom.nds a.sav b.sav --restart   # a third player asks mid-Visit, A allows: both go straight on to the new one
 bun e2e/invite.ts rom.nds a.sav b.sav --crash     # B's tab closes mid-Visit: A's PC plays B home and stores B's save

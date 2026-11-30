@@ -83,11 +83,13 @@ export class HeroSaver {
     private latest: Uint8Array | null,
   ) {}
 
-  push(save: Uint8Array<ArrayBuffer>): void {
-    if (this.stopped || resumeSlot(save) === null || !complete(save) || this.backupCopy(save)) return;
+  /** Stores `save` (soon); false when it isn't one it stores (see the top). */
+  push(save: Uint8Array<ArrayBuffer>): boolean {
+    if (this.stopped || resumeSlot(save) === null || !complete(save) || this.backupCopy(save)) return false;
     this.latest = save;
     this.waiting = { save, n: ++this.pushed };
     void this.run();
+    return true;
   }
 
   /** Resolves once `save` (or a newer one) is stored; rejects if it's not one the saver stores. */
