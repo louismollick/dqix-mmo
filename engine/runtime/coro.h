@@ -61,9 +61,16 @@ static inline void coro_create(Coro* c, void (*fn)(void), size_t stack) {
 }
 static inline void coro_switch(Coro* from, Coro* to) { coro_jspi_switch(from->id, to->id); }
 #else
+/* ucontext starts a coroutine (setcontext, once); every switch after that is
+ * _setjmp/_longjmp, which make no system call: swapcontext saves and restores
+ * the signal mask on every switch, and the game switches threads (and to the
+ * ARM7) hundreds of times a frame: most of the shadow's time once it draws
+ * nothing (apps/shadow). glibc's fortified longjmp refuses to
+ * jump to another stack: threads.c, the only user, is built without it (build.mk). */
 #include <ucontext.h>
-typedef struct { ucontext_t ctx; void* stack; } Coro;
-static inline void coro_init_main(Coro* c) { c->stack = NULL; }
+#include <setjmp.h>
+typedef struct { ucontext_t ctx; void* stack; jmp_buf jb; int started; } Coro;
+static inline void coro_init_main(Coro* c) { c->stack = NULL; c->started = 1; }
 static inline void coro_create(Coro* c, void (*fn)(void), size_t stack) {
     getcontext(&c->ctx);
     c->stack = malloc(stack);
@@ -71,6 +78,11 @@ static inline void coro_create(Coro* c, void (*fn)(void), size_t stack) {
     c->ctx.uc_stack.ss_size = stack;
     c->ctx.uc_link = NULL;
     makecontext(&c->ctx, fn, 0);
+    c->started = 0;
 }
-static inline void coro_switch(Coro* from, Coro* to) { swapcontext(&from->ctx, &to->ctx); }
+static inline void coro_switch(Coro* from, Coro* to) {
+    if (_setjmp(from->jb)) return;                  /* switched back to */
+    if (to->started) _longjmp(to->jb, 1);
+    to->started = 1; setcontext(&to->ctx);          /* its first run */
+}
 #endif

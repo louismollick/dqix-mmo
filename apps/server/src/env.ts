@@ -13,4 +13,11 @@ export interface Env {
   TOOLCHAIN: R2Bucket;
   /** Clerk secret key. Unset = no sign-in required (local dev). */
   CLERK_SECRET_KEY?: string;
+  /**
+   * The shadow host's address for pages (wss://..., apps/shadow), and the
+   * secret it and the server share (docs/adr/0006-server-shadow.md). Both
+   * unset = no shadow: pages store their own saves, as before.
+   */
+  SHADOW_URL?: string;
+  SHADOW_SECRET?: string;
 }

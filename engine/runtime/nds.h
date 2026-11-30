@@ -81,6 +81,7 @@ void report_log_line(const char* line);
 void sound_advance(uint32_t cycles);
 void sound_cnt_written(int n, uint32_t old);
 int sound_chan_busy(int n);
+void sound_flush(void);                        /* the shadow's channels catch up (sound.c) */
 uint32_t sound_read(int16_t* dst, uint32_t frames);
 uint32_t sound_buffered(void);
 void sound_discard(void);                   /* GXFIFO interrupt condition (level) */          /* 3D registers 0x600-0x6A3 */

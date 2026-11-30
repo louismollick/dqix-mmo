@@ -6,6 +6,7 @@
 #include <emscripten.h>
 #include <stdint.h>
 #include "nds.h"
+#include "journal.h"
 #include "frontend.h"
 #include "canvass.h"
 #include "ghost.h"
@@ -51,6 +52,10 @@ EMSCRIPTEN_KEEPALIVE void dqix_visit_go_home(void) { g_visit_go_home = 1; }
 /* Boot skip (bootskip.h, DQIX_BOOTSKIP=1): 1 while the page should run frames unseen and unpaced. */
 EMSCRIPTEN_KEEPALIVE int dqix_bootskip(void) { return bootskip_active(); }
 /* The mouse on the bottom screen, in its pixels (0-255, 0-191). */
+/* The journal (journal.c, with DQIX_JOURNAL=1): what was recorded since the
+ * last take, for the server's shadow; its bytes are at dqix_journal_taken(). */
+EMSCRIPTEN_KEEPALIVE uint32_t dqix_journal_take(void) { return journal_take(); }
+EMSCRIPTEN_KEEPALIVE const uint8_t* dqix_journal_taken(void) { return journal_taken(); }
 EMSCRIPTEN_KEEPALIVE void dqix_set_touch(int down, int x, int y) { g_fe_touch = down; g_fe_tx = x; g_fe_ty = y; }
 /* A character typed on the PC's keyboard while a new character's name's keyboard shows (dqix_hud
  * flag 64): a Unicode code point, 8 the arrow back, 10 OK (name_keys.c presses the game's keys). */

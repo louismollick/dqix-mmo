@@ -6,6 +6,8 @@
 #include <time.h>
 #include "nds.h"
 #include "frontend.h"
+#include "journal.h"
+#include "ghost.h"
 #include "gpu3d.h"
 #include "name_keys.h"
 
@@ -44,7 +46,7 @@ void frontend_init(int argc, char** argv) {
 #endif
     const char* p = getenv("DQIX_WAV");
     if (p && (g_wav = fopen(p, "wb"))) { wav_header(g_wav, 0); atexit(wav_close); }
-    if (getenv("DQIX_NO3D")) g_renderer3d = &g_null3d;
+    if (getenv("DQIX_NO3D") || shadow_mode()) g_renderer3d = &g_null3d;
     /* DQIX_COMP_GL=1 (tests/capture/run.sh): compose the 2D as Enhanced does, the 3D left
      * out for a GPU (there is none here, so the picture shows no 3D; captures must not care) */
     if (getenv("DQIX_COMP_GL")) { extern int g_comp_gl; g_comp_gl = 1; }
@@ -153,6 +155,8 @@ void frontend_frame(void) {
         if (name_keys_touch(&x, &y)) { g_fe_touch = 1; g_fe_tx = x; g_fe_ty = y; }
     }
 #endif
+    ghost_test_page();                                      /* tests: DQIX_GHOSTS_TEST, as the page writes the Ghost table */
+    journal_after_page();                                   /* the page's Ghosts, quick saves, guest cards (journal.c) */
     while ((n = sound_read(buf, 2048)) > 0)
         if (g_wav) { fwrite(buf, 4, n, g_wav); g_wav_frames += n; }
 }

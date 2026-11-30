@@ -12,6 +12,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include "nds.h"
+#include "journal.h"
 
 typedef int32_t s32; typedef uint32_t u32; typedef int16_t s16; typedef uint16_t u16; typedef uint8_t u8; typedef int8_t s8;
 
@@ -254,6 +255,39 @@ void sound_capture_written(int i, u8 v) {
     g_io7[0x508 + i] = v;
 }
 
+/* ---------------------------------------------------------------- the shadow's channels
+ * The shadow (journal.h) makes no sound. What the game can see of a channel
+ * is its busy bit, which clears when a one-shot sample ends: that depends on
+ * the channel's position alone, worked out here without decoding a sample.
+ * Time is banked and the channels catch up only when the game touches a
+ * sound register (io7.c calls sound_flush first), in the mixer's 1024-cycle
+ * steps, so what it reads is what it would have read. Sound
+ * capture (which writes into memory) mixes as usual. */
+static void chan_skip(int n, u32 cycles) {
+    Chan* c = &g_ch[n];
+    if (!(c->cnt & (1u << 31))) return;
+    u32 type = (c->cnt >> 29) & 3;
+    if (type == 3) return;                                          /* PSG and noise never end */
+    if (ch_looppos(n) + ch_length(n) < 16) return;
+    if (c->keyon) { chan_start(n); c->keyon = 0; }
+    u32 period = 0x10000u - ch_reload(n), t = c->timer + cycles;   /* each sample takes (0x10000 - reload) ticks */
+    if (t < 0x10000u) { c->timer = t; return; }
+    u32 steps = (t - 0x10000u) / period + 1;
+    /* where a sample checks for the end (pos units per format), and where it loops back to */
+    u32 loop = ch_looppos(n), len = loop + ch_length(n), rep = (c->cnt >> 27) & 3;
+    int64_t end = type == 0 ? len : type == 1 ? (len + 1) / 2 : (int64_t)len * 2;
+    int64_t back = type == 0 ? loop : type == 1 ? loop >> 1 : (int64_t)loop << 1;
+    int64_t p = c->pos, k0 = p < end ? end - p : 1;                /* the step that first reaches the end */
+    if (!(rep & 3) || steps < k0) { c->pos = (s32)(p + steps); c->timer = t - steps * period; return; }
+    if (rep & 1) {
+        int64_t cyc = end - back, r = steps - k0;
+        c->pos = (s32)(cyc > 0 ? back + r % cyc : back);
+        c->timer = t - steps * period;
+        return;
+    }
+    c->pos = (s32)end; c->timer = t - (u32)k0 * period; chan_end(c);   /* a one-shot sample ended */
+}
+
 /* ---------------------------------------------------------------- mixer */
 static u32 g_mix_cycles;
 #define OUT_N 16384                    /* stereo frames in the ring */
@@ -306,8 +340,20 @@ static void mix_one(void) {
     g_out_w = w + 1;
 }
 
+static u32 g_banked;                    /* the shadow's bus cycles not yet run (above) */
+void sound_flush(void) {
+    if (!g_banked) return;
+    u32 total = g_mix_cycles + g_banked, n = total / 1024;
+    g_banked = 0; g_mix_cycles = total % 1024;
+    if (n && (IO7_32_(0x500) & (1u << 15))) for (int i = 0; i < 16; i++) chan_skip(i, n * 512);
+}
+
 /* Advance the sound hardware by `cycles` (33.51 MHz bus cycles). */
 void sound_advance(uint32_t cycles) {
+    if (shadow_mode()) {
+        if (!(g_cap[0].cnt & 0x80) && !(g_cap[1].cnt & 0x80)) { g_banked += cycles; if (g_banked > (1u << 24)) sound_flush(); return; }
+        sound_flush();
+    }
     while (cycles) {
         uint32_t step = 1024 - g_mix_cycles;
         if (step > cycles) step = cycles;

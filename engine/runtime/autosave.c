@@ -34,6 +34,7 @@
 #include "nds.h"
 #include "session.h"
 #include "autosave.h"
+#include "journal.h"
 
 #define GAMESTATE   0x020F33D8u
 #define CARD_STATE  (GAMESTATE + 0x5CC8u) /* the serializer sets it; put back as it was after ours */
@@ -66,7 +67,7 @@ static struct {
     int log;
 } Q = { .log = -1 };
 
-void autosave_request(void) { Q.asked = 1; }
+void autosave_request(void) { Q.asked = 1; journal_quick_save(); }
 uint32_t autosave_count(void) { return Q.done; }
 uint32_t autosave_failed(void) { return Q.failed; }
 

@@ -138,7 +138,8 @@ static uint32_t unmapped_read(uint32_t a, int size) {
 /* DQIX_WATCHREAD=addr[,len]: log the ARM9 code that reads those bytes
  * (debugging; finding which function uses a value). Each reading place (its
  * lr) is logged once, with the functions entered just before. */
-static uint32_t g_rwatch = 1, g_rwatch_len;
+uint32_t g_mem_rwatch = 1; static uint32_t g_rwatch_len;     /* (cpu.h's fast path reads it) */
+#define g_rwatch g_mem_rwatch
 static void rwatch_hit(uint32_t a, uint32_t v, int size) {
     static uint32_t seen[512]; static int nseen;
     uint32_t lr = g_arm9.r[14];
@@ -184,7 +185,8 @@ uint32_t mem_read32(uint32_t a) {
     uint32_t v; memcpy(&v, p, 4); return v;
 }
 /* DQIX_WATCH=addr: log ARM9 writes to that word (debugging). */
-static uint32_t g_watch = 1;
+uint32_t g_mem_watch = 1;                                    /* (cpu.h's fast path reads it) */
+#define g_watch g_mem_watch
 static void watch_hit(uint32_t a, uint32_t v, int size) {
     fprintf(stderr, "[f%llu l%u] watch: write%d %08x = %x (lr %08x)\n", (unsigned long long)g_frame, g_vcount, size * 8, a, v, g_arm9.r[14]);
     if (getenv("DQIX_WATCHREGS")) { for (int i = 0; i < 13; i++) fprintf(stderr, " r%d=%08x", i, g_arm9.r[i]); fprintf(stderr, "\n"); }

@@ -19,6 +19,7 @@
 #include "bootskip.h"
 #include "battle_now.h"
 #include "autosave.h"
+#include "journal.h"
 
 typedef struct { uint64_t frame; uint32_t keys; int touch; int tx, ty; uint32_t len; } Press;
 
@@ -270,6 +271,7 @@ void input_update(void) {
         uint32_t v = session_frame_input(g_frame, session_pack(g_keys_down, g_touch_down, g_touch_x, g_touch_y));
         session_unpack(v, &g_keys_down, &g_touch_down, &g_touch_x, &g_touch_y);
     }
+    journal_inputs(&g_keys_down, &g_touch_down, &g_touch_x, &g_touch_y);   /* journal.c: recorded, or replayed */
     record(g_keys_down, g_touch_down, g_touch_x, g_touch_y);
 }
 

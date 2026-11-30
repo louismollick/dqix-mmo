@@ -1,0 +1,119 @@
+import { afterAll, beforeAll, expect, test } from "bun:test";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { SAVE_SIZE, SLOT, seal } from "@dqix-mmo/protocol/save";
+import type { ShadowMessage } from "@dqix-mmo/protocol/shadow";
+import { Session } from "./session";
+
+/** A save the title can load, with a Hero at `level`. */
+function save(level: number): Uint8Array<ArrayBuffer> {
+  const s = new Uint8Array(SAVE_SIZE);
+  for (const o of [0, SLOT]) {
+    s[o + 21] = 1;
+    s.set([18, 57, 57], o + 136 + 320);
+    s[o + 136 + 2] = level;
+    seal(s, o);
+  }
+  return s;
+}
+const b64 = (b: Uint8Array) => Buffer.from(b).toString("base64");
+
+// A stand-in for the server's /api/shadow calls.
+const calls: { what: string; level?: number; frame?: string | null }[] = [];
+const api = Bun.serve({
+  port: 0,
+  async fetch(req) {
+    const url = new URL(req.url);
+    if (req.headers.get("X-Shadow-Secret") !== "s") return new Response(null, { status: 403 });
+    if (url.pathname === "/api/shadow/save" && req.method === "GET") return new Response(save(5));
+    if (url.pathname === "/api/shadow/save" && req.method === "PUT") {
+      calls.push({ what: "save", level: new Uint8Array(await req.arrayBuffer())[136 + 2] ?? 0 });
+      return new Response(null, { status: 204 });
+    }
+    if (url.pathname === "/api/shadow/caught") {
+      calls.push({ what: "caught", frame: url.searchParams.get("frame") });
+      return new Response(null, { status: 204 });
+    }
+    return new Response(null, { status: 404 });
+  },
+});
+let work: string;
+beforeAll(() => {
+  work = mkdtempSync(join(tmpdir(), "shadow-test-"));
+});
+afterAll(() => {
+  api.stop(true);
+  rmSync(work, { recursive: true, force: true });
+});
+
+/** A session whose "engine" keeps the journal it gets, then reports these lines. */
+function session(lines: string[]) {
+  const report = join(work, `${crypto.randomUUID()}.txt`);
+  const kept = join(work, `${crypto.randomUUID()}.bin`);
+  writeFileSync(report, `${lines.join("\n")}\n`);
+  const got: ShadowMessage[] = [];
+  let resolve = () => {};
+  const finished = new Promise<void>((r) => (resolve = r));
+  const s = new Session(
+    { player: "p", hero: "h", lease: "l", exp: Date.now() + 60_000 },
+    "ticket",
+    {
+      api: `http://localhost:${api.port}`,
+      secret: "s",
+      engine: ["sh", "-c", `cat > ${kept}; cat ${report}`, "engine"],
+      rom: "rom.nds",
+      extract: "extract",
+      work,
+    },
+    (m) => got.push(m),
+    resolve,
+  );
+  return { s, got, finished, kept };
+}
+const start = { t: "start", rtc: Math.round(Date.now() / 1000), utcOffset: 0, church: false } as const;
+
+test("an honest session: the journal goes to the engine, its saves are stored in order", async () => {
+  calls.length = 0;
+  const { s, got, finished, kept } = session([
+    "ok 120",
+    `save 240 ${b64(save(6))}`,
+    "ok 240",
+    `save 360 ${b64(save(7))}`,
+    "end 400",
+  ]);
+  s.journal(new Uint8Array([1, 2, 3])); // before the engine runs: kept for it
+  await s.start(start);
+  s.journal(new Uint8Array([4, 5]));
+  s.leave();
+  await finished;
+  expect([...readFileSync(kept)]).toEqual([1, 2, 3, 4, 5]);
+  expect(calls).toEqual([
+    { what: "save", level: 6 },
+    { what: "save", level: 7 },
+  ]);
+  expect(got).toContainEqual({ t: "progress", frame: 240, pending: 0 });
+});
+
+test("a cheat: the server is told the frame, the page is told it was caught, nothing more is stored", async () => {
+  calls.length = 0;
+  const { s, got, finished } = session([
+    "ok 2400",
+    "mismatch 2520 0123456789abcdef fedcba9876543210",
+    `save 2640 ${b64(save(9))}`,
+  ]);
+  await s.start(start);
+  s.leave();
+  await finished;
+  expect(calls).toEqual([{ what: "caught", frame: "2520" }]);
+  expect(got.at(-1)).toEqual({ t: "caught", frame: 2520 });
+});
+
+test("a game whose clock isn't the time now isn't checked", async () => {
+  calls.length = 0;
+  const { s, got, finished } = session(["end 0"]);
+  await s.start({ ...start, rtc: start.rtc + 86_400 });
+  await finished;
+  expect(got).toEqual([{ t: "error", message: "the game's clock isn't the time now" }]);
+  expect(calls).toEqual([]);
+});

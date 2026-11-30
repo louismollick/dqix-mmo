@@ -1,0 +1,131 @@
+/**
+ * The shadow, from the page (docs/adr/0006-server-shadow.md): while a Hero is
+ * played solo, the server runs its own copy of the game from the same save
+ * with this game's journal (engine/runtime/journal.c), and the Hero's saves
+ * are the ones that copy writes. This page sends the journal as it plays and
+ * stores nothing itself.
+ *
+ * A Saver like HeroSaver for GameView: `settled()` once the server's copy
+ * has checked past the newest save and stored it; `stopped` once nothing more
+ * can be saved from here (the game no longer matched, the connection to the
+ * server's copy dropped, the Hero was opened elsewhere).
+ */
+import { SHADOW_WIDE_CULL, type ShadowMessage, type ShadowStart } from "@dqix-mmo/protocol/shadow";
+import type { DqixModule } from "../engine/engine";
+import type { Saver } from "./heroes";
+
+/** Frames between two pieces of the journal sent (a 10th of a second). */
+const SEND_EVERY = 6;
+/** The server's copy looks at the card every 120 frames: a save is behind it once it checked this far past it. */
+const CHECK_EVERY = 120;
+
+export class ShadowSaver implements Saver {
+  stopped: string | null = null;
+  failing = false;
+  onChange: () => void = () => {};
+  /** The engine's environment for a game the shadow follows: the journal on, and what it can't journal. */
+  readonly env: Record<string, string>;
+  private readonly ws: WebSocket;
+  private readonly unsent: Uint8Array<ArrayBuffer>[] = [];
+  /** The server's copy has checked the game up to this frame (the game's own count). */
+  checked = 0;
+  private pending = 0;
+  /** The game's frame when this page last saw the game save (0: not since it started). */
+  private savedAt = 0;
+  private sendNow = false;
+  private waiting: { done: () => void; fail: (e: Error) => void }[] = [];
+  private module: DqixModule | null = null;
+
+  constructor(
+    readonly id: string,
+    url: string,
+    ticket: string,
+    /** The page starts the title from the church's save (save.ts withoutQuickSave). */
+    church: boolean,
+  ) {
+    // The game's clock, as the engine would set it: local time as if it were UTC (io7.c rtc_base).
+    const utcOffset = -new Date().getTimezoneOffset() * 60;
+    const rtc = Math.floor(Date.now() / 1000) + utcOffset;
+    this.env = {
+      DQIX_JOURNAL: "1",
+      DQIX_RTC: String(rtc),
+      DQIX_UTC_OFFSET: String(utcOffset),
+      DQIX_WIDE_CULL: String(SHADOW_WIDE_CULL),
+    };
+    const start: ShadowStart = { t: "start", rtc, utcOffset, church };
+    this.ws = new WebSocket(`${url.replace(/\/$/, "")}/session?ticket=${encodeURIComponent(ticket)}`);
+    this.ws.binaryType = "arraybuffer";
+    this.ws.onopen = () => {
+      this.ws.send(JSON.stringify(start));
+      for (const b of this.unsent.splice(0)) this.ws.send(b);
+    };
+    this.ws.onmessage = (e) => this.receive(JSON.parse(String(e.data)) as ShadowMessage);
+    this.ws.onclose = () =>
+      this.stop(
+        "Lost the connection to the server's copy of your game: nothing more is saved here. Reload to go on.",
+      );
+  }
+
+  /** Once a frame (GameView): the journal goes out every SEND_EVERY frames, at once after a save. */
+  frame(m: DqixModule, frame: number): void {
+    this.module = m;
+    if (this.stopped) {
+      m._dqix_journal_take(); // nobody to send it to: taken so it doesn't pile up in the engine
+      return;
+    }
+    if (!this.sendNow && frame % SEND_EVERY !== 0) return;
+    this.sendNow = false;
+    this.flush();
+  }
+
+  /** The game saved (engine.ts read the card): the server's copy stores the same save itself. */
+  push(_save: Uint8Array<ArrayBuffer>): void {
+    const m = this.module;
+    if (m) this.savedAt = m.HEAPU32[m._dqix_frame() >> 2] ?? 0;
+    this.sendNow = true;
+  }
+
+  /** Resolves once the server's copy checked past the newest save and stored it. */
+  settled(): Promise<void> {
+    if (this.stopped) return Promise.reject(new Error(this.stopped));
+    if (this.isSettled()) return Promise.resolve();
+    this.flush();
+    return new Promise((done, fail) => this.waiting.push({ done, fail }));
+  }
+
+  private isSettled() {
+    return this.pending === 0 && (this.savedAt === 0 || this.checked >= this.savedAt + CHECK_EVERY);
+  }
+
+  private flush(): void {
+    const m = this.module;
+    if (!m) return;
+    const n = m._dqix_journal_take();
+    const at = m._dqix_journal_taken();
+    const bytes = new Uint8Array(m.HEAPU8.subarray(at, at + n));
+    if (this.ws.readyState === WebSocket.OPEN) this.ws.send(bytes);
+    else if (this.ws.readyState === WebSocket.CONNECTING) this.unsent.push(bytes);
+  }
+
+  private receive(m: ShadowMessage): void {
+    if (m.t === "progress") {
+      this.checked = m.frame;
+      this.pending = m.pending;
+      if (this.isSettled()) for (const w of this.waiting.splice(0)) w.done();
+    } else if (m.t === "caught") {
+      this.stop(
+        "Your game stopped matching the server's copy of it, so it was put back to its last checked save. Reload your Hero to go on from there.",
+      );
+    } else {
+      this.stop(`The server's copy of your game stopped: ${m.message}. Nothing more is saved here.`);
+    }
+  }
+
+  private stop(why: string): void {
+    if (this.stopped) return;
+    this.stopped = why;
+    for (const w of this.waiting.splice(0)) w.fail(new Error(why));
+    this.ws.close();
+    this.onChange();
+  }
+}

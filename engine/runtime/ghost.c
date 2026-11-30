@@ -401,10 +401,11 @@ void wrap_model_job(Cpu* c) {
 }
 
 /* Tests: DQIX_GHOSTS_TEST="dx,dz,look[,from[,to]];..." puts Ghosts beside
- * the Hero, as the page would: Ghost g stands dx, dz units from the Hero,
+ * the Hero, as the page would (where it would: frontend_none.c, once a
+ * frame after the page's hook): Ghost g stands dx, dz units from the Hero,
  * posed as the Hero is, in the look (56 hex digits, as GhostHero has it;
  * "-": none known), from frame `from` (0) to `to` (forever). */
-static void test_ghosts(void) {
+void ghost_test_page(void) {
     static int n = -1;
     static struct { double dx, dz; uint8_t look[GHOST_LOOK_SIZE]; unsigned long long from, to; } t[GHOST_MAX];
     if (n < 0) {
@@ -436,7 +437,6 @@ static int32_t distance(const GhostPose* a, const GhostPose* b) {
  * gives up the looks that can't stay, and builds the next one wanted. */
 void ghost_party_frame(Cpu* c, uint32_t field) {
     if (g_log < 0) { const char* e = getenv("DQIX_GHOST_LOG"); g_log = e ? atoi(e) : 0; }
-    test_ghosts();
     int map = mem_read16(PLACE);
     if (field != g_field || map != g_map) {
         for (int i = 0; i < LOOKS_MAX; i++) if (g_looks[i].state) drop(&g_looks[i], "a new field");

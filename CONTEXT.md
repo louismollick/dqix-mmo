@@ -60,6 +60,10 @@ _Avoid_: Hero card (that is for inspecting)
 DQIX's tag mode at the Quester's Rest, where every Ghost there counts as a nearby player, so guest cards and treasure maps are swapped with real players.
 _Avoid_: tag mode, passing
 
+**Shadow**:
+The server's own copy of a player's solo game, run from the same save with the inputs the player's game took (its journal). The Hero's saves are the ones the Shadow writes; a game whose memory stops matching it is caught.
+_Avoid_: replay, server instance, validator
+
 **Channel**:
 One of several copies of a crowded Map's player list; you only see the Ghosts in your Channel.
 _Avoid_: shard, server, instance

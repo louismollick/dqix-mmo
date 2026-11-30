@@ -31,6 +31,39 @@ void     mem_write8(uint32_t addr, uint8_t v);
 void     mem_write16(uint32_t addr, uint16_t v);
 void     mem_write32(uint32_t addr, uint32_t v);
 
+#if defined(RECOMP_FAST_MEM) && !defined(mem_read32)
+/* The shadow's build (apps/shadow, CFLAGS=-DRECOMP_FAST_MEM): the generated
+ * ARM9 code reads and writes main RAM and DTCM (where the game's stacks are)
+ * directly when nothing watches them (the DQIX_WATCH debug watches, HD text's
+ * tags, writes into the overlay code area); everything else goes through
+ * mem.c as before. ARM7 code (its own mem7_* macros) is left alone. */
+extern uint8_t g_main_ram[], g_dtcm[];
+extern uint32_t g_dtcm_base, g_mem_rwatch, g_mem_watch, g_overlay_area_start, g_overlay_area_end;
+extern int g_dtcm_enabled, g_tx_any;
+static inline uint8_t* fast_read(uint32_t a) {
+    if (g_mem_rwatch) return 0;
+    if (g_dtcm_enabled && (a & ~0x3FFFu) == g_dtcm_base) return &g_dtcm[a & 0x3FFFu];
+    return (a >> 24) == 2 ? &g_main_ram[a & 0x3FFFFFu] : 0;
+}
+static inline uint8_t* fast_write(uint32_t a) {
+    if (g_mem_watch || g_tx_any) return 0;
+    if (g_dtcm_enabled && (a & ~0x3FFFu) == g_dtcm_base) return &g_dtcm[a & 0x3FFFu];
+    return (a >> 24) == 2 && !(a >= g_overlay_area_start && a < g_overlay_area_end) ? &g_main_ram[a & 0x3FFFFFu] : 0;
+}
+static inline uint32_t mem_read32_fast(uint32_t a) { uint8_t* p = fast_read(a & ~3u); uint32_t v; if (!p) return mem_read32(a); memcpy(&v, p, 4); return v; }
+static inline uint16_t mem_read16_fast(uint32_t a) { uint8_t* p = fast_read(a & ~1u); uint16_t v; if (!p) return mem_read16(a); memcpy(&v, p, 2); return v; }
+static inline uint8_t mem_read8_fast(uint32_t a) { uint8_t* p = fast_read(a); return p ? *p : mem_read8(a); }
+static inline void mem_write32_fast(uint32_t a, uint32_t v) { uint8_t* p = fast_write(a & ~3u); if (p) memcpy(p, &v, 4); else mem_write32(a, v); }
+static inline void mem_write16_fast(uint32_t a, uint16_t v) { uint8_t* p = fast_write(a & ~1u); if (p) memcpy(p, &v, 2); else mem_write16(a, v); }
+static inline void mem_write8_fast(uint32_t a, uint8_t v) { uint8_t* p = fast_write(a); if (p) *p = v; else mem_write8(a, v); }
+#define mem_read32 mem_read32_fast
+#define mem_read16 mem_read16_fast
+#define mem_read8 mem_read8_fast
+#define mem_write32 mem_write32_fast
+#define mem_write16 mem_write16_fast
+#define mem_write8 mem_write8_fast
+#endif
+
 void     cpu_write_cpsr_ctl(Cpu* c, uint32_t value, uint32_t mask);
 void     cpu_write_spsr(Cpu* c, uint32_t value, uint32_t mask);
 uint32_t cpu_read_spsr(Cpu* c);

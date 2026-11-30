@@ -1,0 +1,49 @@
+# The server runs its own copy of every solo game, and keeps only its saves
+
+ADR 0001 left the server trusting every client, so nothing a player owned
+could be traded. To check a game we run it a second time: while a Hero is
+played solo, a shadow host on the operator's machine (apps/shadow) runs the
+same session from the same save, and the Hero's saves are the ones that copy
+writes. The page sends what the game took from outside each frame, its
+journal (engine/runtime/journal.c), never its saves.
+
+The journal carries the frame's buttons and touch as the game read them, the
+Ghost table the page writes, quick saves asked for and guest cards handed in,
+and every 120 frames a fingerprint of main RAM. What it can't carry is fixed
+for both copies at the start: the clock (checked against the server's), and
+the wide culling side (a Visit's, 43). If a fingerprint differs, the player's
+game computed something the game wouldn't have: the shadow tells the server,
+which voids the lease, so nothing after the last stored save counts. The
+cheat is never saved; that is the rollback. The fingerprints only make it
+quick and visible: since the saves are the shadow's own, a game that faked
+them (running an honest copy beside a cheating one) still saves nothing but
+what its inputs made.
+
+The shadow draws no picture and makes no sound (DQIX_SHADOW): only what the
+game itself computes, checked equal to a full copy. With direct RAM access in
+the generated code and coroutine switches without system calls, one copy
+runs about 26 times real time on an ARM VPS core (Neoverse N1), and 30 copies
+kept real time on 2 cores with about 8 MB of memory each. The image carries
+no game code: it builds the game from the operator's ROM at its first start,
+as each player's browser does.
+
+We chose this over checking what clients report against public tables (an
+"item ledger"): the client is open source, so its claims can be forged, and
+edits the ledger doesn't watch still turn into real loot. A copy of the game
+catches every change the inputs don't explain without any rule about the game.
+
+## Consequences
+
+- The server runs game code, on a machine its operator controls and built
+  from their own ROM (ADR 0001 kept it off the server). Whether that is
+  acceptable is the operator's call; without SHADOW_URL nothing changes.
+- Each solo player online costs a share of a CPU core on the shadow host
+  (MAX_SESSIONS). The host being down means solo games aren't saved.
+- Visits aren't shadowed yet: every PC already checks every console's
+  fingerprints, and their pages store their own saves, but only under a
+  lease the Visit room vouched for. Each stored save says where it came from
+  (HeroRow.source); only "shadow" saves are checked.
+- Anything the page can do to the game must go through the journal, or the
+  honest player is caught. The e2e (apps/web/e2e/shadow.ts) and the native
+  test (engine/tests/shadow/run.sh) play with Ghosts, menus and battles.
+- Bots and RNG manipulation are real play: they replay fine.

@@ -1,6 +1,6 @@
 import { DurableObject } from "cloudflare:workers";
 import type { CollectionSummary } from "@dqix-mmo/protocol/collection";
-import { type HeroCollection, type HeroRow, MAX_HEROES } from "@dqix-mmo/protocol/heroes";
+import { type HeroCollection, type HeroRow, MAX_HEROES, type SaveSource } from "@dqix-mmo/protocol/heroes";
 import { type HeroSummary, resumeSlot, SAVE_SIZE, summarize } from "@dqix-mmo/protocol/save";
 import { page, refresh, summaryJson } from "./collection";
 import type { Env } from "./env";
@@ -27,6 +27,13 @@ const HOLD_MS = 3 * 60 * 1000;
  * Each Hero also keeps one older save (`backup`, from the last hourly
  * rotation: up to about an hour old), for us to put back by hand if a save
  * goes wrong; players don't see it.
+ *
+ * With a shadow (env.SHADOW_URL, docs/adr/0006-server-shadow.md), a Hero
+ * played solo is saved only by the shadow host (shadowWrite): the page's own
+ * writes are refused, except under a lease the Visit room vouched for
+ * (permitVisit: Visits aren't shadowed yet). A shadow that catches a game no
+ * longer matching (caught) voids the lease: nothing that game saves after
+ * its last checked save is kept, and `caught` counts how often it happened.
  */
 export class Account extends DurableObject<Env> {
   private readonly sql = this.ctx.storage.sql;
@@ -40,6 +47,19 @@ export class Account extends DurableObject<Env> {
       "CREATE TABLE IF NOT EXISTS holds (id TEXT PRIMARY KEY, lease TEXT NOT NULL, until INTEGER NOT NULL)",
     );
     refresh(this.sql); // the `collection` column (collection.ts)
+    const columns = new Set(
+      this.sql
+        .exec<{ name: string }>("PRAGMA table_info(heroes)")
+        .toArray()
+        .map((c) => c.name),
+    );
+    if (!columns.has("visit_lease")) this.sql.exec("ALTER TABLE heroes ADD COLUMN visit_lease TEXT");
+    if (!columns.has("caught"))
+      this.sql.exec("ALTER TABLE heroes ADD COLUMN caught INTEGER NOT NULL DEFAULT 0");
+    // Where the stored save came from (HeroRow.source), and the session (lease) that stored it: a
+    // session found cheating later can be traced to the saves it made.
+    if (!columns.has("source")) this.sql.exec("ALTER TABLE heroes ADD COLUMN source TEXT");
+    if (!columns.has("session")) this.sql.exec("ALTER TABLE heroes ADD COLUMN session TEXT");
   }
 
   list(): HeroRow[] {
@@ -50,7 +70,8 @@ export class Account extends DurableObject<Env> {
         updated: number | null;
         summary: string | null;
         collection: string | null;
-      }>("SELECT id, created, updated, summary, collection FROM heroes ORDER BY created")
+        source: SaveSource | null;
+      }>("SELECT id, created, updated, summary, collection, source FROM heroes ORDER BY created")
       .toArray()
       .map((r) => ({
         ...r,
@@ -71,15 +92,17 @@ export class Account extends DurableObject<Env> {
       updated: save ? now : null,
       summary: save && summarize(save),
       collection: collection ? (JSON.parse(collection) as CollectionSummary) : null,
+      source: save ? "import" : null,
     };
     this.sql.exec(
-      "INSERT INTO heroes (id, created, updated, save, summary, collection) VALUES (?, ?, ?, ?, ?, ?)",
+      "INSERT INTO heroes (id, created, updated, save, summary, collection, source) VALUES (?, ?, ?, ?, ?, ?, ?)",
       row.id,
       row.created,
       row.updated,
       save,
       row.summary && JSON.stringify(row.summary),
       collection,
+      row.source,
     );
     return row;
   }
@@ -103,7 +126,55 @@ export class Account extends DurableObject<Env> {
       .toArray()[0]?.save;
   }
 
-  write(id: string, lease: string, save: Uint8Array): "ok" | "taken" | "missing" | "bad save" {
+  /** The page's write (the player's own game): with a shadow, only under a Visit's lease. */
+  write(id: string, lease: string, save: Uint8Array): "ok" | "taken" | "missing" | "bad save" | "shadowed" {
+    const row = this.sql
+      .exec<{ visit_lease: string | null }>("SELECT visit_lease FROM heroes WHERE id = ?", id)
+      .toArray()[0];
+    const visit = !!row && row.visit_lease === lease;
+    if (this.env.SHADOW_URL && row && !visit) return "shadowed";
+    return this.store(id, lease, save, visit ? "visit" : "page");
+  }
+
+  /** The shadow host's write: the save its own copy of the game wrote. */
+  shadowWrite(id: string, lease: string, save: Uint8Array): "ok" | "taken" | "missing" | "bad save" {
+    return this.store(id, lease, save, "shadow");
+  }
+
+  /** The save the shadow starts from: the Hero's, while this lease is the one playing it. */
+  shadowRead(id: string, lease: string): ArrayBuffer | null | "taken" | "missing" {
+    const row = this.sql
+      .exec<{ save: ArrayBuffer | null; lease: string | null }>(
+        "SELECT save, lease FROM heroes WHERE id = ?",
+        id,
+      )
+      .toArray()[0];
+    if (!row) return "missing";
+    return row.lease === lease ? row.save : "taken";
+  }
+
+  /** The shadow caught this lease's game no longer matching (at that frame): its lease is void. */
+  caught(id: string, lease: string, frame: number): "ok" | "taken" {
+    const row = this.sql
+      .exec<{ lease: string | null }>("SELECT lease FROM heroes WHERE id = ?", id)
+      .toArray()[0];
+    if (!row || row.lease !== lease) return "taken";
+    this.sql.exec("UPDATE heroes SET lease = NULL, caught = caught + 1 WHERE id = ?", id);
+    console.warn(`shadow: Hero ${id} caught at frame ${frame}`);
+    return "ok";
+  }
+
+  /** A Visit started with this Hero under this lease: its page may store its saves (Visits aren't shadowed). */
+  permitVisit(id: string, lease: string): void {
+    this.sql.exec("UPDATE heroes SET visit_lease = ? WHERE id = ? AND lease = ?", lease, id, lease);
+  }
+
+  private store(
+    id: string,
+    lease: string,
+    save: Uint8Array,
+    source: SaveSource,
+  ): "ok" | "taken" | "missing" | "bad save" {
     if (save.byteLength !== SAVE_SIZE || resumeSlot(save) === null) return "bad save";
     const row = this.sql
       .exec<{ lease: string | null; save: ArrayBuffer | null; backup_at: number | null }>(
@@ -118,11 +189,13 @@ export class Account extends DurableObject<Env> {
     if (row.save && (row.backup_at === null || now - row.backup_at >= BACKUP_EVERY_MS))
       this.sql.exec("UPDATE heroes SET backup = save, backup_at = ? WHERE id = ?", now, id);
     this.sql.exec(
-      "UPDATE heroes SET save = ?, updated = ?, summary = ?, collection = ? WHERE id = ?",
+      "UPDATE heroes SET save = ?, updated = ?, summary = ?, collection = ?, source = ?, session = ? WHERE id = ?",
       save,
       now,
       JSON.stringify(summarize(save)),
       summaryJson(save),
+      source,
+      lease,
       id,
     );
     return "ok";
@@ -150,7 +223,11 @@ export class Account extends DurableObject<Env> {
   }
 
   /** The save the others played home for a gone PC: stored if the Hero wasn't opened elsewhere since. */
-  visitWrite(id: string, lease: string, save: Uint8Array): "ok" | "taken" | "missing" | "bad save" {
+  visitWrite(
+    id: string,
+    lease: string,
+    save: Uint8Array,
+  ): "ok" | "taken" | "missing" | "bad save" | "shadowed" {
     const r = this.write(id, lease, save);
     this.release(id, lease);
     return r;

@@ -57,6 +57,7 @@
 #include "nds.h"
 #include "session.h"
 #include "canvass.h"
+#include "journal.h"
 #include "ghost.h"
 
 #define GAMESTATE   0x020F33D8u   /* GameState (func_0200f398) */
@@ -223,6 +224,7 @@ static int card_ok(uint8_t* card) {
 }
 
 int canvass_inject(const uint8_t* card) {
+    journal_canvass_inject(card);                      /* the shadow hands in the same card (journal.c) */
     if (g_queued == GUEST_MAX || known(card)) return 0;
     memcpy(g_queue[g_queued], card, CANVASS_CARD_SIZE);
     if (!card_ok(g_queue[g_queued])) return 0;

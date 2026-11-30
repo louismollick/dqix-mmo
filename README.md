@@ -9,6 +9,8 @@ uploaded or stored here.
   our browser and MMO changes on top.
 - `apps/web/`: the website and game client (React, Vite).
 - `apps/server/`: the server (a Cloudflare Worker with Durable Objects).
+- `apps/shadow/`: the shadow host (optional): the server's own copy of every
+  solo game, on the operator's machine (docs/adr/0006).
 - `packages/protocol/`: the messages between them.
 - `CONTEXT.md`: the words we use. `docs/adr/`: decisions and why.
 
@@ -83,6 +85,14 @@ the local server; never deployed yet):
   In 16:9 too: every console counts the same wide view as in view. A Visit
   has the same HUD and one-screen rule, from the player's own console: the
   party's cards, the minimap with a dot for each other player, Visit chat.
+- The Shadow (when the server has one, docs/adr/0006): while a Hero is played
+  solo, the server's own copy of the game runs the same session from the
+  page's journal (each frame's buttons and touch, the Ghosts, quick saves and
+  guest cards), and the Hero's saves are the ones that copy writes. A game
+  whose memory stops matching it (a cheat: a save editor, a memory edit) is
+  caught within seconds: the page says so, and the Hero goes back to its last
+  checked save. Each Hero's save says where it came from (the Hero list's
+  `source`: shadow, visit, page or import).
 
 Known limits:
 
@@ -94,6 +104,10 @@ Known limits:
 - No Ghosts during a Visit; joining a Visit already running restarts it (a
   full ending, then a full start).
 - Phones: Enhanced's 3D is capped at 4x, not yet tried on a device.
+- Visits aren't shadowed yet: their pages store their own saves (every PC
+  still checks every console's fingerprints), only under a lease the Visit
+  room vouched for. A shadowed game's widescreen counts a 16:9 view as in
+  view, as a Visit's; its saves stop if the shadow host is down or full.
 - The HUD is part of the one-screen plan's design, not all of it yet: no
   orders on the battle cards ("Follow Orders"), the gold is still the game's
   own window (in the X menu), no Battle tab in the chat (battle messages are
@@ -152,6 +166,7 @@ outside the browser.
 | ------------------------------------------------------ | ------------------------------------------------ | ------- |
 | the engine: runtime, recompiler, Visit bot             | `engine/tests/visit/run.sh` (native, headless)   | 15-40 s |
 | auto-save                                              | `engine/tests/autosave/run.sh rom.nds field.sav` | 30 s    |
+| the journal, the shadow                                | `engine/tests/shadow/run.sh rom.nds field.sav`   | 40 s    |
 | the site's wiring: pages, server, a Worker per console | `apps/web/e2e/*.ts` (browser profiles)           | 10-40 s |
 | anything                                               | `bun run check` (lint, types, unit tests)        |         |
 
@@ -252,3 +267,33 @@ Accounts are optional. Without them anyone can join anonymously. To require
 sign-in, create a free [Clerk](https://clerk.com) app, then
 `bunx wrangler secret put CLERK_SECRET_KEY` (in `apps/server`) and build the
 site with `VITE_CLERK_PUBLISHABLE_KEY` set.
+
+### Hosting the shadow (optional)
+
+The shadow (docs/adr/0006) runs on a machine of yours: the image
+`ghcr.io/louismollick/dqix-mmo-shadow` (arm64 and amd64, built by
+`.github/workflows/shadow-image.yml`; `latest` is main's). It holds no game:
+at its first start it builds the game from your ROM (about 30 s on 12 cores,
+a few minutes on 2) into its data folder. Each solo player online takes about
+5% of an ARM VPS core and 10 MB.
+
+```sh
+echo "$GITHUB_PAT" | docker login ghcr.io -u louismollick --password-stdin   # a token with read:packages (private repo)
+mkdir -p ~/dqix-shadow && cp rom.nds ~/dqix-shadow/rom.nds
+docker run -d --name dqix-shadow --restart unless-stopped -p 8790:8790 \
+  -v ~/dqix-shadow:/data \
+  -e SHADOW_API=https://your-site.example -e SHADOW_SECRET=... -e MAX_SESSIONS=30 \
+  ghcr.io/louismollick/dqix-mmo-shadow:latest
+curl localhost:8790/health                                                     # {"sessions":0,"max":30}
+```
+
+Pages connect to it directly, so put it behind HTTPS (your reverse proxy, or
+a Cloudflare Tunnel) and give the server its address and the same secret:
+
+```sh
+# apps/server/wrangler.jsonc "vars": { "SHADOW_URL": "wss://shadow.your-site.example" }
+bunx wrangler secret put SHADOW_SECRET
+```
+
+Without `SHADOW_URL` nothing changes: pages store their own saves. Locally,
+`apps/web/e2e/shadow.ts` says how to run the shadow host from source.

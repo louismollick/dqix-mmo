@@ -2,6 +2,15 @@ import { verifyToken } from "@clerk/backend";
 import { AnonId, MapId } from "@dqix-mmo/protocol";
 import { HEROES_PATH, LEASE_HEADER } from "@dqix-mmo/protocol/heroes";
 import { SAVE_SIZE } from "@dqix-mmo/protocol/save";
+import {
+  SHADOW_PATH,
+  SHADOW_SECRET_HEADER,
+  SHADOW_TICKET_HEADER,
+  SHADOW_URL_HEADER,
+  signTicket,
+  TICKET_MS,
+  verifyTicket,
+} from "@dqix-mmo/protocol/shadow";
 import { SOCIAL_PATH } from "@dqix-mmo/protocol/social";
 import { VisitCode } from "@dqix-mmo/protocol/visit";
 import { COLLECTION_ROUTE, serveCollection } from "./collection";
@@ -23,6 +32,7 @@ const VISIT_WS = /^\/api\/visits\/([^/]+)\/ws$/;
  *   GET /api/visits/:code/ws?token=JWT          WebSocket into that Visit's room
  *   /api/heroes...?token=JWT                    the account's Heroes and saves (heroes())
  *   GET /api/collections/:player/:hero?token=JWT a Hero's collection (collection.ts)
+ *   /api/shadow/...?ticket=T                    the shadow host's: a session's saves (shadow())
  *   GET /toolchain/:version/:path               the toolchain bundle, from R2 (toolchain.ts)
  * Everything else is the website (static assets, see wrangler.jsonc).
  * Without accounts, every socket also takes `anon=ID` (AnonId).
@@ -39,6 +49,7 @@ export default {
       const player = await playerId(url, env);
       return player ? serveCollection(c, player, env) : new Response("sign in first", { status: 401 });
     }
+    if (url.pathname.startsWith(`${SHADOW_PATH}/`)) return shadow(req, url, env);
     const v = url.pathname.match(VISIT_WS);
     if (v) {
       const code = VisitCode.safeParse(v[1]);
@@ -139,7 +150,17 @@ async function heroes(req: Request, url: URL, env: Env): Promise<Response> {
     const open = await account.open(id);
     if (!open) return new Response("no such Hero", { status: 404 });
     if (open === "saving") return new Response("Your Visit is still saving", { status: 423 });
-    const headers = { [LEASE_HEADER]: open.lease };
+    const headers: Record<string, string> = { [LEASE_HEADER]: open.lease };
+    if (env.SHADOW_URL && env.SHADOW_SECRET) {
+      headers[SHADOW_URL_HEADER] = env.SHADOW_URL;
+      const exp = Date.now() + TICKET_MS;
+      headers[SHADOW_TICKET_HEADER] = await signTicket(env.SHADOW_SECRET, {
+        player,
+        hero: id,
+        lease: open.lease,
+        exp,
+      });
+    }
     return open.save ? new Response(open.save, { headers }) : new Response(null, { status: 204, headers });
   }
   if (req.method === "GET" && what === "/save") {
@@ -151,8 +172,50 @@ async function heroes(req: Request, url: URL, env: Env): Promise<Response> {
     if (tooBig(req)) return new Response("not a DQIX save", { status: 400 });
     const lease = req.headers.get(LEASE_HEADER) ?? "";
     const r = await account.write(id, lease, new Uint8Array(await req.arrayBuffer()));
+    if (r === "shadowed")
+      return new Response("this Hero's saves come from the server's copy of the game", { status: 403 });
     const status = { ok: 204, taken: 409, missing: 404, "bad save": 400 }[r];
     return new Response(r === "ok" ? null : r, { status });
+  }
+  return new Response("not found", { status: 404 });
+}
+
+/**
+ * The shadow host's calls (packages/protocol/src/shadow.ts), with the shared
+ * secret and the session's ticket:
+ *   GET  /api/shadow/save?ticket=T          the save the session started from (204: a new game)
+ *   PUT  /api/shadow/save?ticket=T          a save the shadow's copy wrote
+ *   POST /api/shadow/caught?ticket=T&frame=F  the game stopped matching: its lease is void
+ * 409 when the Hero was opened elsewhere since (the session is over).
+ */
+async function shadow(req: Request, url: URL, env: Env): Promise<Response> {
+  const given = new TextEncoder().encode(req.headers.get(SHADOW_SECRET_HEADER) ?? "");
+  const secret = new TextEncoder().encode(env.SHADOW_SECRET ?? "");
+  if (
+    !env.SHADOW_SECRET ||
+    given.byteLength !== secret.byteLength ||
+    !crypto.subtle.timingSafeEqual(given, secret)
+  )
+    return new Response("not the shadow", { status: 403 });
+  const t = await verifyTicket(env.SHADOW_SECRET, url.searchParams.get("ticket") ?? "");
+  if (!t) return new Response("bad ticket", { status: 403 });
+  const account = env.ACCOUNT.get(env.ACCOUNT.idFromName(t.player));
+  const what = url.pathname.slice(SHADOW_PATH.length);
+  if (what === "/save" && req.method === "GET") {
+    const save = await account.shadowRead(t.hero, t.lease);
+    if (save === "missing") return new Response("no such Hero", { status: 404 });
+    if (save === "taken") return new Response("taken", { status: 409 });
+    return save ? new Response(save) : new Response(null, { status: 204 });
+  }
+  if (what === "/save" && req.method === "PUT") {
+    if (tooBig(req)) return new Response("not a DQIX save", { status: 400 });
+    const r = await account.shadowWrite(t.hero, t.lease, new Uint8Array(await req.arrayBuffer()));
+    const status = { ok: 204, taken: 409, missing: 404, "bad save": 400 }[r];
+    return new Response(r === "ok" ? null : r, { status });
+  }
+  if (what === "/caught" && req.method === "POST") {
+    const r = await account.caught(t.hero, t.lease, Number(url.searchParams.get("frame") ?? 0));
+    return new Response(null, { status: r === "ok" ? 204 : 409 });
   }
   return new Response("not found", { status: 404 });
 }
