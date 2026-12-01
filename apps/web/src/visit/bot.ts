@@ -41,8 +41,7 @@ export const botStart = (): BotStatus => ({ phase: BotPhase.title, party: 0, tri
  * back in the Quester's Rest to end it still plays, one that left alone is
  * going home or home).
  */
-export const allDone = (bots: readonly BotStatus[]) =>
-  bots.every((b) => b.phase >= BotPhase.done);
+export const allDone = (bots: readonly BotStatus[]) => bots.every((b) => b.phase >= BotPhase.done);
 
 /** Every console is home and saved: the Visit can close. */
 export const allHome = (bots: readonly BotStatus[]) => bots.every((b) => b.phase === BotPhase.home);

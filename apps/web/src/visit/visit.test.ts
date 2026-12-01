@@ -24,7 +24,9 @@ describe("startingText", () => {
     // asked to end, some already back in the Quester's Rest: still playing, no loading screen
     expect(startingText(names, [bot(BotPhase.ready), bot(BotPhase.done), bot(BotPhase.ready)], 0)).toBeNull();
     // a Guest leaving alone, or home: the others still play
-    expect(startingText(names, [bot(BotPhase.done), bot(BotPhase.done), bot(BotPhase.leaving)], 0)).toBeNull();
+    expect(
+      startingText(names, [bot(BotPhase.done), bot(BotPhase.done), bot(BotPhase.leaving)], 0),
+    ).toBeNull();
     expect(startingText(names, [bot(BotPhase.done), bot(BotPhase.done), bot(BotPhase.home)], 1)).toBeNull();
   });
 });
