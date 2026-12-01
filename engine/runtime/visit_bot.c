@@ -39,18 +39,10 @@
  *
  * Ending, when this console's input carries VISIT_LEAVE_BIT (the page asks
  * every console once any player ends the Visit):
- *   - every Guest walks to Pavo in the Host's Quester's Rest and, at the
- *     same frame (from the input, see VISIT_LEAVE_FRAME), talks to him:
- *     "Return to your own world". (One at a time, the Guests still there
- *     often lost their link to the Host once the first one had left, with
- *     3-4 players: docs/spikes/visit-ending.md. The Host can't close the
- *     Rapportal on its Guests: Pavo refuses.) Going home writes no save, so:
- *   - the Host waits for its party to be just its Hero again. HOST_WAIT
- *     frames after the end began (its Guests are home by then, it is
- *     usually closing its Rapportal) its DS goes out of range
- *     (wifi_out_of_range, the same frame on every PC), as if switched off:
- *     in the browser a Guest's going home sometimes never reached the
- *     Host's game, and Pavo won't close the Rapportal on a Guest it counts.
+ *   - every Guest walks to Pavo in the Host's Quester's Rest and talks to
+ *     him: "Return to your own world". (The Host can't close the Rapportal
+ *     on its Guests: Pavo refuses.) Going home writes no save, so:
+ *   - the Host waits for its party to be just its Hero again.
  *   - home (a Guest back in its world; the Host once every Guest is gone),
  *     it asks Pavo to "Visit another world"
  *     only for the save he makes first ("commit your story to the adventure
@@ -96,11 +88,10 @@ enum { K_A = 1 << 0, K_B = 1 << 1, K_RIGHT = 1 << 4, K_LEFT = 1 << 5, K_UP = 1 <
 #define ARRIVAL 900         /* Host: frames from a full count to the last Guest's arrival */
 #define SETTLE 120          /* frames free on the field with everyone there before it is done */
 #define STILL 40            /* frames free on the field before it counts as free (lines can pause that long) */
-#define HOST_WAIT 1500      /* ending: frames after which the Host, if not saved yet, goes out of range */
 #define GONE_STUCK 1800     /* a gone console never free this long goes back anyway */
 
 VisitBotState g_visit_bot;
-uint32_t g_visit_leave;
+int g_visit_leave;
 int g_visit_go_home;
 
 #ifdef __EMSCRIPTEN__
@@ -129,9 +120,6 @@ static struct {
     int chose;              /* answered Pavo's menu since the last time free */
     uint64_t full_at;       /* when the party count reached every player */
     int leaving;            /* ending the Visit (VISIT_LEAVE_BIT) */
-    uint64_t leave_at;      /* the frame it started ending */
-    uint64_t go_at;         /* ending, a Guest: the frame it talks to Pavo, the same for every Guest */
-    int away;               /* Host: gone out of range (HOST_WAIT) */
     int faced;              /* at Pavo: turned to him, A next */
     int home;               /* ending: a Guest back in its own world, the Host with its Guests gone */
     int closed, saving;     /* ending: the Host's Rapportal is closed; asked Pavo for the save */
@@ -205,9 +193,6 @@ static void decide(void) {
         if (!B.home && party <= B.own && (B.host || B.chose)) {
             B.home = 1; B.chose = 0; B.yes = 0; B.saved = 0;
             say("home: saving");
-        }
-        if (B.host && !B.away && !B.saved && g_frame >= B.leave_at + HOST_WAIT) {
-            B.away = 1; wifi_out_of_range(); say("not saved yet: out of range");
         }
         if (B.saved) {
             g_visit_bot.phase = BOT_HOME;
@@ -290,10 +275,6 @@ static void decide(void) {
     else if (z > PAVO_Z + 2) press(K_UP, 1, 0);
     else if (z < PAVO_Z - 4) press(K_DOWN, 1, 0);
     else {
-        /* Going home, every Guest talks to Pavo at the same frame, so they say
-         * Yes together: one gone while another still talked to Pavo wedged
-         * that one (3-4 players). */
-        if (B.leaving && !B.host && !B.home && g_frame < B.go_at) return;
         /* face him first: a Hero that stood there a while may look elsewhere
          * (seen: a Host pressing A at Pavo's back for minutes); Up only turns
          * it, the counter is in the way */
@@ -376,7 +357,7 @@ void visit_bot_input(uint32_t v) {
         say("End Visit asked");
     }
     if ((g_visit_bot.phase != BOT_DONE && g_visit_bot.phase != BOT_READY) || !(v & VISIT_LEAVE_BIT)) return;
-    B.leaving = 1; B.chose = 0; B.still = 0; B.faced = 0; B.leave_at = g_frame; B.go_at = v & VISIT_LEAVE_FRAME;
+    B.leaving = 1; B.chose = 0; B.still = 0; B.faced = 0;
     g_visit_bot.phase = BOT_LEAVING;
     say("going home");
 }
@@ -401,7 +382,7 @@ int visit_bot_frame(uint64_t frame, uint32_t* v) {
     }
     {   static long long leave_at = -2;            /* tests: DQIX_VISIT_LEAVE=frame, everyone ends the Visit then */
         if (leave_at == -2) { const char* e = getenv("DQIX_VISIT_LEAVE"); leave_at = e ? atoll(e) : -1; }
-        if (leave_at >= 0 && (long long)frame == leave_at) visit_bot_input(VISIT_LEAVE_BIT | (uint32_t)(frame + VISIT_LEAVE_AFTER));
+        if (leave_at >= 0 && (long long)frame == leave_at) visit_bot_input(VISIT_LEAVE_BIT);
     }
     {   /* tests: DQIX_POKE=console,frame,address,value writes that u32 on that
          * console then, e.g. a Guest's gold (020f6d48) to see that what it earns

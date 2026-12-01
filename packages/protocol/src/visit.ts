@@ -98,19 +98,14 @@ const Buttons = z.number().int().min(0).max(0xfffffffe);
 /**
  * The words a gone player's console gets (runner.ts fillGone, visit_bot.h):
  * GONE (its bot takes it home), GONE_STAY (a gone Host's, until every Guest
- * is back), or the end's LEAVE_BIT with the frame its Guests go home under it.
+ * is back), or the end's LEAVE word.
  */
 export const VISIT_WORDS = { leaveBit: 1 << 30, gone: 0xbfffe000, goneStay: 0x3fffe000 } as const;
 /** Only those: never a player's buttons, which the PCs still here have no say in. */
 const GoneWord = z
   .number()
   .int()
-  .refine(
-    (w) =>
-      w === VISIT_WORDS.gone ||
-      w === VISIT_WORDS.goneStay ||
-      (w >= VISIT_WORDS.leaveBit && w < 2 * VISIT_WORDS.leaveBit),
-  );
+  .refine((w) => w === VISIT_WORDS.gone || w === VISIT_WORDS.goneStay || w === VISIT_WORDS.leaveBit);
 /** A 64-bit memory fingerprint, as 16 hex digits. */
 const Fingerprint = z.string().regex(/^[0-9a-f]{16}$/);
 

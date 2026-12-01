@@ -17,10 +17,12 @@
  *   gohome   End Visit asked (VISIT_GO_HOME_BIT): the console goes back to
  *            the Quester's Rest 1F once free to walk, then stands ready
  *   end      End Visit: every Guest goes home, everyone saves (visit_bot.c);
- *            put it on every console, as it is the same frame for all
+ *            put it on every console, as the page does. On one Guest only
+ *            (end@2), only that Guest goes home and the others play on
+ *   look     log this console's party size, Map, Hero position and message state
  *
  * The anchor is the same frame on every console, so a step happens at the
- * same frame everywhere and End Visit lines up as it must. The harness
+ * same frame everywhere and a run can be replayed exactly. The harness
  * writes it into the control file once every console's bot is done (each
  * console reads it from there; one that reads it too late says so), and
  * passes it as DQIX_VISIT_TEST_AT to replay the run exactly. Each console
@@ -38,8 +40,9 @@
 #include "session.h"
 #include "visit_bot.h"
 #include "battle_now.h"
+#include "ghost.h"
 
-enum { STEP_KEYS, STEP_BATTLE, STEP_WARP, STEP_END, STEP_GO_HOME, STEP_GONE };
+enum { STEP_KEYS, STEP_BATTLE, STEP_WARP, STEP_END, STEP_GO_HOME, STEP_GONE, STEP_LOOK };
 typedef struct { long long after; int kind; uint32_t v; int len; unsigned consoles; } Step;
 
 #define MAX_STEPS 256
@@ -94,6 +97,7 @@ static void parse(const char* text) {
         else if (!strcmp(what, "end")) { st.kind = STEP_END; st.len = 1; }
         else if (!strcmp(what, "gohome")) { st.kind = STEP_GO_HOME; st.len = 1; }
         else if (!strcmp(what, "gone")) { st.kind = STEP_GONE; st.len = 1; }
+        else if (!strcmp(what, "look")) { st.kind = STEP_LOOK; st.len = 1; }
         else if (!(st.v = parse_what(what))) { say("bad step %s", tok); continue; }
         if (st.consoles & (1u << session_console())) T.s[T.n++] = st;
         if (st.after + st.len > T.end) T.end = st.after + st.len;
@@ -113,6 +117,16 @@ static void read_anchor(void) {
         say(a < (long long)g_frame ? "anchor %lld read too late" : "anchor %lld", a);
     }
     fclose(f);
+}
+
+/* "look": what this console sees now (the party's size, the message window's state, as visit_bot.c reads them) */
+static void look(void) {
+    GhostHero h = { 0 };
+    int hero = ghost_read_hero(&h);
+    uint32_t win = mem_read32(0x0210781Cu);
+    int st = (win >> 22) == (0x02000000u >> 22) ? (int)mem_read32(win + 0x9a0) : -1;
+    say("look: party %d map %d at %d,%d free %d msg %d", mem_read8(0x020F8AF9u), hero ? h.map : -1,
+        h.pose.x >> 8, h.pose.z >> 8, h.free, st);
 }
 
 int visit_test_frame(uint64_t frame, uint32_t* v) {
@@ -147,11 +161,12 @@ int visit_test_frame(uint64_t frame, uint32_t* v) {
             say("go home");
             visit_bot_input(VISIT_GO_HOME_BIT);
         }
+        else if (t == st->after && st->kind == STEP_LOOK) look();
         else if (t == st->after && st->kind == STEP_END) {
-            /* the end of a Visit, the way the page asks for it: every Guest talks to Pavo at frame + VISIT_LEAVE_AFTER */
+            /* the end of a Visit, the way the page asks for it */
             say("end");
             T.done = 1;
-            visit_bot_input(VISIT_LEAVE_BIT | (uint32_t)(frame + VISIT_LEAVE_AFTER));
+            visit_bot_input(VISIT_LEAVE_BIT);
             return 0;
         }
     }

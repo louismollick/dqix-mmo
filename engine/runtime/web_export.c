@@ -35,12 +35,8 @@ EMSCRIPTEN_KEEPALIVE double dqix_player_id(void) { return (double)canvass_player
  * the next call; and the Ghost table the page fills each frame. */
 EMSCRIPTEN_KEEPALIVE GhostHero* dqix_hero(void) { static GhostHero h; return ghost_read_hero(&h) ? &h : 0; }
 EMSCRIPTEN_KEEPALIVE Ghost* dqix_ghosts(void) { return g_ghosts; }
-/* A Visit: this player ends it (visit_bot.h). at = the frame its Guests talk
- * to Pavo to go home, from the PC that ended it (0: this PC ends it,
- * VISIT_LEAVE_AFTER frames from now). */
-EMSCRIPTEN_KEEPALIVE void dqix_visit_leave(uint32_t at) {
-    if (!g_visit_leave) g_visit_leave = (at ? at : (uint32_t)g_frame + VISIT_LEAVE_AFTER) & VISIT_LEAVE_FRAME;
-}
+/* A Visit: this player ends it (visit_bot.h). */
+EMSCRIPTEN_KEEPALIVE void dqix_visit_leave(void) { g_visit_leave = 1; }
 /* Auto-save (autosave.h): a quick save as soon as the player is free to walk; how many were
  * written, and how many asked for couldn't be made. */
 EMSCRIPTEN_KEEPALIVE void dqix_quick_save(void) { autosave_request(); }
