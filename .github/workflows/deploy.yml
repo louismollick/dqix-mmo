@@ -18,9 +18,14 @@ concurrency: deploy
 permissions:
   contents: read
 jobs:
+  # Whether the shadow's image changed since the last deploy that went out (not the last push:
+  # a cancelled or failed run would be skipped over).
   changes:
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: read
     outputs:
       shadow: ${{ steps.diff.outputs.shadow }}
     steps:
@@ -29,10 +34,11 @@ jobs:
           fetch-depth: 0
       - id: diff
         env:
-          BEFORE: ${{ github.event.before }}
+          GH_TOKEN: ${{ github.token }}
         run: |
-          if [ "$GITHUB_EVENT_NAME" = push ] && git cat-file -e "$BEFORE^{commit}" 2>/dev/null &&
-            git diff --quiet "$BEFORE" HEAD -- apps/shadow engine packages/protocol bun.lock .github/workflows/shadow-image.yml
+          last=$(gh run list -w deploy.yml -b main -s success -L 1 --json headSha -q '.[0].headSha' || true)
+          if [ -n "$last" ] && git cat-file -e "$last^{commit}" 2>/dev/null &&
+            git diff --quiet "$last" HEAD -- apps/shadow engine packages/protocol bun.lock package.json apps/*/package.json .github/workflows/shadow-image.yml
           then echo shadow=false; else echo shadow=true; fi >> "$GITHUB_OUTPUT"
   image:
     needs: changes
@@ -76,7 +82,7 @@ jobs:
           echo "shadow: $running, site: $want"
           [ "$running" = "$want" ]
           # and pages can reach it (Traefik routes it): a page's WebSocket without a ticket
-          [ "$(curl -s https://dqix-shadow.louismollick.com/session)" = "bad ticket" ]
+          [ "$(curl -s --max-time 20 https://dqix-shadow.louismollick.com/session)" = "bad ticket" ]
       - run: bun run --filter @dqix-mmo/server deploy
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
