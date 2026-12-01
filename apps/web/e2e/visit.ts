@@ -16,6 +16,7 @@
  *   --delay N        fix the input delay
  *   --native FILE    compare every fingerprint with a reference run's
  *                    ("hash <console> <frame> <hex>" lines, DQIX_HASHLOG)
+ *   --leaver K       with --leave, Guest K (console K) leaves instead of the last
  *   --leave          then the last Guest presses Leave the Visit: it goes home
  *                    and saves while the others play on (their frames keep
  *                    coming, no loading screen); with --end the end follows.
@@ -74,6 +75,7 @@ const { values: opt, positionals } = parseArgs({
     native: { type: "string" },
     end: { type: "boolean", default: false },
     leave: { type: "boolean", default: false },
+    leaver: { type: "string" },
     botlog: { type: "string" },
     wide: { type: "string" },
     input: { type: "string" },
@@ -418,13 +420,14 @@ try {
 }
 
 /**
- * The last Guest presses Leave the Visit: passes once its page is back home
+ * The last Guest (or --leaver) presses Leave the Visit: passes once its page is back home
  * while every other page kept playing (no loading screen, frames coming) for
  * 10 s more. Its save is checked with everyone's at the end (--end).
  */
 async function leaveOne(players: { name: string; page: Page }[]) {
-  const leaver = players.at(-1);
-  const others = players.slice(0, -1);
+  const at = opt.leaver ? Number(opt.leaver) : players.length - 1;
+  const leaver = at > 0 ? players[at] : undefined;
+  const others = players.filter((_, k) => k !== at);
   if (!leaver || !others.length) return;
   const t = Date.now();
   await leaver.page.getByRole("button", { name: "Leave the Visit" }).click();
@@ -468,7 +471,7 @@ async function leaveOne(players: { name: string; page: Page }[]) {
     if (s > 180) throw new Error(`${leaver.name} never got home`);
   }
   // its Hero's save is the one it made at home; the others still agree on every console, the gone one's too
-  const before = new Uint8Array(readFileSync(saves.at(players.length - 1) as string));
+  const before = new Uint8Array(readFileSync(saves[at] as string));
   const kept = await keptSave(leaver.page);
   if (kept.length === before.length && kept.every((x, i) => x === before[i]))
     throw new Error(`${leaver.name} is home, but its save is the old one`);
