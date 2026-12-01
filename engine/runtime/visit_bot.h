@@ -57,16 +57,10 @@ extern int g_visit_go_home;
 #define VISIT_GONE_STAY 0x3FFFE000u
 
 /* The page asks this PC's console to end the Visit (web_export.c): from
- * then on its input is VISIT_LEAVE_BIT | g_visit_leave, which every PC sees.
- * g_visit_leave is the frame every Guest talks to Pavo to go home (0: not
- * ending): the PC that ends the Visit picks it, VISIT_LEAVE_AFTER frames
- * ahead, and the others copy it. */
-extern uint32_t g_visit_leave;
-#define VISIT_LEAVE_AFTER 600
+ * then on its input is VISIT_LEAVE_BIT, which every PC sees. */
+extern int g_visit_leave;
 
-/* Input bit a player's console sends to end the Visit: its bot takes a
+/* The input a player's console sends to end the Visit: its bot takes a
  * Guest home, or the Host back to its own Rapportal, and saves. Not a DS
- * button: session_pack never sets it. The bits under it then hold the
- * frame (VISIT_LEAVE_FRAME). */
+ * button: session_pack never sets it, and it is never pressed with others. */
 #define VISIT_LEAVE_BIT (1u << 30)
-#define VISIT_LEAVE_FRAME (VISIT_LEAVE_BIT - 1)

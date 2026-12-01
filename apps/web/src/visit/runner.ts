@@ -30,10 +30,9 @@
  *     ready); this player's buttons stop once theirs is ready, and once all
  *     are, the Host's PC ends it (end()).
  *   - Ending (end()): this player's console asks its bot to end the Visit
- *     with a spare input bit, and the frame the Guests talk to Pavo under it.
- *     Every PC sees that in its inputs and asks its own console too, with
- *     the same frame, so every Guest goes home through Pavo at once and
- *     every player, the Host included, saves there. Once every console is
+ *     with a spare input bit. Every PC sees that in its inputs and asks its
+ *     own console too, so every Guest goes home through Pavo and every
+ *     player, the Host included, saves there. Once every console is
  *     home (and this PC has sent what the others need), onEnded; at the
  *     latest after ENDING_LIMIT_MS, with the saves written so far (the
  *     page then tells a player who isn't home that their Visit wasn't saved).
@@ -45,18 +44,8 @@ import type { GameBuild } from "../game/build";
 import type { HudSource } from "../game/hud";
 import { trackKeys } from "../game/input";
 import type { Screens } from "../ui/screens";
-import { AIR_BYTES, Air, airLayout, INPUT_END } from "./air";
-import {
-  allDone,
-  allHome,
-  BotPhase,
-  type BotStatus,
-  botStart,
-  GONE,
-  GONE_STAY,
-  LEAVE_BIT,
-  LEAVE_FRAME,
-} from "./bot";
+import { AIR_BYTES, Air, airLayout } from "./air";
+import { allDone, allHome, BotPhase, type BotStatus, botStart, GONE, GONE_STAY, LEAVE_BIT } from "./bot";
 import { CONTROL, type ConsoleOut, type ConsoleStart, RAM_BYTES, SCREEN_BYTES } from "./console";
 import { HUD_MIRROR_BYTES, readHudMirror } from "./hud-mirror";
 import { fromBase64, type VisitRoomClient, type VisitStart } from "./room";
@@ -411,7 +400,7 @@ export class VisitRunner {
     return Math.max(0, ...guests.map((b) => b.frame)) + VisitRunner.HOST_AFTER;
   }
 
-  /** The lowest console whose PC is still here: it picks the end's frame. */
+  /** The lowest console whose PC is still here: it ends the Visit. */
   private lowestHere(): number {
     return this.o.start.players.findIndex((_, k) => !this.gone.has(k));
   }
@@ -436,12 +425,7 @@ export class VisitRunner {
         );
         if (from < 0 || air.inputCount(from) <= n) break;
         const w = air.readInputs(from, n, n + 1)[0] ?? 0;
-        const word =
-          w !== INPUT_END && w & LEAVE_BIT
-            ? LEAVE_BIT | (w & LEAVE_FRAME)
-            : k === 0 && n < this.hostBackAt()
-              ? GONE_STAY
-              : GONE;
+        const word = w === LEAVE_BIT ? LEAVE_BIT : k === 0 && n < this.hostBackAt() ? GONE_STAY : GONE;
         if (air.writeInputs(k, n, [word]) < 1) break; // ring full: the console uses them up first
         const q = this.fills.get(k);
         if (q && q.first + q.v.length === n) q.v.push(word);
@@ -473,7 +457,7 @@ export class VisitRunner {
     const you = this.o.start.you;
     if (you !== 0 || away.every((k) => k === 0)) Atomics.store(this.control, CONTROL.goHome, 1);
     if (!away.length) {
-      if (you === this.lowestHere()) this.end(); // one PC picks the frame (the Host's, unless gone); the others see it in its buttons
+      if (you === this.lowestHere()) this.end(); // one PC ends it (the Host's, unless gone); the others see it in its buttons
     } else this.o.onLeaving(away);
   }
 
@@ -497,22 +481,18 @@ export class VisitRunner {
     this.o.onEnded();
   }
 
-  /**
-   * Ends the Visit for everyone (only once it has started). `at`: the frame
-   * its Guests talk to Pavo, from the PC that ended it (none: this PC picks it).
-   */
-  end(at?: number) {
+  /** Ends the Visit for everyone (only once it has started). */
+  end() {
     if (this.stats.endingAt !== null) return;
     this.stats.endingAt = performance.now();
     setTimeout(() => this.ended(), ENDING_LIMIT_MS);
-    Atomics.store(this.control, CONTROL.leave, at ?? -1);
+    Atomics.store(this.control, CONTROL.leave, 1);
     Atomics.store(this.control, CONTROL.paced, 0); // the bots play it out behind the screen, as fast as they go
   }
 
   /** Buttons from another PC, for its console k. */
   private received(k: number, first: number, v: number[]) {
-    const leave = v.find((x) => x !== INPUT_END && x & LEAVE_BIT);
-    if (leave !== undefined) this.end(leave & LEAVE_FRAME); // someone ended the Visit: the same frame here
+    if (v.includes(LEAVE_BIT)) this.end(); // someone ended the Visit
     const q = this.pending.get(k) ?? [];
     q.push({ first, v });
     this.pending.set(k, q);

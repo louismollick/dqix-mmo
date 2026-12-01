@@ -272,7 +272,6 @@ extern WirelessConfig g_wireless;                  /* set by the frontend before
  * 5 Spanish. The European version plays in it; the USA version is always in English. */
 extern int g_fw_language;                  /* set by the frontend before boot */
 void wifi_set_power(int on);
-void wifi_out_of_range(void);   /* from now on this DS hears no other and none hears it (visit_bot.c) */
 void wifi_advance(uint32_t cycles);
 uint16_t wifi_read16(uint32_t addr);
 void wifi_write16(uint32_t addr, uint16_t val);

@@ -43,12 +43,8 @@ export const allDone = (bots: readonly BotStatus[]) =>
 /** Every console is home and saved: the Visit can close. */
 export const allHome = (bots: readonly BotStatus[]) => bots.every((b) => b.phase === BotPhase.home);
 
-/**
- * The input bit that ends a Visit (VISIT_LEAVE_BIT in visit_bot.h); the bits
- * under it hold the frame its Guests talk to Pavo to go home (VISIT_LEAVE_FRAME).
- */
+/** The input that ends a Visit (VISIT_LEAVE_BIT in visit_bot.h). */
 export const LEAVE_BIT = VISIT_WORDS.leaveBit;
-export const LEAVE_FRAME = LEAVE_BIT - 1;
 
 /**
  * The input a gone player's console gets on every PC (VISIT_GONE in

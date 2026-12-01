@@ -7,6 +7,10 @@ every Guest talk to Pavo at the same frame, and the Host goes out of range
 if it isn't saved in time. A player whose game still doesn't get home is
 told on the page that the Visit wasn't saved.
 
+**Later:** the timing problem was the Guest's ARM7 reading the wifi chip
+far too slowly. Fixed, and the same-frame ending and the Host's out-of-range
+fallback are gone: see "The cause, found later" at the end.
+
 Machine: M4 Pro, macOS 25.6. Saves `saves-party1/qr0..3.sav` (Adenine,
 Bdenine, Cdenine, Ddenine in the Quester's Rest). Native runs: `local:N`,
 `DQIX_VISIT_BOT=1 DQIX_VISIT_LEAVE=6000 DQIX_LOCKSTEP=1`. Browser runs:
@@ -153,3 +157,54 @@ again. A Host waiting 8 ms before each new poll got 2 of 4 runs through with
 quiet much earlier and the Host's own game stops sending). Closing that is
 about how fast the recompiled processors answer interrupts, not wifi.c, so
 the ending stays all-or-nothing.
+
+## The cause, found later
+
+The Guest's radio was slow, not the radio itself. A DS's ARM7 firmware copies
+each frame it receives out of the wifi chip's memory 2 bytes at a time. Every
+ARM7 read of the wifi chip used to count as a status poll (`io7.c`,
+`time_poll`): every 4th one handed the ARM9 the rest of the scanline. Copying
+one exchange (the Host's CMD and its ACK, about 290 reads) took about 70
+scanlines, 4.6 ms, where a DS takes about 0.1 ms. So a Guest was late with
+every reply, and the Host's two quick polls right after another Guest's
+goodbye both found it unready (the 8 ms above). Now a wifi access costs the
+ARM7 8 cycles (16 for 32 bits), like any instruction, and the ARM7 hands over
+when its cycle budget runs out.
+
+Native runs after the fix (test saves from DQIX/editor's demo save):
+
+- **One Guest goes home, the others play on** (their party right on every
+  console) and end later: 6 of 6 with everyone saved. 3 players: Guest 2 at
+  +0, +200, +1500, Guest 1 at +900; 4 players: Guest 3 at +0, Guest 2 at +600.
+- **4 players, Guest 1 home first**, the other two later: 600 frames apart,
+  1 of 1; together or 20 frames apart, 0 of 2 (see "Still open").
+- **End Visit as the app does it** (back to the Quester's Rest, then the
+  end), 3 and 4 players: 2 of 2. Before: 3 players 0 of 1, the Guests never
+  saved.
+- **`end` straight away**, 3 players, and **`battle,end`**, 4 players: 2 of 2.
+  Before: 3 players, the Host never saved.
+- **2 players `--twice` and `battle,end --shadow`**: every fingerprint the
+  same (130 and 158), and the server's copy's saves the same.
+- **In the browser** (`e2e/visit.ts --end`): 3 players, everyone home and
+  saved 31 s after End Visit; 4 players, 46 s. `e2e/dqvc.ts` (the game's own
+  Wi-Fi): connected, this week's stock, a purchase.
+
+Arrival is the same frames or within 3 frames, and a 3-player run takes about
+40% of the wall time it did.
+
+What that let go:
+
+- **Every Guest talking to Pavo on the same frame.** Guests now go home
+  whenever they get to Pavo; End Visit's input is the bit alone, without a
+  frame under it.
+- **The Host going out of range** 1500 frames into the ending. Natively it
+  never helped: the Host's game kept counting the Guest it had missed.
+- **The host's longer post-beacon window** (24 ms more, for 3-4 players to
+  get together). Every run above passed without it, with the same arrival
+  frames.
+
+Still open: with 4 players, once Guest 1 has gone home alone, the Host's game
+can miss one of the other two going home when they leave close together (3 or
+20 frames apart: missed; 600: fine). Its party then stays at 2 and it never
+saves. None of the three above changes that. The app can't get there yet:
+only End Visit sends Guests home, all of them together.

@@ -62,7 +62,6 @@ static uint16_t g_random;
 static uint64_t g_us_timestamp, g_us_counter, g_us_compare;
 static int g_block_beacon_irq14;
 static uint32_t g_cmd_counter;
-#define POST_BEACON_EXTRA_MS 24
 static uint8_t g_bb[0x100], g_bb_ro[0x100];
 static uint8_t g_rf_version;
 static uint32_t g_rf[0x40];
@@ -88,7 +87,6 @@ static int g_tx_cur;
 static uint32_t g_rx_counter;
 static int g_us_until_power_on;
 static uint32_t g_cycle_acc;                     /* bus cycles not yet turned into ticks */
-static int g_out_of_range;                       /* wifi_out_of_range */
 
 static int g_log = -1;
 #define WLOG(...) do { if (g_log < 0) g_log = getenv("DQIX_WIFILOG") != NULL; if (g_log) fprintf(stderr, __VA_ARGS__); } while (0)
@@ -298,7 +296,7 @@ static void inc_tx_count(const TXSlot* s) { uint8_t n = g_ram[s->addr + 4]; if (
 /* A frame the DS starts to send: other consoles receive it once the
  * preamble is over. */
 static void air_out(const uint8_t* frame, int len, int kind, uint32_t cmd_id, int preamble_us) {
-    if (!air_active() || g_out_of_range) return;
+    if (!air_active()) return;
     WLOG("wifi: tick %llu send %s ch %d fc %04x len %d to %02x:%02x:%02x:%02x:%02x:%02x\n", (unsigned long long)g_tick, kind == AIR_REPLY ? "reply" : "frame",
          frame[9], frame[12] | frame[13] << 8, len, frame[16], frame[17], frame[18], frame[19], frame[20], frame[21]);
     ALOG("tx %s ch %d fc %04x len %d aid %d to %02x:%02x:%02x:%02x:%02x:%02x from %02x bssid %02x%s", kind == AIR_REPLY ? "reply" : "frame", frame[9], frame[12] | frame[13] << 8, len, IOPORT(W_AIDLow),
@@ -470,7 +468,7 @@ static int process_tx(TXSlot* s, int num) {
                 int n = 1;
                 while (!(g_mp_client_mask & (1 << n))) n++;
                 AirFrame f;
-                if (!g_out_of_range && air_take_reply(g_tick, g_cmd_id, n, &f)) { g_mp_client_fail &= (uint16_t)~(1 << n); client_reply_rx(&f); }
+                if (air_take_reply(g_tick, g_cmd_id, n, &f)) { g_mp_client_fail &= (uint16_t)~(1 << n); client_reply_rx(&f); }
                 g_mp_reply_timer += 10 + IOPORT(W_CmdReplyTime);
                 g_mp_client_mask &= (uint16_t)~(1 << n);
             }
@@ -736,13 +734,13 @@ static void client_reply_rx(const AirFrame* f) {
     start_rx();
 }
 
-/* This console hears nothing from the others: out of range, or (tests)
+/* This console hears nothing from the others (tests):
  * DQIX_AIR_DEAF=console,from,to, that console between those frames (a bridge
  * that fails: "Something hinders the bridging of the void"). */
 static int air_deaf(void) {
     static long long k = -2, lo, hi;
     if (k == -2) { const char* e = getenv("DQIX_AIR_DEAF"); if (!e || sscanf(e, "%lld,%lld,%lld", &k, &lo, &hi) != 3) k = -1; }
-    return g_out_of_range || (k == air_index() && (long long)g_frame >= lo && (long long)g_frame <= hi);
+    return k == air_index() && (long long)g_frame >= lo && (long long)g_frame <= hi;
 }
 
 /* frames from other consoles: every tick; the access point: every 512 us */
@@ -894,11 +892,6 @@ static void update_power_on(void) {
     WLOG("wifi: %s\n", on ? "on" : "off");
     ALOG("power %d", on);
 }
-
-/* The DS is carried out of everyone's range for good: what it sends reaches
- * no other DS, and it hears none (the access point aside). Every PC does it
- * at the same frame of this console, so they stay in lockstep. */
-void wifi_out_of_range(void) { g_out_of_range = 1; }
 
 /* POWCNT2 bit 1 */
 void wifi_set_power(int on) { g_enabled = on; update_power_on(); }
@@ -1082,16 +1075,6 @@ void wifi_write16(uint32_t addr, uint16_t val) {
         return;
     case W_RXBufReadAddr: case W_RXBufGapAddr: val &= 0x1FFE; break;
     case W_RXBufGapSize: case W_RXBufCount: case W_RXBufWriteAddr: case W_RXBufReadCursor: val &= 0x0FFF; break;
-    case W_BeaconCount2:
-        /* A host sends management frames (its answers to friends joining)
-         * only between its beacon and the post-beacon interrupt, about 9 ms.
-         * A joining DS answers each step about a frame later than a real one
-         * (the recompiled processors take turns more coarsely), so once a
-         * friend was in, the next one's requests kept missing that window and
-         * the join failed: 3 or 4 players could not get together. On a host
-         * the window is longer. */
-        if ((IOPORT(W_TXSlotBeacon) & 0x8000) && val != 0xFFFF && val < 64) val = (uint16_t)(val + POST_BEACON_EXTRA_MS);
-        break;
     case W_TXReqReset: IOPORT(W_TXReqRead) &= (uint16_t)~val; return;
     case W_TXReqSet: IOPORT(W_TXReqRead) |= val; fire_tx(); return;
     case W_TXSlotReset:

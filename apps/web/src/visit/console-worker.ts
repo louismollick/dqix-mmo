@@ -23,7 +23,7 @@ import { writeHudMirror } from "./hud-mirror";
 
 type VisitModule = DqixModule & {
   _dqix_air_layout(out: number): void;
-  _dqix_visit_leave(at: number): void;
+  _dqix_visit_leave(): void;
   _dqix_visit_go_home(): void;
 };
 type Create = (opts: Record<string, unknown>) => Promise<VisitModule>;
@@ -120,7 +120,7 @@ worker.onmessage = async ({ data: d }: MessageEvent<ConsoleStart>) => {
     const leave = control ? Atomics.load(control, CONTROL.leave) : 0;
     if (!leaving && leave) {
       leaving = true;
-      m._dqix_visit_leave(Math.max(leave, 0));
+      m._dqix_visit_leave();
     }
     post({ t: "frame", frame });
     if (frameMs && control && Atomics.load(control, CONTROL.paced)) {

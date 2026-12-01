@@ -51,9 +51,8 @@ export type ConsoleOut =
  * touch screen as the page drew it (Classic); `w`, `h` the canvas's size in
  * pixels; `paced` 1 to keep the DS's pace (once the Visit has started);
  * `goHome` 1 once End Visit was asked (the console goes back to the
- * Quester's Rest 1F when its player is free to walk); `leave` to end the
- * Visit, the frame its Guests talk to Pavo to go home (from another PC), or
- * -1 for this one to pick it. The console writes
+ * Quester's Rest 1F when its player is free to walk); `leave` 1 to end the
+ * Visit. The console writes
  * `enhanced`: 1 while it draws the canvas itself (else the page draws the
  * screen buffer).
  */

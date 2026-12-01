@@ -32,7 +32,8 @@
  * Passes when every console's bot is done (all Guests arrived, each console
  * sees the whole party), the scenario ran on every console at the same
  * anchor frame, with `end` everyone is home and saved (each save sealed and
- * with more play time than before), and with --twice or --ref every
+ * with more play time than before; with end@K only the consoles it names, the
+ * others finish their scenario), and with --twice or --ref every
  * fingerprint (main RAM, every 120 frames, every console) agrees.
  *
  * Builds engine/build/native/{dqix,dqixcore.so} from the ROM (make -j6;
@@ -135,6 +136,15 @@ const n = Number(nArg);
 if (!(n >= 2 && n <= 4)) throw new Error("n: 2 to 4 consoles");
 const steps = scenarioArg ? scenarioSteps(scenarioArg) : "";
 const ending = /:end\b/.test(steps);
+/**
+ * The consoles that go home: every one with `end`, or only those it names
+ * (end@2: that Guest leaves, the rest play on; the Host only with everyone).
+ */
+const leavers = new Set<number>(
+  [...steps.matchAll(/:end(?::\d+)?(?:@(\d+))?/g)].flatMap((m) =>
+    m[1] ? [...m[1]].map(Number) : Array.from({ length: n }, (_, k) => k),
+  ),
+);
 const out = resolve(
   opt.out ?? join(BUILD, "visit", `${n}-${scenarioArg?.replace(/[^a-z0-9,]/gi, "_") ?? "arrive"}`),
 );
@@ -216,7 +226,7 @@ function runOnce(dir: string, saves: Uint8Array[], anchor: number | null): Promi
     DQIX_NO_SETTINGS: "1",
     DQIX_SESSION: `local:${n}`,
     DQIX_VISIT_BOT: "1",
-    DQIX_BOTLOG: "1",
+    DQIX_BOTLOG: process.env.DQIX_BOTLOG ?? "1", // (2: every decision)
     DQIX_HASHLOG: "1",
     DQIX_HIDDEN_THREADS: "1", // a thread per console, as the browser has a Worker each
     DQIX_WIDE_CULL: opt.wide, // what every console counts as in view: the room's wideSide in the app
@@ -249,7 +259,9 @@ function runOnce(dir: string, saves: Uint8Array[], anchor: number | null): Promi
   });
   const all = (xs: unknown[]) => xs.filter(Boolean).length === n;
   let maxFrame = 0;
-  const stepsDone = () => !steps || (ending ? all(r.home) : all(r.scenario));
+  const stepsDone = () =>
+    !steps ||
+    Array.from({ length: n }, (_, k) => (leavers.has(k) ? r.home[k] : r.scenario[k])).every(Boolean);
   let doneAt: number | null = null; // the frame everything was done
   const finished = () => {
     if (doneAt === null && all(r.arrived) && stepsDone()) doneAt = maxFrame;
@@ -281,7 +293,8 @@ function runOnce(dir: string, saves: Uint8Array[], anchor: number | null): Promi
       if (opt.botlog) console.log(`  ${t(ms)} ${line}`);
       if (who === "bot" && what.startsWith("done:")) r.arrived[k] = [f, ms];
       if (who === "bot" && what === "home and saved" && !r.home[k]) r.home[k] = [f, ms];
-      if (who === "test" && (what === "scenario done" || what === "end")) r.scenario[k] = [f, ms];
+      if (who === "test" && (what === "scenario done" || (what === "end" && leavers.has(k))))
+        r.scenario[k] = [f, ms];
       if (who === "test" && /too late|not done yet|bad step/.test(what)) r.problems.push(line);
       if (who === "battle" && (what === "in battle" || what === "over")) {
         r.battles[k] ??= [];
@@ -420,7 +433,7 @@ if (/:battle@/.test(steps)) {
   }
 }
 if (ending) {
-  for (let k = 0; k < n; k++) {
+  for (const k of leavers) {
     const file = join(out, "run1", k ? `session/console${k + 1}.sav` : "game.sav");
     const before = playTime(saves[k] as Uint8Array);
     const after = existsSync(file) ? playTime(readFileSync(file)) : null;
