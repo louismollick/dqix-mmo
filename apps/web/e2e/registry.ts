@@ -336,7 +336,7 @@ try {
   await a.setViewportSize(DESKTOP);
   await a.locator(".who button.link", { hasText: "Mallory" }).first().click();
   await a.locator(".card").getByRole("button", { name: "Collection" }).click();
-  await a.locator(".collection .maps").waitFor();
+  await a.locator(".collection .tallies").waitFor();
   await a.getByRole("button", { name: "Registry" }).click();
   await a.locator(".registry .maps tbody tr").first().waitFor();
   await shots(a, "over-game");

@@ -97,7 +97,7 @@ export function Heroes({
                 type="button"
                 className="hero-row flex w-full items-center gap-1 py-0.5 text-left font-serif text-[19px] font-medium"
                 onClick={() => setSelected(h.id)}
-                onDoubleClick={() => onPlay(h.id, false)}
+                onDoubleClick={() => !busy && onPlay(h.id, false)}
               >
                 <Cursor shown={h.id === sel?.id} />
                 <span className={h.summary ? "" : "text-grey"}>

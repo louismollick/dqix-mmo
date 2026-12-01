@@ -75,7 +75,7 @@ export function Social({
       </div>
 
       {!leaving && s.asks.length > 0 && (
-        <div className={ASKS_AT}>
+        <div className={`${ASKS_AT} z-10`}>
           <Asks asks={s.asks} answer={(a, yes) => social.answer(a.from, yes)} />
         </div>
       )}
@@ -160,9 +160,9 @@ export function Social({
 /** The party's Status window, top left (GameView, VisitView): as wide as the room beside Classic's picture allows (--hud-side). */
 export const PARTY_W =
   "w-[min(clamp(176px,13vw,260px),var(--hud-side,260px))] text-[clamp(12px,0.72vw,15px)]";
-/** Asks, top centre over the game, like the game's own system messages. */
+/** Asks, top centre over the game, like the game's own system messages (z: below the Controls panel; in a Visit's lobby, above its cover). */
 export const ASKS_AT =
-  "absolute top-2 left-1/2 z-10 w-[min(400px,calc(100%-2*clamp(190px,14vw,280px)))] min-w-[260px] -translate-x-1/2";
+  "absolute top-2 left-1/2 w-[min(400px,calc(100%-2*clamp(190px,14vw,280px)))] min-w-[260px] -translate-x-1/2";
 /** Top right: the minimap and who's here under it. */
 export const HUD_TR =
   "absolute top-2 right-2 flex w-[min(clamp(112px,11vw,210px),var(--hud-side,210px))] flex-col gap-1.5 text-[clamp(12px,0.72vw,15px)]";

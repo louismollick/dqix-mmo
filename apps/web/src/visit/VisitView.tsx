@@ -373,16 +373,19 @@ export function VisitView(props: {
                   {problem}
                 </p>
               )}
-              <Menu
-                className="mt-2 border-t-2 border-white/15 pt-1.5"
-                items={[
-                  ...(host && view.players.length >= 2 ? [{ label: "Start", onClick: start }] : []),
-                  ...(canLeave ? [{ label: "Back to your world", onClick: leave }] : []),
-                ]}
-              />
+              {((host && view.players.length >= 2) || canLeave) && (
+                <Menu
+                  className="mt-2 border-t-2 border-white/15 pt-1.5"
+                  items={[
+                    ...(host && view.players.length >= 2 ? [{ label: "Start", onClick: start }] : []),
+                    ...(canLeave ? [{ label: "Back to your world", onClick: leave }] : []),
+                  ]}
+                />
+              )}
             </div>
           ) : (
-            <div className="flex flex-col items-center gap-3">
+            <div className="win flex flex-col items-center gap-2 px-5 py-3">
+              {problem && <p className="error text-ko">{problem}</p>}
               <p className="font-serif font-medium">
                 {view.status === "playing" ? screen : `Visit ${params.code}`}
               </p>
@@ -397,7 +400,7 @@ export function VisitView(props: {
         </div>
       )}
       {asks.length > 0 && (
-        <div className={`${ASKS_AT} z-[60]`}>
+        <div className={`${ASKS_AT} ${playing ? "z-10" : "z-[60]"}`}>
           <Asks
             asks={asks}
             answer={(a, yes) => social.answer(a.from, yes)}

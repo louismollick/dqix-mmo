@@ -80,7 +80,7 @@ export function Chat({
       className={`chat absolute bottom-0 left-0 w-[min(400px,calc(100%-16px),var(--hud-side,400px))] rounded-tr-xl bg-linear-to-t from-black/70 via-black/45 to-transparent px-2.5 pt-5 pb-1.5 text-[clamp(12px,0.72vw,15px)] ${HUD_PART}`}
       ref={ref}
     >
-      <div className={`tabs flex items-center gap-3 font-extrabold ${OVER_GAME}`}>
+      <div className={`tabs flex flex-wrap items-center gap-x-3 font-extrabold ${OVER_GAME}`}>
         {(
           [
             { tab: "map", name: here },

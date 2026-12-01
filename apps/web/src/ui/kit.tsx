@@ -57,8 +57,6 @@ export interface MenuItem {
   onClick: () => void;
   disabled?: boolean;
   title?: string;
-  /** Hooks for scripts and state (e.g. "on"), not looks. */
-  className?: string;
 }
 
 /**
@@ -87,7 +85,7 @@ export function Menu({
           onClick={it.onClick}
           onPointerEnter={() => setAt(i)}
           onFocus={() => setAt(i)}
-          className={`flex items-center gap-1 whitespace-nowrap text-left focus:outline-none disabled:text-grey ${it.className ?? ""}`}
+          className="flex items-center gap-1 whitespace-nowrap text-left focus:outline-none disabled:text-grey"
         >
           <Cursor shown={i === at && !it.disabled} />
           {it.label}
@@ -103,18 +101,15 @@ export function Command({
   onClick,
   className = "",
   disabled,
-  title,
 }: {
   children: ReactNode;
   onClick: () => void;
   className?: string;
   disabled?: boolean;
-  title?: string;
 }) {
   return (
     <button
       type="button"
-      title={title}
       disabled={disabled}
       onClick={onClick}
       className={`group flex items-center gap-1 whitespace-nowrap focus:outline-none disabled:text-grey ${className}`}
@@ -129,11 +124,9 @@ export function Command({
 }
 
 /** A window's name tab on its top edge, as the game's speaker tabs ("Sellma"). The window needs `relative`. */
-export function NameTab({ children, dim }: { children: ReactNode; dim?: boolean }) {
+export function NameTab({ children }: { children: ReactNode }) {
   return (
-    <span
-      className={`absolute -top-[19px] left-3 rounded-md border-[3px] bg-fill-solid px-2.5 font-serif text-[15px] font-medium leading-6 shadow-[0_0_0_1.5px_var(--color-rim-edge)] ${dim ? "border-[#8f9098] text-grey" : "border-rim"}`}
-    >
+    <span className="absolute -top-[19px] left-3 rounded-md border-[3px] border-rim bg-fill-solid px-2.5 font-serif text-[15px] font-medium leading-6 shadow-[0_0_0_1.5px_var(--color-rim-edge)]">
       {children}
     </span>
   );
