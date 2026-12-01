@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { readRom } from "../rom";
 import { Cursor, OVER_GAME } from "./kit";
 import card from "./landing/card.jpg";
@@ -26,8 +26,47 @@ const MORE = [
 /**
  * The first visit's page: what DQIX MMO is, and the ROM drop that starts it.
  * Fits one laptop screen. The ROM is asked for once and stays in this browser.
+ * A file dropped anywhere on the page counts (and lights the drop zone), so a
+ * near miss doesn't make the browser download the ROM again.
  */
 export function RomPicker({ onRom }: { onRom: (rom: Blob) => void }) {
+  const [error, setError] = useState<string | null>(null);
+  const [over, setOver] = useState(false);
+
+  const take = async (file: File | undefined) => {
+    if (!file) return;
+    setError(null);
+    const r = await readRom(file);
+    if (r.ok) onRom(r.rom);
+    else setError(r.reason);
+  };
+  const latestTake = useRef(take);
+  latestTake.current = take;
+
+  useEffect(() => {
+    const dragOver = (e: DragEvent) => {
+      // only files: dragging text or an image within the page isn't a ROM
+      if (!e.dataTransfer?.types.includes("Files")) return;
+      e.preventDefault();
+      setOver(true);
+    };
+    // relatedTarget is null only when the drag leaves the window
+    const dragLeave = (e: DragEvent) => e.relatedTarget === null && setOver(false);
+    const drop = (e: DragEvent) => {
+      e.preventDefault();
+      setOver(false);
+      latestTake.current(e.dataTransfer?.files[0]);
+    };
+    window.addEventListener("dragover", dragOver);
+    window.addEventListener("dragleave", dragLeave);
+    window.addEventListener("drop", drop);
+    return () => {
+      window.removeEventListener("dragover", dragOver);
+      window.removeEventListener("dragleave", dragLeave);
+      window.removeEventListener("drop", drop);
+    };
+  }, []);
+
   return (
     <div className="relative grid min-h-full grid-rows-[1fr_auto] overflow-hidden bg-black text-[15px] text-white">
       {/* The game's own view of Stornway's gate, darker in the middle (under the text) and toward the bottom. */}
@@ -57,7 +96,7 @@ export function RomPicker({ onRom }: { onRom: (rom: Blob) => void }) {
         <p className={`m-0 font-serif text-[clamp(18px,3vh,26px)] font-black ${OVER_GAME}`}>
           Play DQIX online, right in your browser.
         </p>
-        <RomDrop onRom={onRom} />
+        <RomDrop over={over} error={error} onFile={take} />
         <p className="m-0 text-[14px] font-bold [text-shadow:0_1px_3px_#000]">
           Your ROM stays in this browser. Chrome or Edge on a computer.
         </p>
@@ -69,7 +108,7 @@ export function RomPicker({ onRom }: { onRom: (rom: Blob) => void }) {
             <figure key={s.caption} className="m-0 grid justify-items-center gap-1.5">
               <img
                 src={s.src}
-                alt={s.caption}
+                alt=""
                 className="aspect-[4/3] h-[clamp(96px,17vh,150px)] rounded-[7px] object-cover shadow-[0_0_0_2.5px_var(--color-rim),0_0_0_4px_var(--color-rim-edge),0_6px_14px_rgb(0_0_0/.3)] max-sm:h-auto max-sm:w-[min(320px,86vw)]"
               />
               <figcaption className="text-[14px] font-extrabold">{s.caption}</figcaption>
@@ -92,19 +131,16 @@ export function RomPicker({ onRom }: { onRom: (rom: Blob) => void }) {
   );
 }
 
-/** The drop zone: click to choose the ROM, or drop it on. Its error (a wrong ROM) shows under it. */
-function RomDrop({ onRom }: { onRom: (rom: Blob) => void }) {
-  const [error, setError] = useState<string | null>(null);
-  const [over, setOver] = useState(false);
-
-  const take = async (file: File | undefined) => {
-    if (!file) return;
-    setError(null);
-    const r = await readRom(file);
-    if (r.ok) onRom(r.rom);
-    else setError(r.reason);
-  };
-
+/** The drop zone: click to choose the ROM (drops are taken by the whole page). A wrong ROM's reason shows under it. */
+function RomDrop({
+  over,
+  error,
+  onFile,
+}: {
+  over: boolean;
+  error: string | null;
+  onFile: (f: File | undefined) => void;
+}) {
   return (
     <div className="grid w-[min(520px,100%)] justify-items-center gap-1.5">
       <label
@@ -113,20 +149,9 @@ function RomDrop({ onRom }: { onRom: (rom: Blob) => void }) {
             ? "border-solid border-gold bg-[rgb(40_30_6/.82)] shadow-[0_0_0_4px_rgb(242_193_58/.25)]"
             : "border-dashed border-rim/85 bg-[rgb(8_9_18/.78)] hover:border-gold hover:bg-[rgb(40_30_6/.82)]"
         }`}
-        onDragOver={(e) => {
-          e.preventDefault();
-          setOver(true);
-        }}
-        onDragLeave={() => setOver(false)}
-        onDrop={(e) => {
-          e.preventDefault();
-          setOver(false);
-          take(e.dataTransfer.files[0]);
-        }}
       >
-        {/* Children ignore the pointer, so moving over them doesn't count as leaving the zone. */}
-        <FileIcon className="pointer-events-none h-[33px] w-[30px] shrink-0" />
-        <span className="pointer-events-none">
+        <FileIcon className="h-[33px] w-[30px] shrink-0" />
+        <span>
           <b className="block text-[18px] font-extrabold">{over ? "Drop it here" : "Choose your USA ROM"}</b>
           <small className="block text-[13px] font-bold text-[#c9ccd4]">
             {over ? ".nds or .zip" : "or drop the .nds or .zip here"}
@@ -136,11 +161,13 @@ function RomDrop({ onRom }: { onRom: (rom: Blob) => void }) {
           type="file"
           accept=".nds,.zip"
           className="sr-only"
-          onChange={(e) => take(e.target.files?.[0])}
+          onChange={(e) => onFile(e.target.files?.[0])}
         />
       </label>
       {error && (
-        <p className="error m-0 text-[14px] font-extrabold text-ko [text-shadow:0_1px_3px_#000]">{error}</p>
+        <p role="alert" className="error m-0 text-[14px] font-extrabold text-ko [text-shadow:0_1px_3px_#000]">
+          {error}
+        </p>
       )}
     </div>
   );
