@@ -1,5 +1,7 @@
 # Spike: Ghosts with their own look (native, headless macOS)
 
+(Since then every Ghost gets its own look, for any party size: `ghost-look-limits.md`.)
+
 Verdict: **lead 1 works.** The game's own field spawner builds a full character model from a 28-byte look record: body, legs, arms, feet, face, hair, headgear, weapon, shield, plus skin, eye and hair colours. Three Ghosts beside the live Hero each wear a different look, on two maps (Quester's Rest from a Lv91 save, Observatory from a fresh new game). They animate, carry their weapons, are depth-tested and have nameplates. The HUD and menus still show only the local party.
 
 The limit is **K = 4 minus the local party size**: 3 Ghosts with their own look for a solo player, 0 with a full party. K = 8 is not possible with the game's builder alone (see Limits).

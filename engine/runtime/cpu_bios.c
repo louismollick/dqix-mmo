@@ -3,6 +3,7 @@
 #include <stdarg.h>
 #include <stdlib.h>
 #include <string.h>
+#include "ghost.h"
 #include "nds.h"
 #include "bios_tables.h"
 #define LZ_COST_DEFAULT 0
@@ -93,7 +94,9 @@ void irq_service(Cpu* c) {
     c->r[13] = sp;
     c->r[0] = k->id == 0 ? g_dtcm_base + DTCM_SIZE : 0x04000000;
     c->r[14] = 0xFFFF0290u;
+    int lent = k->id == 0 ? ghost_step_out() : -1;   /* a Ghost's look lent by the interrupted code (ghost.c) */
     b->call(c, b->r32(core_irq_handler_slot(k)), 0xFFFF0018u);
+    ghost_step_back(lent);
     /* return: restore the interrupted state (IRQ stack is balanced again) */
     c->r[13] += 24;
     cpu_set_mode(c, save.cpsr_ctl & 0x1F);

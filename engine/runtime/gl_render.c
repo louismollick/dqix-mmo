@@ -753,7 +753,7 @@ static int g_ready;
 const int* g_gl_scale = &g_scale;
 
 /* ---------------------------------------------------------------- textures */
-typedef struct { uint32_t ti, pl; uint64_t hash; GLuint tex; int w, h; uint64_t checked, used; int live, hd; int lab, lbx, lby, labok; GLuint up, pk; int alt; } TexEntry;   /* alt: 1 a texture pack's picture (pk), 2 upscaled (up) */
+typedef struct { uint32_t ti, pl; int bank; uint64_t hash; GLuint tex; int w, h; uint64_t checked, used; int live, hd; int lab, lbx, lby, labok; GLuint up, pk; int alt; } TexEntry;   /* alt: 1 a texture pack's picture (pk), 2 upscaled (up) */
 #define TEXCACHE 4096
 static TexEntry g_texcache[TEXCACHE];
 static int g_smooth;                                           /* smooth textures (bilinear filtering) */
@@ -761,13 +761,13 @@ int g_gl_outline = 1;                                          /* above 1x: 1 th
 static uint64_t g_frameno;
 static uint8_t* g_decode;
 
-static TexEntry* tex_lookup(uint32_t ti, uint32_t pl) {
+static TexEntry* tex_lookup(uint32_t ti, uint32_t pl, int bank) {
     uint32_t key = (ti & 0x3FF0FFFFu);                        /* without repeat/flip/transform bits */
-    uint32_t h = (key * 2654435761u) ^ (pl * 40503u);
+    uint32_t h = (key * 2654435761u) ^ (pl * 40503u) ^ ((uint32_t)bank * 97u);
     TexEntry* free_slot = NULL;
     for (int k = 0; k < 16; k++) {
         TexEntry* e = &g_texcache[(h + (uint32_t)k) & (TEXCACHE - 1)];
-        if (e->live && e->ti == key && e->pl == pl) return e;
+        if (e->live && e->ti == key && e->pl == pl && e->bank == bank) return e;
         if (!e->live && !free_slot) free_slot = e;
     }
     if (!free_slot) {                                          /* evict the least recently used in the probe window */
@@ -780,7 +780,7 @@ static TexEntry* tex_lookup(uint32_t ti, uint32_t pl) {
         free_slot = lru;
     }
     memset(free_slot, 0, sizeof *free_slot);
-    free_slot->ti = key; free_slot->pl = pl; free_slot->live = 1; free_slot->checked = 0;
+    free_slot->ti = key; free_slot->pl = pl; free_slot->bank = bank; free_slot->live = 1; free_slot->checked = 0;
     p_glGenTextures(1, &free_slot->tex);
     return free_slot;
 }
@@ -1030,13 +1030,13 @@ int gl_reload_texture_pack(void) { pack_unload(); texcache_redo(); if (g_pack_on
 static int g_hd_text = 0;
 int tx_tex_tagged(uint32_t teximg);
 
-static GLuint texture_for(uint32_t ti, uint32_t pl, int* w, int* h, int* hd) {
-    TexEntry* e = tex_lookup(ti, pl);
+static GLuint texture_for(uint32_t ti, uint32_t pl, int bank, int* w, int* h, int* hd) {
+    TexEntry* e = tex_lookup(ti, pl, bank);
     gpu3d_tex_size(ti, w, h);
     e->used = g_frameno;
     if (e->checked != g_frameno) {
         e->checked = g_frameno;
-        uint64_t hs = gpu3d_texture_hash(ti, pl);
+        uint64_t hs = gpu3d_texture_hash(ti, pl, bank);
         int small16 = g_hd_text && ((ti >> 26) & 7) == 3 && *w <= 64 && *h <= 64;
         int want_hd = small16 && g_tx_any && tx_tex_any(ti);
         int lbx = e->lbx, lby = e->lby, lab = e->lab;               /* a label as a texture: looked up when its contents change */
@@ -1046,7 +1046,7 @@ static GLuint texture_for(uint32_t ti, uint32_t pl, int* w, int* h, int* hd) {
         if (hs != e->hash || e->w != *w || e->h != *h || want_hd != e->hd) {
             double t0 = perf_ms();
             e->hash = hs; e->w = *w; e->h = *h;
-            gpu3d_decode_texture(ti, pl, g_decode);
+            gpu3d_decode_texture(ti, pl, bank, g_decode);
             e->hd = 0;
             if (want_hd) {                                       /* HD text: a texture with letters, made larger with them sharp */
                 static uint8_t big[64 * TXG_S * 64 * TXG_S * 4];
@@ -1362,7 +1362,7 @@ static void gl_render_(const Frame3D* f) {
         b.tex = white_tex; b.tw = 1; b.th = 1;
         if (textured) {
             int w, h;
-            b.tex = texture_for(p->teximg, p->pltt, &w, &h, &b.hd);
+            b.tex = texture_for(p->teximg, p->pltt, p->bank, &w, &h, &b.hd);
             b.tw = (float)w; b.th = (float)h;
             int sm = (p->teximg >> 16) & 1 ? ((p->teximg >> 18) & 1 ? 2 : 1) : 0;
             int tm = (p->teximg >> 17) & 1 ? ((p->teximg >> 19) & 1 ? 2 : 1) : 0;

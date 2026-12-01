@@ -19,6 +19,7 @@
 #include <string.h>
 #include "nds.h"
 #include "coro.h"
+#include "ghost.h"
 
 #define RESUME_IRQ   0xFFFF0004u   /* our marker: switched out at an interrupt */
 #define THREAD_STACK (2u << 20)
@@ -181,8 +182,10 @@ static void switch_to(ThreadSys* ts, uint32_t ctx) {
         g_starting = ts;
     }
     LOG_DEBUG("%s switch %08x -> %08x%s\n", k->name, cur->ctx, t->ctx, resumable ? "" : " (new)");
+    int lent = ts == &g_ts9 ? ghost_step_out() : -1;   /* a Ghost's look lent by this thread (ghost.c) */
     coro_switch(&cur->co, &t->co);
     /* back on this thread: whoever switched here loaded our registers */
+    ghost_step_back(lent);
 }
 
 /* ---------------------------------------------------------------- replaced SDK functions */

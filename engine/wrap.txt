@@ -53,3 +53,18 @@ ov017 0218eafc party_draw
 # naming the character by its index (+8). ghost.c puts a Ghost's character
 # into the game's tables for the time of its own steps.
 ov017 021b2fac model_job
+# A model's textures and palette queued for VRAM (copied at the next
+# VBlank): StageTexFileImageData(tex, b) and StageTexFilePaletteData(tex, b).
+# ghost.c keeps a Ghost's look's textures out of VRAM, in its own copy that
+# the renderers draw it with.
+main 020dc184 stage_image
+main 020dc124 stage_palette
+# The background loader's file tasks: BackgroundLoader::QueueFileTask(name,
+# id, archive, [sp] SafeAllocator*), whose loader thread allocates through
+# that allocator later; and SafeAllocator's Allocate(size),
+# AllocateReversed(size) and Free(p). ghost.c gives a Ghost's look's loads
+# allocators of its own (see "The background loader" there).
+main 0202fa38 queue_file
+main 02032544 alloc
+main 02032584 alloc_reversed
+main 02032618 alloc_free
