@@ -56,8 +56,8 @@ export class VisitRoomClient {
   onInput: (k: number, first: number, v: number[]) => void = () => {};
   /** Console k's player asked to end the Visit (`next`: to go on to that Visit, with one more player; else null). */
   onLeaving: (k: number, next: string | null) => void = () => {};
-  /** Console k's PC is gone: its buttons stop after frame f (the others play it home). */
-  onGone: (k: number, f: number) => void = () => {};
+  /** Console k's PC is gone: its buttons stop after frame f (the others play it home; `left`: it was home and saved). */
+  onGone: (k: number, f: number, left: boolean) => void = () => {};
   onEnd: (reason: string) => void = () => {};
 
   constructor(
@@ -216,7 +216,7 @@ export class VisitRoomClient {
       case "leaving":
         return this.onLeaving(msg.k, msg.next ?? null);
       case "gone":
-        return this.onGone(msg.k, msg.f);
+        return this.onGone(msg.k, msg.f, msg.left ?? false);
       case "chat": {
         const line: ChatLine = { scope: "visit", id: null, name: msg.name, text: msg.text, at: msg.at };
         return this.update({ lines: [...this.view.lines, line].slice(-100) });

@@ -36,9 +36,13 @@ export interface BotStatus {
 
 export const botStart = (): BotStatus => ({ phase: BotPhase.title, party: 0, tries: 0, frame: 0 });
 
-/** Every console's bot has finished: the Visit is ready to play (one back in the Quester's Rest to end it still plays). */
+/**
+ * Every console's bot has finished starting: the Visit is ready to play (one
+ * back in the Quester's Rest to end it still plays, one that left alone is
+ * going home or home).
+ */
 export const allDone = (bots: readonly BotStatus[]) =>
-  bots.every((b) => b.phase === BotPhase.done || b.phase === BotPhase.ready);
+  bots.every((b) => b.phase >= BotPhase.done);
 
 /** Every console is home and saved: the Visit can close. */
 export const allHome = (bots: readonly BotStatus[]) => bots.every((b) => b.phase === BotPhase.home);

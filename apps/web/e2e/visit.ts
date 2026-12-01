@@ -16,6 +16,12 @@
  *   --delay N        fix the input delay
  *   --native FILE    compare every fingerprint with a reference run's
  *                    ("hash <console> <frame> <hex>" lines, DQIX_HASHLOG)
+ *   --leave          then the last Guest presses Leave the Visit: it goes home
+ *                    and saves while the others play on (their frames keep
+ *                    coming, no loading screen); with --end the end follows.
+ *                    Screenshots: e2e/visit-leave-*.png (just pressed; the
+ *                    leaver's also at a phone's width), visit-leaving-<leaver>.png
+ *                    (its loading screen), visit-left-*.png (the others, it home)
  *   --end            then press End Visit on the Host's page: every Guest
  *                    goes home and every player saves, by themselves
  *   --wide S         the Visit's wide side (default 43, 16:9; 0: the DS's own view)
@@ -67,6 +73,7 @@ const { values: opt, positionals } = parseArgs({
     delay: { type: "string" },
     native: { type: "string" },
     end: { type: "boolean", default: false },
+    leave: { type: "boolean", default: false },
     botlog: { type: "string" },
     wide: { type: "string" },
     input: { type: "string" },
@@ -399,6 +406,7 @@ try {
             `peak ${(peak / 2 ** 30).toFixed(2)} GB for all profiles`,
         );
         if (opt.native) compareNative(opt.native, all[0]?.fingerprints ?? []);
+        if (opt.leave) await leaveOne(players);
         if (opt.end) await end(players);
         break;
       }
@@ -407,6 +415,61 @@ try {
   }
 } finally {
   await browser.close();
+}
+
+/**
+ * The last Guest presses Leave the Visit: passes once its page is back home
+ * while every other page kept playing (no loading screen, frames coming) for
+ * 10 s more. Its save is checked with everyone's at the end (--end).
+ */
+async function leaveOne(players: { name: string; page: Page }[]) {
+  const leaver = players.at(-1);
+  const others = players.slice(0, -1);
+  if (!leaver || !others.length) return;
+  const t = Date.now();
+  await leaver.page.getByRole("button", { name: "Leave the Visit" }).click();
+  // e2e/visit-leave-<name>.png: the leaver's note (and at a phone's width), the others playing
+  await new Promise((r) => setTimeout(r, 1000));
+  for (const { name, page } of players) await page.screenshot({ path: `e2e/visit-leave-${name}.png` });
+  const size = leaver.page.viewportSize();
+  await leaver.page.setViewportSize({ width: 390, height: 844 });
+  await new Promise((r) => setTimeout(r, 500));
+  await leaver.page.screenshot({ path: `e2e/visit-leave-${leaver.name}-phone.png` });
+  if (size) await leaver.page.setViewportSize(size);
+  let homeAt: number | null = null;
+  let shot = false;
+  let last = await Promise.all(others.map(({ page }) => ending(page)));
+  for (;;) {
+    await new Promise((r) => setTimeout(r, 2000));
+    const s = (Date.now() - t) / 1000;
+    const me = await ending(leaver.page);
+    const now = await Promise.all(others.map(({ page }) => ending(page)));
+    console.log(
+      `leave ${s.toFixed(0)}s  ${leaver.name} ${me.home ? "home" : `f${me.frame} [${me.phases}] "${me.screen ?? ""}"`}  ` +
+        now.map((x, k) => `${others[k]?.name} f${x.frame} [${x.phases}]`).join("  "),
+    );
+    for (const [k, x] of now.entries()) {
+      if (x.ended || x.home || x.screen)
+        throw new Error(`${others[k]?.name} stopped playing: ${x.screen ?? "ended"}`);
+      if (x.frame <= (last[k]?.frame ?? 0))
+        throw new Error(`${others[k]?.name}'s game stopped at frame ${x.frame}`);
+    }
+    last = now;
+    if (me.screen && !shot) {
+      shot = true; // e2e/visit-leaving-<name>.png: the leaver's loading screen
+      await leaver.page.screenshot({ path: `e2e/visit-leaving-${leaver.name}.png` });
+    }
+    if (me.ended && !me.home) throw new Error(`${leaver.name} left, but wasn't saved`);
+    if (me.home && homeAt === null) {
+      homeAt = Date.now();
+      for (const { name, page } of others) await page.screenshot({ path: `e2e/visit-left-${name}.png` }); // playing on
+    }
+    if (homeAt && Date.now() - homeAt > 10_000) break;
+    if (s > 180) throw new Error(`${leaver.name} never got home`);
+  }
+  console.log(
+    `OK: ${leaver.name} left, home and saved after ${((homeAt ?? t) - t) / 1000} s; the others played on`,
+  );
 }
 
 /** Presses End Visit on the Host's page and waits for every player to be home with a new save. */

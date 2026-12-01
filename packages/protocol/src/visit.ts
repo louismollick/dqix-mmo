@@ -216,8 +216,17 @@ export const VisitServerMessage = z.discriminatedUnion("t", [
   z.object({ t: z.literal("in"), k: z.number().int().min(0), f: Frame, v: z.array(Buttons) }),
   /** Console k's player's "leaving" (another PC's). */
   z.object({ t: z.literal("leaving"), k: z.number().int().min(0), next: VisitCode.optional() }),
-  /** Console k's PC is gone: its buttons stop after frame f; the others play it home (runner.ts). */
-  z.object({ t: z.literal("gone"), k: z.number().int().min(0), f: z.number().int().min(-1) }),
+  /**
+   * Console k's PC is gone: its buttons stop after frame f; the others play it
+   * home (runner.ts). `left`: its player went home and saved first, so the
+   * Visit goes on without them.
+   */
+  z.object({
+    t: z.literal("gone"),
+    k: z.number().int().min(0),
+    f: z.number().int().min(-1),
+    left: z.literal(true).optional(),
+  }),
   /** Someone's Visit chat line. */
   z.object({ t: z.literal("chat"), name: z.string(), text: z.string(), at: z.number() }),
   /** With a shadow: the server's copy stored this player's save (they are home), or why it couldn't. */

@@ -25,7 +25,7 @@ import {
 } from "../ui/kit";
 import { ASKS_AT, Asks, HUD_TR, MINIMAP, PARTY_W, PartyCards, WHO } from "../ui/Social";
 import { Screens } from "../ui/screens";
-import { endingText, startingText } from "./bot";
+import { BotPhase, endingText, startingText } from "./bot";
 import { VisitRoomClient } from "./room";
 import { DS_FPS, VisitRunner } from "./runner";
 
@@ -54,6 +54,8 @@ export interface VisitParams {
   env: Record<string, string>;
 }
 
+/** A Guest leaving alone, until their game is back in the Quester's Rest. */
+const LEAVING = "Leaving the Visit: back to the Quester's Rest 1F once you're out of battles and menus";
 /** How long the server's copy may take to store this player's save once their game is home (ms). */
 const SERVER_SAVED_LIMIT_MS = 120_000;
 
@@ -68,7 +70,8 @@ const homeOf = (hero: string) => () => location.replace(`/?hero=${hero}`);
  * Start), the loading screen while the Visit bot starts it, then this
  * player's console. Ending it asks everyone back to the Quester's Rest,
  * then sends everyone home through Pavo, saving, behind the same screen;
- * then back to the Home World page. Ends with the reason when the room ends it.
+ * then back to the Home World page. A Guest can also leave alone, the same
+ * way, while the others play on. Ends with the reason when the room ends it.
  *
  * While playing, the same HUD as the Home World page's instead of the
  * second DS screen, from this player's own console (hud-mirror.ts): the
@@ -206,6 +209,15 @@ export function VisitView(props: {
         },
         onBots: (bots) => {
           const ending = runner?.stats.endingAt != null;
+          const phase = bots[start.you]?.phase;
+          if (!ending && runner?.stats.leavingAt != null) {
+            // leaving alone: back to the Quester's Rest while the player still has the buttons, then the loading screen
+            if (phase === BotPhase.done) return setAway(LEAVING);
+            setAway(null);
+            return setScreen(
+              phase === BotPhase.home ? "Left the Visit: saving" : "Leaving the Visit: going home",
+            );
+          }
           setAway(null);
           setScreen(ending ? endingText(names, bots, start.you) : startingText(names, bots, start.you));
         },
@@ -419,6 +431,16 @@ export function VisitView(props: {
               Visit {params.code}, {view.status}
             </div>
             {playing && !away && <Command onClick={() => runner?.askEnd()}>End the party's Visit</Command>}
+            {playing && !away && !host && (
+              <Command
+                onClick={() => {
+                  runner?.askLeave();
+                  setAway(LEAVING);
+                }}
+              >
+                Leave the Visit
+              </Command>
+            )}
             {playing && away && <p data-urgent>{away}</p>}
             {problem && (
               <p className="error text-ko" data-urgent>

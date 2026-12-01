@@ -254,6 +254,7 @@ export class VisitRoom extends DurableObject<Env> {
         }
         me.ws.close(CLOSE_ENDED, "Visit over");
         if (this.started && this.joined().length === 0) this.end("Visit over");
+        else if (this.started && me.k !== null) this.leftFrom(me);
         return;
       case "save":
         // every PC still here sends the same one (its console home there, runner.ts): the first is stored
@@ -496,6 +497,18 @@ export class VisitRoom extends DurableObject<Env> {
       this.inOrder(me.player, () => this.account(me.player).hold(id, lease));
     }
     this.broadcast({ t: "gone", k: me.k, f: me.next - 1 }, me);
+  }
+
+  /**
+   * A player home and saved has closed while the others play on (they left
+   * the Visit, or it is ending): like a PC gone, the others fill its console's
+   * buttons from its last frame, but nothing is held or stored for it, and
+   * nobody ends the Visit for it.
+   */
+  private leftFrom(me: Member) {
+    if (me.k === null) return;
+    if (!this.filled.has(me.k)) this.filled.set(me.k, me.next);
+    this.broadcast({ t: "gone", k: me.k, f: me.next - 1, left: true }, me);
   }
 
   private account(player: string) {
