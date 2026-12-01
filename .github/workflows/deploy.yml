@@ -1,0 +1,93 @@
+# Deploys main, keeping the shadow and the site on the same engine (README
+# "Hosting the shadow"). The site is built first, then the shadow on the VPS is
+# updated (louismollick-server's scripts/deploy-dqix-shadow.sh, over SSH: the
+# only thing its deploy key may run), then the Worker goes out, only if the
+# shadow now runs the site's engine and its WebSockets answer. The shadow's
+# image is rebuilt only when its code changed: a new one restarts the shadow,
+# which ends every game it follows.
+#
+# Secrets: VPS_DEPLOY_KEY (the SSH key), CLOUDFLARE_API_TOKEN (Workers, R2
+# and the louismollick.com zone). Variables: CLOUDFLARE_ACCOUNT_ID, and
+# VITE_CLERK_PUBLISHABLE_KEY once accounts are on.
+name: deploy
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+concurrency: deploy
+permissions:
+  contents: read
+jobs:
+  # Whether the shadow's image changed since the last deploy that went out (not the last push:
+  # a cancelled or failed run would be skipped over).
+  changes:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      shadow: ${{ steps.diff.outputs.shadow }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - id: diff
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          last=$(gh run list -w deploy.yml -b main -s success -L 1 --json headSha -q '.[0].headSha' || true)
+          if [ -n "$last" ] && git cat-file -e "$last^{commit}" 2>/dev/null &&
+            git diff --quiet "$last" HEAD -- apps/shadow engine packages/protocol bun.lock package.json 'apps/*/package.json' .github/workflows/shadow-image.yml
+          then echo shadow=false; else echo shadow=true; fi >> "$GITHUB_OUTPUT"
+  image:
+    needs: changes
+    if: needs.changes.outputs.shadow == 'true'
+    permissions:
+      contents: read
+      packages: write
+    uses: ./.github/workflows/shadow-image.yml
+  deploy:
+    needs: [changes, image]
+    if: ${{ !cancelled() && needs.changes.result == 'success' && (needs.image.result == 'success' || needs.image.result == 'skipped') }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: read
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+      - uses: astral-sh/setup-uv@v6
+      - run: bun install --frozen-lockfile
+      - uses: actions/cache@v4
+        with:
+          path: |
+            .tools
+            build/toolchain-downloads
+          key: toolchain-${{ hashFiles('scripts/setup-toolchain.sh', 'scripts/build-toolchain-bundle.sh') }}
+      - run: scripts/setup-toolchain.sh
+      # The toolchain to R2 and the site built: everything but the Worker, before the shadow changes.
+      - run: scripts/deploy.sh build
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+          VITE_CLERK_PUBLISHABLE_KEY: ${{ vars.VITE_CLERK_PUBLISHABLE_KEY }}
+      - name: Update the shadow
+        env:
+          KEY: ${{ secrets.VPS_DEPLOY_KEY }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p ~/.ssh
+          install -m 600 <(echo "$KEY") ~/.ssh/id_ed25519
+          echo "dqix-shadow.louismollick.com ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAINWOyEp9pBKRezqtdOyS7ykT6DgaYCUmWLiD6h5ifP15" > ~/.ssh/known_hosts
+          # (its token pulls the private image; quiet for minutes while a new engine builds the game)
+          running=$(echo "$GH_TOKEN" | ssh -o BatchMode=yes -o ServerAliveInterval=30 ubuntu@dqix-shadow.louismollick.com)
+          want="engine $(bun -e 'import { engineVersion } from "./apps/shadow/src/engine-version"; console.log(engineVersion("engine"))')"
+          echo "shadow: $running, site: $want"
+          [ "$running" = "$want" ]
+          # and pages can reach it (Traefik routes it): a page's WebSocket without a ticket
+          [ "$(curl -s --max-time 20 https://dqix-shadow.louismollick.com/session)" = "bad ticket" ]
+      - run: bun run --filter @dqix-mmo/server deploy
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}

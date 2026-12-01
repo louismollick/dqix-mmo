@@ -278,7 +278,10 @@ every console's radio. See `docs/spikes/visit-ending.md`.
 
 ## Hosting your own server
 
-Everything is in `apps/server/wrangler.jsonc`. With a Cloudflare account:
+Everything is in `apps/server/wrangler.jsonc`. It deploys to
+`dqix-mmo.louismollick.com` (`routes`): for your own, put your domain there, or
+remove it and set `workers_dev` to `true` for
+`dqix-mmo.<your-subdomain>.workers.dev`. With a Cloudflare account:
 
 ```sh
 scripts/setup-toolchain.sh           # once
@@ -316,14 +319,16 @@ Pages connect to it directly, so put it behind HTTPS (your reverse proxy, or
 a Cloudflare Tunnel) and give the server its address and the same secret:
 
 ```sh
-# apps/server/wrangler.jsonc "vars": { "SHADOW_URL": "wss://shadow.your-site.example" }
+bunx wrangler secret put SHADOW_URL      # wss://shadow.your-site.example (a secret: local dev never sees it)
 bunx wrangler secret put SHADOW_SECRET
 ```
 
-Without `SHADOW_URL` nothing changes: pages store their own saves. The page
-and the shadow must run the same engine (a hash of `engine/`'s source): after
-a change to the engine, deploy the site and pull the new image together, or
-games aren't checked (and not saved) meanwhile, and Visits don't start. The
+Until both `SHADOW_URL` and `SHADOW_SECRET` are set, nothing changes: pages
+store their own saves. The page and the shadow must run the same engine (a
+hash of `engine/`'s source): after a change to the engine, deploy the site and
+pull the new image together, or games aren't checked (and not saved)
+meanwhile, and Visits don't start. `.github/workflows/deploy.yml` does both on
+every push to main, and deploys the site only once the shadow runs its engine. The
 host's clock must be right too: it checks each page's clock and DQVC week
 against its own. The Visit rooms connect to it too (at `SHADOW_URL`, with the
 secret). Locally, `apps/web/e2e/shadow.ts` and `apps/web/e2e/visit-shadow.ts`

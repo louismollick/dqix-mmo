@@ -2,6 +2,8 @@
 # `bun run deploy`: builds the toolchain bundle and uploads it to R2 (once per
 # version), then builds the site (which names that version) and deploys the
 # Worker. Needs scripts/setup-toolchain.sh once, and `bunx wrangler login`.
+# `scripts/deploy.sh build` stops before the Worker (.github/workflows/deploy.yml
+# updates the shadow in between).
 set -euo pipefail
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
 BUCKET=dqix-mmo-toolchain # r2_buckets in apps/server/wrangler.jsonc
@@ -25,4 +27,4 @@ fi
 
 cd "$ROOT"
 bun run --filter @dqix-mmo/web build
-bun run --filter @dqix-mmo/server deploy
+[ "${1:-}" = build ] || bun run --filter @dqix-mmo/server deploy
