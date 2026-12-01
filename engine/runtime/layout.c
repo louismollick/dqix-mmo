@@ -23,7 +23,7 @@ static int g_hud_right, g_hud_top;                                /* the battle 
 static uint64_t g_last_battle;                                    /* the frame the battle panels were last seen */
 static int g_hud_active = -1;                                     /* ...the one choosing commands (the tall panel), in the party's order */
 static int g_hud_cmd[4];                                          /* ...its commands' windows: x0, x1, y0, y1 (own_hud) */
-static int g_hud_sub[4];                                          /* ...a submenu's windows below it, across the others: x0, y0, x1, y1 (x1 0: none) */
+static int g_hud_sub[4];                                          /* ...a submenu's windows beside its commands' (and down across the others): x0, y0, x1, y1 (x1 0: none) */
 extern uint32_t g_engine_out[2][256 * 192];                       /* each 2D engine's picture (gpu2d.c) */
 static int g_mode = LAYOUT_WORLD, g_mode_screen = 1;              /* the browser's one screen (own_hud): what the window shows (mode_update) */
 static int g_held_which = -1, g_held_side;                        /* ...the world picture kept for LAYOUT_PAGES (gl_hold): its wide screen, its side */
@@ -367,17 +367,17 @@ void layout_canvas(const LayoutOpts* o, GlPresent* v, int ww, int wh, int second
                     g_hud_right = g_hud_top = 0;                      /* and a submenu's below them, at the bottom in the middle */
                     if (g_hud_active >= 0 && v->npiece + 2 <= GL_MAX_PIECES) {
                         float x0 = (float)g_hud_cmd[0], x1 = (float)g_hud_cmd[1], y0 = (float)g_hud_cmd[2], y1 = (float)g_hud_cmd[3];
-                        float ux0 = x0, ux1 = x1, uy1 = y1;
-                        if (g_hud_sub[2]) { ux0 = fminf(ux0, (float)g_hud_sub[0]); ux1 = fmaxf(ux1, (float)g_hud_sub[2]); uy1 = (float)g_hud_sub[3]; }
-                        float k = fminf(0.75f, fminf(200.0f / (ux1 - ux0), 110.0f / (uy1 - y0)));
-                        float ox = (v->cw - (ux1 - ux0) * k) / 2, oy = 192 - (uy1 - y0) * k - 2;
+                        float ux0 = x0, ux1 = x1, uy0 = y0, uy1 = y1;   /* (a submenu's list can start above the commands) */
+                        if (g_hud_sub[2]) { ux0 = fminf(ux0, (float)g_hud_sub[0]); ux1 = fmaxf(ux1, (float)g_hud_sub[2]); uy0 = fminf(uy0, (float)g_hud_sub[1]); uy1 = fmaxf(uy1, (float)g_hud_sub[3]); }
+                        float k = fminf(0.75f, fminf(200.0f / (ux1 - ux0), 110.0f / (uy1 - uy0)));
+                        float ox = (v->cw - (ux1 - ux0) * k) / 2, oy = 192 - (uy1 - uy0) * k - 2;
                         float* q = v->piece[v->npiece++];
                         q[4] = 1; q[5] = x0; q[6] = y0; q[7] = x1 - x0; q[8] = y1 - y0;
-                        q[0] = ox + (x0 - ux0) * k; q[1] = oy; q[2] = q[7] * k; q[3] = q[8] * k; q[9] = 0.85f;
+                        q[0] = ox + (x0 - ux0) * k; q[1] = oy + (y0 - uy0) * k; q[2] = q[7] * k; q[3] = q[8] * k; q[9] = 0.85f;
                         if (g_hud_sub[2]) {
                             q = v->piece[v->npiece++];
                             q[4] = 1; q[5] = (float)g_hud_sub[0]; q[6] = (float)g_hud_sub[1]; q[7] = (float)(g_hud_sub[2] - g_hud_sub[0]); q[8] = (float)(g_hud_sub[3] - g_hud_sub[1]);
-                            q[0] = ox + (q[5] - ux0) * k; q[1] = oy + (q[6] - y0) * k; q[2] = q[7] * k; q[3] = q[8] * k; q[9] = 0.85f;
+                            q[0] = ox + (q[5] - ux0) * k; q[1] = oy + (q[6] - uy0) * k; q[2] = q[7] * k; q[3] = q[8] * k; q[9] = 0.85f;
                         }
                     }
                 } else {
@@ -481,6 +481,23 @@ static void small_update(const LayoutOpts* o, int a_on_top) {
  * grey line (0x515151) between them; the one whose turn it is is taller and
  * holds the commands. Anything else there (no such lines) keeps the usual
  * small screen. In the field, keep the map for the map window. */
+#define DARK(c) ((((c) >> 16) & 0xFF) < 0x50 && (((c) >> 8) & 0xFF) < 0x50 && ((c) & 0xFF) < 0x50)
+/* The rows of the windows in columns x0..x1-1 of panel b (from its top to its end): the
+ * dark ones and the two lines of frame above them (hud_update says why), into *y0, *y1
+ * (end, exclusive). None dark: all of the panel. */
+static void hud_rows(const uint32_t* px, const int* b, int x0, int x1, int* y0, int* y1) {
+    int lo = 192, hi = -1;
+    for (int y = b[0]; y < b[1]; y++) {
+        int d = 0; for (int x = x0; x < x1; x++) d += DARK(px[y * 256 + x]);
+        if (d >= 4) { if (y < lo) lo = y; hi = y; }
+    }
+    *y0 = hi >= lo ? (lo - 2 < b[0] ? b[0] : lo - 2) : b[0]; *y1 = hi >= lo ? hi + 1 : b[1];
+}
+/* Column x is a white frame line (c) in most of rows y0..y1-1 (70%: a cursor can cross it). */
+static int hud_line(const uint32_t* px, int x, int y0, int y1, uint32_t c) {
+    int w = 0; for (int y = y0; y < y1; y++) w += (px[y * 256 + x] & 0xFFFFFF) == c;
+    return y1 > y0 && w * 10 >= (y1 - y0) * 7;
+}
 static void hud_update(const LayoutOpts* o, int a_on_top) {
     g_hud_n = 0; g_hud_win[2] = 0;
     if (!o->gl || !(o->hud || o->wide_dyn) || !o->wide || o->side_by_side || (o->two && !o->single)) return;   /* (dynamic widescreen: always) */
@@ -559,44 +576,57 @@ static void hud_update(const LayoutOpts* o, int a_on_top) {
     /* The page's own HUD (own_hud): the one choosing commands (the tall panel); its commands'
      * windows, right of its name and HP/MP (x 70 on): the columns with their dark insides (the
      * panel's fill is light), and their frames; a submenu's windows across the panels below it:
-     * from where they cut the grey lines down to their bottom frame line (or that panel's end) */
+     * from where they cut the grey lines down to their bottom frame line (or that panel's end).
+     * A window's frame is three lines, on every side in this order left to right and top to
+     * bottom: grey, white, dark grey. So a window is its dark columns and rows and the two lines
+     * before them: nothing of the panel's fill round it. */
     for (int i = 0; i < n; i++) if (g_hud_band[i][1] - g_hud_band[i][0] >= 50) g_hud_active = i;
     if (g_hud_active < 0) return;
     const int* b = g_hud_band[g_hud_active];
-    #define DARK(c) ((((c) >> 16) & 0xFF) < 0x50 && (((c) >> 8) & 0xFF) < 0x50 && ((c) & 0xFF) < 0x50)
     int x0 = 256, x1 = -1;
     for (int x = 70; x < 256; x++) {
         int d = 0; for (int y = b[0]; y < b[1]; y++) d += DARK(px[y * 256 + x]);
         if (d >= 8) { if (x < x0) x0 = x; x1 = x; }
     }
-    g_hud_cmd[0] = x1 >= x0 ? x0 - 3 : 70; g_hud_cmd[1] = x1 >= x0 ? (x1 + 4 > 256 ? 256 : x1 + 4) : 256;
-    int y0 = 192, y1 = -1;
-    for (int y = b[0]; y < b[1]; y++) {
-        int d = 0; for (int x = g_hud_cmd[0]; x < g_hud_cmd[1]; x++) d += DARK(px[y * 256 + x]);
-        if (d >= 4) { if (y < y0) y0 = y; y1 = y; }
-    }
-    g_hud_cmd[2] = y1 >= y0 ? (y0 - 3 < b[0] ? b[0] : y0 - 3) : b[0]; g_hud_cmd[3] = y1 >= y0 ? (y1 + 4 > b[1] ? b[1] : y1 + 4) : b[1];
+    g_hud_cmd[0] = x1 >= x0 ? x0 - 2 : 70; g_hud_cmd[1] = x1 >= x0 ? x1 + 1 : 256;
+    hud_rows(px, b, g_hud_cmd[0], g_hud_cmd[1], &g_hud_cmd[2], &g_hud_cmd[3]);
     int sx0 = 256, last = -1;
     for (int y = b[1]; y < 192; y++) {
         if (!cut[y]) continue;
         last = y;
         for (int x = 100; x < 246; x++) if ((px[y * 256 + x] & 0xFFFFFF) != c_sep) { if (x < sx0) sx0 = x; break; }
     }
-    if (last < 0 || sx0 > 240) return;
-    int y = last + 1, end = -1;
-    for (; y < 192 && end < 0; y++) {
-        int w = 0; for (int x = sx0 + 4; x < 250; x++) w += (px[y * 256 + x] & 0xFFFFFF) == c_frame;
-        if (w * 10 >= (250 - sx0 - 4) * 8) end = y + 2;
-        else if (sep[y] && !cut[y]) end = y;                       /* (no frame line: down to the panel's end) */
+    if (last >= 0 && sx0 <= 240) {
+        int y = last + 1, end = -1;
+        for (; y < 192 && end < 0; y++) {
+            int w = 0; for (int x = sx0 + 4; x < 250; x++) w += (px[y * 256 + x] & 0xFFFFFF) == c_frame;
+            if (w * 10 >= (250 - sx0 - 4) * 8) end = y + 2;
+            else if (sep[y] && !cut[y]) end = y;                   /* (no frame line: down to the panel's end) */
+        }
+        g_hud_sub[1] = g_hud_cmd[3]; g_hud_sub[2] = 256; g_hud_sub[3] = end < 0 ? 192 : end > 192 ? 192 : end;
+        g_hud_sub[0] = sx0 - 2;                                    /* (from its white left frame line: not the panel beside it) */
+        for (int x = sx0 - 4 < 0 ? 0 : sx0 - 4, found = 0, rows = g_hud_sub[3] - g_hud_sub[1]; x < 250 && !found; x++) {
+            int w = 0; for (int yy = g_hud_sub[1]; yy < g_hud_sub[3]; yy++) w += (px[yy * 256 + x] & 0xFFFFFF) == c_frame;
+            if (w * 10 >= rows * 7) { g_hud_sub[0] = x - 1; found = 1; }
+        }
     }
-    g_hud_sub[1] = g_hud_cmd[3]; g_hud_sub[2] = 256; g_hud_sub[3] = end < 0 ? 192 : end > 192 ? 192 : end;
-    g_hud_sub[0] = sx0 - 2;                                        /* (from its white left frame line: not the panel beside it) */
-    for (int x = sx0 - 4 < 0 ? 0 : sx0 - 4, found = 0, rows = g_hud_sub[3] - g_hud_sub[1]; x < 250 && !found; x++) {
-        int w = 0; for (int yy = g_hud_sub[1]; yy < g_hud_sub[3]; yy++) w += (px[yy * 256 + x] & 0xFFFFFF) == c_frame;
-        if (w * 10 >= rows * 7) { g_hud_sub[0] = x - 1; found = 1; }
+    /* A window over the commands' right end, as tall as them (spells: the list), found as its
+     * white left line all along them: its own piece from its own top, and the commands' window
+     * only up to it, not the panel's fill below it. (The targets' window covers only part of
+     * them: one piece for both.) */
+    int xs = -1, inside = !g_hud_sub[2];                          /* (its white left line) */
+    for (int x = g_hud_cmd[0] + 8; xs < 0 && x < g_hud_cmd[1] - 8; x++) if (hud_line(px, x, g_hud_cmd[2], g_hud_cmd[3], c_frame)) xs = x;
+    if (xs >= 0) {
+        int bottom;
+        if (inside) g_hud_sub[2] = g_hud_cmd[1];
+        g_hud_sub[0] = xs - 1;
+        hud_rows(px, b, g_hud_sub[0], g_hud_sub[2], &g_hud_sub[1], &bottom);
+        if (inside) g_hud_sub[3] = bottom;                         /* (in this panel: down to its own bottom) */
+        g_hud_cmd[1] = g_hud_sub[0];
+        hud_rows(px, b, g_hud_cmd[0], g_hud_cmd[1], &g_hud_cmd[2], &g_hud_cmd[3]);
     }
-    #undef DARK
 }
+#undef DARK
 int layout_battle_active(void) { return g_hud_n > 0 ? g_hud_active : -1; }
 
 void layout_update(const LayoutOpts* o, int a_on_top) {
