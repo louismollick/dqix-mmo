@@ -136,9 +136,12 @@ const n = Number(nArg);
 if (!(n >= 2 && n <= 4)) throw new Error("n: 2 to 4 consoles");
 const steps = scenarioArg ? scenarioSteps(scenarioArg) : "";
 const ending = /:end\b/.test(steps);
-/** The consoles that go home: every one with `end`, or only those it names (end@2: that Guest leaves, the rest play on). */
+/**
+ * The consoles that go home: every one with `end`, or only those it names
+ * (end@2: that Guest leaves, the rest play on; the Host only with everyone).
+ */
 const leavers = new Set<number>(
-  [...steps.matchAll(/:end(?:@(\d+))?/g)].flatMap((m) =>
+  [...steps.matchAll(/:end(?::\d+)?(?:@(\d+))?/g)].flatMap((m) =>
     m[1] ? [...m[1]].map(Number) : Array.from({ length: n }, (_, k) => k),
   ),
 );

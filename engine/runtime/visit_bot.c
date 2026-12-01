@@ -356,7 +356,7 @@ void visit_bot_input(uint32_t v) {
         B.going = 1; B.warped = 0; B.still = 0;
         say("End Visit asked");
     }
-    if ((g_visit_bot.phase != BOT_DONE && g_visit_bot.phase != BOT_READY) || !(v & VISIT_LEAVE_BIT)) return;
+    if ((g_visit_bot.phase != BOT_DONE && g_visit_bot.phase != BOT_READY) || v != VISIT_LEAVE_BIT) return;
     B.leaving = 1; B.chose = 0; B.still = 0; B.faced = 0;
     g_visit_bot.phase = BOT_LEAVING;
     say("going home");
