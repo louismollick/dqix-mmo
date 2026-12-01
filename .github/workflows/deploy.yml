@@ -51,6 +51,9 @@ jobs:
     needs: [changes, image]
     if: ${{ !cancelled() && needs.changes.result == 'success' && (needs.image.result == 'success' || needs.image.result == 'skipped') }}
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: read
     steps:
       - uses: actions/checkout@v4
       - uses: oven-sh/setup-bun@v2
@@ -72,12 +75,13 @@ jobs:
       - name: Update the shadow
         env:
           KEY: ${{ secrets.VPS_DEPLOY_KEY }}
+          GH_TOKEN: ${{ github.token }}
         run: |
           mkdir -p ~/.ssh
           install -m 600 <(echo "$KEY") ~/.ssh/id_ed25519
           echo "dqix-shadow.louismollick.com ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAINWOyEp9pBKRezqtdOyS7ykT6DgaYCUmWLiD6h5ifP15" > ~/.ssh/known_hosts
-          # (quiet for minutes while a new engine builds the game)
-          running=$(ssh -o BatchMode=yes -o ServerAliveInterval=30 ubuntu@dqix-shadow.louismollick.com)
+          # (its token pulls the private image; quiet for minutes while a new engine builds the game)
+          running=$(echo "$GH_TOKEN" | ssh -o BatchMode=yes -o ServerAliveInterval=30 ubuntu@dqix-shadow.louismollick.com)
           want="engine $(bun -e 'import { engineVersion } from "./apps/shadow/src/engine-version"; console.log(engineVersion("engine"))')"
           echo "shadow: $running, site: $want"
           [ "$running" = "$want" ]
