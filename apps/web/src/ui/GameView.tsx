@@ -17,6 +17,7 @@ import { SocialClient } from "../net/social";
 import { visitUrl } from "../visit/VisitView";
 import { Controls } from "./Controls";
 import { HudFrame } from "./hud-frame";
+import { Banner, Command, Cover, GAME, GL_CANVAS, OVER_CANVAS, PageBar } from "./kit";
 import { type Picked, Social } from "./Social";
 import { Screens } from "./screens";
 
@@ -236,33 +237,26 @@ export function GameView(props: {
   }, []);
 
   return (
-    <div className="game">
-      <canvas id="dqix-gl" ref={glCanvas} />
-      <canvas ref={canvas} className="over" />
-      <div
-        className="pagebar"
-        hidden
-        ref={(el) => {
+    <div className={GAME}>
+      <canvas id="dqix-gl" ref={glCanvas} className={GL_CANVAS} />
+      <canvas ref={canvas} className={OVER_CANVAS} />
+      <PageBar
+        bar={(el) => {
           hud.pageBar = el;
         }}
-      >
-        <span />
-        <span className="dim" />
-      </div>
-      {error && <p className="error">{error}</p>}
-      {saving === "failing" && <p className="error">Not saved to the server yet: retrying</p>}
+      />
+      {error && <Banner error>{error}</Banner>}
+      {saving === "failing" && <Banner error>Not saved to the server yet: retrying</Banner>}
       {leaving && (saving === "ok" || saving === "failing") && (
-        <p className="notice">Saving before the Visit (once you're out of menus and battles)</p>
+        <Banner>Saving before the Visit (once you're out of menus and battles)</Banner>
       )}
       {saving !== "ok" && saving !== "failing" && (
-        <div className="loading">
-          <div className="stack">
-            <p>{saving}</p>
-            <button type="button" onClick={() => location.replace("/")}>
-              Your Heroes
-            </button>
+        <Cover>
+          <div className="win max-w-[480px] px-5 py-4">
+            <p className="mb-3 font-serif font-medium">{saving}</p>
+            <Command onClick={() => location.replace("/")}>Your Heroes</Command>
           </div>
-        </div>
+        </Cover>
       )}
       <Social
         token={props.token}

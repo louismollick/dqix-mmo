@@ -42,11 +42,11 @@ try {
   await page.getByRole("button", { name: "New Hero" }).waitFor({ timeout: 900_000 });
   await page.screenshot({ path: "e2e/heroes-empty.png" });
   await page.locator('input[accept=".sav"]').setInputFiles(save);
-  const hero = page.locator(".hero-row").first();
+  const hero = page.locator(".hero-log"); // the picked Hero's log: the first, once imported
   await hero.getByText(/Lv \d+/).waitFor();
   console.log(`imported: ${(await hero.textContent())?.replace(/\s+/g, " ")}`);
 
-  await hero.locator("button.link").click();
+  await hero.getByRole("button", { name: "Play" }).click();
   const t0 = Date.now();
   while ((await frameOf(page)) < 600) {
     if (Date.now() - t0 > 120_000) throw new Error("the game never started");

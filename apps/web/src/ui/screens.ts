@@ -150,18 +150,18 @@ export class Screens {
       const x = r.x + (l.x + r.side - r.off) * k;
       if (x < r.x || x >= r.x + r.w) continue;
       const size = Math.max(11, Math.round(k * 6));
-      ctx.font = `${size}px ui-sans-serif, system-ui, sans-serif`;
+      ctx.font = `800 ${size}px "Nunito Variable", ui-sans-serif, system-ui, sans-serif`;
       ctx.lineWidth = Math.max(2, k);
       const y = r.y + (l.y % 192) * k;
       ctx.strokeText(l.name, x, y);
       ctx.fillText(l.name, x, y);
       let w = ctx.measureText(l.name).width + 8;
       let h = size + 6;
-      // The title above the name, smaller, in the accent colour (styles.css --accent).
+      // The title above the name, smaller, in the titles' colour (styles.css --color-title).
       if (l.title) {
         const small = Math.max(10, Math.round(size * 0.8));
-        ctx.font = `${small}px ui-sans-serif, system-ui, sans-serif`;
-        ctx.fillStyle = "#6cf";
+        ctx.font = `800 ${small}px "Nunito Variable", ui-sans-serif, system-ui, sans-serif`;
+        ctx.fillStyle = "#8fd6ff";
         ctx.strokeText(l.title, x, y - size - 1);
         ctx.fillText(l.title, x, y - size - 1);
         ctx.fillStyle = "#fff";

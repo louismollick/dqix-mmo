@@ -3,6 +3,7 @@ import { type Ref, useEffect, useMemo, useRef, useState } from "react";
 import type { ChatLine } from "../net/map-room";
 import { toggleControls } from "./Controls";
 import { type ChatSend, parseChat } from "./chat-input";
+import { Cursor, HUD_PART, OVER_GAME } from "./kit";
 
 /** A player picked to whisper to (a Hero card's Whisper); `n` changes on every pick. */
 export interface WhisperTo {
@@ -75,8 +76,11 @@ export function Chat({
       ? "/w Name text"
       : `T to chat${tab === "whisper" && partner ? ` to ${partner.name}` : ""}, ? controls`;
   return (
-    <div className="chat" ref={ref}>
-      <div className="tabs">
+    <div
+      className={`chat absolute bottom-0 left-0 w-[min(400px,calc(100%-16px),var(--hud-side,400px))] rounded-tr-xl bg-linear-to-t from-black/70 via-black/45 to-transparent px-2.5 pt-5 pb-1.5 text-[clamp(12px,0.72vw,15px)] ${HUD_PART}`}
+      ref={ref}
+    >
+      <div className={`tabs flex flex-wrap items-center gap-x-3 font-extrabold ${OVER_GAME}`}>
         {(
           [
             { tab: "map", name: here },
@@ -86,22 +90,31 @@ export function Chat({
           <button
             key={t.tab}
             type="button"
-            className={t.tab === tab ? "on" : ""}
+            className={`flex items-center gap-0.5 ${t.tab === tab ? "on" : "text-grey hover:text-white"}`}
             onClick={() => {
               setTab(t.tab);
               input.current?.focus();
             }}
           >
+            <Cursor shown={t.tab === tab} />
             {t.name}
           </button>
         ))}
-        <button type="button" className="help" title="Controls and settings (?)" onClick={toggleControls}>
+        <button
+          type="button"
+          className="help ml-auto rounded border-2 border-grey px-1.5 text-[0.85em] leading-4 text-grey hover:border-white hover:text-white"
+          title="Controls and settings (?)"
+          onClick={toggleControls}
+        >
           ?
         </button>
       </div>
-      <ol ref={list}>
+      <ol
+        ref={list}
+        className={`my-1 max-h-[min(9.5em,22vh)] overflow-y-auto font-serif font-medium ${OVER_GAME}`}
+      >
         {lines.map((l, i) => (
-          <li key={i} className={l.scope}>
+          <li key={i} className={`${l.scope} ${LINE_TONE[l.scope] ?? ""}`}>
             <Line l={l} you={you} />
           </li>
         ))}
@@ -112,6 +125,7 @@ export function Chat({
         maxLength={220}
         placeholder={placeholder}
         disabled={!canSend}
+        className="w-full border-t-2 border-white/25 bg-transparent pt-1 font-serif font-medium text-white placeholder:text-grey focus:border-white/60 focus:outline-none"
         onChange={(e) => setText(e.target.value)}
         onKeyDown={(e) => {
           if (e.key === "Escape") input.current?.blur();
@@ -134,6 +148,12 @@ export function Chat({
   );
 }
 
+/** Each kind of line's colour (its scope is also its class, for scripts). */
+const LINE_TONE: Partial<Record<ChatLine["scope"], string>> = {
+  notice: "text-grey",
+  whisper: "text-whisper",
+};
+
 function Line({ l, you }: { l: ChatLine; you: PlayerId | null }) {
   switch (l.scope) {
     case "notice":
@@ -141,16 +161,19 @@ function Line({ l, you }: { l: ChatLine; you: PlayerId | null }) {
     case "whisper":
       return (
         <>
-          <span className="name">{l.id === you ? `to ${l.to?.name ?? "?"}` : `from ${l.name}`}</span>
+          <span className={NAME}>{l.id === you ? `to ${l.to?.name ?? "?"}` : `from ${l.name}`}</span>
           {l.text}
         </>
       );
     default:
       return (
         <>
-          <span className="name">{l.name}</span>
+          <span className={`${NAME} ${l.scope === "visit" ? "text-mate" : "text-title"}`}>{l.name}</span>
           {l.text}
         </>
       );
   }
 }
+
+/** A speaker's name in a line: the menus' font. */
+const NAME = "mr-1.5 font-sans font-extrabold";

@@ -9,6 +9,7 @@ import type { Ask, SocialClient } from "../net/social";
 import { Chat, type WhisperTo } from "./Chat";
 import { CollectionPage } from "./Collection";
 import type { GameParty, HudFrame } from "./hud-frame";
+import { Cursor, Gauge, HUD_PART, Menu, type MenuItem, NameTab, OVER_GAME } from "./kit";
 
 /** A Hero card asked for: whose, and where on the page (the click). */
 export interface Picked {
@@ -17,15 +18,16 @@ export interface Picked {
 }
 
 /**
- * The HUD over the game, in its corners (as mockup B): top left the game's
- * party cards (HP, MP from RAM; the one choosing commands outlined in
- * battles) and the asks waiting for our answer; top right the minimap and
- * who's on this Map; bottom left the chat box (Map chat from the Map room,
- * the rest from the Social room). A picked player's Hero card pops up where
- * they were clicked, to ask to visit their world, invite them to ours,
- * whisper, or open their collection over the game. Yes to an ask, ours or
- * theirs, takes both to the Visit (GameView's onVisit). `hud` (hud-frame.ts)
- * draws the minimap and hides each corner when the game needs the screen.
+ * The HUD over the game, in DQIX's own look: top left the party's Status
+ * window (HP, MP from RAM; in battles the cursor on the one choosing
+ * commands); top centre the asks waiting for our answer, like the game's
+ * system messages; top right the minimap and who's on this Map; bottom left
+ * the chat (Map chat from the Map room, the rest from the Social room). A
+ * picked player's Hero card pops up where they were clicked, to ask to visit
+ * their world, invite them to ours, whisper, or open their collection over
+ * the game. Yes to an ask, ours or theirs, takes both to the Visit
+ * (GameView's onVisit). `hud` (hud-frame.ts) draws the minimap and hides each
+ * part when the game needs the screen.
  */
 export function Social({
   token,
@@ -68,31 +70,39 @@ export function Social({
 
   return (
     <>
-      <div className="hud-tl" ref={hud.ref("party")}>
+      <div className={`hud-tl absolute top-2 left-2 ${PARTY_W} ${HUD_PART}`} ref={hud.ref("party")}>
         <PartyCards party={game} />
-        <Asks asks={leaving ? [] : s.asks} answer={(a, yes) => social.answer(a.from, yes)} />
       </div>
 
-      <div className="hud-tr">
-        <canvas className="minimap" ref={hud.ref("minimap")} />
+      {!leaving && s.asks.length > 0 && (
+        <div className={`${ASKS_AT} z-10`}>
+          <Asks asks={s.asks} answer={(a, yes) => social.answer(a.from, yes)} />
+        </div>
+      )}
+
+      <div className={`hud-tr ${HUD_TR}`}>
+        <canvas className={`minimap ${MINIMAP} ${HUD_PART}`} ref={hud.ref("minimap")} />
         {view.map !== null && (
-          <div className="who" ref={hud.ref("who")}>
-            <div className="dim">
+          <div className={`who ${WHO} ${HUD_PART}`} ref={hud.ref("who")}>
+            <div className="flex items-center justify-end gap-1.5 whitespace-nowrap text-grey">
               <canvas
-                className="place"
+                className="place h-4 min-w-0 object-contain object-right [image-rendering:pixelated] [&:not([data-shown])]:hidden"
                 ref={(el) => {
                   hud.placeCanvas = el;
                 }}
               />
-              <span className="map-id">Map {view.map}</span> · ch {view.channel}
-              {view.status !== "open" && ` · ${view.status}`}
+              <span className="map-id [[data-shown]+&]:hidden">Map {view.map}</span>
+              <span>
+                ch {view.channel}
+                {view.status !== "open" && `, ${view.status}`}
+              </span>
             </div>
             {others.map((p) => (
-              <div key={p.id}>
-                <button type="button" className="link" onClick={pickAt(p.id)}>
+              <div key={p.id} className="flex justify-end gap-2">
+                <button type="button" className="link hover:underline" onClick={pickAt(p.id)}>
                   {p.look?.name ?? "..."}
                 </button>
-                {p.look && <span className="dim">Lv {p.look.level}</span>}
+                {p.look && <span className="text-grey">Lv {p.look.level}</span>}
               </div>
             ))}
           </div>
@@ -121,7 +131,7 @@ export function Social({
       )}
 
       {viewing && (
-        <div className="collection-over">
+        <div className="collection-over absolute inset-0 z-20 overflow-y-auto bg-black/60">
           <CollectionPage
             token={token}
             player={viewing.player === you ? "me" : viewing.player}
@@ -147,6 +157,18 @@ export function Social({
   );
 }
 
+/** The party's Status window, top left (GameView, VisitView): as wide as the room beside Classic's picture allows (--hud-side). */
+export const PARTY_W =
+  "w-[min(clamp(176px,13vw,260px),var(--hud-side,260px))] text-[clamp(12px,0.72vw,15px)]";
+/** Asks, top centre over the game, like the game's own system messages (z: below the Controls panel; in a Visit's lobby, above its cover). */
+export const ASKS_AT =
+  "absolute top-2 left-1/2 w-[min(400px,calc(100%-2*clamp(190px,14vw,280px)))] min-w-[260px] -translate-x-1/2";
+/** Top right: the minimap and who's here under it. */
+export const HUD_TR =
+  "absolute top-2 right-2 flex w-[min(clamp(112px,11vw,210px),var(--hud-side,210px))] flex-col gap-1.5 text-[clamp(12px,0.72vw,15px)]";
+export const MINIMAP = "block aspect-square w-full rounded-full bg-black/35";
+export const WHO = `font-extrabold ${OVER_GAME}`;
+
 /**
  * The asks waiting for our answer: someone who wants to visit our world
  * ("Allow Cid into your world?"), or invites us to theirs ("Visit Ann's
@@ -163,24 +185,26 @@ export function Asks({
 }) {
   if (!asks.length) return null;
   return (
-    <div className="asks">
+    <div className="asks flex flex-col gap-2">
       {asks.map((a) => {
         const who = a.hero?.name ?? "Someone";
         return (
-          <div key={a.from} data-urgent>
+          <div key={a.from} data-urgent className="win px-4 py-2 font-serif font-medium">
             <div>
               {a.kind === "visit" ? `Allow ${who} into your world?` : `Visit ${who}'s world?`}
-              {a.hero && <span className="dim"> Lv {a.hero.level}</span>}
+              {a.hero && (
+                <span className="font-sans text-[0.85em] font-bold text-grey"> Lv {a.hero.level}</span>
+              )}
             </div>
-            {a.kind === "visit" && note && <div className="dim">{note}</div>}
-            <div className="row">
-              <button type="button" onClick={() => answer(a, true)}>
-                {a.kind === "visit" ? "Allow" : "Visit"}
-              </button>
-              <button type="button" onClick={() => answer(a, false)}>
-                No
-              </button>
-            </div>
+            {a.kind === "visit" && note && <div className="text-[0.85em] text-grey">{note}</div>}
+            <Menu
+              row
+              className="mt-1"
+              items={[
+                { label: a.kind === "visit" ? "Allow" : "Visit", onClick: () => answer(a, true) },
+                { label: "No", onClick: () => answer(a, false) },
+              ]}
+            />
           </div>
         );
       })}
@@ -188,28 +212,39 @@ export function Asks({
   );
 }
 
-/** The game's party: name and level, HP and MP as bars and numbers; the one choosing commands outlined. */
+/**
+ * The game's party as one Status window, like the church's: name and level,
+ * HP and MP as numbers and bars (orange when low, red when down); in a battle
+ * the cursor on the one choosing commands.
+ */
 export function PartyCards({ party }: { party: GameParty }) {
-  return party.members.map((m, i) => (
-    <div key={i} className={`pc${i === party.active ? " on" : ""}`}>
-      <div className="row">
-        <b>{m.name}</b>
-        <span className="dim">Lv {m.level}</span>
-      </div>
-      <Bar now={m.hp} max={m.hpMax} kind="hp" />
-      <Bar now={m.mp} max={m.mpMax} kind="mp" />
-      <div className="row dim">
-        <span>HP {m.hp}</span>
-        <span>MP {m.mp}</span>
-      </div>
-    </div>
-  ));
-}
-
-function Bar({ now, max, kind }: { now: number; max: number; kind: "hp" | "mp" }) {
+  if (!party.members.length) return null;
+  const battle = party.active >= 0;
   return (
-    <div className={`gauge ${kind}`}>
-      <i style={{ width: `${max ? (100 * now) / max : 0}%` }} />
+    <div className="win divide-y divide-white/15 px-2.5 py-1">
+      {party.members.map((m, i) => (
+        <div key={i} className={`pc flex items-center gap-0.5 py-0.5 ${i === party.active ? "on" : ""}`}>
+          {battle && <Cursor shown={i === party.active} />}
+          <div className="min-w-0 flex-1">
+            <div className="flex justify-between gap-2 font-extrabold">
+              <span className="truncate">{m.name}</span>
+              <span className="text-grey">Lv {m.level}</span>
+            </div>
+            <div className="grid grid-cols-2 gap-x-2.5 text-[0.93em] font-bold">
+              <div>
+                <Gauge now={m.hp} max={m.hpMax} />
+                <span className={m.hp === 0 ? "text-ko" : m.hp < m.hpMax / 4 ? "text-low" : ""}>
+                  HP {m.hp}
+                </span>
+              </div>
+              <div>
+                <Gauge now={m.mp} max={m.mpMax} tone="bg-mp" />
+                <span>MP {m.mp}</span>
+              </div>
+            </div>
+          </div>
+        </div>
+      ))}
     </div>
   );
 }
@@ -255,36 +290,30 @@ function Card(props: {
       top: Math.max(0, Math.min(props.at.y + 8, innerHeight - r.height - 8)),
     });
   }, [props.at.x, props.at.y, props.hero]);
+  const items: MenuItem[] = [];
+  if (props.other)
+    items.push(
+      { label: "Visit", title: "Ask to visit their world", onClick: () => props.onAsk("visit") },
+      { label: "Invite", title: "Invite them to your world", onClick: () => props.onAsk("invite") },
+      { label: "Whisper", onClick: props.onWhisper },
+    );
+  const heroId = props.hero?.hero;
+  if (heroId) items.push({ label: "Collection", onClick: () => props.onCollection(heroId) });
   return (
-    <div ref={el} className="card" style={at}>
-      <div>{props.hero?.name ?? "..."}</div>
-      {props.hero?.title && <div className="title">{titleName(props.hero.title)}</div>}
-      {props.hero && (
-        <div className="dim">
-          Lv {props.hero.level} {vocationName(props.hero.vocation)}
-        </div>
-      )}
-      {(props.other || props.hero?.hero) && (
-        <div className="row">
-          {props.other && (
-            <>
-              <button type="button" title="Ask to visit their world" onClick={() => props.onAsk("visit")}>
-                Visit
-              </button>
-              <button type="button" title="Invite them to your world" onClick={() => props.onAsk("invite")}>
-                Invite
-              </button>
-              <button type="button" onClick={props.onWhisper}>
-                Whisper
-              </button>
-            </>
-          )}
-          {props.hero?.hero && (
-            <button type="button" onClick={() => props.hero?.hero && props.onCollection(props.hero.hero)}>
-              Collection
-            </button>
-          )}
-        </div>
+    <div ref={el} className="card fixed z-30 flex items-start gap-1.5" style={at}>
+      <div className="win relative mt-[19px] min-w-[150px] px-3.5 pt-3 pb-2">
+        <NameTab>{props.hero?.name ?? "..."}</NameTab>
+        {props.hero?.title && (
+          <div className="title font-extrabold text-title">{titleName(props.hero.title)}</div>
+        )}
+        {props.hero && (
+          <div className="font-bold">
+            {vocationName(props.hero.vocation)} Lv {props.hero.level}
+          </div>
+        )}
+      </div>
+      {items.length > 0 && (
+        <Menu className="win mt-[19px] py-1.5 pr-3.5 pl-2 font-bold leading-7" items={items} />
       )}
     </div>
   );

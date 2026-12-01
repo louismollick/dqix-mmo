@@ -173,8 +173,8 @@ export class HudFrame {
 
   /**
    * Each part shown or not; never over the game's windows unless it is being
-   * typed in (the chat) or holds a question for the player (an ask to
-   * visit, an invite: data-urgent), which must never go unseen. Classic's whole
+   * typed in (the chat) or holds something the player must see (data-urgent:
+   * a Visit's "on the way home" or why it stopped). Classic's whole
    * picture counts as the game's windows (the page has no finer ones there).
    */
   private place(shown: HudShown, windows: readonly Rect[]) {

@@ -1,6 +1,6 @@
 import { SignIn, useAuth } from "@clerk/clerk-react";
 import { withoutQuickSave } from "@dqix-mmo/protocol/save";
-import { useEffect, useRef, useState } from "react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
 import { type BuildProgress, type GameBuild, loadGame } from "./game/build";
 import { type HeroSaver, openHero, type Saver } from "./net/heroes";
 import { ShadowSaver } from "./net/shadow";
@@ -9,6 +9,7 @@ import { persist, readBlob, writeFile } from "./storage";
 import { Building } from "./ui/Building";
 import { GameView } from "./ui/GameView";
 import { Heroes } from "./ui/Heroes";
+import { Command, Menu, PAGE } from "./ui/kit";
 import { RomPicker } from "./ui/RomPicker";
 import { type VisitParams, VisitView, visitFromUrl } from "./visit/VisitView";
 
@@ -48,7 +49,7 @@ function WithAccount() {
   if (!isLoaded) return null;
   if (!isSignedIn)
     return (
-      <div className="center">
+      <div className={`center ${PAGE} grid place-items-center p-4`}>
         {/* Redirects, never popups: cross-origin isolation (COOP) cuts a popup off from this page. */}
         <SignIn oauthFlow="redirect" />
       </div>
@@ -145,17 +146,14 @@ function Flow({ token }: { token: () => Promise<string | null> }) {
       );
     case "failed":
       return (
-        <div className="center">
-          <div className="stack">
-            <p className="error">{step.reason}</p>
-            <button type="button" onClick={() => setStep({ s: "need-rom" })}>
-              Choose your ROM again
-            </button>
-            <button type="button" onClick={() => location.replace("/")}>
-              Your Heroes
-            </button>
-          </div>
-        </div>
+        <Notice error={step.reason}>
+          <Menu
+            items={[
+              { label: "Choose your ROM again", onClick: () => setStep({ s: "need-rom" }) },
+              { label: "Your Heroes", onClick: () => location.replace("/") },
+            ]}
+          />
+        </Notice>
       );
     case "ready":
       return (
@@ -181,14 +179,21 @@ function Flow({ token }: { token: () => Promise<string | null> }) {
           token={token}
         />
       ) : (
-        <div className="center">
-          <div className="stack">
-            <p className="error">A Visit needs your save: play and save once first.</p>
-            <button type="button" onClick={() => location.replace(`/?hero=${step.saver.id}`)}>
-              Back to your world
-            </button>
-          </div>
-        </div>
+        <Notice error="A Visit needs your save: play and save once first.">
+          <Command onClick={() => location.replace(`/?hero=${step.saver.id}`)}>Back to your world</Command>
+        </Notice>
       );
   }
+}
+
+/** A page of our own with one window in the middle: what went wrong, and where to go. */
+function Notice({ error, children }: { error: string; children: ReactNode }) {
+  return (
+    <div className={`center ${PAGE} grid place-items-center p-4`}>
+      <div className="win max-w-[480px] px-5 py-4">
+        <p className="error mb-3 font-serif font-medium text-ko">{error}</p>
+        {children}
+      </div>
+    </div>
+  );
 }
