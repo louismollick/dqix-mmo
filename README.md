@@ -278,7 +278,11 @@ every console's radio. See `docs/spikes/visit-ending.md`.
 
 ## Hosting your own server
 
-Everything is in `apps/server/wrangler.jsonc`. With a Cloudflare account:
+Everything is in `apps/server/wrangler.jsonc`. It deploys to
+`dqix-mmo.louismollick.com`, with the shadow at `dqix-shadow.louismollick.com`
+(`routes`, `vars`): for your own, put your domain there, or remove both and set
+`workers_dev` to `true` for `dqix-mmo.<your-subdomain>.workers.dev`. With a
+Cloudflare account:
 
 ```sh
 scripts/setup-toolchain.sh           # once
