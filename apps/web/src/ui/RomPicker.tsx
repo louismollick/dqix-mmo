@@ -36,7 +36,11 @@ export function RomPicker({ onRom }: { onRom: (rom: Blob) => void }) {
   const take = async (file: File | undefined) => {
     if (!file) return;
     setError(null);
-    const r = await readRom(file);
+    // a damaged zip throws while it's unpacked
+    const r = await readRom(file).catch(() => ({
+      ok: false as const,
+      reason: "That file couldn't be read.",
+    }));
     if (r.ok) onRom(r.rom);
     else setError(r.reason);
   };
@@ -164,11 +168,10 @@ function RomDrop({
           onChange={(e) => onFile(e.target.files?.[0])}
         />
       </label>
-      {error && (
-        <p role="alert" className="error m-0 text-[14px] font-extrabold text-ko [text-shadow:0_1px_3px_#000]">
-          {error}
-        </p>
-      )}
+      {/* Always there, so screen readers announce the reason when it appears. */}
+      <p role="alert" className="error m-0 text-[14px] font-extrabold text-ko [text-shadow:0_1px_3px_#000]">
+        {error}
+      </p>
     </div>
   );
 }
