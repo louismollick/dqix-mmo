@@ -31,10 +31,9 @@ L=7a33673f3c232d23b23b25439c2f304e1252504613515037b80eb40e   # red hood
 N=cf32573f3c232823ffffe042ffff244effffffff3a03b73600100010   # pink hair
 X=af366742492335237f3e4f46c7320752ef55374a7e09973a00180008   # the last id of each kind: some name no item
 W=803ec8323c232823b0366842e02e384a085250460000b03600100010   # legs where the torso goes
-GHOSTS="1.5,0,$L;-1.5,0,$N;0,1.8,$X;0,-1.8,$W"
-# At the church they come at frame 1830, once the Hero can walk: the first
+# They come at frame 1830, once the Hero can walk: at the church the first
 # look is still being built when the auto-save on arriving falls due.
-CHURCH_GHOSTS="1.5,0,$L,1830;-1.5,0,$N,1830;0,1.8,$X,1830;0,-1.8,$W,1830"
+GHOSTS="1.5,0,$L,1830;-1.5,0,$N,1830;0,1.8,$X,1830;0,-1.8,$W,1830"
 
 # A copy of the save with a party of 1 on another map (both slots; the
 # layout and checksums as FabLrc/dq9-rust's docs/re/save.md).
@@ -62,7 +61,7 @@ FIGHT="$BOOT;2600:UP:400;3000:LEFT:300"                         # into a funghou
 for f in $(seq 3600 40 5200); do FIGHT="$FIGHT;$f:UP:4;$((f+10)):DOWN:4;$((f+20)):A:6"; done
 for p in "" 4; do
     echo "--- 1, 2. Church, party of ${p:-1}"
-    run church$p 3800 "$OUT/church$p.sav" "$SAVE_AT" DQIX_GHOSTS_TEST="$CHURCH_GHOSTS" DQIX_AUTOSAVE_LOG=1 DQIX_DUMP=dump,1 DQIX_DUMP_AT=2400 DQIX_RAMDUMP=ram,2400 &
+    run church$p 3800 "$OUT/church$p.sav" "$SAVE_AT" DQIX_GHOSTS_TEST="$GHOSTS" DQIX_AUTOSAVE_LOG=1 DQIX_DUMP=dump,1 DQIX_DUMP_AT=2400 DQIX_RAMDUMP=ram,2400 &
     run church${p}0 3800 "$OUT/church$p.sav" "$SAVE_AT" DQIX_AUTOSAVE_LOG=1 DQIX_RAMDUMP=ram,2400 &
     wait
     echo "--- 3. Field, party of ${p:-1}"

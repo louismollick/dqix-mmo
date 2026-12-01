@@ -26,12 +26,17 @@ Ghosts with different looks (`engine/tests/ghosts/run.sh` has the same setup).
   build step and draw only (byte for byte back after), with the slot's frame
   heap header pointed at the look's own heap. A companion in slot 3 is never
   touched.
+- The build job moves out of the field's list into the look's memory right
+  after the spawn, and ghost.c steps it once a frame: the game finds a
+  character's unfinished job by its index (`func_ov017_021a4658`), so a
+  companion's rebuild at index 3 would otherwise share it.
 - The loader allocates later, between frames, through the allocator it was
   given: each look gives it proxies (copies of the allocator in the look's own
   memory), whose `Allocate`/`Free` run with the look lent.
-- The loader thread runs inside build steps (it holds the allocators' mutex):
-  every ARM9 thread switch and interrupt steps a lent look out
-  (`threads.c`, `cpu_bios.c`).
+- The loader thread runs inside build steps (it holds the allocators' mutex),
+  and emulated time can pass during one (the frame may end): every ARM9
+  thread switch, interrupt and passing of time steps a lent look out
+  (`threads.c`, `cpu_bios.c`, `dispatch.c`).
 - Textures are queued for VRAM at the next VBlank
   (`StageTexFileImageData`/`StageTexFilePaletteData`); a look's go into its
   own copy, and its polygons read them from there (`gpu3d.h` texture banks,

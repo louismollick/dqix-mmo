@@ -49,10 +49,6 @@ ov017 02196398 field_frame
 # func_ov017_0218eafc(field, object index). ghost.c draws the Ghosts there,
 # each in its own look or as the Hero, posed, before the Hero itself.
 ov017 0218eafc party_draw
-# One step of a character model's build: func_ov017_021b2fac(job), the job
-# naming the character by its index (+8). ghost.c puts a Ghost's character
-# into the game's tables for the time of its own steps.
-ov017 021b2fac model_job
 # A model's textures and palette queued for VRAM (copied at the next
 # VBlank): StageTexFileImageData(tex, b) and StageTexFilePaletteData(tex, b).
 # ghost.c keeps a Ghost's look's textures out of VRAM, in its own copy that

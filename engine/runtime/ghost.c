@@ -191,8 +191,11 @@ void ghost_swap(void) {
  *
  * A full party leaves no slot free, so a Ghost's look is built outside the
  * DS's memory: each look has its own heap in extra RAM (nds.h, 112 KB each),
- * and borrows the rest from the game only while the game works on it for us,
- * during the spawn, each step of its build job and each draw: slot 3 (its
+ * and its build job too (taken out of the field's list right after the spawn
+ * and stepped from here: the game finds a character's unfinished job by its
+ * index, and a companion at index 3 would share it). It borrows the rest from
+ * the game only while the game works on it for us, during the spawn, each
+ * step of its build job and each draw: slot 3 (its
  * struct, its heap header's state pointed at the look's own heap, its
  * arena), character index 3 in the object table, and a party record
  * (Lent). Around each of those calls the game's bytes and the look's are
@@ -204,11 +207,10 @@ void ghost_swap(void) {
  * The game's memory is the same with or without Ghosts, so the Shadow
  * computes the same game.
  *
- * Which: every Ghost's look is built, the nearest first, one at a time, while
- * the Hero is free to walk (its steps wait out battles, menus and cutscenes,
- * which may use slot 3 themselves); built looks stay for the field (a new Map
- * or field builds them again), the ones no Ghost wears are given up when a
- * build needs room. A Ghost whose look is the Hero's, or not known yet or not
+ * Which: every Ghost's look is built, the nearest first, one at a time,
+ * starting while the Hero is free to walk; built looks stay for the field (a
+ * new Map or field builds them again), the ones no Ghost wears are given up
+ * when a build needs room. A Ghost whose look is the Hero's, or not known yet or not
  * a look the game could make (ghost_look_ok, and not one whose build made no
  * model before: an item id of the right kind that names no item), is drawn
  * as the Hero. Not while playing together (session.c: every console must
@@ -232,15 +234,16 @@ void ghost_swap(void) {
 #define NPARTS      11
 #define LEND        3                 /* the slot and character index a look borrows */
 #define LOOKS_MAX   (GHOST_MAX + 1)
-#define REGION      0x1C000u          /* each look's heap in extra RAM, and its proxies at the end */
+#define REGION      0x1C000u          /* each look's heap in extra RAM, then its build job, then its proxies at the end */
 #define PROXIES     24
 #define PROXY_SIZE  0x14u             /* a SafeAllocator */
+#define FN_MODEL_JOB 0x021B2FACu      /* func_ov017_021b2fac(job): one step of a model's build */
 #define TEX_MAX     0x4000u
 #define PAL_MAX     0x600u
 #define FN_SPAWN    0x0218F064u
 #define KIND_FOLLOWER 0x1000u
 #define BUILD_GAP   20                /* frames from one build's end to the next's start: frames with no build, when the auto-save can go (autosave.c) */
-#define REUSE_GAP   600               /* frames before the heap of a look given up mid-build (a new field) is used again: its files may still be loading into it */
+#define LOADER      0x02104308u       /* BackgroundLoader*: +0x124 its task count, +0x128 its tasks of 0x44 bytes (+0x34 the task's allocator) */
 _Static_assert(LOOKS_MAX * REGION <= EXTRA_RAM_SIZE && LOOKS_MAX < GPU3D_BANKS, "a heap and a texture bank per look");
 
 /* What a look borrows from the game (see above): the look's side of it while
@@ -257,7 +260,6 @@ typedef struct {
     int rec;                          /* the record it borrows */
     uint32_t obj, job;                /* its GameObject (in its heap) and its build job */
     uint64_t since;
-    uint64_t reuse;                   /* its heap may be used again from this frame */
     Lent lent;
     uint8_t tex[TEX_MAX], pal[PAL_MAX];   /* its textures, gpu3d.h bank 1 + its number */
     uint32_t proxied[PROXIES];        /* the lent allocators its proxies stand for (see wrap_queue_file) */
@@ -305,14 +307,17 @@ static int16_t rec_id(int k) { return (int16_t)mem_read16(RECORD(k) + REC_ID); }
 /* A character's model is being built on this field: a build job of it
  * queued, for anyone (autosave.c waits until there is none: a quick save overwrites
  * the part files a build is loading). */
+static int looks_building(void);
 int ghost_field_building(uint32_t field) {
     for (int j = 0; j < NJOBS; j++)
         if (mem_read8(field + JOBS + JOB_SIZE * (uint32_t)j + 2)) return 1;
-    return 0;
+    return field == g_field && looks_building();   /* a Ghost's look's job is its own (see "looks") */
 }
 static uint32_t heap_header(void) { return mem_read32(g_field + HEAPS + 0x14u * (LEND + 1)); }
 static uint32_t arena_at(void) { return g_field + ARENAS + ARENA_SIZE * (LEND + 1); }
 static uint32_t region_of(const Look* L) { return EXTRA_RAM_BASE + REGION * (uint32_t)(L - g_looks); }
+static uint32_t proxy_at(const Look* L, int k) { return region_of(L) + REGION - PROXIES * PROXY_SIZE + PROXY_SIZE * (uint32_t)k; }
+static uint32_t job_of(const Look* L) { return proxy_at(L, 0) - JOB_SIZE; }
 static int bank_of(const Look* L) { return 1 + (int)(L - g_looks); }
 
 /* The game's bytes and the look's change places (into the game, or back). */
@@ -336,14 +341,27 @@ static void exchange(Look* L) {
 }
 static void look_in(Look* L) { exchange(L); g_in = (int)(L - g_looks); }
 static void look_out(Look* L) { exchange(L); g_in = -1; }
+static uint16_t g_taken[LEND];        /* during a spawn: the other slots, marked taken (build) */
+static int g_marking;
+static void mark(int on) {
+    for (int n = 0; n < LEND; n++) mem_write16(slot_at(n), on && (int16_t)g_taken[n] < 0 ? 0x7FFF : g_taken[n]);
+}
 /* A look is in the game for one call of ours, but that call can block (on a
  * mutex the loader thread holds, on DMA), and other game threads and
  * interrupt handlers then run (the loader thread was seen working inside a
- * look's build steps): they must see the game's own bytes, a companion at
- * index 3 and its slot. So every thread switch and interrupt steps the look
- * out, and back in when the code that lent it runs again. */
-int ghost_step_out(void) { int i = g_in; if (i >= 0) look_out(&g_looks[i]); return i; }
-void ghost_step_back(int i) { if (i >= 0) look_in(&g_looks[i]); }
+ * look's build steps), and emulated time passes (the frame can end: the page,
+ * the journal's fingerprint, the ARM7): they must see the game's own bytes, a
+ * companion at index 3 and its slot. So every thread switch, interrupt and
+ * passing of time steps the look out (threads.c, cpu_bios.c, dispatch.c),
+ * and back in when the code that lent it runs again. */
+int ghost_step_out(void) {
+    int i = g_in;
+    if (i >= 0) { if (g_marking) mark(0); look_out(&g_looks[i]); }
+    return i;
+}
+void ghost_step_back(int i) {
+    if (i >= 0) { look_in(&g_looks[i]); if (g_marking) mark(1); }
+}
 
 /* What the game needs to work on a look is there (the field could have
  * changed under a build without the Map changing). */
@@ -352,11 +370,25 @@ static int can_lend(void) {
         && mem_read32(heap_header()) == 0x46524D48u;   /* "FRMH": a frame heap */
 }
 
+/* (Its texture bank stays: polygons drawn with it may not be rendered yet.) */
 static void drop(Look* L, const char* why) {
     if (g_log > 0) fprintf(stderr, "[f%llu] ghost: look %s dropped: %s\n", (unsigned long long)g_frame, say(L->look), why);
-    if (L->state == LOOK_BUILDING) L->reuse = g_frame + REUSE_GAP;
     L->state = LOOK_NONE;
-    g_tex_banks[bank_of(L)] = (TexBank){ 0, 0, 0, 0, 0, 0 };
+}
+static int looks_building(void) {
+    for (int i = 0; i < LOOKS_MAX; i++) if (g_looks[i].state == LOOK_BUILDING) return 1;
+    return 0;
+}
+/* Whether the loader still has a task of this look's (its allocator one of
+ * the look's proxies): its files could still land in the look's memory, so a
+ * look given up mid-build (a new field) isn't reused until there is none. */
+static int region_loading(const Look* L) {
+    uint32_t ld = mem_read32(LOADER), n = ram(ld, 0x128) ? mem_read32(ld + 0x124) : 0;
+    for (uint32_t t = 0; t < n && t < 64; t++) {
+        uint32_t a = mem_read32(ld + 0x128 + 0x44 * t + 0x34);
+        if (a >= proxy_at(L, 0) && a < proxy_at(L, PROXIES)) return 1;
+    }
+    return 0;
 }
 
 /* The look whose memory holds a, or 0. */
@@ -379,14 +411,17 @@ static int build(Cpu* c, Look* L, const uint8_t* look) {
     for (int k = 0; k < 4; k++) if (rec_id(k) == LEND) rec = k;
     for (int k = 0; k < 4 && rec < 0; k++) if (rec_id(k) < 0) rec = k;
     if (rec < 0 || !ram(hero_rec, REC_SIZE) || !can_lend()) return 0;
+    for (int j = 0; j < NJOBS; j++) {         /* a build of index 3 queued (a companion's): its job would be the one the spawn takes */
+        uint32_t job = g_field + JOBS + JOB_SIZE * (uint32_t)j;
+        if (mem_read8(job + 2) && (int16_t)mem_read16(job + 8) == LEND) return 0;
+    }
 
     /* The look's side, as a free slot 3 would be: its heap empty, its slot
      * free, the Hero's record with the Ghost's look (and no name: transmog.c
      * tells characters apart by name), nothing at index 3. */
     Lent* l = &L->lent;
     uint32_t hh = heap_header(), start = mem_read32(hh + 0x18), end = mem_read32(hh + 0x1C), size = end - start;
-    if (size > REGION - PROXIES * PROXY_SIZE) return 0;
-    memcpy(l->hdr, ram(hh + HDR_STATE, HDR_SIZE), HDR_SIZE);
+    if (size > job_of(L) - region_of(L)) return 0;
     uint32_t base = region_of(L), st[9] = { 0, 0, mem_read32(hh + 0x14) & 0xFFFF0000u, base, base + size, mem_read32(hh + 0x20), base, base + size, 0 };
     memcpy(l->hdr, st, sizeof st);    /* no children, start, end, attributes, head, tail, no saved state */
     memcpy(l->slot, ram(slot_at(LEND), SLOT_SIZE), SLOT_SIZE);
@@ -405,30 +440,32 @@ static int build(Cpu* c, Look* L, const uint8_t* look) {
     uint32_t plo = (mem_read32(ar + 104) & 0xFFFF) << 3, psz = mem_read32(ar + 108);
     g_tex_banks[bank_of(L)] = (TexBank){ tlo, tlo + (tsz < TEX_MAX ? tsz : TEX_MAX), plo, plo + (psz < PAL_MAX ? psz : PAL_MAX), L->tex, L->pal };
 
-    int queued[NJOBS];
-    for (int j = 0; j < NJOBS; j++) queued[j] = mem_read8(g_field + JOBS + JOB_SIZE * (uint32_t)j + 2);
     look_in(L);
-    uint16_t taken[4];                /* the spawn takes the first free slot: slot 3 */
-    for (int n = 0; n < LEND; n++) { taken[n] = mem_read16(slot_at(n)); if ((int16_t)taken[n] < 0) mem_write16(slot_at(n), 0x7FFF); }
+    for (int n = 0; n < LEND; n++) g_taken[n] = mem_read16(slot_at(n));
+    g_marking = 1; mark(1);           /* the spawn takes the first free slot: slot 3 */
     Cpu saved = *c;
     c->r[13] = saved.r[13] - 8; mem_write32(c->r[13], 0);
     c->r[0] = g_field; c->r[1] = LEND; c->r[2] = KIND_FOLLOWER; c->r[3] = 1;
     dispatch_call(c, FN_SPAWN, 0);
     *c = saved;
-    for (int n = 0; n < LEND; n++) mem_write16(slot_at(n), taken[n]);
-    uint32_t o = obj_at(LEND);
-    L->obj = o; L->job = 0;
-    for (int j = 0; j < NJOBS; j++) {
-        uint32_t job = g_field + JOBS + JOB_SIZE * (uint32_t)j;
-        if (!queued[j] && mem_read8(job + 2) && (int16_t)mem_read16(job + 8) == LEND) L->job = job;
+    mark(0); g_marking = 0;
+    uint32_t o = obj_at(LEND), job = 0;
+    for (int j = 0; j < NJOBS; j++) {         /* its build job: out of the field's list, into the look's memory */
+        uint32_t jb = g_field + JOBS + JOB_SIZE * (uint32_t)j;
+        if (mem_read8(jb + 2) && (int16_t)mem_read16(jb + 8) == LEND) job = jb;
+    }
+    L->obj = o; L->job = job_of(L);
+    if (job) {
+        for (uint32_t i = 0; i < JOB_SIZE; i += 4) mem_write32(L->job + i, mem_read32(job + i));
+        mem_write8(job + 2, 0);
     }
     int made = is_extra_ram(o) && mem_read32(o + 0x150) == RECORD(rec) && mem_read32(o + 0x154) == slot_at(LEND) && slot_index(slot_at(LEND)) == LEND;
     look_out(L);
-    if (!made || !L->job) {
-        /* Not made as it should be: whatever it left is the look's, out of the game. A job of it stays
-         * queued for an object it won't find (func_ov017_021b2fac ends it); its steps still get the look's side. */
-        fprintf(stderr, "ghost: a look's character was made wrong (object %08x, job %08x)\n", o, L->job);
-        if (!L->job) { L->state = LOOK_NONE; return 0; }
+    if (!made || !job) {
+        /* Not made as it should be: whatever it left is the look's, out of the game (its job, if any,
+         * finds no model to make, and ends). */
+        fprintf(stderr, "ghost: a look's character was made wrong (object %08x, job %08x)\n", o, job);
+        if (!job) { L->state = LOOK_NONE; return 0; }
     }
     L->state = LOOK_BUILDING;
     L->since = g_frame;
@@ -437,17 +474,16 @@ static int build(Cpu* c, Look* L, const uint8_t* look) {
     return 1;
 }
 
-/* func_ov017_021b2fac(job): one step of a model's build (wrap.txt). A look's
- * own steps run with its side in the game. */
-void wrap_model_job_orig(Cpu* c);
-void wrap_model_job(Cpu* c) {
-    Look* L = 0;
-    for (int i = 0; i < LOOKS_MAX && !L; i++)
-        if (g_looks[i].state == LOOK_BUILDING && g_looks[i].job == c->r[0] && g_field && can_lend()) L = &g_looks[i];
-    if (L && mem_read8(WALK_FLAG) != 1) return;   /* see "Which" */
-    if (L) look_in(L);
-    wrap_model_job_orig(c);
-    if (L) look_out(L);
+/* One step of a look's build job (func_ov017_021b2fac(job), as the field
+ * steps its own once a frame), with the look's side in the game. */
+static void step(Cpu* c, Look* L) {
+    Cpu saved = *c;
+    c->r[13] = saved.r[13] - 8;
+    c->r[0] = L->job;
+    look_in(L);
+    dispatch_call(c, FN_MODEL_JOB, 0);
+    look_out(L);
+    *c = saved;
 }
 
 /* The background loader. A look's part files are loaded by the game's
@@ -463,7 +499,6 @@ static int lent_allocator(uint32_t a) {
     uint32_t s = slot_at(LEND);
     return (a >= s && a < s + SLOT_SIZE) || a == g_field + HEAPS + 0x14u * (LEND + 1);
 }
-static uint32_t proxy_at(const Look* L, int k) { return region_of(L) + REGION - PROXIES * PROXY_SIZE + PROXY_SIZE * (uint32_t)k; }
 static Look* proxy_owner(uint32_t a) {
     Look* L = look_at(a);
     return L && a >= proxy_at(L, 0) && a < proxy_at(L, PROXIES) ? L : 0;
@@ -571,14 +606,18 @@ void ghost_party_frame(Cpu* c, uint32_t field) {
     if (field != g_field || map != g_map) {
         for (int i = 0; i < LOOKS_MAX; i++) if (g_looks[i].state) drop(&g_looks[i], "a new field");
         g_field = field; g_map = map;
-        g_last_build = g_frame;       /* a build of the last field may still be loading into a heap */
     }
     if (!can_lend()) return;
     for (int i = 0; i < LOOKS_MAX; i++) {
         Look* L = &g_looks[i];
         uint32_t job = L->job;
-        /* (a build is never given up while its job is queued: the game would step it on its own index 3) */
-        if (L->state != LOOK_BUILDING || (mem_read8(job + 2) && (int16_t)mem_read16(job + 8) == LEND)) continue;
+        if (L->state != LOOK_BUILDING) continue;
+        /* Not done yet (a job done says index -1; the field's list would then free it): its next step,
+         * once a frame as the field steps its own. */
+        if ((int16_t)mem_read16(job + 8) == LEND) {
+            step(c, L);
+            if ((int16_t)mem_read16(job + 8) == LEND) continue;
+        }
         if (!is_extra_ram(mem_read32(L->obj + 8))) {           /* no Model3D */
             memcpy(g_failed[g_nfailed++ % 8], L->look, GHOST_LOOK_SIZE);
             drop(L, "its build made no model");
@@ -608,7 +647,7 @@ void ghost_party_frame(Cpu* c, uint32_t field) {
     if (!want) return;
     /* Room: a free look, else one no Ghost wears now. */
     Look* L = 0;
-    for (int i = 0; i < LOOKS_MAX && !L; i++) if (!g_looks[i].state && g_frame >= g_looks[i].reuse) L = &g_looks[i];
+    for (int i = 0; i < LOOKS_MAX && !L; i++) if (!g_looks[i].state && !region_loading(&g_looks[i])) L = &g_looks[i];
     for (int i = 0; i < LOOKS_MAX && !L; i++) {
         if (g_looks[i].state != LOOK_READY) continue;
         int worn = 0;
