@@ -4,7 +4,7 @@
 #include "cpu.h"
 
 /* transmog.c's wrap_party_frame, the field's frame: a quick save when one is due. */
-void autosave_field(Cpu* c);
+void autosave_field(Cpu* c, uint32_t field);
 /* Once a frame (input.c): notices battles ending. */
 void autosave_frame(void);
 /* The page: a quick save as soon as the player is free to walk (before a Visit). */

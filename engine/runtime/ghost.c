@@ -226,7 +226,7 @@ void ghost_swap(void) {
 #define LOOKS_MAX   3
 #define FN_SPAWN    0x0218F064u
 #define KIND_FOLLOWER 0x1000u
-#define BUILD_GAP   20                /* frames from one build to the next */
+#define BUILD_GAP   20                /* frames from one build's end to the next's start */
 #define BIAS        (2 * 4096)        /* see "Which" */
 
 enum { LOOK_NONE, LOOK_BUILDING, LOOK_READY };
@@ -278,6 +278,15 @@ int ghost_look_ok(const uint8_t* l) {
 static uint32_t slot_at(int n) { return g_field + SLOTS + SLOT_SIZE * (uint32_t)n; }
 static int16_t slot_index(uint32_t slot) { return (int16_t)mem_read16(slot); }
 static int16_t rec_id(int k) { return (int16_t)mem_read16(RECORD(k) + REC_ID); }
+
+/* A character's model is being built on this field: a build job of it
+ * queued, for anyone (autosave.c waits until there is none: a quick save overwrites
+ * the part files a build is loading). */
+int ghost_field_building(uint32_t field) {
+    for (int j = 0; j < NJOBS; j++)
+        if (mem_read8(field + JOBS + JOB_SIZE * (uint32_t)j + 2)) return 1;
+    return 0;
+}
 
 /* A build job of the field still queued for this index. */
 static int job_queued(int idx) {
@@ -450,6 +459,7 @@ void ghost_party_frame(Cpu* c, uint32_t field) {
         if (!L->state) continue;
         if (!still_ours(L)) drop(L, "the game took its place");
         else if (L->state == LOOK_BUILDING && !job_queued(L->idx) && g_frame > L->since) {
+            g_last_build = g_frame;       /* BUILD_GAP from its end: frames with no build, when the auto-save can go */
             if (!is_ram(mem_read32(L->obj + 8))) {
                 memcpy(g_failed[g_nfailed++ % 8], L->look, GHOST_LOOK_SIZE);
                 drop(L, "its build made no model");
