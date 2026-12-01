@@ -139,12 +139,8 @@ async function heroes(req: Request, url: URL, env: Env): Promise<Response> {
   if (url.pathname === HEROES_PATH) {
     if (req.method === "GET") return Response.json(await account.list());
     if (req.method === "POST") {
-      if (tooBig(req)) return new Response("not a DQIX save", { status: 400 });
-      const body = new Uint8Array(await req.arrayBuffer());
-      const row = await account.create(body.byteLength ? body : null);
-      if (row === "full") return new Response("no free Hero slot", { status: 409 });
-      if (row === "bad save") return new Response("not a DQIX save the game can load", { status: 400 });
-      return Response.json(row);
+      const row = await account.create();
+      return row === "full" ? new Response("no free Hero slot", { status: 409 }) : Response.json(row);
     }
   }
   const m = url.pathname.match(HERO);

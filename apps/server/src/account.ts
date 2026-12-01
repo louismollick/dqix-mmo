@@ -95,33 +95,19 @@ export class Account extends DurableObject<Env> {
       }));
   }
 
-  /** A new Hero: a new game, or an imported save (refused unless the title could resume it). */
-  create(save: Uint8Array | null): HeroRow | "full" | "bad save" {
-    if (save && (save.byteLength !== SAVE_SIZE || resumeSlot(save) === null)) return "bad save";
+  /** A new Hero: always a new game (its saves come only from playing it). */
+  create(): HeroRow | "full" {
     if (this.list().length >= MAX_HEROES) return "full";
-    const now = Date.now();
-    const collection = summaryJson(save);
     const row: HeroRow = {
       id: crypto.randomUUID(),
-      created: now,
-      updated: save ? now : null,
-      summary: save && summarize(save),
-      collection: collection ? (JSON.parse(collection) as CollectionSummary) : null,
-      source: save ? "import" : null,
-      verified: !save,
+      created: Date.now(),
+      updated: null,
+      summary: null,
+      collection: null,
+      source: null,
+      verified: true,
     };
-    this.sql.exec(
-      "INSERT INTO heroes (id, created, updated, save, summary, collection, source, verified) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
-      row.id,
-      row.created,
-      row.updated,
-      save,
-      row.summary && JSON.stringify(row.summary),
-      collection,
-      row.source,
-      row.verified ? 1 : 0,
-    );
-    if (save) this.report(row.id, save);
+    this.sql.exec("INSERT INTO heroes (id, created, verified) VALUES (?, ?, 1)", row.id, row.created);
     return row;
   }
 

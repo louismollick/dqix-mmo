@@ -11,7 +11,7 @@
  *      by A. The registry
  *      credits A; A's Hero list opens A's collection and the registry page.
  *   2. A plays in the Quester's Rest lobby, sharing that map on A's card.
- *      B (the receiver, <b.sav> imported) arrives, walks into lounge 1 and
+ *      B (the receiver, with <b.sav>) arrives, walks into lounge 1 and
  *      talks to A's guest record, who hands over the map (the presses of
  *      engine/tests/canvass/run.sh); then B's game quick-saves. B's stored
  *      save holds the map, still "found by" A, and the registry still
@@ -39,11 +39,10 @@ import type { RegistryEntry } from "@dqix-mmo/protocol/registry";
 import { eachSlot, summarize } from "@dqix-mmo/protocol/save";
 import { signTicket } from "@dqix-mmo/protocol/shadow";
 import type { Page } from "playwright-core";
-import { APP, BOOT, DEV_PARAMS, keptSave, prepare, profiles, sleep } from "./player";
+import { APP, BOOT, DEV_PARAMS, keptSave, prepare, profiles, SHADOW_SECRET, sleep } from "./player";
 
 const [rom, saveA, saveB] = process.argv.slice(2);
 if (!rom || !saveA || !saveB) throw new Error("usage: bun e2e/registry.ts <rom.nds> <a.sav> <b.sav>");
-const SECRET = process.env.SHADOW_SECRET ?? "e2e";
 const API = process.env.API ?? APP;
 const PHONE = { width: 390, height: 844 };
 const DESKTOP = { width: 1280, height: 800 };
@@ -130,7 +129,7 @@ try {
       (await fetch(`/api/heroes/${hero}/open?anon=${anon}`, { method: "POST" })).headers.get("X-Lease") ?? "",
     [heroA, anonA],
   );
-  const ticket = await signTicket(SECRET, {
+  const ticket = await signTicket(SHADOW_SECRET, {
     player: await playerId(anonA),
     hero: heroA,
     lease,
@@ -140,7 +139,7 @@ try {
     const put = await fetch(new URL(`api/shadow/save?ticket=${encodeURIComponent(ticket)}`, API), {
       method: "PUT",
       body,
-      headers: { "X-Shadow-Secret": SECRET },
+      headers: { "X-Shadow-Secret": SHADOW_SECRET },
     });
     check(put.status === 204, `the shadow stored A's save (${put.status})`);
   }
@@ -288,11 +287,16 @@ try {
 
   // 3. M's forged map, in the lobby where A is (B is in the lounge: another Map, another room).
   const anonM = `mallory-${crypto.randomUUID()}`;
-  const made = await fetch(new URL(`api/heroes?anon=${anonM}`, API), {
-    method: "POST",
+  // M's Hero with B's save, stored by its page as a played game's would be (this server has no shadow).
+  const asM = (path: string, init?: RequestInit) => fetch(new URL(`${path}?anon=${anonM}`, API), init);
+  const heroM = ((await (await asM("api/heroes", { method: "POST" })).json()) as { id: string }).id;
+  const leaseM = (await asM(`api/heroes/${heroM}/open`, { method: "POST" })).headers.get("X-Lease") ?? "";
+  const storedM = await asM(`api/heroes/${heroM}/save`, {
+    method: "PUT",
     body: readFileSync(saveB),
+    headers: { "X-Lease": leaseM },
   });
-  const heroM = ((await made.json()) as { id: string }).id;
+  check(storedM.status === 204, `M's save stored (${storedM.status})`);
   const m = new WebSocket(roomSocket(LOBBY, anonM));
   let aForM: string | null = null;
   m.onmessage = (e) => {

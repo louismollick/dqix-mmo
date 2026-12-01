@@ -25,9 +25,10 @@ the local server; never deployed yet):
 
 - Drop your USA ROM: your tab builds the game (about 20 s once, then cached).
 - Your Heroes live on the server, up to 4 per account: pick one (or start a
-  new one, import a .sav, download one), and it saves there as the game
-  saves, so any device continues it. One device plays a Hero at a time: the
-  one that opened it last.
+  new one, download one), and it saves there as the game saves, so any
+  device continues it. Every Hero starts as a new game: no .sav can be
+  brought in. One device plays a Hero at a time: the one that opened it
+  last.
 - Auto-save: the game's own Quick Save, made by the engine without its menu
   on every new map, after every battle and every 5 minutes while you're free
   to walk (engine/runtime/autosave.c). The title resumes it as the original
@@ -229,7 +230,7 @@ new anonymous account whose Hero the script makes from its save:
 
 ```sh
 cd apps/web
-bun e2e/heroes.ts rom.nds a.sav           # the Hero list: import a save, play it, a reload goes back in
+bun e2e/heroes.ts rom.nds a.sav           # the Hero list: a Hero with a save, play it, a reload goes back in
 bun e2e/ghosts.ts rom.nds a.sav b.sav [c.sav [d.sav]]   # each sees the others' Ghosts walk, in their own looks (any party size)
 bun e2e/canvass.ts rom.nds a.sav b.sav    # each canvasses the other
 bun e2e/dqvc.ts rom.nds qr-adenine.sav    # Sellma, Connect, this week's stock, a purchase (and the shadow follows it)

@@ -1,7 +1,7 @@
 /**
  * The Hero list end to end, in the real web app with the local server: an
- * anonymous player with no Heroes picks their ROM, imports a save as a Hero,
- * plays it (the page's URL then names it, ?hero=), and a reload goes
+ * anonymous player with no Heroes picks their ROM, gets a Hero with a save
+ * (made by the script: the list only starts new games), and plays it (the page's URL then names it, ?hero=), and a reload goes
  * straight back into the game. In the field the game auto-saves (a quick
  * save, engine/runtime/autosave.c) and the server gets it; the list then
  * offers Load church save, which plays the church's save. Screenshots of the
@@ -11,7 +11,7 @@
  */
 import { hasQuickSave } from "@dqix-mmo/protocol/save";
 import type { Page } from "playwright-core";
-import { APP, BOOT, DEV_PARAMS, keptSave, profiles } from "./player";
+import { APP, BOOT, DEV_PARAMS, keptSave, prepare, profiles } from "./player";
 
 const [rom, save] = process.argv.slice(2);
 if (!rom || !save) throw new Error("usage: bun e2e/heroes.ts <rom.nds> <a.sav>");
@@ -41,10 +41,13 @@ try {
 
   await page.getByRole("button", { name: "New Hero" }).waitFor({ timeout: 900_000 });
   await page.screenshot({ path: "e2e/heroes-empty.png" });
-  await page.locator('input[accept=".sav"]').setInputFiles(save);
-  const hero = page.locator(".hero-log"); // the picked Hero's log: the first, once imported
-  await hero.getByText(/Lv \d+/).waitFor();
-  console.log(`imported: ${(await hero.textContent())?.replace(/\s+/g, " ")}`);
+  // A Hero with this save (always a new game, then the save stored as a played game's), and the ROM again.
+  await prepare(page, save);
+  await page.goto(`${APP}?${into}`);
+  await page.locator('input[type="file"]').setInputFiles(rom);
+  const hero = page.locator(".hero-log"); // the picked Hero's log: the first
+  await hero.getByText(/Lv \d+/).waitFor({ timeout: 120_000 });
+  console.log(`listed: ${(await hero.textContent())?.replace(/\s+/g, " ")}`);
 
   await hero.getByRole("button", { name: "Play" }).click();
   const t0 = Date.now();

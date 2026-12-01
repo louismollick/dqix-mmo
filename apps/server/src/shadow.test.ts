@@ -68,8 +68,8 @@ function save(level: number): Uint8Array<ArrayBuffer> {
 }
 const levelOf = async (r: Response) => new Uint8Array(await r.arrayBuffer())[136 + 2];
 
-async function opened(api: ReturnType<typeof as>, body?: Uint8Array<ArrayBuffer>) {
-  const hero = (await (await api("api/heroes", { method: "POST", ...(body && { body }) })).json()) as HeroRow;
+async function opened(api: ReturnType<typeof as>) {
+  const hero = (await (await api("api/heroes", { method: "POST" })).json()) as HeroRow;
   const r = await api(`api/heroes/${hero.id}/open`, { method: "POST" });
   return {
     id: hero.id,
@@ -81,7 +81,7 @@ async function opened(api: ReturnType<typeof as>, body?: Uint8Array<ArrayBuffer>
 
 test("a solo Hero's saves come from the shadow; a caught game's lease is void and nothing after it is kept", async () => {
   const api = as("shadow-solo");
-  const a = await opened(api, save(5));
+  const a = await opened(api);
   expect(a.url).toBe(shadowUrl);
   expect(await verifyTicket(SECRET, a.ticket)).toMatchObject({ hero: a.id, lease: a.lease });
 
@@ -96,17 +96,14 @@ test("a solo Hero's saves come from the shadow; a caught game's lease is void an
   // The shadow host: only with the secret; it starts from the Hero's save, and stores what its copy saves.
   expect((await host("api/shadow/save", a.ticket, undefined, "wrong")).status).toBe(403);
   expect((await host("api/shadow/save", "forged.ticket")).status).toBe(403);
-  expect(await levelOf(await host("api/shadow/save", a.ticket))).toBe(5);
-  const sourceOf = async () =>
-    ((await (await api("api/heroes")).json()) as HeroRow[]).find((h) => h.id === a.id)?.source;
-  expect(await sourceOf()).toBe("import");
-  expect((await host("api/shadow/save", a.ticket, { method: "PUT", body: save(6) })).status).toBe(204);
-  expect(await levelOf(await api(`api/heroes/${a.id}/save`))).toBe(6);
-  expect(await sourceOf()).toBe("shadow");
-  // An imported Hero stays unverified even once the shadow saves it: it didn't earn its start there.
+  expect((await host("api/shadow/save", a.ticket)).status).toBe(204); // a new game: no save yet
   const rowOf = async () =>
     ((await (await api("api/heroes")).json()) as HeroRow[]).find((h) => h.id === a.id);
-  expect((await rowOf())?.verified).toBe(false);
+  expect((await host("api/shadow/save", a.ticket, { method: "PUT", body: save(5) })).status).toBe(204);
+  expect(await levelOf(await host("api/shadow/save", a.ticket))).toBe(5);
+  expect((await host("api/shadow/save", a.ticket, { method: "PUT", body: save(6) })).status).toBe(204);
+  expect(await levelOf(await api(`api/heroes/${a.id}/save`))).toBe(6);
+  expect((await rowOf())?.source).toBe("shadow");
 
   // Caught: the lease is void, so nothing more is stored from this session...
   expect((await host("api/shadow/caught", a.ticket, { method: "POST" }, SECRET, "&frame=2520")).status).toBe(
@@ -130,7 +127,7 @@ test("a new game played only under the shadow stays verified", async () => {
 
 test("a ticket is for its own lease: once the Hero is opened elsewhere, its session stores nothing", async () => {
   const api = as("shadow-taken");
-  const a = await opened(api, save(5));
+  const a = await opened(api);
   await api(`api/heroes/${a.id}/open`, { method: "POST" }); // another device
   expect((await host("api/shadow/save", a.ticket)).status).toBe(409);
   expect((await host("api/shadow/save", a.ticket, { method: "PUT", body: save(7) })).status).toBe(409);
@@ -265,21 +262,6 @@ test("a Visit runs on the server's copy: it starts from the stored saves, gets e
       (g) => g.some((m) => m.t === "end"),
     ),
   ).toContainEqual({ t: "end" });
-  for (const p of [pa, pb]) p.sock.close();
-}, 30_000);
-
-test("a Visit with a Hero that isn't verified: what the server's copy stores isn't either", async () => {
-  const apiA = as("visit-unverified-a");
-  const apiB = as("visit-unverified-b");
-  const a = await opened(apiA, save(5)); // imported: not verified
-  const b = await verifiedHero(apiB, 6);
-  const { pa, pb, v } = await shadowedVisit("SHADOW2", ["visit-unverified-a", a], ["visit-unverified-b", b]);
-  const start = v.got[0] as ShadowVisitStart;
-  const ticket = start.players[1]?.ticket ?? "";
-  expect((await verifyTicket(SECRET, ticket))?.unverified).toBe(true);
-  expect((await host("api/shadow/save", ticket, { method: "PUT", body: save(7) })).status).toBe(204);
-  const row = ((await (await apiB("api/heroes")).json()) as HeroRow[]).find((h) => h.id === b.id);
-  expect(row).toMatchObject({ source: "visit", verified: false });
   for (const p of [pa, pb]) p.sock.close();
 }, 30_000);
 

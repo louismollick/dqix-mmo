@@ -4,6 +4,7 @@ import { SAVE_SIZE, seal } from "@dqix-mmo/protocol/save";
 import { parseVisitServerMessage, type VisitServerMessage } from "@dqix-mmo/protocol/visit";
 import { afterAll, beforeAll, expect, test } from "vitest";
 import { unstable_startWorker } from "wrangler";
+import { heroWithSave } from "./test-heroes";
 
 // Runs the real Worker and Durable Object locally (no Clerk key: anonymous).
 let worker: Awaited<ReturnType<typeof unstable_startWorker>>;
@@ -142,7 +143,7 @@ test("a PC gone after the start: the others play it home, and its Hero gets the 
   const card = new Uint8Array(SAVE_SIZE);
   card[21] = 1;
   seal(card, 0);
-  const hero = (await (await api("api/heroes", { method: "POST", body: card })).json()) as { id: string };
+  const hero = await heroWithSave(api, card);
   const lease = (await api(`api/heroes/${hero.id}/open`, { method: "POST" })).headers.get("X-Lease") ?? "";
 
   const host = await connect("GONE1");

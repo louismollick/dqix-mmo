@@ -4,7 +4,7 @@
  * rooms (`token`, or `anon` without accounts).
  *
  *   GET    /api/heroes               the list (HeroRow[])
- *   POST   /api/heroes               a new Hero (HeroRow); body: a .sav to import, or nothing for a new game
+ *   POST   /api/heroes               a new Hero (HeroRow): always a new game
  *   POST   /api/heroes/:id/open      play it here: its save (204: a new game) and a lease (X-Lease)
  *   PUT    /api/heroes/:id/save      body: the save, X-Lease: the lease (409: opened on another device since)
  *   GET    /api/heroes/:id/save      download its save (204: none yet)
@@ -23,10 +23,10 @@ export const MAX_HEROES = 4;
  * ("shadow": a solo session or a Visit it checked,
  * docs/adr/0006-server-shadow.md), a Visit ("visit": its page's own on a
  * server without a shadow, or the server's copy's on a Visit with a Hero
- * that wasn't verified), the player's page on a server without a shadow, or
- * an imported .sav. Only "shadow" saves keep a Hero verified.
+ * that wasn't verified), or the player's page on a server without a shadow.
+ * Only "shadow" saves keep a Hero verified.
  */
-export type SaveSource = "shadow" | "visit" | "page" | "import";
+export type SaveSource = "shadow" | "visit" | "page";
 
 export interface HeroRow {
   id: string;
@@ -42,8 +42,8 @@ export interface HeroRow {
   /**
    * Every save this Hero ever had came from the server's copy (a new game
    * played only shadowed, solo or on Visits): what it holds was all earned
-   * under the shadow. An import, a page's own save or a Visit with a Hero
-   * that wasn't verified ends that for good.
+   * under the shadow. A page's own save or a Visit with a Hero that wasn't
+   * verified ends that for good.
    */
   verified: boolean;
 }
