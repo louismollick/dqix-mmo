@@ -7,10 +7,13 @@
 /* The game's HD text fonts (engine/fonts/README.txt): Merriweather for messages, Nunito for menus. */
 @import "@fontsource-variable/merriweather";
 @import "@fontsource-variable/nunito";
+/* Pixel letters for our logo (the landing page). */
+@import "@fontsource-variable/pixelify-sans";
 
 @theme {
   --font-sans: "Nunito Variable", ui-sans-serif, system-ui, sans-serif;
   --font-serif: "Merriweather Variable", ui-serif, Georgia, serif;
+  --font-pixel: "Pixelify Sans Variable", ui-monospace, monospace;
 
   /* The game's windows: a see-through dark fill, a light grey rim with a dark edge either side. */
   --color-fill: rgb(8 9 18 / 0.72);

@@ -1,7 +1,7 @@
 # DQIX MMO
 
 Play DQIX in your browser with everyone else online. You bring your own ROM;
-the game is built from it on your machine, and nothing from the game is ever
+the game is built from it on your machine, and nothing from your ROM is ever
 uploaded or stored here.
 
 - `engine/`: the game runtime and recompiler, from
@@ -23,7 +23,9 @@ Licence: GPL-3.0-or-later.
 Works end to end in Chrome (tested with two to four browser profiles against
 the local server; never deployed yet):
 
-- Drop your USA ROM: your tab builds the game (about 20 s once, then cached).
+- The first visit's page (apps/web/src/ui/RomPicker.tsx) says what we added,
+  with three screenshots, and takes the USA ROM (choose it, or drop it on):
+  your tab builds the game (about 20 s once, then cached).
 - Your Heroes live on the server, up to 4 per account: pick one (or start a
   new one, download one), and it saves there as the game saves, so any
   device continues it. Every Hero starts as a new game: no .sav can be
