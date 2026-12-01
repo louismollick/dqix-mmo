@@ -6,6 +6,7 @@
 #include "text_hd.h"
 
 uint8_t g_main_ram[MAIN_RAM_SIZE];
+uint8_t g_extra_ram[EXTRA_RAM_SIZE];
 uint8_t g_itcm[ITCM_SIZE];
 uint8_t g_dtcm[DTCM_SIZE];
 uint8_t g_swram[SWRAM_SIZE];
@@ -112,6 +113,7 @@ static inline uint8_t* resolve(uint32_t a, int write) {
         }
         return NULL;
     case 0x02:
+        if (is_extra_ram(a)) return &g_extra_ram[a & (EXTRA_RAM_SIZE - 1)];
         if (write && a >= g_overlay_area_start && a < g_overlay_area_end) g_overlay_gen++;
         return &g_main_ram[a & (MAIN_RAM_SIZE - 1)];
     case 0x03:                       /* shared WRAM, ARM9's share per WRAMCNT */

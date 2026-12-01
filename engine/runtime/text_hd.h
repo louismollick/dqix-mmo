@@ -48,7 +48,7 @@ void tx_forget(uint32_t addr, int size);
 extern TxTag* g_tx_ram_pages[];               /* per 4 KB of main RAM (NULL: no tags) */
 static inline void tx_write(uint32_t addr, int size) {
     if (__builtin_expect(g_tx_any, 0)) {
-        if ((addr >> 24) == 0x02) {               /* (an aligned write stays in its page) */
+        if ((addr >> 24) == 0x02 && (addr >> 20) != 0x024) {   /* (an aligned write stays in its page; 0x024xxxxx: nds.h EXTRA_RAM_BASE, no tags) */
             TxTag* pg = g_tx_ram_pages[(addr & 0x3FFFFFu) >> 12];
             if (pg) { TxTag* t = &pg[(addr & 0xFFFu) * 2]; for (int i = 0; i < size * 2; i++) t[i].inst = 0; }
         } else if ((addr >> 24) == 0x06) tx_forget(addr, size);
@@ -63,7 +63,7 @@ static inline void tx_write_v(uint32_t addr, int size, uint32_t diff) {
         /* main RAM (the canvases): only what changed; VRAM: all of it (the game
          * uploads textures there with plain CPU copies: a texel that happens to
          * keep its value is still a new picture) */
-        if ((addr >> 24) == 0x02) tx_forget_changed(addr, size, diff);
+        if ((addr >> 24) == 0x02 && (addr >> 20) != 0x024) tx_forget_changed(addr, size, diff);
         else if ((addr >> 24) == 0x06) tx_forget(addr, size);
     }
 }

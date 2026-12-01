@@ -50,6 +50,13 @@ static inline int rom_is_eur(void) { return !memcmp(g_rom_code, "YDQP", 4); }
 #define SWRAM_SIZE    0x8000u
 #define WRAM7_SIZE    0x10000u
 extern uint8_t g_main_ram[MAIN_RAM_SIZE];
+/* Memory the DS never had, where ghost.c builds the Ghosts' looks (their
+ * models' heaps): 1 MB at 0x02400000, where a DS only mirrors main RAM. The
+ * game never uses those addresses (checked through boot, walking, battles). */
+#define EXTRA_RAM_BASE 0x02400000u
+#define EXTRA_RAM_SIZE (1u << 20)
+extern uint8_t g_extra_ram[EXTRA_RAM_SIZE];
+static inline int is_extra_ram(uint32_t a) { return (a & ~(EXTRA_RAM_SIZE - 1)) == EXTRA_RAM_BASE; }
 extern uint8_t g_itcm[ITCM_SIZE];
 extern uint8_t g_dtcm[DTCM_SIZE];
 extern uint8_t g_swram[SWRAM_SIZE];      /* shared WRAM, split by WRAMCNT */

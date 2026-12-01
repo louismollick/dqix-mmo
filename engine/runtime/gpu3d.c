@@ -54,6 +54,7 @@ typedef struct {
     s32 ytop, ybot, xtop, xbot;
     u32 sortkey;
     int hidden;            /* drawn under a hidden tag (g_gx_hide): left out of the picture only */
+    int bank;              /* g_gx_bank when it was made (gpu3d.h) */
     int ui_moved;          /* dynamic widescreen: how far a window moves right, DS pixels (ui_shift_classify) */
     int ui_dy;             /* ...and up (a battle message too wide to clear the panels: above them) */
 } HPoly;
@@ -70,6 +71,9 @@ typedef struct {
  * tag too. */
 int g_gx_tag;
 int g_gx_hide;
+TexBank g_tex_banks[GPU3D_BANKS];
+int g_gx_bank;
+static int g_cur_bank;                 /* the bank of the polygon being textured */
 #define GXQ_PTR 0x0210CF78u
 #define TAGTEX_MAX 16
 static u32 tagtex[TAGTEX_MAX]; static int tagtex_tag[TAGTEX_MAX], n_tagtex;
@@ -353,6 +357,7 @@ static void wide_submit(int nverts, int facing) {
     p->attr = cur_poly_attr; p->texparam = tex_param; p->texpal = tex_pal;
     p->facing = facing;
     p->hidden = (g_gx_hide && (poly_tag(tex_param) & g_gx_hide) != 0) || g_newobj_hide;
+    p->bank = g_gx_bank;
     u32 texfmt = (tex_param >> 26) & 7, polyalpha = (cur_poly_attr >> 16) & 0x1F;
     p->translucent = (texfmt == 1 || texfmt == 6) || (polyalpha > 0 && polyalpha < 31);
     if (!p->translucent) n_wopaque++;
@@ -473,6 +478,7 @@ static void submit_polygon(void) {
     p->attr = cur_poly_attr; p->texparam = tex_param; p->texpal = tex_pal;
     p->facing = facing;
     p->hidden = (g_gx_hide && (poly_tag(tex_param) & g_gx_hide) != 0) || g_newobj_hide;
+    p->bank = g_gx_bank;
     u32 texfmt = (tex_param >> 26) & 7, polyalpha = (cur_poly_attr >> 16) & 0x1F;
     p->translucent = (texfmt == 1 || texfmt == 6) || (polyalpha > 0 && polyalpha < 31);
     p->shadowmask = (cur_poly_attr & 0x3F000030) == 0x00000030;
@@ -1120,9 +1126,19 @@ typedef struct {
 static RPoly rpolys[POLY_MAX];
 
 /* ---------------------------------------------------------------- textures */
-static inline u8 tex8(u32 a) { uint8_t* p = g_tex_slot[(a >> 17) & 3]; return p ? p[a & 0x1FFFF] : 0; }
+static inline u8 tex8(u32 a) {
+    if (g_cur_bank) { const TexBank* b = &g_tex_banks[g_cur_bank]; if (a >= b->tex_lo && a < b->tex_hi) return b->tex[a - b->tex_lo]; }
+    uint8_t* p = g_tex_slot[(a >> 17) & 3]; return p ? p[a & 0x1FFFF] : 0;
+}
 static inline u16 tex16(u32 a) { return (u16)(tex8(a) | (tex8(a + 1) << 8)); }
+static inline u8 pal8(u32 a) {
+    if (g_cur_bank) { const TexBank* b = &g_tex_banks[g_cur_bank]; if (a >= b->pal_lo && a < b->pal_hi) return b->pal[a - b->pal_lo]; }
+    uint8_t* p = (a >> 14) < 6 ? g_texpal_slot[a >> 14] : NULL;
+    return p ? p[a & 0x3FFF] : 0;
+}
 static inline u16 pal16(u32 a) {
+    a &= ~1u;
+    if (g_cur_bank) return (u16)(pal8(a) | pal8(a + 1) << 8);
     u32 slot = a >> 14;
     uint8_t* p = slot < 6 ? g_texpal_slot[slot] : NULL;
     if (!p) return 0;
@@ -1256,7 +1272,9 @@ static u32 render_pixel(const HPoly* p, u8 vr, u8 vg, u8 vb, s16 s, s16 t) {
     }
     if ((r_disp & 1) && ((p->texparam >> 26) & 7) != 0) {
         u16 tc; u8 ta;
+        g_cur_bank = p->bank;
         texture_lookup(p->texparam, p->texpal, s, t, &tc, &ta);
+        g_cur_bank = 0;
         u32 tr, tg, tb; expand5(tc, &tr, &tg, &tb);
         if (blendmode & 1) {                                        /* decal */
             if (ta == 0) { r = vr; g = vg; b = vb; }
@@ -1858,7 +1876,7 @@ static void gl_frame(void) {
         HPoly* h = list[i];
         if (h->degenerate || h->hidden) continue;
         Poly* q = &g_gl_polys[n];
-        q->n = (int)h->n; q->attr = h->attr; q->teximg = h->texparam; q->pltt = h->texpal; q->translucent = h->translucent;
+        q->n = (int)h->n; q->attr = h->attr; q->teximg = h->texparam; q->pltt = h->texpal; q->bank = h->bank; q->translucent = h->translucent;
         q->ymin = 1e9f; q->ymax = -1e9f;
         for (u32 k = 0; k < h->n; k++) {
             const Vtx* v = h->v[k];
@@ -2027,8 +2045,9 @@ int gpu3d_tex_size(u32 ti, int* w, int* h) {
     return ((ti >> 26) & 7) != 0;
 }
 
-void gpu3d_decode_texture(u32 ti, u32 pl, uint8_t* rgba) {
+void gpu3d_decode_texture(u32 ti, u32 pl, int bank, uint8_t* rgba) {
     int w, h; gpu3d_tex_size(ti, &w, &h);
+    g_cur_bank = bank > 0 && bank < GPU3D_BANKS ? bank : 0;
     u32 tp = ti & ~(0xFu << 16);                                    /* no repeat/flip: texels are inside anyway */
     for (int y = 0; y < h; y++)
         for (int x = 0; x < w; x++) {
@@ -2039,11 +2058,16 @@ void gpu3d_decode_texture(u32 ti, u32 pl, uint8_t* rgba) {
             o[0] = (uint8_t)(r << 3 | r >> 2); o[1] = (uint8_t)(g << 3 | g >> 2); o[2] = (uint8_t)(b << 3 | b >> 2);
             o[3] = (uint8_t)(a << 3 | a >> 2);
         }
+    g_cur_bank = 0;
 }
 
 /* Hash of everything a texture is made from: its texels, the 4x4 format's
  * index data, and its palette (with the current VRAM slot mapping). */
 static u64 hash_range(u64 h, u32 addr, u32 len, int pal) {
+    if (g_cur_bank) {                                               /* a bank's texture: byte by byte, through it */
+        for (u32 i = 0; i < len; i++) h = (h ^ (pal ? pal8(addr + i) : tex8(addr + i))) * 0x100000001B3ull;
+        return h;
+    }
     while (len) {
         uint8_t* base = pal ? g_texpal_slot[(addr >> 14) < 6 ? addr >> 14 : 0] : g_tex_slot[(addr >> 17) & 3];
         u32 span = pal ? 0x4000 - (addr & 0x3FFF) : 0x20000 - (addr & 0x1FFFF);
@@ -2060,7 +2084,14 @@ static u64 hash_range(u64 h, u32 addr, u32 len, int pal) {
     return h;
 }
 
-u64 gpu3d_texture_hash(u32 ti, u32 pl) {
+static u64 texture_hash(u32 ti, u32 pl);
+u64 gpu3d_texture_hash(u32 ti, u32 pl, int bank) {
+    g_cur_bank = bank > 0 && bank < GPU3D_BANKS ? bank : 0;
+    u64 h = texture_hash(ti, pl);
+    g_cur_bank = 0;
+    return h;
+}
+static u64 texture_hash(u32 ti, u32 pl) {
     int w, h; gpu3d_tex_size(ti, &w, &h);
     int fmt = (ti >> 26) & 7;
     u32 base = (ti & 0xFFFF) * 8, n = (u32)(w * h);

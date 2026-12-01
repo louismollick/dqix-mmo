@@ -60,8 +60,9 @@ the local server; never deployed yet):
   story screen shows its own screen alone (both stacked if it spans both);
   fades keep the layout before them. A new character's name is typed on the
   keyboard.
-- Ghosts: other players on your Map walk in your game with a nameplate; the
-  3 nearest wear their own look.
+- Ghosts: other players on your Map walk in your game with a nameplate, each
+  in their Hero's own gear, whatever the size of your party (each look is
+  built a second or so after they arrive; until then they show as your Hero).
 - Map chat, whispers, Hero cards (Visit, Invite, Whisper).
 - Canvassing: everyone in the Quester's Rest swaps guest cards and treasure maps.
 - DQVC: Sellma's shop at the Quester's Rest, over the game's own Wi-Fi to the
@@ -110,8 +111,6 @@ the local server; never deployed yet):
 Known limits:
 
 - USA ROM only; desktop Chrome/Edge (JSPI); Firefox 153+ and Safari 27 untested.
-- Own looks only for as many Ghosts as your party leaves character slots free
-  (a full party of 4 sees everyone in the Hero's look).
 - End Visit takes every player back to the Quester's Rest 1F once they're
   out of battles and menus; one who never is holds the others.
 - No Ghosts during a Visit; joining a Visit already running restarts it (a
@@ -231,7 +230,7 @@ new anonymous account whose Hero the script makes from its save:
 ```sh
 cd apps/web
 bun e2e/heroes.ts rom.nds a.sav           # the Hero list: import a save, play it, a reload goes back in
-bun e2e/ghosts.ts rom.nds a.sav b.sav     # each sees the other's Ghost walk, in its own look
+bun e2e/ghosts.ts rom.nds a.sav b.sav [c.sav [d.sav]]   # each sees the others' Ghosts walk, in their own looks (any party size)
 bun e2e/canvass.ts rom.nds a.sav b.sav    # each canvasses the other
 bun e2e/dqvc.ts rom.nds qr-adenine.sav    # Sellma, Connect, this week's stock, a purchase (and the shadow follows it)
 bun e2e/collection.ts rom.nds a.sav b.sav # A's title on the Hero list, nameplate and card; its collection page

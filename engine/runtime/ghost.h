@@ -1,6 +1,6 @@
 /* Ghosts (CONTEXT.md): other players drawn in this game, each in their own
- * look when there is room for it (else as copies of the Hero), and the
- * Hero's own state for the MMO layer to send (ghost.c). */
+ * look (as copies of the Hero until it is built), and the Hero's own state
+ * for the MMO layer to send (ghost.c). */
 #pragma once
 #include <stdint.h>
 #include "cpu.h"
@@ -49,3 +49,8 @@ extern int g_ghost_free_syncs;         /* > 0 while Ghosts are drawn: those ARM9
 void ghost_swap(void);                 /* the 3D picture was swapped (gpu3d.c) */
 void ghost_party_frame(Cpu* c, uint32_t field);   /* after the party's frame on the field (transmog.c) */
 int ghost_field_building(uint32_t field);          /* a character's model is being built on this field (autosave.c) */
+/* Around every ARM9 thread switch and interrupt (threads.c, cpu_bios.c): a
+ * Ghost's look lent to the game steps out while other game code runs, and
+ * back in after (ghost.c "looks"). */
+int ghost_step_out(void);              /* the look it was, or -1 */
+void ghost_step_back(int look);

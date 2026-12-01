@@ -16,7 +16,7 @@ static uint8_t* swram7(uint32_t a) {
 
 static inline uint8_t* resolve7(uint32_t a) {
     switch (a >> 24) {
-    case 0x02: return &g_main_ram[a & (MAIN_RAM_SIZE - 1)];
+    case 0x02: return is_extra_ram(a) ? &g_extra_ram[a & (EXTRA_RAM_SIZE - 1)] : &g_main_ram[a & (MAIN_RAM_SIZE - 1)];   /* (the card reads Ghosts' files into the extra RAM) */
     case 0x03: return a < 0x03800000 ? swram7(a) : &g_wram7[a & (WRAM7_SIZE - 1)];
     case 0x06: return vram7_ptr(a);
     default: return NULL;

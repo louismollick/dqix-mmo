@@ -5,6 +5,7 @@
 #include <sys/mman.h>
 #endif
 #include <string.h>
+#include "ghost.h"
 #include "nds.h"
 #include "dispatch.h"
 #include "journal.h"
@@ -155,8 +156,10 @@ static void arm9_sync(void) {
     g_cyc = 0;
     g_cyc_frac = total & 63;
     if (arm7_is_running()) return;
+    int lent = ghost_step_out();       /* time passes: only the code that lent a Ghost's look sees it (ghost.c) */
     time_spend(total >> 6);
     irq_service(&g_arm9);
+    ghost_step_back(lent);
 }
 
 /* Turn the ARM9's pending cycles into emulated time now (before comparing

@@ -17,6 +17,7 @@ typedef struct {
     SVtx v[MAX_PV];
     int n;
     uint32_t attr, teximg, pltt;
+    int bank;                /* its texture bank (g_gx_bank), 0 for VRAM */
     int translucent;
     float ymin, ymax;
 } Poly;
@@ -45,10 +46,21 @@ extern int g_wide_side;
 extern int g_wide_cull;
 int gpu3d_wide_cull_fixed(void);                /* DQIX_WIDE_CULL: a Visit's fixed side, or -1 */
 
-/* Texture helpers for renderers. */
+/* Texture banks: the Ghosts' looks (ghost.c) keep their textures out of
+ * VRAM, each in a bank. Polygons made while g_gx_bank is set (1..) read the
+ * texture and palette bytes the bank has from it, the rest from VRAM. */
+enum { GPU3D_BANKS = 16 };
+typedef struct {
+    uint32_t tex_lo, tex_hi, pal_lo, pal_hi;   /* texture and palette addresses it has, as TEXIMAGE_PARAM/PLTT_BASE count them */
+    const uint8_t *tex, *pal;
+} TexBank;
+extern TexBank g_tex_banks[GPU3D_BANKS];
+extern int g_gx_bank;
+
+/* Texture helpers for renderers (bank: a polygon's, 0 for VRAM). */
 int  gpu3d_tex_size(uint32_t teximg, int* w, int* h);          /* 0 if no texture (format 0) */
-void gpu3d_decode_texture(uint32_t teximg, uint32_t pltt, uint8_t* rgba);   /* w*h RGBA8 */
-uint64_t gpu3d_texture_hash(uint32_t teximg, uint32_t pltt);   /* changes when its data/palette change */
+void gpu3d_decode_texture(uint32_t teximg, uint32_t pltt, int bank, uint8_t* rgba);   /* w*h RGBA8 */
+uint64_t gpu3d_texture_hash(uint32_t teximg, uint32_t pltt, int bank);   /* changes when its data/palette change */
 
 /* Software renderer output (tests): one line, 6-bit colour | 5-bit alpha << 24. */
 const uint32_t* gpu3d_soft_line(int line);

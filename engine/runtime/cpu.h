@@ -43,12 +43,12 @@ extern int g_dtcm_enabled, g_tx_any;
 static inline uint8_t* fast_read(uint32_t a) {
     if (g_mem_rwatch) return 0;
     if (g_dtcm_enabled && (a & ~0x3FFFu) == g_dtcm_base) return &g_dtcm[a & 0x3FFFu];
-    return (a >> 24) == 2 ? &g_main_ram[a & 0x3FFFFFu] : 0;
+    return (a >> 24) == 2 && (a >> 20) != 0x024 ? &g_main_ram[a & 0x3FFFFFu] : 0;   /* 0x024xxxxx: nds.h EXTRA_RAM_BASE */
 }
 static inline uint8_t* fast_write(uint32_t a) {
     if (g_mem_watch || g_tx_any) return 0;
     if (g_dtcm_enabled && (a & ~0x3FFFu) == g_dtcm_base) return &g_dtcm[a & 0x3FFFu];
-    return (a >> 24) == 2 && !(a >= g_overlay_area_start && a < g_overlay_area_end) ? &g_main_ram[a & 0x3FFFFFu] : 0;
+    return (a >> 24) == 2 && (a >> 20) != 0x024 && !(a >= g_overlay_area_start && a < g_overlay_area_end) ? &g_main_ram[a & 0x3FFFFFu] : 0;
 }
 static inline uint32_t mem_read32_fast(uint32_t a) { uint8_t* p = fast_read(a & ~3u); uint32_t v; if (!p) return mem_read32(a); memcpy(&v, p, 4); return v; }
 static inline uint16_t mem_read16_fast(uint32_t a) { uint8_t* p = fast_read(a & ~1u); uint16_t v; if (!p) return mem_read16(a); memcpy(&v, p, 2); return v; }

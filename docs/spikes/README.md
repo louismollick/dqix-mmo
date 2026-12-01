@@ -11,6 +11,7 @@ machines they ran on.
 - `native-visits.md`: co-op Visits natively: cost, start time, guest limits.
 - `browser-visits.md`: Visits in the browser, one Worker per console.
 - `ghost-looks.md`: Ghosts in their own look, via the game's own character builder (up to 3).
+- `ghost-look-limits.md`: past those 3, for full parties too: what was measured, and the build area outside the DS's memory that shipped.
 - `visit-ending.md`: ending a 3-4 player Visit: two wireless chip bugs, and every Guest home at once.
 - `webgl2-widescreen.md`: upstream's GPU renderer on WebGL2 and Dynamic Widescreen in the browser (`?gl=1`).
 - `visit-widescreen.md`: 16:9 during Visits: wide culling at one fixed side in lockstep, and captures (the one way drawing reaches the game).

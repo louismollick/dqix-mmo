@@ -1,56 +1,32 @@
 /**
- * Two players in the Quester's Rest see each other as Ghosts, end to end: two
- * browser profiles, the real web app and the local server. B walks (keyboard,
- * as a player would), and A's Ghost table follows B's Hero to where it stops,
- * with B's nameplate over it, drawn in B's own look (and B sees A in A's).
+ * Two to four players in the Quester's Rest see each other as Ghosts, end to
+ * end: a browser profile each, the real web app and the local server. B walks
+ * (keyboard, as a player would), and A's Ghost table follows B's Hero to where
+ * it stops, with B's nameplate over it. C and D (if given) come in once A and
+ * B are there, so they build the others' looks as soon as they can walk,
+ * while their auto-save on arriving is due (the quick save waits for builds,
+ * engine/runtime/autosave.c). Then the others step apart and every player
+ * sees every other one's Ghost in that player's own look, whatever the size
+ * of their party (a full party of 4 too).
  *
- * With a third save, C comes in once A and B are there, so C builds two
- * looks as soon as it can walk, while its auto-save on arriving is due: both
- * must be built (the quick save waits for builds, engine/runtime/autosave.c),
- * and A and B each build C's.
+ * Needs your ROM and saves of Heroes that look different, standing in the
+ * Quester's Rest lobby (never committed; e.g. the canvass test's
+ * qr-adenine.sav and qr-bobbo.sav, or scripts/make-test-save.ts --place qr
+ * with a look of each its own). Each profile builds the game from the ROM
+ * first (scripts/build-toolchain-bundle.sh once). With `bun run dev`:
  *
- * Needs your ROM and two (or three) saves of Heroes that look different,
- * standing in the Quester's Rest lobby (never committed; e.g. the canvass
- * test's qr-adenine.sav and qr-bobbo.sav). Each plays with a party of 1 (the
- * script edits a copy), so the field has room for Ghosts' own looks. Each
- * profile builds the game from the ROM first (scripts/build-toolchain-bundle.sh
- * once). With `bun run dev`:
+ *   bun e2e/ghosts.ts <rom.nds> <a.sav> <b.sav> [c.sav [d.sav]]
  *
- *   bun e2e/ghosts.ts <rom.nds> <a.sav> <b.sav> [c.sav]
- *
- * Screenshots: e2e/ghosts-a.png and e2e/ghosts-b.png (each sees the other),
- * e2e/ghosts-c.png (C sees both).
+ * Screenshots: e2e/ghosts-<player>.png (1920x1080) and
+ * e2e/ghosts-<player>-phone.png (844x390), each player's view of the others.
  */
-import { readFileSync } from "node:fs";
 import type { Page } from "playwright-core";
 import { openPlayer, profiles, sleep } from "./player";
 
-const [rom, saveA, saveB, saveC] = process.argv.slice(2);
-if (!rom || !saveA || !saveB) throw new Error("usage: bun e2e/ghosts.ts <rom.nds> <a.sav> <b.sav> [c.sav]");
-
-/** A copy of a save with a party of 1 (both slots; layout and checksums as FabLrc/dq9-rust's docs/re/save.md). */
-function partyOf1(file: string): Uint8Array {
-  const d = new Uint8Array(readFileSync(file));
-  const v = new DataView(d.buffer);
-  const crc = (a: number, b: number) => {
-    let c = ~0;
-    for (let i = a; i < b; i++) {
-      c ^= d[i] ?? 0;
-      for (let k = 0; k < 8; k++) c = c & 1 ? (c >>> 1) ^ 0xedb88320 : c >>> 1;
-    }
-    return ~c >>> 0;
-  };
-  for (const o of [0, 0x8000]) {
-    d[o + 7577] = 1;
-    for (const [at, a, b] of [
-      [16, 20, 36],
-      [36, 40, 132],
-      [132, 136, 28644],
-    ] as const)
-      v.setUint32(o + at, crc(o + a, o + b), true);
-  }
-  return d;
-}
+const [rom, ...saves] = process.argv.slice(2);
+if (!rom || saves.length < 2 || saves.length > 4)
+  throw new Error("usage: bun e2e/ghosts.ts <rom.nds> <a.sav> <b.sav> [c.sav [d.sav]]");
+const NAMES = ["A", "B", "C", "D"].slice(0, saves.length);
 
 type Pose = { x: number; y: number; z: number; facing: number; anim: number };
 type Probe = {
@@ -99,28 +75,6 @@ const probe = (page: Page) =>
     };
   });
 
-/** The Ghost a player draws of the Hero with this look (each player's Hero looks different). */
-const ghostOf = (p: Probe | null, look: number[] | undefined) =>
-  look ? p?.ghosts.find((g) => g.look.join() === look.join()) : undefined;
-
-/** Every player in the field, free to walk, with everyone else's Ghost on; twice in a row (the lobby's opening chatter can still take the Hero for a moment). */
-async function allIn(players: Page[], start: number) {
-  let ready = 0;
-  for (;;) {
-    const ps = await Promise.all(players.map(probe));
-    const s = (p: Probe | null) =>
-      p ? `map ${p.map} free ${p.hero?.free ?? "-"} at ${fmt(p.hero)} ghosts ${p.ghosts.length}` : "loading";
-    console.log(
-      `${((Date.now() - start) / 1000).toFixed(0)}s  ${ps.map((p, i) => `${"ABC"[i]} ${s(p)}`).join("  ")}`,
-    );
-    const all = ps.every((p) => p?.hero?.free && p.ghosts.length === players.length - 1);
-    ready = all ? ready + 1 : 0;
-    if (ready === 2) return;
-    if (Date.now() - start > 360_000) throw new Error("timed out");
-    await sleep(3000);
-  }
-}
-
 const UNIT = 4096;
 const dist = (a: Pose, b: Pose) => Math.hypot(a.x - b.x, a.z - b.z) / UNIT;
 const fmt = (p: Pose | null | undefined) =>
@@ -130,37 +84,42 @@ function check(ok: boolean, what: string) {
   if (!ok) process.exitCode = 1;
 }
 
+const same = (x: number[] | undefined, y: number[] | undefined) => !!x && !!y && x.join() === y.join();
+/** The Ghost in p's table wearing this look (each player's Hero looks different). */
+const ghostOf = (p: Probe | null, look: number[] | undefined) => p?.ghosts.find((g) => same(g.look, look));
+const status = (p: Probe | null) =>
+  p
+    ? `map ${p.map} free ${p.hero?.free ?? "-"} at ${fmt(p.hero)} ghosts ${p.ghosts.length} own ${p.ghosts.filter((g) => g.own).length}`
+    : "loading";
+
 const browser = profiles();
 try {
-  const a = await openPlayer(browser, "A", rom, partyOf1(saveA));
-  const b = await openPlayer(browser, "B", rom, partyOf1(saveB));
-
-  // Both in the field, each with the other's Ghost on; then C, if there is one.
-  const start = Date.now();
-  await allIn([a, b], start);
-  const c = saveC ? await openPlayer(browser, "C", rom, partyOf1(saveC)) : null;
-  if (c) {
-    await allIn([a, b, c], start);
-    // The looks C builds on arriving, and A's and B's of C. C is free to walk
-    // for a moment before the lobby's opening takes the Hero (BOOT's presses
-    // end it), and a busy PC runs far slower than 60 fps, so this can take
-    // minutes. A look whose build failed is never tried again, so waiting
-    // doesn't hide one.
-    const own = (p: Probe | null, of: Probe | null) => ghostOf(p, of?.hero?.look)?.own === 1;
-    let ps: (Probe | null)[] = [];
-    for (const t = Date.now(); Date.now() - t < 180_000; await sleep(1000)) {
-      ps = await Promise.all([a, b, c].map(probe));
-      const [pa, pb, pc] = ps;
-      if (own(pc, pa) && own(pc, pb) && own(pa, pc) && own(pb, pc)) break;
+  const players: Page[] = [];
+  const all = () => Promise.all(players.map(probe));
+  /** Every player in the field, free to walk, with everyone else's Ghost on; twice in a row (the lobby's opening chatter can still take the Hero for a moment). */
+  const allIn = async () => {
+    let ready = 0;
+    for (;;) {
+      const ps = await all();
+      console.log(
+        `${((Date.now() - start) / 1000).toFixed(0)}s  ${ps.map((p, i) => `${NAMES[i]} ${status(p)}`).join("  ")}`,
+      );
+      const each = ps.every((p) => p?.hero?.free && p.ghosts.length === players.length - 1);
+      ready = each ? ready + 1 : 0;
+      if (ready === 2) return;
+      if (Date.now() - start > 360_000) throw new Error("timed out");
+      await sleep(3000);
     }
-    const [pa, pb, pc] = ps;
-    console.log(
-      `own looks: C draws ${pc?.ghosts.map((g) => g.own)}, A ${pa?.ghosts.map((g) => g.own)}, B ${pb?.ghosts.map((g) => g.own)}`,
-    );
-    check(own(pc, pa) && own(pc, pb), "C, just arrived, draws A's and B's Ghosts in their own looks");
-    check(own(pa, pc) && own(pb, pc), "A and B draw C's Ghost in C's own look");
-    await c.screenshot({ path: "e2e/ghosts-c.png" });
+  };
+
+  // A and B in the field, each with the other's Ghost on; then the rest.
+  const start = Date.now();
+  for (const [i, name] of NAMES.entries()) {
+    if (i === 2) await allIn();
+    players.push(await openPlayer(browser, name, rom, saves[i] as string));
   }
+  await allIn();
+  const [a, b] = players as [Page, Page];
   const before = await probe(b);
   const ghostBefore = ghostOf(await probe(a), before?.hero?.look);
 
@@ -193,13 +152,54 @@ try {
   const [on, px, py] = bGhost?.plate ?? [0, 0, 0];
   check(!!on && px > 0 && px < 256 && py > 192 && py < 384, "B's Ghost has a nameplate on A's field screen");
   check(!!pa?.hero && !!aGhost && dist(pa.hero, aGhost) < 0.1, "B draws A's Ghost where A's Hero is");
-  const same = (x: number[] | undefined, y: number[] | undefined) => !!x && !!y && x.join() === y.join();
-  check(!same(pa?.hero?.look, pb?.hero?.look), "A's and B's Heroes look different");
-  check(same(bGhost?.look, bHero?.look), "A's Ghost of B carries B's look");
-  check(bGhost?.own === 1, "A draws B's Ghost in B's own look");
-  check(aGhost?.own === 1, "B draws A's Ghost in A's own look");
-  await a.screenshot({ path: "e2e/ghosts-a.png" });
-  await b.screenshot({ path: "e2e/ghosts-b.png" });
+
+  // The others step apart (C down, toward the camera, D up), so every Ghost shows; then each
+  // player sees each other one in that player's own look, built in a few seconds.
+  for (const [i, key] of [
+    [2, "ArrowDown"],
+    [3, "ArrowUp"],
+  ] as const) {
+    const p = players[i];
+    if (!p) continue;
+    await p.keyboard.down(key);
+    await sleep(500);
+    await p.keyboard.up(key);
+  }
+  // (A busy PC runs far slower than 60 fps, so this can take minutes. A look
+  // whose build failed is never tried again, so waiting doesn't hide one.)
+  const looksStart = Date.now();
+  let ps = await all();
+  for (;;) {
+    const built = ps.every(
+      (p) => p?.ghosts.length === players.length - 1 && p.ghosts.every((g) => g.own === 1),
+    );
+    if (built || Date.now() - looksStart > 180_000) break;
+    await sleep(2000);
+    ps = await all();
+  }
+  console.log(
+    `looks built in ${((Date.now() - looksStart) / 1000).toFixed(0)} s: ${ps.map((p, i) => `${NAMES[i]} ${status(p)}`).join("  ")}`,
+  );
+  check(
+    new Set(ps.map((p) => p?.hero?.look.join())).size === players.length,
+    "every player's Hero looks different",
+  );
+  for (const [i, p] of ps.entries())
+    for (const [j, q] of ps.entries()) {
+      if (i === j) continue;
+      const g = ghostOf(p, q?.hero?.look);
+      check(!!g && g.own === 1, `${NAMES[i]} draws ${NAMES[j]}'s Ghost in ${NAMES[j]}'s own look`);
+    }
+  for (const [i, p] of players.entries()) {
+    const name = NAMES[i]?.toLowerCase();
+    await p.setViewportSize({ width: 1920, height: 1080 });
+    await sleep(1500);
+    await p.screenshot({ path: `e2e/ghosts-${name}.png` });
+    await p.setViewportSize({ width: 844, height: 390 });
+    await sleep(1500);
+    await p.screenshot({ path: `e2e/ghosts-${name}-phone.png` });
+    await p.setViewportSize({ width: 1024, height: 768 });
+  }
 
   // B walks back right and on down until A is above B's view: A's nameplate
   // leaves with it rather than spilling onto B's top screen (it once covered
