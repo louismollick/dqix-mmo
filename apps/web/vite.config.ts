@@ -1,5 +1,6 @@
 import { createReadStream, existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { join, normalize } from "node:path";
+import tailwindcss from "@tailwindcss/vite";
 import react from "@vitejs/plugin-react";
 import { zipSync } from "fflate";
 import { type Connect, defineConfig, type Plugin } from "vite";
@@ -91,7 +92,7 @@ const ISOLATION = {
 // In dev, /api goes to `wrangler dev` (apps/server), on its default port unless DQIX_API says otherwise.
 const api = { "/api": { target: process.env.DQIX_API ?? "http://localhost:8787", ws: true } };
 export default defineConfig({
-  plugins: [localToolchain(), devEngine(), react()],
+  plugins: [localToolchain(), devEngine(), react(), tailwindcss()],
   define: {
     "import.meta.env.VITE_TOOLCHAIN_VERSION": JSON.stringify(VERSION),
     // the engine this build's game runs, for the server's shadow (apps/shadow/src/engine-version.ts)

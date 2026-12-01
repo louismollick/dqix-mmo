@@ -1,467 +1,64 @@
-:root {
-  color-scheme: dark;
-  --bg: #000;
-  --fg: #fff;
-  --dim: #888;
-  --line: #333;
-  --accent: #6cf;
-  --legendary: #fc4;
-  --bad: #f66;
-  --mate: #7d7;
-  --whisper: #e8e;
-  --panel: rgba(0, 0, 0, 0.62);
-  --hp: #4a8cff;
-  --mp: #ff8a2a;
-  font:
-    13px / 1.35 ui-sans-serif,
-    system-ui,
-    sans-serif;
-}
-* {
-  box-sizing: border-box;
-}
-html,
-body,
-#root {
-  margin: 0;
-  height: 100%;
-  background: var(--bg);
-  color: var(--fg);
-}
-button,
-input {
-  font: inherit;
-  color: inherit;
-  background: none;
-  border: 1px solid var(--line);
-  padding: 4px 8px;
-}
-button:hover {
-  border-color: var(--fg);
-}
-input:focus {
-  outline: none;
-  border-color: var(--accent);
+/*
+ * Tailwind's entry: the theme (DQIX's own window colours and fonts) and the
+ * game's window as a utility. Everything else is utilities in the components
+ * (ui/kit.tsx has the shared pieces: the cursor, a menu, a gauge).
+ */
+@import "tailwindcss";
+/* The game's HD text fonts (engine/fonts/README.txt): Merriweather for messages, Nunito for menus. */
+@import "@fontsource-variable/merriweather";
+@import "@fontsource-variable/nunito";
+
+@theme {
+  --font-sans: "Nunito Variable", ui-sans-serif, system-ui, sans-serif;
+  --font-serif: "Merriweather Variable", ui-serif, Georgia, serif;
+
+  /* The game's windows: a see-through dark fill, a light grey rim with a dark edge either side. */
+  --color-fill: rgb(8 9 18 / 0.72);
+  --color-fill-solid: #0d0f1c;
+  --color-rim: #e2e2e6;
+  --color-rim-edge: #3a3a42;
+  /* Text: white; grey for what's unavailable or secondary, as the game's menus. */
+  --color-grey: #9da1ab;
+  --color-gold: #f2c13a;
+  --color-gold-deep: #a8740f;
+  /* A Hero's title (their nameplate's), names in chat. */
+  --color-title: #8fd6ff;
+  /* The game's own numbers: orange when low, red when down. */
+  --color-low: #ffb22e;
+  --color-ko: #ff5a4e;
+  --color-hp: #5aa0ff;
+  --color-mp: #ff9a3a;
+  /* Someone on our Visit; a whisper; a legendary map. */
+  --color-mate: #7d7;
+  --color-whisper: #f0a8f0;
+  --color-legendary: #fc4;
+  /* The page behind our own screens (Hero list, collection without a game): the windows' navy, deepened. */
+  --color-night: #060a1c;
 }
 
-.center {
-  height: 100%;
-  display: grid;
-  place-items: center;
-  padding: 16px;
-}
-.stack {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  max-width: 420px;
-}
-.error {
-  color: var(--bad);
-}
-.drop {
-  border: 1px dashed var(--line);
-  padding: 32px 16px;
-  text-align: center;
-  cursor: pointer;
-}
-.drop:hover,
-.drop.over {
-  border-color: var(--fg);
+/* A DQIX window. Rounded, drawn with a double edge like the game's pixels; `bg-fill-solid` for an opaque one. */
+@utility win {
+  background: var(--color-fill);
+  border: 3px solid var(--color-rim);
+  border-radius: 9px;
+  box-shadow:
+    0 0 0 1.5px var(--color-rim-edge),
+    inset 0 0 0 1.5px var(--color-rim-edge);
 }
 
-.game {
-  position: relative;
-  height: 100%;
-  overflow: hidden;
-}
-.game canvas {
-  display: block;
-  width: 100%;
-  height: 100%;
-  image-rendering: pixelated;
-}
-.game canvas.over {
-  position: absolute;
-  inset: 0;
-}
-
-.chat .name {
-  color: var(--accent);
-  margin-right: 6px;
-}
-.chat input {
-  width: 100%;
-  border-width: 1px 0 0;
-  background: rgba(0, 0, 0, 0.6);
-}
-
-.loading {
-  position: absolute;
-  inset: 0;
-  display: grid;
-  place-items: center;
-  background: var(--bg);
-}
-
-.bar {
-  width: 320px;
-  max-width: 100%;
-  height: 2px;
-  background: var(--line);
-}
-.bar > div {
-  height: 100%;
-  background: var(--fg);
-  transition: width 0.3s;
-}
-
-.asks {
-  background: var(--panel);
-  padding: 3px 6px;
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-}
-.card {
-  position: fixed;
-  z-index: 1;
-  min-width: 140px;
-  background: var(--bg);
-  border: 1px solid var(--line);
-  padding: 4px 8px;
-}
-.row {
-  display: flex;
-  gap: 4px;
-  align-items: baseline;
-  margin-top: 2px;
-}
-.asks button,
-.card button {
-  padding: 0 6px;
-}
-button.link {
-  border: 0;
-  padding: 0;
-  cursor: pointer;
-}
-button.link:hover {
-  text-decoration: underline;
-}
-.dim {
-  color: var(--dim);
-}
-.mate,
-.chat .visit .name {
-  color: var(--mate);
-}
-.chat li.notice {
-  color: var(--dim);
-}
-.chat li.whisper,
-.chat .whisper .name {
-  color: var(--whisper);
-}
-.game > .error,
-.game > .notice {
-  position: absolute;
-  top: 8px;
-  left: 50%;
-  transform: translateX(-50%);
-  margin: 0;
-  padding: 3px 6px;
-  background: var(--panel);
-}
-
-/* The HUD (Social.tsx): its corners over the game. hud-frame.ts adds .off
- * when one must make way (dialogue, cutscenes, the game's own windows). */
-.off {
-  visibility: hidden;
-  opacity: 0;
-}
-.hud-tl,
-.hud-tr,
-.chat {
-  transition:
-    opacity 0.15s,
-    visibility 0.15s;
-}
-.hud-tl {
-  position: absolute;
-  left: 8px;
-  top: 8px;
-  width: min(clamp(140px, 11vw, 200px), var(--hud-side, 200px)); /* (--hud-side: Classic, hud-frame.ts) */
-  display: flex;
-  flex-direction: column;
-  gap: 3px;
-  font-size: 12px;
-}
-.pc {
-  background: var(--panel);
-  padding: 3px 6px 4px;
-}
-.pc.on {
-  outline: 1px solid var(--fg);
-}
-.pc .row {
-  justify-content: space-between;
-  margin: 0;
-}
-.pc b {
-  font-weight: 600;
-}
-.gauge {
-  height: 3px;
-  margin-top: 2px;
-  background: var(--line);
-}
-.gauge i {
-  display: block;
-  height: 100%;
-  background: var(--hp);
-}
-.gauge.mp i {
-  background: var(--mp);
-}
-.hud-tr {
-  position: absolute;
-  right: 8px;
-  top: 8px;
-  width: min(clamp(110px, 11vw, 200px), var(--hud-side, 200px));
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  font-size: 12px;
-}
-.minimap {
-  display: block;
-  width: 100%;
-  aspect-ratio: 1;
-  border-radius: 50%;
-  background: var(--panel);
-}
-.who {
-  background: var(--panel);
-  padding: 3px 6px;
-}
-.who > div {
-  display: flex;
-  justify-content: space-between;
-  gap: 4px;
-}
-.who > div:first-child {
-  justify-content: flex-start;
-  align-items: center;
-}
-/* the game's own place name plate (hud-frame.ts), instead of the Map's number once there is one */
-.who .place {
-  height: 16px;
-  image-rendering: pixelated;
-}
-.who .place:not([data-shown]),
-.who .place[data-shown] + .map-id {
-  display: none;
-}
-
-.chat {
-  position: absolute;
-  left: 8px;
-  bottom: 8px;
-  width: min(340px, calc(100% - 16px), var(--hud-side, 340px));
-  background: var(--panel);
-  font-size: 12px;
-}
-.chat .tabs {
-  display: flex;
-}
-.chat .tabs button {
-  border: 0;
-  padding: 2px 6px;
-  color: var(--dim);
-}
-.chat .tabs button.on {
-  color: var(--fg);
-}
-.chat .tabs .help {
-  margin-left: auto; /* the Controls panel and the display setting (Controls.tsx) */
-}
-.chat ol {
-  list-style: none;
-  margin: 0;
-  padding: 0 6px 3px;
-  max-height: min(9.5em, 22vh);
-  overflow-y: auto;
-}
-
-/* The title bar over the game's two-page menus (hud-frame.ts placePageBar). */
-.pagebar {
-  position: absolute;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 0 8px;
-  background: rgba(0, 0, 0, 0.8);
-  border-bottom: 1px solid var(--line);
-  font-size: clamp(10px, 1.1vw, 14px);
-  pointer-events: none;
-}
-.pagebar[hidden] {
-  display: none;
-}
-
-.stack.heroes {
-  max-width: 640px;
-  width: 100%;
-}
-.hero-row {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px 12px;
-  align-items: center;
-  border-bottom: 1px solid var(--line);
-  padding: 4px 0;
-}
-.hero-row > .link {
-  flex: 1 1 auto;
-  text-align: left;
-  font-weight: 600;
-}
-label.button {
-  border: 1px solid var(--line);
-  padding: 4px 8px;
-  cursor: pointer;
-}
-label.button:hover {
-  border-color: var(--fg);
-}
-.hero-row .title,
-.card .title,
-.collection .title {
-  color: var(--accent);
-}
-
-/* A Hero's collection (Collection.tsx): on the Hero list, and over the game from a Hero card. */
-.collection {
-  width: 100%;
-  max-width: 640px;
-  margin: 0 auto;
-  padding: 12px 16px 24px;
-}
-.game > .collection-over {
-  position: absolute;
-  inset: 0;
-  z-index: 2;
-  overflow-y: auto;
-  background: var(--bg);
-}
-.collection .head {
-  gap: 8px;
-  margin: 0 0 8px;
-}
-.collection .close {
-  margin-left: auto;
-}
-.collection h2 {
-  font-size: inherit;
-  font-weight: 600;
-  margin: 14px 0 4px;
-}
-.collection table {
-  border-collapse: collapse;
-  width: 100%;
-}
-.collection td,
-.collection th {
-  padding: 1px 12px 1px 0;
-  text-align: left;
-  font-weight: normal;
-  white-space: nowrap;
-}
-.collection td:last-child,
-.collection th:last-child {
-  padding-right: 0;
-}
-.collection .num {
-  text-align: right;
-  font-variant-numeric: tabular-nums;
-}
-.collection .wide {
-  width: 100%;
-  white-space: normal;
-}
-.collection .full {
-  color: var(--party);
-}
-.collection .legacy .wide {
-  color: var(--accent);
-}
-.collection .titles {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  columns: 2 220px;
-}
-.collection .how {
-  margin-left: 4px;
-  font-size: 12px;
-}
-@media (max-width: 520px) {
-  .collection .by {
-    display: none;
+@layer base {
+  html,
+  body,
+  #root {
+    height: 100%;
+    background: #000;
+    color: #fff;
+    color-scheme: dark;
   }
-}
-
-/* The treasure-map registry (Registry.tsx), in a collection page's place. Tier colours: name and filter alike. */
-.collection .registry-link {
-  float: right;
-  font-weight: normal;
-  color: var(--accent);
-}
-.registry .filters {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px 12px;
-  align-items: center;
-  margin: 0 0 8px;
-}
-.registry .tiers {
-  display: flex;
-  gap: 10px;
-  flex: 1 1 100%;
-}
-.registry .tiers .link {
-  color: var(--dim);
-}
-.registry .tiers .link.on {
-  text-decoration: underline;
-}
-.registry input[type="search"] {
-  flex: 1 1 160px;
-  min-width: 0;
-}
-.registry input.lv {
-  width: 5em;
-}
-.registry .tiers .legendary.on,
-.registry .legendary {
-  color: var(--legendary);
-}
-.registry .tiers .rare.on,
-.registry .rare {
-  color: var(--accent);
-}
-.registry .tiers .link.on:not(.legendary):not(.rare) {
-  color: var(--fg);
-}
-.registry .common {
-  color: var(--dim);
-}
-@media (max-width: 520px) {
-  .registry .tier {
-    display: none;
-  }
-  .registry .who {
-    white-space: normal;
+  body {
+    font-family: var(--font-sans);
+    font-size: 14px;
+    line-height: 1.4;
+    font-weight: 600;
   }
 }

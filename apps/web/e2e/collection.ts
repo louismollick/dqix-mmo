@@ -60,7 +60,7 @@ try {
   await prepare(a, saveA);
   await a.goto(`${APP}?${new URLSearchParams({ DQIX_INPUT: BOOT, DQIX_RTC: "1760000000", ...DEV_PARAMS })}`);
   await a.locator('input[type="file"]').setInputFiles(rom);
-  const row = a.locator(".hero-row").first();
+  const row = a.locator(".hero-log"); // the picked Hero's log (the first)
   await row.getByText(/Lv \d+/).waitFor({ timeout: 900_000 });
   const title = (await row.locator(".title").textContent()) ?? "";
   console.log(`A's Hero: ${(await row.textContent())?.replace(/\s+/g, " ")}`);
@@ -69,19 +69,21 @@ try {
 
   await row.getByRole("button", { name: "Collection" }).click();
   await a.locator(".collection .tallies").waitFor();
-  const maps = await a.locator(".collection .maps tbody tr").count();
   console.log(
     `A's collection: ${((await a.locator(".collection .tallies").textContent()) ?? "").replace(/\n/g, " | ")}`,
   );
+  await shots(a, "page");
+  await a.locator(".collection").getByRole("button", { name: "Maps", exact: true }).click();
+  const maps = await a.locator(".collection .maps tbody tr").count();
   console.log(
     `maps listed: ${maps}; first: ${await a.locator(".collection .maps tbody tr").first().textContent()}`,
   );
   check(maps > 0, "the collection page lists A's treasure maps");
-  await shots(a, "page");
+  await shots(a, "maps");
   await a.getByRole("button", { name: "Close" }).click();
 
   // A plays; B comes to the same Map.
-  await row.locator("button.link").click();
+  await row.getByRole("button", { name: "Play" }).click();
   const b = await openPlayer(browser, "CollectionB", rom, saveB);
   const t0 = Date.now();
   while ((await ghosts(a)) < 1 || (await ghosts(b)) < 1) {
@@ -108,6 +110,7 @@ try {
   const cardTitle = (await card.locator(".title").textContent()) ?? "";
   check(cardTitle === title, `A's Hero card on B shows A's title (${cardTitle})`);
   await card.getByRole("button", { name: "Collection" }).click();
+  await b.locator(".collection").getByRole("button", { name: "Maps", exact: true }).click();
   await b.locator(".collection .maps").waitFor();
   check(
     (await b.locator(".collection .maps tbody tr").count()) === maps,

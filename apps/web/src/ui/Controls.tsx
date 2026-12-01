@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import type { DisplayMode } from "../display";
 import { BINDINGS, type DsButton } from "../game/input";
-import "./controls.css";
+import { Cursor, NameTab } from "./kit";
 
 /**
  * The Controls panel's rows. Rows with `buttons` read their keys and
@@ -92,48 +92,57 @@ export function Controls({ display }: { display?: { mode: DisplayMode; set: (mod
   return (
     // biome-ignore lint/a11y/noStaticElementInteractions: a click outside the panel closes it; Esc does too
     // biome-ignore lint/a11y/useKeyWithClickEvents: Esc (above)
-    <div className="controls-backdrop" onClick={(e) => e.target === e.currentTarget && setOpen(false)}>
-      <table className="controls">
-        <thead>
-          <tr>
-            <th />
-            <th>Keyboard</th>
-            <th>Controller</th>
-          </tr>
-        </thead>
-        <tbody>
-          {ROWS.map((r) => (
-            <tr key={r.does}>
-              <td>{r.does}</td>
-              <td>{keysText(r)}</td>
-              <td>{padText(r)}</td>
+    <div
+      className="controls-backdrop absolute inset-0 z-40 grid place-items-center overflow-auto bg-black/60 p-4"
+      onClick={(e) => e.target === e.currentTarget && setOpen(false)}
+    >
+      <div className="win relative mt-[19px] max-w-full bg-fill-solid px-4 pt-4 pb-3">
+        <NameTab>Controls</NameTab>
+        <table className="controls border-collapse text-[clamp(13px,0.8vw,16px)]">
+          <thead>
+            <tr className="text-left text-grey">
+              <th />
+              <th className="px-2 pb-1 font-bold">Keyboard</th>
+              <th className="px-2 pb-1 font-bold">Controller</th>
             </tr>
-          ))}
-        </tbody>
-        {display && (
-          <tfoot>
-            <tr>
-              <td>Display</td>
-              <td colSpan={2}>
-                {(["enhanced", "classic"] as const).map((m) => (
-                  <button
-                    key={m}
-                    type="button"
-                    className={display.mode === m ? "on" : ""}
-                    aria-pressed={display.mode === m}
-                    onClick={() => display.set(m)}
-                  >
-                    {m === "enhanced" ? "Enhanced" : "Classic"}
-                  </button>
-                ))}
-                <span className="dim">
-                  {display.mode === "enhanced" ? " sharp 3D, widescreen" : " the DS's own picture"}
-                </span>
-              </td>
-            </tr>
-          </tfoot>
-        )}
-      </table>
+          </thead>
+          <tbody>
+            {ROWS.map((r) => (
+              <tr key={r.does}>
+                <td className="py-0.5 pr-3 font-bold">{r.does}</td>
+                <td className="px-2 py-0.5">{keysText(r)}</td>
+                <td className="px-2 py-0.5">{padText(r)}</td>
+              </tr>
+            ))}
+          </tbody>
+          {display && (
+            <tfoot>
+              <tr className="border-t-2 border-white/20">
+                <td className="pt-2 pr-3 font-bold">Display</td>
+                <td colSpan={2} className="px-2 pt-2">
+                  <div className="flex flex-wrap items-center gap-x-4">
+                    {(["enhanced", "classic"] as const).map((m) => (
+                      <button
+                        key={m}
+                        type="button"
+                        className={`flex items-center gap-1 ${display.mode === m ? "on" : "text-grey hover:text-white"}`}
+                        aria-pressed={display.mode === m}
+                        onClick={() => display.set(m)}
+                      >
+                        <Cursor shown={display.mode === m} />
+                        {m === "enhanced" ? "Enhanced" : "Classic"}
+                      </button>
+                    ))}
+                    <span className="text-grey">
+                      {display.mode === "enhanced" ? "sharp 3D, widescreen" : "the DS's own picture"}
+                    </span>
+                  </div>
+                </td>
+              </tr>
+            </tfoot>
+          )}
+        </table>
+      </div>
     </div>
   );
 }

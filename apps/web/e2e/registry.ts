@@ -147,7 +147,7 @@ try {
 
   await a.goto(`${APP}?${new URLSearchParams({ DQIX_INPUT: BOOT, DQIX_RTC: "1760000000", ...DEV_PARAMS })}`);
   await a.locator('input[type="file"]').setInputFiles(rom);
-  const row = a.locator(".hero-row").first();
+  const row = a.locator(".hero-log"); // the picked Hero's log (the first)
   await row.getByText(/Lv \d+/).waitFor({ timeout: 900_000 });
   const listed = await a.evaluate(async () => {
     const r = await fetch(`/api/heroes?anon=${sessionStorage.getItem("dqix-anon")}`);
@@ -156,7 +156,7 @@ try {
   check(listed[0]?.verified === true && listed[0]?.source === "shadow", "A's Hero is verified");
 
   await row.getByRole("button", { name: "Collection" }).click();
-  await a.locator(".collection .maps").waitFor();
+  await a.locator(".collection .tallies").waitFor();
   await a.getByRole("button", { name: "Registry" }).click();
   const top = a.locator(".registry .maps tbody tr").first();
   await top.waitFor();
@@ -183,11 +183,11 @@ try {
     "searching by name narrows the list",
   );
   await a.keyboard.press("Escape");
-  check((await a.locator(".registry").count()) === 0, "Escape goes back to the collection");
+  check((await a.locator(".registry").count()) === 0, "Escape goes back to the collection's lists");
   await a.keyboard.press("Escape");
 
   // 2. A plays in the lobby, sharing the map; B comes, takes it from A's guest record, and saves.
-  await row.locator("button.link").click();
+  await row.getByRole("button", { name: "Play" }).click();
   const t0 = Date.now();
   const cardOf = (page: Page, name: string) =>
     page.evaluate((name) => {

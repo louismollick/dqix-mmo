@@ -11,17 +11,28 @@ import { useEffect, useRef, useState } from "react";
 import { vocationName } from "../game/vocations";
 import { fetchCollection } from "../net/collection";
 import type { Token } from "../net/heroes";
+import { Command, Gauge, NUM, TABLE } from "./kit";
 import { RegistryPage } from "./Registry";
 
 const pct = (have: number, total: number) => `${Math.floor((100 * have) / total)}%`;
 
+/** The collection window's pages, as tabs on its top edge (the game's two-page menus' L/R pages). */
+const PAGES = [
+  { id: "lists", name: "Lists" },
+  { id: "titles", name: "Titles" },
+  { id: "maps", name: "Maps" },
+  { id: "registry", name: "Registry" },
+] as const;
+type PageId = (typeof PAGES)[number]["id"];
+
 /**
- * A Hero's collection, read from their save on the server: each list's
- * completion, the titles (earned bright, the rest dim with what earns
- * them) and every treasure map they hold, best first, with the way to the
- * treasure-map registry (Registry.tsx). `player` is "me" for one of ours,
- * else the PlayerId from their Hero card. Escape closes the registry, then
- * the page; the keyboard is the page's while it is open.
+ * A Hero's collection, read from their save on the server, in one window
+ * with a page per tab: each list's completion, the titles (earned bright,
+ * the rest grey with what earns them), every treasure map they hold, best
+ * first, and the treasure-map registry (Registry.tsx). `player` is "me" for
+ * one of ours, else the PlayerId from their Hero card. Escape goes back from
+ * the registry to the lists, else closes the page; the keyboard is the
+ * page's while it is open.
  */
 export function CollectionPage({
   token,
@@ -36,130 +47,163 @@ export function CollectionPage({
 }) {
   const [page, setPage] = useState<HeroCollection | null | undefined>(undefined);
   const [error, setError] = useState<string | null>(null);
-  const [registry, setRegistry] = useState(false);
+  const [tab, setTab] = useState<PageId>("lists");
   const inRegistry = useRef(false);
-  inRegistry.current = registry;
+  inRegistry.current = tab === "registry";
   useEffect(() => {
     fetchCollection(token, player, hero).then(setPage, (e: unknown) => setError(String(e)));
     // Keys are the page's while it is open, not the game's under it (game/input.ts listens after this).
     const key = (e: KeyboardEvent) => {
       e.stopImmediatePropagation();
       if (e.key !== "Escape") return;
-      if (inRegistry.current) setRegistry(false);
+      if (inRegistry.current) setTab("lists");
       else onClose();
     };
     addEventListener("keydown", key, { capture: true });
     return () => removeEventListener("keydown", key, { capture: true });
   }, [player, hero]);
 
-  if (registry) return <RegistryPage token={token} onClose={() => setRegistry(false)} />;
   return (
-    <div className="collection">
-      <div className="row head">
-        {page ? (
-          <>
-            <b>{page.hero.name}</b>
-            {page.collection.titles[0] && (
-              <span className="title">{titleName(page.collection.titles[0])}</span>
-            )}
-            <span className="dim">
-              {vocationName(page.hero.vocation)} Lv {page.hero.level}
-            </span>
-          </>
-        ) : (
-          <span className="dim">{page === null ? "No save yet" : error ? "" : "Loading"}</span>
-        )}
-        <button type="button" className="close" onClick={onClose}>
-          Close
-        </button>
+    <div className="collection mx-auto w-full max-w-[1000px] px-2 pt-10 pb-6 sm:px-6">
+      <div className="win relative px-3 pt-4 pb-4 sm:px-6">
+        <div className="absolute -top-[19px] left-2 flex gap-1">
+          {PAGES.map((p) => (
+            <button
+              key={p.id}
+              type="button"
+              onClick={() => setTab(p.id)}
+              className={`rounded-md border-[3px] bg-fill-solid px-2.5 text-[15px] leading-6 shadow-[0_0_0_1.5px_var(--color-rim-edge)] ${
+                tab === p.id ? "on border-rim" : "border-[#8f9098] text-grey hover:text-white"
+              }`}
+            >
+              {p.name}
+            </button>
+          ))}
+        </div>
+        <div className="head mb-3 flex flex-wrap items-baseline gap-x-3 gap-y-1">
+          {page ? (
+            <>
+              <b className="font-serif text-[1.35em] font-bold">{page.hero.name}</b>
+              {page.collection.titles[0] && (
+                <span className="title font-extrabold text-title">
+                  {titleName(page.collection.titles[0])}
+                </span>
+              )}
+              <span className="font-bold">
+                {vocationName(page.hero.vocation)} Lv {page.hero.level}
+              </span>
+            </>
+          ) : (
+            <span className="text-grey">{page === null ? "No save yet" : error ? "" : "Loading"}</span>
+          )}
+          <Command className="close ml-auto self-center" onClick={onClose}>
+            Close
+          </Command>
+        </div>
+        {error && <p className="error text-ko">{error}</p>}
+        {tab === "registry" ? <RegistryPage token={token} /> : page && <Body c={page.collection} tab={tab} />}
       </div>
-      {error && <p className="error">{error}</p>}
-      {page && <Body c={page.collection} onRegistry={() => setRegistry(true)} />}
     </div>
   );
 }
 
-function Body({ c, onRegistry }: { c: Collection; onRegistry: () => void }) {
-  const maps = [...c.maps].sort(byBest);
-  const cleared = maps.filter((m) => m.state === "cleared").length;
-  return (
-    <>
-      <table className="tallies">
-        <tbody>
-          {CATEGORIES.map((k) => {
-            const t = c.tallies[k];
-            return (
-              <tr key={k} className={t.have >= t.total ? "full" : ""}>
-                <td>{CATEGORY_NAMES[k]}</td>
-                <td className="num">
-                  {t.have} / {t.total}
-                </td>
-                <td className="num dim">{pct(t.have, t.total)}</td>
-                <td className="wide dim">{k === "vocations" && c.mastered.map(vocationName).join(", ")}</td>
-              </tr>
-            );
-          })}
-          <tr>
-            <td>Grottos cleared</td>
-            <td className="num">{c.grottos.cleared}</td>
-            <td />
-            <td className="wide dim">{c.grottos.deepest > 0 && `deepest Lv ${c.grottos.deepest}`}</td>
-          </tr>
-          <tr className={c.storyCleared ? "full" : ""}>
-            <td>Story</td>
-            <td className="num">{c.storyCleared ? "cleared" : "not yet"}</td>
-            <td />
-            <td />
-          </tr>
-        </tbody>
-      </table>
-
-      <h2>Titles</h2>
-      <ul className="titles">
+function Body({ c, tab }: { c: Collection; tab: Exclude<PageId, "registry"> }) {
+  if (tab === "titles")
+    return (
+      <ul className="titles columns-[2_240px] gap-6">
         {TITLES.map((t) =>
           c.titles.includes(t.id) ? (
-            <li key={t.id}>{t.name}</li>
+            <li key={t.id} className="break-inside-avoid py-0.5">
+              {t.name}
+            </li>
           ) : (
-            <li key={t.id} className="dim">
-              {t.name} <span className="how">{t.how}</span>
+            <li key={t.id} className="break-inside-avoid py-0.5 text-grey">
+              {t.name} <span className="ml-1 text-[0.85em] font-semibold">{t.how}</span>
             </li>
           ),
         )}
       </ul>
-
-      <h2>
-        Treasure maps{" "}
-        <span className="dim">{maps.length ? `${maps.length}, ${cleared} cleared` : "none"}</span>
-        <button type="button" className="link registry-link" onClick={onRegistry}>
-          Registry
-        </button>
-      </h2>
-      {maps.length > 0 && (
-        <table className="maps">
-          <thead>
-            <tr className="dim">
-              <th className="num">Lv</th>
-              <th className="wide">Map</th>
-              <th className="num">Spot</th>
-              <th>State</th>
-              <th className="by">Found by</th>
-              <th className="by">Cleared by</th>
-            </tr>
-          </thead>
-          <tbody>
-            {maps.map((m, i) => (
-              <tr key={i} className={m.kind}>
-                <td className="num">{m.level}</td>
-                <td className="wide">{m.name}</td>
-                <td className="num dim">{m.location}</td>
-                <td className={m.state === "cleared" ? "" : "dim"}>{m.state}</td>
-                <td className="by dim">{m.discoveredBy ?? ""}</td>
-                <td className="by dim">{m.clearedBy ?? ""}</td>
+    );
+  if (tab === "maps") {
+    const maps = [...c.maps].sort(byBest);
+    const cleared = maps.filter((m) => m.state === "cleared").length;
+    return (
+      <>
+        <p className="mb-2 text-grey">
+          {maps.length ? `${maps.length} maps, ${cleared} cleared` : "No treasure maps"}
+        </p>
+        {maps.length > 0 && (
+          <table className={`maps ${TABLE}`}>
+            <thead>
+              <tr className="text-grey">
+                <th className={NUM}>Lv</th>
+                <th className="w-full">Map</th>
+                <th className={NUM}>Spot</th>
+                <th>State</th>
+                <th className="max-sm:hidden">Found by</th>
+                <th className="max-sm:hidden">Cleared by</th>
               </tr>
-            ))}
-          </tbody>
-        </table>
-      )}
-    </>
+            </thead>
+            <tbody>
+              {maps.map((m, i) => (
+                <tr key={i} className={m.kind}>
+                  <td className={NUM}>{m.level}</td>
+                  <td className={`wide ${m.kind === "legacy" ? "text-title" : ""}`}>{m.name}</td>
+                  <td className={`${NUM} text-grey`}>{m.location}</td>
+                  <td className={m.state === "cleared" ? "" : "text-grey"}>{m.state}</td>
+                  <td className="whitespace-nowrap text-grey max-sm:hidden">{m.discoveredBy ?? ""}</td>
+                  <td className="whitespace-nowrap text-grey max-sm:hidden">{m.clearedBy ?? ""}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )}
+      </>
+    );
+  }
+  return (
+    <table className={`tallies ${TABLE}`}>
+      <tbody>
+        {CATEGORIES.map((k) => {
+          const t = c.tallies[k];
+          const done = t.have >= t.total;
+          return (
+            <tr key={k}>
+              <td className="whitespace-nowrap">{CATEGORY_NAMES[k]}</td>
+              <td className={`${NUM} whitespace-nowrap`}>
+                {t.have} / {t.total}
+              </td>
+              <td className="max-sm:hidden">
+                <div className="w-16">
+                  <Gauge now={t.have} max={t.total} tone={done ? "bg-gold" : "bg-hp"} />
+                </div>
+              </td>
+              <td className={`${NUM} ${done ? "text-gold" : "text-grey"}`}>
+                {done ? "Done" : pct(t.have, t.total)}
+              </td>
+              <td className="w-full text-grey">
+                {k === "vocations" && c.mastered.map(vocationName).join(", ")}
+              </td>
+            </tr>
+          );
+        })}
+        <tr>
+          <td>Grottos cleared</td>
+          <td className={NUM}>{c.grottos.cleared}</td>
+          <td className="max-sm:hidden" />
+          <td />
+          <td className="text-grey">{c.grottos.deepest > 0 && `deepest Lv ${c.grottos.deepest}`}</td>
+        </tr>
+        <tr>
+          <td>Story</td>
+          <td className={`${NUM} ${c.storyCleared ? "text-gold" : "text-grey"}`}>
+            {c.storyCleared ? "Cleared" : "Not yet"}
+          </td>
+          <td className="max-sm:hidden" />
+          <td />
+          <td />
+        </tr>
+      </tbody>
+    </table>
   );
 }

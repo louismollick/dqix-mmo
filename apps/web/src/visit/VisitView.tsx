@@ -10,7 +10,20 @@ import { SocialClient } from "../net/social";
 import { Chat } from "../ui/Chat";
 import { Controls } from "../ui/Controls";
 import { HudFrame } from "../ui/hud-frame";
-import { Asks, PartyCards } from "../ui/Social";
+import {
+  Banner,
+  Command,
+  Cover,
+  GAME,
+  GL_CANVAS,
+  HUD_PART,
+  Menu,
+  NameTab,
+  OVER_CANVAS,
+  PAGE,
+  PageBar,
+} from "../ui/kit";
+import { ASKS_AT, Asks, HUD_TR, MINIMAP, PARTY_W, PartyCards, WHO } from "../ui/Social";
 import { Screens } from "../ui/screens";
 import { endingText, startingText } from "./bot";
 import { VisitRoomClient } from "./room";
@@ -311,91 +324,107 @@ export function VisitView(props: {
 
   if (lost)
     return (
-      <div className="center">
-        <div className="stack">
-          <p className="error">Not saved: {lost.why}.</p>
-          <p>
+      <div className={`center ${PAGE} grid place-items-center p-4`}>
+        <div className="win max-w-[480px] px-5 py-4">
+          <p className="error mb-2 font-serif font-medium text-ko">Not saved: {lost.why}.</p>
+          <p className="mb-3">
             {lost.others
               ? "If the others take your Hero home, the server's copy keeps what you earned. If not, it goes back to your save from before the Visit."
               : "What you earned on this Visit is lost. Your game goes back to your save from before it."}
           </p>
-          <button type="button" onClick={home}>
-            Back to your world
-          </button>
+          <Command onClick={home}>Back to your world</Command>
         </div>
       </div>
     );
+  /** Before the players have the buttons nothing is lost by leaving. */
+  const canLeave = !runner?.stats.readyAt || !!error;
+  const leave = () => {
+    if (view.status === "lobby") room.bye(); // (backing out: frees this place for someone else)
+    home();
+  };
+  const problem = error ?? view.reason;
   return (
-    <div className="game">
-      <canvas id="dqix-gl" ref={glCanvas} />
-      <canvas ref={canvas} className="over" />
-      <div
-        className="pagebar"
-        hidden
-        ref={(el) => {
+    <div className={GAME}>
+      <canvas id="dqix-gl" ref={glCanvas} className={GL_CANVAS} />
+      <canvas ref={canvas} className={OVER_CANVAS} />
+      <PageBar
+        bar={(el) => {
           hud.pageBar = el;
         }}
-      >
-        <span />
-        <span className="dim" />
-      </div>
-      {storing && <p className="error">Not saved to the server yet: retrying</p>}
+      />
+      {storing && <Banner error>Not saved to the server yet: retrying</Banner>}
       {(view.status !== "playing" || screen) && !error && (
-        <div className="loading">{view.status === "playing" ? screen : `Visit ${params.code}`}</div>
+        <Cover>
+          {view.status === "lobby" ? (
+            <div className="who win relative mt-[19px] min-w-[260px] px-4 pt-4 pb-3">
+              <NameTab>Visit {params.code}</NameTab>
+              {view.players.map((p) => (
+                <div key={p.id} className="flex justify-between gap-6">
+                  <span>
+                    {p.name}
+                    {p.host && " (Host)"}
+                  </span>
+                  <span className="text-grey">{p.rtt === null ? "" : `${p.rtt} ms`}</span>
+                </div>
+              ))}
+              {coming > 0 && <div className="text-grey">{coming} on the way</div>}
+              {problem && (
+                <p className="error mt-1 text-ko" data-urgent>
+                  {problem}
+                </p>
+              )}
+              <Menu
+                className="mt-2 border-t-2 border-white/15 pt-1.5"
+                items={[
+                  ...(host && view.players.length >= 2 ? [{ label: "Start", onClick: start }] : []),
+                  ...(canLeave ? [{ label: "Back to your world", onClick: leave }] : []),
+                ]}
+              />
+            </div>
+          ) : (
+            <div className="flex flex-col items-center gap-3">
+              <p className="font-serif font-medium">
+                {view.status === "playing" ? screen : `Visit ${params.code}`}
+              </p>
+              {canLeave && <Command onClick={leave}>Back to your world</Command>}
+            </div>
+          )}
+        </Cover>
       )}
       {playing && (
-        <div className="hud-tl" ref={hud.ref("party")}>
+        <div className={`hud-tl absolute top-2 left-2 ${PARTY_W} ${HUD_PART}`} ref={hud.ref("party")}>
           <PartyCards party={game} />
         </div>
       )}
-      <div className="hud-tr">
-        {playing && <canvas className="minimap" ref={hud.ref("minimap")} />}
-        <div className="who" ref={playing ? hud.ref("who") : undefined}>
-          <div className="dim">
-            Visit {params.code} · {view.status}
-          </div>
-          {view.status === "lobby" &&
-            view.players.map((p) => (
-              <div key={p.id}>
-                {p.name}
-                {p.host && " (Host)"} <span className="dim">{p.rtt === null ? "" : `${p.rtt} ms`}</span>
-              </div>
-            ))}
-          {coming > 0 && <div className="dim">{coming} on the way</div>}
-          {view.status === "lobby" && host && view.players.length >= 2 && (
-            <button type="button" onClick={start}>
-              Start
-            </button>
-          )}
-          {playing && !away && (
-            <button type="button" onClick={() => runner?.askEnd()}>
-              End the party's Visit
-            </button>
-          )}
-          {playing && away && <p data-urgent>{away}</p>}
-          {(error ?? view.reason) && (
-            <p className="error" data-urgent>
-              {error ?? view.reason}
-            </p>
-          )}
-          {/* Before the players have the buttons nothing is lost by leaving. */}
-          {(!runner?.stats.readyAt || error) && (
-            <button
-              type="button"
-              onClick={() => {
-                if (view.status === "lobby") room.bye(); // (backing out: frees this place for someone else)
-                home();
-              }}
-            >
-              Back to your world
-            </button>
-          )}
+      {asks.length > 0 && (
+        <div className={`${ASKS_AT} z-[60]`}>
+          <Asks
+            asks={asks}
+            answer={(a, yes) => social.answer(a.from, yes)}
+            {...(playing && { note: "Everyone reloads for a moment; nothing earned is lost." })}
+          />
         </div>
-        <Asks
-          asks={asks}
-          answer={(a, yes) => social.answer(a.from, yes)}
-          {...(playing && { note: "Everyone reloads for a moment; nothing earned is lost." })}
-        />
+      )}
+      <div className={`hud-tr ${HUD_TR}`}>
+        {playing && <canvas className={`minimap ${MINIMAP} ${HUD_PART}`} ref={hud.ref("minimap")} />}
+        {(view.status !== "lobby" || error) && (
+          <div
+            className={`who ${WHO} ${HUD_PART} flex flex-col items-end text-right`}
+            ref={playing ? hud.ref("who") : undefined}
+          >
+            <div className="text-grey">
+              Visit {params.code}, {view.status}
+            </div>
+            {playing && !away && <Command onClick={() => runner?.askEnd()}>End the party's Visit</Command>}
+            {playing && away && <p data-urgent>{away}</p>}
+            {problem && (
+              <p className="error text-ko" data-urgent>
+                {problem}
+              </p>
+            )}
+            {error && <Command onClick={leave}>Back to your world</Command>}
+          </div>
+        )}
       </div>
       {playing && (
         <Chat
