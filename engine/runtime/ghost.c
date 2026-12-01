@@ -191,11 +191,8 @@ void ghost_swap(void) {
  *
  * A full party leaves no slot free, so a Ghost's look is built outside the
  * DS's memory: each look has its own heap in extra RAM (nds.h, 112 KB each),
- * and its build job too (taken out of the field's list right after the spawn
- * and stepped from here: the game finds a character's unfinished job by its
- * index, and a companion at index 3 would share it). It borrows the rest from
- * the game only while the game works on it for us, during the spawn, each
- * step of its build job and each draw: slot 3 (its
+ * and borrows the rest from the game only while the game works on it for us,
+ * during the spawn, each step of its build job and each draw: slot 3 (its
  * struct, its heap header's state pointed at the look's own heap, its
  * arena), character index 3 in the object table, and a party record
  * (Lent). Around each of those calls the game's bytes and the look's are
@@ -234,10 +231,9 @@ void ghost_swap(void) {
 #define NPARTS      11
 #define LEND        3                 /* the slot and character index a look borrows */
 #define LOOKS_MAX   (GHOST_MAX + 1)
-#define REGION      0x1C000u          /* each look's heap in extra RAM, then its build job, then its proxies at the end */
+#define REGION      0x1C000u          /* each look's heap in extra RAM, and its proxies at the end */
 #define PROXIES     24
 #define PROXY_SIZE  0x14u             /* a SafeAllocator */
-#define FN_MODEL_JOB 0x021B2FACu      /* func_ov017_021b2fac(job): one step of a model's build */
 #define TEX_MAX     0x4000u
 #define PAL_MAX     0x600u
 #define FN_SPAWN    0x0218F064u
@@ -307,17 +303,15 @@ static int16_t rec_id(int k) { return (int16_t)mem_read16(RECORD(k) + REC_ID); }
 /* A character's model is being built on this field: a build job of it
  * queued, for anyone (autosave.c waits until there is none: a quick save overwrites
  * the part files a build is loading). */
-static int looks_building(void);
 int ghost_field_building(uint32_t field) {
     for (int j = 0; j < NJOBS; j++)
         if (mem_read8(field + JOBS + JOB_SIZE * (uint32_t)j + 2)) return 1;
-    return field == g_field && looks_building();   /* a Ghost's look's job is its own (see "looks") */
+    return 0;
 }
 static uint32_t heap_header(void) { return mem_read32(g_field + HEAPS + 0x14u * (LEND + 1)); }
 static uint32_t arena_at(void) { return g_field + ARENAS + ARENA_SIZE * (LEND + 1); }
 static uint32_t region_of(const Look* L) { return EXTRA_RAM_BASE + REGION * (uint32_t)(L - g_looks); }
 static uint32_t proxy_at(const Look* L, int k) { return region_of(L) + REGION - PROXIES * PROXY_SIZE + PROXY_SIZE * (uint32_t)k; }
-static uint32_t job_of(const Look* L) { return proxy_at(L, 0) - JOB_SIZE; }
 static int bank_of(const Look* L) { return 1 + (int)(L - g_looks); }
 
 /* The game's bytes and the look's change places (into the game, or back). */
@@ -375,10 +369,6 @@ static void drop(Look* L, const char* why) {
     if (g_log > 0) fprintf(stderr, "[f%llu] ghost: look %s dropped: %s\n", (unsigned long long)g_frame, say(L->look), why);
     L->state = LOOK_NONE;
 }
-static int looks_building(void) {
-    for (int i = 0; i < LOOKS_MAX; i++) if (g_looks[i].state == LOOK_BUILDING) return 1;
-    return 0;
-}
 /* Whether the loader still has a task of this look's (its allocator one of
  * the look's proxies): its files could still land in the look's memory, so a
  * look given up mid-build (a new field) isn't reused until there is none. */
@@ -411,7 +401,7 @@ static int build(Cpu* c, Look* L, const uint8_t* look) {
     for (int k = 0; k < 4; k++) if (rec_id(k) == LEND) rec = k;
     for (int k = 0; k < 4 && rec < 0; k++) if (rec_id(k) < 0) rec = k;
     if (rec < 0 || !ram(hero_rec, REC_SIZE) || !can_lend()) return 0;
-    for (int j = 0; j < NJOBS; j++) {         /* a build of index 3 queued (a companion's): its job would be the one the spawn takes */
+    for (int j = 0; j < NJOBS; j++) {         /* a build of index 3 queued (a companion's): the spawn would take its job (func_ov017_021a4658 finds one by its index) */
         uint32_t job = g_field + JOBS + JOB_SIZE * (uint32_t)j;
         if (mem_read8(job + 2) && (int16_t)mem_read16(job + 8) == LEND) return 0;
     }
@@ -421,7 +411,7 @@ static int build(Cpu* c, Look* L, const uint8_t* look) {
      * tells characters apart by name), nothing at index 3. */
     Lent* l = &L->lent;
     uint32_t hh = heap_header(), start = mem_read32(hh + 0x18), end = mem_read32(hh + 0x1C), size = end - start;
-    if (size > job_of(L) - region_of(L)) return 0;
+    if (size > REGION - PROXIES * PROXY_SIZE) return 0;
     uint32_t base = region_of(L), st[9] = { 0, 0, mem_read32(hh + 0x14) & 0xFFFF0000u, base, base + size, mem_read32(hh + 0x20), base, base + size, 0 };
     memcpy(l->hdr, st, sizeof st);    /* no children, start, end, attributes, head, tail, no saved state */
     memcpy(l->slot, ram(slot_at(LEND), SLOT_SIZE), SLOT_SIZE);
@@ -450,20 +440,17 @@ static int build(Cpu* c, Look* L, const uint8_t* look) {
     *c = saved;
     mark(0); g_marking = 0;
     uint32_t o = obj_at(LEND), job = 0;
-    for (int j = 0; j < NJOBS; j++) {         /* its build job: out of the field's list, into the look's memory */
+    for (int j = 0; j < NJOBS; j++) {         /* its build job */
         uint32_t jb = g_field + JOBS + JOB_SIZE * (uint32_t)j;
         if (mem_read8(jb + 2) && (int16_t)mem_read16(jb + 8) == LEND) job = jb;
     }
-    L->obj = o; L->job = job_of(L);
-    if (job) {
-        for (uint32_t i = 0; i < JOB_SIZE; i += 4) mem_write32(L->job + i, mem_read32(job + i));
-        mem_write8(job + 2, 0);
-    }
+    L->obj = o; L->job = job;
     int made = is_extra_ram(o) && mem_read32(o + 0x150) == RECORD(rec) && mem_read32(o + 0x154) == slot_at(LEND) && slot_index(slot_at(LEND)) == LEND;
     look_out(L);
     if (!made || !job) {
-        /* Not made as it should be: whatever it left is the look's, out of the game (its job, if any,
-         * finds no model to make, and ends). */
+        /* Not made as it should be: whatever it left is the look's, out of the game. Its job, if any,
+         * stays queued for an object it won't find (func_ov017_021b2fac ends it); its steps still get
+         * the look's side. */
         fprintf(stderr, "ghost: a look's character was made wrong (object %08x, job %08x)\n", o, job);
         if (!job) { L->state = LOOK_NONE; return 0; }
     }
@@ -474,16 +461,23 @@ static int build(Cpu* c, Look* L, const uint8_t* look) {
     return 1;
 }
 
-/* One step of a look's build job (func_ov017_021b2fac(job), as the field
- * steps its own once a frame), with the look's side in the game. */
-static void step(Cpu* c, Look* L) {
-    Cpu saved = *c;
-    c->r[13] = saved.r[13] - 8;
-    c->r[0] = L->job;
-    look_in(L);
-    dispatch_call(c, FN_MODEL_JOB, 0);
-    look_out(L);
-    *c = saved;
+/* func_ov017_021b2fac(job): one step of a model's build (wrap.txt), as the
+ * field steps its jobs once a frame (during a Map's change too). A look's own
+ * steps (its job, for index 3, on its Map) run with its side in the game.
+ * (The game finds a character's unfinished job by its index, so a companion's
+ * rebuild asked for in the second a look builds, its equipment changed in a
+ * menu, would take the look's job: the look is built, and the companion
+ * shows its old gear until the next Map.) */
+void wrap_model_job_orig(Cpu* c);
+void wrap_model_job(Cpu* c) {
+    uint32_t job = c->r[0];
+    Look* L = 0;
+    for (int i = 0; i < LOOKS_MAX && !L; i++)
+        if (g_looks[i].state == LOOK_BUILDING && g_looks[i].job == job) L = &g_looks[i];
+    if (L && ((int16_t)mem_read16(job + 8) != LEND || mem_read16(PLACE) != g_map || !can_lend())) L = 0;
+    if (L) look_in(L);
+    wrap_model_job_orig(c);
+    if (L) look_out(L);
 }
 
 /* The background loader. A look's part files are loaded by the game's
@@ -510,8 +504,12 @@ void wrap_queue_file(Cpu* c) {
     if (!L || !lent_allocator(alloc)) { wrap_queue_file_orig(c); return; }
     int k = 0;
     while (k < L->nproxies && L->proxied[k] != alloc) k++;
-    if (k == PROXIES) { fprintf(stderr, "ghost: look %s: out of proxies\n", say(L->look)); k = 0; }
-    if (k == L->nproxies && k < PROXIES) L->proxied[L->nproxies++] = alloc;
+    if (k == PROXIES) {               /* (a build uses about a dozen) */
+        fprintf(stderr, "ghost: look %s: out of proxies\n", say(L->look));
+        wrap_queue_file_orig(c);
+        return;
+    }
+    if (k == L->nproxies) L->proxied[L->nproxies++] = alloc;
     uint32_t px = proxy_at(L, k);
     for (uint32_t i = 0; i < PROXY_SIZE; i += 4) mem_write32(px + i, mem_read32(alloc + i));
     mem_write32(sp, px);
@@ -612,12 +610,7 @@ void ghost_party_frame(Cpu* c, uint32_t field) {
         Look* L = &g_looks[i];
         uint32_t job = L->job;
         if (L->state != LOOK_BUILDING) continue;
-        /* Not done yet (a job done says index -1; the field's list would then free it): its next step,
-         * once a frame as the field steps its own. */
-        if ((int16_t)mem_read16(job + 8) == LEND) {
-            step(c, L);
-            if ((int16_t)mem_read16(job + 8) == LEND) continue;
-        }
+        if (mem_read8(job + 2) && (int16_t)mem_read16(job + 8) == LEND) continue;   /* still building */
         if (!is_extra_ram(mem_read32(L->obj + 8))) {           /* no Model3D */
             memcpy(g_failed[g_nfailed++ % 8], L->look, GHOST_LOOK_SIZE);
             drop(L, "its build made no model");

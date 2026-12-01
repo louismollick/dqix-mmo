@@ -26,10 +26,6 @@ Ghosts with different looks (`engine/tests/ghosts/run.sh` has the same setup).
   build step and draw only (byte for byte back after), with the slot's frame
   heap header pointed at the look's own heap. A companion in slot 3 is never
   touched.
-- The build job moves out of the field's list into the look's memory right
-  after the spawn, and ghost.c steps it once a frame: the game finds a
-  character's unfinished job by its index (`func_ov017_021a4658`), so a
-  companion's rebuild at index 3 would otherwise share it.
 - The loader allocates later, between frames, through the allocator it was
   given: each look gives it proxies (copies of the allocator in the look's own
   memory), whose `Allocate`/`Free` run with the look lent.
@@ -43,6 +39,9 @@ Ghosts with different looks (`engine/tests/ghosts/run.sh` has the same setup).
   both renderers).
 - The auto-save waits for builds (#17): its quick save overwrites the part
   files a build is loading.
+- The build job stays in the field's list, so the game steps it through a
+  Map's change (stepping it from ghost.c instead hung the game when the Hero
+  left the Map mid-build: the change waits for its loads).
 
 Cost: about 20 KB of host memory per look besides its 112 KB heap; drawing a
 Ghost costs what it did (its ARM9 syncs are free). The Shadow computes the same

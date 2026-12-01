@@ -21,7 +21,7 @@ static TxTag* g_vram_pages[TX_VRAM_PAGES];
 
 /* the page array and byte offset for an ARM9 address (NULL: not RAM / VRAM) */
 static TxTag** page_slot(uint32_t a, uint32_t* off) {
-    if ((a >> 24) == 0x02) { *off = a & (MAIN_RAM_SIZE - 1); return &g_ram_pages[*off / TX_PAGE]; }
+    if ((a >> 24) == 0x02 && !is_extra_ram(a)) { *off = a & (MAIN_RAM_SIZE - 1); return &g_ram_pages[*off / TX_PAGE]; }
     if ((a >> 24) == 0x06) {
         uint8_t* p = vram_ptr(a);
         if (!p) return NULL;
@@ -184,7 +184,7 @@ static TxInst* inst_get(uint32_t canvas, uint32_t glyph, int x, int y, int color
 #define FONT_TABLE 0x0210782Cu
 #define SHEET_TABLE 0x02107834u
 /* main RAM (with its mirrors) or the data TCM (the stack): reads without side effects */
-static int ram_ok(uint32_t a) { return (a >> 24) == 0x02; }
+static int ram_ok(uint32_t a) { return (a >> 24) == 0x02 && !is_extra_ram(a); }
 static uint32_t rd32(uint32_t a) { return mem_read32(a); }
 static uint16_t rd16(uint32_t a) { return mem_read16(a); }
 static uint8_t rd8(uint32_t a) { return mem_read8(a); }
