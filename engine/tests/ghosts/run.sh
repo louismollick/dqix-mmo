@@ -11,9 +11,12 @@
 # that save.
 # Needs the headless build (docs/TECHNICAL.md "Running it headless"):
 #   DQIX=./dqix EXTRACT=<extract/usa> (defaults below), python3.
-#   1. Church, with Ghosts: two looks are built, one naming items that don't
-#      exist (built once, never again) and one with an item of the wrong kind
-#      (never built). Then the Hero saves at the priest.
+#   1. Church, with Ghosts coming once the Hero can walk: two looks are
+#      built, one naming items that don't exist (built once, never again) and
+#      one with an item of the wrong kind (never built). The auto-save on
+#      arriving falls due during the first build and waits for it (a quick
+#      save overwrites the part files a build is loading: autosave.c). Then
+#      the Hero saves at the priest.
 #   2. The same without Ghosts: the same object table and party records while
 #      the looks are built, and the same save.
 #   3. Field, with and without Ghosts: the Hero walks into a monster and
@@ -30,6 +33,9 @@ N=cf32573f3c232823ffffe042ffff244effffffff3a03b73600100010   # pink hair
 X=af366742492335237f3e4f46c7320752ef55374a7e09973a00180008   # the last id of each kind: some name no item
 W=803ec8323c232823b0366842e02e384a085250460000b03600100010   # legs where the torso goes
 GHOSTS="1.5,0,$L;-1.5,0,$N;0,1.8,$X;0,-1.8,$W"
+# At the church they come at frame 1830, once the Hero can walk: the first
+# look is still being built when the auto-save on arriving falls due.
+CHURCH_GHOSTS="1.5,0,$L,1830;-1.5,0,$N,1830;0,1.8,$X,1830;0,-1.8,$W,1830"
 
 # A copy of the save with a party of 1 on another map (both slots; the
 # layout and checksums as FabLrc/dq9-rust's docs/re/save.md).
@@ -56,8 +62,8 @@ SAVE_AT="$BOOT;2600:A:5;2800:A:5;3000:A:5;3200:A:5"            # the priest: Con
 FIGHT="$BOOT;2600:UP:400;3000:LEFT:300"                         # into a funghoul
 for f in $(seq 3600 40 5200); do FIGHT="$FIGHT;$f:UP:4;$((f+10)):DOWN:4;$((f+20)):A:6"; done
 echo "--- 1, 2. Church"
-run church 3800 "$OUT/church.sav" "$SAVE_AT" DQIX_GHOSTS_TEST="$GHOSTS" DQIX_DUMP=dump,1 DQIX_DUMP_AT=2400 DQIX_RAMDUMP=ram,2400 &
-run church0 3800 "$OUT/church.sav" "$SAVE_AT" DQIX_RAMDUMP=ram,2400 &
+run church 3800 "$OUT/church.sav" "$SAVE_AT" DQIX_GHOSTS_TEST="$CHURCH_GHOSTS" DQIX_AUTOSAVE_LOG=1 DQIX_DUMP=dump,1 DQIX_DUMP_AT=2400 DQIX_RAMDUMP=ram,2400 &
+run church0 3800 "$OUT/church.sav" "$SAVE_AT" DQIX_AUTOSAVE_LOG=1 DQIX_RAMDUMP=ram,2400 &
 wait
 echo "--- 3. Field"
 run field 6000 "$OUT/field.sav" "$FIGHT" DQIX_GHOSTS_TEST="$GHOSTS" DQIX_DUMP=dump,1 DQIX_DUMP_AT=2900,3500,5900 DQIX_RAMDUMP=ram,3500 &
@@ -69,16 +75,30 @@ import sys, re
 o, L, N, X, W = sys.argv[1:]
 log = lambda run: [l for l in open("%s/%s/err.log" % (o, run)) if "ghost:" in l]
 def built(lines, look): return [int(re.search(r"\[f(\d+)\]", l).group(1)) for l in lines if "look %s built" % look in l]
+def builds(lines):  # (from, to) frames of each look's build
+    out = []
+    for i, l in enumerate(lines):
+        m = re.search(r"\[f(\d+)\] ghost: building look (\w+)", l)
+        if m:
+            end = next((int(re.search(r"\[f(\d+)\]", k).group(1)) for k in lines[i + 1:] if "look %s " % m.group(2) in k), 1 << 30)
+            out.append((int(m.group(1)), end))
+    return out
 def ram(run, f): return open("%s/%s/ram/ram%06d.bin" % (o, run, f), "rb").read()
 GS = 0x0F33D8
 def same(a, b): return all(a[GS + x:GS + x + n] == b[GS + x:GS + x + n] for x, n in ((8, 4 * 0xE9), (0x474, 4 * 0x964)))
 church, field = log("church"), log("field")
+def autosaves(run): return [int(m.group(1)) for l in open("%s/%s/err.log" % (o, run)) for m in [re.match(r"autosave f(\d+): quick save", l)] if m]
+due = (autosaves("church0") or [-1])[0]                     # when it goes without Ghosts
+during = [(a, b) for a, b in builds(church) if a <= due < b]   # a look being built then
 saved = open(o + "/church/game.sav", "rb").read()
 checks = [
     ("church: both looks built", built(church, L) and built(church, N)),
     ("church: the look naming no items was tried once", sum("building look " + X in l for l in church) == 1
         and any(X in l and "made no model" in l for l in church)),
     ("church: the wrong-kind look never built", not any(W in l for l in church)),
+    ("church: the auto-save, due while a look was built, waited for it", during and autosaves("church")
+        and autosaves("church")[0] >= during[0][1]
+        and not any(a <= f < b for f in autosaves("church") for a, b in builds(church))),
     ("church: object table and party records as without Ghosts", same(ram("church", 2400), ram("church0", 2400))),
     ("church: the game saved", saved != open(o + "/church.sav", "rb").read()),
     ("church: the same save as without Ghosts", saved == open(o + "/church0/game.sav", "rb").read()),

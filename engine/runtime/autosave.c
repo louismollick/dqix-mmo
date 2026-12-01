@@ -18,7 +18,8 @@
  *
  * When (autosave_field, the field's frame): not in a Visit; the card holds a
  * church save (slot 0), so never in the prologue; the game's own refusal in multiplayer (the menu's message 4703) doesn't
- * apply; free to walk for FREE_FRAMES in a row; and since the last quick
+ * apply; free to walk for FREE_FRAMES in a row; no character model being
+ * built on the field (see BUFFER); and since the last quick
  * save a new map (the first one after loading counts: a resumed quick save
  * is gone from the card, "Creating backup"), a battle ended, or
  * EVERY_FRAMES passed. (The game's own saves, a Confession or the menu's
@@ -35,12 +36,19 @@
 #include "session.h"
 #include "autosave.h"
 #include "journal.h"
+#include "ghost.h"
 
 #define GAMESTATE   0x020F33D8u
 #define CARD_STATE  (GAMESTATE + 0x5CC8u) /* the serializer sets it; put back as it was after ours */
 #define SERIALIZE   0x020A9EB8u   /* (task, image, flags, intermission): 0 on failure */
 #define IMAGE       0x0211E33Cu   /* what the menu passes Save_WriteStep */
-#define BUFFER      (IMAGE + 0x1Cu + 0x29000u)   /* Save_WriteStep's slot buffer: card 0x8000.. read into it */
+/* Save_WriteStep's slot buffer: card 0x8000.. read into it. It isn't the
+ * save's alone: building a character's model loads its part files through
+ * it too (a Ghost's look, ghost.c, or a party member's), over a few dozen
+ * frames. A quick save in the middle of a build overwrites them, and the
+ * build ends without a model, so none is made while one is queued
+ * (ghost_field_building). The menu's Quick Save never meets one. */
+#define BUFFER      (IMAGE + 0x1Cu + 0x29000u)
 #define BUFFER_PTR  0x02108E00u   /* where Save_WriteStep tells the serializer the buffer is */
 #define SLOT1       0x8000u
 #define SLOT_BYTES  0x6FE4u       /* read from the slot's start, written back from +0x10 */
@@ -114,7 +122,7 @@ static int quick_save(Cpu* c) {
     return 1;
 }
 
-void autosave_field(Cpu* c) {
+void autosave_field(Cpu* c, uint32_t field) {
     if (Q.log < 0) { const char* e = getenv("DQIX_AUTOSAVE_LOG"); Q.log = e && atoi(e) == 1; }
     if (session_running()) return;          /* a Visit: its ending saves (and the game refuses quick saves there) */
     unsigned map = mem_read16(PLACE);
@@ -122,6 +130,7 @@ void autosave_field(Cpu* c) {
     if (g_frame - Q.last >= EVERY_FRAMES) Q.wanted = 1;
     Q.free = free_to_walk() ? Q.free + 1 : 0;
     if (!(Q.wanted || Q.asked) || Q.free < FREE_FRAMES || !is_ram(mem_read32(FIELD_PTR))) return;
+    if (ghost_field_building(field)) return;                /* after it (see BUFFER): a build takes under a second */
     uint32_t size;
     const uint8_t* card = backup_image(&size);
     Cpu saved = *c;
