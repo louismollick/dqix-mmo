@@ -324,10 +324,12 @@ a Cloudflare Tunnel) and give the server its address and the same secret:
 bunx wrangler secret put SHADOW_SECRET
 ```
 
-Without `SHADOW_URL` nothing changes: pages store their own saves. The page
-and the shadow must run the same engine (a hash of `engine/`'s source): after
-a change to the engine, deploy the site and pull the new image together, or
-games aren't checked (and not saved) meanwhile, and Visits don't start. The
+Until both `SHADOW_URL` and `SHADOW_SECRET` are set, nothing changes: pages
+store their own saves. The page and the shadow must run the same engine (a
+hash of `engine/`'s source): after a change to the engine, deploy the site and
+pull the new image together, or games aren't checked (and not saved)
+meanwhile, and Visits don't start. `.github/workflows/deploy.yml` does both on
+every push to main, and deploys the site only once the shadow runs its engine. The
 host's clock must be right too: it checks each page's clock and DQVC week
 against its own. The Visit rooms connect to it too (at `SHADOW_URL`, with the
 secret). Locally, `apps/web/e2e/shadow.ts` and `apps/web/e2e/visit-shadow.ts`

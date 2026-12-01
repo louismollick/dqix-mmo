@@ -6,7 +6,10 @@
 # its first start.
 name: shadow-image
 on:
+  # main's image is built by the deploy workflow (deploy.yml), right before it deploys it
+  workflow_call:
   push:
+    branches-ignore: [main]
     paths:
       - apps/shadow/**
       - engine/**
