@@ -41,10 +41,12 @@ the local server; never deployed yet):
   chat box's ? button) has the display setting: Classic is the DS's own
   picture. Without WebGL2, or when the GPU
   drops the page, the game goes on in Classic.
-- Our HUD instead of the second DS screen: the party's cards (HP, MP, level
-  from the game; in battles the one choosing commands outlined, the game's
-  command window docked bottom centre) and asks waiting for an answer top
-  left; a minimap (the game's own map round the Hero, a dot for everyone on
+- Our HUD instead of the second DS screen, in the game's own look (its
+  windows, its HD text fonts, its hand cursor; Tailwind, apps/web/src/ui/kit.tsx):
+  the party's Status window top left (HP, MP, level from the game; in
+  battles the cursor on the one choosing commands, the game's command
+  window docked bottom centre) and asks waiting for an answer top centre;
+  a minimap (the game's own map round the Hero, a dot for everyone on
   your Map; N hides it) and who's here top right, under the game's own place
   name plate; chat bottom left. It makes way while someone talks, in
   cutscenes and on the game's menu screens, and never covers one of the
@@ -130,8 +132,9 @@ Known limits:
   3D text). Character creation's choices are the game's own pages in the
   panel (only the name is typed).
 - Not yet checked against the one-screen rule (not reached in tests): shops,
-  the church, the bank, Alltrades Abbey's vocation change, grottoes, a level
-  up, a party wipe-out, DQVC's list, the ending, a movie over both screens.
+  the bank, Alltrades Abbey's vocation change, grottoes, a level up, a party
+  wipe-out, DQVC's list, the ending, a movie over both screens. (The church
+  and DQVC's own screen follow it.)
 
 ## Developing
 
