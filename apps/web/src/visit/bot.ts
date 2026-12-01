@@ -36,15 +36,20 @@ export interface BotStatus {
 
 export const botStart = (): BotStatus => ({ phase: BotPhase.title, party: 0, tries: 0, frame: 0 });
 
-/** Every console's bot has finished: the Visit is ready to play (one back in the Quester's Rest to end it still plays). */
-export const allDone = (bots: readonly BotStatus[]) =>
-  bots.every((b) => b.phase === BotPhase.done || b.phase === BotPhase.ready);
+/**
+ * Every console's bot has finished starting: the Visit is ready to play (one
+ * back in the Quester's Rest to end it still plays, one that left alone is
+ * going home or home).
+ */
+export const allDone = (bots: readonly BotStatus[]) => bots.every((b) => b.phase >= BotPhase.done);
 
 /** Every console is home and saved: the Visit can close. */
 export const allHome = (bots: readonly BotStatus[]) => bots.every((b) => b.phase === BotPhase.home);
 
 /** The input that ends a Visit (VISIT_LEAVE_BIT in visit_bot.h). */
 export const LEAVE_BIT = VISIT_WORDS.leaveBit;
+/** The input of a Guest leaving the Visit alone (VISIT_LEAVE_ALONE): the same ending, for its console only. */
+export const LEAVE_ALONE = VISIT_WORDS.leaveAlone;
 
 /**
  * The input a gone player's console gets on every PC (VISIT_GONE in

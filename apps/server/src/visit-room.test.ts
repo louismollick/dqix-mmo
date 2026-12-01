@@ -179,6 +179,20 @@ test("a PC gone after the start: the others play it home, and its Hero gets the 
   expect((await api(`api/heroes/${hero.id}/open`, { method: "POST" })).status).toBe(200);
 });
 
+test("a Guest who leaves home and saved: the others hear it left, and the Visit goes on", async () => {
+  const { host, guest } = await started("LEFT1");
+  guest.send({ t: "in", f: 0, v: [0, 0, 0] });
+  await host.next("in");
+  host.send({ t: "ready" });
+  guest.send({ t: "ready" });
+  await new Promise((r) => setTimeout(r, 100));
+
+  guest.send({ t: "bye" }); // its game is home and its save stored
+  expect(await host.next("gone")).toEqual({ t: "gone", k: 1, f: 2, left: true });
+  const ended = await Promise.race([host.next("end"), new Promise((r) => setTimeout(() => r(null), 300))]);
+  expect(ended).toBeNull();
+});
+
 test("a PC gone while another still loads ends the Visit (its console may not be at the same point everywhere)", async () => {
   const { host, guest } = await started("GONE2");
   host.send({ t: "ready" }); // the guest's PC isn't yet

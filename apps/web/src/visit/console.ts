@@ -52,7 +52,7 @@ export type ConsoleOut =
  * pixels; `paced` 1 to keep the DS's pace (once the Visit has started);
  * `goHome` 1 once End Visit was asked (the console goes back to the
  * Quester's Rest 1F when its player is free to walk); `leave` 1 to end the
- * Visit. The console writes
+ * Visit, 2 to leave it alone (a Guest; 1 still wins after it). The console writes
  * `enhanced`: 1 while it draws the canvas itself (else the page draws the
  * screen buffer).
  */

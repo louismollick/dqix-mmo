@@ -100,7 +100,13 @@ const Buttons = z.number().int().min(0).max(0xfffffffe);
  * GONE (its bot takes it home), GONE_STAY (a gone Host's, until every Guest
  * is back), or the end's LEAVE word.
  */
-export const VISIT_WORDS = { leaveBit: 1 << 30, gone: 0xbfffe000, goneStay: 0x3fffe000 } as const;
+export const VISIT_WORDS = {
+  leaveBit: 1 << 30,
+  /** A Guest leaving alone (VISIT_LEAVE_ALONE): a player's own word, never a filled one. */
+  leaveAlone: (1 << 30) | 1,
+  gone: 0xbfffe000,
+  goneStay: 0x3fffe000,
+} as const;
 /** Only those: never a player's buttons, which the PCs still here have no say in. */
 const GoneWord = z
   .number()
@@ -216,8 +222,17 @@ export const VisitServerMessage = z.discriminatedUnion("t", [
   z.object({ t: z.literal("in"), k: z.number().int().min(0), f: Frame, v: z.array(Buttons) }),
   /** Console k's player's "leaving" (another PC's). */
   z.object({ t: z.literal("leaving"), k: z.number().int().min(0), next: VisitCode.optional() }),
-  /** Console k's PC is gone: its buttons stop after frame f; the others play it home (runner.ts). */
-  z.object({ t: z.literal("gone"), k: z.number().int().min(0), f: z.number().int().min(-1) }),
+  /**
+   * Console k's PC is gone: its buttons stop after frame f; the others play it
+   * home (runner.ts). `left`: its player went home and saved first, so the
+   * Visit goes on without them.
+   */
+  z.object({
+    t: z.literal("gone"),
+    k: z.number().int().min(0),
+    f: z.number().int().min(-1),
+    left: z.literal(true).optional(),
+  }),
   /** Someone's Visit chat line. */
   z.object({ t: z.literal("chat"), name: z.string(), text: z.string(), at: z.number() }),
   /** With a shadow: the server's copy stored this player's save (they are home), or why it couldn't. */

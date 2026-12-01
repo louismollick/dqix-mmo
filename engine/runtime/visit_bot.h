@@ -57,10 +57,14 @@ extern int g_visit_go_home;
 #define VISIT_GONE_STAY 0x3FFFE000u
 
 /* The page asks this PC's console to end the Visit (web_export.c): from
- * then on its input is VISIT_LEAVE_BIT, which every PC sees. */
+ * then on its input is VISIT_LEAVE_BIT (1), or VISIT_LEAVE_ALONE (2), which
+ * every PC sees. 0: not ending. */
 extern int g_visit_leave;
 
 /* The input a player's console sends to end the Visit: its bot takes a
  * Guest home, or the Host back to its own Rapportal, and saves. Not a DS
  * button: session_pack never sets it, and it is never pressed with others. */
 #define VISIT_LEAVE_BIT (1u << 30)
+/* The same ending for this console only: a Guest leaving the Visit alone.
+ * The bot does the same; the other PCs see it isn't the party's end. */
+#define VISIT_LEAVE_ALONE (VISIT_LEAVE_BIT | 1u)

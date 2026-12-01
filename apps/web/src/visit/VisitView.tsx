@@ -25,7 +25,7 @@ import {
 } from "../ui/kit";
 import { ASKS_AT, Asks, HUD_TR, MINIMAP, PARTY_W, PartyCards, WHO } from "../ui/Social";
 import { Screens } from "../ui/screens";
-import { endingText, startingText } from "./bot";
+import { BotPhase, endingText, startingText } from "./bot";
 import { VisitRoomClient } from "./room";
 import { DS_FPS, VisitRunner } from "./runner";
 
@@ -54,6 +54,8 @@ export interface VisitParams {
   env: Record<string, string>;
 }
 
+/** A Guest leaving alone, until their game is back in the Quester's Rest. */
+const LEAVING = "Leaving the Visit: back to the Quester's Rest 1F once you're out of battles and menus";
 /** How long the server's copy may take to store this player's save once their game is home (ms). */
 const SERVER_SAVED_LIMIT_MS = 120_000;
 
@@ -68,7 +70,8 @@ const homeOf = (hero: string) => () => location.replace(`/?hero=${hero}`);
  * Start), the loading screen while the Visit bot starts it, then this
  * player's console. Ending it asks everyone back to the Quester's Rest,
  * then sends everyone home through Pavo, saving, behind the same screen;
- * then back to the Home World page. Ends with the reason when the room ends it.
+ * then back to the Home World page. A Guest can also leave alone, the same
+ * way, while the others play on. Ends with the reason when the room ends it.
  *
  * While playing, the same HUD as the Home World page's instead of the
  * second DS screen, from this player's own console (hud-mirror.ts): the
@@ -205,11 +208,22 @@ export function VisitView(props: {
           staged = save;
         },
         onBots: (bots) => {
+          if (runner?.stats.endedAt != null) return; // (over here: its own screen)
           const ending = runner?.stats.endingAt != null;
+          const phase = bots[start.you]?.phase;
+          if (!ending && runner?.stats.leavingAt != null) {
+            // leaving alone: back to the Quester's Rest while the player still has the buttons, then the loading screen
+            if (phase === BotPhase.done) return setAway(LEAVING);
+            setAway(null);
+            return setScreen(
+              phase === BotPhase.home ? "Left the Visit: saving" : "Leaving the Visit: going home",
+            );
+          }
           setAway(null);
           setScreen(ending ? endingText(names, bots, start.you) : startingText(names, bots, start.you));
         },
         onLeaving: (consoles) => {
+          if (runner?.stats.endedAt != null) return;
           const others = consoles.filter((k) => k !== start.you).map((k) => names[k] ?? `Player ${k + 1}`);
           // (the Host goes back last, once every Guest is)
           const mine = consoles.includes(start.you) && (start.you !== 0 || !others.length);
@@ -220,11 +234,16 @@ export function VisitView(props: {
           );
         },
         onRestart: (code) => {
-          next = code;
+          if (runner?.stats.leavingAt == null) next = code; // (one who left alone goes home)
         },
         onEnded: async () => {
-          runner?.stop();
+          // Left alone: this PC's game runs on until the save is stored and the room knows (bye), as
+          // the others' games wait for its buttons until then. Else the Visit is over here.
+          const alone = runner?.stats.leavingAt != null;
+          if (alone) next = null; // (left alone: home, even if a restart came before Leave)
+          if (!alone) runner?.stop();
           if (!runner?.home || (!props.shadowed && !staged)) {
+            runner?.stop();
             room.close();
             return setLost({ why: "your game didn't get home to save in time", others: props.shadowed });
           }
@@ -233,12 +252,14 @@ export function VisitView(props: {
             if (props.shadowed) await room.serverSaved(SERVER_SAVED_LIMIT_MS);
             else if (staged) await props.saver.flush(staged); // replaces the old save whole, or not at all
           } catch (e) {
+            runner.stop();
             room.close(); // (not bye: the others may still store it)
             return setLost({
               why: `your save couldn't be written (${e instanceof Error ? e.message : String(e)})`,
             });
           }
           room.bye();
+          runner.stop();
           if (!next) return home();
           // Everyone who was on this one goes on to the next; the Host meets them on its spot.
           const host = start.you === 0;
@@ -419,6 +440,16 @@ export function VisitView(props: {
               Visit {params.code}, {view.status}
             </div>
             {playing && !away && <Command onClick={() => runner?.askEnd()}>End the party's Visit</Command>}
+            {playing && !away && !host && (
+              <Command
+                onClick={() => {
+                  runner?.askLeave();
+                  setAway(LEAVING);
+                }}
+              >
+                Leave the Visit
+              </Command>
+            )}
             {playing && away && <p data-urgent>{away}</p>}
             {problem && (
               <p className="error text-ko" data-urgent>

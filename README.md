@@ -89,8 +89,9 @@ the local server; never deployed yet):
   A player whose tab closes or stalls once the Visit has started doesn't end
   it: the others' PCs play that console home and store its save for that
   player's Hero (who sees "Your Visit is still saving" if they reload
-  meanwhile). In the app, ending is still all-or-nothing: one player can't
-  leave while the others stay (the engine can do it, docs/spikes/visit-ending.md).
+  meanwhile). A Guest can also leave alone (Leave the Visit): back to the
+  Quester's Rest 1F, then home through Pavo and saved (about 45 s, at the
+  DS's pace), while the others play on; the Host leaves by ending it.
   In 16:9 too: every console counts the same wide view as in view. A Visit
   has the same HUD and one-screen rule, from the player's own console: the
   party's cards, the minimap with a dot for each other player, Visit chat.

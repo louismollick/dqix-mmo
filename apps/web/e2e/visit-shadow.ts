@@ -28,7 +28,9 @@
  *   (apps/web)    DQIX_API=http://localhost:8887 bunx vite --port 5273
  * (engine/build/native: engine/tests/visit/run.sh builds it, with the game as a
  * library next to it, which a Visit's shadow needs), then
- *   APP=http://localhost:5273/ PREBUILT=1 bun e2e/visit-shadow.ts <rom.nds> <host.sav> <guest.sav>
+ *   APP=http://localhost:5273/ PREBUILT=1 bun e2e/visit-shadow.ts <rom.nds> <host.sav> <guest.sav> [--leave]
+ * --leave: in 2., the Guest leaves the Visit alone instead (its save stored
+ * by the server's copy while the Host plays on), then the Host ends it.
  * The saves: any past the point where Pavo opens the Rapportal, on the
  * Western Stornway field for the Host (scripts/make-test-save.ts --place
  * stornway-field --party 1). SHADOW_SECRET (default e2e) lets this script
@@ -43,7 +45,7 @@ import { APP, BOOT, DEV_PARAMS, keptSave, prepare, profiles, sleep } from "./pla
 
 const { positionals, values } = parseArgs({
   allowPositionals: true,
-  options: { minutes: { type: "string", default: "1.5" } },
+  options: { minutes: { type: "string", default: "1.5" }, leave: { type: "boolean", default: false } },
 });
 const [rom, hostSave, guestSave] = positionals;
 if (!rom || !hostSave || !guestSave)
@@ -223,10 +225,31 @@ try {
     `the Guest earned gold on the Visit (${before[1] && goldOf(before[1])} -> ${playing[1]?.gold})`,
     (playing[1]?.gold ?? 0) > goldOf(before[1] as Uint8Array),
   );
+  if (values.leave) {
+    // The Guest leaves alone: home and stored while the Host plays on, then the Host ends its Visit.
+    await guest.locator("button", { hasText: "Leave the Visit" }).dispatchEvent("click");
+    const left = Date.now();
+    let hostFrame = (await probe(host))?.frame ?? 0;
+    for (let i = 0; inVisit(guest); i++) {
+      await sleep(2000);
+      const h = await probe(host);
+      if (h?.status === "ended" || h?.lost)
+        throw new Error(`the Host's Visit ended: ${h?.reason ?? h?.lost}`);
+      if ((h?.frame ?? 0) <= hostFrame) throw new Error(`the Host's game stopped at frame ${h?.frame}`);
+      hostFrame = h?.frame ?? 0;
+      if (i % 5 === 0)
+        console.log(`leaving: the Host at f${hostFrame}, the Guest ${(await probe(guest))?.loading ?? ""}`);
+      if (Date.now() - left > 240_000) throw new Error("the Guest never got home");
+    }
+    console.log(`the Guest home ${((Date.now() - left) / 1000).toFixed(0)} s after Leave; the Host plays on`);
+    await sleep(10_000);
+    const h = await probe(host);
+    check("the Host plays on after the Guest left", h?.status === "playing" && (h?.frame ?? 0) > hostFrame);
+  }
   // (the HUD hides it while one of the game's windows is under it; each player goes home once free)
   await host.locator("button", { hasText: "End the party's Visit" }).dispatchEvent("click");
   const ended = Date.now();
-  await home(pages);
+  await home(values.leave ? [host] : pages);
   console.log(`home ${((Date.now() - ended) / 1000).toFixed(0)} s after End Visit`);
   const after = await Promise.all(pages.map(keptSave));
   for (const [i, p] of pages.entries()) {
