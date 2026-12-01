@@ -68,3 +68,12 @@ main 0202fa38 queue_file
 main 02032544 alloc
 main 02032584 alloc_reversed
 main 02032618 alloc_free
+# The game's network: its frame, func_0202b2f0(net), where the Host gives
+# every console linked over the radio but holding no player slot a free one
+# (a Guest joining); the AIDs linked over the radio, func_0202bc8c(net); and
+# freeing a player's slot, func_0202c21c(net, player). visit_net.c keeps a
+# Guest the game let go (going home) out of that join step until its link
+# drops, or a second Guest leaving soon after counts it back into the party.
+main 0202b2f0 net_frame
+main 0202bc8c net_linked
+main 0202c21c net_leave

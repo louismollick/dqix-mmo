@@ -203,8 +203,57 @@ What that let go:
   get together). Every run above passed without it, with the same arrival
   frames.
 
-Still open: with 4 players, once Guest 1 has gone home alone, the Host's game
-can miss one of the other two going home when they leave close together (3 or
-20 frames apart: missed; 600: fine). Its party then stays at 2 and it never
-saves. None of the three above changes that. The app can't get there yet:
-only End Visit sends Guests home, all of them together.
+Still open then: with 4 players, once Guest 1 has gone home alone, the Host's
+game could miss one of the other two going home when they left close together
+(3 or 20 frames apart: missed; 600: fine). Its party then stayed at 2 and it
+never saved. See the next section.
+
+## Two Guests leaving close together: the game's own bug
+
+Not the radio this time. The Host's game keeps, per association id (AID), the
+player slot it holds (`net` = 0x020FEFEC, slots at +0x1038). Once a frame
+(func_0202b2f0) the Host gives every AID that is linked over the radio but
+holds no slot the first free slot: that is how a Guest joins. Its party is
+counted again (func_ov017_02191234: one member per slot whose AID is
+present) only when a player comes or goes.
+
+A Guest going home says goodbye in its game data; the Host frees its slot
+(func_0202c21c) and counts its party. The Guest's own game drops the radio
+link (WM_EndMP, WM_Disconnect) about 70 frames later, after its exit. In
+between, the join step gives it a slot again. Traced in the repro (Host's
+slot table, then its party count):
+
+- f11041: Guest 2 (AID 3) leaves, party 3 -> 2.
+- f11042: AID 3 is still linked, so it takes slot 1 (Guest 1's, free).
+- f11043: Guest 3 (AID 2) leaves, party counted with AID 3 back in it: 2.
+- f11110, f11122: the two links drop and their slots are freed for good,
+  with no recount. The party stays at 2.
+
+With one Guest leaving, or two whose goodbyes land on the same frame (the
+3 and 4 player End Visit runs: both slots freed at f7019, the re-joins at
+f7020 and f7022 counted by nothing), it does no harm. So it was never about
+Guest 1 leaving first, only about two goodbyes on different frames less than
+about 70 frames apart (Yes to Pavo 25 and 51 frames apart failed, 102 passed).
+
+A DS does the same. The Host's radio bitmap (0x021015AA) changes only on
+connect and disconnect, the Host never asks for a disconnect, and each Guest's
+deauthentication goes out the frame its game asks for it (Guest 2's) or 12
+frames later (Guest 3's). So the fix is to the game, through `wrap.txt`
+(`runtime/visit_net.c`): the join step skips an AID the game freed while its
+link was up, until that link drops. The slot freed at a goodbye stays free.
+
+Native runs, without the fix -> with it:
+
+- **4 players, Guest 1 home first**, the other two together and 1, 10, 20,
+  40, 100 and 600 frames apart: before, together, 20 and 40 failed, 100 and
+  600 passed (1 and 10 not run); with it, 7 of 7.
+- **Guests ending 20 frames apart, nobody gone before**: 3 players (Yes 26
+  frames apart), failed -> passes; 4 players, Guest 1 first and Guests 2 and
+  3 together (Yes 25 frames apart), failed -> passes. 1 frame apart, they
+  reach Pavo on the same frame and pass either way.
+- **A Guest that can't bridge at first** (`DQIX_AIR_DEAF=1,3460,3700`, 2
+  players): it tries again, arrives, and both save.
+- **End Visit as the app does it**, 3 and 4 players; **one Guest goes home,
+  the others end later** (4 players: Guest 3 first or Guest 2 first; 3
+  players: Guest 2 first); **`battle,end`**, 4 players: all pass with it.
+- **2 players `battle,end --twice`**: 158 fingerprints the same, 0 different.
