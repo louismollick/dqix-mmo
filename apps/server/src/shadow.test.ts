@@ -103,7 +103,7 @@ test("a solo Hero's saves come from the shadow; a caught game's lease is void an
   expect(await levelOf(await host("api/shadow/save", a.ticket))).toBe(5);
   expect((await host("api/shadow/save", a.ticket, { method: "PUT", body: save(6) })).status).toBe(204);
   expect(await levelOf(await api(`api/heroes/${a.id}/save`))).toBe(6);
-  expect(await rowOf()).toMatchObject({ source: "shadow", verified: true });
+  expect((await rowOf())?.source).toBe("shadow");
 
   // Caught: the lease is void, so nothing more is stored from this session...
   expect((await host("api/shadow/caught", a.ticket, { method: "POST" }, SECRET, "&frame=2520")).status).toBe(

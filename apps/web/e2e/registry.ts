@@ -287,11 +287,16 @@ try {
 
   // 3. M's forged map, in the lobby where A is (B is in the lounge: another Map, another room).
   const anonM = `mallory-${crypto.randomUUID()}`;
-  const made = await fetch(new URL(`api/heroes?anon=${anonM}`, API), {
-    method: "POST",
+  // M's Hero with B's save, stored by its page as a played game's would be (this server has no shadow).
+  const asM = (path: string, init?: RequestInit) => fetch(new URL(`${path}?anon=${anonM}`, API), init);
+  const heroM = ((await (await asM("api/heroes", { method: "POST" })).json()) as { id: string }).id;
+  const leaseM = (await asM(`api/heroes/${heroM}/open`, { method: "POST" })).headers.get("X-Lease") ?? "";
+  const storedM = await asM(`api/heroes/${heroM}/save`, {
+    method: "PUT",
     body: readFileSync(saveB),
+    headers: { "X-Lease": leaseM },
   });
-  const heroM = ((await made.json()) as { id: string }).id;
+  check(storedM.status === 204, `M's save stored (${storedM.status})`);
   const m = new WebSocket(roomSocket(LOBBY, anonM));
   let aForM: string | null = null;
   m.onmessage = (e) => {

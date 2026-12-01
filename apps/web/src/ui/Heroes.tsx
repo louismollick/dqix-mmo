@@ -41,11 +41,12 @@ export function Heroes({
   /** The Hero the cursor is on (the first until one is picked). */
   const [selected, setSelected] = useState<string | null>(null);
 
-  const act = async (f: () => Promise<unknown>) => {
+  /** Runs `f` (if any), then reloads the list; errors show under it. */
+  const act = async (f?: () => Promise<unknown>) => {
     setBusy(true);
     setError(null);
     try {
-      await f();
+      await f?.();
       setHeroes(await listHeroes(token));
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
@@ -54,9 +55,8 @@ export function Heroes({
     }
   };
 
-  // The list, once
   useEffect(() => {
-    void act(async () => {});
+    void act();
   }, []);
 
   const download = (h: HeroRow) =>
