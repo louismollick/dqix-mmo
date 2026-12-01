@@ -208,6 +208,7 @@ export function VisitView(props: {
           staged = save;
         },
         onBots: (bots) => {
+          if (runner?.stats.endedAt != null) return; // (over here: its own screen)
           const ending = runner?.stats.endingAt != null;
           const phase = bots[start.you]?.phase;
           if (!ending && runner?.stats.leavingAt != null) {
@@ -222,6 +223,7 @@ export function VisitView(props: {
           setScreen(ending ? endingText(names, bots, start.you) : startingText(names, bots, start.you));
         },
         onLeaving: (consoles) => {
+          if (runner?.stats.endedAt != null) return;
           const others = consoles.filter((k) => k !== start.you).map((k) => names[k] ?? `Player ${k + 1}`);
           // (the Host goes back last, once every Guest is)
           const mine = consoles.includes(start.you) && (start.you !== 0 || !others.length);
@@ -232,7 +234,7 @@ export function VisitView(props: {
           );
         },
         onRestart: (code) => {
-          next = code;
+          if (runner?.stats.leavingAt == null) next = code; // (one who left alone goes home)
         },
         onEnded: async () => {
           // Left alone: this PC's game runs on until the save is stored and the room knows (bye), as
@@ -244,8 +246,6 @@ export function VisitView(props: {
             room.close();
             return setLost({ why: "your game didn't get home to save in time", others: props.shadowed });
           }
-          // (one who left alone goes home, even if the others go on to a restarted Visit)
-          if (alone) next = null;
           setScreen(next ? "Restarting the Visit to let one more in" : "Visit over");
           try {
             if (props.shadowed) await room.serverSaved(SERVER_SAVED_LIMIT_MS);
