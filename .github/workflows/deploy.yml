@@ -38,7 +38,7 @@ jobs:
         run: |
           last=$(gh run list -w deploy.yml -b main -s success -L 1 --json headSha -q '.[0].headSha' || true)
           if [ -n "$last" ] && git cat-file -e "$last^{commit}" 2>/dev/null &&
-            git diff --quiet "$last" HEAD -- apps/shadow engine packages/protocol bun.lock package.json apps/*/package.json .github/workflows/shadow-image.yml
+            git diff --quiet "$last" HEAD -- apps/shadow engine packages/protocol bun.lock package.json 'apps/*/package.json' .github/workflows/shadow-image.yml
           then echo shadow=false; else echo shadow=true; fi >> "$GITHUB_OUTPUT"
   image:
     needs: changes
