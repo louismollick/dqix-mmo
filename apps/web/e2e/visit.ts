@@ -426,7 +426,9 @@ try {
  */
 async function leaveOne(players: { name: string; page: Page }[]) {
   const at = opt.leaver ? Number(opt.leaver) : players.length - 1;
-  const leaver = at > 0 ? players[at] : undefined;
+  if (!(at >= 1 && at < players.length))
+    throw new Error(`--leaver ${opt.leaver}: a Guest, 1 to ${players.length - 1}`);
+  const leaver = players[at];
   const others = players.filter((_, k) => k !== at);
   if (!leaver || !others.length) return;
   const t = Date.now();

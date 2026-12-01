@@ -240,6 +240,7 @@ export function VisitView(props: {
           // Left alone: this PC's game runs on until the save is stored and the room knows (bye), as
           // the others' games wait for its buttons until then. Else the Visit is over here.
           const alone = runner?.stats.leavingAt != null;
+          if (alone) next = null; // (left alone: home, even if a restart came before Leave)
           if (!alone) runner?.stop();
           if (!runner?.home || (!props.shadowed && !staged)) {
             runner?.stop();
