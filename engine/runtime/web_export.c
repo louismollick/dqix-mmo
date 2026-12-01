@@ -35,8 +35,9 @@ EMSCRIPTEN_KEEPALIVE double dqix_player_id(void) { return (double)canvass_player
  * the next call; and the Ghost table the page fills each frame. */
 EMSCRIPTEN_KEEPALIVE GhostHero* dqix_hero(void) { static GhostHero h; return ghost_read_hero(&h) ? &h : 0; }
 EMSCRIPTEN_KEEPALIVE Ghost* dqix_ghosts(void) { return g_ghosts; }
-/* A Visit: this player ends it (visit_bot.h). */
-EMSCRIPTEN_KEEPALIVE void dqix_visit_leave(void) { g_visit_leave = 1; }
+/* A Visit: this player ends it, or (alone) leaves it while the others play on
+ * (visit_bot.h); the party's end wins over leaving alone. */
+EMSCRIPTEN_KEEPALIVE void dqix_visit_leave(int alone) { if (!alone || !g_visit_leave) g_visit_leave = alone ? 2 : 1; }
 /* Auto-save (autosave.h): a quick save as soon as the player is free to walk; how many were
  * written, and how many asked for couldn't be made. */
 EMSCRIPTEN_KEEPALIVE void dqix_quick_save(void) { autosave_request(); }

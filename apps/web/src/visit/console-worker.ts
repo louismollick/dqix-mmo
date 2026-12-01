@@ -23,7 +23,7 @@ import { writeHudMirror } from "./hud-mirror";
 
 type VisitModule = DqixModule & {
   _dqix_air_layout(out: number): void;
-  _dqix_visit_leave(): void;
+  _dqix_visit_leave(alone: number): void;
   _dqix_visit_go_home(): void;
 };
 type Create = (opts: Record<string, unknown>) => Promise<VisitModule>;
@@ -60,7 +60,7 @@ worker.onmessage = async ({ data: d }: MessageEvent<ConsoleStart>) => {
   let due = 0;
   let lastSave: Uint8Array | null = d.save;
   let mod: VisitModule | null = null;
-  let leaving = false;
+  let leaving = 0; // CONTROL.leave as last passed on
   let goingHome = false;
 
   /** Sends the save to the page if the game wrote a new one. */
@@ -118,9 +118,9 @@ worker.onmessage = async ({ data: d }: MessageEvent<ConsoleStart>) => {
       m._dqix_visit_go_home();
     }
     const leave = control ? Atomics.load(control, CONTROL.leave) : 0;
-    if (!leaving && leave) {
-      leaving = true;
-      m._dqix_visit_leave();
+    if (leave !== leaving && (leave === 1 || !leaving)) {
+      leaving = leave;
+      m._dqix_visit_leave(leave === 2 ? 1 : 0);
     }
     post({ t: "frame", frame });
     if (frameMs && control && Atomics.load(control, CONTROL.paced)) {

@@ -30,8 +30,9 @@
  *     ready); this player's buttons stop once theirs is ready, and once all
  *     are, the Host's PC ends it (end()).
  *   - Leaving alone (askLeave(), a Guest): this player's console goes back to
- *     the Quester's Rest 1F the same way, then only it gets the end's input
- *     bit, so its bot takes it home through Pavo and saves; then onEnded.
+ *     the Quester's Rest 1F the same way, then it alone gets an end word of
+ *     its own (LEAVE_ALONE), so its bot takes it home through Pavo and
+ *     saves; then onEnded.
  *     The others play on: when its PC closes, the room says so ("gone",
  *     `left`) and every PC fills its console's buttons (fillGone), as for a
  *     PC gone, but without ending the Visit or sending its save.
@@ -51,7 +52,17 @@ import type { HudSource } from "../game/hud";
 import { trackKeys } from "../game/input";
 import type { Screens } from "../ui/screens";
 import { AIR_BYTES, Air, airLayout } from "./air";
-import { allDone, allHome, BotPhase, type BotStatus, botStart, GONE, GONE_STAY, LEAVE_BIT } from "./bot";
+import {
+  allDone,
+  allHome,
+  BotPhase,
+  type BotStatus,
+  botStart,
+  GONE,
+  GONE_STAY,
+  LEAVE_ALONE,
+  LEAVE_BIT,
+} from "./bot";
 import { CONTROL, type ConsoleOut, type ConsoleStart, RAM_BYTES, SCREEN_BYTES } from "./console";
 import { HUD_MIRROR_BYTES, readHudMirror } from "./hud-mirror";
 import { fromBase64, type VisitRoomClient, type VisitStart } from "./room";
@@ -60,6 +71,8 @@ import { fromBase64, type VisitRoomClient, type VisitStart } from "./room";
 export const DS_FPS = 59.8261;
 const FINGERPRINT_EVERY = 120; // frames, session.c's HASH_EVERY
 const BATCH = 600; // frames of buttons per message at most (VISIT_LIMITS.inputBatch)
+/** A console back for the end: in the Quester's Rest 1F ready, or (left alone, or ending) going home, or home. */
+const BACK: readonly BotPhase[] = [BotPhase.ready, BotPhase.leaving, BotPhase.home];
 // At most one message of buttons per this many ms (the room allows 150 a second).
 // At 60 fps that is every frame; uncapped, several frames go together.
 const SEND_EVERY_MS = 8;
@@ -171,6 +184,10 @@ export class VisitRunner {
   private readonly gone = new Map<number, number>();
   /** Gone consoles whose players left the Visit home and saved: nothing to send or end for them. */
   private readonly left = new Set<number>();
+  /** Consoles whose players chose to leave alone (LEAVE_ALONE in their buttons, the same on every PC). */
+  private readonly alone = new Set<number>();
+  /** Each Guest's first frame back in the Quester's Rest, going home or home (hostBackAt). */
+  private readonly backAt = new Map<number, number>();
   /** The latest save of each other console here (kept()): a gone player's is sent once its console is home. */
   private readonly homeSaves = new Map<number, Uint8Array<ArrayBuffer>>();
   private readonly sentSaves = new Set<number>();
@@ -324,6 +341,7 @@ export class VisitRunner {
       case "bot": {
         const { phase, party, tries, frame } = m;
         this.stats.bots = this.stats.bots.map((b, i) => (i === k ? { phase, party, tries, frame } : b));
+        if (k > 0 && BACK.includes(phase) && !this.backAt.has(k)) this.backAt.set(k, frame);
         this.o.onBots(this.stats.bots);
         if (phase === BotPhase.home) this.sendGoneSaves(); // (its home save came just before, console-worker.ts)
         if (allDone(this.stats.bots)) this.ready();
@@ -382,7 +400,7 @@ export class VisitRunner {
     if (this.stats.leavingAt === null || this.stats.endedAt !== null) return;
     const phase = this.stats.bots[this.o.start.you]?.phase;
     if (phase === BotPhase.ready && !Atomics.load(this.control, CONTROL.leave)) {
-      Atomics.store(this.control, CONTROL.leave, 1);
+      Atomics.store(this.control, CONTROL.leave, 2);
       setTimeout(() => this.ended(), ENDING_LIMIT_MS);
     }
     if (phase === BotPhase.home) this.ended();
@@ -409,11 +427,11 @@ export class VisitRunner {
     this.gone.set(k, f);
     if (left) this.left.add(k);
     this.fillGone();
+    this.checkLeaving(); // (an end waiting for everyone: this one may have been the last one away)
     if (left) return;
     this.sendGoneSaves();
     // A player leaving alone, gone before they were saved: their bot takes them home, and the others play on.
-    const phase = this.stats.bots[k]?.phase;
-    if (phase === BotPhase.leaving || phase === BotPhase.home) return;
+    if (this.alone.has(k)) return;
     // Its save is made at home: the Visit ends now, as any ending (its player can reload once it's stored).
     this.askEnd();
   }
@@ -437,22 +455,18 @@ export class VisitRunner {
 
   /**
    * The frame from which a gone Host's console gets GONE (goes back): once
-   * every Guest's bot is ready (their frames, the same on every PC) plus
-   * HOST_AFTER, so every PC knows it before writing that frame; until then
-   * GONE_STAY. Infinity while a Guest is still away.
+   * every Guest's bot is back (the frame each first was, kept: the same on
+   * every PC, whatever news came since) plus HOST_AFTER, so every PC knows it
+   * before writing that frame; until then GONE_STAY. Infinity while a Guest
+   * is still away.
    */
   private hostBackAt(): number {
-    const guests = this.stats.bots.slice(1);
-    if (
-      !guests.every(
-        (b) => b.phase === BotPhase.ready || b.phase === BotPhase.leaving || b.phase === BotPhase.home,
-      )
-    )
-      return Number.POSITIVE_INFINITY;
-    return Math.max(0, ...guests.map((b) => b.frame)) + VisitRunner.HOST_AFTER;
+    const n = this.o.start.players.length;
+    if (this.backAt.size < n - 1) return Number.POSITIVE_INFINITY;
+    return Math.max(0, ...this.backAt.values()) + VisitRunner.HOST_AFTER;
   }
 
-  /** The lowest console whose PC is still here: it ends the Visit (another's end bit is it leaving alone). */
+  /** The lowest console whose PC is still here: it ends the Visit. */
   private lowestHere(): number {
     return this.o.start.players.findIndex((_, k) => !this.gone.has(k));
   }
@@ -506,8 +520,7 @@ export class VisitRunner {
   private checkLeaving() {
     if (!this.asked || this.stats.endingAt !== null) return;
     const bots = this.stats.bots;
-    const back = [BotPhase.ready, BotPhase.leaving, BotPhase.home] as BotPhase[];
-    const away = bots.flatMap((b, k) => (back.includes(b.phase) ? [] : [k]));
+    const away = bots.flatMap((b, k) => (BACK.includes(b.phase) ? [] : [k]));
     const you = this.o.start.you;
     if (you !== 0 || away.every((k) => k === 0)) Atomics.store(this.control, CONTROL.goHome, 1);
     if (!away.length) {
@@ -546,7 +559,8 @@ export class VisitRunner {
 
   /** Buttons from another PC, for its console k. */
   private received(k: number, first: number, v: number[]) {
-    if (k === this.lowestHere() && v.includes(LEAVE_BIT)) this.end(); // someone ended the Visit
+    if (v.includes(LEAVE_BIT)) this.end(); // someone ended the Visit
+    if (v.includes(LEAVE_ALONE)) this.alone.add(k); // (its own word: never filled in for a gone console)
     const q = this.pending.get(k) ?? [];
     q.push({ first, v });
     this.pending.set(k, q);

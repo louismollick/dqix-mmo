@@ -467,8 +467,16 @@ async function leaveOne(players: { name: string; page: Page }[]) {
     if (homeAt && Date.now() - homeAt > 10_000) break;
     if (s > 180) throw new Error(`${leaver.name} never got home`);
   }
+  // its Hero's save is the one it made at home; the others still agree on every console, the gone one's too
+  const before = new Uint8Array(readFileSync(saves.at(players.length - 1) as string));
+  const kept = await keptSave(leaver.page);
+  if (kept.length === before.length && kept.every((x, i) => x === before[i]))
+    throw new Error(`${leaver.name} is home, but its save is the old one`);
+  const probes = (await Promise.all(others.map((p) => probe(p.page)))).filter((p): p is Probe => p !== null);
+  const shared = agree(probes);
   console.log(
-    `OK: ${leaver.name} left, home and saved after ${((homeAt ?? t) - t) / 1000} s; the others played on`,
+    `OK: ${leaver.name} left, home and saved after ${((homeAt ?? t) - t) / 1000} s; ` +
+      `the others played on (${shared} fingerprints agree)`,
   );
 }
 

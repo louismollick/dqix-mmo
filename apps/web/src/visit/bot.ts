@@ -48,6 +48,8 @@ export const allHome = (bots: readonly BotStatus[]) => bots.every((b) => b.phase
 
 /** The input that ends a Visit (VISIT_LEAVE_BIT in visit_bot.h). */
 export const LEAVE_BIT = VISIT_WORDS.leaveBit;
+/** The input of a Guest leaving the Visit alone (VISIT_LEAVE_ALONE): the same ending, for its console only. */
+export const LEAVE_ALONE = VISIT_WORDS.leaveAlone;
 
 /**
  * The input a gone player's console gets on every PC (VISIT_GONE in

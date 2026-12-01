@@ -235,22 +235,30 @@ export function VisitView(props: {
           next = code;
         },
         onEnded: async () => {
-          runner?.stop();
+          // Left alone: this PC's game runs on until the save is stored and the room knows (bye), as
+          // the others' games wait for its buttons until then. Else the Visit is over here.
+          const alone = runner?.stats.leavingAt != null;
+          if (!alone) runner?.stop();
           if (!runner?.home || (!props.shadowed && !staged)) {
+            runner?.stop();
             room.close();
             return setLost({ why: "your game didn't get home to save in time", others: props.shadowed });
           }
+          // (one who left alone goes home, even if the others go on to a restarted Visit)
+          if (alone) next = null;
           setScreen(next ? "Restarting the Visit to let one more in" : "Visit over");
           try {
             if (props.shadowed) await room.serverSaved(SERVER_SAVED_LIMIT_MS);
             else if (staged) await props.saver.flush(staged); // replaces the old save whole, or not at all
           } catch (e) {
+            runner.stop();
             room.close(); // (not bye: the others may still store it)
             return setLost({
               why: `your save couldn't be written (${e instanceof Error ? e.message : String(e)})`,
             });
           }
           room.bye();
+          runner.stop();
           if (!next) return home();
           // Everyone who was on this one goes on to the next; the Host meets them on its spot.
           const host = start.you === 0;

@@ -1601,7 +1601,7 @@ uint32_t session_frame_input(uint64_t frame, uint32_t local) {
     /* shadow:N: every console's words come from stdin only (relay_thread, one writer per ring):
      * each PC's carry its bot's nothing-pressed too, and a gone console's gaps read as that */
     if (g_relayed) { if (g_me == 0) air_forget_name(); }
-    else if (!g_hidden || (botting && !visit_bot_gone())) air_input_put(g_me, frame + (uint64_t)g_delay, botting ? 0 : g_visit_leave ? VISIT_LEAVE_BIT : g_visit_go_home ? VISIT_GO_HOME_BIT | local : local);
+    else if (!g_hidden || (botting && !visit_bot_gone())) air_input_put(g_me, frame + (uint64_t)g_delay, botting ? 0 : g_visit_leave ? (g_visit_leave == 2 ? VISIT_LEAVE_ALONE : VISIT_LEAVE_BIT) : g_visit_go_home ? VISIT_GO_HOME_BIT | local : local);
     if (g_local) { uint32_t input_script_for(int, uint64_t); for (int k = 1; k < g_n; k++) air_input_put(k, frame + (uint64_t)g_delay, input_script_for(k, frame)); }
     uint32_t v = air_input_get(g_me, frame);
     static int il = -1; if (il < 0) il = getenv("DQIX_INLOG") != NULL;     /* tests: every word each console takes (scripts/visit-test.ts --shadow replays them) */
@@ -1616,7 +1616,7 @@ uint32_t session_frame_input(uint64_t frame, uint32_t local) {
         rt_exit(0);
     }
     visit_bot_input(v);   /* (while it plays the ring holds 0s, or a gone player's markers it must see) */
-    return botting ? bot : v == VISIT_LEAVE_BIT || v == VISIT_GONE || v == VISIT_GONE_STAY ? 0 : v & ~VISIT_GO_HOME_BIT;
+    return botting ? bot : v == VISIT_LEAVE_BIT || v == VISIT_LEAVE_ALONE || v == VISIT_GONE || v == VISIT_GONE_STAY ? 0 : v & ~VISIT_GO_HOME_BIT;
 }
 
 /* ---------------------------------------------------------------- for the window */

@@ -100,7 +100,13 @@ const Buttons = z.number().int().min(0).max(0xfffffffe);
  * GONE (its bot takes it home), GONE_STAY (a gone Host's, until every Guest
  * is back), or the end's LEAVE word.
  */
-export const VISIT_WORDS = { leaveBit: 1 << 30, gone: 0xbfffe000, goneStay: 0x3fffe000 } as const;
+export const VISIT_WORDS = {
+  leaveBit: 1 << 30,
+  /** A Guest leaving alone (VISIT_LEAVE_ALONE): a player's own word, never a filled one. */
+  leaveAlone: (1 << 30) | 1,
+  gone: 0xbfffe000,
+  goneStay: 0x3fffe000,
+} as const;
 /** Only those: never a player's buttons, which the PCs still here have no say in. */
 const GoneWord = z
   .number()
