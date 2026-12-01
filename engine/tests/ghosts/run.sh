@@ -21,8 +21,10 @@
 #   3. Field, with and without Ghosts, party of 1 and of 4: the Hero walks
 #      into a monster and fights. In the battle the object table and records
 #      are the same; the looks are kept through it (nothing built again).
-#   4. Door, party of 1 and of 4: the Hero walks out of the church while a
-#      look is being built: the new Map loads, and both looks are built there.
+#   4. Door, party of 1 and of 4, with and without Ghosts: the Hero walks out
+#      of the church while a look is being built: the new Map loads, both
+#      looks are built there, and the object table and party records are as
+#      without Ghosts.
 set -e
 ROM=$(realpath "$1"); SAVE=$(realpath "$2")
 cd "$(dirname "$0")/../.."
@@ -72,7 +74,8 @@ for p in "" 4; do
     run field$p 6000 "$OUT/field$p.sav" "$FIGHT" DQIX_GHOSTS_TEST="$GHOSTS" DQIX_DUMP=dump,1 DQIX_DUMP_AT=2900,3500,5900 DQIX_RAMDUMP=ram,3500 &
     run field${p}0 6000 "$OUT/field$p.sav" "$FIGHT" DQIX_RAMDUMP=ram,3500 &
     echo "--- 4. Door, party of ${p:-1}"
-    run door$p 2600 "$OUT/church$p.sav" "$DOOR" DQIX_GHOSTS_TEST="$DOOR_GHOSTS" DQIX_DUMP=dump,1 DQIX_DUMP_AT=2590 &
+    run door$p 2600 "$OUT/church$p.sav" "$DOOR" DQIX_GHOSTS_TEST="$DOOR_GHOSTS" DQIX_DUMP=dump,1 DQIX_DUMP_AT=2590 DQIX_RAMDUMP=ram,2590 &
+    run door${p}0 2600 "$OUT/church$p.sav" "$DOOR" DQIX_RAMDUMP=ram,2590 &
     wait
 done
 
@@ -100,8 +103,10 @@ def same(a, b, battle=False):
 def door_ok(run):
     lines = log(run)
     gone = [int(re.search(r"\[f(\d+)\]", l).group(1)) for l in lines if "dropped: a new field" in l]
-    return bool(gone) and not any("FATAL" in l for l in open("%s/%s/err.log" % (o, run))) \
-        and all(any(f > gone[0] for f in built(lines, k)) for k in (L, N))
+    in_flight = bool(gone) and any(a < gone[0] <= b for a, b in builds(lines))   # a look still building when the Map changed
+    return in_flight and not any("FATAL" in l for l in open("%s/%s/err.log" % (o, run))) \
+        and all(any(f > gone[0] for f in built(lines, k)) for k in (L, N)) \
+        and same(ram(run, 2590), ram(run + "0", 2590))
 def autosaves(run): return [int(m.group(1)) for l in open("%s/%s/err.log" % (o, run)) for m in [re.match(r"autosave f(\d+): quick save", l)] if m]
 checks = []
 for p in ("", "4"):
@@ -122,7 +127,7 @@ for p in ("", "4"):
         (n + "church: the game saved", saved != open(o + "/church%s.sav" % p, "rb").read()),
         (n + "church: the same save as without Ghosts", saved == open(o + "/church%s0/game.sav" % p, "rb").read()),
         (n + "field: in battle, object table and party records as without Ghosts", same(ram("field" + p, 3500), ram("field%s0" % p, 3500), battle=True)),
-        (n + "door: a look being built as the Map changed, both built on the new one", door_ok("door" + p)),
+        (n + "door: a look being built as the Map changed, both built on the new one, the party as without Ghosts", door_ok("door" + p)),
         (n + "field: both looks built once, kept through the battle", len(built(field, L)) == 1 and len(built(field, N)) == 1
             and not any("dropped" in l and X not in l for l in field)),
     ]
