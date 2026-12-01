@@ -9,12 +9,10 @@
   "name": "dqix-mmo",
   "main": "src/index.ts",
   "compatibility_date": "2026-11-01",
-  // This deployment's address, and its shadow (apps/shadow, run from
-  // github.com/louismollick/louismollick-server). Your own server: put yours,
-  // or drop routes and vars and set workers_dev to true for <name>.<you>.workers.dev.
+  // This deployment's address. Your own server: put yours, or drop routes and
+  // set workers_dev to true for <name>.<you>.workers.dev.
   "routes": [{ "pattern": "dqix-mmo.louismollick.com", "custom_domain": true }],
   "workers_dev": false,
-  "vars": { "SHADOW_URL": "wss://dqix-shadow.louismollick.com" },
   "assets": {
     "directory": "../web/dist",
     "not_found_handling": "single-page-application",

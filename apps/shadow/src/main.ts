@@ -24,7 +24,7 @@
  */
 
 import { timingSafeEqual } from "node:crypto";
-import { readFileSync } from "node:fs";
+import { readFileSync, rmSync } from "node:fs";
 import { cpus } from "node:os";
 import { join, resolve } from "node:path";
 import { SUPPORTED_ROM } from "@dqix-mmo/protocol/rom";
@@ -71,6 +71,8 @@ const cfg: SessionConfig = {
   work: join(data, "sessions"),
   version,
 };
+// Sessions left by a host that was stopped mid-game (they're scratch: their saves are on the server).
+rmSync(cfg.work, { recursive: true, force: true });
 const max = Number(process.env.MAX_SESSIONS ?? 15 * cpus().length);
 /** Sessions one account may have at once (its Heroes: protocol MAX_HEROES). */
 const PER_ACCOUNT = 4;

@@ -10,8 +10,8 @@ import { unstable_startWorker } from "wrangler";
 import { heroWithSave } from "./test-heroes";
 
 // The real Worker and Durable Objects locally, with nothing kept from earlier runs (the registry
-// is one for everyone). No Clerk key: anonymous accounts. Only the shadow's secret, no address
-// (wrangler.jsonc's is blanked): the test stands in for the shadow host to store verified saves.
+// is one for everyone). No Clerk key: anonymous accounts. Only the shadow's secret: the test
+// stands in for the shadow host to store verified saves.
 const SECRET = "test-secret";
 let worker: Awaited<ReturnType<typeof unstable_startWorker>>;
 let base: string;
@@ -19,10 +19,7 @@ beforeAll(async () => {
   mkdirSync("../web/dist", { recursive: true });
   worker = await unstable_startWorker({
     config: "wrangler.jsonc",
-    bindings: {
-      SHADOW_SECRET: { type: "plain_text", value: SECRET },
-      SHADOW_URL: { type: "plain_text", value: "" },
-    },
+    bindings: { SHADOW_SECRET: { type: "plain_text", value: SECRET } },
     dev: { server: { port: 0 }, inspector: false, persist: false },
   });
   base = (await worker.url).toString();

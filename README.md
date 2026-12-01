@@ -279,10 +279,9 @@ every console's radio. See `docs/spikes/visit-ending.md`.
 ## Hosting your own server
 
 Everything is in `apps/server/wrangler.jsonc`. It deploys to
-`dqix-mmo.louismollick.com`, with the shadow at `dqix-shadow.louismollick.com`
-(`routes`, `vars`): for your own, put your domain there, or remove both and set
-`workers_dev` to `true` for `dqix-mmo.<your-subdomain>.workers.dev`. With a
-Cloudflare account:
+`dqix-mmo.louismollick.com` (`routes`): for your own, put your domain there, or
+remove it and set `workers_dev` to `true` for
+`dqix-mmo.<your-subdomain>.workers.dev`. With a Cloudflare account:
 
 ```sh
 scripts/setup-toolchain.sh           # once
@@ -320,7 +319,7 @@ Pages connect to it directly, so put it behind HTTPS (your reverse proxy, or
 a Cloudflare Tunnel) and give the server its address and the same secret:
 
 ```sh
-# apps/server/wrangler.jsonc "vars": { "SHADOW_URL": "wss://shadow.your-site.example" }
+bunx wrangler secret put SHADOW_URL      # wss://shadow.your-site.example (a secret: local dev never sees it)
 bunx wrangler secret put SHADOW_SECRET
 ```
 
