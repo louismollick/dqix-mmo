@@ -3,6 +3,7 @@ import type { HeroCollection, HeroRow } from "@dqix-mmo/protocol/heroes";
 import { SAVE_SIZE, SLOT, seal } from "@dqix-mmo/protocol/save";
 import { afterAll, beforeAll, expect, test } from "vitest";
 import { unstable_startWorker } from "wrangler";
+import { heroWithSave } from "./test-heroes";
 
 // Runs the real Worker and Durable Objects locally (no Clerk key: anonymous accounts).
 let worker: Awaited<ReturnType<typeof unstable_startWorker>>;
@@ -48,7 +49,7 @@ function save(): Uint8Array<ArrayBuffer> {
 
 test("a stored save's collection is on its Hero row, and anyone signed in can see its page", async () => {
   const mine = as("collector");
-  const hero = (await (await mine("api/heroes", { method: "POST", body: save() })).json()) as HeroRow;
+  const hero = await heroWithSave(mine, save());
   expect(hero.collection?.titles).toEqual(["saviour"]);
   expect(hero.collection?.maps.best[0]).toMatchObject({ name: "Granite Tunnel of Woe", level: 1 });
   const listed = (await (await mine("api/heroes")).json()) as HeroRow[];

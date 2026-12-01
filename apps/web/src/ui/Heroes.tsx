@@ -4,12 +4,8 @@ import { type HeroRow, MAX_HEROES } from "@dqix-mmo/protocol/heroes";
 import { useEffect, useState } from "react";
 import { vocationName } from "../game/vocations";
 import { createHero, deleteHero, downloadSave, listHeroes, type Token } from "../net/heroes";
-import { readFile } from "../storage";
 import { CollectionPage } from "./Collection";
 import { Command, Cursor, Menu, type MenuItem, NameTab, PAGE } from "./kit";
-
-/** Set once this browser's old dqix.sav was imported. */
-const IMPORTED = "dqix.imported";
 
 /** "3 min ago", "2 h ago", "5 d ago". */
 function ago(ms: number): string {
@@ -26,10 +22,8 @@ function ago(ms: number): string {
  * (its title, vocation, when it last saved) with its commands: play, load the
  * church save, its collection, download or delete. The game's
  * title resumes a Hero's quick save (the auto-save) when it has one, as the
- * original does; "Load church save" plays from the church's save instead. A save this
- * browser kept before Heroes lived on the server (dqix.sav in its storage)
- * is offered until it's imported once. The file stays: without accounts a
- * Hero lasts only as long as the tab.
+ * original does; "Load church save" plays from the church's save instead.
+ * Every Hero starts as a new game: saves come only from playing it here.
  */
 export function Heroes({
   token,
@@ -40,7 +34,6 @@ export function Heroes({
   onPlay: (id: string, church: boolean) => void;
 }) {
   const [heroes, setHeroes] = useState<HeroRow[] | null>(null);
-  const [old, setOld] = useState<Uint8Array<ArrayBuffer> | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   /** The Hero whose collection is open, or null for the list. */
@@ -61,11 +54,11 @@ export function Heroes({
     }
   };
 
+  // The list, once
   useEffect(() => {
-    void act(async () => setOld(localStorage.getItem(IMPORTED) ? null : await readFile("dqix.sav")));
+    void act(async () => {});
   }, []);
 
-  const importSave = (save: Uint8Array<ArrayBuffer>) => act(() => createHero(token, save));
   const download = (h: HeroRow) =>
     act(async () => {
       const save = await downloadSave(token, h.id);
@@ -107,40 +100,9 @@ export function Heroes({
             ))}
             {heroes && heroes.length > 0 && !full && <div className="my-1.5 border-t-2 border-white/15" />}
             {heroes && !full && (
-              <div className="flex flex-col">
-                <Command disabled={busy} onClick={() => act(() => createHero(token))}>
-                  New Hero
-                </Command>
-                <label className="group flex cursor-pointer items-center gap-1">
-                  <Cursor shown={false} className="group-hover:visible" />
-                  Import .sav
-                  <input
-                    type="file"
-                    accept=".sav"
-                    hidden
-                    disabled={busy}
-                    onChange={async (e) => {
-                      const f = e.target.files?.[0];
-                      e.target.value = "";
-                      if (f) await importSave(new Uint8Array(await f.arrayBuffer()));
-                    }}
-                  />
-                </label>
-                {old && (
-                  <Command
-                    disabled={busy}
-                    onClick={() =>
-                      act(async () => {
-                        await createHero(token, old);
-                        localStorage.setItem(IMPORTED, "1");
-                        setOld(null);
-                      })
-                    }
-                  >
-                    Import this browser's save
-                  </Command>
-                )}
-              </div>
+              <Command disabled={busy} onClick={() => act(() => createHero(token))}>
+                New Hero
+              </Command>
             )}
           </div>
           {sel && (

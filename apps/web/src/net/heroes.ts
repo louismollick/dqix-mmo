@@ -1,6 +1,6 @@
 /**
  * The account's Heroes on our server (protocol: packages/protocol/src/heroes.ts):
- * the list, a new or imported Hero, opening one to play here, and its saves.
+ * the list, a new Hero, opening one to play here, and its saves.
  */
 
 import { DQVC_WEEK_HEADER, dqvcWeek } from "@dqix-mmo/protocol/dqvc";
@@ -22,11 +22,9 @@ const bytes = async (r: Response) => (r.status === 204 ? null : new Uint8Array(a
 export const listHeroes = async (token: Token): Promise<HeroRow[]> =>
   (await call(token, HEROES_PATH)).json() as Promise<HeroRow[]>;
 
-/** A new Hero: a new game, or this save imported. */
-export const createHero = async (token: Token, save?: Uint8Array<ArrayBuffer>): Promise<HeroRow> =>
-  (
-    await call(token, HEROES_PATH, { method: "POST", ...(save && { body: save }) })
-  ).json() as Promise<HeroRow>;
+/** A new Hero: a new game. */
+export const createHero = async (token: Token): Promise<HeroRow> =>
+  (await call(token, HEROES_PATH, { method: "POST" })).json() as Promise<HeroRow>;
 
 export const deleteHero = (token: Token, id: string) => call(token, heroPath(id), { method: "DELETE" });
 

@@ -7,6 +7,7 @@ import { signTicket } from "@dqix-mmo/protocol/shadow";
 import { parseSocialServerMessage } from "@dqix-mmo/protocol/social";
 import { afterAll, beforeAll, expect, test } from "vitest";
 import { unstable_startWorker } from "wrangler";
+import { heroWithSave } from "./test-heroes";
 
 // The real Worker and Durable Objects locally, with nothing kept from earlier runs (the registry
 // is one for everyone). No Clerk key: anonymous accounts. Only the shadow's secret: the test
@@ -182,12 +183,8 @@ test("the first verified Hero to discover a map is credited; canvassed copies, n
   all = await registry("", (e) => !!find(e, "g200-0"));
   expect(find(all, "g200-0")).toMatchObject({ foundBy: "Cat", discoverer: null });
 
-  // An imported save (unverified) is listed, its clear counted, but credits and announces nothing.
-  const forger = as("forger");
-  await forger("api/heroes", {
-    method: "POST",
-    body: save("Eve", [{ kind: 2, q: 13, level: 99, state: 4, by: "Eve" }]),
-  });
+  // A page's own save (unverified, on a server without a shadow) is listed, its clear counted, but credits and announces nothing.
+  await heroWithSave(as("forger"), save("Eve", [{ kind: 2, q: 13, level: 99, state: 4, by: "Eve" }]));
   all = await registry("", (e) => !!find(e, "l13-99"));
   expect(find(all, "l13-99")).toMatchObject({
     name: "Rhapthorne's Map",
@@ -258,7 +255,7 @@ async function join(player: string, map: number) {
 
 test("a guest card's map reaches others only when it is one of the sender's cleared maps", async () => {
   const kept = save("Cid", [{ ...LV99, state: 4, by: "Cid" }]);
-  const hero = (await (await as("cid")("api/heroes", { method: "POST", body: kept })).json()) as HeroRow;
+  const hero = await heroWithSave(as("cid"), kept);
   const cid = await join("cid", 4321);
   await cid.next("welcome");
   const other = await join("dee", 4321);

@@ -34,7 +34,6 @@
  * stornway-field --party 1). SHADOW_SECRET (default e2e) lets this script
  * give each player a verified Hero with that save, as if the shadow wrote it.
  */
-import { readFileSync } from "node:fs";
 import { parseArgs } from "node:util";
 import type { HeroRow } from "@dqix-mmo/protocol/heroes";
 import { hasQuickSave, meetable, quickSpot, resumeSlot } from "@dqix-mmo/protocol/save";
@@ -49,38 +48,12 @@ const { positionals, values } = parseArgs({
 const [rom, hostSave, guestSave] = positionals;
 if (!rom || !hostSave || !guestSave)
   throw new Error("usage: bun e2e/visit-shadow.ts <rom.nds> <host.sav> <guest.sav> [--minutes N]");
-const SECRET = process.env.SHADOW_SECRET ?? "e2e";
 const SHOTS = "e2e/visit-shadow";
 
 /** The gold on hand: in a console's memory (GameState+0x3970), and in a save's slot. */
 const GOLD_RAM = 0xf6d48;
 const goldOf = (s: Uint8Array) =>
   new DataView(s.buffer, s.byteOffset).getUint32((resumeSlot(s) ?? 0) + 11448, true);
-
-/**
- * A verified Hero for this tab's player with this save: a new game (verified),
- * then the save stored with its shadow ticket, as if the server's copy wrote
- * it (the shadow host's secret). Returns its id.
- */
-async function verifiedHero(page: Page, save: string): Promise<string> {
-  const hero = await prepare(page, null);
-  await page.evaluate(
-    async ({ hero, bytes, secret }) => {
-      const anon = sessionStorage.getItem("dqix-anon");
-      const r = await fetch(`/api/heroes/${hero}/open?anon=${anon}`, { method: "POST" });
-      const ticket = r.headers.get("X-Shadow-Ticket");
-      if (!ticket) throw new Error("the server has no shadow");
-      const put = await fetch(`/api/shadow/save?ticket=${encodeURIComponent(ticket)}`, {
-        method: "PUT",
-        body: new Uint8Array(bytes),
-        headers: { "X-Shadow-Secret": secret },
-      });
-      if (!put.ok) throw new Error(`storing the save: ${put.status} ${await put.text()}`);
-    },
-    { hero, bytes: [...readFileSync(save)], secret: SECRET },
-  );
-  return hero;
-}
 
 /** The Hero's row on the server (verified, source). */
 const rowOf = (page: Page, hero: string) =>
@@ -198,7 +171,7 @@ try {
       });
     });
   }
-  const heroes: [string, string] = [await verifiedHero(host, hostSave), await verifiedHero(guest, guestSave)];
+  const heroes: [string, string] = [await prepare(host, hostSave), await prepare(guest, guestSave)];
 
   // 1. The Host into the field, solo: its auto-save's quick save is where the Visit meets.
   await host.goto(`${APP}?${new URLSearchParams({ hero: heroes[0], DQIX_INPUT: BOOT, ...DEV_PARAMS })}`);

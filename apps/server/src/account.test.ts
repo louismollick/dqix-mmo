@@ -3,6 +3,7 @@ import type { HeroRow } from "@dqix-mmo/protocol/heroes";
 import { SAVE_SIZE, SLOT, seal } from "@dqix-mmo/protocol/save";
 import { afterAll, beforeAll, expect, test } from "vitest";
 import { unstable_startWorker } from "wrangler";
+import { heroWithSave } from "./test-heroes";
 
 // Runs the real Worker and Durable Objects locally (no Clerk key: anonymous accounts).
 let worker: Awaited<ReturnType<typeof unstable_startWorker>>;
@@ -83,12 +84,11 @@ test("a Hero plays on one device at a time, and its save follows the account", a
   expect(new Uint8Array(await (await api(`api/heroes/${hero.id}/save`)).arrayBuffer())).toEqual(save(7));
 });
 
-test("an import must be a save the game can load", async () => {
+test("a Hero starts as a new game: a save sent with it is ignored", async () => {
   const api = as("account-import");
-  expect((await api("api/heroes", { method: "POST", body: new Uint8Array(SAVE_SIZE) })).status).toBe(400);
-  expect((await api("api/heroes", { method: "POST", body: new Uint8Array(100) })).status).toBe(400);
-  const ok = await api("api/heroes", { method: "POST", body: save(9) });
-  expect(((await ok.json()) as HeroRow).summary?.level).toBe(9);
+  const hero = (await (await api("api/heroes", { method: "POST", body: save(9) })).json()) as HeroRow;
+  expect(hero.summary).toBeNull();
+  expect((await api(`api/heroes/${hero.id}/save`)).status).toBe(204);
 });
 
 test("an account has at most 4 Heroes, and one deleted frees its place", async () => {
@@ -102,9 +102,7 @@ test("an account has at most 4 Heroes, and one deleted frees its place", async (
 });
 
 test("another account can't see or open a Hero", async () => {
-  const hero = (await (
-    await as("account-owner")("api/heroes", { method: "POST", body: save(3) })
-  ).json()) as HeroRow;
+  const hero = await heroWithSave(as("account-owner"), save(3));
   const other = as("account-other");
   expect((await other(`api/heroes/${hero.id}/open`, { method: "POST" })).status).toBe(404);
   expect(((await (await other("api/heroes")).json()) as HeroRow[]).length).toBe(0);

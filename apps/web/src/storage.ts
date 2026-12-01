@@ -1,10 +1,9 @@
 /**
  * Files kept in the browser's private storage (OPFS): the player's ROM and
  * the game built from it (builds/<key>/, see game/build.ts). Never uploaded;
- * ROM-derived files must not be. Saves live on the server (net/heroes.ts);
- * dqix.sav is where they were kept before, read once to import it.
+ * ROM-derived files must not be. Saves live on the server (net/heroes.ts).
  */
-export type StoredFile = "rom.nds" | "dqix.sav" | `builds/${string}/${string}`;
+export type StoredFile = "rom.nds" | `builds/${string}/${string}`;
 
 /** The directory a stored file lives in (made on the way when `create`), and its name there. */
 async function locate(path: StoredFile, create: boolean) {

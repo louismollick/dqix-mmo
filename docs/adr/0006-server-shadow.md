@@ -60,9 +60,10 @@ catches every change the inputs don't explain without any rule about the game.
 - Each stored save says where it came from (HeroRow.source) and which
   session wrote it; HeroRow.verified holds while every save the Hero ever had
   came from the shadow (a new game played only shadowed), Visits included.
-  An import or a page's own save ends it for good, and so does a save from a
-  Visit on which some Hero wasn't verified (source "visit"): the Visit's
-  world is the Host's save, and the Guests' loot comes from it.
+  Every Hero starts as a new game: a save can't be brought in. A page's
+  own save ends it for good, and so does a save from a Visit on which some
+  Hero wasn't verified (source "visit"): the Visit's world is the Host's
+  save, and the Guests' loot comes from it.
 - A Visit's shadow runs every console besides the first from its own copy
   of the game's library (dqixcore.so, as the native harness): the shadow's
   build compiles everything position-independent on Linux, and each Visit
@@ -80,8 +81,7 @@ catches every change the inputs don't explain without any rule about the game.
   takes them as the page did. The Map room keeps a card's treasure map only
   when the sender's stored save holds it, cleared (the treasure-map
   registry, apps/server/src/registry.ts), so a map made up in a page doesn't
-  reach anyone else; one made up in an imported save still can. A page can
-  also hand its own game a made-up card (the journal carries it, and the
+  reach anyone else. A page can also hand its own game a made-up card (the journal carries it, and the
   shadow takes it): forged cards count as guests canvassed, and a forged map
   can land in that player's own verified save. The registry credits a
   discovery only when the Hero's verified saves held the map nameless first

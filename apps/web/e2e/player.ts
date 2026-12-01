@@ -55,11 +55,16 @@ export function profiles(args: string[] = []) {
 }
 export type Profiles = ReturnType<typeof profiles>;
 
+/** The shadow host's secret (the server's SHADOW_SECRET), for scripts that store saves as the shadow would. */
+export const SHADOW_SECRET = process.env.SHADOW_SECRET ?? "e2e";
+
 /**
  * Before the app opens: a new Hero on the server for this tab's anonymous
- * player with this save (null: a new game), and no stored ROM, so the app
- * waits for the one the script gives it (the game it built from it on an
- * earlier run stays). On a blank page of the app's origin (the dev server's,
+ * player, and no stored ROM, so the app waits for the one the script gives
+ * it (the game it built from it on an earlier run stays). With a save, the
+ * Hero (always a new game) then gets it as a played game would store it: by
+ * its page, or with a shadow by the shadow host (SHADOW_SECRET), which keeps
+ * it verified. On a blank page of the app's origin (the dev server's,
  * vite.config.ts), so the app doesn't start first; the tab keeps its
  * anonymous id (sessionStorage), so the app is the same player. Returns the
  * Hero's id, for the app's ?hero=.
@@ -67,21 +72,36 @@ export type Profiles = ReturnType<typeof profiles>;
 export async function prepare(page: Page, save: string | Uint8Array | null, app = APP): Promise<string> {
   await page.goto(new URL("@dev-engine/blank", app).href);
   return page.evaluate(
-    async (bytes) => {
+    async ({ bytes, secret }) => {
       const root = await navigator.storage.getDirectory();
       await root.removeEntry("rom.nds").catch(() => {});
-      await root.removeEntry("dqix.sav").catch(() => {});
       // net/url.ts's anonId
       const anon = sessionStorage.getItem("dqix-anon") ?? crypto.randomUUID();
       sessionStorage.setItem("dqix-anon", anon);
-      const r = await fetch(`/api/heroes?anon=${anon}`, {
-        method: "POST",
-        ...(bytes && { body: new Uint8Array(bytes) }),
-      });
+      const r = await fetch(`/api/heroes?anon=${anon}`, { method: "POST" });
       if (!r.ok) throw new Error(`creating the Hero: ${r.status} ${await r.text()}`);
-      return ((await r.json()) as { id: string }).id;
+      const { id } = (await r.json()) as { id: string };
+      if (!bytes) return id;
+      const opened = await fetch(`/api/heroes/${id}/open?anon=${anon}`, { method: "POST" });
+      const ticket = opened.headers.get("X-Shadow-Ticket");
+      const put = ticket
+        ? await fetch(`/api/shadow/save?ticket=${encodeURIComponent(ticket)}`, {
+            method: "PUT",
+            body: new Uint8Array(bytes),
+            headers: { "X-Shadow-Secret": secret },
+          })
+        : await fetch(`/api/heroes/${id}/save?anon=${anon}`, {
+            method: "PUT",
+            body: new Uint8Array(bytes),
+            headers: { "X-Lease": opened.headers.get("X-Lease") ?? "" },
+          });
+      if (!put.ok) throw new Error(`storing the save: ${put.status} ${await put.text()}`);
+      return id;
     },
-    save === null ? null : [...(typeof save === "string" ? readFileSync(save) : save)],
+    {
+      bytes: save === null ? null : [...(typeof save === "string" ? readFileSync(save) : save)],
+      secret: SHADOW_SECRET,
+    },
   );
 }
 
