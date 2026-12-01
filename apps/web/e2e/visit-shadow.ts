@@ -172,6 +172,12 @@ try {
     });
   }
   const heroes: [string, string] = [await prepare(host, hostSave), await prepare(guest, guestSave)];
+  // Both verified, their saves stored by the shadow (prepare falls back to the page's write without one).
+  for (const [page, hero] of [
+    [host, heroes[0]],
+    [guest, heroes[1]],
+  ] as const)
+    if ((await rowOf(page, hero))?.source !== "shadow") throw new Error("the server has no shadow");
 
   // 1. The Host into the field, solo: its auto-save's quick save is where the Visit meets.
   await host.goto(`${APP}?${new URLSearchParams({ hero: heroes[0], DQIX_INPUT: BOOT, ...DEV_PARAMS })}`);
