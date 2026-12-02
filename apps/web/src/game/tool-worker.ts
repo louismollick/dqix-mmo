@@ -68,12 +68,17 @@ let tool: WebAssembly.Module | null = null;
 let shared: Files = {};
 const worker = self as unknown as Worker;
 
-worker.onmessage = async ({ data: msg }: MessageEvent<ToolIn>) => {
+worker.onmessage = ({ data: msg }: MessageEvent<ToolIn>) => {
   if (msg.t === "init") {
     tool = msg.module;
     shared = msg.shared;
     return;
   }
+  // (anything thrown, e.g. out of memory, still answers: the pool waits for it)
+  run(msg).catch((e) => worker.postMessage({ ok: false, error: String(e) } satisfies ToolOut));
+};
+
+async function run(msg: Extract<ToolIn, { t: "run" }>) {
   const reply = (out: ToolOut, transfer: Transferable[] = []) => worker.postMessage(out, transfer);
   if (!tool) return reply({ ok: false, error: "tool worker used before init" });
 
@@ -91,14 +96,14 @@ worker.onmessage = async ({ data: msg }: MessageEvent<ToolIn>) => {
   });
   let rc = 0;
   for (const args of msg.runs) {
-    const run = new WASI(
+    const wasi = new WASI(
       ["tool", ...args],
       [],
       [new OpenFile(new File([])), stdio, stdio, new PreopenDirectory("/", root)],
     );
     try {
-      const inst = await WebAssembly.instantiate(tool, { wasi_snapshot_preview1: run.wasiImport });
-      rc = run.start(inst as unknown as Parameters<WASI["start"]>[0]);
+      const inst = await WebAssembly.instantiate(tool, { wasi_snapshot_preview1: wasi.wasiImport });
+      rc = wasi.start(inst as unknown as Parameters<WASI["start"]>[0]);
     } catch (e) {
       rc = -1;
       log += String(e);
@@ -109,4 +114,4 @@ worker.onmessage = async ({ data: msg }: MessageEvent<ToolIn>) => {
   if (rc !== 0 || !(out instanceof File)) return reply({ ok: false, error: `exit ${rc}\n${log}` });
   const output = out.data.slice();
   reply({ ok: true, output }, [output.buffer]);
-};
+}

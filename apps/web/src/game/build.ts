@@ -267,44 +267,34 @@ async function build(rom: Blob, onProgress: (p: BuildProgress) => void): Promise
 }
 
 /**
- * `size` workers running one WASI tool (tool-worker.ts). Queued runs go
+ * Up to `size` workers running one WASI tool (tool-worker.ts). Queued runs go
  * biggest first, so the longest compiles don't end up last.
  */
 function toolPool(module: WebAssembly.Module, shared: Files, size: number) {
   type Queued = { job: Omit<Extract<ToolIn, { t: "run" }>, "t">; size: number; done: (out: ToolOut) => void };
   const queue: Queued[] = [];
-  const idle: Worker[] = [];
-  const all = new Set<Worker>();
-  const spawn = () => {
-    const w = new Worker(new URL("./tool-worker.ts", import.meta.url), { type: "module" });
-    w.postMessage({ t: "init", module, shared } satisfies ToolIn);
-    idle.push(w);
-    all.add(w);
-  };
-  // A fresh worker per run: a finished run's memory (hundreds of MB) is freed
-  // at once with its worker, not whenever it's collected, which piled up while
-  // compiling (Chrome, phone path with 2 compilers: 1.73 GB peak, 1.31 GB with
-  // this; desktop 3.5 GB, 2.5 GB), for about 5% more time.
-  const retire = (w: Worker) => {
-    w.terminate();
-    all.delete(w);
-    spawn();
-  };
-  for (let i = 0; i < size; i++) spawn();
+  const running = new Set<Worker>();
+  // A fresh worker per run, started when a run is waiting: a finished run's
+  // memory (hundreds of MB) is freed at once with its worker, not whenever it's
+  // collected, which piled up while compiling (Chrome, phone path with 2
+  // compilers: 1.73 GB peak, 1.31 GB with this; desktop 3.5 GB, 2.5 GB), for
+  // about 5% more time.
   const pump = () => {
     queue.sort((a, b) => b.size - a.size);
-    for (;;) {
-      const worker = idle.at(-1);
-      const item = queue[0];
-      if (!worker || !item) return;
-      idle.pop();
-      queue.shift();
-      worker.onmessage = ({ data }: MessageEvent<ToolOut>) => {
-        retire(worker);
-        item.done(data);
+    while (running.size < size) {
+      const item = queue.shift();
+      if (!item) return;
+      const worker = new Worker(new URL("./tool-worker.ts", import.meta.url), { type: "module" });
+      running.add(worker);
+      const finish = (out: ToolOut) => {
+        worker.terminate();
+        running.delete(worker);
+        item.done(out);
         pump();
       };
-      worker.onerror = (e) => item.done({ ok: false, error: e.message });
+      worker.onmessage = ({ data }: MessageEvent<ToolOut>) => finish(data);
+      worker.onerror = (e) => finish({ ok: false, error: e.message });
+      worker.postMessage({ t: "init", module, shared } satisfies ToolIn);
       worker.postMessage({ t: "run", ...item.job } satisfies ToolIn);
     }
   };
@@ -326,7 +316,8 @@ function toolPool(module: WebAssembly.Module, shared: Files, size: number) {
       });
     },
     close: () => {
-      for (const w of all) w.terminate();
+      queue.length = 0;
+      for (const w of running) w.terminate();
     },
   };
 }
