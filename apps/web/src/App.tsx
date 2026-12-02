@@ -1,4 +1,4 @@
-import { SignInButton, useAuth } from "@clerk/clerk-react";
+import { SignInButton, useAuth } from "@clerk/react";
 import { withoutQuickSave } from "@dqix-mmo/protocol/save";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { type BuildProgress, type GameBuild, loadGame } from "./game/build";
@@ -13,7 +13,7 @@ import { GameView } from "./ui/GameView";
 import { Heroes } from "./ui/Heroes";
 import { Command, Menu, PAGE } from "./ui/kit";
 import { RomPicker } from "./ui/RomPicker";
-import { here, SignInWindow } from "./ui/SignInWindow";
+import { here, LOOK, SignInWindow } from "./ui/SignInWindow";
 import { TitleScreen } from "./ui/TitleScreen";
 import { type VisitParams, VisitView, visitFromUrl } from "./visit/VisitView";
 
@@ -140,7 +140,7 @@ function Flow({ token, signedOut }: { token: () => Promise<string | null>; signe
         <RomPicker
           signIn={
             signedOut && (
-              <SignInButton mode="modal" oauthFlow="redirect" forceRedirectUrl={here()}>
+              <SignInButton mode="modal" appearance={LOOK} oauthFlow="redirect" forceRedirectUrl={here()}>
                 <button type="button">Sign in</button>
               </SignInButton>
             )
