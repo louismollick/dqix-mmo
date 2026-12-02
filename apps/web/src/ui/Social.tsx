@@ -143,7 +143,6 @@ export function Social({
       )}
 
       <Chat
-        ref={hud.ref("chat")}
         lines={lines}
         you={you}
         canSend={view.status === "open" || s.status === "open"}

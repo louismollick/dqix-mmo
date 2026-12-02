@@ -75,10 +75,10 @@ const field: EngineHud = {
 };
 
 test("what the HUD shows when", () => {
-  const all = { party: true, minimap: true, who: true, chat: true };
-  const none = { party: false, minimap: false, who: false, chat: false };
+  const all = { party: true, minimap: true, who: true };
+  const none = { party: false, minimap: false, who: false };
   expect(hudShown(field, true)).toEqual(all);
-  expect(hudShown(field, false)).toEqual({ ...none, chat: true, party: true }); // title screen: chat and our Party
+  expect(hudShown(field, false)).toEqual({ ...none, party: true }); // title screen: our Party
   expect(hudShown({ ...field, dialogue: true }, true)).toEqual({ ...none, minimap: true });
   expect(hudShown({ ...field, map: false, topBlank: true }, true)).toEqual(none); // cutscene
   expect(hudShown({ ...field, menuPage: true }, true)).toEqual(none);

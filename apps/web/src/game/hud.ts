@@ -185,27 +185,29 @@ export function mapScale(read: Pick<Ram, "u32">): number {
   return k > 0.1 && k < 64 ? k : 0;
 }
 
-/** Which parts of the HUD show (Social.tsx; hud-frame.ts shows and hides them). */
+/**
+ * Which parts of the HUD show (Social.tsx; hud-frame.ts shows and hides them).
+ * Not the chat: it is always there, over whatever the game shows.
+ */
 export interface HudShown {
   party: boolean;
   minimap: boolean;
   who: boolean;
-  chat: boolean;
 }
 
 /**
  * The HUD's rules: nothing in cutscenes (the top screen black), movies and
  * on the game's two-page menus; while someone talks only the minimap;
- * in battles the party cards and the chat (there is no map). Before a game is loaded (title
- * screen) the chat and the asks (the game's party cards are empty then).
+ * in battles the party cards (there is no map). Before a game is loaded (title
+ * screen) the asks (the game's party cards are empty then).
  * Asks to visit and invites show whatever the game shows (hud-frame.ts, data-urgent).
  */
 export function hudShown(e: EngineHud, inGame: boolean): HudShown {
-  if (!inGame) return { party: true, minimap: false, who: false, chat: true };
+  if (!inGame) return { party: true, minimap: false, who: false };
   if (e.menuPage || e.story || e.scene || (e.topBlank && !e.battle))
-    return { party: false, minimap: false, who: false, chat: false };
+    return { party: false, minimap: false, who: false };
   const talking = e.dialogue && !e.battle;
-  return { party: !talking, minimap: e.map && !e.battle, who: !talking && !e.battle, chat: !talking };
+  return { party: !talking, minimap: e.map && !e.battle, who: !talking && !e.battle };
 }
 
 /**

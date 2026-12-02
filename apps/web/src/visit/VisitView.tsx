@@ -474,7 +474,6 @@ export function VisitView(props: {
       </div>
       {playing && (
         <Chat
-          ref={hud.ref("chat")}
           lines={[...view.lines, ...s.lines].sort((a, b) => a.at - b.at)}
           you={s.you}
           canSend
