@@ -267,8 +267,15 @@ export class Account extends DurableObject<Env> {
     return page(save ? new Uint8Array(save) : null);
   }
 
-  /** A Visit's PC for this Hero is gone: its save comes from the others (see the top). */
+  /** A Visit's PC for this Hero is gone: its save comes from the others (see the top). Not once the Visit's lease is void (opened elsewhere, restored): that save would be refused anyway. */
   hold(id: string, lease: string): void {
+    const row = this.sql
+      .exec<{ lease: string | null; visit_lease: string | null }>(
+        "SELECT lease, visit_lease FROM heroes WHERE id = ?",
+        id,
+      )
+      .toArray()[0];
+    if (row?.lease !== lease || row.visit_lease !== lease) return;
     this.sql.exec(
       "INSERT OR REPLACE INTO holds (id, lease, until) VALUES (?, ?, ?)",
       id,
@@ -298,21 +305,15 @@ export class Account extends DurableObject<Env> {
     return !!hold && hold.until > Date.now();
   }
 
-  /** For the admin (index.ts): the Heroes as listed, with when each backup was taken (null: none yet) and how often the shadow caught it. */
-  audit(): (HeroRow & { backupAt: number | null; caught: number })[] {
-    const more = new Map(
+  /** For the admin (index.ts): the Heroes as listed, with when each backup was taken (null: none yet). */
+  audit(): (HeroRow & { backupAt: number | null })[] {
+    const at = new Map(
       this.sql
-        .exec<{ id: string; backup_at: number | null; caught: number }>(
-          "SELECT id, backup_at, caught FROM heroes",
-        )
+        .exec<{ id: string; backup_at: number | null }>("SELECT id, backup_at FROM heroes")
         .toArray()
-        .map((r) => [r.id, r]),
+        .map((r) => [r.id, r.backup_at]),
     );
-    return this.list().map((h) => ({
-      ...h,
-      backupAt: more.get(h.id)?.backup_at ?? null,
-      caught: more.get(h.id)?.caught ?? 0,
-    }));
+    return this.list().map((h) => ({ ...h, backupAt: at.get(h.id) ?? null }));
   }
 
   /**
@@ -321,9 +322,10 @@ export class Account extends DurableObject<Env> {
    * don't rotate the replaced one away. The lease, a Visit's lease and its
    * hold are void: a game or Visit still playing the old save gets "taken"
    * on its next write, and the next open() starts from the restored save.
-   * `source` and `session` still name the replaced save's (where it came
-   * from, which session made it); `verified` stays as it was (it only ever
-   * goes from true to false, so the older save was at least as verified).
+   * Where the restored save came from isn't kept (`source` and `session`
+   * become null); `verified` stays as it was (it only ever goes from true to
+   * false, so the older save was at least as verified). The registry isn't
+   * told: it saw this save's maps when it was first stored.
    */
   restore(id: string): "ok" | "missing" | "no backup" {
     const row = this.sql
@@ -336,7 +338,7 @@ export class Account extends DurableObject<Env> {
     this.sql.exec("DELETE FROM holds WHERE id = ?", id);
     // (SQLite reads every right-hand side from the row as it was: save and backup swap.)
     this.sql.exec(
-      "UPDATE heroes SET save = backup, backup = save, backup_at = ?, updated = ?, summary = ?, collection = ?, lease = NULL, visit_lease = NULL WHERE id = ?",
+      "UPDATE heroes SET save = backup, backup = save, backup_at = ?, updated = ?, summary = ?, collection = ?, source = NULL, session = NULL, lease = NULL, visit_lease = NULL WHERE id = ?",
       now,
       now,
       JSON.stringify(summarize(save)),
@@ -344,7 +346,6 @@ export class Account extends DurableObject<Env> {
       id,
     );
     console.warn(`admin: Hero ${id} restored from its backup`);
-    this.report(id, save);
     return "ok";
   }
 
