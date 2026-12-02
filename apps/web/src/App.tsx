@@ -1,8 +1,9 @@
 import { SignInButton, useAuth } from "@clerk/react";
+import { dqvcEnv } from "@dqix-mmo/protocol/dqvc";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { type BuildProgress, type GameBuild, loadGame } from "./game/build";
 import { type HeroSaver, openHero, type Saver } from "./net/heroes";
-import { ShadowSaver } from "./net/shadow";
+import { type BootClock, bootClock, shadowEnv, soloSaver } from "./net/shadow";
 import { forget, identify, report } from "./report";
 import { SUPPORTED_ROM } from "./rom";
 import { persist, readBlob, writeFile } from "./storage";
@@ -12,7 +13,6 @@ import { Heroes } from "./ui/Heroes";
 import { Command, Menu, PAGE } from "./ui/kit";
 import { RomPicker } from "./ui/RomPicker";
 import { here, LOOK, SignInWindow } from "./ui/SignInWindow";
-import { TitleScreen } from "./ui/TitleScreen";
 import { type VisitParams, VisitView, visitFromUrl } from "./visit/VisitView";
 
 type Step =
@@ -21,10 +21,24 @@ type Step =
   | { s: "need-rom" }
   | { s: "building"; progress: BuildProgress }
   | { s: "failed"; reason: string }
-  /** Built, signed out: the game's title screen with the sign-in window over it. */
-  | { s: "sign-in"; rom: Uint8Array; build: GameBuild }
-  | { s: "heroes"; rom: Blob; build: GameBuild }
-  | { s: "ready"; rom: Uint8Array; save: Uint8Array | null; saver: Saver; build: GameBuild; dqvcWeek: number }
+  /** Built, no Hero yet: the game's title screen, with the sign-in window (signed out) or the Hero list over it. */
+  | {
+      s: "title";
+      rom: Uint8Array;
+      build: GameBuild;
+      clock: BootClock;
+      env: Record<string, string>;
+      signIn: boolean;
+    }
+  /** The Hero in the URL (?hero=), straight into their game. */
+  | {
+      s: "ready";
+      rom: Uint8Array;
+      build: GameBuild;
+      clock: BootClock;
+      env: Record<string, string>;
+      hero: { save: Uint8Array | null; saver: Saver };
+    }
   | {
       s: "visit";
       params: VisitParams;
@@ -38,10 +52,10 @@ type Step =
 
 /**
  * The whole flow: bring your ROM once, build the game from it (first visit
- * only), sign in (when the server has accounts: over the game's own title
- * screen, so the game is seen running first), pick a Hero (its save is on
- * the server), then play. ?hero=ID picks it in the URL, so a reload or the
- * way back from a Visit goes straight into the game. A Visit is its own page
+ * only), then the game's own title screen, running: sign in over it (when the
+ * server has accounts), then pick a Hero over it (its save is on the server)
+ * and play on from that same title screen. ?hero=ID picks it in the URL, so a
+ * reload or the way back from a Visit goes straight into the game. A Visit is its own page
  * (?visit=..., visitFromUrl), with the Hero in its URL too: the Home World
  * and a Visit never run in one page. `accounts` is false when no Clerk key
  * is configured.
@@ -59,6 +73,10 @@ function WithAccount() {
   if (!isLoaded) return null;
   return <Flow token={() => getToken()} signedOut={!isSignedIn} />;
 }
+
+/** Dev and e2e: the page's URL params go to the engine as its environment (scripted presses as ?DQIX_INPUT=, engine/runtime/input.c format, and the like). */
+const devEnv = (): Record<string, string> =>
+  import.meta.env.DEV ? Object.fromEntries(new URLSearchParams(location.search)) : {};
 
 /** The ROM stored on an earlier visit, unless it didn't store whole. */
 async function storedRom(): Promise<Blob | null> {
@@ -91,22 +109,33 @@ function Flow({ token, signedOut }: { token: () => Promise<string | null>; signe
     }
   };
 
-  /** The game is built: sign in first if need be, then the Hero in the URL (its game, or its Visit), else the Hero list. */
+  /** The game is built: the Hero in the URL (their game, or their Visit), else the title screen (signing in first if need be). */
   const enter = async (rom: Blob, build: GameBuild) => {
-    if (signedOut) return setStep({ s: "sign-in", rom: new Uint8Array(await rom.arrayBuffer()), build });
+    const bytes = async () => new Uint8Array(await rom.arrayBuffer());
+    const hero = signedOut ? null : new URLSearchParams(location.search).get("hero");
+    if (!hero) {
+      // The Hero isn't known yet, so neither is whether the server's copy will follow: the game boots as if it will.
+      const clock = bootClock();
+      const env = { ...devEnv(), ...shadowEnv(clock) };
+      return setStep({ s: "title", rom: await bytes(), build, clock, env, signIn: signedOut });
+    }
     try {
-      const q = new URLSearchParams(location.search);
-      const hero = q.get("hero");
-      if (!hero) return setStep({ s: "heroes", rom, build });
       const opened = await openHero(token, hero);
-      const { saver, save } = opened;
+      const { saver, save, shadow, dqvcWeek } = opened;
       const visit = visitFromUrl(location.search);
-      const { shadow, dqvcWeek } = opened;
       if (visit) return setStep({ s: "visit", params: visit, rom, save, saver, shadowed: !!shadow, build });
-      const bytes = new Uint8Array(await rom.arrayBuffer());
-      // With a shadow on the server its copy of the game stores the saves (a Visit's too: VisitView).
-      const solo = shadow ? new ShadowSaver(saver.id, shadow.url, shadow.ticket, save, dqvcWeek) : saver;
-      setStep({ s: "ready", rom: bytes, save, saver: solo, build, dqvcWeek });
+      const clock = bootClock(dqvcWeek);
+      // With a shadow on the server its copy of the game stores the saves (a Visit's too: VisitView),
+      // and the game runs on the clock and culling both copies share (last: nothing overrides them).
+      const env = shadow ? { ...devEnv(), ...shadowEnv(clock) } : { ...dqvcEnv(dqvcWeek), ...devEnv() };
+      setStep({
+        s: "ready",
+        rom: await bytes(),
+        build,
+        clock,
+        env,
+        hero: { save, saver: soloSaver(opened, clock) },
+      });
     } catch (e) {
       report("open hero", e);
       setStep({ s: "failed", reason: e instanceof Error ? e.message : String(e) });
@@ -149,22 +178,16 @@ function Flow({ token, signedOut }: { token: () => Promise<string | null>; signe
     case "building":
       // the landing page, the drop zone turned into the bar (same element as need-rom's: it stays mounted)
       return <RomPicker onRom={() => {}} progress={step.progress} />;
-    case "sign-in":
+    case "title":
       return (
-        <TitleScreen rom={step.rom} build={step.build}>
-          <SignInWindow />
-        </TitleScreen>
-      );
-    case "heroes":
-      return (
-        <Heroes
+        <GameView
+          rom={step.rom}
+          build={step.build}
           token={token}
-          onPlay={(id) => {
-            const q = new URLSearchParams(location.search);
-            q.set("hero", id);
-            history.replaceState(null, "", `?${q}`);
-            void enter(step.rom, step.build);
-          }}
+          env={step.env}
+          clock={step.clock}
+          hero={null}
+          title={step.signIn ? () => <SignInWindow /> : (play) => <Heroes token={token} play={play} />}
         />
       );
     case "failed":
@@ -182,11 +205,11 @@ function Flow({ token, signedOut }: { token: () => Promise<string | null>; signe
       return (
         <GameView
           rom={step.rom}
-          save={step.save}
-          saver={step.saver}
           build={step.build}
-          dqvcWeek={step.dqvcWeek}
           token={token}
+          env={step.env}
+          clock={step.clock}
+          hero={step.hero}
         />
       );
     case "visit":

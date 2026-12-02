@@ -37,6 +37,13 @@ export const SHADOW_SECRET_HEADER = "X-Shadow-Secret";
 export const SHADOW_PATH = "/api/shadow";
 /** What the game counts as in view on a widescreen: a Visit's side (16:9), the same for both copies. */
 export const SHADOW_WIDE_CULL = 43;
+/**
+ * How long a game may wait on its title screen before its Hero plays (s):
+ * the page boots the game first and puts the Hero's save in once one is
+ * picked, so the clock both copies run on (ShadowStart's) started that long
+ * ago at most. Past it the page starts the game again with the Hero.
+ */
+export const TITLE_WAIT_S = 60 * 60;
 /** How long a ticket lets the shadow host fetch and store a session's saves (ms): longer than any session. */
 export const TICKET_MS = 7 * 24 * 60 * 60 * 1000;
 
@@ -103,9 +110,10 @@ export async function verifyTicket(secret: string, ticket: string, now = Date.no
 
 /**
  * The page's first message: what the game started with that the journal
- * doesn't carry. The clock as the game's (DQIX_RTC: local time as if it were
- * UTC, in seconds; DQIX_UTC_OFFSET) and DQVC's week (dqvc.ts: both copies have
- * the built-in Wi-Fi on, serving it).
+ * doesn't carry. The clock as the game's when it booted (DQIX_RTC: local time
+ * as if it were UTC, in seconds; DQIX_UTC_OFFSET), up to TITLE_WAIT_S ago,
+ * and DQVC's week then (dqvc.ts: both copies have the built-in Wi-Fi on,
+ * serving it).
  */
 export const ShadowStart = z.object({
   t: z.literal("start"),

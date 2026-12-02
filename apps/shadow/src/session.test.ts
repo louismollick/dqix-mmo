@@ -4,8 +4,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { dqvcWeek } from "@dqix-mmo/protocol/dqvc";
 import { SAVE_SIZE, SLOT, seal } from "@dqix-mmo/protocol/save";
-import type { ShadowMessage } from "@dqix-mmo/protocol/shadow";
-import { Session } from "./session";
+import { type ShadowMessage, TITLE_WAIT_S } from "@dqix-mmo/protocol/shadow";
+import { clockOk, Session, weekOk } from "./session";
 
 /** A save the title can load, with a Hero at `level`. */
 function save(level: number): Uint8Array<ArrayBuffer> {
@@ -147,4 +147,18 @@ test("a game whose clock isn't the time now isn't checked", async () => {
   await finished;
   expect(got).toEqual([{ t: "error", message: "the game's clock isn't the time now" }]);
   expect(calls).toEqual([]);
+});
+
+test("a game's clock: now, or booted on the title screen up to an hour before its Hero was picked", () => {
+  const now = Date.UTC(2026, 11, 2, 12);
+  const off = -5 * 3600;
+  const rtc = now / 1000 + off; // the game's clock now: local time as if it were UTC
+  expect(clockOk(rtc, off, now)).toBe(true);
+  expect(clockOk(rtc - 50 * 60, off, now)).toBe(false); // a Visit's clock is now
+  expect(clockOk(rtc - 50 * 60, off, now, TITLE_WAIT_S)).toBe(true);
+  expect(clockOk(rtc - TITLE_WAIT_S - 10 * 60, off, now, TITLE_WAIT_S)).toBe(false);
+  expect(clockOk(rtc + 10 * 60, off, now, TITLE_WAIT_S)).toBe(false); // never ahead
+  // DQVC's week: the one it booted in
+  expect(weekOk(dqvcWeek(now), now)).toBe(true);
+  expect(weekOk(dqvcWeek(now) - 1, now)).toBe(false);
 });

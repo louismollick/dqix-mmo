@@ -1,18 +1,19 @@
 import { heroTitle } from "@dqix-mmo/protocol/collection";
-import { dqvcEnv } from "@dqix-mmo/protocol/dqvc";
-import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { emptyCard } from "@dqix-mmo/protocol/save";
+import { TITLE_WAIT_S } from "@dqix-mmo/protocol/shadow";
+import { type ReactNode, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { type DisplayMode, displayEnv, loadDisplay, saveDisplay } from "../display";
 import { GameAudio } from "../engine/audio";
-import { type FrameContext, startEngine } from "../engine/engine";
+import { type Engine, type FrameContext, startEngine } from "../engine/engine";
 import type { GameBuild } from "../game/build";
 import { Canvassing } from "../game/canvass";
 import { Ghosts, ghostTable } from "../game/ghosts";
 import { readHero, readHeroAt, readMap } from "../game/hero";
 import { engineHud } from "../game/hud";
 import { trackKeys } from "../game/input";
-import type { Saver } from "../net/heroes";
+import { openHero, type Saver, type Token } from "../net/heroes";
 import { MapRoomClient } from "../net/map-room";
-import { ShadowSaver } from "../net/shadow";
+import { type BootClock, ShadowSaver, soloSaver } from "../net/shadow";
 import { SocialClient } from "../net/social";
 import { report } from "../report";
 import { visitUrl } from "../visit/VisitView";
@@ -31,20 +32,44 @@ const until = (done: () => boolean) =>
     check();
   });
 
+/** A Hero playing on this page: where its saves go, and the MMO layer's connections (opened when it starts). */
+interface Session {
+  saver: Saver;
+  room: MapRoomClient;
+  social: SocialClient;
+  /** The title its save earned (collection.ts), for its Hero card: again on every save. */
+  title: ReturnType<typeof heroTitle>;
+}
+
+const startSession = (save: Uint8Array | null, saver: Saver, token: Token): Session => ({
+  saver,
+  room: new MapRoomClient(token),
+  social: new SocialClient(token),
+  title: heroTitle(save),
+});
+
 /**
- * The game, full window, with the MMO layer over it (Social: who's on this
- * Map, asks to visit, chat). Each frame it reads the local Hero, keeps the Map room in sync and
- * draws everyone else there as Ghosts.
+ * The game, full window. With a Hero (`hero`, from ?hero=) it boots with
+ * their save and plays at once. Without one it boots on the game's own title
+ * screen with `title` over it (the sign-in window, or the Hero list): the
+ * Hero picked there has their save put in the running game before START is
+ * pressed (Engine.insertSave), as if it had been on the card all along, so
+ * nothing reloads. Once a Hero plays, the MMO layer comes over it (Social:
+ * who's on this Map, asks to visit, chat): each frame it reads the local
+ * Hero, keeps the Map room in sync and draws everyone else there as Ghosts.
  */
 export function GameView(props: {
   rom: Uint8Array;
-  save: Uint8Array | null;
-  /** Where the Hero's saves go as the game writes them: the server, or its shadow (net/shadow.ts). */
-  saver: Saver;
   build: GameBuild;
-  /** DQVC's week by the server's calendar: the built-in Wi-Fi serves its stock (protocol dqvc.ts). */
-  dqvcWeek: number;
-  token: () => Promise<string | null>;
+  token: Token;
+  /** The engine's environment besides the display (App: what the server's copy needs, dev params). */
+  env: Record<string, string>;
+  /** The clock and DQVC week the game boots with (net/shadow.ts): a Hero picked on the title screen plays on it. */
+  clock: BootClock;
+  /** The Hero to play from the start: their save, and where their saves go. Null: the title screen first. */
+  hero: { save: Uint8Array | null; saver: Saver } | null;
+  /** Over the title screen while no Hero plays; `play` starts one (rejects with why it couldn't). */
+  title?: (play: (id: string) => Promise<void>) => ReactNode;
 }) {
   const canvas = useRef<HTMLCanvasElement>(null);
   /** Enhanced: the engine draws into #dqix-gl, `canvas` over it carries the nameplates. */
@@ -55,64 +80,38 @@ export function GameView(props: {
   const switchTo = useRef<DisplayMode | null>(null);
   /** What the engine draws now: Classic too when Enhanced can't be (no WebGL2, the GPU dropped the page). */
   const [running, setRunning] = useState<DisplayMode>(display);
-  const [room] = useState(() => new MapRoomClient(props.token));
   const [hud] = useState(() => new HudFrame());
-  const [social] = useState(() => new SocialClient(props.token));
-  const [picked, pick] = useState<Picked | null>(null);
-  const view = useSyncExternalStore(
-    (fn) => room.subscribe(fn),
-    () => room.current,
-  );
   const [error, setError] = useState<string | null>(null);
-  /** The engine, once it runs (for the quick save before a Visit). */
-  const engine = useRef<FrameContext["module"] | null>(null);
+  /** The engine's module, once it runs (for the quick save before a Visit). */
+  const module = useRef<FrameContext["module"] | null>(null);
+  const engine = useRef<Engine | null>(null);
   /** The engine's quick-save count when the page last read the card (onSave): it holds those. */
   const read = useRef(0);
-  /** Going to a Visit: the quick save it starts from is being made. */
-  const [leaving, setLeaving] = useState(false);
-  /**
-   * To the Visit page, once a quick save of right now is written and stored:
-   * that page opens the Hero from the server and boots from it, so nothing
-   * since the last church is lost. The engine makes it once the player is
-   * free to walk (out of menus, lines and battles).
-   */
-  const going = useRef(false);
-  const go = async (url: string) => {
-    if (going.current) return; // (one Visit at a time: a second yes waits for the next)
-    going.current = true;
-    setLeaving(true);
-    try {
-      const m = engine.current;
-      if (m) {
-        const [made, failed] = [m._dqix_quick_saves(), m._dqix_quick_saves_failed()];
-        m._dqix_quick_save();
-        await until(() => m._dqix_quick_saves() > made || m._dqix_quick_saves_failed() > failed);
-        // the page has read the card with it (engine.ts reads it every 2 s); without one, the save stored before
-        if (m._dqix_quick_saves() > made) await until(() => read.current > made);
-      }
-      await props.saver.settled();
-      location.assign(url);
-    } catch (e) {
-      going.current = false;
-      setLeaving(false);
-      setError(String(e));
-    }
-  };
-  const saving = useSyncExternalStore(
-    (fn) => {
-      props.saver.onChange = fn;
-      return () => {
-        props.saver.onChange = () => {};
-      };
-    },
-    () => props.saver.stopped ?? (props.saver.failing ? "failing" : "ok"),
+  const [session, setSession] = useState<Session | null>(() =>
+    props.hero ? startSession(props.hero.save, props.hero.saver, props.token) : null,
   );
+  /** The session, for the engine's frames. */
+  const live = useRef(session);
+  /** A click on a Ghost's nameplate (Playing picks it). */
+  const plate = useRef<((p: Picked) => void) | null>(null);
 
-  // An ask was answered yes (ours or theirs): both already said so, so off to the Visit.
-  useEffect(
-    () => social.onVisit((v) => void go(visitUrl(v.code, social.card?.name ?? "Player", props.saver.id))),
-    [],
-  );
+  /** The Hero picked on the title screen: their save into the running game, then they play. */
+  const play = async (id: string) => {
+    const q = new URLSearchParams(location.search);
+    q.set("hero", id);
+    // Too long on the title for the server's copy to take this clock, or START already
+    // pressed (the game has read its card): the Hero's game from power-on instead.
+    const again = () => location.assign(`?${q}`);
+    if (Date.now() - props.clock.at > (TITLE_WAIT_S - 5 * 60) * 1000) return again();
+    const g = engine.current;
+    if (!g) throw new Error("The game is still starting.");
+    const opened = await openHero(props.token, id);
+    if (!g.insertSave(opened.save ?? emptyCard())) return again();
+    history.replaceState(null, "", `?${q}`);
+    const s = startSession(opened.save, soloSaver(opened, props.clock), props.token);
+    live.current = s;
+    setSession(s);
+  };
 
   useEffect(() => {
     const el = canvas.current;
@@ -120,12 +119,11 @@ export function GameView(props: {
     const gl = glCanvas.current;
     if (!gl) return;
     const screens = new Screens(el);
-    screens.onPlate = (id, at) => pick({ id, at });
-    const keys = trackKeys();
+    screens.onPlate = (id, at) => plate.current?.({ id, at });
+    /** The player's keys and controller: the game's only once a Hero plays (the title's window has the keyboard until then). */
+    let keys: ReturnType<typeof trackKeys> | null = null;
     const audio = new GameAudio();
     let lookKey = "";
-    /** The title our save earned (collection.ts), for our Hero card: again on every save. */
-    let title = heroTitle(props.save);
     let canvassing: Canvassing | null = null;
     const ghosts = new Ghosts();
     let shown = display;
@@ -165,26 +163,21 @@ export function GameView(props: {
       rom: props.rom,
       extract: props.build.extract,
       fonts: props.build.fonts,
-      save: props.save,
-      env: {
-        ...displayEnv(display),
-        // the built-in Wi-Fi (DQVC at the Quester's Rest), on the server's week
-        ...dqvcEnv(props.dqvcWeek),
-        // e2e scripts pass scripted presses as ?DQIX_INPUT= (engine/runtime/input.c format) and the like
-        ...(import.meta.env.DEV && Object.fromEntries(new URLSearchParams(location.search).entries())),
-        // A game the server's shadow follows: the journal on, and the clock and culling both copies share (last: nothing overrides them).
-        ...(props.saver instanceof ShadowSaver && props.saver.env),
-      },
+      // a new game starts from the card as the game sets it up, as the server's copy's does (save.ts emptyCard)
+      save: props.hero?.save ?? emptyCard(),
+      env: { ...displayEnv(display), ...props.env },
       onSave: (save) => {
-        read.current = engine.current?._dqix_quick_saves() ?? 0;
+        const s = live.current;
+        if (!s) return;
+        read.current = module.current?._dqix_quick_saves() ?? 0;
         // the title of the save the server keeps (not the title screen's backup copy)
-        if (props.saver.push(save)) title = heroTitle(save);
+        if (s.saver.push(save)) s.title = heroTitle(save);
       },
       onFrame(f) {
         mod = f.module;
-        engine.current = f.module;
-        if (props.saver instanceof ShadowSaver) props.saver.frame(f.module, f.frame);
+        module.current = f.module;
         if (!hudOn) {
+          // our one screen, as the game's: no touch screen with a START nobody can press
           hudOn = true;
           f.module._dqix_set_hud(1);
         }
@@ -198,19 +191,28 @@ export function GameView(props: {
           setRunning(now);
         }
         audio.push(f.audio);
+        const s = live.current;
         if (import.meta.env.DEV)
-          Object.assign(window, { __dqix: { module: f.module, room, social, saver: props.saver } }); // for e2e scripts
+          Object.assign(window, {
+            __dqix: { module: f.module, room: s?.room, social: s?.social, saver: s?.saver }, // for e2e scripts
+          });
+        // The title screen: no Hero yet, no input (the journal keeps every frame for the server's copy).
+        if (!s) return screens.draw(f.screen, [], f.layout);
+        const { saver, room, social } = s;
+        if (saver instanceof ShadowSaver) saver.frame(f.module, f.frame);
+        else f.module._dqix_journal_take(); // no server's copy to send it to: not piling up in the engine
+        keys ??= trackKeys();
         const map = readMap(f.module);
         room.setMap(map);
         const hero = readHero(f.module);
         if (hero) {
-          const key = JSON.stringify(hero.look) + title;
+          const key = JSON.stringify(hero.look) + s.title;
           if (key !== lookKey) {
             lookKey = key;
-            const id = props.saver.id;
-            room.sendLook({ ...hero.look, title, hero: id });
+            const id = saver.id;
+            room.sendLook({ ...hero.look, title: s.title, hero: id });
             const { name, vocation, level } = hero.look;
-            social.sendHero({ name, vocation, level, title, hero: id });
+            social.sendHero({ name, vocation, level, title: s.title, hero: id });
           }
           room.sendState(hero.state);
         }
@@ -235,30 +237,137 @@ export function GameView(props: {
         canvassing ??= new Canvassing(f.module);
         canvassing.tick(f.frame, players.values(), (card) => room.sendCard(card));
       },
-    }).catch((e: unknown) => {
-      report("engine", e);
-      setError(String(e));
-    });
+    }).then(
+      (g) => {
+        engine.current = g;
+      },
+      (e: unknown) => {
+        report("engine", e);
+        setError(String(e));
+      },
+    );
     return () => {
       removeEventListener("keydown", typed, { capture: true });
-      keys.dispose();
+      keys?.dispose();
       audio.dispose();
       screens.dispose();
       hud.dispose();
-      room.close();
-      social.close();
     };
   }, []);
 
+  // The window over the title screen sits outside the game's page: that page turns sideways on a phone held upright (styles.css), the window shouldn't.
   return (
-    <div className={GAME}>
-      <canvas id="dqix-gl" ref={glCanvas} className={GL_CANVAS} />
-      <canvas ref={canvas} className={OVER_CANVAS} />
-      <PageBar
-        bar={(el) => {
-          hud.pageBar = el;
-        }}
-      />
+    <>
+      <div className={GAME}>
+        <canvas id="dqix-gl" ref={glCanvas} className={GL_CANVAS} />
+        <canvas ref={canvas} className={OVER_CANVAS} />
+        <PageBar
+          bar={(el) => {
+            hud.pageBar = el;
+          }}
+        />
+        {error && <Banner error>{error}</Banner>}
+        {session && (
+          <Playing
+            session={session}
+            hud={hud}
+            token={props.token}
+            module={module}
+            read={read}
+            plate={plate}
+            display={{
+              mode: running,
+              set: (next) => {
+                saveDisplay(next);
+                switchTo.current = next;
+              },
+            }}
+          />
+        )}
+      </div>
+      {!session && props.title && (
+        // (scrolls when the window is taller than the screen, its top still reachable)
+        <div className="fixed inset-0 overflow-y-auto bg-black/35">
+          <div className="grid min-h-full place-items-center p-4">{props.title(play)}</div>
+        </div>
+      )}
+    </>
+  );
+}
+
+/** The MMO layer over a Hero's game, and what the page says about its saves and Visits. */
+function Playing(props: {
+  session: Session;
+  hud: HudFrame;
+  token: Token;
+  module: { current: FrameContext["module"] | null };
+  read: { current: number };
+  plate: { current: ((p: Picked) => void) | null };
+  display: { mode: DisplayMode; set: (mode: DisplayMode) => void };
+}) {
+  const { saver, room, social } = props.session;
+  const [picked, pick] = useState<Picked | null>(null);
+  props.plate.current = pick;
+  const view = useSyncExternalStore(
+    (fn) => room.subscribe(fn),
+    () => room.current,
+  );
+  const [error, setError] = useState<string | null>(null);
+  /** Going to a Visit: the quick save it starts from is being made. */
+  const [leaving, setLeaving] = useState(false);
+  /**
+   * To the Visit page, once a quick save of right now is written and stored:
+   * that page opens the Hero from the server and boots from it, so nothing
+   * since the last save is lost. The engine makes it once the player is
+   * free to walk (out of menus, lines and battles).
+   */
+  const going = useRef(false);
+  const go = async (url: string) => {
+    if (going.current) return; // (one Visit at a time: a second yes waits for the next)
+    going.current = true;
+    setLeaving(true);
+    try {
+      const m = props.module.current;
+      if (m) {
+        const [made, failed] = [m._dqix_quick_saves(), m._dqix_quick_saves_failed()];
+        m._dqix_quick_save();
+        await until(() => m._dqix_quick_saves() > made || m._dqix_quick_saves_failed() > failed);
+        // the page has read the card with it (engine.ts reads it every 2 s); without one, the save stored before
+        if (m._dqix_quick_saves() > made) await until(() => props.read.current > made);
+      }
+      await saver.settled();
+      location.assign(url);
+    } catch (e) {
+      going.current = false;
+      setLeaving(false);
+      setError(String(e));
+    }
+  };
+  const saving = useSyncExternalStore(
+    (fn) => {
+      saver.onChange = fn;
+      return () => {
+        saver.onChange = () => {};
+      };
+    },
+    () => saver.stopped ?? (saver.failing ? "failing" : "ok"),
+  );
+
+  // An ask was answered yes (ours or theirs): both already said so, so off to the Visit.
+  useEffect(
+    () => social.onVisit((v) => void go(visitUrl(v.code, social.card?.name ?? "Player", saver.id))),
+    [],
+  );
+  useEffect(
+    () => () => {
+      room.close();
+      social.close();
+    },
+    [],
+  );
+
+  return (
+    <>
       {error && <Banner error>{error}</Banner>}
       {saving === "failing" && <Banner error>Not saved to the server yet: retrying</Banner>}
       {leaving && (saving === "ok" || saving === "failing") && (
@@ -278,21 +387,13 @@ export function GameView(props: {
         room={room}
         view={view}
         social={social}
-        hud={hud}
+        hud={props.hud}
         picked={picked}
         pick={pick}
         leaving={leaving}
       />
       <TouchControls />
-      <Controls
-        display={{
-          mode: running,
-          set: (next) => {
-            saveDisplay(next);
-            switchTo.current = next;
-          },
-        }}
-      />
-    </div>
+      <Controls display={props.display} />
+    </>
   );
 }

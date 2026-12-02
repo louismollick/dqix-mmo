@@ -66,6 +66,34 @@ export function seal(save: Uint8Array, o: number): void {
   for (const [at, from, to] of SEALS) v.setUint32(o + at, crc32(save.subarray(o + from, o + to)), true);
 }
 
+/** The game's version string in a slot's header (+24). */
+const VERSION = "save013";
+/** The card's own name, at its very start. */
+const CARD_NAME = "DRAGON QUEST IX";
+
+/**
+ * The card as the game sets it up the first time it starts with nothing on
+ * it: its name, and in both slots an empty header (no adventure log) with
+ * the version string, sealed (+16 over +20..+36, +36 over the 80 bytes it
+ * writes after it), the rest left erased. What the title screen boots with
+ * before a Hero is picked, and what a new Hero's game starts from: a blank
+ * card the game would set up itself as it boots, leaving its memory unlike
+ * the server's copy's (docs/adr/0006).
+ */
+export function emptyCard(): Uint8Array<ArrayBuffer> {
+  const card = new Uint8Array(SAVE_SIZE).fill(0xff);
+  const text = (s: string) => Uint8Array.from(s, (c) => c.charCodeAt(0));
+  card.set([...text(CARD_NAME), 0], 0);
+  const v = view(card);
+  for (const o of [0, SLOT]) {
+    card.fill(0, o + 20, o + 120);
+    card.set(text(VERSION), o + 24);
+    v.setUint32(o + 16, crc32(card.subarray(o + 20, o + 36)), true);
+    v.setUint32(o + 36, crc32(card.subarray(o + 40, o + 120)), true);
+  }
+  return card;
+}
+
 /** A copy of `save` with `edit` applied to each sealed slot (others the game ignores, so do we), sealed again. */
 export function eachSlot(
   save: Uint8Array,
