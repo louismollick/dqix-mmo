@@ -13,7 +13,7 @@ import { GameView } from "./ui/GameView";
 import { Heroes } from "./ui/Heroes";
 import { Command, Menu, PAGE } from "./ui/kit";
 import { RomPicker } from "./ui/RomPicker";
-import { SignInWindow } from "./ui/SignInWindow";
+import { here, SignInWindow } from "./ui/SignInWindow";
 import { TitleScreen } from "./ui/TitleScreen";
 import { type VisitParams, VisitView, visitFromUrl } from "./visit/VisitView";
 
@@ -71,9 +71,11 @@ async function storedRom(): Promise<Blob | null> {
 function Flow({ token, signedOut }: { token: () => Promise<string | null>; signedOut: boolean }) {
   const [step, setStep] = useState<Step>({ s: "loading" });
   const started = useRef(false);
-  // Signed in over the title screen (an emailed code doesn't leave the page): the game needs a page of its own.
+  // Signed in or out since this page loaded (an emailed code over the title screen doesn't leave the page,
+  // another tab can sign out): the page again, since the engine starts once per page and the flow depends on it.
+  const signedOutAtLoad = useRef(signedOut);
   useEffect(() => {
-    if (step.s === "sign-in" && !signedOut) location.reload();
+    if (signedOut !== signedOutAtLoad.current) location.reload();
   }, [signedOut]);
 
   /** @param picked the ROM just picked; otherwise the one stored on an earlier visit. */
@@ -138,7 +140,7 @@ function Flow({ token, signedOut }: { token: () => Promise<string | null>; signe
         <RomPicker
           signIn={
             signedOut && (
-              <SignInButton mode="modal">
+              <SignInButton mode="modal" oauthFlow="redirect" forceRedirectUrl={here()}>
                 <button type="button">Sign in</button>
               </SignInButton>
             )

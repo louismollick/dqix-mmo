@@ -15,7 +15,8 @@ if (!root) throw new Error("no #root");
 // only be started once per page.
 createRoot(root).render(
   clerkKey ? (
-    <ClerkProvider publishableKey={clerkKey}>
+    // Clerk's styles in their own layer, under Tailwind's utilities (styles.css), so ours dress its windows.
+    <ClerkProvider publishableKey={clerkKey} appearance={{ cssLayerName: "clerk" }}>
       <App accounts />
     </ClerkProvider>
   ) : (

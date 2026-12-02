@@ -8,20 +8,24 @@ import { SignIn } from "@clerk/clerk-react";
  * has no router, and ?hero= and the like stay in the URL. Either way Clerk
  * then loads this page again, which the game needs (TitleScreen.tsx).
  */
+/** Where to come back to after signing in: this page as it is, without Clerk's own #/route. */
+export const here = () => location.origin + location.pathname + location.search;
+
 export function SignInWindow() {
   return (
     <SignIn
       routing="hash"
       withSignUp
       oauthFlow="redirect"
-      forceRedirectUrl={location.href}
-      signUpForceRedirectUrl={location.href}
+      forceRedirectUrl={here()}
+      signUpForceRedirectUrl={here()}
       appearance={{
         variables: {
           colorBackground: "#0d0f1c",
           colorText: "#fff",
           colorTextSecondary: "#9da1ab",
           colorPrimary: "#f2c13a",
+          colorPrimaryForeground: "#000",
           colorInputBackground: "#060a1c",
           colorInputText: "#fff",
           colorNeutral: "#e2e2e6",
@@ -31,7 +35,6 @@ export function SignInWindow() {
         elements: {
           cardBox: "win",
           headerTitle: "font-serif",
-          formButtonPrimary: "text-black",
         },
       }}
     />

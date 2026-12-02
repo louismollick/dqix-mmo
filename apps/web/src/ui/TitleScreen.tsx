@@ -59,11 +59,17 @@ export function TitleScreen({
     };
   }, []);
 
+  // `children` outside the game's page: that page turns sideways on a phone held upright (styles.css), the window shouldn't.
   return (
-    <div className={GAME}>
-      <canvas id="dqix-gl" ref={glCanvas} className={GL_CANVAS} />
-      <canvas ref={canvas} className={OVER_CANVAS} />
-      <div className="absolute inset-0 grid place-items-center bg-black/35 p-4">{children}</div>
-    </div>
+    <>
+      <div className={GAME}>
+        <canvas id="dqix-gl" ref={glCanvas} className={GL_CANVAS} />
+        <canvas ref={canvas} className={OVER_CANVAS} />
+      </div>
+      {/* (scrolls when the window is taller than the screen, its top still reachable) */}
+      <div className="fixed inset-0 overflow-y-auto bg-black/35">
+        <div className="grid min-h-full place-items-center p-4">{children}</div>
+      </div>
+    </>
   );
 }
