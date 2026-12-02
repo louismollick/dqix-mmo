@@ -14,6 +14,7 @@ beforeAll(async () => {
   mkdirSync("../web/dist", { recursive: true }); // wrangler.jsonc serves the site from there
   worker = await unstable_startWorker({
     config: "wrangler.jsonc",
+    bindings: { ADMIN_SECRET: { type: "plain_text", value: "test-admin" } },
     dev: { server: { port: 0 }, inspector: false },
   });
   base = (await worker.url).toString().replace(/^http/, "ws");
@@ -135,21 +136,24 @@ test("buttons must come in order", async () => {
   for (const p of [host, guest]) expect((await p.next("end")).reason).toMatch(/Bdenine.*out of order/);
 });
 
-test("a PC gone after the start: the others play it home, and its Hero gets the save they send", async () => {
+/**
+ * A Visit whose guest has a Hero on the server (`card`, then `saved` if
+ * given, so `card` is its backup), past every loading screen. Returns the
+ * guest's account requests, its Hero and the two clients.
+ */
+async function guestVisit(code: string, card: Uint8Array<ArrayBuffer>, saved?: Uint8Array<ArrayBuffer>) {
   const http = base.replace(/^ws/, "http");
   const anon = `gone-${crypto.randomUUID()}`;
   const api = (path: string, init?: RequestInit) => fetch(new URL(`${path}?anon=${anon}`, http), init);
-  // The guest's Hero on the server: a save the game can load (slot 0 sealed), opened by the Visit page.
-  const card = new Uint8Array(SAVE_SIZE);
-  card[21] = 1;
-  seal(card, 0);
   const hero = await heroWithSave(api, card);
   const lease = (await api(`api/heroes/${hero.id}/open`, { method: "POST" })).headers.get("X-Lease") ?? "";
+  if (saved)
+    await api(`api/heroes/${hero.id}/save`, { method: "PUT", body: saved, headers: { "X-Lease": lease } });
 
-  const host = await connect("GONE1");
+  const host = await connect(code);
   host.send({ t: "join", name: "Adenine", host: true, save: save(1) });
   await host.next("lobby");
-  const guest = await connect("GONE1", anon);
+  const guest = await connect(code, anon);
   guest.send({ t: "join", name: "Bdenine", host: false, save: save(2), hero: { id: hero.id, lease } });
   for (;;) if ((await host.next("lobby")).players.length === 2) break;
   host.send(START);
@@ -158,18 +162,28 @@ test("a PC gone after the start: the others play it home, and its Hero gets the 
   guest.send({ t: "in", f: 0, v: [0, 0, 0] });
   await host.next("in");
   host.send({ t: "ready" });
-  guest.send({ t: "ready" }); // (a PC gone before every PC is past its loading screen ends it: the next test)
+  guest.send({ t: "ready" }); // (a PC gone before every PC is past its loading screen ends it: a test below)
   await new Promise((r) => setTimeout(r, 100));
+  return { anon, api, hero, host, guest };
+}
 
+/** A save the game can load (slot 0 sealed), with `mark` at byte 100. */
+function card(mark: number): Uint8Array<ArrayBuffer> {
+  const c = new Uint8Array(SAVE_SIZE);
+  c[21] = 1;
+  c[100] = mark;
+  seal(c, 0);
+  return c;
+}
+
+test("a PC gone after the start: the others play it home, and its Hero gets the save they send", async () => {
+  const { api, hero, host, guest } = await guestVisit("GONE1", card(0));
   guest.ws.close(); // its tab closed
   expect(await host.next("gone")).toEqual({ t: "gone", k: 1, f: 2 });
   // Meanwhile the Hero is held: a reload waits for the Visit's save.
   expect((await api(`api/heroes/${hero.id}/open`, { method: "POST" })).status).toBe(423);
   // The Host's PC played it home and sends what it keeps.
-  const kept = new Uint8Array(card);
-  kept[100] = 7;
-  seal(kept, 0);
-  host.send({ t: "save", k: 1, save: btoa(String.fromCharCode(...kept)) });
+  host.send({ t: "save", k: 1, save: btoa(String.fromCharCode(...card(7))) });
   for (let i = 0; i < 20; i++) {
     const r = await api(`api/heroes/${hero.id}/save`);
     if (new Uint8Array(await r.arrayBuffer())[100] === 7) break;
@@ -177,6 +191,27 @@ test("a PC gone after the start: the others play it home, and its Hero gets the 
   }
   expect(new Uint8Array(await (await api(`api/heroes/${hero.id}/save`)).arrayBuffer())[100]).toBe(7);
   expect((await api(`api/heroes/${hero.id}/open`, { method: "POST" })).status).toBe(200);
+});
+
+test("a backup the admin puts back during a Visit: the Visit neither holds the Hero nor saves over it", async () => {
+  const { anon, api, hero, host, guest } = await guestVisit("GONE3", card(1), card(2));
+  const restore = await fetch(
+    new URL(`api/admin/players/anon-${anon}/heroes/${hero.id}/restore`, base.replace(/^ws/, "http")),
+    {
+      method: "POST",
+      headers: { "X-Admin-Secret": "test-admin" },
+    },
+  );
+  expect(restore.status).toBe(204);
+  guest.ws.close();
+  expect(await host.next("gone")).toEqual({ t: "gone", k: 1, f: 2 });
+  await new Promise((r) => setTimeout(r, 200));
+  const open = await api(`api/heroes/${hero.id}/open`, { method: "POST" }); // not 423: nothing to wait for
+  expect(open.status).toBe(200);
+  expect(new Uint8Array(await open.arrayBuffer())[100]).toBe(1);
+  host.send({ t: "save", k: 1, save: btoa(String.fromCharCode(...card(7))) });
+  await new Promise((r) => setTimeout(r, 200));
+  expect(new Uint8Array(await (await api(`api/heroes/${hero.id}/save`)).arrayBuffer())[100]).toBe(1);
 });
 
 test("a Guest who leaves home and saved: the others hear it left, and the Visit goes on", async () => {

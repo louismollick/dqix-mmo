@@ -335,3 +335,56 @@ host's clock must be right too: it checks each page's clock and DQVC week
 against its own. The Visit rooms connect to it too (at `SHADOW_URL`, with the
 secret). Locally, `apps/web/e2e/shadow.ts` and `apps/web/e2e/visit-shadow.ts`
 say how to run the shadow host from source.
+
+### Putting a save back
+
+Each Hero keeps one older save, its backup: the first save after an hour
+moves the one it replaces there, so while the Hero is played the backup is
+up to about an hour older than its save (after a break, as old as the save
+before it). A save the game couldn't resume (wrong size, broken checksums) is
+refused, so the backup is for a stored save that is valid but wrong (a bug
+that cost progress). A game the shadow catches is stopped without touching
+the stored save: what it played since then was never stored, and nothing
+brings it back. To restore one, give the server an admin secret once (in
+`apps/server`; unset, the admin routes answer 403):
+
+```sh
+bunx wrangler secret put ADMIN_SECRET
+```
+
+Then, with that secret in `ADMIN_SECRET` in your shell (`read -s
+ADMIN_SECRET`) and the player's Clerk user id (Clerk dashboard, Users) or
+PlayerId (an id with no Heroes lists none):
+
+```sh
+A="X-Admin-Secret: $ADMIN_SECRET"; SITE=https://dqix-mmo.louismollick.com
+curl -H "$A" $SITE/api/admin/players/user_123
+# {"player":"…","heroes":[{"id":"HERO","summary":{"name":"Ann","level":7,…},"updated":…,"backupAt":…,…}]}
+curl -X POST -H "$A" $SITE/api/admin/players/user_123/heroes/HERO/restore   # 204; 409: no backup yet
+```
+
+The save and the backup trade places, so running it again before the player
+plays on undoes it. A game or Visit still playing the Hero can't save over it
+(its next save is refused); the player opens the Hero again and plays from
+the restored save.
+
+Anything older (a bad save noticed after the next rotation, a deleted Hero)
+is Cloudflare's point-in-time recovery: a SQLite-backed Durable Object, as
+every one here is, keeps 30 days of history. It rewinds the player's whole
+Account object (all their Heroes) to a time, has no dashboard or wrangler
+command, and doesn't run locally, so it takes a few lines in `Account` and a
+temporary case in `admin()` (`apps/server/src/index.ts`) that calls it,
+deployed for the occasion
+([docs](https://developers.cloudflare.com/durable-objects/api/sqlite-storage-api/)):
+
+```ts
+async rewind(to: number): Promise<void> {
+  const undo = await this.ctx.storage.onNextSessionRestoreBookmark(await this.ctx.storage.getBookmarkForTime(to));
+  console.warn(`rewound to ${to}; to undo: ${undo}`); // onNextSessionRestoreBookmark(undo)
+  this.ctx.abort(); // restarts the object on the old data
+}
+```
+
+Have the player close the game and wait for any Visit they're on to end
+first: a game or Visit that had the Hero before that time gets its lease
+back, and could save over the rewind.

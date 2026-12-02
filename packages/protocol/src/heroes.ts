@@ -37,7 +37,7 @@ export interface HeroRow {
   summary: HeroSummary | null;
   /** What it has collected (collection.ts), from the same save. */
   collection: CollectionSummary | null;
-  /** Where the stored save came from (null: none yet). */
+  /** Where the stored save came from (null: none yet, or a backup the admin put back). */
   source: SaveSource | null;
   /**
    * Every save this Hero ever had came from the server's copy (a new game

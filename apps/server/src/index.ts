@@ -38,6 +38,7 @@ const VISIT_WS = /^\/api\/visits\/([^/]+)\/ws$/;
  *   GET /api/collections/:player/:hero?token=JWT a Hero's collection (collection.ts)
  *   GET /api/registry?token=JWT                 the treasure-map registry (registry.ts)
  *   /api/shadow/...?ticket=T                    the shadow host's: a session's saves (shadow())
+ *   /api/admin/...                              the admin's: putting a save back (admin())
  *   GET /toolchain/:version/:path               the toolchain bundle, from R2 (toolchain.ts)
  * Everything else is the website (static assets, see wrangler.jsonc).
  * Without accounts, every socket also takes `anon=ID` (AnonId).
@@ -59,6 +60,7 @@ export default {
         ? serveRegistry(url, env)
         : new Response("sign in first", { status: 401 });
     if (url.pathname.startsWith(`${SHADOW_PATH}/`)) return shadow(req, url, env);
+    if (url.pathname.startsWith("/api/admin/")) return admin(req, url, env);
     const v = url.pathname.match(VISIT_WS);
     if (v) {
       const code = VisitCode.safeParse(v[1]);
@@ -121,7 +123,11 @@ async function authenticate(url: URL, env: Env): Promise<string | null> {
 /** The player's public id (PlayerId): 16 hex digits of a hash of their account. */
 async function playerId(url: URL, env: Env): Promise<string | null> {
   const account = await authenticate(url, env);
-  if (!account) return null;
+  return account ? playerIdOf(account) : null;
+}
+
+/** An account's PlayerId (a Clerk user id, or `anon-ID` without accounts). */
+async function playerIdOf(account: string): Promise<string> {
   const hash = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(account));
   return [...new Uint8Array(hash, 0, 8)].map((b) => b.toString(16).padStart(2, "0")).join("");
 }
@@ -197,13 +203,7 @@ async function heroes(req: Request, url: URL, env: Env): Promise<Response> {
  * 409 when the Hero was opened elsewhere since (the session is over).
  */
 async function shadow(req: Request, url: URL, env: Env): Promise<Response> {
-  const given = new TextEncoder().encode(req.headers.get(SHADOW_SECRET_HEADER) ?? "");
-  const secret = new TextEncoder().encode(env.SHADOW_SECRET ?? "");
-  if (
-    !env.SHADOW_SECRET ||
-    given.byteLength !== secret.byteLength ||
-    !crypto.subtle.timingSafeEqual(given, secret)
-  )
+  if (!env.SHADOW_SECRET || !sameSecret(req.headers.get(SHADOW_SECRET_HEADER), env.SHADOW_SECRET))
     return new Response("not the shadow", { status: 403 });
   const t = await verifyTicket(env.SHADOW_SECRET, url.searchParams.get("ticket") ?? "");
   if (!t) return new Response("bad ticket", { status: 403 });
@@ -225,6 +225,40 @@ async function shadow(req: Request, url: URL, env: Env): Promise<Response> {
   if (what === "/caught" && req.method === "POST") {
     const r = await account.caught(t.hero, t.lease, Number(url.searchParams.get("frame") ?? 0));
     return new Response(null, { status: r === "ok" ? 204 : 409 });
+  }
+  return new Response("not found", { status: 404 });
+}
+
+/** The secret a request gave is this one (compared in constant time). */
+function sameSecret(given: string | null, secret: string): boolean {
+  const a = new TextEncoder().encode(given ?? "");
+  const b = new TextEncoder().encode(secret);
+  return a.byteLength === b.byteLength && crypto.subtle.timingSafeEqual(a, b);
+}
+
+const ADMIN_PLAYER = /^\/api\/admin\/players\/([^/]+)(?:\/heroes\/([0-9a-f-]{36})\/restore)?$/;
+
+/**
+ * The admin's calls, with ADMIN_SECRET in X-Admin-Secret (README "Putting a
+ * save back"). :player is a PlayerId (16 hex digits), or the account it
+ * comes from (a Clerk user id, `anon-ID` locally).
+ *   GET  /api/admin/players/:player                      their Heroes, with each backup's time (Account.audit())
+ *   POST /api/admin/players/:player/heroes/:hero/restore  the Hero's backup and save trade places (Account.restore())
+ */
+async function admin(req: Request, url: URL, env: Env): Promise<Response> {
+  if (!env.ADMIN_SECRET || !sameSecret(req.headers.get("X-Admin-Secret"), env.ADMIN_SECRET))
+    return new Response("not the admin", { status: 403 });
+  const m = url.pathname.match(ADMIN_PLAYER);
+  const given = m?.[1];
+  if (!given) return new Response("not found", { status: 404 });
+  const player = /^[0-9a-f]{16}$/.test(given) ? given : await playerIdOf(given);
+  const account = env.ACCOUNT.get(env.ACCOUNT.idFromName(player));
+  const hero = m[2];
+  if (!hero && req.method === "GET") return Response.json({ player, heroes: await account.audit() });
+  if (hero && req.method === "POST") {
+    const r = await account.restore(hero);
+    const status = { ok: 204, missing: 404, "no backup": 409 }[r];
+    return new Response(r === "ok" ? null : r, { status });
   }
   return new Response("not found", { status: 404 });
 }

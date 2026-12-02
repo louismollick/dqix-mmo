@@ -26,9 +26,12 @@ const HOLD_MS = 3 * 60 * 1000;
  * reload doesn't start from the save before the Visit and then lose the
  * Visit's earnings to it.
  *
- * Each Hero also keeps one older save (`backup`, from the last hourly
- * rotation: up to about an hour old), for us to put back by hand if a save
- * goes wrong; players don't see it.
+ * Each Hero also keeps one older save (`backup`: the first save after
+ * BACKUP_EVERY_MS moves the one it replaces there, so while played it is up
+ * to about an hour older than the save) that an admin can put back (restore(),
+ * README "Putting a save back"); players don't see it. Anything older
+ * (a Hero deleted, a bad save noticed late) is Cloudflare's point-in-time
+ * recovery of the whole account (same section).
  *
  * With a shadow (env.SHADOW_URL, docs/adr/0006-server-shadow.md), a Hero
  * is saved only by the shadow host (shadowWrite), solo or on a Visit: the
@@ -265,8 +268,15 @@ export class Account extends DurableObject<Env> {
     return page(save ? new Uint8Array(save) : null);
   }
 
-  /** A Visit's PC for this Hero is gone: its save comes from the others (see the top). */
+  /** A Visit's PC for this Hero is gone: its save comes from the others (see the top). Not once the Visit's lease is void (opened elsewhere, restored): that save would be refused anyway. */
   hold(id: string, lease: string): void {
+    const row = this.sql
+      .exec<{ lease: string | null; visit_lease: string | null }>(
+        "SELECT lease, visit_lease FROM heroes WHERE id = ?",
+        id,
+      )
+      .toArray()[0];
+    if (row?.lease !== lease || row.visit_lease !== lease) return;
     this.sql.exec(
       "INSERT OR REPLACE INTO holds (id, lease, until) VALUES (?, ?, ?)",
       id,
@@ -294,6 +304,50 @@ export class Account extends DurableObject<Env> {
   private held(id: string): boolean {
     const hold = this.sql.exec<{ until: number }>("SELECT until FROM holds WHERE id = ?", id).toArray()[0];
     return !!hold && hold.until > Date.now();
+  }
+
+  /** For the admin (index.ts): the Heroes as listed, with when each backup was taken (null: none yet). */
+  audit(): (HeroRow & { backupAt: number | null })[] {
+    const at = new Map(
+      this.sql
+        .exec<{ id: string; backup_at: number | null }>("SELECT id, backup_at FROM heroes")
+        .toArray()
+        .map((r) => [r.id, r.backup_at]),
+    );
+    return this.list().map((h) => ({ ...h, backupAt: at.get(h.id) ?? null }));
+  }
+
+  /**
+   * The admin puts the Hero's backup back (index.ts): the save and the backup
+   * trade places, so restoring again undoes it, and the next hour's saves
+   * don't rotate the replaced one away. The lease, a Visit's lease and its
+   * hold are void: a game or Visit still playing the old save gets "taken"
+   * on its next write, and the next open() starts from the restored save.
+   * Where the restored save came from isn't kept (`source` and `session`
+   * become null); `verified` stays as it was (it only ever goes from true to
+   * false, so the older save was at least as verified). The registry isn't
+   * told: it saw this save's maps when it was first stored.
+   */
+  restore(id: string): "ok" | "missing" | "no backup" {
+    const row = this.sql
+      .exec<{ backup: ArrayBuffer | null }>("SELECT backup FROM heroes WHERE id = ?", id)
+      .toArray()[0];
+    if (!row) return "missing";
+    if (!row.backup) return "no backup";
+    const save = new Uint8Array(row.backup);
+    const now = Date.now();
+    this.sql.exec("DELETE FROM holds WHERE id = ?", id);
+    // (SQLite reads every right-hand side from the row as it was: save and backup swap.)
+    this.sql.exec(
+      "UPDATE heroes SET save = backup, backup = save, backup_at = ?, updated = ?, summary = ?, collection = ?, source = NULL, session = NULL, lease = NULL, visit_lease = NULL WHERE id = ?",
+      now,
+      now,
+      JSON.stringify(summarize(save)),
+      summaryJson(save),
+      id,
+    );
+    console.warn(`admin: Hero ${id} restored from its backup`);
+    return "ok";
   }
 
   remove(id: string): void {
