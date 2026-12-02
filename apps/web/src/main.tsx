@@ -16,7 +16,7 @@ if (!root) throw new Error("no #root");
 // only be started once per page.
 createRoot(root).render(
   // The privacy policy is a page of its own: no Clerk, no game.
-  location.pathname === "/privacy" ? (
+  location.pathname.replace(/\/$/, "") === "/privacy" ? (
     <Privacy />
   ) : clerkKey ? (
     // Clerk's styles in their own layer, under Tailwind's utilities (styles.css), so ours dress its windows.

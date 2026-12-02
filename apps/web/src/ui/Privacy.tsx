@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 import { PAGE } from "./kit";
-import { DISCORD, GITHUB } from "./RomPicker";
+import { DISCORD } from "./RomPicker";
 
 /** When this policy last changed. */
 const UPDATED = "December 2, 2026";
@@ -30,48 +30,60 @@ export function Privacy() {
         <Section title="Your account">
           Sign-in is handled by Clerk. When you sign in with Discord or Google, or with an emailed code, Clerk
           keeps your email address and the name and picture your Discord or Google account shares, so you can
-          sign in again on any computer. Clerk sets cookies to keep you signed in. We use your account only to
-          know which Heroes are yours.
+          sign in again on any computer. Clerk sets cookies to keep you signed in. We use your account to know
+          which Heroes are yours.
         </Section>
 
         <Section title="Your Heroes">
-          Each Hero's save file is kept on our server (Cloudflare), with one backup up to an hour old, so you
-          can play it from any computer. While you play, the buttons you press are sent to the server's own
-          copy of your game (on a machine we run), which checks your saves are genuine and writes them. Those
-          inputs are not kept after your game ends. You can delete a Hero and its save at any time from your
-          Heroes.
+          Each Hero's save is kept on our server (Cloudflare), with the save before it as a backup, replaced
+          at most once an hour while you play. While you play, what your game takes in (your buttons and
+          touches, its clock and time zone, the other Heroes around you) is sent to our own copy of your game,
+          on a server we rent, which checks your saves are genuine and writes them. That is not kept after
+          your game ends, except a note of which Hero and when if a save fails the check.
+        </Section>
+
+        <Section title="Visits">
+          On a Visit, every player's game runs the whole Visit, so each one gets every player's save from the
+          start of the Visit and the buttons everyone presses during it.
         </Section>
 
         <Section title="What other players see">
-          Other players see your Hero's name, look, title, vocation and level, on the map and on your Hero
-          card, and can open your Hero's collection. The treasure-map registry lists the maps your Hero found
-          and cleared. The front page shows a few of the Heroes playing right now, with the same name, title,
-          vocation and level. Chat and whispers are passed on to the players they're for and not stored.
+          Other players see your Hero's name, look, title, vocation and level, and where it stands on the map,
+          and can open your Hero's card and collection. At the Quester's Rest, your Hero's guest card (its
+          records and message, and maybe a cleared treasure map) is passed to the players there, who keep it
+          in their game, as in the original. The treasure-map registry lists the maps your Hero found and
+          cleared. The front page shows anyone, signed in or not, a few of the Heroes playing right now, with
+          their name, title, vocation and level. Chat and whispers are passed on to the players they're for
+          and not stored.
         </Section>
 
         <Section title="Error reports and feedback">
-          When something breaks, the page sends an error report to PostHog, with your account's id, your
-          browser, the page's address and a rough location from your connection's address. Feedback you send
-          with the feedback button goes there too. There's no tracking of what you click or view, no session
-          recording and no ads.
+          When something breaks, the page sends an error report to PostHog: the error, the game's version,
+          your browser, the page's address and your IP address (for a rough location). Once you sign in, your
+          browser's reports are linked to your account's id. Feedback you send with the feedback button goes
+          there too. PostHog keeps an id in your browser's storage, cleared when you sign out. There's no
+          tracking of what you click or view, no session recording and no ads.
+        </Section>
+
+        <Section title="In your browser">
+          Besides your ROM and the game built from it: Clerk's sign-in cookies, PostHog's id, and your display
+          setting (Enhanced or Classic).
         </Section>
 
         <Section title="Who else gets your data">
-          Only the services above: Clerk for accounts, Cloudflare for the server, and PostHog for error
-          reports. We don't sell your data or share it with anyone else.
+          Only the services above: Clerk for accounts, Cloudflare for our server, the provider of the server
+          we rent for our copy of the game, and PostHog for error reports. We don't sell your data or share it
+          with anyone else.
         </Section>
 
         <Section title="Deleting your data">
-          Delete your Heroes from your Heroes list. To delete your account and everything kept with it, ask us
-          on{" "}
+          Delete a Hero from your Heroes list: its save goes, though our server can still restore it for up to
+          30 days, and the maps it found or cleared keep its name in the registry. To delete your account,
+          delete your Heroes, then message us on{" "}
           <a href={DISCORD} className="text-gold">
             Discord
-          </a>{" "}
-          or in a{" "}
-          <a href={`${GITHUB}/issues`} className="text-gold">
-            GitHub issue
           </a>
-          .
+          : we delete your sign-in and your error reports.
         </Section>
 
         <Section title="Changes">
