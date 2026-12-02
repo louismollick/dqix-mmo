@@ -281,7 +281,7 @@ export function GameView(props: {
                 async (jpeg) => {
                   // (not stored, e.g. offline: again in a while)
                   const stored = jpeg && (await uploadPortrait(props.token, saver.id, saver.lease, jpeg));
-                  if (!stored) s.portraitAt ??= Date.now() + 30_000;
+                  if (!stored && !saver.stopped) s.portraitAt ??= Date.now() + 30_000; // (stopped: not ours any more)
                 },
                 "image/jpeg",
                 0.85,
