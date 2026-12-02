@@ -13,6 +13,8 @@ import {
   readEngineHud,
   readParty,
 } from "../game/hud";
+import { touchMode } from "../game/touch";
+import { gameRect } from "./turn";
 
 /** The game's party and who is choosing commands: what the party cards show (React reads it). */
 export interface GameParty {
@@ -132,7 +134,7 @@ export class HudFrame {
   /**
    * The title bar over the two pages (the engine's LAYOUT_PAGES, mockup B):
    * where the engine left room for it, the page's name if the game tells it,
-   * and how to close it in a game (Esc is the game's B).
+   * and how to close it in a game (Esc is the game's B; on touch, the B button).
    */
   private placePageBar(f: HudSource, inGame: boolean) {
     const bar = this.pageBar;
@@ -143,7 +145,14 @@ export class HudFrame {
       return;
     }
     const title = f.title;
-    const close = this.typing ? "Type the name · Enter when done" : inGame ? "Esc to close" : "";
+    const touch = touchMode.get();
+    const close = this.typing
+      ? touch
+        ? ""
+        : "Type the name · Enter when done"
+      : inGame
+        ? `${touch ? "B" : "Esc"} to close`
+        : "";
     if (`${title}|${close}` !== this.pageTitle) {
       this.pageTitle = `${title}|${close}`;
       (bar.firstElementChild as HTMLElement).textContent = title;
@@ -181,8 +190,8 @@ export class HudFrame {
     const dpr = devicePixelRatio;
     for (const [part, el] of Object.entries(this.parts) as [HudPart, HTMLElement | null][]) {
       if (!el) continue;
-      const r = el.getBoundingClientRect();
-      const box = { x: r.x * dpr, y: r.y * dpr, w: r.width * dpr, h: r.height * dpr };
+      const r = gameRect(el.getBoundingClientRect());
+      const box = { x: r.x * dpr, y: r.y * dpr, w: r.w * dpr, h: r.h * dpr };
       const keep =
         (document.activeElement instanceof HTMLInputElement && el.contains(document.activeElement)) ||
         !!el.querySelector("[data-urgent]");

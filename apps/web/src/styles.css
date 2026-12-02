@@ -65,3 +65,48 @@
     font-weight: 600;
   }
 }
+
+/*
+ * The game's page (ui/kit.tsx GAME) is the game's: a finger never scrolls or
+ * zooms it, nor selects or calls up a menu on a touch screen (the touch
+ * controls and the chat take touches themselves, ui/TouchControls.tsx).
+ */
+.game {
+  touch-action: none;
+}
+@media (pointer: coarse) {
+  /* No pull-to-refresh: a swipe down on a panel or the chat would reload the game. */
+  html,
+  body {
+    overscroll-behavior: none;
+  }
+  .game {
+    user-select: none;
+    -webkit-user-select: none;
+    -webkit-touch-callout: none;
+  }
+  .game :is(input, textarea) {
+    user-select: text;
+    -webkit-user-select: text;
+  }
+  /* 16px or more: iOS zooms the page into a text field typed in with smaller letters. */
+  :is(input, textarea) {
+    font-size: max(16px, 1em); /* (unlayered: over the utilities' text sizes) */
+  }
+}
+/*
+ * A phone held upright: the game's page turned a quarter clockwise, landscape
+ * when the phone is turned sideways, rotation lock or not (ui/turn.ts has the
+ * same query, and turns points and boxes into the page's pixels).
+ */
+@media (orientation: portrait) and (pointer: coarse) and (max-width: 540px) {
+  .game {
+    position: fixed;
+    top: 0;
+    left: 100vw;
+    width: 100dvh;
+    height: 100vw;
+    transform-origin: 0 0;
+    transform: rotate(90deg);
+  }
+}

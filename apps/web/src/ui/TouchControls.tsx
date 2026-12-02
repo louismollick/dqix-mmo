@@ -1,0 +1,185 @@
+import { type PointerEvent, type ReactNode, useEffect, useState, useSyncExternalStore } from "react";
+import { DS_BIT, type DsButton } from "../game/input";
+import { touchMode, touchPad } from "../game/touch";
+import { gamePoint } from "./turn";
+
+/** How far the knob goes from the stick's centre (CSS px): there, the stick is pushed all the way. */
+const REACH = 35;
+/** Closer to the centre than this, the stick is let go (a resting thumb doesn't walk). */
+const DEAD = 6;
+
+/**
+ * The on-screen controls of a touch screen (game/touch.ts): a stick on the
+ * left that appears where the thumb lands (it walks any way, and moves the
+ * cursor in menus); A, B, X (Menu) and Y (Map) on the right; L and R turn
+ * the camera. Each control follows its own finger, so walking and pressing A
+ * go together. Hidden while a text field is typed in (chat): its buttons
+ * let go.
+ */
+export function TouchControls() {
+  const on = useSyncExternalStore(touchMode.subscribe, touchMode.get);
+  const [typing, setTyping] = useState(false);
+  useEffect(() => {
+    const focus = () =>
+      setTyping(
+        document.activeElement instanceof HTMLInputElement ||
+          document.activeElement instanceof HTMLTextAreaElement,
+      );
+    addEventListener("focusin", focus);
+    addEventListener("focusout", focus);
+    return () => {
+      removeEventListener("focusin", focus);
+      removeEventListener("focusout", focus);
+    };
+  }, []);
+  const shown = on && !typing;
+  useEffect(() => {
+    if (!shown) touchPad.clear();
+  }, [shown]);
+  if (!shown) return null;
+  return (
+    <div className="touch-controls pointer-events-none absolute inset-0 z-[15] select-none">
+      <Stick />
+      <Button b="l" className="bottom-[164px] left-4 h-[30px] w-11 rounded-[9px] text-[13px]">
+        L
+      </Button>
+      <Button b="r" className="right-[106px] bottom-[164px] h-[30px] w-11 rounded-[9px] text-[13px]">
+        R
+      </Button>
+      <Button b="a" className="right-6 bottom-10 size-[74px] rounded-full text-2xl">
+        A
+      </Button>
+      <Button b="b" className="right-[110px] bottom-[22px] size-[52px] rounded-full text-lg">
+        B
+      </Button>
+      <Button b="x" className="right-[106px] bottom-[92px] size-[46px] rounded-full text-xs leading-none">
+        X<small className="text-[10px]">Menu</small>
+      </Button>
+      <Button b="y" className="right-12 bottom-[130px] size-[46px] rounded-full text-xs leading-none">
+        Y<small className="text-[10px]">Map</small>
+      </Button>
+    </div>
+  );
+}
+
+/** The controls' look: see-through, rimmed like the game's windows; gold while held. */
+const LOOK =
+  "border-[2.5px] border-rim/75 bg-[rgb(8_9_18/.38)] shadow-[0_0_0_1px_rgb(0_0_0/.45)] [text-shadow:0_1px_2px_#000]";
+
+/** One DS button: held while its finger is down. */
+function Button({ b, className, children }: { b: DsButton; className: string; children: ReactNode }) {
+  const [down, setDown] = useState(false);
+  const bit = DS_BIT[b];
+  const up = () => {
+    touchPad.release(bit);
+    setDown(false);
+  };
+  useEffect(() => () => touchPad.release(bit), [bit]);
+  return (
+    <div
+      data-button={b}
+      className={`pointer-events-auto absolute flex flex-col items-center justify-center font-extrabold ${LOOK} ${down ? "border-gold bg-[rgb(242_193_58/.45)]" : ""} ${className}`}
+      onPointerDown={(e) => {
+        e.preventDefault();
+        e.currentTarget.setPointerCapture(e.pointerId);
+        touchPad.press(bit);
+        setDown(true);
+      }}
+      onPointerUp={up}
+      onPointerCancel={up}
+      onLostPointerCapture={up}
+    >
+      {children}
+    </div>
+  );
+}
+
+/**
+ * The stick: its area is the lower left of the screen; the stick shows at its
+ * rest spot until a thumb lands, then centres on it and follows the thumb up
+ * to REACH away.
+ */
+function Stick() {
+  /** The thumb's finger, where it landed in the area and the knob's offset from there (CSS px of the game's page), or null. */
+  const [thumb, setThumb] = useState<{ id: number; x: number; y: number; dx: number; dy: number } | null>(
+    null,
+  );
+  useEffect(() => () => touchPad.stick(0, 0), []);
+  /** A finger's point in the area (its layout offsets: unturned, like gamePoint's). */
+  const inArea = (e: PointerEvent<HTMLElement>) => {
+    const p = gamePoint(e.clientX, e.clientY);
+    return { x: p.x - e.currentTarget.offsetLeft, y: p.y - e.currentTarget.offsetTop };
+  };
+  const move = (e: PointerEvent<HTMLElement>) => {
+    if (!thumb || e.pointerId !== thumb.id) return;
+    const p = inArea(e);
+    let dx = p.x - thumb.x;
+    let dy = p.y - thumb.y;
+    const d = Math.hypot(dx, dy);
+    if (d > REACH) {
+      dx = (dx / d) * REACH;
+      dy = (dy / d) * REACH;
+    }
+    setThumb({ ...thumb, dx, dy });
+    const push = d < DEAD ? 0 : 32767 / REACH;
+    touchPad.stick(Math.round(dx * push), Math.round(dy * push));
+  };
+  const up = (e: PointerEvent) => {
+    if (e.pointerId !== thumb?.id) return;
+    setThumb(null);
+    touchPad.stick(0, 0);
+  };
+  return (
+    <div
+      className="stick-area pointer-events-auto absolute bottom-0 left-0 h-[62%] w-[45%]"
+      onPointerDown={(e) => {
+        if (thumb) return;
+        e.preventDefault();
+        e.currentTarget.setPointerCapture(e.pointerId);
+        setThumb({ id: e.pointerId, ...inArea(e), dx: 0, dy: 0 });
+      }}
+      onPointerMove={move}
+      onPointerUp={up}
+      onPointerCancel={up}
+      onLostPointerCapture={up}
+    >
+      {thumb ? (
+        <StickDrawn x={thumb.x} y={thumb.y} dx={thumb.dx} dy={thumb.dy} ring={124} knob={54} />
+      ) : (
+        <StickDrawn rest ring={112} knob={50} />
+      )}
+    </div>
+  );
+}
+
+/** The stick's ring and knob: centred on (x, y) of its area, or at rest in the area's lower left. */
+function StickDrawn(props: {
+  x?: number;
+  y?: number;
+  dx?: number;
+  dy?: number;
+  rest?: boolean;
+  ring: number;
+  knob: number;
+}) {
+  const { ring, knob, dx = 0, dy = 0 } = props;
+  const place = props.rest
+    ? { left: 28, bottom: 48 }
+    : { left: (props.x ?? 0) - ring / 2, top: (props.y ?? 0) - ring / 2 };
+  return (
+    <div
+      className={`pointer-events-none absolute rounded-full border-[2.5px] border-rim/55 bg-[rgb(8_9_18/.25)] ${props.rest ? "opacity-60" : ""}`}
+      style={{ ...place, width: ring, height: ring }}
+    >
+      <div
+        className="absolute rounded-full border-[2.5px] border-rim/90 bg-rim/55 shadow-[0_0_0_1px_rgb(0_0_0/.45)]"
+        style={{
+          width: knob,
+          height: knob,
+          left: (ring - knob) / 2 - 2.5 + dx,
+          top: (ring - knob) / 2 - 2.5 + dy,
+        }}
+      />
+    </div>
+  );
+}

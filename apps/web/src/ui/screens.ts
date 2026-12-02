@@ -1,16 +1,21 @@
 import type { PlayerId } from "@dqix-mmo/protocol";
 import type { NameLabel } from "../game/ghosts";
+import { touchMode } from "../game/touch";
+import { gamePoint } from "./turn";
 
 /**
  * The canvas over the game: Ghosts' nameplates, and the mouse. Clicking a
- * nameplate calls `onPlate` instead of touching the screen.
+ * nameplate calls `onPlate` instead of touching the screen. A finger only
+ * picks nameplates: on a touch screen the touch controls play the game
+ * (game/touch.ts), so a stray thumb never presses the game's screen.
  *
  * Enhanced (the engine's GPU renderer, engine/runtime/web_gl.c): the engine
  * draws the screens into its canvas under this one, and maps the mouse
  * (`pointer`) to the touch screen itself. Classic (or no WebGL2): this canvas
  * draws both screens, the bottom one (DQIX's field, and the touch screen) as
  * large as the window allows and the top one (the map) small in the
- * bottom-right corner (in portrait: above the big one, clear of the chat),
+ * bottom-right corner (in portrait: above the big one, clear of the chat;
+ * on a touch screen top right, clear of the buttons),
  * and `touch` is where the mouse is on the bottom one.
  */
 /**
@@ -53,11 +58,13 @@ export class Screens {
     this.ctx = ctx;
     this.srcCtx = srcCtx;
     this.onDown = (e) => {
-      const at = { x: e.offsetX * devicePixelRatio, y: e.offsetY * devicePixelRatio };
+      const page = gamePoint(e.clientX, e.clientY); // (the canvas fills the game's page)
+      const at = { x: page.x * devicePixelRatio, y: page.y * devicePixelRatio };
       const plate = this.plates.find(
         (r) => at.x >= r.x && at.x < r.x + r.w && at.y >= r.y && at.y < r.y + r.h,
       );
-      if (plate && this.onPlate) return this.onPlate(plate.id, { x: e.clientX, y: e.clientY });
+      if (plate && this.onPlate) return this.onPlate(plate.id, page);
+      if (e.pointerType === "touch") return;
       canvas.setPointerCapture(e.pointerId);
       this.down = at;
       canvas.onpointermove = (m) => {
@@ -120,12 +127,13 @@ export class Screens {
         h: 192 * scale,
       };
       // the top screen small in the bottom right corner; in portrait, above the big one where
-      // there is room (as on the DS), so the chat along the bottom stays clear of it
+      // there is room (as on the DS), so the chat along the bottom stays clear of it; on touch,
+      // top right (the buttons are bottom right)
       const above = big.y >= 192 * ss + 16;
       top = {
         ...NONE,
         x: w - 256 * ss - 8,
-        y: above ? big.y - 192 * ss - 8 : h - 192 * ss - 8,
+        y: above ? big.y - 192 * ss - 8 : touchMode.get() ? 8 : h - 192 * ss - 8,
         w: 256 * ss,
         h: 192 * ss,
       };

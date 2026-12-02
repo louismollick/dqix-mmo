@@ -10,6 +10,7 @@ import { Chat, type WhisperTo } from "./Chat";
 import { CollectionPage } from "./Collection";
 import type { GameParty, HudFrame } from "./hud-frame";
 import { Cursor, Gauge, HUD_PART, Menu, type MenuItem, NameTab, OVER_GAME } from "./kit";
+import { gamePoint } from "./turn";
 
 /** A Hero card asked for: whose, and where on the page (the click). */
 export interface Picked {
@@ -66,7 +67,7 @@ export function Social({
   const hero = (id: PlayerId): HeroCard | null => view.players.get(id)?.look ?? null;
   const lines = useMemo(() => [...view.chat, ...s.lines].sort((a, b) => a.at - b.at), [view.chat, s.lines]);
   const others = [...view.players.values()].filter((p) => p.id !== view.you);
-  const pickAt = (id: PlayerId) => (e: React.MouseEvent) => pick({ id, at: { x: e.clientX, y: e.clientY } });
+  const pickAt = (id: PlayerId) => (e: React.MouseEvent) => pick({ id, at: gamePoint(e.clientX, e.clientY) });
 
   return (
     <>
@@ -160,9 +161,9 @@ export function Social({
 /** The party's Status window, top left (GameView, VisitView): as wide as the room beside Classic's picture allows (--hud-side). */
 export const PARTY_W =
   "w-[min(clamp(176px,13vw,260px),var(--hud-side,260px))] text-[clamp(12px,0.72vw,15px)]";
-/** Asks, top centre over the game, like the game's own system messages (z: below the Controls panel; in a Visit's lobby, above its cover). */
+/** Asks, top centre over the game, like the game's own system messages (z: below the Controls panel; in a Visit's lobby, above its cover); on a touch screen under the chat's row. */
 export const ASKS_AT =
-  "absolute top-2 left-1/2 w-[min(400px,calc(100%-2*clamp(190px,14vw,280px)))] min-w-[260px] -translate-x-1/2";
+  "absolute top-2 pointer-coarse:top-14 left-1/2 w-[min(400px,calc(100%-2*clamp(190px,14vw,280px)))] min-w-[260px] -translate-x-1/2";
 /** Top right: the minimap and who's here under it. */
 export const HUD_TR =
   "absolute top-2 right-2 flex w-[min(clamp(112px,11vw,210px),var(--hud-side,210px))] flex-col gap-1.5 text-[clamp(12px,0.72vw,15px)]";
@@ -280,14 +281,15 @@ function Card(props: {
       removeEventListener("keydown", key);
     };
   }, []);
-  // Where it was clicked, kept inside the window by its own size.
+  // Where it was clicked, kept inside the game's page by its own size (in the page's pixels: it may be turned, turn.ts).
   const [at, setAt] = useState({ left: props.at.x, top: props.at.y + 8 });
   useLayoutEffect(() => {
-    const r = el.current?.getBoundingClientRect();
-    if (!r) return;
+    const card = el.current;
+    const page = card?.closest(".game");
+    if (!card || !page) return;
     setAt({
-      left: Math.max(0, Math.min(props.at.x, innerWidth - r.width - 8)),
-      top: Math.max(0, Math.min(props.at.y + 8, innerHeight - r.height - 8)),
+      left: Math.max(0, Math.min(props.at.x, page.clientWidth - card.offsetWidth - 8)),
+      top: Math.max(0, Math.min(props.at.y + 8, page.clientHeight - card.offsetHeight - 8)),
     });
   }, [props.at.x, props.at.y, props.hero]);
   const items: MenuItem[] = [];

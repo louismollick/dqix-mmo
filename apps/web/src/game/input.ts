@@ -1,7 +1,8 @@
 import type { EngineInput } from "../engine/engine";
+import { touchMode, touchPad } from "./touch";
 
 /** The DS's buttons, by their bit in the engine's key word (engine/runtime/input.c). */
-const DS_BIT = {
+export const DS_BIT = {
   a: 0,
   b: 1,
   select: 2,
@@ -52,14 +53,16 @@ const MIN_PRESS_MS = 50;
 
 /** A stick axis (-1..1) in the engine's units (-32767..32767, SDL's). */
 const axis = (v: number | undefined) => Math.round((v ?? 0) * 32767);
+/** Whichever of two sticks' axes is pushed further (the controller's or the touch stick). */
+const further = (a: number, b: number) => (Math.abs(a) >= Math.abs(b) ? a : b);
 
 /**
- * Tracks the DS buttons held on the keyboard and the first controller with
- * the standard mapping (any other reports its buttons and axes in its own
- * order), and that controller's sticks. Keys typed into a text field (chat)
- * are ignored, and so are browser shortcuts (Ctrl, Alt or Cmd held), so
- * typing never moves the Hero. Call `read` once per frame: it polls the
- * controller.
+ * Tracks the DS buttons held on the keyboard, the first controller with the
+ * standard mapping (any other reports its buttons and axes in its own order)
+ * and the touch controls (touch.ts), and the sticks of both. Keys typed into
+ * a text field (chat) are ignored, and so are browser shortcuts (Ctrl, Alt
+ * or Cmd held), so typing never moves the Hero. Call `read` once per frame:
+ * it polls the controller.
  */
 export function trackKeys(): { read: () => Pick<EngineInput, "keys" | "sticks">; dispose: () => void } {
   /** The bound keys down now, by KeyboardEvent.code (W and ↑ are both held, not just "up"). */
@@ -82,6 +85,7 @@ export function trackKeys(): { read: () => Pick<EngineInput, "keys" | "sticks">;
       return;
     }
     held.add(e.code);
+    touchMode.set(false);
     downAt.set(bit, performance.now());
     e.preventDefault(); // Tab, Space, Backspace: the game's, not the page's
   };
@@ -105,14 +109,24 @@ export function trackKeys(): { read: () => Pick<EngineInput, "keys" | "sticks">;
       if (pad)
         for (const [b, { pad: i }] of Object.entries(BINDINGS))
           if (pad.buttons[i]?.pressed) padKeys |= 1 << DS_BIT[b as DsButton];
-      for (let bit = 0; bit < 12; bit++) if (padKeys & ~padBefore & (1 << bit)) downAt.set(bit, now);
+      if (padKeys & ~padBefore) touchMode.set(false);
+      const touch = touchPad.read();
+      for (let bit = 0; bit < 12; bit++)
+        if (((padKeys & ~padBefore) | touch.pressed) & (1 << bit)) downAt.set(bit, now);
       padBefore = padKeys;
-      let keys = padKeys;
+      let keys = padKeys | touch.held;
       for (const code of held) keys |= 1 << (KEY_BIT.get(code) ?? 0);
       for (const [bit, at] of downAt)
         if (now - at < MIN_PRESS_MS) keys |= 1 << bit;
         else downAt.delete(bit);
-      return { keys, sticks: { lx: axis(pad?.axes[0]), ly: axis(pad?.axes[1]), rx: axis(pad?.axes[2]) } };
+      return {
+        keys,
+        sticks: {
+          lx: further(axis(pad?.axes[0]), touch.lx),
+          ly: further(axis(pad?.axes[1]), touch.ly),
+          rx: axis(pad?.axes[2]),
+        },
+      };
     },
     dispose() {
       removeEventListener("keydown", down);

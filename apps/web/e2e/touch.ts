@@ -1,0 +1,221 @@
+/**
+ * The touch controls, end to end in the real app on a phone: in landscape the
+ * stick walks (with another finger on A too), a quick tap on X opens the menu
+ * and B closes it, a tap on the field doesn't touch the game, a pinch doesn't
+ * zoom the page, the chat opens at the top and a key hides the controls; held
+ * upright, the game is drawn turned and the stick still walks.
+ *
+ * Needs your ROM and a save standing in the field (e.g. the canvass test's
+ * qr-adenine.sav). With `bun run dev`:
+ *
+ *   bun e2e/touch.ts <rom.nds> <save.sav>
+ *
+ * Screenshots: e2e/touch-field.png, e2e/touch-menu.png, e2e/touch-chat.png,
+ * e2e/touch-upright.png, e2e/touch-upright-chat.png, e2e/touch-settings.png,
+ * e2e/touch-classic.png
+ * (and e2e/touch-fail-N.png for each failed check).
+ */
+import type { CDPSession, Page } from "playwright-core";
+import { APP, BOOT, DEV_PARAMS, prepare, profiles, sleep } from "./player";
+
+const [rom, save] = process.argv.slice(2);
+if (!rom || !save) throw new Error("usage: bun e2e/touch.ts <rom.nds> <save.sav>");
+
+type Hero = { free: number; x: number; z: number };
+/** The Hero from the engine (engine/runtime/ghost.h: free, then x y z), or null before there is one. */
+const hero = (page: Page) =>
+  page.evaluate((): Hero | null => {
+    type Module = { HEAPU8: Uint8Array; _dqix_hero(): number };
+    const m = (window as unknown as { __dqix?: { module: Module } }).__dqix?.module;
+    const at = m?._dqix_hero();
+    if (!m || !at) return null;
+    const w = new Int32Array(m.HEAPU8.buffer, at, 5);
+    return { free: w[1] ?? 0, x: w[2] ?? 0, z: w[4] ?? 0 };
+  });
+const moved = (a: Hero | null, b: Hero | null) => (a && b ? Math.hypot(a.x - b.x, a.z - b.z) / 4096 : 0);
+
+async function until(page: Page, what: string, ok: (h: Hero) => boolean, ms = 10_000) {
+  const end = Date.now() + ms;
+  while (Date.now() < end) {
+    const h = await hero(page);
+    if (h && ok(h)) return true;
+    await sleep(200);
+  }
+  console.log(`  (timed out waiting: ${what})`);
+  return false;
+}
+let fails = 0;
+async function check(page: Page, ok: boolean, what: string) {
+  console.log(`${ok ? "ok  " : "FAIL"} ${what}`);
+  if (ok) return;
+  process.exitCode = 1;
+  await page.screenshot({ path: `e2e/touch-fail-${++fails}.png` });
+}
+
+type Finger = { x: number; y: number; id: number };
+/** Fingers down, moved (all those down) or lifted (those lifted; none: all), through the DevTools protocol. */
+const fingers = (cdp: CDPSession, type: "touchStart" | "touchMove" | "touchEnd", points: Finger[]) =>
+  cdp.send("Input.dispatchTouchEvent", { type, touchPoints: points });
+/** The middle of an element on the screen. */
+async function middle(page: Page, selector: string) {
+  const b = await page.locator(selector).boundingBox();
+  if (!b) throw new Error(`${selector} isn't shown`);
+  return { x: b.x + b.width / 2, y: b.y + b.height / 2 };
+}
+/** A finger on the stick pushed (dx, dy) on the screen for `ms`, while `also` fingers stay down. */
+async function push(cdp: CDPSession, page: Page, dx: number, dy: number, ms: number, also: Finger[] = []) {
+  const at = await middle(page, ".stick-area");
+  const f = { ...at, id: 1 };
+  const to = { ...f, x: f.x + dx, y: f.y + dy };
+  await fingers(cdp, "touchStart", [...also, f]);
+  for (let i = 1; i <= 4; i++) {
+    await fingers(cdp, "touchMove", [...also, { ...f, x: f.x + (dx * i) / 4, y: f.y + (dy * i) / 4 }]);
+    await sleep(30);
+  }
+  await sleep(ms);
+  await fingers(cdp, "touchEnd", [to]); // (touchEnd lists the fingers lifted)
+}
+/** A tap with no time between down and up: the hardest case. */
+async function tap(cdp: CDPSession, at: { x: number; y: number }) {
+  await fingers(cdp, "touchStart", [{ ...at, id: 9 }]);
+  await fingers(cdp, "touchEnd", []);
+}
+
+const browser = profiles();
+try {
+  const context = await browser.context(
+    "Touch",
+    { width: 844, height: 390 },
+    { hasTouch: true, isMobile: true, deviceScaleFactor: 2 },
+  );
+  const page = context.pages()[0] as Page;
+  page.on("pageerror", (e) => console.log("pageerror:", e.message));
+  const id = await prepare(page, save);
+  await page.goto(
+    `${APP}?${new URLSearchParams({ hero: id, DQIX_INPUT: BOOT, DQIX_RTC: "1760000000", ...DEV_PARAMS })}`,
+  );
+  await page.locator('input[type="file"]').setInputFiles(rom);
+  const cdp = await context.newCDPSession(page);
+  let ready = 0;
+  for (const start = Date.now(); ready < 2; await sleep(3000)) {
+    ready = (await hero(page))?.free === 1 ? ready + 1 : 0;
+    if (Date.now() - start > 360_000) throw new Error("timed out");
+  }
+
+  await check(page, await page.locator("[data-button=a]").isVisible(), "the touch controls show on a phone");
+  await page.screenshot({ path: "e2e/touch-field.png" });
+
+  let before = await hero(page);
+  await push(cdp, page, 40, 0, 800);
+  await sleep(300);
+  await check(page, moved(before, await hero(page)) > 0.5, "the stick walks");
+
+  // (B held stops the game's stylus walk, as on a controller: A is what's held while walking, to talk)
+  const a = { ...(await middle(page, "[data-button=a]")), id: 2 };
+  await fingers(cdp, "touchStart", [a]);
+  before = await hero(page);
+  await push(cdp, page, -40, 0, 800, [a]);
+  await fingers(cdp, "touchEnd", []);
+  await sleep(300);
+  await check(page, moved(before, await hero(page)) > 0.5, "the stick walks while another finger holds A");
+
+  await sleep(500);
+  await tap(cdp, await middle(page, "[data-button=x]"));
+  await check(page, await until(page, "the menu", (h) => h.free !== 1), "a quick tap on X opens the menu");
+  await sleep(1000);
+  await page.screenshot({ path: "e2e/touch-menu.png" });
+  await tap(cdp, await middle(page, "[data-button=b]"));
+  await check(page, await until(page, "free again", (h) => h.free === 1), "B closes it");
+
+  await sleep(500);
+  before = await hero(page);
+  for (const at of [
+    { x: 422, y: 200 },
+    { x: 600, y: 120 },
+  ]) {
+    await fingers(cdp, "touchStart", [{ ...at, id: 3 }]);
+    await sleep(400);
+    await fingers(cdp, "touchEnd", []);
+  }
+  await sleep(800);
+  const after = await hero(page);
+  await check(
+    page,
+    moved(before, after) < 0.1 && after?.free === 1,
+    "a tap on the field doesn't touch the game",
+  );
+
+  await fingers(cdp, "touchStart", [
+    { x: 400, y: 200, id: 4 },
+    { x: 440, y: 200, id: 5 },
+  ]);
+  for (let i = 1; i <= 5; i++)
+    await fingers(cdp, "touchMove", [
+      { x: 400 - 40 * i, y: 200, id: 4 },
+      { x: 440 + 40 * i, y: 200, id: 5 },
+    ]);
+  await fingers(cdp, "touchEnd", []);
+  await sleep(300);
+  await check(
+    page,
+    (await page.evaluate(() => visualViewport?.scale)) === 1,
+    "a pinch doesn't zoom the page",
+  );
+
+  await page.locator("button[title=Chat]").tap();
+  await sleep(300);
+  const chat = await page.evaluate(() => ({
+    typing: document.activeElement?.tagName === "INPUT",
+    top: document.querySelector(".chat")?.getBoundingClientRect().top ?? -1,
+    controls: !!document.querySelector(".touch-controls"),
+  }));
+  await check(page, chat.typing && chat.top < 20, "the chat opens at the top, typing");
+  await check(page, !chat.controls, "and the controls hide while typing");
+  await page.screenshot({ path: "e2e/touch-chat.png" });
+  await page.getByText("Close", { exact: true }).tap();
+  await sleep(300);
+
+  await page.keyboard.press("KeyW");
+  await sleep(200);
+  await check(page, !(await page.locator(".touch-controls").count()), "a key hides the controls");
+  await tap(cdp, { x: 422, y: 200 });
+  await sleep(200);
+  await check(page, await page.locator(".touch-controls").isVisible(), "a touch brings them back");
+
+  await page.setViewportSize({ width: 390, height: 844 });
+  await sleep(1500);
+  const turned = await page.evaluate(
+    () => getComputedStyle(document.querySelector(".game") as Element).transform,
+  );
+  await check(page, turned !== "none", "held upright, the game is drawn turned");
+  await page.screenshot({ path: "e2e/touch-upright.png" });
+  before = await hero(page);
+  await push(cdp, page, 0, 40, 800); // down the upright screen: right in the turned game
+  await sleep(300);
+  await check(page, moved(before, await hero(page)) > 0.5, "and the stick walks");
+  await page.locator("button[title=Chat]").tap();
+  await sleep(300);
+  const upright = await page.evaluate(() => {
+    const r = document.querySelector(".chat")?.getBoundingClientRect();
+    return r ? { top: r.top, wide: r.width > r.height } : null;
+  });
+  await check(page, !!upright && upright.top < 20 && upright.wide, "the chat opens upright, at the top");
+  await page.screenshot({ path: "e2e/touch-upright-chat.png" });
+  await page.getByText("Close", { exact: true }).tap();
+  await page.setViewportSize({ width: 844, height: 390 });
+  await sleep(1000);
+  await page.locator("button[title^=Controls]").tap();
+  await sleep(300);
+  await check(page, await page.getByText("Display").isVisible(), "? opens the settings");
+  await page.screenshot({ path: "e2e/touch-settings.png" });
+  // Classic: the picture fills the middle, and the chat and ? stay (? is the way back to Enhanced).
+  await page.getByText("Classic", { exact: true }).tap();
+  await page.locator(".controls-backdrop").tap({ position: { x: 5, y: 5 } });
+  await sleep(1500);
+  await check(page, await page.locator("button[title^=Controls]").isVisible(), "in Classic, ? stays");
+  await page.screenshot({ path: "e2e/touch-classic.png" });
+  await page.locator("button[title^=Controls]").tap();
+  await page.getByText("Enhanced", { exact: true }).tap();
+} finally {
+  await browser.close();
+}

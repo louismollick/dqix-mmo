@@ -163,11 +163,11 @@ export function PageBar({ bar }: { bar: (el: HTMLElement | null) => void }) {
   );
 }
 
-/** A line over the game, top centre: an error, or a notice. */
+/** A line over the game, top centre (on a touch screen under the chat's row): an error, or a notice. */
 export function Banner({ children, error }: { children: ReactNode; error?: boolean }) {
   return (
     <p
-      className={`${error ? "error text-ko" : "notice"} win absolute top-2 left-1/2 z-10 m-0 max-w-[calc(100%-16px)] -translate-x-1/2 px-4 py-1.5 font-serif font-medium`}
+      className={`${error ? "error text-ko" : "notice"} win absolute top-2 pointer-coarse:top-14 left-1/2 z-10 m-0 max-w-[calc(100%-16px)] -translate-x-1/2 px-4 py-1.5 font-serif font-medium`}
     >
       {children}
     </p>
