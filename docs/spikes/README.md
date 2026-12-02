@@ -6,6 +6,7 @@ machines they ran on.
 
 - `wasm-runtime.md`: the engine in WebAssembly; why JSPI (ADR 0002).
 - `browser-build.md`: building the game from the ROM inside the tab (ADR 0003).
+- `first-build-time.md`: where that first build's time goes, and making it faster on desktops and phones.
 - `canvassing.md`: tag mode without the radio: guest cards.
 - `ghosts.md`: reading the Hero and drawing other players in the field.
 - `native-visits.md`: co-op Visits natively: cost, start time, guest limits.

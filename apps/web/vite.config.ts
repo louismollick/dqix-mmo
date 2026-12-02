@@ -1,5 +1,6 @@
 import { createReadStream, existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { join, normalize } from "node:path";
+import { createBrotliDecompress } from "node:zlib";
 import tailwindcss from "@tailwindcss/vite";
 import react from "@vitejs/plugin-react";
 import { zipSync } from "fflate";
@@ -24,10 +25,18 @@ function localToolchain(): Plugin {
   const serve: Connect.NextHandleFunction = (req, res, next) => {
     const name = normalize(decodeURIComponent((req.url ?? "").split("?")[0] ?? "")).replace(/^\/+/, "");
     const file = join(TOOLCHAIN, name);
-    if (!file.startsWith(`${TOOLCHAIN}/`) || !existsSync(file) || !statSync(file).isFile()) return next();
+    if (!file.startsWith(`${TOOLCHAIN}/`)) return next();
+    // brotli'd in the bundle (<file>.br): sent as it is, like the Worker does, to a
+    // browser that takes brotli here (Chrome only does over HTTPS), unpacked otherwise
+    const br = existsSync(`${file}.br`);
+    const path = br ? `${file}.br` : file;
+    if (!existsSync(path) || !statSync(path).isFile()) return next();
+    const sendBr = br && /\bbr\b/.test(String(req.headers["accept-encoding"] ?? ""));
+    if (sendBr) res.setHeader("Content-Encoding", "br");
     res.setHeader("Content-Type", TYPES[name.slice(name.lastIndexOf("."))] ?? "application/octet-stream");
     res.setHeader("Cache-Control", "public, max-age=31536000, immutable");
-    createReadStream(file).pipe(res);
+    const body = createReadStream(path);
+    (br && !sendBr ? body.pipe(createBrotliDecompress()) : body).pipe(res);
   };
   return {
     name: "local-toolchain",

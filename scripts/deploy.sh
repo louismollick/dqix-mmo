@@ -21,7 +21,9 @@ else
   echo "== Uploading toolchain $V"
   (cd "$ROOT/build/toolchain/$V" && find . -type f ! -name sdk.zip | sed 's|^\./||'; echo sdk.zip) |
     while read -r f; do
-      wrangler r2 object put "$BUCKET/$V/$f" --remote --file "$ROOT/build/toolchain/$V/$f" </dev/null
+      # <file>.br (build-toolchain-bundle.sh) is stored as <file>, brotli'd
+      enc=() && [[ $f == *.br ]] && enc=(--content-encoding br)
+      wrangler r2 object put "$BUCKET/$V/${f%.br}" --remote --file "$ROOT/build/toolchain/$V/$f" "${enc[@]}" </dev/null
     done
 fi
 

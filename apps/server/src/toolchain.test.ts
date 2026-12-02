@@ -2,11 +2,17 @@ import { expect, test } from "vitest";
 import { serveToolchain, TOOLCHAIN_ROUTE } from "./toolchain";
 
 /** An R2 bucket holding the given objects (only what serveToolchain uses). */
-function bucket(objects: Record<string, string>): R2Bucket {
+function bucket(objects: Record<string, string>, encoding?: string): R2Bucket {
   const fake = {
     async get(key: string) {
       const body = objects[key];
-      return body === undefined ? null : { body: new Response(body).body, httpEtag: `"${key}"` };
+      return body === undefined
+        ? null
+        : {
+            body: new Response(body).body,
+            httpEtag: `"${key}"`,
+            httpMetadata: { contentEncoding: encoding },
+          };
     },
   };
   return fake as unknown as R2Bucket;
@@ -27,6 +33,12 @@ test("serves objects with their type, cached forever", async () => {
   expect(res.headers.get("Content-Type")).toBe("application/wasm");
   expect(res.headers.get("Cache-Control")).toContain("immutable");
   expect(await res.text()).toBe("wasm");
+});
+
+test("sends brotli'd objects as they are stored, with their encoding", async () => {
+  const res = await serveToolchain("v/clang.wasm", bucket({ "v/clang.wasm": "br bytes" }, "br"));
+  expect(res.headers.get("Content-Encoding")).toBe("br");
+  expect(res.headers.get("Content-Type")).toBe("application/wasm");
 });
 
 test("404s missing objects and dot-dot paths", async () => {

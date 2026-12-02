@@ -3,7 +3,8 @@
  * an in-memory file system, one run per message. build.ts keeps a pool of these.
  *
  *   in:  { t: "init", module, shared }   the compiled tool, and files every run sees
- *        { t: "run", args, files, output }
+ *        { t: "run", runs, files, output }   runs: commands (each a list of args),
+ *                                    one after the other on the same files, until one fails
  *   out: { ok: true, output } | { ok: false, error }   once per run
  */
 import {
@@ -21,7 +22,7 @@ import {
 export type Files = Record<string, Uint8Array>;
 export type ToolIn =
   | { t: "init"; module: WebAssembly.Module; shared: Files }
-  | { t: "run"; args: string[]; files: Files; output: string };
+  | { t: "run"; runs: string[][]; files: Files; output: string };
 export type ToolOut = { ok: true; output: Uint8Array<ArrayBuffer> } | { ok: false; error: string };
 
 // The shim grows a file by exactly the bytes written, copying all of it each
@@ -88,18 +89,21 @@ worker.onmessage = async ({ data: msg }: MessageEvent<ToolIn>) => {
   const stdio = ConsoleStdout.lineBuffered((line) => {
     log += `${line}\n`;
   });
-  const run = new WASI(
-    ["tool", ...msg.args],
-    [],
-    [new OpenFile(new File([])), stdio, stdio, new PreopenDirectory("/", root)],
-  );
-  let rc: number;
-  try {
-    const inst = await WebAssembly.instantiate(tool, { wasi_snapshot_preview1: run.wasiImport });
-    rc = run.start(inst as unknown as Parameters<WASI["start"]>[0]);
-  } catch (e) {
-    rc = -1;
-    log += String(e);
+  let rc = 0;
+  for (const args of msg.runs) {
+    const run = new WASI(
+      ["tool", ...args],
+      [],
+      [new OpenFile(new File([])), stdio, stdio, new PreopenDirectory("/", root)],
+    );
+    try {
+      const inst = await WebAssembly.instantiate(tool, { wasi_snapshot_preview1: run.wasiImport });
+      rc = run.start(inst as unknown as Parameters<WASI["start"]>[0]);
+    } catch (e) {
+      rc = -1;
+      log += String(e);
+    }
+    if (rc !== 0) break;
   }
   const out = find(root, msg.output);
   if (rc !== 0 || !(out instanceof File)) return reply({ ok: false, error: `exit ${rc}\n${log}` });
