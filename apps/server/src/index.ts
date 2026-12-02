@@ -100,15 +100,18 @@ const POSTHOG_PATH = "/api/ph";
 /**
  * The page's error reports and feedback (apps/web/src/report.ts), on to
  * PostHog: through our own domain, as ad blockers drop requests to PostHog's.
- * Without the page's cookies (its Clerk session stays here).
+ * Without the page's cookies (its Clerk session stays here). POSTs only, and
+ * always to PostHog's host: nothing a link opens is served from ours.
  */
-function toPostHog(req: Request, url: URL): Promise<Response> {
-  const to = new URL(url.pathname.slice(POSTHOG_PATH.length) + url.search, "https://us.i.posthog.com");
+async function toPostHog(req: Request, url: URL): Promise<Response> {
+  if (req.method !== "POST") return new Response("POST only", { status: 405 });
+  // (joined, not resolved against it: "//elsewhere" stays a path on PostHog's host)
+  const to = `https://us.i.posthog.com${url.pathname.slice(POSTHOG_PATH.length)}${url.search}`;
   const headers = new Headers(req.headers);
   headers.delete("Cookie");
   const ip = req.headers.get("CF-Connecting-IP");
   if (ip) headers.set("X-Forwarded-For", ip); // (PostHog's country, from the player's address, not ours)
-  return fetch(to, { method: req.method, headers, body: req.body });
+  return fetch(to, { method: "POST", headers, body: req.body });
 }
 
 /** The request for a room, with the player it is from (rooms trust this header; only the Worker reaches them). */

@@ -32,7 +32,13 @@ export function startReports(): void {
   posthog.register({ app: "dqix-mmo", engine: import.meta.env.VITE_ENGINE_VERSION });
   addEventListener("error", (e) => report("uncaught", e.error ?? e.message));
   addEventListener("unhandledrejection", (e) => report("unhandled rejection", e.reason));
+  // Leaving the page closes its sockets (the shadow's too): not a failure
+  addEventListener("pagehide", () => {
+    leaving = true;
+  });
 }
+
+let leaving = false;
 
 /** The signed-in account (Clerk's user id): its reports group under it. Anonymous until then. */
 export function identify(account: string): void {
@@ -48,7 +54,7 @@ const sent = new Set<string>();
  */
 export function report(kind: string, error: unknown): void {
   const e = error instanceof Error ? error : new Error(String(error));
-  if (!KEY || sent.has(`${kind} ${e.message}`)) return;
+  if (!KEY || leaving || sent.has(`${kind} ${e.message}`)) return;
   sent.add(`${kind} ${e.message}`);
   posthog.captureException(e, { kind });
 }
