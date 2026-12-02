@@ -95,6 +95,18 @@ try {
   }
   await sleep(8000); // the lobby's opening chatter, and the looks: the card shots show the nameplate too
 
+  // Over A's nameplate on B's screen the mouse shows a hand (it opens A's Hero card).
+  await b.setViewportSize(DESKTOP);
+  let over = false;
+  for (let y = 30; y < 600 && !over; y += 10)
+    for (let x = 300; x < 1000 && !over; x += 16) {
+      await b.mouse.move(x, y);
+      over =
+        (await b.locator("canvas.over").evaluate((c) => (c as HTMLCanvasElement).style.cursor)) === "pointer";
+    }
+  check(over, "the mouse shows a hand over A's nameplate");
+  await b.mouse.move(5, 5);
+
   // B opens A's Hero card from the who-list (at each size), then A's collection from it.
   const card = b.locator(".card");
   for (const [size, viewport] of [

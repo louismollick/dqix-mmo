@@ -37,6 +37,7 @@ export class Screens {
   private plates: Array<{ id: PlayerId; x: number; y: number; w: number; h: number }> = [];
   private readonly onDown: (e: PointerEvent) => void;
   private readonly onUp: () => void;
+  private readonly onHover: (e: PointerEvent) => void;
 
   /** Where the mouse is pressed on the canvas (canvas pixels), or null. */
   get pointer(): { x: number; y: number } | null {
@@ -57,13 +58,17 @@ export class Screens {
     if (!ctx || !srcCtx) throw new Error("no 2D canvas");
     this.ctx = ctx;
     this.srcCtx = srcCtx;
-    this.onDown = (e) => {
-      const page = gamePoint(e.clientX, e.clientY); // (the canvas fills the game's page)
+    /** The nameplate at a point of the page (the canvas fills the game's page), if one is clickable there. */
+    const plateAt = (page: { x: number; y: number }) => {
+      if (!this.onPlate) return undefined;
       const at = { x: page.x * devicePixelRatio, y: page.y * devicePixelRatio };
-      const plate = this.plates.find(
-        (r) => at.x >= r.x && at.x < r.x + r.w && at.y >= r.y && at.y < r.y + r.h,
-      );
+      return this.plates.find((r) => at.x >= r.x && at.x < r.x + r.w && at.y >= r.y && at.y < r.y + r.h);
+    };
+    this.onDown = (e) => {
+      const page = gamePoint(e.clientX, e.clientY);
+      const plate = plateAt(page);
       if (plate && this.onPlate) return this.onPlate(plate.id, page);
+      const at = { x: page.x * devicePixelRatio, y: page.y * devicePixelRatio };
       if (e.pointerType === "touch") return;
       canvas.setPointerCapture(e.pointerId);
       this.down = at;
@@ -75,6 +80,12 @@ export class Screens {
       this.down = null;
       canvas.onpointermove = null;
     };
+    // a nameplate opens a Hero card: the mouse shows it can be clicked
+    this.onHover = (e) => {
+      if (e.pointerType === "mouse")
+        canvas.style.cursor = plateAt(gamePoint(e.clientX, e.clientY)) ? "pointer" : "";
+    };
+    canvas.addEventListener("pointermove", this.onHover);
     canvas.addEventListener("pointerdown", this.onDown);
     canvas.addEventListener("pointerup", this.onUp);
     canvas.addEventListener("pointercancel", this.onUp);
@@ -207,6 +218,7 @@ export class Screens {
   }
 
   dispose() {
+    this.canvas.removeEventListener("pointermove", this.onHover);
     this.canvas.removeEventListener("pointerdown", this.onDown);
     this.canvas.removeEventListener("pointerup", this.onUp);
     this.canvas.removeEventListener("pointercancel", this.onUp);
