@@ -1,4 +1,5 @@
 import { heroTitle } from "@dqix-mmo/protocol/collection";
+import { PORTRAIT } from "@dqix-mmo/protocol/heroes";
 import { emptyCard } from "@dqix-mmo/protocol/save";
 import { TITLE_WAIT_S } from "@dqix-mmo/protocol/shadow";
 import { type ReactNode, useEffect, useRef, useState, useSyncExternalStore } from "react";
@@ -11,7 +12,7 @@ import { Ghosts, ghostTable } from "../game/ghosts";
 import { readHero, readHeroAt, readMap } from "../game/hero";
 import { engineHud } from "../game/hud";
 import { trackKeys } from "../game/input";
-import { openHero, type Saver, type Token } from "../net/heroes";
+import { openHero, type Saver, type Token, uploadPortrait } from "../net/heroes";
 import { MapRoomClient } from "../net/map-room";
 import { type BootClock, ShadowSaver, soloSaver } from "../net/shadow";
 import { SocialClient } from "../net/social";
@@ -46,18 +47,37 @@ const HOLD_AT = 6780;
 /** A Hero playing on this page: where its saves go, and the MMO layer's connections (opened when it starts). */
 interface Session {
   saver: Saver;
+  /** The lease this page opened the Hero with (its portrait goes up with it). */
+  lease: string;
   room: MapRoomClient;
   social: SocialClient;
   /** The title its save earned (collection.ts), for its Hero card: again on every save. */
   title: ReturnType<typeof heroTitle>;
+  /** A picture of the Hero is due (the first once they can walk, then after a save): when, at the soonest (ms). */
+  portraitAt: number | null;
 }
 
-const startSession = (save: Uint8Array | null, saver: Saver, token: Token): Session => ({
-  saver,
+const startSession = (
+  hero: { save: Uint8Array | null; saver: Saver; lease: string },
+  token: Token,
+): Session => ({
+  ...hero,
   room: new MapRoomClient(token),
   social: new SocialClient(token),
-  title: heroTitle(save),
+  title: heroTitle(hero.save),
+  portraitAt: 0,
 });
+
+/** A picture's mean brightness (0-255). */
+function brightness(c: HTMLCanvasElement): number {
+  const px = c.getContext("2d")?.getImageData(0, 0, c.width, c.height).data ?? new Uint8ClampedArray(4);
+  let sum = 0;
+  for (let i = 0; i < px.length; i += 4) sum += (px[i] ?? 0) + (px[i + 1] ?? 0) + (px[i + 2] ?? 0);
+  return sum / (px.length / 4) / 3;
+}
+
+/** The least time between two pictures of the Hero (ms): the Hero list shows the last. */
+const PORTRAIT_EVERY = 2 * 60_000;
 
 /**
  * The game, full window. With a Hero (`hero`, from ?hero=) it boots with
@@ -78,7 +98,7 @@ export function GameView(props: {
   /** The clock and DQVC week the game boots with (net/shadow.ts): a Hero picked on the title screen plays on it. */
   clock: BootClock;
   /** The Hero to play from the start: their save, and where their saves go. Null: the title screen first. */
-  hero: { save: Uint8Array | null; saver: Saver } | null;
+  hero: { save: Uint8Array | null; saver: Saver; lease: string } | null;
   /** Over the title screen while no Hero plays; `play` starts one (rejects with why it couldn't). */
   title?: (play: (id: string) => Promise<void>) => ReactNode;
 }) {
@@ -100,7 +120,7 @@ export function GameView(props: {
   /** The engine's quick-save count when the page last read the card (onSave): it holds those. */
   const read = useRef(0);
   const [session, setSession] = useState<Session | null>(() =>
-    props.hero ? startSession(props.hero.save, props.hero.saver, props.token) : null,
+    props.hero ? startSession(props.hero, props.token) : null,
   );
   /** The session, for the engine's frames. */
   const live = useRef(session);
@@ -121,7 +141,10 @@ export function GameView(props: {
     if (!g.insertSave(opened.save ?? emptyCard())) return again();
     g.hold(false);
     history.replaceState(null, "", `?${q}`);
-    const s = startSession(opened.save, soloSaver(opened, props.clock), props.token);
+    const s = startSession(
+      { save: opened.save, saver: soloSaver(opened, props.clock), lease: opened.saver.lease },
+      props.token,
+    );
     live.current = s;
     setSession(s);
   };
@@ -132,6 +155,9 @@ export function GameView(props: {
     const gl = glCanvas.current;
     if (!gl) return;
     const screens = new Screens(el);
+    const portrait = Object.assign(document.createElement("canvas"), PORTRAIT);
+    /** Frames the Hero has been free to walk in a row. */
+    let free = 0;
     screens.onPlate = (id, at) => plate.current?.({ id, at });
     /** The player's keys and controller: the game's only once a Hero plays (the title's window has the keyboard until then). */
     let keys: ReturnType<typeof trackKeys> | null = null;
@@ -184,7 +210,10 @@ export function GameView(props: {
         if (!s) return;
         read.current = module.current?._dqix_quick_saves() ?? 0;
         // the title of the save the server keeps (not the title screen's backup copy)
-        if (s.saver.push(save)) s.title = heroTitle(save);
+        if (s.saver.push(save)) {
+          s.title = heroTitle(save);
+          s.portraitAt ??= Date.now() + PORTRAIT_EVERY; // (one due already stays as it is)
+        }
       },
       onFrame(f) {
         mod = f.module;
@@ -241,6 +270,21 @@ export function GameView(props: {
           ghosts.tick(ghostTable(f.module), players, you, hero?.state ?? null, performance.now()),
           f.layout,
         );
+        // A picture of the Hero for the Hero list, when one is due and they have stood free in full view
+        // a moment (the picture fades in after a load); not one that came out (nearly) black.
+        free = hero ? free + 1 : 0;
+        if (free >= 90 && s.portraitAt !== null && Date.now() >= s.portraitAt) {
+          const box = new Int32Array(f.module.HEAPU8.buffer, f.module._dqix_hero_box(), 4);
+          if (screens.portrait(box, gl, portrait) && brightness(portrait) >= 12) {
+            s.portraitAt = null;
+            const { id } = saver;
+            portrait.toBlob(
+              (jpeg) => jpeg && void uploadPortrait(props.token, id, s.lease, jpeg),
+              "image/jpeg",
+              0.85,
+            );
+          }
+        }
         f.setInput({ ...keys.read(), pointer: screens.pointer, touch: screens.touch });
         const dots = [...players.values()].flatMap((p) =>
           p.id !== you && p.state ? [{ x: p.state.x, z: p.state.z, mate: false }] : [],

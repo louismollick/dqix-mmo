@@ -118,7 +118,7 @@ export function Heroes({ token, play }: { token: Token; play: (id: string) => Pr
                   className={`hero-row flex gap-3 rounded-md p-1.5 ${on ? "on bg-white/6" : ""}`}
                 >
                   <button type="button" tabIndex={-1} aria-hidden className="shrink-0 self-start" {...pick}>
-                    <HeroFigure on={on} />
+                    <HeroFigure on={on} portrait={h.portrait} />
                   </button>
                   <div className="min-w-0 flex-1">
                     <button type="button" className="block w-full text-left" {...pick}>
@@ -202,34 +202,47 @@ const FIGURE = [
 ];
 
 /**
- * A Hero's picture in the list: a figure in a small frame (gold when picked),
- * with a "?" over it for a Hero not made yet.
+ * A Hero's picture in the list, in a small frame (gold when picked): the
+ * Hero as last seen playing (their portrait: GameView takes it), else our
+ * pixel figure, with a "?" over it for a Hero not made yet.
  */
-function HeroFigure({ on = false, unknown = false }: { on?: boolean; unknown?: boolean }) {
+function HeroFigure({
+  on = false,
+  unknown = false,
+  portrait = null,
+}: {
+  on?: boolean;
+  unknown?: boolean;
+  portrait?: string | null;
+}) {
   return (
     <span
-      className={`relative flex aspect-[3/4] w-12 items-end justify-center overflow-hidden rounded-[5px] bg-[radial-gradient(ellipse_at_50%_40%,#1c2348,#07091a_78%)] ${
+      className={`relative flex aspect-[3/4] w-14 items-end justify-center overflow-hidden rounded-[5px] bg-[radial-gradient(ellipse_at_50%_40%,#1c2348,#07091a_78%)] ${
         on
           ? "shadow-[0_0_0_2px_var(--color-gold),0_0_0_3.5px_#4a2e04]"
           : "shadow-[0_0_0_2px_rgb(226_226_230/.45),0_0_0_3.5px_var(--color-rim-edge)]"
       }`}
     >
-      <svg aria-hidden viewBox={`0 0 16 ${FIGURE.length}`} shapeRendering="crispEdges" className="w-[70%]">
-        {FIGURE.flatMap((row, y) =>
-          [...row].map((c, x) =>
-            c === "k" ? (
-              <rect
-                key={`${x},${y}`}
-                x={x}
-                y={y}
-                width="1.02"
-                height="1.02"
-                fill={unknown ? "#2e3768" : "#4b568f"}
-              />
-            ) : null,
-          ),
-        )}
-      </svg>
+      {portrait ? (
+        <img src={portrait} alt="" className="portrait absolute inset-0 h-full w-full object-cover" />
+      ) : (
+        <svg aria-hidden viewBox={`0 0 16 ${FIGURE.length}`} shapeRendering="crispEdges" className="w-[70%]">
+          {FIGURE.flatMap((row, y) =>
+            [...row].map((c, x) =>
+              c === "k" ? (
+                <rect
+                  key={`${x},${y}`}
+                  x={x}
+                  y={y}
+                  width="1.02"
+                  height="1.02"
+                  fill={unknown ? "#2e3768" : "#4b568f"}
+                />
+              ) : null,
+            ),
+          )}
+        </svg>
+      )}
       {unknown && (
         <b className="absolute top-0.5 left-1/2 -translate-x-1/2 font-pixel text-[22px] leading-none text-gold [text-shadow:1.5px_0_0_#3b2412,-1.5px_0_0_#3b2412,0_1.5px_0_#3b2412,0_-1.5px_0_#3b2412,2px_2px_0_#3b2412]">
           ?

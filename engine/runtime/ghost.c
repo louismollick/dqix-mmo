@@ -139,8 +139,8 @@ void gpu3d_get_proj(int32_t out[16]);
  * widescreen (the GPU renderer, gpu3d.c) the picture goes g_wide_side DS
  * pixels past each side: x runs from -side to 256 + side. */
 extern int g_wide_side;
-static Plate project(const GhostPose* p) {
-    int32_t w[3] = { p->x, p->y + NAME_Y, p->z }, proj[16];
+static Plate project_at(const GhostPose* p, int32_t up) {
+    int32_t w[3] = { p->x, p->y + up, p->z }, proj[16];
     double v[3], clip[4];
     for (int c = 0; c < 3; c++) {
         v[c] = (int32_t)mem_read32(CAMERA_MTX + 36 + 4 * (uint32_t)c) / 4096.0;
@@ -154,6 +154,12 @@ static Plate project(const GhostPose* p) {
     if (x < -side || x >= 256 + side || y < 0 || y >= 192) return (Plate){ 0, 0, 0, 0 };
     return (Plate){ 1, (int)x, (int)y, 0 };
 }
+static Plate project(const GhostPose* p) { return project_at(p, NAME_Y); }
+
+/* The Hero in the picture being drawn: above its head (as a nameplate) and at
+ * its feet. Shown with the picture, as the plates (g_hero_box). */
+static Plate g_hero_head, g_hero_feet;
+int32_t g_hero_box[4];
 
 /* The picture finished is the one drawn since the last swap. A swap without
  * a field draw in it (the field draws at 30 fps) keeps the last plates. */
@@ -166,7 +172,12 @@ void ghost_swap(void) {
         g_ghosts[g].plate_y = g_plates[g].y + (bottom ? 192 : 0);
         g_ghosts[g].own = g_plates[g].own;
     }
+    g_hero_box[0] = g_hero_head.on && g_hero_feet.on;
+    g_hero_box[1] = g_hero_feet.x;
+    g_hero_box[2] = g_hero_head.y + (bottom ? 192 : 0);
+    g_hero_box[3] = g_hero_feet.y + (bottom ? 192 : 0);
     memset(g_plates, 0, sizeof g_plates);
+    g_hero_head = g_hero_feet = (Plate){ 0, 0, 0, 0 };
     g_field_drawn = 0;
 }
 
@@ -706,5 +717,8 @@ void wrap_party_draw(Cpu* c) {
         g_plates[g].own = L != 0;
     }
     *c = in;
+    GhostPose me = { .x = (int32_t)mem_read32(o + 0x44), .y = (int32_t)mem_read32(o + 0x48), .z = (int32_t)mem_read32(o + 0x4C) };
+    g_hero_head = project(&me);
+    g_hero_feet = project_at(&me, 0);
     wrap_party_draw_orig(c);                                    /* the Hero itself, last */
 }

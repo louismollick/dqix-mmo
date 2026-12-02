@@ -61,6 +61,17 @@ export async function openHero(
   };
 }
 
+/** The Hero as last seen playing (a JPEG, protocol PORTRAIT): their picture on the Hero list. Best effort. */
+export const uploadPortrait = (token: Token, id: string, lease: string, jpeg: Blob) =>
+  call(token, heroPath(id, "/portrait"), {
+    method: "PUT",
+    body: jpeg,
+    headers: { [LEASE_HEADER]: lease },
+  }).then(
+    () => {},
+    () => {},
+  );
+
 /** What GameView needs from where its saves go: HeroSaver (the page stores them), or ShadowSaver (net/shadow.ts). */
 export interface Saver {
   readonly id: string;

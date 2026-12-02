@@ -32,6 +32,9 @@ export class Screens {
   private readonly img = new ImageData(256, 384);
   private readonly px = new Uint32Array(this.img.data.buffer);
   private bottom: Shown = NONE;
+  /** The top screen as last drawn, and whether the GPU drew both (Enhanced) or this page (Classic). */
+  private top: Shown = NONE;
+  private gpu = false;
   private down: { x: number; y: number } | null = null;
   /** Where the nameplates were drawn last frame (canvas pixels). */
   private plates: Array<{ id: PlayerId; x: number; y: number; w: number; h: number }> = [];
@@ -190,12 +193,51 @@ export class Screens {
       this.plates.push({ id: l.id, x: x - w / 2, y: y - h + 2, w, h });
     }
 
+    this.top = top;
+    this.gpu = !!layout;
     const p = this.down;
     const b = this.bottom;
     this.touch =
       !layout && p && p.x >= b.x && p.y >= b.y && p.x < b.x + b.w && p.y < b.y + b.h
         ? { x: Math.floor(((p.x - b.x) / b.w) * 256), y: Math.floor(((p.y - b.y) / b.h) * 192) }
         : null;
+  }
+
+  /**
+   * Draws the Hero, as just drawn, into `out` (3:4): around `box`
+   * (dqix_hero_box: on, x, above the head, the feet, in the 256x384 picture),
+   * from the GPU's canvas `gl` in Enhanced, else from the DS's own pixels.
+   * False when the Hero isn't wholly in view on one screen.
+   */
+  portrait(box: Int32Array, gl: HTMLCanvasElement, out: HTMLCanvasElement): boolean {
+    const [on = 0, x = 0, head = 0, feet = 0] = box;
+    const tall = feet - head;
+    if (!on || tall < 16 || Math.floor(head / 192) !== Math.floor(feet / 192)) return false;
+    // from just above the head (its nameplate's point) to just below the feet, 3:4 around the Hero
+    const h = tall * 1.08;
+    const w = (h * out.width) / out.height;
+    const top = (head % 192) - tall * 0.02;
+    const left = x - w / 2;
+    const r = feet >= 192 ? this.bottom : this.top;
+    if (top < 0 || top + h > 192 || left < -r.side || left + w > 256 + r.side) return false;
+    const c = out.getContext("2d");
+    if (!c) return false;
+    c.imageSmoothingQuality = "high";
+    if (this.gpu) {
+      const k = r.w / r.cols;
+      c.drawImage(
+        gl,
+        r.x + (left + r.side - r.off) * k,
+        r.y + top * k,
+        w * k,
+        h * k,
+        0,
+        0,
+        out.width,
+        out.height,
+      );
+    } else c.drawImage(this.src, left, (feet >= 192 ? 192 : 0) + top, w, h, 0, 0, out.width, out.height);
+    return true;
   }
 
   /** Lets go of the mouse (the page lost focus or was hidden: no pointerup may come). */

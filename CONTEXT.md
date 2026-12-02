@@ -28,6 +28,10 @@ _Avoid_: profile, stats, achievements
 A milestone a Hero's Collection earns (Legacy Hunter, Saviour...), ours, not the game's accolades. A Hero shows its best one on its nameplate and Hero card.
 _Avoid_: badge, accolade (that is the game's own)
 
+**Portrait**:
+A Hero as last seen playing, in their outfit: a small picture the page takes of them standing in the field, shown on the Hero list. Only the page playing the Hero can change it.
+_Avoid_: avatar, thumbnail, screenshot
+
 **Hero card**:
 What others see when they inspect a Hero (its Ghost's nameplate, or its name in a list; your own: your name in the party window): name, Title, vocation and level, and the way to its Collection.
 _Avoid_: profile, guest card (that is Canvassing's)

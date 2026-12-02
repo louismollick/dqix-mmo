@@ -41,6 +41,8 @@ export interface DqixModule {
   /** The journal (engine/runtime/journal.c, with DQIX_JOURNAL=1): what was recorded since the last take, its length; its bytes are at _dqix_journal_taken() until the next. */
   _dqix_journal_take(): number;
   _dqix_journal_taken(): number;
+  /** Where the Hero is drawn: 4 int32s (on, x, above the head y, the feet y) in the 256x384 picture (ghost.h g_hero_box). */
+  _dqix_hero_box(): number;
   /** A 64 KB save put in the running game as if on the card at power-on: 1, or 0 once START was pressed on the title (card.c backup_insert). */
   _dqix_set_save(ptr: number, size: number): number;
   _dqix_ram(): number;
