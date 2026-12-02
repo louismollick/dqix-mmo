@@ -3,6 +3,8 @@ import type { PlayerId } from "@dqix-mmo/protocol";
 import {
   type AskKind,
   type HeroCard,
+  ONLINE_LISTED,
+  type OnlineNow,
   parseSocialClientMessage,
   SOCIAL_LIMITS,
   type SocialServerMessage,
@@ -66,6 +68,16 @@ export class SocialRoom extends DurableObject<Env> {
 
     send(me, { t: "welcome", you: id });
     return new Response(null, { status: 101, webSocket: client });
+  }
+
+  /** Who's playing, for the landing page (index.ts serves it without sign-in). */
+  online(): OnlineNow {
+    const heroes = [...this.players.values()]
+      .flatMap((p) => (p.hero ? [p.hero] : []))
+      .sort((a, b) => b.level - a.level)
+      .slice(0, ONLINE_LISTED)
+      .map(({ name, vocation, level, title }) => ({ name, vocation, level, title }));
+    return { count: this.players.size, heroes };
   }
 
   /** A line to everyone online, as a notice (the treasure-map registry's announcements, registry.ts). */

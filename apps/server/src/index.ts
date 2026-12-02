@@ -13,7 +13,7 @@ import {
   TICKET_MS,
   verifyTicket,
 } from "@dqix-mmo/protocol/shadow";
-import { SOCIAL_PATH } from "@dqix-mmo/protocol/social";
+import { ONLINE_PATH, SOCIAL_PATH } from "@dqix-mmo/protocol/social";
 import { VisitCode } from "@dqix-mmo/protocol/visit";
 import { COLLECTION_ROUTE, serveCollection } from "./collection";
 import { type Env, shadowOn } from "./env";
@@ -37,6 +37,7 @@ const VISIT_WS = /^\/api\/visits\/([^/]+)\/ws$/;
  *   /api/heroes...?token=JWT                    the account's Heroes and saves (heroes())
  *   GET /api/collections/:player/:hero?token=JWT a Hero's collection (collection.ts)
  *   GET /api/registry?token=JWT                 the treasure-map registry (registry.ts)
+ *   GET /api/online                             who's playing, for the landing page (no sign-in)
  *   /api/shadow/...?ticket=T                    the shadow host's: a session's saves (shadow())
  *   /api/admin/...                              the admin's: putting a save back (admin())
  *   GET /toolchain/:version/:path               the toolchain bundle, from R2 (toolchain.ts)
@@ -70,6 +71,11 @@ export default {
       const player = await playerId(url, env);
       if (!player) return new Response("sign in first", { status: 401 });
       return env.VISIT_ROOM.get(env.VISIT_ROOM.idFromName(code.data)).fetch(withPlayer(req, player));
+    }
+    if (url.pathname === ONLINE_PATH && req.method === "GET") {
+      const online = await env.SOCIAL_ROOM.get(env.SOCIAL_ROOM.idFromName("world")).online();
+      // (a landing page's worth of staleness, so a burst of visitors is one call to the room)
+      return Response.json(online, { headers: { "Cache-Control": "public, max-age=15" } });
     }
     if (url.pathname === SOCIAL_PATH) {
       const player = await playerId(url, env);

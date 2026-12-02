@@ -1,6 +1,11 @@
 import { mkdirSync } from "node:fs";
 import { parseServerMessage } from "@dqix-mmo/protocol";
-import { parseSocialServerMessage, type SocialServerMessage } from "@dqix-mmo/protocol/social";
+import {
+  ONLINE_LISTED,
+  type OnlineNow,
+  parseSocialServerMessage,
+  type SocialServerMessage,
+} from "@dqix-mmo/protocol/social";
 import { parseVisitServerMessage, type VisitServerMessage } from "@dqix-mmo/protocol/visit";
 import { afterAll, beforeAll, expect, test } from "vitest";
 import { unstable_startWorker } from "wrangler";
@@ -264,4 +269,26 @@ test("a yes while the Host's Visit plays opens the next one, for everyone on it 
   expect(await stranger.closing()).toMatch(/already started: ask its Host again/);
   for (const x of [host, guest, late]) x.close();
   for (const x of [a, b, c]) x.ws.close();
+});
+
+test("who's playing: anyone can see how many and a few Heroes, highest level first, without ids", async () => {
+  const http = base.replace(/^ws/, "http");
+  // (the room is one for everyone, and other tests' players may still be leaving: compare, don't count)
+  const online = async () => (await fetch(new URL("api/online", http))).json() as Promise<OnlineNow>;
+  const before = await online();
+  const a = await connect(uid(), "Lowe");
+  const b = await connect(uid(), "Highe");
+  const c = await connect(uid()); // online, no Hero picked yet
+  b.send({ t: "hero", hero: { name: "Highe", vocation: 3, level: 99, title: "saviour" } });
+  // (the Hero message lands after the connection: wait for the room to have it)
+  let now = await online();
+  for (let i = 0; i < 50 && now.heroes[0]?.name !== "Highe"; i++) {
+    await new Promise((r) => setTimeout(r, 20));
+    now = await online();
+  }
+  expect(now.count).toBeGreaterThanOrEqual(before.count + 3);
+  expect(now.heroes[0]).toEqual({ name: "Highe", vocation: 3, level: 99, title: "saviour" });
+  expect(now.heroes.map((h) => h.name)).toContain("Lowe");
+  expect(now.heroes.length).toBeLessThanOrEqual(ONLINE_LISTED);
+  for (const p of [a, b, c]) p.ws.close();
 });

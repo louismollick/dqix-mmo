@@ -110,3 +110,17 @@ export function parseSocialServerMessage(raw: unknown): SocialServerMessage | nu
 
 /** The WebSocket path for the Social room. */
 export const SOCIAL_PATH = "/api/social/ws";
+
+/**
+ * Who's playing, for the landing page: no sign-in, so only what a Hero's
+ * Ghost already shows anyone (no ids). GET ONLINE_PATH.
+ */
+export interface OnlineNow {
+  /** Everyone online in the game (connected to the Social room). */
+  count: number;
+  /** A few of them, highest level first (ONLINE_LISTED). */
+  heroes: Pick<HeroCard, "name" | "vocation" | "level" | "title">[];
+}
+export const ONLINE_PATH = "/api/online";
+/** Heroes OnlineNow lists at most. */
+export const ONLINE_LISTED = 4;
