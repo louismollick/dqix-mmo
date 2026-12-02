@@ -58,12 +58,11 @@ catches every change the inputs don't explain without any rule about the game.
   games aren't saved and Visits don't start; a Visit whose server copy stops
   ends.
 - Each stored save says where it came from (HeroRow.source) and which
-  session wrote it; HeroRow.verified holds while every save the Hero ever had
-  came from the shadow (a new game played only shadowed), Visits included.
-  Every Hero starts as a new game: a save can't be brought in. A page's
-  own save ends it for good, and so does a save from a Visit on which some
-  Hero wasn't verified (source "visit"): the Visit's world is the Host's
-  save, and the Guests' loot comes from it.
+  session wrote it. Every Hero starts as a new game: a save can't be
+  brought in. The deployed server always has a shadow, so every save there
+  is the shadow's, Visits included. (A `verified` flag once marked Heroes
+  whose saves were all the shadow's, from before it existed; with every
+  save the shadow's it said nothing, and went.)
 - A Visit's shadow runs every console besides the first from its own copy
   of the game's library (dqixcore.so, as the native harness): the shadow's
   build compiles everything position-independent on Linux, and each Visit
@@ -83,8 +82,8 @@ catches every change the inputs don't explain without any rule about the game.
   registry, apps/server/src/registry.ts), so a map made up in a page doesn't
   reach anyone else. A page can also hand its own game a made-up card (the journal carries it, and the
   shadow takes it): forged cards count as guests canvassed, and a forged map
-  can land in that player's own verified save. The registry credits a
-  discovery only when the Hero's verified saves held the map nameless first
+  can land in that player's own save. The registry credits a
+  discovery only when the Hero's saves held the map nameless first
   (as a grotto boss hands it out), and the engine takes no shared map
   without its finder's and clearer's names (canvass.c map_ok: only cleared
   maps are shared), so no card, forged or not, earns credit. A forged map is

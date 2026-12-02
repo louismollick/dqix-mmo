@@ -68,9 +68,13 @@ export class Account extends DurableObject<Env> {
     // session found cheating later can be traced to the saves it made.
     if (!columns.has("source")) this.sql.exec("ALTER TABLE heroes ADD COLUMN source TEXT");
     if (!columns.has("session")) this.sql.exec("ALTER TABLE heroes ADD COLUMN session TEXT");
-    // HeroRow.verified: 1 while every save the Hero had came from the shadow (heroes made before it: 0).
-    if (!columns.has("verified"))
-      this.sql.exec("ALTER TABLE heroes ADD COLUMN verified INTEGER NOT NULL DEFAULT 0");
+    // (Heroes once had a `verified` flag: every save from the shadow. The deployed server always has
+    // one, so every Hero's saves are the shadow's, and the flag went, with the "visit" source: it
+    // was either a page's or the shadow's, so it becomes unknown.)
+    if (columns.has("verified")) {
+      this.sql.exec("ALTER TABLE heroes DROP COLUMN verified");
+      this.sql.exec("UPDATE heroes SET source = NULL WHERE source = 'visit'");
+    }
     // Saves stored before the registry (or its decoder) knew them: reported once.
     for (const id of redone) {
       const save = this.read(id);
@@ -87,14 +91,12 @@ export class Account extends DurableObject<Env> {
         summary: string | null;
         collection: string | null;
         source: SaveSource | null;
-        verified: number;
-      }>("SELECT id, created, updated, summary, collection, source, verified FROM heroes ORDER BY created")
+      }>("SELECT id, created, updated, summary, collection, source FROM heroes ORDER BY created")
       .toArray()
       .map((r) => ({
         ...r,
         summary: r.summary ? (JSON.parse(r.summary) as HeroSummary) : null,
         collection: r.collection ? (JSON.parse(r.collection) as CollectionSummary) : null,
-        verified: r.verified === 1,
       }));
   }
 
@@ -108,9 +110,8 @@ export class Account extends DurableObject<Env> {
       summary: null,
       collection: null,
       source: null,
-      verified: true,
     };
-    this.sql.exec("INSERT INTO heroes (id, created, verified) VALUES (?, ?, 1)", row.id, row.created);
+    this.sql.exec("INSERT INTO heroes (id, created) VALUES (?, ?)", row.id, row.created);
     return row;
   }
 
@@ -135,28 +136,24 @@ export class Account extends DurableObject<Env> {
 
   /** The page's write (the player's own game): never with a shadow (its copy writes them all). */
   write(id: string, lease: string, save: Uint8Array): "ok" | "taken" | "missing" | "bad save" | "shadowed" {
-    const row = this.sql
-      .exec<{ visit_lease: string | null }>("SELECT visit_lease FROM heroes WHERE id = ?", id)
-      .toArray()[0];
-    if (shadowOn(this.env) && row) return "shadowed";
-    return this.store(id, lease, save, row?.visit_lease === lease ? "visit" : "page");
+    const exists = this.sql.exec("SELECT 1 FROM heroes WHERE id = ?", id).toArray().length > 0;
+    if (shadowOn(this.env) && exists) return "shadowed";
+    return this.store(id, lease, save, "page");
   }
 
   /**
    * The shadow host's write: the save its own copy of the game wrote, a solo
-   * session's or (`visit`) a Visit's ("visit" source: on a Visit with a Hero
-   * that wasn't verified, so this one isn't either, see visitStart). One
-   * writer per lease: a lease a Visit started with takes only that Visit's.
+   * session's or (`visit`) a Visit's. One writer per lease: a lease a Visit
+   * started with takes only that Visit's.
    */
   shadowWrite(
     id: string,
     lease: string,
     save: Uint8Array,
-    source: "shadow" | "visit",
     visit: boolean,
   ): "ok" | "taken" | "missing" | "bad save" {
     if (this.visitLease(id, lease) !== visit) return "taken";
-    return this.store(id, lease, save, source);
+    return this.store(id, lease, save, "shadow");
   }
 
   /** The save a solo session's shadow starts from: the Hero's, while this lease is the one playing it (and not on a Visit). */
@@ -192,24 +189,21 @@ export class Account extends DurableObject<Env> {
 
   /**
    * A Visit starts with this Hero under this lease: the save it starts from
-   * (null: none yet) and whether the Hero is verified, unless the lease
-   * isn't the Hero's any more. From then on that lease's saves come only
-   * from the Visit: its server copy's, or without a shadow its page's.
+   * (null: none yet), unless the lease isn't the Hero's any more. From then
+   * on that lease's saves come only from the Visit: its server copy's, or
+   * without a shadow its page's.
    */
-  visitStart(
-    id: string,
-    lease: string,
-  ): { save: ArrayBuffer | null; verified: boolean } | "taken" | "missing" {
+  visitStart(id: string, lease: string): { save: ArrayBuffer | null } | "taken" | "missing" {
     const row = this.sql
-      .exec<{ save: ArrayBuffer | null; lease: string | null; verified: number }>(
-        "SELECT save, lease, verified FROM heroes WHERE id = ?",
+      .exec<{ save: ArrayBuffer | null; lease: string | null }>(
+        "SELECT save, lease FROM heroes WHERE id = ?",
         id,
       )
       .toArray()[0];
     if (!row) return "missing";
     if (row.lease !== lease) return "taken";
     this.sql.exec("UPDATE heroes SET visit_lease = ? WHERE id = ?", lease, id);
-    return { save: row.save, verified: row.verified === 1 };
+    return { save: row.save };
   }
 
   private store(
@@ -232,14 +226,13 @@ export class Account extends DurableObject<Env> {
     if (row.save && (row.backup_at === null || now - row.backup_at >= BACKUP_EVERY_MS))
       this.sql.exec("UPDATE heroes SET backup = save, backup_at = ? WHERE id = ?", now, id);
     this.sql.exec(
-      "UPDATE heroes SET save = ?, updated = ?, summary = ?, collection = ?, source = ?, session = ?, verified = verified AND ? WHERE id = ?",
+      "UPDATE heroes SET save = ?, updated = ?, summary = ?, collection = ?, source = ?, session = ? WHERE id = ?",
       save,
       now,
       JSON.stringify(summarize(save)),
       summaryJson(save),
       source,
       lease,
-      source === "shadow" ? 1 : 0,
       id,
     );
     this.report(id, save);
@@ -253,11 +246,8 @@ export class Account extends DurableObject<Env> {
       console.warn("registry: an Account without its name");
       return;
     }
-    const { verified } = this.sql
-      .exec<{ verified: number }>("SELECT verified FROM heroes WHERE id = ?", id)
-      .one();
     this.reported = this.reported
-      .then(() => report(this.env, { player, hero: id, verified: verified === 1 }, save))
+      .then(() => report(this.env, { player, hero: id }, save))
       .catch((e: unknown) => console.error("registry: report", e));
     this.ctx.waitUntil(this.reported);
   }
@@ -324,9 +314,8 @@ export class Account extends DurableObject<Env> {
    * hold are void: a game or Visit still playing the old save gets "taken"
    * on its next write, and the next open() starts from the restored save.
    * Where the restored save came from isn't kept (`source` and `session`
-   * become null); `verified` stays as it was (it only ever goes from true to
-   * false, so the older save was at least as verified). The registry isn't
-   * told: it saw this save's maps when it was first stored.
+   * become null). The registry isn't told: it saw this save's maps when it
+   * was first stored.
    */
   restore(id: string): "ok" | "missing" | "no backup" {
     const row = this.sql

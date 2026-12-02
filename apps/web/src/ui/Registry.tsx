@@ -6,9 +6,9 @@ import { Cursor, NUM, TABLE } from "./kit";
 
 /**
  * The treasure-map registry (protocol registry.ts): every map seen in a
- * stored save, rarest first, with its first verified discoverer and its
- * verified clearers. A name with no verified discoverer is the one the
- * map itself carries, dim. Filters: tier, part of a map's or a finder's
+ * stored save, rarest first, with its first discoverer and its first
+ * clearers. A name with no credited discoverer is the one the map itself
+ * carries, dim. Filters: tier, part of a map's or a finder's
  * name, lowest level. A page of the collection window (Collection.tsx),
  * which keeps the keyboard and goes back to its lists on Escape.
  */
@@ -106,10 +106,7 @@ export function RegistryPage({ token }: { token: Token }) {
                 <td className="sm:whitespace-nowrap">
                   {m.clearers.map((c) => c.name).join(", ")}
                   {m.clears > m.clearers.length && (
-                    <span
-                      className="text-grey"
-                      title="More clears: unverified Heroes, or past the first five"
-                    >
+                    <span className="text-grey" title="More clears, past the first five">
                       {m.clearers.length ? " " : ""}+{m.clears - m.clearers.length}
                     </span>
                   )}

@@ -11,7 +11,7 @@ import { heroWithSave } from "./test-heroes";
 
 // The real Worker and Durable Objects locally, with nothing kept from earlier runs (the registry
 // is one for everyone). No Clerk key: anonymous accounts. Only the shadow's secret: the test
-// stands in for the shadow host to store verified saves.
+// stands in for the shadow host to store the saves.
 const SECRET = "test-secret";
 let worker: Awaited<ReturnType<typeof unstable_startWorker>>;
 let base: string;
@@ -71,14 +71,8 @@ function save(hero: string, maps: Map[]): Uint8Array<ArrayBuffer> {
   return s;
 }
 
-/**
- * A verified Hero (a new game) whose saves the shadow then stores, in order: the test plays the shadow host.
- * `unverified`: stored as a Visit's on which some Hero wasn't verified (visit-room.ts).
- */
-async function verified(
-  player: string,
-  ...saves: (Uint8Array<ArrayBuffer> | { unverified: true })[]
-): Promise<HeroRow> {
+/** A new Hero whose saves the shadow then stores, in order: the test plays the shadow host. */
+async function shadowed(player: string, ...saves: Uint8Array<ArrayBuffer>[]): Promise<HeroRow> {
   const api = as(player);
   const hero = (await (await api("api/heroes", { method: "POST" })).json()) as HeroRow;
   const lease = (await api(`api/heroes/${hero.id}/open`, { method: "POST" })).headers.get("X-Lease") ?? "";
@@ -87,10 +81,8 @@ async function verified(
     hero: hero.id,
     lease,
     exp: Date.now() + 60_000,
-    ...(saves.some((x) => "unverified" in x) && { unverified: true as const }),
   });
   for (const body of saves) {
-    if (!(body instanceof Uint8Array)) continue;
     const r = await fetch(new URL(`api/shadow/save?ticket=${encodeURIComponent(ticket)}`, base), {
       method: "PUT",
       body,
@@ -123,12 +115,12 @@ async function online(name: string) {
   return { ws, notices };
 }
 
-test("the first verified Hero to discover a map is credited; canvassed copies, namesakes and unverified saves aren't", async () => {
+test("the first Hero to discover a map is credited; canvassed copies and namesakes aren't", async () => {
   const watcher = await online("watcher");
 
-  // Ann (verified) got the Lv 99 and Lv 93 from grotto bosses (nameless), then found and cleared
+  // Ann got the Lv 99 and Lv 93 from grotto bosses (nameless), then found and cleared
   // the Lv 99, found the Lv 93, and holds a map Zed found.
-  const ann = await verified(
+  const ann = await shadowed(
     "ann",
     save("Ann", [
       { ...LV99, state: 1, by: "" },
@@ -158,10 +150,10 @@ test("the first verified Hero to discover a map is credited; canvassed copies, n
     "Ann discovered Sapphire World of Dread Lv 93, a Rare map!",
   ]);
 
-  // Bob (verified) got Ann's Lv 99 by Canvassing and cleared it: a clear, not a discovery.
-  // Another verified "Ann" dug up the Lv 93: Ann was first.
-  const bob = await verified("bob", save("Bob", [{ ...LV99, state: 4, by: "Ann" }]));
-  await verified("ann2", save("Ann", [{ ...LV93, state: 4, by: "Ann" }]));
+  // Bob got Ann's Lv 99 by Canvassing and cleared it: a clear, not a discovery.
+  // Another "Ann" dug up the Lv 93: Ann was first.
+  const bob = await shadowed("bob", save("Bob", [{ ...LV99, state: 4, by: "Ann" }]));
+  await shadowed("ann2", save("Ann", [{ ...LV93, state: 4, by: "Ann" }]));
   all = await registry("", (e) => find(e, "g248-165")?.clears === 2 && find(e, "g248-133")?.clears === 1);
   expect(find(all, "g248-165")?.discoverer?.hero).toBe(ann.id);
   expect(find(all, "g248-165")?.clearers.map((c) => c.hero)).toEqual([ann.id, bob.id]);
@@ -170,10 +162,10 @@ test("the first verified Hero to discover a map is credited; canvassed copies, n
     "Ann is the first to clear Sapphire World of Dread Lv 93, a Rare map!",
   ]);
 
-  // Cat (verified) holds a map found by "Cat" that she never held nameless: one canvassed to her
+  // Cat holds a map found by "Cat" that she never held nameless: one canvassed to her
   // from a namesake (her own imported save, say). Listed, not credited, even beside a nameless
   // copy in the same save (only an earlier save's nameless copy counts).
-  await verified(
+  await shadowed(
     "cat",
     save("Cat", [
       { ...LV78, state: 1, by: "" },
@@ -183,26 +175,22 @@ test("the first verified Hero to discover a map is credited; canvassed copies, n
   all = await registry("", (e) => !!find(e, "g200-0"));
   expect(find(all, "g200-0")).toMatchObject({ foundBy: "Cat", discoverer: null });
 
-  // A page's own save (unverified, on a server without a shadow) is listed, its clear counted, but credits and announces nothing.
-  await heroWithSave(as("forger"), save("Eve", [{ kind: 2, q: 13, level: 99, state: 4, by: "Eve" }]));
-  all = await registry("", (e) => !!find(e, "l13-99"));
-  expect(find(all, "l13-99")).toMatchObject({
-    name: "Rhapthorne's Map",
-    tier: "legendary",
-    foundBy: "Eve",
-    discoverer: null,
-    clearers: [],
-    clears: 1,
-  });
   await new Promise((r) => setTimeout(r, 200));
   expect(watcher.notices).toHaveLength(3);
   expect(find(await registry(), "g200-0")?.discoverer).toBeNull();
 
-  // Dan (verified) brought Rhapthorne to Lv 99 and beat him: the first verified clear, announced.
+  // Dan brought Rhapthorne to Lv 99 and beat him: the first clear, announced.
   // A legacy map is never a discovery (its level rises on a copy that already has a name).
-  const dan = await verified("dan", save("Dan", [{ kind: 2, q: 13, level: 99, state: 4, by: "Dan" }]));
-  all = await registry("", (e) => find(e, "l13-99")?.clears === 2);
-  expect(find(all, "l13-99")).toMatchObject({ discoverer: null, clearers: [{ hero: dan.id }], clears: 2 });
+  const dan = await shadowed("dan", save("Dan", [{ kind: 2, q: 13, level: 99, state: 4, by: "Dan" }]));
+  all = await registry("", (e) => find(e, "l13-99")?.clears === 1);
+  expect(find(all, "l13-99")).toMatchObject({
+    name: "Rhapthorne's Map",
+    tier: "legendary",
+    foundBy: "Dan",
+    discoverer: null,
+    clearers: [{ hero: dan.id }],
+    clears: 1,
+  });
   expect(watcher.notices.slice(3)).toEqual([
     "Dan is the first to clear Rhapthorne's Map Lv 99, a Legendary map!",
   ]);
@@ -216,18 +204,6 @@ test("the first verified Hero to discover a map is credited; canvassed copies, n
   expect(keys(await registry("?min=90"))).toEqual(["g248-165", "l13-99", "g248-133"]);
   expect((await as("reader")("api/registry?tier=nonsense")).status).toBe(200); // a bad filter is ignored
   watcher.ws.close();
-});
-
-test("a map found on a Visit is credited when every Hero on it was verified, not otherwise", async () => {
-  // The server's copy of a Visit stores each player's save with their ticket (visit-room.ts):
-  // Fay's Visit had only verified Heroes, Gil's had one that wasn't.
-  const nameless = (seed: number) => ({ kind: 1, q: 200, seed, state: 1, by: "" });
-  const found = (seed: number, by: string) => ({ kind: 1, q: 200, seed, state: 2, by });
-  const fay = await verified("fay", save("Fay", [nameless(7)]), save("Fay", [found(7, "Fay")]));
-  await verified("gil", { unverified: true }, save("Gil", [nameless(9)]), save("Gil", [found(9, "Gil")]));
-  const all = await registry("", (e) => !!find(e, "g200-7")?.discoverer && !!find(e, "g200-9"));
-  expect(find(all, "g200-7")?.discoverer?.hero).toBe(fay.id);
-  expect(find(all, "g200-9")).toMatchObject({ foundBy: "Gil", discoverer: null });
 });
 
 /** A Map room client that queues what the room sends it. */

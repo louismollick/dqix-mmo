@@ -56,13 +56,10 @@ test("tiers: Lv 99, then Lv 90+ or a rarest boss, then Lv 60+", () => {
   expect(tier({ ...LV33, state: 4 })).toBe("common");
 });
 
-test("credit: only a verified Hero's own discovery, never a canvassed or undiscovered copy", () => {
+test("credit: only a Hero's own discovery, never a canvassed or undiscovered copy", () => {
   // Held nameless first (a grotto boss's drop): what makes a later discovery the Hero's own.
-  const drop = sightings({ name: "Ann", verified: true }, [map({ ...LV99, state: 1, by: [] })]);
+  const drop = sightings({ name: "Ann" }, [map({ ...LV99, state: 1, by: [] })]);
   expect(drop[0]).toMatchObject({ fresh: true, discovers: false, clears: false });
-  expect(sightings({ name: "Ann", verified: false }, [map({ ...LV99, state: 1, by: [] })])[0]?.fresh).toBe(
-    false,
-  );
 
   const maps = [
     map({ ...LV99, state: 4 }), // found and cleared by Ann
@@ -70,29 +67,17 @@ test("credit: only a verified Hero's own discovery, never a canvassed or undisco
     map({ ...BOSS11, state: 1 }), // carries Ann's name, but not dug up here
     map({ ...LV78, state: 4, by: [18, 18, 18] }), // "AAA" found it: canvassed to Ann, who cleared her copy
   ];
-  expect(
-    sightings({ name: "Ann", verified: true }, maps).map((s) => [s.fresh, s.discovers, s.clears]),
-  ).toEqual([
+  expect(sightings({ name: "Ann" }, maps).map((s) => [s.fresh, s.discovers, s.clears])).toEqual([
     [false, true, true],
     [false, true, false],
     [false, false, false],
     [false, false, true],
   ]);
-  // Unverified: listed and its clears kept, never credited.
-  expect(sightings({ name: "Ann", verified: false }, maps).map((s) => s.discovers)).toEqual([
-    false,
-    false,
-    false,
-    false,
-  ]);
   // A legacy map is only ever credited by its clears.
-  const legacy = sightings({ name: "Ann", verified: true }, [map({ state: 4, kind: 2, q: 3, level: 99 })]);
+  const legacy = sightings({ name: "Ann" }, [map({ state: 4, kind: 2, q: 3, level: 99 })]);
   expect(legacy[0]).toMatchObject({ discovers: false, clears: true });
   // The same map twice in one save is one sighting.
-  const twice = sightings({ name: "Ann", verified: true }, [
-    map({ ...LV99, state: 1 }),
-    map({ ...LV99, state: 4 }),
-  ]);
+  const twice = sightings({ name: "Ann" }, [map({ ...LV99, state: 1 }), map({ ...LV99, state: 4 })]);
   expect(twice).toHaveLength(1);
   expect(twice[0]).toMatchObject({ discovers: true, clears: true });
 });

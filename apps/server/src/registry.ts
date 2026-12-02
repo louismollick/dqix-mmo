@@ -13,28 +13,24 @@ import {
 import { summarize } from "@dqix-mmo/protocol/save";
 import type { Env } from "./env";
 
-/** Verified clearers listed per map. */
+/** Clearers listed per map. */
 const CLEARERS = 5;
 
 /**
  * The treasure-map registry (packages/protocol/src/registry.ts): one for the
  * whole game. Each Account reports every save it stores (report()); the
- * registry lists every map seen, credits the first verified Hero whose own
+ * registry lists every map seen, credits the first Hero whose own
  * discovery it is (held nameless, then found by them: Sighting), keeps who
- * cleared it, and announces a verified Hero's
- * discovery or first clear of a map in an announced tier to everyone
- * online (the Social room's notices).
- *
- * Credit is earned once and kept: a Hero who later stops being verified
- * (a page's own save, a Visit with a Hero that wasn't verified) keeps what it was credited for, since that
- * save was the server's own.
+ * cleared it, and announces a discovery or first clear of a map in an
+ * announced tier to everyone online (the Social room's notices). The saves
+ * it hears of are the shadow's (account.ts), so what they hold was earned.
  */
 export class Registry extends DurableObject<Env> {
   private readonly sql = this.ctx.storage.sql;
 
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
-    // tier: TIERS' index (0 the rarest). d_*: the first verified discoverer.
+    // tier: TIERS' index (0 the rarest). d_*: the first discoverer.
     this.sql.exec(`CREATE TABLE IF NOT EXISTS maps (
       key TEXT PRIMARY KEY, kind TEXT NOT NULL, name TEXT NOT NULL, level INTEGER NOT NULL,
       boss INTEGER NOT NULL, tier INTEGER NOT NULL, location INTEGER NOT NULL, found_by TEXT,
@@ -42,8 +38,11 @@ export class Registry extends DurableObject<Env> {
     this.sql.exec("CREATE INDEX IF NOT EXISTS maps_order ON maps (tier, level DESC, seen)");
     this.sql.exec(`CREATE TABLE IF NOT EXISTS clears (
       key TEXT NOT NULL, player TEXT NOT NULL, hero TEXT NOT NULL, name TEXT NOT NULL,
-      verified INTEGER NOT NULL, at INTEGER NOT NULL, PRIMARY KEY (key, player, hero))`);
-    // The maps each verified Hero held nameless (Sighting.fresh): only those can be its discoveries.
+      at INTEGER NOT NULL, PRIMARY KEY (key, player, hero))`);
+    // (Clears once had a `verified` flag, as Heroes did: account.ts.)
+    if (this.sql.exec("SELECT 1 FROM pragma_table_info('clears') WHERE name = 'verified'").toArray().length)
+      this.sql.exec("ALTER TABLE clears DROP COLUMN verified");
+    // The maps each Hero held nameless (Sighting.fresh): only those can be its discoveries.
     this.sql.exec(
       "CREATE TABLE IF NOT EXISTS fresh (key TEXT NOT NULL, hero TEXT NOT NULL, PRIMARY KEY (key, hero))",
     );
@@ -87,17 +86,14 @@ export class Registry extends DurableObject<Env> {
         ).rowsWritten > 0;
       if (s.fresh) this.sql.exec("INSERT OR IGNORE INTO fresh (key, hero) VALUES (?, ?)", s.key, h.hero);
       const firstClear =
-        s.clears &&
-        h.verified &&
-        this.sql.exec("SELECT 1 FROM clears WHERE key = ? AND verified = 1", s.key).toArray().length === 0;
+        s.clears && this.sql.exec("SELECT 1 FROM clears WHERE key = ?", s.key).toArray().length === 0;
       if (s.clears)
         this.sql.exec(
-          "INSERT OR IGNORE INTO clears (key, player, hero, name, verified, at) VALUES (?, ?, ?, ?, ?, ?)",
+          "INSERT OR IGNORE INTO clears (key, player, hero, name, at) VALUES (?, ?, ?, ?, ?)",
           s.key,
           h.player,
           h.hero,
           h.name,
-          h.verified ? 1 : 0,
           now,
         );
       if (!tier.announce || !(found || firstClear)) continue;
@@ -164,7 +160,7 @@ export class Registry extends DurableObject<Env> {
           : null,
       clearers: this.sql
         .exec<RegistryHero>(
-          `SELECT player, hero, name, at FROM clears WHERE key = ? AND verified = 1 ORDER BY at LIMIT ${CLEARERS}`,
+          `SELECT player, hero, name, at FROM clears WHERE key = ? ORDER BY at LIMIT ${CLEARERS}`,
           r.key,
         )
         .toArray(),
