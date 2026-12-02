@@ -89,6 +89,11 @@ export class SocialClient {
     return this.hero?.name ?? null;
   }
 
+  /** Our own Hero card, as we last sent it (sendHero), or null. */
+  get card(): HeroCard | null {
+    return this.hero;
+  }
+
   /** Asks to visit that player's world ("visit"), or invites them to ours ("invite"). */
   ask(to: { id: PlayerId } | { name: string }, kind: AskKind) {
     this.send({ t: "ask", to, kind });

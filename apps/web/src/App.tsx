@@ -1,5 +1,4 @@
 import { SignInButton, useAuth } from "@clerk/react";
-import { withoutQuickSave } from "@dqix-mmo/protocol/save";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { type BuildProgress, type GameBuild, loadGame } from "./game/build";
 import { type HeroSaver, openHero, type Saver } from "./net/heroes";
@@ -101,22 +100,13 @@ function Flow({ token, signedOut }: { token: () => Promise<string | null>; signe
       const hero = q.get("hero");
       if (!hero) return setStep({ s: "heroes", rom, build });
       const opened = await openHero(token, hero);
-      const { saver } = opened;
-      // ?church=1 (the Hero list's Load church save): the title offers Continue, not the quick save
-      const church = q.has("church") && opened.save !== null;
-      const save = church && opened.save ? withoutQuickSave(opened.save) : opened.save;
-      if (q.has("church")) {
-        q.delete("church");
-        history.replaceState(null, "", `?${q}`);
-      }
+      const { saver, save } = opened;
       const visit = visitFromUrl(location.search);
       const { shadow, dqvcWeek } = opened;
       if (visit) return setStep({ s: "visit", params: visit, rom, save, saver, shadowed: !!shadow, build });
       const bytes = new Uint8Array(await rom.arrayBuffer());
       // With a shadow on the server its copy of the game stores the saves (a Visit's too: VisitView).
-      const solo = shadow
-        ? new ShadowSaver(saver.id, shadow.url, shadow.ticket, church, opened.save, dqvcWeek)
-        : saver;
+      const solo = shadow ? new ShadowSaver(saver.id, shadow.url, shadow.ticket, save, dqvcWeek) : saver;
       setStep({ s: "ready", rom: bytes, save, saver: solo, build, dqvcWeek });
     } catch (e) {
       report("open hero", e);
@@ -169,10 +159,9 @@ function Flow({ token, signedOut }: { token: () => Promise<string | null>; signe
       return (
         <Heroes
           token={token}
-          onPlay={(id, church) => {
+          onPlay={(id) => {
             const q = new URLSearchParams(location.search);
             q.set("hero", id);
-            if (church) q.set("church", "1");
             history.replaceState(null, "", `?${q}`);
             void enter(step.rom, step.build);
           }}

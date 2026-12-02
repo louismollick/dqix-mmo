@@ -63,8 +63,9 @@ export function Social({
   const [viewing, setViewing] = useState<{ player: PlayerId; hero: string } | null>(null);
   const you = s.you ?? view.you;
 
-  /** A player's Hero card, from their Ghost on this Map. */
-  const hero = (id: PlayerId): HeroCard | null => view.players.get(id)?.look ?? null;
+  /** A player's Hero card, from their Ghost on this Map; ours as we sent it (before the room has it back). */
+  const hero = (id: PlayerId): HeroCard | null =>
+    (id === you ? social.card : null) ?? view.players.get(id)?.look ?? null;
   const lines = useMemo(() => [...view.chat, ...s.lines].sort((a, b) => a.at - b.at), [view.chat, s.lines]);
   const others = [...view.players.values()].filter((p) => p.id !== view.you);
   const pickAt = (id: PlayerId) => (e: React.MouseEvent) => pick({ id, at: gamePoint(e.clientX, e.clientY) });
@@ -72,7 +73,7 @@ export function Social({
   return (
     <>
       <div className={`hud-tl absolute top-2 left-2 ${PARTY_W} ${HUD_PART}`} ref={hud.ref("party")}>
-        <PartyCards party={game} />
+        <PartyCards party={game} hero={social.card?.name} onHero={you ? pickAt(you) : undefined} />
       </div>
 
       {!leaving && s.asks.length > 0 && (
@@ -215,9 +216,19 @@ export function Asks({
 /**
  * The game's party as one Status window, like the church's: name and level,
  * HP and MP as numbers and bars (orange when low, red when down); in a battle
- * the cursor on the one choosing commands.
+ * the cursor on the one choosing commands. `onHero`: the Hero's name (`hero`,
+ * wherever they are in the party) opens their own Hero card, the way to
+ * their Progress.
  */
-export function PartyCards({ party }: { party: GameParty }) {
+export function PartyCards({
+  party,
+  hero,
+  onHero,
+}: {
+  party: GameParty;
+  hero?: string | undefined;
+  onHero?: ((e: React.MouseEvent) => void) | undefined;
+}) {
   if (!party.members.length) return null;
   const battle = party.active >= 0;
   return (
@@ -227,7 +238,13 @@ export function PartyCards({ party }: { party: GameParty }) {
           {battle && <Cursor shown={i === party.active} />}
           <div className="min-w-0 flex-1">
             <div className="flex justify-between gap-2 font-extrabold">
-              <span className="truncate">{m.name}</span>
+              {m.name === hero && onHero ? (
+                <button type="button" className="hero-name truncate hover:text-gold" onClick={onHero}>
+                  {m.name}
+                </button>
+              ) : (
+                <span className="truncate">{m.name}</span>
+              )}
               <span className="text-grey">Lv {m.level}</span>
             </div>
             <div className="grid grid-cols-2 gap-x-2.5 text-[0.93em] font-bold">
@@ -252,7 +269,7 @@ export function PartyCards({ party }: { party: GameParty }) {
 /**
  * A player's Hero card: name, title, level and vocation; for someone else,
  * Visit (ask to visit their world), Invite (to ours) and Whisper; their
- * Collection. Closes on a click elsewhere or Escape.
+ * Progress (their Collection). Closes on a click elsewhere or Escape.
  */
 function Card(props: {
   at: { x: number; y: number };
@@ -299,7 +316,7 @@ function Card(props: {
       { label: "Whisper", onClick: props.onWhisper },
     );
   const heroId = props.hero?.hero;
-  if (heroId) items.push({ label: "Collection", onClick: () => props.onCollection(heroId) });
+  if (heroId) items.push({ label: "Progress", onClick: () => props.onCollection(heroId) });
   return (
     <div ref={el} className="card fixed z-30 flex items-start gap-1.5" style={at}>
       <div className="win relative mt-[19px] min-w-[150px] px-3.5 pt-3 pb-2">

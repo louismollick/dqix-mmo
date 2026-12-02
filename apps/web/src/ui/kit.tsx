@@ -4,6 +4,10 @@ import { type ReactNode, useState } from "react";
  * The pieces our screens share, in DQIX's own look (styles.css has the
  * colours, the fonts and the `win` window): the game's pointing-hand cursor,
  * a menu the cursor moves through, a gauge, a window's name tab.
+ *
+ * The hand means one thing: the command a menu is on. A Menu always shows
+ * it on one of its items; a lone Command never has it (it turns gold when
+ * pointed at, as a link).
  */
 
 /** A HUD part's classes: hud-frame.ts adds .off when it must make way for the game. */
@@ -95,7 +99,7 @@ export function Menu({
   );
 }
 
-/** One command on its own (Close, Your Heroes): the cursor shows while it's pointed at or focused. */
+/** One command on its own (Close, Your Heroes, Send feedback): no hand, gold while pointed at or focused, as a link. */
 export function Command({
   children,
   onClick,
@@ -112,12 +116,8 @@ export function Command({
       type="button"
       disabled={disabled}
       onClick={onClick}
-      className={`group flex items-center gap-1 whitespace-nowrap focus:outline-none disabled:text-grey ${className}`}
+      className={`whitespace-nowrap hover:text-gold focus:outline-none focus-visible:text-gold disabled:text-grey ${className}`}
     >
-      <Cursor
-        shown={false}
-        className="group-hover:visible group-focus-visible:visible group-disabled:invisible"
-      />
       {children}
     </button>
   );

@@ -9,7 +9,8 @@
  *      needs SHADOW_SECRET for it): copies of <a.sav> whose first map is a
  *      Lv 99 grotto, first nameless (a boss's drop), then found and cleared
  *      by A. The registry
- *      credits A; A's Hero list opens A's collection and the registry page.
+ *      credits A; A's own Hero card (A's name in the party window) opens
+ *      A's Progress and the registry page.
  *   2. A plays in the Quester's Rest lobby, sharing that map on A's card.
  *      B (the receiver, with <b.sav>) arrives, walks into lounge 1 and
  *      talks to A's guest record, who hands over the map (the presses of
@@ -154,7 +155,11 @@ try {
   });
   check(listed[0]?.source === "shadow", "A's Hero's saves are the shadow's");
 
-  await row.getByRole("button", { name: "Collection" }).click();
+  // A's Progress, over the game: A's own name in the party window opens A's Hero card.
+  await row.getByRole("button", { name: "Play" }).click();
+  const t0 = Date.now();
+  await a.locator(".hero-name").click({ timeout: 900_000 });
+  await a.locator(".card").getByRole("button", { name: "Progress" }).click();
   await a.locator(".collection .tallies").waitFor();
   await a.getByRole("button", { name: "Registry" }).click();
   const top = a.locator(".registry .maps tbody tr").first();
@@ -186,8 +191,6 @@ try {
   await a.keyboard.press("Escape");
 
   // 2. A plays in the lobby, sharing the map; B comes, takes it from A's guest record, and saves.
-  await row.getByRole("button", { name: "Play" }).click();
-  const t0 = Date.now();
   const cardOf = (page: Page, name: string) =>
     page.evaluate((name) => {
       type Room = {
@@ -336,10 +339,10 @@ try {
   );
   check(!(await registry(b)).some((e) => e.key === "l13-99"), "the forged map isn't in the registry");
 
-  // The registry over the game, on A's page: M's Hero card, its collection, then the registry.
+  // The registry over the game, on A's page: M's Hero card, its Progress, then the registry.
   await a.setViewportSize(DESKTOP);
   await a.locator(".who button.link", { hasText: "Mallory" }).first().click();
-  await a.locator(".card").getByRole("button", { name: "Collection" }).click();
+  await a.locator(".card").getByRole("button", { name: "Progress" }).click();
   await a.locator(".collection .tallies").waitFor();
   await a.getByRole("button", { name: "Registry" }).click();
   await a.locator(".registry .maps tbody tr").first().waitFor();

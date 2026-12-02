@@ -115,8 +115,6 @@ export interface HeroSummary {
   vocation: number;
   level: number;
   map: number;
-  /** The title resumes a quick save (the church's save is behind it). */
-  quick: boolean;
 }
 
 /** The Hero of the slot the title resumes, or null when there is none. */
@@ -148,7 +146,6 @@ export function summarize(save: Uint8Array): HeroSummary | null {
     vocation,
     level: save[hero + 2 + vocation] ?? 0,
     map: savedMap(save, o),
-    quick: o === SLOT && hasQuickSave(save),
   };
 }
 
@@ -187,23 +184,6 @@ export function storable(save: Uint8Array, latest: Uint8Array | null): boolean {
   if (resumeSlot(save) === null || !complete(save)) return false;
   if (!latest || !hasQuickSave(latest) || hasQuickSave(save)) return true;
   return !latest.subarray(0, SLOT).every((b, i) => b === save[i]);
-}
-
-/**
- * The save without its quick save: slot 1 emptied the way the title does
- * once a quick save is used (Save_WriteHeaderA: its header's intermission,
- * exists and day timer bytes zeroed, the version string kept, the header's
- * own checksum written again; the blocks left), so the title offers
- * Continue (the church's save) again. Unchanged without one.
- */
-export function withoutQuickSave(save: Uint8Array): Uint8Array<ArrayBuffer> {
-  const out = new Uint8Array(save);
-  if (!hasQuickSave(save)) return out;
-  out.fill(0, SLOT + INTERMISSION, SLOT + 24);
-  out.fill(0, SLOT + 32, SLOT + 36);
-  const [at, from, to] = SEALS[0] as readonly [number, number, number];
-  view(out).setUint32(SLOT + at, crc32(out.subarray(SLOT + from, SLOT + to)), true);
-  return out;
 }
 
 const SUSPEND = 28112;

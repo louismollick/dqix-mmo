@@ -45,8 +45,6 @@ export class ShadowSaver implements Saver {
     readonly id: string,
     url: string,
     ticket: string,
-    /** The page starts the title from the church's save (save.ts withoutQuickSave). */
-    church: boolean,
     /** The save as the server has it (the server's copy starts from it). */
     stored: Uint8Array | null,
     /** DQVC's week, as the server gave it (protocol dqvc.ts). */
@@ -64,7 +62,7 @@ export class ShadowSaver implements Saver {
       ...dqvcEnv(dqvcWeek),
     };
     const engine = import.meta.env.VITE_ENGINE_VERSION;
-    const start: ShadowStart = { t: "start", engine, rtc, utcOffset, dqvcWeek, church };
+    const start: ShadowStart = { t: "start", engine, rtc, utcOffset, dqvcWeek };
     this.ws = new WebSocket(`${url.replace(/\/$/, "")}/session?ticket=${encodeURIComponent(ticket)}`);
     this.ws.binaryType = "arraybuffer";
     this.ws.onopen = () => {

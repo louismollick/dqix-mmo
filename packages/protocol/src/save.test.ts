@@ -1,7 +1,6 @@
 import { expect, test } from "vitest";
 import {
   complete,
-  crc32,
   hasQuickSave,
   isGrotto,
   meetable,
@@ -15,7 +14,6 @@ import {
   sealed,
   summarize,
   synthesize,
-  withoutQuickSave,
 } from "./save";
 
 /** A card as the game leaves it: slot 0 the church's save (map 109, 100 gold), slot 1 a quick save (map 100, 250 gold) or its mirror. */
@@ -41,11 +39,11 @@ function card(quick: boolean): Uint8Array<ArrayBuffer> {
 }
 const gold = (s: Uint8Array, o: number) => new DataView(s.buffer).getUint32(o + 11448, true);
 
-test("the title resumes a quick save first, and the summary says so", () => {
+test("the title resumes a quick save first, and the summary is of that slot", () => {
   expect(resumeSlot(card(true))).toBe(SLOT);
   expect(resumeSlot(card(false))).toBe(0);
-  expect(summarize(card(true))).toEqual({ name: "Ann", vocation: 0, level: 0, map: 100, quick: true });
-  expect(summarize(card(false))?.quick).toBe(false);
+  expect(summarize(card(true))).toEqual({ name: "Ann", vocation: 0, level: 0, map: 100 });
+  expect(summarize(card(false))?.map).toBe(109);
 });
 
 test("a slot the game is still writing isn't complete", () => {
@@ -71,16 +69,6 @@ test("promote makes the quick save the adventure log, with the log's own Suspend
   expect(p[28112]).toBe(7);
   expect(p.subarray(SLOT + 16)).toEqual(p.subarray(16, SLOT)); // slot 1 its mirror
   expect(promote(card(false))).toEqual(card(false)); // nothing to promote
-});
-
-test("without the quick save the title offers the church's save, its version string kept", () => {
-  const w = withoutQuickSave(card(true));
-  expect(resumeSlot(w)).toBe(0);
-  expect(w[SLOT + 21]).toBe(0);
-  const v = new DataView(w.buffer); // its header sealed again, as the game writes an empty one
-  expect(v.getUint32(SLOT + 16, true)).toBe(crc32(w.subarray(SLOT + 20, SLOT + 36)));
-  expect(complete(w)).toBe(true);
-  expect(withoutQuickSave(card(false))).toEqual(card(false));
 });
 
 test("synthesize: the save after a Visit as a quick save on the spot from before it", () => {

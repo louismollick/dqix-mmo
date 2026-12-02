@@ -60,6 +60,12 @@
     color: #fff;
     color-scheme: dark;
   }
+  /* Whatever can be clicked shows the pointing hand of the mouse (Tailwind's preflight leaves buttons on the arrow). */
+  button:not(:disabled),
+  [role="button"],
+  summary {
+    cursor: pointer;
+  }
   body {
     font-family: var(--font-sans);
     font-size: 14px;
