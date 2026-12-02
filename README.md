@@ -24,9 +24,11 @@ Works end to end in Chrome (tested with two to four browser profiles against
 the local server; never deployed yet):
 
 - The first visit's page (apps/web/src/ui/RomPicker.tsx) says what we added,
-  with three screenshots, and takes the USA ROM (choose it, or drop it on):
-  your tab builds the game (about 16 s on a desktop, once, then cached;
-  docs/spikes/first-build-time.md).
+  with three screenshots, shows who's playing right now (when anyone is),
+  and takes the USA ROM (choose it, or drop it on): your tab builds the game
+  (about 16 s on a desktop, once, then cached;
+  docs/spikes/first-build-time.md). With accounts, sign-in comes only then,
+  over the game's own intro running from your ROM (ui/TitleScreen.tsx).
 - Your Heroes live on the server, up to 4 per account: pick one (or start a
   new one, download one), and it saves there as the game saves, so any
   device continues it. Every Hero starts as a new game: no .sav can be
@@ -296,7 +298,8 @@ bun run deploy                       # toolchain bundle to R2, then the site, th
 Accounts are optional. Without them anyone can join anonymously. To require
 sign-in, create a free [Clerk](https://clerk.com) app, then
 `bunx wrangler secret put CLERK_SECRET_KEY` (in `apps/server`) and build the
-site with `VITE_CLERK_PUBLISHABLE_KEY` set.
+site with `VITE_CLERK_PUBLISHABLE_KEY` set. The ways to sign in
+(Discord, Google, an emailed code) are the Clerk app's settings.
 
 Error reports and the Send feedback button are optional too: build the site
 with `VITE_POSTHOG_KEY` (a [PostHog](https://posthog.com) project's public
