@@ -58,3 +58,18 @@ test("a slow device's later phases stretch as much", () => {
   wait(4); // a quarter of b's stretched 16 s
   expect(bar.at()).toBeCloseTo(0.2 + 0.8 * 0.25);
 });
+
+test("a slow download doesn't stretch the phases after it", () => {
+  let now = 0;
+  const bar = progressBar(
+    [
+      { name: "get", secs: 2, download: true },
+      { name: "b", secs: 8 },
+    ],
+    () => now,
+  );
+  now = 20; // a slow connection
+  bar.enter("b");
+  now += 4;
+  expect(bar.at()).toBeCloseTo(0.2 + 0.8 * 0.5);
+});

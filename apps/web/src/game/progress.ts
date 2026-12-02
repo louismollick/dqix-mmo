@@ -2,6 +2,8 @@
 export interface Phase<P extends string> {
   name: P;
   secs: number;
+  /** A download: its time is the connection's, so it doesn't stretch the phases after it. */
+  download?: boolean;
 }
 
 /**
@@ -10,7 +12,7 @@ export interface Phase<P extends string> {
  * phase the bar moves with the time spent, or with the work done when that's
  * further, and slows down as it nears the phase's end, so it only gets there
  * when the phase does. A device slower than the usual times stretches the
- * phases still to come by as much. It never moves back.
+ * phases still to come by as much (downloads aside). It never moves back.
  *
  * build.ts makes one per build, moves it on with `enter` as each phase starts,
  * and reads `at` for the bar.
@@ -20,10 +22,12 @@ export function progressBar<P extends string>(
   now = () => performance.now() / 1000,
 ) {
   const total = phases.reduce((s, p) => s + p.secs, 0);
-  const t0 = now();
   let current = 0;
-  let started = t0;
+  let started = now();
   let planned = 0; // the usual time of the phases done (s)
+  // how much longer than usual the device's phases took (downloads aside)
+  let spent = 0;
+  let usual = 0;
   let scale = 1;
   let shown = 0;
   return {
@@ -35,9 +39,15 @@ export function progressBar<P extends string>(
     enter(name: P) {
       const i = phases.findIndex((p) => p.name === name);
       if (i <= current) return;
+      const t = now();
+      const p = phases[current] as Phase<P>;
+      if (!p.download) {
+        spent += t - started;
+        usual += phases.slice(current, i).reduce((s, q) => s + q.secs, 0);
+        scale = Math.max(1, spent / usual);
+      }
       for (; current < i; current++) planned += (phases[current] as Phase<P>).secs;
-      started = now();
-      scale = Math.max(1, (started - t0) / planned);
+      started = t;
     },
     /** How far the build is (0 to 1). @param work how much of this phase is done (0 to 1), when it can tell */
     at(work = 0): number {

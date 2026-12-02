@@ -120,13 +120,13 @@ async function build(rom: Blob, onProgress: (p: BuildProgress) => void): Promise
   // recompile ARM7 after ARM9 (2.2 s more), not alongside.
   const compilers = LOW_MEMORY ? PHONE_COMPILERS : Math.min(navigator.hardwareConcurrency || 4, 16);
   const bar = progressBar([
-    { name: "download", secs: 1 }, // the sdk and Pyodide
+    { name: "download", secs: 1, download: true }, // the sdk and Pyodide
     { name: "extract", secs: 0.6 },
     { name: "recompile", secs: LOW_MEMORY ? 6.9 : 4.7 },
     { name: "compile", secs: 5 + 44 / compilers },
     { name: "link", secs: 0.3 },
   ]);
-  let clangReady = false;
+  let recompiledAll = false;
   let ended = false; // done or failed: no more progress over the next page
   let toCompile = 0; // bytes of C
   let compiled = 0;
@@ -135,11 +135,15 @@ async function build(rom: Blob, onProgress: (p: BuildProgress) => void): Promise
     const text = {
       download: "Downloading the recompiler",
       extract: "Recompiling the game's code",
-      recompile: "Recompiling the game's code",
-      compile: clangReady ? "Compiling the game" : "Downloading the compiler",
+      recompile: recompiledAll ? "Downloading the compiler" : "Recompiling the game's code",
+      compile: "Compiling the game",
       link: "Linking",
     }[bar.phase];
-    onProgress({ text, done: bar.at(bar.phase === "compile" && toCompile ? compiled / toCompile : 0) });
+    // (up to 99%: the last is saving it, after this)
+    onProgress({
+      text,
+      done: 0.99 * bar.at(bar.phase === "compile" && toCompile ? compiled / toCompile : 0),
+    });
   };
   report();
   const ticker = setInterval(report, 250); // the bar moves between steps too
@@ -172,8 +176,6 @@ async function build(rom: Blob, onProgress: (p: BuildProgress) => void): Promise
     const clangPool = (LOW_MEMORY ? recompGone : Promise.resolve())
       .then(() => clang)
       .then((m) => {
-        clangReady = true;
-        report();
         return toolPool(m, under("sysroot/", "/sysroot/"), compilers);
       });
     // Compiles each generated C file of a step (dir: recomp or recomp7) as soon as it is written
@@ -252,8 +254,15 @@ async function build(rom: Blob, onProgress: (p: BuildProgress) => void): Promise
       LOW_MEMORY ? [recompile(["build", "arm7"])] : [recompile(["build"]), recompile(["arm7"])],
     )
       .then(() => {
-        bar.enter("compile");
+        recompiledAll = true;
         report();
+        // compiling starts once clang is here too (on a slow connection it can still be downloading)
+        clangPool
+          .then(() => {
+            bar.enter("compile");
+            report();
+          })
+          .catch(() => {}); // (a failure is reported where the objects are awaited)
       })
       .finally(() => {
         for (const w of workers) w.terminate();
