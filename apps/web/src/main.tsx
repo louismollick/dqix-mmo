@@ -2,6 +2,7 @@ import { ClerkProvider } from "@clerk/react";
 import { createRoot } from "react-dom/client";
 import { App } from "./App";
 import { startReports } from "./report";
+import { Privacy } from "./ui/Privacy";
 import "./styles.css";
 
 startReports();
@@ -14,7 +15,10 @@ if (!root) throw new Error("no #root");
 // No StrictMode: it mounts components twice in dev, and the game engine can
 // only be started once per page.
 createRoot(root).render(
-  clerkKey ? (
+  // The privacy policy is a page of its own: no Clerk, no game.
+  location.pathname === "/privacy" ? (
+    <Privacy />
+  ) : clerkKey ? (
     // Clerk's styles in their own layer, under Tailwind's utilities (styles.css), so ours dress its windows.
     <ClerkProvider publishableKey={clerkKey} appearance={{ cssLayerName: "clerk" }}>
       <App accounts />
