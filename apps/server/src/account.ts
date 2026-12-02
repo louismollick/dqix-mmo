@@ -100,9 +100,18 @@ export class Account extends DurableObject<Env> {
       }));
   }
 
-  /** A new Hero: always a new game (its saves come only from playing it). */
+  /**
+   * A new Hero: always a new game (its saves come only from playing it). The
+   * one that never saved, if any, rather than another: a player has at most
+   * one Hero not made yet. (It may be open in another tab, not saved yet: that
+   * tab then finds it opened elsewhere.)
+   */
   create(): HeroRow | "full" {
-    if (this.list().length >= MAX_HEROES) return "full";
+    const heroes = this.list();
+    const [unsaved, ...more] = heroes.filter((h) => h.updated === null);
+    for (const h of more) this.remove(h.id); // (from before: they hold nothing)
+    if (unsaved) return unsaved;
+    if (heroes.length >= MAX_HEROES) return "full";
     const row: HeroRow = {
       id: crypto.randomUUID(),
       created: Date.now(),

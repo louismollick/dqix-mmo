@@ -4,8 +4,9 @@ import { type HeroRow, MAX_HEROES } from "@dqix-mmo/protocol/heroes";
 import { useEffect, useState } from "react";
 import { vocationName } from "../game/vocations";
 import { createHero, deleteHero, downloadSave, listHeroes, type Token } from "../net/heroes";
+import { canSendFeedback } from "../report";
 import { Feedback } from "./Feedback";
-import { Command, Cursor, Menu, type MenuItem, NameTab, PAGE } from "./kit";
+import { Menu, type MenuItem, NameTab, OVER_GAME } from "./kit";
 
 /** "3 min ago", "2 h ago", "5 d ago". */
 function ago(ms: number): string {
@@ -17,26 +18,39 @@ function ago(ms: number): string {
 }
 
 /**
- * The account's Heroes (up to MAX_HEROES), like the game's adventure logs:
- * a list to pick one from (a double click plays it), and the picked one's log
- * (its title, vocation, when it last saved) with its commands: play,
- * download or delete. Every Hero starts as a new game: saves come only from
- * playing it here.
+ * The account's Heroes, over the game's title screen (GameView), like the
+ * game's adventure logs: a row each, with its commands (Play, Download,
+ * Delete) under the picked one, the one played last picked at first; a
+ * double click plays a Hero. New Hero starts a new game at once; a Hero that
+ * never saved stays that slot, so there is never more than one (the server
+ * gives it back rather than making another). `play` puts the Hero's save in
+ * the running game (rejects with why it couldn't).
  */
-export function Heroes({ token, onPlay }: { token: Token; onPlay: (id: string) => void }) {
+export function Heroes({ token, play }: { token: Token; play: (id: string) => Promise<void> }) {
   const [heroes, setHeroes] = useState<HeroRow[] | null>(null);
+  const [failed, setFailed] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  /** The Hero the cursor is on (the first until one is picked). */
+  /** The Hero whose commands show (null: the one played last). */
   const [selected, setSelected] = useState<string | null>(null);
+  /** The Hero being asked about deleting. */
+  const [deleting, setDeleting] = useState<string | null>(null);
 
-  /** Runs `f` (if any), then reloads the list; errors show under it. */
-  const act = async (f?: () => Promise<unknown>) => {
+  const load = () => {
+    setFailed(false);
+    listHeroes(token).then(setHeroes, (e: unknown) => {
+      setFailed(true);
+      setError(e instanceof Error ? e.message : String(e));
+    });
+  };
+  useEffect(load, []);
+
+  /** Runs `f`; what went wrong shows under the list. */
+  const act = async (f: () => Promise<unknown>) => {
     setBusy(true);
     setError(null);
     try {
-      await f?.();
-      setHeroes(await listHeroes(token));
+      await f();
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
     } finally {
@@ -44,9 +58,14 @@ export function Heroes({ token, onPlay }: { token: Token; onPlay: (id: string) =
     }
   };
 
-  useEffect(() => {
-    void act();
-  }, []);
+  const saved = heroes?.filter((h) => h.updated !== null) ?? [];
+  /** A Hero that never saved is the New Hero slot (the server gives it back rather than making another). */
+  const newSlot = heroes !== null && (saved.length < heroes.length || heroes.length < MAX_HEROES);
+  const last = saved.reduce<HeroRow | undefined>(
+    (a, h) => ((h.updated ?? 0) > (a?.updated ?? 0) ? h : a),
+    undefined,
+  );
+  const sel = saved.find((h) => h.id === selected) ?? last;
 
   const download = (h: HeroRow) =>
     act(async () => {
@@ -58,100 +77,165 @@ export function Heroes({ token, onPlay }: { token: Token; onPlay: (id: string) =
       a.click();
       setTimeout(() => URL.revokeObjectURL(a.href), 60_000);
     });
-  const full = (heroes?.length ?? 0) >= MAX_HEROES;
+  const remove = (h: HeroRow) =>
+    act(async () => {
+      await deleteHero(token, h.id);
+      setDeleting(null);
+      setHeroes(await listHeroes(token));
+    });
+  const newHero = () => act(async () => play((await createHero(token)).id));
 
-  const sel = heroes?.find((h) => h.id === selected) ?? heroes?.[0];
   return (
-    <div className={`${PAGE} grid place-items-start justify-center px-3 py-8 sm:place-items-center`}>
-      <div className="heroes w-full max-w-[820px]">
-        <h1 className="mb-6 text-center font-serif text-[clamp(26px,4vw,36px)] font-bold">DQIX MMO</h1>
-        <div className="grid items-start gap-x-3 gap-y-8 md:grid-cols-[280px_1fr]">
-          <div className="win px-2 py-2 pr-4">
-            {heroes?.map((h) => (
-              <button
-                key={h.id}
-                type="button"
-                className="hero-row flex w-full items-center gap-1 py-0.5 text-left font-serif text-[19px] font-medium"
-                onClick={() => setSelected(h.id)}
-                onDoubleClick={() => !busy && onPlay(h.id)}
-              >
-                <Cursor shown={h.id === sel?.id} />
-                <span className={h.summary ? "" : "text-grey"}>
-                  {h.summary ? h.summary.name : "Unnamed Hero"}
-                </span>
-              </button>
-            ))}
-            {heroes && heroes.length > 0 && !full && <div className="my-1.5 border-t-2 border-white/15" />}
-            {heroes && !full && (
-              <Command disabled={busy} onClick={() => act(() => createHero(token))}>
-                New Hero
-              </Command>
-            )}
+    <div className="heroes grid w-[min(520px,100%)] gap-3">
+      <div className="win relative mt-[19px] bg-fill-solid! px-2 pt-4 pb-2">
+        <NameTab>Adventure log</NameTab>
+        {failed ? (
+          <div className="px-1.5 pb-1">
+            <p className="error mb-1 font-serif font-medium text-ko">Couldn't load your Heroes.</p>
+            <Menu items={[{ label: "Try again", onClick: load }]} />
           </div>
-          {sel && (
-            <AdventureLog
-              h={sel}
-              busy={busy}
-              onPlay={() => onPlay(sel.id)}
-              onDownload={() => download(sel)}
-              onDelete={() => {
-                if (confirm(`Delete ${sel.summary?.name ?? "this Hero"} and its save for good?`))
-                  void act(() => deleteHero(token, sel.id));
-              }}
-            />
-          )}
-        </div>
-        {error && <p className="error mt-4 text-center text-ko">{error}</p>}
-        <p className="mt-6 text-center text-grey">This week's DQVC runs until {restock()}</p>
-        <div className="mt-3 flex justify-center">
-          <Feedback className="max-w-[480px]" />
-        </div>
+        ) : (
+          <>
+            {saved.map((h) => {
+              const on = h.id === sel?.id;
+              const s = h.summary;
+              const title = h.collection?.titles[0];
+              const items: MenuItem[] = [
+                { label: "Play", onClick: () => void act(() => play(h.id)), disabled: busy },
+                { label: "Download", onClick: () => void download(h), disabled: busy },
+                { label: "Delete", onClick: () => setDeleting(h.id), disabled: busy },
+              ];
+              const pick = {
+                onClick: () => {
+                  setSelected(h.id);
+                  setDeleting(null);
+                },
+                onDoubleClick: () => !busy && void act(() => play(h.id)),
+              };
+              return (
+                <div
+                  key={h.id}
+                  className={`hero-row flex gap-3 rounded-md p-1.5 ${on ? "on bg-white/6" : ""}`}
+                >
+                  <button type="button" tabIndex={-1} aria-hidden className="shrink-0 self-start" {...pick}>
+                    <HeroFigure on={on} />
+                  </button>
+                  <div className="min-w-0 flex-1">
+                    <button type="button" className="block w-full text-left" {...pick}>
+                      <span className="flex flex-wrap items-baseline gap-x-2">
+                        <span className="font-serif text-[17px] font-bold">{s?.name ?? "Hero"}</span>
+                        {title && <span className="title text-[13px] text-title">{titleName(title)}</span>}
+                      </span>
+                      <span className="block text-grey">
+                        {s && `Lv ${s.level} ${vocationName(s.vocation)} · `}saved {ago(h.updated ?? 0)}
+                      </span>
+                    </button>
+                    {on &&
+                      (deleting === h.id ? (
+                        <div className="mt-1">
+                          <p className="font-serif font-medium">Delete {s?.name} and its save for good?</p>
+                          <Menu
+                            row
+                            items={[
+                              { label: "No", onClick: () => setDeleting(null), disabled: busy },
+                              { label: "Yes", onClick: () => void remove(h), disabled: busy },
+                            ]}
+                          />
+                        </div>
+                      ) : (
+                        <Menu row className="mt-1" items={items} />
+                      ))}
+                  </div>
+                </div>
+              );
+            })}
+            {newSlot && (
+              <button
+                type="button"
+                disabled={busy}
+                className="new-hero flex w-full items-center gap-3 rounded-md p-1.5 text-left hover:text-gold disabled:text-grey"
+                onClick={() => void newHero()}
+              >
+                <HeroFigure unknown />
+                <span className="font-serif text-[17px] font-bold">New Hero</span>
+              </button>
+            )}
+          </>
+        )}
+        {error && !failed && <p className="error px-1.5 pt-1 text-ko">{error}</p>}
+      </div>
+      <div className={`flex flex-wrap items-center justify-center gap-x-2 text-[13px] ${OVER_GAME}`}>
+        <span className="text-[#d9dbe2]">DQVC restocks {restock()}</span>
+        {canSendFeedback && (
+          <>
+            <span className="opacity-60">·</span>
+            <Feedback />
+          </>
+        )}
       </div>
     </div>
   );
 }
 
-/** The picked Hero's adventure log: who, their title, when last saved, and what to do with them. */
-function AdventureLog(props: {
-  h: HeroRow;
-  busy: boolean;
-  onPlay: () => void;
-  onDownload: () => void;
-  onDelete: () => void;
-}) {
-  const { h, busy } = props;
-  const s = h.summary;
-  const items: MenuItem[] = [{ label: "Play", onClick: props.onPlay, disabled: busy }];
-  items.push(
-    { label: "Download", onClick: props.onDownload, disabled: busy || !h.updated },
-    { label: "Delete", onClick: props.onDelete, disabled: busy },
-  );
-  const title = h.collection?.titles[0];
+/** Our own pixel Hero, standing (no art from the game), as the FileIcon's on the landing page. */
+const FIGURE = [
+  "......k..k......",
+  ".....kkkkkk.....",
+  "....kkkkkkkk....",
+  "...kkkkkkkkkk...",
+  "....kkkkkkkk....",
+  "....kkkkkkkk....",
+  ".....kkkkkk.....",
+  "......kkkk......",
+  "....kkkkkkkk....",
+  "..kkkkkkkkkkkk..",
+  ".kkkkkkkkkkkkkk.",
+  ".kk.kkkkkkkk.kk.",
+  ".kk.kkkkkkkk.kk.",
+  ".kk.kkkkkkkk.kk.",
+  ".kk.kkkkkkkk.kk.",
+  "....kkkkkkkk....",
+  "....kkk..kkk....",
+  "....kkk..kkk....",
+  "....kkk..kkk....",
+  "...kkkk..kkkk...",
+];
+
+/**
+ * A Hero's picture in the list: a figure in a small frame (gold when picked),
+ * with a "?" over it for a Hero not made yet.
+ */
+function HeroFigure({ on = false, unknown = false }: { on?: boolean; unknown?: boolean }) {
   return (
-    <div key={h.id} className="hero-log win relative px-4 pt-4 pb-3">
-      <NameTab>Adventure log</NameTab>
-      {s ? (
-        <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-0.5">
-          <dt className="text-grey">Hero</dt>
-          <dd className="font-serif font-bold">{s.name}</dd>
-          {title && (
-            <>
-              <dt className="text-grey">Title</dt>
-              <dd className="title text-title">{titleName(title)}</dd>
-            </>
-          )}
-          <dt className="text-grey">Vocation</dt>
-          <dd>
-            {vocationName(s.vocation)} Lv {s.level}
-          </dd>
-          <dt className="text-grey">Saved</dt>
-          <dd>{h.updated ? ago(h.updated) : "never"}</dd>
-        </dl>
-      ) : (
-        <p className="text-grey">Not saved yet: Play starts a new adventure.</p>
+    <span
+      className={`relative flex aspect-[3/4] w-12 items-end justify-center overflow-hidden rounded-[5px] bg-[radial-gradient(ellipse_at_50%_40%,#1c2348,#07091a_78%)] ${
+        on
+          ? "shadow-[0_0_0_2px_var(--color-gold),0_0_0_3.5px_#4a2e04]"
+          : "shadow-[0_0_0_2px_rgb(226_226_230/.45),0_0_0_3.5px_var(--color-rim-edge)]"
+      }`}
+    >
+      <svg aria-hidden viewBox={`0 0 16 ${FIGURE.length}`} shapeRendering="crispEdges" className="w-[70%]">
+        {FIGURE.flatMap((row, y) =>
+          [...row].map((c, x) =>
+            c === "k" ? (
+              <rect
+                key={`${x},${y}`}
+                x={x}
+                y={y}
+                width="1.02"
+                height="1.02"
+                fill={unknown ? "#2e3768" : "#4b568f"}
+              />
+            ) : null,
+          ),
+        )}
+      </svg>
+      {unknown && (
+        <b className="absolute top-0.5 left-1/2 -translate-x-1/2 font-pixel text-[22px] leading-none text-gold [text-shadow:1.5px_0_0_#3b2412,-1.5px_0_0_#3b2412,0_1.5px_0_#3b2412,0_-1.5px_0_#3b2412,2px_2px_0_#3b2412]">
+          ?
+        </b>
       )}
-      <Menu row className="mt-3 gap-y-1" items={items} />
-    </div>
+    </span>
   );
 }
 

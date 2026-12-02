@@ -41,6 +41,8 @@ export interface DqixModule {
   /** The journal (engine/runtime/journal.c, with DQIX_JOURNAL=1): what was recorded since the last take, its length; its bytes are at _dqix_journal_taken() until the next. */
   _dqix_journal_take(): number;
   _dqix_journal_taken(): number;
+  /** A 64 KB save put in the running game as if on the card at power-on: 1, or 0 once START was pressed on the title (card.c backup_insert). */
+  _dqix_set_save(ptr: number, size: number): number;
   _dqix_ram(): number;
   _dqix_canvass_card(out: number, map: number): number;
   _dqix_canvass_inject(card: number): number;
@@ -167,16 +169,32 @@ export interface FrameContext {
   setInput(input: EngineInput): void;
 }
 
+/** The running game, for the page: what it can change from outside once started. */
+export interface Engine {
+  /**
+   * Puts a Hero's save in the game as if it had been on the card at power-on
+   * (the title screen's game picks a Hero this way): true, or false once
+   * START was pressed on the title (the game has read its card). Not a save
+   * the game wrote: onSave doesn't report it.
+   */
+  insertSave(save: Uint8Array): boolean;
+  /** Holds the game between two frames (its picture stays, its sound stops), or lets it go on. */
+  hold(on: boolean): void;
+}
+
 const SAVE_PATH = "/dqix.sav";
 const DS_FRAME_MS = 1000 / 59.8261;
 const SAVE_CHECK_EVERY = 120; // frames
 
-export async function startEngine(opts: EngineOptions): Promise<void> {
+export async function startEngine(opts: EngineOptions): Promise<Engine> {
   const { default: create } = (await import(/* @vite-ignore */ opts.glueUrl)) as { default: CreateModule };
   const wasmUrl = URL.createObjectURL(new Blob([opts.wasm], { type: "application/wasm" }));
   let frame = 0;
   let lastSave: Uint8Array<ArrayBuffer> | null = opts.save ? new Uint8Array(opts.save) : null;
   let mod: DqixModule | null = null;
+  /** Set while the game is held (Engine.hold): what lets it go on. */
+  let held: Promise<void> | null = null;
+  let release = () => {};
 
   const setInput = (input: EngineInput) => {
     if (mod) writeInput(mod, input);
@@ -219,6 +237,7 @@ export async function startEngine(opts: EngineOptions): Promise<void> {
         }
       }
       await (DEV_FAST ? devFast(m) : nextFrameTime());
+      while (held) await held;
       const c = opts.canvas;
       const w = Math.round(c.clientWidth * devicePixelRatio);
       const h = Math.round(c.clientHeight * devicePixelRatio);
@@ -233,6 +252,24 @@ export async function startEngine(opts: EngineOptions): Promise<void> {
   URL.revokeObjectURL(wasmUrl);
   // The ROM path is unused (Module.rom). frames=0 means run forever; log level 1 = errors only.
   mod.callMain(["/rom.nds", "/extract", "0", "1", SAVE_PATH]);
+  const m = mod;
+  return {
+    insertSave(save) {
+      const at = m._malloc(save.length);
+      m.HEAPU8.set(save, at);
+      const ok = m._dqix_set_save(at, save.length) === 1;
+      m._free(at);
+      if (ok) lastSave = new Uint8Array(m.FS.readFile(SAVE_PATH));
+      return ok;
+    },
+    hold(on) {
+      if (on && !held) held = new Promise((r) => (release = r));
+      if (!on && held) {
+        held = null;
+        release();
+      }
+    },
+  };
 }
 
 /**

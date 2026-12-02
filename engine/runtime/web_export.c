@@ -46,6 +46,9 @@ EMSCRIPTEN_KEEPALIVE uint32_t dqix_quick_saves_failed(void) { return autosave_fa
 /* A Visit: this player asked to end it, or learned another did: their console goes back to the
  * Quester's Rest 1F once they are free to walk (visit_bot.h). */
 EMSCRIPTEN_KEEPALIVE void dqix_visit_go_home(void) { g_visit_go_home = 1; }
+/* A Hero's save (64 KB) put in the running game, as if on the card at power-on: before START
+ * is pressed on the title screen (card.c backup_insert); 0 once too late. */
+EMSCRIPTEN_KEEPALIVE int dqix_set_save(const uint8_t* img, uint32_t size) { return backup_insert(img, size); }
 /* Boot skip (bootskip.h, DQIX_BOOTSKIP=1): 1 while the page should run frames unseen and unpaced. */
 EMSCRIPTEN_KEEPALIVE int dqix_bootskip(void) { return bootskip_active(); }
 /* The mouse on the bottom screen, in its pixels (0-255, 0-191). */

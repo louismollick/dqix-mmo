@@ -92,11 +92,18 @@ test("a Hero starts as a new game: a save sent with it is ignored", async () => 
   expect((await api(`api/heroes/${hero.id}/save`)).status).toBe(204);
 });
 
+test("New Hero gives back the Hero that never saved rather than making another", async () => {
+  const api = as("account-unsaved");
+  const a = (await (await api("api/heroes", { method: "POST" })).json()) as HeroRow;
+  const b = (await (await api("api/heroes", { method: "POST" })).json()) as HeroRow;
+  expect(b.id).toBe(a.id);
+  expect(((await (await api("api/heroes")).json()) as HeroRow[]).length).toBe(1);
+});
+
 test("an account has at most 4 Heroes, and one deleted frees its place", async () => {
   const api = as("account-full");
   const made: HeroRow[] = [];
-  for (let i = 0; i < 4; i++)
-    made.push((await (await api("api/heroes", { method: "POST" })).json()) as HeroRow);
+  for (let i = 0; i < 4; i++) made.push(await heroWithSave(api, save(i + 1)));
   expect((await api("api/heroes", { method: "POST" })).status).toBe(409);
   expect((await api(`api/heroes/${made[0]?.id}`, { method: "DELETE" })).status).toBe(204);
   expect((await api("api/heroes", { method: "POST" })).status).toBe(200);

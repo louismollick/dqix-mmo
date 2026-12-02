@@ -32,7 +32,7 @@ export const LOOK = {
  * is set in the Clerk dashboard. Redirects, never popups: cross-origin
  * isolation (COOP) cuts a popup off from this page. Hash routing: the site
  * has no router, and ?hero= and the like stay in the URL. Either way Clerk
- * then loads this page again, which the game needs (TitleScreen.tsx).
+ * then loads this page again, which the game needs (GameView.tsx).
  */
 export function SignInWindow() {
   return (

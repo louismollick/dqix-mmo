@@ -183,6 +183,7 @@ static uint32_t g_bk_addr, g_bk_count;
 
 static uint8_t* g_backup_at_boot;     /* the save as it was at launch (for replays) */
 static int g_backup_existed;
+static uint32_t g_backup_read_to;     /* how far into the card the game has read */
 
 void backup_init(const char* path) {
     memset(g_backup, 0xFF, sizeof g_backup);
@@ -269,6 +270,19 @@ void backup_replace(const uint8_t* img, uint32_t size) {
 }
 const char* backup_path(void) { return g_backup_path; }
 
+/* A save put in while the game runs, as if it had been on the card at power-on:
+ * only until the game reads past the card's name (16 bytes, read as it
+ * boots), which it does once START is pressed on the title screen. Until then
+ * the game's memory is the same whatever card it booted with
+ * (docs/adr/0006: the server's copy boots with this save). 0: too late. */
+int backup_insert(const uint8_t* img, uint32_t size) {
+    if (g_backup_read_to > 16 || size != 0x10000) return 0;
+    backup_replace(img, size);
+    if (g_backup_at_boot) memcpy(g_backup_at_boot, g_backup, g_backup_size);   /* replays start from it */
+    g_backup_existed = 1;
+    return 1;
+}
+
 static int unlock_image(uint8_t* img, uint32_t size) {
     int n = 0;
     for (uint32_t s = 0; s + SLOT_SIZE <= size && s < 2 * SLOT_SIZE; s += SLOT_SIZE) {
@@ -311,7 +325,11 @@ static uint8_t backup_xfer(uint8_t in, int hold) {
         case 0x03: case 0x0B: case 0x02: case 0x0A: case 0xDB: case 0xD8:
             if (n < abytes) { g_bk_addr = (g_bk_addr << 8) | in; break; }
             if (g_bk_cmd == 0x0B && n == abytes) break;            /* dummy byte */
-            if (g_bk_cmd == 0x03 || g_bk_cmd == 0x0B) { out = g_backup[g_bk_addr++ % g_backup_size]; break; }
+            if (g_bk_cmd == 0x03 || g_bk_cmd == 0x0B) {
+                out = g_backup[g_bk_addr++ % g_backup_size];
+                if (g_bk_addr > g_backup_read_to) g_backup_read_to = g_bk_addr;
+                break;
+            }
             if (g_bk_cmd == 0x02 || g_bk_cmd == 0x0A) {          /* program / write */
                 uint32_t a = g_bk_addr++ % g_backup_size;
                 /* flash "page program" can only clear bits; EEPROM writes replace */

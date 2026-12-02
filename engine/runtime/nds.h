@@ -191,6 +191,7 @@ uint32_t card_read_data(Core* k);
 void backup_init(const char* save_path);
 int backup_check_image(const uint8_t* img, uint32_t size);   /* valid DQIX save slots in it (0: not a save) */
 void backup_replace(const uint8_t* img, uint32_t size);      /* a new save, written at once */
+int backup_insert(const uint8_t* img, uint32_t size);        /* a save as if there at power-on, before the title's START (0: too late) */
 const char* backup_path(void);
 void backup_flush(void);
 const uint8_t* backup_image(uint32_t* size);   /* the save as the game will see it */

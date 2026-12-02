@@ -27,13 +27,16 @@ the local server; never deployed yet):
   with three screenshots, shows who's playing right now (when anyone is),
   and takes the USA ROM (choose it, or drop it on): your tab builds the game
   (about 16 s on a desktop, once, then cached;
-  docs/spikes/first-build-time.md). With accounts, sign-in comes only then,
-  over the game's own intro running from your ROM (ui/TitleScreen.tsx).
+  docs/spikes/first-build-time.md). Then the game's own title screen runs
+  from your ROM (ui/GameView.tsx), with sign-in over it (with accounts),
+  then your Heroes over it.
 - Your Heroes live on the server, up to 4 per account: pick one (or start a
-  new one, download one), and it saves there as the game saves, so any
-  device continues it. Every Hero starts as a new game: no .sav can be
-  brought in. One device plays a Hero at a time: the one that opened it
-  last.
+  new one in one click, download one), and its save goes into that running
+  game before you press START, as if it had been on the card all along, so
+  nothing reloads. It saves on the server as the game saves, so any device
+  continues it. Every Hero starts as a new game: no .sav can be brought in,
+  and a Hero that never saved is the New Hero slot (never a second one). One
+  device plays a Hero at a time: the one that opened it last.
 - Auto-save: the game's own Quick Save, made by the engine without its menu
   on every new map, after every battle and every 5 minutes while you're free
   to walk (engine/runtime/autosave.c). The title resumes it as the original

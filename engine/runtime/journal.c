@@ -155,7 +155,10 @@ static size_t data_size(int type) {
 }
 
 /* How far ahead of real time a journal may run (frames): the game's own
- * pace, and slack for a slow start or a boot run unpaced (DQIX_BOOTSKIP). */
+ * pace, and slack for a slow start or a boot run unpaced (DQIX_BOOTSKIP).
+ * Real time counts from when the player's game booted: DQIX_JOURNAL_SINCE
+ * seconds before the replay starts (its title screen ran that long before
+ * the Hero was picked, and the journal arrives with all of it at once). */
 #define AHEAD_SLACK 6000
 #define QUEUE_MAX   (1u << 16)
 static double now_s(void) { struct timespec t; clock_gettime(CLOCK_MONOTONIC, &t); return (double)t.tv_sec + t.tv_nsec / 1e9; }
@@ -164,7 +167,10 @@ static double now_s(void) { struct timespec t; clock_gettime(CLOCK_MONOTONIC, &t
  * a journal running faster than the game can be played, isn't one to check. */
 static int read_rec(void) {
     static double start = -1;
-    if (start < 0) start = now_s();
+    if (start < 0) {
+        const char* since = getenv("DQIX_JOURNAL_SINCE");
+        start = now_s() - (since ? atof(since) : 0);
+    }
     uint8_t h[5];
     size_t got = fread(h, 1, 5, g_in);
     if (got == 0) return 0;

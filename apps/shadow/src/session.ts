@@ -10,24 +10,31 @@
 import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { dqvcEnv, dqvcWeek } from "@dqix-mmo/protocol/dqvc";
-import { storable } from "@dqix-mmo/protocol/save";
+import { emptyCard, storable } from "@dqix-mmo/protocol/save";
 import {
   SHADOW_PATH,
   SHADOW_SECRET_HEADER,
   SHADOW_WIDE_CULL,
   type ShadowMessage,
   type ShadowStart,
+  TITLE_WAIT_S,
   type Ticket,
 } from "@dqix-mmo/protocol/shadow";
 
 /** How far the page's clock may be from the server's (seconds): the game's day and timers run on it. */
 const CLOCK_SLACK_S = 5 * 60;
-/** A game's clock (DQIX_RTC, DQIX_UTC_OFFSET) is the time now, give or take CLOCK_SLACK_S, in any zone. */
-export const clockOk = (rtc: number, utcOffset: number, now = Date.now()) =>
-  Math.abs(utcOffset) <= 14 * 3600 && Math.abs(rtc - (now / 1000 + utcOffset)) <= CLOCK_SLACK_S;
-/** A game's DQVC week is this one, give or take CLOCK_SLACK_S (a page that opened just before the restock). */
-export const weekOk = (week: number, now = Date.now()) =>
-  week >= dqvcWeek(now - CLOCK_SLACK_S * 1000) && week <= dqvcWeek(now + CLOCK_SLACK_S * 1000);
+/**
+ * A game's clock (DQIX_RTC, DQIX_UTC_OFFSET) is the time now, give or take
+ * CLOCK_SLACK_S, in any zone; or, for a game that booted on its title screen
+ * before its Hero was picked, up to `waited` seconds before that.
+ */
+export const clockOk = (rtc: number, utcOffset: number, now = Date.now(), waited = 0) => {
+  const behind = now / 1000 + utcOffset - rtc;
+  return Math.abs(utcOffset) <= 14 * 3600 && behind >= -CLOCK_SLACK_S && behind <= waited + CLOCK_SLACK_S;
+};
+/** A game's DQVC week is the one at `at` (when it booted), give or take CLOCK_SLACK_S (a page that opened just before the restock). */
+export const weekOk = (week: number, at = Date.now()) =>
+  week >= dqvcWeek(at - CLOCK_SLACK_S * 1000) && week <= dqvcWeek(at + CLOCK_SLACK_S * 1000);
 /** Journal the page may send before the engine runs (bytes). */
 const EARLY_MAX = 4 << 20;
 /** How long the server may take to hand over the starting save (ms). */
@@ -86,9 +93,12 @@ export class Session {
     try {
       if (s.engine !== this.cfg.version)
         return this.fail("the server's copy runs another version of the game");
-      if (!clockOk(s.rtc, s.utcOffset, now)) return this.fail("the game's clock isn't the time now");
-      // the week the server gave the page: this one, or the last one for a page that opened just before the restock
-      if (!weekOk(s.dqvcWeek, now)) return this.fail("the game's DQVC week isn't this week");
+      // booted on the title screen, up to TITLE_WAIT_S before its Hero was picked
+      if (!clockOk(s.rtc, s.utcOffset, now, TITLE_WAIT_S))
+        return this.fail("the game's clock isn't the time now");
+      // the week when it booted: that one, or the last one for a page that booted just before the restock
+      if (!weekOk(s.dqvcWeek, (s.rtc - s.utcOffset) * 1000))
+        return this.fail("the game's DQVC week isn't the week it started in");
       const r = await this.call("/save", { signal: AbortSignal.timeout(START_MS) });
       if (this.closed) return;
       if (r.status === 409) return this.fail("this Hero was opened elsewhere");
@@ -99,7 +109,8 @@ export class Session {
       this.latest = stored;
       mkdirSync(this.dir, { recursive: true });
       const card = join(this.dir, "game.sav");
-      if (stored) writeFileSync(card, stored);
+      // a new game: the card as the game sets it up, as the page's (its title screen boots with it)
+      writeFileSync(card, stored ?? emptyCard());
       this.proc = Bun.spawn([...this.cfg.engine, this.cfg.rom, this.cfg.extract, "0", "1", card], {
         cwd: this.dir,
         stdin: "pipe",
@@ -109,6 +120,11 @@ export class Session {
           PATH: process.env.PATH ?? "",
           DQIX_SHADOW: "1",
           DQIX_JOURNAL_IN: "-",
+          // the page's game booted this long ago (its title screen): the journal's pace counts from then,
+          // by the page's clock, which may be up to CLOCK_SLACK_S fast (clockOk)
+          DQIX_JOURNAL_SINCE: String(
+            Math.max(0, Math.round(now / 1000 + s.utcOffset - s.rtc)) + CLOCK_SLACK_S,
+          ),
           DQIX_NO_SETTINGS: "1",
           DQIX_RTC: String(s.rtc),
           DQIX_UTC_OFFSET: String(s.utcOffset),
