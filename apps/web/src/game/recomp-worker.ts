@@ -6,13 +6,16 @@
  *   in:  { rom, recomp, indexURL }   the ROM as a Blob (read in place, never copied
  *                                    through messages), the recompiler's files, Pyodide's URL
  *   out: { t: "step", step, files }  after each step, the files it wrote (relative paths)
- *        { t: "error", message }
+ *        { t: "error", python, message }   python: the recompiler's own exception
+ *                                    (`message` is then only its name: its text can quote the ROM)
  */
 import type { Files } from "./tool-worker";
 
 export type RecompIn = { rom: Blob; recomp: Files; indexURL: string };
 export type RecompStep = "load" | "extract" | "build" | "arm7";
-export type RecompOut = { t: "step"; step: RecompStep; files: Files } | { t: "error"; message: string };
+export type RecompOut =
+  | { t: "step"; step: RecompStep; files: Files }
+  | { t: "error"; python: boolean; message: string };
 
 /** The parts of Pyodide we use. */
 interface Pyodide {
@@ -95,6 +98,11 @@ finally:
     step("build", "/b/recomp", ["recomp/build.py", ...io("/b/recomp"), ...args.arm9]);
     step("arm7", "/b/recomp7", ["recomp/arm7.py", ...io("/b/recomp7"), ...args.arm7]);
   } catch (e) {
-    post({ t: "error", message: e instanceof Error ? e.message : String(e) });
+    // Pyodide's PythonError has the exception's name in `type`; its traceback stays here
+    const type = (e as { type?: unknown }).type;
+    if (typeof type === "string") {
+      console.error(e);
+      post({ t: "error", python: true, message: type });
+    } else post({ t: "error", python: false, message: e instanceof Error ? e.message : String(e) });
   }
 };

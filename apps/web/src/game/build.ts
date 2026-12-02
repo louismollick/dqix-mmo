@@ -207,14 +207,7 @@ async function build(rom: Blob, onProgress: (p: BuildProgress) => void): Promise
   await new Promise<void>((resolve, reject) => {
     py.onerror = (e) => reject(new Error(`Recompiler: ${e.message}`));
     py.onmessage = ({ data }: MessageEvent<RecompOut>) => {
-      if (data.t === "error") {
-        // Python's traceback can quote the ROM's bytes: it stays in this tab's console,
-        // the error (shown, and reported) names only the exception
-        console.error(data.message);
-        return reject(
-          new Error(`Recompiler: ${data.message.trim().split("\n").at(-1)?.match(/^\w+/)?.[0] ?? "failed"}`),
-        );
-      }
+      if (data.t === "error") return reject(new Error(`Recompiler: ${data.message}`));
       recomp = RECOMP_DONE[data.step];
       mark(`py-${data.step}`);
       if (data.step === "load") pyodideLoaded();
@@ -259,7 +252,7 @@ async function build(rom: Blob, onProgress: (p: BuildProgress) => void): Promise
     "/sdk/link/web_export.o",
   ];
   const wasm = await linker
-    .run({ runs: [args], files, output: "/out/dqix.wasm" }, 0)
+    .run({ runs: [args], files, output: "/out/dqix.wasm" }, 0, "Linking")
     .finally(() => linker.close());
   mark("linked");
   console.info(`[build] ${JSON.stringify(timings)}`);
@@ -299,7 +292,8 @@ function toolPool(module: WebAssembly.Module, shared: Files, size: number) {
     }
   };
   return {
-    run(job: Queued["job"], size: number): Promise<Uint8Array<ArrayBuffer>> {
+    /** @param label what failed, in its error: by default the file it compiles */
+    run(job: Queued["job"], size: number, label = job.runs[0]?.at(-1)): Promise<Uint8Array<ArrayBuffer>> {
       return new Promise((resolve, reject) => {
         queue.push({
           job,
@@ -309,7 +303,7 @@ function toolPool(module: WebAssembly.Module, shared: Files, size: number) {
             // clang's diagnostics quote the generated C (the game's code): they stay in this
             // tab's console, the error (shown, and reported) has only the file and exit code
             console.error(out.error);
-            reject(new Error(`${job.runs[0]?.at(-1)}: ${out.error.split("\n")[0]}`));
+            reject(new Error(`${label}: ${out.error.split("\n")[0]}`));
           },
         });
         pump();
