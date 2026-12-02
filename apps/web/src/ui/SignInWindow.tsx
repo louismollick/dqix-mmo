@@ -1,5 +1,8 @@
 import { SignIn } from "@clerk/clerk-react";
 
+/** Where to come back to after signing in: this page as it is, without Clerk's own #/route. */
+export const here = () => location.origin + location.pathname + location.search;
+
 /**
  * Clerk's sign-in (and sign-up: `withSignUp`), dressed as one of the game's
  * windows. Which ways to sign in it offers (Discord, Google, an emailed code)
@@ -8,9 +11,6 @@ import { SignIn } from "@clerk/clerk-react";
  * has no router, and ?hero= and the like stay in the URL. Either way Clerk
  * then loads this page again, which the game needs (TitleScreen.tsx).
  */
-/** Where to come back to after signing in: this page as it is, without Clerk's own #/route. */
-export const here = () => location.origin + location.pathname + location.search;
-
 export function SignInWindow() {
   return (
     <SignIn
