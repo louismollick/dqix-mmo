@@ -103,7 +103,7 @@ export function RomPicker({ onRom }: { onRom: (rom: Blob) => void }) {
           </span>
         </h1>
         <p className={`m-0 font-serif text-[clamp(18px,3vh,26px)] font-black ${OVER_GAME}`}>
-          Play DQIX online, right in your browser.
+          Raid grottos with friends, right in your browser.
         </p>
         <RomDrop over={over} error={error} onFile={take} />
         <p className="m-0 text-[14px] font-bold [text-shadow:0_1px_3px_#000]">
@@ -166,7 +166,7 @@ function Online() {
         <tbody>
           {now.heroes.map((h, i) => (
             <tr key={i}>
-              <td className="font-serif font-medium">{h.name}</td>
+              <td className="font-serif font-medium break-all">{h.name}</td>
               <td className="text-[13px] text-title">{titleName(h.title)}</td>
               <td className="text-right whitespace-nowrap">
                 Lv {h.level} {vocationName(h.vocation)}

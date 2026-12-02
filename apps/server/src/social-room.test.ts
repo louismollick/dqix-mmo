@@ -272,23 +272,25 @@ test("a yes while the Host's Visit plays opens the next one, for everyone on it 
 });
 
 test("who's playing: anyone can see how many and a few Heroes, highest level first, without ids", async () => {
-  const http = base.replace(/^ws/, "http");
-  // (the room is one for everyone, and other tests' players may still be leaving: compare, don't count)
-  const online = async () => (await fetch(new URL("api/online", http))).json() as Promise<OnlineNow>;
-  const before = await online();
   const a = await connect(uid(), "Lowe");
   const b = await connect(uid(), "Highe");
   const c = await connect(uid()); // online, no Hero picked yet
-  b.send({ t: "hero", hero: { name: "Highe", vocation: 3, level: 99, title: "saviour" } });
-  // (the Hero message lands after the connection: wait for the room to have it)
-  let now = await online();
-  for (let i = 0; i < 50 && now.heroes[0]?.name !== "Highe"; i++) {
-    await new Promise((r) => setTimeout(r, 20));
-    now = await online();
+  // (with their Hero ids, which the list leaves out)
+  a.send({ t: "hero", hero: { name: "Lowe", vocation: 0, level: 98, hero: uid() } });
+  b.send({ t: "hero", hero: { name: "Highe", vocation: 3, level: 99, title: "saviour", hero: uid() } });
+  // The room has both Heroes once a whisper to oneself, sent after, comes back (one socket's messages keep their order).
+  for (const p of [a, b]) {
+    p.send({ t: "whisper", to: { id: p.you }, text: "here?" });
+    await p.next("chat");
   }
-  expect(now.count).toBeGreaterThanOrEqual(before.count + 3);
-  expect(now.heroes[0]).toEqual({ name: "Highe", vocation: 3, level: 99, title: "saviour" });
-  expect(now.heroes.map((h) => h.name)).toContain("Lowe");
+  // (the first ask of this run: the server keeps the answer for a while after)
+  const now = (await (await fetch(new URL("api/online", base.replace(/^ws/, "http")))).json()) as OnlineNow;
+  // (other tests' players may still be leaving: at least these three)
+  expect(now.count).toBeGreaterThanOrEqual(3);
+  expect(now.heroes.slice(0, 2)).toEqual([
+    { name: "Highe", vocation: 3, level: 99, title: "saviour" },
+    { name: "Lowe", vocation: 0, level: 98 },
+  ]);
   expect(now.heroes.length).toBeLessThanOrEqual(ONLINE_LISTED);
   for (const p of [a, b, c]) p.ws.close();
 });

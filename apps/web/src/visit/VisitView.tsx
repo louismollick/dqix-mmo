@@ -1,3 +1,4 @@
+import { heroTitle } from "@dqix-mmo/protocol/collection";
 import { type Spot, summarize } from "@dqix-mmo/protocol/save";
 import type { VisitCode } from "@dqix-mmo/protocol/visit";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
@@ -149,7 +150,8 @@ export function VisitView(props: {
   const [social] = useState(() => {
     const c = new SocialClient(props.token);
     const h = summarize(props.save);
-    if (h?.name) c.sendHero({ name: h.name, vocation: h.vocation, level: h.level });
+    if (h?.name)
+      c.sendHero({ name: h.name, vocation: h.vocation, level: h.level, title: heroTitle(props.save) });
     return c;
   });
   const s = useSyncExternalStore(
