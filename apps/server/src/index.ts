@@ -1,7 +1,7 @@
 import { verifyToken } from "@clerk/backend";
 import { AnonId, MapId } from "@dqix-mmo/protocol";
 import { DQVC_WEEK_HEADER, dqvcWeek } from "@dqix-mmo/protocol/dqvc";
-import { HEROES_PATH, LEASE_HEADER } from "@dqix-mmo/protocol/heroes";
+import { HEROES_PATH, LEASE_HEADER, PORTRAIT_MAX } from "@dqix-mmo/protocol/heroes";
 import { REGISTRY_PATH } from "@dqix-mmo/protocol/registry";
 import { SAVE_SIZE } from "@dqix-mmo/protocol/save";
 import {
@@ -177,7 +177,7 @@ async function playerIdOf(account: string): Promise<string> {
   return [...new Uint8Array(hash, 0, 8)].map((b) => b.toString(16).padStart(2, "0")).join("");
 }
 
-const HERO = /^\/api\/heroes\/([0-9a-f-]{36})(\/open|\/save)?$/;
+const HERO = /^\/api\/heroes\/([0-9a-f-]{36})(\/open|\/save|\/portrait)?$/;
 
 /** A body bigger than a save, by its Content-Length (refused before reading it). */
 const tooBig = (req: Request) => Number(req.headers.get("Content-Length") ?? 0) > SAVE_SIZE;
@@ -226,6 +226,23 @@ async function heroes(req: Request, url: URL, env: Env): Promise<Response> {
     const save = await account.read(id);
     if (save === undefined) return new Response("no such Hero", { status: 404 });
     return save ? new Response(save) : new Response(null, { status: 204 });
+  }
+  if (req.method === "PUT" && what === "/portrait") {
+    if (Number(req.headers.get("Content-Length") ?? 0) > PORTRAIT_MAX)
+      return new Response("too big", { status: 400 });
+    const jpeg = new Uint8Array(await req.arrayBuffer());
+    // a whole JPEG: its start and end markers
+    const n = jpeg.length;
+    if (
+      n > PORTRAIT_MAX ||
+      jpeg[0] !== 0xff ||
+      jpeg[1] !== 0xd8 ||
+      jpeg[n - 2] !== 0xff ||
+      jpeg[n - 1] !== 0xd9
+    )
+      return new Response("not a portrait", { status: 400 });
+    const r = await account.setPortrait(id, req.headers.get(LEASE_HEADER) ?? "", jpeg);
+    return new Response(null, { status: r === "ok" ? 204 : 409 });
   }
   if (req.method === "PUT" && what === "/save") {
     if (tooBig(req)) return new Response("not a DQIX save", { status: 400 });

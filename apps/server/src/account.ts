@@ -68,6 +68,8 @@ export class Account extends DurableObject<Env> {
     // session found cheating later can be traced to the saves it made.
     if (!columns.has("source")) this.sql.exec("ALTER TABLE heroes ADD COLUMN source TEXT");
     if (!columns.has("session")) this.sql.exec("ALTER TABLE heroes ADD COLUMN session TEXT");
+    // The Hero as last seen playing (HeroRow.portrait): the page's snapshot, a JPEG.
+    if (!columns.has("portrait")) this.sql.exec("ALTER TABLE heroes ADD COLUMN portrait BLOB");
     // (Heroes once had a `verified` flag: every save from the shadow. The deployed server always has
     // one, so every Hero's saves are the shadow's, and the flag went, with the "visit" source: it
     // was either a page's or the shadow's, so it becomes unknown.)
@@ -91,12 +93,16 @@ export class Account extends DurableObject<Env> {
         summary: string | null;
         collection: string | null;
         source: SaveSource | null;
-      }>("SELECT id, created, updated, summary, collection, source FROM heroes ORDER BY created")
+        portrait: ArrayBuffer | null;
+      }>("SELECT id, created, updated, summary, collection, source, portrait FROM heroes ORDER BY created")
       .toArray()
       .map((r) => ({
         ...r,
         summary: r.summary ? (JSON.parse(r.summary) as HeroSummary) : null,
         collection: r.collection ? (JSON.parse(r.collection) as CollectionSummary) : null,
+        portrait: r.portrait
+          ? `data:image/jpeg;base64,${btoa(String.fromCharCode(...new Uint8Array(r.portrait)))}`
+          : null,
       }));
   }
 
@@ -119,6 +125,7 @@ export class Account extends DurableObject<Env> {
       summary: null,
       collection: null,
       source: null,
+      portrait: null,
     };
     this.sql.exec("INSERT INTO heroes (id, created) VALUES (?, ?)", row.id, row.created);
     return row;
@@ -163,6 +170,16 @@ export class Account extends DurableObject<Env> {
   ): "ok" | "taken" | "missing" | "bad save" {
     if (this.visitLease(id, lease) !== visit) return "taken";
     return this.store(id, lease, save, "shadow");
+  }
+
+  /** The page playing this Hero (its lease) took a picture of them: their portrait from now on. */
+  setPortrait(id: string, lease: string, jpeg: Uint8Array): "ok" | "taken" {
+    const row = this.sql
+      .exec<{ lease: string | null }>("SELECT lease FROM heroes WHERE id = ?", id)
+      .toArray()[0];
+    if (!row || row.lease !== lease) return "taken";
+    this.sql.exec("UPDATE heroes SET portrait = ? WHERE id = ?", jpeg, id);
+    return "ok";
   }
 
   /** The save a solo session's shadow starts from: the Hero's, while this lease is the one playing it (and not on a Visit). */

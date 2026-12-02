@@ -36,7 +36,10 @@ the local server; never deployed yet):
   nothing reloads. It saves on the server as the game saves, so any device
   continues it. Every Hero starts as a new game: no .sav can be brought in,
   and a Hero that never saved is the New Hero slot (never a second one). One
-  device plays a Hero at a time: the one that opened it last.
+  device plays a Hero at a time: the one that opened it last. The list shows
+  each Hero as last seen playing, in their outfit: the page takes a picture
+  of them (from the engine's own idea of where they stand, ghost.c
+  g_hero_box) once they can walk, then after a save at most every 2 minutes.
 - Auto-save: the game's own Quick Save, made by the engine without its menu
   on every new map, after every battle and every 5 minutes while you're free
   to walk (engine/runtime/autosave.c). The title resumes it as the original

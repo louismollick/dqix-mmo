@@ -7,7 +7,8 @@
  * the list only starts new games): Play puts its save in the running game,
  * whose title then loads it into the field (the page's URL names the Hero),
  * a reload goes straight back into the Hero's game, and the game's auto-save
- * reaches the server. With the server's copy of the game (the shadow:
+ * reaches the server, and a picture of the Hero once they could walk: the
+ * list then shows it. With the server's copy of the game (the shadow:
  * e2e/shadow.ts says how to run it), it follows both games without a
  * mismatch, though each was picked a while after the game booted.
  * Screenshots of the list at desktop and phone size (e2e/heroes-*.png,
@@ -15,7 +16,7 @@
  *
  *   bun e2e/heroes.ts <rom.nds> <a.sav>
  */
-import { readFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
 import { hasQuickSave, summarize } from "@dqix-mmo/protocol/save";
 import type { Page } from "playwright-core";
 import { APP, BOOT, DEV_PARAMS, keptSave, prepare, profiles } from "./player";
@@ -57,7 +58,7 @@ const kept = (page: Page) => page.evaluate(() => (window as unknown as { __kept?
 const heroesOnServer = (page: Page) =>
   page.evaluate(async () => {
     const r = await fetch(`/api/heroes?anon=${sessionStorage.getItem("dqix-anon")}`);
-    return (await r.json()) as { id: string; summary: unknown }[];
+    return (await r.json()) as { id: string; summary: unknown; portrait: string | null }[];
   });
 let failed = false;
 function check(ok: boolean, what: string) {
@@ -165,6 +166,22 @@ try {
       followed.stopped === null && followed.checked > 0,
       `the server's copy follows it (checked to frame ${followed.checked})`,
     );
+  // A picture of the Hero, taken once they could walk: their portrait on the list.
+  let portrait = "";
+  await until(
+    page,
+    async () => {
+      portrait = (await heroesOnServer(page)).find((h) => h.id === id)?.portrait ?? "";
+      return portrait !== "";
+    },
+    "no portrait on the server",
+  );
+  writeFileSync("e2e/heroes-portrait.jpg", Buffer.from(portrait.split(",")[1] ?? "", "base64"));
+  check(
+    portrait.startsWith("data:image/jpeg"),
+    "the server has the Hero's portrait (e2e/heroes-portrait.jpg)",
+  );
+
   // A reload goes straight back into this Hero's game, without the list.
   await page.reload();
   await page
@@ -173,6 +190,22 @@ try {
     .catch(() => {}); // the ROM again if asked
   await until(page, async () => (await game(page)).frame > 600, "the reload never got back into the game");
   check(!(await page.locator(".heroes").isVisible()), "a reload went back into the Hero's game");
+
+  // The list again: the Hero in their portrait.
+  await page.goto(`${APP}?${new URLSearchParams(DEV_PARAMS)}`);
+  await page
+    .locator('input[type="file"]')
+    .setInputFiles(rom)
+    .catch(() => {});
+  const img = page.locator(".heroes .hero-row img.portrait");
+  await img.waitFor({ timeout: 120_000 });
+  const size = await img.evaluate(async (i: HTMLImageElement) => {
+    await i.decode();
+    return `${i.naturalWidth}x${i.naturalHeight}`;
+  });
+  check(size === "96x128", `the list shows the Hero's portrait (${size})`);
+  await page.waitForTimeout(3000);
+  await shots(page, "portrait");
 
   console.log(failed ? "FAILED" : "OK");
   if (failed) process.exitCode = 1;

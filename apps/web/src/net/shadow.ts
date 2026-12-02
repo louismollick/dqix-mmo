@@ -57,7 +57,7 @@ export function soloSaver(
   clock: BootClock,
 ): Saver {
   const { saver, save, shadow } = opened;
-  return shadow ? new ShadowSaver(saver.id, shadow.url, shadow.ticket, save, clock) : saver;
+  return shadow ? new ShadowSaver(saver.id, saver.lease, shadow.url, shadow.ticket, save, clock) : saver;
 }
 
 /** Frames between two pieces of the journal sent (a 10th of a second). */
@@ -84,6 +84,7 @@ export class ShadowSaver implements Saver {
 
   constructor(
     readonly id: string,
+    readonly lease: string,
     url: string,
     ticket: string,
     /** The save as the server has it (the server's copy starts from it). */
