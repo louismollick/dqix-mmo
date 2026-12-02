@@ -165,18 +165,19 @@ function Online() {
   if (!now?.count) return null;
   const more = now.count - now.heroes.length;
   return (
-    <div className="win mt-2 w-[min(520px,100%)] px-3.5 pt-2 pb-2.5 text-left">
+    <div className="win mt-2 w-fit max-w-full px-3.5 pt-2 pb-2.5 text-left">
       <p className="m-0 mb-1 flex items-center gap-2 font-extrabold">
         <span className="size-2 rounded-full bg-mate shadow-[0_0_6px_var(--color-mate)]" />
         {now.count} playing now
       </p>
-      <table className="w-full border-collapse [&_td]:py-px [&_td]:pr-3">
+      {/* (columns hug their content, a short gap apart, so each row reads as one line) */}
+      <table className="border-collapse [&_td]:py-px [&_td:not(:last-child)]:pr-4">
         <tbody>
           {now.heroes.map((h, i) => (
             <tr key={i}>
               <td className="font-serif font-medium break-all">{h.name}</td>
               <td className="text-[13px] text-title">{titleName(h.title)}</td>
-              <td className="text-right whitespace-nowrap">
+              <td className="whitespace-nowrap">
                 Lv {h.level} {vocationName(h.vocation)}
               </td>
             </tr>
