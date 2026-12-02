@@ -26,8 +26,9 @@ const HOLD_MS = 3 * 60 * 1000;
  * reload doesn't start from the save before the Visit and then lose the
  * Visit's earnings to it.
  *
- * Each Hero also keeps one older save (`backup`, from the last hourly
- * rotation: up to about an hour old) that an admin can put back (restore(),
+ * Each Hero also keeps one older save (`backup`: the first save after
+ * BACKUP_EVERY_MS moves the one it replaces there, so while played it is up
+ * to about an hour older than the save) that an admin can put back (restore(),
  * README "Putting a save back"); players don't see it. Anything older
  * (a Hero deleted, a bad save noticed late) is Cloudflare's point-in-time
  * recovery of the whole account (same section).
