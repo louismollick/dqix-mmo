@@ -11,7 +11,8 @@
  *   bun e2e/touch.ts <rom.nds> <save.sav>
  *
  * Screenshots: e2e/touch-field.png, e2e/touch-menu.png, e2e/touch-chat.png,
- * e2e/touch-upright.png, e2e/touch-upright-chat.png, e2e/touch-settings.png
+ * e2e/touch-upright.png, e2e/touch-upright-chat.png, e2e/touch-settings.png,
+ * e2e/touch-classic.png
  * (and e2e/touch-fail-N.png for each failed check).
  */
 import type { CDPSession, Page } from "playwright-core";
@@ -207,6 +208,14 @@ try {
   await sleep(300);
   await check(page, await page.getByText("Display").isVisible(), "? opens the settings");
   await page.screenshot({ path: "e2e/touch-settings.png" });
+  // Classic: the picture fills the middle, and the chat and ? stay (? is the way back to Enhanced).
+  await page.getByText("Classic", { exact: true }).tap();
+  await page.locator(".controls-backdrop").tap({ position: { x: 5, y: 5 } });
+  await sleep(1500);
+  await check(page, await page.locator("button[title^=Controls]").isVisible(), "in Classic, ? stays");
+  await page.screenshot({ path: "e2e/touch-classic.png" });
+  await page.locator("button[title^=Controls]").tap();
+  await page.getByText("Enhanced", { exact: true }).tap();
 } finally {
   await browser.close();
 }

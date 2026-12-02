@@ -40,10 +40,10 @@ export function TouchControls() {
   return (
     <div className="touch-controls pointer-events-none absolute inset-0 z-[15] select-none">
       <Stick />
-      <Button b="l" className="left-4 top-[51%] h-[30px] w-11 rounded-[9px] text-[13px]">
+      <Button b="l" className="bottom-[164px] left-4 h-[30px] w-11 rounded-[9px] text-[13px]">
         L
       </Button>
-      <Button b="r" className="right-[106px] top-[51%] h-[30px] w-11 rounded-[9px] text-[13px]">
+      <Button b="r" className="right-[106px] bottom-[164px] h-[30px] w-11 rounded-[9px] text-[13px]">
         R
       </Button>
       <Button b="a" className="right-6 bottom-10 size-[74px] rounded-full text-2xl">

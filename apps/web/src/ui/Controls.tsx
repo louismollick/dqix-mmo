@@ -1,4 +1,5 @@
 import { useEffect, useState, useSyncExternalStore } from "react";
+import { createPortal } from "react-dom";
 import type { DisplayMode } from "../display";
 import { BINDINGS, type DsButton } from "../game/input";
 import { touchMode } from "../game/touch";
@@ -66,7 +67,8 @@ const TOGGLE = "dqix-controls";
  * (Classic: the DS's own picture; Enhanced: sharp 3D, widescreen) and Send
  * feedback, so nothing of ours sits over the game for them.
  * ? (or the chat box's ? button) opens and closes it; Esc and a click
- * outside close it.
+ * outside close it. Over the whole screen, outside the game's page: on a
+ * phone held upright (ui/turn.ts) it is upright, to type feedback that way.
  * @param display the setting as the game runs now, and how to change it (none on a Visit: it keeps the one it started with)
  */
 export function Controls({ display }: { display?: { mode: DisplayMode; set: (mode: DisplayMode) => void } }) {
@@ -97,11 +99,11 @@ export function Controls({ display }: { display?: { mode: DisplayMode; set: (mod
     return () => removeEventListener("keydown", key, true);
   }, [open]);
   if (!open) return null;
-  return (
+  return createPortal(
     // biome-ignore lint/a11y/noStaticElementInteractions: a click outside the panel closes it; Esc does too
     // biome-ignore lint/a11y/useKeyWithClickEvents: Esc (above)
     <div
-      className="controls-backdrop absolute inset-0 z-40 grid place-items-center overflow-auto bg-black/60 p-4"
+      className="controls-backdrop fixed inset-0 z-40 grid touch-pan-y place-items-center overflow-auto bg-black/60 p-4"
       onClick={(e) => e.target === e.currentTarget && setOpen(false)}
     >
       <div className="win relative mt-[19px] max-w-full bg-fill-solid px-4 pt-4 pb-3">
@@ -157,6 +159,7 @@ export function Controls({ display }: { display?: { mode: DisplayMode; set: (mod
           </div>
         )}
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }

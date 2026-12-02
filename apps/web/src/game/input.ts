@@ -85,6 +85,7 @@ export function trackKeys(): { read: () => Pick<EngineInput, "keys" | "sticks">;
       return;
     }
     held.add(e.code);
+    touchMode.set(false);
     downAt.set(bit, performance.now());
     e.preventDefault(); // Tab, Space, Backspace: the game's, not the page's
   };

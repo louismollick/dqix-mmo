@@ -1,12 +1,11 @@
 import type { PlayerId } from "@dqix-mmo/protocol";
 import { type Ref, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
-import { createPortal } from "react-dom";
+import { createPortal, flushSync } from "react-dom";
 import { touchMode } from "../game/touch";
 import type { ChatLine } from "../net/map-room";
 import { toggleControls } from "./Controls";
 import { type ChatSend, parseChat } from "./chat-input";
 import { Cursor, HUD_PART, OVER_GAME } from "./kit";
-import { turned } from "./turn";
 
 /** A player picked to whisper to (a Hero card's Whisper); `n` changes on every pick. */
 export interface WhisperTo {
@@ -25,9 +24,10 @@ type Tab = "map" | "whisper";
  *
  * On a touch screen (game/touch.ts) the bottom left is the stick's, so the
  * chat is a button in the top row beside the party (new lines show under it
- * for a moment, and how many came since you last looked), and opens at the
- * top, above the phone's keyboard; on a phone held upright (turn.ts) it
- * opens upright, to type with the phone that way.
+ * for a moment, and how many came since you last looked), always there
+ * like the touch controls, and opens at the top of the screen, above the
+ * phone's keyboard: outside the game's page, so on a phone held upright
+ * (turn.ts) it is upright, to type with the phone that way.
  */
 export function Chat({
   ref,
@@ -62,15 +62,17 @@ export function Chat({
   /** Touch: lines from others since the chat was last open, and the newest of them for a moment. */
   const [unread, setUnread] = useState(0);
   const [fresh, setFresh] = useState<readonly ChatLine[]>([]);
-  const seen = useRef(lines.length);
+  /** The lines already counted (each line keeps its object; a full list drops its oldest, so not by count). */
+  const seen = useRef(new WeakSet(lines));
 
   useEffect(() => {
     list.current?.scrollTo({ top: list.current.scrollHeight });
-    const added = lines.slice(seen.current).filter((l) => l.id !== you);
-    seen.current = lines.length;
-    if (open || !added.length) return;
-    setUnread((n) => n + added.length);
-    setFresh(added.slice(-2));
+    const added = lines.filter((l) => !seen.current.has(l));
+    for (const l of added) seen.current.add(l);
+    if (open || !added.some((l) => l.id !== you)) return;
+    const others = added.filter((l) => l.id !== you);
+    setUnread((n) => n + others.length);
+    setFresh(others.slice(-2));
   }, [lines, open, you]);
   useEffect(() => {
     if (!fresh.length) return;
@@ -193,13 +195,10 @@ export function Chat({
       // biome-ignore lint/a11y/noStaticElementInteractions: a tap beside the chat closes it; so does Close
       // biome-ignore lint/a11y/useKeyWithClickEvents: (Close)
       <div
-        className={`chat-open inset-0 bg-black/35 ${turned() ? "fixed z-50" : "absolute z-30"}`}
+        className="chat-open fixed inset-0 z-50 touch-pan-y bg-black/35"
         onClick={(e) => e.target === e.currentTarget && close()}
       >
-        <div
-          className="chat win absolute inset-x-2 top-2 bg-fill-solid px-3 pt-1.5 pb-1 text-[13px]"
-          ref={ref}
-        >
+        <div className="chat win absolute inset-x-2 top-2 bg-fill-solid px-3 pt-1.5 pb-1 text-[13px]">
           <div className="tabs flex items-center gap-x-3.5 font-extrabold">
             {tabs}
             <button
@@ -216,13 +215,22 @@ export function Chat({
         </div>
       </div>
     );
-    return turned() ? createPortal(panel, document.body) : panel;
+    return createPortal(panel, document.body);
   }
   if (touch)
     return (
-      <div className={`chat absolute top-2 ${TOUCH_ROW} flex flex-col gap-1 ${HUD_PART}`} ref={ref}>
+      <div className={`chat absolute top-2 ${TOUCH_ROW} flex flex-col gap-1`}>
         <div className="flex gap-2">
-          <button type="button" className={`relative ${ICON}`} title="Chat" onClick={() => setOpen(true)}>
+          <button
+            type="button"
+            className={`relative ${ICON}`}
+            title="Chat"
+            onClick={() => {
+              // Focused in the tap itself: iOS opens the keyboard only for that.
+              flushSync(() => setOpen(true));
+              input.current?.focus();
+            }}
+          >
             <svg aria-hidden width="20" height="18" viewBox="0 0 20 18">
               <path
                 d="M3 2h14a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2H9l-5 4v-4H3a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2z"

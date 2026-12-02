@@ -37,8 +37,8 @@ export const touchPad = {
 
 /**
  * Whether the touch controls show: from the start on a touch-first device,
- * from the first touch on any other; gone on a key or controller press
- * (input.ts), back on the next touch.
+ * from the first touch on any other; gone when a key or controller button
+ * presses a DS button (input.ts), back on the next touch.
  */
 let on = globalThis.matchMedia?.("(pointer: coarse)").matches ?? false;
 const listeners = new Set<() => void>();
@@ -58,13 +58,5 @@ export const touchMode = {
   },
 };
 globalThis.addEventListener?.("pointerdown", (e) => e.pointerType === "touch" && touchMode.set(true), true);
-globalThis.addEventListener?.(
-  "keydown",
-  (e) => {
-    const typing = e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement;
-    if (!typing && !e.ctrlKey && !e.metaKey && !e.altKey) touchMode.set(false);
-  },
-  true,
-);
 for (const lost of ["blur", "visibilitychange", "orientationchange"])
   globalThis.addEventListener?.(lost, () => touchPad.clear());

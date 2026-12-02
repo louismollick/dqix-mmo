@@ -1,5 +1,6 @@
 import type { PlayerId } from "@dqix-mmo/protocol";
 import type { NameLabel } from "../game/ghosts";
+import { touchMode } from "../game/touch";
 import { gamePoint } from "./turn";
 
 /**
@@ -13,7 +14,8 @@ import { gamePoint } from "./turn";
  * (`pointer`) to the touch screen itself. Classic (or no WebGL2): this canvas
  * draws both screens, the bottom one (DQIX's field, and the touch screen) as
  * large as the window allows and the top one (the map) small in the
- * bottom-right corner (in portrait: above the big one, clear of the chat),
+ * bottom-right corner (in portrait: above the big one, clear of the chat;
+ * on a touch screen top right, clear of the buttons),
  * and `touch` is where the mouse is on the bottom one.
  */
 /**
@@ -125,12 +127,13 @@ export class Screens {
         h: 192 * scale,
       };
       // the top screen small in the bottom right corner; in portrait, above the big one where
-      // there is room (as on the DS), so the chat along the bottom stays clear of it
+      // there is room (as on the DS), so the chat along the bottom stays clear of it; on touch,
+      // top right (the buttons are bottom right)
       const above = big.y >= 192 * ss + 16;
       top = {
         ...NONE,
         x: w - 256 * ss - 8,
-        y: above ? big.y - 192 * ss - 8 : h - 192 * ss - 8,
+        y: above ? big.y - 192 * ss - 8 : touchMode.get() ? 8 : h - 192 * ss - 8,
         w: 256 * ss,
         h: 192 * ss,
       };
