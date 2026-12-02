@@ -69,8 +69,12 @@ export class Account extends DurableObject<Env> {
     if (!columns.has("source")) this.sql.exec("ALTER TABLE heroes ADD COLUMN source TEXT");
     if (!columns.has("session")) this.sql.exec("ALTER TABLE heroes ADD COLUMN session TEXT");
     // (Heroes once had a `verified` flag: every save from the shadow. The deployed server always has
-    // one, so every Hero's saves are the shadow's, and the flag went.)
-    if (columns.has("verified")) this.sql.exec("ALTER TABLE heroes DROP COLUMN verified");
+    // one, so every Hero's saves are the shadow's, and the flag went, with the "visit" source: it
+    // was either a page's or the shadow's, so it becomes unknown.)
+    if (columns.has("verified")) {
+      this.sql.exec("ALTER TABLE heroes DROP COLUMN verified");
+      this.sql.exec("UPDATE heroes SET source = NULL WHERE source = 'visit'");
+    }
     // Saves stored before the registry (or its decoder) knew them: reported once.
     for (const id of redone) {
       const save = this.read(id);
@@ -132,10 +136,8 @@ export class Account extends DurableObject<Env> {
 
   /** The page's write (the player's own game): never with a shadow (its copy writes them all). */
   write(id: string, lease: string, save: Uint8Array): "ok" | "taken" | "missing" | "bad save" | "shadowed" {
-    const row = this.sql
-      .exec<{ visit_lease: string | null }>("SELECT visit_lease FROM heroes WHERE id = ?", id)
-      .toArray()[0];
-    if (shadowOn(this.env) && row) return "shadowed";
+    const exists = this.sql.exec("SELECT 1 FROM heroes WHERE id = ?", id).toArray().length > 0;
+    if (shadowOn(this.env) && exists) return "shadowed";
     return this.store(id, lease, save, "page");
   }
 

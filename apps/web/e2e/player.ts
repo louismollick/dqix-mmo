@@ -69,10 +69,10 @@ export const SHADOW_SECRET = process.env.SHADOW_SECRET ?? "e2e";
  * player, and no stored ROM, so the app waits for the one the script gives
  * it (the game it built from it on an earlier run stays). With a save, the
  * Hero (always a new game) then gets it as a played game would store it: by
- * its page, or with a shadow by the shadow host (SHADOW_SECRET). On a blank page of the app's origin (the dev server's,
- * vite.config.ts), so the app doesn't start first; the tab keeps its
- * anonymous id (sessionStorage), so the app is the same player. Returns the
- * Hero's id, for the app's ?hero=.
+ * its page, or with a shadow by the shadow host (SHADOW_SECRET). On a blank
+ * page of the app's origin (the dev server's, vite.config.ts), so the app
+ * doesn't start first; the tab keeps its anonymous id (sessionStorage), so
+ * the app is the same player. Returns the Hero's id, for the app's ?hero=.
  */
 export async function prepare(page: Page, save: string | Uint8Array | null, app = APP): Promise<string> {
   await page.goto(new URL("@dev-engine/blank", app).href);
