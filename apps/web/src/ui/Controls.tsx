@@ -86,7 +86,8 @@ export function Controls({ display }: { display?: { mode: DisplayMode; set: (mod
         if (!e.repeat) setOpen((o) => !o);
       } else if (!open) return;
       else if (e.key === "Escape" && !e.repeat) setOpen(false);
-      e.preventDefault();
+      // (Tab, Enter and Space still move through and press the panel's buttons: Send feedback)
+      if (!["Tab", "Enter", " "].includes(e.key)) e.preventDefault();
       e.stopPropagation();
     };
     addEventListener("keydown", key, true);

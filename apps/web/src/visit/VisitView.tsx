@@ -10,6 +10,7 @@ import { SocialClient } from "../net/social";
 import { report } from "../report";
 import { Chat } from "../ui/Chat";
 import { Controls } from "../ui/Controls";
+import { Feedback } from "../ui/Feedback";
 import { HudFrame } from "../ui/hud-frame";
 import {
   Banner,
@@ -303,6 +304,7 @@ export function VisitView(props: {
     // Another PC closing at the end is the end, once this player is home and saved.
     room.onEnd = (reason) => {
       if (runner?.home) return runner.ended();
+      if (runner) report("visit", reason); // over while the consoles ran: out of sync, a PC gone, a stop
       runner?.stop();
       if (started()) setLost({ why: reason });
     };
@@ -360,6 +362,7 @@ export function VisitView(props: {
               : "What you earned on this Visit is lost. Your game goes back to your save from before it."}
           </p>
           <Command onClick={home}>Back to your world</Command>
+          <Feedback className="mt-2" />
         </div>
       </div>
     );

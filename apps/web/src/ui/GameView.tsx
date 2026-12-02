@@ -17,6 +17,7 @@ import { SocialClient } from "../net/social";
 import { report } from "../report";
 import { visitUrl } from "../visit/VisitView";
 import { Controls } from "./Controls";
+import { Feedback } from "./Feedback";
 import { HudFrame } from "./hud-frame";
 import { Banner, Command, Cover, GAME, GL_CANVAS, OVER_CANVAS, PageBar } from "./kit";
 import { type Picked, Social } from "./Social";
@@ -267,6 +268,7 @@ export function GameView(props: {
           <div className="win max-w-[480px] px-5 py-4">
             <p className="mb-3 font-serif font-medium">{saving}</p>
             <Command onClick={() => location.replace("/")}>Your Heroes</Command>
+            <Feedback className="mt-2" />
           </div>
         </Cover>
       )}

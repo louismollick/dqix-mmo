@@ -109,6 +109,7 @@ async function toPostHog(req: Request, url: URL): Promise<Response> {
   const to = `https://us.i.posthog.com${url.pathname.slice(POSTHOG_PATH.length)}${url.search}`;
   const headers = new Headers(req.headers);
   headers.delete("Cookie");
+  headers.delete("Referer");
   const ip = req.headers.get("CF-Connecting-IP");
   if (ip) headers.set("X-Forwarded-For", ip); // (PostHog's country, from the player's address, not ours)
   return fetch(to, { method: "POST", headers, body: req.body });
