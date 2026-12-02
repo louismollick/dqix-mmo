@@ -52,7 +52,8 @@ export function progressBar<P extends string>(
     /** How far the build is (0 to 1). @param work how much of this phase is done (0 to 1), when it can tell */
     at(work = 0): number {
       const p = phases[current] as Phase<P>;
-      const f = Math.min(1, Math.max(work, ease((now() - started) / (p.secs * scale))));
+      // (a phase of 0 s, say a wait that's usually over, has no share of the bar to move through)
+      const f = p.secs ? Math.min(1, Math.max(work, ease((now() - started) / (p.secs * scale)))) : 0;
       shown = Math.max(shown, (planned + p.secs * f) / total);
       return shown;
     },

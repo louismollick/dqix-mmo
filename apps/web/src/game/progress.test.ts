@@ -73,3 +73,23 @@ test("a slow download doesn't stretch the phases after it", () => {
   now += 4;
   expect(bar.at()).toBeCloseTo(0.2 + 0.8 * 0.5);
 });
+
+test("a phase of 0 s holds the bar where it is", () => {
+  let now = 0;
+  const bar = progressBar(
+    [
+      { name: "a", secs: 2 },
+      { name: "wait", secs: 0, download: true },
+      { name: "b", secs: 8 },
+    ],
+    () => now,
+  );
+  now = 2;
+  bar.enter("wait");
+  expect(bar.at()).toBeCloseTo(0.2);
+  now = 30;
+  expect(bar.at()).toBeCloseTo(0.2);
+  bar.enter("b");
+  now += 4;
+  expect(bar.at()).toBeCloseTo(0.2 + 0.8 * 0.5); // the wait doesn't stretch b
+});

@@ -123,10 +123,10 @@ async function build(rom: Blob, onProgress: (p: BuildProgress) => void): Promise
     { name: "download", secs: 1, download: true }, // the sdk and Pyodide
     { name: "extract", secs: 0.6 },
     { name: "recompile", secs: LOW_MEMORY ? 6.9 : 4.7 },
+    { name: "clang", secs: 0, download: true }, // usually here by then; on a slow connection, not yet
     { name: "compile", secs: 5 + 44 / compilers },
     { name: "link", secs: 0.3 },
   ]);
-  let recompiledAll = false;
   let ended = false; // done or failed: no more progress over the next page
   let toCompile = 0; // bytes of C
   let compiled = 0;
@@ -135,7 +135,8 @@ async function build(rom: Blob, onProgress: (p: BuildProgress) => void): Promise
     const text = {
       download: "Downloading the recompiler",
       extract: "Recompiling the game's code",
-      recompile: recompiledAll ? "Downloading the compiler" : "Recompiling the game's code",
+      recompile: "Recompiling the game's code",
+      clang: "Downloading the compiler",
       compile: "Compiling the game",
       link: "Linking",
     }[bar.phase];
@@ -254,9 +255,8 @@ async function build(rom: Blob, onProgress: (p: BuildProgress) => void): Promise
       LOW_MEMORY ? [recompile(["build", "arm7"])] : [recompile(["build"]), recompile(["arm7"])],
     )
       .then(() => {
-        recompiledAll = true;
+        bar.enter("clang");
         report();
-        // compiling starts once clang is here too (on a slow connection it can still be downloading)
         clangPool
           .then(() => {
             bar.enter("compile");
