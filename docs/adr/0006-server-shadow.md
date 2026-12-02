@@ -31,8 +31,10 @@ checked the same way) for the built-in Wi-Fi both run. A solo game boots on
 the title screen before its Hero is picked, and their save goes into it
 before START (the game reads its card only then: until that point its memory
 is the same whatever card it booted with, docs/spikes/title-save-swap.md), so
-the server's copy, which boots with that save, takes a clock started up to an
-hour ago (TITLE_WAIT_S) and DQVC's week from then. A new Hero's game boots
+the server's copy, which boots with that save, takes a clock started up to 15
+minutes ago (TITLE_WAIT_S), DQVC's week from then, and a journal that
+brings all those frames at once (its pace counted from that boot). Past
+that the page starts the game again with the Hero. A new Hero's game boots
 from the card as the game sets it up (save.ts emptyCard), in both copies. If a fingerprint differs, the player's
 game computed something the game wouldn't have: the shadow tells the server,
 which voids the lease, so nothing after the last stored save counts. The

@@ -107,7 +107,8 @@ export class Account extends DurableObject<Env> {
    */
   create(): HeroRow | "full" {
     const heroes = this.list();
-    const unsaved = heroes.find((h) => h.updated === null);
+    const [unsaved, ...more] = heroes.filter((h) => h.updated === null);
+    for (const h of more) this.remove(h.id); // (from before: they hold nothing)
     if (unsaved) return unsaved;
     if (heroes.length >= MAX_HEROES) return "full";
     const row: HeroRow = {

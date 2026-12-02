@@ -120,6 +120,8 @@ export class Session {
           PATH: process.env.PATH ?? "",
           DQIX_SHADOW: "1",
           DQIX_JOURNAL_IN: "-",
+          // the page's game booted this long ago (its title screen): the journal's pace counts from then
+          DQIX_JOURNAL_SINCE: String(Math.max(0, Math.round(now / 1000 + s.utcOffset - s.rtc))),
           DQIX_NO_SETTINGS: "1",
           DQIX_RTC: String(s.rtc),
           DQIX_UTC_OFFSET: String(s.utcOffset),

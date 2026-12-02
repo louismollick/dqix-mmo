@@ -114,7 +114,9 @@ function Flow({ token, signedOut }: { token: () => Promise<string | null>; signe
     const bytes = async () => new Uint8Array(await rom.arrayBuffer());
     const hero = signedOut ? null : new URLSearchParams(location.search).get("hero");
     if (!hero) {
-      // The Hero isn't known yet, so neither is whether the server's copy will follow: the game boots as if it will.
+      // The Hero isn't known yet, so neither is whether the server's copy will follow: the game boots as if it
+      // will (journal, clock, culling, this page's DQVC week), even on a server without one (dev: then the same
+      // Hero from ?hero= runs without them, on the server's week).
       const clock = bootClock();
       const env = { ...devEnv(), ...shadowEnv(clock) };
       return setStep({ s: "title", rom: await bytes(), build, clock, env, signIn: signedOut });

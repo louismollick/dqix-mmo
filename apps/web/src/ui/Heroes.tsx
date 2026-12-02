@@ -58,10 +58,9 @@ export function Heroes({ token, play }: { token: Token; play: (id: string) => Pr
     }
   };
 
-  const saved = heroes?.filter((h) => h.summary) ?? [];
-  /** The Hero that never saved: New Hero plays it rather than making another. */
-  const unsaved = heroes?.find((h) => !h.summary);
-  const newSlot = heroes !== null && (!!unsaved || heroes.length < MAX_HEROES);
+  const saved = heroes?.filter((h) => h.updated !== null) ?? [];
+  /** A Hero that never saved is the New Hero slot (the server gives it back rather than making another). */
+  const newSlot = heroes !== null && (saved.length < heroes.length || heroes.length < MAX_HEROES);
   const last = saved.reduce<HeroRow | undefined>(
     (a, h) => ((h.updated ?? 0) > (a?.updated ?? 0) ? h : a),
     undefined,
@@ -84,7 +83,7 @@ export function Heroes({ token, play }: { token: Token; play: (id: string) => Pr
       setDeleting(null);
       setHeroes(await listHeroes(token));
     });
-  const newHero = () => act(async () => play(unsaved?.id ?? (await createHero(token)).id));
+  const newHero = () => act(async () => play((await createHero(token)).id));
 
   return (
     <div className="heroes grid w-[min(520px,100%)] gap-3">
@@ -124,12 +123,11 @@ export function Heroes({ token, play }: { token: Token; play: (id: string) => Pr
                   <div className="min-w-0 flex-1">
                     <button type="button" className="block w-full text-left" {...pick}>
                       <span className="flex flex-wrap items-baseline gap-x-2">
-                        <span className="font-serif text-[17px] font-bold">{s?.name}</span>
+                        <span className="font-serif text-[17px] font-bold">{s?.name ?? "Hero"}</span>
                         {title && <span className="title text-[13px] text-title">{titleName(title)}</span>}
                       </span>
                       <span className="block text-grey">
-                        Lv {s?.level} {vocationName(s?.vocation ?? 0)}
-                        {h.updated && ` · saved ${ago(h.updated)}`}
+                        {s && `Lv ${s.level} ${vocationName(s.vocation)} · `}saved {ago(h.updated ?? 0)}
                       </span>
                     </button>
                     {on &&

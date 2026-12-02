@@ -41,9 +41,10 @@ export const SHADOW_WIDE_CULL = 43;
  * How long a game may wait on its title screen before its Hero plays (s):
  * the page boots the game first and puts the Hero's save in once one is
  * picked, so the clock both copies run on (ShadowStart's) started that long
- * ago at most. Past it the page starts the game again with the Hero.
+ * ago at most, and the server's copy replays all those frames before it
+ * checks the Hero's. Past it the page starts the game again with the Hero.
  */
-export const TITLE_WAIT_S = 60 * 60;
+export const TITLE_WAIT_S = 15 * 60;
 /** How long a ticket lets the shadow host fetch and store a session's saves (ms): longer than any session. */
 export const TICKET_MS = 7 * 24 * 60 * 60 * 1000;
 

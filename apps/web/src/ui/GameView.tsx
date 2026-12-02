@@ -25,12 +25,23 @@ import { type Picked, Social } from "./Social";
 import { Screens } from "./screens";
 import { TouchControls } from "./TouchControls";
 
+/** The game's own frame count (dqix_frame: the journal's). */
+const gameFrame = (m: FrameContext["module"]) => m.HEAPU32[m._dqix_frame() >> 2] ?? 0;
+
 /** Resolves once `done()` holds (checked 10 times a second). */
 const until = (done: () => boolean) =>
   new Promise<void>((resolve) => {
     const check = () => (done() ? resolve() : setTimeout(check, 100));
     check();
   });
+
+/**
+ * Where the title screen holds the game until a Hero is picked, when nothing
+ * is pressed: on its logo, at the end of its opening movie (about two
+ * minutes). Its menu reads the card at frame 7003, and a Hero's save can go
+ * in only before that (docs/spikes/title-save-swap.md).
+ */
+const HOLD_AT = 6780;
 
 /** A Hero playing on this page: where its saves go, and the MMO layer's connections (opened when it starts). */
 interface Session {
@@ -84,7 +95,8 @@ export function GameView(props: {
   const [error, setError] = useState<string | null>(null);
   /** The engine's module, once it runs (for the quick save before a Visit). */
   const module = useRef<FrameContext["module"] | null>(null);
-  const engine = useRef<Engine | null>(null);
+  /** The engine, starting (it rejects with why it couldn't). */
+  const engine = useRef<Promise<Engine> | null>(null);
   /** The engine's quick-save count when the page last read the card (onSave): it holds those. */
   const read = useRef(0);
   const [session, setSession] = useState<Session | null>(() =>
@@ -102,11 +114,12 @@ export function GameView(props: {
     // Too long on the title for the server's copy to take this clock, or START already
     // pressed (the game has read its card): the Hero's game from power-on instead.
     const again = () => location.assign(`?${q}`);
-    if (Date.now() - props.clock.at > (TITLE_WAIT_S - 5 * 60) * 1000) return again();
-    const g = engine.current;
-    if (!g) throw new Error("The game is still starting.");
+    if (Date.now() - props.clock.at > (TITLE_WAIT_S - 2 * 60) * 1000) return again();
+    const g = await engine.current; // (the list can show before the engine runs)
+    if (!g) throw new Error("The game isn't running.");
     const opened = await openHero(props.token, id);
     if (!g.insertSave(opened.save ?? emptyCard())) return again();
+    g.hold(false);
     history.replaceState(null, "", `?${q}`);
     const s = startSession(opened.save, soloSaver(opened, props.clock), props.token);
     live.current = s;
@@ -156,7 +169,7 @@ export function GameView(props: {
       if (!e.repeat || c === 8) mod._dqix_type(c);
     };
     addEventListener("keydown", typed, { capture: true });
-    startEngine({
+    engine.current = startEngine({
       canvas: gl,
       glueUrl: props.build.glueUrl,
       wasm: props.build.wasm,
@@ -196,8 +209,13 @@ export function GameView(props: {
           Object.assign(window, {
             __dqix: { module: f.module, room: s?.room, social: s?.social, saver: s?.saver }, // for e2e scripts
           });
-        // The title screen: no Hero yet, no input (the journal keeps every frame for the server's copy).
-        if (!s) return screens.draw(f.screen, [], f.layout);
+        // The title screen: no Hero yet, no input (the journal keeps every frame for the server's copy),
+        // and held before its menu reads the card, until one is picked.
+        if (!s) {
+          screens.draw(f.screen, [], f.layout);
+          if (gameFrame(f.module) >= HOLD_AT) void engine.current?.then((g) => !live.current && g.hold(true));
+          return;
+        }
         const { saver, room, social } = s;
         if (saver instanceof ShadowSaver) saver.frame(f.module, f.frame);
         else f.module._dqix_journal_take(); // no server's copy to send it to: not piling up in the engine
@@ -237,15 +255,11 @@ export function GameView(props: {
         canvassing ??= new Canvassing(f.module);
         canvassing.tick(f.frame, players.values(), (card) => room.sendCard(card));
       },
-    }).then(
-      (g) => {
-        engine.current = g;
-      },
-      (e: unknown) => {
-        report("engine", e);
-        setError(String(e));
-      },
-    );
+    });
+    engine.current.catch((e: unknown) => {
+      report("engine", e);
+      setError(String(e));
+    });
     return () => {
       removeEventListener("keydown", typed, { capture: true });
       keys?.dispose();

@@ -30,6 +30,13 @@ On the "Begin your adventure" screen, before START, RAM was identical
 whichever card the game booted with (a Hero's save, another's, the empty
 card).
 
+Left alone, the opening movie behind "Begin your adventure" runs about two
+minutes, ends on the game's logo (frames 6700-6800), and the title menu
+comes up at frame 7003 reading the slot headers, START or not. So the page
+holds the game on its logo (frame 6780, the same every time: nothing is
+pressed) until a Hero is picked; a held frame isn't a frame, so both copies
+still run the same ones.
+
 ## What it needs
 
 - Boot with the card as the game sets it up on first start (save.ts
@@ -41,4 +48,5 @@ card).
   card's name (card.c `backup_insert`).
 - The server's copy replays the journal from power-on, the title screen's
   frames included, on the clock the page booted with: it takes a clock up to
-  an hour old (TITLE_WAIT_S), and DQVC's week from then.
+  15 minutes old (TITLE_WAIT_S), DQVC's week from then, and its pace
+  check counts real time from that boot (DQIX_JOURNAL_SINCE).

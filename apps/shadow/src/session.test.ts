@@ -149,13 +149,13 @@ test("a game whose clock isn't the time now isn't checked", async () => {
   expect(calls).toEqual([]);
 });
 
-test("a game's clock: now, or booted on the title screen up to an hour before its Hero was picked", () => {
+test("a game's clock: now, or booted on the title screen up to TITLE_WAIT_S before its Hero was picked", () => {
   const now = Date.UTC(2026, 11, 2, 12);
   const off = -5 * 3600;
   const rtc = now / 1000 + off; // the game's clock now: local time as if it were UTC
   expect(clockOk(rtc, off, now)).toBe(true);
-  expect(clockOk(rtc - 50 * 60, off, now)).toBe(false); // a Visit's clock is now
-  expect(clockOk(rtc - 50 * 60, off, now, TITLE_WAIT_S)).toBe(true);
+  expect(clockOk(rtc - 10 * 60, off, now)).toBe(false); // a Visit's clock is now
+  expect(clockOk(rtc - 10 * 60, off, now, TITLE_WAIT_S)).toBe(true);
   expect(clockOk(rtc - TITLE_WAIT_S - 10 * 60, off, now, TITLE_WAIT_S)).toBe(false);
   expect(clockOk(rtc + 10 * 60, off, now, TITLE_WAIT_S)).toBe(false); // never ahead
   // DQVC's week: the one it booted in

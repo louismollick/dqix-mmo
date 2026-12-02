@@ -127,7 +127,7 @@ try {
   // 2. A Hero with this save (into the slot that never saved), and the ROM again.
   // The title's presses into the field, later than openPlayer's: after the Hero is picked.
   const late = BOOT.split(";")
-    .map((p) => p.replace(/^\d+/, (f) => String(Number(f) + 2400)))
+    .map((p) => p.replace(/^\d+/, (f) => String(Number(f) + 9000)))
     .join(";");
   await prepare(page, save);
   await page.goto(`${APP}?${new URLSearchParams({ DQIX_INPUT: late, ...DEV_PARAMS })}`);
@@ -137,7 +137,8 @@ try {
   console.log(`listed: ${(await page.locator(".heroes").textContent())?.replace(/\s+/g, " ")}`);
   check((await row.textContent())?.includes(hero.name) ?? false, `the list shows ${hero.name}, picked`);
   check(await newHero.isVisible(), "and New Hero under it");
-  await page.waitForTimeout(20_000); // the title screen up behind it, as a player would find it
+  // Two minutes on the list: the server's copy then gets over 7000 frames of title screen at once.
+  await page.waitForTimeout(120_000);
   await shots(page, "list");
   await mark(page);
   const at = await game(page);

@@ -178,6 +178,8 @@ export interface Engine {
    * the game wrote: onSave doesn't report it.
    */
   insertSave(save: Uint8Array): boolean;
+  /** Holds the game between two frames (its picture stays, its sound stops), or lets it go on. */
+  hold(on: boolean): void;
 }
 
 const SAVE_PATH = "/dqix.sav";
@@ -190,6 +192,9 @@ export async function startEngine(opts: EngineOptions): Promise<Engine> {
   let frame = 0;
   let lastSave: Uint8Array<ArrayBuffer> | null = opts.save ? new Uint8Array(opts.save) : null;
   let mod: DqixModule | null = null;
+  /** Set while the game is held (Engine.hold): what lets it go on. */
+  let held: Promise<void> | null = null;
+  let release = () => {};
 
   const setInput = (input: EngineInput) => {
     if (mod) writeInput(mod, input);
@@ -232,6 +237,7 @@ export async function startEngine(opts: EngineOptions): Promise<Engine> {
         }
       }
       await (DEV_FAST ? devFast(m) : nextFrameTime());
+      while (held) await held;
       const c = opts.canvas;
       const w = Math.round(c.clientWidth * devicePixelRatio);
       const h = Math.round(c.clientHeight * devicePixelRatio);
@@ -255,6 +261,13 @@ export async function startEngine(opts: EngineOptions): Promise<Engine> {
       m._free(at);
       if (ok) lastSave = new Uint8Array(m.FS.readFile(SAVE_PATH));
       return ok;
+    },
+    hold(on) {
+      if (on && !held) held = new Promise((r) => (release = r));
+      if (!on && held) {
+        held = null;
+        release();
+      }
     },
   };
 }
