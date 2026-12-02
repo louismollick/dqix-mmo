@@ -51,7 +51,7 @@ fetch $WCR/lld22 4d88d4faa2bbe22dfb099bf28d8c5884fb3e90462acca4057dbb96746ce99ac
 CLANG_RELEASE=clang-wasi-22.1.8-o2
 CLANG_SHA256=78cb1e74b06eb8ae0c88a3e0c324bf520e799e13b14b19e6f57409de6aff3738
 if [ ! -f "$DL/$CLANG_RELEASE.wasm" ]; then
-  gh release download "$CLANG_RELEASE" -R louismollick/dqix-mmo -p clang.wasm -O "$DL/$CLANG_RELEASE.wasm.part"
+  gh release download "$CLANG_RELEASE" -R louismollick/dqix-mmo -p clang.wasm -O "$DL/$CLANG_RELEASE.wasm.part" --clobber
   mv "$DL/$CLANG_RELEASE.wasm.part" "$DL/$CLANG_RELEASE.wasm"
 fi
 echo "$CLANG_SHA256  $DL/$CLANG_RELEASE.wasm" | shasum -a 256 -c --quiet - || { rm -f "$DL/$CLANG_RELEASE.wasm"; echo "bad clang.wasm" >&2; exit 1; }

@@ -1,5 +1,6 @@
 import { createReadStream, existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { join, normalize } from "node:path";
+import { pipeline } from "node:stream";
 import { createBrotliDecompress } from "node:zlib";
 import tailwindcss from "@tailwindcss/vite";
 import react from "@vitejs/plugin-react";
@@ -35,8 +36,9 @@ function localToolchain(): Plugin {
     if (sendBr) res.setHeader("Content-Encoding", "br");
     res.setHeader("Content-Type", TYPES[name.slice(name.lastIndexOf("."))] ?? "application/octet-stream");
     res.setHeader("Cache-Control", "public, max-age=31536000, immutable");
-    const body = createReadStream(path);
-    (br && !sendBr ? body.pipe(createBrotliDecompress()) : body).pipe(res);
+    const fail = (e: unknown) => e && res.destroy();
+    if (br && !sendBr) pipeline(createReadStream(path), createBrotliDecompress(), res, fail);
+    else pipeline(createReadStream(path), res, fail);
   };
   return {
     name: "local-toolchain",

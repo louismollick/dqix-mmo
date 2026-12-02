@@ -22,8 +22,9 @@ else
   (cd "$ROOT/build/toolchain/$V" && find . -type f ! -name sdk.zip | sed 's|^\./||'; echo sdk.zip) |
     while read -r f; do
       # <file>.br (build-toolchain-bundle.sh) is stored as <file>, brotli'd
-      enc=() && [[ $f == *.br ]] && enc=(--content-encoding br)
-      wrangler r2 object put "$BUCKET/$V/${f%.br}" --remote --file "$ROOT/build/toolchain/$V/$f" "${enc[@]}" </dev/null
+      put=(r2 object put "$BUCKET/$V/${f%.br}" --remote --file "$ROOT/build/toolchain/$V/$f")
+      [[ $f == *.br ]] && put+=(--content-encoding br)
+      wrangler "${put[@]}" </dev/null
     done
 fi
 

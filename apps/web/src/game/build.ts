@@ -126,6 +126,7 @@ async function build(rom: Blob, onProgress: (p: BuildProgress) => void): Promise
   const lld = clang
     .then(() => WebAssembly.compileStreaming(fetch(`${BASE}/lld.wasm`)))
     .finally(() => mark("lld-ready"));
+  lld.catch(() => {}); // (awaited only at the end: a failure is reported there, not as unhandled)
   const sdkRes = await fetch(`${BASE}/sdk.zip`);
   if (!sdkRes.ok) throw new Error(`Couldn't download the toolchain (${sdkRes.status}).`);
   const sdk = unzipSync(new Uint8Array(await sdkRes.arrayBuffer()));
@@ -141,7 +142,9 @@ async function build(rom: Blob, onProgress: (p: BuildProgress) => void): Promise
   let compiled = 0;
   let toCompile = 0;
   let clangReady = false;
+  let failed = false; // the recompiler failed: no more progress over the failure's page
   const report = () => {
+    if (failed) return;
     const text =
       recomp < 1
         ? "Recompiling the game's code from your ROM"
@@ -187,15 +190,15 @@ async function build(rom: Blob, onProgress: (p: BuildProgress) => void): Promise
         files: { ...headers, [`/gen/${p}`]: src },
         output: "/out/x.o",
       };
-      objects.push(
-        clangPool
-          .then((pool) => pool.run(job, src.length))
-          .then((o): [string, Uint8Array] => {
-            compiled++;
-            report();
-            return [name, o];
-          }),
-      );
+      const object = clangPool
+        .then((pool) => pool.run(job, src.length))
+        .then((o): [string, Uint8Array] => {
+          compiled++;
+          report();
+          return [name, o];
+        });
+      object.catch(() => {}); // (awaited together once the recompiler is done)
+      objects.push(object);
     }
   };
 
@@ -204,7 +207,14 @@ async function build(rom: Blob, onProgress: (p: BuildProgress) => void): Promise
   await new Promise<void>((resolve, reject) => {
     py.onerror = (e) => reject(new Error(`Recompiler: ${e.message}`));
     py.onmessage = ({ data }: MessageEvent<RecompOut>) => {
-      if (data.t === "error") return reject(new Error(`Recompiler: ${data.message}`));
+      if (data.t === "error") {
+        // Python's traceback can quote the ROM's bytes: it stays in this tab's console,
+        // the error (shown, and reported) names only the exception
+        console.error(data.message);
+        return reject(
+          new Error(`Recompiler: ${data.message.trim().split("\n").at(-1)?.match(/^\w+/)?.[0] ?? "failed"}`),
+        );
+      }
       recomp = RECOMP_DONE[data.step];
       mark(`py-${data.step}`);
       if (data.step === "load") pyodideLoaded();
@@ -215,10 +225,16 @@ async function build(rom: Blob, onProgress: (p: BuildProgress) => void): Promise
       if (data.step === "arm7") resolve();
     };
     py.postMessage({ rom, recomp: under("recomp/", ""), indexURL: `${BASE}/pyodide/` } satisfies RecompIn);
-  }).finally(() => {
-    py.terminate(); // frees Pyodide's memory before compiling (on phones) and before the game starts
-    recompiled();
-  });
+  })
+    .finally(() => {
+      py.terminate(); // frees Pyodide's memory before compiling (on phones) and before the game starts
+      recompiled();
+    })
+    .catch((e) => {
+      failed = true;
+      clangPool.then((p) => p.close()).catch(() => {});
+      throw e;
+    });
 
   const objs = await Promise.all(objects).finally(() => clangPool.then((p) => p.close()));
   mark("compiled");
@@ -298,8 +314,13 @@ function toolPool(module: WebAssembly.Module, shared: Files, size: number) {
         queue.push({
           job,
           size,
-          done: (out) =>
-            out.ok ? resolve(out.output) : reject(new Error(`${job.runs[0]?.at(-1)}: ${out.error}`)),
+          done: (out) => {
+            if (out.ok) return resolve(out.output);
+            // clang's diagnostics quote the generated C (the game's code): they stay in this
+            // tab's console, the error (shown, and reported) has only the file and exit code
+            console.error(out.error);
+            reject(new Error(`${job.runs[0]?.at(-1)}: ${out.error.split("\n")[0]}`));
+          },
         });
         pump();
       });
