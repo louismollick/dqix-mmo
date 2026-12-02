@@ -5,6 +5,7 @@ import { useEffect, useState } from "react";
 import { vocationName } from "../game/vocations";
 import { createHero, deleteHero, downloadSave, listHeroes, type Token } from "../net/heroes";
 import { CollectionPage } from "./Collection";
+import { Feedback } from "./Feedback";
 import { Command, Cursor, Menu, type MenuItem, NameTab, PAGE } from "./kit";
 
 /** "3 min ago", "2 h ago", "5 d ago". */
@@ -121,6 +122,9 @@ export function Heroes({
         </div>
         {error && <p className="error mt-4 text-center text-ko">{error}</p>}
         <p className="mt-6 text-center text-grey">This week's DQVC runs until {restock()}</p>
+        <div className="mt-3 flex justify-center">
+          <Feedback className="max-w-[480px]" />
+        </div>
       </div>
     </div>
   );

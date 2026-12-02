@@ -103,7 +103,7 @@ export function Chat({
         <button
           type="button"
           className="help ml-auto rounded border-2 border-grey px-1.5 text-[0.85em] leading-4 text-grey hover:border-white hover:text-white"
-          title="Controls and settings (?)"
+          title="Controls, settings and feedback (?)"
           onClick={toggleControls}
         >
           ?

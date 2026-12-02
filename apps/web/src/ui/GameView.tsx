@@ -14,8 +14,10 @@ import type { Saver } from "../net/heroes";
 import { MapRoomClient } from "../net/map-room";
 import { ShadowSaver } from "../net/shadow";
 import { SocialClient } from "../net/social";
+import { report } from "../report";
 import { visitUrl } from "../visit/VisitView";
 import { Controls } from "./Controls";
+import { Feedback } from "./Feedback";
 import { HudFrame } from "./hud-frame";
 import { Banner, Command, Cover, GAME, GL_CANVAS, OVER_CANVAS, PageBar } from "./kit";
 import { type Picked, Social } from "./Social";
@@ -131,7 +133,15 @@ export function GameView(props: {
     // A new character's name: the keys typed press the game's own keyboard's keys (engine/runtime/name_keys.c),
     // before game/input.ts takes them for buttons.
     const typed = (e: KeyboardEvent) => {
-      if (!hud.typing || !mod || e.ctrlKey || e.metaKey || e.altKey || e.target instanceof HTMLInputElement)
+      if (
+        !hud.typing ||
+        !mod ||
+        e.ctrlKey ||
+        e.metaKey ||
+        e.altKey ||
+        e.target instanceof HTMLInputElement ||
+        e.target instanceof HTMLTextAreaElement // (feedback, ui/Feedback.tsx)
+      )
         return;
       const c =
         e.key === "Backspace"
@@ -224,7 +234,10 @@ export function GameView(props: {
         canvassing ??= new Canvassing(f.module);
         canvassing.tick(f.frame, players.values(), (card) => room.sendCard(card));
       },
-    }).catch((e: unknown) => setError(String(e)));
+    }).catch((e: unknown) => {
+      report("engine", e);
+      setError(String(e));
+    });
     return () => {
       removeEventListener("keydown", typed, { capture: true });
       keys.dispose();
@@ -255,6 +268,7 @@ export function GameView(props: {
           <div className="win max-w-[480px] px-5 py-4">
             <p className="mb-3 font-serif font-medium">{saving}</p>
             <Command onClick={() => location.replace("/")}>Your Heroes</Command>
+            <Feedback className="mt-2" />
           </div>
         </Cover>
       )}

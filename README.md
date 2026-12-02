@@ -296,6 +296,10 @@ sign-in, create a free [Clerk](https://clerk.com) app, then
 `bunx wrangler secret put CLERK_SECRET_KEY` (in `apps/server`) and build the
 site with `VITE_CLERK_PUBLISHABLE_KEY` set.
 
+Error reports and the Send feedback button are optional too: build the site
+with `VITE_POSTHOG_KEY` (a [PostHog](https://posthog.com) project's public
+key, US cloud). Without it the site sends nothing anywhere.
+
 ### Hosting the shadow (optional)
 
 The shadow (docs/adr/0006) runs on a machine of yours: the image

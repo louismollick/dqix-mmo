@@ -4,4 +4,6 @@ interface ImportMetaEnv {
   /** The engine's source hash (apps/shadow/src/engine-version.ts), for the server's shadow. */
   readonly VITE_ENGINE_VERSION: string;
   readonly VITE_CLERK_PUBLISHABLE_KEY?: string;
+  /** The PostHog project's public key: error reports and feedback (report.ts). Without it, none. */
+  readonly VITE_POSTHOG_KEY?: string;
 }

@@ -33,6 +33,11 @@ const SAVE_CHECK_EVERY = 120; // frames
 
 const worker = self as unknown as Worker;
 const post = (msg: ConsoleOut, transfer: Transferable[] = []) => worker.postMessage(msg, transfer);
+// The game's crash (a wasm trap) rejects callMain's promise: rethrown, so it reaches the page's
+// Worker.onerror (runner.ts), which nothing does for a rejection in here.
+addEventListener("unhandledrejection", (e) => {
+  throw e.reason;
+});
 
 const channel = new MessageChannel();
 /**

@@ -7,8 +7,10 @@ import { heroesIn, heroSpotIn, mapIn } from "../game/hero";
 import { ramOf } from "../game/ram";
 import type { HeroSaver } from "../net/heroes";
 import { SocialClient } from "../net/social";
+import { report } from "../report";
 import { Chat } from "../ui/Chat";
 import { Controls } from "../ui/Controls";
+import { Feedback } from "../ui/Feedback";
 import { HudFrame } from "../ui/hud-frame";
 import {
   Banner,
@@ -137,6 +139,10 @@ export function VisitView(props: {
    * game home, and the server's copy save it then.
    */
   const [lost, setLost] = useState<{ why: string; others?: boolean } | null>(null);
+  // A Visit that ended with this player's progress lost: a console that stopped, one out of sync, a save not stored.
+  useEffect(() => {
+    if (lost) report("visit", lost.why);
+  }, [lost]);
   const [runner, setRunner] = useState<VisitRunner | null>(null);
   const [hud] = useState(() => new HudFrame());
   const [social] = useState(() => {
@@ -283,6 +289,7 @@ export function VisitView(props: {
           );
         },
         onError: (message) => {
+          report("visit", message);
           setError(message);
           room.close();
           runner?.stop();
@@ -297,6 +304,7 @@ export function VisitView(props: {
     // Another PC closing at the end is the end, once this player is home and saved.
     room.onEnd = (reason) => {
       if (runner?.home) return runner.ended();
+      if (runner) report("visit", reason); // over while the consoles ran: out of sync, a PC gone, a stop
       runner?.stop();
       if (started()) setLost({ why: reason });
     };
@@ -354,6 +362,7 @@ export function VisitView(props: {
               : "What you earned on this Visit is lost. Your game goes back to your save from before it."}
           </p>
           <Command onClick={home}>Back to your world</Command>
+          <Feedback className="mt-2" />
         </div>
       </div>
     );

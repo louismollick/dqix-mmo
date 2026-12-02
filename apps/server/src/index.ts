@@ -40,12 +40,14 @@ const VISIT_WS = /^\/api\/visits\/([^/]+)\/ws$/;
  *   /api/shadow/...?ticket=T                    the shadow host's: a session's saves (shadow())
  *   /api/admin/...                              the admin's: putting a save back (admin())
  *   GET /toolchain/:version/:path               the toolchain bundle, from R2 (toolchain.ts)
+ *   /api/ph/...                                 PostHog's ingestion (toPostHog)
  * Everything else is the website (static assets, see wrangler.jsonc).
  * Without accounts, every socket also takes `anon=ID` (AnonId).
  */
 export default {
   async fetch(req: Request, env: Env): Promise<Response> {
     const url = new URL(req.url);
+    if (url.pathname.startsWith(`${POSTHOG_PATH}/`)) return toPostHog(req, url);
     const tc = url.pathname.match(TOOLCHAIN_ROUTE);
     if (tc?.[1] && req.method === "GET") return serveToolchain(tc[1], env.TOOLCHAIN);
     if (url.pathname === HEROES_PATH || url.pathname.startsWith(`${HEROES_PATH}/`))
@@ -92,6 +94,26 @@ export default {
     return room.fetch(fwd);
   },
 } satisfies ExportedHandler<Env>;
+
+const POSTHOG_PATH = "/api/ph";
+
+/**
+ * The page's error reports and feedback (apps/web/src/report.ts), on to
+ * PostHog: through our own domain, as ad blockers drop requests to PostHog's.
+ * Without the page's cookies (its Clerk session stays here). POSTs only, and
+ * always to PostHog's host: nothing a link opens is served from ours.
+ */
+async function toPostHog(req: Request, url: URL): Promise<Response> {
+  if (req.method !== "POST") return new Response("POST only", { status: 405 });
+  // (joined, not resolved against it: "//elsewhere" stays a path on PostHog's host)
+  const to = `https://us.i.posthog.com${url.pathname.slice(POSTHOG_PATH.length)}${url.search}`;
+  const headers = new Headers(req.headers);
+  headers.delete("Cookie");
+  headers.delete("Referer");
+  const ip = req.headers.get("CF-Connecting-IP");
+  if (ip) headers.set("X-Forwarded-For", ip); // (PostHog's country, from the player's address, not ours)
+  return fetch(to, { method: "POST", headers, body: req.body });
+}
 
 /** The request for a room, with the player it is from (rooms trust this header; only the Worker reaches them). */
 function withPlayer(req: Request, player: string): Request {
