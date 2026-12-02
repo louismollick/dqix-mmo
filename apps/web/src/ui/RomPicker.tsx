@@ -1,4 +1,7 @@
+import { titleName } from "@dqix-mmo/protocol/collection";
+import { ONLINE_PATH, type OnlineNow } from "@dqix-mmo/protocol/social";
 import { useEffect, useRef, useState } from "react";
+import { vocationName } from "../game/vocations";
 import { readRom } from "../rom";
 import { Cursor, OVER_GAME } from "./kit";
 import card from "./landing/card.jpg";
@@ -26,8 +29,8 @@ const MORE = [
 ];
 
 /**
- * The first visit's page: what DQIX MMO is, and the ROM drop that starts it.
- * Fits one laptop screen. The ROM is asked for once and stays in this browser.
+ * The first visit's page: what DQIX MMO is, who's playing it right now, and
+ * the ROM drop that starts it. Fits one laptop screen. The ROM is asked for once and stays in this browser.
  * A file dropped anywhere on the page counts (and lights the drop zone), so a
  * near miss doesn't make the browser download the ROM again.
  */
@@ -100,12 +103,13 @@ export function RomPicker({ onRom }: { onRom: (rom: Blob) => void }) {
           </span>
         </h1>
         <p className={`m-0 font-serif text-[clamp(18px,3vh,26px)] font-black ${OVER_GAME}`}>
-          Play DQIX online, right in your browser.
+          Raid grottos with friends, right in your browser.
         </p>
         <RomDrop over={over} error={error} onFile={take} />
         <p className="m-0 text-[14px] font-bold [text-shadow:0_1px_3px_#000]">
           Your ROM stays in this browser. Chrome or Edge on a computer.
         </p>
+        <Online />
       </header>
 
       <section className="relative grid gap-2.5 px-6 pt-2 pb-3 max-sm:px-4">
@@ -133,6 +137,45 @@ export function RomPicker({ onRom }: { onRom: (rom: Blob) => void }) {
           Unofficial fan project. Not affiliated with or endorsed by the game's rights holders.
         </footer>
       </section>
+    </div>
+  );
+}
+
+/**
+ * Who's playing right now (the server's GET /api/online): how many, and a
+ * few of them as their Hero cards show them. Nothing at all while it loads,
+ * when nobody is on, or when the server can't be reached.
+ */
+function Online() {
+  const [now, setNow] = useState<OnlineNow | null>(null);
+  useEffect(() => {
+    fetch(ONLINE_PATH)
+      .then((r) => (r.ok ? (r.json() as Promise<OnlineNow>) : null))
+      .then(setNow)
+      .catch(() => {});
+  }, []);
+  if (!now?.count) return null;
+  const more = now.count - now.heroes.length;
+  return (
+    <div className="win mt-2 w-[min(520px,100%)] px-3.5 pt-2 pb-2.5 text-left">
+      <p className="m-0 mb-1 flex items-center gap-2 font-extrabold">
+        <span className="size-2 rounded-full bg-mate shadow-[0_0_6px_var(--color-mate)]" />
+        {now.count} playing now
+      </p>
+      <table className="w-full border-collapse [&_td]:py-px [&_td]:pr-3">
+        <tbody>
+          {now.heroes.map((h, i) => (
+            <tr key={i}>
+              <td className="font-serif font-medium break-all">{h.name}</td>
+              <td className="text-[13px] text-title">{titleName(h.title)}</td>
+              <td className="text-right whitespace-nowrap">
+                Lv {h.level} {vocationName(h.vocation)}
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      {more > 0 && <p className="m-0 mt-0.5 text-[13px] text-grey">and {more} more</p>}
     </div>
   );
 }

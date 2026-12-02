@@ -13,7 +13,7 @@ import {
   TICKET_MS,
   verifyTicket,
 } from "@dqix-mmo/protocol/shadow";
-import { SOCIAL_PATH } from "@dqix-mmo/protocol/social";
+import { ONLINE_PATH, type OnlineNow, SOCIAL_PATH } from "@dqix-mmo/protocol/social";
 import { VisitCode } from "@dqix-mmo/protocol/visit";
 import { COLLECTION_ROUTE, serveCollection } from "./collection";
 import { type Env, shadowOn } from "./env";
@@ -37,6 +37,7 @@ const VISIT_WS = /^\/api\/visits\/([^/]+)\/ws$/;
  *   /api/heroes...?token=JWT                    the account's Heroes and saves (heroes())
  *   GET /api/collections/:player/:hero?token=JWT a Hero's collection (collection.ts)
  *   GET /api/registry?token=JWT                 the treasure-map registry (registry.ts)
+ *   GET /api/online                             who's playing, for the landing page (no sign-in)
  *   /api/shadow/...?ticket=T                    the shadow host's: a session's saves (shadow())
  *   /api/admin/...                              the admin's: putting a save back (admin())
  *   GET /toolchain/:version/:path               the toolchain bundle, from R2 (toolchain.ts)
@@ -71,6 +72,10 @@ export default {
       if (!player) return new Response("sign in first", { status: 401 });
       return env.VISIT_ROOM.get(env.VISIT_ROOM.idFromName(code.data)).fetch(withPlayer(req, player));
     }
+    if (url.pathname === ONLINE_PATH && req.method === "GET")
+      return Response.json(await online(env), {
+        headers: { "Cache-Control": `public, max-age=${ONLINE_FRESH_S}` },
+      });
     if (url.pathname === SOCIAL_PATH) {
       const player = await playerId(url, env);
       if (!player) return new Response("sign in first", { status: 401 });
@@ -94,6 +99,24 @@ export default {
     return room.fetch(fwd);
   },
 } satisfies ExportedHandler<Env>;
+
+/** How stale GET /api/online may be (s): a landing page's worth. */
+const ONLINE_FRESH_S = 15;
+/** Its last answer, kept by this isolate (the edge doesn't cache a Worker's own responses). */
+let lastOnline: { at: number; value: OnlineNow } | null = null;
+
+/**
+ * Who's playing, for the landing page: the Social room's answer, asked at
+ * most once per ONLINE_FRESH_S per isolate, since that room is the one
+ * every whisper and ask goes through and this needs no sign-in.
+ */
+async function online(env: Env): Promise<OnlineNow> {
+  const now = Date.now();
+  if (lastOnline && now - lastOnline.at < ONLINE_FRESH_S * 1000) return lastOnline.value;
+  const value = await env.SOCIAL_ROOM.get(env.SOCIAL_ROOM.idFromName("world")).online();
+  lastOnline = { at: now, value };
+  return value;
+}
 
 const POSTHOG_PATH = "/api/ph";
 
