@@ -113,8 +113,14 @@ await page.locator('input[type="file"]').waitFor({ state: "attached" });
 start = Date.now();
 await page.locator('input[type="file"]').setInputFiles(rom);
 for (;;) {
-  // biome-ignore lint/performance/useDomNodeTextContent: the text as shown, its first line
-  const text = await page.evaluate(() => document.body.innerText.split("\n")[0] ?? "");
+  // what the build's bar says it's doing (in the landing page's drop zone), else the page's first line of text
+  const text = await page.evaluate(
+    () =>
+      document.querySelector("[role=progressbar]")?.getAttribute("aria-label") ??
+      // biome-ignore lint/performance/useDomNodeTextContent: the text as shown, its first line
+      document.body.innerText.split("\n")[0] ??
+      "",
+  );
   if (text !== last) {
     console.log(`${at()}  ${text.slice(0, 80)}`);
     last = text;

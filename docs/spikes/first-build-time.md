@@ -112,3 +112,31 @@ power-on through the opening movie to the title, Classic):
   it goes, or decode faster, is the next lever there.
 - -O3 or LTO for clang.wasm (stopped partway for machine load).
 - lld stays cppstudio's (-Oz): linking is 0.3 s.
+
+## Later: why "Recompiling" took longer than "Compiling"
+
+The loading screen said "Recompiling" for 10 s and "Compiling" for 6 s, but
+compiling took longer: on a desktop, ARM9's C compiles on every core as soon
+as build.py ends (6.1 s), while arm7.py still runs (to 10.3 s, against 12
+compilers for the CPU: 2.2 s alone, 4 s then). By the time the screen said
+"Compiling", 12 of 69 files were done. build.py itself is 3.2 s of Python
+natively (CPython 3.13) and about 4.5 s in Pyodide; it decodes each
+instruction once already (cProfile), so it has no cheap fix.
+
+Now arm7.py runs in a second Pyodide alongside build.py (desktops only:
+phones can't hold two), and its C compiles on the cores build.py leaves idle.
+Three runs each, one after the other, on a busy machine (other work running):
+
+| desktop, 12 compilers (runs 1, 2, 3) | arm7.py after build.py | alongside              |
+| ------------------------------------ | ---------------------- | ---------------------- |
+| recompiler done                      | 11.8, 10.0, 10.3 s     | **9.2, 6.7, 6.8 s**    |
+| total                                | 23.9, 16.5, 17.2 s     | **23.6, 16.1, 16.6 s** |
+| renderer peak                        | 1.65, 2.43, 2.23 GB    | 1.98, 2.02, 2.06 GB    |
+
+The same dqix.wasm either way (SHA-256). The phone path is as before (one
+Pyodide, both steps): 35.9 s, 1.23 GB.
+
+The bar is one percentage for the whole build (game/progress.ts): each phase
+gets the share of its usual time, and the bar moves with time inside a phase
+(or with the C compiled, when that's further), so it doesn't sit still while
+build.py runs.

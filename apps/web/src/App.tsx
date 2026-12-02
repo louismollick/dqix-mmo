@@ -6,7 +6,6 @@ import { ShadowSaver } from "./net/shadow";
 import { forget, identify, report } from "./report";
 import { SUPPORTED_ROM } from "./rom";
 import { persist, readBlob, writeFile } from "./storage";
-import { Building } from "./ui/Building";
 import { Feedback } from "./ui/Feedback";
 import { GameView } from "./ui/GameView";
 import { Heroes } from "./ui/Heroes";
@@ -148,7 +147,8 @@ function Flow({ token, signedOut }: { token: () => Promise<string | null>; signe
         />
       );
     case "building":
-      return <Building progress={step.progress} />;
+      // the landing page, the drop zone turned into the bar (same element as need-rom's: it stays mounted)
+      return <RomPicker onRom={() => {}} progress={step.progress} />;
     case "sign-in":
       return (
         <TitleScreen rom={step.rom} build={step.build}>

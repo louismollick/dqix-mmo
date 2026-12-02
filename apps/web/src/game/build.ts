@@ -15,7 +15,8 @@ import { unzipSync, zipSync } from "fflate";
 import { SMALL_DEVICE } from "../display";
 import { SUPPORTED_ROM } from "../rom";
 import { readFile, removeBuildsExcept, writeFile } from "../storage";
-import type { RecompIn, RecompOut, RecompStep } from "./recomp-worker";
+import { progressBar } from "./progress";
+import type { RecompIn, RecompOut } from "./recomp-worker";
 import type { Files, ToolIn, ToolOut } from "./tool-worker";
 
 /** The game built from the player's ROM: the engine (JS glue + wasm) and the code taken out of the ROM. */
@@ -27,7 +28,7 @@ export interface GameBuild {
   fonts: ReadonlyMap<string, Uint8Array>;
 }
 
-/** What a build is doing, and how much of it is done (0 to 1). */
+/** What a build is doing, and how much of the whole build is done (0 to 1). */
 export interface BuildProgress {
   text: string;
   done: number;
@@ -60,7 +61,7 @@ export async function loadGame(rom: Blob, onProgress: (p: BuildProgress) => void
     };
 
   const game = { ...(await build(rom, onProgress)), fonts: await fonts };
-  onProgress({ text: "Saving it for next time", done: 1 });
+  onProgress({ text: "Saving it for next time", done: 0.99 });
   await removeBuildsExcept(BUILD);
   await writeFile(
     `builds/${BUILD}/extract.zip`,
@@ -94,9 +95,6 @@ const LOW_MEMORY = SMALL_DEVICE;
  */
 const PHONE_COMPILERS = Math.min(2, navigator.hardwareConcurrency || 2);
 
-// How far into the recompile each step ends (Pyodide timings on a desktop).
-const RECOMP_DONE: Record<RecompStep, number> = { load: 0.12, extract: 0.19, build: 0.75, arm7: 1 };
-
 /** HD text's fonts, from the bundle (the browser caches them). Without them the game's own letters are smoothed. */
 async function loadFonts(): Promise<Map<string, Uint8Array>> {
   const names = ["main.ttf", "small.ttf", "labels.bin"];
@@ -117,146 +115,197 @@ async function build(rom: Blob, onProgress: (p: BuildProgress) => void): Promise
   const mark = (phase: string) => {
     timings[phase] ??= Math.round(performance.now() - t0) / 1000;
   };
-  // Downloads in the order they're needed, so on a slow connection each comes
-  // sooner: the sdk (the recompiler's files), Pyodide, then clang, then lld.
-  let pyodideLoaded = () => {};
-  const clang = new Promise<void>((r) => (pyodideLoaded = r))
-    .then(() => WebAssembly.compileStreaming(fetch(`${BASE}/clang.wasm`)))
-    .finally(() => mark("clang-ready"));
-  const lld = clang
-    .then(() => WebAssembly.compileStreaming(fetch(`${BASE}/lld.wasm`)))
-    .finally(() => mark("lld-ready"));
-  lld.catch(() => {}); // (awaited only at the end: a failure is reported there, not as unhandled)
-  const sdkRes = await fetch(`${BASE}/sdk.zip`);
-  if (!sdkRes.ok) throw new Error(`Couldn't download the toolchain (${sdkRes.status}).`);
-  const sdk = unzipSync(new Uint8Array(await sdkRes.arrayBuffer()));
-  const under = (prefix: string, mount: string): Files =>
-    Object.fromEntries(
-      Object.entries(sdk)
-        .filter(([p]) => p.startsWith(prefix) && !p.endsWith("/"))
-        .map(([p, b]) => [mount + p.slice(prefix.length), b]),
-    );
-  const cc1 = new TextDecoder().decode(sdk["cc1.txt"]).trim().split(/\s+/);
-
-  let recomp = 0;
+  // The bar's phases, with their usual times on a 12-core desktop (e2e/build-time.ts).
+  // Compiling: 8.8 s with 12 compilers, 27 s with 2 (the phone path). Phones also
+  // recompile ARM7 after ARM9 (2.2 s more), not alongside.
+  const compilers = LOW_MEMORY ? PHONE_COMPILERS : Math.min(navigator.hardwareConcurrency || 4, 16);
+  const bar = progressBar([
+    { name: "download", secs: 1, download: true }, // the sdk and Pyodide
+    { name: "extract", secs: 0.6 },
+    { name: "recompile", secs: LOW_MEMORY ? 6.9 : 4.7 },
+    { name: "clang", secs: 0, download: true }, // usually here by then; on a slow connection, not yet
+    { name: "compile", secs: 5 + 44 / compilers },
+    { name: "link", secs: 0.3 },
+  ]);
+  let ended = false; // done or failed: no more progress over the next page
+  let toCompile = 0; // bytes of C
   let compiled = 0;
-  let toCompile = 0;
-  let clangReady = false;
-  let failed = false; // the recompiler failed: no more progress over the failure's page
   const report = () => {
-    if (failed) return;
-    const text =
-      recomp < 1
-        ? "Recompiling the game's code from your ROM"
-        : !clangReady
-          ? "Downloading the compiler"
-          : `Compiling the game (${compiled} of ${toCompile} files)`;
-    onProgress({ text, done: 0.3 * recomp + 0.67 * (toCompile ? compiled / toCompile : 0) });
+    if (ended) return;
+    const text = {
+      download: "Downloading the recompiler",
+      extract: "Recompiling the game's code",
+      recompile: "Recompiling the game's code",
+      clang: "Downloading the compiler",
+      compile: "Compiling the game",
+      link: "Linking",
+    }[bar.phase];
+    // (up to 99%: the last is saving it, after this)
+    onProgress({
+      text,
+      done: 0.99 * bar.at(bar.phase === "compile" && toCompile ? compiled / toCompile : 0),
+    });
   };
   report();
+  const ticker = setInterval(report, 250); // the bar moves between steps too
+  try {
+    // Downloads in the order they're needed, so on a slow connection each comes
+    // sooner: the sdk (the recompiler's files), Pyodide, then clang, then lld.
+    let pyodideLoaded = () => {};
+    const clang = new Promise<void>((r) => (pyodideLoaded = r))
+      .then(() => WebAssembly.compileStreaming(fetch(`${BASE}/clang.wasm`)))
+      .finally(() => mark("clang-ready"));
+    const lld = clang
+      .then(() => WebAssembly.compileStreaming(fetch(`${BASE}/lld.wasm`)))
+      .finally(() => mark("lld-ready"));
+    lld.catch(() => {}); // (awaited only at the end: a failure is reported there, not as unhandled)
+    const sdkRes = await fetch(`${BASE}/sdk.zip`);
+    if (!sdkRes.ok) throw new Error(`Couldn't download the toolchain (${sdkRes.status}).`);
+    const sdk = unzipSync(new Uint8Array(await sdkRes.arrayBuffer()));
+    const under = (prefix: string, mount: string): Files =>
+      Object.fromEntries(
+        Object.entries(sdk)
+          .filter(([p]) => p.startsWith(prefix) && !p.endsWith("/"))
+          .map(([p, b]) => [mount + p.slice(prefix.length), b]),
+      );
+    const cc1 = new TextDecoder().decode(sdk["cc1.txt"]).trim().split(/\s+/);
 
-  // Phones can't hold Pyodide (~600 MB) and a compiler per core (~210 MB each)
-  // at once: there, compile only once the recompiler is gone, PHONE_COMPILERS at a time.
-  let recompiled = () => {};
-  const recompGone = new Promise<void>((r) => (recompiled = r));
-  const clangPool = (LOW_MEMORY ? recompGone : Promise.resolve())
-    .then(() => clang)
-    .then((m) => {
-      clangReady = true;
-      const workers = LOW_MEMORY ? PHONE_COMPILERS : Math.min(navigator.hardwareConcurrency || 4, 16);
-      return toolPool(m, under("sysroot/", "/sysroot/"), workers);
-    });
-  // Compiles each generated C file of a step (dir: recomp or recomp7) as soon as it is written
-  const objects: Promise<[string, Uint8Array]>[] = [];
-  const compileAll = (dir: string, files: Files) => {
-    const headers = Object.fromEntries(
-      Object.entries(files)
-        .filter(([p]) => p.endsWith(".h"))
-        .map(([p, b]) => [`/gen/${p}`, b]),
-    );
-    for (const [p, src] of Object.entries(files)) {
-      if (!p.endsWith(".c")) continue;
-      const name = `${dir}/${p.slice(0, -2)}`;
-      toCompile++;
-      // Two runs: optimized at -O1 to bitcode, then -O0's code generation, 23% less
-      // compiling than -O1's for the same game speed (the browser optimizes the wasm
-      // itself) and the same frames; the wasm is 22% bigger.
-      const toBitcode = cc1.map((a) => (a === "-emit-obj" ? "-emit-llvm-bc" : a));
-      const job = {
-        runs: [
-          [...toBitcode, "-I", "/gen", "-o", "/out/x.bc", "-x", "c", `/gen/${p}`],
-          [...cc1.map((a) => (a === "-O1" ? "-O0" : a)), "-o", "/out/x.o", "-x", "ir", "/out/x.bc"],
-        ],
-        files: { ...headers, [`/gen/${p}`]: src },
-        output: "/out/x.o",
-      };
-      const object = clangPool
-        .then((pool) => pool.run(job, src.length))
-        .then((o): [string, Uint8Array] => {
-          compiled++;
-          report();
-          return [name, o];
-        });
-      object.catch(() => {}); // (awaited together once the recompiler is done)
-      objects.push(object);
-    }
-  };
-
-  const extract = new Map<string, Uint8Array>();
-  const py = new Worker(new URL("./recomp-worker.ts", import.meta.url), { type: "module" });
-  await new Promise<void>((resolve, reject) => {
-    py.onerror = (e) => reject(new Error(`Recompiler: ${e.message}`));
-    py.onmessage = ({ data }: MessageEvent<RecompOut>) => {
-      if (data.t === "error") return reject(new Error(`Recompiler: ${data.message}`));
-      recomp = RECOMP_DONE[data.step];
-      mark(`py-${data.step}`);
-      if (data.step === "load") pyodideLoaded();
-      if (data.step === "extract") for (const [p, b] of Object.entries(data.files)) extract.set(p, b);
-      if (data.step === "build") compileAll("recomp", data.files);
-      if (data.step === "arm7") compileAll("recomp7", data.files);
-      report();
-      if (data.step === "arm7") resolve();
+    // Phones can't hold Pyodide (~600 MB) and a compiler per core (~210 MB each)
+    // at once: there, compile only once the recompiler is gone, PHONE_COMPILERS at a time.
+    let recompiled = () => {};
+    const recompGone = new Promise<void>((r) => (recompiled = r));
+    const clangPool = (LOW_MEMORY ? recompGone : Promise.resolve())
+      .then(() => clang)
+      .then((m) => {
+        return toolPool(m, under("sysroot/", "/sysroot/"), compilers);
+      });
+    // Compiles each generated C file of a step (dir: recomp or recomp7) as soon as it is written
+    const objects: Promise<[string, Uint8Array]>[] = [];
+    const compileAll = (dir: string, files: Files) => {
+      const headers = Object.fromEntries(
+        Object.entries(files)
+          .filter(([p]) => p.endsWith(".h"))
+          .map(([p, b]) => [`/gen/${p}`, b]),
+      );
+      for (const [p, src] of Object.entries(files)) {
+        if (!p.endsWith(".c")) continue;
+        const name = `${dir}/${p.slice(0, -2)}`;
+        toCompile += src.length;
+        // Two runs: optimized at -O1 to bitcode, then -O0's code generation, 23% less
+        // compiling than -O1's for the same game speed (the browser optimizes the wasm
+        // itself) and the same frames; the wasm is 22% bigger.
+        const toBitcode = cc1.map((a) => (a === "-emit-obj" ? "-emit-llvm-bc" : a));
+        const job = {
+          runs: [
+            [...toBitcode, "-I", "/gen", "-o", "/out/x.bc", "-x", "c", `/gen/${p}`],
+            [...cc1.map((a) => (a === "-O1" ? "-O0" : a)), "-o", "/out/x.o", "-x", "ir", "/out/x.bc"],
+          ],
+          files: { ...headers, [`/gen/${p}`]: src },
+          output: "/out/x.o",
+        };
+        const object = clangPool
+          .then((pool) => pool.run(job, src.length))
+          .then((o): [string, Uint8Array] => {
+            compiled += src.length;
+            report();
+            return [name, o];
+          });
+        object.catch(() => {}); // (awaited together once the recompiler is done)
+        objects.push(object);
+      }
     };
-    py.postMessage({ rom, recomp: under("recomp/", ""), indexURL: `${BASE}/pyodide/` } satisfies RecompIn);
-  })
-    .finally(() => {
-      py.terminate(); // frees Pyodide's memory before compiling (on phones) and before the game starts
-      recompiled();
-    })
-    .catch((e) => {
-      failed = true;
-      clangPool.then((p) => p.close()).catch(() => {});
-      throw e;
-    });
 
-  const objs = await Promise.all(objects).finally(() => clangPool.then((p) => p.close()));
-  mark("compiled");
-  onProgress({ text: "Linking", done: 0.97 });
-  const linker = toolPool(await lld, {}, 1);
-  const files: Files = {
-    ...under("link/", "/sdk/link/"),
-    "/sdk/link.rsp": sdk["link.rsp"] ?? new Uint8Array(),
-  };
-  const inputs = objs.map(([name, o]) => {
-    files[`/obj/${name}.o`] = o;
-    return `/obj/${name}.o`;
-  });
-  // the order emcc links them in (build.mk): ARM9 code, ARM7 code, then the runtime
-  inputs.sort();
-  const args = [
-    "-flavor",
-    "wasm",
-    "@/sdk/link.rsp",
-    ...inputs,
-    "/sdk/link/runtime.o",
-    "/sdk/link/web_export.o",
-  ];
-  const wasm = await linker
-    .run({ runs: [args], files, output: "/out/dqix.wasm" }, 0, "Linking")
-    .finally(() => linker.close());
-  mark("linked");
-  console.info(`[build] ${JSON.stringify(timings)}`);
-  return { glueUrl: `${BASE}/dqix.js`, wasm, extract };
+    // ARM9's code (build.py, the long one) and ARM7's (arm7.py) in two Pyodides side by
+    // side on desktops: arm7.py ran after build.py, alongside the compilers. Phones
+    // can't hold two Pyodides: one, both steps in turn.
+    const extract = new Map<string, Uint8Array>();
+    const workers: Worker[] = [];
+    const recompile = (steps: RecompIn["steps"]) =>
+      new Promise<void>((resolve, reject) => {
+        const py = new Worker(new URL("./recomp-worker.ts", import.meta.url), { type: "module" });
+        workers.push(py);
+        py.onerror = (e) => reject(new Error(`Recompiler: ${e.message}`));
+        py.onmessage = ({ data }: MessageEvent<RecompOut>) => {
+          if (data.t === "error") return reject(new Error(`Recompiler: ${data.message}`));
+          mark(`py-${data.step}`);
+          if (data.step === "load") {
+            pyodideLoaded();
+            bar.enter("extract");
+          }
+          if (data.step === "extract") bar.enter("recompile");
+          // (both extract the same: ARM9's is kept)
+          if (data.step === "extract" && steps.includes("build"))
+            for (const [p, b] of Object.entries(data.files)) extract.set(p, b);
+          if (data.step === "build") compileAll("recomp", data.files);
+          if (data.step === "arm7") compileAll("recomp7", data.files);
+          report();
+          if (data.step === steps.at(-1)) {
+            py.terminate(); // frees Pyodide's memory before compiling (on phones) and before the game starts
+            resolve();
+          }
+        };
+        py.postMessage({
+          rom,
+          recomp: under("recomp/", ""),
+          indexURL: `${BASE}/pyodide/`,
+          steps,
+        } satisfies RecompIn);
+      });
+    await Promise.all(
+      LOW_MEMORY ? [recompile(["build", "arm7"])] : [recompile(["build"]), recompile(["arm7"])],
+    )
+      .then(() => {
+        bar.enter("clang");
+        report();
+        clangPool
+          .then(() => {
+            bar.enter("compile");
+            report();
+          })
+          .catch(() => {}); // (a failure is reported where the objects are awaited)
+      })
+      .finally(() => {
+        for (const w of workers) w.terminate();
+        recompiled();
+      })
+      .catch((e) => {
+        clangPool.then((p) => p.close()).catch(() => {});
+        throw e;
+      });
+
+    const objs = await Promise.all(objects).finally(() => clangPool.then((p) => p.close()));
+    mark("compiled");
+    bar.enter("link");
+    report();
+    const linker = toolPool(await lld, {}, 1);
+    const files: Files = {
+      ...under("link/", "/sdk/link/"),
+      "/sdk/link.rsp": sdk["link.rsp"] ?? new Uint8Array(),
+    };
+    const inputs = objs.map(([name, o]) => {
+      files[`/obj/${name}.o`] = o;
+      return `/obj/${name}.o`;
+    });
+    // the order emcc links them in (build.mk): ARM9 code, ARM7 code, then the runtime
+    inputs.sort();
+    const args = [
+      "-flavor",
+      "wasm",
+      "@/sdk/link.rsp",
+      ...inputs,
+      "/sdk/link/runtime.o",
+      "/sdk/link/web_export.o",
+    ];
+    const wasm = await linker
+      .run({ runs: [args], files, output: "/out/dqix.wasm" }, 0, "Linking")
+      .finally(() => linker.close());
+    mark("linked");
+    console.info(`[build] ${JSON.stringify(timings)}`);
+    return { glueUrl: `${BASE}/dqix.js`, wasm, extract };
+  } finally {
+    ended = true;
+    clearInterval(ticker);
+  }
 }
 
 /**
