@@ -4,7 +4,7 @@ import { type ReactNode, useEffect, useRef, useState } from "react";
 import { type BuildProgress, type GameBuild, loadGame } from "./game/build";
 import { type HeroSaver, openHero, type Saver } from "./net/heroes";
 import { ShadowSaver } from "./net/shadow";
-import { identify, report } from "./report";
+import { forget, identify, report } from "./report";
 import { SUPPORTED_ROM } from "./rom";
 import { persist, readBlob, writeFile } from "./storage";
 import { Building } from "./ui/Building";
@@ -56,7 +56,8 @@ function WithAccount() {
   const { isLoaded, isSignedIn, getToken, userId } = useAuth();
   useEffect(() => {
     if (userId) identify(userId);
-  }, [userId]);
+    else if (isLoaded) forget();
+  }, [isLoaded, userId]);
   if (!isLoaded) return null;
   return <Flow token={() => getToken()} signedOut={!isSignedIn} />;
 }

@@ -9,8 +9,8 @@ import ghosts from "./landing/ghosts.jpg";
 import stornway from "./landing/stornway.jpg";
 import visit from "./landing/visit.jpg";
 
-const DISCORD = "https://discord.gg/TEcjyS5tc";
-const GITHUB = "https://github.com/louismollick/dqix-mmo";
+export const DISCORD = "https://discord.gg/TEcjyS5tc";
+export const GITHUB = "https://github.com/louismollick/dqix-mmo";
 /** A phone or tablet: no file to drop, only to choose. */
 const TOUCH = globalThis.matchMedia?.("(pointer: coarse)").matches ?? false;
 
@@ -142,7 +142,10 @@ export function RomPicker({
           ))}
         </p>
         <footer className="text-center text-[12px] text-grey">
-          Unofficial fan project. Not affiliated with or endorsed by the game's rights holders.
+          Unofficial fan project. Not affiliated with or endorsed by the game's rights holders.{" "}
+          <a href="/privacy" className="text-grey underline">
+            Privacy
+          </a>
         </footer>
       </section>
     </div>

@@ -45,6 +45,11 @@ export function identify(account: string): void {
   if (KEY) posthog.identify(account);
 }
 
+/** Signed out: later reports from this browser aren't the last account's (PostHog keeps its id in localStorage). */
+export function forget(): void {
+  if (KEY) posthog.reset();
+}
+
 /** Each message once per page: a failure in the frame loop must not send one a frame. */
 const sent = new Set<string>();
 
