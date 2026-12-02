@@ -3,7 +3,9 @@
 The game's code comes from the ROM, so we can't host it: every player has to
 compile their own. That happens in the tab. Pyodide runs the recompiler
 unmodified, Clang 22 compiled to WASI compiles the generated C in one worker
-per core, and LLD links it against a runtime we prebuild with emsdk. The
+per core (2 on phones), and LLD links it against a runtime we prebuild with emsdk.
+We build that clang ourselves, for speed (scripts/build-clang-wasi.sh): the
+one we started with was built for size and compiled 1.5x slower. The
 result goes into OPFS, keyed by ROM and toolchain version.
 
 The toolchain bundle (scripts/build-toolchain-bundle.sh) holds everything
@@ -11,7 +13,8 @@ except the ROM, so it can be hosted. It lives in R2, because clang.wasm is too
 big for static assets.
 
 Measured (12-core Mac, headless Chrome): about 22 s from dropping the ROM to
-the first frame, about 3 GB peak, under 1 s on later visits. The spike's
+the first frame at first, about 16 s since docs/spikes/first-build-time.md;
+about 2.5 GB peak, under 1 s on later visits. The spike's
 3600 frame checksums matched the native build.
 
 We chose this over having the recompiler emit wasm directly, with no C

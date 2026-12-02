@@ -70,6 +70,7 @@ jobs:
       # The toolchain to R2 and the site built: everything but the Worker, before the shadow changes.
       - run: scripts/deploy.sh build
         env:
+          GH_TOKEN: ${{ github.token }} # our clang.wasm, a release asset (build-toolchain-bundle.sh)
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
           VITE_CLERK_PUBLISHABLE_KEY: ${{ vars.VITE_CLERK_PUBLISHABLE_KEY }}

@@ -25,7 +25,8 @@ the local server; never deployed yet):
 
 - The first visit's page (apps/web/src/ui/RomPicker.tsx) says what we added,
   with three screenshots, and takes the USA ROM (choose it, or drop it on):
-  your tab builds the game (about 20 s once, then cached).
+  your tab builds the game (about 16 s on a desktop, once, then cached;
+  docs/spikes/first-build-time.md).
 - Your Heroes live on the server, up to 4 per account: pick one (or start a
   new one, download one), and it saves there as the game saves, so any
   device continues it. Every Hero starts as a new game: no .sav can be
@@ -145,7 +146,7 @@ You need [bun](https://bun.sh), [uv](https://docs.astral.sh/uv/) and your own RO
 ```sh
 bun install && bun run setup        # dependencies, and the ROM guard git hook
 scripts/setup-toolchain.sh          # Python + Emscripten into .tools/
-scripts/build-toolchain-bundle.sh   # the toolchain bundle, into build/toolchain/
+scripts/build-toolchain-bundle.sh   # the toolchain bundle, into build/toolchain/ (needs `gh` signed in)
 bun run dev                         # web on :5173, server on :8787
 bun run check                       # lint, typecheck, tests
 ```
@@ -154,7 +155,8 @@ Open the site and drop your ROM: the game is built in the tab (Pyodide runs
 the recompiler, Clang and LLD compiled to WebAssembly compile and link it)
 and kept in the browser's storage, so later visits start right away. The
 toolchain bundle is everything that build needs except the ROM: no game code,
-so it can be hosted. Rebuild it after changing the runtime, the recompiler or
+so it can be hosted. Its clang.wasm is ours, built for speed by
+`scripts/build-clang-wasi.sh` and downloaded from this repo's release. Rebuild it after changing the runtime, the recompiler or
 the flags in `scripts/web-env.sh`, and restart `bun run dev`: the site then
 builds the game again.
 
@@ -232,6 +234,7 @@ new anonymous account whose Hero the script makes from its save:
 
 ```sh
 cd apps/web
+bun e2e/build-time.ts rom.nds [--phone]   # the first visit's build, timed phase by phase, and its peak memory
 bun e2e/heroes.ts rom.nds a.sav           # the Hero list: a Hero with a save, play it, a reload goes back in
 bun e2e/ghosts.ts rom.nds a.sav b.sav [c.sav [d.sav]]   # each sees the others' Ghosts walk, in their own looks (any party size)
 bun e2e/canvass.ts rom.nds a.sav b.sav    # each canvasses the other

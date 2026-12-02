@@ -128,10 +128,12 @@ function Flow({ token }: { token: () => Promise<string | null> }) {
       return (
         <RomPicker
           onRom={async (rom) => {
-            // Build from the ROM in hand: storing it is only for next time, and iOS
-            // has been seen to store it as an empty file without an error.
-            await persist();
-            await writeFile("rom.nds", rom).catch(() => {});
+            // Build from the ROM in hand: storing it is only for next time (meanwhile,
+            // not first), and iOS has been seen to store it as an empty file without an error.
+            void persist()
+              .catch(() => {})
+              .then(() => writeFile("rom.nds", rom))
+              .catch(() => {});
             await load(rom);
           }}
         />

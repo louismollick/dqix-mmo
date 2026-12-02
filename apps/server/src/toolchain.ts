@@ -19,11 +19,13 @@ export async function serveToolchain(key: string, bucket: R2Bucket): Promise<Res
   if (key.includes("..")) return new Response("not found", { status: 404 });
   const obj = await bucket.get(key);
   if (!obj) return new Response("not found", { status: 404 });
-  return new Response(obj.body, {
-    headers: {
-      "Content-Type": TYPES[key.slice(key.lastIndexOf(".") + 1)] ?? "application/octet-stream",
-      "Cache-Control": "public, max-age=31536000, immutable",
-      ETag: obj.httpEtag,
-    },
+  const headers = new Headers({
+    "Content-Type": TYPES[key.slice(key.lastIndexOf(".") + 1)] ?? "application/octet-stream",
+    "Cache-Control": "public, max-age=31536000, immutable",
+    ETag: obj.httpEtag,
   });
+  // Stored brotli'd (scripts/deploy.sh): sent as it is, the browser unpacks it
+  const encoding = obj.httpMetadata?.contentEncoding;
+  if (encoding) headers.set("Content-Encoding", encoding);
+  return new Response(obj.body, { headers, ...(encoding && { encodeBody: "manual" as const }) });
 }
