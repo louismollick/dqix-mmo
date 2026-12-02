@@ -37,7 +37,7 @@ type Step =
       build: GameBuild;
       clock: BootClock;
       env: Record<string, string>;
-      hero: { save: Uint8Array | null; saver: Saver; lease: string };
+      hero: { save: Uint8Array | null; saver: Saver };
     }
   | {
       s: "visit";
@@ -136,7 +136,7 @@ function Flow({ token, signedOut }: { token: () => Promise<string | null>; signe
         build,
         clock,
         env,
-        hero: { save, saver: soloSaver(opened, clock), lease: saver.lease },
+        hero: { save, saver: soloSaver(opened, clock) },
       });
     } catch (e) {
       report("open hero", e);

@@ -47,25 +47,23 @@ const HOLD_AT = 6780;
 /** A Hero playing on this page: where its saves go, and the MMO layer's connections (opened when it starts). */
 interface Session {
   saver: Saver;
-  /** The lease this page opened the Hero with (its portrait goes up with it). */
-  lease: string;
   room: MapRoomClient;
   social: SocialClient;
   /** The title its save earned (collection.ts), for its Hero card: again on every save. */
   title: ReturnType<typeof heroTitle>;
   /** A picture of the Hero is due (the first once they can walk, then after a save): when, at the soonest (ms). */
   portraitAt: number | null;
+  /** When the last one was taken (ms). */
+  portraitLast: number;
 }
 
-const startSession = (
-  hero: { save: Uint8Array | null; saver: Saver; lease: string },
-  token: Token,
-): Session => ({
+const startSession = (hero: { save: Uint8Array | null; saver: Saver }, token: Token): Session => ({
   ...hero,
   room: new MapRoomClient(token),
   social: new SocialClient(token),
   title: heroTitle(hero.save),
   portraitAt: 0,
+  portraitLast: 0,
 });
 
 /** A picture's mean brightness (0-255). */
@@ -98,7 +96,7 @@ export function GameView(props: {
   /** The clock and DQVC week the game boots with (net/shadow.ts): a Hero picked on the title screen plays on it. */
   clock: BootClock;
   /** The Hero to play from the start: their save, and where their saves go. Null: the title screen first. */
-  hero: { save: Uint8Array | null; saver: Saver; lease: string } | null;
+  hero: { save: Uint8Array | null; saver: Saver } | null;
   /** Over the title screen while no Hero plays; `play` starts one (rejects with why it couldn't). */
   title?: (play: (id: string) => Promise<void>) => ReactNode;
 }) {
@@ -141,10 +139,7 @@ export function GameView(props: {
     if (!g.insertSave(opened.save ?? emptyCard())) return again();
     g.hold(false);
     history.replaceState(null, "", `?${q}`);
-    const s = startSession(
-      { save: opened.save, saver: soloSaver(opened, props.clock), lease: opened.saver.lease },
-      props.token,
-    );
+    const s = startSession({ save: opened.save, saver: soloSaver(opened, props.clock) }, props.token);
     live.current = s;
     setSession(s);
   };
@@ -212,7 +207,7 @@ export function GameView(props: {
         // the title of the save the server keeps (not the title screen's backup copy)
         if (s.saver.push(save)) {
           s.title = heroTitle(save);
-          s.portraitAt ??= Date.now() + PORTRAIT_EVERY; // (one due already stays as it is)
+          s.portraitAt ??= Math.max(Date.now(), s.portraitLast + PORTRAIT_EVERY); // (one due already stays as it is)
         }
       },
       onFrame(f) {
@@ -275,14 +270,23 @@ export function GameView(props: {
         free = hero ? free + 1 : 0;
         if (free >= 90 && s.portraitAt !== null && Date.now() >= s.portraitAt) {
           const box = new Int32Array(f.module.HEAPU8.buffer, f.module._dqix_hero_box(), 4);
-          if (screens.portrait(box, gl, portrait) && brightness(portrait) >= 12) {
-            s.portraitAt = null;
-            const { id } = saver;
-            portrait.toBlob(
-              (jpeg) => jpeg && void uploadPortrait(props.token, id, s.lease, jpeg),
-              "image/jpeg",
-              0.85,
-            );
+          if (screens.portrait(box, gl, portrait)) {
+            const now = Date.now();
+            if (brightness(portrait) < 12)
+              s.portraitAt = now + 5000; // dark: again in a moment
+            else {
+              s.portraitAt = null;
+              s.portraitLast = now;
+              portrait.toBlob(
+                async (jpeg) => {
+                  // (not stored, e.g. offline: again in a while)
+                  const stored = jpeg && (await uploadPortrait(props.token, saver.id, saver.lease, jpeg));
+                  if (!stored) s.portraitAt ??= Date.now() + 30_000;
+                },
+                "image/jpeg",
+                0.85,
+              );
+            }
           }
         }
         f.setInput({ ...keys.read(), pointer: screens.pointer, touch: screens.touch });

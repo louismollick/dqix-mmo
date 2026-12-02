@@ -197,8 +197,13 @@ try {
     .locator('input[type="file"]')
     .setInputFiles(rom)
     .catch(() => {});
-  await page.locator(".heroes .hero-row img.portrait").waitFor({ timeout: 120_000 });
-  check(true, "the list shows the Hero's portrait");
+  const img = page.locator(".heroes .hero-row img.portrait");
+  await img.waitFor({ timeout: 120_000 });
+  const size = await img.evaluate(async (i: HTMLImageElement) => {
+    await i.decode();
+    return `${i.naturalWidth}x${i.naturalHeight}`;
+  });
+  check(size === "96x128", `the list shows the Hero's portrait (${size})`);
   await page.waitForTimeout(3000);
   await shots(page, "portrait");
 

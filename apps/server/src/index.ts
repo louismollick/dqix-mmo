@@ -228,8 +228,18 @@ async function heroes(req: Request, url: URL, env: Env): Promise<Response> {
     return save ? new Response(save) : new Response(null, { status: 204 });
   }
   if (req.method === "PUT" && what === "/portrait") {
+    if (Number(req.headers.get("Content-Length") ?? 0) > PORTRAIT_MAX)
+      return new Response("too big", { status: 400 });
     const jpeg = new Uint8Array(await req.arrayBuffer());
-    if (jpeg.length > PORTRAIT_MAX || jpeg[0] !== 0xff || jpeg[1] !== 0xd8)
+    // a whole JPEG: its start and end markers
+    const n = jpeg.length;
+    if (
+      n > PORTRAIT_MAX ||
+      jpeg[0] !== 0xff ||
+      jpeg[1] !== 0xd8 ||
+      jpeg[n - 2] !== 0xff ||
+      jpeg[n - 1] !== 0xd9
+    )
       return new Response("not a portrait", { status: 400 });
     const r = await account.setPortrait(id, req.headers.get(LEASE_HEADER) ?? "", jpeg);
     return new Response(null, { status: r === "ok" ? 204 : 409 });

@@ -212,14 +212,21 @@ export class Screens {
   portrait(box: Int32Array, gl: HTMLCanvasElement, out: HTMLCanvasElement): boolean {
     const [on = 0, x = 0, head = 0, feet = 0] = box;
     const tall = feet - head;
-    if (!on || tall < 16 || Math.floor(head / 192) !== Math.floor(feet / 192)) return false;
+    if (!on || tall < 16) return false;
     // from just above the head (its nameplate's point) to just below the feet, 3:4 around the Hero
     const h = tall * 1.08;
     const w = (h * out.width) / out.height;
     const top = (head % 192) - tall * 0.02;
     const left = x - w / 2;
     const r = feet >= 192 ? this.bottom : this.top;
-    if (top < 0 || top + h > 192 || left < -r.side || left + w > 256 + r.side) return false;
+    if (top < 0 || top + h > 192) return false;
+    // within what this screen shows (Enhanced: its columns of the widened picture; none when not shown)
+    if (
+      this.gpu
+        ? !r.w || left + r.side < r.off || left + w + r.side > r.off + r.cols
+        : left < 0 || left + w > 256
+    )
+      return false;
     const c = out.getContext("2d");
     if (!c) return false;
     c.imageSmoothingQuality = "high";

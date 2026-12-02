@@ -166,11 +166,12 @@ test("the page playing a Hero sets its portrait; another device's lease can't", 
   const hero = (await (await api("api/heroes", { method: "POST" })).json()) as HeroRow;
   expect(hero.portrait).toBeNull();
   const lease = (await api(`api/heroes/${hero.id}/open`, { method: "POST" })).headers.get("X-Lease") ?? "";
-  const jpeg = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 1, 2, 3]);
+  const jpeg = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 1, 2, 3, 0xff, 0xd9]);
   const put = (body: Uint8Array, l: string) =>
     api(`api/heroes/${hero.id}/portrait`, { method: "PUT", body, headers: { "X-Lease": l } });
   expect((await put(jpeg, lease)).status).toBe(204);
   expect((await put(new Uint8Array([1, 2, 3]), lease)).status).toBe(400); // not a JPEG
+  expect((await put(jpeg.subarray(0, 6), lease)).status).toBe(400); // cut off: the one before stays
   expect((await put(jpeg, "another")).status).toBe(409);
   const listed = ((await (await api("api/heroes")).json()) as HeroRow[]).find((h) => h.id === hero.id);
   expect(listed?.portrait).toBe(`data:image/jpeg;base64,${btoa(String.fromCharCode(...jpeg))}`);
