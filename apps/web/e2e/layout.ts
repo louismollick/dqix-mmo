@@ -493,9 +493,6 @@ async function play(ctx: BrowserContext, size: Size, run: Run) {
         await page.screenshot({ path: shotPath(size, e.shot[0]) });
         check(l, e.shot[1], `${run.name}: ${e.shot[0]} (frame ${e.f})`);
         if (l) await clearOfWindows(page, `${run.name}: ${e.shot[0]} (frame ${e.f})`);
-        // Classic: the chat stays usable beside the DS pictures (in portrait the top screen goes above the big one)
-        else if (await page.locator(".chat.off").count())
-          throw new Error(`${run.name}: ${e.shot[0]}: Classic hides the chat`);
         console.log(`  ${shotPath(size, e.shot[0])}: ${e.shot[1]}`);
         if (run.cards) {
           await dsScreens(page, shotPath(size, `${e.shot[0]}-ds`));
@@ -548,7 +545,8 @@ async function setDisplay(page: Page, mode: "Classic" | "Enhanced", open: "butto
 /**
  * Nothing of ours over the game's windows: every HUD part shown (not .off)
  * is clear of the rects the engine says the game's windows are at (web_gl.c
- * dqix_hud), but for one being typed in or holding a question (hud-frame.ts).
+ * dqix_hud), but for one holding a question (hud-frame.ts). Not the chat: it
+ * is always shown.
  */
 async function clearOfWindows(page: Page, what: string) {
   const over = await page.evaluate(() => {
@@ -557,7 +555,7 @@ async function clearOfWindows(page: Page, what: string) {
     const v = new Int32Array(m.HEAPU8.buffer, m._dqix_hud(), 5 + 4 * 64);
     const rects = Array.from({ length: v[4] ?? 0 }, (_, i) => v.slice(5 + 4 * i, 9 + 4 * i));
     const dpr = devicePixelRatio;
-    const parts = [...document.querySelectorAll<HTMLElement>(".hud-tl, .hud-tr > *, .chat, .pagebar")];
+    const parts = [...document.querySelectorAll<HTMLElement>(".hud-tl, .hud-tr > *, .pagebar")];
     return parts.flatMap((el) => {
       if (el.closest(".off") || el.hidden || el.querySelector("[data-urgent]") || !el.offsetWidth) return [];
       if (el.classList.contains("pagebar")) return []; // (placed by the engine, beside the pages)

@@ -1,11 +1,11 @@
 import type { PlayerId } from "@dqix-mmo/protocol";
-import { type Ref, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { createPortal, flushSync } from "react-dom";
 import { touchMode } from "../game/touch";
 import type { ChatLine } from "../net/map-room";
 import { toggleControls } from "./Controls";
 import { type ChatSend, parseChat } from "./chat-input";
-import { Cursor, HUD_PART, OVER_GAME } from "./kit";
+import { Cursor, OVER_GAME } from "./kit";
 
 /** A player picked to whisper to (a Hero card's Whisper); `n` changes on every pick. */
 export interface WhisperTo {
@@ -20,7 +20,8 @@ type Tab = "map" | "whisper";
  * The chat box: Map chat (or on a Visit, Visit chat: `here` names that tab)
  * and whispers, in one list. The tab picks where a plain line goes (Whisper:
  * to whoever you last whispered with); `/w Name text` works from either tab.
- * T focuses the box when the game has focus; Escape gives it back.
+ * T focuses the box when the game has focus; Escape gives it back. Always
+ * shown, over cutscenes, dialogue and menus too (the rest of the HUD makes way).
  *
  * On a touch screen (game/touch.ts) the bottom left is the stick's, so the
  * chat is a button in the top row beside the party (new lines show under it
@@ -30,7 +31,6 @@ type Tab = "map" | "whisper";
  * (turn.ts) it is upright, to type with the phone that way.
  */
 export function Chat({
-  ref,
   lines,
   you,
   canSend,
@@ -38,7 +38,6 @@ export function Chat({
   whisperTo,
   here = "Map",
 }: {
-  ref?: Ref<HTMLDivElement>;
   here?: string;
   lines: readonly ChatLine[];
   you: PlayerId | null;
@@ -259,10 +258,8 @@ export function Chat({
       </div>
     );
   return (
-    <div
-      className={`chat absolute bottom-0 left-0 w-[min(400px,calc(100%-16px),var(--hud-side,400px))] rounded-tr-xl bg-linear-to-t from-black/70 via-black/45 to-transparent px-2.5 pt-5 pb-1.5 text-[clamp(12px,0.72vw,15px)] ${HUD_PART}`}
-      ref={ref}
-    >
+    // (clicks go through its shading to the game's windows under it: only the tabs, lines and field take them)
+    <div className="chat pointer-events-none absolute bottom-0 left-0 w-[min(400px,calc(100%-16px),var(--hud-side,400px))] rounded-tr-xl bg-linear-to-t from-black/70 via-black/45 to-transparent px-2.5 pt-5 pb-1.5 text-[clamp(12px,0.72vw,15px)] [&_button,&_input,&_ol]:pointer-events-auto">
       <div className={`tabs flex flex-wrap items-center gap-x-3 font-extrabold ${OVER_GAME}`}>
         {tabs}
         {help(

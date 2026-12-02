@@ -181,8 +181,8 @@ export class HudFrame {
   }
 
   /**
-   * Each part shown or not; never over the game's windows unless it is being
-   * typed in (the chat) or holds something the player must see (data-urgent:
+   * Each part shown or not; never over the game's windows unless it holds
+   * something the player must see (data-urgent:
    * a Visit's "on the way home" or why it stopped). Classic's whole
    * picture counts as the game's windows (the page has no finer ones there).
    */
@@ -192,10 +192,7 @@ export class HudFrame {
       if (!el) continue;
       const r = gameRect(el.getBoundingClientRect());
       const box = { x: r.x * dpr, y: r.y * dpr, w: r.w * dpr, h: r.h * dpr };
-      const keep =
-        (document.activeElement instanceof HTMLInputElement && el.contains(document.activeElement)) ||
-        !!el.querySelector("[data-urgent]");
-      const off = !keep && (!shown[part] || overlaps(box, windows));
+      const off = !el.querySelector("[data-urgent]") && (!shown[part] || overlaps(box, windows));
       el.classList.toggle("off", off);
     }
   }
