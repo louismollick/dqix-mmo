@@ -27,6 +27,7 @@ import {
 } from "../ui/kit";
 import { ASKS_AT, Asks, HUD_TR, MINIMAP, PARTY_W, PartyCards, WHO } from "../ui/Social";
 import { Screens } from "../ui/screens";
+import { TouchControls } from "../ui/TouchControls";
 import { BotPhase, endingText, startingText } from "./bot";
 import { VisitRoomClient } from "./room";
 import { DS_FPS, VisitRunner } from "./runner";
@@ -489,6 +490,7 @@ export function VisitView(props: {
           }}
         />
       )}
+      {playing && <TouchControls />}
       <Controls />
     </div>
   );

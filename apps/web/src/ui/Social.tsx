@@ -10,6 +10,7 @@ import { Chat, type WhisperTo } from "./Chat";
 import { CollectionPage } from "./Collection";
 import type { GameParty, HudFrame } from "./hud-frame";
 import { Cursor, Gauge, HUD_PART, Menu, type MenuItem, NameTab, OVER_GAME } from "./kit";
+import { gamePoint } from "./turn";
 
 /** A Hero card asked for: whose, and where on the page (the click). */
 export interface Picked {
@@ -66,7 +67,7 @@ export function Social({
   const hero = (id: PlayerId): HeroCard | null => view.players.get(id)?.look ?? null;
   const lines = useMemo(() => [...view.chat, ...s.lines].sort((a, b) => a.at - b.at), [view.chat, s.lines]);
   const others = [...view.players.values()].filter((p) => p.id !== view.you);
-  const pickAt = (id: PlayerId) => (e: React.MouseEvent) => pick({ id, at: { x: e.clientX, y: e.clientY } });
+  const pickAt = (id: PlayerId) => (e: React.MouseEvent) => pick({ id, at: gamePoint(e.clientX, e.clientY) });
 
   return (
     <>
@@ -280,14 +281,15 @@ function Card(props: {
       removeEventListener("keydown", key);
     };
   }, []);
-  // Where it was clicked, kept inside the window by its own size.
+  // Where it was clicked, kept inside the game's page by its own size (in the page's pixels: it may be turned, turn.ts).
   const [at, setAt] = useState({ left: props.at.x, top: props.at.y + 8 });
   useLayoutEffect(() => {
-    const r = el.current?.getBoundingClientRect();
-    if (!r) return;
+    const card = el.current;
+    const page = card?.closest(".game");
+    if (!card || !page) return;
     setAt({
-      left: Math.max(0, Math.min(props.at.x, innerWidth - r.width - 8)),
-      top: Math.max(0, Math.min(props.at.y + 8, innerHeight - r.height - 8)),
+      left: Math.max(0, Math.min(props.at.x, page.clientWidth - card.offsetWidth - 8)),
+      top: Math.max(0, Math.min(props.at.y + 8, page.clientHeight - card.offsetHeight - 8)),
     });
   }, [props.at.x, props.at.y, props.hero]);
   const items: MenuItem[] = [];

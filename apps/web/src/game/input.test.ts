@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { trackKeys } from "./input";
+import { touchPad } from "./touch";
 
 // The bits of the engine's key word (engine/runtime/input.c).
 const A = 1 << 0;
@@ -142,5 +143,26 @@ test("only a controller with the standard mapping counts", () => {
   const t = trackKeys();
   pads = [pad([0], [0, 0, -1, 0], ""), pad([3])];
   expect(t.read()).toEqual({ keys: X, sticks: { lx: 0, ly: 0, rx: 0 } });
+  t.dispose();
+});
+
+test("the touch controls press with the keys: a tap between two frames still counts, the stick pushed further wins", () => {
+  const t = trackKeys();
+  touchPad.clear();
+  touchPad.press(0);
+  touchPad.release(0); // let go before the frame read it
+  expect(t.read().keys).toBe(A);
+  now += 30;
+  expect(t.read().keys).toBe(A); // held MIN_PRESS_MS
+  now += 30;
+  expect(t.read().keys).toBe(0);
+  touchPad.press(10);
+  key("keydown", "KeyW");
+  expect(t.read().keys).toBe(X | UP);
+  touchPad.stick(-20000, 3000);
+  pads = [pad([], [0.1, 0.5, 0, 0])];
+  expect(t.read().sticks).toEqual({ lx: -20000, ly: Math.round(0.5 * 32767), rx: 0 });
+  touchPad.clear();
+  expect(t.read().sticks.lx).toBe(Math.round(0.1 * 32767));
   t.dispose();
 });

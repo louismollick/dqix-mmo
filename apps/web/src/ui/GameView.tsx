@@ -22,6 +22,7 @@ import { HudFrame } from "./hud-frame";
 import { Banner, Command, Cover, GAME, GL_CANVAS, OVER_CANVAS, PageBar } from "./kit";
 import { type Picked, Social } from "./Social";
 import { Screens } from "./screens";
+import { TouchControls } from "./TouchControls";
 
 /** Resolves once `done()` holds (checked 10 times a second). */
 const until = (done: () => boolean) =>
@@ -282,6 +283,7 @@ export function GameView(props: {
         pick={pick}
         leaving={leaving}
       />
+      <TouchControls />
       <Controls
         display={{
           mode: running,

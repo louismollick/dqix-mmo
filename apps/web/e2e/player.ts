@@ -31,7 +31,12 @@ const PROFILES = process.env.E2E_PROFILES ?? join(homedir(), ".cache", "dqix-mmo
 export function profiles(args: string[] = []) {
   const open: BrowserContext[] = [];
   return {
-    async context(name: string, viewport = { width: 1024, height: 768 }): Promise<BrowserContext> {
+    /** @param more more of the browser's options (a phone: hasTouch, isMobile). */
+    async context(
+      name: string,
+      viewport = { width: 1024, height: 768 },
+      more: Parameters<typeof chromium.launchPersistentContext>[1] = {},
+    ): Promise<BrowserContext> {
       const dir = join(PROFILES, name);
       if (process.env.FRESH) rmSync(dir, { recursive: true, force: true });
       const c = await chromium.launchPersistentContext(dir, {
@@ -39,6 +44,7 @@ export function profiles(args: string[] = []) {
         headless: true,
         args,
         viewport,
+        ...more,
       });
       // E2E_CORES=n: the tab sees n cores, so its in-tab build runs n compilers (a shared machine)
       const cores = Number(process.env.E2E_CORES);

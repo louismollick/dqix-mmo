@@ -17,6 +17,7 @@ import { type VisitParams, VisitView, visitFromUrl } from "./visit/VisitView";
 
 type Step =
   | { s: "loading" }
+  | { s: "unsupported" }
   | { s: "need-rom" }
   | { s: "building"; progress: BuildProgress }
   | { s: "failed"; reason: string }
@@ -74,6 +75,8 @@ function Flow({ token }: { token: () => Promise<string | null> }) {
 
   /** @param picked the ROM just picked; otherwise the one stored on an earlier visit. */
   const load = async (picked?: Blob) => {
+    // The engine pauses its wasm for the GPU and files (JSPI, ADR 0002): without it the build would fail after minutes.
+    if (!("Suspending" in WebAssembly)) return setStep({ s: "unsupported" });
     const rom = picked ?? (await storedRom());
     if (!rom) return setStep({ s: "need-rom" });
     try {
@@ -124,6 +127,8 @@ function Flow({ token }: { token: () => Promise<string | null> }) {
   switch (step.s) {
     case "loading":
       return null;
+    case "unsupported":
+      return <Notice error="This browser can't run the game.">Try the latest Safari or Chrome.</Notice>;
     case "need-rom":
       return (
         <RomPicker

@@ -1,9 +1,12 @@
 import type { PlayerId } from "@dqix-mmo/protocol";
 import type { NameLabel } from "../game/ghosts";
+import { gamePoint } from "./turn";
 
 /**
  * The canvas over the game: Ghosts' nameplates, and the mouse. Clicking a
- * nameplate calls `onPlate` instead of touching the screen.
+ * nameplate calls `onPlate` instead of touching the screen. A finger only
+ * picks nameplates: on a touch screen the touch controls play the game
+ * (game/touch.ts), so a stray thumb never presses the game's screen.
  *
  * Enhanced (the engine's GPU renderer, engine/runtime/web_gl.c): the engine
  * draws the screens into its canvas under this one, and maps the mouse
@@ -53,11 +56,13 @@ export class Screens {
     this.ctx = ctx;
     this.srcCtx = srcCtx;
     this.onDown = (e) => {
-      const at = { x: e.offsetX * devicePixelRatio, y: e.offsetY * devicePixelRatio };
+      const page = gamePoint(e.clientX, e.clientY); // (the canvas fills the game's page)
+      const at = { x: page.x * devicePixelRatio, y: page.y * devicePixelRatio };
       const plate = this.plates.find(
         (r) => at.x >= r.x && at.x < r.x + r.w && at.y >= r.y && at.y < r.y + r.h,
       );
-      if (plate && this.onPlate) return this.onPlate(plate.id, { x: e.clientX, y: e.clientY });
+      if (plate && this.onPlate) return this.onPlate(plate.id, page);
+      if (e.pointerType === "touch") return;
       canvas.setPointerCapture(e.pointerId);
       this.down = at;
       canvas.onpointermove = (m) => {

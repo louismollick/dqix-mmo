@@ -8,6 +8,8 @@ import visit from "./landing/visit.jpg";
 
 const DISCORD = "https://discord.gg/TEcjyS5tc";
 const GITHUB = "https://github.com/louismollick/dqix-mmo";
+/** A phone or tablet: no file to drop, only to choose. */
+const TOUCH = globalThis.matchMedia?.("(pointer: coarse)").matches ?? false;
 
 /** What we added to the game, shown under the drop: three screenshots, then the rest in one line. */
 const SHOTS = [
@@ -158,7 +160,7 @@ function RomDrop({
         <span>
           <b className="block text-[18px] font-extrabold">{over ? "Drop it here" : "Choose your USA ROM"}</b>
           <small className="block text-[13px] font-bold text-[#c9ccd4]">
-            {over ? ".nds or .zip" : "or drop the .nds or .zip here"}
+            {over || TOUCH ? ".nds or .zip" : "or drop the .nds or .zip here"}
           </small>
         </span>
         <input

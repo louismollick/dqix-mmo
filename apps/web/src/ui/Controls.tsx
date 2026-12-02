@@ -1,6 +1,7 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
 import type { DisplayMode } from "../display";
 import { BINDINGS, type DsButton } from "../game/input";
+import { touchMode } from "../game/touch";
 import { canSendFeedback } from "../report";
 import { Feedback } from "./Feedback";
 import { Cursor, NameTab } from "./kit";
@@ -61,14 +62,16 @@ const TOGGLE = "dqix-controls";
 
 /**
  * The Controls panel over the game: what every key and controller button
- * does, the display setting (Classic: the DS's own picture; Enhanced:
- * sharp 3D, widescreen) and Send feedback, so nothing of ours sits over the game for them.
+ * does (not on a touch screen: its buttons say), the display setting
+ * (Classic: the DS's own picture; Enhanced: sharp 3D, widescreen) and Send
+ * feedback, so nothing of ours sits over the game for them.
  * ? (or the chat box's ? button) opens and closes it; Esc and a click
  * outside close it.
  * @param display the setting as the game runs now, and how to change it (none on a Visit: it keeps the one it started with)
  */
 export function Controls({ display }: { display?: { mode: DisplayMode; set: (mode: DisplayMode) => void } }) {
   const [open, setOpen] = useState(false);
+  const touch = useSyncExternalStore(touchMode.subscribe, touchMode.get);
   useEffect(() => {
     const toggle = () => setOpen((o) => !o);
     addEventListener(TOGGLE, toggle);
@@ -104,27 +107,31 @@ export function Controls({ display }: { display?: { mode: DisplayMode; set: (mod
       <div className="win relative mt-[19px] max-w-full bg-fill-solid px-4 pt-4 pb-3">
         <NameTab>Controls</NameTab>
         <table className="controls border-collapse text-[clamp(13px,0.8vw,16px)]">
-          <thead>
-            <tr className="text-left text-grey">
-              <th />
-              <th className="px-2 pb-1 font-bold">Keyboard</th>
-              <th className="px-2 pb-1 font-bold">Controller</th>
-            </tr>
-          </thead>
-          <tbody>
-            {ROWS.map((r) => (
-              <tr key={r.does}>
-                <td className="py-0.5 pr-3 font-bold">{r.does}</td>
-                <td className="px-2 py-0.5">{keysText(r)}</td>
-                <td className="px-2 py-0.5">{padText(r)}</td>
-              </tr>
-            ))}
-          </tbody>
+          {!touch && (
+            <>
+              <thead>
+                <tr className="text-left text-grey">
+                  <th />
+                  <th className="px-2 pb-1 font-bold">Keyboard</th>
+                  <th className="px-2 pb-1 font-bold">Controller</th>
+                </tr>
+              </thead>
+              <tbody>
+                {ROWS.map((r) => (
+                  <tr key={r.does}>
+                    <td className="py-0.5 pr-3 font-bold">{r.does}</td>
+                    <td className="px-2 py-0.5">{keysText(r)}</td>
+                    <td className="px-2 py-0.5">{padText(r)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </>
+          )}
           {display && (
             <tfoot>
-              <tr className="border-t-2 border-white/20">
-                <td className="pt-2 pr-3 font-bold">Display</td>
-                <td colSpan={2} className="px-2 pt-2">
+              <tr className={touch ? "" : "border-t-2 border-white/20"}>
+                <td className={`pr-3 font-bold ${touch ? "" : "pt-2"}`}>Display</td>
+                <td colSpan={2} className={`px-2 ${touch ? "" : "pt-2"}`}>
                   <div className="flex flex-wrap items-center gap-x-4">
                     {(["enhanced", "classic"] as const).map((m) => (
                       <button
@@ -138,9 +145,6 @@ export function Controls({ display }: { display?: { mode: DisplayMode; set: (mod
                         {m === "enhanced" ? "Enhanced" : "Classic"}
                       </button>
                     ))}
-                    <span className="text-grey">
-                      {display.mode === "enhanced" ? "sharp 3D, widescreen" : "the DS's own picture"}
-                    </span>
                   </div>
                 </td>
               </tr>
