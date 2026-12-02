@@ -103,7 +103,8 @@ export class Account extends DurableObject<Env> {
   /**
    * A new Hero: always a new game (its saves come only from playing it). The
    * one that never saved, if any, rather than another: a player has at most
-   * one Hero not made yet.
+   * one Hero not made yet. (It may be open in another tab, not saved yet: that
+   * tab then finds it opened elsewhere.)
    */
   create(): HeroRow | "full" {
     const heroes = this.list();
