@@ -27,8 +27,10 @@ const HOLD_MS = 3 * 60 * 1000;
  * Visit's earnings to it.
  *
  * Each Hero also keeps one older save (`backup`, from the last hourly
- * rotation: up to about an hour old), for us to put back by hand if a save
- * goes wrong; players don't see it.
+ * rotation: up to about an hour old) that an admin can put back (restore(),
+ * README "Putting a save back"); players don't see it. Anything older
+ * (a Hero deleted, a bad save noticed late) is Cloudflare's point-in-time
+ * recovery of the whole account (same section).
  *
  * With a shadow (env.SHADOW_URL, docs/adr/0006-server-shadow.md), a Hero
  * is saved only by the shadow host (shadowWrite), solo or on a Visit: the
@@ -294,6 +296,56 @@ export class Account extends DurableObject<Env> {
   private held(id: string): boolean {
     const hold = this.sql.exec<{ until: number }>("SELECT until FROM holds WHERE id = ?", id).toArray()[0];
     return !!hold && hold.until > Date.now();
+  }
+
+  /** For the admin (index.ts): the Heroes as listed, with when each backup was taken (null: none yet) and how often the shadow caught it. */
+  audit(): (HeroRow & { backupAt: number | null; caught: number })[] {
+    const more = new Map(
+      this.sql
+        .exec<{ id: string; backup_at: number | null; caught: number }>(
+          "SELECT id, backup_at, caught FROM heroes",
+        )
+        .toArray()
+        .map((r) => [r.id, r]),
+    );
+    return this.list().map((h) => ({
+      ...h,
+      backupAt: more.get(h.id)?.backup_at ?? null,
+      caught: more.get(h.id)?.caught ?? 0,
+    }));
+  }
+
+  /**
+   * The admin puts the Hero's backup back (index.ts): the save and the backup
+   * trade places, so restoring again undoes it, and the next hour's saves
+   * don't rotate the replaced one away. The lease, a Visit's lease and its
+   * hold are void: a game or Visit still playing the old save gets "taken"
+   * on its next write, and the next open() starts from the restored save.
+   * `source` and `session` still name the replaced save's (where it came
+   * from, which session made it); `verified` stays as it was (it only ever
+   * goes from true to false, so the older save was at least as verified).
+   */
+  restore(id: string): "ok" | "missing" | "no backup" {
+    const row = this.sql
+      .exec<{ backup: ArrayBuffer | null }>("SELECT backup FROM heroes WHERE id = ?", id)
+      .toArray()[0];
+    if (!row) return "missing";
+    if (!row.backup) return "no backup";
+    const save = new Uint8Array(row.backup);
+    const now = Date.now();
+    this.sql.exec("DELETE FROM holds WHERE id = ?", id);
+    // (SQLite reads every right-hand side from the row as it was: save and backup swap.)
+    this.sql.exec(
+      "UPDATE heroes SET save = backup, backup = save, backup_at = ?, updated = ?, summary = ?, collection = ?, lease = NULL, visit_lease = NULL WHERE id = ?",
+      now,
+      now,
+      JSON.stringify(summarize(save)),
+      summaryJson(save),
+      id,
+    );
+    console.warn(`admin: Hero ${id} restored from its backup`);
+    this.report(id, save);
+    return "ok";
   }
 
   remove(id: string): void {

@@ -35,6 +35,7 @@ beforeAll(async () => {
     bindings: {
       SHADOW_URL: { type: "plain_text", value: shadowUrl },
       SHADOW_SECRET: { type: "plain_text", value: SECRET },
+      ADMIN_SECRET: { type: "plain_text", value: "test-admin" },
     },
     dev: { server: { port: 0 }, inspector: false },
   });
@@ -131,6 +132,23 @@ test("a ticket is for its own lease: once the Hero is opened elsewhere, its sess
   await api(`api/heroes/${a.id}/open`, { method: "POST" }); // another device
   expect((await host("api/shadow/save", a.ticket)).status).toBe(409);
   expect((await host("api/shadow/save", a.ticket, { method: "PUT", body: save(7) })).status).toBe(409);
+});
+
+test("a backup the admin puts back can't be overwritten by the shadow session still playing", async () => {
+  const api = as("shadow-restore");
+  const a = await opened(api);
+  for (const level of [5, 6])
+    expect((await host("api/shadow/save", a.ticket, { method: "PUT", body: save(level) })).status).toBe(204);
+  const restore = await fetch(
+    new URL(`api/admin/players/anon-shadow-restore-${run}/heroes/${a.id}/restore`, base),
+    {
+      method: "POST",
+      headers: { "X-Admin-Secret": "test-admin" },
+    },
+  );
+  expect(restore.status).toBe(204);
+  expect((await host("api/shadow/save", a.ticket, { method: "PUT", body: save(7) })).status).toBe(409);
+  expect(await levelOf(await api(`api/heroes/${a.id}/open`, { method: "POST" }))).toBe(5);
 });
 
 /** Waits until `ok` holds (polling). */

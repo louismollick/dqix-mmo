@@ -22,6 +22,8 @@ export interface Env {
    */
   SHADOW_URL?: string;
   SHADOW_SECRET?: string;
+  /** The admin's secret for /api/admin (index.ts admin()). Unset = no admin routes. */
+  ADMIN_SECRET?: string;
 }
 
 /** The server has a shadow (both set): pages get tickets, and solo saves come only from it. */

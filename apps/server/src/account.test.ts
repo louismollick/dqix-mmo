@@ -6,12 +6,14 @@ import { unstable_startWorker } from "wrangler";
 import { heroWithSave } from "./test-heroes";
 
 // Runs the real Worker and Durable Objects locally (no Clerk key: anonymous accounts).
+const ADMIN = "test-admin";
 let worker: Awaited<ReturnType<typeof unstable_startWorker>>;
 let base: string;
 beforeAll(async () => {
   mkdirSync("../web/dist", { recursive: true });
   worker = await unstable_startWorker({
     config: "wrangler.jsonc",
+    bindings: { ADMIN_SECRET: { type: "plain_text", value: ADMIN } },
     dev: { server: { port: 0 }, inspector: false },
   });
   base = (await worker.url).toString();
@@ -106,4 +108,49 @@ test("another account can't see or open a Hero", async () => {
   const other = as("account-other");
   expect((await other(`api/heroes/${hero.id}/open`, { method: "POST" })).status).toBe(404);
   expect(((await (await other("api/heroes")).json()) as HeroRow[]).length).toBe(0);
+});
+
+test("a Hero's older save is kept, and the admin can put it back", async () => {
+  const anon = `account-backup-${run}`;
+  const api = as("account-backup");
+  const adminApi = (path: string, method = "GET", secret = ADMIN) =>
+    fetch(new URL(`api/admin/players/anon-${anon}${path}`, base), {
+      method,
+      headers: { "X-Admin-Secret": secret },
+    });
+  const hero = await heroWithSave(api, save(5));
+  const audited = async () =>
+    (
+      (await (await adminApi("")).json()) as { heroes: { id: string; backupAt: number | null }[] }
+    ).heroes.find((h) => h.id === hero.id);
+  expect((await audited())?.backupAt).toBeNull(); // only a save it replaces becomes the backup
+  const restore = (secret = ADMIN) => adminApi(`/heroes/${hero.id}/restore`, "POST", secret);
+  expect((await restore()).status).toBe(409); // no backup yet
+
+  // The game goes on saving: 5 becomes the backup, and stays it for the hour (6 isn't rotated in).
+  const open = await api(`api/heroes/${hero.id}/open`, { method: "POST" });
+  const lease = open.headers.get("X-Lease") ?? "";
+  const put = (level: number) =>
+    api(`api/heroes/${hero.id}/save`, { method: "PUT", body: save(level), headers: { "X-Lease": lease } });
+  expect((await put(6)).status).toBe(204);
+  const firstBackup = (await audited())?.backupAt;
+  expect(firstBackup).toBeTypeOf("number");
+  expect((await put(7)).status).toBe(204);
+  expect((await audited())?.backupAt).toBe(firstBackup);
+
+  // Only the admin may restore.
+  expect((await restore("wrong")).status).toBe(403);
+  expect((await as("account-backup")(`api/admin/players/anon-${anon}`)).status).toBe(403);
+
+  // Level 7 went wrong: put 5 back. The game still playing 7 can't overwrite it.
+  expect((await restore()).status).toBe(204);
+  expect((await put(8)).status).toBe(409);
+  const list = (await (await api("api/heroes")).json()) as HeroRow[];
+  expect(list.find((h) => h.id === hero.id)?.summary?.level).toBe(5);
+  const reopened = await api(`api/heroes/${hero.id}/open`, { method: "POST" });
+  expect(new Uint8Array(await reopened.arrayBuffer())).toEqual(save(5));
+
+  // The replaced save became the backup: restoring again undoes it.
+  expect((await restore()).status).toBe(204);
+  expect(new Uint8Array(await (await api(`api/heroes/${hero.id}/save`)).arrayBuffer())).toEqual(save(7));
 });
