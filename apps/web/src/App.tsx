@@ -4,9 +4,11 @@ import { type ReactNode, useEffect, useRef, useState } from "react";
 import { type BuildProgress, type GameBuild, loadGame } from "./game/build";
 import { type HeroSaver, openHero, type Saver } from "./net/heroes";
 import { ShadowSaver } from "./net/shadow";
+import { identify, report } from "./report";
 import { SUPPORTED_ROM } from "./rom";
 import { persist, readBlob, writeFile } from "./storage";
 import { Building } from "./ui/Building";
+import { Feedback } from "./ui/Feedback";
 import { GameView } from "./ui/GameView";
 import { Heroes } from "./ui/Heroes";
 import { Command, Menu, PAGE } from "./ui/kit";
@@ -45,7 +47,10 @@ export function App({ accounts }: { accounts: boolean }) {
 }
 
 function WithAccount() {
-  const { isLoaded, isSignedIn, getToken } = useAuth();
+  const { isLoaded, isSignedIn, getToken, userId } = useAuth();
+  useEffect(() => {
+    if (userId) identify(userId);
+  }, [userId]);
   if (!isLoaded) return null;
   if (!isSignedIn)
     return (
@@ -74,6 +79,7 @@ function Flow({ token }: { token: () => Promise<string | null> }) {
     try {
       await enter(rom, await loadGame(rom, (progress) => setStep({ s: "building", progress })));
     } catch (e) {
+      report("build", e);
       setStep({ s: "failed", reason: e instanceof Error ? e.message : String(e) });
     }
   };
@@ -103,6 +109,7 @@ function Flow({ token }: { token: () => Promise<string | null> }) {
         : saver;
       setStep({ s: "ready", rom: bytes, save, saver: solo, build, dqvcWeek });
     } catch (e) {
+      report("open hero", e);
       setStep({ s: "failed", reason: e instanceof Error ? e.message : String(e) });
     }
   };
@@ -186,13 +193,14 @@ function Flow({ token }: { token: () => Promise<string | null> }) {
   }
 }
 
-/** A page of our own with one window in the middle: what went wrong, and where to go. */
+/** A page of our own with one window in the middle: what went wrong, where to go, and a word to us about it. */
 function Notice({ error, children }: { error: string; children: ReactNode }) {
   return (
     <div className={`center ${PAGE} grid place-items-center p-4`}>
       <div className="win max-w-[480px] px-5 py-4">
         <p className="error mb-3 font-serif font-medium text-ko">{error}</p>
         {children}
+        <Feedback className="mt-3" />
       </div>
     </div>
   );

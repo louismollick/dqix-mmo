@@ -7,6 +7,7 @@ import { heroesIn, heroSpotIn, mapIn } from "../game/hero";
 import { ramOf } from "../game/ram";
 import type { HeroSaver } from "../net/heroes";
 import { SocialClient } from "../net/social";
+import { report } from "../report";
 import { Chat } from "../ui/Chat";
 import { Controls } from "../ui/Controls";
 import { HudFrame } from "../ui/hud-frame";
@@ -137,6 +138,10 @@ export function VisitView(props: {
    * game home, and the server's copy save it then.
    */
   const [lost, setLost] = useState<{ why: string; others?: boolean } | null>(null);
+  // A Visit that ended with this player's progress lost: a console that stopped, one out of sync, a save not stored.
+  useEffect(() => {
+    if (lost) report("visit", lost.why);
+  }, [lost]);
   const [runner, setRunner] = useState<VisitRunner | null>(null);
   const [hud] = useState(() => new HudFrame());
   const [social] = useState(() => {
@@ -283,6 +288,7 @@ export function VisitView(props: {
           );
         },
         onError: (message) => {
+          report("visit", message);
           setError(message);
           room.close();
           runner?.stop();

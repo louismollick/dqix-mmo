@@ -14,6 +14,7 @@ import type { Saver } from "../net/heroes";
 import { MapRoomClient } from "../net/map-room";
 import { ShadowSaver } from "../net/shadow";
 import { SocialClient } from "../net/social";
+import { report } from "../report";
 import { visitUrl } from "../visit/VisitView";
 import { Controls } from "./Controls";
 import { HudFrame } from "./hud-frame";
@@ -131,7 +132,15 @@ export function GameView(props: {
     // A new character's name: the keys typed press the game's own keyboard's keys (engine/runtime/name_keys.c),
     // before game/input.ts takes them for buttons.
     const typed = (e: KeyboardEvent) => {
-      if (!hud.typing || !mod || e.ctrlKey || e.metaKey || e.altKey || e.target instanceof HTMLInputElement)
+      if (
+        !hud.typing ||
+        !mod ||
+        e.ctrlKey ||
+        e.metaKey ||
+        e.altKey ||
+        e.target instanceof HTMLInputElement ||
+        e.target instanceof HTMLTextAreaElement // (feedback, ui/Feedback.tsx)
+      )
         return;
       const c =
         e.key === "Backspace"
@@ -224,7 +233,10 @@ export function GameView(props: {
         canvassing ??= new Canvassing(f.module);
         canvassing.tick(f.frame, players.values(), (card) => room.sendCard(card));
       },
-    }).catch((e: unknown) => setError(String(e)));
+    }).catch((e: unknown) => {
+      report("engine", e);
+      setError(String(e));
+    });
     return () => {
       removeEventListener("keydown", typed, { capture: true });
       keys.dispose();

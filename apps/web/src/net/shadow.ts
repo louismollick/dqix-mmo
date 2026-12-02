@@ -14,6 +14,7 @@ import { dqvcEnv } from "@dqix-mmo/protocol/dqvc";
 import { storable } from "@dqix-mmo/protocol/save";
 import { SHADOW_WIDE_CULL, type ShadowMessage, type ShadowStart } from "@dqix-mmo/protocol/shadow";
 import type { DqixModule } from "../engine/engine";
+import { report } from "../report";
 import type { Saver } from "./heroes";
 
 /** Frames between two pieces of the journal sent (a 10th of a second). */
@@ -73,6 +74,7 @@ export class ShadowSaver implements Saver {
     this.ws.onmessage = (e) => this.receive(JSON.parse(String(e.data)) as ShadowMessage);
     this.ws.onclose = () =>
       this.stop(
+        "shadow lost",
         "Lost the connection to the server's copy of your game: nothing more is saved here. Reload to go on.",
       );
   }
@@ -128,16 +130,22 @@ export class ShadowSaver implements Saver {
       if (this.isSettled()) for (const w of this.waiting.splice(0)) w.done();
     } else if (m.t === "caught") {
       this.stop(
+        "shadow caught",
         "Your game stopped matching the server's copy of it, so it was put back to its last checked save. Reload your Hero to go on from there.",
       );
     } else {
-      this.stop(`The server's copy of your game stopped: ${m.message}. Nothing more is saved here.`);
+      this.stop(
+        "shadow stopped",
+        `The server's copy of your game stopped: ${m.message}. Nothing more is saved here.`,
+      );
     }
   }
 
-  private stop(why: string): void {
+  /** @param kind for the error report (report.ts) */
+  private stop(kind: string, why: string): void {
     if (this.stopped) return;
     this.stopped = why;
+    report(kind, why);
     for (const w of this.waiting.splice(0)) w.fail(new Error(why));
     this.ws.close();
     this.onChange();

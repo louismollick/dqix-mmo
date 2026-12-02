@@ -1,6 +1,8 @@
 import { useEffect, useState } from "react";
 import type { DisplayMode } from "../display";
 import { BINDINGS, type DsButton } from "../game/input";
+import { canSendFeedback } from "../report";
+import { Feedback } from "./Feedback";
 import { Cursor, NameTab } from "./kit";
 
 /**
@@ -59,8 +61,8 @@ const TOGGLE = "dqix-controls";
 
 /**
  * The Controls panel over the game: what every key and controller button
- * does, and the display setting (Classic: the DS's own picture; Enhanced:
- * sharp 3D, widescreen), so nothing of ours sits over the game for it.
+ * does, the display setting (Classic: the DS's own picture; Enhanced:
+ * sharp 3D, widescreen) and Send feedback, so nothing of ours sits over the game for them.
  * ? (or the chat box's ? button) opens and closes it; Esc and a click
  * outside close it.
  * @param display the setting as the game runs now, and how to change it (none on a Visit: it keeps the one it started with)
@@ -76,7 +78,9 @@ export function Controls({ display }: { display?: { mode: DisplayMode; set: (mod
     // Capture, before the game's keys (game/input.ts): while the panel is open no key reaches the
     // game behind it, and the Esc that closes it isn't Cancel. Browser shortcuts pass.
     const key = (e: KeyboardEvent) => {
-      if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return;
+      // Typing (chat, feedback) is theirs, but for the Esc that closes the panel
+      const typing = e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement;
+      if (typing && e.key !== "Escape") return;
       if (e.ctrlKey || e.metaKey || e.altKey) return;
       if (e.key === "?") {
         if (!e.repeat) setOpen((o) => !o);
@@ -142,6 +146,11 @@ export function Controls({ display }: { display?: { mode: DisplayMode; set: (mod
             </tfoot>
           )}
         </table>
+        {canSendFeedback && (
+          <div className="mt-2 border-t-2 border-white/20 pt-2">
+            <Feedback />
+          </div>
+        )}
       </div>
     </div>
   );
