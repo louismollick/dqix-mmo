@@ -1,18 +1,20 @@
 /**
  * Runs the recompiler (engine/recomp, Python, unmodified) on the player's ROM
  * in Pyodide: takes the game's code out of the ROM, then turns it into C.
- * build.ts starts one per build and compiles each step's C as it arrives.
+ * build.ts starts one or two per build (ARM9 and ARM7 side by side on
+ * desktops) and compiles each step's C as it arrives.
  *
- *   in:  { rom, recomp, indexURL }   the ROM as a Blob (read in place, never copied
- *                                    through messages), the recompiler's files, Pyodide's URL
+ *   in:  { rom, recomp, indexURL, steps }   the ROM as a Blob (read in place, never copied
+ *                                    through messages), the recompiler's files, Pyodide's URL,
+ *                                    which code to turn into C after extracting (build: ARM9, arm7)
  *   out: { t: "step", step, files }  after each step, the files it wrote (relative paths)
  *        { t: "error", python, message }   python: the recompiler's own exception
  *                                    (`message` is then only its name: its text can quote the ROM)
  */
 import type { Files } from "./tool-worker";
 
-export type RecompIn = { rom: Blob; recomp: Files; indexURL: string };
 export type RecompStep = "load" | "extract" | "build" | "arm7";
+export type RecompIn = { rom: Blob; recomp: Files; indexURL: string; steps: ("build" | "arm7")[] };
 export type RecompOut =
   | { t: "step"; step: RecompStep; files: Files }
   | { t: "error"; python: boolean; message: string };
@@ -95,8 +97,10 @@ finally:
     };
     const io = (out: string) => ["--extract", "/b/extract", "--out", out];
     step("extract", "/b/extract", ["tools/extract_rom.py", "/rom/rom.nds", "/b/extract"]);
-    step("build", "/b/recomp", ["recomp/build.py", ...io("/b/recomp"), ...args.arm9]);
-    step("arm7", "/b/recomp7", ["recomp/arm7.py", ...io("/b/recomp7"), ...args.arm7]);
+    if (data.steps.includes("build"))
+      step("build", "/b/recomp", ["recomp/build.py", ...io("/b/recomp"), ...args.arm9]);
+    if (data.steps.includes("arm7"))
+      step("arm7", "/b/recomp7", ["recomp/arm7.py", ...io("/b/recomp7"), ...args.arm7]);
   } catch (e) {
     // Pyodide's PythonError has the exception's name in `type`; its traceback stays here
     const type = (e as { type?: unknown }).type;

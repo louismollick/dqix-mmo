@@ -1,6 +1,7 @@
 import { titleName } from "@dqix-mmo/protocol/collection";
 import { ONLINE_PATH, type OnlineNow } from "@dqix-mmo/protocol/social";
 import { type ReactNode, useEffect, useRef, useState } from "react";
+import type { BuildProgress } from "../game/build";
 import { vocationName } from "../game/vocations";
 import { readRom } from "../rom";
 import { Cursor, OVER_GAME } from "./kit";
@@ -33,28 +34,38 @@ const MORE = [
  * the ROM drop that starts it. Fits one laptop screen. The ROM is asked for once and stays in this browser.
  * A file dropped anywhere on the page counts (and lights the drop zone), so a
  * near miss doesn't make the browser download the ROM again.
+ *
+ * The page stays while the game builds: the drop zone turns into the bar from
+ * the moment a ROM is picked (it's checked first), then shows `progress`.
  */
 export function RomPicker({
   onRom,
   signIn,
+  progress,
 }: {
   onRom: (rom: Blob) => void;
   /** For someone coming back on a new browser, top right (with accounts, signed out). */
   signIn?: ReactNode;
+  /** The game's build from the ROM, while it builds. */
+  progress?: BuildProgress;
 }) {
   const [error, setError] = useState<string | null>(null);
   const [over, setOver] = useState(false);
+  const [checking, setChecking] = useState(false);
+  const busy = checking || !!progress;
 
   const take = async (file: File | undefined) => {
-    if (!file) return;
+    if (!file || busy) return;
     setError(null);
+    setChecking(true);
     // a damaged zip throws while it's unpacked
     const r = await readRom(file).catch(() => ({
       ok: false as const,
       reason: "That file couldn't be read.",
     }));
-    if (r.ok) onRom(r.rom);
-    else setError(r.reason);
+    if (r.ok) return onRom(r.rom); // (checking until the build's progress takes over)
+    setChecking(false);
+    setError(r.reason);
   };
   const latestTake = useRef(take);
   latestTake.current = take;
@@ -113,7 +124,12 @@ export function RomPicker({
         <p className={`m-0 font-serif text-[clamp(18px,3vh,26px)] font-black ${OVER_GAME}`}>
           Raid grottos with friends, right in your browser.
         </p>
-        <RomDrop over={over} error={error} onFile={take} />
+        <RomDrop
+          over={over}
+          error={error}
+          onFile={take}
+          progress={progress ?? (checking ? { text: "Checking your ROM", done: 0 } : undefined)}
+        />
         <p className="m-0 text-[14px] font-bold [text-shadow:0_1px_3px_#000]">
           Your ROM stays in this browser. Chrome or Edge on a computer.
         </p>
@@ -192,39 +208,67 @@ function Online() {
   );
 }
 
-/** The drop zone: click to choose the ROM (drops are taken by the whole page). A wrong ROM's reason shows under it. */
+/**
+ * The drop zone: click to choose the ROM (drops are taken by the whole page). A wrong ROM's reason shows under it.
+ * With `progress`, the build's bar in its place, the same size: what it's doing and how far, as one number.
+ */
 function RomDrop({
   over,
   error,
   onFile,
+  progress,
 }: {
   over: boolean;
   error: string | null;
   onFile: (f: File | undefined) => void;
+  progress: BuildProgress | undefined;
 }) {
+  const percent = progress && Math.floor(progress.done * 100);
   return (
     <div className="grid w-[min(520px,100%)] justify-items-center gap-1.5">
-      <label
-        className={`flex w-full cursor-pointer items-center justify-center gap-4 rounded-xl border-[3px] px-5 py-4 text-left transition-colors has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-gold ${
-          over
-            ? "border-solid border-gold bg-[rgb(40_30_6/.82)] shadow-[0_0_0_4px_rgb(242_193_58/.25)]"
-            : "border-dashed border-rim/85 bg-[rgb(8_9_18/.78)] hover:border-gold hover:bg-[rgb(40_30_6/.82)]"
-        }`}
-      >
-        <FileIcon className="h-[33px] w-[30px] shrink-0" />
-        <span>
-          <b className="block text-[18px] font-extrabold">{over ? "Drop it here" : "Choose your USA ROM"}</b>
-          <small className="block text-[13px] font-bold text-[#c9ccd4]">
-            {over || TOUCH ? ".nds or .zip" : "or drop the .nds or .zip here"}
-          </small>
-        </span>
-        <input
-          type="file"
-          accept=".nds,.zip"
-          className="sr-only"
-          onChange={(e) => onFile(e.target.files?.[0])}
-        />
-      </label>
+      {progress ? (
+        <div
+          role="progressbar"
+          aria-label={progress.text}
+          aria-valuenow={percent}
+          className="grid w-full gap-2.5 rounded-xl border-[3px] border-solid border-rim/85 bg-[rgb(8_9_18/.78)] px-5 py-4 text-left"
+        >
+          <span className="flex items-baseline justify-between gap-4 text-[18px] font-extrabold">
+            <span>{progress.text}</span>
+            <span className="text-gold tabular-nums">{percent}%</span>
+          </span>
+          <span className="block h-2 overflow-hidden rounded-sm bg-white/15">
+            <span
+              className="block h-full bg-gold transition-[width] duration-300 ease-linear"
+              style={{ width: `${progress.done * 100}%` }}
+            />
+          </span>
+        </div>
+      ) : (
+        <label
+          className={`flex w-full cursor-pointer items-center justify-center gap-4 rounded-xl border-[3px] px-5 py-4 text-left transition-colors has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-gold ${
+            over
+              ? "border-solid border-gold bg-[rgb(40_30_6/.82)] shadow-[0_0_0_4px_rgb(242_193_58/.25)]"
+              : "border-dashed border-rim/85 bg-[rgb(8_9_18/.78)] hover:border-gold hover:bg-[rgb(40_30_6/.82)]"
+          }`}
+        >
+          <FileIcon className="h-[33px] w-[30px] shrink-0" />
+          <span>
+            <b className="block text-[18px] font-extrabold">
+              {over ? "Drop it here" : "Choose your USA ROM"}
+            </b>
+            <small className="block text-[13px] font-bold text-[#c9ccd4]">
+              {over || TOUCH ? ".nds or .zip" : "or drop the .nds or .zip here"}
+            </small>
+          </span>
+          <input
+            type="file"
+            accept=".nds,.zip"
+            className="sr-only"
+            onChange={(e) => onFile(e.target.files?.[0])}
+          />
+        </label>
+      )}
       {/* Always there, so screen readers announce the reason when it appears. */}
       <p role="alert" className="error m-0 text-[14px] font-extrabold text-ko [text-shadow:0_1px_3px_#000]">
         {error}

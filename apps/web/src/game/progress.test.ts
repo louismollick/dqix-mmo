@@ -1,0 +1,60 @@
+import { expect, test } from "vitest";
+import { progressBar } from "./progress";
+
+/** A bar over two phases of 2 s and 8 s, on a clock the test moves. */
+function setup() {
+  let now = 0;
+  const bar = progressBar(
+    [
+      { name: "a", secs: 2 },
+      { name: "b", secs: 8 },
+    ],
+    () => now,
+  );
+  const wait = (s: number) => {
+    now += s;
+  };
+  return { bar, wait };
+}
+
+test("moves with time through a phase, by its share of the whole", () => {
+  const { bar, wait } = setup();
+  expect(bar.at()).toBe(0);
+  wait(1);
+  expect(bar.at()).toBeCloseTo(0.1); // half of a's 20%
+});
+
+test("slows near a phase's end and only reaches it when the phase ends", () => {
+  const { bar, wait } = setup();
+  wait(10);
+  const late = bar.at();
+  expect(late).toBeGreaterThan(0.19);
+  expect(late).toBeLessThan(0.2);
+  bar.enter("b");
+  expect(bar.at()).toBeCloseTo(0.2);
+});
+
+test("goes by the work done when it's further than the time says", () => {
+  const { bar, wait } = setup();
+  bar.enter("b");
+  wait(0.1);
+  expect(bar.at(0.5)).toBeCloseTo(0.6);
+});
+
+test("never moves back", () => {
+  const { bar, wait } = setup();
+  bar.enter("b");
+  const at = bar.at(0.5);
+  wait(0.1);
+  expect(bar.at(0)).toBe(at);
+  bar.enter("a"); // an earlier phase changes nothing
+  expect(bar.phase).toBe("b");
+});
+
+test("a slow device's later phases stretch as much", () => {
+  const { bar, wait } = setup();
+  wait(4); // a took twice its usual time
+  bar.enter("b");
+  wait(4); // a quarter of b's stretched 16 s
+  expect(bar.at()).toBeCloseTo(0.2 + 0.8 * 0.25);
+});
