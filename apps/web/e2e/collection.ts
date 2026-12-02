@@ -1,8 +1,9 @@
 /**
  * Collections and titles end to end, in the real web app with the local
- * server: A's Hero list shows the title A's save earned and opens its
- * collection page; then A plays, and B, on the same Map, sees A's title on
- * A's nameplate and Hero card, and opens A's collection from the card.
+ * server: A's Hero list shows the title A's save earned; A plays and opens
+ * their own Progress (the collection page) from their name in the party
+ * window; then B, on the same Map, sees A's title on A's nameplate and Hero
+ * card, and opens A's Progress from the card.
  *
  * Needs your ROM and two saves standing in the Quester's Rest lobby (e.g.
  * the canvass test's qr-adenine.sav and qr-bobbo.sav). With `bun run dev`:
@@ -53,7 +54,7 @@ const heroAt = (page: Page) =>
 
 const browser = profiles();
 try {
-  // A's Hero list: the title by the name, and the collection page.
+  // A's Hero list: the title by the name.
   const ctx = await browser.context("CollectionA", DESKTOP);
   const a = ctx.pages()[0] as Page;
   a.on("pageerror", (e) => console.log("A pageerror:", e.message));
@@ -67,7 +68,10 @@ try {
   check(title.length > 0, `the Hero list shows A's title (${title})`);
   await shots(a, "list");
 
-  await row.getByRole("button", { name: "Collection" }).click();
+  // A plays, and opens their own Progress over the game: their name in the party window, then their Hero card.
+  await row.getByRole("button", { name: "Play" }).click();
+  await a.locator(".hero-name").click({ timeout: 900_000 });
+  await a.locator(".card").getByRole("button", { name: "Progress" }).click();
   await a.locator(".collection .tallies").waitFor();
   console.log(
     `A's collection: ${((await a.locator(".collection .tallies").textContent()) ?? "").replace(/\n/g, " | ")}`,
@@ -82,8 +86,7 @@ try {
   await shots(a, "maps");
   await a.getByRole("button", { name: "Close" }).click();
 
-  // A plays; B comes to the same Map.
-  await row.getByRole("button", { name: "Play" }).click();
+  // B comes to the same Map.
   const b = await openPlayer(browser, "CollectionB", rom, saveB);
   const t0 = Date.now();
   while ((await ghosts(a)) < 1 || (await ghosts(b)) < 1) {
@@ -91,6 +94,18 @@ try {
     await sleep(3000);
   }
   await sleep(8000); // the lobby's opening chatter, and the looks: the card shots show the nameplate too
+
+  // Over A's nameplate on B's screen the mouse shows a hand (it opens A's Hero card).
+  await b.setViewportSize(DESKTOP);
+  let over = false;
+  for (let y = 30; y < 600 && !over; y += 10)
+    for (let x = 300; x < 1000 && !over; x += 16) {
+      await b.mouse.move(x, y);
+      over =
+        (await b.locator("canvas.over").evaluate((c) => (c as HTMLCanvasElement).style.cursor)) === "pointer";
+    }
+  check(over, "the mouse shows a hand over A's nameplate");
+  await b.mouse.move(5, 5);
 
   // B opens A's Hero card from the who-list (at each size), then A's collection from it.
   const card = b.locator(".card");
@@ -109,7 +124,7 @@ try {
   }
   const cardTitle = (await card.locator(".title").textContent()) ?? "";
   check(cardTitle === title, `A's Hero card on B shows A's title (${cardTitle})`);
-  await card.getByRole("button", { name: "Collection" }).click();
+  await card.getByRole("button", { name: "Progress" }).click();
   await b.locator(".collection").getByRole("button", { name: "Maps", exact: true }).click();
   await b.locator(".collection .maps").waitFor();
   check(

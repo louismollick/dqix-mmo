@@ -28,15 +28,12 @@ test("the page's start message", () => {
       rtc: 1_760_000_000,
       utcOffset: -18000,
       dqvcWeek: 853,
-      church: false,
     }).success,
   ).toBe(true);
   expect(
-    ShadowStart.safeParse({ t: "start", engine: "x", rtc: 1.5, utcOffset: 0, dqvcWeek: 0, church: false })
-      .success,
+    ShadowStart.safeParse({ t: "start", engine: "x", rtc: 1.5, utcOffset: 0, dqvcWeek: 0 }).success,
   ).toBe(false);
-  expect(
-    ShadowStart.safeParse({ t: "start", rtc: 1_760_000_000, utcOffset: 0, dqvcWeek: 0, church: false })
-      .success,
-  ).toBe(false);
+  expect(ShadowStart.safeParse({ t: "start", rtc: 1_760_000_000, utcOffset: 0, dqvcWeek: 0 }).success).toBe(
+    false,
+  );
 });

@@ -110,7 +110,7 @@ export function GameView(props: {
 
   // An ask was answered yes (ours or theirs): both already said so, so off to the Visit.
   useEffect(
-    () => social.onVisit((v) => void go(visitUrl(v.code, social.name ?? "Player", props.saver.id))),
+    () => social.onVisit((v) => void go(visitUrl(v.code, social.card?.name ?? "Player", props.saver.id))),
     [],
   );
 

@@ -37,9 +37,8 @@ the local server; never deployed yet):
 - Auto-save: the game's own Quick Save, made by the engine without its menu
   on every new map, after every battle and every 5 minutes while you're free
   to walk (engine/runtime/autosave.c). The title resumes it as the original
-  does ("Load quick save data"); the church's save stays behind it, and the
-  Hero list's Load church save plays that instead. Starting or joining a
-  Visit makes one first, so nothing since the last church is lost.
+  does ("Load quick save data"). Starting or joining a Visit makes one
+  first, so nothing since the last save is lost.
 - Enhanced by default: upstream's GPU renderer on WebGL2 (sharp 3D at the
   window's resolution, HD text) with its Dynamic Widescreen: the field and
   battles fill a 16:9 or wider window, the game's windows move clear of our
@@ -240,7 +239,7 @@ bun e2e/heroes.ts rom.nds a.sav           # the Hero list: a Hero with a save, p
 bun e2e/ghosts.ts rom.nds a.sav b.sav [c.sav [d.sav]]   # each sees the others' Ghosts walk, in their own looks (any party size)
 bun e2e/canvass.ts rom.nds a.sav b.sav    # each canvasses the other
 bun e2e/dqvc.ts rom.nds qr-adenine.sav    # Sellma, Connect, this week's stock, a purchase (and the shadow follows it)
-bun e2e/collection.ts rom.nds a.sav b.sav # A's title on the Hero list, nameplate and card; its collection page
+bun e2e/collection.ts rom.nds a.sav b.sav # A's title on the Hero list, nameplate and card; its Progress page
 bun e2e/invite.ts rom.nds a.sav b.sav      # A invites B from the nameplate, a whisper; the Host's Start, Visit chat, End
 bun e2e/invite.ts rom.nds a.sav b.sav --restart   # a third player asks mid-Visit, A allows: both go straight on to the new one
 bun e2e/invite.ts rom.nds a.sav b.sav --crash     # B's tab closes mid-Visit: A's PC plays B home and stores B's save

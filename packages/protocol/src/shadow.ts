@@ -104,9 +104,8 @@ export async function verifyTicket(secret: string, ticket: string, now = Date.no
 /**
  * The page's first message: what the game started with that the journal
  * doesn't carry. The clock as the game's (DQIX_RTC: local time as if it were
- * UTC, in seconds; DQIX_UTC_OFFSET), DQVC's week (dqvc.ts: both copies have
- * the built-in Wi-Fi on, serving it), and whether the page started the title
- * from the church's save instead of the quick save (save.ts withoutQuickSave).
+ * UTC, in seconds; DQIX_UTC_OFFSET) and DQVC's week (dqvc.ts: both copies have
+ * the built-in Wi-Fi on, serving it).
  */
 export const ShadowStart = z.object({
   t: z.literal("start"),
@@ -115,7 +114,6 @@ export const ShadowStart = z.object({
   rtc: z.number().int(),
   utcOffset: z.number().int(),
   dqvcWeek: z.number().int().min(0),
-  church: z.boolean(),
 });
 export type ShadowStart = z.infer<typeof ShadowStart>;
 

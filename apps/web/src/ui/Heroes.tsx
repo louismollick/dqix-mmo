@@ -4,7 +4,6 @@ import { type HeroRow, MAX_HEROES } from "@dqix-mmo/protocol/heroes";
 import { useEffect, useState } from "react";
 import { vocationName } from "../game/vocations";
 import { createHero, deleteHero, downloadSave, listHeroes, type Token } from "../net/heroes";
-import { CollectionPage } from "./Collection";
 import { Feedback } from "./Feedback";
 import { Command, Cursor, Menu, type MenuItem, NameTab, PAGE } from "./kit";
 
@@ -20,25 +19,14 @@ function ago(ms: number): string {
 /**
  * The account's Heroes (up to MAX_HEROES), like the game's adventure logs:
  * a list to pick one from (a double click plays it), and the picked one's log
- * (its title, vocation, when it last saved) with its commands: play, load the
- * church save, its collection, download or delete. The game's
- * title resumes a Hero's quick save (the auto-save) when it has one, as the
- * original does; "Load church save" plays from the church's save instead.
- * Every Hero starts as a new game: saves come only from playing it here.
+ * (its title, vocation, when it last saved) with its commands: play,
+ * download or delete. Every Hero starts as a new game: saves come only from
+ * playing it here.
  */
-export function Heroes({
-  token,
-  onPlay,
-}: {
-  token: Token;
-  /** `church`: from the church's save, the quick save on top of it dropped. */
-  onPlay: (id: string, church: boolean) => void;
-}) {
+export function Heroes({ token, onPlay }: { token: Token; onPlay: (id: string) => void }) {
   const [heroes, setHeroes] = useState<HeroRow[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  /** The Hero whose collection is open, or null for the list. */
-  const [viewing, setViewing] = useState<string | null>(null);
   /** The Hero the cursor is on (the first until one is picked). */
   const [selected, setSelected] = useState<string | null>(null);
 
@@ -72,12 +60,6 @@ export function Heroes({
     });
   const full = (heroes?.length ?? 0) >= MAX_HEROES;
 
-  if (viewing)
-    return (
-      <div className={PAGE}>
-        <CollectionPage token={token} player="me" hero={viewing} onClose={() => setViewing(null)} />
-      </div>
-    );
   const sel = heroes?.find((h) => h.id === selected) ?? heroes?.[0];
   return (
     <div className={`${PAGE} grid place-items-start justify-center px-3 py-8 sm:place-items-center`}>
@@ -91,7 +73,7 @@ export function Heroes({
                 type="button"
                 className="hero-row flex w-full items-center gap-1 py-0.5 text-left font-serif text-[19px] font-medium"
                 onClick={() => setSelected(h.id)}
-                onDoubleClick={() => !busy && onPlay(h.id, false)}
+                onDoubleClick={() => !busy && onPlay(h.id)}
               >
                 <Cursor shown={h.id === sel?.id} />
                 <span className={h.summary ? "" : "text-grey"}>
@@ -110,8 +92,7 @@ export function Heroes({
             <AdventureLog
               h={sel}
               busy={busy}
-              onPlay={(church) => onPlay(sel.id, church)}
-              onCollection={() => setViewing(sel.id)}
+              onPlay={() => onPlay(sel.id)}
               onDownload={() => download(sel)}
               onDelete={() => {
                 if (confirm(`Delete ${sel.summary?.name ?? "this Hero"} and its save for good?`))
@@ -130,20 +111,17 @@ export function Heroes({
   );
 }
 
-/** The picked Hero's adventure log: who, what they've earned, when last saved, and what to do with them. */
+/** The picked Hero's adventure log: who, their title, when last saved, and what to do with them. */
 function AdventureLog(props: {
   h: HeroRow;
   busy: boolean;
-  onPlay: (church: boolean) => void;
-  onCollection: () => void;
+  onPlay: () => void;
   onDownload: () => void;
   onDelete: () => void;
 }) {
   const { h, busy } = props;
   const s = h.summary;
-  const items: MenuItem[] = [{ label: "Play", onClick: () => props.onPlay(false), disabled: busy }];
-  if (s?.quick) items.push({ label: "Load church save", onClick: () => props.onPlay(true), disabled: busy });
-  if (h.collection) items.push({ label: "Collection", onClick: props.onCollection, disabled: busy });
+  const items: MenuItem[] = [{ label: "Play", onClick: props.onPlay, disabled: busy }];
   items.push(
     { label: "Download", onClick: props.onDownload, disabled: busy || !h.updated },
     { label: "Delete", onClick: props.onDelete, disabled: busy },
@@ -168,8 +146,6 @@ function AdventureLog(props: {
           </dd>
           <dt className="text-grey">Saved</dt>
           <dd>{h.updated ? ago(h.updated) : "never"}</dd>
-          <dt className="text-grey">Resumes</dt>
-          <dd>{s.quick ? "Quick save" : "Church save"}</dd>
         </dl>
       ) : (
         <p className="text-grey">Not saved yet: Play starts a new adventure.</p>

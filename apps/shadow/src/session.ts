@@ -10,7 +10,7 @@
 import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { dqvcEnv, dqvcWeek } from "@dqix-mmo/protocol/dqvc";
-import { storable, withoutQuickSave } from "@dqix-mmo/protocol/save";
+import { storable } from "@dqix-mmo/protocol/save";
 import {
   SHADOW_PATH,
   SHADOW_SECRET_HEADER,
@@ -99,7 +99,7 @@ export class Session {
       this.latest = stored;
       mkdirSync(this.dir, { recursive: true });
       const card = join(this.dir, "game.sav");
-      if (stored) writeFileSync(card, s.church ? withoutQuickSave(stored) : stored);
+      if (stored) writeFileSync(card, stored);
       this.proc = Bun.spawn([...this.cfg.engine, this.cfg.rom, this.cfg.extract, "0", "1", card], {
         cwd: this.dir,
         stdin: "pipe",

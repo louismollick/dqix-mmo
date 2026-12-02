@@ -3,8 +3,7 @@
  * anonymous player with no Heroes picks their ROM, gets a Hero with a save
  * (made by the script: the list only starts new games), and plays it (the page's URL then names it, ?hero=), and a reload goes
  * straight back into the game. In the field the game auto-saves (a quick
- * save, engine/runtime/autosave.c) and the server gets it; the list then
- * offers Load church save, which plays the church's save. Screenshots of the
+ * save, engine/runtime/autosave.c) and the server gets it. Screenshots of the
  * list at desktop and phone size (e2e/heroes-*.png, gitignored).
  *
  *   bun e2e/heroes.ts <rom.nds> <a.sav>
@@ -48,6 +47,10 @@ try {
   const hero = page.locator(".hero-log"); // the picked Hero's log: the first
   await hero.getByText(/Lv \d+/).waitFor({ timeout: 120_000 });
   console.log(`listed: ${(await hero.textContent())?.replace(/\s+/g, " ")}`);
+  await page.screenshot({ path: "e2e/heroes-desktop.png" });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.screenshot({ path: "e2e/heroes-phone.png" });
+  await page.setViewportSize({ width: 1280, height: 720 });
 
   await hero.getByRole("button", { name: "Play" }).click();
   const t0 = Date.now();
@@ -81,30 +84,6 @@ try {
     await page.waitForTimeout(1000);
   }
   console.log("ok   the game auto-saved, and the server has the quick save");
-
-  // The list offers the church's save behind it: in a new tab of the same
-  // player (a headless tab runs out of memory after three games).
-  const anon = await page.evaluate(() => sessionStorage.getItem("dqix-anon"));
-  await page.close();
-  await context.addInitScript((id) => sessionStorage.setItem("dqix-anon", id ?? ""), anon);
-  const list = await context.newPage();
-  list.on("pageerror", (e) => console.log("pageerror:", e.message));
-  await list.goto(`${APP}?${into}`);
-  const church = list.getByRole("button", { name: "Load church save" });
-  await church.waitFor({ timeout: 120_000 });
-  await list.screenshot({ path: "e2e/heroes-desktop.png" });
-  await list.setViewportSize({ width: 390, height: 844 });
-  await list.screenshot({ path: "e2e/heroes-phone.png" });
-  await list.setViewportSize({ width: 1280, height: 720 });
-  await church.click();
-  const t3 = Date.now();
-  while ((await frameOf(list)) < 600) {
-    if (Date.now() - t3 > 120_000) throw new Error("Load church save never started the game");
-    await list.waitForTimeout(500);
-  }
-  if (new URL(list.url()).searchParams.has("church")) throw new Error("?church stayed in the URL");
-  console.log("ok   Load church save plays (the title offers Continue)");
-  await list.screenshot({ path: "e2e/heroes-church.png" });
   console.log("OK");
 } finally {
   await browser.close();

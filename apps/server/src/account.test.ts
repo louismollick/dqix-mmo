@@ -81,7 +81,6 @@ test("a Hero plays on one device at a time, and its save follows the account", a
     vocation: 0,
     level: 7,
     map: 0,
-    quick: false,
   });
   expect(new Uint8Array(await (await api(`api/heroes/${hero.id}/save`)).arrayBuffer())).toEqual(save(7));
 });

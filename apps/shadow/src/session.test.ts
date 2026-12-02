@@ -79,7 +79,6 @@ const start = {
   rtc: Math.round(Date.now() / 1000),
   utcOffset: 0,
   dqvcWeek: dqvcWeek(),
-  church: false,
 } as const;
 
 test("an honest session: the journal goes to the engine, its saves are stored in order", async () => {

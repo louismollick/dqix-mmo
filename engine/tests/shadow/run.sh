@@ -11,7 +11,7 @@
 #
 #   engine/tests/shadow/run.sh <rom.nds> <field.sav>
 #
-# The save: a church save on a field with monsters (as tests/autosave's), e.g.
+# The save: an adventure log saved on a field with monsters (as tests/autosave's), e.g.
 #   bun scripts/make-test-save.ts base.sav field.sav --place stornway-field
 # (never in git). Uses engine/build/native/dqix (tests/visit/run.sh builds it)
 # for both copies; DQIX_SHADOW_BIN=path checks with another build (the shadow's,

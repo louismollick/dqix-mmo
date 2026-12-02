@@ -21,7 +21,7 @@ A player's own main character from their save: name, look, vocation, level, skil
 _Avoid_: avatar, character, toon
 
 **Collection**:
-What a Hero has collected, read from its save: its treasure maps, the item list, wardrobe, bestiary, alchemy, quests, accolades, the story and its vocations at level 99. Anyone can look at anyone's.
+What a Hero has collected, read from its save: its treasure maps, the item list, wardrobe, bestiary, alchemy, quests, accolades, the story and its vocations at level 99. Anyone can look at anyone's, from their Hero card; players see it as "Progress".
 _Avoid_: profile, stats, achievements
 
 **Title**:
@@ -29,7 +29,7 @@ A milestone a Hero's Collection earns (Legacy Hunter, Saviour...), ours, not the
 _Avoid_: badge, accolade (that is the game's own)
 
 **Hero card**:
-What others see when they inspect a Hero (its Ghost's nameplate, or its name in a list): name, Title, vocation and level, and the way to its Collection.
+What others see when they inspect a Hero (its Ghost's nameplate, or its name in a list; your own: your name in the party window): name, Title, vocation and level, and the way to its Collection.
 _Avoid_: profile, guest card (that is Canvassing's)
 
 **Whisper**:
