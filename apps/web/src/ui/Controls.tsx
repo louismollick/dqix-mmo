@@ -103,7 +103,7 @@ export function Controls({ display }: { display?: { mode: DisplayMode; set: (mod
     // biome-ignore lint/a11y/noStaticElementInteractions: a click outside the panel closes it; Esc does too
     // biome-ignore lint/a11y/useKeyWithClickEvents: Esc (above)
     <div
-      className="controls-backdrop fixed inset-0 z-40 grid touch-pan-y place-items-center overflow-auto bg-black/60 p-4"
+      className="controls-backdrop fixed inset-0 z-40 grid touch-pan-y place-items-center overscroll-none overflow-auto bg-black/60 p-4"
       onClick={(e) => e.target === e.currentTarget && setOpen(false)}
     >
       <div className="win relative mt-[19px] max-w-full bg-fill-solid px-4 pt-4 pb-3">

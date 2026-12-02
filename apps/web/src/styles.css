@@ -75,6 +75,11 @@
   touch-action: none;
 }
 @media (pointer: coarse) {
+  /* No pull-to-refresh: a swipe down on a panel or the chat would reload the game. */
+  html,
+  body {
+    overscroll-behavior: none;
+  }
   .game {
     user-select: none;
     -webkit-user-select: none;

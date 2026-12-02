@@ -63,12 +63,12 @@ export function Chat({
   const [unread, setUnread] = useState(0);
   const [fresh, setFresh] = useState<readonly ChatLine[]>([]);
   /** The lines already counted (each line keeps its object; a full list drops its oldest, so not by count). */
-  const seen = useRef(new WeakSet(lines));
+  const [seen] = useState(() => new WeakSet(lines));
 
   useEffect(() => {
     list.current?.scrollTo({ top: list.current.scrollHeight });
-    const added = lines.filter((l) => !seen.current.has(l));
-    for (const l of added) seen.current.add(l);
+    const added = lines.filter((l) => !seen.has(l));
+    for (const l of added) seen.add(l);
     if (open || !added.some((l) => l.id !== you)) return;
     const others = added.filter((l) => l.id !== you);
     setUnread((n) => n + others.length);
@@ -139,7 +139,7 @@ export function Chat({
     </>
   );
   const log = (className: string) => (
-    <ol ref={list} className={`overflow-y-auto font-serif font-medium ${className}`}>
+    <ol ref={list} className={`overflow-y-auto overscroll-none font-serif font-medium ${className}`}>
       {lines.map((l, i) => (
         <li key={i} className={`${l.scope} ${LINE_TONE[l.scope] ?? ""}`}>
           <Line l={l} you={you} />
@@ -195,7 +195,7 @@ export function Chat({
       // biome-ignore lint/a11y/noStaticElementInteractions: a tap beside the chat closes it; so does Close
       // biome-ignore lint/a11y/useKeyWithClickEvents: (Close)
       <div
-        className="chat-open fixed inset-0 z-50 touch-pan-y bg-black/35"
+        className="chat-open fixed inset-0 z-50 touch-pan-y overscroll-none bg-black/35"
         onClick={(e) => e.target === e.currentTarget && close()}
       >
         <div className="chat win absolute inset-x-2 top-2 bg-fill-solid px-3 pt-1.5 pb-1 text-[13px]">
