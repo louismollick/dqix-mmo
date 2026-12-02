@@ -1,6 +1,6 @@
 import { titleName } from "@dqix-mmo/protocol/collection";
 import { ONLINE_PATH, type OnlineNow } from "@dqix-mmo/protocol/social";
-import { useEffect, useRef, useState } from "react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
 import { vocationName } from "../game/vocations";
 import { readRom } from "../rom";
 import { Cursor, OVER_GAME } from "./kit";
@@ -34,7 +34,14 @@ const MORE = [
  * A file dropped anywhere on the page counts (and lights the drop zone), so a
  * near miss doesn't make the browser download the ROM again.
  */
-export function RomPicker({ onRom }: { onRom: (rom: Blob) => void }) {
+export function RomPicker({
+  onRom,
+  signIn,
+}: {
+  onRom: (rom: Blob) => void;
+  /** For someone coming back on a new browser, top right (with accounts, signed out). */
+  signIn?: ReactNode;
+}) {
   const [error, setError] = useState<string | null>(null);
   const [over, setOver] = useState(false);
 
@@ -87,7 +94,8 @@ export function RomPicker({ onRom }: { onRom: (rom: Blob) => void }) {
             linear-gradient(to bottom, rgb(0 0 0 / .05) 40%, #000 92%), url(${stornway})`,
         }}
       />
-      <nav className="absolute top-4 right-5 z-10 flex gap-4 [filter:drop-shadow(0_1px_2px_#000)]">
+      <nav className="absolute top-4 right-5 z-10 flex items-center gap-4 [filter:drop-shadow(0_1px_2px_#000)]">
+        {signIn && <span className="font-extrabold hover:text-gold">{signIn}</span>}
         <IconLink href={DISCORD} label="Discord" path={DISCORD_PATH} />
         <IconLink href={GITHUB} label="GitHub" path={GITHUB_PATH} />
       </nav>

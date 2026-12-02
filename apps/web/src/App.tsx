@@ -1,4 +1,4 @@
-import { SignIn, useAuth } from "@clerk/clerk-react";
+import { SignInButton, useAuth } from "@clerk/react";
 import { withoutQuickSave } from "@dqix-mmo/protocol/save";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { type BuildProgress, type GameBuild, loadGame } from "./game/build";
@@ -13,6 +13,8 @@ import { GameView } from "./ui/GameView";
 import { Heroes } from "./ui/Heroes";
 import { Command, Menu, PAGE } from "./ui/kit";
 import { RomPicker } from "./ui/RomPicker";
+import { here, LOOK, SignInWindow } from "./ui/SignInWindow";
+import { TitleScreen } from "./ui/TitleScreen";
 import { type VisitParams, VisitView, visitFromUrl } from "./visit/VisitView";
 
 type Step =
@@ -21,6 +23,8 @@ type Step =
   | { s: "need-rom" }
   | { s: "building"; progress: BuildProgress }
   | { s: "failed"; reason: string }
+  /** Built, signed out: the game's title screen with the sign-in window over it. */
+  | { s: "sign-in"; rom: Uint8Array; build: GameBuild }
   | { s: "heroes"; rom: Blob; build: GameBuild }
   | { s: "ready"; rom: Uint8Array; save: Uint8Array | null; saver: Saver; build: GameBuild; dqvcWeek: number }
   | {
@@ -35,16 +39,17 @@ type Step =
     };
 
 /**
- * The whole flow: sign in (when the server has accounts), bring your ROM
- * once, build the game from it (first visit only), pick a Hero (its save is
- * on the server), then play. ?hero=ID picks it in the URL, so a reload or the
+ * The whole flow: bring your ROM once, build the game from it (first visit
+ * only), sign in (when the server has accounts: over the game's own title
+ * screen, so the game is seen running first), pick a Hero (its save is on
+ * the server), then play. ?hero=ID picks it in the URL, so a reload or the
  * way back from a Visit goes straight into the game. A Visit is its own page
  * (?visit=..., visitFromUrl), with the Hero in its URL too: the Home World
  * and a Visit never run in one page. `accounts` is false when no Clerk key
  * is configured.
  */
 export function App({ accounts }: { accounts: boolean }) {
-  return accounts ? <WithAccount /> : <Flow token={async () => null} />;
+  return accounts ? <WithAccount /> : <Flow token={async () => null} signedOut={false} />;
 }
 
 function WithAccount() {
@@ -53,14 +58,7 @@ function WithAccount() {
     if (userId) identify(userId);
   }, [userId]);
   if (!isLoaded) return null;
-  if (!isSignedIn)
-    return (
-      <div className={`center ${PAGE} grid place-items-center p-4`}>
-        {/* Redirects, never popups: cross-origin isolation (COOP) cuts a popup off from this page. */}
-        <SignIn oauthFlow="redirect" />
-      </div>
-    );
-  return <Flow token={() => getToken()} />;
+  return <Flow token={() => getToken()} signedOut={!isSignedIn} />;
 }
 
 /** The ROM stored on an earlier visit, unless it didn't store whole. */
@@ -69,9 +67,16 @@ async function storedRom(): Promise<Blob | null> {
   return rom?.size === SUPPORTED_ROM.size ? rom : null;
 }
 
-function Flow({ token }: { token: () => Promise<string | null> }) {
+/** `signedOut`: the server has accounts and this browser isn't signed in (the sign-in step comes after the build). */
+function Flow({ token, signedOut }: { token: () => Promise<string | null>; signedOut: boolean }) {
   const [step, setStep] = useState<Step>({ s: "loading" });
   const started = useRef(false);
+  // Signed in or out since this page loaded (an emailed code over the title screen doesn't leave the page,
+  // another tab can sign out): the page again, since the engine starts once per page and the flow depends on it.
+  const signedOutAtLoad = useRef(signedOut);
+  useEffect(() => {
+    if (signedOut !== signedOutAtLoad.current) location.reload();
+  }, [signedOut]);
 
   /** @param picked the ROM just picked; otherwise the one stored on an earlier visit. */
   const load = async (picked?: Blob) => {
@@ -87,8 +92,9 @@ function Flow({ token }: { token: () => Promise<string | null> }) {
     }
   };
 
-  /** The game is built: the Hero in the URL (its game, or its Visit), else the Hero list. */
+  /** The game is built: sign in first if need be, then the Hero in the URL (its game, or its Visit), else the Hero list. */
   const enter = async (rom: Blob, build: GameBuild) => {
+    if (signedOut) return setStep({ s: "sign-in", rom: new Uint8Array(await rom.arrayBuffer()), build });
     try {
       const q = new URLSearchParams(location.search);
       const hero = q.get("hero");
@@ -132,6 +138,13 @@ function Flow({ token }: { token: () => Promise<string | null> }) {
     case "need-rom":
       return (
         <RomPicker
+          signIn={
+            signedOut && (
+              <SignInButton mode="modal" appearance={LOOK} oauthFlow="redirect" forceRedirectUrl={here()}>
+                <button type="button">Sign in</button>
+              </SignInButton>
+            )
+          }
           onRom={async (rom) => {
             // Build from the ROM in hand: storing it is only for next time (meanwhile,
             // not first), and iOS has been seen to store it as an empty file without an error.
@@ -145,6 +158,12 @@ function Flow({ token }: { token: () => Promise<string | null> }) {
       );
     case "building":
       return <Building progress={step.progress} />;
+    case "sign-in":
+      return (
+        <TitleScreen rom={step.rom} build={step.build}>
+          <SignInWindow />
+        </TitleScreen>
+      );
     case "heroes":
       return (
         <Heroes

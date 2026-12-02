@@ -3,6 +3,8 @@
  * game's window as a utility. Everything else is utilities in the components
  * (ui/kit.tsx has the shared pieces: the cursor, a menu, a gauge).
  */
+/* Clerk's sign-in (ui/SignInWindow.tsx) under the utilities, so ours dress it. */
+@layer theme, base, clerk, components, utilities;
 @import "tailwindcss";
 /* The game's HD text fonts (engine/fonts/README.txt): Merriweather for messages, Nunito for menus. */
 @import "@fontsource-variable/merriweather";
