@@ -116,16 +116,6 @@ test("a solo Hero's saves come from the shadow; a caught game's lease is void an
   expect(await levelOf(again)).toBe(6);
 });
 
-test("a new game played only under the shadow stays verified", async () => {
-  const api = as("shadow-verified");
-  const a = await opened(api);
-  const verified = async () =>
-    ((await (await api("api/heroes")).json()) as HeroRow[]).find((h) => h.id === a.id)?.verified;
-  expect(await verified()).toBe(true);
-  expect((await host("api/shadow/save", a.ticket, { method: "PUT", body: save(2) })).status).toBe(204);
-  expect(await verified()).toBe(true);
-});
-
 test("a ticket is for its own lease: once the Hero is opened elsewhere, its session stores nothing", async () => {
   const api = as("shadow-taken");
   const a = await opened(api);
@@ -161,8 +151,8 @@ async function until<T>(get: () => T | Promise<T>, ok: (x: T) => boolean, ms = 5
   }
 }
 
-/** A verified Hero with a save (a new game, then a save its shadow stored) and the Visit page's lease. */
-async function verifiedHero(api: ReturnType<typeof as>, level: number) {
+/** A Hero with a save (a new game, then a save its shadow stored) and the Visit page's lease. */
+async function savedHero(api: ReturnType<typeof as>, level: number) {
   const solo = await opened(api);
   await host("api/shadow/save", solo.ticket, { method: "PUT", body: save(level) });
   const r = await api(`api/heroes/${solo.id}/open`, { method: "POST" }); // the Visit page's
@@ -208,11 +198,11 @@ async function shadowedVisit(code: string, [anonA, a]: [string, Hero], [anonB, b
   return { pa, pb, v };
 }
 
-test("a Visit runs on the server's copy: it starts from the stored saves, gets every button, and its saves keep a Hero verified", async () => {
+test("a Visit runs on the server's copy: it starts from the stored saves, gets every button, and stores its saves", async () => {
   const apiA = as("visit-a");
   const apiB = as("visit-b");
-  const a = await verifiedHero(apiA, 5);
-  const b = await verifiedHero(apiB, 6);
+  const a = await savedHero(apiA, 5);
+  const b = await savedHero(apiB, 6);
   const { pa, pb, v } = await shadowedVisit("SHADOW1", ["visit-a", a], ["visit-b", b]);
 
   // The shadow host: the secret, then the start with each Hero's stored save (not the page's) and its ticket.
@@ -223,9 +213,9 @@ test("a Visit runs on the server's copy: it starts from the stored saves, gets e
   const levels = start.players.map((p) => Uint8Array.from(atob(p.save), (c) => c.charCodeAt(0))[136 + 2]);
   expect(levels).toEqual([5, 6]);
   const tickets = await Promise.all(start.players.map((p) => verifyTicket(SECRET, p.ticket)));
-  expect(tickets.map((t) => [t?.hero, t?.lease, t?.unverified])).toEqual([
-    [a.id, a.lease, undefined],
-    [b.id, b.lease, undefined],
+  expect(tickets.map((t) => [t?.hero, t?.lease, t?.visit])).toEqual([
+    [a.id, a.lease, true],
+    [b.id, b.lease, true],
   ]);
   // The pages boot the same saves.
   const pageStart = pb.inbox.find((m) => m.t === "start");
@@ -268,7 +258,7 @@ test("a Visit runs on the server's copy: it starts from the stored saves, gets e
     ),
   ).toContainEqual({ t: "saved" });
   const row = ((await (await apiB("api/heroes")).json()) as HeroRow[]).find((h) => h.id === b.id);
-  expect(row).toMatchObject({ source: "shadow", verified: true });
+  expect(row).toMatchObject({ source: "shadow" });
   expect(await levelOf(await apiB(`api/heroes/${b.id}/save`))).toBe(7);
 
   // Everyone home and gone: the server's copy is told the Visit is over.
@@ -286,8 +276,8 @@ test("a Visit runs on the server's copy: it starts from the stored saves, gets e
 test("a page whose own console stops matching the server's copy is caught: its lease is void, the others play on", async () => {
   const apiA = as("visit-caught-a");
   const apiB = as("visit-caught-b");
-  const a = await verifiedHero(apiA, 5);
-  const b = await verifiedHero(apiB, 6);
+  const a = await savedHero(apiA, 5);
+  const b = await savedHero(apiB, 6);
   const { pa, pb, v } = await shadowedVisit("SHADOW3", ["visit-caught-a", a], ["visit-caught-b", b]);
   const start = v.got[0] as ShadowVisitStart;
   pb.send({ t: "in", f: 0, v: [0, 0, 0] });

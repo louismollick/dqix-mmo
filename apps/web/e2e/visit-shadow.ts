@@ -1,6 +1,6 @@
 /**
  * Visits on the server's copy end to end (docs/adr/0006-server-shadow.md):
- * two players with verified Heroes in the real app, the Visit room relaying
+ * two players with Heroes in the real app, the Visit room relaying
  * their buttons to the shadow host, which runs every console of the Visit
  * too and stores each player's save once they are home.
  *
@@ -11,13 +11,13 @@
  *      while, then the Host presses End
  *      Visit. Every PC's fingerprints agree with the server's copy's all the
  *      way, both are home, and each Hero's save on the server is what the
- *      server's copy stored: the Guest's with the gold it earned, both still
- *      verified (HeroRow.verified, source "shadow").
+ *      server's copy stored: the Guest's with the gold it earned, both
+ *      source "shadow".
  *   3. A second Visit, where the Guest's page cheats (its gold written into
  *      its own console's memory, DQIX_POKE, as browser devtools would): the
  *      Visit room catches it at the next fingerprint, the Guest's page says
  *      so, the Host's PC plays the Guest home and ends the Visit, the Host is
- *      saved and stays verified, and the Guest's save on the server is the
+ *      saved by the server's copy, and the Guest's save on the server is the
  *      one from the first Visit: the cheat isn't saved.
  * Screenshots: e2e/visit-shadow-*.png (gitignored).
  *
@@ -34,7 +34,7 @@
  * The saves: any past the point where Pavo opens the Rapportal, on the
  * Western Stornway field for the Host (scripts/make-test-save.ts --place
  * stornway-field --party 1). SHADOW_SECRET (default e2e) lets this script
- * give each player a verified Hero with that save, as if the shadow wrote it.
+ * give each player a Hero with that save, as if the shadow wrote it.
  */
 import { parseArgs } from "node:util";
 import type { HeroRow } from "@dqix-mmo/protocol/heroes";
@@ -57,7 +57,7 @@ const GOLD_RAM = 0xf6d48;
 const goldOf = (s: Uint8Array) =>
   new DataView(s.buffer, s.byteOffset).getUint32((resumeSlot(s) ?? 0) + 11448, true);
 
-/** The Hero's row on the server (verified, source). */
+/** The Hero's row on the server (its source). */
 const rowOf = (page: Page, hero: string) =>
   page.evaluate(async (hero) => {
     const r = await fetch(`/api/heroes?anon=${sessionStorage.getItem("dqix-anon")}`);
@@ -174,7 +174,7 @@ try {
     });
   }
   const heroes: [string, string] = [await prepare(host, hostSave), await prepare(guest, guestSave)];
-  // Both verified, their saves stored by the shadow (prepare falls back to the page's write without one).
+  // Both with their saves stored by the shadow (prepare falls back to the page's write without one).
   for (const [page, hero] of [
     [host, heroes[0]],
     [guest, heroes[1]],
@@ -256,10 +256,7 @@ try {
     const who = ["Host", "Guest"][i];
     check(`${who}: home (not on the "Not saved" screen)`, !inVisit(p));
     const row = await rowOf(p, heroes[i] as string);
-    check(
-      `${who}: the save on the server is the server's copy's, still verified`,
-      row?.source === "shadow" && !!row.verified,
-    );
+    check(`${who}: the save on the server is the server's copy's`, row?.source === "shadow");
     check(`${who}: it changed`, !after[i]?.every((b, j) => b === before[i]?.[j]));
   }
   check(
@@ -285,7 +282,7 @@ try {
   await home([host]);
   check("the Host's PC plays on: home, its Visit saved", !inVisit(host));
   const hostRow = await rowOf(host, heroes[0]);
-  check("Host: still verified", hostRow?.source === "shadow" && !!hostRow.verified);
+  check("Host: saved by the server's copy", hostRow?.source === "shadow");
   const kept = await keptSave(guest);
   check(
     `Guest: the cheat isn't saved (gold ${goldOf(kept)}; the save is the one from the first Visit)`,

@@ -313,8 +313,7 @@ export class VisitRoom extends DurableObject<Env> {
     }
     const week = dqvcWeek();
     if (shadowed) {
-      const unverified = heroes.some((h) => h && typeof h === "object" && !h.verified);
-      const shadow = await this.runShadow(players, saves, unverified, {
+      const shadow = await this.runShadow(players, saves, {
         delay,
         rtc,
         utcOffset,
@@ -348,13 +347,11 @@ export class VisitRoom extends DurableObject<Env> {
   /**
    * The server's copy of this Visit (docs/adr/0006-server-shadow.md): a
    * WebSocket to the shadow host with the start, each console's save and its
-   * player's ticket (`unverified`: some Hero on it isn't verified, so nothing
-   * it stores is). Null when the shadow host can't be reached.
+   * player's ticket. Null when the shadow host can't be reached.
    */
   private async runShadow(
     players: Member[],
     saves: string[],
-    unverified: boolean,
     o: Omit<ShadowVisitStart, "t" | "players">,
   ): Promise<WebSocket | null> {
     if (!shadowOn(this.env)) return null;
@@ -368,7 +365,6 @@ export class VisitRoom extends DurableObject<Env> {
           lease: m.hero?.lease ?? "",
           exp,
           visit: true,
-          ...(unverified && { unverified: true as const }),
         }),
       ),
     );

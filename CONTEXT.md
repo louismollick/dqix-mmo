@@ -57,7 +57,7 @@ A Hero's record as Canvassing passes it on: name, look, records, message and may
 _Avoid_: Hero card (that is for inspecting)
 
 **Registry**:
-Every treasure map seen in a Hero's save, with its rarity tier, the first Hero to discover it and who has cleared it. Only a Hero whose saves all came from the Shadow is credited, and only for a map it held before anyone's name was on it: a map passed on by Canvassing keeps its finder.
+Every treasure map seen in a Hero's save, with its rarity tier, the first Hero to discover it and who has cleared it. A Hero is credited only for a map it held before anyone's name was on it: a map passed on by Canvassing keeps its finder.
 _Avoid_: leaderboard, map database
 
 **Canvassing**:

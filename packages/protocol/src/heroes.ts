@@ -20,13 +20,11 @@ export const MAX_HEROES = 4;
 
 /**
  * Where a Hero's stored save came from: the server's own copy of the game
- * ("shadow": a solo session or a Visit it checked,
- * docs/adr/0006-server-shadow.md), a Visit ("visit": its page's own on a
- * server without a shadow, or the server's copy's on a Visit with a Hero
- * that wasn't verified), or the player's page on a server without a shadow.
- * Only "shadow" saves keep a Hero verified.
+ * ("shadow": a solo session or a Visit, docs/adr/0006-server-shadow.md), or
+ * the player's page on a server without a shadow (local dev). The deployed
+ * server always has one, so its saves are all the shadow's.
  */
-export type SaveSource = "shadow" | "visit" | "page";
+export type SaveSource = "shadow" | "page";
 
 export interface HeroRow {
   id: string;
@@ -39,13 +37,6 @@ export interface HeroRow {
   collection: CollectionSummary | null;
   /** Where the stored save came from (null: none yet, or a backup the admin put back). */
   source: SaveSource | null;
-  /**
-   * Every save this Hero ever had came from the server's copy (a new game
-   * played only shadowed, solo or on Visits): what it holds was all earned
-   * under the shadow. A page's own save or a Visit with a Hero that wasn't
-   * verified ends that for good.
-   */
-  verified: boolean;
 }
 
 /** A Hero's collection page: who, and everything their save holds. */

@@ -108,9 +108,8 @@ the local server; never deployed yet):
   within seconds: the page says so, and the Hero goes back to its last
   checked save (on a Visit, the others play on and take that player's
   console home). Each Hero's save says where it came from (the Hero list's
-  `source`: shadow, visit, page or import), and a Hero stays verified while
-  every save it had came from the server's copy, on Visits too (unless a
-  Hero on the Visit wasn't verified).
+  `source`: shadow, or page on a server without one). The deployed server
+  always has a shadow, so every save there is the server's copy's.
 
 Known limits:
 
@@ -245,7 +244,7 @@ bun e2e/invite.ts rom.nds a.sav b.sav --restart   # a third player asks mid-Visi
 bun e2e/invite.ts rom.nds a.sav b.sav --crash     # B's tab closes mid-Visit: A's PC plays B home and stores B's save
 bun e2e/visit.ts rom.nds host.sav guest.sav [guest.sav ...] [--end]   # a Visit of 2 to 4
 bun e2e/visit.ts rom.nds host.sav guest.sav --hud   # a Visit's HUD and layout: the field, the X menu, a battle
-bun e2e/visit-shadow.ts rom.nds host.sav guest.sav  # a Visit on the server's copy: the Guest's loot saved and verified; a cheat caught
+bun e2e/visit-shadow.ts rom.nds host.sav guest.sav  # a Visit on the server's copy: the Guest's loot saved by it; a cheat caught
 bun e2e/layout.ts rom.nds qr.sav field.sav pavo.sav [--browser webkit] # every screen in Enhanced, desktop and phone sizes
 ```
 

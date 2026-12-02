@@ -1,10 +1,10 @@
 /**
  * The treasure-map registry end to end, in the real web app with the local
- * server: a verified Hero's rare map is on the registry page with its
+ * server: a Hero's rare map is on the registry page with its
  * discoverer, Canvassing hands it to another player without moving the
  * credit, and a forged map in a guest card is dropped by the server.
  *
- *   1. A (the sharer): a new Hero, so verified, whose saves the shadow then
+ *   1. A (the sharer): a new Hero whose saves the shadow then
  *      stores. This script stands in for the shadow host (the server only
  *      needs SHADOW_SECRET for it): copies of <a.sav> whose first map is a
  *      Lv 99 grotto, first nameless (a boss's drop), then found and cleared
@@ -118,7 +118,7 @@ async function shots(page: Page, name: string) {
 
 const browser = profiles(["--mute-audio"]);
 try {
-  // 1. A: verified, with the shadow's saves.
+  // 1. A: with the shadow's saves.
   const ctxA = await browser.context("RegistryA", DESKTOP);
   const a = ctxA.pages()[0] as Page;
   a.on("pageerror", (e) => console.log("A pageerror:", e.message));
@@ -150,9 +150,9 @@ try {
   await row.getByText(/Lv \d+/).waitFor({ timeout: 900_000 });
   const listed = await a.evaluate(async () => {
     const r = await fetch(`/api/heroes?anon=${sessionStorage.getItem("dqix-anon")}`);
-    return (await r.json()) as { id: string; verified: boolean; source: string }[];
+    return (await r.json()) as { id: string; source: string }[];
   });
-  check(listed[0]?.verified === true && listed[0]?.source === "shadow", "A's Hero is verified");
+  check(listed[0]?.source === "shadow", "A's Hero's saves are the shadow's");
 
   await row.getByRole("button", { name: "Collection" }).click();
   await a.locator(".collection .tallies").waitFor();

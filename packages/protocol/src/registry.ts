@@ -1,6 +1,6 @@
 /**
  * The treasure-map registry: every map seen in a stored save, how rare it
- * is, the first verified Hero to discover it and who has cleared it
+ * is, the first Hero to discover it and who has cleared it
  * (apps/server/src/registry.ts keeps it; the site's registry page reads it).
  *
  *   GET /api/registry?tier=&q=&min=   the maps (RegistryEntry[]), rarest and highest first
@@ -21,7 +21,7 @@ export const mapKey = (m: TreasureMap): string =>
  * Rarity tiers, rarest first: a map is in the first whose test it passes.
  * Bosses 11 and 12 are the two a grotto rolls least often (weight 10 of
  * 560, rollGrotto), and a level 99 grotto has one of them. Announced tiers
- * are told to everyone online when a verified Hero discovers or first
+ * are told to everyone online when a Hero discovers or first
  * clears such a map. The registry stores each map's tier by its index
  * here: changing the list means recomputing the stored ones.
  */
@@ -56,8 +56,6 @@ export interface Holder {
   player: string;
   hero: string;
   name: string;
-  /** HeroRow.verified when the save was stored. */
-  verified: boolean;
 }
 
 /** One map of a stored save, as the registry takes it. */
@@ -65,15 +63,15 @@ export interface Sighting {
   key: string;
   map: TreasureMap;
   /**
-   * The Hero holds it nameless (verified): as a grotto's boss or a quest
+   * The Hero holds it nameless: as a grotto's boss or a quest
    * hands a map out. Canvassing only passes on cleared maps, which carry
    * their finder's name, so a map held nameless first is the Hero's own.
    */
   fresh: boolean;
   /**
-   * The Hero discovered this map: verified, and the map's own discoveredBy
-   * is them. It earns credit only if they held it fresh before (the
-   * registry keeps that), never for a copy canvassed to a namesake.
+   * The Hero discovered this map: the map's own discoveredBy is them. It
+   * earns credit only if they held it fresh before (the registry keeps
+   * that), never for a copy canvassed to a namesake.
    */
   discovers: boolean;
   /** The Hero cleared their copy (a canvassed copy arrives undiscovered, so it is their own clear). */
@@ -81,26 +79,21 @@ export interface Sighting {
 }
 
 /**
- * What a stored save's maps tell the registry, one per map identity. Only
- * a verified Hero can be credited with a discovery; whether it held the
- * map fresh before and is the first is the registry's call (the order
- * maps appear in verified saves).
+ * What a stored save's maps tell the registry, one per map identity.
+ * Whether the Hero held the map fresh before and is the first is the
+ * registry's call (the order maps appear in stored saves).
  */
-export function sightings(holder: Pick<Holder, "name" | "verified">, maps: TreasureMap[]): Sighting[] {
+export function sightings(holder: Pick<Holder, "name">, maps: TreasureMap[]): Sighting[] {
   const seen = new Map<string, Sighting>();
   for (const map of maps) {
     const key = mapKey(map);
     const s: Sighting = {
       key,
       map,
-      fresh: holder.verified && map.discoveredBy === null,
+      fresh: map.discoveredBy === null,
       // A legacy map's level rises on a copy that already carries its finder's name, so it is never
       // held nameless at the level it is filed under: legacy maps are credited by their clears.
-      discovers:
-        holder.verified &&
-        map.kind === "regular" &&
-        map.state !== "undiscovered" &&
-        map.discoveredBy === holder.name,
+      discovers: map.kind === "regular" && map.state !== "undiscovered" && map.discoveredBy === holder.name,
       clears: map.state === "cleared",
     };
     const had = seen.get(key);
@@ -137,13 +130,13 @@ export interface RegistryEntry {
   tier: TierId;
   /** Where the first copy seen is buried. */
   location: number;
-  /** The name the first copy seen carries as its discoverer (anyone's: unverified saves count here). */
+  /** The name the first copy seen carries as its discoverer (anyone's, a canvassed copy's too). */
   foundBy: string | null;
-  /** The first verified Hero to discover it, or null. */
+  /** The first Hero to discover it (held it nameless, then found it), or null. */
   discoverer: RegistryHero | null;
-  /** Verified Heroes who cleared it, first first (the first few). */
+  /** Heroes who cleared it, first first (the first few). */
   clearers: RegistryHero[];
-  /** Every Hero who cleared it, verified or not. */
+  /** How many Heroes cleared it. */
   clears: number;
   /** When it was first seen (Unix ms). */
   seen: number;
