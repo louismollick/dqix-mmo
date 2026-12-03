@@ -112,6 +112,12 @@ static inline int tx_same_px(const TxTag* a, const TxTag* b) {
     return a && b && a->inst == b->inst && a->gen == b->gen && a->col == b->col && (a->row & 0x3F) == (b->row & 0x3F);
 }
 
+/* A translated label's other pixels in its box (langpack.h lang_label_full): not its row's background */
+static inline int tx_label_extra(int lab, int idx, int row) {
+    const TxLabel* Lb = &g_tx_labels[lab];
+    return idx != Lb->rowbg[row < 24 ? row : 23] && lang_label_full(lab);
+}
+
 static void render_text_bg(Engine* e, int eng, int bg, int y, BgLine* out) {
     uint32_t disp = R32(e, 0);
     uint16_t cnt = R16(e, 0x08 + bg * 2);
@@ -163,11 +169,12 @@ static void render_text_bg(Engine* e, int eng, int bg, int y, BgLine* out) {
                 if (x == px_x && y == px_y && !c256) { const uint8_t* tp = vram_ptr(charbase + tile * 32); fprintf(stderr, "  tile %03x:", tile); for (int k = 0; k < 32 && tp; k++) fprintf(stderr, "%02x", tp[k]); fprintf(stderr, "\n"); } }
 #endif
             out->tag[x] = NULL;
-            if (lin && idx && (g_tx_labels[lab].inkmask >> idx & 1) && (unsigned)(ldx + (int)px) < g_tx_labels[lab].w && (unsigned)(ldy + (int)py) < g_tx_labels[lab].h) {
+            if (lin && idx && (unsigned)(ldx + (int)px) < g_tx_labels[lab].w && (unsigned)(ldy + (int)py) < g_tx_labels[lab].h
+                && ((g_tx_labels[lab].inkmask >> idx & 1) || tx_label_extra(lab, (int)idx, ldy + (int)py))) {
                 TxTag* t = &synth[bg][x];
                 const TxLabel* Lb = &g_tx_labels[lab];
                 t->inst = tx_inst_index(lin) + 1; t->gen = lin->gen; t->col = (uint8_t)(ldx + px);
-                t->row = (uint8_t)((ldy + py) | tx_label_rowbits(Lb, idx));   /* 0x80: an outline pixel (not the letters' colour) */
+                t->row = (uint8_t)((ldy + py) | ((Lb->inkmask >> idx & 1) ? tx_label_rowbits(Lb, idx) : 0x40));   /* 0x80: an outline pixel (not the letters' colour) */
                 t->under = Lb->rowbg[(ldy + py) < 24 ? ldy + py : 23];   /* what is behind the letters on that row */
                 out->tag[x] = t; out->tagged = 1;
                 out->ucol[x] = t->under ? pal16(e->pal + (palbase + t->under) * 2) | PX_OPAQUE : 0;
@@ -358,11 +365,12 @@ static void render_objs(Engine* e, int eng, int y, ObjLine* out) {
                         last_in = tp ? tx_label_at(tp, eng, tsx, tsy, &last_dx, &last_dy) : NULL;
                     }
                     const TxLabel* Lb = last_in ? &g_tx_labels[last_in->index] : NULL;
-                    if (Lb && (Lb->inkmask >> idx & 1) && (unsigned)(last_dx + (tx & 7)) < Lb->w && (unsigned)(last_dy + (ty & 7)) < Lb->h) {
+                    if (Lb && (unsigned)(last_dx + (tx & 7)) < Lb->w && (unsigned)(last_dy + (ty & 7)) < Lb->h
+                        && ((Lb->inkmask >> idx & 1) || tx_label_extra(last_in->index, (int)idx, last_dy + (int)(ty & 7)))) {
                         TxInst* lin = last_in;
                         TxTag* t = &fresh;
                         t->inst = tx_inst_index(lin) + 1; t->gen = lin->gen;
-                        t->col = (uint8_t)(last_dx + (tx & 7)); t->row = (uint8_t)((last_dy + (ty & 7)) | tx_label_rowbits(Lb, idx));
+                        t->col = (uint8_t)(last_dx + (tx & 7)); t->row = (uint8_t)((last_dy + (ty & 7)) | ((Lb->inkmask >> idx & 1) ? tx_label_rowbits(Lb, idx) : 0x40));
                         t->under = Lb->rowbg[(last_dy + (ty & 7)) < 24 ? last_dy + (ty & 7) : 23]; tag = t;
                         ucol = t->under ? pal16(e->pal + 0x200 + ((a2 >> 12) * 16 + t->under) * 2) | PX_OPAQUE : 0;
                     }

@@ -607,14 +607,25 @@ static float text_width(const uint32_t* cps, int n, float s) {
     return best;
 }
 
-int lang_label(const char* en, int x0, int x1, int top, int base, uint8_t* cell) {
-    if (!lang_on() || base <= top) return 0;
-    char u8[96]; int n8 = 0;                                      /* (labels.bin's text is Latin-1: "Coup de Gr\xe2ce") */
+/* a label's translation (its text in labels.bin is Latin-1: "Coup de Gr\xe2ce"), or NULL */
+static const char* label_tr(const char* en) {
+    char u8[96]; int n8 = 0;
     for (const unsigned char* p = (const unsigned char*)en; *p && n8 < 94; p++) {
         if (*p < 0x80) u8[n8++] = (char)*p; else { u8[n8++] = (char)(0xC0 | *p >> 6); u8[n8++] = (char)(0x80 | (*p & 0x3F)); }
     }
     u8[n8] = 0;
-    const char* tr = name_tr(u8);
+    return name_tr(u8);
+}
+int lang_label_full(int label) {
+    static int8_t has[64]; static const TxLabel* db;
+    if (g_on <= 0 || label < 0 || label >= 64 || label >= g_tx_nlabels) return 0;
+    if (db != g_tx_labels) { memset(has, -1, sizeof has); db = g_tx_labels; }
+    if (has[label] < 0) has[label] = label_tr(g_tx_labels[label].text) != NULL;
+    return has[label];
+}
+int lang_label(const char* en, int x0, int x1, int top, int base, uint8_t* cell) {
+    if (!lang_on() || base <= top) return 0;
+    const char* tr = label_tr(en);
     if (!tr) return 0;
     uint32_t cps[64]; int n = 0;
     for (const char* p = tr; *p && n < 64; ) cps[n++] = (uint32_t)utf8(&p);

@@ -32,6 +32,9 @@ int lang_cell_take(int* font, int* index, const uint8_t** px);
 /* A label the game draws as a picture (text_hd.h), in the language file's words: drawn into its
  * atlas cell (TXG_LCW wide), in the box x0..x1, top..base (DS pixels). 0: none (the English is drawn). */
 int lang_label(const char* en, int x0, int x1, int top, int base, uint8_t* cell);
+/* A language file translates this label (text_hd.h): all of its box but the background is the label's, the
+ * English word's outlines and shadows too (a shorter translation leaves none of them behind). */
+int lang_label_full(int label);
 /* The atlas was made again: every cell is drawn again when next used. */
 void lang_forget_cells(void);
 #define LANG_EMPTY_CELL 63

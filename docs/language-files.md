@@ -61,22 +61,26 @@ English<TAB>translation[<TAB>flags]
   of is looked up by its end (6 letters or more, one translation only).
 - Words the game draws as pictures (HD text's labels, `fonts/labels.bin`:
   "Back", "Rarity", "Buy price:", "Menu"...): the label's English text is
-  looked up as a name and drawn in the label's place.
+  looked up as a name and drawn in the label's place, over all of the label's
+  box (the English word's outlines go too).
 - Drawn by the GPU renderer with HD text (Enhanced). Classic shows English.
 
 ## Known gaps
 
-- Words drawn as pictures that HD text has no label for stay English (the
-  monster list's "Exp.", "Gold Carried", Quester's Rest's sign), and so do
-  "HP", "MP" and "Lv." (no entries for them).
+- Words drawn as pictures that HD text has no label for stay English: about
+  95 of them (character creation, the stats page, vocation names, the guest
+  list, the monster card, Krak Pot's buttons, Confirm and Cancel). So do "HP",
+  "MP" and "Lv." (no entries for them).
+- A translated label's English descenders below its box can show ("y" and
+  "p" of "Buy price:").
 - A covered row with fewer than 6 letters showing stays English ("c." of
   "Misc.").
 - Box sizes and typing speed are the English game's: a line wider than its
   window is drawn narrower (down to 60%).
 - Names the players type (the Hero, other players) stay as typed.
-- The Japanese file is built from the player's own US and Japanese ROMs (map
-  names and profile words paired by their ids, picture labels read off the
-  Japanese game's pictures); lines the Japanese game doesn't have, or that it
-  lays out too differently to pair (the US-only quest 167, some cutscene
-  lines, the profile's country list, words the Japanese game keeps in 3D
-  textures), are translated by an AI and flagged `ai`.
+- The Japanese file is built from the player's own US and Japanese ROMs (text
+  tables, map names and profile words paired by their ids, picture labels
+  read off the Japanese game's pictures); lines the Japanese game doesn't
+  have, or keeps in its code instead of a table (the US-only quest 167, the
+  profile's country list, some menus, "Menu" by the X button), are translated
+  by an AI and flagged `ai`.
