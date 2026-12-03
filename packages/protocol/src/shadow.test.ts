@@ -33,6 +33,12 @@ test("the page's start message", () => {
   expect(
     ShadowStart.safeParse({ t: "start", engine: "x", rtc: 1.5, utcOffset: 0, dqvcWeek: 0 }).success,
   ).toBe(false);
+  // the game's language: English unless the page says (an older page says nothing), and only the five
+  const base = { t: "start", engine: "x", rtc: 1_760_000_000, utcOffset: 0, dqvcWeek: 0 };
+  expect(ShadowStart.parse(base).language).toBe(1);
+  expect(ShadowStart.parse({ ...base, language: 4 }).language).toBe(4);
+  expect(ShadowStart.safeParse({ ...base, language: 0 }).success).toBe(false);
+  expect(ShadowStart.safeParse({ ...base, language: 6 }).success).toBe(false);
   expect(ShadowStart.safeParse({ t: "start", rtc: 1_760_000_000, utcOffset: 0, dqvcWeek: 0 }).success).toBe(
     false,
   );

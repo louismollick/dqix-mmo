@@ -81,6 +81,7 @@ const start = {
   rtc: Math.round(Date.now() / 1000),
   utcOffset: 0,
   dqvcWeek: dqvcWeek(),
+  language: 1,
 } as const;
 
 test("an honest session: the journal goes to the engine, its saves are stored in order", async () => {
@@ -137,6 +138,14 @@ test("a difference before any fingerprint agreed is a game the shadow can't foll
     t: "error",
     message: "the server's copy doesn't run this version of the game",
   });
+});
+
+test("the game runs in the page's language", async () => {
+  const env = join(work, `${crypto.randomUUID()}.env`);
+  const { s, finished } = session([], `env > ${env}; echo 'end 0'`);
+  await s.start({ ...start, language: 2 });
+  await finished;
+  expect(readFileSync(env, "utf8")).toContain("DQIX_LANGUAGE=2");
 });
 
 test("a game on another engine isn't checked", async () => {

@@ -15,6 +15,7 @@ import { DS_BIT, trackKeys } from "../game/input";
 import { ram } from "../game/ram";
 import { DRAW_EVERY, inScene, OFFER_AFTER, sceneSkip } from "../game/scene";
 import { titleSkip } from "../game/title";
+import type { LanguageChoice, LanguageSetup } from "../language";
 import { openHero, type Saver, type Token, uploadPortrait } from "../net/heroes";
 import { MapRoomClient } from "../net/map-room";
 import { type BootClock, ShadowSaver, soloSaver } from "../net/shadow";
@@ -117,6 +118,8 @@ export function GameView(props: {
   env: Record<string, string>;
   /** The clock and DQVC week the game boots with (net/shadow.ts): a Hero picked on the title screen plays on it. */
   clock: BootClock;
+  /** The language the game boots with (language.ts): its environment and files are this page's engine's. */
+  language: LanguageSetup;
   /** The Hero to play from the start: their save, and where their saves go. Null: the title screen first. */
   hero: { save: Uint8Array | null; saver: Saver } | null;
   /** Over the title screen while no Hero plays; `play` starts one (rejects with why it couldn't). */
@@ -259,7 +262,8 @@ export function GameView(props: {
       fonts: props.build.fonts,
       // a new game starts from the card as the game sets it up, as the server's copy's does (save.ts emptyCard)
       save: props.hero?.save ?? emptyCard(),
-      env: { ...displayEnv(display), ...props.env },
+      env: { ...displayEnv(display), ...props.language.env, ...props.env },
+      files: props.language.files,
       onSave: (save) => {
         const s = live.current;
         if (!s) return;
@@ -449,6 +453,7 @@ export function GameView(props: {
                 switchTo.current = next;
               },
             }}
+            language={props.language.choice}
           />
         )}
       </div>
@@ -471,6 +476,8 @@ function Playing(props: {
   read: { current: number };
   plate: { current: ((p: Picked) => void) | null };
   display: { mode: DisplayMode; set: (mode: DisplayMode) => void };
+  /** The language the game started with (the Controls panel changes the next start's). */
+  language: LanguageChoice;
 }) {
   const { saver, room, social } = props.session;
   const [picked, pick] = useState<Picked | null>(null);
@@ -560,7 +567,7 @@ function Playing(props: {
         leaving={leaving}
       />
       <TouchControls />
-      <Controls display={props.display} />
+      <Controls display={props.display} language={props.language} />
     </>
   );
 }

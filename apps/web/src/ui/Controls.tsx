@@ -1,8 +1,17 @@
-import { useEffect, useState, useSyncExternalStore } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { createPortal } from "react-dom";
 import type { DisplayMode } from "../display";
 import { BINDINGS, type DsButton } from "../game/input";
 import { touchMode } from "../game/touch";
+import {
+  type LanguageChoice,
+  languageFiles,
+  languageName,
+  loadLanguage,
+  NATIVE_LANGUAGES,
+  saveLanguage,
+  storeLanguageFile,
+} from "../language";
 import { canSendFeedback } from "../report";
 import { Feedback } from "./Feedback";
 import { Cursor, NameTab } from "./kit";
@@ -64,14 +73,22 @@ const TOGGLE = "dqix-controls";
 /**
  * The Controls panel over the game: what every key and controller button
  * does (not on a touch screen: its buttons say), the display setting
- * (Classic: the DS's own picture; Enhanced: sharp 3D, widescreen) and Send
- * feedback, so nothing of ours sits over the game for them.
+ * (Classic: the DS's own picture; Enhanced: sharp 3D, widescreen), the
+ * language (for the next start) and Send feedback, so nothing of ours sits
+ * over the game for them.
  * ? (or the chat box's ? button) opens and closes it; Esc and a click
  * outside close it. Over the whole screen, outside the game's page: on a
  * phone held upright (ui/turn.ts) it is upright, to type feedback that way.
  * @param display the setting as the game runs now, and how to change it (none on a Visit: it keeps the one it started with)
+ * @param language the language the game started with (none on a Visit)
  */
-export function Controls({ display }: { display?: { mode: DisplayMode; set: (mode: DisplayMode) => void } }) {
+export function Controls({
+  display,
+  language,
+}: {
+  display?: { mode: DisplayMode; set: (mode: DisplayMode) => void };
+  language?: LanguageChoice;
+}) {
   const [open, setOpen] = useState(false);
   const touch = useSyncExternalStore(touchMode.subscribe, touchMode.get);
   useEffect(() => {
@@ -129,27 +146,30 @@ export function Controls({ display }: { display?: { mode: DisplayMode; set: (mod
               </tbody>
             </>
           )}
-          {display && (
-            <tfoot>
-              <tr className={touch ? "" : "border-t-2 border-white/20"}>
-                <td className={`pr-3 font-bold ${touch ? "" : "pt-2"}`}>Display</td>
-                <td colSpan={2} className={`px-2 ${touch ? "" : "pt-2"}`}>
-                  <div className="flex flex-wrap items-center gap-x-4">
-                    {(["enhanced", "classic"] as const).map((m) => (
-                      <button
-                        key={m}
-                        type="button"
-                        className={`flex items-center gap-1 ${display.mode === m ? "on" : "text-grey hover:text-white"}`}
-                        aria-pressed={display.mode === m}
-                        onClick={() => display.set(m)}
-                      >
-                        <Cursor shown={display.mode === m} />
-                        {m === "enhanced" ? "Enhanced" : "Classic"}
-                      </button>
-                    ))}
-                  </div>
-                </td>
-              </tr>
+          {(display || language) && (
+            <tfoot className={touch ? "" : "border-t-2 border-white/20"}>
+              {display && (
+                <tr>
+                  <td className={`pr-3 font-bold ${touch ? "" : "pt-2"}`}>Display</td>
+                  <td colSpan={2} className={`px-2 ${touch ? "" : "pt-2"}`}>
+                    <div className="flex flex-wrap items-center gap-x-4">
+                      {(["enhanced", "classic"] as const).map((m) => (
+                        <button
+                          key={m}
+                          type="button"
+                          className={`flex items-center gap-1 ${display.mode === m ? "on" : "text-grey hover:text-white"}`}
+                          aria-pressed={display.mode === m}
+                          onClick={() => display.set(m)}
+                        >
+                          <Cursor shown={display.mode === m} />
+                          {m === "enhanced" ? "Enhanced" : "Classic"}
+                        </button>
+                      ))}
+                    </div>
+                  </td>
+                </tr>
+              )}
+              {language && <LanguageRow started={language} />}
             </tfoot>
           )}
         </table>
@@ -161,5 +181,79 @@ export function Controls({ display }: { display?: { mode: DisplayMode; set: (mod
       </div>
     </div>,
     document.body,
+  );
+}
+
+/**
+ * The Language row: the ROM's own languages, the language files loaded in
+ * this browser, and a button to load one. The choice is stored at once and
+ * applies the next time the game starts (`started`: the one it runs in now).
+ */
+function LanguageRow({ started }: { started: LanguageChoice }) {
+  const [chosen, setChosen] = useState(loadLanguage);
+  const [files, setFiles] = useState<LanguageChoice[]>([]);
+  const [error, setError] = useState<string | null>(null);
+  const picker = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    void languageFiles().then(setFiles);
+  }, []);
+  const choose = (c: LanguageChoice) => {
+    saveLanguage(c);
+    setChosen(c);
+    setError(null);
+  };
+  const load = async (file: File) => {
+    try {
+      const c = await storeLanguageFile(file);
+      setFiles(await languageFiles());
+      choose(c);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+    }
+  };
+  const choices: LanguageChoice[] = [...NATIVE_LANGUAGES.map((l) => l.code), ...files];
+  return (
+    <tr>
+      <td className="pt-1 pr-3 align-top font-bold">Language</td>
+      <td colSpan={2} className="px-2 pt-1">
+        <div className="flex flex-wrap items-center gap-x-4">
+          {choices.map((c) => (
+            <button
+              key={c}
+              type="button"
+              className={`flex items-center gap-1 ${chosen === c ? "on" : "text-grey hover:text-white"}`}
+              aria-pressed={chosen === c}
+              onClick={() => choose(c)}
+            >
+              <Cursor shown={chosen === c} />
+              {languageName(c)}
+            </button>
+          ))}
+          <button
+            type="button"
+            className="text-grey hover:text-white"
+            onClick={() => picker.current?.click()}
+          >
+            Load a language file
+          </button>
+          <input
+            ref={picker}
+            type="file"
+            accept=".txt,text/plain"
+            hidden
+            onChange={(e) => {
+              const file = e.target.files?.[0];
+              e.target.value = ""; // (the same file again is a change too)
+              if (file) void load(file);
+            }}
+          />
+        </div>
+        {error ? (
+          <p className="text-ko">{error}</p>
+        ) : (
+          chosen !== started && <p className="text-grey">Applies the next time the game starts.</p>
+        )}
+      </td>
+    </tr>
   );
 }

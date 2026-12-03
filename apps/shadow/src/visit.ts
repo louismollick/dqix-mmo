@@ -78,7 +78,10 @@ export class VisitShadow {
         ...visitHostEnv(this.starts[0] ?? new Uint8Array(), this.n, this.s.meet),
         DQIX_HASHLOG: "1", // "hash k F H" lines: every console's fingerprints
         DQIX_BOTLOG: "1", // "bot cK fF: home and saved": its save is written
+        // each console in its player's language, as on every PC: console 0 is the process's own, the others session.c's
+        DQIX_LANGUAGE: String(this.s.players[0]?.language ?? 1),
       };
+      for (const [k, p] of this.s.players.entries()) if (k) env[`DQIX_LANGUAGE_${k}`] = String(p.language);
       for (const [k, start] of this.starts.entries()) {
         const card = k ? `start${k}.sav` : "game.sav";
         writeFileSync(join(this.dir, card), visitBoot(start, k, this.n));

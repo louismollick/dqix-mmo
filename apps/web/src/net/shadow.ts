@@ -13,6 +13,7 @@
 import { dqvcEnv, dqvcWeek } from "@dqix-mmo/protocol/dqvc";
 import { storable } from "@dqix-mmo/protocol/save";
 import { SHADOW_WIDE_CULL, type ShadowMessage, type ShadowStart } from "@dqix-mmo/protocol/shadow";
+import type { GameLanguage } from "@dqix-mmo/protocol/visit";
 import type { DqixModule } from "../engine/engine";
 import { report } from "../report";
 import type { HeroSaver, Saver } from "./heroes";
@@ -20,22 +21,25 @@ import type { HeroSaver, Saver } from "./heroes";
 /**
  * What a game the shadow may follow starts with and the journal can't
  * carry: its clock (local time as if it were UTC, as the engine would set
- * it: io7.c rtc_base) and DQVC's week, fixed when the game boots, which
- * may be on the title screen before its Hero is picked (TITLE_WAIT_S).
+ * it: io7.c rtc_base), DQVC's week and its language, fixed when the game
+ * boots, which may be on the title screen before its Hero is picked
+ * (TITLE_WAIT_S).
  */
 export interface BootClock {
   rtc: number;
   utcOffset: number;
   dqvcWeek: number;
+  /** The game's own language (language.ts LanguageSetup: the engine runs with its DQIX_LANGUAGE). */
+  language: GameLanguage;
   /** When it booted (Unix ms). */
   at: number;
 }
 
-/** The clock for a game booting now; `week`: DQVC's as the server gave it (else by this page's clock). */
-export function bootClock(week = dqvcWeek()): BootClock {
+/** The clock for a game booting now in `language`; `week`: DQVC's as the server gave it (else by this page's clock). */
+export function bootClock(language: GameLanguage, week = dqvcWeek()): BootClock {
   const at = Date.now();
   const utcOffset = -new Date(at).getTimezoneOffset() * 60;
-  return { rtc: Math.floor(at / 1000) + utcOffset, utcOffset, dqvcWeek: week, at };
+  return { rtc: Math.floor(at / 1000) + utcOffset, utcOffset, dqvcWeek: week, language, at };
 }
 
 /**
@@ -48,6 +52,7 @@ export const shadowEnv = (c: BootClock): Record<string, string> => ({
   DQIX_RTC: String(c.rtc),
   DQIX_UTC_OFFSET: String(c.utcOffset),
   DQIX_WIDE_CULL: String(SHADOW_WIDE_CULL),
+  DQIX_LANGUAGE: String(c.language), // (the game's language, as the server's copy runs it)
   ...dqvcEnv(c.dqvcWeek),
 });
 
@@ -93,9 +98,9 @@ export class ShadowSaver implements Saver {
     clock: BootClock,
   ) {
     this.latest = stored;
-    const { rtc, utcOffset, dqvcWeek } = clock;
+    const { rtc, utcOffset, dqvcWeek, language } = clock;
     const engine = import.meta.env.VITE_ENGINE_VERSION;
-    const start: ShadowStart = { t: "start", engine, rtc, utcOffset, dqvcWeek };
+    const start: ShadowStart = { t: "start", engine, rtc, utcOffset, dqvcWeek, language };
     this.ws = new WebSocket(`${url.replace(/\/$/, "")}/session?ticket=${encodeURIComponent(ticket)}`);
     this.ws.binaryType = "arraybuffer";
     this.ws.onopen = () => {

@@ -9,6 +9,8 @@
 #include "nds.h"
 #include "journal.h"
 #include "text_hd.h"
+#include "langpack.h"
+#include "pics.h"
 #include <stdio.h>
 #ifdef DQIX_PIXDBG
 /* DQIX_LAYERDUMP: per engine, layer (BG0-3, OBJ), pixel: g_vram offset of its 4-bit tile
@@ -47,6 +49,8 @@ static inline uint32_t R32(Engine* e, uint32_t off) { uint32_t v; memcpy(&v, &g_
 
 static inline uint8_t vr8(uint32_t a) { uint8_t* p = vram_ptr(a); return p ? *p : 0; }
 static inline uint16_t vr16(uint32_t a) { uint8_t* p = vram_ptr(a & ~1u); uint16_t v = 0; if (p) memcpy(&v, p, 2); return v; }
+/* a 4-bit sprite's byte as drawn: a language file's picture where the game has the English one (pics.h) */
+static inline uint8_t vr8_obj4(uint32_t a) { const uint8_t* p = pic_ptr(vram_ptr(a)); return p ? *p : 0; }
 static inline uint16_t pal16(uint32_t off) { uint16_t v; memcpy(&v, &g_palette[off & 0x7FE], 2); return v; }
 
 /* ---------------------------------------------------------------- extended palettes */
@@ -111,6 +115,12 @@ static inline int tx_same_px(const TxTag* a, const TxTag* b) {
     return a && b && a->inst == b->inst && a->gen == b->gen && a->col == b->col && (a->row & 0x3F) == (b->row & 0x3F);
 }
 
+/* A translated label's other pixels in its box (langpack.h lang_label_full): not its row's background */
+static inline int tx_label_extra(int lab, int idx, int row) {
+    const TxLabel* Lb = &g_tx_labels[lab];
+    return idx != Lb->rowbg[row < 24 ? row : 23] && lang_label_full(lab);
+}
+
 static void render_text_bg(Engine* e, int eng, int bg, int y, BgLine* out) {
     uint32_t disp = R32(e, 0);
     uint16_t cnt = R16(e, 0x08 + bg * 2);
@@ -133,21 +143,24 @@ static void render_text_bg(Engine* e, int eng, int bg, int y, BgLine* out) {
         uint32_t xx = (x + hofs) & (w - 1);
         uint32_t tx = xx >> 3;
         uint32_t sb = (tx >> 5) + (ty >> 5) * (w >> 8);
-        uint16_t ent = vr16(mapbase + sb * 0x800 + (((ty & 31) * 32 + (tx & 31)) * 2));
+        uint32_t eaddr = mapbase + sb * 0x800 + (((ty & 31) * 32 + (tx & 31)) * 2);
+        uint16_t ent = vr16(eaddr);
+        const PicCell* pc = c256 ? NULL : pic_cell(vram_ptr(eaddr), ent, charbase);   /* a language file's picture here */
         uint32_t py = yy & 7;
         if (ent & 0x800) py = 7 - py;
         uint32_t tile = ent & 0x3FF;
-        int flip = (ent & 0x400) != 0;
         /* one tile row: 8 (or 4) bytes, contiguous within a 16 KB VRAM page */
-        const uint8_t* row = c256 ? vram_ptr(charbase + tile * 64 + py * 8) : vram_ptr(charbase + tile * 32 + py * 4);
-        uint32_t palbase = c256 ? 0 : (ent >> 12) * 16;
-        TxTag* rowtags = (g_tx_active && !c256 && row) ? tx_vram_tags(row) : NULL;   /* HD text (4-bit tiles) */
+        const uint8_t* vrow = c256 ? vram_ptr(charbase + tile * 64 + py * 8) : vram_ptr(charbase + tile * 32 + py * 4);
+        const uint8_t* row = pc ? pc->px + (yy & 7) * 4 : vrow;   /* (what is drawn) */
+        uint32_t palbase = c256 ? 0 : pc ? pc->bank * 16u : (ent >> 12) * 16;
+        int flip = !pc && (ent & 0x400) != 0;
+        TxTag* rowtags = (g_tx_active && !c256 && row == vrow && row) ? tx_vram_tags(row) : NULL;   /* HD text (4-bit tiles) */
         /* HD text: a label the game has as a picture ("Back", "Lv"): its letters get tags made here */
         static TxTag synth[4][256];
         int lab = -1, ldx = 0, ldy = 0; TxInst* lin = NULL;
-        if (g_tx_active && g_tx_nlabels && !c256 && row && !flip && !(ent & 0x800)) {
+        if (g_tx_active && g_tx_nlabels && !c256 && row && row == vrow && !flip && !(ent & 0x800)) {
             const uint8_t* tp = vram_ptr(charbase + tile * 32);
-            if (tp) lin = tx_label_at(tp, eng, x - (int)(xx & 7), y - (int)(yy & 7), &ldx, &ldy);
+            if (tp && !pic_swapped(tp)) lin = tx_label_at(tp, eng, x - (int)(xx & 7), y - (int)(yy & 7), &ldx, &ldy);
             if (lin) lab = lin->index;
         }
         for (uint32_t px0 = xx & 7; px0 < 8 && x < 256; px0++, x++) {
@@ -162,11 +175,12 @@ static void render_text_bg(Engine* e, int eng, int bg, int y, BgLine* out) {
                 if (x == px_x && y == px_y && !c256) { const uint8_t* tp = vram_ptr(charbase + tile * 32); fprintf(stderr, "  tile %03x:", tile); for (int k = 0; k < 32 && tp; k++) fprintf(stderr, "%02x", tp[k]); fprintf(stderr, "\n"); } }
 #endif
             out->tag[x] = NULL;
-            if (lin && idx && (g_tx_labels[lab].inkmask >> idx & 1) && (unsigned)(ldx + (int)px) < g_tx_labels[lab].w && (unsigned)(ldy + (int)py) < g_tx_labels[lab].h) {
+            if (lin && idx && (unsigned)(ldx + (int)px) < g_tx_labels[lab].w && (unsigned)(ldy + (int)py) < g_tx_labels[lab].h
+                && ((g_tx_labels[lab].inkmask >> idx & 1) || tx_label_extra(lab, (int)idx, ldy + (int)py))) {
                 TxTag* t = &synth[bg][x];
                 const TxLabel* Lb = &g_tx_labels[lab];
                 t->inst = tx_inst_index(lin) + 1; t->gen = lin->gen; t->col = (uint8_t)(ldx + px);
-                t->row = (uint8_t)((ldy + py) | tx_label_rowbits(Lb, idx));   /* 0x80: an outline pixel (not the letters' colour) */
+                t->row = (uint8_t)((ldy + py) | ((Lb->inkmask >> idx & 1) ? tx_label_rowbits(Lb, idx) : 0x40));   /* 0x80: an outline pixel (not the letters' colour) */
                 t->under = Lb->rowbg[(ldy + py) < 24 ? ldy + py : 23];   /* what is behind the letters on that row */
                 out->tag[x] = t; out->tagged = 1;
                 out->ucol[x] = t->under ? pal16(e->pal + (palbase + t->under) * 2) | PX_OPAQUE : 0;
@@ -332,7 +346,7 @@ static void render_objs(Engine* e, int eng, int y, ObjLine* out) {
                 uint32_t addr = base + (ty / 8) * rowstride + (tx / 8) * (c256 ? 64 : 32);
                 uint8_t idx;
                 if (c256) idx = vr8(addr + (ty & 7) * 8 + (tx & 7));
-                else { uint8_t b = vr8(addr + (ty & 7) * 4 + (tx & 7) / 2); idx = (tx & 1) ? b >> 4 : b & 15; }
+                else { uint8_t b = vr8_obj4(addr + (ty & 7) * 4 + (tx & 7) / 2); idx = (tx & 1) ? b >> 4 : b & 15; }
                 opaque = idx != 0;
                 if (c256) col = ext ? ext16(ext, (a2 >> 12) * 256 + idx) : pal16(e->pal + 0x200 + idx * 2);
                 else col = pal16(e->pal + 0x200 + ((a2 >> 12) * 16 + idx) * 2);
@@ -354,14 +368,15 @@ static void render_objs(Engine* e, int eng, int y, ObjLine* out) {
                     if (tsy >= 192) tsy -= 256;
                     if (tp != last_tp || last_frame != g_frame || tsx != last_sx || tsy != last_sy) {
                         last_tp = tp; last_frame = g_frame; last_sx = tsx; last_sy = tsy;
-                        last_in = tp ? tx_label_at(tp, eng, tsx, tsy, &last_dx, &last_dy) : NULL;
+                        last_in = tp && !pic_swapped(tp) ? tx_label_at(tp, eng, tsx, tsy, &last_dx, &last_dy) : NULL;
                     }
                     const TxLabel* Lb = last_in ? &g_tx_labels[last_in->index] : NULL;
-                    if (Lb && (Lb->inkmask >> idx & 1) && (unsigned)(last_dx + (tx & 7)) < Lb->w && (unsigned)(last_dy + (ty & 7)) < Lb->h) {
+                    if (Lb && (unsigned)(last_dx + (tx & 7)) < Lb->w && (unsigned)(last_dy + (ty & 7)) < Lb->h
+                        && ((Lb->inkmask >> idx & 1) || tx_label_extra(last_in->index, (int)idx, last_dy + (int)(ty & 7)))) {
                         TxInst* lin = last_in;
                         TxTag* t = &fresh;
                         t->inst = tx_inst_index(lin) + 1; t->gen = lin->gen;
-                        t->col = (uint8_t)(last_dx + (tx & 7)); t->row = (uint8_t)((last_dy + (ty & 7)) | tx_label_rowbits(Lb, idx));
+                        t->col = (uint8_t)(last_dx + (tx & 7)); t->row = (uint8_t)((last_dy + (ty & 7)) | ((Lb->inkmask >> idx & 1) ? tx_label_rowbits(Lb, idx) : 0x40));
                         t->under = Lb->rowbg[(last_dy + (ty & 7)) < 24 ? last_dy + (ty & 7) : 23]; tag = t;
                         ucol = t->under ? pal16(e->pal + 0x200 + ((a2 >> 12) * 16 + t->under) * 2) | PX_OPAQUE : 0;
                     }
@@ -594,7 +609,7 @@ static void render_engine_line(int eng, int y) {
     Engine* e = &g_eng[eng];
     uint32_t* dst = &g_engine_out[eng][y * 256];
     uint32_t disp = R32(e, 0);
-    if (eng == 0 && y == 0) g_comp_has3d = 0;                       /* set again below if the 3D layer shows */
+    if (eng == 0 && y == 0) { g_comp_has3d = 0; pics_frame(); }    /* (has3d: set again below if the 3D layer shows) */
     if (y == 0) g_tx_n[eng] = 0;                                    /* HD text: the letters seen this frame */
     if (eng == 0 && g_comp_gl) memset(&g_comp_info[y * 256 * 4], 0, 256 * 4);
     uint16_t pow; memcpy(&pow, &g_io[0x304], 2);
@@ -628,9 +643,16 @@ static void render_engine_line(int eng, int y) {
         /* The GPU renderer's composition (g_comp_gl) leaves the 3D out of line6 (the GPU adds it):
          * a capture takes the line composed again on the CPU, with the 3D drawn in software
          * (gpu3d_capture_needs_3d), as every other copy of this console captures it. */
+        /* A language file's pictures (pics.h) are this page's only: the capture is made without them,
+         * as every other copy of this console makes it (it goes into the game's VRAM). */
         static uint32_t cap6[256];
-        if (composed && g_comp_gl && dmode == 1) { compose_line(e, eng, y, disp, cap6, NULL, mb); capture_line(y, cap6); }
-        else capture_line(y, line6);
+        const uint8_t** blk = g_pic_blk; const PicCell* const** map = g_pic_map;
+        if (composed && ((g_comp_gl && dmode == 1) || blk)) {
+            g_pic_blk = NULL; g_pic_map = NULL;
+            compose_line(e, eng, y, disp, cap6, NULL, mb);
+            g_pic_blk = blk; g_pic_map = map;
+            capture_line(y, cap6);
+        } else capture_line(y, line6);
     }
 }
 
@@ -746,6 +768,7 @@ static void compose_line(Engine* e, int eng, int y, uint32_t disp, uint32_t* lin
     int obj_tagged = tx && obj_on && objl.tagged;
     /* the per-pixel work only on lines with letters, and the ones next to them
      * (from the last frame: a letter's HD shape can reach a row beyond its pixels) */
+    int lspan = 0, la = 0, lb = -1;                                 /* a language file's lines on this row, from la to lb (langpack.h) */
     int txa = 0, txb = 255;                                         /* ...and there, near its letters (a letter is at most 16 wide; labels: tagged across) */
     if (tx) {
         if (bg_tagged || obj_tagged) {
@@ -756,10 +779,16 @@ static void compose_line(Engine* e, int eng, int y, uint32_t disp, uint32_t* lin
             if (obj_tagged) for (int x = 0; x < 256; x++) if (objl.tag[x]) { if (x < lo) lo = x; if (x > hi) hi = x; }
             txa = lo - 18 < 0 ? 0 : lo - 18; txb = hi + 18 > 255 ? 255 : hi + 18;
         } else if (!g_tx_line_near[eng][y]) tx = 0;
+        if ((lspan = lang_row_span(eng, y, &la, &lb))) {           /* (they reach as far as they do) */
+            if (!tx) { tx = 1; txa = la; txb = lb; }
+            else { if (la < txa) txa = la; if (lb > txb) txb = lb; }
+        }
         if (!tx || txa > 0 || txb < 255) memset(&g_tx_vis[eng][y * 256], 0, 256);
     }
     static uint16_t ink_at[256], ink2_at[256];                                    /* list index + 1 of a letter whose own pixel this is */
-    if (tx) { memset(ink_at, 0, sizeof ink_at); memset(ink2_at, 0, sizeof ink2_at); }
+    /* a language file's line over a box blended with the 3D: the text-free pixel blends as the box does (info flag 255) */
+    static uint8_t nt_blend[256][3]; static uint32_t nt_c2[256];
+    if (tx) { memset(ink_at, 0, sizeof ink_at); memset(ink2_at, 0, sizeof ink2_at); memset(nt_blend, 0, sizeof nt_blend); }
     for (int x = 0; x < 256; x++) {
         uint32_t v1 = backdrop, v2 = 0, v3 = 0;
         uint8_t wm = winmask[x];
@@ -825,11 +854,22 @@ static void compose_line(Engine* e, int eng, int y, uint32_t disp, uint32_t* lin
                 for (int L = 0; L < 4; L++) if (bgl[L].tag[x]) { const TxTag* t = bgl[L].tag[x]; TxInst* in = tx_inst_of(t);
                     fprintf(stderr, "   L%d tag inst %u col %d row %d under %d -> %p font %d idx %d canvas %08x xy %d,%d o %d,%d ink %06x serial %u shadow %d\n", L, t->inst, t->col, t->row, t->under, (void*)in, in ? in->font : -1, in ? in->index : -1, in ? in->canvas : 0, in ? in->x : 0, in ? in->y : 0, in ? in->ox[eng] : 0, in ? in->oy[eng] : 0, in ? in->ink[eng] : 0, in ? in->serial : 0, in ? tx_is_shadow(in, eng) : -1); } } }
 #endif
+            /* A language file's line (langpack.h): the game adds its letters' shadow with code HD text
+             * doesn't follow, so where the box shows the 3D through it, the text-free pixel is made
+             * without the letters' layer at all (with it if that leaves no 3D: the box's fill is on it; or
+             * if it leaves only the 3D and the letters' layer isn't blended with it: the monster card's
+             * parchment, opaque on the letters' own layer, would show the backdrop) */
+            int jb = lspan && x >= la && x <= lb ? lang_box_layer(eng, x, y) : -1;
+            if (jb >= 0) any = 1;
+            int jb_blends = jb >= 0 && (wm & 0x20) && ((bldcnt >> 6) & 3) == 1 && (bldcnt >> (jb < 4 ? jb : 4) & 1) && (bldcnt >> 8 & 1);
             if (any) {                                              /* the same pixel without the letters */
                 uint32_t n1 = backdrop, n2 = 0, n3 = 0;
+                for (int pass = 0; pass < 2; pass++) {
+                int skip = pass ? -1 : jb; n1 = backdrop; n2 = 0; n3 = 0;
                 for (int k = 0; k < norder; k++) {
                     int L = order[k];
                     uint32_t v;
+                    if (L == skip) continue;
                     if (L >= 4) {
                         if (!(wm & 0x10) || !(objl.col[x] & PX_OPAQUE) || objl.prio[x] != L - 4) continue;
                         uint32_t c = (obj_tagged && objl.tag[x]) ? objl.ucol[x] : objl.col[x];
@@ -851,6 +891,10 @@ static void compose_line(Engine* e, int eng, int y, uint32_t disp, uint32_t* lin
                     }
                     n3 = n2; n2 = n1; n1 = v;
                 }
+                if (!pass && jb >= 0 && (n1 >> 24) != 0xFF && (n2 >> 24) != 0xFF) continue;
+                if (!pass && jb >= 0 && (n1 >> 24) == 0xFF && !jb_blends) continue;
+                break;
+                }
                 int fx0 = (wm & 0x20) != 0;
                 if ((n1 >> 24) == 0xFF)                            /* the 3D on top: the 2D below it, as for dst ("bare": see gl_render.c) */
                     g_tx_notext[eng][idx] = to_rgb6(color_composite(n2, n3, bldcnt, fx0, eva, evb, evy)) | 0x01000000u;
@@ -858,7 +902,13 @@ static void compose_line(Engine* e, int eng, int y, uint32_t disp, uint32_t* lin
                     int blend3d = 0;
                     if ((n2 >> 24) == 0xFF) {                       /* blended with the 3D below: the 2D part (the GPU blends, as for dst) */
                         uint32_t f1 = n1 >> 24, layer = (f1 & 0x80) ? 0x10 : f1;
-                        if (((bldcnt >> 8) & 1) && ((f1 & 0x80) || (fx0 && (bldcnt & layer) && ((bldcnt >> 6) & 3) == 1))) blend3d = 1;
+                        if (((bldcnt >> 8) & 1) && ((f1 & 0x80) || (fx0 && (bldcnt & layer) && ((bldcnt >> 6) & 3) == 1))) {
+                            blend3d = 1;
+                            if (jb >= 0) {
+                                uint32_t a = eva, b = evb; if ((f1 & 0xC0) == 0xC0) { a = f1 & 0x1F; b = 16 - a; }
+                                nt_blend[x][0] = 2; nt_blend[x][1] = (uint8_t)a; nt_blend[x][2] = (uint8_t)b; nt_c2[x] = to_rgb6(n3);
+                            }
+                        }
                         else n2 = n3;
                     }
                     g_tx_notext[eng][idx] = blend3d ? to_rgb6(n1) : to_rgb6(master_bright(color_composite(n1, n2, bldcnt, fx0, eva, evb, evy), mb));
@@ -929,6 +979,10 @@ static void compose_line(Engine* e, int eng, int y, uint32_t disp, uint32_t* lin
         uint32_t* nt = &g_tx_notext[eng][y * 256];
         for (int x = 0; x < 256; x++) {
             if (nt[x] == 0xFF000000u) nt[x] = dst[x];
+            if (nt_blend[x][0] && gl3d && info[x * 4] == 0) {   /* (see nt_blend) */
+                info[x * 4] = nt_blend[x][0]; info[x * 4 + 1] = nt_blend[x][1]; info[x * 4 + 2] = nt_blend[x][2]; info[x * 4 + 3] = 255;
+                c2out[x] = nt_c2[x] | mbbyte;
+            }
             if (ink_at[x]) { TxInst* in = tx_inst_at(ink_at[x] - 1u); if (in->ink[eng] == 0xFF000000u) in->ink[eng] = dst[x] & 0xFFFFFF; }
             if (ink2_at[x]) { TxInst* in = tx_inst_at(ink2_at[x] - 1u); if (in->ink2[eng] == 0xFF000000u) in->ink2[eng] = dst[x] & 0xFFFFFF; }
         }
@@ -1078,6 +1132,7 @@ void gpu_frame_done(void) {
     }
     uint16_t pow; memcpy(&pow, &g_io[0x304], 2);
     int a_top = (pow >> 15) & 1;
+    lang_2d();                                                      /* a language file: its menu lines (langpack.h) */
     tx_frame_done();
 #ifdef DQIX_PIXDBG
     {   /* DQIX_LAYERDUMP=dir,frame,...: g_ldump, g_vram and the screens */

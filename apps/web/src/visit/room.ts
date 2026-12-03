@@ -1,5 +1,6 @@
 import type { Spot } from "@dqix-mmo/protocol/save";
 import {
+  type GameLanguage,
   parseVisitServerMessage,
   type VisitClientMessage,
   type VisitCode,
@@ -69,6 +70,8 @@ export class VisitRoomClient {
       save: Uint8Array;
       /** The Hero and the lease this page opened it with: where its save goes if this PC is gone. */
       hero?: { id: string; lease: string };
+      /** The game's language (language.ts): this player's console runs in it on every PC. */
+      language: GameLanguage;
     },
     private readonly token: () => Promise<string | null>,
   ) {}
@@ -87,9 +90,9 @@ export class VisitRoomClient {
     const ws = new WebSocket(roomUrl(visitRoomPath(this.code), await this.token()));
     this.ws = ws;
     ws.onopen = () => {
-      const { name, host, save, hero } = this.me;
+      const { name, host, save, hero, language } = this.me;
       const engine = import.meta.env.VITE_ENGINE_VERSION;
-      this.send({ t: "join", name, host, save: base64(save), engine, ...(hero && { hero }) });
+      this.send({ t: "join", name, host, save: base64(save), engine, language, ...(hero && { hero }) });
       this.ping();
     };
     ws.onmessage = (e) => this.receive(e.data);

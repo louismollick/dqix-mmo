@@ -546,7 +546,7 @@ async function setDisplay(page: Page, mode: "Classic" | "Enhanced", open: "butto
   else await page.keyboard.press("?");
   await page.locator(".controls").getByRole("button", { name: mode }).click();
   await page.waitForTimeout(500);
-  const on = await page.locator(".controls button.on").innerText();
+  const on = await page.locator(".controls button.on").first().innerText(); // (Display's: the Language row's comes after)
   await page.keyboard.press("Escape");
   if (on !== mode) throw new Error(`the display setting shows ${on}, not ${mode}`);
 }

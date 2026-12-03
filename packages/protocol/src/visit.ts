@@ -66,6 +66,15 @@ export const VISIT_LIMITS = {
   messagesPerSecond: 200,
 } as const;
 
+/**
+ * The game's language, as the DS's settings say it (DQIX_LANGUAGE): 1
+ * English, 2 French, 3 German, 4 Italian, 5 Spanish. The game's memory differs
+ * by language, so every copy of a console (each PC's, the shadow's) runs it in
+ * its player's. A page that sends none plays in English.
+ */
+export const GameLanguage = z.number().int().min(1).max(5);
+export type GameLanguage = z.infer<typeof GameLanguage>;
+
 /** The code friends share to meet in one Visit room. */
 export const VisitCode = z
   .string()
@@ -126,6 +135,8 @@ export const VisitClientMessage = z.discriminatedUnion("t", [
     hero: z.object({ id: z.uuid(), lease: z.uuid() }).optional(),
     /** The engine this page runs (apps/shadow/src/engine-version.ts): the server's copy runs only its own. */
     engine: z.string().max(64).optional(),
+    /** The language this player's console runs in, on every PC. */
+    language: GameLanguage.default(1),
   }),
   /** Every console's bot is done on this PC: the Visit has started (a PC gone after this is played home). */
   z.object({ t: z.literal("ready") }),
@@ -198,7 +209,7 @@ export const VisitServerMessage = z.discriminatedUnion("t", [
     players: z.array(VisitPlayer),
     invited: z.number().int().min(0).max(VISIT_LIMITS.players).nullable(),
   }),
-  /** The Visit starts. Console k runs `players[k].save`; this PC's own console is `you`. */
+  /** The Visit starts. Console k runs `players[k].save` in `players[k].language`; this PC's own console is `you`. */
   z.object({
     t: z.literal("start"),
     you: z
@@ -213,7 +224,7 @@ export const VisitServerMessage = z.discriminatedUnion("t", [
     /** DQVC's week by the server's calendar (dqvc.ts), the same on every console. */
     dqvcWeek: z.number().int(),
     players: z
-      .array(z.object({ name: z.string(), save: z.string() }))
+      .array(z.object({ name: z.string(), save: z.string(), language: GameLanguage.default(1) }))
       .min(1)
       .max(VISIT_LIMITS.players),
     meet: Spot.optional(),

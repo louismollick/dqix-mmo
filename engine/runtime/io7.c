@@ -167,6 +167,17 @@ void firmware_image_set_mac(uint8_t* img, const uint8_t mac[6]) {
     put16(&img[0x2A], crc16_buf(0x0000, &img[0x2C], 0x138));
 }
 
+/* another language (1-5, as DQIX_LANGUAGE) in a copy of the image: both user
+ * settings copies' flags (+0x64, low 3 bits), their CRCs fixed (shadow:N: each
+ * console its player's language, session.c) */
+void firmware_image_set_language(uint8_t* img, int lang) {
+    for (int copy = 0; copy < 2; copy++) {
+        uint8_t* u = &img[FW_USER + 0x100 * copy];
+        u[0x64] = (uint8_t)((u[0x64] & ~7) | (lang & 7));
+        put16(&u[0x72], crc16_buf(0xFFFF, u, 0x70));
+    }
+}
+
 /* The whole flash image (sessions: the other PCs run this console with it). */
 const uint8_t* firmware_image(uint32_t* size) { *size = FW_SIZE; return g_fw; }
 int firmware_load_image(const char* path) {

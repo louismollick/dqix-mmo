@@ -177,7 +177,11 @@ async function shadowedVisit(code: string, [anonA, a]: [string, Hero], [anonB, b
       closed = e.reason;
     };
     await new Promise((r) => (sock.onopen = r));
-    sock.send(JSON.stringify({ t: "join", name, host: hostOf, save: btoa("x"), hero, engine: "e1" }));
+    // (the guest plays in French)
+    const language = hostOf ? 1 : 2;
+    sock.send(
+      JSON.stringify({ t: "join", name, host: hostOf, save: btoa("x"), hero, engine: "e1", language }),
+    );
     const send = (m: object) => sock.send(JSON.stringify(m));
     return { sock, inbox, send, closed: () => closed };
   };
@@ -210,6 +214,7 @@ test("a Visit runs on the server's copy: it starts from the stored saves, gets e
   const start = v.got[0] as ShadowVisitStart;
   expect(start).toMatchObject({ t: "start", delay: 4, rtc: 1760000000, utcOffset: 0, wideSide: 43 });
   expect(start.players.map((p) => p.engine)).toEqual(["e1", "e1"]);
+  expect(start.players.map((p) => p.language)).toEqual([1, 2]);
   const levels = start.players.map((p) => Uint8Array.from(atob(p.save), (c) => c.charCodeAt(0))[136 + 2]);
   expect(levels).toEqual([5, 6]);
   const tickets = await Promise.all(start.players.map((p) => verifyTicket(SECRET, p.ticket)));

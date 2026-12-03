@@ -50,6 +50,7 @@ import { type DisplayMode, displayEnv } from "../display";
 import type { GameBuild } from "../game/build";
 import type { HudSource } from "../game/hud";
 import { trackKeys } from "../game/input";
+import type { LanguageSetup } from "../language";
 import type { Screens } from "../ui/screens";
 import { AIR_BYTES, Air, airLayout } from "./air";
 import {
@@ -105,6 +106,8 @@ export interface VisitOptions {
   bot: boolean;
   /** Extra environment for this player's console only (dev: DQIX_INPUT scripted presses). */
   env: Record<string, string>;
+  /** This player's language (language.ts): a language file's environment and files go to their console only. */
+  language: LanguageSetup;
   onSave: (save: Uint8Array<ArrayBuffer>) => void;
   /** Every console's bot, whenever one changes. */
   onBots: (bots: readonly BotStatus[]) => void;
@@ -276,6 +279,7 @@ export class VisitRunner {
           rom,
           extract: build.extract,
           fonts: own ? build.fonts : new Map(), // (hidden consoles draw no text)
+          files: own ? this.o.language.files : new Map(),
           save,
           env: {
             DQIX_SESSION: `web:${k}:${n}:${start.you}`,
@@ -287,11 +291,13 @@ export class VisitRunner {
               ...visitHostEnv(fromBase64(start.players[0]?.save ?? ""), n, start.meet),
             }),
             ...(own
-              ? { ...displayEnv(canvas ? this.o.display : "classic"), ...this.o.env }
+              ? { ...displayEnv(canvas ? this.o.display : "classic"), ...this.o.language.env, ...this.o.env }
               : { DQIX_GL: "0", DQIX_NO3D: "1", ...test }),
-            // last, so nothing above can change them: the room's side and DQVC week, the same on every PC
+            // last, so nothing above can change them: the room's side and DQVC week, the same on every PC,
+            // and this console's language as its player's page joined with it (the game's memory differs by language)
             DQIX_WIDE_CULL: String(start.wideSide),
             DQIX_DQVC_WEEK: String(start.dqvcWeek),
+            DQIX_LANGUAGE: String(start.players[k]?.language ?? 1),
           },
           screen: own ? this.screenBuffer : null,
           control: own ? this.control.buffer : null,

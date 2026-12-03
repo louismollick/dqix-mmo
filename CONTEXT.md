@@ -75,3 +75,11 @@ _Avoid_: replay, server instance, validator
 **Channel**:
 One of several copies of a crowded Map's player list; you only see the Ghosts in your Channel.
 _Avoid_: shard, server, instance
+
+**Game language**:
+The language a player's game itself runs in, one of the five the ROM holds (English, French, German, Spanish, Italian). It changes the game's memory, so every copy of that player's console (the Shadow's, the other PCs' on a Visit) runs in it too.
+_Avoid_: locale, region
+
+**Language file**:
+A translation a player loads (docs/language-files.md): the game runs in English and the file's text is drawn over it on that player's screen only. Players share the files; the site never stores them.
+_Avoid_: language pack, mod, patch

@@ -64,7 +64,7 @@ tar -xzf "$DL/pyodide-314.0.8.tgz" -C "$STAGE/pyodide" --strip-components 1 \
 
 echo "== Adding HD text's fonts"
 mkdir -p "$STAGE/fonts"
-cp "$ROOT/engine/fonts/"{main.ttf,small.ttf,labels.bin,LICENSE-merriweather.txt,LICENSE-nunito.txt,README.txt} "$STAGE/fonts/"
+cp "$ROOT/engine/fonts/"{main.ttf,small.ttf,jp.ttf,labels.bin,LICENSE-merriweather.txt,LICENSE-nunito.txt,LICENSE-zenmarugothic.txt,README.txt} "$STAGE/fonts/"
 
 echo "== Compiling the runtime"
 cd "$ROOT/engine"

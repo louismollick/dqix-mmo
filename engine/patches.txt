@@ -19,3 +19,21 @@ ov034 022a2878 e1a00000
 # Dialogue and battle messages alike; A still turns each page. r4 is only read
 # once more (0x02065d04) before 0x02065d58 reuses it.
 main 02065cf0 e3a04010
+
+# German and Italian on the USA ROM. The ROM holds the text of all five
+# Western languages, and two functions pick one from the DS's language setting
+# (DQIX_LANGUAGE, io7.c): func_0200f3a4 and func_0200fb08. The USA build turns
+# German (3) and Italian (4) into English there; the European build has one
+# more instruction in each (why its main code is 16 bytes longer, region.py)
+# and keeps them. These lines make the USA build accept them the same way: only
+# Japanese (0) still becomes English. The European ROM does this already and
+# its code differs at these addresses, so region.py leaves out every line
+# marked usa-only when it rewrites this file for that ROM.
+main 0200f3c4 e3500000  # usa-only: cmp r0, #0
+main 0200f3cc e1a00000  # usa-only: nop
+main 0200f3d0 03a00001  # usa-only: moveq r0, #1
+main 0200f3d4 05ca0005  # usa-only: strbeq r0, [r10, #5]
+main 0200fb20 e3500000  # usa-only: cmp r0, #0
+main 0200fb28 e1a00000  # usa-only: nop
+main 0200fb2c 03a00001  # usa-only: moveq r0, #1
+main 0200fb30 05c40005  # usa-only: strbeq r0, [r4, #5]

@@ -65,23 +65,36 @@ async function started(code: string) {
   host.send({ t: "join", name: "Adenine", host: true, save: save(1) });
   await host.next("lobby");
   const guest = await connect(code);
-  guest.send({ t: "join", name: "Bdenine", host: false, save: save(2) });
+  guest.send({ t: "join", name: "Bdenine", host: false, save: save(2), language: 2 });
   guest.send({ t: "rtt", ms: 40 });
   for (;;) if ((await host.next("lobby")).players.some((p) => p.rtt === 40)) break;
   host.send(START);
   return { host, guest, hs: await host.next("start"), gs: await guest.next("start") };
 }
 
-test("the Host starts a Visit: everyone gets every save in console order, then each other's buttons", async () => {
+test("a Visit in another language doesn't start with pages on different engines (an older page runs English)", async () => {
+  const host = await connect("LANG1");
+  host.send({ t: "join", name: "Adenine", host: true, save: save(1), engine: "new", language: 3 });
+  await host.next("lobby");
+  const guest = await connect("LANG1");
+  guest.send({ t: "join", name: "Bdenine", host: false, save: save(2), engine: "old" }); // (an older page sends no language)
+  guest.send({ t: "rtt", ms: 40 });
+  for (;;) if ((await host.next("lobby")).players.some((p) => p.rtt === 40)) break;
+  host.send(START);
+  expect((await host.next("error")).message).toMatch(/same version/);
+});
+
+test("the Host starts a Visit: everyone gets every save and language in console order, then each other's buttons", async () => {
   const { host, guest, hs, gs } = await started("PLAY1");
   expect(hs).toMatchObject({ you: 0, delay: 4, rtc: 1760000000, utcOffset: 3600, wideSide: 43 });
   expect(gs.you).toBe(1);
   // DQVC's week is the server's, the same for every console
   expect(hs.dqvcWeek).toBe(dqvcWeek());
   expect(gs.dqvcWeek).toBe(hs.dqvcWeek);
+  // (the Host's page sent no language: English)
   expect(gs.players).toEqual([
-    { name: "Adenine", save: save(1) },
-    { name: "Bdenine", save: save(2) },
+    { name: "Adenine", save: save(1), language: 1 },
+    { name: "Bdenine", save: save(2), language: 2 },
   ]);
 
   guest.send({ t: "in", f: 0, v: [0, 0, 1, 0xfffffffe] });

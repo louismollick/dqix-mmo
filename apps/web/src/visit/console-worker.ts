@@ -16,7 +16,7 @@
  * console reports its progress ("bot"), and the own console runs as fast as
  * it can until the page sets CONTROL.paced.
  */
-import { type DqixModule, writeFonts, writeInput } from "../engine/engine";
+import { type DqixModule, writeFiles, writeFonts, writeInput } from "../engine/engine";
 import { BotPhase } from "./bot";
 import { CONTROL, type ConsoleOut, type ConsoleStart, RAM_BYTES, RAM_EVERY } from "./console";
 import { writeHudMirror } from "./hud-mirror";
@@ -147,6 +147,7 @@ worker.onmessage = async ({ data: d }: MessageEvent<ConsoleStart>) => {
         if (d.canvas) m.specialHTMLTargets["#dqix-gl"] = d.canvas; // web_gl.c's canvas (a Worker has no document)
         Object.assign(m.ENV, { DQIX_NO_SETTINGS: "1" }, d.env);
         writeFonts(m, d.fonts);
+        writeFiles(m, d.files);
         for (const [path, data] of d.extract) {
           m.FS.mkdirTree(`/extract/${path.split("/").slice(0, -1).join("/")}`);
           m.FS.writeFile(`/extract/${path}`, data);

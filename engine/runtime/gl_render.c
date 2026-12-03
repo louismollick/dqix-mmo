@@ -41,6 +41,7 @@ static void web_glBindFragDataLocation(GLuint p, GLuint c, const GLchar* n) { (v
 #include "gl_render.h"
 #include "text_hd.h"
 #include "text_hd_glyphs.h"
+#include "langpack.h"
 
 /* ---------------------------------------------------------------- GL functions */
 #define GL_FUNCS(X) \
@@ -391,7 +392,8 @@ static const char* FS_COMP =
     "    else o = c3;\n"
     "  } else {\n"
     "    vec3 under = A > 0.0 ? c3 : c2;\n"
-    "    o = min(col * eva + under * evb, vec3(1.0));\n"
+    "    if (info.a == 255u) o = mix(min(texelFetch(u_notext, p2, 0).rgb * eva + under * evb, vec3(1.0)), hdL, hdA);\n"   /* a language file's line over a blended box (gpu2d.c nt_blend): the box blends, its letters stay solid */
+    "    else o = min(col * eva + under * evb, vec3(1.0));\n"
     "  }\n"
     "  if (bare) o = mix(A > 0.0 ? c3 : nt, o, hdA);\n"
     "  int mbm = mb >> 5; float mbf = float(mb & 31) / 16.0;\n"
@@ -1030,7 +1032,27 @@ int gl_reload_texture_pack(void) { pack_unload(); texcache_redo(); if (g_pack_on
 static int g_hd_text = 0;
 int tx_tex_tagged(uint32_t teximg);
 
+/* a language file's box (langpack.h lang_gl: bank LANG_BANK, palette = the box), in HD */
+static GLuint lang_texture(int j, int* w, int* h, int* hd) {
+    static GLuint tex[LANG_BOXES]; static uint32_t stamps[LANG_BOXES];
+    *w = LANG_TW; *h = LANG_TH; if (hd) *hd = 1;
+    if (j < 0 || j >= LANG_BOXES) return white_tex;
+    uint32_t st = lang_box_stamp(j);
+    if (tex[j] && stamps[j] == st) return tex[j];                  /* (drawn already) */
+    const uint8_t* px = lang_box_pixels(j, LANG_S, &st);
+    if (!px) return white_tex;
+    if (!tex[j]) { p_glGenTextures(1, &tex[j]); stamps[j] = st + 1; }
+    if (stamps[j] != st) {
+        stamps[j] = st;
+        p_glBindTexture(GL_TEXTURE_2D, tex[j]);
+        p_glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, LANG_TW * LANG_S, LANG_TH * LANG_S, 0, GL_RGBA, GL_UNSIGNED_BYTE, px);
+        p_glGenerateMipmap(GL_TEXTURE_2D);
+    }
+    return tex[j];
+}
+
 static GLuint texture_for(uint32_t ti, uint32_t pl, int bank, int* w, int* h, int* hd) {
+    if (bank == LANG_BANK) return lang_texture((int)pl, w, h, hd);
     TexEntry* e = tex_lookup(ti, pl, bank);
     gpu3d_tex_size(ti, w, h);
     e->used = g_frameno;
@@ -1615,7 +1637,7 @@ static void upload_rgb(GLuint tex, const uint32_t* src) {
 /* HD text: the letters seen this frame (their atlas cells drawn when first
  * needed), the picture without them, and which are over each pixel. */
 void gl_set_hd_text(int on) { g_hd_text = on != 0; g_tx_active = g_hd_text; }
-void gl_hd_fonts(const char* dir) { txg_load_fonts(dir); txg_forget_cells(); memset(g_atlas_made, 0, sizeof g_atlas_made); }
+void gl_hd_fonts(const char* dir) { txg_load_fonts(dir); txg_forget_cells(); memset(g_atlas_made, 0, sizeof g_atlas_made); lang_forget_cells(); }
 static int hd_upload(int eng) {
     int n = g_tx_n[eng];
     { static int lg = -1; if (lg < 0) lg = getenv("DQIX_TXLOG") != NULL;
@@ -1625,6 +1647,12 @@ static int hd_upload(int eng) {
     static uint8_t cell[TXG_CELLMAX];
     int drawn = 0;
     p_glBindTexture(GL_TEXTURE_2D, tex_atlas);
+    {   /* a language file's lines (langpack.h) */
+        int lf, li; const uint8_t* lp;
+        while (lang_cell_take(&lf, &li, &lp)) { int c = txg_cell(lf, li), cx, cy, cw, ch; txg_cell_rect(c, &cx, &cy, &cw, &ch);
+            if (li == LANG_EMPTY_CELL && lf == 2 && g_atlas_made[c]) continue;   /* the blank cell: once per atlas */
+            p_glTexSubImage2D(GL_TEXTURE_2D, 0, cx, cy, cw, ch, GL_RED, GL_UNSIGNED_BYTE, lp); g_atlas_made[c] = 1; drawn = 1; }
+    }
     for (int i = 0; i < n; i++) {
         TxInst* in = tx_inst_at(g_tx_list[eng][i]);
         int c = txg_cell(in->font, in->index), cx = 0, cy = 0, cw = 0, ch = 0;
@@ -1633,6 +1661,7 @@ static int hd_upload(int eng) {
             g_atlas_made[c] = 1; drawn = 1;
             p_glTexSubImage2D(GL_TEXTURE_2D, 0, cx, cy, cw, ch, GL_RED, GL_UNSIGNED_BYTE, cell);
         }
+        if (lang_hidden(g_tx_list[eng][i])) { int w2, h2; txg_cell_rect(txg_cell(2, LANG_EMPTY_CELL), &cx, &cy, &w2, &h2); }   /* translated: drawn blank */
         inst[i * 4] = in->ox[eng]; inst[i * 4 + 1] = in->oy[eng]; inst[i * 4 + 2] = cx | cy << 16;   /* the cell's atlas position */ inst[i * 4 + 3] = (int32_t)(in->ink[eng] & 0xFFFFFF);
     }
     if (drawn) p_glGenerateMipmap(GL_TEXTURE_2D);

@@ -593,8 +593,8 @@ void tx_labels_load(const char* path) {
     fclose(f);
     if (!ok) { free(L); free(K); free(T); return; }
     free(g_tkeys); g_tkeys = T; g_ntkeys = (int)n[2];
-    for (uint32_t i = 0; i < n[0] && i < 64; i++) L[i].ocell = (uint8_t)(64 + i);   /* every label can have its outline drawn */
-    if (n[0] > 64) n[0] = 64;
+    for (uint32_t i = 0; i < n[0] && i < 63; i++) if (L[i].flags & 2) L[i].ocell = (uint8_t)(64 + i);   /* the outlined labels' outline cells (the rest: free for language files) */
+    if (n[0] > 63) n[0] = 63;                                         /* (label cell 63 is language files' blank one, langpack.h) */
     free(g_tx_labels); free(g_lkeys);
     g_tx_labels = L; g_tx_nlabels = (int)n[0]; g_lkeys = K; g_nlkeys = (int)n[1];
     memset(g_lhash, 0, sizeof g_lhash);

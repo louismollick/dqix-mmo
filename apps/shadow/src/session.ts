@@ -95,7 +95,7 @@ export class Session {
   }
 
   /**
-   * The page's start: the save it played from, the clock, DQVC's week; then the engine
+   * The page's start: the save it played from, the clock, DQVC's week, the language; then the engine
    * runs. `claim` runs once the server confirmed this lease is the Hero's
    * (the host then ends any other session of the Hero).
    */
@@ -142,6 +142,7 @@ export class Session {
           DQIX_RTC: String(s.rtc),
           DQIX_UTC_OFFSET: String(s.utcOffset),
           DQIX_WIDE_CULL: String(SHADOW_WIDE_CULL),
+          DQIX_LANGUAGE: String(s.language), // (the game's memory differs by language)
           ...dqvcEnv(s.dqvcWeek),
         },
       });

@@ -26,8 +26,10 @@ The journal carries the frame's buttons and touch as the game read them, the
 Ghost table the page writes, quick saves asked for and guest cards handed in,
 and every 120 frames a fingerprint of main RAM. What it can't carry is fixed
 for both copies at the start: the clock (checked against the server's), the
-wide culling side (a Visit's, 43), and DQVC's week (the server's calendar,
-checked the same way) for the built-in Wi-Fi both run. A solo game boots on
+wide culling side (a Visit's, 43), DQVC's week (the server's calendar,
+checked the same way) for the built-in Wi-Fi both run, and the game's
+language (its memory differs by language; a Visit's consoles each run in
+their player's). A solo game boots on
 the title screen before its Hero is picked, and their save goes into it
 before START (the game reads its card only then: until that point its memory
 is the same whatever card it booted with, docs/spikes/title-save-swap.md), so

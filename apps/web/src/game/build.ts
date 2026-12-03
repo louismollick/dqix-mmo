@@ -98,14 +98,18 @@ const PHONE_COMPILERS = Math.min(2, navigator.hardwareConcurrency || 2);
 /** HD text's fonts, from the bundle (the browser caches them). Without them the game's own letters are smoothed. */
 async function loadFonts(): Promise<Map<string, Uint8Array>> {
   const names = ["main.ttf", "small.ttf", "labels.bin"];
-  const got = await Promise.all(
-    names.map((n) =>
-      fetch(`${BASE}/fonts/${n}`)
-        .then((r) => (r.ok ? r.arrayBuffer() : null))
-        .catch(() => null),
-    ),
-  );
-  return new Map(names.flatMap((n, i) => (got[i] ? [[n, new Uint8Array(got[i])] as const] : [])));
+  const got = await Promise.all(names.map(loadFont));
+  return new Map(names.flatMap((n, i) => (got[i] ? [[n, got[i]] as const] : [])));
+}
+
+/** One file of the bundle's fonts/ dir (a language file's font too, language.ts), or null when it isn't there. */
+export async function loadFont(name: string): Promise<Uint8Array | null> {
+  try {
+    const r = await fetch(`${BASE}/fonts/${name}`);
+    return r.ok ? new Uint8Array(await r.arrayBuffer()) : null;
+  } catch {
+    return null;
+  }
 }
 
 async function build(rom: Blob, onProgress: (p: BuildProgress) => void): Promise<Omit<GameBuild, "fonts">> {
