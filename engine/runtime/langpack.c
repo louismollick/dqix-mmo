@@ -184,6 +184,7 @@ static void load(void) {
     char* buf = malloc((size_t)n + 1);
     if (fread(buf, 1, (size_t)n, f) != (size_t)n) n = 0;
     fclose(f); buf[n] = 0;
+    if (!strncmp(buf, "\xEF\xBB\xBF", 3)) memmove(buf, buf + 3, (size_t)n - 2);   /* (a byte order mark) */
     if (strncmp(buf, "#dqix-language 1", 16)) { fprintf(stderr, "language file: %s isn't one (no #dqix-language 1)\n", path); free(buf); return; }
     for (char* line = buf; line && *line; ) {
         char* nl = strchr(line, '\n'); if (nl) *nl = 0;
@@ -462,11 +463,14 @@ static int page_now(void) {
     /* the best match: the template whose literal letters cover most of the page */
     int best = -1, bscore = -1;
     g_p = low; g_pl = cl;
-    for (int i = 0; i < g_npage; i++) {
+    long budget = 2000000;                                         /* (a page's matching, all of it: a file with many loose templates stays quick) */
+    for (int i = 0; i < g_npage && budget > 0; i++) {
         const Page* pg = &g_page[i];
         if (!pg->anchor || !strstr(low, pg->anchor) || !compile(pg->en)) continue;
+        budget -= 100000;
         g_steps = 0;
         int ok = m(0, 0);
+        budget += 100000 - g_steps;                                  /* (what it really took) */
         if (g_log > 1) { fprintf(stderr, "  try '%s' -> %d (%ld steps):", pg->en, ok, g_steps); for (int q = 0; q < g_nt; q++) fprintf(stderr, " %d:%s'%.*s'", g_t[q].k, g_t[q].name, g_t[q].k == T_LIT ? g_t[q].len : 0, g_lit + g_t[q].off); fprintf(stderr, "\n"); }
         if (!ok) continue;
         int sc = path_score();

@@ -747,6 +747,7 @@ static void compose_line(Engine* e, int eng, int y, uint32_t disp, uint32_t* lin
     int obj_tagged = tx && obj_on && objl.tagged;
     /* the per-pixel work only on lines with letters, and the ones next to them
      * (from the last frame: a letter's HD shape can reach a row beyond its pixels) */
+    int lspan = 0, la = 0, lb = -1;                                 /* a language file's lines on this row, from la to lb (langpack.h) */
     int txa = 0, txb = 255;                                         /* ...and there, near its letters (a letter is at most 16 wide; labels: tagged across) */
     if (tx) {
         if (bg_tagged || obj_tagged) {
@@ -757,8 +758,7 @@ static void compose_line(Engine* e, int eng, int y, uint32_t disp, uint32_t* lin
             if (obj_tagged) for (int x = 0; x < 256; x++) if (objl.tag[x]) { if (x < lo) lo = x; if (x > hi) hi = x; }
             txa = lo - 18 < 0 ? 0 : lo - 18; txb = hi + 18 > 255 ? 255 : hi + 18;
         } else if (!g_tx_line_near[eng][y]) tx = 0;
-        int la, lb;                                                 /* a language file's lines here: as far as they reach (langpack.h) */
-        if (lang_row_span(eng, y, &la, &lb)) {
+        if ((lspan = lang_row_span(eng, y, &la, &lb))) {           /* (they reach as far as they do) */
             if (!tx) { tx = 1; txa = la; txb = lb; }
             else { if (la < txa) txa = la; if (lb > txb) txb = lb; }
         }
@@ -836,7 +836,7 @@ static void compose_line(Engine* e, int eng, int y, uint32_t disp, uint32_t* lin
             /* A language file's line (langpack.h): the game adds its letters' shadow with code HD text
              * doesn't follow, so where the box shows the 3D through it, the text-free pixel is made
              * without the letters' layer at all (with it if that leaves no 3D: the box's fill is on it) */
-            int jb = lang_box_layer(eng, x, y);
+            int jb = lspan && x >= la && x <= lb ? lang_box_layer(eng, x, y) : -1;
             if (jb >= 0) any = 1;
             if (any) {                                              /* the same pixel without the letters */
                 uint32_t n1 = backdrop, n2 = 0, n3 = 0;
