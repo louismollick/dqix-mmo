@@ -57,18 +57,26 @@ English<TAB>translation[<TAB>flags]
   and the translation is revealed as the English types.
 - Menus, lists and descriptions: the letters on screen (HD text's list),
   looked up by their letters (numbers as wildcards); text the game wraps over
-  several rows by the rows' letters together.
+  several rows by the rows' letters together. A row a window covers the start
+  of is looked up by its end (6 letters or more, one translation only).
+- Words the game draws as pictures (HD text's labels, `fonts/labels.bin`:
+  "Back", "Rarity", "Buy price:", "Menu"...): the label's English text is
+  looked up as a name and drawn in the label's place.
 - Drawn by the GPU renderer with HD text (Enhanced). Classic shows English.
 
 ## Known gaps
 
-- Words the game draws as pictures stay English ("HP", "Lv.", "Rarity",
-  "Buy price:", the buttons' labels).
-- A menu half covered by another window shows its uncovered English letters.
+- Words drawn as pictures that HD text has no label for stay English (the
+  monster list's "Exp.", "Gold Carried", Quester's Rest's sign), and so do
+  "HP", "MP" and "Lv." (no entries for them).
+- A covered row with fewer than 6 letters showing stays English ("c." of
+  "Misc.").
 - Box sizes and typing speed are the English game's: a line wider than its
   window is drawn narrower (down to 60%).
 - Names the players type (the Hero, other players) stay as typed.
-- The Japanese file is built from the player's own US and Japanese ROMs; lines
-  the Japanese game doesn't have (the US-only quest 167, some cutscene lines,
-  map names and profile text in other layouts) are translated by an AI and
-  flagged `ai`.
+- The Japanese file is built from the player's own US and Japanese ROMs (map
+  names and profile words paired by their ids, picture labels read off the
+  Japanese game's pictures); lines the Japanese game doesn't have, or that it
+  lays out too differently to pair (the US-only quest 167, some cutscene
+  lines, the profile's country list, words the Japanese game keeps in 3D
+  textures), are translated by an AI and flagged `ai`.

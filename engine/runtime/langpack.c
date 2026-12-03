@@ -47,6 +47,9 @@ typedef struct { char* key; const char* tr; } Line;                       /* a l
 typedef struct { char* en; const char* tr; } Name;                         /* a name (lower case) */
 static Page* g_page; static int g_npage;
 static Line* g_line; static int g_nline;
+typedef struct { int line; char key[]; } RKey;
+static RKey** g_rkey;                                                       /* the lines by their keys reversed (a line half covered by a window) */
+static int cmp_rkey(const void* a, const void* b) { return strcmp((*(RKey* const*)a)->key, (*(RKey* const*)b)->key); }
 static Name* g_name; static int g_nname;
 static int g_on = -1, g_log;
 static stbtt_fontinfo g_font; static unsigned char* g_font_data;
@@ -97,20 +100,6 @@ static int has_names(const char* s, int n) {
         i = (int)(e - s);
     }
     return 0;
-}
-
-/* Normalized text for matching: one space for any run of spaces and new lines; lower case if low */
-static int norm(const char* s, int n, char* out, int cap, int low) {
-    int k = 0, sp = 1;
-    for (int i = 0; i < n && k < cap - 1; i++) {
-        int c = (unsigned char)s[i];
-        if (c == '\\' && i + 1 < n && s[i + 1] == 'n') { i++; c = ' '; }
-        if (c == ' ' || c == '\n' || c == '\r' || c == '\t') { if (!sp) out[k++] = ' '; sp = 1; continue; }
-        out[k++] = (char)(low ? lowc(c) : c); sp = 0;
-    }
-    while (k && out[k - 1] == ' ') k--;
-    out[k] = 0;
-    return k;
 }
 
 static int cmp_line(const void* a, const void* b) {
@@ -206,6 +195,13 @@ static void load(void) {
         g_nline = o;
     }
     qsort(g_name, (size_t)g_nname, sizeof *g_name, cmp_name);
+    g_rkey = malloc(sizeof *g_rkey * (size_t)(g_nline + 1));
+    for (int i = 0; i < g_nline && g_rkey; i++) {                      /* each key reversed, then its line's index */
+        size_t l = strlen(g_line[i].key); RKey* r = malloc(sizeof *r + l + 1);
+        r->line = i; for (size_t k = 0; k < l; k++) r->key[k] = g_line[i].key[l - 1 - k];
+        r->key[l] = 0; g_rkey[i] = r;
+    }
+    if (g_rkey) qsort(g_rkey, (size_t)g_nline, sizeof *g_rkey, cmp_rkey);
     const char* fp = getenv("DQIX_LANGFONT");
     const char* tries[] = { fp, "/fonts/main.ttf", "fonts/main.ttf" };
     for (int i = 0; i < 3 && !g_font_data; i++) {
@@ -537,6 +533,23 @@ static const Line* line_for(const char* txt, int tl, int done, char nums[4][12])
     }
     return found;
 }
+/* The line whose letters end with these (a line a window covers the start of): every candidate must give
+ * the same translation; at least 6 letters, no numbers. NULL: none. */
+static const Line* line_ending(const char* txt, int tl) {
+    if (tl < 6 || !g_rkey) return NULL;
+    char r[256]; if (tl > 255) return NULL;
+    for (int i = 0; i < tl; i++) { if (txt[tl - 1 - i] >= '0' && txt[tl - 1 - i] <= '9') return NULL; r[i] = txt[tl - 1 - i]; }
+    r[tl] = 0;
+    int lo = 0, hi = g_nline;
+    while (lo < hi) { int mid = (lo + hi) / 2; if (strncmp(g_rkey[mid]->key, r, (size_t)tl) < 0) lo = mid + 1; else hi = mid; }
+    const Line* found = NULL;
+    for (int i = lo; i < g_nline && !strncmp(g_rkey[i]->key, r, (size_t)tl) && i < lo + 64; i++) {
+        const Line* l = &g_line[g_rkey[i]->line];
+        if (strchr(l->key, '#')) continue;
+        if (!found) found = l; else if (strcmp(found->tr, l->tr)) return NULL;
+    }
+    return found;
+}
 /* a line's translation, its numbers filled in (<val_N>: the Nth number of the English, in order) */
 static int fill_line(const char* s, char nums[4][12], uint32_t* out, int cap) {
     int n = 0, k = 0;
@@ -594,6 +607,26 @@ static float text_width(const uint32_t* cps, int n, float s) {
     return best;
 }
 
+int lang_label(const char* en, int x0, int x1, int top, int base, uint8_t* cell) {
+    if (!lang_on() || base <= top) return 0;
+    char u8[96]; int n8 = 0;                                      /* (labels.bin's text is Latin-1: "Coup de Gr\xe2ce") */
+    for (const unsigned char* p = (const unsigned char*)en; *p && n8 < 94; p++) {
+        if (*p < 0x80) u8[n8++] = (char)*p; else { u8[n8++] = (char)(0xC0 | *p >> 6); u8[n8++] = (char)(0x80 | (*p & 0x3F)); }
+    }
+    u8[n8] = 0;
+    const char* tr = name_tr(u8);
+    if (!tr) return 0;
+    uint32_t cps[64]; int n = 0;
+    for (const char* p = tr; *p && n < 64; ) cps[n++] = (uint32_t)utf8(&p);
+    const float S = TXG_S, k = (float)(base - top) * 1.45f / FONT_PX;   /* as tall as the English's capitals */
+    float scale = stbtt_ScaleForPixelHeight(&g_font, FONT_PX * S * k);
+    int asc, desc, gap; stbtt_GetFontVMetrics(&g_font, &asc, &desc, &gap);
+    float w = text_width(cps, n, S * k), room = (float)(x1 - x0 + 2) * S;
+    float sx = w > room ? room / w : 1.0f;                                 /* the English's width: narrower letters */
+    draw_text(cps, n, 64, cell, TXG_LCW, TXG_LCH, 0, (float)(TXG_M + x0) * S, (float)(TXG_M + base) * S - (float)asc * scale + 0.3f * S, 16 * S, sx, S * k);
+    return 1;
+}
+
 /* ---------------------------------------------------------------- 3D: dialogue boxes and battle messages */
 /* the letter a 16x16 4-bit texture shows (its first tagged texel), or 0 */
 static int tex_letter(uint32_t teximg) {
@@ -619,8 +652,8 @@ static int by_y(const void* a, const void* b) { const L3* x = a; const L3* y = b
 static int by_x3(const void* a, const void* b) { const L3* x = a; const L3* y = b; return x->x < y->x ? -1 : x->x > y->x; }
 /* a box to draw: where, its text, how much of it shows */
 typedef struct { float x0, y0, pitch; int show; const uint32_t* cps; int n; int tmpl; uint32_t stamp; uint32_t own[256]; } Box;
-static Box g_box3[8]; static int g_nbox3;
-static struct { uint32_t h; int tl; uint64_t since; } g_typing[8];
+static Box g_box3[LANG_BOXES]; static int g_nbox3;
+static struct { uint32_t h; int tl; uint64_t since; } g_typing[LANG_BOXES];
 
 static void boxes_3d(int n, const Poly* const* order, uint8_t* drop) {
     g_nbox3 = 0;
@@ -639,9 +672,12 @@ static void boxes_3d(int n, const Poly* const* order, uint8_t* drop) {
     int have_page = g_cur.pg != NULL;
     qsort(ls, (size_t)m3, sizeof *ls, by_y);
     for (int a = 0; a < m3; ) { int b = a + 1; while (b < m3 && ls[b].y - ls[a].y <= 2.5f) b++; qsort(ls + a, (size_t)(b - a), sizeof *ls, by_x3); a = b; }
-    /* blocks: lines more than 20 px apart are separate windows (a nameplate, its message) */
+    /* blocks: lines more than 20 px apart are separate windows (a nameplate, its message), and so are lines
+     * that don't start where the last one did (an equipment list's rows and the nameplate between two of them) */
     for (int a = 0, blk = 0; a < m3; blk++) {
-        int b = a + 1; while (b < m3 && ls[b].y - ls[b - 1].y <= 20) b++;
+        int b = a + 1; float lx = ls[a].x;
+        for (; b < m3 && ls[b].y - ls[b - 1].y <= 20; b++)
+            if (ls[b].y - ls[b - 1].y > 2.5f) { if (fabsf(ls[b].x - lx) > 24) break; lx = ls[b].x; }
         char txt[1024]; int tl = 0, marks = 0; uint32_t h = 2166136261u;
         for (int k = a; k < b; k++) {
             int dup2 = 0;                                  /* a shadow: the same letter a pixel away */
@@ -651,7 +687,7 @@ static void boxes_3d(int n, const Poly* const* order, uint8_t* drop) {
         }
         txt[tl] = 0;
         const uint32_t* cps = NULL; int ncps = 0, show = 0; char nums[4][12];
-        Box* bx = g_nbox3 < 8 ? &g_box3[g_nbox3] : NULL;
+        Box* bx = g_nbox3 < LANG_BOXES ? &g_box3[g_nbox3] : NULL;
         if (!bx) break;
         const Cur* pg = NULL;                                /* the page these letters begin (this one or the last) */
         if (have_page && ((tl && tl <= g_cur.keyl && !strncmp(g_cur.key, txt, (size_t)tl)) || (!tl && marks <= 3))) pg = &g_cur;
@@ -664,7 +700,7 @@ static void boxes_3d(int n, const Poly* const* order, uint8_t* drop) {
             show = pg->keyl ? (int)(((long)total * tl + pg->keyl - 1) / pg->keyl) : total;
         } else if (sp) {
             cps = sp->tspk; ncps = sp->tspkl; show = ncps;                 /* its speaker's nameplate */
-        } else if (blk < 8) {                                              /* other text: by its letters, once it stopped changing */
+        } else if (blk < LANG_BOXES) {                                     /* other text: by its letters, once it stopped changing */
             if (g_typing[blk].h != h || g_typing[blk].tl != tl) { g_typing[blk].h = h; g_typing[blk].tl = tl; g_typing[blk].since = g_frame; }
             const Line* ln = g_frame - g_typing[blk].since >= 6 ? line_for(txt, tl, 1, nums) : NULL;
             if (ln) { ncps = fill_line(ln->tr, nums, bx->own, 256); cps = bx->own; show = ncps; }
@@ -687,12 +723,12 @@ static void boxes_3d(int n, const Poly* const* order, uint8_t* drop) {
 }
 
 int lang_gl(const Poly** order, int n, int* nop, int cap) {
-    static uint8_t drop[POLY_LIST_MAX]; static Poly quads[8];
+    static uint8_t drop[POLY_LIST_MAX]; static Poly quads[LANG_BOXES];
     if (!lang_on() || n > POLY_LIST_MAX) return n;
     memset(drop, 0, (size_t)n);
     boxes_3d(n, order, drop);
     if (!g_nbox3) return n;
-    Poly tmpl[8];
+    Poly tmpl[LANG_BOXES];
     for (int j = 0; j < g_nbox3; j++) tmpl[j] = *order[g_box3[j].tmpl];
     int o = 0, op = *nop;
     for (int i = 0; i < n; i++) { if (drop[i]) { if (i < *nop) op--; continue; } order[o++] = order[i]; }
@@ -736,8 +772,8 @@ const uint8_t* lang_box_pixels(int j, int s, uint32_t* stamp) {
  * takes their place, in the line's colour and on its layer. */
 typedef struct { uint32_t key; int w; uint64_t used; int dirty; uint8_t* px; int drawn_w; } Cell;
 static Cell g_cell[128];
-/* the atlas's label cells no label uses: font 2's after the labels (63: the blank cell), font 3's (labels' outlines, 64 + the label) after theirs */
-static int cell_free(int i) { return i < 64 ? i >= g_tx_nlabels && i < LANG_EMPTY_CELL : i >= 64 + g_tx_nlabels && i < 128; }
+/* the atlas's label cells a line can have: font 2's after the labels (63: the blank cell), font 3's no label's outline uses */
+static int cell_free(int i) { return i < 64 ? i >= g_tx_nlabels && i < LANG_EMPTY_CELL : i < 128 && (i - 64 >= g_tx_nlabels || g_tx_labels[i - 64].ocell == 0xFF); }
 /* a line of text as a label cell at most w DS pixels wide (its letters narrower if it must); -1: none free */
 static int cell_for(const uint32_t* cps, int n, int w) {
     uint32_t key = 2166136261u; for (int k = 0; k < n; k++) key = (key ^ cps[k]) * 16777619u;
@@ -937,6 +973,7 @@ void lang_2d(void) {
             if (r->used || g_add >= 64) continue;
             char nums[4][12];
             const Line* ln = line_for(r->txt, r->tl, 1, nums);
+            if (!ln && (ln = line_ending(r->txt, r->tl))) memset(nums, 0, sizeof nums);   /* (the end of a line: its start under a window) */
             if (g_log > 1 && g_frame % 30 == 0) fprintf(stderr, "[f%llu] language: 2D row '%s' -> %s\n", (unsigned long long)g_frame, r->txt, ln ? ln->tr : "-");
             if (!ln) continue;
             uint32_t cps[256]; int m2 = fill_line(ln->tr, nums, cps, 256);

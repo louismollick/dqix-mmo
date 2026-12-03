@@ -1034,9 +1034,9 @@ int tx_tex_tagged(uint32_t teximg);
 
 /* a language file's box (langpack.h lang_gl: bank LANG_BANK, palette = the box), in HD */
 static GLuint lang_texture(int j, int* w, int* h, int* hd) {
-    static GLuint tex[8]; static uint32_t stamps[8];
+    static GLuint tex[LANG_BOXES]; static uint32_t stamps[LANG_BOXES];
     *w = LANG_TW; *h = LANG_TH; if (hd) *hd = 1;
-    if (j < 0 || j >= 8) return white_tex;
+    if (j < 0 || j >= LANG_BOXES) return white_tex;
     uint32_t st = lang_box_stamp(j);
     if (tex[j] && stamps[j] == st) return tex[j];                  /* (drawn already) */
     const uint8_t* px = lang_box_pixels(j, LANG_S, &st);

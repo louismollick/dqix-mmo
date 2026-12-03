@@ -13,6 +13,7 @@
 #include "nds.h"
 #include "text_hd.h"
 #include "text_hd_glyphs.h"
+#include "langpack.h"
 
 #define STB_TRUETYPE_IMPLEMENTATION
 #define STBTT_STATIC
@@ -243,6 +244,7 @@ static int from_ttf(int font, const DsGlyph* g, int cp, uint8_t* cell) {
 static int label_render(int id, uint8_t* cell) {
     if (id < 0 || id >= g_tx_nlabels) return 0;
     const TxLabel* L = &g_tx_labels[id];
+    if (lang_label(L->text, L->x0, L->x1, L->top, L->base, cell)) return 1;   /* a language file's (langpack.h) */
     Ttf* t = &g_ttf[L->font ? 1 : 0];
     if (!t->ok) t = &g_ttf[L->font ? 0 : 1];
     if (!t->ok) return 1;

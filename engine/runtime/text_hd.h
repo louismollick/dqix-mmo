@@ -111,7 +111,7 @@ typedef struct {
     uint8_t main;           /* the letters' own colour index (the rest: outlines, shadows) */
     uint8_t rowbg[24];      /* per row, the colour behind the letters */
     uint8_t flags;          /* 1 bold, 2 outline drawn too (the original's look) */
-    uint8_t ocell;          /* its outline's atlas cell (font 3): 64 + the label */
+    uint8_t ocell;          /* its outline's atlas cell (font 3): 64 + the label; 0xFF: not outlined */
 } TxLabel;
 extern TxLabel* g_tx_labels;
 extern int g_tx_nlabels;

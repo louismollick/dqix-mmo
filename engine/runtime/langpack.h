@@ -13,6 +13,7 @@ int lang_on(void);
  * translated boxes from order (n polygons, *nop opaque ones first) and adds
  * one quad per box (bank LANG_BANK, its palette = the box). Returns the new n. */
 #define LANG_BANK 0x4A50
+#define LANG_BOXES 16                /* boxes a frame at most (an equipment list: 8 rows, each its own) */
 int lang_gl(const Poly** order, int n, int* nop, int cap);
 /* A box's picture (LANG_TW x LANG_TH DS pixels, s atlas pixels each, RGBA);
  * *stamp changes when it does. NULL: none. */
@@ -28,6 +29,9 @@ void lang_2d(void);
 int lang_hidden(uint32_t inst);
 /* A label cell to upload to HD text's atlas (its font, 2 or 3, index and TXG_LCW x TXG_LCH alpha); 0 when none. */
 int lang_cell_take(int* font, int* index, const uint8_t** px);
+/* A label the game draws as a picture (text_hd.h), in the language file's words: drawn into its
+ * atlas cell (TXG_LCW wide), in the box x0..x1, top..base (DS pixels). 0: none (the English is drawn). */
+int lang_label(const char* en, int x0, int x1, int top, int base, uint8_t* cell);
 /* The atlas was made again: every cell is drawn again when next used. */
 void lang_forget_cells(void);
 #define LANG_EMPTY_CELL 63
