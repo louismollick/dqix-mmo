@@ -19,6 +19,7 @@
 #include "journal.h"
 #include "nds.h"
 #include "gpu3d.h"
+#include "langpack.h"
 #include <time.h>
 #ifdef DQIX_TIMING   /* render timing for performance work (Linux test builds) */
 static double ms_now(void) { struct timespec t; clock_gettime(CLOCK_MONOTONIC, &t); return t.tv_sec * 1e3 + t.tv_nsec / 1e6; }
@@ -1895,6 +1896,7 @@ static void gl_frame(void) {
         g_gl_order[n] = q;
         n++;
     }
+    n = lang_gl(g_gl_order, n, &nop, POLY_MAX);              /* a language file: its boxes over the English ones (langpack.h) */
     Frame3D f;
     f.order = g_gl_order; f.n = n; f.n_opaque = nop;
     f.wbuf = count ? list[0]->wbuf : 0;

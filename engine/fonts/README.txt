@@ -4,6 +4,9 @@ any font can be put there instead.
 
   main.ttf    the game's main (serif) font    Merriweather Medium (SIL Open Font Licence)
   small.ttf   the game's small font           Nunito SemiBold (SIL Open Font Licence)
+  jp.ttf      Japanese, for language files    Zen Maru Gothic Medium (SIL Open Font Licence),
+              cut down to the characters the game's Japanese uses, kana,
+              punctuation and full-width forms (docs/language-files.md)
   labels.bin  the labels the game has as pictures ("Back", "HP", "Lv."...):
               made by tools/hd_labels.py (see there). It holds hashes of the
               labels' tiles, nothing of the game's graphics.

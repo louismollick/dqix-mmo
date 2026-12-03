@@ -1,0 +1,34 @@
+/* Language files: the game's text in another language, drawn over the
+ * English game on this screen only (langpack.c, docs/language-files.md).
+ * Display-only: game memory is never written, so the other players' copies,
+ * the server's copy and saves are the same with or without one. */
+#pragma once
+#include <stdint.h>
+#include "gpu3d.h"
+
+/* A language file is loaded (DQIX_LANGPACK) and its text can be drawn. */
+int lang_on(void);
+
+/* gl_frame (gpu3d.c), on the polygon list the GPU draws: drops the letters of
+ * translated boxes from order (n polygons, *nop opaque ones first) and adds
+ * one quad per box (bank LANG_BANK, its palette = the box). Returns the new n. */
+#define LANG_BANK 0x4A50
+int lang_gl(const Poly** order, int n, int* nop, int cap);
+/* A box's picture (LANG_TW x LANG_TH DS pixels, s atlas pixels each, RGBA);
+ * *stamp changes when it does. NULL: none. */
+#define LANG_TW 256
+#define LANG_TH 64
+const uint8_t* lang_box_pixels(int box, int s, uint32_t* stamp);
+
+/* 2D letters (menus), before tx_frame_done (gpu2d.c): translated lines' letters
+ * are drawn blank (lang_hidden) and one label cell holds each line (lang_cell_take). */
+void lang_2d(void);
+int lang_hidden(uint32_t inst);
+/* A label cell to upload to HD text's atlas (its index and TXG_LCW x TXG_LCH alpha); 0 when none. */
+int lang_cell_take(int* index, const uint8_t** px);
+#define LANG_EMPTY_CELL 63
+/* The letters' layer of a line translated last frame over DS pixel x,y of
+ * engine eng, or -1 (gpu2d.c leaves that layer out of the text-free picture). */
+int lang_box_layer(int eng, int x, int y);
+/* From where to where translated lines (last frame's) cover row y of engine eng: 0 if none. */
+int lang_row_span(int eng, int y, int* x0, int* x1);
