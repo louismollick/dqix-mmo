@@ -1645,8 +1645,8 @@ static int hd_upload(int eng) {
     int drawn = 0;
     p_glBindTexture(GL_TEXTURE_2D, tex_atlas);
     {   /* a language file's lines (langpack.h) */
-        int li; const uint8_t* lp;
-        while (lang_cell_take(&li, &lp)) { int c = txg_cell(2, li), cx, cy, cw, ch; txg_cell_rect(c, &cx, &cy, &cw, &ch);
+        int lf, li; const uint8_t* lp;
+        while (lang_cell_take(&lf, &li, &lp)) { int c = txg_cell(lf, li), cx, cy, cw, ch; txg_cell_rect(c, &cx, &cy, &cw, &ch);
             p_glTexSubImage2D(GL_TEXTURE_2D, 0, cx, cy, cw, ch, GL_RED, GL_UNSIGNED_BYTE, lp); g_atlas_made[c] = 1; drawn = 1; }
     }
     for (int i = 0; i < n; i++) {

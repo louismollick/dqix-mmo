@@ -24,8 +24,8 @@ const uint8_t* lang_box_pixels(int box, int s, uint32_t* stamp);
  * are drawn blank (lang_hidden) and one label cell holds each line (lang_cell_take). */
 void lang_2d(void);
 int lang_hidden(uint32_t inst);
-/* A label cell to upload to HD text's atlas (its index and TXG_LCW x TXG_LCH alpha); 0 when none. */
-int lang_cell_take(int* index, const uint8_t** px);
+/* A label cell to upload to HD text's atlas (its font, 2 or 3, index and TXG_LCW x TXG_LCH alpha); 0 when none. */
+int lang_cell_take(int* font, int* index, const uint8_t** px);
 #define LANG_EMPTY_CELL 63
 /* The letters' layer of a line translated last frame over DS pixel x,y of
  * engine eng, or -1 (gpu2d.c leaves that layer out of the text-free picture). */

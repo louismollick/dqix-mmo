@@ -160,11 +160,12 @@ static void add_entry(const char* en, const char* tr) {
     }
     /* lines: each line of a menu's items (English and translation with as many), or the whole text */
     int nl = count(en, "\\n");
-    if (nl == count(tr, "\\n") && !strstr(en, "<PAGE>")) for (int i = 0; i < nl; i++) {
+    if (strstr(en, "<PAGE>")) return;
+    if (nl > 1 && nl == count(tr, "\\n")) for (int i = 0; i < nl; i++) {
         int el, tl; const char* e = part(en, "\\n", i, &el); const char* t = part(tr, "\\n", i, &tl);
         add_line(e, el, t, tl);
     }
-    if (nl > 1 && !strstr(en, "<PAGE>")) add_line(en, (int)strlen(en), tr, (int)strlen(tr));
+    add_line(en, (int)strlen(en), tr, (int)strlen(tr));          /* (the whole: text the game wraps itself) */
     /* names: short text with nothing filled in (monsters, items, spells): a value the game puts in a sentence */
     if (!strchr(en, '\\') && !has_names(en, (int)strlen(en)) && strlen(en) < 40 && !strstr(en, "val_")) {
         static int cap; if (g_nname == cap) { cap = cap ? cap * 2 : 4096; g_name = realloc(g_name, sizeof *g_name * (size_t)cap); }
@@ -719,13 +720,15 @@ const uint8_t* lang_box_pixels(int j, int s, uint32_t* stamp) {
  * label cell (font 2, an index no label uses) holding the translated line,
  * takes their place, in the line's colour and on its layer. */
 typedef struct { uint32_t key; int w; uint64_t used; int dirty; uint8_t* px; int drawn_w; } Cell;
-static Cell g_cell[64];
+static Cell g_cell[128];
+/* the atlas's label cells no label uses: font 2's after the labels (63: the blank cell), font 3's (labels' outlines, 64 + the label) after theirs */
+static int cell_free(int i) { return i < 64 ? i >= g_tx_nlabels && i < LANG_EMPTY_CELL : i >= 64 + g_tx_nlabels && i < 128; }
 /* a line of text as a label cell at most w DS pixels wide (its letters narrower if it must); -1: none free */
 static int cell_for(const uint32_t* cps, int n, int w) {
     uint32_t key = 2166136261u; for (int k = 0; k < n; k++) key = (key ^ cps[k]) * 16777619u;
-    int lo = g_tx_nlabels, best = -1;
-    for (int i = lo; i < LANG_EMPTY_CELL; i++) if (g_cell[i].px && g_cell[i].key == key && g_cell[i].w == w) { g_cell[i].used = g_frame; return i; }
-    for (int i = lo; i < LANG_EMPTY_CELL; i++) if (g_cell[i].used + 1 < g_frame && (best < 0 || g_cell[i].used < g_cell[best].used)) best = i;
+    int best = -1;
+    for (int i = 0; i < 128; i++) if (cell_free(i) && g_cell[i].px && g_cell[i].key == key && g_cell[i].w == w) { g_cell[i].used = g_frame; return i; }
+    for (int i = 0; i < 128; i++) if (cell_free(i) && g_cell[i].used + 1 < g_frame && (best < 0 || g_cell[i].used < g_cell[best].used)) best = i;
     if (best < 0) return -1;
     Cell* c = &g_cell[best];
     c->key = key; c->w = w; c->used = g_frame; c->dirty = 1;
@@ -741,13 +744,13 @@ static int cell_for(const uint32_t* cps, int n, int w) {
     return best;
 }
 static uint32_t g_hid[4096]; static int g_nhid; static uint64_t g_hid_frame;
-int lang_cell_take(int* index, const uint8_t** px) {
+int lang_cell_take(int* font, int* index, const uint8_t** px) {
     static uint64_t empty_at = (uint64_t)-1; static uint8_t* empty;
     if (g_on <= 0) return 0;
     if (empty_at != g_frame && g_nhid && g_hid_frame + 1 >= g_frame) {      /* the blank cell, while lines are translated (the atlas can be made again) */
-        empty_at = g_frame; if (!empty) empty = calloc(TXG_LCW * TXG_LCH, 1); *index = LANG_EMPTY_CELL; *px = empty; return 1;
+        empty_at = g_frame; if (!empty) empty = calloc(TXG_LCW * TXG_LCH, 1); *font = 2; *index = LANG_EMPTY_CELL; *px = empty; return 1;
     }
-    for (int i = 0; i < 64; i++) if (g_cell[i].dirty) { g_cell[i].dirty = 0; *index = i; *px = g_cell[i].px; return 1; }
+    for (int i = 0; i < 128; i++) if (g_cell[i].dirty) { g_cell[i].dirty = 0; *font = i < 64 ? 2 : 3; *index = i; *px = g_cell[i].px; return 1; }
     return 0;
 }
 static void hide_inst(uint32_t i) { if (g_hid_frame != g_frame) { g_hid_frame = g_frame; g_nhid = 0; } if (g_nhid < 4096) g_hid[g_nhid++] = i; }
@@ -796,7 +799,7 @@ static int g_add; static TxInst* g_adds[64];
 static void put_cell(int eng, TxInst* first, int cell, int x0, int y, int w) {
     if (g_add >= 64) return;
     TxInst* c = tx_inst_clone(first);
-    c->font = 2; c->index = (uint16_t)cell; c->glyph = 0xFFFFFFFFu; c->canvas = 0xF1B10000u + (uint32_t)g_add;
+    c->font = cell < 64 ? 2 : 3; c->index = (uint16_t)cell; c->glyph = 0xFFFFFFFFu; c->canvas = 0xF1B10000u + (uint32_t)g_add;
     c->ox[eng] = (int16_t)x0; c->oy[eng] = (int16_t)y; c->w = (uint8_t)(w + 2); c->h = 12;
     c->layer[eng] = first->layer[eng]; c->ink[eng] = first->ink[eng]; c->ink2[eng] = 0xFF000000u;
     c->seen[eng] = g_frame + 1; c->serial = 0xFFFFFF00u + (uint32_t)g_add;
@@ -845,38 +848,62 @@ void lang_2d(void) {
             r->y = s[f0].in->oy[eng];
             a = b;
         }
-        /* a message the game types into a 2D box (battle results): rows, one under the other, beginning the page */
+        /* text in several rows, one under the other: a message the game types into a 2D box (battle results:
+         * the page), or text the game wraps itself (an item's description: one line of the file) */
         for (int i = 0; i < nr; i++) {
+            if (rows[i].used) continue;
             const Cur* pgs[2] = { g_cur.pg ? &g_cur : NULL, g_prev.trl ? &g_prev : NULL };
-            for (int q = 0; q < 2 && !rows[i].used; q++) {
-                const Cur* pg = pgs[q]; if (!pg || !pg->keyl) continue;
-                int cl = 0, last = -1, line_y = rows[i].y, pitch = 16;
-                for (int j = i; j < nr && cl < 1000; j++) {
-                    int dy = rows[j].y - line_y;                          /* the same line further right (a gap split it), or the next line */
-                    if (j > i && !(abs(dy) <= 2 && rows[j].x0 >= rows[j - 1].x1 - 2) && !(dy >= 8 && dy <= 20 && abs(rows[j].x0 - rows[i].x0) <= 12)) break;
-                    if (cl + rows[j].tl > pg->keyl || strncmp(pg->key + cl, rows[j].txt, (size_t)rows[j].tl)) break;
-                    if (dy >= 8) { if (line_y == rows[i].y) pitch = dy; line_y = rows[j].y; }
-                    cl += rows[j].tl; last = j;
+            for (int q = 0; q < 3 && !rows[i].used; q++) {
+                const Cur* pg = q < 2 ? pgs[q] : NULL;
+                if (q < 2 && (!pg || !pg->keyl)) continue;
+                char cat[1024]; int cl = 0, line_y = rows[i].y, pitch = 16, lines = 1, nb = 0;
+                int blk[32], at = i;                                      /* the block's rows, in reading order */
+                const Line* ln = NULL; char nums[4][12]; int ln_nb = 0;
+                while (at >= 0 && nb < 32 && cl + rows[at].tl < 1000) {
+                    if (rows[at].used) break;
+                    if (pg && (cl + rows[at].tl > pg->keyl || strncmp(pg->key + cl, rows[at].txt, (size_t)rows[at].tl))) break;
+                    if (rows[at].y - line_y >= 8) { if (line_y == rows[i].y) pitch = rows[at].y - line_y; line_y = rows[at].y; lines++; }
+                    memcpy(cat + cl, rows[at].txt, (size_t)rows[at].tl); cl += rows[at].tl; cat[cl] = 0; blk[nb++] = at;
+                    if (!pg && lines > 1) { const Line* l2 = line_for(cat, cl, 1, nums); if (l2) { ln = l2; ln_nb = nb; } }
+                    /* the next row: further right on this line (a small gap split it), else the next line in the same column
+                     * (rows of other windows at the same height come in between) */
+                    int nx = -1, ny = -1;
+                    for (int j = i + 1; j < nr; j++) {
+                        if (rows[j].used) continue;
+                        int in_blk = 0; for (int q2 = 0; q2 < nb; q2++) in_blk |= blk[q2] == j;
+                        if (in_blk) continue;
+                        int dy = rows[j].y - rows[at].y;
+                        if (abs(dy) <= 2 && rows[j].x0 >= rows[at].x1 - 2 && rows[j].x0 <= rows[at].x1 + 24) { nx = j; break; }
+                        if (ny < 0 && rows[j].y - line_y >= 8 && rows[j].y - line_y <= 20 && abs(rows[j].x0 - rows[i].x0) <= 12) ny = j;
+                    }
+                    at = nx >= 0 ? nx : ny;
                 }
+                if (!pg) { if (!ln) { if (g_log > 1 && lines > 1 && g_frame % 30 == 0) fprintf(stderr, "[f%llu] language: 2D rows %d.. '%s' -> -\n", (unsigned long long)g_frame, i, cat); continue; } nb = ln_nb; }
+                int last = nb ? blk[nb - 1] : -1;
                 if (last < 0 || cl < 4) continue;
-                if (g_log && g_frame % 20 == 0) { fprintf(stderr, "[f%llu] language: 2D page rows %d-%d letters %d of %d:", (unsigned long long)g_frame, i, last, cl, pg->keyl); for (int j = i; j <= last; j++) fprintf(stderr, " '%s'@%d,%d", rows[j].txt, rows[j].x0, rows[j].y); fprintf(stderr, " key '%s'\n", pg->key); }
-                int total = 0; for (int k = 0; k < pg->trl; k++) total += pg->tr[k] != 10;
-                int show = (int)(((long)total * cl + pg->keyl - 1) / pg->keyl);
+                if (pg && g_log && g_frame % 20 == 0) { fprintf(stderr, "[f%llu] language: 2D page rows %d-%d letters %d of %d\n", (unsigned long long)g_frame, i, last, cl, pg->keyl); }
+                uint32_t own[512]; const uint32_t* cps; int ncps, show;
+                if (pg) {
+                    cps = pg->tr; ncps = pg->trl;
+                    int total = 0; for (int k = 0; k < ncps; k++) total += cps[k] != 10;
+                    show = (int)(((long)total * cl + pg->keyl - 1) / pg->keyl);
+                } else { ncps = fill_line(ln->tr, nums, own, 512); cps = own; show = 9999; }
                 TxInst* first = s[rows[i].a].in;
-                int bx1 = rows[i].x1; for (int j = i; j <= last; j++) if (rows[j].x1 > bx1) bx1 = rows[j].x1;
+                int bx1 = rows[i].x1; for (int q2 = 0; q2 < nb; q2++) if (rows[blk[q2]].x1 > bx1) bx1 = rows[blk[q2]].x1;
                 int w = room_right(eng, rows[i].x0, bx1, rows[i].y); if (w > TXG_LMAXW - 2) w = TXG_LMAXW - 2;
-                for (int j = i; j <= last; j++) {
+                for (int q2 = 0; q2 < nb; q2++) {
+                    int j = blk[q2];
                     rows[j].used = 1; for (int k = rows[j].a; k < rows[j].b; k++) drop[s[k].li] = 1;
                     if (g_nlbox[eng] < 64) { LBox* bx = &g_lbox[eng][g_nlbox[eng]++];   /* (the English row's own shadow, all of it) */
                         bx->x0 = (int16_t)(rows[j].x0 - 1); bx->x1 = (int16_t)(rows[j].x1 + 1); bx->y0 = (int16_t)(rows[j].y - 1); bx->y1 = (int16_t)(rows[j].y + 12); bx->layer = s[rows[j].a].in->layer[eng]; }
                 }
-                for (int k = 0, line = 0, shown = 0; k < pg->trl && shown < show; line++) {
-                    uint32_t cps[256]; int m2 = 0;
-                    while (k < pg->trl && pg->tr[k] != 10 && m2 < 256 && shown < show) { cps[m2++] = pg->tr[k++]; shown++; }
-                    while (k < pg->trl && pg->tr[k] != 10) k++;
+                for (int k = 0, line = 0, shown = 0; k < ncps && shown < show; line++) {
+                    uint32_t lcp[256]; int m2 = 0;
+                    while (k < ncps && cps[k] != 10 && m2 < 256 && shown < show) { lcp[m2++] = cps[k++]; shown++; }
+                    while (k < ncps && cps[k] != 10) k++;
                     k++;
                     if (!m2) continue;
-                    int cell = cell_for(cps, m2, w);
+                    int cell = cell_for(lcp, m2, w);
                     if (cell >= 0) put_cell(eng, first, cell, rows[i].x0, rows[i].y + line * pitch, g_cell[cell].drawn_w > w ? g_cell[cell].drawn_w : w);
                 }
             }
@@ -887,6 +914,7 @@ void lang_2d(void) {
             if (r->used || g_add >= 64) continue;
             char nums[4][12];
             const Line* ln = line_for(r->txt, r->tl, 1, nums);
+            if (g_log > 1 && g_frame % 30 == 0) fprintf(stderr, "[f%llu] language: 2D row '%s' -> %s\n", (unsigned long long)g_frame, r->txt, ln ? ln->tr : "-");
             if (!ln) continue;
             uint32_t cps[256]; int m2 = fill_line(ln->tr, nums, cps, 256);
             for (int k = 0; k < m2; k++) if (cps[k] == 10) cps[k] = ' ';
