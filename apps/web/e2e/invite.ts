@@ -161,7 +161,7 @@ try {
         l + 24,
         6,
       );
-      const side = new Float32Array(m.HEAPU8.buffer, l, 24)[13] ?? 0;
+      const side = new Float32Array(m.HEAPU8.buffer, l, 20)[13] ?? 0;
       const d = devicePixelRatio;
       return { x: box.x + (bx + (x + side - off) * (bw / cols)) / d, y: box.y + (by + y * (bh / 192)) / d };
     },

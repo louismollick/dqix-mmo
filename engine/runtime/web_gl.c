@@ -144,18 +144,18 @@ void web_gl_frame(void) {
 }
 
 /* For the page: where each screen is on the canvas, so it can place Ghosts'
- * nameplates. 24 floats: the top screen's rect in canvas pixels (x, y, w, h;
+ * nameplates. 20 floats: the top screen's rect in canvas pixels (x, y, w, h;
  * w 0 = not shown) and which part of the composed picture it shows (x offset,
  * width, in DS pixels; the DS's x 0 is at `side` there), then the same for
  * the bottom screen, then the 3D scale and `side`. A point at DS x on a
  * screen r lands at r.x + (x + side - off) * r.w / width.
  * Then what the window shows (layout.h): [14] the mode (LAYOUT_WORLD 0,
  * PAGES 1, SINGLE 2, STACKED 3), [15] SINGLE's screen (0 top, 1 bottom),
- * [16..19] PAGES' title bar and [20..23] its two pages (the top screen's
- * left, the touch screen's right), canvas pixels (x, y, w, h; w 0 none).
+ * [16..19] PAGES' two pages (the top screen's left, the touch screen's
+ * right), canvas pixels (x, y, w, h; w 0 none).
  * Valid until the next frame; 0 when the page draws the screens itself. */
 EMSCRIPTEN_KEEPALIVE float* dqix_gl_layout(void) {
-    static float out[24];
+    static float out[20];
     if (!g_enhanced) return 0;
     int w, h; drawable(&w, &h);
     GlPresent v; layout_canvas(lopts(), &v, w, h, 0);
@@ -166,13 +166,9 @@ EMSCRIPTEN_KEEPALIVE float* dqix_gl_layout(void) {
         q[0] = v.ox + r[0] * v.sc; q[1] = v.oy + r[1] * v.sc; q[2] = r[2] * v.sc; q[3] = r[3] * v.sc; q[4] = x[0]; q[5] = x[1];
     }
     out[12] = (float)gl_render_scale(); out[13] = (float)side;
-    int scr = 1; float bar[4], pages[4];
-    out[14] = (float)layout_mode(&scr, bar, pages); out[15] = (float)scr;
-    for (int i = 0; i < 2; i++) {
-        const float* r = i ? pages : bar;
-        float* q = out + 16 + 4 * i;
-        q[0] = v.ox + r[0] * v.sc; q[1] = v.oy + r[1] * v.sc; q[2] = r[2] * v.sc; q[3] = r[3] * v.sc;
-    }
+    int scr = 1; float p[4];
+    out[14] = (float)layout_mode(&scr, p); out[15] = (float)scr;
+    out[16] = v.ox + p[0] * v.sc; out[17] = v.oy + p[1] * v.sc; out[18] = p[2] * v.sc; out[19] = p[3] * v.sc;
     return out;
 }
 
@@ -192,9 +188,6 @@ EMSCRIPTEN_KEEPALIVE int dqix_set_pointer(int down, float x, float y) {
     g_fe_touch = on; g_fe_tx = tx; g_fe_ty = ty;
     return 1;
 }
-
-/* LAYOUT_PAGES' title (UTF-8, "" none) for the page's title bar. */
-EMSCRIPTEN_KEEPALIVE const char* dqix_page_title(void) { return layout_page_title(); }
 
 /* The page's Classic / Enhanced switch: 1 if Enhanced is on after it. */
 EMSCRIPTEN_KEEPALIVE int dqix_set_enhanced(int on) { return set_enhanced(on); }
@@ -268,7 +261,7 @@ static void hud_rects(void) {
     for (int i = 0; i < v.npiece; i++) { const float* q = v.piece[i]; hud_rect(v.ox + q[0] * v.sc, v.oy + q[1] * v.sc, q[2] * v.sc, q[3] * v.sc); }
     const float* big = which == 0 ? v.top : v.bot, *bigx = which == 0 ? v.topx : v.botx;
     const float* small = which == 0 ? v.bot : v.top;
-    int mode = layout_mode(NULL, NULL, NULL);
+    int mode = layout_mode(NULL, NULL);
     if (mode == LAYOUT_PAGES) return;                             /* the pages (pieces, above): the world behind them is a picture */
     if (which < 0 || mode != LAYOUT_WORLD) {                      /* no field: the screens shown are the game's */
         for (int s = 0; s < 2; s++) { const float* r = s ? v.bot : v.top; hud_rect(v.ox + r[0] * v.sc, v.oy + r[1] * v.sc, r[2] * v.sc, r[3] * v.sc); }
@@ -312,7 +305,7 @@ EMSCRIPTEN_KEEPALIVE int32_t* dqix_hud(void) {
     g_hud[3] = -1; g_hud[4] = 0;
     if (g_enhanced) {
         if (g_ui_dialogue3d || gl_ui_dialogue()) f |= 8;
-        int mode = layout_mode(NULL, NULL, NULL);
+        int mode = layout_mode(NULL, NULL);
         if (mode == LAYOUT_PAGES) f |= 16;
         if (mode == LAYOUT_SINGLE || mode == LAYOUT_STACKED) f |= 32;
         int side = 0;

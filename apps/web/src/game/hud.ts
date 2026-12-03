@@ -56,22 +56,14 @@ export interface HudSource {
   frame: number;
   /** dqix_hud's int32s (HUD_INTS). */
   hud: Int32Array;
-  /** Enhanced: dqix_gl_layout's floats (engine.ts layoutMode); null when the page draws the screens (Classic). */
+  /** Enhanced: dqix_gl_layout's floats (engine/runtime/web_gl.c); null when the page draws the screens (Classic). */
   layout: Float32Array | null;
   /** Both DS screens as the game drew them, 256x384, 0x00RRGGBB (the top one's place name plate). */
   screen: Uint32Array;
   /** The top screen's map layer (dqix_hud_map): RGBA, 256x192. */
   map: Uint8Array;
-  /** The two-page panel's title ("" none). */
-  title: string;
   /** Main RAM (the party's cards, the map's scale): maybe a few frames old. */
   ram: Pick<Ram, "u8" | "u16" | "u32">;
-}
-
-/** A NUL-terminated UTF-8 string in `bytes` from `at`. */
-export function cText(bytes: Uint8Array, at: number, end = bytes.length): string {
-  const nul = bytes.subarray(at, end).indexOf(0);
-  return new TextDecoder().decode(bytes.slice(at, nul < 0 ? end : at + nul)); // (a copy: never a shared buffer)
 }
 
 /** The HUD's source from the page's own engine, this frame. */
@@ -85,7 +77,6 @@ export function engineHud(
     layout: f.layout,
     screen: f.screen,
     map: new Uint8Array(m.HEAPU8.buffer, m._dqix_hud_map(), 256 * 192 * 4),
-    title: f.layout ? cText(m.HEAPU8, m._dqix_page_title()) : "",
     ram: ram(m),
   };
 }

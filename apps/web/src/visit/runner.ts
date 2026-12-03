@@ -143,7 +143,7 @@ export interface VisitStats {
   endedAt: number | null;
   /** This player's console draws Enhanced (with WebGL2, from its Worker); false: software, the page draws it. */
   enhanced: boolean;
-  /** Its window's layout (web_gl.c dqix_gl_layout, engine.ts layoutMode) once playing in Enhanced, else null (tests). */
+  /** Its window's layout (web_gl.c dqix_gl_layout) once playing in Enhanced, else null (tests). */
   layout: number[] | null;
 }
 

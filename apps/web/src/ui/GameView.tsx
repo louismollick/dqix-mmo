@@ -23,7 +23,7 @@ import { visitUrl } from "../visit/VisitView";
 import { Controls } from "./Controls";
 import { Feedback } from "./Feedback";
 import { HudFrame } from "./hud-frame";
-import { Banner, Command, Cover, GAME, GL_CANVAS, OVER_CANVAS, PageBar } from "./kit";
+import { Banner, Command, Cover, GAME, GL_CANVAS, OVER_CANVAS } from "./kit";
 import { type Picked, Social } from "./Social";
 import { Screens } from "./screens";
 import { TouchControls } from "./TouchControls";
@@ -344,11 +344,6 @@ export function GameView(props: {
       <div className={GAME}>
         <canvas id="dqix-gl" ref={glCanvas} className={GL_CANVAS} />
         <canvas ref={canvas} className={OVER_CANVAS} />
-        <PageBar
-          bar={(el) => {
-            hud.pageBar = el;
-          }}
-        />
         <div ref={cover} hidden className="title-cover absolute inset-0 bg-black" />
         {error && <Banner error>{error}</Banner>}
         {session && (

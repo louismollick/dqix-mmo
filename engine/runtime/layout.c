@@ -27,7 +27,7 @@ static int g_hud_sub[4];                                          /* ...a submen
 extern uint32_t g_engine_out[2][256 * 192];                       /* each 2D engine's picture (gpu2d.c) */
 static int g_mode = LAYOUT_WORLD, g_mode_screen = 1;              /* the browser's one screen (own_hud): what the window shows (mode_update) */
 static int g_held_which = -1, g_held_side;                        /* ...the world picture kept for LAYOUT_PAGES (gl_hold): its wide screen, its side */
-static float g_bar[4], g_pages[4];                                /* ...LAYOUT_PAGES: its title bar and its pages on the canvas */
+static float g_pages[4];                                          /* ...LAYOUT_PAGES: its pages on the canvas */
 
 /* ---------------------------------------------------------------- scenes with their own widescreen
  * Some scenes are built only for the DS's width (beyond it the set ends: the
@@ -155,6 +155,7 @@ int layout_top_map(void) {
  *   no 3D, or a menu screen of its own: both screens with something      -> LAYOUT_PAGES
  *          one of them (a 2D story screen; the other black)               -> LAYOUT_SINGLE
  *   a movie: on both screens -> LAYOUT_STACKED, on one -> LAYOUT_SINGLE
+ *          (the opening movie: its own screen, even while it is black)
  * A fade (master brightness) or black on both screens decides nothing: the
  * layout before it stays (upstream shows the DS's picture 4:3 then). A new
  * layout must hold a few frames first, so a frame or two between two pages
@@ -183,6 +184,11 @@ static int mode_candidate(int a_on_top, int* scr) {
     if (scene_movie_playing() || g_scene_stack) {                 /* a movie: on both screens, or on one (a line or two under it: hidden) */
         if (lit[0] < 1 && lit[1] < 1) return -1;
         if (lit[0] >= 25 && lit[1] >= 25) return LAYOUT_STACKED;
+        if (!strcmp(g_scene_movie, "TD_nouhin_DS_form.mods")) {   /* the opening movie (engine A): its screen, even while nearly black
+                                                                   * between the credits (the other screen has the title's START) */
+            *scr = a_on_top ? 0 : 1;
+            return LAYOUT_SINGLE;
+        }
         *scr = lit[0] >= lit[1] ? 0 : 1;
         return LAYOUT_SINGLE;
     }
@@ -233,25 +239,14 @@ static void mode_update(const LayoutOpts* o, int a_on_top) {
         if (clear || !bare) { gl_hold(); g_held_which = which; g_held_side = side; bare = clear; }
     }
 }
-int layout_mode(int* screen, float bar[4], float pages[4]) {
+int layout_mode(int* screen, float pages[4]) {
     if (screen) *screen = g_mode_screen;
-    if (bar) memcpy(bar, g_bar, sizeof g_bar);
     if (pages) memcpy(pages, g_pages, sizeof g_pages);
     return g_mode;
 }
-/* LAYOUT_PAGES' title, from the overlay the page is in (the menus' own, audit of the game's screens) */
-const char* layout_page_title(void) {
-    extern uint64_t overlays_loaded_mask(void);
-    uint64_t ov = overlays_loaded_mask();
-    static const struct { int ov; const char* title; } T[] = {
-        { 21, "New character" }, { 14, "Defeated Monster List" }, { 8, "Battle Records" }, { 12, "Profile Settings" },
-        { 6, "Alchemy" }, { 5, "Equipment" }, { -1, "" } };
-    for (int i = 0; T[i].ov >= 0; i++) if ((ov >> T[i].ov) & 1) return T[i].title;
-    return "";
-}
 /* The canvas for a layout other than LAYOUT_WORLD */
 static void own_canvas(const LayoutOpts* o, GlPresent* v) {
-    memset(g_bar, 0, sizeof g_bar); memset(g_pages, 0, sizeof g_pages);
+    memset(g_pages, 0, sizeof g_pages);
     v->topx[1] = v->botx[1] = 256;                                /* (the DS's picture, in the middle of a wide one) */
     if (g_mode == LAYOUT_SINGLE || g_mode == LAYOUT_STACKED) {    /* 4:3, or both screens stacked, as big as the window allows (black beside it) */
         v->cw = 256; v->ch = g_mode == LAYOUT_STACKED ? 384 : 192;
@@ -261,7 +256,7 @@ static void own_canvas(const LayoutOpts* o, GlPresent* v) {
         if (g_mode == LAYOUT_SINGLE) { float* hid = shown == v->top ? v->bot : v->top; hid[0] = hid[1] = hid[2] = hid[3] = 0; }
         return;
     }
-    /* LAYOUT_PAGES: the world kept as it was, darker; both pages over it, side by side, and room for the page's title bar */
+    /* LAYOUT_PAGES: the world kept as it was, darker; both pages over it, side by side */
     float S = (float)wide_side_target(o);
     v->cw = 256 + 2 * S; v->ch = 192;
     memset(v->top, 0, sizeof v->top); memset(v->bot, 0, sizeof v->bot);
@@ -271,15 +266,14 @@ static void own_canvas(const LayoutOpts* o, GlPresent* v) {
         rx[0] = 0; rx[1] = r[2];
         v->held = 1; v->dim = 0.65f;
     }
-    const float gap = 4, t = 9, m = 4;                            /* between the pages; the title bar; the window's edge */
-    float k = fminf((v->cw - 2 * m - gap) / 512.0f, (192 - 2 * m - t) / 192.0f);
-    float w = 512 * k + gap, x0 = (v->cw - w) / 2, y0 = (192 - t - 192 * k) / 2 + t;
+    const float gap = 4, m = 4;                                   /* between the pages; the window's edge */
+    float k = fminf((v->cw - 2 * m - gap) / 512.0f, (192 - 2 * m) / 192.0f);
+    float w = 512 * k + gap, x0 = (v->cw - w) / 2, y0 = (192 - 192 * k) / 2;
     for (int s = 0; s < 2 && v->npiece < GL_MAX_PIECES; s++) {   /* (the touch screen on the right, as the DS's is the lower one) */
         float* q = v->piece[v->npiece++];
         q[0] = x0 + (float)s * (256 * k + gap); q[1] = y0; q[2] = 256 * k; q[3] = 192 * k;
         q[4] = (float)s; q[5] = 0; q[6] = 0; q[7] = 256; q[8] = 192; q[9] = 0;
     }
-    g_bar[0] = x0; g_bar[1] = y0 - t; g_bar[2] = w; g_bar[3] = t;
     g_pages[0] = x0; g_pages[1] = y0; g_pages[2] = w; g_pages[3] = 192 * k;
 }
 

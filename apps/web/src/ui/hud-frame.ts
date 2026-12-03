@@ -1,4 +1,3 @@
-import { layoutMode } from "../engine/engine";
 import {
   type EngineHud,
   type HudShown,
@@ -13,7 +12,6 @@ import {
   readEngineHud,
   readParty,
 } from "../game/hud";
-import { touchMode } from "../game/touch";
 import { gameRect } from "./turn";
 
 /** The game's party and who is choosing commands: what the party cards show (React reads it). */
@@ -59,9 +57,6 @@ export class HudFrame {
   private readonly mapImg = new ImageData(256, 192);
   private readonly onKey: (e: KeyboardEvent) => void;
   private readonly refs = new Map<HudPart, (el: HTMLElement | null) => void>();
-  /** The two-page panel's title bar (GameView), placed over the engine's panel each frame. */
-  pageBar: HTMLElement | null = null;
-  private pageTitle = "";
   /** Who's here's place name: the game's own plate, cut from the top screen's map (data-shown once there is one for this Map). */
   placeCanvas: HTMLCanvasElement | null = null;
   /** A new character's name's keyboard shows: the keys typed go to it (GameView), not to the game's buttons. */
@@ -128,44 +123,6 @@ export class HudFrame {
     if (mapShown) this.drawMinimap(f, e, hero, dots);
     this.fitClassic(classic[0]);
     this.place({ ...shown, minimap: mapShown }, [...e.windows, ...classic]);
-    this.placePageBar(f, inGame);
-  }
-
-  /**
-   * The title bar over the two pages (the engine's LAYOUT_PAGES, mockup B):
-   * where the engine left room for it, the page's name if the game tells it,
-   * and how to close it in a game (Esc is the game's B; on touch, the B button).
-   */
-  private placePageBar(f: HudSource, inGame: boolean) {
-    const bar = this.pageBar;
-    if (!bar) return;
-    const l = f.layout ? layoutMode(f.layout) : null;
-    if (l?.mode !== "pages" || !l.bar.w) {
-      bar.hidden = true;
-      return;
-    }
-    const title = f.title;
-    const touch = touchMode.get();
-    const close = this.typing
-      ? touch
-        ? ""
-        : "Type the name · Enter when done"
-      : inGame
-        ? `${touch ? "B" : "Esc"} to close`
-        : "";
-    if (`${title}|${close}` !== this.pageTitle) {
-      this.pageTitle = `${title}|${close}`;
-      (bar.firstElementChild as HTMLElement).textContent = title;
-      (bar.lastElementChild as HTMLElement).textContent = close;
-    }
-    const dpr = devicePixelRatio;
-    Object.assign(bar.style, {
-      left: `${l.bar.x / dpr}px`,
-      top: `${l.bar.y / dpr}px`,
-      width: `${l.bar.w / dpr}px`,
-      height: `${l.bar.h / dpr}px`,
-    });
-    bar.hidden = false;
   }
 
   dispose() {
