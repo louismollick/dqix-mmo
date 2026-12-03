@@ -60,12 +60,28 @@ English<TAB>translation[<TAB>flags]
   filled in, in a buffer (its address at 0x02107828, USA and European ROM
   alike). The page is matched against the file's English, so its translation
   shows from the first letter. Its letters on screen are 3D quads (dialogue)
-  or 2D (battle results): the box whose letters begin the page is replaced,
-  and the translation is revealed as the English types.
+  or 2D (battle results): the box whose letters spell most of the page is
+  replaced (not a name in a list the page starts with), and the translation
+  is revealed as the English types. A page no entry matches whole is matched
+  sentence by sentence ("Adenine casts Midheal. Emmett's wounds are
+  healed!": two messages in one box), each on its own line. A value never
+  runs over a sentence's end. A translation's name tag the English doesn't
+  have (`<str_1>` for the English's `<DEF_ART_ACTOR>`) takes the English
+  name the translation uses nowhere else.
 - Menus, lists and descriptions: the letters on screen (HD text's list),
   looked up by their letters (numbers as wildcards); text the game wraps over
-  several rows by the rows' letters together. A row a window covers the start
-  of is looked up by its end (6 letters or more, one translation only).
+  several rows by the rows' letters together (3 rows or more: the start of
+  the text is enough, its box may cut the rest). A row a window covers the
+  start of is looked up by its end (6 letters or more, one translation only).
+  A row with a name in it ("Adenine the Herbalist's battle records.") is
+  matched with the names as wildcards (short entries without new lines,
+  each name ending at a word gap) and its names filled in: a title or other
+  game word (`<str_N>`) translated when the file has it, a person's name
+  (`<TARGET>`, the Hero's) as typed. A row whose name
+  runs into its number ("Shield Skill 100") is looked up by the name; the
+  number stays. Text placed in parts (`<XY=x,y>`) is looked up part by part
+  ("MP Required:"). Lines of an entry with a name in it aren't paired one by
+  one (a sentence's lines don't line up between languages).
 - Words the game draws as pictures (menu buttons, screen titles, the monster
   card, the guestbook...): the Japanese game's own pictures, from the file's
   `#pictures` (`engine/runtime/pics.c`). The English game's picture packs
@@ -101,7 +117,13 @@ English<TAB>translation[<TAB>flags]
 - Pictures in 3D textures aren't swapped (HD text's labels cover "Menu" by
   the X button), nor 256-colour ones.
 - A covered row with fewer than 6 letters showing stays English ("c." of
-  "Misc.").
+  "Misc."), and so does a row a window covers the end of ("Midhea").
+- A spell cast outside battle: the message box keeps the English letters'
+  dark outlines under the translation (the game draws them as sprites the
+  text-free picture can't leave out).
+- The Tag-mode profile's greeting ("Hee hee! Hello, I'm Adenine the
+  Herbalist.") stays English: the Japanese one is a single page where the
+  English has two.
 - Box sizes and typing speed are the English game's: a line wider than its
   window is drawn narrower (down to 60%).
 - Names the players type (the Hero, other players) stay as typed.
@@ -109,7 +131,8 @@ English<TAB>translation[<TAB>flags]
   around them.
 - The Japanese file is built from the player's own US and Japanese ROMs (text
   tables, map names and profile words paired by their ids, picture labels
-  read off the Japanese game's pictures); lines the Japanese game doesn't
-  have, or keeps in its code instead of a table (the US-only quest 167, the
-  profile's country list, some menus, "Menu" by the X button), are translated
-  by an AI and flagged `ai`.
+  read off the Japanese game's pictures, the tips and Stella's hints of
+  `data/scenario/cmt*`, the region names of `data/map/maplist9.bin`); lines
+  the Japanese game doesn't have, or keeps in its code instead of a table
+  (the US-only quest 167, the profile's country list, some menus, "Menu" by
+  the X button), are translated by an AI and flagged `ai`.
