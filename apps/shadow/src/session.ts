@@ -52,6 +52,8 @@ export interface SessionConfig {
   work: string;
   /** The engine's version (engine-version.ts): a page running another isn't checked. */
   version: string;
+  /** Where a session's one line about how it ended goes (default: the host's log). */
+  log?: (line: string) => void;
 }
 
 /** Waits between tries of a save the server didn't take (as the page's HeroSaver), and when to give up. */
@@ -72,6 +74,13 @@ export class Session {
   private closed = false;
   private finished = false;
   private readonly dir: string;
+  private readonly began = Date.now();
+  /** Saves the game wrote that were ones to store, and how many the server took (the log's end line). */
+  private written = 0;
+  private stored = 0;
+  private storedAt = 0;
+  /** Why the page left (leave()): the end line's reason once the engine has run to the journal's end. */
+  private left = "the page left";
 
   constructor(
     readonly ticket: Ticket,
@@ -160,17 +169,18 @@ export class Session {
     else this.early.push(bytes);
   }
 
-  /** The page left: the engine runs to the journal's end, stores the last save, and stops. */
-  leave(): void {
+  /** The page left (`why`, for the log): the engine runs to the journal's end, stores the last save, and stops. */
+  leave(why: string): void {
+    this.left = why;
     if (this.proc) void this.proc.stdin.end();
-    else this.stop();
+    else this.stop(why);
   }
 
-  /** Stops it now (the Hero was opened elsewhere, the host shuts down). */
-  stop(): void {
+  /** Stops it now (`why`, for the log: the Hero was opened elsewhere, the host shuts down). */
+  stop(why: string): void {
     this.closed = true;
     this.proc?.kill();
-    this.finish();
+    this.finish(why);
   }
 
   private async read(stdout: ReadableStream<Uint8Array>): Promise<void> {
@@ -199,7 +209,7 @@ export class Session {
       await this.caught(frame);
     } else if (what === "end") {
       await this.settled();
-      this.finish();
+      this.finish(this.left);
     } else if (what === "error") {
       this.fail(`${f} ${rest}`.trim());
     }
@@ -212,6 +222,7 @@ export class Session {
   /** A save the shadow's copy wrote: stored if it's one to store, the newest when several wait. */
   private store(save: Uint8Array<ArrayBuffer>): void {
     if (this.closed || !storable(save, this.latest)) return;
+    this.written++;
     this.latest = save;
     this.waiting = save;
     this.storing ??= this.storeAll();
@@ -238,6 +249,8 @@ export class Session {
       }
       tries = 0;
       failing = 0;
+      this.stored++;
+      this.storedAt = Date.now();
       if (this.waiting === save) this.waiting = null;
       if (this.finished) break;
       this.send({ t: "progress", frame: this.frame, pending: this.waiting ? 1 : 0 });
@@ -263,7 +276,7 @@ export class Session {
     await this.settled();
     if (this.frame === 0) {
       this.send({ t: "error", message: "the server's copy doesn't run this version of the game" });
-      return this.finish();
+      return this.finish(`couldn't follow the game (differs at frame ${frame} before any check agreed)`);
     }
     const r = await this.call("/caught", { method: "POST" }, `&frame=${frame}`).catch(() => null);
     if (r?.ok) this.send({ t: "caught", frame });
@@ -272,7 +285,7 @@ export class Session {
         t: "error",
         message: "the game stopped matching the server's copy, which couldn't tell the server",
       });
-    this.finish();
+    this.finish(`caught at frame ${frame}${r?.ok ? "" : " (the server wasn't told)"}`);
   }
 
   private fail(message: string): void {
@@ -280,12 +293,19 @@ export class Session {
     this.closed = true;
     this.proc?.kill();
     this.send({ t: "error", message });
-    this.finish();
+    this.finish(`failed: ${message}`);
   }
 
-  private finish(): void {
+  /** Done (`why`): one line in the log, e.g. `solo hero=... ended after 2153 s, frame 129000, saves 3 written 3 stored (last 41 s ago): the page's socket closed (1001)`. */
+  private finish(why: string): void {
     if (this.finished) return;
     this.finished = true;
+    const s = (ms: number) => Math.round(ms / 1000);
+    const last = this.storedAt ? ` (last ${s(Date.now() - this.storedAt)} s ago)` : "";
+    (this.cfg.log ?? console.log)(
+      `solo hero=${this.ticket.hero} player=${this.ticket.player} ended after ${s(Date.now() - this.began)} s, ` +
+        `frame ${this.frame}, saves ${this.written} written ${this.stored} stored${last}: ${why}`,
+    );
     this.closed = true;
     rmSync(this.dir, { recursive: true, force: true });
     this.done();

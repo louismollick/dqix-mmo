@@ -54,6 +54,7 @@ function session(lines: string[], after = "") {
   const kept = join(work, `${crypto.randomUUID()}.bin`);
   writeFileSync(report, `${lines.join("\n")}\n`);
   const got: ShadowMessage[] = [];
+  const logged: string[] = [];
   let resolve = () => {};
   const finished = new Promise<void>((r) => (resolve = r));
   const s = new Session(
@@ -67,11 +68,12 @@ function session(lines: string[], after = "") {
       extract: "extract",
       work,
       version: "test-engine",
+      log: (line) => logged.push(line),
     },
     (m) => got.push(m),
     resolve,
   );
-  return { s, got, finished, kept };
+  return { s, got, finished, kept, logged };
 }
 const start = {
   t: "start",
@@ -83,7 +85,7 @@ const start = {
 
 test("an honest session: the journal goes to the engine, its saves are stored in order", async () => {
   calls.length = 0;
-  const { s, got, finished, kept } = session([
+  const { s, got, finished, kept, logged } = session([
     "ok 120",
     `save 240 ${b64(save(6))}`,
     "ok 240",
@@ -93,9 +95,14 @@ test("an honest session: the journal goes to the engine, its saves are stored in
   s.journal(new Uint8Array([1, 2, 3])); // before the engine runs: kept for it
   await s.start(start);
   s.journal(new Uint8Array([4, 5]));
-  s.leave();
+  s.leave("the page's socket closed (1001)");
   await finished;
   expect([...readFileSync(kept)]).toEqual([1, 2, 3, 4, 5]);
+  // one line: how long, how far, what was saved, and why it ended
+  expect(logged).toHaveLength(1);
+  expect(logged[0]).toMatch(
+    /^solo hero=h player=p ended after \d+ s, frame 240, saves 2 written 2 stored \(last \d+ s ago\): the page's socket closed \(1001\)$/,
+  );
   expect(calls).toEqual([
     { what: "save", level: 6 },
     { what: "save", level: 7 },
@@ -105,7 +112,7 @@ test("an honest session: the journal goes to the engine, its saves are stored in
 
 test("a cheat: the saves made before it are stored, then the server voids the lease, then the page is told", async () => {
   calls.length = 0;
-  const { s, got, finished } = session(
+  const { s, got, finished, logged } = session(
     ["ok 2400", `save 2410 ${b64(save(8))}`, "mismatch 2520 0123456789abcdef fedcba9876543210"],
     "sleep 30", // the engine runs on until the shadow kills it, as the real one does
   );
@@ -116,13 +123,14 @@ test("a cheat: the saves made before it are stored, then the server voids the le
     { what: "caught", frame: "2520" },
   ]);
   expect(got.at(-1)).toEqual({ t: "caught", frame: 2520 });
+  expect(logged[0]).toEndWith(": caught at frame 2520");
 });
 
 test("a difference before any fingerprint agreed is a game the shadow can't follow, not a cheat", async () => {
   calls.length = 0;
   const { s, got, finished } = session(["mismatch 120 0123456789abcdef fedcba9876543210"]);
   await s.start(start);
-  s.leave();
+  s.leave("the page's socket closed (1001)");
   await finished;
   expect(calls).toEqual([]);
   expect(got.at(-1)).toEqual({
@@ -133,10 +141,13 @@ test("a difference before any fingerprint agreed is a game the shadow can't foll
 
 test("a game on another engine isn't checked", async () => {
   calls.length = 0;
-  const { s, got, finished } = session(["end 0"]);
+  const { s, got, finished, logged } = session(["end 0"]);
   await s.start({ ...start, engine: "another" });
   await finished;
   expect(got).toEqual([{ t: "error", message: "the server's copy runs another version of the game" }]);
+  expect(logged[0]).toEndWith(
+    "frame 0, saves 0 written 0 stored: failed: the server's copy runs another version of the game",
+  );
   expect(calls).toEqual([]);
 });
 

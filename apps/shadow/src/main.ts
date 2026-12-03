@@ -97,7 +97,7 @@ function room(n: number): boolean {
   if (busy() + n <= max) return true;
   const idlest = [...sessions.values()].sort((a, b) => a.heard - b.heard)[0];
   if (!idlest || Date.now() - idlest.heard < IDLE_MS || busy() - 1 + n > max) return false;
-  idlest.leave();
+  idlest.leave("let go: idle while the host was full");
   return true;
 }
 
@@ -212,13 +212,13 @@ const server = Bun.serve<Socket>({
         starting.delete(session);
         const old = sessions.get(t.hero);
         sessions.set(t.hero, session);
-        if (old && old !== session) old.stop();
+        if (old && old !== session) old.stop("the Hero was opened in a newer session");
       });
     },
-    close(ws) {
+    close(ws, code) {
       // A Visit's room gone: run what came and store who got home (as its "end").
       if (ws.data.kind === "visit") ws.data.visit?.end();
-      else ws.data.session?.leave();
+      else ws.data.session?.leave(`the page's socket closed (${code})`);
     },
   },
 });
