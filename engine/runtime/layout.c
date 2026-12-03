@@ -577,17 +577,15 @@ static void hud_update(const LayoutOpts* o, int a_on_top) {
     for (int i = 0; i < n; i++) if (g_hud_band[i][1] - g_hud_band[i][0] >= 50) g_hud_active = i;
     if (g_hud_active < 0) return;
     const int* b = g_hud_band[g_hud_active];
-    /* No commands' window yet (a battle's first frames): right of the name the panel shows only the
-     * screen's backdrop (pink, or dark while it fades in), no window's dark grey inside: no piece */
-    int ins = 0;
-    for (int y = b[0]; y < b[1]; y++) for (int x = 70; x < 256; x++) ins += (px[y * 256 + x] & 0xFFFFFF) == c_in;
-    g_hud_cmd[0] = g_hud_cmd[1] = 0;
-    if (ins < 64) return;
-    int x0 = 256, x1 = -1;
+    int x0 = 256, x1 = -1, ins = 0;
     for (int x = 70; x < 256; x++) {
-        int d = 0; for (int y = b[0]; y < b[1]; y++) d += DARK(px[y * 256 + x]);
+        int d = 0; for (int y = b[0]; y < b[1]; y++) { uint32_t c = px[y * 256 + x]; d += DARK(c); ins += (c & 0xFFFFFF) == c_in; }
         if (d >= 8) { if (x < x0) x0 = x; x1 = x; }
     }
+    /* No commands' window yet (a battle's first frames): right of the name the panel shows only the
+     * screen's backdrop (pink, or dark while it fades in), no window's dark grey inside: no piece
+     * (nor when the fade makes that grey black) */
+    if (ins < 64 || !c_in) { g_hud_cmd[0] = g_hud_cmd[1] = 0; return; }
     g_hud_cmd[0] = x1 >= x0 ? x0 - 2 : 70; g_hud_cmd[1] = x1 >= x0 ? x1 + 1 : 256;
     hud_rows(px, b, g_hud_cmd[0], g_hud_cmd[1], &g_hud_cmd[2], &g_hud_cmd[3]);
     int sx0 = 256, last = -1;
