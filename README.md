@@ -45,9 +45,10 @@ the local server; never deployed yet):
   g_hero_box) once they can walk, then after a save at most every 2 minutes.
 - Auto-save: the game's own Quick Save, made by the engine without its menu
   on every new map, after every battle and every 5 minutes while you're free
-  to walk (engine/runtime/autosave.c). The title resumes it as the original
-  does ("Load quick save data"). Starting or joining a Visit makes one
-  first, so nothing since the last save is lost.
+  to walk (engine/runtime/autosave.c), from the prologue on. The title
+  resumes it as the original does ("Load quick save data"). Starting or
+  joining a Visit makes one first, so nothing since the last save is lost; a
+  Visit needs a church save (none in the prologue).
 - Fast text: every message shows 8 times faster than on the DS
   (one line in engine/patches.txt, so the shadow runs it too).
 - Enhanced by default: upstream's GPU renderer on WebGL2 (sharp 3D at the

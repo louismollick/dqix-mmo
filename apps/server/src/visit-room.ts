@@ -321,7 +321,7 @@ export class VisitRoom extends DurableObject<Env> {
       const who = m.name ?? "A player";
       if (h === "taken" || h === "missing") return this.end(`${who}'s Hero was opened elsewhere.`);
       if (h && !(h.save && hasAdventureLog(new Uint8Array(h.save))))
-        return this.end(`${who}'s Hero hasn't saved at a church yet: the Quester's Rest is further on in their story.`);
+        return this.end(`${who}'s Hero hasn't saved at a church yet.`);
       if (!h && shadowed) return this.end(`${who} has no Hero: the server's copy of a Visit needs one.`);
       saves.push(h?.save ? toBase64(h.save) : (m.save ?? ""));
     }
