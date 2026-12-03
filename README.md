@@ -45,6 +45,8 @@ the local server; never deployed yet):
   to walk (engine/runtime/autosave.c). The title resumes it as the original
   does ("Load quick save data"). Starting or joining a Visit makes one
   first, so nothing since the last save is lost.
+- Fast text: every message shows 8 times faster than on the DS
+  (one line in engine/patches.txt, so the shadow runs it too).
 - Enhanced by default: upstream's GPU renderer on WebGL2 (sharp 3D at the
   window's resolution, HD text) with its Dynamic Widescreen: the field and
   battles fill a 16:9 or wider window, the game's windows move clear of our
