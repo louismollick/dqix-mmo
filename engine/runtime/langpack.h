@@ -19,6 +19,7 @@ int lang_gl(const Poly** order, int n, int* nop, int cap);
 #define LANG_TW 256
 #define LANG_TH 64
 const uint8_t* lang_box_pixels(int box, int s, uint32_t* stamp);
+uint32_t lang_box_stamp(int box);
 
 /* 2D letters (menus), before tx_frame_done (gpu2d.c): translated lines' letters
  * are drawn blank (lang_hidden) and one label cell holds each line (lang_cell_take). */

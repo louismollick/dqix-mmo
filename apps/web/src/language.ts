@@ -88,8 +88,8 @@ export function parseLanguageHeader(text: string, fileName: string): LanguageHea
   // its name is its file's name in OPFS (a newer file of the same language replaces it)
   name = name.replace(/[/\\\0]/g, "-").slice(0, 64);
   if (!name) throw new Error("That language file has no name (#name).");
-  if (font !== null && !/^\w[\w.-]*$/.test(font))
-    throw new Error(`That language file's font isn't a file name: ${font}`);
+  if (font !== null && !/^\w[\w-]*\.(ttf|otf)$/i.test(font))
+    throw new Error(`That language file's font isn't a font's file name (.ttf, .otf): ${font}`);
   return { name, font };
 }
 

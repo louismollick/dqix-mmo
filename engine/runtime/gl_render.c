@@ -1036,7 +1036,10 @@ int tx_tex_tagged(uint32_t teximg);
 static GLuint lang_texture(int j, int* w, int* h, int* hd) {
     static GLuint tex[8]; static uint32_t stamps[8];
     *w = LANG_TW; *h = LANG_TH; if (hd) *hd = 1;
-    uint32_t st = 0; const uint8_t* px = j >= 0 && j < 8 ? lang_box_pixels(j, TXG_S, &st) : NULL;
+    if (j < 0 || j >= 8) return white_tex;
+    uint32_t st = lang_box_stamp(j);
+    if (tex[j] && stamps[j] == st) return tex[j];                  /* (drawn already) */
+    const uint8_t* px = lang_box_pixels(j, TXG_S, &st);
     if (!px) return white_tex;
     if (!tex[j]) { p_glGenTextures(1, &tex[j]); stamps[j] = st + 1; }
     if (stamps[j] != st) {
@@ -1647,6 +1650,7 @@ static int hd_upload(int eng) {
     {   /* a language file's lines (langpack.h) */
         int lf, li; const uint8_t* lp;
         while (lang_cell_take(&lf, &li, &lp)) { int c = txg_cell(lf, li), cx, cy, cw, ch; txg_cell_rect(c, &cx, &cy, &cw, &ch);
+            if (li == LANG_EMPTY_CELL && lf == 2 && g_atlas_made[c]) continue;   /* the blank cell: once per atlas */
             p_glTexSubImage2D(GL_TEXTURE_2D, 0, cx, cy, cw, ch, GL_RED, GL_UNSIGNED_BYTE, lp); g_atlas_made[c] = 1; drawn = 1; }
     }
     for (int i = 0; i < n; i++) {

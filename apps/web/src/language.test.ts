@@ -22,6 +22,8 @@ test("a file without the #dqix-language 1 header, or with a font path, isn't tak
   expect(() => parseLanguageHeader("#name Klingon\n", "k.txt")).toThrow(/#dqix-language 1/);
   expect(() => parseLanguageHeader("#dqix-language 2\n", "k.txt")).toThrow(/#dqix-language 1/);
   expect(() => parseLanguageHeader("#dqix-language 1\n#font ../rom.nds\n", "k.txt")).toThrow(/font/);
+  // only a font: the bundle's other files aren't
+  expect(() => parseLanguageHeader("#dqix-language 1\n#font labels.bin\n", "k.txt")).toThrow(/font/);
 });
 
 test("the game's own language: the ROM's five, and English under a language file", () => {

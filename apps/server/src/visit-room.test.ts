@@ -72,6 +72,18 @@ async function started(code: string) {
   return { host, guest, hs: await host.next("start"), gs: await guest.next("start") };
 }
 
+test("a Visit in another language doesn't start with pages on different engines (an older page runs English)", async () => {
+  const host = await connect("LANG1");
+  host.send({ t: "join", name: "Adenine", host: true, save: save(1), engine: "new" });
+  await host.next("lobby");
+  const guest = await connect("LANG1");
+  guest.send({ t: "join", name: "Bdenine", host: false, save: save(2), engine: "old", language: 3 });
+  guest.send({ t: "rtt", ms: 40 });
+  for (;;) if ((await host.next("lobby")).players.some((p) => p.rtt === 40)) break;
+  host.send(START);
+  expect((await host.next("error")).message).toMatch(/same version/);
+});
+
 test("the Host starts a Visit: everyone gets every save and language in console order, then each other's buttons", async () => {
   const { host, guest, hs, gs } = await started("PLAY1");
   expect(hs).toMatchObject({ you: 0, delay: 4, rtc: 1760000000, utcOffset: 3600, wideSide: 43 });

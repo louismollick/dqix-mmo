@@ -113,7 +113,10 @@ static int norm(const char* s, int n, char* out, int cap, int low) {
     return k;
 }
 
-static int cmp_line(const void* a, const void* b) { return strcmp(((const Line*)a)->key, ((const Line*)b)->key); }
+static int cmp_line(const void* a, const void* b) {
+    int c = strcmp(((const Line*)a)->key, ((const Line*)b)->key);
+    return c ? c : strcmp(((const Line*)a)->tr, ((const Line*)b)->tr);
+}
 static int cmp_name(const void* a, const void* b) { return strcmp(((const Name*)a)->en, ((const Name*)b)->en); }
 
 static char* dup(const char* s, int n) { char* d = malloc((size_t)n + 1); memcpy(d, s, (size_t)n); d[n] = 0; return d; }
@@ -136,26 +139,15 @@ static void add_line(const char* en, int el, const char* tr, int trl) {
     g_line[g_nline].key = dup(key, (int)strlen(key)); g_line[g_nline].tr = dup(tr, trl); g_nline++;
 }
 
+static char* anchor_of(const char* en);
 static void add_entry(const char* en, const char* tr) {
     int np = count(en, "<PAGE>");
     if (np == count(tr, "<PAGE>")) for (int i = 0; i < np; i++) {
         int el, tl; const char* e = part(en, "<PAGE>", i, &el); const char* t = part(tr, "<PAGE>", i, &tl);
         if (!el) continue;
-        char nb[2048]; int nl = norm(e, el, nb, sizeof nb, 0);   /* (case kept: a tag's kind depends on it) */
-        /* the anchor: the longest stretch with no tag (a page is only tried when it shows) */
-        int best = 0, bs = 0;
-        for (int a = 0; a < nl; ) {
-            if (nb[a] == '<') { const char* q = strchr(nb + a, '>'); int kind = q ? tag_kind(nb + a + 1, (int)(q - nb - a - 1)) : TAG_VALUE;
-                if (kind != TAG_LIT || !q) { a = q ? (int)(q - nb) + 1 : nl; continue; } }
-            int b = a; while (b < nl && nb[b] != '<') b++;
-            if (b - a > best) { best = b - a; bs = a; }
-            if (b == a) b++;
-            a = b;
-        }
         static int cap; if (g_npage == cap) { cap = cap ? cap * 2 : 4096; g_page = realloc(g_page, sizeof *g_page * (size_t)cap); }
         g_page[g_npage].en = dup(e, el); g_page[g_npage].tr = dup(t, tl);
-        g_page[g_npage].anchor = best >= 3 ? dup(nb + bs, best > 40 ? 40 : best) : NULL;
-        if (g_page[g_npage].anchor) for (char* q = g_page[g_npage].anchor; *q; q++) *q = (char)lowc((unsigned char)*q);
+        g_page[g_npage].anchor = anchor_of(g_page[g_npage].en);
         g_npage++;
     }
     /* lines: each line of a menu's items (English and translation with as many), or the whole text */
@@ -181,7 +173,9 @@ static void load(void) {
     FILE* f = fopen(path, "rb");
     if (!f) { fprintf(stderr, "language file: can't read %s\n", path); return; }
     fseek(f, 0, SEEK_END); long n = ftell(f); fseek(f, 0, SEEK_SET);
+    if (n <= 0 || n > (64l << 20)) { fprintf(stderr, "language file: %s is too big\n", path); fclose(f); return; }
     char* buf = malloc((size_t)n + 1);
+    if (!buf) { fclose(f); return; }
     if (fread(buf, 1, (size_t)n, f) != (size_t)n) n = 0;
     fclose(f); buf[n] = 0;
     if (!strncmp(buf, "\xEF\xBB\xBF", 3)) memmove(buf, buf + 3, (size_t)n - 2);   /* (a byte order mark) */
@@ -199,12 +193,14 @@ static void load(void) {
     free(buf);
     qsort(g_line, (size_t)g_nline, sizeof *g_line, cmp_line);
     {   /* a line in several entries with different translations: the most common one (each town's "Leave") */
-        int o = 0;
+        int o = 0;                                               /* (sorted by key, then translation: equal ones are runs) */
         for (int a = 0; a < g_nline; ) {
             int b = a + 1; while (b < g_nline && !strcmp(g_line[b].key, g_line[a].key)) b++;
             int best = a, bn = 0;
-            for (int i = a; i < b; i++) { int c = 0; for (int j = a; j < b; j++) c += !strcmp(g_line[i].tr, g_line[j].tr); if (c > bn) { bn = c; best = i; } }
-            g_line[o++] = g_line[best];
+            for (int i = a; i < b; ) { int j = i + 1; while (j < b && !strcmp(g_line[j].tr, g_line[i].tr)) j++; if (j - i > bn) { bn = j - i; best = i; } i = j; }
+            Line keep = g_line[best];
+            for (int i = a; i < b; i++) if (i != best) { free(g_line[i].key); free((void*)g_line[i].tr); }
+            g_line[o++] = keep;
             a = b;
         }
         g_nline = o;
@@ -215,8 +211,10 @@ static void load(void) {
     for (int i = 0; i < 3 && !g_font_data; i++) {
         if (!tries[i] || !(f = fopen(tries[i], "rb"))) continue;
         fseek(f, 0, SEEK_END); long sz = ftell(f); fseek(f, 0, SEEK_SET);
-        g_font_data = malloc((size_t)sz);
-        if (fread(g_font_data, 1, (size_t)sz, f) != (size_t)sz || !stbtt_InitFont(&g_font, g_font_data, stbtt_GetFontOffsetForIndex(g_font_data, 0))) { free(g_font_data); g_font_data = NULL; }
+        g_font_data = sz >= 12 && sz < (32l << 20) ? malloc((size_t)sz) : NULL;
+        int off = -1;
+        if (g_font_data && fread(g_font_data, 1, (size_t)sz, f) == (size_t)sz) off = stbtt_GetFontOffsetForIndex(g_font_data, 0);
+        if (off < 0 || !stbtt_InitFont(&g_font, g_font_data, off)) { free(g_font_data); g_font_data = NULL; }
         fclose(f);
     }
     if (!g_font_data) { fprintf(stderr, "language file: no font\n"); return; }
@@ -294,6 +292,16 @@ static int compile(const char* s) {
     while (depth) { int d = --depth; for (int q = 0; q < njmp[d]; q++) g_t[jmp[d][q]].next = (int16_t)g_nt; g_t[grp[d]].next = (int16_t)g_nt; }
     if (g_nt && g_t[g_nt - 1].k == T_LIT) while (g_t[g_nt - 1].len && g_lit[g_t[g_nt - 1].off + g_t[g_nt - 1].len - 1] == ' ') g_t[g_nt - 1].len--;
     return new_tok(T_END) >= 0;
+}
+
+/* A page's anchor: the longest literal every match of it has (outside choices), lower case; the page is
+ * only tried when the anchor shows. NULL: none of 3 letters or more (always tried). */
+static char* anchor_of(const char* en) {
+    if (!compile(en)) return NULL;
+    int best = -1, guard = 0;
+    for (int t = 0; t >= 0 && t < g_nt && g_t[t].k != T_END && guard++ < TOK_MAX; t = g_t[t].next)
+        if (g_t[t].k == T_LIT && g_t[t].len >= 3 && (best < 0 || g_t[t].len > g_t[best].len)) best = t;
+    return best < 0 ? NULL : dup(g_lit + g_t[best].off, g_t[best].len > 40 ? 40 : g_t[best].len);
 }
 
 static const char* g_p; static int g_pl; static long g_steps;
@@ -448,6 +456,7 @@ static int page_now(void) {
     /* the text, as the matcher sees it (0x18 0xFF: a new line) */
     char t[2048]; int tl = 0;
     for (int i = 0; i < len && tl < 2047; i++) { if (p[i] == 0x18 && p[i + 1] == 0xFF) { t[tl++] = ' '; i++; continue; } t[tl++] = (char)p[i]; }
+    t[tl] = 0;
     int i0 = 0;
     if (tl > 2 && t[0] == '/' && t[1] == '/') { const char* e = strstr(t + 2, "//"); if (e) {
         g_cur.spkl = letters_key(t + 2, (int)(e - t - 2), g_cur.spk, sizeof g_cur.spk); } }
@@ -466,7 +475,7 @@ static int page_now(void) {
     long budget = 2000000;                                         /* (a page's matching, all of it: a file with many loose templates stays quick) */
     for (int i = 0; i < g_npage && budget > 0; i++) {
         const Page* pg = &g_page[i];
-        if (!pg->anchor || !strstr(low, pg->anchor) || !compile(pg->en)) continue;
+        if ((pg->anchor && !strstr(low, pg->anchor)) || !compile(pg->en)) continue;
         budget -= 100000;
         g_steps = 0;
         int ok = m(0, 0);
@@ -474,6 +483,7 @@ static int page_now(void) {
         if (g_log > 1) { fprintf(stderr, "  try '%s' -> %d (%ld steps):", pg->en, ok, g_steps); for (int q = 0; q < g_nt; q++) fprintf(stderr, " %d:%s'%.*s'", g_t[q].k, g_t[q].name, g_t[q].k == T_LIT ? g_t[q].len : 0, g_lit + g_t[q].off); fprintf(stderr, "\n"); }
         if (!ok) continue;
         int sc = path_score();
+        if (sc < 3) continue;                                         /* (all values, no text of its own: it would match anything) */
         if (sc > bscore) { bscore = sc; best = i; }
     }
     if (best >= 0) {
@@ -702,6 +712,7 @@ int lang_gl(const Poly** order, int n, int* nop, int cap) {
     return n;
 }
 
+uint32_t lang_box_stamp(int j) { return j >= 0 && j < g_nbox3 ? g_box3[j].stamp : 0; }
 const uint8_t* lang_box_pixels(int j, int s, uint32_t* stamp) {
     static uint8_t* px; static int pxs; static uint32_t last; static int lastj = -1;
     if (j < 0 || j >= g_nbox3 || !g_font_data) return NULL;
@@ -804,7 +815,7 @@ static void put_cell(int eng, TxInst* first, int cell, int x0, int y, int w) {
     if (g_add >= 64) return;
     TxInst* c = tx_inst_clone(first);
     c->font = cell < 64 ? 2 : 3; c->index = (uint16_t)cell; c->glyph = 0xFFFFFFFFu; c->canvas = 0xF1B10000u + (uint32_t)g_add;
-    c->ox[eng] = (int16_t)x0; c->oy[eng] = (int16_t)y; c->w = (uint8_t)(w + 2); c->h = 12;
+    c->ox[eng] = (int16_t)x0; c->oy[eng] = (int16_t)y; c->w = (uint8_t)((w < TXG_LMAXW ? w : TXG_LMAXW) + 2); c->h = 12;   /* (no wider than its cell) */
     c->layer[eng] = first->layer[eng]; c->ink[eng] = first->ink[eng]; c->ink2[eng] = 0xFF000000u;
     c->seen[eng] = g_frame + 1; c->serial = 0xFFFFFF00u + (uint32_t)g_add;
     g_adds[g_add++] = c;
@@ -895,21 +906,25 @@ void lang_2d(void) {
                 TxInst* first = s[rows[i].a].in;
                 int bx1 = rows[i].x1; for (int q2 = 0; q2 < nb; q2++) if (rows[blk[q2]].x1 > bx1) bx1 = rows[blk[q2]].x1;
                 int w = room_right(eng, rows[i].x0, bx1, rows[i].y); if (w > TXG_LMAXW - 2) w = TXG_LMAXW - 2;
+                /* the translation's lines as cells, all of them before any English goes (or the English stays) */
+                int cells[16], ncell = 0, ok = 1;
+                for (int k = 0, shown = 0; k < ncps && shown < show && ok; ) {
+                    uint32_t lcp[256]; int m2 = 0;
+                    while (k < ncps && cps[k] != 10 && m2 < 256 && shown < show) { lcp[m2++] = cps[k++]; shown++; }
+                    while (k < ncps && cps[k] != 10) k++;
+                    k++;
+                    int cell = m2 ? cell_for(lcp, m2, w) : -2;
+                    if (cell == -1 || ncell == 16) ok = 0; else cells[ncell++] = cell;
+                }
+                if (!ok || g_add + ncell > 64) continue;
                 for (int q2 = 0; q2 < nb; q2++) {
                     int j = blk[q2];
                     rows[j].used = 1; for (int k = rows[j].a; k < rows[j].b; k++) drop[s[k].li] = 1;
                     if (g_nlbox[eng] < 64) { LBox* bx = &g_lbox[eng][g_nlbox[eng]++];   /* (the English row's own shadow, all of it) */
                         bx->x0 = (int16_t)(rows[j].x0 - 1); bx->x1 = (int16_t)(rows[j].x1 + 1); bx->y0 = (int16_t)(rows[j].y - 1); bx->y1 = (int16_t)(rows[j].y + 12); bx->layer = s[rows[j].a].in->layer[eng]; }
                 }
-                for (int k = 0, line = 0, shown = 0; k < ncps && shown < show; line++) {
-                    uint32_t lcp[256]; int m2 = 0;
-                    while (k < ncps && cps[k] != 10 && m2 < 256 && shown < show) { lcp[m2++] = cps[k++]; shown++; }
-                    while (k < ncps && cps[k] != 10) k++;
-                    k++;
-                    if (!m2) continue;
-                    int cell = cell_for(lcp, m2, w);
-                    if (cell >= 0) put_cell(eng, first, cell, rows[i].x0, rows[i].y + line * pitch, g_cell[cell].drawn_w > w ? g_cell[cell].drawn_w : w);
-                }
+                for (int line = 0; line < ncell; line++)
+                    if (cells[line] >= 0) put_cell(eng, first, cells[line], rows[i].x0, rows[i].y + line * pitch, g_cell[cells[line]].drawn_w > w ? g_cell[cells[line]].drawn_w : w);
             }
         }
         /* menus and the like: each row by its letters */

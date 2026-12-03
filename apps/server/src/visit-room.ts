@@ -293,6 +293,13 @@ export class VisitRoom extends DurableObject<Env> {
     const players = this.joined();
     if (!by.host || this.started) return send(by.ws, { t: "error", message: "only the Host can start" });
     if (players.length < 2) return send(by.ws, { t: "error", message: "nobody to play with yet" });
+    // A page from before game languages runs every console in English: with another language in the room,
+    // every page must run the same engine (the shadow checks this too, but a room may have none)
+    if (players.some((m) => m.language !== 1) && new Set(players.map((m) => m.engine)).size > 1)
+      return send(by.ws, {
+        t: "error",
+        message: "Everyone needs the same version of the game to visit in another language: reload the page.",
+      });
     players.sort((a, b) => Number(b.host) - Number(a.host));
     this.started = true;
     const epoch = this.epoch;
