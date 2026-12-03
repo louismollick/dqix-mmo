@@ -13,17 +13,21 @@
  * player.ts BOOT gets from the title into the field). Screenshots:
  * <out dir>/<frame>.png.
  */
+import { readFileSync } from "node:fs";
 import type { Page } from "playwright-core";
 import { openPlayer, profiles } from "./player";
 
 const [rom, save, file, out, input, frames] = process.argv.slice(2);
 if (!rom || !save || !file || !out || !input || !frames)
-  throw new Error("usage: bun e2e/language.ts <rom.nds> <save.sav> <language file> <out dir> <input> <frame,...>");
+  throw new Error(
+    "usage: bun e2e/language.ts <rom.nds> <save.sav> <language file> <out dir> <input> <frame,...>",
+  );
 
 /** The engine's frame count, or -1 before the game runs. */
 const frameOf = (page: Page) =>
   page.evaluate(() => {
-    const d = (window as unknown as { __dqix?: { module: { HEAPU32: Uint32Array; _dqix_frame(): number } } }).__dqix;
+    const d = (window as unknown as { __dqix?: { module: { HEAPU32: Uint32Array; _dqix_frame(): number } } })
+      .__dqix;
     return d ? (d.module.HEAPU32[d.module._dqix_frame() / 4] ?? 0) : -1;
   });
 const until = async (page: Page, frame: number) => {
@@ -41,9 +45,9 @@ try {
   await until(page, 300);
   await page.keyboard.press("?");
   await page.locator(".controls-backdrop input[type=file]").setInputFiles(file);
-  const chosen = page.locator('.controls-backdrop button[aria-pressed="true"]').last();
-  await chosen.waitFor();
-  console.log("chosen:", await chosen.innerText());
+  // chosen: the file's #name, pressed
+  const name = /^#name\s+(.+)$/m.exec(readFileSync(file, "utf8"))?.[1]?.trim() ?? "";
+  await page.locator('.controls-backdrop button[aria-pressed="true"]', { hasText: name }).waitFor();
   await page.screenshot({ path: `${out}/controls.png` });
   // the next start: the game with the file
   const url = new URL(page.url());
