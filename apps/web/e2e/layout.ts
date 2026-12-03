@@ -72,7 +72,7 @@ const SIZES = {
 } as const;
 type Size = keyof typeof SIZES;
 
-/** What the window shows (engine/runtime/layout.h; src/engine/engine.ts layoutMode). */
+/** What the window shows (engine/runtime/layout.h). */
 type Mode = "world" | "pages" | "single" | "stacked";
 const MODES: readonly Mode[] = ["world", "pages", "single", "stacked"];
 
@@ -131,8 +131,8 @@ interface Run {
   taps?: Record<number, Tap>;
   /** Text typed on the PC's keyboard at these frames (a new character's name). */
   type?: Record<number, string>;
-  /** From, to, the mode it must keep all along (sampled every 4 frames): fades hold the layout. */
-  steady?: [from: number, to: number, mode: Mode | "one"][];
+  /** From, to, the mode it must keep all along (sampled every 4 frames): fades hold the layout. "top": the top screen alone. */
+  steady?: [from: number, to: number, mode: Mode | "one" | "top"][];
   /** After the last event: a check of the game's RAM. */
   after?: (page: Page) => Promise<void>;
   env?: Record<string, string>;
@@ -271,8 +271,12 @@ const RUNS: Run[] = [
     name: "new-game",
     save: null,
     input: NEW_GAME,
-    // the logos, then the opening movie's first frames (black, fading in): never both DS screens whole
-    steady: [[700, 1100, "one"]],
+    // the logos, then the opening movie's first frames (black, fading in): never both DS screens whole;
+    // the movie's credits on the top screen alone, never START beside it, even while black between them
+    steady: [
+      [700, 900, "one"],
+      [905, 1700, "top"],
+    ],
     shots: {
       2010: ["movie", "single"],
       3300: ["title", "pages"],
@@ -333,7 +337,7 @@ async function untilFrame(page: Page, f: number) {
     if (Date.now() - t0 > 900_000) throw new Error(`frame ${f} never came`);
 }
 
-/** The engine's layout this frame (web_gl.c dqix_gl_layout, 24 floats), or null in Classic. */
+/** The engine's layout this frame (web_gl.c dqix_gl_layout, 20 floats), or null in Classic. */
 const layout = (page: Page) =>
   page.evaluate(() => {
     const m = (
@@ -342,7 +346,7 @@ const layout = (page: Page) =>
       }
     ).__dqix?.module;
     const at = m?._dqix_gl_layout();
-    return m && at ? [...new Float32Array(m.HEAPU8.buffer, at, 24)] : null;
+    return m && at ? [...new Float32Array(m.HEAPU8.buffer, at, 20)] : null;
   });
 
 /**
@@ -351,7 +355,7 @@ const layout = (page: Page) =>
  * "stacked" show both, and only where the run expects them. "one": any
  * mode, but never both DS screens whole (a movie's first frames: fades).
  */
-function check(l: number[] | null, want: Mode | "classic" | "one", what: string): Mode | "classic" {
+function check(l: number[] | null, want: Mode | "classic" | "one" | "top", what: string): Mode | "classic" {
   if (!l || want === "classic") {
     if (l || want !== "classic") throw new Error(`${what}: ${l ? "Enhanced" : "Classic"}, not ${want}`);
     return want;
@@ -361,7 +365,12 @@ function check(l: number[] | null, want: Mode | "classic" | "one", what: string)
   const shown = [l[2] ?? 0, l[8] ?? 0].filter((w) => w > 0).length;
   if ((mode === "world" || mode === "single") && shown > 1)
     throw new Error(`${what}: ${mode}, but both DS screens are shown (${l.slice(0, 12).join(",")})`);
-  if (mode === "pages" && !(l[22] ?? 0)) throw new Error(`${what}: pages, but no panel`);
+  if (mode === "pages" && !(l[18] ?? 0)) throw new Error(`${what}: pages, but no panel`);
+  if (want === "top") {
+    if (mode !== "single" || l[15] !== 0)
+      throw new Error(`${what}: ${mode} (screen ${l[15]}), not the top screen alone`);
+    return mode;
+  }
   if (want === "one") {
     if (shown > 1)
       throw new Error(`${what}: ${mode}, but both DS screens are shown (${l.slice(0, 12).join(",")})`);
@@ -393,7 +402,7 @@ async function tap(page: Page, f: number, t: Tap) {
     py = y + t.command[1] * h;
   } else if ("page" in t) {
     // the panel's right half (its gap is 4 of the pages' 516 DS pixels across)
-    const [x = 0, y = 0, w = 0, h = 0] = l.slice(20, 24);
+    const [x = 0, y = 0, w = 0, h = 0] = l.slice(16, 20);
     const k = w / 516;
     px = x + (260 + t.page[0]) * k;
     py = y + t.page[1] * (h / 192);
@@ -466,7 +475,7 @@ type Event =
   | { f: number; shot: [string, Mode | "classic"] }
   | { f: number; tap: Tap }
   | { f: number; type: string }
-  | { f: number; steady: Mode | "one" };
+  | { f: number; steady: Mode | "one" | "top" };
 
 async function play(ctx: BrowserContext, size: Size, run: Run) {
   const t0 = Date.now();
@@ -555,10 +564,9 @@ async function clearOfWindows(page: Page, what: string) {
     const v = new Int32Array(m.HEAPU8.buffer, m._dqix_hud(), 5 + 4 * 64);
     const rects = Array.from({ length: v[4] ?? 0 }, (_, i) => v.slice(5 + 4 * i, 9 + 4 * i));
     const dpr = devicePixelRatio;
-    const parts = [...document.querySelectorAll<HTMLElement>(".hud-tl, .hud-tr > *, .pagebar")];
+    const parts = [...document.querySelectorAll<HTMLElement>(".hud-tl, .hud-tr > *")];
     return parts.flatMap((el) => {
       if (el.closest(".off") || el.hidden || el.querySelector("[data-urgent]") || !el.offsetWidth) return [];
-      if (el.classList.contains("pagebar")) return []; // (placed by the engine, beside the pages)
       const b = el.getBoundingClientRect();
       const [x, y, w, h] = [b.x * dpr, b.y * dpr, b.width * dpr, b.height * dpr];
       const hit = rects.find(

@@ -9,19 +9,17 @@
  * fades hide.
  */
 import { type DqixModule, LAYOUT_FLOATS } from "../engine/engine";
-import { cText, HUD_INTS, type HudSource } from "../game/hud";
+import { HUD_INTS, type HudSource } from "../game/hud";
 import { ramOf } from "../game/ram";
 
 const MAP_BYTES = 256 * 192 * 4;
-const TITLE_BYTES = 64;
-/** Byte offsets: dqix_hud's int32s, dqix_gl_layout's floats and whether there are any, the page title, the map layer. */
+/** Byte offsets: dqix_hud's int32s, dqix_gl_layout's floats and whether there are any, the map layer. */
 const AT = (() => {
   const ints = 0;
   const layout = ints + HUD_INTS * 4;
   const hasLayout = layout + LAYOUT_FLOATS * 4;
-  const title = hasLayout + 4;
-  const map = title + TITLE_BYTES;
-  return { ints, layout, hasLayout, title, map, end: map + MAP_BYTES };
+  const map = hasLayout + 4;
+  return { ints, layout, hasLayout, map, end: map + MAP_BYTES };
 })();
 export const HUD_MIRROR_BYTES = AT.end;
 
@@ -33,12 +31,6 @@ export function writeHudMirror(m: DqixModule, buf: SharedArrayBuffer) {
   if (layout)
     new Float32Array(buf, AT.layout, LAYOUT_FLOATS).set(new Float32Array(heap.buffer, layout, LAYOUT_FLOATS));
   new Int32Array(buf, AT.hasLayout, 1)[0] = layout ? 1 : 0;
-  const title = m._dqix_page_title();
-  const out = new Uint8Array(buf, AT.title, TITLE_BYTES);
-  out.fill(0);
-  out.set(
-    heap.subarray(title, title + TITLE_BYTES - 1).subarray(0, Math.max(0, heap.indexOf(0, title) - title)),
-  );
   new Uint8Array(buf, AT.map, MAP_BYTES).set(heap.subarray(m._dqix_hud_map(), m._dqix_hud_map() + MAP_BYTES));
 }
 
@@ -56,7 +48,6 @@ export function readHudMirror(
     layout: hasLayout ? new Float32Array(buf, AT.layout, LAYOUT_FLOATS) : null,
     screen,
     map: new Uint8Array(buf, AT.map, MAP_BYTES),
-    title: cText(new Uint8Array(buf), AT.title, AT.title + TITLE_BYTES),
     ram: ramOf(ram),
   };
 }

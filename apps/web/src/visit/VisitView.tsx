@@ -24,7 +24,6 @@ import {
   NameTab,
   OVER_CANVAS,
   PAGE,
-  PageBar,
 } from "../ui/kit";
 import { ASKS_AT, Asks, HUD_TR, MINIMAP, PARTY_W, PartyCards, WHO } from "../ui/Social";
 import { Screens } from "../ui/screens";
@@ -380,11 +379,6 @@ export function VisitView(props: {
     <div className={GAME}>
       <canvas id="dqix-gl" ref={glCanvas} className={GL_CANVAS} />
       <canvas ref={canvas} className={OVER_CANVAS} />
-      <PageBar
-        bar={(el) => {
-          hud.pageBar = el;
-        }}
-      />
       {storing && <Banner error>Not saved to the server yet: retrying</Banner>}
       {(view.status !== "playing" || screen) && !error && (
         <Cover>

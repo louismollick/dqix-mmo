@@ -71,9 +71,10 @@ the local server; never deployed yet):
   whole. Two-page menus (Equip, Attributes, records, an item's list and its
   card, the quest list, treasure maps, the canvass map pick, the story so
   far, character creation) show both pages side by side in one panel over
-  the dimmed world, with a title bar (Esc closes); the mouse touches the
-  right page. Cutscenes fill the window with the scene; a movie or a 2D
-  story screen shows its own screen alone (both stacked if it spans both);
+  the dimmed world; the mouse touches the right page. Cutscenes fill the
+  window with the scene; a movie or a 2D story screen shows its own screen
+  alone (both stacked if it spans both; the opening movie, never the
+  title's START beside it);
   fades keep the layout before them. A new character's name is typed on the
   keyboard.
 - Ghosts: other players on your Map walk in your game with a nameplate, each

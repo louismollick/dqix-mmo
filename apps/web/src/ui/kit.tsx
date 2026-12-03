@@ -149,20 +149,6 @@ export const GAME = "game relative h-full overflow-hidden";
 export const GL_CANVAS = "block h-full w-full [image-rendering:pixelated]";
 export const OVER_CANVAS = "over absolute inset-0 block h-full w-full [image-rendering:pixelated]";
 
-/** The title bar over the game's two-page menus: hud-frame.ts fills it (title, how to close) and places it. */
-export function PageBar({ bar }: { bar: (el: HTMLElement | null) => void }) {
-  return (
-    <div
-      hidden
-      ref={bar}
-      className="pagebar pointer-events-none absolute flex items-center justify-between rounded-t-md border-[3px] border-b-0 border-rim bg-fill-solid/90 px-3 font-serif text-[clamp(11px,1.1vw,16px)] font-medium"
-    >
-      <span />
-      <span className="font-sans font-bold text-grey" />
-    </div>
-  );
-}
-
 /** A line over the game, top centre (on a touch screen under the chat's row): an error, or a notice. */
 export function Banner({ children, error }: { children: ReactNode; error?: boolean }) {
   return (

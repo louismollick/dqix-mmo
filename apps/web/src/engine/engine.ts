@@ -56,8 +56,6 @@ export interface DqixModule {
   _dqix_ghosts(): number;
   /** Enhanced: where each screen is on the GPU canvas and what the window shows (LAYOUT floats, engine/runtime/web_gl.c), or 0 when the page draws them. */
   _dqix_gl_layout(): number;
-  /** Enhanced: the two-page panel's title (a NUL-terminated UTF-8 string, "" none). */
-  _dqix_page_title(): number;
   /** Enhanced: the mouse at canvas pixels, mapped to the touch screen by the engine's layout; 0 when the page maps it. */
   _dqix_set_pointer(down: number, x: number, y: number): number;
   /** Classic (0) or Enhanced (1); returns 1 if Enhanced is on after it (it needs WebGL2). */
@@ -87,28 +85,8 @@ type ModuleOptions = {
 };
 type CreateModule = (opts: ModuleOptions) => Promise<DqixModule>;
 
-/** dqix_gl_layout's floats (engine/runtime/web_gl.c): see `Shown` in ui/screens.ts and `layoutMode`. */
-export const LAYOUT_FLOATS = 24;
-
-/** What the window shows (engine/runtime/layout.h LAYOUT_*): the world, two pages in a panel, one screen alone, both stacked. */
-export type LayoutMode = "world" | "pages" | "single" | "stacked";
-const MODES: readonly LayoutMode[] = ["world", "pages", "single", "stacked"];
-/** The window's layout from dqix_gl_layout: the mode, and the two-page panel's title bar and pages (canvas pixels). */
-export function layoutMode(l: Float32Array): {
-  mode: LayoutMode;
-  /** single: which screen shows. */
-  screen: "top" | "bottom";
-  bar: { x: number; y: number; w: number; h: number };
-  pages: { x: number; y: number; w: number; h: number };
-} {
-  const rect = (i: number) => ({ x: l[i] ?? 0, y: l[i + 1] ?? 0, w: l[i + 2] ?? 0, h: l[i + 3] ?? 0 });
-  return {
-    mode: MODES[l[14] ?? 0] ?? "world",
-    screen: l[15] === 0 ? "top" : "bottom",
-    bar: rect(16),
-    pages: rect(20),
-  };
-}
+/** dqix_gl_layout's floats (engine/runtime/web_gl.c says what each is): see `Shown` in ui/screens.ts. */
+export const LAYOUT_FLOATS = 20;
 
 export interface EngineInput {
   /** DS buttons, bits: A B SELECT START RIGHT LEFT UP DOWN R L X Y. */

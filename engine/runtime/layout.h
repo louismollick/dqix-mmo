@@ -67,11 +67,9 @@ enum {
     LAYOUT_SINGLE,              /* one screen alone, 4:3 (a movie, a 2D story screen: the other is black) */
     LAYOUT_STACKED              /* both screens as one picture (a movie over both) */
 };
-/* this frame's; *screen: LAYOUT_SINGLE's (0 top, 1 bottom); panel: LAYOUT_PAGES' title bar over
- * the pages and the pages, on the canvas (DS pixels: x, y, w, h each) */
-int  layout_mode(int* screen, float bar[4], float pages[4]);
-/* LAYOUT_PAGES' title: what the game shows, as far as its overlays tell ("" none) */
-const char* layout_page_title(void);
+/* this frame's; *screen: LAYOUT_SINGLE's (0 top, 1 bottom); pages: LAYOUT_PAGES' two pages on the
+ * canvas (DS pixels: x, y, w, h) */
+int  layout_mode(int* screen, float pages[4]);
 /* A point on the canvas of v (lx, ly in canvas units: DS pixels) -> the touch
  * screen's pixel; 0 when it isn't on it, unless clamp (a drag that started
  * on it stays on its edge, as a stylus would at the rim). */
