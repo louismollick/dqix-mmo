@@ -93,7 +93,7 @@ typedef struct {
 typedef struct {
     uint32_t col[256]; uint8_t prio[256]; uint8_t flag[256]; uint8_t win[256]; uint8_t mos[256];
     const TxTag* tag[256]; uint32_t ucol[256]; int tagged;              /* HD text, as in BgLine */
-    uint32_t col2[256];                                                 /* HD text: the sprite pixel under the one shown (0: none) */
+    uint32_t col2[256]; uint8_t flag2[256];                             /* HD text: the sprite pixel under the one shown (0: none), and its flag */
 } ObjLine;
 
 /* HD text: lines with letters this frame, and the ones near those last frame */
@@ -277,6 +277,7 @@ static void render_objs(Engine* e, int eng, int y, ObjLine* out) {
     memset(out->mos, 0, sizeof out->mos);
     memset(out->win, 0, sizeof out->win);
     memset(out->col2, 0, sizeof out->col2);
+    memset(out->flag2, 0, sizeof out->flag2);
     out->tagged = 0;
 #ifdef DQIX_PIXDBG
     if (g_ldump_on > 0) memset(&g_ldump[eng][4][y * 256], 0, sizeof(LDump) * 256);
@@ -383,13 +384,13 @@ static void render_objs(Engine* e, int eng, int y, ObjLine* out) {
                 }
             }
             if (mode == 2) { if (opaque) out->win[sx] = 1; continue; }
-            if (opaque && mode != 3 && (out->col[sx] & PX_OPAQUE) && prio >= out->prio[sx] && !out->col2[sx] && !tx_same_px(tag, out->tag[sx])) out->col2[sx] = col | PX_OPAQUE;
+            if (opaque && mode != 3 && (out->col[sx] & PX_OPAQUE) && prio >= out->prio[sx] && !out->col2[sx] && !tx_same_px(tag, out->tag[sx])) { out->col2[sx] = col | PX_OPAQUE; out->flag2[sx] = mode == 1 ? 0x80 : 0x10; }
             if (!opaque) {                                          /* clear pixel: still carries priority / mosaic */
                 if (!(out->col[sx] & PX_OPAQUE)) { out->prio[sx] = (uint8_t)prio; out->mos[sx] = (uint8_t)mosaic; }
                 continue;
             }
             if (!(out->col[sx] & PX_OPAQUE) || prio < out->prio[sx]) {
-                if ((out->col[sx] & PX_OPAQUE) && !tx_same_px(tag, out->tag[sx])) out->col2[sx] = out->col[sx];   /* (HD text: what a letter here covers) */
+                if ((out->col[sx] & PX_OPAQUE) && !tx_same_px(tag, out->tag[sx])) { out->col2[sx] = out->col[sx]; out->flag2[sx] = out->flag[sx]; }   /* (HD text: what a letter here covers) */
                 out->col[sx] = col | PX_OPAQUE;
                 out->prio[sx] = (uint8_t)prio;
                 out->flag[sx] = mode == 3 ? (uint8_t)(0xC0 | ((a2 >> 12) + 1)) : mode == 1 ? 0x80 : 0x10;
@@ -873,9 +874,12 @@ static void compose_line(Engine* e, int eng, int y, uint32_t disp, uint32_t* lin
                     if (L >= 4) {
                         if (!(wm & 0x10) || !(objl.col[x] & PX_OPAQUE) || objl.prio[x] != L - 4) continue;
                         uint32_t c = (obj_tagged && objl.tag[x]) ? objl.ucol[x] : objl.col[x];
-                        if (!(c & PX_OPAQUE) && obj_tagged && objl.tag[x]) c = objl.col2[x];   /* a letter sprite over another sprite */
+                        uint32_t f = objl.flag[x];
+                        /* a letter sprite over another sprite: that one, as it is drawn (a message box's
+                         * semi-transparent fill under the letters of a spell cast in the field) */
+                        if (!(c & PX_OPAQUE) && obj_tagged && objl.tag[x]) { c = objl.col2[x]; f = objl.flag2[x]; }
                         if (!(c & PX_OPAQUE)) continue;
-                        v = to6(c) | ((uint32_t)objl.flag[x] << 24);
+                        v = to6(c) | (f << 24);
                     } else if (L == 0 && bg_3d) {
                         if (!(wm & 1)) continue;
                         if (gl3d) v = 0xFFu << 24;

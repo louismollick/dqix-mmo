@@ -118,9 +118,6 @@ English<TAB>translation[<TAB>flags]
   the X button), nor 256-colour ones.
 - A covered row with fewer than 6 letters showing stays English ("c." of
   "Misc."), and so does a row a window covers the end of ("Midhea").
-- A spell cast outside battle: the message box keeps the English letters'
-  dark outlines under the translation (the game draws them as sprites the
-  text-free picture can't leave out).
 - The Tag-mode profile's greeting ("Hee hee! Hello, I'm Adenine the
   Herbalist.") stays English: the Japanese one is a single page where the
   English has two.
