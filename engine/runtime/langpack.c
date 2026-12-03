@@ -129,6 +129,47 @@ static void add_line(const char* en, int el, const char* tr, int trl) {
     g_line[g_nline].key = dup(key, (int)strlen(key)); g_line[g_nline].tr = dup(tr, trl); g_nline++;
 }
 
+/* Lines with names in them: '*' in the key for a name (any letters), '#' for a number; tag: the English's
+ * names' tags, in order; lit: the key's longest run of letters (a row without it can't match) */
+typedef struct { char* key; const char* tr; char* lit; char tag[4][24]; int ntag; } WLine;
+static WLine* g_wline; static int g_nwline;
+static void add_wline(const char* en, const char* tr) {
+    char key[256], tag[4][24]; int k = 0, lits = 0, nt = 0, n = (int)strlen(en);
+    for (int i = 0; i < n && k < 255; i++) {
+        if (en[i] == '<') {
+            const char* e = strchr(en + i, '>'); if (!e) return;
+            int tl = (int)(e - en - i - 1); const char* t = en + i + 1;
+            if (!strncmp(t, "IF_", 3)) return;                            /* (choices: pages only) */
+            if ((tl >= 4 && !strncmp(t, "val_", 4)) || (tl >= 3 && !strncmp(t, "NUM", 3))) key[k++] = '#';
+            else if (tag_kind(t, tl) == TAG_VALUE) {
+                if (nt == 4 || (k && key[k - 1] == '*')) return;          /* (two names together: no telling where one ends) */
+                key[k++] = '*'; snprintf(tag[nt++], sizeof tag[0], "%.*s", tl, t);
+            }
+            i = (int)(e - en); continue;
+        }
+        if (alnum((unsigned char)en[i])) { key[k++] = (char)lowc((unsigned char)en[i]); lits++; }
+    }
+    key[k] = 0;
+    if (lits < 6 || !nt) return;
+    int bs = 0, bl = 0;
+    for (int i = 0; i < k; ) { int j = i; while (j < k && key[j] != '*' && key[j] != '#') j++; if (j - i > bl) { bl = j - i; bs = i; } i = j + 1; }
+    static int cap; if (g_nwline == cap) { cap = cap ? cap * 2 : 1024; g_wline = realloc(g_wline, sizeof *g_wline * (size_t)cap); }
+    WLine* w = &g_wline[g_nwline++];
+    w->key = dup(key, k); w->tr = dup(tr, (int)strlen(tr)); w->lit = dup(key + bs, bl); w->ntag = nt;
+    memcpy(w->tag, tag, sizeof tag);
+}
+
+/* tags with a value inside (<ST=<val_10>,1>, <PLTT=<val_1>>): layout and colour, nothing shown; left out */
+static void strip_nested(char* s) {
+    char* o = s;
+    for (char* p = s; *p; ) {
+        if (*p == '<') { char* e = strchr(p + 1, '>'); char* in = strchr(p + 1, '<');
+            if (e && in && in < e) { char* e2 = strchr(e + 1, '>'); if (e2) { p = e2 + 1; continue; } } }
+        *o++ = *p++;
+    }
+    *o = 0;
+}
+
 static char* anchor_of(const char* en);
 static void add_entry(const char* en, const char* tr) {
     int np = count(en, "<PAGE>");
@@ -141,13 +182,23 @@ static void add_entry(const char* en, const char* tr) {
         g_npage++;
     }
     /* lines: each line of a menu's items (English and translation with as many), or the whole text */
-    int nl = count(en, "\\n");
+    int nl = count(en, "\\n"), names = has_names(en, (int)strlen(en));
     if (strstr(en, "<PAGE>")) return;
-    if (nl > 1 && nl == count(tr, "\\n")) for (int i = 0; i < nl; i++) {
+    if (nl > 1 && !names && nl == count(tr, "\\n")) for (int i = 0; i < nl; i++) {   /* (a sentence with a name: its lines don't pair up) */
         int el, tl; const char* e = part(en, "\\n", i, &el); const char* t = part(tr, "\\n", i, &tl);
         add_line(e, el, t, tl);
     }
+    if (strstr(en, "<XY=")) {                       /* text put in places (<XY=x,y>): each place's text is a line on screen */
+        int ne = count(en, "<XY="), nt = count(tr, "<XY=");
+        for (int i = 1; i < ne && i < nt; i++) {
+            if (ne != nt && i > 1) break;                                /* (not as many places: the first only, "MP Required:") */
+            int el, tl; const char* e = part(en, "<XY=", i, &el); const char* t = part(tr, "<XY=", i, &tl);
+            const char* ee = memchr(e, '>', (size_t)el); const char* te = memchr(t, '>', (size_t)tl);
+            if (ee && te) add_line(ee + 1, el - (int)(ee + 1 - e), te + 1, tl - (int)(te + 1 - t));
+        }
+    }
     add_line(en, (int)strlen(en), tr, (int)strlen(tr));          /* (the whole: text the game wraps itself) */
+    if (names && !strchr(en, '\\') && strlen(en) < 120) add_wline(en, tr);   /* a short line with a name ("Adenine the Herbalist's battle records.") */
     /* names: short text with nothing filled in (monsters, items, spells): a value the game puts in a sentence */
     if (!strchr(en, '\\') && !has_names(en, (int)strlen(en)) && strlen(en) < 40 && !strstr(en, "val_")) {
         static int cap; if (g_nname == cap) { cap = cap ? cap * 2 : 4096; g_name = realloc(g_name, sizeof *g_name * (size_t)cap); }
@@ -200,6 +251,7 @@ static void load(void) {
         if (*line != '#') {
             char* t1 = strchr(line, '\t');
             if (t1) { *t1 = 0; char* tr = t1 + 1; char* t2 = strchr(tr, '\t'); if (t2) *t2 = 0;
+                strip_nested(line); strip_nested(tr);
                 if (*line && *tr) add_entry(line, tr); }
         }
         line = nl ? nl + 1 : NULL;
@@ -240,7 +292,7 @@ static void load(void) {
     }
     if (!g_font_data) { fprintf(stderr, "language file: no font\n"); return; }
     g_on = g_npage > 0 || g_nline > 0;
-    fprintf(stderr, "language file: %d pages, %d lines, %d names\n", g_npage, g_nline, g_nname);
+    fprintf(stderr, "language file: %d pages, %d lines (%d with names), %d names\n", g_npage, g_nline, g_nwline, g_nname);
 }
 int lang_on(void) { if (g_on < 0) load(); return g_on; }
 
@@ -336,6 +388,7 @@ static int m(int t, int pos) {
     case T_JMP: return m(k->next, pos);
     case T_ANY:
         for (int e = pos; e <= g_pl; e++) {
+            if (e >= pos + 2 && g_p[e - 1] == ' ' && strchr(".!?", g_p[e - 2])) break;   /* (a value never runs over a sentence's end) */
             const Tok* n = &g_t[k->next];
             if (n->k == T_LIT && (e + n->len > g_pl || memcmp(g_p + e, g_lit + n->off, n->len))) continue;   /* (quick: the next literal must start here) */
             g_cs[t] = (int16_t)pos; g_cl[t] = (int16_t)(e - pos);
@@ -413,18 +466,50 @@ static const char* name_tr(const char* v) {
     while (lo <= hi) { int mid = (lo + hi) / 2, c = strcmp(g_name[mid].en, s); if (!c) return g_name[mid].tr; if (c < 0) lo = mid + 1; else hi = mid - 1; }
     return NULL;
 }
+/* the English value a translation's tag names: same role ("TARGET" for "DEF_ART_TARGET"), or one ending
+ * with it; -1: none. tags: the English's, n of them. */
+static int tag_index(const char* tag, const char (*tags)[28], int n) {
+    const char* r = role(tag); size_t rl = strlen(r);
+    for (int i = 0; i < n; i++) if (!strcmp(role(tags[i]), r)) return i;
+    for (int i = 0; i < n; i++) { const char* c = role(tags[i]); size_t cl = strlen(c); if (cl > rl && !strcmp(c + cl - rl, r)) return i; }
+    return -1;
+}
+/* A translation's value tags that name none of the English's (Japanese <str_1> where the English has
+ * <DEF_ART_ACTOR>) take the English values the translation names nowhere, in order. spare[i]: the English
+ * value the translation's i-th value tag takes (-1: its own, or none). */
+static void spare_values(const char* tr, const char (*tags)[28], int n, int* spare, int nspare) {
+    int named[16] = { 0 }, which[32], nv = 0;
+    for (const char* s = tr; (s = strchr(s, '<')) && nv < 32; s++) {
+        const char* e = strchr(s, '>'); if (!e) break;
+        char name[28]; int nn = 0; for (const char* p = s + 1; p < e && *p != ' ' && nn < 27; p++) name[nn++] = *p; name[nn] = 0;
+        if (tag_kind(s + 1, (int)(e - s - 1)) != TAG_VALUE || !strncmp(name, "val_", 4) || !strncmp(name, "NUM", 3) || !strncmp(name, "IF_", 3)
+            || !strncmp(name, "ELSE_", 5) || !strncmp(name, "ENDIF_", 6)) continue;
+        const char* r = role(name);
+        int i = tag_index(name, tags, n); which[nv++] = i < 0 && (!strcmp(r, "HERO") || !strcmp(r, "LEADER")) ? -2 : i;   /* (the Hero's name: cap_val) */
+        if (i >= 0 && i < 16) named[i] = 1;
+    }
+    for (int v = 0, next = 0; v < nspare; v++) {
+        spare[v] = -1;
+        if (v >= nv || which[v] != -1) continue;
+        while (next < n && next < 16 && (named[next] || !strncmp(tags[next], "val_", 4))) next++;
+        if (next < n && next < 16) spare[v] = next++;
+    }
+}
 #include "ghost.h"
-static const char* cap_val(const char* tag) {
+static const char (*cur_tags(void))[28] {
+    static char t[16][28]; for (int i = 0; i < g_cur.ncap; i++) memcpy(t[i], g_cur.cap[i].name, 28); return (const char (*)[28])t;
+}
+static const char* cap_val(const char* tag, int spare) {
     const char* r = role(tag);
+    int i = tag_index(tag, cur_tags(), g_cur.ncap);
+    if (i >= 0) return g_cur.cap[i].val;
+    if (spare >= 0) return g_cur.cap[spare].val;                  /* (not the Hero's: spare_values) */
     int named = !strcmp(r, "HERO") || !strcmp(r, "LEADER") || !strncmp(r, "str_", 4);
     if (named) {     /* a name in the translation the English page doesn't have (Japanese names the leader more often): the Hero's */
-        int any_str = 0; for (int i = 0; i < g_cur.ncap; i++) { if (!strcmp(role(g_cur.cap[i].name), r)) return g_cur.cap[i].val; any_str |= !strncmp(g_cur.cap[i].name, "str_", 4); }
+        int any_str = 0; for (int k = 0; k < g_cur.ncap; k++) any_str |= !strncmp(g_cur.cap[k].name, "str_", 4);
         static GhostHero h;
         if ((strncmp(r, "str_", 4) || !any_str) && ghost_read_hero(&h) && h.name[0]) return h.name;
     }
-    for (int i = 0; i < g_cur.ncap; i++) if (!strcmp(role(g_cur.cap[i].name), r)) return g_cur.cap[i].val;
-    size_t rl = strlen(r);
-    for (int i = 0; i < g_cur.ncap; i++) { const char* c = role(g_cur.cap[i].name); size_t cl = strlen(c); if (cl > rl && !strcmp(c + cl - rl, r)) return g_cur.cap[i].val; }
     return NULL;
 }
 static int choice_of(const char* name) {           /* the branch the English took for this condition (0: unknown) */
@@ -435,12 +520,13 @@ static int choice_of(const char* name) {           /* the branch the English too
 /* the translation with the values filled in: g_cur.tr, and its speaker g_cur.tspk */
 static void fill(const char* s, uint32_t* out, int* n, int cap, uint32_t* spk, int* spkl) {
     *n = 0; *spkl = 0;
-    int want[8], at[8], depth = 0; char fam[8][28];
+    int want[8], at[8], depth = 0, nv = 0, spare[32]; char fam[8][28];
     while (*s == '<') { const char* e = strchr(s, '>'); if (!e || tag_kind(s + 1, (int)(e - s - 1)) != TAG_EMPTY) break; s = e + 1; }   /* (<N_TURN>...) */
     if (s[0] == '/' && s[1] == '/') {               /* //speaker// */
         const char* e = strstr(s + 2, "//");
         if (e) { const char* p = s + 2; while (p < e && *spkl < 32) spk[(*spkl)++] = (uint32_t)utf8(&p); s = e + 2; while (*s == ' ') s++; }
     }
+    spare_values(s, cur_tags(), g_cur.ncap, spare, 32);
     while (*s && *n < cap) {
         int shown = 1; for (int d = 0; d < depth; d++) if (want[d] != at[d]) shown = 0;
         if (s[0] == '\\' && s[1] == 'n') { if (shown) out[(*n)++] = 10; s += 2; continue; }
@@ -448,12 +534,13 @@ static void fill(const char* s, uint32_t* out, int* n, int cap, uint32_t* spk, i
             const char* e = strchr(s, '>'); if (!e) break;
             char name[28]; int nn = 0; for (const char* p = s + 1; p < e && *p != ' ' && nn < 27; p++) name[nn++] = *p; name[nn] = 0;
             char f[28]; family(name, f);
-            int is_if = !strncmp(name, "IF_", 3);
+            int is_if = !strncmp(name, "IF_", 3), is_else = !strncmp(name, "ELSE_", 5), is_end = !strncmp(name, "ENDIF_", 6);
             if (is_if && (!depth || !f[0] || strcmp(f, fam[depth - 1]))) { if (depth < 8) { want[depth] = choice_of(name + 3); at[depth] = 0; snprintf(fam[depth], 28, "%s", f); depth++; } }
-            else if (depth && (is_if || !strncmp(name, "ELSE_", 5))) at[depth - 1]++;
-            else if (depth && !strncmp(name, "ENDIF_", 6)) depth--;
-            else if (shown && tag_kind(s + 1, (int)(e - s - 1)) == TAG_VALUE) {
-                const char* v = cap_val(name);
+            else if (depth && (is_if || is_else)) at[depth - 1]++;
+            else if (depth && is_end) depth--;
+            else if (!is_if && !is_else && !is_end && tag_kind(s + 1, (int)(e - s - 1)) == TAG_VALUE) {
+                int vi = !strncmp(name, "val_", 4) || !strncmp(name, "NUM", 3) ? -1 : nv++;     /* (counted as spare_values does) */
+                const char* v = shown ? cap_val(name, vi >= 0 && vi < 32 ? spare[vi] : -1) : NULL;
                 if (v) { const char* t = name_tr(v); if (t) while (*t && *n < cap) out[(*n)++] = (uint32_t)utf8(&t); else put_text(out, n, cap, v, (int)strlen(v)); }
             }
             s = e + 1; continue;
@@ -462,6 +549,71 @@ static void fill(const char* s, uint32_t* out, int* n, int cap, uint32_t* spk, i
         if (shown) out[(*n)++] = (uint32_t)c;
     }
     while (*n && (out[0] == 10)) { memmove(out, out + 1, sizeof *out * (size_t)--(*n)); }
+}
+
+/* the template that matches low (len bytes, the text lower case), the one whose literal letters cover most
+ * of it; -1: none */
+static int best_page(const char* low, int len) {
+    char t[2048]; if (len > 2047) return -1;
+    memcpy(t, low, (size_t)len); t[len] = 0;
+    int best = -1, bscore = -1;
+    long budget = 2000000;                                         /* (a page's matching, all of it: a file with many loose templates stays quick) */
+    for (int i = 0; i < g_npage && budget > 0; i++) {
+        const Page* pg = &g_page[i];
+        if ((pg->anchor && !strstr(t, pg->anchor)) || !compile(pg->en)) continue;
+        budget -= 100000;
+        g_p = t; g_pl = len; g_steps = 0;
+        int ok = m(0, 0);
+        budget += 100000 - g_steps;                                  /* (what it really took) */
+        if (g_log > 1) { fprintf(stderr, "  try '%s' -> %d (%ld steps):", pg->en, ok, g_steps); for (int q = 0; q < g_nt; q++) fprintf(stderr, " %d:%s'%.*s'", g_t[q].k, g_t[q].name, g_t[q].k == T_LIT ? g_t[q].len : 0, g_lit + g_t[q].off); fprintf(stderr, "\n"); }
+        if (!ok) continue;
+        int sc = path_score();
+        if (sc < 3) continue;                                         /* (all values, no text of its own: it would match anything) */
+        if (sc > bscore) { bscore = sc; best = i; }
+    }
+    return best;
+}
+/* page `best` matched with low/cased (len bytes): its values taken, its translation filled in and added to
+ * g_cur.tr (on a new line after what's there) */
+static void take_page(int best, const char* low, const char* cased, int len, int flat) {
+    const Page* pg = &g_page[best];
+    if (!g_cur.pg) g_cur.pg = pg;
+    char t[2048]; memcpy(t, low, (size_t)len); t[len] = 0;
+    compile(pg->en); g_p = t; g_pl = len; g_steps = 0; m(0, 0);
+    g_cur.ncap = 0; g_cur.nchoice = 0;
+    for (int t2 = 0, guard = 0; t2 >= 0 && t2 < g_nt && g_t[t2].k != T_END && guard++ < 4 * TOK_MAX; ) {
+        const Tok* k = &g_t[t2];
+        if (k->k == T_ANY && g_cur.ncap < 16) { Cap* c = &g_cur.cap[g_cur.ncap++]; snprintf(c->name, sizeof c->name, "%s", k->name);
+            int n = g_cl[t2] < 95 ? g_cl[t2] : 95; memcpy(c->val, cased + g_cs[t2], (size_t)n); c->val[n] = 0; }
+        if (k->k == T_GRP && g_cur.nchoice < 8) { snprintf(g_cur.choice[g_cur.nchoice].key, 28, "%s", k->name); g_cur.choice[g_cur.nchoice++].br = g_br[t2]; }
+        t2 = k->k == T_GRP ? k->alt[g_br[t2]] : k->next;
+    }
+    uint32_t tr[1024], spk[32]; int n, sl;
+    fill(pg->tr, tr, &n, 1024, spk, &sl);
+    if (!g_cur.trl) { memcpy(g_cur.tspk, spk, sizeof *spk * (size_t)sl); g_cur.tspkl = sl; }
+    else if (n && g_cur.trl < 1024) g_cur.tr[g_cur.trl++] = 10;
+    for (int i = 0; i < n && g_cur.trl < 1024; i++) g_cur.tr[g_cur.trl++] = flat && tr[i] == 10 ? 0x3000 : tr[i];   /* (a sentence of several: one line) */
+}
+/* The page matched whole, else as sentences ("Adenine casts Midheal. Emmett's wounds are healed!": two
+ * messages the game put in one box), each on its own line. 0: no match. g_tries: the matchings it may
+ * still do (each tries the whole file) */
+static int g_tries;
+static int take_sentences(const char* low, const char* cased, int len, int depth) {
+    if (g_tries-- <= 0) return 0;
+    int b = best_page(low, len);
+    if (b >= 0) { take_page(b, low, cased, len, depth > 0); return 1; }
+    if (depth >= 3) return 0;
+    for (int i = 1; i + 2 < len; i++) {
+        if (!strchr(".!?", low[i]) || low[i + 1] != ' ') continue;
+        if (g_tries-- <= 0) return 0;
+        int left = best_page(low, i + 1);
+        if (left < 0) continue;
+        int trl = g_cur.trl; const Page* pg = g_cur.pg;
+        take_page(left, low, cased, i + 1, 1);
+        if (take_sentences(low + i + 2, cased + i + 2, len - i - 2, depth + 1)) return 1;
+        g_cur.trl = trl; g_cur.pg = pg;
+    }
+    return 0;
 }
 
 /* Reads the page the game is typing; when it changed, matches it. 0: no page. */
@@ -490,37 +642,10 @@ static int page_now(void) {
     /* the letters of the text, without the speaker (the box's letters begin with them) */
     const char* body = cased; if (g_cur.spkl) { const char* e = strstr(cased + 2, "//"); if (e) body = e + 2; }
     g_cur.keyl = letters_key(body, (int)strlen(body), g_cur.key, sizeof g_cur.key);
-    /* the best match: the template whose literal letters cover most of the page */
-    int best = -1, bscore = -1;
-    g_p = low; g_pl = cl;
-    long budget = 2000000;                                         /* (a page's matching, all of it: a file with many loose templates stays quick) */
-    for (int i = 0; i < g_npage && budget > 0; i++) {
-        const Page* pg = &g_page[i];
-        if ((pg->anchor && !strstr(low, pg->anchor)) || !compile(pg->en)) continue;
-        budget -= 100000;
-        g_steps = 0;
-        int ok = m(0, 0);
-        budget += 100000 - g_steps;                                  /* (what it really took) */
-        if (g_log > 1) { fprintf(stderr, "  try '%s' -> %d (%ld steps):", pg->en, ok, g_steps); for (int q = 0; q < g_nt; q++) fprintf(stderr, " %d:%s'%.*s'", g_t[q].k, g_t[q].name, g_t[q].k == T_LIT ? g_t[q].len : 0, g_lit + g_t[q].off); fprintf(stderr, "\n"); }
-        if (!ok) continue;
-        int sc = path_score();
-        if (sc < 3) continue;                                         /* (all values, no text of its own: it would match anything) */
-        if (sc > bscore) { bscore = sc; best = i; }
-    }
-    if (best >= 0) {
-        const Page* pg = &g_page[best]; g_cur.pg = pg;
-        compile(pg->en); g_steps = 0; m(0, 0);
-        g_cur.ncap = 0; g_cur.nchoice = 0;
-        for (int t2 = 0, guard = 0; t2 >= 0 && t2 < g_nt && g_t[t2].k != T_END && guard++ < 4 * TOK_MAX; ) {
-            const Tok* k = &g_t[t2];
-            if (k->k == T_ANY && g_cur.ncap < 16) { Cap* c = &g_cur.cap[g_cur.ncap++]; snprintf(c->name, sizeof c->name, "%s", k->name);
-                int n = g_cl[t2] < 95 ? g_cl[t2] : 95; memcpy(c->val, cased + g_cs[t2], (size_t)n); c->val[n] = 0; }
-            if (k->k == T_GRP && g_cur.nchoice < 8) { snprintf(g_cur.choice[g_cur.nchoice].key, 28, "%s", k->name); g_cur.choice[g_cur.nchoice++].br = g_br[t2]; }
-            t2 = k->k == T_GRP ? k->alt[g_br[t2]] : k->next;
-        }
-        fill(pg->tr, g_cur.tr, &g_cur.trl, 1024, g_cur.tspk, &g_cur.tspkl);
-    }
-    if (g_log) fprintf(stderr, "[f%llu] language: page '%.80s' -> %s\n", (unsigned long long)g_frame, cased, best >= 0 ? g_page[best].en : "(none)");
+    /* the best match: the template whose literal letters cover most of the page; else sentences matched one by one */
+    g_tries = 8;
+    if (!take_sentences(low, cased, cl, 0)) { g_cur.pg = NULL; g_cur.trl = 0; g_cur.tspkl = 0; }
+    if (g_log) fprintf(stderr, "[f%llu] language: page '%.80s' -> %s\n", (unsigned long long)g_frame, cased, g_cur.pg ? g_cur.pg->en : "(none)");
     return cl > 0;
 }
 
@@ -586,6 +711,80 @@ static int fill_line(const char* s, char nums[4][12], uint32_t* out, int cap) {
             if (!strncmp(s + 1, "val_", 4) || !strncmp(s + 1, "NUM", 3)) { int vi = k < 3 ? k++ : 3; for (const char* d = nums[vi]; *d && n < cap; d++) out[n++] = (uint32_t)*d; }
             s = e + 1; continue; }
         out[n++] = (uint32_t)utf8(&s);
+    }
+    return n;
+}
+
+/* a line with names (WLine) matching letters t: the names' letters (g_wcs/g_wce: where each starts and ends
+ * in t0), the numbers' digits */
+static int g_wcs[4], g_wce[4];
+static int wild(const char* k, const char* t, const char* t0, int ci, int ni, char nums[4][12]) {
+    for (;;) {
+        if (!*k) return !*t;
+        if (*k == '*') {
+            for (const char* e = t + 1; e <= t + strlen(t); e++) {
+                g_wcs[ci] = (int)(t - t0); g_wce[ci] = (int)(e - t0);
+                if (wild(k + 1, e, t0, ci + 1, ni, nums)) return 1;
+            }
+            return 0;
+        }
+        if (*k == '#') {
+            if (*t < '0' || *t > '9') return 0;
+            int l = 0; while (*t >= '0' && *t <= '9') { if (ni < 4 && l < 11) nums[ni][l++] = *t; t++; }
+            if (ni < 4) nums[ni][l] = 0;
+            ni++; k++; continue;
+        }
+        if (*k != *t) return 0;
+        k++; t++;
+    }
+}
+/* a name in the file by its letters (lower case, nothing else: "legacyhunter"), or NULL */
+static const char* name_by_letters(const char* l, int n) {
+    for (int i = 0; i < g_nname; i++) {
+        const char* a = g_name[i].en; int k = 0;
+        for (; *a && k <= n; a++) { if (!alnum((unsigned char)*a)) continue; if (k == n || *a != l[k]) break; k++; }
+        if (!*a && k == n) return g_name[i].tr;
+    }
+    return NULL;
+}
+/* a line with names' translation: its names from the row's letters (cased: the same letters, case kept;
+ * translated when the file has them), its numbers in order */
+static int fill_wline(const WLine* w, const char* txt, const char* cased, const int cs[4], const int ce[4], char nums[4][12], uint32_t* out, int cap) {
+    char tags[4][28]; for (int i = 0; i < w->ntag; i++) snprintf(tags[i], 28, "%s", w->tag[i]);
+    int spare[16]; spare_values(w->tr, (const char (*)[28])tags, w->ntag, spare, 16);
+    int n = 0, k = 0, nv = 0;
+    for (const char* s = w->tr; *s && n < cap; ) {
+        if (s[0] == '\\' && s[1] == 'n') { out[n++] = ' '; s += 2; continue; }
+        if (*s == '<') { const char* e = strchr(s, '>'); if (!e) break;
+            char name[28]; int nn = 0; for (const char* p = s + 1; p < e && *p != ' ' && nn < 27; p++) name[nn++] = *p; name[nn] = 0;
+            if (!strncmp(name, "val_", 4) || !strncmp(name, "NUM", 3)) { int vi = k < 3 ? k++ : 3; for (const char* d = nums[vi]; *d && n < cap; d++) out[n++] = (uint32_t)*d; }
+            else if (tag_kind(s + 1, (int)(e - s - 1)) == TAG_VALUE && strncmp(name, "IF_", 3) && strncmp(name, "ELSE_", 5) && strncmp(name, "ENDIF_", 6)) {
+                int v = nv++, i = tag_index(name, (const char (*)[28])tags, w->ntag);
+                if (i < 0 && v < 16) i = spare[v];
+                if (i >= 0) {
+                    const char* t = name_by_letters(txt + cs[i], ce[i] - cs[i]);
+                    if (t) while (*t && n < cap) out[n++] = (uint32_t)utf8(&t);
+                    else for (int q = cs[i]; q < ce[i] && n < cap; q++) out[n++] = (unsigned char)cased[q];
+                }
+            }
+            s = e + 1; continue; }
+        out[n++] = (uint32_t)utf8(&s);
+    }
+    return n;
+}
+
+/* A row's translation by the lines with names it matches (every one must give the same text: the file
+ * has "<TARGET> the <str_1>'s..." and "<str_2> the <str_1>'s..."); 0: none */
+static int wline_text(const char* txt, const char* cased, uint32_t* out, int cap) {
+    int n = 0; uint32_t other[256];
+    for (int i = 0; i < g_nwline; i++) {
+        const WLine* w = &g_wline[i];
+        if (!strstr(txt, w->lit)) continue;
+        char nums[4][12] = { { 0 } };
+        if (!wild(w->key, txt, txt, 0, 0, nums)) continue;
+        int m = fill_wline(w, txt, cased, g_wcs, g_wce, nums, n ? other : out, n ? 256 : cap);
+        if (!n) n = m;
+        else if (m != n || memcmp(other, out, sizeof *out * (size_t)n)) return 0;
     }
     return n;
 }
@@ -883,7 +1082,7 @@ static int by_scr(const void* a, const void* b) {
 static int by_x2(const void* a, const void* b) { return ((const Seen*)a)->in->ox[g_sort_eng] - ((const Seen*)b)->in->ox[g_sort_eng]; }
 
 /* a line of 2D letters on screen */
-typedef struct { int a, b, x0, x1, y, tl, used; char txt[256]; } Row;
+typedef struct { int a, b, x0, x1, y, tl, used; char txt[256], cased[256]; int16_t src[256]; } Row;   /* src: each letter's (index in the sorted list) */
 static int g_add; static TxInst* g_adds[64];
 /* one more instance in place of English letters: a label cell at (x0, y), like `first` (colour, layer) */
 static void put_cell(int eng, TxInst* first, int cell, int x0, int y, int w) {
@@ -903,6 +1102,9 @@ void lang_2d(void) {
     if (g_log) page_now();                                          /* (logs each page, in any renderer) */
     if (!g_comp_gl || !g_tx_active) { g_nlbox[0] = g_nlbox[1] = 0; return; }
     page_now();
+    static int seen_most[2]; static uint32_t seen_hash;          /* (the last frame's, both screens: the page's block may be on the other) */
+    int frame_most[2] = { 0, 0 };
+    if (seen_hash != g_cur.hash) { seen_hash = g_cur.hash; seen_most[0] = seen_most[1] = 0; }
     for (int eng = 0; eng < 2; eng++) {
         g_nlbox[eng] = 0; g_add = 0;
         static Seen s[TX_LIST_MAX]; int n = 0;
@@ -922,30 +1124,41 @@ void lang_2d(void) {
             int b = a + 1;
             while (b < n && abs(s[b].in->oy[eng] - s[a].in->oy[eng]) <= 2 && s[b].in->ox[eng] - (s[b - 1].in->ox[eng] + s[b - 1].in->w) <= 8) b++;
             Row* r = &rows[nr++]; r->a = a; r->b = b; r->tl = 0; r->used = 0; r->x0 = 9999; r->x1 = -9999;
+            int last = -1, mark = 0;                               /* the last letter's; a mark since ("693/693") */
             for (int k = a; k < b; k++) {
                 int ch = s[k].ch;
                 if (ch < 0) {      /* a "shadow" with no twin within a pixel is a letter after all (the e of "Delete") */
                     char nm[16]; tx_font_glyph(s[k].in->font, s[k].in->index, nm, sizeof nm, NULL, NULL); ch = (nm[0] && !nm[1]) ? nm[0] : 0;
                     for (int q = a; q < b; q++) if (q != k && s[q].in->glyph == s[k].in->glyph && abs(s[q].in->ox[eng] - s[k].in->ox[eng]) <= 1 && abs(s[q].in->oy[eng] - s[k].in->oy[eng]) <= 1) ch = 0;
                 }
-                if (ch > 0 && alnum(ch) && r->tl < 255) r->txt[r->tl++] = (char)lowc(ch);
+                if (ch > 0 && !alnum(ch)) mark = 1;
+                if (ch > 0 && alnum(ch) && r->tl < 254) {
+                    /* two numbers a mark or a gap keeps apart ("Lv. 91" and the next window's "693/693"): '|' between them
+                     * (no key has one: such a row is never one number) */
+                    if (ch >= '0' && ch <= '9' && last >= 0 && r->tl && r->txt[r->tl - 1] >= '0' && r->txt[r->tl - 1] <= '9'
+                        && (mark || s[k].in->ox[eng] - (s[last].in->ox[eng] + s[last].in->w) >= 3)) { r->cased[r->tl] = '|'; r->src[r->tl] = (int16_t)k; r->txt[r->tl++] = '|'; }
+                    r->cased[r->tl] = (char)ch; r->src[r->tl] = (int16_t)k; r->txt[r->tl++] = (char)lowc(ch); last = k; mark = 0;
+                }
                 TxInst* in = s[k].in;
                 if (s[k].ch >= 0 && in->ox[eng] < r->x0) r->x0 = in->ox[eng];
                 if (in->ox[eng] + in->w > r->x1) r->x1 = in->ox[eng] + in->w;
             }
-            r->txt[r->tl] = 0;
+            r->txt[r->tl] = 0; r->cased[r->tl] = 0;
             int f0 = a; while (f0 < b - 1 && s[f0].ch < 0) f0++;
             r->y = s[f0].in->oy[eng];
             a = b;
         }
         /* text in several rows, one under the other: a message the game types into a 2D box (battle results:
-         * the page), or text the game wraps itself (an item's description: one line of the file) */
+         * the page), or text the game wraps itself (an item's description: one line of the file). A page's: the
+         * block that spells most of it (pass 0 finds how much), not a name in a list it starts with */
+        const Cur* pgs[2] = { g_cur.pg ? &g_cur : NULL, g_prev.trl ? &g_prev : NULL };
+        int most[2] = { seen_most[0], seen_most[1] };
+        for (int pass = 0; pass < 2; pass++)
         for (int i = 0; i < nr; i++) {
             if (rows[i].used) continue;
-            const Cur* pgs[2] = { g_cur.pg ? &g_cur : NULL, g_prev.trl ? &g_prev : NULL };
             for (int q = 0; q < 3 && !rows[i].used; q++) {
                 const Cur* pg = q < 2 ? pgs[q] : NULL;
-                if (q < 2 && (!pg || !pg->keyl)) continue;
+                if ((q < 2 && (!pg || !pg->keyl)) || (pass == 0 && !pg)) continue;
                 char cat[1024]; int cl = 0, line_y = rows[i].y, pitch = 16, lines = 1, nb = 0;
                 int blk[32], at = i;                                      /* the block's rows, in reading order */
                 const Line* ln = NULL; char nums[4][12]; int ln_nb = 0;
@@ -954,7 +1167,11 @@ void lang_2d(void) {
                     if (pg && (cl + rows[at].tl > pg->keyl || strncmp(pg->key + cl, rows[at].txt, (size_t)rows[at].tl))) break;
                     if (rows[at].y - line_y >= 8) { if (line_y == rows[i].y) pitch = rows[at].y - line_y; line_y = rows[at].y; lines++; }
                     memcpy(cat + cl, rows[at].txt, (size_t)rows[at].tl); cl += rows[at].tl; cat[cl] = 0; blk[nb++] = at;
-                    if (!pg && lines > 1) { const Line* l2 = line_for(cat, cl, 1, nums); if (l2) { ln = l2; ln_nb = nb; } }
+                    if (!pg && lines > 1) {
+                        const Line* l2 = line_for(cat, cl, 1, nums);
+                        if (!l2 && lines >= 3 && cl >= 30) l2 = line_for(cat, cl, 0, nums);   /* (the start of a description its box cuts off) */
+                        if (l2) { ln = l2; ln_nb = nb; }
+                    }
                     /* the next row: further right on this line (a small gap split it), else the next line in the same column
                      * (rows of other windows at the same height come in between) */
                     int nx = -1, ny = -1;
@@ -968,6 +1185,8 @@ void lang_2d(void) {
                     }
                     at = nx >= 0 ? nx : ny;
                 }
+                if (pass == 0) { if (cl > most[q]) most[q] = cl; if (cl > frame_most[q]) frame_most[q] = cl; continue; }
+                if (pg && cl < most[q]) continue;
                 if (!pg) { if (!ln) { if (g_log > 1 && lines > 1 && g_frame % 30 == 0) fprintf(stderr, "[f%llu] language: 2D rows %d.. '%s' -> -\n", (unsigned long long)g_frame, i, cat); continue; } nb = ln_nb; }
                 int last = nb ? blk[nb - 1] : -1;
                 if (last < 0 || cl < 4) continue;
@@ -1009,18 +1228,32 @@ void lang_2d(void) {
         for (int i = 0; i < nr; i++) {
             Row* r = &rows[i];
             if (r->used || g_add >= 64) continue;
-            char nums[4][12];
+            char nums[4][12]; int b = r->b, x1 = r->x1;                 /* (the row's letters this replaces: a..b, to x1) */
+            uint32_t cps[256]; int m2 = 0;
             const Line* ln = line_for(r->txt, r->tl, 1, nums);
             if (!ln && (ln = line_ending(r->txt, r->tl))) memset(nums, 0, sizeof nums);   /* (the end of a line: its start under a window) */
-            if (g_log > 1 && g_frame % 30 == 0) fprintf(stderr, "[f%llu] language: 2D row '%s' -> %s\n", (unsigned long long)g_frame, r->txt, ln ? ln->tr : "-");
-            if (!ln) continue;
-            uint32_t cps[256]; int m2 = fill_line(ln->tr, nums, cps, 256);
+            if (!ln) {                                                   /* a name and its number with no gap between ("Shield Skill 100"): the name */
+                int d = r->tl; while (d > 0 && r->txt[d - 1] >= '0' && r->txt[d - 1] <= '9') d--;
+                if (d < r->tl && d >= 3) {
+                    char t2[256]; memcpy(t2, r->txt, (size_t)d); t2[d] = 0;
+                    if ((ln = line_for(t2, d, 1, nums))) {
+                        b = r->src[d]; x1 = r->x0;
+                        for (int k = r->a; k < b; k++) if (s[k].in->ox[eng] + s[k].in->w > x1) x1 = s[k].in->ox[eng] + s[k].in->w;
+                    }
+                }
+            }
+            if (ln) m2 = fill_line(ln->tr, nums, cps, 256);
+            else {                                                       /* a line with names ("Adenine the Herbalist's battle records.") */
+                if (r->tl >= 6) m2 = wline_text(r->txt, r->cased, cps, 256);
+            }
+            if (g_log > 1 && g_frame % 30 == 0) fprintf(stderr, "[f%llu] language: 2D row '%s' -> %s\n", (unsigned long long)g_frame, r->txt, m2 ? (ln ? ln->tr : "(with names)") : "-");
+            if (!m2) continue;
             for (int k = 0; k < m2; k++) if (cps[k] == 10) cps[k] = ' ';
-            int w = room_right(eng, r->x0, r->x1, r->y); if (w > TXG_LMAXW - 2) w = TXG_LMAXW - 2;
+            int w = room_right(eng, r->x0, x1, r->y); if (w > TXG_LMAXW - 2) w = TXG_LMAXW - 2;
             int cell = cell_for(cps, m2, w);
             if (cell < 0) continue;
-            for (int k = r->a; k < r->b; k++) drop[s[k].li] = 1;
-            put_cell(eng, s[r->a].in, cell, r->x0, r->y, g_cell[cell].drawn_w > r->x1 - r->x0 ? g_cell[cell].drawn_w : r->x1 - r->x0);
+            for (int k = r->a; k < b; k++) drop[s[k].li] = 1;
+            put_cell(eng, s[r->a].in, cell, r->x0, r->y, g_cell[cell].drawn_w > x1 - r->x0 ? g_cell[cell].drawn_w : x1 - r->x0);
         }
         if (!g_add) continue;
         for (int i = 0; i < g_tx_n[eng]; i++) if (drop[i]) hide_inst(g_tx_list[eng][i]);
@@ -1028,4 +1261,5 @@ void lang_2d(void) {
         for (int k = 0; k < g_add && o < TX_LIST_MAX; k++) g_tx_list[eng][o++] = tx_inst_index(g_adds[k]);
         g_tx_n[eng] = o;
     }
+    seen_most[0] = frame_most[0]; seen_most[1] = frame_most[1];
 }
