@@ -50,6 +50,7 @@ extern int32_t g_hero_box[4];
 int ghost_look_ok(const uint8_t* look);   /* a look from the network is one the game can make (ghost.c) */
 extern int g_ghost_free_syncs;         /* > 0 while Ghosts are drawn: those ARM9 syncs cost no DS time (dispatch.c) */
 void ghost_swap(void);                 /* the 3D picture was swapped (gpu3d.c) */
+void ghost_frame(void);                /* each frame (io.c): no plates while the field isn't drawn */
 void ghost_party_frame(Cpu* c, uint32_t field);   /* after the party's frame on the field (transmog.c) */
 int ghost_field_building(uint32_t field);          /* a character's model is being built on this field (autosave.c) */
 /* Around every ARM9 thread switch and interrupt (threads.c, cpu_bios.c): a
