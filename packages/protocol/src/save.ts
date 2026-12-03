@@ -119,6 +119,16 @@ export function hasQuickSave(save: Uint8Array): boolean {
 }
 
 /**
+ * Slot 0 holds an adventure log (a church save). Not yet in the prologue,
+ * where a Hero's only save is the auto-save's quick save (engine/runtime/
+ * autosave.c): such a Hero can't go on a Visit, which boots the Quester's
+ * Rest, a place their story hasn't reached.
+ */
+export function hasAdventureLog(save: Uint8Array): boolean {
+  return save.length === SAVE_SIZE && save[EXISTS] === 1 && sealed(save, 0);
+}
+
+/**
  * The slot the game resumes from its title: a quick save first, then the
  * adventure log (slot 0, or its mirror in slot 1), or null for a save with
  * nothing to resume (a new game that never saved, or a broken file).

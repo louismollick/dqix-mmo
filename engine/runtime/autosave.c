@@ -16,16 +16,18 @@
  * "Load quick save data", which resumes on that spot and copies slot 0 back
  * over slot 1, as on a DS.
  *
- * When (autosave_field, the field's frame): not in a Visit; the card holds a
- * church save (slot 0), so never in the prologue; the game's own refusal in multiplayer (the menu's message 4703) doesn't
- * apply; free to walk for FREE_FRAMES in a row; no character model being
+ * When (autosave_field, the field's frame): not in a Visit; the game's own
+ * refusal in multiplayer (the menu's message 4703) doesn't apply; free to walk for FREE_FRAMES in a row; no character model being
  * built on the field (see BUFFER); and since the last quick
  * save a new map (the first one after loading counts: a resumed quick save
  * is gone from the card, "Creating backup"), a battle ended, or
- * EVERY_FRAMES passed. (The game's own saves, a Confession or the menu's
- * Quick Save, are made in dialogue or a menu, never while free to walk.) The
+ * EVERY_FRAMES passed. In the prologue too, before any church save: the
+ * menu's Quick Save works there, and leaves the card as ours does (slot 0
+ * empty, slot 1 the quick save, which the title resumes). (The game's own
+ * saves, a Confession or the menu's Quick Save, are made in dialogue or a
+ * menu, never while free to walk.) The
  * page can also ask for one now (autosave_request, before a Visit); when
- * it can't be made (no church save yet, refused, or the serializer failed)
+ * it can't be made (refused, or the serializer failed)
  * that is counted too (autosave_failed), so the page doesn't wait for it.
  *
  *   DQIX_AUTOSAVE_LOG=1   one line per quick save on stderr (tests) */
@@ -132,10 +134,9 @@ void autosave_field(Cpu* c, uint32_t field) {
     if (!(Q.wanted || Q.asked) || Q.free < FREE_FRAMES || !is_ram(mem_read32(FIELD_PTR))) return;
     if (ghost_field_building(field)) return;                /* after it (see BUFFER): a build takes under a second */
     uint32_t size;
-    const uint8_t* card = backup_image(&size);
+    backup_image(&size);
     Cpu saved = *c;
-    int can = size >= 0x10000u && card[21] == 1            /* a church save (slot 0's "exists" byte) */
-        && call(c, IN_MULTIPLAYER, call(c, LINK_STATE, 0, 0, 0, 0), 0, 0, 0) == 0;
+    int can = size >= 0x10000u && call(c, IN_MULTIPLAYER, call(c, LINK_STATE, 0, 0, 0, 0), 0, 0, 0) == 0;
     int ok = can && quick_save(c);
     *c = saved;
     if (!ok && Q.asked) Q.failed++;                         /* the page goes on without it */
