@@ -8,3 +8,14 @@
 # the field can't get the 257 KB block it needs and the game hangs.
 # Replace the allocation call (bl 0x02012d88) with a NOP.
 ov034 022a2878 e1a00000
+
+# Fast text. The message window's update, func_02065990(window, frames),
+# moves its text on by `n` letters each call (the position at window+0x80, in
+# 1/16 letters): n is the frames since the last call (2 at the game's 30 fps,
+# so 1 letter a frame), or 16 when its byte +0x19c5 is set, or 24 in one other
+# mode. `movne r4, #0x10` becomes `mov r4, #0x10`: 16 letters is the default
+# (the 24 still wins), 8 times faster: a 60-letter page shows in about 8 DS
+# frames instead of 60.
+# Dialogue and battle messages alike; A still turns each page. r4 is only read
+# once more (0x02065d04) before 0x02065d58 reuses it.
+main 02065cf0 e3a04010

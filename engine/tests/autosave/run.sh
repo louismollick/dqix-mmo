@@ -25,8 +25,9 @@ TITLE="600:touch=128,160:4;800:A:5;1000:A:5;1200:A:5;1400:A:5;1600:A:5;1800:A:5"
 fail=0
 
 # 1. Load (close the priest's lines), a battle (fought with Up/Down/A: these exact
-# presses win it), then a warp to Stornway.
-FIGHT=""; f=3300; while [ $f -le 4600 ]; do FIGHT="$FIGHT;$f:UP:4;$((f + 10)):DOWN:4;$((f + 20)):A:6"; f=$((f + 40)); done
+# presses win it; they stop once it's won, or the Hero walks into the next
+# monster before the warp), then a warp to Stornway.
+FIGHT=""; f=3300; while [ $f -le 4200 ]; do FIGHT="$FIGHT;$f:UP:4;$((f + 10)):DOWN:4;$((f + 20)):A:6"; f=$((f + 40)); done
 cp "$SAVE" "$OUT/play/a.sav"
 (cd "$OUT/play" && env DQIX_RTC=1760000000 DQIX_NO_SETTINGS=1 DQIX_AUTOSAVE_LOG=1 DQIX_BATTLE=3200 DQIX_WARP=5200,100 \
   DQIX_INPUT="600:touch=128,160:4;800:A:5;1000:A:5;1200:A:5;1400:A:5;1600:A:5;1900:A:5;2000:A:5$FIGHT;5400:A:5;5500:A:5;5600:A:5;5700:A:5" \
