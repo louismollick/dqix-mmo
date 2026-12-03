@@ -5,7 +5,8 @@
  * game in that same running game (no reload), and asking for another gives
  * back the one that never saved. Then a Hero with a save (made by the script:
  * the list only starts new games): Play puts its save in the running game,
- * whose title then loads it into the field (the page's URL names the Hero),
+ * whose title the page then presses through, under a black cover, into the
+ * field (the page's URL names the Hero; New Hero: into character creation),
  * a reload goes straight back into the Hero's game, and the game's auto-save
  * reaches the server, and a picture of the Hero once they could walk: the
  * list then shows it. With the server's copy of the game (the shadow:
@@ -19,7 +20,7 @@
 import { readFileSync, writeFileSync } from "node:fs";
 import { hasQuickSave, summarize } from "@dqix-mmo/protocol/save";
 import type { Page } from "playwright-core";
-import { APP, BOOT, DEV_PARAMS, keptSave, prepare, profiles } from "./player";
+import { APP, DEV_PARAMS, keptSave, prepare, profiles } from "./player";
 
 const [rom, save] = process.argv.slice(2);
 if (!rom || !save) throw new Error("usage: bun e2e/heroes.ts <rom.nds> <a.sav>");
@@ -30,19 +31,30 @@ const DESKTOP = { width: 1280, height: 720 };
 
 const browser = profiles(["--mute-audio"]);
 type Dqix = {
-  module: { HEAPU8: Uint8Array; HEAPU32: Uint32Array; _dqix_frame(): number; _dqix_ram(): number };
+  module: {
+    HEAPU8: Uint8Array;
+    HEAPU32: Uint32Array;
+    _dqix_frame(): number;
+    _dqix_ram(): number;
+    _dqix_page_title(): number;
+  };
 };
 const dqix = (page: Page) => page.evaluate(() => !!(window as unknown as { __dqix?: unknown }).__dqix);
 /** The engine's frame and the Map in its RAM (game/hero.ts PLACE: 0 on the title screen). */
 const game = (page: Page) =>
   page.evaluate(() => {
     const d = (window as unknown as { __dqix?: Dqix }).__dqix;
-    if (!d) return { frame: -1, map: 0 };
+    if (!d) return { frame: -1, map: 0, page: "", title: false };
     const m = d.module;
     const at = m._dqix_ram() + 0xfb3f0;
+    const t = m._dqix_page_title();
     return {
       frame: m.HEAPU32[m._dqix_frame() / 4] ?? 0,
       map: (m.HEAPU8[at] ?? 0) | ((m.HEAPU8[at + 1] ?? 0) << 8),
+      /** The two-page menu's title (engine/runtime/layout.c): "New character" in character creation. */
+      page: String.fromCharCode(...m.HEAPU8.subarray(t, m.HEAPU8.indexOf(0, t))),
+      /** The title takes presses (its walk flag 1, no save loaded: game/title.ts). */
+      title: m.HEAPU8[m._dqix_ram() + 0x109da4] === 1 && !m.HEAPU32[(m._dqix_ram() + 0xf33e0) / 4],
     };
   });
 /** The server's copy of the game (a ShadowSaver: `checked` the frame it has checked to), or checked null without one. */
@@ -109,6 +121,14 @@ try {
   await page.locator(".heroes").waitFor({ state: "detached" });
   const first = new URL(page.url()).searchParams.get("hero");
   check(!!first && (await kept(page)), "New Hero plays in the running game (no reload), its id in the URL");
+  await until(
+    page,
+    async () => (await game(page)).page === "New character",
+    "New Hero never got to character creation",
+  );
+  check(true, "the title pressed through for New Hero: character creation");
+  await page.waitForTimeout(1000);
+  await page.screenshot({ path: "e2e/heroes-new-character.png" });
   const list = await heroesOnServer(page);
   check(list.length === 1 && list[0]?.id === first && list[0]?.summary === null, "one Hero, not saved yet");
   const again = await page.evaluate(async () => {
@@ -126,12 +146,8 @@ try {
     );
 
   // 2. A Hero with this save (into the slot that never saved), and the ROM again.
-  // The title's presses into the field, later than openPlayer's: after the Hero is picked.
-  const late = BOOT.split(";")
-    .map((p) => p.replace(/^\d+/, (f) => String(Number(f) + 9000)))
-    .join(";");
   await prepare(page, save);
-  await page.goto(`${APP}?${new URLSearchParams({ DQIX_INPUT: late, ...DEV_PARAMS })}`);
+  await page.goto(`${APP}?${new URLSearchParams(DEV_PARAMS)}`);
   await page.locator('input[type="file"]').setInputFiles(rom);
   const row = page.locator(".heroes .hero-row.on");
   await row.getByText(/Lv \d+/).waitFor({ timeout: 120_000 });
@@ -150,12 +166,29 @@ try {
     id === first && (await kept(page)),
     `Play put the save in the running game at frame ${at.frame} (no reload)`,
   );
+  // The title pressed through under the cover: never its menu (both screens), then the field.
+  const cover = page.locator(".title-cover");
+  await cover.waitFor({ timeout: 10_000 });
+  let shown = "";
   await until(
     page,
-    async () => (await game(page)).map === hero.map,
+    async () => {
+      const g = await game(page);
+      if (g.title && !(await cover.isVisible())) shown ||= `the title at frame ${g.frame}`;
+      return g.map === hero.map;
+    },
     `the game never reached map ${hero.map}`,
   );
   check(true, `the title loaded ${hero.name}'s save: map ${hero.map}`);
+  check(shown === "", `the title never showed uncovered (${shown || "covered"})`);
+  await cover.waitFor({ state: "hidden" });
+  await page.waitForTimeout(3000);
+  await page.screenshot({ path: "e2e/heroes-field.png" });
+  // The player has the buttons: their keys close the innkeeper's lines, so the Hero is free to walk (and auto-saves).
+  for (const key of ["Enter", "Enter", "Enter", "Enter", "Escape", "Escape"]) {
+    await page.keyboard.press(key, { delay: 80 });
+    await page.waitForTimeout(1500);
+  }
 
   // The auto-save reaches the server (the page stores the card when it changes).
   await until(page, async () => hasQuickSave(await keptSave(page)), "no quick save on the server");
@@ -188,8 +221,15 @@ try {
     .locator('input[type="file"]')
     .setInputFiles(rom)
     .catch(() => {}); // the ROM again if asked
-  await until(page, async () => (await game(page)).frame > 600, "the reload never got back into the game");
-  check(!(await page.locator(".heroes").isVisible()), "a reload went back into the Hero's game");
+  await until(
+    page,
+    async () => (await game(page)).map === hero.map,
+    "the reload never got back into the game",
+  );
+  check(
+    !(await page.locator(".heroes").isVisible()),
+    "a reload went back into the Hero's game, title pressed through",
+  );
 
   // The list again: the Hero in their portrait.
   await page.goto(`${APP}?${new URLSearchParams(DEV_PARAMS)}`);
