@@ -10,6 +10,7 @@
 #include "journal.h"
 #include "text_hd.h"
 #include "langpack.h"
+#include "pics.h"
 #include <stdio.h>
 #ifdef DQIX_PIXDBG
 /* DQIX_LAYERDUMP: per engine, layer (BG0-3, OBJ), pixel: g_vram offset of its 4-bit tile
@@ -46,8 +47,9 @@ static Engine g_eng[2] = {
 static inline uint16_t R16(Engine* e, uint32_t off) { uint16_t v; memcpy(&v, &g_io[e->base + off], 2); return v; }
 static inline uint32_t R32(Engine* e, uint32_t off) { uint32_t v; memcpy(&v, &g_io[e->base + off], 4); return v; }
 
-static inline uint8_t vr8(uint32_t a) { uint8_t* p = vram_ptr(a); return p ? *p : 0; }
-static inline uint16_t vr16(uint32_t a) { uint8_t* p = vram_ptr(a & ~1u); uint16_t v = 0; if (p) memcpy(&v, p, 2); return v; }
+/* (pics.h: a language file's pictures, where the game has the English ones) */
+static inline uint8_t vr8(uint32_t a) { const uint8_t* p = pic_ptr(vram_ptr(a)); return p ? *p : 0; }
+static inline uint16_t vr16(uint32_t a) { const uint8_t* p = pic_ptr(vram_ptr(a & ~1u)); uint16_t v = 0; if (p) memcpy(&v, p, 2); return v; }
 static inline uint16_t pal16(uint32_t off) { uint16_t v; memcpy(&v, &g_palette[off & 0x7FE], 2); return v; }
 
 /* ---------------------------------------------------------------- extended palettes */
@@ -140,21 +142,24 @@ static void render_text_bg(Engine* e, int eng, int bg, int y, BgLine* out) {
         uint32_t xx = (x + hofs) & (w - 1);
         uint32_t tx = xx >> 3;
         uint32_t sb = (tx >> 5) + (ty >> 5) * (w >> 8);
-        uint16_t ent = vr16(mapbase + sb * 0x800 + (((ty & 31) * 32 + (tx & 31)) * 2));
+        uint32_t eaddr = mapbase + sb * 0x800 + (((ty & 31) * 32 + (tx & 31)) * 2);
+        uint16_t ent = vr16(eaddr);
+        const PicCell* pc = c256 ? NULL : pic_cell(vram_ptr(eaddr), ent, charbase);   /* a language file's picture here */
         uint32_t py = yy & 7;
         if (ent & 0x800) py = 7 - py;
         uint32_t tile = ent & 0x3FF;
-        int flip = (ent & 0x400) != 0;
         /* one tile row: 8 (or 4) bytes, contiguous within a 16 KB VRAM page */
-        const uint8_t* row = c256 ? vram_ptr(charbase + tile * 64 + py * 8) : vram_ptr(charbase + tile * 32 + py * 4);
-        uint32_t palbase = c256 ? 0 : (ent >> 12) * 16;
-        TxTag* rowtags = (g_tx_active && !c256 && row) ? tx_vram_tags(row) : NULL;   /* HD text (4-bit tiles) */
+        const uint8_t* vrow = c256 ? vram_ptr(charbase + tile * 64 + py * 8) : vram_ptr(charbase + tile * 32 + py * 4);
+        const uint8_t* row = pc ? pc->px + (yy & 7) * 4 : vrow;   /* (what is drawn) */
+        uint32_t palbase = c256 ? 0 : pc ? pc->bank * 16u : (ent >> 12) * 16;
+        int flip = !pc && (ent & 0x400) != 0;
+        TxTag* rowtags = (g_tx_active && !c256 && row == vrow && row) ? tx_vram_tags(row) : NULL;   /* HD text (4-bit tiles) */
         /* HD text: a label the game has as a picture ("Back", "Lv"): its letters get tags made here */
         static TxTag synth[4][256];
         int lab = -1, ldx = 0, ldy = 0; TxInst* lin = NULL;
-        if (g_tx_active && g_tx_nlabels && !c256 && row && !flip && !(ent & 0x800)) {
+        if (g_tx_active && g_tx_nlabels && !c256 && row && row == vrow && !flip && !(ent & 0x800)) {
             const uint8_t* tp = vram_ptr(charbase + tile * 32);
-            if (tp) lin = tx_label_at(tp, eng, x - (int)(xx & 7), y - (int)(yy & 7), &ldx, &ldy);
+            if (tp && !pic_swapped(tp)) lin = tx_label_at(tp, eng, x - (int)(xx & 7), y - (int)(yy & 7), &ldx, &ldy);
             if (lin) lab = lin->index;
         }
         for (uint32_t px0 = xx & 7; px0 < 8 && x < 256; px0++, x++) {
@@ -362,7 +367,7 @@ static void render_objs(Engine* e, int eng, int y, ObjLine* out) {
                     if (tsy >= 192) tsy -= 256;
                     if (tp != last_tp || last_frame != g_frame || tsx != last_sx || tsy != last_sy) {
                         last_tp = tp; last_frame = g_frame; last_sx = tsx; last_sy = tsy;
-                        last_in = tp ? tx_label_at(tp, eng, tsx, tsy, &last_dx, &last_dy) : NULL;
+                        last_in = tp && !pic_swapped(tp) ? tx_label_at(tp, eng, tsx, tsy, &last_dx, &last_dy) : NULL;
                     }
                     const TxLabel* Lb = last_in ? &g_tx_labels[last_in->index] : NULL;
                     if (Lb && (unsigned)(last_dx + (tx & 7)) < Lb->w && (unsigned)(last_dy + (ty & 7)) < Lb->h
@@ -603,7 +608,7 @@ static void render_engine_line(int eng, int y) {
     Engine* e = &g_eng[eng];
     uint32_t* dst = &g_engine_out[eng][y * 256];
     uint32_t disp = R32(e, 0);
-    if (eng == 0 && y == 0) g_comp_has3d = 0;                       /* set again below if the 3D layer shows */
+    if (eng == 0 && y == 0) { g_comp_has3d = 0; pics_frame(); }    /* (has3d: set again below if the 3D layer shows) */
     if (y == 0) g_tx_n[eng] = 0;                                    /* HD text: the letters seen this frame */
     if (eng == 0 && g_comp_gl) memset(&g_comp_info[y * 256 * 4], 0, 256 * 4);
     uint16_t pow; memcpy(&pow, &g_io[0x304], 2);
@@ -843,9 +848,12 @@ static void compose_line(Engine* e, int eng, int y, uint32_t disp, uint32_t* lin
 #endif
             /* A language file's line (langpack.h): the game adds its letters' shadow with code HD text
              * doesn't follow, so where the box shows the 3D through it, the text-free pixel is made
-             * without the letters' layer at all (with it if that leaves no 3D: the box's fill is on it) */
+             * without the letters' layer at all (with it if that leaves no 3D: the box's fill is on it; or
+             * if it leaves only the 3D and the letters' layer isn't blended with it: the monster card's
+             * parchment, opaque on the letters' own layer, would show the backdrop) */
             int jb = lspan && x >= la && x <= lb ? lang_box_layer(eng, x, y) : -1;
             if (jb >= 0) any = 1;
+            int jb_blends = jb >= 0 && ((bldcnt >> 6) & 3) == 1 && (bldcnt >> jb & 1) && (bldcnt >> 8 & 1);
             if (any) {                                              /* the same pixel without the letters */
                 uint32_t n1 = backdrop, n2 = 0, n3 = 0;
                 for (int pass = 0; pass < 2; pass++) {
@@ -876,6 +884,7 @@ static void compose_line(Engine* e, int eng, int y, uint32_t disp, uint32_t* lin
                     n3 = n2; n2 = n1; n1 = v;
                 }
                 if (!pass && jb >= 0 && (n1 >> 24) != 0xFF && (n2 >> 24) != 0xFF) continue;
+                if (!pass && jb >= 0 && (n1 >> 24) == 0xFF && !jb_blends) continue;
                 break;
                 }
                 int fx0 = (wm & 0x20) != 0;

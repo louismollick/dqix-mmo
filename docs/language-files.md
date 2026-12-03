@@ -46,6 +46,13 @@ English<TAB>translation[<TAB>flags]
 - Flags: `ai` marks an entry translated by an AI rather than taken from an
   official translation (informational).
 - An entry with several `<PAGE>`s needs as many in its translation.
+- `#pictures`, last: the rest of the file is the other game's pictures, in
+  base64 (below). Made by `engine/tools/lang_pictures.py` from the player's
+  own two ROMs:
+
+  ```
+  python3 engine/tools/lang_pictures.py <USA rom.nds> <Japan rom.nds> <language file>
+  ```
 
 ## How the overlay finds the text (engine/runtime/langpack.c)
 
@@ -59,25 +66,44 @@ English<TAB>translation[<TAB>flags]
   looked up by their letters (numbers as wildcards); text the game wraps over
   several rows by the rows' letters together. A row a window covers the start
   of is looked up by its end (6 letters or more, one translation only).
-- Words the game draws as pictures (HD text's labels, `fonts/labels.bin`:
-  "Back", "Rarity", "Buy price:", "Menu"...): the label's English text is
-  looked up as a name and drawn in the label's place, over all of the label's
-  box (the English word's outlines go too).
+- Words the game draws as pictures (menu buttons, screen titles, the monster
+  card, the guestbook...): the Japanese game's own pictures, from the file's
+  `#pictures` (`engine/runtime/pics.c`). The English game's picture packs
+  (`X_en.pac`, and packs both ROMs have under one name) are paired with the
+  Japanese ROM's. Each frame, the English pictures in VRAM are found (by a
+  32-byte block only one of them has), and the renderer draws instead:
+  - a screen map's cells from the Japanese one, cell by cell, while a cell
+    still shows the English picture's tile (a cell the game writes its text
+    into stays the game's);
+  - a sprite sheet's tiles with each English cell showing its Japanese twin
+    at the same place (the English cell's size: a longer word is cut).
+
+  Its colours are the closest in the English palette (the game's palette
+  stays English). Where the layouts clash (the English game writes a value
+  where the Japanese picture has a word) the tool keeps the English cells or
+  blanks the Japanese ones (`RULES`); sprite files whose cells don't line up
+  are paired by hand (`PAIRS`).
+- Words drawn as pictures the Japanese pictures don't cover (HD text's labels,
+  `fonts/labels.bin`: "Rotate", "Buy price:", "Menu"...): the label's English
+  text is looked up as a name and drawn in the label's place, over all of the
+  label's box (the English word's outlines go too).
 - Drawn by the GPU renderer with HD text (Enhanced). Classic shows English.
 
 ## Known gaps
 
-- Words drawn as pictures that HD text has no label for stay English: about
-  95 of them (character creation, the stats page, vocation names, the guest
-  list, the monster card, Krak Pot's buttons, Confirm and Cancel). So do "HP",
-  "MP" and "Lv." (no entries for them).
-- A translated label's English descenders below its box can show ("y" and
-  "p" of "Buy price:").
+- Picture words with no Japanese picture in their file and no HD text label
+  stay English: the Tag-mode profile editor's (Confirm, Cancel, Front, Back,
+  Colour, Sort, By Name, By Type). "HP", "MP" and "Lv." stay as they are (the
+  Japanese game writes them so too).
+- Pictures in 3D textures aren't swapped (HD text's labels cover "Menu" by
+  the X button), nor 256-colour ones.
 - A covered row with fewer than 6 letters showing stays English ("c." of
   "Misc.").
 - Box sizes and typing speed are the English game's: a line wider than its
   window is drawn narrower (down to 60%).
 - Names the players type (the Hero, other players) stay as typed.
+- The Japanese pictures are DS pixels: a little softer than the HD text
+  around them.
 - The Japanese file is built from the player's own US and Japanese ROMs (text
   tables, map names and profile words paired by their ids, picture labels
   read off the Japanese game's pictures); lines the Japanese game doesn't

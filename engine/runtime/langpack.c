@@ -28,6 +28,7 @@
 #include "text_hd.h"
 #include "text_hd_glyphs.h"
 #include "langpack.h"
+#include "pics.h"
 #define STB_TRUETYPE_IMPLEMENTATION
 #define STBTT_STATIC
 #pragma GCC diagnostic push
@@ -155,6 +156,29 @@ static void add_entry(const char* en, const char* tr) {
     }
 }
 
+/* The file's pictures (pics.h): after a line "#pictures", the rest of the file is their data in base64
+ * (docs/language-files.md). The text ends there. */
+static void load_pictures(char* buf) {
+    char* p = strstr(buf, "\n#pictures");
+    if (!p) return;
+    *p = 0;
+    char* s = strchr(p + 1, '\n');
+    if (!s) return;
+    size_t cap = strlen(s) / 4 * 3 + 3, n = 0; uint32_t acc = 0; int bits = 0;
+    uint8_t* out = malloc(cap);
+    if (!out) return;
+    for (const unsigned char* c = (const unsigned char*)s; *c && *c != '='; c++) {
+        int v = *c >= 'A' && *c <= 'Z' ? *c - 'A' : *c >= 'a' && *c <= 'z' ? *c - 'a' + 26 : *c >= '0' && *c <= '9' ? *c - '0' + 52
+              : *c == '+' ? 62 : *c == '/' ? 63 : -1;
+        if (v < 0) continue;                                   /* (line ends) */
+        acc = acc << 6 | (uint32_t)v; bits += 6;
+        if (bits >= 8) { bits -= 8; if (n < cap) out[n++] = (uint8_t)(acc >> bits); }
+    }
+    if (!pics_load(out, n)) fprintf(stderr, "language file: its pictures aren't readable\n");
+    else if (g_log) fprintf(stderr, "language file: pictures (%zu bytes)\n", n);
+    free(out);
+}
+
 static void load(void) {
     const char* path = getenv("DQIX_LANGPACK");
     g_on = 0; g_log = getenv("DQIX_LANGLOG") ? atoi(getenv("DQIX_LANGLOG")) : 0;
@@ -169,6 +193,7 @@ static void load(void) {
     fclose(f); buf[n] = 0;
     if (!strncmp(buf, "\xEF\xBB\xBF", 3)) memmove(buf, buf + 3, (size_t)n - 2);   /* (a byte order mark) */
     if (strncmp(buf, "#dqix-language 1", 16)) { fprintf(stderr, "language file: %s isn't one (no #dqix-language 1)\n", path); free(buf); return; }
+    load_pictures(buf);
     for (char* line = buf; line && *line; ) {
         char* nl = strchr(line, '\n'); if (nl) *nl = 0;
         if (nl && nl > line && nl[-1] == '\r') nl[-1] = 0;
@@ -521,11 +546,13 @@ static int wmatch(const char* k, const char* t, char nums[4][12]) {     /* 2: th
 static const Line* line_for(const char* txt, int tl, int done, char nums[4][12]) {
     if (tl < 2) return NULL;
     int lit = 0; while (lit < tl && !(txt[lit] >= '0' && txt[lit] <= '9')) lit++;
-    if (lit < 2) return NULL;
+    const char* pre = txt;
+    if (lit == 0) { pre = "#"; lit = 1; }                          /* a number first ("+7 Exp."): the keys starting with one */
+    else if (lit < 2) return NULL;
     int lo = 0, hi = g_nline;
-    while (lo < hi) { int mid = (lo + hi) / 2; if (strncmp(g_line[mid].key, txt, (size_t)lit) < 0) lo = mid + 1; else hi = mid; }
+    while (lo < hi) { int mid = (lo + hi) / 2; if (strncmp(g_line[mid].key, pre, (size_t)lit) < 0) lo = mid + 1; else hi = mid; }
     const Line* found = NULL; char nn[4][12];
-    for (int i = lo; i < g_nline && !strncmp(g_line[i].key, txt, (size_t)lit) && i < lo + 4000; i++) {
+    for (int i = lo; i < g_nline && !strncmp(g_line[i].key, pre, (size_t)lit) && i < lo + 4000; i++) {
         int r = wmatch(g_line[i].key, txt, nn);
         if (!r || (done && r != 2)) continue;
         if (!found) { found = &g_line[i]; memcpy(nums, nn, sizeof nn); }
