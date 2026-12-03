@@ -215,6 +215,8 @@ export function GameView(props: {
     let named = false;
     /** The game wrote a save that's stored: the opening is over, no more skips. */
     let saved = false;
+    /** A skip ended on the time the server's copy allows: none after it (the game, a little slower than real time, would soon be within again). */
+    let spent = false;
     /** X or START held last frame (a press asks to skip once). */
     let asking = false;
     /** Frames a scene has shown in a row (the skip is offered after OFFER_AFTER). */
@@ -314,7 +316,8 @@ export function GameView(props: {
         const within = at - ((Date.now() - props.clock.at) / 1000) * DS_FPS < (OPENING_SKIP_S - 30) * DS_FPS;
         if (sceneNow.current === "run") {
           const keys = skipping.current?.({ hud: flags, free: !!hero }, at, at % DRAW_EVERY === 0) ?? null;
-          if (keys === null || !within) setScene("none");
+          if (!within) spent = true;
+          if (keys === null || spent) setScene("none");
           else {
             game?.fast(true);
             f.setInput({ keys, sticks: { lx: 0, ly: 0, rx: 0 }, pointer: null, touch: null });
@@ -374,7 +377,8 @@ export function GameView(props: {
         if (!step) skip.current = null;
         if (sceneNow.current !== "ask") {
           shownFor = inScene({ hud: flags, free: !!hero }) ? shownFor + 1 : 0;
-          const can = s.save === null && named && !saved && !step && within && shownFor >= OFFER_AFTER;
+          const can =
+            s.save === null && named && !saved && !step && within && !spent && shownFor >= OFFER_AFTER;
           setScene(can ? "can" : "none");
           const ask = (1 << DS_BIT.x) | (1 << DS_BIT.start);
           const asks = (input.keys & ask) !== 0;
