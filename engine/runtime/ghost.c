@@ -130,6 +130,7 @@ int ghost_read_hero(GhostHero* h) {
 typedef struct { int on, x, y, own; } Plate;
 static Plate g_plates[GHOST_MAX];     /* the picture being drawn */
 static int g_field_drawn;             /* the Hero was drawn on the field since the last swap */
+static uint64_t g_field_frame;        /* the frame it was last drawn there */
 void gpu3d_get_proj(int32_t out[16]);
 
 /* Where a point above the Ghost's feet lands in the 3D picture (256x192), or
@@ -162,7 +163,8 @@ static Plate g_hero_head, g_hero_feet;
 int32_t g_hero_box[4];
 
 /* The picture finished is the one drawn since the last swap. A swap without
- * a field draw in it (the field draws at 30 fps) keeps the last plates. */
+ * a field draw in it (the field draws at 30 fps) keeps the last plates
+ * (for a few frames: ghost_frame). */
 void ghost_swap(void) {
     if (!g_field_drawn && mem_read8(WALK_FLAG) == 1) return;
     uint16_t pow; memcpy(&pow, &g_io[0x304], 2);
@@ -179,6 +181,16 @@ void ghost_swap(void) {
     memset(g_plates, 0, sizeof g_plates);
     g_hero_head = g_hero_feet = (Plate){ 0, 0, 0, 0 };
     g_field_drawn = 0;
+}
+
+/* Each frame (io.c): once the field hasn't been drawn for a few frames, its
+ * plates (and the Hero's box) go. A menu screen of its own (Battle Records)
+ * stops drawing the field with the walk flag still 1, and ghost_swap would
+ * keep the last plates over it. The field draws every 2 frames. */
+void ghost_frame(void) {
+    if (g_frame - g_field_frame <= 6) return;
+    for (int g = 0; g < GHOST_MAX; g++) g_ghosts[g].plate_on = 0;
+    g_hero_box[0] = 0;
 }
 
 /* ---------------------------------------------------------------- looks
@@ -689,6 +701,7 @@ void wrap_party_draw(Cpu* c) {
         return;
     }
     g_field_drawn = 1;
+    g_field_frame = g_frame;
     Cpu in = *c;
     uint8_t* hero = ram(o, WINDOW);
     memcpy(g_saved, hero, WINDOW);

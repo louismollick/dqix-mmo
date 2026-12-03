@@ -5,6 +5,7 @@
 #include <string.h>
 #include "nds.h"
 #include "text_hd.h"
+#include "ghost.h"
 /* DQIX_RAMDUMP=dir,frame,frame...: main RAM at those frames (debugging) */
 static void ram_dump_check(void) {
     static int init; static char dir[256]; static unsigned long long at[64]; static int n;
@@ -186,7 +187,7 @@ void time_advance_lines(uint32_t lines) {
     while (lines--) {
         g_subline = 0;
         if (++g_vcount >= LINES_PER_FRAME) {
-            g_vcount = 0; g_frame++; wfc_frame(); ram_dump_check();
+            g_vcount = 0; g_frame++; wfc_frame(); ghost_frame(); ram_dump_check();
             if (g_frame_limit && g_frame >= g_frame_limit) rt_exit(0);
         }
         if (g_vcount < 192) gpu_render_line((int)g_vcount);
