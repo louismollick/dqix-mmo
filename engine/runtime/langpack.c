@@ -129,25 +129,28 @@ static void add_line(const char* en, int el, const char* tr, int trl) {
     g_line[g_nline].key = dup(key, (int)strlen(key)); g_line[g_nline].tr = dup(tr, trl); g_nline++;
 }
 
-/* Lines with names in them: '*' in the key for a name (any letters), '#' for a number; tag: the English's
- * names' tags, in order; lit: the key's longest run of letters (a row without it can't match) */
-typedef struct { char* key; const char* tr; char* lit; char tag[4][24]; int ntag; } WLine;
+/* Lines with names in them: '*' in the key for a name (any letters), '#' for a number; ws: 1 where the key
+ * starts a word; tag: the English's names' tags, in order; lit: the key's longest run of letters (a row
+ * without it can't match) */
+typedef struct { char* key; char* ws; const char* tr; char* lit; char tag[4][24]; int ntag; } WLine;
 static WLine* g_wline; static int g_nwline;
 static void add_wline(const char* en, const char* tr) {
-    char key[256], tag[4][24]; int k = 0, lits = 0, nt = 0, n = (int)strlen(en);
+    char key[256], ws[256], tag[4][24]; int k = 0, lits = 0, nt = 0, n = (int)strlen(en), word = 1;
     for (int i = 0; i < n && k < 255; i++) {
+        if (en[i] == ' ') { word = 1; continue; }
+        ws[k] = (char)word;
         if (en[i] == '<') {
             const char* e = strchr(en + i, '>'); if (!e) return;
             int tl = (int)(e - en - i - 1); const char* t = en + i + 1;
             if (!strncmp(t, "IF_", 3)) return;                            /* (choices: pages only) */
-            if ((tl >= 4 && !strncmp(t, "val_", 4)) || (tl >= 3 && !strncmp(t, "NUM", 3))) key[k++] = '#';
+            if ((tl >= 4 && !strncmp(t, "val_", 4)) || (tl >= 3 && !strncmp(t, "NUM", 3))) { key[k++] = '#'; word = 0; }
             else if (tag_kind(t, tl) == TAG_VALUE) {
                 if (nt == 4 || (k && key[k - 1] == '*')) return;          /* (two names together: no telling where one ends) */
-                key[k++] = '*'; snprintf(tag[nt++], sizeof tag[0], "%.*s", tl, t);
+                key[k++] = '*'; snprintf(tag[nt++], sizeof tag[0], "%.*s", tl, t); word = 0;
             }
             i = (int)(e - en); continue;
         }
-        if (alnum((unsigned char)en[i])) { key[k++] = (char)lowc((unsigned char)en[i]); lits++; }
+        if (alnum((unsigned char)en[i])) { key[k++] = (char)lowc((unsigned char)en[i]); lits++; word = 0; }
     }
     key[k] = 0;
     if (lits < 6 || !nt) return;
@@ -155,7 +158,7 @@ static void add_wline(const char* en, const char* tr) {
     for (int i = 0; i < k; ) { int j = i; while (j < k && key[j] != '*' && key[j] != '#') j++; if (j - i > bl) { bl = j - i; bs = i; } i = j + 1; }
     static int cap; if (g_nwline == cap) { cap = cap ? cap * 2 : 1024; g_wline = realloc(g_wline, sizeof *g_wline * (size_t)cap); }
     WLine* w = &g_wline[g_nwline++];
-    w->key = dup(key, k); w->tr = dup(tr, (int)strlen(tr)); w->lit = dup(key + bs, bl); w->ntag = nt;
+    w->key = dup(key, k); w->ws = dup(ws, k); w->tr = dup(tr, (int)strlen(tr)); w->lit = dup(key + bs, bl); w->ntag = nt;
     memcpy(w->tag, tag, sizeof tag);
 }
 
@@ -190,10 +193,10 @@ static void add_entry(const char* en, const char* tr) {
     }
     if (strstr(en, "<XY=")) {                       /* text put in places (<XY=x,y>): each place's text is a line on screen */
         int ne = count(en, "<XY="), nt = count(tr, "<XY=");
-        for (int i = 1; i < ne && i < nt; i++) {
+        for (int i = ne == nt ? 0 : 1; i < ne && i < nt; i++) {
             if (ne != nt && i > 1) break;                                /* (not as many places: the first only, "MP Required:") */
             int el, tl; const char* e = part(en, "<XY=", i, &el); const char* t = part(tr, "<XY=", i, &tl);
-            const char* ee = memchr(e, '>', (size_t)el); const char* te = memchr(t, '>', (size_t)tl);
+            const char* ee = i ? memchr(e, '>', (size_t)el) : e - 1; const char* te = i ? memchr(t, '>', (size_t)tl) : t - 1;   /* (before the first: no place) */
             if (ee && te) add_line(ee + 1, el - (int)(ee + 1 - e), te + 1, tl - (int)(te + 1 - t));
         }
     }
@@ -491,13 +494,21 @@ static void spare_values(const char* tr, const char (*tags)[28], int n, int* spa
     for (int v = 0, next = 0; v < nspare; v++) {
         spare[v] = -1;
         if (v >= nv || which[v] != -1) continue;
-        while (next < n && next < 16 && (named[next] || !strncmp(tags[next], "val_", 4))) next++;
+        while (next < n && next < 16 && (named[next] || !strncmp(tags[next], "val_", 4) || !strncmp(tags[next], "NUM", 3))) next++;
         if (next < n && next < 16) spare[v] = next++;
     }
 }
 #include "ghost.h"
 static const char (*cur_tags(void))[28] {
     static char t[16][28]; for (int i = 0; i < g_cur.ncap; i++) memcpy(t[i], g_cur.cap[i].name, 28); return (const char (*)[28])t;
+}
+/* the Hero's name (its letters, any case: "Liquid" stays a name, not the slime) */
+static int is_hero(const char* v, int n) {
+    static GhostHero h;
+    if (!ghost_read_hero(&h) || !h.name[0]) return 0;
+    int k = 0;
+    for (const char* a = h.name; *a; a++) { if (!alnum((unsigned char)*a)) continue; if (k >= n || lowc((unsigned char)*a) != lowc((unsigned char)v[k])) return 0; k++; }
+    return k == n;
 }
 static const char* cap_val(const char* tag, int spare) {
     const char* r = role(tag);
@@ -541,7 +552,7 @@ static void fill(const char* s, uint32_t* out, int* n, int cap, uint32_t* spk, i
             else if (!is_if && !is_else && !is_end && tag_kind(s + 1, (int)(e - s - 1)) == TAG_VALUE) {
                 int vi = !strncmp(name, "val_", 4) || !strncmp(name, "NUM", 3) ? -1 : nv++;     /* (counted as spare_values does) */
                 const char* v = shown ? cap_val(name, vi >= 0 && vi < 32 ? spare[vi] : -1) : NULL;
-                if (v) { const char* t = name_tr(v); if (t) while (*t && *n < cap) out[(*n)++] = (uint32_t)utf8(&t); else put_text(out, n, cap, v, (int)strlen(v)); }
+                if (v) { const char* t = is_hero(v, (int)strlen(v)) ? NULL : name_tr(v); if (t) while (*t && *n < cap) out[(*n)++] = (uint32_t)utf8(&t); else put_text(out, n, cap, v, (int)strlen(v)); }
             }
             s = e + 1; continue;
         }
@@ -717,12 +728,16 @@ static int fill_line(const char* s, char nums[4][12], uint32_t* out, int cap) {
 
 /* a line with names (WLine) matching letters t: the names' letters (g_wcs/g_wce: where each starts and ends
  * in t0), the numbers' digits */
-static int g_wcs[4], g_wce[4];
+static int g_wcs[4], g_wce[4], g_wsteps;
+static const char *g_wk0, *g_wkws, *g_tws;                       /* the key, where its words start; the row's (ws) */
 static int wild(const char* k, const char* t, const char* t0, int ci, int ni, char nums[4][12]) {
     for (;;) {
         if (!*k) return !*t;
         if (*k == '*') {
-            for (const char* e = t + 1; e <= t + strlen(t); e++) {
+            if (g_wkws[k - g_wk0] && !g_tws[t - t0]) return 0;        /* (a name starts a word where the English's does) */
+            for (const char* e = t + 1; *(e - 1); e++) {
+                if (++g_wsteps > 4000) return 0;
+                if (k[1] && g_wkws[k + 1 - g_wk0] && *e && !g_tws[e - t0]) continue;   /* (and so does what follows it: "Esther the", not "Es-the-r") */
                 g_wcs[ci] = (int)(t - t0); g_wce[ci] = (int)(e - t0);
                 if (wild(k + 1, e, t0, ci + 1, ni, nums)) return 1;
             }
@@ -749,7 +764,7 @@ static const char* name_by_letters(const char* l, int n) {
 }
 /* a line with names' translation: its names from the row's letters (cased: the same letters, case kept;
  * translated when the file has them), its numbers in order */
-static int fill_wline(const WLine* w, const char* txt, const char* cased, const int cs[4], const int ce[4], char nums[4][12], uint32_t* out, int cap) {
+static int fill_wline(const WLine* w, const char* txt, const char* cased, const char* ws, const int cs[4], const int ce[4], char nums[4][12], uint32_t* out, int cap) {
     char tags[4][28]; for (int i = 0; i < w->ntag; i++) snprintf(tags[i], 28, "%s", w->tag[i]);
     int spare[16]; spare_values(w->tr, (const char (*)[28])tags, w->ntag, spare, 16);
     int n = 0, k = 0, nv = 0;
@@ -762,9 +777,9 @@ static int fill_wline(const WLine* w, const char* txt, const char* cased, const 
                 int v = nv++, i = tag_index(name, (const char (*)[28])tags, w->ntag);
                 if (i < 0 && v < 16) i = spare[v];
                 if (i >= 0) {
-                    const char* t = name_by_letters(txt + cs[i], ce[i] - cs[i]);
+                    const char* t = is_hero(txt + cs[i], ce[i] - cs[i]) ? NULL : name_by_letters(txt + cs[i], ce[i] - cs[i]);
                     if (t) while (*t && n < cap) out[n++] = (uint32_t)utf8(&t);
-                    else for (int q = cs[i]; q < ce[i] && n < cap; q++) out[n++] = (unsigned char)cased[q];
+                    else for (int q = cs[i]; q < ce[i] && n < cap; q++) { if (q > cs[i] && ws[q] && n < cap - 1) out[n++] = ' '; out[n++] = (unsigned char)cased[q]; }
                 }
             }
             s = e + 1; continue; }
@@ -775,17 +790,25 @@ static int fill_wline(const WLine* w, const char* txt, const char* cased, const 
 
 /* A row's translation by the lines with names it matches (every one must give the same text: the file
  * has "<TARGET> the <str_1>'s..." and "<str_2> the <str_1>'s..."); 0: none */
-static int wline_text(const char* txt, const char* cased, uint32_t* out, int cap) {
+static int wline_text(const char* txt, const char* cased, const char* ws, int tl, uint32_t* out, int cap) {
+    static struct { uint32_t h; int n; uint32_t cps[128]; } memo[32]; static int next;   /* (rows stay the same frame after frame) */
+    uint32_t h = 2166136261u;
+    for (int i = 0; i < tl; i++) h = ((h ^ (unsigned char)cased[i]) * 16777619u ^ (unsigned char)ws[i]) * 16777619u;
+    for (int i = 0; i < 32; i++) if (memo[i].h == h) { int n = memo[i].n < cap ? memo[i].n : cap; memcpy(out, memo[i].cps, sizeof *out * (size_t)n); return n; }
     int n = 0; uint32_t other[256];
+    g_tws = ws;
     for (int i = 0; i < g_nwline; i++) {
         const WLine* w = &g_wline[i];
         if (!strstr(txt, w->lit)) continue;
         char nums[4][12] = { { 0 } };
+        g_wk0 = w->key; g_wkws = w->ws; g_wsteps = 0;
         if (!wild(w->key, txt, txt, 0, 0, nums)) continue;
-        int m = fill_wline(w, txt, cased, g_wcs, g_wce, nums, n ? other : out, n ? 256 : cap);
+        int m = fill_wline(w, txt, cased, ws, g_wcs, g_wce, nums, n ? other : out, n ? 256 : cap);
         if (!n) n = m;
-        else if (m != n || memcmp(other, out, sizeof *out * (size_t)n)) return 0;
+        else if (m != n || memcmp(other, out, sizeof *out * (size_t)n)) { n = 0; break; }
     }
+    if (n > 128) n = 0;
+    memo[next].h = h; memo[next].n = n; memcpy(memo[next].cps, out, sizeof *out * (size_t)n); next = (next + 1) % 32;
     return n;
 }
 
@@ -1082,7 +1105,7 @@ static int by_scr(const void* a, const void* b) {
 static int by_x2(const void* a, const void* b) { return ((const Seen*)a)->in->ox[g_sort_eng] - ((const Seen*)b)->in->ox[g_sort_eng]; }
 
 /* a line of 2D letters on screen */
-typedef struct { int a, b, x0, x1, y, tl, used; char txt[256], cased[256]; int16_t src[256]; } Row;   /* src: each letter's (index in the sorted list) */
+typedef struct { int a, b, x0, x1, y, tl, used; char txt[256], cased[256], ws[256]; int16_t src[256]; } Row;   /* src: each letter's (index in the sorted list); ws: 1 where a word starts */
 static int g_add; static TxInst* g_adds[64];
 /* one more instance in place of English letters: a label cell at (x0, y), like `first` (colour, layer) */
 static void put_cell(int eng, TxInst* first, int cell, int x0, int y, int w) {
@@ -1124,19 +1147,22 @@ void lang_2d(void) {
             int b = a + 1;
             while (b < n && abs(s[b].in->oy[eng] - s[a].in->oy[eng]) <= 2 && s[b].in->ox[eng] - (s[b - 1].in->ox[eng] + s[b - 1].in->w) <= 8) b++;
             Row* r = &rows[nr++]; r->a = a; r->b = b; r->tl = 0; r->used = 0; r->x0 = 9999; r->x1 = -9999;
-            int last = -1, mark = 0;                               /* the last letter's; a mark since ("693/693") */
+            int last = -1, mark = 0, glyph = -1;                   /* the last letter's; a mark since ("693/693"); the last of either */
             for (int k = a; k < b; k++) {
                 int ch = s[k].ch;
                 if (ch < 0) {      /* a "shadow" with no twin within a pixel is a letter after all (the e of "Delete") */
                     char nm[16]; tx_font_glyph(s[k].in->font, s[k].in->index, nm, sizeof nm, NULL, NULL); ch = (nm[0] && !nm[1]) ? nm[0] : 0;
                     for (int q = a; q < b; q++) if (q != k && s[q].in->glyph == s[k].in->glyph && abs(s[q].in->ox[eng] - s[k].in->ox[eng]) <= 1 && abs(s[q].in->oy[eng] - s[k].in->oy[eng]) <= 1) ch = 0;
                 }
+                int gap = glyph >= 0 ? s[k].in->ox[eng] - (s[glyph].in->ox[eng] + s[glyph].in->w) : 99;   /* (letters: 1 apart; a space: 3 or more) */
+                if (ch > 0) glyph = k;
                 if (ch > 0 && !alnum(ch)) mark = 1;
                 if (ch > 0 && alnum(ch) && r->tl < 254) {
+                    r->ws[r->tl] = gap >= 3;
                     /* two numbers a mark or a gap keeps apart ("Lv. 91" and the next window's "693/693"): '|' between them
                      * (no key has one: such a row is never one number) */
                     if (ch >= '0' && ch <= '9' && last >= 0 && r->tl && r->txt[r->tl - 1] >= '0' && r->txt[r->tl - 1] <= '9'
-                        && (mark || s[k].in->ox[eng] - (s[last].in->ox[eng] + s[last].in->w) >= 3)) { r->cased[r->tl] = '|'; r->src[r->tl] = (int16_t)k; r->txt[r->tl++] = '|'; }
+                        && (mark || s[k].in->ox[eng] - (s[last].in->ox[eng] + s[last].in->w) >= 3)) { r->cased[r->tl] = '|'; r->src[r->tl] = (int16_t)k; r->txt[r->tl++] = '|'; r->ws[r->tl] = 1; }
                     r->cased[r->tl] = (char)ch; r->src[r->tl] = (int16_t)k; r->txt[r->tl++] = (char)lowc(ch); last = k; mark = 0;
                 }
                 TxInst* in = s[k].in;
@@ -1244,12 +1270,13 @@ void lang_2d(void) {
             }
             if (ln) m2 = fill_line(ln->tr, nums, cps, 256);
             else {                                                       /* a line with names ("Adenine the Herbalist's battle records.") */
-                if (r->tl >= 6) m2 = wline_text(r->txt, r->cased, cps, 256);
+                if (r->tl >= 6) m2 = wline_text(r->txt, r->cased, r->ws, r->tl, cps, 256);
             }
             if (g_log > 1 && g_frame % 30 == 0) fprintf(stderr, "[f%llu] language: 2D row '%s' -> %s\n", (unsigned long long)g_frame, r->txt, m2 ? (ln ? ln->tr : "(with names)") : "-");
             if (!m2) continue;
             for (int k = 0; k < m2; k++) if (cps[k] == 10) cps[k] = ' ';
             int w = room_right(eng, r->x0, x1, r->y); if (w > TXG_LMAXW - 2) w = TXG_LMAXW - 2;
+            if (b < r->b && w > s[b].in->ox[eng] - 3 - r->x0) w = s[b].in->ox[eng] - 3 - r->x0;   /* (not over the number it keeps) */
             int cell = cell_for(cps, m2, w);
             if (cell < 0) continue;
             for (int k = r->a; k < b; k++) drop[s[k].li] = 1;
