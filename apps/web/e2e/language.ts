@@ -40,7 +40,7 @@ const until = async (page: Page, frame: number) => {
 
 const browser = profiles();
 try {
-  const page = await openPlayer(browser, "Language", rom, save);
+  const page = await openPlayer(browser, process.env.PROFILE ?? "Language", rom, save);
   page.on("console", (m) => /language/.test(m.text()) && console.log("engine:", m.text()));
   await until(page, 300);
   await page.keyboard.press("?");

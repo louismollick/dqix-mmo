@@ -1039,13 +1039,13 @@ static GLuint lang_texture(int j, int* w, int* h, int* hd) {
     if (j < 0 || j >= 8) return white_tex;
     uint32_t st = lang_box_stamp(j);
     if (tex[j] && stamps[j] == st) return tex[j];                  /* (drawn already) */
-    const uint8_t* px = lang_box_pixels(j, TXG_S, &st);
+    const uint8_t* px = lang_box_pixels(j, LANG_S, &st);
     if (!px) return white_tex;
     if (!tex[j]) { p_glGenTextures(1, &tex[j]); stamps[j] = st + 1; }
     if (stamps[j] != st) {
         stamps[j] = st;
         p_glBindTexture(GL_TEXTURE_2D, tex[j]);
-        p_glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, LANG_TW * TXG_S, LANG_TH * TXG_S, 0, GL_RGBA, GL_UNSIGNED_BYTE, px);
+        p_glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, LANG_TW * LANG_S, LANG_TH * LANG_S, 0, GL_RGBA, GL_UNSIGNED_BYTE, px);
         p_glGenerateMipmap(GL_TEXTURE_2D);
     }
     return tex[j];
@@ -1637,7 +1637,7 @@ static void upload_rgb(GLuint tex, const uint32_t* src) {
 /* HD text: the letters seen this frame (their atlas cells drawn when first
  * needed), the picture without them, and which are over each pixel. */
 void gl_set_hd_text(int on) { g_hd_text = on != 0; g_tx_active = g_hd_text; }
-void gl_hd_fonts(const char* dir) { txg_load_fonts(dir); txg_forget_cells(); memset(g_atlas_made, 0, sizeof g_atlas_made); }
+void gl_hd_fonts(const char* dir) { txg_load_fonts(dir); txg_forget_cells(); memset(g_atlas_made, 0, sizeof g_atlas_made); lang_forget_cells(); }
 static int hd_upload(int eng) {
     int n = g_tx_n[eng];
     { static int lg = -1; if (lg < 0) lg = getenv("DQIX_TXLOG") != NULL;

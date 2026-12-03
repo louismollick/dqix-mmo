@@ -52,6 +52,7 @@ export const shadowEnv = (c: BootClock): Record<string, string> => ({
   DQIX_RTC: String(c.rtc),
   DQIX_UTC_OFFSET: String(c.utcOffset),
   DQIX_WIDE_CULL: String(SHADOW_WIDE_CULL),
+  DQIX_LANGUAGE: String(c.language), // (the game's language, as the server's copy runs it)
   ...dqvcEnv(c.dqvcWeek),
 });
 

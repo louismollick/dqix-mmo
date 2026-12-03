@@ -18,6 +18,7 @@ int lang_gl(const Poly** order, int n, int* nop, int cap);
  * *stamp changes when it does. NULL: none. */
 #define LANG_TW 256
 #define LANG_TH 64
+#define LANG_S 4                    /* its pixels per DS pixel */
 const uint8_t* lang_box_pixels(int box, int s, uint32_t* stamp);
 uint32_t lang_box_stamp(int box);
 
@@ -27,6 +28,8 @@ void lang_2d(void);
 int lang_hidden(uint32_t inst);
 /* A label cell to upload to HD text's atlas (its font, 2 or 3, index and TXG_LCW x TXG_LCH alpha); 0 when none. */
 int lang_cell_take(int* font, int* index, const uint8_t** px);
+/* The atlas was made again: every cell is drawn again when next used. */
+void lang_forget_cells(void);
 #define LANG_EMPTY_CELL 63
 /* The letters' layer of a line translated last frame over DS pixel x,y of
  * engine eng, or -1 (gpu2d.c leaves that layer out of the text-free picture). */
