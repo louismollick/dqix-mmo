@@ -47,12 +47,13 @@ int pics_load(const uint8_t* data, size_t n) {
     memcpy(f, data, n);
     uint32_t cnt = nmap + nsheet;
     Pair* pr = calloc(cnt ? cnt : 1, sizeof *pr);
+    if (!pr) { free(f); return 0; }
     size_t o = 16, ncell = 0; uint64_t total = 0; uint32_t np = 0;
     for (; np < cnt; np++) {                                           /* the pairs; cells counted */
         uint32_t len, nc = 0; if (o + 4 > n) break;
         memcpy(&len, f + o, 4);
         if (np < nmap) { if (o + 8 > n) break; memcpy(&nc, f + o + 4, 4); o += 8; } else o += 4;
-        if (len % 32 || !len || o + len + (np < nmap ? 70ull * nc : len) > n) break;
+        if (len % 32 || !len || len > sizeof g_vram || o + len + (np < nmap ? 70ull * nc : len) > n) break;
         pr[np] = (Pair){ len / 32, f + o, np < nmap ? NULL : f + o + len, NULL };
         o += len + (np < nmap ? 70ull * nc : len); total += len / 32; ncell += nc;
     }
@@ -69,7 +70,7 @@ int pics_load(const uint8_t* data, size_t n) {
         for (uint32_t k = 0; k < nc; k++, o += 70) {
             uint16_t idx; memcpy(&idx, f + o, 2);
             PicCell* c = &cells[ncell++];
-            memcpy(&c->entry, f + o + 4, 2); c->bank = f[o + 2]; memcpy(c->us, f + o + 6, 32); memcpy(c->px, f + o + 38, 32);
+            memcpy(&c->entry, f + o + 4, 2); c->bank = f[o + 2] & 15; memcpy(c->us, f + o + 6, 32); memcpy(c->px, f + o + 38, 32);
             if (idx < len / 2) { c->next = pr[p].cell[idx]; pr[p].cell[idx] = c; }
         }
     }

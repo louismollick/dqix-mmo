@@ -47,9 +47,10 @@ static Engine g_eng[2] = {
 static inline uint16_t R16(Engine* e, uint32_t off) { uint16_t v; memcpy(&v, &g_io[e->base + off], 2); return v; }
 static inline uint32_t R32(Engine* e, uint32_t off) { uint32_t v; memcpy(&v, &g_io[e->base + off], 4); return v; }
 
-/* (pics.h: a language file's pictures, where the game has the English ones) */
-static inline uint8_t vr8(uint32_t a) { const uint8_t* p = pic_ptr(vram_ptr(a)); return p ? *p : 0; }
-static inline uint16_t vr16(uint32_t a) { const uint8_t* p = pic_ptr(vram_ptr(a & ~1u)); uint16_t v = 0; if (p) memcpy(&v, p, 2); return v; }
+static inline uint8_t vr8(uint32_t a) { uint8_t* p = vram_ptr(a); return p ? *p : 0; }
+static inline uint16_t vr16(uint32_t a) { uint8_t* p = vram_ptr(a & ~1u); uint16_t v = 0; if (p) memcpy(&v, p, 2); return v; }
+/* a 4-bit sprite's byte as drawn: a language file's picture where the game has the English one (pics.h) */
+static inline uint8_t vr8_obj4(uint32_t a) { const uint8_t* p = pic_ptr(vram_ptr(a)); return p ? *p : 0; }
 static inline uint16_t pal16(uint32_t off) { uint16_t v; memcpy(&v, &g_palette[off & 0x7FE], 2); return v; }
 
 /* ---------------------------------------------------------------- extended palettes */
@@ -345,7 +346,7 @@ static void render_objs(Engine* e, int eng, int y, ObjLine* out) {
                 uint32_t addr = base + (ty / 8) * rowstride + (tx / 8) * (c256 ? 64 : 32);
                 uint8_t idx;
                 if (c256) idx = vr8(addr + (ty & 7) * 8 + (tx & 7));
-                else { uint8_t b = vr8(addr + (ty & 7) * 4 + (tx & 7) / 2); idx = (tx & 1) ? b >> 4 : b & 15; }
+                else { uint8_t b = vr8_obj4(addr + (ty & 7) * 4 + (tx & 7) / 2); idx = (tx & 1) ? b >> 4 : b & 15; }
                 opaque = idx != 0;
                 if (c256) col = ext ? ext16(ext, (a2 >> 12) * 256 + idx) : pal16(e->pal + 0x200 + idx * 2);
                 else col = pal16(e->pal + 0x200 + ((a2 >> 12) * 16 + idx) * 2);
@@ -642,9 +643,16 @@ static void render_engine_line(int eng, int y) {
         /* The GPU renderer's composition (g_comp_gl) leaves the 3D out of line6 (the GPU adds it):
          * a capture takes the line composed again on the CPU, with the 3D drawn in software
          * (gpu3d_capture_needs_3d), as every other copy of this console captures it. */
+        /* A language file's pictures (pics.h) are this page's only: the capture is made without them,
+         * as every other copy of this console makes it (it goes into the game's VRAM). */
         static uint32_t cap6[256];
-        if (composed && g_comp_gl && dmode == 1) { compose_line(e, eng, y, disp, cap6, NULL, mb); capture_line(y, cap6); }
-        else capture_line(y, line6);
+        const uint8_t** blk = g_pic_blk; const PicCell* const** map = g_pic_map;
+        if (composed && ((g_comp_gl && dmode == 1) || blk)) {
+            g_pic_blk = NULL; g_pic_map = NULL;
+            compose_line(e, eng, y, disp, cap6, NULL, mb);
+            g_pic_blk = blk; g_pic_map = map;
+            capture_line(y, cap6);
+        } else capture_line(y, line6);
     }
 }
 
@@ -853,7 +861,7 @@ static void compose_line(Engine* e, int eng, int y, uint32_t disp, uint32_t* lin
              * parchment, opaque on the letters' own layer, would show the backdrop) */
             int jb = lspan && x >= la && x <= lb ? lang_box_layer(eng, x, y) : -1;
             if (jb >= 0) any = 1;
-            int jb_blends = jb >= 0 && ((bldcnt >> 6) & 3) == 1 && (bldcnt >> jb & 1) && (bldcnt >> 8 & 1);
+            int jb_blends = jb >= 0 && (wm & 0x20) && ((bldcnt >> 6) & 3) == 1 && (bldcnt >> (jb < 4 ? jb : 4) & 1) && (bldcnt >> 8 & 1);
             if (any) {                                              /* the same pixel without the letters */
                 uint32_t n1 = backdrop, n2 = 0, n3 = 0;
                 for (int pass = 0; pass < 2; pass++) {

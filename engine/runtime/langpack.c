@@ -159,11 +159,11 @@ static void add_entry(const char* en, const char* tr) {
 /* The file's pictures (pics.h): after a line "#pictures", the rest of the file is their data in base64
  * (docs/language-files.md). The text ends there. */
 static void load_pictures(char* buf) {
-    char* p = strstr(buf, "\n#pictures");
+    char* p = buf;
+    while ((p = strstr(p, "\n#pictures")) && p[10] != '\n' && !(p[10] == '\r' && p[11] == '\n')) p++;   /* (the whole line) */
     if (!p) return;
     *p = 0;
-    char* s = strchr(p + 1, '\n');
-    if (!s) return;
+    char* s = p + 11;
     size_t cap = strlen(s) / 4 * 3 + 3, n = 0; uint32_t acc = 0; int bits = 0;
     uint8_t* out = malloc(cap);
     if (!out) return;

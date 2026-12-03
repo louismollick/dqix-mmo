@@ -87,7 +87,10 @@ English<TAB>translation[<TAB>flags]
   `fonts/labels.bin`: "Rotate", "Buy price:", "Menu"...): the label's English
   text is looked up as a name and drawn in the label's place, over all of the
   label's box (the English word's outlines go too).
-- Drawn by the GPU renderer with HD text (Enhanced). Classic shows English.
+- Drawn by the GPU renderer with HD text (Enhanced). Classic shows the
+  English text (the pictures show in both). A display capture (the game
+  copying the screen into its VRAM) is made without the pictures, as on
+  every other copy of the console.
 
 ## Known gaps
 

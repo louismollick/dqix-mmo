@@ -263,11 +263,12 @@ def objpix(o, T):
                     if o['vf']: Y = h - 1 - Y
                     img[Y, X] = T[ti, py, px] if ti < len(T) else 0; src[Y, X] = (ti, py, px)
     return img, src
+C0, CW = 256, 640                                     # cells' canvas: origin, size (objects at -256..255, 64 wide)
 def draw(cell, T, P):
-    """a cell's picture: colours (512, 512) and where it is opaque, its origin at (256, 256)"""
-    col = np.zeros((512, 512, 3), int); m = np.zeros((512, 512), bool)
+    """a cell's picture: colours (CW, CW) and where it is opaque, its origin at (C0, C0)"""
+    col = np.zeros((CW, CW, 3), int); m = np.zeros((CW, CW), bool)
     for o in reversed(cell):                            # (the first object on top)
-        img, _ = objpix(o, T); x, y, op = o['x'] + 256, o['y'] + 256, img > 0
+        img, _ = objpix(o, T); x, y, op = o['x'] + C0, o['y'] + C0, img > 0
         col[y:y + o['h'], x:x + o['w']][op] = P[np.minimum(o['pal'] * 16 + img[op], len(P) - 1)]; m[y:y + o['h'], x:x + o['w']] |= op
     return col, m
 # Sprite files whose cells don't line up: which English cell shows which Japanese one (by eye). Cells left out stay
@@ -300,7 +301,7 @@ def sheets(nm, u, j):
         for ci, cj in pr:
             jcol, jm = draw(JC[cj], JT, JP)
             for o in UC[ci]:
-                _, src = objpix(o, UT); x, y = o['x'] + 256, o['y'] + 256
+                _, src = objpix(o, UT); x, y = o['x'] + C0, o['y'] + C0
                 pal = UP[np.minimum(np.arange(o['pal'] * 16, o['pal'] * 16 + 16), len(UP) - 1)]
                 idx, _ = closest(jcol[y:y + o['h'], x:x + o['w']], jm[y:y + o['h'], x:x + o['w']], pal)
                 for Y in range(o['h']):
@@ -315,16 +316,20 @@ def build(us, jp, labels=None):
     """the pictures file (runtime/pics.c)"""
     digits = digit_keys(labels)
     maps, sheet_pairs, seen = [], [], set()
+    bad = (ValueError, struct.error, IndexError, TypeError, KeyError)       # (a pack this doesn't read: left English)
     for nm, u, j in pairs(us, jp):
         for k in u:
             if k not in j or payload(u[k])[0] != 'SCRN': continue
-            r = map_cells(nm, k, u, j, digits)
+            try: r = map_cells(nm, k, u, j, digits)
+            except bad: continue
             if not r or (r[0], r[1]) in seen: continue
             seen.add((r[0], r[1]))
             same = [m for m in maps if m[0] == r[0]]           # (the same map with other tiles: its cells join the first's)
             if same: same[0][1].extend(r[2])
             elif r[2]: maps.append((r[0], r[2]))
-        for ub, nb in sheets(nm, u, j):
+        try: sp = sheets(nm, u, j)
+        except bad: sp = []
+        for ub, nb in sp:
             if ub in seen: continue
             nb = b''.join(ub[i:i + 32] if fnv64(ub[i:i + 32]) in digits else nb[i:i + 32] for i in range(0, len(ub), 32))
             if nb != ub: seen.add(ub); sheet_pairs.append((ub, nb))
@@ -340,5 +345,5 @@ if __name__ == '__main__':
     if len(sys.argv) < 4: sys.exit(__doc__)
     us, jp = nitrofs(sys.argv[1]), nitrofs(sys.argv[2])
     pics = build(us, jp, sys.argv[4] if len(sys.argv) > 4 else os.path.join(os.path.dirname(__file__), '../fonts/labels.bin'))
-    text = open(sys.argv[3], encoding='utf-8').read().split('\n#pictures')[0].rstrip('\n')
+    text = re.split(r'\n#pictures\r?\n', open(sys.argv[3], encoding='utf-8').read() + '\n')[0].rstrip('\r\n')
     with open(sys.argv[3], 'w', encoding='utf-8') as f: f.write(text + '\n#pictures\n' + base64.encodebytes(pics).decode())
