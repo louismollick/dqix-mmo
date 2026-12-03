@@ -777,7 +777,8 @@ static int fill_wline(const WLine* w, const char* txt, const char* cased, const 
                 int v = nv++, i = tag_index(name, (const char (*)[28])tags, w->ntag);
                 if (i < 0 && v < 16) i = spare[v];
                 if (i >= 0) {
-                    const char* t = is_hero(txt + cs[i], ce[i] - cs[i]) ? NULL : name_by_letters(txt + cs[i], ce[i] - cs[i]);
+                    /* (a str_ value is a game word, a title...; TARGET, HERO... are someone's name, as typed: "Ruby" stays) */
+                    const char* t = strncmp(w->tag[i], "str_", 4) || is_hero(txt + cs[i], ce[i] - cs[i]) ? NULL : name_by_letters(txt + cs[i], ce[i] - cs[i]);
                     if (t) while (*t && n < cap) out[n++] = (uint32_t)utf8(&t);
                     else for (int q = cs[i]; q < ce[i] && n < cap; q++) { if (q > cs[i] && ws[q] && n < cap - 1) out[n++] = ' '; out[n++] = (unsigned char)cased[q]; }
                 }
@@ -913,6 +914,7 @@ static int by_x3(const void* a, const void* b) { const L3* x = a; const L3* y = 
 /* a box to draw: where, its text, how much of it shows */
 typedef struct { float x0, y0, pitch; int show; const uint32_t* cps; int n; int tmpl; uint32_t stamp; uint32_t own[256]; } Box;
 static Box g_box3[LANG_BOXES]; static int g_nbox3;
+static int g_most3d; static uint32_t g_most3d_hash;                 /* the most of the current page 3D letters spelled (lang_2d's "most") */
 static struct { uint32_t h; int tl; uint64_t since; } g_typing[LANG_BOXES];
 
 static void boxes_3d(int n, const Poly* const* order, uint8_t* drop) {
@@ -950,7 +952,11 @@ static void boxes_3d(int n, const Poly* const* order, uint8_t* drop) {
         Box* bx = g_nbox3 < LANG_BOXES ? &g_box3[g_nbox3] : NULL;
         if (!bx) break;
         const Cur* pg = NULL;                                /* the page these letters begin (this one or the last) */
-        if (have_page && ((tl && tl <= g_cur.keyl && !strncmp(g_cur.key, txt, (size_t)tl)) || (!tl && marks <= 3))) pg = &g_cur;
+        if (have_page && ((tl && tl <= g_cur.keyl && !strncmp(g_cur.key, txt, (size_t)tl)) || (!tl && marks <= 3))) {
+            pg = &g_cur;
+            if (g_most3d_hash != g_cur.hash) { g_most3d_hash = g_cur.hash; g_most3d = 0; }
+            if (tl > g_most3d) g_most3d = tl;
+        }
         else if (g_prev.trl && tl && tl <= g_prev.keyl && !strncmp(g_prev.key, txt, (size_t)tl)) pg = &g_prev;
         const Cur* sp = have_page && g_cur.spkl && g_cur.tspkl && tl == g_cur.spkl && !strcmp(txt, g_cur.spk) ? &g_cur
             : g_prev.spkl && g_prev.tspkl && tl == g_prev.spkl && !strcmp(txt, g_prev.spk) ? &g_prev : NULL;
@@ -1162,7 +1168,7 @@ void lang_2d(void) {
                     /* two numbers a mark or a gap keeps apart ("Lv. 91" and the next window's "693/693"): '|' between them
                      * (no key has one: such a row is never one number) */
                     if (ch >= '0' && ch <= '9' && last >= 0 && r->tl && r->txt[r->tl - 1] >= '0' && r->txt[r->tl - 1] <= '9'
-                        && (mark || s[k].in->ox[eng] - (s[last].in->ox[eng] + s[last].in->w) >= 3)) { r->cased[r->tl] = '|'; r->src[r->tl] = (int16_t)k; r->txt[r->tl++] = '|'; r->ws[r->tl] = 1; }
+                        && (mark || s[k].in->ox[eng] - (s[last].in->ox[eng] + s[last].in->w) >= 4)) { r->cased[r->tl] = '|'; r->src[r->tl] = (int16_t)k; r->txt[r->tl++] = '|'; r->ws[r->tl] = 1; }
                     r->cased[r->tl] = (char)ch; r->src[r->tl] = (int16_t)k; r->txt[r->tl++] = (char)lowc(ch); last = k; mark = 0;
                 }
                 TxInst* in = s[k].in;
@@ -1179,6 +1185,7 @@ void lang_2d(void) {
          * block that spells most of it (pass 0 finds how much), not a name in a list it starts with */
         const Cur* pgs[2] = { g_cur.pg ? &g_cur : NULL, g_prev.trl ? &g_prev : NULL };
         int most[2] = { seen_most[0], seen_most[1] };
+        if (g_most3d_hash == g_cur.hash && g_most3d > most[0]) most[0] = g_most3d;   /* (a page the 3D letters show: theirs) */
         for (int pass = 0; pass < 2; pass++)
         for (int i = 0; i < nr; i++) {
             if (rows[i].used) continue;
@@ -1260,7 +1267,7 @@ void lang_2d(void) {
             if (!ln && (ln = line_ending(r->txt, r->tl))) memset(nums, 0, sizeof nums);   /* (the end of a line: its start under a window) */
             if (!ln) {                                                   /* a name and its number with no gap between ("Shield Skill 100"): the name */
                 int d = r->tl; while (d > 0 && r->txt[d - 1] >= '0' && r->txt[d - 1] <= '9') d--;
-                if (d < r->tl && d >= 3) {
+                if (d < r->tl && d >= 3 && !is_hero(r->txt, d)) {
                     char t2[256]; memcpy(t2, r->txt, (size_t)d); t2[d] = 0;
                     if ((ln = line_for(t2, d, 1, nums))) {
                         b = r->src[d]; x1 = r->x0;

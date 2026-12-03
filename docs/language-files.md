@@ -74,8 +74,10 @@ English<TAB>translation[<TAB>flags]
   the text is enough, its box may cut the rest). A row a window covers the
   start of is looked up by its end (6 letters or more, one translation only).
   A row with a name in it ("Adenine the Herbalist's battle records.") is
-  matched with the names as wildcards (short entries without new lines) and
-  its names filled in, translated when the file has them. A row whose name
+  matched with the names as wildcards (short entries without new lines,
+  each name ending at a word gap) and its names filled in: a title or other
+  game word (`<str_N>`) translated when the file has it, a person's name
+  (`<TARGET>`, the Hero's) as typed. A row whose name
   runs into its number ("Shield Skill 100") is looked up by the name; the
   number stays. Text placed in parts (`<XY=x,y>`) is looked up part by part
   ("MP Required:"). Lines of an entry with a name in it aren't paired one by
