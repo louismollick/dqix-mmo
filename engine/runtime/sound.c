@@ -358,7 +358,7 @@ void sound_flush(void) {
 
 /* Advance the sound hardware by `cycles` (33.51 MHz bus cycles). */
 void sound_advance(uint32_t cycles) {
-    if (shadow_mode() || g_unseen) { g_banked += cycles; if (g_banked > (1u << 24)) sound_flush(); return; }
+    if (shadow_mode()) { g_banked += cycles; if (g_banked > (1u << 24)) sound_flush(); return; }
     while (cycles) {
         uint32_t step = 1024 - g_mix_cycles;
         if (step > cycles) step = cycles;

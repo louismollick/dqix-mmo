@@ -10,6 +10,7 @@ import { Menu, OVER_GAME } from "./kit";
 export function SkipAsk({ answer }: { answer: (yes: boolean) => void }) {
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
+      if (e.repeat || e.ctrlKey || e.metaKey || e.altKey) return; // (a held key, or a browser shortcut)
       const yes = BINDINGS.a.keys.includes(e.code);
       if (!yes && !BINDINGS.b.keys.includes(e.code)) return;
       e.preventDefault();

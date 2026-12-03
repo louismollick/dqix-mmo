@@ -10,7 +10,7 @@ import type { GameBuild } from "../game/build";
 import { Canvassing } from "../game/canvass";
 import { Ghosts, ghostTable } from "../game/ghosts";
 import { readHero, readHeroAt, readMap } from "../game/hero";
-import { engineHud, HUD_INTS, readEngineHud } from "../game/hud";
+import { engineHud, readEngineHud } from "../game/hud";
 import { DS_BIT, trackKeys } from "../game/input";
 import { ram } from "../game/ram";
 import { DRAW_EVERY, inScene, sceneSkip } from "../game/scene";
@@ -213,6 +213,8 @@ export function GameView(props: {
     let game: Engine | null = null;
     /** The new Hero has been named (their opening's scenes follow): the name's keyboard has shown. */
     let named = false;
+    /** The game wrote a save that's stored: the opening is over, no more skips. */
+    let saved = false;
     /** X or START held last frame (a press asks to skip once). */
     let asking = false;
     // A Hero named in the URL boots on the game's own title: pressed through too (not in dev/e2e runs whose scripted presses do it).
@@ -260,6 +262,7 @@ export function GameView(props: {
         read.current = module.current?._dqix_quick_saves() ?? 0;
         // the title of the save the server keeps (not the title screen's backup copy)
         if (s.saver.push(save)) {
+          saved = true;
           s.title = heroTitle(save);
           s.portraitAt ??= Math.max(Date.now(), s.portraitLast + PORTRAIT_EVERY); // (one due already stays as it is)
         }
@@ -281,7 +284,7 @@ export function GameView(props: {
           shown = now;
           setRunning(now);
         }
-        audio.push(f.audio);
+        if (sceneNow.current !== "run") audio.push(f.audio); // (a skipped scene is silent)
         const s = live.current;
         if (import.meta.env.DEV)
           Object.assign(window, {
@@ -301,7 +304,8 @@ export function GameView(props: {
         const map = readMap(f.module);
         room.setMap(map);
         const hero = readHero(f.module);
-        const flags = readEngineHud(new Int32Array(f.module.HEAPU8.buffer, f.module._dqix_hud(), HUD_INTS));
+        const src = engineHud(f.module, f); // (once a frame: reading it moves the Hero's mark on)
+        const flags = readEngineHud(src.hud);
         if (flags.nameKeys) named = true;
         const at = gameFrame(f.module);
         if (sceneNow.current === "run") {
@@ -313,15 +317,11 @@ export function GameView(props: {
             game?.fast(ahead < (OPENING_SKIP_S - 30) * DS_FPS);
             f.setInput({ keys, sticks: { lx: 0, ly: 0, rx: 0 }, pointer: null, touch: null });
             room.tick();
-            // the HUD keeps up on the frames drawn (its rules hide it in scenes), nothing else is needed under the veil
-            if (at % DRAW_EVERY === 0)
-              hud.tick(
-                engineHud(f.module, f),
-                map,
-                readHeroAt(f.module),
-                [],
-                f.layout ? [] : screens.classicScreens,
-              );
+            // the frames drawn are shown under the veil, and the HUD keeps up (its rules hide it in scenes)
+            if (at % DRAW_EVERY === 0) {
+              screens.draw(f.screen, [], f.layout);
+              hud.tick(src, map, readHeroAt(f.module), [], f.layout ? [] : screens.classicScreens);
+            }
             return;
           }
         }
@@ -371,7 +371,7 @@ export function GameView(props: {
         const step = skip.current?.(ram(f.module), gameFrame(f.module)) ?? null;
         if (!step) skip.current = null;
         if (sceneNow.current !== "ask") {
-          const can = s.save === null && named && !step && inScene({ hud: flags, free: !!hero });
+          const can = s.save === null && named && !saved && !step && inScene({ hud: flags, free: !!hero });
           setScene(can ? "can" : "none");
           const asks = (input.keys & ((1 << DS_BIT.x) | (1 << DS_BIT.start))) !== 0;
           if (can && asks && !asking) setScene("ask");
@@ -385,13 +385,7 @@ export function GameView(props: {
         const dots = [...players.values()].flatMap((p) =>
           p.id !== you && p.state ? [{ x: p.state.x, z: p.state.z, mate: false }] : [],
         );
-        hud.tick(
-          engineHud(f.module, f),
-          map,
-          readHeroAt(f.module),
-          dots,
-          f.layout ? [] : screens.classicScreens,
-        );
+        hud.tick(src, map, readHeroAt(f.module), dots, f.layout ? [] : screens.classicScreens);
         canvassing ??= new Canvassing(f.module);
         canvassing.tick(f.frame, players.values(), (card) => room.sendCard(card));
       },

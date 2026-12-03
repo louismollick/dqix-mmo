@@ -2008,7 +2008,9 @@ void gpu3d_render_start(void) {
     if (!g_render_pending) return;
     g_render_pending = 0;
     g_soft_cap = 0;
-    if (unseen_frame()) { g_gl_pending = 0; return; }                /* a skipped scene (journal.h): only captures */
+    /* a skipped scene (journal.h): only the 3D of the next frame drawn (the one this
+     * scanline renders), the newest list kept for it; captures draw theirs anyway */
+    if (g_unseen && (g_frame + 1) % (unsigned)g_unseen != 0) return;
     if (g_renderer3d && g_gl_pending) { g_gl_pending = 0; gl_frame(); }
     if (g_renderer3d && !g_renderer3d_verify) return;
     { extern int draw_skipped(void); if (draw_skipped()) return; }  /* DQIX_PRESENT_FROM (fast replays) */

@@ -18,9 +18,9 @@ int journal_replaying(void);
 /* The shadow's fast mode (DQIX_SHADOW=1): no picture or sound is made, only
  * what the game itself computes (gpu2d.c, gpu3d.c, sound.c, main.c, dispatch.c). */
 int shadow_mode(void);
-/* A skipped scene (the page, dqix_set_unseen): the game runs as the shadow does,
- * no picture or sound, but for one frame in `g_unseen` (0: off), drawn so the
- * page can show it and read the screen. unseen_frame(): this frame isn't drawn. */
+/* A skipped scene (the page, dqix_set_unseen): the game runs with no picture, as
+ * the shadow does, but for one frame in `g_unseen` (0: off), drawn so the page
+ * can show it and read the screen. unseen_frame(): this frame isn't drawn. */
 extern int g_unseen;
 int unseen_frame(void);
 /* Nothing to draw this frame: the shadow, or an unseen frame. */
