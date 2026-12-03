@@ -359,7 +359,7 @@ void layout_canvas(const LayoutOpts* o, GlPresent* v, int ww, int wh, int second
                 }
                 if (o->own_hud) {                                     /* the page's own HUD has the party: only the commands' windows, */
                     g_hud_right = g_hud_top = 0;                      /* and a submenu's below them, at the bottom in the middle */
-                    if (g_hud_active >= 0 && v->npiece + 2 <= GL_MAX_PIECES) {
+                    if (g_hud_active >= 0 && g_hud_cmd[1] > g_hud_cmd[0] && v->npiece + 2 <= GL_MAX_PIECES) {
                         float x0 = (float)g_hud_cmd[0], x1 = (float)g_hud_cmd[1], y0 = (float)g_hud_cmd[2], y1 = (float)g_hud_cmd[3];
                         float ux0 = x0, ux1 = x1, uy0 = y0, uy1 = y1;   /* (a submenu's list can start above the commands) */
                         if (g_hud_sub[2]) { ux0 = fminf(ux0, (float)g_hud_sub[0]); ux1 = fmaxf(ux1, (float)g_hud_sub[2]); uy0 = fminf(uy0, (float)g_hud_sub[1]); uy1 = fmaxf(uy1, (float)g_hud_sub[3]); }
@@ -504,14 +504,14 @@ static void hud_update(const LayoutOpts* o, int a_on_top) {
     }
     if (which != 0) return;
     const uint32_t* px = g_engine_out[a_on_top ? 1 : 0];          /* the bottom screen's engine */
-    uint32_t c_sep = 0x515151, c_frame = 0xFBFBFB;                /* dynamic widescreen: also while they fade in from black */
+    uint32_t c_sep = 0x515151, c_frame = 0xFBFBFB, c_in = 0x303030;   /* dynamic widescreen: also while they fade in from black */
     if (o->wide_dyn) {                                            /* (master brightness: those colours dimmed the same way) */
         uint16_t mb; memcpy(&mb, &g_io[(a_on_top ? 0x1000 : 0) + 0x6C], 2);
         uint32_t f = mb & 31; if (f > 16) f = 16;
         if ((mb >> 14) == 2 && f) {
-            uint32_t v6[2] = { 0x51 >> 2, 0xFB >> 2 }, out[2];
-            for (int k = 0; k < 2; k++) { uint32_t c = v6[k] - ((v6[k] * f + 15) >> 4); c = c << 2 | c >> 4; out[k] = c * 0x010101u; }
-            c_sep = out[0]; c_frame = out[1];
+            uint32_t v6[3] = { 0x51 >> 2, 0xFB >> 2, 0x30 >> 2 }, out[3];
+            for (int k = 0; k < 3; k++) { uint32_t c = v6[k] - ((v6[k] * f + 15) >> 4); c = c << 2 | c >> 4; out[k] = c * 0x010101u; }
+            c_sep = out[0]; c_frame = out[1]; c_in = out[2];
         }
     }
     int sep[192], nsep = 0, crossed = 0, cut[192];                /* (on the left: the names, never covered; a submenu's */
@@ -577,11 +577,15 @@ static void hud_update(const LayoutOpts* o, int a_on_top) {
     for (int i = 0; i < n; i++) if (g_hud_band[i][1] - g_hud_band[i][0] >= 50) g_hud_active = i;
     if (g_hud_active < 0) return;
     const int* b = g_hud_band[g_hud_active];
-    int x0 = 256, x1 = -1;
+    int x0 = 256, x1 = -1, ins = 0;
     for (int x = 70; x < 256; x++) {
-        int d = 0; for (int y = b[0]; y < b[1]; y++) d += DARK(px[y * 256 + x]);
+        int d = 0; for (int y = b[0]; y < b[1]; y++) { uint32_t c = px[y * 256 + x]; d += DARK(c); ins += (c & 0xFFFFFF) == c_in; }
         if (d >= 8) { if (x < x0) x0 = x; x1 = x; }
     }
+    /* No commands' window yet (a battle's first frames): right of the name the panel shows only the
+     * screen's backdrop (pink, or dark while it fades in), no window's dark grey inside: no piece
+     * (nor when the fade makes that grey black) */
+    if (ins < 64 || !c_in) { g_hud_cmd[0] = g_hud_cmd[1] = 0; return; }
     g_hud_cmd[0] = x1 >= x0 ? x0 - 2 : 70; g_hud_cmd[1] = x1 >= x0 ? x1 + 1 : 256;
     hud_rows(px, b, g_hud_cmd[0], g_hud_cmd[1], &g_hud_cmd[2], &g_hud_cmd[3]);
     int sx0 = 256, last = -1;
