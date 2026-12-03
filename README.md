@@ -32,8 +32,11 @@ the local server; never deployed yet):
   then your Heroes over it.
 - Your Heroes live on the server, up to 4 per account: pick one (or start a
   new one in one click, download one), and its save goes into that running
-  game before you press START, as if it had been on the card all along, so
-  nothing reloads. It saves on the server as the game saves, so any device
+  game as if it had been on the card all along, so nothing reloads. The page
+  then presses through the game's own title for you, under black (A: its
+  menu's Continue, or a quick save's messages; Create for a New Hero), so
+  you land in the field or in character creation, never on its menu
+  (ui/GameView.tsx, game/title.ts). The same from `/?hero=ID`. It saves on the server as the game saves, so any device
   continues it. Every Hero starts as a new game: no .sav can be brought in,
   and a Hero that never saved is the New Hero slot (never a second one). One
   device plays a Hero at a time: the one that opened it last. The list shows

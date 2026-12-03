@@ -12,6 +12,8 @@ import { Ghosts, ghostTable } from "../game/ghosts";
 import { readHero, readHeroAt, readMap } from "../game/hero";
 import { engineHud } from "../game/hud";
 import { trackKeys } from "../game/input";
+import { ram } from "../game/ram";
+import { titleSkip } from "../game/title";
 import { openHero, type Saver, type Token, uploadPortrait } from "../net/heroes";
 import { MapRoomClient } from "../net/map-room";
 import { type BootClock, ShadowSaver, soloSaver } from "../net/shadow";
@@ -83,7 +85,9 @@ const PORTRAIT_EVERY = 2 * 60_000;
  * screen with `title` over it (the sign-in window, or the Hero list): the
  * Hero picked there has their save put in the running game before START is
  * pressed (Engine.insertSave), as if it had been on the card all along, so
- * nothing reloads. Once a Hero plays, the MMO layer comes over it (Social:
+ * nothing reloads. Either way the page then presses through the game's own
+ * title for the Hero, under black (game/title.ts), into the field or
+ * character creation. Once a Hero plays, the MMO layer comes over it (Social:
  * who's on this Map, asks to visit, chat): each frame it reads the local
  * Hero, keeps the Map room in sync and draws everyone else there as Ghosts.
  */
@@ -117,6 +121,10 @@ export function GameView(props: {
   const engine = useRef<Promise<Engine> | null>(null);
   /** The engine's quick-save count when the page last read the card (onSave): it holds those. */
   const read = useRef(0);
+  /** The game's own title pressed through for the Hero playing (game/title.ts), until it's over; null: not, or done. */
+  const skip = useRef<ReturnType<typeof titleSkip> | null>(null);
+  /** Black over the game while `skip` says so (shown and hidden from the engine's frames, not a render later). */
+  const cover = useRef<HTMLDivElement>(null);
   const [session, setSession] = useState<Session | null>(() =>
     props.hero ? startSession(props.hero, props.token) : null,
   );
@@ -137,6 +145,10 @@ export function GameView(props: {
     if (!g) throw new Error("The game isn't running.");
     const opened = await openHero(props.token, id);
     if (!g.insertSave(opened.save ?? emptyCard())) return again();
+    if (!props.env.DQIX_INPUT) {
+      skip.current = titleSkip(true);
+      if (cover.current) cover.current.hidden = false; // (before the list goes: never the title between them)
+    }
     g.hold(false);
     history.replaceState(null, "", `?${q}`);
     const s = startSession({ save: opened.save, saver: soloSaver(opened, props.clock) }, props.token);
@@ -163,6 +175,8 @@ export function GameView(props: {
     let shown = display;
     let hudOn = false;
     let mod: FrameContext["module"] | null = null;
+    // A Hero named in the URL boots on the game's own title: pressed through too (not in dev/e2e runs whose scripted presses do it).
+    if (props.hero && !props.env.DQIX_INPUT) skip.current = titleSkip(false);
     // A new character's name: the keys typed press the game's own keyboard's keys (engine/runtime/name_keys.c),
     // before game/input.ts takes them for buttons.
     const typed = (e: KeyboardEvent) => {
@@ -289,7 +303,14 @@ export function GameView(props: {
             }
           }
         }
-        f.setInput({ ...keys.read(), pointer: screens.pointer, touch: screens.touch });
+        const input = { ...keys.read(), pointer: screens.pointer, touch: screens.touch };
+        const step = skip.current?.(ram(f.module), gameFrame(f.module)) ?? null;
+        if (!step) skip.current = null;
+        if (cover.current) cover.current.hidden = !step?.cover;
+        // (meanwhile the player's buttons, stick and stylus are not the game's)
+        f.setInput(
+          step ? { keys: step.keys, sticks: { lx: 0, ly: 0, rx: 0 }, pointer: null, touch: null } : input,
+        );
         const dots = [...players.values()].flatMap((p) =>
           p.id !== you && p.state ? [{ x: p.state.x, z: p.state.z, mate: false }] : [],
         );
@@ -328,6 +349,7 @@ export function GameView(props: {
             hud.pageBar = el;
           }}
         />
+        <div ref={cover} hidden className="title-cover absolute inset-0 bg-black" />
         {error && <Banner error>{error}</Banner>}
         {session && (
           <Playing
