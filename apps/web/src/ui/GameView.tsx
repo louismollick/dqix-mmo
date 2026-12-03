@@ -13,7 +13,7 @@ import { readHero, readHeroAt, readMap } from "../game/hero";
 import { engineHud, readEngineHud } from "../game/hud";
 import { DS_BIT, trackKeys } from "../game/input";
 import { ram } from "../game/ram";
-import { DRAW_EVERY, inScene, sceneSkip } from "../game/scene";
+import { DRAW_EVERY, inScene, OFFER_AFTER, sceneSkip } from "../game/scene";
 import { titleSkip } from "../game/title";
 import { openHero, type Saver, type Token, uploadPortrait } from "../net/heroes";
 import { MapRoomClient } from "../net/map-room";
@@ -217,6 +217,8 @@ export function GameView(props: {
     let saved = false;
     /** X or START held last frame (a press asks to skip once). */
     let asking = false;
+    /** Frames a scene has shown in a row (the skip is offered after OFFER_AFTER). */
+    let shownFor = 0;
     // A Hero named in the URL boots on the game's own title: pressed through too (not in dev/e2e runs whose scripted presses do it).
     if (props.hero && !props.env.DQIX_INPUT) skip.current = titleSkip(false);
     // A new character's name: the keys typed press the game's own keyboard's keys (engine/runtime/name_keys.c),
@@ -308,13 +310,13 @@ export function GameView(props: {
         const flags = readEngineHud(src.hud);
         if (flags.nameKeys) named = true;
         const at = gameFrame(f.module);
+        // skips only while within how far ahead of real time the server's copy lets this session run (a margin of 30 s)
+        const within = at - ((Date.now() - props.clock.at) / 1000) * DS_FPS < (OPENING_SKIP_S - 30) * DS_FPS;
         if (sceneNow.current === "run") {
           const keys = skipping.current?.({ hud: flags, free: !!hero }, at, at % DRAW_EVERY === 0) ?? null;
-          if (keys === null) setScene("none");
+          if (keys === null || !within) setScene("none");
           else {
-            // unpaced only while within what the server's copy allows (with a margin of 30 s)
-            const ahead = at - ((Date.now() - props.clock.at) / 1000) * DS_FPS;
-            game?.fast(ahead < (OPENING_SKIP_S - 30) * DS_FPS);
+            game?.fast(true);
             f.setInput({ keys, sticks: { lx: 0, ly: 0, rx: 0 }, pointer: null, touch: null });
             room.tick();
             // the frames drawn are shown under the veil, and the HUD keeps up (its rules hide it in scenes)
@@ -371,11 +373,14 @@ export function GameView(props: {
         const step = skip.current?.(ram(f.module), gameFrame(f.module)) ?? null;
         if (!step) skip.current = null;
         if (sceneNow.current !== "ask") {
-          const can = s.save === null && named && !saved && !step && inScene({ hud: flags, free: !!hero });
+          shownFor = inScene({ hud: flags, free: !!hero }) ? shownFor + 1 : 0;
+          const can = s.save === null && named && !saved && !step && within && shownFor >= OFFER_AFTER;
           setScene(can ? "can" : "none");
-          const asks = (input.keys & ((1 << DS_BIT.x) | (1 << DS_BIT.start))) !== 0;
+          const ask = (1 << DS_BIT.x) | (1 << DS_BIT.start);
+          const asks = (input.keys & ask) !== 0;
           if (can && asks && !asking) setScene("ask");
           asking = asks;
+          if (can) input.keys &= ~ask; // (they ask: not the game's)
         }
         if (cover.current) cover.current.hidden = !step?.cover;
         // (meanwhile the player's buttons, stick and stylus are not the game's)

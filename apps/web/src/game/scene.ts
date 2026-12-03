@@ -3,18 +3,18 @@ import { DS_BIT } from "./input";
 
 /**
  * The engine draws one frame in this many while a scene is skipped (engine
- * dqix_set_unseen): the rest run as the server's copy runs them, with no
- * picture or sound. The drawn ones show the scene going by and keep the HUD's
- * reading of the screen (black, letterboxed) up to date.
+ * dqix_set_unseen): the rest run with no picture, as the server's copy runs
+ * them (the page drops their sound). The drawn ones show the scene going by
+ * and keep the HUD's reading of the screen (black, letterboxed) up to date.
  */
 export const DRAW_EVERY = 30;
+/** Frames a scene has shown before its skip is offered: not for every fade (a door, a new map). */
+export const OFFER_AFTER = 30;
 /** A is held this many frames out of every EVERY, through the scene's lines. */
 const PRESS = 4;
 const EVERY = 8;
 /** The player is back in control once the Hero is free, and the screen in view on this many drawn frames in a row. */
 const IN_VIEW = 2;
-/** A scene that never hands control back: stopped anyway after this many frames (15 minutes of the game's time). */
-const MAX = 60 * 60 * 15;
 
 /** What a frame of the game says about scenes: the HUD's flags, and whether the Hero is free to walk. */
 export interface SceneFrame {
@@ -45,7 +45,7 @@ export function sceneSkip(): (f: SceneFrame, frame: number, drawn: boolean) => n
     if (start < 0) start = frame;
     if (!f.free) inView = 0;
     else if (drawn) inView = f.hud.topBlank || f.hud.scene ? 0 : inView + 1;
-    if (theirs(f) || inView >= IN_VIEW || frame - start >= MAX) return null;
+    if (theirs(f) || inView >= IN_VIEW) return null;
     return !f.free && (frame - start) % EVERY < PRESS ? 1 << DS_BIT.a : 0;
   };
 }

@@ -65,7 +65,3 @@ test("a battle starting ends it (the player fights), its flag in the fades after
   );
   expect(after.end).toBeGreaterThan(5000);
 });
-
-test("a scene that never hands control back stops after 15 minutes of the game's time", () => {
-  expect(run(() => letterboxed, 60 * 60 * 20).end).toBe(1000 + 60 * 60 * 15);
-});
