@@ -16,6 +16,7 @@
  * rendered again with the newly latched registers, like the hardware. */
 #include <stdlib.h>
 #include <string.h>
+#include "journal.h"
 #include "nds.h"
 #include "gpu3d.h"
 #include <time.h>
@@ -2007,6 +2008,7 @@ void gpu3d_render_start(void) {
     if (!g_render_pending) return;
     g_render_pending = 0;
     g_soft_cap = 0;
+    if (unseen_frame()) { g_gl_pending = 0; return; }                /* a skipped scene (journal.h): only captures */
     if (g_renderer3d && g_gl_pending) { g_gl_pending = 0; gl_frame(); }
     if (g_renderer3d && !g_renderer3d_verify) return;
     { extern int draw_skipped(void); if (draw_skipped()) return; }  /* DQIX_PRESENT_FROM (fast replays) */

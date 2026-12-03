@@ -53,6 +53,11 @@ EMSCRIPTEN_KEEPALIVE void dqix_visit_go_home(void) { g_visit_go_home = 1; }
 EMSCRIPTEN_KEEPALIVE int dqix_set_save(const uint8_t* img, uint32_t size) { return backup_insert(img, size); }
 /* Boot skip (bootskip.h, DQIX_BOOTSKIP=1): 1 while the page should run frames unseen and unpaced. */
 EMSCRIPTEN_KEEPALIVE int dqix_bootskip(void) { return bootskip_active(); }
+/* A skipped scene (journal.h g_unseen): draw one frame in `every` (0: back to normal), no sound. */
+EMSCRIPTEN_KEEPALIVE void dqix_set_unseen(int every) {
+    if (!every && g_unseen) sound_flush();
+    g_unseen = every > 0 ? every : 0;
+}
 /* The mouse on the bottom screen, in its pixels (0-255, 0-191). */
 /* The journal (journal.c, with DQIX_JOURNAL=1): what was recorded since the
  * last take, for the server's shadow; its bytes are at dqix_journal_taken(). */

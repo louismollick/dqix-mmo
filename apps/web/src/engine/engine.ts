@@ -70,6 +70,8 @@ export interface DqixModule {
   _dqix_hud_map(): number;
   /** 1 while boot skip (DQIX_BOOTSKIP=1, dev) runs power-on to the title's menu: no pacing, nothing shown. */
   _dqix_bootskip?(): number;
+  /** A skipped scene: no sound, and one frame in `every` drawn (0: back to normal). */
+  _dqix_set_unseen(every: number): void;
   _malloc(size: number): number;
   _free(ptr: number): void;
 }
@@ -160,6 +162,8 @@ export interface Engine {
   insertSave(save: Uint8Array): boolean;
   /** Holds the game between two frames (its picture stays, its sound stops), or lets it go on. */
   hold(on: boolean): void;
+  /** Runs the game unpaced, as fast as this PC goes (a skipped scene), or back at the DS's pace. */
+  fast(on: boolean): void;
 }
 
 const SAVE_PATH = "/dqix.sav";
@@ -175,6 +179,8 @@ export async function startEngine(opts: EngineOptions): Promise<Engine> {
   /** Set while the game is held (Engine.hold): what lets it go on. */
   let held: Promise<void> | null = null;
   let release = () => {};
+  /** Engine.fast: frames run unpaced. */
+  let fast = false;
 
   const setInput = (input: EngineInput) => {
     if (mod) writeInput(mod, input);
@@ -216,7 +222,7 @@ export async function startEngine(opts: EngineOptions): Promise<Engine> {
           opts.onSave(lastSave);
         }
       }
-      await (DEV_FAST ? devFast(m) : nextFrameTime());
+      await (fast ? breathe() : DEV_FAST ? devFast(m) : nextFrameTime());
       while (held) await held;
       const c = opts.canvas;
       const w = Math.round(c.clientWidth * devicePixelRatio);
@@ -249,7 +255,30 @@ export async function startEngine(opts: EngineOptions): Promise<Engine> {
         release();
       }
     },
+    fast(on) {
+      if (on === fast) return;
+      fast = on;
+      nextDue = 0; // (back at the DS's pace from now, not catching up)
+    },
   };
+}
+
+/**
+ * Unpaced: the page still breathes now and then (input, the picture, the
+ * socket to the server's copy), every BREATHE_MS, through a message (a
+ * setTimeout is held back at least 4 ms each time).
+ */
+const BREATHE_MS = 16;
+let breathed = 0;
+const tick = new MessageChannel();
+async function breathe() {
+  const now = performance.now();
+  if (now - breathed < BREATHE_MS) return;
+  await new Promise<void>((r) => {
+    tick.port1.onmessage = () => r();
+    tick.port2.postMessage(0);
+  });
+  breathed = performance.now();
 }
 
 /**

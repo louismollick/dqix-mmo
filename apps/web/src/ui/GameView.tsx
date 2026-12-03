@@ -1,7 +1,7 @@
 import { heroTitle } from "@dqix-mmo/protocol/collection";
 import { PORTRAIT } from "@dqix-mmo/protocol/heroes";
 import { emptyCard } from "@dqix-mmo/protocol/save";
-import { TITLE_WAIT_S } from "@dqix-mmo/protocol/shadow";
+import { OPENING_SKIP_S, TITLE_WAIT_S } from "@dqix-mmo/protocol/shadow";
 import { type ReactNode, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { type DisplayMode, displayEnv, loadDisplay, saveDisplay } from "../display";
 import { GameAudio } from "../engine/audio";
@@ -10,9 +10,10 @@ import type { GameBuild } from "../game/build";
 import { Canvassing } from "../game/canvass";
 import { Ghosts, ghostTable } from "../game/ghosts";
 import { readHero, readHeroAt, readMap } from "../game/hero";
-import { engineHud } from "../game/hud";
-import { trackKeys } from "../game/input";
+import { engineHud, HUD_INTS, readEngineHud } from "../game/hud";
+import { DS_BIT, trackKeys } from "../game/input";
 import { ram } from "../game/ram";
+import { DRAW_EVERY, inScene, sceneSkip } from "../game/scene";
 import { titleSkip } from "../game/title";
 import { openHero, type Saver, type Token, uploadPortrait } from "../net/heroes";
 import { MapRoomClient } from "../net/map-room";
@@ -23,7 +24,8 @@ import { visitUrl } from "../visit/VisitView";
 import { Controls } from "./Controls";
 import { Feedback } from "./Feedback";
 import { HudFrame } from "./hud-frame";
-import { Banner, Command, Cover, GAME, GL_CANVAS, OVER_CANVAS } from "./kit";
+import { Banner, Command, Cover, GAME, GL_CANVAS, OVER_CANVAS, OVER_GAME } from "./kit";
+import { SkipAsk, Skipping } from "./Skip";
 import { type Picked, Social } from "./Social";
 import { Screens } from "./screens";
 import { TouchControls } from "./TouchControls";
@@ -46,8 +48,24 @@ const until = (done: () => boolean) =>
  */
 const HOLD_AT = 6780;
 
+const DS_FPS = 59.8261;
+
+/**
+ * A new Hero's opening scenes can be skipped (game/scene.ts): X (Tab) or
+ * START in one, or the Skip button, asks first ("ask", the game held), then
+ * the scene runs unpaced, silent and mostly undrawn under a veil ("run")
+ * until the player is back in control; the next scene asks again. Only in
+ * the session that began from the empty card, once the Hero is named: the
+ * server's copy lets that one run ahead of real time by OPENING_SKIP_S (the
+ * page never goes further: unpaced only while within it).
+ *   none: no scene; can: one that can be skipped; ask: asking; run: skipping.
+ */
+type Scene = "none" | "can" | "ask" | "run";
+
 /** A Hero playing on this page: where its saves go, and the MMO layer's connections (opened when it starts). */
 interface Session {
+  /** The save it began from: null for a new Hero (the empty card), whose opening can be skipped. */
+  save: Uint8Array | null;
   saver: Saver;
   room: MapRoomClient;
   social: SocialClient;
@@ -125,6 +143,22 @@ export function GameView(props: {
   const skip = useRef<ReturnType<typeof titleSkip> | null>(null);
   /** Black over the game while `skip` says so (shown and hidden from the engine's frames, not a render later). */
   const cover = useRef<HTMLDivElement>(null);
+  /** Skipping the opening's scenes (Scene): the frames' state, and React's copy for the windows. */
+  const [scene, showScene] = useState<Scene>("none");
+  const sceneNow = useRef<Scene>("none");
+  /** The scene being skipped (game/scene.ts), while "run". */
+  const skipping = useRef<ReturnType<typeof sceneSkip> | null>(null);
+  const setScene = (next: Scene) => {
+    if (sceneNow.current === next) return;
+    sceneNow.current = next;
+    showScene(next);
+    skipping.current = next === "run" ? sceneSkip() : null;
+    module.current?._dqix_set_unseen(next === "run" ? DRAW_EVERY : 0);
+    void engine.current?.then((g) => {
+      g.hold(next === "ask");
+      if (next !== "run") g.fast(false);
+    });
+  };
   const [session, setSession] = useState<Session | null>(() =>
     props.hero ? startSession(props.hero, props.token) : null,
   );
@@ -175,6 +209,12 @@ export function GameView(props: {
     let shown = display;
     let hudOn = false;
     let mod: FrameContext["module"] | null = null;
+    /** The engine, once it runs (Engine.fast while a scene is skipped). */
+    let game: Engine | null = null;
+    /** The new Hero has been named (their opening's scenes follow): the name's keyboard has shown. */
+    let named = false;
+    /** X or START held last frame (a press asks to skip once). */
+    let asking = false;
     // A Hero named in the URL boots on the game's own title: pressed through too (not in dev/e2e runs whose scripted presses do it).
     if (props.hero && !props.env.DQIX_INPUT) skip.current = titleSkip(false);
     // A new character's name: the keys typed press the game's own keyboard's keys (engine/runtime/name_keys.c),
@@ -261,6 +301,30 @@ export function GameView(props: {
         const map = readMap(f.module);
         room.setMap(map);
         const hero = readHero(f.module);
+        const flags = readEngineHud(new Int32Array(f.module.HEAPU8.buffer, f.module._dqix_hud(), HUD_INTS));
+        if (flags.nameKeys) named = true;
+        const at = gameFrame(f.module);
+        if (sceneNow.current === "run") {
+          const keys = skipping.current?.({ hud: flags, free: !!hero }, at, at % DRAW_EVERY === 0) ?? null;
+          if (keys === null) setScene("none");
+          else {
+            // unpaced only while within what the server's copy allows (with a margin of 30 s)
+            const ahead = at - ((Date.now() - props.clock.at) / 1000) * DS_FPS;
+            game?.fast(ahead < (OPENING_SKIP_S - 30) * DS_FPS);
+            f.setInput({ keys, sticks: { lx: 0, ly: 0, rx: 0 }, pointer: null, touch: null });
+            room.tick();
+            // the HUD keeps up on the frames drawn (its rules hide it in scenes), nothing else is needed under the veil
+            if (at % DRAW_EVERY === 0)
+              hud.tick(
+                engineHud(f.module, f),
+                map,
+                readHeroAt(f.module),
+                [],
+                f.layout ? [] : screens.classicScreens,
+              );
+            return;
+          }
+        }
         if (hero) {
           const key = JSON.stringify(hero.look) + s.title;
           if (key !== lookKey) {
@@ -306,6 +370,13 @@ export function GameView(props: {
         const input = { ...keys.read(), pointer: screens.pointer, touch: screens.touch };
         const step = skip.current?.(ram(f.module), gameFrame(f.module)) ?? null;
         if (!step) skip.current = null;
+        if (sceneNow.current !== "ask") {
+          const can = s.save === null && named && !step && inScene({ hud: flags, free: !!hero });
+          setScene(can ? "can" : "none");
+          const asks = (input.keys & ((1 << DS_BIT.x) | (1 << DS_BIT.start))) !== 0;
+          if (can && asks && !asking) setScene("ask");
+          asking = asks;
+        }
         if (cover.current) cover.current.hidden = !step?.cover;
         // (meanwhile the player's buttons, stick and stylus are not the game's)
         f.setInput(
@@ -324,6 +395,9 @@ export function GameView(props: {
         canvassing ??= new Canvassing(f.module);
         canvassing.tick(f.frame, players.values(), (card) => room.sendCard(card));
       },
+    });
+    void engine.current.then((g) => {
+      game = g;
     });
     engine.current.catch((e: unknown) => {
       report("engine", e);
@@ -346,6 +420,17 @@ export function GameView(props: {
         <canvas ref={canvas} className={OVER_CANVAS} />
         <div ref={cover} hidden className="title-cover absolute inset-0 bg-black" />
         {error && <Banner error>{error}</Banner>}
+        {scene === "can" && (
+          // (on a touch screen: tapped, or its X; the HUD's minimap is away in scenes)
+          <Command
+            onClick={() => setScene("ask")}
+            className={`absolute top-3 right-4 z-30 font-serif text-lg font-medium ${OVER_GAME}`}
+          >
+            Skip<span className="pointer-coarse:hidden"> (Tab)</span>
+          </Command>
+        )}
+        {scene === "ask" && <SkipAsk answer={(yes) => setScene(yes ? "run" : "can")} />}
+        {scene === "run" && <Skipping />}
         {session && (
           <Playing
             session={session}

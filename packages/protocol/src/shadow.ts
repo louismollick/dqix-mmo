@@ -45,6 +45,13 @@ export const SHADOW_WIDE_CULL = 43;
  * checks the Hero's. Past it the page starts the game again with the Hero.
  */
 export const TITLE_WAIT_S = 15 * 60;
+/**
+ * How much further ahead of real time a new Hero's first session may run
+ * (s): the page skips its opening's scenes unpaced (ui/GameView.tsx Skip).
+ * Only a session from the empty card gets it, so it's spent at most once per
+ * Hero before their first save, never on later play.
+ */
+export const OPENING_SKIP_S = 10 * 60;
 /** How long a ticket lets the shadow host fetch and store a session's saves (ms): longer than any session. */
 export const TICKET_MS = 7 * 24 * 60 * 60 * 1000;
 

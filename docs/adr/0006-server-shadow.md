@@ -121,6 +121,13 @@ catches every change the inputs don't explain without any rule about the game.
   (apps/web/e2e/visit-shadow.ts) and the native harness's --shadow play a
   Visit with battles and End Visit.
 - Bots and RNG manipulation are real play: they replay fine.
+- A journal may run ahead of real time only by a little (journal.c
+  AHEAD_SLACK, plus the clock's slack), so a page can't play faster than
+  the game is played. A new Hero's first session gets 10 more minutes
+  (OPENING_SKIP_S): the page skips the opening's scenes by running them
+  unpaced, unseen and silent, as the shadow runs every frame (the same
+  frames and buttons, so it replays fine). Only a session that starts with
+  no save stored gets it, so it can't be had again once the Hero has saved.
 - The built-in Wi-Fi (DQVC) runs inside both copies, sealed: only the server
   built into the engine, the virtual router's DHCP and ARP, all in game time.
   It must compute the same in the page's WebAssembly and the shadow's native
