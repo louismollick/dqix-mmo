@@ -12,6 +12,7 @@ import { join } from "node:path";
 import { dqvcEnv, dqvcWeek } from "@dqix-mmo/protocol/dqvc";
 import { emptyCard, storable } from "@dqix-mmo/protocol/save";
 import {
+  OPENING_SKIP_S,
   SHADOW_PATH,
   SHADOW_SECRET_HEADER,
   SHADOW_WIDE_CULL,
@@ -130,9 +131,12 @@ export class Session {
           DQIX_SHADOW: "1",
           DQIX_JOURNAL_IN: "-",
           // the page's game booted this long ago (its title screen): the journal's pace counts from then,
-          // by the page's clock, which may be up to CLOCK_SLACK_S fast (clockOk)
+          // by the page's clock, which may be up to CLOCK_SLACK_S fast (clockOk); a new Hero's
+          // opening may also be skipped, that much further ahead (OPENING_SKIP_S)
           DQIX_JOURNAL_SINCE: String(
-            Math.max(0, Math.round(now / 1000 + s.utcOffset - s.rtc)) + CLOCK_SLACK_S,
+            Math.max(0, Math.round(now / 1000 + s.utcOffset - s.rtc)) +
+              CLOCK_SLACK_S +
+              (stored ? 0 : OPENING_SKIP_S),
           ),
           DQIX_NO_SETTINGS: "1",
           DQIX_RTC: String(s.rtc),

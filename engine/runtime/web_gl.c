@@ -20,6 +20,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include "journal.h"
 #include "nds.h"
 #include "frontend.h"
 #include "gl_render.h"
@@ -124,7 +125,7 @@ void web_gl_init(void) {
 
 /* Once a frame at VBlank (frontend_none.c), before the page's turn: compose and draw. */
 void web_gl_frame(void) {
-    if (!g_enhanced) return;
+    if (!g_enhanced || unseen_frame()) return;
     const LayoutOpts* o = lopts();
     int w = o->fit_w, h = o->fit_h;
     GlPresent v;

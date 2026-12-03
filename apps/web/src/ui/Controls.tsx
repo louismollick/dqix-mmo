@@ -16,7 +16,7 @@ const ROWS: { does: string; buttons?: DsButton[]; join?: string; stick?: string;
   { does: "Walk, move the cursor", buttons: ["up", "left", "down", "right"], join: "", stick: "left stick" },
   { does: "Talk, confirm", buttons: ["a"] },
   { does: "Cancel", buttons: ["b"] },
-  { does: "Menu", buttons: ["x"] },
+  { does: "Menu, skip an opening scene", buttons: ["x"] },
   { does: "Map, the story so far", buttons: ["y"] },
   { does: "Turn the camera (both: reset)", buttons: ["l", "r"], join: " / ", stick: "right stick" },
   { does: "Touch the screen", keys: "Left click" },
