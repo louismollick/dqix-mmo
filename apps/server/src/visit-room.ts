@@ -11,6 +11,7 @@ import {
   TICKET_MS,
 } from "@dqix-mmo/protocol/shadow";
 import {
+  type GameLanguage,
   parseVisitClientMessage,
   VISIT_LIMITS,
   type VisitPlayer,
@@ -31,6 +32,8 @@ interface Member {
   hero: { id: string; lease: string } | null;
   /** The engine their page runs (the server's copy runs only its own). */
   engine: string;
+  /** Their console's language (protocol GameLanguage), on every PC and the server's copy. */
+  language: GameLanguage;
   rtt: number | null;
   k: number | null;
   /** The next frame of buttons expected from them (they come in order). */
@@ -160,6 +163,7 @@ export class VisitRoom extends DurableObject<Env> {
       save: null,
       hero: null,
       engine: "",
+      language: 1,
       rtt: null,
       k: null,
       next: 0,
@@ -202,6 +206,7 @@ export class VisitRoom extends DurableObject<Env> {
           save: msg.save,
           hero: msg.hero ?? null,
           engine: msg.engine ?? "",
+          language: msg.language,
         });
         return this.sendLobby();
       }
@@ -336,7 +341,7 @@ export class VisitRoom extends DurableObject<Env> {
         utcOffset,
         wideSide,
         dqvcWeek: week,
-        players: players.map((p, k) => ({ name: p.name ?? "?", save: saves[k] ?? "" })),
+        players: players.map((p, k) => ({ name: p.name ?? "?", save: saves[k] ?? "", language: p.language })),
         ...(meet && { meet }),
       });
       m.save = null; // the room only passes saves on
@@ -381,7 +386,12 @@ export class VisitRoom extends DurableObject<Env> {
     const start: ShadowVisitStart = {
       t: "start",
       ...o,
-      players: players.map((m, k) => ({ ticket: tickets[k] ?? "", save: saves[k] ?? "", engine: m.engine })),
+      players: players.map((m, k) => ({
+        ticket: tickets[k] ?? "",
+        save: saves[k] ?? "",
+        engine: m.engine,
+        language: m.language,
+      })),
     };
     ws.send(JSON.stringify(start));
     ws.addEventListener("message", (e) => {

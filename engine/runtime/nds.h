@@ -253,6 +253,7 @@ void firmware_init(void);
 const uint8_t* firmware_image(uint32_t* size);
 int firmware_load_image(const char* path);
 void firmware_image_set_mac(uint8_t* img, const uint8_t mac[6]);
+void firmware_image_set_language(uint8_t* img, int lang);   /* 1-5, as DQIX_LANGUAGE */
 /* wifi.c: the wireless chip */
 void wifi_reset(const uint8_t* firmware);
 void firmware_load_wireless(void);

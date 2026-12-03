@@ -1,9 +1,10 @@
 /**
- * Files kept in the browser's private storage (OPFS): the player's ROM and
- * the game built from it (builds/<key>/, see game/build.ts). Never uploaded;
- * ROM-derived files must not be. Saves live on the server (net/heroes.ts).
+ * Files kept in the browser's private storage (OPFS): the player's ROM, the
+ * game built from it (builds/<key>/, see game/build.ts) and the language
+ * files they loaded (lang/<name>, language.ts). Never uploaded; ROM-derived
+ * files must not be. Saves live on the server (net/heroes.ts).
  */
-export type StoredFile = "rom.nds" | `builds/${string}/${string}`;
+export type StoredFile = "rom.nds" | `builds/${string}/${string}` | `lang/${string}`;
 
 /** The directory a stored file lives in (made on the way when `create`), and its name there. */
 async function locate(path: StoredFile, create: boolean) {
@@ -34,6 +35,18 @@ export async function writeFile(path: StoredFile, data: Uint8Array<ArrayBuffer> 
   const w = await (await dir.getFileHandle(name, { create: true })).createWritable();
   await w.write(data);
   await w.close();
+}
+
+/** The names of the files in a directory of ours (none when it isn't there yet). */
+export async function listFiles(dir: "lang"): Promise<string[]> {
+  try {
+    const d = await (await navigator.storage.getDirectory()).getDirectoryHandle(dir);
+    const names: string[] = [];
+    for await (const name of d.keys()) names.push(name);
+    return names.sort();
+  } catch {
+    return [];
+  }
 }
 
 /** Deletes every build but `keep` (ones for an older toolchain): they're big. */

@@ -15,7 +15,8 @@ are in another order on each ROM: they are found by their SVC number.
 For the USA ROM the files are used as they are. For the European ROM this
 writes <out>/arm9 (the symbol map) and <out>/hle.txt, tags.txt, patches.txt,
 interpret.txt, wrap.txt with every main-module address moved, after checking each call
-in the map against the ROM's own instructions.
+in the map against the ROM's own instructions, and without the lines marked
+usa-only.
 
 Prints the region (usa or eur); the build uses it to choose the files.
 """
@@ -151,9 +152,14 @@ def bl_target(code, base, a, thumb):
 
 
 def map_list(src, dst, mp):
-    """hle.txt and the like: '<module> <address> ...'; only main addresses move."""
+    """hle.txt and the like: '<module> <address> ...'; only main addresses move.
+    Lines marked `# usa-only` are left out: they change what the European ROM
+    already does its own way (patches.txt: German and Italian)."""
     with open(src) as f, open(dst, "w") as out:
         for line in f:
+            entry, _, comment = line.partition("#")
+            if entry.strip() and "usa-only" in comment:
+                continue
             p = line.split("#")[0].split()
             if len(p) >= 2 and p[0] == "main":
                 a = int(p[1], 16)

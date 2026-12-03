@@ -1548,6 +1548,10 @@ void session_boot(void) {
             if (k && (path = getenv(nm))) { FILE* f = fopen(path, "rb"); if (f) { g_con[k].save_len = (uint32_t)fread(g_con[k].save, 1, g_con[k].save_len, f); fclose(f); } }
             snprintf(nm, sizeof nm, "DQIX_FW_%d", k);
             if (k && (path = getenv(nm))) { FILE* f = fopen(path, "rb"); if (f) { size_t got = fread(g_con[k].fw, 1, g_con[k].fw_len, f); (void)got; fclose(f); } }
+            /* console k's player's language (1-5): the game's memory differs by language.
+             * Console 0 is this process: DQIX_LANGUAGE (firmware_init) */
+            snprintf(nm, sizeof nm, "DQIX_LANGUAGE_%d", k);
+            if (k && (path = getenv(nm)) && atoi(path) >= 1 && atoi(path) <= 5) firmware_image_set_language(g_con[k].fw, atoi(path));
         }
         g_delay = g_relayed && getenv("DQIX_DELAY") ? atoi(getenv("DQIX_DELAY")) : 2;
         { Buf b = { 0 }; put_wfc(&b); Rd own = { b.d, b.n, 0, 0 }; g_wfc_rd = own; g_wfc_buf = b.d; }

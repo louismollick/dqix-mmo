@@ -115,6 +115,14 @@ export function writeFonts(m: DqixModule, fonts: ReadonlyMap<string, Uint8Array>
   for (const [name, data] of fonts) m.FS.writeFile(`/fonts/${name}`, data);
 }
 
+/** Puts files at their absolute paths in the engine's file system (a language file, language.ts). In preRun. */
+export function writeFiles(m: DqixModule, files: ReadonlyMap<string, Uint8Array>) {
+  for (const [path, data] of files) {
+    m.FS.mkdirTree(path.slice(0, path.lastIndexOf("/")) || "/");
+    m.FS.writeFile(path, data);
+  }
+}
+
 export interface EngineOptions {
   /** URL of the engine's Emscripten JS glue (an ES module). */
   glueUrl: string;
@@ -124,13 +132,16 @@ export interface EngineOptions {
   /** The game's code taken out of the ROM, as paths relative to the extract dir. */
   extract: ReadonlyMap<string, Uint8Array>;
   fonts: ReadonlyMap<string, Uint8Array>;
+  /** More files for its file system, by absolute path: a language file (language.ts LanguageSetup). */
+  files: ReadonlyMap<string, Uint8Array>;
   save: Uint8Array | null;
   /** Called every frame after the game drew it: read input, present, sync the MMO layer. */
   onFrame: (frame: FrameContext) => void;
   /**
    * Engine environment variables: the display (display.ts displayEnv; in
-   * Enhanced the engine draws into the page's `<canvas id="dqix-gl">`), and in
-   * dev/e2e scripted presses (DQIX_INPUT) and the like.
+   * Enhanced the engine draws into the page's `<canvas id="dqix-gl">`), the
+   * language (language.ts), and in dev/e2e scripted presses (DQIX_INPUT) and
+   * the like.
    */
   env: Record<string, string>;
   /** The canvas Enhanced draws in (#dqix-gl): sized to the page here, before each frame is drawn (resizing clears it). */
@@ -194,6 +205,7 @@ export async function startEngine(opts: EngineOptions): Promise<Engine> {
         m.ENV.DQIX_NO_SETTINGS = "1";
         Object.assign(m.ENV, opts.env);
         writeFonts(m, opts.fonts);
+        writeFiles(m, opts.files);
         for (const [path, data] of opts.extract) {
           m.FS.mkdirTree(`/extract/${path.split("/").slice(0, -1).join("/")}`);
           m.FS.writeFile(`/extract/${path}`, data);

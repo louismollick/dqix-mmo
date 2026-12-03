@@ -27,7 +27,7 @@
  * with that player's ticket, as a solo session's.
  */
 import { z } from "zod";
-import { Spot, VISIT_LIMITS } from "./visit";
+import { GameLanguage, Spot, VISIT_LIMITS } from "./visit";
 
 export const SHADOW_URL_HEADER = "X-Shadow-Url";
 export const SHADOW_TICKET_HEADER = "X-Shadow-Ticket";
@@ -120,8 +120,8 @@ export async function verifyTicket(secret: string, ticket: string, now = Date.no
  * The page's first message: what the game started with that the journal
  * doesn't carry. The clock as the game's when it booted (DQIX_RTC: local time
  * as if it were UTC, in seconds; DQIX_UTC_OFFSET), up to TITLE_WAIT_S ago,
- * and DQVC's week then (dqvc.ts: both copies have the built-in Wi-Fi on,
- * serving it).
+ * DQVC's week then (dqvc.ts: both copies have the built-in Wi-Fi on,
+ * serving it), and the game's language.
  */
 export const ShadowStart = z.object({
   t: z.literal("start"),
@@ -130,6 +130,8 @@ export const ShadowStart = z.object({
   rtc: z.number().int(),
   utcOffset: z.number().int(),
   dqvcWeek: z.number().int().min(0),
+  /** The game's language (DQIX_LANGUAGE), as the page's game booted. */
+  language: GameLanguage.default(1),
 });
 export type ShadowStart = z.infer<typeof ShadowStart>;
 
@@ -172,6 +174,8 @@ export const ShadowVisitStart = z.object({
         ticket: z.string().min(1).max(2000),
         save: z.string().min(1).max(VISIT_LIMITS.saveBase64).base64(),
         engine: z.string().max(64),
+        /** The language this console runs in (its player's, as on every PC). */
+        language: GameLanguage.default(1),
       }),
     )
     .min(2)

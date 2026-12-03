@@ -2,6 +2,7 @@ import { SignInButton, useAuth } from "@clerk/react";
 import { dqvcEnv } from "@dqix-mmo/protocol/dqvc";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { type BuildProgress, type GameBuild, loadGame } from "./game/build";
+import { type LanguageSetup, languageSetup } from "./language";
 import { type HeroSaver, openHero, type Saver } from "./net/heroes";
 import { type BootClock, bootClock, shadowEnv, soloSaver } from "./net/shadow";
 import { forget, identify, report } from "./report";
@@ -28,6 +29,7 @@ type Step =
       build: GameBuild;
       clock: BootClock;
       env: Record<string, string>;
+      language: LanguageSetup;
       signIn: boolean;
     }
   /** The Hero in the URL (?hero=), straight into their game. */
@@ -37,6 +39,7 @@ type Step =
       build: GameBuild;
       clock: BootClock;
       env: Record<string, string>;
+      language: LanguageSetup;
       hero: { save: Uint8Array | null; saver: Saver };
     }
   | {
@@ -48,6 +51,7 @@ type Step =
       /** The server has a shadow: the server's copy of the Visit stores the save. */
       shadowed: boolean;
       build: GameBuild;
+      language: LanguageSetup;
     };
 
 /**
@@ -113,20 +117,23 @@ function Flow({ token, signedOut }: { token: () => Promise<string | null>; signe
   const enter = async (rom: Blob, build: GameBuild) => {
     const bytes = async () => new Uint8Array(await rom.arrayBuffer());
     const hero = signedOut ? null : new URLSearchParams(location.search).get("hero");
+    // the player's language as this game starts with it (the Controls panel's choice: from the next start)
+    const language = await languageSetup();
     if (!hero) {
       // The Hero isn't known yet, so neither is whether the server's copy will follow: the game boots as if it
       // will (journal, clock, culling, this page's DQVC week), even on a server without one (dev: then the same
       // Hero from ?hero= runs without them, on the server's week).
-      const clock = bootClock();
+      const clock = bootClock(language.language);
       const env = { ...devEnv(), ...shadowEnv(clock) };
-      return setStep({ s: "title", rom: await bytes(), build, clock, env, signIn: signedOut });
+      return setStep({ s: "title", rom: await bytes(), build, clock, env, language, signIn: signedOut });
     }
     try {
       const opened = await openHero(token, hero);
       const { saver, save, shadow, dqvcWeek } = opened;
       const visit = visitFromUrl(location.search);
-      if (visit) return setStep({ s: "visit", params: visit, rom, save, saver, shadowed: !!shadow, build });
-      const clock = bootClock(dqvcWeek);
+      if (visit)
+        return setStep({ s: "visit", params: visit, rom, save, saver, shadowed: !!shadow, build, language });
+      const clock = bootClock(language.language, dqvcWeek);
       // With a shadow on the server its copy of the game stores the saves (a Visit's too: VisitView),
       // and the game runs on the clock and culling both copies share (last: nothing overrides them).
       const env = shadow ? { ...devEnv(), ...shadowEnv(clock) } : { ...dqvcEnv(dqvcWeek), ...devEnv() };
@@ -136,6 +143,7 @@ function Flow({ token, signedOut }: { token: () => Promise<string | null>; signe
         build,
         clock,
         env,
+        language,
         hero: { save, saver: soloSaver(opened, clock) },
       });
     } catch (e) {
@@ -188,6 +196,7 @@ function Flow({ token, signedOut }: { token: () => Promise<string | null>; signe
           token={token}
           env={step.env}
           clock={step.clock}
+          language={step.language}
           hero={null}
           title={step.signIn ? () => <SignInWindow /> : (play) => <Heroes token={token} play={play} />}
         />
@@ -211,6 +220,7 @@ function Flow({ token, signedOut }: { token: () => Promise<string | null>; signe
           token={token}
           env={step.env}
           clock={step.clock}
+          language={step.language}
           hero={step.hero}
         />
       );
@@ -224,6 +234,7 @@ function Flow({ token, signedOut }: { token: () => Promise<string | null>; signe
           saver={step.saver}
           shadowed={step.shadowed}
           build={step.build}
+          language={step.language}
           token={token}
         />
       ) : (

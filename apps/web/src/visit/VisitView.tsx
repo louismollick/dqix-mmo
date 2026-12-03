@@ -6,6 +6,7 @@ import { loadDisplay } from "../display";
 import type { GameBuild } from "../game/build";
 import { heroesIn, heroSpotIn, mapIn } from "../game/hero";
 import { ramOf } from "../game/ram";
+import type { LanguageSetup } from "../language";
 import type { HeroSaver } from "../net/heroes";
 import { SocialClient } from "../net/social";
 import { report } from "../report";
@@ -103,6 +104,8 @@ export function VisitView(props: {
   /** The server has a shadow: the server's copy of the Visit stores the save, not this page. */
   shadowed: boolean;
   build: GameBuild;
+  /** The player's language as this page started (language.ts): their console's, on every PC. */
+  language: LanguageSetup;
   token: () => Promise<string | null>;
 }) {
   const { params } = props;
@@ -119,6 +122,7 @@ export function VisitView(props: {
           host: params.host,
           save: props.save,
           hero: { id: props.saver.id, lease: props.saver.lease },
+          language: props.language.language,
         },
         props.token,
       ),
@@ -212,6 +216,7 @@ export function VisitView(props: {
         fps: params.fps,
         bot: params.bot,
         env: params.env,
+        language: props.language,
         onSave: (save) => {
           staged = save;
         },

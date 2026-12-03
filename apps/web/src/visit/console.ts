@@ -19,6 +19,8 @@ export interface ConsoleStart {
   extract: ReadonlyMap<string, Uint8Array>;
   /** HD text's fonts (GameBuild.fonts). */
   fonts: ReadonlyMap<string, Uint8Array>;
+  /** Own console only: more files by absolute path, a language file (language.ts). */
+  files: ReadonlyMap<string, Uint8Array>;
   save: Uint8Array;
   /** DQIX_* environment: the session, clock, delay; scripted presses in dev. */
   env: Record<string, string>;

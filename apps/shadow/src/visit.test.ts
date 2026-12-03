@@ -54,8 +54,8 @@ const start = (tickets = ["ta", "tb"]): ShadowVisitStart => ({
   wideSide: 43,
   dqvcWeek: dqvcWeek(),
   players: [
-    { ticket: tickets[0] ?? "", save: b64(save(5)), engine: "test-engine" },
-    { ticket: tickets[1] ?? "", save: b64(save(6)), engine: "test-engine" },
+    { ticket: tickets[0] ?? "", save: b64(save(5)), engine: "test-engine", language: 1 },
+    { ticket: tickets[1] ?? "", save: b64(save(6)), engine: "test-engine", language: 2 },
   ],
 });
 
@@ -105,7 +105,7 @@ test("a Visit: every console from its save, the room's buttons to the engine, fi
   await Bun.sleep(300);
   v.end();
   await finished;
-  // the engine: shadow:2, the room's delay and clock, the Visit bot
+  // the engine: shadow:2, the room's delay and clock, the Visit bot, each console's language
   const e = readFileSync(env, "utf8");
   for (const want of [
     "DQIX_SESSION=shadow:2",
@@ -113,6 +113,8 @@ test("a Visit: every console from its save, the room's buttons to the engine, fi
     "DQIX_DELAY=4",
     "DQIX_VISIT_BOT=1",
     "DQIX_WIDE_CULL=43",
+    "DQIX_LANGUAGE=1",
+    "DQIX_LANGUAGE_1=2",
   ])
     expect(e).toContain(want);
   // the buttons: session.c relay_thread's records
