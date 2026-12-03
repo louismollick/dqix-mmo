@@ -173,7 +173,7 @@ static void load(void) {
     FILE* f = fopen(path, "rb");
     if (!f) { fprintf(stderr, "language file: can't read %s\n", path); return; }
     fseek(f, 0, SEEK_END); long n = ftell(f); fseek(f, 0, SEEK_SET);
-    if (n <= 0 || n > (64l << 20)) { fprintf(stderr, "language file: %s is too big\n", path); fclose(f); return; }
+    if (n <= 0 || n > (64l << 20)) { fprintf(stderr, "language file: %s is empty or too big\n", path); fclose(f); return; }
     char* buf = malloc((size_t)n + 1);
     if (!buf) { fclose(f); return; }
     if (fread(buf, 1, (size_t)n, f) != (size_t)n) n = 0;
@@ -917,7 +917,10 @@ void lang_2d(void) {
                     int cell = m2 ? cell_for(lcp, m2, w) : -2;
                     if (cell == -1 || ncell == 16) ok = 0; else cells[ncell++] = cell;
                 }
-                if (!ok || g_add + ncell > 64) continue;
+                if (!ok || g_add + ncell > 64) {                          /* (the cells it took go back) */
+                    for (int q2 = 0; q2 < ncell; q2++) if (cells[q2] >= 0) { g_cell[cells[q2]].used = 0; g_cell[cells[q2]].dirty = 0; g_cell[cells[q2]].key = 0; }
+                    continue;
+                }
                 for (int q2 = 0; q2 < nb; q2++) {
                     int j = blk[q2];
                     rows[j].used = 1; for (int k = rows[j].a; k < rows[j].b; k++) drop[s[k].li] = 1;

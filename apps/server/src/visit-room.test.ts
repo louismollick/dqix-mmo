@@ -74,10 +74,10 @@ async function started(code: string) {
 
 test("a Visit in another language doesn't start with pages on different engines (an older page runs English)", async () => {
   const host = await connect("LANG1");
-  host.send({ t: "join", name: "Adenine", host: true, save: save(1), engine: "new" });
+  host.send({ t: "join", name: "Adenine", host: true, save: save(1), engine: "new", language: 3 });
   await host.next("lobby");
   const guest = await connect("LANG1");
-  guest.send({ t: "join", name: "Bdenine", host: false, save: save(2), engine: "old", language: 3 });
+  guest.send({ t: "join", name: "Bdenine", host: false, save: save(2), engine: "old" }); // (an older page sends no language)
   guest.send({ t: "rtt", ms: 40 });
   for (;;) if ((await host.next("lobby")).players.some((p) => p.rtt === 40)) break;
   host.send(START);
