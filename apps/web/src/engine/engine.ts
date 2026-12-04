@@ -35,7 +35,7 @@ export interface DqixModule {
   /** Auto-save (engine/runtime/autosave.c): a quick save as soon as the player is free to walk, and how many were written. */
   _dqix_quick_save(): void;
   _dqix_quick_saves(): number;
-  /** Asked-for quick saves that couldn't be made (no church save yet, refused). */
+  /** Asked-for quick saves that couldn't be made (refused, or the game's serializer failed). */
   _dqix_quick_saves_failed(): number;
   _dqix_set_sticks(lx: number, ly: number, rx: number): void;
   /** The journal (engine/runtime/journal.c, with DQIX_JOURNAL=1): what was recorded since the last take, its length; its bytes are at _dqix_journal_taken() until the next. */

@@ -1,6 +1,7 @@
 import { DurableObject } from "cloudflare:workers";
 import type { PlayerId } from "@dqix-mmo/protocol";
 import { dqvcWeek } from "@dqix-mmo/protocol/dqvc";
+import { hasAdventureLog } from "@dqix-mmo/protocol/save";
 import {
   SHADOW_SECRET_HEADER,
   SHADOW_VISIT_PATH,
@@ -319,7 +320,8 @@ export class VisitRoom extends DurableObject<Env> {
       const h = heroes[k];
       const who = m.name ?? "A player";
       if (h === "taken" || h === "missing") return this.end(`${who}'s Hero was opened elsewhere.`);
-      if (h && !h.save) return this.end(`${who}'s Hero has no save yet.`);
+      if (h && !(h.save && hasAdventureLog(new Uint8Array(h.save))))
+        return this.end(`${who}'s Hero hasn't saved at a church yet.`);
       if (!h && shadowed) return this.end(`${who} has no Hero: the server's copy of a Visit needs one.`);
       saves.push(h?.save ? toBase64(h.save) : (m.save ?? ""));
     }

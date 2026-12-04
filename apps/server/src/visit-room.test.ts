@@ -1,6 +1,6 @@
 import { mkdirSync } from "node:fs";
 import { dqvcWeek } from "@dqix-mmo/protocol/dqvc";
-import { SAVE_SIZE, seal } from "@dqix-mmo/protocol/save";
+import { SAVE_SIZE, SLOT, seal } from "@dqix-mmo/protocol/save";
 import { parseVisitServerMessage, type VisitServerMessage } from "@dqix-mmo/protocol/visit";
 import { afterAll, beforeAll, expect, test } from "vitest";
 import { unstable_startWorker } from "wrangler";
@@ -188,6 +188,26 @@ function card(mark: number): Uint8Array<ArrayBuffer> {
   seal(c, 0);
   return c;
 }
+
+test("a Hero still in the prologue (only an auto-save's quick save, no church save) can't go on a Visit", async () => {
+  const http = base.replace(/^ws/, "http");
+  const anon = `prologue-${crypto.randomUUID()}`;
+  const api = (path: string, init?: RequestInit) => fetch(new URL(`${path}?anon=${anon}`, http), init);
+  const quick = new Uint8Array(SAVE_SIZE);
+  quick[SLOT + 20] = 1; // the intermission byte: a quick save
+  quick[SLOT + 21] = 1;
+  seal(quick, SLOT);
+  const hero = await heroWithSave(api, quick);
+  const lease = (await api(`api/heroes/${hero.id}/open`, { method: "POST" })).headers.get("X-Lease") ?? "";
+  const host = await connect("PROLO");
+  host.send({ t: "join", name: "Adenine", host: true, save: save(1) });
+  await host.next("lobby");
+  const guest = await connect("PROLO", anon);
+  guest.send({ t: "join", name: "Bdenine", host: false, save: save(2), hero: { id: hero.id, lease } });
+  for (;;) if ((await host.next("lobby")).players.length === 2) break;
+  host.send(START);
+  expect((await host.next("end")).reason).toMatch(/Bdenine's Hero hasn't saved at a church yet/);
+});
 
 test("a PC gone after the start: the others play it home, and its Hero gets the save they send", async () => {
   const { api, hero, host, guest } = await guestVisit("GONE1", card(0));

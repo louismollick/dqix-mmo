@@ -1,5 +1,6 @@
 import { SignInButton, useAuth } from "@clerk/react";
 import { dqvcEnv } from "@dqix-mmo/protocol/dqvc";
+import { hasAdventureLog } from "@dqix-mmo/protocol/save";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { type BuildProgress, type GameBuild, loadGame } from "./game/build";
 import { type LanguageSetup, languageSetup } from "./language";
@@ -225,7 +226,8 @@ function Flow({ token, signedOut }: { token: () => Promise<string | null>; signe
         />
       );
     case "visit":
-      return step.save ? (
+      // (a Hero still in the prologue has only the auto-save's quick save: the server would refuse them at Start)
+      return step.save && hasAdventureLog(step.save) ? (
         <VisitView
           key={step.params.code}
           params={step.params}
@@ -238,7 +240,7 @@ function Flow({ token, signedOut }: { token: () => Promise<string | null>; signe
           token={token}
         />
       ) : (
-        <Notice error="A Visit needs your save: play and save once first.">
+        <Notice error="A Visit needs a church save: play on until you can save at a church.">
           <Command onClick={() => location.replace(`/?hero=${step.saver.id}`)}>Back to your world</Command>
         </Notice>
       );

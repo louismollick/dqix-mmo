@@ -6,6 +6,9 @@
 #      adventure log) untouched.
 #   2. resume it from the title ("Load quick save data"): the Hero stands on
 #      that spot, with the quick save's gold (the battle's, not slot 0's).
+#   3. the prologue: a new game (a blank card, A through the story) quick-saves
+#      as soon as the Hero can walk in the Observatory, before any church
+#      save (slot 0 stays empty), and the title resumes it on that spot.
 #
 #   engine/tests/autosave/run.sh <rom.nds> <field.sav>
 #
@@ -20,7 +23,7 @@ E=$(cd "$(dirname "$0")/../.." && pwd)
 BIN=$E/build/native/dqix
 [ -x "$BIN" ] || { echo "no $BIN: run engine/tests/visit/run.sh once (it builds it)"; exit 1; }
 OUT=$E/build/autosave
-rm -rf "$OUT"; mkdir -p "$OUT/play" "$OUT/resume"
+rm -rf "$OUT"; mkdir -p "$OUT/play" "$OUT/resume" "$OUT/prologue" "$OUT/prologue-resume"
 TITLE="600:touch=128,160:4;800:A:5;1000:A:5;1200:A:5;1400:A:5;1600:A:5;1800:A:5"
 fail=0
 
@@ -65,6 +68,37 @@ print(f'     quick save: map {spot[0]} at {spot[1]}, gold {gold[0]} (adventure l
 check('the battle\'s gold is in the quick save', gold[0] > gold[1])
 m, pos, g = ram('resume')
 check(f'resumed on the spot: map {m} at {pos}, gold {g}', (m, pos, g) == (spot[0], spot[1], gold[0]))
+sys.exit(0 if ok else 1)
+EOF
+# 3. The prologue, from a blank card (what a new Hero starts from: protocol emptyCard).
+bun -e "import { emptyCard } from '$E/../packages/protocol/src/save'; await Bun.write('$OUT/prologue/a.sav', emptyCard())"
+(cd "$OUT/prologue" && env DQIX_RTC=1760000000 DQIX_NO_SETTINGS=1 DQIX_AUTOSAVE_LOG=1 \
+  DQIX_INPUT="600:touch=128,160:4;700:A:6@40*500" \
+  "$BIN" "$ROM" "$E/build/extract" 21000 1 a.sav 2> err.log > /dev/null || true)
+grep "^autosave" "$OUT/prologue/err.log" || { echo "FAIL prologue: no quick save"; fail=1; }
+cp "$OUT/prologue/a.sav" "$OUT/prologue-resume/a.sav"
+(cd "$OUT/prologue-resume" && env DQIX_RTC=1760000000 DQIX_NO_SETTINGS=1 DQIX_RAMDUMP=2800 DQIX_INPUT="$TITLE" \
+  "$BIN" "$ROM" "$E/build/extract" 2801 1 a.sav 2> err.log > /dev/null || true)
+
+python3 - "$OUT" <<'EOF' || fail=1
+import struct, sys, zlib
+out = sys.argv[1]
+card = open(f'{out}/prologue/a.sav', 'rb').read()
+def sealed(d, o):
+    return all(struct.unpack_from('<I', d, o + at)[0] == zlib.crc32(d[o + a:o + b]) for at, a, b in ((16, 20, 36), (36, 40, 132), (132, 136, 28644)))
+ok = True
+def check(what, good):
+    global ok
+    print(('ok   ' if good else 'FAIL ') + what)
+    ok = ok and good
+check('prologue: slot 1 is a sealed quick save', card[0x8000 + 20] == 1 and card[0x8000 + 21] == 1 and sealed(card, 0x8000))
+check('prologue: slot 0 has no adventure log yet', card[21] != 1)
+spot = struct.unpack_from('<H', card, 0x8000 + 27104)[0], struct.unpack_from('<3i', card, 0x8000 + 27104 + 4)
+r = open(f'{out}/prologue-resume/ram2800.bin', 'rb').read()
+gs = 0xF33D8
+hero = struct.unpack_from('<I', r, gs + 8 + 4 * struct.unpack_from('<I', r, gs + 0x3AC)[0])[0] - 0x02000000
+m, pos = struct.unpack_from('<H', r, 0xFB3F0)[0], struct.unpack_from('<3i', r, hero + 0x44)
+check(f'prologue: resumed on the spot, map {m} at {pos} (saved: map {spot[0]} at {spot[1]})', (m, pos) == spot)
 sys.exit(0 if ok else 1)
 EOF
 [ $fail = 0 ] && echo "ALL OK" || { echo "FAILED"; exit 1; }
