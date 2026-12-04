@@ -518,7 +518,7 @@ int g_comp_has3d;
 uint32_t g_comp_c2[256 * 192];
 uint8_t g_comp_info[256 * 192 * 4];
 uint8_t g_comp_layer[256 * 192];         /* GL mode, engine A: the layer on top (BG 0-3, 4 sprites, 5 backdrop, 6 the 3D) */
-/* Each engine's layers with a pixel drawn there, covered or not (bits 0-3 BG0-3, 4 sprites):
+/* Each engine's BGs with a pixel drawn there, covered or not (bits 0-3 BG0-3):
  * the layout shows a battle window alone by its layer, without the panel under it (layout.c) */
 uint8_t g_comp_layers[2][256 * 192];
 
@@ -929,7 +929,6 @@ static void compose_line(Engine* e, int eng, int y, uint32_t disp, uint32_t* lin
             uint32_t v;
             if (L >= 4) {
                 if (!(wm & 0x10) || !(objl.col[x] & PX_OPAQUE) || objl.prio[x] != L - 4) continue;
-                drawn |= 0x10;
                 v = to6(objl.col[x]) | ((uint32_t)objl.flag[x] << 24);
             } else if (L == 0 && bg_3d) {
                 if (!(wm & 1)) continue;

@@ -419,17 +419,30 @@ static const char* FS_FF =
     "}\n";
 
 /* A piece of a screen over the canvas: see-through (u_see: how solid) but for
- * its white frame lines and letters, which stay solid; with u_masked, only
- * where u_mask (the screen's 256x192 DS pixels, u_mrect: the piece's x, y,
- * w, h on it) says its layers are */
+ * its white frame lines and letters, which stay solid. With u_masked, only
+ * the DS pixels u_mask says its layers drew (the screen's 256x192; u_mrect:
+ * the piece's x, y, w, h on it), each whole or not at all; and next to a
+ * hidden one, the colour is read from inside the shown pixel, so the
+ * picture's filtering (drawn smaller: mipmaps) takes nothing of the hidden
+ * one (a panel's fill round a window's frame) */
 static const char* FS_PIECE =
     "#version 330 core\n"
     "in vec2 v_uv; out vec4 o_color; uniform sampler2D u_src; uniform float u_see;\n"
     "uniform sampler2D u_mask; uniform int u_masked; uniform vec4 u_uv, u_mrect;\n"
-    "void main() { vec3 c = texture(u_src, v_uv).rgb;\n"
-    "  float a = 1.0; if (u_see > 0.0) a = mix(u_see, 1.0, smoothstep(0.80, 0.92, min(c.r, min(c.g, c.b))));\n"
-    "  if (u_masked != 0) { vec2 t = (v_uv - u_uv.xy) / u_uv.zw;\n"   /* (the source is bottom up, the DS's rows top down) */
-    "    a *= texture(u_mask, vec2(u_mrect.x + t.x * u_mrect.z, u_mrect.y + (1.0 - t.y) * u_mrect.w) / vec2(256.0, 192.0)).r; }\n"
+    "float shown(ivec2 p) { return texelFetch(u_mask, clamp(p, ivec2(0), ivec2(255, 191)), 0).r; }\n"
+    "void main() { vec2 uv = v_uv; float a = 1.0;\n"
+    "  if (u_masked != 0) {\n"
+    "    vec2 t = (v_uv - u_uv.xy) / u_uv.zw;\n"   /* (the source is bottom up, the DS's rows top down) */
+    "    vec2 m = vec2(u_mrect.x + t.x * u_mrect.z, u_mrect.y + (1.0 - t.y) * u_mrect.w);\n"
+    "    ivec2 p = ivec2(floor(m)); vec2 f = m - vec2(p), e = min(2.0 * fwidth(m), vec2(0.5));\n"   /* (e: how far the filter reaches) */
+    "    a = shown(p);\n"
+    "    if (shown(p - ivec2(1, 0)) == 0.0) f.x = max(f.x, e.x); if (shown(p + ivec2(1, 0)) == 0.0) f.x = min(f.x, 1.0 - e.x);\n"
+    "    if (shown(p - ivec2(0, 1)) == 0.0) f.y = max(f.y, e.y); if (shown(p + ivec2(0, 1)) == 0.0) f.y = min(f.y, 1.0 - e.y);\n"
+    "    m = vec2(p) + f;\n"
+    "    uv = u_uv.xy + vec2((m.x - u_mrect.x) / u_mrect.z, 1.0 - (m.y - u_mrect.y) / u_mrect.w) * u_uv.zw;\n"
+    "  }\n"
+    "  vec3 c = textureGrad(u_src, uv, dFdx(v_uv), dFdy(v_uv)).rgb;\n"
+    "  if (u_see > 0.0) a *= mix(u_see, 1.0, smoothstep(0.80, 0.92, min(c.r, min(c.g, c.b))));\n"
     "  o_color = vec4(c, a); }\n";
 
 static const char* FS_COPY =
@@ -1257,7 +1270,7 @@ int gl_render_init(int scale) {
     tex_info = new_tex(GL_RGBA8UI, 256, 192, GL_RGBA_INTEGER, GL_UNSIGNED_BYTE, GL_NEAREST);
     tex_move = new_tex(GL_R8UI, 32, 24, GL_RED_INTEGER, GL_UNSIGNED_BYTE, GL_NEAREST);
     tex_layer = new_tex(GL_R8UI, 256, 192, GL_RED_INTEGER, GL_UNSIGNED_BYTE, GL_NEAREST);
-    tex_piece_mask = new_tex(GL_R8, 256, 192, GL_RED, GL_UNSIGNED_BYTE, GL_LINEAR);
+    tex_piece_mask = new_tex(GL_R8, 256, 192, GL_RED, GL_UNSIGNED_BYTE, GL_NEAREST);
     for (int i = 0; i < 2; i++) {
         tex_tx_notext[i] = new_tex(GL_RGBA8, 256, 192, GL_RGBA, GL_UNSIGNED_BYTE, GL_NEAREST);
         tex_tx_slot[i] = new_tex(GL_RGBA16UI, 256, 192, GL_RGBA_INTEGER, GL_UNSIGNED_SHORT, GL_NEAREST);

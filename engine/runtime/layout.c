@@ -650,6 +650,7 @@ void layout_ui(const LayoutOpts* o) {
 int layout_touch(const LayoutOpts* o, const GlPresent* v, float lx, float ly, int* tx, int* ty, int clamp) {
     if (v->npiece) {                                              /* the battle HUD's panels: back to where they are on the touch screen */
         static int last;                                          /* the panel last touched: a drag off it stays on its edge */
+        static int seen_x = -1, seen_y;                           /* ...and the last point of it shown (a drag over a hidden one stays there) */
         int hit = -1;
         for (int i = v->npiece - 1; i >= 0 && hit < 0; i--) {
             const float* q = v->piece[i];
@@ -665,6 +666,11 @@ int layout_touch(const LayoutOpts* o, const GlPresent* v, float lx, float ly, in
         float px = fminf(fmaxf(lx, q[0]), q[0] + q[2] - 0.01f), py = fminf(fmaxf(ly, q[1]), q[1] + q[3] - 0.01f);
         int x = (int)floorf(q[5] + (px - q[0]) * q[7] / q[2]), y = (int)floorf(q[6] + (py - q[1]) * q[8] / q[3]);
         if (x < 0 || x > 255 || y < 0 || y > 191) return 0;
+        if (q[10] > 0 && !(g_comp_layers[g_hud_eng][y * 256 + x] & (int)q[10])) {   /* (not shown there: the panel under it) */
+            if (seen_x < 0) return 0;
+            x = seen_x; y = seen_y;
+        }
+        seen_x = x; seen_y = y;
         *tx = x; *ty = y;
         return 1;
     }
