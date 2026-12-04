@@ -1,11 +1,11 @@
 """A language file's text (docs/language-files.md): the Japanese game's own lines, paired with the US game's,
 made from the player's two ROMs.
 
-    python3 engine/tools/lang_text.py <USA rom.nds> <Japan rom.nds> <out file> [--keep <older language file>]
+    python3 engine/tools/lang_text.py <USA rom.nds> <Japan rom.nds> <out file> [--keep <older language file>]...
 
---keep: lines this tool can't pair from the ROMs are taken from an older language file (hand-paired lines the
-Japanese game keeps in its program code, and lines translated by an AI, flagged `ai`). A line paired here wins
-over the older file's. Then run lang_pictures.py on the out file for the pictures.
+--keep: lines this tool can't pair from the ROMs are taken from older language files, the first that has the line
+(hand-paired lines the Japanese game keeps in its program code, and lines translated by an AI, flagged `ai`). A
+line paired here wins over theirs. Then run lang_pictures.py on the out file for the pictures.
 
 How the lines are paired (every US text file `X_en.*` with the Japanese file holding the same text):
 - Tables by id (the same id holds the same line in both games): `.nat` tables, the system files' text records,
@@ -519,7 +519,9 @@ def inline_tag(t):
     return t.startswith('PLTT') or t == 'Cap' or (len(t) <= 3 and '=' not in t and '/' not in t and t != 'N')
 
 def _units(s):
-    """the text between layout tags (<N=2>Stornway</N>, <XY=10,4>MP Required:), as the overlay cuts a menu string"""
+    """the text between layout tags (<N=2>Stornway</N>, <XY=10,4>MP Required:), as the overlay cuts a menu string
+    (tags with a value inside, <PLTT=<val_3>>, are layout: left out)"""
+    s = re.sub(r'<[^<>]*<[^<>]*>[^<>]*>', '', s)
     out, cur = [], ''
     for part in re.split(r'(<[^<>]*>)', s):
         if part.startswith('<') and part.endswith('>') and not inline_tag(part[1:-1]): out.append(cur); cur = ''
@@ -530,7 +532,7 @@ def _units(s):
 def main(argv):
     if len(argv) < 3: sys.exit(__doc__)
     us_rom, jp_rom, out = argv[:3]
-    keep = argv[argv.index('--keep') + 1] if '--keep' in argv else None
+    keeps = [argv[i + 1] for i, a in enumerate(argv) if a == '--keep']
     P = build(us_rom, jp_rom, log=lambda s: print(s, file=sys.stderr))
     lines, hows = {}, {}
     for e, (j, how) in P.best().items():
@@ -541,11 +543,14 @@ def main(argv):
         if not re.search(r'<(N=|XY=|X=|XR=|TITLE|LINE=|CURSOR=)', en): continue
         ue, uj = _units(en), _units(tr)
         if len(ue) < 2 or len(ue) != len(uj): continue
-        for a, b in zip(ue, uj):
-            a2, b2 = a.strip(), b.strip()
-            if re.search(r'[A-Za-z]{2}', a2) and b2 and a2 not in lines: lines[a2] = (b2, fl)
+        for a, b in zip(ue, uj):                          # (a unit's lines, each: ":\nAttack" is "Attack")
+            la = [x.strip() for x in a.split('\\n') if re.search(r'[A-Za-z]{2}', x)]
+            lb = [x.strip() for x in b.split('\\n') if x.strip(' 　:：/／')]
+            if len(la) != len(lb): continue
+            for a2, b2 in zip(la, lb):
+                if a2 not in lines: lines[a2] = (b2, fl)
     kept = 0
-    if keep:
+    for keep in keeps:
         for en, tr, fl in read_file(keep):
             if en not in lines and re.search(r'[A-Za-z]{2}', en) and tr != en: lines[en] = (tr, fl); kept += 1
     with open(out, 'w', encoding='utf-8') as f:
@@ -554,6 +559,6 @@ def main(argv):
     if '--how' in argv:                                     # (each line's source, for checking the pairing)
         with open(argv[argv.index('--how') + 1], 'w', encoding='utf-8') as f:
             for en, how in hows.items(): f.write(f'{en}\t{how}\n')
-    print(f'{len(lines)} lines ({kept} from {keep})', file=sys.stderr)
+    print(f'{len(lines)} lines ({kept} from {", ".join(keeps) or "no older file"})', file=sys.stderr)
 
 if __name__ == '__main__': main(sys.argv[1:])

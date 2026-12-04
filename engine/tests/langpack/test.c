@@ -79,7 +79,9 @@ int main(void) {
           "Lv. <val_1>\tLv<val_1>\n"
           "MP Required:\t消費ＭＰ\n"
           "<Cap><TARGET> the <str_1><1>s battle records.\t<TARGET>の　<str_1>の　戦いのきろく\n"
-          "Herbalist\tやくしゃ\n", f);
+          "Herbalist\tやくしゃ\n"
+          "Angel Falls\tウォルロ村\n"
+          "Help is needed on the plateau north-east of\\nAngel Falls.\tウォルロの　北東の高台で\\nだれかが　困っているようだ。\n", f);
     fclose(f);
     CHECK(lang_on(), "the file loads (and its font: run from engine/)");
 
@@ -92,6 +94,8 @@ int main(void) {
           "a line with names: %s", tr_of("Adenine the Herbalist<1>s battle records."));
     CHECK(!*tr_of("Adenine"), "a name alone isn't looked up");
     CHECK(!*tr_of("Itemz"), "no line: nothing");
+    CHECK(!strcmp(tr_of("Angel Falls"), "ウォルロ村"), "a whole entry before a line of another: %s", tr_of("Angel Falls"));
+    CHECK(!strcmp(tr_of("Help is needed on the plateau north-east of"), "ウォルロの　北東の高台で"), "a line of an entry");
 
     /* menu strings, cut at their layout tags */
     uint8_t tk[256];

@@ -263,9 +263,10 @@ static uint32_t src_keep(const char* t, int n) {
     e->used = g_frame;
     return h;
 }
+int lang_on(void);
 static void src_of(Cpu* c, uint32_t glyph, int font, uint32_t* src, int* off) {
     *src = 0; *off = 0;
-    if (!ram_ok(glyph)) return;
+    if (!lang_on() || !ram_ok(glyph)) return;              /* (only a language file reads them: langpack.c) */
     uint32_t nm = rd32(glyph); int len = rd8(glyph + 5) & 0x3F;
     if (!len || len > 8 || !ram_ok(nm)) return;
     uint8_t ch[8]; for (int k = 0; k < len; k++) ch[k] = rd8(nm + (uint32_t)k);

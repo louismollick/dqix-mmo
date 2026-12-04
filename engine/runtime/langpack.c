@@ -44,7 +44,7 @@ extern uint32_t g_engine_out[2][256 * 192];
 
 /* ---------------------------------------------------------------- the file */
 typedef struct { const char* en; const char* tr; char* anchor; } Page;   /* one page of an entry; anchor: its longest literal (normalized) */
-typedef struct { char* key; const char* tr; } Line;                       /* a line by its letters ('#': a number) */
+typedef struct { char* key; const char* tr; int piece; } Line;            /* a line by its letters ('#': a number); piece: a line of an entry, not all of it */
 typedef struct { char* en; const char* tr; } Name;                         /* a name (lower case) */
 static Page* g_page; static int g_npage;
 static Line* g_line; static int g_nline;
@@ -132,11 +132,11 @@ static const char* part(const char* s, const char* sep, int i, int* len) {
 }
 static int count(const char* s, const char* sep) { int n = 1; for (const char* p = s; (p = strstr(p, sep)); p += strlen(sep)) n++; return n; }
 
-static void add_line(const char* en, int el, const char* tr, int trl) {
+static void add_line(const char* en, int el, const char* tr, int trl, int piece) {
     char key[512];
     if (has_names(en, el) || letters_key(en, el, key, sizeof key) < 2) return;
     static int cap; if (g_nline == cap) { cap = cap ? cap * 2 : 4096; g_line = realloc(g_line, sizeof *g_line * (size_t)cap); }
-    g_line[g_nline].key = dup(key, (int)strlen(key)); g_line[g_nline].tr = dup(tr, trl); g_nline++;
+    g_line[g_nline].key = dup(key, (int)strlen(key)); g_line[g_nline].tr = dup(tr, trl); g_line[g_nline].piece = piece; g_nline++;
 }
 
 /* Lines with names in them: '*' in the key for a name (any letters), '#' for a number; ws: 1 where the key
@@ -199,7 +199,7 @@ static void add_entry(const char* en, const char* tr) {
     if (strstr(en, "<PAGE>")) return;
     if (nl > 1 && !names && nl == count(tr, "\\n")) for (int i = 0; i < nl; i++) {   /* (a sentence with a name: its lines don't pair up) */
         int el, tl; const char* e = part(en, "\\n", i, &el); const char* t = part(tr, "\\n", i, &tl);
-        add_line(e, el, t, tl);
+        add_line(e, el, t, tl, 1);
     }
     if (strstr(en, "<XY=")) {                       /* text put in places (<XY=x,y>): each place's text is a line on screen */
         int ne = count(en, "<XY="), nt = count(tr, "<XY=");
@@ -207,10 +207,10 @@ static void add_entry(const char* en, const char* tr) {
             if (ne != nt && i > 1) break;                                /* (not as many places: the first only, "MP Required:") */
             int el, tl; const char* e = part(en, "<XY=", i, &el); const char* t = part(tr, "<XY=", i, &tl);
             const char* ee = i ? memchr(e, '>', (size_t)el) : e - 1; const char* te = i ? memchr(t, '>', (size_t)tl) : t - 1;   /* (before the first: no place) */
-            if (ee && te) add_line(ee + 1, el - (int)(ee + 1 - e), te + 1, tl - (int)(te + 1 - t));
+            if (ee && te) add_line(ee + 1, el - (int)(ee + 1 - e), te + 1, tl - (int)(te + 1 - t), 1);
         }
     }
-    add_line(en, (int)strlen(en), tr, (int)strlen(tr));          /* (the whole: text the game wraps itself) */
+    add_line(en, (int)strlen(en), tr, (int)strlen(tr), 0);       /* (the whole: text the game wraps itself) */
     if (names && !strchr(en, '\\') && strlen(en) < 120) add_wline(en, tr);   /* a short line with a name ("Adenine the Herbalist's battle records.") */
     /* names: short text with nothing filled in (monsters, items, spells): a value the game puts in a sentence */
     if (!strchr(en, '\\') && !has_names(en, (int)strlen(en)) && strlen(en) < 40 && !strstr(en, "val_")) {
@@ -271,12 +271,15 @@ static void load(void) {
     }
     free(buf);
     qsort(g_line, (size_t)g_nline, sizeof *g_line, cmp_line);
-    {   /* a line in several entries with different translations: the most common one (each town's "Leave") */
+    {   /* a line in several entries with different translations: the most common one (each town's "Leave"), a whole
+         * entry's before a line of one ("Angel Falls", not the hint's last line "...north-east of\nAngel Falls.") */
         int o = 0;                                               /* (sorted by key, then translation: equal ones are runs) */
         for (int a = 0; a < g_nline; ) {
             int b = a + 1; while (b < g_nline && !strcmp(g_line[b].key, g_line[a].key)) b++;
-            int best = a, bn = 0;
-            for (int i = a; i < b; ) { int j = i + 1; while (j < b && !strcmp(g_line[j].tr, g_line[i].tr)) j++; if (j - i > bn) { bn = j - i; best = i; } i = j; }
+            int best = a, bn = 0, whole = 0; for (int i = a; i < b; i++) whole |= !g_line[i].piece;
+            for (int i = a; i < b; ) { int j = i + 1, c = 0; while (j < b && !strcmp(g_line[j].tr, g_line[i].tr)) j++;
+                for (int q = i; q < j; q++) c += !whole || !g_line[q].piece;
+                if (c > bn) { bn = c; best = i; } i = j; }
             Line keep = g_line[best];
             for (int i = a; i < b; i++) if (i != best) { free(g_line[i].key); free((void*)g_line[i].tr); }
             g_line[o++] = keep;
@@ -1180,7 +1183,7 @@ static int src_unit(int eng, Seen* s, int n, uint8_t* drop, uint8_t* taken, cons
     if (!na) return 1;
     for (int a = 0; a < na; a++) {
         TxInst* f = s[g[at[a]].k].in;
-        int x0 = f->ox[eng], y0 = f->oy[eng], x1 = x0, pitch = 16, py = -1;
+        int x0 = f->ox[eng], y0 = f->oy[eng], x1 = x0, pitch = 16, py = -1, el = 1;   /* el: the English's lines */
         for (int i = 0; i < ng; i++) {
             const TxInst* in = s[g[i].k].in;
             int best = a, bd = 1 << 30;                           /* (the place this letter belongs to) */
@@ -1192,6 +1195,7 @@ static int src_unit(int eng, Seen* s, int n, uint8_t* drop, uint8_t* taken, cons
             drop[s[g[i].k].li] = 1;
             if (in->ox[eng] + in->w > x1) x1 = in->ox[eng] + in->w;
             if (g[i].line == 1 && (py < 0 || in->oy[eng] < py)) py = in->oy[eng];
+            if (g[i].line + 1 > el) el = g[i].line + 1;
         }
         if (py > y0) pitch = py - y0;
         int w = room_right(eng, x0, x1, y0); if (w > TXG_LMAXW - 2) w = TXG_LMAXW - 2;
@@ -1202,7 +1206,7 @@ static int src_unit(int eng, Seen* s, int n, uint8_t* drop, uint8_t* taken, cons
             k = e + 1;
         }
         if (g_nlbox[eng] < 64) { LBox* bx = &g_lbox[eng][g_nlbox[eng]++];   /* (the English's own shadow, all of it) */
-            bx->x0 = (int16_t)(x0 - 1); bx->x1 = (int16_t)(x1 + 1); bx->y0 = (int16_t)(y0 - 1); bx->y1 = (int16_t)(y0 + 12 + (nl > 1 ? (nl - 1) * pitch : 0)); bx->layer = f->layer[eng]; }
+            bx->x0 = (int16_t)(x0 - 1); bx->x1 = (int16_t)(x1 + 1); bx->y0 = (int16_t)(y0 - 1); bx->y1 = (int16_t)(y0 + 12 + ((nl > el ? nl : el) - 1) * pitch); bx->layer = f->layer[eng]; }   /* (5 English lines, 3 Japanese: all 5 go) */
     }
     return 1;
 }
