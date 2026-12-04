@@ -231,6 +231,130 @@ const uint8_t* tx_font_sheet(int font, int* width_px, int* stride) {
  * and after the call (tag what it drew). Only reads: the game is unaffected. */
 void wrap_glyph_tiled_orig(Cpu* c);
 
+/* ---------------------------------------------------------------- the text a letter is drawn from
+ * The game's text routines walk their string a letter at a time and call the glyph routine for each:
+ * when it's called, a register or a word of the stack points at that letter in the string. Of the
+ * pointers there that point at the glyph's own bytes, the one in the longest run of text (up to its
+ * end, a 0 byte) is the string. Its text is kept (by content: a menu drawn again is the same string). */
+#define SRC_SLOTS 16384
+#define SRC_PROBE 8
+typedef struct { uint32_t hash; uint16_t len; uint64_t used; char* s; } Src;
+static Src g_src[SRC_SLOTS];
+static int texty(uint8_t b) { return (b >= 0x20 && b < 0x7F) || b == 0x0A; }
+static Src* src_slot(uint32_t h) {
+    for (int k = 0; k < SRC_PROBE; k++) { Src* e = &g_src[(h + (uint32_t)k) % SRC_SLOTS]; if (e->s && e->hash == h) return e; }
+    return NULL;
+}
+const char* tx_src_text(uint32_t src, int* len) {
+    Src* e = src ? src_slot(src) : NULL;
+    if (!e) return NULL;
+    e->used = g_frame;                                         /* (shown: kept) */
+    if (len) *len = e->len;
+    return e->s;
+}
+static uint32_t src_keep(const char* t, int n) {
+    uint32_t h = 2166136261u; for (int i = 0; i < n; i++) { h ^= (uint8_t)t[i]; h *= 16777619u; }
+    if (!h) h = 1;
+    Src* e = src_slot(h);
+    if (!e) {                                                  /* a free slot near its hash, else the one unused longest */
+        for (int k = 0; k < SRC_PROBE; k++) { Src* c = &g_src[(h + (uint32_t)k) % SRC_SLOTS]; if (!e || !c->s || (e->s && c->used < e->used)) e = c; }
+        free(e->s); e->s = malloc((size_t)n + 1); memcpy(e->s, t, (size_t)n); e->s[n] = 0; e->len = (uint16_t)n; e->hash = h;
+    }
+    e->used = g_frame;
+    return h;
+}
+int lang_on(void);
+static void src_of(Cpu* c, uint32_t glyph, int font, int alone, uint32_t* src, int* off) {
+    *src = 0; *off = 0;
+    if (!lang_on() || !ram_ok(glyph)) return;              /* (only a language file reads them: langpack.c) */
+    uint32_t nm = rd32(glyph); int len = rd8(glyph + 5) & 0x3F;
+    if (!len || len > 8 || !ram_ok(nm)) return;
+    uint8_t ch[8]; for (int k = 0; k < len; k++) ch[k] = rd8(nm + (uint32_t)k);
+    uint32_t sp = c->r[13], best = 0; int best_n = 0, best_off = 0;
+    if ((sp >> 24) != 0x02) return;                         /* (the stack: main RAM or the data TCM, both 0x02...) */
+    for (int i = 0; i < 13 + 48; i++) {
+        uint32_t v = i < 13 ? c->r[i] : rd32(sp + 4u * (uint32_t)(i - 13));
+        if (!ram_ok(v) || v == nm || v == best) continue;
+        int k = 0; while (k < len && rd8(v + (uint32_t)k) == ch[k]) k++;
+        if (k < len) continue;
+        uint32_t a = v; int back = 0;
+        while (back < 1000 && ram_ok(a - 1) && texty(rd8(a - 1))) { a--; back++; }
+        int n = back; uint8_t b;
+        while (n < 1500 && (b = rd8(a + (uint32_t)n)) && texty(b)) n++;
+        if (rd8(a + (uint32_t)n)) continue;                    /* (not text up to a 0 byte: data) */
+        if (n > best_n) { best = v; best_n = n; best_off = back; }
+    }
+    /* else (the battle's names): the text turned into glyph numbers first (a byte each, 0xFF a space, 0 its
+     * end), a pointer at this letter's number. Its letters are drawn in order: the first one starts it. */
+    static uint32_t g_start, g_last, g_lr;
+    uint32_t f = rd32(FONT_TABLE + (uint32_t)(font & 1) * 4), tab = ram_ok(f) ? rd32(f + 0x10) : 0;
+    int gi = tab && glyph >= tab && (glyph - tab) % 8 == 0 ? (int)((glyph - tab) / 8) : -1;
+    if (!best && alone && gi >= 0 && gi < 0xFF) {
+        for (int i = 0; i < 13 + 48; i++) {
+            uint32_t v = i < 13 ? c->r[i] : rd32(sp + 4u * (uint32_t)(i - 13));
+            if (!ram_ok(v) || rd8(v) != gi) continue;
+            static char buf2[256]; int n = 0, at = -1, ok = 0;
+            /* the run the last letter was in, if this one goes on from it; else (the next name's buffer right
+             * after: Slime then Dracky) a new one from here */
+            for (int pass = c->r[14] == g_lr && v > g_last && v - g_last <= 3 ? 0 : 1; pass < 2 && !ok; pass++) {
+                uint32_t start = pass ? v : g_start; n = 0; at = -1; ok = 1;
+                for (uint32_t a = start; n < 240; a++) {
+                    uint8_t b = rd8(a);
+                    if (!b) break;
+                    if (a == v) at = n;
+                    if (b == 0xFF) { buf2[n++] = ' '; continue; }
+                    char nm2[16]; int w;
+                    if (!tx_font_glyph(font & 1, b, nm2, sizeof nm2, &w, NULL) || !nm2[0]) { ok = 0; break; }
+                    for (int k = 0; nm2[k] && n < 240; k++) buf2[n++] = nm2[k];
+                }
+                ok = ok && at >= 0 && n;
+                if (ok) g_start = start;
+            }
+            if (!ok) continue;
+            g_last = v; g_lr = c->r[14];
+            *src = src_keep(buf2, n); *off = at;
+            return;
+        }
+    }
+    /* else (text laid out a letter at a time into letters of their own, the battle's names): a string
+     * deeper in the stack, its start, whose next letter after the last one drawn from it is this one, or a
+     * new string that starts with it */
+    static uint32_t last_a, last_lr; static int last_off = -1;
+    if (!best && alone) {
+        uint32_t cand = 0; int coff = -1;
+        for (int i = 0; i < 13 + 400 && coff < 0; i++) {
+            uint32_t v = i < 13 ? c->r[i] : rd32(sp + 4u * (uint32_t)(i - 13));
+            if (!ram_ok(v) || v == nm || (ram_ok(v - 1) && texty(rd8(v - 1)))) continue;      /* (a string's start) */
+            int n = 0; uint8_t b;
+            while (n < 200 && (b = rd8(v + (uint32_t)n)) && texty(b)) n++;
+            if (!n || rd8(v + (uint32_t)n)) continue;
+            if (v == last_a && c->r[14] == last_lr) {
+                for (int k = last_off + 1; k + len <= n; k++) {
+                    int q = 0; while (q < len && rd8(v + (uint32_t)(k + q)) == ch[q]) q++;
+                    if (q == len) { cand = v; coff = k; break; }
+                }
+                if (coff >= 0) break;
+            }
+            if (!cand) {                                    /* (or drawn again: "Slime B" where "Slime A" was) */
+                int q = 0; while (q < len && rd8(v + (uint32_t)q) == ch[q]) q++;
+                if (q == len) cand = v;
+            }
+        }
+        if (cand) {
+            if (coff < 0) coff = 0;
+            int n = 0; while (n < 200 && rd8(cand + (uint32_t)n)) n++;
+            best = cand + (uint32_t)coff; best_off = coff; best_n = n;
+        }
+    }
+    if (best) { last_a = best - (uint32_t)best_off; last_lr = c->r[14]; last_off = best_off; }
+    if (!best) return;
+    static char buf[1500]; uint32_t a = best - (uint32_t)best_off;
+    for (int k = 0; k < best_n; k++) buf[k] = (char)rd8(a + (uint32_t)k);
+    *src = src_keep(buf, best_n); *off = best_off;
+    { static int lg = -1; if (lg < 0) lg = getenv("DQIX_SRCLOG") != NULL;
+      if (lg) fprintf(stderr, "[f%llu] src %08x+%d '%.*s' lr %08x\n", (unsigned long long)g_frame, *src, best_off, best_n < 90 ? best_n : 90, buf, c->r[14]); }
+}
+
 typedef struct { uint32_t addr; uint8_t hi, col, row, under; TxTag keep; } Px;
 
 static int region_find(uint32_t list, int count, int px, int py, uint32_t* off, int* rx, int* ry, int* rw) {
@@ -254,6 +378,7 @@ void wrap_glyph_tiled(Cpu* c) {
           fprintf(stderr, "[f%llu] glyph font %d '%s' x %d y %d colour %d canvas %08x lr %08x\n", (unsigned long long)g_frame, font, ch, x, y, color, ram_ok(canvas_obj) ? rd32(canvas_obj) : 0, c->r[14]);
           { void trace_dump(FILE*, int); const char* w = getenv("DQIX_GLYPHTRACE"); if (w && !strcmp(w, ch)) trace_dump(stderr, 40); } } }
 #endif
+    uint32_t src = 0; int srcoff = 0; src_of(c, glyph, font, x == 0 && y == 0, &src, &srcoff);
     static Px px[12 * 128];
     int n = 0, gw = 0, index = -1;
     if (ram_ok(canvas_obj) && ram_ok(glyph) && font <= 1) {
@@ -298,7 +423,7 @@ void wrap_glyph_tiled(Cpu* c) {
       if (lg) fprintf(stderr, "[f%llu] glyph font %d idx %d at %d,%d col %d canvas %08x px %d\n", (unsigned long long)g_frame, font, index, x, y, color, ram_ok(canvas_obj) ? rd32(canvas_obj) : 0, n); }
     if (!n || index < 0) return;
     TxInst* in = inst_get(rd32(canvas_obj), glyph, x, y, color, font);
-    in->w = (uint8_t)gw; in->index = (uint16_t)index;
+    in->w = (uint8_t)gw; in->index = (uint16_t)index; in->src = src; in->srcoff = (uint16_t)srcoff;
     uint32_t id = tx_inst_index(in) + 1;
     for (int i = 0; i < n; i++) {
         Px* p = &px[i];
@@ -475,6 +600,7 @@ void wrap_glyph_plain(Cpu* c) {
     int x = (int32_t)c->r[0], y = (int32_t)c->r[1];
     uint32_t glyph = c->r[2], buf = c->r[3], sp = c->r[13];
     int W = (int32_t)rd32(sp), H = (int32_t)rd32(sp + 4), color = rd8(sp + 8) & 15, font = rd8(sp + 12);
+    uint32_t src_ = 0; int srcoff_ = 0; src_of(c, glyph, font, 0, &src_, &srcoff_);
     static Px px[12 * 128];
     int n = 0, gw = 0, index = -1;
     if (ram_ok(glyph) && ram_ok(buf) && font <= 1 && W > 0 && H > 0 && W <= 1024 && H <= 1024) {
@@ -508,7 +634,7 @@ void wrap_glyph_plain(Cpu* c) {
     g_in_glyph++; wrap_glyph_plain_orig(c); g_in_glyph--;
     if (!n || index < 0) return;
     TxInst* in = inst_get(buf, glyph, x, y, color, font);
-    in->w = (uint8_t)gw; in->index = (uint16_t)index;
+    in->w = (uint8_t)gw; in->index = (uint16_t)index; in->src = src_; in->srcoff = (uint16_t)srcoff_;
     uint32_t id = tx_inst_index(in) + 1;
     for (int i = 0; i < n; i++) {
         Px* p = &px[i];

@@ -36,7 +36,15 @@ typedef struct {
     uint8_t layer[2];       /* the layer it shows on: BG 0-3, or 4 + sprite priority */
     uint32_t ink[2];        /* its colour as displayed (0xRRGGBB) */
     uint32_t ink2[2];       /* labels: their outline's colour as displayed (0xFF000000: not seen) */
+    /* the text it was drawn from (tx_src_text): the string the game's text routine read this letter
+     * from (0: not known), and where in it */
+    uint32_t src;
+    uint16_t srcoff;
 } TxInst;
+
+/* The text a letter was drawn from (TxInst.src): the game's string as it was when the letter was
+ * drawn (its tags as they are: "<N=2>Stornway</N>\n..."), or NULL when it's gone since. */
+const char* tx_src_text(uint32_t src, int* len);
 
 extern int g_tx_active;     /* tags are kept (HD text on, or a test asks for them) */
 extern int g_tx_any;        /* some page has tags (fast exit for writes) */

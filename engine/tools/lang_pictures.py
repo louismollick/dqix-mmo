@@ -300,6 +300,14 @@ def sheets(nm, u, j):
         NT, owner = UT.copy(), {}
         for ci, cj in pr:
             jcol, jm = draw(JC[cj], JT, JP)
+            # where the English picture is: the Japanese one goes there (its left edge, centred on its height). Each
+            # game places its cells itself, so a Japanese cell's own offsets don't line up with the English game's
+            # (the attributes screen's "Y キャラ変更" stood above "B もどる").
+            _, um = draw(UC[ci], UT, UP)
+            if um.any() and jm.any():
+                (uy, ux), (jy, jx) = np.nonzero(um), np.nonzero(jm)
+                dy = int(round((uy.min() + uy.max() - jy.min() - jy.max()) / 2)); dx = int(ux.min() - jx.min())
+                jcol, jm = np.roll(jcol, (dy, dx), (0, 1)), np.roll(jm, (dy, dx), (0, 1))
             for o in UC[ci]:
                 _, src = objpix(o, UT); x, y = o['x'] + C0, o['y'] + C0
                 pal = UP[np.minimum(np.arange(o['pal'] * 16, o['pal'] * 16 + 16), len(UP) - 1)]

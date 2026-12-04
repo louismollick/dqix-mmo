@@ -53,6 +53,8 @@ try {
   const url = new URL(page.url());
   url.searchParams.set("DQIX_INPUT", input);
   if (process.env.LANGLOG) url.searchParams.set("DQIX_LANGLOG", process.env.LANGLOG); // the engine logs each page and what it matched
+  for (const [k, v] of Object.entries(process.env))
+    if (k.startsWith("DQIX_") && v) url.searchParams.set(k, v); // more of the engine's switches
   await page.goto(url.href);
   for (const f of frames.split(",").map(Number)) {
     await until(page, f);
