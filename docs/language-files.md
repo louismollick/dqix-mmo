@@ -68,20 +68,24 @@ English<TAB>translation[<TAB>flags]
   runs over a sentence's end. A translation's name tag the English doesn't
   have (`<str_1>` for the English's `<DEF_ART_ACTOR>`) takes the English
   name the translation uses nowhere else.
-- Menus, lists and descriptions: the letters on screen (HD text's list),
-  looked up by their letters (numbers as wildcards); text the game wraps over
-  several rows by the rows' letters together (3 rows or more: the start of
-  the text is enough, its box may cut the rest). A row a window covers the
-  start of is looked up by its end (6 letters or more, one translation only).
-  A row with a name in it ("Adenine the Herbalist's battle records.") is
-  matched with the names as wildcards (short entries without new lines,
-  each name ending at a word gap) and its names filled in: a title or other
-  game word (`<str_N>`) translated when the file has it, a person's name
-  (`<TARGET>`, the Hero's) as typed. A row whose name
-  runs into its number ("Shield Skill 100") is looked up by the name; the
-  number stays. Text placed in parts (`<XY=x,y>`) is looked up part by part
-  ("MP Required:"). Lines of an entry with a name in it aren't paired one by
-  one (a sentence's lines don't line up between languages).
+- Menus, lists, descriptions, the battle's names: by the string the game
+  drew them from. HD text (engine/runtime/text_hd.c) notes, for each letter
+  the glyph routine draws, which string it came from and where in it: a
+  register or stack word points at that letter in its string when the
+  game's text routine draws it (the battle's names: a string deeper in the
+  stack, or the text turned into glyph numbers first). The string, its tags
+  as they are (`<CURSOR=0><N=0>Items</N><X=74><N=3>Spells & Abilities</N>`),
+  is cut at its layout tags into units (a menu's rows, `<XY=>` parts, a
+  title), and each unit is looked up whole by its letters, numbers as
+  wildcards (the whole description over its lines; failing that, each of
+  its lines). A unit with a name in it ("Adenine the Herbalist's battle
+  records.") is matched with the names as wildcards and its names filled
+  in: a title or other game word (`<str_N>`) translated when the file has
+  it, a person's name (`<TARGET>`, the Hero's) as typed. A unit's letters
+  are replaced wherever it shows, however much of it a window covers.
+  When the file has the same letters twice, a whole entry wins over a line
+  of a longer one ("Angel Falls", not a hint's last line "...north-east
+  of\nAngel Falls.").
 - Words the game draws as pictures (menu buttons, screen titles, the monster
   card, the guestbook...): the Japanese game's own pictures, from the file's
   `#pictures` (`engine/runtime/pics.c`). The English game's picture packs
@@ -108,6 +112,28 @@ English<TAB>translation[<TAB>flags]
   copying the screen into its VRAM) is made without the pictures, as on
   every other copy of the console.
 
+## Making the Japanese file
+
+From the player's own US and Japanese ROMs:
+
+```
+python3 engine/tools/lang_text.py <USA rom.nds> <Japan rom.nds> <language file> [--keep <older file>]...
+python3 engine/tools/lang_pictures.py <USA rom.nds> <Japan rom.nds> <language file>
+```
+
+`lang_text.py` pairs each US text file with the Japanese file holding the
+same text: tables by id (found by their ids, line lengths and names, which
+differ: `sta_skl` is `sta_skill`), scripts by their code (the same code but
+for text offsets; else aligned), item, monster and boss names, tips, region
+names; the Japanese game's name placeholders and icon glyphs (鵝: Lv) as the
+English's. `--keep` takes, from older files, the lines it can't pair: hand-
+paired lines the Japanese game keeps in its program code, and lines an AI
+translated (flagged `ai`). `--how <file>` writes where each line came from.
+
+`DQIX_LANGMISS=<file>`: the overlay appends each text shown that the file has
+no line for (a menu unit, a page), once: what's left to translate, from
+playing.
+
 ## Known gaps
 
 - Picture words with no Japanese picture in their file and no HD text label
@@ -116,8 +142,6 @@ English<TAB>translation[<TAB>flags]
   Japanese game writes them so too).
 - Pictures in 3D textures aren't swapped (HD text's labels cover "Menu" by
   the X button), nor 256-colour ones.
-- A covered row with fewer than 6 letters showing stays English ("c." of
-  "Misc."), and so does a row a window covers the end of ("Midhea").
 - The Tag-mode profile's greeting ("Hee hee! Hello, I'm Adenine the
   Herbalist.") stays English: the Japanese one is a single page where the
   English has two.
@@ -126,10 +150,10 @@ English<TAB>translation[<TAB>flags]
 - Names the players type (the Hero, other players) stay as typed.
 - The Japanese pictures are DS pixels: a little softer than the HD text
   around them.
-- The Japanese file is built from the player's own US and Japanese ROMs (text
-  tables, map names and profile words paired by their ids, picture labels
-  read off the Japanese game's pictures, the tips and Stella's hints of
-  `data/scenario/cmt*`, the region names of `data/map/maplist9.bin`); lines
-  the Japanese game doesn't have, or keeps in its code instead of a table
-  (the US-only quest 167, the profile's country list, some menus, "Menu" by
-  the X button), are translated by an AI and flagged `ai`.
+- Lines the Japanese game doesn't have (the US-only quest 167, the profile's
+  country list, the US's skill-message templates where the Japanese game has
+  a line per skill, menus it draws as pictures) are translated by an AI and
+  flagged `ai`.
+- The same English with different Japanese in different places (the US
+  game reuses one shopkeeper's line where each Japanese shop has its own)
+  shows the most common one.
