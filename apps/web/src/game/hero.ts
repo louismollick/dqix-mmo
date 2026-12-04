@@ -1,10 +1,8 @@
 import { APPEARANCE_SIZE, type GhostState, type HeroLook, type MapId } from "@dqix-mmo/protocol";
 import type { DqixModule } from "../engine/engine";
-import { readPose } from "./ghosts";
-import { type Ram, ram } from "./ram";
-
-/** The Map the Hero is on (u16, the game's map number; 0 before a game is loaded). */
-const PLACE = 0x020fb3f0;
+import { type Pose, readPose } from "./ghosts";
+import { GAMESTATE, MSG_WINDOW, PLACE, type Ram, ram, WALK_FLAG } from "./ram";
+import { structs } from "./structs";
 
 /** The Map the local Hero is on, or null on the title screen. */
 export function readMap(m: DqixModule): MapId | null {
@@ -30,7 +28,6 @@ export function heroesIn(read: Ram): {
   hero: { x: number; z: number } | null;
   others: { x: number; z: number }[];
 } {
-  const GAMESTATE = 0x020f33d8;
   const isRam = (a: number) => a >= 0x02000000 && a < 0x023ff000; // (room after it for what is read there)
   const heroIndex = read.u32(GAMESTATE + 0x3ac);
   let hero: { x: number; z: number } | null = null;
@@ -55,10 +52,9 @@ export function heroesIn(read: Ram): {
  * the walk flag at 0x02109DA4 is 1 only when free, and no message window).
  */
 export function heroSpotIn(read: Ram): { map: number; x: number; y: number; z: number } | null {
-  const GAMESTATE = 0x020f33d8;
-  const win = read.u32(0x0210781c);
+  const win = read.u32(MSG_WINDOW);
   const talking = win >= 0x02000000 && win < 0x023ff000 && read.u32(win + 0x9a0) !== 0;
-  if (read.u8(0x02109da4) !== 1 || talking) return null;
+  if (read.u8(WALK_FLAG) !== 1 || talking) return null;
   const o = read.u32(GAMESTATE + 8 + 4 * read.u32(GAMESTATE + 0x3ac));
   const map = read.u16(PLACE);
   if (o < 0x02000000 || o >= 0x023ff000 || !map) return null;
@@ -71,15 +67,28 @@ export interface LocalHero {
   look: HeroLook;
 }
 
-/** Byte offsets in the engine's GhostHero (engine/runtime/ghost.h). */
-const HERO = { free: 4, pose: 8, look: 40, name: 68, nameSize: 12, vocation: 80, level: 84 } as const;
-
 /** Where the local Hero is (fx32 world units), free to walk or not; null when there is none. */
 export function readHeroAt(m: DqixModule): { x: number; z: number } | null {
   const at = m._dqix_hero();
   if (!at) return null;
-  const { x, z } = readPose(m, at + HERO.pose);
+  const { x, z } = readPose(m, at + structs(m).hero.pose);
   return { x, z };
+}
+
+/** The engine's Hero as it is (engine/runtime/ghost.h GhostHero), free to walk or not (tests: window.__dqix.hero()). */
+export function readEngineHero(
+  m: DqixModule,
+): { free: number; pose: Pose; name: string; look: number[] } | null {
+  const at = m._dqix_hero();
+  if (!at) return null;
+  const H = structs(m).hero;
+  const name = m.HEAPU8.subarray(at + H.name, at + H.name + H.nameSize);
+  return {
+    free: new DataView(m.HEAPU8.buffer).getInt32(at + H.free, true),
+    pose: readPose(m, at + H.pose),
+    name: String.fromCharCode(...name.subarray(0, name.indexOf(0) < 0 ? H.nameSize : name.indexOf(0))).trim(),
+    look: [...m.HEAPU8.subarray(at + H.look, at + H.look + APPEARANCE_SIZE)],
+  };
 }
 
 /**
@@ -91,6 +100,7 @@ export function readHeroAt(m: DqixModule): { x: number; z: number } | null {
 export function readHero(m: DqixModule): LocalHero | null {
   const at = m._dqix_hero();
   if (!at) return null;
+  const HERO = structs(m).hero;
   const heap = m.HEAPU8;
   const i32 = (off: number) => new DataView(heap.buffer).getInt32(at + off, true);
   if (!i32(HERO.free)) return null;

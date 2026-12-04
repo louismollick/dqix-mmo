@@ -13,6 +13,7 @@
 #include "session.h"
 #include "layout.h"
 #include "upstream_globals.h"
+#include "dqix_ram.h"
 
 static int g_scene_stack;                                         /* this frame: show stacked (both screens are one picture) */
 static int g_ui_plain;                                            /* dynamic widescreen: a menu screen of its own: the DS's picture as it is, 4:3 at the right */
@@ -223,7 +224,7 @@ static void mode_update(const LayoutOpts* o, int a_on_top) {
      * without the game's windows if it can (the field before its menu opened) */
     int side = 0, which = gl_wide_shown(&side);
     static unsigned n; static int bare;                           /* (held without windows since the last pages) */
-    {   uint16_t place; memcpy(&place, &g_main_ram[0x020FB3F0u - 0x02000000u], 2);   /* the Map the Hero is on (ghost.c PLACE) */
+    {   uint16_t place; memcpy(&place, &g_main_ram[PLACE - 0x02000000u], 2);   /* the Map the Hero is on */
         if (!place) g_held_which = -1;                            /* no game loaded (the title, a new game): no world behind the pages */
     }
     if (g_mode != LAYOUT_WORLD) bare = 0;

@@ -59,9 +59,8 @@
 #include "canvass.h"
 #include "journal.h"
 #include "ghost.h"
+#include "dqix_ram.h"
 
-#define GAMESTATE   0x020F33D8u   /* GameState (func_0200f398) */
-#define PLACE       0x020FB3F0u   /* func_02012fe4: the map the Hero is on (u16), the guests at +0x840 */
 #define GUESTS      (PLACE + 0x840u)              /* 30 guest records */
 #define GUEST_MAX   30
 #define NEW_GUESTS  (GUESTS + 0x1B68u)            /* the commit's list of this round's new guests (3, then a count) */
@@ -106,11 +105,6 @@ static uint32_t call(Cpu* c, uint32_t sp, uint32_t fn, uint32_t r0, uint32_t r1,
     return r;
 }
 
-/* The Hero: func_0200fdcc(GameState) -> object, [object + 0x150] -> its data. */
-static uint32_t hero_object(void) {
-    uint32_t i = mem_read32(GAMESTATE + 0x3ACu);
-    return i < 0xE9 ? mem_read32(GAMESTATE + 8 + 4 * i) : 0;
-}
 
 /* The Hero's card as func_ov003_02170d88 packs it and func_ov003_02171fe8
  * unpacks it, without a map. */

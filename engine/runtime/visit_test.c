@@ -41,6 +41,7 @@
 #include "visit_bot.h"
 #include "battle_now.h"
 #include "ghost.h"
+#include "dqix_ram.h"
 
 enum { STEP_KEYS, STEP_BATTLE, STEP_WARP, STEP_END, STEP_GO_HOME, STEP_GONE, STEP_LOOK };
 typedef struct { long long after; int kind; uint32_t v; int len; unsigned consoles; } Step;
@@ -123,7 +124,7 @@ static void read_anchor(void) {
 static void look(void) {
     GhostHero h = { 0 };
     int hero = ghost_read_hero(&h);
-    uint32_t win = mem_read32(0x0210781Cu);
+    uint32_t win = mem_read32(MSG_WINDOW);
     int st = (win >> 22) == (0x02000000u >> 22) ? (int)mem_read32(win + 0x9a0) : -1;
     say("look: party %d map %d at %d,%d free %d msg %d", mem_read8(0x020F8AF9u), hero ? h.map : -1,
         h.pose.x >> 8, h.pose.z >> 8, h.free, st);

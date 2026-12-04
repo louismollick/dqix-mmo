@@ -27,8 +27,8 @@
 #include "nds.h"
 #include "session.h"
 #include "battle_now.h"
+#include "dqix_ram.h"
 
-#define GAMESTATE   0x020F33D8u
 #define OBJECTS     (GAMESTATE + 8u)
 #define NOBJECTS    0xe9
 #define HERO_INDEX  (GAMESTATE + 0x3ACu)
@@ -71,7 +71,6 @@ int battle_now(void) {
  * from RAM diffs: this byte is 1 on the field and in towns (menus and
  * lines included) and 0 from the encounter to the battle's end, and while
  * a map loads; so it is only watched once a battle was asked for. */
-#define NOT_BATTLE  0x02116CC5u
 
 /* Tests: DQIX_BATTLE=frame, and the battle's start and end (input.c, once a frame). */
 void battle_now_frame(void) {

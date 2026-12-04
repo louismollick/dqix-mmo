@@ -2,9 +2,8 @@ import { APPEARANCE_SIZE, type GhostState, type PlayerId, type RoomPlayer } from
 import { titleName } from "@dqix-mmo/protocol/collection";
 import type { DqixModule } from "../engine/engine";
 import { STATE_INTERVAL_MS } from "../net/map-room";
+import { type Structs, structs } from "./structs";
 
-/** Slots in the engine's Ghost table (GHOST_MAX in engine/runtime/ghost.h). */
-export const GHOST_MAX = 8;
 /** A full turn of `facing` (fx32 radians). */
 const TURN = 0x6488;
 /** Further than this between two states (fx32 units) is a jump, not a walk. */
@@ -12,27 +11,69 @@ const SNAP = 8 * 4096;
 
 /** A GhostPose (engine/runtime/ghost.h): a state plus the animation's time. */
 export type Pose = GhostState & { time: number };
-const POSE_WORDS = 8;
-/** A Ghost table slot: on, the pose, plate_on, plate_x, plate_y, own, then the look's bytes. */
-const PLATE_WORD = 1 + POSE_WORDS;
-const LOOK_BYTE = (PLATE_WORD + 4) * 4;
-const SLOT_WORDS = (LOOK_BYTE + APPEARANCE_SIZE) / 4;
-export const GHOST_TABLE_SIZE = GHOST_MAX * SLOT_WORDS * 4;
+const POSE_FIELDS = ["x", "y", "z", "facing", "pkg", "anim", "time", "step"] as const;
 
 /** Reads a GhostPose at a wasm address. */
 export function readPose(m: DqixModule, at: number): Pose {
-  const v = new DataView(m.HEAPU8.buffer, at, POSE_WORDS * 4);
-  const w = (i: number) => v.getInt32(i * 4, true);
-  return { x: w(0), y: w(1), z: w(2), facing: w(3), pkg: w(4), anim: w(5), time: w(6), step: w(7) };
+  const v = new DataView(m.HEAPU8.buffer);
+  const P = structs(m).pose;
+  const w = (f: keyof Structs["pose"]) => v.getInt32(at + P[f], true);
+  return {
+    x: w("x"),
+    y: w("y"),
+    z: w("z"),
+    facing: w("facing"),
+    pkg: w("pkg"),
+    anim: w("anim"),
+    time: w("time"),
+    step: w("step"),
+  };
 }
 
 /** The engine's Ghost table. Make one per frame: wasm memory can move when it grows. */
-export const ghostTable = (m: DqixModule) =>
-  new DataView(m.HEAPU8.buffer, m._dqix_ghosts(), GHOST_TABLE_SIZE);
+export function ghostTable(m: DqixModule): DataView {
+  const s = structs(m);
+  return new DataView(m.HEAPU8.buffer, m._dqix_ghosts(), s.ghostMax * s.ghost.size);
+}
 
-function writePose(v: DataView, word: number, p: Pose) {
-  for (const [i, n] of [p.x, p.y, p.z, p.facing, p.pkg, p.anim, p.time, p.step].entries())
-    v.setInt32((word + i) * 4, n, true);
+/** A Ghost table slot as the engine last wrote it (tests: window.__dqix.ghosts()). */
+export interface GhostSlot {
+  slot: number;
+  pose: Pose;
+  /** Its nameplate: on, x, y (pixels of both screens one above the other). */
+  plate: [number, number, number];
+  /** Drawn in its own look (else as the Hero). */
+  own: number;
+  look: number[];
+}
+
+/** The Ghost table's slots that are on. */
+export function readGhosts(m: DqixModule): GhostSlot[] {
+  const s = structs(m);
+  const G = s.ghost;
+  const t = ghostTable(m);
+  const at = m._dqix_ghosts();
+  const out: GhostSlot[] = [];
+  for (let slot = 0; slot < s.ghostMax; slot++) {
+    const base = slot * G.size;
+    if (!t.getInt32(base + G.on, true)) continue;
+    out.push({
+      slot,
+      pose: readPose(m, at + base + G.pose),
+      plate: [
+        t.getInt32(base + G.plateOn, true),
+        t.getInt32(base + G.plateX, true),
+        t.getInt32(base + G.plateY, true),
+      ],
+      own: t.getInt32(base + G.own, true),
+      look: [...m.HEAPU8.subarray(at + base + G.look, at + base + G.look + APPEARANCE_SIZE)],
+    });
+  }
+  return out;
+}
+
+function writePose(v: DataView, at: number, P: Structs["pose"], p: Pose) {
+  for (const f of POSE_FIELDS) v.setInt32(at + P[f], p[f], true);
 }
 
 /**
@@ -122,9 +163,13 @@ export class Ghosts {
   private readonly motion = new Map<PlayerId, GhostMotion>();
   private readonly time = new Map<PlayerId, { anim: number; time: number }>();
 
-  /** @param table the engine's Ghost table (ghostTable), made this frame. */
+  /**
+   * @param table the engine's Ghost table (ghostTable), made this frame.
+   * @param s the engine's struct offsets (structs).
+   */
   tick(
     table: DataView,
+    s: Structs,
     players: ReadonlyMap<PlayerId, RoomPlayer>,
     you: PlayerId | null,
     hero: GhostState | null,
@@ -147,31 +192,30 @@ export class Ghosts {
     this.slots = pickSlots(
       this.slots,
       here.map((g) => g.id),
-      GHOST_MAX,
+      s.ghostMax,
     );
+    const G = s.ghost;
 
     const labels: NameLabel[] = [];
     for (const [slot, id] of this.slots.entries()) {
-      const word = slot * SLOT_WORDS;
+      const base = slot * G.size;
       const at = id && here.find((g) => g.id === id)?.at;
-      table.setInt32(word * 4, at ? 1 : 0, true);
+      table.setInt32(base + G.on, at ? 1 : 0, true);
       if (!id || !at) continue;
       // The animation runs here, a step a frame (the engine wraps it to its length).
       const t = this.time.get(id);
       const time = t && t.anim === at.anim ? (t.time + at.step) % 0x40000000 : 0;
       this.time.set(id, { anim: at.anim, time });
-      writePose(table, word + 1, { ...at, time });
+      writePose(table, base + G.pose, s.pose, { ...at, time });
       const look = players.get(id)?.look;
       // All zero while not known: the engine draws the Hero's look then.
-      for (let i = 0; i < APPEARANCE_SIZE; i++)
-        table.setUint8(word * 4 + LOOK_BYTE + i, look?.appearance[i] ?? 0);
-      const plate = word + PLATE_WORD;
+      for (let i = 0; i < APPEARANCE_SIZE; i++) table.setUint8(base + G.look + i, look?.appearance[i] ?? 0);
       const name = look?.name;
-      if (name && table.getInt32(plate * 4, true))
+      if (name && table.getInt32(base + G.plateOn, true))
         labels.push({
           id,
-          x: table.getInt32((plate + 1) * 4, true),
-          y: table.getInt32((plate + 2) * 4, true),
+          x: table.getInt32(base + G.plateX, true),
+          y: table.getInt32(base + G.plateY, true),
           name,
           title: titleName(look?.title),
         });

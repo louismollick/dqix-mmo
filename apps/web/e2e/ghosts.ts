@@ -37,51 +37,23 @@ type Probe = {
   ghosts: Array<Pose & { plate: [number, number, number]; own: number; look: number[] }>;
 };
 
-/** Reads the Hero and the Ghost table straight from the engine (layout: engine/runtime/ghost.h). */
+/** Reads the Hero and the Ghost table from the engine (window.__dqix.hero() and .ghosts()). */
 const probe = (page: Page) =>
   page.evaluate((): Probe | null => {
-    type Module = { HEAPU8: Uint8Array; _dqix_hero(): number; _dqix_ghosts(): number };
-    const d = (
-      window as unknown as { __dqix?: { module: Module; room: { current: { map: number | null } } } }
-    ).__dqix;
+    const d = window.__dqix;
     if (!d) return null;
-    const m = d.module;
-    const words = (at: number, n: number) => [...new Int32Array(m.HEAPU8.buffer, at, n)];
-    const pose = (w: number[], i: number): Pose => ({
-      x: w[i] ?? 0,
-      y: w[i + 1] ?? 0,
-      z: w[i + 2] ?? 0,
-      facing: w[i + 3] ?? 0,
-      anim: w[i + 5] ?? 0,
-    });
-    const bytes = (at: number, n: number) => [...m.HEAPU8.subarray(at, at + n)];
-    const hero = m._dqix_hero();
-    const h = hero ? words(hero, 10) : null;
-    const t = words(m._dqix_ghosts(), 8 * 20);
-    const ghosts = [];
-    for (let s = 0; s < 8; s++) {
-      const w = t.slice(s * 20, s * 20 + 20);
-      if (w[0])
-        ghosts.push({
-          ...pose(w, 1),
-          plate: [w[9] ?? 0, w[10] ?? 0, w[11] ?? 0] as [number, number, number],
-          own: w[12] ?? 0,
-          look: bytes(m._dqix_ghosts() + s * 80 + 52, 28),
-        });
-    }
+    const h = d.hero();
     return {
-      map: d.room.current.map,
-      hero: h && { ...pose(h, 2), free: h[1] ?? 0, look: bytes(hero + 40, 28) },
-      ghosts,
+      map: d.room?.current.map ?? null,
+      hero: h && { ...h.pose, free: h.free, look: h.look },
+      ghosts: d.ghosts().map((g) => ({ ...g.pose, plate: g.plate, own: g.own, look: g.look })),
     };
   });
 
 /** What the window shows (engine/runtime/layout.h; web_gl.c dqix_gl_layout), or null in Classic. */
 const layoutMode = (page: Page) =>
   page.evaluate(() => {
-    const m = (
-      window as unknown as { __dqix?: { module: { HEAPU8: Uint8Array; _dqix_gl_layout(): number } } }
-    ).__dqix?.module;
+    const m = window.__dqix?.module;
     const at = m?._dqix_gl_layout();
     const mode = m && at ? new Float32Array(m.HEAPU8.buffer, at, 20)[14] : undefined;
     return mode === undefined ? null : (["world", "pages", "single", "stacked"][mode] ?? null);

@@ -18,5 +18,11 @@
     "engine/runtime/sound.c": 1,
     "engine/runtime/text_hd.c": 1,
     "engine/runtime/text_hd_glyphs.c": 1
-  }
+  },
+  "ramAddresses": {
+    "engine/runtime/cheats.c": 1,
+    "engine/runtime/input.c": 2,
+    "engine/runtime/transmog.c": 1
+  },
+  "handleCasts": {}
 }

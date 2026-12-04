@@ -4,6 +4,7 @@
  * merges. */
 #ifdef __EMSCRIPTEN__
 #include <emscripten.h>
+#include <stddef.h>
 #include <stdint.h>
 #include "nds.h"
 #include "journal.h"
@@ -35,6 +36,19 @@ EMSCRIPTEN_KEEPALIVE double dqix_player_id(void) { return (double)canvass_player
  * the next call; and the Ghost table the page fills each frame. */
 EMSCRIPTEN_KEEPALIVE GhostHero* dqix_hero(void) { static GhostHero h; return ghost_read_hero(&h) ? &h : 0; }
 EMSCRIPTEN_KEEPALIVE Ghost* dqix_ghosts(void) { return g_ghosts; }
+/* The byte offsets of ghost.h's structs, for the page (apps/web/src/game/structs.ts reads them in this order). */
+EMSCRIPTEN_KEEPALIVE const uint32_t* dqix_structs(void) {
+    static const uint32_t s[] = {
+        offsetof(GhostHero, free), offsetof(GhostHero, pose), offsetof(GhostHero, look), offsetof(GhostHero, name),
+        GHOST_NAME_SIZE, offsetof(GhostHero, vocation), offsetof(GhostHero, level),
+        offsetof(GhostPose, x), offsetof(GhostPose, y), offsetof(GhostPose, z), offsetof(GhostPose, facing),
+        offsetof(GhostPose, pkg), offsetof(GhostPose, anim), offsetof(GhostPose, time), offsetof(GhostPose, step),
+        sizeof(Ghost), offsetof(Ghost, on), offsetof(Ghost, pose), offsetof(Ghost, plate_on), offsetof(Ghost, plate_x),
+        offsetof(Ghost, plate_y), offsetof(Ghost, own), offsetof(Ghost, look),
+        GHOST_MAX, GHOST_LOOK_SIZE,
+    };
+    return s;
+}
 /* Where the Hero is drawn (ghost.h g_hero_box): on, x, head y, feet y. */
 EMSCRIPTEN_KEEPALIVE int32_t* dqix_hero_box(void) { return g_hero_box; }
 /* A Visit: this player ends it, or (alone) leaves it while the others play on

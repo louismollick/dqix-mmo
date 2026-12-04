@@ -33,23 +33,14 @@ async function shots(page: Page, name: string) {
   await page.screenshot({ path: `e2e/collection-${name}-phone.png` });
   await page.setViewportSize(DESKTOP);
 }
-/** Ghosts on in the engine's table (engine/runtime/ghost.h). */
-const ghosts = (page: Page) =>
-  page.evaluate(() => {
-    type Module = { HEAPU8: Uint8Array; _dqix_ghosts(): number };
-    const m = (window as unknown as { __dqix?: { module: Module } }).__dqix?.module;
-    if (!m) return -1;
-    const t = new Int32Array(m.HEAPU8.buffer, m._dqix_ghosts(), 8 * 20);
-    return [0, 1, 2, 3, 4, 5, 6, 7].filter((s) => t[s * 20]).length;
-  });
+/** Ghosts on in the engine's table (window.__dqix.ghosts()), or -1 before the game runs. */
+const ghosts = (page: Page) => page.evaluate(() => window.__dqix?.ghosts().length ?? -1);
 
-/** The Hero's position (engine/runtime/ghost.h's pose, after `free`), as text. */
+/** The Hero's position (x, y, z of its pose), as text. */
 const heroAt = (page: Page) =>
   page.evaluate(() => {
-    type Module = { HEAPU8: Uint8Array; _dqix_hero(): number };
-    const m = (window as unknown as { __dqix?: { module: Module } }).__dqix?.module;
-    const h = m?._dqix_hero();
-    return m && h ? [...new Int32Array(m.HEAPU8.buffer, h + 8, 3)].join() : null;
+    const p = window.__dqix?.hero()?.pose;
+    return p ? [p.x, p.y, p.z].join() : null;
   });
 
 const browser = profiles();

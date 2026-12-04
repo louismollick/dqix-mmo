@@ -1,5 +1,6 @@
 import { expect, test } from "vitest";
 import { DS_BIT } from "./input";
+import { WALK_FLAG } from "./ram";
 import { type TitleStep, titleSkip } from "./title";
 
 const A = 1 << DS_BIT.a;
@@ -11,7 +12,7 @@ function game(walk: (frame: number) => number) {
     at: (f: number) => {
       frame = f;
     },
-    read: { u8: (a: number) => (a === 0x02109da4 ? walk(frame) : 0), u16: () => 0, u32: () => 0 },
+    read: { u8: (a: number) => (a === WALK_FLAG ? walk(frame) : 0), u16: () => 0, u32: () => 0 },
   };
 }
 

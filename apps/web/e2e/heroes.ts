@@ -20,6 +20,7 @@
 import { readFileSync, writeFileSync } from "node:fs";
 import { hasQuickSave, summarize } from "@dqix-mmo/protocol/save";
 import type { Page } from "playwright-core";
+import { FIELD_PTR, PLACE, WALK_FLAG } from "../src/game/ram";
 import { APP, DEV_PARAMS, keptSave, prepare, profiles } from "./player";
 
 const [rom, save] = process.argv.slice(2);
@@ -30,39 +31,33 @@ const PHONE = { width: 390, height: 844 };
 const DESKTOP = { width: 1280, height: 720 };
 
 const browser = profiles(["--mute-audio"]);
-type Dqix = {
-  module: {
-    HEAPU8: Uint8Array;
-    HEAPU32: Uint32Array;
-    _dqix_frame(): number;
-    _dqix_ram(): number;
-    _dqix_page_title(): number;
-  };
-};
-const dqix = (page: Page) => page.evaluate(() => !!(window as unknown as { __dqix?: unknown }).__dqix);
+const dqix = (page: Page) => page.evaluate(() => !!window.__dqix);
 /** The engine's frame and the Map in its RAM (game/hero.ts PLACE: 0 on the title screen). */
 const game = (page: Page) =>
-  page.evaluate(() => {
-    const d = (window as unknown as { __dqix?: Dqix }).__dqix;
-    if (!d) return { frame: -1, map: 0, page: "", title: false };
-    const m = d.module;
-    const at = m._dqix_ram() + 0xfb3f0;
-    const t = m._dqix_page_title();
-    return {
-      frame: m.HEAPU32[m._dqix_frame() / 4] ?? 0,
-      map: (m.HEAPU8[at] ?? 0) | ((m.HEAPU8[at + 1] ?? 0) << 8),
-      /** The two-page menu's title (engine/runtime/layout.c): "New character" in character creation. */
-      page: String.fromCharCode(...m.HEAPU8.subarray(t, m.HEAPU8.indexOf(0, t))),
-      /** The title takes presses (its walk flag 1, no save loaded: game/title.ts). */
-      title: m.HEAPU8[m._dqix_ram() + 0x109da4] === 1 && !m.HEAPU32[(m._dqix_ram() + 0xf33e0) / 4],
-    };
-  });
+  page.evaluate(
+    ({ PLACE, WALK_FLAG, FIELD_PTR }) => {
+      const d = window.__dqix;
+      if (!d) return { frame: -1, map: 0, pages: false, title: false };
+      const m = d.module;
+      const r = d.ram();
+      const l = m._dqix_gl_layout();
+      return {
+        frame: m.HEAPU32[m._dqix_frame() / 4] ?? 0,
+        map: r.u16(PLACE),
+        /** A two-page menu is up (engine/runtime/layout.h mode "pages"; web_gl.c dqix_gl_layout). */
+        pages: !!l && new Float32Array(m.HEAPU8.buffer, l, 20)[14] === 1,
+        /** The title takes presses (its walk flag 1, no save loaded: game/title.ts). */
+        title: r.u8(WALK_FLAG) === 1 && !r.u32(FIELD_PTR),
+      };
+    },
+    { PLACE, WALK_FLAG, FIELD_PTR },
+  );
 /** The server's copy of the game (a ShadowSaver: `checked` the frame it has checked to), or checked null without one. */
 const following = (page: Page) =>
   page.evaluate(() => {
-    const s = (window as unknown as { __dqix?: { saver?: { stopped: string | null; checked?: number } } })
-      .__dqix?.saver;
-    return { stopped: s?.stopped ?? null, checked: s?.checked ?? null };
+    const s = window.__dqix?.saver;
+    const checked = s && "checked" in s && typeof s.checked === "number" ? s.checked : null;
+    return { stopped: s?.stopped ?? null, checked };
   });
 /** The page hasn't loaded again since `mark` (a reload clears it). */
 const mark = (page: Page) => page.evaluate(() => Object.assign(window, { __kept: true }));
@@ -123,7 +118,11 @@ try {
   check(!!first && (await kept(page)), "New Hero plays in the running game (no reload), its id in the URL");
   await until(
     page,
-    async () => (await game(page)).page === "New character",
+    async () => {
+      // character creation: a two-page menu once the title no longer takes presses
+      const g = await game(page);
+      return g.pages && !g.title;
+    },
     "New Hero never got to character creation",
   );
   check(true, "the title pressed through for New Hero: character creation");

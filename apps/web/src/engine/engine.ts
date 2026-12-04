@@ -54,6 +54,8 @@ export interface DqixModule {
   _dqix_hero(): number;
   /** The Ghost table (GHOST_MAX Ghost slots) the page fills each frame. */
   _dqix_ghosts(): number;
+  /** The engine's struct offsets (game/structs.ts). */
+  _dqix_structs(): number;
   /** Enhanced: where each screen is on the GPU canvas and what the window shows (LAYOUT floats, engine/runtime/web_gl.c), or 0 when the page draws them. */
   _dqix_gl_layout(): number;
   /** Enhanced: the mouse at canvas pixels, mapped to the touch screen by the engine's layout; 0 when the page maps it. */

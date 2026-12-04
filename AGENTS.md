@@ -58,8 +58,12 @@ has the words we use; docs/adr has the decisions (docs/spikes is history).
 A rule an agent keeps breaking belongs in code, not here: an API that makes
 the mistake impossible, a type, or a check whose error says what to do.
 
-| Rule                                                                                          | Enforced by                                                                                   |
-| --------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------- |
-| e2e scripts and `scripts/` are typed                                                          | `apps/web/tsconfig.e2e.json` in `bun run check`                                               |
-| Engine C declares what other files define in their header, not with `extern` where it is used | `externs` in `scripts/check-rules.ts` (upstream's own lines: its baseline)                    |
-| The page never runs an engine older than `engine/`'s source                                   | `engine-version` files checked by `apps/web/vite.config.ts`, which restarts on engine changes |
+| Rule                                                                                          | Enforced by                                                                                                         |
+| --------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------- |
+| e2e scripts and `scripts/` are typed                                                          | `apps/web/tsconfig.e2e.json` in `bun run check`                                                                     |
+| Engine C declares what other files define in their header, not with `extern` where it is used | `externs` in `scripts/check-rules.ts` (upstream's own lines: its baseline)                                          |
+| The page never runs an engine older than `engine/`'s source                                   | `engine-version` files checked by `apps/web/vite.config.ts`, which restarts on engine changes                       |
+| Engine struct offsets are read from the engine, never copied into TypeScript                  | `dqix_structs` (`web_export.c`) read by `apps/web/src/game/structs.ts`; `ghosts.test.ts` builds them from a fixture |
+| A game-memory address several files read is named once                                        | `ramAddresses` in `scripts/check-rules.ts`: `engine/runtime/dqix_ram.h`, `apps/web/src/game/ram.ts`                 |
+| e2e scripts read the dev handles as typed                                                     | `window.__dqix` / `__visit` in `apps/web/src/dev.ts`; `handleCasts` in `scripts/check-rules.ts`                     |
+| A message from the shadow host the page doesn't know stops saving; a new kind must be handled | zod schemas in `packages/protocol/src/shadow.ts`, exhaustive switches, `net/shadow.test.ts`                         |

@@ -57,10 +57,8 @@
 #include "gpu3d.h"
 #include "session.h"
 #include "ghost.h"
+#include "dqix_ram.h"
 
-#define GAMESTATE   0x020F33D8u
-#define PLACE       0x020FB3F0u
-#define WALK_FLAG   0x02109DA4u
 #define CAMERA_MTX  0x0210A05Cu
 #define WINDOW      0x2100u           /* the Hero's GameObject and its part objects */
 #define SYNCS       512               /* free 512-cycle syncs per Ghost: 4x what one needs */
@@ -85,9 +83,8 @@ static uint32_t obj_at(int i) { return mem_read32(GAMESTATE + 8 + 4 * (uint32_t)
 static void set_obj(int i, uint32_t o) { mem_write32(GAMESTATE + 8 + 4 * (uint32_t)i, o); }
 static uint32_t hero_index(void) { return mem_read32(GAMESTATE + 0x3ACu); }
 /* The Hero's GameObject with its model, or 0. */
-static uint32_t hero_object(void) {
-    uint32_t i = hero_index();
-    uint32_t o = i < 0xE9 ? obj_at((int)i) : 0;
+static uint32_t hero_with_model(void) {
+    uint32_t o = hero_object();
     return is_ram(o) && is_ram(mem_read32(o + 8)) && ram(o, WINDOW) ? o : 0;
 }
 
@@ -103,7 +100,7 @@ static int32_t anim_length(uint32_t e) { return (int32_t)(mem_read32(e + 0x14) -
 
 int ghost_read_hero(GhostHero* h) {
     memset(h, 0, sizeof *h);
-    uint32_t o = hero_object(), d = o ? mem_read32(o + 0x150) : 0;
+    uint32_t o = hero_with_model(), d = o ? mem_read32(o + 0x150) : 0;
     if (!is_ram(d)) return 0;
     h->map = mem_read16(PLACE);
     h->free = mem_read8(WALK_FLAG) == 1;
@@ -418,7 +415,7 @@ static Look* look_of(const uint8_t* look, int state) {
 
 /* Builds a look in its own heap (see above); 0 if it couldn't start. */
 static int build(Cpu* c, Look* L, const uint8_t* look) {
-    uint32_t hero = hero_object(), hero_rec = hero ? mem_read32(hero + 0x150) : 0;
+    uint32_t hero = hero_with_model(), hero_rec = hero ? mem_read32(hero + 0x150) : 0;
     int rec = -1;                     /* the record of index 3 (a companion's), else a free one */
     for (int k = 0; k < 4; k++) if (rec_id(k) == LEND) rec = k;
     for (int k = 0; k < 4 && rec < 0; k++) if (rec_id(k) < 0) rec = k;
@@ -694,7 +691,7 @@ static uint8_t g_saved[WINDOW];
 
 void wrap_party_draw_orig(Cpu* c);
 void wrap_party_draw(Cpu* c) {
-    uint32_t o = hero_object();
+    uint32_t o = hero_with_model();
     if (!o || c->r[1] != hero_index() || mem_read8(WALK_FLAG) != 1 || session_running() || session_hidden()) {
         wrap_party_draw_orig(c);
         return;

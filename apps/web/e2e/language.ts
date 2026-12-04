@@ -26,8 +26,7 @@ if (!rom || !save || !file || !out || !input || !frames)
 /** The engine's frame count, or -1 before the game runs. */
 const frameOf = (page: Page) =>
   page.evaluate(() => {
-    const d = (window as unknown as { __dqix?: { module: { HEAPU32: Uint32Array; _dqix_frame(): number } } })
-      .__dqix;
+    const d = window.__dqix;
     return d ? (d.module.HEAPU32[d.module._dqix_frame() / 4] ?? 0) : -1;
   });
 const until = async (page: Page, frame: number) => {

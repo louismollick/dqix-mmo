@@ -34,7 +34,6 @@
 
 import { hasQuickSave } from "@dqix-mmo/protocol/save";
 import type { Page } from "playwright-core";
-import type { DqixModule } from "../src/engine/engine";
 import { APP, keptSave, openPlayer, playTime, profiles, sleep } from "./player";
 
 const [rom, saveA, saveB] = process.argv.slice(2).filter((a) => !a.startsWith("--"));
@@ -55,24 +54,13 @@ type Probe = {
 };
 const probe = (page: Page) =>
   page.evaluate((): Probe | null => {
-    type Module = { HEAPU8: Uint8Array; _dqix_ghosts(): number };
-    const d = (
-      window as unknown as {
-        __dqix?: {
-          module: Module;
-          room: { current: { you: string | null; players: Map<string, { look: { name: string } | null }> } };
-        };
-      }
-    ).__dqix;
+    const d = window.__dqix;
     if (!d) return null;
-    const { you, players } = d.room.current;
-    const t = [...new Int32Array(d.module.HEAPU8.buffer, d.module._dqix_ghosts(), 8 * 12)];
-    const slot = [0, 1, 2, 3, 4, 5, 6, 7].find((s) => t[s * 12]);
-    const plate =
-      slot === undefined
-        ? null
-        : ([t[slot * 12 + 9], t[slot * 12 + 10], t[slot * 12 + 11]] as [number, number, number]);
-    const other = [...players.entries()].find(([id, p]) => id !== you && p.look)?.[1].look?.name ?? null;
+    const room = d.room?.current;
+    const plate = d.ghosts()[0]?.plate ?? null;
+    const other = room
+      ? ([...room.players.entries()].find(([id, p]) => id !== room.you && p.look)?.[1].look?.name ?? null)
+      : null;
     return { other, plate };
   });
 
@@ -145,7 +133,8 @@ try {
   const [, px = 0, py = 0] = pa.plate ?? [];
   const at = await a.evaluate(
     ([x = 0, y = 0]) => {
-      const m = (window as unknown as { __dqix: { module: DqixModule } }).__dqix.module;
+      const m = window.__dqix?.module;
+      if (!m) throw new Error("no window.__dqix");
       const c = document.querySelector("canvas.over") as HTMLCanvasElement;
       const box = c.getBoundingClientRect();
       const l = m._dqix_gl_layout();
@@ -232,21 +221,7 @@ function visitProbe(page: Page): Promise<VisitProbe | null> {
   if (!new URL(page.url()).searchParams.has("visit")) return Promise.resolve(null);
   return page
     .evaluate((): VisitProbe | null => {
-      const v = (
-        window as unknown as {
-          __visit?: {
-            runner: {
-              stats: {
-                frame: number;
-                readyAt: number | null;
-                endedAt: number | null;
-                bots: { phase: number }[];
-              };
-            };
-            room: { current: { status: string; reason: string | null; players: unknown[] } };
-          };
-        }
-      ).__visit;
+      const v = window.__visit;
       if (!v) return null;
       const s = v.runner.stats;
       return {

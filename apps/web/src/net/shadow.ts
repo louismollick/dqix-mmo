@@ -12,7 +12,7 @@
  */
 import { dqvcEnv, dqvcWeek } from "@dqix-mmo/protocol/dqvc";
 import { storable } from "@dqix-mmo/protocol/save";
-import { SHADOW_WIDE_CULL, type ShadowMessage, type ShadowStart } from "@dqix-mmo/protocol/shadow";
+import { SHADOW_WIDE_CULL, ShadowMessage, type ShadowStart } from "@dqix-mmo/protocol/shadow";
 import type { GameLanguage } from "@dqix-mmo/protocol/visit";
 import type { DqixModule } from "../engine/engine";
 import { report } from "../report";
@@ -107,7 +107,7 @@ export class ShadowSaver implements Saver {
       this.ws.send(JSON.stringify(start));
       for (const b of this.unsent.splice(0)) this.ws.send(b);
     };
-    this.ws.onmessage = (e) => this.receive(JSON.parse(String(e.data)) as ShadowMessage);
+    this.ws.onmessage = (e) => this.receive(String(e.data));
     this.ws.onclose = () =>
       this.stop(
         "shadow lost",
@@ -159,21 +159,37 @@ export class ShadowSaver implements Saver {
     else if (this.ws.readyState === WebSocket.CONNECTING) this.unsent.push(bytes);
   }
 
-  private receive(m: ShadowMessage): void {
-    if (m.t === "progress") {
-      this.checked = m.frame;
-      this.pending = m.pending;
-      if (this.isSettled()) for (const w of this.waiting.splice(0)) w.done();
-    } else if (m.t === "caught") {
-      this.stop(
-        "shadow caught",
-        "Your game stopped matching the server's copy of it, so it was put back to its last checked save. Reload your Hero to go on from there.",
-      );
-    } else {
+  /** A message from the shadow host; one this page doesn't know stops saving (a newer host's stop must never look like saving). */
+  private receive(data: string): void {
+    const parsed = ShadowMessage.safeParse(JSON.parse(data));
+    if (!parsed.success) {
       this.stop(
         "shadow stopped",
-        `The server's copy of your game stopped: ${m.message}. Nothing more is saved here.`,
+        "The server's copy sent something this page doesn't know: reload the page.",
       );
+      return;
+    }
+    const m = parsed.data;
+    switch (m.t) {
+      case "progress":
+        this.checked = m.frame;
+        this.pending = m.pending;
+        if (this.isSettled()) for (const w of this.waiting.splice(0)) w.done();
+        break;
+      case "caught":
+        this.stop(
+          "shadow caught",
+          "Your game stopped matching the server's copy of it, so it was put back to its last checked save. Reload your Hero to go on from there.",
+        );
+        break;
+      case "error":
+        this.stop(
+          "shadow stopped",
+          `The server's copy of your game stopped: ${m.message}. Nothing more is saved here.`,
+        );
+        break;
+      default:
+        m satisfies never;
     }
   }
 

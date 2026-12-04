@@ -72,11 +72,8 @@
 #include "ghost.h"
 #include "visit_bot.h"
 #include "battle_now.h"
+#include "dqix_ram.h"
 
-#define FIELD_PTR   0x020F33E0u
-#define WALK_FLAG   0x02109DA4u
-#define PLACE       0x020FB3F0u
-#define MSG_WINDOW  0x0210781Cu
 #define PARTY_SIZE  0x020F8AF9u
 #define QUESTERS_REST_1F 50101
 
