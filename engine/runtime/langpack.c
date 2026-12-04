@@ -1130,6 +1130,30 @@ static int inline_tag(const char* s, int n) {                  /* a tag that is 
 /* a new line at t[i] (before end): its length (a 0x0A byte, or "\\n" as the game writes it in some menus), else 0 */
 static int nl_at(const char* t, int i, int end) { return t[i] == 10 ? 1 : (t[i] == '\\' && i + 1 < end && t[i + 1] == 'n') ? 2 : 0; }
 static int has_nl(const char* t, int a, int b) { for (int i = a; i < b; i++) if (nl_at(t, i, b)) return 1; return 0; }
+/* A unit's translation (t[us..ue]: "Spells & Abilities", "Return instantly to\npreviously...", "Lv. 91", "Adenine the
+ * Herbalist<1>s battle records."): the file's line with the same letters (numbers filled in), else a line with
+ * names that matches it (its names filled in). Its code points (10: a new line); 0: none, and the unit, if it's
+ * text to translate, goes to the miss log. *how: the line's translation (logs). */
+static int unit_translation(const char* t, int us, int ue, uint32_t* cps, int cap, const char** how) {
+    char key[512], cased[512], ws[512]; int kl = 0, word = 1;
+    for (int i = us; i < ue && kl < 500; i++) {
+        if (t[i] == '<') { const char* e = memchr(t + i, '>', (size_t)(ue - i)); if (!e) break; i = (int)(e - t); continue; }
+        if (t[i] == ' ' || nl_at(t, i, ue)) { word = 1; i += nl_at(t, i, ue) == 2; continue; }
+        if (alnum((unsigned char)t[i])) { ws[kl] = (char)word; cased[kl] = t[i]; key[kl++] = (char)lowc((unsigned char)t[i]); word = 0; }
+    }
+    key[kl] = cased[kl] = 0;
+    *how = "(with names)";
+    if (kl < 2) return 0;
+    char nums[4][12]; int m = 0;
+    const Line* ln = line_for(key, kl, 1, nums);
+    if (ln) { m = fill_line(ln->tr, nums, cps, cap); *how = ln->tr; }
+    else if (!has_nl(t, us, ue)) m = wline_text(key, cased, ws, kl, cps, cap);
+    if (!m) {                                                   /* (a name or a number alone isn't text to translate) */
+        int alpha = 0; for (int i = 0; i < kl; i++) alpha += key[i] >= 'a' && key[i] <= 'z';
+        if (alpha >= 2 && !is_hero(key, kl) && !has_nl(t, us, ue)) missed("menu", t + us, ue - us);   /* (several lines: each, next) */
+    }
+    return m;
+}
 typedef struct { int k; int line; } UG;                         /* a unit's letter (index in s) and its line in the unit */
 static int src_unit(int eng, Seen* s, int n, uint8_t* drop, uint8_t* taken, const char* t, uint32_t src, int us, int ue, int draw) {
     /* its letters on screen */
@@ -1141,25 +1165,10 @@ static int src_unit(int eng, Seen* s, int n, uint8_t* drop, uint8_t* taken, cons
         g[ng].k = k; g[ng].line = line; ng++;
     }
     if (!ng) return 0;
-    /* its letters, as the file's keys have them */
-    char key[512], cased[512], ws[512]; int kl = 0, word = 1;
-    for (int i = us; i < ue && kl < 500; i++) {
-        if (t[i] == '<') { const char* e = memchr(t + i, '>', (size_t)(ue - i)); if (!e) break; i = (int)(e - t); continue; }
-        if (t[i] == ' ' || nl_at(t, i, ue)) { word = 1; i += nl_at(t, i, ue) == 2; continue; }
-        if (alnum((unsigned char)t[i])) { ws[kl] = (char)word; cased[kl] = t[i]; key[kl++] = (char)lowc((unsigned char)t[i]); word = 0; }
-    }
-    key[kl] = cased[kl] = 0;
-    if (kl < 2) return 0;
-    char nums[4][12]; uint32_t cps[512]; int m = 0;
-    const Line* ln = line_for(key, kl, 1, nums);
-    if (ln) m = fill_line(ln->tr, nums, cps, 512);
-    else if (!has_nl(t, us, ue)) m = wline_text(key, cased, ws, kl, cps, 512);
-    if (g_log > 1 && g_frame % 30 == 0) fprintf(stderr, "[f%llu] language: src '%.*s' -> %s\n", (unsigned long long)g_frame, ue - us, t + us, m ? (ln ? ln->tr : "(with names)") : "-");
-    if (!m) {                                                   /* (a name or a number alone isn't text to translate) */
-        int alpha = 0; for (int i = 0; i < kl; i++) alpha += key[i] >= 'a' && key[i] <= 'z';
-        if (alpha >= 2 && !is_hero(key, kl) && !has_nl(t, us, ue)) missed("menu", t + us, ue - us);   /* (several lines: each, next) */
-        return 0;
-    }
+    uint32_t cps[512]; const char* how;
+    int m = unit_translation(t, us, ue, cps, 512, &how);
+    if (g_log > 1 && g_frame % 30 == 0) fprintf(stderr, "[f%llu] language: src '%.*s' -> %s\n", (unsigned long long)g_frame, ue - us, t + us, m ? how : "-");
+    if (!m) return 0;
     for (int i = 0; i < ng; i++) taken[g[i].k] = 1;
     if (!draw) return 1;
     /* where it shows: each letter of its first line not a shadow starts one place it shows (a letter shown
