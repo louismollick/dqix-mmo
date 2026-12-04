@@ -42,8 +42,10 @@ typedef struct {
     float skin_k;                                     /* photo pixels per canvas unit */
     float badge[4];                                   /* fast forward's sign: x, y (from the top), w, h in window pixels; w 0 = none */
     int npiece;                                       /* parts of a screen drawn over the canvas (widescreen battle HUD) */
-    float piece[24][10];                              /* ...each: x, y, w, h on the canvas; screen (0 top, 1 bottom); x, y, w, h on it;
-                                                       * see-through: 0 solid, else how solid its fill is (its white lines and letters stay solid) */
+    float piece[24][11];                              /* ...each: x, y, w, h on the canvas; screen (0 top, 1 bottom); x, y, w, h on it;
+                                                       * see-through: 0 solid, else how solid its fill is (its white lines and letters stay solid);
+                                                       * the DS layers it shows (bits 0-3 BG0-3, 4 sprites: only where one of them
+                                                       * has a pixel, nothing of the layers under them; 0 all) */
     int held;                                         /* show the picture kept by gl_hold() instead of this frame's (the pieces are this frame's) */
     float dim;                                        /* the screens and what is around them darker: 0 not, 1 black (the pieces stay as they are) */
     int overlay;                                      /* draw the in-game menu's layer on top (gl_set_overlay) */

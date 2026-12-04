@@ -518,6 +518,9 @@ int g_comp_has3d;
 uint32_t g_comp_c2[256 * 192];
 uint8_t g_comp_info[256 * 192 * 4];
 uint8_t g_comp_layer[256 * 192];         /* GL mode, engine A: the layer on top (BG 0-3, 4 sprites, 5 backdrop, 6 the 3D) */
+/* Each engine's layers with a pixel drawn there, covered or not (bits 0-3 BG0-3, 4 sprites):
+ * the layout shows a battle window alone by its layer, without the panel under it (layout.c) */
+uint8_t g_comp_layers[2][256 * 192];
 
 /* ---------------------------------------------------------------- display capture
  * DISPCAPCNT: if enabled when a frame starts, each line (up to the capture
@@ -920,11 +923,13 @@ static void compose_line(Engine* e, int eng, int y, uint32_t disp, uint32_t* lin
             }
             g_tx_vis[eng][idx] = vis;
         }
+        uint8_t drawn = 0;
         for (int k = 0; k < norder; k++) {
             int L = order[k];
             uint32_t v;
             if (L >= 4) {
                 if (!(wm & 0x10) || !(objl.col[x] & PX_OPAQUE) || objl.prio[x] != L - 4) continue;
+                drawn |= 0x10;
                 v = to6(objl.col[x]) | ((uint32_t)objl.flag[x] << 24);
             } else if (L == 0 && bg_3d) {
                 if (!(wm & 1)) continue;
@@ -938,8 +943,10 @@ static void compose_line(Engine* e, int eng, int y, uint32_t disp, uint32_t* lin
                 if (!(wm & (1 << L)) || !(bgl[L].col[x] & PX_OPAQUE)) continue;
                 v = to6(bgl[L].col[x]) | (1u << (24 + L));
             }
+            if (L < 4) drawn |= (uint8_t)(1 << L);
             v3 = v2; v2 = v1; v1 = v;
         }
+        if (dst) g_comp_layers[eng][y * 256 + x] = drawn;
 #ifdef DQIX_PIXDBG
         { static int px_x = -2, px_y; if (px_x == -2) { const char* s = getenv("DQIX_PIX"); px_x = -1; if (s) sscanf(s, "%d,%d", &px_x, &px_y); }
           if (x == px_x && y == px_y) fprintf(stderr, "[f%llu] TOP eng%d v1 %08x v2 %08x objprio %d objcol %08x\n", (unsigned long long)g_frame, eng, v1, v2, objl.prio[x], objl.col[x]); }
