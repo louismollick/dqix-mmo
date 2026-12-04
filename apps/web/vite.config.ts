@@ -1,12 +1,13 @@
-import { createReadStream, existsSync, readdirSync, readFileSync, statSync } from "node:fs";
+import { appendFileSync, createReadStream, existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { join, normalize } from "node:path";
 import { pipeline } from "node:stream";
 import { createBrotliDecompress } from "node:zlib";
 import tailwindcss from "@tailwindcss/vite";
 import react from "@vitejs/plugin-react";
 import { zipSync } from "fflate";
-import { type Connect, defineConfig, type Plugin } from "vite";
+import { type Connect, defineConfig, loadEnv, type Plugin } from "vite";
 import { ENGINE_SOURCES, engineVersion } from "../shadow/src/engine-version";
+import { clerkHost } from "./src/clerk-host";
 
 // The toolchain bundle (scripts/build-toolchain-bundle.sh). The site is built
 // for one version of it; production serves it from R2 (apps/server).
@@ -134,6 +135,56 @@ function restartOnEngine(): Plugin {
 }
 
 /**
+ * Build: the browser keeps each file Vite emits under assets/ for a year
+ * without asking again (its name is a hash of its content, so it never
+ * changes). One rule per file in the build's _headers (Workers static assets
+ * apply it), not one for /assets/*: a path that isn't a file gets the site's
+ * index.html (not_found_handling in apps/server/wrangler.jsonc), and a browser
+ * that kept that would never load the real file, if a deploy brings it back.
+ */
+function cacheHashedAssets(): Plugin {
+  return {
+    name: "cache-hashed-assets",
+    apply: "build",
+    writeBundle({ dir = "dist" }, bundle) {
+      const files = Object.keys(bundle).filter((f) => f.startsWith("assets/"));
+      // (Cloudflare reads at most 100 rules; public/_headers has one)
+      if (files.length > 99)
+        throw new Error(
+          `${files.length} files in assets/, more than _headers can list: emit fewer (fonts' subsets?) or give them one rule per kind`,
+        );
+      const rules = files.map((f) => `/${f}\n  Cache-Control: public, max-age=31536000, immutable\n`);
+      appendFileSync(join(dir, "_headers"), `\n${rules.join("")}`);
+    },
+  };
+}
+
+/**
+ * Opens the connections to Clerk's Frontend API (from the publishable key) as
+ * the HTML arrives, not once our script has run and asked Clerk for its
+ * scripts. Two, because the browser won't share one between them: clerk-js
+ * loads its scripts with crossorigin="anonymous" (no credentials) and calls
+ * its API with credentials: "include". No key: no links.
+ */
+function preconnectClerk(key: string | undefined): Plugin {
+  const host = clerkHost(key);
+  return {
+    name: "preconnect-clerk",
+    transformIndexHtml: () =>
+      host
+        ? [
+            {
+              tag: "link",
+              attrs: { rel: "preconnect", href: `https://${host}`, crossorigin: true },
+              injectTo: "head-prepend",
+            },
+            { tag: "link", attrs: { rel: "preconnect", href: `https://${host}` }, injectTo: "head-prepend" },
+          ]
+        : [],
+  };
+}
+
+/**
  * Cross-origin isolation: SharedArrayBuffer needs it, and a Visit runs one
  * Worker per console over shared memory. `require-corp`, the one Safari
  * supports (it ignores `credentialless`); everything the site loads is its
@@ -147,8 +198,17 @@ const ISOLATION = {
 
 // In dev, /api goes to `wrangler dev` (apps/server), on its default port unless DQIX_API says otherwise.
 const api = { "/api": { target: process.env.DQIX_API ?? "http://localhost:8787", ws: true } };
-export default defineConfig(({ command }) => ({
-  plugins: [localToolchain(), devEngine(), restartOnEngine(), react(), tailwindcss()],
+export default defineConfig(({ command, mode }) => ({
+  plugins: [
+    localToolchain(),
+    devEngine(),
+    restartOnEngine(),
+    cacheHashedAssets(),
+    // (the key the page gets: from the environment or a .env file, like Vite reads it for src/)
+    preconnectClerk(loadEnv(mode, import.meta.dirname, "VITE_").VITE_CLERK_PUBLISHABLE_KEY),
+    react(),
+    tailwindcss(),
+  ],
   define: {
     "import.meta.env.VITE_TOOLCHAIN_VERSION": JSON.stringify(VERSION),
     // the engine this build's game runs, for the server's shadow (apps/shadow/src/engine-version.ts)

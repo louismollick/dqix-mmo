@@ -4,3 +4,6 @@
 /*
   Cross-Origin-Opener-Policy: same-origin
   Cross-Origin-Embedder-Policy: require-corp
+
+# Each file Vite emits under /assets/ gets a rule of its own here at build
+# time (cacheHashedAssets in vite.config.ts): kept a year, never revalidated.
