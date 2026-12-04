@@ -5,8 +5,9 @@ import { createBrotliDecompress } from "node:zlib";
 import tailwindcss from "@tailwindcss/vite";
 import react from "@vitejs/plugin-react";
 import { zipSync } from "fflate";
-import { type Connect, defineConfig, type Plugin } from "vite";
+import { type Connect, defineConfig, loadEnv, type Plugin } from "vite";
 import { ENGINE_SOURCES, engineVersion } from "../shadow/src/engine-version";
+import { clerkHost } from "./src/clerk-host";
 
 // The toolchain bundle (scripts/build-toolchain-bundle.sh). The site is built
 // for one version of it; production serves it from R2 (apps/server).
@@ -134,6 +135,31 @@ function restartOnEngine(): Plugin {
 }
 
 /**
+ * Opens the connections to Clerk's Frontend API (from the publishable key) as
+ * the HTML arrives, not once our script has run and asked Clerk for its
+ * scripts. Two, because the browser won't share one between them: clerk-js
+ * loads its scripts with crossorigin="anonymous" (no credentials) and calls
+ * its API with credentials: "include". No key: no links.
+ */
+function preconnectClerk(key: string | undefined): Plugin {
+  const host = clerkHost(key);
+  return {
+    name: "preconnect-clerk",
+    transformIndexHtml: () =>
+      host
+        ? [
+            {
+              tag: "link",
+              attrs: { rel: "preconnect", href: `https://${host}`, crossorigin: true },
+              injectTo: "head-prepend",
+            },
+            { tag: "link", attrs: { rel: "preconnect", href: `https://${host}` }, injectTo: "head-prepend" },
+          ]
+        : [],
+  };
+}
+
+/**
  * Cross-origin isolation: SharedArrayBuffer needs it, and a Visit runs one
  * Worker per console over shared memory. `require-corp`, the one Safari
  * supports (it ignores `credentialless`); everything the site loads is its
@@ -147,8 +173,16 @@ const ISOLATION = {
 
 // In dev, /api goes to `wrangler dev` (apps/server), on its default port unless DQIX_API says otherwise.
 const api = { "/api": { target: process.env.DQIX_API ?? "http://localhost:8787", ws: true } };
-export default defineConfig(({ command }) => ({
-  plugins: [localToolchain(), devEngine(), restartOnEngine(), react(), tailwindcss()],
+export default defineConfig(({ command, mode }) => ({
+  plugins: [
+    localToolchain(),
+    devEngine(),
+    restartOnEngine(),
+    // (the key the page gets: from the environment or a .env file, like Vite reads it for src/)
+    preconnectClerk(loadEnv(mode, import.meta.dirname, "VITE_").VITE_CLERK_PUBLISHABLE_KEY),
+    react(),
+    tailwindcss(),
+  ],
   define: {
     "import.meta.env.VITE_TOOLCHAIN_VERSION": JSON.stringify(VERSION),
     // the engine this build's game runs, for the server's shadow (apps/shadow/src/engine-version.ts)

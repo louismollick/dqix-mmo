@@ -4,3 +4,11 @@
 /*
   Cross-Origin-Opener-Policy: same-origin
   Cross-Origin-Embedder-Policy: require-corp
+
+# Vite's build output: every name carries a hash of its content, so a file
+# never changes and the browser keeps it without asking again. (Not
+# index.html, which names them and must stay revalidated; /toolchain/* is
+# the Worker's.) Workers static assets apply every rule a path matches, so
+# these also get the two headers above.
+/assets/*
+  Cache-Control: public, max-age=31536000, immutable
