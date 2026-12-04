@@ -24,7 +24,7 @@ export interface VisitRoomView {
   lines: readonly ChatLine[];
   /** Why the Visit ended (or couldn't start). */
   reason: string | null;
-  /** With a shadow: the server's copy stored this player's save (true), or couldn't (why); null until then. */
+  /** The server's copy stored this player's save (true), or couldn't (why); null until then. */
   saved: true | string | null;
 }
 
@@ -105,14 +105,14 @@ export class VisitRoomClient {
    * Host: starts with everyone in the lobby. The delay covers the slowest
    * player's round trip; the wide side is 16:9 (dev: other sides, 0 none).
    */
-  start(opts: { delay?: number; rtc?: number; utcOffset?: number; wideSide?: number; meet?: Spot } = {}) {
+  start(opts: { delay?: number; wideSide?: number; meet?: Spot } = {}) {
     const worst = Math.max(0, ...this.view.players.map((p) => p.rtt ?? 100));
-    const utcOffset = opts.utcOffset ?? -new Date().getTimezoneOffset() * 60;
+    const utcOffset = -new Date().getTimezoneOffset() * 60;
     this.send({
       t: "start",
       delay: opts.delay ?? inputDelay(worst),
       // the consoles' clock as the engine takes it: local time as if it were UTC (io7.c rtc_base)
-      rtc: opts.rtc ?? Math.floor(Date.now() / 1000) + utcOffset,
+      rtc: Math.floor(Date.now() / 1000) + utcOffset,
       utcOffset,
       wideSide: opts.wideSide ?? WIDE_16_9,
       ...(opts.meet && { meet: opts.meet }),
@@ -149,13 +149,8 @@ export class VisitRoomClient {
     this.send({ t: "ready" });
   }
 
-  /** The save console k made at home, for its gone player (every PC still here sends it). */
-  sendSave(k: number, save: Uint8Array) {
-    this.send({ t: "save", k, save: base64(save) });
-  }
-
   /**
-   * With a shadow: resolves once the server's copy stored this player's save
+   * Resolves once the server's copy stored this player's save
    * (their game is home), rejects if it couldn't, the Visit ended first, or
    * it takes longer than `ms`.
    */

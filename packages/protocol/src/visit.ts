@@ -26,20 +26,16 @@
  *      still there ends it through its buttons (runner.ts).
  *   5. A PC that closes or stalls once every PC is past its loading screen
  *      ("ready") doesn't end the Visit: the room tells the others it is gone
- *      at its last frame, they play its console home on their own, and each
- *      sends the save it made there ("save", the same bytes on every PC); the
- *      room stores the first for that player's Hero (the Hero and lease it
- *      joined with), unless they opened it elsewhere.
+ *      at its last frame, and they play its console home on their own.
  *
- * With a shadow on the server (docs/adr/0006-server-shadow.md) the room
- * starts each console from its Hero's save as the server has it, and the
- * server's own copy of the Visit runs every console from the buttons the
- * room relays (a gone console's: as the PCs still there fill them, "fill").
- * It stores each player's save once they are home ("saved" tells their
- * page), and the room compares every PC's fingerprints with its own: a PC
- * whose own console differs is caught (its Hero's lease is void, nothing
- * from the Visit is kept for it) and is gone from the Visit. Pages then store
- * no saves, and "save" isn't used.
+ * The room starts each console from its Hero's save as the server has it,
+ * and the server's own copy of the Visit (docs/adr/0006-server-shadow.md)
+ * runs every console from the buttons the room relays (a gone console's: as
+ * the PCs still there fill them, "fill"). It stores each player's save once
+ * they are home ("saved" tells their page; pages store none), and the room
+ * compares every PC's fingerprints with its own: a PC whose own console
+ * differs is caught (its Hero's lease is void, nothing from the Visit is
+ * kept for it) and is gone from the Visit.
  *
  * Like the Map room messages (index.ts) these are JSON with a `t` tag, and
  * both sides parse what they receive with these schemas.
@@ -142,12 +138,6 @@ export const VisitClientMessage = z.discriminatedUnion("t", [
   z.object({ t: z.literal("ready") }),
   /** This player's game is home and its save stored, or (in the lobby) they back out: their page closes now, which is no loss. */
   z.object({ t: z.literal("bye") }),
-  /** The save console k keeps (a gone player's, played home by the others), base64. */
-  z.object({
-    t: z.literal("save"),
-    k: z.number().int().min(0),
-    save: z.string().min(1).max(VISIT_LIMITS.saveBase64).base64(),
-  }),
   /** Visit chat, to everyone in the room. */
   z.object({ t: z.literal("say"), text: z.string().trim().min(1).max(LIMITS.chatLength) }),
   /** The player's round trip to the room, measured with "ping"/"pong". */

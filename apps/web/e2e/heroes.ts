@@ -56,7 +56,7 @@ const game = (page: Page) =>
 const following = (page: Page) =>
   page.evaluate(() => {
     const s = window.__dqix?.saver;
-    const checked = s && "checked" in s && typeof s.checked === "number" ? s.checked : null;
+    const checked = s?.checked ?? null;
     return { stopped: s?.stopped ?? null, checked };
   });
 /** The page hasn't loaded again since `mark` (a reload clears it). */

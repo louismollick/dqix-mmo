@@ -16,6 +16,8 @@
  *                   Visit one per player; more are turned away
  *   PORT            default 8790
  *   DQIX_SHADOW_BIN, DQIX_SHADOW_EXTRACT   an engine already built (tests): no build
+ *   SHADOW_ANY_CLOCK=1  tests only: games may boot at any time (e2e scripts pin the
+ *                   clock, so random encounters replay alike); never in production
  *
  * Routes:
  *   GET /session?ticket=T   the page's WebSocket: ShadowStart, then the journal
@@ -70,6 +72,7 @@ const cfg: SessionConfig = {
   extract: built.extract,
   work: join(data, "sessions"),
   version,
+  anyClock: process.env.SHADOW_ANY_CLOCK === "1",
 };
 // Sessions left by a host that was stopped mid-game (they're scratch: their saves are on the server).
 rmSync(cfg.work, { recursive: true, force: true });

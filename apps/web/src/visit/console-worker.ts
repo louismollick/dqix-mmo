@@ -17,7 +17,7 @@
  * it can until the page sets CONTROL.paced.
  */
 import { type DqixModule, writeFiles, writeFonts, writeInput } from "../engine/engine";
-import { BotPhase } from "./bot";
+import type { BotPhase } from "./bot";
 import { CONTROL, type ConsoleOut, type ConsoleStart, RAM_BYTES, RAM_EVERY } from "./console";
 import { writeHudMirror } from "./hud-mirror";
 
@@ -29,7 +29,6 @@ type VisitModule = DqixModule & {
 type Create = (opts: Record<string, unknown>) => Promise<VisitModule>;
 
 const SAVE_PATH = "/dqix.sav";
-const SAVE_CHECK_EVERY = 120; // frames
 
 const worker = self as unknown as Worker;
 const post = (msg: ConsoleOut, transfer: Transferable[] = []) => worker.postMessage(msg, transfer);
@@ -63,20 +62,9 @@ worker.onmessage = async ({ data: d }: MessageEvent<ConsoleStart>) => {
   const frameMs = d.fps > 0 ? 1000 / d.fps : 0;
   let frame = 0;
   let due = 0;
-  let lastSave: Uint8Array | null = d.save;
   let mod: VisitModule | null = null;
   let leaving = 0; // CONTROL.leave as last passed on
   let goingHome = false;
-
-  /** Sends the save to the page if the game wrote a new one. */
-  const checkSave = (m: VisitModule) => {
-    if (!m.FS.analyzePath(SAVE_PATH).exists) return;
-    const save = m.FS.readFile(SAVE_PATH);
-    if (sameBytes(save, lastSave)) return;
-    lastSave = save;
-    const copy = new Uint8Array(save);
-    post({ t: "save", save: copy }, [copy.buffer]);
-  };
 
   /**
    * The canvas to the page's size (only the Worker can size it now), after a
@@ -117,7 +105,6 @@ worker.onmessage = async ({ data: d }: MessageEvent<ConsoleStart>) => {
     if (ram && frame % RAM_EVERY === 0) ram.set(m.HEAPU8.subarray(m._dqix_ram(), m._dqix_ram() + RAM_BYTES));
     // once the Visit has started (paced; not while the bot fast-forwards): the HUD's data
     if (hud && control && Atomics.load(control, CONTROL.paced) === 1) writeHudMirror(m, hud);
-    if (frame % SAVE_CHECK_EVERY === 0) checkSave(m);
     if (!goingHome && control && Atomics.load(control, CONTROL.goHome)) {
       goingHome = true;
       m._dqix_visit_go_home();
@@ -165,8 +152,6 @@ worker.onmessage = async ({ data: d }: MessageEvent<ConsoleStart>) => {
         }
       : undefined,
     onVisitBot: (phase: BotPhase, party: number, tries: number, frame: number) => {
-      // the save the bot just made, before the page closes; every console's, for a player gone from the Visit (runner.ts)
-      if (phase === BotPhase.home && mod) checkSave(mod);
       post({ t: "bot", phase, party, tries, frame });
     },
     print: (s: string) => post({ t: "log", line: s }),
@@ -184,9 +169,3 @@ worker.onmessage = async ({ data: d }: MessageEvent<ConsoleStart>) => {
   // The ROM path is unused (Module.rom). frames=0: run until the Visit ends; log level 1 = errors only.
   mod.callMain(["/rom.nds", "/extract", "0", "1", SAVE_PATH]);
 };
-
-function sameBytes(a: Uint8Array, b: Uint8Array | null) {
-  if (!b || a.length !== b.length) return false;
-  for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return false;
-  return true;
-}

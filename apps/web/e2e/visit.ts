@@ -11,7 +11,7 @@
  *
  *   bun e2e/visit.ts <rom.nds> <host.sav> <guest.sav> [<guest.sav> ...] [options]
  *
- *   --app URL        the site (default: APP, as every e2e script, else http://localhost:5173/)
+ *   --app URL        the site (default: APP, as every e2e script: e2e/run.ts sets it)
  *   --fast           run uncapped after the start too, instead of at the DS's 60 fps
  *   --delay N        fix the input delay
  *   --native FILE    compare every fingerprint with a reference run's
@@ -138,7 +138,7 @@ async function player(browser: Profiles, k: number, save: string) {
   const page = context.pages()[0] as Page;
   page.on("pageerror", (e) => console.log(`${name} pageerror:`, e.message));
   const hero = await prepare(page, save, opt.app);
-  const q = new URLSearchParams({ visit: CODE, name, hero, rtc: "1760000000", utc: "0", ...DEV_PARAMS });
+  const q = new URLSearchParams({ visit: CODE, name, hero, ...DEV_PARAMS });
   if (k === 0) {
     q.set("host", "1");
     q.set("players", String(saves.length));

@@ -5,18 +5,19 @@
  * are the ones that copy writes. This page sends the journal as it plays and
  * stores nothing itself.
  *
- * A Saver like HeroSaver for GameView: `settled()` once the server's copy
+ * Where GameView's saves go: `settled()` once the server's copy
  * has checked past the newest save and stored it; `stopped` once nothing more
  * can be saved from here (the game no longer matched, the connection to the
  * server's copy dropped, the Hero was opened elsewhere).
  */
-import { dqvcEnv, dqvcWeek } from "@dqix-mmo/protocol/dqvc";
+import { type ConsoleBoot, consoleEnv } from "@dqix-mmo/protocol/boot";
+import { dqvcWeek } from "@dqix-mmo/protocol/dqvc";
 import { storable } from "@dqix-mmo/protocol/save";
 import { SHADOW_WIDE_CULL, ShadowMessage, type ShadowStart } from "@dqix-mmo/protocol/shadow";
 import type { GameLanguage } from "@dqix-mmo/protocol/visit";
 import type { DqixModule } from "../engine/engine";
 import { report } from "../report";
-import type { HeroSaver, Saver } from "./heroes";
+import type { openHero } from "./heroes";
 
 /**
  * What a game the shadow may follow starts with and the journal can't
@@ -35,42 +36,63 @@ export interface BootClock {
   at: number;
 }
 
-/** The clock for a game booting now in `language`; `week`: DQVC's as the server gave it (else by this page's clock). */
+/**
+ * The clock for a game booting now in `language`; `week`: DQVC's as the server gave it (else by this page's clock).
+ * Dev: ?DQIX_RTC= (and ?DQIX_UTC_OFFSET=) pin it, for e2e scripts whose games must replay alike (random
+ * encounters follow the clock); only a shadow host started with SHADOW_ANY_CLOCK=1 takes them (e2e/run.ts).
+ */
 export function bootClock(language: GameLanguage, week = dqvcWeek()): BootClock {
   const at = Date.now();
-  const utcOffset = -new Date(at).getTimezoneOffset() * 60;
-  return { rtc: Math.floor(at / 1000) + utcOffset, utcOffset, dqvcWeek: week, language, at };
+  const pinned = import.meta.env.DEV ? new URLSearchParams(location.search) : null;
+  const pin = (key: string) => {
+    const v = Number(pinned?.get(key) ?? Number.NaN);
+    return Number.isInteger(v) ? v : null;
+  };
+  const utcOffset = pin("DQIX_UTC_OFFSET") ?? -new Date(at).getTimezoneOffset() * 60;
+  const rtc = pin("DQIX_RTC") ?? Math.floor(at / 1000) + utcOffset;
+  return { rtc, utcOffset, dqvcWeek: week, language, at };
 }
 
-/**
- * The engine's environment for a game the shadow may follow: the journal
- * on (from power-on: the shadow replays it all), and what it can't journal:
- * the clock, the culling, DQVC's week.
- */
-export const shadowEnv = (c: BootClock): Record<string, string> => ({
-  DQIX_JOURNAL: "1",
-  DQIX_RTC: String(c.rtc),
-  DQIX_UTC_OFFSET: String(c.utcOffset),
-  DQIX_WIDE_CULL: String(SHADOW_WIDE_CULL),
-  DQIX_LANGUAGE: String(c.language), // (the game's language, as the server's copy runs it)
-  ...dqvcEnv(c.dqvcWeek),
+/** What a solo game shares with its copy on the shadow host (protocol boot.ts): it can't journal these. */
+export const soloBoot = (c: BootClock): ConsoleBoot => ({
+  rtc: c.rtc,
+  utcOffset: c.utcOffset,
+  wideCull: SHADOW_WIDE_CULL,
+  dqvcWeek: c.dqvcWeek,
+  language: c.language,
 });
 
-/** Where an opened Hero's solo saves go: the server's copy when it has one (its saves are the copy's), else this page's. */
-export function soloSaver(
-  opened: { saver: HeroSaver; save: Uint8Array | null; shadow: { url: string; ticket: string } | null },
-  clock: BootClock,
-): Saver {
-  const { saver, save, shadow } = opened;
-  return shadow ? new ShadowSaver(saver.id, saver.lease, shadow.url, shadow.ticket, save, clock) : saver;
-}
+/**
+ * This page's console's whole environment: the journal on (from power-on: the
+ * shadow replays it all), the built-in Wi-Fi (DQVC: dqvc.ts), and `local`
+ * (dev params, a language file), which can't change what both copies share.
+ */
+export const shadowEnv = (
+  c: BootClock,
+  local: Readonly<Record<string, string>> = {},
+): Record<string, string> => ({
+  DQIX_JOURNAL: "1",
+  DQIX_ONLINE: "builtin", // (DQVC: dqvc.ts)
+  ...consoleEnv(soloBoot(c), local),
+});
+
+/** An opened Hero's solo game, followed (and its saves stored) by the server's copy. */
+export const soloSaver = (opened: Awaited<ReturnType<typeof openHero>>, clock: BootClock) =>
+  new ShadowSaver(
+    opened.hero.id,
+    opened.hero.lease,
+    opened.shadow.url,
+    opened.shadow.ticket,
+    opened.save,
+    clock,
+  );
 
 /** Frames between two pieces of the journal sent (a 10th of a second). */
 const SEND_EVERY = 6;
 /** The server's copy looks at the card every 120 frames: a save is behind it once it checked this far past it. */
 const CHECK_EVERY = 120;
 
-export class ShadowSaver implements Saver {
+export class ShadowSaver {
   stopped: string | null = null;
   failing = false;
   onChange: () => void = () => {};

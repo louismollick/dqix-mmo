@@ -9,8 +9,9 @@ uploaded or stored here.
   our browser and MMO changes on top.
 - `apps/web/`: the website and game client (React, Vite).
 - `apps/server/`: the server (a Cloudflare Worker with Durable Objects).
-- `apps/shadow/`: the shadow host (optional): the server's own copy of every
-  game, solo or on a Visit, on the operator's machine (docs/adr/0006).
+- `apps/shadow/`: the shadow host: the server's own copy of every game, solo
+  or on a Visit, which stores its saves, on the operator's machine
+  (docs/adr/0006, 0007).
 - `packages/protocol/`: the messages between them.
 - `CONTEXT.md`: the words we use. `docs/adr/`: decisions and why.
 
@@ -160,7 +161,7 @@ You need [bun](https://bun.sh), [uv](https://docs.astral.sh/uv/) and your own RO
 bun install && bun run setup        # dependencies, and the ROM guard git hook
 scripts/setup-toolchain.sh          # Python + Emscripten into .tools/
 scripts/build-toolchain-bundle.sh   # the toolchain bundle, into build/toolchain/ (needs `gh` signed in)
-bun run dev                         # web on :5173, server on :8787
+bun run dev                         # web on :5173, server on :8787, its shadow host on :8790 (needs rom/dqix.nds: AGENTS.md)
 bun run check                       # lint, typecheck, tests
 ```
 
@@ -170,8 +171,9 @@ and kept in the browser's storage, so later visits start right away. The
 toolchain bundle is everything that build needs except the ROM: no game code,
 so it can be hosted. Its clang.wasm is ours, built for speed by
 `scripts/build-clang-wasi.sh` and downloaded from this repo's release. Rebuild it after changing the runtime, the recompiler or
-the flags in `scripts/web-env.sh`, and restart `bun run dev`: the site then
-builds the game again.
+the flags in `scripts/web-env.sh` (the dev server refuses an older one and
+restarts on its own), and restart `bun run dev` for its shadow host: the site
+then builds the game again.
 
 Without accounts (no Clerk key), each tab is its own anonymous player, and
 its Heroes on the local server last as long as the tab. `/?hero=ID` opens a
@@ -251,12 +253,15 @@ Hero name and player ID, both slots sealed); keep them out of git too:
 bun scripts/make-test-save.ts base.sav out.sav --place stornway-field --party 1 --player 1
 ```
 
-The browser tests play against `bun run dev` (needs your ROM and saves
-standing in the Quester's Rest; see each script's header). Each player is a
+The browser tests play against a stack of their own, never `bun run dev`'s:
+`bun e2e/run.ts <script> [its arguments]` starts `vite`, the server and its
+shadow host on other ports, runs the script and stops them (`APP=URL bun
+e2e/<script>.ts` uses a stack already running). They need your ROM and saves
+standing in the Quester's Rest; see each script's header. Each player is a
 new anonymous account whose Hero the script makes from its save:
 
 ```sh
-cd apps/web
+cd apps/web   # each line: bun e2e/run.ts <script> ..., e.g. bun e2e/run.ts heroes rom.nds a.sav
 bun e2e/build-time.ts rom.nds [--phone]   # the first visit's build, timed phase by phase, and its peak memory
 bun e2e/heroes.ts rom.nds a.sav           # the Hero list: a Hero with a save, play it, a reload goes back in
 bun e2e/ghosts.ts rom.nds a.sav b.sav [c.sav [d.sav]]   # each sees the others' Ghosts walk, in their own looks (any party size)
@@ -274,7 +279,7 @@ bun e2e/controls.ts rom.nds save.sav      # keyboard and controller: walking, me
 bun e2e/touch.ts rom.nds save.sav         # a phone's on-screen buttons
 bun e2e/language.ts rom.nds save.sav <language file> <out dir> <input> <frame,...>   # a language file drawn over the game
 bun e2e/registry.ts rom.nds a.sav b.sav   # the treasure-map registry: who found a grotto first
-bun e2e/shadow.ts rom.nds a.sav [b.sav]   # solo games on the server's copy; a cheat caught (needs the shadow host: its header)
+bun e2e/shadow.ts rom.nds a.sav [b.sav]   # solo games on the server's copy; a cheat caught
 ```
 
 `e2e/layout.ts` saves a screenshot of every kind of screen (field, menus,
@@ -337,7 +342,7 @@ Error reports and the Send feedback button are optional too: build the site
 with `VITE_POSTHOG_KEY` (a [PostHog](https://posthog.com) project's public
 key, US cloud). Without it the site sends nothing anywhere.
 
-### Hosting the shadow (optional)
+### Hosting the shadow
 
 The shadow (docs/adr/0006) runs on a machine of yours: the image
 `ghcr.io/louismollick/dqix-mmo-shadow` (arm64 and amd64, built by
@@ -367,20 +372,19 @@ Pages connect to it directly, so put it behind HTTPS (your reverse proxy, or
 a Cloudflare Tunnel) and give the server its address and the same secret:
 
 ```sh
-bunx wrangler secret put SHADOW_URL      # wss://shadow.your-site.example (a secret: local dev never sees it)
+bunx wrangler secret put SHADOW_URL      # wss://shadow.your-site.example (local dev: apps/server's dev script sets its own)
 bunx wrangler secret put SHADOW_SECRET
 ```
 
-Until both `SHADOW_URL` and `SHADOW_SECRET` are set, nothing changes: pages
-store their own saves. The page and the shadow must run the same engine (a
+The server needs both: every game's saves are its copy's (docs/adr/0007),
+and no game can be saved without it. The page and the shadow must run the same engine (a
 hash of `engine/`'s source): after a change to the engine, deploy the site and
 pull the new image together, or games aren't checked (and not saved)
 meanwhile, and Visits don't start. `.github/workflows/deploy.yml` does both on
 every push to main, and deploys the site only once the shadow runs its engine. The
 host's clock must be right too: it checks each page's clock and DQVC week
 against its own. The Visit rooms connect to it too (at `SHADOW_URL`, with the
-secret). Locally, `apps/web/e2e/shadow.ts` and `apps/web/e2e/visit-shadow.ts`
-say how to run the shadow host from source.
+secret). Locally, `bun run dev` runs it from source (`scripts/dev-shadow.sh`).
 
 ### Putting a save back
 

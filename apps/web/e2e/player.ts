@@ -5,8 +5,15 @@ import { join } from "node:path";
 import { sealed } from "@dqix-mmo/protocol/save";
 import { type BrowserContext, chromium, type Page } from "playwright-core";
 
-/** The app under test (`bun run dev`). */
-export const APP = process.env.APP ?? "http://localhost:5173/";
+/** The app under test: e2e/run.ts starts a stack of its own and sets it; never `bun run dev`'s by default. */
+export const APP = (() => {
+  const app = process.env.APP;
+  if (!app)
+    throw new Error(
+      "run e2e scripts through `bun e2e/run.ts <script> ...` (or set APP to a stack of your own)",
+    );
+  return app;
+})();
 /**
  * Dev switches every e2e page gets: PREBUILT=1 loads the engine
  * scripts/build-engine-web.sh built (no in-tab build, game/build.ts),
@@ -16,6 +23,8 @@ export const DEV_PARAMS: Record<string, string> = {
   ...(process.env.PREBUILT && { prebuilt: "1" }),
   ...(process.env.BOOTSKIP && { DQIX_BOOTSKIP: "1" }),
 };
+/** The clock every e2e game boots with (dev: net/shadow.ts bootClock), so its random encounters replay alike. */
+export const PINNED_RTC = "1760000000";
 /** Scripted presses from the title screen into the field (engine/tests/canvass/run.sh's BOOT). */
 export const BOOT = "600:A:5;800:A:5;1000:A:5;1200:A:5;1400:A:5;1600:A:5;1800:A:5;2000:B:5;2200:B:5";
 /**
@@ -62,14 +71,14 @@ export function profiles(args: string[] = []) {
 export type Profiles = ReturnType<typeof profiles>;
 
 /** The shadow host's secret (the server's SHADOW_SECRET), for scripts that store saves as the shadow would. */
-export const SHADOW_SECRET = process.env.SHADOW_SECRET ?? "e2e";
+export const SHADOW_SECRET = process.env.SHADOW_SECRET ?? "dev";
 
 /**
  * Before the app opens: a new Hero on the server for this tab's anonymous
  * player, and no stored ROM, so the app waits for the one the script gives
  * it (the game it built from it on an earlier run stays). With a save, the
- * Hero (always a new game) then gets it as a played game would store it: by
- * its page, or with a shadow by the shadow host (SHADOW_SECRET). On a blank
+ * Hero (always a new game) then gets it as a played game's is stored: by the
+ * shadow host (SHADOW_SECRET). On a blank
  * page of the app's origin (the dev server's, vite.config.ts), so the app
  * doesn't start first; the tab keeps its anonymous id (sessionStorage), so
  * the app is the same player. Returns the Hero's id, for the app's ?hero=.
@@ -88,18 +97,12 @@ export async function prepare(page: Page, save: string | Uint8Array | null, app 
       const { id } = (await r.json()) as { id: string };
       if (!bytes) return id;
       const opened = await fetch(`/api/heroes/${id}/open?anon=${anon}`, { method: "POST" });
-      const ticket = opened.headers.get("X-Shadow-Ticket");
-      const put = ticket
-        ? await fetch(`/api/shadow/save?ticket=${encodeURIComponent(ticket)}`, {
-            method: "PUT",
-            body: new Uint8Array(bytes),
-            headers: { "X-Shadow-Secret": secret },
-          })
-        : await fetch(`/api/heroes/${id}/save?anon=${anon}`, {
-            method: "PUT",
-            body: new Uint8Array(bytes),
-            headers: { "X-Lease": opened.headers.get("X-Lease") ?? "" },
-          });
+      const ticket = opened.headers.get("X-Shadow-Ticket") ?? "";
+      const put = await fetch(`/api/shadow/save?ticket=${encodeURIComponent(ticket)}`, {
+        method: "PUT",
+        body: new Uint8Array(bytes),
+        headers: { "X-Shadow-Secret": secret },
+      });
       if (!put.ok) throw new Error(`storing the save: ${put.status} ${await put.text()}`);
       return id;
     },
@@ -130,7 +133,7 @@ export async function openPlayer(
   const page = context.pages()[0] as Page;
   page.on("pageerror", (e) => console.log(`${name} pageerror:`, e.message));
   const hero = await prepare(page, save);
-  const q = new URLSearchParams({ hero, DQIX_INPUT: BOOT, DQIX_RTC: "1760000000", ...DEV_PARAMS, ...params });
+  const q = new URLSearchParams({ hero, DQIX_INPUT: BOOT, DQIX_RTC: PINNED_RTC, ...DEV_PARAMS, ...params });
   await page.goto(`${APP}?${q}`);
   await page.locator('input[type="file"]').setInputFiles(rom);
   return page;

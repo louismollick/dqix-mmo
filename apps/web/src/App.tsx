@@ -1,11 +1,10 @@
 import { SignInButton, useAuth } from "@clerk/react";
-import { dqvcEnv } from "@dqix-mmo/protocol/dqvc";
 import { hasAdventureLog } from "@dqix-mmo/protocol/save";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { type BuildProgress, type GameBuild, loadGame } from "./game/build";
 import { type LanguageSetup, languageSetup } from "./language";
-import { type HeroSaver, openHero, type Saver } from "./net/heroes";
-import { type BootClock, bootClock, shadowEnv, soloSaver } from "./net/shadow";
+import { openHero } from "./net/heroes";
+import { type BootClock, bootClock, type ShadowSaver, shadowEnv, soloSaver } from "./net/shadow";
 import { forget, identify, report } from "./report";
 import { SUPPORTED_ROM } from "./rom";
 import { persist, readBlob, writeFile } from "./storage";
@@ -41,16 +40,15 @@ type Step =
       clock: BootClock;
       env: Record<string, string>;
       language: LanguageSetup;
-      hero: { save: Uint8Array | null; saver: Saver };
+      hero: { save: Uint8Array | null; saver: ShadowSaver };
     }
   | {
       s: "visit";
       params: VisitParams;
       rom: Blob;
       save: Uint8Array | null;
-      saver: HeroSaver;
-      /** The server has a shadow: the server's copy of the Visit stores the save. */
-      shadowed: boolean;
+      /** The Hero this page opened, and its lease: where the server's copy of the Visit stores its save. */
+      hero: { id: string; lease: string };
       build: GameBuild;
       language: LanguageSetup;
     };
@@ -125,19 +123,18 @@ function Flow({ token, signedOut }: { token: () => Promise<string | null>; signe
       // will (journal, clock, culling, this page's DQVC week), even on a server without one (dev: then the same
       // Hero from ?hero= runs without them, on the server's week).
       const clock = bootClock(language.language);
-      const env = { ...devEnv(), ...shadowEnv(clock) };
+      const env = shadowEnv(clock, devEnv());
       return setStep({ s: "title", rom: await bytes(), build, clock, env, language, signIn: signedOut });
     }
     try {
       const opened = await openHero(token, hero);
-      const { saver, save, shadow, dqvcWeek } = opened;
+      const { save, dqvcWeek } = opened;
       const visit = visitFromUrl(location.search);
-      if (visit)
-        return setStep({ s: "visit", params: visit, rom, save, saver, shadowed: !!shadow, build, language });
+      if (visit) return setStep({ s: "visit", params: visit, rom, save, hero: opened.hero, build, language });
       const clock = bootClock(language.language, dqvcWeek);
-      // With a shadow on the server its copy of the game stores the saves (a Visit's too: VisitView),
-      // and the game runs on the clock and culling both copies share (last: nothing overrides them).
-      const env = shadow ? { ...devEnv(), ...shadowEnv(clock) } : { ...dqvcEnv(dqvcWeek), ...devEnv() };
+      // The server's copy of the game stores the saves (a Visit's too: VisitView), and the game runs
+      // on the clock and culling both copies share (last: nothing overrides them).
+      const env = shadowEnv(clock, devEnv());
       setStep({
         s: "ready",
         rom: await bytes(),
@@ -233,15 +230,14 @@ function Flow({ token, signedOut }: { token: () => Promise<string | null>; signe
           params={step.params}
           rom={step.rom}
           save={step.save}
-          saver={step.saver}
-          shadowed={step.shadowed}
+          hero={step.hero}
           build={step.build}
           language={step.language}
           token={token}
         />
       ) : (
         <Notice error="A Visit needs a church save: play on until you can save at a church.">
-          <Command onClick={() => location.replace(`/?hero=${step.saver.id}`)}>Back to your world</Command>
+          <Command onClick={() => location.replace(`/?hero=${step.hero.id}`)}>Back to your world</Command>
         </Notice>
       );
   }

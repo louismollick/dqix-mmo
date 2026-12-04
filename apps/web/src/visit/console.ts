@@ -40,7 +40,6 @@ export interface ConsoleStart {
 export type ConsoleOut =
   | { t: "layout"; layout: number[] }
   | { t: "frame"; frame: number }
-  | { t: "save"; save: Uint8Array<ArrayBuffer> }
   | { t: "log"; line: string }
   | { t: "bot"; phase: BotPhase; party: number; tries: number; frame: number }
   | { t: "exit"; frame: number; heap: number };

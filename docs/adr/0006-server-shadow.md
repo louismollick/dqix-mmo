@@ -62,7 +62,8 @@ catches every change the inputs don't explain without any rule about the game.
 
 - The server runs game code, on a machine its operator controls and built
   from their own ROM (ADR 0001 kept it off the server). Whether that is
-  acceptable is the operator's call; without SHADOW_URL nothing changes.
+  acceptable is the operator's call. (Superseded by ADR 0007: every game has
+  its server copy, and the server requires SHADOW_URL.)
 - Each solo player online costs a share of a CPU core on the shadow host
   (MAX_SESSIONS), and a Visit one per player. The host being down means solo
   games aren't saved and Visits don't start; a Visit whose server copy stops

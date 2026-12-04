@@ -1,4 +1,3 @@
-import { mkdirSync } from "node:fs";
 import { parseServerMessage } from "@dqix-mmo/protocol";
 import {
   ONLINE_LISTED,
@@ -7,26 +6,15 @@ import {
   type SocialServerMessage,
 } from "@dqix-mmo/protocol/social";
 import { parseVisitServerMessage, type VisitServerMessage } from "@dqix-mmo/protocol/visit";
-import { afterAll, beforeAll, expect, test } from "vitest";
-import { unstable_startWorker } from "wrangler";
+import { expect, test } from "vitest";
+import { churchSave, useWorker } from "./test-worker";
 
-// Runs the real Worker and Durable Objects locally (no Clerk key: anonymous, by `anon` id).
-let worker: Awaited<ReturnType<typeof unstable_startWorker>>;
-let base: string;
-
-beforeAll(async () => {
-  mkdirSync("../web/dist", { recursive: true }); // wrangler.jsonc serves the site from there
-  worker = await unstable_startWorker({
-    config: "wrangler.jsonc",
-    dev: { server: { port: 0 }, inspector: false },
-  });
-  base = (await worker.url).toString().replace(/^http/, "ws");
-}, 60_000);
-afterAll(() => worker?.dispose());
+// Anonymous players, by `anon` id.
+const w = useWorker();
 
 /** A player in the Social room: queues what it's sent, and how it was closed. */
 async function connect(anon: string, hero?: string) {
-  const ws = new WebSocket(new URL(`api/social/ws?anon=${anon}`, base).href);
+  const ws = new WebSocket(new URL(`api/social/ws?anon=${anon}`, w.ws).href);
   const inbox: SocialServerMessage[] = [];
   const waiters: Array<() => void> = [];
   let closed: number | null = null;
@@ -66,7 +54,7 @@ const uid = () => crypto.randomUUID();
 test("a player is the same in a Map room and the Social room", async () => {
   const anon = uid();
   const s = await connect(anon);
-  const ws = new WebSocket(new URL(`api/maps/77/ws?anon=${anon}`, base).href);
+  const ws = new WebSocket(new URL(`api/maps/77/ws?anon=${anon}`, w.ws).href);
   const welcome = await new Promise((r) => (ws.onmessage = (e) => r(parseServerMessage(e.data))));
   expect(welcome).toMatchObject({ t: "welcome", you: s.you });
   ws.close();
@@ -120,7 +108,7 @@ test("a second tab replaces the first; junk and floods are refused", async () =>
 
 /** A player's socket into a Visit room: what it was sent, and why it closed. */
 async function visit(code: string, anon: string) {
-  const ws = new WebSocket(new URL(`api/visits/${code}/ws?anon=${anon}`, base).href);
+  const ws = new WebSocket(new URL(`api/visits/${code}/ws?anon=${anon}`, w.ws).href);
   const inbox: VisitServerMessage[] = [];
   let closed: string | null = null;
   let wake = () => {};
@@ -246,10 +234,13 @@ test("a yes while the Host's Visit plays opens the next one, for everyone on it 
   const { code } = await a.next("visit");
   await b.next("visit");
   const save = btoa("save");
+  // (a Visit plays Heroes that saved at a church)
+  const heroA = await w.visitHero(w.api(a.anon), churchSave());
+  const heroB = await w.visitHero(w.api(b.anon), churchSave());
   const host = await visit(code, a.anon);
-  host.send({ t: "join", name: "A", host: true, save });
+  host.send({ t: "join", name: "A", host: true, save, hero: heroA });
   const guest = await visit(code, b.anon);
-  guest.send({ t: "join", name: "B", host: false, save });
+  guest.send({ t: "join", name: "B", host: false, save, hero: heroB });
   await host.lobby((m) => m.players.length === 2);
   host.send({ t: "start", delay: 4, rtc: 0, utcOffset: 0, wideSide: 0 });
   await host.started();
@@ -284,7 +275,7 @@ test("who's playing: anyone can see how many and a few Heroes, highest level fir
     await p.next("chat");
   }
   // (the first ask of this run: the server keeps the answer for a while after)
-  const now = (await (await fetch(new URL("api/online", base.replace(/^ws/, "http")))).json()) as OnlineNow;
+  const now = (await (await fetch(new URL("api/online", w.base))).json()) as OnlineNow;
   // (other tests' players may still be leaving: at least these three)
   expect(now.count).toBeGreaterThanOrEqual(3);
   expect(now.heroes.slice(0, 2)).toEqual([

@@ -1,27 +1,13 @@
-import { mkdirSync } from "node:fs";
 import type { HeroCollection, HeroRow } from "@dqix-mmo/protocol/heroes";
 import { SAVE_SIZE, SLOT, seal } from "@dqix-mmo/protocol/save";
-import { afterAll, beforeAll, expect, test } from "vitest";
-import { unstable_startWorker } from "wrangler";
-import { heroWithSave } from "./test-heroes";
+import { expect, test } from "vitest";
+import { useWorker } from "./test-worker";
 
-// Runs the real Worker and Durable Objects locally (no Clerk key: anonymous accounts).
-let worker: Awaited<ReturnType<typeof unstable_startWorker>>;
-let base: string;
-beforeAll(async () => {
-  mkdirSync("../web/dist", { recursive: true });
-  worker = await unstable_startWorker({
-    config: "wrangler.jsonc",
-    dev: { server: { port: 0 }, inspector: false },
-  });
-  base = (await worker.url).toString();
-}, 60_000);
-afterAll(() => worker?.dispose());
+const w = useWorker();
 
 const run = crypto.randomUUID();
 const anon = (name: string) => `${name}-${run}`;
-const as = (name: string) => (path: string, init?: RequestInit) =>
-  fetch(new URL(`${path}?anon=${anon(name)}`, base), init);
+const as = (name: string) => w.api(anon(name));
 /** A player's public id, as the Worker makes it from their account (index.ts playerId). */
 async function playerId(name: string): Promise<string> {
   const hash = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(`anon-${anon(name)}`));
@@ -49,7 +35,7 @@ function save(): Uint8Array<ArrayBuffer> {
 
 test("a stored save's collection is on its Hero row, and anyone signed in can see its page", async () => {
   const mine = as("collector");
-  const hero = await heroWithSave(mine, save());
+  const hero = await w.heroWithSave(mine, save());
   expect(hero.collection?.titles).toEqual(["saviour"]);
   expect(hero.collection?.maps.best[0]).toMatchObject({ name: "Granite Tunnel of Woe", level: 1 });
   const listed = (await (await mine("api/heroes")).json()) as HeroRow[];

@@ -3,7 +3,7 @@ import type { CollectionSummary } from "@dqix-mmo/protocol/collection";
 import { type HeroCollection, type HeroRow, MAX_HEROES, type SaveSource } from "@dqix-mmo/protocol/heroes";
 import { type HeroSummary, resumeSlot, SAVE_SIZE, summarize } from "@dqix-mmo/protocol/save";
 import { page, refresh, summaryJson } from "./collection";
-import { type Env, shadowOn } from "./env";
+import type { Env } from "./env";
 import { report } from "./registry";
 
 /** How old the kept backup may get before the next save replaces it (ms). */
@@ -17,12 +17,13 @@ const HOLD_MS = 3 * 60 * 1000;
  *
  * A Hero is played on one device at a time: open() hands out a lease and
  * voids the one before, so the device that lost it gets "taken" on its next
- * write instead of overwriting newer progress.
+ * write instead of overwriting newer progress. The game's own saves are its
+ * copy's on the shadow host (shadowWrite, docs/adr/0006-server-shadow.md),
+ * solo or on a Visit: pages never store one.
  *
- * A Visit whose PC for this Hero is gone holds it (hold()) until the other
- * PCs send the save they played home (visitWrite(); with a shadow, its copy
- * stores it), the player stores their own under the same lease, the Visit
- * ends without one, or HOLD_MS pass: meanwhile open() answers "saving", so a
+ * A Visit whose PC for this Hero is gone holds it (hold()) until the shadow's
+ * copy stores the save it played home, the Visit ends without one, or
+ * HOLD_MS pass: meanwhile open() answers "saving", so a
  * reload doesn't start from the save before the Visit and then lose the
  * Visit's earnings to it.
  *
@@ -33,13 +34,9 @@ const HOLD_MS = 3 * 60 * 1000;
  * (a Hero deleted, a bad save noticed late) is Cloudflare's point-in-time
  * recovery of the whole account (same section).
  *
- * With a shadow (env.SHADOW_URL, docs/adr/0006-server-shadow.md), a Hero
- * is saved only by the shadow host (shadowWrite), solo or on a Visit: the
- * page's own writes are refused. A game caught no longer matching the
- * shadow's (caught, from the shadow host or the Visit room) voids the lease:
- * nothing that game saves after its last checked save is kept, and `caught`
- * counts how often it happened. Without a shadow a Visit's pages store their
- * own saves, only under the lease the Visit started with (visitStart).
+ * A game caught no longer matching the shadow's (caught, from the shadow host
+ * or the Visit room) voids the lease: nothing that game saves after its last
+ * checked save is kept, and `caught` counts how often it happened.
  */
 export class Account extends DurableObject<Env> {
   private readonly sql = this.ctx.storage.sql;
@@ -150,13 +147,6 @@ export class Account extends DurableObject<Env> {
       .toArray()[0]?.save;
   }
 
-  /** The page's write (the player's own game): never with a shadow (its copy writes them all). */
-  write(id: string, lease: string, save: Uint8Array): "ok" | "taken" | "missing" | "bad save" | "shadowed" {
-    const exists = this.sql.exec("SELECT 1 FROM heroes WHERE id = ?", id).toArray().length > 0;
-    if (shadowOn(this.env) && exists) return "shadowed";
-    return this.store(id, lease, save, "page");
-  }
-
   /**
    * The shadow host's write: the save its own copy of the game wrote, a solo
    * session's or (`visit`) a Visit's. One writer per lease: a lease a Visit
@@ -169,7 +159,7 @@ export class Account extends DurableObject<Env> {
     visit: boolean,
   ): "ok" | "taken" | "missing" | "bad save" {
     if (this.visitLease(id, lease) !== visit) return "taken";
-    return this.store(id, lease, save, "shadow");
+    return this.store(id, lease, save);
   }
 
   /** The page playing this Hero (its lease) took a picture of them: their portrait from now on. */
@@ -216,8 +206,7 @@ export class Account extends DurableObject<Env> {
   /**
    * A Visit starts with this Hero under this lease: the save it starts from
    * (null: none yet), unless the lease isn't the Hero's any more. From then
-   * on that lease's saves come only from the Visit: its server copy's, or
-   * without a shadow its page's.
+   * on that lease's saves come only from the Visit's server copy.
    */
   visitStart(id: string, lease: string): { save: ArrayBuffer | null } | "taken" | "missing" {
     const row = this.sql
@@ -232,12 +221,7 @@ export class Account extends DurableObject<Env> {
     return { save: row.save };
   }
 
-  private store(
-    id: string,
-    lease: string,
-    save: Uint8Array,
-    source: SaveSource,
-  ): "ok" | "taken" | "missing" | "bad save" {
+  private store(id: string, lease: string, save: Uint8Array): "ok" | "taken" | "missing" | "bad save" {
     if (save.byteLength !== SAVE_SIZE || resumeSlot(save) === null) return "bad save";
     const row = this.sql
       .exec<{ lease: string | null; save: ArrayBuffer | null; backup_at: number | null }>(
@@ -257,7 +241,7 @@ export class Account extends DurableObject<Env> {
       now,
       JSON.stringify(summarize(save)),
       summaryJson(save),
-      source,
+      "shadow" satisfies SaveSource,
       lease,
       id,
     );
@@ -304,17 +288,6 @@ export class Account extends DurableObject<Env> {
   /** The Visit ended without that save. */
   release(id: string, lease: string): void {
     this.sql.exec("DELETE FROM holds WHERE id = ? AND lease = ?", id, lease);
-  }
-
-  /** The save the others played home for a gone PC: stored if the Hero wasn't opened elsewhere since. */
-  visitWrite(
-    id: string,
-    lease: string,
-    save: Uint8Array,
-  ): "ok" | "taken" | "missing" | "bad save" | "shadowed" {
-    const r = this.write(id, lease, save);
-    this.release(id, lease);
-    return r;
   }
 
   private held(id: string): boolean {

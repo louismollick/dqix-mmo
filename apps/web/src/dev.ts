@@ -7,8 +7,8 @@ import type { DqixModule } from "./engine/engine";
 import { type GhostSlot, readGhosts } from "./game/ghosts";
 import { heroesIn, heroSpotIn, readEngineHero } from "./game/hero";
 import { type Ram, ram, ramOf } from "./game/ram";
-import type { Saver } from "./net/heroes";
 import type { MapRoomClient } from "./net/map-room";
+import type { ShadowSaver } from "./net/shadow";
 import type { SocialClient } from "./net/social";
 import type { VisitRoomClient } from "./visit/room";
 import type { VisitRunner } from "./visit/runner";
@@ -18,7 +18,7 @@ export interface DqixHandle {
   /** The Hero's session (none on the title screen). */
   room: MapRoomClient | undefined;
   social: SocialClient | undefined;
-  saver: Saver | undefined;
+  saver: ShadowSaver | undefined;
   /** The engine's Hero as it is, free to walk or not; null without one. */
   hero(): ReturnType<typeof readEngineHero>;
   /** The engine's Ghost table: the slots that are on. */

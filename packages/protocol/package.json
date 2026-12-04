@@ -13,6 +13,7 @@
     "./registry": "./src/registry.ts",
     "./shadow": "./src/shadow.ts",
     "./dqvc": "./src/dqvc.ts",
+    "./boot": "./src/boot.ts",
     "./rom": "./src/rom.ts"
   },
   "scripts": {

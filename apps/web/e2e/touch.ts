@@ -16,7 +16,7 @@
  * (and e2e/touch-fail-N.png for each failed check).
  */
 import type { CDPSession, Page } from "playwright-core";
-import { APP, BOOT, DEV_PARAMS, prepare, profiles, sleep } from "./player";
+import { APP, BOOT, DEV_PARAMS, PINNED_RTC, prepare, profiles, sleep } from "./player";
 
 const [rom, save] = process.argv.slice(2);
 if (!rom || !save) throw new Error("usage: bun e2e/touch.ts <rom.nds> <save.sav>");
@@ -88,7 +88,7 @@ try {
   page.on("pageerror", (e) => console.log("pageerror:", e.message));
   const id = await prepare(page, save);
   await page.goto(
-    `${APP}?${new URLSearchParams({ hero: id, DQIX_INPUT: BOOT, DQIX_RTC: "1760000000", ...DEV_PARAMS })}`,
+    `${APP}?${new URLSearchParams({ hero: id, DQIX_INPUT: BOOT, DQIX_RTC: PINNED_RTC, ...DEV_PARAMS })}`,
   );
   await page.locator('input[type="file"]').setInputFiles(rom);
   const cdp = await context.newCDPSession(page);

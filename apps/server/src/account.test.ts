@@ -1,29 +1,14 @@
-import { mkdirSync } from "node:fs";
 import type { HeroRow } from "@dqix-mmo/protocol/heroes";
 import { SAVE_SIZE, SLOT, seal } from "@dqix-mmo/protocol/save";
-import { afterAll, beforeAll, expect, test } from "vitest";
-import { unstable_startWorker } from "wrangler";
-import { heroWithSave } from "./test-heroes";
+import { expect, test } from "vitest";
+import { ADMIN, useWorker } from "./test-worker";
 
-// Runs the real Worker and Durable Objects locally (no Clerk key: anonymous accounts).
-const ADMIN = "test-admin";
-let worker: Awaited<ReturnType<typeof unstable_startWorker>>;
-let base: string;
-beforeAll(async () => {
-  mkdirSync("../web/dist", { recursive: true });
-  worker = await unstable_startWorker({
-    config: "wrangler.jsonc",
-    bindings: { ADMIN_SECRET: { type: "plain_text", value: ADMIN } },
-    dev: { server: { port: 0 }, inspector: false },
-  });
-  base = (await worker.url).toString();
-}, 60_000);
-afterAll(() => worker?.dispose());
+const w = useWorker();
+const { heroWithSave, openHero, storeSave } = w;
 
-/** One account's requests (a new account each run: the local Durable Objects keep their storage). */
+/** One account's requests (a new account each run). */
 const run = crypto.randomUUID();
-const as = (anon: string) => (path: string, init?: RequestInit) =>
-  fetch(new URL(`${path}?anon=${anon}-${run}`, base), init);
+const as = (anon: string) => w.api(`${anon}-${run}`);
 
 /** A save the title can load: slot 0 sealed, with a Hero named "Ann" at level `level`. */
 function save(level: number): Uint8Array<ArrayBuffer> {
@@ -41,39 +26,16 @@ test("a Hero plays on one device at a time, and its save follows the account", a
   const api = as("account-lease");
   const hero = (await (await api("api/heroes", { method: "POST" })).json()) as HeroRow;
   expect(hero.summary).toBeNull();
-  // Device A opens the new Hero: no save yet (the game starts a new game).
-  const a = await api(`api/heroes/${hero.id}/open`, { method: "POST" });
-  expect(a.status).toBe(204);
-  const leaseA = a.headers.get("X-Lease") ?? "";
-  expect(
-    (
-      await api(`api/heroes/${hero.id}/save`, {
-        method: "PUT",
-        body: save(5),
-        headers: { "X-Lease": leaseA },
-      })
-    ).status,
-  ).toBe(204);
+  // Device A opens the new Hero: no save yet (the game starts a new game). Its shadow session stores the saves.
+  const a = await openHero(api, hero.id);
+  expect(a.res.status).toBe(204);
+  expect((await storeSave(a.ticket, save(5))).status).toBe(204);
 
   // Device B opens it: gets A's save, and A's lease is void.
-  const b = await api(`api/heroes/${hero.id}/open`, { method: "POST" });
-  expect(new Uint8Array(await b.arrayBuffer())).toEqual(save(5));
-  const leaseB = b.headers.get("X-Lease") ?? "";
-  const late = await api(`api/heroes/${hero.id}/save`, {
-    method: "PUT",
-    body: save(6),
-    headers: { "X-Lease": leaseA },
-  });
-  expect(late.status).toBe(409);
-  expect(
-    (
-      await api(`api/heroes/${hero.id}/save`, {
-        method: "PUT",
-        body: save(7),
-        headers: { "X-Lease": leaseB },
-      })
-    ).status,
-  ).toBe(204);
+  const b = await openHero(api, hero.id);
+  expect(new Uint8Array(await b.res.arrayBuffer())).toEqual(save(5));
+  expect((await storeSave(a.ticket, save(6))).status).toBe(409);
+  expect((await storeSave(b.ticket, save(7))).status).toBe(204);
 
   const list = (await (await api("api/heroes")).json()) as HeroRow[];
   expect(list.find((h) => h.id === hero.id)?.summary).toEqual({
@@ -120,7 +82,7 @@ test("a Hero's older save is kept, and the admin can put it back", async () => {
   const anon = `account-backup-${run}`;
   const api = as("account-backup");
   const adminApi = (path: string, method = "GET", secret = ADMIN) =>
-    fetch(new URL(`api/admin/players/anon-${anon}${path}`, base), {
+    fetch(new URL(`api/admin/players/anon-${anon}${path}`, w.base), {
       method,
       headers: { "X-Admin-Secret": secret },
     });
@@ -134,10 +96,8 @@ test("a Hero's older save is kept, and the admin can put it back", async () => {
   expect((await restore()).status).toBe(409); // no backup yet
 
   // The game goes on saving: 5 becomes the backup, and stays it for the hour (6 isn't rotated in).
-  const open = await api(`api/heroes/${hero.id}/open`, { method: "POST" });
-  const lease = open.headers.get("X-Lease") ?? "";
-  const put = (level: number) =>
-    api(`api/heroes/${hero.id}/save`, { method: "PUT", body: save(level), headers: { "X-Lease": lease } });
+  const { ticket } = await openHero(api, hero.id);
+  const put = (level: number) => storeSave(ticket, save(level));
   expect((await put(6)).status).toBe(204);
   const firstBackup = (await audited())?.backupAt;
   expect(firstBackup).toBeTypeOf("number");
@@ -165,7 +125,7 @@ test("the page playing a Hero sets its portrait; another device's lease can't", 
   const api = as("account-portrait");
   const hero = (await (await api("api/heroes", { method: "POST" })).json()) as HeroRow;
   expect(hero.portrait).toBeNull();
-  const lease = (await api(`api/heroes/${hero.id}/open`, { method: "POST" })).headers.get("X-Lease") ?? "";
+  const { lease } = await openHero(api, hero.id);
   const jpeg = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 1, 2, 3, 0xff, 0xd9]);
   const put = (body: Uint8Array, l: string) =>
     api(`api/heroes/${hero.id}/portrait`, { method: "PUT", body, headers: { "X-Lease": l } });

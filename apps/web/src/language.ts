@@ -110,7 +110,7 @@ export interface LanguageSetup {
   choice: LanguageChoice;
   /** The game's own language: for every copy of this console (the server's, the other PCs'). */
   language: GameLanguage;
-  /** For this page's own console only: DQIX_LANGUAGE, and a language file's DQIX_LANGPACK and DQIX_LANGFONT. */
+  /** For this page's own console only: a language file's DQIX_LANGPACK and DQIX_LANGFONT (the game's language is a boot setting: protocol boot.ts). */
   env: Record<string, string>;
   /** For this page's own console only: files for its file system (absolute paths), a language file's. */
   files: ReadonlyMap<string, Uint8Array>;
@@ -119,7 +119,7 @@ export interface LanguageSetup {
 /** The stored choice as the game starts with it: a language file read (and its font fetched) now. Missing: English. */
 export async function languageSetup(choice = loadLanguage()): Promise<LanguageSetup> {
   const language = gameLanguage(choice);
-  const env: Record<string, string> = { DQIX_LANGUAGE: String(language) };
+  const env: Record<string, string> = {};
   const files = new Map<string, Uint8Array>();
   if (choice.startsWith(FILE)) {
     const name = choice.slice(FILE.length);

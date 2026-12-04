@@ -48,7 +48,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 import { type BrowserContext, chromium, type Page, webkit } from "playwright-core";
-import { APP, DEV_PARAMS, prepare } from "./player";
+import { APP, DEV_PARAMS, PINNED_RTC, prepare } from "./player";
 
 const { values: opt, positionals } = parseArgs({
   allowPositionals: true,
@@ -425,7 +425,7 @@ async function start(ctx: BrowserContext, run: Run, first: number): Promise<Page
   page.on("pageerror", (e) => console.log("pageerror:", e.message));
   const q = new URLSearchParams({
     DQIX_INPUT: run.input,
-    DQIX_RTC: "1760000000",
+    DQIX_RTC: PINNED_RTC,
     fast: "1",
     ...DEV_PARAMS,
     ...run.env,

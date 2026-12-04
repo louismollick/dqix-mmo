@@ -21,9 +21,8 @@ export const MAX_HEROES = 4;
 
 /**
  * Where a Hero's stored save came from: the server's own copy of the game
- * ("shadow": a solo session or a Visit, docs/adr/0006-server-shadow.md), or
- * the player's page on a server without a shadow (local dev). The deployed
- * server always has one, so its saves are all the shadow's.
+ * ("shadow": a solo session or a Visit, docs/adr/0006-server-shadow.md).
+ * "page" is only in rows stored before every game had one (docs/adr/0007).
  */
 export type SaveSource = "shadow" | "page";
 

@@ -1,25 +1,12 @@
-import { mkdirSync } from "node:fs";
 import { parseServerMessage, type ServerMessage } from "@dqix-mmo/protocol";
-import { afterAll, beforeAll, expect, test } from "vitest";
-import { unstable_startWorker } from "wrangler";
+import { expect, test } from "vitest";
+import { useWorker } from "./test-worker";
 
-// Runs the real Worker and Durable Object locally (no Clerk key: anonymous).
-let worker: Awaited<ReturnType<typeof unstable_startWorker>>;
-let base: string;
-
-beforeAll(async () => {
-  mkdirSync("../web/dist", { recursive: true }); // wrangler.jsonc serves the site from there
-  worker = await unstable_startWorker({
-    config: "wrangler.jsonc",
-    dev: { server: { port: 0 }, inspector: false },
-  });
-  base = (await worker.url).toString().replace(/^http/, "ws");
-}, 60_000);
-afterAll(() => worker?.dispose());
+const w = useWorker();
 
 /** A test client that queues what the room sends it. */
 async function join(map: number) {
-  const ws = new WebSocket(new URL(`api/maps/${map}/ws`, base).href);
+  const ws = new WebSocket(new URL(`api/maps/${map}/ws`, w.ws).href);
   const inbox: ServerMessage[] = [];
   const waiters: Array<() => void> = [];
   ws.onmessage = (e) => {

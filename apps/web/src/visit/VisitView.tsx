@@ -8,25 +8,13 @@ import type { GameBuild } from "../game/build";
 import { heroesIn, heroSpotIn, mapIn } from "../game/hero";
 import { ramOf } from "../game/ram";
 import type { LanguageSetup } from "../language";
-import type { HeroSaver } from "../net/heroes";
 import { SocialClient } from "../net/social";
 import { report } from "../report";
 import { Chat } from "../ui/Chat";
 import { Controls } from "../ui/Controls";
 import { Feedback } from "../ui/Feedback";
 import { HudFrame } from "../ui/hud-frame";
-import {
-  Banner,
-  Command,
-  Cover,
-  GAME,
-  GL_CANVAS,
-  HUD_PART,
-  Menu,
-  NameTab,
-  OVER_CANVAS,
-  PAGE,
-} from "../ui/kit";
+import { Command, Cover, GAME, GL_CANVAS, HUD_PART, Menu, NameTab, OVER_CANVAS, PAGE } from "../ui/kit";
 import { ASKS_AT, Asks, HUD_TR, MINIMAP, PARTY_W, PartyCards, WHO } from "../ui/Social";
 import { Screens } from "../ui/screens";
 import { TouchControls } from "../ui/TouchControls";
@@ -45,10 +33,8 @@ export interface VisitParams {
   fps: number;
   /** The Visit bot starts the Visit behind a loading screen (false: the players do it, dev). */
   bot: boolean;
-  /** Host only: fixed input delay, clock and time zone instead of measured / current ones. */
+  /** Host only: a fixed input delay instead of the measured one. */
   delay?: number;
-  rtc?: number;
-  utcOffset?: number;
   /** Host only: the wide side instead of 16:9's (room.ts; 0: the DS's own view). */
   wideSide?: number;
   /** Host only, after a restart: where the Host stood when the last Visit ended; everyone meets there. */
@@ -90,27 +76,24 @@ const homeOf = (hero: string) => () => location.replace(`/?hero=${hero}`);
  * ("leaving" `next`, runner.ts): every page goes straight on to it.
  *
  * The Hero's save on the server changes only once their game is home and
- * saved: until then the Visit's saves stay here, so a Visit that fails
- * leaves the save from before it. With a shadow on the server
- * (docs/adr/0006-server-shadow.md) this page stores nothing: the server's
- * own copy of the Visit stores what the player keeps, and the page goes home
- * once it has.
+ * saved, so a Visit that fails leaves the save from before it. This page
+ * stores nothing: the server's own copy of the Visit
+ * (docs/adr/0006-server-shadow.md) stores what the player keeps, and the
+ * page goes home once it has.
  */
 export function VisitView(props: {
   params: VisitParams;
   rom: Blob;
   save: Uint8Array;
-  /** Stores the Hero's save on the server (this page opened the Hero). */
-  saver: HeroSaver;
-  /** The server has a shadow: the server's copy of the Visit stores the save, not this page. */
-  shadowed: boolean;
+  /** The Hero this page opened, and its lease: the server's copy of the Visit stores its save. */
+  hero: { id: string; lease: string };
   build: GameBuild;
   /** The player's language as this page started (language.ts): their console's, on every PC. */
   language: LanguageSetup;
   token: () => Promise<string | null>;
 }) {
   const { params } = props;
-  const home = homeOf(props.saver.id);
+  const home = homeOf(props.hero.id);
   const canvas = useRef<HTMLCanvasElement>(null);
   /** This player's console draws here in Enhanced (from its Worker); `canvas` over it in Classic. */
   const glCanvas = useRef<HTMLCanvasElement>(null);
@@ -122,7 +105,7 @@ export function VisitView(props: {
           name: params.name,
           host: params.host,
           save: props.save,
-          hero: { id: props.saver.id, lease: props.saver.lease },
+          hero: props.hero,
           language: props.language.language,
         },
         props.token,
@@ -162,15 +145,6 @@ export function VisitView(props: {
     (fn) => social.subscribe(fn),
     () => social.current,
   );
-  const storing = useSyncExternalStore(
-    (fn) => {
-      props.saver.onChange = fn;
-      return () => {
-        props.saver.onChange = () => {};
-      };
-    },
-    () => props.saver.failing,
-  );
   const game = useSyncExternalStore(
     (fn) => hud.subscribe(fn),
     () => hud.party,
@@ -201,8 +175,6 @@ export function VisitView(props: {
       meet.current = heroSpotIn(ramOf(runner.ram));
       runner.askEnd(letIn);
     };
-    /** The newest save this player's game wrote on the Visit: kept once it is home. */
-    let staged: Uint8Array<ArrayBuffer> | null = null;
     room.onStart = (start) => {
       const names = start.players.map((p) => p.name);
       runner = VisitRunner.start({
@@ -218,9 +190,6 @@ export function VisitView(props: {
         bot: params.bot,
         env: params.env,
         language: props.language,
-        onSave: (save) => {
-          staged = save;
-        },
         onBots: (bots) => {
           if (runner?.stats.endedAt != null) return; // (over here: its own screen)
           const ending = runner?.stats.endingAt != null;
@@ -256,15 +225,14 @@ export function VisitView(props: {
           const alone = runner?.stats.leavingAt != null;
           if (alone) next = null; // (left alone: home, even if a restart came before Leave)
           if (!alone) runner?.stop();
-          if (!runner?.home || (!props.shadowed && !staged)) {
+          if (!runner?.home) {
             runner?.stop();
             room.close();
-            return setLost({ why: "your game didn't get home to save in time", others: props.shadowed });
+            return setLost({ why: "your game didn't get home to save in time", others: true });
           }
           setScreen(next ? "Restarting the Visit to let one more in" : "Visit over");
           try {
-            if (props.shadowed) await room.serverSaved(SERVER_SAVED_LIMIT_MS);
-            else if (staged) await props.saver.flush(staged); // replaces the old save whole, or not at all
+            await room.serverSaved(SERVER_SAVED_LIMIT_MS);
           } catch (e) {
             runner.stop();
             room.close(); // (not bye: the others may still store it)
@@ -278,7 +246,7 @@ export function VisitView(props: {
           // Everyone who was on this one goes on to the next; the Host meets them on its spot.
           const host = start.you === 0;
           location.assign(
-            visitUrl(next, params.name, props.saver.id) +
+            visitUrl(next, params.name, props.hero.id) +
               (host ? `&again=1${meet.current ? meetParam(meet.current) : ""}` : ""),
           );
         },
@@ -330,11 +298,9 @@ export function VisitView(props: {
 
   const host = view.players.find((p) => p.id === view.you)?.host ?? false;
   const start = () => {
-    const { delay, rtc, utcOffset, wideSide, meet } = params;
+    const { delay, wideSide, meet } = params;
     room.start({
       ...(delay !== undefined && { delay }),
-      ...(rtc !== undefined && { rtc }),
-      ...(utcOffset !== undefined && { utcOffset }),
       ...(wideSide !== undefined && { wideSide }),
       ...(meet && { meet }),
     });
@@ -385,7 +351,6 @@ export function VisitView(props: {
     <div className={GAME}>
       <canvas id="dqix-gl" ref={glCanvas} className={GL_CANVAS} />
       <canvas ref={canvas} className={OVER_CANVAS} />
-      {storing && <Banner error>Not saved to the server yet: retrying</Banner>}
       {(view.status !== "playing" || screen) && !error && (
         <Cover>
           {view.status === "lobby" ? (
@@ -507,8 +472,8 @@ export function visitUrl(code: string, name: string, hero: string): string {
  * without `hero` the page asks which Hero first),
  * and for a dev Visit (no accounts) host=1, and optionally players (Host:
  * start when that many are in), fps (0: uncapped), bot=0 (no Visit bot:
- * press through it yourself, or DQIX_INPUT; nothing is saved), delay, rtc,
- * utc (seconds east of UTC), wide (the wide side, 0-128), meet (a restart's
+ * press through it yourself, or DQIX_INPUT; nothing is saved), delay,
+ * wide (the wide side, 0-128), meet (a restart's
  * meeting spot, map,x,y,z: the Host's page), again=1 (the Host's page after a restart: start once all are back), and in dev DQIX_* variables for this player's console.
  */
 export function visitFromUrl(search: string): VisitParams | null {
@@ -521,8 +486,6 @@ export function visitFromUrl(search: string): VisitParams | null {
     return v === null || v === "" || !Number.isFinite(Number(v)) ? undefined : Number(v);
   };
   const delay = num("delay");
-  const rtc = num("rtc");
-  const utcOffset = num("utc");
   const players = num("players");
   const wideSide = num("wide");
   const m = (q.get("meet") ?? "").split(",").map(Number);
@@ -539,8 +502,6 @@ export function visitFromUrl(search: string): VisitParams | null {
     again: q.get("again") === "1",
     ...(players !== undefined && { players }),
     ...(delay !== undefined && { delay }),
-    ...(rtc !== undefined && { rtc }),
-    ...(utcOffset !== undefined && { utcOffset }),
     ...(wideSide !== undefined && { wideSide }),
     ...(meet && { meet }),
     env: import.meta.env.DEV

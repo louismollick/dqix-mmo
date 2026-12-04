@@ -25,8 +25,9 @@ has the words we use; docs/adr has the decisions (docs/spikes is history).
 
 ## Changes players can see
 
-- Run the e2e script that covers it (README "Testing", `apps/web/e2e/`),
-  against `bun run dev`. An engine change needs
+- Run the e2e script that covers it (README "Testing", `apps/web/e2e/`)
+  through `bun e2e/run.ts <script> ...`: a stack of its own, never the
+  owner's `bun run dev`. An engine change needs
   `scripts/build-toolchain-bundle.sh` first (the dev server refuses an older one).
 - Take its screenshots before and after the change, and show the
   `e2e/compare.ts` sheet in your report.
@@ -58,12 +59,15 @@ has the words we use; docs/adr has the decisions (docs/spikes is history).
 A rule an agent keeps breaking belongs in code, not here: an API that makes
 the mistake impossible, a type, or a check whose error says what to do.
 
-| Rule                                                                                          | Enforced by                                                                                                         |
-| --------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------- |
-| e2e scripts and `scripts/` are typed                                                          | `apps/web/tsconfig.e2e.json` in `bun run check`                                                                     |
-| Engine C declares what other files define in their header, not with `extern` where it is used | `externs` in `scripts/check-rules.ts` (upstream's own lines: its baseline)                                          |
-| The page never runs an engine older than `engine/`'s source                                   | `engine-version` files checked by `apps/web/vite.config.ts`, which restarts on engine changes                       |
-| Engine struct offsets are read from the engine, never copied into TypeScript                  | `dqix_structs` (`web_export.c`) read by `apps/web/src/game/structs.ts`; `ghosts.test.ts` builds them from a fixture |
-| A game-memory address several files read is named once                                        | `ramAddresses` in `scripts/check-rules.ts`: `engine/runtime/dqix_ram.h`, `apps/web/src/game/ram.ts`                 |
-| e2e scripts read the dev handles as typed                                                     | `window.__dqix` / `__visit` in `apps/web/src/dev.ts`; `handleCasts` in `scripts/check-rules.ts`                     |
-| A message from the shadow host the page doesn't know stops saving; a new kind must be handled | zod schemas in `packages/protocol/src/shadow.ts`, exhaustive switches, `net/shadow.test.ts`                         |
+| Rule                                                                                          | Enforced by                                                                                                                      |
+| --------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------- |
+| e2e scripts and `scripts/` are typed                                                          | `apps/web/tsconfig.e2e.json` in `bun run check`                                                                                  |
+| Engine C declares what other files define in their header, not with `extern` where it is used | `externs` in `scripts/check-rules.ts` (upstream's own lines: its baseline)                                                       |
+| The page never runs an engine older than `engine/`'s source                                   | `engine-version` files checked by `apps/web/vite.config.ts`, which restarts on engine changes                                    |
+| Engine struct offsets are read from the engine, never copied into TypeScript                  | `dqix_structs` (`web_export.c`) read by `apps/web/src/game/structs.ts`; `ghosts.test.ts` builds them from a fixture              |
+| A game-memory address several files read is named once                                        | `ramAddresses` in `scripts/check-rules.ts`: `engine/runtime/dqix_ram.h`, `apps/web/src/game/ram.ts`                              |
+| e2e scripts read the dev handles as typed                                                     | `window.__dqix` / `__visit` in `apps/web/src/dev.ts`; `handleCasts` in `scripts/check-rules.ts`                                  |
+| A message from the shadow host the page doesn't know stops saving; a new kind must be handled | zod schemas in `packages/protocol/src/shadow.ts`, exhaustive switches, `net/shadow.test.ts`                                      |
+| Every game's saves are its server copy's; pages store none                                    | `Env.SHADOW_URL`/`SHADOW_SECRET` required (`apps/server/src/env.ts`); no page save route (docs/adr/0007)                         |
+| Both copies of a console boot with the same clock, side, week, language and delay             | `consoleEnv` in `packages/protocol/src/boot.ts` (boot settings always win), used by the page and the shadow host; `boot.test.ts` |
+| e2e never touches `bun run dev`                                                               | `APP` has no default (`apps/web/e2e/player.ts`); `e2e/run.ts` starts its own stack                                               |

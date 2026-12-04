@@ -40,7 +40,17 @@ import type { RegistryEntry } from "@dqix-mmo/protocol/registry";
 import { eachSlot, summarize } from "@dqix-mmo/protocol/save";
 import { signTicket } from "@dqix-mmo/protocol/shadow";
 import type { Page } from "playwright-core";
-import { APP, BOOT, DEV_PARAMS, keptSave, prepare, profiles, SHADOW_SECRET, sleep } from "./player";
+import {
+  APP,
+  BOOT,
+  DEV_PARAMS,
+  keptSave,
+  PINNED_RTC,
+  prepare,
+  profiles,
+  SHADOW_SECRET,
+  sleep,
+} from "./player";
 
 const [rom, saveA, saveB] = process.argv.slice(2);
 if (!rom || !saveA || !saveB) throw new Error("usage: bun e2e/registry.ts <rom.nds> <a.sav> <b.sav>");
@@ -145,7 +155,7 @@ try {
     check(put.status === 204, `the shadow stored A's save (${put.status})`);
   }
 
-  await a.goto(`${APP}?${new URLSearchParams({ DQIX_INPUT: BOOT, DQIX_RTC: "1760000000", ...DEV_PARAMS })}`);
+  await a.goto(`${APP}?${new URLSearchParams({ DQIX_INPUT: BOOT, DQIX_RTC: PINNED_RTC, ...DEV_PARAMS })}`);
   await a.locator('input[type="file"]').setInputFiles(rom);
   const row = a.locator(".hero-log"); // the picked Hero's log (the first)
   await row.getByText(/Lv \d+/).waitFor({ timeout: 900_000 });
@@ -224,7 +234,7 @@ try {
   watch.close();
 
   const heroB = await prepare(b, saveB);
-  const q = new URLSearchParams({ hero: heroB, DQIX_INPUT: TALK, DQIX_RTC: "1760000000", ...DEV_PARAMS });
+  const q = new URLSearchParams({ hero: heroB, DQIX_INPUT: TALK, DQIX_RTC: PINNED_RTC, ...DEV_PARAMS });
   await b.goto(`${APP}?${q}`);
   await b.locator('input[type="file"]').setInputFiles(rom);
   const maps = (page: Page) =>
@@ -286,14 +296,15 @@ try {
 
   // 3. M's forged map, in the lobby where A is (B is in the lounge: another Map, another room).
   const anonM = `mallory-${crypto.randomUUID()}`;
-  // M's Hero with B's save, stored by its page as a played game's would be (this server has no shadow).
+  // M's Hero with B's save, stored as the server's copy of a played game stores it.
   const asM = (path: string, init?: RequestInit) => fetch(new URL(`${path}?anon=${anonM}`, API), init);
   const heroM = ((await (await asM("api/heroes", { method: "POST" })).json()) as { id: string }).id;
-  const leaseM = (await asM(`api/heroes/${heroM}/open`, { method: "POST" })).headers.get("X-Lease") ?? "";
-  const storedM = await asM(`api/heroes/${heroM}/save`, {
+  const ticketM =
+    (await asM(`api/heroes/${heroM}/open`, { method: "POST" })).headers.get("X-Shadow-Ticket") ?? "";
+  const storedM = await fetch(new URL(`api/shadow/save?ticket=${encodeURIComponent(ticketM)}`, API), {
     method: "PUT",
     body: readFileSync(saveB),
-    headers: { "X-Lease": leaseM },
+    headers: { "X-Shadow-Secret": SHADOW_SECRET },
   });
   check(storedM.status === 204, `M's save stored (${storedM.status})`);
   const m = new WebSocket(roomSocket(LOBBY, anonM));
