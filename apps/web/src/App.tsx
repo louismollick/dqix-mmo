@@ -1,7 +1,7 @@
 import { SignInButton, useAuth } from "@clerk/react";
 import { hasAdventureLog } from "@dqix-mmo/protocol/save";
 import { type ReactNode, useEffect, useRef, useState } from "react";
-import { type BuildProgress, type GameBuild, loadGame } from "./game/build";
+import { type BuildProgress, type GameBuild, loadGame, storedGame } from "./game/build";
 import { type LanguageSetup, languageSetup } from "./language";
 import { openHero } from "./net/heroes";
 import { type BootClock, bootClock, type ShadowSaver, shadowEnv, soloSaver } from "./net/shadow";
@@ -87,6 +87,21 @@ async function storedRom(): Promise<Blob | null> {
   return rom?.size === SUPPORTED_ROM.size ? rom : null;
 }
 
+/** What startLoading() read for the page's first load(), until it takes it. */
+let early: { rom: Promise<Blob | null>; game: Promise<GameBuild | null> } | null = null;
+
+/**
+ * Reads the stored ROM and the game built from it (OPFS) as soon as the page's
+ * JS runs (main.tsx), not once Clerk has loaded (WithAccount): load() takes
+ * these. Only where the game can run, and never a build (load starts that).
+ */
+export function startLoading() {
+  if (!("Suspending" in WebAssembly)) return;
+  const game = storedGame();
+  game.catch(() => {}); // (load() awaits it, and reports a failure there)
+  early = { rom: storedRom(), game };
+}
+
 /** `signedOut`: the server has accounts and this browser isn't signed in (the sign-in step comes after the build). */
 function Flow({ token, signedOut }: { token: () => Promise<string | null>; signedOut: boolean }) {
   const [step, setStep] = useState<Step>({ s: "loading" });
@@ -102,10 +117,13 @@ function Flow({ token, signedOut }: { token: () => Promise<string | null>; signe
   const load = async (picked?: Blob) => {
     // The engine pauses its wasm for the GPU and files (JSPI, ADR 0002): without it the build would fail after minutes.
     if (!("Suspending" in WebAssembly)) return setStep({ s: "unsupported" });
-    const rom = picked ?? (await storedRom());
+    const rom = picked ?? (await (early?.rom ?? storedRom()));
     if (!rom) return setStep({ s: "need-rom" });
+    // (the first time only: after a failure, "Choose your ROM again" reads it again)
+    const stored = early?.game;
+    early = null;
     try {
-      await enter(rom, await loadGame(rom, (progress) => setStep({ s: "building", progress })));
+      await enter(rom, await loadGame(rom, (progress) => setStep({ s: "building", progress }), stored));
     } catch (e) {
       report("build", e);
       setStep({ s: "failed", reason: e instanceof Error ? e.message : String(e) });
@@ -114,11 +132,19 @@ function Flow({ token, signedOut }: { token: () => Promise<string | null>; signe
 
   /** The game is built: the Hero in the URL (their game, or their Visit), else the title screen (signing in first if need be). */
   const enter = async (rom: Blob, build: GameBuild) => {
-    const bytes = async () => new Uint8Array(await rom.arrayBuffer());
     const hero = signedOut ? null : new URLSearchParams(location.search).get("hero");
-    // the player's language as this game starts with it (the Controls panel's choice: from the next start)
-    const language = await languageSetup();
-    if (!hero) {
+    const visit = hero ? visitFromUrl(location.search) : null;
+    // The player's language as this game starts with it (the Controls panel's choice: from the next start),
+    // the Hero and the ROM's bytes, all at once: awaited in the order they once loaded in, one after another,
+    // so a failure ends as it did then.
+    const languageSetUp = languageSetup();
+    const opening = hero ? openHero(token, hero) : null;
+    opening?.catch(() => {}); // (awaited below, where a failure is reported)
+    let reading: Promise<Uint8Array<ArrayBuffer>> | undefined;
+    const bytes = () => (reading ??= rom.arrayBuffer().then((b) => new Uint8Array(b)));
+    if (!visit) bytes().catch(() => {}); // (a Visit runs from the Blob, the others from these bytes)
+    const language = await languageSetUp;
+    if (!opening) {
       // The Hero isn't known yet, so neither is whether the server's copy will follow: the game boots as if it
       // will (journal, clock, culling, this page's DQVC week), even on a server without one (dev: then the same
       // Hero from ?hero= runs without them, on the server's week).
@@ -127,9 +153,8 @@ function Flow({ token, signedOut }: { token: () => Promise<string | null>; signe
       return setStep({ s: "title", rom: await bytes(), build, clock, env, language, signIn: signedOut });
     }
     try {
-      const opened = await openHero(token, hero);
+      const opened = await opening;
       const { save, dqvcWeek } = opened;
-      const visit = visitFromUrl(location.search);
       if (visit) return setStep({ s: "visit", params: visit, rom, save, hero: opened.hero, build, language });
       const clock = bootClock(language.language, dqvcWeek);
       // The server's copy of the game stores the saves (a Visit's too: VisitView), and the game runs
