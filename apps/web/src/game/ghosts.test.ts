@@ -1,6 +1,14 @@
 import type { GhostState, RoomPlayer } from "@dqix-mmo/protocol";
 import { describe, expect, test } from "vitest";
-import { GHOST_MAX, GHOST_TABLE_SIZE, GhostMotion, Ghosts, pickSlots } from "./ghosts";
+import { GhostMotion, Ghosts, pickSlots } from "./ghosts";
+import { structsOf } from "./structs";
+
+/** The engine's struct offsets as dqix_structs reports them today (engine/runtime/ghost.h). */
+const S = structsOf([
+  4, 8, 40, 68, 12, 80, 84, 0, 4, 8, 12, 16, 20, 24, 28, 80, 0, 4, 36, 40, 44, 48, 52, 8, 28,
+]);
+const GHOST_MAX = S.ghostMax;
+const GHOST_TABLE_SIZE = GHOST_MAX * S.ghost.size;
 
 const at = (x: number, z: number, more: Partial<GhostState> = {}): GhostState => ({
   x,
@@ -85,14 +93,14 @@ describe("Ghosts", () => {
     const table = new DataView(new ArrayBuffer(GHOST_TABLE_SIZE));
     const g = new Ghosts();
     const players = room(player("me", at(0, 0)), player("b", at(4096, 8192, { anim: 1, step: 3180 })));
-    g.tick(table, players, "me", at(0, 0), 0);
+    g.tick(table, S, players, "me", at(0, 0), 0);
     expect(slot(table, 0).slice(0, 9)).toEqual([1, 4096, 0, 8192, 0, 0, 1, 0, 3180]);
     expect(slot(table, 1)[0]).toBe(0);
 
-    g.tick(table, players, "me", at(0, 0), 16);
+    g.tick(table, S, players, "me", at(0, 0), 16);
     expect(slot(table, 0)[7]).toBe(3180); // the animation's time, a step a frame
 
-    g.tick(table, room(player("me", at(0, 0))), "me", at(0, 0), 32);
+    g.tick(table, S, room(player("me", at(0, 0))), "me", at(0, 0), 32);
     expect(slot(table, 0)[0]).toBe(0);
   });
 
@@ -100,10 +108,10 @@ describe("Ghosts", () => {
     const table = new DataView(new ArrayBuffer(GHOST_TABLE_SIZE));
     const g = new Ghosts();
     const look = Array.from({ length: 28 }, (_, i) => i + 1);
-    g.tick(table, room(player("b", at(0, 4096), "b", look)), null, at(0, 0), 0);
+    g.tick(table, S, room(player("b", at(0, 4096), "b", look)), null, at(0, 0), 0);
     expect(lookOf(table, 0)).toEqual(look);
 
-    g.tick(table, room({ id: "b", look: null, state: at(0, 4096), card: null }), null, at(0, 0), 16);
+    g.tick(table, S, room({ id: "b", look: null, state: at(0, 4096), card: null }), null, at(0, 0), 16);
     expect(lookOf(table, 0)).toEqual(new Array(28).fill(0));
   });
 
@@ -111,13 +119,13 @@ describe("Ghosts", () => {
     const table = new DataView(new ArrayBuffer(GHOST_TABLE_SIZE));
     const g = new Ghosts();
     const far = Array.from({ length: GHOST_MAX + 2 }, (_, i) => player(`p${i}`, at(0, (i + 1) * 4096)));
-    g.tick(table, room(...[...far].reverse()), null, at(0, 0), 0);
+    g.tick(table, S, room(...[...far].reverse()), null, at(0, 0), 0);
     const drawn = Array.from({ length: GHOST_MAX }, (_, i) => slot(table, i)[3] ?? 0);
     expect(Math.max(...drawn)).toBe(GHOST_MAX * 4096);
 
     // the engine projected slot 0's nameplate
     for (const [w, v] of [1, 100, 300].entries()) table.setInt32((9 + w) * 4, v, true);
-    const labels = g.tick(table, room(...far), null, at(0, 0), 16);
+    const labels = g.tick(table, S, room(...far), null, at(0, 0), 16);
     expect(labels).toEqual([{ id: "p0", x: 100, y: 300, name: "p0", title: "" }]);
   });
 });

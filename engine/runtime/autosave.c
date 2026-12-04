@@ -39,8 +39,8 @@
 #include "autosave.h"
 #include "journal.h"
 #include "ghost.h"
+#include "dqix_ram.h"
 
-#define GAMESTATE   0x020F33D8u
 #define CARD_STATE  (GAMESTATE + 0x5CC8u) /* the serializer sets it; put back as it was after ours */
 #define SERIALIZE   0x020A9EB8u   /* (task, image, flags, intermission): 0 on failure */
 #define IMAGE       0x0211E33Cu   /* what the menu passes Save_WriteStep */
@@ -57,11 +57,6 @@
 #define LINK_STATE  0x0202AE18u   /* the menu's multiplayer check: func_0202b7d8(func_0202ae18()) */
 #define IN_MULTIPLAYER 0x0202B7D8u
 
-#define FIELD_PTR   0x020F33E0u   /* the field's interface parts: 0 until a save is loaded */
-#define PLACE       0x020FB3F0u   /* the Map (u16) */
-#define WALK_FLAG   0x02109DA4u   /* 1 free to walk, 2 in dialogue and menus */
-#define MSG_WINDOW  0x0210781Cu   /* the message window; its +0x9a0 state, 0 closed */
-#define NOT_BATTLE  0x02116CC5u   /* 1 on the field and in towns, 0 from an encounter to the battle's end */
 #define FREE_FRAMES 30
 #define EVERY_FRAMES (5 * 60 * 60)  /* 5 minutes at 60 fps */
 

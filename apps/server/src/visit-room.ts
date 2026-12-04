@@ -6,7 +6,7 @@ import {
   SHADOW_SECRET_HEADER,
   SHADOW_VISIT_PATH,
   type ShadowVisitIn,
-  type ShadowVisitOut,
+  ShadowVisitOut,
   type ShadowVisitStart,
   signTicket,
   TICKET_MS,
@@ -405,16 +405,26 @@ export class VisitRoom extends DurableObject<Env> {
     ws.send(JSON.stringify(start));
     ws.addEventListener("message", (e) => {
       if (this.shadow !== ws) return;
-      let m: ShadowVisitOut;
+      let parsed: ReturnType<typeof ShadowVisitOut.safeParse>;
       try {
-        m = JSON.parse(String(e.data)) as ShadowVisitOut;
+        parsed = ShadowVisitOut.safeParse(JSON.parse(String(e.data)));
       } catch {
         return;
       }
-      if (m.t === "fp") this.compare(m.f, null, m.h);
-      else if (m.t === "saved") this.saved(m.k, m.error);
-      else if (m.t === "home") this.home(m.k);
-      else if (m.t === "error") this.end(`The server's copy of the Visit stopped: ${m.message}.`);
+      if (!parsed.success) return; // (a newer shadow host's message: this room has nothing to do with it)
+      const m = parsed.data;
+      switch (m.t) {
+        case "fp":
+          return this.compare(m.f, null, m.h);
+        case "saved":
+          return this.saved(m.k, m.error);
+        case "home":
+          return this.home(m.k);
+        case "error":
+          return this.end(`The server's copy of the Visit stopped: ${m.message}.`);
+        default:
+          return m satisfies never;
+      }
     });
     ws.addEventListener("close", () => {
       if (this.shadow === ws) this.end("The server's copy of the Visit stopped.");

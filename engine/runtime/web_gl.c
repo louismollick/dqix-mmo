@@ -26,6 +26,8 @@
 #include "gl_render.h"
 #include "gpu3d.h"
 #include "layout.h"
+#include "hud_map.h"
+#include "upstream_globals.h"
 #include <math.h>
 /* gl_render.c's texture packs and dumps need stb (frontend_sdl.c has them on the desktop) */
 #define STB_IMAGE_IMPLEMENTATION
@@ -34,7 +36,6 @@
 #define STB_IMAGE_WRITE_IMPLEMENTATION
 #include "stb_image_write.h"
 
-extern int g_comp_gl;
 static EMSCRIPTEN_WEBGL_CONTEXT_HANDLE g_ctx;   /* made the first time Enhanced is asked for (Classic makes none) */
 static int g_failed;                             /* no WebGL2 or its extension, the context lost, or no GPU memory: software from now on */
 static int g_enhanced;                           /* the GPU renderer draws the canvas */
@@ -201,10 +202,6 @@ EMSCRIPTEN_KEEPALIVE int dqix_gl_enhanced(void) { return g_enhanced; }
  * the minimap, the party's cards, who's here and the chat; the engine leaves
  * out the small screen (layout.c own_hud) and tells the page what it needs. */
 #ifdef __EMSCRIPTEN__
-extern int g_hud_map;
-extern uint32_t g_hud_map_px[256 * 192];
-extern int g_ui_nwin, g_ui_win[32][4], g_ui_dialogue3d;
-extern uint64_t overlays_loaded_mask(void);
 
 /* On (1) or off: the page's HUD, and the top screen's map for it (dqix_hud_map). */
 EMSCRIPTEN_KEEPALIVE void dqix_set_hud(int on) { g_own_hud = on; g_hud_map = on; }
@@ -302,7 +299,7 @@ EMSCRIPTEN_KEEPALIVE int32_t* dqix_hud(void) {
     if (layout_top_map() && !blank) f |= 1;
     if (blank) f |= 2;
     if (overlays_loaded_mask() & 1) f |= 4;
-    {   extern int g_name_keys; if (g_name_keys) f |= 64; }
+    {   if (g_name_keys) f |= 64; }
     g_hud[3] = -1; g_hud[4] = 0;
     if (g_enhanced) {
         if (g_ui_dialogue3d || gl_ui_dialogue()) f |= 8;

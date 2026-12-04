@@ -1,8 +1,7 @@
 import { DS_BIT } from "./input";
-import type { Ram } from "./ram";
+import { type Ram, WALK_FLAG as WALK } from "./ram";
 
-/** 1 while the title takes presses (its picture and menu; 0 in the logos and the opening movie), later when free to walk. */
-const WALK = 0x02109da4;
+// WALK: 1 while the title takes presses (its picture and menu; 0 in the logos and the opening movie), later when free to walk.
 /** RAM is garbage before the game clears it: nothing to go by in these first frames (engine/runtime/bootskip.c). */
 const CLEARED = 120;
 /** A is held this many frames out of every EVERY (the Visit bot's pace, engine/runtime/visit_bot.c). */

@@ -9,7 +9,7 @@
   "scripts": {
     "setup": "git config core.hooksPath .githooks",
     "dev": "bun run --filter '*' dev",
-    "check": "biome check . && bun run --filter '*' typecheck && bun run --filter '*' test",
+    "check": "biome check . && bun scripts/check-rules.ts && bun run --filter '*' typecheck && bun run --filter '*' test",
     "fix": "biome check --write .",
     "deploy": "scripts/deploy.sh",
     "test": "bun run --filter '*' test"

@@ -1,0 +1,27 @@
+{
+  "externs": {
+    "engine/runtime/cpu_bios.c": 1,
+    "engine/runtime/dispatch.c": 3,
+    "engine/runtime/frontend_none.c": 7,
+    "engine/runtime/frontend_sdl.c": 28,
+    "engine/runtime/gl_render.c": 16,
+    "engine/runtime/gpu2d.c": 6,
+    "engine/runtime/gpu3d.c": 5,
+    "engine/runtime/input.c": 1,
+    "engine/runtime/io.c": 1,
+    "engine/runtime/io7.c": 1,
+    "engine/runtime/ipc.c": 2,
+    "engine/runtime/main.c": 1,
+    "engine/runtime/sampler.c": 1,
+    "engine/runtime/session.c": 2,
+    "engine/runtime/sound.c": 1,
+    "engine/runtime/text_hd.c": 1,
+    "engine/runtime/text_hd_glyphs.c": 1
+  },
+  "ramAddresses": {
+    "engine/runtime/cheats.c": 1,
+    "engine/runtime/input.c": 2,
+    "engine/runtime/transmog.c": 1
+  },
+  "handleCasts": {}
+}

@@ -45,21 +45,20 @@ const DONE_AT = 19000;
 const week = values.week ?? String(dqvcWeek());
 /** The gold on hand, in the game's memory (GameState+0x3970, as e2e/shadow.ts). */
 const GOLD = 0xf6d48;
-type Dqix = {
-  module: { HEAPU8: Uint8Array; HEAPU32: Uint32Array; _dqix_frame(): number; _dqix_ram(): number };
-  saver: { checked?: number; stopped: string | null };
-};
 const game = (page: Page) =>
   page.evaluate((gold) => {
-    const d = (window as unknown as { __dqix?: Dqix }).__dqix;
+    const d = window.__dqix;
     if (!d) return null;
     const m = d.module;
+    const s = d.saver;
+    /** How far the server's copy has checked (a ShadowSaver's `checked`), or undefined without one. */
+    const checked = s && "checked" in s && typeof s.checked === "number" ? s.checked : undefined;
     return {
       frame: m.HEAPU32[m._dqix_frame() / 4] ?? 0,
       gold: new DataView(m.HEAPU8.buffer, m._dqix_ram() + gold, 4).getUint32(0, true),
-      shadowed: d.saver.checked !== undefined,
-      checked: d.saver.checked ?? -1,
-      stopped: d.saver.stopped,
+      shadowed: checked !== undefined,
+      checked: checked ?? -1,
+      stopped: s?.stopped ?? null,
     };
   }, GOLD);
 const until = async (page: Page, frame: number) => {

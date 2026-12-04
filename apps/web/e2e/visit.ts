@@ -178,11 +178,11 @@ const PAD = () => {
 /** The Hero's x, z (fx32) in this page's copy of its console's RAM (engine/runtime/ghost.c's hero_object). */
 const heroAt = (page: Page) =>
   page.evaluate(() => {
-    const ram = (window as unknown as { __visit: { runner: { ram: Uint8Array } } }).__visit.runner.ram;
-    const v = new DataView(ram.buffer);
-    const u32 = (a: number) => v.getUint32(a - 0x02000000, true);
-    const o = u32(0x020f33d8 + 8 + 4 * u32(0x020f33d8 + 0x3ac));
-    return { x: v.getInt32(o + 0x44 - 0x02000000, true), z: v.getInt32(o + 0x4c - 0x02000000, true) };
+    const v = window.__visit;
+    if (!v) throw new Error("no window.__visit");
+    const hero = v.hero();
+    if (!hero) throw new Error("no Hero in this PC's console");
+    return hero;
   });
 
 /**
@@ -230,22 +230,7 @@ type Probe = {
 /** What a page's Visit is doing (window.__visit, set in dev). */
 const probe = (page: Page) =>
   page.evaluate((): Probe | null => {
-    const v = (
-      window as unknown as {
-        __visit?: {
-          runner: {
-            stats: {
-              frame: number;
-              fingerprints: string[];
-              bots: { phase: number }[];
-              readyAt: number | null;
-              enhanced: boolean;
-            };
-          };
-          room: { current: { status: string; reason: string | null } };
-        };
-      }
-    ).__visit;
+    const v = window.__visit;
     if (!v) return null;
     const s = v.runner.stats;
     return {
@@ -301,7 +286,7 @@ function usage() {
  */
 async function hudCheck(page: Page, name: string, want: { name: string; minimap: boolean }, others: number) {
   const got = await page.evaluate(() => {
-    const v = (window as unknown as { __visit?: { runner: { stats: { layout: number[] | null } } } }).__visit;
+    const v = window.__visit;
     const shown = (sel: string) => [...document.querySelectorAll(sel)].some((e) => !e.closest(".off"));
     return {
       layout: v?.runner.stats.layout ?? null,
@@ -552,13 +537,7 @@ async function ending(page: Page) {
     return { frame: 0, ended: true, home: true, phases: "home", screen: null };
   const x = await page
     .evaluate(() => {
-      const v = (
-        window as unknown as {
-          __visit?: {
-            runner: { stats: { frame: number; endedAt: number | null; bots: { phase: number }[] } };
-          };
-        }
-      ).__visit;
+      const v = window.__visit;
       return {
         frame: v?.runner.stats.frame ?? 0,
         lost: !!document.querySelector(".center .error"),

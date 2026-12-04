@@ -193,10 +193,7 @@ try {
   // 2. A plays in the lobby, sharing the map; B comes, takes it from A's guest record, and saves.
   const cardOf = (page: Page, name: string) =>
     page.evaluate((name) => {
-      type Room = {
-        current: { players: Map<string, { look: { name: string } | null; card: string | null }> };
-      };
-      const room = (window as unknown as { __dqix?: { room: Room } }).__dqix?.room;
+      const room = window.__dqix?.room;
       for (const p of room?.current.players.values() ?? []) if (p.look?.name === name) return p.card;
       return null;
     }, name);
@@ -232,9 +229,8 @@ try {
   await b.locator('input[type="file"]').setInputFiles(rom);
   const maps = (page: Page) =>
     page.evaluate(
-      ([count, list]) => {
-        type M = { HEAPU8: Uint8Array; _dqix_ram(): number; _dqix_frame(): number; HEAPU32: Uint32Array };
-        const m = (window as unknown as { __dqix?: { module: M } }).__dqix?.module;
+      ([count, list]: [number, number]) => {
+        const m = window.__dqix?.module;
         if (!m) return null;
         const ram = m._dqix_ram();
         const n = m.HEAPU8[ram + count] ?? 0;
@@ -245,7 +241,7 @@ try {
           last: [...m.HEAPU8.subarray(ram + list + 28 * (n - 1), ram + list + 28 * n)],
         };
       },
-      [MAP_COUNT, MAPS],
+      [MAP_COUNT, MAPS] as [number, number],
     );
   // B's save holds this many maps: one more once A's is handed over.
   const held = mapRecords(new Uint8Array(readFileSync(saveB))).length;
@@ -267,9 +263,9 @@ try {
   // B's game quick-saves (as before a Visit), and its page stores the save.
   await sleep(3000);
   await b.evaluate(() => {
-    (
-      window as unknown as { __dqix: { module: { _dqix_quick_save(): void } } }
-    ).__dqix.module._dqix_quick_save();
+    const m = window.__dqix?.module;
+    if (!m) throw new Error("no window.__dqix");
+    m._dqix_quick_save();
   });
   let kept = null;
   for (let i = 0; i < 60 && !kept; i++) {

@@ -2,6 +2,7 @@ import { heroTitle } from "@dqix-mmo/protocol/collection";
 import { type Spot, summarize } from "@dqix-mmo/protocol/save";
 import type { VisitCode } from "@dqix-mmo/protocol/visit";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { publishVisit } from "../dev";
 import { loadDisplay } from "../display";
 import type { GameBuild } from "../game/build";
 import { heroesIn, heroSpotIn, mapIn } from "../game/hero";
@@ -306,7 +307,7 @@ export function VisitView(props: {
       setRunner(runner);
       if (params.bot) setScreen("Starting Visit");
       restartWhenReady(); // (Allow right after Start: the next Visit came before this one started)
-      if (import.meta.env.DEV) Object.assign(window, { __visit: { runner, room } }); // for e2e scripts
+      if (import.meta.env.DEV) publishVisit(runner, room); // for e2e scripts
     };
     // Another PC closing at the end is the end, once this player is home and saved.
     room.onEnd = (reason) => {

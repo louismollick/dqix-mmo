@@ -6,13 +6,23 @@ import tailwindcss from "@tailwindcss/vite";
 import react from "@vitejs/plugin-react";
 import { zipSync } from "fflate";
 import { type Connect, defineConfig, type Plugin } from "vite";
-import { engineVersion } from "../shadow/src/engine-version";
+import { ENGINE_SOURCES, engineVersion } from "../shadow/src/engine-version";
 
 // The toolchain bundle (scripts/build-toolchain-bundle.sh). The site is built
 // for one version of it; production serves it from R2 (apps/server).
 const TOOLCHAIN = join(import.meta.dirname, "../../build/toolchain");
 const VERSION_FILE = join(TOOLCHAIN, "version");
 const VERSION = existsSync(VERSION_FILE) ? readFileSync(VERSION_FILE, "utf8").trim() : "";
+// The engine source as it is now: what the page tells the shadow it runs, and what a
+// toolchain bundle or prebuilt engine must have been built from (their engine-version).
+const ENGINE = join(import.meta.dirname, "../../engine");
+const ENGINE_VERSION = engineVersion(ENGINE);
+const read = (file: string) => (existsSync(file) ? readFileSync(file, "utf8").trim() : "");
+/** Why `dir`'s engine isn't the source's (its engine-version file), or null. */
+const stale = (dir: string, rebuild: string) =>
+  read(join(dir, "engine-version")) === ENGINE_VERSION
+    ? null
+    : `${dir} is from older engine source than engine/ (or from before engine-version files): run ${rebuild}`;
 const TYPES: Record<string, string> = {
   ".wasm": "application/wasm",
   ".mjs": "text/javascript",
@@ -32,6 +42,12 @@ function localToolchain(): Plugin {
     const br = existsSync(`${file}.br`);
     const path = br ? `${file}.br` : file;
     if (!existsSync(path) || !statSync(path).isFile()) return next();
+    const old =
+      name.startsWith(`${VERSION}/`) && stale(join(TOOLCHAIN, VERSION), "scripts/build-toolchain-bundle.sh");
+    if (old) {
+      res.statusCode = 409;
+      return res.end(old);
+    }
     const sendBr = br && /\bbr\b/.test(String(req.headers["accept-encoding"] ?? ""));
     if (sendBr) res.setHeader("Content-Encoding", "br");
     res.setHeader("Content-Type", TYPES[name.slice(name.lastIndexOf("."))] ?? "application/octet-stream");
@@ -81,10 +97,39 @@ function devEngine(): Plugin {
           res.setHeader("Content-Type", "application/zip");
           res.end(zipSync(Object.fromEntries(files(join(engine, "extract"))), { level: 0 }));
         } else if ((name === "dqix.js" || name === "dqix.wasm") && existsSync(join(engine, "web", name))) {
+          const old = stale(join(engine, "web"), "scripts/build-engine-web.sh rom.nds");
+          if (old) {
+            res.statusCode = 409;
+            return res.end(old);
+          }
           res.setHeader("Content-Type", TYPES[name.slice(name.lastIndexOf("."))] ?? "");
           createReadStream(join(engine, "web", name)).pipe(res);
         } else next();
       }),
+  };
+}
+
+/**
+ * Dev: a new toolchain bundle or a change to the engine's source restarts the
+ * server, so the page gets the bundle's version and the engine's (both read
+ * once, above) as they are now, never a cached older engine.
+ */
+function restartOnEngine(): Plugin {
+  const watched = [VERSION_FILE, ...ENGINE_SOURCES.map((p) => join(ENGINE, p))];
+  return {
+    name: "restart-on-engine",
+    apply: "serve",
+    configureServer(server) {
+      server.watcher.add(watched);
+      let soon: ReturnType<typeof setTimeout> | undefined;
+      const changed = (file: string) => {
+        if (!watched.some((w) => file === w || file.startsWith(`${w}/`))) return;
+        if (/\/(__pycache__|\.[^/]*)\/|\.pyc$/.test(file)) return; // (Python's caches: not source, engine-version.ts)
+        clearTimeout(soon);
+        soon = setTimeout(() => void server.restart(), 500);
+      };
+      for (const e of ["add", "change", "unlink"] as const) server.watcher.on(e, changed);
+    },
   };
 }
 
@@ -102,16 +147,22 @@ const ISOLATION = {
 
 // In dev, /api goes to `wrangler dev` (apps/server), on its default port unless DQIX_API says otherwise.
 const api = { "/api": { target: process.env.DQIX_API ?? "http://localhost:8787", ws: true } };
-export default defineConfig({
-  plugins: [localToolchain(), devEngine(), react(), tailwindcss()],
+export default defineConfig(({ command }) => ({
+  plugins: [localToolchain(), devEngine(), restartOnEngine(), react(), tailwindcss()],
   define: {
     "import.meta.env.VITE_TOOLCHAIN_VERSION": JSON.stringify(VERSION),
     // the engine this build's game runs, for the server's shadow (apps/shadow/src/engine-version.ts)
-    "import.meta.env.VITE_ENGINE_VERSION": JSON.stringify(
-      engineVersion(join(import.meta.dirname, "../../engine")),
+    "import.meta.env.VITE_ENGINE_VERSION": JSON.stringify(ENGINE_VERSION),
+    // dev: why the bundle isn't the engine's source (else ""): the page refuses to load a game the
+    // browser kept from it too (game/build.ts), not only what it asks the server for
+    "import.meta.env.VITE_ENGINE_STALE": JSON.stringify(
+      (command === "serve" &&
+        VERSION &&
+        stale(join(TOOLCHAIN, VERSION), "scripts/build-toolchain-bundle.sh")) ||
+        "",
     ),
   },
   worker: { format: "es" },
   server: { headers: ISOLATION, proxy: api },
   preview: { headers: ISOLATION, proxy: api },
-});
+}));

@@ -135,14 +135,16 @@ export const ShadowStart = z.object({
 });
 export type ShadowStart = z.infer<typeof ShadowStart>;
 
-/** The shadow host's messages to the page. */
-export type ShadowMessage =
+/** The shadow host's messages to the page (net/shadow.ts parses them). */
+export const ShadowMessage = z.discriminatedUnion("t", [
   /** Checked up to this frame (the game's own count), with this many saves not stored yet. */
-  | { t: "progress"; frame: number; pending: number }
+  z.object({ t: z.literal("progress"), frame: z.number(), pending: z.number() }),
   /** The game's memory stopped matching at this frame: nothing after the last stored save counts. */
-  | { t: "caught"; frame: number }
+  z.object({ t: z.literal("caught"), frame: z.number() }),
   /** The session can't be checked (no shadow free, a bad start...): its saves aren't stored. */
-  | { t: "error"; message: string };
+  z.object({ t: z.literal("error"), message: z.string() }),
+]);
+export type ShadowMessage = z.infer<typeof ShadowMessage>;
 
 /** The path of a Visit's WebSocket on the shadow host (the Visit room's, with SHADOW_SECRET_HEADER). */
 export const SHADOW_VISIT_PATH = "/visit";
@@ -201,13 +203,15 @@ export const ShadowVisitIn = z.discriminatedUnion("t", [
 ]);
 export type ShadowVisitIn = z.infer<typeof ShadowVisitIn>;
 
-/** The shadow host to the Visit room. */
-export type ShadowVisitOut =
+/** The shadow host to the Visit room (visit-room.ts parses them). */
+export const ShadowVisitOut = z.discriminatedUnion("t", [
   /** Every console's fingerprint at frame f, in console order, as the server's copy computed them. */
-  | { t: "fp"; f: number; h: string[] }
+  z.object({ t: z.literal("fp"), f: z.number(), h: z.array(z.string()) }),
   /** Console k is home: its save is being stored (its page sends nothing more meanwhile). */
-  | { t: "home"; k: number }
+  z.object({ t: z.literal("home"), k: z.number() }),
   /** Console k's player's save is stored (they are home), or why it couldn't be. */
-  | { t: "saved"; k: number; error?: string }
+  z.object({ t: z.literal("saved"), k: z.number(), error: z.string().optional() }),
   /** The server's copy can't run this Visit (busy, another engine...), or stopped. */
-  | { t: "error"; message: string };
+  z.object({ t: z.literal("error"), message: z.string() }),
+]);
+export type ShadowVisitOut = z.infer<typeof ShadowVisitOut>;

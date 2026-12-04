@@ -22,15 +22,11 @@ const [rom, save] = process.argv.slice(2);
 if (!rom || !save) throw new Error("usage: bun e2e/touch.ts <rom.nds> <save.sav>");
 
 type Hero = { free: number; x: number; z: number };
-/** The Hero from the engine (engine/runtime/ghost.h: free, then x y z), or null before there is one. */
+/** The Hero from the engine (window.__dqix.hero()), or null before there is one. */
 const hero = (page: Page) =>
   page.evaluate((): Hero | null => {
-    type Module = { HEAPU8: Uint8Array; _dqix_hero(): number };
-    const m = (window as unknown as { __dqix?: { module: Module } }).__dqix?.module;
-    const at = m?._dqix_hero();
-    if (!m || !at) return null;
-    const w = new Int32Array(m.HEAPU8.buffer, at, 5);
-    return { free: w[1] ?? 0, x: w[2] ?? 0, z: w[4] ?? 0 };
+    const h = window.__dqix?.hero();
+    return h ? { free: h.free, x: h.pose.x, z: h.pose.z } : null;
   });
 const moved = (a: Hero | null, b: Hero | null) => (a && b ? Math.hypot(a.x - b.x, a.z - b.z) / 4096 : 0);
 

@@ -1,6 +1,7 @@
 import { expect, test } from "vitest";
 import {
   complete,
+  hasAdventureLog,
   hasQuickSave,
   isGrotto,
   meetable,
@@ -97,4 +98,13 @@ test("the story words tell whether a Visit moved the Host's story", () => {
   expect(sameStory(a, b)).toBe(true);
   new DataView(b.buffer).setUint32(11572, 3, true);
   expect(sameStory(a, b)).toBe(false);
+});
+
+test("an adventure log only after a church save: the prologue's quick save alone isn't one (#51)", () => {
+  const prologue = card(true);
+  prologue.fill(0, 0, SLOT); // slot 0 empty; slot 1 the auto-save's quick save (engine/runtime/autosave.c)
+  expect(hasQuickSave(prologue)).toBe(true);
+  expect(hasAdventureLog(prologue)).toBe(false);
+  expect(hasAdventureLog(card(false))).toBe(true);
+  expect(hasAdventureLog(card(true))).toBe(true);
 });

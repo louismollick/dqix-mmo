@@ -1,7 +1,7 @@
 # AGENTS.md
 
 How to check a change here. README "Testing" has every command; CONTEXT.md
-has the words we use.
+has the words we use; docs/adr has the decisions (docs/spikes is history).
 
 ## The ROM and saves
 
@@ -27,7 +27,7 @@ has the words we use.
 
 - Run the e2e script that covers it (README "Testing", `apps/web/e2e/`),
   against `bun run dev`. An engine change needs
-  `scripts/build-toolchain-bundle.sh` and `vite` restarted first.
+  `scripts/build-toolchain-bundle.sh` first (the dev server refuses an older one).
 - Take its screenshots before and after the change, and show the
   `e2e/compare.ts` sheet in your report.
 
@@ -36,3 +36,34 @@ has the words we use.
 - A bug fix comes with a check that would have caught it: a unit test, an
   assertion in the e2e script or native test that covers it. Show that it
   fails without the fix. Prefer that to a comment or a new line here.
+
+## The engine is upstream's
+
+- `engine/` is [dqix-enhanced](https://github.com/sackchief/dqix-enhanced),
+  last pulled at 65fe2b5 (the `git-subtree-split:` line in `git log`). Our
+  files in it:
+  `git fetch https://github.com/sackchief/dqix-enhanced 65fe2b5b2693741044d84fe27a731dcd510936de && git diff --name-only 65fe2b5 HEAD:engine`.
+- Put engine work in files of our own. In upstream's files, add only a
+  one-line call into ours, so pulling upstream conflicts on that line alone.
+  A fix that isn't about the MMO can go upstream too.
+- `engine/README.md`, `ROADMAP.md` and `engine/docs/` describe upstream's
+  desktop app and its releases, not this repo.
+- Pulling upstream (`git subtree pull` picks a wrong base here, since a
+  squash merge rewrote an old one):
+  `git diff --binary <old> <new> | git apply -3 --directory=engine`, from
+  their two commits; then update the commit above.
+
+## Rules and what enforces them
+
+A rule an agent keeps breaking belongs in code, not here: an API that makes
+the mistake impossible, a type, or a check whose error says what to do.
+
+| Rule                                                                                          | Enforced by                                                                                                         |
+| --------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------- |
+| e2e scripts and `scripts/` are typed                                                          | `apps/web/tsconfig.e2e.json` in `bun run check`                                                                     |
+| Engine C declares what other files define in their header, not with `extern` where it is used | `externs` in `scripts/check-rules.ts` (upstream's own lines: its baseline)                                          |
+| The page never runs an engine older than `engine/`'s source                                   | `engine-version` files checked by `apps/web/vite.config.ts`, which restarts on engine changes                       |
+| Engine struct offsets are read from the engine, never copied into TypeScript                  | `dqix_structs` (`web_export.c`) read by `apps/web/src/game/structs.ts`; `ghosts.test.ts` builds them from a fixture |
+| A game-memory address several files read is named once                                        | `ramAddresses` in `scripts/check-rules.ts`: `engine/runtime/dqix_ram.h`, `apps/web/src/game/ram.ts`                 |
+| e2e scripts read the dev handles as typed                                                     | `window.__dqix` / `__visit` in `apps/web/src/dev.ts`; `handleCasts` in `scripts/check-rules.ts`                     |
+| A message from the shadow host the page doesn't know stops saving; a new kind must be handled | zod schemas in `packages/protocol/src/shadow.ts`, exhaustive switches, `net/shadow.test.ts`                         |

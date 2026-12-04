@@ -4,6 +4,7 @@
  * merges. */
 #ifdef __EMSCRIPTEN__
 #include <emscripten.h>
+#include <stddef.h>
 #include <stdint.h>
 #include "nds.h"
 #include "journal.h"
@@ -13,13 +14,13 @@
 #include "visit_bot.h"
 #include "bootskip.h"
 #include "autosave.h"
+#include "upstream_globals.h"
+#include "name_keys.h"
 
 EMSCRIPTEN_KEEPALIVE uint32_t* dqix_screen(void) { return &g_screen[0][0]; }
 EMSCRIPTEN_KEEPALIVE uint64_t* dqix_frame(void) { return &g_frame; }
 EMSCRIPTEN_KEEPALIVE uint16_t* dqix_keys(void) { return &g_fe_keys; }
 /* This frame's sound (frontend_none.c): stereo int16 samples, and how many frames of them. */
-extern int16_t g_web_audio[];
-extern uint32_t g_web_audio_frames;
 EMSCRIPTEN_KEEPALIVE int16_t* dqix_audio(void) { return g_web_audio; }
 EMSCRIPTEN_KEEPALIVE uint32_t dqix_audio_frames(void) { return g_web_audio_frames; }
 /* The DS's 4 MB main RAM (0x02000000-0x023FFFFF): the MMO layer reads the
@@ -35,6 +36,19 @@ EMSCRIPTEN_KEEPALIVE double dqix_player_id(void) { return (double)canvass_player
  * the next call; and the Ghost table the page fills each frame. */
 EMSCRIPTEN_KEEPALIVE GhostHero* dqix_hero(void) { static GhostHero h; return ghost_read_hero(&h) ? &h : 0; }
 EMSCRIPTEN_KEEPALIVE Ghost* dqix_ghosts(void) { return g_ghosts; }
+/* The byte offsets of ghost.h's structs, for the page (apps/web/src/game/structs.ts reads them in this order). */
+EMSCRIPTEN_KEEPALIVE const uint32_t* dqix_structs(void) {
+    static const uint32_t s[] = {
+        offsetof(GhostHero, free), offsetof(GhostHero, pose), offsetof(GhostHero, look), offsetof(GhostHero, name),
+        GHOST_NAME_SIZE, offsetof(GhostHero, vocation), offsetof(GhostHero, level),
+        offsetof(GhostPose, x), offsetof(GhostPose, y), offsetof(GhostPose, z), offsetof(GhostPose, facing),
+        offsetof(GhostPose, pkg), offsetof(GhostPose, anim), offsetof(GhostPose, time), offsetof(GhostPose, step),
+        sizeof(Ghost), offsetof(Ghost, on), offsetof(Ghost, pose), offsetof(Ghost, plate_on), offsetof(Ghost, plate_x),
+        offsetof(Ghost, plate_y), offsetof(Ghost, own), offsetof(Ghost, look),
+        GHOST_MAX, GHOST_LOOK_SIZE,
+    };
+    return s;
+}
 /* Where the Hero is drawn (ghost.h g_hero_box): on, x, head y, feet y. */
 EMSCRIPTEN_KEEPALIVE int32_t* dqix_hero_box(void) { return g_hero_box; }
 /* A Visit: this player ends it, or (alone) leaves it while the others play on
@@ -63,7 +77,7 @@ EMSCRIPTEN_KEEPALIVE const uint8_t* dqix_journal_taken(void) { return journal_ta
 EMSCRIPTEN_KEEPALIVE void dqix_set_touch(int down, int x, int y) { g_fe_touch = down; g_fe_tx = x; g_fe_ty = y; }
 /* A character typed on the PC's keyboard while a new character's name's keyboard shows (dqix_hud
  * flag 64): a Unicode code point, 8 the arrow back, 10 OK (name_keys.c presses the game's keys). */
-EMSCRIPTEN_KEEPALIVE void dqix_type(unsigned c) { extern void name_keys_type(uint32_t); name_keys_type(c); }
+EMSCRIPTEN_KEEPALIVE void dqix_type(unsigned c) { name_keys_type(c); }
 /* A controller's sticks (-32767..32767, y down), like frontend_sdl.c's
  * pad_bits: the left one walks in any direction while the Hero is free to
  * walk and is the D-pad everywhere else (input.c); the right one turns the

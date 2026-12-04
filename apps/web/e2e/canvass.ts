@@ -18,19 +18,12 @@ const GUEST_COUNT = 0xfd764; // offset in main RAM
 type Probe = { map: number | null; others: number; guests: number };
 const probe = (page: Page) =>
   page.evaluate((): Probe | null => {
-    const d = (
-      window as unknown as {
-        __dqix?: {
-          module: { HEAPU8: Uint8Array; _dqix_ram(): number };
-          room: { current: { map: number | null; players: Map<string, unknown> } };
-        };
-      }
-    ).__dqix;
+    const d = window.__dqix;
     if (!d) return null;
     const ram = d.module._dqix_ram();
     return {
-      map: d.room.current.map,
-      others: d.room.current.players.size,
+      map: d.room?.current.map ?? null,
+      others: d.room?.current.players.size ?? 0,
       guests: d.module.HEAPU8[ram + 0xfd764] ?? 0,
     };
   });

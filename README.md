@@ -21,7 +21,7 @@ Licence: GPL-3.0-or-later.
 ## Status
 
 Works end to end in Chrome (tested with two to four browser profiles against
-the local server; never deployed yet):
+the local server, and deployed from main, `.github/workflows/deploy.yml`):
 
 - The first visit's page (apps/web/src/ui/RomPicker.tsx) says what we added,
   with three screenshots, shows who's playing right now (when anyone is),
@@ -270,6 +270,11 @@ bun e2e/visit.ts rom.nds host.sav guest.sav [guest.sav ...] [--end]   # a Visit 
 bun e2e/visit.ts rom.nds host.sav guest.sav --hud   # a Visit's HUD and layout: the field, the X menu, a battle
 bun e2e/visit-shadow.ts rom.nds host.sav guest.sav  # a Visit on the server's copy: the Guest's loot saved by it; a cheat caught
 bun e2e/layout.ts rom.nds qr.sav field.sav pavo.sav [--browser webkit] # every screen in Enhanced, desktop and phone sizes
+bun e2e/controls.ts rom.nds save.sav      # keyboard and controller: walking, menus, the Controls panel
+bun e2e/touch.ts rom.nds save.sav         # a phone's on-screen buttons
+bun e2e/language.ts rom.nds save.sav <language file> <out dir> <input> <frame,...>   # a language file drawn over the game
+bun e2e/registry.ts rom.nds a.sav b.sav   # the treasure-map registry: who found a grotto first
+bun e2e/shadow.ts rom.nds a.sav [b.sav]   # solo games on the server's copy; a cheat caught (needs the shadow host: its header)
 ```
 
 `e2e/layout.ts` saves a screenshot of every kind of screen (field, menus,

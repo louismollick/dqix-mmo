@@ -3,6 +3,22 @@ import type { DqixModule } from "../engine/engine";
 const MAIN_RAM = 0x02000000;
 export const MAIN_RAM_SIZE = 4 << 20;
 
+/*
+ * The game's main-RAM addresses (USA ROM) that more than one file reads, named
+ * once (the engine's: engine/runtime/dqix_ram.h). Writing one of these numbers
+ * anywhere else fails `bun run check` (scripts/check-rules.ts).
+ */
+/** GameState: its objects at +8 (0xE9 of them), the Hero's index at +0x3AC. */
+export const GAMESTATE = 0x020f33d8;
+/** The field's interface parts: 0 until a save is loaded. */
+export const FIELD_PTR = 0x020f33e0;
+/** The Map the Hero is on (u16; 0 before a game is loaded). */
+export const PLACE = 0x020fb3f0;
+/** 1 free to walk (and while the title takes presses), 2 in dialogue and menus. */
+export const WALK_FLAG = 0x02109da4;
+/** The message window; its +0x9a0 state, 0 closed. */
+export const MSG_WINDOW = 0x0210781c;
+
 /** Reads the DS's main RAM by its DS address (0x02000000-0x023FFFFF). */
 export type Ram = ReturnType<typeof ramOf>;
 

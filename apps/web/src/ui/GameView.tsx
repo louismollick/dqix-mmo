@@ -3,6 +3,7 @@ import { PORTRAIT } from "@dqix-mmo/protocol/heroes";
 import { emptyCard, hasAdventureLog } from "@dqix-mmo/protocol/save";
 import { OPENING_SKIP_S, TITLE_WAIT_S } from "@dqix-mmo/protocol/shadow";
 import { type ReactNode, useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { publishDqix } from "../dev";
 import { type DisplayMode, displayEnv, loadDisplay, saveDisplay } from "../display";
 import { GameAudio } from "../engine/audio";
 import { type Engine, type FrameContext, startEngine } from "../engine/engine";
@@ -14,6 +15,7 @@ import { engineHud, readEngineHud } from "../game/hud";
 import { DS_BIT, trackKeys } from "../game/input";
 import { ram } from "../game/ram";
 import { DRAW_EVERY, inScene, OFFER_AFTER, sceneSkip } from "../game/scene";
+import { structs } from "../game/structs";
 import { titleSkip } from "../game/title";
 import type { LanguageChoice, LanguageSetup } from "../language";
 import { openHero, type Saver, type Token, uploadPortrait } from "../net/heroes";
@@ -294,10 +296,7 @@ export function GameView(props: {
         }
         if (sceneNow.current !== "run") audio.push(f.audio); // (a skipped scene is silent)
         const s = live.current;
-        if (import.meta.env.DEV)
-          Object.assign(window, {
-            __dqix: { module: f.module, room: s?.room, social: s?.social, saver: s?.saver }, // for e2e scripts
-          });
+        if (import.meta.env.DEV) publishDqix(f.module, s); // for e2e scripts
         // The title screen: no Hero yet, no input (the journal keeps every frame for the server's copy),
         // and held before its menu reads the card, until one is picked.
         if (!s) {
@@ -349,7 +348,14 @@ export function GameView(props: {
         const { players, you } = room.current;
         screens.draw(
           f.screen,
-          ghosts.tick(ghostTable(f.module), players, you, hero?.state ?? null, performance.now()),
+          ghosts.tick(
+            ghostTable(f.module),
+            structs(f.module),
+            players,
+            you,
+            hero?.state ?? null,
+            performance.now(),
+          ),
           f.layout,
         );
         // A picture of the Hero for the Hero list, when one is due and they have stood free in full view

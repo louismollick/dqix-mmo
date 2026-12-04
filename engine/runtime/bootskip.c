@@ -19,9 +19,8 @@
 #include <string.h>
 #include "nds.h"
 #include "bootskip.h"
+#include "dqix_ram.h"
 
-#define FIELD_PTR 0x0F33E0
-#define WALK_FLAG 0x109DA4
 #define GIVE_UP   4000          /* never longer than this (about a minute of DS time) */
 #define TAP_EVERY 30            /* frames; a tap is held for 4 */
 #define MENU_IN   60            /* frames the title takes touches before its menu has faded in */
@@ -39,8 +38,8 @@ int bootskip_active(void) {
  * garbage in the first frames, before the game clears RAM. */
 void bootskip_input(int* touch, int* x, int* y) {
     if (!bootskip_active()) return;
-    uint32_t field; memcpy(&field, &g_main_ram[FIELD_PTR], 4);
-    g_ready = g_frame > 120 && g_main_ram[WALK_FLAG] == 1 ? g_ready + 1 : 0;
+    uint32_t field; memcpy(&field, &g_main_ram[FIELD_PTR - 0x02000000u], 4);
+    g_ready = g_frame > 120 && g_main_ram[WALK_FLAG - 0x02000000u] == 1 ? g_ready + 1 : 0;
     if (g_frame >= GIVE_UP || (g_frame > 120 && field) || g_ready >= MENU_IN) {
         g_on = 0;
         LOG_INFO("bootskip: the title's menu at frame %llu\n", (unsigned long long)g_frame);

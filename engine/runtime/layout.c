@@ -12,6 +12,8 @@
 #include "gpu3d.h"
 #include "session.h"
 #include "layout.h"
+#include "upstream_globals.h"
+#include "dqix_ram.h"
 
 static int g_scene_stack;                                         /* this frame: show stacked (both screens are one picture) */
 static int g_ui_plain;                                            /* dynamic widescreen: a menu screen of its own: the DS's picture as it is, 4:3 at the right */
@@ -25,8 +27,6 @@ static int g_hud_active = -1;                                     /* ...the one 
 static int g_hud_cmd[4];                                          /* ...its windows (commands, a submenu's): x0, x1, y0, y1 round them (own_hud) */
 static int g_hud_eng;                                             /* ...the engine of the screen they're on */
 #define HUD_WINDOWS (1 << 2)                                      /* the layer the battle's windows are on (BG2; the panels: BG1) */
-extern uint8_t g_comp_layers[2][256 * 192];                       /* each engine's layers with a pixel drawn, per pixel (gpu2d.c) */
-extern uint32_t g_engine_out[2][256 * 192];                       /* each 2D engine's picture (gpu2d.c) */
 static int g_mode = LAYOUT_WORLD, g_mode_screen = 1;              /* the browser's one screen (own_hud): what the window shows (mode_update) */
 static int g_held_which = -1, g_held_side;                        /* ...the world picture kept for LAYOUT_PAGES (gl_hold): its wide screen, its side */
 static float g_pages[4];                                          /* ...LAYOUT_PAGES: its pages on the canvas */
@@ -39,8 +39,6 @@ static float g_pages[4];                                          /* ...LAYOUT_P
  * movie the game is loading (card.c). Built-in list below; players add their
  * own in widescreen.txt next to the game ("bars map NAME", "stacked movie NAME"),
  * or with Modern > "Widescreen: this place with black sides". */
-extern char g_scene_map[32], g_scene_movie[32];
-extern uint64_t g_scene_movie_frame;
 typedef struct { char what, kind; char name[30]; } SceneRule;   /* what: 'b' bars, 's' stacked; kind: 'm' map, 'v' movie */
 static const SceneRule SCENE_RULES[] = {
     { 'b', 'm', "M01M12" },                                       /* the starry sky (a new game's start, the story's turns) */
@@ -103,15 +101,12 @@ static int g_krak_pot;
 static int alchemimicon_open(void) {
     static int off = -1; if (off < 0) off = getenv("DQIX_NO_ALCHEMY_SWAP") != NULL;
     if (off) return 0;
-    extern uint64_t overlays_loaded_mask(void); extern int gpu3d_poly_count(void);
     return ((overlays_loaded_mask() >> 6) & 1) && gpu3d_poly_count() == 0 && !g_krak_pot;   /* (not the Krak Pot, which has it too) */
 }
 /* The Krak Pot loads the Alchemimicon too, but there the description (and the
  * pot) stay big and the list small: it opens straight from the field, Stella's
  * from her own screen. Once a frame (layout_ui). */
 static void alchemy_track(void) {
-    extern uint64_t overlays_loaded_mask(void); extern int gpu3d_poly_count(void);
-    extern int g_ui_scene, g_ui_area3d;
     static uint64_t field_seen, loaded; static int was;
     int six = (overlays_loaded_mask() >> 6) & 1;
     if (!six && g_ui_scene >= 576 && g_ui_area3d < 1000) field_seen = g_frame;   /* the field (not a screen of its own) */
@@ -178,7 +173,6 @@ static int fading(void) {                                         /* either engi
 }
 /* What the game shows now (-1: a fade or black, nothing to go by) */
 static int mode_candidate(int a_on_top, int* scr) {
-    extern uint64_t overlays_loaded_mask(void);
     uint64_t ov = overlays_loaded_mask();
     int side = 0, which = gl_wide_shown(&side);
     if (fading()) return -1;
@@ -224,15 +218,13 @@ static void mode_update(const LayoutOpts* o, int a_on_top) {
     }
     {   static int lg = -1; if (lg < 0) lg = getenv("DQIX_MODELOG") != NULL;   /* tests: what it sees */
         int side = 0, which = gl_wide_shown(&side);
-        extern uint64_t overlays_loaded_mask(void);
         if (lg) fprintf(stderr, "mode f%llu: %d (cand %d scr %d) which %d plain %d lit %d/%d fade %d map %d ov %llx movie %d\n", (unsigned long long)g_frame, g_mode, c, scr, which,
                         g_ui_plain, screen_lit(0, a_on_top), screen_lit(1, a_on_top), fading(), layout_top_map(), (unsigned long long)overlays_loaded_mask(), scene_movie_playing()); }
     /* the world as it is now, for behind the pages later (a few times a second is enough):
      * without the game's windows if it can (the field before its menu opened) */
     int side = 0, which = gl_wide_shown(&side);
     static unsigned n; static int bare;                           /* (held without windows since the last pages) */
-    extern int g_ui_windows3d, g_ui_scene;
-    {   uint16_t place; memcpy(&place, &g_main_ram[0x020FB3F0u - 0x02000000u], 2);   /* the Map the Hero is on (ghost.c PLACE) */
+    {   uint16_t place; memcpy(&place, &g_main_ram[PLACE - 0x02000000u], 2);   /* the Map the Hero is on */
         if (!place) g_held_which = -1;                            /* no game loaded (the title, a new game): no world behind the pages */
     }
     if (g_mode != LAYOUT_WORLD) bare = 0;
@@ -606,7 +598,6 @@ void layout_state(const LayoutOpts* o) {
          * a side fixed for all of them, DQIX_WIDE_CULL, or none) */
         static int off = -1; if (off < 0) off = getenv("DQIX_NO_WIDE_CULL") != NULL;
         g_wide_cull = gpu3d_wide_cull_fixed() >= 0 ? gpu3d_wide_cull_fixed() : off || session_requested() ? 0 : g_wide_side;
-        extern unsigned g_box_tests, g_box_in, g_box_widened;
         static int lg = -1; if (lg < 0) lg = getenv("DQIX_BOXLOG") != NULL;
         if (lg && g_frame % 60 == 0) fprintf(stderr, "box: frame %llu tests %u in %u widened %u\n", (unsigned long long)g_frame, g_box_tests, g_box_in, g_box_widened);
         if (lg && g_frame % 60 == 0) g_box_tests = g_box_in = g_box_widened = 0;
@@ -619,7 +610,6 @@ void layout_ui(const LayoutOpts* o) {
     int side = 0; gl_wide_shown(&side);
     int on = o->gl && o->wide && o->wide_dyn && !o->wide_pop && !o->side_by_side && !(o->two && !o->single);
     int still = on && o->own_hud && g_gl_bars;                    /* own_hud, a scene with black sides: its windows stay over it (not moved into the black) */
-    extern int g_ui_shift3d, g_ui_battle3d, g_ui_hold, g_ui_area3d, g_ui_battle_left, g_ui_battle_top;
     g_ui_shift3d = on && !still ? side : 0; g_ui_battle3d = g_hud_n > 0;                                  /* (gpu3d.c) */
     g_ui_battle_left = g_hud_right > 0 ? g_hud_right - side + 4 : 0;   /* the battle messages start right of the panels */
     g_ui_battle_top = g_hud_n > 0 ? g_hud_top : 0;
@@ -628,8 +618,6 @@ void layout_ui(const LayoutOpts* o) {
      * the DS's picture as it is, 4:3 at the right, nothing moved; back once it's the field again.
      * Windows over the field (the menu, its lists) keep moving right instead. */
     static int over, under;
-    extern int g_ui_scene, g_ui_windows3d;
-    extern int g_ui_bg2d;
     int menu_screen = on && !g_ui_battle3d && (g_ui_area3d >= 1000 ||                     /* a 3D picture over the whole screen (Stella's) */
                       (g_ui_scene < 24 * 32 * 4 / 10 && g_ui_bg2d >= 160));             /* hardly any scene, and a 2D picture of its own
                                                                                            * around it (the quest list), not black */
@@ -641,7 +629,6 @@ void layout_ui(const LayoutOpts* o) {
                                                                                           * has them; the pages as the game draws them) */
     g_ui_hold = hold; gl_set_ui_hold(hold);
     {   static int lg = -1; if (lg < 0) lg = getenv("DQIX_UILOG") != NULL;     /* tests: what the menu-screen test sees */
-        extern int g_ui_npoly;
         if (lg && on) fprintf(stderr, "ui f%llu scene %d win3d %d area3d %d area2d %d battle %d plain %d n %d bg2d %d\n", (unsigned long long)g_frame,
                               g_ui_scene, g_ui_windows3d, g_ui_area3d, gl_ui_area(), g_ui_battle3d, g_ui_plain, g_ui_npoly, g_ui_bg2d); }
     alchemy_track();
@@ -681,7 +668,6 @@ int layout_touch(const LayoutOpts* o, const GlPresent* v, float lx, float ly, in
     float bw = v->bot[2] > 0 ? v->bot[2] : 256, bh = v->bot[3] > 0 ? v->bot[3] : 192, bx = v->botx[1] > 0 ? v->botx[1] : 256;
     int x = (int)floorf((lx - v->bot[0]) * bx / bw + (o->gl ? v->botx[0] - (float)side : 0)), y = (int)floorf((ly - v->bot[1]) * 192.0f / bh);
     if (o->gl && gl_wide_shown(&side) == 1 && y >= 0 && y < 192) {   /* dynamic widescreen: a window moved right is touched where it really is */
-        extern int gpu3d_ui_unshift(int*, int);
         if (!gpu3d_ui_unshift(&x, y)) gl_ui_unshift(&x, y);
     }
     if (clamp) { x = x < 0 ? 0 : x > 255 ? 255 : x; y = y < 0 ? 0 : y > 191 ? 191 : y; }

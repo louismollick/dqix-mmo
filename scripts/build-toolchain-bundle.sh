@@ -150,6 +150,8 @@ for f in clang.wasm lld.wasm pyodide/pyodide.asm.wasm pyodide/pyodide.asm.mjs dq
       [z.constants.BROTLI_PARAM_QUALITY]: 11, [z.constants.BROTLI_PARAM_LGWIN]: 24 } }));
     fs.rmSync(f);' "$f"
 done
+# the engine source it was built from: the dev server refuses a bundle older than the source (apps/web/vite.config.ts)
+(cd "$ROOT" && bun -e 'import { engineVersion } from "./apps/shadow/src/engine-version"; console.log(engineVersion("engine"))') > engine-version
 VERSION=$(find . -type f | LC_ALL=C sort | xargs shasum -a 256 | shasum -a 256 | cut -c1-16)
 (cd sdk && rm -f ../sdk.zip && zip -qrX9 ../sdk.zip .) && rm -rf sdk
 mkdir -p "$OUT_ROOT"

@@ -41,9 +41,11 @@
  *
  * Screenshots: e2e/layout-<browser>-<size>-<state>.png. APP= for another site.
  */
+import { spawnSync } from "node:child_process";
 import { writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 import { type BrowserContext, chromium, type Page, webkit } from "playwright-core";
 import { APP, DEV_PARAMS, prepare } from "./player";
@@ -298,12 +300,7 @@ const RUNS: Run[] = [
     after: async (page) => {
       // the Hero's name as the engine reads it for Ghosts (engine/runtime/ghost.h GhostHero, src/game/hero.ts): what was typed
       const name = await page.evaluate(() => {
-        const m = (window as unknown as { __dqix: { module: { HEAPU8: Uint8Array; _dqix_hero(): number } } })
-          .__dqix.module;
-        const at = m._dqix_hero();
-        if (!at) return "(no Hero)";
-        const bytes = m.HEAPU8.subarray(at + 68, at + 80);
-        return String.fromCharCode(...bytes.subarray(0, bytes.indexOf(0) < 0 ? 12 : bytes.indexOf(0))).trim();
+        return window.__dqix?.hero()?.name ?? "(no Hero)";
       });
       if (name !== NEW_NAME) throw new Error(`the typed name: "${name}", not ${NEW_NAME}`);
       console.log(`  the Hero's name, typed on the keyboard: ${name}`);
@@ -331,8 +328,7 @@ async function open(size: Size): Promise<BrowserContext> {
 
 const frameOf = (page: Page) =>
   page.evaluate(() => {
-    const m = (window as unknown as { __dqix?: { module: { HEAPU32: Uint32Array; _dqix_frame(): number } } })
-      .__dqix?.module;
+    const m = window.__dqix?.module;
     return m ? (m.HEAPU32[m._dqix_frame() >> 2] ?? 0) : -1;
   });
 /** Lets the game run to frame f and holds it there (engine.ts devFast). */
@@ -345,11 +341,7 @@ async function untilFrame(page: Page, f: number) {
 /** The engine's layout this frame (web_gl.c dqix_gl_layout, 20 floats), or null in Classic. */
 const layout = (page: Page) =>
   page.evaluate(() => {
-    const m = (
-      window as unknown as {
-        __dqix?: { module: { HEAPU8: Uint8Array; _dqix_gl_layout(): number } };
-      }
-    ).__dqix?.module;
+    const m = window.__dqix?.module;
     const at = m?._dqix_gl_layout();
     return m && at ? [...new Float32Array(m.HEAPU8.buffer, at, 20)] : null;
   });
@@ -396,8 +388,8 @@ async function tap(page: Page, f: number, t: Tap) {
   if ("command" in t) {
     // the first of the engine's keep-clear rects in a battle is the command window (web_gl.c dqix_hud)
     const r = await page.evaluate(() => {
-      const m = (window as unknown as { __dqix: { module: { HEAPU8: Uint8Array; _dqix_hud(): number } } })
-        .__dqix.module;
+      const m = window.__dqix?.module;
+      if (!m) throw new Error("no window.__dqix");
       const v = new Int32Array(m.HEAPU8.buffer, m._dqix_hud(), 9);
       return v[4] ? [v[5] ?? 0, v[6] ?? 0, v[7] ?? 0, v[8] ?? 0] : null;
     });
@@ -456,8 +448,8 @@ async function start(ctx: BrowserContext, run: Run, first: number): Promise<Page
 /** Both DS screens as the game drew them this frame (dqix_screen, 256x384), to a PNG. */
 async function dsScreens(page: Page, path: string) {
   const url = await page.evaluate(() => {
-    const m = (window as unknown as { __dqix: { module: { HEAPU32: Uint32Array; _dqix_screen(): number } } })
-      .__dqix.module;
+    const m = window.__dqix?.module;
+    if (!m) throw new Error("no window.__dqix");
     const px = m.HEAPU32.subarray(m._dqix_screen() >> 2, (m._dqix_screen() >> 2) + 256 * 384);
     const img = new ImageData(256, 384);
     const out = new Uint32Array(img.data.buffer);
@@ -549,8 +541,8 @@ async function play(ctx: BrowserContext, size: Size, run: Run) {
  */
 async function commandsDrawn(page: Page, what: string): Promise<boolean> {
   const rect = await page.evaluate(() => {
-    const m = (window as unknown as { __dqix: { module: { HEAPU8: Uint8Array; _dqix_hud(): number } } })
-      .__dqix.module;
+    const m = window.__dqix?.module;
+    if (!m) throw new Error("no window.__dqix");
     const hud = new Int32Array(m.HEAPU8.buffer, m._dqix_hud(), 9);
     return (hud[3] ?? -1) >= 0 && hud[4] ? [hud[5] ?? 0, hud[6] ?? 0, hud[7] ?? 0, hud[8] ?? 0] : null;
   });
@@ -581,8 +573,9 @@ async function commandsDrawn(page: Page, what: string): Promise<boolean> {
 /** The game's wasm memory, and (Chrome) the whole page's JS and wasm memory. */
 async function memory(page: Page) {
   return page.evaluate(async () => {
-    const heap = (window as unknown as { __dqix: { module: { HEAPU8: Uint8Array } } }).__dqix.module.HEAPU8
-      .length;
+    const m = window.__dqix?.module;
+    if (!m) throw new Error("no window.__dqix");
+    const heap = m.HEAPU8.length;
     const p = performance as Performance & {
       measureUserAgentSpecificMemory?: () => Promise<{ bytes: number }>;
     };
@@ -615,8 +608,8 @@ async function setDisplay(page: Page, mode: "Classic" | "Enhanced", open: "butto
  */
 async function clearOfWindows(page: Page, what: string) {
   const over = await page.evaluate(() => {
-    const m = (window as unknown as { __dqix: { module: { HEAPU8: Uint8Array; _dqix_hud(): number } } })
-      .__dqix.module;
+    const m = window.__dqix?.module;
+    if (!m) throw new Error("no window.__dqix");
     const v = new Int32Array(m.HEAPU8.buffer, m._dqix_hud(), 5 + 4 * 64);
     const rects = Array.from({ length: v[4] ?? 0 }, (_, i) => v.slice(5 + 4 * i, 9 + 4 * i));
     const dpr = devicePixelRatio;
@@ -671,8 +664,8 @@ async function classicCrc(out: string) {
   const page = await start(ctx, { ...run, env: { DQIX_GL: "0", DQIX_CRC: "/crc.txt" } }, 3300);
   await untilFrame(page, 3300);
   const text = await page.evaluate(() => {
-    const m = (window as unknown as { __dqix: { module: { FS: { readFile(p: string): Uint8Array } } } })
-      .__dqix.module;
+    const m = window.__dqix?.module;
+    if (!m) throw new Error("no window.__dqix");
     return new TextDecoder().decode(m.FS.readFile("/crc.txt"));
   });
   writeFileSync(out, text);
@@ -694,10 +687,10 @@ if (opt["classic-crc"]) {
   // session has twice never come up (Bun + Playwright), and this sidesteps it.
   const rest = process.argv.slice(2).filter((a, i, all) => a !== "--only" && all[i - 1] !== "--only");
   for (const size of opt.only.split(",")) {
-    const run = Bun.spawnSync(["bun", import.meta.path, ...rest, "--only", size], {
-      stdio: ["inherit", "inherit", "inherit"],
+    const run = spawnSync("bun", [fileURLToPath(import.meta.url), ...rest, "--only", size], {
+      stdio: "inherit",
     });
-    if (run.exitCode) process.exit(run.exitCode);
+    if (run.status) process.exit(run.status);
   }
 } else {
   const size = opt.only as Size;

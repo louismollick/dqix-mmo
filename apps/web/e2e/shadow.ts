@@ -40,22 +40,21 @@ if (!rom || !saveA) throw new Error("usage: bun e2e/shadow.ts <rom.nds> <a.sav> 
 
 /** The gold on hand, in the game's memory (GameState+0x3970). */
 const GOLD = 0xf6d48;
-type Dqix = {
-  module: { HEAPU8: Uint8Array; HEAPU32: Uint32Array; _dqix_frame(): number; _dqix_ram(): number };
-  saver: { checked?: number; stopped: string | null };
-  room: { current: { players: Map<string, unknown>; you: string | null } };
-};
 const game = (page: Page) =>
   page.evaluate((gold) => {
-    const d = (window as unknown as { __dqix?: Dqix }).__dqix;
+    const d = window.__dqix;
     if (!d) return null;
     const m = d.module;
+    const s = d.saver;
+    /** How far the server's copy has checked (a ShadowSaver's `checked`), or undefined without one. */
+    const checked = s && "checked" in s && typeof s.checked === "number" ? s.checked : undefined;
+    const room = d.room?.current;
     return {
       frame: m.HEAPU32[m._dqix_frame() / 4] ?? 0,
-      checked: d.saver.checked ?? -1,
-      stopped: d.saver.stopped,
+      checked: checked ?? -1,
+      stopped: s?.stopped ?? null,
       gold: new DataView(m.HEAPU8.buffer, m._dqix_ram() + gold, 4).getUint32(0, true),
-      others: [...d.room.current.players.keys()].filter((id) => id !== d.room.current.you).length,
+      others: room ? [...room.players.keys()].filter((id) => id !== room.you).length : 0,
     };
   }, GOLD);
 const goldOf = (s: Uint8Array) => new DataView(s.buffer, s.byteOffset).getUint32(0x8000 + 11448, true);
@@ -134,7 +133,8 @@ try {
   // 2. The cheat, by A: the gold, written straight into the game's memory.
   const before = (await game(a))?.gold;
   await a.evaluate((gold) => {
-    const m = (window as unknown as { __dqix: Dqix }).__dqix.module;
+    const m = window.__dqix?.module;
+    if (!m) throw new Error("no window.__dqix");
     new DataView(m.HEAPU8.buffer, m._dqix_ram() + gold, 4).setUint32(0, 99_999, true);
   }, GOLD);
   const t1 = Date.now();

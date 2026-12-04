@@ -68,22 +68,7 @@ const rowOf = (page: Page, hero: string) =>
 const probe = (page: Page) =>
   page
     .evaluate((gold) => {
-      const v = (
-        window as unknown as {
-          __visit?: {
-            runner: {
-              ram: Uint8Array;
-              stats: {
-                frame: number;
-                readyAt: number | null;
-                fingerprints: string[];
-                bots: { phase: number }[];
-              };
-            };
-            room: { current: { status: string; reason: string | null; saved: true | string | null } };
-          };
-        }
-      ).__visit;
+      const v = window.__visit;
       if (!v) return null;
       return {
         status: v.room.current.status,
@@ -96,13 +81,7 @@ const probe = (page: Page) =>
         loading: document.querySelector(".loading")?.textContent ?? null,
         gold: new DataView(v.runner.ram.buffer).getUint32(gold, true),
         // free to walk (game/hero.ts heroSpotIn): the walk flag, and no message window
-        free: (() => {
-          const d = new DataView(v.runner.ram.buffer);
-          const win = d.getUint32(0x10781c, true);
-          const talking =
-            win >= 0x02000000 && win < 0x023ff000 && d.getUint32(win - 0x02000000 + 0x9a0, true) !== 0;
-          return d.getUint8(0x109da4) === 1 && !talking;
-        })(),
+        free: v.spot() !== null,
         lost: document.querySelector(".center .error")?.textContent ?? null,
       };
     }, GOLD_RAM)
