@@ -498,7 +498,7 @@ def _units(s):
     """the text between layout tags (<N=2>Stornway</N>, <XY=10,4>MP Required:), as the overlay cuts a menu string
     (tags with a value inside, <PLTT=<val_3>>, are layout: left out)"""
     nested = r'<[^<>]*<[^<>]*>[^<>]*>'
-    s = re.sub(nested, lambda m: '' if inline_tag(m.group()[1:].split('<')[0]) else '<XY=0>', s)   # (<XY=<val_1>,4>: a break)
+    s = re.sub(nested, lambda m: '' if inline_tag(m.group()[1:-1]) else '<XY=0>', s)   # (<XY=<val_1>,4>: a break)
     out, cur = [], ''
     for part in re.split(r'(<[^<>]*>)', s):
         if part.startswith('<') and part.endswith('>') and not inline_tag(part[1:-1]): out.append(cur); cur = ''
