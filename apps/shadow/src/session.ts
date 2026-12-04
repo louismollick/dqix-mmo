@@ -9,7 +9,8 @@
  */
 import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { dqvcEnv, dqvcWeek } from "@dqix-mmo/protocol/dqvc";
+import { bootEnv } from "@dqix-mmo/protocol/boot";
+import { dqvcWeek } from "@dqix-mmo/protocol/dqvc";
 import { emptyCard, storable } from "@dqix-mmo/protocol/save";
 import {
   OPENING_SKIP_S,
@@ -53,6 +54,8 @@ export interface SessionConfig {
   work: string;
   /** The engine's version (engine-version.ts): a page running another isn't checked. */
   version: string;
+  /** Tests only (SHADOW_ANY_CLOCK=1, apps/web/e2e/run.ts): a game may boot at any time, so a pinned clock replays alike. */
+  anyClock?: boolean;
   /** Where a session's one line about how it ended goes (default: the host's log). */
   log?: (line: string) => void;
 }
@@ -104,10 +107,10 @@ export class Session {
       if (s.engine !== this.cfg.version)
         return this.fail("the server's copy runs another version of the game");
       // booted on the title screen, up to TITLE_WAIT_S before its Hero was picked
-      if (!clockOk(s.rtc, s.utcOffset, now, TITLE_WAIT_S))
+      if (!this.cfg.anyClock && !clockOk(s.rtc, s.utcOffset, now, TITLE_WAIT_S))
         return this.fail("the game's clock isn't the time now");
       // the week when it booted: that one, or the last one for a page that booted just before the restock
-      if (!weekOk(s.dqvcWeek, (s.rtc - s.utcOffset) * 1000))
+      if (!this.cfg.anyClock && !weekOk(s.dqvcWeek, (s.rtc - s.utcOffset) * 1000))
         return this.fail("the game's DQVC week isn't the week it started in");
       const r = await this.call("/save", { signal: AbortSignal.timeout(START_MS) });
       if (this.closed) return;
@@ -139,11 +142,15 @@ export class Session {
               (stored ? 0 : OPENING_SKIP_S),
           ),
           DQIX_NO_SETTINGS: "1",
-          DQIX_RTC: String(s.rtc),
-          DQIX_UTC_OFFSET: String(s.utcOffset),
-          DQIX_WIDE_CULL: String(SHADOW_WIDE_CULL),
-          DQIX_LANGUAGE: String(s.language), // (the game's memory differs by language)
-          ...dqvcEnv(s.dqvcWeek),
+          DQIX_ONLINE: "builtin", // (DQVC: protocol dqvc.ts)
+          // what the page's game booted with (protocol boot.ts: as the page's net/shadow.ts soloBoot)
+          ...bootEnv({
+            rtc: s.rtc,
+            utcOffset: s.utcOffset,
+            wideCull: SHADOW_WIDE_CULL,
+            dqvcWeek: s.dqvcWeek,
+            language: s.language,
+          }),
         },
       });
       for (const b of this.early.splice(0)) this.proc.stdin.write(b);

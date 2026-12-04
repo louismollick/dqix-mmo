@@ -21,19 +21,13 @@
  *      one from the first Visit: the cheat isn't saved.
  * Screenshots: e2e/visit-shadow-*.png (gitignored).
  *
- * Needs the server with a shadow, the shadow host and `vite` (apps/web), e.g.
- *   (apps/server) bunx wrangler dev --port 8887 --var SHADOW_URL:ws://localhost:8890 --var SHADOW_SECRET:e2e
- *   (apps/shadow) PORT=8890 SHADOW_API=http://localhost:8887 SHADOW_SECRET=e2e DQIX_ROM=rom.nds \
- *                 DQIX_SHADOW_BIN=../../engine/build/native/dqix DQIX_SHADOW_EXTRACT=../../engine/build/extract bun src/main.ts
- *   (apps/web)    DQIX_API=http://localhost:8887 bunx vite --port 5273
- * (engine/build/native: engine/tests/visit/run.sh builds it, with the game as a
- * library next to it, which a Visit's shadow needs), then
- *   APP=http://localhost:5273/ PREBUILT=1 bun e2e/visit-shadow.ts <rom.nds> <host.sav> <guest.sav> [--leave]
+ * Through e2e/run.ts (a stack of its own: the server, its shadow host and `vite`):
+ *   PREBUILT=1 bun e2e/run.ts visit-shadow <rom.nds> <host.sav> <guest.sav> [--leave]
  * --leave: in 2., the Guest leaves the Visit alone instead (its save stored
  * by the server's copy while the Host plays on), then the Host ends it.
  * The saves: any past the point where Pavo opens the Rapportal, on the
  * Western Stornway field for the Host (scripts/make-test-save.ts --place
- * stornway-field --party 1). SHADOW_SECRET (default e2e) lets this script
+ * stornway-field --party 1). SHADOW_SECRET (default dev) lets this script
  * give each player a Hero with that save, as if the shadow wrote it.
  */
 import { parseArgs } from "node:util";
@@ -49,7 +43,7 @@ const { positionals, values } = parseArgs({
 });
 const [rom, hostSave, guestSave] = positionals;
 if (!rom || !hostSave || !guestSave)
-  throw new Error("usage: bun e2e/visit-shadow.ts <rom.nds> <host.sav> <guest.sav> [--minutes N]");
+  throw new Error("usage: bun e2e/run.ts visit-shadow <rom.nds> <host.sav> <guest.sav> [--minutes N]");
 const SHOTS = "e2e/visit-shadow";
 
 /** The gold on hand: in a console's memory (GameState+0x3970), and in a save's slot. */

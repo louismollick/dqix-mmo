@@ -24,7 +24,7 @@ export interface VisitRoomView {
   lines: readonly ChatLine[];
   /** Why the Visit ended (or couldn't start). */
   reason: string | null;
-  /** With a shadow: the server's copy stored this player's save (true), or couldn't (why); null until then. */
+  /** The server's copy stored this player's save (true), or couldn't (why); null until then. */
   saved: true | string | null;
 }
 
@@ -67,7 +67,6 @@ export class VisitRoomClient {
     private readonly me: {
       name: string;
       host: boolean;
-      save: Uint8Array;
       /** The Hero and the lease this page opened it with: where its save goes if this PC is gone. */
       hero?: { id: string; lease: string };
       /** The game's language (language.ts): this player's console runs in it on every PC. */
@@ -90,9 +89,9 @@ export class VisitRoomClient {
     const ws = new WebSocket(roomUrl(visitRoomPath(this.code), await this.token()));
     this.ws = ws;
     ws.onopen = () => {
-      const { name, host, save, hero, language } = this.me;
+      const { name, host, hero, language } = this.me;
       const engine = import.meta.env.VITE_ENGINE_VERSION;
-      this.send({ t: "join", name, host, save: base64(save), engine, language, ...(hero && { hero }) });
+      this.send({ t: "join", name, host, engine, language, ...(hero && { hero }) });
       this.ping();
     };
     ws.onmessage = (e) => this.receive(e.data);
@@ -149,13 +148,8 @@ export class VisitRoomClient {
     this.send({ t: "ready" });
   }
 
-  /** The save console k made at home, for its gone player (every PC still here sends it). */
-  sendSave(k: number, save: Uint8Array) {
-    this.send({ t: "save", k, save: base64(save) });
-  }
-
   /**
-   * With a shadow: resolves once the server's copy stored this player's save
+   * Resolves once the server's copy stored this player's save
    * (their game is home), rejects if it couldn't, the Visit ended first, or
    * it takes longer than `ms`.
    */
@@ -252,12 +246,6 @@ export class VisitRoomClient {
  */
 export function inputDelay(worstRttMs: number): number {
   return Math.min(20, Math.max(3, Math.floor((worstRttMs + 25) / 16.7) + 2));
-}
-
-function base64(bytes: Uint8Array): string {
-  let s = "";
-  for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
-  return btoa(s);
 }
 
 /** Decodes a save from the room. */

@@ -5,9 +5,9 @@
  * Also opens the Controls panel (?).
  *
  * Needs your ROM and a save standing in the field (e.g. the canvass test's
- * qr-adenine.sav). With `bun run dev`:
+ * qr-adenine.sav). Through e2e/run.ts (a stack of its own):
  *
- *   bun e2e/controls.ts <rom.nds> <save.sav>
+ *   bun e2e/run.ts controls <rom.nds> <save.sav>
  *
  * Screenshots: e2e/controls-menu.png, e2e/controls-panel.png and e2e/controls-panel-phone.png
  * (and e2e/controls-fail-N.png for each failed check).
@@ -16,7 +16,7 @@ import type { Page } from "playwright-core";
 import { openPlayer, profiles, sleep } from "./player";
 
 const [rom, save] = process.argv.slice(2);
-if (!rom || !save) throw new Error("usage: bun e2e/controls.ts <rom.nds> <save.sav>");
+if (!rom || !save) throw new Error("usage: bun e2e/run.ts controls <rom.nds> <save.sav>");
 
 type Hero = { free: number; x: number; z: number };
 /** The Hero from the engine (window.__dqix.hero()), or null before there is one. */

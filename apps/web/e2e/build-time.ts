@@ -3,12 +3,12 @@
  * a fresh browser profile: ROM picked -> each build phase -> the Hero list,
  * with the browser's peak memory (all its processes, sampled).
  *
- *   bun e2e/build-time.ts rom.nds [--phone] [--cores n] [--mbps n] [--params a=1&b=2]
+ *   bun e2e/run.ts build-time rom.nds [--phone] [--cores n] [--mbps n] [--params a=1&b=2]
  *
  * --phone: an iPhone's user agent and size (the app's SMALL_DEVICE path).
  * --cores n: the tab sees n cores. --mbps n: the network at n Mbit/s down.
  * --params: more URL params for the app. docs/spikes/first-build-time.md has numbers.
- * Needs `bun run dev` (APP=...).
+ * Through e2e/run.ts (a stack of its own):
  */
 import { execSync } from "node:child_process";
 import { mkdtempSync, rmSync } from "node:fs";
@@ -29,7 +29,7 @@ const { values: opt, positionals } = parseArgs({
 });
 const rom = positionals[0];
 if (!rom)
-  throw new Error("usage: bun e2e/build-time.ts rom.nds [--phone] [--cores n] [--mbps n] [--params a=1]");
+  throw new Error("usage: bun e2e/run.ts build-time rom.nds [--phone] [--cores n] [--mbps n] [--params a=1]");
 
 const dir = mkdtempSync(join(tmpdir(), "dqix-build-time-"));
 const context = await chromium.launchPersistentContext(dir, {

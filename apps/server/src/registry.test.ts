@@ -1,35 +1,17 @@
-import { mkdirSync } from "node:fs";
 import { parseServerMessage, type ServerMessage } from "@dqix-mmo/protocol";
-import type { HeroRow } from "@dqix-mmo/protocol/heroes";
 import type { RegistryEntry } from "@dqix-mmo/protocol/registry";
 import { SAVE_SIZE, SLOT, seal } from "@dqix-mmo/protocol/save";
-import { signTicket } from "@dqix-mmo/protocol/shadow";
 import { parseSocialServerMessage } from "@dqix-mmo/protocol/social";
-import { afterAll, beforeAll, expect, test } from "vitest";
-import { unstable_startWorker } from "wrangler";
-import { heroWithSave } from "./test-heroes";
+import { expect, test } from "vitest";
+import { useWorker } from "./test-worker";
 
-// The real Worker and Durable Objects locally, with nothing kept from earlier runs (the registry
-// is one for everyone). No Clerk key: anonymous accounts. Only the shadow's secret: the test
-// stands in for the shadow host to store the saves.
-const SECRET = "test-secret";
-let worker: Awaited<ReturnType<typeof unstable_startWorker>>;
-let base: string;
-beforeAll(async () => {
-  mkdirSync("../web/dist", { recursive: true });
-  worker = await unstable_startWorker({
-    config: "wrangler.jsonc",
-    bindings: { SHADOW_SECRET: { type: "plain_text", value: SECRET } },
-    dev: { server: { port: 0 }, inspector: false, persist: false },
-  });
-  base = (await worker.url).toString();
-}, 60_000);
-afterAll(() => worker?.dispose());
+// Nothing is kept from earlier runs (the registry is one for everyone).
+const w = useWorker();
+const { heroWithSave } = w;
 
 const run = crypto.randomUUID();
 const anon = (name: string) => `${name}-${run}`;
-const as = (name: string) => (path: string, init?: RequestInit) =>
-  fetch(new URL(`${path}${path.includes("?") ? "&" : "?"}anon=${anon(name)}`, base), init);
+const as = (name: string) => w.api(anon(name));
 async function playerId(name: string): Promise<string> {
   const hash = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(`anon-${anon(name)}`));
   return [...new Uint8Array(hash, 0, 8)].map((b) => b.toString(16).padStart(2, "0")).join("");
@@ -71,28 +53,6 @@ function save(hero: string, maps: Map[]): Uint8Array<ArrayBuffer> {
   return s;
 }
 
-/** A new Hero whose saves the shadow then stores, in order: the test plays the shadow host. */
-async function shadowed(player: string, ...saves: Uint8Array<ArrayBuffer>[]): Promise<HeroRow> {
-  const api = as(player);
-  const hero = (await (await api("api/heroes", { method: "POST" })).json()) as HeroRow;
-  const lease = (await api(`api/heroes/${hero.id}/open`, { method: "POST" })).headers.get("X-Lease") ?? "";
-  const ticket = await signTicket(SECRET, {
-    player: await playerId(player),
-    hero: hero.id,
-    lease,
-    exp: Date.now() + 60_000,
-  });
-  for (const body of saves) {
-    const r = await fetch(new URL(`api/shadow/save?ticket=${encodeURIComponent(ticket)}`, base), {
-      method: "PUT",
-      body,
-      headers: { "X-Shadow-Secret": SECRET },
-    });
-    expect(r.status).toBe(204);
-  }
-  return hero;
-}
-
 /** The registry's entries as a player sees them (the Account reports after the save is stored: wait for it). */
 async function registry(query = "", until: (e: RegistryEntry[]) => boolean = () => true) {
   for (let i = 0; ; i++) {
@@ -105,7 +65,7 @@ const find = (entries: RegistryEntry[], key: string) => entries.find((e) => e.ke
 
 /** Someone online, collecting the Social room's notices. */
 async function online(name: string) {
-  const ws = new WebSocket(new URL(`api/social/ws?anon=${anon(name)}`, base.replace(/^http/, "ws")).href);
+  const ws = new WebSocket(new URL(`api/social/ws?anon=${anon(name)}`, w.ws).href);
   const notices: string[] = [];
   ws.onmessage = (e) => {
     const m = parseSocialServerMessage(e.data);
@@ -120,8 +80,8 @@ test("the first Hero to discover a map is credited; canvassed copies and namesak
 
   // Ann got the Lv 99 and Lv 93 from grotto bosses (nameless), then found and cleared
   // the Lv 99, found the Lv 93, and holds a map Zed found.
-  const ann = await shadowed(
-    "ann",
+  const ann = await heroWithSave(
+    as("ann"),
     save("Ann", [
       { ...LV99, state: 1, by: "" },
       { ...LV93, state: 1, by: "" },
@@ -152,8 +112,8 @@ test("the first Hero to discover a map is credited; canvassed copies and namesak
 
   // Bob got Ann's Lv 99 by Canvassing and cleared it: a clear, not a discovery.
   // Another "Ann" dug up the Lv 93: Ann was first.
-  const bob = await shadowed("bob", save("Bob", [{ ...LV99, state: 4, by: "Ann" }]));
-  await shadowed("ann2", save("Ann", [{ ...LV93, state: 4, by: "Ann" }]));
+  const bob = await heroWithSave(as("bob"), save("Bob", [{ ...LV99, state: 4, by: "Ann" }]));
+  await heroWithSave(as("ann2"), save("Ann", [{ ...LV93, state: 4, by: "Ann" }]));
   all = await registry("", (e) => find(e, "g248-165")?.clears === 2 && find(e, "g248-133")?.clears === 1);
   expect(find(all, "g248-165")?.discoverer?.hero).toBe(ann.id);
   expect(find(all, "g248-165")?.clearers.map((c) => c.hero)).toEqual([ann.id, bob.id]);
@@ -165,8 +125,8 @@ test("the first Hero to discover a map is credited; canvassed copies and namesak
   // Cat holds a map found by "Cat" that she never held nameless: one canvassed to her
   // from a namesake (her own imported save, say). Listed, not credited, even beside a nameless
   // copy in the same save (only an earlier save's nameless copy counts).
-  await shadowed(
-    "cat",
+  await heroWithSave(
+    as("cat"),
     save("Cat", [
       { ...LV78, state: 1, by: "" },
       { ...LV78, state: 2, by: "Cat" },
@@ -181,7 +141,10 @@ test("the first Hero to discover a map is credited; canvassed copies and namesak
 
   // Dan brought Rhapthorne to Lv 99 and beat him: the first clear, announced.
   // A legacy map is never a discovery (its level rises on a copy that already has a name).
-  const dan = await shadowed("dan", save("Dan", [{ kind: 2, q: 13, level: 99, state: 4, by: "Dan" }]));
+  const dan = await heroWithSave(
+    as("dan"),
+    save("Dan", [{ kind: 2, q: 13, level: 99, state: 4, by: "Dan" }]),
+  );
   all = await registry("", (e) => find(e, "l13-99")?.clears === 1);
   expect(find(all, "l13-99")).toMatchObject({
     name: "Rhapthorne's Map",
@@ -208,9 +171,7 @@ test("the first Hero to discover a map is credited; canvassed copies and namesak
 
 /** A Map room client that queues what the room sends it. */
 async function join(player: string, map: number) {
-  const ws = new WebSocket(
-    new URL(`api/maps/${map}/ws?anon=${anon(player)}`, base.replace(/^http/, "ws")).href,
-  );
+  const ws = new WebSocket(new URL(`api/maps/${map}/ws?anon=${anon(player)}`, w.ws).href);
   const inbox: ServerMessage[] = [];
   const waiters: Array<() => void> = [];
   ws.onmessage = (e) => {

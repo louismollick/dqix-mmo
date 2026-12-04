@@ -18,9 +18,9 @@ import { DRAW_EVERY, inScene, OFFER_AFTER, sceneSkip } from "../game/scene";
 import { structs } from "../game/structs";
 import { titleSkip } from "../game/title";
 import type { LanguageChoice, LanguageSetup } from "../language";
-import { openHero, type Saver, type Token, uploadPortrait } from "../net/heroes";
+import { openHero, type Token, uploadPortrait } from "../net/heroes";
 import { MapRoomClient } from "../net/map-room";
-import { type BootClock, ShadowSaver, soloSaver } from "../net/shadow";
+import { type BootClock, type ShadowSaver, soloSaver } from "../net/shadow";
 import { SocialClient } from "../net/social";
 import { report } from "../report";
 import { visitUrl } from "../visit/VisitView";
@@ -69,7 +69,7 @@ type Scene = "none" | "can" | "ask" | "run";
 interface Session {
   /** The save it began from: null for a new Hero (the empty card), whose opening can be skipped. */
   save: Uint8Array | null;
-  saver: Saver;
+  saver: ShadowSaver;
   room: MapRoomClient;
   social: SocialClient;
   /** The title its save earned (collection.ts), for its Hero card: again on every save. */
@@ -80,7 +80,7 @@ interface Session {
   portraitLast: number;
 }
 
-const startSession = (hero: { save: Uint8Array | null; saver: Saver }, token: Token): Session => ({
+const startSession = (hero: { save: Uint8Array | null; saver: ShadowSaver }, token: Token): Session => ({
   ...hero,
   room: new MapRoomClient(token),
   social: new SocialClient(token),
@@ -123,7 +123,7 @@ export function GameView(props: {
   /** The language the game boots with (language.ts): its environment and files are this page's engine's. */
   language: LanguageSetup;
   /** The Hero to play from the start: their save, and where their saves go. Null: the title screen first. */
-  hero: { save: Uint8Array | null; saver: Saver } | null;
+  hero: { save: Uint8Array | null; saver: ShadowSaver } | null;
   /** Over the title screen while no Hero plays; `play` starts one (rejects with why it couldn't). */
   title?: (play: (id: string) => Promise<void>) => ReactNode;
 }) {
@@ -305,8 +305,7 @@ export function GameView(props: {
           return;
         }
         const { saver, room, social } = s;
-        if (saver instanceof ShadowSaver) saver.frame(f.module, f.frame);
-        else f.module._dqix_journal_take(); // no server's copy to send it to: not piling up in the engine
+        saver.frame(f.module, f.frame);
         keys ??= trackKeys();
         const map = readMap(f.module);
         room.setMap(map);

@@ -12,6 +12,7 @@
  */
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { bootEnv, visitConsoleBoot } from "@dqix-mmo/protocol/boot";
 import { storable } from "@dqix-mmo/protocol/save";
 import {
   SHADOW_PATH,
@@ -60,28 +61,27 @@ export class VisitShadow {
     const other = this.s.players.findIndex((p) => p.engine !== this.cfg.version);
     if (other >= 0)
       return this.fail(`player ${other + 1}'s game runs another version than the server's copy`);
-    if (!clockOk(this.s.rtc, this.s.utcOffset, now)) return this.fail("the Visit's clock isn't the time now");
-    if (!weekOk(this.s.dqvcWeek, now)) return this.fail("the Visit's DQVC week isn't this week");
+    if (!this.cfg.anyClock && !clockOk(this.s.rtc, this.s.utcOffset, now))
+      return this.fail("the Visit's clock isn't the time now");
+    if (!this.cfg.anyClock && !weekOk(this.s.dqvcWeek, now))
+      return this.fail("the Visit's DQVC week isn't this week");
     try {
       mkdirSync(join(this.dir, "session"), { recursive: true });
       const env: Record<string, string> = {
         PATH: process.env.PATH ?? "",
         DQIX_SHADOW: "1",
         DQIX_SESSION: `shadow:${this.n}`,
-        DQIX_DELAY: String(this.s.delay),
         DQIX_NO_SETTINGS: "1",
-        DQIX_RTC: String(this.s.rtc),
-        DQIX_UTC_OFFSET: String(this.s.utcOffset),
-        DQIX_WIDE_CULL: String(this.s.wideSide),
-        DQIX_DQVC_WEEK: String(this.s.dqvcWeek), // (as every PC's consoles: runner.ts)
+        // console 0's boot settings, as every PC's (protocol boot.ts; runner.ts); the others' languages below
+        ...bootEnv(visitConsoleBoot(this.s, 0)),
         DQIX_VISIT_BOT: "1",
         ...visitHostEnv(this.starts[0] ?? new Uint8Array(), this.n, this.s.meet),
         DQIX_HASHLOG: "1", // "hash k F H" lines: every console's fingerprints
         DQIX_BOTLOG: "1", // "bot cK fF: home and saved": its save is written
-        // each console in its player's language, as on every PC: console 0 is the process's own, the others session.c's
-        DQIX_LANGUAGE: String(this.s.players[0]?.language ?? 1),
       };
-      for (const [k, p] of this.s.players.entries()) if (k) env[`DQIX_LANGUAGE_${k}`] = String(p.language);
+      // each other console in its player's language, as on every PC (session.c reads them)
+      for (const k of this.s.players.keys())
+        if (k) env[`DQIX_LANGUAGE_${k}`] = String(visitConsoleBoot(this.s, k).language);
       for (const [k, start] of this.starts.entries()) {
         const card = k ? `start${k}.sav` : "game.sav";
         writeFileSync(join(this.dir, card), visitBoot(start, k, this.n));

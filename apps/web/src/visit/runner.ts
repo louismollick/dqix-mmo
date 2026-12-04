@@ -13,8 +13,8 @@
  *   - Every console counts the same wide view as in view (the start's
  *     wideSide, DQIX_WIDE_CULL), drawn or not: what the game counts as in
  *     view is game state. This player's picture is never wider than that.
- *   - Only this player's own save is kept (onSave); the others' saves only
- *     ever live inside their hidden consoles.
+ *   - No save leaves a console: the server's copy of the Visit runs every
+ *     console too and stores each player's save (docs/adr/0006-server-shadow.md).
  *   - Unless the player plays it themselves (dev: `bot: false`), the Visit
  *     bot (engine/runtime/visit_bot.c) starts the Visit in every console,
  *     from saves moved to the Quester's Rest, the Hero alone (protocol visit-save.ts). It needs no network,
@@ -45,7 +45,8 @@
  *     page then tells a player who isn't home that their Visit wasn't saved).
  */
 
-import { visitBoot, visitHostEnv, visitKept } from "@dqix-mmo/protocol/visit-save";
+import { consoleEnv, visitConsoleBoot } from "@dqix-mmo/protocol/boot";
+import { visitBoot, visitHostEnv } from "@dqix-mmo/protocol/visit-save";
 import { type DisplayMode, displayEnv } from "../display";
 import type { GameBuild } from "../game/build";
 import type { HudSource } from "../game/hud";
@@ -108,7 +109,6 @@ export interface VisitOptions {
   env: Record<string, string>;
   /** This player's language (language.ts): a language file's environment and files go to their console only. */
   language: LanguageSetup;
-  onSave: (save: Uint8Array<ArrayBuffer>) => void;
   /** Every console's bot, whenever one changes. */
   onBots: (bots: readonly BotStatus[]) => void;
   /** Asked to end, while players come back to the Quester's Rest 1F: the consoles not there yet. */
@@ -191,9 +191,6 @@ export class VisitRunner {
   private readonly alone = new Set<number>();
   /** Each Guest's first frame back in the Quester's Rest, going home or home (hostBackAt). */
   private readonly backAt = new Map<number, number>();
-  /** The latest save of each other console here (kept()): a gone player's is sent once its console is home. */
-  private readonly homeSaves = new Map<number, Uint8Array<ArrayBuffer>>();
-  private readonly sentSaves = new Set<number>();
   /** Gone consoles' words filled here, not sent to the room yet (sendFills). */
   private readonly fills = new Map<number, { first: number; v: number[] }>();
   private fillTimer: ReturnType<typeof setTimeout> | null = null;
@@ -281,11 +278,9 @@ export class VisitRunner {
           fonts: own ? build.fonts : new Map(), // (hidden consoles draw no text)
           files: own ? this.o.language.files : new Map(),
           save,
-          env: {
+          // what every copy of console k shares (protocol boot.ts) over what only this PC sets
+          env: consoleEnv(visitConsoleBoot(start, k), {
             DQIX_SESSION: `web:${k}:${n}:${start.you}`,
-            DQIX_RTC: String(start.rtc),
-            DQIX_UTC_OFFSET: String(start.utcOffset),
-            DQIX_DELAY: String(start.delay),
             ...(this.o.bot && {
               DQIX_VISIT_BOT: "1",
               ...visitHostEnv(fromBase64(start.players[0]?.save ?? ""), n, start.meet),
@@ -293,12 +288,7 @@ export class VisitRunner {
             ...(own
               ? { ...displayEnv(canvas ? this.o.display : "classic"), ...this.o.language.env, ...this.o.env }
               : { DQIX_GL: "0", DQIX_NO3D: "1", ...test }),
-            // last, so nothing above can change them: the room's side and DQVC week, the same on every PC,
-            // and this console's language as its player's page joined with it (the game's memory differs by language)
-            DQIX_WIDE_CULL: String(start.wideSide),
-            DQIX_DQVC_WEEK: String(start.dqvcWeek),
-            DQIX_LANGUAGE: String(start.players[k]?.language ?? 1),
-          },
+          }),
           screen: own ? this.screenBuffer : null,
           control: own ? this.control.buffer : null,
           ram: own ? this.ram.buffer : null,
@@ -337,11 +327,6 @@ export class VisitRunner {
       case "frame":
         this.stats.frame = m.frame;
         return this.pump(m.frame);
-      case "save":
-        if (k === this.o.start.you) return this.o.onSave(this.o.bot ? this.kept(m.save) : m.save);
-        // another console: kept in case its player's PC is gone (sendGoneSaves, once it's home)
-        if (this.o.bot) this.homeSaves.set(k, this.kept(m.save, k));
-        return;
       case "log":
         return this.o.onLog(k, m.line);
       case "bot": {
@@ -349,7 +334,6 @@ export class VisitRunner {
         this.stats.bots = this.stats.bots.map((b, i) => (i === k ? { phase, party, tries, frame } : b));
         if (k > 0 && BACK.includes(phase) && !this.backAt.has(k)) this.backAt.set(k, frame);
         this.o.onBots(this.stats.bots);
-        if (phase === BotPhase.home) this.sendGoneSaves(); // (its home save came just before, console-worker.ts)
         if (allDone(this.stats.bots)) this.ready();
         this.checkLeaving();
         this.checkAlone();
@@ -362,11 +346,6 @@ export class VisitRunner {
       case "exit":
         return this.o.onLog(k, `stopped at frame ${m.frame}`);
     }
-  }
-
-  /** The save console k's player keeps after the Visit (protocol visit-save.ts visitKept). */
-  private kept(save: Uint8Array, k = this.o.start.you): Uint8Array<ArrayBuffer> {
-    return visitKept(save, fromBase64(this.o.start.players[k]?.save ?? ""), k);
   }
 
   /**
@@ -435,28 +414,10 @@ export class VisitRunner {
     this.fillGone();
     this.checkLeaving(); // (an end waiting for everyone: this one may have been the last one away)
     if (left) return;
-    this.sendGoneSaves();
     // A player leaving alone, gone before they were saved: their bot takes them home, and the others play on.
     if (this.alone.has(k)) return;
     // Its save is made at home: the Visit ends now, as any ending (its player can reload once it's stored).
     this.askEnd();
-  }
-
-  /**
-   * Gone players' saves made at home on this PC (once each). Every PC still
-   * here sends the same bytes; the room stores the first.
-   */
-  private sendGoneSaves() {
-    for (const [k, save] of this.homeSaves)
-      if (
-        this.gone.has(k) &&
-        !this.left.has(k) &&
-        this.stats.bots[k]?.phase === BotPhase.home &&
-        !this.sentSaves.has(k)
-      ) {
-        this.sentSaves.add(k);
-        this.o.room.sendSave(k, save);
-      }
   }
 
   /**

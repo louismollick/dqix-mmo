@@ -16,13 +16,9 @@
  *      opening the Hero again starts from that last checked save. B plays on.
  * Screenshots: e2e/shadow-playing.png, e2e/shadow-caught.png (gitignored).
  *
- * Needs, besides `vite` (apps/web): the server with a shadow, and the shadow host:
- *   (apps/server) bunx wrangler dev --var SHADOW_URL:ws://localhost:8790 --var SHADOW_SECRET:e2e
- *   (apps/shadow) SHADOW_API=http://localhost:8787 SHADOW_SECRET=e2e DQIX_ROM=rom.nds \
- *                 DQIX_SHADOW_BIN=../../engine/build/shadow/dqix DQIX_SHADOW_EXTRACT=../../engine/build/extract bun src/main.ts
- * (engine/build/shadow: make -f build.mk CFLAGS="-O1 -g -w -DRECOMP_FAST_MEM" OBJ=build/obj-shadow OUT=build/shadow/dqix ...)
+ * Through e2e/run.ts (a stack of its own: the server, its shadow host and `vite`).
  *
- *   bun e2e/shadow.ts <rom.nds> <a.sav> [b.sav] [--minutes N]
+ *   bun e2e/run.ts shadow <rom.nds> <a.sav> [b.sav] [--minutes N]
  * The saves: the Western Stornway field, e.g.
  *   bun scripts/make-test-save.ts base.sav a.sav --place stornway-field --party 1 --player 1   (b: --player 2)
  */
@@ -36,7 +32,7 @@ const { positionals, values } = parseArgs({
   options: { minutes: { type: "string", default: "3" } },
 });
 const [rom, saveA, saveB] = positionals;
-if (!rom || !saveA) throw new Error("usage: bun e2e/shadow.ts <rom.nds> <a.sav> [b.sav] [--minutes N]");
+if (!rom || !saveA) throw new Error("usage: bun e2e/run.ts shadow <rom.nds> <a.sav> [b.sav] [--minutes N]");
 
 /** The gold on hand, in the game's memory (GameState+0x3970). */
 const GOLD = 0xf6d48;
@@ -47,7 +43,7 @@ const game = (page: Page) =>
     const m = d.module;
     const s = d.saver;
     /** How far the server's copy has checked (a ShadowSaver's `checked`), or undefined without one. */
-    const checked = s && "checked" in s && typeof s.checked === "number" ? s.checked : undefined;
+    const checked = s?.checked;
     const room = d.room?.current;
     return {
       frame: m.HEAPU32[m._dqix_frame() / 4] ?? 0,

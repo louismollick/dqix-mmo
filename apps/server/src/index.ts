@@ -16,7 +16,7 @@ import {
 import { ONLINE_PATH, type OnlineNow, SOCIAL_PATH } from "@dqix-mmo/protocol/social";
 import { VisitCode } from "@dqix-mmo/protocol/visit";
 import { COLLECTION_ROUTE, serveCollection } from "./collection";
-import { type Env, shadowOn } from "./env";
+import type { Env } from "./env";
 import { serveRegistry } from "./registry";
 import { serveToolchain, TOOLCHAIN_ROUTE } from "./toolchain";
 
@@ -210,16 +210,13 @@ async function heroes(req: Request, url: URL, env: Env): Promise<Response> {
       [LEASE_HEADER]: open.lease,
       [DQVC_WEEK_HEADER]: String(dqvcWeek()),
     };
-    if (shadowOn(env)) {
-      headers[SHADOW_URL_HEADER] = env.SHADOW_URL;
-      const exp = Date.now() + TICKET_MS;
-      headers[SHADOW_TICKET_HEADER] = await signTicket(env.SHADOW_SECRET, {
-        player,
-        hero: id,
-        lease: open.lease,
-        exp,
-      });
-    }
+    headers[SHADOW_URL_HEADER] = env.SHADOW_URL;
+    headers[SHADOW_TICKET_HEADER] = await signTicket(env.SHADOW_SECRET, {
+      player,
+      hero: id,
+      lease: open.lease,
+      exp: Date.now() + TICKET_MS,
+    });
     return open.save ? new Response(open.save, { headers }) : new Response(null, { status: 204, headers });
   }
   if (req.method === "GET" && what === "/save") {
@@ -243,15 +240,6 @@ async function heroes(req: Request, url: URL, env: Env): Promise<Response> {
       return new Response("not a portrait", { status: 400 });
     const r = await account.setPortrait(id, req.headers.get(LEASE_HEADER) ?? "", jpeg);
     return new Response(null, { status: r === "ok" ? 204 : 409 });
-  }
-  if (req.method === "PUT" && what === "/save") {
-    if (tooBig(req)) return new Response("not a DQIX save", { status: 400 });
-    const lease = req.headers.get(LEASE_HEADER) ?? "";
-    const r = await account.write(id, lease, new Uint8Array(await req.arrayBuffer()));
-    if (r === "shadowed")
-      return new Response("this Hero's saves come from the server's copy of the game", { status: 403 });
-    const status = { ok: 204, taken: 409, missing: 404, "bad save": 400 }[r];
-    return new Response(r === "ok" ? null : r, { status });
   }
   return new Response("not found", { status: 404 });
 }

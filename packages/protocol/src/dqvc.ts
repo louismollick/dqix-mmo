@@ -21,6 +21,3 @@ export const dqvcWeek = (now = Date.now()) => Math.floor((now - DQVC_EPOCH_MS) /
 
 /** When week `week` ends and the next stock comes in (Unix ms). */
 export const dqvcRestock = (week: number) => DQVC_EPOCH_MS + (week + 1) * WEEK_MS;
-
-/** The engine's environment for a game on the site: the built-in Wi-Fi on, serving this week's DQVC. */
-export const dqvcEnv = (week: number) => ({ DQIX_ONLINE: "builtin", DQIX_DQVC_WEEK: String(week) });

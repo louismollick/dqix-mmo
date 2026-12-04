@@ -17,15 +17,11 @@ export interface Env {
   CLERK_SECRET_KEY?: string;
   /**
    * The shadow host's address for pages (wss://..., apps/shadow), and the
-   * secret it and the server share (docs/adr/0006-server-shadow.md). Both
-   * unset = no shadow: pages store their own saves, as before.
+   * secret it and the server share (docs/adr/0006-server-shadow.md). Every
+   * game has its copy there, which stores its saves (docs/adr/0007).
    */
-  SHADOW_URL?: string;
-  SHADOW_SECRET?: string;
+  SHADOW_URL: string;
+  SHADOW_SECRET: string;
   /** The admin's secret for /api/admin (index.ts admin()). Unset = no admin routes. */
   ADMIN_SECRET?: string;
 }
-
-/** The server has a shadow (both set): pages get tickets, and solo saves come only from it. */
-export const shadowOn = (env: Env): env is Env & { SHADOW_URL: string; SHADOW_SECRET: string } =>
-  !!env.SHADOW_URL && !!env.SHADOW_SECRET;

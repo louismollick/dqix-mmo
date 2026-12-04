@@ -15,7 +15,7 @@
  * Screenshots of the list at desktop and phone size (e2e/heroes-*.png,
  * gitignored).
  *
- *   bun e2e/heroes.ts <rom.nds> <a.sav>
+ *   bun e2e/run.ts heroes <rom.nds> <a.sav>
  */
 import { readFileSync, writeFileSync } from "node:fs";
 import { hasQuickSave, summarize } from "@dqix-mmo/protocol/save";
@@ -24,7 +24,7 @@ import { FIELD_PTR, PLACE, WALK_FLAG } from "../src/game/ram";
 import { APP, DEV_PARAMS, keptSave, prepare, profiles } from "./player";
 
 const [rom, save] = process.argv.slice(2);
-if (!rom || !save) throw new Error("usage: bun e2e/heroes.ts <rom.nds> <a.sav>");
+if (!rom || !save) throw new Error("usage: bun e2e/run.ts heroes <rom.nds> <a.sav>");
 const hero = summarize(new Uint8Array(readFileSync(save)));
 if (!hero) throw new Error(`${save} has no Hero`);
 const PHONE = { width: 390, height: 844 };
@@ -56,7 +56,7 @@ const game = (page: Page) =>
 const following = (page: Page) =>
   page.evaluate(() => {
     const s = window.__dqix?.saver;
-    const checked = s && "checked" in s && typeof s.checked === "number" ? s.checked : null;
+    const checked = s?.checked ?? null;
     return { stopped: s?.stopped ?? null, checked };
   });
 /** The page hasn't loaded again since `mark` (a reload clears it). */

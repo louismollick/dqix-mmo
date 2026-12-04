@@ -5,9 +5,9 @@
  * file's text is drawn over the game's).
  *
  * Needs your ROM, a save, and a language file (docs/language-files.md). With
- * `bun run dev`:
+ * Through e2e/run.ts (a stack of its own):
  *
- *   bun e2e/language.ts <rom.nds> <save.sav> <language file> <out dir> <input> <frame,...>
+ *   bun e2e/run.ts language <rom.nds> <save.sav> <language file> <out dir> <input> <frame,...>
  *
  * <input> is the engine's scripted presses after the restart (DQIX_INPUT;
  * player.ts BOOT gets from the title into the field). Screenshots:
@@ -20,7 +20,7 @@ import { openPlayer, profiles } from "./player";
 const [rom, save, file, out, input, frames] = process.argv.slice(2);
 if (!rom || !save || !file || !out || !input || !frames)
   throw new Error(
-    "usage: bun e2e/language.ts <rom.nds> <save.sav> <language file> <out dir> <input> <frame,...>",
+    "usage: bun e2e/run.ts language <rom.nds> <save.sav> <language file> <out dir> <input> <frame,...>",
   );
 
 /** The engine's frame count, or -1 before the game runs. */

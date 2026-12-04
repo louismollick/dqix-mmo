@@ -12,9 +12,9 @@
  * Needs your ROM and two saves standing in the Quester's Rest lobby with
  * different Hero names, past the point where Pavo opens the Rapportal
  * (never committed). Each profile builds the game from the ROM first
- * (scripts/build-toolchain-bundle.sh once). With `bun run dev`:
+ * (scripts/build-toolchain-bundle.sh once). Through e2e/run.ts (a stack of its own):
  *
- *   bun e2e/invite.ts <rom.nds> <a.sav> <b.sav> [--restart | --crash]
+ *   bun e2e/run.ts invite <rom.nds> <a.sav> <b.sav> [--restart | --crash]
  *
  *   --restart  before ending, a third player (a bare Social socket, no game)
  *              asks to visit A's world and A allows it: both end, store, and
@@ -40,7 +40,7 @@ const [rom, saveA, saveB] = process.argv.slice(2).filter((a) => !a.startsWith("-
 const RESTART = process.argv.includes("--restart");
 const CRASH_HOST = process.argv.includes("--crash-host");
 const CRASH = process.argv.includes("--crash") || CRASH_HOST;
-if (!rom || !saveA || !saveB) throw new Error("usage: bun e2e/invite.ts <rom.nds> <a.sav> <b.sav>");
+if (!rom || !saveA || !saveB) throw new Error("usage: bun e2e/run.ts invite <rom.nds> <a.sav> <b.sav>");
 
 /** The page is back on its Home World page (the Visit's page went home). */
 const atHome = (page: Page) => !new URL(page.url()).searchParams.has("visit");

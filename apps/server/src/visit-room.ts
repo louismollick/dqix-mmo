@@ -18,7 +18,7 @@ import {
   type VisitPlayer,
   type VisitServerMessage,
 } from "@dqix-mmo/protocol/visit";
-import { type Env, shadowOn } from "./env";
+import type { Env } from "./env";
 import { RateLimit } from "./rate";
 
 /** A player in the room. `k` is their console once the Visit started. */
@@ -28,7 +28,6 @@ interface Member {
   ws: WebSocket;
   name: string | null;
   host: boolean;
-  save: string | null;
   /** The Hero this player plays and the lease their page opened it with (where a gone PC's save goes). */
   hero: { id: string; lease: string } | null;
   /** The engine their page runs (the server's copy runs only its own). */
@@ -43,7 +42,7 @@ interface Member {
   lastInput: number;
   /** Past its loading screen: every bot done (the "ready" message). */
   ready: boolean;
-  /** With a shadow: its console is home in the server's copy, its page waits for the save (no more buttons). */
+  /** Its console is home in the server's copy, its page waits for the save (no more buttons). */
   home: boolean;
   limit: RateLimit;
 }
@@ -83,9 +82,8 @@ const BOOT_GRACE_MS = 60_000;
  * apps/web/src/visit/VisitView.tsx).
  *
  * Each console starts from its player's Hero's save as the server has it
- * (Account.visitStart; the page's own only for a player without a Hero, dev).
- * With a shadow (docs/adr/0006-server-shadow.md) the room also runs the
- * server's own copy of the Visit: a WebSocket to the shadow host, which gets
+ * (Account.visitStart). The room also runs the server's own copy of the
+ * Visit (docs/adr/0006-server-shadow.md): a WebSocket to the shadow host, which gets
  * the start and every console's buttons as the room relays them, sends back
  * every console's fingerprints (each PC's are compared with those instead of
  * each other's) and stores each player's save once they are home.
@@ -102,9 +100,9 @@ export class VisitRoom extends DurableObject<Env> {
   /** Counts Visits ended: a start that awaited the server finds out whether its Visit is still on. */
   private epoch = 0;
   private invited: Invited | null = null;
-  /** fingerprints[frame]: each PC's that came, and the server's copy's (with a shadow) */
+  /** fingerprints[frame]: each PC's that came, and the server's copy's */
   private readonly fingerprints = new Map<number, { pcs: Map<Member, string[]>; shadow: string[] | null }>();
-  /** The server's copy of this Visit (with a shadow), while it plays. */
+  /** The server's copy of this Visit, while it plays. */
   private shadow: WebSocket | null = null;
   /** A gone console's next frame the server's copy needs (the PCs still here fill it, "fill"). */
   private readonly filled = new Map<number, number>();
@@ -161,7 +159,6 @@ export class VisitRoom extends DurableObject<Env> {
       ws: server,
       name: null,
       host: false,
-      save: null,
       hero: null,
       engine: "",
       language: 1,
@@ -204,7 +201,6 @@ export class VisitRoom extends DurableObject<Env> {
         Object.assign(me, {
           name: msg.name,
           host,
-          save: msg.save,
           hero: msg.hero ?? null,
           engine: msg.engine ?? "",
           language: msg.language,
@@ -262,18 +258,13 @@ export class VisitRoom extends DurableObject<Env> {
         if (this.started && this.joined().length === 0) this.end("Visit over");
         else if (this.started && me.k !== null) this.leftFrom(me);
         return;
-      case "save":
-        // every PC still here sends the same one (its console home there, runner.ts): the first is stored
-        // (with a shadow, the server's copy stores it)
-        if (me.k === null || this.shadow) return;
-        return this.storeSave(msg.k, msg.save);
     }
   }
 
   /**
    * The Host starts the Visit with everyone in the lobby: the Host is console
    * 0, guests follow in join order. Each console starts from its Hero's save
-   * as the server has it; with a shadow, the server's copy starts too.
+   * as the server has it, and the server's copy starts too.
    */
   private async start(
     by: Member,
@@ -309,8 +300,7 @@ export class VisitRoom extends DurableObject<Env> {
     });
     for (const m of this.members.filter((m) => m.k === null))
       m.ws.close(CLOSE_ENDED, "The Visit started without you.");
-    const shadowed = shadowOn(this.env);
-    // Every console from its Hero's save as the server has it (without a shadow its page may then store its own).
+    // Every console from its Hero's save as the server has it (the server's copy stores what it saves).
     const heroes = await Promise.all(
       players.map((m) => (m.hero ? this.account(m.player).visitStart(m.hero.id, m.hero.lease) : null)),
     );
@@ -322,23 +312,21 @@ export class VisitRoom extends DurableObject<Env> {
       if (h === "taken" || h === "missing") return this.end(`${who}'s Hero was opened elsewhere.`);
       if (h && !(h.save && hasAdventureLog(new Uint8Array(h.save))))
         return this.end(`${who}'s Hero hasn't saved at a church yet.`);
-      if (!h && shadowed) return this.end(`${who} has no Hero: the server's copy of a Visit needs one.`);
-      saves.push(h?.save ? toBase64(h.save) : (m.save ?? ""));
+      if (!h?.save) return this.end(`${who} has no Hero: the server's copy of a Visit needs one.`);
+      saves.push(toBase64(h.save));
     }
     const week = dqvcWeek();
-    if (shadowed) {
-      const shadow = await this.runShadow(players, saves, {
-        delay,
-        rtc,
-        utcOffset,
-        wideSide,
-        dqvcWeek: week,
-        meet,
-      });
-      if (this.epoch !== epoch) return void shadow?.close();
-      if (!shadow) return this.end("The server's copy of the Visit couldn't start: try again in a while.");
-      this.shadow = shadow;
-    }
+    const shadow = await this.runShadow(players, saves, {
+      delay,
+      rtc,
+      utcOffset,
+      wideSide,
+      dqvcWeek: week,
+      meet,
+    });
+    if (this.epoch !== epoch) return void shadow?.close();
+    if (!shadow) return this.end("The server's copy of the Visit couldn't start: try again in a while.");
+    this.shadow = shadow;
     const now = Date.now();
     for (const m of players) m.lastInput = now + BOOT_GRACE_MS;
     for (const m of players) {
@@ -353,7 +341,6 @@ export class VisitRoom extends DurableObject<Env> {
         players: players.map((p, k) => ({ name: p.name ?? "?", save: saves[k] ?? "", language: p.language })),
         ...(meet && { meet }),
       });
-      m.save = null; // the room only passes saves on
     }
     this.watch = setInterval(() => this.stalled(), 5000);
   }
@@ -368,7 +355,6 @@ export class VisitRoom extends DurableObject<Env> {
     saves: string[],
     o: Omit<ShadowVisitStart, "t" | "players">,
   ): Promise<WebSocket | null> {
-    if (!shadowOn(this.env)) return null;
     const secret = this.env.SHADOW_SECRET;
     const exp = Date.now() + TICKET_MS;
     const tickets = await Promise.all(
@@ -547,22 +533,10 @@ export class VisitRoom extends DurableObject<Env> {
     this.queued.set(player, next);
   }
 
-  /** The save a gone player's console made at home, from one of the others. */
-  private storeSave(k: number, save: string) {
-    const gone = this.gone.get(k);
-    if (!gone) return;
-    this.gone.delete(k);
-    const bytes = Uint8Array.from(atob(save), (c) => c.charCodeAt(0));
-    this.inOrder(gone.player, () =>
-      this.account(gone.player).visitWrite(gone.hero.id, gone.hero.lease, bytes),
-    );
-  }
-
   /**
    * Every PC reports every console's fingerprint at the same frames (`from`;
-   * null: the server's copy). Without a shadow they must all agree; with
-   * one, each PC must agree with the server's copy, and a PC whose own
-   * console differs is caught.
+   * null: the server's copy). Each PC must agree with the server's copy, and
+   * a PC whose own console differs is caught.
    */
   private compare(frame: number, from: Member | null, h: string[]) {
     let seen = this.fingerprints.get(frame);
@@ -576,9 +550,8 @@ export class VisitRoom extends DurableObject<Env> {
     }
     if (from) seen.pcs.set(from, h);
     else seen.shadow = h;
-    const shadowed = !!this.shadow;
-    // the reference: the server's copy's, else the first PC's; what to check against it now: what just came
-    const ref = shadowed ? seen.shadow : ([...seen.pcs.values()][0] ?? null);
+    // the reference: the server's copy's; what to check against it now: what just came
+    const ref = seen.shadow;
     if (!ref) return;
     const check: [Member, string[]][] = from ? [[from, h]] : [...seen.pcs];
     for (const [m, pc] of check) {
@@ -589,14 +562,14 @@ export class VisitRoom extends DurableObject<Env> {
       // still here sent: a page that sent others can't get an honest PC caught, only end the Visit).
       const gone = [...this.filled.keys()];
       const own = m.k !== null && pc[m.k] !== ref[m.k];
-      if (shadowed && own && gone.every((g) => pc[g] === ref[g])) return this.caught(m, frame);
+      if (own && gone.every((g) => pc[g] === ref[g])) return this.caught(m, frame);
       const k = Math.max(0, differs);
       const who = this.members.find((x) => x.k === k)?.name ?? `console ${k + 1}`;
       return this.end(
         `Out of sync: the PCs disagree about ${who}'s game at frame ${frame}. The Visit can't go on; start a new one.`,
       );
     }
-    if (seen.pcs.size >= this.joined().length && (!shadowed || seen.shadow)) this.fingerprints.delete(frame);
+    if (seen.pcs.size >= this.joined().length && seen.shadow) this.fingerprints.delete(frame);
   }
 
   private left(me: Member) {
@@ -624,7 +597,7 @@ export class VisitRoom extends DurableObject<Env> {
     if (this.invited) void this.ctx.storage.delete("invited");
     this.invited = null;
     this.ready = false;
-    // Gone players' Heroes, held for their saves: let go now, or with a shadow once its copy has stored what got home.
+    // Gone players' Heroes, held for their saves: let go once the server's copy has stored what got home.
     const gone = [...this.gone.values()];
     this.gone.clear();
     const release = () => {

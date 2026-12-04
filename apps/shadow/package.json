@@ -4,6 +4,7 @@
   "type": "module",
   "scripts": {
     "start": "bun src/main.ts",
+    "dev": "../../scripts/dev-shadow.sh",
     "typecheck": "tsc -p .",
     "test": "bun test"
   },

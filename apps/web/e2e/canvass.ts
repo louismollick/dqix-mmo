@@ -4,15 +4,15 @@
  *
  * Needs your ROM and two saves standing in the Quester's Rest lobby with
  * different player IDs (never committed). Each profile builds the game from
- * the ROM first (scripts/build-toolchain-bundle.sh once). With `bun run dev`:
+ * the ROM first (scripts/build-toolchain-bundle.sh once). Through e2e/run.ts (a stack of its own):
  *
- *   bun e2e/canvass.ts <rom.nds> <a.sav> <b.sav>
+ *   bun e2e/run.ts canvass <rom.nds> <a.sav> <b.sav>
  */
 import type { Page } from "playwright-core";
 import { openPlayer, profiles, sleep } from "./player";
 
 const [rom, saveA, saveB] = process.argv.slice(2);
-if (!rom || !saveA || !saveB) throw new Error("usage: bun e2e/canvass.ts <rom.nds> <a.sav> <b.sav>");
+if (!rom || !saveA || !saveB) throw new Error("usage: bun e2e/run.ts canvass <rom.nds> <a.sav> <b.sav>");
 const GUEST_COUNT = 0xfd764; // offset in main RAM
 
 type Probe = { map: number | null; others: number; guests: number };

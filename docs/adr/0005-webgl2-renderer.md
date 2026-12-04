@@ -2,7 +2,8 @@
 
 In the browser the game draws with dqix-enhanced's own GPU renderer
 (engine/runtime/gl_render.c) on WebGL2, laid out by upstream's Dynamic
-Widescreen (engine/runtime/layout.c, shared with frontend_sdl.c). The
+Widescreen (engine/runtime/layout.c: upstream's layout code from its
+frontend_sdl.c, which the desktop app keeps and we don't build). The
 software renderer stays as Classic and as the fallback.
 
 Upstream's renderer is written for OpenGL 3.3 core, and WebGL2 has nearly

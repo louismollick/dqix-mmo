@@ -3,7 +3,7 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "mkdir -p ../web/dist && wrangler dev",
+    "dev": "mkdir -p ../web/dist && wrangler dev --var SHADOW_URL:ws://localhost:8790 --var SHADOW_SECRET:dev",
     "deploy": "wrangler deploy",
     "typecheck": "tsc -p .",
     "test": "vitest run --no-file-parallelism"
