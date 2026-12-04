@@ -107,7 +107,7 @@ const PORTRAIT_EVERY = 2 * 60_000;
  * Hero picked there has their save put in the running game before START is
  * pressed (Engine.insertSave), as if it had been on the card all along, so
  * nothing reloads. Either way the page then presses through the game's own
- * title for the Hero, under black (game/title.ts), into the field or
+ * title for the Hero, under black and unpaced (game/title.ts), into the field or
  * character creation. Once a Hero plays, the MMO layer comes over it (Social:
  * who's on this Map, asks to visit, chat): each frame it reads the local
  * Hero, keeps the Map room in sync and draws everyone else there as Ghosts.
@@ -226,6 +226,8 @@ export function GameView(props: {
     let asking = false;
     /** Frames a scene has shown in a row (the skip is offered after OFFER_AFTER). */
     let shownFor = 0;
+    /** The title skip has the game covered: it runs unpaced and unseen meanwhile, as a skipped scene does. */
+    let rushed = false;
     // A Hero named in the URL boots on the game's own title: pressed through too (not in dev/e2e runs whose scripted presses do it).
     if (props.hero && !props.env.DQIX_INPUT) skip.current = titleSkip(false);
     // A new character's name: the keys typed press the game's own keyboard's keys (engine/runtime/name_keys.c),
@@ -294,7 +296,7 @@ export function GameView(props: {
           shown = now;
           setRunning(now);
         }
-        if (sceneNow.current !== "run") audio.push(f.audio); // (a skipped scene is silent)
+        if (sceneNow.current !== "run" && !rushed) audio.push(f.audio); // (a skipped scene, the covered title: silent)
         const s = live.current;
         if (import.meta.env.DEV) publishDqix(f.module, s); // for e2e scripts
         // The title screen: no Hero yet, no input (the journal keeps every frame for the server's copy),
@@ -395,7 +397,17 @@ export function GameView(props: {
           asking = asks;
           if (can) input.keys &= ~ask; // (they ask: not the game's)
         }
-        if (cover.current) cover.current.hidden = !step?.cover;
+        // Under the cover the title runs unpaced, one frame in DRAW_EVERY drawn, and back at the DS's pace with
+        // every frame drawn the frame the skip is done with it. The cover lifts a frame later, on the first
+        // drawn again: this one was undrawn. (No scene skip meanwhile: `can` needs no step.)
+        const covered = !!step?.cover;
+        const ended = rushed && !covered;
+        if (game && rushed !== covered) {
+          rushed = covered;
+          game.fast(rushed);
+          f.module._dqix_set_unseen(rushed ? DRAW_EVERY : 0);
+        }
+        if (cover.current) cover.current.hidden = !covered && !ended;
         // (meanwhile the player's buttons, stick and stylus are not the game's)
         f.setInput(
           step ? { keys: step.keys, sticks: { lx: 0, ly: 0, rx: 0 }, pointer: null, touch: null } : input,

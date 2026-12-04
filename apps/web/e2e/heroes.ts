@@ -12,6 +12,8 @@
  * list then shows it. With the server's copy of the game (the shadow:
  * e2e/shadow.ts says how to run it), it follows both games without a
  * mismatch, though each was picked a while after the game booted.
+ * The title under the cover runs unpaced and mostly undrawn, and once the
+ * cover lifts, at the DS's pace with every frame drawn again.
  * Screenshots of the list at desktop and phone size (e2e/heroes-*.png,
  * gitignored).
  *
@@ -31,6 +33,7 @@ const PHONE = { width: 390, height: 844 };
 const DESKTOP = { width: 1280, height: 720 };
 
 const browser = profiles(["--mute-audio"]);
+const DS_FPS = 59.8261;
 const dqix = (page: Page) => page.evaluate(() => !!window.__dqix);
 /** The engine's frame and the Map in its RAM (game/hero.ts PLACE: 0 on the title screen). */
 const game = (page: Page) =>
@@ -67,6 +70,82 @@ const heroesOnServer = (page: Page) =>
     const r = await fetch(`/api/heroes?anon=${sessionStorage.getItem("dqix-anon")}`);
     return (await r.json()) as { id: string; summary: unknown; portrait: string | null }[];
   });
+/**
+ * What the title's cover did, in the page (an init script: a reload starts it again): when it showed and
+ * lifted, and every dqix_set_unseen the page called, each at the engine's frame then.
+ */
+interface CoverLog {
+  shown: { on: boolean; t: number; frame: number }[];
+  unseen: { every: number; frame: number }[];
+}
+function watchCover() {
+  const log: CoverLog = { shown: [], unseen: [] };
+  Object.assign(window, { __cover: log });
+  let handle: Window["__dqix"];
+  const frame = () => {
+    const m = handle?.module;
+    return m ? (m.HEAPU32[m._dqix_frame() >> 2] ?? 0) : -1;
+  };
+  // dqix_set_unseen wrapped as soon as the page publishes the engine (dev.ts), before it can first call it
+  Object.defineProperty(window, "__dqix", {
+    configurable: true,
+    get: () => handle,
+    set(next: Window["__dqix"]) {
+      const m = next?.module;
+      if (m && m !== handle?.module) {
+        const set = m._dqix_set_unseen.bind(m);
+        m._dqix_set_unseen = (every) => {
+          log.unseen.push({ every, frame: frame() });
+          set(every);
+        };
+      }
+      handle = next;
+    },
+  });
+  // the cover's changes as the engine's frame makes them (an observer's callback runs before the next frame)
+  new MutationObserver((changes) => {
+    for (const c of changes)
+      if (c.target instanceof HTMLElement && c.target.classList.contains("title-cover")) {
+        const on = !c.target.hidden;
+        if (on !== (log.shown.at(-1)?.on ?? false))
+          log.shown.push({ on, t: performance.now(), frame: frame() });
+      }
+  }).observe(document, { subtree: true, attributes: true, attributeFilter: ["hidden"] });
+}
+const coverLog = (page: Page) => page.evaluate(() => (window as unknown as { __cover: CoverLog }).__cover);
+/**
+ * Once the cover has lifted: the title under it ran unpaced (faster than the DS's pace) and mostly
+ * undrawn; every frame was drawn again before the cover lifted (the frame the skip ends ran undrawn: the
+ * cover lifts on the next), and the game now runs at the DS's pace.
+ */
+async function coveredFast(page: Page, what: string) {
+  await until(
+    page,
+    async () => (await coverLog(page)).shown.at(-1)?.on === false,
+    `${what}: the cover never lifted`,
+  );
+  const { shown, unseen } = await coverLog(page);
+  const [on, off] = [shown[0], shown.at(-1)];
+  const s = ((off?.t ?? 0) - (on?.t ?? 0)) / 1000;
+  const frames = (off?.frame ?? 0) - (on?.frame ?? 0);
+  check(
+    frames > 0 && s < frames / DS_FPS / 1.5,
+    `${what}: the covered title ran unpaced (${frames} frames in ${s.toFixed(2)} s)`,
+  );
+  const last = unseen.at(-1);
+  check(
+    unseen.length >= 2 &&
+      unseen.slice(0, -1).every((u) => u.every > 1) &&
+      last?.every === 0 &&
+      last.frame < (off?.frame ?? 0),
+    `${what}: undrawn under the cover, every frame drawn before it lifted at ${off?.frame} (dqix_set_unseen ${unseen.map((u) => `${u.every}@${u.frame}`).join(", ")})`,
+  );
+  const a = await game(page);
+  const t = Date.now();
+  await page.waitForTimeout(3000);
+  const fps = (((await game(page)).frame - a.frame) / (Date.now() - t)) * 1000;
+  check(fps > 40 && fps < 66, `${what}: then at the DS's pace (${fps.toFixed(1)} frames a second)`);
+}
 let failed = false;
 function check(ok: boolean, what: string) {
   console.log(`${ok ? "ok  " : "FAIL"} ${what}`);
@@ -94,6 +173,7 @@ async function until(page: Page, done: () => Promise<boolean>, what: string, ms 
 
 try {
   const context = await browser.context("Heroes", DESKTOP);
+  await context.addInitScript(watchCover);
   const page = context.pages()[0] as Page;
   page.on("pageerror", (e) => console.log("pageerror:", e.message));
   // A new anonymous player (a fresh id in this tab), no ROM stored: the app asks for it.
@@ -118,11 +198,8 @@ try {
   check(!!first && (await kept(page)), "New Hero plays in the running game (no reload), its id in the URL");
   await until(
     page,
-    async () => {
-      // character creation: a two-page menu once the title no longer takes presses
-      const g = await game(page);
-      return g.pages && !g.title;
-    },
+    // character creation: a two-page menu (the title's are not; its walk flag is 1 there too, no save loaded)
+    async () => (await game(page)).pages,
     "New Hero never got to character creation",
   );
   check(true, "the title pressed through for New Hero: character creation");
@@ -181,7 +258,7 @@ try {
   check(true, `the title loaded ${hero.name}'s save: map ${hero.map}`);
   check(shown === "", `the title never showed uncovered (${shown || "covered"})`);
   await cover.waitFor({ state: "hidden" });
-  await page.waitForTimeout(3000);
+  await coveredFast(page, "Play");
   await page.screenshot({ path: "e2e/heroes-field.png" });
   // The player has the buttons: their keys close the innkeeper's lines, so the Hero is free to walk (and auto-saves).
   for (const key of ["Enter", "Enter", "Enter", "Enter", "Escape", "Escape"]) {
@@ -229,6 +306,7 @@ try {
     !(await page.locator(".heroes").isVisible()),
     "a reload went back into the Hero's game, title pressed through",
   );
+  await coveredFast(page, "the reload");
 
   // The list again: the Hero in their portrait.
   await page.goto(`${APP}?${new URLSearchParams(DEV_PARAMS)}`);
