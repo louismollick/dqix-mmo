@@ -52,6 +52,19 @@ static Name* g_name; static int g_nname;
 static int g_on = -1, g_log;
 static stbtt_fontinfo g_font; static unsigned char* g_font_data;
 
+/* DQIX_LANGMISS=path: each text shown that the file has no line for (a menu unit, a page), once, appended to
+ * path: what's left to translate, from playing (docs/language-files.md) */
+static void missed(const char* kind, const char* t, int n) {
+    static FILE* f; static int tried; static uint32_t seen[4096]; static int nseen;
+    if (!tried) { tried = 1; const char* p = getenv("DQIX_LANGMISS"); if (p) f = fopen(p, "a"); }
+    if (!f) return;
+    uint32_t h = 2166136261u; for (int i = 0; i < n; i++) h = (h ^ (uint8_t)t[i]) * 16777619u;
+    for (int i = 0; i < nseen; i++) if (seen[i] == h) return;
+    if (nseen < 4096) seen[nseen++] = h;
+    fprintf(f, "%s\t", kind);
+    for (int i = 0; i < n; i++) { if (t[i] == 10) fputs("\\n", f); else if (t[i] != '\t') fputc(t[i], f); }
+    fputc('\n', f); fflush(f);
+}
 static int up(int c) { return c >= 'A' && c <= 'Z'; }
 static int lowc(int c) { return up(c) ? c + 32 : c; }
 static int alnum(int c) { return (c >= 'a' && c <= 'z') || up(c) || (c >= '0' && c <= '9'); }
@@ -625,6 +638,9 @@ static int page_now(void) {
     int len = 0; uint32_t h = 2166136261u;
     while (len < 2000 && p[len] && !(p[len + 1] == 0xFF && p[len] != 0x18 && (p[len] < 0x20 || p[len] >= 0x80))) { h = (h ^ p[len]) * 16777619u; len++; }
     if (h == g_cur.hash && len == g_cur.len) return g_cur.rawl > 0;
+    static char miss[2048]; static int missl = -1;        /* (the last page, if it had no line) */
+    missl = !g_cur.pg && g_cur.keyl >= 2 ? g_cur.rawl : -1;
+    if (missl > 0) memcpy(miss, g_cur.raw, (size_t)missl);
     if (g_cur.pg && g_cur.trl) g_prev = g_cur;
     g_cur.hash = h; g_cur.len = len; g_cur.pg = NULL; g_cur.trl = 0; g_cur.tspkl = 0; g_cur.spkl = 0;
     /* the text, as the matcher sees it (0x18 0xFF: a new line) */
@@ -639,6 +655,8 @@ static int page_now(void) {
     while (cl && cased[cl - 1] == ' ') cl--;
     cased[cl] = 0;
     char low[2048]; for (int i = 0; i <= cl; i++) low[i] = (char)lowc((unsigned char)cased[i]);
+    /* the last page had no line: missed, unless the game was still filling it (this one goes on from it) */
+    if (missl > 0 && (missl > cl || memcmp(miss, cased, (size_t)missl))) missed("page", miss, missl);
     memcpy(g_cur.raw, cased, (size_t)cl + 1); g_cur.rawl = cl;
     /* the letters of the text, without the speaker (the box's letters begin with them) */
     const char* body = cased; if (g_cur.spkl) { const char* e = strstr(cased + 2, "//"); if (e) body = e + 2; }
@@ -1137,7 +1155,11 @@ static int src_unit(int eng, Seen* s, int n, uint8_t* drop, uint8_t* taken, cons
     if (ln) m = fill_line(ln->tr, nums, cps, 512);
     else if (!has_nl(t, us, ue)) m = wline_text(key, cased, ws, kl, cps, 512);
     if (g_log > 1 && g_frame % 30 == 0) fprintf(stderr, "[f%llu] language: src '%.*s' -> %s\n", (unsigned long long)g_frame, ue - us, t + us, m ? (ln ? ln->tr : "(with names)") : "-");
-    if (!m) return 0;
+    if (!m) {                                                   /* (a name or a number alone isn't text to translate) */
+        int alpha = 0; for (int i = 0; i < kl; i++) alpha += key[i] >= 'a' && key[i] <= 'z';
+        if (alpha >= 2 && !is_hero(key, kl) && !has_nl(t, us, ue)) missed("menu", t + us, ue - us);   /* (several lines: each, next) */
+        return 0;
+    }
     for (int i = 0; i < ng; i++) taken[g[i].k] = 1;
     if (!draw) return 1;
     /* where it shows: each letter of its first line not a shadow starts one place it shows (a letter shown

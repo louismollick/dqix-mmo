@@ -187,7 +187,7 @@ def jp_text(e, j):
             if re.match(r'(?:<[^>]*>)*//', a): jpp[i] = re.sub(r'^((?:<[^>]*>)*)([^<\\「]{1,24}?)「', r'\1//\2//「', jpp[i])
         t = '<PAGE>'.join(jpp)
     for g, r in GAIJI.items(): t = t.replace(g, r)
-    return t.replace('\t', ' ').replace('\r', '').replace('\n', '\\n')
+    return t.replace('\t', ' ').replace('\r', '').strip(' ').replace('\n', '\\n')
 
 # the Japanese font's own pictures, drawn in the place of rare kanji (the overlay's font has the kanji): what they show
 GAIJI = {'鵝': 'Lv', '鵯': '→', '㌢': '◀', '㌔': '▶', '㍉': 'E'}
@@ -246,11 +246,14 @@ def table8(d):
     base = 12 + 8 * (len(ents) - 1)
     return {a: d[base + o:d.index(b'\0', base + o)] for a, o in ents if base + o < len(d)}
 
-def models(d, plural):
-    """{model code: names}: monster names, each before its model code (z123a); the US one has singular and plural"""
-    ss = d.split(b'\0'); m = {}
+MODEL = rb'[zb]\d{3}[a-z]'
+def models(d):
+    """{model code: names}: monster names, each before its model code (z123a, a boss's b004a): the US one's
+    singular and plural (a boss: its name), the Japanese one's name"""
+    ss = d.split(b'\0'); m = {}; last = -1
     for i, s in enumerate(ss):
-        if re.fullmatch(rb'z\d{3}[a-z]', s): m.setdefault(s, tuple(ss[i - 2:i]) if plural else tuple(ss[i - 1:i]))
+        if re.fullmatch(MODEL, s):
+            m.setdefault(s, tuple(x for x in ss[max(last + 1, i - 2):i] if x)); last = i
     return m
 
 def recs67(d):
@@ -409,11 +412,10 @@ def build(us_rom, jp_rom, log=print):
             if i in b: P.add(e, b[i], 1, 'battle messages')
     except (KeyError, struct.error, ValueError): pass
     try:
-        a, b = models(U['mon_data_en.nat'], True), models(jp['data/prm/mons_data2.nat'], False)
+        a, b = models(U['mon_data_en.nat']), models(jp['data/prm/mons_data2.nat'])
         for k, names in a.items():
-            if k in b and b[k] and not re.fullmatch(rb'z\d{3}[a-z]', b[k][0]):
-                for e in names:
-                    if e and not re.fullmatch(rb'z\d{3}[a-z]', e): P.add(e, b[k][0], 1, 'monster names')
+            if k in b and b[k]:
+                for e in names: P.add(e, b[k][-1], 1, 'monster names')
     except (KeyError, struct.error, ValueError): pass
     for p, g in us.items():                                 # tips and Stella's hints: data/scenario/cmt*.gp2 (entries by CRC only)
         if not (p.startswith('data/scenario/cmt') and p.endswith('.gp2')) or p[:-4] + '.bin' not in jp: continue
