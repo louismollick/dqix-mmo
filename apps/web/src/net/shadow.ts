@@ -161,7 +161,13 @@ export class ShadowSaver implements Saver {
 
   /** A message from the shadow host; one this page doesn't know stops saving (a newer host's stop must never look like saving). */
   private receive(data: string): void {
-    const parsed = ShadowMessage.safeParse(JSON.parse(data));
+    let json: unknown;
+    try {
+      json = JSON.parse(data);
+    } catch {
+      json = null;
+    }
+    const parsed = ShadowMessage.safeParse(json);
     if (!parsed.success) {
       this.stop(
         "shadow stopped",

@@ -47,6 +47,8 @@ const BUILD = `${SUPPORTED_ROM.sha1}-${VERSION}`;
 export async function loadGame(rom: Blob, onProgress: (p: BuildProgress) => void): Promise<GameBuild> {
   if (import.meta.env.DEV && new URLSearchParams(location.search).has("prebuilt")) return prebuilt();
   if (!VERSION) throw new Error("No toolchain bundle. Run scripts/build-toolchain-bundle.sh.");
+  // (before the game this browser kept: it was built from that older bundle too)
+  if (import.meta.env.VITE_ENGINE_STALE) throw new Error(import.meta.env.VITE_ENGINE_STALE);
   const [wasm, zip] = await Promise.all([
     readFile(`builds/${BUILD}/dqix.wasm`),
     readFile(`builds/${BUILD}/extract.zip`),

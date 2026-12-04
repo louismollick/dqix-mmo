@@ -11,7 +11,6 @@
     "engine/runtime/io.c": 1,
     "engine/runtime/io7.c": 1,
     "engine/runtime/ipc.c": 2,
-    "engine/runtime/langpack.c": 2,
     "engine/runtime/main.c": 1,
     "engine/runtime/sampler.c": 1,
     "engine/runtime/session.c": 2,

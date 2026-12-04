@@ -40,6 +40,12 @@ test("a message this page doesn't know stops saving: a newer host's stop never l
   expect(s.stopped).toMatch(/doesn't know/);
 });
 
+test("a message that isn't JSON stops saving too", () => {
+  const s = saver();
+  FakeSocket.last.onmessage?.({ data: "{not json" });
+  expect(s.stopped).toMatch(/doesn't know/);
+});
+
 test("caught stops it", () => {
   const s = saver();
   say({ t: "caught", frame: 10 });

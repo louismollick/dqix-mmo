@@ -39,8 +39,6 @@
 #define MSG_PAGE 0x02107828u        /* -> the page being typed: its text, filled in (control codes: byte, 0xFF) */
 #define POLY_LIST_MAX 4096          /* at least gpu3d.c's POLY_MAX */
 
-extern int g_comp_gl;
-extern uint32_t g_engine_out[2][256 * 192];
 
 /* ---------------------------------------------------------------- the file */
 typedef struct { const char* en; const char* tr; char* anchor; } Page;   /* one page of an entry; anchor: its longest literal (normalized) */
@@ -506,6 +504,7 @@ static void spare_values(const char* tr, const char (*tags)[28], int n, int* spa
     }
 }
 #include "ghost.h"
+#include "upstream_globals.h"
 static const char (*cur_tags(void))[28] {
     static char t[16][28]; for (int i = 0; i < g_cur.ncap; i++) memcpy(t[i], g_cur.cap[i].name, 28); return (const char (*)[28])t;
 }

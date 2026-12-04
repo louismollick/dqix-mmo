@@ -147,14 +147,22 @@ const ISOLATION = {
 
 // In dev, /api goes to `wrangler dev` (apps/server), on its default port unless DQIX_API says otherwise.
 const api = { "/api": { target: process.env.DQIX_API ?? "http://localhost:8787", ws: true } };
-export default defineConfig({
+export default defineConfig(({ command }) => ({
   plugins: [localToolchain(), devEngine(), restartOnEngine(), react(), tailwindcss()],
   define: {
     "import.meta.env.VITE_TOOLCHAIN_VERSION": JSON.stringify(VERSION),
     // the engine this build's game runs, for the server's shadow (apps/shadow/src/engine-version.ts)
     "import.meta.env.VITE_ENGINE_VERSION": JSON.stringify(ENGINE_VERSION),
+    // dev: why the bundle isn't the engine's source (else ""): the page refuses to load a game the
+    // browser kept from it too (game/build.ts), not only what it asks the server for
+    "import.meta.env.VITE_ENGINE_STALE": JSON.stringify(
+      (command === "serve" &&
+        VERSION &&
+        stale(join(TOOLCHAIN, VERSION), "scripts/build-toolchain-bundle.sh")) ||
+        "",
+    ),
   },
   worker: { format: "es" },
   server: { headers: ISOLATION, proxy: api },
   preview: { headers: ISOLATION, proxy: api },
-});
+}));
