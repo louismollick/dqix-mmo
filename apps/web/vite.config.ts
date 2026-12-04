@@ -1,4 +1,4 @@
-import { createReadStream, existsSync, readdirSync, readFileSync, statSync } from "node:fs";
+import { appendFileSync, createReadStream, existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { join, normalize } from "node:path";
 import { pipeline } from "node:stream";
 import { createBrotliDecompress } from "node:zlib";
@@ -135,6 +135,28 @@ function restartOnEngine(): Plugin {
 }
 
 /**
+ * Build: the browser keeps each file Vite emits under assets/ for a year
+ * without asking again (its name is a hash of its content, so it never
+ * changes). One rule per file in the build's _headers (Workers static assets
+ * apply it), not one for /assets/*: a path that isn't a file gets the site's
+ * index.html (not_found_handling in apps/server/wrangler.jsonc), and a browser
+ * that kept that would never load the real file, if a deploy brings it back.
+ */
+function cacheHashedAssets(): Plugin {
+  return {
+    name: "cache-hashed-assets",
+    apply: "build",
+    writeBundle({ dir = "dist" }, bundle) {
+      const files = Object.keys(bundle).filter((f) => f.startsWith("assets/"));
+      // (Cloudflare reads at most 100 rules; public/_headers has one)
+      if (files.length > 99) throw new Error(`${files.length} files in assets/: more than _headers can list`);
+      const rules = files.map((f) => `/${f}\n  Cache-Control: public, max-age=31536000, immutable\n`);
+      appendFileSync(join(dir, "_headers"), `\n${rules.join("")}`);
+    },
+  };
+}
+
+/**
  * Opens the connections to Clerk's Frontend API (from the publishable key) as
  * the HTML arrives, not once our script has run and asked Clerk for its
  * scripts. Two, because the browser won't share one between them: clerk-js
@@ -178,6 +200,7 @@ export default defineConfig(({ command, mode }) => ({
     localToolchain(),
     devEngine(),
     restartOnEngine(),
+    cacheHashedAssets(),
     // (the key the page gets: from the environment or a .env file, like Vite reads it for src/)
     preconnectClerk(loadEnv(mode, import.meta.dirname, "VITE_").VITE_CLERK_PUBLISHABLE_KEY),
     react(),
