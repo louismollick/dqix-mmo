@@ -13,13 +13,13 @@
 #include "visit_bot.h"
 #include "bootskip.h"
 #include "autosave.h"
+#include "upstream_globals.h"
+#include "name_keys.h"
 
 EMSCRIPTEN_KEEPALIVE uint32_t* dqix_screen(void) { return &g_screen[0][0]; }
 EMSCRIPTEN_KEEPALIVE uint64_t* dqix_frame(void) { return &g_frame; }
 EMSCRIPTEN_KEEPALIVE uint16_t* dqix_keys(void) { return &g_fe_keys; }
 /* This frame's sound (frontend_none.c): stereo int16 samples, and how many frames of them. */
-extern int16_t g_web_audio[];
-extern uint32_t g_web_audio_frames;
 EMSCRIPTEN_KEEPALIVE int16_t* dqix_audio(void) { return g_web_audio; }
 EMSCRIPTEN_KEEPALIVE uint32_t dqix_audio_frames(void) { return g_web_audio_frames; }
 /* The DS's 4 MB main RAM (0x02000000-0x023FFFFF): the MMO layer reads the
@@ -63,7 +63,7 @@ EMSCRIPTEN_KEEPALIVE const uint8_t* dqix_journal_taken(void) { return journal_ta
 EMSCRIPTEN_KEEPALIVE void dqix_set_touch(int down, int x, int y) { g_fe_touch = down; g_fe_tx = x; g_fe_ty = y; }
 /* A character typed on the PC's keyboard while a new character's name's keyboard shows (dqix_hud
  * flag 64): a Unicode code point, 8 the arrow back, 10 OK (name_keys.c presses the game's keys). */
-EMSCRIPTEN_KEEPALIVE void dqix_type(unsigned c) { extern void name_keys_type(uint32_t); name_keys_type(c); }
+EMSCRIPTEN_KEEPALIVE void dqix_type(unsigned c) { name_keys_type(c); }
 /* A controller's sticks (-32767..32767, y down), like frontend_sdl.c's
  * pad_bits: the left one walks in any direction while the Hero is free to
  * walk and is the D-pad everywhere else (input.c); the right one turns the

@@ -6,6 +6,7 @@
 #include <stdint.h>
 #include <string.h>
 #include "nds.h"
+#include "hud_map.h"
 
 int g_hud_map;
 uint32_t g_hud_map_px[256 * 192];

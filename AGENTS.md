@@ -27,7 +27,7 @@ has the words we use; docs/adr has the decisions (docs/spikes is history).
 
 - Run the e2e script that covers it (README "Testing", `apps/web/e2e/`),
   against `bun run dev`. An engine change needs
-  `scripts/build-toolchain-bundle.sh` and `vite` restarted first.
+  `scripts/build-toolchain-bundle.sh` first (the dev server refuses an older one).
 - Take its screenshots before and after the change, and show the
   `e2e/compare.ts` sheet in your report.
 
@@ -58,6 +58,8 @@ has the words we use; docs/adr has the decisions (docs/spikes is history).
 A rule an agent keeps breaking belongs in code, not here: an API that makes
 the mistake impossible, a type, or a check whose error says what to do.
 
-| Rule                                 | Enforced by                                     |
-| ------------------------------------ | ----------------------------------------------- |
-| e2e scripts and `scripts/` are typed | `apps/web/tsconfig.e2e.json` in `bun run check` |
+| Rule                                                                                          | Enforced by                                                                                   |
+| --------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------- |
+| e2e scripts and `scripts/` are typed                                                          | `apps/web/tsconfig.e2e.json` in `bun run check`                                               |
+| Engine C declares what other files define in their header, not with `extern` where it is used | `externs` in `scripts/check-rules.ts` (upstream's own lines: its baseline)                    |
+| The page never runs an engine older than `engine/`'s source                                   | `engine-version` files checked by `apps/web/vite.config.ts`, which restarts on engine changes |

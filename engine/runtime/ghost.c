@@ -139,7 +139,6 @@ void gpu3d_get_proj(int32_t out[16]);
  * other screen (a name drawn over the top screen's party bar). In
  * widescreen (the GPU renderer, gpu3d.c) the picture goes g_wide_side DS
  * pixels past each side: x runs from -side to 256 + side. */
-extern int g_wide_side;
 static Plate project_at(const GhostPose* p, int32_t up) {
     int32_t w[3] = { p->x, p->y + up, p->z }, proj[16];
     double v[3], clip[4];
