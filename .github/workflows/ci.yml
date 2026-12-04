@@ -1,6 +1,11 @@
-# Lint, typecheck and test everything that doesn't need a ROM.
+# Lint, typecheck and test everything that doesn't need a ROM. main's run is
+# the deploy workflow's first job (deploy.yml): nothing ships before it passes.
 name: ci
-on: [push, pull_request]
+on:
+  push:
+    branches-ignore: [main]
+  pull_request:
+  workflow_call:
 jobs:
   check:
     runs-on: ubuntu-latest
@@ -13,3 +18,14 @@ jobs:
       - uses: oven-sh/setup-bun@v2
       - run: bun install --frozen-lockfile
       - run: bun run check
+  # The engine's tests that need no ROM. The ones that do run before a push
+  # on the developer's machine (.githooks/pre-push).
+  engine:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends clang lld llvm
+      # the recompiler against the native compiler, on random inputs (as upstream's CI)
+      - run: python3 engine/tests/semantics/run.py 2000
+      # the relay's TLS
+      - run: engine/tests/relay_tls/run.sh

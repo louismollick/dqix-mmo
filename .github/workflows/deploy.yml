@@ -1,6 +1,7 @@
 # Deploys main, keeping the shadow and the site on the same engine (README
-# "Hosting the shadow"). The site is built first, then the shadow on the VPS is
-# updated (louismollick-server's scripts/deploy-dqix-shadow.sh, over SSH: the
+# "Hosting the shadow"). Nothing goes out until the commit passes ci.yml.
+# The site is built first, then the shadow on the VPS is updated
+# (louismollick-server's scripts/deploy-dqix-shadow.sh, over SSH: the
 # only thing its deploy key may run), then the Worker goes out, only if the
 # shadow now runs the site's engine and its WebSockets answer. The shadow's
 # image is rebuilt only when its code changed: a new one restarts the shadow,
@@ -19,6 +20,9 @@ concurrency: deploy
 permissions:
   contents: read
 jobs:
+  # Lint, types, unit tests and the ROM-free engine tests, on this commit.
+  check:
+    uses: ./.github/workflows/ci.yml
   # Whether the shadow's image changed since the last deploy that went out (not the last push:
   # a cancelled or failed run would be skipped over).
   changes:
@@ -42,15 +46,15 @@ jobs:
             git diff --quiet "$last" HEAD -- apps/shadow engine packages/protocol bun.lock package.json 'apps/*/package.json' .github/workflows/shadow-image.yml
           then echo shadow=false; else echo shadow=true; fi >> "$GITHUB_OUTPUT"
   image:
-    needs: changes
+    needs: [check, changes]
     if: needs.changes.outputs.shadow == 'true'
     permissions:
       contents: read
       packages: write
     uses: ./.github/workflows/shadow-image.yml
   deploy:
-    needs: [changes, image]
-    if: ${{ !cancelled() && needs.changes.result == 'success' && (needs.image.result == 'success' || needs.image.result == 'skipped') }}
+    needs: [check, changes, image]
+    if: ${{ !cancelled() && needs.check.result == 'success' && needs.changes.result == 'success' && (needs.image.result == 'success' || needs.image.result == 'skipped') }}
     runs-on: ubuntu-latest
     permissions:
       contents: read

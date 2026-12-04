@@ -207,6 +207,16 @@ outside the browser.
 | the site's wiring: pages, server, a Worker per console | `apps/web/e2e/*.ts` (browser profiles)                    | 10-40 s |
 | anything                                               | `bun run check` (lint, types, unit tests)                 |         |
 
+Your ROM and a base save go in `rom/` at the main checkout's top (gitignored,
+and worktrees use the same one): `rom/dqix.nds`, the USA ROM, and
+`rom/base.sav`, a save past Pavo's Rapportal (DQIX/editor's demo save does).
+With them, `git push` runs the native tests first when the push changes the
+engine, the shadow, the protocol or the harness (`.githooks/pre-push`, about
+2 minutes; `bun run setup` once per clone turns the hooks on), so nothing
+from the game leaves this machine. CI runs what needs no ROM: `bun run
+check`, the recompiler's semantic test and the relay's TLS test; a push to
+main deploys only once they pass.
+
 Test engine changes natively: the native harness runs N consoles of a Visit
 headless and uncapped on this PC (`DQIX_SESSION=local:N`, one thread per
 console, the Visit bot in each), from test saves it makes out of one base
@@ -272,7 +282,12 @@ covers one of the game's windows; at 1280x720 it checks the display
 setting (Classic and back) and a lost WebGL context. The game runs unpaced and stops at
 each frame a screenshot needs (`?fast`, dev only). `--runs equip,items`
 runs some; `--classic-crc` writes every frame's checksum in Classic, to
-compare with a native software build (`DQIX_CRC`).
+compare with a native software build (`DQIX_CRC`). A change players can see:
+screenshots before and after it, side by side with what differs in red,
+`bun e2e/compare.ts <before dir> <after dir>` (its header says how). An
+engine change reaches the dev server's page through the toolchain bundle:
+`scripts/build-toolchain-bundle.sh`, then restart `vite` (it reads the
+bundle's version once).
 
 Each player's browser profile is kept in `~/.cache/dqix-mmo-e2e/` (outside the repo: it holds the ROM), so the
 game is built in the tab once (`FRESH=1` starts them empty, `E2E_CORES=n`
