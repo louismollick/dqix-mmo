@@ -1,6 +1,6 @@
 import { heroTitle } from "@dqix-mmo/protocol/collection";
 import { PORTRAIT } from "@dqix-mmo/protocol/heroes";
-import { emptyCard } from "@dqix-mmo/protocol/save";
+import { emptyCard, hasAdventureLog } from "@dqix-mmo/protocol/save";
 import { OPENING_SKIP_S, TITLE_WAIT_S } from "@dqix-mmo/protocol/shadow";
 import { type ReactNode, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { type DisplayMode, displayEnv, loadDisplay, saveDisplay } from "../display";
@@ -216,7 +216,7 @@ export function GameView(props: {
     let game: Engine | null = null;
     /** The new Hero has been named (their opening's scenes follow): the name's keyboard has shown. */
     let named = false;
-    /** The game wrote a save that's stored: the opening is over, no more skips. */
+    /** A church save is stored: the opening is over, no more skips (the auto-save's quick saves come earlier, in the prologue). */
     let saved = false;
     /** A skip ended on the time the server's copy allows: none after it (the game, a little slower than real time, would soon be within again). */
     let spent = false;
@@ -270,7 +270,7 @@ export function GameView(props: {
         read.current = module.current?._dqix_quick_saves() ?? 0;
         // the title of the save the server keeps (not the title screen's backup copy)
         if (s.saver.push(save)) {
-          saved = true;
+          if (hasAdventureLog(save)) saved = true;
           s.title = heroTitle(save);
           s.portraitAt ??= Math.max(Date.now(), s.portraitLast + PORTRAIT_EVERY); // (one due already stays as it is)
         }
