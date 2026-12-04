@@ -134,8 +134,9 @@ export class Session {
           DQIX_SHADOW: "1",
           DQIX_JOURNAL_IN: "-",
           // the page's game booted this long ago (its title screen): the journal's pace counts from then,
-          // by the page's clock, which may be up to CLOCK_SLACK_S fast (clockOk); a new Hero's
-          // opening may also be skipped, that much further ahead (OPENING_SKIP_S)
+          // by the page's clock, which may be up to CLOCK_SLACK_S fast (clockOk), and its title is pressed
+          // through unpaced under a cover (ui/GameView.tsx: a few seconds ahead, half a minute if it gives up,
+          // within that slack); a new Hero's opening may also be skipped, that much further ahead (OPENING_SKIP_S)
           DQIX_JOURNAL_SINCE: String(
             Math.max(0, Math.round(now / 1000 + s.utcOffset - s.rtc)) +
               CLOCK_SLACK_S +
