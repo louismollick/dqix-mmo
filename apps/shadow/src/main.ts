@@ -52,7 +52,7 @@ const env = (name: string, fallback?: string): string => {
   return v;
 };
 
-const data = env("DQIX_DATA", "/data");
+const data = resolve(env("DQIX_DATA", "/data")); // (builds run in engine/, games in their session's directory)
 const rom = resolve(env("DQIX_ROM", join(data, "rom.nds")));
 const secret = env("SHADOW_SECRET");
 const secretBytes = Buffer.from(secret);

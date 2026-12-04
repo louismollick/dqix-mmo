@@ -28,7 +28,6 @@ interface Member {
   ws: WebSocket;
   name: string | null;
   host: boolean;
-  save: string | null;
   /** The Hero this player plays and the lease their page opened it with (where a gone PC's save goes). */
   hero: { id: string; lease: string } | null;
   /** The engine their page runs (the server's copy runs only its own). */
@@ -160,7 +159,6 @@ export class VisitRoom extends DurableObject<Env> {
       ws: server,
       name: null,
       host: false,
-      save: null,
       hero: null,
       engine: "",
       language: 1,
@@ -203,7 +201,6 @@ export class VisitRoom extends DurableObject<Env> {
         Object.assign(me, {
           name: msg.name,
           host,
-          save: msg.save,
           hero: msg.hero ?? null,
           engine: msg.engine ?? "",
           language: msg.language,
@@ -344,7 +341,6 @@ export class VisitRoom extends DurableObject<Env> {
         players: players.map((p, k) => ({ name: p.name ?? "?", save: saves[k] ?? "", language: p.language })),
         ...(meet && { meet }),
       });
-      m.save = null; // the room only passes saves on
     }
     this.watch = setInterval(() => this.stalled(), 5000);
   }

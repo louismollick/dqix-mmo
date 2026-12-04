@@ -118,9 +118,7 @@ async function shadowedVisit(code: string, [anonA, a]: [string, Hero], [anonB, b
     await new Promise((r) => (sock.onopen = r));
     // (the guest plays in French)
     const language = hostOf ? 1 : 2;
-    sock.send(
-      JSON.stringify({ t: "join", name, host: hostOf, save: btoa("x"), hero, engine: "e1", language }),
-    );
+    sock.send(JSON.stringify({ t: "join", name, host: hostOf, hero, engine: "e1", language }));
     const send = (m: object) => sock.send(JSON.stringify(m));
     return { sock, inbox, send, closed: () => closed };
   };

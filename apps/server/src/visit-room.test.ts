@@ -44,7 +44,6 @@ async function connect(code: string, anon?: string) {
 }
 
 /** The page's own save (what join carries; the room starts each console from the server's). */
-const save = (fill: number) => btoa(String.fromCharCode(...new Uint8Array(64).fill(fill)));
 const b64 = (s: Uint8Array) => btoa(String.fromCharCode(...s));
 const START = { t: "start", delay: 4, rtc: 1760000000, utcOffset: 3600, wideSide: 43 };
 
@@ -64,10 +63,10 @@ async function started(code: string, guestSaves = [card(2)]) {
   const a = await player("host", card(1));
   const b = await player("guest", ...guestSaves);
   const host = await connect(code, a.anon);
-  host.send({ t: "join", name: "Adenine", host: true, save: save(1), hero: a.hero });
+  host.send({ t: "join", name: "Adenine", host: true, hero: a.hero });
   await host.next("lobby");
   const guest = await connect(code, b.anon);
-  guest.send({ t: "join", name: "Bdenine", host: false, save: save(2), hero: b.hero, language: 2 });
+  guest.send({ t: "join", name: "Bdenine", host: false, hero: b.hero, language: 2 });
   guest.send({ t: "rtt", ms: 40 });
   for (;;) if ((await host.next("lobby")).players.some((p) => p.rtt === 40)) break;
   host.send(START);
@@ -98,10 +97,10 @@ const relayed = (v: ShadowVisit, k: number, f: number) =>
 
 test("a Visit in another language doesn't start with pages on different engines (an older page runs English)", async () => {
   const host = await connect("LANG1");
-  host.send({ t: "join", name: "Adenine", host: true, save: save(1), engine: "new", language: 3 });
+  host.send({ t: "join", name: "Adenine", host: true, engine: "new", language: 3 });
   await host.next("lobby");
   const guest = await connect("LANG1");
-  guest.send({ t: "join", name: "Bdenine", host: false, save: save(2), engine: "old" }); // (an older page sends no language)
+  guest.send({ t: "join", name: "Bdenine", host: false, engine: "old" }); // (an older page sends no language)
   guest.send({ t: "rtt", ms: 40 });
   for (;;) if ((await host.next("lobby")).players.some((p) => p.rtt === 40)) break;
   host.send(START);
@@ -168,15 +167,15 @@ test("a PC that disagrees with the server's copy about another console ends the 
 
 test("only the Host starts, and only with someone to play with", async () => {
   const host = await connect("ALONE");
-  host.send({ t: "join", name: "Adenine", host: true, save: save(1) });
+  host.send({ t: "join", name: "Adenine", host: true });
   host.send(START);
   expect((await host.next("error")).message).toMatch(/nobody/);
   const guest = await connect("ALONE");
-  guest.send({ t: "join", name: "Bdenine", host: false, save: save(2) });
+  guest.send({ t: "join", name: "Bdenine", host: false });
   guest.send(START);
   expect((await guest.next("error")).message).toMatch(/only the Host/);
   const second = await connect("ALONE");
-  second.send({ t: "join", name: "Cdenine", host: true, save: save(3) });
+  second.send({ t: "join", name: "Cdenine", host: true });
   expect(await second.closing()).toMatch(/already has a Host/);
   for (const x of [host, guest]) x.ws.close();
 });
@@ -193,10 +192,10 @@ test("buttons must come in order", async () => {
 async function refused(code: string, hero?: { id: string; lease: string }, anon?: string) {
   const a = await player("host", card(1));
   const host = await connect(code, a.anon);
-  host.send({ t: "join", name: "Adenine", host: true, save: save(1), hero: a.hero });
+  host.send({ t: "join", name: "Adenine", host: true, hero: a.hero });
   await host.next("lobby");
   const guest = await connect(code, anon);
-  guest.send({ t: "join", name: "Bdenine", host: false, save: save(2), ...(hero && { hero }) });
+  guest.send({ t: "join", name: "Bdenine", host: false, ...(hero && { hero }) });
   for (;;) if ((await host.next("lobby")).players.length === 2) break;
   host.send(START);
   return (await host.next("end")).reason;

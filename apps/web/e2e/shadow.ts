@@ -16,9 +16,9 @@
  *      opening the Hero again starts from that last checked save. B plays on.
  * Screenshots: e2e/shadow-playing.png, e2e/shadow-caught.png (gitignored).
  *
- * Needs `bun run dev` (the server, its shadow host and `vite`).
+ * Through e2e/run.ts (a stack of its own: the server, its shadow host and `vite`).
  *
- *   bun e2e/shadow.ts <rom.nds> <a.sav> [b.sav] [--minutes N]
+ *   bun e2e/run.ts shadow <rom.nds> <a.sav> [b.sav] [--minutes N]
  * The saves: the Western Stornway field, e.g.
  *   bun scripts/make-test-save.ts base.sav a.sav --place stornway-field --party 1 --player 1   (b: --player 2)
  */
@@ -32,7 +32,7 @@ const { positionals, values } = parseArgs({
   options: { minutes: { type: "string", default: "3" } },
 });
 const [rom, saveA, saveB] = positionals;
-if (!rom || !saveA) throw new Error("usage: bun e2e/shadow.ts <rom.nds> <a.sav> [b.sav] [--minutes N]");
+if (!rom || !saveA) throw new Error("usage: bun e2e/run.ts shadow <rom.nds> <a.sav> [b.sav] [--minutes N]");
 
 /** The gold on hand, in the game's memory (GameState+0x3970). */
 const GOLD = 0xf6d48;

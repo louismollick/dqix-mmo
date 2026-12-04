@@ -14,9 +14,9 @@
  * Quester's Rest lobby (never committed; e.g. the canvass test's
  * qr-adenine.sav and qr-bobbo.sav, or scripts/make-test-save.ts --place qr
  * with a look of each its own). Each profile builds the game from the ROM
- * first (scripts/build-toolchain-bundle.sh once). With `bun run dev`:
+ * first (scripts/build-toolchain-bundle.sh once). Through e2e/run.ts (a stack of its own):
  *
- *   bun e2e/ghosts.ts <rom.nds> <a.sav> <b.sav> [c.sav [d.sav]]
+ *   bun e2e/run.ts ghosts <rom.nds> <a.sav> <b.sav> [c.sav [d.sav]]
  *
  * Screenshots: e2e/ghosts-<player>.png (1920x1080) and
  * e2e/ghosts-<player>-phone.png (844x390), each player's view of the others.
@@ -26,7 +26,7 @@ import { openPlayer, profiles, sleep } from "./player";
 
 const [rom, ...saves] = process.argv.slice(2);
 if (!rom || saves.length < 2 || saves.length > 4)
-  throw new Error("usage: bun e2e/ghosts.ts <rom.nds> <a.sav> <b.sav> [c.sav [d.sav]]");
+  throw new Error("usage: bun e2e/run.ts ghosts <rom.nds> <a.sav> <b.sav> [c.sav [d.sav]]");
 const NAMES = ["A", "B", "C", "D"].slice(0, saves.length);
 
 type Pose = { x: number; y: number; z: number; facing: number; anim: number };

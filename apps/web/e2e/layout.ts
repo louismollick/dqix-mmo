@@ -27,9 +27,9 @@
  * (E2E_PROFILES or ~/.cache/dqix-mmo-e2e/layout-*, as player.ts's;
  * PREBUILT=1 skips the in-tab build). The game runs unpaced (`?fast`) and
  * stops at each frame something happens (window.__dqixPause, engine.ts).
- * With `bun run dev`:
+ * Through e2e/run.ts (a stack of its own):
  *
- *   bun e2e/layout.ts <rom.nds> <qr.sav> <field.sav> <pavo.sav> [options]
+ *   bun e2e/run.ts layout <rom.nds> <qr.sav> <field.sav> <pavo.sav> [options]
  *
  *   --browser B       chrome (default) or webkit
  *   --only SIZES      some of: 1080p,phone,720p,phone-portrait (default: 1080p,phone,720p;
@@ -48,7 +48,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 import { type BrowserContext, chromium, type Page, webkit } from "playwright-core";
-import { APP, DEV_PARAMS, PINNED_RTC, prepare } from "./player";
+import { APP, DEV_PARAMS, PINNED_CLOCK, prepare } from "./player";
 
 const { values: opt, positionals } = parseArgs({
   allowPositionals: true,
@@ -61,7 +61,7 @@ const { values: opt, positionals } = parseArgs({
 });
 const [rom, qrSave, fieldSave, pavoSave] = positionals;
 if (!rom || !qrSave || !fieldSave || !pavoSave)
-  throw new Error("usage: bun e2e/layout.ts <rom.nds> <qr.sav> <field.sav> <pavo.sav> [options]");
+  throw new Error("usage: bun e2e/run.ts layout <rom.nds> <qr.sav> <field.sav> <pavo.sav> [options]");
 const BROWSER = opt.browser === "webkit" ? "webkit" : "chrome";
 
 const IPHONE =
@@ -425,7 +425,7 @@ async function start(ctx: BrowserContext, run: Run, first: number): Promise<Page
   page.on("pageerror", (e) => console.log("pageerror:", e.message));
   const q = new URLSearchParams({
     DQIX_INPUT: run.input,
-    DQIX_RTC: PINNED_RTC,
+    ...PINNED_CLOCK,
     fast: "1",
     ...DEV_PARAMS,
     ...run.env,

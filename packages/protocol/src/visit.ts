@@ -126,8 +126,7 @@ export const VisitClientMessage = z.discriminatedUnion("t", [
     t: z.literal("join"),
     name: z.string().trim().min(1).max(16),
     host: z.boolean(),
-    save: z.string().min(1).max(VISIT_LIMITS.saveBase64).base64(),
-    /** The Hero this save is, and the lease this page opened it with (heroes.ts): where its save goes if this PC is gone. */
+    /** The Hero this player plays, and the lease this page opened it with (heroes.ts): its console starts from its save on the server. */
     hero: z.object({ id: z.uuid(), lease: z.uuid() }).optional(),
     /** The engine this page runs (apps/shadow/src/engine-version.ts): the server's copy runs only its own. */
     engine: z.string().max(64).optional(),

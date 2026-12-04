@@ -12,9 +12,9 @@
  * (an engine change needs scripts/build-toolchain-bundle.sh, then `vite`
  * restarted: it reads the bundle's version once):
  *
- *   bun e2e/layout.ts <rom> <saves...> --runs battle && mkdir -p /tmp/before && cp e2e/layout-*.png /tmp/before/
+ *   bun e2e/run.ts layout <rom> <saves...> --runs battle && mkdir -p /tmp/before && cp e2e/layout-*.png /tmp/before/
  *   (the change)
- *   bun e2e/layout.ts <rom> <saves...> --runs battle && bun e2e/compare.ts /tmp/before e2e
+ *   bun e2e/run.ts layout <rom> <saves...> --runs battle && bun e2e/compare.ts /tmp/before e2e
  */
 import { readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";

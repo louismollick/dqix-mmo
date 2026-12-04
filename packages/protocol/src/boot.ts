@@ -33,13 +33,16 @@ export const bootEnv = (b: ConsoleBoot): Record<string, string> => ({
 });
 
 /** A console's whole environment: `local` (this host's own settings) under the boot settings, which always win. */
-export const consoleEnv = (
+export function consoleEnv(
   boot: ConsoleBoot,
   local: Readonly<Record<string, string>>,
-): Record<string, string> => ({
-  ...local,
-  ...bootEnv(boot),
-});
+): Record<string, string> {
+  const env = bootEnv(boot);
+  for (const [k, v] of Object.entries(env))
+    if (local[k] !== undefined && local[k] !== v)
+      console.warn(`${k}=${local[k]} ignored: both copies of a console boot with ${v} (protocol boot.ts)`);
+  return { ...local, ...env };
+}
 
 /** Console k of a Visit, from the room's start as every PC and the server's copy get it: its player's language. */
 export const visitConsoleBoot = (

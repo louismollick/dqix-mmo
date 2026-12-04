@@ -185,12 +185,11 @@ test("a yes opens a Visit in the Host's world: only those let in get in, more jo
   expect([hostId, name]).toEqual([a.you, "A"]);
   expect((await b.next("visit")).code).toBe(code);
 
-  const save = btoa("save");
   const host = await visit(code, a.anon);
-  host.send({ t: "join", name: "A", host: false, save }); // the room decides who hosts
+  host.send({ t: "join", name: "A", host: false }); // the room decides who hosts
   expect((await host.lobby((m) => m.players.length === 1)).players[0]?.host).toBe(true);
   const guest = await visit(code, b.anon);
-  guest.send({ t: "join", name: "B", host: true, save });
+  guest.send({ t: "join", name: "B", host: true });
   const lobby = await host.lobby((m) => m.players.length === 2);
   expect(lobby.players.map((p) => p.host)).toEqual([true, false]);
   expect(lobby.invited).toBe(2);
@@ -212,14 +211,14 @@ test("a yes opens a Visit in the Host's world: only those let in get in, more jo
   // a Guest whose page drops keeps their place; one who backs out (bye) frees it
   guest.close();
   const back = await visit(code, b.anon);
-  back.send({ t: "join", name: "B", host: false, save });
+  back.send({ t: "join", name: "B", host: false });
   await host.lobby((m) => m.players.length === 2);
   back.send({ t: "bye" });
   expect((await host.lobby((m) => m.invited === 2 && m.players.length === 1)).players[0]?.name).toBe("A");
 
   // the Host leaving the lobby (backing out, bye) calls it off
   const other = await visit(code, c.anon);
-  other.send({ t: "join", name: "C", host: false, save });
+  other.send({ t: "join", name: "C", host: false });
   await host.lobby((m) => m.players.length === 2);
   host.send({ t: "bye" });
   expect(await other.ended()).toMatch(/A left, so the Visit is off/);
@@ -233,14 +232,13 @@ test("a yes while the Host's Visit plays opens the next one, for everyone on it 
   await yes(a, b, "invite");
   const { code } = await a.next("visit");
   await b.next("visit");
-  const save = btoa("save");
   // (a Visit plays Heroes that saved at a church)
   const heroA = await w.visitHero(w.api(a.anon), churchSave());
   const heroB = await w.visitHero(w.api(b.anon), churchSave());
   const host = await visit(code, a.anon);
-  host.send({ t: "join", name: "A", host: true, save, hero: heroA });
+  host.send({ t: "join", name: "A", host: true, hero: heroA });
   const guest = await visit(code, b.anon);
-  guest.send({ t: "join", name: "B", host: false, save, hero: heroB });
+  guest.send({ t: "join", name: "B", host: false, hero: heroB });
   await host.lobby((m) => m.players.length === 2);
   host.send({ t: "start", delay: 4, rtc: 0, utcOffset: 0, wideSide: 0 });
   await host.started();
@@ -253,7 +251,7 @@ test("a yes while the Host's Visit plays opens the next one, for everyone on it 
   host.send({ t: "leaving", next: next.code });
   expect((await guest.leaving()).next).toBe(next.code);
   const late = await visit(next.code, c.anon);
-  late.send({ t: "join", name: "C", host: false, save });
+  late.send({ t: "join", name: "C", host: false });
   expect((await late.lobby((m) => m.players.length === 1)).invited).toBe(3);
   // nobody else gets into the playing one
   const stranger = await visit(code, c.anon);

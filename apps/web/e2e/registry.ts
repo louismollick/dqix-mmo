@@ -29,7 +29,7 @@
  *
  *   (apps/server) bunx wrangler dev --var SHADOW_SECRET:e2e
  *   (apps/web)    bunx vite
- *   (apps/web)    bun e2e/registry.ts <rom.nds> <a.sav> <b.sav>
+ *   (apps/web)    bun e2e/run.ts registry <rom.nds> <a.sav> <b.sav>
  *
  * API=http://... is the server itself (default: through the site's proxy).
  * Screenshots: e2e/registry-*.png (gitignored).
@@ -45,7 +45,7 @@ import {
   BOOT,
   DEV_PARAMS,
   keptSave,
-  PINNED_RTC,
+  PINNED_CLOCK,
   prepare,
   profiles,
   SHADOW_SECRET,
@@ -53,7 +53,7 @@ import {
 } from "./player";
 
 const [rom, saveA, saveB] = process.argv.slice(2);
-if (!rom || !saveA || !saveB) throw new Error("usage: bun e2e/registry.ts <rom.nds> <a.sav> <b.sav>");
+if (!rom || !saveA || !saveB) throw new Error("usage: bun e2e/run.ts registry <rom.nds> <a.sav> <b.sav>");
 const API = process.env.API ?? APP;
 const PHONE = { width: 390, height: 844 };
 const DESKTOP = { width: 1280, height: 800 };
@@ -155,7 +155,7 @@ try {
     check(put.status === 204, `the shadow stored A's save (${put.status})`);
   }
 
-  await a.goto(`${APP}?${new URLSearchParams({ DQIX_INPUT: BOOT, DQIX_RTC: PINNED_RTC, ...DEV_PARAMS })}`);
+  await a.goto(`${APP}?${new URLSearchParams({ DQIX_INPUT: BOOT, ...PINNED_CLOCK, ...DEV_PARAMS })}`);
   await a.locator('input[type="file"]').setInputFiles(rom);
   const row = a.locator(".hero-log"); // the picked Hero's log (the first)
   await row.getByText(/Lv \d+/).waitFor({ timeout: 900_000 });
@@ -234,7 +234,7 @@ try {
   watch.close();
 
   const heroB = await prepare(b, saveB);
-  const q = new URLSearchParams({ hero: heroB, DQIX_INPUT: TALK, DQIX_RTC: PINNED_RTC, ...DEV_PARAMS });
+  const q = new URLSearchParams({ hero: heroB, DQIX_INPUT: TALK, ...PINNED_CLOCK, ...DEV_PARAMS });
   await b.goto(`${APP}?${q}`);
   await b.locator('input[type="file"]').setInputFiles(rom);
   const maps = (page: Page) =>

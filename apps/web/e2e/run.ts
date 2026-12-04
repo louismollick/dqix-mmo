@@ -36,19 +36,32 @@ if (!existsSync(rom))
 const LOGS = join(ROOT, "engine/build/e2e-stack");
 mkdirSync(LOGS, { recursive: true });
 const procs: ChildProcess[] = [];
-const start = (name: string, [cmd = "", ...rest]: string[], cwd: string, env: Record<string, string> = {}) =>
-  procs.push(
-    // each in a process group of its own, so stopping it stops what it started too (wrangler's workerd)
-    spawn(cmd, rest, {
-      cwd,
-      env: { ...process.env, ...env },
-      stdio: ["ignore", openSync(join(LOGS, `${name}.log`), "w"), openSync(join(LOGS, `${name}.log`), "a")],
-      detached: true,
-    }),
+/** The first of the stack to exit early, and how: the run stops there. */
+let died: string | null = null;
+function start(name: string, [cmd = "", ...rest]: string[], cwd: string, env: Record<string, string> = {}) {
+  // each in a process group of its own, so stopping it stops what it started too (wrangler's workerd)
+  const p = spawn(cmd, rest, {
+    cwd,
+    env: { ...process.env, ...env },
+    stdio: ["ignore", openSync(join(LOGS, `${name}.log`), "w"), openSync(join(LOGS, `${name}.log`), "a")],
+    detached: true,
+  });
+  p.on("exit", (code) => {
+    died ??= `${name} exited (${code}): see ${join(LOGS, `${name}.log`)}`;
+  });
+  procs.push(p);
+}
+function stop() {
+  for (const p of procs)
+    try {
+      if (p.pid && p.exitCode === null) process.kill(-p.pid, "SIGTERM");
+    } catch {} // (gone already)
+}
+const answers = (url: string) =>
+  fetch(url).then(
+    () => true,
+    () => false,
   );
-const stop = () => {
-  for (const p of procs) if (p.pid) process.kill(-p.pid, "SIGTERM");
-};
 process.on("SIGINT", () => {
   stop();
   process.exit(130);
@@ -58,19 +71,17 @@ process.on("SIGINT", () => {
 async function ready(url: string, minutes: number) {
   const until = Date.now() + minutes * 60_000;
   for (;;) {
-    if (
-      await fetch(url).then(
-        () => true,
-        () => false,
-      )
-    )
-      return;
+    if (died) throw new Error(died);
+    if (await answers(url)) return;
     if (Date.now() > until) throw new Error(`${url} didn't come up`);
     await new Promise((r) => setTimeout(r, 500));
   }
 }
 
 try {
+  for (const port of Object.values(PORTS))
+    if (await answers(`http://localhost:${port}/`))
+      throw new Error(`port ${port} is in use: stop what runs there first`);
   start(
     "server",
     [

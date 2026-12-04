@@ -7,9 +7,9 @@
  *
  * Needs your ROM and a save for each player (the first is the Host's; any
  * save past the point where Pavo opens the Rapportal, anywhere in the
- * world). Each profile builds the game from the ROM first. With `bun run dev`:
+ * world). Each profile builds the game from the ROM first. Through e2e/run.ts (a stack of its own):
  *
- *   bun e2e/visit.ts <rom.nds> <host.sav> <guest.sav> [<guest.sav> ...] [options]
+ *   bun e2e/run.ts visit <rom.nds> <host.sav> <guest.sav> [<guest.sav> ...] [options]
  *
  *   --app URL        the site (default: APP, as every e2e script: e2e/run.ts sets it)
  *   --fast           run uncapped after the start too, instead of at the DS's 60 fps
@@ -61,7 +61,7 @@ import { appendFileSync, readFileSync } from "node:fs";
 import { parseArgs } from "node:util";
 import { crc32, quickSpot } from "@dqix-mmo/protocol/save";
 import type { Page } from "playwright-core";
-import { APP, DEV_PARAMS, keptSave, type Profiles, prepare, profiles } from "./player";
+import { APP, DEV_PARAMS, keptSave, PINNED_CLOCK, type Profiles, prepare, profiles } from "./player";
 
 const { values: opt, positionals } = parseArgs({
   allowPositionals: true,
@@ -85,7 +85,7 @@ const { values: opt, positionals } = parseArgs({
 });
 const [rom, ...saves] = positionals;
 if (!rom || saves.length < 2 || saves.length > 4)
-  throw new Error("usage: bun e2e/visit.ts <rom.nds> <host.sav> <guest.sav> [<guest.sav> ...] [options]");
+  throw new Error("usage: bun e2e/run.ts visit <rom.nds> <host.sav> <guest.sav> [<guest.sav> ...] [options]");
 
 const CODE = `E2E${Date.now().toString(36).toUpperCase()}`;
 const NAMES = ["Ann", "Bobbo", "Cid", "Dee"];
@@ -138,7 +138,14 @@ async function player(browser: Profiles, k: number, save: string) {
   const page = context.pages()[0] as Page;
   page.on("pageerror", (e) => console.log(`${name} pageerror:`, e.message));
   const hero = await prepare(page, save, opt.app);
-  const q = new URLSearchParams({ visit: CODE, name, hero, ...DEV_PARAMS });
+  const q = new URLSearchParams({
+    visit: CODE,
+    name,
+    hero,
+    rtc: PINNED_CLOCK.DQIX_RTC,
+    utc: PINNED_CLOCK.DQIX_UTC_OFFSET,
+    ...DEV_PARAMS,
+  });
   if (k === 0) {
     q.set("host", "1");
     q.set("players", String(saves.length));

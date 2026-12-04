@@ -33,8 +33,10 @@ export interface VisitParams {
   fps: number;
   /** The Visit bot starts the Visit behind a loading screen (false: the players do it, dev). */
   bot: boolean;
-  /** Host only: a fixed input delay instead of the measured one. */
+  /** Host only: a fixed input delay instead of the measured one; dev: a fixed clock and time zone (e2e). */
   delay?: number;
+  rtc?: number;
+  utcOffset?: number;
   /** Host only: the wide side instead of 16:9's (room.ts; 0: the DS's own view). */
   wideSide?: number;
   /** Host only, after a restart: where the Host stood when the last Visit ended; everyone meets there. */
@@ -104,7 +106,6 @@ export function VisitView(props: {
         {
           name: params.name,
           host: params.host,
-          save: props.save,
           hero: props.hero,
           language: props.language.language,
         },
@@ -298,9 +299,11 @@ export function VisitView(props: {
 
   const host = view.players.find((p) => p.id === view.you)?.host ?? false;
   const start = () => {
-    const { delay, wideSide, meet } = params;
+    const { delay, rtc, utcOffset, wideSide, meet } = params;
     room.start({
       ...(delay !== undefined && { delay }),
+      ...(rtc !== undefined && { rtc }),
+      ...(utcOffset !== undefined && { utcOffset }),
       ...(wideSide !== undefined && { wideSide }),
       ...(meet && { meet }),
     });
@@ -473,7 +476,8 @@ export function visitUrl(code: string, name: string, hero: string): string {
  * and for a dev Visit (no accounts) host=1, and optionally players (Host:
  * start when that many are in), fps (0: uncapped), bot=0 (no Visit bot:
  * press through it yourself, or DQIX_INPUT; nothing is saved), delay,
- * wide (the wide side, 0-128), meet (a restart's
+ * rtc and utc (dev: a pinned clock, which only the e2e stack's shadow host
+ * takes: e2e/run.ts), wide (the wide side, 0-128), meet (a restart's
  * meeting spot, map,x,y,z: the Host's page), again=1 (the Host's page after a restart: start once all are back), and in dev DQIX_* variables for this player's console.
  */
 export function visitFromUrl(search: string): VisitParams | null {
@@ -486,6 +490,8 @@ export function visitFromUrl(search: string): VisitParams | null {
     return v === null || v === "" || !Number.isFinite(Number(v)) ? undefined : Number(v);
   };
   const delay = num("delay");
+  const rtc = import.meta.env.DEV ? num("rtc") : undefined;
+  const utcOffset = import.meta.env.DEV ? num("utc") : undefined;
   const players = num("players");
   const wideSide = num("wide");
   const m = (q.get("meet") ?? "").split(",").map(Number);
@@ -502,6 +508,8 @@ export function visitFromUrl(search: string): VisitParams | null {
     again: q.get("again") === "1",
     ...(players !== undefined && { players }),
     ...(delay !== undefined && { delay }),
+    ...(rtc !== undefined && { rtc }),
+    ...(utcOffset !== undefined && { utcOffset }),
     ...(wideSide !== undefined && { wideSide }),
     ...(meet && { meet }),
     env: import.meta.env.DEV

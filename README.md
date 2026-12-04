@@ -262,24 +262,24 @@ new anonymous account whose Hero the script makes from its save:
 
 ```sh
 cd apps/web   # each line: bun e2e/run.ts <script> ..., e.g. bun e2e/run.ts heroes rom.nds a.sav
-bun e2e/build-time.ts rom.nds [--phone]   # the first visit's build, timed phase by phase, and its peak memory
-bun e2e/heroes.ts rom.nds a.sav           # the Hero list: a Hero with a save, play it, a reload goes back in
-bun e2e/ghosts.ts rom.nds a.sav b.sav [c.sav [d.sav]]   # each sees the others' Ghosts walk, in their own looks (any party size)
-bun e2e/canvass.ts rom.nds a.sav b.sav    # each canvasses the other
-bun e2e/dqvc.ts rom.nds qr-adenine.sav    # Sellma, Connect, this week's stock, a purchase (and the shadow follows it)
-bun e2e/collection.ts rom.nds a.sav b.sav # A's title on the Hero list, nameplate and card; its Progress page
-bun e2e/invite.ts rom.nds a.sav b.sav      # A invites B from the nameplate, a whisper; the Host's Start, Visit chat, End
-bun e2e/invite.ts rom.nds a.sav b.sav --restart   # a third player asks mid-Visit, A allows: both go straight on to the new one
-bun e2e/invite.ts rom.nds a.sav b.sav --crash     # B's tab closes mid-Visit: A's PC plays B home and stores B's save
-bun e2e/visit.ts rom.nds host.sav guest.sav [guest.sav ...] [--end]   # a Visit of 2 to 4
-bun e2e/visit.ts rom.nds host.sav guest.sav --hud   # a Visit's HUD and layout: the field, the X menu, a battle
-bun e2e/visit-shadow.ts rom.nds host.sav guest.sav  # a Visit on the server's copy: the Guest's loot saved by it; a cheat caught
-bun e2e/layout.ts rom.nds qr.sav field.sav pavo.sav [--browser webkit] # every screen in Enhanced, desktop and phone sizes
-bun e2e/controls.ts rom.nds save.sav      # keyboard and controller: walking, menus, the Controls panel
-bun e2e/touch.ts rom.nds save.sav         # a phone's on-screen buttons
-bun e2e/language.ts rom.nds save.sav <language file> <out dir> <input> <frame,...>   # a language file drawn over the game
-bun e2e/registry.ts rom.nds a.sav b.sav   # the treasure-map registry: who found a grotto first
-bun e2e/shadow.ts rom.nds a.sav [b.sav]   # solo games on the server's copy; a cheat caught
+bun e2e/run.ts build-time rom.nds [--phone]   # the first visit's build, timed phase by phase, and its peak memory
+bun e2e/run.ts heroes rom.nds a.sav           # the Hero list: a Hero with a save, play it, a reload goes back in
+bun e2e/run.ts ghosts rom.nds a.sav b.sav [c.sav [d.sav]]   # each sees the others' Ghosts walk, in their own looks (any party size)
+bun e2e/run.ts canvass rom.nds a.sav b.sav    # each canvasses the other
+bun e2e/run.ts dqvc rom.nds qr-adenine.sav    # Sellma, Connect, this week's stock, a purchase (and the shadow follows it)
+bun e2e/run.ts collection rom.nds a.sav b.sav # A's title on the Hero list, nameplate and card; its Progress page
+bun e2e/run.ts invite rom.nds a.sav b.sav      # A invites B from the nameplate, a whisper; the Host's Start, Visit chat, End
+bun e2e/run.ts invite rom.nds a.sav b.sav --restart   # a third player asks mid-Visit, A allows: both go straight on to the new one
+bun e2e/run.ts invite rom.nds a.sav b.sav --crash     # B's tab closes mid-Visit: A's PC plays B home and stores B's save
+bun e2e/run.ts visit rom.nds host.sav guest.sav [guest.sav ...] [--end]   # a Visit of 2 to 4
+bun e2e/run.ts visit rom.nds host.sav guest.sav --hud   # a Visit's HUD and layout: the field, the X menu, a battle
+bun e2e/run.ts visit-shadow rom.nds host.sav guest.sav  # a Visit on the server's copy: the Guest's loot saved by it; a cheat caught
+bun e2e/run.ts layout rom.nds qr.sav field.sav pavo.sav [--browser webkit] # every screen in Enhanced, desktop and phone sizes
+bun e2e/run.ts controls rom.nds save.sav      # keyboard and controller: walking, menus, the Controls panel
+bun e2e/run.ts touch rom.nds save.sav         # a phone's on-screen buttons
+bun e2e/run.ts language rom.nds save.sav <language file> <out dir> <input> <frame,...>   # a language file drawn over the game
+bun e2e/run.ts registry rom.nds a.sav b.sav   # the treasure-map registry: who found a grotto first
+bun e2e/run.ts shadow rom.nds a.sav [b.sav]   # solo games on the server's copy; a cheat caught
 ```
 
 `e2e/layout.ts` saves a screenshot of every kind of screen (field, menus,

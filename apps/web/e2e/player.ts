@@ -24,7 +24,7 @@ export const DEV_PARAMS: Record<string, string> = {
   ...(process.env.BOOTSKIP && { DQIX_BOOTSKIP: "1" }),
 };
 /** The clock every e2e game boots with (dev: net/shadow.ts bootClock), so its random encounters replay alike. */
-export const PINNED_RTC = "1760000000";
+export const PINNED_CLOCK = { DQIX_RTC: "1760000000", DQIX_UTC_OFFSET: "0" };
 /** Scripted presses from the title screen into the field (engine/tests/canvass/run.sh's BOOT). */
 export const BOOT = "600:A:5;800:A:5;1000:A:5;1200:A:5;1400:A:5;1600:A:5;1800:A:5;2000:B:5;2200:B:5";
 /**
@@ -133,7 +133,7 @@ export async function openPlayer(
   const page = context.pages()[0] as Page;
   page.on("pageerror", (e) => console.log(`${name} pageerror:`, e.message));
   const hero = await prepare(page, save);
-  const q = new URLSearchParams({ hero, DQIX_INPUT: BOOT, DQIX_RTC: PINNED_RTC, ...DEV_PARAMS, ...params });
+  const q = new URLSearchParams({ hero, DQIX_INPUT: BOOT, ...PINNED_CLOCK, ...DEV_PARAMS, ...params });
   await page.goto(`${APP}?${q}`);
   await page.locator('input[type="file"]').setInputFiles(rom);
   return page;

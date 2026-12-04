@@ -6,17 +6,17 @@
  * card, and opens A's Progress from the card.
  *
  * Needs your ROM and two saves standing in the Quester's Rest lobby (e.g.
- * the canvass test's qr-adenine.sav and qr-bobbo.sav). With `bun run dev`:
+ * the canvass test's qr-adenine.sav and qr-bobbo.sav). Through e2e/run.ts (a stack of its own):
  *
- *   bun e2e/collection.ts <rom.nds> <a.sav> <b.sav>
+ *   bun e2e/run.ts collection <rom.nds> <a.sav> <b.sav>
  *
  * Screenshots, desktop and phone: e2e/collection-*.png (gitignored).
  */
 import type { Page } from "playwright-core";
-import { APP, BOOT, DEV_PARAMS, openPlayer, PINNED_RTC, prepare, profiles, sleep } from "./player";
+import { APP, BOOT, DEV_PARAMS, openPlayer, PINNED_CLOCK, prepare, profiles, sleep } from "./player";
 
 const [rom, saveA, saveB] = process.argv.slice(2);
-if (!rom || !saveA || !saveB) throw new Error("usage: bun e2e/collection.ts <rom.nds> <a.sav> <b.sav>");
+if (!rom || !saveA || !saveB) throw new Error("usage: bun e2e/run.ts collection <rom.nds> <a.sav> <b.sav>");
 
 const PHONE = { width: 390, height: 844 };
 const DESKTOP = { width: 1280, height: 800 };
@@ -50,7 +50,7 @@ try {
   const a = ctx.pages()[0] as Page;
   a.on("pageerror", (e) => console.log("A pageerror:", e.message));
   await prepare(a, saveA);
-  await a.goto(`${APP}?${new URLSearchParams({ DQIX_INPUT: BOOT, DQIX_RTC: PINNED_RTC, ...DEV_PARAMS })}`);
+  await a.goto(`${APP}?${new URLSearchParams({ DQIX_INPUT: BOOT, ...PINNED_CLOCK, ...DEV_PARAMS })}`);
   await a.locator('input[type="file"]').setInputFiles(rom);
   const row = a.locator(".hero-log"); // the picked Hero's log (the first)
   await row.getByText(/Lv \d+/).waitFor({ timeout: 900_000 });

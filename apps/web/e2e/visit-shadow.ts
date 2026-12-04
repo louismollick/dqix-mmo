@@ -21,8 +21,8 @@
  *      one from the first Visit: the cheat isn't saved.
  * Screenshots: e2e/visit-shadow-*.png (gitignored).
  *
- * Needs `bun run dev` (the server, its shadow host and `vite`), then
- *   PREBUILT=1 bun e2e/visit-shadow.ts <rom.nds> <host.sav> <guest.sav> [--leave]
+ * Through e2e/run.ts (a stack of its own: the server, its shadow host and `vite`):
+ *   PREBUILT=1 bun e2e/run.ts visit-shadow <rom.nds> <host.sav> <guest.sav> [--leave]
  * --leave: in 2., the Guest leaves the Visit alone instead (its save stored
  * by the server's copy while the Host plays on), then the Host ends it.
  * The saves: any past the point where Pavo opens the Rapportal, on the
@@ -43,7 +43,7 @@ const { positionals, values } = parseArgs({
 });
 const [rom, hostSave, guestSave] = positionals;
 if (!rom || !hostSave || !guestSave)
-  throw new Error("usage: bun e2e/visit-shadow.ts <rom.nds> <host.sav> <guest.sav> [--minutes N]");
+  throw new Error("usage: bun e2e/run.ts visit-shadow <rom.nds> <host.sav> <guest.sav> [--minutes N]");
 const SHOTS = "e2e/visit-shadow";
 
 /** The gold on hand: in a console's memory (GameState+0x3970), and in a save's slot. */
