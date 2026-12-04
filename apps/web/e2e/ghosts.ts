@@ -7,7 +7,8 @@
  * while their auto-save on arriving is due (the quick save waits for builds,
  * engine/runtime/autosave.c). Then the others step apart and every player
  * sees every other one's Ghost in that player's own look, whatever the size
- * of their party (a full party of 4 too).
+ * of their party (a full party of 4 too). While A has Battle Records open,
+ * B's nameplate isn't drawn over it, and it comes back after.
  *
  * Needs your ROM and saves of Heroes that look different, standing in the
  * Quester's Rest lobby (never committed; e.g. the canvass test's
@@ -74,6 +75,23 @@ const probe = (page: Page) =>
       ghosts,
     };
   });
+
+/** What the window shows (engine/runtime/layout.h; web_gl.c dqix_gl_layout), or null in Classic. */
+const layoutMode = (page: Page) =>
+  page.evaluate(() => {
+    const m = (
+      window as unknown as { __dqix?: { module: { HEAPU8: Uint8Array; _dqix_gl_layout(): number } } }
+    ).__dqix?.module;
+    const at = m?._dqix_gl_layout();
+    const mode = m && at ? new Float32Array(m.HEAPU8.buffer, at, 20)[14] : undefined;
+    return mode === undefined ? null : (["world", "pages", "single", "stacked"][mode] ?? null);
+  });
+
+/** Polls `ok` until it holds, for up to 30 s. */
+async function until(ok: () => Promise<boolean>): Promise<boolean> {
+  for (const t0 = Date.now(); Date.now() - t0 < 30_000; await sleep(250)) if (await ok()) return true;
+  return false;
+}
 
 const UNIT = 4096;
 const dist = (a: Pose, b: Pose) => Math.hypot(a.x - b.x, a.z - b.z) / UNIT;
@@ -152,6 +170,46 @@ try {
   const [on, px, py] = bGhost?.plate ?? [0, 0, 0];
   check(!!on && px > 0 && px < 256 && py > 192 && py < 384, "B's Ghost has a nameplate on A's field screen");
   check(!!pa?.hero && !!aGhost && dist(pa.hero, aGhost) < 0.1, "B draws A's Ghost where A's Hero is");
+
+  // A opens Battle Records (X, right, down, A): a menu screen of its own, the field no longer
+  // drawn, though the game still has the Hero free to walk. B's nameplate goes with the field
+  // (it once stayed over the menu, #48), and comes back with it.
+  /** B's Ghost in A's table: null when it isn't there, else whether its nameplate is drawn. */
+  const bPlate = async () => {
+    const g = ghostOf(await probe(a), bHero?.look);
+    return g ? !!g.plate[0] : null;
+  };
+  for (const [key, wait] of [
+    ["Tab", 2000],
+    ["ArrowRight", 1000],
+    ["ArrowDown", 1000],
+    ["Enter", 0],
+  ] as const) {
+    await a.keyboard.down(key);
+    await sleep(100);
+    await a.keyboard.up(key);
+    await sleep(wait);
+  }
+  const records = await until(async () => (await layoutMode(a)) === "pages");
+  check(records, "A opened Battle Records (two pages)");
+  await sleep(1000);
+  const [plate, still] = [await bPlate(), (await layoutMode(a)) === "pages"];
+  check(
+    records && still && plate === false,
+    "B's nameplate isn't drawn over A's Battle Records (its Ghost still there)",
+  );
+  // back out (B) until the field shows and the Hero can walk: Battle Records, then the X menu
+  const onField = async () => (await layoutMode(a)) === "world" && !!(await probe(a))?.hero?.free;
+  for (let i = 0; i < 4 && !(await onField()); i++) {
+    await a.keyboard.down("Escape");
+    await sleep(100);
+    await a.keyboard.up("Escape");
+    await sleep(1500);
+  }
+  check(
+    (await onField()) && (await until(async () => (await bPlate()) === true)),
+    "B's nameplate is back once A is on the field again",
+  );
 
   // The others step apart (C down, toward the camera, D up), so every Ghost shows; then each
   // player sees each other one in that player's own look, built in a few seconds.

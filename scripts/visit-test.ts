@@ -40,7 +40,7 @@
  * gitignored, it is the game's code). Prints wall-clock timings.
  */
 import { spawn, spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { createInterface } from "node:readline";
 import { parseArgs } from "node:util";
@@ -166,7 +166,14 @@ function build() {
     "tags.txt",
     "wrap.txt",
   ];
-  const newest = Math.max(statSync(rom).mtimeMs, ...inputs.map((f) => statSync(join(ENGINE, f)).mtimeMs));
+  // (and the recompiler's config, every file of it)
+  const config = readdirSync(join(ENGINE, "config"), { recursive: true }).map((f) =>
+    join("config", String(f)),
+  );
+  const newest = Math.max(
+    statSync(rom).mtimeMs,
+    ...[...inputs, ...config].map((f) => statSync(join(ENGINE, f)).mtimeMs),
+  );
   const want = `${rom}\n${newest}`;
   const run = (cmd: string, args: string[]) => {
     const r = spawnSync(cmd, args, { cwd: ENGINE, encoding: "utf8" });

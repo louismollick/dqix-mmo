@@ -1,0 +1,69 @@
+#!/bin/sh
+# Before a push that changes the engine, the shadow, the protocol or the
+# native test harness: the engine's tests that need your ROM (README
+# "Testing"), here, so nothing from the game leaves this machine. About 1-2
+# minutes. Enabled by `bun run setup`.
+#
+# The ROM and a base save, in the main checkout's rom/ (gitignored; worktrees
+# use the same one):
+#   rom/dqix.nds   the USA ROM
+#   rom/base.sav   a save past Pavo's Rapportal (DQIX/editor's demo save)
+# Without them it says so and lets the push through.
+set -eu
+zero=0000000000000000000000000000000000000000
+paths="engine apps/shadow packages/protocol scripts/visit-test.ts scripts/make-test-save.ts"
+say() { echo "pre-push: $*" >&2; }
+
+# The commit to test: one being pushed that changes those paths, against what
+# the remote has (a new branch: against where it left main; a remote commit
+# not here: assume it does).
+want=""
+head=$(git rev-parse HEAD)
+while read -r _ lsha _ rsha; do
+  [ "$lsha" = "$zero" ] && continue # a branch deleted
+  if [ "$rsha" = "$zero" ]; then
+    rsha=$(git merge-base origin/main "$lsha" 2>/dev/null || true)
+  elif ! git cat-file -e "$rsha^{commit}" 2>/dev/null; then
+    rsha=""
+  fi
+  # shellcheck disable=SC2086
+  if [ -n "$rsha" ] && git diff --quiet "$rsha" "$lsha" -- $paths; then continue; fi
+  # (several: the one checked out, if it is one of them)
+  [ "$want" = "$head" ] || want=$lsha
+done
+[ -n "$want" ] || exit 0
+
+rom=$(dirname "$(git rev-parse --path-format=absolute --git-common-dir)")/rom
+if [ ! -f "$rom/dqix.nds" ] || [ ! -f "$rom/base.sav" ]; then
+  say "no $rom/dqix.nds and base.sav: the native tests are skipped"
+  exit 0
+fi
+# The tests build what is checked out, so that must be what is pushed.
+if [ "$want" != "$head" ]; then
+  say "$want isn't checked out: the native tests are skipped (check it out and push again to run them)"
+  exit 0
+fi
+# (new files too: the build would take them)
+# shellcheck disable=SC2086
+if [ -n "$(git status --porcelain -- $paths)" ]; then
+  say "uncommitted changes under $paths: commit or stash them first (the tests would build them)"
+  exit 1
+fi
+
+cd "$(git rev-parse --show-toplevel)"
+log=engine/build/pre-push
+mkdir -p "$log" engine/build/saves
+run() { # name command...: its output to $log/name.log, the end of it shown if it fails
+  name=$1
+  shift
+  if ! "$@" >"$log/$name.log" 2>&1; then
+    tail -n 30 "$log/$name.log" >&2
+    say "$name FAILED (all of it: $log/$name.log)"
+    exit 1
+  fi
+}
+say "the native tests (a Visit of 2, twice and in the shadow; a solo game's shadow): about 1-2 minutes"
+run visit engine/tests/visit/run.sh "$rom/dqix.nds" 2 walk,menu,end --twice --shadow --base "$rom/base.sav"
+run field-save bun scripts/make-test-save.ts "$rom/base.sav" engine/build/saves/field.sav --place stornway-field
+run shadow engine/tests/shadow/run.sh "$rom/dqix.nds" engine/build/saves/field.sav
+echo "native: ALL OK @ $(git rev-parse --short HEAD)"

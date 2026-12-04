@@ -5,7 +5,8 @@
  * window shows in each (the engine's layout mode, engine/runtime/layout.h):
  * the second DS screen is never shown whole, except a two-page menu's pages
  * (side by side in one panel) and a movie over both screens. Fades keep the
- * layout before them (sampled through an inn's night).
+ * layout before them (sampled through an inn's night). A battle's command
+ * window only shows once the game has drawn it (never its pink backdrop).
  *
  * States: the field, the X menu, Equip (touched where the moved menu shows
  * it), dialogue, a battle's commands, messages and submenus, Pavo's scene;
@@ -133,6 +134,8 @@ interface Run {
   type?: Record<number, string>;
   /** From, to, the mode it must keep all along (sampled every 4 frames): fades hold the layout. "top": the top screen alone. */
   steady?: [from: number, to: number, mode: Mode | "one" | "top"][];
+  /** From, to (every 4 frames): whenever the battle's command window shows, the game drew one (commandsDrawn). */
+  commands?: [from: number, to: number];
   /** After the last event: a check of the game's RAM. */
   after?: (page: Page) => Promise<void>;
   env?: Record<string, string>;
@@ -173,6 +176,8 @@ const RUNS: Run[] = [
       5600: ["battle-turn4", "world"],
     },
     taps: { 3505: { command: [0.35, 0.2] } },
+    // the battle's first frames, before the game draws its commands
+    commands: [3000, 3520],
     cards: true,
   },
   {
@@ -475,7 +480,8 @@ type Event =
   | { f: number; shot: [string, Mode | "classic"] }
   | { f: number; tap: Tap }
   | { f: number; type: string }
-  | { f: number; steady: Mode | "one" | "top" };
+  | { f: number; steady: Mode | "one" | "top" }
+  | { f: number; commands: true };
 
 async function play(ctx: BrowserContext, size: Size, run: Run) {
   const t0 = Date.now();
@@ -486,14 +492,22 @@ async function play(ctx: BrowserContext, size: Size, run: Run) {
     ...(run.steady ?? []).flatMap(([from, to, steady]) =>
       Array.from({ length: Math.floor((to - from) / 4) + 1 }, (_, i) => ({ f: from + 4 * i, steady })),
     ),
+    ...(run.commands
+      ? Array.from({ length: Math.floor((run.commands[1] - run.commands[0]) / 4) + 1 }, (_, i) => ({
+          f: (run.commands?.[0] ?? 0) + 4 * i,
+          commands: true as const,
+        }))
+      : []),
   ].sort((a, b) => a.f - b.f);
   const page = await start(ctx, run, events[0]?.f ?? 0);
+  let commands = 0; // frames the command window showed (and was checked)
   for (const e of events) {
     await untilFrame(page, e.f);
     if ("tap" in e) await tap(page, e.f, e.tap);
     else if ("type" in e) {
       for (const ch of e.type) await page.keyboard.press(ch === "\n" ? "Enter" : ch);
-    } else {
+    } else if ("commands" in e) commands += +(await commandsDrawn(page, `${run.name} frame ${e.f}`));
+    else {
       const l = await layout(page);
       if ("steady" in e) check(l, e.steady, `${run.name} frame ${e.f}`);
       else {
@@ -514,12 +528,54 @@ async function play(ctx: BrowserContext, size: Size, run: Run) {
   }
   if (run.steady)
     console.log(`  ${run.name}: the layout held through ${run.steady.map(([a, b]) => `${a}-${b}`)}`);
+  if (run.commands) {
+    // (none: the battle no longer comes in those frames, and nothing was checked)
+    if (!commands) throw new Error(`${run.name}: no command window in frames ${run.commands.join("-")}`);
+    console.log(`  ${run.name}: the command window showed only once drawn (${commands} frames checked)`);
+  }
   await run.after?.(page);
   const l = await layout(page);
   console.log(
     `  ${run.name}: ${((Date.now() - t0) / 1000).toFixed(0)} s; 3D at ${l?.[12] ?? "-"}x, side ${l?.[13] ?? "-"}, ${await memory(page)}; ${[...(page as unknown as { logs: Set<string> }).logs].join(" | ")}`,
   );
   return page;
+}
+
+/**
+ * While the page shows the battle's command window (the first of dqix_hud's
+ * rects in a battle), it isn't the bottom screen's pink backdrop: before the
+ * game draws its commands there is nothing else there, and that once showed
+ * as a pink box over the battle's message (#46, layout.c hud_update).
+ */
+async function commandsDrawn(page: Page, what: string): Promise<boolean> {
+  const rect = await page.evaluate(() => {
+    const m = (window as unknown as { __dqix: { module: { HEAPU8: Uint8Array; _dqix_hud(): number } } })
+      .__dqix.module;
+    const hud = new Int32Array(m.HEAPU8.buffer, m._dqix_hud(), 9);
+    return (hud[3] ?? -1) >= 0 && hud[4] ? [hud[5] ?? 0, hud[6] ?? 0, hud[7] ?? 0, hud[8] ?? 0] : null;
+  });
+  if (!rect) return false; // no battle, or no command window shown
+  const dpr = await page.evaluate(() => devicePixelRatio);
+  const [x = 0, y = 0, width = 0, height = 0] = rect.map((v) => v / dpr);
+  const png = await page.screenshot({ clip: { x, y, width, height } });
+  const pink = await page.evaluate(async (b64) => {
+    const img = await createImageBitmap(await (await fetch(`data:image/png;base64,${b64}`)).blob());
+    const g = new OffscreenCanvas(img.width, img.height).getContext("2d");
+    if (!g) return 0;
+    g.drawImage(img, 0, 0);
+    const d = g.getImageData(0, 0, img.width, img.height).data;
+    let n = 0;
+    for (let i = 0; i < d.length; i += 4) {
+      const [r = 0, gr = 0, b = 0] = [d[i], d[i + 1], d[i + 2]];
+      if (r > gr + 60 && b > gr + 30) n++;
+    }
+    return n / (d.length / 4);
+  }, png.toString("base64"));
+  if (pink > 0.2)
+    throw new Error(
+      `${what}: the command window shows the pink backdrop (${(pink * 100).toFixed(0)}% of it)`,
+    );
+  return true;
 }
 
 /** The game's wasm memory, and (Chrome) the whole page's JS and wasm memory. */
