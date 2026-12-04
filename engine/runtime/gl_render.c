@@ -423,8 +423,8 @@ static const char* FS_FF =
  * the DS pixels u_mask says its layers drew (the screen's 256x192; u_mrect:
  * the piece's x, y, w, h on it), each whole or not at all; and next to a
  * hidden one, the colour is read from inside the shown pixel, so the
- * picture's filtering (drawn smaller: mipmaps) takes nothing of the hidden
- * one (a panel's fill round a window's frame) */
+ * picture's filtering (drawn smaller: its mipmaps; larger: half a texel)
+ * takes nothing of the hidden one (a panel's fill round a window's frame) */
 static const char* FS_PIECE =
     "#version 330 core\n"
     "in vec2 v_uv; out vec4 o_color; uniform sampler2D u_src; uniform float u_see;\n"
@@ -434,10 +434,13 @@ static const char* FS_PIECE =
     "  if (u_masked != 0) {\n"
     "    vec2 t = (v_uv - u_uv.xy) / u_uv.zw;\n"   /* (the source is bottom up, the DS's rows top down) */
     "    vec2 m = vec2(u_mrect.x + t.x * u_mrect.z, u_mrect.y + (1.0 - t.y) * u_mrect.w);\n"
-    "    ivec2 p = ivec2(floor(m)); vec2 f = m - vec2(p), e = min(2.0 * fwidth(m), vec2(0.5));\n"   /* (e: how far the filter reaches) */
+    "    vec2 tx = u_mrect.zw / (u_uv.zw * vec2(textureSize(u_src, 0)));\n"   /* (DS pixels per texel of the picture) */
+    "    ivec2 p = ivec2(floor(m)); vec2 f = m - vec2(p), e = min(max(2.0 * fwidth(m), 0.5 * tx), vec2(0.5));\n"   /* (e: how far the filter reaches, drawn smaller or larger) */
     "    a = shown(p);\n"
     "    if (shown(p - ivec2(1, 0)) == 0.0) f.x = max(f.x, e.x); if (shown(p + ivec2(1, 0)) == 0.0) f.x = min(f.x, 1.0 - e.x);\n"
     "    if (shown(p - ivec2(0, 1)) == 0.0) f.y = max(f.y, e.y); if (shown(p + ivec2(0, 1)) == 0.0) f.y = min(f.y, 1.0 - e.y);\n"
+    "    for (int k = 0; k < 4; k++) { ivec2 d = ivec2(k & 1, k >> 1) * 2 - 1;\n"   /* (a hidden corner: a window's rounded one) */
+    "      if (shown(p + d) == 0.0 && shown(p + ivec2(d.x, 0)) != 0.0 && shown(p + ivec2(0, d.y)) != 0.0) { f.x = d.x < 0 ? max(f.x, e.x) : min(f.x, 1.0 - e.x); f.y = d.y < 0 ? max(f.y, e.y) : min(f.y, 1.0 - e.y); } }\n"
     "    m = vec2(p) + f;\n"
     "    uv = u_uv.xy + vec2((m.x - u_mrect.x) / u_mrect.z, 1.0 - (m.y - u_mrect.y) / u_mrect.w) * u_uv.zw;\n"
     "  }\n"
