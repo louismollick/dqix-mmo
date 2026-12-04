@@ -149,7 +149,10 @@ function cacheHashedAssets(): Plugin {
     writeBundle({ dir = "dist" }, bundle) {
       const files = Object.keys(bundle).filter((f) => f.startsWith("assets/"));
       // (Cloudflare reads at most 100 rules; public/_headers has one)
-      if (files.length > 99) throw new Error(`${files.length} files in assets/: more than _headers can list`);
+      if (files.length > 99)
+        throw new Error(
+          `${files.length} files in assets/, more than _headers can list: emit fewer (fonts' subsets?) or give them one rule per kind`,
+        );
       const rules = files.map((f) => `/${f}\n  Cache-Control: public, max-age=31536000, immutable\n`);
       appendFileSync(join(dir, "_headers"), `\n${rules.join("")}`);
     },
