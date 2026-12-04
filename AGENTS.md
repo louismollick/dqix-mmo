@@ -1,7 +1,7 @@
 # AGENTS.md
 
 How to check a change here. README "Testing" has every command; CONTEXT.md
-has the words we use.
+has the words we use; docs/adr has the decisions (docs/spikes is history).
 
 ## The ROM and saves
 
@@ -36,3 +36,28 @@ has the words we use.
 - A bug fix comes with a check that would have caught it: a unit test, an
   assertion in the e2e script or native test that covers it. Show that it
   fails without the fix. Prefer that to a comment or a new line here.
+
+## The engine is upstream's
+
+- `engine/` is [dqix-enhanced](https://github.com/sackchief/dqix-enhanced),
+  last pulled at 65fe2b5 (the `git-subtree-split:` line in `git log`). Our
+  files in it:
+  `git fetch https://github.com/sackchief/dqix-enhanced 65fe2b5b2693741044d84fe27a731dcd510936de && git diff --name-only 65fe2b5 HEAD:engine`.
+- Put engine work in files of our own. In upstream's files, add only a
+  one-line call into ours, so pulling upstream conflicts on that line alone.
+  A fix that isn't about the MMO can go upstream too.
+- `engine/README.md`, `ROADMAP.md` and `engine/docs/` describe upstream's
+  desktop app and its releases, not this repo.
+- Pulling upstream (`git subtree pull` picks a wrong base here, since a
+  squash merge rewrote an old one):
+  `git diff --binary <old> <new> | git apply -3 --directory=engine`, from
+  their two commits; then update the commit above.
+
+## Rules and what enforces them
+
+A rule an agent keeps breaking belongs in code, not here: an API that makes
+the mistake impossible, a type, or a check whose error says what to do.
+
+| Rule                                 | Enforced by                                     |
+| ------------------------------------ | ----------------------------------------------- |
+| e2e scripts and `scripts/` are typed | `apps/web/tsconfig.e2e.json` in `bun run check` |

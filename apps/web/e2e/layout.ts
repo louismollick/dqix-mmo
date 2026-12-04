@@ -41,9 +41,11 @@
  *
  * Screenshots: e2e/layout-<browser>-<size>-<state>.png. APP= for another site.
  */
+import { spawnSync } from "node:child_process";
 import { writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 import { type BrowserContext, chromium, type Page, webkit } from "playwright-core";
 import { APP, DEV_PARAMS, prepare } from "./player";
@@ -694,10 +696,10 @@ if (opt["classic-crc"]) {
   // session has twice never come up (Bun + Playwright), and this sidesteps it.
   const rest = process.argv.slice(2).filter((a, i, all) => a !== "--only" && all[i - 1] !== "--only");
   for (const size of opt.only.split(",")) {
-    const run = Bun.spawnSync(["bun", import.meta.path, ...rest, "--only", size], {
-      stdio: ["inherit", "inherit", "inherit"],
+    const run = spawnSync("bun", [fileURLToPath(import.meta.url), ...rest, "--only", size], {
+      stdio: "inherit",
     });
-    if (run.exitCode) process.exit(run.exitCode);
+    if (run.status) process.exit(run.status);
   }
 } else {
   const size = opt.only as Size;

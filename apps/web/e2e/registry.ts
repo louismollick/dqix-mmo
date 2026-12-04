@@ -232,7 +232,7 @@ try {
   await b.locator('input[type="file"]').setInputFiles(rom);
   const maps = (page: Page) =>
     page.evaluate(
-      ([count, list]) => {
+      ([count, list]: [number, number]) => {
         type M = { HEAPU8: Uint8Array; _dqix_ram(): number; _dqix_frame(): number; HEAPU32: Uint32Array };
         const m = (window as unknown as { __dqix?: { module: M } }).__dqix?.module;
         if (!m) return null;
@@ -245,7 +245,7 @@ try {
           last: [...m.HEAPU8.subarray(ram + list + 28 * (n - 1), ram + list + 28 * n)],
         };
       },
-      [MAP_COUNT, MAPS],
+      [MAP_COUNT, MAPS] as [number, number],
     );
   // B's save holds this many maps: one more once A's is handed over.
   const held = mapRecords(new Uint8Array(readFileSync(saveB))).length;
