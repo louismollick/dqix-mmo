@@ -21,7 +21,7 @@ How the lines are paired (every US text file `X_en.*` with the Japanese file hol
 """
 import collections, difflib, os, re, struct, sys, zlib
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from lang_pictures import nitrofs, lz, gpc2  # noqa: E402
+from lang_pictures import nitrofs, lz  # noqa: E402
 
 # ---------------------------------------------------------------- the ROMs' files
 def narc(d):
@@ -52,35 +52,6 @@ def gpc2_entries(g):
         except (ValueError, IndexError, struct.error): pass
     return out
 
-def blz(d):
-    """Nintendo's backwards LZ (the ARM9 program and its overlays)"""
-    if len(d) < 8: return bytes(d)
-    enc_hdr, extra = struct.unpack_from('<II', d, len(d) - 8)
-    hdr, enc = enc_hdr >> 24, enc_hdr & 0xFFFFFF
-    if hdr < 8 or enc > len(d): return bytes(d)
-    out = bytearray(d) + bytearray(extra); src, dst, end = len(d) - hdr, len(out), len(d) - enc
-    while src > end:
-        src -= 1; flags = d[src]
-        for b in range(8):
-            if src <= end: break
-            if flags & (0x80 >> b):
-                src -= 2; v = d[src] | d[src + 1] << 8
-                for _ in range((v >> 12) + 3): dst -= 1; out[dst] = out[dst + (v & 0xFFF) + 3]
-            else: src -= 1; dst -= 1; out[dst] = d[src]
-    return bytes(out)
-
-def program(path):
-    """{name: bytes}: a ROM's ARM9 program and overlays, decompressed"""
-    rom = open(path, 'rb').read(); out = {}
-    a9o, _, _, a9s = struct.unpack_from('<IIII', rom, 0x20); arm9 = rom[a9o:a9o + a9s]
-    out['arm9'] = blz(arm9[:-12] if arm9[-12:-8] == b'\x21\x06\xc0\xde' else arm9)
-    ovt_o, ovt_s = struct.unpack_from('<II', rom, 0x50); fat_o = struct.unpack_from('<I', rom, 0x48)[0]
-    for i in range(ovt_s // 32):
-        oid, _, _, _, _, _, fid, flags = struct.unpack_from('<IIIIIIII', rom, ovt_o + i * 32)
-        s, e = struct.unpack_from('<II', rom, fat_o + fid * 8)
-        out[f'ov{oid:02d}'] = blz(rom[s:e]) if flags & 0x01000000 else rom[s:e]
-    return out
-
 EXTS = ['bin', 'nat', 'pac', 'lia', 'spr', 'dat', 'tbl', 'mes', 'msg']
 def us_texts(us):
     """[(archive path, inner name, bytes)]: every English text file of the US ROM (X.gp2's X_en.* and NNN_en.bin)"""
@@ -108,19 +79,24 @@ def starts(d):
     return ts, out
 
 def same_code(u, j):
-    """[(en, jp)] when the two scripts' code is the same but for text offsets, else None"""
+    """([(en, jp)] at line starts, [(en, jp)] at offsets into lines) when the two scripts' code is the same but for
+    text offsets, else None"""
     uts, us = starts(u); jts, js = starts(j)
     if uts != jts or u[:4] != j[:4]: return None
     utl, jtl = struct.unpack_from('<I', u, 8)[0], struct.unpack_from('<I', j, 8)[0]
-    at = lambda d, ts, o: d[ts + o:d.index(b'\0', ts + o)]       # (an offset into a line: its end)
-    res = []
+    def at(d, ts, tl, o):                                   # (an offset into a line: to its end, inside the text)
+        e = d.find(b'\0', ts + o, ts + tl); return d[ts + o:e] if e >= 0 else None
+    res, mid = [], []
     for i in range(16, uts, 4):
         a, b = struct.unpack_from('<I', u, i)[0], struct.unpack_from('<I', j, i)[0]
         if a in us and b in js: res.append((us[a], js[b]))
-        elif a != b and a < utl and b < jtl: res.append((at(u, uts, a), at(j, jts, b)))
+        elif a != b and a < utl and b < jtl:                  # (or an id that changed: such pairs are checked, below)
+            x, y = at(u, uts, utl, a), at(j, jts, jtl, b)
+            if x is None or y is None: return None
+            mid.append((x, y))
         elif a != b: return None
     if us.get(0) and js.get(0): res.append((us[0], js[0]))
-    return res
+    return res, mid
 
 def tokens(d):
     """a script's code words (a text offset as -1) and the line each points at"""
@@ -199,8 +175,9 @@ class Pairs:
     """English line -> Japanese lines seen with it, by how sure the pairing is (lower tier: surer)"""
     def __init__(self): self.d = collections.defaultdict(collections.Counter); self.how = {}
     def add(self, e, j, tier, how):
-        if not e or not j or b'\t' in e or not sane(e, j) or (tier >= 2 and not consistent(e, j)): return
+        if not e or not j or b'\t' in e or not sane(e, j) or (tier >= 2 and not consistent(e, j)): return False
         self.d[e][(tier, j)] += 1; self.how.setdefault((e, j), how)
+        return True
     def best(self):
         """{en: (jp, how)}: the surest tier's most common line"""
         out = {}
@@ -344,20 +321,24 @@ def build(us_rom, jp_rom, log=print):
                 if not msg_ok(j): continue
                 pr = same_code(u, j)
                 if pr is not None:
-                    for a, b in pr: P.add(a, b, 1, f'same code {arc}:{nm}'); got.add(a)
+                    for a, b in pr[0]:
+                        if P.add(a, b, 1, f'same code {arc}:{nm}'): got.add(a)
+                    for a, b in pr[1]:
+                        if P.add(a, b, 2, f'same code {arc}:{nm}'): got.add(a)
                     break
             ru = records(u)                                 # 2. text records by id
             for j in twins:
                 rj = records(j)
                 if ru and rj and len(set(ru) & set(rj)) >= max(1, len(ru) // 2):
                     for k, a in ru.items():
-                        if k in rj: P.add(a, rj[k], 1, f'record id {arc}:{nm}'); got.add(a)
+                        if k in rj and P.add(a, rj[k], 1, f'record id {arc}:{nm}'): got.add(a)
             ut, up = tokens(u)
             if any(s and s not in got for s in up):         # 3. aligned code
                 for j in twins:
                     if not msg_ok(j): continue
                     jt, jpp = tokens(j)
-                    for a, b in aligned(ut, up, jt, jpp): P.add(a, b, 2, f'aligned {arc}:{nm}'); got.add(a)
+                    for a, b in aligned(ut, up, jt, jpp):
+                        if P.add(a, b, 2, f'aligned {arc}:{nm}'): got.add(a)
             if any(s and s not in got and re.search(rb'[a-z]{3}', s) for s in up): unpaired.append((arc, nm, u))
             continue
         t = nat(u)                                          # 4. id tables: the Japanese table with most of the same ids
@@ -374,7 +355,7 @@ def build(us_rom, jp_rom, log=print):
             jb = os.path.basename(jn).split('.')[0].lower()
             num = lambda x: (re.findall(r'\d+', x) or ['-'])[-1].lstrip('0') or '0'
             name = difflib.SequenceMatcher(None, base, jb).ratio()
-            sc = (round(c, 1), round(sized, 1), num(base) == num(jb), name)   # (str_s02: str_shop_2)
+            sc = (name == 1.0, round(c, 1), round(sized, 1), num(base) == num(jb), name)   # (its own name first; str_s02: str_shop_2)
             if not best or sc > best[0]: best = (sc, jn, jt)
         if best:
             for i, a in t.items():
@@ -543,12 +524,13 @@ def main(argv):
         if not re.search(r'<(N=|XY=|X=|XR=|TITLE|LINE=|CURSOR=)', en): continue
         ue, uj = _units(en), _units(tr)
         if len(ue) < 2 or len(ue) != len(uj): continue
-        for a, b in zip(ue, uj):                          # (a unit's lines, each: ":\nAttack" is "Attack")
+        for a, b in zip(ue, uj):                          # (the unit, and its lines when they pair: ":\nAttack" is "Attack")
             la = [x.strip() for x in a.split('\\n') if re.search(r'[A-Za-z]{2}', x)]
             lb = [x.strip() for x in b.split('\\n') if x.strip(' 　:：/／')]
-            if len(la) != len(lb): continue
-            for a2, b2 in zip(la, lb):
-                if a2 not in lines: lines[a2] = (b2, fl)
+            if len(la) == len(lb):
+                for a2, b2 in zip(la, lb):
+                    if a2 not in lines: lines[a2] = (b2, fl)
+            elif la and lb and '\\n'.join(la) not in lines: lines['\\n'.join(la)] = ('\\n'.join(lb), fl)
     kept = 0
     for keep in keeps:
         for en, tr, fl in read_file(keep):

@@ -1132,17 +1132,27 @@ static int inline_tag(const char* s, int n) {                  /* a tag that is 
 }
 /* a new line at t[i] (before end): its length (a 0x0A byte, or "\\n" as the game writes it in some menus), else 0 */
 static int nl_at(const char* t, int i, int end) { return t[i] == 10 ? 1 : (t[i] == '\\' && i + 1 < end && t[i + 1] == 'n') ? 2 : 0; }
+/* the '>' that closes the tag at t[i] (a value inside it too: <XY=<val_1>,4>), or -1 */
+static int tag_end(const char* t, int i, int end) {
+    int depth = 0;
+    for (int k = i; k < end; k++) { if (t[k] == '<') depth++; else if (t[k] == '>' && --depth == 0) return k; }
+    return -1;
+}
 static int has_nl(const char* t, int a, int b) { for (int i = a; i < b; i++) if (nl_at(t, i, b)) return 1; return 0; }
 /* A unit's translation (t[us..ue]: "Spells & Abilities", "Return instantly to\npreviously...", "Lv. 91", "Adenine the
  * Herbalist<1>s battle records."): the file's line with the same letters (numbers filled in), else a line with
  * names that matches it (its names filled in). Its code points (10: a new line); 0: none, and the unit, if it's
  * text to translate, goes to the miss log. *how: the line's translation (logs). */
 static int unit_translation(const char* t, int us, int ue, uint32_t* cps, int cap, const char** how) {
-    char key[512], cased[512], ws[512]; int kl = 0, word = 1;
+    char key[512], cased[512], ws[512]; int kl = 0, word = 1, gap = 0;
     for (int i = us; i < ue && kl < 500; i++) {
-        if (t[i] == '<') { const char* e = memchr(t + i, '>', (size_t)(ue - i)); if (!e) break; i = (int)(e - t); continue; }
-        if (t[i] == ' ' || nl_at(t, i, ue)) { word = 1; i += nl_at(t, i, ue) == 2; continue; }
-        if (alnum((unsigned char)t[i])) { ws[kl] = (char)word; cased[kl] = t[i]; key[kl++] = (char)lowc((unsigned char)t[i]); word = 0; }
+        if (t[i] == '<') { int e = tag_end(t, i, ue); if (e < 0) break; i = e; continue; }
+        int digit = t[i] >= '0' && t[i] <= '9';
+        if (t[i] == ' ' || nl_at(t, i, ue)) { word = 1; gap = 1; i += nl_at(t, i, ue) == 2; continue; }
+        if (!alnum((unsigned char)t[i])) { gap = 1; continue; }
+        /* two numbers apart ("91/100"): a mark between them, no key has one (one <val_1> isn't both) */
+        if (digit && gap && kl && key[kl - 1] >= '0' && key[kl - 1] <= '9') { ws[kl] = 1; cased[kl] = '|'; key[kl++] = '|'; }
+        ws[kl] = (char)word; cased[kl] = t[i]; key[kl++] = (char)lowc((unsigned char)t[i]); word = 0; gap = 0;
     }
     key[kl] = cased[kl] = 0;
     *how = "(with names)";
@@ -1172,15 +1182,17 @@ static int src_unit(int eng, Seen* s, int n, uint8_t* drop, uint8_t* taken, cons
     int m = unit_translation(t, us, ue, cps, 512, &how);
     if (g_log > 1 && g_frame % 30 == 0) fprintf(stderr, "[f%llu] language: src '%.*s' -> %s\n", (unsigned long long)g_frame, ue - us, t + us, m ? how : "-");
     if (!m) return 0;
-    for (int i = 0; i < ng; i++) taken[g[i].k] = 1;
-    if (!draw) return 1;
     /* where it shows: each letter of its first line not a shadow starts one place it shows (a letter shown
-     * again at the same offset is another place); the others go to the nearest place before them */
-    int nl = 1; for (int k = 0; k < m; k++) nl += cps[k] == 10;
+     * again at the same offset is another place); the others go to the nearest place before them. No first
+     * line in sight (a window over it): not as a whole (each of its lines may be, src_pass) */
     static int at[16]; int na = 0; int first_off = 1 << 30;
     for (int i = 0; i < ng; i++) if (g[i].line == 0 && s[g[i].k].ch >= 0 && s[g[i].k].in->srcoff < first_off) first_off = s[g[i].k].in->srcoff;
     for (int i = 0; i < ng && na < 16; i++) if (s[g[i].k].in->srcoff == first_off && s[g[i].k].ch >= 0) at[na++] = i;
-    if (!na) return 1;
+    if (!na) return 0;
+    for (int i = 0; i < ng; i++) taken[g[i].k] = 1;
+    if (!draw) return 1;
+    int nl = 1; for (int k = 0; k < m; k++) nl += cps[k] == 10;
+    static uint8_t mine[1024];
     for (int a = 0; a < na; a++) {
         TxInst* f = s[g[at[a]].k].in;
         int x0 = f->ox[eng], y0 = f->oy[eng], x1 = x0, pitch = 16, py = -1, el = 1;   /* el: the English's lines */
@@ -1191,20 +1203,30 @@ static int src_unit(int eng, Seen* s, int n, uint8_t* drop, uint8_t* taken, cons
                 int dy = in->oy[eng] - p->oy[eng], dx = in->ox[eng] - p->ox[eng];
                 if (dy < -2 || (g[i].line == 0 && dx < -2)) continue;
                 int d = abs(dy) * 8 + abs(dx); if (d < bd) { bd = d; best = b; } }
+            mine[i] = best == a;
             if (best != a) continue;
-            drop[s[g[i].k].li] = 1;
             if (in->ox[eng] + in->w > x1) x1 = in->ox[eng] + in->w;
             if (g[i].line == 1 && (py < 0 || in->oy[eng] < py)) py = in->oy[eng];
             if (g[i].line + 1 > el) el = g[i].line + 1;
         }
         if (py > y0) pitch = py - y0;
         int w = room_right(eng, x0, x1, y0); if (w > TXG_LMAXW - 2) w = TXG_LMAXW - 2;
-        for (int k = 0, line = 0; k <= m && line < 16; line++) {
+        /* the translation's lines as cells, all of them before any English goes (or the English stays) */
+        int cells[16], ncell = 0, ok = 1;
+        for (int k = 0; k <= m && ok; ) {
             int e = k; while (e < m && cps[e] != 10) e++;
-            if (e > k) { int cell = cell_for(cps + k, e - k, w);
-                if (cell >= 0) put_cell(eng, f, cell, x0, y0 + line * pitch, g_cell[cell].drawn_w > w ? g_cell[cell].drawn_w : w); }
+            int cell = e > k ? cell_for(cps + k, e - k, w) : -2;
+            if (cell == -1 || ncell == 16) ok = 0; else cells[ncell++] = cell;
             k = e + 1;
         }
+        int nput = 0; for (int q = 0; q < ncell; q++) nput += cells[q] >= 0;
+        if (!ok || g_add + nput > 64) {
+            for (int q = 0; q < ncell; q++) if (cells[q] >= 0) { g_cell[cells[q]].used = 0; g_cell[cells[q]].dirty = 0; g_cell[cells[q]].key = 0; }
+            continue;
+        }
+        for (int i = 0; i < ng; i++) if (mine[i]) drop[s[g[i].k].li] = 1;
+        for (int line = 0; line < ncell; line++)
+            if (cells[line] >= 0) put_cell(eng, f, cells[line], x0, y0 + line * pitch, g_cell[cells[line]].drawn_w > w ? g_cell[cells[line]].drawn_w : w);
         if (g_nlbox[eng] < 64) { LBox* bx = &g_lbox[eng][g_nlbox[eng]++];   /* (the English's own shadow, all of it) */
             bx->x0 = (int16_t)(x0 - 1); bx->x1 = (int16_t)(x1 + 1); bx->y0 = (int16_t)(y0 - 1); bx->y1 = (int16_t)(y0 + 12 + ((nl > el ? nl : el) - 1) * pitch); bx->layer = f->layer[eng]; }   /* (5 English lines, 3 Japanese: all 5 go) */
     }
@@ -1226,8 +1248,8 @@ static void src_pass(int eng, Seen* s, int n, uint8_t* drop, uint8_t* taken, int
         for (int i = 0; i <= tl; i++) {
             int brk = i == tl, skip = 0;
             if (i < tl && t[i] == '<') {
-                const char* e = memchr(t + i, '>', (size_t)(tl - i));
-                if (e) { if (!inline_tag(t + i + 1, (int)(e - t - i - 1))) { brk = 1; skip = (int)(e - t - i); } else { i = (int)(e - t); continue; } }
+                int e = tag_end(t, i, tl);
+                if (e >= 0) { if (!inline_tag(t + i + 1, e - i - 1)) { brk = 1; skip = e - i; } else { i = e; continue; } }
             }
             if (!brk) continue;
             if (i > us && !src_unit(eng, s, n, drop, taken, t, src, us, i, draw) && has_nl(t, us, i)) {

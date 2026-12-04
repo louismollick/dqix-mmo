@@ -89,6 +89,7 @@ int main(void) {
     CHECK(!strcmp(tr_of("Items"), "どうぐ"), "Items: %s", tr_of("Items"));
     CHECK(!strcmp(tr_of("Apprentice<1>s gloves"), "わざしのてぶくろ"), "a letter tag inside");
     CHECK(!strcmp(tr_of("Lv. 91"), "Lv91"), "a number: %s", tr_of("Lv. 91"));
+    CHECK(!*tr_of("Lv. 91/100"), "two numbers aren't one: %s", tr_of("Lv. 91/100"));
     CHECK(!strcmp(tr_of("Return instantly to\npreviously visited towns\nand castles."), "いちど行った\n町や城に\nとんでいく"), "a description over 3 lines");
     CHECK(!strcmp(tr_of("Adenine the Herbalist<1>s battle records."), "Adenineの　やくしゃの　戦いのきろく"),
           "a line with names: %s", tr_of("Adenine the Herbalist<1>s battle records."));
@@ -105,6 +106,8 @@ int main(void) {
     CHECK(!tk[strstr(menu, "Equip") - menu], "a row the file lacks stays English");
     t = drawn("<LINE=16><XY=10,4>MP Required:<XY=31,18>/<XR=28>0</XR>", NULL);
     CHECK(t == 11, "text placed in parts: %d", t);
+    t = drawn("<XY=<val_1>,4>MP Required:", NULL);
+    CHECK(t == 11, "a tag with a value inside: %d", t);
     const char* stat = "552\\nAttack";                          /* (the game writes some new lines as \ and n) */
     t = drawn(stat, tk);
     CHECK(t == 6 && tk[5] && !tk[0], "a unit with no line of its own: each of its lines (%d)", t);

@@ -271,6 +271,7 @@ static void src_of(Cpu* c, uint32_t glyph, int font, uint32_t* src, int* off) {
     if (!len || len > 8 || !ram_ok(nm)) return;
     uint8_t ch[8]; for (int k = 0; k < len; k++) ch[k] = rd8(nm + (uint32_t)k);
     uint32_t sp = c->r[13], best = 0; int best_n = 0, best_off = 0;
+    if ((sp >> 24) != 0x02) return;                         /* (the stack: main RAM or the data TCM, both 0x02...) */
     for (int i = 0; i < 13 + 48; i++) {
         uint32_t v = i < 13 ? c->r[i] : rd32(sp + 4u * (uint32_t)(i - 13));
         if (!ram_ok(v) || v == nm || v == best) continue;
@@ -292,19 +293,25 @@ static void src_of(Cpu* c, uint32_t glyph, int font, uint32_t* src, int* off) {
         for (int i = 0; i < 13 + 48; i++) {
             uint32_t v = i < 13 ? c->r[i] : rd32(sp + 4u * (uint32_t)(i - 13));
             if (!ram_ok(v) || rd8(v) != gi) continue;
-            uint32_t start = (c->r[14] == g_lr && v > g_last && v - g_last <= 3) ? g_start : v;
-            static char buf2[256]; int n = 0, at = -1, ok = 1;
-            for (uint32_t a = start; n < 240; a++) {
-                uint8_t b = rd8(a);
-                if (!b) break;
-                if (a == v) at = n;
-                if (b == 0xFF) { buf2[n++] = ' '; continue; }
-                char nm2[16]; int w;
-                if (!tx_font_glyph(font & 1, b, nm2, sizeof nm2, &w, NULL) || !nm2[0]) { ok = 0; break; }
-                for (int k = 0; nm2[k] && n < 240; k++) buf2[n++] = nm2[k];
+            static char buf2[256]; int n = 0, at = -1, ok = 0;
+            /* the run the last letter was in, if this one goes on from it; else (the next name's buffer right
+             * after: Slime then Dracky) a new one from here */
+            for (int pass = c->r[14] == g_lr && v > g_last && v - g_last <= 3 ? 0 : 1; pass < 2 && !ok; pass++) {
+                uint32_t start = pass ? v : g_start; n = 0; at = -1; ok = 1;
+                for (uint32_t a = start; n < 240; a++) {
+                    uint8_t b = rd8(a);
+                    if (!b) break;
+                    if (a == v) at = n;
+                    if (b == 0xFF) { buf2[n++] = ' '; continue; }
+                    char nm2[16]; int w;
+                    if (!tx_font_glyph(font & 1, b, nm2, sizeof nm2, &w, NULL) || !nm2[0]) { ok = 0; break; }
+                    for (int k = 0; nm2[k] && n < 240; k++) buf2[n++] = nm2[k];
+                }
+                ok = ok && at >= 0 && n;
+                if (ok) g_start = start;
             }
-            if (!ok || at < 0 || !n) continue;
-            g_start = start; g_last = v; g_lr = c->r[14];
+            if (!ok) continue;
+            g_last = v; g_lr = c->r[14];
             *src = src_keep(buf2, n); *off = at;
             return;
         }
