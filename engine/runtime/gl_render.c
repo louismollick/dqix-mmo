@@ -419,12 +419,33 @@ static const char* FS_FF =
     "}\n";
 
 /* A piece of a screen over the canvas: see-through (u_see: how solid) but for
- * its white frame lines and letters, which stay solid */
+ * its white frame lines and letters, which stay solid. With u_masked, only
+ * the DS pixels u_mask says its layers drew (the screen's 256x192; u_mrect:
+ * the piece's x, y, w, h on it), each whole or not at all; and next to a
+ * hidden one, the colour is read from inside the shown pixel, so the
+ * picture's filtering (drawn smaller: its mipmaps; larger: half a texel)
+ * takes nothing of the hidden one (a panel's fill round a window's frame) */
 static const char* FS_PIECE =
     "#version 330 core\n"
     "in vec2 v_uv; out vec4 o_color; uniform sampler2D u_src; uniform float u_see;\n"
-    "void main() { vec3 c = texture(u_src, v_uv).rgb;\n"
-    "  float a = 1.0; if (u_see > 0.0) a = mix(u_see, 1.0, smoothstep(0.80, 0.92, min(c.r, min(c.g, c.b))));\n"
+    "uniform sampler2D u_mask; uniform int u_masked; uniform vec4 u_uv, u_mrect;\n"
+    "float shown(ivec2 p) { return texelFetch(u_mask, clamp(p, ivec2(0), ivec2(255, 191)), 0).r; }\n"
+    "void main() { vec2 uv = v_uv; float a = 1.0;\n"
+    "  if (u_masked != 0) {\n"
+    "    vec2 t = (v_uv - u_uv.xy) / u_uv.zw;\n"   /* (the source is bottom up, the DS's rows top down) */
+    "    vec2 m = vec2(u_mrect.x + t.x * u_mrect.z, u_mrect.y + (1.0 - t.y) * u_mrect.w);\n"
+    "    vec2 tx = u_mrect.zw / (u_uv.zw * vec2(textureSize(u_src, 0)));\n"   /* (DS pixels per texel of the picture) */
+    "    ivec2 p = ivec2(floor(m)); vec2 f = m - vec2(p), e = min(max(2.0 * fwidth(m), 0.5 * tx), vec2(0.5));\n"   /* (e: how far the filter reaches, drawn smaller or larger) */
+    "    a = shown(p);\n"
+    "    if (shown(p - ivec2(1, 0)) == 0.0) f.x = max(f.x, e.x); if (shown(p + ivec2(1, 0)) == 0.0) f.x = min(f.x, 1.0 - e.x);\n"
+    "    if (shown(p - ivec2(0, 1)) == 0.0) f.y = max(f.y, e.y); if (shown(p + ivec2(0, 1)) == 0.0) f.y = min(f.y, 1.0 - e.y);\n"
+    "    for (int k = 0; k < 4; k++) { ivec2 d = ivec2(k & 1, k >> 1) * 2 - 1;\n"   /* (a hidden corner: a window's rounded one) */
+    "      if (shown(p + d) == 0.0 && shown(p + ivec2(d.x, 0)) != 0.0 && shown(p + ivec2(0, d.y)) != 0.0) { f.x = d.x < 0 ? max(f.x, e.x) : min(f.x, 1.0 - e.x); f.y = d.y < 0 ? max(f.y, e.y) : min(f.y, 1.0 - e.y); } }\n"
+    "    m = vec2(p) + f;\n"
+    "    uv = u_uv.xy + vec2((m.x - u_mrect.x) / u_mrect.z, 1.0 - (m.y - u_mrect.y) / u_mrect.w) * u_uv.zw;\n"
+    "  }\n"
+    "  vec3 c = textureGrad(u_src, uv, dFdx(v_uv), dFdy(v_uv)).rgb;\n"
+    "  if (u_see > 0.0) a *= mix(u_see, 1.0, smoothstep(0.80, 0.92, min(c.r, min(c.g, c.b))));\n"
     "  o_color = vec4(c, a); }\n";
 
 static const char* FS_COPY =
@@ -718,6 +739,8 @@ static GLuint program(const char* vs, const char* fs, int poly) {
 /* ---------------------------------------------------------------- state */
 static int g_scale = 2;
 static GLuint tex_move, tex_layer;
+static GLuint tex_piece_mask;                                    /* draw_pieces: the pixels of a piece's layers (R8, 256x192) */
+static int g_a_on_top;                                           /* gl_compose's: which engine is on the top screen */
 static GLuint prog_poly, prog_post, prog_comp, prog_copy, prog_piece, prog_screen, prog_ghost, prog_ff, prog_ovl;
 static GLuint ovl_tex; static int ovl_w, ovl_h;                 /* the in-game menu (gl_set_overlay) */
 static GLuint ghost_tex[2], ghost_fbo[2]; static int ghost_cur = -1, ghost_w, ghost_h;
@@ -1250,6 +1273,7 @@ int gl_render_init(int scale) {
     tex_info = new_tex(GL_RGBA8UI, 256, 192, GL_RGBA_INTEGER, GL_UNSIGNED_BYTE, GL_NEAREST);
     tex_move = new_tex(GL_R8UI, 32, 24, GL_RED_INTEGER, GL_UNSIGNED_BYTE, GL_NEAREST);
     tex_layer = new_tex(GL_R8UI, 256, 192, GL_RED_INTEGER, GL_UNSIGNED_BYTE, GL_NEAREST);
+    tex_piece_mask = new_tex(GL_R8, 256, 192, GL_RED, GL_UNSIGNED_BYTE, GL_NEAREST);
     for (int i = 0; i < 2; i++) {
         tex_tx_notext[i] = new_tex(GL_RGBA8, 256, 192, GL_RGBA, GL_UNSIGNED_BYTE, GL_NEAREST);
         tex_tx_slot[i] = new_tex(GL_RGBA16UI, 256, 192, GL_RGBA_INTEGER, GL_UNSIGNED_SHORT, GL_NEAREST);
@@ -1892,6 +1916,7 @@ int gl_ui_cells(uint8_t out[24][32]) {
 int gl_ui_dialogue(void) { return g_ui_ran && g_ui_dialogue2d; }   /* ...a dialogue box among them */
 
 void gl_compose(int a_on_top, int lcd_on) {
+    g_a_on_top = a_on_top;
     int hd[2] = { hd_upload(0), hd_upload(1) };
     upload_rgb(tex_col[0], g_engine_out[0]);
     upload_rgb(tex_col[1], g_engine_out[1]);
@@ -2035,10 +2060,27 @@ static void draw_pieces(const GlPresent* v, GLuint src) {
     p_glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
     p_glUniform1i(p_glGetUniformLocation(prog_copy, "u_src"), 0);
     GLint loc_rect = p_glGetUniformLocation(prog_copy, "u_rect"), loc_uv = p_glGetUniformLocation(prog_copy, "u_uv");
+    GLint loc_masked = p_glGetUniformLocation(prog_copy, "u_masked"), loc_mrect = p_glGetUniformLocation(prog_copy, "u_mrect");
+    p_glUniform1i(p_glGetUniformLocation(prog_copy, "u_mask"), 1);
     p_glBindVertexArray(vao_quad);
+    int mask_for = -1;                                            /* the mask uploaded: (screen << 8) | layers */
     for (int i = 0; i < v->npiece && i < GL_MAX_PIECES; i++) {
         const float* q = v->piece[i];
         if (q[2] <= 0 || q[3] <= 0) continue;
+        int layers = (int)q[10], scr = q[4] < 0.5f ? 0 : 1;
+        if (layers && mask_for != (scr << 8 | layers)) {          /* only the pixels of those layers (gpu2d.c g_comp_layers) */
+            extern uint8_t g_comp_layers[2][256 * 192];
+            static uint8_t m[256 * 192];
+            const uint8_t* l = g_comp_layers[(scr == 0) == (g_a_on_top != 0) ? 0 : 1];
+            for (int k = 0; k < 256 * 192; k++) m[k] = (l[k] & layers) ? 255 : 0;
+            p_glActiveTexture(GL_TEXTURE1); p_glBindTexture(GL_TEXTURE_2D, tex_piece_mask); p_glBindSampler(1, 0);
+            p_glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
+            p_glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, 256, 192, GL_RED, GL_UNSIGNED_BYTE, m);
+            p_glActiveTexture(GL_TEXTURE0);
+            mask_for = scr << 8 | layers;
+        }
+        p_glUniform1i(loc_masked, layers != 0);
+        p_glUniform4f(loc_mrect, q[5], q[6], q[7], q[8]);
         /* canvas (DS pixels, y down) -> window pixels -> NDC (y up); the rect's origin is its bottom left */
         float x0 = v->ox + q[0] * v->sc, y1 = v->oy + (q[1] + q[3]) * v->sc;
         p_glUniform4f(loc_rect, x0 / (float)v->win_w * 2 - 1, 1 - y1 / (float)v->win_h * 2,
