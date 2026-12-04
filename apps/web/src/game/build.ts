@@ -42,35 +42,50 @@ const BUILD = `${SUPPORTED_ROM.sha1}-${VERSION}`;
 
 /**
  * The game for the player's ROM: from OPFS when this toolchain already built
- * it, otherwise built now (reporting progress) and stored.
+ * it (`stored`: storedGame(), started early by the caller), otherwise built
+ * now (reporting progress) and stored.
  */
-export async function loadGame(rom: Blob, onProgress: (p: BuildProgress) => void): Promise<GameBuild> {
-  if (import.meta.env.DEV && new URLSearchParams(location.search).has("prebuilt")) return prebuilt();
-  if (!VERSION) throw new Error("No toolchain bundle. Run scripts/build-toolchain-bundle.sh.");
-  // (before the game this browser kept: it was built from that older bundle too)
-  if (import.meta.env.VITE_ENGINE_STALE) throw new Error(import.meta.env.VITE_ENGINE_STALE);
-  const [wasm, zip] = await Promise.all([
-    readFile(`builds/${BUILD}/dqix.wasm`),
-    readFile(`builds/${BUILD}/extract.zip`),
-  ]);
+export async function loadGame(
+  rom: Blob,
+  onProgress: (p: BuildProgress) => void,
+  stored = storedGame(),
+): Promise<GameBuild> {
+  const game = await stored;
+  if (game) return game;
   const fonts = loadFonts();
-  if (wasm && zip)
-    return {
-      glueUrl: `${BASE}/dqix.js`,
-      wasm,
-      extract: new Map(Object.entries(unzipSync(zip))),
-      fonts: await fonts,
-    };
-
-  const game = { ...(await build(rom, onProgress)), fonts: await fonts };
+  const built = { ...(await build(rom, onProgress)), fonts: await fonts };
   onProgress({ text: "Saving it for next time", done: 0.99 });
   await removeBuildsExcept(BUILD);
   await writeFile(
     `builds/${BUILD}/extract.zip`,
-    zipSync(Object.fromEntries(game.extract), { level: 0 }).slice(),
+    zipSync(Object.fromEntries(built.extract), { level: 0 }).slice(),
   );
-  await writeFile(`builds/${BUILD}/dqix.wasm`, game.wasm); // last: its presence means the build is complete
-  return game;
+  await writeFile(`builds/${BUILD}/dqix.wasm`, built.wasm); // last: its presence means the build is complete
+  return built;
+}
+
+/**
+ * The game this toolchain already built for the player's ROM, read from OPFS
+ * (it doesn't need the ROM: there's one, SUPPORTED_ROM), or null when it
+ * hasn't built it yet. Throws when this site can't run a game at all.
+ */
+export async function storedGame(): Promise<GameBuild | null> {
+  if (import.meta.env.DEV && new URLSearchParams(location.search).has("prebuilt")) return prebuilt();
+  if (!VERSION) throw new Error("No toolchain bundle. Run scripts/build-toolchain-bundle.sh.");
+  // (before the game this browser kept: it was built from that older bundle too)
+  if (import.meta.env.VITE_ENGINE_STALE) throw new Error(import.meta.env.VITE_ENGINE_STALE);
+  const fonts = loadFonts(); // (alongside: never fails, and when there's no build yet it's only fetched again)
+  const [wasm, zip] = await Promise.all([
+    readFile(`builds/${BUILD}/dqix.wasm`),
+    readFile(`builds/${BUILD}/extract.zip`),
+  ]);
+  if (!wasm || !zip) return null;
+  return {
+    glueUrl: `${BASE}/dqix.js`,
+    wasm,
+    extract: new Map(Object.entries(unzipSync(zip))),
+    fonts: await fonts,
+  };
 }
 
 /**
