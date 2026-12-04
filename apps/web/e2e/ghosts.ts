@@ -21,12 +21,22 @@
  * Screenshots: e2e/ghosts-<player>.png (1920x1080) and
  * e2e/ghosts-<player>-phone.png (844x390), each player's view of the others.
  */
+import { readFileSync } from "node:fs";
+import { savedMap } from "@dqix-mmo/protocol/save";
 import type { Page } from "playwright-core";
+import { PLACES } from "../../../scripts/make-test-save";
 import { openPlayer, profiles, sleep } from "./player";
 
 const [rom, ...saves] = process.argv.slice(2);
 if (!rom || saves.length < 2 || saves.length > 4)
   throw new Error("usage: bun e2e/run.ts ghosts <rom.nds> <a.sav> <b.sav> [c.sav [d.sav]]");
+// On a field, a monster can attack A while it stands still (widescreen culling lets more of them
+// see A): its battle takes the field and B's nameplate off A's screen mid-test (GitHub #58).
+for (const save of saves)
+  if (savedMap(readFileSync(save)) !== PLACES.qr)
+    throw new Error(
+      `${save}: not in the Quester's Rest (make-test-save.ts --place qr), where no monster comes`,
+    );
 const NAMES = ["A", "B", "C", "D"].slice(0, saves.length);
 
 type Pose = { x: number; y: number; z: number; facing: number; anim: number };
