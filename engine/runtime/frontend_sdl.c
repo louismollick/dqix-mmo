@@ -13,7 +13,7 @@
  *   F3 = window size 1x..4x       F4 = 3D resolution 1x..4x (Enhanced)  F5 = Classic / Enhanced
  *   F6 = DS Lite screen filter    F7 = DS Lite console around the screens   P = pause
  *   F8 = actual size (the screens as big as a real DS Lite's)
- *   F12 = screenshot (dqix-shot-N.bmp)
+ *   F12 = screenshot (screenshots/dqix-<date-time>.png: the window as shown)
  *   F10 = bug report (reports/<date-time>/: screenshot, inputs, saves, log)
  *   Esc = leave fullscreen, or quit (it asks first; confirm_quit in settings.ini)
  * On Windows every setting is also in the menu bar (menu_win32 below).
@@ -32,12 +32,16 @@
 #include <direct.h>                                         /* _mkdir */
 #endif
 #include "nds.h"
+#include "relay.h"
+#include "chat.h"
+#include "saveslots.h"
 #include "frontend.h"
 #include "gl_render.h"
-#include "layout.h"
 #include "discord.h"
 #include "music.h"
 #include "transmog.h"
+#include "cheats.h"
+#define DISCORD_INVITE "https://discord.gg/CczgRv36NK"                   /* the players' Discord server (Help > Join the Discord) */
 #include "text_hd.h"
 #include "menu.h"
 #include "version.h"
@@ -50,6 +54,7 @@
 #include <windows.h>
 #else
 #include <unistd.h>
+#include <pthread.h>
 #endif
 
 #define DS_FPS 59.8261
@@ -61,6 +66,8 @@ static SDL_AudioDeviceID g_audio;
 static SDL_GameController* g_pad;
 static int g_side_by_side, g_corner, g_scale = 2, g_fullscreen;   /* g_corner: the top screen small, beside the bottom one */
 static int g_wide;                                                /* widescreen: the 3D screen wider than the DS's, the other small in its corner */
+static float g_wide_mix = 1.0f;                                   /* widescreen: 1 = the field wide, 0 = beside the small screen (2D under its corner) */
+static int g_small_blank;                                         /* widescreen: the small screen shows nothing (all black): not drawn */
 static int g_swap;                                                /* the screens trade places (F9) */
 static int g_two;                                                 /* two windows, one screen in each (two monitors) */
 static SDL_Window* g_win2;                                        /* ...the second one (the top screen, or the bottom one when swapped) */
@@ -72,7 +79,7 @@ static int g_tex_pack = 1, g_tex_up = 0, g_tex_dump = 0;           /* Mods (gl_r
 static int g_mus_pack = 1, g_mus_names = 0, g_mus_vol = 70;      /* Mods: music packs (music.c) */
 static int g_transmog = 1;                                        /* Mods: transmog (transmog.c, transmog.ini) */
 static int g_hd_text = 0;                                            /* Enhanced: the game's letters redrawn at full resolution (text_hd.h) */
-static int g_res_auto = 1;                                        /* 3D resolution: as sharp as the screen shows it (else g_scale3d) */
+static int g_res_auto = 0;                                        /* 3D resolution: as sharp as the screen shows it (else g_scale3d; a new install: 4x, v34.2) */
 static int g_small_opacity = 50;                                  /* widescreen: how solid the small screen over the field is (O), % */
 static int g_wide_dyn;                                            /* widescreen: 0 basic (the corner stays), 1 dynamic (experimental: the game's windows move right) */
 static int g_small_corner;                                        /* basic widescreen: 0 top left, 1 top right, 2 bottom right, 3 bottom left */
@@ -81,7 +88,11 @@ static int g_small_hide;                                          /* widescreen:
 static int g_peek;                                                /* widescreen: the other screen big while the swap button is held */
 static int g_single;                                              /* one screen only (the bottom one, or the top one swapped) */
 static int g_hud = 0;                                             /* widescreen battles: the party's panels and the commands over the 3D (hud_update) */
+static int g_hud_n, g_hud_band[8][2];                             /* ...the panels found on the commands screen: first row, end row */
+static int g_hud_whole, g_hud_solo_h = 71;                                           /* ...a submenu's windows across them (spells, items): the panels in one piece */
+static int g_hud_win[4];                                          /* ...or a window alone there (experience, level up): x, y, w, h (w 0: none) */
 static int g_volume = 100, g_mute;                                /* Game > Volume */
+static int g_switched_to_dyn;                                     /* v35.1: this start moved an old default setup to Dynamic Widescreen (said once) */
 static char g_notice[160]; static uint64_t g_notice_until;        /* a short message in the title bar */
 static float g_small_alpha = 1.0f;                                /* ...as shown now (solid while the mouse is on it) */
 static uint64_t g_next_frame, g_perf_freq;
@@ -91,7 +102,7 @@ static int g_headless;          /* DQIX_NOWINDOW: run without a window (still us
 static int g_hidden;            /* another player's console in a session: no window, no sound, no pacing */
 static int g_gl;                /* OpenGL renderer active (else SDL_Renderer + software 3D) */
 static SDL_GLContext g_glctx;
-static int g_scale3d = 2;
+static int g_scale3d = 4;                                         /* Enhanced's 3D resolution on a new install (a choice in settings.ini wins) */
 extern void (*g_report_capture)(uint32_t out[2][256 * 192]);
 extern void (*g_report_perf)(FILE* f);
 static void perf_write(FILE* f);
@@ -112,7 +123,7 @@ static struct {
     int actual;                  /* screens as big as a real DS Lite's */
     float monitor_width_mm;      /* settings.ini override for the monitor's width (0 = ask the monitor) */
     int dlc;                     /* switch on the downloadable quests and special guests when the save loads */
-} g_opt = { 1, 1, 1, 1, 4, 0, 1, 0, 0, 0, 0, 0 };   /* a new install: the DS Lite screen inside the console photo (settings.ini keeps each player's choice) */
+} g_opt = { 0, 1, 1, 1, 4, 0, 1, 0, 0, 0, 0, 0 };   /* a new install: no DS Lite screen filter (v35.2; Classic Mode's presets turn it on), the console photo when shown (settings.ini keeps each player's choice) */
 
 /* Actual size: a DS Lite pixel is 0.238 mm (a 3-inch 4:3 screen, 256 pixels
  * across = 60.96 mm). Window pixels per DS pixel on the current monitor. */
@@ -228,41 +239,379 @@ static const Skin* current_skin(void) {
 static const float BACKLIGHT[5] = { 0, 0.36f, 0.56f, 0.78f, 1.0f };
 static const char* BACKLIGHT_NAME[5] = { "", "low", "medium", "high", "max" };
 
+/* Canvas (in DS pixels) for the current layout, and where the screens sit on it.
+ * The DS Lite: 0.24 mm per pixel; the lid and base are 133 mm wide; the
+ * screens are 90 pixels (21.5 mm) apart. */
+/* ---------------------------------------------------------------- scenes with their own widescreen
+ * Some scenes are built only for the DS's width (beyond it the set ends: the
+ * new game's starry sky, the Observatory): widescreen shows them with black
+ * sides. A few use both screens as one picture (the great tree's movie):
+ * widescreen shows them stacked while they play. The scene is the map or the
+ * movie the game is loading (card.c). Built-in list below; players add their
+ * own in widescreen.txt next to the game ("bars map NAME", "stacked movie NAME"),
+ * or with Modern > "Widescreen: this place with black sides". */
+extern char g_scene_map[32], g_scene_movie[32];
+extern uint64_t g_scene_movie_frame;
+typedef struct { char what, kind; char name[30]; char night; } SceneRule;   /* night: only while the 3D is mostly dark */   /* what: 'b' bars, 's' stacked; kind: 'm' map, 'v' movie */
+static const SceneRule SCENE_RULES[] = {
+    { 'b', 'm', "M01M12", 1 },                                    /* the starry sky (a new game's start, the story's turns): while it shows */
+    /* (X01M01 had black sides too, taken for the way up to the Observatory; it is the
+     * Observatory's own top floor, walked about in: widescreen like everywhere, v34.2) */
+    { 0, 0, "", 0 }                                               /* (end) */
+};
+static SceneRule g_user_rules[128]; static int g_n_user_rules = -1;
+static void scene_rules_load(void) {
+    g_n_user_rules = 0;
+    FILE* f = fopen("widescreen.txt", "r"); if (!f) return;
+    char line[200];
+    while (fgets(line, sizeof line, f) && g_n_user_rules < 128) {
+        char w[16], k[16], n[64];
+        if (line[0] == '#' || sscanf(line, "%15s %15s %63s", w, k, n) != 3) continue;
+        SceneRule r = { !strcmp(w, "stacked") ? 's' : !strcmp(w, "bars") ? 'b' : !strcmp(w, "wide") ? 'w' : 0, !strcmp(k, "movie") ? 'v' : !strcmp(k, "map") ? 'm' : 0, "" };
+        if (!r.what || !r.kind) continue;
+        snprintf(r.name, sizeof r.name, "%s", n);
+        g_user_rules[g_n_user_rules++] = r;
+    }
+    fclose(f);
+}
+static int scene_movie_playing(void) { return g_scene_movie[0] && g_frame - g_scene_movie_frame < 90; }
+static int scene_rule(void) {                                     /* 0, 'b' or 's' */
+    if (g_n_user_rules < 0) scene_rules_load();
+    for (int pass = 0; pass < 2; pass++) {                        /* a playing movie first, then the map */
+        const char* name = pass == 0 ? (scene_movie_playing() ? g_scene_movie : NULL) : g_scene_map;
+        char kind = pass == 0 ? 'v' : 'm';
+        if (!name || !name[0]) continue;
+        for (int i = 0; i < g_n_user_rules; i++) if (g_user_rules[i].kind == kind && !strcmp(g_user_rules[i].name, name)) return g_user_rules[i].what == 'w' ? 0 : g_user_rules[i].what;
+        for (int i = 0; SCENE_RULES[i].what; i++) if (SCENE_RULES[i].kind == kind && !strcmp(SCENE_RULES[i].name, name)) {
+            if (SCENE_RULES[i].night) {                           /* only while its starry sky shows (the prologue's other scenes share the map: widescreen, v34.2) */
+                static int sky;                                    /* the sky has its 3D on the top screen; the village's scenes, on the bottom one */
+                int sd, w = g_gl ? gl_wide_shown(&sd) : -1;        /* (none shown: as it was) */
+                if (w >= 0) sky = w == 0;
+                if (!sky) continue;
+            }
+            return SCENE_RULES[i].what;
+        }
+        /* A movie (the game's animated cutscenes) is one picture over both screens:
+         * shown stacked, as on the DS, unless widescreen.txt says "wide movie NAME" */
+        if (pass == 0) return 's';
+    }
+    return 0;
+}
+static int g_scene_stack;                                         /* this frame: show stacked (both screens are one picture) */
+static int g_title_on;                                            /* dynamic widescreen, the title screen: stacked, the bottom screen cropped */
+static int g_menu_on;                                             /* ...the main menu (before an adventure): stacked, with backdrops/menu.png beside it */
+static float g_bd_alpha, g_bd_alpha2[2], g_bd_white, g_bd_white2[2];                    /* ...how much of that art shows (it fades), how white (the game's fades to white), how well it fits */
+static int g_bd_w, g_bd_h;                                        /* its size (0: none) */
+static int g_bd_n = -1, g_bd_cur = -1;                            /* how many images (one per time of day); the one shown (-1: none) */
+static int g_bd_w_of[GL_MAX_BACKDROPS], g_bd_h_of[GL_MAX_BACKDROPS];   /* each image's size */
+static int g_cg_cur = -1;                                         /* a screen of its own's art (chargen.png, equip.png), its slot when shown (-1: not) */
+static int g_cg_chargen;                                          /* the art shown is character creation's */
+static int g_eq_panel, g_eq_screen, g_eq_slot = -1;                           /* Equip: the item's panel on the top screen (equip_panel_update); equip.png's slot */
+static int g_big_plain, g_big_top;                                /* dynamic widescreen: the big screen 4:3 at the right (and whether it is the top one) */
+static float g_crop[2] = { 0, 192 };                            /* ...to these rows (movie_crop_update) */
+static int g_cgui;                                                /* character creation as its own screen (cgui_update): 0 off, 1 steps 1-7, 2 the name, 3 its question, 4 the hero's flight */
+static int g_cgui_box[4];                                         /* ...the step's own panel on the bottom screen: x, y, w, h */
+static uint64_t g_logo_end = (uint64_t)-1;                        /* when the logos last ended (the title next: movie_crop_update) */
+static int g_logo_on;                                             /* the companies' logos at the start: side by side (logo_update) */
+static int g_menu_after;                                          /* frames left just after the main menu (movie_crop_update) */
+static int g_ui_plain;                                            /* dynamic widescreen: a menu screen of its own: the DS's picture as it is, 4:3 at the right */
+static int g_hud_right, g_hud_top;                                            /* the battle panels' right edge on the canvas (0: none) */
+static uint64_t g_last_battle;                                    /* the frame the battle panels were last seen */
 static void notice(const char* fmt, ...);
-/* Modern > "Widescreen: black sides in this place" (widescreen.txt, layout.c) */
+static int preset_current(void);
+/* (was Modern > "Widescreen: black sides in this place"; off the menus since v34.2, widescreen.txt still read) */
 static void scene_toggle_bars(void) {
-    extern char g_scene_map[32];
-    int r = layout_scene_toggle_bars();
-    if (r < 0) notice("No place to remember here");
-    else if (r) notice("Black sides here from now on (%s)", g_scene_map);
-    else notice("Widescreen as usual here (%s)", g_scene_map);
+    if (g_n_user_rules < 0) scene_rules_load();
+    if (!g_scene_map[0]) { notice("No place to remember here"); return; }
+    int found = -1;
+    for (int i = 0; i < g_n_user_rules; i++) if (g_user_rules[i].kind == 'm' && !strcmp(g_user_rules[i].name, g_scene_map)) found = i;
+    if (found >= 0) { g_user_rules[found] = g_user_rules[--g_n_user_rules]; notice("Widescreen as usual here (%s)", g_scene_map); }
+    else if (g_n_user_rules < 128) {
+        SceneRule r = { 'b', 'm', "" }; snprintf(r.name, sizeof r.name, "%s", g_scene_map);
+        g_user_rules[g_n_user_rules++] = r; notice("Black sides here from now on (%s)", g_scene_map);
+    }
+    FILE* f = fopen("widescreen.txt", "w"); if (!f) return;
+    fprintf(f, "# Scenes with their own widescreen (Modern > Widescreen: black sides in this place).\n");
+    fprintf(f, "# bars map NAME: black sides in that place; stacked movie NAME: both screens stacked while it plays\n# (movies are stacked anyway); wide movie NAME: that movie widescreen instead.\n");
+    for (int i = 0; i < g_n_user_rules; i++)
+        fprintf(f, "%s %s %s\n", g_user_rules[i].what == 's' ? "stacked" : "bars", g_user_rules[i].kind == 'v' ? "movie" : "map", g_user_rules[i].name);
+    fclose(f);
 }
 
-/* The console photo for layout.c, loaded when a layout shows it. */
-static const LayoutSkin* layout_skin(void) {
-    static LayoutSkin s;
-    const Skin* k = current_skin();
-    if (!k) return NULL;
-    s.w = k->w; s.h = k->h;
-    memcpy(s.top, k->top, sizeof s.top); memcpy(s.bot, k->bot, sizeof s.bot);
-    return &s;
+/* Is the Alchemimicon (the recipe book, overlay 6) open? Its recipe list is on the
+ * bottom screen: shown big instead (DQIX_NO_ALCHEMY_SWAP: tests, not). */
+static int g_krak_pot;
+static int alchemimicon_open(void) {
+    static int off = -1; if (off < 0) off = getenv("DQIX_NO_ALCHEMY_SWAP") != NULL;
+    if (off) return 0;
+    extern uint64_t overlays_loaded_mask(void); extern int gpu3d_poly_count(void);
+    return ((overlays_loaded_mask() >> 6) & 1) && gpu3d_poly_count() == 0 && !g_krak_pot;   /* (not the Krak Pot, which has it too) */
 }
-/* The player's choices as layout.c takes them. */
-static const LayoutOpts* lopts(void) {
-    static LayoutOpts o;
-    int fw = 0, fh = 0;                                           /* fullscreen: widescreen as wide as the monitor */
-    if (g_fullscreen && g_win) SDL_GetWindowSize(g_win, &fw, &fh);
-    o = (LayoutOpts){ .gl = g_gl, .classic = g_classic, .wide = g_wide, .wide_dyn = g_wide_dyn, .wide_pop = g_wide_pop, .hud = g_hud,
-                      .side_by_side = g_side_by_side, .corner = g_corner, .single = g_single, .two = g_two, .swap = g_swap,
-                      .small_hide = g_small_hide, .peek = g_peek, .small_size = g_small_size, .small_corner = g_small_corner,
-                      .small_alpha = g_small_alpha, .shell = g_opt.shell, .gap = g_opt.gap, .skin = layout_skin,
-                      .integer = g_opt.integer, .actual_sc = g_opt.actual ? g_actual_sc : 0, .fit_w = fw, .fit_h = fh };
-    return &o;
+/* The Krak Pot loads the Alchemimicon too, but there the description (and the
+ * pot) stay big and the list small: it opens straight from the field, Stella's
+ * from her own screen. Once a frame (present_gl). */
+static void alchemy_track(void) {
+    extern uint64_t overlays_loaded_mask(void); extern int gpu3d_poly_count(void);
+    extern int g_ui_scene, g_ui_area3d;
+    static uint64_t field_seen, loaded; static int was;
+    int six = (overlays_loaded_mask() >> 6) & 1;
+    if (!six && g_ui_scene >= 576 && g_ui_area3d < 1000) field_seen = g_frame;   /* the field (not a screen of its own) */
+    if (six && !was) { loaded = g_frame; g_krak_pot = g_frame - field_seen <= 30; }
+    if (six && g_frame - loaded >= 10 && gpu3d_poly_count() > 0) g_krak_pot = 1;   /* (and its pot is 3D) */
+    if (!six) g_krak_pot = 0;
+    was = six;
 }
 
-/* second: the layout of the second window (two windows); the geometry is layout.c's, the looks are set here */
+/* Widescreen: DS pixels to add left and right of the 3D picture. 16:9 in a
+ * window; in fullscreen, as wide as the monitor (up to 2:1 more). */
+static int wide_side_target(void) {
+    if (!(g_gl && g_wide && !g_side_by_side) || g_scene_stack) return 0;
+    int side = 43;                                                /* (192 * 16 / 9 - 256) / 2 */
+    if (g_fullscreen && g_win) {
+        int w, h; SDL_GetWindowSize(g_win, &w, &h);
+        if (h > 0) side = (int)lroundf(((float)w / (float)h * 192.0f - 256.0f) / 2.0f);
+    }
+    return side < 0 ? 0 : side > 128 ? 128 : side;
+}
+
+/* second: the layout of the second window (two windows) */
 static void canvas_layout_for(GlPresent* v, int ww, int wh, int second) {
-    layout_canvas(lopts(), v, ww, wh, second);
+    memset(v, 0, sizeof *v);
+    int two = g_gl && g_two && !g_side_by_side && !g_single;
+    int wide = g_gl && g_wide && !g_side_by_side && !two && !g_scene_stack;
+    int single = g_single && !wide;                               /* one screen (in widescreen the left trigger hides the small one instead) */
+    int corner = g_gl && g_corner && !g_side_by_side && !wide && !two && !single;
+    int shell = g_gl && g_opt.shell && !g_side_by_side && !corner && !wide && !two && !single && !(g_wide && g_scene_stack);   /* (a movie in widescreen: plain stacked, no console) */
+    int side = 0, which = -1;
+    if (g_gl) which = gl_wide_shown(&side);                       /* how the last picture was composed */
+    if (which < 0 && g_menu_after > 0) {                          /* just after the (stacked) main menu: nothing composed wide yet; */
+        uint16_t pw; memcpy(&pw, &g_io[0x304], 2);                /* the 3D's screen as it will be (no frame with the other one big) */
+        uint32_t d0; memcpy(&d0, &g_io[0], 4);
+        if (d0 & 8) which = (pw >> 15) ? 0 : 1;
+    }
+    int flip = alchemimicon_open();                               /* the Alchemimicon: its recipe list (the bottom screen) big */
+    v->topx[0] = v->botx[0] = (float)side; v->topx[1] = v->botx[1] = 256;
+    if (wide) {
+        /* Modern: the screen with the 3D (the field, or the battle) fills the
+         * window, wider than the DS's; the other screen sits small in a corner
+         * over it, like a minimap (see-through: O).
+         * Basic: in the corner the player picks (K) at the size they pick (I).
+         * Dynamic (experimental): the map top left; the field never moves:
+         * the game's windows move right instead (gpu3d.c, ui_shift_classify;
+         * a screen without 3D sits at the right); in battles the party's
+         * panels sit stacked in the bottom left (the battle HUD, always on),
+         * cut to their names and HP/MP while the attacks play.
+         * Left trigger / U hides the small screen; holding the swap button
+         * shows it big in the middle (g_peek). */
+        float S = (float)wide_side_target();
+        int pop = g_wide_pop;                                     /* the small screen in the second window */
+        int dyn = g_wide_dyn && !pop && !g_small_hide && !g_peek;
+        float t = 1.0f;                                           /* (the field no longer slides: the game's windows move instead, gl_set_ui_shift) */
+        v->cw = 256 + 2 * S; v->ch = 192;
+        int topbig = (which == 0) != flip;
+        float* big = topbig ? v->top : v->bot, *small = topbig ? v->bot : v->top;
+        float* bigx = topbig ? v->topx : v->botx;
+        float wx0 = dyn ? 2 * S : S, wtx0 = (float)side, ww = 256;   /* wide: the field (or, without 3D, the DS's picture: dynamic, at the right) */
+        if (which >= 0 && !flip && !(dyn && (g_ui_plain || g_menu_after > 0))) { wx0 = S - (float)side; wtx0 = 0; ww = 256 + 2 * (float)side; }   /* (a submenu: 4:3, at the right, black beside it) */
+        float cx0 = v->cw - 256, ctx0 = (float)side, cww = 256;   /* corner: the DS's picture at the right */
+        big[0] = cx0 + (wx0 - cx0) * t; big[2] = cww + (ww - cww) * t;
+        bigx[0] = ctx0 + (wtx0 - ctx0) * t; bigx[1] = big[2];
+        big[1] = 0; big[3] = 192;
+        /* the DS's picture 4:3 at the right with black beside it (a screen of its own, like character
+         * creation): its art beside it when there is some for it (backdrops/chargen.png, chargen_update) */
+        g_big_plain = dyn && !(which >= 0 && !flip && !(dyn && (g_ui_plain || g_menu_after > 0))); g_big_top = topbig;
+        if (g_gl && g_big_plain && g_cg_cur >= 0 && (g_bd_alpha2[0] > 0 || g_bd_white2[0] > 0)) {
+            float k = (float)g_bd_h_of[g_cg_cur] / 192.0f;
+            v->bd[2] = (float)g_bd_w_of[g_cg_cur] / k; v->bd[3] = 192; v->bd[0] = big[0] + 256 - v->bd[2]; v->bd[1] = 0;
+            v->bd_which = g_cg_cur; v->bd_pix = 48; v->bd_scr[0] = big[0]; v->bd_scr[1] = 0; v->bd_scr[2] = 256; v->bd_scr[3] = 192;
+            v->bd_alpha = g_bd_alpha; v->bd_alpha2[0] = v->bd_alpha2[1] = g_bd_alpha2[0];
+            v->bd_white = g_bd_white; v->bd_white2[0] = v->bd_white2[1] = g_bd_white2[0];
+        }
+        if (!g_wide_dyn) {
+            static const float SW[3] = { 64, 256.0f / 3, 128 }, SH[3] = { 48, 64, 96 };
+            int z = g_small_size < 0 || g_small_size > 2 ? 1 : g_small_size, c = g_small_corner & 3;
+            small[2] = SW[z]; small[3] = SH[z];
+            small[0] = c == 0 || c == 3 ? 2 : v->cw - small[2] - 2;
+            small[1] = c < 2 ? 2 : 192 - small[3] - 2;
+        } else if (which == 0 && !dyn) { small[2] = 128; small[3] = 96; small[0] = small[1] = 2; }   /* battles: top left, over the sky */
+        else if (which == 0 && g_last_battle && g_frame - g_last_battle < 60 * 10) small[2] = small[3] = 0;   /* dynamic, battles: the panels only, no small screen */
+        else { small[0] = 0; small[1] = 2; small[2] = 256.0f / 3; small[3] = 64; }   /* top left; the windows start right of it */
+        if (g_small_blank && t > 0.99f) small[2] = small[3] = 0;   /* black (battle intros, fades): leave the field whole */
+        v->front = small == v->bot;                               /* the small one in front */
+        v->alpha = 1.0f + (g_small_alpha - 1.0f) * t;            /* see-through (O) while it is over the field */
+        if (g_small_hide && !pop) small[2] = small[3] = 0;
+        if (g_peek && !pop) { small[0] = (v->cw - 256) / 2; small[1] = 0; small[2] = 256; small[3] = 192; v->alpha = 1.0f; }   /* the other screen, whole */
+        if (pop) {                                                /* first window: the field alone; second: the small screen, whole */
+            v->alpha = 1.0f;
+            if (second) { v->cw = 256; v->ch = 192; big[0] = big[1] = big[2] = big[3] = 0; small[0] = small[1] = 0; small[2] = 256; small[3] = 192; }
+            else small[0] = small[1] = small[2] = small[3] = 0;
+        }
+        if (g_gl && dyn && !topbig && g_big_plain && g_eq_screen && !second && !g_peek && !pop && big[0] >= 40) {
+            /* Equip as its own screen (equip.png shown, the item's panel on the top screen: equip_panel_update):
+             * the panel cut into its parts down the left, beside the hero (the user's layout) */
+            small[0] = small[1] = small[2] = small[3] = 0;               /* (no small screen while its art shows: not while the panel fades in or out either) */
+            float f = fminf(1.0f, big[0] / 85.3f);                /* (narrower than 16:9: all of it smaller) */
+            #define EQ_PIECE(sx, sy, sw, sh, dx, dy, k) do { if (v->npiece < GL_MAX_PIECES) {                 v->piece_mode[v->npiece] = 0; float* q_ = v->piece[v->npiece++];                 q_[4] = 0; q_[5] = (sx); q_[6] = (sy); q_[7] = (sw); q_[8] = (sh);                 q_[0] = (dx) * f; q_[1] = (dy) * f; q_[2] = (sw) * (k) * f; q_[3] = (sh) * (k) * f; q_[9] = 0; } } while (0)
+            if (g_eq_panel) {
+                EQ_PIECE(16, 8, 128, 16, 4, 3, 0.86f);            /* the icon and the name */
+                EQ_PIECE(178, 10, 71, 14, 4, 23, 0.86f);          /* Rarity */
+                EQ_PIECE(16, 28, 160, 71, 3, 43, 0.54f);          /* the description */
+                /* Used by and the numbers side by side, together as wide as the description above them
+                 * (3 to 3 + 160 * 0.54): the numbers' names with room for the longest (German "Magische
+                 * Medizin" ends at 95), their values beside them, always the same size */
+                const float uk = 0.55f, ux = 3 + 57 * uk + 2, nk = (3 + 160 * 0.54f - ux) / (84 + 54);
+                EQ_PIECE(184, 34, 57, 144, 3, 85, uk);            /* Used by */
+                EQ_PIECE(16, 103, 84, 74, ux, 85, nk);
+                EQ_PIECE(122, 103, 54, 74, ux + 84 * nk, 85, nk);
+            }
+            #undef EQ_PIECE
+        } else
+        if (g_gl && g_cgui && dyn && topbig && (g_cgui == 4 || (g_big_plain && g_cg_chargen)) && !second && !g_peek && !pop) {
+            /* character creation as its own screen (cgui_update): pieces of the touch screen around the hero */
+            small[0] = small[1] = small[2] = small[3] = 0;
+            #define CG_PIECE(sx, sy, sw, sh, dx, dy, k, see, mode) do { if (v->npiece < GL_MAX_PIECES) {                 v->piece_mode[v->npiece] = (mode); float* q_ = v->piece[v->npiece++];                 q_[4] = 1; q_[5] = (sx); q_[6] = (sy); q_[7] = (sw); q_[8] = (sh);                 q_[0] = (dx); q_[1] = (dy); q_[2] = (sw) * (k); q_[3] = (sh) * (k); q_[9] = (see); } } while (0)
+            float cx = v->cw / 2;                                 /* the middle of the window */
+            if (g_cgui != 4) {                                    /* the steps' numbers, the step's name: the top left */
+                CG_PIECE(118, 7, 132, 18, 4, 3, 0.6f, 0, 3);
+                CG_PIECE(12, 7, 86, 18, 4, 17, 0.9f, 0, 3);
+            }
+            if (g_cgui == 1 || g_cgui == 2) {                     /* the hints along the bottom left (closer together) */
+                CG_PIECE(12, 165, 58, 17, 4, 176, 0.7f, 0, 1);
+                CG_PIECE(139, 165, 50, 17, 47, 176, 0.7f, 0, 1);
+                CG_PIECE(197, 165, 38, 17, 86, 176, 0.7f, 0, 1);
+            }
+            if (g_cgui == 1 && g_cgui_box[2] > 0) {               /* the step's panel under them, as wide as the left side allows */
+                float w = (float)g_cgui_box[2], h = (float)g_cgui_box[3], k = fminf(1.0f, fminf(112.0f / w, 118.0f / h));
+                CG_PIECE(g_cgui_box[0], g_cgui_box[1], w, h, 4, 50, k, 0, 2);
+            }
+            if (g_cgui == 2) {                                    /* the name, the keyboard: big in the middle, see-through */
+                CG_PIECE(78, 31, 100, 20, cx - 50 * 0.9f, 46, 0.9f, 0, 2);
+                CG_PIECE(10, 50, 236, 108, cx - 118 * 0.9f, 66, 0.9f, 0.72f, 2);
+            }
+            if (g_cgui == 3) {                                    /* the question: big in the middle, its yes / no over it */
+                CG_PIECE(1, 115, 254, 76, cx - 127 * 0.82f, 128, 0.82f, 0.85f, 2);
+                CG_PIECE(205, 70, 50, 47, cx + 127 * 0.82f - 50 * 0.82f, 128 - 47 * 0.82f - 2, 0.82f, 0.85f, 2);
+            }
+            #undef CG_PIECE
+        } else
+        if (which == 0 && (g_hud_n > 0 || g_hud_win[2]) && !g_peek && !(g_small_hide && !pop)) {
+            /* Battle HUD: the commands screen cut into its panels, over the 3D,
+             * stacked in the bottom left at half size: the one whose turn it
+             * is (the tall panel, with the commands) on top, the others below
+             * it in the party's order.
+             * The map window keeps the last map (gl_hold() in present_gl). */
+            if (second) {
+                if (pop) { v->held = 1; v->bot[0] = v->bot[1] = v->bot[2] = v->bot[3] = 0; v->top[0] = v->top[1] = 0; v->top[2] = 256; v->top[3] = 192; v->topx[0] = (float)side; v->topx[1] = 256; v->front = 0; }
+            } else {
+                small[0] = small[1] = small[2] = small[3] = 0;
+                if (g_hud_win[2]) {                                   /* a window alone: big, at the top in the middle */
+                    float* q = v->piece[v->npiece++], w = (float)g_hud_win[2], h = (float)g_hud_win[3], kw = fminf(1.0f, fminf(200.0f / w, 110.0f / h));
+                    q[4] = 1; q[5] = (float)g_hud_win[0]; q[6] = (float)g_hud_win[1]; q[7] = w; q[8] = h;
+                    q[2] = w * kw; q[3] = h * kw; q[0] = (v->cw - q[2]) / 2; q[1] = 6; q[9] = 0.7f;   /* (see-through like the panels) */
+                }
+                const float k = 0.5f, gap = 2, see = 0.7f;            /* half size; the fill 70% solid, white lines and letters solid */
+                float total = 0;
+                int tall = 0;
+                for (int i = 0; i < g_hud_n; i++) { total += (float)(g_hud_band[i][1] - g_hud_band[i][0]) * k + gap; if (g_hud_band[i][1] - g_hud_band[i][0] >= 50) tall = 1; }
+                if (tall && g_hud_whole) {                            /* a submenu over them (spells, items): all of it as on the DS, so its windows stay whole */
+                    float h = (float)(g_hud_band[g_hud_n - 1][1] - g_hud_band[0][0]);
+                    float* q = v->piece[v->npiece++];
+                    q[4] = 1; q[5] = 4; q[6] = (float)g_hud_band[0][0]; q[7] = 250; q[8] = h;
+                    q[0] = 4; q[1] = 192 - h * k - gap; q[2] = 250 * k; q[3] = h * k; q[9] = see;
+                    total = h * k + gap;
+                    if (g_hud_n == 1) { float t = 192 - g_hud_solo_h * k - gap - (40 * k + gap); if (t < q[1]) q[1] = t; total = 192 - q[1]; }   /* alone: its top where the panel's is (higher only if the windows below need it) */
+                }
+                else if (g_hud_n == 1) total += 40 * k + gap;         /* alone in the party: a panel's height higher, easier to see */
+                float y = 192 - total;
+                if (!(tall && g_hud_whole))                           /* in the party's order, as on the DS (the one choosing stays in its place) */
+                    for (int i = 0; i < g_hud_n && v->npiece + 2 <= GL_MAX_PIECES; i++) {
+                        float h = (float)(g_hud_band[i][1] - g_hud_band[i][0]);
+                        float* q = v->piece[v->npiece++];
+                        if (tall) {                                   /* choosing commands: the whole panels */
+                            q[4] = 1; q[5] = 6; q[6] = (float)g_hud_band[i][0]; q[7] = 244; q[8] = h;
+                            q[0] = 4; q[1] = y; q[2] = 244 * k; q[3] = h * k; q[9] = see;
+                        } else {                                      /* the attacks: each panel's name and HP/MP only (its third box left out), */
+                            q[4] = 1; q[5] = 6; q[6] = (float)g_hud_band[i][0]; q[7] = 113; q[8] = h;   /* with the panel's own right edge after them */
+                            q[0] = 4; q[1] = y; q[2] = 113 * k; q[3] = h * k; q[9] = see;
+                            float* e = v->piece[v->npiece++];
+                            e[4] = 1; e[5] = 241; e[6] = q[6]; e[7] = 9; e[8] = h;
+                            e[0] = q[0] + q[2]; e[1] = y; e[2] = 9 * k; e[3] = q[3]; e[9] = see;
+                        }
+                        y += q[3] + gap;
+                    }
+                if (!second) { g_hud_right = 0; g_hud_top = 0; for (int i = 0; i < v->npiece; i++) if (v->piece[i][1] > 80 && v->piece[i][0] + v->piece[i][2] > g_hud_right) g_hud_right = (int)(v->piece[i][0] + v->piece[i][2]);
+                    if (tall) g_hud_top = (int)(192 - total); }   /* (choosing commands: their top, for a message too wide to pass them) */
+            }
+        }
+    } else if (two || single) {
+        v->cw = 256; v->ch = 192;                                /* one screen; the other is in the other window, or not shown */
+    } else if (corner) {
+        /* Modern: the bottom screen (the field) as big as the window allows, the
+         * top screen (map, party) a third of its size in the top left corner:
+         * the canvas is 16:9 */
+        v->cw = 256 + 256.0f / 3; v->ch = 192;
+        v->top[0] = 0; v->top[1] = 0; v->bot[0] = 256.0f / 3; v->bot[1] = 0;
+    } else if (g_side_by_side && !single) {
+        v->cw = 512; v->ch = 192;
+        v->top[0] = 0; v->bot[0] = 256; v->top[1] = v->bot[1] = 0;
+    } else if (shell && current_skin()) {
+        /* the photo: canvas units are DS pixels at the photo's top-screen scale */
+        const Skin* k = current_skin();
+        float kk = k->top[2] / 256.0f;
+        v->cw = (float)k->w / kk; v->ch = (float)k->h / kk;
+        v->top[0] = k->top[0] / kk; v->top[1] = k->top[1] / kk;
+        v->bot[0] = k->bot[0] / kk; v->bot[1] = k->bot[1] / kk;
+        v->skin = 1; v->skin_k = kk;
+    } else if (shell) {
+        v->cw = 560; v->ch = 630;
+        v->top[0] = v->bot[0] = 152; v->top[1] = 78; v->bot[1] = 78 + 192 + 90;
+    } else if (g_gl && g_scene_stack && g_logo_on && !second) {
+        /* dynamic widescreen, the logos at the start: side by side, the window around them in their colour (logo_update) */
+        v->cw = 512; v->ch = 192;
+        if (ww > 0 && wh > 0 && (float)wh / (float)ww * 512.0f > 192.0f) v->ch = (float)wh / (float)ww * 512.0f;   /* (the canvas the window's shape) */
+        v->top[0] = 0; v->bot[0] = 256; v->top[1] = v->bot[1] = floorf((v->ch - 192) / 2);
+        v->fill_on = 1;
+    } else if (g_gl && g_scene_stack && g_title_on) {
+        /* dynamic widescreen, the title screen: the top screen as big as the window
+         * allows, of the bottom one only "Begin your adventure" and START (movie_crop_update) */
+        float h = g_crop[1] - g_crop[0], gap = (g_opt.gap ? 90.0f : 0.0f) * h / 192.0f;
+        v->cw = 256; v->ch = 192 + gap + h;
+        v->top[0] = v->bot[0] = 0; v->top[1] = 0; v->bot[1] = 192 + gap - g_crop[0];
+        v->bclip[0] = 192 + gap; v->bclip[1] = h > 0.01f ? 192 + gap + h : 0.01f;   /* (nothing of it: an empty band) */
+    } else {
+        int gap = g_gl && g_opt.gap ? 90 : 0;
+        if (g_menu_on) gap = 0;                                   /* (the art is drawn for the screens touching) */
+        v->cw = 256; v->ch = (float)(384 + gap);
+        v->top[0] = v->bot[0] = 0; v->top[1] = 0; v->bot[1] = (float)(192 + gap);
+        if (g_gl && g_menu_on && g_bd_h > 0 && (g_bd_alpha > 0 || g_bd_white > 0)) {   /* the main menu's art: its height the two screens', the DS's picture in its middle */
+            float k = (float)g_bd_h / 384.0f;
+            v->bd[2] = (float)g_bd_w / k; v->bd[3] = 384; v->bd[0] = (256 - v->bd[2]) / 2; v->bd[1] = 0;
+            v->bd_which = g_bd_cur; v->bd_pix = 48; v->bd_scr[0] = 0; v->bd_scr[1] = 0; v->bd_scr[2] = 256; v->bd_scr[3] = 384; v->bd_alpha = g_bd_alpha; v->bd_alpha2[0] = g_bd_alpha2[0]; v->bd_alpha2[1] = g_bd_alpha2[1]; v->bd_white = g_bd_white; v->bd_white2[0] = g_bd_white2[0]; v->bd_white2[1] = g_bd_white2[1];
+        }
+    }
+    if (!wide) { v->top[2] = v->bot[2] = 256; v->top[3] = v->bot[3] = 192; }
+    if (corner) { v->top[2] = 256.0f / 3; v->top[3] = 64; }
+    if (two || single) {                                         /* this window's screen: the bottom one in the first, unless swapped */
+        int sw = g_swap != flip;
+        float* off = (second ? !sw : sw) ? v->bot : v->top;
+        off[0] = off[1] = off[2] = off[3] = 0;
+    } else if (((g_swap && !(g_gl && g_wide && !g_side_by_side)) != flip) && !wide) {   /* F9: the screens trade places
+                                                                   * (not in widescreen, where F9 is something else: a movie
+                                                                   * shown stacked there keeps the DS's order, v34.2) */
+        for (int i = 0; i < 4; i++) { float t = v->top[i]; v->top[i] = v->bot[i]; v->bot[i] = t; }
+        for (int i = 0; i < 2; i++) { float t = v->topx[i]; v->topx[i] = v->botx[i]; v->botx[i] = t; }
+    }
+    v->win_w = ww; v->win_h = wh;
+    {   static int lg = -1; static float last[6]; if (lg < 0) lg = getenv("DQIX_MAPLOG") != NULL;   /* tests: the layout as it changes */
+        float now[6] = { v->top[0], v->top[2], v->bot[0], v->bot[2], v->topx[0], v->botx[0] };
+        if (lg && !second && memcmp(now, last, sizeof now)) { memcpy(last, now, sizeof now);
+            fprintf(stderr, "lay f%llu top %.0f+%.0f bot %.0f+%.0f tx %.0f bx %.0f cw %.0f\n", (unsigned long long)g_frame, now[0], now[1], now[2], now[3], now[4], now[5], v->cw); } }
+    float sc = fminf((float)ww / v->cw, (float)wh / v->ch);
+    if (g_opt.actual && g_actual_sc > 0) { if (g_actual_sc < sc) sc = g_actual_sc; }   /* real size (smaller if it doesn't fit) */
+    else if (g_opt.integer && sc >= 1.0f) sc = floorf(sc);
+    v->sc = sc;
+    v->ox = floorf(((float)ww - v->cw * sc) / 2); v->oy = floorf(((float)wh - v->ch * sc) / 2);
+    v->shell = shell;
     v->lcd = g_gl && g_opt.lcd;
     v->lcd_color = g_opt.lcd_color; v->grid = g_opt.grid; v->ghost = g_opt.ghost;
     v->backlight = BACKLIGHT[g_opt.backlight];
@@ -289,6 +638,48 @@ static char g_wfc_server[64] = "builtin";       /* a key above or a DNS address 
 static char g_player_name[32] = "";              /* sessions: what friends see */
 static int g_session_port = SESSION_PORT;
 static int g_update_auto = 1;                    /* look for a new stable version at start */
+/* ---------------------------------------------------------------- the daily player count
+ * (Help > Count me...; README "The player count"): once a day the relay counts this game.
+ * Sent: the version, the system, the game's region, and the day and number the relay gave
+ * last time (it makes a new number each day); the relay keeps each day's totals only. */
+static int g_count_me = 1;
+static char g_count_day[16], g_count_id[40];
+static volatile int g_count_done;                /* the visit's answer came: saved by the main thread */
+static const char* count_system(void) {
+#ifdef _WIN32
+    return "windows";
+#elif defined(__APPLE__)
+    return "mac";
+#else
+    const char* e = getenv("SteamDeck");                        /* (set by Steam on the Deck) */
+    if (e && atoi(e)) return "steamdeck";
+    FILE* f = fopen("/sys/devices/virtual/dmi/id/board_vendor", "r");
+    char v[32] = ""; if (f) { if (!fgets(v, sizeof v, f)) v[0] = 0; fclose(f); }
+    return !strncmp(v, "Valve", 5) ? "steamdeck" : "linux";
+#endif
+}
+#ifdef _WIN32
+static DWORD WINAPI count_thread(LPVOID a) {
+#else
+static void* count_thread(void* a) {
+#endif
+    (void)a;
+    char day[16], id[40];
+    snprintf(day, sizeof day, "%s", g_count_day); snprintf(id, sizeof id, "%s", g_count_id);
+    if (relay_count(count_system(), g_rom && rom_is_eur() ? "eur" : "usa", day, sizeof day, id, sizeof id)) {
+        snprintf(g_count_day, sizeof g_count_day, "%s", day); snprintf(g_count_id, sizeof g_count_id, "%s", id);
+        g_count_done = 1;
+    }
+    return 0;
+}
+static void player_count_start(void) {
+    if (!g_count_me || g_headless || getenv("DQIX_MENU_TEST") || getenv("DQIX_INPUT_FILE") || getenv("DQIX_NO_COUNT")) return;   /* (not tests or replays) */
+#ifdef _WIN32
+    HANDLE h = CreateThread(NULL, 0, count_thread, NULL, 0, NULL); if (h) CloseHandle(h);
+#else
+    pthread_t t; if (pthread_create(&t, NULL, count_thread, NULL) == 0) pthread_detach(t);
+#endif
+}
 static int g_confirm_quit = 1;                   /* Esc / closing the window asks first */
 static char g_update_skip[32];                   /* ...but not this one (the player said so) */
 static int g_net_want = 1;                     /* the menu's "connect" check: on for a new install (settings.ini keeps each player's choice) */
@@ -332,6 +723,8 @@ static void settings_load(void) {
     char line[200], color[64] = "";
     int seen_rs = 0;                                              /* render_scale (v29) wins over the older resolution_3d */
     int opacity_chosen = 0, opacity_saved = 0;                    /* v31: the small screen's opacity counts once picked (before, 100 was saved either way) */
+    int from_v351 = 0;                                            /* settings_version: saved by v35.1 or later */
+    char from_ver[32] = "";
     while (fgets(line, sizeof line, f)) {
         char key[64]; char val[64];
         if (line[0] == '#' || sscanf(line, " %63[^= ] = %63s", key, val) != 2) continue;
@@ -341,7 +734,11 @@ static void settings_load(void) {
             g_player_name[strcspn(g_player_name, "\r\n")] = 0;
             continue;
         }
+        if (!strcmp(key, "settings_version")) { from_v351 = 1; snprintf(from_ver, sizeof from_ver, "%s", val); continue; }
         if (!strcmp(key, "update_check")) { g_update_auto = atoi(val) != 0; continue; }
+        if (!strcmp(key, "player_count")) { g_count_me = atoi(val) != 0; continue; }
+        if (!strcmp(key, "player_count_day")) { snprintf(g_count_day, sizeof g_count_day, "%s", val); continue; }
+        if (!strcmp(key, "player_count_number")) { snprintf(g_count_id, sizeof g_count_id, "%s", val); continue; }
         if (!strcmp(key, "confirm_quit")) { g_confirm_quit = atoi(val) != 0; continue; }
         if (!strcmp(key, "fast_forward")) { g_ff_hold = !strcmp(val, "hold"); continue; }
         if (!strcmp(key, "update_skip")) { snprintf(g_update_skip, sizeof g_update_skip, "%s", val); continue; }
@@ -407,6 +804,16 @@ static void settings_load(void) {
     }
     fclose(f);
     if (opacity_chosen && opacity_saved) g_small_opacity = opacity_saved;
+    /* Once, v35.1: settings from before it start over in the new default, Dynamic Widescreen
+     * (Enhanced, 4x), whatever layout they had (old mixes of the Modern switches clashed), with a
+     * word about Presets. From then on nothing is changed (settings_version is saved). */
+    if (!from_v351 && !g_headless) {
+        g_classic = 0; g_wide = 1; g_wide_dyn = 1; g_wide_pop = 0; g_res_auto = 0; g_scale3d = 4;
+        g_side_by_side = g_corner = g_two = g_single = 0; g_small_hide = 0; g_opt.lcd = 0; g_swap = 0;
+        g_switched_to_dyn = 1;
+    }
+    /* v35.1 left the DS Lite screen filter on (the old default) in widescreen: off, once (v35.2) */
+    if (!strcmp(from_ver, "v35.1") && !g_classic && g_wide) g_opt.lcd = 0;
     /* the colour counts once the player picked one (before nightly5 it was saved either way) */
     if (g_color_chosen) {
         for (int i = 0; i < N_DRAWN; i++) if (!strcmp(color, SHELLS[i].key)) g_opt.shell_color = i;
@@ -418,6 +825,7 @@ static void settings_save(void) {
     FILE* f = fopen(SETTINGS, "w");
     if (!f) return;
     fprintf(f, "# Dragon Quest IX (PC) settings. The game saves this when you change something.\n");
+    fprintf(f, "settings_version = %s\n", DQIX_VERSION);       /* (v35.1: its one change of an old default setup is done) */
     fprintf(f, "# mode: classic (exactly like the DS) or enhanced (sharper 3D on the graphics card). F5 switches.\n");
     fprintf(f, "mode = %s\n", g_classic ? "classic" : "enhanced");
     fprintf(f, "# 3D resolution in enhanced mode: 1 to 12, or auto (as sharp as the window shows it; F4)\n");
@@ -510,6 +918,9 @@ static void settings_save(void) {
     fprintf(f, "player_name = %s\n", g_player_name);
     fprintf(f, "# updates: look for a new stable version when the game starts (Help menu); a version not to offer again\n");
     fprintf(f, "update_check = %d\n", g_update_auto);
+    fprintf(f, "# the daily player count (anonymous: the version, the system, the game's region; README, The player count): 0 = off\n");
+    fprintf(f, "player_count = %d\n", g_count_me);
+    fprintf(f, "player_count_day = %s\nplayer_count_number = %s\n", g_count_day, g_count_id);
     fprintf(f, "# Esc or closing the window asks before quitting (0: quits at once)\n");
     fprintf(f, "confirm_quit = %d\n", g_confirm_quit);
     fprintf(f, "# Tab (fast forward): toggle (press once on, once off) or hold\n");
@@ -736,17 +1147,19 @@ void frontend_init(int argc, char** argv) {
     g_report_perf = perf_write;
     g_headless = getenv("DQIX_NOWINDOW") != NULL;
     if (getenv("DQIX_HIDDEN")) { g_hidden = g_headless = 1; return; }
-    g_analog_walk = 1;                                          /* Modern: walking with the stick is on unless turned off */
+    g_analog_walk = 1;                                          /* Presets: walking with the stick is on unless turned off */
     skins_scan();
     default_console_color();
     if (getenv("DQIX_NO_SETTINGS")) controls_defaults(); else controls_load();
     if (!getenv("DQIX_NO_SETTINGS")) {
+        if (!g_headless) { g_classic = 0; g_wide = 1; g_wide_dyn = 1; }   /* a new install: Dynamic Widescreen (Enhanced, 4x); settings.ini keeps each player's choice (v34.2) */
         settings_load();
         if (!g_wireless.mac_set && !g_headless) { wireless_mac_new(); settings_save(); }
     }
     wireless_apply(1);                                          /* read by firmware_init */
     if (!g_headless) { music_set_volume(g_mus_vol); music_enable(g_mus_pack); }   /* music packs (music.c; off in replays and sessions) */
     if (!g_headless) { transmog_load("transmog.ini"); transmog_enable(g_transmog); }   /* transmog (transmog.c; off in replays and sessions) */
+    cheats_load("cheats.ini"); cheats_block(g_headless);        /* the Cheats menu (cheats.c; off in replays and sessions) */
     if (g_opt.dlc) backup_unlock_dlc();                        /* before the game reads the save */
     if (getenv("DQIX_MODE")) g_classic = strcmp(getenv("DQIX_MODE"), "enhanced") != 0;   /* tests */
     /* real pixels on high-DPI Windows setups (not stretched by the system), so
@@ -790,6 +1203,7 @@ void frontend_init(int argc, char** argv) {
             ingame_menu_set_shells(keep, N_SHELLS);
             ingame_menu_set_values(menu_value_get, menu_value_adjust); }
         if (g_update_auto && !session_requested() && update_project_dir()) update_check_async();
+        player_count_start();
         update_actual();
         menu_sync();
         layout_window();
@@ -838,7 +1252,43 @@ static int to_touch_in(SDL_Window* win, int wx, int wy, int* tx, int* ty, int cl
         canvas_layout_for(&v, ww, wh, win == g_win2);
         lx = ((float)wx + 0.5f - v.ox) / v.sc; ly = ((float)wy + 0.5f - v.oy) / v.sc;
     } else { canvas_layout(&v, 1, 1); SDL_RenderWindowToLogical(g_ren, wx, wy, &lx, &ly); }
-    return layout_touch(lopts(), &v, lx, ly, tx, ty, clamp);
+    int touch_pieces = 0;                                         /* (pieces of the top screen, like Equip's panel, aren't touched) */
+    for (int i = 0; i < v.npiece; i++) touch_pieces += v.piece[i][4] == 1;
+    if (touch_pieces) {                                           /* the battle HUD's panels: back to where they are on the touch screen */
+        static int last;                                          /* the panel last touched: a drag off it stays on its edge */
+        int hit = -1;
+        for (int i = v.npiece - 1; i >= 0 && hit < 0; i--) {
+            const float* q = v.piece[i];
+            if (q[4] == 1 && lx >= q[0] && lx < q[0] + q[2] && ly >= q[1] && ly < q[1] + q[3]) hit = i;
+        }
+        if (last >= v.npiece || v.piece[last][4] != 1) last = v.npiece;
+        if (hit < 0 && !(clamp && last < v.npiece)) return 0;   /* the rest of the commands screen isn't shown */
+        if (hit >= 0) last = hit;
+        const float* q = v.piece[last];
+        float px = fminf(fmaxf(lx, q[0]), q[0] + q[2] - 0.01f), py = fminf(fmaxf(ly, q[1]), q[1] + q[3] - 0.01f);
+        int x = (int)floorf(q[5] + (px - q[0]) * q[7] / q[2]), y = (int)floorf(q[6] + (py - q[1]) * q[8] / q[3]);
+        if (x < 0 || x > 255 || y < 0 || y > 191) return 0;
+        *tx = x; *ty = y;
+        return 1;
+    }
+    if (v.front == 0 && v.top[2] < 256 && lx >= v.top[0] && lx < v.top[0] + v.top[2] && ly >= v.top[1] && ly < v.top[1] + v.top[3])
+        return 0;                                                 /* on the small top screen in front of it */
+    int side = 0; if (g_gl) gl_wide_shown(&side);
+    if (g_gl && v.bot[2] <= 0) return 0;                         /* not shown */
+    if (v.bclip[1] > 0) {                                         /* only some of its rows shown (movie_crop) */
+        if (clamp) ly = fminf(fmaxf(ly, v.bclip[0]), v.bclip[1] - 0.01f);
+        else if (ly < v.bclip[0] || ly >= v.bclip[1]) return 0;
+    }
+    float bw = v.bot[2] > 0 ? v.bot[2] : 256, bh = v.bot[3] > 0 ? v.bot[3] : 192, bx = v.botx[1] > 0 ? v.botx[1] : 256;
+    int x = (int)floorf((lx - v.bot[0]) * bx / bw + (g_gl ? v.botx[0] - (float)side : 0)), y = (int)floorf((ly - v.bot[1]) * 192.0f / bh);
+    if (g_gl && gl_wide_shown(&side) == 1 && y >= 0 && y < 192) {   /* dynamic widescreen: a window moved right is touched where it really is */
+        extern int gpu3d_ui_unshift(int*, int);
+        if (!gpu3d_ui_unshift(&x, y)) gl_ui_unshift(&x, y);
+    }
+    if (clamp) { x = x < 0 ? 0 : x > 255 ? 255 : x; y = y < 0 ? 0 : y > 191 ? 191 : y; }
+    if (x < 0 || x > 255 || y < 0 || y > 191) return 0;
+    *tx = x; *ty = y;
+    return 1;
 }
 static int to_touch(int wx, int wy, int* tx, int* ty, int clamp) { return to_touch_in(g_win, wx, wy, tx, ty, clamp); }
 
@@ -851,29 +1301,43 @@ static void save_bmp_screens(const uint32_t scr[2][256 * 192], const char* path)
     SDL_FreeSurface(sf);
 }
 
+/* F12: the window as you see it, at full size, as a PNG in the screenshots
+ * folder, named by date and time (not the in-game menu, the mouse or the
+ * title bar). */
 static void save_screenshot(void) {
-    if (g_gl) {
-        static uint32_t scr[2][256 * 192];
-        static int n;
-        char path[64];
-        gl_read_screens(scr);
-        snprintf(path, sizeof path, "dqix-shot-%d.bmp", n++);
-        save_bmp_screens(scr, path);
-        fprintf(stderr, "screenshot: %s\n", path);
-        return;
+    int w = 0, h = 0;
+    uint8_t* rgb = NULL;
+    if (g_gl && g_win) {
+        SDL_GL_GetDrawableSize(g_win, &w, &h);
+        if (w <= 0 || h <= 0) return;
+        if (g_win2) SDL_GL_MakeCurrent(g_win, g_glctx);           /* (two windows: the main one) */
+        GlPresent v; canvas_layout(&v, w, h); v.again = 1;       /* drawn again (not shown), as in a bug report */
+        gl_present(&v);
+        rgb = gl_read_window(w, h);
+    } else if (g_ren) {
+        SDL_GetRendererOutputSize(g_ren, &w, &h);
+        if (w <= 0 || h <= 0) return;
+        rgb = malloc((size_t)w * h * 3);
+        if (rgb && SDL_RenderReadPixels(g_ren, NULL, SDL_PIXELFORMAT_RGB24, rgb, w * 3) != 0) { free(rgb); rgb = NULL; }
     }
-    int w, h;
-    SDL_GetRendererOutputSize(g_ren, &w, &h);
-    SDL_Surface* sf = SDL_CreateRGBSurfaceWithFormat(0, w, h, 32, SDL_PIXELFORMAT_ARGB8888);
-    if (!sf) return;
-    if (SDL_RenderReadPixels(g_ren, NULL, SDL_PIXELFORMAT_ARGB8888, sf->pixels, sf->pitch) == 0) {
-        static int n;
-        char path[64];
-        snprintf(path, sizeof path, "dqix-shot-%d.bmp", n++);
-        SDL_SaveBMP(sf, path);
-        fprintf(stderr, "screenshot: %s\n", path);
+    if (!rgb) return;
+#ifdef _WIN32
+    _mkdir("screenshots");
+#else
+    mkdir("screenshots", 0755);
+#endif
+    time_t now = time(NULL); struct tm* t = localtime(&now);
+    char base[64], path[96];
+    snprintf(base, sizeof base, "screenshots/dqix-%04d-%02d-%02d-%02d%02d%02d", t->tm_year + 1900, t->tm_mon + 1, t->tm_mday,
+             t->tm_hour, t->tm_min, t->tm_sec);
+    snprintf(path, sizeof path, "%s.png", base);
+    for (int k = 2; k < 100; k++) {                              /* more than one in the same second */
+        FILE* f = fopen(path, "rb"); if (!f) break; fclose(f);
+        snprintf(path, sizeof path, "%s-%d.png", base, k);
     }
-    SDL_FreeSurface(sf);
+    if (stbi_write_png(path, w, h, 3, rgb, w * 3)) { fprintf(stderr, "screenshot: %s\n", path); notice("Screenshot saved: %s", path); }
+    else notice("The screenshot couldn't be saved (%s)", path);
+    free(rgb);
 }
 
 /* tests: DQIX_MEMFIND="frame,hex,hex...": at that frame, the main RAM / DTCM
@@ -908,22 +1372,81 @@ static void memfind_hook(void) {
 }
 
 static void do_action(int id);
-/* tests: DQIX_TEST_ACTIONS="frame:menu id;frame:resize:w:h;...": menu actions and window resizes at given frames */
+static uint64_t g_test_click_until; static int g_test_cx, g_test_cy;   /* (tests: a click, below) */
+/* tests: DQIX_TEST_ACTIONS="frame:menu id;frame:resize:w:h;frame:click:x:y;...": menu actions, window resizes and mouse clicks at given frames */
 static void test_actions_hook(void) {
     static const char* e = (const char*)-1; if (e == (const char*)-1) e = getenv("DQIX_TEST_ACTIONS");
-    if (!e) return;
+    static uint64_t done = ~0ull;                                 /* (once per frame: an action that waits inside, like a question, draws frames itself) */
+    if (!e || done == g_frame) return;
+    done = g_frame;
     for (const char* c = e; c && *c; ) {
         unsigned long long f = strtoull(c, NULL, 10); const char* a = strchr(c, ':');
         if (a && f == g_frame) {
             int w, h;
             if (!strncmp(a + 1, "resize:", 7) && sscanf(a + 8, "%d:%d", &w, &h) == 2) SDL_SetWindowSize(g_win, w, h);
+            else if (!strncmp(a + 1, "click:", 6) && sscanf(a + 7, "%d:%d", &w, &h) == 2) {   /* the mouse held there (window pixels) for 6 frames */
+                g_test_click_until = g_frame + 6; g_test_cx = w; g_test_cy = h;
+            }
             else do_action(atoi(a + 1));
         }
         c = strchr(c, ';'); if (c) c++;
     }
 }
 
+/* tests: DQIX_TEST_PAD="ms:button:hold_ms;..." a virtual controller (SDL's), its buttons pressed
+ * then (SDL_CONTROLLER_BUTTON_*: 0 A, 1 B, 11 up, 12 down, 13 left, 14 right) */
+static void test_pad_hook(void) {
+    static const char* e = (const char*)-1; static SDL_Joystick* vj; static int ups[32]; static Uint32 up_at[32];
+    if (e == (const char*)-1) {
+        e = getenv("DQIX_TEST_PAD");
+        if (e) {
+            int idx = SDL_JoystickAttachVirtual(SDL_JOYSTICK_TYPE_GAMECONTROLLER, SDL_CONTROLLER_AXIS_MAX, SDL_CONTROLLER_BUTTON_MAX, 0);
+            if (idx >= 0) { vj = SDL_JoystickOpen(idx); if (!g_pad && SDL_IsGameController(idx)) g_pad = SDL_GameControllerOpen(idx); }
+        }
+    }
+    { static int clip; const char* c = getenv("DQIX_TEST_CLIP"); if (c && !clip && g_win) { clip = 1; SDL_SetClipboardText(c); } }
+    {   /* tests: DQIX_TEST_KEYS="ms:scancode;..." real key presses (down then up) into the window's events */
+        static const char* k = (const char*)-1; static const char* p;
+        if (k == (const char*)-1) { k = getenv("DQIX_TEST_KEYS"); p = k; }
+        while (p && *p && g_win) {
+            unsigned at = (unsigned)atoi(p); if (SDL_GetTicks() < at) break;
+            const char* c = strchr(p, ':'); int sc = c ? atoi(c + 1) : 0;
+            SDL_Event e; memset(&e, 0, sizeof e);
+            e.type = SDL_KEYDOWN; e.key.windowID = SDL_GetWindowID(g_win); e.key.state = SDL_PRESSED;
+            e.key.keysym.scancode = (SDL_Scancode)sc; e.key.keysym.sym = SDL_GetKeyFromScancode((SDL_Scancode)sc);
+            SDL_PushEvent(&e); e.type = SDL_KEYUP; e.key.state = SDL_RELEASED; SDL_PushEvent(&e);
+            fprintf(stderr, "testkey %d at %u\n", sc, SDL_GetTicks());
+            p = strchr(p, ';'); if (p) p++;
+        }
+    }
+    if (!e || !vj) return;
+    Uint32 now = SDL_GetTicks();
+    for (int i = 0; i < 32; i++) if (ups[i] && now >= up_at[i]) { SDL_JoystickSetVirtualButton(vj, i, 0); ups[i] = 0; }
+    static const char* p; if (!p) p = e;
+    while (p && *p) {
+        unsigned at = (unsigned)atoi(p); if (now < at) break;
+        int b = 0, hold = 100; const char* c = strchr(p, ':'); if (c) sscanf(c + 1, "%d:%d", &b, &hold);
+        if (b >= 0 && b < 32) { SDL_JoystickSetVirtualButton(vj, b, 1); ups[b] = 1; up_at[b] = now + (Uint32)hold; }
+        p = strchr(p, ';'); if (p) p++;
+    }
+}
+
+static char g_report_shot_dir[300];                              /* (below: report_window_shot) */
+static char g_report_shot_file[64];
+static int to_touch_in(SDL_Window* win, int wx, int wy, int* tx, int* ty, int clamp);
 static void test_hooks(void) {
+    test_pad_hook();
+    {   /* tests: DQIX_TEST_TOUCHMAP="frame:x:y;..." where window point x, y touches the DS (stderr) */
+        const char* e = getenv("DQIX_TEST_TOUCHMAP");
+        for (const char* c = e; c && *c; ) {
+            unsigned long long f = strtoull(c, NULL, 10); int x = 0, y = 0; const char* a = strchr(c, ':');
+            if (a && f == g_frame && sscanf(a + 1, "%d:%d", &x, &y) == 2) {
+                int tx = -1, ty = -1, ok = to_touch_in(g_win, x, y, &tx, &ty, 0);
+                fprintf(stderr, "touchmap f%llu (%d,%d) -> %s %d,%d\n", f, x, y, ok ? "touch" : "none", tx, ty);
+            }
+            c = strchr(c, ';'); if (c) c++;
+        }
+    }
     memfind_hook();
     test_actions_hook();
     static long long report_at = -2;
@@ -932,6 +1455,23 @@ static void test_hooks(void) {
     static long long shot_at = -2;
     if (shot_at == -2) { const char* e = getenv("DQIX_SHOT_AT"); shot_at = e ? atoll(e) : -1; }
     if (g_shot_req || (shot_at >= 0 && g_frame == (uint64_t)shot_at)) { save_screenshot(); g_shot_req = 0; }
+    /* DQIX_WINSHOTS="dir,frame,frame,...": the window as shown (like a report's
+     * window.png) at those frames, as dir/f<frame>.png (tests: replaying reports) */
+    static char ws_dir[300]; static long long ws_at[256]; static int ws_n = -1;
+    if (ws_n < 0) {
+        ws_n = 0;
+        const char* e = getenv("DQIX_WINSHOTS");
+        if (e) {
+            const char* c = strchr(e, ',');
+            size_t n = c ? (size_t)(c - e) : strlen(e); if (n >= sizeof ws_dir) n = sizeof ws_dir - 1;
+            memcpy(ws_dir, e, n); ws_dir[n] = 0;
+            while (c && ws_n < 256) { ws_at[ws_n++] = atoll(c + 1); c = strchr(c + 1, ','); }
+        }
+    }
+    for (int i = 0; i < ws_n; i++) if (g_frame == (uint64_t)ws_at[i]) {
+        snprintf(g_report_shot_dir, sizeof g_report_shot_dir, "%s", ws_dir);
+        snprintf(g_report_shot_file, sizeof g_report_shot_file, "f%06lld.png", ws_at[i]);
+    }
 }
 
 /* DQIX_GL_DUMP="dir,every": write the GL-composed screens (256x384) like DQIX_DUMP (tests) */
@@ -998,6 +1538,7 @@ static void perf_write(FILE* f) {
  * pixels wide): the DS screens alone (screenshot.bmp) don't show the layout,
  * widescreen's sides or the scaling (GitHub #18). */
 static char g_report_shot_dir[300];
+static char g_report_shot_file[64] = "window.png";              /* (tests: DQIX_WINSHOTS names them by frame) */
 static void report_window_shot(int w, int h) {
     if (!g_report_shot_dir[0] || w <= 0 || h <= 0) return;
     uint8_t* rgb = gl_read_window(w, h);
@@ -1010,7 +1551,7 @@ static void report_window_shot(int w, int h) {
             for (int j = 0; j < k; j++) for (int i = 0; i < k; i++) sum += rgb[((size_t)(y * k + j) * w + (x * k + i)) * 3 + c];
             out[((size_t)y * ow + x) * 3 + c] = (uint8_t)(sum / (unsigned)(k * k));
         }
-        char path[400]; snprintf(path, sizeof path, "%s/window.png", g_report_shot_dir);
+        char path[400]; snprintf(path, sizeof path, "%s/%s", g_report_shot_dir, g_report_shot_file);
         stbi_write_png(path, ow, oh, 3, out, ow * 3);
         free(out);
     }
@@ -1062,7 +1603,580 @@ static void window_shot_hook(int w, int h, int second) {
     free(rgb);
 }
 
-/* 3D resolution Auto (layout.c): as sharp as the screens are shown, in either window. */
+/* Widescreen: is there 2D (a menu, the title) where the small screen sits on
+ * the big one? Then slide to the corner layout, and back when it's only the
+ * field again. From the 3D screen's last picture: pixels where no 2D layer
+ * covers the 3D are the field. */
+extern uint8_t g_comp_info[256 * 192 * 4];
+extern int g_comp_has3d;
+extern uint32_t g_engine_out[2][256 * 192];
+static void wide_update(int a_on_top) {
+    if (!g_wide || g_wide_pop) { g_wide_mix = 1.0f; if (!g_wide) return; }
+    int side = 0, which = gl_wide_shown(&side);
+    {   /* the small screen: the one without the 3D (engine B), or the top one */
+        int small_top = which != 0;
+        int eng = small_top == a_on_top ? 0 : 1;
+        const uint32_t* px = g_engine_out[eng];
+        int blank = 1;
+        for (int i = 0; i < 256 * 192 && blank; i += 7) if (px[i] & 0xFFFFFF) blank = 0;
+        g_small_blank = blank;
+    }
+    int covered = 1;
+    if (which == 0) covered = 0;                                  /* 3D on the top screen: no sliding */
+    else if (which == 1 && g_comp_has3d) {
+        int n2d = 0, n = 0;
+        for (int y = 2; y < 66; y += 2)
+            for (int x = 0; x < 46; x += 2) { n++; if ((g_comp_info[(y * 256 + x) * 4] & 3) == 0) n2d++; }
+        covered = n2d * 20 > n;                                   /* more than 5% */
+    }
+    static int frames;                                            /* how long it has been like this */
+    static int last = -1;
+    if (covered != last) { last = covered; frames = 0; } else frames++;
+    float target = g_wide_mix;
+    if (covered && frames >= 1) target = 0.0f;                   /* make room quickly */
+    if (!covered && frames >= 20) target = 1.0f;                  /* back to wide once it stays clear */
+    float step = 1.0f / 12.0f;
+    if (g_wide_mix < target) g_wide_mix = fminf(target, g_wide_mix + step);
+    else if (g_wide_mix > target) g_wide_mix = fmaxf(target, g_wide_mix - step);
+}
+
+/* The main menu's art (backdrops/menu*.png, made for it, one for each time of day the
+ * menu's picture is shown at): the two screens stacked in its middle, at its height; the
+ * rest of it fills the window beside them. Which one, and whether any: each image's
+ * colours next to the screens against the screens' own edge colours, at the brightness
+ * that fits best. The game fades its screens in and out (one after the other): the art
+ * beside each goes with it, frame by frame. Another picture (character creation): none.
+ * DQIX_NO_BACKDROP (tests): never. */
+#define BD_MAX GL_MAX_BACKDROPS
+#define BD_MENU 5                                                 /* the main menu's slots; then the screens of their own (PLAIN_ARTS) */
+static uint8_t g_bd_sig[BD_MAX][2][96][3];                        /* their colours by the left and right edge, every 4th DS row */
+static void menu_backdrop_load(void) {
+    g_bd_n = 0;
+    if (getenv("DQIX_NO_BACKDROP")) return;
+    static const char* const NAMES[BD_MENU] = { "menu.png", "menu-2.png", "menu-3.png", "menu-4.png", "menu-5.png" };   /* (the last slots: PLAIN_ARTS) */
+    for (int f = 0; f < BD_MENU; f++) {
+        char path[64]; snprintf(path, sizeof path, "backdrops/%s", NAMES[f]);
+        int w, h, n;
+        uint8_t* px = stbi_load(path, &w, &h, &n, 4);
+        if (!px) continue;
+        float k = (float)h / 384.0f, x0 = ((float)w - 256 * k) / 2;
+        if (x0 < 4 || (g_bd_n && (w != g_bd_w || h != g_bd_h))) { stbi_image_free(px); continue; }   /* (all the same size) */
+        for (int i = 0; i < 96; i++)
+            for (int sdx = 0; sdx < 2; sdx++) {
+                int y = (int)((i * 4 + 2) * k), x = sdx ? (int)(x0 + 256 * k) + 2 : (int)x0 - 3;
+                for (int c = 0; c < 3; c++) {
+                    int t = 0;
+                    for (int dy = -1; dy <= 1; dy++) for (int dx = -1; dx <= 1; dx++) {
+                        int yy = y + dy < 0 ? 0 : y + dy >= h ? h - 1 : y + dy, xx = x + dx < 0 ? 0 : x + dx >= w ? w - 1 : x + dx;
+                        t += px[((size_t)yy * w + xx) * 4 + c];
+                    }
+                    g_bd_sig[g_bd_n][sdx][i][c] = (uint8_t)(t / 9);
+                }
+            }
+        gl_set_backdrop(g_bd_n, px, w, h);
+        stbi_image_free(px);
+        g_bd_w_of[g_bd_n] = w; g_bd_h_of[g_bd_n] = h;
+        g_bd_w = w; g_bd_h = h; g_bd_n++;
+    }
+}
+/* one screen (h: 0 top, 1 bottom) against image b: the brightness that fits best and the
+ * median difference at it (against the colours' own brightness: a few rows of detail don't count) */
+/* a screen pixel as shown: where its engine's 3D shows, the picture holds it before the master
+ * brightness (the shader applies that to the 3D), so it is applied here the same way */
+static uint32_t shown_px(uint32_t c, int is3d, uint16_t mb) {
+    if (!is3d) return c;
+    int mode = mb >> 14, f = mb & 31; if (f > 16) f = 16;
+    if (mode != 1 && mode != 2) return c;
+    uint32_t o = 0;
+    for (int sh = 0; sh <= 16; sh += 8) {
+        int v = (int)((c >> sh) & 255);
+        v = mode == 2 ? v - v * f / 16 : v + (255 - v) * f / 16;
+        o |= (uint32_t)v << sh;
+    }
+    return o;
+}
+static void menu_backdrop_fit(int b, int h, const uint32_t* scr, const uint8_t* info3d, uint16_t mb, double* gain, double* off, float* med) {
+    /* the screen as shown = gain * the art + off (a fade to black: off 0; to white: off up to 255),
+     * from the edge pixels the 2D draws (the pictures hold the game's fades, master brightness
+     * included; where 3D shows, they hold what is under it) */
+    double sv = 0, sc = 0, svv = 0, svc = 0, n = 0; int cv[48][2][3], use[48][2];
+    for (int i = 0; i < 48; i++) for (int sdx = 0; sdx < 2; sdx++) {
+        int x = sdx ? 255 : 0, y = i * 4 + 2;
+        use[i][sdx] = 1;
+        uint32_t c = shown_px(scr[y * 256 + x], info3d && (info3d[(y * 256 + x) * 4] & 3), mb);
+        for (int ch = 0; ch < 3; ch++) {
+            cv[i][sdx][ch] = (int)((c >> (16 - 8 * ch)) & 255);
+            if (!use[i][sdx]) continue;
+            double v = g_bd_sig[b][sdx][h * 48 + i][ch], cc = cv[i][sdx][ch];
+            sv += v; sc += cc; svv += v * v; svc += v * cc; n++;
+        }
+    }
+    /* two fits: a plain scale (a fade to black), and scale + offset (a fade to white); the second
+     * only when it fits clearly better (else the offset just soaks up a picture that doesn't fit) */
+    double fg[2], fo[2]; float fm[2];
+    double den = n * svv - sv * sv;
+    fg[0] = svv > 0 ? svc / svv : 0; fo[0] = 0;
+    fg[1] = n > 8 && den > 1e-6 ? (n * svc - sv * sc) / den : fg[0]; fo[1] = n > 8 ? (sc - fg[1] * sv) / n : 0;
+    if (fo[1] < 0) { fg[1] = fg[0]; fo[1] = 0; }
+    for (int f = 0; f < 2; f++) {
+        float rel[96]; int nr = 0;
+        for (int i = 0; i < 48; i++) for (int sdx = 0; sdx < 2; sdx++) {
+            if (!use[i][sdx]) continue;
+            double d = 0, bb = 6;
+            for (int ch = 0; ch < 3; ch++) { double a = fg[f] * g_bd_sig[b][sdx][h * 48 + i][ch] + fo[f]; d += fabs(cv[i][sdx][ch] - a); bb += a; }
+            float r = (float)(d / bb); int j = nr++ - 1;
+            while (j >= 0 && rel[j] > r) { rel[j + 1] = rel[j]; j--; } rel[j + 1] = r;
+        }
+        fm[f] = nr ? rel[nr / 2] : 9;
+    }
+    int w = fo[1] > 10 && fm[1] < 0.6f * fm[0];
+    *gain = fg[w]; *off = fo[w]; *med = fm[w];
+}
+/* both screens (nearly) black as shown, master brightness included */
+static int screens_dark(int a_on_top) {
+    for (int h = 0; h < 2; h++) {
+        const uint32_t* scr = g_engine_out[(h == 0) == !!a_on_top ? 0 : 1];
+        uint16_t mb; memcpy(&mb, &g_io[((h == 0) == !!a_on_top ? 0 : 0x1000) + 0x6C], 2);
+        int f = (mb >> 14) == 2 ? (mb & 31) > 16 ? 16 : (mb & 31) : 0;
+        for (int y = 4; y < 192; y += 12) for (int x = 4; x < 256; x += 12) {
+            uint32_t c = scr[y * 256 + x];
+            int m = (int)(c >> 16 & 255); if ((int)(c >> 8 & 255) > m) m = (int)(c >> 8 & 255); if ((int)(c & 255) > m) m = (int)(c & 255);
+            if (m * (16 - f) / 16 > 24) return 0;
+        }
+    }
+    return 1;
+}
+/* one screen as shown: nearly black (1), nearly white (2), or something to tell (0) */
+static int screen_blank(const uint32_t* scr, int is_a, uint16_t mb) {
+    extern uint8_t g_comp_info[256 * 192 * 4];
+    int lo = 255, hi = 0;
+    for (int y = 4; y < 192; y += 8) for (int x = 4; x < 256; x += 8) {
+        uint32_t c = shown_px(scr[y * 256 + x], is_a && (g_comp_info[(y * 256 + x) * 4] & 3), mb);
+        int m = (int)(c >> 16 & 255), n = m;
+        for (int s = 8; s >= 0; s -= 8) { int v = (int)(c >> s & 255); if (v > m) m = v; if (v < n) n = v; }
+        if (m > hi) hi = m; if (n < lo) lo = n;
+    }
+    return hi <= 20 ? 1 : lo >= 235 ? 2 : 0;
+}
+static void menu_backdrop_update(int a_on_top, int on, int lenient) {
+    if (!on) { g_bd_cur = -1; g_bd_alpha = g_bd_alpha2[0] = g_bd_alpha2[1] = g_bd_white2[0] = g_bd_white2[1] = 0; return; }
+    if (g_bd_n < 0) menu_backdrop_load();
+    if (g_bd_n <= 0) return;
+    extern uint8_t g_comp_info[256 * 192 * 4];
+    const uint32_t* scr[2] = { g_engine_out[a_on_top ? 0 : 1], g_engine_out[a_on_top ? 1 : 0] };
+    const uint8_t* info[2] = { a_on_top ? g_comp_info : NULL, a_on_top ? NULL : g_comp_info };   /* (engine A's: where its 3D shows) */
+    uint16_t mbs[2]; memcpy(&mbs[0], &g_io[(a_on_top ? 0 : 0x1000) + 0x6C], 2); memcpy(&mbs[1], &g_io[(a_on_top ? 0x1000 : 0) + 0x6C], 2);
+    double gain[2] = { 0, 0 }, off[2] = { 0, 0 }; float med[2] = { 9, 9 };
+    if (g_bd_cur >= 0) {                                          /* the one shown: still the screens' picture? */
+        int keep = 1;
+        for (int h = 0; h < 2; h++) {
+            menu_backdrop_fit(g_bd_cur, h, scr[h], info[h], mbs[h], &gain[h], &off[h], &med[h]);
+            /* (nearly black or white as shown: nothing to tell. Not from the fit: another picture,
+             *  dim, fits the art as faint too, and the art stayed over character creation fading in) */
+            int faint = screen_blank(scr[h], info[h] != NULL, mbs[h]);
+            if (!faint && (med[h] > 0.3f || gain[h] > 1.6)) keep = 0;
+        }
+        if (!keep) g_bd_cur = -1;
+    }
+    if (g_bd_cur < 0) {                                           /* which one fits (at least one screen a quarter shown) */
+        float best = 9;
+        for (int b = 0; b < g_bd_n; b++) {
+            double gg[2], oo[2]; float mm[2]; int ok = 1, strong = 0;
+            for (int h = 0; h < 2; h++) {                         /* (a screen still fading in: a rougher fit will do) */
+                menu_backdrop_fit(b, h, scr[h], info[h], mbs[h], &gg[h], &oo[h], &mm[h]);
+                if (gg[h] > 0.1 && gg[h] < 1.6 && mm[h] < 0.15f) strong++;
+                else if (!(gg[h] <= 0.1 && mm[h] < 0.35f)) ok = 0;
+            }
+            /* with a save, the touch screen's Adventure Log and menu windows cover much of its edges: one
+             * screen fitting almost exactly, the other roughly, is the main menu too */
+            int exact = (gg[0] > 0.1 && gg[0] < 1.6 && mm[0] < 0.05f && mm[1] < 0.5f) || (gg[1] > 0.1 && gg[1] < 1.6 && mm[1] < 0.05f && mm[0] < 0.5f);
+            if (exact) { ok = 1; if (!strong) strong = 1; }
+            if (!strong || (!lenient && strong < 2 && !exact)) ok = 0;   /* (one screen alone: only from the title or the menu) */
+            if (ok && mm[0] + mm[1] < best) { best = mm[0] + mm[1]; g_bd_cur = b; for (int h = 0; h < 2; h++) { gain[h] = gg[h]; off[h] = oo[h]; med[h] = mm[h]; } }
+        }
+    }
+    {   static int lg = -1, was = -2; if (lg < 0) lg = getenv("DQIX_MAPLOG") != NULL;   /* tests */
+        if (lg && g_bd_cur != was) { was = g_bd_cur; fprintf(stderr, "backdrop f%llu %d (off by %.2f/%.2f, brightness %.2f/%.2f)\n", (unsigned long long)g_frame, g_bd_cur, med[0], med[1], gain[0], gain[1]); } }
+    /* one screen fits closely and the other only loosely (with a save, the Adventure Log and the menu cover the
+     * touch screen's edges, which reads as darker): the close one's brightness for both, as the game fades them together */
+    for (int h = 0; h < 2; h++)
+        if (g_bd_cur >= 0 && med[h] < 0.05f && med[1 - h] > 0.12f && gain[h] > 0.1) { gain[1 - h] = gain[h]; off[1 - h] = off[h]; }
+    /* the art beside each screen as that screen is shown this frame (the art matches it at full brightness) */
+    for (int h = 0; h < 2; h++) {
+        g_bd_alpha2[h] = g_bd_cur < 0 ? 0 : (float)fmax(0.0, fmin(1.0, gain[h]));
+        g_bd_white2[h] = g_bd_cur < 0 ? 0 : (float)fmax(0.0, fmin(1.0, off[h] / 255.0));
+    }
+    g_bd_alpha = fmaxf(g_bd_alpha2[0], g_bd_alpha2[1]); g_bd_white = fmaxf(g_bd_white2[0], g_bd_white2[1]);
+}
+
+/* Character creation (and any screen the game shows 4:3 at the right, black beside it, in
+ * dynamic widescreen): backdrops/chargen.png, its height the screen's, the screen at its right
+ * end, fills the window to the left of it (the small screen stays over it). Shown while the
+ * screen's left edge fits it, as bright as that edge, frame by frame (as the main menu's). */
+#define N_PLAIN 2                                                 /* (BD_MENU + N_PLAIN <= BD_MAX) */
+static const char* const PLAIN_ARTS[N_PLAIN] = { "chargen.png", "equip.png" };   /* character creation; Equip (its list and its items) */
+static uint8_t g_cg_sig[N_PLAIN][96][3];                          /* their colours by the screen's left edge, every 2nd DS row */
+static int g_cg_slot = -2;                                        /* -2: not loaded yet; then: loaded (each slot BD_MENU + i, if g_cg_have[i]) */
+static int g_cg_have[N_PLAIN];
+static void chargen_load(void) {
+    g_cg_slot = -1;
+    if (getenv("DQIX_NO_BACKDROP")) return;
+    for (int a = 0; a < N_PLAIN; a++) {
+        char path[64]; snprintf(path, sizeof path, "backdrops/%s", PLAIN_ARTS[a]);
+        int w, h, n;
+        uint8_t* px = stbi_load(path, &w, &h, &n, 4);
+        if (!px) continue;
+        float k = (float)h / 192.0f; int x = (int)((float)w - 256 * k) - 3;
+        if (x < 4) { stbi_image_free(px); continue; }
+        for (int i = 0; i < 96; i++) {
+            int y = (int)((i * 2 + 1) * k);
+            for (int c = 0; c < 3; c++) {
+                int t = 0;
+                for (int dy = -1; dy <= 1; dy++) for (int dx = -1; dx <= 1; dx++) {
+                    int yy = y + dy < 0 ? 0 : y + dy >= h ? h - 1 : y + dy;
+                    t += px[((size_t)yy * w + x + dx) * 4 + c];
+                }
+                g_cg_sig[a][i][c] = (uint8_t)(t / 9);
+            }
+        }
+        int slot = BD_MENU + a;
+        gl_set_backdrop(slot, px, w, h);
+        g_bd_w_of[slot] = w; g_bd_h_of[slot] = h;
+        g_cg_have[a] = 1; g_cg_slot = 0;
+        stbi_image_free(px);
+    }
+}
+/* Equip: is the item's panel on the other screen (the parchment between its name and its
+ * description, by its hue, so also while it fades in and out) */
+static void equip_panel_update(int eng) {
+    g_eq_panel = g_eq_screen = 0;
+    g_eq_slot = BD_MENU + 1;
+    if (g_cg_cur != g_eq_slot) return;
+    {   /* only Equip: its name and level bar under the hero (dark blue, rows 164-172 of the big screen). Battle
+         * Records and the story so far share its parchment, but not this (their top screens aren't its panel) */
+        static int was;
+        const uint32_t* bp = g_engine_out[eng ^ 1]; int navy = 0, lit = 0;
+        for (int y = 164; y < 173; y++) for (int x = 10; x < 110; x++) {
+            uint32_t c = bp[y * 256 + x]; int r = (c >> 16) & 255, g = (c >> 8) & 255, b = c & 255;
+            navy += b >= 12 && b > r + 12 && g > r + 6 && b > g;
+            lit += r + g + b > 60;
+        }
+        int keep = was && lit < 100;                                /* (fading out, too dark to tell: still Equip) */
+        was = navy >= 600 || keep;
+        if (!was) return;
+        g_eq_screen = 1;
+    }
+    const uint32_t* px = g_engine_out[eng];
+    int tan = 0;
+    for (int y = 26; y < 28; y++) for (int x = 20; x < 170; x++) {
+        uint32_t c = px[y * 256 + x]; int r = (c >> 16) & 255, g = (c >> 8) & 255, b = c & 255;
+        tan += r >= 20 && r >= g && r * 2 > b * 3 + 12 && g * 5 > b * 6;   /* the parchment's hue, at any brightness (it fades in and out) */
+    }
+    g_eq_panel = tan >= 200;
+}
+static void chargen_update(int a_on_top) {
+    int on = g_gl && g_wide && g_wide_dyn && !g_wide_pop && !g_classic && !g_side_by_side && !(g_two && !g_single) && g_big_plain && !g_menu_on && !g_title_on;
+    if (!on) { g_cg_cur = -1; g_cg_chargen = 0; return; }
+    if (g_cg_slot == -2) chargen_load();
+    if (g_cg_slot < 0) return;
+    int eng = g_big_top == !!a_on_top ? 0 : 1;                    /* the big screen's engine */
+    extern uint8_t g_comp_info[256 * 192 * 4];
+    const uint32_t* scr = g_engine_out[eng];
+    /* the screen as shown = gain * the art + off, from its left edge's 2D pixels (as menu_backdrop_fit) */
+    int cv[96][3], use[96];
+    uint16_t mb; memcpy(&mb, &g_io[(eng ? 0x1000 : 0) + 0x6C], 2);
+    for (int i = 0; i < 96; i++) {
+        int y = i * 2 + 1;
+        use[i] = 1;
+        uint32_t c = shown_px(scr[y * 256], eng == 0 && (g_comp_info[(y * 256) * 4] & 3), mb);
+        for (int ch = 0; ch < 3; ch++) {
+            cv[i][ch] = (int)((c >> (16 - 8 * ch)) & 255);
+        }
+    }
+    double gain = 0, off = 0; float med = 9, best_score = 9; int best = -1;
+    for (int a = 0; a < N_PLAIN; a++) {                           /* each art: the fit; the one that fits best */
+        if (!g_cg_have[a]) continue;
+        double sv = 0, sc = 0, svv = 0, svc = 0, n = 0;
+        for (int i = 0; i < 96; i++) for (int ch = 0; ch < 3; ch++) {
+            if (!use[i]) continue;
+            double v = g_cg_sig[a][i][ch], cc = cv[i][ch];
+            sv += v; sc += cc; svv += v * v; svc += v * cc; n++;
+        }
+        double fg[2], fo[2]; float fm[2], den = (float)(n * svv - sv * sv);   /* (scale; scale + offset only when clearly better: as menu_backdrop_fit) */
+        fg[0] = svv > 0 ? svc / svv : 0; fo[0] = 0;
+        fg[1] = n > 8 && den > 1e-6f ? (n * svc - sv * sc) / den : fg[0]; fo[1] = n > 8 ? (sc - fg[1] * sv) / n : 0;
+        if (fo[1] < 0) { fg[1] = fg[0]; fo[1] = 0; }
+        for (int f = 0; f < 2; f++) {
+            float rel[96]; int nr = 0;
+            for (int i = 0; i < 96; i++) {
+                if (!use[i]) continue;
+                double d = 0, bb = 6;
+                for (int ch = 0; ch < 3; ch++) { double q = fg[f] * g_cg_sig[a][i][ch] + fo[f]; d += fabs(cv[i][ch] - q); bb += q; }
+                float r = (float)(d / bb); int j = nr++ - 1;
+                while (j >= 0 && rel[j] > r) { rel[j + 1] = rel[j]; j--; } rel[j + 1] = r;
+            }
+            fm[f] = nr ? rel[nr / 2] : 9;
+        }
+        int wf = fo[1] > 10 && fm[1] < 0.6f * fm[0];
+        int cur = g_cg_cur == BD_MENU + a;                        /* (the one shown keeps its place unless another fits clearly better) */
+        float score = fm[wf] * (cur ? 0.8f : 1.0f);
+        if (best < 0 || score < best_score) { best = a; best_score = score; gain = fg[wf]; off = fo[wf]; med = fm[wf]; }
+    }
+    if (best < 0) { g_cg_cur = -1; g_cg_chargen = 0; return; }
+    int faint = screen_blank(scr, eng == 0, mb);                  /* (as the main menu's) */
+    if (g_cg_cur >= 0) { if (!faint && (med > 0.3f || gain > 1.6)) g_cg_cur = -1; else if (!faint) g_cg_cur = BD_MENU + best; }   /* (faint: any art fits; the one shown stays) */
+    else if (gain > 0.1 && gain < 1.6 && med < 0.15f) g_cg_cur = BD_MENU + best;   /* (from early in a fade in) */
+    g_cg_chargen = g_cg_cur == BD_MENU;
+    {   static int lg = -1, was = -2; if (lg < 0) lg = getenv("DQIX_MAPLOG") != NULL;   /* tests */
+        if (lg && g_cg_cur != was) { was = g_cg_cur; fprintf(stderr, "screen art f%llu %d (off by %.2f, brightness %.2f)\n", (unsigned long long)g_frame, g_cg_cur, med, gain); } }
+    equip_panel_update(eng ? 0 : 1);
+    g_bd_alpha2[0] = g_bd_alpha2[1] = g_bd_alpha = g_cg_cur < 0 ? 0 : (float)fmax(0.0, fmin(1.0, gain));
+    g_bd_white2[0] = g_bd_white2[1] = g_bd_white = g_cg_cur < 0 ? 0 : (float)fmax(0.0, fmin(1.0, off / 255.0));
+}
+
+/* Dynamic widescreen, the title screen: its movie plays on the top screen and the
+ * bottom one is black but for "Begin your adventure" and START. The top screen is
+ * shown as big as the window allows and of the bottom one only that band (before it
+ * shows up, during the opening's credits: the top screen alone). The band is every
+ * row seen with something in the last 150 frames (so it doesn't jump about); once the bottom screen
+ * has more (the adventure log after START), the usual layout is back.
+ * Starts after 20 frames like that, ends at once; the band grows over a few frames. */
+/* Dynamic widescreen, the companies' logos at the start (and again when the title
+ * screen starts over): the two screens side by side, the same size, like a modern
+ * game's logos; the window around them in the colour of each screen's edge (white
+ * with the logos, following the fades; gl_render.c, edgecol). While the game's logo
+ * overlay (20) is in, before the title's (16). */
+/* Dynamic widescreen, character creation: its touch screen taken apart into a
+ * screen of its own around the hero (canvas_layout_for): the steps' numbers and
+ * name in the top left, the step's own panel under them, the buttons' hints at
+ * the bottom; the name's keyboard big in the middle, see-through; the question
+ * at the end big in the middle; and nothing of it while the hero flies off.
+ * Told from the touch screen itself: the steps' numbers (sprites) across its
+ * top right, which one is gold; the question's box (BG1) across its bottom; the
+ * flight: after the question, the top screen with nothing but its 3D. The step's
+ * panel: what isn't the parchment's colour between the top row and the hints. */
+static int cg_parch(uint32_t c) {                                 /* the parchment's colours (its browns and golds, its shadows) */
+    int r = (int)(c >> 16 & 255), g = (int)(c >> 8 & 255), b = (int)(c & 255);
+    return r - b > 40 && g - b > 25 && r > 60;
+}
+static void cgui_update(int a_on_top) {
+    extern uint8_t g_eng_layer[2][256 * 192], g_comp_layer[256 * 192];
+    static int asked;                                             /* frames since the question closed (0: not asked) */
+    static int bare;
+    int was = g_cgui;
+    g_cgui = 0;
+    int be = a_on_top ? 1 : 0;                                    /* the bottom screen's engine */
+    const uint32_t* px = g_engine_out[be]; const uint8_t* L = g_eng_layer[be];
+    int n2d = 0;                                                  /* the top screen (engine A, with the 3D): anything 2D on it */
+    for (int i = 0; i < 256 * 192; i += 7) n2d += g_comp_layer[i] < 6;
+    int ok = g_gl && g_wide && g_wide_dyn && !g_wide_pop && !g_classic && !g_side_by_side && !(g_two && !g_single)
+             && g_big_top && !g_menu_on && !g_title_on && !g_logo_on && a_on_top;
+    if (!ok) { asked = bare = 0; return; }
+    int strip = 0, title = 0;                                     /* its top row: the steps' numbers, the step's name (not the parchment) */
+    for (int y = 9; y < 24; y++) {
+        for (int x = 120; x < 248; x++) strip += !cg_parch(px[y * 256 + x]);
+        for (int x = 14; x < 96; x++) title += !cg_parch(px[y * 256 + x]);
+    }
+    int ui = strip > 900 && title > 900;                          /* (about 1100 and 1200) */
+    uint16_t mb; memcpy(&mb, &g_io[(be ? 0x1000 : 0) + 0x6C], 2);
+    if (was == 4 && (n2d == 0 || ui || ((mb >> 14) && (mb & 31)))) { g_cgui = 4; return; }   /* the flight: until the next scene's 2D (through the fade) */
+    if (!g_cg_chargen || !g_big_plain) { asked = bare = 0; return; }
+    int q = 0;                                                    /* the question's box (BG1) along the bottom */
+    for (int y = 120; y < 188; y += 2) for (int x = 6; x < 250; x += 4) q += L[y * 256 + x] == 1;
+    if (q > 34 * 61 * 7 / 10) { g_cgui = 3; asked = 1; bare = 0; }
+    else if (!ui) { asked = bare = 0; return; }
+    else {
+        if (asked) {                                              /* answered: yes, if the top screen empties (no: it keeps its list) */
+            if (n2d == 0) { if (++bare >= 3) { g_cgui = 4; asked = 0; return; } }
+            else bare = 0;
+            if (++asked > 120) asked = 0;
+        }
+        int kb = 0;                                               /* the name's keyboard: dark down to its bottom row (the steps' panels end higher) */
+        for (int y = 130; y < 150; y += 2) for (int x = 20; x < 236; x += 4) kb += !cg_parch(px[y * 256 + x]);
+        g_cgui = kb > 10 * 54 * 7 / 10 ? 2 : 1;
+    }
+    if (g_cgui == 1) {                                            /* the step's panel: between the top row and the hints (inside the parchment's torn edge) */
+        int x0 = 256, y0 = 192, x1 = -1, y1 = -1;
+        for (int y = 27; y < 164; y++) {
+            int n = 0, a = 256, b = -1;
+            for (int x = 12; x < 245; x++) if (!cg_parch(px[y * 256 + x]) || L[y * 256 + x] == 4) { n++; if (x < a) a = x; b = x; }
+            if (n >= 3) { if (a < x0) x0 = a; if (b > x1) x1 = b; if (y < y0) y0 = y; y1 = y; }
+        }
+        if (x1 >= x0) { g_cgui_box[0] = x0; g_cgui_box[1] = y0; g_cgui_box[2] = x1 - x0 + 1; g_cgui_box[3] = y1 - y0 + 1; }
+        else g_cgui_box[2] = 0;
+    }
+    {   static uint8_t m[256 * 192];                              /* the mask for the pieces' see-through parts (gl_render.c) */
+        for (int i = 0; i < 256 * 192; i++) m[i] = (uint8_t)((L[i] == 4) | (cg_parch(px[i]) ? 2 : 0));
+        if (g_cgui == 1 && g_cgui_box[2] > 0)                     /* the panel's rows that are parchment across it (between its buttons): 4 */
+            for (int y = g_cgui_box[1]; y < g_cgui_box[1] + g_cgui_box[3]; y++) {
+                int n = 0, x0 = g_cgui_box[0], x1 = x0 + g_cgui_box[2];
+                for (int x = x0; x < x1; x++) n += (m[y * 256 + x] & 2) != 0;
+                if (n * 10 >= (x1 - x0) * 7) for (int x = x0; x < x1; x++) if (m[y * 256 + x] & 2) m[y * 256 + x] |= 4;
+            }
+        gl_set_piece_mask(m);
+    }
+}
+static void logo_update(int a_on_top) {
+    (void)a_on_top;
+    extern uint64_t overlays_loaded_mask(void);
+    uint64_t m = overlays_loaded_mask();
+    int on = g_gl && g_wide && g_wide_dyn && !g_wide_pop && !g_classic && !g_side_by_side && !(g_two && !g_single)
+             && (m >> 20 & 1) && !(m >> 16 & 1) && !g_title_on && !g_menu_on;
+    {   static int lg = -1; if (lg < 0) lg = getenv("DQIX_MAPLOG") != NULL;   /* tests */
+        if (lg && on != g_logo_on) fprintf(stderr, "logos f%llu %d\n", (unsigned long long)g_frame, on); }
+    if (g_logo_on && !on) g_logo_end = g_frame;
+    g_logo_on = on;
+}
+static void movie_crop_update(int a_on_top) {
+    static int lo = 192, hi = -1, frames; static uint64_t movie_at = (uint64_t)-1, seen[192]; static char map_at[32];
+    if (g_scene_movie_frame != movie_at) { movie_at = g_scene_movie_frame; snprintf(map_at, sizeof map_at, "%s", g_scene_map); }
+    int on = g_gl && g_wide && g_wide_dyn && !g_wide_pop && !g_classic && !g_side_by_side && !(g_two && !g_single)
+                 && !strcmp(g_scene_movie, "TD_nouhin_DS_form.mods") && !strcmp(g_scene_map, map_at);   /* the title's movie, no place since */
+    /* (not "no 3D": the menu draws some, and whether it counts depends on the layout; the band, and
+     * the art fitting the menu's picture, tell the title and the menu from the rest) */
+    /* the black between the logos and the title's movie: the title's layout already (else the usual one, then the
+     * title's: its band small for a moment as it comes in) */
+    int pre = g_gl && g_wide && g_wide_dyn && !g_wide_pop && !g_classic && !g_side_by_side && !(g_two && !g_single)
+              && !g_logo_on && g_logo_end != (uint64_t)-1 && g_frame - g_logo_end < 120 && screens_dark(a_on_top);
+    int elig = on;
+    if (on) {
+        const uint32_t* px = g_engine_out[a_on_top ? 1 : 0];      /* the bottom screen's engine */
+        uint16_t mb; memcpy(&mb, &g_io[(a_on_top ? 0x1000 : 0) + 0x6C], 2);   /* ...darkened by its master brightness? */
+        int f = (mb >> 14) == 2 ? (mb & 31) > 16 ? 16 : (mb & 31) : 0;
+        int thr = f >= 15 ? 256 : 16 * 16 / (16 - f);             /* (what still shows: at least 16 of 255) */
+        int a = 192, b = -1;
+        for (int y = 0; y < 192 && thr < 256; y++)
+            for (int x = 0; x < 256; x += 2) {
+                uint32_t c = px[y * 256 + x];
+                if ((int)(c >> 16 & 255) >= thr || (int)(c >> 8 & 255) >= thr || (int)(c & 255) >= thr) { if (y < a) a = y; b = y; seen[y] = g_frame + 1; break; }
+            }
+        if (b >= 0 && b - a >= 96) on = 0;                        /* the bottom screen in use */
+        else {                                                    /* the band: the rows with something in the last few seconds */
+            lo = 192; hi = -1;                                    /* (not since the start: what a fade left behind passes) */
+            for (int y = 0; y < 192; y++) if (seen[y] && g_frame + 1 - seen[y] <= 150) { if (y < lo) lo = y; hi = y; }
+        }
+    }
+    if (pre) { lo = 138; hi = 167; frames = 20; on = 1; memset(seen, 0, sizeof seen); }   /* (where the title's band will be) */
+    else if (!on) { lo = 192; hi = -1; frames = 0; memset(seen, 0, sizeof seen); }
+    else if (frames < 20) frames++;
+    if (on && frames < 20 && g_logo_end != (uint64_t)-1 && g_frame - g_logo_end < 120) {   /* right after the logos: the title's */
+        frames = 20;                                              /* first frames (before its band shows: where it will be) */
+        if (hi < lo) { lo = 138; hi = 167; }
+    }
+    g_title_on = on && frames >= 20 && hi >= lo;                 /* (only with the band: a black bottom screen alone is a fade, not the title) */
+    /* the main menu: stacked, with its art; recognised by its picture fitting the art (so not
+     * character creation and the like, which keep the usual layout), kept through the black between */
+    {   static int was, was_title, wait;
+        int cand = elig && !g_title_on;
+        menu_backdrop_update(a_on_top, cand, was || wait > 0);
+        if (was_title && !g_title_on) wait = 20;
+        if (g_menu_after > 0) g_menu_after--;                  /* (from the title to the menu: stacked meanwhile, while the art is recognised) */
+        g_menu_on = cand && (g_bd_cur >= 0 || wait > 0 || (was && screens_dark(a_on_top)));
+        if (wait > 0) wait--;
+        {   static int lg = -1; if (lg < 0) lg = getenv("DQIX_MAPLOG") != NULL;   /* tests */
+            if (lg && g_menu_on != was) fprintf(stderr, "menu f%llu %d\n", (unsigned long long)g_frame, g_menu_on); }
+        if (was && !g_menu_on) g_menu_after = 12;                 /* (character creation next: its layout straight away, canvas_layout_for, present_gl) */
+        was = g_menu_on; was_title = g_title_on;
+    }
+    if (!g_title_on) { g_crop[0] = 0; g_crop[1] = 192; }         /* (back at once: one move, not two) */
+    else {
+        float t0 = hi >= lo ? (lo - 6 < 0 ? 0 : lo - 6) : 192, t1 = hi >= lo ? (hi + 7 > 192 ? 192 : hi + 7) : 192;
+        if (g_crop[0] == 0 && g_crop[1] == 192) { g_crop[0] = t0; g_crop[1] = t1; }   /* (from the usual layout: straight there) */
+        for (int k = 0; k < 2; k++) {
+            float t = k ? t1 : t0, d = t - g_crop[k];
+            g_crop[k] = fabsf(d) < 0.5f ? t : g_crop[k] + d * 0.2f;
+        }
+    }
+    {   static int lg = -1, was = -1, l0, l1; if (lg < 0) lg = getenv("DQIX_MAPLOG") != NULL;   /* tests */
+        if (lg && (g_title_on != was || (int)g_crop[0] != l0 || (int)g_crop[1] != l1) && g_crop[0] == floorf(g_crop[0]) && g_crop[1] == floorf(g_crop[1])) {
+            was = g_title_on; l0 = (int)g_crop[0]; l1 = (int)g_crop[1];
+            fprintf(stderr, "crop f%llu %s %d-%d\n", (unsigned long long)g_frame, g_title_on ? "title" : "off", l0, l1); } }
+}
+
+/* Widescreen battles (3D on the top screen): find the party's panels on the
+ * commands screen. They are stacked across it, each framed in white with a
+ * grey line (0x515151) between them; the one whose turn it is is taller and
+ * holds the commands. Anything else there (no such lines) keeps the usual
+ * small screen. In the field, keep the map for the map window. */
+static void hud_update(int a_on_top) {
+    g_hud_n = 0; g_hud_win[2] = 0;
+    if (!g_gl || !(g_hud || g_wide_dyn) || !g_wide || g_side_by_side || (g_two && !g_single)) return;   /* (dynamic widescreen: always) */
+    int side = 0, which = gl_wide_shown(&side);
+    if (which == 1 && g_wide_pop) {                               /* the field: the map the window keeps during battles */
+        uint16_t mb; memcpy(&mb, &g_io[(a_on_top ? 0 : 0x1000) + 0x6C], 2);   /* the top screen's engine (the map) */
+        static unsigned n;                                        /* a copy of the whole picture: a few times a second is enough */
+        if (n++ % 10 == 0 && !g_small_blank && (!(mb >> 14) || !(mb & 0x1F))) gl_hold();   /* not while it fades out (into a battle) */
+        return;
+    }
+    if (which != 0) return;
+    const uint32_t* px = g_engine_out[a_on_top ? 1 : 0];          /* the bottom screen's engine */
+    uint32_t c_sep = 0x515151, c_frame = 0xFBFBFB;                /* dynamic widescreen: also while they fade in from black */
+    if (g_wide_dyn) {                                             /* (master brightness: those colours dimmed the same way) */
+        uint16_t mb; memcpy(&mb, &g_io[(a_on_top ? 0x1000 : 0) + 0x6C], 2);
+        uint32_t f = mb & 31; if (f > 16) f = 16;
+        if ((mb >> 14) == 2 && f) {
+            uint32_t v6[2] = { 0x51 >> 2, 0xFB >> 2 }, out[2];
+            for (int k = 0; k < 2; k++) { uint32_t c = v6[k] - ((v6[k] * f + 15) >> 4); c = c << 2 | c >> 4; out[k] = c * 0x010101u; }
+            c_sep = out[0]; c_frame = out[1];
+        }
+    }
+    int sep[192], nsep = 0, crossed = 0;                          /* (on the left: the names, never covered; a submenu's */
+    for (int y = 0; y < 192; y++) {                               /* windows on the right may cross the lines) */
+        int n = 0, nl = 0;
+        for (int x = 10; x < 246; x++) if ((px[y * 256 + x] & 0xFFFFFF) == c_sep) { n++; nl += x < 100; }
+        sep[y] = nl > 80; nsep += sep[y];
+        if (sep[y] && n <= 200) crossed = 1;
+    }
+    if (nsep < 1) {                                               /* no panels: one window alone (experience, level up)? */
+        if (!g_last_battle || g_frame - g_last_battle > 60 * 30) return;   /* only just after a battle (not the field's own windows) */
+        int x0 = 256, y0 = 192, x1 = -1, y1 = -1, n = 0;              /* its inside: dark grey 0x303030, in both styles */
+        for (int y = 0; y < 192; y++)
+            for (int x = 0; x < 256; x++)
+                if ((px[y * 256 + x] & 0xFFFFFF) == 0x303030) { n++; if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
+        if (x1 - x0 < 100 || y1 - y0 < 24 || n * 10 < (x1 - x0 + 1) * (y1 - y0 + 1) * 7) return;   /* (mostly that grey: one window; one member's experience: 34 rows, v34.2) */
+        x0 = x0 < 3 ? 0 : x0 - 3; y0 = y0 < 3 ? 0 : y0 - 3; x1 = x1 > 252 ? 255 : x1 + 3; y1 = y1 > 188 ? 191 : y1 + 3;   /* its frame */
+        g_hud_win[0] = x0; g_hud_win[1] = y0; g_hud_win[2] = x1 - x0 + 1; g_hud_win[3] = y1 - y0 + 1;
+        return;
+    }
+    int n = 0, tall = 0;
+    for (int y = 0; y < 192;) {
+        if (sep[y]) { y++; continue; }
+        int y0 = y;
+        while (y < 192 && !sep[y]) y++;
+        if (y - y0 < 8) continue;                                 /* a border, not a panel */
+        /* a member's panel: 30-45 rows (the one whose turn it is: up to 80), framed in white */
+        int solo_whole = 0;
+        if (y - y0 > 80 && n == 0) {                              /* alone in the party: one panel, then the wood (no line below it) */
+            int line = -1;                                        /* it ends at its white bottom line (on the left: a submenu can cover the rest) */
+            for (int yy = y0 + 30; yy < y0 + 80 && line < 0; yy++) {
+                int nw = 0; for (int x = 0; x < 100; x++) nw += (px[yy * 256 + x] & 0xFFFFFF) == c_frame;
+                if (nw > 80) line = yy;
+            }
+            if (line >= 0) {
+                int last = line;                                  /* a submenu's windows below it (over the wood): down to the last of them */
+                for (int yy = line + 1; yy < 192; yy++) {
+                    int nc = 0; for (int x = 0; x < 256; x++) { uint32_t c = px[yy * 256 + x] & 0xFFFFFF; nc += c == c_frame || c == 0x303030 || c == 0x414141; }
+                    if (nc > 20) last = yy;
+                }
+                g_hud_solo_h = line - y0 + 1;
+                y = last + 1;
+                solo_whole = last > line;
+            }
+        }
+        int h = y - y0, mid = (y0 + (solo_whole ? y0 + g_hud_solo_h : y)) / 2, framed = 0;
+        for (int x = 0; x < 16; x++) if ((px[mid * 256 + x] & 0xFFFFFF) == c_frame) framed = 1;
+        if (!framed) continue;                                    /* the wood around the panels (above them in the attacks, below a party of 3) */
+        if (solo_whole) { crossed = 1; tall = 1; g_hud_band[n][0] = y0; g_hud_band[n][1] = y; n++; break; }   /* (one piece, as with a submenu) */
+        if (n == 8 || h < 30 || h > 80 || (h >= 50 && tall++)) return;
+        g_hud_band[n][0] = y0; g_hud_band[n][1] = y; n++;
+    }
+    if (n >= 1) { g_hud_n = n; g_last_battle = g_frame; g_hud_whole = crossed; }   /* (alone in the party: one) */
+}
+
+/* 3D resolution Auto: render at 1.5 times the size the 3D is shown at (at
+ * least 2x, at most what the GPU holds), so it is never stretched and the
+ * extra detail smooths the edges. Changes after the size has stayed the same
+ * for half a second (resizing a window doesn't rebuild it every frame). */
 static void auto_scale(void) {
     if (!g_res_auto || g_classic || getenv("DQIX_SCALE3D")) return;
     { static long long from = -2; if (from == -2) { const char* e = getenv("DQIX_AUTO_FROM"); from = e ? atoll(e) : -1; }   /* tests: 2x until then */
@@ -1073,26 +2187,89 @@ static void auto_scale(void) {
         if (!ws[k]) continue;
         int w, h; SDL_GL_GetDrawableSize(ws[k], &w, &h);
         GlPresent v; canvas_layout_for(&v, w, h, k);
-        float p = layout_scale_need(&v); if (p > need) need = p;
+        for (int i = 0; i < 2; i++) {
+            const float* r = i ? v.bot : v.top, *x = i ? v.botx : v.topx;
+            if (r[2] > 0 && x[1] > 0) { float p = v.sc * r[2] / x[1]; if (p > need) need = p; }
+        }
     }
-    layout_auto_scale(need, 0);
+    int want = (int)ceilf(need * 1.5f - 0.05f), top = gl_render_max_scale();
+    if (want < 2) want = 2;
+    if (want > top) want = top;
+    static int pending, frames;
+    if (want == gl_render_scale()) { pending = 0; frames = 0; return; }
+    if (want != pending) { pending = want; frames = 0; return; }
+    if (++frames >= 30) { gl_render_set_scale(want); pending = frames = 0; }
 }
 
 /* What the game itself depends on, worked out each frame even when nothing is
  * shown (DQIX_PRESENT_FROM): the widescreen width, and so what counts as in view. */
-static void present_gl_state(void) { layout_state(lopts()); }
+static void present_gl_state(void) {
+    {   static int lg = -1; static char last[32]; if (lg < 0) lg = getenv("DQIX_MAPLOG") != NULL;   /* tests: the map as it changes */
+        if (lg && strcmp(last, g_scene_map)) { snprintf(last, sizeof last, "%s", g_scene_map); fprintf(stderr, "map f%llu %s\n", (unsigned long long)g_frame, last); }
+        static int lw = -9; int sd; int w = g_gl ? gl_wide_shown(&sd) : -1;
+        if (lg && w != lw) { lw = w; fprintf(stderr, "wide f%llu shown %d\n", (unsigned long long)g_frame, w); } }
+    {   int r = g_wide && !g_classic ? scene_rule() : 0;
+        g_gl_bars = r == 'b';
+        g_scene_stack = r == 's' || g_title_on || g_menu_on || g_logo_on;      /* (the title screen: stacked, cropped; the main menu: stacked; movie_crop_update) */
+    }
+    g_wide_side = g_classic ? 0 : wide_side_target();            /* the next 3D frames (only the picture changes) */
+    {   static long long off_from = -2;                           /* DQIX_WIDE_OFF_FROM=frame: the DS's width from then (tests) */
+        if (off_from == -2) { const char* e = getenv("DQIX_WIDE_OFF_FROM"); off_from = e ? atoll(e) : -1; }
+        if (off_from >= 0 && g_frame >= (uint64_t)off_from) g_wide_side = 0;
+    }
+    {   /* ...and what the game counts as in view (not in a session: every PC must decide alike) */
+        static int off = -1; if (off < 0) off = getenv("DQIX_NO_WIDE_CULL") != NULL;
+        g_wide_cull = off || session_requested() ? 0 : g_wide_side;
+        extern unsigned g_box_tests, g_box_in, g_box_widened;
+        static int lg = -1; if (lg < 0) lg = getenv("DQIX_BOXLOG") != NULL;
+        if (lg && g_frame % 60 == 0) fprintf(stderr, "box: frame %llu tests %u in %u widened %u\n", (unsigned long long)g_frame, g_box_tests, g_box_in, g_box_widened);
+        if (lg && g_frame % 60 == 0) g_box_tests = g_box_in = g_box_widened = 0;
+    }
+}
 
 static void present_gl(void) {
     auto_scale();
     present_gl_state();
     uint16_t pow; memcpy(&pow, &g_io[0x304], 2);
-    layout_ui(lopts());                                           /* dynamic widescreen: the game's windows move right (layout.c) */
+    {   /* dynamic widescreen: the game's windows move right (the field doesn't); in battles only the messages (gpu3d.c) */
+        int side = 0; gl_wide_shown(&side);
+        extern int g_gl_bars;                                     /* (black sides in this scene: the picture is 4:3, so its windows stay where the DS has them, v34.2) */
+        int on = g_gl && g_wide && g_wide_dyn && !g_wide_pop && !g_side_by_side && !(g_two && !g_single) && !g_gl_bars;
+        extern int g_ui_shift3d, g_ui_battle3d, g_ui_hold, g_ui_area3d, g_ui_battle_left, g_ui_battle_top;
+        g_ui_shift3d = on ? side : 0; g_ui_battle3d = g_hud_n > 0;                                            /* (gpu3d.c) */
+        g_ui_battle_left = g_hud_right > 0 ? g_hud_right - side + 4 : 0;   /* the battle messages start right of the panels */
+        g_ui_battle_top = g_hud_n > 0 ? g_hud_top : 0;
+        gl_set_ui_shift(on ? side : 0, g_hud_n > 0);                                                          /* (2D ones) */
+        /* a menu screen of its own (Stella's, Equipment: its own background over the whole picture):
+         * the DS's picture as it is, 4:3 at the right, nothing moved; back once it's the field again.
+         * Windows over the field (the menu, its lists) keep moving right instead. */
+        static int over, under;
+        extern int g_ui_scene, g_ui_windows3d;
+        extern int g_ui_bg2d, g_ui_all3d, g_ui_npoly, g_ui_flat2d; /* (a white flash: one or two flat 3D shapes over it all, or a 2D picture of one colour: no menu screen, v34.2) */
+        int menu_screen = on && !g_ui_battle3d && (g_ui_area3d >= 1000 || (!(g_ui_all3d && g_ui_npoly > 0 && g_ui_npoly <= 4) && !g_ui_flat2d &&                     /* a 3D picture over the whole screen (Stella's) */
+                          (g_ui_scene < 24 * 32 * 4 / 10 && g_ui_bg2d >= 160)));             /* hardly any scene, and a 2D picture of its own
+                                                                                               * around it (the quest list), not black */
+        if (menu_screen) { over++; under = 0; } else { under++; over = 0; }
+        if (!on) g_ui_plain = 0;
+        else if (!g_ui_plain && (over >= 2 || g_menu_after > 0)) g_ui_plain = 1;   /* (just after the main menu: character creation's, not wide for a frame or two) */
+        else if (g_ui_plain && (under >= 6 || (under >= 1 && g_ui_scene >= 24 * 32 * 3 / 4))) g_ui_plain = 0;   /* (the field back: at once) */
+        g_ui_hold = g_ui_plain; gl_set_ui_hold(g_ui_plain);
+        {   static int lg = -1; if (lg < 0) lg = getenv("DQIX_UILOG") != NULL;     /* tests: what the menu-screen test sees */
+            if (lg && on) fprintf(stderr, "ui f%llu scene %d win3d %d area3d %d area2d %d battle %d plain %d n %d bg2d %d all3d %d flat %d\n", (unsigned long long)g_frame,
+                                  g_ui_scene, g_ui_windows3d, g_ui_area3d, gl_ui_area(), g_ui_battle3d, g_ui_plain, g_ui_npoly, g_ui_bg2d, g_ui_all3d, g_ui_flat2d); }
+    }
     {   static int lg = -1; static uint64_t last = ~0ull;                   /* tests: the overlays loaded, as they change */
         if (lg < 0) lg = getenv("DQIX_OVLLOG") != NULL;
         if (lg) { extern uint64_t overlays_loaded_mask(void); uint64_t m = overlays_loaded_mask();
             if (m != last) { last = m; fprintf(stderr, "ovl f%llu:", (unsigned long long)g_frame); for (int i = 0; i < 64; i++) if (m >> i & 1) fprintf(stderr, " %d", i); fprintf(stderr, "\n"); } } }
+    alchemy_track();
     gl_compose((pow >> 15) & 1, pow & 1);
-    layout_update(lopts(), (pow >> 15) & 1);
+    wide_update((pow >> 15) & 1);
+    hud_update((pow >> 15) & 1);
+    movie_crop_update((pow >> 15) & 1);
+    chargen_update((pow >> 15) & 1);
+    logo_update((pow >> 15) & 1);
+    cgui_update((pow >> 15) & 1);
     gl_dump_hook();
     test_hooks();
     {   /* widescreen: the small screen see-through (O), but solid while the mouse is on it */
@@ -1124,8 +2301,15 @@ static void present_gl(void) {
         if (m) gl_set_overlay(m, w, h);
         v.overlay = 1;
     }
+    {   /* playing together: the chat box (not in screenshots or reports: those draw again without it) */
+        int r[4]; const uint8_t* c = chat_draw(w, h, r);
+        if (c) { int lw, lh; chat_layer_size(&lw, &lh); gl_set_chat(c, lw, lh); }
+        for (int i = 0; i < 4; i++) v.chat[i] = (float)r[i];
+        if (g_report_shot_dir[0] && !strcmp(g_report_shot_file, "window.png")) v.chat[2] = 0;   /* a bug report's window.png: never the chat */
+    }
     gl_present(&v);
     window_shot_hook(w, h, 0);
+    if (g_report_shot_dir[0]) report_window_shot(w, h);          /* tests: DQIX_WINSHOTS */
     SDL_GL_SwapWindow(g_win);
     if (g_win2 && SDL_GL_MakeCurrent(g_win2, g_glctx) == 0) {   /* two windows: the other screen */
         int w2, h2; SDL_GL_GetDrawableSize(g_win2, &w2, &h2);
@@ -1172,10 +2356,12 @@ static void notice(const char* fmt, ...) {
     g_notice_until = SDL_GetPerformanceCounter() + g_perf_freq * 2;
     if (g_win) update_title(g_last_fps);
 }
+static int g_lobby_dlg;                                         /* the lobby's in-game window is the one open (lobby_ingame) */
 static void update_title(double fps) {
     if (fps > 0) g_last_fps = fps;
     { UpdateInfo u; if (update_poll(&u)) update_offer(&u); }
     session_window_close();                                     /* the lobby is over */
+    if (g_lobby_dlg && session_running()) { g_lobby_dlg = 0; if (ingame_dialog_is_on()) ingame_dialog_cancel(); (void)ingame_dialog_result(NULL); }   /* (its in-game window too) */
     char title[400], ses[300] = "";
     if (session_running()) {
         SessionInfo si; session_info(&si);
@@ -1211,6 +2397,7 @@ static void menu_sync(void) {
     int wide = g_wide && g_gl && !g_side_by_side;
     menu_check(MI_PAUSE, g_paused);
     menu_check(MI_UPDATE_AUTO, g_update_auto);
+    menu_check(MI_COUNT_ME, g_count_me);
     menu_check(MI_TURBO, g_turbo);
     menu_check(MI_DLC, g_opt.dlc);
     menu_check(MI_NET, g_net_want);
@@ -1234,6 +2421,7 @@ static void menu_sync(void) {
     for (int i = MI_TEXPACK; i <= MI_TEXFOLDER; i++) menu_enable(i, g_gl != 0);
     menu_check(MI_MUSPACK, g_mus_pack); menu_check(MI_MUSNAMES, g_mus_names);
     menu_check(MI_TRANSMOG, g_transmog);
+    for (int i = MI_CH_FIRST; i <= MI_CH_LAST; i++) { menu_check(i, cheats_checked(i)); menu_enable(i, cheats_available() || i == MI_CH_HELP); }
     menu_check(MI_SOFT_SHADOWS, g_gl_soft_alpha != 0); menu_enable(MI_SOFT_SHADOWS, g_gl && !g_classic);
     menu_check(MI_SMOOTH_SHADE, g_gl_soft_shade != 0); menu_enable(MI_SMOOTH_SHADE, g_gl && !g_classic);
     for (int i = 0; i < 3; i++) { menu_check(MI_OUTLINE0 + i, g_gl_outline == (i == 0 ? 1 : i == 1 ? 2 : 0)); menu_enable(MI_OUTLINE0 + i, g_gl && !g_classic); }
@@ -1259,6 +2447,10 @@ static void menu_sync(void) {
     menu_check(MI_SWAP, g_swap && !wide); menu_enable(MI_SWAP, !wide);
     for (int i = 0; i < 4; i++) { menu_check(MI_OPACITY1 + i, g_small_opacity == 100 - 25 * i); menu_enable(MI_OPACITY1 + i, g_gl); }
     menu_check(MI_ANALOG, g_analog_walk);
+    {   int p = preset_current();                                 /* Presets: the one these settings match (none: changed by hand) */
+        for (int i = MI_P_BASIC; i <= MI_P_CL_TWO; i++) menu_check(i, p == i);
+        for (int i = MI_P_BASIC; i <= MI_P_DYN; i++) menu_enable(i, g_gl);
+        menu_enable(MI_P_CL_SHOWDS, g_gl); menu_enable(MI_P_CL_CORNER, g_gl); menu_enable(MI_P_CL_TWO, g_gl); }
     for (int i = 0; i < 5; i++) { menu_check(MI_LANG1 + i, g_fw_language == i + 1); menu_enable(MI_LANG1 + i, rom_is_eur()); }
     for (int i = 0; i < 4; i++) { menu_check(MI_SIZE1 + i, g_scale == i + 1); menu_enable(MI_SIZE1 + i, !g_opt.actual); }
     menu_check(MI_INTEGER, g_opt.integer); menu_enable(MI_INTEGER, !g_opt.actual);
@@ -1506,7 +2698,9 @@ static const char SESSION_HELP[] =
     "- Buttons react a little later than usual (the input delay, a few frames, depending on the distance).\n"
     "- If someone's PC is slow, everyone waits for it while your DSes are talking wirelessly.\n"
     "- The built-in Wi-Fi works as usual (DQVC, the downloads), with the host's files for everyone. Other online servers are off during a session.\n"
-    "- Your game saves to your own save as always. Leaving (or closing the game) switches your DS off for the others.\n\n"
+    "- Your game saves to your own save as always. Leaving (or closing the game) switches your DS off for the others.\n"
+    "- Chat with the box at the bottom left (open its tab; click its line to type, Enter or its arrow sends).\n"
+    "- To play with anyone: host with Open to anyone, or Browse open rooms. Your save is backed up first.\n\n"
     "Getting in: the code works on any internet - it connects through a small relay on the internet when the "
     "host's router doesn't let friends in directly (apartment and mobile internet, for example). Where the router "
     "does, the host's game also shows an address that connects directly, with a little less delay. "
@@ -1515,6 +2709,13 @@ static const char SESSION_HELP[] =
 /* start this program again, in a session or not (the save is written first) */
 static void restart_with(const char* session) {
     backup_flush();
+    if (!session) {                                              /* playing alone again: no open room */
+#ifdef _WIN32
+        SetEnvironmentVariableA("DQIX_ROOM_OPEN", NULL); SetEnvironmentVariableA("DQIX_ROOM_NOTE", NULL); SetEnvironmentVariableA("DQIX_ROOM_PUBLIC", NULL);
+#else
+        unsetenv("DQIX_ROOM_OPEN"); unsetenv("DQIX_ROOM_NOTE"); unsetenv("DQIX_ROOM_PUBLIC");
+#endif
+    }
     settings_save();
     char pos[48] = "";                                           /* the new window where this one is */
     if (g_win && !g_fullscreen) { int x, y; SDL_GetWindowPosition(g_win, &x, &y); snprintf(pos, sizeof pos, "%d,%d", x, y); }
@@ -1542,6 +2743,9 @@ static void restart_with(const char* session) {
 }
 
 static int choose(const char* title, const char* text, const char* const* buttons, int n, int def, int cancel);
+static void open_discord(void);
+static int chat_event(const SDL_Event* e);
+#define FIND_PLAYERS "No one to play with yet? The players' Discord is the place to find people."
 static int ask_yes(const char* title, const char* text, const char* yes) {
     const char* b[2] = { yes, "Cancel" };
     return choose(title, text, b, 2, 0, 1) == 0;
@@ -1557,13 +2761,108 @@ static int ask_name(void) {
     return g_player_name[0] != 0;
 }
 
+static void env_set(const char* k, const char* v) {           /* (for the session the game restarts into) */
+#ifdef _WIN32
+    SetEnvironmentVariableA(k, v); _putenv_s(k, v ? v : "");
+#else
+    if (v) setenv(k, v, 1); else unsetenv(k);
+#endif
+}
+/* before playing with strangers: the save as it is now, kept in backups/ */
+static void room_backup(void) {
+#ifdef _WIN32
+    _mkdir("backups");
+#else
+    mkdir("backups", 0755);
+#endif
+    time_t now = time(NULL); struct tm* t = localtime(&now);
+    char path[96]; snprintf(path, sizeof path, "backups/before-open-room-%04d-%02d-%02d-%02d%02d.sav", t->tm_year + 1900, t->tm_mon + 1, t->tm_mday, t->tm_hour, t->tm_min);
+    backup_flush();
+    uint32_t sz; const uint8_t* img = backup_image(&sz);
+    FILE* f = fopen(path, "wb"); if (f) { fwrite(img, 1, sz, f); fclose(f); }
+}
+/* the open rooms (the relay's list): 1 = joining one (the game restarts) */
+static void browse_rooms(void) {
+    if (!g_player_name[0] && !ask_name()) return;
+    notice("Looking for open rooms..."); present();
+    char why[200] = ""; char* t = relay_rooms(why, sizeof why);
+    if (!t) { char m[300]; snprintf(m, sizeof m, "The list of open rooms couldn't be loaded: %s.", why); info_box(SDL_MESSAGEBOX_INFORMATION, "Open rooms", m, g_win); return; }
+    enum { MAXR = 50 };
+    static char code[MAXR][12], item[MAXR][100], right[MAXR][48];
+    const char* items[MAXR]; const char* rights[MAXR];
+    int n = 0, other = 0, total = 0, players = 0;
+    for (char* line = t, *next; line && *line; line = next) {
+        next = strchr(line, '\n'); if (next) *next++ = 0;
+        if (!strncmp(line, "rooms ", 6)) { sscanf(line, "rooms %d players %d", &total, &players); continue; }
+        char* f[6] = { 0 }; int k = 0; char* p = line;
+        while (k < 6) { f[k++] = p; char* tab = strchr(p, '\t'); if (!tab) break; *tab = 0; p = tab + 1; }
+        if (k < 6) continue;
+        if (strcmp(f[4], DQIX_VERSION)) { other++; continue; }          /* (everyone in a session needs the same version) */
+        if (atoi(f[3]) >= SESSION_MAX || n >= MAXR) continue;            /* (full) */
+        snprintf(code[n], sizeof code[n], "%s", f[0]);
+        snprintf(item[n], sizeof item[n], "%s%s%s", f[1], f[2][0] ? ": " : "", f[2]);
+        int min = atoi(f[5]);
+        snprintf(right[n], sizeof right[n], "%d/%d players, %s", atoi(f[3]), SESSION_MAX, min < 1 ? "just opened" : min == 1 ? "1 minute" : "");
+        if (min > 1) snprintf(right[n] + strlen(right[n]), sizeof right[n] - strlen(right[n]), "%d minutes", min);
+        items[n] = item[n]; rights[n] = right[n]; n++;
+    }
+    free(t);
+    if (!n) {
+        char m[500]; snprintf(m, sizeof m, "No open rooms to join right now%s.\n\nHost one yourself (Host, then Open to anyone) and others can find you here.\n\n" FIND_PLAYERS,
+                              other ? " (some are on another version: everyone needs the same one)" : "");
+        const char* b[2] = { "Join the Discord", "Back" };
+        if (choose("Open rooms", m, b, 2, 1, 1) == 0) open_discord();
+        return;
+    }
+    char title[80]; snprintf(title, sizeof title, "Open rooms: %d, with %d player%s", n, players, players == 1 ? "" : "s");
+    int r = list_run(title, items, rights, n, 0, "A / Enter: join     B / Esc: back");
+    if (r == -3) {                                                 /* (no in-game list here: the first few as buttons) */
+        const char* b[7]; int m = n < 6 ? n : 6;
+        for (int i = 0; i < m; i++) b[i] = items[i];
+        b[m] = "Back"; r = choose(title, "Choose a room to join:", b, m + 1, 0, m); if (r == m) r = -1;
+    }
+    if (r < 0 || r >= n) return;
+    char q[400]; snprintf(q, sizeof q, "Join %s?\n\nAn open room is played with people you may not know: the chat hides rude words, and you can mute anyone "
+                         "in the chat (click their name). Your save is backed up first (in the backups folder), and the game restarts for the session.", items[r]);
+    if (!ask_yes("Join an open room", q, "Join")) return;
+    room_backup();
+    env_set("DQIX_ROOM_OPEN", NULL); env_set("DQIX_ROOM_NOTE", NULL); env_set("DQIX_ROOM_PUBLIC", "1");
+    char shown[24]; relay_show_code(code[r], shown, sizeof shown);
+    char ses[64]; snprintf(ses, sizeof ses, "join:%s", shown);
+    restart_with(ses);
+}
+static void kick_player(void) {
+    SessionInfo si; session_info(&si);
+    if (!si.host || si.n < 2) { notice("Only the host can remove a player, while someone else is in the session"); return; }
+    const char* b[SESSION_MAX + 1]; int who[SESSION_MAX], m = 0;
+    for (int k = 1; k < si.n && k < SESSION_MAX; k++) if (!si.gone[k]) { b[m] = si.names[k]; who[m++] = k; }
+    if (!m) return;
+    b[m] = "Cancel";
+    int r = choose("Remove a player", "Who should leave the session? They're told the host removed them, and their DS is switched off for everyone.", b, m + 1, m, m);
+    if (r >= 0 && r < m) session_kick(who[r]);
+}
+
 static void session_action(int id) {
     static const char RESTART[] = "\n\nThe game restarts for this: save your adventure first (in the game) if you haven't.";
     switch (id) {
     case MI_SES_HOST: {
         if (!g_player_name[0] && !ask_name()) return;
-        char text[400]; snprintf(text, sizeof text, "Host a session: your friends join you (up to 3 of them).%s", RESTART);
-        if (!ask_yes("Host a session", text, "Host")) return;
+        char text[900]; snprintf(text, sizeof text, "Host a session: up to 3 others join you.\n\n"
+            "For friends: they join with the code your game shows.\n"
+            "Open to anyone: your room is also listed for every DQIX Enhanced player (Browse open rooms), with a short note. "
+            "In an open room the chat hides rude words, and you can remove a player.%s\n\n" FIND_PLAYERS, RESTART);
+        const char* b[4] = { "Host for friends", "Open to anyone", "Join the Discord", "Cancel" }; int r;
+        while ((r = choose("Host a session", text, b, 4, 0, 3)) == 2) open_discord();
+        if (r != 0 && r != 1) return;
+        if (r == 1) {
+            char* note = ask_text_any("Open room", "A short note for the room list, so others know what you'd like to do (\"story, chapter 5\", "
+                                      "\"grotto farming\", \"new players welcome\"). Or leave it empty:", "", 60);
+            if (!note) return;
+            note[strcspn(note, "\r\n")] = 0;
+            room_backup();
+            env_set("DQIX_ROOM_OPEN", "1"); env_set("DQIX_ROOM_NOTE", note); env_set("DQIX_ROOM_PUBLIC", NULL);
+            free(note);
+        } else { env_set("DQIX_ROOM_OPEN", NULL); env_set("DQIX_ROOM_NOTE", NULL); env_set("DQIX_ROOM_PUBLIC", NULL); }
         char ses[64]; snprintf(ses, sizeof ses, "host:%d", g_session_port);
         restart_with(ses);
         break;
@@ -1572,13 +2871,15 @@ static void session_action(int id) {
         if (!g_player_name[0] && !ask_name()) return;
         char* t = g_win ? ask_text_any("Join a friend",
             "The code your friend's game shows (like DQ-7KF2-QM4P), or their address (like 203.0.113.7:27900). "
-            "The game restarts and connects: save your adventure first if you haven't.", "", 120) : NULL;
+            "The game restarts and connects: save your adventure first if you haven't.\n\n"
+            "No code yet? Find people to play with in the players' Discord (Wireless > Play with friends far away).", "", 120) : NULL;
         if (!t) return;
         char* a = t; while (*a == ' ') a++;
         a[strcspn(a, " \r\n")] = 0;
         if (!a[0]) { free(t); return; }
         char ses[200]; snprintf(ses, sizeof ses, "join:%s", a);
         free(t);
+        env_set("DQIX_ROOM_OPEN", NULL); env_set("DQIX_ROOM_NOTE", NULL); env_set("DQIX_ROOM_PUBLIC", NULL);
         restart_with(ses);
         break;
     }
@@ -1590,6 +2891,11 @@ static void session_action(int id) {
     case MI_SES_START: session_start_now(); break;
     case MI_SES_NAME: ask_name(); break;
     case MI_SES_HELP: info_box(SDL_MESSAGEBOX_INFORMATION, "Playing with friends far away", SESSION_HELP, g_win); break;
+    case MI_SES_FIND: open_discord(); break;
+    case MI_SES_BROWSE: browse_rooms(); break;
+    case MI_SES_KICK: kick_player(); break;
+    case MI_SES_CHAT_TYPE: if (chat_shown()) chat_type(1); else notice("The chat is there while playing together"); break;
+    case MI_SES_CHAT_FOLD: if (chat_shown()) chat_toggle(); else notice("The chat is there while playing together"); break;
     }
 }
 
@@ -1742,13 +3048,13 @@ static void report_send(const char* dir, const char* description) {
         "  1.  Click in the big text box and press  Ctrl+V\n"
         "        (this attaches your report: a link to the file appears)\n\n"
         "  2.  Press  Create  (the green button)\n\n"
-        "No GitHub account? Press Ctrl+V in a message on the Discord instead.\n\n"
+        "No GitHub account? Press Ctrl+V in a message on the Discord (" DISCORD_INVITE ") instead.\n\n"
         "Ctrl+V did nothing? Press Copy again, or Show the file and drag it into the box.";
     static const char STEPS_DRAG[] =
         "Almost done - 2 steps:\n\n"
         "  1.  Drag the report file from the folder that opened into the big text box on the page\n\n"
         "  2.  Press  Create  (the green button)\n\n"
-        "No GitHub account? Drop the file in a message on the Discord instead.";
+        "No GitHub account? Drop the file in a message on the Discord (" DISCORD_INVITE ") instead.";
     const char* sb[3] = { "Done", copied ? "Copy again" : "Show the file", "Show the file" };
     for (;;) {
         int r = choose("Send the bug report", copied ? STEPS : STEPS_DRAG, sb, copied ? 3 : 2, 0, 0);
@@ -1862,12 +3168,143 @@ static void save_import(void) {
         return;
     }
     char text[1400], kept[300];
-    snprintf(text, sizeof text, "Use this save?\n\n%s\n\nThe game starts again with it. Your current save is kept as a copy in the save-backups folder, next to the game.", path);
+    snprintf(text, sizeof text, "Use this save?\n\n%s\n\nThe game starts again with it. Your current save is kept as a copy in the save-backups folder, next to the game. (To keep both adventures, use Save slots instead.)", path);
     if (!ask_yes("Import a save", text, "Import and restart")) return;
     save_backup_copy(kept, sizeof kept);
     if (!kept[0]) { info_box(SDL_MESSAGEBOX_ERROR, "Import a save", "Your current save couldn't be copied to save-backups, so nothing was changed.", g_win); return; }
     backup_replace(buf, size);
     restart_with(NULL);
+}
+
+/* Game > Save file > Save slots: up to ten adventures, each its own save file
+ * (saveslots.c). Switching writes the save, then the game starts again with the
+ * other file; the game itself never knows. */
+static int read_save_file(const char* path, uint8_t* buf, uint32_t* size) {   /* 1: a DQIX save, in buf */
+    FILE* f = fopen(path, "rb");
+    size_t n = f ? fread(buf, 1, 1 << 20, f) : 0;
+    if (f) fclose(f);
+    *size = n >= 0x10000 ? 0x10000 : (uint32_t)n;
+    return *size && backup_check_image(buf, *size) != 0;
+}
+static int write_save_file(const char* path, const uint8_t* buf, uint32_t size) {
+    FILE* f = fopen(path, "wb");
+    if (!f) return 0;
+    int ok = fwrite(buf, 1, size, f) == size;
+    return fclose(f) == 0 && ok;
+}
+static void slot_label(int n, char* out, size_t sz) {
+    SlotInfo si; slot_info(n, &si);
+    const char* nm = slot_name(n);
+    if (nm[0]) snprintf(out, sz, "Slot %d:  %s%s%s%s", n, nm, si.adventure && si.hero[0] ? "  (" : "", si.adventure ? si.hero : "", si.adventure && si.hero[0] ? ")" : "");
+    else if (si.adventure) snprintf(out, sz, "Slot %d:  %s", n, si.hero[0] ? si.hero : "an adventure");
+    else if (si.exists) snprintf(out, sz, "Slot %d:  no adventure yet", n);
+    else snprintf(out, sz, "Slot %d:  empty", n);
+}
+static void save_slots(void) {
+    if (session_requested()) { info_box(SDL_MESSAGEBOX_INFORMATION, "Save slots", "Leave the session first (Wireless menu).", g_win); return; }
+    if (!g_gl || !g_win || g_hidden) { info_box(SDL_MESSAGEBOX_INFORMATION, "Save slots", "Save slots are chosen inside the game window (Enhanced mode).", g_win); return; }
+    backup_flush();                                              /* (the slot in use, as it is now) */
+    static uint8_t buf[1 << 20];
+    int sel = slots_active() - 1;
+    for (;;) {
+        static char itxt[SLOTS_MAX][160], rtxt[SLOTS_MAX][80]; const char* items[SLOTS_MAX]; const char* rights[SLOTS_MAX];
+        for (int i = 0; i < SLOTS_MAX; i++) {
+            int n = i + 1; SlotInfo si; slot_info(n, &si);
+            slot_label(n, itxt[i], sizeof itxt[i]);
+            if (n == slots_active()) snprintf(rtxt[i], sizeof rtxt[i], "playing now");
+            else if (si.exists) { struct tm* t = localtime(&si.saved); if (t) strftime(rtxt[i], sizeof rtxt[i], "saved %b %d, %H:%M", t); else rtxt[i][0] = 0; }
+            else rtxt[i][0] = 0;
+            items[i] = itxt[i]; rights[i] = rtxt[i];
+        }
+        int r = list_run("Save slots: each one is an adventure of its own", items, rights, SLOTS_MAX, sel,
+                         "A / Enter: choose a slot     B / Esc: back");
+        if (r < 0) return;
+        sel = r;
+        int n = r + 1; SlotInfo si; slot_info(n, &si);
+        char path[1100]; slot_path(n, path, sizeof path);
+        char title[200]; slot_label(n, title, sizeof title);
+        enum { A_PLAY, A_NEW, A_COPY_HERE, A_IMPORT, A_RENAME, A_COPY_TO, A_REMOVE, A_BACK };
+        const char* opt[8]; int act[8], k = 0;
+#define OPT(a, t) do { opt[k] = t; act[k] = a; k++; } while (0)
+        if (n == slots_active()) {
+            OPT(A_RENAME, "Name this slot");
+            OPT(A_COPY_TO, "Copy this adventure to an empty slot");
+        } else if (si.exists) {
+            OPT(A_PLAY, "Play this slot (the game starts again)");
+            OPT(A_RENAME, "Name this slot");
+            OPT(A_REMOVE, "Empty this slot (its save goes to save-backups)");
+        } else {
+            OPT(A_NEW, "Start a new adventure here (the game starts again)");
+            OPT(A_COPY_HERE, "Copy the adventure you're playing here");
+            OPT(A_IMPORT, "Import a save into this slot...");
+            OPT(A_RENAME, "Name this slot");
+        }
+        OPT(A_BACK, "Back");
+#undef OPT
+        int c = list_run(title, opt, NULL, k, 0, "A / Enter: choose     B / Esc: back");
+        if (c < 0 || act[c] == A_BACK) continue;
+        char text[700];
+        switch (act[c]) {
+        case A_PLAY:
+        case A_NEW:
+            snprintf(text, sizeof text, act[c] == A_NEW ?
+                     "Start a new adventure in slot %d?\n\nYour current adventure is saved in its own slot as it is now (what the game last saved). "
+                     "The game starts again, and you create a new hero." :
+                     "Play slot %d?\n\nYour current adventure stays in its own slot as the game last saved it: save in the game first if you want to keep "
+                     "your latest progress. The game starts again with the other slot.", n);
+            if (!ask_yes("Save slots", text, act[c] == A_NEW ? "New adventure" : "Play it")) break;
+            backup_flush();
+            slots_set_active(n);
+            restart_with(NULL);
+            break;
+        case A_COPY_HERE:
+        case A_COPY_TO: {
+            uint32_t sz; const uint8_t* img = backup_image(&sz);
+            int to = n;
+            if (act[c] == A_COPY_TO) { to = 0; for (int i = 1; i <= SLOTS_MAX; i++) { SlotInfo o; slot_info(i, &o); if (i != slots_active() && !o.exists) { to = i; break; } } }
+            if (!to) { info_box(SDL_MESSAGEBOX_INFORMATION, "Save slots", "Every slot is in use. Empty one first.", g_win); break; }
+            char dst[1100]; slot_path(to, dst, sizeof dst);
+            backup_flush();
+            if (!write_save_file(dst, img, sz)) { info_box(SDL_MESSAGEBOX_ERROR, "Save slots", "That slot's file couldn't be written.", g_win); break; }
+            notice("Copied to slot %d (as the game last saved it)", to);
+            sel = to - 1;
+            break;
+        }
+        case A_IMPORT: {
+            char from[1024]; uint32_t sz;
+            int got = browse("Import a save into this slot from", 0, from, sizeof from);
+            if (got != 1) break;
+            if (!read_save_file(from, buf, &sz)) { info_box(SDL_MESSAGEBOX_ERROR, "Save slots", "That file isn't a Dragon Quest IX save (or it is damaged). Nothing was changed.", g_win); break; }
+            if (!write_save_file(path, buf, sz)) { info_box(SDL_MESSAGEBOX_ERROR, "Save slots", "That slot's file couldn't be written.", g_win); break; }
+            snprintf(text, sizeof text, "The save is in slot %d now. Play it?\n\nThe game starts again with it; your current adventure stays in its own slot.", n);
+            if (ask_yes("Save slots", text, "Play it")) { backup_flush(); slots_set_active(n); restart_with(NULL); }
+            break;
+        }
+        case A_RENAME: {
+            char pr[120]; snprintf(pr, sizeof pr, "A name for slot %d (leave it empty for the hero's name):", n);
+            char* t = ask_text_any("Name this slot", pr, slot_name(n), 40);
+            if (t) { slot_set_name(n, t); free(t); }
+            break;
+        }
+        case A_REMOVE: {
+            snprintf(text, sizeof text, "Empty slot %d?\n\nIts save isn't deleted: it's moved to the save-backups folder, next to the game, "
+                     "so you can bring it back with Import.", n);
+            if (!ask_yes("Save slots", text, "Empty it")) break;
+#ifdef _WIN32
+            _mkdir("save-backups");
+#else
+            mkdir("save-backups", 0755);
+#endif
+            time_t now = time(NULL); struct tm* t = localtime(&now);
+            char dst[300]; snprintf(dst, sizeof dst, "save-backups/slot%d-%04d%02d%02d-%02d%02d%02d.sav", n, t->tm_year + 1900, t->tm_mon + 1, t->tm_mday, t->tm_hour, t->tm_min, t->tm_sec);
+            FILE* f = fopen(path, "rb"); uint32_t sz = f ? (uint32_t)fread(buf, 1, 1 << 20, f) : 0; if (f) fclose(f);
+            if (!write_save_file(dst, buf, sz) || remove(path) != 0) { info_box(SDL_MESSAGEBOX_ERROR, "Save slots", "That slot couldn't be emptied. Nothing was lost.", g_win); break; }
+            slot_set_name(n, "");
+            notice("Slot %d is empty (its save is in save-backups)", n);
+            break;
+        }
+        }
+    }
 }
 
 static void update_go(const char* branch, const char* version) {
@@ -1891,23 +3328,32 @@ static void update_go(const char* branch, const char* version) {
     SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "Update", m, g_win);
 }
 
+/* the players' Discord: news of every version, help (Help > Join the Discord, the update dialogs) */
+#define UPDATE_DISCORD_LINE "\n\nJoin the players' Discord to see what's new, get help or ask questions."
+static void open_discord(void) {
+    if (SDL_OpenURL(DISCORD_INVITE) != 0)
+        info_box(SDL_MESSAGEBOX_INFORMATION, "Join the Discord", "The browser didn't open. The invite: " DISCORD_INVITE, g_win);
+}
+
 /* at start: a newer stable version */
 static void update_offer(const UpdateInfo* u) {
     if (!u->ok || !update_newer(u->stable, DQIX_VERSION) || !strcmp(u->stable, g_update_skip) || session_requested()) return;
     /* the nightly too, when it's newer still: an optional second choice */
     int nightly = u->nightly[0] && strcmp(u->nightly, u->stable) && update_newer(u->nightly, u->stable);
-    char text[500];
-    snprintf(text, sizeof text, "Dragon Quest IX %s is available (you have %s).\n\nUpdate now?%s", u->stable, DQIX_VERSION,
-             nightly ? "\n\nOr try the nightly version: the newest work, but less tested." : "");
+    char text[700];
+    snprintf(text, sizeof text, "Dragon Quest IX %s is available (you have %s).\n\nUpdate now?%s%s", u->stable, DQIX_VERSION,
+             nightly ? "\n\nOr try the nightly version, with the newest work but less testing." : "", UPDATE_DISCORD_LINE);
     char upd[64], ngt[64];
     snprintf(upd, sizeof upd, "Update to %s", u->stable);
     snprintf(ngt, sizeof ngt, "Install nightly %s", u->nightly);
-    const char* b[4]; int id[4], nb = 0;
+    const char* b[5]; int id[5], nb = 0;
     id[nb] = 1; b[nb++] = upd;
     if (nightly) { id[nb] = 2; b[nb++] = ngt; }
+    id[nb] = 4; b[nb++] = "Join the Discord";
     id[nb] = 3; b[nb++] = "Skip this version";
     id[nb] = 0; b[nb++] = "Later";
-    int r = choose("Update available", text, b, nb, 0, nb - 1);
+    int r;
+    while ((r = choose("Update available", text, b, nb, 0, nb - 1)) >= 0 && r < nb && id[r] == 4) open_discord();   /* (and back here) */
     if (r < 0 || r >= nb) return;
     if (id[r] == 1) update_go("stable", u->stable);
     else if (id[r] == 2) update_go("main", u->nightly);
@@ -1928,19 +3374,21 @@ static void update_menu(void) {
     char back[200] = "";
     if (update_newer(DQIX_VERSION, u.stable))
         snprintf(back, sizeof back, "\n\nInstalling stable goes back to %s, an older version than this one. Your saves and settings are kept.", u.stable);
-    char text[900];
+    char text[1100];
     snprintf(text, sizeof text,
              "This copy: %s\n\nStable: %s%s\nTested; recommended for everyone.\n\nNightly: %s%s\nThe newest work: new features "
-             "and fixes first, but less tested.%s\n\nFriends playing together need the same version.",
-             DQIX_VERSION, u.stable, tag_s, u.nightly, tag_n, back);
+             "and fixes first, but less tested.%s\n\nFriends playing together need the same version.%s",
+             DQIX_VERSION, u.stable, tag_s, u.nightly, tag_n, back, UPDATE_DISCORD_LINE);
     char bs[64], bn[64];
     snprintf(bs, sizeof bs, "Install stable %s", u.stable);
     snprintf(bn, sizeof bn, "Install nightly %s", u.nightly);
-    const char* b[3]; int id[3], nb = 0;
+    const char* b[4]; int id[4], nb = 0;
     if (strcmp(u.stable, DQIX_VERSION)) { id[nb] = 1; b[nb++] = bs; }
     if (strcmp(u.nightly, DQIX_VERSION) && strcmp(u.nightly, u.stable)) { id[nb] = 2; b[nb++] = bn; }
+    id[nb] = 4; b[nb++] = "Join the Discord";
     id[nb] = 0; b[nb++] = "Close";
-    int r = choose("Updates", text, b, nb, nb - 1, nb - 1);
+    int r;
+    while ((r = choose("Updates", text, b, nb, nb - 1, nb - 1)) >= 0 && r < nb && id[r] == 4) open_discord();   /* (and back here) */
     if (r < 0 || r >= nb) return;
     if (id[r] == 1) update_go("stable", u.stable);
     else if (id[r] == 2) update_go("main", u.nightly);
@@ -2000,6 +3448,7 @@ static void lobby_draw(void) {
  * here, and Start / Copy / Cancel as the menu's buttons. */
 static void lobby_ingame(void) {
     SessionInfo si; session_info(&si);
+    g_lobby_dlg = 1;
     static int kind = -1;                                       /* the buttons shown: 0 host, 1 host can start, 2 joining, 3 failed */
     int want = si.state == 5 ? 3 : !si.host ? 2 : (si.state == 2 && si.n >= 2) ? 1 : 0;
     char text[2400]; size_t o = 0;
@@ -2014,21 +3463,23 @@ static void lobby_ingame(void) {
     if (si.state >= 2 && si.n) ADD("\n");
     if (si.message[0]) ADD("\n%s", si.message);
     else if (si.host) ADD("\n%s", si.n >= 2 ? "When everyone is here, choose Start the game." : "Waiting for friends to join (up to 3)...");
+    if (si.host && si.n < 2 && si.state != 5) ADD("\n\n%s", FIND_PLAYERS);
     else if (si.state == 2) ADD("\nYou're in. The game starts when the host chooses Start.");
 #undef ADD
     if (!ingame_dialog_is_on() || want != kind) {
-        static const char* B0[2] = { "Copy the code", "Cancel" }, *B1[3] = { "Start the game", "Copy the code", "Cancel" }, *B2[1] = { "Cancel" }, *B3[1] = { "Back" };
+        static const char* B0[3] = { "Copy the code", "Join the Discord", "Cancel" }, *B1[3] = { "Start the game", "Copy the code", "Cancel" }, *B2[1] = { "Cancel" }, *B3[1] = { "Back" };
         int r = ingame_dialog_is_on() ? -1 : ingame_dialog_result(NULL);
         if (kind >= 0 && r >= 0) {                              /* a button was chosen */
             const char* b = kind == 0 ? B0[r] : kind == 1 ? B1[r] : kind == 2 ? B2[r] : B3[r];
             if (!strcmp(b, "Start the game")) { if (want == 1) session_start_now(); }
             else if (!strcmp(b, "Copy the code")) { if (si.ready) { SDL_SetClipboardText(si.address); notice("Copied: %s", si.address); } }
+            else if (!strcmp(b, "Join the Discord")) open_discord();
             else if (si.state == 5) restart_with(NULL);
             else if (ask_yes("Cancel", "Stop and play alone? The game restarts.", "Stop")) restart_with(NULL);
         }
         if (ingame_dialog_is_on()) ingame_dialog_cancel();
         kind = want;
-        if (kind == 0) ingame_dialog_begin("Playing with friends far away", text, B0, 2, 0, 1, NULL, 0);
+        if (kind == 0) ingame_dialog_begin("Playing with friends far away", text, B0, 3, 0, 2, NULL, 0);
         else if (kind == 1) ingame_dialog_begin("Playing with friends far away", text, B1, 3, 0, 2, NULL, 0);
         else if (kind == 2) ingame_dialog_begin("Playing with friends far away", text, B2, 1, 0, 0, NULL, 0);
         else ingame_dialog_begin("Playing with friends far away", text, B3, 1, 0, 0, NULL, 0);
@@ -2078,6 +3529,7 @@ static void lobby_hook(void) {
         int mi = menu_command(&e);
         if (mi) { do_action(mi); continue; }
         if (e.type == SDL_QUIT) exit(0);
+        if (chat_event(&e)) continue;                           /* (players can talk in the lobby) */
         if (g_gl && g_win && ingame_menu_is_open()) {            /* the lobby inside the game: its buttons */
             int act = 0;
             if (e.type == SDL_KEYDOWN) ingame_menu_key(e.key.keysym.scancode, &act);
@@ -2106,6 +3558,7 @@ static void lobby_hook(void) {
         if (want > 0 && si.host && si.state == 2 && si.n >= want) { session_start_now(); want = 0; }
     }
     { int act = 0; ingame_menu_pad(g_pad, &act, SDL_GetTicks()); }
+    chat_frame();
     lobby_window();
     lobby_draw();
     SDL_Delay(30);
@@ -2129,8 +3582,65 @@ static void idle_pump(void) {
     SDL_SetWindowTitle(g_win, t);
 }
 
+/* Presets (v34.2): one choice sets the graphics and the layout together, so the
+ * separate options (still under Graphics and View) can't be left in a mix that
+ * clashes. Nothing is a switch: choosing another preset is how one is left. */
+static int preset_current(void) {
+    int plain = !g_side_by_side && !g_corner && !g_wide && !g_two && !g_single;
+    if (!g_classic) {
+        if (g_res_auto || g_scale3d != 4 || !g_wide || g_side_by_side || g_two || g_opt.lcd) return 0;
+        if (g_wide_dyn) return g_wide_pop ? 0 : MI_P_DYN;
+        return g_wide_pop ? MI_P_BASIC_DUAL : MI_P_BASIC;
+    }
+    if ((g_gl && !g_opt.lcd) || g_swap) return 0;                 /* (Classic Mode comes with the DS Lite screen, the screens not swapped) */
+    if (plain) return g_opt.shell && g_gl ? MI_P_CL_SHOWDS : MI_P_CL_STACKED;
+    if (g_side_by_side && !g_single) return MI_P_CL_SIDE;
+    if (g_corner && !g_wide && !g_single) return MI_P_CL_CORNER;
+    if (g_two && !g_single) return MI_P_CL_TWO;
+    return 0;
+}
+static void preset_apply(int id) {
+    int enhanced = id <= MI_P_DYN;
+    if (!g_gl && (enhanced || id == MI_P_CL_SHOWDS || id == MI_P_CL_CORNER || id == MI_P_CL_TWO)) return;   /* (they need OpenGL) */
+    if (g_classic != !enhanced) { g_classic = !enhanced; apply_mode(); g_fps_t0 = 0; }
+    if (enhanced) { g_res_auto = 0; if (g_scale3d != 4) { g_scale3d = 4; gl_render_set_scale(4); } g_opt.lcd = 0; }   /* (widescreen: no DS Lite screen filter) */
+    g_side_by_side = g_corner = g_wide = g_two = g_single = 0; g_small_hide = 0; g_wide_pop = 0;
+    g_swap = 0;                                                   /* (the screens the DS's way round: a swap left on from before is undone) */
+    if (!enhanced && g_gl) g_opt.lcd = 1;                         /* Classic Mode: the DS Lite screen filter too */
+    switch (id) {
+    case MI_P_BASIC: case MI_P_BASIC_DUAL: g_wide = 1; g_wide_dyn = 0; g_wide_pop = id == MI_P_BASIC_DUAL; break;
+    case MI_P_DYN: g_wide = 1; g_wide_dyn = 1; break;
+    case MI_P_CL_STACKED: g_opt.shell = 0; break;
+    case MI_P_CL_SHOWDS: g_opt.shell = 1; default_console_color(); break;   /* (the photo of a real DS Lite) */
+    case MI_P_CL_SIDE: g_side_by_side = 1; break;
+    case MI_P_CL_CORNER: g_corner = 1; break;
+    case MI_P_CL_TWO: g_two = 1; break;
+    }
+    static const char* const NAME[] = { "Basic Widescreen", "Basic Widescreen, two monitors", "Dynamic Widescreen", "Classic, stacked",
+                                        "Classic, the DS shown", "Classic, side by side", "Classic, small screen in the corner", "Classic, two monitors" };
+    notice("%s", NAME[id - MI_P_BASIC]);
+}
 static void do_action(int id) {
     int relayout = 0;
+    {   const char* cmsg;                                        /* the Cheats menu (cheats.c) */
+        if (cheats_action(id, &cmsg)) {
+            if (id == MI_CH_HELP && cheats_available())
+                info_box(SDL_MESSAGEBOX_INFORMATION, "Cheats",
+                    "Cheats for the USA version of the game, kept in cheats.ini next to it. They're off while playing together.\n\n"
+                    "Party: infinite HP and MP and a full heal (in battles: outside them the game keeps HP its own way), and every stat kept at 999.\n\n"
+                    "Battle: who strikes first, coup de gr\xc3\xa2" "ce always ready, tension always at 100, critical hits and spells every time, "
+                    "the full combo bonus on every attack, buffs and debuffs that last the whole battle, monsters that can't run away, "
+                    "platinum king jewels or gem slimes in every monster battle (boss battles stay as they are), and the enemies' HP and MP "
+                    "shown in the window's title bar.\n\n"
+                    "Money and items: max gold, gold in the bank and mini medals, and 99 of every item you already have.\n\n"
+                    "Cheats change your adventure: save on a copy of your save file if you'd like to keep the original as it is "
+                    "(Game > Save file > Export).\n\n"
+                    "From Duwang2's Cheats menu.", g_win);
+            else if (cmsg) notice("%s", cmsg);
+            menu_sync();                                         /* its ticks */
+            return;
+        }
+    }
     switch (id) {
     case MI_PAUSE: g_paused = !g_paused; break;
     case MI_TURBO: g_turbo = !g_turbo; notice(g_turbo ? "Fast forward on (Tab)" : "Fast forward off"); break;
@@ -2171,7 +3681,7 @@ static void do_action(int id) {
             "Unlock all downloadable content now: switches on every downloadable quest and special guest in "
             "your save when the game starts, without visiting Sellma.", g_win);
         break;
-    case MI_SES_HOST: case MI_SES_JOIN: case MI_SES_LEAVE: case MI_SES_NAME: case MI_SES_START: case MI_SES_HELP:
+    case MI_SES_HOST: case MI_SES_JOIN: case MI_SES_LEAVE: case MI_SES_NAME: case MI_SES_START: case MI_SES_HELP: case MI_SES_FIND: case MI_SES_CHAT_TYPE: case MI_SES_CHAT_FOLD: case MI_SES_BROWSE: case MI_SES_KICK:
         session_action(id);
         break;
     case MI_SHOT: g_shot_req = 1; break;
@@ -2182,7 +3692,7 @@ static void do_action(int id) {
         if (g_report_last_dir[0]) {
             report_display(g_report_last_dir);
             if (g_gl && g_win) {                                   /* the window now: drawn again (not shown), read back */
-                snprintf(g_report_shot_dir, sizeof g_report_shot_dir, "%s", g_report_last_dir);
+                snprintf(g_report_shot_dir, sizeof g_report_shot_dir, "%s", g_report_last_dir); snprintf(g_report_shot_file, sizeof g_report_shot_file, "window.png");
                 int w, h; SDL_GL_GetDrawableSize(g_win, &w, &h);
                 GlPresent v; canvas_layout(&v, w, h); v.again = 1;
                 gl_present(&v);
@@ -2320,6 +3830,7 @@ static void do_action(int id) {
         break;
     case MI_SAVE_EXPORT: save_export(); break;
     case MI_SAVE_IMPORT: save_import(); break;
+    case MI_SAVE_SLOTS: save_slots(); break;
     case MI_OUTLINE0: case MI_OUTLINE0 + 1: case MI_OUTLINE0 + 2:
         g_gl_outline = id == MI_OUTLINE0 ? 1 : id == MI_OUTLINE0 + 1 ? 2 : 0;
         notice("Outlines: %s", g_gl_outline == 1 ? "thin" : g_gl_outline == 2 ? "medium" : "like the DS");
@@ -2383,6 +3894,9 @@ static void do_action(int id) {
 #endif
         break;
     case MI_ANALOG: g_analog_walk = !g_analog_walk; break;
+    case MI_P_BASIC: case MI_P_BASIC_DUAL: case MI_P_DYN: case MI_P_CL_STACKED: case MI_P_CL_SHOWDS:
+    case MI_P_CL_SIDE: case MI_P_CL_CORNER: case MI_P_CL_TWO:
+        preset_apply(id); relayout = 1; break;
     case MI_LANG1: case MI_LANG1 + 1: case MI_LANG1 + 2: case MI_LANG1 + 3: case MI_LANG1 + 4: {
         int lang = id - MI_LANG1 + 1;
         if (lang == g_fw_language) break;
@@ -2394,24 +3908,25 @@ static void do_action(int id) {
         break;
     }
     case MI_MODERN_HELP:
-        info_box(SDL_MESSAGEBOX_INFORMATION, "Modern",
-            "Optional ways to play that the DS didn't have. Walking with the stick is on at first; the others are off. With them all off the game is exactly the original.\n\n"
-            "Walk in any direction with the left stick (on at first): on the DS the D-pad walks in 8 directions and only the stylus walks in any. With this on, "
-            "a controller's left stick steers like the stylus while you walk around (the game's own stylus walking). In menus, dialogue and "
-            "battles the stick stays a D-pad. Friends in a session don't need it on.\n\n"
-            "Basic Widescreen: the action (the field, or a battle) is drawn wider than the DS's screen, so you see more of the world left and right, "
-            "and the other screen (the map, or the battle commands) sits small in a corner over it. K (or the right stick click) moves it to "
-            "the next corner, I changes its size, O (or the left stick click) how see-through it is; it turns solid while the mouse is on it. "
-            "U (or the left trigger) hides it; holding F9 (or the right trigger) shows it big until you let go. In a window it is 16:9; in "
-            "fullscreen it fills the monitor. Text, menus and the touch screen's buttons stay in the middle, as on the DS. People and things "
-            "at the sides stay in view (except while playing with friends far away). Enhanced mode only (the 3D on the graphics card).\n\n"
-            "Dynamic Widescreen (Experimental): the field never moves; the map stays top left, and the game's windows over the field move "
-            "right, clear of it (dialogue stays in the middle); screens of their own (Stella's lists, Equipment) show 4:3 at the right; "
-            "in battles the party's panels sit stacked in the bottom left.\n\n"
-            "Top screen in the corner: the field as on the DS (4:3), the top screen beside it.\n\n"
-            "Two windows: one screen in each, to put them on two monitors (each can be fullscreen).\n\n"
-            "Single screen (U or the left trigger): only one screen, as big as it gets; F9 or the right trigger shows the other one.\n\n"
-            "All are also under View; F2 goes through the layouts.", g_win);
+        info_box(SDL_MESSAGEBOX_INFORMATION, "Presets",
+            "Each preset sets the graphics and the screens together, for a ready way to play. The one your settings match is ticked; "
+            "choosing another changes over to it (there is nothing to untick). Every part can still be changed on its own under Graphics "
+            "and View: then no preset is ticked.\n\n"
+            "Basic Widescreen (Enhanced, 4x): the action (the field, or a battle) is drawn wider than the DS's screen, so you see more of "
+            "the world left and right. Single monitor: the other screen (the map, or the battle commands) sits small in a corner over it: "
+            "K (or the right stick click) moves it to the next corner, I changes its size, O (or the left stick click) how see-through it is; "
+            "U (or the left trigger) hides it; holding F9 (or the right trigger) shows it big. Dual monitor: the other screen in a window of "
+            "its own, to drag to a second monitor.\n\n"
+            "Dynamic Widescreen (Enhanced, 4x; a new install starts with it): the field fills the screen and never moves; the map stays top "
+            "left, the game's windows move right, clear of it (dialogue stays in the middle); screens of their own (Stella's lists, "
+            "Equipment) show 4:3 at the right; in battles the party's panels sit stacked in the bottom left.\n\n"
+            "Classic Mode: the DS's own graphics, exactly. Stacked: the two screens one above the other. Stacked (Show DS): inside a DS Lite. "
+            "Side by side. Small screen in corner: the field as on the DS, the top screen small beside it. Dual monitor: one screen in each "
+            "window, for two monitors (each can be fullscreen).\n\n"
+            "Walk in any direction with the left stick (on at first): on the DS the D-pad walks in 8 directions and only the stylus walks in "
+            "any. With this on, a controller's left stick steers like the stylus while you walk around. In menus, dialogue and battles the "
+            "stick stays a D-pad.\n\n"
+            "Show on Discord what I'm playing (on at first): your Discord status shows DQIX Enhanced, while Discord is running.", g_win);
         break;
     case MI_SIZE1: case MI_SIZE2: case MI_SIZE3: case MI_SIZE4: g_scale = id - MI_SIZE1 + 1; relayout = 1; break;
     case MI_INTEGER: g_opt.integer = !g_opt.integer; break;
@@ -2450,12 +3965,20 @@ static void do_action(int id) {
     case MI_CONTROLS: info_box(SDL_MESSAGEBOX_INFORMATION, "Controls", CONTROLS_TEXT, g_win); break;
     case MI_UPDATE: update_menu(); break;
     case MI_UPDATE_AUTO: g_update_auto = !g_update_auto; settings_save(); break;
+    case MI_COUNT_ME:
+        g_count_me = !g_count_me;
+        if (!g_count_me) g_count_day[0] = g_count_id[0] = 0;   /* (off: the number is forgotten too) */
+        settings_save();
+        notice("%s", g_count_me ? "You're counted in the daily player count (anonymous)" : "Not counted in the player count any more");
+        break;
+    case MI_JOIN_DISCORD: open_discord(); break;              /* the players' Discord server: questions, help, news */
     case MI_ABOUT:
         info_box(SDL_MESSAGEBOX_INFORMATION, "About",
             "Dragon Quest IX for PC, " DQIX_VERSION " (" DQIX_VERSION_DATE "), built " __DATE__ "\n\n"
             "Classic draws the game exactly like the DS; Enhanced draws its 3D "
             "on the graphics card at up to 12x.\n\n"
-            "DS Lite screen colours: Pokefan531's measured DS Lite profile.", g_win);
+            "DS Lite screen colours: Pokefan531's measured DS Lite profile.\n\n"
+            "Questions, or stuck? Join the players' Discord: " DISCORD_INVITE " (Help > Join the Discord).", g_win);
         break;
     default:
         if (id >= MI_SHELLC0 && id < MI_SHELLC0 + N_SHELLS) { g_opt.shell_color = id - MI_SHELLC0; g_color_chosen = 1; relayout = 1; }
@@ -2601,11 +4124,42 @@ static int controls_ingame(void) {
     }
 }
 
+/* the chat box first: clicks on it, and every key while typing in it */
+static int chat_event(const SDL_Event* e) {
+    if (!g_gl || !g_win || !chat_shown()) return 0;
+    Uint32 me = SDL_GetWindowID(g_win);
+    if (chat_typing()) {
+        if (e->type == SDL_KEYDOWN && e->key.windowID == me) { chat_key(e->key.keysym.scancode, (e->key.keysym.mod & KMOD_CTRL) != 0); return 1; }
+        if (e->type == SDL_KEYUP && e->key.windowID == me) return 1;
+        if (e->type == SDL_TEXTINPUT) { chat_text(e->text.text); return 1; }
+    }
+    if ((e->type == SDL_MOUSEBUTTONDOWN || e->type == SDL_MOUSEBUTTONUP) && e->button.windowID == me) {
+        int dw, dh, ww, wh; SDL_GL_GetDrawableSize(g_win, &dw, &dh); SDL_GetWindowSize(g_win, &ww, &wh);
+        int x = ww > 0 ? e->button.x * dw / ww : e->button.x, y = wh > 0 ? e->button.y * dh / wh : e->button.y;
+        if (e->type == SDL_MOUSEBUTTONUP) return chat_contains(x, y);
+        if (e->button.button == SDL_BUTTON_LEFT) return chat_mouse_down(x, y);
+        return chat_contains(x, y);
+    }
+    return 0;
+}
+
 static void handle_events(void) {
     SDL_Event e;
+    {   static int said; if (!said && g_frame > 90 && g_win) { said = 1;   /* playing another slot than the first: say which */
+            if (slots_active() > 1) { SlotInfo si; slot_info(slots_active(), &si); const char* nm = slot_name(slots_active());
+                notice("Save slot %d%s%s", slots_active(), nm[0] || si.hero[0] ? ": " : "", nm[0] ? nm : si.hero); } } }
+    if (g_switched_to_dyn && g_frame > 60 && g_win) {             /* v35.1, once: why the screen looks different */
+        g_switched_to_dyn = 0;
+        settings_save();
+        info_box(SDL_MESSAGEBOX_INFORMATION, "Dynamic Widescreen",
+            "DQIX Enhanced now starts in Dynamic Widescreen: the field fills the screen, the map stays in the corner.\n\n"
+            "Your screen settings were reset to it once, for this update. To play another way, open the new Presets menu "
+            "(Basic Widescreen, Dynamic Widescreen, or Classic Mode as on the DS). You'll only see this message once.", g_win);
+    }
     while (SDL_PollEvent(&e)) {
         int mi = menu_command(&e);
         if (mi) { do_action(mi); continue; }
+        if (chat_event(&e)) continue;
         if (ingame_menu_is_open() && g_win && g_cap_action < 0) {   /* the in-game menu takes the keys and the mouse */
             int act = 0, used = 0;
             if (e.type == SDL_KEYDOWN && e.key.windowID == SDL_GetWindowID(g_win)) {
@@ -2701,6 +4255,7 @@ static void handle_events(void) {
 }
 
 void frontend_frame(void) {
+    if (g_count_done) { g_count_done = 0; settings_save(); }      /* (the player count: the day and number the relay gave) */
     if (g_hidden) { sound_discard(); return; }
     uint64_t t_start = SDL_GetPerformanceCounter();
     if (!g_perf_end) g_perf_end = t_start;
@@ -2715,12 +4270,16 @@ void frontend_frame(void) {
         static int was = -1; int want = g_mus_pack && !session_running();
         if (want != was) { if (was >= 0 || !want) music_enable(want); was = want; }
         transmog_block(session_running());                     /* transmog: the same (it changes what the game loads) */
+        cheats_block(session_running());                       /* cheats: the same (they change the game's memory) */
         char nm[64]; if (music_now(nm, sizeof nm) && g_mus_names && g_win) notice("Music: %s", nm);   /* Mods > Show each song's name */
         music_export_poll();
+        const char* cm = cheats_frame();                       /* the cheats that work every frame; the enemies' HP, if chosen */
+        if (cm && g_win) notice("%s", cm);
     }
     if (g_win) {
         const Uint8* ks = SDL_GetKeyboardState(NULL);
-        g_fe_keys = key_bits(ks) | pad_bits();
+        chat_frame();
+        g_fe_keys = (chat_typing() ? 0 : key_bits(ks)) | pad_bits();   /* (typing in the chat: the keys are the chat's) */
         static int always_fast = -1; if (always_fast < 0) always_fast = getenv("DQIX_FAST") != NULL;   /* tests */
         g_fast = (g_ff_hold && (controls_key_held(CA_FAST, ks) || controls_pad_held(CA_FAST, g_pad))) || always_fast || g_turbo;
         {   /* the controller's own shortcuts (stick clicks, triggers...): when pressed */
@@ -2752,9 +4311,16 @@ void frontend_frame(void) {
         }
         int mx, my;
         Uint32 mb = SDL_GetMouseState(&mx, &my);
+        if (g_frame < g_test_click_until) { mx = g_test_cx; my = g_test_cy; mb |= SDL_BUTTON(SDL_BUTTON_LEFT); }   /* (tests) */
         int tx, ty;
         static int dragging;                                  /* the press began on the touch screen */
         int held = (mb & SDL_BUTTON(SDL_BUTTON_LEFT)) != 0;
+        {   /* a press that began on the chat box isn't the stylus */
+            static int on_chat; int dw, dh, ww, wh; SDL_GL_GetDrawableSize(g_win, &dw, &dh); SDL_GetWindowSize(g_win, &ww, &wh);
+            if (held && !dragging && SDL_GetMouseFocus() == g_win) on_chat = ww > 0 && wh > 0 && chat_contains(mx * dw / ww, my * dh / wh);
+            if (!held) on_chat = 0;
+            if (on_chat) held = 0;
+        }
         g_fe_touch = held && to_touch_in(SDL_GetMouseFocus(), mx, my, &tx, &ty, dragging);
         dragging = g_fe_touch;
         if (g_fe_touch) { g_fe_tx = tx; g_fe_ty = ty; }

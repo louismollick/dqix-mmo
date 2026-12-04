@@ -21,7 +21,7 @@ PORTABLE += -D_XOPEN_SOURCE=700 -D_DARWIN_C_SOURCE
 endif
 
 RT = $(wildcard runtime/*.c)
-RT := $(filter-out runtime/stub_runtime.c runtime/frontend_%.c runtime/gl_render.c runtime/layout.c runtime/web_gl.c runtime/menu_win32.c runtime/menu_items.c runtime/menu_ingame.c runtime/controls.c runtime/discord.c runtime/exe_main.c,$(RT)) runtime/frontend_$(FRONTEND).c
+RT := $(filter-out runtime/stub_runtime.c runtime/frontend_%.c runtime/gl_render.c runtime/layout.c runtime/web_gl.c runtime/menu_win32.c runtime/menu_items.c runtime/menu_ingame.c runtime/chat.c runtime/controls.c runtime/discord.c runtime/exe_main.c,$(RT)) runtime/frontend_$(FRONTEND).c
 # WEB_GL=1 (the browser build, FRONTEND=none): the GPU renderer on WebGL2 too (web_gl.c)
 ifeq ($(WEB_GL),1)
 RT += runtime/gl_render.c runtime/layout.c runtime/web_gl.c
@@ -30,7 +30,7 @@ endif
 ifeq ($(FRONTEND),sdl)
 SDL_CFLAGS ?= $(shell sdl2-config --cflags)
 SDL_LIBS ?= $(shell sdl2-config --libs)
-RT += runtime/gl_render.c runtime/layout.c runtime/menu_win32.c runtime/menu_items.c runtime/menu_ingame.c runtime/controls.c runtime/discord.c
+RT += runtime/gl_render.c runtime/menu_win32.c runtime/menu_items.c runtime/menu_ingame.c runtime/chat.c runtime/controls.c runtime/discord.c
 endif
 # macOS: the menu bar in the Mac's own bar (Objective-C)
 ifeq ($(FRONTEND)$(shell uname -s),sdlDarwin)
@@ -81,7 +81,7 @@ $(OUT): $(GENOBJ) $(GEN7OBJ) $(RTOBJ) $(MACOBJ) $(SLIRPOBJ) $(OBJ)/rt/exe_main.o
 # The game as a library (CORE=dqixcore.dll / dqixcore.so): in a session the
 # other players' DSes run from copies of it on one thread (hosting.c). Same
 # objects, without the window; on Linux everything needs PIC=-fPIC.
-CORE_RTOBJ = $(patsubst runtime/%.c,$(OBJ)/rt/%.o,$(filter-out runtime/frontend_%.c runtime/gl_render.c runtime/menu_win32.c runtime/menu_items.c runtime/menu_ingame.c runtime/controls.c runtime/discord.c,$(RT)) runtime/frontend_none.c)
+CORE_RTOBJ = $(patsubst runtime/%.c,$(OBJ)/rt/%.o,$(filter-out runtime/frontend_%.c runtime/gl_render.c runtime/menu_win32.c runtime/menu_items.c runtime/menu_ingame.c runtime/chat.c runtime/controls.c runtime/discord.c,$(RT)) runtime/frontend_none.c)
 ifeq ($(OS),Windows_NT)
 CORE_LDFLAGS ?= -static-libgcc
 else ifeq ($(shell uname -s),Darwin)
@@ -141,7 +141,11 @@ $(OBJ)/rt/menu_ingame.o: runtime/menu_ingame.c runtime/menu_ingame.h runtime/men
 	@mkdir -p $(dir $@)
 	$(CC) -O2 -g -Wall -Wno-unused-parameter $(PIC) $(PORTABLE) $(SDL_CFLAGS) $(DEFS) -Iruntime -c $< -o $@
 
-$(OBJ)/rt/frontend_sdl.o: runtime/frontend_sdl.c runtime/nds.h runtime/frontend.h runtime/gl_render.h runtime/menu.h runtime/menu_ingame.h runtime/version.h runtime/session.h runtime/air.h runtime/text.h runtime/controls.h runtime/discord.h runtime/music.h
+$(OBJ)/rt/chat.o: runtime/chat.c runtime/chat.h runtime/session.h runtime/text.h runtime/menu_ingame.h
+	@mkdir -p $(dir $@)
+	$(CC) -O2 -g -Wall -Wno-unused-parameter $(PIC) $(PORTABLE) $(SDL_CFLAGS) $(DEFS) -Iruntime -c $< -o $@
+
+$(OBJ)/rt/frontend_sdl.o: runtime/frontend_sdl.c runtime/nds.h runtime/frontend.h runtime/gl_render.h runtime/menu.h runtime/menu_ingame.h runtime/version.h runtime/session.h runtime/air.h runtime/text.h runtime/controls.h runtime/discord.h runtime/music.h runtime/chat.h
 	@mkdir -p $(dir $@)
 	$(CC) -O2 -g -Wall -Wno-unused-parameter $(PIC) $(PORTABLE) $(DETERMINISM) $(SDL_CFLAGS) $(DEFS) -Iruntime -c $< -o $@
 

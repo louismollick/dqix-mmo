@@ -2,6 +2,8 @@
 
 [![Join the Discord](https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fdiscord.com%2Fapi%2Fv10%2Finvites%2FCczgRv36NK%3Fwith_counts%3Dtrue&query=%24.approximate_member_count&label=Discord&suffix=%20members&logo=discord&logoColor=white&color=5865F2&style=for-the-badge)](https://discord.gg/CczgRv36NK)
 
+[![Daily players](https://img.shields.io/endpoint?url=https%3A%2F%2Fdqix-relay.dqix-relay-7k2.workers.dev%2Fbadge&style=for-the-badge)](https://dqix-relay.dqix-relay-7k2.workers.dev/stats)
+
 **Dragon Quest IX: Sentinels of the Starry Skies, as a native PC game.**
 
 This project turns your own copy of Dragon Quest IX (the USA or European DS
@@ -23,11 +25,10 @@ help, news, and friends to play with.
   DQVC, with the downloadable quests and special guests, even offline.
 - **Exactly like the DS, or better.** Classic mode matches a real DS pixel for
   pixel; Enhanced draws the 3D up to 12x sharper, with HD text and mods.
-- **Play on one screen or two.** Widescreen turns the DS's two screens into one wide
+- **Play on one screen.** Widescreen turns the DS's two screens into one wide
   view of the world, with the other screen small in a corner or hidden, and
-  **Dynamic Widescreen** modifies the second screen into a seamless ingame UI.
-  For a more classic experience, there's dual monitor support with each screen having
-  its own space.
+  **Dynamic Widescreen**, the default, keeps the map in the corner while the
+  game's own windows, menus and battle panels move clear of it.
 - **Always improving.** Contributors add new features and fixes frequently:
   Linux, macOS, HD text and more.
 - **Built from your own cartridge.** Nothing from the game is included, and
@@ -36,8 +37,8 @@ help, news, and friends to play with.
 
 ## Screenshots
 
-Left: the game as on the DS. Right: Enhanced mode with Dynamic Widescreen
-(Experimental), the 3D drawn at your monitor's resolution and wider than
+Left: the game as on the DS. Right: Enhanced mode with Dynamic Widescreen,
+the 3D drawn at your monitor's resolution and wider than
 the DS's screen.
 
 <table>
@@ -47,6 +48,16 @@ the DS's screen.
 <td><img src="docs/images/enhanced-4.jpg" alt="The menu in Dynamic Widescreen"></td>
 </tr>
 <tr><td colspan="2">Exploring: the field fills the screen, the map stays in the top left, and the game's own windows move right, clear of it.</td></tr>
+<tr>
+<td><img src="docs/images/ds-5.jpg" alt="Equip on the DS screens"></td>
+<td><img src="docs/images/enhanced-5.jpg" alt="Equip in Dynamic Widescreen"></td>
+</tr>
+<tr><td colspan="2">Equip: the background fills the window, and the item's details are laid out down the left beside your hero.</td></tr>
+<tr>
+<td><img src="docs/images/ds-6.jpg" alt="The main menu on the DS screens"></td>
+<td><img src="docs/images/enhanced-6.jpg" alt="The main menu in Dynamic Widescreen"></td>
+</tr>
+<tr><td colspan="2">The main menu: both screens stacked in the middle, framed by custom artwork of the sky and the tower.</td></tr>
 <tr>
 <td><img src="docs/images/ds-3.jpg" alt="Choosing commands on the DS screens"></td>
 <td><img src="docs/images/enhanced-3.jpg" alt="Choosing commands in Dynamic Widescreen"></td>
@@ -92,25 +103,36 @@ the DS's screen.
 - Reset without closing the game, and a volume slider.
 - The game's own icon (the one the DS menu shows), made from your ROM.
 
-**Modern options** (in the Modern menu; with them all off, the game is the
-original)
+**Presets** (the Presets menu: one choice sets the graphics and the screens
+together; every part can still be changed on its own)
+- **Dynamic Widescreen** (Enhanced, 4x; a new install starts with it): the
+  field fills the screen and never moves; the map stays top left and the
+  game's own windows move right, clear of it, with dialogue in the middle;
+  screens of their own show 4:3; in battles the party's panels sit stacked
+  in the bottom left.
+- **Basic Widescreen** (Enhanced, 4x): the action drawn wider than the DS's
+  screen, so you see more of the world left and right. Single monitor: the
+  other screen (the map, the battle commands) small in a corner (pick the
+  corner, size and how see-through it is, also from a controller). Dual
+  monitor: the other screen in a window of its own.
+- **Classic Mode**: the DS's own graphics, exactly: stacked, stacked inside
+  a DS Lite, side by side, the small screen in the corner, or one screen on
+  each of two monitors.
 - **Walk in any direction with the left stick** (on at first): the stick
   steers like the DS stylus while you walk around, instead of the D-pad's 8
   directions (without the stylus's arrow on the screen).
-- **Basic Widescreen**: the action drawn wider than the DS's screen, so you see
-  more of the world left and right, with the other screen (the map, the
-  battle commands) small in a corner: pick the corner, size and how
-  see-through it is, also from a controller. 16:9 in a window, as wide as
-  your monitor in fullscreen.
-- **Dynamic Widescreen (Experimental)**: the field never moves; the map
-  stays top left and the game's own windows move right, clear of it, with
-  dialogue in the middle; screens of their own show 4:3; in battles the
-  party's panels sit stacked in the bottom left.
 - **Single screen**: one screen as big as it gets, switched with a trigger.
-- **Top screen in the corner**: the same, with the field as on the DS.
 - **Transmog** (Mods menu): a character looks as if they wore other
   equipment, chosen in `transmog.ini`, while what they really wear and every
   number stay the same (see [docs/MODS.md](docs/MODS.md)).
+- **Cheats** (Cheats menu, the USA version): infinite HP and MP in battles,
+  every stat at 999, first strikes, critical hits, full combos, tension,
+  coup de grâce, lasting buffs, monsters that can't flee, metal battles,
+  max gold and mini medals, 99 of every item (by Duwang2).
+- **Save slots** (Game > Save file): up to ten adventures side by side, each
+  its own save file. Pick one and the game starts again with it; start a new
+  adventure in an empty slot, copy one, or import a save from an emulator
+  into a slot of its own.
 - Coming: a free camera (see the roadmap).
 
 **Multiplayer, from anywhere**
@@ -190,7 +212,8 @@ Every setting is in the **menu bar** at the top of the window, and
 forward, P pause, Ctrl+R reset, - / = volume, F5 Classic / Enhanced, F2
 layout, U single screen, F9 swap the screens, K / I / O the widescreen small
 screen's corner, size and opacity, F11 fullscreen (double-click outside the
-touch screen to leave it), F12 screenshot, F10 bug report. On a controller:
+touch screen to leave it), F12 screenshot (the window as you see it, in the
+`screenshots` folder), F10 bug report. On a controller:
 the triggers for single screen and swap, the stick clicks for the small
 screen's corner and opacity, Start+Select+L+R held to reset.
 
@@ -207,9 +230,48 @@ Everyone needs the same version of the game.
 Then play as you would with DSes side by side: canvass for guests with
 Erinn, or visit and invite through Pavo.
 
+Joining with a code goes through DQIX Enhanced's own relay, which only
+serves DQIX Enhanced's newest version: older versions are asked to update.
+
 If friends can't connect, the host's router didn't open the port by itself.
 Either forward TCP port 27900 to the host's PC, or all join a free virtual
 LAN (Tailscale, ZeroTier or Radmin VPN) and use the host's address there.
+
+**Chat**: while playing together (and in the lobby), a chat tab sits at the
+bottom left: open it to see everyone's names and messages. Click the line at
+its bottom to type, and press Enter (or the arrow beside it) to send. The
+arrow at its top folds it back into the tab, which shows how many messages
+are new. Click a name to mute that player. With a controller: *Wireless > Play
+with friends far away > Chat*. Messages aren't saved anywhere, and they're
+never in bug reports or screenshots.
+
+**Open rooms**: to play with anyone, choose *Open to anyone* when hosting and
+write a short note ("grotto farming", "story, chapter 5"). Your room is then
+listed in *Wireless > Play with friends far away > Browse open rooms* until
+the session starts, and anyone on the same version can join it. In open
+rooms the chat hides rude words, the host can remove a player (*Remove a
+player*), and your save is copied to the `backups` folder before you play.
+
+No one to play with yet? The players' Discord is the place to find people:
+*Wireless > Play with friends far away > Find people to play with*, or the
+*Join the Discord* button while you host.
+
+## The player count
+
+When the game starts, it tells DQIX Enhanced's relay that it's being played,
+so we know roughly how many people play. It sends only:
+
+- the version (like v36.2), the system (Windows, Linux, Steam Deck or Mac)
+  and the game's region (USA or Europe);
+- a random number the relay gave it the last time, so each game is counted
+  once. The relay replaces a game's number with a new one once it's a day
+  old, and deletes a number nobody has used for 24 hours.
+
+No names, no saves, nothing about you or your PC is sent or kept. The badge
+at the top is how many games were played in the last 24 hours; the relay's
+`/stats` page (click the badge) also has each day's totals. To turn it off:
+*Help > Count me in the daily player count* (or `player_count = 0` in
+`settings.ini`).
 
 ## Updating
 
