@@ -1036,14 +1036,15 @@ static Cell g_cell[128];
 /* the atlas's label cells a line can have: font 2's after the labels (63: the blank cell), font 3's no label's outline uses */
 static int cell_free(int i) { return i < 64 ? i >= g_tx_nlabels && i < LANG_EMPTY_CELL : i < 128 && (i - 64 >= g_tx_nlabels || g_tx_labels[i - 64].ocell == 0xFF); }
 /* a line of text as a label cell at most w DS pixels wide (its letters narrower if it must); -1: none free */
+static int g_cell_new;                                         /* cell_for drew a new cell (else it had it already) */
 static int cell_for(const uint32_t* cps, int n, int w) {
     uint32_t key = 2166136261u; for (int k = 0; k < n; k++) key = (key ^ cps[k]) * 16777619u;
-    int best = -1;
+    int best = -1; g_cell_new = 0;
     for (int i = 0; i < 128; i++) if (cell_free(i) && g_cell[i].px && g_cell[i].key == key && g_cell[i].w == w) { g_cell[i].used = g_frame; return i; }
     for (int i = 0; i < 128; i++) if (cell_free(i) && g_cell[i].used + 1 < g_frame && (best < 0 || g_cell[i].used < g_cell[best].used)) best = i;
     if (best < 0) return -1;
     Cell* c = &g_cell[best];
-    c->key = key; c->w = w; c->used = g_frame; c->dirty = 1;
+    c->key = key; c->w = w; c->used = g_frame; c->dirty = 1; g_cell_new = 1;
     if (!c->px) c->px = malloc(TXG_LCW * TXG_LCH);
     memset(c->px, 0, TXG_LCW * TXG_LCH);
     const float S = TXG_S;
@@ -1120,6 +1121,23 @@ static void put_cell(int eng, TxInst* first, int cell, int x0, int y, int w) {
     if (g_nlbox[eng] < 64) { LBox* bx = &g_lbox[eng][g_nlbox[eng]++];
         bx->x0 = (int16_t)(x0 - 1); bx->x1 = (int16_t)(x0 + w + 1); bx->y0 = (int16_t)(y - 1); bx->y1 = (int16_t)(y + 12); bx->layer = first->layer[eng]; }
 }
+
+/* Cells for each line of a translation (10: a new line), all or none: -1 a line has none (cells it drew new go
+ * back; cells it found drawn already stay, another place may show them this frame). -2 for an empty line. */
+static int cells_for(const uint32_t* cps, int m, int w, int* cells, int cap) {
+    int n = 0, lines = 1, fresh[16], nf = 0;
+    for (int k = 0; k < m; k++) lines += cps[k] == 10;
+    if (lines > cap || lines > 16 || g_add + lines > 64) return -1;
+    for (int k = 0; k <= m; ) {
+        int e = k; while (e < m && cps[e] != 10) e++;
+        int cell = e > k ? cell_for(cps + k, e - k, w) : -2;
+        if (cell == -1) { for (int q = 0; q < nf; q++) { g_cell[fresh[q]].used = 0; g_cell[fresh[q]].dirty = 0; g_cell[fresh[q]].key = 0; } return -1; }
+        if (cell >= 0 && g_cell_new) fresh[nf++] = cell;
+        cells[n++] = cell; k = e + 1;
+    }
+    return n;
+}
+
 
 /* ---------------------------------------------------------------- 2D text by the string it was drawn from
  * Each letter knows the string the game drew it from and where in it (text_hd.c: TxInst.src). A string is
@@ -1213,18 +1231,8 @@ static int src_unit(int eng, Seen* s, int n, uint8_t* drop, uint8_t* taken, cons
         if (py > y0) pitch = py - y0;
         int w = room_right(eng, x0, x1, y0); if (w > TXG_LMAXW - 2) w = TXG_LMAXW - 2;
         /* the translation's lines as cells, all of them before any English goes (or the English stays) */
-        int cells[16], ncell = 0, ok = 1;
-        for (int k = 0; k <= m && ok; ) {
-            int e = k; while (e < m && cps[e] != 10) e++;
-            int cell = e > k ? cell_for(cps + k, e - k, w) : -2;
-            if (cell == -1 || ncell == 16) ok = 0; else cells[ncell++] = cell;
-            k = e + 1;
-        }
-        int nput = 0; for (int q = 0; q < ncell; q++) nput += cells[q] >= 0;
-        if (!ok || g_add + nput > 64) {
-            for (int q = 0; q < ncell; q++) if (cells[q] >= 0) { g_cell[cells[q]].used = 0; g_cell[cells[q]].dirty = 0; g_cell[cells[q]].key = 0; }
-            continue;
-        }
+        int cells[16], ncell = cells_for(cps, m, w, cells, 16);
+        if (ncell < 0) continue;
         for (int i = 0; i < ng; i++) if (mine[i]) drop[s[g[i].k].li] = 1;
         for (int line = 0; line < ncell; line++)
             if (cells[line] >= 0) put_cell(eng, f, cells[line], x0, y0 + line * pitch, g_cell[cells[line]].drawn_w > w ? g_cell[cells[line]].drawn_w : w);
@@ -1367,17 +1375,19 @@ void lang_2d(void) {
                 int bx1 = rows[i].x1; for (int q2 = 0; q2 < nb; q2++) if (rows[blk[q2]].x1 > bx1) bx1 = rows[blk[q2]].x1;
                 int w = room_right(eng, rows[i].x0, bx1, rows[i].y); if (w > TXG_LMAXW - 2) w = TXG_LMAXW - 2;
                 /* the translation's lines as cells, all of them before any English goes (or the English stays) */
-                int cells[16], ncell = 0, ok = 1;
+                int cells[16], ncell = 0, ok = 1, fresh[16], nf = 0;
                 for (int k = 0, shown = 0; k < ncps && shown < show && ok; ) {
                     uint32_t lcp[256]; int m2 = 0;
                     while (k < ncps && cps[k] != 10 && m2 < 256 && shown < show) { lcp[m2++] = cps[k++]; shown++; }
                     while (k < ncps && cps[k] != 10) k++;
                     k++;
+                    if (ncell == 16 || g_add + ncell + 1 > 64) { ok = 0; break; }
                     int cell = m2 ? cell_for(lcp, m2, w) : -2;
-                    if (cell == -1 || ncell == 16) ok = 0; else cells[ncell++] = cell;
+                    if (cell >= 0 && g_cell_new) fresh[nf++] = cell;
+                    if (cell == -1) ok = 0; else cells[ncell++] = cell;
                 }
-                if (!ok || g_add + ncell > 64) {                          /* (the cells it took go back) */
-                    for (int q2 = 0; q2 < ncell; q2++) if (cells[q2] >= 0) { g_cell[cells[q2]].used = 0; g_cell[cells[q2]].dirty = 0; g_cell[cells[q2]].key = 0; }
+                if (!ok) {                                               /* (the cells it drew go back; ones it found stay) */
+                    for (int q2 = 0; q2 < nf; q2++) { g_cell[fresh[q2]].used = 0; g_cell[fresh[q2]].dirty = 0; g_cell[fresh[q2]].key = 0; }
                     continue;
                 }
                 for (int q2 = 0; q2 < nb; q2++) {

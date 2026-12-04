@@ -84,16 +84,11 @@ def same_code(u, j):
     uts, us = starts(u); jts, js = starts(j)
     if uts != jts or u[:4] != j[:4]: return None
     utl, jtl = struct.unpack_from('<I', u, 8)[0], struct.unpack_from('<I', j, 8)[0]
-    def at(d, ts, tl, o):                                   # (an offset into the text: to its line's end; a line's start?)
-        e = d.find(b'\0', ts + o, ts + tl); return (d[ts + o:e], not o or not d[ts + o - 1]) if e >= 0 else (None, 0)
     res = []
     for i in range(16, uts, 4):
         a, b = struct.unpack_from('<I', u, i)[0], struct.unpack_from('<I', j, i)[0]
         if a in us and b in js: res.append((us[a], js[b]))
-        elif a != b and a < utl and b < jtl:                  # (or an id that changed: such pairs are checked, below)
-            (x, xs), (y, ys) = at(u, uts, utl, a), at(j, jts, jtl, b)
-            if x is None or y is None: return None
-            if xs and ys: res.append((x, y))                    # (else a number that changed, not text: an id)
+        elif a != b and a < utl and b < jtl: pass             # (a number that changed, in the text's range: an id, skipped)
         elif a != b: return None
     if us.get(0) and js.get(0): res.append((us[0], js[0]))
     return res
@@ -502,7 +497,8 @@ def inline_tag(t):
 def _units(s):
     """the text between layout tags (<N=2>Stornway</N>, <XY=10,4>MP Required:), as the overlay cuts a menu string
     (tags with a value inside, <PLTT=<val_3>>, are layout: left out)"""
-    s = re.sub(r'<[^<>]*<[^<>]*>[^<>]*>', '', s)
+    nested = r'<[^<>]*<[^<>]*>[^<>]*>'
+    s = re.sub(nested, lambda m: '' if inline_tag(m.group()[1:].split('<')[0]) else '<XY=0>', s)   # (<XY=<val_1>,4>: a break)
     out, cur = [], ''
     for part in re.split(r'(<[^<>]*>)', s):
         if part.startswith('<') and part.endswith('>') and not inline_tag(part[1:-1]): out.append(cur); cur = ''
@@ -530,7 +526,8 @@ def main(argv):
             if len(la) == len(lb):
                 for a2, b2 in zip(la, lb):
                     if a2 not in lines: lines[a2] = (b2, fl)
-            elif la and lb and '\\n'.join(la) not in lines: lines['\\n'.join(la)] = ('\\n'.join(lb), fl)
+            elif la and lb and len(la) == len([x for x in a.split('\\n') if x.strip()]) and '\\n'.join(la) not in lines:
+                lines['\\n'.join(la)] = ('\\n'.join(lb), fl)  # (only when no English line was left out: "+5")
     kept = 0
     for keep in keeps:
         for en, tr, fl in read_file(keep):
