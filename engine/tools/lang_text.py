@@ -111,10 +111,13 @@ def same_code(u, j):
     """[(en, jp)] when the two scripts' code is the same but for text offsets, else None"""
     uts, us = starts(u); jts, js = starts(j)
     if uts != jts or u[:4] != j[:4]: return None
+    utl, jtl = struct.unpack_from('<I', u, 8)[0], struct.unpack_from('<I', j, 8)[0]
+    at = lambda d, ts, o: d[ts + o:d.index(b'\0', ts + o)]       # (an offset into a line: its end)
     res = []
     for i in range(16, uts, 4):
         a, b = struct.unpack_from('<I', u, i)[0], struct.unpack_from('<I', j, i)[0]
         if a in us and b in js: res.append((us[a], js[b]))
+        elif a != b and a < utl and b < jtl: res.append((at(u, uts, a), at(j, jts, b)))
         elif a != b: return None
     if us.get(0) and js.get(0): res.append((us[0], js[0]))
     return res
@@ -183,7 +186,11 @@ def jp_text(e, j):
         for i, a in enumerate(en):
             if re.match(r'(?:<[^>]*>)*//', a): jpp[i] = re.sub(r'^((?:<[^>]*>)*)([^<\\「]{1,24}?)「', r'\1//\2//「', jpp[i])
         t = '<PAGE>'.join(jpp)
+    for g, r in GAIJI.items(): t = t.replace(g, r)
     return t.replace('\t', ' ').replace('\r', '').replace('\n', '\\n')
+
+# the Japanese font's own pictures, drawn in the place of rare kanji (the overlay's font has the kanji): what they show
+GAIJI = {'鵝': 'Lv', '鵯': '→', '㌢': '◀', '㌔': '▶', '㍉': 'E'}
 
 def en_text(e): return e.decode('latin1').replace('\n', '\\n')
 
@@ -192,7 +199,7 @@ class Pairs:
     """English line -> Japanese lines seen with it, by how sure the pairing is (lower tier: surer)"""
     def __init__(self): self.d = collections.defaultdict(collections.Counter); self.how = {}
     def add(self, e, j, tier, how):
-        if not e or not j or not re.search(rb'[A-Za-z]', e) or b'\t' in e: return
+        if not e or not j or b'\t' in e or not sane(e, j) or (tier >= 2 and not consistent(e, j)): return
         self.d[e][(tier, j)] += 1; self.how.setdefault((e, j), how)
     def best(self):
         """{en: (jp, how)}: the surest tier's most common line"""
@@ -202,6 +209,19 @@ class Pairs:
             (t, j), _ = max(((k, n) for k, n in c.items() if k[0] == top), key=lambda kn: kn[1])
             out[e] = (j, self.how[(e, j)])
         return out
+
+def sane(e, j):
+    """a pair of about the same amount of text, the English with words in it (not a tag alone: <tri-R>)"""
+    el = len(re.sub(rb'[^A-Za-z]', b'', re.sub(rb'<[^>]*>', b'', e)))
+    t = re.sub(r'\[([^/\]]*)/[^\]]*\]', r'\1', j.decode('cp932', 'replace'))          # (furigana: the kanji)
+    jl = len(re.sub(r'<[^>]*>|\[[^\]]*\]|[\s　]', '', t))
+    return el >= 2 and jl <= 2 * el + 12 and not (el > 40 and jl < el / 10)
+
+def consistent(e, j):
+    """a line paired by its place alone looks like its English: as many pages, numbers, and Hero/leader names"""
+    t = j.decode('cp932', 'replace')
+    return (e.count(b'<PAGE>') == t.count('<PAGE>') and len(re.findall(rb'<val_\d', e)) == len(re.findall(r'\[数値\d', t))
+            and e.count(b'<HERO>') + e.count(b'<LEADER>') == t.count('○ホ主○') + t.count('○ＰＣ○'))
 
 # ---------------------------------------------------------------- tables the general rules don't read
 def nat16(d):
@@ -297,14 +317,20 @@ def build(us_rom, jp_rom, log=print):
         same = sorted(by_base.get(nm.rsplit('_en', 1)[0].lower(), []), key=lambda x: not x[0].startswith(d))
         same = [m for _, m in same if msg_ok(m)]
         if same: return same[:1]
-        ut = tokens(u)[0]; best = []
+        # else the most alike code, from a file of a like name (sta_skl: sta_skill, ttldata: titledata) unless the
+        # code is very alike (record tables all look alike: those by their lines, below)
+        rec, ut, best = bool(records(u)), tokens(u)[0], []
+        base = nm.rsplit('_en', 1)[0].lower()
         for jn, j, jt in jmsg:
             if not (0.6 < len(jt) / max(1, len(ut)) < 1.6): continue
+            name = difflib.SequenceMatcher(None, base, os.path.basename(jn.split(':')[-1]).rsplit('.', 1)[0].lower()).ratio()
+            if rec and name < 0.7: continue
             sm = difflib.SequenceMatcher(None, ut, jt, autojunk=False)
-            if sm.real_quick_ratio() < 0.6 or sm.quick_ratio() < 0.6: continue
-            best.append((sm.ratio(), jn, j))
-        best.sort(reverse=True)
-        return [j for r, _, j in best[:1] if r >= 0.6]
+            if name < 0.7 and (sm.real_quick_ratio() < 0.85 or sm.quick_ratio() < 0.85): continue
+            r = sm.ratio()
+            if r >= 0.85 or name >= 0.7: best.append((name >= 0.7, r, jn, j))
+        best.sort(key=lambda x: x[:2], reverse=True)
+        return [j for *_, j in best[:1]]
 
     unpaired = []
     for arc, nm, u in texts:
@@ -342,15 +368,34 @@ def build(us_rom, jp_rom, log=print):
             # name most alike (mon_trv1: mons_trv1, not mons_trv2)
             common = [i for i in t if i in jt and t[i] and jt[i]]
             sized = sum(1 for i in common if 0.3 < len(jt[i]) / len(t[i]) < 3) / max(1, len(common))
-            name = difflib.SequenceMatcher(None, base, os.path.basename(jn).split('.')[0].lower()).ratio()
-            sc = (round(c, 1), round(sized, 1), name)
+            jb = os.path.basename(jn).split('.')[0].lower()
+            num = lambda x: (re.findall(r'\d+', x) or ['-'])[-1].lstrip('0') or '0'
+            name = difflib.SequenceMatcher(None, base, jb).ratio()
+            sc = (round(c, 1), round(sized, 1), num(base) == num(jb), name)   # (str_s02: str_shop_2)
             if not best or sc > best[0]: best = (sc, jn, jt)
         if best:
             for i, a in t.items():
                 if i in best[2]: P.add(a, best[2][i], 1, f'table id {arc}:{nm} ~ {best[1]}')
     log(f'paired lines so far: {len(P.d)}; scripts with lines left: {len(unpaired)}')
 
-    # 5. tables the rules above don't read
+    # 5. record tables with no Japanese file of their name: the one whose records hold the lines paired so far
+    best_now = {e: max(c, key=lambda k: (-k[0], c[k]))[1] for e, c in P.d.items()}
+    jrec = [(jn, r) for jn, d in blobs for r in [records(d)] if r]
+    for arc, nm, u in texts:
+        if not msg_ok(u) or nm[:3].isdigit() or nm.startswith('ev'): continue
+        ru = records(u)
+        if not ru or by_base.get(nm.rsplit('_en', 1)[0].lower()): continue
+        best = None
+        for jn, rj in jrec:
+            known = [k for k in ru if k in rj and ru[k] in best_now]
+            if len(known) < 3: continue
+            ok = sum(1 for k in known if best_now[ru[k]] == rj[k]) / len(known)
+            if ok >= 0.8 and (not best or ok > best[0]): best = (ok, jn, rj)
+        if best:
+            for k, a in ru.items():
+                if k in best[2]: P.add(a, best[2][k], 2, f'record id {arc}:{nm} ~ {best[1]}')
+
+    # 6. tables the rules above don't read
     U = {nm: u for _, nm, u in texts}
     try:
         a, b = nat16(U['itemname_en.nat']), nat(jp['data/prm/itemname.nat'])
@@ -387,7 +432,7 @@ def build(us_rom, jp_rom, log=print):
     except (KeyError, struct.error, ValueError): pass
     log(f'paired lines so far: {len(P.d)}')
 
-    # 6. scripts with lines left: the town's other versions (C01L0, C01Q0...), then the Japanese script most like it
+    # 7. scripts with lines left: the town's other versions (C01L0, C01Q0...), then the Japanese script most like it
     have = set(P.d)
     for arc, nm, u in unpaired:
         ut, up = tokens(u)
@@ -485,10 +530,10 @@ def main(argv):
     us_rom, jp_rom, out = argv[:3]
     keep = argv[argv.index('--keep') + 1] if '--keep' in argv else None
     P = build(us_rom, jp_rom, log=lambda s: print(s, file=sys.stderr))
-    lines = {}
+    lines, hows = {}, {}
     for e, (j, how) in P.best().items():
         en, tr = en_text(e), jp_text(e, j)
-        if tr != en: lines[en] = (tr, '')
+        if tr != en: lines[en] = (tr, ''); hows[en] = how
     # a menu string's units (the overlay looks a menu up a unit at a time): where both have the same units
     for en, (tr, fl) in list(lines.items()):
         if not re.search(r'<(N=|XY=|X=|XR=|TITLE|LINE=|CURSOR=)', en): continue
@@ -504,6 +549,9 @@ def main(argv):
     with open(out, 'w', encoding='utf-8') as f:
         f.write(HEAD)
         for en, (tr, fl) in lines.items(): f.write(f'{en}\t{tr}' + (f'\t{fl}' if fl else '') + '\n')
+    if '--how' in argv:                                     # (each line's source, for checking the pairing)
+        with open(argv[argv.index('--how') + 1], 'w', encoding='utf-8') as f:
+            for en, how in hows.items(): f.write(f'{en}\t{how}\n')
     print(f'{len(lines)} lines ({kept} from {keep})', file=sys.stderr)
 
 if __name__ == '__main__': main(sys.argv[1:])
