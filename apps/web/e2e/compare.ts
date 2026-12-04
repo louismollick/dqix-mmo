@@ -1,7 +1,9 @@
 /**
  * Before and after screenshots side by side, for a change players can see:
  * every PNG in <after> next to the one of the same name in <before>, and what
- * differs between them in red, the changed ones first. Writes <out>.html and a
+ * differs between them in red (a pixel whose colour moved by more than 24 of
+ * 255 in any channel: less is rendering noise), the changed ones first; a
+ * picture of another size counts as changed. Writes <out>.html and a
  * picture of all of it, <out>.png (gitignored), to look at or show in a report.
  *
  *   bun e2e/compare.ts <before dir> <after dir> [out]    (out: e2e/compare)
@@ -45,11 +47,11 @@ const html = `<!doctype html><meta charset="utf-8"><title>Before and after</titl
 <div id="rows"></div>
 <script>
 const pairs = ${JSON.stringify(pairs)};
-const load = (src) => new Promise((ok) => { const i = new Image(); i.onload = () => ok(i); i.src = src; });
+const load = (src) => new Promise((ok, no) => { const i = new Image(); i.onload = () => ok(i); i.onerror = () => no(new Error("an image that does not decode")); i.src = src; });
 window.done = (async () => {
   const rows = [];
   for (const p of pairs) {
-    const [a, b] = await Promise.all([load(p.before), load(p.after)]);
+    const [a, b] = await Promise.all([load(p.before), load(p.after)]).catch((e) => { throw new Error(p.name + ": " + e.message); });
     const w = b.width, h = b.height;
     const px = (img) => { const c = new OffscreenCanvas(w, h).getContext("2d"); c.drawImage(img, 0, 0, w, h); return c.getImageData(0, 0, w, h); };
     const [da, db] = [px(a), px(b)];
@@ -63,14 +65,15 @@ window.done = (async () => {
     }
     const c = document.createElement("canvas");
     c.width = w; c.height = h; c.getContext("2d").putImageData(diff, 0, 0);
-    rows.push({ p, c, a, b, changed: n / (w * h), resized: a.width !== w || a.height !== h });
+    const resized = a.width !== w || a.height !== h;
+    rows.push({ p, c, a, b, changed: resized ? 1 : n / (w * h), resized });
   }
   rows.sort((x, y) => y.changed - x.changed);
   for (const r of rows) {
     const row = document.createElement("div");
     row.className = "row" + (r.changed ? "" : " same");
     const h = document.createElement("h2");
-    h.textContent = r.p.name + ": " + (r.changed ? (r.changed * 100).toFixed(2) + "% changed" : "same") + (r.resized ? " (another size)" : "");
+    h.textContent = r.p.name + ": " + (r.resized ? "another size" : r.changed ? (r.changed * 100).toFixed(2) + "% changed" : "same");
     row.append(h, r.a, r.b, r.c);
     document.getElementById("rows").append(row);
   }

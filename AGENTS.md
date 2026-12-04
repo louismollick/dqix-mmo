@@ -19,7 +19,8 @@ has the words we use.
   It takes about 2 minutes: give the push a 10-minute timeout.
 - Never push with `--no-verify`. If the hook fails, fix the cause, or report
   that it fails and why.
-- Put the hook's last line (`native: ALL OK @ <sha>`) in the PR description.
+- When the hook ran the tests, put its last line (`native: ALL OK @ <sha>`)
+  in the PR description.
 - Once per clone: `bun run setup` (turns the hooks on).
 
 ## Changes players can see

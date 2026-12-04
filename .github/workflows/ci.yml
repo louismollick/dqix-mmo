@@ -4,6 +4,7 @@ name: ci
 on:
   push:
     branches-ignore: [main]
+    tags: ["**"]
   pull_request:
   workflow_call:
 jobs:

@@ -15,16 +15,21 @@ paths="engine apps/shadow packages/protocol scripts/visit-test.ts scripts/make-t
 say() { echo "pre-push: $*" >&2; }
 
 # The commit to test: one being pushed that changes those paths, against what
-# the remote has (a new branch: against where it left main).
+# the remote has (a new branch: against where it left main; a remote commit
+# not here: assume it does).
 want=""
+head=$(git rev-parse HEAD)
 while read -r _ lsha _ rsha; do
   [ "$lsha" = "$zero" ] && continue # a branch deleted
-  if [ "$rsha" = "$zero" ] || ! git cat-file -e "$rsha^{commit}" 2>/dev/null; then
+  if [ "$rsha" = "$zero" ]; then
     rsha=$(git merge-base origin/main "$lsha" 2>/dev/null || true)
+  elif ! git cat-file -e "$rsha^{commit}" 2>/dev/null; then
+    rsha=""
   fi
   # shellcheck disable=SC2086
   if [ -n "$rsha" ] && git diff --quiet "$rsha" "$lsha" -- $paths; then continue; fi
-  want=$lsha
+  # (several: the one checked out, if it is one of them)
+  [ "$want" = "$head" ] || want=$lsha
 done
 [ -n "$want" ] || exit 0
 
@@ -34,12 +39,13 @@ if [ ! -f "$rom/dqix.nds" ] || [ ! -f "$rom/base.sav" ]; then
   exit 0
 fi
 # The tests build what is checked out, so that must be what is pushed.
-if [ "$want" != "$(git rev-parse HEAD)" ]; then
+if [ "$want" != "$head" ]; then
   say "$want isn't checked out: the native tests are skipped (check it out and push again to run them)"
   exit 0
 fi
+# (new files too: the build would take them)
 # shellcheck disable=SC2086
-if ! git diff --quiet HEAD -- $paths; then
+if [ -n "$(git status --porcelain -- $paths)" ]; then
   say "uncommitted changes under $paths: commit or stash them first (the tests would build them)"
   exit 1
 fi

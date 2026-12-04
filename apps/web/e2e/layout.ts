@@ -500,12 +500,13 @@ async function play(ctx: BrowserContext, size: Size, run: Run) {
       : []),
   ].sort((a, b) => a.f - b.f);
   const page = await start(ctx, run, events[0]?.f ?? 0);
+  let commands = 0; // frames the command window showed (and was checked)
   for (const e of events) {
     await untilFrame(page, e.f);
     if ("tap" in e) await tap(page, e.f, e.tap);
     else if ("type" in e) {
       for (const ch of e.type) await page.keyboard.press(ch === "\n" ? "Enter" : ch);
-    } else if ("commands" in e) await commandsDrawn(page, `${run.name} frame ${e.f}`);
+    } else if ("commands" in e) commands += +(await commandsDrawn(page, `${run.name} frame ${e.f}`));
     else {
       const l = await layout(page);
       if ("steady" in e) check(l, e.steady, `${run.name} frame ${e.f}`);
@@ -527,8 +528,11 @@ async function play(ctx: BrowserContext, size: Size, run: Run) {
   }
   if (run.steady)
     console.log(`  ${run.name}: the layout held through ${run.steady.map(([a, b]) => `${a}-${b}`)}`);
-  if (run.commands)
-    console.log(`  ${run.name}: the command window showed only once drawn, ${run.commands.join("-")}`);
+  if (run.commands) {
+    // (none: the battle no longer comes in those frames, and nothing was checked)
+    if (!commands) throw new Error(`${run.name}: no command window in frames ${run.commands.join("-")}`);
+    console.log(`  ${run.name}: the command window showed only once drawn (${commands} frames checked)`);
+  }
   await run.after?.(page);
   const l = await layout(page);
   console.log(
@@ -543,14 +547,14 @@ async function play(ctx: BrowserContext, size: Size, run: Run) {
  * game draws its commands there is nothing else there, and that once showed
  * as a pink box over the battle's message (#46, layout.c hud_update).
  */
-async function commandsDrawn(page: Page, what: string) {
+async function commandsDrawn(page: Page, what: string): Promise<boolean> {
   const rect = await page.evaluate(() => {
     const m = (window as unknown as { __dqix: { module: { HEAPU8: Uint8Array; _dqix_hud(): number } } })
       .__dqix.module;
     const hud = new Int32Array(m.HEAPU8.buffer, m._dqix_hud(), 9);
     return (hud[3] ?? -1) >= 0 && hud[4] ? [hud[5] ?? 0, hud[6] ?? 0, hud[7] ?? 0, hud[8] ?? 0] : null;
   });
-  if (!rect) return; // no battle, or no command window shown
+  if (!rect) return false; // no battle, or no command window shown
   const dpr = await page.evaluate(() => devicePixelRatio);
   const [x = 0, y = 0, width = 0, height = 0] = rect.map((v) => v / dpr);
   const png = await page.screenshot({ clip: { x, y, width, height } });
@@ -571,6 +575,7 @@ async function commandsDrawn(page: Page, what: string) {
     throw new Error(
       `${what}: the command window shows the pink backdrop (${(pink * 100).toFixed(0)}% of it)`,
     );
+  return true;
 }
 
 /** The game's wasm memory, and (Chrome) the whole page's JS and wasm memory. */

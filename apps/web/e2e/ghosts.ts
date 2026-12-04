@@ -174,7 +174,11 @@ try {
   // A opens Battle Records (X, right, down, A): a menu screen of its own, the field no longer
   // drawn, though the game still has the Hero free to walk. B's nameplate goes with the field
   // (it once stayed over the menu, #48), and comes back with it.
-  const bPlate = async () => !!ghostOf(await probe(a), bHero?.look)?.plate[0];
+  /** B's Ghost in A's table: null when it isn't there, else whether its nameplate is drawn. */
+  const bPlate = async () => {
+    const g = ghostOf(await probe(a), bHero?.look);
+    return g ? !!g.plate[0] : null;
+  };
   for (const [key, wait] of [
     ["Tab", 2000],
     ["ArrowRight", 1000],
@@ -189,7 +193,11 @@ try {
   const records = await until(async () => (await layoutMode(a)) === "pages");
   check(records, "A opened Battle Records (two pages)");
   await sleep(1000);
-  check(records && !(await bPlate()), "B's nameplate isn't drawn over A's Battle Records");
+  const [plate, still] = [await bPlate(), (await layoutMode(a)) === "pages"];
+  check(
+    records && still && plate === false,
+    "B's nameplate isn't drawn over A's Battle Records (its Ghost still there)",
+  );
   // back out (B) until the field shows and the Hero can walk: Battle Records, then the X menu
   const onField = async () => (await layoutMode(a)) === "world" && !!(await probe(a))?.hero?.free;
   for (let i = 0; i < 4 && !(await onField()); i++) {
@@ -198,7 +206,10 @@ try {
     await a.keyboard.up("Escape");
     await sleep(1500);
   }
-  check(await until(bPlate), "B's nameplate is back once A is on the field again");
+  check(
+    (await onField()) && (await until(async () => (await bPlate()) === true)),
+    "B's nameplate is back once A is on the field again",
+  );
 
   // The others step apart (C down, toward the camera, D up), so every Ghost shows; then each
   // player sees each other one in that player's own look, built in a few seconds.
