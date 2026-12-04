@@ -48,9 +48,6 @@ typedef struct { char* key; const char* tr; } Line;                       /* a l
 typedef struct { char* en; const char* tr; } Name;                         /* a name (lower case) */
 static Page* g_page; static int g_npage;
 static Line* g_line; static int g_nline;
-typedef struct { int line; char key[]; } RKey;
-static RKey** g_rkey;                                                       /* the lines by their keys reversed (a line half covered by a window) */
-static int cmp_rkey(const void* a, const void* b) { return strcmp((*(RKey* const*)a)->key, (*(RKey* const*)b)->key); }
 static Name* g_name; static int g_nname;
 static int g_on = -1, g_log;
 static stbtt_fontinfo g_font; static unsigned char* g_font_data;
@@ -275,13 +272,6 @@ static void load(void) {
         g_nline = o;
     }
     qsort(g_name, (size_t)g_nname, sizeof *g_name, cmp_name);
-    g_rkey = malloc(sizeof *g_rkey * (size_t)(g_nline + 1));
-    for (int i = 0; i < g_nline && g_rkey; i++) {                      /* each key reversed, then its line's index */
-        size_t l = strlen(g_line[i].key); RKey* r = malloc(sizeof *r + l + 1);
-        r->line = i; for (size_t k = 0; k < l; k++) r->key[k] = g_line[i].key[l - 1 - k];
-        r->key[l] = 0; g_rkey[i] = r;
-    }
-    if (g_rkey) qsort(g_rkey, (size_t)g_nline, sizeof *g_rkey, cmp_rkey);
     const char* fp = getenv("DQIX_LANGFONT");
     const char* tries[] = { fp, "/fonts/main.ttf", "fonts/main.ttf" };
     for (int i = 0; i < 3 && !g_font_data; i++) {
@@ -696,23 +686,6 @@ static const Line* line_for(const char* txt, int tl, int done, char nums[4][12])
     }
     return found;
 }
-/* The line whose letters end with these (a line a window covers the start of): every candidate must give
- * the same translation; at least 6 letters, no numbers. NULL: none. */
-static const Line* line_ending(const char* txt, int tl) {
-    if (tl < 6 || !g_rkey) return NULL;
-    char r[256]; if (tl > 255) return NULL;
-    for (int i = 0; i < tl; i++) { if (txt[tl - 1 - i] >= '0' && txt[tl - 1 - i] <= '9') return NULL; r[i] = txt[tl - 1 - i]; }
-    r[tl] = 0;
-    int lo = 0, hi = g_nline;
-    while (lo < hi) { int mid = (lo + hi) / 2; if (strncmp(g_rkey[mid]->key, r, (size_t)tl) < 0) lo = mid + 1; else hi = mid; }
-    const Line* found = NULL;
-    for (int i = lo; i < g_nline && !strncmp(g_rkey[i]->key, r, (size_t)tl) && i < lo + 64; i++) {
-        const Line* l = &g_line[g_rkey[i]->line];
-        if (strchr(l->key, '#')) continue;
-        if (!found) found = l; else if (strcmp(found->tr, l->tr)) return NULL;
-    }
-    return found;
-}
 /* a line's translation, its numbers filled in (<val_N>: the Nth number of the English, in order) */
 static int fill_line(const char* s, char nums[4][12], uint32_t* out, int cap) {
     int n = 0, k = 0;
@@ -1111,7 +1084,7 @@ static int by_scr(const void* a, const void* b) {
 static int by_x2(const void* a, const void* b) { return ((const Seen*)a)->in->ox[g_sort_eng] - ((const Seen*)b)->in->ox[g_sort_eng]; }
 
 /* a line of 2D letters on screen */
-typedef struct { int a, b, x0, x1, y, tl, used; char txt[256], cased[256], ws[256]; int16_t src[256]; } Row;   /* src: each letter's (index in the sorted list); ws: 1 where a word starts */
+typedef struct { int a, b, x0, x1, y, tl, used; char txt[256]; } Row;
 static int g_add; static TxInst* g_adds[64];
 /* one more instance in place of English letters: a label cell at (x0, y), like `first` (colour, layer) */
 static void put_cell(int eng, TxInst* first, int cell, int x0, int y, int w) {
@@ -1126,9 +1099,127 @@ static void put_cell(int eng, TxInst* first, int cell, int x0, int y, int w) {
         bx->x0 = (int16_t)(x0 - 1); bx->x1 = (int16_t)(x0 + w + 1); bx->y0 = (int16_t)(y - 1); bx->y1 = (int16_t)(y + 12); bx->layer = first->layer[eng]; }
 }
 
+/* ---------------------------------------------------------------- 2D text by the string it was drawn from
+ * Each letter knows the string the game drew it from and where in it (text_hd.c: TxInst.src). A string is
+ * cut into units at its layout tags ("<N=2>Stornway</N>", "<XY=10,4>MP Required:", a <TITLE>): a unit is
+ * one line of the file (its letters, as typed: the whole description over its 3 lines), or failing that,
+ * each of its lines is. A unit's letters are replaced wherever it shows (the same string can show twice:
+ * each party member's "Lv."), however much of it a window covers. */
+static int inline_tag(const char* s, int n) {                  /* a tag that is part of the text: a letter (<1> <,> <:U> <'e>), a colour, <Cap> */
+    if ((n >= 4 && !strncmp(s, "PLTT", 4)) || (n == 3 && !strncmp(s, "Cap", 3))) return 1;
+    return n <= 3 && !memchr(s, '=', (size_t)n) && !memchr(s, '/', (size_t)n) && strncmp(s, "N", (size_t)n);
+}
+/* a new line at t[i] (before end): its length (a 0x0A byte, or "\\n" as the game writes it in some menus), else 0 */
+static int nl_at(const char* t, int i, int end) { return t[i] == 10 ? 1 : (t[i] == '\\' && i + 1 < end && t[i + 1] == 'n') ? 2 : 0; }
+static int has_nl(const char* t, int a, int b) { for (int i = a; i < b; i++) if (nl_at(t, i, b)) return 1; return 0; }
+typedef struct { int k; int line; } UG;                         /* a unit's letter (index in s) and its line in the unit */
+static int src_unit(int eng, Seen* s, int n, uint8_t* drop, uint8_t* taken, const char* t, uint32_t src, int us, int ue, int draw) {
+    /* its letters on screen */
+    static UG g[1024]; int ng = 0;
+    for (int k = 0; k < n && ng < 1024; k++) {
+        const TxInst* in = s[k].in;
+        if (in->src != src || in->srcoff < us || in->srcoff >= ue || taken[k]) continue;
+        int line = 0; for (int i = us; i < in->srcoff; i++) line += nl_at(t, i, ue) != 0;
+        g[ng].k = k; g[ng].line = line; ng++;
+    }
+    if (!ng) return 0;
+    /* its letters, as the file's keys have them */
+    char key[512], cased[512], ws[512]; int kl = 0, word = 1;
+    for (int i = us; i < ue && kl < 500; i++) {
+        if (t[i] == '<') { const char* e = memchr(t + i, '>', (size_t)(ue - i)); if (!e) break; i = (int)(e - t); continue; }
+        if (t[i] == ' ' || nl_at(t, i, ue)) { word = 1; i += nl_at(t, i, ue) == 2; continue; }
+        if (alnum((unsigned char)t[i])) { ws[kl] = (char)word; cased[kl] = t[i]; key[kl++] = (char)lowc((unsigned char)t[i]); word = 0; }
+    }
+    key[kl] = cased[kl] = 0;
+    if (kl < 2) return 0;
+    char nums[4][12]; uint32_t cps[512]; int m = 0;
+    const Line* ln = line_for(key, kl, 1, nums);
+    if (ln) m = fill_line(ln->tr, nums, cps, 512);
+    else if (!has_nl(t, us, ue)) m = wline_text(key, cased, ws, kl, cps, 512);
+    if (g_log > 1 && g_frame % 30 == 0) fprintf(stderr, "[f%llu] language: src '%.*s' -> %s\n", (unsigned long long)g_frame, ue - us, t + us, m ? (ln ? ln->tr : "(with names)") : "-");
+    if (!m) return 0;
+    for (int i = 0; i < ng; i++) taken[g[i].k] = 1;
+    if (!draw) return 1;
+    /* where it shows: each letter of its first line not a shadow starts one place it shows (a letter shown
+     * again at the same offset is another place); the others go to the nearest place before them */
+    int nl = 1; for (int k = 0; k < m; k++) nl += cps[k] == 10;
+    static int at[16]; int na = 0; int first_off = 1 << 30;
+    for (int i = 0; i < ng; i++) if (g[i].line == 0 && s[g[i].k].ch >= 0 && s[g[i].k].in->srcoff < first_off) first_off = s[g[i].k].in->srcoff;
+    for (int i = 0; i < ng && na < 16; i++) if (s[g[i].k].in->srcoff == first_off && s[g[i].k].ch >= 0) at[na++] = i;
+    if (!na) return 1;
+    for (int a = 0; a < na; a++) {
+        TxInst* f = s[g[at[a]].k].in;
+        int x0 = f->ox[eng], y0 = f->oy[eng], x1 = x0, pitch = 16, py = -1;
+        for (int i = 0; i < ng; i++) {
+            const TxInst* in = s[g[i].k].in;
+            int best = a, bd = 1 << 30;                           /* (the place this letter belongs to) */
+            for (int b = 0; b < na; b++) { const TxInst* p = s[g[at[b]].k].in;
+                int dy = in->oy[eng] - p->oy[eng], dx = in->ox[eng] - p->ox[eng];
+                if (dy < -2 || (g[i].line == 0 && dx < -2)) continue;
+                int d = abs(dy) * 8 + abs(dx); if (d < bd) { bd = d; best = b; } }
+            if (best != a) continue;
+            drop[s[g[i].k].li] = 1;
+            if (in->ox[eng] + in->w > x1) x1 = in->ox[eng] + in->w;
+            if (g[i].line == 1 && (py < 0 || in->oy[eng] < py)) py = in->oy[eng];
+        }
+        if (py > y0) pitch = py - y0;
+        int w = room_right(eng, x0, x1, y0); if (w > TXG_LMAXW - 2) w = TXG_LMAXW - 2;
+        for (int k = 0, line = 0; k <= m && line < 16; line++) {
+            int e = k; while (e < m && cps[e] != 10) e++;
+            if (e > k) { int cell = cell_for(cps + k, e - k, w);
+                if (cell >= 0) put_cell(eng, f, cell, x0, y0 + line * pitch, g_cell[cell].drawn_w > w ? g_cell[cell].drawn_w : w); }
+            k = e + 1;
+        }
+        if (g_nlbox[eng] < 64) { LBox* bx = &g_lbox[eng][g_nlbox[eng]++];   /* (the English's own shadow, all of it) */
+            bx->x0 = (int16_t)(x0 - 1); bx->x1 = (int16_t)(x1 + 1); bx->y0 = (int16_t)(y0 - 1); bx->y1 = (int16_t)(y0 + 12 + (nl > 1 ? (nl - 1) * pitch : 0)); bx->layer = f->layer[eng]; }
+    }
+    return 1;
+}
+/* the letters drawn from strings: their units' translations; taken[k]: s[k] is one of them */
+static void src_pass(int eng, Seen* s, int n, uint8_t* drop, uint8_t* taken, int draw) {
+    uint32_t done[128]; int nd = 0;
+    for (int k = 0; k < n; k++) {
+        uint32_t src = s[k].in->src; int tl;
+        if (!src || taken[k]) continue;
+        int seen = 0; for (int i = 0; i < nd; i++) seen |= done[i] == src;
+        if (seen || nd == 128) continue;
+        done[nd++] = src;
+        const char* t = tx_src_text(src, &tl);
+        if (!t) continue;
+        /* units: between layout tags */
+        int us = 0;
+        for (int i = 0; i <= tl; i++) {
+            int brk = i == tl, skip = 0;
+            if (i < tl && t[i] == '<') {
+                const char* e = memchr(t + i, '>', (size_t)(tl - i));
+                if (e) { if (!inline_tag(t + i + 1, (int)(e - t - i - 1))) { brk = 1; skip = (int)(e - t - i); } else { i = (int)(e - t); continue; } }
+            }
+            if (!brk) continue;
+            if (i > us && !src_unit(eng, s, n, drop, taken, t, src, us, i, draw) && has_nl(t, us, i)) {
+                for (int a = us; a < i; ) {                       /* (no line for all of it: each of its lines) */
+                    int b = a; while (b < i && !nl_at(t, b, i)) b++;
+                    if (b > a) src_unit(eng, s, n, drop, taken, t, src, a, b, draw);
+                    a = b + (b < i ? nl_at(t, b, i) : 1);
+                }
+            }
+            i += skip; us = i + 1;
+        }
+    }
+}
+
 void lang_2d(void) {
     if (!lang_on()) return;
     if (g_log) page_now();                                          /* (logs each page, in any renderer) */
+    if (!g_comp_gl && g_tx_active && g_log > 1 && g_frame % 30 == 0)   /* (headless: what the strings' units find, logged) */
+        for (int eng = 0; eng < 2; eng++) {
+            static Seen s[TX_LIST_MAX]; static uint8_t drop[TX_LIST_MAX], taken[TX_LIST_MAX]; int n = 0;
+            for (int i = 0; i < g_tx_n[eng] && n < TX_LIST_MAX; i++) {
+                TxInst* in = tx_inst_at(g_tx_list[eng][i]);
+                if (!in || in->font > 1 || in->seen[eng] != g_frame + 1) continue;
+                s[n].in = in; s[n].li = i; s[n].ch = tx_is_shadow(in, eng) ? -1 : 1; n++;
+            }
+            memset(taken, 0, (size_t)n); src_pass(eng, s, n, drop, taken, 0);
+        }
     if (!g_comp_gl || !g_tx_active) { g_nlbox[0] = g_nlbox[1] = 0; return; }
     page_now();
     static int seen_most[2]; static uint32_t seen_hash;          /* (the last frame's, both screens: the page's block may be on the other) */
@@ -1147,64 +1238,52 @@ void lang_2d(void) {
         g_sort_eng = eng;
         qsort(s, (size_t)n, sizeof *s, by_scr);
         for (int a = 0; a < n; ) { int b = a + 1; while (b < n && s[b].in->oy[eng] - s[a].in->oy[eng] <= 2) b++; qsort(s + a, (size_t)(b - a), sizeof *s, by_x2); a = b; }
+        {   /* the letters drawn from strings (menus...), by their strings; the rest (a page the game types) below */
+            static uint8_t taken[TX_LIST_MAX]; memset(taken, 0, (size_t)n);
+            src_pass(eng, s, n, drop, taken, 1);
+            int o = 0; for (int k = 0; k < n; k++) if (!taken[k]) s[o++] = s[k];
+            n = o;
+        }
         /* rows: the same row, no wide gap */
         static Row rows[128]; int nr = 0;
         for (int a = 0; a < n && nr < 128; ) {
             int b = a + 1;
             while (b < n && abs(s[b].in->oy[eng] - s[a].in->oy[eng]) <= 2 && s[b].in->ox[eng] - (s[b - 1].in->ox[eng] + s[b - 1].in->w) <= 8) b++;
             Row* r = &rows[nr++]; r->a = a; r->b = b; r->tl = 0; r->used = 0; r->x0 = 9999; r->x1 = -9999;
-            int last = -1, mark = 0, glyph = -1;                   /* the last letter's; a mark since ("693/693"); the last of either */
             for (int k = a; k < b; k++) {
                 int ch = s[k].ch;
                 if (ch < 0) {      /* a "shadow" with no twin within a pixel is a letter after all (the e of "Delete") */
                     char nm[16]; tx_font_glyph(s[k].in->font, s[k].in->index, nm, sizeof nm, NULL, NULL); ch = (nm[0] && !nm[1]) ? nm[0] : 0;
                     for (int q = a; q < b; q++) if (q != k && s[q].in->glyph == s[k].in->glyph && abs(s[q].in->ox[eng] - s[k].in->ox[eng]) <= 1 && abs(s[q].in->oy[eng] - s[k].in->oy[eng]) <= 1) ch = 0;
                 }
-                int gap = glyph >= 0 ? s[k].in->ox[eng] - (s[glyph].in->ox[eng] + s[glyph].in->w) : 99;   /* (letters: 1 apart; a space: 3 or more) */
-                if (ch > 0) glyph = k;
-                if (ch > 0 && !alnum(ch)) mark = 1;
-                if (ch > 0 && alnum(ch) && r->tl < 254) {
-                    r->ws[r->tl] = gap >= 3;
-                    /* two numbers a mark or a gap keeps apart ("Lv. 91" and the next window's "693/693"): '|' between them
-                     * (no key has one: such a row is never one number) */
-                    if (ch >= '0' && ch <= '9' && last >= 0 && r->tl && r->txt[r->tl - 1] >= '0' && r->txt[r->tl - 1] <= '9'
-                        && (mark || s[k].in->ox[eng] - (s[last].in->ox[eng] + s[last].in->w) >= 4)) { r->cased[r->tl] = '|'; r->src[r->tl] = (int16_t)k; r->txt[r->tl++] = '|'; r->ws[r->tl] = 1; }
-                    r->cased[r->tl] = (char)ch; r->src[r->tl] = (int16_t)k; r->txt[r->tl++] = (char)lowc(ch); last = k; mark = 0;
-                }
+                if (ch > 0 && alnum(ch) && r->tl < 254) r->txt[r->tl++] = (char)lowc(ch);
                 TxInst* in = s[k].in;
                 if (s[k].ch >= 0 && in->ox[eng] < r->x0) r->x0 = in->ox[eng];
                 if (in->ox[eng] + in->w > r->x1) r->x1 = in->ox[eng] + in->w;
             }
-            r->txt[r->tl] = 0; r->cased[r->tl] = 0;
+            r->txt[r->tl] = 0;
             int f0 = a; while (f0 < b - 1 && s[f0].ch < 0) f0++;
             r->y = s[f0].in->oy[eng];
             a = b;
         }
-        /* text in several rows, one under the other: a message the game types into a 2D box (battle results:
-         * the page), or text the game wraps itself (an item's description: one line of the file). A page's: the
-         * block that spells most of it (pass 0 finds how much), not a name in a list it starts with */
+        /* a message the game types into a 2D box (battle results: the page), in several rows one under the other:
+         * the block that spells most of it (pass 0 finds how much), not a name in a list it starts with */
         const Cur* pgs[2] = { g_cur.pg ? &g_cur : NULL, g_prev.trl ? &g_prev : NULL };
         int most[2] = { seen_most[0], seen_most[1] };
         if (g_most3d_hash == g_cur.hash && g_most3d > most[0]) most[0] = g_most3d;   /* (a page the 3D letters show: theirs) */
         for (int pass = 0; pass < 2; pass++)
         for (int i = 0; i < nr; i++) {
             if (rows[i].used) continue;
-            for (int q = 0; q < 3 && !rows[i].used; q++) {
-                const Cur* pg = q < 2 ? pgs[q] : NULL;
-                if ((q < 2 && (!pg || !pg->keyl)) || (pass == 0 && !pg)) continue;
-                char cat[1024]; int cl = 0, line_y = rows[i].y, pitch = 16, lines = 1, nb = 0;
+            for (int q = 0; q < 2 && !rows[i].used; q++) {
+                const Cur* pg = pgs[q];
+                if (!pg || !pg->keyl) continue;
+                char cat[1024]; int cl = 0, line_y = rows[i].y, pitch = 16, nb = 0;
                 int blk[32], at = i;                                      /* the block's rows, in reading order */
-                const Line* ln = NULL; char nums[4][12]; int ln_nb = 0;
                 while (at >= 0 && nb < 32 && cl + rows[at].tl < 1000) {
                     if (rows[at].used) break;
-                    if (pg && (cl + rows[at].tl > pg->keyl || strncmp(pg->key + cl, rows[at].txt, (size_t)rows[at].tl))) break;
-                    if (rows[at].y - line_y >= 8) { if (line_y == rows[i].y) pitch = rows[at].y - line_y; line_y = rows[at].y; lines++; }
+                    if ((cl + rows[at].tl > pg->keyl || strncmp(pg->key + cl, rows[at].txt, (size_t)rows[at].tl))) break;
+                    if (rows[at].y - line_y >= 8) { if (line_y == rows[i].y) pitch = rows[at].y - line_y; line_y = rows[at].y; }
                     memcpy(cat + cl, rows[at].txt, (size_t)rows[at].tl); cl += rows[at].tl; cat[cl] = 0; blk[nb++] = at;
-                    if (!pg && lines > 1) {
-                        const Line* l2 = line_for(cat, cl, 1, nums);
-                        if (!l2 && lines >= 3 && cl >= 30) l2 = line_for(cat, cl, 0, nums);   /* (the start of a description its box cuts off) */
-                        if (l2) { ln = l2; ln_nb = nb; }
-                    }
                     /* the next row: further right on this line (a small gap split it), else the next line in the same column
                      * (rows of other windows at the same height come in between) */
                     int nx = -1, ny = -1;
@@ -1219,17 +1298,13 @@ void lang_2d(void) {
                     at = nx >= 0 ? nx : ny;
                 }
                 if (pass == 0) { if (cl > most[q]) most[q] = cl; if (cl > frame_most[q]) frame_most[q] = cl; continue; }
-                if (pg && cl < most[q]) continue;
-                if (!pg) { if (!ln) { if (g_log > 1 && lines > 1 && g_frame % 30 == 0) fprintf(stderr, "[f%llu] language: 2D rows %d.. '%s' -> -\n", (unsigned long long)g_frame, i, cat); continue; } nb = ln_nb; }
+                if (cl < most[q]) continue;
                 int last = nb ? blk[nb - 1] : -1;
                 if (last < 0 || cl < 4) continue;
-                if (pg && g_log && g_frame % 20 == 0) { fprintf(stderr, "[f%llu] language: 2D page rows %d-%d letters %d of %d\n", (unsigned long long)g_frame, i, last, cl, pg->keyl); }
-                uint32_t own[512]; const uint32_t* cps; int ncps, show;
-                if (pg) {
-                    cps = pg->tr; ncps = pg->trl;
-                    int total = 0; for (int k = 0; k < ncps; k++) total += cps[k] != 10;
-                    show = (int)(((long)total * cl + pg->keyl - 1) / pg->keyl);
-                } else { ncps = fill_line(ln->tr, nums, own, 512); cps = own; show = 9999; }
+                if (g_log && g_frame % 20 == 0) { fprintf(stderr, "[f%llu] language: 2D page rows %d-%d letters %d of %d\n", (unsigned long long)g_frame, i, last, cl, pg->keyl); }
+                const uint32_t* cps = pg->tr; int ncps = pg->trl, total = 0;
+                for (int k = 0; k < ncps; k++) total += cps[k] != 10;
+                int show = (int)(((long)total * cl + pg->keyl - 1) / pg->keyl);
                 TxInst* first = s[rows[i].a].in;
                 int bx1 = rows[i].x1; for (int q2 = 0; q2 < nb; q2++) if (rows[blk[q2]].x1 > bx1) bx1 = rows[blk[q2]].x1;
                 int w = room_right(eng, rows[i].x0, bx1, rows[i].y); if (w > TXG_LMAXW - 2) w = TXG_LMAXW - 2;
@@ -1256,38 +1331,6 @@ void lang_2d(void) {
                 for (int line = 0; line < ncell; line++)
                     if (cells[line] >= 0) put_cell(eng, first, cells[line], rows[i].x0, rows[i].y + line * pitch, g_cell[cells[line]].drawn_w > w ? g_cell[cells[line]].drawn_w : w);
             }
-        }
-        /* menus and the like: each row by its letters */
-        for (int i = 0; i < nr; i++) {
-            Row* r = &rows[i];
-            if (r->used || g_add >= 64) continue;
-            char nums[4][12]; int b = r->b, x1 = r->x1;                 /* (the row's letters this replaces: a..b, to x1) */
-            uint32_t cps[256]; int m2 = 0;
-            const Line* ln = line_for(r->txt, r->tl, 1, nums);
-            if (!ln && (ln = line_ending(r->txt, r->tl))) memset(nums, 0, sizeof nums);   /* (the end of a line: its start under a window) */
-            if (!ln) {                                                   /* a name and its number with no gap between ("Shield Skill 100"): the name */
-                int d = r->tl; while (d > 0 && r->txt[d - 1] >= '0' && r->txt[d - 1] <= '9') d--;
-                if (d < r->tl && d >= 3 && !is_hero(r->txt, d)) {
-                    char t2[256]; memcpy(t2, r->txt, (size_t)d); t2[d] = 0;
-                    if ((ln = line_for(t2, d, 1, nums))) {
-                        b = r->src[d]; x1 = r->x0;
-                        for (int k = r->a; k < b; k++) if (s[k].in->ox[eng] + s[k].in->w > x1) x1 = s[k].in->ox[eng] + s[k].in->w;
-                    }
-                }
-            }
-            if (ln) m2 = fill_line(ln->tr, nums, cps, 256);
-            else {                                                       /* a line with names ("Adenine the Herbalist's battle records.") */
-                if (r->tl >= 6) m2 = wline_text(r->txt, r->cased, r->ws, r->tl, cps, 256);
-            }
-            if (g_log > 1 && g_frame % 30 == 0) fprintf(stderr, "[f%llu] language: 2D row '%s' -> %s\n", (unsigned long long)g_frame, r->txt, m2 ? (ln ? ln->tr : "(with names)") : "-");
-            if (!m2) continue;
-            for (int k = 0; k < m2; k++) if (cps[k] == 10) cps[k] = ' ';
-            int w = room_right(eng, r->x0, x1, r->y); if (w > TXG_LMAXW - 2) w = TXG_LMAXW - 2;
-            if (b < r->b && w > s[b].in->ox[eng] - 3 - r->x0) w = s[b].in->ox[eng] - 3 - r->x0;   /* (not over the number it keeps) */
-            int cell = cell_for(cps, m2, w);
-            if (cell < 0) continue;
-            for (int k = r->a; k < b; k++) drop[s[k].li] = 1;
-            put_cell(eng, s[r->a].in, cell, r->x0, r->y, g_cell[cell].drawn_w > x1 - r->x0 ? g_cell[cell].drawn_w : x1 - r->x0);
         }
         if (!g_add) continue;
         for (int i = 0; i < g_tx_n[eng]; i++) if (drop[i]) hide_inst(g_tx_list[eng][i]);
