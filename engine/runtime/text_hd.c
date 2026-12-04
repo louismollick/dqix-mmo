@@ -264,7 +264,7 @@ static uint32_t src_keep(const char* t, int n) {
     return h;
 }
 int lang_on(void);
-static void src_of(Cpu* c, uint32_t glyph, int font, uint32_t* src, int* off) {
+static void src_of(Cpu* c, uint32_t glyph, int font, int alone, uint32_t* src, int* off) {
     *src = 0; *off = 0;
     if (!lang_on() || !ram_ok(glyph)) return;              /* (only a language file reads them: langpack.c) */
     uint32_t nm = rd32(glyph); int len = rd8(glyph + 5) & 0x3F;
@@ -289,7 +289,7 @@ static void src_of(Cpu* c, uint32_t glyph, int font, uint32_t* src, int* off) {
     static uint32_t g_start, g_last, g_lr;
     uint32_t f = rd32(FONT_TABLE + (uint32_t)(font & 1) * 4), tab = ram_ok(f) ? rd32(f + 0x10) : 0;
     int gi = tab && glyph >= tab && (glyph - tab) % 8 == 0 ? (int)((glyph - tab) / 8) : -1;
-    if (!best && gi >= 0 && gi < 0xFF) {
+    if (!best && alone && gi >= 0 && gi < 0xFF) {
         for (int i = 0; i < 13 + 48; i++) {
             uint32_t v = i < 13 ? c->r[i] : rd32(sp + 4u * (uint32_t)(i - 13));
             if (!ram_ok(v) || rd8(v) != gi) continue;
@@ -320,7 +320,7 @@ static void src_of(Cpu* c, uint32_t glyph, int font, uint32_t* src, int* off) {
      * deeper in the stack, its start, whose next letter after the last one drawn from it is this one, or a
      * new string that starts with it */
     static uint32_t last_a, last_lr; static int last_off = -1;
-    if (!best) {
+    if (!best && alone) {
         uint32_t cand = 0; int coff = -1;
         for (int i = 0; i < 13 + 400 && coff < 0; i++) {
             uint32_t v = i < 13 ? c->r[i] : rd32(sp + 4u * (uint32_t)(i - 13));
@@ -333,7 +333,9 @@ static void src_of(Cpu* c, uint32_t glyph, int font, uint32_t* src, int* off) {
                     int q = 0; while (q < len && rd8(v + (uint32_t)(k + q)) == ch[q]) q++;
                     if (q == len) { cand = v; coff = k; break; }
                 }
-            } else if (!cand) {
+                if (coff >= 0) break;
+            }
+            if (!cand) {                                    /* (or drawn again: "Slime B" where "Slime A" was) */
                 int q = 0; while (q < len && rd8(v + (uint32_t)q) == ch[q]) q++;
                 if (q == len) cand = v;
             }
@@ -376,7 +378,7 @@ void wrap_glyph_tiled(Cpu* c) {
           fprintf(stderr, "[f%llu] glyph font %d '%s' x %d y %d colour %d canvas %08x lr %08x\n", (unsigned long long)g_frame, font, ch, x, y, color, ram_ok(canvas_obj) ? rd32(canvas_obj) : 0, c->r[14]);
           { void trace_dump(FILE*, int); const char* w = getenv("DQIX_GLYPHTRACE"); if (w && !strcmp(w, ch)) trace_dump(stderr, 40); } } }
 #endif
-    uint32_t src = 0; int srcoff = 0; src_of(c, glyph, font, &src, &srcoff);
+    uint32_t src = 0; int srcoff = 0; src_of(c, glyph, font, x == 0 && y == 0, &src, &srcoff);
     static Px px[12 * 128];
     int n = 0, gw = 0, index = -1;
     if (ram_ok(canvas_obj) && ram_ok(glyph) && font <= 1) {
@@ -598,7 +600,7 @@ void wrap_glyph_plain(Cpu* c) {
     int x = (int32_t)c->r[0], y = (int32_t)c->r[1];
     uint32_t glyph = c->r[2], buf = c->r[3], sp = c->r[13];
     int W = (int32_t)rd32(sp), H = (int32_t)rd32(sp + 4), color = rd8(sp + 8) & 15, font = rd8(sp + 12);
-    uint32_t src_ = 0; int srcoff_ = 0; src_of(c, glyph, font, &src_, &srcoff_);
+    uint32_t src_ = 0; int srcoff_ = 0; src_of(c, glyph, font, 0, &src_, &srcoff_);
     static Px px[12 * 128];
     int n = 0, gw = 0, index = -1;
     if (ram_ok(glyph) && ram_ok(buf) && font <= 1 && W > 0 && H > 0 && W <= 1024 && H <= 1024) {

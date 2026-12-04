@@ -37,7 +37,7 @@ typedef struct {
     uint32_t ink[2];        /* its colour as displayed (0xRRGGBB) */
     uint32_t ink2[2];       /* labels: their outline's colour as displayed (0xFF000000: not seen) */
     /* the text it was drawn from (tx_src_text): the string the game's text routine read this letter
-     * from, and where in it (0: not known) */
+     * from (0: not known), and where in it */
     uint32_t src;
     uint16_t srcoff;
 } TxInst;

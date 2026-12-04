@@ -79,24 +79,24 @@ def starts(d):
     return ts, out
 
 def same_code(u, j):
-    """([(en, jp)] at line starts, [(en, jp)] at offsets into lines) when the two scripts' code is the same but for
-    text offsets, else None"""
+    """[(en, jp)] when the two scripts' code is the same but for text offsets (and numbers in the text's range that
+    aren't line starts: ids), else None"""
     uts, us = starts(u); jts, js = starts(j)
     if uts != jts or u[:4] != j[:4]: return None
     utl, jtl = struct.unpack_from('<I', u, 8)[0], struct.unpack_from('<I', j, 8)[0]
-    def at(d, ts, tl, o):                                   # (an offset into a line: to its end, inside the text)
-        e = d.find(b'\0', ts + o, ts + tl); return d[ts + o:e] if e >= 0 else None
-    res, mid = [], []
+    def at(d, ts, tl, o):                                   # (an offset into the text: to its line's end; a line's start?)
+        e = d.find(b'\0', ts + o, ts + tl); return (d[ts + o:e], not o or not d[ts + o - 1]) if e >= 0 else (None, 0)
+    res = []
     for i in range(16, uts, 4):
         a, b = struct.unpack_from('<I', u, i)[0], struct.unpack_from('<I', j, i)[0]
         if a in us and b in js: res.append((us[a], js[b]))
         elif a != b and a < utl and b < jtl:                  # (or an id that changed: such pairs are checked, below)
-            x, y = at(u, uts, utl, a), at(j, jts, jtl, b)
+            (x, xs), (y, ys) = at(u, uts, utl, a), at(j, jts, jtl, b)
             if x is None or y is None: return None
-            mid.append((x, y))
+            if xs and ys: res.append((x, y))                    # (else a number that changed, not text: an id)
         elif a != b: return None
     if us.get(0) and js.get(0): res.append((us[0], js[0]))
-    return res, mid
+    return res
 
 def tokens(d):
     """a script's code words (a text offset as -1) and the line each points at"""
@@ -188,7 +188,9 @@ class Pairs:
         return out
 
 def sane(e, j):
-    """a pair of about the same amount of text, the English with words in it (not a tag alone: <tri-R>)"""
+    """a pair of about the same amount of text, the English with words in it (not a tag alone: <tri-R>) and in
+    ASCII (the US game writes its accents as tags: a byte above 0x7F is the Japanese game's text left in a US file)"""
+    if any(c > 0x7E for c in e): return False
     el = len(re.sub(rb'[^A-Za-z]', b'', re.sub(rb'<[^>]*>', b'', e)))
     t = re.sub(r'\[([^/\]]*)/[^\]]*\]', r'\1', j.decode('cp932', 'replace'))          # (furigana: the kanji)
     jl = len(re.sub(r'<[^>]*>|\[[^\]]*\]|[\s　]', '', t))
@@ -321,10 +323,8 @@ def build(us_rom, jp_rom, log=print):
                 if not msg_ok(j): continue
                 pr = same_code(u, j)
                 if pr is not None:
-                    for a, b in pr[0]:
+                    for a, b in pr:
                         if P.add(a, b, 1, f'same code {arc}:{nm}'): got.add(a)
-                    for a, b in pr[1]:
-                        if P.add(a, b, 2, f'same code {arc}:{nm}'): got.add(a)
                     break
             ru = records(u)                                 # 2. text records by id
             for j in twins:

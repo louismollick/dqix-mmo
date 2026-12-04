@@ -60,7 +60,8 @@ static void missed(const char* kind, const char* t, int n) {
     if (!f) return;
     uint32_t h = 2166136261u; for (int i = 0; i < n; i++) h = (h ^ (uint8_t)t[i]) * 16777619u;
     for (int i = 0; i < nseen; i++) if (seen[i] == h) return;
-    if (nseen < 4096) seen[nseen++] = h;
+    if (nseen == 4096) return;                              /* (enough for one session's log) */
+    seen[nseen++] = h;
     fprintf(f, "%s\t", kind);
     for (int i = 0; i < n; i++) { if (t[i] == 10) fputs("\\n", f); else if (t[i] != '\t') fputc(t[i], f); }
     fputc('\n', f); fflush(f);
@@ -1198,7 +1199,7 @@ static int src_unit(int eng, Seen* s, int n, uint8_t* drop, uint8_t* taken, cons
         int x0 = f->ox[eng], y0 = f->oy[eng], x1 = x0, pitch = 16, py = -1, el = 1;   /* el: the English's lines */
         for (int i = 0; i < ng; i++) {
             const TxInst* in = s[g[i].k].in;
-            int best = a, bd = 1 << 30;                           /* (the place this letter belongs to) */
+            int best = -1, bd = 1 << 30;                          /* (the place this letter belongs to) */
             for (int b = 0; b < na; b++) { const TxInst* p = s[g[at[b]].k].in;
                 int dy = in->oy[eng] - p->oy[eng], dx = in->ox[eng] - p->ox[eng];
                 if (dy < -2 || (g[i].line == 0 && dx < -2)) continue;
