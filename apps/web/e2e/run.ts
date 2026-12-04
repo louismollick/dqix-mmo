@@ -13,8 +13,9 @@
  * APP=http://localhost:PORT/ bun e2e/<script>.ts ...
  */
 import { type ChildProcess, execFileSync, spawn } from "node:child_process";
-import { existsSync, mkdirSync, openSync } from "node:fs";
+import { existsSync, mkdirSync, openSync, readFileSync } from "node:fs";
 import { join } from "node:path";
+import { engineVersion } from "../../shadow/src/engine-version";
 
 const [script, ...args] = process.argv.slice(2);
 if (!script) throw new Error("usage: bun e2e/run.ts <script> [its arguments...]");
@@ -35,6 +36,18 @@ if (!existsSync(rom))
 /** The stack's own output (engine/build/e2e-stack/<name>.log): the script's is what the terminal shows. */
 const LOGS = join(ROOT, "engine/build/e2e-stack");
 mkdirSync(LOGS, { recursive: true });
+// The dev page refuses a toolchain bundle older than the engine's source (vite.config.ts): say so now, not
+// after the players wait on a game that never loads.
+const bundle = join(ROOT, "build/toolchain");
+const built = (f: string) => (existsSync(f) ? readFileSync(f, "utf8").trim() : "");
+if (
+  built(join(bundle, built(join(bundle, "version")), "engine-version")) !==
+  engineVersion(join(ROOT, "engine"))
+)
+  throw new Error(
+    "the toolchain bundle is older than engine/'s source: run scripts/build-toolchain-bundle.sh",
+  );
+
 const procs: ChildProcess[] = [];
 /** The first of the stack to exit early, and how: the run stops there. */
 let died: string | null = null;
