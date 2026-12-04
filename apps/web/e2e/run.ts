@@ -36,6 +36,7 @@ if (!existsSync(rom))
 /** The stack's own output (engine/build/e2e-stack/<name>.log): the script's is what the terminal shows. */
 const LOGS = join(ROOT, "engine/build/e2e-stack");
 mkdirSync(LOGS, { recursive: true });
+mkdirSync(join(WEB, "dist"), { recursive: true }); // (the server serves the site from there: apps/server dev does the same)
 // The dev page refuses a toolchain bundle older than the engine's source (vite.config.ts): say so now, not
 // after the players wait on a game that never loads.
 const bundle = join(ROOT, "build/toolchain");
