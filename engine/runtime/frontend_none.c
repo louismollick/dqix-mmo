@@ -9,11 +9,12 @@
 #include "journal.h"
 #include "ghost.h"
 #include "gpu3d.h"
+#include "outhash.h"
 #include "name_keys.h"
 
 /* DQIX_NO3D: build 3D frames but do not draw them (measures what a GPU renderer leaves on the CPU). */
 static void null_vblank(void) {}
-static void null_render(const Frame3D* f) { (void)f; }
+static void null_render(const Frame3D* f) { outhash_3d(f); }   /* (DQIX_OUTHASH: tests/same) */
 static const Renderer3D g_null3d = { null_vblank, null_render };
 
 static FILE* g_wav;

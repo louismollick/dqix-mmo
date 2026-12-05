@@ -11,7 +11,7 @@
 # Without them it says so and lets the push through.
 set -eu
 zero=0000000000000000000000000000000000000000
-paths="engine apps/shadow packages/protocol scripts/visit-test.ts scripts/make-test-save.ts"
+paths="engine apps/shadow packages/protocol scripts/visit-test.ts scripts/native-build.ts scripts/make-test-save.ts"
 say() { echo "pre-push: $*" >&2; }
 
 # The commit to test: one being pushed that changes those paths, against what

@@ -9,6 +9,10 @@ extern uint8_t g_comp_layers[2][256 * 192];   /* each engine's layers with a pix
 extern uint32_t g_engine_out[2][256 * 192];   /* each 2D engine's picture (gpu2d.c) */
 extern int g_comp_gl;                         /* (gpu2d.c) */
 extern uint32_t g_comp_c2[256 * 192];         /* Enhanced, the 3D screen: per pixel, the 2D under the 3D and the master brightness (0xMMRRGGBB, gpu2d.c) */
+extern uint8_t g_comp_info[256 * 192 * 4];    /* Enhanced, engine A: per pixel, what the GPU renderer blends (gpu2d.c) */
+extern int g_comp_has3d;                      /* (gpu2d.c) */
+extern uint8_t g_comp_layer[256 * 192];       /* Enhanced, engine A: the layer on top, per pixel (gpu2d.c) */
+extern uint8_t g_eng_layer[2][256 * 192];     /* each engine: the layer on top, per pixel (gpu2d.c) */
 extern char g_scene_map[32], g_scene_movie[32];   /* the map and movie the game is loading (card.c) */
 extern uint64_t g_scene_movie_frame;
 uint64_t overlays_loaded_mask(void);          /* (dispatch.c) */
