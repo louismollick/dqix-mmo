@@ -1,7 +1,5 @@
-/* How the screens are shown with the GPU renderer (layout.h). Moved out of
- * frontend_sdl.c unchanged in what it does, so the browser's frontend
- * (web_gl.c) shows the game the same way: it only reads LayoutOpts, the
- * game's state and the composed picture. */
+/* How the browser (web_gl.c) shows the screens with the GPU renderer
+ * (layout.h): from its LayoutOpts, the game's state and the composed picture. */
 #include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -36,65 +34,26 @@ static float g_pages[4];                                          /* ...LAYOUT_P
  * new game's starry sky, the Observatory): widescreen shows them with black
  * sides. A few use both screens as one picture (the great tree's movie):
  * widescreen shows them stacked while they play. The scene is the map or the
- * movie the game is loading (card.c). Built-in list below; players add their
- * own in widescreen.txt next to the game ("bars map NAME", "stacked movie NAME"),
- * or with Modern > "Widescreen: this place with black sides". */
+ * movie the game is loading (card.c). */
 typedef struct { char what, kind; char name[30]; } SceneRule;   /* what: 'b' bars, 's' stacked; kind: 'm' map, 'v' movie */
 static const SceneRule SCENE_RULES[] = {
     { 'b', 'm', "M01M12" },                                       /* the starry sky (a new game's start, the story's turns) */
     { 'b', 'm', "X01M01" },                                       /* the way up to the Observatory: a painted sky that ends */
     { 0, 0, "" }                                                  /* (end) */
 };
-static SceneRule g_user_rules[128]; static int g_n_user_rules = -1;
-static void scene_rules_load(void) {
-    g_n_user_rules = 0;
-    FILE* f = fopen("widescreen.txt", "r"); if (!f) return;
-    char line[200];
-    while (fgets(line, sizeof line, f) && g_n_user_rules < 128) {
-        char w[16], k[16], n[64];
-        if (line[0] == '#' || sscanf(line, "%15s %15s %63s", w, k, n) != 3) continue;
-        SceneRule r = { !strcmp(w, "stacked") ? 's' : !strcmp(w, "bars") ? 'b' : !strcmp(w, "wide") ? 'w' : 0, !strcmp(k, "movie") ? 'v' : !strcmp(k, "map") ? 'm' : 0, "" };
-        if (!r.what || !r.kind) continue;
-        snprintf(r.name, sizeof r.name, "%s", n);
-        g_user_rules[g_n_user_rules++] = r;
-    }
-    fclose(f);
-}
 static int scene_movie_playing(void) { return g_scene_movie[0] && g_frame - g_scene_movie_frame < 90; }
 int layout_scene_rule(void) {
-    if (g_n_user_rules < 0) scene_rules_load();
     for (int pass = 0; pass < 2; pass++) {                        /* a playing movie first, then the map */
         const char* name = pass == 0 ? (scene_movie_playing() ? g_scene_movie : NULL) : g_scene_map;
         char kind = pass == 0 ? 'v' : 'm';
         if (!name || !name[0]) continue;
-        for (int i = 0; i < g_n_user_rules; i++) if (g_user_rules[i].kind == kind && !strcmp(g_user_rules[i].name, name)) return g_user_rules[i].what == 'w' ? 0 : g_user_rules[i].what;
         for (int i = 0; SCENE_RULES[i].what; i++) if (SCENE_RULES[i].kind == kind && !strcmp(SCENE_RULES[i].name, name)) return SCENE_RULES[i].what;
         /* A movie (the game's animated cutscenes) is one picture over both screens:
-         * shown stacked, as on the DS, unless widescreen.txt says "wide movie NAME" */
+         * shown stacked, as on the DS */
         if (pass == 0) return 's';
     }
     return 0;
 }
-/* Modern > "Widescreen: black sides in this place": add or remove this map in widescreen.txt */
-int layout_scene_toggle_bars(void) {
-    if (g_n_user_rules < 0) scene_rules_load();
-    if (!g_scene_map[0]) return -1;
-    int found = -1, added = 0;
-    for (int i = 0; i < g_n_user_rules; i++) if (g_user_rules[i].kind == 'm' && !strcmp(g_user_rules[i].name, g_scene_map)) found = i;
-    if (found >= 0) g_user_rules[found] = g_user_rules[--g_n_user_rules];
-    else if (g_n_user_rules < 128) {
-        SceneRule r = { 'b', 'm', "" }; snprintf(r.name, sizeof r.name, "%s", g_scene_map);
-        g_user_rules[g_n_user_rules++] = r; added = 1;
-    }
-    FILE* f = fopen("widescreen.txt", "w"); if (!f) return added;
-    fprintf(f, "# Scenes with their own widescreen (Modern > Widescreen: black sides in this place).\n");
-    fprintf(f, "# bars map NAME: black sides in that place; stacked movie NAME: both screens stacked while it plays\n# (movies are stacked anyway); wide movie NAME: that movie widescreen instead.\n");
-    for (int i = 0; i < g_n_user_rules; i++)
-        fprintf(f, "%s %s %s\n", g_user_rules[i].what == 's' ? "stacked" : "bars", g_user_rules[i].kind == 'v' ? "movie" : "map", g_user_rules[i].name);
-    fclose(f);
-    return added;
-}
-
 /* Is the Alchemimicon (the recipe book, overlay 6) open? Its recipe list is on the
  * bottom screen: shown big instead (DQIX_NO_ALCHEMY_SWAP: tests, not). */
 static int g_krak_pot;
@@ -121,7 +80,7 @@ static void alchemy_track(void) {
  * than a fixed wide culling side (DQIX_WIDE_CULL, a session): past it the
  * game culls what a wider picture would show. */
 static int wide_side_target(const LayoutOpts* o) {
-    if (!(o->gl && o->wide && !o->side_by_side) || g_scene_stack) return 0;
+    if (!(o->gl && o->wide) || g_scene_stack) return 0;
     int side = 43;                                                /* (192 * 16 / 9 - 256) / 2 */
     if (o->fit_w > 0 && o->fit_h > 0) side = (int)lroundf(((float)o->fit_w / (float)o->fit_h * 192.0f - 256.0f) / 2.0f);
     if (side < o->side_min) side = o->side_min;
@@ -271,175 +230,113 @@ static void own_canvas(const LayoutOpts* o, GlPresent* v) {
     g_pages[0] = x0; g_pages[1] = y0; g_pages[2] = w; g_pages[3] = 192 * k;
 }
 
-/* Canvas (in DS pixels) for the current layout, and where the screens sit on it.
- * The DS Lite: 0.24 mm per pixel; the lid and base are 133 mm wide; the
- * screens are 90 pixels (21.5 mm) apart. */
-void layout_canvas(const LayoutOpts* o, GlPresent* v, int ww, int wh, int second) {
+/* Canvas (in DS pixels) for the current layout, and where the screens sit on it. */
+void layout_canvas(const LayoutOpts* o, GlPresent* v, int ww, int wh) {
     memset(v, 0, sizeof *v);
-    int two = o->gl && o->two && !o->side_by_side && !o->single;
-    int wide = o->gl && o->wide && !o->side_by_side && !two && !(g_scene_stack && !o->own_hud);   /* (own_hud: a movie's first
+    int wide = o->gl && o->wide && !(g_scene_stack && !o->own_hud);   /* (own_hud: a movie's first
                                                                   * frames, before LAYOUT_SINGLE/STACKED, stay one screen, not both stacked) */
-    int single = o->single && !wide;                              /* one screen (in widescreen the left trigger hides the small one instead) */
-    int corner = o->gl && o->corner && !o->side_by_side && !wide && !two && !single;
     int own = o->gl && o->wide && o->own_hud && g_mode != LAYOUT_WORLD;   /* the browser: one screen, unless it shows pages or a movie */
-    if (own) wide = two = single = corner = 0;
-    int shell = o->gl && o->shell && !o->side_by_side && !corner && !wide && !two && !single && !own && !(o->wide && g_scene_stack);   /* (a movie in widescreen: plain stacked, no console) */
+    if (own) wide = 0;
     int side = 0, which = -1;
     if (o->gl) which = gl_wide_shown(&side);                      /* how the last picture was composed */
     int flip = alchemimicon_open();                               /* the Alchemimicon: its recipe list (the bottom screen) big */
     v->topx[0] = v->botx[0] = (float)side; v->topx[1] = v->botx[1] = 256;
     if (own) own_canvas(o, v);
     else if (wide) {
-        /* Modern: the screen with the 3D (the field, or the battle) fills the
-         * window, wider than the DS's; the other screen sits small in a corner
-         * over it, like a minimap (see-through: O).
-         * Basic: in the corner the player picks (K) at the size they pick (I).
-         * Dynamic (experimental): the map top left; the field never moves:
-         * the game's windows move right instead (gpu3d.c, ui_shift_classify;
-         * a screen without 3D sits at the right); in battles the party's
-         * panels sit stacked in the bottom left (the battle HUD, always on),
-         * cut to their names and HP/MP while the attacks play.
-         * Left trigger / U hides the small screen; holding the swap button
-         * shows it big in the middle (peek). */
+        /* The screen with the 3D (the field, or the battle) fills the window,
+         * wider than the DS's; the other screen sits small over it, see-through,
+         * the map top left; the field never moves: the game's windows move
+         * right instead (gpu3d.c, ui_shift_classify; a screen without 3D sits
+         * at the right); in battles the party's panels sit stacked in the
+         * bottom left (the battle HUD), cut to their names and HP/MP while the
+         * attacks play. */
         float S = (float)wide_side_target(o);
-        int pop = o->wide_pop;                                    /* the small screen in the second window */
-        int dyn = o->wide_dyn && !pop && !o->small_hide && !o->peek;
-        float t = 1.0f;                                           /* (the field no longer slides: the game's windows move instead, gl_set_ui_shift) */
         v->cw = 256 + 2 * S; v->ch = 192;
         int topbig = (which == 0) != flip;
         float* big = topbig ? v->top : v->bot, *small = topbig ? v->bot : v->top;
         float* bigx = topbig ? v->topx : v->botx;
-        float wx0 = dyn ? 2 * S : S, wtx0 = (float)side, ww0 = 256;   /* wide: the field (or, without 3D, the DS's picture: dynamic, at the right) */
-        if (which >= 0 && !flip && !(dyn && g_ui_plain && !o->own_hud)) { wx0 = S - (float)side; wtx0 = 0; ww0 = 256 + 2 * (float)side; }   /* (a submenu: 4:3, at the right, black beside it; own_hud: LAYOUT_PAGES instead) */
+        float wx0 = 2 * S, wtx0 = (float)side, ww0 = 256;          /* the field (or, without 3D, the DS's picture, at the right) */
+        if (which >= 0 && !flip && !(g_ui_plain && !o->own_hud)) { wx0 = S - (float)side; wtx0 = 0; ww0 = 256 + 2 * (float)side; }   /* (a submenu: 4:3, at the right, black beside it; own_hud: LAYOUT_PAGES instead) */
         else if (o->own_hud) wx0 = S;                             /* (own_hud, no 3D for a moment: in the middle) */
-        float cx0 = v->cw - 256, ctx0 = (float)side, cww = 256;   /* corner: the DS's picture at the right */
-        big[0] = cx0 + (wx0 - cx0) * t; big[2] = cww + (ww0 - cww) * t;
-        bigx[0] = ctx0 + (wtx0 - ctx0) * t; bigx[1] = big[2];
+        big[0] = wx0; big[2] = ww0;
+        bigx[0] = wtx0; bigx[1] = big[2];
         big[1] = 0; big[3] = 192;
-        if (!o->wide_dyn) {
-            static const float SW[3] = { 64, 256.0f / 3, 128 }, SH[3] = { 48, 64, 96 };
-            int z = o->small_size < 0 || o->small_size > 2 ? 1 : o->small_size, c = o->small_corner & 3;
-            small[2] = SW[z]; small[3] = SH[z];
-            small[0] = c == 0 || c == 3 ? 2 : v->cw - small[2] - 2;
-            small[1] = c < 2 ? 2 : 192 - small[3] - 2;
-        } else if (which == 0 && !dyn) { small[2] = 128; small[3] = 96; small[0] = small[1] = 2; }   /* battles: top left, over the sky */
-        else if (which == 0 && g_last_battle && g_frame - g_last_battle < 60 * 10) small[2] = small[3] = 0;   /* dynamic, battles: the panels only, no small screen */
+        if (which == 0 && g_last_battle && g_frame - g_last_battle < 60 * 10) small[2] = small[3] = 0;   /* battles: the panels only, no small screen */
         else { small[0] = 0; small[1] = 2; small[2] = 256.0f / 3; small[3] = 64; }   /* top left; the windows start right of it */
-        if (g_small_blank && t > 0.99f) small[2] = small[3] = 0;   /* black (battle intros, fades): leave the field whole */
+        if (g_small_blank) small[2] = small[3] = 0;               /* black (battle intros, fades): leave the field whole */
         if (o->own_hud) small[2] = small[3] = 0;                  /* the page's own map and party instead (a page: LAYOUT_PAGES) */
         v->front = small == v->bot;                               /* the small one in front */
-        v->alpha = 1.0f + (o->small_alpha - 1.0f) * t;            /* see-through (O) while it is over the field */
-        if (o->small_hide && !pop) small[2] = small[3] = 0;
-        if (o->peek && !pop) { small[0] = (v->cw - 256) / 2; small[1] = 0; small[2] = 256; small[3] = 192; v->alpha = 1.0f; }   /* the other screen, whole */
-        if (pop) {                                                /* first window: the field alone; second: the small screen, whole */
-            v->alpha = 1.0f;
-            if (second) { v->cw = 256; v->ch = 192; big[0] = big[1] = big[2] = big[3] = 0; small[0] = small[1] = 0; small[2] = 256; small[3] = 192; }
-            else small[0] = small[1] = small[2] = small[3] = 0;
-        }
-        if (which == 0 && (g_hud_n > 0 || g_hud_win[2]) && !o->peek && !(o->small_hide && !pop)) {
+        v->alpha = o->small_alpha;                                /* see-through while it is over the field */
+        if (which == 0 && (g_hud_n > 0 || g_hud_win[2])) {
             /* Battle HUD: the commands screen cut into its panels, over the 3D,
              * stacked in the bottom left at half size: the one whose turn it
              * is (the tall panel, with the commands) on top, the others below
-             * it in the party's order.
-             * The map window keeps the last map (gl_hold() in layout_update). */
-            if (second) {
-                if (pop) { v->held = 1; v->bot[0] = v->bot[1] = v->bot[2] = v->bot[3] = 0; v->top[0] = v->top[1] = 0; v->top[2] = 256; v->top[3] = 192; v->topx[0] = (float)side; v->topx[1] = 256; v->front = 0; }
-            } else {
-                small[0] = small[1] = small[2] = small[3] = 0;
-                if (g_hud_win[2]) {                                   /* a window alone: big, at the top in the middle */
-                    float* q = v->piece[v->npiece++], w = (float)g_hud_win[2], h = (float)g_hud_win[3], kw = fminf(1.0f, fminf(200.0f / w, 110.0f / h));
-                    q[4] = 1; q[5] = (float)g_hud_win[0]; q[6] = (float)g_hud_win[1]; q[7] = w; q[8] = h;
-                    q[2] = w * kw; q[3] = h * kw; q[0] = (v->cw - q[2]) / 2; q[1] = 6; q[9] = 0.7f;   /* (see-through like the panels) */
-                }
-                if (o->own_hud) {                                     /* the page's own HUD has the party: only the windows of the one */
-                    g_hud_right = g_hud_top = 0;                      /* choosing commands, at the bottom in the middle, */
-                    if (g_hud_active >= 0 && g_hud_cmd[1] > g_hud_cmd[0] && v->npiece < GL_MAX_PIECES) {   /* their own pixels alone */
-                        float* q = v->piece[v->npiece++];
-                        q[4] = 1; q[5] = (float)g_hud_cmd[0]; q[6] = (float)g_hud_cmd[2]; q[7] = (float)(g_hud_cmd[1] - g_hud_cmd[0]); q[8] = (float)(g_hud_cmd[3] - g_hud_cmd[2]);
-                        float k = fminf(0.75f, fminf(200.0f / q[7], 110.0f / q[8]));
-                        q[2] = q[7] * k; q[3] = q[8] * k; q[0] = (v->cw - q[2]) / 2; q[1] = 192 - q[3] - 2; q[9] = 0.85f; q[10] = HUD_WINDOWS;
-                    }
-                } else {
-                const float k = 0.5f, gap = 2, see = 0.7f;            /* half size; the fill 70% solid, white lines and letters solid */
-                float total = 0;
-                int tall = 0;
-                for (int i = 0; i < g_hud_n; i++) { total += (float)(g_hud_band[i][1] - g_hud_band[i][0]) * k + gap; if (g_hud_band[i][1] - g_hud_band[i][0] >= 50) tall = 1; }
-                if (tall && g_hud_whole) {                            /* a submenu over them (spells, items): all of it as on the DS, so its windows stay whole */
-                    float h = (float)(g_hud_band[g_hud_n - 1][1] - g_hud_band[0][0]);
+             * it in the party's order. */
+            small[0] = small[1] = small[2] = small[3] = 0;
+            if (g_hud_win[2]) {                                   /* a window alone: big, at the top in the middle */
+                float* q = v->piece[v->npiece++], w = (float)g_hud_win[2], h = (float)g_hud_win[3], kw = fminf(1.0f, fminf(200.0f / w, 110.0f / h));
+                q[4] = 1; q[5] = (float)g_hud_win[0]; q[6] = (float)g_hud_win[1]; q[7] = w; q[8] = h;
+                q[2] = w * kw; q[3] = h * kw; q[0] = (v->cw - q[2]) / 2; q[1] = 6; q[9] = 0.7f;   /* (see-through like the panels) */
+            }
+            if (o->own_hud) {                                     /* the page's own HUD has the party: only the windows of the one */
+                g_hud_right = g_hud_top = 0;                      /* choosing commands, at the bottom in the middle, */
+                if (g_hud_active >= 0 && g_hud_cmd[1] > g_hud_cmd[0] && v->npiece < GL_MAX_PIECES) {   /* their own pixels alone */
                     float* q = v->piece[v->npiece++];
-                    q[4] = 1; q[5] = 4; q[6] = (float)g_hud_band[0][0]; q[7] = 250; q[8] = h;
-                    q[0] = 4; q[1] = 192 - h * k - gap; q[2] = 250 * k; q[3] = h * k; q[9] = see;
-                    total = h * k + gap;
-                    if (g_hud_n == 1) { float tt = 192 - g_hud_solo_h * k - gap - (40 * k + gap); if (tt < q[1]) q[1] = tt; total = 192 - q[1]; }   /* alone: its top where the panel's is (higher only if the windows below need it) */
+                    q[4] = 1; q[5] = (float)g_hud_cmd[0]; q[6] = (float)g_hud_cmd[2]; q[7] = (float)(g_hud_cmd[1] - g_hud_cmd[0]); q[8] = (float)(g_hud_cmd[3] - g_hud_cmd[2]);
+                    float k = fminf(0.75f, fminf(200.0f / q[7], 110.0f / q[8]));
+                    q[2] = q[7] * k; q[3] = q[8] * k; q[0] = (v->cw - q[2]) / 2; q[1] = 192 - q[3] - 2; q[9] = 0.85f; q[10] = HUD_WINDOWS;
                 }
-                else if (g_hud_n == 1) total += 40 * k + gap;         /* alone in the party: a panel's height higher, easier to see */
-                float y = 192 - total;
-                if (!(tall && g_hud_whole))                           /* in the party's order, as on the DS (the one choosing stays in its place) */
-                    for (int i = 0; i < g_hud_n && v->npiece + 2 <= GL_MAX_PIECES; i++) {
-                        float h = (float)(g_hud_band[i][1] - g_hud_band[i][0]);
-                        float* q = v->piece[v->npiece++];
-                        if (tall) {                                   /* choosing commands: the whole panels */
-                            q[4] = 1; q[5] = 6; q[6] = (float)g_hud_band[i][0]; q[7] = 244; q[8] = h;
-                            q[0] = 4; q[1] = y; q[2] = 244 * k; q[3] = h * k; q[9] = see;
-                        } else {                                      /* the attacks: each panel's name and HP/MP only (its third box left out), */
-                            q[4] = 1; q[5] = 6; q[6] = (float)g_hud_band[i][0]; q[7] = 113; q[8] = h;   /* with the panel's own right edge after them */
-                            q[0] = 4; q[1] = y; q[2] = 113 * k; q[3] = h * k; q[9] = see;
-                            float* e = v->piece[v->npiece++];
-                            e[4] = 1; e[5] = 241; e[6] = q[6]; e[7] = 9; e[8] = h;
-                            e[0] = q[0] + q[2]; e[1] = y; e[2] = 9 * k; e[3] = q[3]; e[9] = see;
-                        }
-                        y += q[3] + gap;
+            } else {
+            const float k = 0.5f, gap = 2, see = 0.7f;            /* half size; the fill 70% solid, white lines and letters solid */
+            float total = 0;
+            int tall = 0;
+            for (int i = 0; i < g_hud_n; i++) { total += (float)(g_hud_band[i][1] - g_hud_band[i][0]) * k + gap; if (g_hud_band[i][1] - g_hud_band[i][0] >= 50) tall = 1; }
+            if (tall && g_hud_whole) {                            /* a submenu over them (spells, items): all of it as on the DS, so its windows stay whole */
+                float h = (float)(g_hud_band[g_hud_n - 1][1] - g_hud_band[0][0]);
+                float* q = v->piece[v->npiece++];
+                q[4] = 1; q[5] = 4; q[6] = (float)g_hud_band[0][0]; q[7] = 250; q[8] = h;
+                q[0] = 4; q[1] = 192 - h * k - gap; q[2] = 250 * k; q[3] = h * k; q[9] = see;
+                total = h * k + gap;
+                if (g_hud_n == 1) { float tt = 192 - g_hud_solo_h * k - gap - (40 * k + gap); if (tt < q[1]) q[1] = tt; total = 192 - q[1]; }   /* alone: its top where the panel's is (higher only if the windows below need it) */
+            }
+            else if (g_hud_n == 1) total += 40 * k + gap;         /* alone in the party: a panel's height higher, easier to see */
+            float y = 192 - total;
+            if (!(tall && g_hud_whole))                           /* in the party's order, as on the DS (the one choosing stays in its place) */
+                for (int i = 0; i < g_hud_n && v->npiece + 2 <= GL_MAX_PIECES; i++) {
+                    float h = (float)(g_hud_band[i][1] - g_hud_band[i][0]);
+                    float* q = v->piece[v->npiece++];
+                    if (tall) {                                   /* choosing commands: the whole panels */
+                        q[4] = 1; q[5] = 6; q[6] = (float)g_hud_band[i][0]; q[7] = 244; q[8] = h;
+                        q[0] = 4; q[1] = y; q[2] = 244 * k; q[3] = h * k; q[9] = see;
+                    } else {                                      /* the attacks: each panel's name and HP/MP only (its third box left out), */
+                        q[4] = 1; q[5] = 6; q[6] = (float)g_hud_band[i][0]; q[7] = 113; q[8] = h;   /* with the panel's own right edge after them */
+                        q[0] = 4; q[1] = y; q[2] = 113 * k; q[3] = h * k; q[9] = see;
+                        float* e = v->piece[v->npiece++];
+                        e[4] = 1; e[5] = 241; e[6] = q[6]; e[7] = 9; e[8] = h;
+                        e[0] = q[0] + q[2]; e[1] = y; e[2] = 9 * k; e[3] = q[3]; e[9] = see;
                     }
-                g_hud_right = 0; g_hud_top = 0;
-                for (int i = 0; i < v->npiece; i++) if (v->piece[i][1] > 80 && v->piece[i][0] + v->piece[i][2] > g_hud_right) g_hud_right = (int)(v->piece[i][0] + v->piece[i][2]);
-                if (tall) g_hud_top = (int)(192 - total);             /* (choosing commands: their top, for a message too wide to pass them) */
+                    y += q[3] + gap;
                 }
+            g_hud_right = 0; g_hud_top = 0;
+            for (int i = 0; i < v->npiece; i++) if (v->piece[i][1] > 80 && v->piece[i][0] + v->piece[i][2] > g_hud_right) g_hud_right = (int)(v->piece[i][0] + v->piece[i][2]);
+            if (tall) g_hud_top = (int)(192 - total);             /* (choosing commands: their top, for a message too wide to pass them) */
             }
         }
-    } else if (two || single) {
-        v->cw = 256; v->ch = 192;                                /* one screen; the other is in the other window, or not shown */
-    } else if (corner) {
-        /* Modern: the bottom screen (the field) as big as the window allows, the
-         * top screen (map, party) a third of its size in the top left corner:
-         * the canvas is 16:9 */
-        v->cw = 256 + 256.0f / 3; v->ch = 192;
-        v->top[0] = 0; v->top[1] = 0; v->bot[0] = 256.0f / 3; v->bot[1] = 0;
-    } else if (o->side_by_side && !single) {
-        v->cw = 512; v->ch = 192;
-        v->top[0] = 0; v->bot[0] = 256; v->top[1] = v->bot[1] = 0;
-    } else if (shell && o->skin && o->skin()) {
-        /* the photo: canvas units are DS pixels at the photo's top-screen scale */
-        const LayoutSkin* k = o->skin();
-        float kk = k->top[2] / 256.0f;
-        v->cw = (float)k->w / kk; v->ch = (float)k->h / kk;
-        v->top[0] = k->top[0] / kk; v->top[1] = k->top[1] / kk;
-        v->bot[0] = k->bot[0] / kk; v->bot[1] = k->bot[1] / kk;
-        v->skin = 1; v->skin_k = kk;
-    } else if (shell) {
-        v->cw = 560; v->ch = 630;
-        v->top[0] = v->bot[0] = 152; v->top[1] = 78; v->bot[1] = 78 + 192 + 90;
     } else {
-        int gap = o->gl && o->gap ? 90 : 0;
-        v->cw = 256; v->ch = (float)(384 + gap);
-        v->top[0] = v->bot[0] = 0; v->top[1] = 0; v->bot[1] = (float)(192 + gap);
+        v->cw = 256; v->ch = 384;                                 /* the DS's screens, stacked */
+        v->top[0] = v->bot[0] = 0; v->top[1] = 0; v->bot[1] = 192;
     }
-    if (!wide && !own) { v->top[2] = v->bot[2] = 256; v->top[3] = v->bot[3] = 192; }
-    if (corner) { v->top[2] = 256.0f / 3; v->top[3] = 64; }
-    if (two || single) {                                         /* this window's screen: the bottom one in the first, unless swapped */
-        int sw = o->swap != flip;
-        float* off = (second ? !sw : sw) ? v->bot : v->top;
-        off[0] = off[1] = off[2] = off[3] = 0;
-    } else if ((o->swap != flip) && !wide && !own) {                     /* F9: the screens trade places */
-        for (int i = 0; i < 4; i++) { float tt = v->top[i]; v->top[i] = v->bot[i]; v->bot[i] = tt; }
-        for (int i = 0; i < 2; i++) { float tt = v->topx[i]; v->topx[i] = v->botx[i]; v->botx[i] = tt; }
+    if (!wide && !own) {
+        v->top[2] = v->bot[2] = 256; v->top[3] = v->bot[3] = 192;
+        if (flip) {                                               /* the Alchemimicon: the screens trade places */
+            for (int i = 0; i < 4; i++) { float tt = v->top[i]; v->top[i] = v->bot[i]; v->bot[i] = tt; }
+            for (int i = 0; i < 2; i++) { float tt = v->topx[i]; v->topx[i] = v->botx[i]; v->botx[i] = tt; }
+        }
     }
     v->win_w = ww; v->win_h = wh;
     float sc = fminf((float)ww / v->cw, (float)wh / v->ch);
-    if (o->actual_sc > 0) { if (o->actual_sc < sc) sc = o->actual_sc; }   /* real size (smaller if it doesn't fit) */
-    else if (o->integer && sc >= 1.0f) sc = floorf(sc);
     v->sc = sc;
     v->ox = floorf(((float)ww - v->cw * sc) / 2); v->oy = floorf(((float)wh - v->ch * sc) / 2);
-    v->shell = shell;
 }
 
 /* Widescreen: does the small screen show anything? From the engine that
@@ -459,21 +356,15 @@ static void small_update(const LayoutOpts* o, int a_on_top) {
  * commands screen. They are stacked across it, each framed in white with a
  * grey line (0x515151) between them; the one whose turn it is is taller and
  * holds the commands. Anything else there (no such lines) keeps the usual
- * small screen. In the field, keep the map for the map window. */
+ * small screen. */
 static void hud_update(const LayoutOpts* o, int a_on_top) {
     g_hud_n = 0; g_hud_win[2] = 0;
-    if (!o->gl || !(o->hud || o->wide_dyn) || !o->wide || o->side_by_side || (o->two && !o->single)) return;   /* (dynamic widescreen: always) */
+    if (!o->gl || !o->wide) return;
     int side = 0, which = gl_wide_shown(&side);
-    if (which == 1 && o->wide_pop) {                              /* the field: the map the window keeps during battles */
-        uint16_t mb; memcpy(&mb, &g_io[(a_on_top ? 0 : 0x1000) + 0x6C], 2);   /* the top screen's engine (the map) */
-        static unsigned n;                                        /* a copy of the whole picture: a few times a second is enough */
-        if (n++ % 10 == 0 && !g_small_blank && (!(mb >> 14) || !(mb & 0x1F))) gl_hold();   /* not while it fades out (into a battle) */
-        return;
-    }
     if (which != 0) return;
     const uint32_t* px = g_engine_out[a_on_top ? 1 : 0];          /* the bottom screen's engine */
-    uint32_t c_sep = 0x515151, c_frame = 0xFBFBFB;                /* dynamic widescreen: also while they fade in from black */
-    if (o->wide_dyn) {                                            /* (master brightness: those colours dimmed the same way) */
+    uint32_t c_sep = 0x515151, c_frame = 0xFBFBFB;                /* also while they fade in from black */
+    {                                                             /* (master brightness: those colours dimmed the same way) */
         uint16_t mb; memcpy(&mb, &g_io[(a_on_top ? 0x1000 : 0) + 0x6C], 2);
         uint32_t f = mb & 31; if (f > 16) f = 16;
         if ((mb >> 14) == 2 && f) {
@@ -608,7 +499,7 @@ void layout_state(const LayoutOpts* o) {
  * battles only the messages (gpu3d.c). Before gl_compose. */
 void layout_ui(const LayoutOpts* o) {
     int side = 0; gl_wide_shown(&side);
-    int on = o->gl && o->wide && o->wide_dyn && !o->wide_pop && !o->side_by_side && !(o->two && !o->single);
+    int on = o->gl && o->wide;
     int still = on && o->own_hud && g_gl_bars;                    /* own_hud, a scene with black sides: its windows stay over it (not moved into the black) */
     g_ui_shift3d = on && !still ? side : 0; g_ui_battle3d = g_hud_n > 0;                                  /* (gpu3d.c) */
     g_ui_battle_left = g_hud_right > 0 ? g_hud_right - side + 4 : 0;   /* the battle messages start right of the panels */
