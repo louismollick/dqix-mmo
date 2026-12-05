@@ -96,10 +96,17 @@ export function toolPool(
         } else item.done(out);
         pump();
       };
+      let from = started; // (the limit counts from here)
+      let due = started + RUN_LIMIT_MS;
       const wait = () => {
-        const left = RUN_LIMIT_MS - (performance.now() - Math.max(started, shownAt));
-        if (left > 0) limit = setTimeout(wait, left);
-        else finish({ ok: false, error: "no answer" });
+        const now = performance.now();
+        // hidden, or this timer late (the page was stopped): from now, whichever event comes first
+        if (now - due > 10_000 || (typeof document !== "undefined" && document.hidden)) from = now;
+        from = Math.max(from, shownAt);
+        const left = RUN_LIMIT_MS - (now - from);
+        if (left <= 0) return finish({ ok: false, error: "no answer" });
+        due = now + left;
+        limit = setTimeout(wait, left);
       };
       let limit = setTimeout(wait, RUN_LIMIT_MS);
       worker.onmessage = ({ data }: MessageEvent<ToolOut>) => finish(data);
