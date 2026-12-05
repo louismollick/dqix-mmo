@@ -48,7 +48,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 import { type BrowserContext, chromium, type Page, webkit } from "playwright-core";
-import { APP, DEV_PARAMS, PINNED_CLOCK, prepare } from "./player";
+import { APP, DEV_PARAMS, failOnWebGLErrors, PINNED_CLOCK, prepare } from "./player";
 
 const { values: opt, positionals } = parseArgs({
   allowPositionals: true,
@@ -317,6 +317,7 @@ async function open(size: Size): Promise<BrowserContext> {
     BROWSER === "webkit"
       ? await webkit.launchPersistentContext(dir, { headless: true, ...s })
       : await chromium.launchPersistentContext(dir, { channel: "chrome", headless: true, ...s });
+  failOnWebGLErrors(ctx, `layout ${size}`);
   const cores = Number(process.env.E2E_CORES);
   if (cores)
     await ctx.addInitScript(

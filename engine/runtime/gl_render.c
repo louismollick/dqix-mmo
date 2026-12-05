@@ -2077,6 +2077,7 @@ void gl_compose(int a_on_top, int lcd_on) {
         else p_glUniform4f(loc_rect, -1.0f + 2.0f * (float)g_wside / W, top ? 0.0f : -1.0f, 2.0f * 256.0f / W, 1.0f);
         p_glDrawArrays(GL_TRIANGLES, 0, 6);
     }
+    for (int i = 0; i < 5; i++) { p_glActiveTexture(GL_TEXTURE0 + (GLenum)(int[]){ 2, 5, 6, 8, 9 }[i]); p_glBindTexture(GL_TEXTURE_2D, 0); }   /* its integer textures (tex_info, tex_tx_slot, tex_tx_inst, tex_move, tex_layer) off their units: WebGL refuses a later draw that samples one as a float (gl_present's u_bdtex on unit 2: a black picture) */
     p_glActiveTexture(GL_TEXTURE0);
     p_glBindFramebuffer(GL_FRAMEBUFFER, 0);
 }
