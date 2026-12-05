@@ -22,6 +22,9 @@ has the words we use; docs/adr has the decisions (docs/spikes is history).
 - When the hook ran the tests, put its last line (`native: ALL OK @ <sha>`)
   in the PR description.
 - Once per clone: `bun run setup` (turns the hooks on).
+- A merge to main deploys (`.github/workflows/deploy.yml`). After a change
+  players can see deploys, run `apps/web/e2e/prod.ts` against the live site
+  and report its last line (`OK <site>`).
 
 ## Changes players can see
 
