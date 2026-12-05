@@ -105,7 +105,7 @@ export class Screens {
    */
   draw(screen: Uint32Array, labels: readonly NameLabel[] = [], layout: Float32Array | null = null) {
     const c = this.canvas;
-    // Enhanced draws nothing here but nameplates: a second after the last one, the canvas has no pixels at
+    // Enhanced draws nothing here but nameplates: BARE_AFTER frames after the last one, the canvas has no pixels at
     // all (a canvas the size of the window, at the screen's density, is tens of MB here and in the GPU's process)
     this.unlabeled = labels.length ? 0 : this.unlabeled + 1;
     const bare = layout && this.unlabeled > BARE_AFTER;

@@ -129,11 +129,14 @@ function fileReadSync(file: Blob): ReadSync {
   if (FileReaderSync) {
     const reader = new FileReaderSync();
     return (off, n) => {
+      let out: Uint8Array;
       try {
-        return new Uint8Array(reader.readAsArrayBuffer(file.slice(off, off + n)));
+        out = new Uint8Array(reader.readAsArrayBuffer(file.slice(off, off + n)));
       } catch {
         throw lost();
       }
+      if (out.length !== n) throw lost();
+      return out;
     };
   }
   const url = URL.createObjectURL(file); // (for the page's life: the game reads it until the page goes)
