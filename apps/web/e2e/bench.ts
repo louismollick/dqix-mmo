@@ -664,7 +664,7 @@ if (opt.child) {
   process.exit(0);
 }
 
-// The profiles every run (a child process) uses, held until the end: another bench can't take them in between
+// The profiles every run (a child process: player.ts passes them on) uses, held until the end
 profileDir(PROFILE);
 profileDir(FIRST_FRAME);
 console.log(`bench: ${DISPLAY}, ${SIZE}, ${HEADED ? "headed" : "headless"}, ${runs} runs (+1 profiled)`);

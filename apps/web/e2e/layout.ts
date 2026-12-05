@@ -311,9 +311,10 @@ const RUNS: Run[] = [
   },
 ];
 
+const profileOf = (size: Size) => `layout-${BROWSER}-${size.startsWith("phone") ? "phone" : "desktop"}`;
 /** A profile per browser, desktop or phone, kept between runs (the game is built once per profile). */
 async function open(size: Size): Promise<BrowserContext> {
-  const dir = profileDir(`layout-${BROWSER}-${size.startsWith("phone") ? "phone" : "desktop"}`);
+  const dir = profileDir(profileOf(size));
   const s = SIZES[size];
   const ctx =
     BROWSER === "webkit"
@@ -688,9 +689,11 @@ if (opt["classic-crc"]) {
   // One process per size: a second browser started from the same process after a game
   // session has twice never come up (Bun + Playwright), and this sidesteps it.
   const rest = process.argv.slice(2).filter((a, i, all) => a !== "--only" && all[i - 1] !== "--only");
+  for (const size of opt.only.split(",")) profileDir(profileOf(size as Size)); // (held for each child: player.ts)
   for (const size of opt.only.split(",")) {
     const run = spawnSync("bun", [fileURLToPath(import.meta.url), ...rest, "--only", size], {
       stdio: "inherit",
+      env: process.env, // (as it is now: Bun's default is the one it started with)
     });
     if (run.status) process.exit(run.status);
   }

@@ -45,17 +45,12 @@ export function holder(path: string): number | null {
   }
 }
 
-/**
- * Takes `path` unless another live process holds it: true if this process
- * holds it now (until unlock or exit). Its parent's lock is its own too (bench's
- * runs are child processes), without letting it go.
- */
+/** Takes `path` unless another live process holds it: true if this process holds it now (until unlock or exit). */
 export function lock(path: string): boolean {
   if (held.has(path)) return true;
   if (create(path)) return take(path);
   const pid = holder(path);
   if (pid === null) return lock(path); // (let go meanwhile)
-  if (pid === process.ppid) return true;
   if (pid && alive(pid)) return false;
   // Its process is gone: one process at a time takes it over (`.break`; a minute old, its taker died)
   const taking = `${path}.break`;

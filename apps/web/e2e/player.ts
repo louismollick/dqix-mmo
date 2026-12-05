@@ -37,11 +37,15 @@ export const BOOT = "600:A:5;800:A:5;1000:A:5;1200:A:5;1400:A:5;1600:A:5;1800:A:
  */
 export const PROFILES = process.env.E2E_PROFILES ?? join(homedir(), ".cache", "dqix-mmo-e2e");
 
-const taken = new Map<string, string>();
+/** The profiles this run took (name: dir), passed on to its child processes (bench's, layout's) in the environment. */
+const taken = new Map(
+  Object.entries(JSON.parse(process.env.E2E_PROFILES_TAKEN ?? "{}") as Record<string, string>),
+);
 /**
  * The profile `name` for this run: PROFILES/<name>, or <name>-2, -3... while
  * another run (another process) has it open. Held until this run ends; the
- * same one each time it's asked for.
+ * same one each time it's asked for, in its child processes too. (The -2s
+ * stay in PROFILES, a game build each: delete them when no run is going.)
  */
 export function profileDir(name: string): string {
   const had = taken.get(name);
@@ -51,6 +55,7 @@ export function profileDir(name: string): string {
     const dir = join(PROFILES, i === 1 ? name : `${name}-${i}`);
     if (!lock(`${dir}.lock`)) continue;
     taken.set(name, dir);
+    process.env.E2E_PROFILES_TAKEN = JSON.stringify(Object.fromEntries(taken));
     // (its game may need building in the tab: a timed first load isn't the usual one)
     if (i > 1) console.log(`profile ${dir}: another run has ${name}`);
     return dir;
@@ -86,7 +91,7 @@ export async function failOnCatches(c: BrowserContext, name: string, cheats = fa
     const caught =
       kind === "shadow caught" ||
       kind === "shadow stopped" ||
-      (kind === "visit" && /stopped matching|server's copy|Out of sync/.test(message));
+      (kind === "visit" && /stopped matching|Out of sync|server's copy of the Visit stopped/.test(message));
     if (!caught) return;
     if (cheats) return console.log(`${name}: ${kind} (expected: the script cheats): ${message}`);
     console.log(`FAIL ${name}: ${kind}, in a script that doesn't cheat: ${message}`);

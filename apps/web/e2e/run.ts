@@ -110,18 +110,22 @@ async function pickPorts() {
 const PORTS = await pickPorts();
 
 const procs: ChildProcess[] = [];
+/** The script, once it runs. */
+let running: ChildProcess | undefined;
 /** The first of the stack to exit early, and how: the run stops there. */
 let died: string | null = null;
 function start(name: string, [cmd = "", ...rest]: string[], cwd: string, env: Record<string, string> = {}) {
   // each in a process group of its own, so stopping it stops what it started too (wrangler's workerd)
+  const log = openSync(join(LOGS, `${name}.log`), "a"); // (one for both: neither writes over the other)
   const p = spawn(cmd, rest, {
     cwd,
     env: { ...process.env, ...env },
-    stdio: ["ignore", openSync(join(LOGS, `${name}.log`), "w"), openSync(join(LOGS, `${name}.log`), "a")],
+    stdio: ["ignore", log, log],
     detached: true,
   });
   p.on("exit", (code) => {
     died ??= `${name} exited (${code}): see ${join(LOGS, `${name}.log`)}`;
+    running?.kill(); // (the run fails: no use going on)
   });
   procs.push(p);
 }
@@ -136,12 +140,11 @@ const answers = (url: string) =>
     () => true,
     () => false,
   );
-/** The script, once it runs. */
-let running: ChildProcess | undefined;
 for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"] as const)
   process.on(signal, () => {
     running?.kill(signal);
     stop();
+    rmSync(STATE, { recursive: true, force: true, maxRetries: 5 });
     process.exit(128 + constants.signals[signal]);
   });
 
@@ -208,6 +211,7 @@ try {
   start("vite", ["bunx", "vite", "--port", "5199"], WEB, {
     DQIX_API: `http://localhost:${PORTS.api}`,
     DQIX_VITE_CACHE: join(STATE, "vite"),
+    NO_COLOR: "1", // (its port, read from its log, isn't bold even if FORCE_COLOR is set)
   });
   const vite = await logged("vite", /http:\/\/localhost:(\d+)\//, 1);
   await ready(`http://localhost:${vite}/`, 1);
