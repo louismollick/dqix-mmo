@@ -3,7 +3,9 @@
 # version), then builds the site (which names that version) and deploys the
 # Worker. Needs scripts/setup-toolchain.sh once, and `bunx wrangler login`.
 # `scripts/deploy.sh build` stops before the Worker (.github/workflows/deploy.yml
-# updates the shadow in between).
+# updates the shadow in between). A deploy to a server whose shadow runs in
+# slots (README "Hosting the shadow") needs SHADOW_SLOT=sN, the slot that runs
+# this engine; without slots, SHADOW_SLOT= (empty).
 set -euo pipefail
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
 BUCKET=dqix-mmo-toolchain # r2_buckets in apps/server/wrangler.jsonc
@@ -30,4 +32,9 @@ fi
 
 cd "$ROOT"
 bun run --filter @dqix-mmo/web build
-[ "${1:-}" = build ] || bun run --filter @dqix-mmo/server deploy
+[ "${1:-}" = build ] && exit 0
+if [ -z "${SHADOW_SLOT+set}" ]; then
+  echo "SHADOW_SLOT: the shadow slot that runs this engine (empty for a shadow without slots)" >&2
+  exit 1
+fi
+bun run --filter @dqix-mmo/server deploy ${SHADOW_SLOT:+--var "SHADOW_SLOT:$SHADOW_SLOT"}

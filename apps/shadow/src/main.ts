@@ -149,6 +149,8 @@ async function visitMessage(ws: Bun.ServerWebSocket<Visit>, msg: string): Promis
   if (!start.success) return ws.close(1008, "bad start");
   for (const p of start.data.players)
     if (!ticketForSlot(await verifyTicket(secret, p.ticket), slot)) return ws.close(1008, "bad ticket");
+  // (the room left while its tickets were checked: no Visit, or it would run with nobody to end it)
+  if (!sockets.has(ws)) return;
   if (!room(start.data.players.length)) {
     send({ t: "error", message: "the server's copies are all busy" });
     return ws.close(1013, "busy");
