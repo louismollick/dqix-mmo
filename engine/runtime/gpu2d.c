@@ -49,8 +49,6 @@ static inline uint32_t R32(Engine* e, uint32_t off) { uint32_t v; memcpy(&v, &g_
 
 static inline uint8_t vr8(uint32_t a) { uint8_t* p = vram_ptr(a); return p ? *p : 0; }
 static inline uint16_t vr16(uint32_t a) { uint8_t* p = vram_ptr(a & ~1u); uint16_t v = 0; if (p) memcpy(&v, p, 2); return v; }
-/* a 4-bit sprite's byte as drawn: a language file's picture where the game has the English one (pics.h) */
-static inline uint8_t vr8_obj4(uint32_t a) { const uint8_t* p = pic_ptr(vram_ptr(a)); return p ? *p : 0; }
 static inline uint16_t pal16(uint32_t off) { uint16_t v; memcpy(&v, &g_palette[off & 0x7FE], 2); return v; }
 
 /* ---------------------------------------------------------------- extended palettes */
@@ -144,8 +142,9 @@ static void render_text_bg(Engine* e, int eng, int bg, int y, BgLine* out) {
         uint32_t tx = xx >> 3;
         uint32_t sb = (tx >> 5) + (ty >> 5) * (w >> 8);
         uint32_t eaddr = mapbase + sb * 0x800 + (((ty & 31) * 32 + (tx & 31)) * 2);
-        uint16_t ent = vr16(eaddr);
-        const PicCell* pc = c256 ? NULL : pic_cell(vram_ptr(eaddr), ent, charbase);   /* a language file's picture here */
+        const uint8_t* ep = vram_ptr(eaddr);                        /* (eaddr is even) */
+        uint16_t ent = 0; if (ep) memcpy(&ent, ep, 2);
+        const PicCell* pc = c256 ? NULL : pic_cell(ep, ent, charbase);   /* a language file's picture here */
         uint32_t py = yy & 7;
         if (ent & 0x800) py = 7 - py;
         uint32_t tile = ent & 0x3FF;
@@ -163,6 +162,28 @@ static void render_text_bg(Engine* e, int eng, int bg, int y, BgLine* out) {
             if (tp && !pic_swapped(tp)) lin = tx_label_at(tp, eng, x - (int)(xx & 7), y - (int)(yy & 7), &ldx, &ldy);
             if (lin) lab = lin->index;
         }
+#ifndef DQIX_PIXDBG
+        if (!lin && !rowtags && !c256 && row && !(xx & 7) && x + 8 <= 256) {   /* a whole 4-bit tile row without letters: its 4 bytes at once */
+            uint32_t r; memcpy(&r, row, 4);
+            for (int i = 0; i < 8; i++, x++) {
+                uint32_t idx = (r >> ((flip ? 7 - i : i) * 4)) & 15;
+                out->tag[x] = NULL;
+                out->col[x] = idx ? pal16(e->pal + (palbase + idx) * 2) | PX_OPAQUE : 0;
+            }
+            continue;
+        }
+        if (!lin && !rowtags) {                                     /* most tiles: no letters (the loop below, without them) */
+            for (uint32_t px0 = xx & 7; px0 < 8 && x < 256; px0++, x++) {
+                uint32_t px = flip ? 7 - px0 : px0;
+                uint32_t idx = !row ? 0 : c256 ? row[px] : (row[px >> 1] >> ((px & 1) * 4)) & 15;
+                out->tag[x] = NULL;
+                if (!idx) { out->col[x] = 0; continue; }
+                uint16_t col = !c256 ? pal16(e->pal + (palbase + idx) * 2) : ext ? ext16(ext, (ent >> 12) * 256 + idx) : pal16(e->pal + idx * 2);
+                out->col[x] = col | PX_OPAQUE;
+            }
+            continue;
+        }
+#endif
         for (uint32_t px0 = xx & 7; px0 < 8 && x < 256; px0++, x++) {
             uint32_t px = flip ? 7 - px0 : px0;
             uint32_t idx;
@@ -271,13 +292,17 @@ static void render_objs(Engine* e, int eng, int y, ObjLine* out) {
      * (it is compared with the tag shown there first: see tx_same_px; under a label pixel,
      * a sprite pixel is looked up too, to tell when it is that same letter again) */
     static TxTag osynth[256], fresh;
-    memset(out->col, 0, sizeof out->col);
-    memset(out->prio, 4, sizeof out->prio);
-    memset(out->flag, 0, sizeof out->flag);
-    memset(out->mos, 0, sizeof out->mos);
-    memset(out->win, 0, sizeof out->win);
-    memset(out->col2, 0, sizeof out->col2);
-    memset(out->flag2, 0, sizeof out->flag2);
+    static int drawn = 1;                                           /* out (always compose_line's) has a sprite's pixels: clear it */
+    if (drawn) {
+        memset(out->col, 0, sizeof out->col);
+        memset(out->prio, 4, sizeof out->prio);
+        memset(out->flag, 0, sizeof out->flag);
+        memset(out->mos, 0, sizeof out->mos);
+        memset(out->win, 0, sizeof out->win);
+        memset(out->col2, 0, sizeof out->col2);
+        memset(out->flag2, 0, sizeof out->flag2);
+        drawn = 0;
+    }
     out->tagged = 0;
 #ifdef DQIX_PIXDBG
     if (g_ldump_on > 0) memset(&g_ldump[eng][4][y * 256], 0, sizeof(LDump) * 256);
@@ -287,6 +312,7 @@ static void render_objs(Engine* e, int eng, int y, ObjLine* out) {
         memcpy(&a0, oam + i * 8, 2); memcpy(&a1, oam + i * 8 + 2, 2); memcpy(&a2, oam + i * 8 + 4, 2);
         int affine = (a0 >> 8) & 1;
         if (!affine && (a0 & 0x200)) continue;                     /* hidden */
+        if (((y - (a0 & 0xFF)) & 0xFF) >= 128) continue;           /* not on this line (128: the tallest box) */
         int shape = (a0 >> 14) & 3, sz = (a1 >> 14) & 3;
         if (shape == 3) continue;
         int w = obj_w[shape][sz], h = obj_h[shape][sz];
@@ -295,6 +321,7 @@ static void render_objs(Engine* e, int eng, int y, ObjLine* out) {
         int oy = a0 & 0xFF;
         int ly = (y - oy) & 0xFF;
         if (ly >= bh) continue;
+        drawn = 1;
         int mosaic = (a0 >> 12) & 1;
         if (mosaic && ((a0 >> 10) & 3) != 2) {                      /* OBJ mosaic: the latched line (not for OBJ-window sprites) */
             ly = (e->obj_mos_line - oy) & 0xFF;
@@ -312,6 +339,7 @@ static void render_objs(Engine* e, int eng, int y, ObjLine* out) {
             memcpy(&pa, oam + p * 32 + 6, 2); memcpy(&pb, oam + p * 32 + 14, 2);
             memcpy(&pc, oam + p * 32 + 22, 2); memcpy(&pd, oam + p * 32 + 30, 2);
         }
+        uint32_t last_raddr = ~0u; const uint8_t *rowp = NULL, *drawp = NULL; TxTag* rowtags = NULL;
         for (int lx = 0; lx < bw; lx++) {
             int sx = ox + lx;
             if (sx < 0 || sx >= 256) continue;
@@ -345,17 +373,22 @@ static void render_objs(Engine* e, int eng, int y, ObjLine* out) {
                     rowstride = 32 * 32;
                 }
                 uint32_t addr = base + (ty / 8) * rowstride + (tx / 8) * (c256 ? 64 : 32);
+                uint32_t raddr = addr + (ty & 7) * (c256 ? 8 : 4);  /* the tile's row: within one VRAM page, one picture block, one tag page */
+                if (raddr != last_raddr) {
+                    last_raddr = raddr; rowp = vram_ptr(raddr);
+                    drawp = c256 ? rowp : pic_ptr(rowp);
+                    rowtags = g_tx_active && g_tx_any && !c256 && rowp ? tx_vram_tags(rowp) : NULL;
+                }
                 uint8_t idx;
-                if (c256) idx = vr8(addr + (ty & 7) * 8 + (tx & 7));
-                else { uint8_t b = vr8_obj4(addr + (ty & 7) * 4 + (tx & 7) / 2); idx = (tx & 1) ? b >> 4 : b & 15; }
+                if (c256) idx = rowp ? rowp[tx & 7] : 0;
+                else { uint8_t b = drawp ? drawp[(tx & 7) / 2] : 0; idx = (tx & 1) ? b >> 4 : b & 15; }
                 opaque = idx != 0;
                 if (c256) col = ext ? ext16(ext, (a2 >> 12) * 256 + idx) : pal16(e->pal + 0x200 + idx * 2);
                 else col = pal16(e->pal + 0x200 + ((a2 >> 12) * 16 + idx) * 2);
                 /* HD text: letters in 4-bit sprites shown as they are (not flipped or rotated) */
                 tag = NULL;
                 if (g_tx_active && g_tx_any && !c256 && !affine && !(a1 & 0x3000) && opaque) {
-                    const uint8_t* bp = vram_ptr(addr + (ty & 7) * 4 + (tx & 7) / 2);
-                    TxTag* tt = bp ? tx_vram_tags(bp) : NULL;
+                    TxTag* tt = rowtags ? rowtags + ((tx & 7) / 2) * 2 : NULL;
                     if (tt && tt[tx & 1].inst && tx_inst_of(&tt[tx & 1])) {
                         tag = &tt[tx & 1];
                         ucol = tag->under ? pal16(e->pal + 0x200 + ((a2 >> 12) * 16 + tag->under) * 2) | PX_OPAQUE : 0;
@@ -486,7 +519,13 @@ static inline uint32_t to_rgb6(uint32_t c) {             /* 6-bit channels -> 0x
 }
 
 /* Colour effects for one pixel: v1 = top layer, v2 = the one below it. */
-static uint32_t color_composite(uint32_t v1, uint32_t v2, uint16_t bldcnt, int fx, uint32_t eva, uint32_t evb, uint32_t evy) {
+__attribute__((noinline)) static uint32_t color_effects(uint32_t v1, uint32_t v2, uint16_t bldcnt, int fx, uint32_t eva, uint32_t evb, uint32_t evy);
+__attribute__((always_inline)) static inline uint32_t color_composite(uint32_t v1, uint32_t v2, uint16_t bldcnt, int fx, uint32_t eva, uint32_t evb, uint32_t evy) {
+    uint32_t f1 = v1 >> 24;
+    if (!(f1 & 0xC0) && !(fx && (bldcnt & f1))) return v1 & 0x3F3F3F;   /* most pixels: no effect on the top one */
+    return color_effects(v1, v2, bldcnt, fx, eva, evb, evy);
+}
+__attribute__((noinline)) static uint32_t color_effects(uint32_t v1, uint32_t v2, uint16_t bldcnt, int fx, uint32_t eva, uint32_t evb, uint32_t evy) {
     uint32_t f1 = v1 >> 24, f2 = v2 >> 24;
     uint32_t t2 = (f2 & 0x80) ? 0x1000 : (f2 & 0x40) ? 0x0100 : (f2 << 8);     /* is the lower layer a 2nd target? */
     if ((f1 & 0x80) && (bldcnt & t2)) {                                       /* semi-transparent / bitmap sprite */
@@ -757,6 +796,20 @@ static void compose_line(Engine* e, int eng, int y, uint32_t disp, uint32_t* lin
         for (int bg = 3; bg >= 0; bg--) if (bg_on[bg] && (R16(e, 0x08 + bg * 2) & 3) == prio) order[norder++] = bg;
         if (obj_on) order[norder++] = 4 + prio;
     }
+    /* the layers with a pixel on this line (the others show nowhere on it) */
+    int shown[20], nshown = 0;
+    {
+        int has[8] = { 0 };
+        for (int bg = 0; bg < 4; bg++) if (bg_on[bg] && !(bg == 0 && bg_3d)) {
+            uint32_t any = 0;
+            for (int x = 0; x < 256; x++) any |= bgl[bg].col[x];
+            has[bg] = (any & PX_OPAQUE) != 0;
+        }
+        uint32_t prios = 0;                                         /* bit p: a sprite pixel of priority p */
+        if (obj_on) for (int x = 0; x < 256; x++) prios |= ((objl.col[x] >> 16) & 1u) << (objl.prio[x] & 3);
+        for (int p = 0; p < 4; p++) has[4 + p] = (prios >> p) & 1;
+        for (int k = 0; k < norder; k++) if ((order[k] == 0 && bg_3d) || has[order[k]]) shown[nshown++] = order[k];
+    }
     /* GL mode (engine A with the 3D layer on): the 3D layer is drawn on the GPU at
      * high resolution, so for each pixel record how it shows (see gl_render.c). */
     int gl3d = eng == 0 && bg_3d && bg_on[0] && g_comp_gl && dst;
@@ -790,6 +843,10 @@ static void compose_line(Engine* e, int eng, int y, uint32_t disp, uint32_t* lin
         }
         if (!tx || txa > 0 || txb < 255) memset(&g_tx_vis[eng][y * 256], 0, 256);
     }
+    /* the layer on top as g_eng_layer / g_comp_layer name it, by its flag (v1 >> 24) */
+    static uint8_t top_code[256];
+    if (!top_code[0]) for (int f = 0; f < 256; f++)
+        top_code[f] = (uint8_t)(f == MARK3D ? 6 : (f & 0x90) ? 4 : (f & 1) ? 0 : (f & 2) ? 1 : (f & 4) ? 2 : (f & 8) ? 3 : 5);
     static uint16_t ink_at[256], ink2_at[256];                                    /* list index + 1 of a letter whose own pixel this is */
     /* a language file's line over a box blended with the 3D: the text-free pixel blends as the box does (info flag 255) */
     static uint8_t nt_blend[256][3]; static uint32_t nt_c2[256];
@@ -803,7 +860,7 @@ static void compose_line(Engine* e, int eng, int y, uint32_t disp, uint32_t* lin
             /* a pixel blended (alpha) with the one behind it: that one shows through too */
             int thru = 0, alpha_ok = ((bldcnt >> 6) & 3) == 1 && (wm & 0x20);
             ink_at[x] = 0; ink2_at[x] = 0;
-            for (int k = norder - 1; k >= 0; k--) {                   /* front to back */
+            for (int k = norder - 1; k >= 0 && !covered; k--) {       /* front to back (once covered, nothing below shows) */
                 int L = order[k];
                 if (L >= 4) {                                       /* sprites of priority L - 4: vis bits 4-7 */
                     if (!covered && (wm & 0x10) && (!thru || ((bldcnt >> 12) & 1))) {
@@ -925,8 +982,8 @@ static void compose_line(Engine* e, int eng, int y, uint32_t disp, uint32_t* lin
             g_tx_vis[eng][idx] = vis;
         }
         uint8_t drawn = 0;
-        for (int k = 0; k < norder; k++) {
-            int L = order[k];
+        for (int k = 0; k < nshown; k++) {
+            int L = shown[k];
             uint32_t v;
             if (L >= 4) {
                 if (!(wm & 0x10) || !(objl.col[x] & PX_OPAQUE) || objl.prio[x] != L - 4) continue;
@@ -954,11 +1011,11 @@ static void compose_line(Engine* e, int eng, int y, uint32_t disp, uint32_t* lin
         int fx = (wm & 0x20) != 0;
         if (dst) {                                                  /* each engine: which layer is on top (character creation's pieces) */
             uint32_t f = v1 >> 24;
-            g_eng_layer[eng][y * 256 + x] = (uint8_t)(f == MARK3D ? 6 : (f & 0x90) ? 4 : (f & 1) ? 0 : (f & 2) ? 1 : (f & 4) ? 2 : (f & 8) ? 3 : 5);
+            g_eng_layer[eng][y * 256 + x] = top_code[f];
         }
         if (gl3d) {                                                 /* which layer is on top (dynamic widescreen: windows by layer) */
             uint32_t f = v1 >> 24;
-            g_comp_layer[y * 256 + x] = (uint8_t)(f == MARK3D ? 6 : (f & 0x90) ? 4 : (f & 1) ? 0 : (f & 2) ? 1 : (f & 4) ? 2 : (f & 8) ? 3 : 5);
+            g_comp_layer[y * 256 + x] = top_code[f];
         }
         if (!dst) { line6[x] = color_composite(v1, v2, bldcnt, fx, eva, evb, evy); continue; }
         if (gl3d && (v1 >> 24) == MARK3D) {                         /* 3D on top */
@@ -1057,12 +1114,16 @@ double g_t2d_ms;
 #include <time.h>
 #if defined(_WIN32) && !defined(TIME_UTC)                       /* (MinGW with the old C runtime) */
 #include <windows.h>
-static double ms_now2(void) { LARGE_INTEGER c, f; QueryPerformanceCounter(&c); QueryPerformanceFrequency(&f); return (double)c.QuadPart * 1e3 / (double)f.QuadPart; }
+static inline double ms_now2(void) { LARGE_INTEGER c, f; QueryPerformanceCounter(&c); QueryPerformanceFrequency(&f); return (double)c.QuadPart * 1e3 / (double)f.QuadPart; }
 #else
-static double ms_now2(void) { struct timespec t; timespec_get(&t, TIME_UTC); return t.tv_sec * 1e3 + t.tv_nsec / 1e6; }
+static inline double ms_now2(void) { struct timespec t; timespec_get(&t, TIME_UTC); return t.tv_sec * 1e3 + t.tv_nsec / 1e6; }
 #endif   /* always on: bug reports show 2D time */
 void gpu_render_line_(int line);
+#ifdef __EMSCRIPTEN__
+void gpu_render_line(int line) { gpu_render_line_(line); }   /* (not timed: nothing on the page reads it, each clock read is a call out to JS; DQIX_FRAMETIME's 2D reads 0 here) */
+#else
 void gpu_render_line(int line) { double t0 = ms_now2(); gpu_render_line_(line); g_t2d_ms += ms_now2() - t0; }
+#endif
 /* DQIX_PRESENT_FROM=frame (tests: fast replays): nothing is drawn before that
  * frame, only the game runs. Drawing starts a little early so that pictures the
  * game keeps between frames (display capture) are there again. */

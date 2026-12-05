@@ -71,7 +71,9 @@ static inline void tx_write_v(uint32_t addr, int size, uint32_t diff) {
         /* main RAM (the canvases): only what changed; VRAM: all of it (the game
          * uploads textures there with plain CPU copies: a texel that happens to
          * keep its value is still a new picture) */
-        if ((addr >> 24) == 0x02 && (addr >> 20) != 0x024) tx_forget_changed(addr, size, diff);
+        if ((addr >> 24) == 0x02 && (addr >> 20) != 0x024) {   /* (only pages with tags: most writes have none; an aligned write stays in its page) */
+            if (g_tx_ram_pages[(addr & 0x3FFFFFu) >> 12]) tx_forget_changed(addr, size, diff);
+        }
         else if ((addr >> 24) == 0x06) tx_forget(addr, size);
     }
 }

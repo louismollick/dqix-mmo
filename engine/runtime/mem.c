@@ -94,13 +94,15 @@ uint8_t* vram7_ptr(uint32_t a) {
 }
 
 uint8_t* vram_ptr(uint32_t a) {
-    uint32_t idx = ((a & 0x00FFFFFFu) % 0x00A00000u) / 0x4000u;
+    uint32_t o = a & 0x00FFFFFFu;
+    if (o >= 0x00A00000u) o -= 0x00A00000u;                     /* (o % 0xA00000: o is under twice that) */
+    uint32_t idx = o / 0x4000u;
     uint8_t* p = vram_page[idx];
     return p ? p + (a & 0x3FFF) : NULL;
 }
 
 /* ---------------------------------------------------------------- core */
-static inline uint8_t* resolve(uint32_t a, int write) {
+__attribute__((always_inline)) static inline uint8_t* resolve(uint32_t a, int write) {   /* (inlined: every game memory access comes here) */
     if (g_dtcm_enabled && (a & ~(DTCM_SIZE - 1)) == g_dtcm_base) return &g_dtcm[a & (DTCM_SIZE - 1)];
     switch (a >> 24) {
     case 0x00: case 0x01:
