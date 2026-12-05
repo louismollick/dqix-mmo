@@ -15,7 +15,8 @@
  */
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { cpus } from "node:os";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
+import { engineVersion } from "./engine-version";
 
 export interface Built {
   /** The engine binary. */
@@ -84,4 +85,17 @@ export function buildGame(opts: {
   writeFileSync(stampFile, stamp);
   log(`built in ${Math.round((performance.now() - t0) / 1000)} s`);
   return built;
+}
+
+// `bun src/build.ts <rom> <data>`: builds this checkout's engine into `data` (pruning the other
+// versions) and prints the build's Built (JSON). e2e/run.ts does, for its stacks' shadows.
+if (import.meta.main) {
+  const [rom, data] = process.argv.slice(2);
+  if (!rom || !data) throw new Error("usage: bun src/build.ts <rom> <data>");
+  const engine = resolve(import.meta.dir, "../../../engine");
+  const version = engineVersion(engine);
+  const log = (line: string) => console.error(line);
+  // (absolute: the build's tools run in engine/)
+  const built = buildGame({ rom: resolve(rom), engine, data: resolve(data), version, prune: true, log });
+  console.log(JSON.stringify(built));
 }

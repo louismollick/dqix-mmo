@@ -78,7 +78,7 @@ async function play(page: Page, round: number) {
   }
 }
 
-const browser = profiles();
+const browser = profiles([], { cheats: true }); // (A cheats in 2.)
 let failed = false;
 const check = (what: string, ok: boolean) => {
   console.log(`${ok ? "ok  " : "FAIL"} ${what}`);
