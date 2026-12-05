@@ -46,10 +46,47 @@ export function publishVisit(runner: VisitRunner, room: VisitRoomClient): void {
   };
 }
 
+/** Frames FrameLog keeps (about 2 minutes at the DS's pace). */
+export const FRAME_LOG = 8192;
+/** Times FrameLog keeps per frame. */
+export const FRAME_TIMES = 4;
+
+/**
+ * window.__dqixFrames (dev only): when each of the page's engine frames
+ * started and ended its parts, for e2e/bench.ts. Frame n's 4 times
+ * (performance.now(), at `times[(n % FRAME_LOG) * FRAME_TIMES]`): the engine
+ * done with it (engine.ts webFrame called), the page's work on it done
+ * (onFrame), the next frame due (the wait for the display over), back into
+ * the engine. The engine's own time on frame n is its first time minus frame
+ * n-1's last; the page's is the rest but the wait.
+ */
+export interface FrameLog {
+  /** Frames logged so far: the newest is count - 1. */
+  count: number;
+  times: Float64Array;
+}
+
+/** Starts window.__dqixFrames (dev only): the engine logs each frame into it with logFrame. */
+export function publishFrameLog(): FrameLog {
+  const log = { count: 0, times: new Float64Array(FRAME_LOG * FRAME_TIMES) };
+  window.__dqixFrames = log;
+  return log;
+}
+
+/** One frame's times (FrameLog says which), the last now. */
+export function logFrame(log: FrameLog, entered: number, paged: number, due: number): void {
+  const i = (log.count++ % FRAME_LOG) * FRAME_TIMES;
+  log.times[i] = entered;
+  log.times[i + 1] = paged;
+  log.times[i + 2] = due;
+  log.times[i + 3] = performance.now();
+}
+
 declare global {
   interface Window {
     __dqix?: DqixHandle;
     __visit?: VisitHandle;
+    __dqixFrames?: FrameLog;
   }
 }
 

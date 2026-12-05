@@ -1,5 +1,5 @@
 /** Shared by the e2e scripts: a player in their own browser profile, in the real app. */
-import { readFileSync, rmSync } from "node:fs";
+import { readFileSync, rmSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { sealed } from "@dqix-mmo/protocol/save";
@@ -34,7 +34,7 @@ export const BOOT = "600:A:5;800:A:5;1000:A:5;1200:A:5;1400:A:5;1600:A:5;1800:A:
  * the tab built stays in a profile's storage, so only its first run builds.
  * E2E_CORES=n caps each tab's build at n compilers.
  */
-const PROFILES = process.env.E2E_PROFILES ?? join(homedir(), ".cache", "dqix-mmo-e2e");
+export const PROFILES = process.env.E2E_PROFILES ?? join(homedir(), ".cache", "dqix-mmo-e2e");
 
 /**
  * Stops the run at the first WebGL error a page of this browser logs (Chrome's
@@ -173,4 +173,25 @@ export function playTime(save: Uint8Array): number | null {
   if (save.length < 0x8000 || !sealed(save, 0)) return null;
   const v = new DataView(save.buffer, save.byteOffset, save.byteLength);
   return v.getUint16(16024, true) * 3600 + v.getUint8(16026) * 60 + v.getUint8(16027);
+}
+
+/** Both DS screens as the game drew them this frame (dqix_screen, 256x384), to a PNG. */
+export async function dsScreens(page: Page, path: string) {
+  const url = await page.evaluate(() => {
+    const m = window.__dqix?.module;
+    if (!m) throw new Error("no window.__dqix");
+    const px = m.HEAPU32.subarray(m._dqix_screen() >> 2, (m._dqix_screen() >> 2) + 256 * 384);
+    const img = new ImageData(256, 384);
+    const out = new Uint32Array(img.data.buffer);
+    for (let i = 0; i < px.length; i++) {
+      const p = px[i] ?? 0;
+      out[i] = 0xff000000 | ((p & 0xff) << 16) | (p & 0xff00) | ((p >> 16) & 0xff);
+    }
+    const c = document.createElement("canvas");
+    c.width = 256;
+    c.height = 384;
+    c.getContext("2d")?.putImageData(img, 0, 0);
+    return c.toDataURL("image/png");
+  });
+  writeFileSync(path, Buffer.from(url.split(",")[1] ?? "", "base64"));
 }
