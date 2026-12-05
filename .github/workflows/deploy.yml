@@ -71,6 +71,9 @@ jobs:
             build/toolchain-downloads
           key: toolchain-${{ hashFiles('scripts/setup-toolchain.sh', 'scripts/build-toolchain-bundle.sh') }}
       - run: scripts/setup-toolchain.sh
+      # Every player keeps the game built for this toolchain version: a runtime that
+      # compiles differently each time would make each deploy rebuild it for everyone.
+      - run: scripts/check-reproducible-runtime.sh
       # The toolchain to R2 and the site built: everything but the Worker, before the shadow changes.
       - run: scripts/deploy.sh build
         env:
