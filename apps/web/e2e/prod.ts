@@ -10,7 +10,7 @@
  *   bun e2e/prod.ts <rom.nds> [--site URL] [--headed] [--fresh]
  *
  * --site: another deploy (default https://dqix-mmo.louismollick.com/).
- * --headed: a real window on the real GPU (default headless, software GL).
+ * --headed: a real window (takes the owner's focus; default headless, on the real GPU too).
  * --fresh: an empty profile, as a new player (the full build: minutes).
  * The profile is ~/.cache/dqix-mmo-e2e/prod (it holds the ROM: outside the
  * repo). Screenshots: e2e/prod-*.png (gitignored). Exits 1 on a failure.

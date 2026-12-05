@@ -15,7 +15,7 @@
  *
  * --all prints every measure, not only the flagged ones. It says when the two
  * ran differently (another machine, Chrome, GL renderer, save, display, size,
- * display refresh rate), since then they don't compare. Exits 1 when
+ * headless or not, display refresh rate), since then they don't compare. Exits 1 when
  * something is worse. Doesn't need a stack: run it straight with bun.
  */
 import { readFileSync } from "node:fs";
@@ -87,7 +87,7 @@ export interface BenchResult {
     chrome: string;
     /** The display's refresh rate the page saw (requestAnimationFrame per second). */
     rafHz: number;
-    /** Enhanced's WebGL renderer as the page logged it ("" in Classic): SwiftShader is software. */
+    /** The GPU Chrome drew with (SwiftShader is software), then Enhanced's own line ("... 3D at 2x"; none in Classic). */
     gl: string;
     /** The 1-minute load average as each measured run started: another busy program skews them. */
     load: number[];

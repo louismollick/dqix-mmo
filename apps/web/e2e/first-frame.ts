@@ -25,7 +25,7 @@ export interface FirstFrameOptions {
   rtt?: number;
   slow?: number;
   params?: string;
-  /** The browser window: its size and more of its options (bench.ts: headed, a phone's). */
+  /** The browser window: its size and more of its options (bench.ts: a phone's). */
   viewport?: Parameters<Profiles["context"]>[1];
   more?: Parameters<Profiles["context"]>[2];
   /** The display setting (display.ts), else the profile's own (Enhanced at first). */

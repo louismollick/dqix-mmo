@@ -34,6 +34,9 @@ has the decisions.
   a stack of its own, never the owner's `bun run dev`.
 - Take its screenshots before and after the change, and show the
   `e2e/compare.ts` sheet in your report.
+- Browsers stay headless, the e2e scripts' and any of your own (headless
+  Playwright, or the in-app preview): a window takes the owner's focus.
+  `E2E_HEADED=1` or prod.ts's `--headed` only when the owner asks.
 - A change that may make the game cheaper or costlier to run: `bench`
   before and after it, and show `e2e/bench-compare.ts`'s output.
 
@@ -76,4 +79,5 @@ the mistake impossible, a type, or a check whose error says what to do.
 | Every game's saves are its server copy's; pages store none                                    | `Env.SHADOW_URL`/`SHADOW_SECRET` required (`apps/server/src/env.ts`); no page save route (docs/adr/0007)                         |
 | Both copies of a console boot with the same clock, side, week, language and delay             | `consoleEnv` in `packages/protocol/src/boot.ts` (boot settings always win), used by the page and the shadow host; `boot.test.ts` |
 | The same source builds the same toolchain bundle (a new bundle rebuilds every player's game)  | `scripts/check-reproducible-runtime.sh` in deploy.yml; `SOURCE_DATE_EPOCH` in `scripts/web-env.sh`                               |
+| e2e browsers open no window unless the owner asks                                             | `profiles()` in `apps/web/e2e/player.ts` decides headless (`E2E_HEADED`); its `more` can't set it                                |
 | e2e never touches `bun run dev`                                                               | `APP` has no default (`apps/web/e2e/player.ts`); `e2e/run.ts` starts its own stack                                               |
