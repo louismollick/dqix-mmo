@@ -81,26 +81,29 @@ const game = JSON.parse(
 unlock(BUILD_LOCK);
 
 /**
- * The stack's ports, picked now (after the build, so nothing takes them
- * meanwhile), each held until all are. Vite's is the first free from 5199: it
- * is the page's origin, and a browser profile keeps the game it built per
- * origin, so a run alone gets the same one each time. The rest: any free.
+ * The stack's ports but vite's, picked now (after the build, so nothing takes
+ * them meanwhile), each held until all are, on both of localhost's addresses
+ * (node takes ::1 for it, Bun 127.0.0.1).
  */
 async function pickPorts() {
   const held: Server[] = [];
-  const hold = (port: number) =>
+  const listen = (port: number, host: string) =>
     new Promise<number | null>((ok) => {
       const s = createServer().once("error", () => ok(null));
-      s.listen(port, "localhost", () => {
+      s.listen(port, host, () => {
         held.push(s);
         const a = s.address();
         ok(a && typeof a === "object" ? a.port : null);
       });
     });
-  let vite = 5199;
-  while (!(await hold(vite))) vite++;
-  const any = async () => (await hold(0)) ?? Promise.reject(new Error("no free port"));
-  const ports = { vite, api: await any(), shadow: await any(), inspector: await any() };
+  const any = async () => {
+    for (let i = 0; i < 10; i++) {
+      const port = await listen(0, "::1");
+      if (port && (await listen(port, "127.0.0.1"))) return port;
+    }
+    throw new Error("no free port");
+  };
+  const ports = { api: await any(), shadow: await any(), inspector: await any() };
   await Promise.all(held.map((s) => new Promise((r) => s.close(r))));
   return ports;
 }
@@ -141,6 +144,18 @@ for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"] as const)
     stop();
     process.exit(128 + constants.signals[signal]);
   });
+
+/** Waits until part `name` of the stack logs `line`, up to `minutes`: its first group. */
+async function logged(name: string, line: RegExp, minutes: number): Promise<string> {
+  const until = Date.now() + minutes * 60_000;
+  for (;;) {
+    if (died) throw new Error(died);
+    const got = readFileSync(join(LOGS, `${name}.log`), "utf8").match(line)?.[1];
+    if (got) return got;
+    if (Date.now() > until) throw new Error(`${name} never logged ${line}`);
+    await new Promise((r) => setTimeout(r, 250));
+  }
+}
 
 /** Waits until `url` answers (any status), up to `minutes`. */
 async function ready(url: string, minutes: number) {
@@ -188,17 +203,20 @@ try {
     DQIX_SHADOW_EXTRACT: game.extract,
     SHADOW_ANY_CLOCK: "1", // (the scripts pin the clock: player.ts)
   });
-  start("vite", ["bunx", "vite", "--port", String(PORTS.vite), "--strictPort"], WEB, {
+  // Vite takes the first free port from 5199 itself: it is the page's origin, and a browser profile keeps
+  // the game it built per origin, so a run alone gets the same one each time
+  start("vite", ["bunx", "vite", "--port", "5199"], WEB, {
     DQIX_API: `http://localhost:${PORTS.api}`,
     DQIX_VITE_CACHE: join(STATE, "vite"),
   });
-  await ready(`http://localhost:${PORTS.vite}/`, 1);
+  const vite = await logged("vite", /http:\/\/localhost:(\d+)\//, 1);
+  await ready(`http://localhost:${vite}/`, 1);
   await ready(`http://localhost:${PORTS.api}/api/online`, 1);
   await ready(`http://localhost:${PORTS.shadow}/health`, 1);
-  console.log(`e2e stack up: ${JSON.stringify(PORTS)}`);
+  console.log(`e2e stack up: ${JSON.stringify({ vite, ...PORTS })}`);
   const run = spawn("bun", [join(WEB, "e2e", `${script.replace(/\.ts$/, "")}.ts`), ...args], {
     cwd: WEB,
-    env: { ...process.env, APP: `http://localhost:${PORTS.vite}/`, SHADOW_SECRET: SECRET },
+    env: { ...process.env, APP: `http://localhost:${vite}/`, SHADOW_SECRET: SECRET },
     stdio: "inherit",
   });
   running = run;
