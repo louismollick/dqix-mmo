@@ -28,9 +28,8 @@
  *   --label L      in the result's file name (e.g. before, after)
  *   --params Q     more URL params for the page (dev: the engine's environment), as a query string
  *
- * Fails when a typed key takes longer than NAME_MAX_FRAMES to show, or the
- * CHECK name typed in a burst comes out differently between runs (see its
- * picture: e2e/bench/latency-name-<label>.png).
+ * Fails when a typed key takes longer than NAME_MAX_FRAMES to show (that
+ * names come out right is e2e/layout.ts's new-game run's check).
  *
  * Prints each scenario's lags (median, p90, max, in ms and engine frames)
  * over all runs, and writes them to e2e/bench/latency-<date>-<commit>[-label].json
@@ -41,7 +40,7 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { parseArgs } from "node:util";
 import type { BrowserContext, Page } from "playwright-core";
-import { APP, BOOT, DEV_PARAMS, dsScreens, PINNED_CLOCK, prepare, profiles, sleep } from "./player";
+import { APP, BOOT, DEV_PARAMS, PINNED_CLOCK, prepare, profiles, sleep } from "./player";
 
 const { values: opt, positionals } = parseArgs({
   allowPositionals: true,
@@ -64,15 +63,11 @@ const NAME = "Mira";
 const TYPE_GAP_MS = 120;
 /**
  * Every key typed shows in the name's box within this many engine frames: a
- * letter takes the game about 8 (its key pressed 2 frames, let go 2, then
+ * letter takes the game about 8 (its key pressed 2 frames, let go 3, then
  * drawn), a capital a Shift's press more. Keys queued behind slower presses
  * took up to 29.
  */
 const NAME_MAX_FRAMES = 15;
-/** Typed in a burst after: a letter, a capital, a digit, an accent and a sign (each of the keyboard's pages). */
-const CHECK = ["A", "b", "1", "é", "C", "!", "z"];
-/** The pictures of the name's box once CHECK was typed: one, if every run typed it the same. */
-const checked = new Set<string>();
 /** Presses in the menu, and the picture before each that doesn't count as its answer. */
 const MENU_PRESSES = 12;
 const IDLE_MS = 1100;
@@ -219,23 +214,6 @@ async function name(ctx: BrowserContext): Promise<Lag[]> {
   await typeAll([...NAME]);
   await typeAll(Array.from(NAME, () => "Backspace"));
   const { keys, samples } = await probe(page);
-  // then CHECK in a burst (every page of the game's keyboard, both cases): the name it came out as
-  await page.evaluate(() => window.__lag && (window.__lag.on = false));
-  for (const k of CHECK)
-    if (k === "é")
-      // (no such key on Playwright's US keyboard: as a French keyboard's comes)
-      await page.evaluate(() => dispatchEvent(new KeyboardEvent("keydown", { key: "é", code: "Digit2" })));
-    else await page.keyboard.press(k, { delay: 20 });
-  await sleep(5000);
-  await dsScreens(page, join(OUT, `latency-name-${opt.label ?? "last"}.png`));
-  checked.add(
-    await page.evaluate(() => {
-      const m = window.__dqix?.module;
-      if (!m) return "";
-      const at = (m._dqix_screen() >> 2) + 192 * 256;
-      return [...m.HEAPU32.subarray(at + 30 * 256, at + 50 * 256)].join(",");
-    }),
-  );
   await page.close();
   // each key's answer: the box's next new picture after the one before it answered
   const lags: Lag[] = [];
@@ -303,15 +281,6 @@ try {
   }
 } finally {
   await browser.close();
-}
-if (checked.size) {
-  const { createHash } = await import("node:crypto");
-  const ids = [...checked].map((c) => createHash("sha1").update(c).digest("hex").slice(0, 10));
-  console.log(
-    `name: ${CHECK.join("")} came out as ${ids.join(", ")} (one picture: every run typed it alike)`,
-  );
-  Object.assign(result, { checked: ids });
-  if (checked.size > 1) failures.push(`name: ${CHECK.join("")} came out differently in different runs`);
 }
 const commit = execFileSync("git", ["rev-parse", "--short", "HEAD"]).toString().trim();
 const file = join(

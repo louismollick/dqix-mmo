@@ -48,9 +48,10 @@ static int key_for(uint32_t c, Key* k) {
     return 0;
 }
 
-/* A key is held 2 frames, then let go 2 (with the keyboard redrawn, for the next press's page
- * and case): the game looks at the touch screen every other frame, so 1 misses keys. Any slower
- * and letters typed at a typist's pace queue up behind each other. */
+/* A key is held 2 frames, then let go 3 (the frame the hold ends and LET_GO_FRAMES more, the
+ * keyboard redrawn for the next press's page and case): the game looks at the touch screen every
+ * other frame, so 1 of either misses keys. Any slower and letters typed at a typist's pace queue
+ * up behind each other. */
 enum { TAP_FRAMES = 2, LET_GO_FRAMES = 2 };
 static void tap(int x, int y) { g_tap_x = x; g_tap_y = y; g_tap_frames = TAP_FRAMES; }
 
