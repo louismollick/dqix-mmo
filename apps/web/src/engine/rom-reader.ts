@@ -118,8 +118,12 @@ const FileReaderSync = (
 
 /**
  * Reads parts of a file synchronously: in a Worker with FileReaderSync; on
- * the page with a synchronous request for that byte range of the file's blob:
- * URL, the only synchronous read there is (about 0.3 ms for a chunk).
+ * the page with a synchronous request for the part's blob: URL, the only
+ * synchronous read there is (about 0.3 ms for a chunk). Such a request only
+ * gives text: bytes as characters with charset x-user-defined, behind a 0
+ * byte, since text that starts with a byte order mark (FF FE, FE FF, EF BB
+ * BF, which the ROM has) would be decoded as UTF-16 or UTF-8 whatever the
+ * charset.
  */
 function fileReadSync(file: Blob): ReadSync {
   const lost = () =>
@@ -139,21 +143,25 @@ function fileReadSync(file: Blob): ReadSync {
       return out;
     };
   }
-  const url = URL.createObjectURL(file); // (for the page's life: the game reads it until the page goes)
+  const zero = new Uint8Array(1);
   return (off, n) => {
-    const x = new XMLHttpRequest();
-    x.open("GET", url, false);
-    x.overrideMimeType("text/plain; charset=x-user-defined"); // (bytes as characters 0-255: a page's synchronous request gets text only)
-    x.setRequestHeader("Range", `bytes=${off}-${off + n - 1}`);
+    const url = URL.createObjectURL(new Blob([zero, file.slice(off, off + n)])); // (the file's part, not a copy)
     try {
-      x.send();
-    } catch {
-      throw lost();
+      const x = new XMLHttpRequest();
+      x.open("GET", url, false);
+      x.overrideMimeType("text/plain; charset=x-user-defined");
+      try {
+        x.send();
+      } catch {
+        throw lost();
+      }
+      const s = x.responseText;
+      if (x.status !== 200 || s.length !== n + 1) throw lost();
+      const out = new Uint8Array(n);
+      for (let i = 0; i < n; i++) out[i] = s.charCodeAt(i + 1) & 0xff;
+      return out;
+    } finally {
+      URL.revokeObjectURL(url);
     }
-    const s = x.responseText;
-    if (x.status !== 206 || s.length !== n) throw lost();
-    const out = new Uint8Array(n);
-    for (let i = 0; i < n; i++) out[i] = s.charCodeAt(i) & 0xff;
-    return out;
   };
 }
