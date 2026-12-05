@@ -37,15 +37,23 @@ export const BOOT = "600:A:5;800:A:5;1000:A:5;1200:A:5;1400:A:5;1600:A:5;1800:A:
  */
 export const PROFILES = process.env.E2E_PROFILES ?? join(homedir(), ".cache", "dqix-mmo-e2e");
 
+const taken = new Map<string, string>();
 /**
  * The profile `name` for this run: PROFILES/<name>, or <name>-2, -3... while
- * another run (another process) has it open. Held until this run ends.
+ * another run (another process) has it open. Held until this run ends; the
+ * same one each time it's asked for.
  */
 export function profileDir(name: string): string {
+  const had = taken.get(name);
+  if (had) return had;
   mkdirSync(PROFILES, { recursive: true });
   for (let i = 1; ; i++) {
     const dir = join(PROFILES, i === 1 ? name : `${name}-${i}`);
-    if (lock(`${dir}.lock`)) return dir;
+    if (!lock(`${dir}.lock`)) continue;
+    taken.set(name, dir);
+    // (its game may need building in the tab: a timed first load isn't the usual one)
+    if (i > 1) console.log(`profile ${dir}: another run has ${name}`);
+    return dir;
   }
 }
 
@@ -68,8 +76,8 @@ export function failOnWebGLErrors(c: BrowserContext, name: string) {
  * Stops the run when a page of this browser hears the server's copy of its
  * game caught it or stopped (net/shadow.ts: "shadow caught", "shadow stopped",
  * which a game the shadow couldn't follow gets too), or a Visit's did
- * (visit-room.ts: "stopped matching", "The server's copy of the Visit
- * stopped"): an honest run's game must match it all the way. Seen through
+ * (visit-room.ts: "stopped matching", "Out of sync", "The server's copy of
+ * the Visit stopped"): an honest run's game must match it all the way. Seen through
  * the page's report() (report.ts). A script that cheats on purpose says so:
  * profiles(args, { cheats: true }).
  */
@@ -78,7 +86,7 @@ export async function failOnCatches(c: BrowserContext, name: string, cheats = fa
     const caught =
       kind === "shadow caught" ||
       kind === "shadow stopped" ||
-      (kind === "visit" && /stopped matching|server's copy/.test(message));
+      (kind === "visit" && /stopped matching|server's copy|Out of sync/.test(message));
     if (!caught) return;
     if (cheats) return console.log(`${name}: ${kind} (expected: the script cheats): ${message}`);
     console.log(`FAIL ${name}: ${kind}, in a script that doesn't cheat: ${message}`);

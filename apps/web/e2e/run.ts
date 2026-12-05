@@ -9,32 +9,25 @@
  * The shadow's game is built from the main checkout's rom/dqix.nds (AGENTS.md)
  * into engine/build/shadow-e2e the first time and after the engine changes (a
  * few minutes; one run builds, the others wait for it). Each run's stack logs
- * to engine/build/e2e-stack/<run>/ (printed at the start, kept).
+ * to engine/build/e2e-stack/<run>/ (printed at the start, kept). Runs in one
+ * checkout share its engine/ and build/: one that changes them (relink) runs
+ * alone there.
  * To use a stack already running instead:
  * APP=http://localhost:PORT/ bun e2e/<script>.ts ...
  */
 import { type ChildProcess, execFileSync, spawn } from "node:child_process";
 import { existsSync, mkdirSync, openSync, readFileSync, rmSync } from "node:fs";
-import { createServer } from "node:net";
+import { createServer, type Server } from "node:net";
+import { constants } from "node:os";
 import { join } from "node:path";
 import { engineVersion } from "../../shadow/src/engine-version";
-import { lock, unlock } from "./lock";
+import { holder, lock, unlock } from "./lock";
 
 const [script, ...args] = process.argv.slice(2);
 if (!script) throw new Error("usage: bun e2e/run.ts <script> [its arguments...]");
 
 const WEB = join(import.meta.dirname, "..");
 const ROOT = join(WEB, "../..");
-/** A port nothing listens on now (the system's pick). */
-const freePort = () =>
-  new Promise<number>((ok, fail) => {
-    const s = createServer().on("error", fail);
-    s.listen(0, () => {
-      const a = s.address();
-      s.close(() => (a && typeof a === "object" ? ok(a.port) : fail(new Error("no port"))));
-    });
-  });
-const PORTS = { vite: await freePort(), api: await freePort(), shadow: await freePort() };
 const SECRET = "e2e";
 const rom = join(
   execFileSync("git", ["rev-parse", "--path-format=absolute", "--git-common-dir"], { cwd: ROOT })
@@ -74,7 +67,10 @@ const BUILDS = join(ROOT, "engine/build/shadow-e2e");
 mkdirSync(BUILDS, { recursive: true });
 const BUILD_LOCK = join(BUILDS, "build.lock");
 for (let said = false; !lock(BUILD_LOCK); said = true) {
-  if (!said) console.log("waiting for another run's build of the shadow's game");
+  if (!said)
+    console.log(
+      `waiting for another run's build of the shadow's game (${BUILD_LOCK}: pid ${holder(BUILD_LOCK)})`,
+    );
   await new Promise((r) => setTimeout(r, 2000));
 }
 const game = JSON.parse(
@@ -83,6 +79,32 @@ const game = JSON.parse(
     .trim(),
 ) as { bin: string; extract: string };
 unlock(BUILD_LOCK);
+
+/**
+ * The stack's ports, picked now (after the build, so nothing takes them
+ * meanwhile), each held until all are. Vite's is the first free from 5199: it
+ * is the page's origin, and a browser profile keeps the game it built per
+ * origin, so a run alone gets the same one each time. The rest: any free.
+ */
+async function pickPorts() {
+  const held: Server[] = [];
+  const hold = (port: number) =>
+    new Promise<number | null>((ok) => {
+      const s = createServer().once("error", () => ok(null));
+      s.listen(port, "localhost", () => {
+        held.push(s);
+        const a = s.address();
+        ok(a && typeof a === "object" ? a.port : null);
+      });
+    });
+  let vite = 5199;
+  while (!(await hold(vite))) vite++;
+  const any = async () => (await hold(0)) ?? Promise.reject(new Error("no free port"));
+  const ports = { vite, api: await any(), shadow: await any(), inspector: await any() };
+  await Promise.all(held.map((s) => new Promise((r) => s.close(r))));
+  return ports;
+}
+const PORTS = await pickPorts();
 
 const procs: ChildProcess[] = [];
 /** The first of the stack to exit early, and how: the run stops there. */
@@ -111,10 +133,14 @@ const answers = (url: string) =>
     () => true,
     () => false,
   );
-process.on("SIGINT", () => {
-  stop();
-  process.exit(130);
-});
+/** The script, once it runs. */
+let running: ChildProcess | undefined;
+for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"] as const)
+  process.on(signal, () => {
+    running?.kill(signal);
+    stop();
+    process.exit(128 + constants.signals[signal]);
+  });
 
 /** Waits until `url` answers (any status), up to `minutes`. */
 async function ready(url: string, minutes: number) {
@@ -140,6 +166,8 @@ try {
       "wrangler.visits.jsonc",
       "--port",
       String(PORTS.api),
+      "--inspector-port",
+      String(PORTS.inspector),
       "--persist-to",
       join(STATE, "server"),
       "--var",
@@ -148,6 +176,7 @@ try {
       `SHADOW_SECRET:${SECRET}`,
     ],
     join(ROOT, "apps/server"),
+    { WRANGLER_REGISTRY_PATH: join(STATE, "registry") }, // (not shared with other wranglers: bun run dev's)
   );
   start("shadow", ["bun", "src/main.ts"], SHADOW, {
     PORT: String(PORTS.shadow),
@@ -172,7 +201,11 @@ try {
     env: { ...process.env, APP: `http://localhost:${PORTS.vite}/`, SHADOW_SECRET: SECRET },
     stdio: "inherit",
   });
-  process.exitCode = await new Promise<number>((r) => run.on("exit", (code) => r(code ?? 1)));
+  running = run;
+  const code = await new Promise<number>((r) => run.on("exit", (code) => r(code ?? 1)));
+  // A part of the stack that stopped meanwhile fails the run too (a page may not have noticed)
+  if (died) console.log(`FAIL ${died}`);
+  process.exitCode = died ? code || 1 : code;
 } finally {
   stop();
   rmSync(STATE, { recursive: true, force: true, maxRetries: 5 }); // (retried: the stack may still be stopping)

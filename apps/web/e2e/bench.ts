@@ -77,7 +77,7 @@ import {
   stats,
   values,
 } from "./bench-compare";
-import { firstFrames } from "./first-frame";
+import { NAME as FIRST_FRAME, firstFrames } from "./first-frame";
 import {
   APP,
   BOOT,
@@ -181,7 +181,7 @@ function seconds(t: string): number {
   return (rest ?? "").split(":").reduce((s, p) => s * 60 + Number(p), 0) + Number(days) * 86400;
 }
 /** The Chrome running this profile and every process it started. */
-function chromeProcesses(profileDir: string): Proc[] {
+function chromeProcesses(profile: string): Proc[] {
   const rows = execFileSync("ps", ["-A", "-o", "pid=,ppid=,time=,rss=,command="], { maxBuffer: 1 << 26 })
     .toString()
     .split("\n")
@@ -195,9 +195,9 @@ function chromeProcesses(profileDir: string): Proc[] {
       cmd: cmd ?? "",
     }));
   const root = rows.find(
-    (r) => r.cmd.includes(`--user-data-dir=${profileDir}`) && !r.cmd.includes("--type="),
+    (r) => ` ${r.cmd} `.includes(` --user-data-dir=${profile} `) && !r.cmd.includes("--type="), // (not <name>-2's)
   );
-  if (!root) throw new Error(`no Chrome with the profile ${profileDir} in ps`);
+  if (!root) throw new Error(`no Chrome with the profile ${profile} in ps`);
   const tree = new Set([root.pid]);
   for (let grew = true; grew; ) {
     grew = false;
@@ -339,7 +339,7 @@ interface Snapshot {
   heapMB: number;
   procs: Proc[];
 }
-async function snapshot(page: Page, cdp: CDPSession, profileDir: string): Promise<Snapshot> {
+async function snapshot(page: Page, cdp: CDPSession, profile: string): Promise<Snapshot> {
   const p = await look(page);
   const { metrics } = await cdp.send("Performance.getMetrics");
   const metric = (name: string) => metrics.find((m) => m.name === name)?.value ?? 0;
@@ -350,7 +350,7 @@ async function snapshot(page: Page, cdp: CDPSession, profileDir: string): Promis
     wall: metric("Timestamp"),
     task: metric("TaskDuration"),
     heapMB: metric("JSHeapUsedSize") / 2 ** 20,
-    procs: chromeProcesses(profileDir),
+    procs: chromeProcesses(profile),
   };
 }
 
@@ -479,16 +479,18 @@ function selfTime(p: CpuProfile, top: number): { entries: ProfileEntry[]; kinds:
 
 // ---- a run
 
+/** The runs' browser profile (first-frame.ts has its own). */
+const PROFILE = "bench";
+
 type RunResult = Record<string, { measures: RunMeasures; profile?: ReturnType<typeof selfTime> }>;
 
 /** One fresh Chrome through every scenario. The profiled run also saves each one's DS screens and profile. */
 async function run(
   profiled: boolean,
 ): Promise<{ result: RunResult; chrome: string; rafHz: number; gl: string }> {
-  const NAME = "bench";
   const browser = profiles(["--mute-audio"]);
   const size = SIZES[SIZE as keyof typeof SIZES];
-  const ctx = await browser.context(NAME, size.viewport, size.more);
+  const ctx = await browser.context(PROFILE, size.viewport, size.more);
   try {
     await ctx.addInitScript((mode) => localStorage.setItem("dqix.display", mode), DISPLAY);
     const page = ctx.pages()[0] ?? (await ctx.newPage());
@@ -541,7 +543,7 @@ async function run(
       await cdp.send("Profiler.enable");
       await cdp.send("Profiler.setSamplingInterval", { interval: 250 });
     }
-    const dir = profileDir(NAME);
+    const dir = profileDir(PROFILE);
     const result: RunResult = {};
     for (const s of scenarios) {
       if ((await frameOf(page)) >= s.from)
@@ -662,6 +664,9 @@ if (opt.child) {
   process.exit(0);
 }
 
+// The profiles every run (a child process) uses, held until the end: another bench can't take them in between
+profileDir(PROFILE);
+profileDir(FIRST_FRAME);
 console.log(`bench: ${DISPLAY}, ${SIZE}, ${HEADED ? "headed" : "headless"}, ${runs} runs (+1 profiled)`);
 /** The 1-minute load average as each measured run started: other busy programs slow the runs they overlap. */
 const load: number[] = [];

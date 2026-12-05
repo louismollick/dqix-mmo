@@ -34,7 +34,7 @@ export interface FirstFrameOptions {
   setup?: boolean;
 }
 
-const NAME = "first-frame";
+export const NAME = "first-frame";
 // The tab's anonymous player (net/url.ts anonId) lives in sessionStorage, which a new browser process
 // doesn't keep: every run is this one, so it owns the Hero.
 const ANON = "e2e-first-frame";

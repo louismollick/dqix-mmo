@@ -54,7 +54,10 @@ emsdk (into `engine/build/web/`), for debugging it outside the browser.
   the others yourself.
 - Browser tests: `cd apps/web && bun e2e/run.ts <script> [its arguments]`
   runs `e2e/<script>.ts` against a stack of its own (vite, the server, its
-  shadow host); each script's header says what it covers and its arguments.
+  shadow host) on free ports, logging to `engine/build/e2e-stack/<run>/`;
+  several can run at once. It fails if the server's copy catches a game the
+  script didn't cheat in. Each script's header says what it covers and its
+  arguments.
   `e2e/player.ts` is their shared helper.
 - Tools that need no stack (from `apps/web`): `bun e2e/prod.ts rom.nds`
   checks the live site; `bun e2e/compare.ts <before dir> <after dir>` puts
