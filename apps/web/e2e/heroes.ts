@@ -129,17 +129,19 @@ const forgetCover = (page: Page) =>
     log.shown.length = 0;
     log.unseen.length = 0;
   });
-/** The title screen started on its opening movie: black from power-on until the logos were over, then lifted. */
+/** The title screen started on its opening movie: black from power-on until the logos were over, unpaced, then lifted. */
 async function noLogos(page: Page, what: string) {
   const [on, off, ...rest] = (await coverLog(page)).shown;
+  const s = ((off?.t ?? 0) - (on?.t ?? 0)) / 1000;
   check(
     !!on?.on &&
       on.frame < 60 &&
       off?.on === false &&
       off.frame >= LOGOS_END &&
       off.frame < LOGOS_END + 30 &&
+      s < off.frame / DS_FPS / 1.5 &&
       !rest.length,
-    `${what}: the logos ran under black, the opening movie shown from frame ${off?.frame} (cover ${on?.frame}..${off?.frame})`,
+    `${what}: the logos ran under black, unpaced (${s.toFixed(2)} s), the opening movie shown from frame ${off?.frame} (cover ${on?.frame}..${off?.frame})`,
   );
 }
 /** The cover lifted onto the layout the game landed in (`mode`, as CoverLog's), not the title's while it faded. */

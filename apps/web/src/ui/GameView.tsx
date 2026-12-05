@@ -1,6 +1,6 @@
 import { heroTitle } from "@dqix-mmo/protocol/collection";
 import { PORTRAIT } from "@dqix-mmo/protocol/heroes";
-import { emptyCard, hasAdventureLog } from "@dqix-mmo/protocol/save";
+import { emptyCard, hasAdventureLog, resumeSlot } from "@dqix-mmo/protocol/save";
 import { OPENING_SKIP_S, TITLE_WAIT_S } from "@dqix-mmo/protocol/shadow";
 import { type ReactNode, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { publishDqix } from "../dev";
@@ -97,6 +97,9 @@ function brightness(c: HTMLCanvasElement): number {
   return sum / (px.length / 4) / 3;
 }
 
+/** A Hero's save the title starts a new game from (character creation): none, or nothing in it to resume. */
+const newGame = (save: Uint8Array | null) => !save || resumeSlot(save) === null;
+
 /** The least time between two pictures of the Hero (ms): the Hero list shows the last. */
 const PORTRAIT_EVERY = 2 * 60_000;
 
@@ -187,7 +190,7 @@ export function GameView(props: {
     const opened = await openHero(props.token, id);
     if (!g.insertSave(opened.save ?? emptyCard())) return again();
     if (!props.env.DQIX_INPUT) {
-      skip.current = titleSkip(!opened.save);
+      skip.current = titleSkip(newGame(opened.save));
       if (cover.current) cover.current.hidden = false; // (before the list goes: never the title between them)
     }
     g.hold(false);
@@ -248,7 +251,7 @@ export function GameView(props: {
     // without a Hero, the logos run under black, so the title shows its opening movie from the start;
     // a Hero named in the URL boots on the game's own title, pressed through under black too.
     const skipLogos = !props.env.DQIX_INPUT;
-    if (props.hero && !props.env.DQIX_INPUT) skip.current = titleSkip(!props.hero.save);
+    if (props.hero && skipLogos) skip.current = titleSkip(newGame(props.hero.save));
     // A new character's name: the keys typed press the game's own keyboard's keys (engine/runtime/name_keys.c),
     // before game/input.ts takes them for buttons.
     const typed = (e: KeyboardEvent) => {
