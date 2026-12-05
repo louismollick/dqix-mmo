@@ -17,8 +17,17 @@ type WorkerLike = Pick<Worker, "postMessage" | "terminate" | "onmessage" | "oner
 const newWorker = (): WorkerLike =>
   new Worker(new URL("./tool-worker.ts", import.meta.url), { type: "module" });
 
-/** A run that hasn't answered by then has failed (a worker the browser stopped answers nothing). */
+/**
+ * A run that hasn't answered by then has failed (a worker the browser stopped
+ * answers nothing). Counted from when the page last showed: iOS stops a hidden
+ * page's workers and timers alike.
+ */
 export const RUN_LIMIT_MS = 4 * 60_000;
+let shownAt = 0;
+if (typeof document !== "undefined")
+  document.addEventListener("visibilitychange", () => {
+    if (!document.hidden) shownAt = performance.now();
+  });
 
 /**
  * A failed run runs again in a fresh worker, first in line, on the tool
@@ -39,26 +48,32 @@ export function toolPool(
   type Queued = { job: ToolJob; weight: number; tries: number; done: (out: ToolOut) => void };
   const queue: Queued[] = [];
   const again: Queued[] = []; // failed runs, before the queue
-  const running = new Set<WorkerLike>();
+  const running = new Map<WorkerLike, () => void>(); // each with what stops it
   let recompiling = false;
+  let closed = false;
   // A fresh worker per run, started when a run is waiting: a finished run's
   // memory (hundreds of MB) is freed at once with its worker, not whenever it's
   // collected, which piled up while compiling (Chrome, phone path with 2
   // compilers: 1.73 GB peak, 1.31 GB with this; desktop 3.5 GB, 2.5 GB), for
   // about 5% more time.
   const pump = () => {
-    while (running.size < size && !recompiling) {
+    while (running.size < size && !recompiling && !closed) {
       const item = again.shift() ?? queue.shift();
       if (!item) return;
       const worker = spawn();
-      running.add(worker);
+      const tool = module;
+      const started = performance.now();
       let ended = false;
-      const finish = (out: ToolOut) => {
-        if (ended) return; // (an error and a reply both, or a reply after the limit: once)
+      const stop = () => {
         ended = true;
         clearTimeout(limit);
         worker.terminate();
         running.delete(worker);
+      };
+      running.set(worker, stop);
+      const finish = (out: ToolOut) => {
+        if (ended) return; // (an error and a reply both, or a reply after the limit: once)
+        stop();
         if (!out.ok && item.tries < RETRIES) {
           item.tries++;
           size = Math.max(1, Math.floor(size / 2));
@@ -66,7 +81,9 @@ export function toolPool(
             `[build] ${item.job.runs[0]?.at(-1)}: ${out.error.split("\n")[0]}, trying again, ${size} at once`,
           );
           again.push(item);
-          recompiling = true;
+          // (once for the runs that failed on the same one)
+          if (tool === module && !recompiling) recompiling = true;
+          else return pump();
           recompile()
             .then((m) => {
               module = m;
@@ -79,7 +96,12 @@ export function toolPool(
         } else item.done(out);
         pump();
       };
-      const limit = setTimeout(() => finish({ ok: false, error: "no answer" }), RUN_LIMIT_MS);
+      const wait = () => {
+        const left = RUN_LIMIT_MS - (performance.now() - Math.max(started, shownAt));
+        if (left > 0) limit = setTimeout(wait, left);
+        else finish({ ok: false, error: "no answer" });
+      };
+      let limit = setTimeout(wait, RUN_LIMIT_MS);
       worker.onmessage = ({ data }: MessageEvent<ToolOut>) => finish(data);
       // (errors in it come as messages: this is its script not loading, a deploy since the tab opened)
       worker.onerror = (e) => reloadForNewSite(e) || finish({ ok: false, error: e.message });
@@ -107,8 +129,9 @@ export function toolPool(
       });
     },
     close: () => {
+      closed = true;
       queue.length = again.length = 0;
-      for (const w of running) w.terminate();
+      for (const stop of running.values()) stop();
     },
   };
 }

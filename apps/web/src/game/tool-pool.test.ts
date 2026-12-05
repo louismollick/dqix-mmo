@@ -96,3 +96,52 @@ test("a run that never answers fails at the limit, and runs again", async () => 
   w.answer("a.c", ok);
   await expect(a).resolves.toEqual(ok.output);
 });
+
+test("a closed pool starts nothing more, even when its runs' limits pass", async () => {
+  vi.useFakeTimers();
+  const w = fakeWorkers();
+  let recompiled = 0;
+  const pool = toolPool(
+    first,
+    {},
+    2,
+    () => {
+      recompiled++;
+      return Promise.resolve(fresh);
+    },
+    w.spawn,
+  );
+  void pool.run(job("a.c"), 2);
+  void pool.run(job("b.c"), 1);
+  pool.close();
+  await vi.advanceTimersByTimeAsync(RUN_LIMIT_MS * 2);
+  vi.useRealTimers();
+  expect(w.started).toEqual(["a.c", "b.c"]);
+  expect(recompiled).toBe(0);
+});
+
+test("runs that failed on the same tool compile it again once", async () => {
+  vi.spyOn(console, "warn").mockImplementation(() => {});
+  const w = fakeWorkers();
+  let recompiled = 0;
+  const pool = toolPool(
+    first,
+    {},
+    2,
+    () => {
+      recompiled++;
+      return Promise.resolve(fresh);
+    },
+    w.spawn,
+  );
+  const a = pool.run(job("a.c"), 2);
+  const b = pool.run(job("b.c"), 1);
+  w.answer("a.c", oom);
+  w.answer("b.c", oom);
+  await settle();
+  w.answer("a.c", ok);
+  await settle();
+  w.answer("b.c", ok);
+  await expect(Promise.all([a, b])).resolves.toHaveLength(2);
+  expect(recompiled).toBe(1);
+});
