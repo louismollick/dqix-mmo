@@ -105,10 +105,14 @@
 /*
  * A phone held upright: the game's page turned a quarter clockwise, landscape
  * when the phone is turned sideways, rotation lock or not (ui/turn.ts has the
- * same query, and turns points and boxes into the page's pixels).
+ * same query, and turns points and boxes into the page's pixels). Our windows
+ * over it outside its page (.turns: the Hero list, the Controls panel) turn
+ * the same way, to read as the game is held; the ones for typing stay
+ * upright, as iOS's keyboard does (the sign-in, the open chat on a phone).
  */
 @media (orientation: portrait) and (pointer: coarse) and (max-width: 540px) {
-  .game {
+  .game,
+  .turns {
     position: fixed;
     top: 0;
     left: 100vw;
@@ -116,5 +120,9 @@
     height: 100vw;
     transform-origin: 0 0;
     transform: rotate(90deg);
+  }
+  /* A finger scrolls a turned window across the screen: touch-action's axes are the screen's. */
+  .turns {
+    touch-action: pan-x;
   }
 }

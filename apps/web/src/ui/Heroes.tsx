@@ -6,7 +6,7 @@ import { vocationName } from "../game/vocations";
 import { createHero, deleteHero, downloadSave, listHeroes, type Token } from "../net/heroes";
 import { canSendFeedback } from "../report";
 import { Feedback } from "./Feedback";
-import { Menu, type MenuItem, NameTab, OVER_GAME } from "./kit";
+import { Menu, type MenuItem, NameTab, OVER_GAME, TitleWindow } from "./kit";
 
 /** "3 min ago", "2 h ago", "5 d ago". */
 function ago(ms: number): string {
@@ -86,94 +86,96 @@ export function Heroes({ token, play }: { token: Token; play: (id: string) => Pr
   const newHero = () => act(async () => play((await createHero(token)).id));
 
   return (
-    <div className="heroes grid w-[min(520px,100%)] gap-3">
-      <div className="win relative mt-[19px] bg-fill-solid! px-2 pt-4 pb-2">
-        <NameTab>Adventure log</NameTab>
-        {failed ? (
-          <div className="px-1.5 pb-1">
-            <p className="error mb-1 font-serif font-medium text-ko">Couldn't load your Heroes.</p>
-            <Menu items={[{ label: "Try again", onClick: load }]} />
-          </div>
-        ) : (
-          <>
-            {saved.map((h) => {
-              const on = h.id === sel?.id;
-              const s = h.summary;
-              const title = h.collection?.titles[0];
-              const items: MenuItem[] = [
-                { label: "Play", onClick: () => void act(() => play(h.id)), disabled: busy },
-                { label: "Download", onClick: () => void download(h), disabled: busy },
-                { label: "Delete", onClick: () => setDeleting(h.id), disabled: busy },
-              ];
-              const pick = {
-                onClick: () => {
-                  setSelected(h.id);
-                  setDeleting(null);
-                },
-                onDoubleClick: () => !busy && void act(() => play(h.id)),
-              };
-              return (
-                <div
-                  key={h.id}
-                  className={`hero-row flex gap-3 rounded-md p-1.5 ${on ? "on bg-white/6" : ""}`}
-                >
-                  <button type="button" tabIndex={-1} aria-hidden className="shrink-0 self-start" {...pick}>
-                    <HeroFigure on={on} portrait={h.portrait} />
-                  </button>
-                  <div className="min-w-0 flex-1">
-                    <button type="button" className="block w-full text-left" {...pick}>
-                      <span className="flex flex-wrap items-baseline gap-x-2">
-                        <span className="font-serif text-[17px] font-bold">{s?.name ?? "Hero"}</span>
-                        {title && <span className="title text-[13px] text-title">{titleName(title)}</span>}
-                      </span>
-                      <span className="block text-grey">
-                        {s && `Lv ${s.level} ${vocationName(s.vocation)} · `}saved {ago(h.updated ?? 0)}
-                      </span>
+    <TitleWindow turned>
+      <div className="heroes grid w-[min(520px,100%)] gap-3">
+        <div className="win relative mt-[19px] bg-fill-solid! px-2 pt-4 pb-2">
+          <NameTab>Adventure log</NameTab>
+          {failed ? (
+            <div className="px-1.5 pb-1">
+              <p className="error mb-1 font-serif font-medium text-ko">Couldn't load your Heroes.</p>
+              <Menu items={[{ label: "Try again", onClick: load }]} />
+            </div>
+          ) : (
+            <>
+              {saved.map((h) => {
+                const on = h.id === sel?.id;
+                const s = h.summary;
+                const title = h.collection?.titles[0];
+                const items: MenuItem[] = [
+                  { label: "Play", onClick: () => void act(() => play(h.id)), disabled: busy },
+                  { label: "Download", onClick: () => void download(h), disabled: busy },
+                  { label: "Delete", onClick: () => setDeleting(h.id), disabled: busy },
+                ];
+                const pick = {
+                  onClick: () => {
+                    setSelected(h.id);
+                    setDeleting(null);
+                  },
+                  onDoubleClick: () => !busy && void act(() => play(h.id)),
+                };
+                return (
+                  <div
+                    key={h.id}
+                    className={`hero-row flex gap-3 rounded-md p-1.5 ${on ? "on bg-white/6" : ""}`}
+                  >
+                    <button type="button" tabIndex={-1} aria-hidden className="shrink-0 self-start" {...pick}>
+                      <HeroFigure on={on} portrait={h.portrait} />
                     </button>
-                    {on &&
-                      (deleting === h.id ? (
-                        <div className="mt-1">
-                          <p className="font-serif font-medium">Delete {s?.name} and its save for good?</p>
-                          <Menu
-                            row
-                            items={[
-                              { label: "No", onClick: () => setDeleting(null), disabled: busy },
-                              { label: "Yes", onClick: () => void remove(h), disabled: busy },
-                            ]}
-                          />
-                        </div>
-                      ) : (
-                        <Menu row className="mt-1" items={items} />
-                      ))}
+                    <div className="min-w-0 flex-1">
+                      <button type="button" className="block w-full text-left" {...pick}>
+                        <span className="flex flex-wrap items-baseline gap-x-2">
+                          <span className="font-serif text-[17px] font-bold">{s?.name ?? "Hero"}</span>
+                          {title && <span className="title text-[13px] text-title">{titleName(title)}</span>}
+                        </span>
+                        <span className="block text-grey">
+                          {s && `Lv ${s.level} ${vocationName(s.vocation)} · `}saved {ago(h.updated ?? 0)}
+                        </span>
+                      </button>
+                      {on &&
+                        (deleting === h.id ? (
+                          <div className="mt-1">
+                            <p className="font-serif font-medium">Delete {s?.name} and its save for good?</p>
+                            <Menu
+                              row
+                              items={[
+                                { label: "No", onClick: () => setDeleting(null), disabled: busy },
+                                { label: "Yes", onClick: () => void remove(h), disabled: busy },
+                              ]}
+                            />
+                          </div>
+                        ) : (
+                          <Menu row className="mt-1" items={items} />
+                        ))}
+                    </div>
                   </div>
-                </div>
-              );
-            })}
-            {newSlot && (
-              <button
-                type="button"
-                disabled={busy}
-                className="new-hero flex w-full items-center gap-3 rounded-md p-1.5 text-left hover:text-gold disabled:text-grey"
-                onClick={() => void newHero()}
-              >
-                <HeroFigure unknown />
-                <span className="font-serif text-[17px] font-bold">New Hero</span>
-              </button>
-            )}
-          </>
-        )}
-        {error && !failed && <p className="error px-1.5 pt-1 text-ko">{error}</p>}
+                );
+              })}
+              {newSlot && (
+                <button
+                  type="button"
+                  disabled={busy}
+                  className="new-hero flex w-full items-center gap-3 rounded-md p-1.5 text-left hover:text-gold disabled:text-grey"
+                  onClick={() => void newHero()}
+                >
+                  <HeroFigure unknown />
+                  <span className="font-serif text-[17px] font-bold">New Hero</span>
+                </button>
+              )}
+            </>
+          )}
+          {error && !failed && <p className="error px-1.5 pt-1 text-ko">{error}</p>}
+        </div>
+        <div className={`flex flex-wrap items-center justify-center gap-x-2 text-[13px] ${OVER_GAME}`}>
+          <span className="text-[#d9dbe2]">DQVC restocks {restock()}</span>
+          {canSendFeedback && (
+            <>
+              <span className="opacity-60">·</span>
+              <Feedback />
+            </>
+          )}
+        </div>
       </div>
-      <div className={`flex flex-wrap items-center justify-center gap-x-2 text-[13px] ${OVER_GAME}`}>
-        <span className="text-[#d9dbe2]">DQVC restocks {restock()}</span>
-        {canSendFeedback && (
-          <>
-            <span className="opacity-60">·</span>
-            <Feedback />
-          </>
-        )}
-      </div>
-    </div>
+    </TitleWindow>
   );
 }
 

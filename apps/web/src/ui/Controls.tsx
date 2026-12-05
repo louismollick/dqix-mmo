@@ -78,7 +78,7 @@ const TOGGLE = "dqix-controls";
  * over the game for them.
  * ? (or the chat box's ? button) opens and closes it; Esc and a click
  * outside close it. Over the whole screen, outside the game's page: on a
- * phone held upright (ui/turn.ts) it is upright, to type feedback that way.
+ * phone held upright it turns with that page (styles.css .turns).
  * @param display the setting as the game runs now, and how to change it (none on a Visit: it keeps the one it started with)
  * @param language the language the game started with (none on a Visit)
  */
@@ -120,7 +120,7 @@ export function Controls({
     // biome-ignore lint/a11y/noStaticElementInteractions: a click outside the panel closes it; Esc does too
     // biome-ignore lint/a11y/useKeyWithClickEvents: Esc (above)
     <div
-      className="controls-backdrop fixed inset-0 z-40 grid touch-pan-y place-items-center overscroll-none overflow-auto bg-black/60 p-4"
+      className="controls-backdrop turns fixed inset-0 z-40 grid touch-pan-y place-items-center overscroll-none overflow-auto bg-black/60 p-4"
       onClick={(e) => e.target === e.currentTarget && setOpen(false)}
     >
       <div className="win relative mt-[19px] max-w-full bg-fill-solid px-4 pt-4 pb-3">

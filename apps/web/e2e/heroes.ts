@@ -15,7 +15,8 @@
  * The title under the cover runs unpaced and mostly undrawn, and once the
  * cover lifts, at the DS's pace with every frame drawn again.
  * Screenshots of the list at desktop and phone size (e2e/heroes-*.png,
- * gitignored).
+ * gitignored); on a phone held upright, the list and the Controls panel turn
+ * with the game.
  *
  *   bun e2e/run.ts heroes <rom.nds> <a.sav>
  */
@@ -160,6 +161,41 @@ async function shots(page: Page, name: string) {
   await page.screenshot({ path: `e2e/heroes-${name}-phone.png` });
   const width = await page.evaluate(() => document.documentElement.scrollWidth);
   check(width <= PHONE.width, `no sideways scroll at phone width (${name}: ${width}px)`);
+  await upright(page, ".heroes", "the Hero list", `${name}-upright`);
+}
+/**
+ * A phone held upright (Chrome's touch emulation: a coarse pointer, styles.css): the game's page is
+ * drawn turned, and `sel` (`what`) turns the same way, to read as the game is held, and a finger
+ * across the screen can scroll it (touch-action's axes are the screen's: pan-y would block it).
+ * Screenshot e2e/heroes-<shot>.png; then the desktop size again.
+ */
+async function upright(page: Page, sel: string, what: string, shot: string) {
+  const cdp = await page.context().newCDPSession(page);
+  await cdp.send("Emulation.setTouchEmulationEnabled", { enabled: true, maxTouchPoints: 5 });
+  await page.setViewportSize(PHONE);
+  await page.waitForTimeout(300);
+  await page.screenshot({ path: `e2e/heroes-${shot}.png` });
+  const turn = await page.evaluate((sel) => {
+    /** The transform drawing `e` (its own or the nearest ancestor's), and that element's touch-action. */
+    const of = (e: Element | null) => {
+      for (; e; e = e.parentElement) {
+        const style = getComputedStyle(e);
+        if (style.transform !== "none") return { t: style.transform, touch: style.touchAction };
+      }
+      return { t: "none", touch: "" };
+    };
+    return { game: of(document.querySelector(".game")).t, it: of(document.querySelector(sel)) };
+  }, sel);
+  check(
+    turn.game !== "none" && turn.it.t === turn.game,
+    `held upright, ${what} turns with the game (${turn.it.t}; the game: ${turn.game})`,
+  );
+  check(
+    /auto|manipulation|pan-x/.test(turn.it.touch),
+    `and a finger across the screen scrolls it (touch-action: ${turn.it.touch})`,
+  );
+  await cdp.send("Emulation.setTouchEmulationEnabled", { enabled: false });
+  await cdp.detach();
   await page.setViewportSize(DESKTOP);
 }
 /** Waits for `done` (checked every half second), or fails with `what`. */
@@ -205,6 +241,11 @@ try {
   check(true, "the title pressed through for New Hero: character creation");
   await page.waitForTimeout(1000);
   await page.screenshot({ path: "e2e/heroes-new-character.png" });
+  await page.keyboard.press("?");
+  await page.locator(".controls-backdrop").waitFor();
+  await upright(page, ".controls-backdrop", "the Controls panel", "controls-upright");
+  await page.keyboard.press("?");
+  await page.locator(".controls-backdrop").waitFor({ state: "detached" });
   const list = await heroesOnServer(page);
   check(list.length === 1 && list[0]?.id === first && list[0]?.summary === null, "one Hero, not saved yet");
   const again = await page.evaluate(async () => {

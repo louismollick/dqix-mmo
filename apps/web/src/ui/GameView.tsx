@@ -436,7 +436,7 @@ export function GameView(props: {
     };
   }, []);
 
-  // The window over the title screen sits outside the game's page: that page turns sideways on a phone held upright (styles.css), the window shouldn't.
+  // The window over the title screen (a TitleWindow: it says whether it turns with the game's page) sits outside that page.
   return (
     <>
       <div className={GAME}>
@@ -474,12 +474,7 @@ export function GameView(props: {
           />
         )}
       </div>
-      {!session && props.title && (
-        // (scrolls when the window is taller than the screen, its top still reachable)
-        <div className="fixed inset-0 overflow-y-auto bg-black/35">
-          <div className="grid min-h-full place-items-center p-4">{props.title(play)}</div>
-        </div>
-      )}
+      {!session && props.title?.(play)}
     </>
   );
 }
