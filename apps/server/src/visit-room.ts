@@ -22,7 +22,12 @@ import {
 import type { Env, VisitsEnv } from "./env";
 import { RateLimit } from "./rate";
 
-/** What the main Worker in front of a Visit room tells it with each request (visitRequest). */
+/**
+ * What the main Worker in front of a Visit room tells it with each request
+ * (visitRequest). A room keeps its code for up to a day across a deploy of the
+ * main Worker (wrangler.visits.jsonc): keep these, open() and admit()
+ * compatible with a room that old.
+ */
 const FRONT = {
   player: "X-Player",
   /** The shadow host's address for this Visit: its slot's (protocol shadowUrl). */
@@ -125,10 +130,12 @@ const BOOT_GRACE_MS = 60_000;
  */
 export class VisitRoom extends DurableObject<VisitsEnv> {
   /**
-   * The shadow host this Visit runs its server copy on: the one the site
-   * version that first connected to it uses (its slot), from the main
-   * Worker's request (visitRequest). It stays, so a deploy meanwhile doesn't
-   * move a Visit to another version's shadow.
+   * The shadow host this Visit runs its server copy on: the slot of the main
+   * Worker version that handled the room's first connection (visitRequest),
+   * kept so a deploy meanwhile doesn't move the Visit. That's the slot of the
+   * site version then, not necessarily of every page's engine: a lobby left
+   * open across a deploy may not start (the shadow refuses another engine, or
+   * the old slot has gone); its players open a new Visit.
    */
   private shadowHost: { url: string; slot: string; secret: string } | null = null;
   private members: Member[] = [];

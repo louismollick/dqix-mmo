@@ -336,7 +336,9 @@ The Visit rooms run in a Worker of their own (`apps/server/wrangler.visits.jsonc
 deployed first): a running Visit keeps its code across a deploy until it
 ends (up to a day), where a deploy of the main Worker would end it. It has
 no settings of its own: the main Worker passes it the shadow's address and
-secret.
+secret. On a first install, deploy the main Worker once with `VISIT_ROOM`
+bound to its own class (drop `script_name` in `wrangler.jsonc`), so the
+Accounts the Visit Worker binds exist; then `bun run deploy` as usual.
 
 Accounts are optional. Without them anyone can join anonymously. To require
 sign-in, create a free [Clerk](https://clerk.com) app, then

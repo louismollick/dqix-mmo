@@ -3,14 +3,16 @@ import { SAVE_SIZE, SLOT, seal } from "@dqix-mmo/protocol/save";
 import type { ShadowVisitStart } from "@dqix-mmo/protocol/shadow";
 import { parseVisitServerMessage, type VisitServerMessage } from "@dqix-mmo/protocol/visit";
 import { expect, test } from "vitest";
-import { ADMIN, churchSave, type ShadowVisit, until, useWorker } from "./test-worker";
+import { WebSocket as Ws } from "ws";
+import { ADMIN, churchSave, SECRET, type ShadowVisit, until, useWorker } from "./test-worker";
 
 // Every Visit runs with the stand-in shadow host connected (the server's copy of the Visit).
 const w = useWorker();
 
-/** A test client that queues what the room sends it, and how it was closed. */
-async function connect(code: string, anon?: string) {
-  const ws = new WebSocket(new URL(`api/visits/${code}/ws${anon ? `?anon=${anon}` : ""}`, w.ws).href);
+/** A test client that queues what the room sends it, and how it was closed (`headers`: its own, as a page can't but a script could). */
+async function connect(code: string, anon?: string, headers?: Record<string, string>) {
+  const url = new URL(`api/visits/${code}/ws${anon ? `?anon=${anon}` : ""}`, w.ws).href;
+  const ws = (headers ? new Ws(url, { headers }) : new WebSocket(url)) as WebSocket;
   const inbox: VisitServerMessage[] = [];
   const waiters: Array<() => void> = [];
   let closed: string | null = null;
@@ -59,10 +61,10 @@ async function player(name: string, ...saves: Uint8Array<ArrayBuffer>[]) {
  * A Host and a guest in a started Visit, each with a Hero (`card(1)`, and
  * `guestSaves` or `card(2)`), and the stand-in shadow host's side of it.
  */
-async function started(code: string, guestSaves = [card(2)]) {
+async function started(code: string, guestSaves = [card(2)], hostHeaders?: Record<string, string>) {
   const a = await player("host", card(1));
   const b = await player("guest", ...guestSaves);
-  const host = await connect(code, a.anon);
+  const host = await connect(code, a.anon, hostHeaders);
   host.send({ t: "join", name: "Adenine", host: true, hero: a.hero });
   await host.next("lobby");
   const guest = await connect(code, b.anon);
@@ -105,6 +107,18 @@ test("a Visit in another language doesn't start with pages on different engines 
   for (;;) if ((await host.next("lobby")).players.some((p) => p.rtt === 40)) break;
   host.send(START);
   expect((await host.next("error")).message).toMatch(/same version/);
+});
+
+test("a page can't pick the shadow host a Visit room connects to, or its secret", async () => {
+  // what the main Worker tells the room (visitRequest), sent by the Host's own client instead
+  const spoof = {
+    "X-Shadow-Url": "ws://127.0.0.1:9/elsewhere",
+    "X-Shadow-Secret": "the page's",
+    "X-Shadow-Slot": "s9",
+  };
+  const { v } = await started("SPOOF", [card(2)], spoof);
+  // the stand-in shadow host (the server's SHADOW_URL) got the Visit, with the server's secret
+  expect(v.secret).toBe(SECRET);
 });
 
 test("the Host starts a Visit: everyone gets every Hero's save and language in console order, then each other's buttons", async () => {

@@ -192,6 +192,7 @@ export class Account extends DurableObject<Env> {
     return row?.visit_lease === lease;
   }
 
+  // (a Visit room calls this, up to a day old across a deploy: keep it compatible, wrangler.visits.jsonc)
   /** The shadow caught this lease's game no longer matching (at that frame): its lease is void. */
   caught(id: string, lease: string, frame: number): "ok" | "taken" {
     const row = this.sql
@@ -203,6 +204,7 @@ export class Account extends DurableObject<Env> {
     return "ok";
   }
 
+  // (a Visit room calls this, up to a day old across a deploy: keep it compatible, wrangler.visits.jsonc)
   /**
    * A Visit starts with this Hero under this lease: the save it starts from
    * (null: none yet), unless the lease isn't the Hero's any more. From then
@@ -268,6 +270,7 @@ export class Account extends DurableObject<Env> {
     return page(save ? new Uint8Array(save) : null);
   }
 
+  // (a Visit room calls this, up to a day old across a deploy: keep it compatible, wrangler.visits.jsonc)
   /** A Visit's PC for this Hero is gone: its save comes from the others (see the top). Not once the Visit's lease is void (opened elsewhere, restored): that save would be refused anyway. */
   hold(id: string, lease: string): void {
     const row = this.sql
@@ -285,6 +288,7 @@ export class Account extends DurableObject<Env> {
     );
   }
 
+  // (a Visit room calls this, up to a day old across a deploy: keep it compatible, wrangler.visits.jsonc)
   /** The Visit ended without that save. */
   release(id: string, lease: string): void {
     this.sql.exec("DELETE FROM holds WHERE id = ? AND lease = ?", id, lease);

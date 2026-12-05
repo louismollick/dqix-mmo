@@ -50,7 +50,8 @@ jobs:
           changed() { ! { [ -n "$last" ] && git cat-file -e "$last^{commit}" 2>/dev/null && git diff --quiet "$last" HEAD -- "$@"; }; }
           if changed apps/shadow engine packages/protocol bun.lock package.json 'apps/*/package.json' .github/workflows/shadow-image.yml
           then echo shadow=true; else echo shadow=false; fi >> "$GITHUB_OUTPUT"
-          # the Visit rooms' Worker: a deploy of it is only ever needed for its own code
+          # the Visit rooms' Worker: the server's code (broader than the rooms' own: harmless,
+          # as a running room keeps its code until its Visit ends)
           if changed apps/server packages/protocol bun.lock package.json
           then echo visits=true; else echo visits=false; fi >> "$GITHUB_OUTPUT"
   image:
