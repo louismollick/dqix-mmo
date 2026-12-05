@@ -1,11 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { CHUNK, romFromFile, romInMemory } from "./rom-reader";
+import { CHUNK, type RomReader, romFromFile, romFromShared, sharedRom } from "./rom-reader";
 
 /** A ROM-like file whose every byte says where it is. */
 const rom = new Uint8Array(CHUNK * 5 + 123).map((_, i) => (i * 7 + (i >> 8)) & 0xff);
 
 /** Reads [off, off + n) as the engine does (main.c rom_read): read, else load and read again. */
-async function engineRead(r: ReturnType<typeof romFromFile>, off: number, n: number) {
+async function engineRead(r: RomReader, off: number, n: number) {
   const heap = new Uint8Array(n + 16);
   if (!r.read(heap, 8, off, n)) {
     await r.load(off, n);
@@ -40,11 +40,16 @@ describe("romFromFile", () => {
   });
 });
 
-describe("romInMemory", () => {
-  it("always has it", () => {
-    const r = romInMemory(rom);
-    const heap = new Uint8Array(10);
-    expect(r.read(heap, 2, CHUNK - 4, 8)).toBe(true);
-    expect(heap.subarray(2)).toEqual(rom.subarray(CHUNK - 4, CHUNK + 4));
+describe("romFromShared", () => {
+  it("reads what any console loaded, from the one buffer", async () => {
+    const shared = sharedRom(new Blob([rom]));
+    const [a, b] = [romFromShared(shared), romFromShared(shared)];
+    const heap = new Uint8Array(16);
+    expect(b.read(heap, 0, CHUNK - 4, 8)).toBe(false);
+    expect(await engineRead(a, CHUNK - 4, 8)).toEqual(rom.subarray(CHUNK - 4, CHUNK + 4));
+    expect(b.read(heap, 2, CHUNK - 4, 8)).toBe(true); // (a loaded it)
+    expect(heap.subarray(2, 10)).toEqual(rom.subarray(CHUNK - 4, CHUNK + 4));
+    expect(await engineRead(b, CHUNK * 5, 123)).toEqual(rom.subarray(CHUNK * 5));
+    expect(await engineRead(a, 0, rom.length)).toEqual(rom);
   });
 });

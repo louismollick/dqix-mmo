@@ -13,20 +13,12 @@ export interface RomReader {
   load(off: number, n: number): Promise<void>;
 }
 
-/** A ROM already in memory (a Visit's copy its consoles share): always loaded. */
-export function romInMemory(bytes: Uint8Array): RomReader {
-  return {
-    size: bytes.length,
-    read(heap, dst, off, n) {
-      heap.set(bytes.subarray(off, off + n), dst);
-      return true;
-    },
-    load: async () => {},
-  };
-}
-
 /** The ROM is read and kept in chunks this big: what the game reads is spread in small files. */
 export const CHUNK = 64 * 1024;
+
+/** The chunks [first, last] that [off, off + n) is in. */
+const chunksOf = (off: number, n: number) =>
+  [Math.floor(off / CHUNK), Math.floor((off + n - 1) / CHUNK)] as const;
 
 /**
  * The ROM's file (the player's stored ROM, or the one they picked), read a
@@ -38,8 +30,7 @@ export function romFromFile(file: Blob): RomReader {
   return {
     size: file.size,
     read(heap, dst, off, n) {
-      const first = Math.floor(off / CHUNK);
-      const last = Math.floor((off + n - 1) / CHUNK);
+      const [first, last] = chunksOf(off, n);
       for (let c = first; c <= last; c++) if (!chunks.has(c)) return false;
       for (let c = first; c <= last; c++) {
         const chunk = chunks.get(c) as Uint8Array;
@@ -50,8 +41,7 @@ export function romFromFile(file: Blob): RomReader {
       return true;
     },
     async load(off, n) {
-      let first = Math.floor(off / CHUNK);
-      let last = Math.floor((off + n - 1) / CHUNK);
+      let [first, last] = chunksOf(off, n);
       while (first <= last && chunks.has(first)) first++;
       while (last >= first && chunks.has(last)) last--;
       if (first > last) return;
@@ -59,6 +49,52 @@ export function romFromFile(file: Blob): RomReader {
       const bytes = new Uint8Array(await file.slice(first * CHUNK, (last + 1) * CHUNK).arrayBuffer());
       for (let c = first; c <= last; c++)
         if (!chunks.has(c)) chunks.set(c, bytes.subarray((c - first) * CHUNK, (c - first + 1) * CHUNK));
+    },
+  };
+}
+
+/**
+ * A Visit's ROM, which every console's Worker reads: one buffer the size of
+ * the ROM, filled from its file as any console asks for a part. A buffer's
+ * memory only counts once written, so it takes what the game read, once for
+ * all the consoles. `loaded` has a bit per chunk.
+ */
+export interface SharedRom {
+  file: Blob;
+  bytes: SharedArrayBuffer;
+  loaded: SharedArrayBuffer;
+}
+
+export function sharedRom(file: Blob): SharedRom {
+  const chunks = Math.ceil(file.size / CHUNK);
+  return {
+    file,
+    bytes: new SharedArrayBuffer(file.size),
+    loaded: new SharedArrayBuffer(Math.ceil(chunks / 32) * 4),
+  };
+}
+
+/** A console's reader of a SharedRom (in its Worker). */
+export function romFromShared(rom: SharedRom): RomReader {
+  const bytes = new Uint8Array(rom.bytes);
+  const loaded = new Int32Array(rom.loaded);
+  const has = (c: number) => (Atomics.load(loaded, c >> 5) >>> (c & 31)) & 1;
+  return {
+    size: rom.file.size,
+    read(heap, dst, off, n) {
+      const [first, last] = chunksOf(off, n);
+      for (let c = first; c <= last; c++) if (!has(c)) return false;
+      heap.set(bytes.subarray(off, off + n), dst);
+      return true;
+    },
+    async load(off, n) {
+      const [first, last] = chunksOf(off, n);
+      for (let c = first; c <= last; c++) {
+        if (has(c)) continue;
+        // (another console may load it at the same time: the same bytes)
+        bytes.set(new Uint8Array(await rom.file.slice(c * CHUNK, (c + 1) * CHUNK).arrayBuffer()), c * CHUNK);
+        Atomics.or(loaded, c >> 5, 1 << (c & 31));
+      }
     },
   };
 }
