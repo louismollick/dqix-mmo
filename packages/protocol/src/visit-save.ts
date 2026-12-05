@@ -20,10 +20,7 @@
  * Every copy patches every save the same way before booting it, so the
  * consoles stay in lockstep.
  *
- * Layout (the seals and more: save.ts): in each slot,
- * the character records (572 bytes each, by character number) at +136, the
- * party order (4 character numbers) at +7573, the party size at +7577, each
- * party place's held items (18 bytes) at +7578, the map id (u16) at +11476.
+ * Layout beyond save.ts's: each party place's held items (18 bytes) at +7578.
  */
 import {
   eachSlot,

@@ -1,7 +1,8 @@
 /**
- * A shadow host that a newer slot replaced (SIGTERM from deploy-dqix-shadow.sh's
- * commit): it goes on serving whatever still reaches it, lets go of games idle
- * for `idleMs` (a hidden tab: its last save is stored as it leaves), and calls
+ * A shadow host that a newer slot replaced (SIGTERM from the VPS deploy
+ * script's `commit`, outside this repo: .github/workflows/deploy.yml): it
+ * goes on serving whatever still reaches it, lets go of games idle for
+ * `idleMs` (a hidden tab: its last save is stored as it leaves), and calls
  * `exit` once nothing is left (`empty`: no socket, game, starting game or
  * Visit; a game ends only after its last save is stored). Checks every `everyMs`.
  */

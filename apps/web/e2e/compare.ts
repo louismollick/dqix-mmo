@@ -9,8 +9,7 @@
  *   bun e2e/compare.ts <before dir> <after dir> [out]    (out: e2e/compare)
  *
  * e.g. with layout.ts's screenshots, taken before the change and after it
- * (an engine change needs scripts/build-toolchain-bundle.sh, then `vite`
- * restarted: it reads the bundle's version once):
+ * (an engine change needs scripts/build-toolchain-bundle.sh first):
  *
  *   bun e2e/run.ts layout <rom> <saves...> --runs battle && mkdir -p /tmp/before && cp e2e/layout-*.png /tmp/before/
  *   (the change)

@@ -45,7 +45,7 @@ async function connect(code: string, anon?: string, headers?: Record<string, str
   return { ws, next, closing, send: (m: object) => ws.send(JSON.stringify(m)) };
 }
 
-/** The page's own save (what join carries; the room starts each console from the server's). */
+/** A save in base64, as the start carries saves. */
 const b64 = (s: Uint8Array) => btoa(String.fromCharCode(...s));
 const START = { t: "start", delay: 4, rtc: 1760000000, utcOffset: 3600, wideSide: 43 };
 

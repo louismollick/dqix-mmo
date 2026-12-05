@@ -147,7 +147,7 @@ try {
     });
   }
   const heroes: [string, string] = [await prepare(host, hostSave), await prepare(guest, guestSave)];
-  // Both with their saves stored by the shadow (prepare falls back to the page's write without one).
+  // Both Heroes' saves stored by the shadow (prepare).
   for (const [page, hero] of [
     [host, heroes[0]],
     [guest, heroes[1]],

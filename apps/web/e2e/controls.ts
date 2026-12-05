@@ -4,8 +4,12 @@
  * walks with its left stick and opens and closes the menu with its buttons.
  * Also opens the Controls panel (?).
  *
- * Needs your ROM and a save standing in the field (e.g. the canvass test's
- * qr-adenine.sav). Through e2e/run.ts (a stack of its own):
+ * Needs your ROM and a save where the Hero can walk (qr-adenine.sav). From
+ * the repo root:
+ *
+ *   bun scripts/make-test-save.ts rom/base.sav engine/build/saves/qr-adenine.sav --place qr
+ *
+ * Through e2e/run.ts (a stack of its own):
  *
  *   bun e2e/run.ts controls <rom.nds> <save.sav>
  *

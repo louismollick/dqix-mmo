@@ -60,7 +60,7 @@ export interface SessionConfig {
   log?: (line: string) => void;
 }
 
-/** Waits between tries of a save the server didn't take (as the page's HeroSaver), and when to give up. */
+/** Waits between tries of a save the server didn't take, and when to give up. */
 export const RETRY_MS = [1000, 3000, 10_000, 30_000];
 const GIVE_UP_MS = 5 * 60 * 1000;
 
@@ -134,8 +134,8 @@ export class Session {
           DQIX_JOURNAL_IN: "-",
           // the page's game booted this long ago (its title screen): the journal's pace counts from then,
           // by the page's clock, which may be up to CLOCK_SLACK_S fast (clockOk), and its title is pressed
-          // through unpaced under a cover (ui/GameView.tsx: a few seconds ahead, half a minute if it gives up,
-          // within that slack); a new Hero's opening may also be skipped, that much further ahead (OPENING_SKIP_S)
+          // through unpaced under a cover (game/title.ts), within that slack; a new Hero's opening may also
+          // be skipped, that much further ahead (OPENING_SKIP_S)
           DQIX_JOURNAL_SINCE: String(
             Math.max(0, Math.round(now / 1000 + s.utcOffset - s.rtc)) +
               CLOCK_SLACK_S +

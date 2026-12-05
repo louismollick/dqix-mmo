@@ -39,7 +39,7 @@ export class Registry extends DurableObject<Env> {
     this.sql.exec(`CREATE TABLE IF NOT EXISTS clears (
       key TEXT NOT NULL, player TEXT NOT NULL, hero TEXT NOT NULL, name TEXT NOT NULL,
       at INTEGER NOT NULL, PRIMARY KEY (key, player, hero))`);
-    // (Clears once had a `verified` flag, as Heroes did: account.ts.)
+    // Migration: drop `verified`.
     if (this.sql.exec("SELECT 1 FROM pragma_table_info('clears') WHERE name = 'verified'").toArray().length)
       this.sql.exec("ALTER TABLE clears DROP COLUMN verified");
     // The maps each Hero held nameless (Sighting.fresh): only those can be its discoveries.

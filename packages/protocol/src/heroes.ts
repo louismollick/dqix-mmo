@@ -6,7 +6,6 @@
  *   GET    /api/heroes               the list (HeroRow[])
  *   POST   /api/heroes               a new Hero (HeroRow): always a new game
  *   POST   /api/heroes/:id/open      play it here: its save (204: a new game) and a lease (X-Lease)
- *   PUT    /api/heroes/:id/save      body: the save, X-Lease: the lease (409: opened on another device since)
  *   GET    /api/heroes/:id/save      download its save (204: none yet)
  *   PUT    /api/heroes/:id/portrait  body: a JPEG of the Hero as last seen (PORTRAIT_MAX), X-Lease: the lease
  *   DELETE /api/heroes/:id

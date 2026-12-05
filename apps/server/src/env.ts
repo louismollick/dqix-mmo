@@ -4,11 +4,7 @@ import type { Registry } from "./registry";
 import type { SocialRoom } from "./social-room";
 import type { VisitRoom } from "./visit-room";
 
-/**
- * The Visit rooms' Worker's (wrangler.visits.jsonc): only the Accounts, in the
- * main Worker. The shadow's address and secret come from the main Worker's
- * requests (visit-room.ts visitRequest).
- */
+/** The Visit rooms' Worker's (wrangler.visits.jsonc): only the Accounts, in the main Worker. */
 export interface VisitsEnv {
   ACCOUNT: DurableObjectNamespace<Account>;
 }

@@ -4,13 +4,11 @@
  * discoverer, Canvassing hands it to another player without moving the
  * credit, and a forged map in a guest card is dropped by the server.
  *
- *   1. A (the sharer): a new Hero whose saves the shadow then
- *      stores. This script stands in for the shadow host (the server only
- *      needs SHADOW_SECRET for it): copies of <a.sav> whose first map is a
- *      Lv 99 grotto, first nameless (a boss's drop), then found and cleared
- *      by A. The registry
- *      credits A; A's own Hero card (A's name in the party window) opens
- *      A's Progress and the registry page.
+ *   1. A (the sharer): a new Hero whose saves this script stores as the
+ *      shadow would: copies of <a.sav> whose first map is a Lv 99 grotto,
+ *      first nameless (a boss's drop), then found and cleared by A. The
+ *      registry credits A; A's own Hero card (A's name in the party
+ *      window) opens A's Progress and the registry page.
  *   2. A plays in the Quester's Rest lobby, sharing that map on A's card.
  *      B (the receiver, with <b.sav>) arrives, walks into lounge 1 and
  *      talks to A's guest record, who hands over the map (the presses of
@@ -22,14 +20,16 @@
  *      hold: A's page gets the card without it, while A's card kept its
  *      map. A then opens the registry over the game from M's Hero card.
  *
- * Needs the ROM and two saves standing in the Quester's Rest lobby (the
- * canvass test's qr-bobbo.sav as A and qr-adenine.sav as B: B's presses are
- * timed for Adenine). Run the server with the shadow's secret only (pages
- * store their own saves) and the site against it:
+ * Needs the ROM and two saves standing in the Quester's Rest lobby: A
+ * qr-bobbo.sav, B qr-adenine.sav (B's presses are timed for Adenine). From
+ * the repo root:
  *
- *   (apps/server) bunx wrangler dev --var SHADOW_SECRET:e2e
- *   (apps/web)    bunx vite
- *   (apps/web)    bun e2e/run.ts registry <rom.nds> <a.sav> <b.sav>
+ *   bun scripts/make-test-save.ts rom/base.sav engine/build/saves/qr-adenine.sav --place qr
+ *   bun scripts/make-test-save.ts rom/base.sav engine/build/saves/qr-bobbo.sav --place qr --player 1
+ *
+ * Through e2e/run.ts (a stack of its own):
+ *
+ *   bun e2e/run.ts registry <rom.nds> <a.sav> <b.sav>
  *
  * API=http://... is the server itself (default: through the site's proxy).
  * Screenshots: e2e/registry-*.png (gitignored).
@@ -270,7 +270,7 @@ try {
   );
   await b.screenshot({ path: "e2e/registry-handover.png" });
 
-  // B's game quick-saves (as before a Visit), and its page stores the save.
+  // B's game quick-saves (as before a Visit), and the server's copy stores the save.
   await sleep(3000);
   await b.evaluate(() => {
     const m = window.__dqix?.module;

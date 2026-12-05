@@ -1,7 +1,8 @@
 /**
  * Times the first visit's build of the game from the ROM (game/build.ts), in
  * a fresh browser profile: ROM picked -> each build phase -> the Hero list,
- * with the browser's peak memory (all its processes, sampled).
+ * with the browser's peak memory (all its processes, sampled). Through
+ * e2e/run.ts (a stack of its own):
  *
  *   bun e2e/run.ts build-time rom.nds [--phone] [--cores n] [--mbps n] [--params a=1&b=2] [--resume]
  *
@@ -9,8 +10,7 @@
  * --resume: reloads the page partway through compiling (as iOS does to a tab
  * it stopped in the background) and checks the build picks up where it was.
  * --cores n: the tab sees n cores. --mbps n: the network at n Mbit/s down.
- * --params: more URL params for the app. docs/spikes/first-build-time.md has numbers.
- * Through e2e/run.ts (a stack of its own):
+ * --params: more URL params for the app.
  */
 import { execSync } from "node:child_process";
 import { mkdtempSync, rmSync } from "node:fs";

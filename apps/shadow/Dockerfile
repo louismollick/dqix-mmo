@@ -1,7 +1,7 @@
 # The shadow host (apps/shadow, docs/adr/0006-server-shadow.md): Bun, the
 # engine's source and what compiles it. Nothing from the game is in the
 # image: at its first start it builds the game from the operator's ROM,
-# mounted at /data/rom.nds, into /data/build (README "Hosting the shadow").
+# mounted at /data/rom.nds, into /data/builds/<engine version> (README "Hosting the shadow").
 #
 #   docker build -f apps/shadow/Dockerfile -t dqix-mmo-shadow .
 FROM oven/bun:1.3.14-debian

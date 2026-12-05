@@ -41,19 +41,11 @@
  * up to 6 frames later (the script polls every 100 ms): the states are steady.
  * Compare two: bun e2e/bench-compare.ts before.json after.json.
  *
- * Measures (bench-compare.ts MEASURES): the main thread's busy time (CDP
- * Performance.getMetrics TaskDuration over wall time), split per frame into
- * the engine's wasm and the page's own frame work (engine.ts webFrame's
- * times, dev.ts FrameLog) and the rest; frame pacing against the DS's 59.83
- * fps; CPU and memory of each Chrome process (ps, by process type), and
- * each one's footprint (macOS top's MEM: phys_footprint, what the OS holds
- * against a process and kills tabs over; RSS also counts shared libraries
- * and pages freed but not yet taken back, and the GPU process's RSS leaves
- * out the GPU's memory, which its footprint counts); energy
- * impact (macOS top's POWER, no sudo; for watts run
- * `sudo powermetrics --samplers cpu_power,gpu_power -i 1000` alongside); the
- * machine's GPU busy (ioreg's Device Utilization, macOS); the JS heap and
- * wasm memory. The page is the dev server's (React in dev mode): the
+ * Measures: bench-compare.ts MEASURES. A process's footprint (macOS top's
+ * MEM: phys_footprint) is what the OS kills tabs over; RSS also counts shared
+ * pages and leaves out the GPU's memory. For watts, run
+ * `sudo powermetrics --samplers cpu_power,gpu_power -i 1000` alongside.
+ * The page is the dev server's (React in dev mode): the
  * engine's numbers are production's, the page's JS a little slower than in
  * production. Close other busy programs first: each run's line and the
  * result note the machine's load as it started (bench-compare.ts warns over 4).

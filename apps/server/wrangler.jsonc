@@ -1,16 +1,12 @@
 // The whole server but the Visit rooms: one Worker, four Durable Object classes (a room per Map
 // Channel, one Social room, an Account per player with its Heroes, one treasure-map Registry),
 // the website as static assets, and an R2 bucket for the toolchain bundle (too big for static
-// assets). The Visit rooms run in a Worker of their own (wrangler.visits.jsonc), deployed first.
-// `bun run deploy` creates all of it in your Cloudflare account. Secrets: `wrangler secret put
-// CLERK_SECRET_KEY` (without it, anyone can connect: fine for local dev).
+// assets). The Visit rooms run in a Worker of their own (wrangler.visits.jsonc).
 {
   "$schema": "node_modules/wrangler/config-schema.json",
   "name": "dqix-mmo",
   "main": "src/index.ts",
   "compatibility_date": "2026-11-01",
-  // This deployment's address. Your own server: put yours, or drop routes and
-  // set workers_dev to true for <name>.<you>.workers.dev.
   "routes": [{ "pattern": "dqix-mmo.louismollick.com", "custom_domain": true }],
   "workers_dev": false,
   "assets": {

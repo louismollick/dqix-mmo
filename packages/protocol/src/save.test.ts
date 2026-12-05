@@ -100,7 +100,7 @@ test("the story words tell whether a Visit moved the Host's story", () => {
   expect(sameStory(a, b)).toBe(false);
 });
 
-test("an adventure log only after a church save: the prologue's quick save alone isn't one (#51)", () => {
+test("an adventure log only after a church save: the prologue's quick save alone isn't one", () => {
   const prologue = card(true);
   prologue.fill(0, 0, SLOT); // slot 0 empty; slot 1 the auto-save's quick save (engine/runtime/autosave.c)
   expect(hasQuickSave(prologue)).toBe(true);

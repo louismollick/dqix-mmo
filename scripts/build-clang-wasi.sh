@@ -2,7 +2,9 @@
 # Builds the clang.wasm players' browsers compile the game with: Clang 22.1.8
 # for WASI, built for speed (-O2, wasm-opt -O2). cppstudio-io/wasm-clang-runtime's
 # clang22, which we used before, is built for size (-Oz) and compiles the
-# generated C 1.5x slower (docs/spikes/first-build-time.md).
+# generated C 1.5x slower. Tried: `wasm-opt -O3` on cppstudio's -Oz build (the
+# output won't load: binaryen drops its exnref types without GC types);
+# YoWASP's clang 22 (2x slower: a component-model build with every target).
 #
 # Their recipe otherwise (docs/build-notes.md there): WebAssembly target only,
 # no threads, setjmp/longjmp over wasm exceptions (exnref), and their WASI

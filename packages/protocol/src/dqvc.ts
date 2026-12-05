@@ -2,7 +2,7 @@
  * DQVC's calendar: the week of DQVC's stock (the in-game shop reached over
  * the built-in Wi-Fi, engine/runtime/wfc.c), the same for every player. The
  * server picks it: the Hero's open answer (DQVC_WEEK_HEADER) and a Visit's
- * start carry it, the page gives it to the engine at boot (dqvcEnv), and the
+ * start carry it, the page gives it to the engine at boot (boot.ts bootEnv), and the
  * shadow host checks the page's against its own (the server's copy must
  * serve the same stock).
  *
