@@ -16,7 +16,7 @@ import { DS_BIT, trackKeys } from "../game/input";
 import { ram } from "../game/ram";
 import { DRAW_EVERY, inScene, OFFER_AFTER, sceneSkip } from "../game/scene";
 import { structs } from "../game/structs";
-import { titleSkip } from "../game/title";
+import { LOGOS_END, titleSkip } from "../game/title";
 import type { LanguageChoice, LanguageSetup } from "../language";
 import { openHero, type Token, uploadPortrait } from "../net/heroes";
 import { MapRoomClient } from "../net/map-room";
@@ -103,7 +103,8 @@ const PORTRAIT_EVERY = 2 * 60_000;
 /**
  * The game, full window. With a Hero (`hero`, from ?hero=) it boots with
  * their save and plays at once. Without one it boots on the game's own title
- * screen with `title` over it (the sign-in window, or the Hero list): the
+ * screen, its logos run unseen so its opening movie shows from the start,
+ * with `title` over it (the sign-in window, or the Hero list): the
  * Hero picked there has their save put in the running game before START is
  * pressed (Engine.insertSave), as if it had been on the card all along, so
  * nothing reloads. Either way the page then presses through the game's own
@@ -186,7 +187,7 @@ export function GameView(props: {
     const opened = await openHero(props.token, id);
     if (!g.insertSave(opened.save ?? emptyCard())) return again();
     if (!props.env.DQIX_INPUT) {
-      skip.current = titleSkip(true);
+      skip.current = titleSkip(!opened.save);
       if (cover.current) cover.current.hidden = false; // (before the list goes: never the title between them)
     }
     g.hold(false);
@@ -227,10 +228,27 @@ export function GameView(props: {
     let asking = false;
     /** Frames a scene has shown in a row (the skip is offered after OFFER_AFTER). */
     let shownFor = 0;
-    /** The title skip has the game covered: it runs unpaced and unseen meanwhile, as a skipped scene does. */
+    /** The game is covered (the logos, the title skip): it runs unpaced and unseen meanwhile, as a skipped scene does. */
     let rushed = false;
-    // A Hero named in the URL boots on the game's own title: pressed through too (not in dev/e2e runs whose scripted presses do it).
-    if (props.hero && !props.env.DQIX_INPUT) skip.current = titleSkip(false);
+    /**
+     * Black over the game while `covered`, the game under it unpaced, one frame in DRAW_EVERY drawn, and
+     * back at the DS's pace with every frame drawn the frame it isn't. The black lifts a frame later, on
+     * the first drawn again: this one was undrawn.
+     */
+    const coverGame = (covered: boolean, m: FrameContext["module"]) => {
+      const ended = rushed && !covered;
+      if (game && rushed !== covered) {
+        rushed = covered;
+        game.fast(rushed);
+        m._dqix_set_unseen(rushed ? DRAW_EVERY : 0);
+      }
+      if (cover.current) cover.current.hidden = !covered && !ended;
+    };
+    // Not in dev/e2e runs whose scripted presses (DQIX_INPUT) count on the game's own pace and pictures:
+    // without a Hero, the logos run under black, so the title shows its opening movie from the start;
+    // a Hero named in the URL boots on the game's own title, pressed through under black too.
+    const skipLogos = !props.env.DQIX_INPUT;
+    if (props.hero && !props.env.DQIX_INPUT) skip.current = titleSkip(!props.hero.save);
     // A new character's name: the keys typed press the game's own keyboard's keys (engine/runtime/name_keys.c),
     // before game/input.ts takes them for buttons.
     const typed = (e: KeyboardEvent) => {
@@ -303,6 +321,7 @@ export function GameView(props: {
         // The title screen: no Hero yet, no input (the journal keeps every frame for the server's copy),
         // and held before its menu reads the card, until one is picked.
         if (!s) {
+          coverGame(skipLogos && gameFrame(f.module) < LOGOS_END, f.module);
           screens.draw(f.screen, [], f.layout);
           if (gameFrame(f.module) >= HOLD_AT) void engine.current?.then((g) => !live.current && g.hold(true));
           return;
@@ -385,12 +404,18 @@ export function GameView(props: {
           }
         }
         const input = { ...keys.read(), pointer: screens.pointer, touch: screens.touch };
-        const step = skip.current?.(ram(f.module), gameFrame(f.module)) ?? null;
-        if (!step) skip.current = null;
+        const step = skip.current?.(ram(f.module), gameFrame(f.module), f.layout?.[14] ?? null) ?? null;
+        if (step === null) skip.current = null;
         if (sceneNow.current !== "ask") {
           shownFor = inScene({ hud: flags, free: !!hero }) ? shownFor + 1 : 0;
           const can =
-            s.save === null && named && !saved && !step && within && !spent && shownFor >= OFFER_AFTER;
+            s.save === null &&
+            named &&
+            !saved &&
+            step === null &&
+            within &&
+            !spent &&
+            shownFor >= OFFER_AFTER;
           setScene(can ? "can" : "none");
           const ask = (1 << DS_BIT.x) | (1 << DS_BIT.start);
           const asks = (input.keys & ask) !== 0;
@@ -398,20 +423,11 @@ export function GameView(props: {
           asking = asks;
           if (can) input.keys &= ~ask; // (they ask: not the game's)
         }
-        // Under the cover the title runs unpaced, one frame in DRAW_EVERY drawn, and back at the DS's pace with
-        // every frame drawn the frame the skip is done with it. The cover lifts a frame later, on the first
-        // drawn again: this one was undrawn. (No scene skip meanwhile: `can` needs no step.)
-        const covered = !!step?.cover;
-        const ended = rushed && !covered;
-        if (game && rushed !== covered) {
-          rushed = covered;
-          game.fast(rushed);
-          f.module._dqix_set_unseen(rushed ? DRAW_EVERY : 0);
-        }
-        if (cover.current) cover.current.hidden = !covered && !ended;
-        // (meanwhile the player's buttons, stick and stylus are not the game's)
+        // The title skip under the cover (no scene skip meanwhile: `can` needs no step), and meanwhile
+        // the player's buttons, stick and stylus are not the game's.
+        coverGame(step !== null, f.module);
         f.setInput(
-          step ? { keys: step.keys, sticks: { lx: 0, ly: 0, rx: 0 }, pointer: null, touch: null } : input,
+          step !== null ? { keys: step, sticks: { lx: 0, ly: 0, rx: 0 }, pointer: null, touch: null } : input,
         );
         const dots = [...players.values()].flatMap((p) =>
           p.id !== you && p.state ? [{ x: p.state.x, z: p.state.z, mate: false }] : [],

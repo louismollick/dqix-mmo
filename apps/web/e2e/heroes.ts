@@ -13,7 +13,10 @@
  * e2e/shadow.ts says how to run it), it follows both games without a
  * mismatch, though each was picked a while after the game booted.
  * The title under the cover runs unpaced and mostly undrawn, and once the
- * cover lifts, at the DS's pace with every frame drawn again.
+ * cover lifts, at the DS's pace with every frame drawn again, in the layout
+ * it lands in (character creation's two pages, the field): never the title's
+ * layout while the next screen fades in. The power-on logos never show: the
+ * list's title screen starts on its opening movie.
  * Screenshots of the list at desktop and phone size (e2e/heroes-*.png,
  * gitignored); on a phone held upright, the list and the Controls panel turn
  * with the game.
@@ -24,6 +27,7 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { hasQuickSave, summarize } from "@dqix-mmo/protocol/save";
 import type { Page } from "playwright-core";
 import { FIELD_PTR, PLACE, WALK_FLAG } from "../src/game/ram";
+import { LOGOS_END } from "../src/game/title";
 import { APP, DEV_PARAMS, keptSave, prepare, profiles } from "./player";
 
 const [rom, save] = process.argv.slice(2);
@@ -73,10 +77,11 @@ const heroesOnServer = (page: Page) =>
   });
 /**
  * What the title's cover did, in the page (an init script: a reload starts it again): when it showed and
- * lifted, and every dqix_set_unseen the page called, each at the engine's frame then.
+ * lifted, and every dqix_set_unseen the page called, each at the engine's frame then (and the Enhanced
+ * layout's mode, engine/runtime/layout.h: 0 the world, 1 two pages, 2 one screen; -1 Classic).
  */
 interface CoverLog {
-  shown: { on: boolean; t: number; frame: number }[];
+  shown: { on: boolean; t: number; frame: number; mode: number }[];
   unseen: { every: number; frame: number }[];
 }
 function watchCover() {
@@ -108,12 +113,43 @@ function watchCover() {
     for (const c of changes)
       if (c.target instanceof HTMLElement && c.target.classList.contains("title-cover")) {
         const on = !c.target.hidden;
+        const m = handle?.module;
+        const l = m?._dqix_gl_layout();
+        const mode = m && l ? (new Float32Array(m.HEAPU8.buffer, l, 20)[14] ?? -1) : -1;
         if (on !== (log.shown.at(-1)?.on ?? false))
-          log.shown.push({ on, t: performance.now(), frame: frame() });
+          log.shown.push({ on, t: performance.now(), frame: frame(), mode });
       }
   }).observe(document, { subtree: true, attributes: true, attributeFilter: ["hidden"] });
 }
 const coverLog = (page: Page) => page.evaluate(() => (window as unknown as { __cover: CoverLog }).__cover);
+/** Forgets what the cover did so far (the logos' on this load), before a Hero is picked. */
+const forgetCover = (page: Page) =>
+  page.evaluate(() => {
+    const log = (window as unknown as { __cover: CoverLog }).__cover;
+    log.shown.length = 0;
+    log.unseen.length = 0;
+  });
+/** The title screen started on its opening movie: black from power-on until the logos were over, then lifted. */
+async function noLogos(page: Page, what: string) {
+  const [on, off, ...rest] = (await coverLog(page)).shown;
+  check(
+    !!on?.on &&
+      on.frame < 60 &&
+      off?.on === false &&
+      off.frame >= LOGOS_END &&
+      off.frame < LOGOS_END + 30 &&
+      !rest.length,
+    `${what}: the logos ran under black, the opening movie shown from frame ${off?.frame} (cover ${on?.frame}..${off?.frame})`,
+  );
+}
+/** The cover lifted onto the layout the game landed in (`mode`, as CoverLog's), not the title's while it faded. */
+async function landed(page: Page, mode: number, what: string) {
+  const off = (await coverLog(page)).shown.at(-1);
+  check(
+    off?.on === false && off.mode === mode,
+    `${what}: the cover lifted at frame ${off?.frame} onto layout ${off?.mode} (want ${mode})`,
+  );
+}
 /**
  * Once the cover has lifted: the title under it ran unpaced (faster than the DS's pace) and mostly
  * undrawn; every frame was drawn again before the cover lifted (the frame the skip ends ran undrawn: the
@@ -210,6 +246,8 @@ async function until(page: Page, done: () => Promise<boolean>, what: string, ms 
 try {
   const context = await browser.context("Heroes", DESKTOP);
   await context.addInitScript(watchCover);
+  // Enhanced, whatever the profile kept (display.ts): its layout is what the cover waits for
+  await context.addInitScript(() => localStorage.setItem("dqix.display", "enhanced"));
   const page = context.pages()[0] as Page;
   page.on("pageerror", (e) => console.log("pageerror:", e.message));
   // A new anonymous player (a fresh id in this tab), no ROM stored: the app asks for it.
@@ -226,6 +264,7 @@ try {
   await newHero.waitFor({ timeout: 900_000 });
   check(await dqix(page), "the game runs under the Hero list");
   await page.waitForTimeout(20_000); // the title screen up behind it, as a player would find it
+  await noLogos(page, "the Hero list");
   await shots(page, "empty");
   await mark(page);
   await newHero.click();
@@ -240,6 +279,7 @@ try {
   );
   check(true, "the title pressed through for New Hero: character creation");
   await page.waitForTimeout(1000);
+  await landed(page, 1, "New Hero");
   await page.screenshot({ path: "e2e/heroes-new-character.png" });
   await page.keyboard.press("?");
   await page.locator(".controls-backdrop").waitFor();
@@ -273,8 +313,10 @@ try {
   check(await newHero.isVisible(), "and New Hero under it");
   // Two minutes on the list: the server's copy then gets over 7000 frames of title screen at once.
   await page.waitForTimeout(120_000);
+  await noLogos(page, "the Hero list again");
   await shots(page, "list");
   await mark(page);
+  await forgetCover(page);
   const at = await game(page);
   await row.getByRole("button", { name: "Play" }).click();
   await page.locator(".heroes").waitFor({ state: "detached" });
@@ -300,6 +342,7 @@ try {
   check(shown === "", `the title never showed uncovered (${shown || "covered"})`);
   await cover.waitFor({ state: "hidden" });
   await coveredFast(page, "Play");
+  await landed(page, 0, "Play");
   await page.screenshot({ path: "e2e/heroes-field.png" });
   // The player has the buttons: their keys close the innkeeper's lines, so the Hero is free to walk (and auto-saves).
   for (const key of ["Enter", "Enter", "Enter", "Enter", "Escape", "Escape"]) {
@@ -348,6 +391,12 @@ try {
     "a reload went back into the Hero's game, title pressed through",
   );
   await coveredFast(page, "the reload");
+  const reload = (await coverLog(page)).shown[0];
+  check(
+    !!reload?.on && reload.frame < 60,
+    `the reload: covered from power-on (frame ${reload?.frame}), never the logos`,
+  );
+  await landed(page, 0, "the reload");
 
   // The list again: the Hero in their portrait.
   await page.goto(`${APP}?${new URLSearchParams(DEV_PARAMS)}`);
