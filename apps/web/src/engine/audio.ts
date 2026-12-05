@@ -3,8 +3,10 @@
  * samples at the DS rate, which go to an AudioWorklet that plays them in
  * order. It keeps ~80 ms queued so late frames (heavy scenes, a busy phone)
  * don't leave gaps, which crackle: it starts once that much is queued, and
- * after running dry it waits to refill rather than playing scraps. When it
- * runs far ahead (a background tab) it skips to catch up.
+ * after running dry it waits to refill rather than playing scraps. Each start
+ * fades in over 10 ms: sound that starts mid-note (the game shown again after
+ * running unseen and silent: the title skip, a skipped scene) would click.
+ * When it runs far ahead (a background tab) it skips to catch up.
  *
  * Browsers (iOS above all) only start audio after a tap or key press, so the
  * first one resumes it.
@@ -16,8 +18,8 @@
 
 const DS_RATE = 32768;
 
-// The worklet, as source: a separate module file would need its own build step.
-const WORKLET = `
+// The worklet, as source: a separate module file would need its own build step. (Exported for audio.test.ts.)
+export const WORKLET = `
 class Player extends AudioWorkletProcessor {
   constructor() {
     super();
@@ -25,10 +27,14 @@ class Player extends AudioWorkletProcessor {
     this.at = 0;       // read position in chunks[0], in samples
     this.queued = 0;   // stereo frames queued
     this.playing = false;
+    this.ramp = 0;     // stereo frames played since it started (the fade-in)
     this.port.onmessage = ({ data }) => {
       this.chunks.push(data);
       this.queued += data.n / 2;
-      if (this.queued >= sampleRate * 0.08) this.playing = true;
+      if (!this.playing && this.queued >= sampleRate * 0.08) {
+        this.playing = true;
+        this.ramp = 0;
+      }
       // more than 0.3 s behind: drop the oldest down to about 0.08 s
       if (this.queued > sampleRate * 0.3)
         while (this.queued > sampleRate * 0.08 && this.chunks.length > 1) {
@@ -46,10 +52,12 @@ class Player extends AudioWorkletProcessor {
   }
   process(_in, [out]) {
     const [l, r] = out;
+    const fade = sampleRate * 0.01;
     for (let i = 0; i < l.length; i++) {
       const c = this.playing && this.chunks[0];
       if (!c) { l[i] = r[i] = 0; this.playing = false; continue; }
-      l[i] = c.f[this.at]; r[i] = c.f[this.at + 1];
+      const g = this.ramp < fade ? this.ramp++ / fade : 1;
+      l[i] = c.f[this.at] * g; r[i] = c.f[this.at + 1] * g;
       this.at += 2;
       this.queued--;
       if (this.at >= c.n) this.done();
