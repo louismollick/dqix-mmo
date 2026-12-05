@@ -5,11 +5,13 @@ import { type Ram, WALK_FLAG as WALK } from "./ram";
 /** RAM is garbage before the game clears it: nothing to go by in these first frames (engine/runtime/bootskip.c). */
 const CLEARED = 120;
 /**
- * The power-on logos (Nintendo's, Square Enix's, Level-5's) are over by this
- * frame: with nothing pressed, the opening movie shows from 903, black at first. The
- * DS can't skip them, so the page runs them unpaced under black (ui/GameView.tsx).
+ * The title's opening movie starts at this frame, still black (it fades in from 1682,
+ * its music from about 1700). Before it: the power-on logos (Nintendo's, Square Enix's,
+ * Level-5's), over at 903, then the credits on black (three names, silent), the last
+ * gone at 1652. The DS can't skip them, so the page runs them unpaced under black
+ * (ui/GameView.tsx). Measured natively, with nothing pressed.
  */
-export const LOGOS_END = 905;
+export const MOVIE_AT = 1665;
 /** A is held this many frames out of every EVERY (the Visit bot's pace, engine/runtime/visit_bot.c). */
 const PRESS = 4;
 const EVERY = 24;

@@ -15,7 +15,7 @@
  * The title under the cover runs unpaced and mostly undrawn, and once the
  * cover lifts, at the DS's pace with every frame drawn again, in the layout
  * it lands in (character creation's two pages, the field): never the title's
- * layout while the next screen fades in. The power-on logos never show: the
+ * layout while the next screen fades in. The power-on logos and credits never show: the
  * list's title screen starts on its opening movie.
  * Screenshots of the list at desktop and phone size (e2e/heroes-*.png,
  * gitignored); on a phone held upright, the list and the Controls panel turn
@@ -27,7 +27,7 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { hasQuickSave, summarize } from "@dqix-mmo/protocol/save";
 import type { Page } from "playwright-core";
 import { FIELD_PTR, PLACE, WALK_FLAG } from "../src/game/ram";
-import { LOGOS_END } from "../src/game/title";
+import { MOVIE_AT } from "../src/game/title";
 import { APP, DEV_PARAMS, keptSave, prepare, profiles } from "./player";
 
 const [rom, save] = process.argv.slice(2);
@@ -122,14 +122,14 @@ function watchCover() {
   }).observe(document, { subtree: true, attributes: true, attributeFilter: ["hidden"] });
 }
 const coverLog = (page: Page) => page.evaluate(() => (window as unknown as { __cover: CoverLog }).__cover);
-/** Forgets what the cover did so far (the logos' on this load), before a Hero is picked. */
+/** Forgets what the cover did so far (the logos' and credits' on this load), before a Hero is picked. */
 const forgetCover = (page: Page) =>
   page.evaluate(() => {
     const log = (window as unknown as { __cover: CoverLog }).__cover;
     log.shown.length = 0;
     log.unseen.length = 0;
   });
-/** The title screen started on its opening movie: black from power-on until the logos were over, unpaced, then lifted. */
+/** The title screen started on its opening movie: black from power-on until the logos and credits were over, unpaced, then lifted. */
 async function noLogos(page: Page, what: string) {
   const [on, off, ...rest] = (await coverLog(page)).shown;
   const s = ((off?.t ?? 0) - (on?.t ?? 0)) / 1000;
@@ -137,11 +137,11 @@ async function noLogos(page: Page, what: string) {
     !!on?.on &&
       on.frame < 60 &&
       off?.on === false &&
-      off.frame >= LOGOS_END &&
-      off.frame < LOGOS_END + 30 &&
+      off.frame >= MOVIE_AT &&
+      off.frame < MOVIE_AT + 30 &&
       s < off.frame / DS_FPS / 1.5 &&
       !rest.length,
-    `${what}: the logos ran under black, unpaced (${s.toFixed(2)} s), the opening movie shown from frame ${off?.frame} (cover ${on?.frame}..${off?.frame})`,
+    `${what}: the logos and credits ran under black, unpaced (${s.toFixed(2)} s), the opening movie shown from frame ${off?.frame} (cover ${on?.frame}..${off?.frame})`,
   );
 }
 /** The cover lifted onto the layout the game landed in (`mode`, as CoverLog's), not the title's while it faded. */
@@ -394,7 +394,7 @@ try {
   const reload = (await coverLog(page)).shown[0];
   check(
     !!reload?.on && reload.frame < 60,
-    `the reload: covered from power-on (frame ${reload?.frame}), never the logos`,
+    `the reload: covered from power-on (frame ${reload?.frame}), never the logos or credits`,
   );
   await landed(page, 0, "the reload");
 
