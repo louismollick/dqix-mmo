@@ -1,9 +1,10 @@
 /** Shared by the e2e scripts: a player in their own browser profile, in the real app. */
-import { readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { sealed } from "@dqix-mmo/protocol/save";
 import { type BrowserContext, chromium, type Page } from "playwright-core";
+import { lock } from "./lock";
 
 /** The app under test: e2e/run.ts starts a stack of its own and sets it; never `bun run dev`'s by default. */
 export const APP = (() => {
@@ -37,6 +38,18 @@ export const BOOT = "600:A:5;800:A:5;1000:A:5;1200:A:5;1400:A:5;1600:A:5;1800:A:
 export const PROFILES = process.env.E2E_PROFILES ?? join(homedir(), ".cache", "dqix-mmo-e2e");
 
 /**
+ * The profile `name` for this run: PROFILES/<name>, or <name>-2, -3... while
+ * another run (another process) has it open. Held until this run ends.
+ */
+export function profileDir(name: string): string {
+  mkdirSync(PROFILES, { recursive: true });
+  for (let i = 1; ; i++) {
+    const dir = join(PROFILES, i === 1 ? name : `${name}-${i}`);
+    if (lock(`${dir}.lock`)) return dir;
+  }
+}
+
+/**
  * Stops the run at the first WebGL error a page of this browser logs (Chrome's
  * "GL_INVALID_OPERATION: glDrawArrays: ..."): WebGL skipped that call, so
  * something wasn't drawn, and Chrome stops logging them after 256. The call is
@@ -52,14 +65,39 @@ export function failOnWebGLErrors(c: BrowserContext, name: string) {
 }
 
 /**
+ * Stops the run when a page of this browser hears the server's copy of its
+ * game caught it or stopped (net/shadow.ts: "shadow caught", "shadow stopped",
+ * which a game the shadow couldn't follow gets too), or a Visit's did
+ * (visit-room.ts: "stopped matching", "The server's copy of the Visit
+ * stopped"): an honest run's game must match it all the way. Seen through
+ * the page's report() (report.ts). A script that cheats on purpose says so:
+ * profiles(args, { cheats: true }).
+ */
+export async function failOnCatches(c: BrowserContext, name: string, cheats = false) {
+  await c.exposeFunction("__dqixReport", (kind: string, message: string) => {
+    const caught =
+      kind === "shadow caught" ||
+      kind === "shadow stopped" ||
+      (kind === "visit" && /stopped matching|server's copy/.test(message));
+    if (!caught) return;
+    if (cheats) return console.log(`${name}: ${kind} (expected: the script cheats): ${message}`);
+    console.log(`FAIL ${name}: ${kind}, in a script that doesn't cheat: ${message}`);
+    process.exit(1);
+  });
+}
+
+/**
  * Whether e2e browsers open a window: never, unless E2E_HEADED=1 (only when
  * the owner asks: a window takes their focus). Headless Chrome still draws
  * on the real GPU.
  */
 export const HEADED = process.env.E2E_HEADED === "1";
 
-/** The players' browsers: one persistent profile each, all closed together. */
-export function profiles(args: string[] = []) {
+/**
+ * The players' browsers: one persistent profile each, all closed together.
+ * @param cheats the script cheats on purpose: the server's copy catching it doesn't fail the run (failOnCatches)
+ */
+export function profiles(args: string[] = [], { cheats = false } = {}) {
   const open: BrowserContext[] = [];
   return {
     /** @param more more of the browser's options (a phone: hasTouch, isMobile); never `headless` (HEADED). */
@@ -68,7 +106,7 @@ export function profiles(args: string[] = []) {
       viewport = { width: 1024, height: 768 },
       more: Omit<NonNullable<Parameters<typeof chromium.launchPersistentContext>[1]>, "headless"> = {},
     ): Promise<BrowserContext> {
-      const dir = join(PROFILES, name);
+      const dir = profileDir(name);
       if (process.env.FRESH) rmSync(dir, { recursive: true, force: true });
       const c = await chromium.launchPersistentContext(dir, {
         channel: "chrome",
@@ -78,6 +116,7 @@ export function profiles(args: string[] = []) {
         headless: !HEADED,
       });
       failOnWebGLErrors(c, name);
+      await failOnCatches(c, name, cheats);
       // E2E_CORES=n: the tab sees n cores, so its in-tab build runs n compilers (a shared machine)
       const cores = Number(process.env.E2E_CORES);
       if (cores)

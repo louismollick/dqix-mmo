@@ -126,7 +126,7 @@ async function home(pages: Page[], ms = 240_000) {
   }
 }
 
-const browser = profiles();
+const browser = profiles([], { cheats: true }); // (the Guest cheats in 3.)
 let failed = false;
 const check = (what: string, ok: boolean) => {
   console.log(`${ok ? "ok  " : "FAIL"} ${what}`);

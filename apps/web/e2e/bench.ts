@@ -85,8 +85,8 @@ import {
   dsScreens,
   HEADED,
   PINNED_CLOCK,
-  PROFILES,
   prepare,
+  profileDir,
   profiles,
 } from "./player";
 
@@ -541,7 +541,7 @@ async function run(
       await cdp.send("Profiler.enable");
       await cdp.send("Profiler.setSamplingInterval", { interval: 250 });
     }
-    const dir = join(PROFILES, NAME);
+    const dir = profileDir(NAME);
     const result: RunResult = {};
     for (const s of scenarios) {
       if ((await frameOf(page)) >= s.from)

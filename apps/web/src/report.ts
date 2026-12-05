@@ -82,6 +82,7 @@ const sent = new Set<string>();
  */
 export function report(kind: string, error: unknown): void {
   const e = error instanceof Error ? error : new Error(String(error));
+  if (import.meta.env.DEV && typeof window !== "undefined") window.__dqixReport?.(kind, e.message); // (e2e: player.ts)
   if (!KEY || leaving || sent.has(`${kind} ${e.message}`)) return;
   sent.add(`${kind} ${e.message}`);
   withPostHog((p) => p.captureException(e, { kind }));

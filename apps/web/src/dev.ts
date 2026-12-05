@@ -87,6 +87,8 @@ declare global {
     __dqix?: DqixHandle;
     __visit?: VisitHandle;
     __dqixFrames?: FrameLog;
+    /** Set by e2e scripts (player.ts): each report() the page makes (report.ts), in dev. */
+    __dqixReport?: (kind: string, message: string) => void;
   }
 }
 

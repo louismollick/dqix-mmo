@@ -41,7 +41,16 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 import { type BrowserContext, chromium, type Page, webkit } from "playwright-core";
-import { APP, DEV_PARAMS, dsScreens, failOnWebGLErrors, PINNED_CLOCK, prepare } from "./player";
+import {
+  APP,
+  DEV_PARAMS,
+  dsScreens,
+  failOnCatches,
+  failOnWebGLErrors,
+  PINNED_CLOCK,
+  prepare,
+  profileDir,
+} from "./player";
 
 const { values: opt, positionals } = parseArgs({
   allowPositionals: true,
@@ -306,14 +315,14 @@ const RUNS: Run[] = [
 
 /** A profile per browser, desktop or phone, kept between runs (the game is built once per profile). */
 async function open(size: Size): Promise<BrowserContext> {
-  const profiles = process.env.E2E_PROFILES ?? join(homedir(), ".cache", "dqix-mmo-e2e");
-  const dir = join(profiles, `layout-${BROWSER}-${size.startsWith("phone") ? "phone" : "desktop"}`);
+  const dir = profileDir(`layout-${BROWSER}-${size.startsWith("phone") ? "phone" : "desktop"}`);
   const s = SIZES[size];
   const ctx =
     BROWSER === "webkit"
       ? await webkit.launchPersistentContext(dir, { headless: true, ...s })
       : await chromium.launchPersistentContext(dir, { channel: "chrome", headless: true, ...s });
   failOnWebGLErrors(ctx, `layout ${size}`);
+  await failOnCatches(ctx, `layout ${size}`);
   const cores = Number(process.env.E2E_CORES);
   if (cores)
     await ctx.addInitScript(
