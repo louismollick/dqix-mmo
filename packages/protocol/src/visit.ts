@@ -242,9 +242,15 @@ export const VisitServerMessage = z.discriminatedUnion("t", [
 ]);
 export type VisitServerMessage = z.infer<typeof VisitServerMessage>;
 
+/**
+ * The longest message a player sends: a full "in" or "fill" batch, up to 10
+ * digits and a comma a frame, and room for its other fields.
+ */
+export const VISIT_CLIENT_MESSAGE_MAX = VISIT_LIMITS.inputBatch * 11 + 200;
+
 /** Parses one raw WebSocket message from a player; null for anything malformed. */
 export function parseVisitClientMessage(raw: unknown): VisitClientMessage | null {
-  if (typeof raw !== "string" || raw.length > VISIT_LIMITS.saveBase64 + 200) return null;
+  if (typeof raw !== "string" || raw.length > VISIT_CLIENT_MESSAGE_MAX) return null;
   try {
     const r = VisitClientMessage.safeParse(JSON.parse(raw));
     return r.success ? r.data : null;
