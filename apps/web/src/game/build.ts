@@ -60,28 +60,29 @@ export async function loadGame(
   stored = storedGame(),
 ): Promise<GameBuild> {
   const game = await stored;
+  newSiteLoaded(); // (this tab has the site it loaded: a later deploy may reload it again)
   if (game) return game;
   const fonts = loadFonts();
   const made = (await relink(onProgress)) ?? (await build(rom, onProgress));
   onProgress({ text: "Saving it for next time", done: 0.99 });
+  // Older builds and objects go first (they're big: room for the new ones); a relink already read its objects.
+  await removeExcept("builds", BUILD).catch(warn("removing older builds"));
+  await removeExcept("objects", OBJECTS).catch(warn("removing older objects"));
   await writeFile(
     `builds/${BUILD}/extract.zip`,
     zipSync(Object.fromEntries(made.extract), { level: 0 }).slice(),
   );
   await writeFile(`builds/${BUILD}/dqix.wasm`, made.wasm); // last: its presence means the build is complete
-  // The objects for the next relink, and nothing older (they're big). Neither is
-  // needed to play: a failure (storage full, another tab) only means a rebuild later.
-  if (made.objects && OBJECTS_KEY) {
-    const zip: Record<string, Uint8Array> = {};
-    for (const [name, o] of made.objects) zip[`obj/${name}`] = o;
-    for (const [path, b] of made.extract) zip[`extract/${path}`] = b;
-    await writeFile(`objects/${OBJECTS}`, zipSync(zip, { level: 0 }).slice()).catch(
-      warn("keeping the objects"),
-    );
-  }
-  newSiteLoaded();
-  await removeExcept("builds", BUILD).catch(warn("removing older builds"));
-  await removeExcept("objects", OBJECTS).catch(warn("removing older objects"));
+  // The objects for the next relink, written while the game starts (not awaited): not
+  // needed to play, so a failure (storage full, another tab) only means a rebuild later.
+  const objects = made.objects;
+  if (objects && OBJECTS_KEY)
+    setTimeout(() => {
+      const zip: Record<string, Uint8Array> = {};
+      for (const [name, o] of objects) zip[`obj/${name}`] = o;
+      for (const [path, b] of made.extract) zip[`extract/${path}`] = b;
+      writeFile(`objects/${OBJECTS}`, zipSync(zip, { level: 0 }).slice()).catch(warn("keeping the objects"));
+    });
   return { glueUrl: made.glueUrl, wasm: made.wasm, extract: made.extract, fonts: await fonts };
 }
 
@@ -101,14 +102,17 @@ type Objects = [string, Uint8Array][];
  */
 async function relink(onProgress: (p: BuildProgress) => void): Promise<Made | null> {
   if (!OBJECTS_KEY) return null;
-  const kept = await readFile(`objects/${OBJECTS}`);
-  if (!kept) return null;
   const t0 = performance.now();
+  let downloaded = false;
   try {
+    const kept = await readFile(`objects/${OBJECTS}`);
+    if (!kept) return null;
     onProgress({ text: "Updating the game", done: 0.3 });
     const lld = WebAssembly.compileStreaming(fetch(`${BASE}/lld.wasm`));
     lld.catch(() => {}); // (awaited below)
     const sdk = await fetchSdk((p) => p === "link.rsp" || p.startsWith("link/"));
+    const linker = await lld;
+    downloaded = true;
     const objects: Objects = [];
     const extract = new Map<string, Uint8Array>();
     for (const [p, b] of Object.entries(unzipSync(kept))) {
@@ -118,7 +122,7 @@ async function relink(onProgress: (p: BuildProgress) => void): Promise<Made | nu
     if (!objects.length || !extract.size) throw new Error("the kept objects are incomplete");
     const fetched = (performance.now() - t0) / 1000;
     onProgress({ text: "Updating the game", done: 0.7 });
-    const wasm = await link(await lld, sdk, objects);
+    const wasm = await link(linker, sdk, objects);
     const s = (t: number) => Math.round(t * 1000) / 1000;
     console.info(
       `[build] ${JSON.stringify({ relink: s((performance.now() - t0) / 1000), fetched: s(fetched) })}`,
@@ -126,7 +130,8 @@ async function relink(onProgress: (p: BuildProgress) => void): Promise<Made | nu
     return { glueUrl: `${BASE}/dqix.js`, wasm, extract };
   } catch (e) {
     warn("linking the kept objects failed, building from the ROM")(e);
-    await removeFile(`objects/${OBJECTS}`).catch(() => {});
+    // (not for a download that failed, offline: they're still good for the next visit)
+    if (downloaded) await removeFile(`objects/${OBJECTS}`).catch(() => {});
     return null;
   }
 }
@@ -349,7 +354,7 @@ async function build(rom: Blob, onProgress: (p: BuildProgress) => void): Promise
         const py = new Worker(new URL("./recomp-worker.ts", import.meta.url), { type: "module" });
         workers.push(py);
         // (errors in it come as messages: this is its script not loading, a deploy since the tab opened)
-        py.onerror = (e) => reloadForNewSite() || reject(new Error(`Recompiler: ${e.message}`));
+        py.onerror = (e) => reloadForNewSite(e) || reject(new Error(`Recompiler: ${e.message}`));
         py.onmessage = ({ data }: MessageEvent<RecompOut>) => {
           if (data.t === "error") return reject(new Error(`Recompiler: ${data.message}`));
           mark(`py-${data.step}`);
@@ -440,7 +445,7 @@ function toolPool(module: WebAssembly.Module, shared: Files, size: number) {
       };
       worker.onmessage = ({ data }: MessageEvent<ToolOut>) => finish(data);
       // (errors in it come as messages: this is its script not loading, a deploy since the tab opened)
-      worker.onerror = (e) => reloadForNewSite() || finish({ ok: false, error: e.message });
+      worker.onerror = (e) => reloadForNewSite(e) || finish({ ok: false, error: e.message });
       worker.postMessage({ t: "init", module, shared } satisfies ToolIn);
       worker.postMessage({ t: "run", ...item.job } satisfies ToolIn);
     }

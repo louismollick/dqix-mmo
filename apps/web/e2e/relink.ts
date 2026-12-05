@@ -6,8 +6,8 @@
  *      objects) and runs it
  *   2. a change to a runtime .c file (report.c's text) and a new bundle: the
  *      page relinks (clang never fetched), runs it, and its wasm differs from 1's
- *   3. its builds and objects removed: the page builds the same bundle from the
- *      ROM, into the same wasm as 2's relink
+ *   3. its builds removed and its kept objects broken: the relink fails, so the
+ *      page builds the same bundle from the ROM, into the same wasm as 2's relink
  *
  * Then the change is undone and the bundle built again. Three bundle builds:
  * about 10 minutes. Run it when the build or relink code changes.
@@ -113,6 +113,19 @@ const original = readFileSync(REPORT, "utf8");
 try {
   const first = await play(true);
   if (first.how !== "built") throw new Error("a fresh profile didn't build the game");
+  // the build keeps its objects for a relink (written while the game starts)
+  await page.waitForFunction(
+    async () => {
+      const root = await navigator.storage.getDirectory();
+      const dir = await root.getDirectoryHandle("objects").catch(() => null);
+      if (!dir) return false;
+      for await (const name of dir.keys())
+        if ((await (await dir.getFileHandle(name)).getFile()).size > 1e6) return true;
+      return false;
+    },
+    null,
+    { timeout: 60_000, polling: 500 },
+  );
 
   if (!original.includes('"built: %s %s\\n"'))
     throw new Error("report.c's line changed: pick another runtime change");
@@ -127,16 +140,26 @@ try {
 
   await page.evaluate(async () => {
     const root = await navigator.storage.getDirectory();
-    for (const d of ["builds", "objects"]) await root.removeEntry(d, { recursive: true }).catch(() => {});
+    await root.removeEntry("builds", { recursive: true });
+    const objects = await root.getDirectoryHandle("objects");
+    let broken = 0;
+    for await (const name of objects.keys()) {
+      const w = await (await objects.getFileHandle(name)).createWritable();
+      await w.write(new TextEncoder().encode("not a zip"));
+      await w.close();
+      broken++;
+    }
+    if (broken !== 1) throw new Error(`objects kept: ${broken}`);
   });
   const full = await play(false);
-  if (full.how !== "built") throw new Error("without kept objects, the page didn't build the game");
+  if (full.how !== "built") throw new Error("with broken objects, the page didn't build the game");
   if (full.wasm !== relinked.wasm) throw new Error("the relinked game isn't the one a full build makes");
-  console.log("ok: relinked without clang, into the full build's wasm");
+  console.log("ok: relinked without clang, into the full build's wasm; broken objects fall back to a build");
 } finally {
-  await browser.close();
-  if (readFileSync(REPORT, "utf8") !== original) {
-    writeFileSync(REPORT, original);
+  const changed = readFileSync(REPORT, "utf8") !== original;
+  if (changed) writeFileSync(REPORT, original);
+  await browser.close().catch(() => {});
+  if (changed) {
     console.log("bundle as it was...");
     buildBundle();
   }
