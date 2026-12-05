@@ -51,24 +51,31 @@ export function failOnWebGLErrors(c: BrowserContext, name: string) {
   });
 }
 
+/**
+ * Whether e2e browsers open a window: never, unless E2E_HEADED=1 (only when
+ * the owner asks: a window takes their focus). Headless Chrome still draws
+ * on the real GPU.
+ */
+export const HEADED = process.env.E2E_HEADED === "1";
+
 /** The players' browsers: one persistent profile each, all closed together. */
 export function profiles(args: string[] = []) {
   const open: BrowserContext[] = [];
   return {
-    /** @param more more of the browser's options (a phone: hasTouch, isMobile). */
+    /** @param more more of the browser's options (a phone: hasTouch, isMobile); never `headless` (HEADED). */
     async context(
       name: string,
       viewport = { width: 1024, height: 768 },
-      more: Parameters<typeof chromium.launchPersistentContext>[1] = {},
+      more: Omit<NonNullable<Parameters<typeof chromium.launchPersistentContext>[1]>, "headless"> = {},
     ): Promise<BrowserContext> {
       const dir = join(PROFILES, name);
       if (process.env.FRESH) rmSync(dir, { recursive: true, force: true });
       const c = await chromium.launchPersistentContext(dir, {
         channel: "chrome",
-        headless: true,
         args,
         viewport,
         ...more,
+        headless: !HEADED,
       });
       failOnWebGLErrors(c, name);
       // E2E_CORES=n: the tab sees n cores, so its in-tab build runs n compilers (a shared machine)

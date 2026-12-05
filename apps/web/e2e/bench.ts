@@ -26,11 +26,18 @@
  *                    profiled run comes before them and isn't counted
  *   --display D      enhanced (default) or classic
  *   --size S         1080p (default) or phone (an iPhone in landscape, 3x pixels)
- *   --headless       headless Chrome (software GL, SwiftShader: skews the GPU's
- *                    share); default a real window on the real GPU
  *   --only NAMES     some scenarios (comma-separated; cold-start is one)
  *   --top N          functions in each profile (default 12)
  *   --label L        in the result's file name (e.g. before, after)
+ *
+ * Chrome is headless (player.ts HEADED; E2E_HEADED=1 for a real window, which
+ * takes the owner's focus). Headless draws on the real GPU (the result's gl
+ * names it: SwiftShader would be software) but to no screen, on a fixed 60 Hz
+ * clock rather than the display's: compare runs of the same mode
+ * (bench-compare.ts says when they aren't). Across modes the engine's own
+ * frame times compare; Chrome's CPU, energy, memory and frame intervals don't
+ * (headless's 60 Hz outruns the DS's 59.83, so nextFrameTime in engine.ts
+ * waits a whole extra tick, 33 ms, about every 6 s).
  *
  * Prints each measure's median, min..max and spread (max-min over the
  * median) over the runs, and each scenario's top self time (CDP Profiler,
@@ -71,7 +78,17 @@ import {
   values,
 } from "./bench-compare";
 import { firstFrames } from "./first-frame";
-import { APP, BOOT, DEV_PARAMS, dsScreens, PINNED_CLOCK, PROFILES, prepare, profiles } from "./player";
+import {
+  APP,
+  BOOT,
+  DEV_PARAMS,
+  dsScreens,
+  HEADED,
+  PINNED_CLOCK,
+  PROFILES,
+  prepare,
+  profiles,
+} from "./player";
 
 const { values: opt, positionals } = parseArgs({
   allowPositionals: true,
@@ -79,7 +96,6 @@ const { values: opt, positionals } = parseArgs({
     runs: { type: "string", default: "5" },
     display: { type: "string", default: "enhanced" },
     size: { type: "string", default: "1080p" },
-    headless: { type: "boolean", default: false },
     only: { type: "string" },
     top: { type: "string", default: "12" },
     label: { type: "string" },
@@ -472,7 +488,7 @@ async function run(
   const NAME = "bench";
   const browser = profiles(["--mute-audio"]);
   const size = SIZES[SIZE as keyof typeof SIZES];
-  const ctx = await browser.context(NAME, size.viewport, { headless: opt.headless, ...size.more });
+  const ctx = await browser.context(NAME, size.viewport, size.more);
   try {
     await ctx.addInitScript((mode) => localStorage.setItem("dqix.display", mode), DISPLAY);
     const page = ctx.pages()[0] ?? (await ctx.newPage());
@@ -490,7 +506,7 @@ async function run(
       DQIX_BOOTSKIP: "1", // (power-on to the title unpaced: nothing measured there)
     });
     await page.goto(`${APP}?${q}`);
-    await page.bringToFront(); // (headed: a window behind others may be drawn less)
+    await page.bringToFront(); // (E2E_HEADED=1: a window behind others may be drawn less)
     await page.locator('input[type="file"]').setInputFiles(rom as string);
     await untilFrame(page, 1, 15 * 60_000); // (the first run on a profile builds the game)
     // A player's first press starts the page's sound (engine/audio.ts resumes on one): Z, bound to nothing
@@ -513,6 +529,14 @@ async function run(
           requestAnimationFrame(tick);
         }),
     );
+    // The GPU Chrome draws with, which WebGL hides from the engine's line: SwiftShader is software
+    const gpu = await page.evaluate(() => {
+      const c = document.createElement("canvas").getContext("webgl2");
+      const info = c?.getExtension("WEBGL_debug_renderer_info");
+      const name = c && info ? String(c.getParameter(info.UNMASKED_RENDERER_WEBGL)) : "?";
+      c?.getExtension("WEBGL_lose_context")?.loseContext(); // (its GPU memory not measured)
+      return name;
+    });
     if (profiled) {
       await cdp.send("Profiler.enable");
       await cdp.send("Profiler.setSamplingInterval", { interval: 250 });
@@ -570,7 +594,7 @@ async function run(
         ...(profile && { profile: selfTime(profile, Number(opt.top)) }),
       };
     }
-    return { result, chrome, rafHz, gl };
+    return { result, chrome, rafHz, gl: gl ? `${gpu} | ${gl}` : gpu };
   } finally {
     await within(browser.close(), 30_000, "closing Chrome");
   }
@@ -625,7 +649,7 @@ if (opt.child) {
   const size = SIZES[SIZE];
   const chromeOpts = {
     viewport: size.viewport,
-    more: { headless: opt.headless, ...size.more },
+    more: size.more,
     display: DISPLAY,
   };
   const out =
@@ -638,9 +662,7 @@ if (opt.child) {
   process.exit(0);
 }
 
-console.log(
-  `bench: ${DISPLAY}, ${SIZE}, ${opt.headless ? "headless" : "headed"}, ${runs} runs (+1 profiled)`,
-);
+console.log(`bench: ${DISPLAY}, ${SIZE}, ${HEADED ? "headed" : "headless"}, ${runs} runs (+1 profiled)`);
 /** The 1-minute load average as each measured run started: other busy programs slow the runs they overlap. */
 const load: number[] = [];
 const scenarioRuns: Record<string, Scenario> = {};
@@ -701,7 +723,7 @@ const result: BenchResult = {
     save: createHash("sha256").update(readFileSync(save)).digest("hex").slice(0, 12),
     display: DISPLAY,
     size: SIZE,
-    headless: opt.headless,
+    headless: !HEADED,
     prebuilt: !!process.env.PREBUILT,
   },
   scenarios: scenarioRuns,
