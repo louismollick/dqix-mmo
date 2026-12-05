@@ -12,6 +12,10 @@ _em_cache=${EM_CACHE:-}
 source "$T/emsdk/emsdk_env.sh"
 [ -n "$_em_cache" ] && export EM_CACHE="$_em_cache"
 NPROC=${NPROC:-$(sysctl -n hw.ncpu 2>/dev/null || nproc)}   # NPROC=6: fewer parallel jobs
+# The runtime is compiled the same on every build: upstream's report.c stamps
+# __DATE__/__TIME__, and a new stamp is a new toolchain version, which makes
+# every player build the game again (scripts/check-reproducible-runtime.sh).
+export SOURCE_DATE_EPOCH=0
 
 # Recompiler flags besides --extract/--out (the bundle passes them to the browser in recomp/args.json)
 RECOMP_ARM9_ARGS=(--config config/usa/arm9 --hle hle.txt --interpret interpret.txt --patch patches.txt --tags tags.txt --wrap wrap.txt)
