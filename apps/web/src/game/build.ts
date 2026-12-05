@@ -21,7 +21,8 @@ import { readFile, removeExcept, removeFile, writeFile } from "../storage";
 import { progressBar } from "./progress";
 import type { RecompIn, RecompOut } from "./recomp-worker";
 import { newSiteLoaded, reloadForNewSite } from "./stale";
-import type { Files, ToolIn, ToolOut } from "./tool-worker";
+import { toolPool } from "./tool-pool";
+import type { Files } from "./tool-worker";
 
 /** The game built from the player's ROM: the engine (JS glue + wasm) and the code taken out of the ROM. */
 export interface GameBuild {
@@ -111,7 +112,7 @@ async function relink(onProgress: (p: BuildProgress) => void): Promise<Made | nu
     const kept = await readFile(`objects/${OBJECTS}`);
     if (!kept) return null;
     onProgress({ text: "Updating the game", done: 0.3 });
-    const lld = WebAssembly.compileStreaming(fetch(`${BASE}/lld.wasm`));
+    const lld = compileTool("lld");
     lld.catch(() => {}); // (awaited below)
     const sdk = await fetchSdk((p) => p === "link.rsp" || p.startsWith("link/"));
     const linker = await lld;
@@ -139,6 +140,9 @@ async function relink(onProgress: (p: BuildProgress) => void): Promise<Made | nu
   }
 }
 
+/** One of the bundle's tools, compiled (the browser caches the download). */
+const compileTool = (name: "clang" | "lld") => WebAssembly.compileStreaming(fetch(`${BASE}/${name}.wasm`));
+
 /** The bundle's sdk.zip, unpacked: only the files `want` takes (paths in the zip). */
 async function fetchSdk(want: (path: string) => boolean = () => true): Promise<Files> {
   const r = await fetch(`${BASE}/sdk.zip`);
@@ -159,7 +163,7 @@ const under = (sdk: Files, prefix: string, mount: string): Files =>
  * step of a build, and all of a relink, so both link the same way.
  */
 async function link(lld: WebAssembly.Module, sdk: Files, objects: Objects): Promise<Uint8Array<ArrayBuffer>> {
-  const linker = toolPool(lld, {}, 1);
+  const linker = toolPool(lld, {}, 1, () => compileTool("lld"));
   const files: Files = {
     ...under(sdk, "link/", "/sdk/link/"),
     "/sdk/link.rsp": sdk["link.rsp"] ?? new Uint8Array(),
@@ -227,7 +231,8 @@ const LOW_MEMORY = SMALL_DEVICE;
 /**
  * Compilers at once there. Chrome on the phone path, renderer peak: 1.22 GB
  * with 1 (111 s), 1.31 GB with 2 (35 s), 1.44-1.54 GB with 3 (27 s);
- * docs/spikes/first-build-time.md.
+ * docs/spikes/first-build-time.md. After a failed run (Safari 27 on iPhones),
+ * the pool goes on with 1 (tool-pool.ts).
  */
 const PHONE_COMPILERS = Math.min(2, navigator.hardwareConcurrency || 2);
 
@@ -293,11 +298,9 @@ async function build(rom: Blob, onProgress: (p: BuildProgress) => void): Promise
     // sooner: the sdk (the recompiler's files), Pyodide, then clang, then lld.
     let pyodideLoaded = () => {};
     const clang = new Promise<void>((r) => (pyodideLoaded = r))
-      .then(() => WebAssembly.compileStreaming(fetch(`${BASE}/clang.wasm`)))
+      .then(() => compileTool("clang"))
       .finally(() => mark("clang-ready"));
-    const lld = clang
-      .then(() => WebAssembly.compileStreaming(fetch(`${BASE}/lld.wasm`)))
-      .finally(() => mark("lld-ready"));
+    const lld = clang.then(() => compileTool("lld")).finally(() => mark("lld-ready"));
     lld.catch(() => {}); // (awaited only at the end: a failure is reported there, not as unhandled)
     const sdk = await fetchSdk();
     const cc1 = new TextDecoder().decode(sdk["cc1.txt"]).trim().split(/\s+/);
@@ -309,7 +312,7 @@ async function build(rom: Blob, onProgress: (p: BuildProgress) => void): Promise
     const clangPool = (LOW_MEMORY ? recompGone : Promise.resolve())
       .then(() => clang)
       .then((m) => {
-        return toolPool(m, under(sdk, "sysroot/", "/sysroot/"), compilers);
+        return toolPool(m, under(sdk, "sysroot/", "/sysroot/"), compilers, () => compileTool("clang"));
       });
     // Compiles each generated C file of a step (dir: recomp or recomp7) as soon as it is written
     const objects: Promise<[string, Uint8Array]>[] = [];
@@ -418,62 +421,4 @@ async function build(rom: Blob, onProgress: (p: BuildProgress) => void): Promise
     ended = true;
     clearInterval(ticker);
   }
-}
-
-/**
- * Up to `size` workers running one WASI tool (tool-worker.ts). Queued runs go
- * biggest first, so the longest compiles don't end up last.
- */
-function toolPool(module: WebAssembly.Module, shared: Files, size: number) {
-  type Queued = { job: Omit<Extract<ToolIn, { t: "run" }>, "t">; size: number; done: (out: ToolOut) => void };
-  const queue: Queued[] = [];
-  const running = new Set<Worker>();
-  // A fresh worker per run, started when a run is waiting: a finished run's
-  // memory (hundreds of MB) is freed at once with its worker, not whenever it's
-  // collected, which piled up while compiling (Chrome, phone path with 2
-  // compilers: 1.73 GB peak, 1.31 GB with this; desktop 3.5 GB, 2.5 GB), for
-  // about 5% more time.
-  const pump = () => {
-    queue.sort((a, b) => b.size - a.size);
-    while (running.size < size) {
-      const item = queue.shift();
-      if (!item) return;
-      const worker = new Worker(new URL("./tool-worker.ts", import.meta.url), { type: "module" });
-      running.add(worker);
-      const finish = (out: ToolOut) => {
-        worker.terminate();
-        running.delete(worker);
-        item.done(out);
-        pump();
-      };
-      worker.onmessage = ({ data }: MessageEvent<ToolOut>) => finish(data);
-      // (errors in it come as messages: this is its script not loading, a deploy since the tab opened)
-      worker.onerror = (e) => reloadForNewSite(e) || finish({ ok: false, error: e.message });
-      worker.postMessage({ t: "init", module, shared } satisfies ToolIn);
-      worker.postMessage({ t: "run", ...item.job } satisfies ToolIn);
-    }
-  };
-  return {
-    /** @param label what failed, in its error: by default the file it compiles */
-    run(job: Queued["job"], size: number, label = job.runs[0]?.at(-1)): Promise<Uint8Array<ArrayBuffer>> {
-      return new Promise((resolve, reject) => {
-        queue.push({
-          job,
-          size,
-          done: (out) => {
-            if (out.ok) return resolve(out.output);
-            // clang's diagnostics quote the generated C (the game's code): they stay in this
-            // tab's console, the error (shown, and reported) has only the file and exit code
-            console.error(out.error);
-            reject(new Error(`${label}: ${out.error.split("\n")[0]}`));
-          },
-        });
-        pump();
-      });
-    },
-    close: () => {
-      queue.length = 0;
-      for (const w of running) w.terminate();
-    },
-  };
 }
