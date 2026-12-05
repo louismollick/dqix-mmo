@@ -16,7 +16,7 @@ import { DS_BIT, trackKeys } from "../game/input";
 import { ram } from "../game/ram";
 import { DRAW_EVERY, inScene, OFFER_AFTER, sceneSkip } from "../game/scene";
 import { structs } from "../game/structs";
-import { LOGOS_END, titleSkip } from "../game/title";
+import { MOVIE_AT, titleSkip } from "../game/title";
 import type { LanguageChoice, LanguageSetup } from "../language";
 import { openHero, type Token, uploadPortrait } from "../net/heroes";
 import { MapRoomClient } from "../net/map-room";
@@ -106,7 +106,7 @@ const PORTRAIT_EVERY = 2 * 60_000;
 /**
  * The game, full window. With a Hero (`hero`, from ?hero=) it boots with
  * their save and plays at once. Without one it boots on the game's own title
- * screen, its logos run unseen so its opening movie shows from the start,
+ * screen, its logos and credits run unseen so its opening movie shows from the start,
  * with `title` over it (the sign-in window, or the Hero list): the
  * Hero picked there has their save put in the running game before START is
  * pressed (Engine.insertSave), as if it had been on the card all along, so
@@ -231,7 +231,7 @@ export function GameView(props: {
     let asking = false;
     /** Frames a scene has shown in a row (the skip is offered after OFFER_AFTER). */
     let shownFor = 0;
-    /** The game is covered (the logos, the title skip): it runs unpaced and unseen meanwhile, as a skipped scene does. */
+    /** The game is covered (the logos and credits, the title skip): it runs unpaced and unseen meanwhile, as a skipped scene does. */
     let rushed = false;
     /**
      * Black over the game while `covered`, the game under it unpaced, one frame in DRAW_EVERY drawn, and
@@ -248,7 +248,7 @@ export function GameView(props: {
       if (cover.current) cover.current.hidden = !covered && !ended;
     };
     // Not in dev/e2e runs whose scripted presses (DQIX_INPUT) count on the game's own pace and pictures:
-    // without a Hero, the logos run under black, so the title shows its opening movie from the start;
+    // without a Hero, the logos and credits run under black, so the title shows its opening movie from the start;
     // a Hero named in the URL boots on the game's own title, pressed through under black too.
     const skipLogos = !props.env.DQIX_INPUT;
     if (props.hero && skipLogos) skip.current = titleSkip(newGame(props.hero.save));
@@ -324,7 +324,7 @@ export function GameView(props: {
         // The title screen: no Hero yet, no input (the journal keeps every frame for the server's copy),
         // and held before its menu reads the card, until one is picked.
         if (!s) {
-          coverGame(skipLogos && gameFrame(f.module) < LOGOS_END, f.module);
+          coverGame(skipLogos && gameFrame(f.module) < MOVIE_AT, f.module);
           screens.draw(f.screen, [], f.layout);
           if (gameFrame(f.module) >= HOLD_AT) void engine.current?.then((g) => !live.current && g.hold(true));
           return;
