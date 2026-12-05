@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { appendFileSync, createReadStream, existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { join, normalize } from "node:path";
 import { pipeline } from "node:stream";
@@ -24,6 +25,23 @@ const stale = (dir: string, rebuild: string) =>
   read(join(dir, "engine-version")) === ENGINE_VERSION
     ? null
     : `${dir} is from older engine source than engine/ (or from before engine-version files): run ${rebuild}`;
+// The page's code that builds the game from the bundle (game/build.ts): part of the key of
+// the game it builds and of the objects it keeps, so changing how it compiles or links
+// never reuses what an older one made.
+const BUILD_CODE = ["build.ts", "recomp-worker.ts", "tool-worker.ts"].map((f) =>
+  join(import.meta.dirname, "src/game", f),
+);
+const sha = (...parts: string[]) => {
+  const h = createHash("sha256");
+  for (const p of parts) h.update(p).update("\0");
+  return h.digest("hex").slice(0, 16);
+};
+const BUILD_CODE_VERSION = sha(...BUILD_CODE.map((f) => readFileSync(f, "utf8")));
+// What the game's objects are made with (objects-version.ts), with that code: a browser that
+// kept objects under this key links them again instead of building the game ("" for a
+// bundle from before objects-version: always a full build).
+const OBJECTS_VERSION = VERSION ? read(join(TOOLCHAIN, VERSION, "objects-version")) : "";
+const OBJECTS_KEY = OBJECTS_VERSION && sha(OBJECTS_VERSION, BUILD_CODE_VERSION);
 const TYPES: Record<string, string> = {
   ".wasm": "application/wasm",
   ".mjs": "text/javascript",
@@ -111,12 +129,12 @@ function devEngine(): Plugin {
 }
 
 /**
- * Dev: a new toolchain bundle or a change to the engine's source restarts the
- * server, so the page gets the bundle's version and the engine's (both read
- * once, above) as they are now, never a cached older engine.
+ * Dev: a new toolchain bundle, a change to the engine's source or to the code
+ * that builds the game (BUILD_CODE) restarts the server, so the page gets the
+ * versions (all read once, above) as they are now, never a cached older engine.
  */
 function restartOnEngine(): Plugin {
-  const watched = [VERSION_FILE, ...ENGINE_SOURCES.map((p) => join(ENGINE, p))];
+  const watched = [VERSION_FILE, ...BUILD_CODE, ...ENGINE_SOURCES.map((p) => join(ENGINE, p))];
   return {
     name: "restart-on-engine",
     apply: "serve",
@@ -211,6 +229,8 @@ export default defineConfig(({ command, mode }) => ({
   ],
   define: {
     "import.meta.env.VITE_TOOLCHAIN_VERSION": JSON.stringify(VERSION),
+    "import.meta.env.VITE_BUILD_CODE_VERSION": JSON.stringify(BUILD_CODE_VERSION),
+    "import.meta.env.VITE_OBJECTS_KEY": JSON.stringify(OBJECTS_KEY),
     // the engine this build's game runs, for the server's shadow (apps/shadow/src/engine-version.ts)
     "import.meta.env.VITE_ENGINE_VERSION": JSON.stringify(ENGINE_VERSION),
     // dev: why the bundle isn't the engine's source (else ""): the page refuses to load a game the

@@ -9,6 +9,7 @@
  * The shadow host builds the game from the main checkout's rom/dqix.nds
  * (AGENTS.md) into engine/build/shadow-e2e the first time and after the engine
  * changes (a few minutes). The stack's own output goes to engine/build/e2e-stack/.
+ * E2E_PORT_OFFSET=n moves its ports n up, beside another checkout's stack.
  * To use a stack already running instead:
  * APP=http://localhost:PORT/ bun e2e/<script>.ts ...
  */
@@ -22,7 +23,9 @@ if (!script) throw new Error("usage: bun e2e/run.ts <script> [its arguments...]"
 
 const WEB = join(import.meta.dirname, "..");
 const ROOT = join(WEB, "../..");
-const PORTS = { vite: 5199, api: 8799, shadow: 8798 };
+// E2E_PORT_OFFSET=n: every port n higher, so a second stack (another checkout's) can run alongside
+const OFFSET = Number(process.env.E2E_PORT_OFFSET ?? 0);
+const PORTS = { vite: 5199 + OFFSET, api: 8799 + OFFSET, shadow: 8798 + OFFSET };
 const SECRET = "e2e";
 const rom = join(
   execFileSync("git", ["rev-parse", "--path-format=absolute", "--git-common-dir"], { cwd: ROOT })

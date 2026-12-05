@@ -23,7 +23,12 @@ compiler: weeks of work, and new bit-exactness bugs, to save 15-40 s once.
 ## Consequences
 
 - Changing the runtime, the recompiler or the compile flags makes a new
-  toolchain version, and every player builds the game again (20-60 s).
+  toolchain version. The browser also keeps the compiled objects, keyed by
+  what makes them (objects-version: everything in the bundle but what only
+  the link reads, and the page's build code): when only the runtime's .c
+  files changed (most engine changes), it links them again with the new
+  runtime (about 0.6 s, e2e/relink.ts, byte-identical to a full build).
+  Anything else, and a first visit, builds the game again (20-60 s).
 - The browser's compiler is LLVM 22 and emsdk's is LLVM 24. The glue and
   link line come from emsdk, the C compile from LLVM 22. A mismatch would show
   up as a difference from the native debug build (scripts/build-engine-web.sh).
