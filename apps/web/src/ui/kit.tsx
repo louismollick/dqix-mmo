@@ -149,6 +149,20 @@ export const GAME = "game relative h-full overflow-hidden";
 export const GL_CANVAS = "block h-full w-full [image-rendering:pixelated]";
 export const OVER_CANVAS = "over absolute inset-0 block h-full w-full [image-rendering:pixelated]";
 
+/**
+ * A window over the game's title screen (GameView's `title`), in the middle,
+ * scrolling when taller than the screen (its top still reachable). `turned`:
+ * on a phone held upright, drawn turned with the game's page (styles.css
+ * .turns); else upright, for a window to type in (iOS's keyboard stays upright).
+ */
+export function TitleWindow({ turned, children }: { turned: boolean; children: ReactNode }) {
+  return (
+    <div className={`${turned ? "turns" : ""} fixed inset-0 overflow-y-auto bg-black/35`}>
+      <div className="grid min-h-full place-items-center p-4">{children}</div>
+    </div>
+  );
+}
+
 /** A line over the game, top centre (on a touch screen under the chat's row): an error, or a notice. */
 export function Banner({ children, error }: { children: ReactNode; error?: boolean }) {
   return (

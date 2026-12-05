@@ -1,5 +1,6 @@
 import { SignIn } from "@clerk/react";
 import type { ComponentProps } from "react";
+import { TitleWindow } from "./kit";
 
 type Appearance = NonNullable<ComponentProps<typeof SignIn>["appearance"]>;
 
@@ -36,13 +37,15 @@ export const LOOK = {
  */
 export function SignInWindow() {
   return (
-    <SignIn
-      routing="hash"
-      withSignUp
-      oauthFlow="redirect"
-      forceRedirectUrl={here()}
-      signUpForceRedirectUrl={here()}
-      appearance={LOOK}
-    />
+    <TitleWindow turned={false}>
+      <SignIn
+        routing="hash"
+        withSignUp
+        oauthFlow="redirect"
+        forceRedirectUrl={here()}
+        signUpForceRedirectUrl={here()}
+        appearance={LOOK}
+      />
+    </TitleWindow>
   );
 }
