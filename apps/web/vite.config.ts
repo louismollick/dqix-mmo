@@ -243,6 +243,8 @@ export default defineConfig(({ command, mode }) => ({
     ),
   },
   worker: { format: "es" },
+  // e2e/run.ts gives each run its own (Vite lets one dev server use a cache dir), else node_modules/.vite
+  ...(process.env.DQIX_VITE_CACHE && { cacheDir: process.env.DQIX_VITE_CACHE }),
   server: { headers: ISOLATION, proxy: api },
   preview: { headers: ISOLATION, proxy: api },
 }));

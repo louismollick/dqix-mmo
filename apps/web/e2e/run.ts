@@ -51,7 +51,7 @@ const LOGS = join(
   "engine/build/e2e-stack",
   `${new Date().toISOString().replace(/[:.]/g, "-")}-${script.replace(/\.ts$/, "")}-${process.pid}`,
 );
-/** This run's server and shadow state (sessions), gone at the end. */
+/** This run's server, shadow (sessions) and vite state, gone at the end. */
 const STATE = join(LOGS, "state");
 mkdirSync(STATE, { recursive: true });
 console.log(`e2e stack logs: ${LOGS}`);
@@ -161,6 +161,7 @@ try {
   });
   start("vite", ["bunx", "vite", "--port", String(PORTS.vite), "--strictPort"], WEB, {
     DQIX_API: `http://localhost:${PORTS.api}`,
+    DQIX_VITE_CACHE: join(STATE, "vite"),
   });
   await ready(`http://localhost:${PORTS.vite}/`, 1);
   await ready(`http://localhost:${PORTS.api}/api/online`, 1);
