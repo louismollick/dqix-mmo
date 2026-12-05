@@ -280,7 +280,41 @@ bun e2e/run.ts touch rom.nds save.sav         # a phone's on-screen buttons
 bun e2e/run.ts language rom.nds save.sav <language file> <out dir> <input> <frame,...>   # a language file drawn over the game
 bun e2e/run.ts registry rom.nds a.sav b.sav   # the treasure-map registry: who found a grotto first
 bun e2e/run.ts shadow rom.nds a.sav [b.sav]   # solo games on the server's copy; a cheat caught
+bun e2e/run.ts first-frame rom.nds [--hero]   # a returning player's cold start to the first frame
+bun e2e/run.ts bench rom.nds field.sav [--display classic] [--size phone] [--label before]   # how much of the computer the game takes
 ```
+
+`e2e/bench.ts` measures the game's cost in a real Chrome window on the real
+GPU (`--headless` for software GL), the same game frame by frame every run:
+a save in the field (`make-test-save.ts --place stornway-field`), the pinned
+clock and a fixed script, 600 engine frames each standing in the field, in
+the X menu, walking a square and in a battle, then cold starts
+(`e2e/first-frame.ts`). It runs a profiled run, then 5 measured ones (each a
+fresh Chrome; `--runs n`), and prints each measure's median, min..max and
+spread: the main thread's busy share and its time per frame (in the
+engine's wasm, the page's own frame work, other tasks), frame pacing
+against the DS's 59.83 fps, CPU and memory of Chrome's renderer, GPU and
+browser processes, energy impact, the GPU's busy share, the JS heap and
+wasm memory, and each scenario's functions by self time. It writes
+`e2e/bench/<date>-<commit>-<display>-<size>.json` (gitignored; a folder of
+the same name holds each scenario's DS screens and `.cpuprofile` for
+DevTools). To compare a change, run it before and after on the same machine
+with little else running, then:
+
+```sh
+bun e2e/bench-compare.ts e2e/bench/<before>.json e2e/bench/<after>.json [--all]
+```
+
+It flags a measure as worse or better only when every run of one side is
+beyond every run of the other and the medians differ by more than 1% and
+the measure's floor, and says when the two ran differently (machine,
+Chrome, GL renderer, save, display rate). Two results of the same commit
+show how noisy this machine is: on an M4 Pro with other programs at a load
+of 5 to 10, their medians agreed within 2.5% and nothing was flagged, while
+0.25 ms more page work per frame (about 6% of the main thread's) was. Cold
+start compiles the game's wasm on several cores, so it shifts with the
+machine's load (up to 30% between two such results): compare it on a quiet
+machine.
 
 `e2e/layout.ts` saves a screenshot of every kind of screen (field, menus,
 two-page menus, dialogue, battle, cutscenes, the inn's night, a new game

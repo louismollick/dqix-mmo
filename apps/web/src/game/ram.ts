@@ -18,6 +18,8 @@ export const PLACE = 0x020fb3f0;
 export const WALK_FLAG = 0x02109da4;
 /** The message window; its +0x9a0 state, 0 closed. */
 export const MSG_WINDOW = 0x0210781c;
+/** u8: 1 on the field and in towns, 0 from an encounter to the battle's end (e2e/bench.ts). */
+export const NOT_BATTLE = 0x02116cc5;
 
 /** Reads the DS's main RAM by its DS address (0x02000000-0x023FFFFF). */
 export type Ram = ReturnType<typeof ramOf>;

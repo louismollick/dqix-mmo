@@ -1,0 +1,725 @@
+/**
+ * How much of the computer the game takes in the browser, the same way every
+ * time, to compare before and after a change (e2e/bench-compare.ts).
+ *
+ * One page plays a fixed script from a fixed save with the pinned clock
+ * (player.ts): the same game frame by frame, every run. It measures fixed
+ * windows of FRAMES engine frames, each after a warm-up in its state:
+ *
+ *   field    standing still in the field
+ *   menu     the X menu open
+ *   walk     walking right and left in the field
+ *   battle   a battle (a monster walked into), waiting at its commands
+ *
+ * and checks each window is what it says (the Hero free or not, moving or
+ * not, a battle or not), so a change that moves the game's timing fails here
+ * instead of measuring something else. Then cold starts to the first frame
+ * (e2e/first-frame.ts), as many as runs.
+ *
+ * Needs your ROM and a save standing in the Western Stornway field (never
+ * committed): bun scripts/make-test-save.ts base.sav field.sav --place stornway-field.
+ * Through e2e/run.ts (a stack of its own):
+ *
+ *   bun e2e/run.ts bench <rom.nds> <field.sav> [options]
+ *
+ *   --runs N         measured runs (default 5), each a fresh Chrome; a first,
+ *                    profiled run comes before them and isn't counted
+ *   --display D      enhanced (default) or classic
+ *   --size S         1080p (default) or phone (an iPhone in landscape, 3x pixels)
+ *   --headless       headless Chrome (software GL, SwiftShader: skews the GPU's
+ *                    share); default a real window on the real GPU
+ *   --only NAMES     some scenarios (comma-separated; cold-start is one)
+ *   --top N          functions in each profile (default 12)
+ *   --label L        in the result's file name (e.g. before, after)
+ *
+ * Prints each measure's median, min..max and spread (max-min over the
+ * median) over the runs, and each scenario's top self time (CDP Profiler,
+ * from the profiled run). Writes it all to e2e/bench/<date>-<commit>-<display>-<size>[-label].json
+ * (gitignored), and in a folder of the same name each scenario's end as the
+ * game drew it (both DS screens, <scenario>.png) and its profile
+ * (<scenario>.cpuprofile, for DevTools). Each window starts at its frame or
+ * up to 6 frames later (the script polls every 100 ms): the states are steady.
+ * Compare two: bun e2e/bench-compare.ts before.json after.json.
+ *
+ * Measures (bench-compare.ts MEASURES): the main thread's busy time (CDP
+ * Performance.getMetrics TaskDuration over wall time), split per frame into
+ * the engine's wasm and the page's own frame work (engine.ts webFrame's
+ * times, dev.ts FrameLog) and the rest; frame pacing against the DS's 59.83
+ * fps; CPU and memory of each Chrome process (ps, by process type); energy
+ * impact (macOS top's POWER, no sudo; for watts run
+ * `sudo powermetrics --samplers cpu_power,gpu_power -i 1000` alongside); the
+ * machine's GPU busy (ioreg's Device Utilization, macOS); the JS heap and
+ * wasm memory. The page is the dev server's (React in dev mode): the
+ * engine's numbers are production's, the page's JS a little slower than in
+ * production. Close other busy programs first: each run's line and the
+ * result note the machine's load as it started (bench-compare.ts warns over 4).
+ */
+import { type ChildProcess, execFileSync, spawn } from "node:child_process";
+import { createHash } from "node:crypto";
+import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { cpus, loadavg, release } from "node:os";
+import { join } from "node:path";
+import { parseArgs } from "node:util";
+import type { CDPSession, Page } from "playwright-core";
+import { FRAME_TIMES } from "../src/dev";
+import { NOT_BATTLE } from "../src/game/ram";
+import {
+  type BenchResult,
+  MEASURES,
+  type Measure,
+  num,
+  type ProfileEntry,
+  type RunMeasures,
+  type Scenario,
+  stats,
+  values,
+} from "./bench-compare";
+import { firstFrames } from "./first-frame";
+import { APP, BOOT, DEV_PARAMS, dsScreens, PINNED_CLOCK, PROFILES, prepare, profiles } from "./player";
+
+const { values: opt, positionals } = parseArgs({
+  allowPositionals: true,
+  options: {
+    runs: { type: "string", default: "5" },
+    display: { type: "string", default: "enhanced" },
+    size: { type: "string", default: "1080p" },
+    headless: { type: "boolean", default: false },
+    only: { type: "string" },
+    top: { type: "string", default: "12" },
+    label: { type: "string" },
+    // (internal: one run in a process of its own, its result to a file; see `own` below)
+    child: { type: "string" },
+    "child-out": { type: "string" },
+    stem: { type: "string" },
+  },
+});
+const [rom, save] = positionals;
+if (!rom || !save) throw new Error("usage: bun e2e/run.ts bench <rom.nds> <field.sav> [options]");
+if (opt.display !== "enhanced" && opt.display !== "classic") throw new Error("--display enhanced or classic");
+const DISPLAY: "enhanced" | "classic" = opt.display === "classic" ? "classic" : "enhanced";
+
+const IPHONE =
+  "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1";
+/** As e2e/layout.ts's: the phone is one to the page (display.ts SMALL_DEVICE). */
+const SIZES = {
+  "1080p": { viewport: { width: 1920, height: 1080 }, more: { deviceScaleFactor: 1 } },
+  phone: { viewport: { width: 844, height: 390 }, more: { deviceScaleFactor: 3, userAgent: IPHONE } },
+} as const;
+const SIZE = opt.size === "phone" || opt.size === "1080p" ? opt.size : null;
+if (!SIZE) throw new Error("--size 1080p or phone");
+
+const DS_FRAME_MS = 1000 / 59.8261;
+/** Engine frames measured per scenario. */
+const FRAMES = 600;
+
+/** What a window must be: the Hero free to walk, moved over it, in a battle. */
+interface Expect {
+  free: boolean;
+  moved: boolean;
+  battle: boolean;
+}
+/**
+ * Each scenario's measured window starts at `from` (engine frame), after its
+ * warm-up in that state. Found by playing the script: the battle is a monster
+ * the walk up meets (a battle started any other way, DQIX_BATTLE, is a RAM
+ * write the server's copy never sees, and it stops the game).
+ */
+const SCENARIOS: { name: string; from: number; expect: Expect }[] = [
+  { name: "field", from: 2400, expect: { free: true, moved: false, battle: false } },
+  { name: "menu", from: 3200, expect: { free: false, moved: false, battle: false } },
+  { name: "walk", from: 4020, expect: { free: true, moved: true, battle: false } },
+  { name: "battle", from: 5400, expect: { free: false, moved: false, battle: true } },
+];
+/**
+ * The script (engine/runtime/input.c's DQIX_INPUT): into the field (BOOT),
+ * the X menu opened and closed, right and left 6 times (back where it
+ * started), then up into a monster: the battle comes at about frame 5225 and
+ * waits at its commands.
+ */
+const INPUT = [BOOT, "3100:X:5;3900:B:5", "4000:RIGHT:60@120*6;4060:LEFT:60@120*6", "4800:UP:400"].join(";");
+
+const only = opt.only?.split(",");
+const scenarios = SCENARIOS.filter((s) => !only || only.includes(s.name));
+const cold = !only || only.includes("cold-start");
+const runs = Number(opt.runs);
+const OUT = join(import.meta.dirname, "bench");
+const git = (...a: string[]) => execFileSync("git", a).toString().trim();
+const COMMIT = git("rev-parse", "--short", "HEAD");
+const DIRTY = git("status", "--porcelain").length > 0;
+const DATE = new Date().toISOString();
+/** This result's name: e2e/bench/<STEM>.json, and its profiles and DS screens in e2e/bench/<STEM>/. */
+const STEM =
+  opt.stem ??
+  `${DATE.slice(0, 16).replace(/[:T]/g, "-")}-${COMMIT}${DIRTY ? "+" : ""}-${DISPLAY}-${SIZE}${opt.label ? `-${opt.label}` : ""}`;
+mkdirSync(join(OUT, STEM), { recursive: true });
+
+// ---- Chrome's processes (ps: on macOS and Linux)
+
+interface Proc {
+  pid: number;
+  ppid: number;
+  /** CPU seconds so far. */
+  cpu: number;
+  rssMB: number;
+  kind: "browser" | "renderer" | "gpu" | "other";
+}
+/** "[[dd-]hh:]mm:ss.cc" to seconds. */
+function seconds(t: string): number {
+  const [days, rest] = t.includes("-") ? t.split("-") : ["0", t];
+  return (rest ?? "").split(":").reduce((s, p) => s * 60 + Number(p), 0) + Number(days) * 86400;
+}
+/** The Chrome running this profile and every process it started. */
+function chromeProcesses(profileDir: string): Proc[] {
+  const rows = execFileSync("ps", ["-A", "-o", "pid=,ppid=,time=,rss=,command="], { maxBuffer: 1 << 26 })
+    .toString()
+    .split("\n")
+    .map((l) => l.trim().match(/^(\d+)\s+(\d+)\s+(\S+)\s+(\d+)\s+(.*)$/))
+    .filter((m): m is RegExpMatchArray => !!m)
+    .map(([, pid, ppid, time, rss, cmd]) => ({
+      pid: +(pid ?? 0),
+      ppid: +(ppid ?? 0),
+      time: time ?? "",
+      rss: +(rss ?? 0),
+      cmd: cmd ?? "",
+    }));
+  const root = rows.find(
+    (r) => r.cmd.includes(`--user-data-dir=${profileDir}`) && !r.cmd.includes("--type="),
+  );
+  if (!root) throw new Error(`no Chrome with the profile ${profileDir} in ps`);
+  const tree = new Set([root.pid]);
+  for (let grew = true; grew; ) {
+    grew = false;
+    for (const r of rows)
+      if (!tree.has(r.pid) && tree.has(r.ppid)) {
+        tree.add(r.pid);
+        grew = true;
+      }
+  }
+  return rows
+    .filter((r) => tree.has(r.pid))
+    .map((r) => ({
+      pid: r.pid,
+      ppid: r.ppid,
+      cpu: seconds(r.time),
+      rssMB: r.rss / 1024,
+      kind:
+        r.pid === root.pid
+          ? "browser"
+          : r.cmd.includes("--type=renderer")
+            ? "renderer"
+            : r.cmd.includes("--type=gpu-process")
+              ? "gpu"
+              : "other",
+    }));
+}
+
+/**
+ * While a window runs (macOS, no sudo): the processes' energy impact (top's
+ * POWER over the window) and the machine's GPU busy (ioreg, every second).
+ * Nothing elsewhere.
+ */
+function sampleMachine(pids: number[], secs: number) {
+  if (process.platform !== "darwin") return { stop: async () => ({}) as RunMeasures };
+  let top = "";
+  const t: ChildProcess = spawn(
+    "top",
+    ["-l", "2", "-s", String(secs), "-stats", "pid,power", ...pids.flatMap((p) => ["-pid", String(p)])],
+    { stdio: ["ignore", "pipe", "ignore"] },
+  );
+  t.stdout?.on("data", (d) => (top += d));
+  const topDone = new Promise((r) => t.on("close", r));
+  const busy: number[] = [];
+  const timer = setInterval(() => {
+    const out = execFileSync("ioreg", ["-r", "-d", "1", "-w", "0", "-c", "IOAccelerator"]).toString();
+    const m = out.match(/"Device Utilization %"=(\d+)/);
+    if (m) busy.push(Number(m[1]));
+  }, 1000);
+  return {
+    async stop(): Promise<RunMeasures> {
+      clearInterval(timer);
+      await Promise.race([topDone, new Promise((r) => setTimeout(r, 3000))]);
+      // gone, pipes and all, before Chrome next opens any: a late cleanup of them broke a later Chrome's pipe
+      t.kill();
+      await topDone;
+      // the second sample (after its second "PID POWER" header) is over the window
+      const second = top.split(/^PID\s+POWER\s*$/m)[2] ?? "";
+      const energy = second
+        .split("\n")
+        .map((l) => l.trim().split(/\s+/))
+        .filter(([pid, p]) => pid && pids.includes(Number(pid)) && p !== undefined)
+        .reduce((s, [, p]) => s + Number(p), 0);
+      return {
+        ...(second && { energy }),
+        ...(busy.length && { gpuBusyPct: busy.reduce((a, b) => a + b, 0) / busy.length }),
+      };
+    },
+  };
+}
+
+// ---- the page
+
+const frameOf = (page: Page) =>
+  page.evaluate(() => {
+    const m = window.__dqix?.module;
+    return m ? (m.HEAPU32[m._dqix_frame() >> 2] ?? 0) : -1;
+  });
+/** Until the engine is at frame f (polled every 100 ms: a little main-thread work, the same every run). */
+async function untilFrame(page: Page, f: number, timeout = 120_000) {
+  await page.waitForFunction(
+    (n) => {
+      const m = window.__dqix?.module;
+      return !!m && (m.HEAPU32[m._dqix_frame() >> 2] ?? 0) >= n;
+    },
+    f,
+    { polling: 100, timeout },
+  );
+}
+/**
+ * The page now, in one call (so the game is at one frame for all of it): the
+ * engine's frame, the frame log's count, wasm memory, the Hero (free to walk,
+ * where), whether a battle is on, and whether Enhanced draws (not Classic, or
+ * software after a failure).
+ */
+const look = (page: Page) =>
+  page.evaluate((notBattle) => {
+    const d = window.__dqix;
+    const m = d?.module;
+    const h = d?.hero();
+    return {
+      frame: m ? (m.HEAPU32[m._dqix_frame() >> 2] ?? 0) : -1,
+      logged: window.__dqixFrames?.count ?? 0,
+      wasm: m?.HEAPU8.buffer.byteLength ?? 0,
+      free: !!h?.free,
+      x: h?.pose.x ?? 0,
+      z: h?.pose.z ?? 0,
+      battle: d?.ram().u8(notBattle) === 0,
+      enhanced: !!m?._dqix_gl_enhanced(),
+    };
+  }, NOT_BATTLE);
+type Look = Awaited<ReturnType<typeof look>>;
+
+interface Snapshot {
+  /** The page's state at the snapshot (look). */
+  state: Look;
+  /** dev.ts FrameLog count. */
+  logged: number;
+  wasmMB: number;
+  /** Performance.getMetrics: Timestamp, TaskDuration (s), JSHeapUsedSize (bytes). */
+  wall: number;
+  task: number;
+  heapMB: number;
+  procs: Proc[];
+}
+async function snapshot(page: Page, cdp: CDPSession, profileDir: string): Promise<Snapshot> {
+  const p = await look(page);
+  const { metrics } = await cdp.send("Performance.getMetrics");
+  const metric = (name: string) => metrics.find((m) => m.name === name)?.value ?? 0;
+  return {
+    state: p,
+    logged: p.logged,
+    wasmMB: p.wasm / 2 ** 20,
+    wall: metric("Timestamp"),
+    task: metric("TaskDuration"),
+    heapMB: metric("JSHeapUsedSize") / 2 ** 20,
+    procs: chromeProcesses(profileDir),
+  };
+}
+
+const percentile = (xs: number[], p: number) => {
+  const s = [...xs].sort((a, b) => a - b);
+  return s[Math.min(s.length - 1, Math.floor(p * s.length))] ?? 0;
+};
+const mean = (xs: number[]) => xs.reduce((a, b) => a + b, 0) / (xs.length || 1);
+
+/** The window's measures, from its two snapshots and the page's frame log between them. */
+async function measure(page: Page, a: Snapshot, b: Snapshot): Promise<RunMeasures> {
+  const times = await page.evaluate(
+    ({ from, to, k }) => {
+      const l = window.__dqixFrames;
+      if (!l) throw new Error("no window.__dqixFrames (dev.ts FrameLog): not the dev server's page?");
+      const n = l.times.length / k;
+      if (l.count - from > n) throw new Error("the window's first frames are gone from the frame log");
+      const out: number[] = [];
+      for (let i = from; i < to; i++) for (let j = 0; j < k; j++) out.push(l.times[(i % n) * k + j] ?? 0);
+      return out;
+    },
+    { from: a.logged, to: b.logged, k: FRAME_TIMES },
+  );
+  const at = (i: number, k: number) => times[i * FRAME_TIMES + k] ?? 0;
+  const frames = times.length / FRAME_TIMES;
+  const engine: number[] = [];
+  const own: number[] = [];
+  const interval: number[] = [];
+  for (let i = 1; i < frames; i++) {
+    engine.push(at(i, 0) - at(i - 1, 3));
+    own.push(at(i, 1) - at(i, 0) + (at(i, 3) - at(i, 2)));
+    interval.push(at(i, 0) - at(i - 1, 0));
+  }
+  const span = at(frames - 1, 0) - at(0, 0);
+  const wall = b.wall - a.wall;
+  // (the busy share of each frame's interval)
+  const busyMs = ((b.task - a.task) / wall) * (span / (frames - 1));
+  // CPU per process kind: seconds over the window (a process new in it counts from 0)
+  const cpu = { browser: 0, renderer: 0, gpu: 0, other: 0 };
+  const rss = { browser: 0, renderer: 0, gpu: 0, other: 0 };
+  for (const p of b.procs) {
+    cpu[p.kind] += p.cpu - (a.procs.find((q) => q.pid === p.pid)?.cpu ?? 0);
+    rss[p.kind] += p.rssMB;
+  }
+  const pct = (s: number) => (s / wall) * 100;
+  return {
+    busyPct: ((b.task - a.task) / wall) * 100,
+    busyMs,
+    engineMs: mean(engine),
+    engineP95Ms: percentile(engine, 0.95),
+    pageMs: mean(own),
+    otherMs: busyMs - mean(engine) - mean(own),
+    fps: ((frames - 1) / span) * 1000,
+    behindFrames: span / DS_FRAME_MS - (frames - 1),
+    intervalP99Ms: percentile(interval, 0.99),
+    intervalMaxMs: Math.max(...interval),
+    chromeCpuPct: pct(cpu.browser + cpu.renderer + cpu.gpu + cpu.other),
+    rendererCpuPct: pct(cpu.renderer),
+    gpuCpuPct: pct(cpu.gpu),
+    browserCpuPct: pct(cpu.browser),
+    otherCpuPct: pct(cpu.other),
+    chromeMB: rss.browser + rss.renderer + rss.gpu + rss.other,
+    rendererMB: rss.renderer,
+    gpuMB: rss.gpu,
+    jsHeapMB: b.heapMB,
+    wasmMB: b.wasmMB,
+  };
+}
+
+// ---- the profile (CDP Profiler)
+
+interface CpuProfile {
+  nodes: { id: number; callFrame: { functionName: string; url: string; lineNumber: number } }[];
+  startTime: number;
+  endTime: number;
+  samples?: number[];
+  timeDeltas?: number[];
+}
+/**
+ * Self time by function, and by kind, % of the window: wasm (the engine; its
+ * module is a blob: URL), js (the page's and the engine's JS glue), native
+ * (the browser's own: GL calls, (program), wasm-to-js), gc, idle.
+ */
+function selfTime(p: CpuProfile, top: number): { entries: ProfileEntry[]; kinds: Record<string, number> } {
+  const byId = new Map(p.nodes.map((n) => [n.id, n.callFrame]));
+  const self = new Map<string, ProfileEntry>();
+  const kinds: Record<string, number> = { wasm: 0, js: 0, native: 0, gc: 0, idle: 0 };
+  const samples = p.samples ?? [];
+  const deltas = p.timeDeltas ?? [];
+  for (let i = 0; i < samples.length; i++) {
+    const f = byId.get(samples[i] ?? -1);
+    if (!f) continue;
+    const ms = (deltas[i + 1] ?? 0) / 1000;
+    const wasm = f.url.startsWith("blob:") || f.url.startsWith("wasm://");
+    const where = wasm
+      ? "wasm"
+      : f.url
+        ? `${f.url.replace(/^.*\//, "").replace(/\?.*$/, "")}:${f.lineNumber + 1}`
+        : "";
+    const name = f.functionName || "(anonymous)";
+    const key = `${name} ${where}`;
+    const e = self.get(key) ?? { name, where, ms: 0, pct: 0 };
+    e.ms += ms;
+    self.set(key, e);
+    const kind =
+      name === "(idle)"
+        ? "idle"
+        : name === "(garbage collector)"
+          ? "gc"
+          : wasm
+            ? "wasm"
+            : f.url
+              ? "js"
+              : "native";
+    kinds[kind] = (kinds[kind] ?? 0) + ms;
+  }
+  const wall = (p.endTime - p.startTime) / 1000;
+  for (const k of Object.keys(kinds)) kinds[k] = ((kinds[k] ?? 0) / wall) * 100;
+  const entries = [...self.values()]
+    .filter((e) => e.name !== "(idle)")
+    .sort((x, y) => y.ms - x.ms)
+    .slice(0, top)
+    .map((e) => ({ ...e, pct: (e.ms / wall) * 100 }));
+  return { entries, kinds };
+}
+
+// ---- a run
+
+type RunResult = Record<string, { measures: RunMeasures; profile?: ReturnType<typeof selfTime> }>;
+
+/** One fresh Chrome through every scenario. The profiled run also saves each one's DS screens and profile. */
+async function run(
+  profiled: boolean,
+): Promise<{ result: RunResult; chrome: string; rafHz: number; gl: string }> {
+  const NAME = "bench";
+  const browser = profiles(["--mute-audio"]);
+  const size = SIZES[SIZE as keyof typeof SIZES];
+  const ctx = await browser.context(NAME, size.viewport, { headless: opt.headless, ...size.more });
+  try {
+    await ctx.addInitScript((mode) => localStorage.setItem("dqix.display", mode), DISPLAY);
+    const page = ctx.pages()[0] ?? (await ctx.newPage());
+    page.on("pageerror", (e) => console.log("pageerror:", e.message));
+    let gl = ""; // (Enhanced logs its renderer: "GL renderer: ..., 3D at 2x")
+    page.on("console", (m) => {
+      if (m.text().startsWith("GL renderer:")) gl = m.text().slice(13);
+    });
+    const hero = await prepare(page, save as string);
+    const q = new URLSearchParams({
+      hero,
+      DQIX_INPUT: INPUT,
+      ...PINNED_CLOCK,
+      ...DEV_PARAMS,
+      DQIX_BOOTSKIP: "1", // (power-on to the title unpaced: nothing measured there)
+    });
+    await page.goto(`${APP}?${q}`);
+    await page.bringToFront(); // (headed: a window behind others may be drawn less)
+    await page.locator('input[type="file"]').setInputFiles(rom as string);
+    await untilFrame(page, 1, 15 * 60_000); // (the first run on a profile builds the game)
+    // A player's first press starts the page's sound (engine/audio.ts resumes on one): Z, bound to nothing
+    await page.keyboard.press("KeyZ");
+    if (!(await page.evaluate(() => navigator.userActivation.hasBeenActive)))
+      throw new Error("the page took no press: its sound would stay off");
+    const cdp = await ctx.newCDPSession(page);
+    await cdp.send("Performance.enable");
+    const chrome = (await cdp.send("Browser.getVersion")).product;
+    const rafHz = await page.evaluate(
+      () =>
+        new Promise<number>((done) => {
+          let n = 0;
+          const t0 = performance.now();
+          const tick = (t: number) => {
+            n++;
+            if (t - t0 < 1000) requestAnimationFrame(tick);
+            else done((n / (t - t0)) * 1000);
+          };
+          requestAnimationFrame(tick);
+        }),
+    );
+    if (profiled) {
+      await cdp.send("Profiler.enable");
+      await cdp.send("Profiler.setSamplingInterval", { interval: 250 });
+    }
+    const dir = join(PROFILES, NAME);
+    const result: RunResult = {};
+    for (const s of scenarios) {
+      if ((await frameOf(page)) >= s.from)
+        throw new Error(`${s.name}: the game is past frame ${s.from} already (the run before it was slow)`);
+      await untilFrame(page, s.from);
+      const want = s.expect;
+      const a = await snapshot(page, cdp, dir);
+      const before = a.state;
+      const machine = sampleMachine(
+        a.procs.map((p) => p.pid),
+        Math.round(FRAMES / 59.8261),
+      );
+      let middle: Look;
+      let after: Look;
+      let b: Snapshot;
+      let profile: CpuProfile | null = null;
+      let sampled: RunMeasures;
+      try {
+        if (profiled) await cdp.send("Profiler.start");
+        await untilFrame(page, s.from + FRAMES / 2);
+        middle = await look(page);
+        await untilFrame(page, s.from + FRAMES);
+        if (profiled) profile = (await cdp.send("Profiler.stop")).profile as CpuProfile;
+        b = await snapshot(page, cdp, dir);
+        after = b.state;
+        if (profiled) {
+          await dsScreens(page, join(OUT, STEM, `${s.name}.png`));
+          writeFileSync(join(OUT, STEM, `${s.name}.cpuprofile`), JSON.stringify(profile));
+        }
+      } finally {
+        sampled = await machine.stop();
+      }
+      // (moved: on both halves of the window, for the walk; neither, for the rest)
+      const step = (p: typeof before, q: typeof before) => Math.hypot(q.x - p.x, q.z - p.z) > 0;
+      const moved = want.moved
+        ? step(before, middle) && step(middle, after)
+        : step(before, middle) || step(middle, after);
+      const seen = [before, middle, after];
+      const wrong = [
+        seen.some((x) => x.free !== want.free) &&
+          `the Hero ${want.free ? "not free to walk" : "free to walk"}`,
+        moved !== want.moved && (want.moved ? "the Hero didn't move" : "the Hero moved"),
+        seen.some((x) => x.battle !== want.battle) && (want.battle ? "no battle" : "a battle"),
+        seen.some((x) => x.enhanced !== (DISPLAY === "enhanced")) &&
+          `not ${DISPLAY} (Enhanced fell back to software?)`,
+      ].filter(Boolean);
+      if (wrong.length)
+        throw new Error(
+          `${s.name}, frames ${s.from}-${s.from + FRAMES}: ${wrong.join(", ")} (${JSON.stringify(seen)}): the script no longer plays this scenario (bench.ts SCENARIOS)`,
+        );
+      result[s.name] = {
+        measures: { ...(await measure(page, a, b)), ...sampled },
+        ...(profile && { profile: selfTime(profile, Number(opt.top)) }),
+      };
+    }
+    return { result, chrome, rafHz, gl };
+  } finally {
+    await within(browser.close(), 30_000, "closing Chrome");
+  }
+}
+
+/** `p`, or an error saying `what` took too long (a run stuck somewhere stops the bench instead of hanging it). */
+function within<T>(p: Promise<T>, ms: number, what: string): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  return Promise.race([
+    p,
+    new Promise<never>((_, reject) => {
+      timer = setTimeout(() => reject(new Error(`${what} took over ${ms / 1000} s`)), ms);
+    }),
+  ]).finally(() => clearTimeout(timer));
+}
+
+// ---- the runs
+
+/**
+ * Each Chrome in a Bun process of its own: in one process, the third Chrome
+ * or so lost its DevTools pipe a second after it started and the run hung
+ * (Bun and Chrome's --remote-debugging-pipe; first-frame.ts's later runs too).
+ * `kind`: a run's number (0, the profiled one), "cold-setup" (first-frame.ts's
+ * untimed setup) or "cold" (one cold start).
+ */
+async function own<T>(kind: string, minutes: number): Promise<T> {
+  const out = join(OUT, `.child-${process.pid}.json`);
+  const p = spawn(
+    process.execPath,
+    [import.meta.filename, ...process.argv.slice(2), "--child", kind, "--child-out", out, "--stem", STEM],
+    // FRESH=1 empties a profile before its first run only (player.ts), not before each
+    {
+      stdio: "inherit",
+      env: { ...process.env, FRESH: kind === "0" || kind === "cold-setup" ? process.env.FRESH : "" },
+    },
+  );
+  const code = await within(
+    new Promise<number | null>((r) => p.on("exit", r)),
+    minutes * 60_000,
+    `run ${kind}`,
+  ).catch((e) => {
+    p.kill();
+    throw e;
+  });
+  if (code !== 0) throw new Error(`run ${kind} failed (exit ${code})`);
+  const result = JSON.parse(readFileSync(out, "utf8")) as T;
+  rmSync(out);
+  return result;
+}
+
+if (opt.child) {
+  const size = SIZES[SIZE];
+  const chromeOpts = {
+    viewport: size.viewport,
+    more: { headless: opt.headless, ...size.more },
+    display: DISPLAY,
+  };
+  const out =
+    opt.child === "cold-setup"
+      ? await firstFrames(rom, { runs: 0, ...chromeOpts })
+      : opt.child === "cold"
+        ? await firstFrames(rom, { runs: 1, setup: false, ...chromeOpts })
+        : await run(opt.child === "0");
+  writeFileSync(opt["child-out"] ?? "", JSON.stringify(out));
+  process.exit(0);
+}
+
+console.log(
+  `bench: ${DISPLAY}, ${SIZE}, ${opt.headless ? "headless" : "headed"}, ${runs} runs (+1 profiled)`,
+);
+/** The 1-minute load average as each measured run started: other busy programs slow the runs they overlap. */
+const load: number[] = [];
+const scenarioRuns: Record<string, Scenario> = {};
+for (const s of scenarios) scenarioRuns[s.name] = { frames: [s.from, s.from + FRAMES], runs: [] };
+let chrome = "";
+let rafHz = 0;
+let gl = "";
+if (scenarios.length)
+  for (let i = 0; i <= runs; i++) {
+    const t0 = Date.now();
+    const busyNow = loadavg()[0] ?? 0;
+    if (i > 0) load.push(busyNow);
+    // (the first run on a profile builds the game: minutes)
+    const r = await own<Awaited<ReturnType<typeof run>>>(String(i), i === 0 ? 20 : 5);
+    chrome = r.chrome;
+    rafHz = Math.round(r.rafHz);
+    if (gl && r.gl !== gl) throw new Error(`run ${i} drew with another GL renderer: ${r.gl}, not ${gl}`);
+    gl = r.gl;
+    for (const [name, { measures, profile }] of Object.entries(r.result)) {
+      const sc = scenarioRuns[name];
+      if (!sc) continue;
+      if (profile) {
+        sc.profile = profile.entries;
+        sc.kinds = profile.kinds;
+      } else sc.runs.push(measures);
+    }
+    const busy = Object.entries(r.result)
+      .map(([n, x]) => `${n} ${num(x.measures.busyPct ?? 0)}%`)
+      .join(", ");
+    console.log(
+      `${i === 0 ? "profiled run" : `run ${i}`} (${((Date.now() - t0) / 1000).toFixed(0)} s, load ${busyNow.toFixed(1)}): main thread busy ${busy}`,
+    );
+  }
+if (cold)
+  try {
+    await own("cold-setup", 15); // (the ROM stored in first-frame's profile, the game built: once)
+    const times: number[] = [];
+    for (let i = 0; i < runs; i++) times.push(...(await own<number[]>("cold", 5)));
+    scenarioRuns["cold-start"] = { runs: times.map((firstFrameMs) => ({ firstFrameMs })) };
+  } catch (e) {
+    console.log(`! no cold starts: ${e instanceof Error ? e.message : e}`);
+    process.exitCode = 1; // (the rest is still written below)
+  }
+
+// ---- the report
+
+const result: BenchResult = {
+  meta: {
+    date: DATE,
+    commit: COMMIT,
+    dirty: DIRTY,
+    machine: `${cpus()[0]?.model ?? "?"}, ${cpus().length} cores`,
+    os: `${process.platform} ${release()}`,
+    chrome,
+    rafHz,
+    gl,
+    load,
+    save: createHash("sha256").update(readFileSync(save)).digest("hex").slice(0, 12),
+    display: DISPLAY,
+    size: SIZE,
+    headless: opt.headless,
+    prebuilt: !!process.env.PREBUILT,
+  },
+  scenarios: scenarioRuns,
+};
+for (const [name, sc] of Object.entries(scenarioRuns)) {
+  console.log(
+    `\n${name}${sc.frames ? ` (engine frames ${sc.frames.join("-")})` : ""}, ${sc.runs.length} runs`,
+  );
+  console.log(
+    `  ${"".padEnd(52)} ${"median".padStart(7)} ${"".padEnd(6)} ${"min..max".padStart(15)}  spread`,
+  );
+  for (const m of Object.keys(MEASURES) as Measure[]) {
+    const v = values(sc, m);
+    if (!v.length) continue;
+    const s = stats(v);
+    console.log(
+      `  ${MEASURES[m].label.padEnd(52)} ${num(s.median).padStart(7)} ${MEASURES[m].unit.padEnd(6)} ${`${num(s.min)}..${num(s.max)}`.padStart(15)}  ${(s.spread * 100).toFixed(1)}%`,
+    );
+  }
+  if (sc.kinds)
+    console.log(
+      `  profiled, self time, % of wall: ${Object.entries(sc.kinds)
+        .map(([k, v]) => `${k} ${v.toFixed(1)}`)
+        .join(", ")}`,
+    );
+  for (const e of sc.profile ?? [])
+    console.log(`    ${e.pct.toFixed(1).padStart(5)}%  ${e.name}${e.where ? `  (${e.where})` : ""}`);
+}
+const file = join(OUT, `${STEM}.json`);
+writeFileSync(file, `${JSON.stringify(result, null, 2)}\n`);
+console.log(`\n${file}\ncompare: bun e2e/bench-compare.ts <before.json> ${file}`);

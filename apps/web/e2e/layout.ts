@@ -48,7 +48,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 import { type BrowserContext, chromium, type Page, webkit } from "playwright-core";
-import { APP, DEV_PARAMS, failOnWebGLErrors, PINNED_CLOCK, prepare } from "./player";
+import { APP, DEV_PARAMS, dsScreens, failOnWebGLErrors, PINNED_CLOCK, prepare } from "./player";
 
 const { values: opt, positionals } = parseArgs({
   allowPositionals: true,
@@ -444,27 +444,6 @@ async function start(ctx: BrowserContext, run: Run, first: number): Promise<Page
     console.log(`  built and started in ${((Date.now() - t0) / 1000).toFixed(0)} s`);
   Object.assign(page, { logs });
   return page;
-}
-
-/** Both DS screens as the game drew them this frame (dqix_screen, 256x384), to a PNG. */
-async function dsScreens(page: Page, path: string) {
-  const url = await page.evaluate(() => {
-    const m = window.__dqix?.module;
-    if (!m) throw new Error("no window.__dqix");
-    const px = m.HEAPU32.subarray(m._dqix_screen() >> 2, (m._dqix_screen() >> 2) + 256 * 384);
-    const img = new ImageData(256, 384);
-    const out = new Uint32Array(img.data.buffer);
-    for (let i = 0; i < px.length; i++) {
-      const p = px[i] ?? 0;
-      out[i] = 0xff000000 | ((p & 0xff) << 16) | (p & 0xff00) | ((p >> 16) & 0xff);
-    }
-    const c = document.createElement("canvas");
-    c.width = 256;
-    c.height = 384;
-    c.getContext("2d")?.putImageData(img, 0, 0);
-    return c.toDataURL("image/png");
-  });
-  writeFileSync(path, Buffer.from(url.split(",")[1] ?? "", "base64"));
 }
 
 const shotPath = (size: string, name: string) => `e2e/layout-${BROWSER}-${size}-${name}.png`;

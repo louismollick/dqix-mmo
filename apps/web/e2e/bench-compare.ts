@@ -1,0 +1,212 @@
+/**
+ * Compares two e2e/bench.ts results (before, after): for every scenario and
+ * measure in both, the medians, the change, and a flag where the change is
+ * beyond the noise: every run of one side is beyond every run of the other,
+ * and the medians differ by more than 1% and by more than the measure's
+ * `floor` (with 5 runs each, identical code puts one measure's runs apart
+ * about 1 time in 126; there are about 90 measures, so the floors keep
+ * small ones quiet). A heuristic, not a test: runs made at different times
+ * aren't alike (heat, other programs). To see this machine's noise, compare
+ * two results of the same commit. At least 3 runs a side. "worse" and
+ * "better" follow what is better for that measure (lower, except frames per
+ * second).
+ *
+ *   bun e2e/bench-compare.ts <before.json> <after.json> [--all]
+ *
+ * --all prints every measure, not only the flagged ones. It says when the two
+ * ran differently (another machine, Chrome, GL renderer, save, display, size,
+ * display refresh rate), since then they don't compare. Exits 1 when
+ * something is worse. Doesn't need a stack: run it straight with bun.
+ */
+import { readFileSync } from "node:fs";
+import { parseArgs } from "node:util";
+
+/**
+ * What bench.ts measures, per scenario and run. Lower is better unless
+ * `higher`. `floor`: the smallest change (in its unit) that bench-compare.ts
+ * calls a change.
+ */
+export const MEASURES = {
+  busyPct: { label: "main thread busy, % of wall time", unit: "%", floor: 0.3 },
+  busyMs: { label: "main thread per frame", unit: "ms", floor: 0.05 },
+  engineMs: { label: "  the engine's frame (wasm, its glue, GL calls)", unit: "ms", floor: 0.05 },
+  engineP95Ms: { label: "  the engine's frame, 95th percentile", unit: "ms", floor: 0.1 },
+  pageMs: { label: "  the page's own frame work (onFrame)", unit: "ms", floor: 0.02 },
+  otherMs: { label: "  other tasks (React, network, timers, GC)", unit: "ms", floor: 0.05 },
+  fps: { label: "engine frames per second", unit: "fps", higher: true, floor: 0.1 },
+  behindFrames: { label: "frames behind the DS's 59.83 fps", unit: "frames", floor: 1 },
+  intervalP99Ms: { label: "frame interval, 99th percentile", unit: "ms", floor: 0.5 },
+  intervalMaxMs: { label: "frame interval, longest", unit: "ms", floor: 2 },
+  chromeCpuPct: { label: "Chrome CPU, all processes (100 = a core)", unit: "%", floor: 1 },
+  rendererCpuPct: { label: "  renderer (the page)", unit: "%", floor: 1 },
+  gpuCpuPct: { label: "  GPU process", unit: "%", floor: 0.5 },
+  browserCpuPct: { label: "  browser process", unit: "%", floor: 0.5 },
+  otherCpuPct: { label: "  other (network, audio, storage)", unit: "%", floor: 0.5 },
+  energy: { label: "energy impact, Chrome (macOS top POWER)", unit: "", floor: 1 },
+  gpuBusyPct: { label: "GPU busy, whole machine (ioreg)", unit: "%", floor: 1 },
+  chromeMB: { label: "Chrome memory, all processes (RSS)", unit: "MB", floor: 5 },
+  rendererMB: { label: "  renderer", unit: "MB", floor: 5 },
+  gpuMB: { label: "  GPU process", unit: "MB", floor: 5 },
+  jsHeapMB: { label: "JS heap used", unit: "MB", floor: 1 },
+  wasmMB: { label: "wasm memory", unit: "MB", floor: 1 },
+  firstFrameMs: { label: "cold start to the first frame (e2e/first-frame.ts)", unit: "ms", floor: 10 },
+} as const satisfies Record<string, { label: string; unit: string; floor: number; higher?: true }>;
+export type Measure = keyof typeof MEASURES;
+export type RunMeasures = Partial<Record<Measure, number>>;
+
+/** One function's share of a profiled window (CDP Profiler, self time). */
+export interface ProfileEntry {
+  name: string;
+  /** "wasm", a JS file:line, or "" for the browser's own (GL calls, (program), (garbage collector)). */
+  where: string;
+  ms: number;
+  /** Of the window's wall time. */
+  pct: number;
+}
+
+export interface Scenario {
+  /** The engine frames measured, from and to (fixed; bench.ts SCENARIOS). */
+  frames?: [number, number];
+  runs: RunMeasures[];
+  /** Self time by function, from the profiled run (not one of `runs`). */
+  profile?: ProfileEntry[];
+  /** Self time by kind over the profiled window, % of wall: wasm, js, native (the browser's own), gc, idle. */
+  kinds?: Record<string, number>;
+}
+
+export interface BenchResult {
+  meta: {
+    date: string;
+    commit: string;
+    dirty: boolean;
+    machine: string;
+    os: string;
+    chrome: string;
+    /** The display's refresh rate the page saw (requestAnimationFrame per second). */
+    rafHz: number;
+    /** Enhanced's WebGL renderer as the page logged it ("" in Classic): SwiftShader is software. */
+    gl: string;
+    /** The 1-minute load average as each measured run started: another busy program skews them. */
+    load: number[];
+    /** sha256 of the save, first 12 hex. */
+    save: string;
+    display: string;
+    size: string;
+    headless: boolean;
+    prebuilt: boolean;
+  };
+  scenarios: Record<string, Scenario>;
+}
+
+export interface Stats {
+  median: number;
+  min: number;
+  max: number;
+  /** (max - min) / median, as a fraction. */
+  spread: number;
+}
+export function stats(xs: number[]): Stats {
+  const s = [...xs].sort((a, b) => a - b);
+  const n = s.length;
+  const median = n % 2 ? (s[(n - 1) / 2] ?? 0) : ((s[n / 2 - 1] ?? 0) + (s[n / 2] ?? 0)) / 2;
+  const min = s[0] ?? 0;
+  const max = s[n - 1] ?? 0;
+  return { median, min, max, spread: median ? (max - min) / Math.abs(median) : 0 };
+}
+
+export const values = (sc: Scenario, m: Measure) =>
+  sc.runs.map((r) => r[m]).filter((v): v is number => v !== undefined);
+
+/** A number for a table: 3 significant digits, at most 2 decimals. */
+export function num(v: number): string {
+  const a = Math.abs(v);
+  return a >= 100 ? v.toFixed(0) : a >= 10 ? v.toFixed(1) : v.toFixed(2);
+}
+
+/** A 1-minute load average over this as a run starts: other programs were busy enough to slow it. */
+const BUSY = 4;
+/** Runs a side needs for a verdict. */
+const MIN_RUNS = 3;
+
+/** "worse", "better" or null (within the noise, or too few runs): see the header. */
+export function verdict(m: Measure, before: number[], after: number[]): "worse" | "better" | null {
+  const b = stats(before);
+  const a = stats(after);
+  if (before.length < MIN_RUNS || after.length < MIN_RUNS) return null;
+  const up = a.min > b.max;
+  const down = a.max < b.min;
+  if (!up && !down) return null;
+  const change = Math.abs(a.median - b.median);
+  if (change <= MEASURES[m].floor || change <= 0.01 * Math.abs(b.median)) return null;
+  const higher = "higher" in MEASURES[m];
+  return up === higher ? "better" : "worse";
+}
+
+if (import.meta.main) {
+  const { values: opt, positionals } = parseArgs({
+    allowPositionals: true,
+    options: { all: { type: "boolean", default: false } },
+  });
+  const [beforePath, afterPath] = positionals;
+  if (!beforePath || !afterPath)
+    throw new Error("usage: bun e2e/bench-compare.ts <before.json> <after.json> [--all]");
+  const before = JSON.parse(readFileSync(beforePath, "utf8")) as BenchResult;
+  const after = JSON.parse(readFileSync(afterPath, "utf8")) as BenchResult;
+
+  console.log(`before: ${beforePath} (${before.meta.commit}${before.meta.dirty ? "+changes" : ""})`);
+  console.log(`after:  ${afterPath} (${after.meta.commit}${after.meta.dirty ? "+changes" : ""})`);
+  for (const k of [
+    "machine",
+    "chrome",
+    "save",
+    "display",
+    "size",
+    "headless",
+    "prebuilt",
+    "rafHz",
+    "gl",
+  ] as const)
+    if (String(before.meta[k]) !== String(after.meta[k]))
+      console.log(`! ran differently: ${k} ${before.meta[k]} vs ${after.meta[k]} (not a fair comparison)`);
+  for (const [k, m] of [
+    ["before", before],
+    ["after", after],
+  ] as const)
+    if (Math.max(...m.meta.load) > BUSY)
+      console.log(
+        `! the machine was busy ${k}: load ${m.meta.load.map((l) => l.toFixed(1)).join(", ")} as its runs started (over ${BUSY} skews them)`,
+      );
+
+  let worse = 0;
+  for (const [name, b] of Object.entries(before.scenarios)) {
+    const a = after.scenarios[name];
+    if (!a) {
+      console.log(`\n${name}: only in before`);
+      continue;
+    }
+    const rows: string[] = [];
+    for (const m of Object.keys(MEASURES) as Measure[]) {
+      const bv = values(b, m);
+      const av = values(a, m);
+      if (!bv.length || !av.length) continue;
+      const v = verdict(m, bv, av);
+      if (!v && !opt.all) continue;
+      if (v === "worse") worse++;
+      const bs = stats(bv);
+      const as = stats(av);
+      const change = bs.median ? ((as.median - bs.median) / Math.abs(bs.median)) * 100 : 0;
+      const sign = change >= 0 ? "+" : "";
+      rows.push(
+        `  ${MEASURES[m].label.padEnd(52)} ${num(bs.median).padStart(7)} -> ${num(as.median).padStart(7)} ${MEASURES[m].unit.padEnd(6)} ${`${sign}${change.toFixed(1)}%`.padStart(8)}  ${v ? v.toUpperCase() : ""}`,
+      );
+    }
+    console.log(`\n${name} (${b.runs.length} vs ${a.runs.length} runs)`);
+    if (b.runs.length < MIN_RUNS || a.runs.length < MIN_RUNS)
+      console.log(`  too few runs for a verdict (${MIN_RUNS} a side)`);
+    console.log(rows.length ? rows.join("\n") : "  no change beyond the noise");
+  }
+  for (const name of Object.keys(after.scenarios))
+    if (!before.scenarios[name]) console.log(`\n${name}: only in after`);
+  console.log(worse ? `\n${worse} measure(s) worse` : "\nnothing worse");
+  process.exitCode = worse ? 1 : 0;
+}

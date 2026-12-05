@@ -31,6 +31,8 @@ has the words we use; docs/adr has the decisions (docs/spikes is history).
   `scripts/build-toolchain-bundle.sh` first (the dev server refuses an older one).
 - Take its screenshots before and after the change, and show the
   `e2e/compare.ts` sheet in your report.
+- A change that may make the game cheaper or costlier to run: `bench`
+  before and after it, and show `e2e/bench-compare.ts`'s output.
 
 ## Bugs
 

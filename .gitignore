@@ -30,3 +30,5 @@ apps/web/e2e/*.jpg
 apps/web/e2e/*.html
 # e2e browser profiles, kept between runs (apps/web/e2e/player.ts)
 apps/web/e2e/.profiles/
+# e2e/bench.ts results and screenshots
+apps/web/e2e/bench/

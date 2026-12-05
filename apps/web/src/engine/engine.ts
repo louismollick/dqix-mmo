@@ -8,6 +8,8 @@
  * `Module.webFrame`, where we draw, feed input and run `onFrame`.
  */
 
+import { logFrame, publishFrameLog } from "../dev";
+
 /** The parts of the Emscripten module we use (engine/runtime/web_export.c). */
 export interface DqixModule {
   HEAPU8: Uint8Array;
@@ -184,6 +186,8 @@ const DS_FRAME_MS = 1000 / 59.8261;
 const SAVE_CHECK_EVERY = 120; // frames
 
 export async function startEngine(opts: EngineOptions): Promise<Engine> {
+  /** Dev: each frame's times, for e2e/bench.ts (dev.ts FrameLog). */
+  const frameLog = import.meta.env.DEV ? publishFrameLog() : null;
   const { default: create } = (await import(/* @vite-ignore */ opts.glueUrl)) as { default: CreateModule };
   const wasmUrl = URL.createObjectURL(new Blob([opts.wasm], { type: "application/wasm" }));
   let frame = 0;
@@ -224,6 +228,7 @@ export async function startEngine(opts: EngineOptions): Promise<Engine> {
         if (frame % 60 === 0) await new Promise((r) => setTimeout(r, 0));
         return;
       }
+      const entered = frameLog ? performance.now() : 0;
       const screen = m.HEAPU32.subarray(m._dqix_screen() >> 2, (m._dqix_screen() >> 2) + 256 * 384);
       const audio = new Int16Array(m.HEAPU8.buffer, m._dqix_audio(), m._dqix_audio_frames() * 2);
       const at = m._dqix_gl_layout();
@@ -236,8 +241,10 @@ export async function startEngine(opts: EngineOptions): Promise<Engine> {
           opts.onSave(lastSave);
         }
       }
+      const paged = frameLog ? performance.now() : 0;
       await (fast ? breathe() : DEV_FAST ? devFast(m) : nextFrameTime());
       while (held) await held;
+      const due = frameLog ? performance.now() : 0;
       const c = opts.canvas;
       const w = Math.round(c.clientWidth * devicePixelRatio);
       const h = Math.round(c.clientHeight * devicePixelRatio);
@@ -245,6 +252,7 @@ export async function startEngine(opts: EngineOptions): Promise<Engine> {
         c.width = w;
         c.height = h;
       }
+      if (frameLog) logFrame(frameLog, entered, paged, due);
     },
     print: (s) => console.log(s),
     printErr: (s) => console.warn(s),
