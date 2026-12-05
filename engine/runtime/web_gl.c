@@ -319,6 +319,9 @@ EMSCRIPTEN_KEEPALIVE int32_t* dqix_hud(void) {
     g_hud[1] = x; g_hud[2] = y;
     return g_hud;
 }
+/* Enhanced: what the GPU renderer reads with the 3D screen's 2D, per pixel (g_comp_c2: its top byte the
+ * line's master brightness), for e2e/layout.ts's check that no pixel keeps an older frame's. */
+EMSCRIPTEN_KEEPALIVE uint32_t* dqix_comp_c2(void) { return g_comp_c2; }
 /* The top screen's BG0 as RGBA, 256x192 (with dqix_set_hud on): in the field, the map. */
 EMSCRIPTEN_KEEPALIVE uint32_t* dqix_hud_map(void) { return g_hud_map_px; }
 #endif

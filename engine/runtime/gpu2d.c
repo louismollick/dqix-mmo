@@ -1044,6 +1044,7 @@ static void compose_line(Engine* e, int eng, int y, uint32_t disp, uint32_t* lin
             }
             v2 = v3;                                                /* no blending with it: treat what is below as the partner */
         }
+        if (eng == 0 && g_comp_gl) c2out[x] = (c2out[x] & 0x00FFFFFFu) | mbbyte;   /* 2D on top: the shader still reads its master brightness (HD text over the 3D, the sides), not an old frame's */
         line6[x] = color_composite(v1, v2, bldcnt, fx, eva, evb, evy);
         dst[x] = to_rgb6(master_bright(line6[x], mb));
     }

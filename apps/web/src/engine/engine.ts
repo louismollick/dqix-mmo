@@ -72,6 +72,8 @@ export interface DqixModule {
   _dqix_set_hud(on: number): void;
   /** What the HUD needs this frame (int32s, game/hud.ts readEngineHud). */
   _dqix_hud(): number;
+  /** Enhanced: the 3D screen's per-pixel extras for the GPU renderer, 256x192 u32s 0xMMRRGGBB (MM: master brightness; engine/runtime/gpu2d.c g_comp_c2). */
+  _dqix_comp_c2(): number;
   /** The top screen's BG0, 256x192 RGBA (the field's map), with the HUD on. */
   _dqix_hud_map(): number;
   /** 1 while boot skip (DQIX_BOOTSKIP=1, dev) runs power-on to the title's menu: no pacing, nothing shown. */

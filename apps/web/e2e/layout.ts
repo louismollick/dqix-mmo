@@ -483,6 +483,7 @@ async function play(ctx: BrowserContext, size: Size, run: Run) {
         await page.screenshot({ path: shotPath(size, e.shot[0]) });
         check(l, e.shot[1], `${run.name}: ${e.shot[0]} (frame ${e.f})`);
         if (l) await clearOfWindows(page, `${run.name}: ${e.shot[0]} (frame ${e.f})`);
+        if (l) await brightnessOfThisFrame(page, `${run.name}: ${e.shot[0]} (frame ${e.f})`);
         console.log(`  ${shotPath(size, e.shot[0])}: ${e.shot[1]}`);
         if (run.cards) {
           await dsScreens(page, shotPath(size, `${e.shot[0]}-ds`));
@@ -506,6 +507,25 @@ async function play(ctx: BrowserContext, size: Size, run: Run) {
     `  ${run.name}: ${((Date.now() - t0) / 1000).toFixed(0)} s; 3D at ${l?.[12] ?? "-"}x, side ${l?.[13] ?? "-"}, ${await memory(page)}; ${[...(page as unknown as { logs: Set<string> }).logs].join(" | ")}`,
   );
   return page;
+}
+
+/**
+ * Enhanced: every pixel of the 3D screen has its line's master brightness in
+ * what the GPU renderer reads with the 2D (gpu2d.c g_comp_c2), never one an
+ * older frame left there: HD text's letters over the 3D take theirs from it,
+ * and a fade's leftover once drew character creation's "Male" black.
+ */
+async function brightnessOfThisFrame(page: Page, what: string) {
+  const bad = await page.evaluate(() => {
+    const m = window.__dqix?.module;
+    if (!m) throw new Error("no window.__dqix");
+    const c2 = new Uint32Array(m.HEAPU8.buffer, m._dqix_comp_c2(), 256 * 192);
+    for (let y = 0; y < 192; y++)
+      for (let x = 1; x < 256; x++)
+        if ((c2[y * 256 + x] ?? 0) >>> 24 !== (c2[y * 256] ?? 0) >>> 24) return [x, y];
+    return null;
+  });
+  if (bad) throw new Error(`${what}: the 3D screen's pixel ${bad.join(",")} has an older frame's brightness`);
 }
 
 /**
