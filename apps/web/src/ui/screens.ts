@@ -235,17 +235,9 @@ export class Screens {
     c.imageSmoothingQuality = "high";
     if (this.gpu) {
       const k = r.w / r.cols;
-      c.drawImage(
-        gl,
-        r.x + (left + r.side - r.off) * k,
-        r.y + top * k,
-        w * k,
-        h * k,
-        0,
-        0,
-        out.width,
-        out.height,
-      );
+      const at = glPixels(gl, r.x + (left + r.side - r.off) * k, r.y + top * k, w * k, h * k);
+      if (!at) return false;
+      c.drawImage(at.canvas, at.dx, at.dy, at.w, at.h, 0, 0, out.width, out.height);
     } else c.drawImage(this.src, left, (feet >= 192 ? 192 : 0) + top, w, h, 0, 0, out.width, out.height);
     return true;
   }
@@ -273,4 +265,41 @@ export class Screens {
     this.canvas.removeEventListener("pointerup", this.onUp);
     this.canvas.removeEventListener("pointercancel", this.onUp);
   }
+}
+
+/**
+ * A rectangle of the GPU canvas as the engine just drew it (in the same task:
+ * its picture isn't kept after), in a canvas of its own: where it is in it,
+ * from (dx, dy), w x h. Read with readPixels, not drawImage(gl, ...): that
+ * keeps a copy of the whole canvas for good (tens of MB, here and in the GPU's
+ * process). Null without the engine's WebGL2 context.
+ */
+function glPixels(gl: HTMLCanvasElement, x: number, y: number, w: number, h: number) {
+  const ctx = gl.getContext("webgl2"); // (the engine's own: a canvas has one context)
+  if (!ctx) return null;
+  // whole pixels around it, within the canvas
+  const x0 = Math.max(0, Math.floor(x));
+  const y0 = Math.max(0, Math.floor(y));
+  const x1 = Math.min(gl.width, Math.ceil(x + w));
+  const y1 = Math.min(gl.height, Math.ceil(y + h));
+  if (x1 <= x0 || y1 <= y0) return null;
+  const pw = x1 - x0;
+  const ph = y1 - y0;
+  const px = new Uint8ClampedArray(pw * ph * 4);
+  // from the window's picture, whatever the engine has bound (put back after)
+  const read = ctx.getParameter(ctx.READ_FRAMEBUFFER_BINDING) as WebGLFramebuffer | null;
+  const pack = ctx.getParameter(ctx.PIXEL_PACK_BUFFER_BINDING) as WebGLBuffer | null;
+  ctx.bindFramebuffer(ctx.READ_FRAMEBUFFER, null);
+  ctx.bindBuffer(ctx.PIXEL_PACK_BUFFER, null);
+  ctx.readPixels(x0, gl.height - y1, pw, ph, ctx.RGBA, ctx.UNSIGNED_BYTE, px); // (rows bottom up)
+  ctx.bindFramebuffer(ctx.READ_FRAMEBUFFER, read);
+  ctx.bindBuffer(ctx.PIXEL_PACK_BUFFER, pack);
+  const img = new ImageData(pw, ph);
+  for (let row = 0; row < ph; row++)
+    img.data.set(px.subarray((ph - 1 - row) * pw * 4, (ph - row) * pw * 4), row * pw * 4);
+  const canvas = document.createElement("canvas");
+  canvas.width = pw;
+  canvas.height = ph;
+  canvas.getContext("2d")?.putImageData(img, 0, 0);
+  return { canvas, dx: x - x0, dy: y - y0, w, h };
 }
