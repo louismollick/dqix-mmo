@@ -9,9 +9,9 @@
  * field (the page's URL names the Hero; New Hero: into character creation),
  * a reload goes straight back into the Hero's game, and the game's auto-save
  * reaches the server, and a picture of the Hero once they could walk: the
- * list then shows it. With the server's copy of the game (the shadow:
- * e2e/shadow.ts says how to run it), it follows both games without a
- * mismatch, though each was picked a while after the game booted.
+ * list then shows it. The server's copy of the game (the shadow) follows
+ * both games without a mismatch, though each was picked a while after the
+ * game booted.
  * The title under the cover runs unpaced and mostly undrawn, and once the
  * cover lifts, at the DS's pace with every frame drawn again, in the layout
  * it lands in (character creation's two pages, the field): never the title's
