@@ -39,21 +39,19 @@
  * Builds engine/build/native/{dqix,dqixcore.so} from the ROM (make -j6;
  * gitignored, it is the game's code). Prints wall-clock timings.
  */
-import { spawn, spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { spawn } from "node:child_process";
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { createInterface } from "node:readline";
 import { parseArgs } from "node:util";
 import { sealed } from "../packages/protocol/src/save";
 import { playerSave } from "./make-test-save";
+import { buildNative } from "./native-build";
 
 const ROOT = resolve(dirname(new URL(import.meta.url).pathname), "..");
 const ENGINE = join(ROOT, "engine");
 const BUILD = join(ENGINE, "build");
 const BIN = join(BUILD, "native", "dqix");
-const VENV = join(ROOT, ".tools", "venv", "bin", "python");
-const PY = process.env.DQIX_PY ?? (existsSync(VENV) ? VENV : "python3");
-const JOBS = process.env.DQIX_JOBS ?? "6";
 
 /** Scenario pieces: steps relative to their own start, and how long they take. */
 const PRESETS: Record<string, { steps: string; length: number }> = {
@@ -154,69 +152,7 @@ const t = (ms: number) => `${(ms / 1000).toFixed(1)} s`;
 /** Extract and recompile when the ROM or the recompiler's inputs changed, then make (incremental). */
 function build() {
   const t0 = performance.now();
-  const stamp = join(BUILD, "native", "recomp.stamp");
-  const inputs = [
-    "recomp/build.py",
-    "recomp/arm7.py",
-    "recomp/insn.py",
-    "hle.txt",
-    "hle7.txt",
-    "interpret.txt",
-    "patches.txt",
-    "tags.txt",
-    "wrap.txt",
-  ];
-  // (and the recompiler's config, every file of it)
-  const config = readdirSync(join(ENGINE, "config"), { recursive: true }).map((f) =>
-    join("config", String(f)),
-  );
-  const newest = Math.max(
-    statSync(rom).mtimeMs,
-    ...[...inputs, ...config].map((f) => statSync(join(ENGINE, f)).mtimeMs),
-  );
-  const want = `${rom}\n${newest}`;
-  const run = (cmd: string, args: string[]) => {
-    const r = spawnSync(cmd, args, { cwd: ENGINE, encoding: "utf8" });
-    if (r.status !== 0) throw new Error(`${cmd} ${args.join(" ")} failed:\n${r.stdout}${r.stderr}`);
-  };
-  mkdirSync(join(BUILD, "native"), { recursive: true });
-  if (!existsSync(stamp) || readFileSync(stamp, "utf8") !== want) {
-    console.log("== extracting and recompiling the game");
-    run(PY, ["tools/extract_rom.py", rom, "build/extract"]);
-    run(PY, [
-      "recomp/build.py",
-      "--extract",
-      "build/extract",
-      "--out",
-      "build/recomp",
-      "--config",
-      "config/usa/arm9",
-      "--hle",
-      "hle.txt",
-      "--interpret",
-      "interpret.txt",
-      "--patch",
-      "patches.txt",
-      "--tags",
-      "tags.txt",
-      "--wrap",
-      "wrap.txt",
-    ]);
-    run(PY, ["recomp/arm7.py", "--extract", "build/extract", "--out", "build/recomp7", "--hle", "hle7.txt"]);
-    writeFileSync(stamp, want);
-  }
-  run("make", [
-    "-f",
-    "build.mk",
-    `-j${JOBS}`,
-    "GEN=build/recomp",
-    "GEN7=build/recomp7",
-    "OBJ=build/obj-native",
-    "OUT=build/native/dqix",
-    "CORE=build/native/dqixcore.so",
-    "build/native/dqix",
-    "core",
-  ]);
+  buildNative(ENGINE, rom, ["build/native/dqix", "core"]);
   console.log(`build: ${t(performance.now() - t0)}`);
 }
 

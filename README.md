@@ -52,6 +52,9 @@ emsdk (into `engine/build/web/`), for debugging it outside the browser.
   arguments. A push that changes the engine, the shadow or the protocol runs
   the Visit and shadow tests first (`.githooks/pre-push`, AGENTS.md); run
   the others yourself.
+- An engine change that should change nothing the player sees (a speed-up):
+  `engine/tests/same/run.sh` plays the same game in main's build and the
+  tree's and fails at the first frame whose picture or RAM differs.
 - Browser tests: `cd apps/web && bun e2e/run.ts <script> [its arguments]`
   runs `e2e/<script>.ts` against a stack of its own (vite, the server, its
   shadow host); each script's header says what it covers and its arguments.
@@ -68,6 +71,7 @@ engine/tests/visit/run.sh rom.nds 4 battle,end              # a battle, then End
 engine/tests/visit/run.sh rom.nds 2 walk,menu,end --twice   # twice from the same start: every fingerprint must agree
 engine/tests/visit/run.sh rom.nds 2 battle,end --shadow     # then the server's copy: the same fingerprints and saves
 bun scripts/make-test-save.ts base.sav out.sav --place stornway-field --party 1 --player 1   # a test save
+engine/tests/same/run.sh rom.nds field.sav                  # the same game as origin/main (field.sav: --place stornway-field)
 ```
 
 ## Hosting your own server

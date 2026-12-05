@@ -11,6 +11,7 @@
 #include "text_hd.h"
 #include "langpack.h"
 #include "pics.h"
+#include "outhash.h"
 #include <stdio.h>
 #ifdef DQIX_PIXDBG
 /* DQIX_LAYERDUMP: per engine, layer (BG0-3, OBJ), pixel: g_vram offset of its 4-bit tile
@@ -1282,6 +1283,7 @@ void gpu_frame_done(void) {
             fprintf(crcf, "%llu %016llx\n", (unsigned long long)g_frame, h);
         }
     }
+    outhash_frame();                                              /* DQIX_OUTHASH (tests/same) */
     if (!g_dump_every) {
         const char* env = getenv("DQIX_DUMP");          /* "dir,every_n_frames" */
         if (env && *env) {
