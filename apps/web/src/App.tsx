@@ -132,7 +132,10 @@ function Flow({ token, signedOut }: { token: () => Promise<string | null>; signe
   };
 
   /** The game is built: the Hero in the URL (their game, or their Visit), else the title screen (signing in first if need be). */
-  const enter = async (rom: Blob, build: GameBuild) => {
+  const enter = async (picked: Blob, build: GameBuild) => {
+    // The game reads the ROM's file all along (engine/rom-reader.ts): the stored copy once there is one, not
+    // a file the player picked, which they may move or delete while they play.
+    const rom = (await storedRom()) ?? picked;
     const hero = signedOut ? null : new URLSearchParams(location.search).get("hero");
     const visit = hero ? visitFromUrl(location.search) : null;
     // The player's language as this game starts with it (the Controls panel's choice: from the next start)

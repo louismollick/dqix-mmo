@@ -25,6 +25,8 @@ import { gamePoint } from "./turn";
  */
 type Shown = { x: number; y: number; w: number; h: number; off: number; cols: number; side: number };
 const NONE: Shown = { x: 0, y: 0, w: 0, h: 0, off: 0, cols: 256, side: 0 };
+/** Frames without a nameplate before Enhanced's canvas here lets its pixels go (one flickering at the edge doesn't reallocate it). */
+const BARE_AFTER = 60;
 export class Screens {
   private readonly ctx: CanvasRenderingContext2D;
   private readonly src = document.createElement("canvas");
@@ -32,6 +34,8 @@ export class Screens {
   private readonly img = new ImageData(256, 384);
   private readonly px = new Uint32Array(this.img.data.buffer);
   private bottom: Shown = NONE;
+  /** Frames drawn in a row without a nameplate. */
+  private unlabeled = 0;
   /** The top screen as last drawn, and whether the GPU drew both (Enhanced) or this page (Classic). */
   private top: Shown = NONE;
   private gpu = false;
@@ -101,9 +105,10 @@ export class Screens {
    */
   draw(screen: Uint32Array, labels: readonly NameLabel[] = [], layout: Float32Array | null = null) {
     const c = this.canvas;
-    // Enhanced draws nothing here but nameplates: with none, the canvas has no pixels at all (a canvas
-    // the size of the window, at the screen's density, is tens of MB here and in the GPU's process)
-    const bare = layout && labels.length === 0;
+    // Enhanced draws nothing here but nameplates: a second after the last one, the canvas has no pixels at
+    // all (a canvas the size of the window, at the screen's density, is tens of MB here and in the GPU's process)
+    this.unlabeled = labels.length ? 0 : this.unlabeled + 1;
+    const bare = layout && this.unlabeled > BARE_AFTER;
     const w = bare ? 0 : Math.round(c.clientWidth * devicePixelRatio);
     const h = bare ? 0 : Math.round(c.clientHeight * devicePixelRatio);
     if (c.width !== w || c.height !== h) {
