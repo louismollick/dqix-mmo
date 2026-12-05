@@ -11,10 +11,13 @@
  * B's nameplate isn't drawn over it, and it comes back after.
  *
  * Needs your ROM and saves of Heroes that look different, standing in the
- * Quester's Rest lobby (never committed; e.g. the canvass test's
- * qr-adenine.sav and qr-bobbo.sav, or scripts/make-test-save.ts --place qr
- * with a look of each its own). Each profile builds the game from the ROM
- * first (scripts/build-toolchain-bundle.sh once). Through e2e/run.ts (a stack of its own):
+ * Quester's Rest lobby (never committed): from the base save (AGENTS.md),
+ * one per player, each with its own hair colour (--player 0 to 3):
+ *
+ *   bun scripts/make-test-save.ts rom/base.sav engine/build/saves/qr-p0.sav --place qr --player 0
+ *
+ * Each profile builds the game from the ROM first (scripts/build-toolchain-bundle.sh
+ * once). Through e2e/run.ts (a stack of its own):
  *
  *   bun e2e/run.ts ghosts <rom.nds> <a.sav> <b.sav> [c.sav [d.sav]]
  *

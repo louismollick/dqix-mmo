@@ -1,6 +1,7 @@
 /**
  * Test saves: a copy of a base save with the place it resumes at, the party
- * size, the Hero's name and the player ID changed, both slots sealed again.
+ * size, the Hero's name, hair colour and the player ID changed, both slots
+ * sealed again.
  * Base saves are your own (or DQIX/editor's demo save) and stay out of git;
  * write the results to a gitignored dir (engine/build/saves/ by default in
  * the Visit harness).
@@ -9,8 +10,9 @@
  *     --place P    qr (Quester's Rest 1F, at Erinn's counter), stornway-field
  *                  (Western Stornway Region, a field with monsters) or a map id
  *     --party N    party size 1-4 (the first N of the base save's party order)
- *     --player K   player K (0-3): a Hero name and player ID of its own
- *                  (Ann, Bobbo, Cid, Dee), so saves made from one base differ
+ *     --player K   player K (0-3): a Hero name, player ID and hair colour of its
+ *                  own (Ann, Bobbo, Cid, Dee), so saves made from one base
+ *                  differ, and look different as Ghosts
  *     --name S     the Hero's name (A-Z a-z 0-9, 10 at most)
  *     --id HEX     the 48-bit player ID (the game tells players apart by it)
  *
@@ -22,8 +24,10 @@
  * Layout (per slot; see packages/protocol/src/visit-save.ts for the seals): characters
  * from +136, 572 bytes each, the Hero first after the ones waiting at Patty's
  * (their count at +7572); a name at +320 in a character, 10 bytes in the
- * game's charset (A-Z 18.., a-z 44.., 0-9 8.., 0 pads); the player ID at
- * +11520 (low 48 bits of a u64).
+ * game's charset (A-Z 18.., a-z 44.., 0-9 8.., 0 pads); the look at +352 in a
+ * character, the game's 28-byte look (engine/runtime/ghost.c: the live one
+ * at +0x488), its hair colour in the low 4 bits of its byte 0x15; the player
+ * ID at +11520 (low 48 bits of a u64).
  */
 import { readFileSync, writeFileSync } from "node:fs";
 import { parseArgs } from "node:util";
@@ -37,6 +41,7 @@ const CHARACTERS = 136;
 const CHARACTER = 572;
 const NAME = 320;
 const NAME_LENGTH = 10;
+const HAIR = 352 + 0x15;
 
 /** Places a test save can resume at, by name. */
 export const PLACES = { qr: 50101, "stornway-field": 20002 } as const;
@@ -44,16 +49,17 @@ export type Place = keyof typeof PLACES;
 
 /** Distinct players for saves made from one base (the Visit harness's consoles). */
 export const PLAYERS = [
-  { name: "Ann", id: 0x0a11ce000001n },
-  { name: "Bobbo", id: 0x0b0bb0000002n },
-  { name: "Cid", id: 0x0c1d00000003n },
-  { name: "Dee", id: 0x0dee00000004n },
+  { name: "Ann", id: 0x0a11ce000001n, hair: 3 },
+  { name: "Bobbo", id: 0x0b0bb0000002n, hair: 5 },
+  { name: "Cid", id: 0x0c1d00000003n, hair: 7 },
+  { name: "Dee", id: 0x0dee00000004n, hair: 9 },
 ] as const;
 
 export type TestSave = {
   place?: Place | number;
   party?: number;
   name?: string;
+  hair?: number;
   id?: bigint;
 };
 
@@ -83,9 +89,11 @@ export function makeTestSave(base: Uint8Array, t: TestSave): Uint8Array<ArrayBuf
       if (t.party > had) throw new Error(`party: the base save has ${had} in its party`);
       out[o + PARTY_SIZE] = t.party;
     }
-    if (t.name !== undefined) {
-      const hero = CHARACTERS + CHARACTER * (out[o + STANDBY] as number);
-      out.set(encodeName(t.name), o + hero + NAME);
+    const hero = o + CHARACTERS + CHARACTER * (out[o + STANDBY] as number);
+    if (t.name !== undefined) out.set(encodeName(t.name), hero + NAME);
+    if (t.hair !== undefined) {
+      if (!Number.isInteger(t.hair) || t.hair < 0 || t.hair > 9) throw new Error("hair: 0 to 9");
+      out[hero + HAIR] = ((out[hero + HAIR] as number) & 0xf0) | t.hair;
     }
     if (t.id !== undefined) {
       const kept = v.getBigUint64(o + PLAYER_ID, true) & 0xffff000000000000n;
@@ -98,7 +106,7 @@ export function makeTestSave(base: Uint8Array, t: TestSave): Uint8Array<ArrayBuf
 export function playerSave(base: Uint8Array, k: number, t: TestSave = {}): Uint8Array<ArrayBuffer> {
   const p = PLAYERS[k];
   if (!p) throw new Error(`player ${k}: 0 to ${PLAYERS.length - 1}`);
-  return makeTestSave(base, { name: p.name, id: p.id, ...t });
+  return makeTestSave(base, { name: p.name, id: p.id, hair: p.hair, ...t });
 }
 
 if (import.meta.main) {
