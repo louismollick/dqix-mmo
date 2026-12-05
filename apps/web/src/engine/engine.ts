@@ -132,7 +132,7 @@ export interface EngineOptions {
   /** URL of the engine's Emscripten JS glue (an ES module). */
   glueUrl: string;
   /** The engine's wasm, built for this glue. */
-  wasm: Uint8Array<ArrayBuffer>;
+  wasm: Blob;
   /** The ROM's file: the game reads the parts it needs (rom-reader.ts). */
   rom: Blob;
   /** The game's code taken out of the ROM, as paths relative to the extract dir. */
@@ -191,7 +191,8 @@ export async function startEngine(opts: EngineOptions): Promise<Engine> {
   /** Dev: each frame's times, for e2e/bench.ts (dev.ts FrameLog). */
   const frameLog = import.meta.env.DEV ? publishFrameLog() : null;
   const { default: create } = (await import(/* @vite-ignore */ opts.glueUrl)) as { default: CreateModule };
-  const wasmUrl = URL.createObjectURL(new Blob([opts.wasm], { type: "application/wasm" }));
+  // (compiled as it streams from the Blob: the page never holds its bytes)
+  const wasmUrl = URL.createObjectURL(wasmBlob(opts.wasm));
   let frame = 0;
   let lastSave: Uint8Array<ArrayBuffer> | null = opts.save ? new Uint8Array(opts.save) : null;
   let mod: DqixModule | null = null;
@@ -331,6 +332,12 @@ async function nextFrameTime() {
     }
   }
 }
+
+/** The engine's wasm as WebAssembly's streaming compile takes it (a stored file has no type). No copy. */
+export const wasmBlob = (wasm: Blob) => new Blob([wasm], { type: "application/wasm" });
+
+/** Compiles the engine's wasm from its Blob as it streams (a Visit's consoles share the module). */
+export const compileWasm = (wasm: Blob) => WebAssembly.compileStreaming(new Response(wasmBlob(wasm)));
 
 function sameBytes(a: Uint8Array, b: Uint8Array | null) {
   if (!b || a.length !== b.length) return false;

@@ -19,7 +19,7 @@
 import { unzipSync, zipSync } from "fflate";
 import { SMALL_DEVICE } from "../display";
 import { SUPPORTED_ROM } from "../rom";
-import { readFile, removeBuild, removeExcept, removeFile, writeFile } from "../storage";
+import { readBlob, readFile, removeBuild, removeExcept, removeFile, writeFile } from "../storage";
 import { keepAwake } from "../wake";
 import { progressBar } from "./progress";
 import type { RecompIn, RecompOut } from "./recomp-worker";
@@ -30,7 +30,8 @@ import type { Files } from "./tool-worker";
 /** The game built from the player's ROM: the engine (JS glue + wasm) and the code taken out of the ROM. */
 export interface GameBuild {
   glueUrl: string;
-  wasm: Uint8Array<ArrayBuffer>;
+  /** The engine's wasm, as a Blob (its stored file): the engine compiles it from there, and the page keeps no copy. */
+  wasm: Blob;
   extract: ReadonlyMap<string, Uint8Array>;
   /** HD text's fonts (the toolchain bundle's fonts/), by file name; empty if they didn't download. */
   fonts: ReadonlyMap<string, Uint8Array>;
@@ -57,6 +58,8 @@ const PARTIAL = `${BUILD}.partial`;
 /** A wasm file, not an empty or cut-off one (iOS has stored files empty without an error). */
 const isWasm = (b: Uint8Array) =>
   b.length > 8 && b[0] === 0 && b[1] === 0x61 && b[2] === 0x73 && b[3] === 0x6d;
+/** isWasm for a stored file, from its first bytes. */
+const isWasmFile = async (f: Blob) => f.size > 8 && isWasm(new Uint8Array(await f.slice(0, 9).arrayBuffer()));
 
 /**
  * The game for the player's ROM: from OPFS when this toolchain already built
@@ -97,13 +100,16 @@ export async function loadGame(
       for (const [path, b] of made.extract) zip[`extract/${path}`] = b;
       writeFile(`objects/${OBJECTS}`, zipSync(zip, { level: 0 }).slice()).catch(warn("keeping the objects"));
     });
-  return { glueUrl: made.glueUrl, wasm: made.wasm, extract: made.extract, fonts: await fonts };
+  // The stored file, so neither the page nor the browser keeps a copy in memory (unless it didn't store whole).
+  const kept = await readBlob(`builds/${BUILD}/dqix.wasm`);
+  const wasm = kept?.size === made.wasm.length ? kept : new Blob([made.wasm]);
+  return { glueUrl: made.glueUrl, wasm, extract: made.extract, fonts: await fonts };
 }
 
 const warn = (what: string) => (e: unknown) => console.warn(`[build] ${what}:`, e);
 
 /** A game made now: built from the ROM (with the objects it compiled) or linked again from kept ones. */
-type Made = Omit<GameBuild, "fonts"> & { objects?: Objects };
+type Made = Omit<GameBuild, "fonts" | "wasm"> & { wasm: Uint8Array<ArrayBuffer>; objects?: Objects };
 /** Compiled objects by name (`recomp/<file>`, `recomp7/<file>`). */
 type Objects = [string, Uint8Array][];
 
@@ -209,10 +215,10 @@ export async function storedGame(): Promise<GameBuild | null> {
   if (import.meta.env.VITE_ENGINE_STALE) throw new Error(import.meta.env.VITE_ENGINE_STALE);
   const fonts = loadFonts(); // (alongside: never fails, and when there's no build yet it's only fetched again)
   const [wasm, zip] = await Promise.all([
-    readFile(`builds/${BUILD}/dqix.wasm`),
+    readBlob(`builds/${BUILD}/dqix.wasm`),
     readFile(`builds/${BUILD}/extract.zip`),
   ]);
-  if (!wasm || !zip || !isWasm(wasm)) return null;
+  if (!wasm || !zip || !(await isWasmFile(wasm))) return null;
   return {
     glueUrl: `${BASE}/dqix.js`,
     wasm,
@@ -230,10 +236,11 @@ async function prebuilt(): Promise<GameBuild> {
   const get = async (name: string) => {
     const r = await fetch(`/@dev-engine/${name}`);
     if (!r.ok) throw new Error(`No prebuilt engine (${name}): run scripts/build-engine-web.sh rom.nds`);
-    return new Uint8Array(await r.arrayBuffer());
+    return r.blob();
   };
   const [wasm, zip, fonts] = await Promise.all([get("dqix.wasm"), get("extract.zip"), loadFonts()]);
-  return { glueUrl: "/@dev-engine/dqix.js", wasm, extract: new Map(Object.entries(unzipSync(zip))), fonts };
+  const extract = new Map(Object.entries(unzipSync(new Uint8Array(await zip.arrayBuffer()))));
+  return { glueUrl: "/@dev-engine/dqix.js", wasm, extract, fonts };
 }
 
 /** Phones and tablets have far less memory: fewer compilers there, after the recompiler (see build). */

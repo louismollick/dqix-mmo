@@ -4,6 +4,7 @@ import type { VisitCode } from "@dqix-mmo/protocol/visit";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { publishVisit } from "../dev";
 import { loadDisplay } from "../display";
+import { compileWasm } from "../engine/engine";
 import type { GameBuild } from "../game/build";
 import { heroesIn, heroSpotIn, mapIn } from "../game/hero";
 import { ramOf } from "../game/ram";
@@ -156,7 +157,7 @@ export function VisitView(props: {
     const gl = glCanvas.current;
     if (!el || !gl) return;
     const screens = new Screens(el);
-    const module = WebAssembly.compile(props.build.wasm);
+    const module = compileWasm(props.build.wasm);
     let runner: VisitRunner | null = null;
     /** The Visit to go straight on to after this one (someone was let in while it played), or null. */
     let next: string | null = null;
