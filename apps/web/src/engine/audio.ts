@@ -8,6 +8,10 @@
  *
  * Browsers (iOS above all) only start audio after a tap or key press, so the
  * first one resumes it.
+ *
+ * Each frame's samples go over in a buffer the worklet sends back once
+ * played, to carry another frame: a new one each frame piled up in the
+ * worklet's own JS heap, which rarely collects (26 MB in 100 s).
  */
 
 const DS_RATE = 32768;
@@ -17,32 +21,38 @@ const WORKLET = `
 class Player extends AudioWorkletProcessor {
   constructor() {
     super();
-    this.chunks = [];  // Float32Array, interleaved stereo
+    this.chunks = [];  // { f: Float32Array, n }: n interleaved stereo samples in f
     this.at = 0;       // read position in chunks[0], in samples
     this.queued = 0;   // stereo frames queued
     this.playing = false;
     this.port.onmessage = ({ data }) => {
       this.chunks.push(data);
-      this.queued += data.length / 2;
+      this.queued += data.n / 2;
       if (this.queued >= sampleRate * 0.08) this.playing = true;
       // more than 0.3 s behind: drop the oldest down to about 0.08 s
       if (this.queued > sampleRate * 0.3)
         while (this.queued > sampleRate * 0.08 && this.chunks.length > 1) {
-          const c = this.chunks.shift();
-          this.queued -= (c.length - this.at) / 2;
-          this.at = 0;
+          const c = this.chunks[0];
+          this.queued -= (c.n - this.at) / 2;
+          this.done();
         }
     };
+  }
+  // the first chunk is played: back to the page, for another frame
+  done() {
+    const c = this.chunks.shift();
+    this.at = 0;
+    this.port.postMessage(c.f, [c.f.buffer]);
   }
   process(_in, [out]) {
     const [l, r] = out;
     for (let i = 0; i < l.length; i++) {
       const c = this.playing && this.chunks[0];
       if (!c) { l[i] = r[i] = 0; this.playing = false; continue; }
-      l[i] = c[this.at]; r[i] = c[this.at + 1];
+      l[i] = c.f[this.at]; r[i] = c.f[this.at + 1];
       this.at += 2;
       this.queued--;
-      if (this.at >= c.length) { this.chunks.shift(); this.at = 0; }
+      if (this.at >= c.n) this.done();
     }
     return true;
   }
@@ -50,9 +60,14 @@ class Player extends AudioWorkletProcessor {
 registerProcessor("dqix-player", Player);
 `;
 
+/** Samples a frame's buffer holds (a frame has ~1100): one size, so any played one fits the next frame. */
+const BUFFER_SAMPLES = 2048;
+
 export class GameAudio {
   private readonly ctx = new AudioContext({ sampleRate: DS_RATE });
   private node: AudioWorkletNode | null = null;
+  /** Buffers the worklet played and sent back. */
+  private readonly free: Float32Array<ArrayBuffer>[] = [];
   private readonly resume = () => void this.ctx.resume();
 
   constructor() {
@@ -61,6 +76,8 @@ export class GameAudio {
       .addModule(url)
       .then(() => {
         this.node = new AudioWorkletNode(this.ctx, "dqix-player", { outputChannelCount: [2] });
+        this.node.port.onmessage = ({ data }: MessageEvent<Float32Array<ArrayBuffer>>) =>
+          this.free.push(data);
         this.node.connect(this.ctx.destination);
       })
       .catch((e: unknown) => console.warn("no sound:", e))
@@ -71,9 +88,11 @@ export class GameAudio {
   /** One frame's sound: interleaved stereo int16 samples (copied, so a view into wasm memory is fine). */
   push(samples: Int16Array) {
     if (!this.node || this.ctx.state !== "running" || samples.length === 0) return;
-    const f = new Float32Array(samples.length);
-    for (let i = 0; i < samples.length; i++) f[i] = (samples[i] ?? 0) / 32768;
-    this.node.port.postMessage(f, [f.buffer]);
+    const n = samples.length;
+    let f = this.free.pop();
+    if (!f || f.length < n) f = new Float32Array(Math.max(n, BUFFER_SAMPLES));
+    for (let i = 0; i < n; i++) f[i] = (samples[i] ?? 0) / 32768;
+    this.node.port.postMessage({ f, n }, [f.buffer]);
   }
 
   dispose() {
