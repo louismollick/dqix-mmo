@@ -5,7 +5,10 @@
  * window shows in each (the engine's layout mode, engine/runtime/layout.h):
  * the second DS screen is never shown whole, except a two-page menu's pages
  * (side by side in one panel) and a movie over both screens. Fades keep the
- * layout before them (sampled through an inn's night). A battle's command
+ * layout before them (sampled through an inn's night), but a fade in from
+ * black shows what comes next as it will stay (Attributes' pages, and the
+ * field after them), and the black between two screens is black: no pages
+ * left over it, nor the world behind them. A battle's command
  * window only shows once the game has drawn it (never its pink backdrop).
  *
  * Needs your ROM and three saves (never committed): one standing in the
@@ -137,8 +140,10 @@ interface Run {
   taps?: Record<number, Tap>;
   /** Text typed on the PC's keyboard at these frames (a new character's name). */
   type?: Record<number, string>;
-  /** From, to, the mode it must keep all along (sampled every 4 frames): fades hold the layout. "top": the top screen alone. */
+  /** From, to, the mode it must keep all along (sampled every frame over its first 8, then every 4): fades hold the layout. "top": the top screen alone. */
   steady?: [from: number, to: number, mode: Mode | "one" | "top"][];
+  /** Frames the window must be black (the game's black between two screens). */
+  black?: number[];
   /** From, to (every 4 frames): whenever the battle's command window shows, the game drew one (commandsDrawn). */
   commands?: [from: number, to: number];
   /** After the last event: a check of the game's RAM. */
@@ -225,10 +230,17 @@ const RUNS: Run[] = [
     taps: { 3960: { page: [146, 47] } }, // ("Thief's Theory", the third)
   },
   {
+    // Attributes, then back (B) to the field: the game fades out to black and in again each way, Attributes'
+    // pages in from 3979, the field from 4209 (black from 4115): each fades in as it will stay
     name: "attributes",
     save: qrSave,
-    input: `${QR};3450:X:5;3560:DOWN:5;3600:DOWN:5;3660:A:5;3850:A:5`,
-    shots: { 4000: ["attributes", "pages"] },
+    input: `${QR};3450:X:5;3560:DOWN:5;3600:DOWN:5;3660:A:5;3850:A:5;4100:B:5`,
+    shots: { 4000: ["attributes", "pages"], 4400: ["attributes-closed", "world"] },
+    steady: [
+      [3979, 3985, "pages"],
+      [4209, 4240, "world"],
+    ],
+    black: [4160],
   },
   {
     // Battle Records, then the Defeated Monster List
@@ -457,6 +469,7 @@ type Event =
   | { f: number; tap: Tap }
   | { f: number; type: string }
   | { f: number; steady: Mode | "one" | "top" }
+  | { f: number; black: true }
   | { f: number; commands: true };
 
 async function play(ctx: BrowserContext, size: Size, run: Run) {
@@ -466,8 +479,11 @@ async function play(ctx: BrowserContext, size: Size, run: Run) {
     ...Object.entries(run.taps ?? {}).map(([f, tap]) => ({ f: +f, tap })),
     ...Object.entries(run.type ?? {}).map(([f, type]) => ({ f: +f, type })),
     ...(run.steady ?? []).flatMap(([from, to, steady]) =>
-      Array.from({ length: Math.floor((to - from) / 4) + 1 }, (_, i) => ({ f: from + 4 * i, steady })),
+      Array.from({ length: to - from + 1 }, (_, i) => from + i)
+        .filter((f) => f - from < 8 || (f - from) % 4 === 0)
+        .map((f) => ({ f, steady })),
     ),
+    ...(run.black ?? []).map((f) => ({ f, black: true as const })),
     ...(run.commands
       ? Array.from({ length: Math.floor((run.commands[1] - run.commands[0]) / 4) + 1 }, (_, i) => ({
           f: (run.commands?.[0] ?? 0) + 4 * i,
@@ -483,6 +499,7 @@ async function play(ctx: BrowserContext, size: Size, run: Run) {
     else if ("type" in e) {
       for (const ch of e.type) await page.keyboard.press(ch === "\n" ? "Enter" : ch);
     } else if ("commands" in e) commands += +(await commandsDrawn(page, `${run.name} frame ${e.f}`));
+    else if ("black" in e) await blackWindow(page, `${run.name} frame ${e.f}`);
     else {
       const l = await layout(page);
       if ("steady" in e) check(l, e.steady, `${run.name} frame ${e.f}`);
@@ -505,6 +522,7 @@ async function play(ctx: BrowserContext, size: Size, run: Run) {
   }
   if (run.steady)
     console.log(`  ${run.name}: the layout held through ${run.steady.map(([a, b]) => `${a}-${b}`)}`);
+  if (run.black) console.log(`  ${run.name}: black at ${run.black.join(", ")}`);
   if (run.commands) {
     // (none: the battle no longer comes in those frames, and nothing was checked)
     if (!commands) throw new Error(`${run.name}: no command window in frames ${run.commands.join("-")}`);
@@ -571,6 +589,29 @@ async function commandsDrawn(page: Page, what: string): Promise<boolean> {
       `${what}: the command window shows the pink backdrop (${(pink * 100).toFixed(0)}% of it)`,
     );
   return true;
+}
+
+/**
+ * The window is black where the game is (the middle of it: the HUD's corners and the chat aside): the
+ * game's black between two screens, not two black pages over the world they were opened from.
+ */
+async function blackWindow(page: Page, what: string) {
+  await page.waitForTimeout(150); // (the page's HUD placed for this frame)
+  const v = page.viewportSize() ?? { width: 0, height: 0 };
+  const png = await page.screenshot({
+    clip: { x: v.width * 0.2, y: v.height * 0.15, width: v.width * 0.6, height: v.height * 0.7 },
+  });
+  const lit = await page.evaluate(async (b64) => {
+    const img = await createImageBitmap(await (await fetch(`data:image/png;base64,${b64}`)).blob());
+    const g = new OffscreenCanvas(img.width, img.height).getContext("2d");
+    if (!g) return 1;
+    g.drawImage(img, 0, 0);
+    const d = g.getImageData(0, 0, img.width, img.height).data;
+    let n = 0;
+    for (let i = 0; i < d.length; i += 4) if ((d[i] ?? 0) + (d[i + 1] ?? 0) + (d[i + 2] ?? 0) > 48) n++;
+    return n / (d.length / 4);
+  }, png.toString("base64"));
+  if (lit > 0.01) throw new Error(`${what}: not black (${(lit * 100).toFixed(0)}% of the window lit)`);
 }
 
 /** The game's wasm memory, and (Chrome) the whole page's JS and wasm memory. */

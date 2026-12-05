@@ -1385,14 +1385,14 @@ void gl_set_smooth(int on) {
     for (int i = 0; i < TEXCACHE; i++) g_texcache[i].hash = 0;   /* decode again */
 }
 
+/* Made as the next 3D frame is drawn, into its new buffers: made at once, the frames until then had no 3D
+ * (the DS's 2D picture alone: a white box in the field) */
+static int g_scale_next;
 void gl_render_set_scale(int scale) {
     if (scale < 1) scale = 1;
     if (g_ready && scale > max_scale()) scale = max_scale();
-    if (!g_ready || scale == g_scale) return;
-    free_fbs();
-    g_scale = scale;
-    fit_fbs();
-    fprintf(stderr, "3D at %dx\n", g_scale);
+    if (!g_ready) return;
+    g_scale_next = scale == g_scale ? 0 : scale;
 }
 
 /* ---------------------------------------------------------------- 3D frame */
@@ -1464,7 +1464,13 @@ static void gl_render_(const Frame3D* f) {
         }
     }
     int side = f->width > 256 ? (f->width - 256) / 2 : 0;
-    if (side != g_wside) { free_fbs(); g_wside = side; fit_fbs(); }   /* widescreen on/off: buffers of the new width */
+    if (side != g_wside || g_scale_next) {                        /* widescreen on/off, a new 3D resolution: new buffers */
+        free_fbs(); g_wside = side;
+        if (g_scale_next) g_scale = g_scale_next;
+        fit_fbs();
+        if (g_scale_next) fprintf(stderr, "3D at %dx\n", g_scale);
+        g_scale_next = 0;
+    }
     g_half_w = (float)(256 + 2 * side) / 2.0f;
     uint16_t disp3d = IO16_(0x060);
     int textures_on = disp3d & 1;
@@ -1729,6 +1735,7 @@ extern uint32_t g_engine_out[2][256 * 192];
 extern uint32_t g_comp_c2[256 * 192];
 extern uint8_t g_comp_info[256 * 192 * 4];
 extern int g_comp_has3d;
+int gl_render_missing_3d(void) { return g_comp_has3d && !(g_fb_shown >= 0 && g_fb[g_fb_shown].valid); }
 
 static void upload_rgb(GLuint tex, const uint32_t* src) {
     static uint32_t buf[256 * 192];                                 /* bytes R, G, B, A (little-endian) */

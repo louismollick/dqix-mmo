@@ -81,7 +81,8 @@ const heroesOnServer = (page: Page) =>
  * layout's mode, engine/runtime/layout.h: 0 the world, 1 two pages, 2 one screen; -1 Classic).
  */
 interface CoverLog {
-  shown: { on: boolean; t: number; frame: number; mode: number }[];
+  /** missing: frames the engine had shown without their 3D by then (dqix_gl_missing_3d). */
+  shown: { on: boolean; t: number; frame: number; mode: number; missing: number }[];
   unseen: { every: number; frame: number }[];
 }
 function watchCover() {
@@ -117,7 +118,13 @@ function watchCover() {
         const l = m?._dqix_gl_layout();
         const mode = m && l ? (new Float32Array(m.HEAPU8.buffer, l, 20)[14] ?? -1) : -1;
         if (on !== (log.shown.at(-1)?.on ?? false))
-          log.shown.push({ on, t: performance.now(), frame: frame(), mode });
+          log.shown.push({
+            on,
+            t: performance.now(),
+            frame: frame(),
+            mode,
+            missing: m?._dqix_gl_missing_3d() ?? 0,
+          });
       }
   }).observe(document, { subtree: true, attributes: true, attributeFilter: ["hidden"] });
 }
@@ -144,13 +151,56 @@ async function noLogos(page: Page, what: string) {
     `${what}: the logos and credits ran under black, unpaced (${s.toFixed(2)} s), the opening movie shown from frame ${off?.frame} (cover ${on?.frame}..${off?.frame})`,
   );
 }
-/** The cover lifted onto the layout the game landed in (`mode`, as CoverLog's), not the title's while it faded. */
+/**
+ * The cover lifted onto the layout the game landed in (`mode`, as CoverLog's), not the title's while it
+ * faded. Since it lifted (a second or more ago), every frame had its 3D: a new 3D resolution (Auto's
+ * for the layout it landed in, half a second on) once left a frame without it, a white box in the
+ * field and character creation without its Hero.
+ */
 async function landed(page: Page, mode: number, what: string) {
   const off = (await coverLog(page)).shown.at(-1);
   check(
     off?.on === false && off.mode === mode,
     `${what}: the cover lifted at frame ${off?.frame} onto layout ${off?.mode} (want ${mode})`,
   );
+  const g = await page.evaluate(() => {
+    const m = window.__dqix?.module;
+    return m ? { missing: m._dqix_gl_missing_3d(), frame: m.HEAPU32[m._dqix_frame() >> 2] ?? 0 } : null;
+  });
+  check(
+    !!g && !!off && g.frame - off.frame >= 60 && g.missing === off.missing,
+    `${what}: every frame since had its 3D (frames ${off?.frame}..${g?.frame}: ${(g?.missing ?? 0) - (off?.missing ?? 0)} without)`,
+  );
+}
+/**
+ * While the cover is up after a pick (the title pressed through): the window is black, nothing of the
+ * Hero's HUD or chat over the cover (it once showed their Map and channel, and the chat). Screenshots
+ * taken while it stays up, as many as fit (8 at most).
+ */
+async function blackWhileCovered(page: Page, what: string) {
+  const cover = page.locator(".title-cover");
+  let looks = 0;
+  let lit = 0;
+  while (looks < 8 && (await cover.isVisible())) {
+    const png = await page.screenshot();
+    if (!(await cover.isVisible())) break; // (lifted meanwhile: not a look at the cover)
+    looks++;
+    lit = Math.max(
+      lit,
+      await page.evaluate(async (b64) => {
+        const img = await createImageBitmap(await (await fetch(`data:image/png;base64,${b64}`)).blob());
+        const g = new OffscreenCanvas(img.width, img.height).getContext("2d");
+        if (!g) return -1;
+        g.drawImage(img, 0, 0);
+        const d = g.getImageData(0, 0, img.width, img.height).data;
+        let n = 0;
+        for (let i = 0; i < d.length; i += 4) if ((d[i] ?? 0) + (d[i + 1] ?? 0) + (d[i + 2] ?? 0) > 48) n++;
+        return n;
+      }, png.toString("base64")),
+    );
+  }
+  if (!looks) console.log(`     ${what}: the cover lifted before a look at it`);
+  check(lit === 0, `${what}: the window black while covered (${looks} looks, at most ${lit} pixels lit)`);
 }
 /**
  * Once the cover has lifted: the title under it ran unpaced (faster than the DS's pace) and mostly
@@ -271,6 +321,7 @@ try {
   await mark(page);
   await newHero.click();
   await page.locator(".heroes").waitFor({ state: "detached" });
+  await blackWhileCovered(page, "New Hero");
   const first = new URL(page.url()).searchParams.get("hero");
   check(!!first && (await kept(page)), "New Hero plays in the running game (no reload), its id in the URL");
   await until(
@@ -329,6 +380,7 @@ try {
   // The title pressed through under the cover: never its menu (both screens), then the field.
   const cover = page.locator(".title-cover");
   await cover.waitFor({ timeout: 10_000 });
+  await blackWhileCovered(page, "Play");
   let shown = "";
   await until(
     page,
