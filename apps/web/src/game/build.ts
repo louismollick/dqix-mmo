@@ -12,12 +12,15 @@
  * docs/spikes/first-build-time.md). The objects of step 2 are kept too, per
  * what made them (VITE_OBJECTS_KEY): when a new toolchain only changed what
  * the link reads (the runtime's .c files, most engine changes), the game is
- * linked again from them (step 3 alone) instead of built.
+ * linked again from them (step 3 alone) instead of built. While a build runs,
+ * each object is kept as it's compiled (PARTIAL), so a build the page lost
+ * partway (iOS reloads a tab it stopped in the background) picks up there.
  */
 import { unzipSync, zipSync } from "fflate";
 import { SMALL_DEVICE } from "../display";
 import { SUPPORTED_ROM } from "../rom";
-import { readFile, removeExcept, removeFile, writeFile } from "../storage";
+import { readFile, removeBuild, removeExcept, removeFile, writeFile } from "../storage";
+import { keepAwake } from "../wake";
 import { progressBar } from "./progress";
 import type { RecompIn, RecompOut } from "./recomp-worker";
 import { newSiteLoaded, reloadForNewSite } from "./stale";
@@ -48,6 +51,12 @@ const BUILD = `${SUPPORTED_ROM.sha1}-${VERSION}-${import.meta.env.VITE_BUILD_COD
 /** The objects a full build compiled, and the code it took out of the ROM: `obj/<name>.o` and `extract/<path>`. */
 const OBJECTS_KEY = import.meta.env.VITE_OBJECTS_KEY;
 const OBJECTS = `${SUPPORTED_ROM.sha1}-${OBJECTS_KEY}.zip`;
+/** builds/<PARTIAL>/<recomp or recomp7>/<file>.o: the objects of a build not done yet (saving it deletes them). */
+const PARTIAL = `${BUILD}.partial`;
+
+/** A wasm file, not an empty or cut-off one (iOS has stored files empty without an error). */
+const isWasm = (b: Uint8Array) =>
+  b.length > 8 && b[0] === 0 && b[1] === 0x61 && b[2] === 0x73 && b[3] === 0x6d;
 
 /**
  * The game for the player's ROM: from OPFS when this toolchain already built
@@ -70,13 +79,14 @@ export async function loadGame(
   newSiteLoaded(); // (only once there's a game: a new site whose worker fails too shows its error, not a loop)
   onProgress({ text: "Saving it for next time", done: 0.99 });
   // Older builds and objects go first (they're big: room for the new ones); a relink already read its objects.
-  await removeExcept("builds", BUILD).catch(warn("removing older builds"));
+  await removeExcept("builds", BUILD, PARTIAL).catch(warn("removing older builds"));
   await removeExcept("objects", OBJECTS).catch(warn("removing older objects"));
   await writeFile(
     `builds/${BUILD}/extract.zip`,
     zipSync(Object.fromEntries(made.extract), { level: 0 }).slice(),
   );
   await writeFile(`builds/${BUILD}/dqix.wasm`, made.wasm); // last: its presence means the build is complete
+  await removeBuild(PARTIAL).catch(warn("removing the build's objects"));
   // The objects for the next relink, written while the game starts (not awaited): not
   // needed to play, so a failure (storage full, another tab) only means a rebuild later.
   const objects = made.objects;
@@ -202,7 +212,7 @@ export async function storedGame(): Promise<GameBuild | null> {
     readFile(`builds/${BUILD}/dqix.wasm`),
     readFile(`builds/${BUILD}/extract.zip`),
   ]);
-  if (!wasm || !zip) return null;
+  if (!wasm || !zip || !isWasm(wasm)) return null;
   return {
     glueUrl: `${BASE}/dqix.js`,
     wasm,
@@ -274,6 +284,8 @@ async function build(rom: Blob, onProgress: (p: BuildProgress) => void): Promise
   ]);
   let ended = false; // done or failed: no more progress over the next page
   let toCompile = 0; // bytes of C
+  let reused = 0; // objects an earlier try of this build compiled
+  const keeping: Promise<void>[] = []; // their writes, done before linking (a failed link or the saved build deletes them)
   let compiled = 0;
   const report = () => {
     if (ended) return;
@@ -293,6 +305,7 @@ async function build(rom: Blob, onProgress: (p: BuildProgress) => void): Promise
   };
   report();
   const ticker = setInterval(report, 250); // the bar moves between steps too
+  const awake = keepAwake();
   try {
     // Downloads in the order they're needed, so on a slow connection each comes
     // sooner: the sdk (the recompiler's files), Pyodide, then clang, then lld.
@@ -338,8 +351,21 @@ async function build(rom: Blob, onProgress: (p: BuildProgress) => void): Promise
           files: { ...headers, [`/gen/${p}`]: src },
           output: "/out/x.o",
         };
-        const object = clangPool
-          .then((pool) => pool.run(job, src.length))
+        const kept = `builds/${PARTIAL}/${name}.o` as const;
+        // (on phones, read once the recompiler is gone, like the compiles: memory)
+        const object = (LOW_MEMORY ? recompGone : Promise.resolve())
+          .then(() => readFile(kept))
+          .catch(() => null)
+          .then(async (o) => {
+            if (o && WebAssembly.validate(o)) {
+              reused++;
+              return o;
+            }
+            const made = await (await clangPool).run(job, src.length);
+            // for a later try only: the build goes on without it
+            keeping.push(writeFile(kept, made).catch(() => {}));
+            return made;
+          })
           .then((o): [string, Uint8Array] => {
             compiled += src.length;
             report();
@@ -411,14 +437,21 @@ async function build(rom: Blob, onProgress: (p: BuildProgress) => void): Promise
 
     const objs = await Promise.all(objects).finally(() => clangPool.then((p) => p.close()));
     mark("compiled");
+    await Promise.all(keeping);
+    if (reused) console.info(`[build] ${reused} of ${objs.length} files compiled on an earlier try`);
     bar.enter("link");
     report();
-    const wasm = await link(await lld, sdk, objs);
+    const wasm = await link(await lld, sdk, objs).catch(async (e) => {
+      // (a kept object that's wrong after all, say: the next try compiles them all again)
+      if (reused) await removeBuild(PARTIAL).catch(() => {});
+      throw e;
+    });
     mark("linked");
     console.info(`[build] ${JSON.stringify(timings)}`);
     return { glueUrl: `${BASE}/dqix.js`, wasm, extract, objects: objs };
   } finally {
     ended = true;
     clearInterval(ticker);
+    awake();
   }
 }

@@ -21,7 +21,8 @@ type Step =
   | { s: "unsupported" }
   | { s: "need-rom" }
   | { s: "building"; progress: BuildProgress }
-  | { s: "failed"; reason: string }
+  /** `rom`: the ROM a failed build had, to try again with. */
+  | { s: "failed"; reason: string; rom?: Blob }
   /** Built, no Hero yet: the game's title screen, with the sign-in window (signed out) or the Hero list over it. */
   | {
       s: "title";
@@ -126,7 +127,7 @@ function Flow({ token, signedOut }: { token: () => Promise<string | null>; signe
       await enter(rom, await loadGame(rom, (progress) => setStep({ s: "building", progress }), stored));
     } catch (e) {
       report("build", e);
-      setStep({ s: "failed", reason: e instanceof Error ? e.message : String(e) });
+      setStep({ s: "failed", reason: e instanceof Error ? e.message : String(e), rom });
     }
   };
 
@@ -229,6 +230,19 @@ function Flow({ token, signedOut }: { token: () => Promise<string | null>; signe
         <Notice error={step.reason}>
           <Menu
             items={[
+              // (it picks up where the build was: game/build.ts PARTIAL)
+              ...(step.rom
+                ? [
+                    {
+                      label: "Try again",
+                      onClick: () => {
+                        // (the bar at once, off this screen: one tap, one build)
+                        setStep({ s: "building", progress: { text: "Loading", done: 0 } });
+                        void load(step.rom);
+                      },
+                    },
+                  ]
+                : []),
               { label: "Choose your ROM again", onClick: () => setStep({ s: "need-rom" }) },
               { label: "Your Heroes", onClick: () => location.replace("/") },
             ]}

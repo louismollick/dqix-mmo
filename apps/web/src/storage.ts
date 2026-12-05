@@ -55,11 +55,19 @@ export async function removeFile(path: StoredFile): Promise<void> {
   await dir.removeEntry(name);
 }
 
+/** Deletes one folder of builds/ (a build not done yet: game/build.ts PARTIAL), if it's there. */
+export async function removeBuild(name: string): Promise<void> {
+  const builds = await (await navigator.storage.getDirectory()).getDirectoryHandle("builds", {
+    create: true,
+  });
+  await builds.removeEntry(name, { recursive: true }).catch(() => {});
+}
+
 /** Deletes everything in `dir` but `keep` (builds or objects for an older toolchain): they're big. */
-export async function removeExcept(dir: "builds" | "objects", keep: string): Promise<void> {
+export async function removeExcept(dir: "builds" | "objects", ...keep: string[]): Promise<void> {
   const root = await navigator.storage.getDirectory();
   const d = await root.getDirectoryHandle(dir, { create: true });
-  for await (const name of d.keys()) if (name !== keep) await d.removeEntry(name, { recursive: true });
+  for await (const name of d.keys()) if (!keep.includes(name)) await d.removeEntry(name, { recursive: true });
 }
 
 /** Asks the browser not to evict our storage under pressure (the ROM is big). */
