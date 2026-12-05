@@ -14,6 +14,9 @@
  *                   version (engine-version.ts); a new one builds the game again
  *   MAX_SESSIONS    consoles at once (default 15 per CPU core): a solo game is one, a
  *                   Visit one per player; more are turned away
+ *   SLOT            the operator's slot it runs in (s1..s4, README "Hosting the shadow"):
+ *                   it takes only tickets for that slot, and keeps its games apart from
+ *                   the other slots' (sessions-<slot>). Unset: one shadow (dev, e2e)
  *   PORT            default 8790
  *   DQIX_SHADOW_BIN, DQIX_SHADOW_EXTRACT   an engine already built (tests): no build
  *   SHADOW_ANY_CLOCK=1  tests only: games may boot at any time (e2e scripts pin the
@@ -23,6 +26,11 @@
  *   GET /session?ticket=T   the page's WebSocket: ShadowStart, then the journal
  *   GET /visit              a Visit room's WebSocket (with the secret): ShadowVisitStart, then its buttons
  *   GET /health             {"sessions": n, "max": m}
+ *
+ * SIGTERM (a newer slot takes the site's new games): it drains. It goes on
+ * serving whatever still reaches it (games already running, older pages and
+ * Visit rooms), lets go of games idle for IDLE_MS, and exits once nothing is
+ * left: no socket, game, Visit or save still being stored.
  */
 
 import { timingSafeEqual } from "node:crypto";
@@ -39,9 +47,11 @@ import {
   type ShadowVisitOut,
   ShadowVisitStart,
   type Ticket,
+  ticketForSlot,
   verifyTicket,
 } from "@dqix-mmo/protocol/shadow";
 import { buildGame } from "./build";
+import { drain } from "./drain";
 import { engineVersion } from "./engine-version";
 import { Session, type SessionConfig } from "./session";
 import { VisitShadow } from "./visit";
@@ -61,16 +71,18 @@ const romSha1 = new Bun.CryptoHasher("sha1").update(readFileSync(rom)).digest("h
 if (romSha1 !== SUPPORTED_ROM.sha1) throw new Error(`${rom} isn't the supported ROM (sha1 ${romSha1})`);
 const engine = resolve(env("DQIX_ENGINE", join(import.meta.dir, "../../../engine")));
 const version = engineVersion(engine);
+const slot = process.env.SLOT ?? "";
 const built = process.env.DQIX_SHADOW_BIN
   ? { bin: resolve(process.env.DQIX_SHADOW_BIN), extract: resolve(env("DQIX_SHADOW_EXTRACT")) } // (games run in a directory of their own)
-  : buildGame({ rom, engine, data, version });
+  : buildGame({ rom, engine, data, version, prune: !slot });
 const cfg: SessionConfig = {
   api: env("SHADOW_API").replace(/\/$/, ""),
   secret,
   engine: [built.bin],
   rom,
   extract: built.extract,
-  work: join(data, "sessions"),
+  // (a slot's apart from the others' and from sessions/, which a shadow without a slot wipes at start)
+  work: join(data, slot ? `sessions-${slot}` : "sessions"),
   version,
   anyClock: process.env.SHADOW_ANY_CLOCK === "1",
 };
@@ -88,6 +100,8 @@ const starting = new Set<Session>();
 const sessions = new Map<string, Session>();
 /** The Visits running: a console share each of their players. */
 const visits = new Set<VisitShadow>();
+/** Every open socket, solo and Visit: a draining host waits for them too. */
+const sockets = new Set<Bun.ServerWebSocket<Socket>>();
 /** Consoles running or starting, solo and on Visits (MAX_SESSIONS). */
 const busy = () => sessions.size + starting.size + [...visits].reduce((n, v) => n + v.n, 0);
 /**
@@ -134,7 +148,9 @@ async function visitMessage(ws: Bun.ServerWebSocket<Visit>, msg: string): Promis
   }
   if (!start.success) return ws.close(1008, "bad start");
   for (const p of start.data.players)
-    if (!(await verifyTicket(secret, p.ticket))) return ws.close(1008, "bad ticket");
+    if (!ticketForSlot(await verifyTicket(secret, p.ticket), slot)) return ws.close(1008, "bad ticket");
+  // (the room left while its tickets were checked: no Visit, or it would run with nobody to end it)
+  if (!sockets.has(ws)) return;
   if (!room(start.data.players.length)) {
     send({ t: "error", message: "the server's copies are all busy" });
     return ws.close(1013, "busy");
@@ -167,13 +183,16 @@ const server = Bun.serve<Socket>({
     if (url.pathname !== "/session") return new Response("not found", { status: 404 });
     const token = url.searchParams.get("ticket") ?? "";
     const ticket = await verifyTicket(secret, token);
-    if (!ticket) return new Response("bad ticket", { status: 403 });
+    if (!ticketForSlot(ticket, slot)) return new Response("bad ticket", { status: 403 });
     if (server.upgrade(req, { data: { kind: "solo", session: null, token, ticket } })) return undefined;
     return new Response("WebSocket only", { status: 400 });
   },
   websocket: {
     maxPayloadLength: 1 << 20,
     perMessageDeflate: true, // the journal (the Ghosts' poses) compresses well
+    open(ws) {
+      sockets.add(ws);
+    },
     message(ws, msg) {
       if (ws.data.kind === "visit") {
         if (typeof msg === "string") void visitMessage(ws as Bun.ServerWebSocket<Visit>, msg);
@@ -219,11 +238,28 @@ const server = Bun.serve<Socket>({
       });
     },
     close(ws, code) {
+      sockets.delete(ws);
       // A Visit's room gone: run what came and store who got home (as its "end").
       if (ws.data.kind === "visit") ws.data.visit?.end();
       else ws.data.session?.leave(`the page's socket closed (${code})`);
     },
   },
 });
+let draining = false;
+process.on("SIGTERM", () => {
+  if (draining) return; // (deploy-dqix-shadow.sh's commit sends it to every older slot, again each deploy)
+  draining = true;
+  console.log(`draining: ${busy()} consoles, ${sockets.size} sockets`);
+  drain({
+    sessions: () => sessions.values(),
+    empty: () => !sockets.size && !sessions.size && !starting.size && !visits.size,
+    exit: () => {
+      console.log("drained: nothing left, exiting");
+      process.exit(0);
+    },
+    idleMs: IDLE_MS,
+  });
+});
+
 console.log(`engine ${version}`);
 console.log(`shadow host on :${server.port}, up to ${max} consoles, the game from ${rom}`);

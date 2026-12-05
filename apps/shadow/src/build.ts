@@ -1,15 +1,19 @@
 /**
  * Builds the game from the operator's ROM on this machine, as each player's
  * browser does from theirs: the image carries the engine's source only, never
- * anything from the game (docs/adr/0006-server-shadow.md). Built once into
- * `${data}/build`, again when the ROM or the engine changes (a stamp).
+ * anything from the game (docs/adr/0006-server-shadow.md). Built once per
+ * engine version into `${data}/builds/<version>`, again when the ROM changes
+ * (a stamp). Several shadows can share `data` (the operator's slots, README
+ * "Hosting the shadow"), each running its own engine's build; the deploy
+ * script deletes the builds no running slot uses. Without slots (`prune`),
+ * the older ones go here.
  *
  * The shadow's build: direct RAM access in the generated code
  * (RECOMP_FAST_MEM, runtime/cpu.h), no TLS (the relay isn't used), headless;
  * and the game as a library next to it (dqixcore.so), which a Visit's other
  * consoles run from (engine/runtime/session.c, one copy each).
  */
-import { existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { cpus } from "node:os";
 import { join } from "node:path";
 
@@ -38,11 +42,17 @@ export function buildGame(opts: {
   engine: string;
   data: string;
   version: string;
+  /** Delete the builds of other engine versions (no slots: nothing else runs them). */
+  prune?: boolean;
   python?: string;
   log?: (line: string) => void;
 }): Built {
   const log = opts.log ?? ((l) => console.log(l));
-  const out = join(opts.data, "build");
+  const builds = join(opts.data, "builds");
+  const out = join(builds, opts.version);
+  if (opts.prune && existsSync(builds))
+    for (const v of readdirSync(builds))
+      if (v !== opts.version) rmSync(join(builds, v), { recursive: true, force: true });
   const built: Built = { bin: join(out, "dqix"), extract: join(out, "extract") };
   const rom = statSync(opts.rom);
   const stamp = `${rom.size} ${rom.mtimeMs} ${opts.version} ${process.arch}`;

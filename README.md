@@ -348,7 +348,7 @@ The shadow (docs/adr/0006) runs on a machine of yours: the image
 `ghcr.io/louismollick/dqix-mmo-shadow` (arm64 and amd64, built by
 `.github/workflows/shadow-image.yml`; `latest` is main's). It holds no game:
 at its first start it builds the game from your ROM (about 30 s on 12 cores,
-a few minutes on 2) into its data folder. Each solo player online takes about
+a few minutes on 2) into its data folder (`builds/<engine>`). Each solo player online takes about
 5% of an ARM VPS core and 10 MB; a Visit takes that for each of its players
 (`MAX_SESSIONS` counts consoles), and the game's library on disk for each
 console besides the Host's while it plays (about 50 MB each).
@@ -381,7 +381,13 @@ and no game can be saved without it. The page and the shadow must run the same e
 hash of `engine/`'s source): after a change to the engine, deploy the site and
 pull the new image together, or games aren't checked (and not saved)
 meanwhile, and Visits don't start. `.github/workflows/deploy.yml` does both on
-every push to main, and deploys the site only once the shadow runs its engine. The
+every push to main, without kicking anyone: on the operator's server the
+shadow runs in slots (`SLOT=s1`..`s4`, each behind `/<slot>/`), the new image
+starts in a free one while the old keeps serving, the Worker goes out naming
+it (`SHADOW_SLOT`, so `SHADOW_URL/<slot>` and tickets for that slot only), and
+the older slots drain: they serve the games on them until those end, then
+exit (SIGTERM). Without a slot (local dev, a single host), `SHADOW_URL` is the
+shadow itself. The
 host's clock must be right too: it checks each page's clock and DQVC week
 against its own. The Visit rooms connect to it too (at `SHADOW_URL`, with the
 secret). Locally, `bun run dev` runs it from source (`scripts/dev-shadow.sh`).

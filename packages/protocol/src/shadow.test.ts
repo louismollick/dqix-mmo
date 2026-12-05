@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { ShadowStart, signTicket, verifyTicket } from "./shadow";
+import { ShadowStart, signTicket, ticketForSlot, verifyTicket } from "./shadow";
 
 const t = {
   player: "a1b2c3d4e5f60718",
@@ -42,4 +42,14 @@ test("the page's start message", () => {
   expect(ShadowStart.safeParse({ t: "start", rtc: 1_760_000_000, utcOffset: 0, dqvcWeek: 0 }).success).toBe(
     false,
   );
+});
+
+test("a shadow in a slot takes only tickets for its slot; one without a slot takes any", () => {
+  const t = { player: "p", hero: "h", lease: "l", exp: 1 };
+  expect(ticketForSlot({ ...t, slot: "s2" }, "s2")).toBe(true);
+  expect(ticketForSlot({ ...t, slot: "s1" }, "s2")).toBe(false);
+  expect(ticketForSlot(t, "s2")).toBe(false); // (from before slots: it would run in two at once)
+  expect(ticketForSlot({ ...t, slot: "s1" }, "")).toBe(true);
+  expect(ticketForSlot(t, "")).toBe(true);
+  expect(ticketForSlot(null, "")).toBe(false);
 });

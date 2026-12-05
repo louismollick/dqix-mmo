@@ -22,6 +22,12 @@ export interface Env {
    */
   SHADOW_URL: string;
   SHADOW_SECRET: string;
+  /**
+   * The shadow slot this version of the Worker uses (`s1`..`s4`, set at deploy:
+   * deploy.yml): its engine is this site's. Pages and Visit rooms reach it at
+   * SHADOW_URL/<slot> (protocol shadowUrl), and its tickets name it. Unset: SHADOW_URL.
+   */
+  SHADOW_SLOT?: string;
   /** The admin's secret for /api/admin (index.ts admin()). Unset = no admin routes. */
   ADMIN_SECRET?: string;
 }

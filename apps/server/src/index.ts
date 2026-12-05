@@ -9,6 +9,7 @@ import {
   SHADOW_SECRET_HEADER,
   SHADOW_TICKET_HEADER,
   SHADOW_URL_HEADER,
+  shadowUrl,
   signTicket,
   TICKET_MS,
   verifyTicket,
@@ -210,12 +211,13 @@ async function heroes(req: Request, url: URL, env: Env): Promise<Response> {
       [LEASE_HEADER]: open.lease,
       [DQVC_WEEK_HEADER]: String(dqvcWeek()),
     };
-    headers[SHADOW_URL_HEADER] = env.SHADOW_URL;
+    headers[SHADOW_URL_HEADER] = shadowUrl(env.SHADOW_URL, env.SHADOW_SLOT);
     headers[SHADOW_TICKET_HEADER] = await signTicket(env.SHADOW_SECRET, {
       player,
       hero: id,
       lease: open.lease,
       exp: Date.now() + TICKET_MS,
+      ...(env.SHADOW_SLOT && { slot: env.SHADOW_SLOT }),
     });
     return open.save ? new Response(open.save, { headers }) : new Response(null, { status: 204, headers });
   }

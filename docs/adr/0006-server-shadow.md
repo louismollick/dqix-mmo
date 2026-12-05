@@ -107,7 +107,11 @@ catches every change the inputs don't explain without any rule about the game.
   Reattaching a page to its running session is left for later.
 - The page and the shadow must run the same engine: the page's build sends
   its version (a hash of the engine's source), and another one isn't checked
-  (an error, never a catch). Deploy the site and update the image together.
+  (the page is told it's outdated and reloads, never a catch). Deploy the site
+  and update the image together: the deployed server runs each shadow version
+  in a slot of its own, and each version of the site names its slot, so a
+  deploy starts the new one beside the old, which drains (README "Hosting the
+  shadow").
 - The shadow can't follow a sound capture (it decodes no sound): a game
   that starts one ends its session with an error. None happened in the
   scenes tested (the title, fields, battles, menus, Ghosts); a scene that
