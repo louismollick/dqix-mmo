@@ -49,8 +49,8 @@ emsdk (into `engine/build/web/`), for debugging it outside the browser.
   runs it and the engine tests that need no ROM.
 - Native engine tests: `engine/tests/*/run.sh` and
   `engine/tests/semantics/run.py`; each header says what it checks and its
-  arguments. The ones that need your ROM run before a push
-  (`.githooks/pre-push`, AGENTS.md).
+  arguments. A push that changes the engine runs the Visit and shadow tests
+  first (`.githooks/pre-push`, AGENTS.md); run the others yourself.
 - Browser tests: `cd apps/web && bun e2e/run.ts <script> [its arguments]`
   runs `e2e/<script>.ts` against a stack of its own (vite, the server, its
   shadow host); each script's header says what it covers and its arguments.

@@ -13,9 +13,7 @@
  *   bun e2e/run.ts dqvc <rom.nds> <qr-adenine.sav>
  *
  * The save: in the Quester's Rest lobby, Sellma not met yet (other saves walk
- * elsewhere). From the repo root:
- *
- *   bun scripts/make-test-save.ts rom/base.sav engine/build/saves/qr-adenine.sav --place qr
+ * elsewhere): make-test-save.ts --place qr (AGENTS.md "The ROM and saves").
  *
  * Screenshot: e2e/dqvc-week<N>.png, the stock's first page.
  */

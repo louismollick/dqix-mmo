@@ -30,8 +30,8 @@ checked the same way) for the built-in Wi-Fi both run, and the game's
 language (its memory differs by language; a Visit's consoles each run in
 their player's). A solo game boots on
 the title screen before its Hero is picked, and their save goes into it
-before START (the game reads its card only then: until that point its memory
-is the same whatever card it booted with), so
+before the title's menu reads the card (until then its memory is the same
+whatever card it booted with; ui/GameView.tsx HOLD_AT holds it there), so
 the server's copy, which boots with that save, takes a clock started up to 15
 minutes ago (TITLE_WAIT_S), DQVC's week from then, and a journal that
 brings all those frames at once (its pace counted from that boot). Past
@@ -135,5 +135,4 @@ catches every change the inputs don't explain without any rule about the game.
   built into the engine, the virtual router's DHCP and ARP, all in game time.
   It must compute the same in the page's WebAssembly and the shadow's native
   build: libslirp once didn't (its IP header overlay assumed 8-byte
-  pointers), so every connection was caught. e2e/dqvc.ts connects and buys
-  with the shadow on.
+  pointers), so every connection was caught. e2e/dqvc.ts connects and buys.

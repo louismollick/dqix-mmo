@@ -12,9 +12,8 @@
  * Quester's Rest lobby (qr-adenine.sav), one in the field just outside a
  * town (field.sav: walking up and left meets a monster), and one in the
  * Quester's Rest before Pavo is met (visit-qr-party1-A.sav: his first scene).
- * The first, from the repo root:
- *
- *   bun scripts/make-test-save.ts rom/base.sav engine/build/saves/qr-adenine.sav --place qr
+ * The first is make-test-save.ts --place qr, the third --place qr --party 1
+ * (AGENTS.md "The ROM and saves").
  *
  * One kept browser profile for desktop sizes and one for phones
  * (E2E_PROFILES or ~/.cache/dqix-mmo-e2e/layout-*, as player.ts's;

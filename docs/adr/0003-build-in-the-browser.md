@@ -14,7 +14,7 @@ big for static assets.
 
 Measured on a 12-core Mac: about 16 s from the ROM to the first frame, under
 1 s on later visits; the 3600 frame checksums matched the native build.
-Compiling can't start before build.py ends (it translates everything in
+Compiling ARM9's code can't start before build.py ends (it translates everything in
 memory before writing a file), and a precompiled funcs.h saved nothing.
 
 We chose this over having the recompiler emit wasm directly, with no C

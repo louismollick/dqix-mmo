@@ -21,11 +21,9 @@
  *      map. A then opens the registry over the game from M's Hero card.
  *
  * Needs the ROM and two saves standing in the Quester's Rest lobby: A
- * qr-bobbo.sav, B qr-adenine.sav (B's presses are timed for Adenine). From
- * the repo root:
- *
- *   bun scripts/make-test-save.ts rom/base.sav engine/build/saves/qr-adenine.sav --place qr
- *   bun scripts/make-test-save.ts rom/base.sav engine/build/saves/qr-bobbo.sav --place qr --player 1
+ * qr-bobbo.sav, B qr-adenine.sav (B's presses are timed for Adenine):
+ * make-test-save.ts --place qr, A with --player 1 (AGENTS.md "The ROM and
+ * saves").
  *
  * Through e2e/run.ts (a stack of its own):
  *
