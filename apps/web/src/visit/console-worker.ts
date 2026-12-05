@@ -16,7 +16,7 @@
  * console reports its progress ("bot"), and the own console runs as fast as
  * it can until the page sets CONTROL.paced.
  */
-import { type DqixModule, writeFiles, writeFonts, writeInput } from "../engine/engine";
+import { type DqixModule, writeExtract, writeFiles, writeFonts, writeInput } from "../engine/engine";
 import { romFromShared } from "../engine/rom-reader";
 import type { BotPhase } from "./bot";
 import { CONTROL, type ConsoleOut, type ConsoleStart, RAM_BYTES, RAM_EVERY } from "./console";
@@ -136,10 +136,7 @@ worker.onmessage = async ({ data: d }: MessageEvent<ConsoleStart>) => {
         Object.assign(m.ENV, { DQIX_NO_SETTINGS: "1" }, d.env);
         writeFonts(m, d.fonts);
         writeFiles(m, d.files);
-        for (const [path, data] of d.extract) {
-          m.FS.mkdirTree(`/extract/${path.split("/").slice(0, -1).join("/")}`);
-          m.FS.writeFile(`/extract/${path}`, data);
-        }
+        writeExtract(m, d.extract);
         m.FS.writeFile(SAVE_PATH, d.save);
       },
     ],

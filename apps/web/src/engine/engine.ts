@@ -18,7 +18,8 @@ export interface DqixModule {
   HEAPU32: Uint32Array;
   FS: {
     mkdirTree(path: string): void;
-    writeFile(path: string, data: Uint8Array): void;
+    /** canOwn: the file system keeps `data` as the file's bytes instead of a copy of them. */
+    writeFile(path: string, data: Uint8Array, opts?: { canOwn?: boolean }): void;
     readFile(path: string): Uint8Array;
     analyzePath(path: string): { exists: boolean };
   };
@@ -116,15 +117,24 @@ export function writeInput(m: DqixModule, input: EngineInput) {
 
 /** Puts HD text's fonts where the engine reads them (/fonts, web_gl.c). In preRun. */
 export function writeFonts(m: DqixModule, fonts: ReadonlyMap<string, Uint8Array>) {
-  m.FS.mkdirTree("/fonts");
-  for (const [name, data] of fonts) m.FS.writeFile(`/fonts/${name}`, data);
+  writeFiles(m, fonts, "/fonts/");
 }
 
-/** Puts files at their absolute paths in the engine's file system (a language file, language.ts). In preRun. */
-export function writeFiles(m: DqixModule, files: ReadonlyMap<string, Uint8Array>) {
-  for (const [path, data] of files) {
+/** Puts the game's code taken out of the ROM where the engine reads it (/extract). In preRun. */
+export function writeExtract(m: DqixModule, extract: ReadonlyMap<string, Uint8Array>) {
+  writeFiles(m, extract, "/extract/");
+}
+
+/**
+ * Puts files the game only reads in the engine's file system, at `prefix` +
+ * their paths (absolute paths without one: a language file, language.ts).
+ * It keeps these very bytes, no copy: they must not change. In preRun.
+ */
+export function writeFiles(m: DqixModule, files: ReadonlyMap<string, Uint8Array>, prefix = "") {
+  for (const [name, data] of files) {
+    const path = prefix + name;
     m.FS.mkdirTree(path.slice(0, path.lastIndexOf("/")) || "/");
-    m.FS.writeFile(path, data);
+    m.FS.writeFile(path, data, { canOwn: true });
   }
 }
 
@@ -215,10 +225,7 @@ export async function startEngine(opts: EngineOptions): Promise<Engine> {
         Object.assign(m.ENV, opts.env);
         writeFonts(m, opts.fonts);
         writeFiles(m, opts.files);
-        for (const [path, data] of opts.extract) {
-          m.FS.mkdirTree(`/extract/${path.split("/").slice(0, -1).join("/")}`);
-          m.FS.writeFile(`/extract/${path}`, data);
-        }
+        writeExtract(m, opts.extract);
         if (opts.save) m.FS.writeFile(SAVE_PATH, opts.save);
       },
     ],
