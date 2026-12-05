@@ -6,7 +6,7 @@ import { type ReactNode, useEffect, useRef, useState, useSyncExternalStore } fro
 import { publishDqix } from "../dev";
 import { type DisplayMode, displayEnv, loadDisplay, saveDisplay } from "../display";
 import { GameAudio } from "../engine/audio";
-import { type Engine, type FrameContext, startEngine } from "../engine/engine";
+import { type Engine, type EngineInput, type FrameContext, startEngine } from "../engine/engine";
 import type { GameBuild } from "../game/build";
 import { Canvassing } from "../game/canvass";
 import { Ghosts, ghostTable } from "../game/ghosts";
@@ -212,8 +212,11 @@ export function GameView(props: {
     screens.onPlate = (id, at) => plate.current?.({ id, at });
     /** The player's keys and controller: the game's only once a Hero plays (the title's window has the keyboard until then). */
     let keys: ReturnType<typeof trackKeys> | null = null;
-    /** The buttons of the player's that are the game's next frame (lateInput), or null: none are (a skip presses its own). */
-    let theirs: number | null = null;
+    /**
+     * The input onFrame gave the game, and which of the player's buttons are the game's: lateInput adds
+     * those pressed since (null: none are, a skip presses its own).
+     */
+    let mine: { input: EngineInput; mask: number } | null = null;
     const audio = new GameAudio();
     let lookKey = "";
     let canvassing: Canvassing | null = null;
@@ -304,13 +307,13 @@ export function GameView(props: {
         }
       },
       lateInput() {
-        if (!keys || theirs === null) return null;
-        const read = keys.read();
-        return { ...read, keys: read.keys & theirs, pointer: screens.pointer, touch: screens.touch };
+        if (!keys || !mine) return null;
+        const { keys: pressed, sticks } = keys.read();
+        return { ...mine.input, keys: mine.input.keys | (pressed & mine.mask), sticks };
       },
       onFrame(f) {
         mod = f.module;
-        theirs = null;
+        mine = null;
         module.current = f.module;
         if (!hudOn) {
           // our one screen, as the game's: no touch screen with a START nobody can press
@@ -417,6 +420,7 @@ export function GameView(props: {
         const input = { ...keys.read(), pointer: screens.pointer, touch: screens.touch };
         const step = skip.current?.(ram(f.module), gameFrame(f.module), f.layout?.[14] ?? null) ?? null;
         if (step === null) skip.current = null;
+        let mask = ~0;
         if (sceneNow.current !== "ask") {
           shownFor = inScene({ hud: flags, free: !!hero }) ? shownFor + 1 : 0;
           const can =
@@ -434,13 +438,13 @@ export function GameView(props: {
           asking = asks;
           if (can) {
             input.keys &= ~ask; // (they ask: not the game's)
-            theirs = ~ask;
+            mask = ~ask;
           }
         }
         // The title skip under the cover (no scene skip meanwhile: `can` needs no step), and meanwhile
         // the player's buttons, stick and stylus are not the game's.
         coverGame(step !== null, f.module);
-        theirs = step === null ? (theirs ?? ~0) : null;
+        mine = step === null ? { input, mask } : null;
         f.setInput(
           step !== null ? { keys: step, sticks: { lx: 0, ly: 0, rx: 0 }, pointer: null, touch: null } : input,
         );

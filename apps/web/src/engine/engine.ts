@@ -156,10 +156,10 @@ export interface EngineOptions {
   /** Called every frame after the game drew it: read input, present, sync the MMO layer. */
   onFrame: (frame: FrameContext) => void;
   /**
-   * Called once the next frame is due, just before the game runs it: the
-   * player's input read as late as it can be (a key pressed while the page
-   * waited for the display counts this frame, not the next), or null to keep
-   * what onFrame set.
+   * Called once the next frame is due, just before the game runs it (not
+   * after a hold): the player's input read as late as it can be (a key
+   * pressed while the page waited for the display counts this frame, not the
+   * next), or null to keep what onFrame set.
    */
   lateInput?: () => EngineInput | null;
   /**
@@ -262,8 +262,10 @@ export async function startEngine(opts: EngineOptions): Promise<Engine> {
       }
       const paged = frameLog ? performance.now() : 0;
       await (fast ? breathe() : DEV_FAST ? devFast(m) : nextFrameTime());
+      const wasHeld = !!held;
       while (held) await held;
-      const late = opts.lateInput?.();
+      // (not after a hold: what answered the page's question while the game was held isn't the game's)
+      const late = wasHeld ? null : opts.lateInput?.();
       if (late) writeInput(m, late);
       const due = frameLog ? performance.now() : 0;
       const c = opts.canvas;

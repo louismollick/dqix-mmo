@@ -160,7 +160,9 @@ type Lag = { ms: number; frames: number };
 async function menu(ctx: BrowserContext): Promise<Lag[]> {
   // the X menu opens at 3100 (as e2e/bench.ts's menu)
   const page = await openAt(ctx, field as string, `${BOOT};3100:X:5`, 3300);
-  await page.evaluate(() => window.__lag && (window.__lag.on = true));
+  await page.evaluate(() => {
+    if (window.__lag) window.__lag.on = true;
+  });
   await sleep(IDLE_MS);
   for (let i = 0; i < MENU_PRESSES; i++) {
     const key = i % 2 ? "ArrowUp" : "ArrowDown";
@@ -174,11 +176,13 @@ async function menu(ctx: BrowserContext): Promise<Lag[]> {
   // (the cursor's animation cycles through its pictures in about 800 ms: a press answers with one
   // not seen since the last press answered)
   let since = 0;
-  return keys.map((k) => {
+  return keys.map((k, i) => {
     const before = new Set(samples.filter((s) => s.t <= k.t && s.t >= since).map((s) => s.all));
     const at = samples.filter((s) => s.t <= k.t).at(-1);
     const answer = samples.find((s) => s.t > k.t && !before.has(s.all));
-    if (!answer || !at) throw new Error(`menu: no answer to the ${k.code} at ${k.t.toFixed(0)} ms`);
+    // (none before the next press: this one was dropped, and the next's answer would count as its)
+    if (!answer || !at || answer.t > (keys[i + 1]?.t ?? Infinity))
+      throw new Error(`menu: no answer to the ${k.code} at ${k.t.toFixed(0)} ms`);
     since = answer.t;
     return { ms: answer.t - k.t, frames: answer.f - at.f };
   });
@@ -200,7 +204,9 @@ const NEW_GAME = [
 /** The name: NAME typed, then as many Backspaces; when the name's box shows each change. */
 async function name(ctx: BrowserContext): Promise<Lag[]> {
   const page = await openAt(ctx, null, NEW_GAME, 5000);
-  await page.evaluate(() => window.__lag && (window.__lag.on = true));
+  await page.evaluate(() => {
+    if (window.__lag) window.__lag.on = true;
+  });
   await sleep(500);
   const typeAll = async (keys: string[]) => {
     for (const k of keys) {
