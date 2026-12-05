@@ -48,7 +48,12 @@ static int key_for(uint32_t c, Key* k) {
     return 0;
 }
 
-static void tap(int x, int y) { g_tap_x = x; g_tap_y = y; g_tap_frames = 4; }
+/* A key is held 2 frames, then let go 3 (the frame the hold ends and LET_GO_FRAMES more, the
+ * keyboard redrawn for the next press's page and case): the game looks at the touch screen every
+ * other frame, so 1 of either misses keys. Any slower and letters typed at a typist's pace queue
+ * up behind each other. */
+enum { TAP_FRAMES = 2, LET_GO_FRAMES = 2 };
+static void tap(int x, int y) { g_tap_x = x; g_tap_y = y; g_tap_frames = TAP_FRAMES; }
 
 /* A key of the keyboard (grey 0x383838) or the one under the cursor (0x515151) */
 #define KEY_AT(px, x, y) (((px)[(y) * 256 + (x)] & 0xFFFFFF) == 0x383838 || ((px)[(y) * 256 + (x)] & 0xFFFFFF) == 0x515151)
@@ -59,7 +64,7 @@ int name_keys_frame(int creating, const uint32_t* px) {
     if (creating) { static const int bx[] = { 35, 60, 83, 139, 196, 219 }; for (int i = 0; i < 6; i++) keys += KEY_AT(px, bx[i], 150); }
     g_on = keys >= 4;
     if (!g_on) { g_n = 0; g_tries = 0; g_tap_frames = g_tap_wait = 0; return 0; }
-    if (g_tap_frames > 0) { if (--g_tap_frames == 0) g_tap_wait = 6; return 1; }   /* (let go, and the keyboard redrawn, before the next) */
+    if (g_tap_frames > 0) { if (--g_tap_frames == 0) g_tap_wait = LET_GO_FRAMES; return 1; }
     if (g_tap_wait > 0) { g_tap_wait--; return 1; }
     if (!g_n) return 1;
     int page = KEY_AT(px, 30, 58) ? 1 : KEY_AT(px, 30, 75) ? 2 : 0;   /* the accents' first row is higher, the signs' lower, than the letters' second */

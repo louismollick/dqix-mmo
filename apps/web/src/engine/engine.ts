@@ -156,6 +156,13 @@ export interface EngineOptions {
   /** Called every frame after the game drew it: read input, present, sync the MMO layer. */
   onFrame: (frame: FrameContext) => void;
   /**
+   * Called once the next frame is due, just before the game runs it (not
+   * after a hold): the player's input read as late as it can be (a key
+   * pressed while the page waited for the display counts this frame, not the
+   * next), or null to keep what onFrame set.
+   */
+  lateInput?: () => EngineInput | null;
+  /**
    * Engine environment variables: the display (display.ts displayEnv; in
    * Enhanced the engine draws into the page's `<canvas id="dqix-gl">`), the
    * language (language.ts), and in dev/e2e scripted presses (DQIX_INPUT) and
@@ -255,7 +262,11 @@ export async function startEngine(opts: EngineOptions): Promise<Engine> {
       }
       const paged = frameLog ? performance.now() : 0;
       await (fast ? breathe() : DEV_FAST ? devFast(m) : nextFrameTime());
+      const wasHeld = !!held;
       while (held) await held;
+      // (not after a hold: what answered the page's question while the game was held isn't the game's)
+      const late = wasHeld ? null : opts.lateInput?.();
+      if (late) writeInput(m, late);
       const due = frameLog ? performance.now() : 0;
       const c = opts.canvas;
       const w = Math.round(c.clientWidth * devicePixelRatio);
@@ -319,12 +330,14 @@ async function breathe() {
  * Dev and e2e only (`?fast`): the game unpaced, as fast as this PC goes, and
  * `window.__dqixPause = frame` holds it at that engine frame (DQIX's own
  * count, dqix_frame) until the script sets a later one, for screenshots of
- * exact frames.
+ * exact frames. `window.__dqixPaced = true` puts it back at the DS's pace
+ * (e2e/latency.ts: fast to a state, then measured as a player plays it).
  */
 const DEV_FAST = import.meta.env.DEV && new URLSearchParams(location.search).has("fast");
 let fastFrames = 0;
 async function devFast(m: DqixModule) {
-  const w = window as { __dqixPause?: number };
+  const w = window as { __dqixPause?: number; __dqixPaced?: boolean };
+  if (w.__dqixPaced) return nextFrameTime();
   const at = () => m.HEAPU32[m._dqix_frame() >> 2] ?? 0;
   while (w.__dqixPause !== undefined && at() >= w.__dqixPause) await new Promise((r) => setTimeout(r, 16));
   if (++fastFrames % 4 === 0) await new Promise((r) => setTimeout(r, 0));

@@ -61,8 +61,9 @@ const further = (a: number, b: number) => (Math.abs(a) >= Math.abs(b) ? a : b);
  * standard mapping (any other reports its buttons and axes in its own order)
  * and the touch controls (touch.ts), and the sticks of both. Keys typed into
  * a text field (chat) are ignored, and so are browser shortcuts (Ctrl, Alt
- * or Cmd held), so typing never moves the Hero. Call `read` once per frame:
- * it polls the controller.
+ * or Cmd held), so typing never moves the Hero. Call `read` each frame (it
+ * polls the controller); again later in the same frame is fine (a press
+ * stays down MIN_PRESS_MS, so neither read misses it).
  */
 export function trackKeys(): { read: () => Pick<EngineInput, "keys" | "sticks">; dispose: () => void } {
   /** The bound keys down now, by KeyboardEvent.code (W and ↑ are both held, not just "up"). */

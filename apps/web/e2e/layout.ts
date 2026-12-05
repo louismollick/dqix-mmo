@@ -107,7 +107,8 @@ const NEW_GAME = [
   "5300:DOWN:6;5340:UP:6;5380:A:8",
   "5500:DOWN:4@40*450;5510:UP:4@40*450;5520:A:6@40*450", // (engine/runtime/input.c: every 40 frames, 450 times)
 ].join(";");
-const NEW_NAME = "Mira";
+/** A capital, lower case, a digit, a sign (another page of the game's keyboard): name_keys.c's Shift and pages. */
+const NEW_NAME = "Ab1C!z";
 
 /**
  * A touch: on a window the engine moved right (`moved`: its DS point), on
