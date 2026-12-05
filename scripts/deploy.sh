@@ -37,4 +37,6 @@ if [ -z "${SHADOW_SLOT+set}" ]; then
   echo "SHADOW_SLOT: the shadow slot that runs this engine (empty for a shadow without slots)" >&2
   exit 1
 fi
+# the Visit rooms' Worker first: the main one binds its class
+bun run --filter @dqix-mmo/server deploy:visits
 bun run --filter @dqix-mmo/server deploy ${SHADOW_SLOT:+--var "SHADOW_SLOT:$SHADOW_SLOT"}

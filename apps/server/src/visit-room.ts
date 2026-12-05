@@ -19,8 +19,36 @@ import {
   type VisitPlayer,
   type VisitServerMessage,
 } from "@dqix-mmo/protocol/visit";
-import type { Env } from "./env";
+import type { Env, VisitsEnv } from "./env";
 import { RateLimit } from "./rate";
+
+/** What the main Worker in front of a Visit room tells it with each request (visitRequest). */
+const FRONT = {
+  player: "X-Player",
+  /** The shadow host's address for this Visit: its slot's (protocol shadowUrl). */
+  shadowUrl: "X-Shadow-Url",
+  shadowSlot: "X-Shadow-Slot",
+  shadowSecret: SHADOW_SECRET_HEADER,
+  /** "1" without accounts (local dev): a room nobody opened takes anyone. */
+  open: "X-Visit-Open",
+} as const;
+
+/**
+ * A request to a Visit room from the main Worker, as `player`: with the
+ * shadow host this version of the site uses, and whether sign-in is on.
+ * The Visit rooms run in a Worker of their own (wrangler.visits.jsonc), which
+ * has no secrets or settings of its own: everything comes from here, never
+ * from the page (each header is set, whatever the page sent).
+ */
+export function visitRequest(req: Request, player: string, env: Env): Request {
+  const fwd = new Request(req);
+  fwd.headers.set(FRONT.player, player);
+  fwd.headers.set(FRONT.shadowUrl, shadowUrl(env.SHADOW_URL, env.SHADOW_SLOT));
+  fwd.headers.set(FRONT.shadowSlot, env.SHADOW_SLOT ?? "");
+  fwd.headers.set(FRONT.shadowSecret, env.SHADOW_SECRET);
+  fwd.headers.set(FRONT.open, env.CLERK_SECRET_KEY ? "" : "1");
+  return fwd;
+}
 
 /** A player in the room. `k` is their console once the Visit started. */
 interface Member {
@@ -95,7 +123,14 @@ const BOOT_GRACE_MS = 60_000;
  * arrive every frame anyway. Only who was let in is stored, as they may take
  * a while to come.
  */
-export class VisitRoom extends DurableObject<Env> {
+export class VisitRoom extends DurableObject<VisitsEnv> {
+  /**
+   * The shadow host this Visit runs its server copy on: the one the site
+   * version that first connected to it uses (its slot), from the main
+   * Worker's request (visitRequest). It stays, so a deploy meanwhile doesn't
+   * move a Visit to another version's shadow.
+   */
+  private shadowHost: { url: string; slot: string; secret: string } | null = null;
   private members: Member[] = [];
   private started = false;
   /** Counts Visits ended: a start that awaited the server finds out whether its Visit is still on. */
@@ -139,9 +174,14 @@ export class VisitRoom extends DurableObject<Env> {
   }
 
   override async fetch(req: Request): Promise<Response> {
-    const player = req.headers.get("X-Player");
+    const player = req.headers.get(FRONT.player);
     if (!player || req.headers.get("Upgrade") !== "websocket")
       return new Response("bad request", { status: 400 });
+    this.shadowHost ??= {
+      url: req.headers.get(FRONT.shadowUrl) ?? "",
+      slot: req.headers.get(FRONT.shadowSlot) ?? "",
+      secret: req.headers.get(FRONT.shadowSecret) ?? "",
+    };
     const invited = await this.loadInvited();
     const { 0: client, 1: server } = new WebSocketPair();
     server.accept();
@@ -151,7 +191,7 @@ export class VisitRoom extends DurableObject<Env> {
     };
     // Joining a Visit in progress means restarting it with one more console: ask its Host again.
     if (this.started) return refuse("This Visit has already started: ask its Host again to be let in.");
-    if (invited ? !invited.invited.includes(player) : !!this.env.CLERK_SECRET_KEY)
+    if (invited ? !invited.invited.includes(player) : req.headers.get(FRONT.open) !== "1")
       return refuse("This Visit is only for the players its Host let in.");
     if (this.members.some((m) => m.player === player)) return refuse("You're already in this Visit.");
     const me: Member = {
@@ -356,7 +396,8 @@ export class VisitRoom extends DurableObject<Env> {
     saves: string[],
     o: Omit<ShadowVisitStart, "t" | "players">,
   ): Promise<WebSocket | null> {
-    const secret = this.env.SHADOW_SECRET;
+    if (!this.shadowHost?.url || !this.shadowHost.secret) return null;
+    const { secret, slot } = this.shadowHost;
     const exp = Date.now() + TICKET_MS;
     const tickets = await Promise.all(
       players.map((m) =>
@@ -366,11 +407,11 @@ export class VisitRoom extends DurableObject<Env> {
           lease: m.hero?.lease ?? "",
           exp,
           visit: true,
-          ...(this.env.SHADOW_SLOT && { slot: this.env.SHADOW_SLOT }),
+          ...(slot && { slot }),
         }),
       ),
     );
-    const url = `${shadowUrl(this.env.SHADOW_URL, this.env.SHADOW_SLOT).replace(/^ws/, "http").replace(/\/$/, "")}${SHADOW_VISIT_PATH}`;
+    const url = `${this.shadowHost.url.replace(/^ws/, "http").replace(/\/$/, "")}${SHADOW_VISIT_PATH}`;
     const r = await fetch(url, { headers: { Upgrade: "websocket", [SHADOW_SECRET_HEADER]: secret } }).catch(
       (e: unknown) => {
         console.warn(`shadow: can't reach ${url}: ${String(e)}`);

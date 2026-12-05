@@ -329,8 +329,14 @@ remove it and set `workers_dev` to `true` for
 ```sh
 scripts/setup-toolchain.sh           # once
 bunx wrangler login
-bun run deploy                       # toolchain bundle to R2, then the site, the Worker and Durable Objects
+bun run deploy                       # toolchain bundle to R2, then the site, the Workers and Durable Objects
 ```
+
+The Visit rooms run in a Worker of their own (`apps/server/wrangler.visits.jsonc`,
+deployed first): a running Visit keeps its code across a deploy until it
+ends (up to a day), where a deploy of the main Worker would end it. It has
+no settings of its own: the main Worker passes it the shadow's address and
+secret.
 
 Accounts are optional. Without them anyone can join anonymously. To require
 sign-in, create a free [Clerk](https://clerk.com) app, then
@@ -389,8 +395,8 @@ the older slots drain: they serve the games on them until those end, then
 exit (SIGTERM). Without a slot (local dev, a single host), `SHADOW_URL` is the
 shadow itself. The
 host's clock must be right too: it checks each page's clock and DQVC week
-against its own. The Visit rooms connect to it too (at `SHADOW_URL`, with the
-secret). Locally, `bun run dev` runs it from source (`scripts/dev-shadow.sh`).
+against its own. The Visit rooms connect to it too (the slot of the site version that
+opened them, with the secret). Locally, `bun run dev` runs it from source (`scripts/dev-shadow.sh`).
 
 ### Putting a save back
 

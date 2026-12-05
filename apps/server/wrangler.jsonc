@@ -1,8 +1,8 @@
-// The whole server: one Worker, five Durable Object classes (a room per Map
-// Channel, a room per Visit, one Social room, an Account per player with its
-// Heroes, one treasure-map Registry), the website as static assets, and an R2 bucket for the toolchain
-// bundle (too big for static assets). `bun run deploy` creates all of it in
-// your Cloudflare account. Secrets: `wrangler secret put
+// The whole server but the Visit rooms: one Worker, four Durable Object classes (a room per Map
+// Channel, one Social room, an Account per player with its Heroes, one treasure-map Registry),
+// the website as static assets, and an R2 bucket for the toolchain bundle (too big for static
+// assets). The Visit rooms run in a Worker of their own (wrangler.visits.jsonc), deployed first.
+// `bun run deploy` creates all of it in your Cloudflare account. Secrets: `wrangler secret put
 // CLERK_SECRET_KEY` (without it, anyone can connect: fine for local dev).
 {
   "$schema": "node_modules/wrangler/config-schema.json",
@@ -21,7 +21,8 @@
   "durable_objects": {
     "bindings": [
       { "name": "MAP_ROOM", "class_name": "MapRoom" },
-      { "name": "VISIT_ROOM", "class_name": "VisitRoom" },
+      // the Visit rooms' own Worker (wrangler.visits.jsonc): deploy it first
+      { "name": "VISIT_ROOM", "class_name": "VisitRoom", "script_name": "dqix-mmo-visits" },
       { "name": "SOCIAL_ROOM", "class_name": "SocialRoom" },
       { "name": "ACCOUNT", "class_name": "Account" },
       { "name": "REGISTRY", "class_name": "Registry" }

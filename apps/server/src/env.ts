@@ -4,9 +4,19 @@ import type { Registry } from "./registry";
 import type { SocialRoom } from "./social-room";
 import type { VisitRoom } from "./visit-room";
 
+/**
+ * The Visit rooms' Worker's (wrangler.visits.jsonc): only the Accounts, in the
+ * main Worker. The shadow's address and secret come from the main Worker's
+ * requests (visit-room.ts visitRequest).
+ */
+export interface VisitsEnv {
+  ACCOUNT: DurableObjectNamespace<Account>;
+}
+
 /** Bindings from wrangler.jsonc and secrets. */
 export interface Env {
   MAP_ROOM: DurableObjectNamespace<MapRoom>;
+  /** In their own Worker, dqix-mmo-visits (wrangler.visits.jsonc). */
   VISIT_ROOM: DurableObjectNamespace<VisitRoom>;
   SOCIAL_ROOM: DurableObjectNamespace<SocialRoom>;
   ACCOUNT: DurableObjectNamespace<Account>;

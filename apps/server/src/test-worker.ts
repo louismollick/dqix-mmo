@@ -66,6 +66,8 @@ export function useWorker() {
         SHADOW_URL: { type: "plain_text", value: shadowUrl },
         SHADOW_SECRET: { type: "plain_text", value: SECRET },
         ADMIN_SECRET: { type: "plain_text", value: ADMIN },
+        // (deployed, the Visit rooms run in their own Worker, wrangler.visits.jsonc: here, the same class in this one)
+        VISIT_ROOM: { type: "durable_object_namespace", class_name: "VisitRoom" },
       },
       dev: { server: { port: 0 }, inspector: false, persist: false },
     });
