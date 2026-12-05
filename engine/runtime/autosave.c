@@ -16,19 +16,15 @@
  * "Load quick save data", which resumes on that spot and copies slot 0 back
  * over slot 1, as on a DS.
  *
- * When (autosave_field, the field's frame): not in a Visit; the game's own
- * refusal in multiplayer (the menu's message 4703) doesn't apply; free to walk for FREE_FRAMES in a row; no character model being
- * built on the field (see BUFFER); and since the last quick
- * save a new map (the first one after loading counts: a resumed quick save
- * is gone from the card, "Creating backup"), a battle ended, or
- * EVERY_FRAMES passed. In the prologue too, before any church save: the
- * menu's Quick Save works there, and leaves the card as ours does (slot 0
- * empty, slot 1 the quick save, which the title resumes). (The game's own
- * saves, a Confession or the menu's Quick Save, are made in dialogue or a
- * menu, never while free to walk.) The
- * page can also ask for one now (autosave_request, before a Visit); when
- * it can't be made (refused, or the serializer failed)
- * that is counted too (autosave_failed), so the page doesn't wait for it.
+ * When (autosave_field): the first map after loading counts as a new one (a
+ * resumed quick save is gone from the card, "Creating backup"). Also in the
+ * prologue, before any church save: the menu's Quick Save works there, and
+ * leaves the card as ours does (slot 0 empty, slot 1 the quick save, which
+ * the title resumes). The game's own saves (a Confession, the menu's Quick
+ * Save) are made in dialogue or a menu, never while free to walk. The page
+ * can also ask for one now (autosave_request, before a Visit); when it can't
+ * be made (refused, or the serializer failed) that is counted too
+ * (autosave_failed), so the page doesn't wait for it.
  *
  *   DQIX_AUTOSAVE_LOG=1   one line per quick save on stderr (tests) */
 #include <stdio.h>

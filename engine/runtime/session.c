@@ -780,9 +780,8 @@ static void* hosted_thread(void* u)
     return 0;
 }
 
-/* One thread for all the hidden consoles (about 2 cores for 4 players), or
- * with DQIX_HIDDEN_THREADS=1 (tests: the Visit harness) one each, as the
- * browser does with its Workers. */
+/* One thread for all the hidden consoles, or with DQIX_HIDDEN_THREADS=1
+ * (tests: the Visit harness) one each, as the browser does with its Workers. */
 static int start_hosted(void) {
     if (!g_nhosted) return 0;
     static HostedRange ranges[SESSION_MAX];

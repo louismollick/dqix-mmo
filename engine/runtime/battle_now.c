@@ -16,9 +16,8 @@
  * "over" as the battle it asked for starts and ends (tests read them). DQIX_WARP (below)
  * takes the party to a field first, e.g. from a Visit's Quester's Rest.
  *
- * RAM (USA; dqix-decomp's GameState.h / Object3D.h, ghost.c): GameState
- * 0x020F33D8 holds 0xe9 object pointers at +8 and the Hero's index at
- * +0x3AC. An object's u16 at +0 has bit 0x20 on a monster out of battle
+ * RAM (USA; dqix-decomp's GameState.h / Object3D.h, ghost.c): an object's
+ * u16 at +0 has bit 0x20 on a monster out of battle
  * (GetMaybeFieldMonsterByIndex); its position is at +0x44 (fx32 x, y, z),
  * its facing at +0x54 (fx32 radians). */
 #include <math.h>
@@ -66,11 +65,6 @@ int battle_now(void) {
     g_watch = 1;
     return 1;
 }
-
-/* After battle_now(): the battle starting and ending, for tests. INFERRED
- * from RAM diffs: this byte is 1 on the field and in towns (menus and
- * lines included) and 0 from the encounter to the battle's end, and while
- * a map loads; so it is only watched once a battle was asked for. */
 
 /* Tests: DQIX_BATTLE=frame, and the battle's start and end (input.c, once a frame). */
 void battle_now_frame(void) {

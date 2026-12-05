@@ -69,11 +69,11 @@ EMSCRIPTEN_KEEPALIVE int dqix_set_save(const uint8_t* img, uint32_t size) { retu
 EMSCRIPTEN_KEEPALIVE int dqix_bootskip(void) { return bootskip_active(); }
 /* A skipped scene (journal.h g_unseen): draw one frame in `every` (0: back to normal). */
 EMSCRIPTEN_KEEPALIVE void dqix_set_unseen(int every) { g_unseen = every > 0 ? every : 0; }
-/* The mouse on the bottom screen, in its pixels (0-255, 0-191). */
 /* The journal (journal.c, with DQIX_JOURNAL=1): what was recorded since the
  * last take, for the server's shadow; its bytes are at dqix_journal_taken(). */
 EMSCRIPTEN_KEEPALIVE uint32_t dqix_journal_take(void) { return journal_take(); }
 EMSCRIPTEN_KEEPALIVE const uint8_t* dqix_journal_taken(void) { return journal_taken(); }
+/* The mouse on the bottom screen, in its pixels (0-255, 0-191). */
 EMSCRIPTEN_KEEPALIVE void dqix_set_touch(int down, int x, int y) { g_fe_touch = down; g_fe_tx = x; g_fe_ty = y; }
 /* A character typed on the PC's keyboard while a new character's name's keyboard shows (dqix_hud
  * flag 64): a Unicode code point, 8 the arrow back, 10 OK (name_keys.c presses the game's keys). */
@@ -90,10 +90,6 @@ EMSCRIPTEN_KEEPALIVE void dqix_set_sticks(int lx, int ly, int rx) {
     g_analog_walk = 1;                                       /* the browser always walks in any direction */
 }
 
-/* The game runs on the page's main thread (JSPI), so once per frame it
- * suspends here and lets the browser draw and handle input (Module.webFrame:
- * present g_screen, then wait for the next animation frame). No-op when the
- * page sets none. */
 /* The Visit bot's progress (visit_bot.c), only when it changes: the page's
  * loading screen (apps/web/src/visit/console-worker.ts). Here, not in
  * visit_bot.c: emcc finds EM_JS only in this plain object (see
@@ -115,6 +111,10 @@ EM_JS(void, web_glColorMaski, (unsigned i, int r, int g, int b, int a), {
     (GLctx.dbi || (GLctx.dbi = GLctx.getExtension("OES_draw_buffers_indexed"))).colorMaskiOES(i, !!r, !!g, !!b, !!a);
 });
 
+/* The game runs on the page's main thread (JSPI), so once per frame it
+ * suspends here and lets the browser draw and handle input (Module.webFrame:
+ * present g_screen, then wait for the next animation frame). No-op when the
+ * page sets none. */
 EM_ASYNC_JS(void, web_frame_hook, (void), {
     if (Module.webFrame) await Module.webFrame();
 });

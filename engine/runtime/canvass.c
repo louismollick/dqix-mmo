@@ -45,11 +45,7 @@
  * Nothing happens while playing together (every PC runs every player's DS,
  * and they must stay identical in memory).
  *
- * Test (headless, rerunnable): tests/canvass/run.sh <rom.nds> <A.sav> <B.sav>
- *   makes B's card (DQIX_CANVASS_CARD), then boots A in the Quester's Rest
- *   lobby with B's card injected (DQIX_CANVASS_INJECT, together with A's own
- *   card and B's again, which must be skipped), opens Erinn's guestbook,
- *   walks into the lounge and talks to B, dumping frames along the way.
+ * Test: tests/canvass/run.sh.
  */
 #include <stdio.h>
 #include <stdlib.h>
@@ -143,7 +139,7 @@ static int card_build(Cpu* c, uint32_t sp, uint8_t* card, int playtime) {
     return 1;
 }
 
-/* A map the Hero can share: one they have cleared (discovery state 3). */
+/* A map the Hero can share: one they have cleared (discovery state 4). */
 static int map_shareable(int i) {
     if (i < 0 || i >= mem_read8(MAP_COUNT)) return 0;
     return (mem_read8(MAPS + (uint32_t)(i * MAP_SIZE)) & 7) == 4;

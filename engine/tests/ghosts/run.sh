@@ -4,10 +4,10 @@
 # same input with and without Ghosts and compares what the game keeps (the
 # object table, the party's records, the save it writes).
 #   tests/ghosts/run.sh <rom.nds> <save.sav> [out dir]
-# save.sav: DQIX/editor's demo save (USA, Adenine, saved at Stornway's church;
-# the canvass test's qr-adenine.sav is it too). The test makes copies with a
-# party of 1 and of 4 (no free slot): at the church (map 109) and in Western
-# Stornway (map 20002, a field with monsters). Frame timings are for that save.
+# save.sav: rom/base.sav (DQIX/editor's demo save: USA, Adenine, saved at
+# Stornway's church). The test makes copies with a party of 1 and of 4 (no
+# free slot): at the church (map 109) and in Western Stornway (map 20002, a
+# field with monsters). Frame timings are for that save.
 # Needs the headless build (docs/TECHNICAL.md "Running it headless"):
 #   DQIX=./dqix EXTRACT=<extract/usa> (defaults below), python3.
 #   1. Church, with Ghosts coming once the Hero can walk, party of 1 and of

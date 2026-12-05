@@ -488,7 +488,7 @@ uint32_t io7_read(uint32_t a, int size) {
          * firmware copies each frame it receives out of wifi RAM a halfword
          * at a time, which then took ~4.6 ms instead of ~0.1 ms, so a Guest
          * polled quickly (as when another one goes home) had no reply ready
-         * and stopped answering for good (docs/spikes/visit-ending.md). */
+         * and stopped answering for good. */
         g_cyc7 += size == 4 ? 16 : 8;
         uint32_t v;
         if (size == 4) v = wifi_read16(a & ~3u) | (uint32_t)wifi_read16((a & ~3u) + 2) << 16;

@@ -280,17 +280,12 @@ Testing aids (environment variables):
 
 ```
 DQIX_INPUT="1780:touch=128,160:10;2400:A:20"   scripted input (frame:buttons+touch=x,y:frames)
-DQIX_INPUT_FILE=input.txt                      the same from a file (reports use this); "5520:A:6@40*450": A every 40 frames, 450 times
-DQIX_MODELOG=1                                 the browser (layout.c own_hud): what the window shows each frame and why
+DQIX_INPUT_FILE=input.txt                      the same from a file (reports use this)
 DQIX_WATCH=addr                                log every ARM9 write to that word, with a call trace
 DQIX_WATCHREAD=addr[,len]                      log the code that reads those bytes (each place once, with the calls before it)
 DQIX_TRACESTR="addr:rN,addr:sN"                log the text an argument points to when a function is entered (rN register, sN stack word)
 DQIX_TRANSMOG=transmog.ini / DQIX_TRANSMOGLOG=1 transmog on with that file (headless tests) / log each character's model items
 DQIX_TRANSMOG_RELOAD="frame:file,..."         read each transmog.ini at its frame, as Reload does ("frame:write=file": as Choose the looks)
-DQIX_CANVASS_CARD=file[:map]                   in the Quester's Rest: write the Hero's guest card (tests/canvass/run.sh)
-DQIX_CANVASS_INJECT=file,...                   in the Quester's Rest: check in these guest cards
-DQIX_GHOSTS_TEST="dx,dz,look[,from[,to]];..."  Ghosts beside the Hero, in these looks (56 hex digits; tests/ghosts/run.sh)
-DQIX_GHOST_LOG=1                               log the Ghosts' looks being built and given up
 DQIX_DUMP=dir,30                               write every 30th frame as .ppm
 DQIX_RTC=1760000000                            fixed clock start (reproducible runs)
 DQIX_PROF=from,to                              function-entry profile for those frames
@@ -308,37 +303,7 @@ DQIX_MAC=00:09:bf:12:34:56                     the console's MAC (replaying a re
 DQIX_WIFILOG=1 / DQIX_NETLOG=1 / DQIX_NETHEX=1 log the wireless chip / network / every frame in hex
 DQIX_DUMP_AT=100,200                           with DQIX_DUMP=dir,1: only those frames
 DQIX_MODE=enhanced / DQIX_NO_SETTINGS=1        window build: force a mode / ignore settings.ini
-DQIX_WIDE_CULL=43                              wide culling fixed at this side for good, on every console (a session's;
-                                               the picture is never wider). Sessions pass it to hosted consoles
-DQIX_NO3D=1                                    headless: no 3D drawn (display captures still are, in software)
-DQIX_CAPLOG=1                                  log display captures per console, with a checksum of what each wrote
-DQIX_CAP_XOR=hex / DQIX_CAP_DISPCNT=hex        tests: flip these DISPCAPCNT bits / set these DISPCNT bits when a capture starts
-DQIX_COMP_GL=1                                 headless tests: compose the 2D as Enhanced does (the 3D left out for a GPU)
-DQIX_BOOTSKIP=1                                power-on to the title's menu (Continue), tapping through the title
-                                               picture; the solo web page runs those frames unseen and unpaced (bootskip.c; native frontends and a Visit's consoles don't)
-DQIX_BATTLE=frame                              a battle then: the nearest roaming monster in front of the Hero,
-                                               the game's own encounter does the rest (battle_now.c; fields only)
-DQIX_WARP=frame,map                            the party to that map's start point, as after a wipe-out
-DQIX_HIDDEN_THREADS=1                          local:N and sessions: a thread per hidden console, not one for all
-DQIX_VISIT_TEST="after:what[:frames][@consoles];..."  a Visit's scenario once everyone has arrived, from an
-                                               anchor frame (DQIX_VISIT_TEST_AT=frame, or the number the harness
-                                               writes to DQIX_TEST_CONTROL=file): buttons, battle, warp=map, end
-                                               (visit_test.c; engine/tests/visit/run.sh runs it)
 ```
-
-The browser build (FRONTEND=none with WEB_GL=1, runtime/web_gl.c) also reads:
-
-```
-DQIX_GL=0                                      Classic from the start (default: Enhanced, the GPU renderer on WebGL2)
-DQIX_GL_CANVAS=#dqix-gl                        the canvas to draw in (a Worker: Module.specialHTMLTargets)
-DQIX_SCALE3D=n                                 3D at n times the DS's resolution (default: Auto, from the canvas)
-DQIX_SCALE_MAX=4                               Auto at most this (the page sets it on phones and tablets)
-DQIX_HDTEXT=0                                  the game's own letters instead of HD text (fonts from /fonts)
-```
-
-The native Visit harness, `tests/visit/run.sh <rom> <n> [scenario]`, runs a
-Visit of n consoles headless (`local:n`) from test saves, with the
-switches above; see the README's Testing section.
 
 ## Layout
 
@@ -372,16 +337,9 @@ runtime/input.c        DS buttons / touch from the frontend or a script
 runtime/frontend_sdl.c window, input, audio, pacing, settings (SDL2)
 runtime/menu_win32.c   the menu bar (Windows)
 runtime/gl_render.c    OpenGL: Enhanced 3D, composition, the DS Lite screen + console
-runtime/layout.c       how the screens are shown with it: widescreen, battle HUD, scene rules, touch (no SDL)
-runtime/web_gl.c       the browser's front end for it: WebGL2, Dynamic Widescreen, the page's canvas
 runtime/frontend_none.c headless frontend (tests)
 runtime/report.c       F10 / crash reports (inputs, saves, screenshot, log)
 runtime/transmog.c     Mods > Transmog: characters look as if they wore other equipment (transmog.ini)
-runtime/canvass.c      the Hero's guest card, and other players' cards checked in as canvassed guests (MMO)
-runtime/visit_bot.c    the Visit bot: title, Pavo, bridging, End Visit, from each console's RAM (MMO)
-runtime/visit_test.c   tests: a Visit's scenario once everyone has arrived (DQIX_VISIT_TEST)
-runtime/battle_now.c   tests: a field battle now (DQIX_BATTLE), a warp to a map (DQIX_WARP)
-runtime/bootskip.c     dev and tests: power-on to the title's menu, unseen (DQIX_BOOTSKIP)
 runtime/transmog_items.c the item numbers list (transmog_items.txt) from the ROM's itemname.gp2 (Level-5 GPC, LZ10/Huffman/RLE)
 patches.txt            instruction overrides applied when recompiling
 build-pc.bat           one-click Windows build (installs MSYS2 first time)

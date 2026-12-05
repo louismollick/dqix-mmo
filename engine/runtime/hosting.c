@@ -45,7 +45,7 @@ _Noreturn void rt_exit(int code) {
         g_host->exit_console(code);                             /* doesn't come back */
     }
 #ifdef __EMSCRIPTEN__
-    /* suspended coroutines (JSPI/Asyncify) count as "keep the runtime alive",
+    /* suspended coroutines (JSPI) count as "keep the runtime alive",
      * which would make exit() skip the atexit handlers (report, stdio flush).
      * Built without EXIT_RUNTIME they don't run at all, so the other consoles
      * of a Visit (other Workers) are told here that this one stopped. */

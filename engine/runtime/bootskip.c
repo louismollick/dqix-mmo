@@ -4,17 +4,13 @@
  * fast as it can without showing them.
  *
  * The DS can't skip the logos, so they still play; tapping "Begin your
- * adventure" from the start gets to the title's menu as soon as they end:
- * it is up at about frame 860 instead of 1700, with no opening movie. Boot
- * skip is over once the menu is up (Continue is its first line: the
- * player, or a script, picks it) or after GIVE_UP frames.
+ * adventure" from the start gets to the title's menu as soon as they end,
+ * with no opening movie. Boot skip is over once the menu is up (Continue is
+ * its first line: the player, or a script, picks it) or after GIVE_UP frames.
  *
  * Deterministic: what it presses depends on the frame and this console's
  * RAM only, so in a session every PC presses the same for a console (the
- * Visit bot taps the same way, and its presses win while it plays).
- *
- * RAM (USA, as visit_bot.c): 0x020F33E0 is 0 until a save is loaded;
- * 0x02109DA4 is 1 on the title's menu. */
+ * Visit bot taps the same way, and its presses win while it plays). */
 #include <stdlib.h>
 #include <string.h>
 #include "nds.h"
