@@ -672,7 +672,11 @@ async function clearOfWindows(page: Page, what: string) {
   if (over.length) throw new Error(`${what}: ${over.join("; ")}`);
 }
 
-/** At 720p: the Classic switch (the DS's own picture) and back, then the WebGL context lost: software from then on. */
+/**
+ * At 720p: the Classic switch (the DS's own picture) and back, then the WebGL
+ * context lost: software from then on. Taken while the game runs (not at a
+ * set frame): pictures.ts leaves these two shots out.
+ */
 async function switches(page: Page) {
   // back from Equip to the field (B), the game running again: over the game's windows the HUD's switch makes way
   await page.evaluate(() => Object.assign(window, { __dqixPause: undefined }));

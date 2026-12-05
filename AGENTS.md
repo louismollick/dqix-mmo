@@ -34,6 +34,10 @@ has the decisions.
   a stack of its own, never the owner's `bun run dev`.
 - Take its screenshots before and after the change, and show the
   `e2e/compare.ts` sheet in your report.
+- Enhanced's pictures: `bun e2e/pictures.ts` takes layout.ts's
+  screenshots in main and in your tree and fails when one differs, instead
+  of comparing them by eye. Show its sheet, and say which pictures differ on
+  purpose.
 - Browsers stay headless, the e2e scripts' and any of your own (headless
   Playwright, or the in-app preview): a window takes the owner's focus.
   `E2E_HEADED=1` or prod.ts's `--headed` only when the owner asks.

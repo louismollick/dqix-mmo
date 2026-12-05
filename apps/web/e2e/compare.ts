@@ -6,7 +6,11 @@
  * picture of another size counts as changed. Writes <out>.html and a
  * picture of all of it, <out>.png (gitignored), to look at or show in a report.
  *
- *   bun e2e/compare.ts <before dir> <after dir> [out]    (out: e2e/compare)
+ *   bun e2e/compare.ts <before dir> <after dir> [out] [--max P]    (out: e2e/compare)
+ *
+ *   --max P   fail (exit 1) when a picture has more than P% of its pixels
+ *             changed, is of another size, or is on one side only (or there
+ *             are none): pictures.ts's rule
  *
  * e.g. with layout.ts's screenshots, taken before the change and after it
  * (an engine change needs scripts/build-toolchain-bundle.sh first):
@@ -17,11 +21,19 @@
  */
 import { readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
+import { parseArgs } from "node:util";
 import { chromium } from "playwright-core";
 import { CHROME } from "./chrome";
 
-const [before, after, out = "e2e/compare"] = process.argv.slice(2);
-if (!before || !after) throw new Error("usage: bun e2e/compare.ts <before dir> <after dir> [out]");
+const { values: opt, positionals } = parseArgs({
+  allowPositionals: true,
+  options: { max: { type: "string" } },
+});
+const [before, after, out = "e2e/compare"] = positionals;
+if (!before || !after) throw new Error("usage: bun e2e/compare.ts <before dir> <after dir> [out] [--max P]");
+/** The share of a picture's pixels (%) that may change, or null: no fail rule. */
+const max = opt.max === undefined ? null : Number(opt.max);
+if (max !== null && !(max >= 0)) throw new Error(`--max: a percentage, not ${opt.max}`);
 
 const pngs = (dir: string) =>
   new Set(readdirSync(dir).filter((f) => f.endsWith(".png") && !f.startsWith("compare")));
@@ -39,6 +51,7 @@ const html = `<!doctype html><meta charset="utf-8"><title>Before and after</titl
   .row { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin: 0 0 14px; }
   .row h2 { grid-column: 1 / -1; font-size: 13px; margin: 0; font-weight: 600; }
   .row.same h2 { color: #888; }
+  .row.over h2 { color: #f44; }
   img, canvas { width: 100%; display: block; }
   p { margin: 0 0 12px; }
 </style>
@@ -47,6 +60,7 @@ const html = `<!doctype html><meta charset="utf-8"><title>Before and after</titl
 <div id="rows"></div>
 <script>
 const pairs = ${JSON.stringify(pairs)};
+const max = ${JSON.stringify(max)};
 const load = (src) => new Promise((ok, no) => { const i = new Image(); i.onload = () => ok(i); i.onerror = () => no(new Error("an image that does not decode")); i.src = src; });
 window.done = (async () => {
   const rows = [];
@@ -66,20 +80,22 @@ window.done = (async () => {
     const c = document.createElement("canvas");
     c.width = w; c.height = h; c.getContext("2d").putImageData(diff, 0, 0);
     const resized = a.width !== w || a.height !== h;
-    rows.push({ p, c, a, b, changed: resized ? 1 : n / (w * h), resized });
+    const changed = resized ? 1 : n / (w * h);
+    rows.push({ p, c, a, b, changed, resized, over: max !== null && (resized || changed * 100 > max) });
   }
   rows.sort((x, y) => y.changed - x.changed);
   for (const r of rows) {
     const row = document.createElement("div");
-    row.className = "row" + (r.changed ? "" : " same");
+    row.className = "row" + (r.over ? " over" : r.changed ? "" : " same");
     const h = document.createElement("h2");
-    h.textContent = r.p.name + ": " + (r.resized ? "another size" : r.changed ? (r.changed * 100).toFixed(2) + "% changed" : "same");
+    h.textContent = r.p.name + ": " + (r.resized ? "another size" : r.changed ? (r.changed * 100).toFixed(3) + "% changed" : "same") + (r.over ? ", over " + max + "%" : "");
     row.append(h, r.a, r.b, r.c);
     document.getElementById("rows").append(row);
   }
   const changed = rows.filter((r) => r.changed).length;
-  document.getElementById("sum").textContent = changed + " of " + rows.length + " changed. Before, after, and what differs (red).";
-  return changed;
+  const over = rows.filter((r) => r.over);
+  document.getElementById("sum").textContent = changed + " of " + rows.length + " changed" + (max === null ? "" : ", " + over.length + " over " + max + "%") + ". Before, after, and what differs (red).";
+  return { changed, over: over.map((r) => r.p.name + " (" + (r.resized ? "another size" : (r.changed * 100).toFixed(3) + "%") + ")"), most: Math.max(0, ...rows.filter((r) => !r.resized).map((r) => r.changed * 100)) };
 })();
 </script>`;
 writeFileSync(`${out}.html`, html);
@@ -88,9 +104,23 @@ const browser = await chromium.launch({ channel: CHROME, headless: true });
 try {
   const page = await browser.newPage({ viewport: { width: 1800, height: 900 } });
   await page.goto(`file://${resolve(`${out}.html`)}`);
-  const changed = await page.evaluate(() => (window as unknown as { done: Promise<number> }).done);
+  const { changed, over, most } = await page.evaluate(
+    () => (window as unknown as { done: Promise<{ changed: number; over: string[]; most: number }> }).done,
+  );
   await page.screenshot({ path: `${out}.png`, fullPage: true });
-  console.log(`${changed} of ${both.length} changed: ${out}.html, ${out}.png`);
+  console.log(
+    `${changed} of ${both.length} changed (at most ${most.toFixed(3)}% of a picture): ${out}.html, ${out}.png`,
+  );
+  if (max !== null) {
+    const fails = [
+      ...over.map((o) => `${o} over ${max}%`),
+      ...only(was, now).map((f) => `${f} only in ${before}`),
+      ...only(now, was).map((f) => `${f} only in ${after}`),
+      ...(both.length ? [] : ["no pictures in both"]),
+    ];
+    for (const f of fails) console.log(`FAIL ${f}`);
+    if (fails.length) process.exitCode = 1;
+  }
 } finally {
   await browser.close();
 }
