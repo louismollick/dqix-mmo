@@ -1732,8 +1732,8 @@ extern uint8_t g_comp_info[256 * 192 * 4];
 extern int g_comp_has3d;
 
 static void upload_rgb(GLuint tex, const uint32_t* src) {
-    static uint8_t buf[256 * 192 * 4];
-    for (int i = 0; i < 256 * 192; i++) { uint32_t c = src[i]; buf[i * 4] = (uint8_t)(c >> 16); buf[i * 4 + 1] = (uint8_t)(c >> 8); buf[i * 4 + 2] = (uint8_t)c; buf[i * 4 + 3] = (uint8_t)(c >> 24); }
+    static uint32_t buf[256 * 192];                                 /* bytes R, G, B, A (little-endian) */
+    for (int i = 0; i < 256 * 192; i++) { uint32_t c = src[i]; buf[i] = (c & 0xFF00FF00u) | ((c >> 16) & 0xFFu) | ((c & 0xFFu) << 16); }
     p_glBindTexture(GL_TEXTURE_2D, tex);
     p_glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, 256, 192, GL_RGBA, GL_UNSIGNED_BYTE, buf);
 }
