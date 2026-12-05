@@ -49,6 +49,7 @@
  */
 import { spawn, spawnSync } from "node:child_process";
 import {
+  closeSync,
   copyFileSync,
   existsSync,
   mkdirSync,
@@ -180,6 +181,7 @@ function play(
   // (nothing of the caller's DQIX_ settings: both games get the same)
   const base = Object.fromEntries(Object.entries(process.env).filter(([k]) => !k.startsWith("DQIX_")));
   const bin = join(engine, "build", "native", "dqix");
+  const log = openSync(join(dir, "err.txt"), "w");
   const p = spawn(bin, [rom, join(engine, "build", "extract"), String(frames), "1", "a.sav"], {
     cwd: dir,
     env: {
@@ -191,8 +193,9 @@ function play(
       DQIX_OUTHASH: "out.txt",
       ...env,
     },
-    stdio: ["ignore", "ignore", openSync(join(dir, "err.txt"), "w")],
+    stdio: ["ignore", "ignore", log],
   });
+  closeSync(log); // (the game has its own)
   return new Promise((done) =>
     p.on("exit", (code, signal) => {
       const file = join(dir, "out.txt");
@@ -230,8 +233,12 @@ function compare(ref: Frame[], tree: Frame[]): string[] {
   if (out !== undefined) problems.push(`the picture differs from frame ${out}`);
   const ram = first((a, b) => a.ram !== b.ram);
   if (ram !== undefined) problems.push(`main RAM differs at frame ${ram} (fingerprints every 120 frames)`);
-  // (the script played out: else both could agree on a game that never reached the field)
-  if (frames >= 6000 && !ref.some((l) => l.battle && l.map === PLACES["stornway-field"]))
+  // (the script played out: else both could agree on a game that never reached the field). A
+  // battle counts once the Hero stood in the field: while the game boots and a map loads, the
+  // battle flag reads 1 too (dqix_ram.h NOT_BATTLE).
+  const field = PLACES["stornway-field"];
+  const stood = ref.findIndex((l) => l.map === field && l.battle === false);
+  if (frames >= 6000 && !(stood >= 0 && ref.slice(stood).some((l) => l.battle && l.map === field)))
     problems.push(
       `REF's game never fought in the Western Stornway field (map ${PLACES["stornway-field"]}): is the save made with --place stornway-field?`,
     );
