@@ -3,9 +3,11 @@
  * a fresh browser profile: ROM picked -> each build phase -> the Hero list,
  * with the browser's peak memory (all its processes, sampled).
  *
- *   bun e2e/run.ts build-time rom.nds [--phone] [--cores n] [--mbps n] [--params a=1&b=2]
+ *   bun e2e/run.ts build-time rom.nds [--phone] [--cores n] [--mbps n] [--params a=1&b=2] [--resume]
  *
  * --phone: an iPhone's user agent and size (the app's SMALL_DEVICE path).
+ * --resume: reloads the page partway through compiling (as iOS does to a tab
+ * it stopped in the background) and checks the build picks up where it was.
  * --cores n: the tab sees n cores. --mbps n: the network at n Mbit/s down.
  * --params: more URL params for the app. docs/spikes/first-build-time.md has numbers.
  * Through e2e/run.ts (a stack of its own):
@@ -25,11 +27,14 @@ const { values: opt, positionals } = parseArgs({
     cores: { type: "string" },
     params: { type: "string", default: "" },
     mbps: { type: "string" },
+    resume: { type: "boolean", default: false },
   },
 });
 const rom = positionals[0];
 if (!rom)
-  throw new Error("usage: bun e2e/run.ts build-time rom.nds [--phone] [--cores n] [--mbps n] [--params a=1]");
+  throw new Error(
+    "usage: bun e2e/run.ts build-time rom.nds [--phone] [--cores n] [--mbps n] [--params a=1] [--resume]",
+  );
 
 const dir = mkdtempSync(join(tmpdir(), "dqix-build-time-"));
 const context = await chromium.launchPersistentContext(dir, {
@@ -89,6 +94,23 @@ const sampler = setInterval(() => {
   peak.total = Math.max(peak.total, m.total);
 }, 250);
 
+// The screen's wake lock (wake.ts): how many the page holds now, in window.__wakeLocks
+await context.addInitScript(() => {
+  const w = window as Window & { __wakeLocks?: number };
+  w.__wakeLocks = 0;
+  const request = navigator.wakeLock?.request.bind(navigator.wakeLock);
+  if (!request) return;
+  navigator.wakeLock.request = async (type) => {
+    const lock = await request(type);
+    w.__wakeLocks = (w.__wakeLocks ?? 0) + 1;
+    lock.addEventListener("release", () => {
+      w.__wakeLocks = (w.__wakeLocks ?? 0) - 1;
+    });
+    return lock;
+  };
+});
+const wakeLocks = () => page.evaluate(() => (window as Window & { __wakeLocks?: number }).__wakeLocks ?? 0);
+let awakeWhileCompiling = false;
 const page = context.pages()[0] ?? (await context.newPage());
 // --mbps n: the network throttled to n Mbit/s down (a phone's), with 60 ms of latency
 if (opt.mbps) {
@@ -102,11 +124,32 @@ if (opt.mbps) {
   });
 }
 let built = false;
+let reused = 0; // files the build after the reload didn't compile again
 page.on("console", (m) => {
-  if (!m.text().startsWith("[build]")) return;
-  built = true;
-  console.log(`${at()} ${m.text()}`);
+  const text = m.text();
+  if (!text.startsWith("[build]")) return;
+  console.log(`${at()} ${text}`);
+  if (text.startsWith("[build] {")) built = true; // (its timings: the last line)
+  const kept = text.match(/^\[build\] (\d+) of \d+ files compiled on an earlier try/);
+  if (kept) reused = Number(kept[1]);
 });
+/** The objects the build has kept so far (build.ts PARTIAL). */
+const keptObjects = () =>
+  page.evaluate(async () => {
+    let n = 0;
+    const walk = async (d: FileSystemDirectoryHandle): Promise<void> => {
+      for await (const h of d.values())
+        if (h.kind === "directory") await walk(h);
+        else if (h.name.endsWith(".o")) n++;
+    };
+    const builds = await (await navigator.storage.getDirectory()).getDirectoryHandle("builds", {
+      create: true,
+    });
+    for await (const h of builds.values())
+      if (h.kind === "directory" && h.name.endsWith(".partial")) await walk(h);
+    return n;
+  });
+let reloaded = false;
 page.on("pageerror", (e) => console.log("pageerror:", e.message));
 await page.goto(`${APP}?${opt.params}`);
 await page.locator('input[type="file"]').waitFor({ state: "attached" });
@@ -125,11 +168,20 @@ for (;;) {
     console.log(`${at()}  ${text.slice(0, 80)}`);
     last = text;
   }
-  if (/Couldn|failed|Error|went wrong/i.test(text)) break;
+  if (/Couldn|failed|Error|went wrong|exit /i.test(text)) throw new Error(`the build failed: ${text}`);
+  if (opt.resume && !reloaded && /Compiling/.test(text) && (await keptObjects()) >= 5) {
+    console.log(`${at()}  reloading, ${await keptObjects()} files compiled`);
+    reloaded = true;
+    await page.reload();
+  }
+  if (/Compiling/.test(text) && !awakeWhileCompiling) awakeWhileCompiling = (await wakeLocks()) > 0;
   if (built && !/Saving|Linking/.test(text)) break;
   if (Date.now() - start > 15 * 60_000) throw new Error("timed out");
   await new Promise((r) => setTimeout(r, 100));
 }
+if (!awakeWhileCompiling) throw new Error("the screen wasn't kept on while compiling");
+if (await wakeLocks()) throw new Error("the screen is still kept on after the build");
+if (opt.resume && !reused) throw new Error("the build after the reload compiled every file again");
 console.log(
   `total ${at()}  peak memory: renderer ${peak.renderer} MB at ${peakAt}, browser ${peak.total} MB`,
 );
