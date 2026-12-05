@@ -42,7 +42,7 @@ static const SceneRule SCENE_RULES[] = {
     { 0, 0, "" }                                                  /* (end) */
 };
 static int scene_movie_playing(void) { return g_scene_movie[0] && g_frame - g_scene_movie_frame < 90; }
-int layout_scene_rule(void) {
+static int layout_scene_rule(void) {   /* this scene: 0, 'b' black sides, 's' stacked */
     for (int pass = 0; pass < 2; pass++) {                        /* a playing movie first, then the map */
         const char* name = pass == 0 ? (scene_movie_playing() ? g_scene_movie : NULL) : g_scene_map;
         char kind = pass == 0 ? 'v' : 'm';

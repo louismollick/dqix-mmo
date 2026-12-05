@@ -28,7 +28,6 @@ typedef struct {
                                  * and its submenus, at the bottom in the middle (the battle messages stay where they are) */
 } LayoutOpts;
 
-int  layout_scene_rule(void);                       /* this scene: 0, 'b' black sides, 's' stacked */
 void layout_state(const LayoutOpts* o);
 void layout_ui(const LayoutOpts* o);
 void layout_update(const LayoutOpts* o, int a_on_top);
