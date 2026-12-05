@@ -212,6 +212,8 @@ export function GameView(props: {
     screens.onPlate = (id, at) => plate.current?.({ id, at });
     /** The player's keys and controller: the game's only once a Hero plays (the title's window has the keyboard until then). */
     let keys: ReturnType<typeof trackKeys> | null = null;
+    /** The buttons of the player's that are the game's next frame (lateInput), or null: none are (a skip presses its own). */
+    let theirs: number | null = null;
     const audio = new GameAudio();
     let lookKey = "";
     let canvassing: Canvassing | null = null;
@@ -301,8 +303,14 @@ export function GameView(props: {
           s.portraitAt ??= Math.max(Date.now(), s.portraitLast + PORTRAIT_EVERY); // (one due already stays as it is)
         }
       },
+      lateInput() {
+        if (!keys || theirs === null) return null;
+        const read = keys.read();
+        return { ...read, keys: read.keys & theirs, pointer: screens.pointer, touch: screens.touch };
+      },
       onFrame(f) {
         mod = f.module;
+        theirs = null;
         module.current = f.module;
         if (!hudOn) {
           // our one screen, as the game's: no touch screen with a START nobody can press
@@ -424,11 +432,15 @@ export function GameView(props: {
           const asks = (input.keys & ask) !== 0;
           if (can && asks && !asking) setScene("ask");
           asking = asks;
-          if (can) input.keys &= ~ask; // (they ask: not the game's)
+          if (can) {
+            input.keys &= ~ask; // (they ask: not the game's)
+            theirs = ~ask;
+          }
         }
         // The title skip under the cover (no scene skip meanwhile: `can` needs no step), and meanwhile
         // the player's buttons, stick and stylus are not the game's.
         coverGame(step !== null, f.module);
+        theirs = step === null ? (theirs ?? ~0) : null;
         f.setInput(
           step !== null ? { keys: step, sticks: { lx: 0, ly: 0, rx: 0 }, pointer: null, touch: null } : input,
         );
