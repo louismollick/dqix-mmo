@@ -1,10 +1,11 @@
 /**
  * Files kept in the browser's private storage (OPFS): the player's ROM, the
- * game built from it (builds/<key>/, see game/build.ts) and the language
+ * game built from it (builds/<key>/) and the objects it was linked from
+ * (objects/<key>.zip, see game/build.ts), and the language
  * files they loaded (lang/<name>, language.ts). Never uploaded; ROM-derived
  * files must not be. Saves live on the server (net/heroes.ts).
  */
-export type StoredFile = "rom.nds" | `builds/${string}/${string}` | `lang/${string}`;
+export type StoredFile = "rom.nds" | `builds/${string}/${string}` | `objects/${string}` | `lang/${string}`;
 
 /** The directory a stored file lives in (made on the way when `create`), and its name there. */
 async function locate(path: StoredFile, create: boolean) {
@@ -49,12 +50,16 @@ export async function listFiles(dir: "lang"): Promise<string[]> {
   }
 }
 
-/** Deletes every build but `keep` (ones for an older toolchain): they're big. */
-export async function removeBuildsExcept(keep: string): Promise<void> {
+export async function removeFile(path: StoredFile): Promise<void> {
+  const { dir, name } = await locate(path, true);
+  await dir.removeEntry(name);
+}
+
+/** Deletes everything in `dir` but `keep` (builds or objects for an older toolchain): they're big. */
+export async function removeExcept(dir: "builds" | "objects", keep: string): Promise<void> {
   const root = await navigator.storage.getDirectory();
-  const builds = await root.getDirectoryHandle("builds", { create: true });
-  for await (const name of builds.keys())
-    if (name !== keep) await builds.removeEntry(name, { recursive: true });
+  const d = await root.getDirectoryHandle(dir, { create: true });
+  for await (const name of d.keys()) if (name !== keep) await d.removeEntry(name, { recursive: true });
 }
 
 /** Asks the browser not to evict our storage under pressure (the ROM is big). */

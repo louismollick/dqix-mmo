@@ -18,6 +18,8 @@
 #
 # Output: build/toolchain/<version>/ with build/toolchain/version naming it.
 # The version is a hash of the contents, so it can be cached forever.
+# objects-version, in it, is a hash of what compiles the game's objects only
+# (apps/web/src/game/objects-version.ts).
 #
 #   scripts/setup-toolchain.sh             # once
 #   scripts/build-toolchain-bundle.sh
@@ -152,6 +154,8 @@ for f in clang.wasm lld.wasm pyodide/pyodide.asm.wasm pyodide/pyodide.asm.mjs dq
 done
 # the engine source it was built from: the dev server refuses a bundle older than the source (apps/web/vite.config.ts)
 (cd "$ROOT" && bun -e 'import { engineVersion } from "./apps/shadow/src/engine-version"; console.log(engineVersion("engine"))') > engine-version
+# what the game's objects are compiled with: a browser that kept them relinks them when only this changes (game/build.ts)
+bun -e 'import { objectsVersion } from "'"$ROOT"'/apps/web/src/game/objects-version"; console.log(objectsVersion("."))' > objects-version
 VERSION=$(find . -type f | LC_ALL=C sort | xargs shasum -a 256 | shasum -a 256 | cut -c1-16)
 (cd sdk && rm -f ../sdk.zip && zip -qrX9 ../sdk.zip .) && rm -rf sdk
 mkdir -p "$OUT_ROOT"

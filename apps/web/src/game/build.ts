@@ -9,14 +9,18 @@
  *
  * The result is kept in OPFS per ROM and toolchain version, so only the first
  * visit builds (about 16 s on a 12-core desktop, 35 s on the phone path;
- * docs/spikes/first-build-time.md).
+ * docs/spikes/first-build-time.md). The objects of step 2 are kept too, per
+ * what made them (VITE_OBJECTS_KEY): when a new toolchain only changed what
+ * the link reads (the runtime's .c files, most engine changes), the game is
+ * linked again from them (step 3 alone) instead of built.
  */
 import { unzipSync, zipSync } from "fflate";
 import { SMALL_DEVICE } from "../display";
 import { SUPPORTED_ROM } from "../rom";
-import { readFile, removeBuildsExcept, writeFile } from "../storage";
+import { readFile, removeExcept, removeFile, writeFile } from "../storage";
 import { progressBar } from "./progress";
 import type { RecompIn, RecompOut } from "./recomp-worker";
+import { newSiteLoaded, reloadForNewSite } from "./stale";
 import type { Files, ToolIn, ToolOut } from "./tool-worker";
 
 /** The game built from the player's ROM: the engine (JS glue + wasm) and the code taken out of the ROM. */
@@ -37,13 +41,18 @@ export interface BuildProgress {
 /** The toolchain bundle this site was built with (vite.config.ts). */
 const VERSION = import.meta.env.VITE_TOOLCHAIN_VERSION;
 const BASE = `/toolchain/${VERSION}`;
-// rom.ts only accepts the ROM with this hash, so it names the player's ROM.
-const BUILD = `${SUPPORTED_ROM.sha1}-${VERSION}`;
+// rom.ts only accepts the ROM with this hash, so it names the player's ROM. The code
+// here that builds it is part of the key: changing how it compiles or links builds again.
+const BUILD = `${SUPPORTED_ROM.sha1}-${VERSION}-${import.meta.env.VITE_BUILD_CODE_VERSION}`;
+/** The objects a full build compiled, and the code it took out of the ROM: `obj/<name>.o` and `extract/<path>`. */
+const OBJECTS_KEY = import.meta.env.VITE_OBJECTS_KEY;
+const OBJECTS = `${SUPPORTED_ROM.sha1}-${OBJECTS_KEY}.zip`;
 
 /**
  * The game for the player's ROM: from OPFS when this toolchain already built
- * it (`stored`: storedGame(), started early by the caller), otherwise built
- * now (reporting progress) and stored.
+ * it (`stored`: storedGame(), started early by the caller), otherwise linked
+ * again from the objects an earlier build kept (relink), otherwise built now
+ * (reporting progress); then stored.
  */
 export async function loadGame(
   rom: Blob,
@@ -51,17 +60,127 @@ export async function loadGame(
   stored = storedGame(),
 ): Promise<GameBuild> {
   const game = await stored;
-  if (game) return game;
+  if (game) {
+    newSiteLoaded(); // (this tab has a game: a later deploy may reload it again)
+    return game;
+  }
   const fonts = loadFonts();
-  const built = { ...(await build(rom, onProgress)), fonts: await fonts };
+  const made = (await relink(onProgress)) ?? (await build(rom, onProgress));
+  newSiteLoaded(); // (only once there's a game: a new site whose worker fails too shows its error, not a loop)
   onProgress({ text: "Saving it for next time", done: 0.99 });
-  await removeBuildsExcept(BUILD);
+  // Older builds and objects go first (they're big: room for the new ones); a relink already read its objects.
+  await removeExcept("builds", BUILD).catch(warn("removing older builds"));
+  await removeExcept("objects", OBJECTS).catch(warn("removing older objects"));
   await writeFile(
     `builds/${BUILD}/extract.zip`,
-    zipSync(Object.fromEntries(built.extract), { level: 0 }).slice(),
+    zipSync(Object.fromEntries(made.extract), { level: 0 }).slice(),
   );
-  await writeFile(`builds/${BUILD}/dqix.wasm`, built.wasm); // last: its presence means the build is complete
-  return built;
+  await writeFile(`builds/${BUILD}/dqix.wasm`, made.wasm); // last: its presence means the build is complete
+  // The objects for the next relink, written while the game starts (not awaited): not
+  // needed to play, so a failure (storage full, another tab) only means a rebuild later.
+  const objects = made.objects;
+  if (objects && OBJECTS_KEY)
+    setTimeout(() => {
+      const zip: Record<string, Uint8Array> = {};
+      for (const [name, o] of objects) zip[`obj/${name}`] = o;
+      for (const [path, b] of made.extract) zip[`extract/${path}`] = b;
+      writeFile(`objects/${OBJECTS}`, zipSync(zip, { level: 0 }).slice()).catch(warn("keeping the objects"));
+    });
+  return { glueUrl: made.glueUrl, wasm: made.wasm, extract: made.extract, fonts: await fonts };
+}
+
+const warn = (what: string) => (e: unknown) => console.warn(`[build] ${what}:`, e);
+
+/** A game made now: built from the ROM (with the objects it compiled) or linked again from kept ones. */
+type Made = Omit<GameBuild, "fonts"> & { objects?: Objects };
+/** Compiled objects by name (`recomp/<file>`, `recomp7/<file>`). */
+type Objects = [string, Uint8Array][];
+
+/**
+ * The game linked from the objects a full build kept, when they were made
+ * the way this site makes them (OBJECTS_KEY), with this bundle's runtime:
+ * a download of the linker and the sdk, and a link, instead of a build. Null
+ * when there are none, or when anything goes wrong (they're deleted then,
+ * and the caller builds from the ROM).
+ */
+async function relink(onProgress: (p: BuildProgress) => void): Promise<Made | null> {
+  if (!OBJECTS_KEY) return null;
+  const t0 = performance.now();
+  let downloaded = false;
+  try {
+    const kept = await readFile(`objects/${OBJECTS}`);
+    if (!kept) return null;
+    onProgress({ text: "Updating the game", done: 0.3 });
+    const lld = WebAssembly.compileStreaming(fetch(`${BASE}/lld.wasm`));
+    lld.catch(() => {}); // (awaited below)
+    const sdk = await fetchSdk((p) => p === "link.rsp" || p.startsWith("link/"));
+    const linker = await lld;
+    downloaded = true;
+    const objects: Objects = [];
+    const extract = new Map<string, Uint8Array>();
+    for (const [p, b] of Object.entries(unzipSync(kept))) {
+      if (p.startsWith("obj/")) objects.push([p.slice(4), b]);
+      else if (p.startsWith("extract/")) extract.set(p.slice(8), b);
+    }
+    if (!objects.length || !extract.size) throw new Error("the kept objects are incomplete");
+    const fetched = (performance.now() - t0) / 1000;
+    onProgress({ text: "Updating the game", done: 0.7 });
+    const wasm = await link(linker, sdk, objects);
+    const s = (t: number) => Math.round(t * 1000) / 1000;
+    console.info(
+      `[build] ${JSON.stringify({ relink: s((performance.now() - t0) / 1000), fetched: s(fetched) })}`,
+    );
+    return { glueUrl: `${BASE}/dqix.js`, wasm, extract };
+  } catch (e) {
+    warn("linking the kept objects failed, building from the ROM")(e);
+    // (not for a download that failed, offline: they're still good for the next visit)
+    if (downloaded) await removeFile(`objects/${OBJECTS}`).catch(() => {});
+    return null;
+  }
+}
+
+/** The bundle's sdk.zip, unpacked: only the files `want` takes (paths in the zip). */
+async function fetchSdk(want: (path: string) => boolean = () => true): Promise<Files> {
+  const r = await fetch(`${BASE}/sdk.zip`);
+  if (!r.ok) throw new Error(`Couldn't download the toolchain (${r.status}).`);
+  return unzipSync(new Uint8Array(await r.arrayBuffer()), { filter: (f) => want(f.name) });
+}
+
+/** The sdk files under `prefix`, at `mount` instead (directories left out). */
+const under = (sdk: Files, prefix: string, mount: string): Files =>
+  Object.fromEntries(
+    Object.entries(sdk)
+      .filter(([p]) => p.startsWith(prefix) && !p.endsWith("/"))
+      .map(([p, b]) => [mount + p.slice(prefix.length), b]),
+  );
+
+/**
+ * Links the game's objects with the bundle's runtime into dqix.wasm: the last
+ * step of a build, and all of a relink, so both link the same way.
+ */
+async function link(lld: WebAssembly.Module, sdk: Files, objects: Objects): Promise<Uint8Array<ArrayBuffer>> {
+  const linker = toolPool(lld, {}, 1);
+  const files: Files = {
+    ...under(sdk, "link/", "/sdk/link/"),
+    "/sdk/link.rsp": sdk["link.rsp"] ?? new Uint8Array(),
+  };
+  const inputs = objects.map(([name, o]) => {
+    files[`/obj/${name}.o`] = o;
+    return `/obj/${name}.o`;
+  });
+  // the order emcc links them in (build.mk): ARM9 code, ARM7 code, then the runtime
+  inputs.sort();
+  const args = [
+    "-flavor",
+    "wasm",
+    "@/sdk/link.rsp",
+    ...inputs,
+    "/sdk/link/runtime.o",
+    "/sdk/link/web_export.o",
+  ];
+  return await linker
+    .run({ runs: [args], files, output: "/out/dqix.wasm" }, 0, "Linking")
+    .finally(() => linker.close());
 }
 
 /**
@@ -129,7 +248,7 @@ export async function loadFont(name: string): Promise<Uint8Array | null> {
   }
 }
 
-async function build(rom: Blob, onProgress: (p: BuildProgress) => void): Promise<Omit<GameBuild, "fonts">> {
+async function build(rom: Blob, onProgress: (p: BuildProgress) => void): Promise<Made> {
   // When each phase ended (s), logged as one line at the end (e2e/build-time.ts reads it)
   const t0 = performance.now();
   const timings: Record<string, number> = {};
@@ -180,15 +299,7 @@ async function build(rom: Blob, onProgress: (p: BuildProgress) => void): Promise
       .then(() => WebAssembly.compileStreaming(fetch(`${BASE}/lld.wasm`)))
       .finally(() => mark("lld-ready"));
     lld.catch(() => {}); // (awaited only at the end: a failure is reported there, not as unhandled)
-    const sdkRes = await fetch(`${BASE}/sdk.zip`);
-    if (!sdkRes.ok) throw new Error(`Couldn't download the toolchain (${sdkRes.status}).`);
-    const sdk = unzipSync(new Uint8Array(await sdkRes.arrayBuffer()));
-    const under = (prefix: string, mount: string): Files =>
-      Object.fromEntries(
-        Object.entries(sdk)
-          .filter(([p]) => p.startsWith(prefix) && !p.endsWith("/"))
-          .map(([p, b]) => [mount + p.slice(prefix.length), b]),
-      );
+    const sdk = await fetchSdk();
     const cc1 = new TextDecoder().decode(sdk["cc1.txt"]).trim().split(/\s+/);
 
     // Phones can't hold Pyodide (~600 MB) and a compiler per core (~210 MB each)
@@ -198,7 +309,7 @@ async function build(rom: Blob, onProgress: (p: BuildProgress) => void): Promise
     const clangPool = (LOW_MEMORY ? recompGone : Promise.resolve())
       .then(() => clang)
       .then((m) => {
-        return toolPool(m, under("sysroot/", "/sysroot/"), compilers);
+        return toolPool(m, under(sdk, "sysroot/", "/sysroot/"), compilers);
       });
     // Compiles each generated C file of a step (dir: recomp or recomp7) as soon as it is written
     const objects: Promise<[string, Uint8Array]>[] = [];
@@ -245,7 +356,8 @@ async function build(rom: Blob, onProgress: (p: BuildProgress) => void): Promise
       new Promise<void>((resolve, reject) => {
         const py = new Worker(new URL("./recomp-worker.ts", import.meta.url), { type: "module" });
         workers.push(py);
-        py.onerror = (e) => reject(new Error(`Recompiler: ${e.message}`));
+        // (errors in it come as messages: this is its script not loading, a deploy since the tab opened)
+        py.onerror = (e) => reloadForNewSite(e) || reject(new Error(`Recompiler: ${e.message}`));
         py.onmessage = ({ data }: MessageEvent<RecompOut>) => {
           if (data.t === "error") return reject(new Error(`Recompiler: ${data.message}`));
           mark(`py-${data.step}`);
@@ -267,7 +379,7 @@ async function build(rom: Blob, onProgress: (p: BuildProgress) => void): Promise
         };
         py.postMessage({
           rom,
-          recomp: under("recomp/", ""),
+          recomp: under(sdk, "recomp/", ""),
           indexURL: `${BASE}/pyodide/`,
           steps,
         } satisfies RecompIn);
@@ -298,31 +410,10 @@ async function build(rom: Blob, onProgress: (p: BuildProgress) => void): Promise
     mark("compiled");
     bar.enter("link");
     report();
-    const linker = toolPool(await lld, {}, 1);
-    const files: Files = {
-      ...under("link/", "/sdk/link/"),
-      "/sdk/link.rsp": sdk["link.rsp"] ?? new Uint8Array(),
-    };
-    const inputs = objs.map(([name, o]) => {
-      files[`/obj/${name}.o`] = o;
-      return `/obj/${name}.o`;
-    });
-    // the order emcc links them in (build.mk): ARM9 code, ARM7 code, then the runtime
-    inputs.sort();
-    const args = [
-      "-flavor",
-      "wasm",
-      "@/sdk/link.rsp",
-      ...inputs,
-      "/sdk/link/runtime.o",
-      "/sdk/link/web_export.o",
-    ];
-    const wasm = await linker
-      .run({ runs: [args], files, output: "/out/dqix.wasm" }, 0, "Linking")
-      .finally(() => linker.close());
+    const wasm = await link(await lld, sdk, objs);
     mark("linked");
     console.info(`[build] ${JSON.stringify(timings)}`);
-    return { glueUrl: `${BASE}/dqix.js`, wasm, extract };
+    return { glueUrl: `${BASE}/dqix.js`, wasm, extract, objects: objs };
   } finally {
     ended = true;
     clearInterval(ticker);
@@ -356,7 +447,8 @@ function toolPool(module: WebAssembly.Module, shared: Files, size: number) {
         pump();
       };
       worker.onmessage = ({ data }: MessageEvent<ToolOut>) => finish(data);
-      worker.onerror = (e) => finish({ ok: false, error: e.message });
+      // (errors in it come as messages: this is its script not loading, a deploy since the tab opened)
+      worker.onerror = (e) => reloadForNewSite(e) || finish({ ok: false, error: e.message });
       worker.postMessage({ t: "init", module, shared } satisfies ToolIn);
       worker.postMessage({ t: "run", ...item.job } satisfies ToolIn);
     }
