@@ -4,7 +4,7 @@
  * A Visit runs every player's DS console on every player's PC, in lockstep
  * (engine/runtime/session.c, air.c). The room is the wire between the PCs:
  *
- *   1. Everyone joins with their Hero (id and lease; none in a dev Visit). A Visit admits only the
+ *   1. Everyone joins with their Hero (id and lease). A Visit admits only the
  *      players the Social room let in (an ask to visit or an invite, answered
  *      yes), and the one whose world it is hosts
  *      (apps/server/src/social-room.ts); without accounts, a room nobody

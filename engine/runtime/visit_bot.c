@@ -88,7 +88,9 @@ enum { K_A = 1 << 0, K_B = 1 << 1, K_RIGHT = 1 << 4, K_LEFT = 1 << 5, K_UP = 1 <
 /* Where the Hero talks to Pavo, from the counter: x right, z down, 1/16 units */
 #define PAVO_X 83
 #define PAVO_Z (-17)
-#define ARRIVAL 900         /* Host: frames from a full count to the last Guest's arrival (it plays on after the count goes up; the Host answers "X has arrived!" until then) */
+/* Host: frames from a full count to the last Guest's arrival, which plays on
+ * after the count goes up (the Host answers "X has arrived!" until then). */
+#define ARRIVAL 900
 #define SETTLE 120          /* frames free on the field with everyone there before it is done */
 #define STILL 40            /* frames free on the field before it counts as free (lines can pause that long) */
 #define GONE_STUCK 1800     /* a gone console never free this long goes back anyway */

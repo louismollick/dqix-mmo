@@ -34,7 +34,9 @@
 #define ON_FIELD    0x20        /* a monster roaming, out of battle */
 #define AHEAD       (int32_t)(0.6 * 4096)   /* how far in front of the Hero (fx32) */
 
-static int g_watch;             /* battle_now() asked for a battle: 1, then 2 in it (NOT_BATTLE is also 0 while a map loads, so it is only watched after one was asked for) */
+/* battle_now() asked for a battle: 1, then 2 in it. NOT_BATTLE is also 0
+ * while a map loads, so it is only watched after one was asked for. */
+static int g_watch;
 
 static int is_ram(uint32_t a) { return (a >> 22) == (0x02000000u >> 22); }
 static uint32_t object(int i) { uint32_t o = mem_read32(OBJECTS + 4u * (uint32_t)i); return is_ram(o) ? o : 0; }

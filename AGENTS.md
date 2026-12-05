@@ -10,7 +10,7 @@ has the decisions.
   main checkout's `rom/` (gitignored). From a worktree:
   `$(dirname "$(git rev-parse --path-format=absolute --git-common-dir)")/rom`.
 - Make other saves from the base with `scripts/make-test-save.ts`, into a
-  gitignored folder (`engine/build/saves/`). Never commit anything from the
+  gitignored folder (`mkdir -p engine/build/saves` first). Never commit anything from the
   game: ROMs, saves, screenshots, anything built from them.
 
 ## Pushing

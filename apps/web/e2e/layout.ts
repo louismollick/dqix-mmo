@@ -12,7 +12,8 @@
  * Quester's Rest lobby (qr-adenine.sav), one in the field just outside a
  * town (field.sav: walking up and left meets a monster), and one in the
  * Quester's Rest before Pavo is met (visit-qr-party1-A.sav: his first scene).
- * The first is make-test-save.ts --place qr, the third --place qr --party 1
+ * The first is make-test-save.ts --place qr, the second --place
+ * stornway-field, the third --place qr --party 1
  * (AGENTS.md "The ROM and saves").
  *
  * One kept browser profile for desktop sizes and one for phones
