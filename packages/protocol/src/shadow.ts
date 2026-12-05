@@ -65,7 +65,20 @@ export interface Ticket {
   exp: number;
   /** A Visit's (its room's, for the server's copy of the Visit): a lease a Visit started with takes only these. */
   visit?: true;
+  /**
+   * The shadow slot it's for (SHADOW_SLOT, shadowUrl): a shadow running in a
+   * slot takes only its own, so one lease can't run in two slots at once.
+   */
+  slot?: string | undefined;
 }
+
+/**
+ * The shadow host's address for this server's pages and Visit rooms: its slot's
+ * when the server has one (the operator runs several shadow versions side by
+ * side, each behind /<slot>), else SHADOW_URL itself (dev, e2e).
+ */
+export const shadowUrl = (url: string, slot: string | undefined): string =>
+  slot ? `${url.replace(/\/$/, "")}/${slot}` : url;
 
 const b64url = (b: Uint8Array) =>
   btoa(String.fromCharCode(...b))
@@ -93,7 +106,16 @@ const TicketSchema = z.object({
   lease: z.string().min(1),
   exp: z.number(),
   visit: z.literal(true).optional(),
+  slot: z.string().optional(),
 });
+
+/**
+ * Whether a shadow running in `slot` (its SLOT, "" for none) takes this
+ * ticket: a slot takes only tickets for itself (one lease can't run in two
+ * slots at once); a shadow without one, any.
+ */
+export const ticketForSlot = (t: Ticket | null, slot: string): t is Ticket =>
+  !!t && (!slot || t.slot === slot);
 
 /** The ticket's session, if it was signed with this secret and hasn't expired. */
 export async function verifyTicket(secret: string, ticket: string, now = Date.now()): Promise<Ticket | null> {
@@ -143,6 +165,8 @@ export const ShadowMessage = z.discriminatedUnion("t", [
   z.object({ t: z.literal("caught"), frame: z.number() }),
   /** The session can't be checked (no shadow free, a bad start...): its saves aren't stored. */
   z.object({ t: z.literal("error"), message: z.string() }),
+  /** The page runs another version of the game than the server's copy: a newer site is out (reload). */
+  z.object({ t: z.literal("outdated") }),
 ]);
 export type ShadowMessage = z.infer<typeof ShadowMessage>;
 

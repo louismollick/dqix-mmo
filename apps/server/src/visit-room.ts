@@ -8,6 +8,7 @@ import {
   type ShadowVisitIn,
   ShadowVisitOut,
   type ShadowVisitStart,
+  shadowUrl,
   signTicket,
   TICKET_MS,
 } from "@dqix-mmo/protocol/shadow";
@@ -365,10 +366,11 @@ export class VisitRoom extends DurableObject<Env> {
           lease: m.hero?.lease ?? "",
           exp,
           visit: true,
+          ...(this.env.SHADOW_SLOT && { slot: this.env.SHADOW_SLOT }),
         }),
       ),
     );
-    const url = `${this.env.SHADOW_URL.replace(/^ws/, "http").replace(/\/$/, "")}${SHADOW_VISIT_PATH}`;
+    const url = `${shadowUrl(this.env.SHADOW_URL, this.env.SHADOW_SLOT).replace(/^ws/, "http").replace(/\/$/, "")}${SHADOW_VISIT_PATH}`;
     const r = await fetch(url, { headers: { Upgrade: "websocket", [SHADOW_SECRET_HEADER]: secret } }).catch(
       (e: unknown) => {
         console.warn(`shadow: can't reach ${url}: ${String(e)}`);

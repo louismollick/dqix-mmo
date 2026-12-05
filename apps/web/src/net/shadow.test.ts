@@ -15,6 +15,13 @@ class FakeSocket {
   close() {}
 }
 vi.stubGlobal("WebSocket", FakeSocket);
+const stored = new Map<string, string>();
+vi.stubGlobal("sessionStorage", {
+  getItem: (k: string) => stored.get(k) ?? null,
+  setItem: (k: string, v: string) => stored.set(k, v),
+  removeItem: (k: string) => stored.delete(k),
+  clear: () => stored.clear(),
+});
 const { ShadowSaver } = await import("./shadow");
 
 const saver = () =>
@@ -50,4 +57,31 @@ test("caught stops it", () => {
   const s = saver();
   say({ t: "caught", frame: 10 });
   expect(s.stopped).toMatch(/stopped matching/);
+});
+
+test("outdated reloads the page for the newer site, 3 times in a row at most", () => {
+  vi.useFakeTimers();
+  const reload = vi.fn();
+  vi.stubGlobal("location", { reload });
+  sessionStorage.clear();
+  for (let i = 0; i < 3; i++) {
+    const s = saver();
+    say({ t: "outdated" });
+    vi.runAllTimers();
+    expect(s.stopped).toBeNull();
+  }
+  expect(reload).toHaveBeenCalledTimes(3);
+  // a fourth: the site and the server's copy still don't match: it says so instead
+  const s = saver();
+  say({ t: "outdated" });
+  vi.runAllTimers();
+  expect(reload).toHaveBeenCalledTimes(3);
+  expect(s.stopped).toMatch(/another version/);
+  // once a session's versions agree, the count starts over
+  say({ t: "progress", frame: 1, pending: 0 });
+  saver();
+  say({ t: "outdated" });
+  vi.runAllTimers();
+  expect(reload).toHaveBeenCalledTimes(4);
+  vi.useRealTimers();
 });

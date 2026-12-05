@@ -1,11 +1,14 @@
 # Deploys main, keeping the shadow and the site on the same engine (README
 # "Hosting the shadow"). Nothing goes out until the commit passes ci.yml.
-# The site is built first, then the shadow on the VPS is updated
-# (louismollick-server's scripts/deploy-dqix-shadow.sh, over SSH: the
-# only thing its deploy key may run), then the Worker goes out, only if the
-# shadow now runs the site's engine and its WebSockets answer. The shadow's
-# image is rebuilt only when its code changed: a new one restarts the shadow,
-# which ends every game it follows.
+# The site is built first. Then the shadow's image starts in a slot of its
+# own on the VPS (louismollick-server's scripts/deploy-dqix-shadow.sh start,
+# over SSH: the only thing its deploy key may run), beside the slot the site
+# uses now. The Worker goes out pointed at that slot (SHADOW_SLOT) only if it
+# runs the site's engine and its WebSockets answer; then `commit` drains the
+# older slots: they serve the games already on them until those end, so a
+# deploy kicks nobody. A failed Worker deploy leaves the site on its old slot.
+# The shadow's image is rebuilt only when its code changed (else the slot
+# running it stays).
 #
 # Secrets: VPS_DEPLOY_KEY (the SSH key), CLOUDFLARE_API_TOKEN (Workers, R2
 # and the louismollick.com zone). Variables: CLOUDFLARE_ACCOUNT_ID,
@@ -82,7 +85,8 @@ jobs:
           CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
           VITE_CLERK_PUBLISHABLE_KEY: ${{ vars.VITE_CLERK_PUBLISHABLE_KEY }}
           VITE_POSTHOG_KEY: ${{ vars.VITE_POSTHOG_KEY }}
-      - name: Update the shadow
+      - name: Start the shadow in a slot
+        id: shadow
         env:
           KEY: ${{ secrets.VPS_DEPLOY_KEY }}
           GH_TOKEN: ${{ github.token }}
@@ -91,13 +95,16 @@ jobs:
           install -m 600 <(echo "$KEY") ~/.ssh/id_ed25519
           echo "dqix-shadow.louismollick.com ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAINWOyEp9pBKRezqtdOyS7ykT6DgaYCUmWLiD6h5ifP15" > ~/.ssh/known_hosts
           # (its token pulls the private image; quiet for minutes while a new engine builds the game)
-          running=$(echo "$GH_TOKEN" | ssh -o BatchMode=yes -o ServerAliveInterval=30 ubuntu@dqix-shadow.louismollick.com)
-          want="engine $(bun -e 'import { engineVersion } from "./apps/shadow/src/engine-version"; console.log(engineVersion("engine"))')"
-          echo "shadow: $running, site: $want"
+          read -r slot running <<<"$(echo "$GH_TOKEN" | ssh -o BatchMode=yes -o ServerAliveInterval=30 ubuntu@dqix-shadow.louismollick.com start)"
+          want=$(bun -e 'import { engineVersion } from "./apps/shadow/src/engine-version"; console.log(engineVersion("engine"))')
+          echo "shadow $slot: engine $running, site: engine $want"
           [ "$running" = "$want" ]
           # and pages can reach it (Traefik routes it): a page's WebSocket without a ticket
-          [ "$(curl -s --max-time 20 https://dqix-shadow.louismollick.com/session)" = "bad ticket" ]
-      - run: bun run --filter @dqix-mmo/server deploy
+          [ "$(curl -s --max-time 20 "https://dqix-shadow.louismollick.com/$slot/session")" = "bad ticket" ]
+          echo "slot=$slot" >> "$GITHUB_OUTPUT"
+      - run: bun run --filter @dqix-mmo/server deploy --var "SHADOW_SLOT:${{ steps.shadow.outputs.slot }}"
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+      # The site uses that slot now: the older ones drain.
+      - run: ssh -o BatchMode=yes ubuntu@dqix-shadow.louismollick.com commit "${{ steps.shadow.outputs.slot }}" </dev/null

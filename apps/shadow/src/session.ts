@@ -104,8 +104,7 @@ export class Session {
    */
   async start(s: ShadowStart, claim: () => void = () => {}, now = Date.now()): Promise<void> {
     try {
-      if (s.engine !== this.cfg.version)
-        return this.fail("the server's copy runs another version of the game");
+      if (s.engine !== this.cfg.version) return this.outdated();
       // booted on the title screen, up to TITLE_WAIT_S before its Hero was picked
       if (!this.cfg.anyClock && !clockOk(s.rtc, s.utcOffset, now, TITLE_WAIT_S))
         return this.fail("the game's clock isn't the time now");
@@ -299,6 +298,13 @@ export class Session {
         message: "the game stopped matching the server's copy, which couldn't tell the server",
       });
     this.finish(`caught at frame ${frame}${r?.ok ? "" : " (the server wasn't told)"}`);
+  }
+
+  /** The page runs another engine than this shadow: it's from an older (or newer) site, and reloads. */
+  private outdated(): void {
+    this.closed = true;
+    this.send({ t: "outdated" });
+    this.finish("the page runs another version of the game");
   }
 
   private fail(message: string): void {

@@ -148,15 +148,13 @@ test("the game runs in the page's language", async () => {
   expect(readFileSync(env, "utf8")).toContain("DQIX_LANGUAGE=2");
 });
 
-test("a game on another engine isn't checked", async () => {
+test("a game on another engine isn't checked: its page is told it's outdated", async () => {
   calls.length = 0;
   const { s, got, finished, logged } = session(["end 0"]);
   await s.start({ ...start, engine: "another" });
   await finished;
-  expect(got).toEqual([{ t: "error", message: "the server's copy runs another version of the game" }]);
-  expect(logged[0]).toEndWith(
-    "frame 0, saves 0 written 0 stored: failed: the server's copy runs another version of the game",
-  );
+  expect(got).toEqual([{ t: "outdated" }]);
+  expect(logged[0]).toEndWith("frame 0, saves 0 written 0 stored: the page runs another version of the game");
   expect(calls).toEqual([]);
 });
 

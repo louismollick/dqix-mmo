@@ -87,6 +87,21 @@ export const soloSaver = (opened: Awaited<ReturnType<typeof openHero>>, clock: B
     clock,
   );
 
+/** This tab's reloads in a row for `outdated` (sessionStorage), reset once a session's versions agree. */
+const OUTDATED_RELOADS = "dqix-outdated-reloads";
+/**
+ * Reloads the page for a newer version of the site (the server's copy said
+ * this one is outdated), at most 3 times in a row: false (no reload) when the
+ * reloads didn't help, e.g. a site and server's copy that don't match yet.
+ */
+function reloadForUpdate(): boolean {
+  const n = Number(sessionStorage.getItem(OUTDATED_RELOADS) ?? 0);
+  if (n >= 3) return false;
+  sessionStorage.setItem(OUTDATED_RELOADS, String(n + 1));
+  setTimeout(() => location.reload(), 2000); // (a moment, so a deploy just going out can finish)
+  return true;
+}
+
 /** Frames between two pieces of the journal sent (a 10th of a second). */
 const SEND_EVERY = 6;
 /** The server's copy looks at the card every 120 frames: a save is behind it once it checked this far past it. */
@@ -200,6 +215,7 @@ export class ShadowSaver {
     const m = parsed.data;
     switch (m.t) {
       case "progress":
+        sessionStorage.removeItem(OUTDATED_RELOADS); // (the versions agree)
         this.checked = m.frame;
         this.pending = m.pending;
         if (this.isSettled()) for (const w of this.waiting.splice(0)) w.done();
@@ -214,6 +230,14 @@ export class ShadowSaver {
         this.stop(
           "shadow stopped",
           `The server's copy of your game stopped: ${m.message}. Nothing more is saved here.`,
+        );
+        break;
+      case "outdated":
+        // this page is older (or newer) than the server's copy: a deploy is out, or going out
+        if (reloadForUpdate()) break;
+        this.stop(
+          "shadow outdated",
+          "This page runs another version of the game than the server's copy: reload the page.",
         );
         break;
       default:
