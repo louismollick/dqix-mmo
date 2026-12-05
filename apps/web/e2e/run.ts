@@ -9,7 +9,7 @@
  * --ref starts a second stack from REV's code (default origin/main, fetched
  * first) in a checkout of it kept in build/ref (e2e/ref.ts), and gives the
  * script its page as APP_REF and its commit as REF_COMMIT: bench.ts measures
- * both, run after run.
+ * both, run after run (the only script that reads them).
  *
  * The shadow's game is built from the main checkout's rom/dqix.nds (AGENTS.md)
  * into engine/build/shadow-e2e the first time and after the engine changes (a
@@ -31,11 +31,13 @@ import { bundleEngine, engineOf, refCheckout } from "./ref";
 
 const argv = process.argv.slice(2);
 /** --ref, or --ref=REV: a second stack, from REV's code (default origin/main). */
-const refFlag = argv[0]?.match(/^--ref(?:=(.+))?$/);
+const refFlag = argv[0]?.match(/^--ref(?:=(.*))?$/);
 if (refFlag) argv.shift();
-const refRev = refFlag ? (refFlag[1] ?? "origin/main") : null;
+const refRev = refFlag ? refFlag[1] || "origin/main" : null;
 const [script, ...args] = argv;
 if (!script) throw new Error("usage: bun e2e/run.ts [--ref[=REV]] <script> [its arguments...]");
+if (refRev !== null && script.replace(/\.ts$/, "") !== "bench")
+  throw new Error("--ref: only bench reads the ref's stack (APP_REF)");
 
 const WEB = join(import.meta.dirname, "..");
 const ROOT = join(WEB, "../..");
@@ -51,7 +53,7 @@ if (!existsSync(rom))
 
 if (refRev !== null && process.env.PREBUILT)
   throw new Error("PREBUILT=1 isn't for --ref: the ref's checkout has no scripts/build-engine-web.sh build");
-// (first: it may build for minutes, while no stack waits)
+// (before the stacks: its toolchain bundle may take minutes to build)
 const ref = refRev === null ? null : await refCheckout(ROOT, refRev);
 
 /** This run's stack's output (<name>.log), kept: the script's is what the terminal shows. */

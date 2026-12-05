@@ -3,6 +3,8 @@
  * (run.ts --ref): build/ref, a git worktree of that commit, kept between runs
  * so its node_modules, toolchain bundle and shadow's game stay built. One per
  * checkout, one run at a time (a lock), moved to the commit each run asks for.
+ * It is a worktree of the clone (git worktree list shows it): once its
+ * checkout is deleted, `git worktree prune` forgets it.
  */
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
@@ -98,7 +100,10 @@ export async function refCheckout(root: string, rev: string): Promise<{ root: st
   }
   // emsdk and Python, as every checkout: the main checkout's (scripts/setup-toolchain.sh)
   const tools = join(dirname(git("rev-parse", "--path-format=absolute", "--git-common-dir")), ".tools");
-  if (!existsSync(join(dir, ".tools")) && existsSync(tools)) symlinkSync(tools, join(dir, ".tools"));
+  if (existsSync(tools)) {
+    rmSync(join(dir, ".tools"), { force: true }); // (a link, maybe to where it no longer is)
+    symlinkSync(tools, join(dir, ".tools"));
+  }
   execFileSync("bun", ["install"], { cwd: dir, stdio: ["ignore", "ignore", "inherit"] });
 
   const want = engineOf(dir);
