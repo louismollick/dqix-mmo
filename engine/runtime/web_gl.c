@@ -51,7 +51,7 @@ static const LayoutOpts* lopts(void) {
     static LayoutOpts o;
     int w = 0, h = 0;
     if (g_enhanced) drawable(&w, &h);
-    o = (LayoutOpts){ .gl = g_enhanced, .classic = !g_enhanced, .wide = 1, .wide_dyn = 1, .small_alpha = 0.5f,
+    o = (LayoutOpts){ .gl = g_enhanced, .classic = !g_enhanced, .wide = 1, .small_alpha = 0.5f,
                       .fit_w = w, .fit_h = h, .side_min = 43, .own_hud = g_own_hud };
     return &o;
 }
@@ -130,7 +130,7 @@ void web_gl_frame(void) {
     const LayoutOpts* o = lopts();
     int w = o->fit_w, h = o->fit_h;
     GlPresent v;
-    if (g_res_auto) { layout_canvas(o, &v, w, h, 0); layout_auto_scale(layout_scale_need(&v), g_scale_max); }
+    if (g_res_auto) { layout_canvas(o, &v, w, h); layout_auto_scale(layout_scale_need(&v), g_scale_max); }
     if (!gl_render_ok()) {                       /* not even 1x fits in the GPU's memory */
         fprintf(stderr, "WebGL2: no GPU memory for the 3D: software renderer\n");
         g_failed = 1; set_enhanced(0);
@@ -141,7 +141,7 @@ void web_gl_frame(void) {
     uint16_t pow; memcpy(&pow, &g_io[0x304], 2);
     gl_compose((pow >> 15) & 1, pow & 1);
     layout_update(o, (pow >> 15) & 1);
-    layout_canvas(o, &v, w, h, 0);
+    layout_canvas(o, &v, w, h);
     gl_present(&v);
 }
 
@@ -160,7 +160,7 @@ EMSCRIPTEN_KEEPALIVE float* dqix_gl_layout(void) {
     static float out[20];
     if (!g_enhanced) return 0;
     int w, h; drawable(&w, &h);
-    GlPresent v; layout_canvas(lopts(), &v, w, h, 0);
+    GlPresent v; layout_canvas(lopts(), &v, w, h);
     int side = 0; gl_wide_shown(&side);
     for (int s = 0; s < 2; s++) {
         const float* r = s ? v.bot : v.top, *x = s ? v.botx : v.topx;
@@ -183,7 +183,7 @@ EMSCRIPTEN_KEEPALIVE int dqix_set_pointer(int down, float x, float y) {
     static int dragging;
     if (!g_enhanced) return 0;
     int w, h; drawable(&w, &h);
-    GlPresent v; layout_canvas(lopts(), &v, w, h, 0);
+    GlPresent v; layout_canvas(lopts(), &v, w, h);
     int tx = 0, ty = 0;
     int on = down && layout_touch(lopts(), &v, (x + 0.5f - v.ox) / v.sc, (y + 0.5f - v.oy) / v.sc, &tx, &ty, dragging);
     dragging = on;
@@ -254,7 +254,7 @@ static void hud_rect(float x, float y, float w, float h) {
 static void hud_rects(void) {
     int w, h; drawable(&w, &h);
     const LayoutOpts* o = lopts();
-    GlPresent v; layout_canvas(o, &v, w, h, 0);
+    GlPresent v; layout_canvas(o, &v, w, h);
     int side = 0, which = gl_wide_shown(&side);
     for (int i = 0; i < v.npiece; i++) { const float* q = v.piece[i]; hud_rect(v.ox + q[0] * v.sc, v.oy + q[1] * v.sc, q[2] * v.sc, q[3] * v.sc); }
     const float* big = which == 0 ? v.top : v.bot, *bigx = which == 0 ? v.topx : v.botx;
