@@ -41,8 +41,10 @@ n=$(grep -c "^autosave.*quick save" "$OUT/play/err.log" || true)
 
 # What the card holds, and (2) where the resumed Hero stands.
 cp "$OUT/play/a.sav" "$OUT/resume/a.sav"
-(cd "$OUT/resume" && env DQIX_RTC=1760000000 DQIX_NO_SETTINGS=1 DQIX_RAMDUMP=2800 DQIX_INPUT="$TITLE" \
+(cd "$OUT/resume" && env DQIX_RTC=1760000000 DQIX_NO_SETTINGS=1 DQIX_RAMDUMP=.,2800 DQIX_INPUT="$TITLE" \
   "$BIN" "$ROM" "$E/build/extract" 2801 1 a.sav 2> err.log > /dev/null || true)
+dumps=$(cd "$OUT/resume" && echo ram*.bin)   # (one variable, one reader: io.c's)
+[ "$dumps" = ram002800.bin ] || { echo "FAIL resume: RAM dumps $dumps, wanted ram002800.bin alone"; fail=1; }
 
 python3 - "$SAVE" "$OUT" <<'EOF' || fail=1
 import struct, sys, zlib
@@ -51,7 +53,7 @@ card = open(f'{out}/play/a.sav', 'rb').read()
 def sealed(d, o):
     return all(struct.unpack_from('<I', d, o + at)[0] == zlib.crc32(d[o + a:o + b]) for at, a, b in ((16, 20, 36), (36, 40, 132), (132, 136, 28644)))
 def ram(run):
-    r = open(f'{out}/{run}/ram2800.bin', 'rb').read()
+    r = open(f'{out}/{run}/ram002800.bin', 'rb').read()
     gs = 0xF33D8
     hero = struct.unpack_from('<I', r, gs + 8 + 4 * struct.unpack_from('<I', r, gs + 0x3AC)[0])[0] - 0x02000000
     return struct.unpack_from('<H', r, 0xFB3F0)[0], struct.unpack_from('<3i', r, hero + 0x44), struct.unpack_from('<I', r, 0xF6D48)[0]
@@ -77,7 +79,7 @@ bun -e "import { emptyCard } from '$E/../packages/protocol/src/save'; await Bun.
   "$BIN" "$ROM" "$E/build/extract" 21000 1 a.sav 2> err.log > /dev/null || true)
 grep "^autosave" "$OUT/prologue/err.log" || { echo "FAIL prologue: no quick save"; fail=1; }
 cp "$OUT/prologue/a.sav" "$OUT/prologue-resume/a.sav"
-(cd "$OUT/prologue-resume" && env DQIX_RTC=1760000000 DQIX_NO_SETTINGS=1 DQIX_RAMDUMP=2800 DQIX_INPUT="$TITLE" \
+(cd "$OUT/prologue-resume" && env DQIX_RTC=1760000000 DQIX_NO_SETTINGS=1 DQIX_RAMDUMP=.,2800 DQIX_INPUT="$TITLE" \
   "$BIN" "$ROM" "$E/build/extract" 2801 1 a.sav 2> err.log > /dev/null || true)
 
 python3 - "$OUT" <<'EOF' || fail=1
@@ -94,7 +96,7 @@ def check(what, good):
 check('prologue: slot 1 is a sealed quick save', card[0x8000 + 20] == 1 and card[0x8000 + 21] == 1 and sealed(card, 0x8000))
 check('prologue: slot 0 has no adventure log yet', card[21] != 1)
 spot = struct.unpack_from('<H', card, 0x8000 + 27104)[0], struct.unpack_from('<3i', card, 0x8000 + 27104 + 4)
-r = open(f'{out}/prologue-resume/ram2800.bin', 'rb').read()
+r = open(f'{out}/prologue-resume/ram002800.bin', 'rb').read()
 gs = 0xF33D8
 hero = struct.unpack_from('<I', r, gs + 8 + 4 * struct.unpack_from('<I', r, gs + 0x3AC)[0])[0] - 0x02000000
 m, pos = struct.unpack_from('<H', r, 0xFB3F0)[0], struct.unpack_from('<3i', r, hero + 0x44)

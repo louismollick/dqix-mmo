@@ -29,6 +29,7 @@ BIN=$E/build/native/dqix
 OUT=$E/build/capture
 BOOT="600:A:5;800:A:5;1000:A:5;1200:A:5;1400:A:5;1600:A:5;1800:A:5;2000:B:5;2200:B:5"
 END=1600   # the capture is at about frame 1430; its pixels are in RAM by then
+dump=ram$(printf %06d $END).bin   # (io.c's DQIX_RAMDUMP=dir,frame)
 fail=0
 for xor in 0 01000000; do
   [ "$xor" = 0 ] && bg0=0 || bg0=100
@@ -36,7 +37,7 @@ for xor in 0 01000000; do
     d=$OUT/$xor-$mode; rm -rf "$d"; mkdir -p "$d"; cp "$SAVE" "$d/a.sav"
     # enhanced: GL composition with no CPU 3D except what a capture asks for, as on a GPU-rendered console
     case $mode in no3d) extra="DQIX_NO3D=1" ;; enhanced) extra="DQIX_NO3D=1 DQIX_COMP_GL=1" ;; *) extra="" ;; esac
-    (cd "$d" && env $extra DQIX_CAP_XOR=$xor DQIX_CAP_DISPCNT=$bg0 DQIX_CAPLOG=1 DQIX_RAMDUMP=$END DQIX_RTC=1760000000 DQIX_NO_SETTINGS=1 \
+    (cd "$d" && env $extra DQIX_CAP_XOR=$xor DQIX_CAP_DISPCNT=$bg0 DQIX_CAPLOG=1 DQIX_RAMDUMP=.,$END DQIX_RTC=1760000000 DQIX_NO_SETTINGS=1 \
       DQIX_INPUT="$BOOT" "$BIN" "$ROM" "$E/build/extract" $((END + 1)) 1 a.sav 2> err.log > /dev/null || true)
     grep "done" "$d/err.log" | sed 's/^capture c0 //' > "$d/captures.txt"
     [ -s "$d/captures.txt" ] || { echo "FAIL $xor $mode: no capture"; fail=1; }
@@ -44,7 +45,7 @@ for xor in 0 01000000; do
   for mode in no3d enhanced; do
     if ! cmp -s "$OUT/$xor-software/captures.txt" "$OUT/$xor-$mode/captures.txt"; then
       echo "FAIL source A $xor: $mode captured other pixels than software"; fail=1
-    elif ! cmp -s "$OUT/$xor-software/ram$END.bin" "$OUT/$xor-$mode/ram$END.bin"; then
+    elif ! cmp -s "$OUT/$xor-software/$dump" "$OUT/$xor-$mode/$dump"; then
       echo "FAIL source A $xor: $mode's RAM differs from software's at frame $END"; fail=1
     fi
   done

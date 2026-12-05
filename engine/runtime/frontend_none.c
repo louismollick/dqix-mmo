@@ -123,21 +123,9 @@ void web_frame_hook(void);
 int16_t g_web_audio[WEB_AUDIO_MAX * 2];
 uint32_t g_web_audio_frames;
 #endif
-/* DQIX_RAMDUMP=frame[,frame...]: the main RAM to ram<frame>.bin (tests, as frontend_sdl.c) */
-static void ram_dump(void) {
-    static char rl[4000]; static int ri;
-    if (!ri) { ri = 1; const char* e = getenv("DQIX_RAMDUMP"); if (e) snprintf(rl, sizeof rl, ",%s,", e); }
-    if (!rl[0]) return;
-    char key[32]; snprintf(key, sizeof key, ",%llu,", (unsigned long long)g_frame);
-    if (!strstr(rl, key)) return;
-    char path[64]; snprintf(path, sizeof path, "ram%llu.bin", (unsigned long long)g_frame);
-    FILE* f = fopen(path, "wb"); if (f) { fwrite(g_main_ram, 1, MAIN_RAM_SIZE, f); fclose(f); }
-}
-
 void frontend_frame(void) {
     frame_time();
     pace();
-    ram_dump();
     int16_t buf[2048 * 2];
     uint32_t n;
 #if defined(__EMSCRIPTEN__)
