@@ -1355,8 +1355,7 @@ int gl_render_init(int scale) {
     tex_tx_inst = new_tex(GL_RGBA32I, TX_LIST_MAX, 2, GL_RGBA_INTEGER, GL_INT, GL_NEAREST);
     tex_atlas = new_tex(GL_R8, TXG_W, TXG_H, GL_RED, GL_UNSIGNED_BYTE, GL_LINEAR);
     {   /* the atlas starts empty (cells are drawn as letters show up), with mipmaps */
-        uint8_t* z = calloc((size_t)TXG_W * TXG_H, 1);
-        if (z) { p_glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, TXG_W, TXG_H, GL_RED, GL_UNSIGNED_BYTE, z); free(z); }
+        static const uint8_t z[TXG_W * 64]; for (int y = 0; y < TXG_H; y += 64) p_glTexSubImage2D(GL_TEXTURE_2D, 0, 0, y, TXG_W, TXG_H - y < 64 ? TXG_H - y : 64, GL_RED, GL_UNSIGNED_BYTE, z);   /* (64 rows at a time: a whole 29 MB zero buffer stays in a browser's wasm memory for good) */
         p_glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR_MIPMAP_LINEAR);
         p_glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAX_LEVEL, 3);
         p_glGenerateMipmap(GL_TEXTURE_2D);

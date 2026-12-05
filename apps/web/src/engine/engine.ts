@@ -9,6 +9,7 @@
  */
 
 import { logFrame, publishFrameLog } from "../dev";
+import { type RomReader, romFromFile } from "./rom-reader";
 
 /** The parts of the Emscripten module we use (engine/runtime/web_export.c). */
 export interface DqixModule {
@@ -17,7 +18,8 @@ export interface DqixModule {
   HEAPU32: Uint32Array;
   FS: {
     mkdirTree(path: string): void;
-    writeFile(path: string, data: Uint8Array): void;
+    /** canOwn: the file system keeps `data` as the file's bytes instead of a copy of them. */
+    writeFile(path: string, data: Uint8Array, opts?: { canOwn?: boolean }): void;
     readFile(path: string): Uint8Array;
     analyzePath(path: string): { exists: boolean };
   };
@@ -81,8 +83,8 @@ export interface DqixModule {
 }
 
 type ModuleOptions = {
-  /** The ROM, read in place (engine/runtime/main.c rom_read): never copied into wasm memory. */
-  rom: Uint8Array;
+  /** The ROM (engine/runtime/main.c rom_read): never copied whole into wasm memory. */
+  rom: RomReader;
   locateFile: (path: string) => string;
   webFrame: () => Promise<void>;
   preRun: Array<(m: DqixModule) => void>;
@@ -115,15 +117,24 @@ export function writeInput(m: DqixModule, input: EngineInput) {
 
 /** Puts HD text's fonts where the engine reads them (/fonts, web_gl.c). In preRun. */
 export function writeFonts(m: DqixModule, fonts: ReadonlyMap<string, Uint8Array>) {
-  m.FS.mkdirTree("/fonts");
-  for (const [name, data] of fonts) m.FS.writeFile(`/fonts/${name}`, data);
+  writeFiles(m, fonts, "/fonts/");
 }
 
-/** Puts files at their absolute paths in the engine's file system (a language file, language.ts). In preRun. */
-export function writeFiles(m: DqixModule, files: ReadonlyMap<string, Uint8Array>) {
-  for (const [path, data] of files) {
+/** Puts the game's code taken out of the ROM where the engine reads it (/extract). In preRun. */
+export function writeExtract(m: DqixModule, extract: ReadonlyMap<string, Uint8Array>) {
+  writeFiles(m, extract, "/extract/");
+}
+
+/**
+ * Puts files the game only reads in the engine's file system, at `prefix` +
+ * their paths (absolute paths without one: a language file, language.ts).
+ * It keeps these very bytes, no copy: they must not change. In preRun.
+ */
+export function writeFiles(m: DqixModule, files: ReadonlyMap<string, Uint8Array>, prefix = "") {
+  for (const [name, data] of files) {
+    const path = prefix + name;
     m.FS.mkdirTree(path.slice(0, path.lastIndexOf("/")) || "/");
-    m.FS.writeFile(path, data);
+    m.FS.writeFile(path, data, { canOwn: true });
   }
 }
 
@@ -131,8 +142,9 @@ export interface EngineOptions {
   /** URL of the engine's Emscripten JS glue (an ES module). */
   glueUrl: string;
   /** The engine's wasm, built for this glue. */
-  wasm: Uint8Array<ArrayBuffer>;
-  rom: Uint8Array;
+  wasm: Blob;
+  /** The ROM's file: the game reads the parts it needs (rom-reader.ts). */
+  rom: Blob;
   /** The game's code taken out of the ROM, as paths relative to the extract dir. */
   extract: ReadonlyMap<string, Uint8Array>;
   fonts: ReadonlyMap<string, Uint8Array>;
@@ -189,7 +201,8 @@ export async function startEngine(opts: EngineOptions): Promise<Engine> {
   /** Dev: each frame's times, for e2e/bench.ts (dev.ts FrameLog). */
   const frameLog = import.meta.env.DEV ? publishFrameLog() : null;
   const { default: create } = (await import(/* @vite-ignore */ opts.glueUrl)) as { default: CreateModule };
-  const wasmUrl = URL.createObjectURL(new Blob([opts.wasm], { type: "application/wasm" }));
+  // (compiled as it streams from the Blob: the page never holds its bytes)
+  const wasmUrl = URL.createObjectURL(wasmBlob(opts.wasm));
   let frame = 0;
   let lastSave: Uint8Array<ArrayBuffer> | null = opts.save ? new Uint8Array(opts.save) : null;
   let mod: DqixModule | null = null;
@@ -204,7 +217,7 @@ export async function startEngine(opts: EngineOptions): Promise<Engine> {
   };
 
   mod = await create({
-    rom: opts.rom,
+    rom: romFromFile(opts.rom),
     locateFile: (path) => (path.endsWith(".wasm") ? wasmUrl : path),
     preRun: [
       (m) => {
@@ -212,10 +225,7 @@ export async function startEngine(opts: EngineOptions): Promise<Engine> {
         Object.assign(m.ENV, opts.env);
         writeFonts(m, opts.fonts);
         writeFiles(m, opts.files);
-        for (const [path, data] of opts.extract) {
-          m.FS.mkdirTree(`/extract/${path.split("/").slice(0, -1).join("/")}`);
-          m.FS.writeFile(`/extract/${path}`, data);
-        }
+        writeExtract(m, opts.extract);
         if (opts.save) m.FS.writeFile(SAVE_PATH, opts.save);
       },
     ],
@@ -329,6 +339,12 @@ async function nextFrameTime() {
     }
   }
 }
+
+/** The engine's wasm as WebAssembly's streaming compile takes it (a stored file has no type). No copy. */
+export const wasmBlob = (wasm: Blob) => new Blob([wasm], { type: "application/wasm" });
+
+/** Compiles the engine's wasm from its Blob as it streams (a Visit's consoles share the module). */
+export const compileWasm = (wasm: Blob) => WebAssembly.compileStreaming(new Response(wasmBlob(wasm)));
 
 function sameBytes(a: Uint8Array, b: Uint8Array | null) {
   if (!b || a.length !== b.length) return false;

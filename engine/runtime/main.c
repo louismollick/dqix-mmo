@@ -19,11 +19,12 @@ extern unsigned long long g_calls_traced;
 
 #ifdef __EMSCRIPTEN__
 #include <emscripten.h>
-/* The browser: the page passes the ROM as Module.rom (a Uint8Array, over a
- * SharedArrayBuffer when several consoles share it), and it stays there. */
-EM_JS(double, rom_js_size, (void), { return Module.rom ? Module.rom.length : 0; });
+/* The browser: the page passes the ROM as Module.rom, a reader
+ * (apps/web/src/engine/rom-reader.ts) that copies the part asked for out of
+ * what it read of the ROM's file, reading the rest of it first. */
+EM_JS(double, rom_js_size, (void), { return Module.rom ? Module.rom.size : 0; });
 EM_JS(void, rom_js_read, (void* dst, uint32_t off, uint32_t n), {
-    off >>>= 0; HEAPU8.set(Module.rom.subarray(off, off + (n >>> 0)), dst >>> 0);
+    Module.rom.read(HEAPU8, dst >>> 0, off >>> 0, n >>> 0);
 });
 #endif
 

@@ -48,6 +48,7 @@
 import { consoleEnv, visitConsoleBoot } from "@dqix-mmo/protocol/boot";
 import { visitBoot, visitHostEnv } from "@dqix-mmo/protocol/visit-save";
 import { type DisplayMode, displayEnv } from "../display";
+import { sharedRom } from "../engine/rom-reader";
 import type { GameBuild } from "../game/build";
 import type { HudSource } from "../game/hud";
 import { trackKeys } from "../game/input";
@@ -240,7 +241,8 @@ export class VisitRunner {
 
   private async launch() {
     const { start, build } = this.o;
-    const [rom, module] = await Promise.all([sharedCopy(this.o.rom), this.o.module]);
+    const rom = sharedRom(this.o.rom);
+    const module = await this.o.module;
     const n = start.players.length;
     // dev, tests (e2e/visit.ts --hud): the Visit harness's scenario, on every console alike (visit_test.c)
     const test = Object.fromEntries(
@@ -633,15 +635,4 @@ export class VisitRunner {
     }
     this.raf = requestAnimationFrame(() => this.draw());
   }
-}
-
-/** The ROM in shared memory, read straight from storage: every console reads this one copy. */
-async function sharedCopy(rom: Blob): Promise<Uint8Array<SharedArrayBuffer>> {
-  const out = new Uint8Array(new SharedArrayBuffer(rom.size));
-  let at = 0;
-  for await (const chunk of rom.stream()) {
-    out.set(chunk, at);
-    at += chunk.length;
-  }
-  return out;
 }

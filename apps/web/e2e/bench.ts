@@ -45,7 +45,11 @@
  * Performance.getMetrics TaskDuration over wall time), split per frame into
  * the engine's wasm and the page's own frame work (engine.ts webFrame's
  * times, dev.ts FrameLog) and the rest; frame pacing against the DS's 59.83
- * fps; CPU and memory of each Chrome process (ps, by process type); energy
+ * fps; CPU and memory of each Chrome process (ps, by process type), and
+ * each one's footprint (macOS top's MEM: phys_footprint, what the OS holds
+ * against a process and kills tabs over; RSS also counts shared libraries
+ * and pages freed but not yet taken back, and the GPU process's RSS leaves
+ * out the GPU's memory, which its footprint counts); energy
  * impact (macOS top's POWER, no sudo; for watts run
  * `sudo powermetrics --samplers cpu_power,gpu_power -i 1000` alongside); the
  * machine's GPU busy (ioreg's Device Utilization, macOS); the JS heap and
@@ -213,17 +217,25 @@ function chromeProcesses(profileDir: string): Proc[] {
     }));
 }
 
+/** top's MEM ("527M", "2384K", "1.2G", maybe a trailing + or -) in MB. */
+function topMB(mem: string): number {
+  const m = mem.match(/^([\d.]+)([BKMG])/);
+  if (!m) return 0;
+  return Number(m[1]) * { B: 2 ** -20, K: 2 ** -10, M: 1, G: 1024 }[m[2] as "B" | "K" | "M" | "G"];
+}
+
 /**
  * While a window runs (macOS, no sudo): the processes' energy impact (top's
- * POWER over the window) and the machine's GPU busy (ioreg, every second).
- * Nothing elsewhere.
+ * POWER over the window) and footprint (top's MEM at its end), and the
+ * machine's GPU busy (ioreg, every second). Nothing elsewhere.
  */
-function sampleMachine(pids: number[], secs: number) {
+function sampleMachine(procs: Proc[], secs: number) {
+  const pids = procs.map((p) => p.pid);
   if (process.platform !== "darwin") return { stop: async () => ({}) as RunMeasures };
   let top = "";
   const t: ChildProcess = spawn(
     "top",
-    ["-l", "2", "-s", String(secs), "-stats", "pid,power", ...pids.flatMap((p) => ["-pid", String(p)])],
+    ["-l", "2", "-s", String(secs), "-stats", "pid,power,mem", ...pids.flatMap((p) => ["-pid", String(p)])],
     { stdio: ["ignore", "pipe", "ignore"] },
   );
   t.stdout?.on("data", (d) => (top += d));
@@ -241,15 +253,24 @@ function sampleMachine(pids: number[], secs: number) {
       // gone, pipes and all, before Chrome next opens any: a late cleanup of them broke a later Chrome's pipe
       t.kill();
       await topDone;
-      // the second sample (after its second "PID POWER" header) is over the window
-      const second = top.split(/^PID\s+POWER\s*$/m)[2] ?? "";
-      const energy = second
+      // the second sample (after its second "PID POWER MEM" header) is over the window
+      const second = top.split(/^PID\s+POWER\s+MEM\s*$/m)[2] ?? "";
+      const rows = second
         .split("\n")
         .map((l) => l.trim().split(/\s+/))
-        .filter(([pid, p]) => pid && pids.includes(Number(pid)) && p !== undefined)
-        .reduce((s, [, p]) => s + Number(p), 0);
+        .filter(([pid, p, mem]) => pid && pids.includes(Number(pid)) && p !== undefined && mem !== undefined);
+      const energy = rows.reduce((s, [, p]) => s + Number(p), 0);
+      const footprint = (kind?: Proc["kind"]) =>
+        rows
+          .filter(([pid]) => !kind || procs.find((q) => q.pid === Number(pid))?.kind === kind)
+          .reduce((s, [, , mem]) => s + topMB(mem ?? ""), 0);
       return {
-        ...(second && { energy }),
+        ...(second && {
+          energy,
+          chromeFootprintMB: footprint(),
+          rendererFootprintMB: footprint("renderer"),
+          gpuFootprintMB: footprint("gpu"),
+        }),
         ...(busy.length && { gpuBusyPct: busy.reduce((a, b) => a + b, 0) / busy.length }),
       };
     },
@@ -513,10 +534,7 @@ async function run(
       const want = s.expect;
       const a = await snapshot(page, cdp, dir);
       const before = a.state;
-      const machine = sampleMachine(
-        a.procs.map((p) => p.pid),
-        Math.round(FRAMES / 59.8261),
-      );
+      const machine = sampleMachine(a.procs, Math.round(FRAMES / 59.8261));
       let middle: Look;
       let after: Look;
       let b: Snapshot;

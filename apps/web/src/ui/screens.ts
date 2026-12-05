@@ -25,6 +25,8 @@ import { gamePoint } from "./turn";
  */
 type Shown = { x: number; y: number; w: number; h: number; off: number; cols: number; side: number };
 const NONE: Shown = { x: 0, y: 0, w: 0, h: 0, off: 0, cols: 256, side: 0 };
+/** Frames without a nameplate before Enhanced's canvas here lets its pixels go (one flickering at the edge doesn't reallocate it). */
+const BARE_AFTER = 60;
 export class Screens {
   private readonly ctx: CanvasRenderingContext2D;
   private readonly src = document.createElement("canvas");
@@ -32,6 +34,8 @@ export class Screens {
   private readonly img = new ImageData(256, 384);
   private readonly px = new Uint32Array(this.img.data.buffer);
   private bottom: Shown = NONE;
+  /** Frames drawn in a row without a nameplate. */
+  private unlabeled = 0;
   /** The top screen as last drawn, and whether the GPU drew both (Enhanced) or this page (Classic). */
   private top: Shown = NONE;
   private gpu = false;
@@ -101,8 +105,12 @@ export class Screens {
    */
   draw(screen: Uint32Array, labels: readonly NameLabel[] = [], layout: Float32Array | null = null) {
     const c = this.canvas;
-    const w = Math.round(c.clientWidth * devicePixelRatio);
-    const h = Math.round(c.clientHeight * devicePixelRatio);
+    // Enhanced draws nothing here but nameplates: BARE_AFTER frames after the last one, the canvas has no pixels at
+    // all (a canvas the size of the window, at the screen's density, is tens of MB here and in the GPU's process)
+    this.unlabeled = labels.length ? 0 : this.unlabeled + 1;
+    const bare = layout && this.unlabeled > BARE_AFTER;
+    const w = bare ? 0 : Math.round(c.clientWidth * devicePixelRatio);
+    const h = bare ? 0 : Math.round(c.clientHeight * devicePixelRatio);
     if (c.width !== w || c.height !== h) {
       c.width = w;
       c.height = h;
@@ -121,7 +129,7 @@ export class Screens {
       });
       top = shown(0);
       this.bottom = shown(6);
-      ctx.clearRect(0, 0, w, h);
+      if (!bare) ctx.clearRect(0, 0, w, h);
     } else {
       for (let i = 0; i < screen.length; i++) {
         const p = screen[i] ?? 0;
@@ -232,17 +240,9 @@ export class Screens {
     c.imageSmoothingQuality = "high";
     if (this.gpu) {
       const k = r.w / r.cols;
-      c.drawImage(
-        gl,
-        r.x + (left + r.side - r.off) * k,
-        r.y + top * k,
-        w * k,
-        h * k,
-        0,
-        0,
-        out.width,
-        out.height,
-      );
+      const at = glPixels(gl, r.x + (left + r.side - r.off) * k, r.y + top * k, w * k, h * k);
+      if (!at) return false;
+      c.drawImage(at.canvas, at.dx, at.dy, at.w, at.h, 0, 0, out.width, out.height);
     } else c.drawImage(this.src, left, (feet >= 192 ? 192 : 0) + top, w, h, 0, 0, out.width, out.height);
     return true;
   }
@@ -254,15 +254,13 @@ export class Screens {
     this.canvas.onpointermove = null;
   }
 
-  /** Enhanced in a Visit (the console's Worker draws the canvas under this one): nothing here. */
+  /** Enhanced in a Visit (the console's Worker draws the canvas under this one): nothing here, no pixels (see draw). */
   clear() {
     const c = this.canvas;
-    const w = Math.round(c.clientWidth * devicePixelRatio);
-    const h = Math.round(c.clientHeight * devicePixelRatio);
-    if (c.width !== w || c.height !== h) {
-      c.width = w;
-      c.height = h;
-    } else this.ctx.clearRect(0, 0, w, h);
+    if (c.width || c.height) {
+      c.width = 0;
+      c.height = 0;
+    }
     this.touch = null;
   }
 
@@ -272,4 +270,41 @@ export class Screens {
     this.canvas.removeEventListener("pointerup", this.onUp);
     this.canvas.removeEventListener("pointercancel", this.onUp);
   }
+}
+
+/**
+ * A rectangle of the GPU canvas as the engine just drew it (in the same task:
+ * its picture isn't kept after), in a canvas of its own: where it is in it,
+ * from (dx, dy), w x h. Read with readPixels, not drawImage(gl, ...): that
+ * keeps a copy of the whole canvas for good (tens of MB, here and in the GPU's
+ * process). Null without the engine's WebGL2 context.
+ */
+function glPixels(gl: HTMLCanvasElement, x: number, y: number, w: number, h: number) {
+  const ctx = gl.getContext("webgl2"); // (the engine's own: a canvas has one context)
+  if (!ctx) return null;
+  // whole pixels around it, within the canvas
+  const x0 = Math.max(0, Math.floor(x));
+  const y0 = Math.max(0, Math.floor(y));
+  const x1 = Math.min(ctx.drawingBufferWidth, Math.ceil(x + w));
+  const y1 = Math.min(ctx.drawingBufferHeight, Math.ceil(y + h));
+  if (x1 <= x0 || y1 <= y0) return null;
+  const pw = x1 - x0;
+  const ph = y1 - y0;
+  const px = new Uint8ClampedArray(pw * ph * 4);
+  // from the window's picture, whatever the engine has bound (put back after)
+  const read = ctx.getParameter(ctx.READ_FRAMEBUFFER_BINDING) as WebGLFramebuffer | null;
+  const pack = ctx.getParameter(ctx.PIXEL_PACK_BUFFER_BINDING) as WebGLBuffer | null;
+  ctx.bindFramebuffer(ctx.READ_FRAMEBUFFER, null);
+  ctx.bindBuffer(ctx.PIXEL_PACK_BUFFER, null);
+  ctx.readPixels(x0, ctx.drawingBufferHeight - y1, pw, ph, ctx.RGBA, ctx.UNSIGNED_BYTE, px); // (rows bottom up)
+  ctx.bindFramebuffer(ctx.READ_FRAMEBUFFER, read);
+  ctx.bindBuffer(ctx.PIXEL_PACK_BUFFER, pack);
+  const img = new ImageData(pw, ph);
+  for (let row = 0; row < ph; row++)
+    img.data.set(px.subarray((ph - 1 - row) * pw * 4, (ph - row) * pw * 4), row * pw * 4);
+  const canvas = document.createElement("canvas");
+  canvas.width = pw;
+  canvas.height = ph;
+  canvas.getContext("2d")?.putImageData(img, 0, 0);
+  return { canvas, dx: x - x0, dy: y - y0, w, h };
 }

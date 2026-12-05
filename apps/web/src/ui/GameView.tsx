@@ -113,7 +113,8 @@ const PORTRAIT_EVERY = 2 * 60_000;
  * Hero, keeps the Map room in sync and draws everyone else there as Ghosts.
  */
 export function GameView(props: {
-  rom: Uint8Array;
+  /** The ROM's file: the game reads what it needs from it (engine/rom-reader.ts). */
+  rom: Blob;
   build: GameBuild;
   token: Token;
   /** The engine's environment besides the display (App: what the server's copy needs, dev params). */

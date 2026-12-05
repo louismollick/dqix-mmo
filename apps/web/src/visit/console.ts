@@ -4,6 +4,7 @@
  * effects: importing the worker module itself would install its onmessage
  * on whatever imports it.
  */
+import type { SharedRom } from "../engine/rom-reader";
 import type { BotPhase } from "./bot";
 
 export interface ConsoleStart {
@@ -14,8 +15,8 @@ export interface ConsoleStart {
   glueUrl: string;
   module: WebAssembly.Module;
   air: SharedArrayBuffer;
-  /** The ROM, shared by every console (engine/runtime/main.c rom_read). */
-  rom: Uint8Array<SharedArrayBuffer>;
+  /** The ROM, shared by every console (engine/rom-reader.ts, engine/runtime/main.c rom_read). */
+  rom: SharedRom;
   extract: ReadonlyMap<string, Uint8Array>;
   /** HD text's fonts (GameBuild.fonts). */
   fonts: ReadonlyMap<string, Uint8Array>;
