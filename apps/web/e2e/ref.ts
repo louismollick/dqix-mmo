@@ -5,13 +5,16 @@
  * checkout, one run at a time (a lock), moved to the commit each run asks for.
  */
 import { execFileSync } from "node:child_process";
+import { createHash } from "node:crypto";
 import {
   cpSync,
   existsSync,
   mkdirSync,
   openSync,
+  readdirSync,
   readFileSync,
   rmSync,
+  statSync,
   symlinkSync,
   writeFileSync,
 } from "node:fs";
@@ -40,11 +43,33 @@ export const bundleEngine = (root: string) => {
 };
 
 /**
+ * What, besides the engine's source (engine-version), makes `root`'s toolchain
+ * bundle what it is (scripts/build-toolchain-bundle.sh): a hash of those files.
+ */
+function recipe(root: string): string {
+  const hash = createHash("sha256");
+  const walk = (rel: string) => {
+    const path = join(root, rel);
+    if (!existsSync(path)) hash.update(`${rel}\0none\0`);
+    else if (statSync(path).isDirectory()) for (const name of readdirSync(path).sort()) walk(join(rel, name));
+    else hash.update(rel).update("\0").update(readFileSync(path)).update("\0");
+  };
+  for (const p of [
+    "scripts/web-env.sh",
+    "scripts/build-toolchain-bundle.sh",
+    "apps/web/src/game/objects-version.ts",
+    "engine/fonts",
+  ])
+    walk(p);
+  return hash.digest("hex").slice(0, 16);
+}
+
+/**
  * `rev`'s checkout in `root`/build/ref, ready for a stack: held by this
  * process until it exits. Fetches origin first for an origin/ rev. Its
  * toolchain bundle is copied from any checkout of this clone (git worktree
- * list) that has one of the same engine-version, else built there (a few
- * minutes, logged to build/ref-toolchain.log).
+ * list) whose bundle has the same engine-version and whose recipe() files are
+ * the same, else built there (a few minutes, logged to build/ref-toolchain.log).
  */
 export async function refCheckout(root: string, rev: string): Promise<{ root: string; commit: string }> {
   const git = (...a: string[]) => execFileSync("git", a, { cwd: root }).toString().trim();
@@ -64,11 +89,11 @@ export async function refCheckout(root: string, rev: string): Promise<{ root: st
     await new Promise((r) => setTimeout(r, 2000));
   }
 
-  if (existsSync(join(dir, ".git")))
-    execFileSync("git", ["checkout", "-q", "--detach", "-f", sha], { cwd: dir });
-  else {
+  try {
+    execFileSync("git", ["checkout", "-q", "--detach", "-f", sha], { cwd: dir, stdio: "ignore" });
+  } catch {
+    // (none yet, or no longer a worktree git knows: -f takes over its registration)
     rmSync(dir, { recursive: true, force: true });
-    git("worktree", "prune");
     git("worktree", "add", "-q", "--detach", "-f", dir, sha);
   }
   // emsdk and Python, as every checkout: the main checkout's (scripts/setup-toolchain.sh)
@@ -77,13 +102,16 @@ export async function refCheckout(root: string, rev: string): Promise<{ root: st
   execFileSync("bun", ["install"], { cwd: dir, stdio: ["ignore", "ignore", "inherit"] });
 
   const want = engineOf(dir);
-  if (bundleEngine(dir) !== want) {
+  const how = recipe(dir);
+  /** Written beside the ref's bundle: the recipe it was made by. */
+  const stamp = join(dir, "build/toolchain/recipe");
+  if (bundleEngine(dir) !== want || read(stamp) !== how) {
     const others = git("worktree", "list", "--porcelain")
       .split("\n")
       .filter((l) => l.startsWith("worktree "))
       .map((l) => l.slice(9))
       .filter((w) => w !== dir);
-    const from = others.find((w) => bundleEngine(w) === want);
+    const from = others.find((w) => bundleEngine(w) === want && recipe(w) === how);
     const out = join(dir, "build/toolchain");
     if (from) {
       const version = read(join(from, "build/toolchain/version"));
@@ -97,6 +125,7 @@ export async function refCheckout(root: string, rev: string): Promise<{ root: st
       const fd = openSync(log, "w");
       execFileSync("scripts/build-toolchain-bundle.sh", { cwd: dir, stdio: ["ignore", fd, fd] });
     }
+    writeFileSync(stamp, `${how}\n`);
   }
   return { root: dir, commit: git("rev-parse", "--short", sha) };
 }

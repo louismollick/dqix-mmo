@@ -49,6 +49,8 @@ const rom = join(
 if (!existsSync(rom))
   throw new Error(`no ${rom}: the server's copy of every game needs the ROM there (AGENTS.md)`);
 
+if (refRev !== null && process.env.PREBUILT)
+  throw new Error("PREBUILT=1 isn't for --ref: the ref's checkout has no scripts/build-engine-web.sh build");
 // (first: it may build for minutes, while no stack waits)
 const ref = refRev === null ? null : await refCheckout(ROOT, refRev);
 
@@ -252,7 +254,9 @@ try {
       ...process.env,
       APP: app,
       SHADOW_SECRET: SECRET,
-      ...(ref && appRef && { APP_REF: appRef, REF_COMMIT: ref.commit }),
+      // (both always: not a ref of an earlier run's left in the environment)
+      APP_REF: appRef ?? "",
+      REF_COMMIT: ref?.commit ?? "",
     },
     stdio: "inherit",
   });

@@ -55,7 +55,7 @@
  * game drew it (both DS screens, <scenario>.png) and its profile
  * (<scenario>.cpuprofile, for DevTools). Each window starts at its frame or
  * up to 6 frames later (the script polls every 100 ms): the states are steady.
- * With --ref, two of those (the ref's with -ref). Compare two:
+ * With --ref, two of those (named ...-ref and ...-this). Compare two:
  * bun e2e/bench-compare.ts before.json after.json.
  *
  * Measures: bench-compare.ts MEASURES. A process's footprint (macOS top's
@@ -163,6 +163,11 @@ const SCENARIOS: { name: string; from: number; expect: Expect }[] = [
 const INPUT = [BOOT, "3100:X:5;3900:B:5", "4000:RIGHT:60@120*6;4060:LEFT:60@120*6", "4800:UP:400"].join(";");
 
 const only = opt.only?.split(",");
+for (const name of only ?? [])
+  if (name !== "cold-start" && !SCENARIOS.some((s) => s.name === name))
+    throw new Error(
+      `--only: no scenario ${name} (${[...SCENARIOS.map((s) => s.name), "cold-start"].join(", ")})`,
+    );
 const scenarios = SCENARIOS.filter((s) => !only || only.includes(s.name));
 const cold = !only || only.includes("cold-start");
 const runs = Number(opt.runs);
@@ -713,9 +718,11 @@ const newSide = (name: SideName, app: string, commit: string, dirty: boolean, la
     scenarios.map((s) => [s.name, { frames: [s.from, s.from + FRAMES], runs: [] } satisfies Scenario]),
   ),
 });
-if (process.env.APP_REF)
-  sides.push(newSide("ref", process.env.APP_REF, process.env.REF_COMMIT ?? "?", false, "ref"));
-sides.push(newSide("this", APP, COMMIT, DIRTY, opt.label));
+// (in turn, each result's name ends with its side: the two commits may be one)
+const REF = process.env.APP_REF;
+const sideLabel = (side: SideName) => (REF ? [opt.label, side].filter(Boolean).join("-") : opt.label);
+if (REF) sides.push(newSide("ref", REF, process.env.REF_COMMIT || "?", false, sideLabel("ref")));
+sides.push(newSide("this", APP, COMMIT, DIRTY, sideLabel("this")));
 const ab = sides.length > 1;
 /**
  * The sides in run i's order: ref first on even runs, last on odd ones (ABBA),
