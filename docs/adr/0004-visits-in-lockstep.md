@@ -4,13 +4,12 @@ On a Visit each player's browser runs all the Party's DS consoles, one Web
 Worker and wasm instance each, joined by a SharedArrayBuffer "air"
 (engine/runtime/air.c). Only buttons travel: each PC sends its own console's
 buttons per frame through a Visit room on the server, which relays them and
-compares every PC's memory fingerprints. The consoles share one copy of the
-ROM (rom_read).
+compares every PC's memory fingerprints with the server's copy's (ADR 0006).
+The consoles share one copy of the ROM (rom_read).
 
-This is how dqix-enhanced's own online play works (session.c), and both
-Visit spikes measured it: deterministic, with fingerprints identical to the
-native engine's. The Visit e2e (apps/web/e2e/visit.ts) checks the same
-through the real server. The other way, one console per PC with the radio's
+This is how dqix-enhanced's own online play works (session.c), and it is
+deterministic: fingerprints identical to the native engine's. The Visit e2e
+(apps/web/e2e/visit.ts) checks the same through the real server. The other way, one console per PC with the radio's
 frames sent over the internet, would need DQIX's wireless timing to survive
 internet latency; nothing here has tested that.
 

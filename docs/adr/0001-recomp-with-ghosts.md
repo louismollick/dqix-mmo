@@ -15,7 +15,8 @@ playable.
 - Story progress is personal, like PokeMMO. Guests on a Visit don't advance
   their own story; their Hero keeps what it earns.
 - The server never runs the game (it can't legally hold ROM-derived code), so
-  clients are trusted: no item trading or marketplace. (Changed by ADR 0006:
-  an operator may run a shadow of every solo game, built from their own ROM.)
-- Ghosts are drawn by the engine, outside the game's own object list, so
-  there is no player cap per Map beyond what the network and GPU allow.
+  clients are trusted: no item trading or marketplace. (Changed by ADRs 0006
+  and 0007: the server runs a copy of every game, solo and Visits, built from
+  its operator's ROM, and stores only that copy's saves.)
+- Players on a Map are split into Channels (LIMITS.channelSize); each game
+  draws only the nearest few (ghost.h GHOST_MAX).

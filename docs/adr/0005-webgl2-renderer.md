@@ -11,7 +11,7 @@ all of it: integer textures, texelFetch, depth-stencil textures, MRT and
 sampler objects. The port was about 50 lines under `#ifdef __EMSCRIPTEN__`:
 the shaders as GLSL ES 3.00, `noperspective` done by hand, and per-attachment
 blending through OES_draw_buffers_indexed. So every upstream fix and feature
-(widescreen, HD text, texture packs) comes with a subtree pull.
+(widescreen, HD text, texture packs) comes with an upstream pull.
 
 WebGPU would mean rewriting that renderer in WGSL against a different API,
 and redoing every upstream change by hand from then on. It wouldn't buy

@@ -15,24 +15,23 @@ console's buttons as it relays them; a gone player's console gets the words
 the PCs still there fill in. The shadow host runs the Visit's consoles in one
 process, as the native harness does (DQIX_SESSION=shadow:N, session.c), and
 stores each player's save once their console is home at the Visit's end,
-after the same companion cut and restore every PC makes
+after the companion cut every PC also makes at boot, and its restore
 (packages/protocol visit-save.ts). It sends the room every console's
 fingerprints, and the room compares each PC's with those instead of with
 each other's: a PC whose own console differs is caught. Its lease is void,
 as a solo game's, and it is gone from the Visit: the others play its console
 home, and the server's copy stores nothing for it.
 
-The journal carries the frame's buttons and touch as the game read them, the
-Ghost table the page writes, quick saves asked for and guest cards handed in,
-and every 120 frames a fingerprint of main RAM. What it can't carry is fixed
-for both copies at the start: the clock (checked against the server's), the
-wide culling side (a Visit's, 43), DQVC's week (the server's calendar,
+The journal carries everything the page does to the game (journal.c lists
+it), and every 120 frames a fingerprint of main RAM. What it can't carry is
+fixed for both copies at the start: the clock (checked against the
+server's), the wide culling side (a Visit's, 43), DQVC's week (the server's calendar,
 checked the same way) for the built-in Wi-Fi both run, and the game's
 language (its memory differs by language; a Visit's consoles each run in
 their player's). A solo game boots on
 the title screen before its Hero is picked, and their save goes into it
 before START (the game reads its card only then: until that point its memory
-is the same whatever card it booted with, docs/spikes/title-save-swap.md), so
+is the same whatever card it booted with), so
 the server's copy, which boots with that save, takes a clock started up to 15
 minutes ago (TITLE_WAIT_S), DQVC's week from then, and a journal that
 brings all those frames at once (its pace counted from that boot). Past
@@ -70,10 +69,7 @@ catches every change the inputs don't explain without any rule about the game.
   ends.
 - Each stored save says where it came from (HeroRow.source) and which
   session wrote it. Every Hero starts as a new game: a save can't be
-  brought in. The deployed server always has a shadow, so every save there
-  is the shadow's, Visits included. (A `verified` flag once marked Heroes
-  whose saves were all the shadow's, from before it existed; with every
-  save the shadow's it said nothing, and went.)
+  brought in. Every save is the shadow's, Visits included (ADR 0007).
 - A Visit's shadow runs every console besides the first from its own copy
   of the game's library (dqixcore.so, as the native harness): the shadow's
   build compiles everything position-independent on Linux, and each Visit

@@ -12,10 +12,10 @@ The toolchain bundle (scripts/build-toolchain-bundle.sh) holds everything
 except the ROM, so it can be hosted. It lives in R2, because clang.wasm is too
 big for static assets.
 
-Measured (12-core Mac, headless Chrome): about 22 s from dropping the ROM to
-the first frame at first, about 16 s since docs/spikes/first-build-time.md;
-about 2.5 GB peak, under 1 s on later visits. The spike's
-3600 frame checksums matched the native build.
+Measured on a 12-core Mac: about 16 s from the ROM to the first frame, under
+1 s on later visits; the 3600 frame checksums matched the native build.
+Compiling can't start before build.py ends (it translates everything in
+memory before writing a file), and a precompiled funcs.h saved nothing.
 
 We chose this over having the recompiler emit wasm directly, with no C
 compiler: weeks of work, and new bit-exactness bugs, to save 15-40 s once.

@@ -1,7 +1,8 @@
 # AGENTS.md
 
-How to check a change here. README "Testing" has every command; CONTEXT.md
-has the words we use; docs/adr has the decisions (docs/spikes is history).
+How to check a change here. README "Testing" says where the tests are (each
+script's header has its arguments); CONTEXT.md has the words we use; docs/adr
+has the decisions.
 
 ## The ROM and saves
 
@@ -28,10 +29,9 @@ has the words we use; docs/adr has the decisions (docs/spikes is history).
 
 ## Changes players can see
 
-- Run the e2e script that covers it (README "Testing", `apps/web/e2e/`)
-  through `bun e2e/run.ts <script> ...`: a stack of its own, never the
-  owner's `bun run dev`. An engine change needs
-  `scripts/build-toolchain-bundle.sh` first (the dev server refuses an older one).
+- Run the e2e script that covers it (`apps/web/e2e/`: each script's header
+  says what it covers and its arguments) through `bun e2e/run.ts <script> ...`:
+  a stack of its own, never the owner's `bun run dev`.
 - Take its screenshots before and after the change, and show the
   `e2e/compare.ts` sheet in your report.
 - A change that may make the game cheaper or costlier to run: `bench`
