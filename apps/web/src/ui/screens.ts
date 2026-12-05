@@ -280,8 +280,8 @@ function glPixels(gl: HTMLCanvasElement, x: number, y: number, w: number, h: num
   // whole pixels around it, within the canvas
   const x0 = Math.max(0, Math.floor(x));
   const y0 = Math.max(0, Math.floor(y));
-  const x1 = Math.min(gl.width, Math.ceil(x + w));
-  const y1 = Math.min(gl.height, Math.ceil(y + h));
+  const x1 = Math.min(ctx.drawingBufferWidth, Math.ceil(x + w));
+  const y1 = Math.min(ctx.drawingBufferHeight, Math.ceil(y + h));
   if (x1 <= x0 || y1 <= y0) return null;
   const pw = x1 - x0;
   const ph = y1 - y0;
@@ -291,7 +291,7 @@ function glPixels(gl: HTMLCanvasElement, x: number, y: number, w: number, h: num
   const pack = ctx.getParameter(ctx.PIXEL_PACK_BUFFER_BINDING) as WebGLBuffer | null;
   ctx.bindFramebuffer(ctx.READ_FRAMEBUFFER, null);
   ctx.bindBuffer(ctx.PIXEL_PACK_BUFFER, null);
-  ctx.readPixels(x0, gl.height - y1, pw, ph, ctx.RGBA, ctx.UNSIGNED_BYTE, px); // (rows bottom up)
+  ctx.readPixels(x0, ctx.drawingBufferHeight - y1, pw, ph, ctx.RGBA, ctx.UNSIGNED_BYTE, px); // (rows bottom up)
   ctx.bindFramebuffer(ctx.READ_FRAMEBUFFER, read);
   ctx.bindBuffer(ctx.PIXEL_PACK_BUFFER, pack);
   const img = new ImageData(pw, ph);
