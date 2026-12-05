@@ -10,24 +10,29 @@
 export function keepAwake(): () => void {
   if (!("wakeLock" in navigator)) return () => {};
   let lock: WakeLockSentinel | null = null;
+  let asking = false;
   let stopped = false;
   const ask = () => {
-    if (stopped || (lock && !lock.released) || document.visibilityState !== "visible") return;
+    if (stopped || asking || (lock && !lock.released) || document.visibilityState !== "visible") return;
+    asking = true;
     navigator.wakeLock.request("screen").then(
       (l) => {
+        asking = false;
         if (stopped) void l.release();
         else lock = l;
       },
-      () => {}, // (refused: no tap yet, Low Power Mode)
+      () => {
+        asking = false; // (refused: no tap yet, Low Power Mode)
+      },
     );
   };
   ask();
   document.addEventListener("visibilitychange", ask);
-  document.addEventListener("pointerdown", ask);
+  document.addEventListener("click", ask);
   return () => {
     stopped = true;
     document.removeEventListener("visibilitychange", ask);
-    document.removeEventListener("pointerdown", ask);
+    document.removeEventListener("click", ask);
     void lock?.release();
   };
 }

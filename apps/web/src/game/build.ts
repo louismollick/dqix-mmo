@@ -75,22 +75,18 @@ export async function loadGame(
     return game;
   }
   const fonts = loadFonts();
-  const made =
-    (await relink(onProgress)) ??
-    (await (() => {
-      const awake = keepAwake();
-      return build(rom, onProgress).finally(awake);
-    })());
+  const made = (await relink(onProgress)) ?? (await build(rom, onProgress));
   newSiteLoaded(); // (only once there's a game: a new site whose worker fails too shows its error, not a loop)
   onProgress({ text: "Saving it for next time", done: 0.99 });
   // Older builds and objects go first (they're big: room for the new ones); a relink already read its objects.
-  await removeExcept("builds", BUILD).catch(warn("removing older builds"));
+  await removeExcept("builds", BUILD, PARTIAL).catch(warn("removing older builds"));
   await removeExcept("objects", OBJECTS).catch(warn("removing older objects"));
   await writeFile(
     `builds/${BUILD}/extract.zip`,
     zipSync(Object.fromEntries(made.extract), { level: 0 }).slice(),
   );
   await writeFile(`builds/${BUILD}/dqix.wasm`, made.wasm); // last: its presence means the build is complete
+  await removeBuild(PARTIAL).catch(warn("removing the build's objects"));
   // The objects for the next relink, written while the game starts (not awaited): not
   // needed to play, so a failure (storage full, another tab) only means a rebuild later.
   const objects = made.objects;
@@ -309,6 +305,7 @@ async function build(rom: Blob, onProgress: (p: BuildProgress) => void): Promise
   };
   report();
   const ticker = setInterval(report, 250); // the bar moves between steps too
+  const awake = keepAwake();
   try {
     // Downloads in the order they're needed, so on a slow connection each comes
     // sooner: the sdk (the recompiler's files), Pyodide, then clang, then lld.
@@ -355,10 +352,12 @@ async function build(rom: Blob, onProgress: (p: BuildProgress) => void): Promise
           output: "/out/x.o",
         };
         const kept = `builds/${PARTIAL}/${name}.o` as const;
-        const object = readFile(kept)
+        // (on phones, read once the recompiler is gone, like the compiles: memory)
+        const object = (LOW_MEMORY ? recompGone : Promise.resolve())
+          .then(() => readFile(kept))
           .catch(() => null)
           .then(async (o) => {
-            if (o && isWasm(o)) {
+            if (o && WebAssembly.validate(o)) {
               reused++;
               return o;
             }
@@ -443,8 +442,8 @@ async function build(rom: Blob, onProgress: (p: BuildProgress) => void): Promise
     bar.enter("link");
     report();
     const wasm = await link(await lld, sdk, objs).catch(async (e) => {
-      // (a bad object kept from before, say: the next try compiles them all again)
-      await removeBuild(PARTIAL).catch(() => {});
+      // (a kept object that's wrong after all, say: the next try compiles them all again)
+      if (reused) await removeBuild(PARTIAL).catch(() => {});
       throw e;
     });
     mark("linked");
@@ -453,5 +452,6 @@ async function build(rom: Blob, onProgress: (p: BuildProgress) => void): Promise
   } finally {
     ended = true;
     clearInterval(ticker);
+    awake();
   }
 }

@@ -231,7 +231,18 @@ function Flow({ token, signedOut }: { token: () => Promise<string | null>; signe
           <Menu
             items={[
               // (it picks up where the build was: game/build.ts PARTIAL)
-              ...(step.rom ? [{ label: "Try again", onClick: () => load(step.rom) }] : []),
+              ...(step.rom
+                ? [
+                    {
+                      label: "Try again",
+                      onClick: () => {
+                        // (the bar at once, off this screen: one tap, one build)
+                        setStep({ s: "building", progress: { text: "Loading", done: 0 } });
+                        void load(step.rom);
+                      },
+                    },
+                  ]
+                : []),
               { label: "Choose your ROM again", onClick: () => setStep({ s: "need-rom" }) },
               { label: "Your Heroes", onClick: () => location.replace("/") },
             ]}
