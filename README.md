@@ -366,6 +366,15 @@ bunx wrangler login
 bun run deploy                       # toolchain bundle to R2, then the site, the Workers and Durable Objects
 ```
 
+After a deploy, check the live site as a player would (signed out, your ROM,
+a browser profile of its own; it writes nothing to the server): the first
+visit builds or relinks the game, a reload runs it again, and both must
+draw moving frames with no page or WebGL error.
+
+```sh
+cd apps/web && bun e2e/prod.ts rom.nds [--site URL] [--headed] [--fresh]
+```
+
 The Visit rooms run in a Worker of their own (`apps/server/wrangler.visits.jsonc`,
 deployed first): a running Visit keeps its code across a deploy until it
 ends (up to a day), where a deploy of the main Worker would end it. It has
