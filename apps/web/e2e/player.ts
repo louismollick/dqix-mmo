@@ -40,7 +40,8 @@ const PROFILES = process.env.E2E_PROFILES ?? join(homedir(), ".cache", "dqix-mmo
  * Stops the run at the first WebGL error a page of this browser logs (Chrome's
  * "GL_INVALID_OPERATION: glDrawArrays: ..."): WebGL skipped that call, so
  * something wasn't drawn, and Chrome stops logging them after 256. The call is
- * the engine's (engine/runtime/gl_render.c). A lost context logs none.
+ * the engine's (engine/runtime/gl_render.c). A lost context logs none. Chrome
+ * doesn't pass on a Worker's WebGL errors (a Visit draws in one): not checked there.
  */
 export function failOnWebGLErrors(c: BrowserContext, name: string) {
   c.on("console", (m) => {
