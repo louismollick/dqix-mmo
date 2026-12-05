@@ -9,9 +9,9 @@
  * field (the page's URL names the Hero; New Hero: into character creation),
  * a reload goes straight back into the Hero's game, and the game's auto-save
  * reaches the server, and a picture of the Hero once they could walk: the
- * list then shows it. With the server's copy of the game (the shadow:
- * e2e/shadow.ts says how to run it), it follows both games without a
- * mismatch, though each was picked a while after the game booted.
+ * list then shows it. The server's copy of the game (the shadow) follows
+ * both games without a mismatch, though each was picked a while after the
+ * game booted.
  * The title under the cover runs unpaced and mostly undrawn, and once the
  * cover lifts, at the DS's pace with every frame drawn again, in the layout
  * it lands in (character creation's two pages, the field): never the title's
@@ -60,7 +60,7 @@ const game = (page: Page) =>
     },
     { PLACE, WALK_FLAG, FIELD_PTR },
   );
-/** The server's copy of the game (a ShadowSaver: `checked` the frame it has checked to), or checked null without one. */
+/** The server's copy of the game (a ShadowSaver: `checked` the frame it has checked to; null: the page has none). */
 const following = (page: Page) =>
   page.evaluate(() => {
     const s = window.__dqix?.saver;
@@ -298,11 +298,10 @@ try {
   // With the server's copy of the game: it follows the new game from the title screen on.
   await page.waitForTimeout(30_000);
   const fresh = await following(page);
-  if (fresh.checked !== null)
-    check(
-      fresh.stopped === null && fresh.checked > 0,
-      `the server's copy follows the new game (checked to frame ${fresh.checked})`,
-    );
+  check(
+    fresh.checked !== null && fresh.stopped === null && fresh.checked > 0,
+    `the server's copy follows the new game (checked to frame ${fresh.checked}${fresh.stopped ? `, stopped: ${fresh.stopped}` : ""})`,
+  );
 
   // 2. A Hero with this save (into the slot that never saved), and the ROM again.
   await prepare(page, save);
@@ -356,11 +355,10 @@ try {
   await until(page, async () => hasQuickSave(await keptSave(page)), "no quick save on the server");
   check(true, "the game auto-saved, and the server has the quick save");
   const followed = await following(page);
-  if (followed.checked !== null)
-    check(
-      followed.stopped === null && followed.checked > 0,
-      `the server's copy follows it (checked to frame ${followed.checked})`,
-    );
+  check(
+    followed.checked !== null && followed.stopped === null && followed.checked > 0,
+    `the server's copy follows it (checked to frame ${followed.checked}${followed.stopped ? `, stopped: ${followed.stopped}` : ""})`,
+  );
   // A picture of the Hero, taken once they could walk: their portrait on the list.
   let portrait = "";
   await until(
