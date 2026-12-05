@@ -17,6 +17,7 @@
  * it can until the page sets CONTROL.paced.
  */
 import { type DqixModule, writeFiles, writeFonts, writeInput } from "../engine/engine";
+import { romInMemory } from "../engine/rom-reader";
 import type { BotPhase } from "./bot";
 import { CONTROL, type ConsoleOut, type ConsoleStart, RAM_BYTES, RAM_EVERY } from "./console";
 import { writeHudMirror } from "./hud-mirror";
@@ -124,7 +125,7 @@ worker.onmessage = async ({ data: d }: MessageEvent<ConsoleStart>) => {
 
   mod = await create({
     air: d.air,
-    rom: d.rom,
+    rom: romInMemory(d.rom),
     instantiateWasm(imports: WebAssembly.Imports, done: (i: WebAssembly.Instance) => void) {
       WebAssembly.instantiate(d.module, imports).then(done);
       return {};

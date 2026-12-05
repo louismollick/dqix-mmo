@@ -26,7 +26,7 @@ type Step =
   /** Built, no Hero yet: the game's title screen, with the sign-in window (signed out) or the Hero list over it. */
   | {
       s: "title";
-      rom: Uint8Array;
+      rom: Blob;
       build: GameBuild;
       clock: BootClock;
       env: Record<string, string>;
@@ -36,7 +36,7 @@ type Step =
   /** The Hero in the URL (?hero=), straight into their game. */
   | {
       s: "ready";
-      rom: Uint8Array;
+      rom: Blob;
       build: GameBuild;
       clock: BootClock;
       env: Record<string, string>;
@@ -135,15 +135,11 @@ function Flow({ token, signedOut }: { token: () => Promise<string | null>; signe
   const enter = async (rom: Blob, build: GameBuild) => {
     const hero = signedOut ? null : new URLSearchParams(location.search).get("hero");
     const visit = hero ? visitFromUrl(location.search) : null;
-    // The player's language as this game starts with it (the Controls panel's choice: from the next start),
-    // the Hero and the ROM's bytes, all at once: awaited in the order they once loaded in, one after another,
-    // so a failure ends as it did then.
+    // The player's language as this game starts with it (the Controls panel's choice: from the next start)
+    // and the Hero, both at once: awaited in the order they once loaded in, so a failure ends as it did then.
     const languageSetUp = languageSetup();
     const opening = hero ? openHero(token, hero) : null;
     opening?.catch(() => {}); // (awaited below, where a failure is reported)
-    let reading: Promise<Uint8Array<ArrayBuffer>> | undefined;
-    const bytes = () => (reading ??= rom.arrayBuffer().then((b) => new Uint8Array(b)));
-    if (!visit) bytes().catch(() => {}); // (a Visit runs from the Blob, the others from these bytes)
     const language = await languageSetUp;
     if (!opening) {
       // The Hero isn't known yet, so neither is whether the server's copy will follow: the game boots as if it
@@ -151,7 +147,7 @@ function Flow({ token, signedOut }: { token: () => Promise<string | null>; signe
       // Hero from ?hero= runs without them, on the server's week).
       const clock = bootClock(language.language);
       const env = shadowEnv(clock, devEnv());
-      return setStep({ s: "title", rom: await bytes(), build, clock, env, language, signIn: signedOut });
+      return setStep({ s: "title", rom, build, clock, env, language, signIn: signedOut });
     }
     try {
       const opened = await opening;
@@ -163,7 +159,7 @@ function Flow({ token, signedOut }: { token: () => Promise<string | null>; signe
       const env = shadowEnv(clock, devEnv());
       setStep({
         s: "ready",
-        rom: await bytes(),
+        rom,
         build,
         clock,
         env,

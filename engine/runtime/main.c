@@ -19,11 +19,16 @@ extern unsigned long long g_calls_traced;
 
 #ifdef __EMSCRIPTEN__
 #include <emscripten.h>
-/* The browser: the page passes the ROM as Module.rom (a Uint8Array, over a
- * SharedArrayBuffer when several consoles share it), and it stays there. */
-EM_JS(double, rom_js_size, (void), { return Module.rom ? Module.rom.length : 0; });
-EM_JS(void, rom_js_read, (void* dst, uint32_t off, uint32_t n), {
-    off >>>= 0; HEAPU8.set(Module.rom.subarray(off, off + (n >>> 0)), dst >>> 0);
+/* The browser: the page passes the ROM as Module.rom, a reader (engine.ts
+ * RomReader) over the ROM's file or a copy in memory that several consoles
+ * share. read copies what it holds (0: some of it isn't there yet); load
+ * fetches it, and the game waits (JSPI) until it's there. */
+EM_JS(double, rom_js_size, (void), { return Module.rom ? Module.rom.size : 0; });
+EM_JS(int, rom_js_read, (void* dst, uint32_t off, uint32_t n), {
+    return Module.rom.read(HEAPU8, dst >>> 0, off >>> 0, n >>> 0) ? 1 : 0;
+});
+EM_ASYNC_JS(void, rom_js_load, (uint32_t off, uint32_t n), {
+    await Module.rom.load(off >>> 0, n >>> 0);
 });
 #endif
 
@@ -31,7 +36,7 @@ void rom_read(void* dst, uint32_t off, uint32_t n) {
     uint8_t* d = dst;
     uint32_t have = off >= g_rom_size ? 0 : g_rom_size - off < n ? (uint32_t)(g_rom_size - off) : n;
 #ifdef __EMSCRIPTEN__
-    if (have) rom_js_read(d, off, have);
+    if (have && !rom_js_read(d, off, have)) { rom_js_load(off, have); rom_js_read(d, off, have); }
 #else
     if (have) memcpy(d, g_rom + off, have);
 #endif

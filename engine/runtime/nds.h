@@ -31,8 +31,9 @@ _Noreturn void rt_fatal(const char* fmt, ...);
 
 /* ---- cartridge ---- */
 /* Read the ROM with rom_read. g_rom is the whole ROM in this process's
- * memory natively, and NULL in the browser: there every console of a Visit
- * reads the page's one copy (Module.rom), instead of holding 256 MB each. */
+ * memory natively, and NULL in the browser: there the page reads it
+ * (Module.rom): the parts the game asks for from the ROM's file, or a Visit's
+ * one copy every console shares, instead of holding 256 MB each. */
 extern uint8_t* g_rom;
 extern size_t g_rom_size;
 extern char g_rom_code[4];                /* the game code from the header, e.g. YDQE */

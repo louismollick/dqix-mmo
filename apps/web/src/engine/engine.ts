@@ -9,6 +9,7 @@
  */
 
 import { logFrame, publishFrameLog } from "../dev";
+import { type RomReader, romFromFile } from "./rom-reader";
 
 /** The parts of the Emscripten module we use (engine/runtime/web_export.c). */
 export interface DqixModule {
@@ -81,8 +82,8 @@ export interface DqixModule {
 }
 
 type ModuleOptions = {
-  /** The ROM, read in place (engine/runtime/main.c rom_read): never copied into wasm memory. */
-  rom: Uint8Array;
+  /** The ROM (engine/runtime/main.c rom_read): never copied whole into wasm memory. */
+  rom: RomReader;
   locateFile: (path: string) => string;
   webFrame: () => Promise<void>;
   preRun: Array<(m: DqixModule) => void>;
@@ -132,7 +133,8 @@ export interface EngineOptions {
   glueUrl: string;
   /** The engine's wasm, built for this glue. */
   wasm: Uint8Array<ArrayBuffer>;
-  rom: Uint8Array;
+  /** The ROM's file: the game reads the parts it needs (rom-reader.ts). */
+  rom: Blob;
   /** The game's code taken out of the ROM, as paths relative to the extract dir. */
   extract: ReadonlyMap<string, Uint8Array>;
   fonts: ReadonlyMap<string, Uint8Array>;
@@ -204,7 +206,7 @@ export async function startEngine(opts: EngineOptions): Promise<Engine> {
   };
 
   mod = await create({
-    rom: opts.rom,
+    rom: romFromFile(opts.rom),
     locateFile: (path) => (path.endsWith(".wasm") ? wasmUrl : path),
     preRun: [
       (m) => {
