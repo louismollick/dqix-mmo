@@ -101,8 +101,11 @@ export class Screens {
    */
   draw(screen: Uint32Array, labels: readonly NameLabel[] = [], layout: Float32Array | null = null) {
     const c = this.canvas;
-    const w = Math.round(c.clientWidth * devicePixelRatio);
-    const h = Math.round(c.clientHeight * devicePixelRatio);
+    // Enhanced draws nothing here but nameplates: with none, the canvas has no pixels at all (a canvas
+    // the size of the window, at the screen's density, is tens of MB here and in the GPU's process)
+    const bare = layout && labels.length === 0;
+    const w = bare ? 0 : Math.round(c.clientWidth * devicePixelRatio);
+    const h = bare ? 0 : Math.round(c.clientHeight * devicePixelRatio);
     if (c.width !== w || c.height !== h) {
       c.width = w;
       c.height = h;
@@ -121,7 +124,7 @@ export class Screens {
       });
       top = shown(0);
       this.bottom = shown(6);
-      ctx.clearRect(0, 0, w, h);
+      if (!bare) ctx.clearRect(0, 0, w, h);
     } else {
       for (let i = 0; i < screen.length; i++) {
         const p = screen[i] ?? 0;
@@ -254,15 +257,13 @@ export class Screens {
     this.canvas.onpointermove = null;
   }
 
-  /** Enhanced in a Visit (the console's Worker draws the canvas under this one): nothing here. */
+  /** Enhanced in a Visit (the console's Worker draws the canvas under this one): nothing here, no pixels (see draw). */
   clear() {
     const c = this.canvas;
-    const w = Math.round(c.clientWidth * devicePixelRatio);
-    const h = Math.round(c.clientHeight * devicePixelRatio);
-    if (c.width !== w || c.height !== h) {
-      c.width = w;
-      c.height = h;
-    } else this.ctx.clearRect(0, 0, w, h);
+    if (c.width || c.height) {
+      c.width = 0;
+      c.height = 0;
+    }
     this.touch = null;
   }
 
