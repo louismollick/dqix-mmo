@@ -60,10 +60,13 @@ export async function loadGame(
   stored = storedGame(),
 ): Promise<GameBuild> {
   const game = await stored;
-  newSiteLoaded(); // (this tab has the site it loaded: a later deploy may reload it again)
-  if (game) return game;
+  if (game) {
+    newSiteLoaded(); // (this tab has a game: a later deploy may reload it again)
+    return game;
+  }
   const fonts = loadFonts();
   const made = (await relink(onProgress)) ?? (await build(rom, onProgress));
+  newSiteLoaded(); // (only once there's a game: a new site whose worker fails too shows its error, not a loop)
   onProgress({ text: "Saving it for next time", done: 0.99 });
   // Older builds and objects go first (they're big: room for the new ones); a relink already read its objects.
   await removeExcept("builds", BUILD).catch(warn("removing older builds"));
