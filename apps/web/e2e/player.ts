@@ -36,6 +36,20 @@ export const BOOT = "600:A:5;800:A:5;1000:A:5;1200:A:5;1400:A:5;1600:A:5;1800:A:
  */
 const PROFILES = process.env.E2E_PROFILES ?? join(homedir(), ".cache", "dqix-mmo-e2e");
 
+/**
+ * Stops the run at the first WebGL error a page of this browser logs (Chrome's
+ * "GL_INVALID_OPERATION: glDrawArrays: ..."): WebGL skipped that call, so
+ * something wasn't drawn, and Chrome stops logging them after 256. The call is
+ * the engine's (engine/runtime/gl_render.c). A lost context logs none.
+ */
+export function failOnWebGLErrors(c: BrowserContext, name: string) {
+  c.on("console", (m) => {
+    if (!/GL_INVALID_|GL_OUT_OF_MEMORY|WebGL: INVALID_/.test(m.text())) return;
+    console.log(`FAIL ${name}: a WebGL error: ${m.text()}`);
+    process.exit(1);
+  });
+}
+
 /** The players' browsers: one persistent profile each, all closed together. */
 export function profiles(args: string[] = []) {
   const open: BrowserContext[] = [];
@@ -55,6 +69,7 @@ export function profiles(args: string[] = []) {
         viewport,
         ...more,
       });
+      failOnWebGLErrors(c, name);
       // E2E_CORES=n: the tab sees n cores, so its in-tab build runs n compilers (a shared machine)
       const cores = Number(process.env.E2E_CORES);
       if (cores)
