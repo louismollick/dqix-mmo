@@ -752,6 +752,8 @@ if (opt["classic-crc"]) {
   if (!(size in SIZES)) throw new Error(`unknown size ${size}`);
   console.log(`${BROWSER} ${size}`);
   const only = opt.runs?.split(",");
+  const unknown = only?.filter((n) => !RUNS.some((r) => r.name === n));
+  if (unknown?.length) throw new Error(`--runs: no run named ${unknown.join(", ")}`);
   const runs = size === "720p" ? RUNS.slice(0, 1) : RUNS.filter((r) => !only || only.includes(r.name));
   const ctx = await open(size);
   try {

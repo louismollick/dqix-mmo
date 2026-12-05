@@ -33,7 +33,7 @@ const [before, after, out = "e2e/compare"] = positionals;
 if (!before || !after) throw new Error("usage: bun e2e/compare.ts <before dir> <after dir> [out] [--max P]");
 /** The share of a picture's pixels (%) that may change, or null: no fail rule. */
 const max = opt.max === undefined ? null : Number(opt.max);
-if (max !== null && !(max >= 0)) throw new Error(`--max: a percentage, not ${opt.max}`);
+if (max !== null && !(max >= 0 && max <= 100)) throw new Error(`--max: a percentage, not ${opt.max}`);
 
 const pngs = (dir: string) =>
   new Set(readdirSync(dir).filter((f) => f.endsWith(".png") && !f.startsWith("compare")));

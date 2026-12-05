@@ -16,15 +16,20 @@
  *   --ref     the commit to compare with (default origin/main, fetched first)
  *   --only, --runs   passed to layout.ts on both sides
  *
- * REF's checkout is a git worktree in engine/build/pictures/ref, kept for the
+ * REF's checkout is a git worktree in engine/build/pictures/checkout, kept for the
  * next run (its toolchain bundle is built again only when REF's engine/
  * changes; the first run builds it, and REF's shadow game, for some minutes).
  * This checkout's bundle is built too when stale. The pictures go to
- * engine/build/pictures/{ref,tree}, the sheet to engine/build/pictures/compare.png
+ * engine/build/pictures/shots-{ref,tree}, the sheet to engine/build/pictures/compare.png
  * (and .html): look at it whatever the verdict. REF's browser profiles are
  * apart from this tree's (E2E_PROFILES/ref), so neither rebuilds the game
  * in its tab for the other. A change to layout.ts's runs or shots differs from
- * REF's by design. One run at a time per checkout. Never headed.
+ * REF's by design. One run at a time per checkout, and no other layout.ts
+ * run in this one meanwhile (it writes the same screenshots). Both sides
+ * build the game in the tab from their bundle (PREBUILT is ignored). The
+ * bundles are kept by engine-version, as run.ts checks them: a change to
+ * what else goes in one (engine/fonts, scripts/web-env.sh) needs
+ * scripts/build-toolchain-bundle.sh by hand. Never headed.
  */
 import { spawnSync } from "node:child_process";
 import {
@@ -76,7 +81,7 @@ const layoutArgs = [
 const WEB = join(import.meta.dirname, "..");
 const ROOT = join(WEB, "../..");
 const OUT = join(ROOT, "engine/build/pictures");
-const REF = join(OUT, "ref");
+const REF = join(OUT, "checkout");
 mkdirSync(OUT, { recursive: true });
 if (!lock(join(OUT, "run.lock")))
   throw new Error(`another pictures.ts run uses ${OUT} (pid ${holder(join(OUT, "run.lock"))})`);
@@ -151,9 +156,10 @@ function layout(side: "ref" | "tree", checkout: string, env: Record<string, stri
   const web = join(checkout, "apps/web");
   const t0 = Date.now() - 1000; // (a file's mtime may be a little behind the clock)
   const ok = timed(`${side}'s layout.ts`, () =>
-    run("bun", ["e2e/run.ts", "layout", ...layoutArgs], web, env),
+    // (PREBUILT off: neither side has a prebuilt engine of its own source for certain)
+    run("bun", ["e2e/run.ts", "layout", ...layoutArgs], web, { PREBUILT: "", ...env }),
   );
-  const dir = join(OUT, side);
+  const dir = join(OUT, `shots-${side}`);
   rmSync(dir, { recursive: true, force: true });
   mkdirSync(dir);
   const shots = join(web, "e2e");
@@ -169,7 +175,14 @@ const treeOk = layout("tree", ROOT);
 const same = timed("compare", () =>
   run(
     "bun",
-    ["e2e/compare.ts", join(OUT, "ref"), join(OUT, "tree"), join(OUT, "compare"), "--max", String(MAX)],
+    [
+      "e2e/compare.ts",
+      join(OUT, "shots-ref"),
+      join(OUT, "shots-tree"),
+      join(OUT, "compare"),
+      "--max",
+      String(MAX),
+    ],
     WEB,
   ),
 );
