@@ -1,0 +1,22 @@
+// The Visit rooms' Worker (src/visits.ts): the main Worker (wrangler.jsonc)
+// binds its VisitRoom class, and this one binds the main Worker's Accounts.
+// A running Visit room keeps its code across a deploy of this Worker until the
+// Visit ends (code_update_strategy, up to 24 h; Cloudflare's best effort).
+// No routes, no secrets: the shadow's address and secret come with the main
+// Worker's requests.
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "dqix-mmo-visits",
+  "main": "src/visits.ts",
+  "compatibility_date": "2026-11-01",
+  "workers_dev": false,
+  "durable_objects": {
+    "bindings": [
+      { "name": "VISIT_ROOM", "class_name": "VisitRoom" },
+      { "name": "ACCOUNT", "class_name": "Account", "script_name": "dqix-mmo" }
+    ],
+    "code_update_strategy": { "mode": "deferred", "max_delay": 86400 }
+  },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["VisitRoom"] }],
+  "observability": { "enabled": true }
+}

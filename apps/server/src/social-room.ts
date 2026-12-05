@@ -33,14 +33,24 @@ interface Player {
  * already playing, the next one opens with everyone on it plus the Guest
  * (the Host's page restarts the Visit, visit/VisitView.tsx).
  *
- * Like the Visit room it keeps state in memory and doesn't hibernate:
- * nothing is stored. One object handles a lot of whispers; if it ever isn't
+ * Like the Visit room it keeps state in memory and doesn't hibernate: only
+ * which Visit each Host has open is stored (hosting). One object handles a lot of whispers; if it ever isn't
  * enough, it can be split by player.
  */
 export class SocialRoom extends DurableObject<Env> {
   private readonly players = new Map<PlayerId, Player>();
-  /** The last Visit each player opened as its Host (it outlives their page switch to it). */
+  /**
+   * The last Visit each player opened as its Host (it outlives their page
+   * switch to it). Stored too: a deploy restarts this room (its players
+   * reconnect) while the Visit rooms run on (their own Worker), and a Host's
+   * next guest must still go to the Visit they're on.
+   */
   private readonly hosting = new Map<PlayerId, string>();
+  private async hostingOf(id: PlayerId): Promise<string | undefined> {
+    const code = this.hosting.get(id) ?? (await this.ctx.storage.get<string>(`hosting:${id}`));
+    if (code) this.hosting.set(id, code);
+    return code;
+  }
   /** Answers are let in one at a time: two at once could each open a Visit for the same Host. */
   private admitting: Promise<void> = Promise.resolve();
 
@@ -145,7 +155,7 @@ export class SocialRoom extends DurableObject<Env> {
    * them or, after a Visit that is playing, for everyone on it as well.
    */
   private async admit(host: Player, guest: Player) {
-    const open = this.hosting.get(host.id);
+    const open = await this.hostingOf(host.id);
     const now = open ? await this.visitRoom(open).admit(guest.id) : { t: "closed" as const };
     if (now.t === "full") {
       for (const p of [host, guest]) notice(p, `${name(host)}'s Visit is full.`);
@@ -157,6 +167,7 @@ export class SocialRoom extends DurableObject<Env> {
     const code = visitCode();
     await this.visitRoom(code).open(host.id, invited);
     this.hosting.set(host.id, code);
+    await this.ctx.storage.put(`hosting:${host.id}`, code);
     // (the others on a playing Visit hear of it from the Host's page, as it ends that one: "leaving" next)
     this.sendVisit([host.id, guest.id], code, host);
   }

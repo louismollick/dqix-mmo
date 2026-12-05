@@ -20,11 +20,13 @@ import { COLLECTION_ROUTE, serveCollection } from "./collection";
 import type { Env } from "./env";
 import { serveRegistry } from "./registry";
 import { serveToolchain, TOOLCHAIN_ROUTE } from "./toolchain";
+import { visitRequest } from "./visit-room";
 
 export { Account } from "./account";
 export { MapRoom } from "./map-room";
 export { Registry } from "./registry";
 export { SocialRoom } from "./social-room";
+// (the Visit rooms run in dqix-mmo-visits, src/visits.ts: this class stays until a migration deletes it)
 export { VisitRoom } from "./visit-room";
 
 const MAP_WS = /^\/api\/maps\/(\d+)\/ws$/;
@@ -71,7 +73,7 @@ export default {
       if (!code.success) return new Response("bad Visit code", { status: 400 });
       const player = await playerId(url, env);
       if (!player) return new Response("sign in first", { status: 401 });
-      return env.VISIT_ROOM.get(env.VISIT_ROOM.idFromName(code.data)).fetch(withPlayer(req, player));
+      return env.VISIT_ROOM.get(env.VISIT_ROOM.idFromName(code.data)).fetch(visitRequest(req, player, env));
     }
     if (url.pathname === ONLINE_PATH && req.method === "GET")
       return Response.json(await online(env), {

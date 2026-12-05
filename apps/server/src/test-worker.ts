@@ -36,7 +36,10 @@ export interface ShadowVisit {
  * stand-in shadow host taking the Visit rooms' sockets (/visit). The tests
  * play the shadow host themselves for saves (storeSave).
  */
-export function useWorker() {
+export function useWorker(
+  /** The Worker's SHADOW_SLOT (the operator's slots, as deployed); none by default, as in dev. */
+  slot?: string,
+) {
   let worker: Awaited<ReturnType<typeof unstable_startWorker>> | undefined;
   let base = "";
   let shadowUrl = "";
@@ -65,7 +68,10 @@ export function useWorker() {
       bindings: {
         SHADOW_URL: { type: "plain_text", value: shadowUrl },
         SHADOW_SECRET: { type: "plain_text", value: SECRET },
+        ...(slot && { SHADOW_SLOT: { type: "plain_text" as const, value: slot } }),
         ADMIN_SECRET: { type: "plain_text", value: ADMIN },
+        // (deployed, the Visit rooms run in their own Worker, wrangler.visits.jsonc: here, the same class in this one)
+        VISIT_ROOM: { type: "durable_object_namespace", class_name: "VisitRoom" },
       },
       dev: { server: { port: 0 }, inspector: false, persist: false },
     });
