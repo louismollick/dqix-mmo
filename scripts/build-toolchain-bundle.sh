@@ -143,8 +143,8 @@ done
 
 echo "== Packing"
 cd "$STAGE"
-# The big compressible files are kept brotli'd (quality 11, about 20% smaller
-# than what the CDN compresses on the fly), as <file>.br: the Worker and the
+# The big compressible files are kept brotli'd (quality 11: smaller than the
+# CDN's on-the-fly compression), as <file>.br: the Worker and the
 # dev server serve them as <file> with Content-Encoding: br.
 for f in clang.wasm lld.wasm pyodide/pyodide.asm.wasm pyodide/pyodide.asm.mjs dqix.js; do
   bun -e 'const z = require("node:zlib"), fs = require("node:fs"), f = process.argv[1];

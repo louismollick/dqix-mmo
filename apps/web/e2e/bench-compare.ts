@@ -4,8 +4,8 @@
  * beyond the noise: every run of one side is beyond every run of the other,
  * and the medians differ by more than 1% and by more than the measure's
  * `floor` (with 5 runs each, identical code puts one measure's runs apart
- * about 1 time in 126; there are about 90 measures, so the floors keep
- * small ones quiet). A heuristic, not a test: runs made at different times
+ * about 1 time in 126; with this many measures, the floors keep small ones
+ * quiet). A heuristic, not a test: runs made at different times
  * aren't alike (heat, other programs). To see this machine's noise, compare
  * two results of the same commit. At least 3 runs a side. "worse" and
  * "better" follow what is better for that measure (lower, except frames per

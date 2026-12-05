@@ -6,11 +6,11 @@
  * and dqix_gl_layout() then return 0. Classic makes no WebGL context: the
  * first switch to Enhanced does.
  *
- * Environment (the page sets it; engine/docs/TECHNICAL.md):
+ * Environment (the page sets it):
  *   DQIX_GL=0            Classic: the software renderer, the DS's own picture (default: Enhanced)
  *   DQIX_GL_CANVAS=sel   the canvas (default "#dqix-gl"; in a Worker, Module.specialHTMLTargets)
  *   DQIX_SCALE3D=n       3D at n times the DS's resolution (default: Auto, from the canvas)
- *   DQIX_SCALE_MAX=n     ...Auto at most n (the page: 4 on phones and tablets, for GPU memory)
+ *   DQIX_SCALE_MAX=n     ...Auto at most n (the page sets it on phones and tablets, for GPU memory)
  *   DQIX_HDTEXT=0        the game's own letters instead of HD text (fonts from /fonts)
  * The page sizes the canvas (window size times devicePixelRatio); the wide
  * side follows its aspect, 16:9 and wider. */

@@ -8,7 +8,7 @@
  *
  *   1. POST /api/heroes/:id/open answers, besides the save and the lease,
  *      the shadow's address (SHADOW_URL_HEADER) and a ticket for this lease
- *      (SHADOW_TICKET_HEADER), when the server has a shadow.
+ *      (SHADOW_TICKET_HEADER).
  *   2. The page opens a WebSocket to `${url}/session?ticket=...`, sends
  *      ShadowStart (text), then the journal as it plays (binary messages).
  *   3. The shadow host fetches the save from the server, runs the game, and

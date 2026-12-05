@@ -6,7 +6,8 @@
  * this console's own RAM only, and that RAM is the same on every PC, so
  * every PC presses the same buttons for it: no inputs travel while it plays,
  * and the start can run as fast as the PC goes. Console 0 is the Host, the
- * others are Guests. It is on with DQIX_VISIT_BOT=1 (the same on every PC).
+ * others are Guests. It is on with DQIX_VISIT_BOT=1 (the same on every PC);
+ * DQIX_BOTLOG=1 logs what it does, 2 every decision.
  *
  * What it does, from power-on:
  *   - the title: tap "Begin your adventure", then A on the menu (Continue
@@ -50,15 +51,20 @@
  *     record of your deeds": BOT_HOME, and the page closes the Visit. (The
  *     search he starts next is never answered. Cancelling it was tried:
  *     with several Guests cancelling at once, some consoles never came back.)
+ *   - Sending the Host out of range, so its game drops whoever it still
+ *     counts, was tried and dropped: at once, at a party of 1, or 1500
+ *     frames into the ending.
  *
- * RAM it reads (USA addresses, from RAM diffs and the DQIX wiki):
- *   0x020F33E0  a table of the field's interface parts: 0 until a save is
- *               loaded (input.c's FIELD_PTR)
- *   0x02109DA4  1 free to walk (also on the title menu), 2 in dialogue/menus
- *   0x020FB3F0  the Map (u16)
- *   0x0210781C  the message window; its +0x9a0 state: 0 closed, 5 typing,
- *               1 waiting for a button, 6 a Yes/No, 3 waiting for the next
- *               message (Pavo's menu, saving), 2 between pages
+ * Game rules for Guests, found, untouched: quests 0-173 are gated on IsGuest
+ * (func_0206e31c via func_0202c540; patch main 0206e338 b3a00001 opens them;
+ * never seen in play: the gate didn't run). A Guest's services tear down when
+ * the Host's link drops (ov017 021959b4, ~34 callers).
+ *
+ * RAM it reads (USA addresses, from RAM diffs and the DQIX wiki; the ones
+ * other files read too: dqix_ram.h):
+ *   MSG_WINDOW  its +0x9a0 state: 0 closed, 5 typing, 1 waiting for a button,
+ *               6 a Yes/No, 3 waiting for the next message (Pavo's menu,
+ *               saving), 2 between pages
  *   0x020F8AF9  the party's size (u8), companions included: a Guest counts
  *               from the moment it connects, before its arrival plays
  *   the Hero's position (ghost_read_hero), in the map's units
@@ -82,7 +88,9 @@ enum { K_A = 1 << 0, K_B = 1 << 1, K_RIGHT = 1 << 4, K_LEFT = 1 << 5, K_UP = 1 <
 /* Where the Hero talks to Pavo, from the counter: x right, z down, 1/16 units */
 #define PAVO_X 83
 #define PAVO_Z (-17)
-#define ARRIVAL 900         /* Host: frames from a full count to the last Guest's arrival */
+/* Host: frames from a full count to the last Guest's arrival, which plays on
+ * after the count goes up (the Host answers "X has arrived!" until then). */
+#define ARRIVAL 900
 #define SETTLE 120          /* frames free on the field with everyone there before it is done */
 #define STILL 40            /* frames free on the field before it counts as free (lines can pause that long) */
 #define GONE_STUCK 1800     /* a gone console never free this long goes back anyway */
@@ -181,9 +189,6 @@ static void decide(void) {
 
     if (party < B.full) B.full_at = 0;
     else if (!B.full_at) B.full_at = g_frame;
-    /* Everyone here, and nothing more to show. The count goes up as a Guest
-     * connects; its arrival plays on for about 900 frames after that, and
-     * the Host keeps answering lines ("X has arrived!") until then. */
     if (B.leaving) {
         /* A Guest back in its own world, alone; the Host once every Guest has
          * gone: now save. */

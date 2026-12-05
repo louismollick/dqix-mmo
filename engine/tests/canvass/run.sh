@@ -4,7 +4,8 @@
 #   tests/canvass/run.sh <rom.nds> <A.sav> <B.sav> [out dir]
 # A and B: saves standing at Erinn's counter in the Quester's Rest lobby
 # (continue -> lobby), B with another player ID and at least one cleared map.
-# Frame timings are for the saves the spike made (A: Adenine, B: Bobbo).
+# Frame timings fit saves made from rom/base.sav by scripts/make-test-save.ts
+# --place qr (A without --player, so the Hero is Adenine; B with --player 1).
 # Needs the headless build (docs/TECHNICAL.md "Running it headless"):
 #   DQIX=./dqix EXTRACT=<extract/usa> (defaults below), python3.
 #   1. B's card: DQIX_CANVASS_CARD, once B is in the Quester's Rest.

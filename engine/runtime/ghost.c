@@ -6,8 +6,7 @@
  * into g_ghosts each frame, and reads back where their nameplates go.
  *
  * The Hero (USA addresses; layouts from the dqix-decomp's Object3D.h, checked
- * in RAM): GameState 0x020F33D8 holds the object table at +8 and the Hero's
- * index in it at +0x3AC. A GameObject starts with an Object3D:
+ * in RAM; the Hero's object: dqix_ram.h). A GameObject starts with an Object3D:
  *   +0x08 Model3D*            +0x10 active AnimationPackage*
  *   +0x14 its active entry    +0x18 animation index (s8)
  *   +0x1c animation time      +0x20 the time a frame earlier (fx32 frames)
@@ -19,8 +18,6 @@
  * An AnimationPackage: +0 its id (bits 1-8), +4 its first entry, +8 the
  * number of entries (u16). An entry is 0x24 bytes: name, ..., +0x10 start,
  * +0x14 end (fx32 frames; the time runs from 0 to end - start and loops).
- * The Map: u16 at 0x020FB3F0. Free to walk: byte 0x02109DA4 == 1 (2 in
- * dialogue and menus).
  *
  * Drawing: func_ov017_0218eafc(field, object index) draws one party member
  * on the field, whole: the body and the parts the game hangs on its bones
@@ -38,11 +35,11 @@
  * object and its parts (WINDOW bytes) are saved, the Ghost's pose is written
  * in, the real draw runs, and everything is put back byte for byte.
  *
- * Drawing a Ghost takes about 130k ARM9 cycles (mostly GXFIFO DMA). That
- * must not cost the game DS time, or Ghosts would slow it down, so while one
- * is drawn the ARM9's syncs are free (g_ghost_free_syncs, dispatch.c). They
- * still deliver interrupts: the draw waits on DMA completions. The budget is
- * limited, in case the draw ever waits on time itself.
+ * Drawing a Ghost (mostly GXFIFO DMA) must not cost the game DS time, or
+ * Ghosts would slow it down, so while one is drawn the ARM9's syncs are free
+ * (g_ghost_free_syncs, dispatch.c). They still deliver interrupts: the draw
+ * waits on DMA completions. The budget is limited, in case the draw ever
+ * waits on time itself.
  *
  * Nameplates: each Ghost's head is projected with the field camera
  * (0x0210A05C, world to camera, 4x3) and the geometry engine's projection,
@@ -61,7 +58,7 @@
 
 #define CAMERA_MTX  0x0210A05Cu
 #define WINDOW      0x2100u           /* the Hero's GameObject and its part objects */
-#define SYNCS       512               /* free 512-cycle syncs per Ghost: 4x what one needs */
+#define SYNCS       512               /* free 512-cycle syncs per Ghost */
 #define POLY_LIMIT  1400              /* no more Ghosts past this many polygons (the DS has 2048): leave the Hero and the rest of the scene room */
 #define NAME_Y      (int32_t)(1.8 * 4096)   /* the nameplate, above the feet */
 
@@ -230,7 +227,15 @@ void ghost_frame(void) {
  * a look the game could make (ghost_look_ok, and not one whose build made no
  * model before: an item id of the right kind that names no item), is drawn
  * as the Hero. Not while playing together (session.c: every console must
- * stay identical). */
+ * stay identical).
+ *
+ * Tried and dropped: hiding the party's followers to free their slots (it
+ * breaks battles: the game builds a battle's party from the followers on the
+ * field, so the Hero fought alone); the lounge guests' slot (kind 0x4000,
+ * heap field+0x1DC: empty outside the Quester's Rest lounge); stepping the
+ * build job from here, which hung the game when the Hero left the Map
+ * mid-build (the Map's change waits for its loads), so the job stays in the
+ * field's list and the game steps it. */
 #define SLOTS       0x12C8u
 #define SLOT_SIZE   0x5ECu
 #define HEAPS       0x38u

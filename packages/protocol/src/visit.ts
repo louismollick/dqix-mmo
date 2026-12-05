@@ -4,7 +4,7 @@
  * A Visit runs every player's DS console on every player's PC, in lockstep
  * (engine/runtime/session.c, air.c). The room is the wire between the PCs:
  *
- *   1. Everyone joins with their Hero's save. A Visit admits only the
+ *   1. Everyone joins with their Hero (id and lease). A Visit admits only the
  *      players the Social room let in (an ask to visit or an invite, answered
  *      yes), and the one whose world it is hosts
  *      (apps/server/src/social-room.ts); without accounts, a room nobody
@@ -15,10 +15,9 @@
  *      The room sends everyone the same start: each console's save, in
  *      console order (the Host is console 0).
  *   3. Each PC sends its own console's buttons per frame, batched; the room
- *      passes them to the others, in order, and ends the Visit when a PC
- *      stops sending. Each PC also sends every console's memory fingerprint
- *      every so often; the room compares them and ends the Visit if two PCs
- *      disagree.
+ *      passes them to the others, in order. Each PC also sends every
+ *      console's memory fingerprint every so often (checked against the
+ *      server's copy, below).
  *   4. Ending: End Visit asks everyone back to the Quester's Rest
  *      ("leaving"; `next`: to go on at once to that Visit, the one the
  *      Social room opened with one more player, the Host's restart);
@@ -121,7 +120,7 @@ const GoneWord = z
 const Fingerprint = z.string().regex(/^[0-9a-f]{16}$/);
 
 export const VisitClientMessage = z.discriminatedUnion("t", [
-  /** First message after connecting. `save` is the player's own save, base64. */
+  /** First message after connecting. */
   z.object({
     t: z.literal("join"),
     name: z.string().trim().min(1).max(16),
@@ -235,7 +234,7 @@ export const VisitServerMessage = z.discriminatedUnion("t", [
   }),
   /** Someone's Visit chat line. */
   z.object({ t: z.literal("chat"), name: z.string(), text: z.string(), at: z.number() }),
-  /** With a shadow: the server's copy stored this player's save (they are home), or why it couldn't. */
+  /** The server's copy stored this player's save (they are home), or why it couldn't. */
   z.object({ t: z.literal("saved"), error: z.string().optional() }),
   /** The Visit is over for everyone (someone left, or the PCs drifted apart). */
   z.object({ t: z.literal("end"), reason: z.string() }),

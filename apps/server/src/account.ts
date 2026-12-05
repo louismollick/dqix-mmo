@@ -27,9 +27,9 @@ const HOLD_MS = 3 * 60 * 1000;
  * reload doesn't start from the save before the Visit and then lose the
  * Visit's earnings to it.
  *
- * Each Hero also keeps one older save (`backup`: the first save after
- * BACKUP_EVERY_MS moves the one it replaces there, so while played it is up
- * to about an hour older than the save) that an admin can put back (restore(),
+ * Each Hero also keeps one older save (`backup`: the first save
+ * BACKUP_EVERY_MS after the last backup moves the previous save there, so
+ * after a break it can be much older) that an admin can put back (restore(),
  * README "Putting a save back"); players don't see it. Anything older
  * (a Hero deleted, a bad save noticed late) is Cloudflare's point-in-time
  * recovery of the whole account (same section).
@@ -67,9 +67,7 @@ export class Account extends DurableObject<Env> {
     if (!columns.has("session")) this.sql.exec("ALTER TABLE heroes ADD COLUMN session TEXT");
     // The Hero as last seen playing (HeroRow.portrait): the page's snapshot, a JPEG.
     if (!columns.has("portrait")) this.sql.exec("ALTER TABLE heroes ADD COLUMN portrait BLOB");
-    // (Heroes once had a `verified` flag: every save from the shadow. The deployed server always has
-    // one, so every Hero's saves are the shadow's, and the flag went, with the "visit" source: it
-    // was either a page's or the shadow's, so it becomes unknown.)
+    // Migration: drop `verified`; a 'visit' source could be a page's or the shadow's, so it becomes unknown.
     if (columns.has("verified")) {
       this.sql.exec("ALTER TABLE heroes DROP COLUMN verified");
       this.sql.exec("UPDATE heroes SET source = NULL WHERE source = 'visit'");
@@ -312,9 +310,9 @@ export class Account extends DurableObject<Env> {
 
   /**
    * The admin puts the Hero's backup back (index.ts): the save and the backup
-   * trade places, so restoring again undoes it, and the next hour's saves
-   * don't rotate the replaced one away. The lease, a Visit's lease and its
-   * hold are void: a game or Visit still playing the old save gets "taken"
+   * trade places, so restoring again undoes it, and the saves within
+   * BACKUP_EVERY_MS don't rotate the replaced one away. The lease, a Visit's
+   * lease and its hold are void: a game or Visit still playing the old save gets "taken"
    * on its next write, and the next open() starts from the restored save.
    * Where the restored save came from isn't kept (`source` and `session`
    * become null). The registry isn't told: it saw this save's maps when it

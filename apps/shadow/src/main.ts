@@ -25,7 +25,7 @@
  * Routes:
  *   GET /session?ticket=T   the page's WebSocket: ShadowStart, then the journal
  *   GET /visit              a Visit room's WebSocket (with the secret): ShadowVisitStart, then its buttons
- *   GET /health             {"sessions": n, "max": m}
+ *   GET /health             {"sessions": n, "visits": v, "max": m}
  *
  * SIGTERM (a newer slot takes the site's new games): it drains. It goes on
  * serving whatever still reaches it (games already running, older pages and
@@ -247,7 +247,7 @@ const server = Bun.serve<Socket>({
 });
 let draining = false;
 process.on("SIGTERM", () => {
-  if (draining) return; // (deploy-dqix-shadow.sh's commit sends it to every older slot, again each deploy)
+  if (draining) return; // (the VPS deploy script's `commit`, outside this repo: deploy.yml, sends it to every older slot, again each deploy)
   draining = true;
   console.log(`draining: ${busy()} consoles, ${sockets.size} sockets`);
   drain({

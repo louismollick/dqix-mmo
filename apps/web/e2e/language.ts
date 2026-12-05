@@ -4,7 +4,7 @@
  * game again with it, and screenshots the frames asked for (Enhanced: the
  * file's text is drawn over the game's).
  *
- * Needs your ROM, a save, and a language file (docs/language-files.md). With
+ * Needs your ROM, a save, and a language file (docs/language-files.md).
  * Through e2e/run.ts (a stack of its own):
  *
  *   bun e2e/run.ts language <rom.nds> <save.sav> <language file> <out dir> <input> <frame,...>

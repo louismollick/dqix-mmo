@@ -5,8 +5,10 @@
  * zoom the page, the chat opens at the top and a key hides the controls; held
  * upright, the game is drawn turned and the stick still walks.
  *
- * Needs your ROM and a save standing in the field (e.g. the canvass test's
- * qr-adenine.sav). Through e2e/run.ts (a stack of its own):
+ * Needs your ROM and a save where the Hero can walk (make-test-save.ts
+ * --place qr: AGENTS.md "The ROM and saves").
+ *
+ * Through e2e/run.ts (a stack of its own):
  *
  *   bun e2e/run.ts touch <rom.nds> <save.sav>
  *

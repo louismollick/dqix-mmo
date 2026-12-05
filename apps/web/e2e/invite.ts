@@ -7,7 +7,8 @@
  * their saves untouched while it lasts. They talk in Visit chat, A presses
  * End the party's Visit, and both are back on their Home World pages with a
  * save written at the end (more play time than before the Visit). Going in,
- * each page first makes and stores a quick save (the Visit boots from it).
+ * each page first makes a quick save and waits until the server's copy has
+ * stored it (the Visit boots from it).
  *
  * Needs your ROM and two saves standing in the Quester's Rest lobby with
  * different Hero names, past the point where Pavo opens the Rapportal
@@ -260,8 +261,8 @@ async function partyVisit(a: Page, b: Page, before: readonly [Uint8Array, Uint8A
   check(await line(b, "visit", "made it"), "B gets A's Visit chat");
   await a.screenshot({ path: "e2e/invite-visit-a.png" });
   await b.screenshot({ path: "e2e/invite-visit-b.png" });
-  // Each page made and stored a quick save before going (GameView's go()); the
-  // game saved at Pavo going in, but the save the player keeps stays that one.
+  // Each page made a quick save and waited for the server's copy to store it before going (GameView's
+  // go()); the game saved at Pavo going in, but the save the player keeps stays that one.
   const started = [await keptSave(a), await keptSave(b)] as const;
   check(hasQuickSave(started[0]) && hasQuickSave(started[1]), "both stored a quick save before the Visit");
   await sleep(5000);

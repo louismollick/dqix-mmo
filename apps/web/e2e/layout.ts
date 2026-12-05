@@ -8,21 +8,14 @@
  * layout before them (sampled through an inn's night). A battle's command
  * window only shows once the game has drawn it (never its pink backdrop).
  *
- * States: the field, the X menu, Equip (touched where the moved menu shows
- * it), dialogue, a battle's commands, messages and submenus, Pavo's scene;
- * the item list with an item's card, Attributes, Battle Records and the
- * monster list, the quest list, the treasure maps, the story so far, skill
- * points, the canvass map pick, the guestbook, the Krak Pot, Zoom, the inn's
- * night, the bank, Patty, the Starflight Express and Alltrades Abbey; and
- * a new game from power-on: the opening movie, the title, character
- * creation, its name typed on the keyboard (checked in RAM after), the
- * starry sky, cutscenes and the Observatory climb. Then, at 1280x720: the
- * Classic switch, and the WebGL context lost (the game goes on in software).
- *
  * Needs your ROM and three saves (never committed): one standing in the
  * Quester's Rest lobby (qr-adenine.sav), one in the field just outside a
  * town (field.sav: walking up and left meets a monster), and one in the
  * Quester's Rest before Pavo is met (visit-qr-party1-A.sav: his first scene).
+ * The first is make-test-save.ts --place qr, the second --place
+ * stornway-field, the third --place qr --party 1
+ * (AGENTS.md "The ROM and saves").
+ *
  * One kept browser profile for desktop sizes and one for phones
  * (E2E_PROFILES or ~/.cache/dqix-mmo-e2e/layout-*, as player.ts's;
  * PREBUILT=1 skips the in-tab build). The game runs unpaced (`?fast`) and
@@ -102,6 +95,8 @@ const presses = (key: string, from: number, to: number, every = 150) =>
  * adventure log, character creation (each tab's first choice), the name
  * (typed on the keyboard at frame 4950, see NEW_NAME), then through the
  * story with DOWN, UP, A every 40 frames (the audit of the game's screens).
+ * After any touch, menus ignore A until a D-pad press: scripted presses go
+ * DOWN, UP, A.
  */
 const NEW_GAME = [
   "3000:START:10;3300:touch=80,22:6;3360:touch=80,22:6;3750:DOWN:8;3850:DOWN:8;3950:A:8",
@@ -516,8 +511,7 @@ async function play(ctx: BrowserContext, size: Size, run: Run) {
 /**
  * While the page shows the battle's command window (the first of dqix_hud's
  * rects in a battle), it isn't the bottom screen's pink backdrop: before the
- * game draws its commands there is nothing else there, and that once showed
- * as a pink box over the battle's message (#46, layout.c hud_update).
+ * game draws its commands there is nothing else there (layout.c hud_update).
  */
 async function commandsDrawn(page: Page, what: string): Promise<boolean> {
   const rect = await page.evaluate(() => {

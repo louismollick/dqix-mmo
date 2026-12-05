@@ -1,6 +1,6 @@
 /* Language files (langpack.h, docs/language-files.md): the game runs in
  * English and this draws its text in another language over the picture, on
- * this screen only. Game memory is only read, never written.
+ * this screen only.
  *
  *   DQIX_LANGPACK=path   the language file (UTF-8)
  *   DQIX_LANGFONT=path   its font (default: HD text's main.ttf)
@@ -15,7 +15,8 @@
  *     letters on screen are 3D quads (16x16 letter textures, HD text tags
  *     them): the box whose letters begin the page's is that page.
  *   - Menus (2D) and other 3D text: the letters on screen (HD text's list),
- *     looked up by their letters (and numbers) in the file's lines.
+ *     looked up in the file's lines by the string each was drawn from
+ *     (text_hd.c TxInst.src), else by their letters (and numbers).
  * Drawn by the GPU renderer only (Enhanced with HD text): 3D boxes as one
  * quad each in gl_frame, 2D lines as label cells of HD text's atlas. */
 #include <math.h>
@@ -1028,7 +1029,7 @@ const uint8_t* lang_box_pixels(int j, int s, uint32_t* stamp) {
 /* ---------------------------------------------------------------- 2D: menus
  * Before tx_frame_done (gpu2d.c): a translated line's letters stay in HD
  * text's list but are drawn blank (lang_hidden), and one more instance, a
- * label cell (font 2, an index no label uses) holding the translated line,
+ * free label cell (cell_free) holding the translated line,
  * takes their place, in the line's colour and on its layer. */
 typedef struct { uint32_t key; int w; uint64_t used; int dirty; uint8_t* px; int drawn_w; } Cell;
 static Cell g_cell[128];

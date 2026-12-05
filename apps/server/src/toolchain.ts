@@ -1,8 +1,8 @@
 /**
  * The toolchain bundle (scripts/build-toolchain-bundle.sh): what players'
  * browsers download to build the game from their ROM. It is too big for
- * static assets (clang.wasm alone is 36 MB), so it lives in R2 under
- * <version>/<path> and is served at /toolchain/<version>/<path>.
+ * static assets (clang.wasm alone is over their per-file limit), so it lives
+ * in R2 under <version>/<path> and is served at /toolchain/<version>/<path>.
  */
 export const TOOLCHAIN_ROUTE = /^\/toolchain\/([0-9a-f]{16}\/[\w./-]+)$/;
 

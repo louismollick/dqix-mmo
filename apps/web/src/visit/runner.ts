@@ -76,7 +76,7 @@ const FINGERPRINT_EVERY = 120; // frames, session.c's HASH_EVERY
 const BATCH = 600; // frames of buttons per message at most (VISIT_LIMITS.inputBatch)
 /** A console back for the end: in the Quester's Rest 1F ready, or (left alone, or ending) going home, or home. */
 const BACK: readonly BotPhase[] = [BotPhase.ready, BotPhase.leaving, BotPhase.home];
-// At most one message of buttons per this many ms (the room allows 150 a second).
+// At most one message of buttons per this many ms (the room's limit: VISIT_LIMITS.messagesPerSecond).
 // At 60 fps that is every frame; uncapped, several frames go together.
 const SEND_EVERY_MS = 8;
 /** A gone player's console's words go to the room (for the server's copy) this often, batched (ms). */
@@ -85,7 +85,7 @@ const FILL_EVERY_MS = 100;
 const ENDED_GRACE_MS = 3000;
 /**
  * The longest an ending may take before the page closes anyway, with the
- * saves written so far. It takes 15-40 s (2-4 players, docs/spikes/visit-ending.md).
+ * saves written so far. It takes 15-40 s (2-4 players).
  */
 const ENDING_LIMIT_MS = 120_000;
 /** The longest the bots may take to start the Visit (20-40 s usually) before it is given up. */

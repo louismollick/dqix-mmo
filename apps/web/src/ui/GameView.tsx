@@ -47,7 +47,7 @@ const until = (done: () => boolean) =>
  * Where the title screen holds the game until a Hero is picked, when nothing
  * is pressed: on its logo, at the end of its opening movie (about two
  * minutes). Its menu reads the card at frame 7003, and a Hero's save can go
- * in only before that (docs/spikes/title-save-swap.md).
+ * in only before that.
  */
 const HOLD_AT = 6780;
 

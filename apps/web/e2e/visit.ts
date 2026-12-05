@@ -207,7 +207,7 @@ async function walk(page: Page | undefined) {
     await page.evaluate(() => {
       (window as unknown as { __pad: { axes: number[] } }).__pad.axes = [0, 0, 0, 0];
     });
-    await new Promise((r) => setTimeout(r, 1000)); // the RAM copy is every 30 frames
+    await new Promise((r) => setTimeout(r, 1000)); // the RAM copy is every RAM_EVERY frames
   };
   const start = await heroAt(page);
   await stick([0.35, 0.2, 0, 0]);

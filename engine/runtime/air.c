@@ -406,10 +406,8 @@ int air_take_reply(uint64_t now, uint32_t cmd_id, int aid, AirFrame* out) {
 }
 
 #ifdef __EMSCRIPTEN__
-/* Where things are in the air, for the page (apps/web/src/visit/air.ts): it
- * writes the buttons that come over the network into the input rings and
- * reads this PC's own console's ring and the fingerprints, straight from the
- * SharedArrayBuffer (offsets from its byte 64, after the bell). */
+/* Where things are in the air, for the page (apps/web/src/visit/air.ts):
+ * offsets from the SharedArrayBuffer's byte 64, after the bell. */
 EMSCRIPTEN_KEEPALIVE void dqix_air_layout(uint32_t* out) {
     out[0] = sizeof(AirShared);
     out[1] = offsetof(AirShared, in); out[2] = sizeof(AirInput);

@@ -5,8 +5,11 @@
  * window; then B, on the same Map, sees A's title on A's nameplate and Hero
  * card, and opens A's Progress from the card.
  *
- * Needs your ROM and two saves standing in the Quester's Rest lobby (e.g.
- * the canvass test's qr-adenine.sav and qr-bobbo.sav). Through e2e/run.ts (a stack of its own):
+ * Needs your ROM and two saves standing in the Quester's Rest lobby
+ * (make-test-save.ts --place qr, the second with --player 1: AGENTS.md "The
+ * ROM and saves").
+ *
+ * Through e2e/run.ts (a stack of its own):
  *
  *   bun e2e/run.ts collection <rom.nds> <a.sav> <b.sav>
  *

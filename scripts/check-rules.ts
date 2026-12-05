@@ -105,8 +105,7 @@ function ramAddresses(): Map<string, Finding[]> {
 /**
  * Pages publish their dev handles typed (apps/web/src/dev.ts): a script that
  * casts `window` to its own guess of them reads whatever it guessed, and
- * keeps "working" after the handle changes (e2e/heroes.ts called an engine
- * export for months after it was removed).
+ * keeps "working" after the handle changes.
  */
 function handleCasts(): Map<string, Finding[]> {
   const found = new Map<string, Finding[]>();

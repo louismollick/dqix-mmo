@@ -6,6 +6,7 @@ made from the player's two ROMs.
 --keep: lines this tool can't pair from the ROMs are taken from older language files, the first that has the line
 (hand-paired lines the Japanese game keeps in its program code, and lines translated by an AI, flagged `ai`). A
 line paired here wins over theirs. Then run lang_pictures.py on the out file for the pictures.
+--how <file>: writes where each line came from.
 
 How the lines are paired (every US text file `X_en.*` with the Japanese file holding the same text):
 - Tables by id (the same id holds the same line in both games): `.nat` tables, the system files' text records,

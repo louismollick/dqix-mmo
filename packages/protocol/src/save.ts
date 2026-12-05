@@ -215,8 +215,8 @@ export function complete(save: Uint8Array): boolean {
  * not the title's "Creating backup" copy of `latest` (when the title loads a
  * quick save it writes slot 0 as it was, the quick save gone, and the
  * auto-save writes a new quick save moments later; storing that copy would
- * replace the newer quick save). The page's HeroSaver and the shadow host
- * (apps/shadow) store by the same rule.
+ * replace the newer quick save). The shadow host stores by this rule; the
+ * page (net/shadow.ts) tracks the save it expects stored by it too.
  */
 export function storable(save: Uint8Array, latest: Uint8Array | null): boolean {
   if (resumeSlot(save) === null || !complete(save)) return false;

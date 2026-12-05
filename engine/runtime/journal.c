@@ -13,9 +13,8 @@
  *   - a quick save asked for (autosave.c), a guest card handed in (canvass.c);
  *   - every 120 frames, a fingerprint of main RAM (FNV-1a 64, as a Visit's).
  * Everything else the page does only reads the game, or only changes the
- * picture. What it can't journal is kept the same at the session's start:
- * the clock (DQIX_RTC, DQIX_UTC_OFFSET) and the wide culling side
- * (DQIX_WIDE_CULL, as a Visit's), which the shadow is started with.
+ * picture. What it can't journal, both copies boot with the same (consoleEnv,
+ * packages/protocol/src/boot.ts).
  *
  * Format: records, little-endian, each a type byte and the frame (u32):
  *   0 complete   every record up to and including this frame has been sent

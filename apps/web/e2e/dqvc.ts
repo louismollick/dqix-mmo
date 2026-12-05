@@ -5,17 +5,17 @@
  * stock, and buys the first item. The presses are frame-exact (DQIX_INPUT),
  * from a new Hero made from the save.
  *
- * With the shadow on (docs/adr/0006-server-shadow.md; e2e/shadow.ts says how
- * to run it), the server's copy follows the whole connection: anything the
- * Wi-Fi adds that differs between the page's engine and the shadow's native
- * one is caught here (as libslirp's checksums were, built for 4-byte pointers
- * as for 8).
+ * The server's copy follows the whole connection: anything the Wi-Fi adds
+ * that differs between the page's engine and the shadow's native one is
+ * caught here (as libslirp's checksums were, built for 4-byte pointers as
+ * for 8).
  *
  *   bun e2e/run.ts dqvc <rom.nds> <qr-adenine.sav>
  *
- * The save: in the Quester's Rest lobby, Sellma not met yet (the canvass
- * test's qr-adenine.sav; other saves walk elsewhere). Screenshot:
- * e2e/dqvc-week<N>.png, the stock's first page.
+ * The save: in the Quester's Rest lobby, Sellma not met yet (other saves walk
+ * elsewhere): make-test-save.ts --place qr (AGENTS.md "The ROM and saves").
+ *
+ * Screenshot: e2e/dqvc-week<N>.png, the stock's first page.
  */
 import { parseArgs } from "node:util";
 import { dqvcWeek } from "@dqix-mmo/protocol/dqvc";

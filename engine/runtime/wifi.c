@@ -576,7 +576,9 @@ static void inc_rx_addr(uint16_t* a, int inc) {
  * misses a frame that ends exactly at the read cursor: the next frame then
  * overwrites what the firmware has not read yet, and its RX parser runs off
  * into garbage (seen in the Guests still there after one of 3-4 went home,
- * when their rings filled up: see finish_rx). */
+ * when their rings filled up: see finish_rx). Tried and reverted: REPLY1
+ * moving to REPLY2 on a CMD only sometimes (GBATEK: always), and an RXBUF-full
+ * statistics IRQ (4, at 0x80): the firmware took it but still didn't drain. */
 static int rx_fits(uint16_t len) {
     uint32_t begin = IOPORT(W_RXBufBegin) & 0x1FFE, end = IOPORT(W_RXBufEnd) & 0x1FFE;
     uint32_t wr = (uint32_t)IOPORT(W_RXBufWriteCursor) << 1, rd = (uint32_t)IOPORT(W_RXBufReadCursor) << 1;
