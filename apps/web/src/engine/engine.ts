@@ -282,7 +282,7 @@ export async function startEngine(opts: EngineOptions): Promise<Engine> {
         c.width = w;
         c.height = h;
       }
-      if (frameLog) logFrame(frameLog, entered, paged, due);
+      if (frameLog) logFrame(frameLog, entered, paged, due, skipped);
     },
     print: (s) => console.log(s),
     printErr: (s) => console.warn(s),

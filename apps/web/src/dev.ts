@@ -64,17 +64,20 @@ export interface FrameLog {
   /** Frames logged so far: the newest is count - 1. */
   count: number;
   times: Float64Array;
+  /** Pictures skipped so far (engine.ts frame skip: the frame after the one logged makes none). */
+  skipped: number;
 }
 
 /** Starts window.__dqixFrames (dev only): the engine logs each frame into it with logFrame. */
 export function publishFrameLog(): FrameLog {
-  const log = { count: 0, times: new Float64Array(FRAME_LOG * FRAME_TIMES) };
+  const log = { count: 0, times: new Float64Array(FRAME_LOG * FRAME_TIMES), skipped: 0 };
   window.__dqixFrames = log;
   return log;
 }
 
-/** One frame's times (FrameLog says which), the last now. */
-export function logFrame(log: FrameLog, entered: number, paged: number, due: number): void {
+/** One frame's times (FrameLog says which), the last now; `skip`: the next frame makes no picture. */
+export function logFrame(log: FrameLog, entered: number, paged: number, due: number, skip: boolean): void {
+  if (skip) log.skipped++;
   const i = (log.count++ % FRAME_LOG) * FRAME_TIMES;
   log.times[i] = entered;
   log.times[i + 1] = paged;

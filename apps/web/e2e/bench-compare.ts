@@ -41,6 +41,7 @@ export const MEASURES = {
   intervalP99Ms: { label: "frame interval, 99th percentile", unit: "ms", floor: 0.5 },
   intervalMaxMs: { label: "frame interval, longest", unit: "ms", floor: 2 },
   lateFramesPct: { label: "engine frames over 1.5 DS frames apart, %", unit: "%", floor: 0.5 },
+  skippedPct: { label: "pictures skipped to keep the pace (frame skip), %", unit: "%", floor: 0.5 },
   chromeCpuPct: { label: "Chrome CPU, all processes (100 = a core)", unit: "%", floor: 1 },
   rendererCpuPct: { label: "  renderer (the page)", unit: "%", floor: 1 },
   gpuCpuPct: { label: "  GPU process", unit: "%", floor: 0.5 },
@@ -179,7 +180,7 @@ export function compare(
     "rafHz",
     "gl",
   ] as const)
-    if (String(before.meta[k]) !== String(after.meta[k]))
+    if (String(before.meta[k] ?? (k === "cpu" ? 1 : "")) !== String(after.meta[k] ?? (k === "cpu" ? 1 : "")))
       console.log(`! ran differently: ${k} ${before.meta[k]} vs ${after.meta[k]} (not a fair comparison)`);
   for (const [k, m] of [
     ["before", before],

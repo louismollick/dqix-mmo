@@ -349,6 +349,7 @@ const look = (page: Page) =>
     return {
       frame: m ? (m.HEAPU32[m._dqix_frame() >> 2] ?? 0) : -1,
       logged: window.__dqixFrames?.count ?? 0,
+      skipped: window.__dqixFrames?.skipped ?? 0, // (a page from before frame skip: none)
       wasm: m?.HEAPU8.buffer.byteLength ?? 0,
       free: !!h?.free,
       x: h?.pose.x ?? 0,
@@ -439,6 +440,7 @@ async function measure(page: Page, a: Snapshot, b: Snapshot): Promise<RunMeasure
     behindFrames: span / DS_FRAME_MS - (frames - 1),
     intervalP99Ms: percentile(interval, 0.99),
     lateFramesPct: (interval.filter((t) => t > 1.5 * DS_FRAME_MS).length / interval.length) * 100,
+    skippedPct: ((b.state.skipped - a.state.skipped) / (b.logged - a.logged)) * 100,
     intervalMaxMs: Math.max(...interval),
     chromeCpuPct: pct(cpu.browser + cpu.renderer + cpu.gpu + cpu.other),
     rendererCpuPct: pct(cpu.renderer),
@@ -740,6 +742,7 @@ await benchLock();
 /** BENCH_MAX_LOAD: a run starts once the 1-minute load average is under it, and is set aside if it went over (default 3/4 of the cores). */
 const DEFAULT_MAX_LOAD = Math.round(cpus().length * 0.75);
 const MAX_LOAD = Number(process.env.BENCH_MAX_LOAD ?? DEFAULT_MAX_LOAD);
+if (!(MAX_LOAD > 0)) throw new Error("BENCH_MAX_LOAD: a load average above 0");
 /**
  * `go` once the machine is quiet (waiting up to 15 minutes for its load to
  * fall under MAX_LOAD), sampling the load every second meanwhile: what it
