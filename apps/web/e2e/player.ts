@@ -4,6 +4,7 @@ import { homedir } from "node:os";
 import { join } from "node:path";
 import { sealed } from "@dqix-mmo/protocol/save";
 import { type BrowserContext, chromium, type Page } from "playwright-core";
+import { CHROME } from "./chrome";
 import { lock } from "./lock";
 
 /** The app under test: e2e/run.ts starts a stack of its own and sets it; never `bun run dev`'s by default. */
@@ -122,7 +123,7 @@ export function profiles(args: string[] = [], { cheats = false } = {}) {
       const dir = profileDir(name);
       if (process.env.FRESH) rmSync(dir, { recursive: true, force: true });
       const c = await chromium.launchPersistentContext(dir, {
-        channel: "chrome",
+        channel: CHROME,
         args,
         viewport,
         ...more,

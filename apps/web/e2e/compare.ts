@@ -18,6 +18,7 @@
 import { readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { chromium } from "playwright-core";
+import { CHROME } from "./chrome";
 
 const [before, after, out = "e2e/compare"] = process.argv.slice(2);
 if (!before || !after) throw new Error("usage: bun e2e/compare.ts <before dir> <after dir> [out]");
@@ -83,7 +84,7 @@ window.done = (async () => {
 </script>`;
 writeFileSync(`${out}.html`, html);
 
-const browser = await chromium.launch({ channel: "chrome", headless: true });
+const browser = await chromium.launch({ channel: CHROME, headless: true });
 try {
   const page = await browser.newPage({ viewport: { width: 1800, height: 900 } });
   await page.goto(`file://${resolve(`${out}.html`)}`);
