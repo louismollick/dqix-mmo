@@ -61,7 +61,8 @@ emsdk (into `engine/build/web/`), for debugging it outside the browser.
   several can run at once. It fails if the server's copy catches a game the
   script didn't cheat in. Each script's header says what it covers and its
   arguments.
-  `e2e/player.ts` is their shared helper.
+  `e2e/player.ts` is their shared helper. `bun e2e/all.ts` makes the saves
+  and runs every one that checks the game, ending `e2e: ALL OK @ <sha>`.
 - Measuring a change's cost in the browser: `bun e2e/run.ts --ref bench
   rom.nds field.sav` runs main's stack and this tree's in turn and gives
   `bench-compare.ts`'s verdict: results made at different times drift apart.

@@ -60,8 +60,11 @@ const LOBBY = 50101;
 /** The Hero's map list in main RAM: count, then 28-byte entries (canvass.c MAP_COUNT, MAPS). */
 const MAP_COUNT = 0xf98cc;
 const MAPS = 0xf98ce;
-/** B walks into lounge 1 and talks to the guest there (engine/tests/canvass/run.sh). */
-const TALK = `${BOOT};2400:LEFT:300;2720:UP:40;2780:UP:12;2850:A:5;3050:A:5;3250:A:5;3450:A:5;3650:A:5`;
+/**
+ * B walks into lounge 1 and talks to the guest there (engine/tests/canvass/run.sh), up to the
+ * handover: that test's fifth A would talk to the guest again, and B in a dialogue never quick-saves.
+ */
+const TALK = `${BOOT};2400:LEFT:300;2720:UP:40;2780:UP:12;2850:A:5;3050:A:5;3250:A:5;3450:A:5`;
 
 function check(ok: boolean, what: string) {
   console.log(`${ok ? "ok  " : "FAIL"} ${what}`);
@@ -155,7 +158,7 @@ try {
 
   await a.goto(`${APP}?${new URLSearchParams({ DQIX_INPUT: BOOT, ...PINNED_CLOCK, ...DEV_PARAMS })}`);
   await a.locator('input[type="file"]').setInputFiles(rom);
-  const row = a.locator(".hero-log"); // the picked Hero's log (the first)
+  const row = a.locator(".heroes .hero-row.on"); // the picked Hero (the first)
   await row.getByText(/Lv \d+/).waitFor({ timeout: 900_000 });
   const listed = await a.evaluate(async () => {
     const r = await fetch(`/api/heroes?anon=${sessionStorage.getItem("dqix-anon")}`);

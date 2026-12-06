@@ -55,7 +55,7 @@ try {
   await prepare(a, saveA);
   await a.goto(`${APP}?${new URLSearchParams({ DQIX_INPUT: BOOT, ...PINNED_CLOCK, ...DEV_PARAMS })}`);
   await a.locator('input[type="file"]').setInputFiles(rom);
-  const row = a.locator(".hero-log"); // the picked Hero's log (the first)
+  const row = a.locator(".heroes .hero-row.on"); // the picked Hero (the first)
   await row.getByText(/Lv \d+/).waitFor({ timeout: 900_000 });
   const title = (await row.locator(".title").textContent()) ?? "";
   console.log(`A's Hero: ${(await row.textContent())?.replace(/\s+/g, " ")}`);

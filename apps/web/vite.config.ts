@@ -142,8 +142,10 @@ function restartOnEngine(): Plugin {
       server.watcher.add(watched);
       let soon: ReturnType<typeof setTimeout> | undefined;
       const changed = (file: string) => {
-        if (!watched.some((w) => file === w || file.startsWith(`${w}/`))) return;
-        if (/\/(__pycache__|\.[^/]*)\/|\.pyc$/.test(file)) return; // (Python's caches: not source, engine-version.ts)
+        const w = watched.find((w) => file === w || file.startsWith(`${w}/`));
+        if (w === undefined) return;
+        // (Python's caches: not source, engine-version.ts; only below `w`, as a checkout may be in a dot dir: ~/.t3/)
+        if (/\/(__pycache__|\.[^/]*)\/|\.pyc$/.test(file.slice(w.length))) return;
         clearTimeout(soon);
         soon = setTimeout(() => void server.restart(), 500);
       };
