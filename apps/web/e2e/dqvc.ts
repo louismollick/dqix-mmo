@@ -105,10 +105,8 @@ try {
   const files = [week, String(dqvcWeek())].map(
     (w) => `dqvc_d${String(15 + 7 * Number(w)).padStart(5, "0")}.bin`,
   );
-  check(
-    `week ${week}'s stock was sent (${files[0]})`,
-    files.some((f) => wfc.includes(`download YDQE ${f} (sent)`)),
-  );
+  const sent = files.find((f) => wfc.includes(`download YDQE ${f} (sent)`));
+  check(`this week's stock was sent (${sent ?? files[0]})`, sent !== undefined);
   check(
     `the shadow followed it all, the purchase too (checked ${end?.checked} of ${end?.frame})`,
     end?.stopped === null && (end?.checked ?? 0) >= DONE_AT,

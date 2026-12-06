@@ -27,7 +27,7 @@
  */
 import { execFileSync, spawn } from "node:child_process";
 import { createWriteStream, existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
-import { join, relative } from "node:path";
+import { delimiter, dirname, join, relative } from "node:path";
 import { parseArgs } from "node:util";
 import { makeTestSave, playerSave } from "../../../scripts/make-test-save";
 import { bundleEngine, engineOf, recipe } from "./ref";
@@ -35,9 +35,47 @@ import { bundleEngine, engineOf, recipe } from "./ref";
 const WEB = join(import.meta.dirname, "..");
 const ROOT = join(WEB, "../..");
 const git = (...args: string[]) => execFileSync("git", args, { cwd: ROOT }).toString().trim();
+// Every bun this run starts is this one (cron's PATH has none: run.ts and ref.ts start `bun`; each
+// child gets env: process.env, as Bun's default is the environment it started with)
+process.env.PATH = `${dirname(process.execPath)}${delimiter}${process.env.PATH ?? ""}`;
+/** relink's change to engine/ (e2e/relink.ts), undone if a killed run left it in. */
+const REPORT = join(ROOT, "engine/runtime/report.c");
+function undoRelink() {
+  const c = readFileSync(REPORT, "utf8");
+  if (c.includes("built (relink e2e)"))
+    writeFileSync(REPORT, c.replace('"built (relink e2e): %s %s\\n"', '"built: %s %s\\n"'));
+}
+undoRelink();
+
 const sha = git("rev-parse", "--short", "HEAD") + (git("status", "--porcelain") ? "+changes" : "");
+
+/** The running run.ts's process group (it and its script; its stack is in groups of its own, which it stops). */
+let group = 0;
+/** A signal came: no more scripts. */
+let stopping = false;
+/** Stops the running script: SIGTERM (run.ts stops its stack), then SIGKILL for whatever is left a minute on. */
+function stopRun(signal: NodeJS.Signals = "SIGTERM") {
+  const g = group;
+  try {
+    process.kill(-g, signal);
+  } catch {} // (gone already)
+  setTimeout(() => {
+    try {
+      process.kill(-g, "SIGKILL");
+    } catch {}
+  }, 60_000).unref();
+}
+for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"] as const)
+  process.on(signal, () => {
+    if (stopping) return; // (a second Ctrl-C)
+    stopping = true;
+    if (group) stopRun(signal);
+    console.log(`${signal}\ne2e: STOPPED @ ${sha}`);
+    setTimeout(() => process.exit(1), 5000); // (run.ts's own stop is quick)
+  });
 // A run that can't go on still ends with its last line (a scheduled run is read by it)
 process.on("uncaughtException", (e) => {
+  if (group) stopRun();
   console.log(`${e.stack ?? e}\ne2e: STOPPED @ ${sha}`);
   process.exit(1);
 });
@@ -101,15 +139,6 @@ for (const name of only ?? [])
   if (!SCRIPTS.some(([s]) => s === name)) throw new Error(`--only: no script ${name}`);
 const todo = SCRIPTS.filter(([s]) => !only || only.includes(s));
 
-/** relink's change to engine/ (e2e/relink.ts), undone if a killed run left it in. */
-const REPORT = join(ROOT, "engine/runtime/report.c");
-function undoRelink() {
-  const c = readFileSync(REPORT, "utf8");
-  if (c.includes("built (relink e2e)"))
-    writeFileSync(REPORT, c.replace('"built (relink e2e): %s %s\\n"', '"built: %s %s\\n"'));
-}
-undoRelink();
-
 // run.ts refuses a toolchain bundle older than engine/'s source; one from an older recipe is stale too
 const stamp = join(ROOT, "build/toolchain/recipe"); // (as ref.ts's)
 const read = (f: string) => (existsSync(f) ? readFileSync(f, "utf8").trim() : "");
@@ -117,6 +146,7 @@ if (bundleEngine(ROOT) !== engineOf(ROOT) || read(stamp) !== recipe(ROOT)) {
   console.log("building the toolchain bundle (older than engine/'s source or its recipe)");
   execFileSync(join(ROOT, "scripts/build-toolchain-bundle.sh"), {
     cwd: ROOT,
+    env: process.env,
     stdio: ["ignore", "ignore", "inherit"],
   });
   writeFileSync(stamp, `${recipe(ROOT)}\n`);
@@ -128,30 +158,6 @@ const HOUR = 60 * 60_000;
 // Every script builds the game in its tab, as players do (relink checks that build)
 delete process.env.PREBUILT;
 
-/** The running run.ts's process group (it and its script; its stack is in groups of its own, which it stops). */
-let group = 0;
-/** A signal came: no more scripts. */
-let stopping = false;
-/** Stops the running script: SIGTERM (run.ts stops its stack), then SIGKILL for whatever is left a minute on. */
-function stopRun(signal: NodeJS.Signals = "SIGTERM") {
-  const g = group;
-  try {
-    process.kill(-g, signal);
-  } catch {} // (gone already)
-  setTimeout(() => {
-    try {
-      process.kill(-g, "SIGKILL");
-    } catch {}
-  }, 60_000).unref();
-}
-for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"] as const)
-  process.on(signal, () => {
-    stopping = true;
-    if (group) stopRun(signal);
-    console.log(`${signal}\ne2e: STOPPED @ ${sha}`);
-    setTimeout(() => process.exit(1), 5000); // (run.ts's own stop is quick)
-  });
-
 const results: string[] = [];
 let failed = 0;
 for (const [name, ...args] of todo) {
@@ -159,8 +165,9 @@ for (const [name, ...args] of todo) {
   const t0 = Date.now();
   console.log(`${name}...`);
   const out = createWriteStream(log);
-  const run = spawn(process.execPath, ["e2e/run.ts", name, ...args], {
+  const run = spawn("bun", ["e2e/run.ts", name, ...args], {
     cwd: WEB,
+    env: process.env,
     stdio: ["ignore", "pipe", "pipe"],
     detached: true, // (a group of its own: stopped whole)
   });

@@ -35,7 +35,7 @@ export const engineOf = (root: string) =>
       "-e",
       'import { engineVersion } from "./apps/shadow/src/engine-version"; console.log(engineVersion("engine"))',
     ],
-    { cwd: root },
+    { cwd: root, env: process.env }, // (as it is now: Bun's default is the one it started with)
   )
     .toString()
     .trim();
