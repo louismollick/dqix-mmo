@@ -17,7 +17,7 @@
  *   bun e2e/bench-compare.ts <before.json> <after.json> [--all]
  *
  * --all prints every measure, not only the flagged ones. It says when the two
- * ran differently (another machine, Chrome, GL renderer, save, display, size,
+ * ran differently (another machine, Chrome, GL renderer, save, display, size, CPU slowdown,
  * headless or not, display refresh rate), since then they don't compare. Exits 1 when
  * something is worse. Doesn't need a stack: run it straight with bun.
  */
@@ -40,6 +40,7 @@ export const MEASURES = {
   behindFrames: { label: "frames behind the DS's 59.83 fps", unit: "frames", floor: 1 },
   intervalP99Ms: { label: "frame interval, 99th percentile", unit: "ms", floor: 0.5 },
   intervalMaxMs: { label: "frame interval, longest", unit: "ms", floor: 2 },
+  lateFramesPct: { label: "engine frames over 1.5 DS frames apart, %", unit: "%", floor: 0.5 },
   chromeCpuPct: { label: "Chrome CPU, all processes (100 = a core)", unit: "%", floor: 1 },
   rendererCpuPct: { label: "  renderer (the page)", unit: "%", floor: 1 },
   gpuCpuPct: { label: "  GPU process", unit: "%", floor: 0.5 },
@@ -102,6 +103,8 @@ export interface BenchResult {
     save: string;
     display: string;
     size: string;
+    /** --cpu: the page's main thread this many times slower (CDP), 1 when unset (older results: absent). */
+    cpu?: number;
     headless: boolean;
     prebuilt: boolean;
   };
@@ -170,6 +173,7 @@ export function compare(
     "save",
     "display",
     "size",
+    "cpu",
     "headless",
     "prebuilt",
     "rafHz",

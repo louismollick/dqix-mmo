@@ -35,6 +35,10 @@
  *                    profiled run comes before them and isn't counted
  *   --display D      enhanced (default) or classic
  *   --size S         1080p (default) or phone (an iPhone in landscape, 3x pixels)
+ *   --cpu N          the page's main thread N times slower (CDP's CPU throttle), from
+ *                    60 frames before each window to its end: 4 is about a
+ *                    mid-range Android phone on an M4 Pro, 2 an older iPhone.
+ *                    It slows the page's thread only, not the GPU's work
  *   --only NAMES     some scenarios (comma-separated; cold-start is one)
  *   --top N          functions in each profile (default 12)
  *   --label L        in the result's file name (e.g. before, after)
@@ -111,6 +115,7 @@ const { values: opt, positionals } = parseArgs({
     runs: { type: "string", default: "5" },
     display: { type: "string", default: "enhanced" },
     size: { type: "string", default: "1080p" },
+    cpu: { type: "string", default: "1" },
     only: { type: "string" },
     top: { type: "string", default: "12" },
     label: { type: "string" },
@@ -135,6 +140,8 @@ const SIZES = {
 } as const;
 const SIZE = opt.size === "phone" || opt.size === "1080p" ? opt.size : null;
 if (!SIZE) throw new Error("--size 1080p or phone");
+const CPU = Number(opt.cpu);
+if (!(CPU >= 1)) throw new Error("--cpu: a slowdown of 1 or more");
 
 const DS_FRAME_MS = 1000 / 59.8261;
 /** Engine frames measured per scenario. */
@@ -182,7 +189,7 @@ const DIRTY = git("status", "--porcelain").length > 0;
 const DATE = new Date().toISOString();
 /** A result's name: e2e/bench/<stem>.json, and its profiles and DS screens in e2e/bench/<stem>/. */
 const stemOf = (commit: string, dirty: boolean, label?: string) =>
-  `${DATE.slice(0, 16).replace(/[:T]/g, "-")}-${commit}${dirty ? "+" : ""}-${DISPLAY}-${SIZE}${label ? `-${label}` : ""}`;
+  `${DATE.slice(0, 16).replace(/[:T]/g, "-")}-${commit}${dirty ? "+" : ""}-${DISPLAY}-${SIZE}${CPU > 1 ? `-cpu${CPU}` : ""}${label ? `-${label}` : ""}`;
 
 /** Whose stack a run measures: this checkout's, or the ref's (run.ts --ref: APP_REF). */
 type SideName = "this" | "ref";
@@ -431,6 +438,7 @@ async function measure(page: Page, a: Snapshot, b: Snapshot): Promise<RunMeasure
     fps: ((frames - 1) / span) * 1000,
     behindFrames: span / DS_FRAME_MS - (frames - 1),
     intervalP99Ms: percentile(interval, 0.99),
+    lateFramesPct: (interval.filter((t) => t > 1.5 * DS_FRAME_MS).length / interval.length) * 100,
     intervalMaxMs: Math.max(...interval),
     chromeCpuPct: pct(cpu.browser + cpu.renderer + cpu.gpu + cpu.other),
     rendererCpuPct: pct(cpu.renderer),
@@ -573,8 +581,15 @@ async function run(
     const dir = profileDir(profile);
     const result: RunResult = {};
     for (const s of scenarios) {
-      if ((await frameOf(page)) >= s.from)
-        throw new Error(`${s.name}: the game is past frame ${s.from} already (the run before it was slow)`);
+      const settle = CPU > 1 ? 60 : 0; // (frames slowed before the window: it starts in a steady state)
+      if ((await frameOf(page)) >= s.from - settle)
+        throw new Error(
+          `${s.name}: the game is past frame ${s.from - settle} already (the run before it was slow)`,
+        );
+      if (CPU > 1) {
+        await untilFrame(page, s.from - settle);
+        await cdp.send("Emulation.setCPUThrottlingRate", { rate: CPU });
+      }
       await untilFrame(page, s.from);
       const want = s.expect;
       const a = await snapshot(page, cdp, dir);
@@ -591,6 +606,7 @@ async function run(
         middle = await look(page);
         await untilFrame(page, s.from + FRAMES);
         if (profiled) cpu = (await cdp.send("Profiler.stop")).profile as CpuProfile;
+        if (CPU > 1) await cdp.send("Emulation.setCPUThrottlingRate", { rate: 1 });
         b = await snapshot(page, cdp, dir);
         after = b.state;
         if (profiled) {
@@ -779,7 +795,7 @@ for (const side of sides) {
   profileDir(profileNames(side.name).cold);
 }
 console.log(
-  `bench: ${DISPLAY}, ${SIZE}, ${HEADED ? "headed" : "headless"}, ${runs} runs (+1 profiled)${ab ? `, ref ${process.env.REF_COMMIT} and this checkout in turn` : ""}`,
+  `bench: ${DISPLAY}, ${SIZE}${CPU > 1 ? `, CPU ${CPU}x slower` : ""}, ${HEADED ? "headed" : "headless"}, ${runs} runs (+1 profiled)${ab ? `, ref ${process.env.REF_COMMIT} and this checkout in turn` : ""}`,
 );
 if (scenarios.length)
   for (let i = 0; i <= runs; i++)
@@ -788,9 +804,12 @@ if (scenarios.length)
       // (the first run on a profile builds the game: minutes; not measured, so not set aside)
       const { out: r, load } =
         i === 0
-          ? { out: await own<Awaited<ReturnType<typeof run>>>("0", 20, side), load: loadavg()[0] ?? 0 }
+          ? {
+              out: await own<Awaited<ReturnType<typeof run>>>("0", CPU > 1 ? 30 : 20, side),
+              load: loadavg()[0] ?? 0,
+            }
           : await quiet(said(side, `run ${i}`), () =>
-              own<Awaited<ReturnType<typeof run>>>(String(i), 5, side),
+              own<Awaited<ReturnType<typeof run>>>(String(i), CPU > 1 ? 12 : 5, side),
             );
       if (i > 0) side.meta.load.push(load);
       side.meta.chrome = r.chrome;
@@ -848,6 +867,7 @@ for (const side of sides) {
       save: createHash("sha256").update(readFileSync(save)).digest("hex").slice(0, 12),
       display: DISPLAY,
       size: SIZE,
+      cpu: CPU,
       headless: !HEADED,
       prebuilt: !!process.env.PREBUILT,
     },
