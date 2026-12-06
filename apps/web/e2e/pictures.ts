@@ -21,8 +21,11 @@
  * first run builds them, some minutes). This checkout's bundle is built too
  * when older than engine/ or its recipe (ref.ts). The pictures go to engine/build/pictures/shots-{ref,tree},
  * the sheet to engine/build/pictures/compare.png (and .html): look at it
- * whatever the verdict. REF's browser profiles are apart from this tree's
- * (E2E_PROFILES/ref), so neither rebuilds the game in its tab for the other.
+ * whatever the verdict. Each side has browser profiles of its own
+ * (E2E_PROFILES/pictures-ref, /pictures-tree), so neither rebuilds the game
+ * in its tab for the other, and no other checkout's layout.ts run shares
+ * them (with the shared ones, this tree's Chrome closed mid-run in 3 of 7
+ * runs, REF's in none).
  * A change to layout.ts's runs or shots differs from REF's by design. One
  * run at a time per checkout (ref.ts's lock), and no other layout.ts run in
  * this one meanwhile (it writes the same screenshots). Both sides build the
@@ -115,8 +118,8 @@ async function layout(side: "ref" | "tree", checkout: string, env: Record<string
   return ok;
 }
 const profiles = process.env.E2E_PROFILES ?? join(homedir(), ".cache", "dqix-mmo-e2e"); // (player.ts PROFILES)
-const refOk = await layout("ref", ref.root, { E2E_PROFILES: join(profiles, "ref") });
-const treeOk = await layout("tree", ROOT);
+const refOk = await layout("ref", ref.root, { E2E_PROFILES: join(profiles, "pictures-ref") });
+const treeOk = await layout("tree", ROOT, { E2E_PROFILES: join(profiles, "pictures-tree") });
 const same = await timed("compare", () =>
   run(
     "bun",
