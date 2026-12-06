@@ -672,7 +672,11 @@ async function clearOfWindows(page: Page, what: string) {
   if (over.length) throw new Error(`${what}: ${over.join("; ")}`);
 }
 
-/** At 720p: the Classic switch (the DS's own picture) and back, then the WebGL context lost: software from then on. */
+/**
+ * At 720p: the Classic switch (the DS's own picture) and back, then the WebGL
+ * context lost: software from then on. Taken while the game runs (not at a
+ * set frame): pictures.ts leaves these two shots out.
+ */
 async function switches(page: Page) {
   // back from Equip to the field (B), the game running again: over the game's windows the HUD's switch makes way
   await page.evaluate(() => Object.assign(window, { __dqixPause: undefined }));
@@ -748,6 +752,8 @@ if (opt["classic-crc"]) {
   if (!(size in SIZES)) throw new Error(`unknown size ${size}`);
   console.log(`${BROWSER} ${size}`);
   const only = opt.runs?.split(",");
+  const unknown = only?.filter((n) => !RUNS.some((r) => r.name === n));
+  if (unknown?.length) throw new Error(`--runs: no run named ${unknown.join(", ")}`);
   const runs = size === "720p" ? RUNS.slice(0, 1) : RUNS.filter((r) => !only || only.includes(r.name));
   const ctx = await open(size);
   try {

@@ -66,6 +66,10 @@ emsdk (into `engine/build/web/`), for debugging it outside the browser.
 - Measuring a change's cost in the browser: `bun e2e/run.ts --ref bench
   rom.nds field.sav` runs main's stack and this tree's in turn and gives
   `bench-compare.ts`'s verdict: results made at different times drift apart.
+- Did Enhanced's pictures change? `cd apps/web && bun e2e/pictures.ts
+  rom.nds qr.sav field.sav pavo.sav` takes layout.ts's screenshots in
+  origin/main's checkout and in this one and fails when a picture differs
+  beyond the noise (its header says how much, and how it was measured).
 - Tools that need no stack (from `apps/web`): `bun e2e/prod.ts rom.nds`
   checks the live site; `bun e2e/compare.ts <before dir> <after dir>` puts
   screenshots side by side; `bun e2e/bench-compare.ts e2e/bench/<before>.json

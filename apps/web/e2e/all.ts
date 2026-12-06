@@ -3,7 +3,8 @@
  * e2e/run.ts (a stack of its own), so a broken one is noticed: run it on main
  * regularly and before a big change. Not here: the measurements (bench,
  * first-frame, build-time, latency), the live site (prod), language (it
- * needs a language file, and only takes screenshots), and these scripts'
+ * needs a language file, and only takes screenshots), pictures (a change
+ * against main: layout's pictures, compared), and these scripts'
  * other modes: invite --restart/--crash/--crash-host, visit --leave/--hud/
  * --walk, visit-shadow --leave, layout's phone-portrait.
  *
@@ -30,7 +31,7 @@ import { createWriteStream, existsSync, mkdirSync, readdirSync, readFileSync, wr
 import { delimiter, dirname, join, relative } from "node:path";
 import { parseArgs } from "node:util";
 import { makeTestSave, playerSave } from "../../../scripts/make-test-save";
-import { bundleEngine, engineOf, recipe } from "./ref";
+import { freshBundle } from "./ref";
 
 const WEB = join(import.meta.dirname, "..");
 const ROOT = join(WEB, "../..");
@@ -118,7 +119,7 @@ const SCRIPTS: [string, ...string[]][] = [
   ["visit-shadow", rom, host, guest],
   ["relink", rom],
 ];
-/** The other files in e2e/: helpers, measurements, the live site, and language (needs a language file, only screenshots). */
+/** The other files in e2e/: helpers, measurements, the live site, language (needs a language file, only screenshots), and pictures (a change against main). */
 const LEFT_OUT = ["all", "run", "player", "chrome", "lock", "ref", "compare", "bench-compare"].concat([
   "bench",
   "first-frame",
@@ -126,6 +127,7 @@ const LEFT_OUT = ["all", "run", "player", "chrome", "lock", "ref", "compare", "b
   "latency",
   "prod",
   "language",
+  "pictures",
 ]);
 for (const f of readdirSync(import.meta.dirname).filter((f) => f.endsWith(".ts"))) {
   const name = f.slice(0, -3);
@@ -139,18 +141,7 @@ for (const name of only ?? [])
   if (!SCRIPTS.some(([s]) => s === name)) throw new Error(`--only: no script ${name}`);
 const todo = SCRIPTS.filter(([s]) => !only || only.includes(s));
 
-// run.ts refuses a toolchain bundle older than engine/'s source; one from an older recipe is stale too
-const stamp = join(ROOT, "build/toolchain/recipe"); // (as ref.ts's)
-const read = (f: string) => (existsSync(f) ? readFileSync(f, "utf8").trim() : "");
-if (bundleEngine(ROOT) !== engineOf(ROOT) || read(stamp) !== recipe(ROOT)) {
-  console.log("building the toolchain bundle (older than engine/'s source or its recipe)");
-  execFileSync(join(ROOT, "scripts/build-toolchain-bundle.sh"), {
-    cwd: ROOT,
-    env: process.env,
-    stdio: ["ignore", "ignore", "inherit"],
-  });
-  writeFileSync(stamp, `${recipe(ROOT)}\n`);
-}
+freshBundle(ROOT);
 
 const LOGS = join(ROOT, "engine/build/e2e-all", new Date().toISOString().replace(/[:.]/g, "-"));
 mkdirSync(LOGS, { recursive: true });
