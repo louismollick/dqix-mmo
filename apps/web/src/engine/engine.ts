@@ -82,6 +82,8 @@ export interface DqixModule {
   _dqix_bootskip?(): number;
   /** A skipped scene: no sound, and one frame in `every` drawn (0: back to normal). */
   _dqix_set_unseen(every: number): void;
+  /** Frame skip: the next frame makes no picture (nextFrameTime, when the page is behind the DS's pace): 1, or 0 when it can't be (a name's keyboard shows). */
+  _dqix_skip_next(): number;
   _malloc(size: number): number;
   _free(ptr: number): void;
 }
@@ -186,6 +188,8 @@ export interface FrameContext {
   audio: Int16Array;
   /** Enhanced: where each screen is on the GPU canvas (see Screens.draw), or null when the page draws `screen`. */
   layout: Float32Array | null;
+  /** False on a frame skipped to catch up (nextFrameTime): `screen` and the picture are the last frame's, so draw nothing. */
+  drawn: boolean;
   setInput(input: EngineInput): void;
 }
 
@@ -254,7 +258,7 @@ export async function startEngine(opts: EngineOptions): Promise<Engine> {
       const audio = new Int16Array(m.HEAPU8.buffer, m._dqix_audio(), m._dqix_audio_frames() * 2);
       const at = m._dqix_gl_layout();
       const layout = at ? new Float32Array(m.HEAPU8.buffer, at, LAYOUT_FLOATS) : null;
-      opts.onFrame({ module: m, frame, screen, audio, layout, setInput });
+      opts.onFrame({ module: m, frame, screen, audio, layout, drawn: !skipped, setInput });
       if (frame % SAVE_CHECK_EVERY === 0) {
         const save = m.FS.analyzePath(SAVE_PATH).exists ? m.FS.readFile(SAVE_PATH) : null;
         if (save && !sameBytes(save, lastSave)) {
@@ -263,7 +267,7 @@ export async function startEngine(opts: EngineOptions): Promise<Engine> {
         }
       }
       const paged = frameLog ? performance.now() : 0;
-      await (fast ? breathe() : DEV_FAST ? devFast(m) : nextFrameTime());
+      await (fast ? breathe() : DEV_FAST ? devFast(m) : nextFrameTime(m));
       const wasHeld = !!held;
       while (held) await held;
       // (not after a hold: what answered the page's question while the game was held isn't the game's)
@@ -273,7 +277,8 @@ export async function startEngine(opts: EngineOptions): Promise<Engine> {
       const c = opts.canvas;
       const w = Math.round(c.clientWidth * devicePixelRatio);
       const h = Math.round(c.clientHeight * devicePixelRatio);
-      if (c.width !== w || c.height !== h) {
+      // (not before a skipped frame: resizing clears the picture just drawn, and the skipped one draws none)
+      if (!skipped && (c.width !== w || c.height !== h)) {
         c.width = w;
         c.height = h;
       }
@@ -306,6 +311,7 @@ export async function startEngine(opts: EngineOptions): Promise<Engine> {
       if (on === fast) return;
       fast = on;
       nextDue = 0; // (back at the DS's pace from now, not catching up)
+      skipped = false;
     },
   };
 }
@@ -339,19 +345,35 @@ const DEV_FAST = import.meta.env.DEV && new URLSearchParams(location.search).has
 let fastFrames = 0;
 async function devFast(m: DqixModule) {
   const w = window as { __dqixPause?: number; __dqixPaced?: boolean };
-  if (w.__dqixPaced) return nextFrameTime();
+  if (w.__dqixPaced) return nextFrameTime(m);
   const at = () => m.HEAPU32[m._dqix_frame() >> 2] ?? 0;
   while (w.__dqixPause !== undefined && at() >= w.__dqixPause) await new Promise((r) => setTimeout(r, 16));
   if (++fastFrames % 4 === 0) await new Promise((r) => setTimeout(r, 0));
 }
 
-/** Waits for the display, but never runs faster than the DS (120 Hz screens skip every other refresh). */
+/**
+ * Waits for the display, but never runs faster than the DS (120 Hz screens skip every other refresh).
+ * A device too slow for the DS's pace (a phone) falls behind; a whole frame behind, the next frame runs
+ * at once and makes no picture (frame skip: its 2D and the page's drawing; never two in a row), so the
+ * game and its sound keep their speed and the picture comes every other frame instead. Further behind
+ * than MAX_BEHIND_MS (a held or background tab, a device far too slow), the time is let go.
+ */
 let nextDue = 0;
-async function nextFrameTime() {
+/** The frame running now was skipped (nextFrameTime). */
+let skipped = false;
+const MAX_BEHIND_MS = 4 * DS_FRAME_MS;
+async function nextFrameTime(m: DqixModule) {
+  const behind = nextDue ? performance.now() - nextDue : 0;
+  if (!skipped && behind >= DS_FRAME_MS && behind <= MAX_BEHIND_MS && m._dqix_skip_next()) {
+    skipped = true;
+    nextDue += DS_FRAME_MS;
+    return;
+  }
+  skipped = false;
   for (;;) {
     const t = await new Promise<number>((r) => requestAnimationFrame(r));
     if (t >= nextDue - 2) {
-      nextDue = Math.max(nextDue + DS_FRAME_MS, t);
+      nextDue = t - nextDue > MAX_BEHIND_MS ? t + DS_FRAME_MS : nextDue + DS_FRAME_MS; // (behind: the debt kept for frame skip)
       return;
     }
   }

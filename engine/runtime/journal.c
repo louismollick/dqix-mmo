@@ -74,7 +74,8 @@ int journal_recording(void) { return mode() == 1; }
 int journal_replaying(void) { return mode() == 2; }
 int shadow_mode(void) { static int on = -1; if (on < 0) on = getenv("DQIX_SHADOW") != NULL; return on; }
 int g_unseen;
-int unseen_frame(void) { return g_unseen && g_frame % (unsigned)g_unseen != 0; }
+uint64_t g_skip_frame = ~0ull;
+int unseen_frame(void) { return (g_unseen && g_frame % (unsigned)g_unseen != 0) || g_frame == g_skip_frame; }
 int quiet_frame(void) { return shadow_mode() || unseen_frame(); }
 
 static uint64_t ram_hash(void) {
