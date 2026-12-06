@@ -1,5 +1,6 @@
-# Lint, typecheck and test everything that doesn't need a ROM. main's run is
-# the deploy workflow's first job (deploy.yml): nothing ships before it passes.
+# Lint, typecheck and test everything that doesn't need a ROM, and (`rom`)
+# the engine's tests that do, on a desktop that has one. main's run is the
+# deploy workflow's first job (deploy.yml): nothing ships before it passes.
 name: ci
 on:
   push:
@@ -19,8 +20,7 @@ jobs:
       - uses: oven-sh/setup-bun@v2
       - run: bun install --frozen-lockfile
       - run: bun run check
-  # The engine's tests that need no ROM. The ones that do run before a push
-  # on the developer's machine (.githooks/pre-push).
+  # The engine's tests that need no ROM.
   engine:
     runs-on: ubuntu-latest
     steps:
@@ -30,3 +30,55 @@ jobs:
       - run: python3 engine/tests/semantics/run.py 2000
       # the relay's TLS
       - run: engine/tests/relay_tls/run.sh
+  # Whether this PR or push to main changes what `rom` tests (the paths of
+  # .githooks/pre-push), against the PR's base or the commit pushed over. Not
+  # a `paths:` filter: those don't apply under workflow_call.
+  changes:
+    runs-on: ubuntu-latest
+    outputs:
+      native: ${{ steps.diff.outputs.native }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - id: diff
+        env:
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          paths="engine apps/shadow packages/protocol scripts/visit-test.ts scripts/native-build.ts scripts/make-test-save.ts"
+          # A push to a branch other than main: its PR's run tests it (once, not twice on the one desktop).
+          if [ "${{ github.event_name }}" = push ] && [ "${{ github.ref_type }}" = branch ] && [ "${{ github.ref_name }}" != main ]
+          then native=false
+          # A new branch (all zeros), no base or an unknown commit: changed.
+          elif git cat-file -e "$BASE^{commit}" 2>/dev/null && git diff --quiet "$BASE" HEAD -- $paths
+          then native=false
+          else native=true
+          fi
+          echo "native=$native" | tee -a "$GITHUB_OUTPUT"
+  # The engine's tests that need the ROM (as .githooks/pre-push), on the
+  # owner's desktop: a self-hosted runner labelled `rom` whose .env sets
+  # DQIX_ROM to the folder with dqix.nds and base.sav (and that has clang,
+  # lld, make and python3 with PyYAML). Only when `changes` says so, so an
+  # offline desktop holds up only engine, shadow and protocol changes.
+  # Nothing built from the ROM leaves that machine: no artifacts, no cache
+  # action.
+  rom:
+    needs: changes
+    if: needs.changes.outputs.native == 'true'
+    runs-on: [self-hosted, rom]
+    timeout-minutes: 60
+    env:
+      PIC: -fPIC # Linux links dqixcore.so only from PIC objects
+    steps:
+      - uses: actions/checkout@v4
+      # The build (the extracted and recompiled game, objects, test runs) is kept between runs
+      # outside the checkout, which checkout's clean empties; it rebuilds what changed
+      # (scripts/native-build.ts).
+      - run: mkdir -p ~/dqix-ci-cache/engine-build/saves && ln -sfn ~/dqix-ci-cache/engine-build engine/build
+      - uses: oven-sh/setup-bun@v2
+      - run: bun install --frozen-lockfile
+      - run: engine/tests/visit/run.sh "$DQIX_ROM/dqix.nds" 2 walk,menu,end --twice --shadow --base "$DQIX_ROM/base.sav"
+      - run: bun scripts/make-test-save.ts "$DQIX_ROM/base.sav" engine/build/saves/field.sav --place stornway-field
+      - run: engine/tests/shadow/run.sh "$DQIX_ROM/dqix.nds" engine/build/saves/field.sav
+      - run: |
+          echo "native: ALL OK @ $(git rev-parse --short HEAD)"
