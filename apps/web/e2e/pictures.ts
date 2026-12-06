@@ -23,9 +23,9 @@
  * the sheet to engine/build/pictures/compare.png (and .html): look at it
  * whatever the verdict. Each side has browser profiles of its own
  * (E2E_PROFILES/pictures-ref, /pictures-tree), so neither rebuilds the game
- * in its tab for the other, and no other checkout's layout.ts run shares
- * them (with the shared ones, this tree's Chrome closed mid-run in 3 of 7
- * runs, REF's in none).
+ * in its tab for the other or waits on another checkout's layout.ts run.
+ * Both sides draw with the same Chrome (e2e/chrome.ts): a REF from before it
+ * is refused.
  * A change to layout.ts's runs or shots differs from REF's by design. One
  * run at a time per checkout (ref.ts's lock), and no other layout.ts run in
  * this one meanwhile (it writes the same screenshots). Both sides build the
@@ -33,7 +33,7 @@
  * E2E_HEADED=1 (player.ts).
  */
 import { spawnSync } from "node:child_process";
-import { copyFileSync, mkdirSync, readdirSync, rmSync, statSync } from "node:fs";
+import { copyFileSync, existsSync, mkdirSync, readdirSync, rmSync, statSync } from "node:fs";
 import { homedir } from "node:os";
 import { join, resolve } from "node:path";
 import { parseArgs } from "node:util";
@@ -93,6 +93,8 @@ async function timed<T>(what: string, f: () => T | Promise<T>): Promise<T> {
 
 const ref = await timed("REF's checkout", () => refCheckout(ROOT, opt.ref));
 console.log(`${opt.ref} (${ref.commit}) vs this tree`);
+if (!existsSync(join(ref.root, "apps/web/e2e/chrome.ts")))
+  throw new Error(`${opt.ref} has no e2e/chrome.ts (#94): its pictures would come from another Chrome`);
 await timed("this tree's bundle", () => freshBundle(ROOT));
 
 /**
