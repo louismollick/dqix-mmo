@@ -101,8 +101,14 @@ try {
     wfc.some((l) => l.endsWith("count attr //: 1 file")),
   );
   // week N's stock is that Friday's file: dqvc_d<days since 1 July 2010>, Friday 16 July 2010 + 7N
-  const file = `dqvc_d${String(15 + 7 * Number(week)).padStart(5, "0")}.bin`;
-  check(`week ${week}'s stock was sent (${file})`, wfc.includes(`download YDQE ${file} (sent)`));
+  // (the week then or now: a run over Friday's restock may have opened the Hero on either side of it)
+  const files = [week, String(dqvcWeek())].map(
+    (w) => `dqvc_d${String(15 + 7 * Number(w)).padStart(5, "0")}.bin`,
+  );
+  check(
+    `week ${week}'s stock was sent (${files[0]})`,
+    files.some((f) => wfc.includes(`download YDQE ${f} (sent)`)),
+  );
   check(
     `the shadow followed it all, the purchase too (checked ${end?.checked} of ${end?.frame})`,
     end?.stopped === null && (end?.checked ?? 0) >= DONE_AT,

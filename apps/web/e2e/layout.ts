@@ -736,7 +736,11 @@ if (opt["classic-crc"]) {
       stdio: "inherit",
       env: process.env, // (as it is now: Bun's default is the one it started with)
     });
-    if (run.status) process.exit(run.status);
+    // (null: killed by a signal, e.g. out of memory: its size wasn't checked)
+    if (run.status !== 0) {
+      console.log(`FAIL ${size}: ${run.error ?? `exited ${run.status ?? run.signal}`}`);
+      process.exit(run.status || 1);
+    }
   }
 } else {
   const size = opt.only as Size;
