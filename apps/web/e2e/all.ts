@@ -2,17 +2,25 @@
  * Every e2e script that checks the game, one after another, each through
  * e2e/run.ts (a stack of its own), so a broken one is noticed: run it on main
  * regularly and before a big change. Not here: the measurements (bench,
- * first-frame, build-time, latency), the live site (prod) and language (it
- * needs a language file, and only takes screenshots).
+ * first-frame, build-time, latency), the live site (prod), language (it
+ * needs a language file, and only takes screenshots), and these scripts'
+ * other modes: invite --restart/--crash/--crash-host, visit --leave/--hud/
+ * --walk, visit-shadow --leave, layout's phone-portrait.
  *
  *   bun e2e/all.ts [--only ghosts,visit]
  *
+ * Run it in a checkout nothing else uses meanwhile (not one with `bun run dev`
+ * or other e2e runs): relink changes its engine/ and toolchain bundle. Needs
+ * what any e2e run does: Google Chrome (not Chromium), scripts/setup-toolchain.sh
+ * once, and bun.
+ *
  * First the toolchain bundle, if it's older than engine/'s source or its
- * recipe (e2e/ref.ts), and the saves, from the main checkout's rom/ (AGENTS.md "The ROM and saves") into
- * engine/build/saves/all/. Each script's output goes to
+ * recipe (e2e/ref.ts), and the saves, from the main checkout's rom/
+ * (AGENTS.md "The ROM and saves"), into engine/build/saves/all/. Each script's output goes to
  * engine/build/e2e-all/<run>/<script>.log (its first line names its stack's
  * logs). Then one line per script and a last one, `e2e: ALL OK @ <sha>` or
- * `e2e: N FAILED @ <sha>`; the exit code is 0 only for the first.
+ * `e2e: N FAILED @ <sha>` (or `e2e: STOPPED @ <sha>`: setup failed, or a
+ * signal); the exit code is 0 only for ALL OK.
  * relink goes last: it changes engine/ while it runs (a change it left in, if
  * it was killed, is undone). A script that runs over an hour is stopped and
  * fails. Every e2e/*.ts is either here or in LEFT_OUT.
@@ -27,6 +35,12 @@ import { bundleEngine, engineOf, recipe } from "./ref";
 const WEB = join(import.meta.dirname, "..");
 const ROOT = join(WEB, "../..");
 const git = (...args: string[]) => execFileSync("git", args, { cwd: ROOT }).toString().trim();
+const sha = git("rev-parse", "--short", "HEAD") + (git("status", "--porcelain") ? "+changes" : "");
+// A run that can't go on still ends with its last line (a scheduled run is read by it)
+process.on("uncaughtException", (e) => {
+  console.log(`${e.stack ?? e}\ne2e: STOPPED @ ${sha}`);
+  process.exit(1);
+});
 const ROMS = join(git("rev-parse", "--path-format=absolute", "--git-common-dir"), "../rom");
 const rom = join(ROMS, "dqix.nds");
 const base = join(ROMS, "base.sav");
@@ -108,7 +122,6 @@ if (bundleEngine(ROOT) !== engineOf(ROOT) || read(stamp) !== recipe(ROOT)) {
   writeFileSync(stamp, `${recipe(ROOT)}\n`);
 }
 
-const sha = git("rev-parse", "--short", "HEAD") + (git("status", "--porcelain") ? "+changes" : "");
 const LOGS = join(ROOT, "engine/build/e2e-all", new Date().toISOString().replace(/[:.]/g, "-"));
 mkdirSync(LOGS, { recursive: true });
 const HOUR = 60 * 60_000;
@@ -117,6 +130,8 @@ delete process.env.PREBUILT;
 
 /** The running run.ts's process group (it and its script; its stack is in groups of its own, which it stops). */
 let group = 0;
+/** A signal came: no more scripts. */
+let stopping = false;
 /** Stops the running script: SIGTERM (run.ts stops its stack), then SIGKILL for whatever is left a minute on. */
 function stopRun(signal: NodeJS.Signals = "SIGTERM") {
   const g = group;
@@ -131,8 +146,9 @@ function stopRun(signal: NodeJS.Signals = "SIGTERM") {
 }
 for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"] as const)
   process.on(signal, () => {
+    stopping = true;
     if (group) stopRun(signal);
-    process.exitCode = 1;
+    console.log(`${signal}\ne2e: STOPPED @ ${sha}`);
     setTimeout(() => process.exit(1), 5000); // (run.ts's own stop is quick)
   });
 
@@ -143,7 +159,7 @@ for (const [name, ...args] of todo) {
   const t0 = Date.now();
   console.log(`${name}...`);
   const out = createWriteStream(log);
-  const run = spawn("bun", ["e2e/run.ts", name, ...args], {
+  const run = spawn(process.execPath, ["e2e/run.ts", name, ...args], {
     cwd: WEB,
     stdio: ["ignore", "pipe", "pipe"],
     detached: true, // (a group of its own: stopped whole)
@@ -160,6 +176,7 @@ for (const [name, ...args] of todo) {
   group = 0;
   undoRelink();
   await new Promise((r) => out.end(r));
+  if (stopping) process.exit(1);
   const s = Math.round((Date.now() - t0) / 1000);
   const line = `${code ? "FAIL" : "ok  "} ${name.padEnd(12)} ${`${Math.floor(s / 60)}m${String(s % 60).padStart(2, "0")}s`.padStart(7)}  ${relative(ROOT, log)}`;
   if (code) failed++;
