@@ -82,4 +82,5 @@ jobs:
       - run: engine/tests/visit/run.sh "$DQIX_ROM/dqix.nds" 2 walk,menu,end --twice --shadow --base "$DQIX_ROM/base.sav"
       - run: bun scripts/make-test-save.ts "$DQIX_ROM/base.sav" engine/build/saves/field.sav --place stornway-field
       - run: engine/tests/shadow/run.sh "$DQIX_ROM/dqix.nds" engine/build/saves/field.sav
-      - run: echo "native: ALL OK @ $(git rev-parse --short HEAD)"
+      - run: |
+          echo "native: ALL OK @ $(git rev-parse --short HEAD)"
