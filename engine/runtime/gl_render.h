@@ -9,6 +9,7 @@ void gl_render_set_scale(int scale);
 #define GL_MAX_SCALE 12                               /* the highest 3D resolution offered */
 int gl_render_max_scale(void);                        /* ...that this GPU can hold */
 int gl_render_ok(void);                               /* 0: not even 1x fits in the GPU's memory (use the software path) */
+int gl_render_missing_3d(void);                       /* 1: the 3D layer shows, but there is no 3D picture to show yet (new buffers) */
 extern int g_gl_soft_shade;                           /* above 1x: the game's stepped (toon) shading as a smooth ramp */
 extern int g_gl_bars;                                 /* widescreen: black sides (a scene made for the DS's width) */
 extern int g_gl_soft_alpha;                           /* above 1x: textures with alpha levels drawn smooth */

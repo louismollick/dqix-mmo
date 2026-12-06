@@ -124,6 +124,10 @@ void web_gl_init(void) {
     set_enhanced(want);
 }
 
+/* Frames shown without the 3D they had (the DS's 2D picture alone), for tests (e2e: heroes.ts) */
+static int g_missing_3d;
+EMSCRIPTEN_KEEPALIVE int dqix_gl_missing_3d(void) { return g_missing_3d; }
+
 /* Once a frame at VBlank (frontend_none.c), before the page's turn: compose and draw. */
 void web_gl_frame(void) {
     if (!g_enhanced || unseen_frame()) return;
@@ -140,6 +144,7 @@ void web_gl_frame(void) {
     layout_ui(o);
     uint16_t pow; memcpy(&pow, &g_io[0x304], 2);
     gl_compose((pow >> 15) & 1, pow & 1);
+    g_missing_3d += gl_render_missing_3d();
     layout_update(o, (pow >> 15) & 1);
     layout_canvas(o, &v, w, h);
     gl_present(&v);

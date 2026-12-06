@@ -12,6 +12,7 @@
 #include "layout.h"
 #include "upstream_globals.h"
 #include "dqix_ram.h"
+#include "journal.h"
 
 static int g_scene_stack;                                         /* this frame: show stacked (both screens are one picture) */
 static int g_ui_plain;                                            /* dynamic widescreen: a menu screen of its own: the DS's picture as it is, 4:3 at the right */
@@ -113,9 +114,11 @@ int layout_top_map(void) {
  *   a movie: on both screens -> LAYOUT_STACKED, on one -> LAYOUT_SINGLE
  *          (the opening movie: its own screen, even while it is black)
  * A fade (master brightness) or black on both screens decides nothing: the
- * layout before it stays (upstream shows the DS's picture 4:3 then). A new
- * layout must hold a few frames first, so a frame or two between two pages
- * doesn't flicker. */
+ * layout before it stays (upstream shows the DS's picture 4:3 then). Except a
+ * fade in from both screens black: it shows what comes next, so that decides
+ * at once (not Attributes' top page fading in alone in the field's layout, nor
+ * the field and its map fading in as two pages). Otherwise a new layout must
+ * hold a few frames first, so a frame or two between two pages doesn't flicker. */
 static int screen_engine(int scr, int a_on_top) { return (scr == 0) == (a_on_top != 0) ? 0 : 1; }
 static int screen_lit(int scr, int a_on_top) {                    /* how much of a screen's 2D picture isn't black (0..100) */
     const uint32_t* px = g_engine_out[screen_engine(scr, a_on_top)];
@@ -130,11 +133,20 @@ static int fading(void) {                                         /* either engi
     }
     return 0;
 }
-/* What the game shows now (-1: a fade or black, nothing to go by) */
-static int mode_candidate(int a_on_top, int* scr) {
+static int black_level(int least) {                               /* how far the engines have faded to black (0..16: black): */
+    int lv[2];                                                    /* the most either has, or (least) the least */
+    for (int e = 0; e < 2; e++) {
+        uint16_t mb; memcpy(&mb, &g_io[e * 0x1000 + 0x6C], 2);
+        int f = (mb & 31) > 16 ? 16 : mb & 31;
+        lv[e] = (mb >> 14) == 2 ? f : 0;
+    }
+    return least ? (lv[0] < lv[1] ? lv[0] : lv[1]) : (lv[0] > lv[1] ? lv[0] : lv[1]);
+}
+/* What the game shows now (-1: a fade or black, nothing to go by, unless `in`: fading in from black) */
+static int mode_candidate(int a_on_top, int* scr, int in) {
     uint64_t ov = overlays_loaded_mask();
     int side = 0, which = gl_wide_shown(&side);
-    if (fading()) return -1;
+    if (fading() && !in) return -1;
     int lit[2] = { screen_lit(0, a_on_top), screen_lit(1, a_on_top) };
     if (scene_movie_playing() || g_scene_stack) {                 /* a movie: on both screens, or on one (a line or two under it: hidden) */
         if (lit[0] < 1 && lit[1] < 1) return -1;
@@ -167,18 +179,28 @@ static int mode_candidate(int a_on_top, int* scr) {
 static void mode_update(const LayoutOpts* o, int a_on_top) {
     static int cand = LAYOUT_WORLD, cand_scr, frames;
     if (!(o->gl && o->wide && o->own_hud)) { g_mode = LAYOUT_WORLD; return; }
-    int scr = 1, c = mode_candidate(a_on_top, &scr);
+    static int was_black, last_level, in;                         /* (in: fading in from both screens black, until the fade is over) */
+    int level = black_level(0);
+    if (black_level(1) >= 16) { was_black = 1; in = 0; }
+    else if (level == 0 || level > last_level) was_black = in = 0;   /* done, or fading out again */
+    else if (level < last_level && was_black) in = 1;
+    last_level = level;
+    /* (not its first step, level 15, which can come before the game has drawn both screens: two pages read as
+     * one; nor while frames go mostly undrawn, under the page's cover or a skipped scene: nobody sees the fade,
+     * and the cover waits for the layout the game lands in, not a screen it fades in and out of on the way) */
+    int fast = in && level <= 14 && g_unseen <= 1;
+    int scr = 1, c = mode_candidate(a_on_top, &scr, fast);
     if (c < 0) frames = 0;
     else if (c == g_mode && (c != LAYOUT_SINGLE || scr == g_mode_screen)) frames = 0;
     else {
         if (c != cand || scr != cand_scr) { cand = c; cand_scr = scr; frames = 0; }
-        int need = c == LAYOUT_PAGES ? 3 : (c == LAYOUT_SINGLE || c == LAYOUT_STACKED) && (scene_movie_playing() || g_scene_stack) ? 1 : 6;
+        int need = fast ? 1 : c == LAYOUT_PAGES ? 3 : (c == LAYOUT_SINGLE || c == LAYOUT_STACKED) && (scene_movie_playing() || g_scene_stack) ? 1 : 6;
         if (++frames >= need) { g_mode = c; g_mode_screen = scr; frames = 0; }
     }
     {   static int lg = -1; if (lg < 0) lg = getenv("DQIX_MODELOG") != NULL;   /* tests: what it sees */
         int side = 0, which = gl_wide_shown(&side);
-        if (lg) fprintf(stderr, "mode f%llu: %d (cand %d scr %d) which %d plain %d lit %d/%d fade %d map %d ov %llx movie %d\n", (unsigned long long)g_frame, g_mode, c, scr, which,
-                        g_ui_plain, screen_lit(0, a_on_top), screen_lit(1, a_on_top), fading(), layout_top_map(), (unsigned long long)overlays_loaded_mask(), scene_movie_playing()); }
+        if (lg) fprintf(stderr, "mode f%llu: %d (cand %d scr %d) which %d plain %d lit %d/%d fade %d black %d in %d map %d ov %llx movie %d\n", (unsigned long long)g_frame, g_mode, c, scr, which,
+                        g_ui_plain, screen_lit(0, a_on_top), screen_lit(1, a_on_top), fading(), level, fast, layout_top_map(), (unsigned long long)overlays_loaded_mask(), scene_movie_playing()); }
     /* the world as it is now, for behind the pages later (a few times a second is enough):
      * without the game's windows if it can (the field before its menu opened) */
     int side = 0, which = gl_wide_shown(&side);
@@ -187,7 +209,7 @@ static void mode_update(const LayoutOpts* o, int a_on_top) {
         if (!place) g_held_which = -1;                            /* no game loaded (the title, a new game): no world behind the pages */
     }
     if (g_mode != LAYOUT_WORLD) bare = 0;
-    else if (c == LAYOUT_WORLD && which >= 0 && g_ui_scene >= 24 * 32 / 2 && n++ % 10 == 0) {   /* (a scene: not a page drawn in 3D) */
+    else if (c == LAYOUT_WORLD && !fading() && which >= 0 && g_ui_scene >= 24 * 32 / 2 && n++ % 10 == 0) {   /* (a scene: not a page drawn in 3D) */
         int clear = g_ui_windows3d == 0 && gl_ui_area() == 0;
         if (clear || !bare) { gl_hold(); g_held_which = which; g_held_side = side; bare = clear; }
     }
@@ -209,7 +231,8 @@ static void own_canvas(const LayoutOpts* o, GlPresent* v) {
         if (g_mode == LAYOUT_SINGLE) { float* hid = shown == v->top ? v->bot : v->top; hid[0] = hid[1] = hid[2] = hid[3] = 0; }
         return;
     }
-    /* LAYOUT_PAGES: the world kept as it was, darker; both pages over it, side by side */
+    /* LAYOUT_PAGES: the world kept as it was, darker (and as dark as the game's fade to black: the pages and
+     * it fade in and out together); both pages over it, side by side */
     float S = (float)wide_side_target(o);
     v->cw = 256 + 2 * S; v->ch = 192;
     memset(v->top, 0, sizeof v->top); memset(v->bot, 0, sizeof v->bot);
@@ -217,7 +240,7 @@ static void own_canvas(const LayoutOpts* o, GlPresent* v) {
         float* r = g_held_which == 0 ? v->top : v->bot, *rx = g_held_which == 0 ? v->topx : v->botx;
         r[0] = S - (float)g_held_side; r[1] = 0; r[2] = 256 + 2 * (float)g_held_side; r[3] = 192;
         rx[0] = 0; rx[1] = r[2];
-        v->held = 1; v->dim = 0.65f;
+        v->held = 1; v->dim = 1.0f - 0.35f * (1.0f - (float)black_level(0) / 16.0f);
     }
     const float gap = 4, m = 4;                                   /* between the pages; the window's edge */
     float k = fminf((v->cw - 2 * m - gap) / 512.0f, (192 - 2 * m) / 192.0f);

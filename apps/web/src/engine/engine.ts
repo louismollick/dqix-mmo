@@ -68,6 +68,8 @@ export interface DqixModule {
   _dqix_set_enhanced(on: number): number;
   /** 1 while Enhanced draws the canvas (0: Classic, or software after a failure). */
   _dqix_gl_enhanced(): number;
+  /** Enhanced: frames shown so far without the 3D they had (tests: never once a Hero plays; engine/runtime/web_gl.c). */
+  _dqix_gl_missing_3d(): number;
   /** The page's own HUD on (1) or off: the engine leaves out the second DS screen (engine/runtime/web_gl.c). */
   _dqix_set_hud(on: number): void;
   /** What the HUD needs this frame (int32s, game/hud.ts readEngineHud). */

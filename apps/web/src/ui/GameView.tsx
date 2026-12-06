@@ -478,7 +478,8 @@ export function GameView(props: {
       <div className={GAME}>
         <canvas id="dqix-gl" ref={glCanvas} className={GL_CANVAS} />
         <canvas ref={canvas} className={OVER_CANVAS} />
-        <div ref={cover} hidden className="title-cover absolute inset-0 bg-black" />
+        {/* (over the HUD too: nothing of the Hero's shows before their game does; none once the game failed, under its error) */}
+        {!error && <div ref={cover} hidden className="title-cover absolute inset-0 z-30 bg-black" />}
         {error && <Banner error>{error}</Banner>}
         {scene === "can" && (
           // (on a touch screen: tapped, or its X; the HUD's minimap is away in scenes)
