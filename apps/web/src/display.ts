@@ -13,12 +13,17 @@ export const SMALL_DEVICE =
   (navigator.maxTouchPoints > 1 && /Macintosh/.test(navigator.userAgent)) ||
   new URLSearchParams(location.search).has("lowmem");
 
+/** Phones (not tablets): their GPU is what lags first. */
+const PHONE = /iPhone|Android.+Mobile/.test(navigator.userAgent);
+
 /**
  * The 3D's resolution on phones and tablets at most (times the DS's): 4x
  * (1368x768 at 16:9) is about 40 MB of GPU memory and sharper than the
  * screen shows; Auto would pick 10x (250 MB) on an iPhone in landscape.
+ * Phones 3x (1026x576): nearly as sharp on their screen, and a fifth less
+ * work per frame for their GPU.
  */
-const SMALL_DEVICE_SCALE = 4;
+const SMALL_DEVICE_SCALE = PHONE ? 3 : 4;
 
 export function loadDisplay(): DisplayMode {
   try {
