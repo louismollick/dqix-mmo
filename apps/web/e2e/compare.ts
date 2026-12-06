@@ -32,7 +32,7 @@ const { values: opt, positionals } = parseArgs({
 const [before, after, out = "e2e/compare"] = positionals;
 if (!before || !after) throw new Error("usage: bun e2e/compare.ts <before dir> <after dir> [out] [--max P]");
 /** The share of a picture's pixels (%) that may change, or null: no fail rule. */
-const max = opt.max === undefined ? null : Number(opt.max);
+const max = opt.max === undefined ? null : opt.max.trim() ? Number(opt.max) : Number.NaN;
 if (max !== null && !(max >= 0 && max <= 100)) throw new Error(`--max: a percentage, not ${opt.max}`);
 
 const pngs = (dir: string) =>

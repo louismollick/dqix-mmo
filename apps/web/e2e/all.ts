@@ -31,7 +31,7 @@ import { createWriteStream, existsSync, mkdirSync, readdirSync, readFileSync, wr
 import { delimiter, dirname, join, relative } from "node:path";
 import { parseArgs } from "node:util";
 import { makeTestSave, playerSave } from "../../../scripts/make-test-save";
-import { bundleEngine, engineOf, recipe } from "./ref";
+import { freshBundle } from "./ref";
 
 const WEB = join(import.meta.dirname, "..");
 const ROOT = join(WEB, "../..");
@@ -141,18 +141,7 @@ for (const name of only ?? [])
   if (!SCRIPTS.some(([s]) => s === name)) throw new Error(`--only: no script ${name}`);
 const todo = SCRIPTS.filter(([s]) => !only || only.includes(s));
 
-// run.ts refuses a toolchain bundle older than engine/'s source; one from an older recipe is stale too
-const stamp = join(ROOT, "build/toolchain/recipe"); // (as ref.ts's)
-const read = (f: string) => (existsSync(f) ? readFileSync(f, "utf8").trim() : "");
-if (bundleEngine(ROOT) !== engineOf(ROOT) || read(stamp) !== recipe(ROOT)) {
-  console.log("building the toolchain bundle (older than engine/'s source or its recipe)");
-  execFileSync(join(ROOT, "scripts/build-toolchain-bundle.sh"), {
-    cwd: ROOT,
-    env: process.env,
-    stdio: ["ignore", "ignore", "inherit"],
-  });
-  writeFileSync(stamp, `${recipe(ROOT)}\n`);
-}
+freshBundle(ROOT);
 
 const LOGS = join(ROOT, "engine/build/e2e-all", new Date().toISOString().replace(/[:.]/g, "-"));
 mkdirSync(LOGS, { recursive: true });

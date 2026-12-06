@@ -86,6 +86,24 @@ function ownCheckout(dir: string): boolean {
 }
 
 /**
+ * Builds `root`'s own toolchain bundle (scripts/build-toolchain-bundle.sh, its
+ * output hidden but errors) when it's older than engine/'s source or its
+ * recipe(), and stamps it: run.ts refuses an older one. For the checkout a
+ * script runs in (all.ts, pictures.ts); refCheckout makes the ref's.
+ */
+export function freshBundle(root: string): void {
+  const stamp = join(root, "build/toolchain/recipe");
+  if (bundleEngine(root) === engineOf(root) && read(stamp) === recipe(root)) return;
+  console.log("building the toolchain bundle (older than engine/'s source or its recipe)");
+  execFileSync(join(root, "scripts/build-toolchain-bundle.sh"), {
+    cwd: root,
+    env: process.env,
+    stdio: ["ignore", "ignore", "inherit"],
+  });
+  writeFileSync(stamp, `${recipe(root)}\n`);
+}
+
+/**
  * `rev`'s checkout in `root`/build/ref, ready for a stack: held by this
  * process until it exits. Fetches origin first for an origin/ rev. Its
  * toolchain bundle is kept while its engine-version and recipe() stamp are the

@@ -30,20 +30,11 @@
  * E2E_HEADED=1 (player.ts).
  */
 import { spawnSync } from "node:child_process";
-import {
-  copyFileSync,
-  existsSync,
-  mkdirSync,
-  readdirSync,
-  readFileSync,
-  rmSync,
-  statSync,
-  writeFileSync,
-} from "node:fs";
+import { copyFileSync, mkdirSync, readdirSync, rmSync, statSync } from "node:fs";
 import { homedir } from "node:os";
 import { join, resolve } from "node:path";
 import { parseArgs } from "node:util";
-import { bundleEngine, engineOf, recipe, refCheckout } from "./ref";
+import { freshBundle, refCheckout } from "./ref";
 
 /**
  * The share of a picture's pixels (%, compare.ts --max) that may differ: none.
@@ -99,15 +90,7 @@ async function timed<T>(what: string, f: () => T | Promise<T>): Promise<T> {
 
 const ref = await timed("REF's checkout", () => refCheckout(ROOT, opt.ref));
 console.log(`${opt.ref} (${ref.commit}) vs this tree`);
-// (older than engine/'s source or its recipe: as all.ts's)
-await timed("this tree's bundle", () => {
-  const stamp = join(ROOT, "build/toolchain/recipe");
-  const stamped = existsSync(stamp) ? readFileSync(stamp, "utf8").trim() : "";
-  if (bundleEngine(ROOT) === engineOf(ROOT) && stamped === recipe(ROOT)) return;
-  if (!run("scripts/build-toolchain-bundle.sh", [], ROOT))
-    throw new Error("building this checkout's toolchain bundle");
-  writeFileSync(stamp, `${recipe(ROOT)}\n`);
-});
+await timed("this tree's bundle", () => freshBundle(ROOT));
 
 /**
  * layout.ts in `checkout` (through its run.ts: a stack of its own), its
