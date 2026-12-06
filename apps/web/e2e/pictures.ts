@@ -29,7 +29,8 @@
  * build the game in the tab from their bundle (PREBUILT is ignored). The
  * bundles are kept by engine-version, as run.ts checks them: a change to
  * what else goes in one (engine/fonts, scripts/web-env.sh) needs
- * scripts/build-toolchain-bundle.sh by hand. Never headed.
+ * scripts/build-toolchain-bundle.sh by hand. Headless unless E2E_HEADED=1
+ * (player.ts).
  */
 import { spawnSync } from "node:child_process";
 import {
@@ -46,7 +47,6 @@ import {
 import { homedir } from "node:os";
 import { join, resolve } from "node:path";
 import { parseArgs } from "node:util";
-import { engineVersion } from "../../shadow/src/engine-version";
 import { holder, lock } from "./lock";
 
 /**
@@ -112,12 +112,11 @@ if (opt.ref.startsWith("origin/") && !run("git", ["fetch", "-q", "origin", opt.r
 const sha = git("rev-parse", "--verify", `${opt.ref}^{commit}`);
 console.log(`${opt.ref} (${sha.slice(0, 7)}) vs this tree (${git("rev-parse", "--short", "HEAD")})`);
 timed("checkout", () => {
-  if (existsSync(join(REF, ".git"))) {
-    if (!run("git", ["checkout", "-q", "--force", "--detach", sha], REF))
-      throw new Error(`checking out ${sha} in ${REF}`);
-  } else {
-    git("worktree", "prune");
-    git("worktree", "add", "-q", "--detach", REF, sha);
+  // (only with its own .git: else git would find this checkout's, its parent, and check it out here)
+  if (!existsSync(join(REF, ".git")) || !run("git", ["checkout", "-q", "--force", "--detach", sha], REF)) {
+    // (none yet, or no longer a worktree git knows: -f takes over its registration)
+    rmSync(REF, { recursive: true, force: true });
+    git("worktree", "add", "-q", "--force", "--detach", REF, sha);
   }
   if (!run("bun", ["install", "--frozen-lockfile", "--silent"], REF)) throw new Error("bun install in REF");
 });
@@ -129,14 +128,21 @@ function bundle(checkout: string) {
     // (the main checkout's, as other worktrees link it: scripts/setup-toolchain.sh installs it there)
     const main = resolve(git("rev-parse", "--path-format=absolute", "--git-common-dir"), "../.tools");
     if (!existsSync(main)) throw new Error(`no ${main}: run scripts/setup-toolchain.sh in the main checkout`);
+    rmSync(tools, { force: true }); // (a link to where it no longer is)
     symlinkSync(main, tools);
   }
   const dir = join(checkout, "build/toolchain");
   const read = (f: string) => (existsSync(f) ? readFileSync(f, "utf8").trim() : "");
-  if (
-    read(join(dir, read(join(dir, "version")), "engine-version")) === engineVersion(join(checkout, "engine"))
-  )
-    return;
+  // (by the checkout's own engine-version.ts, as its bundle script stamps it)
+  const version = spawnSync(
+    "bun",
+    [
+      "-e",
+      'import { engineVersion } from "./apps/shadow/src/engine-version"; console.log(engineVersion("engine"))',
+    ],
+    { cwd: checkout, encoding: "utf8" },
+  ).stdout.trim();
+  if (version && read(join(dir, read(join(dir, "version")), "engine-version")) === version) return;
   // (its downloads, the same pinned files: this tree's, if REF's checkout has none yet)
   const downloads = (c: string) => join(c, "build/toolchain-downloads");
   if (!existsSync(downloads(checkout)) && existsSync(downloads(ROOT)))
