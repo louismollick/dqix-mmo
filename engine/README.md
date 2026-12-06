@@ -312,4 +312,3 @@ from the DQIX decompilation project (`config/`), libslirp (BSD,
 `third_party/libslirp`), stb_truetype, stb_image and stb_vorbis (public
 domain), dr_flac (public domain / MIT-0), and translated
 parts of melonDS (GPL-3.0-or-later).
-
