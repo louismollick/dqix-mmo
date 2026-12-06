@@ -11,10 +11,12 @@ import { createHash } from "node:crypto";
 import {
   cpSync,
   existsSync,
+  lstatSync,
   mkdirSync,
   openSync,
   readdirSync,
   readFileSync,
+  realpathSync,
   rmSync,
   statSync,
   symlinkSync,
@@ -53,8 +55,9 @@ function recipe(root: string): string {
   const walk = (rel: string) => {
     const path = join(root, rel);
     if (!existsSync(path)) hash.update(`${rel}\0none\0`);
-    else if (statSync(path).isDirectory()) for (const name of readdirSync(path).sort()) walk(join(rel, name));
-    else hash.update(rel).update("\0").update(readFileSync(path)).update("\0");
+    else if (statSync(path).isDirectory()) {
+      for (const name of readdirSync(path).sort()) if (!name.startsWith(".")) walk(join(rel, name)); // (.DS_Store)
+    } else hash.update(rel).update("\0").update(readFileSync(path)).update("\0");
   };
   for (const p of [
     "scripts/web-env.sh",
@@ -67,11 +70,29 @@ function recipe(root: string): string {
 }
 
 /**
+ * Whether `dir` is a checkout of its own: in a folder that isn't, git would
+ * act on the checkout around it (this one).
+ */
+function ownCheckout(dir: string): boolean {
+  try {
+    const top = execFileSync("git", ["rev-parse", "--show-toplevel"], {
+      cwd: dir,
+      stdio: ["ignore", "pipe", "ignore"],
+    });
+    return realpathSync(top.toString().trim()) === realpathSync(dir);
+  } catch {
+    return false;
+  }
+}
+
+/**
  * `rev`'s checkout in `root`/build/ref, ready for a stack: held by this
  * process until it exits. Fetches origin first for an origin/ rev. Its
- * toolchain bundle is copied from any checkout of this clone (git worktree
- * list) whose bundle has the same engine-version and whose recipe() files are
- * the same, else built there (a few minutes, logged to build/ref-toolchain.log).
+ * toolchain bundle is kept while its engine-version and recipe() stamp are the
+ * ref's, else copied from another checkout's build/ref whose are (git worktree
+ * list: only those carry the stamp, so a bundle older than its checkout's
+ * files is never taken), else built there (a few minutes, logged to
+ * build/ref-toolchain.log).
  */
 export async function refCheckout(root: string, rev: string): Promise<{ root: string; commit: string }> {
   const git = (...a: string[]) => execFileSync("git", a, { cwd: root }).toString().trim();
@@ -91,18 +112,24 @@ export async function refCheckout(root: string, rev: string): Promise<{ root: st
     await new Promise((r) => setTimeout(r, 2000));
   }
 
-  try {
-    execFileSync("git", ["checkout", "-q", "--detach", "-f", sha], { cwd: dir, stdio: "ignore" });
-  } catch {
-    // (none yet, or no longer a worktree git knows: -f takes over its registration)
+  let moved = false;
+  if (ownCheckout(dir))
+    try {
+      execFileSync("git", ["checkout", "-q", "--detach", "-f", sha], { cwd: dir, stdio: "ignore" });
+      moved = true;
+    } catch {} // (a worktree git no longer knows)
+  if (!moved) {
+    // (none yet, or broken: -f takes over a registration git still has)
     rmSync(dir, { recursive: true, force: true });
     git("worktree", "add", "-q", "--detach", "-f", dir, sha);
   }
   // emsdk and Python, as every checkout: the main checkout's (scripts/setup-toolchain.sh)
   const tools = join(dirname(git("rev-parse", "--path-format=absolute", "--git-common-dir")), ".tools");
-  if (existsSync(tools)) {
-    rmSync(join(dir, ".tools"), { force: true }); // (a link, maybe to where it no longer is)
-    symlinkSync(tools, join(dir, ".tools"));
+  const link = join(dir, ".tools");
+  // (a link, maybe to where it no longer is, is remade; a .tools of its own is left alone)
+  if (existsSync(tools) && !lstatSync(link, { throwIfNoEntry: false })?.isDirectory()) {
+    rmSync(link, { force: true });
+    symlinkSync(tools, link);
   }
   execFileSync("bun", ["install"], { cwd: dir, stdio: ["ignore", "ignore", "inherit"] });
 
@@ -116,11 +143,13 @@ export async function refCheckout(root: string, rev: string): Promise<{ root: st
       .filter((l) => l.startsWith("worktree "))
       .map((l) => l.slice(9))
       .filter((w) => w !== dir);
-    const from = others.find((w) => bundleEngine(w) === want && recipe(w) === how);
+    const from = others.find(
+      (w) => bundleEngine(w) === want && read(join(w, "build/toolchain/recipe")) === how,
+    );
     const out = join(dir, "build/toolchain");
     if (from) {
       const version = read(join(from, "build/toolchain/version"));
-      console.log(`ref ${rev}: the toolchain bundle from ${from} (same engine)`);
+      console.log(`ref ${rev}: the toolchain bundle from ${from} (same engine and recipe)`);
       rmSync(out, { recursive: true, force: true });
       cpSync(join(from, "build/toolchain", version), join(out, version), { recursive: true });
       writeFileSync(join(out, "version"), `${version}\n`);
