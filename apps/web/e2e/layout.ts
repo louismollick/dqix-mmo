@@ -42,6 +42,7 @@ import { writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 import { type BrowserContext, chromium, type Page, webkit } from "playwright-core";
+import { CHROME } from "./chrome";
 import {
   APP,
   DEV_PARAMS,
@@ -331,7 +332,7 @@ async function open(size: Size): Promise<BrowserContext> {
   const ctx =
     BROWSER === "webkit"
       ? await webkit.launchPersistentContext(dir, { headless: true, ...s })
-      : await chromium.launchPersistentContext(dir, { channel: "chrome", headless: true, ...s });
+      : await chromium.launchPersistentContext(dir, { channel: CHROME, headless: true, ...s });
   failOnWebGLErrors(ctx, `layout ${size}`);
   await failOnCatches(ctx, `layout ${size}`);
   const cores = Number(process.env.E2E_CORES);

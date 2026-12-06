@@ -20,6 +20,7 @@ import { homedir } from "node:os";
 import { join } from "node:path";
 import { parseArgs } from "node:util";
 import { chromium, type Page } from "playwright-core";
+import { CHROME } from "./chrome";
 
 const { values: opt, positionals } = parseArgs({
   allowPositionals: true,
@@ -35,7 +36,7 @@ if (!rom) throw new Error("usage: bun e2e/prod.ts <rom.nds> [--site URL] [--head
 const dir = join(process.env.E2E_PROFILES ?? join(homedir(), ".cache", "dqix-mmo-e2e"), "prod");
 if (opt.fresh) rmSync(dir, { recursive: true, force: true });
 const ctx = await chromium.launchPersistentContext(dir, {
-  channel: "chrome",
+  channel: CHROME,
   headless: !opt.headed,
   args: ["--mute-audio"],
   viewport: { width: 1280, height: 720 },

@@ -18,6 +18,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { parseArgs } from "node:util";
 import { chromium } from "playwright-core";
+import { CHROME } from "./chrome";
 import { APP } from "./player";
 
 const { values: opt, positionals } = parseArgs({
@@ -38,7 +39,7 @@ if (!rom)
 
 const dir = mkdtempSync(join(tmpdir(), "dqix-build-time-"));
 const context = await chromium.launchPersistentContext(dir, {
-  channel: "chrome",
+  channel: CHROME,
   headless: true,
   viewport: opt.phone ? { width: 844, height: 390 } : { width: 1280, height: 800 },
   ...(opt.phone && {
