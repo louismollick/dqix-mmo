@@ -117,7 +117,7 @@ export async function refCheckout(root: string, rev: string): Promise<{ root: st
     try {
       execFileSync("git", ["checkout", "-q", "--detach", "-f", sha], { cwd: dir, stdio: "ignore" });
       moved = true;
-    } catch {} // (a worktree git no longer knows)
+    } catch {} // (checkout failed, e.g. a stale index.lock from a killed run)
   if (!moved) {
     // (none yet, or broken: -f takes over a registration git still has)
     rmSync(dir, { recursive: true, force: true });
