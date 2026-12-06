@@ -32,6 +32,8 @@ export interface FirstFrameOptions {
   display?: "enhanced" | "classic";
   /** The untimed setup first (default true): bench.ts runs it in a process of its own, as each run (a Chrome per process). */
   setup?: boolean;
+  /** The browser profile's name (default NAME): bench.ts's ref stack has its own. */
+  profile?: string;
 }
 
 export const NAME = "first-frame";
@@ -68,7 +70,7 @@ export async function firstFrames(rom: string, o: FirstFrameOptions): Promise<nu
   let hero = "";
   if (o.setup !== false) {
     const browser = profiles(["--mute-audio"]);
-    const c = await browser.context(NAME, o.viewport, o.more);
+    const c = await browser.context(o.profile ?? NAME, o.viewport, o.more);
     await instrument(c, o.display);
     const page = c.pages()[0] ?? (await c.newPage());
     await page.goto(new URL("@dev-engine/blank", APP).href);
@@ -105,7 +107,7 @@ export async function firstFrames(rom: string, o: FirstFrameOptions): Promise<nu
   const times: number[] = [];
   for (let i = 0; i < o.runs; i++) {
     const browser = profiles(["--mute-audio"]);
-    const c = await browser.context(NAME, o.viewport, o.more);
+    const c = await browser.context(o.profile ?? NAME, o.viewport, o.more);
     await instrument(c, o.display);
     const page = c.pages()[0] ?? (await c.newPage());
     page.on("pageerror", (e) => console.log("pageerror:", e.message));

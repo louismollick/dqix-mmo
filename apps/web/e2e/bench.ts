@@ -20,7 +20,16 @@
  * committed): bun scripts/make-test-save.ts base.sav field.sav --place stornway-field.
  * Through e2e/run.ts (a stack of its own):
  *
- *   bun e2e/run.ts bench <rom.nds> <field.sav> [options]
+ *   bun e2e/run.ts --ref bench <rom.nds> <field.sav> [options]
+ *
+ * measures a change: this checkout against origin/main (--ref=REV another
+ * commit), each on a stack of its own, their runs in turn (ref, this, this,
+ * ref, ...), then bench-compare.ts's verdict on the two (exits 1 when
+ * something is worse). The way to measure a change: this machine drifts by
+ * 10-15% over half an hour, so a result made earlier doesn't compare with one
+ * made now, while runs in turn see the same drift. Without --ref it measures
+ * this checkout alone. The ref's runs have browser profiles of their own
+ * (bench-ref, first-frame-ref).
  *
  *   --runs N         measured runs (default 5), each a fresh Chrome; a first,
  *                    profiled run comes before them and isn't counted
@@ -46,7 +55,8 @@
  * game drew it (both DS screens, <scenario>.png) and its profile
  * (<scenario>.cpuprofile, for DevTools). Each window starts at its frame or
  * up to 6 frames later (the script polls every 100 ms): the states are steady.
- * Compare two: bun e2e/bench-compare.ts before.json after.json.
+ * With --ref, two of those (named ...-ref and ...-this). Compare two:
+ * bun e2e/bench-compare.ts before.json after.json.
  *
  * Measures: bench-compare.ts MEASURES. A process's footprint (macOS top's
  * MEM: phys_footprint) is what the OS kills tabs over; RSS also counts shared
@@ -68,6 +78,7 @@ import { FRAME_TIMES } from "../src/dev";
 import { NOT_BATTLE } from "../src/game/ram";
 import {
   type BenchResult,
+  compare,
   MEASURES,
   type Measure,
   num,
@@ -103,6 +114,7 @@ const { values: opt, positionals } = parseArgs({
     child: { type: "string" },
     "child-out": { type: "string" },
     stem: { type: "string" },
+    side: { type: "string" },
   },
 });
 const [rom, save] = positionals;
@@ -151,6 +163,11 @@ const SCENARIOS: { name: string; from: number; expect: Expect }[] = [
 const INPUT = [BOOT, "3100:X:5;3900:B:5", "4000:RIGHT:60@120*6;4060:LEFT:60@120*6", "4800:UP:400"].join(";");
 
 const only = opt.only?.split(",");
+for (const name of only ?? [])
+  if (name !== "cold-start" && !SCENARIOS.some((s) => s.name === name))
+    throw new Error(
+      `--only: no scenario ${name} (${[...SCENARIOS.map((s) => s.name), "cold-start"].join(", ")})`,
+    );
 const scenarios = SCENARIOS.filter((s) => !only || only.includes(s.name));
 const cold = !only || only.includes("cold-start");
 const runs = Number(opt.runs);
@@ -159,11 +176,15 @@ const git = (...a: string[]) => execFileSync("git", a).toString().trim();
 const COMMIT = git("rev-parse", "--short", "HEAD");
 const DIRTY = git("status", "--porcelain").length > 0;
 const DATE = new Date().toISOString();
-/** This result's name: e2e/bench/<STEM>.json, and its profiles and DS screens in e2e/bench/<STEM>/. */
-const STEM =
-  opt.stem ??
-  `${DATE.slice(0, 16).replace(/[:T]/g, "-")}-${COMMIT}${DIRTY ? "+" : ""}-${DISPLAY}-${SIZE}${opt.label ? `-${opt.label}` : ""}`;
-mkdirSync(join(OUT, STEM), { recursive: true });
+/** A result's name: e2e/bench/<stem>.json, and its profiles and DS screens in e2e/bench/<stem>/. */
+const stemOf = (commit: string, dirty: boolean, label?: string) =>
+  `${DATE.slice(0, 16).replace(/[:T]/g, "-")}-${commit}${dirty ? "+" : ""}-${DISPLAY}-${SIZE}${label ? `-${label}` : ""}`;
+
+/** Whose stack a run measures: this checkout's, or the ref's (run.ts --ref: APP_REF). */
+type SideName = "this" | "ref";
+/** A side's browser profiles, its runs' and its cold starts' (first-frame.ts): each keeps the games it built. */
+const profileNames = (side: SideName) =>
+  side === "ref" ? { runs: "bench-ref", cold: `${FIRST_FRAME}-ref` } : { runs: "bench", cold: FIRST_FRAME };
 
 // ---- Chrome's processes (ps: on macOS and Linux)
 
@@ -479,18 +500,20 @@ function selfTime(p: CpuProfile, top: number): { entries: ProfileEntry[]; kinds:
 
 // ---- a run
 
-/** The runs' browser profile (first-frame.ts has its own). */
-const PROFILE = "bench";
-
 type RunResult = Record<string, { measures: RunMeasures; profile?: ReturnType<typeof selfTime> }>;
 
-/** One fresh Chrome through every scenario. The profiled run also saves each one's DS screens and profile. */
+/**
+ * One fresh Chrome through every scenario, in browser profile `profile`. The
+ * profiled run also saves each one's DS screens and profile in e2e/bench/<stem>/.
+ */
 async function run(
   profiled: boolean,
+  profile: string,
+  stem: string,
 ): Promise<{ result: RunResult; chrome: string; rafHz: number; gl: string }> {
   const browser = profiles(["--mute-audio"]);
   const size = SIZES[SIZE as keyof typeof SIZES];
-  const ctx = await browser.context(PROFILE, size.viewport, size.more);
+  const ctx = await browser.context(profile, size.viewport, size.more);
   try {
     await ctx.addInitScript((mode) => localStorage.setItem("dqix.display", mode), DISPLAY);
     const page = ctx.pages()[0] ?? (await ctx.newPage());
@@ -543,7 +566,7 @@ async function run(
       await cdp.send("Profiler.enable");
       await cdp.send("Profiler.setSamplingInterval", { interval: 250 });
     }
-    const dir = profileDir(PROFILE);
+    const dir = profileDir(profile);
     const result: RunResult = {};
     for (const s of scenarios) {
       if ((await frameOf(page)) >= s.from)
@@ -556,19 +579,19 @@ async function run(
       let middle: Look;
       let after: Look;
       let b: Snapshot;
-      let profile: CpuProfile | null = null;
+      let cpu: CpuProfile | null = null;
       let sampled: RunMeasures;
       try {
         if (profiled) await cdp.send("Profiler.start");
         await untilFrame(page, s.from + FRAMES / 2);
         middle = await look(page);
         await untilFrame(page, s.from + FRAMES);
-        if (profiled) profile = (await cdp.send("Profiler.stop")).profile as CpuProfile;
+        if (profiled) cpu = (await cdp.send("Profiler.stop")).profile as CpuProfile;
         b = await snapshot(page, cdp, dir);
         after = b.state;
         if (profiled) {
-          await dsScreens(page, join(OUT, STEM, `${s.name}.png`));
-          writeFileSync(join(OUT, STEM, `${s.name}.cpuprofile`), JSON.stringify(profile));
+          await dsScreens(page, join(OUT, stem, `${s.name}.png`));
+          writeFileSync(join(OUT, stem, `${s.name}.cpuprofile`), JSON.stringify(cpu));
         }
       } finally {
         sampled = await machine.stop();
@@ -593,7 +616,7 @@ async function run(
         );
       result[s.name] = {
         measures: { ...(await measure(page, a, b)), ...sampled },
-        ...(profile && { profile: selfTime(profile, Number(opt.top)) }),
+        ...(cpu && { profile: selfTime(cpu, Number(opt.top)) }),
       };
     }
     return { result, chrome, rafHz, gl: gl ? `${gpu} | ${gl}` : gpu };
@@ -615,22 +638,40 @@ function within<T>(p: Promise<T>, ms: number, what: string): Promise<T> {
 
 // ---- the runs
 
+/** What one side's runs measured so far. */
+interface Side {
+  name: SideName;
+  /** Its stack's page. */
+  app: string;
+  meta: Pick<BenchResult["meta"], "commit" | "dirty" | "chrome" | "rafHz" | "gl" | "load">;
+  stem: string;
+  scenarios: Record<string, Scenario>;
+}
+
 /**
  * Each Chrome in a Bun process of its own: in one process, the third Chrome
  * or so lost its DevTools pipe a second after it started and the run hung
  * (Bun and Chrome's --remote-debugging-pipe; first-frame.ts's later runs too).
  * `kind`: a run's number (0, the profiled one), "cold-setup" (first-frame.ts's
- * untimed setup) or "cold" (one cold start).
+ * untimed setup) or "cold" (one cold start); against `side`'s stack.
  */
-async function own<T>(kind: string, minutes: number): Promise<T> {
+async function own<T>(kind: string, minutes: number, side: Side): Promise<T> {
   const out = join(OUT, `.child-${process.pid}.json`);
   const p = spawn(
     process.execPath,
-    [import.meta.filename, ...process.argv.slice(2), "--child", kind, "--child-out", out, "--stem", STEM],
+    [
+      import.meta.filename,
+      ...process.argv.slice(2),
+      ...["--child", kind, "--child-out", out, "--stem", side.stem, "--side", side.name],
+    ],
     // FRESH=1 empties a profile before its first run only (player.ts), not before each
     {
       stdio: "inherit",
-      env: { ...process.env, FRESH: kind === "0" || kind === "cold-setup" ? process.env.FRESH : "" },
+      env: {
+        ...process.env,
+        APP: side.app,
+        FRESH: kind === "0" || kind === "cold-setup" ? process.env.FRESH : "",
+      },
     },
   );
   const code = await within(
@@ -648,65 +689,98 @@ async function own<T>(kind: string, minutes: number): Promise<T> {
 }
 
 if (opt.child) {
+  const names = profileNames(opt.side === "ref" ? "ref" : "this");
   const size = SIZES[SIZE];
   const chromeOpts = {
     viewport: size.viewport,
     more: size.more,
     display: DISPLAY,
+    profile: names.cold,
   };
   const out =
     opt.child === "cold-setup"
       ? await firstFrames(rom, { runs: 0, ...chromeOpts })
       : opt.child === "cold"
         ? await firstFrames(rom, { runs: 1, setup: false, ...chromeOpts })
-        : await run(opt.child === "0");
+        : await run(opt.child === "0", names.runs, opt.stem ?? "");
   writeFileSync(opt["child-out"] ?? "", JSON.stringify(out));
   process.exit(0);
 }
 
-// The profiles every run (a child process: player.ts passes them on) uses, held until the end
-profileDir(PROFILE);
-profileDir(FIRST_FRAME);
-console.log(`bench: ${DISPLAY}, ${SIZE}, ${HEADED ? "headed" : "headless"}, ${runs} runs (+1 profiled)`);
-/** The 1-minute load average as each measured run started: other busy programs slow the runs they overlap. */
-const load: number[] = [];
-const scenarioRuns: Record<string, Scenario> = {};
-for (const s of scenarios) scenarioRuns[s.name] = { frames: [s.from, s.from + FRAMES], runs: [] };
-let chrome = "";
-let rafHz = 0;
-let gl = "";
+/** Measured sides: the ref's (run.ts --ref), then this checkout's. */
+const sides: Side[] = [];
+const newSide = (name: SideName, app: string, commit: string, dirty: boolean, label?: string): Side => ({
+  name,
+  app,
+  meta: { commit, dirty, chrome: "", rafHz: 0, gl: "", load: [] },
+  stem: stemOf(commit, dirty, label),
+  scenarios: Object.fromEntries(
+    scenarios.map((s) => [s.name, { frames: [s.from, s.from + FRAMES], runs: [] } satisfies Scenario]),
+  ),
+});
+// (in turn, each result's name ends with its side: the two commits may be one)
+const REF = process.env.APP_REF;
+const sideLabel = (side: SideName) => (REF ? [opt.label, side].filter(Boolean).join("-") : opt.label);
+if (REF) sides.push(newSide("ref", REF, process.env.REF_COMMIT || "?", false, sideLabel("ref")));
+sides.push(newSide("this", APP, COMMIT, DIRTY, sideLabel("this")));
+const ab = sides.length > 1;
+/**
+ * The sides in run i's order: ref first on even runs, last on odd ones (ABBA),
+ * so a machine slowing down over the session weighs on both alike.
+ */
+const order = (i: number) => (i % 2 ? [...sides].reverse() : sides);
+const said = (side: Side, what: string) => (ab ? `${side.name}: ${what}` : what);
+
+for (const side of sides) {
+  mkdirSync(join(OUT, side.stem), { recursive: true });
+  // The profiles every run (a child process: player.ts passes them on) uses, held until the end
+  profileDir(profileNames(side.name).runs);
+  profileDir(profileNames(side.name).cold);
+}
+console.log(
+  `bench: ${DISPLAY}, ${SIZE}, ${HEADED ? "headed" : "headless"}, ${runs} runs (+1 profiled)${ab ? `, ref ${process.env.REF_COMMIT} and this checkout in turn` : ""}`,
+);
 if (scenarios.length)
-  for (let i = 0; i <= runs; i++) {
-    const t0 = Date.now();
-    const busyNow = loadavg()[0] ?? 0;
-    if (i > 0) load.push(busyNow);
-    // (the first run on a profile builds the game: minutes)
-    const r = await own<Awaited<ReturnType<typeof run>>>(String(i), i === 0 ? 20 : 5);
-    chrome = r.chrome;
-    rafHz = Math.round(r.rafHz);
-    if (gl && r.gl !== gl) throw new Error(`run ${i} drew with another GL renderer: ${r.gl}, not ${gl}`);
-    gl = r.gl;
-    for (const [name, { measures, profile }] of Object.entries(r.result)) {
-      const sc = scenarioRuns[name];
-      if (!sc) continue;
-      if (profile) {
-        sc.profile = profile.entries;
-        sc.kinds = profile.kinds;
-      } else sc.runs.push(measures);
+  for (let i = 0; i <= runs; i++)
+    for (const side of order(i)) {
+      const t0 = Date.now();
+      /** The 1-minute load average as each measured run started: other busy programs slow the runs they overlap. */
+      const busyNow = loadavg()[0] ?? 0;
+      if (i > 0) side.meta.load.push(busyNow);
+      // (the first run on a profile builds the game: minutes)
+      const r = await own<Awaited<ReturnType<typeof run>>>(String(i), i === 0 ? 20 : 5, side);
+      side.meta.chrome = r.chrome;
+      side.meta.rafHz = Math.round(r.rafHz);
+      if (side.meta.gl && r.gl !== side.meta.gl)
+        throw new Error(said(side, `run ${i} drew with another GL renderer: ${r.gl}, not ${side.meta.gl}`));
+      side.meta.gl = r.gl;
+      for (const [name, { measures, profile }] of Object.entries(r.result)) {
+        const sc = side.scenarios[name];
+        if (!sc) continue;
+        if (profile) {
+          sc.profile = profile.entries;
+          sc.kinds = profile.kinds;
+        } else sc.runs.push(measures);
+      }
+      const busy = Object.entries(r.result)
+        .map(([n, x]) => `${n} ${num(x.measures.busyPct ?? 0)}%`)
+        .join(", ");
+      console.log(
+        said(
+          side,
+          `${i === 0 ? "profiled run" : `run ${i}`} (${((Date.now() - t0) / 1000).toFixed(0)} s, load ${busyNow.toFixed(1)}): main thread busy ${busy}`,
+        ),
+      );
     }
-    const busy = Object.entries(r.result)
-      .map(([n, x]) => `${n} ${num(x.measures.busyPct ?? 0)}%`)
-      .join(", ");
-    console.log(
-      `${i === 0 ? "profiled run" : `run ${i}`} (${((Date.now() - t0) / 1000).toFixed(0)} s, load ${busyNow.toFixed(1)}): main thread busy ${busy}`,
-    );
-  }
 if (cold)
   try {
-    await own("cold-setup", 15); // (the ROM stored in first-frame's profile, the game built: once)
-    const times: number[] = [];
-    for (let i = 0; i < runs; i++) times.push(...(await own<number[]>("cold", 5)));
-    scenarioRuns["cold-start"] = { runs: times.map((firstFrameMs) => ({ firstFrameMs })) };
+    // (the ROM stored in first-frame's profile, the game built: once a side)
+    for (const side of sides) await own("cold-setup", 15, side);
+    const times = new Map(sides.map((side) => [side, [] as number[]]));
+    for (let i = 0; i < runs; i++)
+      for (const side of order(i)) times.get(side)?.push(...(await own<number[]>("cold", 5, side)));
+    for (const [side, t] of times)
+      side.scenarios["cold-start"] = { runs: t.map((firstFrameMs) => ({ firstFrameMs })) };
   } catch (e) {
     console.log(`! no cold starts: ${e instanceof Error ? e.message : e}`);
     process.exitCode = 1; // (the rest is still written below)
@@ -714,49 +788,54 @@ if (cold)
 
 // ---- the report
 
-const result: BenchResult = {
-  meta: {
-    date: DATE,
-    commit: COMMIT,
-    dirty: DIRTY,
-    machine: `${cpus()[0]?.model ?? "?"}, ${cpus().length} cores`,
-    os: `${process.platform} ${release()}`,
-    chrome,
-    rafHz,
-    gl,
-    load,
-    save: createHash("sha256").update(readFileSync(save)).digest("hex").slice(0, 12),
-    display: DISPLAY,
-    size: SIZE,
-    headless: !HEADED,
-    prebuilt: !!process.env.PREBUILT,
-  },
-  scenarios: scenarioRuns,
-};
-for (const [name, sc] of Object.entries(scenarioRuns)) {
-  console.log(
-    `\n${name}${sc.frames ? ` (engine frames ${sc.frames.join("-")})` : ""}, ${sc.runs.length} runs`,
-  );
-  console.log(
-    `  ${"".padEnd(52)} ${"median".padStart(7)} ${"".padEnd(6)} ${"min..max".padStart(15)}  spread`,
-  );
-  for (const m of Object.keys(MEASURES) as Measure[]) {
-    const v = values(sc, m);
-    if (!v.length) continue;
-    const s = stats(v);
+const files = new Map<Side, { file: string; result: BenchResult }>();
+for (const side of sides) {
+  const result: BenchResult = {
+    meta: {
+      date: DATE,
+      ...side.meta,
+      machine: `${cpus()[0]?.model ?? "?"}, ${cpus().length} cores`,
+      os: `${process.platform} ${release()}`,
+      save: createHash("sha256").update(readFileSync(save)).digest("hex").slice(0, 12),
+      display: DISPLAY,
+      size: SIZE,
+      headless: !HEADED,
+      prebuilt: !!process.env.PREBUILT,
+    },
+    scenarios: side.scenarios,
+  };
+  if (ab) console.log(`\n==== ${side.name} (${side.meta.commit}${side.meta.dirty ? "+changes" : ""})`);
+  for (const [name, sc] of Object.entries(side.scenarios)) {
     console.log(
-      `  ${MEASURES[m].label.padEnd(52)} ${num(s.median).padStart(7)} ${MEASURES[m].unit.padEnd(6)} ${`${num(s.min)}..${num(s.max)}`.padStart(15)}  ${(s.spread * 100).toFixed(1)}%`,
+      `\n${name}${sc.frames ? ` (engine frames ${sc.frames.join("-")})` : ""}, ${sc.runs.length} runs`,
     );
+    console.log(
+      `  ${"".padEnd(52)} ${"median".padStart(7)} ${"".padEnd(6)} ${"min..max".padStart(15)}  spread`,
+    );
+    for (const m of Object.keys(MEASURES) as Measure[]) {
+      const v = values(sc, m);
+      if (!v.length) continue;
+      const s = stats(v);
+      console.log(
+        `  ${MEASURES[m].label.padEnd(52)} ${num(s.median).padStart(7)} ${MEASURES[m].unit.padEnd(6)} ${`${num(s.min)}..${num(s.max)}`.padStart(15)}  ${(s.spread * 100).toFixed(1)}%`,
+      );
+    }
+    if (sc.kinds)
+      console.log(
+        `  profiled, self time, % of wall: ${Object.entries(sc.kinds)
+          .map(([k, v]) => `${k} ${v.toFixed(1)}`)
+          .join(", ")}`,
+      );
+    for (const e of sc.profile ?? [])
+      console.log(`    ${e.pct.toFixed(1).padStart(5)}%  ${e.name}${e.where ? `  (${e.where})` : ""}`);
   }
-  if (sc.kinds)
-    console.log(
-      `  profiled, self time, % of wall: ${Object.entries(sc.kinds)
-        .map(([k, v]) => `${k} ${v.toFixed(1)}`)
-        .join(", ")}`,
-    );
-  for (const e of sc.profile ?? [])
-    console.log(`    ${e.pct.toFixed(1).padStart(5)}%  ${e.name}${e.where ? `  (${e.where})` : ""}`);
+  const file = join(OUT, `${side.stem}.json`);
+  writeFileSync(file, `${JSON.stringify(result, null, 2)}\n`);
+  files.set(side, { file, result });
 }
-const file = join(OUT, `${STEM}.json`);
-writeFileSync(file, `${JSON.stringify(result, null, 2)}\n`);
-console.log(`\n${file}\ncompare: bun e2e/bench-compare.ts <before.json> ${file}`);
+const [a, b] = sides.map((side) => files.get(side));
+if (a && b) {
+  // Run after run: the fair comparison (bench-compare.ts)
+  console.log(`\n==== ref -> this (bench-compare.ts)\n`);
+  if (compare(a.result, b.result, { before: a.file, after: b.file })) process.exitCode = 1;
+} else if (a) console.log(`\n${a.file}\ncompare: bun e2e/bench-compare.ts <before.json> ${a.file}`);

@@ -37,8 +37,9 @@ has the decisions.
 - Browsers stay headless, the e2e scripts' and any of your own (headless
   Playwright, or the in-app preview): a window takes the owner's focus.
   `E2E_HEADED=1` or prod.ts's `--headed` only when the owner asks.
-- A change that may make the game cheaper or costlier to run: `bench`
-  before and after it, and show `e2e/bench-compare.ts`'s output.
+- A change that may make the game cheaper or costlier to run:
+  `bun e2e/run.ts --ref bench ...` (main's runs and the change's in turn;
+  a "before" made earlier drifts) and show its bench-compare verdict.
 
 ## Bugs
 

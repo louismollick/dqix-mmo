@@ -6,8 +6,11 @@
  * `floor` (with 5 runs each, identical code puts one measure's runs apart
  * about 1 time in 126; with this many measures, the floors keep small ones
  * quiet). A heuristic, not a test: runs made at different times
- * aren't alike (heat, other programs). To see this machine's noise, compare
- * two results of the same commit. At least 3 runs a side. "worse" and
+ * aren't alike (heat, other programs: the same commit half an hour later
+ * came out 10-15% slower), so measure both in one session, run after run
+ * (bench.ts through run.ts --ref, which prints this at its end). To see
+ * this machine's noise, compare a commit with itself that way. At least 3
+ * runs a side. "worse" and
  * "better" follow what is better for that measure (lower, except frames per
  * second).
  *
@@ -145,19 +148,18 @@ export function verdict(m: Measure, before: number[], after: number[]): "worse" 
   return up === higher ? "better" : "worse";
 }
 
-if (import.meta.main) {
-  const { values: opt, positionals } = parseArgs({
-    allowPositionals: true,
-    options: { all: { type: "boolean", default: false } },
-  });
-  const [beforePath, afterPath] = positionals;
-  if (!beforePath || !afterPath)
-    throw new Error("usage: bun e2e/bench-compare.ts <before.json> <after.json> [--all]");
-  const before = JSON.parse(readFileSync(beforePath, "utf8")) as BenchResult;
-  const after = JSON.parse(readFileSync(afterPath, "utf8")) as BenchResult;
-
-  console.log(`before: ${beforePath} (${before.meta.commit}${before.meta.dirty ? "+changes" : ""})`);
-  console.log(`after:  ${afterPath} (${after.meta.commit}${after.meta.dirty ? "+changes" : ""})`);
+/**
+ * Prints the comparison of two results (see the header), `before` and `after`
+ * named as given: how many measures are worse.
+ */
+export function compare(
+  before: BenchResult,
+  after: BenchResult,
+  names: { before: string; after: string },
+  all = false,
+): number {
+  console.log(`before: ${names.before} (${before.meta.commit}${before.meta.dirty ? "+changes" : ""})`);
+  console.log(`after:  ${names.after} (${after.meta.commit}${after.meta.dirty ? "+changes" : ""})`);
   for (const k of [
     "machine",
     "chrome",
@@ -193,7 +195,7 @@ if (import.meta.main) {
       const av = values(a, m);
       if (!bv.length || !av.length) continue;
       const v = verdict(m, bv, av);
-      if (!v && !opt.all) continue;
+      if (!v && !all) continue;
       if (v === "worse") worse++;
       const bs = stats(bv);
       const as = stats(av);
@@ -211,5 +213,18 @@ if (import.meta.main) {
   for (const name of Object.keys(after.scenarios))
     if (!before.scenarios[name]) console.log(`\n${name}: only in after`);
   console.log(worse ? `\n${worse} measure(s) worse` : "\nnothing worse");
+  return worse;
+}
+
+if (import.meta.main) {
+  const { values: opt, positionals } = parseArgs({
+    allowPositionals: true,
+    options: { all: { type: "boolean", default: false } },
+  });
+  const [beforePath, afterPath] = positionals;
+  if (!beforePath || !afterPath)
+    throw new Error("usage: bun e2e/bench-compare.ts <before.json> <after.json> [--all]");
+  const read = (path: string) => JSON.parse(readFileSync(path, "utf8")) as BenchResult;
+  const worse = compare(read(beforePath), read(afterPath), { before: beforePath, after: afterPath }, opt.all);
   process.exitCode = worse ? 1 : 0;
 }
