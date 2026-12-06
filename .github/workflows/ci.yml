@@ -30,7 +30,7 @@ jobs:
       - run: python3 engine/tests/semantics/run.py 2000
       # the relay's TLS
       - run: engine/tests/relay_tls/run.sh
-  # Whether this push or PR changes what `rom` tests (the paths of
+  # Whether this PR or push to main changes what `rom` tests (the paths of
   # .githooks/pre-push), against the PR's base or the commit pushed over. Not
   # a `paths:` filter: those don't apply under workflow_call.
   changes:
@@ -44,12 +44,10 @@ jobs:
       - id: diff
         env:
           BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
-          GH_TOKEN: ${{ github.token }}
         run: |
           paths="engine apps/shadow packages/protocol scripts/visit-test.ts scripts/native-build.ts scripts/make-test-save.ts"
-          # A branch with an open PR: its pull_request run tests it (once, not twice on the one desktop).
-          if [ "${{ github.event_name }}" = push ] && [ "${{ github.ref_type }}" = branch ] &&
-            [ -n "$(gh pr list -R "$GITHUB_REPOSITORY" --head "$GITHUB_REF_NAME" --json number -q '.[].number' || true)" ]
+          # A push to a branch other than main: its PR's run tests it (once, not twice on the one desktop).
+          if [ "${{ github.event_name }}" = push ] && [ "${{ github.ref_type }}" = branch ] && [ "${{ github.ref_name }}" != main ]
           then native=false
           # A new branch (all zeros), no base or an unknown commit: changed.
           elif git cat-file -e "$BASE^{commit}" 2>/dev/null && git diff --quiet "$BASE" HEAD -- $paths
@@ -76,7 +74,7 @@ jobs:
       # The build (the extracted and recompiled game, objects, test runs) is kept between runs
       # outside the checkout, which checkout's clean empties; it rebuilds what changed
       # (scripts/native-build.ts).
-      - run: mkdir -p ~/dqix-ci-cache/engine-build && ln -sfn ~/dqix-ci-cache/engine-build engine/build
+      - run: mkdir -p ~/dqix-ci-cache/engine-build/saves && ln -sfn ~/dqix-ci-cache/engine-build engine/build
       - uses: oven-sh/setup-bun@v2
       - run: bun install --frozen-lockfile
       - run: engine/tests/visit/run.sh "$DQIX_ROM/dqix.nds" 2 walk,menu,end --twice --shadow --base "$DQIX_ROM/base.sav"
