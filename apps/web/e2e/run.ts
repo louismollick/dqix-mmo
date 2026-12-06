@@ -26,7 +26,7 @@ import { existsSync, mkdirSync, openSync, readFileSync, rmSync } from "node:fs";
 import { createServer, type Server } from "node:net";
 import { constants } from "node:os";
 import { join } from "node:path";
-import { holder, lock, unlock } from "./lock";
+import { benchLock, holder, lock, unlock } from "./lock";
 import { bundleEngine, engineOf, refCheckout } from "./ref";
 
 const argv = process.argv.slice(2);
@@ -50,6 +50,9 @@ const rom = join(
 );
 if (!existsSync(rom))
   throw new Error(`no ${rom}: the server's copy of every game needs the ROM there (AGENTS.md)`);
+
+// A bench holds the machine-wide lock from here, its builds included: another bench's (any project's) would skew it
+if (script.replace(/\.ts$/, "") === "bench") await benchLock();
 
 if (refRev !== null && process.env.PREBUILT)
   throw new Error("PREBUILT=1 isn't for --ref: the ref's checkout has no scripts/build-engine-web.sh build");

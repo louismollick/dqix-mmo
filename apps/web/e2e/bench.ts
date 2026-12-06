@@ -64,8 +64,11 @@
  * `sudo powermetrics --samplers cpu_power,gpu_power -i 1000` alongside.
  * The page is the dev server's (React in dev mode): the
  * engine's numbers are production's, the page's JS a little slower than in
- * production. Close other busy programs first: each run's line and the
- * result note the machine's load as it started (bench-compare.ts warns over 4).
+ * production. It holds the machine-wide bench lock (lock.ts benchLock; run.ts
+ * takes it before the builds) and waits for a quiet machine before each run:
+ * a run whose 1-minute load average went over BENCH_MAX_LOAD (3/4 of the
+ * cores by default) is set aside and played again. Each run's line and the
+ * result note its highest load.
  */
 import { type ChildProcess, execFileSync, spawn } from "node:child_process";
 import { createHash } from "node:crypto";
@@ -89,6 +92,7 @@ import {
   values,
 } from "./bench-compare";
 import { NAME as FIRST_FRAME, firstFrames } from "./first-frame";
+import { benchLock } from "./lock";
 import {
   APP,
   BOOT,
@@ -655,6 +659,13 @@ interface Side {
  * `kind`: a run's number (0, the profiled one), "cold-setup" (first-frame.ts's
  * untimed setup) or "cold" (one cold start); against `side`'s stack.
  */
+/** The run's process now (own), stopped with this one: no Chrome of it outlives the bench lock. */
+let running: ChildProcess | undefined;
+for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"] as const)
+  process.on(signal, () => {
+    running?.kill(signal);
+    process.exit(1);
+  });
 async function own<T>(kind: string, minutes: number, side: Side): Promise<T> {
   const out = join(OUT, `.child-${process.pid}.json`);
   const p = spawn(
@@ -674,6 +685,7 @@ async function own<T>(kind: string, minutes: number, side: Side): Promise<T> {
       },
     },
   );
+  running = p;
   const code = await within(
     new Promise<number | null>((r) => p.on("exit", r)),
     minutes * 60_000,
@@ -705,6 +717,35 @@ if (opt.child) {
         : await run(opt.child === "0", names.runs, opt.stem ?? "");
   writeFileSync(opt["child-out"] ?? "", JSON.stringify(out));
   process.exit(0);
+}
+
+// The machine-wide lock (run.ts took it already for a run through it), then quiet runs only
+await benchLock();
+/** BENCH_MAX_LOAD: a run starts once the 1-minute load average is under it, and is set aside if it went over (default 3/4 of the cores). */
+const DEFAULT_MAX_LOAD = Math.round(cpus().length * 0.75);
+const MAX_LOAD = Number(process.env.BENCH_MAX_LOAD ?? DEFAULT_MAX_LOAD);
+/**
+ * `go` once the machine is quiet (waiting up to 15 minutes for its load to
+ * fall under MAX_LOAD), sampling the load every second meanwhile: what it
+ * gave and the load's highest, or null if it went over MAX_LOAD (then it is
+ * played again, up to 3 times; another program was busy).
+ */
+async function quiet<T>(what: string, go: () => Promise<T>): Promise<{ out: T; load: number }> {
+  for (let tries = 1; ; tries++) {
+    for (let waited = 0; (loadavg()[0] ?? 0) > MAX_LOAD && waited < 15 * 60; waited += 5) {
+      if (!waited)
+        console.log(`waiting for the machine's load (${loadavg()[0]?.toFixed(1)}) to fall under ${MAX_LOAD}`);
+      await new Promise((r) => setTimeout(r, 5000));
+    }
+    let load = loadavg()[0] ?? 0;
+    const sampler = setInterval(() => (load = Math.max(load, loadavg()[0] ?? 0)), 1000);
+    const out = await go().finally(() => clearInterval(sampler));
+    if (load <= MAX_LOAD) return { out, load };
+    console.log(
+      `${what} set aside: load up to ${load.toFixed(1)}, over BENCH_MAX_LOAD ${MAX_LOAD} (something else was busy)`,
+    );
+    if (tries >= 3) throw new Error(`${what}: the machine stayed too busy for a fair run`);
+  }
 }
 
 /** Measured sides: the ref's (run.ts --ref), then this checkout's. */
@@ -744,11 +785,14 @@ if (scenarios.length)
   for (let i = 0; i <= runs; i++)
     for (const side of order(i)) {
       const t0 = Date.now();
-      /** The 1-minute load average as each measured run started: other busy programs slow the runs they overlap. */
-      const busyNow = loadavg()[0] ?? 0;
-      if (i > 0) side.meta.load.push(busyNow);
-      // (the first run on a profile builds the game: minutes)
-      const r = await own<Awaited<ReturnType<typeof run>>>(String(i), i === 0 ? 20 : 5, side);
+      // (the first run on a profile builds the game: minutes; not measured, so not set aside)
+      const { out: r, load } =
+        i === 0
+          ? { out: await own<Awaited<ReturnType<typeof run>>>("0", 20, side), load: loadavg()[0] ?? 0 }
+          : await quiet(said(side, `run ${i}`), () =>
+              own<Awaited<ReturnType<typeof run>>>(String(i), 5, side),
+            );
+      if (i > 0) side.meta.load.push(load);
       side.meta.chrome = r.chrome;
       side.meta.rafHz = Math.round(r.rafHz);
       if (side.meta.gl && r.gl !== side.meta.gl)
@@ -768,7 +812,7 @@ if (scenarios.length)
       console.log(
         said(
           side,
-          `${i === 0 ? "profiled run" : `run ${i}`} (${((Date.now() - t0) / 1000).toFixed(0)} s, load ${busyNow.toFixed(1)}): main thread busy ${busy}`,
+          `${i === 0 ? "profiled run" : `run ${i}`} (${((Date.now() - t0) / 1000).toFixed(0)} s, load up to ${load.toFixed(1)}): main thread busy ${busy}`,
         ),
       );
     }
@@ -778,7 +822,10 @@ if (cold)
     for (const side of sides) await own("cold-setup", 15, side);
     const times = new Map(sides.map((side) => [side, [] as number[]]));
     for (let i = 0; i < runs; i++)
-      for (const side of order(i)) times.get(side)?.push(...(await own<number[]>("cold", 5, side)));
+      for (const side of order(i))
+        times
+          .get(side)
+          ?.push(...(await quiet(said(side, "cold start"), () => own<number[]>("cold", 5, side))).out);
     for (const [side, t] of times)
       side.scenarios["cold-start"] = { runs: t.map((firstFrameMs) => ({ firstFrameMs })) };
   } catch (e) {
@@ -794,6 +841,8 @@ for (const side of sides) {
     meta: {
       date: DATE,
       ...side.meta,
+      maxLoad: MAX_LOAD,
+      diagnostic: MAX_LOAD > DEFAULT_MAX_LOAD,
       machine: `${cpus()[0]?.model ?? "?"}, ${cpus().length} cores`,
       os: `${process.platform} ${release()}`,
       save: createHash("sha256").update(readFileSync(save)).digest("hex").slice(0, 12),

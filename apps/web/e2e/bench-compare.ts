@@ -92,8 +92,12 @@ export interface BenchResult {
     rafHz: number;
     /** The GPU Chrome drew with (SwiftShader is software), then Enhanced's own line ("... 3D at 2x"; none in Classic). */
     gl: string;
-    /** The 1-minute load average as each measured run started: another busy program skews them. */
+    /** Each measured run's highest 1-minute load average (bench.ts sets aside runs over maxLoad). */
     load: number[];
+    /** BENCH_MAX_LOAD the runs were held to. */
+    maxLoad?: number;
+    /** Held to a looser load than the machine's default: for a look, not a comparison. */
+    diagnostic?: boolean;
     /** sha256 of the save, first 12 hex. */
     save: string;
     display: string;
@@ -129,7 +133,7 @@ export function num(v: number): string {
   return a >= 100 ? v.toFixed(0) : a >= 10 ? v.toFixed(1) : v.toFixed(2);
 }
 
-/** A 1-minute load average over this as a run starts: other programs were busy enough to slow it. */
+/** For results from before bench.ts set busy runs aside: a load over this as a run started skewed it. */
 const BUSY = 4;
 /** Runs a side needs for a verdict. */
 const MIN_RUNS = 3;
@@ -177,7 +181,11 @@ export function compare(
     ["before", before],
     ["after", after],
   ] as const)
-    if (Math.max(...m.meta.load) > BUSY)
+    if (m.meta.diagnostic)
+      console.log(
+        `! ${k} ran with BENCH_MAX_LOAD ${m.meta.maxLoad}, over the default: for a look, not a comparison`,
+      );
+    else if (m.meta.maxLoad === undefined && Math.max(...m.meta.load) > BUSY)
       console.log(
         `! the machine was busy ${k}: load ${m.meta.load.map((l) => l.toFixed(1)).join(", ")} as its runs started (over ${BUSY} skews them)`,
       );
