@@ -41,13 +41,12 @@ import { freshBundle, refCheckout } from "./ref";
 
 /**
  * The share of a picture's pixels (%, compare.ts --max) that may differ: none.
- * Measured on the owner's Mac (Chrome, Apple GPU, Dec 2026): main against
- * itself, three runs (93, 114 and 114 frame-locked pictures), not one pixel
- * moved past compare.ts's 24 of 255. Real bugs are small: a re-broken #77
- * (letters over the 3D drawn black) changed 0.03-0.04% of 8 pictures, and
- * #89's fix 0.026% of one and a few pixels of 7 others, so any allowance
- * would let some through. If a machine shows noise here (main against
- * itself, again), measure it and raise this above it.
+ * Measured on the owner's Mac (Chrome Beta, Apple GPU, Dec 2026): main
+ * against itself twice, 114 frame-locked pictures each, not one pixel moved
+ * past compare.ts's 24 of 255. Real bugs are small: a re-broken #77 (letters
+ * over the 3D drawn black) changed 0.031-0.041% of 8 pictures, so any
+ * allowance would let some through. If a machine shows noise here (main
+ * against itself, again), measure it and raise this above it.
  */
 const MAX = 0;
 /** layout.ts's shots taken while the game runs (switches()): their timing differs run to run. */
