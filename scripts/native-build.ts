@@ -92,6 +92,8 @@ export function buildNative(engine: string, rom: string, targets: string[]) {
     "OBJ=build/obj-native",
     "OUT=build/native/dqix",
     "CORE=build/native/dqixcore.so",
+    // (Linux links dqixcore.so from the same objects: they must be position-independent, as apps/shadow's build)
+    ...(process.platform === "linux" ? ["PIC=-fPIC"] : []),
     ...targets,
   ]);
   writeFileSync(built, sources);
