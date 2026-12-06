@@ -55,7 +55,7 @@ import { holder, lock } from "./lock";
  * Apple GPU): at most CALIBRATED% of any frame-locked picture; a re-broken
  * #77 (letters over the 3D drawn black) changes 0.2-3% of 8 pictures.
  */
-const MAX = 0.05;
+const MAX = 0;
 /** layout.ts's shots taken while the game runs (switches()): their timing differs run to run. */
 const UNTIMED = /-720p-(classic|context-lost)\.png$/;
 
