@@ -110,7 +110,7 @@ async function layout(side: "ref" | "tree", checkout: string, env: Record<string
   );
   const dir = join(OUT, `shots-${side}`);
   rmSync(dir, { recursive: true, force: true });
-  mkdirSync(dir);
+  mkdirSync(dir, { recursive: true }); // (a fresh checkout has no engine/build/pictures yet)
   const shots = join(web, "e2e");
   for (const f of readdirSync(shots))
     if (/^layout-.*\.png$/.test(f) && !UNTIMED.test(f) && statSync(join(shots, f)).mtimeMs >= t0)
