@@ -41,11 +41,14 @@
 #define SERIALIZE   0x020A9EB8u   /* (task, image, flags, intermission): 0 on failure */
 #define IMAGE       0x0211E33Cu   /* what the menu passes Save_WriteStep */
 /* Save_WriteStep's slot buffer: card 0x8000.. read into it. It isn't the
- * save's alone: building a character's model loads its part files through
- * it too (a Ghost's look, ghost.c, or a party member's), over a few dozen
- * frames. A quick save in the middle of a build overwrites them, and the
- * build ends without a model, so none is made while one is queued
- * (ghost_field_building). The menu's Quick Save never meets one. */
+ * save's alone: the game's background loader keeps the files it is loading
+ * there too (a new map's minimap pack, a character model's part files: a
+ * Ghost's look, ghost.c, or a party member's). The menu's Quick Save never
+ * meets a load; ours waits until the loader has no task left (loader_tasks),
+ * and while a model is queued, between its loads too (ghost_field_building).
+ * Overwritten mid-load, a map's minimap lookup failed for good, the loader
+ * retried it forever and the next door waited on it on a black screen; a
+ * build ended without its model. */
 #define BUFFER      (IMAGE + 0x1Cu + 0x29000u)
 #define BUFFER_PTR  0x02108E00u   /* where Save_WriteStep tells the serializer the buffer is */
 #define SLOT1       0x8000u
@@ -123,7 +126,7 @@ void autosave_field(Cpu* c, uint32_t field) {
     if (g_frame - Q.last >= EVERY_FRAMES) Q.wanted = 1;
     Q.free = free_to_walk() ? Q.free + 1 : 0;
     if (!(Q.wanted || Q.asked) || Q.free < FREE_FRAMES || !is_ram(mem_read32(FIELD_PTR))) return;
-    if (ghost_field_building(field)) return;                /* after it (see BUFFER): a build takes under a second */
+    if (loader_tasks() || ghost_field_building(field)) return;   /* after them (see BUFFER): under a second */
     uint32_t size;
     backup_image(&size);
     Cpu saved = *c;

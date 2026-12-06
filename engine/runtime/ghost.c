@@ -263,7 +263,6 @@ void ghost_frame(void) {
 #define FN_SPAWN    0x0218F064u
 #define KIND_FOLLOWER 0x1000u
 #define BUILD_GAP   20                /* frames from one build's end to the next's start: frames with no build, when the auto-save can go (autosave.c) */
-#define LOADER      0x02104308u       /* BackgroundLoader*: +0x124 its task count, +0x128 its tasks of 0x44 bytes (+0x34 the task's allocator) */
 _Static_assert(LOOKS_MAX * REGION <= EXTRA_RAM_SIZE && LOOKS_MAX < GPU3D_BANKS, "a heap and a texture bank per look");
 
 /* What a look borrows from the game (see above): the look's side of it while
@@ -397,7 +396,7 @@ static void drop(Look* L, const char* why) {
  * the look's proxies): its files could still land in the look's memory, so a
  * look given up mid-build (a new field) isn't reused until there is none. */
 static int region_loading(const Look* L) {
-    uint32_t ld = mem_read32(LOADER), n = ram(ld, 0x128) ? mem_read32(ld + 0x124) : 0;
+    uint32_t ld = mem_read32(LOADER), n = loader_tasks();
     for (uint32_t t = 0; t < n && t < 64; t++) {
         uint32_t a = mem_read32(ld + 0x128 + 0x44 * t + 0x34);
         if (a >= proxy_at(L, 0) && a < proxy_at(L, PROXIES)) return 1;
