@@ -7,7 +7,7 @@ import tailwindcss from "@tailwindcss/vite";
 import react from "@vitejs/plugin-react";
 import { zipSync } from "fflate";
 import { type Connect, defineConfig, loadEnv, type Plugin } from "vite";
-import { ENGINE_SOURCES, engineVersion } from "../shadow/src/engine-version";
+import { ENGINE_SOURCES, engineVersion, watchedChange } from "../shadow/src/engine-version";
 import { clerkHost } from "./src/clerk-host";
 
 // The toolchain bundle (scripts/build-toolchain-bundle.sh). The site is built
@@ -142,8 +142,7 @@ function restartOnEngine(): Plugin {
       server.watcher.add(watched);
       let soon: ReturnType<typeof setTimeout> | undefined;
       const changed = (file: string) => {
-        if (!watched.some((w) => file === w || file.startsWith(`${w}/`))) return;
-        if (/\/(__pycache__|\.[^/]*)\/|\.pyc$/.test(file)) return; // (Python's caches: not source, engine-version.ts)
+        if (!watchedChange(watched, file)) return; // (not Python's caches: not source)
         clearTimeout(soon);
         soon = setTimeout(() => void server.restart(), 500);
       };

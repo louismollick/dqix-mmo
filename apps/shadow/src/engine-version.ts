@@ -29,6 +29,23 @@ export const ENGINE_SOURCES = [
 /** What the image doesn't have (.dockerignore) or Python leaves behind: never part of the version. */
 const SKIP = /^(\..*|__pycache__|node_modules|.*\.(nds|sav|pyc))$/;
 
+/**
+ * Whether a change to `file` (an absolute path) is to one of `watched` (files
+ * or folders) and not to something engineVersion skips. Only the part below
+ * the watched entry counts: a checkout may be in a dot folder itself
+ * (~/.t3/worktrees/...). vite.config.ts restarts the dev server on these.
+ */
+export function watchedChange(watched: string[], file: string): boolean {
+  const w = watched.find((w) => file === w || file.startsWith(`${w}/`));
+  return (
+    w !== undefined &&
+    !file
+      .slice(w.length)
+      .split("/")
+      .some((name) => SKIP.test(name))
+  );
+}
+
 export function engineVersion(engine: string): string {
   const hash = createHash("sha256");
   const walk = (rel: string) => {

@@ -35,7 +35,7 @@ export const engineOf = (root: string) =>
       "-e",
       'import { engineVersion } from "./apps/shadow/src/engine-version"; console.log(engineVersion("engine"))',
     ],
-    { cwd: root },
+    { cwd: root, env: process.env }, // (as it is now: Bun's default is the one it started with)
   )
     .toString()
     .trim();
@@ -50,7 +50,7 @@ export const bundleEngine = (root: string) => {
  * What, besides the engine's source (engine-version), makes `root`'s toolchain
  * bundle what it is (scripts/build-toolchain-bundle.sh): a hash of those files.
  */
-function recipe(root: string): string {
+export function recipe(root: string): string {
   const hash = createHash("sha256");
   const walk = (rel: string) => {
     const path = join(root, rel);

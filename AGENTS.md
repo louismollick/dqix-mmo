@@ -37,6 +37,10 @@ has the decisions.
 - Browsers stay headless, the e2e scripts' and any of your own (headless
   Playwright, or the in-app preview): a window takes the owner's focus.
   `E2E_HEADED=1` or prod.ts's `--headed` only when the owner asks.
+- Before a big change (the engine, the page's game loop, the shadow, the
+  protocol) and before you blame a failure on main: `bun e2e/all.ts`, and
+  report its last line (`e2e: ALL OK @ <sha>`). A failure on main is a bug to
+  fix or report, never "pre-existing".
 - A change that may make the game cheaper or costlier to run:
   `bun e2e/run.ts --ref bench ...` (main's runs and the change's in turn;
   a "before" made earlier drifts) and show its bench-compare verdict.
