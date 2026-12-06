@@ -19,7 +19,7 @@
  * REF's checkout is build/ref (e2e/ref.ts, as bench's --ref: kept between
  * runs, its toolchain bundle and shadow's game built when REF's change; the
  * first run builds them, some minutes). This checkout's bundle is built too
- * when older than engine/. The pictures go to engine/build/pictures/shots-{ref,tree},
+ * when older than engine/ or its recipe (ref.ts). The pictures go to engine/build/pictures/shots-{ref,tree},
  * the sheet to engine/build/pictures/compare.png (and .html): look at it
  * whatever the verdict. REF's browser profiles are apart from this tree's
  * (E2E_PROFILES/ref), so neither rebuilds the game in its tab for the other.
@@ -30,11 +30,20 @@
  * E2E_HEADED=1 (player.ts).
  */
 import { spawnSync } from "node:child_process";
-import { copyFileSync, mkdirSync, readdirSync, rmSync, statSync } from "node:fs";
+import {
+  copyFileSync,
+  existsSync,
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  statSync,
+  writeFileSync,
+} from "node:fs";
 import { homedir } from "node:os";
 import { join, resolve } from "node:path";
 import { parseArgs } from "node:util";
-import { bundleEngine, engineOf, refCheckout } from "./ref";
+import { bundleEngine, engineOf, recipe, refCheckout } from "./ref";
 
 /**
  * The share of a picture's pixels (%, compare.ts --max) that may differ: none.
@@ -90,9 +99,14 @@ async function timed<T>(what: string, f: () => T | Promise<T>): Promise<T> {
 
 const ref = await timed("REF's checkout", () => refCheckout(ROOT, opt.ref));
 console.log(`${opt.ref} (${ref.commit}) vs this tree`);
+// (older than engine/'s source or its recipe: as all.ts's)
 await timed("this tree's bundle", () => {
-  if (bundleEngine(ROOT) !== engineOf(ROOT) && !run("scripts/build-toolchain-bundle.sh", [], ROOT))
+  const stamp = join(ROOT, "build/toolchain/recipe");
+  const stamped = existsSync(stamp) ? readFileSync(stamp, "utf8").trim() : "";
+  if (bundleEngine(ROOT) === engineOf(ROOT) && stamped === recipe(ROOT)) return;
+  if (!run("scripts/build-toolchain-bundle.sh", [], ROOT))
     throw new Error("building this checkout's toolchain bundle");
+  writeFileSync(stamp, `${recipe(ROOT)}\n`);
 });
 
 /**

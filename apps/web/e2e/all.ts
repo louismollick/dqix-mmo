@@ -3,7 +3,8 @@
  * e2e/run.ts (a stack of its own), so a broken one is noticed: run it on main
  * regularly and before a big change. Not here: the measurements (bench,
  * first-frame, build-time, latency), the live site (prod), language (it
- * needs a language file, and only takes screenshots), and these scripts'
+ * needs a language file, and only takes screenshots), pictures (a change
+ * against main: layout's pictures, compared), and these scripts'
  * other modes: invite --restart/--crash/--crash-host, visit --leave/--hud/
  * --walk, visit-shadow --leave, layout's phone-portrait.
  *
@@ -118,7 +119,7 @@ const SCRIPTS: [string, ...string[]][] = [
   ["visit-shadow", rom, host, guest],
   ["relink", rom],
 ];
-/** The other files in e2e/: helpers, measurements, the live site, and language (needs a language file, only screenshots). */
+/** The other files in e2e/: helpers, measurements, the live site, language (needs a language file, only screenshots), and pictures (a change against main). */
 const LEFT_OUT = ["all", "run", "player", "chrome", "lock", "ref", "compare", "bench-compare"].concat([
   "bench",
   "first-frame",
@@ -126,6 +127,7 @@ const LEFT_OUT = ["all", "run", "player", "chrome", "lock", "ref", "compare", "b
   "latency",
   "prod",
   "language",
+  "pictures",
 ]);
 for (const f of readdirSync(import.meta.dirname).filter((f) => f.endsWith(".ts"))) {
   const name = f.slice(0, -3);
