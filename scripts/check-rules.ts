@@ -74,6 +74,7 @@ const RAM = {
   PLACE: 0x020fb3f0,
   WALK_FLAG: 0x02109da4,
   MSG_WINDOW: 0x0210781c,
+  LOADER: 0x02104308,
   NOT_BATTLE: 0x02116cc5,
 };
 const RAM_HOMES = ["engine/runtime/dqix_ram.h", "apps/web/src/game/ram.ts"];

@@ -9,6 +9,8 @@
 #   3. the prologue: a new game (a blank card, A through the story) quick-saves
 #      as soon as the Hero can walk in the Observatory, before any church
 #      save (slot 0 stays empty), and the title resumes it on that spot.
+#   4. from there, through a door and back twice: each map's quick save waits
+#      for its minimap to load, so the next door doesn't hang.
 #
 #   engine/tests/autosave/run.sh <rom.nds> <field.sav>
 #
@@ -23,7 +25,7 @@ E=$(cd "$(dirname "$0")/../.." && pwd)
 BIN=$E/build/native/dqix
 [ -x "$BIN" ] || { echo "no $BIN: run engine/tests/visit/run.sh once (it builds it)"; exit 1; }
 OUT=$E/build/autosave
-rm -rf "$OUT"; mkdir -p "$OUT/play" "$OUT/resume" "$OUT/prologue" "$OUT/prologue-resume"
+rm -rf "$OUT"; mkdir -p "$OUT/play" "$OUT/resume" "$OUT/prologue" "$OUT/prologue-resume" "$OUT/prologue-doors"
 TITLE="600:touch=128,160:4;800:A:5;1000:A:5;1200:A:5;1400:A:5;1600:A:5;1800:A:5"
 fail=0
 
@@ -78,7 +80,7 @@ bun -e "import { emptyCard } from '$E/../packages/protocol/src/save'; await Bun.
   DQIX_INPUT="600:touch=128,160:4;700:A:6@40*500" \
   "$BIN" "$ROM" "$E/build/extract" 21000 1 a.sav 2> err.log > /dev/null || true)
 grep "^autosave" "$OUT/prologue/err.log" || { echo "FAIL prologue: no quick save"; fail=1; }
-cp "$OUT/prologue/a.sav" "$OUT/prologue-resume/a.sav"
+cp "$OUT/prologue/a.sav" "$OUT/prologue-resume/a.sav"; cp "$OUT/prologue/a.sav" "$OUT/prologue-doors/a.sav"
 (cd "$OUT/prologue-resume" && env DQIX_RTC=1760000000 DQIX_NO_SETTINGS=1 DQIX_RAMDUMP=.,2800 DQIX_INPUT="$TITLE" \
   "$BIN" "$ROM" "$E/build/extract" 2801 1 a.sav 2> err.log > /dev/null || true)
 
@@ -103,4 +105,16 @@ m, pos = struct.unpack_from('<H', r, 0xFB3F0)[0], struct.unpack_from('<3i', r, h
 check(f'prologue: resumed on the spot, map {m} at {pos} (saved: map {spot[0]} at {spot[1]})', (m, pos) == spot)
 sys.exit(0 if ok else 1)
 EOF
+
+# 4. From there into a room of the Observatory (map 4106), out (4105) and in
+# again: each door's quick save comes as its map's minimap loads; made over the
+# load, the next door waited for it on a black screen forever.
+(cd "$OUT/prologue-doors" && env DQIX_RTC=1760000000 DQIX_NO_SETTINGS=1 DQIX_AUTOSAVE_LOG=1 DQIX_RAMDUMP=.,3399 \
+  DQIX_INPUT="$TITLE;2000:UP:15;2020:LEFT:70;2100:UP:80;2300:RIGHT:40;2350:UP:60;2600:DOWN:90;2900:UP:72" \
+  "$BIN" "$ROM" "$E/build/extract" 3400 1 a.sav 2> err.log > /dev/null || true)
+maps=$(sed -n 's/^autosave.*quick save on map //p' "$OUT/prologue-doors/err.log" | tr '\n' ' ')
+# (and the game ran to its end, in the room)
+at=$(python3 -c "import struct,sys; print(struct.unpack_from('<H', open(sys.argv[1], 'rb').read(), 0xFB3F0)[0])" "$OUT/prologue-doors/ram003399.bin" 2>/dev/null || echo none)
+[ "$maps" = "4105 4106 4105 4106 " ] && [ "$at" = 4106 ] && echo "ok   prologue: through a door and back twice, a quick save on each map" \
+  || { echo "FAIL prologue: quick saves on maps $maps, wanted 4105 4106 4105 4106; on map $at at the end, wanted 4106 (stuck behind a door?)"; fail=1; }
 [ $fail = 0 ] && echo "ALL OK" || { echo "FAILED"; exit 1; }
