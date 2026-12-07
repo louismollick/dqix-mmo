@@ -46,9 +46,12 @@ has the decisions.
   them). A merge deploys, and only these scripts compare the page's game with
   the server's copy of it:
   - the engine, the toolchain, the page's game loop, boot or saves
-    (`apps/web/src/game`), the shadow, the protocol: `shadow,heroes`, and
-    for Visits `visit,visit-shadow` too;
-  - how the page builds or keeps the game: `relink`; DQVC or Wi-Fi: `dqvc`;
+    (`apps/web/src/{engine,game}`, `net/shadow.ts`, `App.tsx`,
+    `ui/GameView.tsx`), the shadow (`apps/shadow`), the protocol
+    (`packages/protocol`): `shadow,heroes`, and for Visits
+    `visit,visit-shadow` too;
+  - the toolchain, or how the page builds or keeps the game: `relink`;
+    DQVC or Wi-Fi: `dqvc`;
   - Enhanced's rendering: `pictures.ts` (above), with `--only`/`--runs` for
     the states the change can reach;
   - anything else: the script whose header covers it.
