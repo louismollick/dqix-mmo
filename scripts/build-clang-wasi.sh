@@ -4,7 +4,7 @@
 # faster in Chrome, but Safari 27.2 on iPhones runs that build wrong: clang's
 # output is invalid or it traps (compiles the build runs again), or the whole
 # tab crashes (a segfault in JIT code). On an iPhone 13 Pro, 5 of 7 first builds
-# crashed at -O2 (the live site's among them); at -Os none of 9 did, and none
+# crashed at -O2 (the live site's among them); at -Os none of 10 did, and none
 # ran a compile again (e2e/bench.ts --device iphone --builds). WebKit's open
 # 27.2 wasm regressions (bug 332294) are miscompiles of hot code; -O2's
 # inlining likely gives them more of it.

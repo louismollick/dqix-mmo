@@ -107,7 +107,8 @@ async function run(msg: Extract<ToolIn, { t: "run" }>) {
     } catch (e) {
       rc = -1;
       // (with its stack: where in the tool it trapped, wasm-function[n], for a bug report; no game code in it)
-      log += e instanceof Error && e.stack ? `${e}\n${e.stack}` : String(e);
+      const stack = e instanceof Error ? e.stack : undefined; // (V8's starts with the error, Safari's doesn't)
+      log += !stack ? String(e) : stack.includes(String(e)) ? stack : `${e}\n${stack}`;
     }
     if (rc !== 0) break;
   }

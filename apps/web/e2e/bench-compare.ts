@@ -252,6 +252,16 @@ export function compare(
   }
   for (const name of Object.keys(after.scenarios))
     if (!before.scenarios[name]) console.log(`\n${name}: only in after`);
+  // The iPhone's first builds (bench.ts --builds): crashing more often is worse, whatever the times say
+  const tried = (m: BenchResult) => (m.scenarios["first-start"]?.runs.length ?? 0) + crashed(m);
+  const crashed = (m: BenchResult) => (m.meta.failures ?? []).filter((f) => f.run.startsWith("build")).length;
+  if (tried(before) || tried(after)) {
+    const more = crashed(after) > crashed(before);
+    if (more) worse++;
+    console.log(
+      `\nfirst builds failed: ${crashed(before)}/${tried(before)} -> ${crashed(after)}/${tried(after)}  ${more ? "WORSE" : ""}`,
+    );
+  }
   console.log(worse ? `\n${worse} measure(s) worse` : "\nnothing worse");
   return worse;
 }

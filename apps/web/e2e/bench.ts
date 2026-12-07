@@ -1070,8 +1070,8 @@ const phone = DEVICE
  * Run `kind` ("0": the first, unmeasured on an iPhone) of `side`, in its own
  * Chrome or on the iPhone. There, a run that fails (the page crashed: the
  * session ends with it) is noted with the phone's crash reports and played
- * again, up to 3 times, in a new session (its storage empty: it builds the
- * game again).
+ * again, up to 3 times, in a new session (on the engine this Mac built, like
+ * every iPhone run: nothing to build).
  */
 async function go(kind: string, minutes: number, side: Side): Promise<RunOut> {
   if (!phone) return own<RunOut>(kind, minutes, side);
@@ -1105,11 +1105,11 @@ if (scenarios.length)
       const { out: r, load } =
         i === 0 || phone
           ? {
-              out: await go(String(i), i === 0 ? (phone ? 40 : CPU > 1 ? 30 : 20) : 12, side),
+              out: await go(String(i), i === 0 && !phone ? (CPU > 1 ? 30 : 20) : 12, side),
               load: loadavg()[0] ?? 0,
             }
           : await quiet(said(side, `run ${i}`), () => go(String(i), CPU > 1 ? 12 : 5, side));
-      if (i > 0) side.meta.load.push(load);
+      if (i > 0 && !phone) side.meta.load.push(load); // (this Mac's: not what an iPhone run measures)
       side.meta.chrome = r.chrome;
       side.meta.rafHz = Math.round(r.rafHz);
       if (side.meta.gl && r.gl !== side.meta.gl)
@@ -1175,7 +1175,7 @@ for (const side of sides) {
       size: SIZE,
       cpu: CPU,
       headless: !phone && !HEADED,
-      prebuilt: !!process.env.PREBUILT,
+      prebuilt: !!phone || !!process.env.PREBUILT,
     },
     scenarios: side.scenarios,
   };

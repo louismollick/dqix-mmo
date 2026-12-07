@@ -260,7 +260,8 @@ export async function safari(): Promise<
   for (let i = 0; !s; i++)
     s = (await call("POST", "/session", caps).catch(async (e) => {
       if (i >= 120 || !/could not be used|already paired/.test(String(e))) throw e;
-      if (i % 12 === 0 && /locked/.test(String(e))) console.log("the iPhone is locked: waiting for it (Auto-Lock: Never)");
+      if (i % 12 === 0 && /locked/.test(String(e)))
+        console.log("the iPhone is locked: waiting for it (Auto-Lock: Never)");
       await new Promise((r) => setTimeout(r, 5000));
     })) as typeof s;
   const id = s.sessionId;

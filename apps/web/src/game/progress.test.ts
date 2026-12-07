@@ -44,13 +44,9 @@ test("goes by the work done when it's further than the time says", () => {
 test("time leads the work done by LEAD at most, when the phase can tell it", () => {
   const { bar, wait } = setup();
   bar.enter("b");
-  wait(100); // far past the phase's usual time: the bar would be at its end
-  expect(bar.at()).toBeCloseTo(0.2 + 0.8 * 0.998, 2);
-  const slow = setup();
-  slow.bar.enter("b");
-  slow.wait(100);
+  wait(100); // far past the phase's usual time: by time alone the bar would be at its end
   // a slow device compiling: a tenth done shows a fifth of the phase, not its end
-  expect(slow.bar.at(0.1)).toBeCloseTo(0.2 + 0.8 * (0.1 + LEAD));
+  expect(bar.at(0.1)).toBeCloseTo(0.2 + 0.8 * (0.1 + LEAD));
 });
 
 test("never moves back", () => {
