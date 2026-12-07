@@ -208,6 +208,7 @@ function driverUrl(): Promise<string> {
     const port = await listening(probe, "127.0.0.1");
     probe.close(); // (a free port for safaridriver)
     const p: ChildProcess = spawn("safaridriver", ["-p", String(port)], { stdio: "ignore" });
+    p.unref(); // (the bench ends when it's done, safaridriver with it:)
     process.on("exit", () => p.kill()); // (never outlives this process, whatever stops it)
     const base = `http://127.0.0.1:${port}`;
     for (let i = 0; ; i++) {
@@ -254,11 +255,12 @@ export async function safari(): Promise<
       },
     },
   };
-  // (refused for a few seconds after a crash ended the last one: tried again for a minute)
+  // (refused for a few seconds after a crash ended the last one, or while the phone is locked: tried again for 10 minutes)
   let s: { sessionId: string; capabilities: Record<string, string> } | undefined;
   for (let i = 0; !s; i++)
     s = (await call("POST", "/session", caps).catch(async (e) => {
-      if (i >= 12 || !/could not be used/.test(String(e))) throw e;
+      if (i >= 120 || !/could not be used|already paired/.test(String(e))) throw e;
+      if (i % 12 === 0 && /locked/.test(String(e))) console.log("the iPhone is locked: waiting for it (Auto-Lock: Never)");
       await new Promise((r) => setTimeout(r, 5000));
     })) as typeof s;
   const id = s.sessionId;

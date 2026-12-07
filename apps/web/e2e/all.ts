@@ -120,7 +120,7 @@ const SCRIPTS: [string, ...string[]][] = [
   ["relink", rom],
 ];
 /** The other files in e2e/: helpers, measurements, the live site, language (needs a language file, only screenshots), and pictures (a change against main). */
-const LEFT_OUT = ["all", "run", "player", "chrome", "lock", "ref", "compare", "bench-compare"].concat([
+const LEFT_OUT = ["all", "run", "player", "chrome", "iphone", "lock", "ref", "compare", "bench-compare"].concat([
   "bench",
   "first-frame",
   "build-time",

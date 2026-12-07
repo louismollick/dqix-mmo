@@ -727,11 +727,15 @@ async function firstStart(
   }
 }
 
+/** A start whose progress bar doesn't move for this long has failed (a build stuck in a run, say). */
+const STALL_MS = 10 * 60_000;
+
 /**
  * The page from its open (t0) to the game's first frame, polled every 250
  * ms: each step its progress bar showed (RomPicker.tsx, game/build.ts) and
  * when. The first run of a Safari session builds the game (its storage
- * starts empty). Fails on the page's error (role=alert) or after 30 minutes;
+ * starts empty). Fails on the page's error (role=alert), on a bar that
+ * doesn't move for STALL_MS, or after 30 minutes;
  * a crash of the page ends the session, which fails the next poll.
  */
 async function startUp(tab: Tab, t0: number): Promise<Omit<Start, "run">> {
@@ -739,18 +743,22 @@ async function startUp(tab: Tab, t0: number): Promise<Omit<Start, "run">> {
   const log: NonNullable<Start["log"]> = [];
   /** The console lines read so far, of the page opened at `page` (its timeOrigin). */
   let read = { page: 0, lines: 0 };
+  /** The progress bar's last step and percent, and when it moved last. */
+  let progress = { at: "", since: Date.now() };
   for (;;) {
     const now = await tab
       .evaluate((read) => {
         const m = window.__dqix?.module;
         // (a page opened again starts its lines again)
-        const from = performance.timeOrigin === read.page ? read.lines : 0;
+        // (to the millisecond: WebDriver's numbers don't come back to the last digit)
+        const from = Math.abs(performance.timeOrigin - read.page) < 1 ? read.lines : 0;
         return {
           page: performance.timeOrigin,
           lines: window.__dqixConsole?.length ?? 0,
           frame: m ? (m.HEAPU32[m._dqix_frame() >> 2] ?? 0) : -1,
           console: window.__dqixConsole?.slice(from) ?? [],
           stage: document.querySelector("[role=progressbar]")?.getAttribute("aria-label") ?? null,
+          percent: document.querySelector("[role=progressbar]")?.getAttribute("aria-valuenow") ?? null,
           alert: document.querySelector("[role=alert]")?.textContent ?? null,
         };
       }, read)
@@ -776,6 +784,12 @@ async function startUp(tab: Tab, t0: number): Promise<Omit<Start, "run">> {
       throw new Error(`the page said: ${now.alert} (after ${stages.map(([t]) => t).join(", ")})`);
     if (now && now.frame >= 1)
       return { built: stages.some(([t]) => /compil/i.test(t)), stages, log, firstFrameMs: ms };
+    const at = `${now?.stage}, ${now?.percent}%`;
+    if (now?.stage && at !== progress.at) progress = { at, since: Date.now() };
+    if (now?.stage && Date.now() - progress.since > STALL_MS)
+      throw new Error(
+        `stuck at "${at}" for ${STALL_MS / 60_000} minutes (${(ms / 1000).toFixed(0)} s after the page's open)`,
+      );
     if (ms > 30 * 60_000) throw new Error(`no first frame after 30 minutes, at "${last}"`);
     await new Promise((r) => setTimeout(r, 250));
   }
