@@ -58,7 +58,11 @@ export const MEASURES = {
     unit: "",
     floor: 1,
   },
-  phoneTempC: { label: "iPhone: battery temperature at the window's end", unit: "°C", floor: 0.3 },
+  phoneTempC: {
+    label: "iPhone: battery temperature, its latest reading at the window's end",
+    unit: "°C",
+    floor: 0.3,
+  },
   phoneWatts: {
     label: "iPhone: battery drain over a run's play, whole phone (unplugged)",
     unit: "W",

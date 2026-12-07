@@ -76,7 +76,7 @@ async def battery(udid: str) -> None:
         while True:
             raw = await d.get_battery() or {}
             b = BatteryInfo.from_ioregistry(raw)
-            fresh = raw.get("UpdateTime") != last
+            fresh = raw.get("UpdateTime") is None or raw.get("UpdateTime") != last
             last = raw.get("UpdateTime")
             values = (b.instant_amperage, b.voltage, b.temperature, b.external_connected)
             if fresh and None not in values:
