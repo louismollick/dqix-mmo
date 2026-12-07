@@ -260,7 +260,7 @@ export function compare(
     if (!before.scenarios[name]) console.log(`\n${name}: only in after`);
   // The iPhone's first builds (bench.ts --builds): crashing more often is worse, whatever the times say
   const tried = (m: BenchResult) => (m.scenarios["first-start"]?.runs.length ?? 0) + crashed(m);
-  const crashed = (m: BenchResult) => (m.meta.failures ?? []).filter((f) => f.run.startsWith("build")).length;
+  const crashed = (m: BenchResult) => (m.meta.failures ?? []).filter((f) => /^build \d+$/.test(f.run)).length;
   if (tried(before) || tried(after)) {
     const more = crashed(after) > crashed(before);
     if (more) worse++;

@@ -697,7 +697,7 @@ async function firstStart(
   romUrl: string,
   p: NonNullable<typeof phone>,
 ) {
-  const run = `build ${attempt}`;
+  let run = `build ${attempt}`;
   const since = new Date(Date.now() - 2000);
   try {
     await p.tab.close();
@@ -706,15 +706,16 @@ async function firstStart(
     if (!built.built) throw new Error("the page didn't build the game: was it stored already?");
     side.meta.starts?.push({ run, ...built });
     side.scenarios["first-start"]?.runs.push({ buildStartMs: built.firstFrameMs });
+    run = `${run}, opened again`; // (a failure from here on isn't the build's)
     const t0 = Date.now();
     await p.tab.goto(url);
     const again = await startUp(p.tab, t0);
-    side.meta.starts?.push({ run: `${run}, opened again`, ...again });
+    side.meta.starts?.push({ run, ...again });
     side.scenarios.start?.runs.push({ startMs: again.firstFrameMs });
     console.log(
       said(
         side,
-        `${run}: built and drew in ${(built.firstFrameMs / 1000).toFixed(1)} s, opened again in ${(again.firstFrameMs / 1000).toFixed(1)} s`,
+        `build ${attempt}: built and drew in ${(built.firstFrameMs / 1000).toFixed(1)} s, opened again in ${(again.firstFrameMs / 1000).toFixed(1)} s`,
       ),
     );
   } catch (e) {
@@ -783,7 +784,12 @@ async function startUp(tab: Tab, t0: number): Promise<Omit<Start, "run">> {
       }, read)
       .catch((e) => (/invalid session id/.test(String(e)) ? ("ended" as const) : null)); // (else: the page between two)
     // (a page that doesn't answer, frozen say, is no answer: the stall cutoff still counts)
-    const now = await Promise.race([asked, new Promise<null>((r) => setTimeout(() => r(null), 30_000))]);
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const now = await Promise.race([
+      asked,
+      new Promise<null>((r) => (timer = setTimeout(() => r(null), 30_000))),
+    ]);
+    clearTimeout(timer);
     if (now === "ended") {
       const [stage, at] = stages.at(-1) ?? ["opening", 0];
       throw fail(
