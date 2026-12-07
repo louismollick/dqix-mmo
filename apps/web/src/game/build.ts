@@ -375,7 +375,10 @@ async function build(rom: Blob, onProgress: (p: BuildProgress) => void): Promise
               reused++;
               return o;
             }
-            const made = await (await clangPool).run(job, src.length);
+            // The dispatch tables (dispatch_table.c, dispatch7_table.c) go last: on an
+            // iPhone, every code generation after dispatch_table.c's ran 50x slower for a
+            // minute or two (Safari seems to recompile part of clang then), unless it was last.
+            const made = await (await clangPool).run(job, p.startsWith("dispatch") ? 0 : src.length);
             // for a later try only: the build goes on without it
             keeping.push(writeFile(kept, made).catch(() => {}));
             return made;
