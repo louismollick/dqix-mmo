@@ -1,10 +1,12 @@
 import { ClerkProvider } from "@clerk/react";
 import { createRoot } from "react-dom/client";
 import { App, startLoading } from "./App";
+import { keepConsole } from "./dev";
 import { startReports } from "./report";
 import { Privacy } from "./ui/Privacy";
 import "./styles.css";
 
+if (import.meta.env.DEV) keepConsole();
 startReports();
 
 // Without a Clerk key (local dev, or a self-hosted server with no accounts) there's no sign-in.

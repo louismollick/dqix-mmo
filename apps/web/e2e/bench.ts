@@ -39,6 +39,19 @@
  *                    60 frames before each window to its end: 4 is about a
  *                    mid-range Android phone on an M4 Pro, 2 an older iPhone.
  *                    It slows the page's thread only, not the GPU's work
+ *   --device iphone  an iPhone plugged into this Mac instead of Chrome (e2e/iphone.ts:
+ *                    once per phone, Safari's Web Inspector and Remote Automation on;
+ *                    Auto-Lock Never, hands off while it runs). Its runs play the
+ *                    engine each side's checkout built (scripts/build-engine-web.sh, in
+ *                    build/ref for the ref), since the page's own build crashes Safari
+ *                    too often to measure the game behind it. Then --builds N (default
+ *                    3) first starts a side, as a new player's: a new Safari session
+ *                    builds the game in the page, timed stage by stage, with the page's
+ *                    build log (dev.ts keepConsole) and the phone's crash reports when
+ *                    it crashes, then the page opened again finds it stored. Measures
+ *                    the page's own: frame times and pacing, not CPU, energy or memory;
+ *                    no cold-start (Chrome's). --host IP: the Mac's address the phone
+ *                    reaches, if not the cable's link (169.254.x.x)
  *   --only NAMES     some scenarios (comma-separated; cold-start is one)
  *   --top N          functions in each profile (default 12)
  *   --label L        in the result's file name (e.g. before, after)
@@ -92,10 +105,12 @@ import {
   type ProfileEntry,
   type RunMeasures,
   type Scenario,
+  type Start,
   stats,
   values,
 } from "./bench-compare";
 import { NAME as FIRST_FRAME, firstFrames } from "./first-frame";
+import { crashReports, fronts, safari, usbHost } from "./iphone";
 import { benchLock } from "./lock";
 import {
   APP,
@@ -107,6 +122,8 @@ import {
   prepare,
   profileDir,
   profiles,
+  type Tab,
+  tabOf,
 } from "./player";
 
 const { values: opt, positionals } = parseArgs({
@@ -115,6 +132,9 @@ const { values: opt, positionals } = parseArgs({
     runs: { type: "string", default: "5" },
     display: { type: "string", default: "enhanced" },
     size: { type: "string", default: "1080p" },
+    device: { type: "string" },
+    builds: { type: "string", default: "3" },
+    host: { type: "string" },
     cpu: { type: "string", default: "1" },
     only: { type: "string" },
     top: { type: "string", default: "12" },
@@ -138,10 +158,14 @@ const SIZES = {
   "1080p": { viewport: { width: 1920, height: 1080 }, more: { deviceScaleFactor: 1 } },
   phone: { viewport: { width: 844, height: 390 }, more: { deviceScaleFactor: 3, userAgent: IPHONE } },
 } as const;
-const SIZE = opt.size === "phone" || opt.size === "1080p" ? opt.size : null;
+/** --device iphone: an iPhone plugged in instead of Chrome (iphone.ts). */
+const DEVICE = opt.device === undefined ? null : opt.device === "iphone" ? "iphone" : null;
+if (opt.device !== undefined && !DEVICE) throw new Error("--device iphone (or none: Chrome)");
+const SIZE = DEVICE ?? (opt.size === "phone" || opt.size === "1080p" ? opt.size : null);
 if (!SIZE) throw new Error("--size 1080p or phone");
 const CPU = Number(opt.cpu);
 if (!(CPU >= 1)) throw new Error("--cpu: a slowdown of 1 or more");
+if (DEVICE && CPU > 1) throw new Error("--cpu is Chrome's throttle: not with --device");
 
 const DS_FRAME_MS = 1000 / 59.8261;
 /** Engine frames measured per scenario. */
@@ -180,7 +204,7 @@ for (const name of only ?? [])
       `--only: no scenario ${name} (${[...SCENARIOS.map((s) => s.name), "cold-start"].join(", ")})`,
     );
 const scenarios = SCENARIOS.filter((s) => !only || only.includes(s.name));
-const cold = !only || only.includes("cold-start");
+const cold = !DEVICE && (!only || only.includes("cold-start")); // (first-frame.ts: Chrome's)
 const runs = Number(opt.runs);
 const OUT = join(import.meta.dirname, "bench");
 const git = (...a: string[]) => execFileSync("git", a).toString().trim();
@@ -319,20 +343,20 @@ function sampleMachine(procs: Proc[], secs: number) {
 
 // ---- the page
 
-const frameOf = (page: Page) =>
-  page.evaluate(() => {
+const frameOf = (tab: Tab) =>
+  tab.evaluate(() => {
     const m = window.__dqix?.module;
     return m ? (m.HEAPU32[m._dqix_frame() >> 2] ?? 0) : -1;
-  });
+  }, null);
 /** Until the engine is at frame f (polled every 100 ms: a little main-thread work, the same every run). */
-async function untilFrame(page: Page, f: number, timeout = 120_000) {
-  await page.waitForFunction(
+async function untilFrame(tab: Tab, f: number, timeout = 120_000) {
+  await tab.until(
     (n) => {
       const m = window.__dqix?.module;
       return !!m && (m.HEAPU32[m._dqix_frame() >> 2] ?? 0) >= n;
     },
     f,
-    { polling: 100, timeout },
+    timeout,
   );
 }
 /**
@@ -341,8 +365,8 @@ async function untilFrame(page: Page, f: number, timeout = 120_000) {
  * where), whether a battle is on, and whether Enhanced draws (not Classic, or
  * software after a failure).
  */
-const look = (page: Page) =>
-  page.evaluate((notBattle) => {
+const look = (tab: Tab) =>
+  tab.evaluate((notBattle) => {
     const d = window.__dqix;
     const m = d?.module;
     const h = d?.hero();
@@ -366,24 +390,23 @@ interface Snapshot {
   /** dev.ts FrameLog count. */
   logged: number;
   wasmMB: number;
-  /** Performance.getMetrics: Timestamp, TaskDuration (s), JSHeapUsedSize (bytes). */
-  wall: number;
-  task: number;
-  heapMB: number;
-  procs: Proc[];
+  /** Chrome only: Performance.getMetrics' Timestamp, TaskDuration (s), JSHeapUsedSize (bytes), and its processes. */
+  chrome?: { wall: number; task: number; heapMB: number; procs: Proc[] };
 }
-async function snapshot(page: Page, cdp: CDPSession, profile: string): Promise<Snapshot> {
-  const p = await look(page);
-  const { metrics } = await cdp.send("Performance.getMetrics");
+async function snapshot(tab: Tab, chrome: ChromeRun | null): Promise<Snapshot> {
+  const p = await look(tab);
+  const state = { state: p, logged: p.logged, wasmMB: p.wasm / 2 ** 20 };
+  if (!chrome) return state;
+  const { metrics } = await chrome.cdp.send("Performance.getMetrics");
   const metric = (name: string) => metrics.find((m) => m.name === name)?.value ?? 0;
   return {
-    state: p,
-    logged: p.logged,
-    wasmMB: p.wasm / 2 ** 20,
-    wall: metric("Timestamp"),
-    task: metric("TaskDuration"),
-    heapMB: metric("JSHeapUsedSize") / 2 ** 20,
-    procs: chromeProcesses(profile),
+    ...state,
+    chrome: {
+      wall: metric("Timestamp"),
+      task: metric("TaskDuration"),
+      heapMB: metric("JSHeapUsedSize") / 2 ** 20,
+      procs: chromeProcesses(chrome.dir),
+    },
   };
 }
 
@@ -394,8 +417,8 @@ const percentile = (xs: number[], p: number) => {
 const mean = (xs: number[]) => xs.reduce((a, b) => a + b, 0) / (xs.length || 1);
 
 /** The window's measures, from its two snapshots and the page's frame log between them. */
-async function measure(page: Page, a: Snapshot, b: Snapshot): Promise<RunMeasures> {
-  const times = await page.evaluate(
+async function measure(tab: Tab, a: Snapshot, b: Snapshot): Promise<RunMeasures> {
+  const times = await tab.evaluate(
     ({ from, to, k }) => {
       const l = window.__dqixFrames;
       if (!l) throw new Error("no window.__dqixFrames (dev.ts FrameLog): not the dev server's page?");
@@ -418,30 +441,36 @@ async function measure(page: Page, a: Snapshot, b: Snapshot): Promise<RunMeasure
     interval.push(at(i, 0) - at(i - 1, 0));
   }
   const span = at(frames - 1, 0) - at(0, 0);
-  const wall = b.wall - a.wall;
-  // (the busy share of each frame's interval)
-  const busyMs = ((b.task - a.task) / wall) * (span / (frames - 1));
-  // CPU per process kind: seconds over the window (a process new in it counts from 0)
-  const cpu = { browser: 0, renderer: 0, gpu: 0, other: 0 };
-  const rss = { browser: 0, renderer: 0, gpu: 0, other: 0 };
-  for (const p of b.procs) {
-    cpu[p.kind] += p.cpu - (a.procs.find((q) => q.pid === p.pid)?.cpu ?? 0);
-    rss[p.kind] += p.rssMB;
-  }
-  const pct = (s: number) => (s / wall) * 100;
-  return {
-    busyPct: ((b.task - a.task) / wall) * 100,
-    busyMs,
+  const pacing: RunMeasures = {
     engineMs: mean(engine),
     engineP95Ms: percentile(engine, 0.95),
     pageMs: mean(own),
-    otherMs: busyMs - mean(engine) - mean(own),
     fps: ((frames - 1) / span) * 1000,
     behindFrames: span / DS_FRAME_MS - (frames - 1),
     intervalP99Ms: percentile(interval, 0.99),
     lateFramesPct: (interval.filter((t) => t > 1.5 * DS_FRAME_MS).length / interval.length) * 100,
     skippedPct: ((b.state.skipped - a.state.skipped) / (b.logged - a.logged)) * 100,
     intervalMaxMs: Math.max(...interval),
+    wasmMB: b.wasmMB,
+  };
+  if (!a.chrome || !b.chrome) return pacing;
+  const [ca, cb] = [a.chrome, b.chrome];
+  const wall = cb.wall - ca.wall;
+  // (the busy share of each frame's interval)
+  const busyMs = ((cb.task - ca.task) / wall) * (span / (frames - 1));
+  // CPU per process kind: seconds over the window (a process new in it counts from 0)
+  const cpu = { browser: 0, renderer: 0, gpu: 0, other: 0 };
+  const rss = { browser: 0, renderer: 0, gpu: 0, other: 0 };
+  for (const p of cb.procs) {
+    cpu[p.kind] += p.cpu - (ca.procs.find((q) => q.pid === p.pid)?.cpu ?? 0);
+    rss[p.kind] += p.rssMB;
+  }
+  const pct = (s: number) => (s / wall) * 100;
+  return {
+    ...pacing,
+    busyPct: ((cb.task - ca.task) / wall) * 100,
+    busyMs,
+    otherMs: busyMs - mean(engine) - mean(own),
     chromeCpuPct: pct(cpu.browser + cpu.renderer + cpu.gpu + cpu.other),
     rendererCpuPct: pct(cpu.renderer),
     gpuCpuPct: pct(cpu.gpu),
@@ -450,8 +479,7 @@ async function measure(page: Page, a: Snapshot, b: Snapshot): Promise<RunMeasure
     chromeMB: rss.browser + rss.renderer + rss.gpu + rss.other,
     rendererMB: rss.renderer,
     gpuMB: rss.gpu,
-    jsHeapMB: b.heapMB,
-    wasmMB: b.wasmMB,
+    jsHeapMB: cb.heapMB,
   };
 }
 
@@ -515,39 +543,85 @@ function selfTime(p: CpuProfile, top: number): { entries: ProfileEntry[]; kinds:
 // ---- a run
 
 type RunResult = Record<string, { measures: RunMeasures; profile?: ReturnType<typeof selfTime> }>;
+/** What a run gives: each scenario's, and what it ran on. */
+interface RunOut {
+  result: RunResult;
+  /** The browser's version. */
+  chrome: string;
+  rafHz: number;
+  gl: string;
+}
+
+/** The iPhone's Safari (iphone.ts). */
+type Safari = Awaited<ReturnType<typeof safari>>;
+
+/** Chrome's own in a run: CDP (the throttle, the profiler, task time), its page (DS screens) and its profile's processes. */
+interface ChromeRun {
+  cdp: CDPSession;
+  page: Page;
+  /** Its browser profile's dir (chromeProcesses). */
+  dir: string;
+}
+
+/** The display's refresh rate as the page sees it (requestAnimationFrame over a second). */
+const rafRate = (tab: Tab) =>
+  tab.evaluate(
+    () =>
+      new Promise<number>((done) => {
+        let n = 0;
+        const t0 = performance.now();
+        const tick = (t: number) => {
+          n++;
+          if (t - t0 < 1000) requestAnimationFrame(tick);
+          else done((n / (t - t0)) * 1000);
+        };
+        requestAnimationFrame(tick);
+      }),
+    null,
+  );
+/** The GPU the browser draws with, which WebGL hides from the engine's line: SwiftShader is software. */
+const gpuName = (tab: Tab) =>
+  tab.evaluate(() => {
+    const c = document.createElement("canvas").getContext("webgl2");
+    const info = c?.getExtension("WEBGL_debug_renderer_info");
+    const name = c && info ? String(c.getParameter(info.UNMASKED_RENDERER_WEBGL)) : "?";
+    c?.getExtension("WEBGL_lose_context")?.loseContext(); // (its GPU memory not measured)
+    return name;
+  }, null);
+
+/** The app's page for a run: the bench's script from the save, the clock pinned. */
+const runUrl = (app: string, hero: string, prebuilt = false) =>
+  `${app}?${new URLSearchParams({
+    hero,
+    DQIX_INPUT: INPUT,
+    ...PINNED_CLOCK,
+    ...DEV_PARAMS,
+    ...(prebuilt && { prebuilt: "1" }),
+    DQIX_BOOTSKIP: "1", // (power-on to the title unpaced: nothing measured there)
+  })}`;
 
 /**
  * One fresh Chrome through every scenario, in browser profile `profile`. The
  * profiled run also saves each one's DS screens and profile in e2e/bench/<stem>/.
  */
-async function run(
-  profiled: boolean,
-  profile: string,
-  stem: string,
-): Promise<{ result: RunResult; chrome: string; rafHz: number; gl: string }> {
+async function run(profiled: boolean, profile: string, stem: string): Promise<RunOut> {
   const browser = profiles(["--mute-audio"]);
   const size = SIZES[SIZE as keyof typeof SIZES];
   const ctx = await browser.context(profile, size.viewport, size.more);
   try {
     await ctx.addInitScript((mode) => localStorage.setItem("dqix.display", mode), DISPLAY);
     const page = ctx.pages()[0] ?? (await ctx.newPage());
+    const tab = tabOf(page);
     page.on("pageerror", (e) => console.log("pageerror:", e.message));
     let gl = ""; // (Enhanced logs its renderer: "GL renderer: ..., 3D at 2x")
     page.on("console", (m) => {
       if (m.text().startsWith("GL renderer:")) gl = m.text().slice(13);
     });
     const hero = await prepare(page, save as string);
-    const q = new URLSearchParams({
-      hero,
-      DQIX_INPUT: INPUT,
-      ...PINNED_CLOCK,
-      ...DEV_PARAMS,
-      DQIX_BOOTSKIP: "1", // (power-on to the title unpaced: nothing measured there)
-    });
-    await page.goto(`${APP}?${q}`);
+    await page.goto(runUrl(APP, hero));
     await page.bringToFront(); // (E2E_HEADED=1: a window behind others may be drawn less)
     await page.locator('input[type="file"]').setInputFiles(rom as string);
-    await untilFrame(page, 1, 15 * 60_000); // (the first run on a profile builds the game)
+    await untilFrame(tab, 1, 15 * 60_000); // (the first run on a profile builds the game)
     // A player's first press starts the page's sound (engine/audio.ts resumes on one): Z, bound to nothing
     await page.keyboard.press("KeyZ");
     if (!(await page.evaluate(() => navigator.userActivation.hasBeenActive)))
@@ -555,96 +629,220 @@ async function run(
     const cdp = await ctx.newCDPSession(page);
     await cdp.send("Performance.enable");
     const chrome = (await cdp.send("Browser.getVersion")).product;
-    const rafHz = await page.evaluate(
-      () =>
-        new Promise<number>((done) => {
-          let n = 0;
-          const t0 = performance.now();
-          const tick = (t: number) => {
-            n++;
-            if (t - t0 < 1000) requestAnimationFrame(tick);
-            else done((n / (t - t0)) * 1000);
-          };
-          requestAnimationFrame(tick);
-        }),
-    );
-    // The GPU Chrome draws with, which WebGL hides from the engine's line: SwiftShader is software
-    const gpu = await page.evaluate(() => {
-      const c = document.createElement("canvas").getContext("webgl2");
-      const info = c?.getExtension("WEBGL_debug_renderer_info");
-      const name = c && info ? String(c.getParameter(info.UNMASKED_RENDERER_WEBGL)) : "?";
-      c?.getExtension("WEBGL_lose_context")?.loseContext(); // (its GPU memory not measured)
-      return name;
-    });
+    const rafHz = await rafRate(tab);
+    const gpu = await gpuName(tab);
     if (profiled) {
       await cdp.send("Profiler.enable");
       await cdp.send("Profiler.setSamplingInterval", { interval: 250 });
     }
-    const dir = profileDir(profile);
-    const result: RunResult = {};
-    for (const s of scenarios) {
-      const settle = CPU > 1 ? 60 : 0; // (frames slowed before the window: it starts in a steady state)
-      if ((await frameOf(page)) >= s.from - settle)
-        throw new Error(
-          `${s.name}: the game is past frame ${s.from - settle} already (the run before it was slow)`,
-        );
-      if (CPU > 1) {
-        await untilFrame(page, s.from - settle);
-        await cdp.send("Emulation.setCPUThrottlingRate", { rate: CPU });
-      }
-      await untilFrame(page, s.from);
-      const want = s.expect;
-      const a = await snapshot(page, cdp, dir);
-      const before = a.state;
-      const machine = sampleMachine(a.procs, Math.round(FRAMES / 59.8261));
-      let middle: Look;
-      let after: Look;
-      let b: Snapshot;
-      let cpu: CpuProfile | null = null;
-      let sampled: RunMeasures;
-      try {
-        if (profiled) await cdp.send("Profiler.start");
-        await untilFrame(page, s.from + FRAMES / 2);
-        middle = await look(page);
-        await untilFrame(page, s.from + FRAMES);
-        if (profiled) cpu = (await cdp.send("Profiler.stop")).profile as CpuProfile;
-        if (CPU > 1) await cdp.send("Emulation.setCPUThrottlingRate", { rate: 1 });
-        b = await snapshot(page, cdp, dir);
-        after = b.state;
-        if (profiled) {
-          await dsScreens(page, join(OUT, stem, `${s.name}.png`));
-          writeFileSync(join(OUT, stem, `${s.name}.cpuprofile`), JSON.stringify(cpu));
-        }
-      } finally {
-        sampled = await machine.stop();
-      }
-      // (moved: on both halves of the window, for the walk; neither, for the rest)
-      const step = (p: typeof before, q: typeof before) => Math.hypot(q.x - p.x, q.z - p.z) > 0;
-      const moved = want.moved
-        ? step(before, middle) && step(middle, after)
-        : step(before, middle) || step(middle, after);
-      const seen = [before, middle, after];
-      const wrong = [
-        seen.some((x) => x.free !== want.free) &&
-          `the Hero ${want.free ? "not free to walk" : "free to walk"}`,
-        moved !== want.moved && (want.moved ? "the Hero didn't move" : "the Hero moved"),
-        seen.some((x) => x.battle !== want.battle) && (want.battle ? "no battle" : "a battle"),
-        seen.some((x) => x.enhanced !== (DISPLAY === "enhanced")) &&
-          `not ${DISPLAY} (Enhanced fell back to software?)`,
-      ].filter(Boolean);
-      if (wrong.length)
-        throw new Error(
-          `${s.name}, frames ${s.from}-${s.from + FRAMES}: ${wrong.join(", ")} (${JSON.stringify(seen)}): the script no longer plays this scenario (bench.ts SCENARIOS)`,
-        );
-      result[s.name] = {
-        measures: { ...(await measure(page, a, b)), ...sampled },
-        ...(cpu && { profile: selfTime(cpu, Number(opt.top)) }),
-      };
-    }
+    const result = await play(tab, profiled, stem, { cdp, page, dir: profileDir(profile) });
     return { result, chrome, rafHz, gl: gl ? `${gpu} | ${gl}` : gpu };
   } finally {
     await within(browser.close(), 30_000, "closing Chrome");
   }
+}
+
+/**
+ * The app on the iPhone from scratch: a new Hero with the save, the ROM
+ * stored where the app keeps a picked one (storage.ts), the page opened
+ * and on to its first frame. `prebuilt`: the engine this Mac built
+ * (scripts/build-engine-web.sh, game/build.ts ?prebuilt) instead of the one
+ * the page builds or stored.
+ */
+async function openOnPhone(phone: Safari, app: string, romUrl: string, prebuilt: boolean) {
+  const hero = await prepare(phone, save as string, app);
+  await phone.evaluate(
+    async ({ url, mode }) => {
+      const rom = await (await fetch(url)).arrayBuffer();
+      const root = await navigator.storage.getDirectory();
+      const w = await (await root.getFileHandle("rom.nds", { create: true })).createWritable();
+      await w.write(rom);
+      await w.close();
+      localStorage.setItem("dqix.display", mode);
+    },
+    { url: romUrl, mode: DISPLAY },
+  );
+  const url = runUrl(app, hero, prebuilt);
+  const t0 = Date.now();
+  await phone.goto(url);
+  return { url, start: await startUp(phone, t0) };
+}
+
+/**
+ * One run on the iPhone (iphone.ts): the app opened again in its Safari, on
+ * the engine this Mac built (the page's own build crashes Safari too often
+ * to measure the game behind it: firstStarts), through every scenario. Its
+ * sound stays off: WebDriver has no press for the page to take (the same on
+ * both sides).
+ */
+async function runIphone(phone: Safari, app: string, romUrl: string): Promise<RunOut> {
+  await openOnPhone(phone, app, romUrl, true);
+  const rafHz = await rafRate(phone);
+  const gl = await gpuName(phone);
+  const result = await play(phone, false, "", null);
+  return { result, chrome: phone.version, rafHz, gl };
+}
+
+/**
+ * The iPhone's first start, as a new player's: in a new Safari session (its
+ * storage empty) the page builds the game, timed stage by stage; when it
+ * gets to the game, the page is opened again and finds it stored (a start).
+ * A crash is noted with the phone's crash reports, not played again: how
+ * often the build crashes is part of what this measures.
+ */
+async function firstStart(
+  side: Side,
+  attempt: number,
+  app: string,
+  romUrl: string,
+  p: NonNullable<typeof phone>,
+) {
+  const run = `build ${attempt}`;
+  const since = new Date(Date.now() - 2000);
+  try {
+    await p.tab.close();
+    p.tab = await safari();
+    const { url, start: built } = await openOnPhone(p.tab, app, romUrl, false);
+    if (!built.built) throw new Error("the page didn't build the game: was it stored already?");
+    side.meta.starts?.push({ run, ...built });
+    side.scenarios["first-start"]?.runs.push({ buildStartMs: built.firstFrameMs });
+    const t0 = Date.now();
+    await p.tab.goto(url);
+    const again = await startUp(p.tab, t0);
+    side.meta.starts?.push({ run: `${run}, opened again`, ...again });
+    side.scenarios.start?.runs.push({ startMs: again.firstFrameMs });
+    console.log(
+      said(
+        side,
+        `${run}: built and drew in ${(built.firstFrameMs / 1000).toFixed(1)} s, opened again in ${(again.firstFrameMs / 1000).toFixed(1)} s`,
+      ),
+    );
+  } catch (e) {
+    const error = (e instanceof Error ? e.message : String(e)).split("\n")[0] ?? "";
+    await new Promise((r) => setTimeout(r, 10_000)); // (the phone writes its crash report)
+    const crashes = crashReports(p.tab.udid, since);
+    side.meta.failures?.push({ run, error, crashes });
+    console.log(said(side, `${run} failed: ${error}`));
+    for (const c of crashes) console.log(`    ${c}`);
+  }
+}
+
+/**
+ * The page from its open (t0) to the game's first frame, polled every 250
+ * ms: each step its progress bar showed (RomPicker.tsx, game/build.ts) and
+ * when. The first run of a Safari session builds the game (its storage
+ * starts empty). Fails on the page's error (role=alert) or after 30 minutes;
+ * a crash of the page ends the session, which fails the next poll.
+ */
+async function startUp(tab: Tab, t0: number): Promise<Omit<Start, "run">> {
+  const stages: Start["stages"] = [];
+  const log: NonNullable<Start["log"]> = [];
+  /** The console lines read so far, of the page opened at `page` (its timeOrigin). */
+  let read = { page: 0, lines: 0 };
+  for (;;) {
+    const now = await tab
+      .evaluate((read) => {
+        const m = window.__dqix?.module;
+        // (a page opened again starts its lines again)
+        const from = performance.timeOrigin === read.page ? read.lines : 0;
+        return {
+          page: performance.timeOrigin,
+          lines: window.__dqixConsole?.length ?? 0,
+          frame: m ? (m.HEAPU32[m._dqix_frame() >> 2] ?? 0) : -1,
+          console: window.__dqixConsole?.slice(from) ?? [],
+          stage: document.querySelector("[role=progressbar]")?.getAttribute("aria-label") ?? null,
+          alert: document.querySelector("[role=alert]")?.textContent ?? null,
+        };
+      }, read)
+      .catch((e) => {
+        if (!/invalid session id/.test(String(e))) return null; // (the page between two)
+        const [stage, at] = stages.at(-1) ?? ["opening", 0];
+        throw new Error(
+          `the session ended (the page crashed?) ${((Date.now() - t0) / 1000).toFixed(0)} s after the page's open, at "${stage}" (from ${(at / 1000).toFixed(0)} s)`,
+        );
+      });
+    const ms = Date.now() - t0;
+    const last = stages.at(-1)?.[0];
+    if (now) read = { page: now.page, lines: now.lines };
+    for (const line of now?.console ?? []) {
+      log.push([line, ms]);
+      console.log(`  ${(ms / 1000).toFixed(1).padStart(6)} s  > ${line.slice(0, 300)}`);
+    }
+    if (now?.stage && now.stage !== last) {
+      stages.push([now.stage, ms]);
+      console.log(`  ${(ms / 1000).toFixed(1).padStart(6)} s  ${now.stage}`);
+    }
+    if (now?.alert)
+      throw new Error(`the page said: ${now.alert} (after ${stages.map(([t]) => t).join(", ")})`);
+    if (now && now.frame >= 1)
+      return { built: stages.some(([t]) => /compil/i.test(t)), stages, log, firstFrameMs: ms };
+    if (ms > 30 * 60_000) throw new Error(`no first frame after 30 minutes, at "${last}"`);
+    await new Promise((r) => setTimeout(r, 250));
+  }
+}
+
+/** Every scenario in turn, in a page at the game's start: what each measured. */
+async function play(tab: Tab, profiled: boolean, stem: string, chrome: ChromeRun | null): Promise<RunResult> {
+  const result: RunResult = {};
+  for (const s of scenarios) {
+    const settle = CPU > 1 ? 60 : 0; // (frames slowed before the window: it starts in a steady state)
+    if ((await frameOf(tab)) >= s.from - settle)
+      throw new Error(
+        `${s.name}: the game is past frame ${s.from - settle} already (the run before it was slow)`,
+      );
+    if (CPU > 1 && chrome) {
+      await untilFrame(tab, s.from - settle);
+      await chrome.cdp.send("Emulation.setCPUThrottlingRate", { rate: CPU });
+    }
+    await untilFrame(tab, s.from);
+    const want = s.expect;
+    const a = await snapshot(tab, chrome);
+    const before = a.state;
+    const machine = a.chrome && sampleMachine(a.chrome.procs, Math.round(FRAMES / 59.8261));
+    let middle: Look;
+    let after: Look;
+    let b: Snapshot;
+    let cpu: CpuProfile | null = null;
+    let sampled: RunMeasures = {};
+    try {
+      if (profiled && chrome) await chrome.cdp.send("Profiler.start");
+      await untilFrame(tab, s.from + FRAMES / 2);
+      middle = await look(tab);
+      await untilFrame(tab, s.from + FRAMES);
+      if (profiled && chrome) cpu = (await chrome.cdp.send("Profiler.stop")).profile as CpuProfile;
+      if (CPU > 1 && chrome) await chrome.cdp.send("Emulation.setCPUThrottlingRate", { rate: 1 });
+      b = await snapshot(tab, chrome);
+      after = b.state;
+      if (profiled && chrome) {
+        await dsScreens(chrome.page, join(OUT, stem, `${s.name}.png`));
+        writeFileSync(join(OUT, stem, `${s.name}.cpuprofile`), JSON.stringify(cpu));
+      }
+    } finally {
+      if (machine) sampled = await machine.stop();
+    }
+    // (moved: on both halves of the window, for the walk; neither, for the rest)
+    const step = (p: typeof before, q: typeof before) => Math.hypot(q.x - p.x, q.z - p.z) > 0;
+    const moved = want.moved
+      ? step(before, middle) && step(middle, after)
+      : step(before, middle) || step(middle, after);
+    const seen = [before, middle, after];
+    const wrong = [
+      seen.some((x) => x.free !== want.free) && `the Hero ${want.free ? "not free to walk" : "free to walk"}`,
+      moved !== want.moved && (want.moved ? "the Hero didn't move" : "the Hero moved"),
+      seen.some((x) => x.battle !== want.battle) && (want.battle ? "no battle" : "a battle"),
+      seen.some((x) => x.enhanced !== (DISPLAY === "enhanced")) &&
+        `not ${DISPLAY} (Enhanced fell back to software?)`,
+    ].filter(Boolean);
+    if (wrong.length)
+      throw new Error(
+        `${s.name}, frames ${s.from}-${s.from + FRAMES}: ${wrong.join(", ")} (${JSON.stringify(seen)}): the script no longer plays this scenario (bench.ts SCENARIOS)`,
+      );
+    result[s.name] = {
+      measures: { ...(await measure(tab, a, b)), ...sampled },
+      ...(cpu && { profile: selfTime(cpu, Number(opt.top)) }),
+    };
+  }
+  return result;
 }
 
 /** `p`, or an error saying `what` took too long (a run stuck somewhere stops the bench instead of hanging it). */
@@ -665,7 +863,10 @@ interface Side {
   name: SideName;
   /** Its stack's page. */
   app: string;
-  meta: Pick<BenchResult["meta"], "commit" | "dirty" | "chrome" | "rafHz" | "gl" | "load">;
+  meta: Pick<
+    BenchResult["meta"],
+    "commit" | "dirty" | "chrome" | "rafHz" | "gl" | "load" | "starts" | "failures"
+  >;
   stem: string;
   scenarios: Record<string, Scenario>;
 }
@@ -720,7 +921,7 @@ async function own<T>(kind: string, minutes: number, side: Side): Promise<T> {
 
 if (opt.child) {
   const names = profileNames(opt.side === "ref" ? "ref" : "this");
-  const size = SIZES[SIZE];
+  const size = SIZES[SIZE === "iphone" ? "phone" : SIZE]; // (never the iPhone's: its runs are in this process)
   const chromeOpts = {
     viewport: size.viewport,
     more: size.more,
@@ -772,11 +973,21 @@ const sides: Side[] = [];
 const newSide = (name: SideName, app: string, commit: string, dirty: boolean, label?: string): Side => ({
   name,
   app,
-  meta: { commit, dirty, chrome: "", rafHz: 0, gl: "", load: [] },
+  meta: {
+    commit,
+    dirty,
+    chrome: "",
+    rafHz: 0,
+    gl: "",
+    load: [],
+    ...(DEVICE && { starts: [], failures: [] }),
+  },
   stem: stemOf(commit, dirty, label),
-  scenarios: Object.fromEntries(
-    scenarios.map((s) => [s.name, { frames: [s.from, s.from + FRAMES], runs: [] } satisfies Scenario]),
-  ),
+  scenarios: Object.fromEntries([
+    ...scenarios.map((s) => [s.name, { frames: [s.from, s.from + FRAMES], runs: [] } satisfies Scenario]),
+    // (the iPhone's starts: a first one builds the game, the others find it stored)
+    ...(DEVICE ? ["first-start", "start"].map((n) => [n, { runs: [] } satisfies Scenario]) : []),
+  ]),
 });
 // (in turn, each result's name ends with its side: the two commits may be one)
 const REF = process.env.APP_REF;
@@ -798,22 +1009,92 @@ for (const side of sides) {
   profileDir(profileNames(side.name).cold);
 }
 console.log(
-  `bench: ${DISPLAY}, ${SIZE}${CPU > 1 ? `, CPU ${CPU}x slower` : ""}, ${HEADED ? "headed" : "headless"}, ${runs} runs (+1 profiled)${ab ? `, ref ${process.env.REF_COMMIT} and this checkout in turn` : ""}`,
+  `bench: ${DISPLAY}, ${SIZE}${CPU > 1 ? `, CPU ${CPU}x slower` : ""}, ${DEVICE ? "on the iPhone" : HEADED ? "headed" : "headless"}, ${runs} runs (+1 ${DEVICE ? "not counted" : "profiled"})${ab ? `, ref ${process.env.REF_COMMIT} and this checkout in turn` : ""}`,
 );
+/**
+ * --device iphone: its Safari, one session for every run (the games it
+ * builds stay for it), and each side's page over the cable (iphone.ts).
+ */
+const phone = DEVICE
+  ? await (async () => {
+      for (const side of sides) {
+        // (its runs play the engine this Mac built: runIphone)
+        const r = await fetch(new URL("@dev-engine/dqix.wasm", side.app), { method: "HEAD" });
+        if (!r.ok)
+          throw new Error(
+            `${side.name}'s stack has no engine built here (${r.status} ${await r.text()}): scripts/build-engine-web.sh <rom.nds> in ${side.name === "ref" ? "build/ref" : "this checkout"}`,
+          );
+      }
+      const host = usbHost(opt.host);
+      const f = await fronts(
+        host,
+        sides.map((side) => side.app),
+        rom,
+      );
+      const tab = await safari().catch((e) => {
+        f.close();
+        throw e;
+      });
+      console.log(`iPhone: ${tab.device}, ${tab.version}, its pages from ${f.pages.join(", ")}`);
+      const p = {
+        /** The session now (go() opens another after a crash). */
+        tab,
+        pages: new Map(sides.map((side, i) => [side, f.pages[i] ?? ""])),
+        romUrl: f.romUrl,
+        stop: async () => {
+          await p.tab.close();
+          f.close();
+        },
+      };
+      // (safaridriver goes with this process whatever stops it: iphone.ts)
+      for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"] as const)
+        process.prependListener(signal, () => f.close());
+      return p;
+    })()
+  : null;
+/**
+ * Run `kind` ("0": the first, unmeasured on an iPhone) of `side`, in its own
+ * Chrome or on the iPhone. There, a run that fails (the page crashed: the
+ * session ends with it) is noted with the phone's crash reports and played
+ * again, up to 3 times, in a new session (its storage empty: it builds the
+ * game again).
+ */
+async function go(kind: string, minutes: number, side: Side): Promise<RunOut> {
+  if (!phone) return own<RunOut>(kind, minutes, side);
+  for (let attempt = 1; ; attempt++) {
+    const since = new Date(Date.now() - 2000);
+    try {
+      return await within(
+        runIphone(phone.tab, phone.pages.get(side) ?? "", phone.romUrl),
+        minutes * 60_000,
+        `run ${kind}`,
+      );
+    } catch (e) {
+      const error = (e instanceof Error ? e.message : String(e)).split("\n")[0] ?? "";
+      await new Promise((r) => setTimeout(r, 10_000)); // (the phone writes its crash report)
+      const crashes = crashReports(phone.tab.udid, since);
+      side.meta.failures?.push({ run: kind, error, crashes });
+      console.log(said(side, `run ${kind} failed (try ${attempt}): ${error}`));
+      for (const c of crashes) console.log(`    ${c}`);
+      if (attempt >= 3) throw e;
+      await phone.tab.close();
+      phone.tab = await safari();
+    }
+  }
+}
 if (scenarios.length)
   for (let i = 0; i <= runs; i++)
     for (const side of order(i)) {
       const t0 = Date.now();
-      // (the first run on a profile builds the game: minutes; not measured, so not set aside)
+      // (the first run on a profile builds the game: minutes; not measured, so not set aside.
+      // The iPhone's: no load of this Mac's to wait for)
       const { out: r, load } =
-        i === 0
+        i === 0 || phone
           ? {
-              out: await own<Awaited<ReturnType<typeof run>>>("0", CPU > 1 ? 30 : 20, side),
+              out: await go(String(i), i === 0 ? (phone ? 40 : CPU > 1 ? 30 : 20) : 12, side),
               load: loadavg()[0] ?? 0,
             }
-          : await quiet(said(side, `run ${i}`), () =>
-              own<Awaited<ReturnType<typeof run>>>(String(i), CPU > 1 ? 12 : 5, side),
-            );
+          : await quiet(said(side, `run ${i}`), () => go(String(i), CPU > 1 ? 12 : 5, side));
       if (i > 0) side.meta.load.push(load);
       side.meta.chrome = r.chrome;
       side.meta.rafHz = Math.round(r.rafHz);
@@ -826,18 +1107,26 @@ if (scenarios.length)
         if (profile) {
           sc.profile = profile.entries;
           sc.kinds = profile.kinds;
-        } else sc.runs.push(measures);
+        } else if (i > 0) sc.runs.push(measures);
       }
       const busy = Object.entries(r.result)
-        .map(([n, x]) => `${n} ${num(x.measures.busyPct ?? 0)}%`)
+        .map(([n, x]) =>
+          phone
+            ? `${n} ${num(x.measures.fps ?? 0)} fps, engine ${num(x.measures.engineMs ?? 0)} ms`
+            : `${n} ${num(x.measures.busyPct ?? 0)}%`,
+        )
         .join(", ");
       console.log(
         said(
           side,
-          `${i === 0 ? "profiled run" : `run ${i}`} (${((Date.now() - t0) / 1000).toFixed(0)} s, load up to ${load.toFixed(1)}): main thread busy ${busy}`,
+          `${i === 0 ? (phone ? "first run (not counted)" : "profiled run") : `run ${i}`} (${((Date.now() - t0) / 1000).toFixed(0)} s, load up to ${load.toFixed(1)}): ${phone ? "" : "main thread busy "}${busy}`,
         ),
       );
     }
+if (phone)
+  for (let i = 1; i <= Number(opt.builds); i++)
+    for (const side of order(i)) await firstStart(side, i, phone.pages.get(side) ?? "", phone.romUrl, phone);
+await phone?.stop();
 if (cold)
   try {
     // (the ROM stored in first-frame's profile, the game built: once a side)
@@ -865,13 +1154,13 @@ for (const side of sides) {
       ...side.meta,
       maxLoad: MAX_LOAD,
       diagnostic: MAX_LOAD > DEFAULT_MAX_LOAD,
-      machine: `${cpus()[0]?.model ?? "?"}, ${cpus().length} cores`,
+      machine: phone ? phone.tab.device : `${cpus()[0]?.model ?? "?"}, ${cpus().length} cores`,
       os: `${process.platform} ${release()}`,
       save: createHash("sha256").update(readFileSync(save)).digest("hex").slice(0, 12),
       display: DISPLAY,
       size: SIZE,
       cpu: CPU,
-      headless: !HEADED,
+      headless: !phone && !HEADED,
       prebuilt: !!process.env.PREBUILT,
     },
     scenarios: side.scenarios,

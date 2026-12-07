@@ -149,6 +149,25 @@ export type Profiles = ReturnType<typeof profiles>;
 /** The shadow host's secret (the server's SHADOW_SECRET), for scripts that store saves as the shadow would. */
 export const SHADOW_SECRET = process.env.SHADOW_SECRET ?? "dev";
 
+/** A page a script drives: Chrome's through Playwright (tabOf), or an iPhone's Safari (e2e/iphone.ts). */
+export interface Tab {
+  goto(url: string): Promise<void>;
+  /** fn(arg) in the page: arg and what it gives go as JSON, so fn uses nothing from outside it. */
+  evaluate<A, R>(fn: (arg: A) => R | Promise<R>, arg: A): Promise<R>;
+  /** Until fn(arg) is true in the page, checked there every 100 ms (an error after `timeout` ms). */
+  until<A>(fn: (arg: A) => boolean, arg: A, timeout: number): Promise<void>;
+}
+
+/** A Playwright page as a Tab. */
+export function tabOf(page: Page): Tab {
+  return {
+    goto: async (url) => void (await page.goto(url)),
+    evaluate: <A, R>(fn: (arg: A) => R | Promise<R>, arg: A) => page.evaluate<R, A>(fn as never, arg),
+    until: async (fn, arg, timeout) =>
+      void (await page.waitForFunction(fn as never, arg, { polling: 100, timeout })),
+  };
+}
+
 /**
  * Before the app opens: a new Hero on the server for this tab's anonymous
  * player, and no stored ROM, so the app waits for the one the script gives
@@ -159,9 +178,14 @@ export const SHADOW_SECRET = process.env.SHADOW_SECRET ?? "dev";
  * doesn't start first; the tab keeps its anonymous id (sessionStorage), so
  * the app is the same player. Returns the Hero's id, for the app's ?hero=.
  */
-export async function prepare(page: Page, save: string | Uint8Array | null, app = APP): Promise<string> {
-  await page.goto(new URL("@dev-engine/blank", app).href);
-  return page.evaluate(
+export async function prepare(
+  page: Page | Tab,
+  save: string | Uint8Array | null,
+  app = APP,
+): Promise<string> {
+  const tab = "until" in page ? page : tabOf(page);
+  await tab.goto(new URL("@dev-engine/blank", app).href);
+  return tab.evaluate(
     async ({ bytes, secret }) => {
       const root = await navigator.storage.getDirectory();
       await root.removeEntry("rom.nds").catch(() => {});

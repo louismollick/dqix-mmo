@@ -58,6 +58,12 @@ export const MEASURES = {
   jsHeapMB: { label: "JS heap used", unit: "MB", floor: 1 },
   wasmMB: { label: "wasm memory", unit: "MB", floor: 1 },
   firstFrameMs: { label: "cold start to the first frame (e2e/first-frame.ts)", unit: "ms", floor: 10 },
+  buildStartMs: {
+    label: "first start: the page to the first frame, the game built in it",
+    unit: "ms",
+    floor: 500,
+  },
+  startMs: { label: "start: the page to the first frame, the game stored", unit: "ms", floor: 100 },
 } as const satisfies Record<string, { label: string; unit: string; floor: number; higher?: true }>;
 export type Measure = keyof typeof MEASURES;
 export type RunMeasures = Partial<Record<Measure, number>>;
@@ -80,6 +86,17 @@ export interface Scenario {
   profile?: ProfileEntry[];
   /** Self time by kind over the profiled window, % of wall: wasm, js, native (the browser's own), gc, idle. */
   kinds?: Record<string, number>;
+}
+
+/** A start on the iPhone: what the page showed when, and when the game drew its first frame. */
+export interface Start {
+  run: string;
+  /** The game was built (not stored): a first start. */
+  built: boolean;
+  stages: [text: string, ms: number][];
+  /** The page's console lines then (dev.ts keepConsole: the build's retries and phase times). */
+  log?: [text: string, ms: number][];
+  firstFrameMs: number;
 }
 
 export interface BenchResult {
@@ -108,6 +125,10 @@ export interface BenchResult {
     cpu?: number;
     headless: boolean;
     prebuilt: boolean;
+    /** --device iphone: each start's stages (the page's progress bar: its text, ms from the page's open), in run order. */
+    starts?: Start[];
+    /** --device iphone: runs that failed (the page crashed, the session ended), and the phone's crash reports then. */
+    failures?: { run: string; error: string; crashes: string[] }[];
   };
   scenarios: Record<string, Scenario>;
 }
@@ -194,6 +215,12 @@ export function compare(
       console.log(
         `! the machine was busy ${k}: load ${m.meta.load.map((l) => l.toFixed(1)).join(", ")} as its runs started (over ${BUSY} skews them)`,
       );
+  for (const [k, m] of [
+    ["before", before],
+    ["after", after],
+  ] as const)
+    for (const f of m.meta.failures ?? [])
+      console.log(`! ${k}: run ${f.run} failed: ${f.error}${f.crashes.map((c) => `\n    ${c}`).join("")}`);
 
   let worse = 0;
   for (const [name, b] of Object.entries(before.scenarios)) {
