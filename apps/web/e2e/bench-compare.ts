@@ -53,8 +53,17 @@ export const MEASURES = {
   phoneGpuCpuPct: { label: "  Safari's GPU process CPU", unit: "%", floor: 0.5 },
   phonePageMB: { label: "iPhone: page process memory (footprint)", unit: "MB", floor: 5 },
   phoneGpuMB: { label: "  GPU process memory (footprint)", unit: "MB", floor: 5 },
-  phoneWatts: { label: "iPhone: battery drain, whole phone (unplugged only)", unit: "W", floor: 0.05 },
+  phonePower: {
+    label: "iPhone: energy impact, page and GPU processes (sysmon powerScore)",
+    unit: "",
+    floor: 1,
+  },
   phoneTempC: { label: "iPhone: battery temperature at the window's end", unit: "°C", floor: 0.3 },
+  phoneWatts: {
+    label: "iPhone: battery drain over a run's play, whole phone (unplugged)",
+    unit: "W",
+    floor: 0.05,
+  },
   chromeMB: { label: "Chrome memory, all processes (RSS)", unit: "MB", floor: 5 },
   rendererMB: { label: "  renderer", unit: "MB", floor: 5 },
   gpuMB: { label: "  GPU process", unit: "MB", floor: 5 },
@@ -143,6 +152,8 @@ export interface BenchResult {
       run: string;
       error: string;
       crashes: string[];
+      /** The page's process's peak memory (footprint, MB) until then: a first build's, on the iPhone. */
+      peakMB?: number;
       stages?: Start["stages"];
       log?: Start["log"];
     }[];

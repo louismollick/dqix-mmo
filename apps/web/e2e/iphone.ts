@@ -36,11 +36,11 @@ import type { Tab } from "./player";
  */
 export function phoneHost(host?: string): string {
   if (host) return host;
-  const ipv4 = (i: ReturnType<typeof networkInterfaces>[string]) => i?.find((a) => a.family === "IPv4");
-  const cable = Object.values(networkInterfaces())
-    .map(ipv4)
-    .find((a) => a?.address.startsWith("169.254."));
-  const a = cable ?? ipv4(networkInterfaces().en0);
+  const all = networkInterfaces();
+  const cable = Object.values(all)
+    .flat()
+    .find((a) => a?.family === "IPv4" && a.address.startsWith("169.254."));
+  const a = cable ?? all.en0?.find((i) => i.family === "IPv4");
   if (!a)
     throw new Error(
       "no cable link to the iPhone (169.254.x.x) and no Wi-Fi address (en0): --host <this Mac's address the phone reaches>",
@@ -326,7 +326,7 @@ export async function safari(): Promise<
 
 /** A sample from e2e/iphone-meter.py (its header says what each is), with when this Mac got it. */
 type Sample = { at: number } & (
-  | { t: "proc"; procs: { pid: number; name: string; cpu: number; mb: number }[] }
+  | { t: "proc"; procs: { pid: number; name: string; cpu: number; mb: number; power: number }[] }
   | { t: "gpu"; busy: number }
   | { t: "battery"; mA: number; mV: number; c: number; plugged: boolean }
 );
@@ -335,9 +335,11 @@ const mean = (v: number[]) => v.reduce((a, b) => a + b, 0) / v.length;
 
 /**
  * The phone's hardware while the bench plays (e2e/iphone-meter.py, through
- * uv): Safari's processes' CPU and memory, the GPU's busy, the battery's
- * drain and temperature, sampled every second until this process ends.
- * window() starts a measured window; its stop() gives the window's measures.
+ * uv), sampled every second until stop(). window() starts a measured window:
+ * its stop() gives the window's measures (Safari's page and GPU processes'
+ * CPU, energy impact and memory, the GPU's busy, the battery's temperature),
+ * watts() the battery's drain over it, for windows long enough to hold some
+ * of the battery's readings (every 10-20 s).
  */
 export async function meter(udid: string) {
   const samples: Sample[] = [];
@@ -345,55 +347,70 @@ export async function meter(udid: string) {
   const p = spawn("uv", ["run", "--quiet", "--script", join(import.meta.dirname, "iphone-meter.py"), udid], {
     stdio: ["ignore", "pipe", "pipe"],
   });
-  process.on("exit", () => p.kill()); // (never outlives this process)
+  process.on("exit", () => p.kill()); // (never outlives this process; its pipes keep this one running until stop())
+  let stopped = false;
+  const stop = () => {
+    stopped = true;
+    p.kill();
+  };
   p.on("error", (e) => (error = `${e.message} (brew install uv)`));
   let stderr = "";
   p.stderr?.on("data", (d) => (stderr = (stderr + d).slice(-2000)));
-  p.on("close", () => (error ||= `iphone-meter.py stopped: ${stderr.trim().split("\n").at(-1) ?? ""}`));
+  p.on("close", () => {
+    if (!stopped) error ||= `iphone-meter.py stopped: ${stderr.trim().split("\n").at(-1) ?? ""}`;
+  });
   let rest = "";
   p.stdout?.on("data", (d) => {
     const lines = (rest + d).split("\n");
     rest = lines.pop() ?? "";
-    for (const line of lines) {
-      const s = JSON.parse(line) as Sample | { t: "error"; error: string };
-      if (s.t === "error") error = `iphone-meter.py: ${s.error}`;
-      else samples.push({ ...s, at: Date.now() });
-    }
+    for (const line of lines)
+      try {
+        const s = JSON.parse(line) as Sample | { t: "error"; error: string };
+        if (s.t === "error") error = `iphone-meter.py: ${s.error}`;
+        else samples.push({ ...s, at: Date.now() });
+      } catch {
+        error ||= `iphone-meter.py said: ${line.slice(0, 200)}`;
+      }
   });
   // (its first samples, of every kind, before any window: a tunnel to the phone takes a few seconds)
   for (const end = Date.now() + 120_000; ; ) {
-    if (error) throw new Error(error);
+    const late = Date.now() > end && "iphone-meter.py: no samples from the phone in 2 minutes";
+    if (error || late) {
+      stop();
+      throw new Error(error || String(late));
+    }
     if (["proc", "gpu", "battery"].every((t) => samples.some((s) => s.t === t))) break;
-    if (Date.now() > end) throw new Error("iphone-meter.py: no samples from the phone in 2 minutes");
     await new Promise((r) => setTimeout(r, 250));
   }
-  /** The samples of kind `t` this Mac got since `from`. */
+  /** The samples of kind `t` over the time since `from` (each is of the second before this Mac got it). */
   const of = <T extends Sample["t"]>(t: T, from: number) =>
-    samples.filter((s): s is Extract<Sample, { t: T }> => s.t === t && s.at > from);
-  /** The page's process since `from`: Safari's busiest WebContent (other tabs have one each), its samples. */
-  const page = (from: number) => {
+    samples.filter((s): s is Extract<Sample, { t: T }> => s.t === t && s.at > from + 1000);
+  /**
+   * Since `from`, the samples of the busiest process named `name`: the page's
+   * WebContent among other tabs', Safari's GPU process among other apps'.
+   */
+  const busiest = (name: string, from: number) => {
     const cpu = new Map<number, number[]>();
     for (const s of of("proc", from))
-      for (const q of s.procs)
-        if (q.name === "com.apple.WebKit.WebContent") cpu.set(q.pid, [...(cpu.get(q.pid) ?? []), q.cpu]);
+      for (const q of s.procs) if (q.name === name) cpu.set(q.pid, [...(cpu.get(q.pid) ?? []), q.cpu]);
     const [pid] = [...cpu].sort(([, a], [, b]) => mean(b) - mean(a))[0] ?? [];
     return of("proc", from).flatMap((s) => s.procs.filter((q) => q.pid === pid));
   };
   return {
-    /** Why it stopped sampling, if it did. */
+    /** Why it stopped sampling, if it did (not stop()). */
     error: () => error,
+    stop,
     window() {
       const from = Date.now();
+      const page = () => busiest("com.apple.WebKit.WebContent", from);
       return {
         /** The window's measures (bench-compare.ts MEASURES); none when the meter stopped. */
         stop(): RunMeasures {
           if (error) return {};
-          const proc = page(from);
-          const gpuProc = of("proc", from).flatMap((s) =>
-            s.procs.filter((q) => q.name === "com.apple.WebKit.GPU"),
-          );
+          const proc = page();
+          const gpuProc = busiest("com.apple.WebKit.GPU", from);
           const gpu = of("gpu", from);
-          const bat = of("battery", from);
+          const temp = samples.findLast((s) => s.t === "battery");
           return {
             ...(proc.length && {
               phonePageCpuPct: mean(proc.map((q) => q.cpu)),
@@ -403,17 +420,26 @@ export async function meter(udid: string) {
               phoneGpuCpuPct: mean(gpuProc.map((q) => q.cpu)),
               phoneGpuMB: gpuProc.at(-1)?.mb ?? 0,
             }),
-            ...(gpu.length && { gpuBusyPct: mean(gpu.map((s) => s.busy)) }),
-            // (watts: what the battery gives, so only unplugged: a cable feeds the phone too)
-            ...(bat.length &&
-              !bat.some((s) => s.plugged) && {
-                phoneWatts: mean(bat.map((s) => (Math.max(0, -s.mA) * s.mV) / 1e6)),
+            ...(proc.length &&
+              gpuProc.length && {
+                phonePower: mean(proc.map((q) => q.power)) + mean(gpuProc.map((q) => q.power)),
               }),
-            ...(bat.length && { phoneTempC: bat.at(-1)?.c ?? 0 }),
+            ...(gpu.length && { gpuBusyPct: mean(gpu.map((s) => s.busy)) }),
+            ...(temp?.t === "battery" && { phoneTempC: temp.c }),
           };
         },
         /** The page's process's largest footprint in the window, MB (0: not seen). */
-        peakMB: () => Math.max(0, ...page(from).map((q) => q.mb)),
+        peakMB: () => Math.max(0, ...page().map((q) => q.mb)),
+        /**
+         * The battery's drain over the window, W, the whole phone's: the mean of
+         * its readings in it, if there are and the phone was unplugged (a cable
+         * feeds it too).
+         */
+        watts(): number | undefined {
+          const bat = of("battery", from);
+          if (error || !bat.length || bat.some((s) => s.plugged)) return undefined;
+          return mean(bat.map((s) => (Math.max(0, -s.mA) * s.mV) / 1e6));
+        },
       };
     },
   };

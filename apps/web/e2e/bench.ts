@@ -51,9 +51,10 @@
  *                    it crashes, and its page's peak memory, then the page opened again
  *                    finds it stored. Measures the page's frame times and pacing, and
  *                    the phone's own (iphone.ts meter, every second): Safari's page and
- *                    GPU processes' CPU and memory, the GPU's busy, the battery's
- *                    temperature and, unplugged, its watts (the whole phone's: over
- *                    Wi-Fi the phone runs on its battery). No cold-start (Chrome's).
+ *                    GPU processes' CPU, energy impact and memory, the GPU's busy, the
+ *                    battery's temperature, and in "play" its watts over each run's
+ *                    play (the whole phone's, unplugged: over Wi-Fi the phone runs on
+ *                    its battery). No cold-start (Chrome's).
  *                    --host IP: the Mac's address the phone reaches, if not the
  *                    cable's link (169.254.x.x) or this Mac's Wi-Fi
  *   --only NAMES     some scenarios (comma-separated; cold-start is one)
@@ -651,9 +652,15 @@ async function run(profiled: boolean, profile: string, stem: string): Promise<Ru
  * stored where the app keeps a picked one (storage.ts), the page opened
  * and on to its first frame. `prebuilt`: the engine this Mac built
  * (scripts/build-engine-web.sh, game/build.ts ?prebuilt) instead of the one
- * the page builds or stored.
+ * the page builds or stored. `opening`: called as the app's page opens.
  */
-async function openOnPhone(phone: Safari, app: string, romUrl: string, prebuilt: boolean) {
+async function openOnPhone(
+  phone: Safari,
+  app: string,
+  romUrl: string,
+  prebuilt: boolean,
+  opening?: () => void,
+) {
   const hero = await prepare(phone, save as string, app);
   await phone.evaluate(
     async ({ url, mode }) => {
@@ -668,6 +675,7 @@ async function openOnPhone(phone: Safari, app: string, romUrl: string, prebuilt:
   );
   const url = runUrl(app, hero, prebuilt);
   const t0 = Date.now();
+  opening?.();
   await phone.goto(url);
   return { url, start: await startUp(phone, t0) };
 }
@@ -679,12 +687,15 @@ async function openOnPhone(phone: Safari, app: string, romUrl: string, prebuilt:
  * sound stays off: WebDriver has no press for the page to take (the same on
  * both sides).
  */
-async function runIphone(phone: Safari, app: string, romUrl: string): Promise<RunOut> {
-  await openOnPhone(phone, app, romUrl, true);
-  const rafHz = await rafRate(phone);
-  const gl = await gpuName(phone);
-  const result = await play(phone, false, "", null);
-  return { result, chrome: phone.version, rafHz, gl };
+async function runIphone(tab: Safari, app: string, romUrl: string): Promise<RunOut> {
+  await openOnPhone(tab, app, romUrl, true);
+  const rafHz = await rafRate(tab);
+  const gl = await gpuName(tab);
+  const whole = phone?.meter.window(); // (watts: over the play, minutes long: the battery reads every 10-20 s)
+  const result = await play(tab, false, "", null);
+  const phoneWatts = whole?.watts();
+  if (phoneWatts !== undefined) result.play = { measures: { phoneWatts } };
+  return { result, chrome: tab.version, rafHz, gl };
 }
 
 /**
@@ -703,14 +714,17 @@ async function firstStart(
 ) {
   let run = `build ${attempt}`;
   const since = new Date(Date.now() - 2000);
+  // (its page's peak memory, from its open, not the ROM stored before it: kept for a build that crashes too)
+  let building: ReturnType<typeof p.meter.window> | undefined;
   try {
     await p.tab.close();
     p.tab = await safari();
-    const building = p.meter.window();
-    const { url, start: built } = await openOnPhone(p.tab, app, romUrl, false);
+    const { url, start: built } = await openOnPhone(p.tab, app, romUrl, false, () => {
+      building = p.meter.window();
+    });
     if (!built.built) throw new Error("the page didn't build the game: was it stored already?");
     side.meta.starts?.push({ run, ...built });
-    const peak = building.peakMB();
+    const peak = building?.peakMB() ?? 0;
     side.scenarios["first-start"]?.runs.push({
       buildStartMs: built.firstFrameMs,
       ...(peak && { buildPeakMB: peak }),
@@ -731,10 +745,12 @@ async function firstStart(
     const error = (e instanceof Error ? e.message : String(e)).split("\n")[0] ?? "";
     await new Promise((r) => setTimeout(r, 10_000)); // (the phone writes its crash report)
     const crashes = crashReports(p.tab.udid, since);
+    const peakMB = building?.peakMB() ?? 0;
     side.meta.failures?.push({
       run,
       error,
       crashes,
+      ...(peakMB && { peakMB }),
       ...(e instanceof StartFailed && { stages: e.stages, ...(e.log && { log: e.log }) }),
     });
     console.log(said(side, `${run} failed: ${error}`));
@@ -1043,7 +1059,8 @@ const newSide = (name: SideName, app: string, commit: string, dirty: boolean, la
   scenarios: Object.fromEntries([
     ...scenarios.map((s) => [s.name, { frames: [s.from, s.from + FRAMES], runs: [] } satisfies Scenario]),
     // (the iPhone's starts: a first one builds the game, the others find it stored)
-    ...(DEVICE ? ["first-start", "start"].map((n) => [n, { runs: [] } satisfies Scenario]) : []),
+    // (and its battery's watts over each run's play)
+    ...(DEVICE ? ["play", "first-start", "start"].map((n) => [n, { runs: [] } satisfies Scenario]) : []),
   ]),
 });
 // (in turn, each result's name ends with its side: the two commits may be one)
@@ -1107,6 +1124,7 @@ const phone = DEVICE
         pages: new Map(sides.map((side, i) => [side, f.pages[i] ?? ""])),
         romUrl: f.romUrl,
         stop: async () => {
+          m.stop();
           await p.tab.close();
           f.close();
         },
@@ -1183,9 +1201,11 @@ if (scenarios.length)
       }
       const busy = Object.entries(r.result)
         .map(([n, x]) =>
-          phone
-            ? `${n} ${num(x.measures.fps ?? 0)} fps, engine ${num(x.measures.engineMs ?? 0)} ms, page CPU ${num(x.measures.phonePageCpuPct ?? 0)}%${x.measures.phoneWatts ? `, ${num(x.measures.phoneWatts)} W` : ""}`
-            : `${n} ${num(x.measures.busyPct ?? 0)}%`,
+          n === "play"
+            ? `the phone at ${num(x.measures.phoneWatts ?? 0)} W`
+            : phone
+              ? `${n} ${num(x.measures.fps ?? 0)} fps, engine ${num(x.measures.engineMs ?? 0)} ms, page CPU ${num(x.measures.phonePageCpuPct ?? 0)}%`
+              : `${n} ${num(x.measures.busyPct ?? 0)}%`,
         )
         .join(", ");
       console.log(
@@ -1197,7 +1217,11 @@ if (scenarios.length)
     }
 if (phone)
   for (let i = 1; i <= Number(opt.builds); i++)
-    for (const side of order(i)) await firstStart(side, i, phone.pages.get(side) ?? "", phone.romUrl, phone);
+    for (const side of order(i)) {
+      await firstStart(side, i, phone.pages.get(side) ?? "", phone.romUrl, phone);
+      const stopped = phone.meter.error();
+      if (stopped) throw new Error(`the iPhone's meter stopped, and its measures with it: ${stopped}`);
+    }
 await phone?.stop();
 if (cold)
   try {

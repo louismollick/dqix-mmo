@@ -8,13 +8,14 @@ on stdout per sample, until stopped. Over the cable or Wi-Fi, whichever
 the phone is paired over; no root, no Xcode (pymobiledevice3: its DVT
 services, which Instruments uses, through its own tunnel to the phone).
 
-  {"t": "proc", "procs": [{"pid", "name", "cpu", "mb"}]}  Safari's processes (WebKit's and
-      MobileSafari): CPU over the last second (100 = a core), footprint in MB (what iOS kills
-      a tab over). Every second.
-  {"t": "gpu", "busy", "renderer", "tiler", "fps"}  the GPU's utilization (%, the whole phone)
-      and the screen's compositor frame rate. About every second.
-  {"t": "battery", "mA", "mV", "c", "plugged"}  the battery's current (negative: drawn),
-      voltage, temperature (degrees C), and whether a cable feeds it. Every second.
+  {"t": "proc", "procs": [{"pid", "name", "cpu", "mb", "power"}]}  Safari's processes
+      (WebKit's and MobileSafari): over the last second, CPU (100 = a core) and energy
+      impact (sysmon's powerScore, as Xcode's energy gauge); footprint in MB (what iOS
+      kills a tab over). Every second.
+  {"t": "gpu", "busy"}  the GPU's utilization, %, the whole phone's. About every second.
+  {"t": "battery", "mA", "mV", "c", "plugged"}  a new reading of the battery (iOS updates
+      it every 10-20 s): its current (negative: drawn), voltage, temperature (degrees C),
+      and whether a cable feeds it. Only readings with all of them.
   {"t": "error", "error"}  then it exits 1.
 
   uv run --script e2e/iphone-meter.py <udid>
@@ -26,7 +27,7 @@ import sys
 
 from pymobiledevice3.lockdown import create_using_usbmux
 from pymobiledevice3.remote.rsd_tunnel import PreferredRsdTunnel
-from pymobiledevice3.services.diagnostics import DiagnosticsService
+from pymobiledevice3.services.diagnostics import BatteryInfo, DiagnosticsService
 from pymobiledevice3.services.dvt.instruments.dvt_provider import DvtProvider
 from pymobiledevice3.services.dvt.instruments.graphics import Graphics
 from pymobiledevice3.services.dvt.instruments.sysmontap import Sysmontap
@@ -41,13 +42,19 @@ def safari_process(name: str) -> bool:
 
 
 async def processes(dvt: DvtProvider) -> None:
-    tap = Sysmontap(dvt, ["pid", "name", "cpuUsage", "physFootprint"], ["vmFreeCount"], interval_ms=1000)
-    async with tap:
+    attrs = ["pid", "name", "cpuUsage", "physFootprint", "powerScore"]
+    async with Sysmontap(dvt, attrs, ["vmFreeCount"], interval_ms=1000) as tap:
         async for procs in tap.iter_processes():
             out({
                 "t": "proc",
                 "procs": [
-                    {"pid": p["pid"], "name": p["name"], "cpu": p["cpuUsage"] or 0, "mb": (p["physFootprint"] or 0) / 2**20}
+                    {
+                        "pid": p["pid"],
+                        "name": p["name"],
+                        "cpu": p["cpuUsage"] or 0,
+                        "mb": (p["physFootprint"] or 0) / 2**20,
+                        "power": p["powerScore"] or 0,
+                    }
                     for p in procs
                     if safari_process(p["name"] or "")
                 ],
@@ -58,29 +65,22 @@ async def gpu(dvt: DvtProvider) -> None:
     async with Graphics(dvt) as g:
         async for s in g:
             if isinstance(s, dict) and "Device Utilization %" in s:
-                out({
-                    "t": "gpu",
-                    "busy": s["Device Utilization %"],
-                    "renderer": s.get("Renderer Utilization %"),
-                    "tiler": s.get("Tiler Utilization %"),
-                    "fps": s.get("CoreAnimationFramesPerSecond"),
-                })
+                out({"t": "gpu", "busy": s["Device Utilization %"]})
 
 
 async def battery(udid: str) -> None:
     # (a classic lockdown service: through usbmuxd, which reaches a phone paired over Wi-Fi too)
-    lockdown = await create_using_usbmux(serial=udid)
-    async with lockdown:
+    async with await create_using_usbmux(serial=udid) as lockdown:
         d = DiagnosticsService(lockdown=lockdown)
+        last = None
         while True:
-            b = await d.get_battery() or {}
-            out({
-                "t": "battery",
-                "mA": b.get("InstantAmperage"),
-                "mV": b.get("Voltage"),
-                "c": (b.get("Temperature") or 0) / 100,
-                "plugged": bool(b.get("ExternalConnected")),
-            })
+            raw = await d.get_battery() or {}
+            b = BatteryInfo.from_ioregistry(raw)
+            fresh = raw.get("UpdateTime") != last
+            last = raw.get("UpdateTime")
+            values = (b.instant_amperage, b.voltage, b.temperature, b.external_connected)
+            if fresh and None not in values:
+                out({"t": "battery", "mA": b.instant_amperage, "mV": b.voltage, "c": b.temperature, "plugged": b.external_connected})
             await asyncio.sleep(1)
 
 
