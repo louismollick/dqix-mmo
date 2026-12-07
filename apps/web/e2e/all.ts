@@ -21,7 +21,9 @@
  * engine/build/e2e-all/<run>/<script>.log (its first line names its stack's
  * logs). Then one line per script and a last one, `e2e: ALL OK @ <sha>` or
  * `e2e: N FAILED @ <sha>` (or `e2e: STOPPED @ <sha>`: setup failed, or a
- * signal); the exit code is 0 only for ALL OK.
+ * signal); the exit code is 0 only for ALL OK. With --only, the scripts run
+ * are named in it (`e2e: ALL OK (ghosts,visit) @ <sha>`), so a part of the
+ * suite is never reported as all of it.
  * relink goes last: it changes engine/ while it runs (a change it left in, if
  * it was killed, is undone). A script that runs over an hour is stopped and
  * fails. Every e2e/*.ts is either here or in LEFT_OUT.
@@ -185,5 +187,6 @@ for (const [name, ...args] of todo) {
 }
 
 console.log(`\n${results.join("\n")}`);
-console.log(failed ? `e2e: ${failed} FAILED @ ${sha}` : `e2e: ALL OK @ ${sha}`);
+const ran = only ? ` (${todo.map(([s]) => s).join(",")})` : "";
+console.log(failed ? `e2e: ${failed} FAILED${ran} @ ${sha}` : `e2e: ALL OK${ran} @ ${sha}`);
 process.exitCode = failed ? 1 : 0;

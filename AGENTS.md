@@ -41,10 +41,32 @@ has the decisions.
 - Browsers stay headless, the e2e scripts' and any of your own (headless
   Playwright, or the in-app preview): a window takes the owner's focus.
   `E2E_HEADED=1` or prod.ts's `--headed` only when the owner asks.
-- Before a big change (the engine, the page's game loop, the shadow, the
-  protocol) and before you blame a failure on main: `bun e2e/all.ts`, and
-  report its last line (`e2e: ALL OK @ <sha>`). A failure on main is a bug to
-  fix or report, never "pre-existing".
+- Before a merge, the e2e scripts for what the change touches:
+  `bun e2e/all.ts --only <scripts>`, and report its last line (it names
+  them). A merge deploys, and only these scripts compare the page's game with
+  the server's copy of it:
+  - the engine, the toolchain, the page's game loop, boot or saves
+    (`apps/web/src/{engine,game}`, `net/shadow.ts`, `App.tsx`,
+    `ui/GameView.tsx`), the shadow (`apps/shadow`), the protocol
+    (`packages/protocol`): `shadow,heroes`, and for Visits
+    `visit,visit-shadow` too;
+  - the toolchain, or how the page builds or keeps the game: `relink`;
+    DQVC or Wi-Fi: `dqvc`;
+  - Enhanced's rendering: `pictures.ts` (above), with `--only`/`--runs` for
+    the states the change can reach;
+  - anything else: the script whose header covers it.
+- The whole suite runs on main every night at 3:00 on the owner's desktop
+  (WSL, `~/dqix-runner/nightly.sh`). A failure opens or comments on an issue
+  titled `nightly e2e: ...`, and a green night closes it:
+  `gh issue list --search "nightly e2e in:title"`. Run `bun e2e/all.ts`
+  yourself only for a change that reaches most of the list above (an
+  upstream pull, a toolchain upgrade). Before you blame a failure on main,
+  read that issue and rerun the script on main. A failure on main is a bug
+  to fix or report, never "pre-existing".
+- Run e2e on a committed tree nobody edits meanwhile: an edit reloads the
+  page under test.
+- A new e2e script or state names, in its comment, the bug it catches that
+  no other check would.
 - A change that may make the game cheaper or costlier to run:
   `bun e2e/run.ts --ref bench ...` (main's runs and the change's in turn;
   a "before" made earlier drifts) and show its bench-compare verdict.
