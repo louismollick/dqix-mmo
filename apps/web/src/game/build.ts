@@ -250,8 +250,15 @@ const LOW_MEMORY = SMALL_DEVICE;
  * with 1 (111 s), 1.31 GB with 2 (35 s), 1.44-1.54 GB with 3 (27 s);
  * docs/spikes/first-build-time.md. After a failed run (Safari 27 on iPhones),
  * the pool goes on with 1 (tool-pool.ts).
+ * iPhones and iPads (all WebKit) run one: in Safari 27.2 on an iPhone 13 Pro,
+ * clang's code generation run beside another compile ran about 70x slower
+ * (the 8 biggest files: 235 s with 2, 34 s with 1; the whole compile 425 s
+ * with 2, 133 s with 1), and two side by side each ran at about 60% anyway.
  */
-const PHONE_COMPILERS = Math.min(2, navigator.hardwareConcurrency || 2);
+const IOS =
+  /iPhone|iPad/.test(navigator.userAgent) ||
+  (navigator.maxTouchPoints > 1 && /Macintosh/.test(navigator.userAgent));
+const PHONE_COMPILERS = IOS ? 1 : Math.min(2, navigator.hardwareConcurrency || 2);
 
 /** HD text's fonts, from the bundle (the browser caches them). Without them the game's own letters are smoothed. */
 async function loadFonts(): Promise<Map<string, Uint8Array>> {
