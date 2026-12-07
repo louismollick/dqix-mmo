@@ -1,8 +1,15 @@
 #!/bin/bash
 # Builds the clang.wasm players' browsers compile the game with: Clang 22.1.8
-# for WASI, built for speed (-O2, wasm-opt -O2). cppstudio-io/wasm-clang-runtime's
-# clang22, which we used before, is built for size (-Oz) and compiles the
-# generated C 1.5x slower. Tried: `wasm-opt -O3` on cppstudio's -Oz build (the
+# for WASI, at -Os, then wasm-opt -O2. At -O2 it compiled the generated C 10%
+# faster in Chrome, but Safari 27.2 on iPhones runs that build wrong: clang's
+# output is invalid or it traps (compiles the build runs again), or the whole
+# tab crashes (a segfault in JIT code). On an iPhone 13 Pro, 5 of 7 first builds
+# crashed at -O2 (the live site's among them); at -Os none of 9 did, and none
+# ran a compile again (e2e/bench.ts --device iphone --builds). WebKit's open
+# 27.2 wasm regressions (bug 332294) are miscompiles of hot code; -O2's
+# inlining likely gives them more of it.
+# cppstudio-io/wasm-clang-runtime's clang22, which we used before, is built for
+# size (-Oz) and compiles the generated C 1.5x slower. Tried: `wasm-opt -O3` on cppstudio's -Oz build (the
 # output won't load: binaryen drops its exnref types without GC types);
 # YoWASP's clang 22 (2x slower: a component-model build with every target).
 #
@@ -64,7 +71,7 @@ FLAGS="-DBIG_ENDIAN=4321 -DLITTLE_ENDIAN=1234 -DBYTE_ORDER=1234 -D_WASI_EMULATED
 cmake -G Ninja -S "$SRC/llvm" -B wasi \
   -DCMAKE_TOOLCHAIN_FILE="$WASI/share/cmake/wasi-sdk.cmake" -DWASI_SDK_PREFIX="$WASI" -DUNIX=1 \
   -DCMAKE_BUILD_TYPE=Release -DCMAKE_C_FLAGS="$FLAGS" -DCMAKE_CXX_FLAGS="$FLAGS" \
-  -DCMAKE_C_FLAGS_RELEASE="-O2 -DNDEBUG" -DCMAKE_CXX_FLAGS_RELEASE="-O2 -DNDEBUG" \
+  -DCMAKE_C_FLAGS_RELEASE="-Os -DNDEBUG" -DCMAKE_CXX_FLAGS_RELEASE="-Os -DNDEBUG" \
   -DCMAKE_EXE_LINKER_FLAGS="$SHIM -lsetjmp -lwasi-emulated-signal -lwasi-emulated-getpid -lwasi-emulated-mman -lwasi-emulated-process-clocks -z stack-size=67108864" \
   -DLLVM_TABLEGEN="$W/native/bin/llvm-tblgen" -DCLANG_TABLEGEN="$W/native/bin/clang-tblgen" \
   -DLLVM_TARGETS_TO_BUILD=WebAssembly -DLLVM_ENABLE_PROJECTS=clang -DLLVM_DEFAULT_TARGET_TRIPLE=wasm32-wasip1 \

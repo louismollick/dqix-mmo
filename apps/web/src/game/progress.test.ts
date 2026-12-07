@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { progressBar } from "./progress";
+import { LEAD, progressBar } from "./progress";
 
 /** A bar over two phases of 2 s and 8 s, on a clock the test moves. */
 function setup() {
@@ -39,6 +39,18 @@ test("goes by the work done when it's further than the time says", () => {
   bar.enter("b");
   wait(0.1);
   expect(bar.at(0.5)).toBeCloseTo(0.6);
+});
+
+test("time leads the work done by LEAD at most, when the phase can tell it", () => {
+  const { bar, wait } = setup();
+  bar.enter("b");
+  wait(100); // far past the phase's usual time: the bar would be at its end
+  expect(bar.at()).toBeCloseTo(0.2 + 0.8 * 0.998, 2);
+  const slow = setup();
+  slow.bar.enter("b");
+  slow.wait(100);
+  // a slow device compiling: a tenth done shows a fifth of the phase, not its end
+  expect(slow.bar.at(0.1)).toBeCloseTo(0.2 + 0.8 * (0.1 + LEAD));
 });
 
 test("never moves back", () => {

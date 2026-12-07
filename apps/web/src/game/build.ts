@@ -307,7 +307,7 @@ async function build(rom: Blob, onProgress: (p: BuildProgress) => void): Promise
     // (up to 99%: the last is saving it, after this)
     onProgress({
       text,
-      done: 0.99 * bar.at(bar.phase === "compile" && toCompile ? compiled / toCompile : 0),
+      done: 0.99 * bar.at(bar.phase === "compile" && toCompile ? compiled / toCompile : undefined),
     });
   };
   report();

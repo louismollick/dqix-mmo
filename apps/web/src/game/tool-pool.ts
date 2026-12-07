@@ -32,9 +32,11 @@ if (typeof document !== "undefined")
 /**
  * A failed run runs again in a fresh worker, first in line, on the tool
  * compiled again (`recompile`), and from then on half as many run at once.
- * Safari 27 on iPhones runs clang wrong partway through some builds ("invalid
- * LLVM IR input", shown as "/gen/<file>.c: exit 1"), and from then on every run
- * of that compiled module fails the same way; compiled again, it runs right.
+ * Safari 27 on iPhones ran clang wrong partway through some builds ("invalid
+ * LLVM IR input", shown as "/gen/<file>.c: exit 1", or a trap), and from then
+ * on every run of that compiled module failed the same way; compiled again, it
+ * ran right. That was clang at -O2: at -Os (scripts/build-clang-wasi.sh) it
+ * hasn't happened since, and this is the net if it does.
  * (Safari 26 ran out of wasm memory with two at once, one at a time built.)
  * A real compile error fails RETRIES more times.
  */

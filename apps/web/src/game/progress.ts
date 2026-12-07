@@ -11,7 +11,9 @@ export interface Phase<P extends string> {
  * time. Each phase gets a share of the bar by how long it usually takes. In a
  * phase the bar moves with the time spent, or with the work done when that's
  * further, and slows down as it nears the phase's end, so it only gets there
- * when the phase does. A device slower than the usual times stretches the
+ * when the phase does. When the phase can tell its work done, the time spent
+ * leads it by LEAD at most: a device much slower than the usual times (an
+ * iPhone compiling) sees the work, not a bar parked near the phase's end. A device slower than the usual times stretches the
  * phases still to come by as much (downloads aside). It never moves back.
  *
  * build.ts makes one per build, moves it on with `enter` as each phase starts,
@@ -50,15 +52,20 @@ export function progressBar<P extends string>(
       started = t;
     },
     /** How far the build is (0 to 1). @param work how much of this phase is done (0 to 1), when it can tell */
-    at(work = 0): number {
+    at(work?: number): number {
       const p = phases[current] as Phase<P>;
+      const timed = ease((now() - started) / (p.secs * scale));
+      const lead = work === undefined ? timed : Math.min(timed, work + LEAD);
       // (a phase of 0 s, say a wait that's usually over, has no share of the bar to move through)
-      const f = p.secs ? Math.min(1, Math.max(work, ease((now() - started) / (p.secs * scale)))) : 0;
+      const f = p.secs ? Math.min(1, Math.max(work ?? 0, lead)) : 0;
       shown = Math.max(shown, (planned + p.secs * f) / total);
       return shown;
     },
   };
 }
+
+/** How far the time spent may lead the work done in a phase that can tell it (share of the phase). */
+export const LEAD = 0.1;
 
 /** Time spent over the time expected -> share of the phase done: steady up to 80%, then ever slower toward 100%. */
 export const ease = (t: number) => (t < 0.8 ? t : 1 - 0.2 * Math.exp((0.8 - t) / 0.2));

@@ -106,7 +106,8 @@ async function run(msg: Extract<ToolIn, { t: "run" }>) {
       rc = wasi.start(inst as unknown as Parameters<WASI["start"]>[0]);
     } catch (e) {
       rc = -1;
-      log += String(e);
+      // (with its stack: where in the tool it trapped, wasm-function[n], for a bug report; no game code in it)
+      log += e instanceof Error && e.stack ? `${e}\n${e.stack}` : String(e);
     }
     if (rc !== 0) break;
   }
