@@ -48,7 +48,26 @@ export const MEASURES = {
   browserCpuPct: { label: "  browser process", unit: "%", floor: 0.5 },
   otherCpuPct: { label: "  other (network, audio, storage)", unit: "%", floor: 0.5 },
   energy: { label: "energy impact, Chrome (macOS top POWER)", unit: "", floor: 1 },
-  gpuBusyPct: { label: "GPU busy, whole machine (ioreg)", unit: "%", floor: 1 },
+  gpuBusyPct: { label: "GPU busy, whole machine (Mac: ioreg; iPhone: its own)", unit: "%", floor: 1 },
+  phonePageCpuPct: { label: "iPhone: Safari's page process CPU (100 = a core)", unit: "%", floor: 1 },
+  phoneGpuCpuPct: { label: "  Safari's GPU process CPU", unit: "%", floor: 0.5 },
+  phonePageMB: { label: "iPhone: page process memory (footprint)", unit: "MB", floor: 5 },
+  phoneGpuMB: { label: "  GPU process memory (footprint)", unit: "MB", floor: 5 },
+  phonePower: {
+    label: "iPhone: energy impact, page and GPU processes (sysmon powerScore)",
+    unit: "",
+    floor: 1,
+  },
+  phoneTempC: {
+    label: "iPhone: battery temperature, its latest reading at the window's end",
+    unit: "°C",
+    floor: 0.3,
+  },
+  phoneWatts: {
+    label: "iPhone: battery drain over a run's play, whole phone (unplugged)",
+    unit: "W",
+    floor: 0.05,
+  },
   chromeMB: { label: "Chrome memory, all processes (RSS)", unit: "MB", floor: 5 },
   rendererMB: { label: "  renderer", unit: "MB", floor: 5 },
   gpuMB: { label: "  GPU process", unit: "MB", floor: 5 },
@@ -62,6 +81,11 @@ export const MEASURES = {
     label: "first start: the page to the first frame, the game built in it",
     unit: "ms",
     floor: 500,
+  },
+  buildPeakMB: {
+    label: "first start: page process memory, peak while it built (iPhone)",
+    unit: "MB",
+    floor: 10,
   },
   startMs: { label: "start: the page to the first frame, the game stored", unit: "ms", floor: 100 },
 } as const satisfies Record<string, { label: string; unit: string; floor: number; higher?: true }>;
@@ -132,6 +156,8 @@ export interface BenchResult {
       run: string;
       error: string;
       crashes: string[];
+      /** The page's process's peak memory (footprint, MB) until then: a first build's, on the iPhone. */
+      peakMB?: number;
       stages?: Start["stages"];
       log?: Start["log"];
     }[];

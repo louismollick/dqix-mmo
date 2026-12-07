@@ -1,15 +1,20 @@
 /**
- * An iPhone plugged into this Mac by its cable, for e2e/bench.ts --device
- * iphone: its Safari driven by safaridriver (WebDriver), its pages from this
- * Mac's stacks over the cable's own network (the 169.254.x.x link macOS
- * makes with a plugged-in iPhone), each stack behind an HTTPS front with a
- * throwaway certificate: the game's storage (OPFS) and cross-origin isolation
- * need HTTPS, and the session takes the certificate (acceptInsecureCerts).
+ * An iPhone paired with this Mac, by its cable or over Wi-Fi, for
+ * e2e/bench.ts --device iphone: its Safari driven by safaridriver
+ * (WebDriver), its pages from this Mac's stacks, each behind an HTTPS front
+ * with a throwaway certificate: the game's storage (OPFS) and cross-origin
+ * isolation need HTTPS, and the session takes the certificate
+ * (acceptInsecureCerts). Over the cable's own network (the 169.254.x.x link
+ * macOS makes with a plugged-in iPhone) when there is one, else this Mac's
+ * Wi-Fi address. Unplugged, the phone runs on its battery: meter() can tell
+ * its power.
  *
  * Once per phone: Settings > Apps > Safari > Advanced: Web Inspector and
- * Remote Automation on. Once per Mac, if safaridriver asks:
- * `safaridriver --enable`. While it runs, the phone stays unlocked (Auto-Lock:
- * Never) and untouched: a touch ends the session.
+ * Remote Automation on, and Settings > Privacy & Security > Developer Mode
+ * on (meter()'s). For Wi-Fi, Xcode > Devices: "Connect via network" (both on
+ * one network). Once per Mac, if safaridriver asks: `safaridriver --enable`;
+ * and uv (`brew install uv`: meter()'s Python). While it runs, the phone
+ * stays unlocked (Auto-Lock: Never) and untouched: a touch ends the session.
  *
  * Safari's automation session keeps its own storage, emptied when it ends:
  * the game builds in the tab once per session and origin (bench.ts keeps one
@@ -22,17 +27,23 @@ import { connect, createServer as createNet, type Server } from "node:net";
 import { networkInterfaces, tmpdir } from "node:os";
 import { join } from "node:path";
 import { createServer as createTls } from "node:tls";
+import type { RunMeasures } from "./bench-compare";
 import type { Tab } from "./player";
 
-/** This Mac's address on the cable's link to the phone (169.254.x.x), or `host`. */
-export function usbHost(host?: string): string {
+/**
+ * The address of this Mac the phone reaches: `host`, else the cable's link
+ * to it (169.254.x.x), else this Mac's Wi-Fi (en0).
+ */
+export function phoneHost(host?: string): string {
   if (host) return host;
-  const a = Object.values(networkInterfaces())
+  const all = networkInterfaces();
+  const cable = Object.values(all)
     .flat()
-    .find((i) => i?.family === "IPv4" && i.address.startsWith("169.254."));
+    .find((a) => a?.family === "IPv4" && a.address.startsWith("169.254."));
+  const a = cable ?? all.en0?.find((i) => i.family === "IPv4");
   if (!a)
     throw new Error(
-      "no 169.254.x.x address: is the iPhone plugged in, unlocked and trusting this Mac? (--host <ip> for another network)",
+      "no cable link to the iPhone (169.254.x.x) and no Wi-Fi address (en0): --host <this Mac's address the phone reaches>",
     );
   return a.address;
 }
@@ -310,5 +321,126 @@ export async function safari(): Promise<
       }
     },
     close: async () => void (await call("DELETE", `/session/${id}`).catch(() => {})),
+  };
+}
+
+/** A sample from e2e/iphone-meter.py (its header says what each is), with when this Mac got it. */
+type Sample = { at: number } & (
+  | { t: "proc"; procs: { pid: number; name: string; cpu: number; mb: number; power: number }[] }
+  | { t: "gpu"; busy: number }
+  | { t: "battery"; mA: number; mV: number; c: number; plugged: boolean }
+);
+
+const mean = (v: number[]) => v.reduce((a, b) => a + b, 0) / v.length;
+
+/**
+ * The phone's hardware while the bench plays (e2e/iphone-meter.py, through
+ * uv), sampled every second until stop(). window() starts a measured window:
+ * its stop() gives the window's measures (Safari's page and GPU processes'
+ * CPU, energy impact and memory, the GPU's busy, the battery's temperature),
+ * watts() the battery's drain over it, for windows long enough to hold some
+ * of the battery's readings (every 10-20 s).
+ */
+export async function meter(udid: string) {
+  const samples: Sample[] = [];
+  let error = "";
+  const p = spawn("uv", ["run", "--quiet", "--script", join(import.meta.dirname, "iphone-meter.py"), udid], {
+    stdio: ["ignore", "pipe", "pipe"],
+  });
+  process.on("exit", () => p.kill()); // (never outlives this process; its pipes keep this one running until stop())
+  let stopped = false;
+  const stop = () => {
+    stopped = true;
+    p.kill();
+  };
+  p.on("error", (e) => (error = `${e.message} (brew install uv)`));
+  let stderr = "";
+  p.stderr?.on("data", (d) => (stderr = (stderr + d).slice(-2000)));
+  p.on("close", () => {
+    if (!stopped) error ||= `iphone-meter.py stopped: ${stderr.trim().split("\n").at(-1) ?? ""}`;
+  });
+  let rest = "";
+  p.stdout?.on("data", (d) => {
+    const lines = (rest + d).split("\n");
+    rest = lines.pop() ?? "";
+    for (const line of lines)
+      try {
+        const s = JSON.parse(line) as Sample | { t: "error"; error: string };
+        if (s.t === "error") error = `iphone-meter.py: ${s.error}`;
+        else samples.push({ ...s, at: Date.now() });
+      } catch {
+        error ||= `iphone-meter.py said: ${line.slice(0, 200)}`;
+      }
+  });
+  // (its first samples, of every kind, before any window: a tunnel to the phone takes a few seconds)
+  for (const end = Date.now() + 120_000; ; ) {
+    const late = Date.now() > end && "iphone-meter.py: no samples from the phone in 2 minutes";
+    if (error || late) {
+      stop();
+      throw new Error(error || String(late));
+    }
+    if (["proc", "gpu", "battery"].every((t) => samples.some((s) => s.t === t))) break;
+    await new Promise((r) => setTimeout(r, 250));
+  }
+  /** The samples of kind `t` over the time since `from` (each is of the second before this Mac got it). */
+  const of = <T extends Sample["t"]>(t: T, from: number) =>
+    samples.filter((s): s is Extract<Sample, { t: T }> => s.t === t && s.at > from + 1000);
+  /**
+   * Since `from`, the samples of the busiest process named `name`: the page's
+   * WebContent among other tabs', Safari's GPU process among other apps'.
+   */
+  const busiest = (name: string, from: number) => {
+    const cpu = new Map<number, number[]>();
+    for (const s of of("proc", from))
+      for (const q of s.procs) if (q.name === name) cpu.set(q.pid, [...(cpu.get(q.pid) ?? []), q.cpu]);
+    const [pid] = [...cpu].sort(([, a], [, b]) => mean(b) - mean(a))[0] ?? [];
+    return of("proc", from).flatMap((s) => s.procs.filter((q) => q.pid === pid));
+  };
+  return {
+    /** Why it stopped sampling, if it did (not stop()). */
+    error: () => error,
+    stop,
+    window() {
+      const from = Date.now();
+      const page = () => busiest("com.apple.WebKit.WebContent", from);
+      return {
+        /** The window's measures (bench-compare.ts MEASURES); none when the meter stopped. */
+        stop(): RunMeasures {
+          if (error) return {};
+          const proc = page();
+          const gpuProc = busiest("com.apple.WebKit.GPU", from);
+          const gpu = of("gpu", from);
+          const temp = samples.findLast((s) => s.t === "battery");
+          return {
+            ...(proc.length && {
+              phonePageCpuPct: mean(proc.map((q) => q.cpu)),
+              phonePageMB: proc.at(-1)?.mb ?? 0,
+            }),
+            ...(gpuProc.length && {
+              phoneGpuCpuPct: mean(gpuProc.map((q) => q.cpu)),
+              phoneGpuMB: gpuProc.at(-1)?.mb ?? 0,
+            }),
+            ...(proc.length &&
+              gpuProc.length && {
+                phonePower: mean(proc.map((q) => q.power)) + mean(gpuProc.map((q) => q.power)),
+              }),
+            ...(gpu.length && { gpuBusyPct: mean(gpu.map((s) => s.busy)) }),
+            ...(temp?.t === "battery" && { phoneTempC: temp.c }),
+          };
+        },
+        /** The page's process's largest footprint in the window, MB (0: not seen). */
+        peakMB: () => Math.max(0, ...page().map((q) => q.mb)),
+        /**
+         * The battery's drain over the window, W, the whole phone's: the mean of
+         * its readings in it, if there are and the phone was unplugged (a cable
+         * feeds it too).
+         */
+        watts(): number | undefined {
+          const bat = of("battery", from);
+          if (error || !bat.length || bat.some((s) => s.plugged)) return undefined;
+          return mean(bat.map((s) => (Math.max(0, -s.mA) * s.mV) / 1e6));
+        },
+      };
+    },
   };
 }
