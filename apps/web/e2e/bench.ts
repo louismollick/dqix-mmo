@@ -721,9 +721,25 @@ async function firstStart(
     const error = (e instanceof Error ? e.message : String(e)).split("\n")[0] ?? "";
     await new Promise((r) => setTimeout(r, 10_000)); // (the phone writes its crash report)
     const crashes = crashReports(p.tab.udid, since);
-    side.meta.failures?.push({ run, error, crashes });
+    side.meta.failures?.push({
+      run,
+      error,
+      crashes,
+      ...(e instanceof StartFailed && { stages: e.stages, ...(e.log && { log: e.log }) }),
+    });
     console.log(said(side, `${run} failed: ${error}`));
     for (const c of crashes) console.log(`    ${c}`);
+  }
+}
+
+/** A start that failed, with what it saw until then (bench-compare.ts's failures keep it). */
+class StartFailed extends Error {
+  constructor(
+    message: string,
+    readonly stages: Start["stages"],
+    readonly log: Start["log"],
+  ) {
+    super(message);
   }
 }
 
@@ -741,12 +757,14 @@ const STALL_MS = 10 * 60_000;
 async function startUp(tab: Tab, t0: number): Promise<Omit<Start, "run">> {
   const stages: Start["stages"] = [];
   const log: NonNullable<Start["log"]> = [];
+  let logged = false; // (the page keeps its console: dev.ts keepConsole, which an older ref's lacks)
+  const fail = (why: string) => new StartFailed(why, stages, logged ? log : undefined);
   /** The console lines read so far, of the page opened at `page` (its timeOrigin). */
   let read = { page: 0, lines: 0 };
   /** The progress bar's last step and percent, and when it moved last. */
   let progress = { at: "", since: Date.now() };
   for (;;) {
-    const now = await tab
+    const asked = tab
       .evaluate((read) => {
         const m = window.__dqix?.module;
         // (a page opened again starts its lines again)
@@ -754,6 +772,7 @@ async function startUp(tab: Tab, t0: number): Promise<Omit<Start, "run">> {
         const from = Math.abs(performance.timeOrigin - read.page) < 1 ? read.lines : 0;
         return {
           page: performance.timeOrigin,
+          logged: !!window.__dqixConsole,
           lines: window.__dqixConsole?.length ?? 0,
           frame: m ? (m.HEAPU32[m._dqix_frame() >> 2] ?? 0) : -1,
           console: window.__dqixConsole?.slice(from) ?? [],
@@ -762,14 +781,17 @@ async function startUp(tab: Tab, t0: number): Promise<Omit<Start, "run">> {
           alert: document.querySelector("[role=alert]")?.textContent ?? null,
         };
       }, read)
-      .catch((e) => {
-        if (!/invalid session id/.test(String(e))) return null; // (the page between two)
-        const [stage, at] = stages.at(-1) ?? ["opening", 0];
-        throw new Error(
-          `the session ended (the page crashed?) ${((Date.now() - t0) / 1000).toFixed(0)} s after the page's open, at "${stage}" (from ${(at / 1000).toFixed(0)} s)`,
-        );
-      });
+      .catch((e) => (/invalid session id/.test(String(e)) ? ("ended" as const) : null)); // (else: the page between two)
+    // (a page that doesn't answer, frozen say, is no answer: the stall cutoff still counts)
+    const now = await Promise.race([asked, new Promise<null>((r) => setTimeout(() => r(null), 30_000))]);
+    if (now === "ended") {
+      const [stage, at] = stages.at(-1) ?? ["opening", 0];
+      throw fail(
+        `the session ended (the page crashed?) ${((Date.now() - t0) / 1000).toFixed(0)} s after the page's open, at "${stage}" (from ${(at / 1000).toFixed(0)} s)`,
+      );
+    }
     const ms = Date.now() - t0;
+    if (now?.logged) logged = true;
     const last = stages.at(-1)?.[0];
     if (now) read = { page: now.page, lines: now.lines };
     for (const line of now?.console ?? []) {
@@ -780,17 +802,21 @@ async function startUp(tab: Tab, t0: number): Promise<Omit<Start, "run">> {
       stages.push([now.stage, ms]);
       console.log(`  ${(ms / 1000).toFixed(1).padStart(6)} s  ${now.stage}`);
     }
-    if (now?.alert)
-      throw new Error(`the page said: ${now.alert} (after ${stages.map(([t]) => t).join(", ")})`);
+    if (now?.alert) throw fail(`the page said: ${now.alert} (after ${stages.map(([t]) => t).join(", ")})`);
     if (now && now.frame >= 1)
-      return { built: stages.some(([t]) => /compil/i.test(t)), stages, log, firstFrameMs: ms };
-    const at = `${now?.stage}, ${now?.percent}%`;
-    if (now?.stage && at !== progress.at) progress = { at, since: Date.now() };
-    if (now?.stage && Date.now() - progress.since > STALL_MS)
-      throw new Error(
-        `stuck at "${at}" for ${STALL_MS / 60_000} minutes (${(ms / 1000).toFixed(0)} s after the page's open)`,
+      return {
+        built: stages.some(([t]) => /compil/i.test(t)),
+        stages,
+        ...(logged && { log }),
+        firstFrameMs: ms,
+      };
+    const at = now ? `${now.stage}, ${now.percent}%` : progress.at;
+    if (at !== progress.at) progress = { at, since: Date.now() };
+    if (Date.now() - progress.since > STALL_MS)
+      throw fail(
+        `stuck at "${at || "no answer"}" for ${STALL_MS / 60_000} minutes (${(ms / 1000).toFixed(0)} s after the page's open)`,
       );
-    if (ms > 30 * 60_000) throw new Error(`no first frame after 30 minutes, at "${last}"`);
+    if (ms > 30 * 60_000) throw fail(`no first frame after 30 minutes, at "${last}"`);
     await new Promise((r) => setTimeout(r, 250));
   }
 }
@@ -1034,7 +1060,8 @@ const phone = DEVICE
       for (const side of sides) {
         // (its runs play the engine this Mac built: runIphone)
         const r = await fetch(new URL("@dev-engine/dqix.wasm", side.app), { method: "HEAD" });
-        if (!r.ok)
+        // (no file: the dev server's page instead, 200 text/html)
+        if (!r.ok || !r.headers.get("content-type")?.includes("wasm"))
           throw new Error(
             `${side.name}'s stack has no engine built here (${r.status} ${await r.text()}): scripts/build-engine-web.sh <rom.nds> in ${side.name === "ref" ? "build/ref" : "this checkout"}`,
           );
@@ -1087,7 +1114,12 @@ async function go(kind: string, minutes: number, side: Side): Promise<RunOut> {
       const error = (e instanceof Error ? e.message : String(e)).split("\n")[0] ?? "";
       await new Promise((r) => setTimeout(r, 10_000)); // (the phone writes its crash report)
       const crashes = crashReports(phone.tab.udid, since);
-      side.meta.failures?.push({ run: kind, error, crashes });
+      side.meta.failures?.push({
+        run: kind,
+        error,
+        crashes,
+        ...(e instanceof StartFailed && { stages: e.stages, ...(e.log && { log: e.log }) }),
+      });
       console.log(said(side, `run ${kind} failed (try ${attempt}): ${error}`));
       for (const c of crashes) console.log(`    ${c}`);
       if (attempt >= 3) throw e;

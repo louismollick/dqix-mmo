@@ -79,8 +79,10 @@ export function toolPool(
         if (!out.ok && item.tries < RETRIES) {
           item.tries++;
           size = Math.max(1, Math.floor(size / 2));
+          // (the whole error stays in this tab's console: a trap's stack, for a bug report)
           console.warn(
             `[build] ${item.job.runs[0]?.at(-1)}: ${out.error.split("\n")[0]}, trying again, ${size} at once`,
+            out.error,
           );
           again.push(item);
           // (once for the runs that failed on the same one)

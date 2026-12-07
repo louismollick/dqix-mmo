@@ -128,7 +128,13 @@ export interface BenchResult {
     /** --device iphone: each start's stages (the page's progress bar: its text, ms from the page's open), in run order. */
     starts?: Start[];
     /** --device iphone: runs that failed (the page crashed, the session ended), and the phone's crash reports then. */
-    failures?: { run: string; error: string; crashes: string[] }[];
+    failures?: {
+      run: string;
+      error: string;
+      crashes: string[];
+      stages?: Start["stages"];
+      log?: Start["log"];
+    }[];
   };
   scenarios: Record<string, Scenario>;
 }

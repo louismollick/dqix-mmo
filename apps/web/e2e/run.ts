@@ -27,7 +27,7 @@ import { createServer, type Server } from "node:net";
 import { constants } from "node:os";
 import { join } from "node:path";
 import { benchLock, holder, lock, unlock } from "./lock";
-import { bundleEngine, engineOf, refCheckout } from "./ref";
+import { bundleEngine, engineOf, freshBundle, refCheckout } from "./ref";
 
 const argv = process.argv.slice(2);
 /** --ref, or --ref=REV: a second stack, from REV's code (default origin/main). */
@@ -56,7 +56,9 @@ if (script.replace(/\.ts$/, "") === "bench") await benchLock();
 
 if (refRev !== null && process.env.PREBUILT)
   throw new Error("PREBUILT=1 isn't for --ref: the ref's checkout has no scripts/build-engine-web.sh build");
-// (before the stacks: its toolchain bundle may take minutes to build)
+// (before the stacks: a toolchain bundle may take minutes to build. This checkout's, when older
+// than its recipe: the pages build the game from it, and a stale one tests the wrong compiler)
+freshBundle(ROOT);
 const ref = refRev === null ? null : await refCheckout(ROOT, refRev);
 
 /** This run's stack's output (<name>.log), kept: the script's is what the terminal shows. */
