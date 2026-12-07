@@ -39,19 +39,23 @@
  *                    60 frames before each window to its end: 4 is about a
  *                    mid-range Android phone on an M4 Pro, 2 an older iPhone.
  *                    It slows the page's thread only, not the GPU's work
- *   --device iphone  an iPhone plugged into this Mac instead of Chrome (e2e/iphone.ts:
- *                    once per phone, Safari's Web Inspector and Remote Automation on;
- *                    Auto-Lock Never, hands off while it runs). Its runs play the
+ *   --device iphone  an iPhone paired with this Mac, by cable or Wi-Fi, instead of Chrome
+ *                    (e2e/iphone.ts says what to turn on once; Auto-Lock Never, hands
+ *                    off while it runs). Its runs play the
  *                    engine each side's checkout built (scripts/build-engine-web.sh, in
  *                    build/ref for the ref), since the page's own build crashes Safari
  *                    too often to measure the game behind it. Then --builds N (default
  *                    3) first starts a side, as a new player's: a new Safari session
  *                    builds the game in the page, timed stage by stage, with the page's
  *                    build log (dev.ts keepConsole) and the phone's crash reports when
- *                    it crashes, then the page opened again finds it stored. Measures
- *                    the page's own: frame times and pacing, not CPU, energy or memory;
- *                    no cold-start (Chrome's). --host IP: the Mac's address the phone
- *                    reaches, if not the cable's link (169.254.x.x)
+ *                    it crashes, and its page's peak memory, then the page opened again
+ *                    finds it stored. Measures the page's frame times and pacing, and
+ *                    the phone's own (iphone.ts meter, every second): Safari's page and
+ *                    GPU processes' CPU and memory, the GPU's busy, the battery's
+ *                    temperature and, unplugged, its watts (the whole phone's: over
+ *                    Wi-Fi the phone runs on its battery). No cold-start (Chrome's).
+ *                    --host IP: the Mac's address the phone reaches, if not the
+ *                    cable's link (169.254.x.x) or this Mac's Wi-Fi
  *   --only NAMES     some scenarios (comma-separated; cold-start is one)
  *   --top N          functions in each profile (default 12)
  *   --label L        in the result's file name (e.g. before, after)
@@ -110,7 +114,7 @@ import {
   values,
 } from "./bench-compare";
 import { NAME as FIRST_FRAME, firstFrames } from "./first-frame";
-import { crashReports, fronts, safari, usbHost } from "./iphone";
+import { crashReports, fronts, meter, phoneHost, safari } from "./iphone";
 import { benchLock } from "./lock";
 import {
   APP,
@@ -702,10 +706,15 @@ async function firstStart(
   try {
     await p.tab.close();
     p.tab = await safari();
+    const building = p.meter.window();
     const { url, start: built } = await openOnPhone(p.tab, app, romUrl, false);
     if (!built.built) throw new Error("the page didn't build the game: was it stored already?");
     side.meta.starts?.push({ run, ...built });
-    side.scenarios["first-start"]?.runs.push({ buildStartMs: built.firstFrameMs });
+    const peak = building.peakMB();
+    side.scenarios["first-start"]?.runs.push({
+      buildStartMs: built.firstFrameMs,
+      ...(peak && { buildPeakMB: peak }),
+    });
     run = `${run}, opened again`; // (a failure from here on isn't the build's)
     const t0 = Date.now();
     await p.tab.goto(url);
@@ -715,7 +724,7 @@ async function firstStart(
     console.log(
       said(
         side,
-        `build ${attempt}: built and drew in ${(built.firstFrameMs / 1000).toFixed(1)} s, opened again in ${(again.firstFrameMs / 1000).toFixed(1)} s`,
+        `build ${attempt}: built and drew in ${(built.firstFrameMs / 1000).toFixed(1)} s${peak ? ` (its page at ${num(peak)} MB at most)` : ""}, opened again in ${(again.firstFrameMs / 1000).toFixed(1)} s`,
       ),
     );
   } catch (e) {
@@ -844,7 +853,9 @@ async function play(tab: Tab, profiled: boolean, stem: string, chrome: ChromeRun
     const want = s.expect;
     const a = await snapshot(tab, chrome);
     const before = a.state;
-    const machine = a.chrome && sampleMachine(a.chrome.procs, Math.round(FRAMES / 59.8261));
+    const machine = a.chrome
+      ? sampleMachine(a.chrome.procs, Math.round(FRAMES / 59.8261))
+      : phone?.meter.window();
     let middle: Look;
     let after: Look;
     let b: Snapshot;
@@ -1072,7 +1083,7 @@ const phone = DEVICE
             `${side.name}'s stack has no engine built here (${r.status} ${await r.text()}): scripts/build-engine-web.sh <rom.nds> in ${side.name === "ref" ? "build/ref" : "this checkout"}`,
           );
       }
-      const host = usbHost(opt.host);
+      const host = phoneHost(opt.host);
       const f = await fronts(
         host,
         sides.map((side) => side.app),
@@ -1083,7 +1094,14 @@ const phone = DEVICE
         throw e;
       });
       console.log(`iPhone: ${tab.device}, ${tab.version}, its pages from ${f.pages.join(", ")}`);
+      const m = await meter(tab.udid).catch(async (e) => {
+        await tab.close();
+        f.close();
+        throw e;
+      });
       const p = {
+        /** Its hardware (iphone.ts meter): each window's CPU, memory, GPU and battery. */
+        meter: m,
         /** The session now (go() opens another after a crash). */
         tab,
         pages: new Map(sides.map((side, i) => [side, f.pages[i] ?? ""])),
@@ -1148,6 +1166,8 @@ if (scenarios.length)
             }
           : await quiet(said(side, `run ${i}`), () => go(String(i), CPU > 1 ? 12 : 5, side));
       if (i > 0 && !phone) side.meta.load.push(load); // (this Mac's: not what an iPhone run measures)
+      const stopped = phone?.meter.error();
+      if (stopped) throw new Error(`the iPhone's meter stopped, and its measures with it: ${stopped}`);
       side.meta.chrome = r.chrome;
       side.meta.rafHz = Math.round(r.rafHz);
       if (side.meta.gl && r.gl !== side.meta.gl)
@@ -1164,7 +1184,7 @@ if (scenarios.length)
       const busy = Object.entries(r.result)
         .map(([n, x]) =>
           phone
-            ? `${n} ${num(x.measures.fps ?? 0)} fps, engine ${num(x.measures.engineMs ?? 0)} ms`
+            ? `${n} ${num(x.measures.fps ?? 0)} fps, engine ${num(x.measures.engineMs ?? 0)} ms, page CPU ${num(x.measures.phonePageCpuPct ?? 0)}%${x.measures.phoneWatts ? `, ${num(x.measures.phoneWatts)} W` : ""}`
             : `${n} ${num(x.measures.busyPct ?? 0)}%`,
         )
         .join(", ");
