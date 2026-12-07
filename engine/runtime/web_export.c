@@ -69,6 +69,14 @@ EMSCRIPTEN_KEEPALIVE int dqix_set_save(const uint8_t* img, uint32_t size) { retu
 EMSCRIPTEN_KEEPALIVE int dqix_bootskip(void) { return bootskip_active(); }
 /* A skipped scene (journal.h g_unseen): draw one frame in `every` (0: back to normal). */
 EMSCRIPTEN_KEEPALIVE void dqix_set_unseen(int every) { g_unseen = every > 0 ? every : 0; }
+/* Frame skip: the next frame's 2D and picture aren't made (the page is behind the DS's pace; called from
+ * its frame hook), its 3D still is (the game may swap a new one only every other frame). Not while a name's
+ * keyboard shows: name_keys.c reads it from the picture every frame. 1 if the frame is skipped. */
+EMSCRIPTEN_KEEPALIVE int dqix_skip_next(void) {
+    if (g_name_keys) return 0;
+    g_skip_frame = g_frame + 1;
+    return 1;
+}
 /* The journal (journal.c, with DQIX_JOURNAL=1): what was recorded since the
  * last take, for the server's shadow; its bytes are at dqix_journal_taken(). */
 EMSCRIPTEN_KEEPALIVE uint32_t dqix_journal_take(void) { return journal_take(); }

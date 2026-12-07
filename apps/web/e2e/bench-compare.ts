@@ -17,7 +17,7 @@
  *   bun e2e/bench-compare.ts <before.json> <after.json> [--all]
  *
  * --all prints every measure, not only the flagged ones. It says when the two
- * ran differently (another machine, Chrome, GL renderer, save, display, size,
+ * ran differently (another machine, Chrome, GL renderer, save, display, size, CPU slowdown,
  * headless or not, display refresh rate), since then they don't compare. Exits 1 when
  * something is worse. Doesn't need a stack: run it straight with bun.
  */
@@ -40,6 +40,8 @@ export const MEASURES = {
   behindFrames: { label: "frames behind the DS's 59.83 fps", unit: "frames", floor: 1 },
   intervalP99Ms: { label: "frame interval, 99th percentile", unit: "ms", floor: 0.5 },
   intervalMaxMs: { label: "frame interval, longest", unit: "ms", floor: 2 },
+  lateFramesPct: { label: "engine frames over 1.5 DS frames apart, %", unit: "%", floor: 0.5 },
+  skippedPct: { label: "pictures skipped to keep the pace (frame skip), %", unit: "%", floor: 0.5 },
   chromeCpuPct: { label: "Chrome CPU, all processes (100 = a core)", unit: "%", floor: 1 },
   rendererCpuPct: { label: "  renderer (the page)", unit: "%", floor: 1 },
   gpuCpuPct: { label: "  GPU process", unit: "%", floor: 0.5 },
@@ -56,6 +58,12 @@ export const MEASURES = {
   jsHeapMB: { label: "JS heap used", unit: "MB", floor: 1 },
   wasmMB: { label: "wasm memory", unit: "MB", floor: 1 },
   firstFrameMs: { label: "cold start to the first frame (e2e/first-frame.ts)", unit: "ms", floor: 10 },
+  buildStartMs: {
+    label: "first start: the page to the first frame, the game built in it",
+    unit: "ms",
+    floor: 500,
+  },
+  startMs: { label: "start: the page to the first frame, the game stored", unit: "ms", floor: 100 },
 } as const satisfies Record<string, { label: string; unit: string; floor: number; higher?: true }>;
 export type Measure = keyof typeof MEASURES;
 export type RunMeasures = Partial<Record<Measure, number>>;
@@ -80,6 +88,17 @@ export interface Scenario {
   kinds?: Record<string, number>;
 }
 
+/** A start on the iPhone: what the page showed when, and when the game drew its first frame. */
+export interface Start {
+  run: string;
+  /** The game was built (not stored): a first start. */
+  built: boolean;
+  stages: [text: string, ms: number][];
+  /** The page's console lines then (dev.ts keepConsole: the build's retries and phase times). */
+  log?: [text: string, ms: number][];
+  firstFrameMs: number;
+}
+
 export interface BenchResult {
   meta: {
     date: string;
@@ -92,14 +111,30 @@ export interface BenchResult {
     rafHz: number;
     /** The GPU Chrome drew with (SwiftShader is software), then Enhanced's own line ("... 3D at 2x"; none in Classic). */
     gl: string;
-    /** The 1-minute load average as each measured run started: another busy program skews them. */
+    /** Each measured run's highest 1-minute load average (bench.ts sets aside runs over maxLoad). */
     load: number[];
+    /** BENCH_MAX_LOAD the runs were held to. */
+    maxLoad?: number;
+    /** Held to a looser load than the machine's default: for a look, not a comparison. */
+    diagnostic?: boolean;
     /** sha256 of the save, first 12 hex. */
     save: string;
     display: string;
     size: string;
+    /** --cpu: the page's main thread this many times slower (CDP), 1 when unset (older results: absent). */
+    cpu?: number;
     headless: boolean;
     prebuilt: boolean;
+    /** --device iphone: each start's stages (the page's progress bar: its text, ms from the page's open), in run order. */
+    starts?: Start[];
+    /** --device iphone: runs that failed (the page crashed, the session ended), and the phone's crash reports then. */
+    failures?: {
+      run: string;
+      error: string;
+      crashes: string[];
+      stages?: Start["stages"];
+      log?: Start["log"];
+    }[];
   };
   scenarios: Record<string, Scenario>;
 }
@@ -129,7 +164,7 @@ export function num(v: number): string {
   return a >= 100 ? v.toFixed(0) : a >= 10 ? v.toFixed(1) : v.toFixed(2);
 }
 
-/** A 1-minute load average over this as a run starts: other programs were busy enough to slow it. */
+/** For results from before bench.ts set busy runs aside: a load over this as a run started skewed it. */
 const BUSY = 4;
 /** Runs a side needs for a verdict. */
 const MIN_RUNS = 3;
@@ -166,21 +201,32 @@ export function compare(
     "save",
     "display",
     "size",
+    "cpu",
     "headless",
     "prebuilt",
     "rafHz",
     "gl",
   ] as const)
-    if (String(before.meta[k]) !== String(after.meta[k]))
+    if (String(before.meta[k] ?? (k === "cpu" ? 1 : "")) !== String(after.meta[k] ?? (k === "cpu" ? 1 : "")))
       console.log(`! ran differently: ${k} ${before.meta[k]} vs ${after.meta[k]} (not a fair comparison)`);
   for (const [k, m] of [
     ["before", before],
     ["after", after],
   ] as const)
-    if (Math.max(...m.meta.load) > BUSY)
+    if (m.meta.diagnostic)
+      console.log(
+        `! ${k} ran with BENCH_MAX_LOAD ${m.meta.maxLoad}, over the default: for a look, not a comparison`,
+      );
+    else if (m.meta.maxLoad === undefined && Math.max(...m.meta.load) > BUSY)
       console.log(
         `! the machine was busy ${k}: load ${m.meta.load.map((l) => l.toFixed(1)).join(", ")} as its runs started (over ${BUSY} skews them)`,
       );
+  for (const [k, m] of [
+    ["before", before],
+    ["after", after],
+  ] as const)
+    for (const f of m.meta.failures ?? [])
+      console.log(`! ${k}: run ${f.run} failed: ${f.error}${f.crashes.map((c) => `\n    ${c}`).join("")}`);
 
   let worse = 0;
   for (const [name, b] of Object.entries(before.scenarios)) {
@@ -212,6 +258,16 @@ export function compare(
   }
   for (const name of Object.keys(after.scenarios))
     if (!before.scenarios[name]) console.log(`\n${name}: only in after`);
+  // The iPhone's first builds (bench.ts --builds): crashing more often is worse, whatever the times say
+  const tried = (m: BenchResult) => (m.scenarios["first-start"]?.runs.length ?? 0) + crashed(m);
+  const crashed = (m: BenchResult) => (m.meta.failures ?? []).filter((f) => /^build \d+$/.test(f.run)).length;
+  if (tried(before) || tried(after)) {
+    const more = crashed(after) > crashed(before);
+    if (more) worse++;
+    console.log(
+      `\nfirst builds failed: ${crashed(before)}/${tried(before)} -> ${crashed(after)}/${tried(after)}  ${more ? "WORSE" : ""}`,
+    );
+  }
   console.log(worse ? `\n${worse} measure(s) worse` : "\nnothing worse");
   return worse;
 }

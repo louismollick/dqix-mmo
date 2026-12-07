@@ -336,7 +336,7 @@ export function GameView(props: {
         // and held before its menu reads the card, until one is picked.
         if (!s) {
           coverGame(skipLogos && gameFrame(f.module) < MOVIE_AT, f.module);
-          screens.draw(f.screen, [], f.layout);
+          if (f.drawn) screens.draw(f.screen, [], f.layout);
           if (gameFrame(f.module) >= HOLD_AT) void engine.current?.then((g) => !live.current && g.hold(true));
           return;
         }
@@ -381,22 +381,19 @@ export function GameView(props: {
         }
         room.tick();
         const { players, you } = room.current;
-        screens.draw(
-          f.screen,
-          ghosts.tick(
-            ghostTable(f.module),
-            structs(f.module),
-            players,
-            you,
-            hero?.state ?? null,
-            performance.now(),
-          ),
-          f.layout,
+        const labels = ghosts.tick(
+          ghostTable(f.module),
+          structs(f.module),
+          players,
+          you,
+          hero?.state ?? null,
+          performance.now(),
         );
+        if (f.drawn) screens.draw(f.screen, labels, f.layout); // (a skipped frame: the last picture stays)
         // A picture of the Hero for the Hero list, when one is due and they have stood free in full view
         // a moment (the picture fades in after a load); not one that came out (nearly) black.
         free = hero ? free + 1 : 0;
-        if (free >= 90 && s.portraitAt !== null && Date.now() >= s.portraitAt) {
+        if (free >= 90 && f.drawn && s.portraitAt !== null && Date.now() >= s.portraitAt) {
           const box = new Int32Array(f.module.HEAPU8.buffer, f.module._dqix_hero_box(), 4);
           if (screens.portrait(box, gl, portrait)) {
             const now = Date.now();

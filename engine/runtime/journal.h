@@ -22,6 +22,9 @@ int shadow_mode(void);
  * the shadow does, but for one frame in `g_unseen` (0: off), drawn so the page
  * can show it and read the screen. unseen_frame(): this frame isn't drawn. */
 extern int g_unseen;
+/* Frame skip (the page, dqix_skip_next): the one frame whose 2D and picture
+ * aren't made because the page fell behind the DS's pace (~0: none). */
+extern uint64_t g_skip_frame;
 int unseen_frame(void);
 /* Nothing to draw this frame: the shadow, or an unseen frame. */
 int quiet_frame(void);

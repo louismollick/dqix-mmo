@@ -2,7 +2,7 @@
 # Builds the toolchain bundle: everything a player's browser needs to build the
 # game from their ROM, and nothing from the ROM itself, so it can be hosted.
 #
-#   clang.wasm             Clang 22 for WASI, built for speed (scripts/build-clang-wasi.sh,
+#   clang.wasm             Clang 22 for WASI, at -Os (scripts/build-clang-wasi.sh,
 #                          attached to this repo's release CLANG_RELEASE; needs `gh` signed in)
 #   lld.wasm               LLD 22 for WASI (pinned, from cppstudio-io/wasm-clang-runtime)
 #   pyodide/               Python in the browser, runs the recompiler unmodified (pinned)
@@ -50,8 +50,8 @@ echo "== Downloading clang, lld and Pyodide"
 WCR=https://github.com/cppstudio-io/wasm-clang-runtime/releases/download/v0.1.0
 fetch $WCR/lld22 4d88d4faa2bbe22dfb099bf28d8c5884fb3e90462acca4057dbb96746ce99ac4 lld22.wasm
 # Ours (scripts/build-clang-wasi.sh), from this private repo's release, so through gh
-CLANG_RELEASE=clang-wasi-22.1.8-o2
-CLANG_SHA256=78cb1e74b06eb8ae0c88a3e0c324bf520e799e13b14b19e6f57409de6aff3738
+CLANG_RELEASE=clang-wasi-22.1.8-os
+CLANG_SHA256=7f0861dc3aaf9e73b49a76a1126f34842a25aefbf45ba543ba638730c97bdb01
 if [ ! -f "$DL/$CLANG_RELEASE.wasm" ]; then
   gh release download "$CLANG_RELEASE" -R louismollick/dqix-mmo -p clang.wasm -O "$DL/$CLANG_RELEASE.wasm.part" --clobber
   mv "$DL/$CLANG_RELEASE.wasm.part" "$DL/$CLANG_RELEASE.wasm"

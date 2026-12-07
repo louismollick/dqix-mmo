@@ -64,17 +64,49 @@ export interface FrameLog {
   /** Frames logged so far: the newest is count - 1. */
   count: number;
   times: Float64Array;
+  /** Pictures skipped so far (engine.ts frame skip: the frame after the one logged makes none). */
+  skipped: number;
+}
+
+/** Lines keepConsole keeps at most. */
+const CONSOLE_LINES = 2000;
+
+/**
+ * Starts window.__dqixConsole (dev only): the page's console info, warnings
+ * and errors as lines ("[build] ..."), for e2e scripts that can't hear the
+ * console (bench.ts on an iPhone, over WebDriver).
+ */
+export function keepConsole(): void {
+  const lines: string[] = [];
+  window.__dqixConsole = lines;
+  const text = (x: unknown) => {
+    if (typeof x === "string") return x;
+    if (x instanceof Error) return x.message;
+    try {
+      return JSON.stringify(x);
+    } catch {
+      return String(x);
+    }
+  };
+  for (const level of ["info", "warn", "error"] as const) {
+    const was = console[level].bind(console);
+    console[level] = (...args: unknown[]) => {
+      if (lines.length < CONSOLE_LINES) lines.push(`${level}: ${args.map(text).join(" ")}`);
+      was(...args);
+    };
+  }
 }
 
 /** Starts window.__dqixFrames (dev only): the engine logs each frame into it with logFrame. */
 export function publishFrameLog(): FrameLog {
-  const log = { count: 0, times: new Float64Array(FRAME_LOG * FRAME_TIMES) };
+  const log = { count: 0, times: new Float64Array(FRAME_LOG * FRAME_TIMES), skipped: 0 };
   window.__dqixFrames = log;
   return log;
 }
 
-/** One frame's times (FrameLog says which), the last now. */
-export function logFrame(log: FrameLog, entered: number, paged: number, due: number): void {
+/** One frame's times (FrameLog says which), the last now; `skip`: the next frame makes no picture. */
+export function logFrame(log: FrameLog, entered: number, paged: number, due: number, skip: boolean): void {
+  if (skip) log.skipped++;
   const i = (log.count++ % FRAME_LOG) * FRAME_TIMES;
   log.times[i] = entered;
   log.times[i + 1] = paged;
@@ -87,6 +119,8 @@ declare global {
     __dqix?: DqixHandle;
     __visit?: VisitHandle;
     __dqixFrames?: FrameLog;
+    /** The page's console lines (keepConsole). */
+    __dqixConsole?: string[];
     /** Set by e2e scripts (player.ts): each report() the page makes (report.ts), in dev. */
     __dqixReport?: (kind: string, message: string) => void;
   }

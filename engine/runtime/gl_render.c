@@ -793,6 +793,18 @@ static GLuint compile(GLenum type, const char* src) {
     return s;
 }
 
+/* FS_POLY without its gl_FragDepth line, for z-buffered frames (DQIX's every
+ * one): the GPU's own depth is the same value, and a shader that writes depth
+ * turns off the GPU's early depth test (hidden pixels shaded anyway). */
+static const char* fs_poly_z(void) {
+    static char s[16384];
+    const char* d = strstr(FS_POLY, "  gl_FragDepth");
+    const char* e = d ? strchr(d, '\n') : NULL;
+    if (!e || strlen(FS_POLY) >= sizeof s) { fprintf(stderr, "GL: FS_POLY's depth line not found: depth written every frame\n"); return FS_POLY; }
+    snprintf(s, sizeof s, "%.*s%s", (int)(d - FS_POLY), FS_POLY, e + 1);
+    return s;
+}
+
 static GLuint program(const char* vs, const char* fs, int poly) {
     GLuint p = p_glCreateProgram();
     GLuint a = compile(GL_VERTEX_SHADER, vs), b = compile(GL_FRAGMENT_SHADER, fs);
@@ -813,7 +825,7 @@ static int g_scale = 2;
 static GLuint tex_move, tex_layer;
 static GLuint tex_piece_mask;                                    /* draw_pieces: the pixels of a piece's layers (R8, 256x192) */
 static int g_a_on_top;                                           /* gl_compose's: which engine is on the top screen */
-static GLuint prog_poly, prog_post, prog_comp, prog_copy, prog_piece, prog_screen, prog_ghost, prog_ff, prog_ovl;
+static GLuint prog_poly, prog_polyz, prog_post, prog_comp, prog_copy, prog_piece, prog_screen, prog_ghost, prog_ff, prog_ovl;
 static GLuint ovl_tex; static int ovl_w, ovl_h;                 /* the in-game menu (gl_set_overlay) */
 static GLuint chat_tex; static int chat_w, chat_h;              /* the chat box (gl_set_chat) */
 static GLuint ghost_tex[2], ghost_fbo[2]; static int ghost_cur = -1, ghost_w, ghost_h;
@@ -1297,6 +1309,7 @@ int gl_render_init(int scale) {
     if (!load_gl()) return 0;
     g_scale = scale < 1 ? 1 : scale > max_scale() ? max_scale() : scale;
     prog_poly = program(VS_POLY, FS_POLY, 1);
+    prog_polyz = program(VS_POLY, fs_poly_z(), 1);
     prog_post = program(VS_QUAD, FS_POST, 0);
     prog_comp = program(VS_QUAD, FS_COMP, 0);
     prog_copy = program(VS_QUAD, FS_COPY, 0);
@@ -1305,7 +1318,7 @@ int gl_render_init(int scale) {
     prog_ghost = program(VS_QUAD, FS_GHOST, 0);
     prog_ff = program(VS_QUAD, FS_FF, 0);
     prog_ovl = program(VS_QUAD, FS_OVL, 0);
-    if (!prog_poly || !prog_post || !prog_comp || !prog_copy || !prog_screen || !prog_ghost) return 0;
+    if (!prog_poly || !prog_polyz || !prog_post || !prog_comp || !prog_copy || !prog_screen || !prog_ghost) return 0;
     p_glGenVertexArrays(1, &vao_poly); p_glBindVertexArray(vao_poly);
     p_glGenBuffers(1, &vbo_poly); p_glBindBuffer(GL_ARRAY_BUFFER, vbo_poly);
     GLsizei stride = VTX_FLOATS * sizeof(float);
@@ -1548,23 +1561,24 @@ static void gl_render_(const Frame3D* f) {
     p_glBindVertexArray(vao_poly);
     p_glBindBuffer(GL_ARRAY_BUFFER, vbo_poly);
     p_glBufferData(GL_ARRAY_BUFFER, (GLsizeiptr)(sizeof(float) * VTX_FLOATS * (size_t)nv), g_verts, GL_STREAM_DRAW);
-    p_glUseProgram(prog_poly);
+    GLuint pp = f->wbuf ? prog_poly : prog_polyz;          /* (w-buffered: the shader writes the depth) */
+    p_glUseProgram(pp);
     { static float ew = -1; if (ew < 0) { const char* e = getenv("DQIX_EDGEW"); ew = e ? (float)atof(e) : 0; }
       /* outlines: one DS pixel wide at 1x; above that half of one, so a thin leg or
        * arm keeps its colour inside the outline instead of becoming all outline */
       /* with the even outline (above 1x) the band of pixels that may take it is
        * a little wider than the line, so it reaches round the models' corners */
       float ow = gl_outline_width();
-      p_glUniform1f(p_glGetUniformLocation(prog_poly, "u_edgew"), ew > 0 ? ew : ow > 0 ? ow + 1.5f : g_scale >= 2 ? (float)g_scale * 0.5f : 1.0f); }
-    p_glUniform1i(p_glGetUniformLocation(prog_poly, "u_tex"), 0);
-    p_glUniform1i(p_glGetUniformLocation(prog_poly, "u_texn"), 5);
-    p_glUniform1i(p_glGetUniformLocation(prog_poly, "u_highlight"), (disp3d >> 1) & 1);
-    p_glUniform1i(p_glGetUniformLocation(prog_poly, "u_alphatest"), (disp3d >> 2) & 1);
-    p_glUniform1f(p_glGetUniformLocation(prog_poly, "u_aref"), (float)(IO16_(0x340) & 31));
-    p_glUniform1i(p_glGetUniformLocation(prog_poly, "u_wbuf"), f->wbuf);
+      p_glUniform1f(p_glGetUniformLocation(pp, "u_edgew"), ew > 0 ? ew : ow > 0 ? ow + 1.5f : g_scale >= 2 ? (float)g_scale * 0.5f : 1.0f); }
+    p_glUniform1i(p_glGetUniformLocation(pp, "u_tex"), 0);
+    p_glUniform1i(p_glGetUniformLocation(pp, "u_texn"), 5);
+    p_glUniform1i(p_glGetUniformLocation(pp, "u_highlight"), (disp3d >> 1) & 1);
+    p_glUniform1i(p_glGetUniformLocation(pp, "u_alphatest"), (disp3d >> 2) & 1);
+    p_glUniform1f(p_glGetUniformLocation(pp, "u_aref"), (float)(IO16_(0x340) & 31));
+    p_glUniform1i(p_glGetUniformLocation(pp, "u_wbuf"), f->wbuf);
     float toon[96];
     for (int i = 0; i < 32; i++) { uint16_t c = IO16_(0x380 + i * 2); toon[i * 3] = (float)(c & 31) / 31.0f; toon[i * 3 + 1] = (float)((c >> 5) & 31) / 31.0f; toon[i * 3 + 2] = (float)((c >> 10) & 31) / 31.0f; }
-    p_glUniform3fv(p_glGetUniformLocation(prog_poly, "u_toon"), 32, toon);
+    p_glUniform3fv(p_glGetUniformLocation(pp, "u_toon"), 32, toon);
     {   /* smooth shading (Enhanced, above 1x): the table's steps softened into a ramp */
         float soft[96];
         static const float wt[5] = { 1, 2, 3, 2, 1 };
@@ -1573,13 +1587,13 @@ static void gl_render_(const Frame3D* f) {
             for (int k = -2; k <= 2; k++) { int j = i + k; if (j < 0) j = 0; if (j > 31) j = 31; sum += toon[j * 3 + c] * wt[k + 2]; ws += wt[k + 2]; }
             soft[i * 3 + c] = sum / ws;
         }
-        p_glUniform3fv(p_glGetUniformLocation(prog_poly, "u_toons"), 32, soft);
-        p_glUniform1i(p_glGetUniformLocation(prog_poly, "u_toonsoft"), g_gl_soft_shade && g_scale >= 2);
+        p_glUniform3fv(p_glGetUniformLocation(pp, "u_toons"), 32, soft);
+        p_glUniform1i(p_glGetUniformLocation(pp, "u_toonsoft"), g_gl_soft_shade && g_scale >= 2);
     }
-    GLint loc_texsize = p_glGetUniformLocation(prog_poly, "u_texsize");
-    GLint loc_sharpa = p_glGetUniformLocation(prog_poly, "u_sharpa");
-    GLint loc_softa = p_glGetUniformLocation(prog_poly, "u_softa");
-    GLint loc_part = p_glGetUniformLocation(prog_poly, "u_part");
+    GLint loc_texsize = p_glGetUniformLocation(pp, "u_texsize");
+    GLint loc_sharpa = p_glGetUniformLocation(pp, "u_sharpa");
+    GLint loc_softa = p_glGetUniformLocation(pp, "u_softa");
+    GLint loc_part = p_glGetUniformLocation(pp, "u_part");
     p_glUniform1i(loc_part, 0);
     p_glEnable(GL_DEPTH_TEST);
     p_glActiveTexture(GL_TEXTURE0);

@@ -120,15 +120,17 @@ const SCRIPTS: [string, ...string[]][] = [
   ["relink", rom],
 ];
 /** The other files in e2e/: helpers, measurements, the live site, language (needs a language file, only screenshots), and pictures (a change against main). */
-const LEFT_OUT = ["all", "run", "player", "chrome", "lock", "ref", "compare", "bench-compare"].concat([
-  "bench",
-  "first-frame",
-  "build-time",
-  "latency",
-  "prod",
-  "language",
-  "pictures",
-]);
+const LEFT_OUT = [
+  "all",
+  "run",
+  "player",
+  "chrome",
+  "iphone",
+  "lock",
+  "ref",
+  "compare",
+  "bench-compare",
+].concat(["bench", "first-frame", "build-time", "latency", "prod", "language", "pictures"]);
 for (const f of readdirSync(import.meta.dirname).filter((f) => f.endsWith(".ts"))) {
   const name = f.slice(0, -3);
   if (!SCRIPTS.some(([s]) => s === name) && !LEFT_OUT.includes(name))

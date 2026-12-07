@@ -4,8 +4,10 @@ The game's code comes from the ROM, so we can't host it: every player has to
 compile their own. That happens in the tab. Pyodide runs the recompiler
 unmodified, Clang 22 compiled to WASI compiles the generated C in one worker
 per core (2 on phones), and LLD links it against a runtime we prebuild with emsdk.
-We build that clang ourselves, for speed (scripts/build-clang-wasi.sh): the
-one we started with was built for size and compiled 1.5x slower. The
+We build that clang ourselves (scripts/build-clang-wasi.sh): the one we
+started with was built for size and compiled 1.5x slower. Ours is at -Os, not
+-O2: -O2 was 10% faster in Chrome, but Safari 27.2 on iPhones ran it wrong and
+crashed most first builds. The
 result goes into OPFS, keyed by ROM and toolchain version.
 
 The toolchain bundle (scripts/build-toolchain-bundle.sh) holds everything
