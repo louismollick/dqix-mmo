@@ -110,7 +110,8 @@ try {
       const each = ps.every((p) => p?.hero?.free && p.ghosts.length === players.length - 1);
       ready = each ? ready + 1 : 0;
       if (ready === 2) return;
-      if (Date.now() - start > 360_000) throw new Error("timed out");
+      // (each player builds the game in their own tab: 4 at once take ~6 minutes on the WSL desktop)
+      if (Date.now() - start > 600_000) throw new Error("timed out");
       await sleep(3000);
     }
   };

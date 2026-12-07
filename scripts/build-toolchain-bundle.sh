@@ -30,7 +30,11 @@ OUT_ROOT="$ROOT/build/toolchain"
 DL="$ROOT/build/toolchain-downloads"
 TMP="$ROOT/build/toolchain-tmp"
 STAGE="$TMP/stage"
-rm -rf "$TMP" "$OUT_ROOT"
+# build/toolchain is emptied, not removed: the dev server watches build/toolchain/version (outside
+# its root), and on Linux a watcher started while that folder is gone never sees the file again
+rm -rf "$TMP"
+mkdir -p "$OUT_ROOT"
+find "$OUT_ROOT" -mindepth 1 -delete
 mkdir -p "$DL" "$TMP/glue" "$STAGE/pyodide" "$STAGE/sdk/link" "$STAGE/sdk/sysroot" "$STAGE/sdk/recomp"
 
 # fetch <url> <sha256> <file in $DL>: downloads once, always checks the hash
