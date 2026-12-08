@@ -60,6 +60,9 @@
  *                    the page opened, and that file (on disk, like a picked one) dropped
  *                    on it; the start counts from the drop, and pickMs / pickPeakMB
  *                    measure the ROM's check (rom.ts) up to the build's first step
+ *   --picks N        (iPhone, with --pick) N picks a side, in turn, before any build:
+ *                    only the ROM's check (scenario pick: pickMs, pickPeakMB), the page
+ *                    left as its build starts
  *   --update         (iPhone, with --builds) after each first start, a returning
  *                    player's after a deploy that only changed the build code: a
  *                    comment added at the end of that side's game/build.ts, its dev
@@ -151,6 +154,7 @@ const { values: opt, positionals } = parseArgs({
     builds: { type: "string", default: "3" },
     update: { type: "boolean", default: false },
     pick: { type: "string" },
+    picks: { type: "string", default: "0" },
     host: { type: "string" },
     cpu: { type: "string", default: "1" },
     only: { type: "string" },
@@ -186,6 +190,7 @@ if (DEVICE && CPU > 1) throw new Error("--cpu is Chrome's throttle: not with --d
 
 if (opt.pick !== undefined && opt.pick !== "nds" && opt.pick !== "zip") throw new Error("--pick nds or zip");
 const PICK = opt.pick as "nds" | "zip" | undefined;
+if (Number(opt.picks) && !PICK) throw new Error("--picks: with --pick nds or zip");
 
 const DS_FRAME_MS = 1000 / 59.8261;
 /** Engine frames measured per scenario. */
@@ -678,7 +683,7 @@ async function openOnPhone(
   romUrl: string,
   prebuilt: boolean,
   opening?: () => void,
-  onStage?: (stage: string, ms: number) => void,
+  onStage?: (stage: string, ms: number) => boolean | undefined,
 ) {
   const hero = await prepare(phone, save as string, app);
   await phone.evaluate(
@@ -686,6 +691,7 @@ async function openOnPhone(
       const root = await navigator.storage.getDirectory();
       // (--pick: under another name, streamed to it: the page holds no copy when it's dropped)
       if (pick) {
+        await root.removeEntry("rom.nds").catch(() => {}); // (a ROM stored by an earlier pick: the page would skip its picker)
         const r = await fetch(url.replace(/\.nds$/, `.${pick}`));
         const w = await (await root.getFileHandle(`bench-pick.${pick}`, { create: true })).createWritable();
         await r.body?.pipeTo(w);
@@ -780,6 +786,7 @@ async function firstStart(
         if (!PICK || pick || stage === "Checking your ROM") return;
         const peak = building?.peakMB() ?? 0;
         pick = { pickMs: ms, ...(peak && { pickPeakMB: peak }) };
+        return false;
       },
     );
     if (!built.built) throw new Error("the page didn't build the game: was it stored already?");
@@ -885,6 +892,51 @@ async function editedBuildCode(side: Side, go: () => Promise<void>) {
   }
 }
 
+/** --picks: the ROM dropped on the picker and checked (rom.ts), timed to the build's first step, then left. */
+async function pickOnly(
+  side: Side,
+  attempt: number,
+  app: string,
+  romUrl: string,
+  p: NonNullable<typeof phone>,
+) {
+  let window: ReturnType<typeof p.meter.window> | undefined;
+  let got: RunMeasures | undefined;
+  try {
+    await openOnPhone(
+      p.tab,
+      app,
+      romUrl,
+      false,
+      () => {
+        window = p.meter.window();
+      },
+      (stage, ms) => {
+        if (stage === "Checking your ROM") return false;
+        const peak = window?.peakMB() ?? 0;
+        got = { pickMs: ms, ...(peak && { pickPeakMB: peak }) };
+        return true;
+      },
+    );
+    if (!got) throw new Error("the page never got past the ROM's check");
+    side.scenarios.pick?.runs.push(got);
+    console.log(
+      said(
+        side,
+        `pick ${attempt}: ${num((got.pickMs ?? 0) / 1000)} s, page at ${num(got.pickPeakMB ?? 0)} MB at most`,
+      ),
+    );
+  } catch (e) {
+    const error = (e instanceof Error ? e.message : String(e)).split("\n")[0] ?? "";
+    side.meta.failures?.push({ run: `pick ${attempt}`, error, crashes: [] });
+    console.log(said(side, `pick ${attempt} failed: ${error}`));
+    await p.tab.close().catch(() => {});
+    p.tab = await safari();
+    return;
+  }
+  await p.tab.goto("about:blank"); // (its build stops)
+}
+
 /** A start that failed, with what it saw until then (bench-compare.ts's failures keep it). */
 class StartFailed extends Error {
   constructor(
@@ -910,7 +962,7 @@ const STALL_MS = 10 * 60_000;
 async function startUp(
   tab: Tab,
   t0: number,
-  onStage?: (stage: string, ms: number) => void,
+  onStage?: (stage: string, ms: number) => boolean | undefined,
 ): Promise<Omit<Start, "run">> {
   const stages: Start["stages"] = [];
   const log: NonNullable<Start["log"]> = [];
@@ -962,7 +1014,8 @@ async function startUp(
     }
     if (now?.stage && now.stage !== last) {
       stages.push([now.stage, ms]);
-      onStage?.(now.stage, ms);
+      // (onStage says when it has seen enough: the start so far, not to its first frame)
+      if (onStage?.(now.stage, ms)) return { built: false, stages, ...(logged && { log }), firstFrameMs: ms };
       console.log(`  ${(ms / 1000).toFixed(1).padStart(6)} s  ${now.stage}`);
     }
     if (now?.alert) throw fail(`the page said: ${now.alert} (after ${stages.map(([t]) => t).join(", ")})`);
@@ -1193,10 +1246,13 @@ const newSide = (name: SideName, app: string, commit: string, dirty: boolean, la
     // (the iPhone's starts: a first one builds the game, the others find it stored)
     // (and its battery's watts over each run's play)
     ...(DEVICE
-      ? ["play", "first-start", "start", ...(opt.update ? ["update-start"] : [])].map((n) => [
-          n,
-          { runs: [] } satisfies Scenario,
-        ])
+      ? [
+          "play",
+          "first-start",
+          "start",
+          ...(opt.update ? ["update-start"] : []),
+          ...(Number(opt.picks) ? ["pick"] : []),
+        ].map((n) => [n, { runs: [] } satisfies Scenario])
       : []),
   ]),
 });
@@ -1352,6 +1408,9 @@ if (scenarios.length)
         ),
       );
     }
+if (phone)
+  for (let i = 1; i <= Number(opt.picks); i++)
+    for (const side of order(i)) await pickOnly(side, i, phone.pages.get(side) ?? "", phone.romUrl, phone);
 if (phone)
   for (let i = 1; i <= Number(opt.builds); i++)
     for (const side of order(i)) {
