@@ -677,6 +677,9 @@ async function run(profiled: boolean, profile: string, stem: string): Promise<Ru
  * (scripts/build-engine-web.sh, game/build.ts ?prebuilt) instead of the one
  * the page builds or stored. `opening`: called as the app's page opens.
  */
+/** --picks: each page's Hero (pickOnly), made once. */
+const heroes = new Map<string, string>();
+
 async function openOnPhone(
   phone: Safari,
   app: string,
@@ -685,7 +688,10 @@ async function openOnPhone(
   opening?: () => void,
   onStage?: (stage: string, ms: number) => boolean | undefined,
 ) {
-  const hero = await prepare(phone, save as string, app);
+  // (--picks: one Hero a side for all its picks; the server has a few slots an account)
+  let hero = heroes.get(app);
+  if (hero && PICK) await phone.goto(new URL("@dev-engine/blank", app).href);
+  else hero = await prepare(phone, save as string, app);
   await phone.evaluate(
     async ({ url, mode, pick }) => {
       const root = await navigator.storage.getDirectory();
@@ -706,6 +712,7 @@ async function openOnPhone(
     { url: romUrl, mode: DISPLAY, pick: prebuilt ? null : (PICK ?? null) },
   );
   const url = runUrl(app, hero, prebuilt);
+  if (Number(opt.picks) && PICK && !prebuilt) heroes.set(app, hero);
   if (prebuilt || !PICK) {
     const t0 = Date.now();
     opening?.();
@@ -1411,6 +1418,7 @@ if (scenarios.length)
 if (phone)
   for (let i = 1; i <= Number(opt.picks); i++)
     for (const side of order(i)) await pickOnly(side, i, phone.pages.get(side) ?? "", phone.romUrl, phone);
+if (phone) heroes.clear(); // (the builds' sessions are new: a Hero of their own)
 if (phone)
   for (let i = 1; i <= Number(opt.builds); i++)
     for (const side of order(i)) {
