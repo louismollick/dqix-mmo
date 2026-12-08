@@ -1711,6 +1711,7 @@ int g_ui_shift3d, g_ui_battle3d, g_ui_hold, g_ui_area3d, g_ui_battle_left, g_ui_
 uint8_t g_ui_field[24][32];   /* 8x8 cells the 3D scene (not its windows) is drawn in */
 int g_ui_npoly;   /* polygons drawn (tests' log; the starry sky's black sides) */
 static int g_ui_nrect; static int g_ui_rect[32][5];   /* moved windows: x0, y0, x1, y1 where they really are, and how far */
+const int* gpu3d_ui_rects(int* n) { *n = g_ui_nrect; return &g_ui_rect[0][0]; }   /* (gl_same.c) */
 /* The browser's HUD (web_gl.c): every window found, where it shows (moved or
  * not): x0, y0, x1, y1 in DS pixels of the 3D screen; and whether one of them
  * is a dialogue box. */

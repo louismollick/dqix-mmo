@@ -71,8 +71,10 @@ export interface DqixModule {
   _dqix_gl_presented(): number;
   /** With DQIX_GLSAME_CHECK=1 (e2e/same-picture.ts: every frame drawn): 1 if this frame's picture would have been skipped as the last one's. */
   _dqix_gl_would_skip(): number;
-  /** At the page's turn: 1 when the next frame shows a new 3D frame, 0 when its 3D is this one's again (the battery saver leaves that picture out). */
+  /** At the page's turn: 1 when the next frame shows a new 3D frame, 0 when its 3D is this one's again (the battery saver leaves that picture out); always 0 in Classic. */
   _dqix_gl_new_3d(): number;
+  /** Enhanced: the next frame draws the canvas whole (it may have lost its picture while the page was hidden). */
+  _dqix_gl_redraw(): void;
   /** 1 while Enhanced draws the canvas (0: Classic, or software after a failure). */
   _dqix_gl_enhanced(): number;
   /** Enhanced: frames shown so far without the 3D they had (tests: never once a Hero plays; engine/runtime/web_gl.c). */
@@ -312,6 +314,11 @@ export async function startEngine(opts: EngineOptions): Promise<Engine> {
     printErr: (s) => console.warn(s),
   });
   URL.revokeObjectURL(wasmUrl);
+  // (a frame whose picture is the last one's draws nothing, engine/runtime/gl_same.h: after the page was hidden, draw it whole once)
+  document.addEventListener(
+    "visibilitychange",
+    () => document.visibilityState === "visible" && mod?._dqix_gl_redraw(),
+  );
   // The ROM path is unused (Module.rom). frames=0 means run forever; log level 1 = errors only.
   mod.callMain(["/rom.nds", "/extract", "0", "1", SAVE_PATH]);
   const m = mod;

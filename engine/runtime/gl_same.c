@@ -39,6 +39,7 @@ static struct {
     int state[STATE_MAX + 2], up[3];
     uint32_t out[2][256 * 192], c2[256 * 192], notext[2][256 * 192];
     uint8_t info[256 * 192 * 4], layer[256 * 192], layers[2][256 * 192], field[24][32];
+    int rects[1 + 32 * 5];
     uint16_t slot[2][256 * 192][4];
     int tx_n[2];
     int32_t letters[2][TX_LIST_MAX][6];
@@ -89,6 +90,10 @@ int gl_same_compose(const int* state, int n) {
     now[STATE_MAX + 1] = g_ui_battle_left;
     keep(&same, g_kept->state, now, sizeof now);
     keep(&same, g_kept->field, g_ui_field, sizeof g_ui_field);
+    {   int nr = 0; const int* r = gpu3d_ui_rects(&nr);           /* (the moved 3D windows: new with a new list, before its 3D shows) */
+        int rects[1 + 32 * 5] = { nr };
+        memcpy(rects + 1, r, (size_t)(nr < 0 ? 0 : nr > 32 ? 32 : nr) * 5 * sizeof(int));
+        keep(&same, g_kept->rects, rects, sizeof rects); }
     keep(&same, g_kept->layer, g_comp_layer, sizeof g_comp_layer);
     keep(&same, g_kept->layers, g_comp_layers, sizeof g_comp_layers);
     g_known = 1;

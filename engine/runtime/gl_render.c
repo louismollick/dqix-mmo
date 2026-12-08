@@ -2034,7 +2034,7 @@ int gl_ui_cells(uint8_t out[24][32]) {
 int gl_ui_dialogue(void) { return g_ui_ran && g_ui_dialogue2d; }   /* ...a dialogue box among them */
 
 void gl_compose(int a_on_top, int lcd_on) {
-    if (gl_same_compose((const int[]){ g_fb_shown, g_fb_shown >= 0 && g_fb[g_fb_shown].valid, g_hd_text, a_on_top, lcd_on, g_fb3_w, g_fb_h, g_wside, g_gl_bars, g_ui_shift, g_ui_battle, g_ui_hold2, (int)final_tex }, 13)) return;
+    if (gl_same_compose((const int[]){ g_fb_shown, g_fb_shown >= 0 && g_fb[g_fb_shown].valid, g_hd_text, a_on_top, lcd_on, g_fb3_w, g_fb_h, g_wside, g_gl_bars, g_ui_shift, g_ui_battle, g_ui_hold2 }, 12)) return;
     g_a_on_top = a_on_top;
     int hd[2] = { hd_upload(0), hd_upload(1) };
     upload_rgb(tex_col[0], g_engine_out[0]);
