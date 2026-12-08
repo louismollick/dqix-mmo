@@ -393,7 +393,14 @@ export function GameView(props: {
         // A picture of the Hero for the Hero list, when one is due and they have stood free in full view
         // a moment (the picture fades in after a load); not one that came out (nearly) black.
         free = hero ? free + 1 : 0;
-        if (free >= 90 && f.drawn && s.portraitAt !== null && Date.now() >= s.portraitAt) {
+        // (a frame whose picture is the last one's draws nothing on the GPU canvas: nothing to read there)
+        if (
+          free >= 90 &&
+          f.drawn &&
+          f.module._dqix_gl_presented() &&
+          s.portraitAt !== null &&
+          Date.now() >= s.portraitAt
+        ) {
           const box = new Int32Array(f.module.HEAPU8.buffer, f.module._dqix_hero_box(), 4);
           if (screens.portrait(box, gl, portrait)) {
             const now = Date.now();

@@ -66,6 +66,10 @@ export interface DqixModule {
   _dqix_set_pointer(down: number, x: number, y: number): number;
   /** Classic (0) or Enhanced (1); returns 1 if Enhanced is on after it (it needs WebGL2). */
   _dqix_set_enhanced(on: number): number;
+  /** Enhanced: 1 if this frame drew the canvas, 0 if it still shows the last frame's picture, the same (engine/runtime/gl_same.h: nothing to read from it then); 1 in Classic. */
+  _dqix_gl_presented(): number;
+  /** With DQIX_GLSAME_CHECK=1 (e2e/same-picture.ts: every frame drawn): 1 if this frame's picture would have been skipped as the last one's. */
+  _dqix_gl_would_skip(): number;
   /** 1 while Enhanced draws the canvas (0: Classic, or software after a failure). */
   _dqix_gl_enhanced(): number;
   /** Enhanced: frames shown so far without the 3D they had (tests: never once a Hero plays; engine/runtime/web_gl.c). */

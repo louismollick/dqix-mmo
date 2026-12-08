@@ -29,6 +29,8 @@ void lang_2d(void);
 int lang_hidden(uint32_t inst);
 /* A label cell to upload to HD text's atlas (its font, 2 or 3, index and TXG_LCW x TXG_LCH alpha); 0 when none. */
 int lang_cell_take(int* font, int* index, const uint8_t** px);
+/* 1 while a line's cell waits for lang_cell_take (gl_same.c: the picture changes). */
+int lang_cells_waiting(void);
 /* A label the game draws as a picture (text_hd.h), in the language file's words: drawn into its
  * atlas cell (TXG_LCW wide), in the box x0..x1, top..base (DS pixels). 0: none (the English is drawn). */
 int lang_label(const char* en, int x0, int x1, int top, int base, uint8_t* cell);

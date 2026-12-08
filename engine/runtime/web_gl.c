@@ -24,6 +24,7 @@
 #include "nds.h"
 #include "frontend.h"
 #include "gl_render.h"
+#include "gl_same.h"
 #include "gpu3d.h"
 #include "layout.h"
 #include "hud_map.h"
@@ -97,6 +98,7 @@ static int gl_start(void) {
         emscripten_webgl_destroy_context(ctx); return 0;
     }
     g_ctx = ctx; g_failed = 0;
+    gl_same_on(1);                               /* a frame whose picture is the last one's draws nothing (gl_same.h) */
     return 1;
 }
 
@@ -104,6 +106,7 @@ static int gl_start(void) {
 static int set_enhanced(int on) {
     on = on && !g_failed && gl_start();
     g_enhanced = on;
+    gl_same_forget();                            /* (the canvas shows nothing of the renderer's now, or soon won't) */
     g_renderer3d = on ? gl_renderer3d() : NULL;
     g_comp_gl = on;
     gl_set_hd_text(on && g_hd_text);             /* (the glyph tracking costs time: only while HD text shows) */
@@ -196,6 +199,11 @@ EMSCRIPTEN_KEEPALIVE int dqix_set_pointer(int down, float x, float y) {
     return 1;
 }
 
+/* Enhanced: 1 if this frame drew the canvas, 0 if it shows the last frame's
+ * picture (gl_same.h: the drawing buffer is empty then, nothing to read). */
+EMSCRIPTEN_KEEPALIVE int dqix_gl_presented(void) { return !g_enhanced || gl_same_presented(); }
+/* DQIX_GLSAME_CHECK=1 (e2e/same-picture.ts): every frame drawn; 1 if this one would have been skipped. */
+EMSCRIPTEN_KEEPALIVE int dqix_gl_would_skip(void) { return g_enhanced && gl_same_would(); }
 /* The page's Classic / Enhanced switch: 1 if Enhanced is on after it. */
 EMSCRIPTEN_KEEPALIVE int dqix_set_enhanced(int on) { return set_enhanced(on); }
 /* 1 while Enhanced draws the canvas (0: Classic, or software after a failure: the page draws g_screen). */

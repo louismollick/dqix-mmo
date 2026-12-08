@@ -22,6 +22,7 @@ int gpu3d_ui_unshift(int*, int);
 extern int g_ui_scene, g_ui_area3d, g_ui_windows3d, g_ui_bg2d, g_ui_npoly;
 extern int g_ui_shift3d, g_ui_battle3d, g_ui_hold, g_ui_battle_left, g_ui_battle_top;
 extern int g_ui_nwin, g_ui_win[32][4], g_ui_dialogue3d;
+extern uint8_t g_ui_field[24][32];            /* 8x8 cells the 3D scene (not its windows) is drawn in (gpu3d.c) */
 extern unsigned g_box_tests, g_box_in, g_box_widened;
 /* frontend_none.c: the browser's sound (web_export.c) and the name keyboard (name_keys.c) */
 extern int16_t g_web_audio[];
