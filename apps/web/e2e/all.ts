@@ -110,6 +110,7 @@ const SCRIPTS: [string, ...string[]][] = [
   ["touch", rom, qr],
   ["heroes", rom, qr],
   ["layout", rom, qr, field, pavo],
+  ["same-picture", rom, field],
   ["dqvc", rom, qr],
   ["ghosts", rom, ann, bobbo, cid, dee],
   ["canvass", rom, ann, bobbo],
