@@ -116,6 +116,7 @@ int gl_same_present(const GlPresent* v) {
 }
 
 void gl_same_drawn(int fb) { if (fb >= 0 && fb < FB_MAX) g_gen[fb] = g_next_gen++; }
+unsigned gl_same_3d_frames(void) { return g_next_gen - 1; }
 void gl_same_forget(void) { g_known = 0; }
 void gl_same_on(int on) {
     const char* e = getenv("DQIX_GLSAME");                        /* DQIX_GLSAME=0: every frame drawn whole */

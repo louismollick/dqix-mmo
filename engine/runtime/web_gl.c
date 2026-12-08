@@ -204,6 +204,8 @@ EMSCRIPTEN_KEEPALIVE int dqix_set_pointer(int down, float x, float y) {
 EMSCRIPTEN_KEEPALIVE int dqix_gl_presented(void) { return !g_enhanced || gl_same_presented(); }
 /* DQIX_GLSAME_CHECK=1 (e2e/same-picture.ts): every frame drawn; 1 if this one would have been skipped. */
 EMSCRIPTEN_KEEPALIVE int dqix_gl_would_skip(void) { return g_enhanced && gl_same_would(); }
+/* Enhanced: 3D frames drawn so far (the page's battery saver shows each: engine.ts). */
+EMSCRIPTEN_KEEPALIVE unsigned dqix_gl_3d_frames(void) { return g_enhanced ? gl_same_3d_frames() : 0; }
 /* The page's Classic / Enhanced switch: 1 if Enhanced is on after it. */
 EMSCRIPTEN_KEEPALIVE int dqix_set_enhanced(int on) { return set_enhanced(on); }
 /* 1 while Enhanced draws the canvas (0: Classic, or software after a failure: the page draws g_screen). */
