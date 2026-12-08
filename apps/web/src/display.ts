@@ -13,6 +13,11 @@ export const SMALL_DEVICE =
   (navigator.maxTouchPoints > 1 && /Macintosh/.test(navigator.userAgent)) ||
   new URLSearchParams(location.search).has("lowmem");
 
+/** iPhones and iPads (all WebKit; an iPad asks for desktop pages, as a Mac with touch). */
+export const IOS =
+  /iPhone|iPad/.test(navigator.userAgent) ||
+  (navigator.maxTouchPoints > 1 && /Macintosh/.test(navigator.userAgent));
+
 /**
  * The 3D's resolution on phones and tablets at most (times the DS's): 4x
  * (1368x768 at 16:9) is about 40 MB of GPU memory and sharper than the

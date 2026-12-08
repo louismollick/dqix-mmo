@@ -17,7 +17,7 @@
  * partway (iOS reloads a tab it stopped in the background) picks up there.
  */
 import { unzipSync, zipSync } from "fflate";
-import { SMALL_DEVICE } from "../display";
+import { IOS, SMALL_DEVICE } from "../display";
 import { SUPPORTED_ROM } from "../rom";
 import { readBlob, readFile, removeBuild, removeExcept, removeFile, writeFile } from "../storage";
 import { keepAwake } from "../wake";
@@ -256,9 +256,6 @@ const LOW_MEMORY = SMALL_DEVICE;
  * (the 8 biggest files: 235 s with 2, 34 s with 1; the whole compile 425 s
  * with 2, 133 s with 1), and two side by side each ran at about 60% anyway.
  */
-const IOS =
-  /iPhone|iPad/.test(navigator.userAgent) ||
-  (navigator.maxTouchPoints > 1 && /Macintosh/.test(navigator.userAgent));
 const PHONE_COMPILERS = IOS ? 1 : Math.min(2, navigator.hardwareConcurrency || 2);
 
 /** HD text's fonts, from the bundle (the browser caches them). Without them the game's own letters are smoothed. */
@@ -319,7 +316,10 @@ async function build(rom: Blob, onProgress: (p: BuildProgress) => void): Promise
     });
   };
   report();
-  const ticker = setInterval(report, 250); // the bar moves between steps too
+  // The bar moves between steps too. On iPhones once a second, and RomPicker doesn't
+  // animate it there: with the screen redrawn less, the compile there hit fewer slow
+  // phases of Safari's (dispatch tables in the middle: 97-127 s against 110-202 s).
+  const ticker = setInterval(report, IOS ? 1000 : 250);
   const awake = keepAwake();
   try {
     // Downloads in the order they're needed, so on a slow connection each comes
