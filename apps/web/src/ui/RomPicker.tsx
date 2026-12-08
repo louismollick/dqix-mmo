@@ -43,7 +43,8 @@ export function RomPicker({
   signIn,
   progress,
 }: {
-  onRom: (rom: Blob) => void;
+  /** stored: the ROM is OPFS's rom.nds already (rom.ts). */
+  onRom: (rom: Blob, stored: boolean) => void;
   /** For someone coming back on a new browser, top right (with accounts, signed out). */
   signIn?: ReactNode;
   /** The game's build from the ROM, while it builds. */
@@ -58,12 +59,12 @@ export function RomPicker({
     if (!file || busy) return;
     setError(null);
     setChecking(true);
-    // a damaged zip throws while it's unpacked
+    // (the worker didn't start, say)
     const r = await readRom(file).catch(() => ({
       ok: false as const,
       reason: "That file couldn't be read.",
     }));
-    if (r.ok) return onRom(r.rom); // (checking until the build's progress takes over)
+    if (r.ok) return onRom(r.rom, r.stored); // (checking until the build's progress takes over)
     setChecking(false);
     setError(r.reason);
   };
