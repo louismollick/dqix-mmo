@@ -1435,6 +1435,7 @@ if (scenarios.length)
         ),
       );
     }
+if (phone) for (const side of sides) await clearSite(phone.tab, phone.pages.get(side) ?? ""); // (the runs' ROM)
 if (phone)
   for (let i = 1; i <= Number(opt.picks); i++)
     for (const side of order(i)) {
