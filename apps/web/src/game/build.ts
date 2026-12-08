@@ -21,6 +21,7 @@ import { SMALL_DEVICE } from "../display";
 import { SUPPORTED_ROM } from "../rom";
 import { readBlob, readFile, removeBuild, removeExcept, removeFile, writeFile } from "../storage";
 import { keepAwake } from "../wake";
+import { compileJob, parseCc1 } from "./objects-recipe";
 import { progressBar } from "./progress";
 import type { RecompIn, RecompOut } from "./recomp-worker";
 import { newSiteLoaded, reloadForNewSite } from "./stale";
@@ -330,7 +331,7 @@ async function build(rom: Blob, onProgress: (p: BuildProgress) => void): Promise
     const lld = clang.then(() => compileTool("lld")).finally(() => mark("lld-ready"));
     lld.catch(() => {}); // (awaited only at the end: a failure is reported there, not as unhandled)
     const sdk = await fetchSdk();
-    const cc1 = new TextDecoder().decode(sdk["cc1.txt"]).trim().split(/\s+/);
+    const cc1 = parseCc1(sdk["cc1.txt"] ?? new Uint8Array());
 
     // Phones can't hold Pyodide (~600 MB) and a compiler per core (~210 MB each)
     // at once: there, compile only once the recompiler is gone, PHONE_COMPILERS at a time.
@@ -344,27 +345,12 @@ async function build(rom: Blob, onProgress: (p: BuildProgress) => void): Promise
     // Compiles each generated C file of a step (dir: recomp or recomp7) as soon as it is written
     const objects: Promise<[string, Uint8Array]>[] = [];
     const compileAll = (dir: string, files: Files) => {
-      const headers = Object.fromEntries(
-        Object.entries(files)
-          .filter(([p]) => p.endsWith(".h"))
-          .map(([p, b]) => [`/gen/${p}`, b]),
-      );
+      const headers = Object.fromEntries(Object.entries(files).filter(([p]) => p.endsWith(".h")));
       for (const [p, src] of Object.entries(files)) {
         if (!p.endsWith(".c")) continue;
         const name = `${dir}/${p.slice(0, -2)}`;
         toCompile += src.length;
-        // Two runs: optimized at -O1 to bitcode, then -O0's code generation, 23% less
-        // compiling than -O1's for the same game speed (the browser optimizes the wasm
-        // itself) and the same frames; the wasm is 22% bigger.
-        const toBitcode = cc1.map((a) => (a === "-emit-obj" ? "-emit-llvm-bc" : a));
-        const job = {
-          runs: [
-            [...toBitcode, "-I", "/gen", "-o", "/out/x.bc", "-x", "c", `/gen/${p}`],
-            [...cc1.map((a) => (a === "-O1" ? "-O0" : a)), "-o", "/out/x.o", "-x", "ir", "/out/x.bc"],
-          ],
-          files: { ...headers, [`/gen/${p}`]: src },
-          output: "/out/x.o",
-        };
+        const job = compileJob(cc1, p, src, headers);
         const kept = `builds/${PARTIAL}/${name}.o` as const;
         // (on phones, read once the recompiler is gone, like the compiles: memory)
         const object = (LOW_MEMORY ? recompGone : Promise.resolve())

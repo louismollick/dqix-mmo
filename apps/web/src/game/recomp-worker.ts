@@ -11,6 +11,7 @@
  *        { t: "error", python, message }   python: the recompiler's own exception
  *                                    (`message` is then only its name: its text can quote the ROM)
  */
+import { type RecompArgs, recompRuns } from "./objects-recipe";
 import type { Files } from "./tool-worker";
 
 export type RecompStep = "load" | "extract" | "build" | "arm7";
@@ -91,16 +92,9 @@ finally:
       );
     };
     // The same steps as scripts/build-engine-web.sh, with its flags (args.json, from web-env.sh)
-    const args = JSON.parse(new TextDecoder().decode(FS.readFile("/recomp/args.json"))) as {
-      arm9: string[];
-      arm7: string[];
-    };
-    const io = (out: string) => ["--extract", "/b/extract", "--out", out];
-    step("extract", "/b/extract", ["tools/extract_rom.py", "/rom/rom.nds", "/b/extract"]);
-    if (data.steps.includes("build"))
-      step("build", "/b/recomp", ["recomp/build.py", ...io("/b/recomp"), ...args.arm9]);
-    if (data.steps.includes("arm7"))
-      step("arm7", "/b/recomp7", ["recomp/arm7.py", ...io("/b/recomp7"), ...args.arm7]);
+    const args = JSON.parse(new TextDecoder().decode(FS.readFile("/recomp/args.json"))) as RecompArgs;
+    for (const r of recompRuns(args))
+      if (r.step === "extract" || data.steps.includes(r.step)) step(r.step, r.out, r.argv);
   } catch (e) {
     // Pyodide's PythonError has the exception's name in `type`; its traceback stays here
     const type = (e as { type?: unknown }).type;
