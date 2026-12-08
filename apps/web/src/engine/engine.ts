@@ -291,6 +291,7 @@ export async function startEngine(opts: EngineOptions): Promise<Engine> {
       // (the game draws its 3D every other frame), never twice in a row, and none for a moment after a press (input read last)
       if (
         !fast &&
+        (!DEV_FAST || devPaced()) &&
         !wasSkipped &&
         !skipped &&
         batterySaver.get() &&
@@ -374,9 +375,11 @@ async function breathe() {
  */
 const DEV_FAST = import.meta.env.DEV && new URLSearchParams(location.search).has("fast");
 let fastFrames = 0;
+const devPaced = () => (window as { __dqixPaced?: boolean }).__dqixPaced === true;
 async function devFast(m: DqixModule) {
   const w = window as { __dqixPause?: number; __dqixPaced?: boolean };
-  if (w.__dqixPaced) return nextFrameTime(m);
+  if (devPaced()) return nextFrameTime(m);
+  skipped = false; // (unpaced: every frame makes its picture)
   const at = () => m.HEAPU32[m._dqix_frame() >> 2] ?? 0;
   while (w.__dqixPause !== undefined && at() >= w.__dqixPause) await new Promise((r) => setTimeout(r, 16));
   if (++fastFrames % 4 === 0) await new Promise((r) => setTimeout(r, 0));
