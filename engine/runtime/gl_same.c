@@ -14,10 +14,11 @@ enum { FB_MAX = 2, STATE_MAX = 32 };
 static unsigned g_gen[FB_MAX];          /* each 3D framebuffer's drawing: a new number each time */
 static unsigned g_next_gen = 1;
 static int g_on;                        /* the browser's (gl_same_on): a desktop window's buffers swap every frame */
-static int g_check;                     /* DQIX_GLSAME_CHECK=1 (e2e/same-picture.ts): draw every frame, tell which would have been skipped */
-static int g_would;                     /* ...this frame's picture would have been skipped (the last one's) */
+static int g_check;                     /* DQIX_GLSAME_CHECK=1 (e2e/same-picture.ts): every frame drawn, telling which would have been left undrawn */
+static int g_would;                     /* ...this frame would have been (its picture is the last one's) */
 static int g_known;                     /* final_tex and the canvas hold what the kept inputs make */
 static int g_same_compose;              /* this frame's composition is the last one's */
+static int g_same_2d;                   /* ...or at least its 2D uploads are: the textures hold them already */
 static int g_presented = 1;             /* this frame's picture was drawn on the canvas */
 
 /* `n` bytes at `now` kept in `keep` for the next frame. While `*same`
@@ -35,7 +36,7 @@ static void keep(int* same, void* keep, const void* now, size_t n) {
 
 /* What gl_compose reads, kept from the last composition. */
 static struct {
-    int state[STATE_MAX + 3];
+    int state[STATE_MAX + 2], up[3];
     uint32_t out[2][256 * 192], c2[256 * 192], notext[2][256 * 192];
     uint8_t info[256 * 192 * 4], layer[256 * 192], layers[2][256 * 192], field[24][32];
     uint16_t slot[2][256 * 192][4];
@@ -55,26 +56,19 @@ static void letters(int eng, int n, int32_t (*out)[6]) {
 }
 
 int gl_same_compose(const int* state, int n) {
-    g_same_compose = 0;
+    g_same_compose = g_same_2d = 0;
     if (!g_on) return 0;
     if (!g_kept && !(g_kept = calloc(1, sizeof *g_kept))) return 0;
     if (n > STATE_MAX) n = STATE_MAX;
-    /* the 3D frame shown (state[0]: its framebuffer, -1 none) and how it was drawn */
-    int fb = state[0];
-    int now[STATE_MAX + 3] = { 0 };
-    memcpy(now, state, (size_t)n * sizeof *now);
-    now[STATE_MAX] = fb >= 0 && fb < FB_MAX ? (int)g_gen[fb] : 0;
-    now[STATE_MAX + 1] = g_comp_has3d; now[STATE_MAX + 2] = g_ui_battle_left;
-    /* every input kept as this composition has it (the small ones first: a new 3D frame, say, saves comparing the rest) */
+    /* What the 2D uploads send, first: each input kept as this composition has it
+     * (once one differs, the rest are copied, not compared) */
     int same = g_known;
-    keep(&same, g_kept->state, now, sizeof now);
+    int up[3] = { g_comp_has3d, state[1], state[2] };          /* (which of them are sent: c2 and info with the 3D, HD text's) */
+    keep(&same, g_kept->up, up, sizeof up);
     keep(&same, g_kept->tx_n, g_tx_n, sizeof g_tx_n);
-    keep(&same, g_kept->field, g_ui_field, sizeof g_ui_field);
     keep(&same, g_kept->out, g_engine_out, sizeof g_engine_out);
     keep(&same, g_kept->c2, g_comp_c2, sizeof g_comp_c2);
     keep(&same, g_kept->info, g_comp_info, sizeof g_comp_info);
-    keep(&same, g_kept->layer, g_comp_layer, sizeof g_comp_layer);
-    keep(&same, g_kept->layers, g_comp_layers, sizeof g_comp_layers);
     for (int eng = 0; eng < 2; eng++) {
         int k = g_tx_n[eng] < 0 ? 0 : g_tx_n[eng] > TX_LIST_MAX ? TX_LIST_MAX : g_tx_n[eng];
         if (!k) continue;                                         /* (no letters: hd_upload sends none of these) */
@@ -84,11 +78,25 @@ int gl_same_compose(const int* state, int n) {
         keep(&same, g_kept->notext[eng], g_tx_notext[eng], sizeof g_tx_notext[eng]);
         keep(&same, g_kept->slot[eng], g_tx_slot[eng], sizeof g_tx_slot[eng]);
     }
-    if (lang_cells_waiting()) same = 0;                                /* a language file's line drawn again */
+    if (lang_cells_waiting()) same = 0;                           /* a language file's line drawn again */
+    g_same_2d = same;
+    /* ...then the rest of what the composition reads: the 3D frame shown (state[0]: its framebuffer, -1 none) and how
+     * it was drawn, the composition's own numbers, the layers' cells */
+    int fb = state[0];
+    int now[STATE_MAX + 2] = { 0 };
+    memcpy(now, state, (size_t)n * sizeof *now);
+    now[STATE_MAX] = fb >= 0 && fb < FB_MAX ? (int)g_gen[fb] : 0;
+    now[STATE_MAX + 1] = g_ui_battle_left;
+    keep(&same, g_kept->state, now, sizeof now);
+    keep(&same, g_kept->field, g_ui_field, sizeof g_ui_field);
+    keep(&same, g_kept->layer, g_comp_layer, sizeof g_comp_layer);
+    keep(&same, g_kept->layers, g_comp_layers, sizeof g_comp_layers);
     g_known = 1;
     g_same_compose = same;
-    return same && !g_check;
+    return same && !g_check;                                      /* (the check composes it anyway: with the same 2D uploads left out) */
 }
+
+int gl_same_2d(void) { return g_same_2d; }
 
 int gl_same_present(const GlPresent* v) {
     static GlPresent kept;
@@ -110,7 +118,7 @@ int gl_same_present(const GlPresent* v) {
 void gl_same_drawn(int fb) { if (fb >= 0 && fb < FB_MAX) g_gen[fb] = g_next_gen++; }
 void gl_same_forget(void) { g_known = 0; }
 void gl_same_on(int on) {
-    const char* e = getenv("DQIX_GLSAME");                        /* DQIX_GLSAME=0: every frame drawn (to compare) */
+    const char* e = getenv("DQIX_GLSAME");                        /* DQIX_GLSAME=0: every frame drawn whole */
     const char* c = getenv("DQIX_GLSAME_CHECK");
     g_on = on && !(e && !atoi(e)); g_check = c && atoi(c); g_known = 0;
 }
