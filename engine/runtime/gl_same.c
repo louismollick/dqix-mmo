@@ -20,16 +20,17 @@ static int g_known;                     /* final_tex and the canvas hold what th
 static int g_same_compose;              /* this frame's composition is the last one's */
 static int g_presented = 1;             /* this frame's picture was drawn on the canvas */
 
-/* `n` bytes at `now` against `keep` (kept from the last composition): 1 if
- * the same; else 0, and `keep` takes them. A run of words until the first
- * difference, then a copy of the rest. */
-static int same_kept(void* keep, const void* now, size_t n) {
+/* `n` bytes at `now` kept in `keep` for the next frame. While `*same`
+ * (nothing differed yet), compared first: a run of words until the first
+ * difference, then a copy of the rest; once something differed, a copy. */
+static void keep(int* same, void* keep, const void* now, size_t n) {
+    if (!*same) { memcpy(keep, now, n); return; }
     const uint64_t* a = now; uint64_t* b = keep;
     size_t w = n / 8, i = 0;
     while (i < w && a[i] == b[i]) i++;
-    int same = i == w && !memcmp((const char*)now + w * 8, (char*)keep + w * 8, n - w * 8);
-    if (!same) memcpy((char*)keep + i * 8, (const char*)now + i * 8, n - i * 8);
-    return same;
+    if (i == w && !memcmp((const char*)now + w * 8, (char*)keep + w * 8, n - w * 8)) return;
+    memcpy((char*)keep + i * 8, (const char*)now + i * 8, n - i * 8);
+    *same = 0;
 }
 
 /* What gl_compose reads, kept from the last composition. */
@@ -64,26 +65,26 @@ int gl_same_compose(const int* state, int n) {
     memcpy(now, state, (size_t)n * sizeof *now);
     now[STATE_MAX] = fb >= 0 && fb < FB_MAX ? (int)g_gen[fb] : 0;
     now[STATE_MAX + 1] = g_comp_has3d; now[STATE_MAX + 2] = g_ui_battle_left;
-    /* every input compared, so that each is kept as this composition has it */
+    /* every input kept as this composition has it (the small ones first: a new 3D frame, say, saves comparing the rest) */
     int same = g_known;
-    same &= same_kept(g_kept->state, now, sizeof now);
-    same &= same_kept(g_kept->out, g_engine_out, sizeof g_engine_out);
-    same &= same_kept(g_kept->c2, g_comp_c2, sizeof g_comp_c2);
-    same &= same_kept(g_kept->info, g_comp_info, sizeof g_comp_info);
-    same &= same_kept(g_kept->layer, g_comp_layer, sizeof g_comp_layer);
-    same &= same_kept(g_kept->layers, g_comp_layers, sizeof g_comp_layers);
-    same &= same_kept(g_kept->field, g_ui_field, sizeof g_ui_field);
-    same &= same_kept(g_kept->tx_n, g_tx_n, sizeof g_tx_n);
+    keep(&same, g_kept->state, now, sizeof now);
+    keep(&same, g_kept->tx_n, g_tx_n, sizeof g_tx_n);
+    keep(&same, g_kept->field, g_ui_field, sizeof g_ui_field);
+    keep(&same, g_kept->out, g_engine_out, sizeof g_engine_out);
+    keep(&same, g_kept->c2, g_comp_c2, sizeof g_comp_c2);
+    keep(&same, g_kept->info, g_comp_info, sizeof g_comp_info);
+    keep(&same, g_kept->layer, g_comp_layer, sizeof g_comp_layer);
+    keep(&same, g_kept->layers, g_comp_layers, sizeof g_comp_layers);
     for (int eng = 0; eng < 2; eng++) {
         int k = g_tx_n[eng] < 0 ? 0 : g_tx_n[eng] > TX_LIST_MAX ? TX_LIST_MAX : g_tx_n[eng];
         if (!k) continue;                                         /* (no letters: hd_upload sends none of these) */
         static int32_t now_letters[TX_LIST_MAX][6];
         letters(eng, k, now_letters);
-        same &= same_kept(g_kept->letters[eng], now_letters, (size_t)k * sizeof now_letters[0]);
-        same &= same_kept(g_kept->notext[eng], g_tx_notext[eng], sizeof g_tx_notext[eng]);
-        same &= same_kept(g_kept->slot[eng], g_tx_slot[eng], sizeof g_tx_slot[eng]);
+        keep(&same, g_kept->letters[eng], now_letters, (size_t)k * sizeof now_letters[0]);
+        keep(&same, g_kept->notext[eng], g_tx_notext[eng], sizeof g_tx_notext[eng]);
+        keep(&same, g_kept->slot[eng], g_tx_slot[eng], sizeof g_tx_slot[eng]);
     }
-    same &= !lang_cells_waiting();                                /* a language file's line drawn again */
+    if (lang_cells_waiting()) same = 0;                                /* a language file's line drawn again */
     g_known = 1;
     g_same_compose = same;
     return same && !g_check;
