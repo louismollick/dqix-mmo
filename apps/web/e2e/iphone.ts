@@ -288,7 +288,7 @@ export async function safari(): Promise<
     const v = (await call("POST", `/session/${id}/execute/async`, {
       script: `const done = arguments[arguments.length - 1];
         Promise.resolve().then(() => (${fn})(arguments[0]))
-          .then((v) => done({ v: v === undefined ? null : v }), (e) => done({ e: String(e && e.stack || e) }));`,
+          .then((v) => done({ v: v === undefined ? null : v }), (e) => done({ e: String(e) + (e && e.stack ? " | " + e.stack : "") }));`,
       args: [arg],
     })) as { v: R } | { e: string };
     if (!v) throw new Error("the iPhone's page went away (reloaded?) before it answered");
