@@ -899,6 +899,26 @@ async function editedBuildCode(side: Side, go: () => Promise<void>) {
   }
 }
 
+/**
+ * Empties the page's storage on the phone (OPFS: the ROMs, the game, its
+ * objects, hundreds of MB). Each run's pages are new sites to Safari (new
+ * ports), and their files stay with the phone: a night of runs filled its
+ * storage, and the pages' writes failed ("UnknownError ... out of memory").
+ */
+async function clearSite(tab: Safari, page: string) {
+  try {
+    await tab.goto(new URL("@dev-engine/blank", page).href);
+    await tab.evaluate(async () => {
+      const root = await navigator.storage.getDirectory();
+      const names: string[] = [];
+      for await (const n of root.keys()) names.push(n);
+      for (const n of names) await root.removeEntry(n, { recursive: true }).catch(() => {});
+    }, undefined);
+  } catch (e) {
+    console.log(`  (couldn't empty ${page}'s storage on the phone: ${String(e).split("\n")[0]})`);
+  }
+}
+
 /** --picks: the ROM dropped on the picker and checked (rom.ts), timed to the build's first step, then left. */
 async function pickOnly(
   side: Side,
@@ -1417,12 +1437,16 @@ if (scenarios.length)
     }
 if (phone)
   for (let i = 1; i <= Number(opt.picks); i++)
-    for (const side of order(i)) await pickOnly(side, i, phone.pages.get(side) ?? "", phone.romUrl, phone);
+    for (const side of order(i)) {
+      await pickOnly(side, i, phone.pages.get(side) ?? "", phone.romUrl, phone);
+      await clearSite(phone.tab, phone.pages.get(side) ?? "");
+    }
 if (phone) heroes.clear(); // (the builds' sessions are new: a Hero of their own)
 if (phone)
   for (let i = 1; i <= Number(opt.builds); i++)
     for (const side of order(i)) {
       await firstStart(side, i, phone.pages.get(side) ?? "", phone.romUrl, phone);
+      await clearSite(phone.tab, phone.pages.get(side) ?? "");
       const stopped = phone.meter.error();
       if (stopped) throw new Error(`the iPhone's meter stopped, and its measures with it: ${stopped}`);
     }
