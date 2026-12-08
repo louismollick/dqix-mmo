@@ -88,6 +88,11 @@ export const MEASURES = {
     floor: 10,
   },
   startMs: { label: "start: the page to the first frame, the game stored", unit: "ms", floor: 100 },
+  updateStartMs: {
+    label: "start after an update of the build code alone: the page to the first frame",
+    unit: "ms",
+    floor: 100,
+  },
 } as const satisfies Record<string, { label: string; unit: string; floor: number; higher?: true }>;
 export type Measure = keyof typeof MEASURES;
 export type RunMeasures = Partial<Record<Measure, number>>;

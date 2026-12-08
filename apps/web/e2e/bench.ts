@@ -55,6 +55,11 @@
  *                    battery's temperature, and in "play" its watts over each run's
  *                    play (the whole phone's, unplugged: over Wi-Fi the phone runs on
  *                    its battery). No cold-start (Chrome's).
+ *   --update         (iPhone, with --builds) after each first start, a returning
+ *                    player's after a deploy that only changed the build code: a
+ *                    comment added at the end of that side's game/build.ts, its dev
+ *                    server restarted, the page opened again and timed to the first
+ *                    frame (scenario update-start), then the file restored
  *                    --host IP: the Mac's address the phone reaches, if not the
  *                    cable's link (169.254.x.x) or this Mac's Wi-Fi
  *   --only NAMES     some scenarios (comma-separated; cold-start is one)
@@ -139,6 +144,7 @@ const { values: opt, positionals } = parseArgs({
     size: { type: "string", default: "1080p" },
     device: { type: "string" },
     builds: { type: "string", default: "3" },
+    update: { type: "boolean", default: false },
     host: { type: "string" },
     cpu: { type: "string", default: "1" },
     only: { type: "string" },
@@ -212,6 +218,9 @@ const scenarios = SCENARIOS.filter((s) => !only || only.includes(s.name));
 const cold = !DEVICE && (!only || only.includes("cold-start")); // (first-frame.ts: Chrome's)
 const runs = Number(opt.runs);
 const OUT = join(import.meta.dirname, "bench");
+/** A side's checkout (run.ts: the ref's in build/ref). */
+const ROOT = join(import.meta.dirname, "../../..");
+const rootOf = (side: SideName) => (side === "ref" ? join(ROOT, "build/ref") : ROOT);
 const git = (...a: string[]) => execFileSync("git", a).toString().trim();
 const COMMIT = git("rev-parse", "--short", "HEAD");
 const DIRTY = git("status", "--porcelain").length > 0;
@@ -729,6 +738,8 @@ async function firstStart(
       buildStartMs: built.firstFrameMs,
       ...(peak && { buildPeakMB: peak }),
     });
+    // (--update: the objects a build keeps for a relink, written once the game starts, before the page goes)
+    if (opt.update) await objectsKept(p.tab);
     run = `${run}, opened again`; // (a failure from here on isn't the build's)
     const t0 = Date.now();
     await p.tab.goto(url);
@@ -741,6 +752,21 @@ async function firstStart(
         `build ${attempt}: built and drew in ${(built.firstFrameMs / 1000).toFixed(1)} s${peak ? ` (its page at ${num(peak)} MB at most)` : ""}, opened again in ${(again.firstFrameMs / 1000).toFixed(1)} s`,
       ),
     );
+    if (opt.update)
+      await editedBuildCode(side, async () => {
+        run = `build ${attempt}, after an update`;
+        const t1 = Date.now();
+        await p.tab.goto(url);
+        const up = await startUp(p.tab, t1);
+        side.meta.starts?.push({ run, ...up });
+        side.scenarios["update-start"]?.runs.push({ updateStartMs: up.firstFrameMs });
+        console.log(
+          said(
+            side,
+            `build ${attempt}: after an update of the build code, ${up.built ? "built again" : "drew"} in ${(up.firstFrameMs / 1000).toFixed(1)} s`,
+          ),
+        );
+      });
   } catch (e) {
     const error = (e instanceof Error ? e.message : String(e)).split("\n")[0] ?? "";
     await new Promise((r) => setTimeout(r, 10_000)); // (the phone writes its crash report)
@@ -755,6 +781,55 @@ async function firstStart(
     });
     console.log(said(side, `${run} failed: ${error}`));
     for (const c of crashes) console.log(`    ${c}`);
+  }
+}
+
+/** Waits until the page kept the objects its build compiled (game/build.ts), up to a minute. */
+async function objectsKept(tab: Safari) {
+  for (let i = 0; i < 120; i++) {
+    const kept = await tab.evaluate(async () => {
+      const dir = await (await navigator.storage.getDirectory())
+        .getDirectoryHandle("objects")
+        .catch(() => null);
+      if (!dir) return false;
+      for await (const name of dir.keys())
+        if ((await (await dir.getFileHandle(name)).getFile()).size > 1e6) return true;
+      return false;
+    }, undefined);
+    if (kept) return;
+    await new Promise((r) => setTimeout(r, 500));
+  }
+  console.log("  (no objects kept a minute after the game started: the update builds again)");
+}
+
+/**
+ * Runs `go` while `side`'s build code has an edit that changes nothing it
+ * does (a comment at the end of game/build.ts), once its dev server serves
+ * it (vite.config.ts restarts for it: a new VITE_BUILD_CODE_VERSION); then
+ * the file as it was, served again.
+ */
+async function editedBuildCode(side: Side, go: () => Promise<void>) {
+  const file = join(rootOf(side.name), "apps/web/src/game/build.ts");
+  const code = readFileSync(file, "utf8");
+  const served = async () => {
+    const r = await fetch(new URL("src/game/build.ts", side.app)).catch(() => null);
+    return (r?.ok ? await r.text() : "").match(/"VITE_BUILD_CODE_VERSION":\s*"(\w+)"/)?.[1] ?? "";
+  };
+  const until = async (ok: (v: string) => boolean) => {
+    for (let i = 0; !ok(await served()); i++) {
+      if (i > 240) throw new Error(`${side.name}'s dev server never served its edited build code`);
+      await new Promise((r) => setTimeout(r, 500));
+    }
+  };
+  const before = await served();
+  if (!before) throw new Error(`${side.name}'s build.ts has no VITE_BUILD_CODE_VERSION`);
+  try {
+    writeFileSync(file, `${code}// (bench --update: an edit to the build code alone)\n`);
+    await until((v) => !!v && v !== before);
+    await go();
+  } finally {
+    writeFileSync(file, code);
+    await until((v) => v === before);
   }
 }
 
@@ -1060,7 +1135,12 @@ const newSide = (name: SideName, app: string, commit: string, dirty: boolean, la
     ...scenarios.map((s) => [s.name, { frames: [s.from, s.from + FRAMES], runs: [] } satisfies Scenario]),
     // (the iPhone's starts: a first one builds the game, the others find it stored)
     // (and its battery's watts over each run's play)
-    ...(DEVICE ? ["play", "first-start", "start"].map((n) => [n, { runs: [] } satisfies Scenario]) : []),
+    ...(DEVICE
+      ? ["play", "first-start", "start", ...(opt.update ? ["update-start"] : [])].map((n) => [
+          n,
+          { runs: [] } satisfies Scenario,
+        ])
+      : []),
   ]),
 });
 // (in turn, each result's name ends with its side: the two commits may be one)
