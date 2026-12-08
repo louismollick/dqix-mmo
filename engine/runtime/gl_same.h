@@ -20,8 +20,6 @@ int gl_same_2d(void);
 int gl_same_present(const GlPresent* v);
 /* A 3D frame drawn into framebuffer `fb` (gl_render.c's g_fb index). */
 void gl_same_drawn(int fb);
-/* 3D frames drawn so far. */
-unsigned gl_same_3d_frames(void);
 /* The renderer's framebuffers were made again: nothing they hold is known. */
 void gl_same_forget(void);
 /* On (the browser: web_gl.c, unless DQIX_GLSAME=0) or off (default: a desktop window swaps its buffers every frame). */

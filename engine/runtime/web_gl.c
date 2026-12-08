@@ -201,11 +201,12 @@ EMSCRIPTEN_KEEPALIVE int dqix_set_pointer(int down, float x, float y) {
 
 /* Enhanced: 1 if this frame drew the canvas, 0 if it shows the last frame's
  * picture (gl_same.h: the drawing buffer is empty then, nothing to read). */
-EMSCRIPTEN_KEEPALIVE int dqix_gl_presented(void) { return !g_enhanced || gl_same_presented(); }
+EMSCRIPTEN_KEEPALIVE int dqix_gl_presented(void) { return !g_enhanced || (!unseen_frame() && gl_same_presented()); }
 /* DQIX_GLSAME_CHECK=1 (e2e/same-picture.ts): every frame drawn; 1 if this one would have been skipped. */
 EMSCRIPTEN_KEEPALIVE int dqix_gl_would_skip(void) { return g_enhanced && gl_same_would(); }
-/* Enhanced: 3D frames drawn so far (the page's battery saver shows each: engine.ts). */
-EMSCRIPTEN_KEEPALIVE unsigned dqix_gl_3d_frames(void) { return g_enhanced ? gl_same_3d_frames() : 0; }
+/* At the page's turn (VBlank): 1 when the next frame shows a new 3D frame (drawn at this frame's
+ * scanline 215), 0 when its 3D is this one's again (the battery saver leaves that picture out: engine.ts). */
+EMSCRIPTEN_KEEPALIVE int dqix_gl_new_3d(void) { return gpu3d_new_3d(); }
 /* The page's Classic / Enhanced switch: 1 if Enhanced is on after it. */
 EMSCRIPTEN_KEEPALIVE int dqix_set_enhanced(int on) { return set_enhanced(on); }
 /* 1 while Enhanced draws the canvas (0: Classic, or software after a failure: the page draws g_screen). */

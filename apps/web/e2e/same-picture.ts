@@ -4,14 +4,15 @@
  * (engine/runtime/gl_same.c): the canvas keeps showing it. Catches the bug
  * that skip can have and no picture comparison of single frames would: an
  * input of the picture it doesn't watch, so a frame that should change keeps
- * the old picture (a menu opening a frame late, a stale window). With
- * DQIX_GLSAME_CHECK=1 the engine draws every frame (its 2D uploads left out
- * as players get them) but says which it would have skipped; this script steps the game a frame at a time (`?fast`,
- * `__dqixPause`) through bench.ts's script (the field, the X menu opening and
- * closing, walking, a battle starting) and checks each of those frames looks
- * exactly as the one before it on the canvas (the GPU canvas alone, the
- * page's own HUD hidden). Fails on any difference, or if no frame would
- * have been skipped.
+ * the old picture or an old layer of it (a menu opening a frame late, a
+ * stale window). With DQIX_GLSAME_CHECK=1 the engine draws every frame
+ * whole, uploads and all, but says which it would have skipped (and so would
+ * have left its 2D as it was); this script steps the game a frame at a time
+ * (`?fast`, `__dqixPause`) through bench.ts's script (the field, the X menu
+ * opening and closing, walking, a battle starting) and checks each of those
+ * frames looks exactly as the one before it on the canvas (the GPU canvas
+ * alone, the page's own HUD hidden). Fails on any difference, or if no frame
+ * would have been skipped.
  *
  * Needs your ROM and a save standing in the Western Stornway field (never
  * committed): bun scripts/make-test-save.ts base.sav field.sav --place stornway-field.

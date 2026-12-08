@@ -71,8 +71,8 @@ export interface DqixModule {
   _dqix_gl_presented(): number;
   /** With DQIX_GLSAME_CHECK=1 (e2e/same-picture.ts: every frame drawn): 1 if this frame's picture would have been skipped as the last one's. */
   _dqix_gl_would_skip(): number;
-  /** Enhanced: 3D frames drawn so far (0 in Classic). */
-  _dqix_gl_3d_frames(): number;
+  /** At the page's turn: 1 when the next frame shows a new 3D frame, 0 when its 3D is this one's again (the battery saver leaves that picture out). */
+  _dqix_gl_new_3d(): number;
   /** 1 while Enhanced draws the canvas (0: Classic, or software after a failure). */
   _dqix_gl_enhanced(): number;
   /** Enhanced: frames shown so far without the 3D they had (tests: never once a Hero plays; engine/runtime/web_gl.c). */
@@ -275,6 +275,7 @@ export async function startEngine(opts: EngineOptions): Promise<Engine> {
         }
       }
       const paged = frameLog ? performance.now() : 0;
+      const wasSkipped = skipped;
       await (fast ? breathe() : DEV_FAST ? devFast(m) : nextFrameTime(m));
       const wasHeld = !!held;
       while (held) await held;
@@ -284,6 +285,18 @@ export async function startEngine(opts: EngineOptions): Promise<Engine> {
         noteInput(late);
         writeInput(m, late);
       }
+      // The battery saver (saver.ts): the next frame runs on time without its picture when its 3D is this one's again
+      // (the game draws its 3D every other frame), never twice in a row, and none for a moment after a press (input read last)
+      if (
+        !fast &&
+        !wasSkipped &&
+        !skipped &&
+        batterySaver.get() &&
+        !m._dqix_gl_new_3d() &&
+        performance.now() - pressedAt > AFTER_PRESS_MS &&
+        m._dqix_skip_next()
+      )
+        skipped = true;
       const due = frameLog ? performance.now() : 0;
       const c = opts.canvas;
       const w = Math.round(c.clientWidth * devicePixelRatio);
@@ -368,15 +381,11 @@ async function devFast(m: DqixModule) {
  * at once and makes no picture (frame skip: its 2D and the page's drawing; never two in a row), so the
  * game and its sound keep their speed and the picture comes every other frame instead. Further behind
  * than MAX_BEHIND_MS (a held or background tab, a device far too slow), the time is let go.
- * The battery saver (saver.ts) leaves out every other picture on time: the one that would repeat the
- * last frame's 3D (the game draws its 3D every other frame), but none for a moment after a press.
  */
 let nextDue = 0;
-/** The frame running now was skipped (nextFrameTime). */
+/** The frame running now was skipped (nextFrameTime, or the battery saver in webFrame). */
 let skipped = false;
 const MAX_BEHIND_MS = 4 * DS_FRAME_MS;
-/** 3D frames drawn by the end of the last frame (the battery saver's: below). */
-let drawn3d = 0;
 /** When a button, the stylus or a stick last went down or up: the battery saver shows every picture for a moment after (a press answers as fast as without it). */
 let pressedAt = 0;
 let pressed = "";
@@ -391,20 +400,12 @@ function noteInput(input: EngineInput) {
 }
 async function nextFrameTime(m: DqixModule) {
   const behind = nextDue ? performance.now() - nextDue : 0;
-  // (the game draws its 3D every other frame, shown the frame after: the next frame repeats this one's 3D when this one drew none)
-  const d3 = m._dqix_gl_3d_frames();
-  const repeats = d3 === drawn3d;
-  drawn3d = d3;
-  const catchUp = behind >= DS_FRAME_MS && behind <= MAX_BEHIND_MS;
-  const save = batterySaver.get() && repeats && performance.now() - pressedAt > AFTER_PRESS_MS;
-  if (!skipped && (catchUp || save) && m._dqix_skip_next()) {
+  if (!skipped && behind >= DS_FRAME_MS && behind <= MAX_BEHIND_MS && m._dqix_skip_next()) {
     skipped = true;
-    if (catchUp) {
-      nextDue += DS_FRAME_MS;
-      return;
-    }
-    // (the battery saver's: on time, only its picture left out, so input is read as often)
-  } else skipped = false;
+    nextDue += DS_FRAME_MS;
+    return;
+  }
+  skipped = false;
   for (;;) {
     const t = await new Promise<number>((r) => requestAnimationFrame(r));
     if (t >= nextDue - 2) {

@@ -312,6 +312,8 @@ export function GameView(props: {
         return { ...mine.input, keys: mine.input.keys | (pressed & mine.mask), sticks };
       },
       onFrame(f) {
+        // (whether the engine drew its canvas this frame, before a switch to Classic below changes what it says)
+        const glDrawn = f.module._dqix_gl_presented() === 1;
         mod = f.module;
         mine = null;
         module.current = f.module;
@@ -394,13 +396,7 @@ export function GameView(props: {
         // a moment (the picture fades in after a load); not one that came out (nearly) black.
         free = hero ? free + 1 : 0;
         // (a frame whose picture is the last one's draws nothing on the GPU canvas: nothing to read there)
-        if (
-          free >= 90 &&
-          f.drawn &&
-          f.module._dqix_gl_presented() &&
-          s.portraitAt !== null &&
-          Date.now() >= s.portraitAt
-        ) {
+        if (free >= 90 && f.drawn && glDrawn && s.portraitAt !== null && Date.now() >= s.portraitAt) {
           const box = new Int32Array(f.module.HEAPU8.buffer, f.module._dqix_hero_box(), 4);
           if (screens.portrait(box, gl, portrait)) {
             const now = Date.now();

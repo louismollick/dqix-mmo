@@ -26,11 +26,11 @@ static int g_presented = 1;             /* this frame's picture was drawn on the
  * difference, then a copy of the rest; once something differed, a copy. */
 static void keep(int* same, void* keep, const void* now, size_t n) {
     if (!*same) { memcpy(keep, now, n); return; }
-    const uint64_t* a = now; uint64_t* b = keep;
-    size_t w = n / 8, i = 0;
-    while (i < w && a[i] == b[i]) i++;
-    if (i == w && !memcmp((const char*)now + w * 8, (char*)keep + w * 8, n - w * 8)) return;
-    memcpy((char*)keep + i * 8, (const char*)now + i * 8, n - i * 8);
+    const unsigned char* a = now; unsigned char* b = keep;
+    size_t i = 0;
+    for (uint64_t x, y; i + 8 <= n; i += 8) { memcpy(&x, a + i, 8); memcpy(&y, b + i, 8); if (x != y) break; }   /* (word loads, any alignment) */
+    if (i + 8 > n && !memcmp(a + i, b + i, n - i)) return;
+    memcpy(b + i, a + i, n - i);
     *same = 0;
 }
 
@@ -79,7 +79,7 @@ int gl_same_compose(const int* state, int n) {
         keep(&same, g_kept->slot[eng], g_tx_slot[eng], sizeof g_tx_slot[eng]);
     }
     if (lang_cells_waiting()) same = 0;                           /* a language file's line drawn again */
-    g_same_2d = same;
+    g_same_2d = same && !g_check;                                 /* (the check sends every upload: a 2D input not watched shows) */
     /* ...then the rest of what the composition reads: the 3D frame shown (state[0]: its framebuffer, -1 none) and how
      * it was drawn, the composition's own numbers, the layers' cells */
     int fb = state[0];
@@ -93,7 +93,7 @@ int gl_same_compose(const int* state, int n) {
     keep(&same, g_kept->layers, g_comp_layers, sizeof g_comp_layers);
     g_known = 1;
     g_same_compose = same;
-    return same && !g_check;                                      /* (the check composes it anyway: with the same 2D uploads left out) */
+    return same && !g_check;                                      /* (the check composes it anyway) */
 }
 
 int gl_same_2d(void) { return g_same_2d; }
@@ -116,7 +116,6 @@ int gl_same_present(const GlPresent* v) {
 }
 
 void gl_same_drawn(int fb) { if (fb >= 0 && fb < FB_MAX) g_gen[fb] = g_next_gen++; }
-unsigned gl_same_3d_frames(void) { return g_next_gen - 1; }
 void gl_same_forget(void) { g_known = 0; }
 void gl_same_on(int on) {
     const char* e = getenv("DQIX_GLSAME");                        /* DQIX_GLSAME=0: every frame drawn whole */

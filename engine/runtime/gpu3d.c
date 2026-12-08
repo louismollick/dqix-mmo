@@ -1690,6 +1690,7 @@ static void render_frame(int all) {
 const Renderer3D* g_renderer3d;
 int g_renderer3d_verify;
 static int g_gl_pending;                 /* a new list for the GPU renderer, drawn at scanline 215 */
+int gpu3d_new_3d(void) { return g_gl_pending; }                  /* (web_gl.c dqix_gl_new_3d) */
 static int g_render_pending;                                        /* a render is due at line 215 */
 
 static int ysort_cmp(const void* a, const void* b) {
