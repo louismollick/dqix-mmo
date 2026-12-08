@@ -55,6 +55,11 @@
  *                    battery's temperature, and in "play" its watts over each run's
  *                    play (the whole phone's, unplugged: over Wi-Fi the phone runs on
  *                    its battery). No cold-start (Chrome's).
+ *   --pick nds|zip   (iPhone, with --builds) each first start from the ROM picker, as a
+ *                    new player's: the ROM (or a zip of it) stored under another name,
+ *                    the page opened, and that file (on disk, like a picked one) dropped
+ *                    on it; the start counts from the drop, and pickMs / pickPeakMB
+ *                    measure the ROM's check (rom.ts) up to the build's first step
  *   --update         (iPhone, with --builds) after each first start, a returning
  *                    player's after a deploy that only changed the build code: a
  *                    comment added at the end of that side's game/build.ts, its dev
@@ -145,6 +150,7 @@ const { values: opt, positionals } = parseArgs({
     device: { type: "string" },
     builds: { type: "string", default: "3" },
     update: { type: "boolean", default: false },
+    pick: { type: "string" },
     host: { type: "string" },
     cpu: { type: "string", default: "1" },
     only: { type: "string" },
@@ -177,6 +183,9 @@ if (!SIZE) throw new Error("--size 1080p or phone");
 const CPU = Number(opt.cpu);
 if (!(CPU >= 1)) throw new Error("--cpu: a slowdown of 1 or more");
 if (DEVICE && CPU > 1) throw new Error("--cpu is Chrome's throttle: not with --device");
+
+if (opt.pick !== undefined && opt.pick !== "nds" && opt.pick !== "zip") throw new Error("--pick nds or zip");
+const PICK = opt.pick as "nds" | "zip" | undefined;
 
 const DS_FRAME_MS = 1000 / 59.8261;
 /** Engine frames measured per scenario. */
@@ -669,24 +678,53 @@ async function openOnPhone(
   romUrl: string,
   prebuilt: boolean,
   opening?: () => void,
+  onStage?: (stage: string, ms: number) => void,
 ) {
   const hero = await prepare(phone, save as string, app);
   await phone.evaluate(
-    async ({ url, mode }) => {
-      const rom = await (await fetch(url)).arrayBuffer();
+    async ({ url, mode, pick }) => {
       const root = await navigator.storage.getDirectory();
-      const w = await (await root.getFileHandle("rom.nds", { create: true })).createWritable();
-      await w.write(rom);
-      await w.close();
+      // (--pick: under another name, streamed to it: the page holds no copy when it's dropped)
+      if (pick) {
+        const r = await fetch(url.replace(/\.nds$/, `.${pick}`));
+        const w = await (await root.getFileHandle(`bench-pick.${pick}`, { create: true })).createWritable();
+        await r.body?.pipeTo(w);
+      } else {
+        const rom = await (await fetch(url)).arrayBuffer();
+        const w = await (await root.getFileHandle("rom.nds", { create: true })).createWritable();
+        await w.write(rom);
+        await w.close();
+      }
       localStorage.setItem("dqix.display", mode);
     },
-    { url: romUrl, mode: DISPLAY },
+    { url: romUrl, mode: DISPLAY, pick: prebuilt ? null : (PICK ?? null) },
   );
   const url = runUrl(app, hero, prebuilt);
+  if (prebuilt || !PICK) {
+    const t0 = Date.now();
+    opening?.();
+    await phone.goto(url);
+    return { url, start: await startUp(phone, t0, onStage) };
+  }
+  await phone.goto(url);
+  for (
+    let i = 0;
+    !(await phone.evaluate(() => !!document.querySelector('input[type="file"]'), undefined));
+    i++
+  ) {
+    if (i > 240) throw new Error("the page never showed its ROM picker");
+    await new Promise((r) => setTimeout(r, 250));
+  }
   const t0 = Date.now();
   opening?.();
-  await phone.goto(url);
-  return { url, start: await startUp(phone, t0) };
+  await phone.evaluate(async (pick) => {
+    const root = await navigator.storage.getDirectory();
+    const file = await (await root.getFileHandle(`bench-pick.${pick}`)).getFile();
+    const dt = new DataTransfer();
+    dt.items.add(file);
+    window.dispatchEvent(new DragEvent("drop", { dataTransfer: dt, cancelable: true }));
+  }, PICK);
+  return { url, start: await startUp(phone, t0, onStage) };
 }
 
 /**
@@ -728,15 +766,29 @@ async function firstStart(
   try {
     await p.tab.close();
     p.tab = await safari();
-    const { url, start: built } = await openOnPhone(p.tab, app, romUrl, false, () => {
-      building = p.meter.window();
-    });
+    // (--pick: the ROM's check, from the drop to the build's first step, and the page's peak over it)
+    let pick: { pickMs: number; pickPeakMB?: number } | undefined;
+    const { url, start: built } = await openOnPhone(
+      p.tab,
+      app,
+      romUrl,
+      false,
+      () => {
+        building = p.meter.window();
+      },
+      (stage, ms) => {
+        if (!PICK || pick || stage === "Checking your ROM") return;
+        const peak = building?.peakMB() ?? 0;
+        pick = { pickMs: ms, ...(peak && { pickPeakMB: peak }) };
+      },
+    );
     if (!built.built) throw new Error("the page didn't build the game: was it stored already?");
     side.meta.starts?.push({ run, ...built });
     const peak = building?.peakMB() ?? 0;
     side.scenarios["first-start"]?.runs.push({
       buildStartMs: built.firstFrameMs,
       ...(peak && { buildPeakMB: peak }),
+      ...pick,
     });
     // (--update: the objects a build keeps for a relink, written once the game starts, before the page goes)
     if (opt.update) await objectsKept(p.tab);
@@ -855,7 +907,11 @@ const STALL_MS = 10 * 60_000;
  * doesn't move for STALL_MS, or after 30 minutes;
  * a crash of the page ends the session, which fails the next poll.
  */
-async function startUp(tab: Tab, t0: number): Promise<Omit<Start, "run">> {
+async function startUp(
+  tab: Tab,
+  t0: number,
+  onStage?: (stage: string, ms: number) => void,
+): Promise<Omit<Start, "run">> {
   const stages: Start["stages"] = [];
   const log: NonNullable<Start["log"]> = [];
   let logged = false; // (the page keeps its console: dev.ts keepConsole, which an older ref's lacks)
@@ -906,6 +962,7 @@ async function startUp(tab: Tab, t0: number): Promise<Omit<Start, "run">> {
     }
     if (now?.stage && now.stage !== last) {
       stages.push([now.stage, ms]);
+      onStage?.(now.stage, ms);
       console.log(`  ${(ms / 1000).toFixed(1).padStart(6)} s  ${now.stage}`);
     }
     if (now?.alert) throw fail(`the page said: ${now.alert} (after ${stages.map(([t]) => t).join(", ")})`);

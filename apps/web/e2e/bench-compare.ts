@@ -87,6 +87,16 @@ export const MEASURES = {
     unit: "MB",
     floor: 10,
   },
+  pickMs: {
+    label: "first start: the ROM dropped to the build's first step (bench --pick)",
+    unit: "ms",
+    floor: 100,
+  },
+  pickPeakMB: {
+    label: "first start: page process memory, peak while the ROM was checked",
+    unit: "MB",
+    floor: 10,
+  },
   startMs: { label: "start: the page to the first frame, the game stored", unit: "ms", floor: 100 },
   updateStartMs: {
     label: "start after an update of the build code alone: the page to the first frame",
