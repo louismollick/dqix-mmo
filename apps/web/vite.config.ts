@@ -5,10 +5,11 @@ import { pipeline } from "node:stream";
 import { createBrotliDecompress } from "node:zlib";
 import tailwindcss from "@tailwindcss/vite";
 import react from "@vitejs/plugin-react";
-import { zipSync } from "fflate";
+import { unzipSync, zipSync } from "fflate";
 import { type Connect, defineConfig, loadEnv, type Plugin } from "vite";
 import { ENGINE_SOURCES, engineVersion, watchedChange } from "../shadow/src/engine-version";
 import { clerkHost } from "./src/clerk-host";
+import { objectsRecipe } from "./src/game/objects-recipe";
 
 // The toolchain bundle (scripts/build-toolchain-bundle.sh). The site is built
 // for one version of it; production serves it from R2 (apps/server).
@@ -26,9 +27,8 @@ const stale = (dir: string, rebuild: string) =>
     ? null
     : `${dir} is from older engine source than engine/ (or from before engine-version files): run ${rebuild}`;
 // The page's code that builds the game from the bundle (game/build.ts): part of the key of
-// the game it builds and of the objects it keeps, so changing how it compiles or links
-// never reuses what an older one made.
-const BUILD_CODE = ["build.ts", "recomp-worker.ts", "tool-worker.ts"].map((f) =>
+// the game it builds, so changing how it compiles or links never reuses a game an older one made.
+const BUILD_CODE = ["build.ts", "objects-recipe.ts", "recomp-worker.ts", "tool-worker.ts"].map((f) =>
   join(import.meta.dirname, "src/game", f),
 );
 const sha = (...parts: string[]) => {
@@ -37,11 +37,29 @@ const sha = (...parts: string[]) => {
   return h.digest("hex").slice(0, 16);
 };
 const BUILD_CODE_VERSION = sha(...BUILD_CODE.map((f) => readFileSync(f, "utf8")));
-// What the game's objects are made with (objects-version.ts), with that code: a browser that
-// kept objects under this key links them again instead of building the game ("" for a
-// bundle from before objects-version: always a full build).
+// What the game's objects are made with: the bundle's files (objects-version.ts), the
+// commands the page runs them with (objects-recipe.ts) and the workers that run them. A
+// browser that kept objects under this key links them again instead of building the game,
+// so an edit to the rest of the build code (build.ts: the progress bar, the order of the
+// compiles) only relinks ("" for a bundle from before objects-version: always a full build).
 const OBJECTS_VERSION = VERSION ? read(join(TOOLCHAIN, VERSION, "objects-version")) : "";
-const OBJECTS_KEY = OBJECTS_VERSION && sha(OBJECTS_VERSION, BUILD_CODE_VERSION);
+const WORKERS = ["recomp-worker.ts", "tool-worker.ts"].map((f) =>
+  readFileSync(join(import.meta.dirname, "src/game", f), "utf8"),
+);
+const OBJECTS_KEY =
+  OBJECTS_VERSION && sha(OBJECTS_VERSION, bundleRecipe(join(TOOLCHAIN, VERSION)), ...WORKERS);
+
+/** objectsRecipe for the bundle in `dir`: its sdk.zip's cc1.txt and recomp/args.json. */
+function bundleRecipe(dir: string): string {
+  const want = ["cc1.txt", "recomp/args.json"];
+  const sdk = unzipSync(readFileSync(join(dir, "sdk.zip")), { filter: (f) => want.includes(f.name) });
+  const [cc1, args] = want.map((f) => {
+    const b = sdk[f];
+    if (!b) throw new Error(`${dir}/sdk.zip has no ${f}: run scripts/build-toolchain-bundle.sh`);
+    return b;
+  });
+  return objectsRecipe(cc1 as Uint8Array, JSON.parse(new TextDecoder().decode(args)));
+}
 const TYPES: Record<string, string> = {
   ".wasm": "application/wasm",
   ".mjs": "text/javascript",

@@ -27,6 +27,7 @@ import { connect, createServer as createNet, type Server } from "node:net";
 import { networkInterfaces, tmpdir } from "node:os";
 import { join } from "node:path";
 import { createServer as createTls } from "node:tls";
+import { zipSync } from "fflate";
 import type { RunMeasures } from "./bench-compare";
 import type { Tab } from "./player";
 
@@ -76,7 +77,8 @@ const listening = (s: Server, host: string) =>
 /**
  * HTTPS on `host` for the phone: one front per stack (its page, every request
  * and websocket passed through as they are), and the ROM (GET /rom.nds, for
- * the page to store: a file picker can't be filled over WebDriver).
+ * the page to store: a file picker can't be filled over WebDriver; GET
+ * /rom.zip, it zipped as a player's may be).
  */
 export async function fronts(host: string, apps: string[], rom: string) {
   const tls = certificate(host);
@@ -98,14 +100,18 @@ export async function fronts(host: string, apps: string[], rom: string) {
     pages.push(`https://${host}:${await listening(s, host)}/`);
   }
   const bytes = readFileSync(rom);
+  let zipped: Uint8Array | undefined; // (made on the first ask: a few seconds)
   const r = createHttps(tls, (req, res) => {
-    if (req.url !== "/rom.nds") return void res.writeHead(404).end();
+    if (req.url !== "/rom.nds" && req.url !== "/rom.zip") return void res.writeHead(404).end();
     res.writeHead(200, {
       "Content-Type": "application/octet-stream",
       "Access-Control-Allow-Origin": "*",
       "Cross-Origin-Resource-Policy": "cross-origin", // (the page is cross-origin isolated)
     });
-    res.end(bytes);
+    if (req.url === "/rom.zip") {
+      zipped ??= zipSync({ "dqix.nds": bytes }, { level: 6 });
+      res.end(zipped);
+    } else res.end(bytes);
   });
   servers.push(r);
   const romUrl = `https://${host}:${await listening(r, host)}/rom.nds`;
@@ -282,7 +288,7 @@ export async function safari(): Promise<
     const v = (await call("POST", `/session/${id}/execute/async`, {
       script: `const done = arguments[arguments.length - 1];
         Promise.resolve().then(() => (${fn})(arguments[0]))
-          .then((v) => done({ v: v === undefined ? null : v }), (e) => done({ e: String(e && e.stack || e) }));`,
+          .then((v) => done({ v: v === undefined ? null : v }), (e) => done({ e: String(e) + (e && e.stack ? " | " + e.stack : "") }));`,
       args: [arg],
     })) as { v: R } | { e: string };
     if (!v) throw new Error("the iPhone's page went away (reloaded?) before it answered");

@@ -1,7 +1,9 @@
 /**
  * Times the first visit's build of the game from the ROM (game/build.ts), in
  * a fresh browser profile: ROM picked -> each build phase -> the Hero list,
- * with the browser's peak memory (all its processes, sampled). Through
+ * with the browser's peak memory (all its processes, sampled), and the ROM's
+ * check alone (rom.ts: from the pick to the build's first step, and the
+ * renderer's peak over it). rom.nds may be a .zip with the ROM inside. Through
  * e2e/run.ts (a stack of its own):
  *
  *   bun e2e/run.ts build-time rom.nds [--phone] [--cores n] [--mbps n] [--params a=1&b=2] [--resume]
@@ -88,8 +90,12 @@ let start = Date.now();
 const at = () => `${((Date.now() - start) / 1000).toFixed(1)}s`;
 const peak = { renderer: 0, total: 0 };
 let peakAt = "";
+/** While the page checks the ROM (until the build's first step): the renderer's peak then. */
+let picking = true;
+let pickPeak = 0;
 const sampler = setInterval(() => {
   const m = memory();
+  if (picking) pickPeak = Math.max(pickPeak, m.renderer);
   if (m.renderer > peak.renderer) peakAt = `${at()} (${last.slice(0, 40)})`;
   peak.renderer = Math.max(peak.renderer, m.renderer);
   peak.total = Math.max(peak.total, m.total);
@@ -168,6 +174,11 @@ for (;;) {
   if (text !== last) {
     console.log(`${at()}  ${text.slice(0, 80)}`);
     last = text;
+    if (picking && text && !/Checking your ROM/.test(text)) {
+      picking = false;
+      pickPeak = Math.max(pickPeak, memory().renderer);
+      console.log(`picked: the ROM checked in ${at()}, renderer at ${pickPeak} MB at most`);
+    }
   }
   if (/Couldn|failed|Error|went wrong|exit /i.test(text)) throw new Error(`the build failed: ${text}`);
   if (opt.resume && !reloaded && /Compiling/.test(text) && (await keptObjects()) >= 5) {

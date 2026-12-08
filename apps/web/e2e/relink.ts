@@ -4,6 +4,8 @@
  *
  *   1. the bundle as it is: the page builds the game from the ROM (keeping its
  *      objects) and runs it
+ *   1b. an edit to the page's build code that leaves its commands as they are (a
+ *      comment in build.ts: game/objects-recipe.ts): the page relinks, into 1's wasm
  *   2. a change to a runtime .c file (report.c's text) and a new bundle: the
  *      page relinks (clang never fetched), runs it, and its wasm differs from 1's
  *   3. its builds removed and its kept objects broken: the relink fails, so the
@@ -25,6 +27,7 @@ if (!ROM) throw new Error("usage: bun e2e/run.ts relink rom.nds");
 const rom: string = ROM;
 const ROOT = join(import.meta.dirname, "../../..");
 const REPORT = join(ROOT, "engine/runtime/report.c");
+const BUILD_TS = join(ROOT, "apps/web/src/game/build.ts");
 const bundleVersion = () => readFileSync(join(ROOT, "build/toolchain/version"), "utf8").trim();
 
 /** Builds the toolchain bundle (its output only when it fails). */
@@ -81,6 +84,15 @@ page.on("request", (r) => {
   if (r.url().endsWith("/clang.wasm")) clang++;
 });
 
+/** The build code's version the dev server gives the page (vite.config.ts BUILD_CODE_VERSION). */
+async function buildCodeVersion(): Promise<string> {
+  const code = await fetch(new URL("src/game/build.ts", APP)).then(
+    (r) => (r.ok ? r.text() : ""),
+    () => "",
+  );
+  return code.match(/"VITE_BUILD_CODE_VERSION":\s*"(\w+)"/)?.[1] ?? "";
+}
+
 /** Opens the app (picking the ROM when `pick`) and waits until the game runs; returns how it was made and its wasm's hash. */
 async function play(pick: boolean): Promise<{ how: "built" | "relinked"; wasm: string }> {
   builds = [];
@@ -110,6 +122,7 @@ async function play(pick: boolean): Promise<{ how: "built" | "relinked"; wasm: s
 }
 
 const original = readFileSync(REPORT, "utf8");
+const buildTs = readFileSync(BUILD_TS, "utf8");
 try {
   const first = await play(true);
   if (first.how !== "built") throw new Error("a fresh profile didn't build the game");
@@ -126,6 +139,20 @@ try {
     null,
     { timeout: 60_000, polling: 500 },
   );
+
+  const before = await buildCodeVersion();
+  if (!before) throw new Error("the dev server's build.ts has no VITE_BUILD_CODE_VERSION");
+  writeFileSync(BUILD_TS, `${buildTs}// (relink e2e: an edit to the build code alone)\n`);
+  console.log("an edit to the build code alone...");
+  // (a fetch while the dev server restarts answers "": not the edited version yet)
+  for (let i = 0; [before, ""].includes(await buildCodeVersion()); i++) {
+    if (i > 240) throw new Error("the dev server never served the edited build code");
+    await new Promise((r) => setTimeout(r, 500));
+  }
+  const edited = await play(false);
+  writeFileSync(BUILD_TS, buildTs);
+  if (edited.how !== "relinked") throw new Error("an edit to the build code alone built the game again");
+  if (edited.wasm !== first.wasm) throw new Error("relinking the same objects and runtime made another wasm");
 
   if (!original.includes('"built: %s %s\\n"'))
     throw new Error("report.c's line changed: pick another runtime change");
@@ -154,8 +181,11 @@ try {
   const full = await play(false);
   if (full.how !== "built") throw new Error("with broken objects, the page didn't build the game");
   if (full.wasm !== relinked.wasm) throw new Error("the relinked game isn't the one a full build makes");
-  console.log("ok: relinked without clang, into the full build's wasm; broken objects fall back to a build");
+  console.log(
+    "ok: an edit to the build code alone and a runtime change relinked without clang, into the full build's wasm; broken objects fall back to a build",
+  );
 } finally {
+  if (readFileSync(BUILD_TS, "utf8") !== buildTs) writeFileSync(BUILD_TS, buildTs);
   const changed = readFileSync(REPORT, "utf8") !== original;
   if (changed) writeFileSync(REPORT, original);
   await browser.close().catch(() => {});

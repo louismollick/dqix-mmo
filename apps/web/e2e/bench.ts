@@ -55,6 +55,19 @@
  *                    battery's temperature, and in "play" its watts over each run's
  *                    play (the whole phone's, unplugged: over Wi-Fi the phone runs on
  *                    its battery). No cold-start (Chrome's).
+ *   --pick nds|zip   (iPhone, with --builds) each first start from the ROM picker, as a
+ *                    new player's: the ROM (or a zip of it) stored under another name,
+ *                    the page opened, and that file (on disk, like a picked one) dropped
+ *                    on it; the start counts from the drop, and pickMs / pickPeakMB
+ *                    measure the ROM's check (rom.ts) up to the build's first step
+ *   --picks N        (iPhone, with --pick) N picks a side, in turn, before any build:
+ *                    only the ROM's check (scenario pick: pickMs, pickPeakMB), the page
+ *                    left as its build starts
+ *   --update         (iPhone, with --builds) after each first start, a returning
+ *                    player's after a deploy that only changed the build code: a
+ *                    comment added at the end of that side's game/build.ts, its dev
+ *                    server restarted, the page opened again and timed to the first
+ *                    frame (scenario update-start), then the file restored
  *                    --host IP: the Mac's address the phone reaches, if not the
  *                    cable's link (169.254.x.x) or this Mac's Wi-Fi
  *   --only NAMES     some scenarios (comma-separated; cold-start is one)
@@ -139,6 +152,9 @@ const { values: opt, positionals } = parseArgs({
     size: { type: "string", default: "1080p" },
     device: { type: "string" },
     builds: { type: "string", default: "3" },
+    update: { type: "boolean", default: false },
+    pick: { type: "string" },
+    picks: { type: "string", default: "0" },
     host: { type: "string" },
     cpu: { type: "string", default: "1" },
     only: { type: "string" },
@@ -171,6 +187,10 @@ if (!SIZE) throw new Error("--size 1080p or phone");
 const CPU = Number(opt.cpu);
 if (!(CPU >= 1)) throw new Error("--cpu: a slowdown of 1 or more");
 if (DEVICE && CPU > 1) throw new Error("--cpu is Chrome's throttle: not with --device");
+
+if (opt.pick !== undefined && opt.pick !== "nds" && opt.pick !== "zip") throw new Error("--pick nds or zip");
+const PICK = opt.pick as "nds" | "zip" | undefined;
+if (Number(opt.picks) && !PICK) throw new Error("--picks: with --pick nds or zip");
 
 const DS_FRAME_MS = 1000 / 59.8261;
 /** Engine frames measured per scenario. */
@@ -212,6 +232,9 @@ const scenarios = SCENARIOS.filter((s) => !only || only.includes(s.name));
 const cold = !DEVICE && (!only || only.includes("cold-start")); // (first-frame.ts: Chrome's)
 const runs = Number(opt.runs);
 const OUT = join(import.meta.dirname, "bench");
+/** A side's checkout (run.ts: the ref's in build/ref). */
+const ROOT = join(import.meta.dirname, "../../..");
+const rootOf = (side: SideName) => (side === "ref" ? join(ROOT, "build/ref") : ROOT);
 const git = (...a: string[]) => execFileSync("git", a).toString().trim();
 const COMMIT = git("rev-parse", "--short", "HEAD");
 const DIRTY = git("status", "--porcelain").length > 0;
@@ -654,30 +677,67 @@ async function run(profiled: boolean, profile: string, stem: string): Promise<Ru
  * (scripts/build-engine-web.sh, game/build.ts ?prebuilt) instead of the one
  * the page builds or stored. `opening`: called as the app's page opens.
  */
+/** --picks: each page's Hero (pickOnly), made once. */
+const heroes = new Map<string, string>();
+
 async function openOnPhone(
   phone: Safari,
   app: string,
   romUrl: string,
   prebuilt: boolean,
   opening?: () => void,
+  onStage?: (stage: string, ms: number) => boolean | undefined,
 ) {
-  const hero = await prepare(phone, save as string, app);
+  // (--picks: one Hero a side for all its picks; the server has a few slots an account)
+  let hero = heroes.get(app);
+  if (hero && PICK) await phone.goto(new URL("@dev-engine/blank", app).href);
+  else hero = await prepare(phone, save as string, app);
   await phone.evaluate(
-    async ({ url, mode }) => {
-      const rom = await (await fetch(url)).arrayBuffer();
+    async ({ url, mode, pick }) => {
       const root = await navigator.storage.getDirectory();
-      const w = await (await root.getFileHandle("rom.nds", { create: true })).createWritable();
-      await w.write(rom);
-      await w.close();
+      // (--pick: under another name, streamed to it: the page holds no copy when it's dropped)
+      if (pick) {
+        await root.removeEntry("rom.nds").catch(() => {}); // (a ROM stored by an earlier pick: the page would skip its picker)
+        const r = await fetch(url.replace(/\.nds$/, `.${pick}`));
+        const w = await (await root.getFileHandle(`bench-pick.${pick}`, { create: true })).createWritable();
+        await r.body?.pipeTo(w);
+      } else {
+        const rom = await (await fetch(url)).arrayBuffer();
+        const w = await (await root.getFileHandle("rom.nds", { create: true })).createWritable();
+        await w.write(rom);
+        await w.close();
+      }
       localStorage.setItem("dqix.display", mode);
     },
-    { url: romUrl, mode: DISPLAY },
+    { url: romUrl, mode: DISPLAY, pick: prebuilt ? null : (PICK ?? null) },
   );
   const url = runUrl(app, hero, prebuilt);
+  if (Number(opt.picks) && PICK && !prebuilt) heroes.set(app, hero);
+  if (prebuilt || !PICK) {
+    const t0 = Date.now();
+    opening?.();
+    await phone.goto(url);
+    return { url, start: await startUp(phone, t0, onStage) };
+  }
+  await phone.goto(url);
+  for (
+    let i = 0;
+    !(await phone.evaluate(() => !!document.querySelector('input[type="file"]'), undefined));
+    i++
+  ) {
+    if (i > 240) throw new Error("the page never showed its ROM picker");
+    await new Promise((r) => setTimeout(r, 250));
+  }
   const t0 = Date.now();
   opening?.();
-  await phone.goto(url);
-  return { url, start: await startUp(phone, t0) };
+  await phone.evaluate(async (pick) => {
+    const root = await navigator.storage.getDirectory();
+    const file = await (await root.getFileHandle(`bench-pick.${pick}`)).getFile();
+    const dt = new DataTransfer();
+    dt.items.add(file);
+    window.dispatchEvent(new DragEvent("drop", { dataTransfer: dt, cancelable: true }));
+  }, PICK);
+  return { url, start: await startUp(phone, t0, onStage) };
 }
 
 /**
@@ -719,16 +779,33 @@ async function firstStart(
   try {
     await p.tab.close();
     p.tab = await safari();
-    const { url, start: built } = await openOnPhone(p.tab, app, romUrl, false, () => {
-      building = p.meter.window();
-    });
+    // (--pick: the ROM's check, from the drop to the build's first step, and the page's peak over it)
+    let pick: { pickMs: number; pickPeakMB?: number } | undefined;
+    const { url, start: built } = await openOnPhone(
+      p.tab,
+      app,
+      romUrl,
+      false,
+      () => {
+        building = p.meter.window();
+      },
+      (stage, ms) => {
+        if (!PICK || pick || stage === "Checking your ROM") return;
+        const peak = building?.peakMB() ?? 0;
+        pick = { pickMs: ms, ...(peak && { pickPeakMB: peak }) };
+        return false;
+      },
+    );
     if (!built.built) throw new Error("the page didn't build the game: was it stored already?");
     side.meta.starts?.push({ run, ...built });
     const peak = building?.peakMB() ?? 0;
     side.scenarios["first-start"]?.runs.push({
       buildStartMs: built.firstFrameMs,
       ...(peak && { buildPeakMB: peak }),
+      ...pick,
     });
+    // (--update: the objects a build keeps for a relink, written once the game starts, before the page goes)
+    if (opt.update) await objectsKept(p.tab);
     run = `${run}, opened again`; // (a failure from here on isn't the build's)
     const t0 = Date.now();
     await p.tab.goto(url);
@@ -741,6 +818,21 @@ async function firstStart(
         `build ${attempt}: built and drew in ${(built.firstFrameMs / 1000).toFixed(1)} s${peak ? ` (its page at ${num(peak)} MB at most)` : ""}, opened again in ${(again.firstFrameMs / 1000).toFixed(1)} s`,
       ),
     );
+    if (opt.update)
+      await editedBuildCode(side, async () => {
+        run = `build ${attempt}, after an update`;
+        const t1 = Date.now();
+        await p.tab.goto(url);
+        const up = await startUp(p.tab, t1);
+        side.meta.starts?.push({ run, ...up });
+        side.scenarios["update-start"]?.runs.push({ updateStartMs: up.firstFrameMs });
+        console.log(
+          said(
+            side,
+            `build ${attempt}: after an update of the build code, ${up.built ? "built again" : "drew"} in ${(up.firstFrameMs / 1000).toFixed(1)} s`,
+          ),
+        );
+      });
   } catch (e) {
     const error = (e instanceof Error ? e.message : String(e)).split("\n")[0] ?? "";
     await new Promise((r) => setTimeout(r, 10_000)); // (the phone writes its crash report)
@@ -756,6 +848,120 @@ async function firstStart(
     console.log(said(side, `${run} failed: ${error}`));
     for (const c of crashes) console.log(`    ${c}`);
   }
+}
+
+/** Waits until the page kept the objects its build compiled (game/build.ts), up to a minute. */
+async function objectsKept(tab: Safari) {
+  for (let i = 0; i < 120; i++) {
+    const kept = await tab.evaluate(async () => {
+      const dir = await (await navigator.storage.getDirectory())
+        .getDirectoryHandle("objects")
+        .catch(() => null);
+      if (!dir) return false;
+      for await (const name of dir.keys())
+        if ((await (await dir.getFileHandle(name)).getFile()).size > 1e6) return true;
+      return false;
+    }, undefined);
+    if (kept) return;
+    await new Promise((r) => setTimeout(r, 500));
+  }
+  console.log("  (no objects kept a minute after the game started: the update builds again)");
+}
+
+/**
+ * Runs `go` while `side`'s build code has an edit that changes nothing it
+ * does (a comment at the end of game/build.ts), once its dev server serves
+ * it (vite.config.ts restarts for it: a new VITE_BUILD_CODE_VERSION); then
+ * the file as it was, served again.
+ */
+async function editedBuildCode(side: Side, go: () => Promise<void>) {
+  const file = join(rootOf(side.name), "apps/web/src/game/build.ts");
+  const code = readFileSync(file, "utf8");
+  const served = async () => {
+    const r = await fetch(new URL("src/game/build.ts", side.app)).catch(() => null);
+    return (r?.ok ? await r.text() : "").match(/"VITE_BUILD_CODE_VERSION":\s*"(\w+)"/)?.[1] ?? "";
+  };
+  const until = async (ok: (v: string) => boolean) => {
+    for (let i = 0; !ok(await served()); i++) {
+      if (i > 240) throw new Error(`${side.name}'s dev server never served its edited build code`);
+      await new Promise((r) => setTimeout(r, 500));
+    }
+  };
+  const before = await served();
+  if (!before) throw new Error(`${side.name}'s build.ts has no VITE_BUILD_CODE_VERSION`);
+  try {
+    writeFileSync(file, `${code}// (bench --update: an edit to the build code alone)\n`);
+    await until((v) => !!v && v !== before);
+    await go();
+  } finally {
+    writeFileSync(file, code);
+    await until((v) => v === before);
+  }
+}
+
+/**
+ * Empties the page's storage on the phone (OPFS: the ROMs, the game, its
+ * objects, hundreds of MB). Each run's pages are new sites to Safari (new
+ * ports), and their files stay with the phone: a night of runs filled its
+ * storage, and the pages' writes failed ("UnknownError ... out of memory").
+ */
+async function clearSite(tab: Safari, page: string) {
+  try {
+    await tab.goto(new URL("@dev-engine/blank", page).href);
+    await tab.evaluate(async () => {
+      const root = await navigator.storage.getDirectory();
+      const names: string[] = [];
+      for await (const n of root.keys()) names.push(n);
+      for (const n of names) await root.removeEntry(n, { recursive: true }).catch(() => {});
+    }, undefined);
+  } catch (e) {
+    console.log(`  (couldn't empty ${page}'s storage on the phone: ${String(e).split("\n")[0]})`);
+  }
+}
+
+/** --picks: the ROM dropped on the picker and checked (rom.ts), timed to the build's first step, then left. */
+async function pickOnly(
+  side: Side,
+  attempt: number,
+  app: string,
+  romUrl: string,
+  p: NonNullable<typeof phone>,
+) {
+  let window: ReturnType<typeof p.meter.window> | undefined;
+  let got: RunMeasures | undefined;
+  try {
+    await openOnPhone(
+      p.tab,
+      app,
+      romUrl,
+      false,
+      () => {
+        window = p.meter.window();
+      },
+      (stage, ms) => {
+        if (stage === "Checking your ROM") return false;
+        const peak = window?.peakMB() ?? 0;
+        got = { pickMs: ms, ...(peak && { pickPeakMB: peak }) };
+        return true;
+      },
+    );
+    if (!got) throw new Error("the page never got past the ROM's check");
+    side.scenarios.pick?.runs.push(got);
+    console.log(
+      said(
+        side,
+        `pick ${attempt}: ${num((got.pickMs ?? 0) / 1000)} s, page at ${num(got.pickPeakMB ?? 0)} MB at most`,
+      ),
+    );
+  } catch (e) {
+    const error = (e instanceof Error ? e.message : String(e)).split("\n")[0] ?? "";
+    side.meta.failures?.push({ run: `pick ${attempt}`, error, crashes: [] });
+    console.log(said(side, `pick ${attempt} failed: ${error}`));
+    await p.tab.close().catch(() => {});
+    p.tab = await safari();
+    return;
+  }
+  await p.tab.goto("about:blank"); // (its build stops)
 }
 
 /** A start that failed, with what it saw until then (bench-compare.ts's failures keep it). */
@@ -780,7 +986,11 @@ const STALL_MS = 10 * 60_000;
  * doesn't move for STALL_MS, or after 30 minutes;
  * a crash of the page ends the session, which fails the next poll.
  */
-async function startUp(tab: Tab, t0: number): Promise<Omit<Start, "run">> {
+async function startUp(
+  tab: Tab,
+  t0: number,
+  onStage?: (stage: string, ms: number) => boolean | undefined,
+): Promise<Omit<Start, "run">> {
   const stages: Start["stages"] = [];
   const log: NonNullable<Start["log"]> = [];
   let logged = false; // (the page keeps its console: dev.ts keepConsole, which an older ref's lacks)
@@ -831,6 +1041,8 @@ async function startUp(tab: Tab, t0: number): Promise<Omit<Start, "run">> {
     }
     if (now?.stage && now.stage !== last) {
       stages.push([now.stage, ms]);
+      // (onStage says when it has seen enough: the start so far, not to its first frame)
+      if (onStage?.(now.stage, ms)) return { built: false, stages, ...(logged && { log }), firstFrameMs: ms };
       console.log(`  ${(ms / 1000).toFixed(1).padStart(6)} s  ${now.stage}`);
     }
     if (now?.alert) throw fail(`the page said: ${now.alert} (after ${stages.map(([t]) => t).join(", ")})`);
@@ -1060,7 +1272,15 @@ const newSide = (name: SideName, app: string, commit: string, dirty: boolean, la
     ...scenarios.map((s) => [s.name, { frames: [s.from, s.from + FRAMES], runs: [] } satisfies Scenario]),
     // (the iPhone's starts: a first one builds the game, the others find it stored)
     // (and its battery's watts over each run's play)
-    ...(DEVICE ? ["play", "first-start", "start"].map((n) => [n, { runs: [] } satisfies Scenario]) : []),
+    ...(DEVICE
+      ? [
+          "play",
+          "first-start",
+          "start",
+          ...(opt.update ? ["update-start"] : []),
+          ...(Number(opt.picks) ? ["pick"] : []),
+        ].map((n) => [n, { runs: [] } satisfies Scenario])
+      : []),
   ]),
 });
 // (in turn, each result's name ends with its side: the two commits may be one)
@@ -1216,9 +1436,17 @@ if (scenarios.length)
       );
     }
 if (phone)
+  for (let i = 1; i <= Number(opt.picks); i++)
+    for (const side of order(i)) {
+      await pickOnly(side, i, phone.pages.get(side) ?? "", phone.romUrl, phone);
+      await clearSite(phone.tab, phone.pages.get(side) ?? "");
+    }
+if (phone) heroes.clear(); // (the builds' sessions are new: a Hero of their own)
+if (phone)
   for (let i = 1; i <= Number(opt.builds); i++)
     for (const side of order(i)) {
       await firstStart(side, i, phone.pages.get(side) ?? "", phone.romUrl, phone);
+      await clearSite(phone.tab, phone.pages.get(side) ?? "");
       const stopped = phone.meter.error();
       if (stopped) throw new Error(`the iPhone's meter stopped, and its measures with it: ${stopped}`);
     }

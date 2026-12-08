@@ -196,12 +196,13 @@ function Flow({ token, signedOut }: { token: () => Promise<string | null>; signe
               </SignInButton>
             )
           }
-          onRom={async (rom) => {
+          onRom={async (rom, stored) => {
             // Build from the ROM in hand: storing it is only for next time (meanwhile,
             // not first), and iOS has been seen to store it as an empty file without an error.
+            // (A zip's is stored already: it was unpacked there.)
             void persist()
               .catch(() => {})
-              .then(() => writeFile("rom.nds", rom))
+              .then(() => (stored ? undefined : writeFile("rom.nds", rom)))
               .catch(() => {});
             await load(rom);
           }}

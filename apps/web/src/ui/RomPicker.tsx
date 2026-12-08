@@ -1,6 +1,7 @@
 import { titleName } from "@dqix-mmo/protocol/collection";
 import { ONLINE_PATH, type OnlineNow } from "@dqix-mmo/protocol/social";
 import { type ReactNode, useEffect, useRef, useState } from "react";
+import { IOS } from "../display";
 import type { BuildProgress } from "../game/build";
 import { vocationName } from "../game/vocations";
 import { readRom } from "../rom";
@@ -43,7 +44,8 @@ export function RomPicker({
   signIn,
   progress,
 }: {
-  onRom: (rom: Blob) => void;
+  /** stored: the ROM is OPFS's rom.nds already (rom.ts). */
+  onRom: (rom: Blob, stored: boolean) => void;
   /** For someone coming back on a new browser, top right (with accounts, signed out). */
   signIn?: ReactNode;
   /** The game's build from the ROM, while it builds. */
@@ -58,12 +60,12 @@ export function RomPicker({
     if (!file || busy) return;
     setError(null);
     setChecking(true);
-    // a damaged zip throws while it's unpacked
+    // (the worker didn't start, say)
     const r = await readRom(file).catch(() => ({
       ok: false as const,
       reason: "That file couldn't be read.",
     }));
-    if (r.ok) return onRom(r.rom); // (checking until the build's progress takes over)
+    if (r.ok) return onRom(r.rom, r.stored); // (checking until the build's progress takes over)
     setChecking(false);
     setError(r.reason);
   };
@@ -239,7 +241,7 @@ function RomDrop({
           </span>
           <span className="block h-2 overflow-hidden rounded-sm bg-white/15">
             <span
-              className="block h-full bg-gold transition-[width] duration-300 ease-linear"
+              className={`block h-full bg-gold ${IOS ? "" : "transition-[width] duration-300 ease-linear"}`}
               style={{ width: `${progress.done * 100}%` }}
             />
           </span>
