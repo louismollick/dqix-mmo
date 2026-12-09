@@ -73,6 +73,7 @@
  *   --only NAMES     some scenarios (comma-separated; cold-start is one)
  *   --top N          functions in each profile (default 12)
  *   --label L        in the result's file name (e.g. before, after)
+ *   --params Q       more URL params for both sides' pages (dev: the engine's environment), as a query string
  *
  * Chrome is headless (player.ts HEADED; E2E_HEADED=1 for a real window, which
  * takes the owner's focus). Headless draws on the real GPU (the result's gl
@@ -160,6 +161,7 @@ const { values: opt, positionals } = parseArgs({
     only: { type: "string" },
     top: { type: "string", default: "12" },
     label: { type: "string" },
+    params: { type: "string", default: "" },
     // (internal: one run in a process of its own, its result to a file; see `own` below)
     child: { type: "string" },
     "child-out": { type: "string" },
@@ -626,6 +628,7 @@ const runUrl = (app: string, hero: string, prebuilt = false) =>
     ...DEV_PARAMS,
     ...(prebuilt && { prebuilt: "1" }),
     DQIX_BOOTSKIP: "1", // (power-on to the title unpaced: nothing measured there)
+    ...Object.fromEntries(new URLSearchParams(opt.params)),
   })}`;
 
 /**
@@ -1435,6 +1438,7 @@ if (scenarios.length)
         ),
       );
     }
+if (phone) for (const side of sides) await clearSite(phone.tab, phone.pages.get(side) ?? ""); // (the runs' ROM)
 if (phone)
   for (let i = 1; i <= Number(opt.picks); i++)
     for (const side of order(i)) {

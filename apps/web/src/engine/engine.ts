@@ -9,6 +9,7 @@
  */
 
 import { logFrame, publishFrameLog } from "../dev";
+import { batterySaver } from "../saver";
 import { type RomReader, romFromFile } from "./rom-reader";
 
 /** The parts of the Emscripten module we use (engine/runtime/web_export.c). */
@@ -66,6 +67,14 @@ export interface DqixModule {
   _dqix_set_pointer(down: number, x: number, y: number): number;
   /** Classic (0) or Enhanced (1); returns 1 if Enhanced is on after it (it needs WebGL2). */
   _dqix_set_enhanced(on: number): number;
+  /** Enhanced: 1 if this frame drew the canvas, 0 if it still shows the last frame's picture, the same (engine/runtime/gl_same.h: nothing to read from it then); 1 in Classic. */
+  _dqix_gl_presented(): number;
+  /** With DQIX_GLSAME_CHECK=1 (e2e/same-picture.ts: every frame drawn): 1 if this frame's picture would have been skipped as the last one's. */
+  _dqix_gl_would_skip(): number;
+  /** At the page's turn: 1 when the next frame shows a new 3D frame, 0 when its 3D is this one's again (the battery saver leaves that picture out); always 0 in Classic. */
+  _dqix_gl_new_3d(): number;
+  /** Enhanced: the next frame draws the canvas whole (it may have lost its picture while the page was hidden). */
+  _dqix_gl_redraw(): void;
   /** 1 while Enhanced draws the canvas (0: Classic, or software after a failure). */
   _dqix_gl_enhanced(): number;
   /** Enhanced: frames shown so far without the 3D they had (tests: never once a Hero plays; engine/runtime/web_gl.c). */
@@ -228,6 +237,7 @@ export async function startEngine(opts: EngineOptions): Promise<Engine> {
   let fast = false;
 
   const setInput = (input: EngineInput) => {
+    noteInput(input);
     if (mod) writeInput(mod, input);
   };
 
@@ -267,12 +277,29 @@ export async function startEngine(opts: EngineOptions): Promise<Engine> {
         }
       }
       const paged = frameLog ? performance.now() : 0;
+      const wasSkipped = skipped;
       await (fast ? breathe() : DEV_FAST ? devFast(m) : nextFrameTime(m));
       const wasHeld = !!held;
       while (held) await held;
       // (not after a hold: what answered the page's question while the game was held isn't the game's)
       const late = wasHeld ? null : opts.lateInput?.();
-      if (late) writeInput(m, late);
+      if (late) {
+        noteInput(late);
+        writeInput(m, late);
+      }
+      // The battery saver (saver.ts): the next frame runs on time without its picture when its 3D is this one's again
+      // (the game draws its 3D every other frame), never twice in a row, and none for a moment after a press (input read last)
+      if (
+        !fast &&
+        (!DEV_FAST || devPaced()) &&
+        !wasSkipped &&
+        !skipped &&
+        batterySaver.get() &&
+        !m._dqix_gl_new_3d() &&
+        performance.now() - pressedAt > AFTER_PRESS_MS &&
+        m._dqix_skip_next()
+      )
+        skipped = true;
       const due = frameLog ? performance.now() : 0;
       const c = opts.canvas;
       const w = Math.round(c.clientWidth * devicePixelRatio);
@@ -288,6 +315,11 @@ export async function startEngine(opts: EngineOptions): Promise<Engine> {
     printErr: (s) => console.warn(s),
   });
   URL.revokeObjectURL(wasmUrl);
+  // (a frame whose picture is the last one's draws nothing, engine/runtime/gl_same.h: after the page was hidden, draw it whole once)
+  document.addEventListener(
+    "visibilitychange",
+    () => document.visibilityState === "visible" && mod?._dqix_gl_redraw(),
+  );
   // The ROM path is unused (Module.rom). frames=0 means run forever; log level 1 = errors only.
   mod.callMain(["/rom.nds", "/extract", "0", "1", SAVE_PATH]);
   const m = mod;
@@ -343,9 +375,11 @@ async function breathe() {
  */
 const DEV_FAST = import.meta.env.DEV && new URLSearchParams(location.search).has("fast");
 let fastFrames = 0;
+const devPaced = () => (window as { __dqixPaced?: boolean }).__dqixPaced === true;
 async function devFast(m: DqixModule) {
   const w = window as { __dqixPause?: number; __dqixPaced?: boolean };
-  if (w.__dqixPaced) return nextFrameTime(m);
+  if (devPaced()) return nextFrameTime(m);
+  skipped = false; // (unpaced: every frame makes its picture)
   const at = () => m.HEAPU32[m._dqix_frame() >> 2] ?? 0;
   while (w.__dqixPause !== undefined && at() >= w.__dqixPause) await new Promise((r) => setTimeout(r, 16));
   if (++fastFrames % 4 === 0) await new Promise((r) => setTimeout(r, 0));
@@ -359,9 +393,21 @@ async function devFast(m: DqixModule) {
  * than MAX_BEHIND_MS (a held or background tab, a device far too slow), the time is let go.
  */
 let nextDue = 0;
-/** The frame running now was skipped (nextFrameTime). */
+/** The frame running now was skipped (nextFrameTime, or the battery saver in webFrame). */
 let skipped = false;
 const MAX_BEHIND_MS = 4 * DS_FRAME_MS;
+/** When a button, the stylus or a stick last went down or up: the battery saver shows every picture for a moment after (a press answers as fast as without it). */
+let pressedAt = 0;
+let pressed = "";
+const AFTER_PRESS_MS = 250;
+function noteInput(input: EngineInput) {
+  const on = (v: number) => (Math.abs(v) > 8000 ? Math.sign(v) : 0);
+  const now = `${input.keys},${!!input.pointer},${!!input.touch},${on(input.sticks.lx)},${on(input.sticks.ly)},${on(input.sticks.rx)}`;
+  if (now !== pressed) {
+    pressed = now;
+    pressedAt = performance.now();
+  }
+}
 async function nextFrameTime(m: DqixModule) {
   const behind = nextDue ? performance.now() - nextDue : 0;
   if (!skipped && behind >= DS_FRAME_MS && behind <= MAX_BEHIND_MS && m._dqix_skip_next()) {

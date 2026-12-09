@@ -1690,6 +1690,7 @@ static void render_frame(int all) {
 const Renderer3D* g_renderer3d;
 int g_renderer3d_verify;
 static int g_gl_pending;                 /* a new list for the GPU renderer, drawn at scanline 215 */
+int gpu3d_new_3d(void) { return g_gl_pending; }                  /* (web_gl.c dqix_gl_new_3d) */
 static int g_render_pending;                                        /* a render is due at line 215 */
 
 static int ysort_cmp(const void* a, const void* b) {
@@ -1710,6 +1711,7 @@ int g_ui_shift3d, g_ui_battle3d, g_ui_hold, g_ui_area3d, g_ui_battle_left, g_ui_
 uint8_t g_ui_field[24][32];   /* 8x8 cells the 3D scene (not its windows) is drawn in */
 int g_ui_npoly;   /* polygons drawn (tests' log; the starry sky's black sides) */
 static int g_ui_nrect; static int g_ui_rect[32][5];   /* moved windows: x0, y0, x1, y1 where they really are, and how far */
+const int* gpu3d_ui_rects(int* n) { *n = g_ui_nrect; return &g_ui_rect[0][0]; }   /* (gl_same.c) */
 /* The browser's HUD (web_gl.c): every window found, where it shows (moved or
  * not): x0, y0, x1, y1 in DS pixels of the 3D screen; and whether one of them
  * is a dialogue box. */

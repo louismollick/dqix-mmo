@@ -1066,6 +1066,7 @@ int lang_cell_take(int* font, int* index, const uint8_t** px) {
     for (int i = 0; i < 128; i++) if (g_cell[i].dirty) { g_cell[i].dirty = 0; *font = i < 64 ? 2 : 3; *index = i; *px = g_cell[i].px; return 1; }
     return 0;
 }
+int lang_cells_waiting(void) { if (g_on <= 0) return 0; for (int i = 0; i < 128; i++) if (g_cell[i].dirty) return 1; return 0; }
 void lang_forget_cells(void) { for (int i = 0; i < 128; i++) { g_cell[i].key = 0; g_cell[i].w = -1; } }
 static void hide_inst(uint32_t i) { if (g_hid_frame != g_frame) { g_hid_frame = g_frame; g_nhid = 0; } if (g_nhid < 4096) g_hid[g_nhid++] = i; }
 int lang_hidden(uint32_t i) { if (g_hid_frame + 1 < g_frame) return 0; for (int k = 0; k < g_nhid; k++) if (g_hid[k] == i) return 1; return 0; }

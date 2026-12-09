@@ -39,6 +39,7 @@ static void web_glBindFragDataLocation(GLuint p, GLuint c, const GLchar* n) { (v
 #include "nds.h"
 #include "gpu3d.h"
 #include "gl_render.h"
+#include "gl_same.h"
 #include "text_hd.h"
 #include "text_hd_glyphs.h"
 #include "langpack.h"
@@ -1266,6 +1267,7 @@ static int make_fbs(void) {
     if (p_glCheckFramebufferStatus(GL_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE) { fprintf(stderr, "GL: final framebuffer incomplete\n"); ok = 0; }
     p_glBindFramebuffer(GL_FRAMEBUFFER, 0);
     g_fb_latest = g_fb_shown = -1;
+    gl_same_forget();
     return ok;
 }
 
@@ -1539,6 +1541,7 @@ static void gl_render_(const Frame3D* f) {
 
     int target = g_fb_latest < 0 ? 0 : (g_fb_latest ^ 1);
     if (target == g_fb_shown) target ^= 1;
+    gl_same_drawn(target);
     Fb3D* fb = &g_fb[target];
     p_glBindFramebuffer(GL_FRAMEBUFFER, fb->fbo);
     p_glViewport(0, 0, g_fb3_w, g_fb_h);
@@ -1752,6 +1755,7 @@ extern int g_comp_has3d;
 int gl_render_missing_3d(void) { return g_comp_has3d && !(g_fb_shown >= 0 && g_fb[g_fb_shown].valid); }
 
 static void upload_rgb(GLuint tex, const uint32_t* src) {
+    if (gl_same_2d()) return;                                       /* (the texture holds these already) */
     static uint32_t buf[256 * 192];                                 /* bytes R, G, B, A (little-endian) */
     for (int i = 0; i < 256 * 192; i++) { uint32_t c = src[i]; buf[i] = (c & 0xFF00FF00u) | ((c >> 16) & 0xFFu) | ((c & 0xFFu) << 16); }
     p_glBindTexture(GL_TEXTURE_2D, tex);
@@ -1767,6 +1771,7 @@ static int hd_upload(int eng) {
     { static int lg = -1; if (lg < 0) lg = getenv("DQIX_TXLOG") != NULL;
       if (lg && n) fprintf(stderr, "[f%llu] HD text: engine %d, %d letters (on %d)\n", (unsigned long long)g_frame, eng, n, g_hd_text); }
     if (!g_hd_text || !n) return 0;
+    if (gl_same_2d()) return 1;                                     /* (its textures hold these letters already) */
     static int32_t inst[TX_LIST_MAX * 4];
     static uint8_t cell[TXG_CELLMAX];
     int drawn = 0;
@@ -2029,6 +2034,7 @@ int gl_ui_cells(uint8_t out[24][32]) {
 int gl_ui_dialogue(void) { return g_ui_ran && g_ui_dialogue2d; }   /* ...a dialogue box among them */
 
 void gl_compose(int a_on_top, int lcd_on) {
+    if (gl_same_compose((const int[]){ g_fb_shown, g_fb_shown >= 0 && g_fb[g_fb_shown].valid, g_hd_text, a_on_top, lcd_on, g_fb3_w, g_fb_h, g_wside, g_gl_bars, g_ui_shift, g_ui_battle, g_ui_hold2 }, 12)) return;
     g_a_on_top = a_on_top;
     int hd[2] = { hd_upload(0), hd_upload(1) };
     upload_rgb(tex_col[0], g_engine_out[0]);
@@ -2037,7 +2043,7 @@ void gl_compose(int a_on_top, int lcd_on) {
     if (has3d) {
         upload_rgb(tex_c2, g_comp_c2);
         p_glBindTexture(GL_TEXTURE_2D, tex_info);
-        p_glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, 256, 192, GL_RGBA_INTEGER, GL_UNSIGNED_BYTE, g_comp_info);
+        if (!gl_same_2d()) p_glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, 256, 192, GL_RGBA_INTEGER, GL_UNSIGNED_BYTE, g_comp_info);
     }
     p_glBindFramebuffer(GL_FRAMEBUFFER, final_fbo);
     p_glViewport(0, 0, g_fb3_w, g_fb_h * 2);
@@ -2231,6 +2237,7 @@ static void draw_pieces(const GlPresent* v, GLuint src) {
  * per emulated frame: the motion blur advances with every call. */
 static void present_menu_layer(const GlPresent* v);
 void gl_present(const GlPresent* v) {
+    if (gl_same_present(v)) return;
     if (v->held && !held_tex) {                                   /* nothing kept yet: black (and the pieces over it) */
         p_glBindFramebuffer(GL_FRAMEBUFFER, 0); p_glViewport(0, 0, v->win_w, v->win_h);
         p_glClearColor(0, 0, 0, 1); p_glClear(GL_COLOR_BUFFER_BIT);

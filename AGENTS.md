@@ -53,7 +53,8 @@ has the decisions.
   - the toolchain, or how the page builds or keeps the game: `relink`;
     DQVC or Wi-Fi: `dqvc`;
   - Enhanced's rendering: `pictures.ts` (above), with `--only`/`--runs` for
-    the states the change can reach;
+    the states the change can reach, and `same-picture` (a frame drawn only
+    when its picture changed);
   - anything else: the script whose header covers it.
 - The whole suite runs on main every night at 3:00 on the owner's desktop
   (WSL, `~/dqix-runner/nightly.sh`). A failure opens or comments on an issue

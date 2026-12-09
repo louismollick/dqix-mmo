@@ -13,6 +13,7 @@ import {
   storeLanguageFile,
 } from "../language";
 import { canSendFeedback } from "../report";
+import { batterySaver } from "../saver";
 import { Feedback } from "./Feedback";
 import { Cursor, NameTab } from "./kit";
 
@@ -74,7 +75,7 @@ const TOGGLE = "dqix-controls";
  * The Controls panel over the game: what every key and controller button
  * does (not on a touch screen: its buttons say), the display setting
  * (Classic: the DS's own picture; Enhanced: sharp 3D, widescreen), the
- * language (for the next start) and Send feedback, so nothing of ours sits
+ * battery saver (saver.ts), the language (for the next start) and Send feedback, so nothing of ours sits
  * over the game for them.
  * ? (or the chat box's ? button) opens and closes it; Esc and a click
  * outside close it. Over the whole screen, outside the game's page: on a
@@ -169,6 +170,7 @@ export function Controls({
                   </td>
                 </tr>
               )}
+              {display && <SaverRow />}
               {language && <LanguageRow started={language} />}
             </tfoot>
           )}
@@ -181,6 +183,32 @@ export function Controls({
       </div>
     </div>,
     document.body,
+  );
+}
+
+/** The Battery saver row (saver.ts): Off or On, from the next frame. */
+function SaverRow() {
+  const on = useSyncExternalStore(batterySaver.subscribe, batterySaver.get);
+  return (
+    <tr>
+      <td className="pr-3 font-bold">Battery saver</td>
+      <td colSpan={2} className="px-2">
+        <div className="flex flex-wrap items-center gap-x-4">
+          {([false, true] as const).map((v) => (
+            <button
+              key={String(v)}
+              type="button"
+              className={`flex items-center gap-1 ${on === v ? "on" : "text-grey hover:text-white"}`}
+              aria-pressed={on === v}
+              onClick={() => batterySaver.set(v)}
+            >
+              <Cursor shown={on === v} />
+              {v ? "On" : "Off"}
+            </button>
+          ))}
+        </div>
+      </td>
+    </tr>
   );
 }
 
