@@ -1,11 +1,10 @@
 # Lint, typecheck and test everything that doesn't need a ROM, and (`rom`)
 # the engine's tests that do, on a desktop that has one. main's run is the
 # deploy workflow's first job (deploy.yml): nothing ships before it passes.
+# Not on branch pushes: a branch's PR runs it, and a second run of the same
+# commit cost hosted minutes for nothing (Actions ran out in December 2026).
 name: ci
 on:
-  push:
-    branches-ignore: [main]
-    tags: ["**"]
   pull_request:
   workflow_call:
 jobs:
@@ -15,7 +14,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
-      # No ROM, save or file built from one in what this push or PR adds (as the pre-commit hook).
+      # No ROM, save or file built from one in what this PR or push to main adds (as the pre-commit hook).
       - run: scripts/check-no-game-files.sh "${{ github.event.pull_request.base.sha || github.event.before }}"
       - uses: oven-sh/setup-bun@v2
       - run: bun install --frozen-lockfile
@@ -46,11 +45,8 @@ jobs:
           BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
         run: |
           paths="engine apps/shadow packages/protocol scripts/visit-test.ts scripts/native-build.ts scripts/make-test-save.ts"
-          # A push to a branch other than main: its PR's run tests it (once, not twice on the one desktop).
-          if [ "${{ github.event_name }}" = push ] && [ "${{ github.ref_type }}" = branch ] && [ "${{ github.ref_name }}" != main ]
-          then native=false
-          # A new branch (all zeros), no base or an unknown commit: changed.
-          elif git cat-file -e "$BASE^{commit}" 2>/dev/null && git diff --quiet "$BASE" HEAD -- $paths
+          # No base or an unknown commit: changed.
+          if git cat-file -e "$BASE^{commit}" 2>/dev/null && git diff --quiet "$BASE" HEAD -- $paths
           then native=false
           else native=true
           fi

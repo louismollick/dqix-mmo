@@ -1,21 +1,16 @@
 # The shadow host's image (apps/shadow/Dockerfile, docs/adr/0006-server-shadow.md)
 # for the operator's server: ghcr.io/<owner>/dqix-mmo-shadow, for arm64 and amd64.
-# Pushed for every push that changes it: `latest` from main, the branch's name
-# from a branch (to try it on the server before it merges), and the commit.
+# Tagged `latest` from main, the branch's name from a branch, and the commit.
 # Nothing from the game is in it: it builds the game from the server's ROM at
 # its first start.
 name: shadow-image
 on:
   # main's image is built by the deploy workflow (deploy.yml), right before it deploys it
   workflow_call:
-  push:
-    branches-ignore: [main]
-    paths:
-      - apps/shadow/**
-      - engine/**
-      - packages/protocol/**
-      - bun.lock
-      - .github/workflows/shadow-image.yml
+  # A branch's image, to try it on the server before it merges:
+  # `gh workflow run shadow-image.yml --ref <branch>`. Not on every branch push:
+  # nothing used those images, and they cost hosted minutes (Actions ran out in
+  # December 2026).
   workflow_dispatch:
 permissions:
   contents: read
