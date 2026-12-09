@@ -26,6 +26,12 @@ has the decisions.
 - A merge to main deploys (`.github/workflows/deploy.yml`). After a change
   players can see deploys, run `apps/web/e2e/prod.ts` against the live site
   and report its last line (`OK <site>`).
+- While GitHub Actions is off (`gh workflow list --all` says
+  `disabled_manually`: its minutes ran out, back on Jan 1), nothing runs on
+  GitHub. Before a merge, run `bun run check` yourself (CI's checks; the push
+  hook still runs the native tests). After every merge, deploy it yourself:
+  `git switch --detach origin/main && scripts/deploy-by-hand.sh`, then
+  prod.ts as above.
 
 ## Changes players can see
 
