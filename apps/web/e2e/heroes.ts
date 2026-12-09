@@ -163,6 +163,15 @@ async function landed(page: Page, mode: number, what: string) {
     off?.on === false && off.mode === mode,
     `${what}: the cover lifted at frame ${off?.frame} onto layout ${off?.mode} (want ${mode})`,
   );
+  // (60 frames on from the lift, whatever the page's pace: a second's wait once came 59 frames after it)
+  await page.waitForFunction(
+    (f) => {
+      const m = window.__dqix?.module;
+      return !!m && (m.HEAPU32[m._dqix_frame() >> 2] ?? 0) >= f;
+    },
+    (off?.frame ?? 0) + 60,
+    { polling: 100, timeout: 30_000 },
+  );
   const g = await page.evaluate(() => {
     const m = window.__dqix?.module;
     return m ? { missing: m._dqix_gl_missing_3d(), frame: m.HEAPU32[m._dqix_frame() >> 2] ?? 0 } : null;
