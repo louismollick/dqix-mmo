@@ -57,10 +57,13 @@ jobs:
   # lld, make and python3 with PyYAML). Only when `changes` says so, so an
   # offline desktop holds up only engine, shadow and protocol changes.
   # Nothing built from the ROM leaves that machine: no artifacts, no cache
-  # action.
+  # action. A PR from a fork never runs here: the repo is public, and this
+  # job would run a stranger's code on the desktop that holds the ROM.
   rom:
     needs: changes
-    if: needs.changes.outputs.native == 'true'
+    if: >-
+      needs.changes.outputs.native == 'true' &&
+      (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
     runs-on: [self-hosted, rom]
     timeout-minutes: 60
     env:
