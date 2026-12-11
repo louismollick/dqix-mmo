@@ -151,7 +151,8 @@ export function GameView(props: {
   const read = useRef(0);
   /** The game's own title pressed through for the Hero playing (game/title.ts), until it's over; null: not, or done. */
   const skip = useRef<ReturnType<typeof titleSkip> | null>(null);
-  /** Black over the game while `skip` says so (shown and hidden from the engine's frames, not a render later). */
+  const skipLogos = !props.env.DQIX_INPUT;
+  /** For a Hero in the URL, cover the controls from mount. The engine takes over on its first frame. */
   const cover = useRef<HTMLDivElement>(null);
   /** Skipping the opening's scenes (Scene): the frames' state, and React's copy for the windows. */
   const [scene, showScene] = useState<Scene>("none");
@@ -189,7 +190,7 @@ export function GameView(props: {
     if (!g) throw new Error("The game isn't running.");
     const opened = await openHero(props.token, id);
     if (!g.insertSave(opened.save ?? emptyCard())) return again();
-    if (!props.env.DQIX_INPUT) {
+    if (skipLogos) {
       skip.current = titleSkip(newGame(opened.save));
       if (cover.current) cover.current.hidden = false; // (before the list goes: never the title between them)
     }
@@ -255,7 +256,6 @@ export function GameView(props: {
     // Not in dev/e2e runs whose scripted presses (DQIX_INPUT) count on the game's own pace and pictures:
     // without a Hero, the logos and credits run under black, so the title shows its opening movie from the start;
     // a Hero named in the URL boots on the game's own title, pressed through under black too.
-    const skipLogos = !props.env.DQIX_INPUT;
     if (props.hero && skipLogos) skip.current = titleSkip(newGame(props.hero.save));
     // A new character's name: the keys typed press the game's own keyboard's keys (engine/runtime/name_keys.c),
     // before game/input.ts takes them for buttons.
@@ -479,7 +479,13 @@ export function GameView(props: {
         <canvas id="dqix-gl" ref={glCanvas} className={GL_CANVAS} />
         <canvas ref={canvas} className={OVER_CANVAS} />
         {/* (over the HUD too: nothing of the Hero's shows before their game does; none once the game failed, under its error) */}
-        {!error && <div ref={cover} hidden className="title-cover absolute inset-0 z-30 bg-black" />}
+        {!error && (
+          <div
+            ref={cover}
+            hidden={!props.hero || !skipLogos}
+            className="title-cover absolute inset-0 z-30 bg-black"
+          />
+        )}
         {error && <Banner error>{error}</Banner>}
         {scene === "can" && (
           // (on a touch screen: tapped, or its X; the HUD's minimap is away in scenes)

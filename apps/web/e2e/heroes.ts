@@ -109,24 +109,23 @@ function watchCover() {
       handle = next;
     },
   });
-  // the cover's changes as the engine's frame makes them (an observer's callback runs before the next frame)
-  new MutationObserver((changes) => {
-    for (const c of changes)
-      if (c.target instanceof HTMLElement && c.target.classList.contains("title-cover")) {
-        const on = !c.target.hidden;
-        const m = handle?.module;
-        const l = m?._dqix_gl_layout();
-        const mode = m && l ? (new Float32Array(m.HEAPU8.buffer, l, 20)[14] ?? -1) : -1;
-        if (on !== (log.shown.at(-1)?.on ?? false))
-          log.shown.push({
-            on,
-            t: performance.now(),
-            frame: frame(),
-            mode,
-            missing: m?._dqix_gl_missing_3d() ?? 0,
-          });
-      }
-  }).observe(document, { subtree: true, attributes: true, attributeFilter: ["hidden"] });
+  // A reload mounts the cover with the touch controls, before the engine can change it.
+  new MutationObserver(() => {
+    const cover = document.querySelector<HTMLElement>(".title-cover");
+    if (!cover) return;
+    const on = !cover.hidden;
+    if (on === (log.shown.at(-1)?.on ?? false)) return;
+    const m = handle?.module;
+    const l = m?._dqix_gl_layout();
+    const mode = m && l ? (new Float32Array(m.HEAPU8.buffer, l, 20)[14] ?? -1) : -1;
+    log.shown.push({
+      on,
+      t: performance.now(),
+      frame: frame(),
+      mode,
+      missing: m?._dqix_gl_missing_3d() ?? 0,
+    });
+  }).observe(document, { subtree: true, childList: true, attributeFilter: ["hidden"] });
 }
 const coverLog = (page: Page) => page.evaluate(() => (window as unknown as { __cover: CoverLog }).__cover);
 /** Forgets what the cover did so far (the logos' and credits' on this load), before a Hero is picked. */
@@ -436,7 +435,10 @@ try {
     "the server has the Hero's portrait (e2e/heroes-portrait.jpg)",
   );
 
-  // A reload goes straight back into this Hero's game, without the list.
+  // On a phone the buttons once flashed between mounting and the engine's first frame.
+  const cdp = await context.newCDPSession(page);
+  await cdp.send("Emulation.setTouchEmulationEnabled", { enabled: true, maxTouchPoints: 5 });
+  await page.setViewportSize(PHONE);
   await page.reload();
   await page
     .locator('input[type="file"]')
@@ -454,10 +456,15 @@ try {
   await coveredFast(page, "the reload");
   const reload = (await coverLog(page)).shown[0];
   check(
-    !!reload?.on && reload.frame < 60,
-    `the reload: covered from power-on (frame ${reload?.frame}), never the logos or credits`,
+    !!reload?.on && reload.frame === -1,
+    `the reload: covered before the first frame (cover at ${reload?.frame})`,
   );
   await landed(page, 0, "the reload");
+  await page.locator("[data-button=a]").click({ trial: true });
+  await page.screenshot({ path: "e2e/heroes-reload-phone.png" });
+  await cdp.send("Emulation.setTouchEmulationEnabled", { enabled: false });
+  await cdp.detach();
+  await page.setViewportSize(DESKTOP);
 
   // The list again: the Hero in their portrait.
   await page.goto(`${APP}?${new URLSearchParams(DEV_PARAMS)}`);
