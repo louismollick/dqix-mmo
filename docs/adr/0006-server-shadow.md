@@ -103,9 +103,10 @@ catches every change the inputs don't explain without any rule about the game.
   minutes (RESUME_MS) for the page to come back to it, and the page sends
   again the journal the server's copy hadn't said it has. Past that it ends,
   and nothing more is saved until the page reloads, from the last stored
-  save. A closed tab's session waits as well (a socket's close doesn't say
-  why): it runs and stores what came as before, but holds its share of the
-  host for those minutes.
+  save. A page that leaves (a reload, a closed tab, off to a Visit) closes
+  its socket with 1000 on `pagehide`, and its session ends at once; one that
+  never could (a tab the phone killed while suspended) holds its share of
+  the host for those minutes, running and storing what came as before.
 - The page and the shadow must run the same engine: the page's build sends
   its version (a hash of the engine's source), and another one isn't checked
   (the page is told it's outdated and reloads, never a catch). Deploy the site
