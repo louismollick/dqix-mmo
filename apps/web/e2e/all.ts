@@ -1,6 +1,6 @@
 /**
- * Every e2e script that checks the game, one after another, each through
- * e2e/run.ts (a stack of its own), so a broken one is noticed: run it on main
+ * Every e2e script that checks the game, each through e2e/run.ts (a stack
+ * of its own), so a broken one is noticed: run it on main
  * regularly and before a big change. Not here: the measurements (bench,
  * first-frame, build-time, latency), the live site (prod), language (it
  * needs a language file, and only takes screenshots), pictures (a change
@@ -24,7 +24,10 @@
  * signal); the exit code is 0 only for ALL OK. With --only, the scripts run
  * are named in it (`e2e: ALL OK (ghosts,visit) @ <sha>`), so a part of the
  * suite is never reported as all of it.
- * relink goes last: it changes engine/ while it runs (a change it left in, if
+ * Up to E2E_JOBS scripts (default 3) run at once, each with its own stack;
+ * scripts that share browser profiles (SHARED) run one after another, so each
+ * finds its profile's game already built. E2E_JOBS=1 runs one at a time.
+ * relink goes last, alone: it changes engine/ while it runs (a change it left in, if
  * it was killed, is undone). A script that runs over an hour is stopped and
  * fails. Every e2e/*.ts is either here or in LEFT_OUT.
  */
@@ -52,13 +55,12 @@ undoRelink();
 
 const sha = git("rev-parse", "--short", "HEAD") + (git("status", "--porcelain") ? "+changes" : "");
 
-/** The running run.ts's process group (it and its script; its stack is in groups of its own, which it stops). */
-let group = 0;
+/** The running run.ts's process groups (each it and its script; its stack is in groups of its own, which it stops). */
+const groups = new Set<number>();
 /** A signal came: no more scripts. */
 let stopping = false;
-/** Stops the running script: SIGTERM (run.ts stops its stack), then SIGKILL for whatever is left a minute on. */
-function stopRun(signal: NodeJS.Signals = "SIGTERM") {
-  const g = group;
+/** Stops the running script of group `g`: SIGTERM (run.ts stops its stack), then SIGKILL for whatever is left a minute on. */
+function stopRun(g: number, signal: NodeJS.Signals = "SIGTERM") {
   try {
     process.kill(-g, signal);
   } catch {} // (gone already)
@@ -72,13 +74,13 @@ for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"] as const)
   process.on(signal, () => {
     if (stopping) return; // (a second Ctrl-C)
     stopping = true;
-    if (group) stopRun(signal);
+    for (const g of groups) stopRun(g, signal);
     console.log(`${signal}\ne2e: STOPPED @ ${sha}`);
     setTimeout(() => process.exit(1), 5000); // (run.ts's own stop is quick)
   });
 // A run that can't go on still ends with its last line (a scheduled run is read by it)
 process.on("uncaughtException", (e) => {
-  if (group) stopRun();
+  for (const g of groups) stopRun(g);
   console.log(`${e.stack ?? e}\ne2e: STOPPED @ ${sha}`);
   process.exit(1);
 });
@@ -104,12 +106,12 @@ const pavo = save("pavo.sav", makeTestSave(baseSave, { place: "qr", party: 1 }))
 const host = save("field-p1.sav", playerSave(baseSave, 1, { place: "stornway-field", party: 1 }));
 const guest = save("field-p2.sav", playerSave(baseSave, 2, { place: "stornway-field", party: 1 }));
 
-/** Each script with its arguments, in the order they run. */
+/** Each script with its arguments, in the order they start (layout, the longest, first). */
 const SCRIPTS: [string, ...string[]][] = [
+  ["layout", rom, qr, field, pavo],
   ["controls", rom, qr],
   ["touch", rom, qr],
   ["heroes", rom, qr],
-  ["layout", rom, qr, field, pavo],
   ["same-picture", rom, field],
   ["dqvc", rom, qr],
   ["ghosts", rom, ann, bobbo, cid, dee],
@@ -154,9 +156,17 @@ const HOUR = 60 * 60_000;
 // Every script builds the game in its tab, as players do (relink checks that build)
 delete process.env.PREBUILT;
 
-const results: string[] = [];
+/** Scripts that share browser profiles (A, B; Ann, Bobbo): run one after another, never side by side. */
+const SHARED = [
+  ["ghosts", "canvass", "invite"],
+  ["visit", "visit-shadow"],
+];
+const JOBS = Number(process.env.E2E_JOBS) || 3;
+
+const results = new Map<string, string>();
 let failed = 0;
-for (const [name, ...args] of todo) {
+/** Runs one script through run.ts, its output to its log, and records its line. */
+async function runScript([name, ...args]: [string, ...string[]]) {
   const log = join(LOGS, `${name}.log`);
   const t0 = Date.now();
   console.log(`${name}...`);
@@ -167,27 +177,45 @@ for (const [name, ...args] of todo) {
     stdio: ["ignore", "pipe", "pipe"],
     detached: true, // (a group of its own: stopped whole)
   });
-  group = run.pid ?? 0;
+  const group = run.pid ?? 0;
+  groups.add(group);
   run.stdout.pipe(out, { end: false });
   run.stderr.pipe(out, { end: false });
   const timer = setTimeout(() => {
     out.write(`\nall.ts: stopped after an hour\n`);
-    stopRun();
+    stopRun(group);
   }, HOUR);
   const code = await new Promise<number>((r) => run.on("close", (c) => r(c ?? 1)));
   clearTimeout(timer);
-  group = 0;
-  undoRelink();
+  groups.delete(group);
   await new Promise((r) => out.end(r));
-  if (stopping) process.exit(1);
+  if (stopping) return;
   const s = Math.round((Date.now() - t0) / 1000);
   const line = `${code ? "FAIL" : "ok  "} ${name.padEnd(12)} ${`${Math.floor(s / 60)}m${String(s % 60).padStart(2, "0")}s`.padStart(7)}  ${relative(ROOT, log)}`;
   if (code) failed++;
-  results.push(line);
+  results.set(name, line);
   console.log(line);
 }
 
-console.log(`\n${results.join("\n")}`);
+// Each lane: the scripts that share profiles, in SCRIPTS order; every other script alone
+const lanes = new Map<string, typeof todo>();
+for (const script of todo.filter(([s]) => s !== "relink")) {
+  const key = SHARED.find((g) => g.includes(script[0]))?.[0] ?? script[0];
+  lanes.set(key, [...(lanes.get(key) ?? []), script]);
+}
+const queue = [...lanes.values()];
+await Promise.all(
+  Array.from({ length: JOBS }, async () => {
+    for (let lane = queue.shift(); lane && !stopping; lane = queue.shift())
+      for (const script of lane) if (!stopping) await runScript(script);
+  }),
+);
+const relink = todo.find(([s]) => s === "relink");
+if (relink && !stopping) await runScript(relink);
+undoRelink();
+if (stopping) process.exit(1);
+
+console.log(`\n${todo.flatMap(([s]) => results.get(s) ?? []).join("\n")}`);
 const ran = only ? ` (${todo.map(([s]) => s).join(",")})` : "";
 console.log(failed ? `e2e: ${failed} FAILED${ran} @ ${sha}` : `e2e: ALL OK${ran} @ ${sha}`);
 process.exitCode = failed ? 1 : 0;
