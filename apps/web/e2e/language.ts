@@ -1,7 +1,7 @@
 /**
  * A language file, end to end in the real app: plays a save, loads the file
  * in the Controls panel (? > Language > Load a language file), starts the
- * game again with it, and screenshots the frames asked for (Enhanced: the
+ * game again with it (Restart now), and screenshots the frames asked for (Enhanced: the
  * file's text is drawn over the game's).
  *
  * Needs your ROM, a save, and a language file (docs/language-files.md).
@@ -11,7 +11,8 @@
  *
  * <input> is the engine's scripted presses after the restart (DQIX_INPUT;
  * player.ts BOOT gets from the title into the field). Screenshots:
- * <out dir>/<frame>.png.
+ * <out dir>/controls.png and controls-phone.png (the panel with the file
+ * chosen), <out dir>/<frame>.png.
  */
 import { readFileSync } from "node:fs";
 import type { Page } from "playwright-core";
@@ -39,7 +40,10 @@ const until = async (page: Page, frame: number) => {
 
 const browser = profiles();
 try {
-  const page = await openPlayer(browser, process.env.PROFILE ?? "Language", rom, save);
+  // The game starts in English: an earlier run's choice kept in the profile would be the one it starts
+  // with, and Restart now shows only for another. (Only on prepare()'s blank page, not the restart's.)
+  const english = () => location.pathname.endsWith("/blank") && localStorage.removeItem("dqix.language");
+  const page = await openPlayer(browser, process.env.PROFILE ?? "Language", rom, save, english);
   page.on("console", (m) => /language/.test(m.text()) && console.log("engine:", m.text()));
   await until(page, 300);
   await page.keyboard.press("?");
@@ -48,13 +52,24 @@ try {
   const name = /^#name\s+(.+)$/m.exec(readFileSync(file, "utf8"))?.[1]?.trim() ?? "";
   await page.locator('.controls-backdrop button[aria-pressed="true"]', { hasText: name }).waitFor();
   await page.screenshot({ path: `${out}/controls.png` });
+  // and on a phone held sideways (the panel scrolled to the Language row)
+  const size = page.viewportSize();
+  await page.setViewportSize({ width: 844, height: 390 });
+  await page.locator(".controls-backdrop button", { hasText: "Restart now" }).scrollIntoViewIfNeeded();
+  await page.screenshot({ path: `${out}/controls-phone.png` });
+  if (size) await page.setViewportSize(size);
   // the next start: the game with the file
   const url = new URL(page.url());
   url.searchParams.set("DQIX_INPUT", input);
   if (process.env.LANGLOG) url.searchParams.set("DQIX_LANGLOG", process.env.LANGLOG); // the engine logs each page and what it matched
   for (const [k, v] of Object.entries(process.env))
     if (k.startsWith("DQIX_") && v) url.searchParams.set(k, v); // more of the engine's switches
-  await page.goto(url.href);
+  // Restart now reloads the page: its URL gets the presses first
+  await page.evaluate((href) => history.replaceState(null, "", href), url.href);
+  await Promise.all([
+    page.waitForEvent("load"),
+    page.locator(".controls-backdrop button", { hasText: "Restart now" }).click(),
+  ]);
   for (const f of frames.split(",").map(Number)) {
     await until(page, f);
     await page.screenshot({ path: `${out}/${f}.png` });
