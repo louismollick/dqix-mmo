@@ -14,6 +14,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.join(HERE, "..", "..")
 sys.path.insert(0, os.path.join(ROOT, "recomp"))
 from build import Func, Module, Recompiler  # noqa: E402
+from check_fnptr import check_fnptr  # noqa: E402
 
 BASE = 0x02000000
 # same as PORTABLE in build.mk: x86 C semantics on ARM64 hosts too
@@ -195,6 +196,7 @@ def run_mode(mode, iters):
             names[p[7]] = addr
     mod.sym_addrs = sorted(mod.funcs)
     rc = Recompiler([mod])
+    check_fnptr(rc, mod.funcs[names["t_fnptr"]])
     gen = f"{d}/gen"
     os.makedirs(gen)
     code = []

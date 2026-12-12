@@ -135,11 +135,7 @@ T u32 fib(u32 n) { return n < 2 ? n : fib(n - 1) + fib(n - 2); }
 T u32 t_recursion(u32 a, u32 b, u32 c, u32 d) { (void)c; (void)d; return fib(a % 18) + fib(b % 11); }
 T u32 t_many_args_callee(u32 a, u32 b, u32 c, u32 d, u32 e, u32 f, u32 g, u32 h) { return a + 2 * b + 3 * c + 4 * d + 5 * e + 6 * f + 7 * g + 8 * h; }
 T u32 t_many_args(u32 a, u32 b, u32 c, u32 d) { return t_many_args_callee(a, b, c, d, a ^ b, c ^ d, a * c, b * d); }
-typedef u32 (*op_fn)(u32, u32, u32, u32);
-T u32 t_fnptr(u32 a, u32 b, u32 c, u32 d) {
-    static const op_fn ops[4] = { t_add, t_logic, t_switch, t_minmax };
-    return ops[a & 3](b, c, d, a);
-}
+#include "fnptr.h"
 T u32 t_state(u32 a, u32 b, u32 c, u32 d) {
     /* xorshift RNG kept in a global, like the game's RNG */
     u32 x = g_state ^ a;
