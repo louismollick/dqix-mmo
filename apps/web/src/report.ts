@@ -56,8 +56,7 @@ function start(p: PostHog, key: string): PostHog {
     advanced_disable_flags: true,
     persistence: "localStorage",
   });
-  // (the PostHog project is shared with another site: `app` tells ours apart)
-  p.register({ app: "dqix-mmo", engine: import.meta.env.VITE_ENGINE_VERSION });
+  p.register({ engine: import.meta.env.VITE_ENGINE_VERSION });
   return p;
 }
 
