@@ -691,10 +691,11 @@ async function openOnPhone(
   opening?: () => void,
   onStage?: (stage: string, ms: number) => boolean | undefined,
 ) {
-  // (--picks: one Hero a side for all its picks; the server has a few slots an account)
+  // Safari reuses the tab. Give each new game its own account so the warm-up
+  // and three runs don't fill all four Hero slots. Picks share a single Hero.
   let hero = heroes.get(app);
   if (hero && PICK) await phone.goto(new URL("@dev-engine/blank", app).href);
-  else hero = await prepare(phone, save as string, app);
+  else hero = await prepare(phone, save as string, app, crypto.randomUUID());
   await phone.evaluate(
     async ({ url, mode, pick }) => {
       const root = await navigator.storage.getDirectory();
@@ -1377,6 +1378,7 @@ async function go(kind: string, minutes: number, side: Side): Promise<RunOut> {
       );
     } catch (e) {
       const error = (e instanceof Error ? e.message : String(e)).split("\n")[0] ?? "";
+      if (error.includes("creating the Hero: 409")) throw e; // a full account, never a Safari crash to retry
       await new Promise((r) => setTimeout(r, 10_000)); // (the phone writes its crash report)
       const crashes = crashReports(phone.tab.udid, since);
       side.meta.failures?.push({
