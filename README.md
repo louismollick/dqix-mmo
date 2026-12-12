@@ -137,8 +137,10 @@ curl localhost:8790/health                                                     #
 
 Its log (`docker logs dqix-shadow`) has one line per solo game as it ends: how
 long it ran, how many saves the game wrote and the server stored, and why it
-ended (`the page's socket closed (1001)` is a reload or a closed tab, `1006` a
-dropped connection).
+ended (`the page's socket closed (1001), and it didn't come back` is a reload
+or a closed tab, `1006` a dropped connection: a game waits 10 minutes for its
+page to come back after either), and one each time a page came back to its
+game after its connection dropped.
 
 Pages connect to it directly, so put it behind HTTPS (your reverse proxy, or
 a Cloudflare Tunnel) and give the server its address and the same secret:

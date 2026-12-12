@@ -98,9 +98,14 @@ catches every change the inputs don't explain without any rule about the game.
   would close that; it is left for later.
 - The page picks its clock's zone (within the server's time, any offset
   of up to 14 hours): a player can choose the time of day at each start.
-- A dropped connection (a laptop asleep, a network change) ends the session:
-  nothing more is saved until the page reloads, from the last stored save.
-  Reattaching a page to its running session is left for later.
+- A dropped connection (a phone's tab suspended, a laptop asleep, a network
+  change) doesn't end the session at once: the server's copy waits 10
+  minutes (RESUME_MS) for the page to come back to it, and the page sends
+  again the journal the server's copy hadn't said it has. Past that it ends,
+  and nothing more is saved until the page reloads, from the last stored
+  save. A closed tab's session waits as well (a socket's close doesn't say
+  why): it runs and stores what came as before, but holds its share of the
+  host for those minutes.
 - The page and the shadow must run the same engine: the page's build sends
   its version (a hash of the engine's source), and another one isn't checked
   (the page is told it's outdated and reloads, never a catch). Deploy the site

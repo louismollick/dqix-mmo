@@ -23,7 +23,7 @@
  *                   clock, so random encounters replay alike); never in production
  *
  * Routes:
- *   GET /session?ticket=T   the page's WebSocket: ShadowStart, then the journal
+ *   GET /session?ticket=T   the page's WebSocket: ShadowStart (or ShadowResume), then the journal
  *   GET /visit              a Visit room's WebSocket (with the secret): ShadowVisitStart, then its buttons
  *   GET /health             {"sessions": n, "visits": v, "max": m}
  *
@@ -39,10 +39,10 @@ import { cpus } from "node:os";
 import { join, resolve } from "node:path";
 import { SUPPORTED_ROM } from "@dqix-mmo/protocol/rom";
 import {
+  SHADOW_GONE,
   SHADOW_SECRET_HEADER,
   SHADOW_VISIT_PATH,
-  type ShadowMessage,
-  ShadowStart,
+  ShadowHello,
   ShadowVisitIn,
   type ShadowVisitOut,
   ShadowVisitStart,
@@ -53,7 +53,7 @@ import {
 import { buildGame } from "./build";
 import { drain } from "./drain";
 import { engineVersion } from "./engine-version";
-import { Session, type SessionConfig } from "./session";
+import { type PageSocket, Session, type SessionConfig } from "./session";
 import { VisitShadow } from "./visit";
 
 const env = (name: string, fallback?: string): string => {
@@ -118,7 +118,8 @@ function room(n: number): boolean {
   return true;
 }
 
-type Solo = { kind: "solo"; session: Session | null; token: string; ticket: Ticket };
+/** A page's socket: `page` (once it's open) is how its session talks to it. */
+type Solo = { kind: "solo"; session: Session | null; token: string; ticket: Ticket; page: PageSocket | null };
 /** A Visit room's socket: its messages before the Visit runs wait in `early`. */
 type Visit = { kind: "visit"; visit: VisitShadow | null; early: string[] | null };
 type Socket = Solo | Visit;
@@ -184,7 +185,8 @@ const server = Bun.serve<Socket>({
     const token = url.searchParams.get("ticket") ?? "";
     const ticket = await verifyTicket(secret, token);
     if (!ticketForSlot(ticket, slot)) return new Response("bad ticket", { status: 403 });
-    if (server.upgrade(req, { data: { kind: "solo", session: null, token, ticket } })) return undefined;
+    if (server.upgrade(req, { data: { kind: "solo", session: null, token, ticket, page: null } }))
+      return undefined;
     return new Response("WebSocket only", { status: 400 });
   },
   websocket: {
@@ -192,6 +194,8 @@ const server = Bun.serve<Socket>({
     perMessageDeflate: true, // the journal (the Ghosts' poses) compresses well
     open(ws) {
       sockets.add(ws);
+      if (ws.data.kind === "solo")
+        ws.data.page = { send: (m) => ws.send(JSON.stringify(m)), close: () => ws.close(1000, "done") };
     },
     message(ws, msg) {
       if (ws.data.kind === "visit") {
@@ -199,20 +203,30 @@ const server = Bun.serve<Socket>({
         return;
       }
       const data = ws.data;
-      const send = (m: ShadowMessage) => ws.send(JSON.stringify(m));
+      const page = data.page;
+      if (!page) return;
       if (typeof msg !== "string") {
-        data.session?.journal(new Uint8Array(msg));
+        data.session?.journal(new Uint8Array(msg), page);
         return;
       }
       if (data.session) return;
-      let start: ReturnType<typeof ShadowStart.safeParse>;
+      let start: ReturnType<typeof ShadowHello.safeParse>;
       try {
-        start = ShadowStart.safeParse(JSON.parse(msg));
+        start = ShadowHello.safeParse(JSON.parse(msg));
       } catch {
         return ws.close(1008, "bad start");
       }
       const t = data.ticket;
       if (!start.success) return ws.close(1008, "bad start");
+      // A page whose socket dropped, back: its session, if it's still there, goes on with this socket.
+      if (start.data.t === "resume") {
+        const from = start.data.from;
+        const session = [...sessions.values(), ...starting].find((s) => s.token === data.token);
+        if (!session?.resume(page, from)) return ws.close(SHADOW_GONE, "gone");
+        data.session = session;
+        return;
+      }
+      const send = page.send;
       const all = [...sessions.values(), ...starting];
       if (all.filter((s) => s.ticket.player === t.player && s.ticket.hero !== t.hero).length >= PER_ACCOUNT) {
         send({ t: "error", message: "this account already plays as many Heroes as it can at once" });
@@ -222,10 +236,9 @@ const server = Bun.serve<Socket>({
         send({ t: "error", message: "the server's copies are all busy" });
         return ws.close(1013, "busy");
       }
-      const session = new Session(t, data.token, cfg, send, () => {
+      const session = new Session(t, data.token, cfg, page, () => {
         starting.delete(session);
         if (sessions.get(t.hero) === session) sessions.delete(t.hero);
-        ws.close(1000, "done");
       });
       data.session = session;
       starting.add(session);
@@ -241,7 +254,7 @@ const server = Bun.serve<Socket>({
       sockets.delete(ws);
       // A Visit's room gone: run what came and store who got home (as its "end").
       if (ws.data.kind === "visit") ws.data.visit?.end();
-      else ws.data.session?.leave(`the page's socket closed (${code})`);
+      else if (ws.data.page) ws.data.session?.socketClosed(ws.data.page, code);
     },
   },
 });

@@ -5,7 +5,8 @@
  * the page's WebSocket) through the engine in shadow mode, stores each save
  * that copy writes, and if the two games' memory ever differs it tells the
  * server (the lease is void: nothing after the last stored save counts) and
- * the page.
+ * the page. A page whose socket dropped may come back to it (resume) within
+ * RESUME_MS; meanwhile it runs what it has.
  */
 import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -14,6 +15,7 @@ import { dqvcWeek } from "@dqix-mmo/protocol/dqvc";
 import { emptyCard, storable } from "@dqix-mmo/protocol/save";
 import {
   OPENING_SKIP_S,
+  RESUME_MS,
   SHADOW_PATH,
   SHADOW_SECRET_HEADER,
   SHADOW_WIDE_CULL,
@@ -56,8 +58,17 @@ export interface SessionConfig {
   version: string;
   /** Tests only (SHADOW_ANY_CLOCK=1, apps/web/e2e/run.ts): a game may boot at any time, so a pinned clock replays alike. */
   anyClock?: boolean;
-  /** Where a session's one line about how it ended goes (default: the host's log). */
+  /** Where a session's one line about how it ended goes (default: the host's log); and one each time its page came back. */
   log?: (line: string) => void;
+  /** How long it waits for a page whose socket dropped (default RESUME_MS; tests wait less). */
+  resumeMs?: number;
+}
+
+/** The page's socket, as a session talks to it. */
+export interface PageSocket {
+  send(m: ShadowMessage): void;
+  /** Done: the session ended (its last message, if any, went first). */
+  close(): void;
 }
 
 /** Waits between tries of a save the server didn't take, and when to give up. */
@@ -85,16 +96,32 @@ export class Session {
   private storedAt = 0;
   /** Why the page left (leave()): the end line's reason once the engine has run to the journal's end. */
   private left = "the page left";
+  private leaving = false;
+  /** The journal's pieces (binary messages) taken, and the number of the next one from the page's socket (resume). */
+  private got = 0;
+  private next = 0;
+  /** While the page's socket is gone: until it comes back (resume), or leaves. */
+  private away: ReturnType<typeof setTimeout> | null = null;
 
   constructor(
     readonly ticket: Ticket,
-    private readonly token: string,
+    /** The ticket as the page sent it: a page that comes back sends the same one. */
+    readonly token: string,
     private readonly cfg: SessionConfig,
-    private readonly send: (m: ShadowMessage) => void,
-    /** Called once when the session is done (the page's socket closes after it). */
+    /** The page's socket; null while it's gone (detach). */
+    private page: PageSocket | null,
+    /** Called once when the session is done, after its page's socket is closed. */
     private readonly done: () => void,
   ) {
     this.dir = join(cfg.work, crypto.randomUUID());
+  }
+
+  private send(m: ShadowMessage): void {
+    this.page?.send(m);
+  }
+
+  private progress(): void {
+    this.send({ t: "progress", frame: this.frame, pending: this.pending(), got: this.got });
   }
 
   /**
@@ -167,9 +194,12 @@ export class Session {
   /** When the page last sent journal (ms): a tab that stopped (hidden, asleep) is let go (main.ts). */
   heard = Date.now();
 
-  /** A piece of the journal from the page. */
-  journal(bytes: Uint8Array): void {
+  /** A piece of the journal from the page's socket `from` (an old one's, after another took over, doesn't count). */
+  journal(bytes: Uint8Array, from: PageSocket): void {
+    if (from !== this.page) return;
     this.heard = Date.now();
+    if (this.next++ < this.got) return; // (sent again after a resume: taken already)
+    this.got++;
     if (this.closed) return;
     if (this.proc) {
       this.proc.stdin.write(bytes);
@@ -181,8 +211,50 @@ export class Session {
     else this.early.push(bytes);
   }
 
+  /**
+   * The page's socket `page` closed with `code` (one another took over
+   * doesn't count). 1000: the page closed it (it stopped saving), so it
+   * leaves. Anything else, it waits for the page to come back (resume), and
+   * leaves if it doesn't within RESUME_MS; the engine runs what came meanwhile.
+   */
+  socketClosed(page: PageSocket, code: number): void {
+    if (page !== this.page || this.finished) return;
+    this.page = null;
+    const why = `the page's socket closed (${code})`;
+    if (code === 1000) this.leave(why);
+    else
+      this.away = setTimeout(
+        () => this.leave(`${why}, and it didn't come back`),
+        this.cfg.resumeMs ?? RESUME_MS,
+      );
+  }
+
+  /**
+   * The page came back on a new socket, whose journal starts at piece `from`
+   * (ShadowResume): it takes over from the one before (if that's still
+   * open). False if the session can't go on with it: it ended or is
+   * leaving, or pieces are missing.
+   */
+  resume(page: PageSocket, from: number): boolean {
+    if (this.leaving || this.finished || from > this.got) return false;
+    if (this.away) clearTimeout(this.away);
+    this.away = null;
+    const old = this.page;
+    this.page = page;
+    old?.close();
+    this.next = from;
+    (this.cfg.log ?? console.log)(
+      `solo hero=${this.ticket.hero} player=${this.ticket.player}: its page came back at frame ${this.frame}`,
+    );
+    this.progress(); // (what it has: the page sends only what's after it from now on)
+    return true;
+  }
+
   /** The page left (`why`, for the log): the engine runs to the journal's end, stores the last save, and stops. */
   leave(why: string): void {
+    if (this.leaving || this.finished) return;
+    this.leaving = true;
+    if (this.away) clearTimeout(this.away);
     this.left = why;
     if (this.proc) void this.proc.stdin.end();
     else this.stop(why);
@@ -214,7 +286,7 @@ export class Session {
     const frame = Number(f);
     if (what === "ok") {
       this.frame = frame;
-      this.send({ t: "progress", frame, pending: this.pending() });
+      this.progress();
     } else if (what === "save") {
       this.store(Uint8Array.from(atob(rest), (c) => c.charCodeAt(0)));
     } else if (what === "mismatch") {
@@ -265,7 +337,7 @@ export class Session {
       this.storedAt = Date.now();
       if (this.waiting === save) this.waiting = null;
       if (this.finished) break;
-      this.send({ t: "progress", frame: this.frame, pending: this.waiting ? 1 : 0 });
+      this.send({ t: "progress", frame: this.frame, pending: this.waiting ? 1 : 0, got: this.got });
     }
     this.storing = null;
   }
@@ -326,7 +398,10 @@ export class Session {
         `frame ${this.frame}, saves ${this.written} written ${this.stored} stored${last}: ${why}`,
     );
     this.closed = true;
+    if (this.away) clearTimeout(this.away);
     rmSync(this.dir, { recursive: true, force: true });
+    this.page?.close();
+    this.page = null;
     this.done();
   }
 

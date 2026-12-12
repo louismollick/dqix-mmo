@@ -11,6 +11,10 @@
  *      (SHADOW_TICKET_HEADER).
  *   2. The page opens a WebSocket to `${url}/session?ticket=...`, sends
  *      ShadowStart (text), then the journal as it plays (binary messages).
+ *      If the connection drops (a phone's tab suspended, the network gone
+ *      for a moment), the server's copy waits RESUME_MS for the page: it
+ *      opens the same address again, sends ShadowResume, then the journal
+ *      again from the first piece the server's copy hadn't said it has.
  *   3. The shadow host fetches the save from the server, runs the game, and
  *      stores each save it writes (PUT /api/shadow/save?ticket=..., with
  *      SHADOW_SECRET_HEADER). If the fingerprints ever differ it tells the
@@ -157,10 +161,29 @@ export const ShadowStart = z.object({
 });
 export type ShadowStart = z.infer<typeof ShadowStart>;
 
+/**
+ * The page's first message on a new socket to a session whose socket dropped:
+ * the journal it sends next starts at its piece `from` (each binary message
+ * is a piece, counted from the session's first). The shadow host skips the
+ * pieces it has, or closes with SHADOW_GONE if it can't go on.
+ */
+export const ShadowResume = z.object({ t: z.literal("resume"), from: z.number().int().min(0) });
+/** The page's first message on a socket: a session's start, or its resume. */
+export const ShadowHello = z.discriminatedUnion("t", [ShadowStart, ShadowResume]);
+export type ShadowHello = z.infer<typeof ShadowHello>;
+/** How long the server's copy waits for a page whose socket dropped to come back (ms); then it ends the session. */
+export const RESUME_MS = 10 * 60 * 1000;
+/** The shadow host's close code for a ShadowResume it can't take: the session ended (or never was). */
+export const SHADOW_GONE = 4404;
+
 /** The shadow host's messages to the page (net/shadow.ts parses them). */
 export const ShadowMessage = z.discriminatedUnion("t", [
-  /** Checked up to this frame (the game's own count), with this many saves not stored yet. */
-  z.object({ t: z.literal("progress"), frame: z.number(), pending: z.number() }),
+  /**
+   * Checked up to this frame (the game's own count), with this many saves
+   * not stored yet; `got`: the journal's pieces it has (the page keeps the
+   * ones after them, to send again after a dropped connection).
+   */
+  z.object({ t: z.literal("progress"), frame: z.number(), pending: z.number(), got: z.number() }),
   /** The game's memory stopped matching at this frame: nothing after the last stored save counts. */
   z.object({ t: z.literal("caught"), frame: z.number() }),
   /** The session can't be checked (no shadow free, a bad start...): its saves aren't stored. */
