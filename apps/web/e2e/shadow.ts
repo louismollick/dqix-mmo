@@ -13,8 +13,11 @@
  *      is one its shadow wrote (the auto-save's quick save: pages store none).
  *   2. The cheat, by player A: within seconds A's page says the game stopped
  *      matching, the server's save still has the gold from before, and
- *      opening the Hero again starts from that last checked save. B plays on.
- * Screenshots: e2e/shadow-playing.png, e2e/shadow-caught.png (gitignored).
+ *      opening the Hero again starts from that last checked save, as does
+ *      the stop's "Restart now?" Yes; caught again, its No plays on unsaved.
+ *      B plays on.
+ * Screenshots: e2e/shadow-playing.png, e2e/shadow-caught.png, e2e/shadow-caught-phone.png,
+ * e2e/shadow-not-saving.png (gitignored).
  *
  * Through e2e/run.ts (a stack of its own: the server, its shadow host and `vite`).
  *
@@ -54,6 +57,14 @@ const game = (page: Page) =>
     };
   }, GOLD);
 const goldOf = (s: Uint8Array) => new DataView(s.buffer, s.byteOffset).getUint32(0x8000 + 11448, true);
+
+/** The cheat: 99,999 gold written straight into the game's memory, as browser devtools would. */
+const cheat = (page: Page) =>
+  page.evaluate((gold) => {
+    const m = window.__dqix?.module;
+    if (!m) throw new Error("no window.__dqix");
+    new DataView(m.HEAPU8.buffer, m._dqix_ram() + gold, 4).setUint32(0, 99_999, true);
+  }, GOLD);
 
 /** A player's few seconds: walk, turn the camera, the menu, and A (fights what it runs into). */
 async function play(page: Page, round: number) {
@@ -127,12 +138,10 @@ try {
   if (pages.length > 1) check("each saw the other on the field", sawGhosts);
 
   // 2. The cheat, by A: the gold, written straight into the game's memory.
-  const before = (await game(a))?.gold;
-  await a.evaluate((gold) => {
-    const m = window.__dqix?.module;
-    if (!m) throw new Error("no window.__dqix");
-    new DataView(m.HEAPU8.buffer, m._dqix_ram() + gold, 4).setUint32(0, 99_999, true);
-  }, GOLD);
+  // The gold in A's save on the server: the game's own can be more (a battle won since the
+  // auto-save's one quick save), and only the save is what a caught game goes back to (issue #111)
+  const before = goldOf(await keptSave(a));
+  await cheat(a);
   const t1 = Date.now();
   let caught = await game(a);
   while (!caught?.stopped && Date.now() - t1 < 20_000) {
@@ -146,9 +155,13 @@ try {
   );
   await a.getByText(/stopped matching/).waitFor();
   await a.screenshot({ path: "e2e/shadow-caught.png" });
+  const desktop = a.viewportSize();
+  await a.setViewportSize({ width: 844, height: 390 }); // a phone on its side
+  await a.screenshot({ path: "e2e/shadow-caught-phone.png" });
+  if (desktop) await a.setViewportSize(desktop);
   const kept = await keptSave(a);
   check(
-    `A: the server's save kept the gold from before (${goldOf(kept)}, the game had ${before})`,
+    `A: the server's save kept the gold from before the cheat (${goldOf(kept)}, it had ${before})`,
     goldOf(kept) === before,
   );
   const again = await a.evaluate(async () => {
@@ -159,6 +172,37 @@ try {
     return [...new Uint8Array(await r.arrayBuffer())];
   });
   check("A: the Hero opens again at its last checked save", goldOf(new Uint8Array(again)) === before);
+  // The stop asks "Restart now?": its Yes reloads the Hero into its last checked save, followed again
+  await a.getByText("Restart now?").waitFor();
+  await Promise.all([a.waitForEvent("load"), a.getByRole("button", { name: "Yes" }).click()]);
+  await a
+    .locator('input[type="file"]')
+    .setInputFiles(rom)
+    .catch(() => {}); // the ROM again if asked
+  const t2 = Date.now();
+  let restarted = await game(a).catch(() => null);
+  while (!(restarted && restarted.frame > 2600 && restarted.checked > 0) && Date.now() - t2 < 300_000) {
+    await sleep(500);
+    restarted = await game(a).catch(() => null);
+  }
+  check(
+    `A: Restart now's Yes went back into the game at its last checked save (${restarted?.gold} gold), followed again (checked ${restarted?.checked})`,
+    !!restarted && restarted.gold === before && restarted.stopped === null && restarted.checked > 0,
+  );
+  // Caught again, its No: the cover goes and the game plays on, with a line that it isn't saved
+  // (a No that left the cover up, or hid that nothing is saved any more)
+  await cheat(a);
+  await a.getByText("Restart now?").waitFor();
+  await a.getByRole("button", { name: "No" }).click();
+  const f0 = (await game(a))?.frame ?? 0;
+  await sleep(1000);
+  check(
+    "A: Restart now's No plays on, saying it isn't saved",
+    (await a.getByText("Not saving").isVisible()) &&
+      !(await a.getByText("Restart now?").isVisible()) &&
+      ((await game(a))?.frame ?? 0) > f0,
+  );
+  await a.screenshot({ path: "e2e/shadow-not-saving.png" });
   if (pages[1]) {
     const b0 = await game(pages[1]);
     await play(pages[1], 0);
