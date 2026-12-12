@@ -6,7 +6,10 @@
 #include <string.h>
 #include "upstream_globals.h"
 
-static inline void repeat_3d_row(int y, uint32_t* line6, uint32_t* dst) {
+static inline int repeat_3d_row(int y, uint32_t* line6, uint32_t* dst) {
+#ifdef DQIX_PIXDBG
+    return 0;  /* DQIX_PIX logs the layers at an arbitrary column. */
+#endif
     int row = y * 256;
     uint8_t* info = g_comp_info + row * 4;
     uint32_t raw = line6[0], rgb = dst[0], under = g_comp_c2[row], blend;
@@ -20,4 +23,5 @@ static inline void repeat_3d_row(int y, uint32_t* line6, uint32_t* dst) {
     memset(g_comp_layers[0] + row, g_comp_layers[0][row], 256);
     memset(g_eng_layer[0] + row, g_eng_layer[0][row], 256);
     memset(g_comp_layer + row, g_comp_layer[row], 256);
+    return 1;
 }
