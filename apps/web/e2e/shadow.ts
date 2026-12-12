@@ -23,8 +23,8 @@
  *      opening the Hero again starts from that last checked save, as does
  *      the stop's "Restart now?" Yes; caught again, its No plays on unsaved.
  *      B plays on.
- * Screenshots: e2e/shadow-playing.png, e2e/shadow-caught.png, e2e/shadow-caught-phone.png,
- * e2e/shadow-not-saving.png (gitignored).
+ * Screenshots: e2e/shadow-playing.png, e2e/shadow-resumed.png (A just after the suspend),
+ * e2e/shadow-caught.png, e2e/shadow-caught-phone.png, e2e/shadow-not-saving.png (gitignored).
  *
  * Through e2e/run.ts (a stack of its own: the server, its shadow host and `vite`).
  *
@@ -217,8 +217,16 @@ try {
   await sleep(20_000);
   await cdp.send("Debugger.resume");
   await cdp.send("Debugger.disable");
+  // the player is told while the page gets back to it (GameView's banner)
+  const retrying = a.getByText(/retrying/);
+  const told = await retrying.waitFor({ timeout: 5000 }).then(
+    () => true,
+    () => false,
+  );
+  await a.screenshot({ path: "e2e/shadow-resumed.png" });
   const suspended = await checkedPast(a, atPause + 600);
   check(`A: after a 20 s suspend, the server's copy goes on checking (${suspended ?? "ok"})`, !suspended);
+  check("A: told it's retrying meanwhile, and not once it's back", told && !(await retrying.isVisible()));
   // ...and while it plays (a network blip): what it sent that never got there is sent again
   const atBlip = (await game(a))?.frame ?? 0;
   lineA.cut();
