@@ -75,6 +75,14 @@ async function walkTo(page: Page, key: string, axis: "x" | "z", to: number) {
   await page.keyboard.up(key);
   await sleep(300);
 }
+/**
+ * The engine's own presses (DQIX_INPUT, after BOOT's): up to the lift man by
+ * Erinn's counter, and A twice, to his Yes/No. By the game's frame, so the
+ * same steps every run however slow the machine: a walk timed or steered from
+ * here overshot him under load. The Hero is free by frame 2400 and the checks
+ * before his are done by about 3200.
+ */
+const LIFT = "4000:UP:25;4060:LEFT:50;4120:UP:45;4200:A:5;4400:A:5";
 let fails = 0;
 async function check(page: Page, ok: boolean, what: string) {
   console.log(`${ok ? "ok  " : "FAIL"} ${what}`);
@@ -123,7 +131,7 @@ try {
   page.on("pageerror", (e) => console.log("pageerror:", e.message));
   const id = await prepare(page, save);
   await page.goto(
-    `${APP}?${new URLSearchParams({ hero: id, DQIX_INPUT: BOOT, ...PINNED_CLOCK, ...DEV_PARAMS })}`,
+    `${APP}?${new URLSearchParams({ hero: id, DQIX_INPUT: `${BOOT};${LIFT}`, ...PINNED_CLOCK, ...DEV_PARAMS })}`,
   );
   await page.locator('input[type="file"]').setInputFiles(rom);
   const cdp = await context.newCDPSession(page);
@@ -132,6 +140,8 @@ try {
     ready = (await hero(page))?.free === 1 ? ready + 1 : 0;
     if (Date.now() - start > 360_000) throw new Error("timed out");
   }
+  const start = await hero(page); // (before LIFT walks)
+  if (!start) throw new Error("no Hero");
 
   await check(page, await page.locator("[data-button=a]").isVisible(), "the touch controls show on a phone");
   await page.screenshot({ path: "e2e/touch-field.png" });
@@ -150,19 +160,7 @@ try {
   // The lift man by Erinn's counter asks a Yes/No. The game's walk flag stays
   // "free" while an ordinary person talks, so the stick used to drag the
   // stylus there instead of pressing Down: on a phone, No couldn't be picked.
-  // (walked with keys, by the Hero's place; a tap on the field brings the controls back)
-  const field = { x: 422, y: 200 };
-  const start = await hero(page);
-  if (!start) throw new Error("no Hero");
-  const unit = 4096; // fx32
-  await walkTo(page, "KeyW", "z", start.z - 1.3 * unit);
-  await walkTo(page, "KeyA", "x", start.x - 4.4 * unit);
-  await walkTo(page, "KeyW", "z", start.z - 4.8 * unit); // up to him: he stops the Hero short of it
-  await tap(cdp, field);
-  await tap(cdp, await middle(page, "[data-button=a]"));
-  await untilTalk(page, 1);
-  await tap(cdp, await middle(page, "[data-button=a]"));
-  await check(page, await untilTalk(page, 6), "the lift man asks a Yes/No");
+  await check(page, await untilTalk(page, 6, 60_000), "the lift man asks a Yes/No (LIFT)");
   await push(cdp, page, 0, 40, 50); // (Down held ~10 frames: not long enough to repeat back to Yes)
   await sleep(300);
   await check(page, (await talk(page)).cursor === 1, "the stick moves the Yes/No's cursor down to No");
@@ -172,10 +170,11 @@ try {
     await sleep(1500);
   }
   await check(page, await untilTalk(page, 0), "the talk ends");
-  await walkTo(page, "KeyS", "z", start.z - 1.3 * unit); // back to Erinn's counter
+  // Back to Erinn's counter, with keys (a tap on the field brings the controls back)
+  await walkTo(page, "KeyS", "z", start.z - 1.3 * 4096);
   await walkTo(page, "KeyD", "x", start.x);
   await walkTo(page, "KeyS", "z", start.z);
-  await tap(cdp, field);
+  await tap(cdp, { x: 422, y: 200 });
 
   let before = await hero(page);
   await push(cdp, page, 40, 0, 800);
