@@ -223,7 +223,7 @@ export class ShadowSaver {
       case "caught":
         this.stop(
           "shadow caught",
-          "Your game stopped matching the server's copy of it, so it was put back to its last checked save.",
+          "Your game stopped matching the server's copy of it, so nothing more is saved here: your Hero stays at its last checked save.",
         );
         break;
       case "error":

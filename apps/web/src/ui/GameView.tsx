@@ -606,7 +606,7 @@ function Playing(props: {
       )}
       {stopped &&
         (playOn ? (
-          <Banner error>Not saving</Banner>
+          !error && <Banner error>Not saving</Banner> // (an error, in the same place, says why already)
         ) : (
           // Yes reloads this Hero from its newest stored save; No plays on, unsaved
           <Cover>
