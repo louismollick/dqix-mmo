@@ -107,9 +107,10 @@ cp "$(find "$TMP/repro" -name '*js_symbols.so' | head -1)" "$STAGE/sdk/link/js_s
 
 echo "== Capturing the compile line and the headers generated C includes"
 printf '#include "cpu.h"\n#include "dispatch.h"\n' > "$TMP/gen.c"
+# NO_COLOR makes host clang add -fno-color-diagnostics, which the browser's clang rejects.
 # shellcheck disable=SC2086
 "$PY" - "$STAGE/sdk" "$TMP/gen.c" \
-  "$(emcc -### $WEB_CFLAGS $WEB_PORTABLE -Iruntime -c "$TMP/gen.c" -o "$TMP/gen.o" 2>&1 | tail -1)" \
+  "$(env -u NO_COLOR emcc -### $WEB_CFLAGS $WEB_PORTABLE -Iruntime -c "$TMP/gen.c" -o "$TMP/gen.o" 2>&1 | tail -1)" \
   "$(emcc -M $WEB_CFLAGS $WEB_PORTABLE -Iruntime -c "$TMP/gen.c")" <<'EOF'
 import os, shlex, shutil, sys
 sdk, src, cc1, deps = sys.argv[1:]

@@ -33,7 +33,12 @@ const bundleVersion = () => readFileSync(join(ROOT, "build/toolchain/version"), 
 /** Builds the toolchain bundle (its output only when it fails). */
 function buildBundle() {
   try {
-    execFileSync(join(ROOT, "scripts/build-toolchain-bundle.sh"), { stdio: "pipe", maxBuffer: 1 << 28 });
+    execFileSync(join(ROOT, "scripts/build-toolchain-bundle.sh"), {
+      // NO_COLOR used to change cc1.txt and break the full build on the first generated file.
+      env: { ...process.env, NO_COLOR: "1" },
+      stdio: "pipe",
+      maxBuffer: 1 << 28,
+    });
   } catch (e) {
     console.log(String((e as { stderr?: Buffer }).stderr ?? e).slice(-4000));
     throw new Error("the toolchain bundle didn't build");
