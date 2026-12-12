@@ -25,9 +25,8 @@ import { SocialClient } from "../net/social";
 import { report } from "../report";
 import { visitUrl } from "../visit/VisitView";
 import { Controls } from "./Controls";
-import { Feedback } from "./Feedback";
 import { HudFrame } from "./hud-frame";
-import { Banner, Command, Cover, GAME, GL_CANVAS, OVER_CANVAS, OVER_GAME } from "./kit";
+import { Banner, Command, Cover, GAME, GL_CANVAS, Menu, OVER_CANVAS, OVER_GAME } from "./kit";
 import { SkipAsk, Skipping } from "./Skip";
 import { type Picked, Social } from "./Social";
 import { Screens } from "./screens";
@@ -581,6 +580,9 @@ function Playing(props: {
     },
     () => saver.stopped ?? (saver.failing ? "failing" : "ok"),
   );
+  const stopped = saving !== "ok" && saving !== "failing";
+  /** The player answered No to restarting: the game goes on, with a line that it isn't saved. */
+  const [playOn, setPlayOn] = useState(false);
 
   // An ask was answered yes (ours or theirs): both already said so, so off to the Visit.
   useEffect(
@@ -602,15 +604,26 @@ function Playing(props: {
       {leaving && (saving === "ok" || saving === "failing") && (
         <Banner>Saving before the Visit (once you're out of menus and battles)</Banner>
       )}
-      {saving !== "ok" && saving !== "failing" && (
-        <Cover>
-          <div className="win max-w-[480px] px-5 py-4">
-            <p className="mb-3 font-serif font-medium">{saving}</p>
-            <Command onClick={() => location.replace("/")}>Your Heroes</Command>
-            <Feedback className="mt-2" />
-          </div>
-        </Cover>
-      )}
+      {stopped &&
+        (playOn ? (
+          <Banner error>Not saving</Banner>
+        ) : (
+          // Yes reloads this Hero from its newest stored save; No plays on, unsaved
+          <Cover>
+            <div className="win max-w-[480px] px-5 py-4 font-serif font-medium">
+              <p>{saving}</p>
+              <p className="mt-3">Restart now?</p>
+              <Menu
+                row
+                className="mt-1"
+                items={[
+                  { label: "Yes", onClick: () => location.reload() },
+                  { label: "No", onClick: () => setPlayOn(true) },
+                ]}
+              />
+            </div>
+          </Cover>
+        ))}
       <Social
         token={props.token}
         room={room}

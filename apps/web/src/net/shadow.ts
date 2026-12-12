@@ -148,7 +148,7 @@ export class ShadowSaver {
     this.ws.onclose = () =>
       this.stop(
         "shadow lost",
-        "Lost the connection to the server's copy of your game: nothing more is saved here. Reload to go on.",
+        "Lost the connection to the server's copy of your game: nothing more is saved here.",
       );
   }
 
@@ -208,7 +208,7 @@ export class ShadowSaver {
     if (!parsed.success) {
       this.stop(
         "shadow stopped",
-        "The server's copy sent something this page doesn't know: reload the page.",
+        "The server's copy sent something this page doesn't know, so nothing more is saved here.",
       );
       return;
     }
@@ -223,7 +223,7 @@ export class ShadowSaver {
       case "caught":
         this.stop(
           "shadow caught",
-          "Your game stopped matching the server's copy of it, so it was put back to its last checked save. Reload your Hero to go on from there.",
+          "Your game stopped matching the server's copy of it, so it was put back to its last checked save.",
         );
         break;
       case "error":
@@ -237,7 +237,7 @@ export class ShadowSaver {
         if (reloadForUpdate()) break;
         this.stop(
           "shadow outdated",
-          "This page runs another version of the game than the server's copy: reload the page.",
+          "This page runs another version of the game than the server's copy, so nothing more is saved here.",
         );
         break;
       default:

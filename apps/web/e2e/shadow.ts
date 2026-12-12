@@ -13,7 +13,8 @@
  *      is one its shadow wrote (the auto-save's quick save: pages store none).
  *   2. The cheat, by player A: within seconds A's page says the game stopped
  *      matching, the server's save still has the gold from before, and
- *      opening the Hero again starts from that last checked save. B plays on.
+ *      opening the Hero again starts from that last checked save, as does
+ *      the stop's "Restart now?" Yes. B plays on.
  * Screenshots: e2e/shadow-playing.png, e2e/shadow-caught.png (gitignored).
  *
  * Through e2e/run.ts (a stack of its own: the server, its shadow host and `vite`).
@@ -159,6 +160,23 @@ try {
     return [...new Uint8Array(await r.arrayBuffer())];
   });
   check("A: the Hero opens again at its last checked save", goldOf(new Uint8Array(again)) === before);
+  // The stop asks "Restart now?": its Yes reloads the Hero into its last checked save, followed again
+  await a.getByText("Restart now?").waitFor();
+  await Promise.all([a.waitForEvent("load"), a.getByRole("button", { name: "Yes" }).click()]);
+  await a
+    .locator('input[type="file"]')
+    .setInputFiles(rom)
+    .catch(() => {}); // the ROM again if asked
+  const t2 = Date.now();
+  let restarted = await game(a).catch(() => null);
+  while (!(restarted && restarted.frame > 2600 && restarted.checked > 0) && Date.now() - t2 < 300_000) {
+    await sleep(500);
+    restarted = await game(a).catch(() => null);
+  }
+  check(
+    `A: Restart now's Yes went back into the game at its last checked save (${restarted?.gold} gold), followed again (checked ${restarted?.checked})`,
+    !!restarted && restarted.gold === before && restarted.stopped === null && restarted.checked > 0,
+  );
   if (pages[1]) {
     const b0 = await game(pages[1]);
     await play(pages[1], 0);
