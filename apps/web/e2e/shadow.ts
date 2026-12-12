@@ -15,7 +15,7 @@
  *      matching, the server's save still has the gold from before, and
  *      opening the Hero again starts from that last checked save, as does
  *      the stop's "Restart now?" Yes. B plays on.
- * Screenshots: e2e/shadow-playing.png, e2e/shadow-caught.png (gitignored).
+ * Screenshots: e2e/shadow-playing.png, e2e/shadow-caught.png, e2e/shadow-caught-phone.png (gitignored).
  *
  * Through e2e/run.ts (a stack of its own: the server, its shadow host and `vite`).
  *
@@ -128,7 +128,9 @@ try {
   if (pages.length > 1) check("each saw the other on the field", sawGhosts);
 
   // 2. The cheat, by A: the gold, written straight into the game's memory.
-  const before = (await game(a))?.gold;
+  // The gold in A's save on the server: the game's own can be more (a battle won since the
+  // auto-save's one quick save), and only the save is what a caught game goes back to (issue #111)
+  const before = goldOf(await keptSave(a));
   await a.evaluate((gold) => {
     const m = window.__dqix?.module;
     if (!m) throw new Error("no window.__dqix");
@@ -147,9 +149,13 @@ try {
   );
   await a.getByText(/stopped matching/).waitFor();
   await a.screenshot({ path: "e2e/shadow-caught.png" });
+  const desktop = a.viewportSize();
+  await a.setViewportSize({ width: 844, height: 390 }); // a phone on its side
+  await a.screenshot({ path: "e2e/shadow-caught-phone.png" });
+  if (desktop) await a.setViewportSize(desktop);
   const kept = await keptSave(a);
   check(
-    `A: the server's save kept the gold from before (${goldOf(kept)}, the game had ${before})`,
+    `A: the server's save kept the gold from before the cheat (${goldOf(kept)}, it had ${before})`,
     goldOf(kept) === before,
   );
   const again = await a.evaluate(async () => {
