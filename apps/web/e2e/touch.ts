@@ -1,6 +1,7 @@
 /**
- * The touch controls, end to end in the real app on a phone: in landscape the
- * stick walks (with another finger on A too), a quick tap on X opens the menu
+ * The touch controls, end to end in the real app on a phone: the stick moves
+ * the cursor of a Yes/No someone asks while talking, in landscape the stick
+ * walks (with another finger on A too), a quick tap on X opens the menu
  * and B closes it, a tap on the field doesn't touch the game, a pinch doesn't
  * zoom the page, the chat opens at the top and a key hides the controls; held
  * upright, the game is drawn turned and the stick still walks. On a 16:9
@@ -14,12 +15,13 @@
  *
  *   bun e2e/run.ts touch <rom.nds> <save.sav>
  *
- * Screenshots: e2e/touch-field.png, e2e/touch-field-16x9.png, e2e/touch-menu.png, e2e/touch-chat.png,
- * e2e/touch-upright.png, e2e/touch-upright-chat.png, e2e/touch-settings.png,
- * e2e/touch-classic.png
+ * Screenshots: e2e/touch-field.png, e2e/touch-field-16x9.png, e2e/touch-yes-no.png,
+ * e2e/touch-menu.png, e2e/touch-chat.png, e2e/touch-upright.png,
+ * e2e/touch-upright-chat.png, e2e/touch-settings.png, e2e/touch-classic.png
  * (and e2e/touch-fail-N.png for each failed check).
  */
 import type { CDPSession, Page } from "playwright-core";
+import { MSG_WINDOW } from "../src/game/ram";
 import { APP, BOOT, DEV_PARAMS, PINNED_CLOCK, prepare, profiles, sleep } from "./player";
 
 const [rom, save] = process.argv.slice(2);
@@ -43,6 +45,27 @@ async function until(page: Page, what: string, ok: (h: Hero) => boolean, ms = 10
   }
   console.log(`  (timed out waiting: ${what})`);
   return false;
+}
+/** The message window's state (0 closed, 1 a line waits for A, 6 a Yes/No waits) and its Yes/No's cursor (0 Yes, 1 No). */
+const talk = (page: Page) =>
+  page.evaluate((win) => {
+    const r = window.__dqix?.ram();
+    const w = r?.u32(win) ?? 0;
+    if (!r || w < 0x02000000 || w >= 0x02400000) return { state: 0, cursor: 0 };
+    return { state: r.u32(w + 0x9a0), cursor: r.u8(w + 0x11c) };
+  }, MSG_WINDOW);
+async function untilTalk(page: Page, state: number, ms = 10_000) {
+  for (const end = Date.now() + ms; Date.now() < end; await sleep(200))
+    if ((await talk(page)).state === state) return true;
+  console.log(`  (timed out waiting: message window state ${state})`);
+  return false;
+}
+/** A key held for `ms`. */
+async function hold(page: Page, key: string, ms: number) {
+  await page.keyboard.down(key);
+  await sleep(ms);
+  await page.keyboard.up(key);
+  await sleep(150);
 }
 let fails = 0;
 async function check(page: Page, ok: boolean, what: string) {
@@ -115,6 +138,32 @@ try {
   await page.screenshot({ path: "e2e/touch-field-16x9.png" });
   await page.setViewportSize({ width: 844, height: 390 });
   await sleep(1500);
+
+  // The lift man by Erinn's counter asks a Yes/No. The game's walk flag stays
+  // "free" while an ordinary person talks, so the stick used to drag the
+  // stylus there instead of pressing Down: on a phone, No couldn't be picked.
+  const field = { x: 422, y: 200 };
+  await hold(page, "KeyW", 420); // (keys walk the same steps every run; a tap on the field brings the controls back)
+  await hold(page, "KeyA", 830);
+  await hold(page, "KeyW", 750);
+  await tap(cdp, field);
+  await tap(cdp, await middle(page, "[data-button=a]"));
+  await untilTalk(page, 1);
+  await tap(cdp, await middle(page, "[data-button=a]"));
+  await check(page, await untilTalk(page, 6), "the lift man asks a Yes/No");
+  await push(cdp, page, 0, 40, 300);
+  await sleep(300);
+  await check(page, (await talk(page)).cursor === 1, "the stick moves the Yes/No's cursor down to No");
+  await page.screenshot({ path: "e2e/touch-yes-no.png" });
+  for (let i = 0; i < 8 && (await talk(page)).state !== 0; i++) {
+    await tap(cdp, await middle(page, "[data-button=a]"));
+    await sleep(1500);
+  }
+  await check(page, await untilTalk(page, 0), "the talk ends");
+  await hold(page, "KeyS", 750); // back to Erinn's counter
+  await hold(page, "KeyD", 830);
+  await hold(page, "KeyS", 420);
+  await tap(cdp, field);
 
   let before = await hero(page);
   await push(cdp, page, 40, 0, 800);
