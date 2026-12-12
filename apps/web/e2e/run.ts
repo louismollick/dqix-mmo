@@ -236,9 +236,9 @@ async function stack(root: string, tag: string): Promise<string> {
     DQIX_SHADOW_EXTRACT: game.extract,
     SHADOW_ANY_CLOCK: "1", // (the scripts pin the clock: player.ts)
   });
-  // Vite takes the first free port from 5199 itself: it is the page's origin, and a browser profile keeps
-  // the game it built per origin, so a run alone gets the same one each time
-  start(`${tag}vite`, ["bunx", "vite", "--port", "5199"], web, {
+  // Vite takes the first free port from 5199 (E2E_VITE_PORT: from there) itself: it is the page's origin,
+  // and a browser profile keeps the game it built per origin, so a run alone gets the same one each time
+  start(`${tag}vite`, ["bunx", "vite", "--port", process.env.E2E_VITE_PORT ?? "5199"], web, {
     DQIX_API: `http://localhost:${ports.api}`,
     DQIX_VITE_CACHE: join(STATE, `${tag}vite`),
     NO_COLOR: "1", // (its port, read from its log, isn't bold even if FORCE_COLOR is set)

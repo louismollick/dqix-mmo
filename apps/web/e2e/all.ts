@@ -156,24 +156,21 @@ const HOUR = 60 * 60_000;
 // Every script builds the game in its tab, as players do (relink checks that build)
 delete process.env.PREBUILT;
 
-/** Scripts that share browser profiles (A, B; Ann, Bobbo): run one after another, never side by side. */
-const SHARED = [
-  ["ghosts", "canvass", "invite"],
-  ["visit", "visit-shadow"],
-];
-const JOBS = Number(process.env.E2E_JOBS) || 3;
+/** Scripts that share browser profiles (A, B): run one after another, never side by side. */
+const SHARED = [["ghosts", "canvass", "invite"]];
+const JOBS = Math.max(1, Math.floor(Number(process.env.E2E_JOBS) || 3));
 
 const results = new Map<string, string>();
 let failed = 0;
 /** Runs one script through run.ts, its output to its log, and records its line. */
-async function runScript([name, ...args]: [string, ...string[]]) {
+async function runScript([name, ...args]: [string, ...string[]], port: number) {
   const log = join(LOGS, `${name}.log`);
   const t0 = Date.now();
   console.log(`${name}...`);
   const out = createWriteStream(log);
   const run = spawn("bun", ["e2e/run.ts", name, ...args], {
     cwd: WEB,
-    env: process.env,
+    env: { ...process.env, E2E_VITE_PORT: String(port) },
     stdio: ["ignore", "pipe", "pipe"],
     detached: true, // (a group of its own: stopped whole)
   });
@@ -197,7 +194,9 @@ async function runScript([name, ...args]: [string, ...string[]]) {
   console.log(line);
 }
 
-// Each lane: the scripts that share profiles, in SCRIPTS order; every other script alone
+// Each lane: the scripts that share profiles, in SCRIPTS order; every other script alone. Each
+// lane's vite port (the page's origin) is its own on every run, so its profiles' built game is found
+const port = (lane: typeof todo) => 5199 + SCRIPTS.findIndex(([s]) => s === lane[0]?.[0]);
 const lanes = new Map<string, typeof todo>();
 for (const script of todo.filter(([s]) => s !== "relink")) {
   const key = SHARED.find((g) => g.includes(script[0]))?.[0] ?? script[0];
@@ -207,11 +206,11 @@ const queue = [...lanes.values()];
 await Promise.all(
   Array.from({ length: JOBS }, async () => {
     for (let lane = queue.shift(); lane && !stopping; lane = queue.shift())
-      for (const script of lane) if (!stopping) await runScript(script);
+      for (const script of lane) if (!stopping) await runScript(script, port(lane));
   }),
 );
 const relink = todo.find(([s]) => s === "relink");
-if (relink && !stopping) await runScript(relink);
+if (relink && !stopping) await runScript(relink, port([relink]));
 undoRelink();
 if (stopping) process.exit(1);
 
