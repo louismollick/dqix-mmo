@@ -51,7 +51,7 @@ const talk = (page: Page) =>
   page.evaluate((win) => {
     const r = window.__dqix?.ram();
     const w = r?.u32(win) ?? 0;
-    if (!r || w < 0x02000000 || w >= 0x02400000) return { state: 0, cursor: 0 };
+    if (!r || w < 0x02000000 || w >= 0x023ff000) return { state: 0, cursor: 0 };
     return { state: r.u32(w + 0x9a0), cursor: r.u8(w + 0x11c) };
   }, MSG_WINDOW);
 async function untilTalk(page: Page, state: number, ms = 10_000) {
@@ -60,12 +60,20 @@ async function untilTalk(page: Page, state: number, ms = 10_000) {
   console.log(`  (timed out waiting: message window state ${state})`);
   return false;
 }
-/** A key held for `ms`. */
-async function hold(page: Page, key: string, ms: number) {
+/**
+ * A key held until the Hero's `axis` reaches `to` (fx32, like Hero's), or 5 s
+ * (a wall or a person in the way): it walks to the same spot however fast
+ * the page runs.
+ */
+async function walkTo(page: Page, key: string, axis: "x" | "z", to: number) {
+  const from = (await hero(page))?.[axis] ?? to;
   await page.keyboard.down(key);
-  await sleep(ms);
+  for (const end = Date.now() + 5000; Date.now() < end; await sleep(20)) {
+    const at = (await hero(page))?.[axis] ?? from;
+    if (to < from ? at <= to : at >= to) break;
+  }
   await page.keyboard.up(key);
-  await sleep(150);
+  await sleep(300);
 }
 let fails = 0;
 async function check(page: Page, ok: boolean, what: string) {
@@ -142,16 +150,20 @@ try {
   // The lift man by Erinn's counter asks a Yes/No. The game's walk flag stays
   // "free" while an ordinary person talks, so the stick used to drag the
   // stylus there instead of pressing Down: on a phone, No couldn't be picked.
+  // (walked with keys, by the Hero's place; a tap on the field brings the controls back)
   const field = { x: 422, y: 200 };
-  await hold(page, "KeyW", 420); // (keys walk the same steps every run; a tap on the field brings the controls back)
-  await hold(page, "KeyA", 830);
-  await hold(page, "KeyW", 750);
+  const start = await hero(page);
+  if (!start) throw new Error("no Hero");
+  const unit = 4096; // fx32
+  await walkTo(page, "KeyW", "z", start.z - 1.3 * unit);
+  await walkTo(page, "KeyA", "x", start.x - 4.4 * unit);
+  await walkTo(page, "KeyW", "z", start.z - 4.8 * unit); // up to him: he stops the Hero short of it
   await tap(cdp, field);
   await tap(cdp, await middle(page, "[data-button=a]"));
   await untilTalk(page, 1);
   await tap(cdp, await middle(page, "[data-button=a]"));
   await check(page, await untilTalk(page, 6), "the lift man asks a Yes/No");
-  await push(cdp, page, 0, 40, 300);
+  await push(cdp, page, 0, 40, 50); // (Down held ~10 frames: not long enough to repeat back to Yes)
   await sleep(300);
   await check(page, (await talk(page)).cursor === 1, "the stick moves the Yes/No's cursor down to No");
   await page.screenshot({ path: "e2e/touch-yes-no.png" });
@@ -160,9 +172,9 @@ try {
     await sleep(1500);
   }
   await check(page, await untilTalk(page, 0), "the talk ends");
-  await hold(page, "KeyS", 750); // back to Erinn's counter
-  await hold(page, "KeyD", 830);
-  await hold(page, "KeyS", 420);
+  await walkTo(page, "KeyS", "z", start.z - 1.3 * unit); // back to Erinn's counter
+  await walkTo(page, "KeyD", "x", start.x);
+  await walkTo(page, "KeyS", "z", start.z);
   await tap(cdp, field);
 
   let before = await hero(page);
