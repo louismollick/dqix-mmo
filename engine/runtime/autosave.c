@@ -36,6 +36,7 @@
 #include "journal.h"
 #include "ghost.h"
 #include "dqix_ram.h"
+#include "talk.h"
 
 #define CARD_STATE  (GAMESTATE + 0x5CC8u) /* the serializer sets it; put back as it was after ours */
 #define SERIALIZE   0x020A9EB8u   /* (task, image, flags, intermission): 0 on failure */
@@ -83,12 +84,8 @@ static uint32_t call(Cpu* c, uint32_t fn, uint32_t r0, uint32_t r1, uint32_t r2,
 
 static int is_ram(uint32_t a) { return (a >> 22) == (0x02000000u >> 22); }
 
-/* Free to walk: no dialogue, menu or battle (the walk flag is 2 in all three). */
-static int free_to_walk(void) {
-    uint32_t win = mem_read32(MSG_WINDOW);
-    int msg = is_ram(win) ? (int)mem_read32(win + 0x9a0) : 0;
-    return mem_read8(WALK_FLAG) == 1 && msg == 0;
-}
+/* Free to walk: no dialogue, menu or battle (the walk flag is 2 in menus and battles; talk.h). */
+static int free_to_walk(void) { return mem_read8(WALK_FLAG) == 1 && !talking(); }
 
 /* Once a frame (input.c): battles end even where the field's frame doesn't run. */
 void autosave_frame(void) {

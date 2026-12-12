@@ -20,6 +20,7 @@
 #include "battle_now.h"
 #include "autosave.h"
 #include "journal.h"
+#include "talk.h"
 
 typedef struct { uint64_t frame; uint32_t keys; int touch; int tx, ty; uint32_t len; } Press;
 
@@ -54,7 +55,7 @@ int g_analog_walk;
 #define FIELD_PTR 0x0F33E0
 static int free_to_walk(void) {
     uint32_t p; memcpy(&p, &g_main_ram[FIELD_PTR], 4);
-    return g_main_ram[WALK_FLAG] == 1 && p != 0;
+    return g_main_ram[WALK_FLAG] == 1 && p != 0 && !talking();
 }
 #define WALK_X 128
 #define WALK_Y 100
