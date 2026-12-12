@@ -3,7 +3,9 @@
  * stick walks (with another finger on A too), a quick tap on X opens the menu
  * and B closes it, a tap on the field doesn't touch the game, a pinch doesn't
  * zoom the page, the chat opens at the top and a key hides the controls; held
- * upright, the game is drawn turned and the stick still walks.
+ * upright, the game is drawn turned and the stick still walks. On a 16:9
+ * phone the minimap shows in the field (it was as big as on a wider phone,
+ * over the game's "X Menu", so the HUD hid it until someone talked).
  *
  * Needs your ROM and a save where the Hero can walk (make-test-save.ts
  * --place qr: AGENTS.md "The ROM and saves").
@@ -12,7 +14,7 @@
  *
  *   bun e2e/run.ts touch <rom.nds> <save.sav>
  *
- * Screenshots: e2e/touch-field.png, e2e/touch-menu.png, e2e/touch-chat.png,
+ * Screenshots: e2e/touch-field.png, e2e/touch-field-16x9.png, e2e/touch-menu.png, e2e/touch-chat.png,
  * e2e/touch-upright.png, e2e/touch-upright-chat.png, e2e/touch-settings.png,
  * e2e/touch-classic.png
  * (and e2e/touch-fail-N.png for each failed check).
@@ -102,6 +104,17 @@ try {
 
   await check(page, await page.locator("[data-button=a]").isVisible(), "the touch controls show on a phone");
   await page.screenshot({ path: "e2e/touch-field.png" });
+
+  await page.setViewportSize({ width: 667, height: 375 });
+  await sleep(1500);
+  await check(
+    page,
+    await page.locator(".minimap:not(.off)").isVisible(),
+    "the minimap shows in the field on a 16:9 phone",
+  );
+  await page.screenshot({ path: "e2e/touch-field-16x9.png" });
+  await page.setViewportSize({ width: 844, height: 390 });
+  await sleep(1500);
 
   let before = await hero(page);
   await push(cdp, page, 40, 0, 800);
