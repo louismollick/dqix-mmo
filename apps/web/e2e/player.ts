@@ -218,20 +218,21 @@ export async function prepare(
 /**
  * Opens the app in this player's profile with this save (a file, or its
  * bytes), then gives it the ROM: the game builds (or comes from OPFS) and
- * boots into the field by itself. `init` runs in the page before the app
- * (e.g. a stand-in controller); `params` replace or add URL params.
+ * boots into the field by itself. `setup` gets the player's browser before
+ * the app opens (e.g. a stand-in controller in the page, a route); `params`
+ * replace or add URL params.
  */
 export async function openPlayer(
   browser: Profiles,
   name: string,
   rom: string,
   save: string | Uint8Array,
-  init?: () => void,
+  setup?: (c: BrowserContext) => Promise<unknown>,
   /** More URL params for the page (dev only: the engine's environment, e.g. another DQIX_INPUT). */
   params: Record<string, string> = {},
 ): Promise<Page> {
   const context = await browser.context(name);
-  if (init) await context.addInitScript(init);
+  await setup?.(context);
   const page = context.pages()[0] as Page;
   page.on("pageerror", (e) => console.log(`${name} pageerror:`, e.message));
   const hero = await prepare(page, save);
