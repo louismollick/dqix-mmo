@@ -1,7 +1,7 @@
 /**
  * A language file, end to end in the real app: plays a save, loads the file
  * in the Controls panel (? > Language > Load a language file), starts the
- * game again with it, and screenshots the frames asked for (Enhanced: the
+ * game again with it (Restart now), and screenshots the frames asked for (Enhanced: the
  * file's text is drawn over the game's).
  *
  * Needs your ROM, a save, and a language file (docs/language-files.md).
@@ -54,7 +54,12 @@ try {
   if (process.env.LANGLOG) url.searchParams.set("DQIX_LANGLOG", process.env.LANGLOG); // the engine logs each page and what it matched
   for (const [k, v] of Object.entries(process.env))
     if (k.startsWith("DQIX_") && v) url.searchParams.set(k, v); // more of the engine's switches
-  await page.goto(url.href);
+  // Restart now reloads the page: its URL gets the presses first
+  await page.evaluate((href) => history.replaceState(null, "", href), url.href);
+  await Promise.all([
+    page.waitForEvent("load"),
+    page.locator(".controls-backdrop button", { hasText: "Restart now" }).click(),
+  ]);
   for (const f of frames.split(",").map(Number)) {
     await until(page, f);
     await page.screenshot({ path: `${out}/${f}.png` });

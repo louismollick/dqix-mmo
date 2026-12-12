@@ -215,7 +215,8 @@ function SaverRow() {
 /**
  * The Language row: the ROM's own languages, the language files loaded in
  * this browser, and a button to load one. The choice is stored at once and
- * applies the next time the game starts (`started`: the one it runs in now).
+ * applies the next time the game starts (`started`: the one it runs in now),
+ * or now with Restart now (the page again).
  */
 function LanguageRow({ started }: { started: LanguageChoice }) {
   const [chosen, setChosen] = useState(loadLanguage);
@@ -279,7 +280,18 @@ function LanguageRow({ started }: { started: LanguageChoice }) {
         {error ? (
           <p className="text-ko">{error}</p>
         ) : (
-          chosen !== started && <p className="text-grey">Applies the next time the game starts.</p>
+          chosen !== started && (
+            // The page again: the game starts over in the chosen language (a Hero's from their last save: ?hero=)
+            <p className="flex flex-wrap items-center gap-x-4 text-grey">
+              Applies the next time the game starts.
+              <span>
+                <button type="button" className="text-white" onClick={() => location.reload()}>
+                  Restart now
+                </button>{" "}
+                (from your last save)
+              </span>
+            </p>
+          )
         )}
       </td>
     </tr>
