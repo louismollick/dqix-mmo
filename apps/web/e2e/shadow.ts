@@ -11,13 +11,20 @@
  *      fighting what they run into, for a few minutes. Each shadow checks
  *      frame after frame and nothing differs; each Hero's save on the server
  *      is one its shadow wrote (the auto-save's quick save: pages store none).
- *   2. The cheat, by player A: within seconds A's page says the game stopped
+ *   2. A short suspend, by player A: their page stops (as a phone's tab does
+ *      when its screen locks) and its connection to the shadow host drops
+ *      meanwhile, which the page only finds out once it runs again; then the
+ *      connection drops again while it plays (a network blip). Each time the
+ *      page goes back to the same server's copy, which goes on checking it
+ *      and storing its saves. (This caught saving ending for good after a
+ *      phone's screen lock: the host saw the socket close with 1006.)
+ *   3. The cheat, by player A: within seconds A's page says the game stopped
  *      matching, the server's save still has the gold from before, and
  *      opening the Hero again starts from that last checked save, as does
  *      the stop's "Restart now?" Yes; caught again, its No plays on unsaved.
  *      B plays on.
- * Screenshots: e2e/shadow-playing.png, e2e/shadow-caught.png, e2e/shadow-caught-phone.png,
- * e2e/shadow-not-saving.png (gitignored).
+ * Screenshots: e2e/shadow-playing.png, e2e/shadow-resumed.png (A just after the suspend),
+ * e2e/shadow-caught.png, e2e/shadow-caught-phone.png, e2e/shadow-not-saving.png (gitignored).
  *
  * Through e2e/run.ts (a stack of its own: the server, its shadow host and `vite`).
  *
@@ -25,9 +32,11 @@
  * The saves: the Western Stornway field, e.g.
  *   bun scripts/make-test-save.ts base.sav a.sav --place stornway-field --party 1 --player 1   (b: --player 2)
  */
+import { type AddressInfo, connect, createServer, type Socket } from "node:net";
 import { parseArgs } from "node:util";
 import { hasQuickSave } from "@dqix-mmo/protocol/save";
-import type { Page } from "playwright-core";
+import { SHADOW_URL_HEADER } from "@dqix-mmo/protocol/shadow";
+import type { BrowserContext, Page } from "playwright-core";
 import { keptSave, openPlayer, profiles, sleep } from "./player";
 
 const { positionals, values } = parseArgs({
@@ -56,6 +65,63 @@ const game = (page: Page) =>
       others: room ? [...room.players.keys()].filter((id) => id !== room.you).length : 0,
     };
   }, GOLD);
+/**
+ * A line between a player's page and the shadow host that the script can cut
+ * as a phone's network does: the TCP connection closes without a WebSocket
+ * close, so the host sees 1006, and a paused page sees it only when it runs
+ * again. `route` points the player's Hero at it (the open's SHADOW_URL_HEADER).
+ */
+async function cuttable() {
+  let target: URL | null = null;
+  const live = new Set<Socket>();
+  const proxy = createServer((page) => {
+    if (!target) return void page.destroy();
+    const host = connect(Number(target.port), target.hostname);
+    for (const s of [page, host]) {
+      live.add(s);
+      s.on("close", () => live.delete(s));
+      s.on("error", () => {});
+    }
+    page.pipe(host).pipe(page);
+  });
+  await new Promise<void>((r) => proxy.listen(0, "localhost", r));
+  const { port } = proxy.address() as AddressInfo;
+  return {
+    route: (c: BrowserContext) =>
+      c.route("**/api/heroes/*/open**", async (route) => {
+        const r = await route.fetch();
+        const headers = r.headers();
+        const url = headers[SHADOW_URL_HEADER.toLowerCase()];
+        if (url) {
+          target = new URL(url);
+          headers[SHADOW_URL_HEADER.toLowerCase()] = `ws://localhost:${port}`;
+        }
+        await route.fulfill({ response: r, headers });
+      }),
+    /** Drops every connection through it (new ones get through). */
+    cut: () => {
+      for (const s of live) s.destroy();
+    },
+    stop: () => {
+      for (const s of live) s.destroy();
+      proxy.close();
+    },
+  };
+}
+const lineA = await cuttable();
+
+/** Until A's server copy checks frames past `frame` (its page plays meanwhile), or why not. */
+async function checkedPast(page: Page, frame: number, ms = 30_000): Promise<string | null> {
+  const t = Date.now();
+  for (let round = 0; Date.now() - t < ms; round++) {
+    const g = await game(page);
+    if (g?.stopped) return `stopped: ${g.stopped}`;
+    if ((g?.checked ?? 0) > frame) return null;
+    await play(page, round);
+  }
+  return `checked only up to ${(await game(page))?.checked}`;
+}
+
 const goldOf = (s: Uint8Array) => new DataView(s.buffer, s.byteOffset).getUint32(0x8000 + 11448, true);
 
 /** The cheat: 99,999 gold written straight into the game's memory, as browser devtools would. */
@@ -97,7 +163,9 @@ const check = (what: string, ok: boolean) => {
 };
 try {
   const pages = await Promise.all(
-    [saveA, saveB].flatMap((s, i) => (s ? [openPlayer(browser, `Shadow${"AB"[i]}`, rom, s)] : [])),
+    [saveA, saveB].flatMap((s, i) =>
+      s ? [openPlayer(browser, `Shadow${"AB"[i]}`, rom, s, i === 0 ? lineA.route : undefined)] : [],
+    ),
   );
   const [a] = pages as [Page];
   // 1. Honest play: into the field, then play for a while.
@@ -137,7 +205,58 @@ try {
   }
   if (pages.length > 1) check("each saw the other on the field", sawGhosts);
 
-  // 2. The cheat, by A: the gold, written straight into the game's memory.
+  // 2. A short suspend: A's page stops (the debugger pauses it: no frame, no event runs, as a
+  // phone's locked tab), its connection drops meanwhile, and it runs again 20 s later.
+  const cdp = await a.context().newCDPSession(a);
+  await cdp.send("Debugger.enable");
+  const atPause = (await game(a))?.frame ?? 0;
+  const paused = new Promise((r) => cdp.once("Debugger.paused", r));
+  await cdp.send("Debugger.pause");
+  await paused;
+  lineA.cut();
+  await sleep(20_000);
+  await cdp.send("Debugger.resume");
+  await cdp.send("Debugger.disable");
+  // the player is told while the page gets back to it (GameView's banner)
+  const retrying = a.getByText(/retrying/);
+  const told = await retrying.waitFor({ timeout: 5000 }).then(
+    () => true,
+    () => false,
+  );
+  await a.screenshot({ path: "e2e/shadow-resumed.png" });
+  const suspended = await checkedPast(a, atPause + 600);
+  check(`A: after a 20 s suspend, the server's copy goes on checking (${suspended ?? "ok"})`, !suspended);
+  check("A: told it's retrying meanwhile, and not once it's back", told && !(await retrying.isVisible()));
+  // ...and while it plays (a network blip): what it sent that never got there is sent again
+  const atBlip = (await game(a))?.frame ?? 0;
+  lineA.cut();
+  const blip = await checkedPast(a, atBlip + 600);
+  check(`A: after a dropped connection, the server's copy goes on checking (${blip ?? "ok"})`, !blip);
+  // ...and stores the saves made since
+  const keptBefore = await keptSave(a);
+  const stored = await a.evaluate(async () => {
+    const d = window.__dqix;
+    if (!d?.saver) return "no saver";
+    const m = d.module;
+    const made = m._dqix_quick_saves();
+    m._dqix_quick_save();
+    for (let t = Date.now(); m._dqix_quick_saves() <= made; ) {
+      if (Date.now() - t > 20_000) return "the game didn't save";
+      await new Promise((r) => setTimeout(r, 100));
+    }
+    await new Promise((r) => setTimeout(r, 3000)); // (the page reads the card every 2 s: engine.ts)
+    return d.saver.settled().then(
+      () => null,
+      (e: unknown) => String(e),
+    );
+  });
+  const keptAfter = await keptSave(a);
+  check(
+    `A: a save made after them is stored (${stored ?? "ok"})`,
+    !stored && keptAfter.some((b, i) => b !== keptBefore[i]),
+  );
+
+  // 3. The cheat, by A: the gold, written straight into the game's memory.
   // The gold in A's save on the server: the game's own can be more (a battle won since the
   // auto-save's one quick save), and only the save is what a caught game goes back to (issue #111)
   const before = goldOf(await keptSave(a));
@@ -218,6 +337,7 @@ try {
   failed = true;
 } finally {
   await browser.close();
+  lineA.stop();
 }
 console.log(failed ? "FAILED" : "ALL OK");
 process.exit(failed ? 1 : 0);

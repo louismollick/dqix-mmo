@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { dqvcWeek } from "@dqix-mmo/protocol/dqvc";
 import { SAVE_SIZE, SLOT, seal } from "@dqix-mmo/protocol/save";
 import { type ShadowMessage, TITLE_WAIT_S } from "@dqix-mmo/protocol/shadow";
-import { clockOk, Session, weekOk } from "./session";
+import { clockOk, type PageSocket, Session, type SessionConfig, weekOk } from "./session";
 
 /** A save the title can load, with a Hero at `level`. */
 function save(level: number): Uint8Array<ArrayBuffer> {
@@ -48,12 +48,20 @@ afterAll(() => {
   rmSync(work, { recursive: true, force: true });
 });
 
+/** A page's socket: what the session sent it, and whether it closed it. */
+function socket() {
+  const got: ShadowMessage[] = [];
+  const s = { got, closed: false, page: null as unknown as PageSocket };
+  s.page = { send: (m) => got.push(m), close: () => (s.closed = true) };
+  return s;
+}
+
 /** A session whose "engine" keeps the journal it gets, then reports these lines. */
-function session(lines: string[], after = "") {
+function session(lines: string[], after = "", more: Partial<SessionConfig> = {}) {
   const report = join(work, `${crypto.randomUUID()}.txt`);
   const kept = join(work, `${crypto.randomUUID()}.bin`);
   writeFileSync(report, `${lines.join("\n")}\n`);
-  const got: ShadowMessage[] = [];
+  const first = socket();
   const logged: string[] = [];
   let resolve = () => {};
   const finished = new Promise<void>((r) => (resolve = r));
@@ -69,11 +77,12 @@ function session(lines: string[], after = "") {
       work,
       version: "test-engine",
       log: (line) => logged.push(line),
+      ...more,
     },
-    (m) => got.push(m),
+    first.page,
     resolve,
   );
-  return { s, got, finished, kept, logged };
+  return { s, got: first.got, page: first.page, first, finished, kept, logged };
 }
 const start = {
   t: "start",
@@ -86,16 +95,16 @@ const start = {
 
 test("an honest session: the journal goes to the engine, its saves are stored in order", async () => {
   calls.length = 0;
-  const { s, got, finished, kept, logged } = session([
+  const { s, got, page, finished, kept, logged } = session([
     "ok 120",
     `save 240 ${b64(save(6))}`,
     "ok 240",
     `save 360 ${b64(save(7))}`,
     "end 400",
   ]);
-  s.journal(new Uint8Array([1, 2, 3])); // before the engine runs: kept for it
+  s.journal(new Uint8Array([1, 2, 3]), page); // before the engine runs: kept for it
   await s.start(start);
-  s.journal(new Uint8Array([4, 5]));
+  s.journal(new Uint8Array([4, 5]), page);
   s.leave("the page's socket closed (1001)");
   await finished;
   expect([...readFileSync(kept)]).toEqual([1, 2, 3, 4, 5]);
@@ -108,7 +117,56 @@ test("an honest session: the journal goes to the engine, its saves are stored in
     { what: "save", level: 6 },
     { what: "save", level: 7 },
   ]);
-  expect(got).toContainEqual({ t: "progress", frame: 240, pending: 0 });
+  expect(got).toContainEqual({ t: "progress", frame: 240, pending: 0, got: 2 });
+});
+
+test("a page whose socket dropped comes back: what it sends again goes to the engine once, and it plays on", async () => {
+  const { s, page, first, finished, kept, logged } = session(["ok 120", "end 200"]);
+  await s.start(start);
+  for (const b of [1, 2, 3]) s.journal(new Uint8Array([b]), page);
+  s.socketClosed(page, 1006); // (a phone's tab suspended: the host saw the connection drop)
+  const back = socket();
+  expect(s.resume(back.page, 1)).toBe(true); // (the page had heard it had piece 0 only)
+  expect(back.got).toEqual([{ t: "progress", frame: 0, pending: 0, got: 3 }]);
+  for (const b of [2, 3, 4]) s.journal(new Uint8Array([b]), back.page);
+  s.journal(new Uint8Array([9]), page); // the old socket's, late: not taken
+  // another drop, this time with the host still seeing the old socket open: the new one takes over
+  const again = socket();
+  expect(s.resume(again.page, 4)).toBe(true);
+  expect(back.closed).toBe(true);
+  s.journal(new Uint8Array([5]), again.page);
+  s.socketClosed(back.page, 1000); // (the one it closed: nothing changes)
+  s.socketClosed(again.page, 1000); // the page stopped: done
+  await finished;
+  expect([...readFileSync(kept)]).toEqual([1, 2, 3, 4, 5]);
+  expect(first.closed).toBe(false);
+  expect(again.got).toEqual([{ t: "progress", frame: 0, pending: 0, got: 4 }]); // (then it left)
+  expect(logged.filter((l) => l.endsWith("its page came back at frame 0"))).toHaveLength(2);
+  expect(logged.at(-1)).toEndWith(": the page's socket closed (1000)");
+});
+
+test("a page that doesn't come back in time: the session ends as if it left, and can't be resumed", async () => {
+  calls.length = 0;
+  const { s, page, finished, logged } = session([`save 240 ${b64(save(6))}`, "end 300"], "", {
+    resumeMs: 50,
+  });
+  await s.start(start);
+  s.journal(new Uint8Array([1]), page);
+  s.socketClosed(page, 1006);
+  await finished;
+  expect(calls).toEqual([{ what: "save", level: 6 }]); // (its last save stored, as any page's that left)
+  expect(logged.at(-1)).toEndWith(": the page's socket closed (1006), and it didn't come back");
+  expect(s.resume(socket().page, 1)).toBe(false);
+});
+
+test("a resume missing pieces of the journal is refused", async () => {
+  const { s, page, finished } = session(["end 0"]);
+  await s.start(start);
+  s.journal(new Uint8Array([1]), page);
+  s.socketClosed(page, 1006);
+  expect(s.resume(socket().page, 2)).toBe(false);
+  s.leave("test over");
+  await finished;
 });
 
 test("a cheat: the saves made before it are stored, then the server voids the lease, then the page is told", async () => {

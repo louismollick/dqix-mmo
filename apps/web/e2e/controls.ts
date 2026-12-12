@@ -75,7 +75,7 @@ const tap = (page: Page, key: string) => page.keyboard.press(key, { delay: 80 })
 
 const browser = profiles();
 try {
-  const page = await openPlayer(browser, "P", rom, save, PAD);
+  const page = await openPlayer(browser, "P", rom, save, (c) => c.addInitScript(PAD));
   // In the field and free to walk, twice in a row (the opening chatter can take the Hero for a moment).
   let ready = 0;
   for (const start = Date.now(); ready < 2; await sleep(3000)) {
