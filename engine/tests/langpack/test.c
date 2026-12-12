@@ -9,6 +9,7 @@ uint8_t g_main_ram[MAIN_RAM_SIZE]; uint8_t* g_tex_slot[4];
 int g_tx_active, g_tx_nlabels; TxLabel* g_tx_labels; uint32_t g_tx_list[2][TX_LIST_MAX]; int g_tx_n[2];
 int ghost_read_hero(GhostHero* out) { (void)out; return 0; }
 int pics_load(const uint8_t* data, size_t n) { (void)data; (void)n; return 0; }
+static int g_quiet; int quiet_frame(void) { return g_quiet; }   /* (a frame the page skipped) */
 char* rt_getenv(const char* name) {
     if (!strcmp(name, "DQIX_LANGPACK")) return "/tmp/dqix-langpack-test.txt";
     if (!strcmp(name, "DQIX_LANGFONT")) return "fonts/jp.ttf";
@@ -81,7 +82,15 @@ int main(void) {
           "<Cap><TARGET> the <str_1><1>s battle records.\t<TARGET>の　<str_1>の　戦いのきろく\n"
           "Herbalist\tやくしゃ\n"
           "Angel Falls\tウォルロ村\n"
-          "Help is needed on the plateau north-east of\\nAngel Falls.\tウォルロの　北東の高台で\\nだれかが　困っているようだ。\n", f);
+          "Help is needed on the plateau north-east of\\nAngel Falls.\tウォルロの　北東の高台で\\nだれかが　困っているようだ。\n"
+          /* a question: the game types it alone, then the answer picked */
+          "*: <Cap><HERO><,> is it true that mortals cannot see us Celestrians?<YESNO><YES>*: Truly? So they do not see us<,> even if"
+          " we stand right before their eyes?\\nWhat feeble beings!<END><NO>*: Do not tease me so! I wish to learn\\nthe truth from one"
+          " who has seen it\\nfor <IF_HERO_MALE>himself<ELSE_HERO_NOT_MALE>herself<ENDIF_HERO_MALE>.<PAGE>*: If you make fun of me<,> I"
+          " will have\\nno choice but to tell Aquila of your\\nbad behaviour!<END>\t「ねえ　<HERO>。\\n　人間には　私たち　天使の姿が\\n"
+          "　見えないって　本当なの？<YESNO><YES>「ふえぇぇ！\\n　すぐ近くにいても　気づかないんだ？\\n　人間って　にぶいんだねー。<END><NO>"
+          "「いいかげんなこと言わないで\\n　ちゃんと　教えてよー！<PAGE>「あんまり　テキトー言ってると\\n　イザヤールさまに\\n"
+          "　言いつけちゃうからね！<END>\n", f);
     fclose(f);
     CHECK(lang_on(), "the file loads (and its font: run from engine/)");
 
@@ -113,6 +122,33 @@ int main(void) {
     CHECK(t == 6 && tk[5] && !tk[0], "a unit with no line of its own: each of its lines (%d)", t);
     t = drawn("<PLTT=15>Return instantly to\npreviously visited towns\nand castles.", NULL);
     CHECK(t == 50, "a description as one unit (a colour tag before it): %d", t);
+
+    /* pages as the game types them (lower case, spaces normalized): a question and each answer, a page of its own */
+    static const struct { const char* page; const char* tr; } PAGES[] = {
+        { "*: louiss<,> is it true that mortals cannot see us celestrians?", "「ねえ" },
+        { "*: truly? so they do not see us<,> even if we stand right before their eyes? what feeble beings!", "「ふえぇぇ" },
+        { "*: do not tease me so! i wish to learn the truth from one who has seen it for herself.", "「いいかげん" },
+        { "*: if you make fun of me<,> i will have no choice but to tell aquila of your bad behaviour!", "「あんまり" },
+    };
+    for (int i = 0; i < 4; i++) {
+        int b = best_page(PAGES[i].page, (int)strlen(PAGES[i].page));
+        CHECK(b >= 0 && !strncmp(g_page[b].tr, PAGES[i].tr, strlen(PAGES[i].tr)), "a page of a question's entry: %s -> %s", PAGES[i].page, b >= 0 ? g_page[b].tr : "(none)");
+    }
+
+    /* the page the game types after No, as it has it: its branch's code first (byte, 0xFF), 0x18 0xFF a new line */
+    static const char ANSWER[] = "\x15\xff" "*: Do not tease me so! I wish to learn\x18\xff" "the truth from one who has seen it\x18\xff"
+                                 "for herself.\x0d\xff";
+    uint32_t at = 0x02200000u; memcpy(&g_main_ram[MSG_PAGE & 0x3FFFFF], &at, 4);
+    memcpy(&g_main_ram[at & 0x3FFFFF], ANSWER, sizeof ANSWER);
+    page_now();
+    CHECK(g_cur.pg && !strncmp(g_cur.pg->tr, "「いいかげん", strlen("「いいかげん")), "an answer's page, after its code: %s", g_cur.pg ? g_cur.pg->tr : "(none)");
+
+    /* a frame the page skips draws no letters: the 2D's translated lines stay as they were for the next frame */
+    g_comp_gl = 1; g_tx_active = 1;
+    g_nlbox[0] = 1; g_lbox[0][0] = (LBox){ .x0 = 16, .x1 = 200, .y0 = 140, .y1 = 152, .layer = 0 };
+    g_quiet = 1; lang_2d(); g_quiet = 0;
+    int x0, x1;
+    CHECK(lang_row_span(0, 145, &x0, &x1), "a skipped frame keeps the translated lines (else the English shows under them next frame)");
 
     if (g_fail) { fprintf(stderr, "%d failed\n", g_fail); return 1; }
     printf("langpack: all passed\n");

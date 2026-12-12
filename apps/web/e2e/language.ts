@@ -24,12 +24,14 @@ if (!rom || !save || !file || !out || !input || !frames)
     "usage: bun e2e/run.ts language <rom.nds> <save.sav> <language file> <out dir> <input> <frame,...>",
   );
 
-/** The engine's frame count, or -1 before the game runs. */
+/** The engine's frame count, or -1 before the game runs (or while the page loads again). */
 const frameOf = (page: Page) =>
-  page.evaluate(() => {
-    const d = window.__dqix;
-    return d ? (d.module.HEAPU32[d.module._dqix_frame() / 4] ?? 0) : -1;
-  });
+  page
+    .evaluate(() => {
+      const d = window.__dqix;
+      return d ? (d.module.HEAPU32[d.module._dqix_frame() / 4] ?? 0) : -1;
+    })
+    .catch(() => -1);
 const until = async (page: Page, frame: number) => {
   const t0 = Date.now();
   while ((await frameOf(page)) < frame) {

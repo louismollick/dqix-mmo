@@ -30,6 +30,7 @@
 #include "text_hd_glyphs.h"
 #include "langpack.h"
 #include "pics.h"
+#include "journal.h"
 #define STB_TRUETYPE_IMPLEMENTATION
 #define STBTT_STATIC
 #pragma GCC diagnostic push
@@ -183,17 +184,35 @@ static void strip_nested(char* s) {
     *o = 0;
 }
 
+/* s with <PAGE> where the game starts a page: at <PAGE>, and at a question's <YESNO> (<NOYES>: No first) and
+ * its answers' <YES> and <NO>, since the game types the question alone, then the answer picked from its start */
+static char* choice_pages(const char* s) {
+    static const char* const ENDS[] = { "<YESNO>", "<NOYES>", "<YES>", "<NO>", NULL };
+    size_t n = strlen(s), o = 0; char* d = malloc(n * 2 + 1);      /* (<NO> to <PAGE>: longer) */
+    for (size_t i = 0; i < n; ) {
+        int k = 0; while (ENDS[k] && strncmp(s + i, ENDS[k], strlen(ENDS[k]))) k++;
+        if (ENDS[k]) { memcpy(d + o, "<PAGE>", 6); o += 6; i += strlen(ENDS[k]); }
+        else d[o++] = s[i++];
+    }
+    d[o] = 0;
+    return d;
+}
+
 static char* anchor_of(const char* en);
 static void add_entry(const char* en, const char* tr) {
-    int np = count(en, "<PAGE>");
-    if (np == count(tr, "<PAGE>")) for (int i = 0; i < np; i++) {
-        int el, tl; const char* e = part(en, "<PAGE>", i, &el); const char* t = part(tr, "<PAGE>", i, &tl);
+    /* its pages; a translation with other choices than the English's: split at <PAGE> only */
+    char* pe = choice_pages(en); char* pt = choice_pages(tr);
+    if (count(pe, "<PAGE>") != count(pt, "<PAGE>")) { free(pe); free(pt); pe = dup(en, (int)strlen(en)); pt = dup(tr, (int)strlen(tr)); }
+    int np = count(pe, "<PAGE>");
+    if (np == count(pt, "<PAGE>")) for (int i = 0; i < np; i++) {
+        int el, tl; const char* e = part(pe, "<PAGE>", i, &el); const char* t = part(pt, "<PAGE>", i, &tl);
         if (!el) continue;
         static int cap; if (g_npage == cap) { cap = cap ? cap * 2 : 4096; g_page = realloc(g_page, sizeof *g_page * (size_t)cap); }
         g_page[g_npage].en = dup(e, el); g_page[g_npage].tr = dup(t, tl);
         g_page[g_npage].anchor = anchor_of(g_page[g_npage].en);
         g_npage++;
     }
+    free(pe); free(pt);
     /* lines: each line of a menu's items (English and translation with as many), or the whole text */
     int nl = count(en, "\\n"), names = has_names(en, (int)strlen(en));
     if (strstr(en, "<PAGE>")) return;
@@ -639,6 +658,7 @@ static int page_now(void) {
     uint32_t a; memcpy(&a, &g_main_ram[MSG_PAGE & 0x3FFFFF], 4);
     if ((a >> 24) != 2 || (a & 0x3FFFFF) > 0x3FF000) return 0;
     const uint8_t* p = &g_main_ram[a & 0x3FFFFF];
+    while (p[0] && p[1] == 0xFF && p[0] != 0x18 && (p[0] < 0x20 || p[0] >= 0x80)) p += 2;   /* (an answer's page begins with its branch's code) */
     int len = 0; uint32_t h = 2166136261u;
     while (len < 2000 && p[len] && !(p[len + 1] == 0xFF && p[len] != 0x18 && (p[len] < 0x20 || p[len] >= 0x80))) { h = (h ^ p[len]) * 16777619u; len++; }
     if (h == g_cur.hash && len == g_cur.len) return g_cur.rawl > 0;
@@ -1287,6 +1307,9 @@ void lang_2d(void) {
             }
             memset(taken, 0, (size_t)n); src_pass(eng, s, n, drop, taken, 0);
         }
+    /* a frame with no picture (the page skipped it to catch up, journal.h): no letters were drawn, so
+     * last frame's lines stay as they were (else the next frame's 2D shows the English under them) */
+    if (quiet_frame()) return;
     if (!g_comp_gl || !g_tx_active) { g_nlbox[0] = g_nlbox[1] = 0; return; }
     page_now();
     static int seen_most[2]; static uint32_t seen_hash;          /* (the last frame's, both screens: the page's block may be on the other) */
