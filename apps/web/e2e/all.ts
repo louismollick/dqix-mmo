@@ -196,21 +196,21 @@ async function runScript([name, ...args]: [string, ...string[]], port: number) {
 
 // Each lane: the scripts that share profiles, in SCRIPTS order; every other script alone. Each
 // lane's vite port (the page's origin) is its own on every run, so its profiles' built game is found
-const port = (lane: typeof todo) => 5199 + SCRIPTS.findIndex(([s]) => s === lane[0]?.[0]);
+// (from 5300: a run.ts alone takes 5199 and up)
+const laneOf = (name: string) => SHARED.find((g) => g.includes(name))?.[0] ?? name;
+const port = (name: string) => 5300 + SCRIPTS.findIndex(([s]) => s === laneOf(name));
 const lanes = new Map<string, typeof todo>();
-for (const script of todo.filter(([s]) => s !== "relink")) {
-  const key = SHARED.find((g) => g.includes(script[0]))?.[0] ?? script[0];
-  lanes.set(key, [...(lanes.get(key) ?? []), script]);
-}
+for (const script of todo.filter(([s]) => s !== "relink"))
+  lanes.set(laneOf(script[0]), [...(lanes.get(laneOf(script[0])) ?? []), script]);
 const queue = [...lanes.values()];
 await Promise.all(
   Array.from({ length: JOBS }, async () => {
     for (let lane = queue.shift(); lane && !stopping; lane = queue.shift())
-      for (const script of lane) if (!stopping) await runScript(script, port(lane));
+      for (const script of lane) if (!stopping) await runScript(script, port(script[0]));
   }),
 );
 const relink = todo.find(([s]) => s === "relink");
-if (relink && !stopping) await runScript(relink, port([relink]));
+if (relink && !stopping) await runScript(relink, port("relink"));
 undoRelink();
 if (stopping) process.exit(1);
 
