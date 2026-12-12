@@ -170,7 +170,7 @@ export function tabOf(page: Page): Tab {
 
 /**
  * Before the app opens: a new Hero on the server for this tab's anonymous
- * player, and no stored ROM, so the app waits for the one the script gives
+ * player (or a fresh one given by anonId), and no stored ROM, so the app waits for the one the script gives
  * it (the game it built from it on an earlier run stays). With a save, the
  * Hero (always a new game) then gets it as a played game's is stored: by the
  * shadow host (SHADOW_SECRET). On a blank
@@ -182,15 +182,16 @@ export async function prepare(
   page: Page | Tab,
   save: string | Uint8Array | null,
   app = APP,
+  anonId?: string,
 ): Promise<string> {
   const tab = "until" in page ? page : tabOf(page);
   await tab.goto(new URL("@dev-engine/blank", app).href);
   return tab.evaluate(
-    async ({ bytes, secret }) => {
+    async ({ bytes, secret, anonId }) => {
       const root = await navigator.storage.getDirectory();
       await root.removeEntry("rom.nds").catch(() => {});
       // net/url.ts's anonId
-      const anon = sessionStorage.getItem("dqix-anon") ?? crypto.randomUUID();
+      const anon = anonId ?? sessionStorage.getItem("dqix-anon") ?? crypto.randomUUID();
       sessionStorage.setItem("dqix-anon", anon);
       const r = await fetch(`/api/heroes?anon=${anon}`, { method: "POST" });
       if (!r.ok) throw new Error(`creating the Hero: ${r.status} ${await r.text()}`);
@@ -209,6 +210,7 @@ export async function prepare(
     {
       bytes: save === null ? null : [...(typeof save === "string" ? readFileSync(save) : save)],
       secret: SHADOW_SECRET,
+      anonId,
     },
   );
 }

@@ -12,6 +12,7 @@
 #include "langpack.h"
 #include "pics.h"
 #include "outhash.h"
+#include "simple_row.h"
 #include <stdio.h>
 #ifdef DQIX_PIXDBG
 /* DQIX_LAYERDUMP: per engine, layer (BG0-3, OBJ), pixel: g_vram offset of its 4-bit tile
@@ -1028,6 +1029,7 @@ static void compose_line(Engine* e, int eng, int y, uint32_t disp, uint32_t* lin
             dst[x] = to_rgb6(line6[x]);                             /* where the 3D is clear (the shader applies master brightness) */
             c2out[x] = to_rgb6(v2) | mbbyte;
             info[x * 4] = (uint8_t)(1 | (sec << 2) | (eff << 3)); info[x * 4 + 1] = (uint8_t)eva; info[x * 4 + 2] = (uint8_t)evb; info[x * 4 + 3] = (uint8_t)evy;
+            if (nshown == 1 && !win_any && !tx && repeat_3d_row(y, line6, dst)) return;
             continue;
         }
         if (gl3d && (v2 >> 24) == MARK3D) {                         /* 2D on top, 3D right below */
