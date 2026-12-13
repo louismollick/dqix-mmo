@@ -1,6 +1,7 @@
 /**
- * The touch controls, end to end in the real app on a phone: in landscape the
- * stick walks (with another finger on A too), a quick tap on X opens the menu
+ * The touch controls, end to end in the real app on a phone: the stick moves
+ * the cursor of a Yes/No someone asks while talking, in landscape the stick
+ * walks (with another finger on A too), a quick tap on X opens the menu
  * and B closes it, a tap on the field doesn't touch the game, a pinch doesn't
  * zoom the page, the chat opens at the top and a key hides the controls; held
  * upright, the game is drawn turned and the stick still walks. On a 16:9
@@ -14,12 +15,13 @@
  *
  *   bun e2e/run.ts touch <rom.nds> <save.sav>
  *
- * Screenshots: e2e/touch-field.png, e2e/touch-field-16x9.png, e2e/touch-menu.png, e2e/touch-chat.png,
- * e2e/touch-upright.png, e2e/touch-upright-chat.png, e2e/touch-settings.png,
- * e2e/touch-classic.png
+ * Screenshots: e2e/touch-field.png, e2e/touch-field-16x9.png, e2e/touch-yes-no.png,
+ * e2e/touch-menu.png, e2e/touch-chat.png, e2e/touch-upright.png,
+ * e2e/touch-upright-chat.png, e2e/touch-settings.png, e2e/touch-classic.png
  * (and e2e/touch-fail-N.png for each failed check).
  */
 import type { CDPSession, Page } from "playwright-core";
+import { MSG_WINDOW } from "../src/game/ram";
 import { APP, BOOT, DEV_PARAMS, PINNED_CLOCK, prepare, profiles, sleep } from "./player";
 
 const [rom, save] = process.argv.slice(2);
@@ -44,6 +46,43 @@ async function until(page: Page, what: string, ok: (h: Hero) => boolean, ms = 10
   console.log(`  (timed out waiting: ${what})`);
   return false;
 }
+/** The message window's state (0 closed, 1 a line waits for A, 6 a Yes/No waits) and its Yes/No's cursor (0 Yes, 1 No). */
+const talk = (page: Page) =>
+  page.evaluate((win) => {
+    const r = window.__dqix?.ram();
+    const w = r?.u32(win) ?? 0;
+    if (!r || w < 0x02000000 || w >= 0x023ff000) return { state: 0, cursor: 0 };
+    return { state: r.u32(w + 0x9a0), cursor: r.u8(w + 0x11c) };
+  }, MSG_WINDOW);
+async function untilTalk(page: Page, state: number, ms = 10_000) {
+  for (const end = Date.now() + ms; Date.now() < end; await sleep(200))
+    if ((await talk(page)).state === state) return true;
+  console.log(`  (timed out waiting: message window state ${state})`);
+  return false;
+}
+/**
+ * A key held until the Hero's `axis` reaches `to` (fx32, like Hero's), or 5 s
+ * (a wall or a person in the way): it walks to the same spot however fast
+ * the page runs.
+ */
+async function walkTo(page: Page, key: string, axis: "x" | "z", to: number) {
+  const from = (await hero(page))?.[axis] ?? to;
+  await page.keyboard.down(key);
+  for (const end = Date.now() + 5000; Date.now() < end; await sleep(20)) {
+    const at = (await hero(page))?.[axis] ?? from;
+    if (to < from ? at <= to : at >= to) break;
+  }
+  await page.keyboard.up(key);
+  await sleep(300);
+}
+/**
+ * The engine's own presses (DQIX_INPUT, after BOOT's): up to the lift man by
+ * Erinn's counter, and A twice, to his Yes/No. By the game's frame, so the
+ * same steps every run however slow the machine: a walk timed or steered from
+ * here overshot him under load. The Hero is free by frame 2400 and the checks
+ * before his are done by about 3200.
+ */
+const LIFT = "4000:UP:25;4060:LEFT:50;4120:UP:45;4200:A:5;4400:A:5";
 let fails = 0;
 async function check(page: Page, ok: boolean, what: string) {
   console.log(`${ok ? "ok  " : "FAIL"} ${what}`);
@@ -92,7 +131,7 @@ try {
   page.on("pageerror", (e) => console.log("pageerror:", e.message));
   const id = await prepare(page, save);
   await page.goto(
-    `${APP}?${new URLSearchParams({ hero: id, DQIX_INPUT: BOOT, ...PINNED_CLOCK, ...DEV_PARAMS })}`,
+    `${APP}?${new URLSearchParams({ hero: id, DQIX_INPUT: `${BOOT};${LIFT}`, ...PINNED_CLOCK, ...DEV_PARAMS })}`,
   );
   await page.locator('input[type="file"]').setInputFiles(rom);
   const cdp = await context.newCDPSession(page);
@@ -101,6 +140,8 @@ try {
     ready = (await hero(page))?.free === 1 ? ready + 1 : 0;
     if (Date.now() - start > 360_000) throw new Error("timed out");
   }
+  const start = await hero(page); // (before LIFT walks)
+  if (!start) throw new Error("no Hero");
 
   await check(page, await page.locator("[data-button=a]").isVisible(), "the touch controls show on a phone");
   await page.screenshot({ path: "e2e/touch-field.png" });
@@ -115,6 +156,25 @@ try {
   await page.screenshot({ path: "e2e/touch-field-16x9.png" });
   await page.setViewportSize({ width: 844, height: 390 });
   await sleep(1500);
+
+  // The lift man by Erinn's counter asks a Yes/No. The game's walk flag stays
+  // "free" while an ordinary person talks, so the stick used to drag the
+  // stylus there instead of pressing Down: on a phone, No couldn't be picked.
+  await check(page, await untilTalk(page, 6, 60_000), "the lift man asks a Yes/No (LIFT)");
+  await push(cdp, page, 0, 40, 50); // (Down held ~10 frames: not long enough to repeat back to Yes)
+  await sleep(300);
+  await check(page, (await talk(page)).cursor === 1, "the stick moves the Yes/No's cursor down to No");
+  await page.screenshot({ path: "e2e/touch-yes-no.png" });
+  for (let i = 0; i < 8 && (await talk(page)).state !== 0; i++) {
+    await tap(cdp, await middle(page, "[data-button=a]"));
+    await sleep(1500);
+  }
+  await check(page, await untilTalk(page, 0), "the talk ends");
+  // Back to Erinn's counter, with keys (a tap on the field brings the controls back)
+  await walkTo(page, "KeyS", "z", start.z - 1.3 * 4096);
+  await walkTo(page, "KeyD", "x", start.x);
+  await walkTo(page, "KeyS", "z", start.z);
+  await tap(cdp, { x: 422, y: 200 });
 
   let before = await hero(page);
   await push(cdp, page, 40, 0, 800);

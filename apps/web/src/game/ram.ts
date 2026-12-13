@@ -14,7 +14,7 @@ export const GAMESTATE = 0x020f33d8;
 export const FIELD_PTR = 0x020f33e0;
 /** The Map the Hero is on (u16; 0 before a game is loaded). */
 export const PLACE = 0x020fb3f0;
-/** 1 free to walk (and while the title takes presses), 2 in dialogue and menus. */
+/** 1 free to walk (and while the title takes presses, and while an ordinary person talks: MSG_WINDOW), 2 in menus and some talks. */
 export const WALK_FLAG = 0x02109da4;
 /** The message window; its +0x9a0 state, 0 closed. */
 export const MSG_WINDOW = 0x0210781c;
