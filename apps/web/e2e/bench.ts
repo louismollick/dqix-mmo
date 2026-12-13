@@ -36,7 +36,8 @@
  *   --long           the original 600-frame windows at normal pace (always
  *                    on iPhone, whose battery readings are 10-20 s apart).
  *                    Chrome normally samples 300 frames per scene and runs
- *                    between scenes unpaced until 2 s before each window.
+ *                    between scenes unpaced until 1 s before each window (2 s
+ *                    with CPU throttling).
  *   --display D      enhanced (default) or classic
  *   --size S         1080p (default) or phone (an iPhone in landscape, 3x pixels)
  *   --cpu N          the page's main thread N times slower (CDP's CPU throttle), from
