@@ -203,7 +203,7 @@ const DS_FRAME_MS = 1000 / 59.8261;
 /** Engine frames measured per scenario. */
 const long = !!DEVICE || opt.long;
 const FRAMES = long ? 600 : 300;
-const WARMUP = 120;
+const WARMUP = CPU > 1 ? 120 : 60; // one second at DS pace, then another with the throttle on
 
 /** What a window must be: the Hero free to walk, moved over it, in a battle. */
 interface Expect {
