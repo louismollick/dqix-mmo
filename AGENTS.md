@@ -72,6 +72,10 @@ has the decisions.
   to fix or report, never "pre-existing".
 - Run e2e on a committed tree nobody edits meanwhile: an edit reloads the
   page under test.
+- Run the pre-merge `all.ts --only` once, last: on the commit you'll merge,
+  after review and its fixes. Until then, run only the script that shows
+  your change. Each run of it takes minutes, and other threads share the
+  machine.
 - A new e2e script or state names, in its comment, the bug it catches that
   no other check would.
 - A change that may make the game cheaper or costlier to run:

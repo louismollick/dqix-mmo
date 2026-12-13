@@ -322,7 +322,12 @@ try {
   // 1. No Heroes: the title screen runs under the list, whose one row is New Hero.
   const newHero = page.locator(".heroes .new-hero");
   await newHero.waitFor({ timeout: 900_000 });
-  check(await dqix(page), "the game runs under the Hero list");
+  // (its first frame publishes __dqix: on a busy machine the list can show a moment before it)
+  const runs = await until(page, () => dqix(page), "", 60_000).then(
+    () => true,
+    () => false,
+  );
+  check(runs, "the game runs under the Hero list");
   await page.waitForTimeout(20_000); // the title screen up behind it, as a player would find it
   await noLogos(page, "the Hero list");
   await shots(page, "empty");
