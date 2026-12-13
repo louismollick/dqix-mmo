@@ -24,7 +24,8 @@
  * signal); the exit code is 0 only for ALL OK. With --only, the scripts run
  * are named in it (`e2e: ALL OK (ghosts,visit) @ <sha>`), so a part of the
  * suite is never reported as all of it.
- * Up to E2E_JOBS scripts (default 3) run at once, each with its own stack;
+ * Up to E2E_JOBS jobs (default 3, or 4 on 12+ cores) run at once, each with
+ * its own stack. In parallel runs layout has separate desktop and phone jobs;
  * scripts that share browser profiles (SHARED) run one after another, so each
  * finds its profile's game already built. E2E_JOBS=1 runs one at a time.
  * relink goes last, alone: it changes engine/ while it runs (a change it left in, if
@@ -33,6 +34,7 @@
  */
 import { execFileSync, spawn } from "node:child_process";
 import { createWriteStream, existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { availableParallelism } from "node:os";
 import { delimiter, dirname, join, relative } from "node:path";
 import { parseArgs } from "node:util";
 import { makeTestSave, playerSave } from "../../../scripts/make-test-save";
@@ -106,7 +108,7 @@ const pavo = save("pavo.sav", makeTestSave(baseSave, { place: "qr", party: 1 }))
 const host = save("field-p1.sav", playerSave(baseSave, 1, { place: "stornway-field", party: 1 }));
 const guest = save("field-p2.sav", playerSave(baseSave, 2, { place: "stornway-field", party: 1 }));
 
-/** Each script with its arguments, in the order they start (layout, the longest, first). */
+/** Each script with its arguments, in log and port order. */
 const SCRIPTS: [string, ...string[]][] = [
   ["layout", rom, qr, field, pavo],
   ["controls", rom, qr],
@@ -158,7 +160,7 @@ delete process.env.PREBUILT;
 
 /** Scripts that share browser profiles (A, B): run one after another, never side by side. */
 const SHARED = [["ghosts", "canvass", "invite"]];
-const JOBS = Math.max(1, Math.floor(Number(process.env.E2E_JOBS) || 3));
+const JOBS = Math.max(1, Math.floor(Number(process.env.E2E_JOBS) || (availableParallelism() >= 12 ? 4 : 3)));
 
 const results = new Map<string, string>();
 let failed = 0;
@@ -214,7 +216,13 @@ const jobs = todo.flatMap<(typeof todo)[number]>(([name, ...args]) =>
 const lanes = new Map<string, typeof todo>();
 for (const script of jobs.filter(([s]) => s !== "relink"))
   lanes.set(laneOf(script[0]), [...(lanes.get(laneOf(script[0])) ?? []), script]);
-const queue = [...lanes.values()];
+// Start long replays early so the last worker is not left playing alone for minutes.
+// Keep port order stable: another origin would make each profile rebuild its game.
+const early = ["layout", "layout-phone", "shadow", "heroes", "visit-shadow", "ghosts"];
+const queue = [...new Set([...early, ...lanes.keys()])].flatMap((name) => {
+  const lane = lanes.get(name);
+  return lane ? [lane] : [];
+});
 await Promise.all(
   Array.from({ length: JOBS }, async () => {
     for (let lane = queue.shift(); lane && !stopping; lane = queue.shift())

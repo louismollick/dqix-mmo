@@ -62,7 +62,8 @@ emsdk (into `engine/build/web/`), for debugging it outside the browser.
   script didn't cheat in. Each script's header says what it covers and its
   arguments.
   `e2e/player.ts` is their shared helper. `bun e2e/all.ts` makes the saves
-  and runs every one that checks the game, three at a time (`E2E_JOBS`),
+  and runs every one that checks the game, three at a time by default
+  (four on 12+ cores, configurable with `E2E_JOBS`),
   ending `e2e: ALL OK @ <sha>`.
 - Measuring a change's cost in the browser: `bun e2e/run.ts --ref bench
   rom.nds field.sav` runs main's stack and this tree's in turn and gives
