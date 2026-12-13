@@ -32,11 +32,11 @@ const bundle = join(ROOT, "build/toolchain");
 const bundleVersion = () => readFileSync(join(bundle, "version"), "utf8").trim();
 
 /** Builds the toolchain bundle (its output only when it fails). */
-function buildBundle() {
+function buildBundle(previous: string) {
   try {
     execFileSync(join(ROOT, "scripts/build-toolchain-bundle.sh"), {
       // NO_COLOR used to change cc1.txt and break the full build on the first generated file.
-      env: { ...process.env, NO_COLOR: "1" },
+      env: { ...process.env, NO_COLOR: "1", RELINK_FROM: previous },
       stdio: "pipe",
       maxBuffer: 1 << 28,
     });
@@ -47,8 +47,8 @@ function buildBundle() {
 }
 
 /** Builds the toolchain bundle and waits until the dev server (which restarts for it) gives the page its version. */
-async function newBundle() {
-  buildBundle();
+async function newBundle(previous: string) {
+  buildBundle(previous);
   const v = bundleVersion();
   for (let i = 0; ; i++) {
     const code = await fetch(new URL("src/game/build.ts", APP)).then(
@@ -167,7 +167,7 @@ try {
   cpSync(bundle, backup, { recursive: true });
   writeFileSync(REPORT, original.replace('"built: %s %s\\n"', '"built (relink e2e): %s %s\\n"'));
   console.log("bundle with a runtime change...");
-  await newBundle();
+  await newBundle(join(backup, bundleVersion()));
   const relinked = await play(false);
   if (relinked.how !== "relinked")
     throw new Error("a runtime-only change built the game instead of relinking it");
