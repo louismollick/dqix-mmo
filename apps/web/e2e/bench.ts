@@ -33,6 +33,11 @@
  *
  *   --runs N         measured runs (default 5), each a fresh Chrome; a first,
  *                    profiled run comes before them and isn't counted
+ *   --long           the original 600-frame windows at normal pace (always
+ *                    on iPhone, whose battery readings are 10-20 s apart).
+ *                    Chrome normally samples 300 frames per scene and runs
+ *                    between scenes unpaced until 1 s before each window (2 s
+ *                    with CPU throttling).
  *   --display D      enhanced (default) or classic
  *   --size S         1080p (default) or phone (an iPhone in landscape, 3x pixels)
  *   --cpu N          the page's main thread N times slower (CDP's CPU throttle), from
@@ -123,6 +128,7 @@ import {
   num,
   type ProfileEntry,
   type RunMeasures,
+  refreshRate,
   type Scenario,
   type Start,
   stats,
@@ -149,6 +155,7 @@ const { values: opt, positionals } = parseArgs({
   allowPositionals: true,
   options: {
     runs: { type: "string", default: "5" },
+    long: { type: "boolean" },
     display: { type: "string", default: "enhanced" },
     size: { type: "string", default: "1080p" },
     device: { type: "string" },
@@ -196,7 +203,9 @@ if (Number(opt.picks) && !PICK) throw new Error("--picks: with --pick nds or zip
 
 const DS_FRAME_MS = 1000 / 59.8261;
 /** Engine frames measured per scenario. */
-const FRAMES = 600;
+const long = !!DEVICE || opt.long;
+const FRAMES = long ? 600 : 300;
+const WARMUP = CPU > 1 ? 120 : 60; // one second at DS pace, then another with the throttle on
 
 /** What a window must be: the Hero free to walk, moved over it, in a battle. */
 interface Expect {
@@ -243,7 +252,7 @@ const DIRTY = git("status", "--porcelain").length > 0;
 const DATE = new Date().toISOString();
 /** A result's name: e2e/bench/<stem>.json, and its profiles and DS screens in e2e/bench/<stem>/. */
 const stemOf = (commit: string, dirty: boolean, label?: string) =>
-  `${DATE.slice(0, 16).replace(/[:T]/g, "-")}-${commit}${dirty ? "+" : ""}-${DISPLAY}-${SIZE}${CPU > 1 ? `-cpu${CPU}` : ""}${label ? `-${label}` : ""}`;
+  `${DATE.slice(0, -1).replace(/[:T.]/g, "-")}-${commit}${dirty ? "+" : ""}-${DISPLAY}-${SIZE}${CPU > 1 ? `-cpu${CPU}` : ""}${label ? `-${label}` : ""}`;
 
 /** Whose stack a run measures: this checkout's, or the ref's (run.ts --ref: APP_REF). */
 type SideName = "this" | "ref";
@@ -593,22 +602,6 @@ interface ChromeRun {
   dir: string;
 }
 
-/** The display's refresh rate as the page sees it (requestAnimationFrame over a second). */
-const rafRate = (tab: Tab) =>
-  tab.evaluate(
-    () =>
-      new Promise<number>((done) => {
-        let n = 0;
-        const t0 = performance.now();
-        const tick = (t: number) => {
-          n++;
-          if (t - t0 < 1000) requestAnimationFrame(tick);
-          else done((n / (t - t0)) * 1000);
-        };
-        requestAnimationFrame(tick);
-      }),
-    null,
-  );
 /** The GPU the browser draws with, which WebGL hides from the engine's line: SwiftShader is software. */
 const gpuName = (tab: Tab) =>
   tab.evaluate(() => {
@@ -625,6 +618,7 @@ const runUrl = (app: string, hero: string, prebuilt = false) =>
     hero,
     DQIX_INPUT: INPUT,
     ...PINNED_CLOCK,
+    ...(!long && { fast: "1" }),
     ...DEV_PARAMS,
     ...(prebuilt && { prebuilt: "1" }),
     DQIX_BOOTSKIP: "1", // (power-on to the title unpaced: nothing measured there)
@@ -648,6 +642,9 @@ async function run(profiled: boolean, profile: string, stem: string): Promise<Ru
     page.on("console", (m) => {
       if (m.text().startsWith("GL renderer:")) gl = m.text().slice(13);
     });
+    const first = scenarios[0];
+    if (!long && first)
+      await page.addInitScript((f) => Object.assign(window, { __dqixPause: f }), first.from - WARMUP);
     const hero = await prepare(page, save as string);
     await page.goto(runUrl(APP, hero));
     await page.bringToFront(); // (E2E_HEADED=1: a window behind others may be drawn less)
@@ -660,7 +657,9 @@ async function run(profiled: boolean, profile: string, stem: string): Promise<Ru
     const cdp = await ctx.newCDPSession(page);
     await cdp.send("Performance.enable");
     const chrome = (await cdp.send("Browser.getVersion")).product;
-    const rafHz = await rafRate(tab);
+    // Measure refresh rate at rest, not while fast-forwarding to the first scene.
+    if (!long && first) await untilFrame(tab, first.from - WARMUP);
+    const rafHz = await tab.evaluate(refreshRate, null);
     const gpu = await gpuName(tab);
     if (profiled) {
       await cdp.send("Profiler.enable");
@@ -753,7 +752,7 @@ async function openOnPhone(
  */
 async function runIphone(tab: Safari, app: string, romUrl: string): Promise<RunOut> {
   await openOnPhone(tab, app, romUrl, true);
-  const rafHz = await rafRate(tab);
+  const rafHz = await tab.evaluate(refreshRate, null);
   const gl = await gpuName(tab);
   const whole = phone?.meter.window(); // (watts: over the play, minutes long: the battery reads every 10-20 s)
   const result = await play(tab, false, "", null);
@@ -1072,6 +1071,17 @@ async function startUp(
 async function play(tab: Tab, profiled: boolean, stem: string, chrome: ChromeRun | null): Promise<RunResult> {
   const result: RunResult = {};
   for (const s of scenarios) {
+    // Run the identical input script through the gaps. Restore normal pacing
+    // before the throttle and all measurements, including the profiled run.
+    if (chrome && !long) {
+      const warmup = s.from - WARMUP;
+      await chrome.page.evaluate(
+        (f) => Object.assign(window, { __dqixPaced: false, __dqixPause: f }),
+        warmup,
+      );
+      await untilFrame(tab, warmup);
+      await chrome.page.evaluate(() => Object.assign(window, { __dqixPaced: true, __dqixPause: undefined }));
+    }
     const settle = CPU > 1 ? 60 : 0; // (frames slowed before the window: it starts in a steady state)
     if ((await frameOf(tab)) >= s.from - settle)
       throw new Error(
@@ -1289,6 +1299,14 @@ const newSide = (name: SideName, app: string, commit: string, dirty: boolean, la
 });
 // (in turn, each result's name ends with its side: the two commits may be one)
 const REF = process.env.APP_REF;
+// Older dev pages understand ?fast but cannot return to normal pacing.
+if (
+  REF &&
+  !long &&
+  scenarios.length &&
+  !readFileSync(join(rootOf("ref"), "apps/web/src/engine/engine.ts"), "utf8").includes("__dqixPaced")
+)
+  throw new Error("This ref cannot resume normal pacing. Use --long to compare both sides at normal pace.");
 const sideLabel = (side: SideName) => (REF ? [opt.label, side].filter(Boolean).join("-") : opt.label);
 if (REF) sides.push(newSide("ref", REF, process.env.REF_COMMIT || "?", false, sideLabel("ref")));
 sides.push(newSide("this", APP, COMMIT, DIRTY, sideLabel("this")));

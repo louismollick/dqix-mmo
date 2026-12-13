@@ -24,6 +24,7 @@
  * whatever the verdict. Each side has browser profiles of its own
  * (E2E_PROFILES/pictures-ref, /pictures-tree), so neither rebuilds the game
  * in its tab for the other or waits on another checkout's layout.ts run.
+ * Both sides run together (E2E_JOBS=1 to run one at a time).
  * Both sides draw with the same Chrome (e2e/chrome.ts): a REF from before it
  * is refused.
  * A change to layout.ts's runs or shots differs from REF's by design. One
@@ -32,7 +33,7 @@
  * game in the tab from their bundle (PREBUILT is ignored). Headless unless
  * E2E_HEADED=1 (player.ts).
  */
-import { spawnSync } from "node:child_process";
+import { spawn } from "node:child_process";
 import { copyFileSync, existsSync, mkdirSync, readdirSync, rmSync, statSync } from "node:fs";
 import { homedir } from "node:os";
 import { join, resolve } from "node:path";
@@ -77,8 +78,9 @@ const OUT = join(ROOT, "engine/build/pictures");
 
 const t = (ms: number) => `${(ms / 1000).toFixed(0)} s`;
 /** Runs a command to its end, its output shown: whether it succeeded. */
-function run(cmd: string, args: string[], cwd: string, env: Record<string, string> = {}): boolean {
-  return spawnSync(cmd, args, { cwd, stdio: "inherit", env: { ...process.env, ...env } }).status === 0;
+function run(cmd: string, args: string[], cwd: string, env: Record<string, string> = {}) {
+  const child = spawn(cmd, args, { cwd, stdio: "inherit", env: { ...process.env, ...env } });
+  return new Promise<boolean>((done) => child.once("close", (code) => done(code === 0)));
 }
 const times: string[] = [];
 async function timed<T>(what: string, f: () => T | Promise<T>): Promise<T> {
@@ -119,8 +121,14 @@ async function layout(side: "ref" | "tree", checkout: string, env: Record<string
   return ok;
 }
 const profiles = process.env.E2E_PROFILES ?? join(homedir(), ".cache", "dqix-mmo-e2e"); // (player.ts PROFILES)
-const refOk = await layout("ref", ref.root, { E2E_PROFILES: join(profiles, "pictures-ref") });
-const treeOk = await layout("tree", ROOT, { E2E_PROFILES: join(profiles, "pictures-tree") });
+const serial = Number(process.env.E2E_JOBS) === 1;
+const reference = layout("ref", ref.root, { E2E_PROFILES: join(profiles, "pictures-ref") });
+if (serial) await reference;
+const treeOk = await layout("tree", ROOT, {
+  E2E_PROFILES: join(profiles, "pictures-tree"),
+  E2E_VITE_PORT: "5200",
+});
+const refOk = await reference;
 const same = await timed("compare", () =>
   run(
     "bun",

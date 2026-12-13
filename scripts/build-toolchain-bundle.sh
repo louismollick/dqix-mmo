@@ -153,8 +153,13 @@ cd "$STAGE"
 # dev server serve them as <file> with Content-Encoding: br.
 for f in clang.wasm lld.wasm pyodide/pyodide.asm.wasm pyodide/pyodide.asm.mjs dqix.js; do
   bun -e 'const z = require("node:zlib"), fs = require("node:fs"), f = process.argv[1];
-    fs.writeFileSync(`${f}.br`, z.brotliCompressSync(fs.readFileSync(f), { params: {
-      [z.constants.BROTLI_PARAM_QUALITY]: 11, [z.constants.BROTLI_PARAM_LGWIN]: 24 } }));
+    // relink.ts changes one runtime file. Reuse only byte-identical inputs from its saved bundle.
+    const bytes = fs.readFileSync(f);
+    const saved = process.env.RELINK_FROM && `${process.env.RELINK_FROM}/${f}.br`;
+    const prior = saved && fs.existsSync(saved) ? fs.readFileSync(saved) : null;
+    fs.writeFileSync(`${f}.br`, prior && z.brotliDecompressSync(prior).equals(bytes) ? prior :
+      z.brotliCompressSync(bytes, { params: {
+        [z.constants.BROTLI_PARAM_QUALITY]: 11, [z.constants.BROTLI_PARAM_LGWIN]: 24 } }));
     fs.rmSync(f);' "$f"
 done
 # the engine source it was built from: the dev server refuses a bundle older than the source (apps/web/vite.config.ts)

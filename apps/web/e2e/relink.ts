@@ -11,13 +11,13 @@
  *   3. its builds removed and its kept objects broken: the relink fails, so the
  *      page builds the same bundle from the ROM, into the same wasm as 2's relink
  *
- * Then the change is undone and the bundle built again. Three bundle builds:
- * about 10 minutes. Run it when the build or relink code changes.
+ * Then restore the original source and bundle. Run this when the build or
+ * relink code changes.
  *
  *   bun e2e/run.ts relink rom.nds
  */
 import { execFileSync } from "node:child_process";
-import { readFileSync, writeFileSync } from "node:fs";
+import { cpSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { BrowserContext, Page } from "playwright-core";
 import { APP, DEV_PARAMS, profiles } from "./player";
@@ -28,14 +28,15 @@ const rom: string = ROM;
 const ROOT = join(import.meta.dirname, "../../..");
 const REPORT = join(ROOT, "engine/runtime/report.c");
 const BUILD_TS = join(ROOT, "apps/web/src/game/build.ts");
-const bundleVersion = () => readFileSync(join(ROOT, "build/toolchain/version"), "utf8").trim();
+const bundle = join(ROOT, "build/toolchain");
+const bundleVersion = () => readFileSync(join(bundle, "version"), "utf8").trim();
 
 /** Builds the toolchain bundle (its output only when it fails). */
-function buildBundle() {
+function buildBundle(previous: string) {
   try {
     execFileSync(join(ROOT, "scripts/build-toolchain-bundle.sh"), {
       // NO_COLOR used to change cc1.txt and break the full build on the first generated file.
-      env: { ...process.env, NO_COLOR: "1" },
+      env: { ...process.env, NO_COLOR: "1", RELINK_FROM: previous },
       stdio: "pipe",
       maxBuffer: 1 << 28,
     });
@@ -46,8 +47,8 @@ function buildBundle() {
 }
 
 /** Builds the toolchain bundle and waits until the dev server (which restarts for it) gives the page its version. */
-async function newBundle() {
-  buildBundle();
+async function newBundle(previous: string) {
+  buildBundle(previous);
   const v = bundleVersion();
   for (let i = 0; ; i++) {
     const code = await fetch(new URL("src/game/build.ts", APP)).then(
@@ -128,6 +129,8 @@ async function play(pick: boolean): Promise<{ how: "built" | "relinked"; wasm: s
 
 const original = readFileSync(REPORT, "utf8");
 const buildTs = readFileSync(BUILD_TS, "utf8");
+// run.ts already checked this bundle and its recipe. Keep both across the test build.
+const backup = mkdtempSync(join(ROOT, "build/relink-"));
 try {
   const first = await play(true);
   if (first.how !== "built") throw new Error("a fresh profile didn't build the game");
@@ -161,9 +164,10 @@ try {
 
   if (!original.includes('"built: %s %s\\n"'))
     throw new Error("report.c's line changed: pick another runtime change");
+  cpSync(bundle, backup, { recursive: true });
   writeFileSync(REPORT, original.replace('"built: %s %s\\n"', '"built (relink e2e): %s %s\\n"'));
   console.log("bundle with a runtime change...");
-  await newBundle();
+  await newBundle(join(backup, bundleVersion()));
   const relinked = await play(false);
   if (relinked.how !== "relinked")
     throw new Error("a runtime-only change built the game instead of relinking it");
@@ -195,7 +199,11 @@ try {
   if (changed) writeFileSync(REPORT, original);
   await browser.close().catch(() => {});
   if (changed) {
-    console.log("bundle as it was...");
-    buildBundle();
+    // Keep the directory Vite watches on Linux. Publish version last, as the builder does.
+    for (const file of readdirSync(bundle)) rmSync(join(bundle, file), { recursive: true });
+    for (const file of readdirSync(backup))
+      if (file !== "version") renameSync(join(backup, file), join(bundle, file));
+    renameSync(join(backup, "version"), join(bundle, "version"));
   }
+  rmSync(backup, { recursive: true });
 }

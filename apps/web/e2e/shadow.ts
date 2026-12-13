@@ -58,6 +58,7 @@ const game = (page: Page) =>
     const checked = s?.checked;
     const room = d.room?.current;
     return {
+      free: !!d.hero()?.free,
       frame: m.HEAPU32[m._dqix_frame() / 4] ?? 0,
       checked: checked ?? -1,
       stopped: s?.stopped ?? null,
@@ -135,15 +136,18 @@ const cheat = (page: Page) =>
 /** A player's few seconds: walk, turn the camera, the menu, and A (fights what it runs into). */
 async function play(page: Page, round: number) {
   const walk = ["ArrowLeft", "ArrowUp", "ArrowRight", "ArrowDown"][round % 4] as string;
-  await page.keyboard.down(walk);
-  await sleep(1500);
-  await page.keyboard.up(walk);
+  // In a battle, arrows can move Fight to Tactics and leave us there pressing A forever.
+  if ((await game(page))?.free) {
+    await page.keyboard.down(walk);
+    await sleep(1500);
+    await page.keyboard.up(walk);
+  }
   if (round % 3 === 0) {
     await page.keyboard.down("KeyQ");
     await sleep(600);
     await page.keyboard.up("KeyQ");
   }
-  if (round % 5 === 2) {
+  if (round % 5 === 2 && (await game(page))?.free) {
     await page.keyboard.press("Tab"); // the menu
     await sleep(1200);
     await page.keyboard.press("Escape");
@@ -233,6 +237,13 @@ try {
   const blip = await checkedPast(a, atBlip + 600);
   check(`A: after a dropped connection, the server's copy goes on checking (${blip ?? "ok"})`, !blip);
   // ...and stores the saves made since
+  // A quick save needs a Hero free to walk. Finish any fight the last walk started.
+  const finish = Date.now();
+  while (!(await game(a))?.free) {
+    if (Date.now() - finish > 60_000) throw new Error("A never got back to the field after reconnecting");
+    await a.keyboard.press("Enter");
+    await sleep(400);
+  }
   const keptBefore = await keptSave(a);
   const stored = await a.evaluate(async () => {
     const d = window.__dqix;

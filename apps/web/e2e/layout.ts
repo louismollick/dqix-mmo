@@ -615,18 +615,12 @@ async function blackWindow(page: Page, what: string) {
   if (lit > 0.01) throw new Error(`${what}: not black (${(lit * 100).toFixed(0)}% of the window lit)`);
 }
 
-/** The game's wasm memory, and (Chrome) the whole page's JS and wasm memory. */
+/** Keep the wasm size. Chrome's whole-page memory reading waits for a GC after every run. */
 async function memory(page: Page) {
-  return page.evaluate(async () => {
+  return page.evaluate(() => {
     const m = window.__dqix?.module;
     if (!m) throw new Error("no window.__dqix");
-    const heap = m.HEAPU8.length;
-    const p = performance as Performance & {
-      measureUserAgentSpecificMemory?: () => Promise<{ bytes: number }>;
-    };
-    const all = p.measureUserAgentSpecificMemory ? (await p.measureUserAgentSpecificMemory()).bytes : 0;
-    const mb = (n: number) => `${(n / 2 ** 20).toFixed(0)} MB`;
-    return `wasm memory ${mb(heap)}${all ? `, page ${mb(all)}` : ""}`;
+    return `wasm memory ${(m.HEAPU8.length / 2 ** 20).toFixed(0)} MB`;
   });
 }
 
