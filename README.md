@@ -67,10 +67,15 @@ emsdk (into `engine/build/web/`), for debugging it outside the browser.
 - Measuring a change's cost in the browser: `bun e2e/run.ts --ref bench
   rom.nds field.sav` runs main's stack and this tree's in turn and gives
   `bench-compare.ts`'s verdict: results made at different times drift apart.
+  Chrome fast-forwards between scenes and measures 300 frames each at normal
+  pace. Use `--long` for the original 600-frame samples (always on iPhone).
+  Compare results taken with the same window length.
 - Did Enhanced's pictures change? `cd apps/web && bun e2e/pictures.ts
   rom.nds qr.sav field.sav pavo.sav` takes layout.ts's screenshots in
   origin/main's checkout and in this one and fails when a picture differs
   beyond the noise (its header says how much, and how it was measured).
+  Both checkouts run together, as do desktop and phone layouts. Set
+  `E2E_JOBS=1` to run the suite and picture checks one at a time.
 - Tools that need no stack (from `apps/web`): `bun e2e/prod.ts rom.nds`
   checks the live site; `bun e2e/compare.ts <before dir> <after dir>` puts
   screenshots side by side; `bun e2e/bench-compare.ts e2e/bench/<before>.json
