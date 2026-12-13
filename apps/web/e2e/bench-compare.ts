@@ -276,6 +276,10 @@ export function compare(
       console.log(`\n${name}: only in before`);
       continue;
     }
+    if (String(b.frames) !== String(a.frames))
+      throw new Error(
+        `${name}: different engine frames (${b.frames} vs ${a.frames}). Use the same bench and --long setting on both sides.`,
+      );
     const rows: string[] = [];
     for (const m of Object.keys(MEASURES) as Measure[]) {
       const bv = values(b, m);

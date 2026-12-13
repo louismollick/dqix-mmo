@@ -33,6 +33,10 @@
  *
  *   --runs N         measured runs (default 5), each a fresh Chrome; a first,
  *                    profiled run comes before them and isn't counted
+ *   --long           the original 600-frame windows at normal pace (always
+ *                    on iPhone, whose battery readings are 10-20 s apart).
+ *                    Chrome normally samples 300 frames per scene and runs
+ *                    between scenes unpaced until 2 s before each window.
  *   --display D      enhanced (default) or classic
  *   --size S         1080p (default) or phone (an iPhone in landscape, 3x pixels)
  *   --cpu N          the page's main thread N times slower (CDP's CPU throttle), from
@@ -149,6 +153,7 @@ const { values: opt, positionals } = parseArgs({
   allowPositionals: true,
   options: {
     runs: { type: "string", default: "5" },
+    long: { type: "boolean" },
     display: { type: "string", default: "enhanced" },
     size: { type: "string", default: "1080p" },
     device: { type: "string" },
@@ -196,7 +201,9 @@ if (Number(opt.picks) && !PICK) throw new Error("--picks: with --pick nds or zip
 
 const DS_FRAME_MS = 1000 / 59.8261;
 /** Engine frames measured per scenario. */
-const FRAMES = 600;
+const long = !!DEVICE || opt.long;
+const FRAMES = long ? 600 : 300;
+const WARMUP = 120;
 
 /** What a window must be: the Hero free to walk, moved over it, in a battle. */
 interface Expect {
@@ -625,6 +632,7 @@ const runUrl = (app: string, hero: string, prebuilt = false) =>
     hero,
     DQIX_INPUT: INPUT,
     ...PINNED_CLOCK,
+    ...(!long && { fast: "1" }),
     ...DEV_PARAMS,
     ...(prebuilt && { prebuilt: "1" }),
     DQIX_BOOTSKIP: "1", // (power-on to the title unpaced: nothing measured there)
@@ -648,6 +656,9 @@ async function run(profiled: boolean, profile: string, stem: string): Promise<Ru
     page.on("console", (m) => {
       if (m.text().startsWith("GL renderer:")) gl = m.text().slice(13);
     });
+    const first = scenarios[0];
+    if (!long && first)
+      await page.addInitScript((f) => Object.assign(window, { __dqixPause: f }), first.from - WARMUP);
     const hero = await prepare(page, save as string);
     await page.goto(runUrl(APP, hero));
     await page.bringToFront(); // (E2E_HEADED=1: a window behind others may be drawn less)
@@ -1072,6 +1083,17 @@ async function startUp(
 async function play(tab: Tab, profiled: boolean, stem: string, chrome: ChromeRun | null): Promise<RunResult> {
   const result: RunResult = {};
   for (const s of scenarios) {
+    // Run the identical input script through the gaps. Restore normal pacing
+    // before the throttle and all measurements, including the profiled run.
+    if (chrome && !long) {
+      const warmup = s.from - WARMUP;
+      await chrome.page.evaluate(
+        (f) => Object.assign(window, { __dqixPaced: false, __dqixPause: f }),
+        warmup,
+      );
+      await untilFrame(tab, warmup);
+      await chrome.page.evaluate(() => Object.assign(window, { __dqixPaced: true, __dqixPause: undefined }));
+    }
     const settle = CPU > 1 ? 60 : 0; // (frames slowed before the window: it starts in a steady state)
     if ((await frameOf(tab)) >= s.from - settle)
       throw new Error(
