@@ -180,6 +180,22 @@ export interface BenchResult {
   scenarios: Record<string, Scenario>;
 }
 
+/** In the page, count the display's refreshes over one second for bench.ts. */
+export function refreshRate(): Promise<number> {
+  return new Promise((done) => {
+    // Use complete intervals between callback timestamps. The first wait can be a fraction of a frame.
+    let t0: number | undefined;
+    let n = 0;
+    const tick = (t: number) => {
+      if (t0 === undefined) t0 = t;
+      else n++;
+      if (t - t0 < 1000) requestAnimationFrame(tick);
+      else done((n / (t - t0)) * 1000);
+    };
+    requestAnimationFrame(tick);
+  });
+}
+
 export interface Stats {
   median: number;
   min: number;

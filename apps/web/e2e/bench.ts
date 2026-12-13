@@ -128,6 +128,7 @@ import {
   num,
   type ProfileEntry,
   type RunMeasures,
+  refreshRate,
   type Scenario,
   type Start,
   stats,
@@ -601,22 +602,6 @@ interface ChromeRun {
   dir: string;
 }
 
-/** The display's refresh rate as the page sees it (requestAnimationFrame over a second). */
-const rafRate = (tab: Tab) =>
-  tab.evaluate(
-    () =>
-      new Promise<number>((done) => {
-        let n = 0;
-        const t0 = performance.now();
-        const tick = (t: number) => {
-          n++;
-          if (t - t0 < 1000) requestAnimationFrame(tick);
-          else done((n / (t - t0)) * 1000);
-        };
-        requestAnimationFrame(tick);
-      }),
-    null,
-  );
 /** The GPU the browser draws with, which WebGL hides from the engine's line: SwiftShader is software. */
 const gpuName = (tab: Tab) =>
   tab.evaluate(() => {
@@ -674,7 +659,7 @@ async function run(profiled: boolean, profile: string, stem: string): Promise<Ru
     const chrome = (await cdp.send("Browser.getVersion")).product;
     // Measure refresh rate at rest, not while fast-forwarding to the first scene.
     if (!long && first) await untilFrame(tab, first.from - WARMUP);
-    const rafHz = await rafRate(tab);
+    const rafHz = await tab.evaluate(refreshRate, null);
     const gpu = await gpuName(tab);
     if (profiled) {
       await cdp.send("Profiler.enable");
@@ -767,7 +752,7 @@ async function openOnPhone(
  */
 async function runIphone(tab: Safari, app: string, romUrl: string): Promise<RunOut> {
   await openOnPhone(tab, app, romUrl, true);
-  const rafHz = await rafRate(tab);
+  const rafHz = await tab.evaluate(refreshRate, null);
   const gl = await gpuName(tab);
   const whole = phone?.meter.window(); // (watts: over the play, minutes long: the battery reads every 10-20 s)
   const result = await play(tab, false, "", null);
