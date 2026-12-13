@@ -168,7 +168,8 @@ async function runScript([name, ...args]: [string, ...string[]], port: number) {
   const t0 = Date.now();
   console.log(`${name}...`);
   const out = createWriteStream(log);
-  const run = spawn("bun", ["e2e/run.ts", name, ...args], {
+  const script = name === "layout-phone" ? "layout" : name;
+  const run = spawn("bun", ["e2e/run.ts", script, ...args], {
     cwd: WEB,
     env: { ...process.env, E2E_VITE_PORT: String(port) },
     stdio: ["ignore", "pipe", "pipe"],
@@ -198,9 +199,20 @@ async function runScript([name, ...args]: [string, ...string[]], port: number) {
 // lane's vite port (the page's origin) is its own on every run, so its profiles' built game is found
 // (from 5300: a run.ts alone takes 5199 and up)
 const laneOf = (name: string) => SHARED.find((g) => g.includes(name))?.[0] ?? name;
-const port = (name: string) => 5300 + SCRIPTS.findIndex(([s]) => s === laneOf(name));
+const port = (name: string) =>
+  5300 + (name === "layout-phone" ? SCRIPTS.length : SCRIPTS.findIndex(([s]) => s === laneOf(name)));
+// Desktop and phone need separate stacks so neither player appears as a
+// Ghost in the other's screenshots. Both count against E2E_JOBS.
+const jobs = todo.flatMap<(typeof todo)[number]>(([name, ...args]) =>
+  name === "layout" && JOBS > 1
+    ? [
+        ["layout", ...args, "--only", "1080p,720p"],
+        ["layout-phone", ...args, "--only", "phone"],
+      ]
+    : [[name, ...args]],
+);
 const lanes = new Map<string, typeof todo>();
-for (const script of todo.filter(([s]) => s !== "relink"))
+for (const script of jobs.filter(([s]) => s !== "relink"))
   lanes.set(laneOf(script[0]), [...(lanes.get(laneOf(script[0])) ?? []), script]);
 const queue = [...lanes.values()];
 await Promise.all(
@@ -214,7 +226,7 @@ if (relink && !stopping) await runScript(relink, port("relink"));
 undoRelink();
 if (stopping) process.exit(1);
 
-console.log(`\n${todo.flatMap(([s]) => results.get(s) ?? []).join("\n")}`);
+console.log(`\n${jobs.flatMap(([s]) => results.get(s) ?? []).join("\n")}`);
 const ran = only ? ` (${todo.map(([s]) => s).join(",")})` : "";
 console.log(failed ? `e2e: ${failed} FAILED${ran} @ ${sha}` : `e2e: ALL OK${ran} @ ${sha}`);
 process.exitCode = failed ? 1 : 0;

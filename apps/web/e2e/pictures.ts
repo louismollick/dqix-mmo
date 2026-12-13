@@ -126,7 +126,7 @@ const reference = layout("ref", ref.root, { E2E_PROFILES: join(profiles, "pictur
 if (serial) await reference;
 const treeOk = await layout("tree", ROOT, {
   E2E_PROFILES: join(profiles, "pictures-tree"),
-  E2E_VITE_PORT: serial ? "5199" : "5200",
+  E2E_VITE_PORT: "5200",
 });
 const refOk = await reference;
 const same = await timed("compare", () =>

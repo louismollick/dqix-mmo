@@ -250,7 +250,7 @@ const DIRTY = git("status", "--porcelain").length > 0;
 const DATE = new Date().toISOString();
 /** A result's name: e2e/bench/<stem>.json, and its profiles and DS screens in e2e/bench/<stem>/. */
 const stemOf = (commit: string, dirty: boolean, label?: string) =>
-  `${DATE.slice(0, 16).replace(/[:T]/g, "-")}-${commit}${dirty ? "+" : ""}-${DISPLAY}-${SIZE}${CPU > 1 ? `-cpu${CPU}` : ""}${label ? `-${label}` : ""}`;
+  `${DATE.slice(0, -1).replace(/[:T.]/g, "-")}-${commit}${dirty ? "+" : ""}-${DISPLAY}-${SIZE}${CPU > 1 ? `-cpu${CPU}` : ""}${label ? `-${label}` : ""}`;
 
 /** Whose stack a run measures: this checkout's, or the ref's (run.ts --ref: APP_REF). */
 type SideName = "this" | "ref";
@@ -671,6 +671,8 @@ async function run(profiled: boolean, profile: string, stem: string): Promise<Ru
     const cdp = await ctx.newCDPSession(page);
     await cdp.send("Performance.enable");
     const chrome = (await cdp.send("Browser.getVersion")).product;
+    // Measure refresh rate at rest, not while fast-forwarding to the first scene.
+    if (!long && first) await untilFrame(tab, first.from - WARMUP);
     const rafHz = await rafRate(tab);
     const gpu = await gpuName(tab);
     if (profiled) {
@@ -1311,6 +1313,14 @@ const newSide = (name: SideName, app: string, commit: string, dirty: boolean, la
 });
 // (in turn, each result's name ends with its side: the two commits may be one)
 const REF = process.env.APP_REF;
+// Older dev pages understand ?fast but cannot return to normal pacing.
+if (
+  REF &&
+  !long &&
+  scenarios.length &&
+  !readFileSync(join(rootOf("ref"), "apps/web/src/engine/engine.ts"), "utf8").includes("__dqixPaced")
+)
+  throw new Error("This ref cannot resume normal pacing. Use --long to compare both sides at normal pace.");
 const sideLabel = (side: SideName) => (REF ? [opt.label, side].filter(Boolean).join("-") : opt.label);
 if (REF) sides.push(newSide("ref", REF, process.env.REF_COMMIT || "?", false, sideLabel("ref")));
 sides.push(newSide("this", APP, COMMIT, DIRTY, sideLabel("this")));

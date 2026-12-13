@@ -74,8 +74,12 @@ emsdk (into `engine/build/web/`), for debugging it outside the browser.
   rom.nds qr.sav field.sav pavo.sav` takes layout.ts's screenshots in
   origin/main's checkout and in this one and fails when a picture differs
   beyond the noise (its header says how much, and how it was measured).
-  Both checkouts run together, as do desktop and phone layouts. Set
-  `E2E_JOBS=1` to run the suite and picture checks one at a time.
+  The picture comparison runs the two checkouts together. The full suite
+  gives desktop and phone layouts separate stacks within its job limit.
+  Set `E2E_JOBS=1` for serial runs of either command.
+- To time a whole command under the benchmark lock, run it from `apps/web`
+  with `bun ../../scripts/time-e2e.ts e2e/all.ts` or pass the benchmark
+  command starting with `e2e/run.ts`. Discard timings marked `busy`.
 - Tools that need no stack (from `apps/web`): `bun e2e/prod.ts rom.nds`
   checks the live site; `bun e2e/compare.ts <before dir> <after dir>` puts
   screenshots side by side; `bun e2e/bench-compare.ts e2e/bench/<before>.json

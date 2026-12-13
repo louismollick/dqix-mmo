@@ -37,7 +37,7 @@
  *
  * Screenshots: e2e/layout-<browser>-<size>-<state>.png. APP= for another site.
  */
-import { spawn } from "node:child_process";
+import { spawnSync } from "node:child_process";
 import { writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
@@ -735,27 +735,18 @@ if (opt["classic-crc"]) {
   // One process per size: a second browser started from the same process after a game
   // session has twice never come up (Bun + Playwright), and this sidesteps it.
   const rest = process.argv.slice(2).filter((a, i, all) => a !== "--only" && all[i - 1] !== "--only");
-  // A profile can only be open in one Chrome at a time. Run desktop and
-  // phone together, each with its own player and its own screenshots.
-  const sizes = opt.only.split(",");
-  for (const size of sizes) profileDir(profileOf(size as Size));
-  const group = (size: string) => (Number(process.env.E2E_JOBS) === 1 ? "" : profileOf(size as Size));
-  await Promise.all(
-    [...new Set(sizes.map(group))].map(async (key) => {
-      for (const size of sizes.filter((s) => group(s) === key)) {
-        const run = spawn("bun", [fileURLToPath(import.meta.url), ...rest, "--only", size], {
-          stdio: "inherit",
-          env: process.env,
-        });
-        const code = await new Promise<number>((done) => run.once("close", (c) => done(c ?? 1)));
-        if (code) {
-          console.log(`FAIL ${size}: exited ${code}`);
-          process.exitCode = code;
-          return;
-        }
-      }
-    }),
-  );
+  for (const size of opt.only.split(",")) profileDir(profileOf(size as Size)); // (held for each child: player.ts)
+  for (const size of opt.only.split(",")) {
+    const run = spawnSync("bun", [fileURLToPath(import.meta.url), ...rest, "--only", size], {
+      stdio: "inherit",
+      env: process.env, // (as it is now: Bun's default is the one it started with)
+    });
+    // (null: killed by a signal, e.g. out of memory: its size wasn't checked)
+    if (run.status !== 0) {
+      console.log(`FAIL ${size}: ${run.error ?? `exited ${run.status ?? run.signal}`}`);
+      process.exit(run.status || 1);
+    }
+  }
 } else {
   const size = opt.only as Size;
   if (!(size in SIZES)) throw new Error(`unknown size ${size}`);
