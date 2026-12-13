@@ -76,21 +76,33 @@ const check = (what: string, ok: boolean) => {
   failed ||= !ok;
 };
 try {
-  const page = await openPlayer(browser, "Dqvc", rom, save, undefined, {
-    DQIX_INPUT: `${BOOT};${TO_SELLMA}`,
-    DQIX_NETLOG: "1",
-  });
+  // Run every press unpaced, holding the stock until its screenshot is taken.
+  const page = await openPlayer(
+    browser,
+    "Dqvc",
+    rom,
+    save,
+    (ctx) => ctx.addInitScript((f) => Object.assign(window, { __dqixPause: f }), STOCK_AT),
+    { fast: "1", DQIX_INPUT: `${BOOT};${TO_SELLMA}`, DQIX_NETLOG: "1" },
+  );
   const wfc: string[] = [];
   page.on("console", (m) => {
     const line = m.text().match(/wfc: (.*)/)?.[1];
     if (line && !line.includes(" now http")) wfc.push(line);
   });
   const at = await until(page, STOCK_AT);
+  if (at.frame !== STOCK_AT) throw new Error(`missed the stock at frame ${STOCK_AT}`);
   await page.screenshot({ path: `e2e/dqvc-week${week}.png` });
+  // Leave two more 120-frame fingerprints for the shadow.
+  await page.evaluate((f) => Object.assign(window, { __dqixPause: f }), DONE_AT + 240);
   const g = await until(page, DONE_AT);
   check(`the first item was bought (gold ${at.gold} -> ${g.gold})`, g.gold < at.gold);
-  await sleep(3000); // the shadow's next fingerprints
-  const end = await game(page);
+  // The server may still be catching up with the unpaced part of the replay.
+  let end = g;
+  for (const start = Date.now(); end.checked < DONE_AT && !end.stopped && Date.now() - start < 60_000; ) {
+    await sleep(250);
+    end = (await game(page)) ?? end;
+  }
   console.log(wfc.join("\n"));
   check(
     "connected: the built-in server answered the login",
