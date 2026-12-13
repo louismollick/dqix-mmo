@@ -35,9 +35,14 @@ const args = process.argv.slice(2);
 if (!args.length) throw new Error("expected a script and its arguments");
 await benchLock();
 const limit = Math.max(1, cpus().length / 4);
-while (otherCpu() > limit) await new Promise((done) => setTimeout(done, 5000));
+for (let waited = false; otherCpu() > limit; waited = true) {
+  if (!waited) console.log("timer: waiting for a quiet machine");
+  await new Promise((done) => setTimeout(done, 5000));
+}
 const start = performance.now();
 const child = spawn(process.execPath, args, { stdio: "inherit", env: process.env });
+// Hold the lock while the command stops its browsers and servers.
+for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"] as const) process.on(signal, () => child.kill(signal));
 // A brief burst like opening an app is common over a whole suite. Set aside
 // sustained contention. bench.ts also checks load within each gameplay sample.
 let busy = 0;
@@ -54,4 +59,4 @@ clearInterval(check);
 console.log(
   JSON.stringify({ seconds: (performance.now() - start) / 1000, code, peak, busy: !!process.exitCode }),
 );
-process.exitCode ||= code;
+if (code) process.exitCode = code;
