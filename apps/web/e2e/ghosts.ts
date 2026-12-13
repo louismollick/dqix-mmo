@@ -127,14 +127,12 @@ try {
   const before = await probe(b);
   const ghostBefore = ghostOf(await probe(a), before?.hero?.look);
 
-  // B walks left, then down a little (the arrow keys, as a player would), staying in A's view.
+  // Split the four samples evenly. Three left can take B off A's screen
+  // when a slow probe keeps the arrow held longer than 200 ms.
   const track: string[] = [];
-  for (const [key, steps] of [
-    ["ArrowLeft", 3],
-    ["ArrowDown", 1],
-  ] as const) {
+  for (const key of ["ArrowLeft", "ArrowDown"]) {
     await b.keyboard.down(key);
-    for (let i = 0; i < steps; i++) {
+    for (let i = 0; i < 2; i++) {
       await sleep(200);
       track.push(fmt(ghostOf(await probe(a), before?.hero?.look)));
     }
@@ -251,7 +249,7 @@ try {
   const plates: string[] = [];
   let spilled = false;
   for (const [key, steps] of [
-    ["ArrowRight", 3],
+    ["ArrowRight", 2],
     ["ArrowDown", 10],
   ] as const) {
     await b.keyboard.down(key);
