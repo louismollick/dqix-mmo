@@ -10,15 +10,22 @@ int g_tx_active, g_tx_nlabels; TxLabel* g_tx_labels; uint32_t g_tx_list[2][TX_LI
 int ghost_read_hero(GhostHero* out) { (void)out; return 0; }
 int pics_load(const uint8_t* data, size_t n) { (void)data; (void)n; return 0; }
 static int g_quiet; int quiet_frame(void) { return g_quiet; }   /* (a frame the page skipped) */
+static int g_talking; int talking(void) { return g_talking; }
 char* rt_getenv(const char* name) {
     if (!strcmp(name, "DQIX_LANGPACK")) return "/tmp/dqix-langpack-test.txt";
     if (!strcmp(name, "DQIX_LANGFONT")) return "fonts/jp.ttf";
     return NULL;
 }
-int tx_font_glyph(int font, int index, char* name, int namelen, int* width, int* sheet_x) { (void)font; (void)index; (void)namelen; (void)width; (void)sheet_x; if (name) name[0] = 0; return 0; }
-TxInst* tx_inst_at(uint32_t index) { (void)index; return NULL; }
-TxInst* tx_inst_clone(const TxInst* src) { (void)src; return NULL; }
-uint32_t tx_inst_index(const TxInst* in) { (void)in; return 0; }
+/* letters on screen (lang_2d): g_ti, a glyph's index its letter; the lines lang_2d adds: g_tcl */
+static TxInst g_ti[256], g_tcl[64]; static int g_nti, g_ntcl;
+int tx_font_glyph(int font, int index, char* name, int namelen, int* width, int* sheet_x) {
+    (void)namelen; (void)width; (void)sheet_x;
+    if (name) { name[0] = (char)index; name[1] = 0; }
+    return font <= 1;
+}
+TxInst* tx_inst_at(uint32_t index) { return index < 256 ? &g_ti[index] : index - 256 < 64 ? &g_tcl[index - 256] : NULL; }
+TxInst* tx_inst_clone(const TxInst* src) { g_tcl[g_ntcl] = *src; return &g_tcl[g_ntcl++]; }
+uint32_t tx_inst_index(const TxInst* in) { return in >= g_tcl && in < g_tcl + 64 ? 256 + (uint32_t)(in - g_tcl) : (uint32_t)(in - g_ti); }
 TxInst* tx_inst_of(const TxTag* t) { (void)t; return NULL; }
 int tx_is_shadow(const TxInst* in, int eng) { (void)in; (void)eng; return 0; }
 int tx_tex_any(uint32_t t) { (void)t; return 0; }
@@ -49,6 +56,25 @@ static const char* tr_of(const char* t) {
     return out;
 }
 
+/* text on the top screen as the game draws it with no string known (src 0): a letter every 6 pixels from (x, y) */
+static void letters_at(const char* t, int x, int y) {
+    for (; *t; t++, x += 6) {
+        if (*t == ' ') continue;
+        TxInst* in = &g_ti[g_nti]; memset(in, 0, sizeof *in);
+        in->index = (uint16_t)(unsigned char)*t; in->w = 5; in->h = 12; in->ox[0] = (int16_t)x; in->oy[0] = (int16_t)y;
+        in->seen[0] = g_frame + 1; in->layer[0] = 1; in->ink[0] = 0xF8F8F8; in->serial = (uint32_t)g_nti;
+        g_tx_list[0][g_tx_n[0]++] = (uint32_t)g_nti++;
+    }
+}
+static void screen_clear(void) { g_nti = g_ntcl = 0; g_tx_n[0] = g_tx_n[1] = 0; memset(g_engine_out, 0, sizeof g_engine_out); g_frame += 2; }   /* (a frame on: the last one's hidden letters count one more) */
+/* the message window's frame on the right and below */
+static void window(void) {
+    for (int y = 100; y < 190; y++) g_engine_out[0][y * 256 + 240] = 0xF8F8F8;
+    for (int x = 4; x <= 240; x++) g_engine_out[0][185 * 256 + x] = 0xF8F8F8;
+}
+/* the letters lang_2d hid (they show the translation instead) */
+static int hidden(int from, int n) { int h = 0; for (int i = from; i < from + n; i++) h += lang_hidden((uint32_t)i); return h; }
+
 /* a string drawn as menus are: one letter per character that isn't a tag. Returns how many letters the pass
  * took (looked up), and which (taken_out[i]: the letter at offset i) */
 static int drawn(const char* str, uint8_t* taken_out) {
@@ -76,6 +102,8 @@ int main(void) {
           "Spells & Abilities\tじゅもん\n"
           "Return instantly to\\npreviously visited towns\\nand castles.\tいちど行った\\n町や城に\\nとんでいく\n"
           "Attack\tこうげき\n"
+          "Yes\tはい\n"
+          "No\tいいえ\n"
           "Apprentice<1>s gloves\tわざしのてぶくろ\n"
           "Lv. <val_1>\tLv<val_1>\n"
           "MP Required:\t消費ＭＰ\n"
@@ -149,6 +177,26 @@ int main(void) {
     g_quiet = 1; lang_2d(); g_quiet = 0;
     int x0, x1;
     CHECK(lang_row_span(0, 145, &x0, &x1), "a skipped frame keeps the translated lines (else the English shows under them next frame)");
+
+    /* a question's Yes and No: drawn from no string text_hd.c finds, so looked up by their letters */
+    screen_clear();
+    letters_at("Yes", 200, 20); letters_at("No", 200, 36);
+    lang_2d();
+    CHECK(hidden(0, 5) == 5 && g_ntcl == 2, "Yes and No show the file's (%d of 5 letters hidden, %d lines added)", hidden(0, 5), g_ntcl);
+
+    /* a page typed into the message window (its frame on the right and below): the box over it reaches where the
+     * game types next, the rest of its lines (gpu2d.c makes the picture without the English letters' shadows with
+     * the last frame's boxes: else the next letters' shadows show for a frame, the end of the line being typed) */
+    screen_clear(); g_talking = 1; window();
+    letters_at("*: Do not tease me so! I wish", 16, 140);
+    lang_2d();
+    CHECK(hidden(0, 22) == 22, "the page's typed letters show the translation (%d of 22 hidden)", hidden(0, 22));
+    CHECK(lang_box_layer(0, 200, 140 + 6) == 1 && lang_box_layer(0, 30, 156 + 6) == 1, "the box covers the window's lines yet to be typed");
+    screen_clear(); window();
+    letters_at("No", 30, 156);                                   /* (in the window: a line of the page, being typed) */
+    lang_2d();
+    CHECK(!hidden(0, 2), "a line in the message window isn't looked up by its letters");
+    g_talking = 0;
 
     if (g_fail) { fprintf(stderr, "%d failed\n", g_fail); return 1; }
     printf("langpack: all passed\n");
