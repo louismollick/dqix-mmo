@@ -31,6 +31,7 @@
 #include "langpack.h"
 #include "pics.h"
 #include "journal.h"
+#include "talk.h"
 #define STB_TRUETYPE_IMPLEMENTATION
 #define STBTT_STATIC
 #pragma GCC diagnostic push
@@ -830,6 +831,7 @@ static int wline_text(const char* txt, const char* cased, const char* ws, int tl
 
 /* ---------------------------------------------------------------- drawing text */
 #define FONT_PX 12.5f                               /* DS pixels from the top of a line to the bottom */
+#define BOLD 0.25f                                  /* DS pixels the strokes grow by on each side (draw_text) */
 static float advance(uint32_t c, float scale) { int adv, lsb; stbtt_GetCodepointHMetrics(&g_font, (int)c, &adv, &lsb); return (float)adv * scale; }
 /* Draws text into alpha (or RGBA with a shadow) pixels: W x H, at (x0, y0) atlas pixels, lines pitch
  * apart, letters sx as wide; at most `show` letters. Returns the width drawn (atlas pixels). */
@@ -846,8 +848,20 @@ static float draw_text(const uint32_t* cps, int n, int show, uint8_t* px, int W,
         int x1, y1, x2, y2; stbtt_GetGlyphBitmapBox(&g_font, g, scale * sx, scale, &x1, &y1, &x2, &y2);
         int gw = x2 - x1, gh = y2 - y1;
         if (gw > 0 && gh > 0) {
-            if (bms < gw * gh) { free(bm); bm = malloc((size_t)gw * gh); bms = gw * gh; }
-            stbtt_MakeGlyphBitmap(&g_font, bm, gw, gh, gw, scale * sx, scale, g);
+            /* its strokes about BOLD DS pixels thicker on each side (whole pixels of this picture): the font's are
+             * thinner than HD text's letters around them, mostly grey edges once scaled down to the screen's */
+            int r = (int)(s * BOLD + 0.5f), bw = gw + 2 * r, bh = gh + 2 * r;
+            if (bms < gw * gh + bw * bh) { free(bm); bms = gw * gh + bw * bh; bm = malloc((size_t)bms); }
+            uint8_t* thin = bm + bw * bh;
+            stbtt_MakeGlyphBitmap(&g_font, thin, gw, gh, gw, scale * sx, scale, g);
+            for (int yy = 0; yy < bh; yy++) for (int xx = 0; xx < bw; xx++) {
+                int m = 0;
+                for (int dy = -r; dy <= r && m < 255; dy++) { int ty = yy - r + dy; if (ty < 0 || ty >= gh) continue;
+                    for (int dx = -r; dx <= r; dx++) { int tx = xx - r + dx; if (tx < 0 || tx >= gw || dx * dx + dy * dy > r * r) continue;
+                        if (thin[ty * gw + tx] > m) m = thin[ty * gw + tx]; } }
+                bm[yy * bw + xx] = (uint8_t)m;
+            }
+            x1 -= r; y1 -= r; gw = bw; gh = bh;
             for (int pass = rgba ? 0 : 1; pass < 2; pass++) {       /* RGBA: the shadow (a DS pixel down-right), then the letter */
                 int ox = (int)cx + x1 + (pass ? 0 : (int)s), oy = (int)base + y1 + (pass ? 0 : (int)s);
                 for (int yy = 0; yy < gh; yy++) for (int xx = 0; xx < gw; xx++) {
@@ -1104,20 +1118,50 @@ int lang_row_span(int eng, int y, int* x0, int* x1) {
         any = 1; if (b->x0 - 2 < *x0) *x0 = b->x0 - 2 < 0 ? 0 : b->x0 - 2; if (b->x1 + 2 > *x1) *x1 = b->x1 + 2 > 255 ? 255 : b->x1 + 2; }
     return any;
 }
-/* how wide a translated line may be: up to the window's frame on its right (a column bright on most of
- * the line's rows, in the picture shown), at least the English width */
-static int room_right(int eng, int x0, int x1, int y) {
+static int bright(uint32_t c) { return ((c >> 16) & 255) > 0xB0 && ((c >> 8) & 255) > 0xB0 && (c & 255) > 0xB0; }
+/* the window's frame right of x1 on the line at y (a column bright on most of the line's rows, in the picture
+ * shown), or -1 */
+static int frame_right(int eng, int x1, int y) {
     for (int x = x1 + 1; x < 256; x++) {
-        int bright = 0;
-        for (int r = 2; r <= 10; r++) {
-            int yy = y + r; if (yy < 0 || yy >= 192) continue;
-            uint32_t c = g_engine_out[eng][yy * 256 + x];
-            if (((c >> 16) & 255) > 0xB0 && ((c >> 8) & 255) > 0xB0 && (c & 255) > 0xB0) bright++;
-        }
-        if (bright >= 7) return x - 3 - x0 > x1 - x0 ? x - 3 - x0 : x1 - x0;
+        int n = 0;
+        for (int r = 2; r <= 10; r++) { int yy = y + r; if (yy >= 0 && yy < 192) n += bright(g_engine_out[eng][yy * 256 + x]); }
+        if (n >= 7) return x;
     }
-    return x1 - x0;
+    return -1;
 }
+/* how wide a translated line may be: up to the window's frame on its right, at least the English width */
+static int room_right(int eng, int x0, int x1, int y) {
+    int fx = frame_right(eng, x1, y);
+    return fx >= 0 && fx - 3 - x0 > x1 - x0 ? fx - 3 - x0 : x1 - x0;
+}
+/* the window's frame below the line at y, from x0 to x1 (a row bright on most of it), or -1 */
+static int frame_below(int eng, int x0, int x1, int y) {
+    for (int yy = y + 12; yy < 192; yy++) {
+        int n = 0; for (int x = x0; x < x1; x++) n += bright(g_engine_out[eng][yy * 256 + x]);
+        if (n * 5 >= (x1 - x0) * 4) return yy;
+    }
+    return -1;
+}
+
+/* The message window the game types a page in (2D): its inside, found from a page's first line (the frame on
+ * its right and below it). While a translated page is up in it, all of it is a box (LBox): gpu2d.c makes the
+ * picture without the letters' shadows with the last frame's boxes, so a box only where the letters are now
+ * comes a frame late for the next ones, and their shadows showed (the end of the line being typed, the next
+ * line, the next page's first letters) */
+typedef struct { int16_t x0, x1, y0, y1, fx; uint8_t layer, on; } Win;
+static Win g_win[2];
+static void win_found(int eng, int x0, int x1, int y, int layer) {
+    int fx = frame_right(eng, x1, y), fy = fx >= 0 ? frame_below(eng, x0, fx, y) : -1;
+    if (fy >= 0) g_win[eng] = (Win){ (int16_t)(x0 - 1), (int16_t)(fx - 2), (int16_t)(y - 1), (int16_t)(fy - 1), (int16_t)fx, (uint8_t)layer, 1 };
+}
+/* someone is talking and the window is where it was (its frame on the right and below) */
+static int win_there(int eng) {
+    const Win* w = &g_win[eng];
+    if (!w->on || !talking() || frame_right(eng, w->fx - 1, w->y0 + 1) != w->fx) return 0;
+    int n = 0; for (int x = w->x0 + 1; x < w->fx; x++) n += bright(g_engine_out[eng][(w->y1 + 1) * 256 + x]);
+    return n * 5 >= (w->fx - w->x0 - 1) * 4;
+}
+static int in_win(int eng, int x, int y) { const Win* w = &g_win[eng]; return x >= w->x0 && x <= w->x1 && y >= w->y0 && y <= w->y1; }
 
 typedef struct { TxInst* in; int ch; int li; } Seen;
 static int g_sort_eng;
@@ -1422,7 +1466,32 @@ void lang_2d(void) {
                 }
                 for (int line = 0; line < ncell; line++)
                     if (cells[line] >= 0) put_cell(eng, first, cells[line], rows[i].x0, rows[i].y + line * pitch, g_cell[cells[line]].drawn_w > w ? g_cell[cells[line]].drawn_w : w);
+                if (q == 0) win_found(eng, rows[i].x0, bx1, rows[i].y, first->layer[eng]);
             }
+        }
+        int wt = win_there(eng);
+        if (wt && g_cur.pg && g_nlbox[eng] < 64) {
+            const Win* wn = &g_win[eng];
+            g_lbox[eng][g_nlbox[eng]++] = (LBox){ wn->x0, wn->x1, wn->y0, wn->y1, wn->layer };
+        }
+        /* lines no string's line or page translated (a question's Yes and No: text_hd.c finds no string for them),
+         * by their letters, as 3D text's (boxes_3d); none of the page being typed ("No" as "Now" starts): in the
+         * message window, or before it's known, its start */
+        for (int i = 0; i < nr; i++) {
+            Row* r = &rows[i];
+            if (r->used || r->tl < 2 || (wt && in_win(eng, r->x0, r->y))) continue;
+            if (!wt && r->tl <= g_cur.keyl && !strncmp(g_cur.key, r->txt, (size_t)r->tl) && talking()) continue;
+            char nums[4][12]; const Line* ln = line_for(r->txt, r->tl, 1, nums);
+            if (!ln) continue;
+            uint32_t cps[256]; int m = fill_line(ln->tr, nums, cps, 256), cells[16];
+            int w = room_right(eng, r->x0, r->x1, r->y); if (w > TXG_LMAXW - 2) w = TXG_LMAXW - 2;
+            int ncell = m ? cells_for(cps, m, w, cells, 16) : -1;
+            if (ncell < 0) continue;
+            r->used = 1; for (int k = r->a; k < r->b; k++) drop[s[k].li] = 1;
+            TxInst* first = s[r->a].in;
+            for (int line = 0; line < ncell; line++)
+                if (cells[line] >= 0) put_cell(eng, first, cells[line], r->x0, r->y + line * 16, g_cell[cells[line]].drawn_w > w ? g_cell[cells[line]].drawn_w : w);
+            if (g_nlbox[eng] < 64) g_lbox[eng][g_nlbox[eng]++] = (LBox){ (int16_t)(r->x0 - 1), (int16_t)(r->x1 + 1), (int16_t)(r->y - 1), (int16_t)(r->y + 12), first->layer[eng] };   /* (the English row's own shadow) */
         }
         if (!g_add) continue;
         for (int i = 0; i < g_tx_n[eng]; i++) if (drop[i]) hide_inst(g_tx_list[eng][i]);
