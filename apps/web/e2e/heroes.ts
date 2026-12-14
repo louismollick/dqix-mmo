@@ -29,7 +29,7 @@ import { hasQuickSave, summarize } from "@dqix-mmo/protocol/save";
 import type { Page, Route } from "playwright-core";
 import { FIELD_PTR, PLACE, WALK_FLAG } from "../src/game/ram";
 import { HOLD_AT, MOVIE_AT } from "../src/game/title";
-import { APP, DEV_PARAMS, keptSave, prepare, profiles, romIfAsked } from "./player";
+import { APP, CLASSIC, DEV_PARAMS, keptSave, prepare, profiles, romIfAsked } from "./player";
 
 const [rom, save] = process.argv.slice(2);
 if (!rom || !save) throw new Error("usage: bun e2e/run.ts heroes <rom.nds> <a.sav>");
@@ -352,7 +352,11 @@ try {
   const context = await browser.context("Heroes", DESKTOP);
   await context.addInitScript(watchCover);
   // Enhanced, whatever the profile kept (display.ts): its layout is what the cover waits for
-  await context.addInitScript(() => localStorage.setItem("dqix.display", "enhanced"));
+  // (E2E_CLASSIC: Classic, which has no layout: the cover lifts as the title fades, mode -1)
+  await context.addInitScript(
+    (mode) => localStorage.setItem("dqix.display", mode),
+    CLASSIC ? "classic" : "enhanced",
+  );
   const page = context.pages()[0] as Page;
   page.on("pageerror", (e) => console.log("pageerror:", e.message));
   // A new anonymous player (a fresh id in this tab), no ROM stored: the app asks for it.
@@ -391,13 +395,20 @@ try {
   check(!!first && (await kept(page)), "New Hero plays in the running game (no reload), its id in the URL");
   await until(
     page,
-    // character creation: a two-page menu (the title's are not; its walk flag is 1 there too, no save loaded)
-    async () => (await game(page)).pages,
+    // character creation: a two-page menu (the title's are not; its walk flag is 1 there too, no save
+    // loaded). Classic has no layouts: the cover lifted after the pick, and the walk flag back at 1
+    // (it drops at the pick, and character creation takes presses 7 frames later: game/title.ts).
+    async () => {
+      const g = await game(page);
+      // (the cover's 3rd and 4th changes: the opening movie's lift was the 2nd)
+      const { shown } = await coverLog(page);
+      return CLASSIC ? g.title && shown.length >= 4 && shown.at(-1)?.on === false : g.pages;
+    },
     "New Hero never got to character creation",
   );
   check(true, "the title pressed through for New Hero: character creation");
   await page.waitForTimeout(1000);
-  await landed(page, 1, "New Hero");
+  await landed(page, CLASSIC ? -1 : 1, "New Hero");
   await page.screenshot({ path: "e2e/heroes-new-character.png" });
   await page.keyboard.press("?");
   await page.locator(".controls-backdrop").waitFor();
@@ -467,7 +478,7 @@ try {
   check(shown === "", `the title never showed uncovered (${shown || "covered"})`);
   await cover.waitFor({ state: "hidden" });
   await coveredFast(page, "Play");
-  await landed(page, 0, "Play");
+  await landed(page, CLASSIC ? -1 : 0, "Play");
   await page.screenshot({ path: "e2e/heroes-field.png" });
   // The player has the buttons: their keys close the innkeeper's lines, so the Hero is free to walk (and auto-saves).
   for (const key of ["Enter", "Enter", "Enter", "Enter", "Escape", "Escape"]) {
@@ -521,7 +532,7 @@ try {
     !!reload?.on && reload.frame === -1,
     `the reload: covered before the first frame (cover at ${reload?.frame})`,
   );
-  await landed(page, 0, "the reload");
+  await landed(page, CLASSIC ? -1 : 0, "the reload");
   await page.locator("[data-button=a]").click({ trial: true });
   await page.screenshot({ path: "e2e/heroes-reload-phone.png" });
   await cdp.send("Emulation.setTouchEmulationEnabled", { enabled: false });

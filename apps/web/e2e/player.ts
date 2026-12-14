@@ -106,6 +106,12 @@ export async function failOnCatches(c: BrowserContext, name: string, cheats = fa
  * on the real GPU.
  */
 export const HEADED = process.env.E2E_HEADED === "1";
+/**
+ * E2E_CLASSIC=1: every page in Classic (display.ts), whatever its profile kept: CI's runner has no
+ * GPU, and software rendering can't keep Enhanced at the DS's pace. Scripts that check Enhanced's
+ * layouts check less with it (heroes.ts).
+ */
+export const CLASSIC = process.env.E2E_CLASSIC === "1";
 
 /**
  * The players' browsers: one persistent profile each, all closed together.
@@ -138,6 +144,7 @@ export function profiles(args: string[] = [], { cheats = false } = {}) {
           (n) => Object.defineProperty(navigator, "hardwareConcurrency", { get: () => n }),
           cores,
         );
+      if (CLASSIC) await c.addInitScript(() => localStorage.setItem("dqix.display", "classic"));
       open.push(c);
       return c;
     },

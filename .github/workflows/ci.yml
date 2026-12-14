@@ -29,12 +29,16 @@ jobs:
       - run: python3 engine/tests/semantics/run.py 2000
       # the relay's TLS
       - run: engine/tests/relay_tls/run.sh
-  # Whether this PR or push to main changes what `rom` tests (or the job itself), against the PR's base or the commit pushed over. Not
-  # a `paths:` filter: those don't apply under workflow_call.
+  # Whether this PR or push to main changes what `rom` tests (`native`) or
+  # what `e2e` does (AGENTS.md "Changes players can see": the engine, the
+  # page's game loop, boot and saves, the shadow, the protocol), or these
+  # jobs, against the PR's base or the commit pushed over. Not a `paths:`
+  # filter: those don't apply under workflow_call.
   changes:
     runs-on: ubuntu-latest
     outputs:
       native: ${{ steps.diff.outputs.native }}
+      e2e: ${{ steps.diff.outputs.e2e }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -43,20 +47,16 @@ jobs:
         env:
           BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
         run: |
-          paths="engine apps/shadow packages/protocol scripts/visit-test.ts scripts/native-build.ts scripts/make-test-save.ts .github/workflows/ci.yml"
-          # No base or an unknown commit: changed.
-          if git cat-file -e "$BASE^{commit}" 2>/dev/null && git diff --quiet "$BASE" HEAD -- $paths
-          then native=false
-          else native=true
-          fi
-          echo "native=$native" | tee -a "$GITHUB_OUTPUT"
-  # The engine's tests that need the ROM, on a hosted runner: the ROM and a
-  # base save (rom/dqix.nds, rom/base.sav: AGENTS.md) come from the private R2
-  # bucket dqix-mmo-rom, with the deploy's Cloudflare token, only in the step
-  # that fetches them. Only when `changes` says so. Never a PR from a fork:
-  # the repo is public, and its code would run with the ROM (and without our
-  # secrets, it couldn't fetch it anyway). Nothing built from the ROM leaves
-  # the runner: no artifacts, no cache action (forks can read this repo's caches).
+          # changed `$@`: true if any changed (or no base, or an unknown commit)
+          changed() { if git cat-file -e "$BASE^{commit}" 2>/dev/null && git diff --quiet "$BASE" HEAD -- "$@"; then echo false; else echo true; fi; }
+          echo "native=$(changed engine apps/shadow packages/protocol scripts/visit-test.ts scripts/native-build.ts scripts/make-test-save.ts scripts/fetch-rom.sh .github/workflows/ci.yml)" | tee -a "$GITHUB_OUTPUT"
+          echo "e2e=$(changed engine apps/shadow packages/protocol apps/web/src/engine apps/web/src/game apps/web/src/net/shadow.ts apps/web/src/App.tsx apps/web/src/ui/GameView.tsx apps/web/e2e/shadow.ts apps/web/e2e/heroes.ts apps/web/e2e/player.ts apps/web/e2e/run.ts apps/web/e2e/all.ts scripts/fetch-rom.sh .github/workflows/ci.yml)" | tee -a "$GITHUB_OUTPUT"
+  # The engine's tests that need the ROM, on a hosted runner: the ROM and the
+  # base save from private storage (scripts/fetch-rom.sh), with the deploy's
+  # Cloudflare token in that step only. Never a PR from a fork: the repo is
+  # public, and its code would run with the ROM (without our secrets, it
+  # couldn't fetch it anyway). Nothing built from the ROM leaves the runner: no
+  # artifacts, no cache action (forks can read this repo's caches).
   rom:
     needs: changes
     if: >-
@@ -72,21 +72,50 @@ jobs:
       - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends clang lld llvm python3-yaml
       - uses: oven-sh/setup-bun@v2
       - run: bun install --frozen-lockfile
-      - name: Fetch the ROM and the base save
+      - run: scripts/fetch-rom.sh
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
-          WRANGLER_SEND_METRICS: "false"
-        working-directory: apps/server
-        run: |
-          mkdir -p "$RUNNER_TEMP/rom"
-          for f in dqix.nds base.sav; do
-            bunx wrangler r2 object get "dqix-mmo-rom/$f" --remote --file "$RUNNER_TEMP/rom/$f"
-          done
-          echo "DQIX_ROM=$RUNNER_TEMP/rom" >> "$GITHUB_ENV"
       - run: mkdir -p engine/build/saves
-      - run: engine/tests/visit/run.sh "$DQIX_ROM/dqix.nds" 2 walk,menu,end --twice --shadow --base "$DQIX_ROM/base.sav"
-      - run: bun scripts/make-test-save.ts "$DQIX_ROM/base.sav" engine/build/saves/field.sav --place stornway-field
-      - run: engine/tests/shadow/run.sh "$DQIX_ROM/dqix.nds" engine/build/saves/field.sav
+      - run: engine/tests/visit/run.sh rom/dqix.nds 2 walk,menu,end --twice --shadow --base rom/base.sav
+      - run: bun scripts/make-test-save.ts rom/base.sav engine/build/saves/field.sav --place stornway-field
+      - run: engine/tests/shadow/run.sh rom/dqix.nds engine/build/saves/field.sav
       - run: |
           echo "native: ALL OK @ $(git rev-parse --short HEAD)"
+  # The browser e2e scripts that compare the page's game with the server's
+  # copy (shadow, heroes: AGENTS.md), as `rom`: the ROM from private storage,
+  # never a fork, nothing from the game cached or uploaded. Headless Chrome on
+  # the runner, which has no GPU: Classic (E2E_CLASSIC), whose drawing
+  # software rendering keeps up with; Enhanced's rendering is checked locally
+  # (pictures.ts, same-picture).
+  e2e:
+    needs: changes
+    if: >-
+      needs.changes.outputs.e2e == 'true' &&
+      (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      PIC: -fPIC
+      DQIX_JOBS: 4
+      E2E_CLASSIC: "1"
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends clang lld llvm python3-yaml
+      - uses: oven-sh/setup-bun@v2
+      - uses: astral-sh/setup-uv@v6
+      - run: bun install --frozen-lockfile
+      # (the deploy's: nothing from the game in it)
+      - uses: actions/cache/restore@v4
+        with:
+          path: |
+            .tools
+            build/toolchain-downloads
+          key: toolchain-${{ hashFiles('scripts/setup-toolchain.sh', 'scripts/build-toolchain-bundle.sh') }}
+      - run: scripts/setup-toolchain.sh
+      - run: scripts/fetch-rom.sh
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+      - run: bun e2e/all.ts --only shadow,heroes
+        working-directory: apps/web
