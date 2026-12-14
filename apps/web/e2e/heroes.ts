@@ -406,7 +406,10 @@ try {
     },
     "New Hero never got to character creation",
   );
-  check(true, "the title pressed through for New Hero: character creation");
+  check(
+    true,
+    `the title pressed through for New Hero: ${CLASSIC ? "taking presses again after the pick (Classic)" : "character creation"}`,
+  );
   await page.waitForTimeout(1000);
   await landed(page, CLASSIC ? -1 : 1, "New Hero");
   await page.screenshot({ path: "e2e/heroes-new-character.png" });

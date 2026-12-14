@@ -54,8 +54,10 @@ has the decisions.
     (`apps/web/src/{engine,game}`, `net/shadow.ts`, `App.tsx`,
     `ui/GameView.tsx`), the shadow (`apps/shadow`), the protocol
     (`packages/protocol`): `shadow,heroes`, which CI runs for you (`e2e`
-    in ci.yml, in Classic: report its result instead), and for Visits
-    `visit,visit-shadow` too;
+    in ci.yml: report its result instead), and for Visits
+    `visit,visit-shadow` too. CI's run is in Classic (no GPU there): for
+    the title's cover, the display or Enhanced's layouts, run `heroes`
+    here too, in Enhanced;
   - the toolchain, or how the page builds or keeps the game: `relink`;
     DQVC or Wi-Fi: `dqvc`;
   - Enhanced's rendering: `pictures.ts` (above), with `--only`/`--runs` for

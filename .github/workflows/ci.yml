@@ -7,6 +7,10 @@ name: ci
 on:
   pull_request:
   workflow_call:
+    secrets:
+      # (only to fetch the ROM: scripts/fetch-rom.sh)
+      CLOUDFLARE_API_TOKEN:
+        required: false
 jobs:
   check:
     runs-on: ubuntu-latest
@@ -29,10 +33,9 @@ jobs:
       - run: python3 engine/tests/semantics/run.py 2000
       # the relay's TLS
       - run: engine/tests/relay_tls/run.sh
-  # Whether this PR or push to main changes what `rom` tests (`native`) or
-  # what `e2e` does (AGENTS.md "Changes players can see": the engine, the
-  # page's game loop, boot and saves, the shadow, the protocol), or these
-  # jobs, against the PR's base or the commit pushed over. Not a `paths:`
+  # Whether this PR or push to main changes what `rom` tests (`native`), or
+  # any code (`e2e`: the page, its server, the shadow and the toolchain are
+  # all in what shadow and heroes go through), against the PR's base or the commit pushed over. Not a `paths:`
   # filter: those don't apply under workflow_call.
   changes:
     runs-on: ubuntu-latest
@@ -50,10 +53,11 @@ jobs:
           # changed `$@`: true if any changed (or no base, or an unknown commit)
           changed() { if git cat-file -e "$BASE^{commit}" 2>/dev/null && git diff --quiet "$BASE" HEAD -- "$@"; then echo false; else echo true; fi; }
           echo "native=$(changed engine apps/shadow packages/protocol scripts/visit-test.ts scripts/native-build.ts scripts/make-test-save.ts scripts/fetch-rom.sh .github/workflows/ci.yml)" | tee -a "$GITHUB_OUTPUT"
-          echo "e2e=$(changed engine apps/shadow packages/protocol apps/web/src/engine apps/web/src/game apps/web/src/net/shadow.ts apps/web/src/App.tsx apps/web/src/ui/GameView.tsx apps/web/e2e/shadow.ts apps/web/e2e/heroes.ts apps/web/e2e/player.ts apps/web/e2e/run.ts apps/web/e2e/all.ts scripts/fetch-rom.sh .github/workflows/ci.yml)" | tee -a "$GITHUB_OUTPUT"
+          echo "e2e=$(changed engine apps packages scripts bun.lock package.json .github/workflows/ci.yml)" | tee -a "$GITHUB_OUTPUT"
   # The engine's tests that need the ROM, on a hosted runner: the ROM and the
   # base save from private storage (scripts/fetch-rom.sh), with the deploy's
-  # Cloudflare token in that step only. Never a PR from a fork: the repo is
+  # Cloudflare token in that step only, before any of the branch's dependencies
+  # are installed. Never a PR from a fork: the repo is
   # public, and its code would run with the ROM (without our secrets, it
   # couldn't fetch it anyway). Nothing built from the ROM leaves the runner: no
   # artifacts, no cache action (forks can read this repo's caches).
@@ -71,11 +75,11 @@ jobs:
       - uses: actions/checkout@v4
       - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends clang lld llvm python3-yaml
       - uses: oven-sh/setup-bun@v2
-      - run: bun install --frozen-lockfile
-      - run: scripts/fetch-rom.sh
+      - run: scripts/fetch-rom.sh # (before bun install: fetch-rom.sh)
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+      - run: bun install --frozen-lockfile
       - run: mkdir -p engine/build/saves
       - run: engine/tests/visit/run.sh rom/dqix.nds 2 walk,menu,end --twice --shadow --base rom/base.sav
       - run: bun scripts/make-test-save.ts rom/base.sav engine/build/saves/field.sav --place stornway-field
@@ -103,7 +107,13 @@ jobs:
       - uses: actions/checkout@v4
       - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends clang lld llvm python3-yaml
       - uses: oven-sh/setup-bun@v2
+      - run: scripts/fetch-rom.sh # (before bun install: fetch-rom.sh)
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
       - uses: astral-sh/setup-uv@v6
+        with:
+          enable-cache: false
       - run: bun install --frozen-lockfile
       # (the deploy's: nothing from the game in it)
       - uses: actions/cache/restore@v4
@@ -113,16 +123,13 @@ jobs:
             build/toolchain-downloads
           key: toolchain-${{ hashFiles('scripts/setup-toolchain.sh', 'scripts/build-toolchain-bundle.sh') }}
       - run: scripts/setup-toolchain.sh
-      - run: scripts/fetch-rom.sh
-        env:
-          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
       - run: bun e2e/all.ts --only shadow,heroes
         working-directory: apps/web
-      # each script's checks (its whole log if it failed): text only, nothing from the game
+      # each script's checks (the end of its log if it didn't pass): text only, nothing from the game
       - if: always()
         run: |
           for f in engine/build/e2e-all/*/*.log; do
+            [ -e "$f" ] || continue
             echo "== $f"
-            if grep -q '^FAIL' "$f"; then tail -n 150 "$f"; else grep -E '^(ok|FAIL)' "$f"; fi
+            if tail -n 1 "$f" | grep -qE '^(OK|ALL OK)$'; then grep -E '^(ok|FAIL)' "$f" || true; else tail -n 150 "$f"; fi
           done
