@@ -164,7 +164,7 @@ static TxInst* inst_get(uint32_t canvas, uint32_t glyph, int x, int y, int color
         TxInst* in = &g_inst[i - 1];
         if (in->canvas == canvas && in->glyph == glyph && in->x == x && in->y == y && in->color == color && in->font == font) {
             in->made = g_frame;
-            if (font <= 1) { in->serial = ++g_serial; for (int e = 0; e < 2; e++) if (in->seen[e] + 4 >= g_frame + 1) gpu2d_cache_dirty(e); }   /* drawn again: now (the drawing order tells a letter from its shadow) */
+            if (font <= 1) { in->serial = ++g_serial; gpu2d_cache_tx_seen(in->seen); }   /* drawn again: now (the drawing order tells a letter from its shadow) */
             return in;
         }
     }

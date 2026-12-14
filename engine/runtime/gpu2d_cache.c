@@ -40,6 +40,10 @@ void gpu2d_cache_label_confirmed(int eng, uint32_t inst_idx, int is_new) {
     if (g_lconf_n[eng] < LCONF_MAX) g_lconf_list[eng][g_lconf_n[eng]++] = inst_idx;
 }
 
+void gpu2d_cache_tx_seen(const uint64_t seen[2]) {
+    for (int e = 0; e < 2; e++) if (seen[e] + 4 >= g_frame + 1) gpu2d_cache_dirty(e);
+}
+
 void gpu2d_cache_line_done(int eng, int y) {
     if (g_tx_active && (unsigned)y < 192u) g_saved_tx_count[eng][y] = (uint16_t)g_tx_n[eng];
 }
@@ -115,9 +119,7 @@ static void touch_cached_glyphs(int eng) {
     if (n > TX_LIST_MAX) n = TX_LIST_MAX;
     for (int i = 0; i < n; i++) {
         TxInst* in = tx_inst_at(g_tx_list[eng][i]);
-        if (!in) continue;
-        in->seen[eng] = g_frame + 1;
-        if (in->font == 2) in->lconf = g_frame + 1;
+        if (in) in->seen[eng] = g_frame + 1;
     }
     for (int i = 0; i < g_lconf_n[eng]; i++) {
         TxInst* in = tx_inst_at(g_lconf_list[eng][i]);

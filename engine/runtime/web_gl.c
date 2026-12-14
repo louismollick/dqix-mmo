@@ -153,7 +153,6 @@ void web_gl_frame(void) {
     g_missing_3d += gl_render_missing_3d();
     layout_update(o, a_top);
     layout_canvas(o, &v, w, h);
-    gl_fast_ensure_present(&v, a_top, lcd_on);
     gl_present(&v);
 }
 

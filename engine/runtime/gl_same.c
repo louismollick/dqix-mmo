@@ -69,12 +69,18 @@ int gl_same_want(void) { return g_want; }
 int gl_same_tex(int bit) { return !g_check && (g_tex_same & bit) != 0; }
 int gl_same_checking(void) { return g_check; }
 void gl_same_mark_uploaded(int eng) { if (eng == 0 || eng == 1) g_uploaded_eng[eng] = 1; }
+void gl_same_forget_uploads(int mask) {
+    if (mask & 1) g_uploaded_eng[0] = 0;
+    if (mask & 2) g_uploaded_eng[1] = 0;
+}
 void gl_same_mark_eng1_final(int a_on_top, int lcd_on, int fb3_w, int fb_h, int wside, int hd_text) {
     g_eng1_final_ok = 1;
     g_eng1_final_meta[0] = a_on_top; g_eng1_final_meta[1] = lcd_on;
     g_eng1_final_meta[2] = fb3_w; g_eng1_final_meta[3] = fb_h;
     g_eng1_final_meta[4] = wside; g_eng1_final_meta[5] = hd_text;
 }
+int gl_same_eng1_ready(void) { return g_eng1_final_ok; }
+int gl_same_is_on(void) { return g_on; }
 void gl_same_need_present(void) { g_same_compose = 0; }
 
 static int keep_hd(int eng, int known) {

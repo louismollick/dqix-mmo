@@ -5,6 +5,7 @@
 #pragma once
 #include <stdint.h>
 
+extern uint32_t g_mem_rwatch, g_mem_watch;    /* (mem.c) */
 extern uint8_t g_comp_layers[2][256 * 192];   /* each engine's layers with a pixel drawn, per pixel (gpu2d.c) */
 extern uint32_t g_engine_out[2][256 * 192];   /* each 2D engine's picture (gpu2d.c) */
 extern int g_comp_gl;                         /* (gpu2d.c) */

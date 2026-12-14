@@ -6,6 +6,7 @@
 
 static int g_direct_3d;                 /* 1: engine 0 bypassed final_fbo; its picture is g_fb[g_fb_shown].post */
 static int g_composed_mask;             /* bits 0/1: engines currently up-to-date (direct or in final_tex) */
+static int g_last_lcd_on = 1;           /* lcd_on from the last gl_compose call */
 static unsigned g_compose_gen = 1;
 static unsigned g_hold_gen;
 
@@ -159,15 +160,22 @@ static void gl_fast_materialize_direct(void) {
 }
 
 static int gl_fast_compose(int a_on_top, int lcd_on) {
+    /* Only run browser fast-compose when gl_same is active and not in check mode
+     * (desktop SDL and DQIX_GLSAME_CHECK=1 run upstream's full compositor). */
+    g_last_lcd_on = lcd_on;
+    if (!gl_same_is_on() || gl_same_checking()) { g_direct_3d = 0; g_composed_mask = 3; return 0; }
     int has3d = g_comp_has3d && g_fb_shown >= 0 && g_fb[g_fb_shown].valid;
     int want = gl_same_want();
-    if (gl_same_compose((const int[]){ g_fb_shown, has3d, g_hd_text, a_on_top, lcd_on, g_fb3_w, g_fb_h, g_wside, g_gl_bars, g_ui_shift, g_ui_battle, g_ui_hold2 }, 12))
+    if (gl_same_compose((const int[]){ g_fb_shown, has3d, g_hd_text, a_on_top, lcd_on, g_fb3_w, g_fb_h, g_wside, g_gl_bars, g_ui_shift, g_ui_battle, g_ui_hold2 }, 12)) {
+        if (!gl_same_eng1_ready()) g_composed_mask &= ~2;
         return 1;
+    }
 
     g_compose_gen++;
     g_a_on_top = a_on_top;
     if (!lcd_on) {
         g_direct_3d = 0;
+        gl_same_forget_uploads(3);
         p_glBindFramebuffer(GL_FRAMEBUFFER, final_fbo);
         p_glViewport(0, 0, g_fb3_w, g_fb_h * 2);
         p_glDisable(GL_DEPTH_TEST); p_glDisable(GL_BLEND);
@@ -182,9 +190,12 @@ static int gl_fast_compose(int a_on_top, int lcd_on) {
     int direct0 = has3d && g_fb[g_fb_shown].opaque && g_wside > 0 && !g_gl_bars && !g_tx_n[0] && gpu2d_cache_pure3d();
     if (direct0) {
         g_direct_3d = 1;
+        gl_same_forget_uploads(1);
         g_wide_shown = a_on_top ? 0 : 1;
         g_ui_ran = 1;
-        g_ui_bg2d = g_ui_area = g_ui_all3d = g_ui_flat2d = g_ui_dialogue2d = g_ui_shift_now = g_ui_split = 0;
+        g_ui_bg2d = g_ui_area = g_ui_flat2d = g_ui_dialogue2d = g_ui_split = 0;
+        g_ui_all3d = 1;
+        g_ui_shift_now = g_ui_shift;
         memset(g_move, 0, sizeof g_move);
         g_composed_mask = 1;
         if (want & 2) {
@@ -306,7 +317,8 @@ static int gl_fast_can_plain(const GlPresent* v, int minify, int ghost) {
     return 1;
 }
 
-void gl_fast_ensure_present(const GlPresent* v, int a_on_top, int lcd_on) {
+static void gl_fast_ensure_present(const GlPresent* v, int a_on_top, int lcd_on) {
+    if (!gl_same_is_on() || gl_same_checking()) return;
     int need = 0, piece_eng0 = 0;
     if (v->fill_on || (v->lcd && v->ghost)) need = 3;
     if (!v->held) {
@@ -401,6 +413,7 @@ static int gl_fast_present_plain(const GlPresent* v, int minify, int ghost) {
 }
 
 static int gl_fast_hold(void) {
+    if (!gl_same_is_on() || gl_same_checking()) return 0;
     if (held_tex && held_w == g_fb3_w && held_h == g_fb_h * 2 && g_hold_gen == g_compose_gen) return 1;
     g_hold_gen = g_compose_gen;
     if (!g_direct_3d || g_fb_shown < 0 || !g_fb[g_fb_shown].valid) return 0;

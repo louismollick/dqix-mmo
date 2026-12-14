@@ -1315,8 +1315,7 @@ int gl_render_init(int scale) {
     g_scale = scale < 1 ? 1 : scale > max_scale() ? max_scale() : scale;
     prog_poly = program(VS_POLY, FS_POLY, 1);
     prog_polyz = program(VS_POLY, fs_poly_z(), 1);
-    prog_post = program(VS_QUAD, FS_POST_FAST, 0);
-    (void)FS_POST;
+    prog_post = program(VS_QUAD, gl_fast_fs_post(FS_POST), 0);
     prog_comp = program(VS_QUAD, FS_COMP, 0);
     prog_copy = program(VS_QUAD, FS_COPY, 0);
     prog_piece = program(VS_QUAD, FS_PIECE, 0);
@@ -1464,6 +1463,7 @@ static float gl_outline_width(void) {
     if (g_scale < 2) return 0;
     return g_gl_outline == 1 ? fmaxf(1.0f, (float)g_scale * 0.5f) : g_gl_outline == 2 ? fmaxf(1.5f, (float)g_scale * 0.75f) : 0.0f;
 }
+#include "gl_fast_batches.h"
 static void gl_render_(const Frame3D* f) {
     g_frameno++;
     {   /* tests: DQIX_GL_PROBE="f,x,y": on the first 3D frame from frame f, list the polygons over DS pixel x,y */
@@ -1594,30 +1594,31 @@ static void gl_render_(const Frame3D* f) {
     p_glActiveTexture(GL_TEXTURE0);
     int blend_on = (disp3d >> 3) & 1;
     p_glEnable(GL_STENCIL_TEST);
+    /* The DS's rules for translucent pixels, kept per pixel in the stencil buffer:
+     *   ST_SOLID  the pixel has a colour (alpha > 0): opaque, or the clear colour
+     *   ST_TRANS  a translucent polygon is on it, with its id in the low 6 bits
+     * - onto a pixel with no colour yet, a translucent polygon is written as it is
+     *   (its own colour and alpha: nothing to blend with);
+     * - onto any other pixel it is blended, and alpha becomes the larger of the two;
+     * - never onto a pixel already covered by a translucent polygon with the same
+     *   id (one mesh doesn't blend over itself: layered clouds, glows, water).
+     * Shadows: the mask (id 0) marks where it is hidden (depth test fails); the
+     * shadow then darkens only those pixels, and not the object of its own id. */
+    if (!gl_fast_render_batches(nb, blend_on, loc_texsize, loc_sharpa, loc_softa, loc_part)) {
     int in_mask = 0;
-    GLuint cur_tex = 0, cur_samp = 0, cur_tex5 = 0, cur_samp5 = 0;
-    int cur_softa = -1, cur_sharpa = -1, cur_dfunc = -1, cur_dmask = -1, cur_opaque = 0;
-    float cur_tw = -1.0f, cur_th = -1.0f;
     for (int i = 0; i < nb; i++) {
         Batch* b = &g_batches[i];
-        if (b->tex != cur_tex) { p_glBindTexture(GL_TEXTURE_2D, b->tex); cur_tex = b->tex; }
+        p_glBindTexture(GL_TEXTURE_2D, b->tex);
         int softa = !b->alpha1 && g_gl_soft_alpha && g_scale >= 2 && b->sampler < 9;
-        GLuint samp = (softa ? samplers_soft : samplers)[b->sampler];
-        if (samp != cur_samp) { p_glBindSampler(0, samp); cur_samp = samp; }
-        if (softa != cur_softa) { p_glUniform1i(loc_softa, softa); cur_softa = softa; }
-        if (softa && (b->tex != cur_tex5 || samplers[b->sampler] != cur_samp5)) {
-            p_glActiveTexture(GL_TEXTURE5); p_glBindTexture(GL_TEXTURE_2D, b->tex); p_glBindSampler(5, samplers[b->sampler]); p_glActiveTexture(GL_TEXTURE0);
-            cur_tex5 = b->tex; cur_samp5 = samplers[b->sampler];
-        }
-        if (b->tw != cur_tw || b->th != cur_th) { p_glUniform2f(loc_texsize, b->tw, b->th); cur_tw = b->tw; cur_th = b->th; }
-        int sharpa = (g_smooth || b->hd) && b->alpha1;
-        if (sharpa != cur_sharpa) { p_glUniform1i(loc_sharpa, sharpa); cur_sharpa = sharpa; }
-        int dfunc = b->depth_eq ? GL_EQUAL : GL_LESS;
-        if (dfunc != cur_dfunc) { p_glDepthFunc(dfunc); cur_dfunc = dfunc; }
-        int dmask = b->depth_write ? 1 : 0;
+        p_glBindSampler(0, (softa ? samplers_soft : samplers)[b->sampler]);
+        p_glUniform1i(loc_softa, softa);
+        if (softa) { p_glActiveTexture(GL_TEXTURE5); p_glBindTexture(GL_TEXTURE_2D, b->tex); p_glBindSampler(5, samplers[b->sampler]); p_glActiveTexture(GL_TEXTURE0); }
+        p_glUniform2f(loc_texsize, b->tw, b->th);
+        p_glUniform1i(loc_sharpa, (g_smooth || b->hd) && b->alpha1);
+        p_glDepthFunc(b->depth_eq ? GL_EQUAL : GL_LESS);
+        p_glDepthMask(b->depth_write ? GL_TRUE : GL_FALSE);
         GLenum prim = b->lines ? GL_LINES : GL_TRIANGLES;
         if (b->shadow == 1) {                                   /* shadow mask: no colour; mark where it fails the depth test */
-            cur_opaque = 0; cur_dmask = 0;
             p_glColorMaski(0, 0, 0, 0, 0); p_glColorMaski(1, 0, 0, 0, 0);
             p_glDepthMask(GL_FALSE);
             p_glStencilMask(ST_MASKBIT);
@@ -1631,19 +1632,14 @@ static void gl_render_(const Frame3D* f) {
         }
         in_mask = 0;
         if (!b->translucent && !b->shadow) {
-            if (dmask != cur_dmask) { p_glDepthMask(dmask ? GL_TRUE : GL_FALSE); cur_dmask = dmask; }
-            if (!cur_opaque) {
-                p_glDisablei(GL_BLEND, 0);
-                p_glColorMaski(1, 1, 1, 1, 1);
-                p_glStencilMask(0xFF);
-                p_glStencilFunc(GL_ALWAYS, ST_SOLID, 0xFF);
-                p_glStencilOp(GL_KEEP, GL_KEEP, GL_REPLACE);
-                cur_opaque = 1;
-            }
+            p_glDisablei(GL_BLEND, 0);
+            p_glColorMaski(1, 1, 1, 1, 1);
+            p_glStencilMask(0xFF);
+            p_glStencilFunc(GL_ALWAYS, ST_SOLID, 0xFF);
+            p_glStencilOp(GL_KEEP, GL_KEEP, GL_REPLACE);
             p_glDrawArrays(prim, b->first, b->count);
             continue;
         }
-        cur_opaque = 0; cur_dmask = -1;
         /* a translucent polygon's solid pixels (alpha 31: most of a textured model with
          * see-through edges) are drawn like an opaque polygon's on the DS: they hide
          * what's behind, write depth, and aren't see-through pixels for the id rule */
@@ -1658,7 +1654,7 @@ static void gl_render_(const Frame3D* f) {
             p_glDrawArrays(prim, b->first, b->count);
             p_glDepthMask(b->depth_write ? GL_TRUE : GL_FALSE);
             p_glUniform1i(loc_part, 2);
-        } else p_glDepthMask(b->depth_write ? GL_TRUE : GL_FALSE);
+        }
         GLint ref = ST_SOLID | ST_TRANS | (b->pid & ST_ID);
         /* translucent pixels keep the opaque polygon id; their fog flag is the pixel's AND the
          * polygon's (the DS): a polygon with fog leaves it as it was, one without clears it */
@@ -1692,6 +1688,7 @@ static void gl_render_(const Frame3D* f) {
         p_glStencilFunc(GL_NOTEQUAL, ref, ST_SOLID | ST_TRANS | ST_ID);
         p_glDrawArrays(prim, b->first, b->count);
         p_glUniform1i(loc_part, 0);
+    }
     }
     p_glDisable(GL_STENCIL_TEST);
     p_glStencilMask(0xFF);
@@ -1733,7 +1730,7 @@ static void gl_render_(const Frame3D* f) {
     p_glDrawArrays(GL_TRIANGLES, 0, 6);
     p_glActiveTexture(GL_TEXTURE0);
     p_glBindFramebuffer(GL_FRAMEBUFFER, 0);
-    { int fog_on = (disp3d >> 7) & 1, fog_a = g_io[0x35A] & 31, max_f = 0; if (fog_on && !fog_a) for (int k = 0; k < 32; k++) if ((g_io[0x360 + k] & 127) > max_f) max_f = g_io[0x360 + k] & 127; fb->opaque = ca > 0.0f && (!fog_on || fog_a > 0 || max_f < 127); }
+    fb->opaque = gl_fast_fb_opaque(disp3d, ca);
     fb->valid = 1;
     g_fb_latest = target;
 }
@@ -2235,6 +2232,7 @@ static void draw_pieces(const GlPresent* v, GLuint src) {
  * per emulated frame: the motion blur advances with every call. */
 static void present_menu_layer(const GlPresent* v);
 void gl_present(const GlPresent* v) {
+    gl_fast_ensure_present(v, g_a_on_top, g_last_lcd_on);
     if (gl_same_present(v)) return;
     if (v->held && !held_tex) {                                   /* nothing kept yet: black (and the pieces over it) */
         p_glBindFramebuffer(GL_FRAMEBUFFER, 0); p_glViewport(0, 0, v->win_w, v->win_h);

@@ -131,6 +131,14 @@ static const char* FS_SCREEN_PLAIN =
 static GLuint prog_screen_plain;
 static void gl_fast_compose_forget(void);
 
+static inline const char* gl_fast_fs_post(const char* orig) { (void)orig; return FS_POST_FAST; }
+
+static inline int gl_fast_fb_opaque(uint16_t disp3d, float ca) {
+    int fog_on = (disp3d >> 7) & 1, fog_a = g_io[0x35A] & 31, max_f = 0;
+    if (fog_on && !fog_a) for (int k = 0; k < 32; k++) if ((g_io[0x360 + k] & 127) > max_f) max_f = g_io[0x360 + k] & 127;
+    return ca >= 0.5f && (!fog_on || fog_a > 0 || max_f < 120);
+}
+
 static void gl_fast_upload_toon(GLuint pp, int want_soft) {
     static uint8_t kept[2][64];
     static int valid[2];
@@ -145,7 +153,6 @@ static void gl_fast_upload_toon(GLuint pp, int want_soft) {
             toon[i * 3 + 1] = (float)((c >> 5) & 31) / 31.0f;
             toon[i * 3 + 2] = (float)((c >> 10) & 31) / 31.0f;
         }
-        gl_fast_uloc(pp, "u_toon");
         p_glUniform3fv(gl_fast_uloc(pp, "u_toon"), 32, toon);
         static const float wt[5] = { 1, 2, 3, 2, 1 };
         for (int i = 0; i < 32; i++) for (int c = 0; c < 3; c++) {

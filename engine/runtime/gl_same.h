@@ -26,7 +26,10 @@ int gl_same_want(void);
 int gl_same_tex(int bit);
 /* Tell gl_same that engine `eng`'s 2D textures / Engine 1's final_tex half are now synced on the GPU. */
 void gl_same_mark_uploaded(int eng);
+void gl_same_forget_uploads(int mask);
 void gl_same_mark_eng1_final(int a_on_top, int lcd_on, int fb3_w, int fb_h, int wside, int hd_text);
+int gl_same_eng1_ready(void);
+int gl_same_is_on(void);
 /* Late materialization on a mode transition: do not skip gl_present on this frame. */
 void gl_same_need_present(void);
 /* 1 when DQIX_GLSAME_CHECK=1 is active. */

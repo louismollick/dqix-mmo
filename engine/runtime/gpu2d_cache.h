@@ -21,6 +21,7 @@ void gpu2d_cache_io(uint32_t off, const void* oldp, const void* newp, int size);
 void gpu2d_cache_frame_start(int cap_active, int draw_skip);
 void gpu2d_cache_line_done(int eng, int y);
 void gpu2d_cache_label_confirmed(int eng, uint32_t inst_idx, int is_new);
+void gpu2d_cache_tx_seen(const uint64_t seen[2]);
 void gpu2d_cache_before_outlines(int eng);
 void gpu2d_cache_frame_done(int draw_skip);
 static inline int gpu2d_cache_reused(int eng) { return g_2d_reuse[eng]; }
