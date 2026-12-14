@@ -1307,16 +1307,19 @@ static int max_scale(void) {
 }
 int gl_render_max_scale(void) { return g_ready ? max_scale() : GL_MAX_SCALE; }
 
+#include "gl_fast.h"
 int gl_render_init(int scale) {
     if (!load_gl()) return 0;
     g_scale = scale < 1 ? 1 : scale > max_scale() ? max_scale() : scale;
     prog_poly = program(VS_POLY, FS_POLY, 1);
     prog_polyz = program(VS_POLY, fs_poly_z(), 1);
-    prog_post = program(VS_QUAD, FS_POST, 0);
+    prog_post = program(VS_QUAD, FS_POST_FAST, 0);
+    (void)FS_POST;
     prog_comp = program(VS_QUAD, FS_COMP, 0);
     prog_copy = program(VS_QUAD, FS_COPY, 0);
     prog_piece = program(VS_QUAD, FS_PIECE, 0);
     prog_screen = program(VS_QUAD, FS_SCREEN, 0);
+    prog_screen_plain = program(VS_SCREEN_PLAIN, FS_SCREEN_PLAIN, 0);
     prog_ghost = program(VS_QUAD, FS_GHOST, 0);
     prog_ff = program(VS_QUAD, FS_FF, 0);
     prog_ovl = program(VS_QUAD, FS_OVL, 0);
@@ -2266,6 +2269,7 @@ void gl_present(const GlPresent* v) {
     if (minify) p_glGenerateMipmap(GL_TEXTURE_2D);
     p_glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, minify ? GL_LINEAR_MIPMAP_LINEAR : GL_LINEAR);   /* the shader keeps pixels sharp */
     p_glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+    if (gl_fast_present_plain(v, minify, ghost)) goto present_after_screens;
     GLuint P = prog_screen;
     p_glUniform1i(p_glGetUniformLocation(P, "u_src"), 0);
     p_glUniform1i(p_glGetUniformLocation(P, "u_src_linear"), ghost);
@@ -2323,6 +2327,7 @@ void gl_present(const GlPresent* v) {
     p_glUniform4f(p_glGetUniformLocation(P, "u_uv"), 0, 0, 1, 1);
     p_glBindVertexArray(vao_quad);
     p_glDrawArrays(GL_TRIANGLES, 0, 6);
+present_after_screens:
     if (v->npiece) draw_pieces(v, final_tex);
     if (v->badge[2] > 0 && prog_ff && v->win_w > 0 && v->win_h > 0) {   /* fast forward is on */
         p_glEnable(GL_BLEND); p_glBlendEquationSeparate(GL_FUNC_ADD, GL_FUNC_ADD); p_glBlendFuncSeparate(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA, GL_ZERO, GL_ONE);
