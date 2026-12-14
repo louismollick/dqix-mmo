@@ -28,6 +28,7 @@
 #include "gpu3d.h"
 #include "layout.h"
 #include "hud_map.h"
+#include "dqix_ram.h"
 #include "upstream_globals.h"
 #include <math.h>
 /* gl_render.c's texture packs and dumps need stb (frontend_sdl.c has them on the desktop) */
@@ -146,9 +147,11 @@ void web_gl_frame(void) {
     layout_state(o);
     layout_ui(o);
     uint16_t pow; memcpy(&pow, &g_io[0x304], 2);
-    gl_compose((pow >> 15) & 1, pow & 1);
+    int a_top = (pow >> 15) & 1, lcd_on = pow & 1;
+    gl_same_set_want((!g_own_hud || layout_mode(NULL, NULL) != LAYOUT_WORLD || !g_main_ram[NOT_BATTLE - 0x02000000u]) ? 3 : 1);
+    gl_compose(a_top, lcd_on);
     g_missing_3d += gl_render_missing_3d();
-    layout_update(o, (pow >> 15) & 1);
+    layout_update(o, a_top);
     layout_canvas(o, &v, w, h);
     gl_present(&v);
 }

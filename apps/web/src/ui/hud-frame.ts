@@ -55,6 +55,10 @@ export class HudFrame {
   private readonly map = document.createElement("canvas");
   private readonly mapCtx: CanvasRenderingContext2D;
   private readonly mapImg = new ImageData(256, 192);
+  private readonly mapWords = new Uint32Array(this.mapImg.data.buffer);
+  private mapDrawn = false;
+  private mapKey = "";
+  private readonly hidden = new Map<HudPart, boolean>();
   private readonly onKey: (e: KeyboardEvent) => void;
   private readonly refs = new Map<HudPart, (el: HTMLElement | null) => void>();
   /** Who's here's place name: the game's own plate, cut from the top screen's map (data-shown once there is one for this Map). */
@@ -83,7 +87,11 @@ export class HudFrame {
     if (!r) {
       r = (el) => {
         this.parts[part] = el;
-        if (part === "minimap") this.minimap = el instanceof HTMLCanvasElement ? el : null;
+        this.hidden.delete(part);
+        if (part === "minimap") {
+          this.minimap = el instanceof HTMLCanvasElement ? el : null;
+          this.mapKey = "";
+        }
       };
       this.refs.set(part, r);
     }
@@ -145,12 +153,19 @@ export class HudFrame {
    */
   private place(shown: HudShown, windows: readonly Rect[]) {
     const dpr = devicePixelRatio;
+    const hasWin = windows.length > 0;
     for (const [part, el] of Object.entries(this.parts) as [HudPart, HTMLElement | null][]) {
       if (!el) continue;
-      const r = gameRect(el.getBoundingClientRect());
-      const box = { x: r.x * dpr, y: r.y * dpr, w: r.w * dpr, h: r.h * dpr };
-      const off = !el.querySelector("[data-urgent]") && (!shown[part] || overlaps(box, windows));
-      el.classList.toggle("off", off);
+      let hide = !shown[part];
+      if (!hide && hasWin) {
+        const r = gameRect(el.getBoundingClientRect());
+        hide = overlaps({ x: r.x * dpr, y: r.y * dpr, w: r.w * dpr, h: r.h * dpr }, windows);
+      }
+      const off = hide && !el.querySelector("[data-urgent]");
+      if (this.hidden.get(part) !== off) {
+        this.hidden.set(part, off);
+        el.classList.toggle("off", off);
+      }
     }
   }
 
@@ -202,14 +217,36 @@ export class HudFrame {
     if (!c || !mark) return;
     const size = Math.round(c.clientWidth * devicePixelRatio);
     if (!size) return;
-    if (c.width !== size) {
+    const resized = c.width !== size;
+    if (resized) {
       c.width = size;
       c.height = size;
     }
+    const src = new Uint32Array(f.map.buffer, f.map.byteOffset, this.mapWords.length);
+    let mapChanged = !this.mapDrawn;
+    if (!mapChanged) {
+      for (let i = 0; i < src.length; i++) {
+        if (src[i] !== this.mapWords[i]) {
+          mapChanged = true;
+          break;
+        }
+      }
+    }
+    const scale = hero && dots.length ? mapScale(f.ram) : 0;
+    let key = `${size},${mark.x},${mark.y}`;
+    if (hero && scale && dots.length) {
+      key += `,${hero.x},${hero.z},${scale}`;
+      for (const d of dots) key += `,${d.x},${d.z},${d.mate ? 1 : 0}`;
+    }
+    if (!resized && !mapChanged && key === this.mapKey) return;
+    this.mapKey = key;
     const ctx = c.getContext("2d");
     if (!ctx) return;
-    this.mapImg.data.set(f.map);
-    this.mapCtx.putImageData(this.mapImg, 0, 0);
+    if (mapChanged) {
+      this.mapWords.set(src);
+      this.mapCtx.putImageData(this.mapImg, 0, 0);
+      this.mapDrawn = true;
+    }
     const R = MINIMAP_RADIUS;
     const k = size / (2 * R);
     ctx.clearRect(0, 0, size, size);
@@ -228,7 +265,6 @@ export class HudFrame {
       ctx.lineWidth = Math.max(1, size / 160);
       ctx.stroke();
     };
-    const scale = mapScale(f.ram);
     if (hero && scale)
       for (const d of dots) {
         const x = size / 2 + ((d.x - hero.x) / 4096) * scale * k;

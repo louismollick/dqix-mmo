@@ -1,11 +1,12 @@
 /* A frame whose picture is the last one's draws nothing: gl_same.h says why.
  * gl_compose's picture comes from the 2D arrays it uploads, the 3D frame it
  * shows and a few numbers of its own; when all of them are what the last
- * composition had, final_tex holds this picture already. Each is kept as it
- * was then, and compared. */
+ * composition had, final_tex (or direct 3D) holds this picture already. Each
+ * is kept as it was then, and compared. */
 #include <stdlib.h>
 #include <string.h>
 #include "gl_same.h"
+#include "gpu2d_cache.h"
 #include "langpack.h"
 #include "text_hd.h"
 #include "upstream_globals.h"
@@ -16,9 +17,16 @@ static unsigned g_next_gen = 1;
 static int g_on;                        /* the browser's (gl_same_on): a desktop window's buffers swap every frame */
 static int g_check;                     /* DQIX_GLSAME_CHECK=1 (e2e/same-picture.ts): every frame drawn, telling which would have been left undrawn */
 static int g_would;                     /* ...this frame would have been (its picture is the last one's) */
-static int g_known;                     /* final_tex and the canvas hold what the kept inputs make */
+static int g_known;                     /* final_tex / direct-3D and the canvas hold what the kept inputs make */
+static int g_known_eng[2];              /* g_kept holds engine 0/1's inputs from a previous frame */
+static int g_uploaded_eng[2];           /* GPU 2D textures hold engine 0/1's g_kept inputs */
+static int g_eng1_final_ok;             /* final_tex's engine 1 half holds g_kept's engine 1 picture */
+static int g_eng1_final_meta[6];        /* a_on_top, lcd_on, fb3_w, fb_h, wside, hd_text for that half */
+static int g_want = 3;                  /* engines gl_compose watches this frame (bit 0 = eng 0, bit 1 = eng 1) */
+static int g_last_want;                 /* engines watched on the last composed frame */
 static int g_same_compose;              /* this frame's composition is the last one's */
 static int g_same_2d;                   /* ...or at least its 2D uploads are: the textures hold them already */
+static int g_tex_same;                  /* per-texture unchanged bitmask (GL_SAME_*) */
 static int g_presented = 1;             /* this frame's picture was drawn on the canvas */
 
 /* `n` bytes at `now` kept in `keep` for the next frame. While `*same`
@@ -56,31 +64,104 @@ static void letters(int eng, int n, int32_t (*out)[6]) {
     }
 }
 
+void gl_same_set_want(int mask) { g_want = mask ? mask : 3; }
+int gl_same_want(void) { return g_want; }
+int gl_same_tex(int bit) { return !g_check && (g_tex_same & bit) != 0; }
+int gl_same_checking(void) { return g_check; }
+void gl_same_mark_uploaded(int eng) { if (eng == 0 || eng == 1) g_uploaded_eng[eng] = 1; }
+void gl_same_forget_uploads(int mask) {
+    if (mask & 1) g_uploaded_eng[0] = 0;
+    if (mask & 2) g_uploaded_eng[1] = 0;
+}
+void gl_same_mark_eng1_final(int a_on_top, int lcd_on, int fb3_w, int fb_h, int wside, int hd_text) {
+    g_eng1_final_ok = 1;
+    g_eng1_final_meta[0] = a_on_top; g_eng1_final_meta[1] = lcd_on;
+    g_eng1_final_meta[2] = fb3_w; g_eng1_final_meta[3] = fb_h;
+    g_eng1_final_meta[4] = wside; g_eng1_final_meta[5] = hd_text;
+}
+int gl_same_eng1_ready(void) { return g_eng1_final_ok; }
+int gl_same_is_on(void) { return g_on; }
+void gl_same_need_present(void) { g_same_compose = 0; }
+
+static int keep_hd(int eng, int known) {
+    int k = g_tx_n[eng] < 0 ? 0 : g_tx_n[eng] > TX_LIST_MAX ? TX_LIST_MAX : g_tx_n[eng];
+    int same = known && g_kept->tx_n[eng] == g_tx_n[eng];
+    g_kept->tx_n[eng] = g_tx_n[eng];
+    if (!k) return same;
+    static int32_t now_letters[TX_LIST_MAX][6];
+    letters(eng, k, now_letters);
+    keep(&same, g_kept->letters[eng], now_letters, (size_t)k * sizeof now_letters[0]);
+    keep(&same, g_kept->notext[eng], g_tx_notext[eng], sizeof g_tx_notext[eng]);
+    keep(&same, g_kept->slot[eng], g_tx_slot[eng], sizeof g_tx_slot[eng]);
+    return same;
+}
+
 int gl_same_compose(const int* state, int n) {
-    g_same_compose = g_same_2d = 0;
+    g_same_compose = g_same_2d = g_tex_same = 0;
     if (!g_on) return 0;
     if (!g_kept && !(g_kept = calloc(1, sizeof *g_kept))) return 0;
     if (n > STATE_MAX) n = STATE_MAX;
-    /* What the 2D uploads send, first: each input kept as this composition has it
-     * (once one differs, the rest are copied, not compared) */
-    int same = g_known;
+
+    int want = g_want;
+    int lang_wait = lang_cells_waiting();
     int up[3] = { g_comp_has3d, state[1], state[2] };          /* (which of them are sent: c2 and info with the 3D, HD text's) */
-    keep(&same, g_kept->up, up, sizeof up);
-    keep(&same, g_kept->tx_n, g_tx_n, sizeof g_tx_n);
-    keep(&same, g_kept->out, g_engine_out, sizeof g_engine_out);
-    keep(&same, g_kept->c2, g_comp_c2, sizeof g_comp_c2);
-    keep(&same, g_kept->info, g_comp_info, sizeof g_comp_info);
-    for (int eng = 0; eng < 2; eng++) {
-        int k = g_tx_n[eng] < 0 ? 0 : g_tx_n[eng] > TX_LIST_MAX ? TX_LIST_MAX : g_tx_n[eng];
-        if (!k) continue;                                         /* (no letters: hd_upload sends none of these) */
-        static int32_t now_letters[TX_LIST_MAX][6];
-        letters(eng, k, now_letters);
-        keep(&same, g_kept->letters[eng], now_letters, (size_t)k * sizeof now_letters[0]);
-        keep(&same, g_kept->notext[eng], g_tx_notext[eng], sizeof g_tx_notext[eng]);
-        keep(&same, g_kept->slot[eng], g_tx_slot[eng], sizeof g_tx_slot[eng]);
+    int up_same = g_known && !memcmp(g_kept->up, up, sizeof up);
+    memcpy(g_kept->up, up, sizeof up);
+
+    /* Engine 0 2D inputs */
+    int e0_same = 1;
+    if (want & 1) {
+        if (g_known_eng[0] && up_same && !lang_wait && gpu2d_cache_reused_last(0)) {
+            if (g_uploaded_eng[0]) g_tex_same |= GL_SAME_COL0 | GL_SAME_C2 | GL_SAME_INFO | GL_SAME_HD0;
+        } else {
+            int col0 = g_known_eng[0], c2 = g_known_eng[0], info = g_known_eng[0];
+            keep(&col0, g_kept->out[0], g_engine_out[0], sizeof g_engine_out[0]);
+            keep(&c2, g_kept->c2, g_comp_c2, sizeof g_comp_c2);
+            keep(&info, g_kept->info, g_comp_info, sizeof g_comp_info);
+            int hd0 = keep_hd(0, g_known_eng[0] && up_same && !lang_wait);
+            if (g_uploaded_eng[0] && up_same && !lang_wait) {
+                if (col0) g_tex_same |= GL_SAME_COL0;
+                if (c2) g_tex_same |= GL_SAME_C2;
+                if (info) g_tex_same |= GL_SAME_INFO;
+                if (hd0) g_tex_same |= GL_SAME_HD0;
+            }
+            e0_same = col0 && c2 && info && hd0 && up_same && !lang_wait;
+            g_known_eng[0] = 1;
+        }
+    } else if (!gpu2d_cache_reused_last(0)) {
+        g_known_eng[0] = g_uploaded_eng[0] = 0;
     }
-    if (lang_cells_waiting()) same = 0;                           /* a language file's line drawn again */
-    g_same_2d = same && !g_check;                                 /* (the check sends every upload: a 2D input not watched shows) */
+
+    /* Engine 1 2D inputs */
+    int e1_same = 1;
+    if (want & 2) {
+        if (g_known_eng[1] && up_same && !lang_wait && gpu2d_cache_reused_last(1)) {
+            if (g_uploaded_eng[1]) g_tex_same |= GL_SAME_COL1 | GL_SAME_HD1;
+        } else {
+            int col1 = g_known_eng[1];
+            keep(&col1, g_kept->out[1], g_engine_out[1], sizeof g_engine_out[1]);
+            int hd1 = keep_hd(1, g_known_eng[1] && up_same && !lang_wait);
+            if (g_uploaded_eng[1] && up_same && !lang_wait) {
+                if (col1) g_tex_same |= GL_SAME_COL1;
+                if (hd1) g_tex_same |= GL_SAME_HD1;
+            }
+            e1_same = col1 && hd1 && up_same && !lang_wait;
+            g_known_eng[1] = 1;
+        }
+        if (e1_same && g_eng1_final_ok && n >= 8 &&
+            g_eng1_final_meta[0] == state[3] && g_eng1_final_meta[1] == state[4] &&
+            g_eng1_final_meta[2] == state[5] && g_eng1_final_meta[3] == state[6] &&
+            g_eng1_final_meta[4] == state[7] && g_eng1_final_meta[5] == state[2]) {
+            g_tex_same |= GL_SAME_ENG1_FINAL;
+        }
+    } else if (!gpu2d_cache_reused_last(1)) {
+        g_known_eng[1] = g_uploaded_eng[1] = g_eng1_final_ok = 0;
+    }
+
+    int all_uploaded = (!(want & 1) || g_uploaded_eng[0]) && (!(want & 2) || g_uploaded_eng[1]);
+    int same = g_known && (g_last_want & want) == want && e0_same && e1_same;
+    g_same_2d = same && all_uploaded && !g_check;
+
     /* ...then the rest of what the composition reads: the 3D frame shown (state[0]: its framebuffer, -1 none) and how
      * it was drawn, the composition's own numbers, the layers' cells */
     int fb = state[0];
@@ -94,9 +175,18 @@ int gl_same_compose(const int* state, int n) {
         int rects[1 + 32 * 5] = { nr };
         memcpy(rects + 1, r, (size_t)(nr < 0 ? 0 : nr > 32 ? 32 : nr) * 5 * sizeof(int));
         keep(&same, g_kept->rects, rects, sizeof rects); }
-    keep(&same, g_kept->layer, g_comp_layer, sizeof g_comp_layer);
-    keep(&same, g_kept->layers, g_comp_layers, sizeof g_comp_layers);
+    if (!((want & 1) && g_known_eng[0] && gpu2d_cache_reused_last(0) && g_known))
+        keep(&same, g_kept->layer, g_comp_layer, sizeof g_comp_layer);
+    if (want & 1) {
+        if (!(g_known_eng[0] && gpu2d_cache_reused_last(0) && g_known))
+            keep(&same, g_kept->layers[0], g_comp_layers[0], sizeof g_comp_layers[0]);
+    }
+    if (want & 2) {
+        if (!(g_known_eng[1] && gpu2d_cache_reused_last(1) && g_known))
+            keep(&same, g_kept->layers[1], g_comp_layers[1], sizeof g_comp_layers[1]);
+    }
     g_known = 1;
+    g_last_want = want;
     g_same_compose = same;
     return same && !g_check;                                      /* (the check composes it anyway) */
 }
@@ -121,11 +211,14 @@ int gl_same_present(const GlPresent* v) {
 }
 
 void gl_same_drawn(int fb) { if (fb >= 0 && fb < FB_MAX) g_gen[fb] = g_next_gen++; }
-void gl_same_forget(void) { g_known = 0; }
+void gl_same_forget(void) {
+    g_known = g_known_eng[0] = g_known_eng[1] = g_uploaded_eng[0] = g_uploaded_eng[1] = g_eng1_final_ok = g_last_want = 0;
+}
 void gl_same_on(int on) {
     const char* e = getenv("DQIX_GLSAME");                        /* DQIX_GLSAME=0: every frame drawn whole */
     const char* c = getenv("DQIX_GLSAME_CHECK");
-    g_on = on && !(e && !atoi(e)); g_check = c && atoi(c); g_known = 0;
+    g_on = on && !(e && !atoi(e)); g_check = c && atoi(c);
+    gl_same_forget();
 }
 int gl_same_would(void) { return g_would; }
 int gl_same_presented(void) { return g_presented; }

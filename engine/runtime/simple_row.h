@@ -5,6 +5,7 @@
 #include <stdint.h>
 #include <string.h>
 #include "upstream_globals.h"
+#include "gpu2d_cache.h"
 
 static inline int repeat_3d_row(int y, uint32_t* line6, uint32_t* dst) {
 #ifdef DQIX_PIXDBG
@@ -14,6 +15,7 @@ static inline int repeat_3d_row(int y, uint32_t* line6, uint32_t* dst) {
     uint8_t* info = g_comp_info + row * 4;
     uint32_t raw = line6[0], rgb = dst[0], under = g_comp_c2[row], blend;
     memcpy(&blend, info, sizeof blend);
+    if (info[0] == 1 && (under >> 24) == 0) gpu2d_cache_pure3d_row();
     for (int x = 1; x < 256; x++) {
         line6[x] = raw;
         dst[x] = rgb;

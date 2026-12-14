@@ -48,6 +48,7 @@ static void web_glBindFragDataLocation(GLuint p, GLuint c, const GLchar* n) { (v
 #define GL_FUNCS(X) \
     X(const GLubyte*, glGetString, (GLenum)) \
     X(void, glViewport, (GLint, GLint, GLsizei, GLsizei)) \
+    X(void, glScissor, (GLint, GLint, GLsizei, GLsizei)) \
     X(void, glClearColor, (GLfloat, GLfloat, GLfloat, GLfloat)) \
     X(void, glClear, (GLbitfield)) \
     X(void, glClearBufferfv, (GLenum, GLint, const GLfloat*)) \
@@ -846,7 +847,7 @@ static GLuint white_tex;
 typedef struct {
     GLuint fbo, color, attr, depth;                            /* polygon pass */
     GLuint post_fbo, post;                                     /* after edge marking / fog */
-    int valid;
+    int valid, opaque;
 } Fb3D;
 static Fb3D g_fb[2];
 static int g_fb_latest = -1, g_fb_shown = -1;                  /* rendered last / visible this frame */
@@ -1236,6 +1237,7 @@ static GLuint new_tex(GLint ifmt, int w, int h, GLenum fmt, GLenum type, GLint f
 }
 
 /* 0 if a framebuffer is incomplete (the GPU couldn't give that much memory) */
+#include "gl_fast.h"
 static int make_fbs(void) {
     int ok = 1;
     g_fb_w = 256 * g_scale; g_fb_h = 192 * g_scale;
@@ -1268,6 +1270,7 @@ static int make_fbs(void) {
     p_glBindFramebuffer(GL_FRAMEBUFFER, 0);
     g_fb_latest = g_fb_shown = -1;
     gl_same_forget();
+    gl_fast_compose_forget();
     return ok;
 }
 
@@ -1312,11 +1315,12 @@ int gl_render_init(int scale) {
     g_scale = scale < 1 ? 1 : scale > max_scale() ? max_scale() : scale;
     prog_poly = program(VS_POLY, FS_POLY, 1);
     prog_polyz = program(VS_POLY, fs_poly_z(), 1);
-    prog_post = program(VS_QUAD, FS_POST, 0);
+    prog_post = program(VS_QUAD, gl_fast_fs_post(FS_POST), 0); /* uses FS_POST_FAST unless DQIX_GLSAME_CHECK=1; port FS_POST changes there */
     prog_comp = program(VS_QUAD, FS_COMP, 0);
     prog_copy = program(VS_QUAD, FS_COPY, 0);
     prog_piece = program(VS_QUAD, FS_PIECE, 0);
     prog_screen = program(VS_QUAD, FS_SCREEN, 0);
+    prog_screen_plain = program(VS_SCREEN_PLAIN, FS_SCREEN_PLAIN, 0);
     prog_ghost = program(VS_QUAD, FS_GHOST, 0);
     prog_ff = program(VS_QUAD, FS_FF, 0);
     prog_ovl = program(VS_QUAD, FS_OVL, 0);
@@ -1459,6 +1463,7 @@ static float gl_outline_width(void) {
     if (g_scale < 2) return 0;
     return g_gl_outline == 1 ? fmaxf(1.0f, (float)g_scale * 0.5f) : g_gl_outline == 2 ? fmaxf(1.5f, (float)g_scale * 0.75f) : 0.0f;
 }
+#include "gl_fast_batches.h"
 static void gl_render_(const Frame3D* f) {
     g_frameno++;
     {   /* tests: DQIX_GL_PROBE="f,x,y": on the first 3D frame from frame f, list the polygons over DS pixel x,y */
@@ -1579,20 +1584,7 @@ static void gl_render_(const Frame3D* f) {
     p_glUniform1i(p_glGetUniformLocation(pp, "u_alphatest"), (disp3d >> 2) & 1);
     p_glUniform1f(p_glGetUniformLocation(pp, "u_aref"), (float)(IO16_(0x340) & 31));
     p_glUniform1i(p_glGetUniformLocation(pp, "u_wbuf"), f->wbuf);
-    float toon[96];
-    for (int i = 0; i < 32; i++) { uint16_t c = IO16_(0x380 + i * 2); toon[i * 3] = (float)(c & 31) / 31.0f; toon[i * 3 + 1] = (float)((c >> 5) & 31) / 31.0f; toon[i * 3 + 2] = (float)((c >> 10) & 31) / 31.0f; }
-    p_glUniform3fv(p_glGetUniformLocation(pp, "u_toon"), 32, toon);
-    {   /* smooth shading (Enhanced, above 1x): the table's steps softened into a ramp */
-        float soft[96];
-        static const float wt[5] = { 1, 2, 3, 2, 1 };
-        for (int i = 0; i < 32; i++) for (int c = 0; c < 3; c++) {
-            float sum = 0, ws = 0;
-            for (int k = -2; k <= 2; k++) { int j = i + k; if (j < 0) j = 0; if (j > 31) j = 31; sum += toon[j * 3 + c] * wt[k + 2]; ws += wt[k + 2]; }
-            soft[i * 3 + c] = sum / ws;
-        }
-        p_glUniform3fv(p_glGetUniformLocation(pp, "u_toons"), 32, soft);
-        p_glUniform1i(p_glGetUniformLocation(pp, "u_toonsoft"), g_gl_soft_shade && g_scale >= 2);
-    }
+    gl_fast_upload_toon(pp, g_gl_soft_shade && g_scale >= 2);
     GLint loc_texsize = p_glGetUniformLocation(pp, "u_texsize");
     GLint loc_sharpa = p_glGetUniformLocation(pp, "u_sharpa");
     GLint loc_softa = p_glGetUniformLocation(pp, "u_softa");
@@ -1612,6 +1604,7 @@ static void gl_render_(const Frame3D* f) {
      * Shadows: the mask (id 0) marks where it is hidden (depth test fails); the
      * shadow then darkens only those pixels, and not the object of its own id. */
     p_glEnable(GL_STENCIL_TEST);
+    if (!gl_fast_render_batches(nb, blend_on, loc_texsize, loc_sharpa, loc_softa, loc_part)) { /* port loop changes to gl_fast_batches.h */
     int in_mask = 0;
     for (int i = 0; i < nb; i++) {
         Batch* b = &g_batches[i];
@@ -1696,6 +1689,7 @@ static void gl_render_(const Frame3D* f) {
         p_glDrawArrays(prim, b->first, b->count);
         p_glUniform1i(loc_part, 0);
     }
+    }
     p_glDisable(GL_STENCIL_TEST);
     p_glStencilMask(0xFF);
     p_glDisablei(GL_BLEND, 0);
@@ -1721,16 +1715,12 @@ static void gl_render_(const Frame3D* f) {
       p_glUniform1i(p_glGetUniformLocation(prog_post, "u_aa"), (eb < 0 ? g_scale == 1 : eb) && ((disp3d >> 4) & 1)); }
     p_glUniform1i(p_glGetUniformLocation(prog_post, "u_scale"), g_scale);
     p_glUniform1f(p_glGetUniformLocation(prog_post, "u_ow"), gl_outline_width());
-    float ec[24];
-    for (int i = 0; i < 8; i++) { uint16_t c = IO16_(0x330 + i * 2); ec[i * 3] = (float)(c & 31) / 31.0f; ec[i * 3 + 1] = (float)((c >> 5) & 31) / 31.0f; ec[i * 3 + 2] = (float)((c >> 10) & 31) / 31.0f; }
-    p_glUniform3fv(p_glGetUniformLocation(prog_post, "u_edgecol"), 8, ec);
+    gl_fast_upload_post_tables();
     p_glUniform1i(p_glGetUniformLocation(prog_post, "u_fog"), (disp3d >> 7) & 1);
     p_glUniform1i(p_glGetUniformLocation(prog_post, "u_fog_alpha_only"), (disp3d >> 6) & 1);
     uint16_t fcol = IO16_(0x358);
     p_glUniform4f(p_glGetUniformLocation(prog_post, "u_fogcol"), (float)(fcol & 31) / 31.0f, (float)((fcol >> 5) & 31) / 31.0f,
                   (float)((fcol >> 10) & 31) / 31.0f, (float)(g_io[0x35A] & 31) / 31.0f);
-    float ft[32]; for (int i = 0; i < 32; i++) ft[i] = (float)(g_io[0x360 + i] & 127);
-    p_glUniform1fv(p_glGetUniformLocation(prog_post, "u_fogtab"), 32, ft);
     p_glUniform1i(p_glGetUniformLocation(prog_post, "u_fogoff"), IO16_(0x35C) & 0x7FFF);
     p_glUniform1i(p_glGetUniformLocation(prog_post, "u_fogshift"), (disp3d >> 8) & 15);
     p_glUniform1i(p_glGetUniformLocation(prog_post, "u_wbuf"), f->wbuf);
@@ -1740,6 +1730,7 @@ static void gl_render_(const Frame3D* f) {
     p_glDrawArrays(GL_TRIANGLES, 0, 6);
     p_glActiveTexture(GL_TEXTURE0);
     p_glBindFramebuffer(GL_FRAMEBUFFER, 0);
+    fb->opaque = gl_fast_fb_opaque(disp3d, ca);
     fb->valid = 1;
     g_fb_latest = target;
 }
@@ -2033,7 +2024,9 @@ int gl_ui_cells(uint8_t out[24][32]) {
 }
 int gl_ui_dialogue(void) { return g_ui_ran && g_ui_dialogue2d; }   /* ...a dialogue box among them */
 
+#include "gl_fast_compose.h"
 void gl_compose(int a_on_top, int lcd_on) {
+    if (gl_fast_compose(a_on_top, lcd_on)) return;
     if (gl_same_compose((const int[]){ g_fb_shown, g_fb_shown >= 0 && g_fb[g_fb_shown].valid, g_hd_text, a_on_top, lcd_on, g_fb3_w, g_fb_h, g_wside, g_gl_bars, g_ui_shift, g_ui_battle, g_ui_hold2 }, 12)) return;
     g_a_on_top = a_on_top;
     int hd[2] = { hd_upload(0), hd_upload(1) };
@@ -2143,6 +2136,7 @@ static GLuint ghost_step(float keep) {
 /* Keep this frame's picture (both screens) to show later: the map window
  * keeps the last map while a battle shows its commands on that screen. */
 void gl_hold(void) {
+    if (gl_fast_hold()) return;
     if (held_w != g_fb3_w || held_h != g_fb_h * 2) {
         if (held_tex) { p_glDeleteTextures(1, &held_tex); p_glDeleteFramebuffers(1, &held_fbo); }
         held_tex = new_tex(GL_RGBA8, g_fb3_w, g_fb_h * 2, GL_RGBA, GL_UNSIGNED_BYTE, GL_LINEAR);
@@ -2188,8 +2182,9 @@ static void draw_pieces(const GlPresent* v, GLuint src) {
     p_glEnable(GL_BLEND); p_glBlendEquationSeparate(GL_FUNC_ADD, GL_FUNC_ADD); p_glBlendFuncSeparate(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA, GL_ONE, GL_ZERO);
     GLint loc_see = p_glGetUniformLocation(prog_copy, "u_see");
     p_glActiveTexture(GL_TEXTURE0); p_glBindTexture(GL_TEXTURE_2D, src); p_glBindSampler(0, 0);
-    p_glGenerateMipmap(GL_TEXTURE_2D);                           /* drawn smaller than rendered: averaged, not shimmering */
-    p_glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR_MIPMAP_LINEAR);
+    int need_mip = gl_fast_pieces_need_mip(v);
+    if (need_mip) p_glGenerateMipmap(GL_TEXTURE_2D);                           /* drawn smaller than rendered: averaged, not shimmering */
+    p_glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, need_mip ? GL_LINEAR_MIPMAP_LINEAR : GL_LINEAR);
     p_glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
     p_glUniform1i(p_glGetUniformLocation(prog_copy, "u_src"), 0);
     GLint loc_rect = p_glGetUniformLocation(prog_copy, "u_rect"), loc_uv = p_glGetUniformLocation(prog_copy, "u_uv");
@@ -2237,6 +2232,7 @@ static void draw_pieces(const GlPresent* v, GLuint src) {
  * per emulated frame: the motion blur advances with every call. */
 static void present_menu_layer(const GlPresent* v);
 void gl_present(const GlPresent* v) {
+    gl_fast_ensure_present(v, g_a_on_top, g_last_lcd_on);
     if (gl_same_present(v)) return;
     if (v->held && !held_tex) {                                   /* nothing kept yet: black (and the pieces over it) */
         p_glBindFramebuffer(GL_FRAMEBUFFER, 0); p_glViewport(0, 0, v->win_w, v->win_h);
@@ -2266,6 +2262,7 @@ void gl_present(const GlPresent* v) {
     if (minify) p_glGenerateMipmap(GL_TEXTURE_2D);
     p_glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, minify ? GL_LINEAR_MIPMAP_LINEAR : GL_LINEAR);   /* the shader keeps pixels sharp */
     p_glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+    if (gl_fast_present_plain(v, minify, ghost)) goto present_after_screens;
     GLuint P = prog_screen;
     p_glUniform1i(p_glGetUniformLocation(P, "u_src"), 0);
     p_glUniform1i(p_glGetUniformLocation(P, "u_src_linear"), ghost);
@@ -2323,6 +2320,7 @@ void gl_present(const GlPresent* v) {
     p_glUniform4f(p_glGetUniformLocation(P, "u_uv"), 0, 0, 1, 1);
     p_glBindVertexArray(vao_quad);
     p_glDrawArrays(GL_TRIANGLES, 0, 6);
+present_after_screens:
     if (v->npiece) draw_pieces(v, final_tex);
     if (v->badge[2] > 0 && prog_ff && v->win_w > 0 && v->win_h > 0) {   /* fast forward is on */
         p_glEnable(GL_BLEND); p_glBlendEquationSeparate(GL_FUNC_ADD, GL_FUNC_ADD); p_glBlendFuncSeparate(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA, GL_ZERO, GL_ONE);
@@ -2431,6 +2429,7 @@ uint8_t* gl_read_window(int w, int h) {
 /* For screenshots/reports: read the composed screens at 256x384 (nearest). */
 /* Both screens at the rendering resolution, top-down RGB (caller frees). */
 uint8_t* gl_read_full(int* out_w, int* out_h) {
+    if (g_direct_3d) gl_fast_materialize_direct();
     int w = g_fb3_w, h = g_fb_h * 2;
     uint8_t* buf = malloc((size_t)w * h * 4);
     uint8_t* rgb = malloc((size_t)w * h * 3);
@@ -2450,6 +2449,7 @@ uint8_t* gl_read_full(int* out_w, int* out_h) {
 }
 
 void gl_read_screens(uint32_t out[2][256 * 192]) {
+    if (g_direct_3d) gl_fast_materialize_direct();
     int w = g_fb3_w, h = g_fb_h * 2;
     uint8_t* buf = malloc((size_t)w * h * 4);
     p_glBindFramebuffer(GL_FRAMEBUFFER, final_fbo);

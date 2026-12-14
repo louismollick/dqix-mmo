@@ -13,6 +13,7 @@
 #include "pics.h"
 #include "outhash.h"
 #include "simple_row.h"
+#include "gpu2d_cache.h"
 #include <stdio.h>
 #ifdef DQIX_PIXDBG
 /* DQIX_LAYERDUMP: per engine, layer (BG0-3, OBJ), pixel: g_vram offset of its 4-bit tile
@@ -1151,10 +1152,11 @@ int draw_skipped(void) {
 void gpu_render_line_(int line) {
     if (line == 0) gpu_frame_start();
     int draw = !draw_skipped();
+    if (line == 0) gpu2d_cache_frame_start(g_cap_active, !draw);
     if (draw) gpu3d_render_line(line);
     for (int eng = 0; eng < 2; eng++) {
         line_regs_pre(eng, line);
-        if (draw && !(quiet_frame() && !g_cap_active)) render_engine_line(eng, line);
+        if (draw && !(quiet_frame() && !g_cap_active) && !gpu2d_cache_reused(eng)) { render_engine_line(eng, line); gpu2d_cache_line_done(eng, line); }
         line_regs_post(eng, line);
     }
     if (line == 191 && g_cap_active) { g_io[0x67] &= 0x7F; g_cap_active = 0; }   /* capture done: enable bit clears */
@@ -1226,6 +1228,7 @@ void gpu_frame_done(void) {
     int a_top = (pow >> 15) & 1;
     lang_2d();                                                      /* a language file: its menu lines (langpack.h) */
     tx_frame_done();
+    gpu2d_cache_frame_done(draw_skipped());
 #ifdef DQIX_PIXDBG
     {   /* DQIX_LAYERDUMP=dir,frame,...: g_ldump, g_vram and the screens */
         const char* e = getenv("DQIX_LAYERDUMP");
