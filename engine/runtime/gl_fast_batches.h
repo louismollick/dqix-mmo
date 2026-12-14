@@ -3,6 +3,7 @@
 #pragma once
 
 static int gl_fast_render_batches(int nb, int blend_on, GLint loc_texsize, GLint loc_sharpa, GLint loc_softa, GLint loc_part) {
+    if (gl_same_checking()) return 0;
     int in_mask = 0;
     GLuint cur_tex = 0, cur_samp = 0, cur_tex5 = 0, cur_samp5 = 0;
     int cur_softa = -1, cur_sharpa = -1, cur_dfunc = -1, cur_dmask = -1, cur_opaque = 0;

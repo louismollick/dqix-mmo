@@ -131,7 +131,10 @@ static const char* FS_SCREEN_PLAIN =
 static GLuint prog_screen_plain;
 static void gl_fast_compose_forget(void);
 
-static inline const char* gl_fast_fs_post(const char* orig) { (void)orig; return FS_POST_FAST; }
+static inline const char* gl_fast_fs_post(const char* orig) {
+    const char* c = getenv("DQIX_GLSAME_CHECK");
+    return (c && *c && *c != '0') ? orig : FS_POST_FAST;
+}
 
 static inline int gl_fast_fb_opaque(uint16_t disp3d, float ca) {
     int fog_on = (disp3d >> 7) & 1, fog_a = g_io[0x35A] & 31, max_f = 0;

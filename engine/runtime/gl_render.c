@@ -1315,7 +1315,7 @@ int gl_render_init(int scale) {
     g_scale = scale < 1 ? 1 : scale > max_scale() ? max_scale() : scale;
     prog_poly = program(VS_POLY, FS_POLY, 1);
     prog_polyz = program(VS_POLY, fs_poly_z(), 1);
-    prog_post = program(VS_QUAD, gl_fast_fs_post(FS_POST), 0);
+    prog_post = program(VS_QUAD, gl_fast_fs_post(FS_POST), 0); /* uses FS_POST_FAST unless DQIX_GLSAME_CHECK=1; port FS_POST changes there */
     prog_comp = program(VS_QUAD, FS_COMP, 0);
     prog_copy = program(VS_QUAD, FS_COPY, 0);
     prog_piece = program(VS_QUAD, FS_PIECE, 0);
@@ -1593,7 +1593,6 @@ static void gl_render_(const Frame3D* f) {
     p_glEnable(GL_DEPTH_TEST);
     p_glActiveTexture(GL_TEXTURE0);
     int blend_on = (disp3d >> 3) & 1;
-    p_glEnable(GL_STENCIL_TEST);
     /* The DS's rules for translucent pixels, kept per pixel in the stencil buffer:
      *   ST_SOLID  the pixel has a colour (alpha > 0): opaque, or the clear colour
      *   ST_TRANS  a translucent polygon is on it, with its id in the low 6 bits
@@ -1604,7 +1603,8 @@ static void gl_render_(const Frame3D* f) {
      *   id (one mesh doesn't blend over itself: layered clouds, glows, water).
      * Shadows: the mask (id 0) marks where it is hidden (depth test fails); the
      * shadow then darkens only those pixels, and not the object of its own id. */
-    if (!gl_fast_render_batches(nb, blend_on, loc_texsize, loc_sharpa, loc_softa, loc_part)) {
+    p_glEnable(GL_STENCIL_TEST);
+    if (!gl_fast_render_batches(nb, blend_on, loc_texsize, loc_sharpa, loc_softa, loc_part)) { /* port loop changes to gl_fast_batches.h */
     int in_mask = 0;
     for (int i = 0; i < nb; i++) {
         Batch* b = &g_batches[i];
