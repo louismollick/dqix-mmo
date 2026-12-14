@@ -215,7 +215,9 @@ static void clip_segment(Vtx* out, const Vtx* vin, const Vtx* vout, int comp, s3
     out->clipped = 1;
 }
 
+#include "clip_fast.h"
 static int clip_plane(Vtx* v, int n, int clipstart, int comp, int attribs) {
+    int fast = clip_plane_trivial(v, n, clipstart, comp); if (fast >= 0) return fast;
     Vtx temp[10];
     int c = clipstart;
     if (clipstart == 2) { temp[0] = v[0]; temp[1] = v[1]; }
@@ -245,6 +247,7 @@ static int clip_plane(Vtx* v, int n, int clipstart, int comp, int attribs) {
 }
 
 static int clip_polygon(Vtx* v, int n, int clipstart, int attribs) {
+    int fast = clip_polygon_fast(v, n, clipstart, cur_poly_attr); if (fast >= 0) return fast;
     n = clip_plane(v, n, clipstart, 2, attribs);           /* Z, then Y, then X, like the hardware */
     n = clip_plane(v, n, clipstart, 1, attribs);
     n = clip_plane(v, n, clipstart, 0, attribs);
