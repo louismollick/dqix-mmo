@@ -10,8 +10,9 @@
  *      (the title's presses, unpaced: `?fast`), then at the DS's pace
  *      walking, turning the camera, the menu, and fighting what they run
  *      into, for 15 seconds and until one of them has fought a battle to
- *      its end (at most 3 minutes; --minutes N plays N minutes at least, for
- *      a mismatch that comes late). Each shadow checks
+ *      its end (at most 3 minutes, and none is luck, not a failure;
+ *      --minutes N plays N minutes at least, for a mismatch that comes
+ *      late). Each shadow checks
  *      frame after frame and nothing differs; each Hero's save on the server
  *      is one its shadow wrote (the auto-save's quick save: pages store none).
  *   2. A short suspend, by player A: their page stops (as a phone's tab does
@@ -265,9 +266,10 @@ try {
     );
   }
   if (pages.length > 1) check("each saw the other on the field", sawGhosts);
-  check(
-    `a battle fought to its end, followed (${fought} in ${((Date.now() - start) / 1000).toFixed(0)} s)`,
-    fought > 0,
+  // (not a check: encounters are luck, and CI's runner once walked 3 minutes without one)
+  const played = ((Date.now() - start) / 1000).toFixed(0);
+  console.log(
+    `     ${fought ? `a battle fought to its end, followed (${fought} in ${played} s)` : `no battle in ${played} s`}`,
   );
 
   // 2. A short suspend: A's page stops (the debugger pauses it: no frame, no event runs, as a
