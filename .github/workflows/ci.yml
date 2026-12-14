@@ -119,3 +119,10 @@ jobs:
           CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
       - run: bun e2e/all.ts --only shadow,heroes
         working-directory: apps/web
+      # each script's checks (its whole log if it failed): text only, nothing from the game
+      - if: always()
+        run: |
+          for f in engine/build/e2e-all/*/*.log; do
+            echo "== $f"
+            if grep -q '^FAIL' "$f"; then tail -n 150 "$f"; else grep -E '^(ok|FAIL)' "$f"; fi
+          done
