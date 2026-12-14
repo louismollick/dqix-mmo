@@ -7,8 +7,11 @@
  *
  *   1. Honest play, two players on the same field (with party-of-1 saves,
  *      each draws the other as a Ghost in their own look): into the field
- *      (the title's presses), then walking, turning the camera, the menu, and
- *      fighting what they run into, for a few minutes. Each shadow checks
+ *      (the title's presses, unpaced: `?fast`), then at the DS's pace
+ *      walking, turning the camera, the menu, and fighting what they run
+ *      into, for 15 seconds and until one of them has fought a battle to
+ *      its end (at most 3 minutes; --minutes N plays N minutes at least, for
+ *      a mismatch that comes late). Each shadow checks
  *      frame after frame and nothing differs; each Hero's save on the server
  *      is one its shadow wrote (the auto-save's quick save: pages store none).
  *   2. A short suspend, by player A: their page stops (as a phone's tab does
@@ -37,11 +40,12 @@ import { parseArgs } from "node:util";
 import { hasQuickSave } from "@dqix-mmo/protocol/save";
 import { SHADOW_URL_HEADER } from "@dqix-mmo/protocol/shadow";
 import type { BrowserContext, Page } from "playwright-core";
-import { keptSave, openPlayer, profiles, sleep } from "./player";
+import { NOT_BATTLE } from "../src/game/ram";
+import { BOOT, keptSave, openPlayer, profiles, romIfAsked, sleep } from "./player";
 
 const { positionals, values } = parseArgs({
   allowPositionals: true,
-  options: { minutes: { type: "string", default: "3" } },
+  options: { minutes: { type: "string", default: "0.25" } },
 });
 const [rom, saveA, saveB] = positionals;
 if (!rom || !saveA) throw new Error("usage: bun e2e/run.ts shadow <rom.nds> <a.sav> [b.sav] [--minutes N]");
@@ -111,6 +115,42 @@ async function cuttable() {
 }
 const lineA = await cuttable();
 
+/** Past BOOT's last press (the title's, into the field): each load runs unpaced up to here, then at the DS's pace. */
+const FIELD_AT = Number(BOOT.split(";").at(-1)?.split(":")[0]) + 250;
+/**
+ * An init script (each load: a Restart's too): `?fast` up to `frame`, held there a moment, then the DS's
+ * pace (engine.ts). From then on, window.__battles counts the battles fought to their end (`notBattle`:
+ * ram.ts NOT_BATTLE).
+ */
+function unpacedTo({ frame, notBattle }: { frame: number; notBattle: number }) {
+  Object.assign(window, { __dqixPause: frame, __battles: 0 });
+  let paced = false;
+  let fighting = false;
+  /** NOT_BATTLE read 1 once: the field is up (a load can read 0 before it). */
+  let field = false;
+  setInterval(() => {
+    const d = window.__dqix;
+    const m = d?.module;
+    if (!d || !m) return;
+    if (!paced && (m.HEAPU32[m._dqix_frame() >> 2] ?? 0) >= frame) {
+      Object.assign(window, { __dqixPaced: true, __dqixPause: undefined });
+      paced = true;
+    }
+    if (!paced) return;
+    const now = d.ram().u8(notBattle) === 0;
+    field ||= !now;
+    if (!field) return;
+    if (fighting && !now) Object.assign(window, { __battles: battles() + 1 });
+    fighting = now;
+  }, 20);
+  function battles() {
+    return (window as { __battles?: number }).__battles ?? 0;
+  }
+}
+const battles = (page: Page) => page.evaluate(() => (window as { __battles?: number }).__battles ?? 0);
+/** Honest play goes on at most this long, waiting for a battle. */
+const BATTLE_BY_MS = 180_000;
+
 /** Until A's server copy checks frames past `frame` (its page plays meanwhile), or why not. */
 async function checkedPast(page: Page, frame: number, ms = 30_000): Promise<string | null> {
   const t = Date.now();
@@ -168,7 +208,21 @@ const check = (what: string, ok: boolean) => {
 try {
   const pages = await Promise.all(
     [saveA, saveB].flatMap((s, i) =>
-      s ? [openPlayer(browser, `Shadow${"AB"[i]}`, rom, s, i === 0 ? lineA.route : undefined)] : [],
+      s
+        ? [
+            openPlayer(
+              browser,
+              `Shadow${"AB"[i]}`,
+              rom,
+              s,
+              async (c) => {
+                if (i === 0) await lineA.route(c);
+                await c.addInitScript(unpacedTo, { frame: FIELD_AT, notBattle: NOT_BATTLE });
+              },
+              { fast: "1" },
+            ),
+          ]
+        : [],
     ),
   );
   const [a] = pages as [Page];
@@ -176,13 +230,15 @@ try {
   const t0 = Date.now();
   for (;;) {
     const gs = await Promise.all(pages.map(game));
-    if (gs.every((g) => g && g.frame > 2600)) break;
+    if (gs.every((g) => g && g.frame > FIELD_AT + 150)) break;
     if (Date.now() - t0 > 900_000) throw new Error("the game never started");
     await sleep(500);
   }
-  const until = Date.now() + Number(values.minutes) * 60_000;
+  const start = Date.now();
+  const until = start + Number(values.minutes) * 60_000;
   let sawGhosts = pages.length === 1;
-  for (let round = 0; Date.now() < until; round++) {
+  let fought = 0;
+  for (let round = 0; Date.now() < until || (!fought && Date.now() - start < BATTLE_BY_MS); round++) {
     await Promise.all(pages.map((p, i) => play(p, round + i)));
     const gs = await Promise.all(pages.map(game));
     console.log(
@@ -191,6 +247,7 @@ try {
         .join(" | "),
     );
     sawGhosts ||= gs.every((g) => (g?.others ?? 0) > 0);
+    fought = (await Promise.all(pages.map(battles))).reduce((a, b) => a + b, 0);
     if (gs.some((g) => g?.stopped)) break;
   }
   const honest = await Promise.all(pages.map(game));
@@ -199,7 +256,7 @@ try {
     const who = "AB"[i];
     check(
       `${who}: the shadow follows the game (frame ${g?.frame}, checked ${g?.checked})`,
-      !!g && g.checked > 2600 && g.frame - g.checked < 600,
+      !!g && g.checked > FIELD_AT + 150 && g.frame - g.checked < 600,
     );
     check(`${who}: nothing differed in honest play`, g?.stopped === null);
     check(
@@ -208,6 +265,10 @@ try {
     );
   }
   if (pages.length > 1) check("each saw the other on the field", sawGhosts);
+  check(
+    `a battle fought to its end, followed (${fought} in ${((Date.now() - start) / 1000).toFixed(0)} s)`,
+    fought > 0,
+  );
 
   // 2. A short suspend: A's page stops (the debugger pauses it: no frame, no event runs, as a
   // phone's locked tab), its connection drops meanwhile, and it runs again 20 s later.
@@ -305,13 +366,13 @@ try {
   // The stop asks "Restart now?": its Yes reloads the Hero into its last checked save, followed again
   await a.getByText("Restart now?").waitFor();
   await Promise.all([a.waitForEvent("load"), a.getByRole("button", { name: "Yes" }).click()]);
-  await a
-    .locator('input[type="file"]')
-    .setInputFiles(rom)
-    .catch(() => {}); // the ROM again if asked
+  await romIfAsked(a, rom);
   const t2 = Date.now();
   let restarted = await game(a).catch(() => null);
-  while (!(restarted && restarted.frame > 2600 && restarted.checked > 0) && Date.now() - t2 < 300_000) {
+  while (
+    !(restarted && restarted.frame > FIELD_AT + 150 && restarted.checked > 0) &&
+    Date.now() - t2 < 300_000
+  ) {
     await sleep(500);
     restarted = await game(a).catch(() => null);
   }

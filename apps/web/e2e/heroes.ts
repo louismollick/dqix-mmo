@@ -27,8 +27,8 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { hasQuickSave, summarize } from "@dqix-mmo/protocol/save";
 import type { Page } from "playwright-core";
 import { FIELD_PTR, PLACE, WALK_FLAG } from "../src/game/ram";
-import { MOVIE_AT } from "../src/game/title";
-import { APP, DEV_PARAMS, keptSave, prepare, profiles } from "./player";
+import { HOLD_AT, MOVIE_AT } from "../src/game/title";
+import { APP, DEV_PARAMS, keptSave, prepare, profiles, romIfAsked } from "./player";
 
 const [rom, save] = process.argv.slice(2);
 if (!rom || !save) throw new Error("usage: bun e2e/run.ts heroes <rom.nds> <a.sav>");
@@ -66,6 +66,19 @@ const following = (page: Page) =>
     const s = window.__dqix?.saver;
     const checked = s?.checked ?? null;
     return { stopped: s?.stopped ?? null, checked };
+  });
+/** The server's copy has checked to `frame`, or stopped (the check after says which). */
+const caughtUp = async (page: Page, frame: number) => {
+  const f = await following(page);
+  return !!f.stopped || (f.checked ?? 0) >= frame;
+};
+/** Back at the DS's pace after `?fast`, and the URL without it: a reload is a player's again. */
+const paced = (page: Page) =>
+  page.evaluate(() => {
+    Object.assign(window, { __dqixPaced: true });
+    const u = new URL(location.href);
+    u.searchParams.delete("fast");
+    history.replaceState(history.state, "", u.href);
   });
 /** The page hasn't loaded again since `mark` (a reload clears it). */
 const mark = (page: Page) => page.evaluate(() => Object.assign(window, { __kept: true }));
@@ -328,7 +341,12 @@ try {
     () => false,
   );
   check(runs, "the game runs under the Hero list");
-  await page.waitForTimeout(20_000); // the title screen up behind it, as a player would find it
+  // the title screen up behind it, as a player would find it: its opening movie
+  await until(
+    page,
+    async () => (await coverLog(page)).shown.at(-1)?.on === false,
+    "the opening movie never showed",
+  );
   await noLogos(page, "the Hero list");
   await shots(page, "empty");
   await mark(page);
@@ -360,29 +378,34 @@ try {
   });
   check(again === first, "asking for another New Hero gives back that one");
   // With the server's copy of the game: it follows the new game from the title screen on.
-  await page.waitForTimeout(30_000);
+  const creation = (await game(page)).frame;
+  await until(page, () => caughtUp(page, creation), "the server's copy never got to character creation");
   const fresh = await following(page);
   check(
-    fresh.checked !== null && fresh.stopped === null && fresh.checked > 0,
+    fresh.checked !== null && fresh.stopped === null && fresh.checked >= creation,
     `the server's copy follows the new game (checked to frame ${fresh.checked}${fresh.stopped ? `, stopped: ${fresh.stopped}` : ""})`,
   );
 
   // 2. A Hero with this save (into the slot that never saved), and the ROM again.
   await prepare(page, save);
-  await page.goto(`${APP}?${new URLSearchParams(DEV_PARAMS)}`);
+  // (unpaced to the title's hold: `?fast`, engine.ts)
+  await page.goto(`${APP}?${new URLSearchParams({ ...DEV_PARAMS, fast: "1" })}`);
   await page.locator('input[type="file"]').setInputFiles(rom);
   const row = page.locator(".heroes .hero-row.on");
   await row.getByText(/Lv \d+/).waitFor({ timeout: 120_000 });
   console.log(`listed: ${(await page.locator(".heroes").textContent())?.replace(/\s+/g, " ")}`);
   check((await row.textContent())?.includes(hero.name) ?? false, `the list shows ${hero.name}, picked`);
   check(await newHero.isVisible(), "and New Hero under it");
-  // Two minutes on the list: the server's copy then gets over 7000 frames of title screen at once.
-  await page.waitForTimeout(120_000);
-  await noLogos(page, "the Hero list again");
+  // The list left until the title holds (two minutes at the DS's pace): the server's copy then gets
+  // all its frames at once, and the save goes in at the last frame it can.
+  await until(page, async () => (await game(page)).frame >= HOLD_AT, "the title never got to its hold");
+  await paced(page);
+  await noLogos(page, "the Hero list again"); // (its pace: step 1's checks it, this page ran all unpaced)
   await shots(page, "list");
   await mark(page);
   await forgetCover(page);
   const at = await game(page);
+  check(at.frame === HOLD_AT, `the title held at frame ${at.frame} (want ${HOLD_AT})`);
   await row.getByRole("button", { name: "Play" }).click();
   await page.locator(".heroes").waitFor({ state: "detached" });
   const id = new URL(page.url()).searchParams.get("hero");
@@ -419,9 +442,10 @@ try {
   // The auto-save reaches the server (the page stores the card when it changes).
   await until(page, async () => hasQuickSave(await keptSave(page)), "no quick save on the server");
   check(true, "the game auto-saved, and the server has the quick save");
+  await until(page, () => caughtUp(page, at.frame + 1), "the server's copy never got past the hold");
   const followed = await following(page);
   check(
-    followed.checked !== null && followed.stopped === null && followed.checked > 0,
+    followed.checked !== null && followed.stopped === null && followed.checked > at.frame,
     `the server's copy follows it (checked to frame ${followed.checked}${followed.stopped ? `, stopped: ${followed.stopped}` : ""})`,
   );
   // A picture of the Hero, taken once they could walk: their portrait on the list.
@@ -445,10 +469,7 @@ try {
   await cdp.send("Emulation.setTouchEmulationEnabled", { enabled: true, maxTouchPoints: 5 });
   await page.setViewportSize(PHONE);
   await page.reload();
-  await page
-    .locator('input[type="file"]')
-    .setInputFiles(rom)
-    .catch(() => {}); // the ROM again if asked
+  await romIfAsked(page, rom);
   await until(
     page,
     async () => (await game(page)).map === hero.map,
@@ -473,10 +494,7 @@ try {
 
   // The list again: the Hero in their portrait.
   await page.goto(`${APP}?${new URLSearchParams(DEV_PARAMS)}`);
-  await page
-    .locator('input[type="file"]')
-    .setInputFiles(rom)
-    .catch(() => {});
+  await romIfAsked(page, rom);
   const img = page.locator(".heroes .hero-row img.portrait");
   await img.waitFor({ timeout: 120_000 });
   const size = await img.evaluate(async (i: HTMLImageElement) => {
@@ -484,7 +502,11 @@ try {
     return `${i.naturalWidth}x${i.naturalHeight}`;
   });
   check(size === "96x128", `the list shows the Hero's portrait (${size})`);
-  await page.waitForTimeout(3000);
+  await until(
+    page,
+    async () => (await coverLog(page)).shown.at(-1)?.on === false,
+    "the opening movie never showed",
+  );
   await shots(page, "portrait");
 
   console.log(failed ? "FAILED" : "OK");

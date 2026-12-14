@@ -102,7 +102,9 @@ has the decisions.
 - Pulling upstream (`git subtree pull` picks a wrong base here, since a
   squash merge rewrote an old one):
   `git diff --binary <old> <new> | git apply -3 --directory=engine`, from
-  their two commits; then update the commit above.
+  their two commits; then update the commit above. Then run
+  `bun e2e/run.ts shadow ... --minutes 3` once too: by default it plays 15
+  seconds, too short for a mismatch that comes late.
 
 ## Rules and what enforces them
 
