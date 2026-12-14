@@ -131,5 +131,5 @@ jobs:
           for f in engine/build/e2e-all/*/*.log; do
             [ -e "$f" ] || continue
             echo "== $f"
-            if tail -n 1 "$f" | grep -qE '^(OK|ALL OK)$'; then grep -E '^(ok|FAIL)' "$f" || true; else tail -n 150 "$f"; fi
+            if tail -n 1 "$f" | grep -qE '^(OK|ALL OK)$'; then grep -E '^(ok|FAIL|     [a-z])' "$f" || true; else tail -n 150 "$f"; fi
           done
