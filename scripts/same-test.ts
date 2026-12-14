@@ -44,8 +44,7 @@
  * It hashes the compositor's internal buffers, so a change that reshapes
  * them on purpose (same final picture) fails here: compare DQIX_CRC (the
  * final screens) then. One run at a time per checkout (it shares
- * engine/build with the Visit tests and the pre-push hook). Opt-in, not run
- * by the pre-push hook.
+ * engine/build with the Visit tests). Opt-in, not run by CI.
  */
 import { spawn, spawnSync } from "node:child_process";
 import {

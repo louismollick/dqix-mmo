@@ -15,13 +15,12 @@ has the decisions.
 
 ## Pushing
 
-- `git push` runs the native engine tests when the push changes `engine/`,
-  `apps/shadow/`, `packages/protocol/` or the harness (`.githooks/pre-push`).
-  It takes about 2 minutes: give the push a 10-minute timeout.
-- Never push with `--no-verify`. If the hook fails, fix the cause, or report
-  that it fails and why.
-- When the hook ran the tests, put its last line (`native: ALL OK @ <sha>`)
-  in the PR description.
+- A PR that changes `engine/`, `apps/shadow/`, `packages/protocol/` or the
+  native test harness runs the engine tests that need the ROM in CI (the
+  `rom` job, `.github/workflows/ci.yml`, with the ROM from a private R2
+  bucket). Wait for it before a merge.
+- Never push with `--no-verify`. If the pre-commit hook fails, fix the
+  cause, or report that it fails and why.
 - Once per clone: `bun run setup` (turns the hooks on).
 - A merge to main deploys (`.github/workflows/deploy.yml`). After a change
   players can see deploys, run `apps/web/e2e/prod.ts` against the live site

@@ -49,9 +49,8 @@ emsdk (into `engine/build/web/`), for debugging it outside the browser.
   runs it and the engine tests that need no ROM.
 - Native engine tests: `engine/tests/*/run.sh` and
   `engine/tests/semantics/run.py`; each header says what it checks and its
-  arguments. A push that changes the engine, the shadow or the protocol runs
-  the Visit and shadow tests first (`.githooks/pre-push`, AGENTS.md); run
-  the others yourself.
+  arguments. CI runs the Visit and shadow tests when a PR changes the engine, the
+  shadow or the protocol (`rom` in ci.yml, AGENTS.md); run the others yourself.
 - An engine change that should change nothing the player sees (a speed-up):
   `engine/tests/same/run.sh` plays the same game in main's build and the
   tree's and fails at the first frame whose picture or RAM differs.
