@@ -151,17 +151,28 @@ cd "$STAGE"
 # The big compressible files are kept brotli'd (quality 11: smaller than the
 # CDN's on-the-fly compression), as <file>.br: the Worker and the
 # dev server serve them as <file> with Content-Encoding: br.
-for f in clang.wasm lld.wasm pyodide/pyodide.asm.wasm pyodide/pyodide.asm.mjs dqix.js; do
-  bun -e 'const z = require("node:zlib"), fs = require("node:fs"), f = process.argv[1];
-    // relink.ts changes one runtime file. Reuse only byte-identical inputs from its saved bundle.
+# Quality 11 takes minutes, so the last build's are kept in $DL/br, named by the
+# hash of what they compress: a file unchanged since (clang, lld, Pyodide; the
+# deploy's cache keeps $DL) isn't compressed again.
+bun -e 'const z = require("node:zlib"), fs = require("node:fs"), { createHash } = require("node:crypto");
+  const [cache, ...files] = process.argv.slice(1);
+  fs.mkdirSync(cache, { recursive: true });
+  const used = new Set();
+  for (const f of files) {
     const bytes = fs.readFileSync(f);
-    const saved = process.env.RELINK_FROM && `${process.env.RELINK_FROM}/${f}.br`;
-    const prior = saved && fs.existsSync(saved) ? fs.readFileSync(saved) : null;
-    fs.writeFileSync(`${f}.br`, prior && z.brotliDecompressSync(prior).equals(bytes) ? prior :
-      z.brotliCompressSync(bytes, { params: {
-        [z.constants.BROTLI_PARAM_QUALITY]: 11, [z.constants.BROTLI_PARAM_LGWIN]: 24 } }));
-    fs.rmSync(f);' "$f"
-done
+    const kept = `${cache}/${createHash("sha256").update(bytes).digest("hex")}.br`;
+    if (!fs.existsSync(kept)) {
+      const br = z.brotliCompressSync(bytes, { params: {
+        [z.constants.BROTLI_PARAM_QUALITY]: 11, [z.constants.BROTLI_PARAM_LGWIN]: 24 } });
+      fs.writeFileSync(`${kept}.tmp`, br);
+      fs.renameSync(`${kept}.tmp`, kept);
+    }
+    fs.copyFileSync(kept, `${f}.br`);
+    fs.rmSync(f);
+    used.add(kept.slice(cache.length + 1));
+  }
+  for (const k of fs.readdirSync(cache)) if (!used.has(k)) fs.rmSync(`${cache}/${k}`);' \
+  "$DL/br" clang.wasm lld.wasm pyodide/pyodide.asm.wasm pyodide/pyodide.asm.mjs dqix.js
 # the engine source it was built from: the dev server refuses a bundle older than the source (apps/web/vite.config.ts)
 (cd "$ROOT" && bun -e 'import { engineVersion } from "./apps/shadow/src/engine-version"; console.log(engineVersion("engine"))') > engine-version
 # what the game's objects are compiled with: a browser that kept them relinks them when only this changes (game/build.ts)
