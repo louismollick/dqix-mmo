@@ -96,8 +96,8 @@ typedef struct {
     uint32_t col2[256]; uint8_t flag2[256];                             /* HD text: the sprite pixel under the one shown (0: none), and its flag */
 } ObjLine;
 
-/* HD text: lines with letters this frame, and the ones near those last frame */
-uint8_t g_tx_line_now[2][192], g_tx_line_near[2][192];
+/* HD text: x spans of lines with letters this frame, and the ones near those last frame */
+TxSpan g_tx_span_now[2][192], g_tx_span_near[2][192];
 
 /* HD text: a label pixel's kind (row bits): 0 its letters' own colour, 0x80 its
  * outline (the outline colour, or any other when none is named), 0x40 other
@@ -303,6 +303,7 @@ static void render_objs(Engine* e, int eng, int y, ObjLine* out) {
         memset(out->win, 0, sizeof out->win);
         memset(out->col2, 0, sizeof out->col2);
         memset(out->flag2, 0, sizeof out->flag2);
+        memset(out->tag, 0, sizeof out->tag);
         drawn = 0;
     }
     out->tagged = 0;
@@ -829,20 +830,31 @@ static void compose_line(Engine* e, int eng, int y, uint32_t disp, uint32_t* lin
     /* the per-pixel work only on lines with letters, and the ones next to them
      * (from the last frame: a letter's HD shape can reach a row beyond its pixels) */
     int lspan = 0, la = 0, lb = -1;                                 /* a language file's lines on this row, from la to lb (langpack.h) */
-    int txa = 0, txb = 255;                                         /* ...and there, near its letters (a letter is at most 16 wide; labels: tagged across) */
+    int txa = 256, txb = -1;                                        /* ...and there, near its letters (a letter is at most 16 wide; labels: tagged across) */
     if (tx) {
         if (bg_tagged || obj_tagged) {
-            g_tx_line_now[eng][y] = 1;
             int lo = 256, hi = -1;
             for (int bg = 0; bg < 4; bg++) if (bg_on[bg] && !(bg == 0 && bg_3d) && bgl[bg].tagged)
                 for (int x = 0; x < 256; x++) if (bgl[bg].tag[x]) { if (x < lo) lo = x; if (x > hi) hi = x; }
             if (obj_tagged) for (int x = 0; x < 256; x++) if (objl.tag[x]) { if (x < lo) lo = x; if (x > hi) hi = x; }
-            txa = lo - 18 < 0 ? 0 : lo - 18; txb = hi + 18 > 255 ? 255 : hi + 18;
-        } else if (!g_tx_line_near[eng][y]) tx = 0;
-        if ((lspan = lang_row_span(eng, y, &la, &lb))) {           /* (they reach as far as they do) */
-            if (!tx) { tx = 1; txa = la; txb = lb; }
-            else { if (la < txa) txa = la; if (lb > txb) txb = lb; }
+            if (lo <= hi) {
+                txa = lo - 18 < 0 ? 0 : lo - 18; txb = hi + 18 > 255 ? 255 : hi + 18;
+                tx_span_add(&g_tx_span_now[eng][y], txa, txb);
+            }
         }
+        if (g_tx_span_near[eng][y].hi) {
+            if (txa > txb) { txa = 0; txb = 255; }
+            else {
+                int na = g_tx_span_near[eng][y].lo, nb = g_tx_span_near[eng][y].hi - 1;
+                if (na < txa) txa = na;
+                if (nb > txb) txb = nb;
+            }
+        }
+        if ((lspan = lang_row_span(eng, y, &la, &lb))) {           /* (they reach as far as they do) */
+            if (la < txa) txa = la;
+            if (lb > txb) txb = lb;
+        }
+        if (txa > txb) tx = 0;
         if (!tx || txa > 0 || txb < 255) memset(&g_tx_vis[eng][y * 256], 0, 256);
     }
     /* the layer on top as g_eng_layer / g_comp_layer name it, by its flag (v1 >> 24) */

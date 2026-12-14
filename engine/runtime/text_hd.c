@@ -467,11 +467,15 @@ void tx_frame_done(void) {
           fprintf(stderr, "[f%llu] tx: active %d any %d ram pages %d (%d tags) vram pages %d (%d tags) seen %d/%d next %u\n", (unsigned long long)g_frame, g_tx_active, g_tx_any, r, rt, v, vt, g_tx_n[0], g_tx_n[1], g_inst_next);
       } }
     if (!g_tx_active) return;
-    {   extern uint8_t g_tx_line_now[2][192], g_tx_line_near[2][192];
-        for (int e = 0; e < 2; e++) {
-            for (int y = 0; y < 192; y++) g_tx_line_near[e][y] = g_tx_line_now[e][y] | (y > 0 ? g_tx_line_now[e][y - 1] : 0) | (y < 191 ? g_tx_line_now[e][y + 1] : 0);
-            memset(g_tx_line_now[e], 0, 192);
+    memset(g_tx_span_near, 0, sizeof g_tx_span_near);
+    for (int e = 0; e < 2; e++) {
+        for (int y = 0; y < 192; y++) {
+            if (!g_tx_span_now[e][y].hi) continue;
+            int a = g_tx_span_now[e][y].lo, b = g_tx_span_now[e][y].hi - 1;
+            for (int yy = y > 0 ? y - 1 : 0; yy <= (y < 191 ? y + 1 : 191); yy++)
+                tx_span_add(&g_tx_span_near[e][yy], a, b);
         }
+        memset(g_tx_span_now[e], 0, sizeof g_tx_span_now[e]);
     }
     memset(g_tx_slot, 0, sizeof g_tx_slot);
     for (int eng = 0; eng < 2; eng++) {
@@ -498,6 +502,7 @@ void tx_frame_done(void) {
             int L = in->layer[eng];
             for (int yy = in->oy[eng] - 1; yy <= in->oy[eng] + in->h; yy++) {
                 if (yy < 0 || yy >= 192) continue;
+                tx_span_add(&g_tx_span_near[eng][yy], in->ox[eng] - 1, in->ox[eng] + in->w);
                 for (int xx = in->ox[eng] - 1; xx <= in->ox[eng] + in->w; xx++) {
                     if (xx < 0 || xx >= 256) continue;
                     int idx = yy * 256 + xx;

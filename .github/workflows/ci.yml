@@ -33,6 +33,8 @@ jobs:
       - run: python3 engine/tests/semantics/run.py 2000
       # the relay's TLS
       - run: engine/tests/relay_tls/run.sh
+      # gpu2d + HD-text tag clearing and per-row span tracking
+      - run: engine/tests/gpu2d/run.sh
   # Whether this PR or push to main changes what `rom` tests (`native`), or
   # any code (`e2e`: the page, its server, the shadow and the toolchain are
   # all in what shadow and heroes go through), against the PR's base or the commit pushed over. Not a `paths:`

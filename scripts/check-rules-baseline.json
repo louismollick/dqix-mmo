@@ -15,7 +15,6 @@
     "engine/runtime/sampler.c": 1,
     "engine/runtime/session.c": 2,
     "engine/runtime/sound.c": 1,
-    "engine/runtime/text_hd.c": 1,
     "engine/runtime/text_hd_glyphs.c": 1
   },
   "ramAddresses": {
