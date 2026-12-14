@@ -242,6 +242,19 @@ export async function openPlayer(
   return page;
 }
 
+/**
+ * After a load that may ask for the ROM again (a reload, a Restart): gives it if asked, else goes on as
+ * soon as the engine runs. (A bare setInputFiles waits out its whole timeout when the ROM is kept.)
+ */
+export async function romIfAsked(page: Page, rom: string) {
+  const ask = page.locator('input[type="file"]');
+  await Promise.race([
+    page.waitForFunction(() => !!window.__dqix, null, { timeout: 300_000 }),
+    ask.waitFor({ state: "attached", timeout: 300_000 }),
+  ]);
+  if (await ask.count()) await ask.setInputFiles(rom);
+}
+
 export const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 /** The save this player's Hero has on the server now (the Hero in the page's ?hero=). */

@@ -12,6 +12,13 @@ const CLEARED = 120;
  * (ui/GameView.tsx). Measured natively, with nothing pressed.
  */
 export const MOVIE_AT = 1665;
+/**
+ * Where the title screen holds the game until a Hero is picked, when nothing
+ * is pressed: on its logo, at the end of its opening movie (about two
+ * minutes). Its menu reads the card at frame 7003, and a Hero's save can go
+ * in only before that (ui/GameView.tsx).
+ */
+export const HOLD_AT = 6780;
 /** A is held this many frames out of every EVERY (the Visit bot's pace, engine/runtime/visit_bot.c). */
 const PRESS = 4;
 const EVERY = 24;

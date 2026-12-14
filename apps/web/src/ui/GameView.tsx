@@ -16,7 +16,7 @@ import { DS_BIT, trackKeys } from "../game/input";
 import { ram } from "../game/ram";
 import { DRAW_EVERY, inScene, OFFER_AFTER, sceneSkip } from "../game/scene";
 import { structs } from "../game/structs";
-import { MOVIE_AT, titleSkip } from "../game/title";
+import { HOLD_AT, MOVIE_AT, titleSkip } from "../game/title";
 import type { LanguageChoice, LanguageSetup } from "../language";
 import { openHero, type Token, uploadPortrait } from "../net/heroes";
 import { MapRoomClient } from "../net/map-room";
@@ -41,14 +41,6 @@ const until = (done: () => boolean) =>
     const check = () => (done() ? resolve() : setTimeout(check, 100));
     check();
   });
-
-/**
- * Where the title screen holds the game until a Hero is picked, when nothing
- * is pressed: on its logo, at the end of its opening movie (about two
- * minutes). Its menu reads the card at frame 7003, and a Hero's save can go
- * in only before that.
- */
-const HOLD_AT = 6780;
 
 const DS_FPS = 59.8261;
 
