@@ -15,21 +15,20 @@ has the decisions.
 
 ## Pushing
 
-- `git push` runs the native engine tests when the push changes `engine/`,
-  `apps/shadow/`, `packages/protocol/` or the harness (`.githooks/pre-push`).
-  It takes about 2 minutes: give the push a 10-minute timeout.
-- Never push with `--no-verify`. If the hook fails, fix the cause, or report
-  that it fails and why.
-- When the hook ran the tests, put its last line (`native: ALL OK @ <sha>`)
-  in the PR description.
+- A PR that changes `engine/`, `apps/shadow/`, `packages/protocol/` or the
+  native test harness runs the engine tests that need the ROM in CI (the
+  `rom` job, `.github/workflows/ci.yml`, with the ROM from a private R2
+  bucket). Wait for it before a merge.
+- Never push with `--no-verify`. If the pre-commit hook fails, fix the
+  cause, or report that it fails and why.
 - Once per clone: `bun run setup` (turns the hooks on).
 - A merge to main deploys (`.github/workflows/deploy.yml`). After a change
   players can see deploys, run `apps/web/e2e/prod.ts` against the live site
   and report its last line (`OK <site>`).
 - While GitHub Actions is off (`gh workflow list --all` says
   `disabled_manually`: its minutes ran out, back on Jan 1), nothing runs on
-  GitHub. Before a merge, run `bun run check` yourself (CI's checks; the push
-  hook still runs the native tests). After every merge, deploy it yourself:
+  GitHub. Before a merge, run `bun run check` yourself (CI's checks), and the
+  native tests (`rom` in ci.yml) and `shadow,heroes` (below) yourself. After every merge, deploy it yourself:
   `git switch --detach origin/main && scripts/deploy-by-hand.sh`, then
   prod.ts as above.
 
@@ -54,22 +53,22 @@ has the decisions.
   - the engine, the toolchain, the page's game loop, boot or saves
     (`apps/web/src/{engine,game}`, `net/shadow.ts`, `App.tsx`,
     `ui/GameView.tsx`), the shadow (`apps/shadow`), the protocol
-    (`packages/protocol`): `shadow,heroes`, and for Visits
-    `visit,visit-shadow` too;
+    (`packages/protocol`): `shadow,heroes`, which CI runs for you (`e2e`
+    in ci.yml: report its result instead), and for Visits
+    `visit,visit-shadow` too. CI's run is in Classic (no GPU there): for
+    the title's cover, the display or Enhanced's layouts, run `heroes`
+    here too, in Enhanced;
   - the toolchain, or how the page builds or keeps the game: `relink`;
     DQVC or Wi-Fi: `dqvc`;
   - Enhanced's rendering: `pictures.ts` (above), with `--only`/`--runs` for
     the states the change can reach, and `same-picture` (a frame drawn only
     when its picture changed);
   - anything else: the script whose header covers it.
-- The whole suite runs on main every night at 3:00 on the owner's desktop
-  (WSL, `~/dqix-runner/nightly.sh`). A failure opens or comments on an issue
-  titled `nightly e2e: ...`, and a green night closes it:
-  `gh issue list --search "nightly e2e in:title"`. Run `bun e2e/all.ts`
-  yourself only for a change that reaches most of the list above (an
-  upstream pull, a toolchain upgrade). Before you blame a failure on main,
-  read that issue and rerun the script on main. A failure on main is a bug
-  to fix or report, never "pre-existing".
+- Nothing runs the whole suite on a schedule. Run `bun e2e/all.ts`
+  yourself for a change that reaches most of the list above (an upstream
+  pull, a toolchain upgrade). Before you blame a failure on main, rerun the
+  script on main. A failure on main is a bug to fix or report, never
+  "pre-existing".
 - Run e2e on a committed tree nobody edits meanwhile: an edit reloads the
   page under test.
 - Run the pre-merge `all.ts --only` once, last: on the commit you'll merge,
