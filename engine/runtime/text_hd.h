@@ -105,6 +105,15 @@ extern uint8_t g_tx_vis[2][256 * 192];       /* layers a pixel of which would sh
 extern uint32_t g_tx_list[2][TX_LIST_MAX];   /* the letters seen, in drawing order (instance indexes) */
 extern int g_tx_n[2];
 extern uint16_t g_tx_slot[2][256 * 192][4];  /* the letters over each pixel (up to 4, last on top): g_tx_list index + 1 */
+typedef struct { uint16_t lo, hi; } TxSpan;  /* per-row half-open x span [lo, hi) (hi == 0: empty) */
+extern TxSpan g_tx_span_now[2][192], g_tx_span_near[2][192];
+static inline void tx_span_add(TxSpan* s, int a, int b) {
+    if (a < 0) a = 0;
+    if (b > 255) b = 255;
+    if (a > b) return;
+    if (!s->hi || a < s->lo) s->lo = (uint16_t)a;
+    if (b + 1 > s->hi) s->hi = (uint16_t)(b + 1);
+}
 void tx_frame_done(void);                    /* build g_tx_slot (gpu_frame_done) */
 
 /* Labels the game has as pictures, not text ("Back", "HP", "Lv."...):
