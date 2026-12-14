@@ -36,12 +36,18 @@ export function Heroes({ token, play }: { token: Token; play: (id: string) => Pr
   /** The Hero being asked about deleting. */
   const [deleting, setDeleting] = useState<string | null>(null);
 
+  /** (a retry keeps the error window up until the list comes) */
   const load = () => {
-    setFailed(false);
-    listHeroes(token).then(setHeroes, (e: unknown) => {
-      setFailed(true);
-      setError(e instanceof Error ? e.message : String(e));
-    });
+    listHeroes(token).then(
+      (h) => {
+        setFailed(false);
+        setHeroes(h);
+      },
+      (e: unknown) => {
+        setFailed(true);
+        setError(e instanceof Error ? e.message : String(e));
+      },
+    );
   };
   useEffect(load, []);
 
@@ -85,9 +91,12 @@ export function Heroes({ token, play }: { token: Token; play: (id: string) => Pr
     });
   const newHero = () => act(async () => play((await createHero(token)).id));
 
+  // Nothing over the title until the list comes, then the window fades in at its size (it once showed
+  // empty, then grew when the list came: on a phone the whole window jumped).
+  if (!heroes && !failed) return <TitleWindow turned>{null}</TitleWindow>;
   return (
     <TitleWindow turned>
-      <div className="heroes grid w-[min(520px,100%)] gap-3">
+      <div className="heroes grid w-[min(520px,100%)] gap-3 transition-opacity duration-200 starting:opacity-0">
         <div className="win relative mt-[19px] bg-fill-solid! px-2 pt-4 pb-2">
           <NameTab>Adventure log</NameTab>
           {failed ? (

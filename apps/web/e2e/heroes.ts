@@ -17,6 +17,7 @@
  * it lands in (character creation's two pages, the field): never the title's
  * layout while the next screen fades in. The power-on logos and credits never show: the
  * list's title screen starts on its opening movie.
+ * The list's window shows at the size it keeps, only once the list has come.
  * Screenshots of the list at desktop and phone size (e2e/heroes-*.png,
  * gitignored); on a phone held upright, the list and the Controls panel turn
  * with the game.
@@ -25,7 +26,7 @@
  */
 import { readFileSync, writeFileSync } from "node:fs";
 import { hasQuickSave, summarize } from "@dqix-mmo/protocol/save";
-import type { Page } from "playwright-core";
+import type { Page, Route } from "playwright-core";
 import { FIELD_PTR, PLACE, WALK_FLAG } from "../src/game/ram";
 import { HOLD_AT, MOVIE_AT } from "../src/game/title";
 import { APP, DEV_PARAMS, keptSave, prepare, profiles, romIfAsked } from "./player";
@@ -307,6 +308,37 @@ async function upright(page: Page, sel: string, what: string, shot: string) {
   await cdp.detach();
   await page.setViewportSize(DESKTOP);
 }
+/**
+ * `open` shows the Hero list, whose request is held until the page has had a moment with it pending: a
+ * window drawn meanwhile is already the size it keeps (it once was an empty bar until the list came, then
+ * grew: on a phone the whole window jumped).
+ */
+async function steadyList(page: Page, what: string, open: () => Promise<unknown>) {
+  let asked = false;
+  let release = () => {};
+  const released = new Promise<void>((r) => (release = r));
+  const hold = async (r: Route) => {
+    if (r.request().method() === "GET") {
+      asked = true;
+      await released;
+    }
+    await r.fallback();
+  };
+  await page.route(/\/api\/heroes\?/, hold);
+  await open();
+  await until(page, async () => asked, `${what}: the list was never asked for`, 900_000);
+  await page.waitForTimeout(500);
+  const win = page.locator(".heroes .win");
+  const loading = (await win.isVisible()) ? ((await win.boundingBox())?.height ?? 0) : null;
+  release();
+  await page.locator(".heroes .new-hero").waitFor();
+  const loaded = (await win.boundingBox())?.height ?? 0;
+  await page.unroute(/\/api\/heroes\?/, hold);
+  check(
+    loading === null || Math.abs(loading - loaded) < 1,
+    `${what}: the list's window the size it keeps (loading: ${loading === null ? "none" : `${loading.toFixed(1)} px`}, then ${loaded.toFixed(1)} px)`,
+  );
+}
 /** Waits for `done` (checked every half second), or fails with `what`. */
 async function until(page: Page, done: () => Promise<boolean>, what: string, ms = 120_000) {
   const t = Date.now();
@@ -329,8 +361,10 @@ try {
     sessionStorage.setItem("dqix-anon", crypto.randomUUID());
     await (await navigator.storage.getDirectory()).removeEntry("rom.nds").catch(() => {});
   });
-  await page.goto(`${APP}?${new URLSearchParams(DEV_PARAMS)}`);
-  await page.locator('input[type="file"]').setInputFiles(rom);
+  await steadyList(page, "a new player", async () => {
+    await page.goto(`${APP}?${new URLSearchParams(DEV_PARAMS)}`);
+    await page.locator('input[type="file"]').setInputFiles(rom);
+  });
 
   // 1. No Heroes: the title screen runs under the list, whose one row is New Hero.
   const newHero = page.locator(".heroes .new-hero");
@@ -388,9 +422,11 @@ try {
 
   // 2. A Hero with this save (into the slot that never saved), and the ROM again.
   await prepare(page, save);
-  // (unpaced to the title's hold: `?fast`, engine.ts)
-  await page.goto(`${APP}?${new URLSearchParams({ ...DEV_PARAMS, fast: "1" })}`);
-  await page.locator('input[type="file"]').setInputFiles(rom);
+  await steadyList(page, "a Hero and New Hero", async () => {
+    // (unpaced to the title's hold: `?fast`, engine.ts)
+    await page.goto(`${APP}?${new URLSearchParams({ ...DEV_PARAMS, fast: "1" })}`);
+    await page.locator('input[type="file"]').setInputFiles(rom);
+  });
   const row = page.locator(".heroes .hero-row.on");
   await row.getByText(/Lv \d+/).waitFor({ timeout: 120_000 });
   console.log(`listed: ${(await page.locator(".heroes").textContent())?.replace(/\s+/g, " ")}`);
