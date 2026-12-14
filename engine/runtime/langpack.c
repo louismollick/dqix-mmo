@@ -848,8 +848,8 @@ static float draw_text(const uint32_t* cps, int n, int show, uint8_t* px, int W,
         int x1, y1, x2, y2; stbtt_GetGlyphBitmapBox(&g_font, g, scale * sx, scale, &x1, &y1, &x2, &y2);
         int gw = x2 - x1, gh = y2 - y1;
         if (gw > 0 && gh > 0) {
-            /* its strokes BOLD DS pixels thicker on each side: the font's are thinner than HD text's letters
-             * around them, mostly grey edges once the picture is scaled down to the screen's */
+            /* its strokes about BOLD DS pixels thicker on each side (whole pixels of this picture): the font's are
+             * thinner than HD text's letters around them, mostly grey edges once scaled down to the screen's */
             int r = (int)(s * BOLD + 0.5f), bw = gw + 2 * r, bh = gh + 2 * r;
             if (bms < gw * gh + bw * bh) { free(bm); bms = gw * gh + bw * bh; bm = malloc((size_t)bms); }
             uint8_t* thin = bm + bw * bh;
@@ -1154,10 +1154,12 @@ static void win_found(int eng, int x0, int x1, int y, int layer) {
     int fx = frame_right(eng, x1, y), fy = fx >= 0 ? frame_below(eng, x0, fx, y) : -1;
     if (fy >= 0) g_win[eng] = (Win){ (int16_t)(x0 - 1), (int16_t)(fx - 2), (int16_t)(y - 1), (int16_t)(fy - 1), (int16_t)fx, (uint8_t)layer, 1 };
 }
-/* someone is talking and the window is where it was (its frame on the right) */
+/* someone is talking and the window is where it was (its frame on the right and below) */
 static int win_there(int eng) {
     const Win* w = &g_win[eng];
-    return w->on && talking() && frame_right(eng, w->fx - 1, w->y0 + 1) == w->fx;
+    if (!w->on || !talking() || frame_right(eng, w->fx - 1, w->y0 + 1) != w->fx) return 0;
+    int n = 0; for (int x = w->x0 + 1; x < w->fx; x++) n += bright(g_engine_out[eng][(w->y1 + 1) * 256 + x]);
+    return n * 5 >= (w->fx - w->x0 - 1) * 4;
 }
 static int in_win(int eng, int x, int y) { const Win* w = &g_win[eng]; return x >= w->x0 && x <= w->x1 && y >= w->y0 && y <= w->y1; }
 
@@ -1472,11 +1474,13 @@ void lang_2d(void) {
             const Win* wn = &g_win[eng];
             g_lbox[eng][g_nlbox[eng]++] = (LBox){ wn->x0, wn->x1, wn->y0, wn->y1, wn->layer };
         }
-        /* lines no string or page accounts for (a question's Yes and No: text_hd.c finds no string for them), by
-         * their letters, as 3D text's (boxes_3d); none in the message window (its page, typed: "No" as "Now" starts) */
+        /* lines no string's line or page translated (a question's Yes and No: text_hd.c finds no string for them),
+         * by their letters, as 3D text's (boxes_3d); none of the page being typed ("No" as "Now" starts): in the
+         * message window, or before it's known, its start */
         for (int i = 0; i < nr; i++) {
             Row* r = &rows[i];
             if (r->used || r->tl < 2 || (wt && in_win(eng, r->x0, r->y))) continue;
+            if (!wt && r->tl <= g_cur.keyl && !strncmp(g_cur.key, r->txt, (size_t)r->tl) && talking()) continue;
             char nums[4][12]; const Line* ln = line_for(r->txt, r->tl, 1, nums);
             if (!ln) continue;
             uint32_t cps[256]; int m = fill_line(ln->tr, nums, cps, 256), cells[16];
