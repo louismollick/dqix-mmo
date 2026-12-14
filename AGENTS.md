@@ -27,8 +27,8 @@ has the decisions.
   and report its last line (`OK <site>`).
 - While GitHub Actions is off (`gh workflow list --all` says
   `disabled_manually`: its minutes ran out, back on Jan 1), nothing runs on
-  GitHub. Before a merge, run `bun run check` yourself (CI's checks; the push
-  hook still runs the native tests). After every merge, deploy it yourself:
+  GitHub. Before a merge, run `bun run check` yourself (CI's checks), and the
+  native tests (`rom` in ci.yml) and `shadow,heroes` (below) yourself. After every merge, deploy it yourself:
   `git switch --detach origin/main && scripts/deploy-by-hand.sh`, then
   prod.ts as above.
 
@@ -53,7 +53,8 @@ has the decisions.
   - the engine, the toolchain, the page's game loop, boot or saves
     (`apps/web/src/{engine,game}`, `net/shadow.ts`, `App.tsx`,
     `ui/GameView.tsx`), the shadow (`apps/shadow`), the protocol
-    (`packages/protocol`): `shadow,heroes`, and for Visits
+    (`packages/protocol`): `shadow,heroes`, which CI runs for you (`e2e`
+    in ci.yml, in Classic: report its result instead), and for Visits
     `visit,visit-shadow` too;
   - the toolchain, or how the page builds or keeps the game: `relink`;
     DQVC or Wi-Fi: `dqvc`;
@@ -61,14 +62,11 @@ has the decisions.
     the states the change can reach, and `same-picture` (a frame drawn only
     when its picture changed);
   - anything else: the script whose header covers it.
-- The whole suite runs on main every night at 3:00 on the owner's desktop
-  (WSL, `~/dqix-runner/nightly.sh`). A failure opens or comments on an issue
-  titled `nightly e2e: ...`, and a green night closes it:
-  `gh issue list --search "nightly e2e in:title"`. Run `bun e2e/all.ts`
-  yourself only for a change that reaches most of the list above (an
-  upstream pull, a toolchain upgrade). Before you blame a failure on main,
-  read that issue and rerun the script on main. A failure on main is a bug
-  to fix or report, never "pre-existing".
+- Nothing runs the whole suite on a schedule. Run `bun e2e/all.ts`
+  yourself for a change that reaches most of the list above (an upstream
+  pull, a toolchain upgrade). Before you blame a failure on main, rerun the
+  script on main. A failure on main is a bug to fix or report, never
+  "pre-existing".
 - Run e2e on a committed tree nobody edits meanwhile: an edit reloads the
   page under test.
 - Run the pre-merge `all.ts --only` once, last: on the commit you'll merge,
