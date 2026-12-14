@@ -14,9 +14,11 @@
 #include <string.h>
 #include "gpu2d.c"
 #include "text_hd.c"
+#include "gpu2d_cache.c"
 
 /* ---- minimal runtime state used by gpu2d.c and text_hd.c */
 uint64_t g_frame;
+uint32_t g_vcount = 192;
 uint8_t g_main_ram[MAIN_RAM_SIZE];
 uint8_t g_vram[0xA4000];
 uint8_t g_palette[0x800];
