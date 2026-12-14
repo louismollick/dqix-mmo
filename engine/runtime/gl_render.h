@@ -79,6 +79,7 @@ void gl_set_skin(const uint8_t* rgba, int w, int h);
 #define GL_MAX_BACKDROPS 7
 void gl_set_backdrop(int i, const uint8_t* rgba, int w, int h);   /* the main menu's art beside the screens (backdrops/menu*.png) */
 void gl_present(const GlPresent* v);
+void gl_fast_ensure_present(const GlPresent* v, int a_on_top, int lcd_on);
 uint8_t* gl_read_window(int w, int h);
 int gl_wide_shown(int* side);                         /* widescreen: the screen composed wide (0 top, 1 bottom, -1 none) */
 uint8_t* gl_read_full(int* w, int* h);

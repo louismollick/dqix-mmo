@@ -48,6 +48,7 @@ static void web_glBindFragDataLocation(GLuint p, GLuint c, const GLchar* n) { (v
 #define GL_FUNCS(X) \
     X(const GLubyte*, glGetString, (GLenum)) \
     X(void, glViewport, (GLint, GLint, GLsizei, GLsizei)) \
+    X(void, glScissor, (GLint, GLint, GLsizei, GLsizei)) \
     X(void, glClearColor, (GLfloat, GLfloat, GLfloat, GLfloat)) \
     X(void, glClear, (GLbitfield)) \
     X(void, glClearBufferfv, (GLenum, GLint, const GLfloat*)) \
@@ -846,7 +847,7 @@ static GLuint white_tex;
 typedef struct {
     GLuint fbo, color, attr, depth;                            /* polygon pass */
     GLuint post_fbo, post;                                     /* after edge marking / fog */
-    int valid;
+    int valid, opaque;
 } Fb3D;
 static Fb3D g_fb[2];
 static int g_fb_latest = -1, g_fb_shown = -1;                  /* rendered last / visible this frame */
@@ -1236,6 +1237,7 @@ static GLuint new_tex(GLint ifmt, int w, int h, GLenum fmt, GLenum type, GLint f
 }
 
 /* 0 if a framebuffer is incomplete (the GPU couldn't give that much memory) */
+#include "gl_fast.h"
 static int make_fbs(void) {
     int ok = 1;
     g_fb_w = 256 * g_scale; g_fb_h = 192 * g_scale;
@@ -1268,6 +1270,7 @@ static int make_fbs(void) {
     p_glBindFramebuffer(GL_FRAMEBUFFER, 0);
     g_fb_latest = g_fb_shown = -1;
     gl_same_forget();
+    gl_fast_compose_forget();
     return ok;
 }
 
@@ -1307,7 +1310,6 @@ static int max_scale(void) {
 }
 int gl_render_max_scale(void) { return g_ready ? max_scale() : GL_MAX_SCALE; }
 
-#include "gl_fast.h"
 int gl_render_init(int scale) {
     if (!load_gl()) return 0;
     g_scale = scale < 1 ? 1 : scale > max_scale() ? max_scale() : scale;
@@ -1743,6 +1745,7 @@ static void gl_render_(const Frame3D* f) {
     p_glDrawArrays(GL_TRIANGLES, 0, 6);
     p_glActiveTexture(GL_TEXTURE0);
     p_glBindFramebuffer(GL_FRAMEBUFFER, 0);
+    { int fog_on = (disp3d >> 7) & 1, fog_a = g_io[0x35A] & 31, max_f = 0; if (fog_on && !fog_a) for (int k = 0; k < 32; k++) if ((g_io[0x360 + k] & 127) > max_f) max_f = g_io[0x360 + k] & 127; fb->opaque = ca > 0.0f && (!fog_on || fog_a > 0 || max_f < 127); }
     fb->valid = 1;
     g_fb_latest = target;
 }
@@ -2036,7 +2039,9 @@ int gl_ui_cells(uint8_t out[24][32]) {
 }
 int gl_ui_dialogue(void) { return g_ui_ran && g_ui_dialogue2d; }   /* ...a dialogue box among them */
 
+#include "gl_fast_compose.h"
 void gl_compose(int a_on_top, int lcd_on) {
+    if (gl_fast_compose(a_on_top, lcd_on)) return;
     if (gl_same_compose((const int[]){ g_fb_shown, g_fb_shown >= 0 && g_fb[g_fb_shown].valid, g_hd_text, a_on_top, lcd_on, g_fb3_w, g_fb_h, g_wside, g_gl_bars, g_ui_shift, g_ui_battle, g_ui_hold2 }, 12)) return;
     g_a_on_top = a_on_top;
     int hd[2] = { hd_upload(0), hd_upload(1) };
@@ -2146,6 +2151,7 @@ static GLuint ghost_step(float keep) {
 /* Keep this frame's picture (both screens) to show later: the map window
  * keeps the last map while a battle shows its commands on that screen. */
 void gl_hold(void) {
+    if (gl_fast_hold()) return;
     if (held_w != g_fb3_w || held_h != g_fb_h * 2) {
         if (held_tex) { p_glDeleteTextures(1, &held_tex); p_glDeleteFramebuffers(1, &held_fbo); }
         held_tex = new_tex(GL_RGBA8, g_fb3_w, g_fb_h * 2, GL_RGBA, GL_UNSIGNED_BYTE, GL_LINEAR);
@@ -2191,8 +2197,9 @@ static void draw_pieces(const GlPresent* v, GLuint src) {
     p_glEnable(GL_BLEND); p_glBlendEquationSeparate(GL_FUNC_ADD, GL_FUNC_ADD); p_glBlendFuncSeparate(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA, GL_ONE, GL_ZERO);
     GLint loc_see = p_glGetUniformLocation(prog_copy, "u_see");
     p_glActiveTexture(GL_TEXTURE0); p_glBindTexture(GL_TEXTURE_2D, src); p_glBindSampler(0, 0);
-    p_glGenerateMipmap(GL_TEXTURE_2D);                           /* drawn smaller than rendered: averaged, not shimmering */
-    p_glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR_MIPMAP_LINEAR);
+    int need_mip = gl_fast_pieces_need_mip(v);
+    if (need_mip) p_glGenerateMipmap(GL_TEXTURE_2D);                           /* drawn smaller than rendered: averaged, not shimmering */
+    p_glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, need_mip ? GL_LINEAR_MIPMAP_LINEAR : GL_LINEAR);
     p_glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
     p_glUniform1i(p_glGetUniformLocation(prog_copy, "u_src"), 0);
     GLint loc_rect = p_glGetUniformLocation(prog_copy, "u_rect"), loc_uv = p_glGetUniformLocation(prog_copy, "u_uv");
@@ -2436,6 +2443,7 @@ uint8_t* gl_read_window(int w, int h) {
 /* For screenshots/reports: read the composed screens at 256x384 (nearest). */
 /* Both screens at the rendering resolution, top-down RGB (caller frees). */
 uint8_t* gl_read_full(int* out_w, int* out_h) {
+    if (g_direct_3d) gl_fast_materialize_direct();
     int w = g_fb3_w, h = g_fb_h * 2;
     uint8_t* buf = malloc((size_t)w * h * 4);
     uint8_t* rgb = malloc((size_t)w * h * 3);
@@ -2455,6 +2463,7 @@ uint8_t* gl_read_full(int* out_w, int* out_h) {
 }
 
 void gl_read_screens(uint32_t out[2][256 * 192]) {
+    if (g_direct_3d) gl_fast_materialize_direct();
     int w = g_fb3_w, h = g_fb_h * 2;
     uint8_t* buf = malloc((size_t)w * h * 4);
     p_glBindFramebuffer(GL_FRAMEBUFFER, final_fbo);

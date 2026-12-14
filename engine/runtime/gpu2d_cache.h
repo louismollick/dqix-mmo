@@ -6,6 +6,8 @@
 #include <stdint.h>
 
 extern int g_2d_reuse[2];
+extern int g_2d_reused_last[2];
+extern int g_2d_pure3d_rows;
 
 void gpu2d_cache_dirty(int eng);
 void gpu2d_cache_invalidate(void);
@@ -22,3 +24,6 @@ void gpu2d_cache_label_confirmed(int eng, uint32_t inst_idx, int is_new);
 void gpu2d_cache_before_outlines(int eng);
 void gpu2d_cache_frame_done(int draw_skip);
 static inline int gpu2d_cache_reused(int eng) { return g_2d_reuse[eng]; }
+static inline int gpu2d_cache_reused_last(int eng) { return g_2d_reused_last[eng]; }
+static inline void gpu2d_cache_pure3d_row(void) { g_2d_pure3d_rows++; }
+static inline int gpu2d_cache_pure3d(void) { return g_2d_pure3d_rows == 192; }

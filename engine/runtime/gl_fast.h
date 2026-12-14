@@ -3,9 +3,8 @@
  *    eliminating ~85 WASM->JS->WebGL lookups per frame.
  * 2. FS_POST_FAST: exact ring-order early-out for silhouette outlines (checks
  *    r^2 = 1, 2, 4, 5 within u_ow + 0.5 instead of a 7x7 loop with sqrt).
- * 3. gl_fast_present_plain(): 3-line sharp-bilinear shader for plain web
- *    presentation (no LCD filter, shell, backdrop, or minification), avoiding
- *    FS_SCREEN's 260-line uber-shader on full-resolution canvases. */
+ * 3. VS_SCREEN_PLAIN / FS_SCREEN_PLAIN: 3-line sharp-bilinear shader used by
+ *    gl_fast_compose.h for plain web presentation. */
 #pragma once
 
 static GLint gl_fast_uloc(GLuint prog, const char* name) {
@@ -130,63 +129,6 @@ static const char* FS_SCREEN_PLAIN =
     "}\n";
 
 static GLuint prog_screen_plain;
-
-static int gl_fast_present_plain(const GlPresent* v, int minify, int ghost) {
-    if (!prog_screen_plain || v->held || v->lcd || v->shell || v->fill_on ||
-        v->bd_alpha > 0.0f || v->bd_white > 0.0f || minify || ghost ||
-        v->bclip[1] > 0.0f || v->win_w <= 0 || v->win_h <= 0)
-        return 0;
-    int has_top = v->top[2] > 0.0f && v->top[3] > 0.0f;
-    int has_bot = v->bot[2] > 0.0f && v->bot[3] > 0.0f;
-    /* Overlapping translucent screens fall back to FS_SCREEN for exact blending. */
-    if (has_top && has_bot && v->alpha > 0.0f && v->alpha < 0.999f) return 0;
-
-    float texw = (float)(256 + 2 * g_wside);
-    float tsz_x = (float)g_fb3_w, tsz_y = (float)(g_fb_h * 2);
-    float inv_x = 1.0f / tsz_x, inv_y = 1.0f / tsz_y;
-    float W = (float)v->win_w, H = (float)v->win_h;
-
-    /* Skip full-window clear when one screen fills the entire canvas. */
-    int covers = 0;
-    if (has_top && !has_bot) {
-        float x0 = v->ox + v->top[0] * v->sc, y0 = v->oy + v->top[1] * v->sc;
-        covers = x0 <= 0.0f && y0 <= 0.0f && x0 + v->top[2] * v->sc >= W && y0 + v->top[3] * v->sc >= H;
-    } else if (has_bot && !has_top) {
-        float x0 = v->ox + v->bot[0] * v->sc, y0 = v->oy + v->bot[1] * v->sc;
-        covers = x0 <= 0.0f && y0 <= 0.0f && x0 + v->bot[2] * v->sc >= W && y0 + v->bot[3] * v->sc >= H;
-    }
-    if (!covers) { p_glClearColor(0.0f, 0.0f, 0.0f, 1.0f); p_glClear(GL_COLOR_BUFFER_BIT); }
-
-    GLuint P = prog_screen_plain;
-    p_glUseProgram(P);
-    p_glUniform1i(gl_fast_uloc(P, "u_src"), 0);
-    p_glUniform2f(gl_fast_uloc(P, "u_tsz"), tsz_x, tsz_y);
-    p_glUniform2f(gl_fast_uloc(P, "u_inv_tsz"), inv_x, inv_y);
-    p_glUniform1f(gl_fast_uloc(P, "u_mul"), 1.0f - v->dim);
-    p_glBindVertexArray(vao_quad);
-
-    /* Draw back screen first, then front screen (matches FS_SCREEN's u_front). */
-    int order[2] = { v->front ? 0 : 1, v->front ? 1 : 0 };
-    for (int k = 0; k < 2; k++) {
-        int bot = order[k];
-        const float* r = bot ? v->bot : v->top;
-        const float* tx = bot ? v->botx : v->topx;
-        if (r[2] <= 0.0f || r[3] <= 0.0f) continue;
-        float x0 = v->ox + r[0] * v->sc, y1 = v->oy + (r[1] + r[3]) * v->sc;
-        float rw = r[2] * v->sc, rh = r[3] * v->sc;
-        p_glUniform4f(gl_fast_uloc(P, "u_rect"), x0 / W * 2.0f - 1.0f, 1.0f - y1 / H * 2.0f, rw / W * 2.0f, rh / H * 2.0f);
-        float u0 = tx[0] / texw, uw = tx[1] / texw, v0 = bot ? 0.0f : 0.5f;
-        p_glUniform4f(gl_fast_uloc(P, "u_uv"), u0, v0, uw, 0.5f);
-        float duv_x = tx[1] / (r[2] * v->sc * texw);
-        float duv_y = 192.0f / (r[3] * v->sc * 384.0f);
-        float sx = 1.0f / fmaxf(duv_x * tsz_x, 1e-4f);
-        float sy = 1.0f / fmaxf(duv_y * tsz_y, 1e-4f);
-        p_glUniform2f(gl_fast_uloc(P, "u_sharp"), sx, sy);
-        p_glUniform2f(gl_fast_uloc(P, "u_lo"), u0 + 0.5f * inv_x, v0 + 0.5f * inv_y);
-        p_glUniform2f(gl_fast_uloc(P, "u_hi"), u0 + uw - 0.5f * inv_x, v0 + 0.5f - 0.5f * inv_y);
-        p_glDrawArrays(GL_TRIANGLES, 0, 6);
-    }
-    return 1;
-}
+static void gl_fast_compose_forget(void);
 
 #define p_glGetUniformLocation gl_fast_uloc

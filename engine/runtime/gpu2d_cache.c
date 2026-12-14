@@ -10,6 +10,8 @@
 #include "upstream_globals.h"
 
 int g_2d_reuse[2];
+int g_2d_reused_last[2];
+int g_2d_pure3d_rows;
 
 static int g_dirty[2] = { 1, 1 };
 static int g_valid[2];
@@ -21,6 +23,7 @@ static int g_cached_tx_active[2];
 static int g_cached_tx_shadows[2];
 static int g_cached_hud_map[2];
 static int g_cached_has3d;
+static int g_cached_pure3d_rows;
 static int g_cap_this_frame;
 static int g_saved_tx_n[2];
 static uint32_t g_saved_tx_list[2][TX_LIST_MAX];
@@ -45,6 +48,7 @@ static void abort_reuse(int eng) {
     if (!g_2d_reuse[eng]) return;
     g_2d_reuse[eng] = 0;
     g_valid[eng] = 0;
+    if (eng == 0) g_2d_pure3d_rows = 0;
     if (g_tx_active) {
         /* gpu_render_line(g_vcount) has already run for lines 0..g_vcount. */
         int vc = (int)g_vcount;
@@ -147,7 +151,8 @@ void gpu2d_cache_frame_start(int cap_active, int draw_skip) {
     for (int eng = 0; eng < 2; eng++) {
         if (!g_2d_reuse[eng]) { g_lconf_n[eng] = 0; g_label_new[eng] = 0; }
     }
-    if (g_2d_reuse[0]) g_comp_has3d = g_cached_has3d;
+    if (g_2d_reuse[0]) { g_comp_has3d = g_cached_has3d; g_2d_pure3d_rows = g_cached_pure3d_rows; }
+    else g_2d_pure3d_rows = 0;
 }
 
 void gpu2d_cache_before_outlines(int eng) {
@@ -160,6 +165,7 @@ void gpu2d_cache_before_outlines(int eng) {
 
 void gpu2d_cache_frame_done(int draw_skip) {
     for (int eng = 0; eng < 2; eng++) {
+        g_2d_reused_last[eng] = g_2d_reuse[eng];
         if (g_2d_reuse[eng]) {
             if (g_midframe_cur[eng]) g_valid[eng] = 0;
         } else {
@@ -173,7 +179,7 @@ void gpu2d_cache_frame_done(int draw_skip) {
                 g_cached_tx_active[eng] = g_tx_active;
                 g_cached_tx_shadows[eng] = g_tx_shadows;
                 g_cached_hud_map[eng] = g_hud_map;
-                if (eng == 0) g_cached_has3d = g_comp_has3d;
+                if (eng == 0) { g_cached_has3d = g_comp_has3d; g_cached_pure3d_rows = g_2d_pure3d_rows; }
             } else {
                 g_valid[eng] = 0;
                 g_dirty[eng] = 1;
