@@ -131,4 +131,55 @@ static const char* FS_SCREEN_PLAIN =
 static GLuint prog_screen_plain;
 static void gl_fast_compose_forget(void);
 
+static void gl_fast_upload_toon(GLuint pp, int want_soft) {
+    static uint8_t kept[2][64];
+    static int valid[2];
+    int pi = pp == prog_poly ? 0 : 1;
+    if (!valid[pi] || memcmp(kept[pi], &g_io[0x380], 64) != 0) {
+        memcpy(kept[pi], &g_io[0x380], 64);
+        valid[pi] = 1;
+        float toon[96], soft[96];
+        for (int i = 0; i < 32; i++) {
+            uint16_t c = IO16(0x380 + i * 2);
+            toon[i * 3] = (float)(c & 31) / 31.0f;
+            toon[i * 3 + 1] = (float)((c >> 5) & 31) / 31.0f;
+            toon[i * 3 + 2] = (float)((c >> 10) & 31) / 31.0f;
+        }
+        gl_fast_uloc(pp, "u_toon");
+        p_glUniform3fv(gl_fast_uloc(pp, "u_toon"), 32, toon);
+        static const float wt[5] = { 1, 2, 3, 2, 1 };
+        for (int i = 0; i < 32; i++) for (int c = 0; c < 3; c++) {
+            float sum = 0, ws = 0;
+            for (int k = -2; k <= 2; k++) { int j = i + k; if (j < 0) j = 0; if (j > 31) j = 31; sum += toon[j * 3 + c] * wt[k + 2]; ws += wt[k + 2]; }
+            soft[i * 3 + c] = sum / ws;
+        }
+        p_glUniform3fv(gl_fast_uloc(pp, "u_toons"), 32, soft);
+    }
+    p_glUniform1i(gl_fast_uloc(pp, "u_toonsoft"), want_soft);
+}
+
+static void gl_fast_upload_post_tables(void) {
+    static uint8_t kept_ec[16], kept_ft[32];
+    static int valid_ec, valid_ft;
+    if (!valid_ec || memcmp(kept_ec, &g_io[0x330], 16) != 0) {
+        memcpy(kept_ec, &g_io[0x330], 16);
+        valid_ec = 1;
+        float ec[24];
+        for (int i = 0; i < 8; i++) {
+            uint16_t c = IO16(0x330 + i * 2);
+            ec[i * 3] = (float)(c & 31) / 31.0f;
+            ec[i * 3 + 1] = (float)((c >> 5) & 31) / 31.0f;
+            ec[i * 3 + 2] = (float)((c >> 10) & 31) / 31.0f;
+        }
+        p_glUniform3fv(gl_fast_uloc(prog_post, "u_edgecol"), 8, ec);
+    }
+    if (!valid_ft || memcmp(kept_ft, &g_io[0x360], 32) != 0) {
+        memcpy(kept_ft, &g_io[0x360], 32);
+        valid_ft = 1;
+        float ft[32];
+        for (int i = 0; i < 32; i++) ft[i] = (float)(g_io[0x360 + i] & 127);
+        p_glUniform1fv(gl_fast_uloc(prog_post, "u_fogtab"), 32, ft);
+    }
+}
+
 #define p_glGetUniformLocation gl_fast_uloc

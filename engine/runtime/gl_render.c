@@ -1584,20 +1584,7 @@ static void gl_render_(const Frame3D* f) {
     p_glUniform1i(p_glGetUniformLocation(pp, "u_alphatest"), (disp3d >> 2) & 1);
     p_glUniform1f(p_glGetUniformLocation(pp, "u_aref"), (float)(IO16_(0x340) & 31));
     p_glUniform1i(p_glGetUniformLocation(pp, "u_wbuf"), f->wbuf);
-    float toon[96];
-    for (int i = 0; i < 32; i++) { uint16_t c = IO16_(0x380 + i * 2); toon[i * 3] = (float)(c & 31) / 31.0f; toon[i * 3 + 1] = (float)((c >> 5) & 31) / 31.0f; toon[i * 3 + 2] = (float)((c >> 10) & 31) / 31.0f; }
-    p_glUniform3fv(p_glGetUniformLocation(pp, "u_toon"), 32, toon);
-    {   /* smooth shading (Enhanced, above 1x): the table's steps softened into a ramp */
-        float soft[96];
-        static const float wt[5] = { 1, 2, 3, 2, 1 };
-        for (int i = 0; i < 32; i++) for (int c = 0; c < 3; c++) {
-            float sum = 0, ws = 0;
-            for (int k = -2; k <= 2; k++) { int j = i + k; if (j < 0) j = 0; if (j > 31) j = 31; sum += toon[j * 3 + c] * wt[k + 2]; ws += wt[k + 2]; }
-            soft[i * 3 + c] = sum / ws;
-        }
-        p_glUniform3fv(p_glGetUniformLocation(pp, "u_toons"), 32, soft);
-        p_glUniform1i(p_glGetUniformLocation(pp, "u_toonsoft"), g_gl_soft_shade && g_scale >= 2);
-    }
+    gl_fast_upload_toon(pp, g_gl_soft_shade && g_scale >= 2);
     GLint loc_texsize = p_glGetUniformLocation(pp, "u_texsize");
     GLint loc_sharpa = p_glGetUniformLocation(pp, "u_sharpa");
     GLint loc_softa = p_glGetUniformLocation(pp, "u_softa");
@@ -1606,31 +1593,31 @@ static void gl_render_(const Frame3D* f) {
     p_glEnable(GL_DEPTH_TEST);
     p_glActiveTexture(GL_TEXTURE0);
     int blend_on = (disp3d >> 3) & 1;
-    /* The DS's rules for translucent pixels, kept per pixel in the stencil buffer:
-     *   ST_SOLID  the pixel has a colour (alpha > 0): opaque, or the clear colour
-     *   ST_TRANS  a translucent polygon is on it, with its id in the low 6 bits
-     * - onto a pixel with no colour yet, a translucent polygon is written as it is
-     *   (its own colour and alpha: nothing to blend with);
-     * - onto any other pixel it is blended, and alpha becomes the larger of the two;
-     * - never onto a pixel already covered by a translucent polygon with the same
-     *   id (one mesh doesn't blend over itself: layered clouds, glows, water).
-     * Shadows: the mask (id 0) marks where it is hidden (depth test fails); the
-     * shadow then darkens only those pixels, and not the object of its own id. */
     p_glEnable(GL_STENCIL_TEST);
     int in_mask = 0;
+    GLuint cur_tex = 0, cur_samp = 0, cur_tex5 = 0, cur_samp5 = 0;
+    int cur_softa = -1, cur_sharpa = -1, cur_dfunc = -1, cur_dmask = -1, cur_opaque = 0;
+    float cur_tw = -1.0f, cur_th = -1.0f;
     for (int i = 0; i < nb; i++) {
         Batch* b = &g_batches[i];
-        p_glBindTexture(GL_TEXTURE_2D, b->tex);
+        if (b->tex != cur_tex) { p_glBindTexture(GL_TEXTURE_2D, b->tex); cur_tex = b->tex; }
         int softa = !b->alpha1 && g_gl_soft_alpha && g_scale >= 2 && b->sampler < 9;
-        p_glBindSampler(0, (softa ? samplers_soft : samplers)[b->sampler]);
-        p_glUniform1i(loc_softa, softa);
-        if (softa) { p_glActiveTexture(GL_TEXTURE5); p_glBindTexture(GL_TEXTURE_2D, b->tex); p_glBindSampler(5, samplers[b->sampler]); p_glActiveTexture(GL_TEXTURE0); }
-        p_glUniform2f(loc_texsize, b->tw, b->th);
-        p_glUniform1i(loc_sharpa, (g_smooth || b->hd) && b->alpha1);
-        p_glDepthFunc(b->depth_eq ? GL_EQUAL : GL_LESS);
-        p_glDepthMask(b->depth_write ? GL_TRUE : GL_FALSE);
+        GLuint samp = (softa ? samplers_soft : samplers)[b->sampler];
+        if (samp != cur_samp) { p_glBindSampler(0, samp); cur_samp = samp; }
+        if (softa != cur_softa) { p_glUniform1i(loc_softa, softa); cur_softa = softa; }
+        if (softa && (b->tex != cur_tex5 || samplers[b->sampler] != cur_samp5)) {
+            p_glActiveTexture(GL_TEXTURE5); p_glBindTexture(GL_TEXTURE_2D, b->tex); p_glBindSampler(5, samplers[b->sampler]); p_glActiveTexture(GL_TEXTURE0);
+            cur_tex5 = b->tex; cur_samp5 = samplers[b->sampler];
+        }
+        if (b->tw != cur_tw || b->th != cur_th) { p_glUniform2f(loc_texsize, b->tw, b->th); cur_tw = b->tw; cur_th = b->th; }
+        int sharpa = (g_smooth || b->hd) && b->alpha1;
+        if (sharpa != cur_sharpa) { p_glUniform1i(loc_sharpa, sharpa); cur_sharpa = sharpa; }
+        int dfunc = b->depth_eq ? GL_EQUAL : GL_LESS;
+        if (dfunc != cur_dfunc) { p_glDepthFunc(dfunc); cur_dfunc = dfunc; }
+        int dmask = b->depth_write ? 1 : 0;
         GLenum prim = b->lines ? GL_LINES : GL_TRIANGLES;
         if (b->shadow == 1) {                                   /* shadow mask: no colour; mark where it fails the depth test */
+            cur_opaque = 0; cur_dmask = 0;
             p_glColorMaski(0, 0, 0, 0, 0); p_glColorMaski(1, 0, 0, 0, 0);
             p_glDepthMask(GL_FALSE);
             p_glStencilMask(ST_MASKBIT);
@@ -1644,14 +1631,19 @@ static void gl_render_(const Frame3D* f) {
         }
         in_mask = 0;
         if (!b->translucent && !b->shadow) {
-            p_glDisablei(GL_BLEND, 0);
-            p_glColorMaski(1, 1, 1, 1, 1);
-            p_glStencilMask(0xFF);
-            p_glStencilFunc(GL_ALWAYS, ST_SOLID, 0xFF);
-            p_glStencilOp(GL_KEEP, GL_KEEP, GL_REPLACE);
+            if (dmask != cur_dmask) { p_glDepthMask(dmask ? GL_TRUE : GL_FALSE); cur_dmask = dmask; }
+            if (!cur_opaque) {
+                p_glDisablei(GL_BLEND, 0);
+                p_glColorMaski(1, 1, 1, 1, 1);
+                p_glStencilMask(0xFF);
+                p_glStencilFunc(GL_ALWAYS, ST_SOLID, 0xFF);
+                p_glStencilOp(GL_KEEP, GL_KEEP, GL_REPLACE);
+                cur_opaque = 1;
+            }
             p_glDrawArrays(prim, b->first, b->count);
             continue;
         }
+        cur_opaque = 0; cur_dmask = -1;
         /* a translucent polygon's solid pixels (alpha 31: most of a textured model with
          * see-through edges) are drawn like an opaque polygon's on the DS: they hide
          * what's behind, write depth, and aren't see-through pixels for the id rule */
@@ -1666,7 +1658,7 @@ static void gl_render_(const Frame3D* f) {
             p_glDrawArrays(prim, b->first, b->count);
             p_glDepthMask(b->depth_write ? GL_TRUE : GL_FALSE);
             p_glUniform1i(loc_part, 2);
-        }
+        } else p_glDepthMask(b->depth_write ? GL_TRUE : GL_FALSE);
         GLint ref = ST_SOLID | ST_TRANS | (b->pid & ST_ID);
         /* translucent pixels keep the opaque polygon id; their fog flag is the pixel's AND the
          * polygon's (the DS): a polygon with fog leaves it as it was, one without clears it */
@@ -1726,16 +1718,12 @@ static void gl_render_(const Frame3D* f) {
       p_glUniform1i(p_glGetUniformLocation(prog_post, "u_aa"), (eb < 0 ? g_scale == 1 : eb) && ((disp3d >> 4) & 1)); }
     p_glUniform1i(p_glGetUniformLocation(prog_post, "u_scale"), g_scale);
     p_glUniform1f(p_glGetUniformLocation(prog_post, "u_ow"), gl_outline_width());
-    float ec[24];
-    for (int i = 0; i < 8; i++) { uint16_t c = IO16_(0x330 + i * 2); ec[i * 3] = (float)(c & 31) / 31.0f; ec[i * 3 + 1] = (float)((c >> 5) & 31) / 31.0f; ec[i * 3 + 2] = (float)((c >> 10) & 31) / 31.0f; }
-    p_glUniform3fv(p_glGetUniformLocation(prog_post, "u_edgecol"), 8, ec);
+    gl_fast_upload_post_tables();
     p_glUniform1i(p_glGetUniformLocation(prog_post, "u_fog"), (disp3d >> 7) & 1);
     p_glUniform1i(p_glGetUniformLocation(prog_post, "u_fog_alpha_only"), (disp3d >> 6) & 1);
     uint16_t fcol = IO16_(0x358);
     p_glUniform4f(p_glGetUniformLocation(prog_post, "u_fogcol"), (float)(fcol & 31) / 31.0f, (float)((fcol >> 5) & 31) / 31.0f,
                   (float)((fcol >> 10) & 31) / 31.0f, (float)(g_io[0x35A] & 31) / 31.0f);
-    float ft[32]; for (int i = 0; i < 32; i++) ft[i] = (float)(g_io[0x360 + i] & 127);
-    p_glUniform1fv(p_glGetUniformLocation(prog_post, "u_fogtab"), 32, ft);
     p_glUniform1i(p_glGetUniformLocation(prog_post, "u_fogoff"), IO16_(0x35C) & 0x7FFF);
     p_glUniform1i(p_glGetUniformLocation(prog_post, "u_fogshift"), (disp3d >> 8) & 15);
     p_glUniform1i(p_glGetUniformLocation(prog_post, "u_wbuf"), f->wbuf);
