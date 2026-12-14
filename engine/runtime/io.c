@@ -4,6 +4,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include "nds.h"
+#include "gpu2d_cache.h"
 #include "text_hd.h"
 #include "ghost.h"
 /* DQIX_RAMDUMP=dir,frame,frame...: main RAM at those frames (debugging) */
@@ -338,6 +339,7 @@ void io9_write(uint32_t a, uint32_t v, int size) {
     }
     if (base >= 0x400 && base < 0x600) { gx_write(base, size == 4 ? v : val32); return; }
     if (base == 0x600) { memcpy(&g_io[off], &v, size); gx_write(0x600, IO32(0x600)); return; }
+    gpu2d_cache_io(off, &g_io[off], &v, size);
     memcpy(&g_io[off], &v, size);
     switch (base) {
     case 0x0B8: case 0x0C4: case 0x0D0: case 0x0DC: if ((off & 3) + size > 2) dma_write_ctl(k, (base - 0xB8) / 12); break;

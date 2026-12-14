@@ -4,6 +4,7 @@
 #include <string.h>
 #include "nds.h"
 #include "text_hd.h"
+#include "gpu2d_cache.h"
 
 int g_tx_active;
 int g_tx_shadows;           /* draw the letters' shadows / outlines too (they are left out by default) */
@@ -46,7 +47,10 @@ static TxTag* tags_at(uint32_t a, int alloc) {
 void tx_forget(uint32_t a, int size) {
     for (int i = 0; i < size; i++) {
         TxTag* t = tags_at(a + i, 0);
-        if (t) memset(t, 0, 2 * sizeof(TxTag));
+        if (t) {
+            if (((a + i) >> 24) == 6 && (t[0].inst || t[1].inst)) gpu2d_cache_vram_addr(a + i);
+            memset(t, 0, 2 * sizeof(TxTag));
+        }
     }
 }
 
@@ -80,13 +84,14 @@ void tx_copy(uint32_t dst, uint32_t src, int size) {
         if (run > size - i) run = size - i;
         int s_has = sp && *sp, d_has = dp && *dp;
         if (!s_has) {
-            if (d_has) memset(&(*dp)[(d_o % TX_PAGE) * 2], 0, (size_t)run * 2 * sizeof(TxTag));
+            if (d_has) { if (((dst + i) >> 24) == 6) gpu2d_cache_vram_addr(dst + i); memset(&(*dp)[(d_o % TX_PAGE) * 2], 0, (size_t)run * 2 * sizeof(TxTag)); }
             i += run; continue;
         }
         TxTag* st = &(*sp)[(so % TX_PAGE) * 2];
         int any = 0;
         for (int k = 0; k < run * 2; k++) if (st[k].inst) { any = 1; break; }
-        if (!any) { if (d_has) memset(&(*dp)[(d_o % TX_PAGE) * 2], 0, (size_t)run * 2 * sizeof(TxTag)); i += run; continue; }
+        if (!any) { if (d_has) { if (((dst + i) >> 24) == 6) gpu2d_cache_vram_addr(dst + i); memset(&(*dp)[(d_o % TX_PAGE) * 2], 0, (size_t)run * 2 * sizeof(TxTag)); } i += run; continue; }
+        if (((dst + i) >> 24) == 6) gpu2d_cache_vram_addr(dst + i);
         TxTag* dt = tags_at(dst + i, 1);
         if (dt) memmove(dt, st, (size_t)run * 2 * sizeof(TxTag));
         i += run;
@@ -159,7 +164,7 @@ static TxInst* inst_get(uint32_t canvas, uint32_t glyph, int x, int y, int color
         TxInst* in = &g_inst[i - 1];
         if (in->canvas == canvas && in->glyph == glyph && in->x == x && in->y == y && in->color == color && in->font == font) {
             in->made = g_frame;
-            if (font <= 1) in->serial = ++g_serial;   /* drawn again: now (the drawing order tells a letter from its shadow) */
+            if (font <= 1) { in->serial = ++g_serial; for (int e = 0; e < 2; e++) if (in->seen[e] + 4 >= g_frame + 1) gpu2d_cache_dirty(e); }   /* drawn again: now (the drawing order tells a letter from its shadow) */
             return in;
         }
     }
@@ -467,8 +472,10 @@ void tx_frame_done(void) {
           fprintf(stderr, "[f%llu] tx: active %d any %d ram pages %d (%d tags) vram pages %d (%d tags) seen %d/%d next %u\n", (unsigned long long)g_frame, g_tx_active, g_tx_any, r, rt, v, vt, g_tx_n[0], g_tx_n[1], g_inst_next);
       } }
     if (!g_tx_active) return;
-    memset(g_tx_span_near, 0, sizeof g_tx_span_near);
     for (int e = 0; e < 2; e++) {
+        if (gpu2d_cache_reused(e)) continue;
+        gpu2d_cache_before_outlines(e);
+        memset(g_tx_span_near[e], 0, sizeof g_tx_span_near[e]);
         for (int y = 0; y < 192; y++) {
             if (!g_tx_span_now[e][y].hi) continue;
             int a = g_tx_span_now[e][y].lo, b = g_tx_span_now[e][y].hi - 1;
@@ -477,8 +484,9 @@ void tx_frame_done(void) {
         }
         memset(g_tx_span_now[e], 0, sizeof g_tx_span_now[e]);
     }
-    memset(g_tx_slot, 0, sizeof g_tx_slot);
     for (int eng = 0; eng < 2; eng++) {
+        if (gpu2d_cache_reused(eng)) continue;
+        memset(g_tx_slot[eng], 0, sizeof g_tx_slot[eng]);
         /* labels drawn with their outline (style outline): a second instance,
          * the outline's cell in the outline's colour, under the letters */
         for (int i = 0, n0 = g_tx_n[eng]; i < n0 && g_tx_n[eng] < TX_LIST_MAX; i++) {
@@ -769,7 +777,9 @@ TxInst* tx_label_at(const uint8_t* t, int eng, int tsx, int tsy, int* dx, int* d
     if (!n) return NULL;
     if (n == 1) {
         TxInst* in = tx_label_inst(cand[0], eng, tsx - cdx[0], tsy - cdy[0]);
+        int is_new = in->lconf + 1 < g_frame;
         in->lconf = g_frame + 1;
+        gpu2d_cache_label_confirmed(eng, tx_inst_index(in), is_new);
         *dx = cdx[0]; *dy = cdy[0];
         return in;
     }

@@ -4,6 +4,7 @@
 #include <string.h>
 #include "nds.h"
 #include "text_hd.h"
+#include "gpu2d_cache.h"
 
 uint8_t g_main_ram[MAIN_RAM_SIZE];
 uint8_t g_extra_ram[EXTRA_RAM_SIZE];
@@ -37,6 +38,7 @@ uint8_t* g_tex_slot[4];
 uint8_t* g_texpal_slot[6];
 
 void vram_remap(void) {
+    gpu2d_cache_invalidate();
     memset(vram_page, 0, sizeof vram_page);
     memset(g_tex_slot, 0, sizeof g_tex_slot);
     memset(g_texpal_slot, 0, sizeof g_texpal_slot);
@@ -214,14 +216,14 @@ void mem_write16(uint32_t a, uint16_t v) {
     if (watching(a)) watch_hit(a, v, 2);
     if ((a >> 24) == 4) { io9_write(a, v, 2); return; }
     uint8_t* p = resolve(a, 1);
-    if (p) { uint16_t o; memcpy(&o, p, 2); memcpy(p, &v, 2); tx_write_v(a, 2, (uint32_t)(o ^ v)); } else LOG_WARN("write16 to unmapped %08x = %04x\n", a, v);
+    if (p) { uint16_t o; memcpy(&o, p, 2); memcpy(p, &v, 2); tx_write_v(a, 2, (uint32_t)(o ^ v)); gpu2d_cache_mem(a, (uint32_t)(o ^ v)); } else LOG_WARN("write16 to unmapped %08x = %04x\n", a, v);
 }
 void mem_write32(uint32_t a, uint32_t v) {
     a &= ~3u;
     if (watching(a)) watch_hit(a, v, 4);
     if ((a >> 24) == 4) { io9_write(a, v, 4); return; }
     uint8_t* p = resolve(a, 1);
-    if (p) { uint32_t o; memcpy(&o, p, 4); memcpy(p, &v, 4); tx_write_v(a, 4, o ^ v); } else LOG_WARN("write32 to unmapped %08x = %08x\n", a, v);
+    if (p) { uint32_t o; memcpy(&o, p, 4); memcpy(p, &v, 4); tx_write_v(a, 4, o ^ v); gpu2d_cache_mem(a, o ^ v); } else LOG_WARN("write32 to unmapped %08x = %08x\n", a, v);
 }
 
 /* Bank access for the graphics engines (extended palettes, texture slots). */
