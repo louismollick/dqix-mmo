@@ -190,13 +190,19 @@ def partner(e, scn, kind, need=0):
 # Where the two layouts clash (the English game writes its text where the Japanese picture has words), by map: cells
 # (x0, y0, x1, y1; ends exclusive) left English ("keep": HD text's label shows the translation there), cells under
 # a kept label whose letters' tails are taken out ("tails"), and Japanese cells showing units of its own text where
-# the English game writes something else ("fill": shown as its cell (sx, sy), plain, instead).
+# the English game writes something else ("fill": shown as its cell (sx, sy), plain, instead). A map whose Japanese
+# twin has another name: "twin", with "only" the cells taken from it.
 RULES = {
     # item info: the Japanese price labels take two rows, where the English game writes the price
     'item.bnsc': {'keep': [(21, 3, 31, 13)], 'tails': [(23, 5, 30, 6), (23, 10, 30, 11)]},
     # battle records: the English game writes "98:33" where the Japanese picture has 時間 and 分
     'jr_sub_background_en.bnsc': {'fill': [(4, 6, 12, 8, 2, 7), (4, 11, 12, 13, 2, 7)]},
+    # character creation's name page: a map per keyboard, where the Japanese game has kana ones. Only the heading
+    # ("Name": なまえ) is the Japanese one's: the keys stay English, the only letters the US game takes for a name
+    **{f'cm_name_{kb}.bnsc': {'twin': 'cm_name_hiragana.bnsc', 'only': [(0, 0, 16, 4)]}
+       for kb in ('capital', 'small', 'symbol', 'europe')},
 }
+twin = lambda k: RULES.get(k, {}).get('twin', k)
 def inside(rects, i): y, x = divmod(i, 32); return any(x0 <= x < x1 and y0 <= y < y1 for x0, y0, x1, y1, *_ in rects)
 
 def untail(t, above, P, PA):
@@ -212,12 +218,12 @@ def untail(t, above, P, PA):
 
 def map_cells(nm, k, u, j, digits):
     """(English map bytes, English tiles, [cell], width in tiles) for a screen map, or None"""
-    a, b = payload(u[k])[1], payload(j[k])[1]
+    jk = twin(k); a, b = payload(u[k])[1], payload(j[jk])[1]
     w = struct.unpack_from('<H', u[k], 4)[0]
     if a is None or b is None or len(a) != len(b) or not w or len(a) % (64 if w >= 32 else 2 * w): return None
     ue, je = np.frombuffer(a, '<u2'), np.frombuffer(b, '<u2')
-    uc, jc = partner(u, k, 'CHAR', int((ue & 0x3ff).max())), partner(j, k, 'CHAR', int((je & 0x3ff).max()))
-    up, jpl = partner(u, k, 'PALT'), partner(j, k, 'PALT')
+    uc, jc = partner(u, k, 'CHAR', int((ue & 0x3ff).max())), partner(j, jk, 'CHAR', int((je & 0x3ff).max()))
+    up, jpl = partner(u, k, 'PALT'), partner(j, jk, 'PALT')
     if not (uc and jc and up and jpl): return None
     UC, JC, UPB = payload(u[uc])[1], payload(j[jc])[1], payload(u[up])[1]
     if a == b and UC == JC and UPB == payload(j[jpl])[1]: return None          # (the same picture)
@@ -233,7 +239,7 @@ def map_cells(nm, k, u, j, digits):
             ea = int(ue[i - 32]); nt = untail(t, flipped(UT[ea & 0x3ff], ea), bank16(UP, eu >> 12), bank16(UP, ea >> 12))
             if not np.array_equal(nt, t): cells.append((i, eu >> 12, eu, pack4(ut), pack4(nt)))
             continue
-        if inside(rule.get('keep', []), i) or fnv64(pack4(ut)) in digits: continue
+        if inside(rule.get('keep', []), i) or ('only' in rule and not inside(rule['only'], i)) or fnv64(pack4(ut)) in digits: continue
         for x0, y0, x1, y1, sx, sy in rule.get('fill', []):
             if inside([(x0, y0, x1, y1)], i): ej = int(je[sy * 32 + sx])
         if (ej & 0x3ff) >= len(JT): continue
@@ -339,7 +345,7 @@ def build(us, jp, labels=None):
     bad = (ValueError, struct.error, IndexError, TypeError, KeyError)       # (a pack this doesn't read: left English)
     for nm, u, j in pairs(us, jp):
         for k in u:
-            if k not in j or payload(u[k])[0] != 'SCRN': continue
+            if twin(k) not in j or payload(u[k])[0] != 'SCRN': continue
             try: r = map_cells(nm, k, u, j, digits)
             except bad: continue
             if not r or (r[0], r[1]) in seen: continue
