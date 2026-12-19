@@ -54,9 +54,13 @@ English<TAB>translation[<TAB>flags]
   python3 engine/tools/lang_pictures.py <USA rom.nds> <Japan rom.nds> <language file>
   ```
 
+  A file whose pictures were made before character creation's were fixed
+  (version 2: an English highlighted line, blue faces) needs them made again.
+
 ## How the overlay finds the text
 
 engine/runtime/langpack.c (the text) and pics.h (the pictures).
+`DQIX_PICLOG=1` logs each picture found and gone.
 
 ## Making the Japanese file
 
@@ -87,7 +91,8 @@ playing.
   English has two.
 - Box sizes and typing speed are the English game's: a line wider than its
   window is drawn narrower (down to 60%).
-- Names the players type (the Hero, other players) stay as typed.
+- Names the players type (the Hero, other players) stay as typed, and so
+  does character creation's name page (its English keyboard and "Name").
 - The Japanese pictures are DS pixels: a little softer than the HD text
   around them.
 - Lines the Japanese game doesn't have (the US-only quest 167, the profile's

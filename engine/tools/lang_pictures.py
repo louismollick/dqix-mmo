@@ -8,11 +8,14 @@ the ROMs goes anywhere else: the file stays the player's.
 
 What it pairs (the US ROM's picture packs with the Japanese ROM's):
 - The US game's per-language packs (X.gp2: X_en.pac) with the Japanese pack holding most of the same entry names
-  ("jr_sub_chara_en.bncg" is "jr_sub_chara.bncg" there), and packs both have under the same name with other
+  ("jr_sub_chara_en.bncg" is "jr_sub_chara.bncg" there), packs with every language's maps in one (X.gp2: X.pac,
+  its English maps unsuffixed) with the Japanese X.pac, and packs both have under the same name with other
   pictures (data/ani/obj_mm.pac: the field's HUD).
 - Backgrounds: per English screen map, the cells whose Japanese twin looks different: the English entry and tile
   the cell must still have when drawn (a cell the game writes its text into stays the game's), and the Japanese
   cell's pixels, in the closest bank of the English palette (the game's palette RAM keeps the English one).
+  Maps narrower than the screen (a selected button, a menu's highlighted line) the game copies into a screen's
+  map itself, a few rows where it wants them: those go as narrow maps, found by their rows (runtime/pics.c).
 - Sprites: each English cell's tiles get the Japanese cell's picture at the same place (cells paired by number,
   or by PAIRS where the files differ), in the English palette.
 - Tiles of HD text's digit labels stay the game's (HD text draws those).
@@ -133,7 +136,12 @@ def pairs(us, jp):
         if not p.endswith('.gp2'): continue
         nm = os.path.basename(p)[:-4] + '_en.pac'
         d = gpc2(g, nm)
-        if not d: continue
+        if not d:                                        # X.gp2: X.pac, every language's maps in it ("cm_eyecol.bnsc"
+            one = p[:-4] + '.pac'                        # the English, "cm_eyecol_de.bnsc"...): character creation's
+            d = gpc2(g, os.path.basename(one))
+            u = entries(d) if d else {}
+            if one in jpk and any(re.search(r'_(de|fr)\.bnsc$', k) for k in u): res.append((os.path.basename(one), u, jpk[one]))
+            continue
         u = entries(d)
         blocks = lambda e: {v[i:i + 32] for v in e.values() for i in range(0, len(v) - 31, 32)}
         ub = blocks(u)                                   # (ties: the one with most of the same picture data)
@@ -170,11 +178,13 @@ def digit_keys(path):
     return {struct.unpack_from('<Q', d, o + 12 * k)[0] for k in range(nk) if struct.unpack_from('<H', d, o + 12 * k + 8)[0] in num}
 
 def partner(e, scn, kind, need=0):
-    """the CHAR/PALT a screen map uses: most name words in common ("cm_sex_back_npc" -> "cm_sex_npc_pltt"), then a
-    CHAR with all the tiles the map uses, then the biggest"""
-    words = lambda n: set(n.split('.')[0].split('_'))
+    """the CHAR/PALT (or a sprite file's RLCN) a screen map uses: most name words in common ("cm_sex_back_npc" ->
+    "cm_sex_npc_pltt"), then a CHAR with all the tiles the map uses, then the fewest other words ("cm_sex_back" ->
+    "cm_sex_pltt", not the npc one: another screen's colours), then the biggest"""
+    words = lambda n: {w.rstrip('0123456789') for w in n.split('.')[0].split('_')}   # ("cm_figure_man_sel01": its sel_chara)
     c = [k for k in e if payload(e[k])[0] == kind]
-    key = lambda k: (len(words(k) & words(scn)), kind != 'CHAR' or len(payload(e[k])[1]) // 32 > need, len(payload(e[k])[1]))
+    key = lambda k: (len(words(k) & words(scn)), kind != 'CHAR' or len(payload(e[k])[1]) // 32 > need,
+                     -len(words(k) - words(scn)), len(payload(e[k])[1]))
     return max(c, key=key) if c else None
 
 # Where the two layouts clash (the English game writes its text where the Japanese picture has words), by map: cells
@@ -201,9 +211,10 @@ def untail(t, above, P, PA):
     return t
 
 def map_cells(nm, k, u, j, digits):
-    """(English map bytes, English tiles, [cell]) for a screen map, or None"""
+    """(English map bytes, English tiles, [cell], width in tiles) for a screen map, or None"""
     a, b = payload(u[k])[1], payload(j[k])[1]
-    if a is None or b is None or len(a) != len(b) or len(a) % 32: return None
+    w = struct.unpack_from('<H', u[k], 4)[0]
+    if a is None or b is None or len(a) != len(b) or not w or len(a) % (64 if w >= 32 else 2 * w): return None
     ue, je = np.frombuffer(a, '<u2'), np.frombuffer(b, '<u2')
     uc, jc = partner(u, k, 'CHAR', int((ue & 0x3ff).max())), partner(j, k, 'CHAR', int((je & 0x3ff).max()))
     up, jpl = partner(u, k, 'PALT'), partner(j, k, 'PALT')
@@ -232,7 +243,7 @@ def map_cells(nm, k, u, j, digits):
         nt, _, n = best
         if np.array_equal(t > 0, nt > 0) and np.array_equal(bank16(UP, eu >> 12)[t], bank16(UP, n)[nt]): continue   # looks the same
         cells.append((i, n, eu, pack4(ut), pack4(nt)))
-    return a, UC, cells
+    return a, UC, cells, w
 
 # sprites
 SZ = {(0, 0): (8, 8), (0, 1): (16, 16), (0, 2): (32, 32), (0, 3): (64, 64), (1, 0): (16, 8), (1, 1): (32, 8), (1, 2): (32, 16),
@@ -294,7 +305,8 @@ def sheets(nm, u, j):
         if struct.unpack_from('<I', u[gu], u[gu].index(b'RAHC') + 12)[0] != 3: continue      # (16-colour sheets only)
         ub = payload(u[gu])[1]; UC, JC = ncer(u[cu]), ncer(j[cu])
         UT, JT = tiles4(ub), tiles4(payload(j[gj])[1])
-        UP, JP = rgb(payload(u[ul[0]])[1]), rgb(payload(j[ul[0] if ul[0] in j else jl[0]])[1])
+        up = partner(u, cu, 'RLCN'); jpl = up if up in j else partner(j, cu, 'RLCN')
+        UP, JP = rgb(payload(u[up])[1]), rgb(payload(j[jpl])[1])
         pr = PAIRS.get(nm, [(i, i) for i in range(len(UC))] if len(UC) == len(JC) else [])
         if not pr or not len(UP) or not len(JP): continue
         NT, owner = UT.copy(), {}
@@ -323,7 +335,7 @@ def sheets(nm, u, j):
 def build(us, jp, labels=None):
     """the pictures file (runtime/pics.c)"""
     digits = digit_keys(labels)
-    maps, sheet_pairs, seen = [], [], set()
+    maps, narrow, sheet_pairs, seen = [], [], [], set()
     bad = (ValueError, struct.error, IndexError, TypeError, KeyError)       # (a pack this doesn't read: left English)
     for nm, u, j in pairs(us, jp):
         for k in u:
@@ -332,6 +344,9 @@ def build(us, jp, labels=None):
             except bad: continue
             if not r or (r[0], r[1]) in seen: continue
             seen.add((r[0], r[1]))
+            if r[3] < 32:                                      # (a map the game copies into a screen's, row by row)
+                if r[2]: narrow.append((r[3], r[0], r[2]))
+                continue
             same = [m for m in maps if m[0] == r[0]]           # (the same map with other tiles: its cells join the first's)
             if same: same[0][1].extend(r[2])
             elif r[2]: maps.append((r[0], r[2]))
@@ -341,12 +356,16 @@ def build(us, jp, labels=None):
             if ub in seen: continue
             nb = b''.join(ub[i:i + 32] if fnv64(ub[i:i + 32]) in digits else nb[i:i + 32] for i in range(0, len(ub), 32))
             if nb != ub: seen.add(ub); sheet_pairs.append((ub, nb))
-    out = bytearray(b'DQPX' + struct.pack('<III', 2, len(maps), len(sheet_pairs)))
+    out = bytearray(b'DQPX' + struct.pack('<IIII', 3, len(maps), len(sheet_pairs), len(narrow)))
     for a, cells in maps:
         out += struct.pack('<II', len(a), len(cells)) + a
         for i, bank, eu, ut, nt in cells: out += struct.pack('<HBBH', i, bank, 0, eu) + ut + nt
     for a, b in sheet_pairs: out += struct.pack('<I', len(a)) + a + b
-    print(f'{len(maps)} maps ({sum(len(c) for _, c in maps)} cells), {len(sheet_pairs)} sprite sheets', file=sys.stderr)
+    for w, a, cells in narrow:
+        out += struct.pack('<HHI', w, len(a) // 2 // w, len(cells)) + a
+        for i, bank, eu, ut, nt in cells: out += struct.pack('<HBBH', i, bank, 0, eu) + ut + nt
+    print(f'{len(maps)} maps ({sum(len(c) for _, c in maps)} cells), {len(narrow)} narrow maps '
+          f'({sum(len(c) for _, _, c in narrow)} cells), {len(sheet_pairs)} sprite sheets', file=sys.stderr)
     return bytes(out)
 
 if __name__ == '__main__':

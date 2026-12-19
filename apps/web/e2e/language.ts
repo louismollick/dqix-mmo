@@ -9,8 +9,13 @@
  *
  *   bun e2e/run.ts language <rom.nds> <save.sav> <language file> <out dir> <input> <frame,...>
  *
+ * <save.sav> can be `new`: a new Hero, no save, so the game starts in
+ * character creation.
  * <input> is the engine's scripted presses after the restart (DQIX_INPUT;
- * player.ts BOOT gets from the title into the field). Screenshots:
+ * player.ts BOOT gets from the title into the field; with `new`, A at
+ * 800,900,...,1900 goes through the title and each of character creation's
+ * eight pages, one per 100 frames from 1250). DQIX_PICLOG=1 logs the
+ * pictures found and gone. Screenshots:
  * <out dir>/controls.png and controls-phone.png (the panel with the file
  * chosen), <out dir>/<frame>.png.
  */
@@ -45,10 +50,14 @@ try {
   // The game starts in English: an earlier run's choice kept in the profile would be the one it starts
   // with, and Restart now shows only for another. (Only on prepare()'s blank page, not the restart's.)
   const english = () => location.pathname.endsWith("/blank") && localStorage.removeItem("dqix.language");
-  const page = await openPlayer(browser, process.env.PROFILE ?? "Language", rom, save, (c) =>
-    c.addInitScript(english),
+  const page = await openPlayer(
+    browser,
+    process.env.PROFILE ?? "Language",
+    rom,
+    save === "new" ? null : save,
+    (c) => c.addInitScript(english),
   );
-  page.on("console", (m) => /language/.test(m.text()) && console.log("engine:", m.text()));
+  page.on("console", (m) => /language|\[pics\]/.test(m.text()) && console.log("engine:", m.text()));
   await until(page, 300);
   await page.keyboard.press("?");
   await page.locator(".controls-backdrop input[type=file]").setInputFiles(file);

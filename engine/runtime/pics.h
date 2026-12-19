@@ -7,7 +7,9 @@
  * pics_frame() finds which English ones sit where in VRAM (by a 32-byte block only one of them has,
  * then all of its blocks there). The renderer then draws a map's cell from the file while the cell
  * still holds the English picture's tile (a cell the game writes text into stays the game's), and a
- * sheet's tiles from its twin (pic_ptr). The game's memory is never written. */
+ * sheet's tiles from its twin (pic_ptr). Maps narrower than a screen's, which the game copies into one
+ * itself a few rows at a time (a selected button, a menu's highlighted line), are found by their rows
+ * instead (pics.c). The game's memory is never written. */
 #pragma once
 #include <stdint.h>
 #include <stddef.h>

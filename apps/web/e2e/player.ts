@@ -233,7 +233,8 @@ export async function openPlayer(
   browser: Profiles,
   name: string,
   rom: string,
-  save: string | Uint8Array,
+  /** null: a new Hero, no save (the title goes on into character creation) */
+  save: string | Uint8Array | null,
   setup?: (c: BrowserContext) => Promise<unknown>,
   /** More URL params for the page (dev only: the engine's environment, e.g. another DQIX_INPUT). */
   params: Record<string, string> = {},
