@@ -15,12 +15,22 @@ static int fails;
 /* a version 3 file: no maps, no sheets, these narrow maps (4 x 2: a row of "frame", a row of "text"), each with
  * cells (index, entry, the English tile's byte, the drawn pixels' byte) */
 typedef struct { uint16_t ents[8]; int nc; struct { uint16_t idx, ent; uint8_t us, px; } c[4]; } Nar;
-static size_t file(uint8_t* f, const Nar* n, int nn) {
+/* (map: a full one too, 2 rows of 32 entries 0x100 + i, with one cell at mapcell: its entry, drawn 0x77) */
+static size_t file_map(uint8_t* f, const Nar* n, int nn, int map, int mapcell) {
     size_t o = 0; uint32_t u;
     memcpy(f, "DQPX", 4); o = 4;
     u = 3; memcpy(f + o, &u, 4); o += 4;
-    u = 0; memcpy(f + o, &u, 4); o += 4; memcpy(f + o, &u, 4); o += 4;
+    u = (uint32_t)map; memcpy(f + o, &u, 4); o += 4;
+    u = 0; memcpy(f + o, &u, 4); o += 4;
     u = (uint32_t)nn; memcpy(f + o, &u, 4); o += 4;
+    if (map) {
+        u = 128; memcpy(f + o, &u, 4); u = 1; memcpy(f + o + 4, &u, 4); o += 8;
+        for (int i = 0; i < 64; i++) { uint16_t e = (uint16_t)(0x100 + i); memcpy(f + o + 2 * i, &e, 2); }
+        o += 128;
+        uint16_t idx = (uint16_t)mapcell, ent = (uint16_t)(0x100 + mapcell);
+        memcpy(f + o, &idx, 2); f[o + 2] = 3; f[o + 3] = 0; memcpy(f + o + 4, &ent, 2);
+        memset(f + o + 6, 0, 32); memset(f + o + 38, 0x77, 32); o += 70;
+    }
     for (int i = 0; i < nn; i++) {
         uint16_t w = 4, h = 2; uint32_t nc = (uint32_t)n[i].nc;
         memcpy(f + o, &w, 2); memcpy(f + o + 2, &h, 2); memcpy(f + o + 4, &nc, 4); o += 8;
@@ -32,6 +42,7 @@ static size_t file(uint8_t* f, const Nar* n, int nn) {
     }
     return o;
 }
+static size_t file(uint8_t* f, const Nar* n, int nn) { return file_map(f, n, nn, 0, 0); }
 #define TILE(t, v) memset(g_vram + (t) * 32, (v), 32)      /* the screen's tiles at 0 */
 #define CELL(addr, ent) pic_cell(g_vram + (addr), (ent), 0x06000000u)
 
@@ -49,6 +60,7 @@ int main(void) {
     CHECK(!CELL(at + 2, 2), "not where no BG has its map");
     /* engine A's BG1 has its map at 0xE000; the row at column 15 of row 6: across two 32-byte blocks */
     uint16_t cnt = (0xE000 / 0x800) << 8; memcpy(g_io + 0x0A, &cnt, 2);
+    g_io[1] = 0x02;                                                    /* (DISPCNT: BG1 on) */
     g_frame = 2; pics_frame();
     const PicCell* c = CELL(at + 2, 2);
     CHECK(c && c->px[0] == 0x22, "the row's own cell, where the game copied the row");
@@ -97,6 +109,27 @@ int main(void) {
     c = CELL(top + 64 + 2, 2);
     CHECK(c && c->px[0] == 0x22, "the shown button's text");
     CHECK(!CELL(top + 64 + 4, 3), "not the other button's, where the shown one has no cell");
+    memset(g_vram + map, 0, 0x800);
+
+    /* the row copied over a map found there (a window's choices over its message): the row's cells over the
+     * map's, the map's where the row has none; and the row's still, once the map is gone */
+    CHECK(pics_load(f, file_map(f, &line, 1, 1, 17)), "a map and a narrow map load");
+    for (int i = 0; i < 64; i++) { uint16_t e = (uint16_t)(0x100 + i); memcpy(g_vram + map + 2 * i, &e, 2); }
+    memcpy(g_vram + map + 64 + 2 * 18, row, sizeof row);           /* (row 1, column 18: the map's last block) */
+    g_frame = 6; pics_frame();
+    c = CELL(map + 64 + 2 * 19, 2);
+    CHECK(c && c->px[0] == 0x22, "the row's cell over the map's block");
+    c = CELL(map + 2 * 17, 0x111);
+    CHECK(c && c->px[0] == 0x77, "the map's cell still");
+    memset(g_vram + map, 0, 64);                                       /* (the map's first row goes: the map with it) */
+    g_frame = 7; pics_frame();
+    CHECK(!CELL(map + 2 * 17, 0x111), "the map gone");
+    c = CELL(map + 64 + 2 * 19, 2);
+    CHECK(c && c->px[0] == 0x22, "the row's cell still, the map gone");
+
+    /* a version 2 file (no narrow maps): loads, and no rows are looked for */
+    memcpy(f, "DQPX", 4); { uint32_t v[3] = { 2, 0, 0 }; memcpy(f + 4, v, 12); }
+    CHECK(pics_load(f, 16) && g_nrkey == 0, "a version 2 file loads, no rows");
     printf(fails ? "pics: %d FAILED\n" : "pics: all ok\n", fails);
     return fails != 0;
 }

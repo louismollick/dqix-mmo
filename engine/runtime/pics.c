@@ -44,6 +44,7 @@ static RowKey* g_rkey; static int g_nrkey;
 static RowPlace g_rplace[MAXROWS]; static int g_nrplace;
 static const PicCell* g_rslot[ROWSLOTS][16]; static int g_rblk[ROWSLOTS], g_nrblk;   /* the blocks rows found use (g_owner -1) */
 static uint8_t g_rfound[ROWSLOTS][16];                                /* ...and their entries a row found covers */
+static const PicCell* const* g_rorig[ROWSLOTS];                       /* ...and a map's cells there (a row drawn over a map's) */
 #define MAXSCR 32
 static int32_t g_scr[MAXSCR]; static int g_nscr;                      /* the BGs' 2 KB screen blocks now (g_vram offsets) */
 static uint16_t ent_at(const Narrow* m, int i) { uint16_t e; memcpy(&e, m->ents + 2 * i, 2); return e; }
@@ -159,7 +160,6 @@ static int narrow_load(const uint8_t* f, size_t n, size_t o, uint32_t nnar) {
             int twin = 0;                                                 /* (a row the map has twice: which one it is, unknown) */
             for (int rr = 0; rr < m->h && !twin; rr++) twin = rr != r && !memcmp(m->ents + 2 * rr * m->w, m->ents + 2 * r * m->w, 2u * m->w);
             if (k < 0 || !other || !cells_near || twin) continue;
-            if (k == m->w - 1) k--;
             memcpy(&keys[nk].key, m->ents + 2 * (r * m->w + k), 4);
             keys[nk].nar = (uint16_t)i; keys[nk].row = (uint16_t)r; keys[nk].k = (uint16_t)k; nk++;
         }
@@ -171,12 +171,18 @@ static int narrow_load(const uint8_t* f, size_t n, size_t o, uint32_t nnar) {
     return 1;
 }
 
-/* The rows found: their cells (and their neighbours') where the renderer looks for a map's (g_pic_map), in blocks
- * no map has. A row found there goes first, a neighbour only where no row did (two buttons share their frame's
- * rows: both are found there, and the other button's text row must not take this one's). Made again whenever a
- * row comes or goes (there are few). */
+/* The rows found: their cells (and their neighbours') where the renderer looks for a map's (g_pic_map). A row
+ * the game copied over a map found there goes over that map's cells (they stay where the row has none). A row
+ * found there goes first, a neighbour only where no row did (two buttons share their frame's rows: both are
+ * found there, and the other button's text row must not take this one's). Made again each frame VRAM changed
+ * (a map found or gone under a row) while there are rows (few). */
+static int is_rslot(const PicCell* const* m) { return (const void*)m >= (const void*)g_rslot && (const void*)m < (const void*)(g_rslot + ROWSLOTS); }
 static void rows_apply(void) {
-    for (int i = 0; i < g_nrblk; i++) { int b = g_rblk[i]; if (g_owner[b] == -1) { g_owner[b] = 0; g_pic_map[b] = NULL; } }
+    for (int i = 0; i < g_nrblk; i++) {
+        int b = g_rblk[i];
+        if (g_pic_map[b] != (const PicCell* const*)g_rslot[i]) continue;          /* (a map's again: swapped since) */
+        if (g_owner[b] == -1) { g_owner[b] = 0; g_pic_map[b] = NULL; } else g_pic_map[b] = g_rorig[i];
+    }
     g_nrblk = 0;
     for (int pass = 0; pass < 2; pass++)
     for (int p = 0; p < g_nrplace; p++) {
@@ -187,12 +193,13 @@ static void rows_apply(void) {
                 long off = pl->start + (long)(rr - pl->row) * 64 + 2 * c;
                 if ((pass && !head) || off < 0 || off >= (long)sizeof g_vram) continue;
                 int b = (int)(off >> 5), i;
-                if (g_owner[b] > 0) continue;                                    /* (a map's) */
-                if (g_owner[b] < 0) i = (int)((g_pic_map[b] - (const PicCell* const*)g_rslot[0]) / 16);
+                if (is_rslot(g_pic_map[b])) i = (int)((g_pic_map[b] - (const PicCell* const*)g_rslot[0]) / 16);
                 else {
                     if (g_nrblk == ROWSLOTS) continue;
-                    i = g_nrblk++; memset(g_rslot[i], 0, sizeof g_rslot[0]); memset(g_rfound[i], 0, sizeof g_rfound[0]);
-                    g_pic_map[b] = (const PicCell* const*)g_rslot[i]; g_owner[b] = -1; g_rblk[i] = b;
+                    i = g_nrblk++; g_rblk[i] = b; g_rorig[i] = g_pic_map[b]; memset(g_rfound[i], 0, sizeof g_rfound[0]);
+                    if (g_pic_map[b]) memcpy(g_rslot[i], g_pic_map[b], sizeof g_rslot[0]); else memset(g_rslot[i], 0, sizeof g_rslot[0]);
+                    if (!g_owner[b]) g_owner[b] = -1;
+                    g_pic_map[b] = (const PicCell* const*)g_rslot[i];
                 }
                 int e = (int)(off & 31) >> 1;
                 if (!pass) { g_rfound[i][e] = 1; if (head) g_rslot[i][e] = head; }
@@ -204,12 +211,13 @@ static int in_screen(long off) { for (int i = 0; i < g_nscr; i++) if (off >= g_s
 static int row_there(const Narrow* m, int row, long start) {
     return in_screen(start) && ((start & 63) >> 1) + m->w <= 32 && !memcmp(g_vram + start, m->ents + 2 * row * m->w, 2u * m->w);
 }
-/* The screen blocks the engines' BGs use (their maps: BGxCNT, DISPCNT's map base on engine A); 1 when they changed */
+/* The screen blocks of the maps the BGs turned on show (BGxCNT, and DISPCNT's map base on engine A); 1 when they changed */
 static int screens_now(void) {
     int32_t s[MAXSCR]; int n = 0;
     for (int eng = 0; eng < 2; eng++) {
         uint32_t disp; memcpy(&disp, &g_io[eng * 0x1000], 4);
         for (int bg = 0; bg < 4; bg++) {
+            if (!(disp & (0x100u << bg))) continue;                           /* (off: its BGxCNT points anywhere) */
             uint16_t cnt; memcpy(&cnt, &g_io[eng * 0x1000 + 8 + bg * 2], 2);
             uint32_t base = (eng ? 0x06200000u : 0x06000000u) + ((cnt >> 8) & 31) * 0x800u + (eng ? 0 : ((disp >> 27) & 7) * 0x10000u);
             for (int k = 0; k < ((cnt >> 14) == 3 ? 4 : (cnt >> 14) ? 2 : 1) && n < MAXSCR; k++) {
@@ -254,7 +262,7 @@ static void rows_frame(const int* changed, int nch, int rescan) {
             }
         }
     }
-    if (moved) rows_apply();
+    if (moved || g_nrplace) rows_apply();
 }
 
 /* how many of the pair's blocks are there at base */
