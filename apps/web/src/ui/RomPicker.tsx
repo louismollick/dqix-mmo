@@ -114,9 +114,9 @@ export function RomPicker({
       </nav>
 
       <header className="relative grid content-center justify-items-center gap-3.5 px-4 pt-6 text-center max-sm:min-h-[70vh] max-sm:pt-16">
-        <h1 className="m-0 flex flex-wrap items-center justify-center gap-x-3.5 font-pixel text-[clamp(48px,12vh,112px)] leading-none font-bold tracking-[3px] text-gold [text-shadow:3px_0_0_#3b2412,-3px_0_0_#3b2412,0_3px_0_#3b2412,0_-3px_0_#3b2412,3px_3px_0_#3b2412,-3px_-3px_0_#3b2412,3px_-3px_0_#3b2412,-3px_3px_0_#3b2412,7px_7px_0_#3b2412] max-sm:text-[52px]">
-          {/* the hand at about three quarters of the letters' height */}
-          <span className="text-[0.62em]">
+        <h1 className="m-0 flex flex-wrap items-center justify-center gap-x-3.5 font-pixel text-[clamp(48px,min(12vh,13vw),112px)] leading-none font-bold tracking-[3px] text-gold [text-shadow:3px_0_0_#3b2412,-3px_0_0_#3b2412,0_3px_0_#3b2412,0_-3px_0_#3b2412,3px_3px_0_#3b2412,-3px_-3px_0_#3b2412,3px_-3px_0_#3b2412,-3px_3px_0_#3b2412,7px_7px_0_#3b2412] max-sm:text-[min(52px,13vw)]">
+          {/* the sword as tall as the letters (Cursor is 0.75em tall), on a phone three quarters; the size follows the width too (13vw), so sword and letters keep one line */}
+          <span className="text-[1.333em] max-sm:text-[1em]">
             <Cursor />
           </span>
           <span>
@@ -279,7 +279,7 @@ function RomDrop({
   );
 }
 
-/** A file with a folded corner, in pixels like the game's hand. */
+/** A file with a folded corner, in pixels like the game's cursor. */
 function FileIcon({ className }: { className: string }) {
   const rows = [
     "kkkkkkkk....",
