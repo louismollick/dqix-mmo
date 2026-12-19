@@ -1,11 +1,12 @@
 import { type ReactNode, useState } from "react";
+import { CELL, SWORD, swordRects } from "./sword";
 
 /*
  * The pieces our screens share, in DQIX's own look (styles.css has the
- * colours, the fonts and the `win` window): the game's pointing-hand cursor,
+ * colours, the fonts and the `win` window): the game's sword cursor,
  * a menu the cursor moves through, a gauge, a window's name tab.
  *
- * The hand means one thing: the command a menu is on. A Menu always shows
+ * The sword means one thing: the command a menu is on. A Menu always shows
  * it on one of its items; a lone Command never has it (it turns gold when
  * pointed at, as a link).
  */
@@ -25,34 +26,35 @@ export const TABLE =
   "w-full border-collapse [&_td]:py-0.5 [&_td]:pr-3 [&_th]:pr-3 [&_th]:pb-1 [&_th]:whitespace-nowrap [&_th:not(.text-right)]:text-left";
 export const NUM = "text-right tabular-nums";
 
-/** The game's pointing hand, drawn as its pixels. Invisible (still taking its room) unless `shown`. */
+/** The sword's frames side by side, made once (every cursor shows the same, and React skips them on a render). */
+const SWORD_STRIP = SWORD.flatMap((_, i) =>
+  swordRects(i).map((r) => (
+    <rect key={`${i}:${r.x},${r.y}`} x={i * CELL + r.x} y={r.y} width={r.w} height={1} fill={r.fill} />
+  )),
+);
+
+/**
+ * The game's sword cursor, spinning (sword.ts): its frames side by side in
+ * one strip, slid through a window one frame wide (styles.css .sword).
+ * Invisible (still taking its room) unless `shown`.
+ */
 export function Cursor({ shown = true, className = "" }: { shown?: boolean; className?: string }) {
   return (
-    <svg
+    <span
       aria-hidden
-      viewBox="0 0 22 14"
-      shapeRendering="crispEdges"
-      className={`h-[0.8em] w-[1.3em] shrink-0 ${shown ? "" : "invisible"} ${className}`}
+      className={`sword inline-block h-[0.75em] w-[calc(0.75em*17/9)] shrink-0 overflow-hidden ${className}`}
     >
-      <g fill="#4a2e04">
-        <rect x="0" y="3" width="4" height="8" />
-        <rect x="4" y="1" width="9" height="12" />
-        <rect x="13" y="3" width="9" height="5" />
-      </g>
-      <g fill="#f2c13a">
-        <rect x="1" y="4" width="2" height="6" />
-        <rect x="5" y="2" width="7" height="10" />
-        <rect x="12" y="4" width="9" height="3" />
-      </g>
-      <g fill="#fff2b0">
-        <rect x="5" y="2" width="7" height="2" />
-        <rect x="12" y="4" width="9" height="1" />
-      </g>
-      <g fill="#a8740f">
-        <rect x="6" y="7" width="5" height="1" />
-        <rect x="6" y="9" width="5" height="1" />
-      </g>
-    </svg>
+      {shown && (
+        <svg
+          aria-hidden
+          viewBox={`0 0 ${SWORD.length * CELL} 9`}
+          shapeRendering="crispEdges"
+          className="block h-full w-[600%]"
+        >
+          {SWORD_STRIP}
+        </svg>
+      )}
+    </span>
   );
 }
 
@@ -99,7 +101,7 @@ export function Menu({
   );
 }
 
-/** One command on its own (Close, Your Heroes, Send feedback): no hand, gold while pointed at or focused, as a link. */
+/** One command on its own (Close, Your Heroes, Send feedback): no sword, gold while pointed at or focused, as a link. */
 export function Command({
   children,
   onClick,

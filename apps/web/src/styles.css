@@ -41,6 +41,28 @@
   --color-night: #060a1c;
 }
 
+/*
+ * The sword cursor's spin (ui/kit.tsx Cursor, ui/sword.ts): its strip of 6
+ * frames slides a frame at a time, a turn every 0.7s (sword.ts SPIN_MS), from
+ * the first frame whenever a cursor shows. A transform, so the compositor
+ * turns it without repainting. Reduced motion: the blade stays face-on
+ * (sword.ts FACE, the strip's fourth sixth).
+ */
+@keyframes sword-spin {
+  to {
+    transform: translateX(-100%);
+  }
+}
+.sword > svg {
+  animation: sword-spin 0.7s steps(6) infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+  .sword > svg {
+    animation: none;
+    transform: translateX(-50%);
+  }
+}
+
 /* A DQIX window. Rounded, drawn with a double edge like the game's pixels; `bg-fill-solid` for an opaque one. */
 @utility win {
   background: var(--color-fill);

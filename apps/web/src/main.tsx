@@ -5,10 +5,12 @@ import { keepConsole } from "./dev";
 import { startReports } from "./report";
 import { Privacy } from "./ui/Privacy";
 import { LOOK, WORDS } from "./ui/SignInWindow";
+import { spinFavicon } from "./ui/sword";
 import "./styles.css";
 
 if (import.meta.env.DEV) keepConsole();
 startReports();
+spinFavicon();
 
 // Without a Clerk key (local dev, or a self-hosted server with no accounts) there's no sign-in.
 const clerkKey = import.meta.env.VITE_CLERK_PUBLISHABLE_KEY;
