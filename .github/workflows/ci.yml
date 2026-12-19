@@ -127,7 +127,7 @@ jobs:
             build/toolchain-downloads
           key: toolchain-${{ hashFiles('scripts/setup-toolchain.sh', 'scripts/build-toolchain-bundle.sh') }}
       - run: scripts/setup-toolchain.sh
-      - run: bun e2e/all.ts --only shadow,heroes
+      - run: bun e2e/all.ts --only shadow,heroes,language
         working-directory: apps/web
       # each script's checks (the end of its log if it didn't pass): text only, nothing from the game
       - if: always()

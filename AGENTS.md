@@ -6,7 +6,9 @@ has the decisions.
 
 ## The ROM and saves
 
-- The USA ROM is `rom/dqix.nds` and a base save is `rom/base.sav`, in the
+- The USA ROM is `rom/dqix.nds`, a base save is `rom/base.sav` and the
+  Japanese language file is `rom/ja-language.txt` (docs/language-files.md
+  makes it; CI's copy: `scripts/fetch-rom.sh`), in the
   main checkout's `rom/` (gitignored). From a worktree:
   `$(dirname "$(git rev-parse --path-format=absolute --git-common-dir)")/rom`.
 - Make other saves from the base with `scripts/make-test-save.ts`, into a
@@ -58,6 +60,8 @@ has the decisions.
     `visit,visit-shadow` too. CI's run is in Classic (no GPU there): for
     the title's cover, the display or Enhanced's layouts, run `heroes`
     here too, in Enhanced;
+  - language files (`engine/runtime/{pics,langpack}.c`,
+    `engine/tools/lang_*.py`): `language`, which CI runs too;
   - the toolchain, or how the page builds or keeps the game: `relink`;
     DQVC or Wi-Fi: `dqvc`;
   - Enhanced's rendering: `pictures.ts` (above), with `--only`/`--runs` for
