@@ -60,8 +60,11 @@ has the decisions.
     `visit,visit-shadow` too. CI's run is in Classic (no GPU there): for
     the title's cover, the display or Enhanced's layouts, run `heroes`
     here too, in Enhanced;
-  - language files (`engine/runtime/{pics,langpack}.c`,
-    `engine/tools/lang_*.py`): `language`, which CI runs too;
+  - drawing language files (`engine/runtime/{pics,langpack}.c`):
+    `language`, which CI runs too; making them (`engine/tools/lang_*.py`):
+    make `rom/ja-language.txt` again (docs/language-files.md), run
+    `language` with it, and upload it (`scripts/fetch-rom.sh`): CI's is
+    the one uploaded last;
   - the toolchain, or how the page builds or keeps the game: `relink`;
     DQVC or Wi-Fi: `dqvc`;
   - Enhanced's rendering: `pictures.ts` (above), with `--only`/`--runs` for

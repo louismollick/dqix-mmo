@@ -124,9 +124,9 @@ const SCRIPTS: [string, ...string[]][] = [
   ["invite", rom, ann, bobbo],
   ["visit", rom, ann, bobbo, "--end"],
   ["shadow", rom, host, guest],
-  ["language", rom, "new", japanese, join(ROOT, "engine/build/e2e-language")],
   ["visit-shadow", rom, host, guest],
   ["relink", rom],
+  ["language", rom, "new", japanese, join(ROOT, "engine/build/e2e-language")],
 ];
 /** The other files in e2e/: helpers, measurements, the live site, and pictures (a change against main). */
 const LEFT_OUT = [

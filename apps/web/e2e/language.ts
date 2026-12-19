@@ -21,8 +21,9 @@
  * With `new` and no <input>: goes through character creation's eight pages
  * (CREATION) and checks the file's pictures were drawn over each, failing
  * if not (e2e/all.ts runs this, with the Japanese file in rom/: AGENTS.md).
- * It catches a file whose pictures the engine no longer finds, or a tool
- * that stops making them: the page then shows the English game's pictures
+ * It catches a file whose pictures the engine no longer finds (or, run
+ * with a file made again, a tool that stops making them): the page then
+ * shows the English game's pictures
  * (an English highlighted line and "Male" button, once), which no other
  * check sees, since none loads a language file.
  */

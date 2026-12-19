@@ -91,7 +91,8 @@ jobs:
       - run: |
           echo "native: ALL OK @ $(git rev-parse --short HEAD)"
   # The browser e2e scripts that compare the page's game with the server's
-  # copy (shadow, heroes: AGENTS.md), as `rom`: the ROM from private storage,
+  # copy (shadow, heroes: AGENTS.md) and character creation with the Japanese
+  # language file (language), as `rom`: the ROM and the file from private storage,
   # never a fork, nothing from the game cached or uploaded. Headless Chrome on
   # the runner, which has no GPU: Classic (E2E_CLASSIC), whose drawing
   # software rendering keeps up with; Enhanced's rendering is checked locally
