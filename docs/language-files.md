@@ -55,7 +55,8 @@ English<TAB>translation[<TAB>flags]
   ```
 
   A file whose pictures were made before character creation's were fixed
-  (version 2: an English highlighted line, blue faces) needs them made again.
+  (version 2: an English highlighted line, blue faces), or before the name
+  page's heading was (an English "Name"), needs them made again.
 
 ## How the overlay finds the text
 
@@ -91,8 +92,9 @@ playing.
   English has two.
 - Box sizes and typing speed are the English game's: a line wider than its
   window is drawn narrower (down to 60%).
-- Names the players type (the Hero, other players) stay as typed, and so
-  does character creation's name page (its English keyboard and "Name").
+- Names the players type (the Hero, other players) stay as typed, and
+  character creation's name page keeps its English keyboard: the US game
+  takes only those letters.
 - The Japanese pictures are DS pixels: a little softer than the HD text
   around them.
 - Lines the Japanese game doesn't have (the US-only quest 167, the profile's
