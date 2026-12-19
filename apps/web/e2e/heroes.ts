@@ -46,6 +46,13 @@ const DS_FPS = 59.8261;
  * 39.7, so there it only has to not be stalled; still unpaced (over 66) fails everywhere.
  */
 const MIN_FPS = process.env.CI ? 25 : 40;
+/**
+ * `frames` ran in `s` seconds faster than the DS's pace lets them: unpaced. Pacing (engine.ts
+ * nextFrameTime) can't get ahead, only catch up the 4 frames it may fall behind, so faster than the DS
+ * by more than those is unpaced however slow the PC. (Asking for 1.5x the DS's pace failed on CI's
+ * runner, shared with the other script: Play's 252 covered frames once took 3.49 s, 72 a second.)
+ */
+const unpaced = (frames: number, s: number) => frames > 5 && s < (frames - 5) / DS_FPS;
 const dqix = (page: Page) => page.evaluate(() => !!window.__dqix);
 /** The engine's frame and the Map in its RAM (game/hero.ts PLACE: 0 on the title screen). */
 const game = (page: Page) =>
@@ -165,7 +172,7 @@ async function noLogos(page: Page, what: string) {
       off?.on === false &&
       off.frame >= MOVIE_AT &&
       off.frame < MOVIE_AT + 30 &&
-      s < off.frame / DS_FPS / 1.5 &&
+      unpaced(off.frame, s) &&
       !rest.length,
     `${what}: the logos and credits ran under black, unpaced (${s.toFixed(2)} s), the opening movie shown from frame ${off?.frame} (cover ${on?.frame}..${off?.frame})`,
   );
@@ -245,10 +252,7 @@ async function coveredFast(page: Page, what: string) {
   const [on, off] = [shown[0], shown.at(-1)];
   const s = ((off?.t ?? 0) - (on?.t ?? 0)) / 1000;
   const frames = (off?.frame ?? 0) - (on?.frame ?? 0);
-  check(
-    frames > 0 && s < frames / DS_FPS / 1.5,
-    `${what}: the covered title ran unpaced (${frames} frames in ${s.toFixed(2)} s)`,
-  );
+  check(unpaced(frames, s), `${what}: the covered title ran unpaced (${frames} frames in ${s.toFixed(2)} s)`);
   const last = unseen.at(-1);
   check(
     unseen.length >= 2 &&
