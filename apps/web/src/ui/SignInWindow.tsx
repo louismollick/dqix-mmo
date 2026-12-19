@@ -35,16 +35,16 @@ export const LOOK = {
     headerTitle: `${NAME_TAB} m-0 text-white`,
     headerSubtitle: "text-grey",
     socialButtonsBlockButton:
-      "h-9 border-[1.5px] border-solid border-[#4a4c58] bg-transparent text-white shadow-none hover:border-gold hover:bg-transparent hover:text-gold",
+      "h-9 border-[1.5px] border-solid border-[#4a4c58] bg-transparent text-white shadow-none hover:border-gold hover:bg-transparent hover:text-gold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white",
     socialButtonsBlockButtonText: "font-extrabold text-current",
     dividerLine: "h-[1.5px] bg-[#2a2c38]",
     dividerText: "text-[12.5px] text-grey",
     formFieldLabel: "font-extrabold text-white",
     formFieldInput:
-      "h-[38px] rounded-md border-[1.5px] border-solid border-[#4a4c58] bg-night px-[11px] font-semibold text-white shadow-none placeholder:text-[#6f7380] focus:border-gold focus:shadow-[0_0_0_2px_rgb(242_193_58/.25)] aria-invalid:border-ko",
+      "h-[38px] rounded-md border-[1.5px] border-solid border-[#4a4c58] bg-night pl-[11px] font-semibold text-white shadow-none placeholder:text-[#6f7380] focus:border-gold focus:shadow-[0_0_0_2px_rgb(242_193_58/.25)] aria-invalid:border-ko",
     formFieldErrorText: "text-ko",
     formButtonPrimary:
-      "h-[38px] bg-gold font-black text-[#1a1205] shadow-[inset_0_-3px_0_var(--color-gold-deep),0_0_0_1.5px_#3b2412] after:hidden hover:bg-[#f6cd57]",
+      "h-[38px] bg-gold font-black text-[#1a1205] shadow-[inset_0_-3px_0_var(--color-gold-deep),0_0_0_1.5px_#3b2412] after:hidden hover:bg-[#f6cd57] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white",
     buttonArrowIcon: "hidden",
     footer: "mt-0 border-0 bg-transparent bg-none pt-0 [&>*]:border-0",
     footerActionText: "text-grey",
