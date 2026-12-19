@@ -30,7 +30,7 @@ static int g_log = -1;
 
 /* Narrow maps (version 3): ones the game copies into a screen's map itself, a few rows where it wants them (a
  * selected button, a menu's highlighted line), so they are never in VRAM whole. Each row with two different
- * non-zero entries is looked for by its entries, at any even address inside one 32-entry row of a screen map a
+ * non-zero entries (and no twin in its map) is looked for by its entries, at any even address inside one 32-entry row of a screen map a
  * BG uses (elsewhere a short row's entries turn up by chance: tiles, other data); where one is, its cells and
  * those of the rows above and below it are drawn as a map's (the game's copy leaves the English blank where the
  * other game's letters reach higher or lower). */
@@ -66,9 +66,9 @@ static int uniform(const uint8_t* p) { for (int i = 1; i < 32; i++) if (p[i] != 
 int pics_load(const uint8_t* data, size_t n) {
     if (n < 16 || memcmp(data, "DQPX", 4)) return 0;
     uint32_t ver, nmap, nsheet; memcpy(&ver, data + 4, 4); memcpy(&nmap, data + 8, 4); memcpy(&nsheet, data + 12, 4);
-    uint32_t nnar = 0; if (ver == 3 && n >= 20) memcpy(&nnar, data + 16, 4);
-    if ((ver != 2 && ver != 3) || nmap > 100000 || nsheet > 100000 || nnar > 100000) return 0;
     const size_t head = ver == 3 ? 20 : 16;
+    uint32_t nnar = 0; if (ver == 3 && n >= head) memcpy(&nnar, data + 16, 4);
+    if ((ver != 2 && ver != 3) || n < head || nmap > 100000 || nsheet > 100000 || nnar > 65535) return 0;
     uint8_t* f = malloc(n); if (!f) return 0;
     memcpy(f, data, n);
     uint32_t cnt = nmap + nsheet;
@@ -90,7 +90,7 @@ int pics_load(const uint8_t* data, size_t n) {
     int ok = cells && an;
     for (uint32_t p = 0; ok && p < nmap; p++) ok = (pr[p].cell = calloc(pr[p].n * 16, sizeof *pr[p].cell)) != NULL;
     if (!ok) { for (uint32_t p = 0; p < nmap; p++) free(pr[p].cell); free(f); free(pr); free(cells); free(an); return 0; }
-    if (!narrow_load(f, n, o, nnar)) { free(f); free(pr); free(cells); free(an); return 0; }
+    if (!narrow_load(f, n, o, nnar)) { for (uint32_t p = 0; p < nmap; p++) free(pr[p].cell); free(f); free(pr); free(cells); free(an); return 0; }
     o = head; ncell = 0;
     for (uint32_t p = 0; p < nmap; p++) {                              /* the maps' cells, per entry */
         uint32_t len, nc; memcpy(&len, f + o, 4); memcpy(&nc, f + o + 4, 4); o += 8 + len;
@@ -156,7 +156,9 @@ static int narrow_load(const uint8_t* f, size_t n, size_t o, uint32_t nnar) {
             int k = -1, other = 0, cells_near = 0;
             for (int c = 0; c < m->w; c++) { uint16_t e = ent_at(m, r * m->w + c); if (!e) continue; if (k < 0) k = c; else if (e != ent_at(m, r * m->w + k)) other = 1; }
             for (int rr = r - 1; rr <= r + 1; rr++) for (int c = 0; rr >= 0 && rr < m->h && c < m->w; c++) cells_near |= m->cell[rr * m->w + c] != NULL;
-            if (k < 0 || !other || !cells_near) continue;
+            int twin = 0;                                                 /* (a row the map has twice: which one it is, unknown) */
+            for (int rr = 0; rr < m->h && !twin; rr++) twin = rr != r && !memcmp(m->ents + 2 * rr * m->w, m->ents + 2 * r * m->w, 2u * m->w);
+            if (k < 0 || !other || !cells_near || twin) continue;
             if (k == m->w - 1) k--;
             memcpy(&keys[nk].key, m->ents + 2 * (r * m->w + k), 4);
             keys[nk].nar = (uint16_t)i; keys[nk].row = (uint16_t)r; keys[nk].k = (uint16_t)k; nk++;
@@ -198,10 +200,9 @@ static void rows_apply(void) {
             }
     }
 }
+static int in_screen(long off) { for (int i = 0; i < g_nscr; i++) if (off >= g_scr[i] && off < g_scr[i] + 0x800) return 1; return 0; }
 static int row_there(const Narrow* m, int row, long start) {
-    int in = 0;
-    for (int i = 0; i < g_nscr && !in; i++) in = start >= g_scr[i] && start < g_scr[i] + 0x800;
-    return in && ((start & 63) >> 1) + m->w <= 32 && !memcmp(g_vram + start, m->ents + 2 * row * m->w, 2u * m->w);
+    return in_screen(start) && ((start & 63) >> 1) + m->w <= 32 && !memcmp(g_vram + start, m->ents + 2 * row * m->w, 2u * m->w);
 }
 /* The screen blocks the engines' BGs use (their maps: BGxCNT, DISPCNT's map base on engine A); 1 when they changed */
 static int screens_now(void) {
@@ -231,8 +232,13 @@ static void rows_frame(const int* changed, int nch, int rescan) {
             if (g_log) fprintf(stderr, "[pics] f%llu gone: narrow %d row %d at %x\n", (unsigned long long)g_frame, g_rplace[p].nar, g_rplace[p].row, g_rplace[p].start);
             g_rplace[p] = g_rplace[--g_nrplace]; moved = 1;
         }
-    for (int i = 0; i < nch; i++)
-        for (long o = (long)changed[i] * 32; o < (long)changed[i] * 32 + 32 && o + 4 <= (long)sizeof g_vram; o += 2) {
+    long last = -1;
+    for (int i = 0; i < nch; i++) {
+        /* the whole 32-entry map row the block is half of: a row found there can have its key in the other half */
+        long r0 = (long)changed[i] * 32 & ~63L;
+        if (r0 == last || !in_screen(r0)) continue;
+        last = r0;
+        for (long o = r0; o < r0 + 64 && o + 4 <= (long)sizeof g_vram; o += 2) {
             RowKey want; memcpy(&want.key, g_vram + o, 4);
             if (!want.key) continue;
             const RowKey* k = bsearch(&want, g_rkey, (size_t)g_nrkey, sizeof *g_rkey, by_key);
@@ -247,6 +253,7 @@ static void rows_frame(const int* changed, int nch, int rescan) {
                 if (g_log) fprintf(stderr, "[pics] f%llu found: narrow %d row %d at %lx\n", (unsigned long long)g_frame, k->nar, k->row, start);
             }
         }
+    }
     if (moved) rows_apply();
 }
 

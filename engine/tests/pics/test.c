@@ -64,9 +64,18 @@ int main(void) {
     const uint32_t at2 = map + 9 * 64 + 15 * 2;
     memcpy(g_vram + at2, row, sizeof row);
     g_frame = 3; pics_frame();
-    CHECK(!CELL(at + 2, 0), "gone where the row was");
+    CHECK(!CELL(at + 2 - 64, 0), "gone where the row was (the blank above it too)");
     c = CELL(at2 + 2, 2);
     CHECK(c && c->px[0] == 0x22, "found where it went");
+    /* the game rewrites the row's second half only (column 16 on: the next block), then puts it back: found again,
+     * though its key is in the half that never changed */
+    uint16_t junk = 9; memcpy(g_vram + at2 + 2, &junk, 2);
+    g_frame = 31; pics_frame();
+    CHECK(!CELL(at2 + 2 - 64, 0), "gone while the row is changed");
+    memcpy(g_vram + at2, row, sizeof row);
+    g_frame = 32; pics_frame();
+    c = CELL(at2 + 2, 2);
+    CHECK(c && c->px[0] == 0x22, "found again once its other half is back");
     /* a row that would run past its screen map's row is someone else's entries */
     memset(g_vram + at2, 0, sizeof row);
     memcpy(g_vram + map + 3 * 64 + 30 * 2, row, sizeof row);
