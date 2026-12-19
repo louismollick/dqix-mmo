@@ -39,9 +39,7 @@ import { openPlayer, profiles } from "./player";
  * sprite cells (the faces).
  */
 const CREATION = {
-  input: [800, 900, 1000, 1100, 1200, 1300, 1400, 1500, 1600, 1700, 1800, 1900]
-    .map((f) => `${f}:A:5`)
-    .join(";"),
+  input: "800:A:5@100*12",
   pages: [
     // the highlighted line and both buttons (Male and Female share rows); the screens: the top's two
     // and the page's own (its title); the faces
@@ -72,7 +70,9 @@ function drawnAt(frame: number) {
   const live = new Set<string>(); // "pair 14 (map) at block 10048", "narrow 1 row 3 at 8f21e"
   for (const line of picLog) {
     const m =
-      /\[pics\] f(\d+) (found|gone): ((?:pair \d+ \(\w+\)|narrow \d+ row \d+) at (?:block )?\w+)/.exec(line);
+      /\[pics\] f(\d+) (found|gone): ((?:pair \d+ \(\w+\)|narrow \d+ row \d+) at (?:block )?-?\w+)/.exec(
+        line,
+      );
     if (!m?.[3] || Number(m[1]) > frame) continue;
     if (m[2] === "gone") live.delete(m[3]);
     else live.add(m[3]);
@@ -83,7 +83,13 @@ function drawnAt(frame: number) {
     if (narrow) kinds.narrow.add(narrow);
     else if (kind === "map" || kind === "sheet") kinds[kind].add(pair ?? "");
   }
-  return { narrow: kinds.narrow.size, map: kinds.map.size, sheet: kinds.sheet.size };
+  // (`all`: a page stuck, its next one's pictures never coming, shows the same)
+  return {
+    narrow: kinds.narrow.size,
+    map: kinds.map.size,
+    sheet: kinds.sheet.size,
+    all: [...live].sort().join(),
+  };
 }
 let failed = false;
 function check(ok: boolean, what: string) {
@@ -139,10 +145,10 @@ try {
   if (size) await page.setViewportSize(size);
   // the next start: the game with the file
   const url = new URL(page.url());
-  url.searchParams.set("DQIX_INPUT", input);
   if (process.env.LANGLOG) url.searchParams.set("DQIX_LANGLOG", process.env.LANGLOG); // the engine logs each page and what it matched
   for (const [k, v] of Object.entries(process.env))
     if (k.startsWith("DQIX_") && v) url.searchParams.set(k, v); // more of the engine's switches
+  url.searchParams.set("DQIX_INPUT", input);
   // Restart now reloads the page: its URL gets the presses first
   await page.evaluate((href) => history.replaceState(null, "", href), url.href);
   await Promise.all([
@@ -156,12 +162,14 @@ try {
     console.log(`frame ${f}`);
   }
   if (checking) {
+    let before = "";
     for (const p of CREATION.pages) {
       const d = drawnAt(p.frame);
       check(
-        d.narrow >= p.narrow && d.map >= p.map && d.sheet >= p.sheet,
-        `page ${p.what} at frame ${p.frame}: the file's pictures drawn (strips ${d.narrow}, screens ${d.map}, sprite sheets ${d.sheet}; want at least ${p.narrow}, ${p.map}, ${p.sheet})`,
+        d.narrow >= p.narrow && d.map >= p.map && d.sheet >= p.sheet && d.all !== before,
+        `page ${p.what} at frame ${p.frame}: the file's pictures drawn (strips ${d.narrow}, screens ${d.map}, sprite sheets ${d.sheet}; want at least ${p.narrow}, ${p.map}, ${p.sheet}${d.all === before ? "; the same as the page before: stuck" : ""})`,
       );
+      before = d.all;
     }
     console.log(failed ? "FAILED" : "OK");
     if (failed) process.exitCode = 1;
