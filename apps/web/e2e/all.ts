@@ -2,8 +2,7 @@
  * Every e2e script that checks the game, each through e2e/run.ts (a stack
  * of its own), so a broken one is noticed: run it on main
  * regularly and before a big change. Not here: the measurements (bench,
- * first-frame, build-time, latency), the live site (prod), language (it
- * needs a language file, and only takes screenshots), pictures (a change
+ * first-frame, build-time, latency), the live site (prod), pictures (a change
  * against main: layout's pictures, compared), and these scripts'
  * other modes: invite --restart/--crash/--crash-host, visit --leave/--hud/
  * --walk, visit-shadow --leave, layout's phone-portrait.
@@ -89,6 +88,8 @@ process.on("uncaughtException", (e) => {
 const ROMS = join(git("rev-parse", "--path-format=absolute", "--git-common-dir"), "../rom");
 const rom = join(ROMS, "dqix.nds");
 const base = join(ROMS, "base.sav");
+/** The Japanese language file (AGENTS.md "The ROM and saves"), for language. */
+const japanese = join(ROMS, "ja-language.txt");
 for (const f of [rom, base]) if (!existsSync(f)) throw new Error(`no ${f} (AGENTS.md "The ROM and saves")`);
 
 // The saves, made fresh each run (README "Testing"; each script's header says which it needs)
@@ -125,8 +126,9 @@ const SCRIPTS: [string, ...string[]][] = [
   ["shadow", rom, host, guest],
   ["visit-shadow", rom, host, guest],
   ["relink", rom],
+  ["language", rom, "new", japanese, join(ROOT, "engine/build/e2e-language")],
 ];
-/** The other files in e2e/: helpers, measurements, the live site, language (needs a language file, only screenshots), and pictures (a change against main). */
+/** The other files in e2e/: helpers, measurements, the live site, and pictures (a change against main). */
 const LEFT_OUT = [
   "all",
   "run",
@@ -137,7 +139,7 @@ const LEFT_OUT = [
   "ref",
   "compare",
   "bench-compare",
-].concat(["bench", "first-frame", "build-time", "latency", "prod", "language", "pictures"]);
+].concat(["bench", "first-frame", "build-time", "latency", "prod", "pictures"]);
 for (const f of readdirSync(import.meta.dirname).filter((f) => f.endsWith(".ts"))) {
   const name = f.slice(0, -3);
   if (!SCRIPTS.some(([s]) => s === name) && !LEFT_OUT.includes(name))
@@ -149,6 +151,10 @@ const only = values.only?.split(",");
 for (const name of only ?? [])
   if (!SCRIPTS.some(([s]) => s === name)) throw new Error(`--only: no script ${name}`);
 const todo = SCRIPTS.filter(([s]) => !only || only.includes(s));
+if (todo.some(([s]) => s === "language") && !existsSync(japanese))
+  throw new Error(
+    `no ${japanese} (AGENTS.md "The ROM and saves"), for language: or leave it out with --only`,
+  );
 
 freshBundle(ROOT);
 
