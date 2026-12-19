@@ -33,23 +33,26 @@ import { openPlayer, profiles } from "./player";
 /**
  * Character creation's eight pages with the Japanese file, as the engine logs them (DQIX_PICLOG): A
  * through the title and each page, one page per 100 frames from 1250; on each, by its frame, the
- * pictures that must be drawn over it. `narrow`: the strips the game copies in row by row (the
- * top screen's highlighted line, the selected button), as how many different ones; `map`: a whole
- * screen's picture (each page's bottom screen); `sheet`: sprite cells (the faces).
+ * pictures that must be drawn over it, at least as many different ones as the file drew once
+ * (more is fine: a file that covers more). `narrow`: the strips the game copies in row by row (the
+ * top screen's highlighted line, the selected button); `map`: a whole screen's picture; `sheet`:
+ * sprite cells (the faces).
  */
 const CREATION = {
   input: [800, 900, 1000, 1100, 1200, 1300, 1400, 1500, 1600, 1700, 1800, 1900]
     .map((f) => `${f}:A:5`)
     .join(";"),
   pages: [
-    { frame: 1250, what: "1 gender", narrow: 2, map: 1, sheet: 1 }, // the highlighted line and the selected button
-    { frame: 1390, what: "2 body", narrow: 1, map: 1, sheet: 0 },
-    { frame: 1490, what: "3 hair", narrow: 1, map: 1, sheet: 0 },
-    { frame: 1590, what: "4 hair colour", narrow: 1, map: 1, sheet: 0 },
-    { frame: 1690, what: "5 face", narrow: 1, map: 1, sheet: 0 },
-    { frame: 1790, what: "6 skin", narrow: 1, map: 1, sheet: 0 },
-    { frame: 1890, what: "7 eyes", narrow: 1, map: 1, sheet: 0 },
-    { frame: 1990, what: "8 name", narrow: 1, map: 0, sheet: 0 }, // (its "Name" and keyboard: docs/language-files.md)
+    // the highlighted line and both buttons (Male and Female share rows); the screens: the top's two
+    // and the page's own (its title); the faces
+    { frame: 1250, what: "1 gender", narrow: 3, map: 3, sheet: 1 },
+    { frame: 1390, what: "2 body", narrow: 1, map: 3, sheet: 1 },
+    { frame: 1490, what: "3 hair", narrow: 1, map: 3, sheet: 1 },
+    { frame: 1590, what: "4 hair colour", narrow: 1, map: 3, sheet: 1 },
+    { frame: 1690, what: "5 face", narrow: 2, map: 3, sheet: 1 },
+    { frame: 1790, what: "6 skin", narrow: 1, map: 3, sheet: 1 },
+    { frame: 1890, what: "7 eyes", narrow: 1, map: 3, sheet: 1 },
+    { frame: 1990, what: "8 name", narrow: 1, map: 2, sheet: 1 }, // (its "Name" and keyboard: docs/language-files.md)
   ],
 };
 
