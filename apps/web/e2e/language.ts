@@ -51,7 +51,8 @@ const CREATION = {
     { frame: 1690, what: "5 face", narrow: 2, map: 3, sheet: 1 },
     { frame: 1790, what: "6 skin", narrow: 1, map: 3, sheet: 1 },
     { frame: 1890, what: "7 eyes", narrow: 1, map: 3, sheet: 1 },
-    { frame: 1990, what: "8 name", narrow: 1, map: 2, sheet: 1 }, // (its "Name" and keyboard: docs/language-files.md)
+    // its keyboard's map, for the heading (なまえ; the keys stay English: docs/language-files.md)
+    { frame: 1990, what: "8 name", narrow: 1, map: 3, sheet: 1 },
   ],
 };
 
