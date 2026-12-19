@@ -33,7 +33,6 @@ export const LOOK = {
     // (static: the name tab sits on the cardBox's edge, not the card's)
     card: "static gap-5 rounded-none border-0 bg-transparent px-5 pt-6 pb-3 shadow-none",
     headerTitle: `${NAME_TAB} m-0 text-white`,
-    headerSubtitle: "text-grey",
     socialButtonsBlockButton:
       "h-9 border-[1.5px] border-solid border-[#4a4c58] bg-transparent text-white shadow-none hover:border-gold hover:bg-transparent hover:text-gold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white",
     socialButtonsBlockButtonText: "font-extrabold text-current",
@@ -42,9 +41,8 @@ export const LOOK = {
     formFieldLabel: "font-extrabold text-white",
     formFieldInput:
       "h-[38px] rounded-md border-[1.5px] border-solid border-[#4a4c58] bg-night pl-[11px] font-semibold text-white shadow-none placeholder:text-[#6f7380] focus:border-gold focus:shadow-[0_0_0_2px_rgb(242_193_58/.25)] aria-invalid:border-ko",
-    formFieldErrorText: "text-ko",
     formButtonPrimary:
-      "h-[38px] bg-gold font-black text-[#1a1205] shadow-[inset_0_-3px_0_var(--color-gold-deep),0_0_0_1.5px_#3b2412] after:hidden hover:bg-[#f6cd57] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white",
+      "h-[38px] bg-gold font-black shadow-[inset_0_-3px_0_var(--color-gold-deep),0_0_0_1.5px_#3b2412] after:hidden hover:bg-[#f6cd57] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white",
     buttonArrowIcon: "hidden",
     footer: "mt-0 border-0 bg-transparent bg-none pt-0 [&>*]:border-0",
     footerActionText: "text-grey",
