@@ -239,7 +239,7 @@ def map_cells(nm, k, u, j, digits):
             ea = int(ue[i - 32]); nt = untail(t, flipped(UT[ea & 0x3ff], ea), bank16(UP, eu >> 12), bank16(UP, ea >> 12))
             if not np.array_equal(nt, t): cells.append((i, eu >> 12, eu, pack4(ut), pack4(nt)))
             continue
-        if inside(rule.get('keep', []), i) or not inside(rule.get('only', [(0, 0, 32, 64)]), i) or fnv64(pack4(ut)) in digits: continue
+        if inside(rule.get('keep', []), i) or ('only' in rule and not inside(rule['only'], i)) or fnv64(pack4(ut)) in digits: continue
         for x0, y0, x1, y1, sx, sy in rule.get('fill', []):
             if inside([(x0, y0, x1, y1)], i): ej = int(je[sy * 32 + sx])
         if (ej & 0x3ff) >= len(JT): continue
