@@ -123,13 +123,13 @@ export function Command({
   );
 }
 
-/** A window's name tab on its top edge, as the game's speaker tabs ("Sellma"). The window needs `relative`. */
+/** A window's name tab's classes (NameTab; Clerk's window title, SignInWindow.tsx). The window needs `relative`. */
+export const NAME_TAB =
+  "absolute -top-[19px] left-3 rounded-md border-[3px] border-rim bg-fill-solid px-2.5 font-serif text-[15px] font-medium leading-6 shadow-[0_0_0_1.5px_var(--color-rim-edge)]";
+
+/** A window's name tab on its top edge, as the game's speaker tabs ("Sellma"). */
 export function NameTab({ children }: { children: ReactNode }) {
-  return (
-    <span className="absolute -top-[19px] left-3 rounded-md border-[3px] border-rim bg-fill-solid px-2.5 font-serif text-[15px] font-medium leading-6 shadow-[0_0_0_1.5px_var(--color-rim-edge)]">
-      {children}
-    </span>
-  );
+  return <span className={NAME_TAB}>{children}</span>;
 }
 
 /** A thin bar: HP or MP, or how much of a list is done. */

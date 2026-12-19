@@ -4,6 +4,7 @@ import { App, startLoading } from "./App";
 import { keepConsole } from "./dev";
 import { startReports } from "./report";
 import { Privacy } from "./ui/Privacy";
+import { LOOK, WORDS } from "./ui/SignInWindow";
 import "./styles.css";
 
 if (import.meta.env.DEV) keepConsole();
@@ -24,8 +25,7 @@ createRoot(root).render(
   privacy ? (
     <Privacy />
   ) : clerkKey ? (
-    // Clerk's styles in their own layer, under Tailwind's utilities (styles.css), so ours dress its windows.
-    <ClerkProvider publishableKey={clerkKey} appearance={{ cssLayerName: "clerk" }}>
+    <ClerkProvider publishableKey={clerkKey} appearance={LOOK} localization={WORDS}>
       <App accounts />
     </ClerkProvider>
   ) : (

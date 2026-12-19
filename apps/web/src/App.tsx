@@ -13,7 +13,7 @@ import { GameView } from "./ui/GameView";
 import { Heroes } from "./ui/Heroes";
 import { Command, Menu, PAGE } from "./ui/kit";
 import { RomPicker } from "./ui/RomPicker";
-import { here, LOOK, SignInWindow } from "./ui/SignInWindow";
+import { here, SignInWindow } from "./ui/SignInWindow";
 import { type VisitParams, VisitView, visitFromUrl } from "./visit/VisitView";
 
 type Step =
@@ -191,7 +191,7 @@ function Flow({ token, signedOut }: { token: () => Promise<string | null>; signe
         <RomPicker
           signIn={
             signedOut && (
-              <SignInButton mode="modal" appearance={LOOK} oauthFlow="redirect" forceRedirectUrl={here()}>
+              <SignInButton mode="modal" oauthFlow="redirect" forceRedirectUrl={here()}>
                 <button type="button">Sign in</button>
               </SignInButton>
             )
