@@ -56,6 +56,17 @@ void RunSoundCommands(const void* list);
 /** Sends the answers of the sound alarms that are due. */
 void PassSoundAlarms();
 
+/** The movie that plays, for the client to draw: its files for the two screens ("" for none), and its frame. */
+struct Movie
+{
+    char upper[0x50], lower[0x50];
+    int frame;
+    int isTextLower; // which screen the subtitle is on
+    int visibleCharacters;
+    char text[0x200];
+};
+extern "C" Movie gMovie;
+
 /** Hands the ARM7's waiting answers to the game, when it takes interrupts. */
 void DeliverReplies();
 /** Lets time pass in a busy loop. */
