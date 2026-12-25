@@ -138,8 +138,9 @@ export class ArtIndex {
   /** By hash: the number of a block, plus 1. */
   readonly #blocks: Uint32Array;
   readonly #mask: number;
-  /** Where the last piece found ended: more of the same is likely next. */
-  #next = -1;
+  /** All candidates with the same hash. A shared first tile need not
+   * imply that the images or even the file lengths are the same. */
+  readonly #links: Uint32Array;
 
   constructor(rom: Rom) {
     this.movies = new Movies(rom);
@@ -221,7 +222,8 @@ export class ArtIndex {
       const { file, member, part } = this.#parts[i] as Part;
       this.meshes.add(file, member, part, bytes.subarray(at * 4, at * 4 + data.length));
     }
-    const size = 1 << (33 - Math.clz32(at / BLOCK));
+    const size = 1 << (31 - Math.clz32(Math.max(1, at / BLOCK)));
+    this.#links = new Uint32Array(new SharedArrayBuffer((at / BLOCK) * 4));
     this.#mask = size - 1;
     this.#blocks = new Uint32Array(new SharedArrayBuffer(size * 4));
     // Padding between members is not part of either file. Including it
@@ -230,12 +232,9 @@ export class ArtIndex {
       const end = part.at + Math.floor(part.size / 4);
       for (let block = part.at; block + BLOCK <= end; block += BLOCK) {
         if (isPlain(this.#art, block)) continue;
-        let slot = hash(this.#art, block) & this.#mask;
-        for (let other = this.#blocks[slot]; other; other = this.#blocks[slot]) {
-          if (isSame(this.#art, (other - 1) * BLOCK, this.#art, block)) break;
-          slot = (slot + 1) & this.#mask;
-        }
-        this.#blocks[slot] ||= block / BLOCK + 1;
+        const slot = hash(this.#art, block) & this.#mask;
+        this.#links[block / BLOCK] = this.#blocks[slot] ?? 0;
+        this.#blocks[slot] = block / BLOCK + 1;
       }
     }
   }
@@ -391,33 +390,14 @@ export class ArtIndex {
   write(out: Writer, words: Uint32Array) {
     let sent = 0;
     for (let i = 0; i + BLOCK <= words.length; ) {
-      const found = this.#find(words, i);
-      if (found < 0) {
+      const match = this.#find(words, i, sent);
+      if (!match) {
         i++;
         continue;
       }
-      const number = this.#partAt(found);
-      const part = this.#parts[number] as Part;
-      const { at } = part;
-      const end = at + Math.floor(part.size / 4);
-      if (found + BLOCK > end) {
-        i++;
-        continue;
-      }
-      let before = 0;
-      while (
-        i - before > sent &&
-        found - before > at &&
-        words[i - before - 1] === this.#art[found - before - 1]
-      )
-        before++;
-      let after = BLOCK;
-      while (i + after < words.length && found + after < end && words[i + after] === this.#art[found + after])
-        after++;
-      this.#plain(out, words.subarray(sent, i - before));
-      this.#reference(out, part, (found - before - at) * 4, (before + after) * 4);
-      this.#next = found + after + BLOCK <= end ? found + after : -1;
-      i = sent = i + after;
+      this.#plain(out, words.subarray(sent, i - match.before));
+      this.#reference(out, match.part, match.offset, (match.before + match.after) * 4);
+      i = sent = i + match.after;
     }
     this.#plain(out, words.subarray(sent));
   }
@@ -426,16 +406,33 @@ export class ArtIndex {
     this.#solid(out, new Uint8Array(words.buffer, words.byteOffset, words.byteLength));
   }
 
-  /** Where in the art the block at words[i] is, or -1. */
-  #find(words: Uint32Array, i: number): number {
-    if (isPlain(words, i)) return -1;
-    if (this.#next >= 0 && isSame(this.#art, this.#next, words, i)) return this.#next;
-    let slot = hash(words, i) & this.#mask;
-    for (let block = this.#blocks[slot]; block; block = this.#blocks[slot]) {
-      if (isSame(this.#art, (block - 1) * BLOCK, words, i)) return (block - 1) * BLOCK;
-      slot = (slot + 1) & this.#mask;
+  /** Match within one member, including any preceding unaligned words.
+   * Keep the earliest start, then go as far as the verified bytes allow. */
+  #find(words: Uint32Array, i: number, sent: number) {
+    if (isPlain(words, i)) return;
+    let best: { part: Part; offset: number; before: number; after: number } | undefined;
+    const slot = hash(words, i) & this.#mask;
+    for (let block = this.#blocks[slot]; block; block = this.#links[block - 1]) {
+      const found = (block - 1) * BLOCK;
+      if (!isSame(this.#art, found, words, i)) continue;
+      const part = this.#parts[this.#partAt(found)] as Part;
+      let before = 0;
+      while (
+        i - before > sent &&
+        found - before > part.at &&
+        words[i - before - 1] === this.#art[found - before - 1]
+      )
+        before++;
+      if (best && before < best.before) continue;
+      const end = part.at + Math.floor(part.size / 4);
+      let after = BLOCK;
+      while (i + after < words.length && found + after < end && words[i + after] === this.#art[found + after])
+        after++;
+      if (!best || before > best.before || after > best.after)
+        best = { part, offset: (found - before - part.at) * 4, before, after };
+      if (i - before === sent && i + after === words.length) break;
     }
-    return -1;
+    return best;
   }
 
   /** The number of the part that a word of the art is in. */
@@ -585,9 +582,10 @@ class Kept<Name, Thing> {
   }
 }
 
-/** Whether a block is the same word over and over: found everywhere, and cheap to send. */
+/** Only a repeated byte can be sent as a solid fill. */
 function isPlain(words: Uint32Array, at: number): boolean {
-  const first = words[at];
+  const first = words[at] ?? 0;
+  if ((first & 255) * 0x01010101 !== first) return false;
   for (let i = 1; i < BLOCK; i++) if (words[at + i] !== first) return false;
   return true;
 }

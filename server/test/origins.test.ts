@@ -852,3 +852,25 @@ test("one tile is valid in a map but cannot introduce a literal palette entry", 
   expect(() => reader.read(new Reader(packet.bytes), 4, palette)).toThrow("Invalid window tiles");
   expect(() => index.upload(new Writer(), input, palette, marks.ranges)).toThrow("Unclassified art");
 });
+
+test("the full local image wins over a duplicate prefix even for repeating multicolour tiles", () => {
+  for (const shortFirst of [true, false]) {
+    const rom = fixture();
+    const words = new Uint32Array(9).fill(0x44332211);
+    words[8] = 0x12345678;
+    for (const short of [shortFirst, !shortFirst]) {
+      const id = rom.files.length,
+        start = 512 + id * 80;
+      rom.paths.set(short ? "data/tile" : "data/image", id);
+      rom.files.push({ id, start, end: start + (short ? 32 : 36) });
+      rom.file(id).set(new Uint8Array(words.buffer, 0, short ? 32 : 36));
+    }
+    const index = new ArtIndex(rom),
+      reader = new ArtReader(rom);
+    for (const size of [32, 36]) {
+      const packet = new Writer();
+      index.write(packet, words.subarray(0, size / 4));
+      expect(reader.read(new Reader(packet.bytes), size)).toEqual(new Uint8Array(words.buffer, 0, size));
+    }
+  }
+});
