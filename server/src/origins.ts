@@ -22,17 +22,24 @@ export class Origins {
   }
 
   decompress(src: number, dst: number, length: number) {
-    const [header] = this.overlapping(src, src + 4);
-    if (
-      !header ||
-      header.start > src ||
-      header.end < src + 4 ||
-      header.archive < 0 ||
-      header.archive >= 2 ** 28
-    )
-      return this.copy(0, dst, length);
-    const offset = header.offset + src - header.start;
-    this.read(dst, length, 0, lzOrigin(header.archive, offset));
+    // A loader can assemble one header with several smaller transfers.
+    let at = src;
+    let first: Origin | undefined;
+    for (const span of this.overlapping(src, src + 4)) {
+      first ??= span;
+      if (
+        span.start > at ||
+        span.archive < 0 ||
+        span.archive >= 2 ** 28 ||
+        span.archive !== first.archive ||
+        span.offset - span.start !== first.offset - first.start
+      )
+        break;
+      at = span.end;
+      if (at >= src + 4)
+        return this.read(dst, length, 0, lzOrigin(first.archive, first.offset + src - first.start));
+    }
+    this.copy(0, dst, length);
   }
 
   copy(src: number, dst: number, length: number) {

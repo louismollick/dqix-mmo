@@ -106,26 +106,33 @@ test("a short upload from a decoded BIOS stream names its file and offset", () =
   rom.file(2).set(packed);
   const marks = new Origins();
   marks.read(10, packed.length, 700);
-  marks.decompress(10, 40, 16);
+  marks.copy(10, 25, 2);
+  marks.copy(12, 27, packed.length - 2);
+  marks.decompress(25, 40, 16);
   marks.copy(45, 100, 4);
   const out = new Writer();
   new ArtIndex(rom).upload(out, new Uint32Array(Uint8Array.of(5, 7, 9, 3).buffer), 100, marks.ranges);
   expect([...out.bytes]).toEqual([9, 2, 0, 0, 5]);
   expect([...new ArtReader(rom).read(new Reader(out.bytes), 4)]).toEqual([5, 7, 9, 3]);
+  marks.copy(11, 27, 2);
+  marks.decompress(25, 100, 4);
+  expect([...marks.overlapping(100, 104)]).toEqual([]);
+  marks.copy(45, 100, 4);
   marks.decompress(90, 100, 4);
   expect([...marks.overlapping(100, 104)]).toEqual([]);
 });
 
 const { DQIX_ROM = "" } = process.env;
-test.skipIf(!DQIX_ROM)("the host repeats origins along with overlapping halfword and word copies", () => {
-  const program = loadProgram(join(import.meta.dir, "../../game/build"), DQIX_ROM);
+const program = DQIX_ROM ? loadProgram(join(import.meta.dir, "../../game/build"), DQIX_ROM) : null;
+const debug = program && WebAssembly.Module.exports(program.code).some((e) => e.name === "CpuSet");
+test.skipIf(!debug)("the host repeats origins along with overlapping halfword and word copies", () => {
+  if (!program) throw new Error("Missing debug program");
   const c = new Console(program, { bootTime: 1760000000 });
   // Only the debug build exports the private memory calls.
   const calls = c.game as typeof c.game & {
-    CpuSet?(src: number, dst: number, control: number): void;
+    CpuSet(src: number, dst: number, control: number): void;
     LZ77UnCompReadNormalWrite8bit(src: number, dst: number): void;
   };
-  if (!calls.CpuSet) return;
   const src = 0x02200000,
     dst = 0x06000000;
   c.memory.set(packed, src);
