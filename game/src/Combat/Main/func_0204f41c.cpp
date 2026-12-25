@@ -1,20 +1,15 @@
 #include <globaldefs.h>
+#include "Resource/MessageGlyphSlot.h"
 
 struct Struct_0204f41c_2 {
     char unknown_0_[0xb6];
     short lineHeight_b6_;
 };
 
-struct Struct_0204f41c {
-    int unknown_0_;
-    signed char unknown_4_;
-    signed char unknown_5_0_ : 6;
-};
-
 extern "C" int ParseTextTag_0204fc40(Struct_0204f41c_2* textWindow, const char** readPosition, const char* keyword, short* values, int valueCount);
-extern "C" void func_0204df9c(Struct_0204f41c_2* arg0, Struct_0204f41c* arg1, short arg2, short arg3, unsigned char arg4, int arg5);
-extern "C" Struct_0204f41c* FindFontGlyph_0204254c(int text, int font);
-extern "C" Struct_0204f41c* GetFontGlyph_020425b4(int glyphIndex, int font);
+extern "C" void func_0204df9c(Struct_0204f41c_2* arg0, FontGlyph_020420e8* arg1, short arg2, short arg3, unsigned char arg4, unsigned char arg5);
+extern "C" FontGlyph_020420e8* FindFontGlyph_0204254c(int text, int font);
+extern "C" FontGlyph_020420e8* GetFontGlyph_020425b4(int glyphIndex, int font);
 
 extern const unsigned char data_020e7bd8[];
 extern const char gFontSizeTag_020f0248[];
@@ -94,15 +89,15 @@ extern "C" ARM void func_0204f41c(Struct_0204f41c_2* arg0, short arg1, short arg
             var4--;
         }
         unsigned char var8 = data_020e7bd8[arg8] + 1;
-        Struct_0204f41c* var9 = FindFontGlyph_0204254c((int)var4, arg8);
+        FontGlyph_020420e8* var9 = FindFontGlyph_0204254c((int)var4, arg8);
         if (var9 != NULL) {
             func_0204df9c(arg0, var9, arg1, arg2, var5, arg8);
-            var8 = var9->unknown_4_ + 1;
+            var8 = var9->width_4_ + 1;
             short var10 = arg2 + var0;
             short var11 = arg1 + var8;
             if (*arg6 < var11) *arg6 = var11;
             if (*arg7 < var10) *arg7 = var10;
-            var4 += var9->unknown_5_0_;
+            var4 += var9->codeLength_5_0_;
         } else {
             if (*var4 != ' ') {
                 func_0204df9c(arg0, GetFontGlyph_020425b4(0, arg8), arg1, arg2, var5, arg8);
