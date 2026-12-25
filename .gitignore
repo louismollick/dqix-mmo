@@ -1,0 +1,8 @@
+# Nothing from the game: ROMs, saves, what is extracted or built from them.
+rom/
+*.nds
+*.sav
+build/
+extract/*
+node_modules/
+.env*
