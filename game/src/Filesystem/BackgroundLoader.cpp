@@ -21,6 +21,7 @@ extern "C"
     int func_0200fb08(GameState*);
 
     void func_020c9be0();
+    void WaitForInterrupt_020c9bf0();
 
     extern char* data_020ef8a4[];
 
@@ -47,6 +48,7 @@ void BackgroundLoaderThreadFunction(BackgroundLoader *loader)
     while (true)
     {
         loader->Process();
+        WaitForInterrupt_020c9bf0(); // nothing left to load until another thread did something
     }
 }
 

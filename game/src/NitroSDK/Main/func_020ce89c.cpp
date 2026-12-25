@@ -71,7 +71,7 @@ static inline unsigned long inline_020ce89c_4()
 }
 
 extern "C" void BusyWait_020c976c(unsigned long cycles);
-extern "C" void func_020c9bf0();
+extern "C" void WaitForInterrupt_020c9bf0();
 extern "C" int func_020d135c();
 extern "C" int func_020ceba8(int arg0, int arg1, int arg2, int arg3);
 extern "C" void func_020cef0c(Struct_020cef0c* arg0);
@@ -155,7 +155,7 @@ extern "C" ARM void SleepUntilWoken_020ce89c(int wakeCauses, int arg1, unsigned 
         (unsigned short)(arg1 | arg2));
     if (!gPowerControl_021117ec.hasWoken_c_)
         do
-            func_020c9bf0();
+            WaitForInterrupt_020c9bf0();
         while (!gPowerControl_021117ec.hasWoken_c_);
 
     if ((wakeCauses & PM_TRIGGER_CARD) && (IF & IE_CARD_IREQ))

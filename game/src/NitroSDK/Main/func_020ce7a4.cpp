@@ -6,7 +6,7 @@ void ResetAllDMAChannels(void);
 
 extern "C" int func_020ce758(void);
 extern "C" void BusyWait_020c976c(unsigned int id);
-extern "C" void func_020c9bf0(void);
+extern "C" void WaitForInterrupt_020c9bf0(void);
 
 // USA: func_020ce7a4
 // Fatal-shutdown sequence: drain pending work via func_020ce758/BusyWait_020c976c,
@@ -20,6 +20,6 @@ extern "C" ARM void func_020ce7a4(void) {
     DisableIRQInterrupts();
     ResetAllDMAChannels();
     for (;;) {
-        func_020c9bf0();
+        WaitForInterrupt_020c9bf0();
     }
 }

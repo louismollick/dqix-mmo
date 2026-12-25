@@ -16479,7 +16479,7 @@ src/NitroSDK/Main/func_020c9be0.cpp:
     complete
     .text start:0x020c9be0 end:0x020c9bf0
 
-src/NitroSDK/Main/func_020c9bf0.cpp:
+src/NitroSDK/Main/WaitForInterrupt_020c9bf0.cpp:
     complete
     .text start:0x020c9bf0 end:0x020c9bfc
 

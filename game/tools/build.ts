@@ -219,12 +219,26 @@ function link(objects: Map<string, string>, config: ModuleConfig[]) {
   const fixups: Record<string, [number, number][]> = {};
   for (const m of config) {
     const list: [number, number][] = [];
-    const inData = (a: number) =>
-      m.sections.some((s) => /rodata|ctor|data/.test(s.name) && a >= s.start && a < s.end) || m.name === "dtcm";
+    // Pointers inside a function are the original code's own constants.
+    const code = m.symbols.filter((f) => f.kind === "function").sort((x, y) => x.addr - y.addr);
+    const inCode = (a: number) => {
+      let low = 0;
+      for (let high = code.length; low < high; ) {
+        const middle = (low + high) >> 1;
+        if ((code[middle]?.addr ?? 0) <= a) low = middle + 1;
+        else high = middle;
+      }
+      const f = code[low - 1];
+      return f !== undefined && a < f.addr + f.size;
+    };
     for (const p of m.pointers) {
-      if (!inData(p.from)) continue;
+      if (inCode(p.from)) continue;
       const name = functionAt.get(`${p.module}:${p.to}`);
-      if (name === undefined) continue;
+      if (name === undefined) {
+        if (p.module.includes(",") && p.module.split(",").some((o) => functionAt.has(`${o}:${p.to}`)))
+          throw new Error(`${m.name}: which overlay's function does ${p.from.toString(16)} point at?`);
+        continue;
+      }
       const def = funcs.get(name);
       if (!def) {
         unknown.add(name);

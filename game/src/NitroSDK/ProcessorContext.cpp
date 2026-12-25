@@ -13,7 +13,7 @@
 extern "C"
 {
     // wait for an interrupt
-    void func_020c9bf0();
+    void WaitForInterrupt_020c9bf0();
 
     // something like abort()
     void func_020c9be0();
@@ -348,7 +348,7 @@ void InterruptWaitLoopFunction(void* unusedUserdata)
 {
     EnableIRQInterrupts();
     while (true)
-        func_020c9bf0();
+        WaitForInterrupt_020c9bf0();
 }
 
 unsigned int AddContextSwitchLock()

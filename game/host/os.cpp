@@ -86,7 +86,7 @@ void DeliverReplies()
  * "Wait for an interrupt": the idle context runs this whenever every other
  * one waits. Time jumps to the next alarm or frame.
  */
-extern "C" void func_020c9bf0(void)
+extern "C" void WaitForInterrupt_020c9bf0(void)
 {
     int state = gHost.interruptState;
     gHost.interruptState &= ~I_BIT;
