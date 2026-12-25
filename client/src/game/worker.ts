@@ -50,6 +50,7 @@ export type ToPage =
   | {
       type: "layout";
       layout: string;
+      guestCard: boolean;
       skip: Opening | undefined;
       party: PartyVitals | null;
       windows: Rect[];
@@ -232,7 +233,9 @@ class Game {
       // Dialogue clears the party and place name but keeps the map.
       const map = hud && !party?.battle ? this.#renderer.minimap() : null;
       const windows = party || map ? this.#renderer.windows() : [];
-      const message = { type: "layout", layout, skip: this.#skip, party, windows } as const;
+      // Talking to a guest replaces the map with their profile in the upper right.
+      const guestCard = latest.guests.length > 0 && layout === "field" && !map;
+      const message = { type: "layout", layout, guestCard, skip: this.#skip, party, windows } as const;
       const key = JSON.stringify(message);
       if (this.#layout !== key || this.#map !== map) {
         this.#layout = key;

@@ -70,6 +70,7 @@ export type Picture = {
   scene: Scene;
   movie: Movie | null;
   origins?: Origin[];
+  guestModels?: readonly string[];
 };
 
 /** What comes before the bytes in a packed picture: all but the memory, whose sizes are known. */
@@ -79,18 +80,28 @@ type Contents = {
   scene: Scene;
   movie: Movie | null;
   origins?: Origin[];
+  guestModels?: readonly string[];
 };
 
 const padded = (length: number) => (length + 3) & ~3;
 
 /** A picture as bytes: [length of the JSON][JSON][memory][drawing][lists], each a multiple of 4 long. */
-export function packPicture({ memory, drawing, lists, scene, movie, origins }: Picture): Uint8Array {
+export function packPicture({
+  memory,
+  drawing,
+  lists,
+  scene,
+  movie,
+  origins,
+  guestModels,
+}: Picture): Uint8Array {
   const contents: Contents = {
     drawing: drawing.length,
     lists: [...lists].map(([address, list]) => [address, list.length]),
     scene,
     movie,
     ...(origins && { origins }),
+    ...(guestModels?.length && { guestModels }),
   };
   const json = new TextEncoder().encode(JSON.stringify(contents));
   const drawn = new Uint8Array(drawing.buffer, drawing.byteOffset, drawing.byteLength);
@@ -124,5 +135,6 @@ export function unpackPicture(bytes: Uint8Array): Picture {
     scene: contents.scene,
     movie: contents.movie,
     ...(contents.origins && { origins: contents.origins }),
+    ...(contents.guestModels && { guestModels: contents.guestModels }),
   };
 }

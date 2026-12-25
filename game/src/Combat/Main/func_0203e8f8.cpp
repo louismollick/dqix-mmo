@@ -1,10 +1,8 @@
+#include "host.h"
 #include <globaldefs.h>
 #include "NitroSDK/Graphics3D/RenderConfig.h"
 #include "NitroSDK/Graphics3D/Graphics3D.h"
 #include "NitroSDK/Matrix.h"
-#include "NitroSDK/VRAM.h"
-#include "NitroSDK/LoadToVRAM.h"
-#include "NitroSDK/Cache.h"
 #include "NitroSDK/Timing.h"
 #include "Graphics/LightingManager.h"
 #include "Graphics/LightingInfo.h"
@@ -77,14 +75,6 @@ struct Struct_020e7980 {
     unsigned short edgeColors_0_[8];
 };
 
-struct Struct_0203e624 {
-    unsigned short* unknown_0_;
-    unsigned short unknown_4_;
-    unsigned short unknown_6_;
-    unsigned short unknown_8_;
-    unsigned short unknown_a_;
-};
-
 extern "C" Struct_0203e8f8_2* GetNPCSpriteSlotOfSprite_0203f008(Struct_0203f008* sprite);
 extern "C" void func_020c555c(const unsigned short* arg0);
 extern "C" void Set3DClearColorAndDepth_020c5588(int color, int alpha, int depth, int polygonId, int isFogEnabled);
@@ -95,9 +85,7 @@ extern "C" Vector3i func_020407c4(Struct_0203e8f8* arg0);
 extern "C" void ResetGeometryEngine_020c52e8(void);
 extern "C" void ResetMatrixStacks_020c5414(void);
 extern "C" void DrawPartyMember_ov017_0218eafc(GameResources* gameResources, int memberIndex);
-extern "C" int func_0203e7b4(Struct_0203e624* arg0, void* arg1, unsigned char* arg2, void* arg3, unsigned int arg4, int arg5, int arg6, int arg7, int arg8);
 extern "C" unsigned int FindNPCSpriteDataAnimation_02040184(void* spriteData, const char* animationName);
-extern "C" unsigned int func_020d8524(void* arg0, const void* arg1, unsigned int arg2);
 extern "C" Zone3D* GetZone3D_02012fe4(void);
 
 struct Struct_021075f4;
@@ -141,23 +129,8 @@ static inline int inline_0203e8f8(int arg0, int arg1)
 // USA: RenderGameObjectToNPCSprite_0203e8f8
 extern "C" ARM int RenderGameObjectToNPCSprite_0203e8f8(void* unused, Struct_0203e8f8* npc, SafeAllocator* allocator)
 {
-    const unsigned short var41 = 0x18c8;
-    const int var42 = 0x40;
-    const int var43 = 0x50;
-    const unsigned short var44 = 0x1999;
-    const int var45 = 0x78;
-    const int var46 = 3;
-    const int var47 = 0x50;
-    const int var48 = 0x8f;
-    const int var49 = 0xc0;
     Struct_020e7980 edgeColorTable;
-    int pieceHeight;
     GameResources* resources;
-    int banks;
-    unsigned int pieceWidth;
-    unsigned char* pieceRow;
-    unsigned char* bitmapRow;
-    unsigned int k;
     Struct_0203e8f8_2* slot;
     int offsetX;
     int offsetZ;
@@ -190,9 +163,6 @@ extern "C" ARM int RenderGameObjectToNPCSprite_0203e8f8(void* unused, Struct_020
     Swap3DBuffers_020d86d0(0, 0);
     WaitForVBlank_020c9820();
     LockStagedTextureVRAMCopying();
-    banks = GetTextureImageVRAMBanks();
-    MapVRAMBanksToTextureImage(banks & ~VRAM_BANK_D);
-    MapVRAMBanksToLCDC(VRAM_BANK_D);
     npc->pGameObject_1c_->EnableFlag(0x10);
     Vector3i position = GetNPCPosition_020406f8(npc);
     Vector3i rotation = func_020407c4(npc);
@@ -244,56 +214,30 @@ extern "C" ARM int RenderGameObjectToNPCSprite_0203e8f8(void* unused, Struct_020
     }
     Nitro3D_FlushFifoQueue();
     Swap3DBuffers_020d86d0(0, 0);
+    // The DS captured these poses from its display, then quantized the
+    // pixels into a sprite. The server has no display. Keep the model and
+    // the crop of each piece instead, using palette IDs above the real banks.
+    int guest = host_guest(false);
     WaitForVBlank_020c9820();
-    *(volatile unsigned int*)0x4000064 = 0x812b0010;
     WaitForVBlank_020c9820();
-    CleanInvalidateCacheRange((const void*)((void*)0x06870000), 0x10000);
-    Struct_0203e624 palette;
-    {
-        void* paletteColors = allocator->Allocate(slot->paletteColorCount_1c_ * 2);
-        unsigned char* bitmap = (unsigned char*)allocator->Allocate(0x3c00);
-        if (paletteColors != 0 && bitmap != 0 && func_0203e7b4(&palette, paletteColors, bitmap, (void*)0x06870000, slot->paletteColorCount_1c_, 0xc0, 0x50, 0x100, 0x80))
-        {
-            const Struct_020e7990* view;
-            unsigned int i;
-            CleanInvalidateCacheRange((const void*)(paletteColors), slot->paletteColorCount_1c_ * 2);
-            MemoryMapTexturePalette();
-            LoadToTexturePalette(paletteColors, slot->paletteVRAMOffset_24_, slot->paletteColorCount_1c_ * 2);
-            MemoryUnmapTexturePalette();
-            CleanInvalidateCacheRange((const void*)(bitmap), 0x8000);
-            view = data_020e7990;
-            for (i = 0; i < 3; i++, view++)
-            {
-                unsigned int animationIndex = FindNPCSpriteDataAnimation_02040184(&slot->spriteData_10_, view->animationName_0_);
-                Struct_0203e8f8_5* animation = (slot->animationCount_28_ <= animationIndex) ? 0 : &slot->pAnimations_2c_[animationIndex];
-                if (animation != 0 && animation->pFrameTextureIndices_10_ != 0)
-                {
-                    unsigned int textureIndex = *animation->pFrameTextureIndices_10_;
-                    Struct_0203e8f8_3* texture = (slot->numTextures_16_ <= textureIndex) ? 0 : &slot->pTextures_18_[textureIndex];
-                    if (texture != 0)
-                    {
-                        Struct_0203e8f8_4* piece = texture->pPieces_8_;
-                        unsigned int j;
-                        for (j = 0; j < texture->numPieces_4_; j++, piece++)
-                        {
-                            pieceWidth = 1 << (piece->logWidth_4_ + 3);
-                            pieceHeight = 1 << (piece->logHeight_6_ + 3);
-                            bitmapRow = &bitmap[(view->bitmapY_5_ + piece->y_2_) * 0xc0];
-                            bitmapRow = &bitmapRow[view->bitmapX_4_ + piece->x_0_];
-                            for (pieceRow = piece->pData_c_, k = 0; k < pieceHeight; k++, pieceRow += pieceWidth, bitmapRow += 0xc0)
-                            {
-                                func_020d8524(pieceRow, bitmapRow, pieceWidth);
-                            }
-                        }
-                    }
-                }
+    if (guest >= 0) {
+        slot->paletteVRAMOffset_24_ = (0x1f00 + guest) << 4;
+        for (const auto& view : data_020e7990) {
+            unsigned index = FindNPCSpriteDataAnimation_02040184(&slot->spriteData_10_, view.animationName_0_);
+            if (index >= slot->animationCount_28_) continue;
+            const auto* frames = slot->pAnimations_2c_[index].pFrameTextureIndices_10_;
+            if (!frames || *frames >= slot->numTextures_16_) continue;
+            const auto& texture = slot->pTextures_18_[*frames];
+            for (unsigned j = 0; j < texture.numPieces_4_; ++j) {
+                const auto& piece = texture.pPieces_8_[j];
+                piece.pData_c_[0] = view.bitmapX_4_ + piece.x_0_;
+                piece.pData_c_[1] = view.bitmapY_5_ + piece.y_2_;
             }
         }
     }
     npc->pGameObject_1c_->position_ = position;
     npc->pGameObject_1c_->rotation_ = rotation;
     GetCurrentTimestamp();
-    MapVRAMBanksToTextureImage(banks);
     UnlockStagedTextureVRAMCopying();
     {
         LightingManager* lightingManager = LightingManager::GetInstance();

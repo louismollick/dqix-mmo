@@ -222,13 +222,13 @@ export function GameView({ rom, hero, language, setLanguage, exit }: Props) {
         key={`chat-${attempt}`}
         hero={hero}
         asking={!!asking || controls}
-        compact={!!hud?.party?.battle || !hud?.party || hud.layout !== "field"}
+        compact={!!hud?.guestCard || !!hud?.party?.battle || !hud?.party || hud.layout !== "field"}
         subscribe={subscribe}
         send={(action) => current.current?.social(action)}
       />
       <TouchControls />
       <div
-        className={`absolute right-2 top-1 z-20 flex text-sm max-[760px]:text-xs font-bold text-white [text-shadow:0_1px_3px_black,0_0_3px_black] ${hud?.map ? "mr-[calc(var(--map-size)+8px)]" : ""} ${hud?.map && hud.layout === "menu" ? "flex-col items-end gap-1" : "gap-4 max-[760px]:gap-2"}`}
+        className={`absolute ${hud?.guestCard ? "left-1/2 -translate-x-1/2" : "right-2"} top-1 z-20 flex text-sm max-[760px]:text-xs font-bold text-white [text-shadow:0_1px_3px_black,0_0_3px_black] ${hud?.map ? "mr-[calc(var(--map-size)+8px)]" : ""} ${hud?.map && hud.layout === "menu" ? "flex-col items-end gap-1" : "gap-4 max-[760px]:gap-2"}`}
       >
         {hud?.skip && !message && !asking && (
           <button type="button" onClick={() => hud.skip && ask(hud.skip)}>

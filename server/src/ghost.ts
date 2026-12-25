@@ -117,12 +117,16 @@ export function ghostsFor(viewer: Console, others: Iterable<Console>): Projected
   return ghosts;
 }
 
-function project(target: Uint32Array, source: Uint32Array, other: Console): ProjectedGhost | undefined {
+export function project(
+  target: Uint32Array | undefined,
+  source: Uint32Array,
+  other: Console,
+): ProjectedGhost | undefined {
   const memory = other.memory;
   const drawing = source.slice();
   const signed = new Int32Array(drawing.buffer);
   const from = signed.slice(VIEW, VIEW + 12);
-  const to = new Int32Array(target.buffer, target.byteOffset + VIEW * 4, 12);
+  const to = target && new Int32Array(target.buffer, target.byteOffset + VIEW * 4, 12);
   const lists = new Map<number, Uint8Array>();
   const bank = materials(memory);
   let mode = 0;
@@ -133,8 +137,9 @@ function project(target: Uint32Array, source: Uint32Array, other: Console): Proj
     i = at + (header >>> 8);
     if (i > drawing.length) return;
     if (header === 0x110) mode = drawing[at] ?? 0;
-    if (header === 0x1016 && mode === 0) drawing.set(target.subarray(PROJECTION, PROJECTION + 16), at);
-    if (header === 0xc17 && (mode === 1 || mode === 2)) {
+    if (target && header === 0x1016 && mode === 0)
+      drawing.set(target.subarray(PROJECTION, PROJECTION + 16), at);
+    if (to && header === 0xc17 && (mode === 1 || mode === 2)) {
       const matrix = signed.subarray(at, i);
       if (matrix.every((v, j) => v === from[j])) matrix.set(to);
       else {

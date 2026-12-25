@@ -1,3 +1,4 @@
+#include "host.h"
 #include <globaldefs.h>
 extern unsigned char g_fileScratchSpace[0x30000] __attribute__((aligned(4)));
 #include "Memory/SafeAllocator.h"
@@ -303,6 +304,7 @@ static inline void inline_0203d028_6(void* arg0, int arg1)
 // USA: CreateZoneNPCs_0203d028
 extern "C" ARM void CreateZoneNPCs_0203d028(struct Struct_0203d028_25* npcManager, void* arg1, SafeAllocator* allocator, char* textureArena)
 {
+    host_guest(true);
     if (func_020652b4((struct Struct_020652b4*)&npcManager->npcDataList_90_) ||
         func_0206dda4((int*)&npcManager->pPlacementList_94_))
     {

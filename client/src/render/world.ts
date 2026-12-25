@@ -2,8 +2,9 @@
  * The second half of the DS's 3D chip: fills the polygons, on the graphics card, at any size and as wide as
  * the window. The result is a texture (`World.texture`): the colours, and how solid each pixel is.
  */
+import type { Ghost } from "@dqix/wire/ghost";
 import { NO_CORNER, POLYGON, type Polygons } from "./geometry.ts";
-import type { GhostModel } from "./ghost.ts";
+import { GhostModel } from "./ghost.ts";
 import { type Gl, newProgram, newTexture, WHOLE } from "./gl.ts";
 import type { Ink } from "./ink.ts";
 import type { Memory } from "./memory.ts";
@@ -45,7 +46,7 @@ layout(location = 0) out vec4 colourOut;
 // blending see-through pixels leaves the rest as it was, while the larger alpha wins
 layout(location = 1) out vec4 marksOut;
 uniform sampler2D image;
-uniform vec2 size;
+uniform vec4 piece;         // logical size, then top-left in a guest atlas (negative x for a normal texture)
 uniform bool isSmooth;      // see-through levels are drawn as slopes instead of steps
 uniform bool isHighlight;
 uniform int leastAlpha;     // pixels must be more solid than this
@@ -72,7 +73,15 @@ void main() {
   }
   ivec3 colour = vertex;
   if ((kind.z & 1u) != 0u) {
-    ivec4 texel = steps(texture(image, dot / size));
+    vec2 size = piece.xy;
+    ivec4 texel;
+    if (piece.z < 0.0) texel = steps(texture(image, dot / size));
+    else {
+      // Framebuffer copies have the bottom row first. Clamp within this piece, not the whole atlas.
+      ivec2 pixel = ivec2(piece.zw + clamp(floor(dot), vec2(0.0), size - 1.0));
+      pixel.y = textureSize(image, 0).y - 1 - pixel.y;
+      texel = steps(texelFetch(image, pixel, 0));
+    }
     if (isSmooth) {
       // where the DS draws nothing, nothing is drawn; elsewhere the four dots around, by how solid they are
       if (texel.a <= leastAlpha) discard;
@@ -241,6 +250,8 @@ export class World {
   private targets: WebGLTexture[] = [];
   private data = new ArrayBuffer(STRIDE * 3 * 8192);
   private batches: Batch[] = [];
+  private guests: readonly Ghost[] = [];
+  private readonly atlases = new Map<Ghost, WebGLTexture>();
 
   constructor(
     private readonly gl: Gl,
@@ -298,17 +309,52 @@ export class World {
     gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, this.texture, 0);
   }
 
+  /** A changed roster invalidates the field picture. Reordering guests only changes their palette slots. */
+  showGuests(guests: readonly Ghost[]) {
+    const count = Math.min(guests.length, 30);
+    if (count === this.guests.length && this.guests.every((guest, i) => guest === guests[i])) return false;
+    const { gl, atlases } = this;
+    this.guests = guests.slice(0, count);
+    for (const [guest, atlas] of atlases) {
+      if (this.guests.includes(guest)) continue;
+      gl.deleteTexture(atlas);
+      atlases.delete(guest);
+    }
+    for (const guest of this.guests) {
+      if (atlases.has(guest)) continue;
+      const model = new GhostModel(gl);
+      model.show(guest);
+      this.render(model.polygons, { scale: 1, side: 0, isSnapped: true }, [], model.textures);
+      // Only the top-left 192 x 80 of the game's capture contains the three poses.
+      const atlas = newTexture(gl, gl.RGBA8, 192, 80);
+      gl.copyTexSubImage2D(gl.TEXTURE_2D, 0, 0, 0, 0, 192 - 80, 192, 80);
+      atlases.set(guest, atlas);
+      model.textures.dispose();
+    }
+    return true;
+  }
+
+  private guestAtlas(bank: Textures, palette: number) {
+    if (bank !== this.textures || palette < 0x1f00) return;
+    const guest = this.guests[palette - 0x1f00];
+    return guest && this.atlases.get(guest);
+  }
+
   /** Draws the polygons into `texture`. */
   draw(polygons: Polygons, view: WorldView, ghosts: readonly GhostModel[] = []) {
+    this.render(polygons, view, ghosts);
+  }
+
+  private render(polygons: Polygons, view: WorldView, ghosts: readonly GhostModel[], guest?: Textures) {
     const { gl, memory, fill, finish } = this;
     this.resize((256 + 2 * view.side) * view.scale, 192 * view.scale);
-    this.textures.begin(view.scale);
-    const control = memory.main.registers.halves[0x60 >> 1] ?? 0;
-    const bits = this.build(polygons, view, (control & 1) !== 0, ghosts);
+    // Guest captures use textures, blending and outlines on a transparent background without field fog.
+    const control = guest ? 0x29 : (memory.main.registers.halves[0x60 >> 1] ?? 0);
+    const bits = this.build(polygons, view, (control & 1) !== 0, ghosts, guest ?? this.textures);
 
     const table = (address: number) => address - 0x04000330;
-    const clear = memory.tables.words[table(0x04000350) >> 2] ?? 0;
-    const clearDepth = (memory.tables.halves[table(0x04000354) >> 1] ?? 0) & 0x7fff;
+    const clear = guest ? 0 : (memory.tables.words[table(0x04000350) >> 2] ?? 0);
+    const clearDepth = guest ? 0x7fff : (memory.tables.halves[table(0x04000354) >> 1] ?? 0) & 0x7fff;
     const isW = (polygons.mode & 2) !== 0;
     const channel = (word: number, i: number) => ((word >> (i * 5)) & 31) / 31;
 
@@ -364,7 +410,7 @@ export class World {
       gl.uniform1i(finish.at(name), i);
     });
     const { halves, bytes } = memory.tables;
-    const edges = halves.subarray(0, 8);
+    const edges = guest ? new Uint32Array(8).fill(0x18c8) : halves.subarray(0, 8);
     const fogColour = memory.tables.words[table(0x04000358) >> 2] ?? 0;
     const fogTable = bytes.subarray(table(0x04000360), table(0x04000360) + 32);
     gl.uniform1i(finish.at("hasOutlines"), (control >> 5) & 1);
@@ -397,13 +443,15 @@ export class World {
     view: WorldView,
     hasTextures: boolean,
     ghosts: readonly GhostModel[],
+    bank: Textures,
   ): Uint8Array {
     this.batches.length = 0;
     this.vertices = 0;
     const count = ghosts.reduce((sum, ghost) => sum + ghost.polygons.count, polygons.count);
     if (this.data.byteLength < count * 12 * STRIDE) this.data = new ArrayBuffer(count * 12 * STRIDE);
     const isW = (polygons.mode & 2) !== 0;
-    this.append(polygons, view, hasTextures, isW, this.textures);
+    bank.begin(view.scale);
+    this.append(polygons, view, hasTextures, isW, bank);
     for (const ghost of ghosts) {
       ghost.textures.begin(view.scale);
       this.append(ghost.polygons, view, hasTextures, isW, ghost.textures);
@@ -466,7 +514,8 @@ export class World {
       const [attribute = 0, image = 0] = [attributes[i], textures[i]];
       const alpha = (attribute >> 16) & 31;
       if ((alpha > 0 && alpha < 31) || hasLevels(image)) return true;
-      return hasTextures && bank.isLetter(image, palettes[i] ?? 0);
+      const palette = palettes[i] ?? 0;
+      return hasTextures && !this.guestAtlas(bank, palette) && bank.isLetter(image, palette);
     };
     /** Solid polygons first, then the see-through ones, as they were sent. */
     const [solid, through]: [number[], number[]] = [[], []];
@@ -543,11 +592,18 @@ export class World {
     let isInVolume = false;
     for (const batch of this.batches) {
       const { image } = batch;
-      const kept = image ? batch.bank.get(image, batch.palette) : undefined;
-      gl.bindTexture(gl.TEXTURE_2D, kept?.texture ?? this.plain);
+      const atlas = this.guestAtlas(batch.bank, batch.palette);
+      const kept = image && !atlas ? batch.bank.get(image, batch.palette) : undefined;
+      gl.bindTexture(gl.TEXTURE_2D, atlas ?? kept?.texture ?? this.plain);
       gl.bindSampler(0, this.samplers[((image >> 16) & 15) + (kept?.isLetter ? 16 : 0)] ?? null);
-      gl.uniform2f(fill.at("size"), image ? widthOf(image) : 1, image ? heightOf(image) : 1);
-      gl.uniform1i(fill.at("isSmooth"), isSharp && hasLevels(image) ? 1 : 0);
+      gl.uniform4f(
+        fill.at("piece"),
+        widthOf(image),
+        heightOf(image),
+        atlas ? image & 255 : -1,
+        (image >> 8) & 255,
+      );
+      gl.uniform1i(fill.at("isSmooth"), !atlas && isSharp && hasLevels(image) ? 1 : 0);
       gl.uniform1i(fill.at("part"), 0);
       gl.depthMask(batch.setsDepth);
       gl.depthFunc(batch.sameDepth ? gl.LEQUAL : gl.LESS);

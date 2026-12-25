@@ -3,7 +3,8 @@
 
 struct NPCSpriteCache_02040468;
 struct Struct_0203f370_4 {
-    char unknown_0_[0x10];
+    char unknown_0_[0x24];
+    unsigned int paletteVRAMOffset_24_;
 };
 extern "C" struct Struct_0203f370_4* GetNPCSpriteSlot_02040468(struct NPCSpriteCache_02040468* spriteCache, int slotIndex);
 
@@ -49,6 +50,12 @@ extern "C" ARM void UploadNPCSpriteTexture_0203f370(struct Struct_0203f370_3* sp
 
     struct Struct_0203f370_4* slot = GetNPCSpriteSlot_02040468(sprite->pSpriteCache_0_, sprite->slotIndex_28_);
     if (slot == 0) return;
+    if (slot->paletteVRAMOffset_24_ >= 0x1f000) {
+        // The texture pieces contain crop coordinates, not image data.
+        sprite->displayedAnimationIndex_44_ = sprite->animationIndex_30_;
+        sprite->displayedFrameIndex_48_ = sprite->currentFrameIndex_34_;
+        return;
+    }
 
     struct Struct_0203f370* animation = (struct Struct_0203f370*)func_0203f1c8((unsigned char*)slot + 0x10, sprite->animationIndex_30_);
     if (animation == 0) return;

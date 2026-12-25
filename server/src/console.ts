@@ -12,8 +12,12 @@ import { PALETTE_ORIGIN, PALETTES } from "@dqix/rom/palettes";
 import { type Module, readProgram } from "@dqix/rom/program";
 import { latin1, Rom } from "@dqix/rom/rom";
 import { Loader } from "@dqix/sound/load";
+import { ArtIndex } from "@dqix/wire/art";
+import { Writer } from "@dqix/wire/bytes";
+import { writeModel } from "@dqix/wire/stream";
 import { border, letter, WINDOW_TILES } from "@dqix/wire/tiles";
 import { readMap } from "./collection.ts";
+import { project } from "./ghost.ts";
 import { Origins } from "./origins.ts";
 import { hasQuickSave, keepsRoster, resumeSlot, SLOT, storable, summarize } from "./save.ts";
 import { readSales, type Sales, SHOP, shopWeek, stock } from "./shop.ts";
@@ -32,6 +36,7 @@ export type Program = {
   code: WebAssembly.Module;
   build: Build;
   rom: Rom;
+  readonly art: ArtIndex;
   modules: Module[];
   /** The sequences and instruments that games played so far. */
   sounds: Loader;
@@ -40,6 +45,7 @@ export type Program = {
 export function loadProgram(buildDir: string, romPath: string, shopPath = process.env.DQIX_SHOP): Program {
   const bytes = readFileSync(romPath);
   const rom = new Rom((offset, length) => bytes.subarray(offset, offset + length));
+  let art: ArtIndex | undefined;
   const code = readFileSync(join(buildDir, "game.wasm"));
   const shop = shopPath ? readFileSync(shopPath, "utf8") : null;
   const manifest = readFileSync(join(buildDir, "game.json"));
@@ -54,6 +60,10 @@ export function loadProgram(buildDir: string, romPath: string, shopPath = proces
       hash.update(file).update(readFileSync(join(source, file)));
   }
   return {
+    get art() {
+      art ??= new ArtIndex(rom);
+      return art;
+    },
     sales: shop === null ? null : readSales(shop),
     letters: readFont(rom.file("data/pack_lv5/fi_me.bin"), rom.file("data/pack_lv5/fd_me.bin")).map(
       (g) => g.code,
@@ -171,6 +181,8 @@ export class Console {
   /** What the game plays: `sound.messages` are for the client, after every frame. */
   readonly sound: Sound;
   readonly origins = new Origins();
+  // Immutable snapshots for reconnects, including during a room load.
+  guestModels: readonly string[] = [];
   /** The slot that runs, or ran when the frame ended. */
   #slot = 0;
   #week: number | undefined;
@@ -237,6 +249,22 @@ export class Console {
           if (index !== undefined)
             this.origins.read(dst, GLYPH_SIZE, index * GLYPH_SIZE, glyphOrigin(font, style));
         },
+        host_guest: (reset: number) => {
+          if (reset) {
+            this.guestModels = [];
+            return -1;
+          }
+          if (this.guestModels.length >= 30) return -1;
+          const at = this.view.getUint32(this.game.gDrawn.value, true);
+          const size = this.view.getUint32(at, true);
+          if (!size || size > 0x20000) return -1;
+          const model = project(undefined, new Uint32Array(this.memory.buffer, at + 4, size), this);
+          if (!model) return -1;
+          const out = new Writer();
+          writeModel(out, program.art, model);
+          this.guestModels = [...this.guestModels, Buffer.from(out.bytes).toString("base64")];
+          return this.guestModels.length - 1;
+        },
         host_map_row: (src: number, dst: number, bytes: number, base: number) =>
           this.origins.mapRow(src, dst, bytes, base),
         host_copy: (src: number, dst: number, length: number) => this.origins.copy(src, dst, length),
@@ -291,7 +319,11 @@ export class Console {
   state(): Uint8Array {
     const pieces = this.#pieces();
     const metadata = new TextEncoder().encode(
-      JSON.stringify({ sound: this.sound.state, origins: this.origins.ranges }),
+      JSON.stringify({
+        sound: this.sound.state,
+        origins: this.origins.ranges,
+        guestModels: this.guestModels,
+      }),
     );
     const metadataAt = STATE_HEADER + pieces.length * (4 + PIECE);
     const out = new Uint8Array(metadataAt + metadata.length);
@@ -316,11 +348,12 @@ export class Console {
     for (const at of this.#pieces()) this.memory.fill(0, at, at + PIECE);
     const count = view.getUint32(8, true);
     const metadataAt = STATE_HEADER + count * (4 + PIECE);
-    const { sound, origins } = JSON.parse(
+    const { sound, origins, guestModels } = JSON.parse(
       new TextDecoder().decode(state.subarray(metadataAt, metadataAt + view.getUint32(12, true))),
     );
     this.sound.state = sound;
     this.origins.ranges = origins;
+    this.guestModels = guestModels;
     for (let i = 0; i < count; i++) {
       const from = STATE_HEADER + i * (4 + PIECE);
       this.memory.set(state.subarray(from + 4, from + 4 + PIECE), view.getUint32(from, true));

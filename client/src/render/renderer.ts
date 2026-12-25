@@ -142,7 +142,9 @@ export class Renderer {
     scene,
     movie,
     ghosts = [],
-  }: Omit<Picture, "memory"> & { ghosts?: readonly Ghost[] }) {
+    guests = [],
+  }: Omit<Picture, "memory"> & { ghosts?: readonly Ghost[]; guests?: readonly Ghost[] }) {
+    if (this.world.showGuests(guests)) this.worldKey = "";
     while (this.ghosts.length > ghosts.length) {
       this.ghosts.pop()?.textures.dispose();
       this.worldKey = "";

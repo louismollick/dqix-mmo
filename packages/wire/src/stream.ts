@@ -22,13 +22,20 @@ const PIECE = 8;
 /** 3D command lists that weren't drawn for this many pictures are forgotten, on both sides. */
 const KEPT = 600;
 
-type Extras = { scene?: Scene; movie?: MovieCue | null; sound?: SoundMessage[] };
+type Extras = {
+  // Guests enter one at a time. Null retains a model at the same slot.
+  guestModels?: (string | null)[];
+  scene?: Scene;
+  movie?: MovieCue | null;
+  sound?: SoundMessage[];
+};
 
 /** What the game shows now. The memory is the game's own, whole. */
 export type Shown = {
   /** Counts the game's frames, 60 a second. */
   frame: number;
   origins?: Picture["origins"];
+  guestModels?: Picture["guestModels"];
   memory: Uint8Array;
   /** The 3D commands, and a number that changes with every new 3D picture. */
   drawing: Uint32Array;
@@ -79,6 +86,57 @@ function* drawn(drawing: Uint32Array): Generator<[number, number]> {
   }
 }
 
+/** A field Ghost is a delta. An inn guest uses the same model format, captured
+ * just once before the temporary NPC model and its textures are released. */
+export function writeModel(
+  out: Writer,
+  art: ArtIndex,
+  { drawing, lists, textures, source }: ProjectedGhost,
+  old?: Ghost,
+) {
+  for (const [id, size] of drawn(drawing)) {
+    if (!size || lists.get(id)?.length !== size) throw new Error("Invalid Ghost mesh");
+  }
+  if (old && drawing.length === old.drawing.length && next(drawing, old.drawing, 0) === drawing.length)
+    out.number(0);
+  else {
+    const changes = compare(old?.drawing ?? new Uint32Array(), drawing);
+    out.number(changes.length);
+    out.data(inPlanes(changes));
+  }
+  assets(out, art, lists, old?.lists, true);
+  assets(out, art, textures, old?.textures, false, source);
+}
+
+/** [key + 1][words][art]. Zero words remove a mesh or texture. Zero key ends the changes. */
+function assets(
+  out: Writer,
+  art: ArtIndex,
+  now: Map<number, Uint8Array>,
+  old: Map<number, Uint8Array> | undefined,
+  mesh: boolean,
+  source?: ProjectedGhost["source"],
+) {
+  for (const [id, bytes] of now) {
+    const words = asWords(bytes);
+    const before = old?.get(id);
+    if (before?.length === bytes.length && next(words, asWords(before), 0) === words.length) continue;
+    out.number(id + 1);
+    out.number(words.length);
+    const address = source?.addresses.get(id);
+    if (mesh) art.meshes.write(out, words);
+    else if (source && address !== undefined) art.upload(out, words, address, source.origins);
+    else art.write(out, words);
+  }
+  if (old)
+    for (const id of old.keys()) {
+      if (now.has(id)) continue;
+      out.number(id + 1);
+      out.number(0);
+    }
+  out.number(0);
+}
+
 /** The server's side: one for each client. */
 export class Encoder {
   readonly #art: ArtIndex;
@@ -88,6 +146,7 @@ export class Encoder {
   #drawing = new Uint32Array(0);
   #drawingNumber = -1;
   #ghosts: readonly Ghost[] = [];
+  #guestModels: readonly string[] | undefined;
   #extras = "";
   #movie = "";
 
@@ -157,24 +216,19 @@ export class Encoder {
     }
 
     out.number(ghosts.length);
-    ghosts.forEach(({ drawing, lists, textures, source }, i) => {
-      const old = this.#ghosts[i];
-      for (const [id, size] of drawn(drawing)) {
-        if (!size || lists.get(id)?.length !== size) throw new Error("Invalid Ghost mesh");
-      }
-      if (old && drawing.length === old.drawing.length && next(drawing, old.drawing, 0) === drawing.length)
-        out.number(0);
-      else {
-        const changes = compare(old?.drawing ?? new Uint32Array(), drawing);
-        out.number(changes.length);
-        out.data(inPlanes(changes));
-      }
-      this.#assets(lists, old?.lists, true);
-      this.#assets(textures, old?.textures, false, source);
+    ghosts.forEach((ghost, i) => {
+      writeModel(out, this.#art, ghost, this.#ghosts[i]);
     });
     this.#ghosts = ghosts;
 
     const extras: Extras = {};
+    if (shown.guestModels !== this.#guestModels) {
+      if (shown.guestModels?.length || this.#guestModels?.length)
+        extras.guestModels = (shown.guestModels ?? []).map((packet, i) =>
+          packet === this.#guestModels?.[i] ? null : packet,
+        );
+      this.#guestModels = shown.guestModels;
+    }
     const [sceneText, movieText] = [JSON.stringify(scene), JSON.stringify(movie)];
     if (sceneText !== this.#extras) extras.scene = scene;
     if (movieText !== this.#movie) extras.movie = movie && this.#art.movies.cue(movie);
@@ -183,34 +237,6 @@ export class Encoder {
     this.#movie = movieText;
     if (Object.keys(extras).length) out.text(JSON.stringify(extras));
     return out.bytes;
-  }
-
-  /** [key + 1][words][art]. Zero words remove a mesh or texture. Zero key ends the changes. */
-  #assets(
-    now: Map<number, Uint8Array>,
-    old: Map<number, Uint8Array> | undefined,
-    mesh: boolean,
-    source?: ProjectedGhost["source"],
-  ) {
-    const out = this.#out;
-    for (const [id, bytes] of now) {
-      const words = asWords(bytes);
-      const before = old?.get(id);
-      if (before?.length === bytes.length && next(words, asWords(before), 0) === words.length) continue;
-      out.number(id + 1);
-      out.number(words.length);
-      const address = source?.addresses.get(id);
-      if (mesh) this.#art.meshes.write(out, words);
-      else if (source && address !== undefined) this.#art.upload(out, words, address, source.origins);
-      else this.#art.write(out, words);
-    }
-    if (old)
-      for (const id of old.keys()) {
-        if (now.has(id)) continue;
-        out.number(id + 1);
-        out.number(0);
-      }
-    out.number(0);
   }
 
   /** The lists that are new or not what they were: [address][words][art], then 0. */
@@ -246,6 +272,7 @@ export type Update = {
   /** The number of the last input the game had seen. */
   input: number;
   ghosts: Ghost[];
+  guests: Ghost[];
   memory: { address: number; data: Uint8Array<ArrayBuffer> }[];
   /** The same array as before while the game has no new 3D picture. */
   drawing: Uint32Array;
@@ -261,6 +288,7 @@ export class Decoder {
   readonly #lists = new Lists();
   #drawing = new Uint32Array(0);
   #ghosts: Ghost[] = [];
+  #guests: Ghost[] = [];
   #scene: Scene = { overlays: [], map: "", place: 0 };
   #movie: Movie | null = null;
 
@@ -293,17 +321,21 @@ export class Decoder {
       this.#drawing = apply(this.#drawing, fromPlanes(changes));
       this.#lists.use(new Set([...drawn(this.#drawing)].map(([address]) => address)));
     }
-    this.#ghosts = Array.from({ length: from.number() }, (_, i) => {
-      const old = this.#ghosts[i];
-      const size = from.number();
-      const previous = old?.drawing ?? new Uint32Array();
-      const drawing = size ? apply(previous, fromPlanes(from.data(size * 4))) : previous;
-      const lists = this.#assets(from, old?.lists, true);
-      const textures = this.#assets(from, old?.textures, false);
-      if (old && !size && lists === old.lists && textures === old.textures) return old;
-      return { drawing, lists, textures };
-    });
+    this.#ghosts = Array.from({ length: from.number() }, (_, i) => this.#model(from, this.#ghosts[i]));
     const extras: Extras = from.isDone ? {} : JSON.parse(from.text());
+    if (extras.guestModels) {
+      if (!Array.isArray(extras.guestModels) || extras.guestModels.length > 30)
+        throw new Error("Invalid inn guest list");
+      this.#guests = extras.guestModels.map((packet, i) => {
+        const old = this.#guests[i];
+        if (packet === null && old) return old;
+        if (typeof packet !== "string") throw new Error("Missing inn guest model");
+        const reader = new Reader(Uint8Array.from(atob(packet), (c) => c.charCodeAt(0)));
+        const model = this.#model(reader);
+        if (!reader.isDone) throw new Error("Invalid inn guest model");
+        return model;
+      });
+    }
     if (extras.scene) this.#scene = extras.scene;
     if (extras.movie !== undefined) this.#movie = extras.movie && this.#art.movies.resolve(extras.movie);
     return {
@@ -313,10 +345,23 @@ export class Decoder {
       drawing: this.#drawing,
       lists: this.#lists.all(),
       ghosts: this.#ghosts,
+      guests: this.#guests,
       scene: this.#scene,
       movie: this.#movie,
       sound: extras.sound ?? [],
     };
+  }
+
+  #model(from: Reader, old?: Ghost): Ghost {
+    const size = from.number();
+    const previous = old?.drawing ?? new Uint32Array();
+    const drawing = size ? apply(previous, fromPlanes(from.data(size * 4))) : previous;
+    const lists = this.#assets(from, old?.lists, true);
+    const textures = this.#assets(from, old?.textures, false);
+    if (old && !size && lists === old.lists && textures === old.textures) return old;
+    for (const [id, bytes] of drawn(drawing))
+      if (!bytes || lists.get(id)?.length !== bytes) throw new Error("Missing model mesh");
+    return { drawing, lists, textures };
   }
 
   // Older pictures may still be waiting to be drawn. Never edit their maps.
