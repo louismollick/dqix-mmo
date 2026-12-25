@@ -216,7 +216,16 @@ extern "C" ARM void FinishLocalWirelessJoin_ov017_021b0bc0(Struct_ov017_021b0bc0
         lightingManager->dayNightTimer_ = gameState->GetDayTimer();
         lightingManager->timeOfDayIndex_ = gameState->GetTimeOfDay();
         func_ov017_0219bcac(1);
-        GetZoneEntry_0200fd0c(gameState)[0xa] = 0;
+        // The join already schedules a zone load. Use the host Hero's
+        // transmitted map and position as the destination.
+        auto* entry = GetZoneEntry_0200fd0c(gameState);
+        entry[0xa] = 0;
+        auto& host = gameState->GetPartyMemberByIndex(0)->obj3D_;
+        *(unsigned short*)entry = host.GetField06();
+        auto& position = *(Vector3i*)(entry + 0x10);
+        position = host.position_;
+        position.x += 0x1000;
+        *(short*)(entry + 0x1c) = host.rotation_.y;
         GetQuestManager_02094d6c();
         func_020965f8();
 
