@@ -1,13 +1,25 @@
-import { expect, test } from "bun:test";
+import { expect, setSystemTime, test } from "bun:test";
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Accounts, openDatabase } from "../src/accounts.ts";
-import { BUTTONS, loadProgram } from "../src/console.ts";
+import { BUTTONS, loadProgram, type Program } from "../src/console.ts";
 import { Game } from "../src/game.ts";
 import { hostOf, Visit } from "../src/visit.ts";
 
 const { DQIX_ROM = "", DQIX_PARTY_SAVES = "" } = process.env;
+async function ready(ac: Accounts, p: Program, name: string) {
+  const save = readFileSync(join(DQIX_PARTY_SAVES, `${name}.sav`));
+  const { id } = ac.provision(save);
+  const hero = ac.list(id)[0]?.id;
+  if (!hero) throw new Error("Missing Hero");
+  const game = await Game.open(ac.db, p, hero, save);
+  for (let i = 0; i < 2000 && !game.console.game.party_ready(0); i++)
+    game.advance({ buttons: i % 60 < 4 ? BUTTONS.a : 0 });
+  expect(game.console.game.party_ready(0)).toBe(1);
+  return { game, id, save };
+}
+
 test.skipIf(!DQIX_ROM || !DQIX_PARTY_SAVES)(
   "a Visit commits all players together and survives a restart and an interrupted write",
   async () => {
@@ -17,19 +29,8 @@ test.skipIf(!DQIX_ROM || !DQIX_PARTY_SAVES)(
     try {
       const p = loadProgram(join(import.meta.dir, "../../game/build"), DQIX_ROM);
       const ac = new Accounts(db);
-      async function ready(name: string) {
-        const save = readFileSync(join(DQIX_PARTY_SAVES, `${name}.sav`));
-        const { id } = ac.provision(save);
-        const hero = ac.list(id)[0]?.id;
-        if (!hero) throw new Error("Missing Hero");
-        const game = await Game.open(db, p, hero, save);
-        for (let i = 0; i < 2000 && !game.console.game.party_ready(0); i++)
-          game.advance({ buttons: i % 60 < 4 ? BUTTONS.a : 0 });
-        expect(game.console.game.party_ready(0)).toBe(1);
-        return { game, id, save };
-      }
-      const a = await ready("f0"),
-        b = await ready("1");
+      const a = await ready(ac, p, "f0"),
+        b = await ready(ac, p, "1");
       const host = a.game.hero,
         guest = b.game.hero;
       let visit = Visit.start(a.game, b.game);
@@ -85,4 +86,53 @@ test.skipIf(!DQIX_ROM || !DQIX_PARTY_SAVES)(
     }
   },
   30000,
+);
+
+test.skipIf(!DQIX_ROM || !DQIX_PARTY_SAVES)(
+  "a guest finishes the turn and goes home before the host returns to the results",
+  async () => {
+    const db = openDatabase(":memory:");
+    try {
+      const p = loadProgram(join(import.meta.dir, "../../game/build"), DQIX_ROM);
+      const accounts = new Accounts(db);
+      setSystemTime(new Date(1760000000000));
+      const host = await ready(accounts, p, "f0"),
+        guest = await ready(accounts, p, "f1");
+      let group = Visit.start(host.game, guest.game);
+      const { right, left, up, down, a } = BUTTONS;
+      const path = [left, left | up, right | up, right | down, right, right | up, right, up];
+      for (let i = 0; i < 600; i++) group.advance([]);
+      for (let i = 0; i < 800 && group.host.console.memory[0x02108eac] === 255; i++) {
+        const buttons = path[Math.floor(i / 80) % path.length] ?? 0;
+        group.advance([{ buttons }, { buttons }]);
+      }
+      const confirmGuest = (i: number) => group.advance([{ buttons: 0 }, { buttons: i % 20 < 5 ? a : 0 }]);
+      for (let i = 0; i < 700 && !group.canSuspend([0]); i++) confirmGuest(i);
+      expect(group.canSuspend([0])).toBe(true);
+      const resume = () => Visit.open(db, p, host.game.hero);
+      db.exec("CREATE TEMP TRIGGER fail BEFORE INSERT ON seats BEGIN SELECT RAISE(ABORT,'disk error'); END");
+      expect(() => group.suspend([0])).toThrow("disk error");
+      db.exec("DROP TRIGGER fail");
+      group = await resume();
+      expect(group.suspend([0])).toBe(true);
+      group = await resume();
+      expect(group.canSuspend([0])).toBe(false);
+      for (let i = 0; i < 1200 && !group.seats.get(1)?.console.game.party_field_ready(); i++) confirmGuest(i);
+      expect(group.seats.get(1)?.console.game.party_field_ready()).toBe(1);
+      expect(group.host.console.game.party_field_ready()).toBe(0);
+      const returned = group.leave(1);
+      const home = await Game.open(db, p, guest.game.hero, guest.save);
+      expect(Buffer.compare(home.console.state(), returned.console.state())).toBe(0);
+      group = await resume();
+      for (let i = 0; i < 800 && group.seats.size; i++) group.advance([{ buttons: i % 30 < 4 ? a : 0 }]);
+      expect(group.seats.size).toBe(0);
+      expect(group.host.console.game.party_ready(0)).toBe(1);
+      const solo = await Game.open(db, p, host.game.hero, host.save);
+      expect(Buffer.compare(solo.console.state(), group.host.console.state())).toBe(0);
+    } finally {
+      setSystemTime();
+      db.close();
+    }
+  },
+  20000,
 );
