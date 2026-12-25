@@ -6,7 +6,7 @@ import { Rom } from "@dqix/rom/rom";
 import { type Tables, treasureTables } from "@dqix/rom/treasure";
 import { feed } from "@dqix/sound/feed";
 import { ArtReader } from "@dqix/wire/art";
-import { type ClientMessage, FRAME_MS, type Opening } from "@dqix/wire/messages";
+import type { ClientMessage, Opening } from "@dqix/wire/messages";
 import type { SocialAction, SocialEvent } from "@dqix/wire/social";
 import { Decoder, type Update } from "@dqix/wire/stream";
 import type { PartyVitals } from "@dqix/wire/vitals";
@@ -16,7 +16,7 @@ import type { MapImage } from "../render/minimap.ts";
 import { portrait } from "../render/portrait.ts";
 import { Renderer } from "../render/renderer.ts";
 import { loadFonts } from "../render/typefaces.ts";
-import { DrawRate } from "./draw-rate.ts";
+import { Clock, DrawRate } from "./draw-rate.ts";
 import { treasureLine } from "./treasure.ts";
 
 // (TypeScript only knows it for pages without a DOM)
@@ -284,39 +284,3 @@ class Game {
     this.#feel = { answer, work: 0, pictures: 0, bytes: 0, since: now };
   }
 }
-
-/**
- * When to show each picture. They leave the server evenly and arrive
- * unevenly: they wait just long enough that nearly all of the last ones
- * would have been in time. When the connection gets better or worse, the
- * game runs a little faster or slower until the wait is right again.
- */
-class Clock {
-  /** When frame 0 is due. */
-  #start = Number.NaN;
-  /** For the last pictures: when they arrived, less when they left (as if frame 0 left at 0). */
-  readonly #trips: number[] = [];
-  /** How long the last picture had to wait. */
-  wait = 0;
-
-  arrived(frame: number, now: number) {
-    this.#trips.push(now - frame * FRAME_MS);
-    if (this.#trips.length > REMEMBERED) this.#trips.shift();
-    const sorted = this.#trips.toSorted((a, b) => a - b);
-    const right = sorted[Math.floor(sorted.length * IN_TIME)] ?? 0;
-    if (Number.isNaN(this.#start) || Math.abs(right - this.#start) > 250) this.#start = right;
-    this.#start += Math.max(-STEP, Math.min(STEP, right - this.#start));
-    this.wait = this.due(frame) - now;
-  }
-
-  due(frame: number): number {
-    return this.#start + frame * FRAME_MS;
-  }
-}
-
-/** Two seconds of pictures. */
-const REMEMBERED = 120;
-/** The part of them that has to be in time. */
-const IN_TIME = 0.95;
-/** The most the wait changes with each picture, in milliseconds. */
-const STEP = 2;
