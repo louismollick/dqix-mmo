@@ -5,7 +5,7 @@ import type { Audience, Friend, Player, Protection, SettingsAction } from "@dqix
 const newCode = () => randomBytes(5).toString("hex").toUpperCase();
 const unavailable = "That Hero is unavailable.";
 
-/** Account IDs stay in SQLite. Public IDs always refer to the specific Heroes the players picked. */
+/** Friendships link Heroes. Privacy, blocks and mutes apply to their accounts. */
 export class Friends {
   constructor(private readonly db: Database) {
     db.exec(`
@@ -15,25 +15,56 @@ export class Friends {
       CREATE TABLE IF NOT EXISTS privacy (
         account TEXT PRIMARY KEY REFERENCES accounts, audience TEXT NOT NULL
       );
-      CREATE TABLE IF NOT EXISTS friends (
-        sender TEXT REFERENCES accounts, recipient TEXT REFERENCES accounts,
-        src TEXT REFERENCES social_cards, dst TEXT REFERENCES social_cards,
-        accepted INTEGER NOT NULL DEFAULT 0, PRIMARY KEY(sender,recipient)
-      );
-      CREATE INDEX IF NOT EXISTS incoming ON friends(recipient);
-      CREATE TABLE IF NOT EXISTS protections (
-        owner TEXT REFERENCES accounts, target TEXT REFERENCES accounts,
-        hero TEXT REFERENCES social_cards, mode TEXT NOT NULL, PRIMARY KEY(owner,target)
-      );
       CREATE TABLE IF NOT EXISTS reports (
         reporter TEXT REFERENCES accounts, target TEXT REFERENCES accounts, reason TEXT NOT NULL, created INTEGER NOT NULL
       );
     `);
+    // Early preview databases keyed friendships by account. Retain the
+    // specific Heroes that sent and received each request.
+    db.transaction(() => {
+      const previous = db
+        .query("SELECT 1 FROM pragma_table_info('friends') WHERE name='sender' AND pk=1")
+        .get();
+      if (previous)
+        db.exec(`
+        DROP INDEX IF EXISTS incoming;
+        ALTER TABLE friends RENAME TO previous_friends;
+        ALTER TABLE protections RENAME TO previous_protections;
+      `);
+      db.exec(`
+      CREATE TABLE IF NOT EXISTS friends (
+        sender TEXT REFERENCES accounts, recipient TEXT REFERENCES accounts,
+        src TEXT REFERENCES social_cards, dst TEXT REFERENCES social_cards,
+        accepted INTEGER NOT NULL DEFAULT 0, PRIMARY KEY(src,dst)
+      );
+      CREATE INDEX IF NOT EXISTS incoming ON friends(dst);
+      CREATE TRIGGER IF NOT EXISTS retire_friends AFTER UPDATE OF deleted ON heroes
+        WHEN NEW.deleted IS NOT NULL BEGIN
+          DELETE FROM friends WHERE src=NEW.id OR dst=NEW.id;
+        END;
+      CREATE TABLE IF NOT EXISTS protections (
+        owner TEXT REFERENCES accounts, target TEXT REFERENCES accounts,
+        handle TEXT NOT NULL, mode TEXT NOT NULL, name TEXT NOT NULL, PRIMARY KEY(owner,target)
+      );
+      `);
+      if (previous)
+        db.exec(`
+        INSERT INTO friends SELECT f.* FROM previous_friends f
+          JOIN heroes a ON a.id=f.src JOIN heroes b ON b.id=f.dst
+          WHERE a.deleted IS NULL AND b.deleted IS NULL;
+        INSERT INTO protections SELECT p.owner,p.target,p.hero,p.mode,c.name
+          FROM previous_protections p JOIN social_cards c ON c.hero=p.hero;
+        DROP TABLE previous_friends;
+        DROP TABLE previous_protections;
+      `);
+    })();
   }
 
   owner(hero: string) {
-    return this.db.query<{ account: string }, [string]>("SELECT account FROM heroes WHERE id=?").get(hero)
-      ?.account;
+    return (
+      this.db.query<{ account: string | null }, [string]>("SELECT account FROM heroes WHERE id=?").get(hero)
+        ?.account ?? undefined
+    );
   }
 
   card(player: Player) {
@@ -70,38 +101,40 @@ export class Friends {
   #relationship(a: string, b: string) {
     return this.db
       .query<{ sender: string; src: string; dst: string; accepted: number }, string[]>(
-        "SELECT * FROM friends WHERE (sender=? AND recipient=?) OR (sender=? AND recipient=?)",
+        "SELECT * FROM friends WHERE (src=? AND dst=?) OR (src=? AND dst=?)",
       )
       .get(a, b, b, a);
   }
 
-  visible(a: string, b: string) {
+  visible(src: string, dst: string) {
+    const a = this.owner(src),
+      b = this.owner(dst);
+    if (!a || !b) return false;
     if (a === b) return true;
     if (this.#blocked(a, b)) return false;
     const audiences = [this.audience(a), this.audience(b)];
     return (
       !audiences.includes("nobody") &&
-      (!audiences.includes("friends") || !!this.#relationship(a, b)?.accepted)
+      (!audiences.includes("friends") || !!this.#relationship(src, dst)?.accepted)
     );
   }
 
-  list(account: string, connected: (hero: string) => boolean) {
+  list(account: string, hero: string, connected: (hero: string) => boolean) {
     const friends = this.db
       .query<Omit<Friend, "online">, string[]>(`
       SELECT c.hero AS id,c.name,
-        CASE WHEN f.accepted THEN 'friend' WHEN f.sender=? THEN 'pending' ELSE 'incoming' END AS state
-      FROM friends f JOIN social_cards c ON c.hero=CASE WHEN f.sender=? THEN f.dst ELSE f.src END
-      WHERE f.sender=? OR f.recipient=? ORDER BY state='incoming' DESC,c.name
+        CASE WHEN f.accepted THEN 'friend' WHEN f.src=? THEN 'pending' ELSE 'incoming' END AS state
+      FROM friends f JOIN social_cards c ON c.hero=CASE WHEN f.src=? THEN f.dst ELSE f.src END
+      JOIN heroes h ON h.id=c.hero AND h.deleted IS NULL WHERE f.src=? OR f.dst=? ORDER BY state='incoming' DESC,c.name
     `)
-      .all(account, account, account, account)
+      .all(hero, hero, hero, hero)
       .map((f) => ({
         ...f,
         online: f.state === "friend" && connected(f.id),
       }));
     const protections = this.db
       .query<Protection, [string]>(`
-      SELECT p.hero AS id,c.name,p.mode FROM protections p JOIN social_cards c ON c.hero=p.hero
-      WHERE p.owner=? ORDER BY c.name
+      SELECT handle AS id,name,mode FROM protections WHERE owner=? ORDER BY name
     `)
       .all(account);
     return { friends, protections, audience: this.audience(account) };
@@ -126,6 +159,10 @@ export class Friends {
           .get(action.code)?.hero
       : action.id;
     if (!id) return unavailable;
+    if (action.type === "protect" && action.mode === "allow") {
+      this.db.query("DELETE FROM protections WHERE owner=? AND handle=?").run(me, id);
+      return;
+    }
     const other = this.owner(id);
     if (!other || me === other || !this.db.query("SELECT 1 FROM social_cards WHERE hero=?").get(id))
       return unavailable;
@@ -135,20 +172,18 @@ export class Friends {
       return "Report saved locally.";
     }
     if (action.type === "protect") {
-      if (action.mode === "allow")
-        this.db.query("DELETE FROM protections WHERE owner=? AND target=?").run(me, other);
-      else {
-        this.db.query("INSERT OR REPLACE INTO protections VALUES (?,?,?,?)").run(me, other, id, action.mode);
-        if (action.mode === "block")
-          this.db
-            .query("DELETE FROM friends WHERE (sender=? AND recipient=?) OR (sender=? AND recipient=?)")
-            .run(me, other, other, me);
-      }
+      this.db
+        .query("INSERT OR REPLACE INTO protections SELECT ?,?,hero,?,name FROM social_cards WHERE hero=?")
+        .run(me, other, action.mode, id);
+      if (action.mode === "block")
+        this.db
+          .query("DELETE FROM friends WHERE (sender=? AND recipient=?) OR (sender=? AND recipient=?)")
+          .run(me, other, other, me);
       return;
     }
-    const pair = this.#relationship(me, other);
+    if (!player) return "Choose a Hero name first.";
+    const pair = this.#relationship(player.id, id);
     if (action.type === "request") {
-      if (!player) return "Choose a Hero name first.";
       if (
         pair ||
         this.#blocked(me, other) ||
@@ -156,8 +191,10 @@ export class Friends {
         this.audience(other) === "nobody"
       )
         return unavailable;
-      if (!byCode && !this.visible(me, other)) return unavailable;
+      if (!byCode && !this.visible(player.id, id)) return unavailable;
       if (!this.db.query("SELECT 1 FROM heroes WHERE id=? AND deleted IS NULL").get(id)) return unavailable;
+      const full = this.db.query("SELECT 1 FROM friends WHERE src=? OR dst=? LIMIT 1 OFFSET 99");
+      if (full.get(player.id, player.id) || full.get(id, id)) return "Friend list full.";
       this.db
         .query("INSERT INTO friends(sender,recipient,src,dst) VALUES (?,?,?,?)")
         .run(me, other, player.id, id);
@@ -166,7 +203,7 @@ export class Friends {
     if (!pair || (pair.sender === me ? pair.dst : pair.src) !== id) return unavailable;
     const state = pair.accepted ? "remove" : pair.sender === me ? "cancel" : "decline";
     if (action.action === "accept" && state === "decline")
-      this.db.query("UPDATE friends SET accepted=1 WHERE sender=? AND recipient=?").run(other, me);
+      this.db.query("UPDATE friends SET accepted=1 WHERE src=? AND dst=?").run(id, player.id);
     else if (action.action === state)
       this.db.query("DELETE FROM friends WHERE src=? AND dst=?").run(pair.src, pair.dst);
     else return unavailable;

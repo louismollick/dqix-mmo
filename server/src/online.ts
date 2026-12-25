@@ -80,9 +80,7 @@ export class Online {
     const key = `${viewer}:${other}`;
     const cached = this.#visibility.get(key);
     if (cached !== undefined) return cached;
-    const a = this.#friends.owner(viewer);
-    const b = this.#friends.owner(other);
-    const visible = !!(a && b && this.#friends.visible(a, b));
+    const visible = this.#friends.visible(viewer, other);
     this.#visibility.set(key, visible);
     return visible;
   }
@@ -201,7 +199,7 @@ export class Online {
       if (!self || !account) continue;
       const player = data.game.player;
       const code = player ? this.#friends.card(player) : "";
-      const settings = this.#friends.list(account, (id) => {
+      const settings = this.#friends.list(account, data.hero, (id) => {
         const friend = this.sockets.get(id);
         return !!friend?.data.game?.player && this.canSee(self, friend);
       });

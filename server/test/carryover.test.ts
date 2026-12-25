@@ -190,15 +190,15 @@ test("rehearse a synthetic export twice with identical results and no sign-in or
     backup_at: 7,
     portrait: hero.portrait,
   });
-  expect(social.list(b, () => false)).toMatchObject({
+  expect(social.list(b, second, () => false)).toMatchObject({
     friends: [
       { id: first, state: "friend" },
       { id: third, state: "pending" },
     ],
     protections: [{ id: first, name: "A", mode: "mute" }],
   });
-  expect(social.list(c, () => false).friends).toMatchObject([{ id: second, state: "incoming" }]);
-  expect(social.visible(c, a)).toBe(false);
+  expect(social.list(c, third, () => false).friends).toMatchObject([{ id: second, state: "incoming" }]);
+  expect(social.visible(third, first)).toBe(false);
   expect(social.muted(b, a)).toBe(true);
   expect(db.query("SELECT * FROM suspended").all()).toEqual([{ id: c }]);
   expect(db.query("SELECT code FROM social_cards WHERE hero=?").get(first)).toEqual({ code: "ABCDEFGH" });
@@ -259,6 +259,12 @@ test("reject bad slots, checksums and inconsistent metadata, even when the other
   expect(() => run.run(data)).toThrow("portrait");
 });
 
+function row<T>(rows: T[], i = 0) {
+  const value = rows[i];
+  if (!value) throw new Error("Missing synthetic row");
+  return value;
+}
+
 test("fail closed on conflicts, missing ownership and invented provenance", () => {
   using run = new Carryover();
   const reject = (change: (data: SyntheticExport) => void, message: string) => {
@@ -267,11 +273,6 @@ test("fail closed on conflicts, missing ownership and invented provenance", () =
     expect(() => run.run(data)).toThrow(message);
     expect(run.db.query("SELECT * FROM accounts").all()).toEqual([]);
   };
-  function row<T>(rows: T[], i = 0) {
-    const value = rows[i];
-    if (!value) throw new Error("Missing synthetic row");
-    return value;
-  }
   reject((d) => d.accounts.push({ id: a, heroes: [] }), "UNIQUE");
   reject((d) => row(d.accounts, 1).heroes.push(row(row(d.accounts).heroes)), "UNIQUE");
   reject(
@@ -291,17 +292,8 @@ test("fail closed on conflicts, missing ownership and invented provenance", () =
     row(d.friends).recipient = third;
   }, "blocked");
   reject((d) => {
-    row(d.protections).name = "B";
-  }, "protection target");
-  reject((d) => {
-    d.profiles.push({
-      ...row(d.profiles),
-      hero: spare,
-      code: "DDDDDDDD",
-      card: JSON.stringify({ name: "A", level: 1, vocation: 0 }),
-    });
-    d.counts.profiles++;
-  }, "protection target");
+    row(d.protections).name = "";
+  }, "protection name");
   reject((d) => {
     row(d.suspended).id = "dddddddddddddddd";
   }, "FOREIGN KEY");
@@ -338,4 +330,82 @@ test("a late SQLite failure rolls back every table and allows a clean retry", ()
   db.exec("DROP TRIGGER fail");
   expect(run.run(data)).toEqual(data.counts);
   expect(data).toEqual(snapshot().data);
+});
+
+test("moderation survives stale names and multiple independent Heroes with the same name", () => {
+  using run = new Carryover();
+  const { data } = snapshot();
+  row(data.protections).name = "Someone";
+  data.profiles.push({
+    ...row(data.profiles),
+    hero: spare,
+    code: "DDDDDDDD",
+    card: JSON.stringify({ name: "A", level: 1, vocation: 0 }),
+  });
+  data.counts.profiles++;
+  data.friends.push({ sender: second, recipient: spare, accepted: 0 });
+  data.counts.friends++;
+  expect(run.run(data)).toEqual(data.counts);
+  const { social } = run;
+  expect(social.visible(spare, third)).toBe(false);
+  expect(social.muted(b, a)).toBe(true);
+  const unknown = row(social.list(a, spare, () => false).protections);
+  expect(unknown.name).toBe("Someone");
+  expect(unknown.id).toHaveLength(36);
+  expect(unknown.id).not.toContain(c);
+  const muted = row(social.list(b, second, () => false).protections);
+  expect(muted.name).toBe("A");
+  expect([first, spare]).not.toContain(muted.id);
+  social.change(b, undefined, { type: "protect", mode: "allow", id: unknown.id });
+  expect(social.visible(first, third)).toBe(false);
+  social.change(a, undefined, { type: "protect", mode: "allow", id: unknown.id });
+  expect(social.visible(first, third)).toBe(true);
+  expect(social.list(a, first, () => true).friends).toEqual([
+    { id: second, state: "friend", name: "B", online: true },
+  ]);
+  expect(social.list(a, spare, () => true).friends).toEqual([
+    { id: second, state: "incoming", name: "B", online: false },
+  ]);
+  social.change(a, { id: spare, name: "A" }, { type: "friend", id: second, action: "accept" });
+  expect(
+    social
+      .list(b, second, () => true)
+      .friends.filter((f) => f.state === "friend")
+      .map((f) => f.id)
+      .sort(),
+  ).toEqual([first, spare]);
+});
+
+test("retired Heroes keep their Registry credit without appearing as playable slots", () => {
+  using run = new Carryover();
+  const { data } = snapshot();
+  const retired = "55555555-5555-4555-a555-555555555555",
+    holder = "66666666-6666-4666-a666-666666666666";
+  row(data.maps).d_hero = retired;
+  row(data.fresh).hero = retired;
+  row(data.clears).hero = retired;
+  data.fresh.push({ key: "g2-50", hero: holder });
+  data.counts.fresh++;
+  expect(run.run(data)).toEqual(data.counts);
+  const accounts = new Accounts(run.db);
+  expect(accounts.list(a).map((h) => h.id)).toEqual([first, spare]);
+  expect(accounts.hero(a, retired)).toBeNull();
+  expect(run.social.owner(holder)).toBeUndefined();
+  expect(run.db.query("SELECT owner FROM maps WHERE key='g2-50'").get()).toEqual({ owner: retired });
+  expect(run.db.query("SELECT hero,name FROM clears WHERE key='g2-50'").get()).toEqual({
+    hero: retired,
+    name: "A",
+  });
+  expect(run.db.query("PRAGMA foreign_key_check").all()).toEqual([]);
+});
+
+test("two different accounts cannot claim the same retired Hero", () => {
+  using run = new Carryover();
+  const { data } = snapshot();
+  const id = "55555555-5555-4555-a555-555555555555";
+  row(data.maps).d_hero = id;
+  row(data.fresh).hero = id;
+  row(data.clears, 1).hero = id;
+  expect(() => run.run(data)).toThrow("clear owner");
+  expect(run.db.query("SELECT * FROM heroes").all()).toEqual([]);
 });

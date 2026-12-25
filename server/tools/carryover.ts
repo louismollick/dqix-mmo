@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
 import { mapKey, TIERS, type TreasureMap, tierOf } from "@dqix/wire/collection";
 import { openDatabase } from "../src/accounts.ts";
@@ -90,12 +91,11 @@ function validateSave(bytes: Uint8Array) {
   return hero;
 }
 
+const heroId = (id: unknown): id is string =>
+  typeof id === "string" && /^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/.test(id);
+
 function validateHero(h: LegacyHero) {
-  check(
-    typeof h.id === "string" &&
-      /^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/.test(h.id),
-    "Hero ID",
-  );
+  check(heroId(h.id), "Hero ID");
   check(integer(h.created) && integer(h.caught), "Hero metadata");
   check(h.source === null || h.source === "page" || h.source === "shadow", "source");
   if (h.save === null) {
@@ -217,7 +217,7 @@ export class Carryover {
       this.importRegistry(data);
       const counts = db
         .query<SyntheticExport["counts"], []>(`SELECT
-        (SELECT count(*) FROM accounts) AS accounts, (SELECT count(*) FROM heroes) AS heroes,
+        (SELECT count(*) FROM accounts) AS accounts, (SELECT count(*) FROM heroes WHERE deleted IS NULL) AS heroes,
         (SELECT count(save) FROM heroes) AS saves, (SELECT count(backup) FROM heroes) AS backups,
         (SELECT count(portrait) FROM legacy_heroes) AS portraits, (SELECT count(*) FROM social_cards) AS profiles,
         (SELECT count(*) FROM friends) AS friends, (SELECT count(*) FROM protections) AS protections,
@@ -264,17 +264,27 @@ export class Carryover {
         .query<{ hero: string }, [string, string]>(`SELECT hero FROM social_cards c
         JOIN heroes h ON h.id=c.hero WHERE h.account=? AND c.name=?`)
         .all(p.id, p.name);
-      check(matches.length === 1 && matches[0], "protection target");
-      db.query("INSERT INTO protections VALUES (?,?,?,?)").run(p.owner, p.id, matches[0].hero, p.mode);
+      check(name(p.name), "protection name");
+      // A stale or ambiguous display name cannot identify a Hero. Keep the
+      // account protection removable without disclosing either account ID.
+      const handle =
+        matches.length === 1 && matches[0]
+          ? matches[0].hero
+          : "legacy-" +
+            createHash("sha256")
+              .update(p.owner + p.id)
+              .digest("hex")
+              .slice(0, 29);
+      db.query("INSERT INTO protections VALUES (?,?,?,?,?)").run(p.owner, p.id, handle, p.mode, p.name);
     }
     for (const f of data.friends) {
       const a = this.social.owner(f.sender);
       const b = this.social.owner(f.recipient);
       check(a && b && a !== b && (f.accepted === 0 || f.accepted === 1), "friendship");
-      // Hero pairs collapse to account pairs, including the opposite request direction.
+      // Two Heroes can befriend the same player independently.
       check(
-        !db.query("SELECT 1 FROM friends WHERE sender=? AND recipient=?").get(b, a) &&
-          this.social.visible(a, b),
+        !db.query("SELECT 1 FROM friends WHERE src=? AND dst=?").get(f.recipient, f.sender) &&
+          this.social.visible(f.sender, f.recipient),
         "duplicate or blocked friendship",
       );
       db.query("INSERT INTO friends VALUES (?,?,?,?,?)").run(a, b, f.sender, f.recipient, f.accepted);
@@ -283,20 +293,37 @@ export class Carryover {
 
   private importRegistry(data: SyntheticExport) {
     const db = this.db;
+    // The old Registry outlives deleted Heroes. Preserve only a deleted
+    // identity for such rows. Fresh sightings alone don't record an account.
+    const historical = (hero: string, owner: string | null, field: string) => {
+      check(heroId(hero) && (owner === null || accountId(owner)), field);
+      const row = db
+        .query<{ account: string | null; deleted: number | null }, [string]>(
+          "SELECT account,deleted FROM heroes WHERE id=?",
+        )
+        .get(hero);
+      if (!row) db.query("INSERT INTO heroes(id,account,updated,deleted) VALUES(?,?,0,0)").run(hero, owner);
+      else if (owner !== null) {
+        if (row.deleted !== null && row.account === null)
+          db.query("UPDATE heroes SET account=? WHERE id=?").run(owner, hero);
+        else check(row.account === owner, field);
+      }
+    };
     for (const m of data.maps) {
       const map = entry(m);
       if (m.d_hero === null)
         check(m.d_player === null && m.d_at === null && m.d_name === null, "partial discovery");
-      else
+      else {
         check(
           m.kind === "regular" &&
             m.found_by !== null &&
             name(m.d_name) &&
             integer(m.d_at, m.seen) &&
-            accountId(m.d_player) &&
-            this.social.owner(m.d_hero) === m.d_player,
+            accountId(m.d_player),
           "discovery owner or metadata",
         );
+        historical(m.d_hero, m.d_player, "discovery owner");
+      }
       db.query(
         "INSERT INTO maps(key,entry,seen,found,discoverer,owner,discovered) VALUES (?,?,?,?,?,?,?)",
       ).run(m.key, JSON.stringify(map), m.seen, m.found_by, m.d_name, m.d_hero, m.d_at);
@@ -304,6 +331,7 @@ export class Carryover {
     }
     for (const f of data.fresh) {
       check(typeof f.key === "string" && typeof f.hero === "string", "fresh map");
+      historical(f.hero, null, "fresh map");
       db.query("INSERT INTO fresh VALUES (?,?)").run(f.key, f.hero);
     }
     check(
@@ -316,12 +344,12 @@ export class Carryover {
     for (const c of data.clears) {
       check(
         accountId(c.player) &&
-          this.social.owner(c.hero) === c.player &&
           name(c.name) &&
           integer(c.at) &&
           db.query("SELECT 1 FROM maps WHERE key=? AND seen<=?").get(c.key, c.at),
         "clear owner or metadata",
       );
+      historical(c.hero, c.player, "clear owner");
       db.query("INSERT INTO clears VALUES (?,?,?,?)").run(c.key, c.hero, c.name, c.at);
     }
   }
