@@ -65,6 +65,8 @@ type Exports = {
   party_field_ready(): number;
   party_ready(joining: number): number;
   party_join(slot: number, mask: number, joining: number): number;
+  party_pending(players: number): bigint;
+  party_suspend(pending: number, owner: number): void;
   party_record(): number;
   party_progress(): number;
   party_progress_size(): number;

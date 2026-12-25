@@ -23,6 +23,7 @@ function hero(c: Console) {
     zone: c.view.getUint16(0x020fb3f0, true),
     position: [word(object + 0x44), word(object + 0x48), word(object + 0x4c)],
     roster: c.memory.slice(0x020f8af5, 0x020f8af5 + c.view.getUint8(0x020f8af9)),
+    hp: c.view.getUint16(data + 0x1c, true),
     gold: word(state + 0x2a04 + 0xf6c),
     xp: word(data + 0x138 + 4 * word(data + 0x950)),
     // Chapter, step, substep and progress, then the records and flags
@@ -251,6 +252,155 @@ withSaves(
     expect(host.player.receiveParty).toBeUndefined();
     expect(host.player.game.party_ready(0)).toBe(1);
     expect(() => party.checkpoint()).toThrow("party has ended");
+  },
+  20000,
+);
+
+// Inspect the game's resolved actions, including passive round effects.
+function battle(c: Console) {
+  const word = (at: number) => c.view.getUint32(at, true);
+  const half = (at: number) => c.view.getUint16(at, true);
+  const resources = word(0x020f33d8);
+  const scene = word(word(resources + 0x3718) + 0x6ac);
+  if (!scene) throw new Error("expected an active battle");
+  const current = word(scene + 0x29c);
+  return {
+    owner: c.memory[word(scene + 0x2a0) + 0x2a],
+    turn: word(current + 0x8e20),
+    actions: Array.from({ length: word(current + 0x8e24) }, (_, index) => {
+      const action = current + 0x821c + index * 0x28;
+      return [half(action), half(word(action + 0x10) + 0x20)];
+    }),
+  };
+}
+
+function confirm(party: Party, frames: number, ...slots: number[]) {
+  for (let f = 0; f < frames; f++) {
+    const inputs: Input[] = [];
+    for (const slot of slots) inputs[slot] = fightInput(f, slot);
+    party.frame(inputs);
+  }
+}
+
+function defend(party: Party, ...slots: number[]) {
+  for (const buttons of [a, up, a]) {
+    for (let f = 0; f < 24; f++) {
+      const inputs: Input[] = [];
+      for (const slot of slots) inputs[slot] = { buttons: f < 4 ? buttons : 0 };
+      party.frame(inputs);
+    }
+  }
+}
+
+withSaves(
+  "the host and battle owner can miss a turn, recover a checkpoint and command their Heroes again",
+  () => {
+    const { program, party, players, owner } = visit(["f1", "f2"], 600);
+    expect(owner()).toBe(1);
+    expect(party.suspend([0, 1])).toBe(false);
+    for (let f = 0; f < 400; f++) party.frame([]);
+    defend(party, 2);
+    for (let f = 0; f < 100; f++) party.frame([]);
+    expect(party.suspend([])).toBe(false);
+    expect(party.suspend([1])).toBe(false);
+    expect(party.suspend([0, 1, 2])).toBe(false);
+    expect(party.canSuspend([0, 1])).toBe(true);
+    expect(owner()).toBe(1);
+    expect(party.suspend([0, 1])).toBe(true);
+    expect(party.suspend([0, 1])).toBe(false);
+    expect(owner()).toBe(2);
+
+    const restored = Party.restore(program, party.checkpoint());
+    for (const run of [party, restored]) {
+      for (let f = 0; f < 60; f++) run.frame([]);
+      for (const player of run.players.values()) {
+        // Defend, the monster's attack and passive HP recovery. No other Hero action.
+        expect(battle(player)).toEqual({
+          owner: 2,
+          turn: 1,
+          actions: [
+            [3, 2],
+            [1, 192],
+            [0x3a3, 0],
+          ],
+        });
+      }
+      for (let f = 0; f < 500; f++) run.frame([]);
+      for (const [slot, player] of run.players) {
+        const original = players[slot];
+        if (!original) throw new Error("unexpected seat");
+        expect(hero(player).hp).toBe(original.home.hp + 25);
+      }
+      // Seat 2 and the returning host defend. Only the returning owner can win.
+      defend(run, 0, 2);
+      expect(run.canSuspend([1])).toBe(true);
+      confirm(run, 100, 1);
+      for (const player of run.players.values()) {
+        expect(battle(player).turn).toBe(2);
+        expect(battle(player).actions).toContainEqual([1, 1]);
+      }
+      confirm(run, 800, 0, 1, 2);
+    }
+    for (const [slot, { player, home }] of players.entries()) {
+      const copy = restored.players.get(slot);
+      if (!copy) throw new Error("missing restored seat");
+      expect(Buffer.compare(copy.state(), player.state())).toBe(0);
+      expect(hero(player)).toMatchObject({ slot, hp: home.hp + 25, gold: home.gold + 25, xp: home.xp + 10 });
+    }
+    party.leave(1);
+    party.leave(2);
+    for (let f = 0; f < 100; f++) party.frame([]);
+    for (const { player, home, language } of players) {
+      const fresh = boot(program, quickSave(player), language);
+      expect(hero(fresh)).toMatchObject({ hp: home.hp + 25, gold: home.gold + 25, xp: home.xp + 10 });
+    }
+  },
+  20000,
+);
+
+for (const missing of [0, 1]) {
+  withSaves(
+    `seat ${missing} returns to its own battle result without confirming it or earning twice`,
+    () => {
+      const { players, party, owner } = visit(["f1"], 600);
+      const present = 1 - missing;
+      confirm(party, 550, present);
+      expect(party.suspend([missing])).toBe(true);
+      expect(owner()).toBe(present);
+      confirm(party, 700, present);
+      expect(party.suspend([missing])).toBe(false);
+      for (const [slot, { player, home }] of players.entries()) {
+        expect(player.game.party_field_ready()).toBe(Number(slot === present));
+        expect(hero(player)).toMatchObject({ slot, gold: home.gold + 20, xp: home.xp + 15 });
+      }
+      confirm(party, 700, missing);
+      for (const [slot, { player, home }] of players.entries()) {
+        expect(player.game.party_field_ready()).toBe(1);
+        expect(hero(player)).toMatchObject({ slot, gold: home.gold + 20, xp: home.xp + 15 });
+      }
+    },
+    20000,
+  );
+}
+
+withSaves(
+  "suspension keeps an absent Hero's already submitted action in a four-player battle",
+  () => {
+    const { party, players, owner } = visit(["f1", "f2", "f3"], 600);
+    expect(owner()).toBe(1);
+    for (let f = 0; f < 500; f++) party.frame([]);
+    defend(party, 2);
+    confirm(party, 120, 1);
+    // The owner picked Attack before disconnecting. Only seats 0 and 3 need skipping.
+    expect(party.canSuspend([0, 3])).toBe(true);
+    expect(party.suspend([0, 1, 3])).toBe(true);
+    expect(owner()).toBe(2);
+    for (let f = 0; f < 70; f++) party.frame([]);
+    for (const { player } of players) {
+      expect(battle(player).actions).toContainEqual([1, 1]);
+    }
+    confirm(party, 800, 0, 1, 2, 3);
+    for (const { player } of players) expect(player.game.party_field_ready()).toBe(1);
   },
   20000,
 );

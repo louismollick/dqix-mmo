@@ -182,6 +182,8 @@ static inline Struct_ov000_0215ab88* inline_ov000_0215d63c(int arg0) {
     return GetEnemyByIndex_0200fea4(var0, arg0);
 }
 
+extern unsigned int suspendedHeroes;
+
 // USA: func_ov000_0215d63c
 extern "C" ARM void ProcessCombatTurn(Struct_ov000_0215767c_2* arg0, SafeAllocator* arg1) {
     long var0;
@@ -207,6 +209,8 @@ extern "C" ARM void ProcessCombatTurn(Struct_ov000_0215767c_2* arg0, SafeAllocat
     unsigned char var8 = 0;
     for (long var9 = 0; var9 < var4; var9++) {
         short var10 = var3.combatantIndices_0_[var9];
+        // Keep the Hero targetable and eligible for round effects, but out of the action order.
+        if ((unsigned)var10 < 4 && (suspendedHeroes & (1 << var10))) continue;
         Struct_ov000_0215ab88* var11 = inline_ov000_02153aa4(var10);
         if (var11 == 0) {
             continue;

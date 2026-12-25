@@ -88,6 +88,35 @@ export class Party {
     return joining;
   }
 
+  #suspension(absent: readonly number[]) {
+    if (!absent.length || absent.some((slot) => !this.#players.has(slot))) return;
+    const present = [...this.#players.keys()].filter((slot) => !absent.includes(slot));
+    const replacement = present[0];
+    if (replacement === undefined) return;
+    const status = this.#players.get(0)?.game.party_pending(this.#mask);
+    if (!status) return;
+    const pending = Number(status & 15n);
+    if (present.some((slot) => pending & (1 << slot))) return;
+    for (const [slot, player] of this.#players) {
+      if (slot && player.game.party_pending(this.#mask) !== status) return;
+    }
+    const owner = Number((status >> 4n) & 15n);
+    return { pending, owner: absent.includes(owner) ? replacement : owner };
+  }
+
+  /** Pass the Visit's current disconnected slots, never a list supplied by a client. */
+  canSuspend(absent: readonly number[]) {
+    return this.#suspension(absent) !== undefined;
+  }
+
+  /** On explicit request, skip just this turn's missing commands. */
+  suspend(absent: readonly number[]) {
+    const decision = this.#suspension(absent);
+    if (!decision) return false;
+    for (const player of this.#players.values()) player.game.party_suspend(decision.pending, decision.owner);
+    return true;
+  }
+
   // Explicit departure only. After the last guest, keep calling frame
   // until the host's receiveParty clears and it can run solo again.
   leave(slot: number) {
