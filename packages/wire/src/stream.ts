@@ -7,11 +7,13 @@
  *   message: number of the frame, number of the last input the game has seen
  *            pieces of memory: [region + 1][word][words][art], then 0
  *            1 and the 3D commands and lists that changed, or 0
+ *            Ghost count, then each Hero’s drawing changes, meshes and textures
  *            the Extras that changed, as JSON; or nothing
  */
 import type { SoundMessage } from "@dqix/sound/messages";
 import type { ArtIndex, ArtReader } from "./art.ts";
 import { Reader, Writer } from "./bytes.ts";
+import type { Ghost } from "./ghost.ts";
 import { DRAW_FROM_MEMORY, type Movie, type Picture, REGIONS, type Scene } from "./picture.ts";
 
 /** Memory is compared in pieces of so many words. */
@@ -75,6 +77,7 @@ export class Encoder {
   readonly #lists = new Lists();
   #drawing = new Uint32Array(0);
   #drawingNumber = -1;
+  #ghosts: readonly Ghost[] = [];
   #extras = "";
   #movie = "";
 
@@ -93,8 +96,14 @@ export class Encoder {
     return this.encode({ ...picture, frame: 0, drawingNumber: -2 }, [], 0);
   }
 
-  /** The next message. It is only valid until the one after it is made. */
-  encode(shown: Shown | (Picture & { frame: 0; drawingNumber: -2 }), sound: SoundMessage[], input: number) {
+  /** The next message. It is only valid until the one after it is made.
+   * Ghosts are immutable snapshots. Keep their order stable for smaller deltas. */
+  encode(
+    shown: Shown | (Picture & { frame: 0; drawingNumber: -2 }),
+    sound: SoundMessage[],
+    input: number,
+    ghosts: readonly Ghost[] = [],
+  ) {
     const { memory, drawing, drawingNumber, scene, movie } = shown;
     const out = this.#out;
     out.clear();
@@ -134,6 +143,21 @@ export class Encoder {
       this.#drawing = drawing.slice();
     }
 
+    out.number(ghosts.length);
+    ghosts.forEach(({ drawing, lists, textures }, i) => {
+      const old = this.#ghosts[i];
+      if (old && drawing.length === old.drawing.length && next(drawing, old.drawing, 0) === drawing.length)
+        out.number(0);
+      else {
+        const changes = compare(old?.drawing ?? new Uint32Array(), drawing);
+        out.number(changes.length);
+        out.data(inPlanes(changes));
+      }
+      this.#assets(lists, old?.lists);
+      this.#assets(textures, old?.textures);
+    });
+    this.#ghosts = ghosts;
+
     const extras: Extras = {};
     const [sceneText, movieText] = [JSON.stringify(scene), JSON.stringify(movie)];
     if (sceneText !== this.#extras) extras.scene = scene;
@@ -143,6 +167,26 @@ export class Encoder {
     this.#movie = movieText;
     if (Object.keys(extras).length) out.text(JSON.stringify(extras));
     return out.bytes;
+  }
+
+  /** [key + 1][words][art]. Zero words remove a mesh or texture. Zero key ends the changes. */
+  #assets(now: Map<number, Uint8Array>, old?: Map<number, Uint8Array>) {
+    const out = this.#out;
+    for (const [id, bytes] of now) {
+      const words = asWords(bytes);
+      const before = old?.get(id);
+      if (before?.length === bytes.length && next(words, asWords(before), 0) === words.length) continue;
+      out.number(id + 1);
+      out.number(words.length);
+      this.#art.write(out, words);
+    }
+    if (old)
+      for (const id of old.keys()) {
+        if (now.has(id)) continue;
+        out.number(id + 1);
+        out.number(0);
+      }
+    out.number(0);
   }
 
   /** The lists that are new or not what they were: [address][words][art], then 0. */
@@ -175,6 +219,7 @@ export type Update = {
   frame: number;
   /** The number of the last input the game had seen. */
   input: number;
+  ghosts: Ghost[];
   memory: { address: number; data: Uint8Array<ArrayBuffer> }[];
   /** The same array as before while the game has no new 3D picture. */
   drawing: Uint32Array;
@@ -189,6 +234,7 @@ export class Decoder {
   readonly #art: ArtReader;
   readonly #lists = new Lists();
   #drawing = new Uint32Array(0);
+  #ghosts: Ghost[] = [];
   #scene: Scene = { overlays: [], map: "", place: 0 };
   #movie: Movie | null = null;
 
@@ -214,6 +260,16 @@ export class Decoder {
       this.#drawing = apply(this.#drawing, fromPlanes(changes));
       this.#lists.use(new Set([...drawn(this.#drawing)].map(([address]) => address)));
     }
+    this.#ghosts = Array.from({ length: from.number() }, (_, i) => {
+      const old = this.#ghosts[i];
+      const size = from.number();
+      const previous = old?.drawing ?? new Uint32Array();
+      const drawing = size ? apply(previous, fromPlanes(from.data(size * 4))) : previous;
+      const lists = this.#assets(from, old?.lists);
+      const textures = this.#assets(from, old?.textures);
+      if (old && !size && lists === old.lists && textures === old.textures) return old;
+      return { drawing, lists, textures };
+    });
     const extras: Extras = from.isDone ? {} : JSON.parse(from.text());
     if (extras.scene) this.#scene = extras.scene;
     if (extras.movie !== undefined) this.#movie = extras.movie;
@@ -223,11 +279,32 @@ export class Decoder {
       memory,
       drawing: this.#drawing,
       lists: this.#lists.all(),
+      ghosts: this.#ghosts,
       scene: this.#scene,
       movie: this.#movie,
       sound: extras.sound ?? [],
     };
   }
+
+  // Older pictures may still be waiting to be drawn. Never edit their maps.
+  #assets(from: Reader, old?: Map<number, Uint8Array>) {
+    let key = from.number();
+    if (!key && old) return old;
+    const assets = new Map(old);
+    for (; key; key = from.number()) {
+      const words = from.number();
+      if (words) assets.set(key - 1, this.#art.read(from, words * 4));
+      else assets.delete(key - 1);
+    }
+    return assets;
+  }
+}
+
+function asWords(bytes: Uint8Array) {
+  if (!bytes.length || bytes.length % 4) throw new Error("Invalid Ghost asset");
+  return bytes.byteOffset % 4
+    ? new Uint32Array(bytes.slice().buffer)
+    : new Uint32Array(bytes.buffer, bytes.byteOffset, bytes.length / 4);
 }
 
 /** The first piece from `at` on that is different, or the end. */
