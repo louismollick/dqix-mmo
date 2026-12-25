@@ -387,7 +387,7 @@ export function Chat({ hero, send, subscribe, compact, asking, hud, cardRef }: P
     return (
       <>
         {overlays}
-        <div className="chat touch-chat pointer-events-none absolute top-2 left-[calc(min(clamp(176px,13vw,260px),var(--hud-side,260px))+16px)] z-[16] flex flex-col gap-1 [[data-touch-layout=menu]_&]:mr-20">
+        <div className="chat touch-chat pointer-events-none absolute top-2 left-[calc(min(clamp(176px,13vw,260px),var(--hud-side,260px))+16px)] z-[16] flex flex-col gap-1">
           <div className="flex">
             <button
               type="button"

@@ -101,7 +101,8 @@ function App() {
         setRom(rom);
         setSigned(result !== "signin");
         setLogin(!!rom && result === "signin");
-        if (rom && result === "ready") setHero(requested);
+        // Private browsing may require another ROM pick. Keep the verified Hero through it.
+        if (result === "ready") setHero(requested);
         else if (requested) history.replaceState(null, "", "/");
       },
     );
