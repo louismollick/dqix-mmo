@@ -273,6 +273,13 @@ test.skipIf(!DQIX_ROM)(
               loaded.advance({ buttons: i % 60 < 4 ? 1 : 0 });
             expect(loaded.console.game.party_ready(0)).toBe(1);
             expect(progress(loaded.console)).toEqual(progress(game.console));
+            // Dismissing a standby adventurer legitimately reduces the roster.
+            const standby = 0x020f33d8 + 0x2a04 + 0x2c8c;
+            const count = loaded.console.view.getUint8(standby);
+            expect(count).toBeGreaterThan(0);
+            loaded.console.view.setUint8(standby, count - 1);
+            const dismissed = loaded.console.portable(saved);
+            expect(dismissed?.[SLOT + 7572]).toBe(count - 1);
           }
         }
       } finally {
@@ -314,16 +321,24 @@ test.skipIf(!DQIX_ROM || !DQIX_BASE_SAVE)(
         session.advance({ buttons: i < 330 && i % 60 < 4 ? 1 : i >= 3450 && i < 3454 ? 1024 : 0 });
       expect(session.console.memory[0x01ffd364]).toBe(2);
       expect(latest()).toEqual(new Uint8Array(save));
-      for (let i = 0; i < 240; i++) session.advance({ buttons: i % 60 < 4 ? 2 : 0 });
+      session.console.portable = () => {
+        throw new WebAssembly.RuntimeError("test writer failure");
+      };
+      for (let i = 0; i < 120; i++) session.advance({ buttons: i % 60 < 4 ? 2 : 0 });
+      expect(latest()).toEqual(new Uint8Array(save));
+      const retry = await Game.open(db, program, hero, save);
+      expect(retry.frame).toBe(3720);
+      expect(Buffer.compare(session.console.state(), retry.console.state())).toBe(0);
+      for (let i = 0; i < 120; i++) retry.advance({ buttons: 0 });
       const output = latest();
       if (!output) throw new Error("Missing save");
       expect(hasQuickSave(output)).toBe(true);
       expect(storable(output, save)).toBe(true);
       expect(Buffer.compare(output.subarray(0, SLOT), save.subarray(0, SLOT))).toBe(0);
-      const exact = session.console.state();
-      const copy = session.console.portable(output);
+      const exact = retry.console.state();
+      const copy = retry.console.portable(output);
       expect(copy).toBeDefined();
-      expect(Buffer.compare(exact, session.console.state())).toBe(0);
+      expect(Buffer.compare(exact, retry.console.state())).toBe(0);
       const reopened = await Game.open(db, program, hero, output);
       expect(Buffer.compare(exact, reopened.console.state())).toBe(0);
       for (let i = 0; i < 3600; i++) reopened.advance({ buttons: 0 });
@@ -361,6 +376,8 @@ test.skipIf(!DQIX_ROM || !DQIX_BASE_SAVE)(
       expect(game.console.game.party_ready(0)).toBe(1);
       expect(readVitals(game.console)?.members).toHaveLength(1);
       expect(game.console.portable(save)).toBeUndefined();
+      // This can be the first download since recruiting the party.
+      expect(game.console.portable(null)).toBeUndefined();
       expect(accounts.hero(id, hero)?.save).toEqual(new Uint8Array(save));
     } finally {
       db.close();

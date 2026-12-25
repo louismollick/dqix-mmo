@@ -194,7 +194,15 @@ export class Game {
         .get(this.hero);
       if (this.frame - (last?.frame ?? 0) < 3600) return;
     }
-    const save = this.console.portable(this.#save);
+    let save: Uint8Array | undefined;
+    try {
+      save = this.console.portable(this.#save);
+    } catch {
+      // A trap in the spare game must not keep the real one from
+      // committing this frame. Database errors still abort the frame.
+      console.warn("Quick Save export failed. Keeping the last download.");
+      return;
+    }
     if (save) return this.#store(save, true);
   }
 

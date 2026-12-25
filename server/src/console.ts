@@ -14,7 +14,7 @@ import { latin1, Rom } from "@dqix/rom/rom";
 import { Loader } from "@dqix/sound/load";
 import { border, letter, WINDOW_TILES } from "@dqix/wire/tiles";
 import { Origins } from "./origins.ts";
-import { hasQuickSave, keepsRoster, SLOT, storable, summarize } from "./save.ts";
+import { hasQuickSave, keepsRoster, resumeSlot, SLOT, storable, summarize } from "./save.ts";
 import { readSales, type Sales, SHOP, shopWeek, stock } from "./shop.ts";
 import { Sound } from "./sound.ts";
 import { readVitals } from "./vitals.ts";
@@ -336,12 +336,21 @@ export class Console {
     const vitals = readVitals(this);
     if (!vitals || vitals.battle || !this.game.party_ready(0)) return;
 
+    // A solo-only map hides companions from the field order and the
+    // save writer. The party still knows everyone who should be present.
+    const party = 0x020f33d8 + 0x2a04;
+    const active = this.view.getUint8(party + 0xf7c);
+    const standby = this.view.getUint8(party + 0x2c8c);
+    if (active !== vitals.members.length || active + standby > 13) return;
+    // Slot 1 may be the only readable mirror of a damaged church log.
+    if (latest && resumeSlot(latest) === SLOT && !hasQuickSave(latest)) return;
+
     const copy = new Console(this.#program, { bootTime: 0 });
     copy.memory.set(this.memory.subarray(...GAME_RAM), GAME_RAM[0]);
     if (!copy.game.write_portable()) return;
     const save = copy.save;
     if (!hasQuickSave(save) || !storable(save, latest)) return;
-    if (!keepsRoster(save, latest, vitals.members.length)) return;
+    if (!keepsRoster(save, active, standby)) return;
     if (summarize(save)?.map !== this.view.getUint16(0x020fb3f0, true)) return;
     if (latest && Buffer.compare(save.subarray(0, SLOT), latest.subarray(0, SLOT))) return;
     return save.slice();
