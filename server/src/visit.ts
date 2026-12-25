@@ -74,13 +74,14 @@ export class Visit {
   advance(inputs: readonly Input[]) {
     const before = Array.from(this.seats, ([slot, player]) => ({ slot, player, at: player.beforeFrame() }));
     this.party.frame(inputs);
-    this.host.db.transaction(() => {
-      for (const { slot, player, at } of before) player.record(inputs[slot] ?? idle, at);
+    return this.host.db.transaction(() => {
+      const firsts = before.flatMap(({ slot, player, at }) => player.record(inputs[slot] ?? idle, at) ?? []);
       if (!this.host.console.receiveParty) {
         this.host.checkpoint();
         this.host.db.query("DELETE FROM visits WHERE host=?").run(this.host.hero);
         this.seats.clear();
       } else if (this.host.frame % 3600 === 0) this.save();
+      return firsts;
     })();
   }
 

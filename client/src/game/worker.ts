@@ -3,6 +3,7 @@
  * draws. The page only hands over its canvas and says what is pressed.
  */
 import { Rom } from "@dqix/rom/rom";
+import { type Tables, treasureTables } from "@dqix/rom/treasure";
 import { feed } from "@dqix/sound/feed";
 import { ArtReader } from "@dqix/wire/art";
 import { type ClientMessage, FRAME_MS, type Opening } from "@dqix/wire/messages";
@@ -14,6 +15,7 @@ import type { Rect } from "../render/layout.ts";
 import type { MapImage } from "../render/minimap.ts";
 import { Renderer } from "../render/renderer.ts";
 import { loadFonts } from "../render/typefaces.ts";
+import { treasureLine } from "./treasure.ts";
 
 // (TypeScript only knows it for pages without a DOM)
 declare class FileReaderSync {
@@ -37,8 +39,10 @@ export type FromPage =
   | { type: "skip"; stage: Opening }
   | { type: "listen" };
 
+export type ChatEvent = Exclude<SocialEvent, { type: "treasure" }> | { type: "treasure"; text: string };
+
 export type ToPage =
-  | { type: "social"; event: SocialEvent }
+  | { type: "social"; event: ChatEvent }
   | {
       type: "layout";
       layout: string;
@@ -110,9 +114,14 @@ class Game {
     this.#socket = new WebSocket(address);
     this.#socket.binaryType = "arraybuffer";
     this.#socket.onopen = () => this.send({ type: "online" });
+    let tables: Tables | undefined;
     this.#socket.onmessage = ({ data }: MessageEvent<ArrayBuffer | string>) => {
-      if (typeof data === "string") page.postMessage({ type: "social", event: JSON.parse(data) });
-      else this.#receive(new Uint8Array(data));
+      if (typeof data !== "string") return this.#receive(new Uint8Array(data));
+      const event: SocialEvent = JSON.parse(data);
+      if (event.type === "treasure") {
+        tables ??= treasureTables(rom);
+        page.postMessage({ type: "social", event: { type: "treasure", text: treasureLine(tables, event) } });
+      } else page.postMessage({ type: "social", event });
     };
     const heartbeat = setInterval(() => this.send({ type: "heartbeat" }), 4000);
     this.#socket.onclose = ({ code, reason }) => {

@@ -1,7 +1,8 @@
-import type { Player, SocialAction, SocialEvent } from "@dqix/wire/social";
+import type { Player, SocialAction } from "@dqix/wire/social";
 import { useEffect, useEffectEvent, useRef, useState, useSyncExternalStore } from "react";
 import { createPortal, flushSync } from "react-dom";
 import { touchMode } from "../game/touch.ts";
+import type { ChatEvent } from "../game/worker.ts";
 import { CHAT_LIMIT, chatLength, parseChat } from "./chat-input.ts";
 import { FriendCode, Privacy, Safety } from "./Friends.tsx";
 import { Sword } from "./Sword.tsx";
@@ -11,11 +12,11 @@ type Props = {
   compact: boolean;
   asking: boolean;
   send: (action: SocialAction) => void;
-  subscribe: (fn: (message: SocialEvent) => void) => () => void;
+  subscribe: (fn: (message: ChatEvent) => void) => () => void;
 };
-type Roster = Extract<SocialEvent, { type: "roster" }>;
-type Ask = Extract<SocialEvent, { type: "ask" }>;
-type Line = Extract<SocialEvent, { type: "line" | "notice" }>;
+type Roster = Extract<ChatEvent, { type: "roster" }>;
+type Ask = Extract<ChatEvent, { type: "ask" }>;
+type Line = Extract<ChatEvent, { type: "line" | "notice" | "treasure" }>;
 const OVER_GAME = "[text-shadow:0_1px_2px_#000,0_0_4px_#000,0_0_1px_#000]";
 const DESKTOP =
   "pointer-events-none absolute bottom-0 left-0 w-[min(400px,calc(100%-16px),var(--hud-side,400px))] rounded-tr-xl bg-linear-to-t from-black/70 via-black/45 to-transparent px-2.5 pt-5 pb-1.5 text-[clamp(12px,0.72vw,15px)] [&_button,&_input,&_ol]:pointer-events-auto";
@@ -41,7 +42,7 @@ function ChatLine({
   whisper?: (p: Player) => void;
   safety?: (p: Player) => void;
 }) {
-  if (line.type === "notice") return <li className="notice text-grey">{line.text}</li>;
+  if (line.type !== "line") return <li className="notice text-grey">{line.text}</li>;
   const mine = line.from.id === you;
   const target = mine ? line.to : line.from;
   const label =
@@ -111,7 +112,7 @@ export function Chat({ hero, send, subscribe, compact, asking }: Props) {
     setAsks((all) => all.filter((a) => a.id !== id));
   }
 
-  const receive = useEffectEvent((event: SocialEvent) => {
+  const receive = useEffectEvent((event: ChatEvent) => {
     switch (event.type) {
       case "roster":
         // Never retarget a draft when a Visit ends, gains a guest or changes map.
@@ -127,7 +128,7 @@ export function Chat({ hero, send, subscribe, compact, asking }: Props) {
       default:
         if (event.type === "notice" && expanded) setFeedback(event.text);
         setLines((all) => [...all.slice(-99), event]);
-        if ((touch || compact) && !open && (event.type === "notice" || event.from.id !== you)) {
+        if ((touch || compact) && !open && (event.type !== "line" || event.from.id !== you)) {
           setUnread((n) => n + 1);
           setFresh((all) => [...all.slice(-1), event]);
         }

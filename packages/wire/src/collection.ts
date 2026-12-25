@@ -158,9 +158,7 @@ export const mapKey = (m: TreasureMap): string =>
  * Rarity tiers, rarest first: a map is in the first whose test it passes.
  * Bosses 11 and 12 are the two a grotto rolls least often (weight 10 of
  * 560, rollGrotto), and a level 99 grotto has one of them. Announced tiers
- * are told to everyone online when a Hero discovers or first
- * clears such a map. The registry stores each map's tier by its index
- * here: changing the list means recomputing the stored ones.
+ * are shown in chat when a Hero discovers or first clears such a map.
  */
 export const TIERS = [
   { id: "legendary", name: "Legendary", how: "Level 99", announce: true, test: (m) => m.level >= 99 },

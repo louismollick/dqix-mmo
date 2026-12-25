@@ -1,4 +1,4 @@
-import type { AskKind, SocialAction, SocialEvent, Target } from "@dqix/wire/social";
+import type { AskKind, SocialAction, SocialEvent, Target, TreasureAnnouncement } from "@dqix/wire/social";
 import type { Accounts } from "./accounts.ts";
 import type { Program } from "./console.ts";
 import { personalDetails } from "./disclosure.ts";
@@ -83,6 +83,13 @@ export class Online {
     const a = this.#friends.owner(viewer.data.hero);
     const b = this.#friends.owner(sender.data.hero);
     return a && b && this.canSee(viewer, sender) && !this.#friends.muted(a, b);
+  }
+
+  /** A live notice across maps, subject to the same visibility and mute rules as chat. */
+  announce(hero: string, event: TreasureAnnouncement) {
+    const sender = this.sockets.get(hero);
+    if (!sender?.data.online) return;
+    for (const viewer of this.sockets.values()) if (this.#hears(viewer, sender)) send(viewer, event);
   }
 
   #allowed(from: Socket, to: Socket, kind: AskKind) {

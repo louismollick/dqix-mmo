@@ -1,11 +1,10 @@
 import type { Opening } from "@dqix/wire/messages";
-import type { SocialEvent } from "@dqix/wire/social";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { trackKeys } from "../game/input.ts";
 import { play } from "../game/play.ts";
 import { reconnect } from "../game/reconnect.ts";
 import { touchMode, touchPad } from "../game/touch.ts";
-import type { ToPage } from "../game/worker.ts";
+import type { ChatEvent, ToPage } from "../game/worker.ts";
 import { Chat } from "./Chat.tsx";
 import { Minimap } from "./Minimap.tsx";
 import { SkipAsk } from "./Skip.tsx";
@@ -29,8 +28,8 @@ export function GameView({ rom, hero, language, exit }: Props) {
   const [message, setMessage] = useState("Connecting…");
   const [classic, setClassic] = useState(() => localStorage.getItem("display") === "classic");
   const current = useRef<ReturnType<typeof play> | null>(null);
-  const receiver = useRef<((event: SocialEvent) => void) | null>(null);
-  const subscribe = useCallback((receive: (event: SocialEvent) => void) => {
+  const receiver = useRef<((event: ChatEvent) => void) | null>(null);
+  const subscribe = useCallback((receive: (event: ChatEvent) => void) => {
     receiver.current = receive;
     return () => {
       receiver.current = null;

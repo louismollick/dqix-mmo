@@ -1,4 +1,5 @@
 import type { Database } from "bun:sqlite";
+import { rollGrotto, type Tables } from "@dqix/rom/treasure";
 import {
   type Category,
   type Collection,
@@ -7,7 +8,9 @@ import {
   type Tally,
   TITLES,
   type TreasureMap,
+  tierOf,
 } from "@dqix/wire/collection";
+import type { TreasureAnnouncement } from "@dqix/wire/social";
 import { resumeSlot, summarize } from "./save.ts";
 
 /**
@@ -169,27 +172,67 @@ function gameText(bytes: Uint8Array): string | null {
   return s || null;
 }
 
+export type MapFirst = {
+  hero: string;
+  name: string;
+  map: TreasureMap;
+  discovery: boolean;
+  clear: boolean;
+};
+
 /** Called in the same transaction as the completed save. A copied map can
  * carry a namesake's name. Credit discovery only with an earlier unnamed copy. */
-export function recordMaps(db: Database, id: string, save: Uint8Array) {
+export function recordMaps(db: Database, id: string, save: Uint8Array): MapFirst[] {
   const name = summarize(save)?.name;
-  if (!name) return;
+  if (!name) return [];
+  const firsts = new Map<string, MapFirst>();
   const maps = mapRecords(save).flatMap((m) => readMap(m) ?? []);
   const now = Date.now();
   for (const map of maps) {
     const key = mapKey(map);
     db.query("INSERT OR IGNORE INTO maps(key,entry,seen) VALUES(?,?,?)").run(key, JSON.stringify(map), now);
+    let discovery = false;
+    let clear = false;
     if (map.discoveredBy) {
       db.query("UPDATE maps SET found=? WHERE key=? AND found IS NULL").run(map.discoveredBy, key);
       if (map.kind === "regular" && map.state !== "undiscovered" && name === map.discoveredBy)
-        db.query(`UPDATE maps SET discoverer=?,owner=?,discovered=? WHERE key=? AND owner IS NULL
-          AND EXISTS (SELECT 1 FROM fresh WHERE key=? AND hero=?)`).run(name, id, now, key, key, id);
+        discovery =
+          db
+            .query(`UPDATE maps SET discoverer=?,owner=?,discovered=? WHERE key=? AND owner IS NULL
+          AND EXISTS (SELECT 1 FROM fresh WHERE key=? AND hero=?)`)
+            .run(name, id, now, key, key, id).changes > 0;
     }
-    if (map.state === "cleared")
-      db.query("INSERT OR IGNORE INTO clears VALUES(?,?,?,?)").run(key, id, name, now);
+    if (map.state === "cleared") {
+      const inserted = db.query("INSERT OR IGNORE INTO clears VALUES(?,?,?,?)").run(key, id, name, now);
+      clear = !!inserted.changes && !db.query("SELECT 1 FROM clears WHERE key=? AND hero<>?").get(key, id);
+    }
+    // Two copies in this save can establish the two firsts in either order.
+    if (discovery || clear) {
+      const first = firsts.get(key) ?? { hero: id, name, map, discovery: false, clear: false };
+      first.discovery ||= discovery;
+      first.clear ||= clear;
+      firsts.set(key, first);
+    }
   }
   for (const map of maps)
     if (!map.discoveredBy) db.query("INSERT OR IGNORE INTO fresh VALUES(?,?)").run(mapKey(map), id);
+  return [...firsts.values()];
+}
+
+/** Only the server decides which firsts merit a notice. */
+export function announcement(tables: Tables, first: MapFirst): TreasureAnnouncement | undefined {
+  const { kind, seed, quality, boss, level } = first.map;
+  let map: TreasureAnnouncement["map"];
+  if (kind === "regular") {
+    if (seed === null || quality === null || !tierOf({ kind, ...rollGrotto(tables, seed, quality) }).announce)
+      return;
+    map = { kind, seed, quality };
+  } else {
+    if (!tierOf(first.map).announce) return;
+    map = { kind, boss, level };
+  }
+  const achievement = first.discovery ? (first.clear ? "both" : "discovery") : "clear";
+  return { type: "treasure", name: first.name, achievement, map };
 }
 
 /** Filtering and sorting use the local ROM's names and rarity. Don't publish

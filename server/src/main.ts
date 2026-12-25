@@ -1,10 +1,11 @@
 import { mkdirSync, readdirSync } from "node:fs";
+import { treasureTables } from "@dqix/rom/treasure";
 import { ArtIndex } from "@dqix/wire/art";
 import { FRAME_MS } from "@dqix/wire/messages";
 import { Encoder } from "@dqix/wire/stream";
 import type { ServerWebSocket } from "bun";
 import { Accounts, openDatabase, SESSION_SECONDS } from "./accounts.ts";
-import { readCollection, registry } from "./collection.ts";
+import { announcement, type MapFirst, readCollection, registry } from "./collection.ts";
 import { type Language, loadProgram, type Program } from "./console.ts";
 import { Game } from "./game.ts";
 import { ghostsFor } from "./ghost.ts";
@@ -52,6 +53,7 @@ export function start(
 ) {
   const { site } = options;
   const art = new ArtIndex(program.rom);
+  const tables = treasureTables(program.rom);
   const sockets = new Map<string, Socket>();
   const online = new Online(sockets, accounts);
   const files = new Map([["/", `${site}/index.html`]]);
@@ -277,6 +279,7 @@ export function start(
       if (socket.getBufferedAmount() <= 65536) ready.add(socket);
       else data.listen = true;
     }
+    const firsts: MapFirst[] = [];
     // Every seat runs exactly once, even if its owner cannot receive pictures.
     for (const group of groups) {
       const games = [...group.seats.values()];
@@ -286,7 +289,7 @@ export function start(
           const s = sockets.get(game.hero);
           if (s?.data.game === game) inputs[slot] = s.data.controls.advance();
         }
-        group.advance(inputs);
+        firsts.push(...group.advance(inputs));
       } catch (e) {
         online.stop(games, e);
       }
@@ -296,10 +299,16 @@ export function start(
       const { game, controls, visit } = socket.data;
       if (!game || visit || sockets.get(game.hero) !== socket) continue;
       try {
-        game.advance(controls.advance());
+        const news = game.advance(controls.advance());
+        if (news) firsts.push(...news);
       } catch (e) {
         online.stop([game], e);
       }
+    }
+    // Only successful commits return news. Boot and replay never publish it.
+    for (const first of firsts) {
+      const event = announcement(tables, first);
+      if (event) online.announce(first.hero, event);
     }
     for (const socket of ready) {
       const data = socket.data;

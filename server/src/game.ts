@@ -173,9 +173,10 @@ export class Game {
   advance(input: Input) {
     const before = this.beforeFrame();
     this.console.frame(input);
-    this.db.transaction(() => {
-      this.record(input, before);
+    return this.db.transaction(() => {
+      const firsts = this.record(input, before);
       if (this.frame % 3600 === 0) this.checkpoint();
+      return firsts;
     })();
   }
 
@@ -229,13 +230,13 @@ export class Game {
         }
       }
     }
+    this.#pressed = pressed;
     if (newSave) {
       this.db
         .query("UPDATE heroes SET backup=save,save=?,updated=? WHERE id=?")
         .run(save, Date.now(), this.hero);
-      recordMaps(this.db, this.hero, save);
+      this.#save = save.slice();
+      return recordMaps(this.db, this.hero, save);
     }
-    this.#pressed = pressed;
-    if (newSave) this.#save = save.slice();
   }
 }

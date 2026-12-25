@@ -208,6 +208,38 @@ test("a block in an active Visit hides the member and prevents contact and new j
   for (const p of [host, b]) expect(p.events.some((e) => e.type === "ask")).toBe(false);
 });
 
+test("map firsts reach online listeners across maps, with chat privacy and no reconnect history", () => {
+  const w = world();
+  const a = w.connect("A");
+  const b = w.connect("B");
+  const c = w.connect("C");
+  const d = w.connect("D");
+  const e = w.connect("E");
+  b.game.console.view.getUint16 = () => 2;
+  c.send({ type: "protect", id: a.id, mode: "mute" });
+  a.send({ type: "protect", id: d.id, mode: "block" });
+  e.send({ type: "privacy", audience: "friends" });
+  const event = {
+    type: "treasure",
+    name: "A",
+    achievement: "both",
+    map: { kind: "regular", quality: 248, seed: 165 },
+  } as const;
+  expect(parseMessage(JSON.stringify(event))).toBeUndefined();
+  w.online.announce(a.id, event);
+  w.restart();
+  const late = w.connect("Late");
+  expect(late.events).not.toContainEqual(event);
+  for (const p of [a, b]) expect(p.events.filter((v) => v.type === "treasure")).toEqual([event]);
+  for (const p of [c, d, e]) expect(p.events).not.toContainEqual(event);
+
+  a.send({ type: "privacy", audience: "nobody" });
+  w.online.announce(a.id, event);
+  a.close();
+  w.online.announce(a.id, event);
+  expect(b.events.filter((v) => v.type === "treasure")).toEqual([event]);
+});
+
 test("reports use authenticated identities and a fixed reason, never chat or client metadata", () => {
   const w = world();
   const a = w.connect("A"),

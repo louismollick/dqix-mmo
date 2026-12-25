@@ -26,7 +26,17 @@ export type SocialAction =
   | { type: "answer"; id: string; accept: boolean }
   | { type: "continue"; turn: string }
   | { type: "leave" };
+
+/** Map names come from the recipient's ROM. No location, other holders or account IDs. */
+export type TreasureAnnouncement = {
+  type: "treasure";
+  name: string;
+  achievement: "discovery" | "clear" | "both";
+  map: { kind: "regular"; seed: number; quality: number } | { kind: "legacy"; boss: number; level: number };
+};
+
 export type SocialEvent =
+  | TreasureAnnouncement
   | {
       type: "roster";
       room: string;
