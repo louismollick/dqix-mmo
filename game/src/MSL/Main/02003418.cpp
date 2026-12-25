@@ -15,7 +15,8 @@ struct Struct_02003418 {
 typedef char* Type_02003418;
 typedef __typeof__((char*)0 - (char*)0) Type_02003418_2;
 #define FORMAT_FOURBYTE_ALIGN02003418(n) (((unsigned long)(n) + 3U) & ~3U)
-#define FORMAT_ARGUMENT02003418(ap, type) (*(type*)((ap += FORMAT_FOURBYTE_ALIGN02003418(sizeof(type))) - FORMAT_FOURBYTE_ALIGN02003418(sizeof(type))))
+// The compiler lays out 8-byte arguments at multiples of 8.
+#define FORMAT_ARGUMENT02003418(ap, type) (ap = (char*)(((unsigned int)ap + sizeof(type) - 1) & -sizeof(type)) + sizeof(type), *(type*)(ap - sizeof(type)))
 typedef int (*Type_02003418_3)(void*, const char*, unsigned int);
 extern "C" const char* func_02001bdc(const char*, Type_02003418*, Struct_02003418*);
 extern "C" char* func_0200216c(int, char*, Struct_02003418);

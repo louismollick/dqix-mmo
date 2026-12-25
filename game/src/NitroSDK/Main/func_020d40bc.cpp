@@ -1,11 +1,6 @@
 #include <globaldefs.h>
 #include "NitroSDK/Cache.h"
 
-typedef char* Type_02001bdc;
-#define __va_align(size) ((((unsigned long)(size)) + 3U) & ~3U)
-#define va_start(ap, parm) ((ap) = (Type_02001bdc)((char*)((unsigned long)&(parm) & ~3U) + __va_align(sizeof(parm))))
-#define va_arg(ap, type) (*(type*)(((ap) += __va_align(sizeof(type))) - __va_align(sizeof(type))))
-#define va_end(ap) ((void)0)
 #include "NitroSDK/IPC.h"
 
 extern "C" void* PopFreeWirelessCommandBuffer_020d4064();
@@ -16,7 +11,7 @@ extern int data_021142e8;
 // USA: SendWirelessCommand_020d40bc
 extern "C" ARM int SendWirelessCommand_020d40bc(int command, unsigned short paramCount, ...)
 {
-    Type_02001bdc params;
+    __builtin_va_list params;
     int i;
     int sendResult;
     unsigned long* commandBuffer;
@@ -24,10 +19,10 @@ extern "C" ARM int SendWirelessCommand_020d40bc(int command, unsigned short para
     if (commandBuffer == NULL)
         return 8;
     *(unsigned short*)commandBuffer = command;
-    va_start(params, paramCount);
+    __builtin_va_start(params, paramCount);
     for (i = 0; i < paramCount; i++)
-        commandBuffer[i + 1] = va_arg(params, unsigned long);
-    va_end(params);
+        commandBuffer[i + 1] = __builtin_va_arg(params, unsigned long);
+    __builtin_va_end(params);
     CleanCacheRange(commandBuffer, 0x100);
     sendResult = SendCommandToArm7(10, (int)commandBuffer, false);
     EnqueueValue_020c7e0c(&data_021142e8, commandBuffer, 1);

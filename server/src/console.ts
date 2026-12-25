@@ -7,7 +7,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { type Module, readProgram } from "@dqix/rom/program";
-import { Rom } from "@dqix/rom/rom";
+import { latin1, Rom } from "@dqix/rom/rom";
 
 /** The build's list of where the original data points at functions: [address, index in ds_functions]. */
 type Build = { fixups: Record<string, [number, number][]>; functions: string[] };
@@ -93,6 +93,8 @@ export class Console {
         host_frame: () => this.#leave("frame"),
         host_read_rom: (offset: number, to: number, length: number) => (process.env.TRACE && console.log("read", offset.toString(16), to.toString(16), length.toString(16)), 0) || this.memory.set(program.rom.read(offset, length), to),
         host_module_loaded: (overlay: number) => (process.env.TRACE && console.log("overlay", overlay), 0) || this.#fixPointers(`ov${String(overlay).padStart(3, "0")}`),
+        host_log: (text: number, a: number, b: number) =>
+          console.log(latin1(this.memory.subarray(text, this.memory.indexOf(0, text))), a.toString(16), b.toString(16)),
         host_halt: (reason: number) => {
           throw new Halted(reason);
         },

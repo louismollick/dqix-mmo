@@ -1,7 +1,7 @@
 #include <globaldefs.h>
 
+/** The sign bit of a double. */
 // USA: func_0200aa60
-extern "C" ARM int func_0200aa60(int arg0, ...) {
-    int var0 = *((int*)&arg0 + 1);
-    return var0 & 0x80000000;
+extern "C" ARM int func_0200aa60(double value) {
+    return ((int*)&value)[1] & 0x80000000;
 }

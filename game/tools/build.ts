@@ -95,13 +95,14 @@ function run(cmd: string, args: string[]): Promise<{ ok: boolean; err: string }>
 /** Compiles every source whose text, flags or headers changed; returns the objects by source. */
 async function compile(): Promise<Map<string, string>> {
   mkdirSync(OBJ, { recursive: true });
-  const headers = filesUnder("include", /\.h$/).concat(filesUnder("host", /\.h$/));
-  const common = hash(LLVM, FLAGS.join(" "), ...headers.map((h) => readFileSync(join(GAME, h))));
+  const text = (f: string) => readFileSync(join(GAME, f), "utf8");
+  const common = hash(LLVM, FLAGS.join(" "), text("host/compat.h"), ...filesUnder("include", /\.h$/).map(text));
   const sources = filesUnder("src", /\.(cpp|c)$/).concat(filesUnder("host", /\.(cpp|c)$/));
   const objects = new Map<string, string>();
   const todo: [string, string][] = [];
   for (const s of sources) {
-    const o = join(OBJ, `${hash(common, s, readFileSync(join(GAME, s)))}.o`);
+    const code = text(s);
+    const o = join(OBJ, `${hash(common, s, code, code.includes('"host.h"') ? text("host/host.h") : "")}.o`);
     objects.set(s, o);
     if (!existsSync(o)) todo.push([s, o]);
   }

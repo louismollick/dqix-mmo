@@ -54,6 +54,8 @@ extern "C"
     __attribute__((import_module("env"), import_name("host_read_rom"))) void host_read_rom(unsigned int offset, void* dst, unsigned int length);
     /** A module's code and data land in memory: the server puts its function pointers right. */
     __attribute__((import_module("env"), import_name("host_module_loaded"))) void host_module_loaded(int overlayId);
+    /** Prints a line on the server, for debugging. */
+    __attribute__((import_module("env"), import_name("host_log"))) void host_log(const char* text, int a = 0, int b = 0);
     /** The game stopped for good. */
     __attribute__((import_module("env"), import_name("host_halt"), noreturn)) void host_halt(int reason);
 
