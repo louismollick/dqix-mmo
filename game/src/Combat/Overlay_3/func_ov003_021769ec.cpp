@@ -154,8 +154,10 @@ extern "C" ARM void ShowShopEquipComparison_ov003_021769ec(Struct_ov003_021769ec
                     SetMenuLayoutTextStringId_0208103c(menuLayout, statusTextId, 0x22);
                     ShowMenuLayoutText_02080b40(menuLayout, statusTextId);
                 } else {
-                    unsigned short currentStat;
-                    unsigned short newStat;
+                    // Room for a chance, which is written here before it is read again below.
+                    union { unsigned short stat; float chance; } current, candidate;
+                    unsigned short& currentStat = current.stat;
+                    unsigned short& newStat = candidate.stat;
                     if (func_ov003_021753a0(shop, memberIndex, &currentStat, &newStat) != 0) {
                         int color = 0xf;
                         if (currentStat < newStat) {

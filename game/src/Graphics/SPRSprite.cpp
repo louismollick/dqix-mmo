@@ -447,22 +447,17 @@ void SPRSprite::LoadFromSPR(const void* data, SafeAllocator* alloc)
             anim->frames = (Frame*)alloc->Allocate(anim->numFrames * sizeof(Frame));
             Frame* frame = anim->frames;
 
-            int* nextIndexArray = (int*)dataBytes;
-            dataBytes += anim->numFrames * 4;
-            int* durationArray = (int*)dataBytes;
-            dataBytes += anim->numFrames * 4;
-            int* textureIndexArray = (int*)dataBytes;
-            dataBytes += anim->numFrames * 4;
-
+            // Three arrays of 32-bit values, on a halfword boundary when an odd
+            // number of 30-byte names precedes them.
+            const unsigned int stride = anim->numFrames * 4;
             for (int j = 0; j < anim->numFrames; frame++, j++)
             {
-                frame->nextFrameIdx = *nextIndexArray;
-                frame->duration = *durationArray;
-                frame->textureIndex = *textureIndexArray;
-                nextIndexArray++;
-                durationArray++;
-                textureIndexArray++;
+                const unsigned char* value = dataBytes + j * 4;
+                __builtin_memcpy(&frame->nextFrameIdx, value, 4);
+                __builtin_memcpy(&frame->duration, value + stride, 4);
+                __builtin_memcpy(&frame->textureIndex, value + 2 * stride, 4);
             }
+            dataBytes += 3 * stride;
         }
     }
 

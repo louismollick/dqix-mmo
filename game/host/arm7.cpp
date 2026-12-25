@@ -105,7 +105,9 @@ void ReadInput()
     if (!gHost.isTouchSampled) return;
     // The panel's own units; the calibration in StartGame turns them back into pixels.
     unsigned int sample = gInput.isTouched ? (gInput.touchX * 16) | (0x200 + gInput.touchY * 16) << 12 | 1 << 24 : 3 << 25;
-    SHARED(unsigned int, 0x027fffaa) = sample;
+    // Two halves: the word starts on a halfword boundary.
+    SHARED(unsigned short, 0x027fffaa) = sample;
+    SHARED(unsigned short, 0x027fffac) = sample >> 16;
     Reply(TOUCH, 0x1000);
 }
 
