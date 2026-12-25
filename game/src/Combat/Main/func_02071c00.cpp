@@ -31,7 +31,7 @@ extern struct Struct_02108d98_2 gAlchemyRecipeScriptContext_02108d98;
 extern int data_020f0c78;
 
 // USA: LoadAlchemyRecipeList_02071c00
-extern "C" ARM int LoadAlchemyRecipeList_02071c00(int recipeList, int allocator, struct Struct_02013fb4* fileData, int fileSize) {
+extern "C" ARM void LoadAlchemyRecipeList_02071c00(int recipeList, int allocator, struct Struct_02013fb4* fileData, int fileSize) {
     struct Struct_0201f040 runner;
 
     gAlchemyRecipeScriptContext_02108d98.pRecipeList_c_ = recipeList;

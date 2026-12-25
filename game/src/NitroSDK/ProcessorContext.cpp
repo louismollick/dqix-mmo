@@ -355,7 +355,7 @@ unsigned int AddContextSwitchLock()
 {
     int priorState = DisableIRQInterrupts();
 
-    unsigned int oldCount;
+    unsigned int oldCount = 0;
     if (data_021112e0.contextSwitchLock < (unsigned int)-1)
     {
         oldCount = data_021112e0.contextSwitchLock;

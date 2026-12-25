@@ -41,7 +41,10 @@ const FLAGS = [
   "--target=wasm32",
   CHECKED ? "-O1" : "-O2",
   "-c",
-  "-w",
+  // A result nobody returns or a variable nobody sets is whatever the original had in that register: say what it is.
+  "-Werror=return-type",
+  "-Wno-return-type-c-linkage",
+  "-Werror=uninitialized",
   "-ffreestanding",
   "-fno-exceptions",
   "-fno-rtti",
@@ -220,7 +223,8 @@ function link(objects: Map<string, string>, config: ModuleConfig[]) {
       renames.set(u.source, list.set(name, to));
     }
   }
-  writeFileSync(join(OUT, "wrong-calls.txt"), wrong.sort().join("\n"));
+  if (wrong.length)
+    throw new Error(`calls that miss a value, 0 here but not in the original:\n${wrong.sort().join("\n")}`);
   mkdirSync(join(OUT, "renamed"), { recursive: true });
   for (const source of new Set([...renames.keys(), ...retypes.keys()])) {
     const from = objects.get(source) ?? "";
@@ -309,7 +313,7 @@ function link(objects: Map<string, string>, config: ModuleConfig[]) {
   writeFileSync(join(OUT, "inits.txt"), [...inits].map(([s, c]) => `${s}\t${c.join(",")}`).join("\n"));
   writeFileSync(join(OUT, "unknown-pointers.txt"), [...unknown].sort().join("\n"));
   console.log(
-    `${funcs.size} functions, ${symbols.size} original data symbols; ${adapters.size} adapters (${wrong.length} calls miss a value), ${missing.length} missing functions, ${missingData.length} missing data, ${unknown.size} table entries without code`,
+    `${funcs.size} functions, ${symbols.size} original data symbols; ${adapters.size} adapters, ${missing.length} missing functions, ${missingData.length} missing data, ${unknown.size} table entries without code`,
   );
 
   const rsp = join(OUT, "objects.rsp");

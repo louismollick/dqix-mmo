@@ -21,7 +21,7 @@ extern "C" ARM void func_02041378(void *arg0) {
         return;
     }
 
-    fix32_t var3;
+    fix32_t var3 = 0;
     if (var2 < var1) {
         var3 = var1 - var2;
         if (var3 > 0x3244) {

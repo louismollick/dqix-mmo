@@ -95,7 +95,7 @@ private:
     // Generates location of stairs
     bool RoutineJ();
     // Generates quantity and location of chests
-    bool RoutineK();
+    bool RoutineK(int floor);
     // Randomly assigns join points to a rectangular room
     void RoutineD(Room& room);
 

@@ -80,8 +80,8 @@ extern "C" ARM void func_ov023_021da274(Struct_ov023_021da274_3* arg0) {
         int var23 = arg0->unknown_c58_;
         if (var23 == 1) {
             unsigned int var24 = 0;
-            short var25;
-            short var26;
+            short var25 = 0;
+            short var26 = 0;
             if (arg0->unknown_da3_ == 0) {
                 var25 = 7;
                 var26 = 5;

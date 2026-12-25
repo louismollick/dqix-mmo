@@ -208,14 +208,14 @@ extern "C" ARM void func_020d42e0(unsigned int arg0, unsigned int arg1, unsigned
         }
         if (var0->unknown_0_ == 8 || var0->unknown_0_ == 0xc)
         {
-            unsigned short var6;
-            unsigned short var7;
-            unsigned short var8;
-            unsigned short var9;
-            const unsigned char* var10;
-            const unsigned char* var11;
-            unsigned short var12;
-            unsigned short var13;
+            unsigned short var6 = 0;
+            unsigned short var7 = 0;
+            unsigned short var8 = 0;
+            unsigned short var9 = 0;
+            const unsigned char* var10 = NULL;
+            const unsigned char* var11 = NULL;
+            unsigned short var12 = 0;
+            unsigned short var13 = 0;
             if (var0->unknown_0_ == 8)
             {
                 Struct_020d42e0_3* const var14 = (Struct_020d42e0_3*)var0;

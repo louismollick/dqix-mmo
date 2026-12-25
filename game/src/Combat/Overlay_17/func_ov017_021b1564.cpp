@@ -284,7 +284,7 @@ extern "C" ARM void UpdateKrakPotTask_ov017_021b1564(Struct_ov017_021b1564_7* ta
             isReadyToFinish = 1;
             if (!task->hasHostDisconnected_4a_) {
                 int* npc = FindNPCById_0203df78(GetNPCManager_0203cf4c(), 100);
-                void* npcData;
+                void* npcData = NULL;
                 if (npc) npcData = GetNPCData_02040528(npc);
                 Struct_ov017_021b1564_6* talkTask = (Struct_ov017_021b1564_6*)gameResources->unknown_ptr_array_36fc[5];
                 ResetTalkTask_ov017_021b8d1c(talkTask);

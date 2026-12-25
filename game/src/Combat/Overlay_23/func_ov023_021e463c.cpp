@@ -27,7 +27,7 @@ extern "C" ARM void RotateEquipMenuModel_ov023_021e463c(void* equipMenu, unsigne
         int frontAngle = 0x1eb;
         int easingDivisor = 12;
         int angleToFront = fix32ReduceAngle0To2Pi(frontAngle - currentAngle);
-        int easedAngle;
+        int easedAngle = currentAngle;
         if (angleToFront >= 0 && angleToFront < 0x3244) {
             easedAngle = currentAngle + angleToFront / easingDivisor;
             unsigned int i;

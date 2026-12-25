@@ -1,8 +1,7 @@
 #include <globaldefs.h>
 #include "Filesystem/FileIO.h"
 
-extern "C" int func_020e55c0(char* arg0, const char* arg1);
-typedef int (*Type_020e0574)(char*, const char*, int);
+extern "C" int func_020e55c0(char* arg0, const char* arg1, int number);
 void* LoadFileIntoMemory(const char*, void*, unsigned int*);
 
 
@@ -13,7 +12,7 @@ extern "C" ARM int GetNAT_020e553c(void* natFilename, int* fileSize, int number,
         return 0;
     }
     *fileSize = 0;
-    ((Type_020e0574)func_020e55c0)(path, (char*)natFilename, number);
+    func_020e55c0(path, (char*)natFilename, number);
     if (gp2Path == 0) {
         LoadFileIntoMemory(path, g_fileScratchSpace, (unsigned int*)fileSize);
         if (*fileSize != 0) {

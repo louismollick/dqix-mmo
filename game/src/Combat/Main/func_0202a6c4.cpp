@@ -44,7 +44,7 @@ extern "C" ARM void func_0202a6c4(Struct_0202a6c4_2* arg0) {
     char var0[16];
     int var1 = strlen(arg0->unknown_4_);
     if (data_020ef74c.mode_c_ >= 3 && data_020ef74c.mode_c_ <= 6) {
-        int var2;
+        int var2 = 0;
         if (arg0->unknown_4_ != NULL) var2 = func_020420e8(arg0->unknown_4_, 1);
         var2 /= data_020ef74c.charWidth_8_;
         var1 = var2;
@@ -54,7 +54,7 @@ extern "C" ARM void func_0202a6c4(Struct_0202a6c4_2* arg0) {
     while (var4 != NULL) {
         int var6;
         if (data_020ef74c.mode_c_ >= 3 && data_020ef74c.mode_c_ <= 6) {
-            int var7;
+            int var7 = 0;
             if (var4->unknown_4_ != NULL) var7 = func_020420e8(var4->unknown_4_, 1);
             var7 /= data_020ef74c.charWidth_8_;
             var6 = var7;

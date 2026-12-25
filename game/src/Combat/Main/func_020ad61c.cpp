@@ -59,8 +59,8 @@ extern Struct_ov017_021d82fc_5 data_ov017_021d82fc;
 // USA: UpdateStarflight_020ad61c
 extern "C" ARM void UpdateStarflight_020ad61c(Struct_020ad61c_3* starflight) {
     Zone3D* zone;
-    int touchX;
-    int touchY;
+    int touchX = 0x7fffffff; // unset in the original without a touch, never near the cars
+    int touchY = 0;
     GameState* gameState = GameState::GetInstance();
     zone = GetZone3D_02012fe4();
     int moveSpeed = starflight->moveSpeed_144_;

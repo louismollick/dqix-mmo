@@ -2156,7 +2156,6 @@ struct ItemBag_020a0b8c;
 extern "C" int CountUsedBagSlots_020a0b8c(ItemBag_020a0b8c* bag);
 extern "C" int func_02053c6c(unsigned char*);
 extern "C" int GetPartyMemberHPColor_020dcc98(signed char partyMemberIndex);
-typedef int (*Type_ov004_0215a31c)(Struct_ov004_0215a31c_2*, unsigned short, unsigned int, unsigned int);
 extern "C" void SetMenuGridCursorRow_ov023_021f9ba8(Struct_ov004_0215a31c_2* grid, int row);
 extern "C" void* FindMenuItemInfoPanel_ov004_02157088(void* menu, int id);
 extern "C" void SetItemInfoPanelItem_ov023_021dcae0(struct ItemInfoPanel_ov003_02178910*, int);
@@ -2231,13 +2230,13 @@ extern "C" ARM int ShowDQVCSaleOwnerItems_ov004_0215a31c(void* menu) {
             nameLabel->flags_c_ |= 8;
             func_ov023_021f65d4(menu, j + 0x459, 8);
             func_ov023_021f65d4(menu, j + 0x461, 8);
-            ((Type_ov004_0215a31c)SetMenuGridCell_ov023_021f9b30)(grid, 0, (unsigned short)j, 0);
+            SetMenuGridCell_ov023_021f9b30((MenuGrid_ov004_02153e20*)grid, 0, (unsigned short)j, 0);
         } else {
             void* itemName = item->pName_4_ ? item->pName_4_ : 0;
             if (nameLabel) {
                 nameLabel->flags_c_ &= ~8;
                 nameLabel->pText_20_ = itemName;
-                ((Type_ov004_0215a31c)SetMenuGridCell_ov023_021f9b30)(grid, (unsigned short)(j + 0x44c), (unsigned short)j, 0);
+                SetMenuGridCell_ov023_021f9b30((MenuGrid_ov004_02153e20*)grid, (unsigned short)(j + 0x44c), (unsigned short)j, 0);
             }
         }
     }
@@ -2323,7 +2322,7 @@ extern "C" ARM int ShowDQVCSaleItemPage_ov004_0215a738(void* menu) {
         Struct_ov004_0215a738_3* nameLabel = ((Struct_ov004_0215a738_3*)FindMenuTextLabel_ov004_02156f04(menu, i + 0x44c));
         if (item == 0) {
             nameLabel->flags_c_ |= 8;
-            ((Type_ov004_0215a31c)SetMenuGridCell_ov023_021f9b30)((Struct_ov004_0215a31c_2*)grid, 0, (unsigned short)i, (unsigned short)0);
+            SetMenuGridCell_ov023_021f9b30((MenuGrid_ov004_02153e20*)grid, 0, (unsigned short)i, (unsigned short)0);
             func_ov023_021f65d4(menu, i + 0x459, 8);
             func_ov023_021f65d4(menu, i + 0x461, 8);
         } else {
@@ -2331,7 +2330,7 @@ extern "C" ARM int ShowDQVCSaleItemPage_ov004_0215a738(void* menu) {
             if (nameLabel) {
                 nameLabel->flags_c_ &= ~8;
                 nameLabel->pText_20_ = itemName;
-                ((Type_ov004_0215a31c)SetMenuGridCell_ov023_021f9b30)((Struct_ov004_0215a31c_2*)grid, i + 0x44c, (unsigned short)i, (unsigned short)0);
+                SetMenuGridCell_ov023_021f9b30((MenuGrid_ov004_02153e20*)grid, i + 0x44c, (unsigned short)i, (unsigned short)0);
                 func_ov023_021f6600(menu, i + 0x459, 8);
                 func_ov023_021f6600(menu, i + 0x461, 8);
                 ((Struct_ov004_0215a738_4*)FindMenuNumber_ov004_02156f38(menu, i + 0x461))->inline_ov004_0215a738_57(counts[itemIndex]);
@@ -2841,7 +2840,6 @@ struct Struct_ov004_0215b360_5 {
 };
 extern "C" int GetMenuGridCursorIndex_ov004_02156e2c(void*, int);
 extern "C" void func_ov023_021f65d4(void*, int, int);
-typedef void (*Type_ov004_021561b0)(Struct_ov004_0215b360_2*, unsigned short, unsigned int, unsigned int);
 typedef void* (*Type_ov004_0215b360)(void*, int);
 
 // USA: ShowDQVCSaleEquipmentCategory_ov004_0215b360
@@ -2892,7 +2890,7 @@ extern "C" ARM int ShowDQVCSaleEquipmentCategory_ov004_0215b360(void* menu) {
                 nameLabel->pText_20_ = itemName;
                 func_ov023_021f6600(menu, i + 0x459, 8);
                 func_ov023_021f6600(menu, i + 0x461, 8);
-                ((Type_ov004_021561b0)SetMenuGridCell_ov023_021f9b30)(grid, (unsigned short)(i + 0x44c), (unsigned short)i, 0);
+                SetMenuGridCell_ov023_021f9b30((MenuGrid_ov004_02153e20*)grid, (unsigned short)(i + 0x44c), (unsigned short)i, 0);
             }
         }
     }

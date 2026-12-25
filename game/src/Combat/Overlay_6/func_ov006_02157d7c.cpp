@@ -23,7 +23,6 @@ extern "C" int OpenMenuLayoutWindow_020813ec(void* menuLayout, int windowId);
 extern "C" int IsYesNoWindowOpen_020e28dc(struct YesNoWindow_020e28dc* yesNoWindow);
 extern "C" void UpdateYesNoWindow_020e263c(struct YesNoWindow_020e263c_2* yesNoWindow, int ticks);
 
-typedef int (*Type_ov006_02157d7c)(void* self);
 
 struct Struct_ov006_02157d7c {
     char unknown_0_[Enum_ov006_02157d7c_16];
@@ -105,7 +104,7 @@ extern "C" ARM int UpdateKrakPotMenu_ov006_02157d7c(struct Struct_ov006_02157d7c
 
     if (*(unsigned short*)((char*)menu + 0x300 + 0x94) & 0x100)
     {
-        if (((Type_ov006_02157d7c)IsKrakPotAnyInputPressed_ov006_02158c70)(menu) != 0)
+        if (IsKrakPotAnyInputPressed_ov006_02158c70() != 0)
         {
             CloseMenuLayoutWindow_0207fdcc((MenuLayout_0207fdcc_2*)menuLayout, 0);
             CloseMenuLayoutWindow_0207fdcc((MenuLayout_0207fdcc_2*)menuLayout, 1);
