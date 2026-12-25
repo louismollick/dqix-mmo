@@ -32,7 +32,7 @@ function progress(c: Console, save: Uint8Array) {
     [0x020fb3f0, 2],
     [state + 0x5cb0, 16],
     [0x02108844, 0x333],
-    [state + 0x474, 0x94],
+    [word(object + 0x150), 0x94],
     [party + 0xc, 0x1c8],
     [party + 0x1d4, 0xbd0],
     [party + 0xf68, 8],
@@ -91,7 +91,13 @@ async function finish(db: Database, program: Program) {
     // Wait for the field order to include every active companion.
     const active = c.view.getUint8(0x020f33d8 + 0x2a04 + 0xf7c);
     for (let i = 0; i < 60 && readVitals(c)?.members.length !== active; i++) c.frame({ buttons: 0 });
-    if (progress(c, save) !== expected) throw new Error("Progress changed on the new build");
+    // Serialize the new live party independently. WriteSaveData writes
+    // standby and active records in logical order, then held items, bags,
+    // equipment, key items, gold and tricks, up to the return zone.
+    const reloaded = c.portable(save);
+    const party = (bytes: Uint8Array) => bytes.subarray(SLOT + 0x88, SLOT + 0x88 + 0x2c4c);
+    if (!reloaded || Buffer.compare(party(save), party(reloaded)) || progress(c, save) !== expected)
+      throw new Error("Progress changed on the new build");
     db.query("DELETE FROM games WHERE hero=?").run(hero);
   }
   if (db.query("SELECT 1 FROM games JOIN heroes ON hero=id WHERE deleted IS NULL").get())

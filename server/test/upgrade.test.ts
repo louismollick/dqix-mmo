@@ -1,9 +1,9 @@
-import { expect, test } from "bun:test";
+import { expect, spyOn, test } from "bun:test";
 import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Accounts, openDatabase } from "../src/accounts.ts";
-import { loadProgram } from "../src/console.ts";
+import { Console, loadProgram } from "../src/console.ts";
 import { Game } from "../src/game.ts";
 import { hasQuickSave, SLOT } from "../src/save.ts";
 import { readVitals } from "../src/vitals.ts";
@@ -66,6 +66,24 @@ test.skipIf(!DQIX_ROM || !DQIX_BASE_SAVE)(
         expect(readVitals(game.console)).toEqual(readVitals(session.console));
       } finally {
         next.close();
+      }
+      // Simulate a bad loader. The staged bytes and visible level are unchanged.
+      const original = Console.prototype.portable;
+      const writer = spyOn(Console.prototype, "portable").mockImplementation(function (this: Console, save) {
+        const word = (at: number) => this.view.getUint32(at, true);
+        const state = 0x020f33d8;
+        const member = word(word(state + 8 + 4 * word(state + 0x3ac)) + 0x150);
+        const xp = member + 0x138 + 4 * word(member + 0x950);
+        this.view.setUint32(xp, word(xp) + 1, true);
+        return original.call(this, save);
+      });
+      try {
+        const lost = join(root, "xp");
+        await expect(upgrade("finish", program, staged.path, lost)).rejects.toThrow("Progress changed");
+        expect(writer).toHaveBeenCalledTimes(1);
+        expect(existsSync(lost)).toBe(false);
+      } finally {
+        writer.mockRestore();
       }
       const stage = openDatabase(staged.path);
       stage.exec("UPDATE transfer SET expected='changed'");
