@@ -25,6 +25,7 @@ import { LetterFinder } from "./letters.ts";
 import { Memory } from "./memory.ts";
 import { Movies } from "./movies.ts";
 import { type Cut, fit, Presenter } from "./present.ts";
+import { classic, stylus } from "./screens.ts";
 import { World } from "./world.ts";
 
 export type Options = {
@@ -49,6 +50,18 @@ export class Renderer {
   plan: Plan | undefined;
   /** How many pixels are drawn for each of the DS's. */
   scale = 0;
+  classic = false;
+  touch = false;
+  fieldMenu = false;
+
+  /** The layout actually on the canvas is also the coordinate system for clicks. */
+  private displayed: Plan | undefined;
+  pen(point: { x: number; y: number }) {
+    return (
+      this.displayed &&
+      stylus(this.displayed, this.canvas.width, this.canvas.height, this.memory.mainOnTop, point)
+    );
+  }
 
   private readonly gl: WebGL2RenderingContext;
   private readonly main: FlatChip;
@@ -103,6 +116,7 @@ export class Renderer {
     const isMainOnTop = this.memory.mainOnTop;
     const [main, second] = isMainOnTop ? [upper, lower] : [lower, upper];
     this.shown = { main: main ?? this.main.draw(), second: second ?? this.second.draw() };
+    this.fieldMenu = scene.overlays[0] === 2;
     this.plan = this.layout.update({
       ...this.shown,
       isMainOnTop,
@@ -114,9 +128,18 @@ export class Renderer {
 
   /** Draws the picture on the canvas. */
   draw(present = true) {
-    const { gl, plan, canvas } = this;
-    if (!plan || gl.isContextLost()) return;
-    this.settleScale(fit(plan, canvas.width, canvas.height).zoom);
+    const { gl, canvas } = this;
+    if (!this.plan || gl.isContextLost() || !canvas.width || !canvas.height) return;
+    const plan =
+      this.classic && present
+        ? classic(this.plan, canvas.width, canvas.height, this.memory.mainOnTop, this.touch)
+        : this.plan;
+    if (present) this.displayed = plan;
+    this.settleScale(
+      this.classic && present
+        ? Math.min(canvas.width / 256, canvas.height / 192)
+        : fit(plan, canvas.width, canvas.height).zoom,
+    );
     const { scale } = this;
     const uses = (from: string) => plan.pieces.some((piece) => piece.from === from);
 
@@ -152,7 +175,7 @@ export class Renderer {
     const { polygons } = geometry;
     const at = Math.max(memory.banks.changedAt(0, memory.banks.size), memory.tables.changedAt(0, 0x90));
     const control = memory.main.registers.halves[0x60 >> 1];
-    const key = `${polygons.version} ${scale} ${plan.movesWindows} ${control}`;
+    const key = `${polygons.version} ${scale} ${plan.side} ${plan.movesWindows} ${control}`;
     if (key === this.worldKey && at <= this.worldAt) return;
     this.worldKey = key;
     this.worldAt = memory.now;

@@ -52,6 +52,18 @@ test("press and release survive batching and touch motion is coalesced", () => {
   expect(parseMessage(JSON.stringify(press))).toEqual(press);
 });
 
+test("a mouse click spans both touch sampling phases before release is acknowledged", () => {
+  const keys = new Controls();
+  const down = { type: "input", number: 1, buttons: 0, touch: { x: 226, y: 29 } } as const;
+  keys.queue(down);
+  keys.queue({ type: "input", number: 2, buttons: 0 });
+  expect(keys.advance().touch).toEqual(down.touch);
+  expect(keys.advance().touch).toEqual(down.touch);
+  expect(keys.number).toBe(1);
+  expect(keys.advance().touch).toBeUndefined();
+  expect(keys.number).toBe(2);
+});
+
 const { DQIX_ROM = "", DQIX_BASE_SAVE = "" } = process.env;
 test.skipIf(!DQIX_ROM || !DQIX_BASE_SAVE)(
   "reopen the database with a held input and resume the exact game",

@@ -38,6 +38,7 @@ export function parseMessage(text: string | Buffer): ClientMessage | undefined {
 export class Controls {
   #pending: Press[] = [];
   #last = 0;
+  #penDown = false;
   number = 0;
   held: Input = { buttons: 0 };
 
@@ -59,8 +60,14 @@ export class Controls {
   }
 
   advance() {
+    // The game samples the touch panel every other tick. Hold a tap for
+    // both phases, even if the click and release arrived together.
+    const holding = this.#penDown;
+    this.#penDown = false;
+    if (holding && !this.#pending[0]?.touch) return this.held;
     const press = this.#pending.shift();
     if (press) {
+      this.#penDown = !!press.touch && !this.held.touch;
       this.number = press.number;
       this.held = { buttons: press.buttons, touch: press.touch };
     }

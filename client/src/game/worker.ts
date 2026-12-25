@@ -26,6 +26,7 @@ export type FromPage =
       sound: MessagePort;
       isPhone: boolean;
     }
+  | { type: "display"; classic: boolean; touch: boolean }
   | { type: "size"; width: number; height: number }
   | { type: "input"; buttons: number; touch?: { x: number; y: number } }
   | { type: "listen" };
@@ -38,14 +39,22 @@ export type ToPage =
 
 const page = globalThis as unknown as { postMessage(message: ToPage): void; onmessage: unknown };
 
-let game: Promise<Game> | undefined;
+let game: Promise<Game | undefined> | undefined;
 page.onmessage = async ({ data }: MessageEvent<FromPage>) => {
   if (data.type === "start") {
-    game = start(data);
+    game = start(data).catch((e: unknown) => {
+      page.postMessage({
+        type: "closed",
+        code: 4003,
+        reason: e instanceof Error ? e.message : "Couldn’t open the display",
+      });
+      return undefined;
+    });
     return;
   }
   const started = await game;
   if (data.type === "size") started?.resize(data.width, data.height);
+  else if (data.type === "display") started?.display(data.classic, data.touch);
   else if (data.type === "input") started?.input(data.buttons, data.touch);
   else started?.send({ type: "listen" });
 };
@@ -97,7 +106,14 @@ class Game {
     this.#renderer.draw();
   }
 
-  input(buttons: number, touch?: { x: number; y: number }) {
+  display(classic: boolean, touch: boolean) {
+    this.#renderer.classic = classic;
+    this.#renderer.touch = touch;
+  }
+
+  input(buttons: number, point?: { x: number; y: number }) {
+    if (this.#socket.readyState !== WebSocket.OPEN) return;
+    const touch = point && this.#renderer.pen(point);
     this.#unanswered.set(++this.#inputNumber, performance.now());
     this.send({ type: "input", number: this.#inputNumber, buttons, ...(touch && { touch }) });
   }
@@ -144,9 +160,13 @@ class Game {
     if (isNew) {
       this.#renderer.draw();
       const plan = this.#renderer.plan;
-      const layout = plan?.pieces.some((p) => p.from === "second" && p.part.w === 256 && p.to.w < 256)
-        ? "pages"
-        : "field";
+      const layout = this.#renderer.classic
+        ? "classic"
+        : plan?.pieces.some((p) => p.from === "second" && p.part.w === 256 && p.to.w < 256)
+          ? "pages"
+          : this.#renderer.fieldMenu
+            ? "menu"
+            : "field";
       if (this.#layout !== layout) {
         this.#layout = layout;
         page.postMessage({ type: "layout", layout });

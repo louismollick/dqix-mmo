@@ -1,12 +1,16 @@
 import { useEffect, useRef, useState } from "react";
 import { trackKeys } from "../game/input.ts";
 import { play } from "../game/play.ts";
+import { touchMode, touchPad } from "../game/touch.ts";
 import { TouchControls } from "./TouchControls.tsx";
 
 type Props = { rom: Blob; hero: string; language: number; exit: () => void };
 export function GameView({ rom, hero, language, exit }: Props) {
   const [attempt, setAttempt] = useState(0);
-  const [message, setMessage] = useState("");
+  const [message, setMessage] = useState("Connecting…");
+  const [classic, setClassic] = useState(() => localStorage.getItem("display") === "classic");
+  const current = useRef<ReturnType<typeof play> | null>(null);
+  const failures = useRef(0);
   const [layout, setLayout] = useState("field");
   const surface = useRef<HTMLCanvasElement>(null);
   useEffect(() => {
@@ -19,26 +23,53 @@ export function GameView({ rom, hero, language, exit }: Props) {
     let retry: ReturnType<typeof setTimeout> | undefined;
     let closed = false;
     const game = play(canvas, rom, url.href, (m) => {
+      if (closed) return;
       if (m.type === "layout") {
+        failures.current = 0;
         setMessage("");
         setLayout(m.layout);
       }
-      if (m.type !== "closed" || closed) return;
+      if (m.type !== "closed") return;
       closed = true;
-      if ((m.code === 1006 || m.code === 4000) && attempt < 5) {
+      if ((m.code === 1006 || m.code === 4000) && failures.current < 5) {
         setMessage("Reconnecting…");
-        retry = setTimeout(() => setAttempt((a) => a + 1), Math.min(8000, 500 * 2 ** attempt));
+        retry = setTimeout(() => setAttempt((a) => a + 1), Math.min(8000, 500 * 2 ** failures.current++));
       } else setMessage(m.reason || "Connection lost");
     });
+    current.current = game;
     const keys = trackKeys();
     let last = 0;
     let frame = 0;
+    let pointer: { x: number; y: number } | undefined;
+    let lastPointer: typeof pointer;
     function send(buttons: number) {
-      if (last === buttons || closed) return;
+      if ((last === buttons && lastPointer === pointer) || closed) return;
       last = buttons;
-      game.input(buttons);
+      lastPointer = pointer;
+      game.input(buttons, pointer);
     }
-    const release = () => send(0);
+    const release = () => {
+      pointer = undefined;
+      touchPad.clear();
+      send(0);
+    };
+    const position = (e: PointerEvent) => ({
+      x: e.offsetX / canvas.clientWidth,
+      y: e.offsetY / canvas.clientHeight,
+    });
+    canvas.onpointerdown = (e) => {
+      if (e.pointerType === "touch" || e.button !== 0) return;
+      canvas.setPointerCapture(e.pointerId);
+      pointer = position(e);
+      send(last);
+    };
+    canvas.onpointermove = (e) => {
+      if (canvas.hasPointerCapture(e.pointerId)) pointer = position(e);
+    };
+    canvas.onlostpointercapture = () => {
+      pointer = undefined;
+      send(last);
+    };
     function poll() {
       const {
         keys: held,
@@ -60,6 +91,9 @@ export function GameView({ rom, hero, language, exit }: Props) {
     addEventListener("pointerdown", game.listen);
     return () => {
       closed = true;
+      canvas.onpointerdown = canvas.onpointermove = canvas.onlostpointercapture = null;
+      current.current = null;
+      touchPad.clear();
       clearTimeout(retry);
       cancelAnimationFrame(frame);
       keys.dispose();
@@ -70,11 +104,25 @@ export function GameView({ rom, hero, language, exit }: Props) {
       game.stop();
     };
   }, [rom, hero, language, attempt]);
+  useEffect(() => {
+    const update = () => current.current?.display(classic, touchMode.get());
+    update();
+    return touchMode.subscribe(update);
+  }, [classic, attempt, rom, hero, language]);
   return (
     <div className="game relative h-full overflow-hidden" data-touch-layout={layout}>
       <canvas key={attempt} ref={surface} className="block h-full w-full" />
       <TouchControls />
       <div className="absolute right-2 top-1 z-20 flex gap-4 text-sm font-bold text-white [text-shadow:0_1px_3px_black,0_0_3px_black]">
+        <button
+          type="button"
+          onClick={() => {
+            localStorage.setItem("display", classic ? "enhanced" : "classic");
+            setClassic(!classic);
+          }}
+        >
+          {classic ? "Enhanced" : "Classic"}
+        </button>
         {document.fullscreenEnabled && (
           <button
             type="button"

@@ -24,6 +24,7 @@ export const touchPad = {
   /** Lets go of everything (the controls hid, the page lost focus). */
   clear() {
     state.held = 0;
+    state.pressed = 0;
     state.lx = 0;
     state.ly = 0;
   },

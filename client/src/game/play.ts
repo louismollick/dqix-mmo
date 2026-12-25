@@ -36,6 +36,7 @@ export function play(
   });
 
   return {
+    display: (classic: boolean, touch: boolean) => tell({ type: "display", classic, touch }),
     input: (buttons: number, touch?: { x: number; y: number }) =>
       tell({ type: "input", buttons, ...(touch && { touch }) }),
     /** Call it from a click or a key: browsers allow sound only then. */

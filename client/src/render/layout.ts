@@ -92,7 +92,6 @@ export class Layout {
   private menuFor = 0;
   private isMenu = false;
   private fadingFrom = { level: 0, wasBlack: false, isIn: false };
-  private sinceBattle = Infinity;
   private held: { place: number; isBare: boolean; isThere: boolean } = {
     place: 0,
     isBare: false,
@@ -224,8 +223,7 @@ export class Layout {
    * On the commands' screen of a battle: finds the windows of whoever chooses, or a notice after the battle.
    * Returns whether the party's panels are there.
    */
-  private findBattle({ main, second, isMainOnTop }: Shown): boolean {
-    this.sinceBattle++;
+  private findBattle({ main, second, isMainOnTop, scene }: Shown): boolean {
     this.commands = this.notice = undefined;
     if (!main.hasWorld || !isMainOnTop) return false;
     const { front, layers } = second;
@@ -238,7 +236,8 @@ export class Layout {
     // the panels lie one below the other, with grey lines between them
     const isLine = Array.from({ length: HEIGHT }, (_, y) => count(y, 100, PANEL_LINE) > 80);
     if (!isLine.includes(true)) {
-      if (this.sinceBattle > 60 * 30) return false;
+      // A fresh client may first see the experience award, long after the last command.
+      if (!scene.overlays.includes(OVERLAY.BATTLE)) return false;
       const box = bounds((i) => ((front[i] ?? 0) & 0xffffff) === WINDOW_FILL);
       if (box && box.w > 100 && box.h > 40 && box.count >= box.w * box.h * 0.7) {
         const [x, y] = [Math.max(0, box.x - 3), Math.max(0, box.y - 3)];
@@ -271,7 +270,6 @@ export class Layout {
       panels++;
     }
     if (panels === 0) return false;
-    this.sinceBattle = 0;
     if (isChoosing) this.commands = bounds((i) => (((layers[i] ?? 0) >> 4) & COMMANDS) !== 0);
     return true;
   }
