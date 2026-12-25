@@ -109,9 +109,25 @@ test.skipIf(!DQIX_ROM || !DQIX_PARTY_SAVES)(
       await b.wait((e) => e.type === "roster");
       if (local?.type !== "roster") throw new Error("Missing map");
       await Promise.all([a.expectGhosts(1), c.expectGhosts(1), b.expectGhosts(0)]);
+      c.send({ type: "inspect", id: host.hero });
+      const card = await c.wait((e) => e.type === "card");
+      if (card?.type !== "card" || !card.collection) throw new Error("Missing Hero card");
+      expect(card.id).toBe(host.hero);
+      expect(Object.keys(card.hero).sort()).toEqual(["level", "name", "vocation"]);
+      expect(card.collection.maps.every((m) => !m.discoveredBy && !m.clearedBy)).toBe(true);
+      expect(a.events.some((e) => e.type === "card")).toBe(false);
+      // Knowing the id does not permit reading a Hero on a different map.
+      b.send({ type: "inspect", id: host.hero });
+      await b.wait((e) => e.type === "notice" && e.text.includes("unavailable"));
+      expect(b.events.some((e) => e.type === "card")).toBe(false);
       c.send({ type: "privacy", audience: "nobody" });
       await c.wait((e) => e.type === "roster" && e.audience === "nobody");
       await Promise.all([a.expectGhosts(0), c.expectGhosts(0)]);
+      a.send({ type: "inspect", id: other.hero });
+      await a.wait((e) => e.type === "notice" && e.text.includes("unavailable"));
+      expect(a.events.some((e) => e.type === "card")).toBe(false);
+      c.send({ type: "inspect", id: other.hero });
+      await c.wait((e) => e.type === "card" && e.id === other.hero);
       c.send({ type: "privacy", audience: "everyone" });
       await Promise.all([a.expectGhosts(1), c.expectGhosts(1)]);
       a.send({ type: "chat", room: local.room, text: "local" });

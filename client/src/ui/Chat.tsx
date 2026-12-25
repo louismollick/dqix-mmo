@@ -1,15 +1,22 @@
+import { titleName } from "@dqix/wire/collection";
 import type { Player, SocialAction } from "@dqix/wire/social";
 import { useEffect, useEffectEvent, useRef, useState, useSyncExternalStore } from "react";
 import { createPortal, flushSync } from "react-dom";
 import { touchMode } from "../game/touch.ts";
-import type { ChatEvent } from "../game/worker.ts";
+import type { ChatEvent, ToPage } from "../game/worker.ts";
 import { CHAT_LIMIT, chatLength, parseChat } from "./chat-input.ts";
 import { FriendCode, Privacy, Safety } from "./Friends.tsx";
+import { type Card, HeroCard } from "./HeroCard";
+import type { MenuItem } from "./kit";
 import { Sword } from "./Sword.tsx";
+import { gamePoint } from "./turn";
+import { Vitals } from "./Vitals";
 
 type Props = {
   hero: string;
   compact: boolean;
+  hud: Extract<ToPage, { type: "layout" }> | undefined;
+  cardRef: React.RefObject<HTMLDivElement | null>;
   asking: boolean;
   send: (action: SocialAction) => void;
   subscribe: (fn: (message: ChatEvent) => void) => () => void;
@@ -84,7 +91,20 @@ function ChatLine({
   );
 }
 
-export function Chat({ hero, send, subscribe, compact, asking }: Props) {
+export function Chat({ hero, send, subscribe, compact, asking, hud, cardRef }: Props) {
+  const [plates, setPlates] = useState<Extract<ChatEvent, { type: "plates" }>["plates"]>([]);
+  const [card, setCard] = useState<Card>();
+  const pendingCard = useRef<Pick<Card, "id" | "at"> | null>(null);
+  function inspect(id: string, e: React.MouseEvent) {
+    pendingCard.current = { id, at: gamePoint(e.clientX, e.clientY) };
+    send({ type: "inspect", id });
+  }
+  useEffect(() => {
+    if (asking) {
+      pendingCard.current = null;
+      setCard(undefined);
+    }
+  }, [asking]);
   const [roster, setRoster] = useState<Roster>();
   const [lines, setLines] = useState<Line[]>([]);
   const [asks, setAsks] = useState<Ask[]>([]);
@@ -114,7 +134,21 @@ export function Chat({ hero, send, subscribe, compact, asking }: Props) {
 
   const receive = useEffectEvent((event: ChatEvent) => {
     switch (event.type) {
+      case "plates":
+        setPlates(event.plates);
+        break;
+      case "card":
+        if (!asking && pendingCard.current?.id === event.id) {
+          setCard({ ...event, at: pendingCard.current.at });
+          pendingCard.current = null;
+        }
+        break;
       case "roster":
+        setCard((current) =>
+          current && current.id !== hero && !event.nearby.some((p) => p.id === current.id)
+            ? undefined
+            : current,
+        );
         // Never retarget a draft when a Visit ends, gains a guest or changes map.
         if (roster?.room !== event.room && !whisper) setText("");
         setRoster(event);
@@ -166,7 +200,16 @@ export function Chat({ hero, send, subscribe, compact, asking }: Props) {
     setOpen(false);
   }
   const shortcut = useEffectEvent((e: KeyboardEvent) => {
-    if (asking || e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey || e.repeat || e.isComposing)
+    if (
+      card ||
+      asking ||
+      e.defaultPrevented ||
+      e.ctrlKey ||
+      e.metaKey ||
+      e.altKey ||
+      e.repeat ||
+      e.isComposing
+    )
       return;
     if (e.code === "KeyT" && (e.target === document.body || e.target instanceof HTMLButtonElement)) {
       e.preventDefault();
@@ -213,59 +256,152 @@ export function Chat({ hero, send, subscribe, compact, asking }: Props) {
   );
 
   const count = unread + asks.length + incoming;
+  function showCard(card: Card) {
+    const {
+      id,
+      hero: { name },
+    } = card;
+    const person = { id, name };
+    const items: MenuItem[] = [];
+    const closeCard = () => setCard(undefined);
+    const add = (label: string, act: () => void) =>
+      items.push({
+        label,
+        onClick: () => {
+          // Release the native dialog before focusing chat on the same tap.
+          flushSync(closeCard);
+          act();
+        },
+      });
+    if (id !== you) {
+      const member = roster?.visit.some((p) => p.id === id);
+      if (roster?.friends.some((p) => p.id === id))
+        add("Friends", () => {
+          show("Friends");
+          setOpen(true);
+        });
+      else
+        add("Add friend", () => {
+          send({ type: "request", id });
+          show("Friends");
+          setOpen(true);
+        });
+      if (!member && !visiting) add("Visit", () => askHero(person, "visit"));
+      if (!member && (!visiting || hosting)) add("Invite", () => askHero(person, "invite"));
+      add("Whisper", () => startWhisper(person));
+      add("Safety", () => {
+        show("Nearby");
+        setSafety(person);
+        setOpen(true);
+      });
+    }
+    return (
+      <div ref={cardRef}>
+        <HeroCard card={card} items={items} close={closeCard} />
+      </div>
+    );
+  }
+  const overlays = (
+    <>
+      {hud &&
+        plates.map(({ id, x, y }) => {
+          const player = roster?.nearby.find((p) => p.id === id);
+          if (!player) return null;
+          const { title } = player;
+          return (
+            <button
+              type="button"
+              className="absolute -translate-x-1/2 -translate-y-full whitespace-nowrap px-1 pb-1 font-extrabold text-[max(11px,3vmin)] leading-tight hover:text-gold [paint-order:stroke_fill] [-webkit-text-stroke:max(2px,0.5vmin)_black]"
+              style={{ left: `${x * 100}%`, top: `${y * 100}%` }}
+              key={id}
+              onClick={(e) => inspect(id, e)}
+              aria-label={`Hero card for ${player.name}`}
+            >
+              {title && <span className="block text-[max(10px,0.8em)] text-title">{titleName(title)}</span>}
+              {player.name}
+            </button>
+          );
+        })}
+      {hud && <Vitals party={hud.party} windows={hud.windows} onHero={(e) => inspect(you, e)} />}
+      {!compact && hud?.map && (
+        <div
+          className={`absolute top-[calc(var(--map-size)+36px)] right-2 flex max-h-[28%] flex-col items-end overflow-auto font-bold text-sm ${OVER_GAME}`}
+        >
+          {roster?.nearby.map((p) => (
+            <button
+              type="button"
+              className="flex items-center gap-2 py-0.5 hover:text-gold"
+              key={p.id}
+              onClick={(e) => inspect(p.id, e)}
+            >
+              {p.name}
+              <span className="text-grey">Lv {p.level}</span>
+            </button>
+          ))}
+        </div>
+      )}
+      {card && !asking && showCard(card)}
+    </>
+  );
   if (!touch && compact && !open && !expanded) {
     return (
-      <div className="chat absolute bottom-2 left-2 z-10 flex max-w-[38vw] flex-col items-start gap-1">
-        {proceed}
-        <button
-          type="button"
-          className={`text-sm font-bold ${OVER_GAME} ${count ? "text-gold" : "text-white"}`}
-          onClick={focusChat}
-        >
-          Chat{count ? ` (${count})` : ""}
-        </button>
-      </div>
+      <>
+        {overlays}
+        <div className="chat absolute bottom-2 left-2 z-10 flex max-w-[38vw] flex-col items-start gap-1">
+          {proceed}
+          <button
+            type="button"
+            className={`text-sm font-bold ${OVER_GAME} ${count ? "text-gold" : "text-white"}`}
+            onClick={focusChat}
+          >
+            Chat{count ? ` (${count})` : ""}
+          </button>
+        </div>
+      </>
     );
   }
   if (touch && !open) {
     return (
-      <div className="chat touch-chat pointer-events-none absolute top-2 left-[calc(min(clamp(176px,13vw,260px),var(--hud-side,260px))+16px)] z-[16] flex flex-col gap-1 [[data-touch-layout=menu]_&]:mr-20">
-        <div className="flex">
-          <button
-            type="button"
-            title="Chat"
-            aria-label="Chat"
-            className="pointer-events-auto relative grid size-[38px] place-items-center rounded-[10px] border-2 border-rim/70 bg-[rgb(8_9_18/.55)]"
-            onClick={focusChat}
+      <>
+        {overlays}
+        <div className="chat touch-chat pointer-events-none absolute top-2 left-[calc(min(clamp(176px,13vw,260px),var(--hud-side,260px))+16px)] z-[16] flex flex-col gap-1 [[data-touch-layout=menu]_&]:mr-20">
+          <div className="flex">
+            <button
+              type="button"
+              title="Chat"
+              aria-label="Chat"
+              className="pointer-events-auto relative grid size-[38px] place-items-center rounded-[10px] border-2 border-rim/70 bg-[rgb(8_9_18/.55)]"
+              onClick={focusChat}
+            >
+              <svg aria-hidden width="20" height="18" viewBox="0 0 20 18">
+                <path
+                  d="M3 2h14a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2H9l-5 4v-4H3a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2z"
+                  fill="none"
+                  stroke="#fff"
+                  strokeWidth="2"
+                />
+              </svg>
+              {count > 0 && (
+                <span
+                  className={`unread absolute -top-1 left-[41px] text-[13px] font-extrabold text-whisper ${OVER_GAME}`}
+                >
+                  {count}
+                </span>
+              )}
+            </button>
+          </div>
+          {proceed}
+          <ol
+            className={`w-[min(300px,40vw)] wrap-anywhere font-serif text-[12px] leading-[1.35] font-medium [&_li]:line-clamp-2 ${OVER_GAME}`}
           >
-            <svg aria-hidden width="20" height="18" viewBox="0 0 20 18">
-              <path
-                d="M3 2h14a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2H9l-5 4v-4H3a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2z"
-                fill="none"
-                stroke="#fff"
-                strokeWidth="2"
-              />
-            </svg>
-            {count > 0 && (
-              <span
-                className={`unread absolute -top-1 left-[41px] text-[13px] font-extrabold text-whisper ${OVER_GAME}`}
-              >
-                {count}
-              </span>
+            {ask ? (
+              <li className="text-gold">{requestText(ask)}</li>
+            ) : (
+              fresh.map((line, i) => <ChatLine key={i} line={line} you={you} />)
             )}
-          </button>
+          </ol>
         </div>
-        {proceed}
-        <ol
-          className={`w-[min(300px,40vw)] wrap-anywhere font-serif text-[12px] leading-[1.35] font-medium [&_li]:line-clamp-2 ${OVER_GAME}`}
-        >
-          {ask ? (
-            <li className="text-gold">{requestText(ask)}</li>
-          ) : (
-            fresh.map((line, i) => <ChatLine key={i} line={line} you={you} />)
-          )}
-        </ol>
-      </div>
+      </>
     );
   }
 
@@ -366,9 +502,11 @@ export function Chat({ hero, send, subscribe, compact, asking }: Props) {
         <button
           type="button"
           className={`flex-1 py-1 text-left font-serif hover:underline disabled:no-underline ${offline ? "text-grey" : member ? "text-mate" : "text-title"}`}
-          disabled={id === you}
-          aria-expanded={chosen}
-          onClick={() => select(chosen ? undefined : id)}
+          aria-expanded={chosen || card?.id === id}
+          onClick={(e) => {
+            if (id === you || roster?.nearby.some((p) => p.id === id)) inspect(id, e);
+            else select(chosen ? undefined : id);
+          }}
         >
           {person.name}
           {roster?.host === id && " (Host)"}
@@ -533,13 +671,24 @@ export function Chat({ hero, send, subscribe, compact, asking }: Props) {
       {content}
     </section>
   );
-  if (!touch) return panel;
+  if (!touch)
+    return (
+      <>
+        {overlays}
+        {panel}
+      </>
+    );
   // Outside the rotated game page, upright like the phone's keyboard.
-  return createPortal(
-    <div className="chat-open fixed inset-0 z-50 touch-pan-y overscroll-none bg-black/35">
-      <button type="button" aria-label="Dismiss chat" className="absolute inset-0" onClick={close} />
-      {panel}
-    </div>,
-    document.body,
+  return (
+    <>
+      {overlays}
+      {createPortal(
+        <div className="chat-open fixed inset-0 z-50 touch-pan-y overscroll-none bg-black/35">
+          <button type="button" aria-label="Dismiss chat" className="absolute inset-0" onClick={close} />
+          {panel}
+        </div>,
+        document.body,
+      )}
+    </>
   );
 }

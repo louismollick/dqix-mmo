@@ -216,7 +216,12 @@ export class Online {
         const friend = this.sockets.get(id);
         return !!friend?.data.game?.player && this.canSee(self, friend);
       });
-      const nearby = this.#nearby(self).flatMap((s) => s.data.game?.player ?? []);
+      const nearby = this.#nearby(self).flatMap(({ data: { game } }) => {
+        const profile = game?.profile;
+        return game && profile
+          ? [{ id: game.hero, name: profile.name, level: profile.level, title: game.title }]
+          : [];
+      });
       const visit = Array.from(data.visit?.seats.values() ?? [])
         .filter((g) => this.#visible(data.hero, g.hero))
         .map((g) => ({
@@ -273,6 +278,13 @@ export class Online {
     if (data.credit < 0) {
       data.credit = 0;
       return notice(socket, "Please wait a moment.");
+    }
+    if (action.type === "inspect") {
+      const own = action.id === data.hero;
+      const target = own ? socket : this.#nearby(socket).find((s) => s.data.hero === action.id);
+      const card = target?.data.game?.card(own);
+      if (!card) return notice(socket, "This Hero is unavailable.");
+      return send(socket, { type: "card", id: action.id, ...card });
     }
     if (action.type === "continue") return this.#continue(socket, action.turn);
     if (action.type === "leave") return this.#leave(socket);

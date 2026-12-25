@@ -12,6 +12,7 @@ import {
 } from "@dqix/wire/ghost";
 import { DRAW_FROM_MEMORY } from "@dqix/wire/picture";
 import type { Console } from "./console.ts";
+import type { Game } from "./game.ts";
 import { readVitals } from "./vitals.ts";
 
 // Nitro3DRenderConfig::SubmitToFifo begins each model with mode 0, projection,
@@ -102,17 +103,19 @@ function materials(memory: Uint8Array) {
   return { textures, addresses, add };
 }
 
+type VisibleGhost = ProjectedGhost & { hero: string };
+
 /** The caller excludes Heroes already present in the viewer's Visit. */
-export function ghostsFor(viewer: Console, others: Iterable<Console>): ProjectedGhost[] {
-  const ghosts: ProjectedGhost[] = [];
+export function ghostsFor(viewer: Console, others: Iterable<Pick<Game, "console" | "hero">>) {
+  const ghosts: VisibleGhost[] = [];
   const target = fieldHero(viewer);
   if (!target) return ghosts;
-  for (const other of others) {
+  for (const { console: other, hero } of others) {
     if (viewer === other) continue;
     const source = fieldHero(other);
     if (!source || source.place !== target.place) continue;
     const ghost = project(target.words, source.words, other);
-    if (ghost) ghosts.push(ghost);
+    if (ghost) ghosts.push({ ...ghost, hero });
   }
   return ghosts;
 }

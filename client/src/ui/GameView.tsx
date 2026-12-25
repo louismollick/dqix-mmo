@@ -10,7 +10,6 @@ import { Controls } from "./Controls.tsx";
 import { Minimap } from "./Minimap.tsx";
 import { SkipAsk } from "./Skip.tsx";
 import { TouchControls } from "./TouchControls.tsx";
-import { Vitals } from "./Vitals.tsx";
 
 type Props = {
   rom: Blob;
@@ -41,11 +40,12 @@ export function GameView({ rom, hero, language, setLanguage, exit }: Props) {
   const [message, setMessage] = useState("Connecting…");
   const [controls, setControls] = useState(false);
   const panel = useRef<HTMLDivElement>(null);
+  const card = useRef<HTMLDivElement>(null);
   const [saver, setSaver] = useState(() => localStorage.getItem("dqix.saver") === "on");
   const [classic, setClassic] = useState(() => localStorage.getItem("display") === "classic");
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
-      if (e.altKey || e.ctrlKey || e.metaKey || e.isComposing || asking || message) return;
+      if (card.current || e.altKey || e.ctrlKey || e.metaKey || e.isComposing || asking || message) return;
       if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return;
       if (e.key === "?" || (controls && e.key === "Escape")) {
         if (!e.repeat) setControls(!controls);
@@ -176,8 +176,8 @@ export function GameView({ rom, hero, language, setLanguage, exit }: Props) {
         if (!(buttons & 3)) blocked.current = false;
         buttons &= ~3;
       }
-      if (panel.current) inPanel = true;
-      if (inPanel && !buttons && !panel.current) inPanel = false;
+      if (panel.current || card.current) inPanel = true;
+      if (inPanel && !buttons && !panel.current && !card.current) inPanel = false;
       const skip = skipKeys(buttons, !!opening);
       if (skip.ask && opening && !inPanel && !question.current && !document.hidden) ask(opening);
       if (question.current || inPanel) release();
@@ -224,12 +224,13 @@ export function GameView({ rom, hero, language, setLanguage, exit }: Props) {
       data-touch-layout={hud?.layout ?? "field"}
     >
       <canvas key={`surface-${attempt}`} ref={surface} className="block h-full w-full" />
-      {hud && !message && <Vitals party={hud.party} windows={hud.windows} />}
       {hud && !message && <Minimap map={hud.map} windows={hud.windows} talking={!hud.party} />}
       <Chat
         key={`chat-${attempt}`}
         hero={hero}
-        asking={!!asking || controls}
+        asking={!!asking || controls || !!message}
+        hud={message ? undefined : hud}
+        cardRef={card}
         compact={!!hud?.guestCard || !!hud?.party?.battle || !hud?.party || hud.layout !== "field"}
         subscribe={subscribe}
         send={(action) => current.current?.social(action)}

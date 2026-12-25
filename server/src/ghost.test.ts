@@ -33,13 +33,16 @@ withSaves("a Ghost keeps the moving Hero's gear and projects every vertex into t
   }
   const viewer = open("f0.sav"),
     other = open("f1.sav", true);
-  expect(ghostsFor(viewer, [viewer, open("1.sav")])).toEqual([]);
+  const player = (console: Console, hero = "other") => ({ console, hero });
+  const openElsewhere = open("1.sav");
+  expect(ghostsFor(viewer, [player(viewer), player(openElsewhere)])).toEqual([]);
   const encoder = new Encoder(new ArtIndex(program.rom));
   const decoder = new Decoder(new ArtReader(program.rom));
   const view = shownBy(viewer, 1);
   decoder.decode(encoder.encode(view, [], 0));
   function draw() {
-    const sent = ghostsFor(viewer, [other]);
+    const sent = ghostsFor(viewer, [player(openElsewhere, "elsewhere"), player(other)]);
+    expect(sent.map((g) => g.hero)).toEqual(["other"]);
     const packet = encoder.encode(view, [], 0, sent);
     // Includes the full pose on arrival, but no bulk mesh or texture dump.
     expect(packet.length).toBeLessThan(6000);
@@ -90,7 +93,7 @@ withSaves("a Ghost keeps the moving Hero's gear and projects every vertex into t
     end = other.view.getUint32(span + 4, true);
   const original = source.drawing.subarray(begin, end);
   const native = new Geometry().run(original, source.lists);
-  const [reverse] = ghostsFor(other, [viewer]);
+  const [reverse] = ghostsFor(other, [player(viewer)]);
   if (!reverse) throw new Error("Missing viewer");
   expect(native.vertexCount).not.toBe(new Geometry().run(reverse.drawing, reverse.lists).vertexCount);
   expect(moving.vertexCount).toBe(native.vertexCount);

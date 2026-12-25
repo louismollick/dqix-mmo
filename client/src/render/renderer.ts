@@ -29,6 +29,7 @@ import { LetterFinder } from "./letters.ts";
 import { Memory } from "./memory.ts";
 import { FieldMap } from "./minimap.ts";
 import { Movies } from "./movies.ts";
+import { portraitBox } from "./portrait.ts";
 import { type Cut, fit, Presenter } from "./present.ts";
 import { backgroundCrop, classic, extraWidth, stylus } from "./screens.ts";
 import { World } from "./world.ts";
@@ -61,6 +62,19 @@ export class Renderer {
   showHud = false;
 
   private readonly fieldMap = new FieldMap();
+
+  nameplates(labels: Picture["scene"]["ghosts"]) {
+    const plan = this.displayed;
+    const { width, height } = this.canvas;
+    if (!plan || !labels || !width || !height) return [];
+    return this.ghosts.flatMap((model, i) => {
+      const id = labels[i];
+      if (!id) return [];
+      const box = portraitBox(model.polygons, plan, width, height);
+      if (!box) return [];
+      return [{ id, x: Math.round(box.x + box.w / 2) / width, y: Math.round(box.y) / height }];
+    });
+  }
 
   minimap() {
     if (this.memory.mainOnTop || !this.shown.main.hasWorld) return null;

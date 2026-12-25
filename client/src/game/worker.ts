@@ -42,7 +42,11 @@ export type FromPage =
   | { type: "skip"; stage: Opening }
   | { type: "listen" };
 
-export type ChatEvent = Exclude<SocialEvent, { type: "treasure" }> | { type: "treasure"; text: string };
+export type ChatEvent =
+  | { type: "plates"; plates: ReturnType<Renderer["nameplates"]> }
+  | Exclude<SocialEvent, { type: "treasure" | "card" }>
+  | { type: "treasure"; text: string }
+  | (Extract<SocialEvent, { type: "card" }> & { tables: Tables });
 
 export type ToPage =
   | { type: "portrait"; url: string }
@@ -105,6 +109,7 @@ class Game {
   #waiting: Update[] = [];
   #inputNumber = 0;
   #layout = "";
+  #plates = "[]";
   #free = 0;
   #nextPortrait = 0;
   #skip: Opening | undefined;
@@ -129,6 +134,9 @@ class Game {
       if (event.type === "treasure") {
         tables ??= treasureTables(rom);
         page.postMessage({ type: "social", event: { type: "treasure", text: treasureLine(tables, event) } });
+      } else if (event.type === "card") {
+        tables ??= treasureTables(rom);
+        page.postMessage({ type: "social", event: { ...event, tables } });
       } else page.postMessage({ type: "social", event });
     };
     const heartbeat = setInterval(() => this.send({ type: "heartbeat" }), 4000);
@@ -235,6 +243,13 @@ class Game {
       const windows = party || map ? this.#renderer.windows() : [];
       // Talking to a guest replaces the map with their profile in the upper right.
       const guestCard = latest.guests.length > 0 && layout === "field" && !map;
+      // Movement of a nameplate does not require another copy of the minimap.
+      const plates = this.#renderer.nameplates(latest.scene.ghosts);
+      const positions = JSON.stringify(plates);
+      if (positions !== this.#plates) {
+        this.#plates = positions;
+        page.postMessage({ type: "social", event: { type: "plates", plates } });
+      }
       const message = { type: "layout", layout, guestCard, skip: this.#skip, party, windows } as const;
       const key = JSON.stringify(message);
       if (this.#layout !== key || this.#map !== map) {

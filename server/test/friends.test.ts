@@ -25,7 +25,13 @@ function world() {
     if (!id || !token) throw new Error("Missing Hero");
     const events: SocialEvent[] = [];
     const player = { name, id };
-    const game = { hero: id, player, console: { view: { getUint16: () => 1 } } };
+    const game = {
+      hero: id,
+      player,
+      profile: { name, level: 1, vocation: 1 },
+      title: null,
+      console: { view: { getUint16: () => 1 } },
+    };
     const socket = {
       data: { hero: id, token, game, credit: 6, lastSocial: Date.now() },
       send(text: string) {

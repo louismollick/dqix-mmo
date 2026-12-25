@@ -7,12 +7,13 @@ import { Sword } from "./Sword.tsx";
 type Props = {
   party: PartyVitals | null;
   hidden?: boolean;
+  onHero?: (e: React.MouseEvent) => void;
   /** Game windows relative to the game page, in CSS pixels before phone rotation. */
   windows?: readonly Rect[];
 };
 
 /** Enhanced party status, above the canvas and clear of the game's own windows. */
-export function Vitals({ party, hidden, windows }: Props) {
+export function Vitals({ party, hidden, windows, onHero }: Props) {
   const box = useRef<HTMLDivElement>(null);
   const [covered, setCovered] = useState(false);
   useLayoutEffect(() => {
@@ -37,7 +38,17 @@ export function Vitals({ party, hidden, windows }: Props) {
           <div key={m.id} className={`pc py-0.5 ${i === party.active ? "on" : ""}`}>
             <div className="flex items-center font-extrabold">
               {i === party.active && <Sword menu />}
-              <span className="truncate">{m.name}</span>
+              {m.hero && onHero ? (
+                <button
+                  type="button"
+                  className="pointer-events-auto truncate hover:text-gold"
+                  onClick={onHero}
+                >
+                  {m.name}
+                </button>
+              ) : (
+                <span className="truncate">{m.name}</span>
+              )}
               <span className="ml-auto pl-2 whitespace-nowrap text-grey">Lv {m.level}</span>
             </div>
             <div className="grid grid-cols-2 gap-x-2.5 text-[0.93em] font-bold">

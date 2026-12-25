@@ -63,6 +63,8 @@ export function parseMessage(text: string | Buffer): ClientMessage | undefined {
     typeof value.accept === "boolean"
   )
     return { type: "answer", id: value.id, accept: value.accept };
+  if (value.type === "inspect" && "id" in value && typeof value.id === "string" && value.id.length === 36)
+    return { type: value.type, id: value.id };
   if (value.type === "rotate") return { type: "rotate" };
   if (value.type === "privacy" && "audience" in value) {
     const audience = audiences.find((a) => a === value.audience);

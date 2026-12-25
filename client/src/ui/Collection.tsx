@@ -36,15 +36,17 @@ export function CollectionPage({
   onClose,
 }: {
   tables: Tables;
-  hero: string;
+  hero: string | HeroCollection;
   onClose: () => void;
 }) {
-  const [page, setPage] = useState<HeroCollection | null | undefined>(undefined);
+  const [loaded, setPage] = useState<HeroCollection | null>();
+  const page = typeof hero === "string" ? loaded : hero;
   const [error, setError] = useState<string | null>(null);
   const [tab, setTab] = useState<PageId>("lists");
   const inRegistry = useRef(false);
   inRegistry.current = tab === "registry";
   useEffect(() => {
+    if (typeof hero !== "string") return;
     const controller = new AbortController();
     fetch(`/api/heroes/${hero}/collection`, { signal: controller.signal })
       .then((response) => {
@@ -54,19 +56,22 @@ export function CollectionPage({
       .then(setPage, (e: unknown) => {
         if (!controller.signal.aborted) setError(String(e));
       });
+    return () => controller.abort();
+  }, [hero]);
+  useEffect(() => {
     // Keys are the page's while it is open, not the game's under it (game/input.ts listens after this).
     const key = (e: KeyboardEvent) => {
       e.stopImmediatePropagation();
       if (e.key !== "Escape") return;
+      e.preventDefault();
       if (inRegistry.current) setTab("lists");
       else onClose();
     };
     addEventListener("keydown", key, { capture: true });
     return () => {
-      controller.abort();
       removeEventListener("keydown", key, { capture: true });
     };
-  }, [hero, onClose]);
+  }, [onClose]);
 
   return (
     <div className="collection mx-auto w-full max-w-[1000px] px-2 pt-10 pb-6 sm:px-6">
@@ -135,6 +140,7 @@ function Body({ c, tab, tables }: { tables: Tables; c: Collection; tab: Exclude<
     );
   if (tab === "maps") {
     const maps = c.maps.map((m) => describe(tables, m)).sort(byBest);
+    const credits = maps.some((m) => m.discoveredBy || m.clearedBy);
     const cleared = maps.filter((m) => m.state === "cleared").length;
     return (
       <>
@@ -149,8 +155,12 @@ function Body({ c, tab, tables }: { tables: Tables; c: Collection; tab: Exclude<
                 <th className="w-full">Map</th>
                 <th className={NUM}>Spot</th>
                 <th>State</th>
-                <th className="max-sm:hidden">Found by</th>
-                <th className="max-sm:hidden">Cleared by</th>
+                {credits && (
+                  <>
+                    <th className="max-sm:hidden">Found by</th>
+                    <th className="max-sm:hidden">Cleared by</th>
+                  </>
+                )}
               </tr>
             </thead>
             <tbody>
@@ -160,8 +170,12 @@ function Body({ c, tab, tables }: { tables: Tables; c: Collection; tab: Exclude<
                   <td className={`wide ${m.kind === "legacy" ? "text-title" : ""}`}>{m.name}</td>
                   <td className={`${NUM} text-grey`}>{m.location}</td>
                   <td className={m.state === "cleared" ? "" : "text-grey"}>{m.state}</td>
-                  <td className="whitespace-nowrap text-grey max-sm:hidden">{m.discoveredBy ?? ""}</td>
-                  <td className="whitespace-nowrap text-grey max-sm:hidden">{m.clearedBy ?? ""}</td>
+                  {credits && (
+                    <>
+                      <td className="whitespace-nowrap text-grey max-sm:hidden">{m.discoveredBy ?? ""}</td>
+                      <td className="whitespace-nowrap text-grey max-sm:hidden">{m.clearedBy ?? ""}</td>
+                    </>
+                  )}
                 </tr>
               ))}
             </tbody>

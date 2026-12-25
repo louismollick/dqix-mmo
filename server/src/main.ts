@@ -256,7 +256,7 @@ export function start(
     for (const other of sockets.values()) {
       if (viewer === other || !other.data.game) continue;
       if (viewer.data.visit && viewer.data.visit === other.data.visit) continue;
-      if (online.canSee(viewer, other)) yield other.data.game.console;
+      if (online.canSee(viewer, other)) yield other.data.game;
     }
   }
 
@@ -324,11 +324,13 @@ export function start(
         const shown = shownBy(game.console, game.frame);
         const stage = !data.visit && opening(game.console);
         if (stage && !game.hasLog) shown.scene.skip = stage;
+        const ghosts = data.online ? ghostsFor(game.console, otherWorlds(socket)) : [];
+        if (ghosts.length) shown.scene.ghosts = ghosts.map((g) => g.hero);
         const packet = data.encoder.encode(
           shown,
           data.listen ? [{ type: "state", state: sound.state.driver }] : sound.messages,
           controls.number,
-          data.online ? ghostsFor(game.console, otherWorlds(socket)) : [],
+          ghosts,
         );
         data.listen = false;
         if (socket.send(packet, true) === 0) throw new Error("Dropped frame");

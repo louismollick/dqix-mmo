@@ -1,7 +1,8 @@
 import type { Database } from "bun:sqlite";
+import type { HeroCollection, TitleId } from "@dqix/wire/collection";
 import type { Opening } from "@dqix/wire/messages";
 import { packPicture, unpackPicture } from "@dqix/wire/picture";
-import { recordMaps } from "./collection.ts";
+import { readCollection, recordMaps } from "./collection.ts";
 import { BUTTONS, Console, type Guest, type Input, type Language, type Program } from "./console.ts";
 import { takePicture } from "./picture.ts";
 import { hasAdventureLog, hasQuickSave, resumeSlot, SLOT, storable, summarize } from "./save.ts";
@@ -38,6 +39,7 @@ async function boot(game: Console, pause: () => Promise<void>) {
 export class Game {
   frame = 0;
   #profile = "";
+  title: TitleId | null;
   #pressed = JSON.stringify({ buttons: 0 });
   #save: Uint8Array | null;
 
@@ -48,14 +50,38 @@ export class Game {
     save: Uint8Array | null,
   ) {
     this.#save = save;
+    this.title = (save && readCollection(save)?.titles[0]) ?? null;
+  }
+
+  get profile() {
+    const member =
+      this.db
+        .query<HeroCollection["hero"], [string]>("SELECT name, level, vocation FROM profiles WHERE hero=?")
+        .get(this.hero) ??
+      (this.#save && summarize(this.#save));
+    if (!member?.name) return undefined;
+    const { name, level, vocation } = member;
+    return { name, level, vocation };
   }
 
   get player() {
-    const name =
-      this.db.query<{ name: string }, [string]>("SELECT name FROM profiles WHERE hero=?").get(this.hero)
-        ?.name ??
-      (this.#save && summarize(this.#save)?.name);
-    return name ? { id: this.hero, name } : undefined;
+    const profile = this.profile;
+    return profile && { id: this.hero, name: profile.name };
+  }
+
+  // A card shows the current Hero alongside progress from the last
+  // committed save. Never expose a save location or a third party's name.
+  card(own: boolean) {
+    const hero = this.profile;
+    if (!hero) return;
+    const collection = this.#save && readCollection(this.#save);
+    if (!own && collection) {
+      for (const map of collection.maps) {
+        map.discoveredBy = null;
+        map.clearedBy = null;
+      }
+    }
+    return { hero, collection };
   }
 
   get hasLog() {
@@ -242,6 +268,7 @@ export class Game {
       .run(Number(automatic), save, Date.now(), this.hero);
     this.db.query("INSERT OR REPLACE INTO portable VALUES (?,?)").run(this.hero, this.frame);
     this.#save = save.slice();
+    this.title = readCollection(save)?.titles[0] ?? null;
     return recordMaps(this.db, this.hero, save);
   }
 

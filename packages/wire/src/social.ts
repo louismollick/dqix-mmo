@@ -1,3 +1,5 @@
+import type { Collection, HeroCollection, TitleId } from "./collection.ts";
+
 /** Public Hero information is always chosen by the game server. */
 export type Player = { id: string; name: string };
 export type AskKind = "invite" | "visit";
@@ -20,6 +22,7 @@ export type SettingsAction =
 export type SocialAction =
   | SettingsAction
   | { type: "online" }
+  | { type: "inspect"; id: string }
   | { type: "chat"; text: string; to: Target }
   | { type: "chat"; text: string; room: string }
   | { type: "ask"; kind: AskKind; to: Target }
@@ -37,11 +40,12 @@ export type TreasureAnnouncement = {
 
 export type SocialEvent =
   | TreasureAnnouncement
+  | { type: "card"; id: string; hero: HeroCollection["hero"]; collection: Collection | null }
   | {
       type: "roster";
       room: string;
       you: string;
-      nearby: Player[];
+      nearby: (Player & { level: number; title: TitleId | null })[];
       host: string | null;
       continueTurn: string | null;
       audience: Audience;
