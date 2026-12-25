@@ -1148,7 +1148,11 @@ static void RenderCommand_9(Nitro3DRenderCommandHandler* handler, int modifier)
     localCopy.mat3x3.entries[7] += (weight * cachedDirMatrix->entries[7]) >> 12;
     localCopy.mat3x3.entries[8] += (weight * cachedDirMatrix->entries[8]) >> 12;
 
-    func_020c5188(localCopy.mat3x3.entries); // isn't this supposed to take a 3x4 matrix?
+    // The port always consumes twelve words. Translation is ignored here.
+    // Zero it explicitly so neither the display nor a Ghost reads past the matrix.
+    Matrix4x3 direction = {};
+    __builtin_memcpy(direction.entries, localCopy.mat3x3.entries, sizeof(localCopy.mat3x3.entries));
+    func_020c5188(direction.entries);
     GXFIFO_MATRIX_MODE = 1;
     func_020c5188(localCopy.mat4x3.entries);
     GXFIFO_MATRIX_MODE = 0;

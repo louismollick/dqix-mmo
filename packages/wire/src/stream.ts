@@ -15,7 +15,7 @@ import type { ArtIndex, ArtReader } from "./art.ts";
 import { Reader, Writer } from "./bytes.ts";
 import type { Ghost } from "./ghost.ts";
 import type { MovieCue } from "./movies.ts";
-import { DRAW_FROM_MEMORY, type Movie, type Picture, REGIONS, type Scene } from "./picture.ts";
+import { COMMAND_WORDS, DRAW_FROM_MEMORY, type Movie, type Picture, REGIONS, type Scene } from "./picture.ts";
 
 /** Memory is compared in pieces of so many words. */
 const PIECE = 8;
@@ -66,8 +66,16 @@ class Lists {
 
 /** The lists that commands draw: [address, length]. */
 function* drawn(drawing: Uint32Array): Generator<[number, number]> {
-  for (let i = 0; i < drawing.length; i += 1 + ((drawing[i] ?? 0) >>> 8))
-    if (((drawing[i] ?? 0) & 0xff) === DRAW_FROM_MEMORY) yield [drawing[i + 1] ?? 0, drawing[i + 2] ?? 0];
+  if (drawing.length > 0x20000) throw new Error("Oversized drawing");
+  for (let i = 0; i < drawing.length; ) {
+    const header = drawing[i++] ?? 0;
+    const op = header & 255;
+    const count = header >>> 8;
+    if (count !== (op === DRAW_FROM_MEMORY ? 2 : COMMAND_WORDS[op]) || i + count > drawing.length)
+      throw new Error("Invalid drawing command");
+    if (op === DRAW_FROM_MEMORY) yield [drawing[i] ?? 0, drawing[i + 1] ?? 0];
+    i += count;
+  }
 }
 
 /** The server's side: one for each client. */
@@ -147,6 +155,9 @@ export class Encoder {
     out.number(ghosts.length);
     ghosts.forEach(({ drawing, lists, textures }, i) => {
       const old = this.#ghosts[i];
+      for (const [id, size] of drawn(drawing)) {
+        if (!size || lists.get(id)?.length !== size) throw new Error("Invalid Ghost mesh");
+      }
       if (old && drawing.length === old.drawing.length && next(drawing, old.drawing, 0) === drawing.length)
         out.number(0);
       else {
@@ -154,8 +165,8 @@ export class Encoder {
         out.number(changes.length);
         out.data(inPlanes(changes));
       }
-      this.#assets(lists, old?.lists);
-      this.#assets(textures, old?.textures);
+      this.#assets(lists, old?.lists, true);
+      this.#assets(textures, old?.textures, false);
     });
     this.#ghosts = ghosts;
 
@@ -171,7 +182,7 @@ export class Encoder {
   }
 
   /** [key + 1][words][art]. Zero words remove a mesh or texture. Zero key ends the changes. */
-  #assets(now: Map<number, Uint8Array>, old?: Map<number, Uint8Array>) {
+  #assets(now: Map<number, Uint8Array>, old: Map<number, Uint8Array> | undefined, mesh: boolean) {
     const out = this.#out;
     for (const [id, bytes] of now) {
       const words = asWords(bytes);
@@ -179,7 +190,8 @@ export class Encoder {
       if (before?.length === bytes.length && next(words, asWords(before), 0) === words.length) continue;
       out.number(id + 1);
       out.number(words.length);
-      this.#art.write(out, words);
+      if (mesh) this.#art.meshes.write(out, words);
+      else this.#art.write(out, words);
     }
     if (old)
       for (const id of old.keys()) {
@@ -194,11 +206,13 @@ export class Encoder {
   #encodeLists(memory: Uint8Array | Picture["lists"], drawing: Uint32Array) {
     const seen = new Set<number>();
     for (const [address, length] of drawn(drawing)) {
+      if (address < 0x02000000 || !length || length % 4 || address + length > 0x02400000)
+        throw new Error("Invalid drawing address");
       if (seen.has(address)) continue;
       seen.add(address);
       // Some lists don't start at a word.
       const bytes = memory instanceof Map ? memory.get(address) : memory.subarray(address, address + length);
-      if (!bytes || bytes.byteLength < length || length % 4) throw new Error("Invalid drawing list");
+      if (!bytes || bytes.byteLength !== length) throw new Error("Invalid drawing list");
       const now =
         bytes.byteOffset % 4
           ? new Uint32Array(bytes.slice(0, length).buffer)
@@ -207,7 +221,7 @@ export class Encoder {
       if (sent?.length === length && next(now, new Uint32Array(sent.buffer), 0) === now.length) continue;
       this.#out.number(address);
       this.#out.number(now.length);
-      this.#art.write(this.#out, now);
+      this.#art.meshes.write(this.#out, now);
       this.#lists.set(address, new Uint8Array(now.slice().buffer));
     }
     this.#out.number(0);
@@ -256,7 +270,7 @@ export class Decoder {
     }
     if (from.number()) {
       for (let address = from.number(); address; address = from.number())
-        this.#lists.set(address, this.#art.read(from, from.number() * 4));
+        this.#lists.set(address, this.#art.mesh(from, from.number() * 4));
       const changes = from.data(from.number() * 4);
       this.#drawing = apply(this.#drawing, fromPlanes(changes));
       this.#lists.use(new Set([...drawn(this.#drawing)].map(([address]) => address)));
@@ -266,8 +280,8 @@ export class Decoder {
       const size = from.number();
       const previous = old?.drawing ?? new Uint32Array();
       const drawing = size ? apply(previous, fromPlanes(from.data(size * 4))) : previous;
-      const lists = this.#assets(from, old?.lists);
-      const textures = this.#assets(from, old?.textures);
+      const lists = this.#assets(from, old?.lists, true);
+      const textures = this.#assets(from, old?.textures, false);
       if (old && !size && lists === old.lists && textures === old.textures) return old;
       return { drawing, lists, textures };
     });
@@ -288,13 +302,14 @@ export class Decoder {
   }
 
   // Older pictures may still be waiting to be drawn. Never edit their maps.
-  #assets(from: Reader, old?: Map<number, Uint8Array>) {
+  #assets(from: Reader, old: Map<number, Uint8Array> | undefined, mesh: boolean) {
     let key = from.number();
     if (!key && old) return old;
     const assets = new Map(old);
     for (; key; key = from.number()) {
       const words = from.number();
-      if (words) assets.set(key - 1, this.#art.read(from, words * 4));
+      if (words)
+        assets.set(key - 1, mesh ? this.#art.mesh(from, words * 4) : this.#art.read(from, words * 4));
       else assets.delete(key - 1);
     }
     return assets;

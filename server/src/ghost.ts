@@ -135,8 +135,8 @@ function project(target: Uint32Array, source: Uint32Array, memory: Uint8Array): 
       if (matrix.every((v, j) => v === from[j])) matrix.set(to);
       else {
         moveBone(matrix, from, to);
-        // RenderCommand_9 loads a 3x3 direction as 4x3, then immediately
-        // replaces position. Discard its three unused words of stack data.
+        // RenderCommand_9 immediately replaces position. Keep the unused
+        // translation zero after transforming a direction into this camera.
         if (mode === 2 && drawing[i] === 0x110 && drawing[i + 1] === 1 && drawing[i + 2] === 0xc17)
           matrix.fill(0, 9);
       }

@@ -5,15 +5,7 @@
  * Numbers are the DS's own fixed-point ones (1.0 is 4096), so that a flat window drawn in 3D lands exactly
  * where the game put it.
  */
-import { DRAW_FROM_MEMORY } from "@dqix/wire/picture";
-
-/** How many words follow each command; the others are not commands. */
-const LENGTHS: Record<number, number> = {
-  16: 1, 17: 0, 18: 1, 19: 1, 20: 1, 21: 0, 22: 16, 23: 12, 24: 16, 25: 12, 26: 9, 27: 3, 28: 3,
-  32: 1, 33: 1, 34: 1, 35: 2, 36: 1, 37: 1, 38: 1, 39: 1, 40: 1, 41: 1, 42: 1, 43: 1,
-  48: 1, 49: 1, 50: 1, 51: 1, 52: 32, 64: 1, 65: 0, 80: 1, 96: 1, 112: 3, 113: 2, 114: 1,
-}; // biome-ignore format: a table
-const WORDS = Uint8Array.from({ length: 256 }, (_, i) => LENGTHS[i] ?? 0);
+import { COMMAND_WORDS, DRAW_FROM_MEMORY } from "@dqix/wire/picture";
 
 /** Bits of a polygon's `attributes` that others need. */
 export const POLYGON = {
@@ -173,7 +165,7 @@ export class Geometry {
       for (let shift = 0; shift < 32; shift += 8) {
         const command = (four >>> shift) & 0xff;
         if (command === 0) continue;
-        const length = WORDS[command] ?? 0;
+        const length = COMMAND_WORDS[command] ?? 0;
         if (i + length > words.length) return; // cut off in the middle
         this.command(command, words, i);
         i += length;

@@ -2,7 +2,7 @@ import { expect, test } from "bun:test";
 import { Rom } from "@dqix/rom/rom";
 import { ArtIndex, ArtReader } from "./art.ts";
 import { type Ghost, PALETTES } from "./ghost.ts";
-import { DRAW_FROM_MEMORY, type Picture, REGIONS } from "./picture.ts";
+import { type Picture, REGIONS } from "./picture.ts";
 import { Decoder, Encoder } from "./stream.ts";
 
 test("Ghost deltas keep queued frames intact as Heroes move, swap slots and leave", () => {
@@ -20,8 +20,8 @@ test("Ghost deltas keep queued frames intact as Heroes move, swap slots and leav
   };
   const show = (ghosts: Ghost[]) => decode.decode(encode.encode(view, [], 0, ghosts));
   const hero = (pose: number, colour: number): Ghost => ({
-    drawing: Uint32Array.of(0x110, pose, 0x200 | DRAW_FROM_MEMORY, 1, 4),
-    lists: new Map([[1, Uint8Array.of(0, 0, 0, colour)]]),
+    drawing: Uint32Array.of(0x110, pose),
+    lists: new Map(),
     textures: new Map([
       [0, new Uint8Array(32).fill(1)],
       [PALETTES, new Uint8Array(32).fill(colour)],

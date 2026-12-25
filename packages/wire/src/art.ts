@@ -2,12 +2,13 @@
  * Art goes over the wire as places in the ROM: which file, which member of
  * it, which part of that once unfolded, and which bytes. The server finds them by comparing what
  * the game has in memory with everything in the ROM; the client reads them
- * from the player's own copy. Only what the game made up itself (its text,
- * its numbers, mixed pictures) is sent as it is.
+ * from the player's own copy. Meshes use verified references plus lighting
+ * changes. Unmatched texture and tile bytes still require a local connection.
  */
 import type { Rom } from "@dqix/rom/rom";
 import { unfold } from "@dqix/rom/unfold";
 import type { Reader, Writer } from "./bytes.ts";
+import { MeshIndex, readMesh } from "./meshes.ts";
 import { Movies } from "./movies.ts";
 
 /** The words that are compared at once, and the shortest piece worth a reference. */
@@ -19,6 +20,7 @@ type Part = { file: number; member: number; part: number; at: number };
 
 /** Everything in the ROM one after the other, and where each block of it is. The server's side. */
 export class ArtIndex {
+  readonly meshes = new MeshIndex();
   readonly movies: Movies;
   /** The parts' words, each part from the start of a block. */
   readonly #art: Uint32Array;
@@ -45,7 +47,11 @@ export class ArtIndex {
     }
     this.#art = new Uint32Array(new SharedArrayBuffer(at * 4));
     const bytes = new Uint8Array(this.#art.buffer);
-    for (const { at, data } of found) bytes.set(data, at * 4);
+    for (const [i, { at, data }] of found.entries()) {
+      bytes.set(data, at * 4);
+      const { file, member, part } = this.#parts[i] as Part;
+      this.meshes.add(file, member, part, bytes.subarray(at * 4, at * 4 + data.length));
+    }
     const size = 1 << (33 - Math.clz32(at / BLOCK));
     this.#mask = size - 1;
     this.#blocks = new Uint32Array(new SharedArrayBuffer(size * 4));
@@ -138,6 +144,12 @@ export class ArtReader {
     this.movies = new Movies(rom);
     this.#rom = rom;
     this.#members = new Kept(most, (parts) => parts.reduce((sum, part) => sum + part.length, 0));
+  }
+
+  mesh(from: Reader, size: number) {
+    const part = this.#member(from.number(), from.number())[from.number()];
+    if (!part) throw new Error("Missing model");
+    return readMesh(from, part, size);
   }
 
   read(from: Reader, bytes: number): Uint8Array<ArrayBuffer> {
