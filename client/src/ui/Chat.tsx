@@ -84,6 +84,8 @@ export function Chat({ hero, send, subscribe }: Props) {
   const receive = useEffectEvent((event: SocialEvent) => {
     switch (event.type) {
       case "roster":
+        // Never retarget a draft when a Visit ends, gains a guest or changes map.
+        if (roster?.room !== event.room && !whisper) setText("");
         setRoster(event);
         break;
       case "ask":
@@ -153,7 +155,7 @@ export function Chat({ hero, send, subscribe }: Props) {
     setText(`/w ${person.name} `);
     focusChat();
   }
-  const action = parseChat(text, whisper ? partner : null, whisper);
+  const action = parseChat(text, whisper ? partner : null, whisper, roster?.room);
   const length = action?.type === "chat" ? chatLength(action.text) : 0;
   const tooLong = length > CHAT_LIMIT;
 

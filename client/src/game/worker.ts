@@ -6,6 +6,7 @@ import { Rom } from "@dqix/rom/rom";
 import { feed } from "@dqix/sound/feed";
 import { ArtReader } from "@dqix/wire/art";
 import { type ClientMessage, FRAME_MS } from "@dqix/wire/messages";
+import type { SocialAction, SocialEvent } from "@dqix/wire/social";
 import { Decoder, type Update } from "@dqix/wire/stream";
 import type { PartyVitals } from "@dqix/wire/vitals";
 import type { GameFont } from "../render/fonts.ts";
@@ -32,9 +33,11 @@ export type FromPage =
   | { type: "display"; classic: boolean; touch: boolean }
   | { type: "size"; width: number; height: number }
   | { type: "input"; buttons: number; touch?: { x: number; y: number } }
+  | { type: "social"; action: SocialAction }
   | { type: "listen" };
 
 export type ToPage =
+  | { type: "social"; event: SocialEvent }
   | { type: "layout"; layout: string; party: PartyVitals | null; windows: Rect[]; map: MapImage | null }
   | { type: "closed"; code: number; reason: string }
   /** Once a second: milliseconds from an input to the picture that answers it, how long pictures waited, the work each took; and what came in. */
@@ -59,6 +62,7 @@ page.onmessage = async ({ data }: MessageEvent<FromPage>) => {
   if (data.type === "size") started?.resize(data.width, data.height);
   else if (data.type === "display") started?.display(data.classic, data.touch);
   else if (data.type === "input") started?.input(data.buttons, data.touch);
+  else if (data.type === "social") started?.send(data.action);
   else started?.send({ type: "listen" });
 };
 
@@ -96,7 +100,11 @@ class Game {
     this.#play = feed(rom, sound);
     this.#socket = new WebSocket(address);
     this.#socket.binaryType = "arraybuffer";
-    this.#socket.onmessage = ({ data }: MessageEvent<ArrayBuffer>) => this.#receive(new Uint8Array(data));
+    this.#socket.onopen = () => this.send({ type: "online" });
+    this.#socket.onmessage = ({ data }: MessageEvent<ArrayBuffer | string>) => {
+      if (typeof data === "string") page.postMessage({ type: "social", event: JSON.parse(data) });
+      else this.#receive(new Uint8Array(data));
+    };
     const heartbeat = setInterval(() => this.send({ type: "heartbeat" }), 4000);
     this.#socket.onclose = ({ code, reason }) => {
       clearInterval(heartbeat);

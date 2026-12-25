@@ -1,8 +1,10 @@
-import { useEffect, useRef, useState } from "react";
+import type { SocialEvent } from "@dqix/wire/social";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { trackKeys } from "../game/input.ts";
 import { play } from "../game/play.ts";
 import { touchMode, touchPad } from "../game/touch.ts";
 import type { ToPage } from "../game/worker.ts";
+import { Chat } from "./Chat.tsx";
 import { Minimap } from "./Minimap.tsx";
 import { TouchControls } from "./TouchControls.tsx";
 import { Vitals } from "./Vitals.tsx";
@@ -13,6 +15,13 @@ export function GameView({ rom, hero, language, exit }: Props) {
   const [message, setMessage] = useState("Connecting…");
   const [classic, setClassic] = useState(() => localStorage.getItem("display") === "classic");
   const current = useRef<ReturnType<typeof play> | null>(null);
+  const receiver = useRef<((event: SocialEvent) => void) | null>(null);
+  const subscribe = useCallback((receive: (event: SocialEvent) => void) => {
+    receiver.current = receive;
+    return () => {
+      receiver.current = null;
+    };
+  }, []);
   const failures = useRef(0);
   const [hud, setHud] = useState<Extract<ToPage, { type: "layout" }>>();
   const surface = useRef<HTMLCanvasElement>(null);
@@ -27,6 +36,7 @@ export function GameView({ rom, hero, language, exit }: Props) {
     let closed = false;
     const game = play(canvas, rom, url.href, (m) => {
       if (closed) return;
+      if (m.type === "social") receiver.current?.(m.event);
       if (m.type === "layout") {
         failures.current = 0;
         setMessage("");
@@ -125,6 +135,12 @@ export function GameView({ rom, hero, language, exit }: Props) {
       <canvas key={attempt} ref={surface} className="block h-full w-full" />
       {hud && !message && <Vitals party={hud.party} windows={hud.windows} />}
       {hud && !message && <Minimap map={hud.map} windows={hud.windows} talking={!hud.party} />}
+      <Chat
+        key={attempt}
+        hero={hero}
+        subscribe={subscribe}
+        send={(action) => current.current?.social(action)}
+      />
       <TouchControls />
       <div
         className={`absolute right-2 top-1 z-20 flex text-sm max-[760px]:text-xs font-bold text-white [text-shadow:0_1px_3px_black,0_0_3px_black] ${hud?.map ? "mr-[calc(var(--map-size)+8px)]" : ""} ${hud?.map && hud.layout === "menu" ? "flex-col items-end gap-1" : "gap-4 max-[760px]:gap-2"}`}

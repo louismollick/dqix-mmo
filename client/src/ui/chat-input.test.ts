@@ -2,8 +2,12 @@ import { expect, test } from "bun:test";
 import { CHAT_LIMIT, chatLength, parseChat } from "./chat-input.ts";
 
 test("plain text goes to Map or Visit and commands work on either tab", () => {
-  expect(parseChat(" hi all ", null)).toEqual({ type: "chat", text: "hi all" });
-  expect(parseChat("/lol", null)).toEqual({ type: "chat", text: "/lol" });
+  expect(parseChat(" hi all ", null, false, "map-1")).toEqual({
+    type: "chat",
+    room: "map-1",
+    text: "hi all",
+  });
+  expect(parseChat("/lol", null, false, "map-1")).toEqual({ type: "chat", room: "map-1", text: "/lol" });
   expect(parseChat("/w Bobbo  hey there", null)).toEqual({
     type: "chat",
     to: { name: "Bobbo" },
@@ -17,6 +21,7 @@ test("incomplete commands and whispers without a recipient never send publicly",
   for (const line of ["", "  ", "/w", "/whisper Bobbo ", "/invite", "/visit "]) {
     expect(parseChat(line, null)).toBeNull();
   }
+  expect(parseChat("private", null)).toBeNull();
   expect(parseChat("private", null, true)).toBeNull();
   expect(parseChat("/lol", null, true)).toBeNull();
 });

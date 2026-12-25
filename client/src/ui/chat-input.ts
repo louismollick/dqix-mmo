@@ -10,7 +10,7 @@ export function chatLength(text: string) {
 type Send = Extract<SocialAction, { type: "chat" | "ask" }>;
 
 /** Map and Visit share a channel. A picked Hero's id disambiguates names, including names with spaces. */
-export function parseChat(line: string, picked: Player | null, whisper = false): Send | null {
+export function parseChat(line: string, picked: Player | null, whisper = false, room?: string): Send | null {
   const text = line.trim();
   if (!text) return null;
   const command = text.match(/^\/(\w+)(?:\s+(.*))?$/s);
@@ -31,5 +31,5 @@ export function parseChat(line: string, picked: Player | null, whisper = false):
     return parts?.[1] && parts[2] ? { type: "chat", to: { name: parts[1] }, text: parts[2] } : null;
   }
   if (whisper) return picked ? { type: "chat", to: { id: picked.id }, text } : null;
-  return { type: "chat", text };
+  return room ? { type: "chat", room, text } : null;
 }

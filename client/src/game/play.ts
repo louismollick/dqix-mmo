@@ -1,6 +1,7 @@
 /** Starts a game on a canvas of the page. */
 import { startSound } from "@dqix/sound/output";
 import worklet from "@dqix/sound/worklet?worker&url";
+import type { SocialAction } from "@dqix/wire/social";
 import { motion } from "./motion.ts";
 import type { FromPage, ToPage } from "./worker.ts";
 
@@ -38,6 +39,7 @@ export function play(
 
   const pen = motion((buttons, touch) => tell({ type: "input", buttons, ...(touch && { touch }) }));
   return {
+    social: (action: SocialAction) => tell({ type: "social", action }),
     flush: pen.flush,
     display: (classic: boolean, touch: boolean) => tell({ type: "display", classic, touch }),
     input: pen.input,
