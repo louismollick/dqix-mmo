@@ -14,6 +14,7 @@ import { Controls } from "./Controls.tsx";
 import { Minimap } from "./Minimap.tsx";
 import { SkipAsk } from "./Skip.tsx";
 import { TouchControls } from "./TouchControls.tsx";
+import { gamePoint, gameRect } from "./turn";
 
 type Props = {
   rom: Blob;
@@ -159,8 +160,9 @@ export function GameView({ rom, hero, files, language, setLanguage, exit }: Prop
       send(0);
     };
     const position = (e: PointerEvent) => {
-      const rect = canvas.getBoundingClientRect();
-      return { x: (e.clientX - rect.left) / rect.width, y: (e.clientY - rect.top) / rect.height };
+      const rect = gameRect(canvas.getBoundingClientRect());
+      const p = gamePoint(e.clientX, e.clientY);
+      return { x: (p.x - rect.x) / rect.w, y: (p.y - rect.y) / rect.h };
     };
     canvas.onpointerdown = (e) => {
       if (e.pointerType === "touch" || e.button !== 0) return;

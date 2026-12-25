@@ -109,15 +109,19 @@ export function reader(client: Yomitan) {
       case "install":
         lines.clear();
         return install(client, progress);
-      case "remove":
+      case "remove": {
         lines.clear();
-        for (const { title } of (await client.dictionaries.list()).reverse())
-          await client.dictionaries.delete(title);
         await removeFile("anki.json").catch((error: unknown) => {
           if (!(error instanceof DOMException && error.name === "NotFoundError")) throw error;
         });
-        await client.profile.set(await client.profile.defaults());
+        const profile = await client.profile.defaults();
+        profile.options.audio.enableDefaultAudioSources = false;
+        profile.options.audio.sources = [];
+        await client.profile.set(profile);
+        for (const { title } of (await client.dictionaries.list()).reverse())
+          await client.dictionaries.delete(title);
         return;
+      }
       case "importAnki":
         return importSettings(client, request.json);
       case "segment":
@@ -125,7 +129,7 @@ export function reader(client: Yomitan) {
       case "lookup":
         return describe(client, request.text, tokenAt(await tokens(request.text), request.offset));
       case "add":
-        return addNote(client, request.result, request.screenshot);
+        return addNote(client, request.result, request.screenshot, request.revision);
     }
   };
 }

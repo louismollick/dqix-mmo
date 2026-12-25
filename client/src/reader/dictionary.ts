@@ -16,7 +16,7 @@ export type Request =
   | { type: "importAnki"; json: unknown }
   | { type: "segment"; text: string }
   | { type: "lookup"; text: string; offset: number }
-  | { type: "add"; result: Result; screenshot: Blob | null };
+  | { type: "add"; revision: string; result: Result; screenshot: Blob | null };
 
 let worker: Worker | undefined;
 
@@ -53,7 +53,7 @@ export function install(progress: (message: string) => void): Promise<void> {
 export function remove(): Promise<void> {
   return call({ type: "remove" });
 }
-export function importAnki(json: unknown): Promise<{ server: string; deck: string }> {
+export function importAnki(json: unknown): Promise<{ server: string; deck: string; revision: string }> {
   return call({ type: "importAnki", json });
 }
 export function segment(text: string): Promise<string[]> {
@@ -62,6 +62,6 @@ export function segment(text: string): Promise<string[]> {
 export function lookup(text: string, offset: number): Promise<Result | null> {
   return call({ type: "lookup", text, offset });
 }
-export function add(result: Result, screenshot: Blob | null): Promise<void> {
-  return call({ type: "add", result, screenshot });
+export function add(result: Result, screenshot: Blob | null, revision: string): Promise<void> {
+  return call({ type: "add", result, screenshot, revision });
 }

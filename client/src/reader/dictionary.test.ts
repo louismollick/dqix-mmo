@@ -85,6 +85,7 @@ test("resumes a failed download, preserves selected spans and removes all local 
   await run({ type: "remove" }, progress);
   expect(await client.dictionaries.list()).toEqual([]);
   expect(removeFile).toHaveBeenCalledWith("anki.json");
+  expect(client.profile.get().options.audio.enableDefaultAudioSources).toBeFalse();
   expect(await run({ type: "lookup", text, offset: 4 }, progress)).toBeNull();
 });
 
@@ -146,10 +147,10 @@ test("only imports Anki settings, then sends the selected word, sentence and scr
     return Response.json(responses[action]);
   });
   Object.assign(globalThis, { fetch: post });
-  expect(await run({ type: "importAnki", json: settings(anki) }, progress)).toEqual({
-    server: "127.0.0.1:8765",
-    deck: "Japanese",
-  });
+  const saved = await run({ type: "importAnki", json: settings(anki) }, progress);
+  if (!saved || !("revision" in saved)) throw new Error("Missing revision");
+  const { revision } = saved;
+  expect(saved).toEqual({ revision, server: "127.0.0.1:8765", deck: "Japanese" });
   const stored = writeFile.mock.calls[0]?.[1];
   if (!(stored instanceof Blob)) throw new Error("Missing Anki settings");
   expect(await stored.text()).not.toContain("customPopupCss");
@@ -157,8 +158,14 @@ test("only imports Anki settings, then sends the selected word, sentence and scr
   readBlob.mockResolvedValue(new File([stored], "anki.json"));
   const result = await run({ type: "lookup", text, offset: 3 }, progress);
   if (!result || !("word" in result)) throw new Error("Missing entry");
+  await expect(run({ type: "add", result, screenshot: null, revision: "stale" }, progress)).rejects.toThrow(
+    "settings changed",
+  );
   expect(post).not.toHaveBeenCalled();
-  await run({ type: "add", result, screenshot: new Blob(["abc"], { type: "image/png" }) }, progress);
+  await run(
+    { type: "add", revision, result, screenshot: new Blob(["abc"], { type: "image/png" }) },
+    progress,
+  );
   expect(client.profile.get().options.dictionaries[0]?.enabled).toBe(true);
   expect(client.profile.get().options.anki).toMatchObject(anki);
   expect(client.profile.get().options.audio.enableDefaultAudioSources).toBe(false);
@@ -189,7 +196,9 @@ test("only imports Anki settings, then sends the selected word, sentence and scr
     },
   });
   duplicate = true;
-  await expect(run({ type: "add", result, screenshot: null }, progress)).rejects.toThrow("Duplicate notes");
+  await expect(run({ type: "add", revision, result, screenshot: null }, progress)).rejects.toThrow(
+    "Duplicate notes",
+  );
 });
 
 test("rejects missing cards, unsafe endpoints and invalid duplicate rules without replacing settings", async () => {

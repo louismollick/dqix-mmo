@@ -72,15 +72,23 @@ export async function importSettings(client: Yomitan, json: unknown) {
     throw new Error("Invalid Anki tags");
   }
   const { deck } = termFormat(anki);
-  await writeFile("anki.json", new Blob([JSON.stringify({ version, options: { anki } })]));
-  return { server: url.host, deck };
+  const revision = crypto.randomUUID();
+  await writeFile("anki.json", new Blob([JSON.stringify({ revision, version, options: { anki } })]));
+  return { server: url.host, deck, revision };
 }
 
-export async function addNote(client: Yomitan, { entry, sentence }: Result, screenshot: Blob | null) {
+export async function addNote(
+  client: Yomitan,
+  { entry, sentence }: Result,
+  screenshot: Blob | null,
+  revision: string,
+) {
   const settings = await readBlob("anki.json");
   if (!settings) throw new Error("Import your Yomitan settings first");
   const profile = client.profile.get();
-  const saved = await client.profile.migrate(JSON.parse(await settings.text()));
+  const stored = object(JSON.parse(await settings.text()));
+  if (!revision || stored.revision !== revision) throw new Error("Anki settings changed. Reopen the reader.");
+  const saved = await client.profile.migrate(stored);
   profile.options.anki = saved.options.anki;
   // A dictionary lookup and a card must never fetch audio from external sources.
   profile.options.audio.sources = [];

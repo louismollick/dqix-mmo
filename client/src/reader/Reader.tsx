@@ -4,7 +4,7 @@ import type { ReaderLine } from "../game/reader-text";
 import { touchPad } from "../game/touch";
 import type { Result } from "./dictionary";
 import { groups, type Page, type ReaderState, remember } from "./history";
-import { useDictionary } from "./Settings";
+import { useDictionary, withSettings } from "./Settings";
 import "./reader.css";
 
 const paths = {
@@ -124,11 +124,13 @@ function Definition({
   status,
   setStatus,
   shot,
+  settings,
 }: {
   pick: Pick;
   status: Status | null;
   setStatus: (s: Status) => void;
   shot: Promise<Blob | null>;
+  settings: string;
 }) {
   const [result, setResult] = useState<Result | null>();
   const [error, setError] = useState(false);
@@ -150,7 +152,10 @@ function Definition({
     if (!result) return;
     setStatus("busy");
     try {
-      await (await import("./dictionary")).add(result, pick.page === 0 ? await shot : null);
+      await withSettings(settings, async () => {
+        const revision = settings.split("|")[0] ?? "";
+        await (await import("./dictionary")).add(result, pick.page === 0 ? await shot : null, revision);
+      });
       setStatus("done");
     } catch {
       setStatus("error");
@@ -217,7 +222,7 @@ function Definition({
   );
 }
 
-type Snapshot = { current: Page; history: readonly Page[]; shot: Promise<Blob | null> };
+type Snapshot = { settings: string; current: Page; history: readonly Page[]; shot: Promise<Blob | null> };
 function Panel({ snapshot, close, anki }: { snapshot: Snapshot; close: () => void; anki: boolean }) {
   const { current, history, shot } = snapshot;
   const first = current[0] ?? history[0]?.[0] ?? "";
@@ -279,6 +284,7 @@ function Panel({ snapshot, close, anki }: { snapshot: Snapshot; close: () => voi
           status={anki ? (cards[key] ?? "add") : null}
           setStatus={(s) => setCards((past) => ({ ...past, [key]: s }))}
           shot={shot}
+          settings={snapshot.settings}
         />
       </div>
     </dialog>,
@@ -296,7 +302,7 @@ export function Reader({
   capture: () => Promise<Blob | null>;
 }) {
   const lines = useSyncExternalStore(reader.subscribe, reader.snapshot);
-  const { installed } = useDictionary();
+  const { installed, value } = useDictionary();
   const [snapshot, setSnapshot] = useState<Snapshot | null>(null);
   const open = () => {
     const current = groups(reader.lines);
@@ -306,13 +312,25 @@ export function Reader({
     onChange(true);
     touchPad.clear();
     touchPad.read();
-    setSnapshot({ current, history, shot: installed !== "ready" ? capture() : Promise.resolve(null) });
+    setSnapshot({
+      settings: value,
+      current,
+      history,
+      shot: installed !== "ready" ? capture() : Promise.resolve(null),
+    });
   };
   const close = () => {
     reader.open = false;
     onChange(false);
     setSnapshot(null);
   };
+  useEffect(() => {
+    if (snapshot && snapshot.settings !== value) {
+      reader.open = false;
+      onChange(false);
+      setSnapshot(null);
+    }
+  }, [snapshot, value, reader, onChange]);
   useEffect(
     () => () => {
       reader.open = false;
@@ -330,7 +348,9 @@ export function Reader({
           <Icon name="book" />
         </button>
       )}
-      {snapshot && <Panel snapshot={snapshot} close={close} anki={installed !== "ready"} />}
+      {snapshot && snapshot.settings === value && (
+        <Panel snapshot={snapshot} close={close} anki={installed !== "ready"} />
+      )}
     </>
   );
 }
