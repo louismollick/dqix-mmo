@@ -2,7 +2,7 @@
 #include "NitroSDK/Interrupts.h"
 
 extern "C" void SetDownloadPlayState_ov031_02239108(unsigned short state);
-extern "C" void ResetBattleSceneDeferredCalls_ov025_021dcd5c(void* battleScene);
+extern "C" void func_ov027_021dcd5c(int childId);
 extern "C" int SetMultibootChildCommand_ov027_021d8b40(int childId, int commandKind);
 extern unsigned short* gDownloadPlayState_ov031_02290d14;
 
@@ -24,7 +24,7 @@ extern "C" ARM void func_ov031_02238ca8(void) {
 				gDownloadPlayState_ov031_02290d14[5] &= var2;
 				gDownloadPlayState_ov031_02290d14[6] &= var2;
 				SetIRQInterruptState(var3);
-				ResetBattleSceneDeferredCalls_ov025_021dcd5c((void*)var0);
+				func_ov027_021dcd5c(var0);
 			}
 		}
 		var0++;

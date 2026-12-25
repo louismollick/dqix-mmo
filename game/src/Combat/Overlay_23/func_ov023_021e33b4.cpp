@@ -143,7 +143,7 @@ extern "C" {
 void LoadCommonFieldResources_ov017_0219ba0c(GameResources* gameResources, int isIconsOnly);
 void func_ov005_02153ba4(void* arg0);
 void func_ov005_02153954(void* arg0, SafeAllocator* arg1, void* arg2);
-void func_ov004_02154da8(void* arg0, void* arg1, unsigned int arg2);
+void func_ov005_02154da8(void* arg0, void* arg1, unsigned int arg2);
 void InitEquipMenuUITextureArenas_ov005_02153b20(void* equipMenuUI);
 int LoadEquipMenuUI_ov005_0215436c(void* equipMenuUI);
 void BuildEquipMenuDigitGlyphs_ov005_0215a960(void* equipMenuUI);
@@ -211,7 +211,7 @@ extern "C" ARM void LoadEquipMenu_ov023_021e33b4(Struct_ov023_021e33b4* equipMen
                 equipMenu->pEquipMenuUI_0_ = equipMenu->pMenuAllocator_10_->Allocate(BATTLE_SIZE_021e33b4);
                 func_ov005_02153ba4(equipMenu->pEquipMenuUI_0_);
                 func_ov005_02153954(equipMenu->pEquipMenuUI_0_, equipMenu->pMenuAllocator_10_, equipMenu->pFieldIconAllocator_c_);
-                func_ov004_02154da8(equipMenu->pEquipMenuUI_0_, fileData, fileSize);
+                func_ov005_02154da8(equipMenu->pEquipMenuUI_0_, fileData, fileSize);
             }
 
             equipMenu->unknown_2c_.CreateTypeA(equipMenu->pMenuAllocator_10_->Allocate(0x800), 0x800);

@@ -55,7 +55,6 @@ extern "C" void ShowPartyMemberPanelForTime_0201fc40(struct Struct_0201fc40* pan
 extern "C" void UpdatePartyMemberPanelSlide_0201fa2c(Struct_020fdc60_4* panel, unsigned int deltaTime);
 extern "C" void DrawPartyMemberPanelText_020200c0(int partyMemberIndex, void* metatile);
 
-typedef void (*Type_02026f34)(Struct_020fdc60_4* obj, unsigned int arg, unsigned char id);
 
 enum { Enum_02026f34_1880 = 0x758, Enum_02026f34_1884 = 0x75c };
 
@@ -102,7 +101,7 @@ extern "C" ARM void UpdatePartyMemberPanels_02026f34(void* display) {
                 ShowPartyMemberPanelForTime_0201fc40((struct Struct_0201fc40*)panel, showTime);
             }
         }
-        ((Type_02026f34)UpdatePartyMemberPanelSlide_0201fa2c)(panel, deltaTime, partyMemberIndex);
+        UpdatePartyMemberPanelSlide_0201fa2c(panel, deltaTime);
 
         if (stats->hasStatsChanged_1c_) {
             (subScreenDisplay + partyMemberIndex)[0x558] = 1;
