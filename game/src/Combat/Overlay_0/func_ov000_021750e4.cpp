@@ -1,3 +1,4 @@
+#include "host.h"
 #include <globaldefs.h>
 #include "std_library_functions.h"
 #include "Graphics/BGLayer.h"
@@ -25,6 +26,9 @@ extern "C" ARM void func_ov000_021750e4(char* arg0) {
         case 6: var2 = 3; break;
         }
         memcpy(*(void**)(arg0 + 0x178), &gPartyMemberPanelHPLevelColors_ov000_021833a0[var2], 2);
+        // The battle panel uses the same four inks as the default window palette.
+        static const int ink[] = {10, 13, 11, 9};
+        host_canvas_palette(*(void**)(arg0 + 0x178), ink[var2]);
         ((BGLayer*)(arg0 + 0x8c4))->UploadPaletteData(var4 + 2, 0xa, (const void*)(*(void**)(arg0 + 0x178)), 2);
     }
 }

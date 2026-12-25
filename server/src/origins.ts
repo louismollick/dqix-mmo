@@ -156,13 +156,21 @@ export class Origins {
       ]);
       return;
     }
+    this.#transform(src, dst, length, base ? { first: base } : undefined);
+  }
+
+  tint(src: number, dst: number, length: number, tint: number) {
+    if (length) this.#transform(src, dst, length, { tint });
+  }
+
+  #transform(src: number, dst: number, length: number, map: Origin["map"]) {
     const original = this.ranges[firstEndingAfter(this.ranges, src)];
     if (!original || original.tile || original.map || original.start > src || original.end < src + length) {
       this.copy(0, dst, length);
       return;
     }
     const row = clip(original, src, src + length, dst - src);
-    if (base) row.map = { first: base };
+    if (map) row.map = map;
     this.#replace(dst, dst + length, [row]);
   }
 

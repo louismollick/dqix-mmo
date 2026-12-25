@@ -38,7 +38,7 @@ export type Origin = {
   end: number;
   archive: number;
   offset: number;
-  map?: { fill: number } | { first: number } | { run: number; consecutive: boolean };
+  map?: { fill: number } | { first: number } | { tint: number } | { run: number; consecutive: boolean };
   tile?: Tile & { base?: { archive: number; offset: number } };
 };
 
@@ -50,7 +50,8 @@ export function lzOrigin(archive: number, offset: number) {
 
 // Separate from the byte fills (0..255) and ROM map rows (256..1279).
 const REPEAT_TILE = 2048,
-  NUMBER_TILES = 2049;
+  NUMBER_TILES = 2049,
+  TINT = 2050;
 function validRun(length: number, first: number, consecutive: boolean) {
   return (
     !(length & 1) &&
@@ -66,6 +67,20 @@ function tileRun(length: number, first: number, consecutive: boolean) {
     out[i] = first;
     out[i + 1] = first >>> 8;
     if (consecutive) first++;
+  }
+  return out;
+}
+
+// A zone can cast a colour over an NPC. Saturate each RGB555 channel separately.
+function tinted(data: Uint8Array, tint: number) {
+  const out = new Uint8Array(data.length);
+  for (let i = 0; i < data.length; i += 2) {
+    const colour = (data[i] ?? 0) | ((data[i + 1] ?? 0) << 8);
+    let result = 0;
+    for (let shift = 0; shift <= 10; shift += 5)
+      result |= Math.min(31, ((colour >> shift) & 31) + ((tint >> shift) & 31)) << shift;
+    out[i] = result;
+    out[i + 1] = result >> 8;
   }
   return out;
 }
@@ -236,23 +251,25 @@ export class ArtIndex {
           const offset = o.offset + address + from - o.start;
           const sources = this.#sources.get(o.archive);
           const source = sources?.[firstEndingAfter(sources, offset)];
+          const isTint = "tint" in map;
           if (
             !source ||
             offset < source.start ||
             offset + length > source.end ||
-            length > 64 ||
             (offset | length) & 1 ||
-            map.first > 1023
+            (isTint ? length > 4096 || map.tint > 0x7fff : length > 64 || map.first > 1023)
           )
             continue;
           const start = offset - source.start;
           const at = source.part.at * 4 + start;
-          const row = mapTiles(art.subarray(at, at + length), map.first);
+          const data = art.subarray(at, at + length);
+          const row = isTint ? tinted(data, map.tint) : mapTiles(data, map.first);
           if (!row.every((b, i) => b === bytes[from + i])) continue;
           gap(from);
           out.number(0);
           out.number(length);
-          out.number(256 + map.first);
+          out.number(isTint ? TINT : 256 + map.first);
+          if (isTint) out.number(map.tint);
           this.#location(out, source.part, start);
         }
         sent = from + length;
@@ -429,7 +446,11 @@ export class ArtReader {
           operation = from.number();
         if (!length || length > 4096 || at + length > bytes) throw new Error("Invalid map length");
         if (operation < 256) out.fill(operation, at, at + length);
-        else if (operation === REPEAT_TILE || operation === NUMBER_TILES) {
+        else if (operation === TINT) {
+          const tint = from.number();
+          if (length & 1 || tint > 0x7fff) throw new Error("Invalid palette tint");
+          out.set(tinted(this.#piece(from, length), tint), at);
+        } else if (operation === REPEAT_TILE || operation === NUMBER_TILES) {
           const first = from.number();
           const consecutive = operation === NUMBER_TILES;
           if (!validRun(length, first, consecutive)) throw new Error("Invalid window tiles");

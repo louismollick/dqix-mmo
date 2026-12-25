@@ -192,6 +192,8 @@ export class Console {
   constructor(program: Program, options: { save?: Uint8Array; bootTime: number; language?: Language }) {
     this.#program = program;
     this.sound = new Sound(program.sounds);
+    const paletteId = program.rom.paths.get("data/ani/bg_def.bncl");
+    const canvasPalette = paletteId === undefined ? undefined : program.rom.files[paletteId];
     const windowTiles = Math.min(256, (program.rom.file(WINDOW_TILES).length - 16) / 32);
     const instance = new WebAssembly.Instance(program.code, {
       env: {
@@ -265,6 +267,15 @@ export class Console {
           this.guestModels = [...this.guestModels, Buffer.from(out.bytes).toString("base64")];
           return this.guestModels.length - 1;
         },
+        host_canvas_palette: (src: number, colour: number) => {
+          // The Yes/No cursor and HP panels use inks from the default window palette.
+          // The encoder verifies these candidates against the actual upload.
+          if (!canvasPalette) return;
+          const index = Math.max(0, colour);
+          this.origins.read(src, colour < 0 ? 32 : 2, canvasPalette.start + 12 + index * 2);
+        },
+        host_tint: (src: number, dst: number, length: number, tint: number) =>
+          this.origins.tint(src, dst, length, tint),
         host_tile_run: (dst: number, tiles: number, first: number, step: number) =>
           this.origins.tileRun(dst, tiles, first, !!step),
         host_blit: (src: number, dst: number, length: number, palette: number) =>

@@ -1,3 +1,4 @@
+#include "host.h"
 #include <globaldefs.h>
 #include "GameState/GameState.h"
 #include "NitroSDK/Cache.h"
@@ -23,6 +24,7 @@ extern "C" ARM void LoadCanvasWindowPalette_020e16f4(struct CanvasWindow_020e167
     if (canvasWindow->pLayout_4_ == NULL) return;
     paletteData = *(int*)(GetResources_0200fb8c((int*)GameState::GetInstance()) + 0x2c);
     if (paletteData == 0) return;
+    host_canvas_palette((const void*)(paletteData + 0xc), -1);
     CleanInvalidateCacheRange((const void*)((void*)(paletteData + 0xc)), 0x20);
     if (canvasWindow->pLayout_4_->isSubScreen_3e_ == 0) {
         LoadToMainObjStandardPalette(paletteData + 0xc, 0x1c0, 0x20);

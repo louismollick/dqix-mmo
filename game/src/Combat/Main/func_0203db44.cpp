@@ -1,3 +1,4 @@
+#include "host.h"
 #include <globaldefs.h>
 #include "GameState/GameState.h"
 #include "Combat/EntryGetterTypes.h"
@@ -62,6 +63,7 @@ extern "C" ARM void TintNPCModelPalette_0203db44(void*, Struct_0203db44* npc, Sa
                         if (blueSum > 31) blueSum = 31;
                         tintedPalette[i] = redSum | (greenSum << 5) | (blueSum << 10);
                     }
+                    host_tint(sourcePalette, tintedPalette, paletteSize, tintColor & 0x7fff);
                     CleanInvalidateCacheRange((const void*)(tintedPalette), paletteSize);
                     LoadToTexturePalette(tintedPalette, paletteVRAMOffset, paletteSize);
                 }

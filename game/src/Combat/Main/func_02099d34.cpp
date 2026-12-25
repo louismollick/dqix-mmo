@@ -1,3 +1,4 @@
+#include "host.h"
 #include <globaldefs.h>
 #include "Graphics/Model3D.h"
 #include "Graphics/VRAMStaging.h"
@@ -63,6 +64,7 @@ var3 = var2 * 2;
     }
 
     while (var6 > 0) {
+        host_copy(var1, var5 + arg3, var3);
         memcpy(var5 + arg3, var1, var3);
         var6 -= 0x20;
     }

@@ -355,9 +355,16 @@ test("animation curves and virtual palettes cannot masquerade as models", () => 
   header.setUint32(0x2c, bytes.length, true);
   bytes.set(new TextEncoder().encode("YDQE"), 12);
   bytes.set([12, 34, 56, 78], 0xe7170);
-  const local = new ArtReader(new Rom((offset, length) => bytes.subarray(offset, offset + length)));
-  expect(local.read(new Reader(Uint8Array.of(9, 0, 0, 0, 0)), 4)).toEqual(Uint8Array.of(12, 34, 56, 78));
-  expect(() => local.mesh(new Reader(Uint8Array.of(0, 0, 0, 0, 0)), 4)).toThrow("palette");
+  const source = new Rom((offset, length) => bytes.subarray(offset, offset + length));
+  source.paths.set("data/chara/palette.bin", 0);
+  source.paths.set("data/bin/percol.bin", 1);
+  source.files.push({ id: 0, start: 512, end: 1184 }, { id: 1, start: 1184, end: 2432 });
+  const local = new ArtReader(source);
+  const virtual = source.files.length;
+  expect(local.read(new Reader(Uint8Array.of(9, virtual, 0, 0, 0)), 4)).toEqual(
+    Uint8Array.of(12, 34, 56, 78),
+  );
+  expect(() => local.mesh(new Reader(Uint8Array.of(virtual, 0, 0, 0, 0)), 4)).toThrow("palette");
 });
 
 test.skipIf(!debug)("partial fills and lines crossing tiles survive copies without sending pixels", () => {
@@ -623,3 +630,70 @@ test("numbered window tiles keep their starting index and palette through clippe
     expect(() => reader.read(new Reader(out.bytes), n)).toThrow("Invalid window tiles");
   }
 });
+
+test("NPC tints saturate RGB555 separately and survive a clipped copy", () => {
+  const rom = fixture(),
+    index = new ArtIndex(rom),
+    reader = new ArtReader(rom);
+  const marks = new Origins();
+  marks.read(20, 16, 512);
+  // Add red, green and blue to the synthetic palette's ascending byte pairs.
+  const tint = 3 | (13 << 5) | (26 << 10);
+  marks.tint(20, 100, 16, tint);
+  marks.copy(102, 200, 8);
+  const bytes = new Uint8Array(8);
+  for (let i = 0; i < bytes.length; i += 2) {
+    const original = 32 + i + (33 + i) * 256;
+    const red = Math.min(31, (original & 31) + 3),
+      green = Math.min(31, ((original >> 5) & 31) + 13);
+    new DataView(bytes.buffer).setUint16(i, red + green * 32 + 31 * 1024, true);
+  }
+  const out = new Writer();
+  index.upload(out, new Uint32Array(bytes.buffer), 200, marks.ranges);
+  const packet = new Reader(out.bytes);
+  expect(Array.from({ length: 8 }, () => packet.number())).toEqual([0, 8, 2050, tint, 0, 0, 0, 2]);
+  expect(packet.isDone).toBe(true);
+  expect(reader.read(new Reader(out.bytes), 8)).toEqual(bytes);
+  out.clear();
+  bytes[0] = 0;
+  index.upload(out, new Uint32Array(bytes.buffer), 200, marks.ranges);
+  expect(new Reader(out.bytes).number()).not.toBe(0);
+  expect(reader.read(new Reader(out.bytes), 8)).toEqual(bytes);
+  for (const [length, colour] of [
+    [3, tint],
+    [8, 32768],
+  ] as const) {
+    out.clear();
+    for (const n of [0, length, 2050, colour, 0, 0, 0, 2]) out.number(n);
+    expect(() => reader.read(new Reader(out.bytes), length)).toThrow("Invalid palette tint");
+  }
+});
+
+test.skipIf(!program || !process.env.DQIX_BASE_SAVE)(
+  "the character and party palette scripts produce the same colours as the game",
+  () => {
+    const save = process.env.DQIX_BASE_SAVE;
+    if (!program || !save) throw new Error("Missing fixtures");
+    const c = new Console(program, { bootTime: 1760000000, save: readFileSync(save) });
+    for (let i = 1; i <= 1100; i++) c.frame({ buttons: i % 90 < 5 ? 1 : 0 });
+    const index = program.art,
+      reader = new ArtReader(program.rom);
+    for (const [at, size, part] of [
+      [0x2109928, 296, 3],
+      [0x2109dcc, 512, 4],
+    ] as const) {
+      const out = new Writer();
+      index.upload(out, new Uint32Array(c.memory.buffer, at, size / 4), at, c.origins.ranges);
+      const packet = new Reader(out.bytes);
+      expect(Array.from({ length: 5 }, () => packet.number())).toEqual([
+        size * 2 + 1,
+        program.rom.files.length,
+        0,
+        part,
+        0,
+      ]);
+      expect(packet.isDone).toBe(true);
+      expect(reader.read(new Reader(out.bytes), size)).toEqual(c.memory.slice(at, at + size));
+    }
+  },
+);

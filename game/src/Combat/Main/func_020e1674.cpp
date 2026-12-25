@@ -1,3 +1,4 @@
+#include "host.h"
 #include <globaldefs.h>
 #include "NitroSDK/Cache.h"
 
@@ -19,6 +20,7 @@ extern "C" ARM void ApplyCanvasWindowTextColor_020e1674(struct CanvasWindow_020e
     int paletteOffset, textColorAddress;
     if (textColorIndex < 0 || textColorIndex >= 2) return;
     textColorAddress = (int)((char*)canvasWindow + 0x22 + textColorIndex * 2);
+    host_canvas_palette((const void*)textColorAddress, textColorIndex == 0 ? 10 : 5);
     paletteOffset = paletteEntry * 2;
     CleanInvalidateCacheRange((const void*)((const void*)(textColorAddress)), 2);
     paletteOffset += 0x1c0;
