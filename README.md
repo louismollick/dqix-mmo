@@ -30,9 +30,13 @@ Provisioning prints a private sign-in code. Run it once per test account, option
 
 To enable DQVC, set `DQIX_SHOP` to an external JSON file with 52 weekly sales, starting on the Friday of 16 July 2010 at 08:00 UTC. Each sale contains at least six distinct `[item ID, quantity, price]` rows. Keep this numeric schedule outside Git. Changing it changes the checkpoint version. Without a schedule, the preview has no weekly refresh.
 
+For the optional Japanese reader, set `DQIX_DICTIONARIES` to a directory outside the checkout. Place Yomitan-format releases of Jitendex, English KANJIDIC, JPDB v2.2 kana frequency and JPDB Kanji there as `0.zip` through `3.zip`, in that order. The server requires sign-in for these four downloads. Keep this preview private. The reader worker uses GPL-3.0-or-later Yomitan packages. Review client source distribution and dictionary terms before releasing it.
+
 ## Play
 
 Use WASD or the arrows to walk, Enter to confirm, Escape to go back and Tab for the menu. N toggles the minimap. The game also accepts a standard gamepad and has touch controls. Open Controls with **?** or the on-screen button for the full button list, Enhanced or Classic display and battery saver. The saver limits the browser to 30 presentations per second. Simulation stays at full speed. The chosen native language applies when a game first boots. Changing it leaves running Heroes and reconnects in their original language.
+
+For an English game, load a local language file under Controls and re-enter the game. Recognised labels and complete dialogue pages use that file. Unrecognised text stays in English. For Japanese, install the four dictionaries under Controls, then open the book in Enhanced display. Lookups and recent dialogue stay in the browser. The reader releases your controls while the online game continues. To add cards to a local AnkiConnect instance, import your Yomitan settings and choose Add to Anki on a word. A card template may include a screenshot of the current page. Remote Anki servers and external audio sources are disabled.
 
 A new Hero can skip the opening dialogue and scenes before and after the first battle. Press Tab, use the menu button or click Skip to bring up the confirmation. The battle itself stays playable. The server runs the story events and commits the jump only when it reaches the battle or returns control in the Observatory.
 

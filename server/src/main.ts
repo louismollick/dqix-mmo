@@ -50,7 +50,7 @@ const cookie = (token: string, maxAge: number, secure: boolean) =>
 export function start(
   program: Program,
   accounts: Accounts,
-  options: { port: number; site: string; illustration?: string; origin?: string },
+  options: { port: number; site: string; dictionaries?: string; illustration?: string; origin?: string },
 ) {
   const { site } = options;
   const art = program.art;
@@ -96,6 +96,16 @@ export function start(
       }
       const account = accounts.authenticate(token);
       if (!account) return error(401, "Sign in to play");
+      // Only public dictionary releases staged by the operator. A lookup
+      // itself never leaves the browser.
+      const dictionary = /^\/api\/dictionaries\/([0-3])$/.exec(path);
+      if (request.method === "GET" && dictionary && options.dictionaries) {
+        const file = Bun.file(`${options.dictionaries}/${dictionary[1]}.zip`);
+        if (!(await file.exists())) return error(404, "Dictionary unavailable");
+        return new Response(file, {
+          headers: { "Content-Type": "application/zip", "X-Content-Type-Options": "nosniff" },
+        });
+      }
       if (path === "/api/session" && request.method === "DELETE") {
         accounts.signOut(token);
         for (const socket of sockets.values())
@@ -379,6 +389,7 @@ if (import.meta.main) {
   const server = start(program, accounts, {
     port: Number(env.PORT ?? 8080),
     site: env.DQIX_SITE ?? "client/dist",
+    ...(env.DQIX_DICTIONARIES && { dictionaries: env.DQIX_DICTIONARIES }),
     ...(env.DQIX_ILLUSTRATION && { illustration: env.DQIX_ILLUSTRATION }),
     ...(env.DQIX_ORIGIN && { origin: env.DQIX_ORIGIN }),
   });

@@ -2,6 +2,7 @@ import { useState, useSyncExternalStore } from "react";
 import { BINDINGS, type DsButton } from "../game/input.ts";
 import { touchMode } from "../game/touch.ts";
 import { type Language, languages, storeLanguage } from "../language";
+import { DictionarySettings } from "../reader/Settings";
 import { NameTab, useModal } from "./kit.tsx";
 import { Sword } from "./Sword.tsx";
 
@@ -217,6 +218,7 @@ export function Controls({
                   )}
                 </td>
               </tr>
+              {typeof language === "string" && <DictionarySettings />}
             </tfoot>
           </table>
           <div className="mt-2 flex justify-between gap-6 border-t-2 border-white/20 pt-1 text-sm font-bold">

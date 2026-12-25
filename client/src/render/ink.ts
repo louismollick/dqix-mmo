@@ -1,5 +1,6 @@
 /** Draws the letters that letters.ts found, smooth and at any size, from fonts of the page. */
 import type { Scene } from "@dqix/wire/picture";
+import type { TextBox } from "../game/reader-text";
 import type { Dictionary } from "../language";
 import type { Screen, ScreenView } from "./compose.ts";
 import type { FlatPicture } from "./flat.ts";
@@ -326,17 +327,19 @@ export class LetterDrawer {
     world: WebGLTexture | null,
     moves: WebGLTexture,
     view: ScreenView,
+    boxes: TextBox[],
   ) {
     const { gl, program } = this;
     if (picture.letters.length === 0) return;
     let letters = this.ink.book
-      ? localize(picture.letters, this.ink.finder, this.ink.book, this.ink.names)
+      ? localize(picture.letters, this.ink.finder, this.ink.book, this.ink.names, boxes)
       : picture.letters;
     // Evict between draws only. Earlier instances in this batch still
     // refer to the current sheet until the draw call below.
     const count = SHEET.COLUMNS * SHEET.ROWS;
     let keys = new Set(letters.map(cellKey));
     if (keys.size > count) {
+      boxes.length = 0;
       letters = picture.letters;
       keys = new Set(letters.map(cellKey));
     }

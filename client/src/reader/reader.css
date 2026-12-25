@@ -1,0 +1,217 @@
+.scan-line {
+  position: absolute;
+  white-space: pre;
+  user-select: text;
+  color: transparent;
+  overflow: hidden;
+  font: 20px / 1 sans-serif;
+}
+.scan-line ::selection {
+  background: transparent;
+}
+.scan-line span {
+  display: inline-block;
+  transform-origin: top left;
+}
+@media (pointer: coarse) {
+  .scan-line {
+    pointer-events: none;
+  }
+}
+
+.reader-book {
+  position: absolute;
+  z-index: 16;
+  top: 8px;
+  left: 8px;
+  width: 44px;
+  height: 44px;
+  display: grid;
+  place-items: center;
+  background: rgb(8 9 18 / 0.7);
+  border: 2px solid #aaaab1;
+  border-radius: 10px;
+  color: #fff;
+}
+:where(.game:has(.hud-tl:not(.off))) .reader-book {
+  left: calc(min(clamp(176px, 13vw, 260px), var(--hud-side, 260px)) + 16px);
+}
+@media (pointer: coarse) {
+  .reader-book {
+    top: 56px;
+  }
+}
+.reader-book svg,
+.reader svg {
+  width: 23px;
+  height: 23px;
+}
+.reader-book:hover,
+.reader button:where(:hover):not(.mine) {
+  color: var(--color-gold);
+}
+
+dialog.reader[open] {
+  position: fixed;
+  inset: 0;
+  margin: 0;
+  width: 100%;
+  height: 100%;
+  max-width: none;
+  max-height: none;
+  background: #000;
+  color: #fff;
+  display: grid;
+  grid-template-columns: minmax(0, 49fr) minmax(0, 51fr);
+  grid-template-rows: minmax(0, 1fr);
+  font-size: clamp(16px, 2.25vw, 23px);
+  line-height: 1.35;
+  --edge: max(4vw, env(safe-area-inset-left), env(safe-area-inset-right));
+  --bottom: max(15px, env(safe-area-inset-bottom));
+}
+.reader .transcript,
+.reader .definitions {
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: #747782 transparent;
+  padding-bottom: var(--bottom);
+}
+.reader .transcript {
+  background: var(--color-fill-solid);
+  border-right: 1px solid #4b4c58;
+  padding-left: var(--edge);
+  padding-right: 1.5em;
+}
+.reader h2 {
+  display: flex;
+  gap: 0.6em;
+  align-items: center;
+  font-size: 0.86em;
+  color: var(--color-grey);
+  padding-top: 0.9em;
+  margin-bottom: 0.4em;
+}
+.reader h2:first-child {
+  color: var(--color-title);
+}
+.reader h2 svg {
+  width: 1.16em;
+  height: 1.16em;
+}
+.reader .passage {
+  padding-bottom: 0.65em;
+  display: flex;
+  flex-wrap: wrap;
+  column-gap: 1.1em;
+  font-size: 1.25em;
+  color: #c2c6d1;
+}
+.reader .passage + * {
+  border-top: 1px solid #444756;
+}
+.reader .passage + .passage {
+  padding-top: 0.6em;
+}
+.reader .passage:first-of-type,
+.reader .passage:has([aria-pressed="true"]) {
+  color: white;
+}
+.reader header span {
+  color: var(--color-title);
+  overflow-wrap: anywhere;
+}
+.reader .passage span {
+  overflow-wrap: anywhere;
+  line-height: 2;
+  max-width: 100%;
+}
+.reader .passage button {
+  min-height: 44px;
+  vertical-align: baseline;
+  line-height: 1.8;
+}
+.reader .passage button:only-child {
+  padding-inline: 0.4em;
+}
+.reader .passage button[aria-pressed="true"] {
+  color: #110f06;
+  background: var(--color-gold);
+  border-radius: 4px;
+}
+.reader .entry {
+  display: flex;
+  position: relative;
+  flex-direction: column;
+  min-height: 0;
+  padding-left: 2.2vw;
+  padding-right: var(--edge);
+}
+.reader header {
+  display: flex;
+  align-items: center;
+  gap: 0.65em;
+  padding: 6px 48px 6px 0;
+  border-bottom: 1px solid #444756;
+  flex: none;
+  min-height: 58px;
+  max-height: 40%;
+  overflow: auto;
+}
+.reader strong {
+  font-size: 1.55em;
+  overflow-wrap: anywhere;
+}
+.reader .definitions {
+  padding-top: 0.55em;
+  overflow-wrap: anywhere;
+}
+.reader ol {
+  list-style: decimal;
+  padding-left: 1.6em;
+}
+.reader li {
+  margin: 0.5em 0;
+}
+.reader .definitions li span {
+  display: block;
+  color: #b6bcc8;
+  font-size: 0.94em;
+}
+.reader li::marker {
+  color: var(--color-grey);
+}
+.reader .close,
+.reader .mine {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+}
+.reader .close {
+  position: absolute;
+  top: 6px;
+  right: var(--edge);
+}
+.reader .mine {
+  margin-left: auto;
+  border: 2px solid;
+  border-radius: 50%;
+  flex: none;
+}
+.reader .done {
+  color: var(--color-mate);
+}
+.reader .error {
+  color: var(--color-ko);
+}
+@media (orientation: portrait) and (pointer: coarse) and (max-width: 540px) {
+  dialog.reader[open] {
+    left: 100vw;
+    width: 100dvh;
+    height: 100vw;
+    --edge: 5vh;
+    font-size: clamp(16px, 2.25vh, 21px);
+  }
+}

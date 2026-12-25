@@ -7,6 +7,8 @@ import { touchMode, touchPad } from "../game/touch.ts";
 import type { ChatEvent, ToPage } from "../game/worker.ts";
 import type { Language } from "../language";
 import { preference, remember } from "../preferences";
+import { ReaderState } from "../reader/history";
+import { Reader } from "../reader/Reader";
 import { Chat } from "./Chat.tsx";
 import { Controls } from "./Controls.tsx";
 import { Minimap } from "./Minimap.tsx";
@@ -24,6 +26,8 @@ type Props = {
 export function GameView({ rom, hero, files, language, setLanguage, exit }: Props) {
   // A language preference change must not restart a running game.
   const [bootLanguage] = useState(language);
+  const [reader] = useState(() => new ReaderState());
+  const [reading, setReading] = useState(false);
   const [asking, setAsking] = useState<Opening>();
   const blocked = useRef(false);
   const ask = useCallback((stage: Opening) => {
@@ -48,7 +52,17 @@ export function GameView({ rom, hero, files, language, setLanguage, exit }: Prop
   const [classic, setClassic] = useState(() => preference("display") === "classic");
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
-      if (card.current || e.altKey || e.ctrlKey || e.metaKey || e.isComposing || asking || message) return;
+      if (
+        reader.open ||
+        card.current ||
+        e.altKey ||
+        e.ctrlKey ||
+        e.metaKey ||
+        e.isComposing ||
+        asking ||
+        message
+      )
+        return;
       if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return;
       if (e.key === "?" || (controls && e.key === "Escape")) {
         if (!e.repeat) setControls(!controls);
@@ -58,7 +72,7 @@ export function GameView({ rom, hero, files, language, setLanguage, exit }: Prop
     };
     addEventListener("keydown", key, true);
     return () => removeEventListener("keydown", key, true);
-  }, [asking, controls, message]);
+  }, [asking, controls, message, reader]);
   const current = useRef<ReturnType<typeof play> | null>(null);
   const receiver = useRef<((event: ChatEvent) => void) | null>(null);
   const subscribe = useCallback((receive: (event: ChatEvent) => void) => {
@@ -88,6 +102,7 @@ export function GameView({ rom, hero, files, language, setLanguage, exit }: Prop
     const translation = typeof bootLanguage === "string" ? bootLanguage.slice(5) : null;
     const game = play(canvas, rom, url.href, translation, (m) => {
       if (closed) return;
+      if (m.type === "reader") reader.update(m.lines);
       if (m.type === "portrait") {
         remember(`portrait:${hero}`, m.url);
       }
@@ -105,6 +120,8 @@ export function GameView({ rom, hero, files, language, setLanguage, exit }: Prop
       }
       if (m.type !== "closed") return;
       closed = true;
+      reader.update([]);
+      setReading(false);
       setAsking(undefined);
       setControls(false);
       game.stop();
@@ -141,10 +158,10 @@ export function GameView({ rom, hero, files, language, setLanguage, exit }: Prop
       touchPad.clear();
       send(0);
     };
-    const position = (e: PointerEvent) => ({
-      x: e.offsetX / canvas.clientWidth,
-      y: e.offsetY / canvas.clientHeight,
-    });
+    const position = (e: PointerEvent) => {
+      const rect = canvas.getBoundingClientRect();
+      return { x: (e.clientX - rect.left) / rect.width, y: (e.clientY - rect.top) / rect.height };
+    };
     canvas.onpointerdown = (e) => {
       if (e.pointerType === "touch" || e.button !== 0) return;
       canvas.setPointerCapture(e.pointerId);
@@ -176,8 +193,8 @@ export function GameView({ rom, hero, files, language, setLanguage, exit }: Prop
         if (!(buttons & 3)) blocked.current = false;
         buttons &= ~3;
       }
-      if (panel.current || card.current) inPanel = true;
-      if (inPanel && !buttons && !panel.current && !card.current) inPanel = false;
+      if (panel.current || card.current || reader.open) inPanel = true;
+      else if (!buttons) inPanel = false;
       const skip = skipKeys(buttons, !!opening);
       if (skip.ask && opening && !inPanel && !question.current && !document.hidden) ask(opening);
       if (question.current || inPanel) release();
@@ -204,31 +221,39 @@ export function GameView({ rom, hero, files, language, setLanguage, exit }: Prop
       removeEventListener("keydown", game.listen);
       removeEventListener("pointerdown", game.listen);
     };
-  }, [rom, hero, bootLanguage, attempt, ask]);
+  }, [rom, hero, bootLanguage, attempt, ask, reader]);
   useEffect(() => {
     const update = () => current.current?.display(classic, touchMode.get(), saver);
     update();
     return touchMode.subscribe(update);
   }, [classic, saver, attempt, rom, hero, bootLanguage]);
   // The field menu opens immediately to the left of the minimap.
-  const toolbar = hud?.guestCard
-    ? "left-1/2 -translate-x-1/2 top-1"
-    : hud?.map && hud.layout === "menu"
-      ? "right-2 top-[calc(var(--map-size)+36px)] flex-col items-end gap-1"
-      : hud?.map
-        ? "right-[calc(var(--map-size)+16px)] top-1"
-        : "right-2 top-1";
+  const toolbar =
+    hud?.guestCard || (hud && (hud.layout === "field" || hud.layout === "menu") && !hud.party && !hud.skip)
+      ? "left-1/2 -translate-x-1/2 top-1"
+      : hud?.map && hud.layout === "menu"
+        ? "right-2 top-[calc(var(--map-size)+36px)] flex-col items-end gap-1"
+        : hud?.map
+          ? "right-[calc(var(--map-size)+16px)] top-1"
+          : "right-2 top-1";
   return (
     <div
       className="game relative h-full overflow-hidden [--map-size:min(clamp(112px,11vw,210px),22vmin)]"
       data-touch-layout={hud?.layout ?? "field"}
     >
       <canvas key={`surface-${attempt}`} ref={surface} className="block h-full w-full" />
+      {typeof bootLanguage === "string" && !classic && !message && !asking && !controls && (
+        <Reader
+          reader={reader}
+          onChange={setReading}
+          capture={() => current.current?.capture() ?? Promise.resolve(null)}
+        />
+      )}
       {hud && !message && <Minimap map={hud.map} windows={hud.windows} talking={!hud.party} />}
       <Chat
         key={`chat-${attempt}`}
         hero={hero}
-        asking={!!asking || controls || !!message}
+        asking={!!asking || controls || reading || !!message}
         hud={message ? undefined : hud}
         cardRef={card}
         compact={!!hud?.guestCard || !!hud?.party?.battle || !hud?.party || hud.layout !== "field"}

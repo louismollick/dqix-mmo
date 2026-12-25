@@ -45,6 +45,18 @@ export function play(
 
   const pen = motion((buttons, touch) => tell({ type: "input", buttons, ...(touch && { touch }) }));
   return {
+    capture: () =>
+      new Promise<Blob | null>((resolve) => {
+        const { port1, port2 } = new MessageChannel();
+        const finish = (blob: Blob | null) => {
+          clearTimeout(timer);
+          port1.close();
+          resolve(blob);
+        };
+        const timer = setTimeout(() => finish(null), 3000);
+        port1.onmessage = ({ data }: MessageEvent<Blob | null>) => finish(data);
+        tell({ type: "capture", reply: port2 }, [port2]);
+      }),
     skip: (stage: Opening) => tell({ type: "skip", stage }),
     social: (action: SocialAction) => tell({ type: "social", action }),
     flush: pen.flush,

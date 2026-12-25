@@ -33,7 +33,7 @@ test.skipIf(!DQIX_ROM || !DQIX_PARTY_SAVES)(
     const p = loadProgram(join(import.meta.dir, "../../game/build"), DQIX_ROM);
     let db = openDatabase(path);
     let accounts = new Accounts(db);
-    const serve = () => start(p, accounts, { port: 0, site: root });
+    const serve = () => start(p, accounts, { port: 0, site: root, dictionaries: root });
     let server = serve();
     async function provision(name: string) {
       const save = readFileSync(join(DQIX_PARTY_SAVES, `${name}.sav`));
@@ -102,6 +102,13 @@ test.skipIf(!DQIX_ROM || !DQIX_PARTY_SAVES)(
       const host = await provision("f0"),
         guest = await provision("1"),
         other = await provision("f2");
+      await Bun.write(join(root, "0.zip"), "dictionary");
+      const dictionary = (index: string, cookie = "") =>
+        fetch(new URL(`/api/dictionaries/${index}`, server.url), { headers: { cookie } });
+      expect((await dictionary("0")).status).toBe(401);
+      expect(await (await dictionary("0", host.cookie)).text()).toBe("dictionary");
+      for (const path of ["1", "4", "00", "db"])
+        expect((await dictionary(path, host.cookie)).status).toBe(404);
       let a = connect(host),
         b = connect(guest);
       const c = connect(other);

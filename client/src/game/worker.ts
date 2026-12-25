@@ -42,6 +42,7 @@ export type FromPage =
   | { type: "input"; buttons: number; touch?: { x: number; y: number } }
   | { type: "social"; action: SocialAction }
   | { type: "skip"; stage: Opening }
+  | { type: "capture"; reply: MessagePort }
   | { type: "listen" };
 
 export type ChatEvent =
@@ -51,6 +52,7 @@ export type ChatEvent =
   | (Extract<SocialEvent, { type: "card" }> & { tables: Tables });
 
 export type ToPage =
+  | { type: "reader"; lines: ReturnType<Renderer["readerText"]> }
   | { type: "portrait"; url: string }
   | { type: "social"; event: ChatEvent }
   | {
@@ -82,7 +84,10 @@ page.onmessage = async ({ data }: MessageEvent<FromPage>) => {
     return;
   }
   const started = await game;
-  if (data.type === "size") started?.resize(data.width, data.height);
+  if (data.type === "capture") {
+    data.reply.postMessage((await started?.capture()) ?? null);
+    data.reply.close();
+  } else if (data.type === "size") started?.resize(data.width, data.height);
   else if (data.type === "display") started?.display(data.classic, data.touch, data.saver);
   else if (data.type === "input") started?.input(data.buttons, data.touch);
   else if (data.type === "social") started?.send(data.action);
@@ -113,6 +118,7 @@ class Game {
   /** Pictures that came in and aren't due yet. */
   #waiting: Update[] = [];
   #inputNumber = 0;
+  #reader = "[]";
   #layout = "";
   #plates = "[]";
   #free = 0;
@@ -150,6 +156,15 @@ class Game {
       page.postMessage({ type: "closed", code, reason });
     };
     requestAnimationFrame(this.#draw);
+  }
+
+  async capture() {
+    try {
+      this.#renderer.draw();
+      return await this.#canvas.convertToBlob();
+    } catch {
+      return null;
+    }
   }
 
   resize(width: number, height: number) {
@@ -254,6 +269,14 @@ class Game {
       if (positions !== this.#plates) {
         this.#plates = positions;
         page.postMessage({ type: "social", event: { type: "plates", plates } });
+      }
+      const lines = this.#renderer.readerText();
+      if (lines.length || this.#reader !== "[]") {
+        const key = JSON.stringify(lines);
+        if (key !== this.#reader) {
+          this.#reader = key;
+          page.postMessage({ type: "reader", lines });
+        }
       }
       const message = { type: "layout", layout, guestCard, skip: this.#skip, party, windows } as const;
       const key = JSON.stringify(message);

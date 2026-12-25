@@ -1,5 +1,6 @@
 /** The 3D chip's textures: decoded from video memory, kept on the graphics card until their bytes change. */
 import { BITS, COLOURS, formatOf, heightOf, widthOf } from "@dqix/wire/ghost";
+import type { TextBox } from "../game/reader-text";
 import type { Polygons } from "./geometry.ts";
 import { type Ink, inkTexture } from "./ink.ts";
 import { type Caption, captions } from "./labels.ts";
@@ -202,6 +203,7 @@ export class Textures {
     const inkScale = Math.min(scale, 8);
     if (this.ink && inkScale !== this.inkScale)
       for (const kept of this.kept.values()) if (kept.isLetter) kept.drawnAt = -1;
+    this.text.length = 0;
     this.inkScale = inkScale;
     this.frame++;
     this.source = new TextureMemory(this.memory);
@@ -215,6 +217,7 @@ export class Textures {
     }
   }
 
+  readonly text: TextBox[] = [];
   captions(polygons: Polygons) {
     if (!this.ink?.book) return;
     return captions(
@@ -223,6 +226,7 @@ export class Textures {
       this.ink.finder,
       this.ink.book,
       this.ink.names,
+      this.text,
     );
   }
 

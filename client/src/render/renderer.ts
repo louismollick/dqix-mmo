@@ -18,6 +18,7 @@ import { ArtReader } from "@dqix/wire/art";
 import type { Ghost } from "@dqix/wire/ghost";
 import { OVERLAY, type Picture } from "@dqix/wire/picture";
 import { Decoder } from "@dqix/wire/stream";
+import { readerLines } from "../game/reader-text";
 import type { Dictionary } from "../language";
 import { Composer, type Screen } from "./compose.ts";
 import { FlatChip, type FlatPicture } from "./flat.ts";
@@ -75,6 +76,14 @@ export class Renderer {
       const point = nameplate(model.polygons, plan, width, height);
       return point ? [{ id, ...point }] : [];
     });
+  }
+
+  readerText() {
+    if (!this.displayed || !this.ink?.book || this.classic) return [];
+    const main = this.shown.main.hasWorld
+      ? [...this.mainScreen.text, ...this.world.textures.text]
+      : this.mainScreen.text;
+    return readerLines(this.displayed, this.canvas.width, this.canvas.height, main, this.secondScreen.text);
   }
 
   minimap() {

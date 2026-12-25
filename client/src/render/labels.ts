@@ -1,3 +1,4 @@
+import type { TextBox } from "../game/reader-text";
 import { type Dictionary, dialogue, lookup } from "../language";
 import { LABEL_GAP, type ShownLetter } from "./flat.ts";
 import type { Polygons } from "./geometry.ts";
@@ -19,6 +20,7 @@ export function localize(
   finder: Pick<LetterFinder, "glyphOf">,
   book: Dictionary,
   names: ReadonlySet<string>,
+  boxes?: TextBox[],
 ): DisplayLetter[] {
   const sorted = letters.slice().sort((a, b) => a.place - b.place || a.y - b.y || a.x - b.x);
   const out: DisplayLetter[] = [];
@@ -47,6 +49,15 @@ export function localize(
         const scale = Math.min(1, (boxed ? 226 : 236) / total);
         let x = boxed ? source.x : 128 - (total * scale) / 2;
         const y = (boxed ? source.y : 96 - 10 * (lines.length - 1)) + i * 20;
+        boxes?.push({
+          text: line,
+          x,
+          y,
+          w: total * scale,
+          h: 12,
+          continued: i > 0,
+          move: source.isSprite ? "sprite" : "background",
+        });
         chars.forEach((label, j) => {
           const step = (widths[j] ?? 12) * scale;
           if (label.trim())
@@ -103,6 +114,14 @@ export function localize(
       }
       continue;
     }
+    boxes?.push({
+      text: chars.join(""),
+      x: first.x,
+      y: first.y,
+      w: step * chars.length,
+      h: 12,
+      move: first.isSprite ? "sprite" : "background",
+    });
     chars.forEach((value, j) => {
       if (value.trim())
         out.push({ ...first, x: first.x + Math.round(j * step), label: value, width: Math.floor(step) });
@@ -122,6 +141,7 @@ export function captions(
   finder: Pick<LetterFinder, "glyphOf">,
   book: Dictionary,
   names: ReadonlySet<string>,
+  boxes?: TextBox[],
 ) {
   const replaced = new Map<number, Caption | null>();
   const rows: Quad[][] = [];
@@ -182,6 +202,16 @@ export function captions(
     const first = parts[0];
     if (!first || !text || width < 4 || width > 256) return;
     if (parts.some((part) => missing.has(part.index - 1) || missing.has(part.index + 1))) return;
+    for (const [i, line] of text.split("\n").entries())
+      boxes?.push({
+        text: line,
+        x: first.x + 1,
+        y: first.y + i * 20 + 2,
+        w: Math.min(width - 2, Array.from(line).length * 12),
+        h: 12,
+        continued: i > 0,
+        move: first.index,
+      });
     for (const part of parts) replaced.set(part.index, null);
     replaced.set(first.index, { text, width, height, colour: first.colour });
   }

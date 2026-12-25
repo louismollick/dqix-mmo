@@ -1,4 +1,5 @@
 /** Puts a 2D chip's picture and the 3D picture together into one screen, at any size. */
+import type { TextBox } from "../game/reader-text";
 import type { FlatPicture } from "./flat.ts";
 import { HOW } from "./flat.ts";
 import { type Gl, newProgram, newTexture, WHOLE } from "./gl.ts";
@@ -95,6 +96,7 @@ export type ScreenView = {
 
 /** Makes the screens of one 2D chip. Keep one for each chip. */
 export class Composer {
+  readonly text: TextBox[] = [];
   private readonly program;
   private readonly front;
   private readonly back;
@@ -158,7 +160,8 @@ export class Composer {
     gl.uniform1f(program.at("fade"), picture.fade / 16);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
     gl.activeTexture(gl.TEXTURE0);
-    this.letters?.draw(this.screen, picture, world, this.moves, view);
+    this.text.length = 0;
+    this.letters?.draw(this.screen, picture, world, this.moves, view, this.text);
     return this.screen;
   }
 
