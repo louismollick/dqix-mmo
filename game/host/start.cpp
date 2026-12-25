@@ -29,7 +29,7 @@ static void writeUserSettings()
     AT(unsigned short, 0x027ffce0) = 0xc00;
     settings[0x62] = 0xe0;
     settings[0x63] = 0xa0;
-    AT(unsigned short, 0x027ffce4) = 0x0401; // English
+    AT(unsigned short, 0x027ffce4) = 0x0400 | gInput.language;
 }
 
 /** Runs the game, on the main context's stack. The server has put the program in memory. */

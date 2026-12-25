@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { BUTTONS, Console, loadProgram } from "./console.ts";
+import { BUTTONS, Console, type Language, loadProgram } from "./console.ts";
 import { Party } from "./party.ts";
 
 // Four single-Hero saves from make-test-save, players 0..3. The host
@@ -25,18 +25,18 @@ function hero(c: Console) {
 }
 
 test.skipIf(!DQIX_ROM || !DQIX_PARTY_SAVES)(
-  "four Heroes fight, lose the battle owner and go home",
+  "four Heroes playing in different languages fight, lose the battle owner and go home",
   () => {
     const program = loadProgram(join(import.meta.dir, "../../game/build"), DQIX_ROM);
-    function load(name: string) {
+    function load(name: string, language: Language) {
       const save = readFileSync(join(DQIX_PARTY_SAVES, `${name}.sav`));
-      const player = new Console(program, { save, bootTime: 1760000000 });
+      const player = new Console(program, { save, bootTime: 1760000000, language });
       expect(player.game.party_ready(1)).toBe(0);
       for (let i = 0; i < 2000 && !player.game.party_ready(0); i++)
         player.frame({ buttons: i >= 600 && i % 200 < 5 ? BUTTONS.a : 0 });
-      return { player, home: hero(player), save };
+      return { player, home: hero(player), save, language };
     }
-    const players = [load("f0"), load("1"), load("2"), load("3")] as const;
+    const players = [load("f0", 2), load("1", 3), load("2", 4), load("3", 5)] as const;
     const party = new Party(players[0].player);
     let frame = 0;
     for (const i of [1, 2, 3] as const) {
@@ -52,8 +52,9 @@ test.skipIf(!DQIX_ROM || !DQIX_PARTY_SAVES)(
         frame++;
       }
       expect(ready()).toBe(true);
-      for (const [slot, { player }] of joined.entries()) {
+      for (const [slot, { player, language }] of joined.entries()) {
         expect(hero(player)).toMatchObject({ slot, zone: 20002 });
+        expect(player.memory[0x020f33d8 + 5]).toBe(language);
         expect(player.memory[0x020f8af9]).toBe(i + 1);
       }
     }
@@ -89,8 +90,9 @@ test.skipIf(!DQIX_ROM || !DQIX_PARTY_SAVES)(
       }
     }
     for (let f = 0; f < 100; f++) party.frame([]);
-    for (const { player, save } of players) {
+    for (const { player, save, language } of players) {
       expect(player.memory[0x020f8af9]).toBe(1);
+      expect(player.memory[0x020f33d8 + 5]).toBe(language);
       expect(Buffer.compare(player.save, save)).toBe(0);
     }
   },

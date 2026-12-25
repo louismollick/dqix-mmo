@@ -6,10 +6,7 @@
 
 extern "C"
 {
-    // seems to get the game language. In the USA version, if it would
-    // return a value other than 2 or 5, it returns 1, which seems to reflect
-    // lack of support for German & Italian.
-    // not used in jpn version
+    // Game language, not used in the Japanese version.
     int func_0200fb08(GameState*);
 }
 

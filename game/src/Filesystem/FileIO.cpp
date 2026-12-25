@@ -37,7 +37,7 @@ int MakeCharUpperCase(char ch);
 // character to upper case lookup table
 extern const char data_020e692c[];
 
-// (USA only) array holding "ja", "en", "de", "it", "fr", "es"
+// (USA only) array holding "ja", "en", "fr", "de", "it", "es"
 extern char* data_020f0da0[];
 
 // "ARC"

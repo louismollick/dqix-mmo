@@ -31,6 +31,7 @@ struct HostInput
     unsigned int buttons; // as in 0x04000130, with X and Y as bits 10 and 11, and a 1 for each held one
     unsigned int isTouched, touchX, touchY; // in pixels of the lower screen
     unsigned int soundPlayers; // those whose sequence hasn't ended, a bit each
+    unsigned int language; // firmware language at boot: 1 English, 2 French, 3 German, 4 Italian, 5 Spanish
 };
 extern "C" HostInput gInput;
 void ReadInput();

@@ -94,6 +94,9 @@ export type Input = { buttons: number; touch?: { x: number; y: number } | undefi
 
 export const SAVE_SIZE = 0x10000;
 
+/** Firmware order: English, French, German, Italian, Spanish. */
+export type Language = 1 | 2 | 3 | 4 | 5;
+
 /** The game's main thread, as the SDK keeps it. */
 const MAIN_CONTEXT = 0x021113d4;
 
@@ -144,7 +147,7 @@ export class Console {
   #isRewinding = false;
   #next: Next | undefined;
 
-  constructor(program: Program, options: { save?: Uint8Array; bootTime: number }) {
+  constructor(program: Program, options: { save?: Uint8Array; bootTime: number; language?: Language }) {
     this.#program = program;
     this.sound = new Sound(program.sounds);
     const instance = new WebAssembly.Instance(program.code, {
@@ -175,6 +178,7 @@ export class Console {
     this.memory = new Uint8Array(this.game.memory.buffer);
     this.view = new DataView(this.game.memory.buffer);
     this.view.setBigUint64(this.game.gInput.value, BigInt(options.bootTime), true);
+    this.view.setUint32(this.game.gInput.value + 28, options.language ?? 1, true);
     this.save.set(options.save ?? new Uint8Array(SAVE_SIZE).fill(0xff));
     for (const name of ["main", "itcm", "dtcm"]) {
       const module = program.modules.find((m) => m.name === name);
