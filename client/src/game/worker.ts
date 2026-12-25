@@ -32,8 +32,8 @@ export type FromPage =
 
 export type ToPage =
   | { type: "closed"; reason: string }
-  /** Once a second: milliseconds from an input to the picture that answers it, and what came in. */
-  | { type: "feel"; answer: number; late: number; pictures: number; kilobytes: number };
+  /** Once a second: milliseconds from an input to the picture that answers it, how long pictures waited, the work each took; and what came in. */
+  | { type: "feel"; answer: number; wait: number; work: number; pictures: number; kilobytes: number };
 
 const page = globalThis as unknown as { postMessage(message: ToPage): void; onmessage: unknown };
 
@@ -71,7 +71,7 @@ class Game {
   #inputNumber = 0;
   /** When each input that wasn't answered yet was sent. */
   readonly #unanswered = new Map<number, number>();
-  #feel = { answer: 0, late: 0, pictures: 0, bytes: 0, since: 0 };
+  #feel = { answer: 0, work: 0, pictures: 0, bytes: 0, since: 0 };
 
   constructor({ canvas, address, sound, isPhone }: Start, rom: Rom, fonts: GameFont[]) {
     this.#canvas = canvas;
@@ -101,14 +101,17 @@ class Game {
   }
 
   #receive(message: Uint8Array) {
+    const start = performance.now();
     const update = this.#decoder.decode(message);
     this.#clock.arrived(update.frame, performance.now());
     this.#waiting.push(update);
     this.#feel.bytes += message.length;
+    this.#feel.work += performance.now() - start;
   }
 
   #draw = (now: number) => {
     requestAnimationFrame(this.#draw);
+    const start = performance.now();
     let isNew = false;
     const { memory } = this.#renderer;
     for (;;) {
@@ -124,6 +127,7 @@ class Game {
       this.#feel.pictures++;
     }
     if (isNew) this.#renderer.draw();
+    this.#feel.work += performance.now() - start;
     this.#tell(now);
   };
 
@@ -136,33 +140,41 @@ class Game {
   }
 
   #tell(now: number) {
-    const { answer, pictures, bytes, since } = this.#feel;
+    const { answer, work, pictures, bytes, since } = this.#feel;
     if (now - since < 1000) return;
     page.postMessage({
       type: "feel",
       answer,
-      late: this.#clock.wait,
+      wait: this.#clock.wait,
+      work: work / pictures,
       pictures,
       kilobytes: bytes / 1024,
     });
-    this.#feel = { answer, late: 0, pictures: 0, bytes: 0, since: now };
+    this.#feel = { answer, work: 0, pictures: 0, bytes: 0, since: now };
   }
 }
 
 /**
  * When to show each picture. They leave the server evenly and arrive
- * unevenly: they wait just long enough that the latest ones are still in
- * time. One that is too late moves all after it; when nothing is late the
- * wait gets shorter again, little by little.
+ * unevenly: they wait just long enough that nearly all of the last ones
+ * would have been in time. When the connection gets better or worse, the
+ * game runs a little faster or slower until the wait is right again.
  */
 class Clock {
   /** When frame 0 is due. */
-  #start = Number.NEGATIVE_INFINITY;
+  #start = Number.NaN;
+  /** For the last pictures: when they arrived, less when they left (as if frame 0 left at 0). */
+  readonly #trips: number[] = [];
   /** How long the last picture had to wait. */
   wait = 0;
 
   arrived(frame: number, now: number) {
-    this.#start = Math.max(this.#start - 0.05, now - frame * FRAME_MS);
+    this.#trips.push(now - frame * FRAME_MS);
+    if (this.#trips.length > REMEMBERED) this.#trips.shift();
+    const sorted = this.#trips.toSorted((a, b) => a - b);
+    const right = sorted[Math.floor(sorted.length * IN_TIME)] ?? 0;
+    if (Number.isNaN(this.#start) || Math.abs(right - this.#start) > 250) this.#start = right;
+    this.#start += Math.max(-STEP, Math.min(STEP, right - this.#start));
     this.wait = this.due(frame) - now;
   }
 
@@ -170,3 +182,10 @@ class Clock {
     return this.#start + frame * FRAME_MS;
   }
 }
+
+/** Two seconds of pictures. */
+const REMEMBERED = 120;
+/** The part of them that has to be in time. */
+const IN_TIME = 0.95;
+/** The most the wait changes with each picture, in milliseconds. */
+const STEP = 2;
