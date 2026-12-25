@@ -1,6 +1,7 @@
 /** Starts a game on a canvas of the page. */
 import { startSound } from "@dqix/sound/output";
 import worklet from "@dqix/sound/worklet?worker&url";
+import { motion } from "./motion.ts";
 import type { FromPage, ToPage } from "./worker.ts";
 
 export function play(
@@ -35,10 +36,11 @@ export function play(
     return context;
   });
 
+  const pen = motion((buttons, touch) => tell({ type: "input", buttons, ...(touch && { touch }) }));
   return {
+    flush: pen.flush,
     display: (classic: boolean, touch: boolean) => tell({ type: "display", classic, touch }),
-    input: (buttons: number, touch?: { x: number; y: number }) =>
-      tell({ type: "input", buttons, ...(touch && { touch }) }),
+    input: pen.input,
     /** Call it from a click or a key: browsers allow sound only then. */
     listen: () =>
       void sound.then((context) => {

@@ -89,6 +89,7 @@ export function GameView({ rom, hero, language, exit }: Props) {
       }
       if (Math.abs(rx) > 15000) buttons |= rx < 0 ? 512 : 256;
       send(document.hidden ? 0 : buttons);
+      game.flush(performance.now());
       frame = requestAnimationFrame(poll);
     }
     poll();
