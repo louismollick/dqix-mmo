@@ -3,6 +3,7 @@ import { useEffect, useEffectEvent, useRef, useState, useSyncExternalStore } fro
 import { createPortal, flushSync } from "react-dom";
 import { touchMode } from "../game/touch.ts";
 import { CHAT_LIMIT, chatLength, parseChat } from "./chat-input.ts";
+import { FriendCode, Privacy, Safety } from "./Friends.tsx";
 import { Sword } from "./Sword.tsx";
 
 type Props = {
@@ -16,7 +17,8 @@ type Line = Extract<SocialEvent, { type: "line" | "notice" }>;
 const OVER_GAME = "[text-shadow:0_1px_2px_#000,0_0_4px_#000,0_0_1px_#000]";
 const DESKTOP =
   "pointer-events-none absolute bottom-0 left-0 w-[min(400px,calc(100%-16px),var(--hud-side,400px))] rounded-tr-xl bg-linear-to-t from-black/70 via-black/45 to-transparent px-2.5 pt-5 pb-1.5 text-[clamp(12px,0.72vw,15px)] [&_button,&_input,&_ol]:pointer-events-auto";
-const NEARBY = "win absolute bottom-2 left-2 z-10 w-[min(400px,95vw)] bg-fill-solid px-3 py-2";
+const NEARBY =
+  "win absolute bottom-2 left-2 z-10 max-h-[85dvh] w-[min(400px,95vw)] overflow-y-auto bg-fill-solid px-3 py-2 text-sm [&_button]:min-h-7";
 const PHONE =
   "win sword-space absolute inset-x-2 top-2 max-h-[calc(100dvh-16px)] overflow-y-auto bg-fill-solid pr-3 pt-1.5 pb-1 text-[13px] [&_button]:min-h-8 [&_ol_button]:min-h-0";
 
@@ -26,7 +28,17 @@ function requestText(ask: Ask) {
     : `${ask.from.name} wants to visit you.`;
 }
 
-function ChatLine({ line, you, whisper }: { line: Line; you: string; whisper?: (p: Player) => void }) {
+function ChatLine({
+  line,
+  you,
+  whisper,
+  safety,
+}: {
+  line: Line;
+  you: string;
+  whisper?: (p: Player) => void;
+  safety?: (p: Player) => void;
+}) {
   if (line.type === "notice") return <li className="notice text-grey">{line.text}</li>;
   const mine = line.from.id === you;
   const target = mine ? line.to : line.from;
@@ -54,6 +66,17 @@ function ChatLine({ line, you, whisper }: { line: Line; you: string; whisper?: (
         )}
       </span>
       {line.text}
+      {target && safety && (
+        <button
+          type="button"
+          className="px-1 text-grey hover:text-white"
+          aria-label={`Safety for ${target.name}`}
+          title="Mute, block or report"
+          onClick={() => safety(target)}
+        >
+          •••
+        </button>
+      )}
     </li>
   );
 }
@@ -62,7 +85,10 @@ export function Chat({ hero, send, subscribe }: Props) {
   const [roster, setRoster] = useState<Roster>();
   const [lines, setLines] = useState<Line[]>([]);
   const [asks, setAsks] = useState<Ask[]>([]);
-  const [nearby, setNearby] = useState(false);
+  const [page, setPage] = useState<"Nearby" | "Friends" | "Privacy">();
+  const [safety, setSafety] = useState<Player>();
+  const [feedback, setFeedback] = useState("");
+  const expanded = !!page || !!safety;
   const [selected, select] = useState<string>();
   const [text, setText] = useState("");
   const [whisper, setWhisper] = useState(false);
@@ -74,7 +100,9 @@ export function Chat({ hero, send, subscribe }: Props) {
   const [unread, setUnread] = useState(0);
   const [fresh, setFresh] = useState<Line[]>([]);
   const you = roster?.you ?? hero;
-  const host = roster?.visit[0];
+  const visiting = !!roster?.visit.length;
+  const hosting = roster?.host === you;
+  const incoming = roster?.friends.filter((f) => f.state === "incoming").length ?? 0;
   const ask = asks[0];
 
   function dismiss(id: string) {
@@ -95,6 +123,7 @@ export function Chat({ hero, send, subscribe }: Props) {
         dismiss(event.id);
         break;
       default:
+        if (event.type === "notice" && expanded) setFeedback(event.text);
         setLines((all) => [...all.slice(-99), event]);
         if (touch && !open && (event.type === "notice" || event.from.id !== you)) {
           setUnread((n) => n + 1);
@@ -105,17 +134,23 @@ export function Chat({ hero, send, subscribe }: Props) {
   useEffect(() => subscribe(receive), [subscribe]);
   useEffect(() => {
     if (list.current) list.current.scrollTop = list.current.scrollHeight;
-  }, [lines, nearby, open, touch]);
+  }, [lines, expanded, open, touch]);
   useEffect(() => {
     if (!fresh.length) return;
     const timer = setTimeout(() => setFresh([]), 6000);
     return () => clearTimeout(timer);
   }, [fresh]);
 
+  function show(next?: typeof page) {
+    setPage(next);
+    setSafety(undefined);
+    setFeedback("");
+    select(undefined);
+  }
   // Focus in the tap itself so iOS brings up its keyboard.
   function focusChat() {
     flushSync(() => {
-      setNearby(false);
+      show();
       if (touch) setOpen(true);
       setUnread(0);
       setFresh([]);
@@ -124,7 +159,7 @@ export function Chat({ hero, send, subscribe }: Props) {
   }
   function close() {
     input.current?.blur();
-    setNearby(false);
+    show();
     setOpen(false);
   }
   const shortcut = useEffectEvent((e: KeyboardEvent) => {
@@ -133,7 +168,7 @@ export function Chat({ hero, send, subscribe }: Props) {
       e.preventDefault();
       focusChat();
     }
-    if (e.key === "Escape" && (nearby || (touch && open))) {
+    if (e.key === "Escape" && (expanded || (touch && open))) {
       e.preventDefault();
       e.stopPropagation();
       if (e.target instanceof HTMLButtonElement) e.target.blur();
@@ -160,7 +195,7 @@ export function Chat({ hero, send, subscribe }: Props) {
   const tooLong = length > CHAT_LIMIT;
 
   if (touch && !open) {
-    const count = unread + asks.length;
+    const count = unread + asks.length + incoming;
     return (
       <div className="chat touch-chat pointer-events-none absolute top-2 left-[calc(min(clamp(176px,13vw,260px),var(--hud-side,260px))+16px)] z-[16] flex flex-col gap-1 [[data-touch-layout=menu]_&]:mr-20">
         <div className="flex">
@@ -203,10 +238,10 @@ export function Chat({ hero, send, subscribe }: Props) {
 
   const tabs = (
     <div
-      className={`tabs choices font-extrabold ${touch ? "gap-x-5 max-[380px]:text-xs max-[380px]:gap-x-2 max-[380px]:[&>:first-child]:mr-3" : `sword-space ${OVER_GAME}`}`}
+      className={`tabs choices gap-x-3 font-extrabold [&>:first-child]:mr-3 ${touch ? "max-[380px]:text-xs max-[380px]:gap-x-2" : `sword-space ${OVER_GAME}`}`}
     >
       {[false, true].map((privateChat) => {
-        const active = !nearby && privateChat === whisper;
+        const active = !expanded && privateChat === whisper;
         return (
           <button
             key={String(privateChat)}
@@ -224,23 +259,26 @@ export function Chat({ hero, send, subscribe }: Props) {
             }}
           >
             {active && <Sword menu />}
-            {privateChat ? "Whisper" : host ? "Visit" : "Map"}
+            {privateChat ? "Whisper" : visiting ? "Visit" : "Map"}
           </button>
         );
       })}
-      <button
-        type="button"
-        aria-expanded={nearby}
-        className={nearby ? "text-white" : "text-grey hover:text-white"}
-        onClick={(e) => {
-          if (nearby) e.currentTarget.blur();
-          select(undefined);
-          setNearby(!nearby);
-        }}
-      >
-        Nearby
-      </button>
-      {host && (
+      {(["Nearby", "Friends", "Privacy"] as const).map((tab) => (
+        <button
+          type="button"
+          key={tab}
+          aria-expanded={page === tab && !safety}
+          className={page === tab ? "text-white" : "text-grey hover:text-white"}
+          onClick={(e) => {
+            e.currentTarget.blur();
+            show(page === tab && !safety ? undefined : tab);
+          }}
+        >
+          {tab}
+          {tab === "Friends" && incoming > 0 && <span className="text-gold"> ({incoming})</span>}
+        </button>
+      ))}
+      {visiting && (
         <button
           type="button"
           className="text-gold"
@@ -249,7 +287,7 @@ export function Chat({ hero, send, subscribe }: Props) {
             send({ type: "leave" });
           }}
         >
-          {host.id === you ? "End visit" : "Leave visit"}
+          {hosting ? "End visit" : "Leave visit"}
         </button>
       )}
       {touch && (
@@ -261,8 +299,11 @@ export function Chat({ hero, send, subscribe }: Props) {
   );
 
   const request = ask && (
-    <div className={`my-1 flex items-center gap-x-3 font-bold [&_button]:shrink-0 ${OVER_GAME}`}>
+    <div className={`my-1 flex flex-wrap items-center gap-x-3 font-bold [&_button]:shrink-0 ${OVER_GAME}`}>
       <span className="font-serif font-medium">{requestText(ask)}</span>
+      <button type="button" className="text-grey" onClick={() => setSafety(ask.from)}>
+        Safety
+      </button>
       {[true, false].map((accept) => (
         <button
           key={String(accept)}
@@ -281,54 +322,118 @@ export function Chat({ hero, send, subscribe }: Props) {
   );
 
   function player(person: Player, connected?: boolean) {
-    const visiting = connected !== undefined;
+    const { id } = person;
+    const member = roster?.visit.some((p) => p.id === id);
+    const friend = roster?.friends.find((p) => p.id === id);
     const offline = connected === false;
-    const chosen = selected === person.id;
+    const chosen = selected === id;
+    const pending = friend && friend.state !== "friend";
     return (
-      <li key={person.id} className="flex flex-wrap items-center gap-x-4">
+      <li key={id} className="flex flex-wrap items-center gap-x-3">
         <button
           type="button"
-          className={`flex-1 py-1 text-left font-serif hover:underline disabled:no-underline ${offline ? "text-grey" : visiting ? "text-mate" : "text-title"}`}
-          disabled={offline || person.id === you}
+          className={`flex-1 py-1 text-left font-serif hover:underline disabled:no-underline ${offline ? "text-grey" : member ? "text-mate" : "text-title"}`}
+          disabled={id === you}
           aria-expanded={chosen}
-          onClick={() => select(chosen ? undefined : person.id)}
+          onClick={() => select(chosen ? undefined : id)}
         >
           {person.name}
-          {host?.id === person.id && " (Host)"}
-          {offline && " (Offline)"}
+          {roster?.host === id && " (Host)"}
         </button>
-        {chosen && !offline && (
-          <>
-            {!visiting && !host && (
-              <button type="button" onClick={() => askHero(person, "visit")}>
-                Visit
+        {pending ? (
+          friend.state === "incoming" ? (
+            <>
+              <button
+                type="button"
+                className="text-gold"
+                onClick={() => send({ type: "friend", action: "accept", id })}
+              >
+                Accept
               </button>
-            )}
-            {!visiting && (!host || host.id === you) && (
-              <button type="button" className="text-gold" onClick={() => askHero(person, "invite")}>
-                Invite
+              <button type="button" onClick={() => send({ type: "friend", action: "decline", id })}>
+                Decline
               </button>
-            )}
-            <button type="button" className="text-whisper" onClick={() => startWhisper(person)}>
-              Whisper
+            </>
+          ) : (
+            <button type="button" onClick={() => send({ type: "friend", action: "cancel", id })}>
+              Cancel request
             </button>
-          </>
+          )
+        ) : offline ? (
+          <span className="text-grey">Offline</span>
+        ) : (
+          page === "Friends" && <span className="text-mate">Online</span>
+        )}
+        {chosen && (
+          <div className="flex w-full flex-wrap gap-x-4">
+            {!offline && (
+              <>
+                {!member && !visiting && (
+                  <button type="button" onClick={() => askHero(person, "visit")}>
+                    Visit
+                  </button>
+                )}
+                {!member && (!visiting || hosting) && (
+                  <button type="button" className="text-gold" onClick={() => askHero(person, "invite")}>
+                    Invite
+                  </button>
+                )}
+                <button type="button" className="text-whisper" onClick={() => startWhisper(person)}>
+                  Whisper
+                </button>
+                {!friend && (
+                  <button type="button" onClick={() => send({ type: "request", id })}>
+                    Add friend
+                  </button>
+                )}
+              </>
+            )}
+            <button type="button" onClick={() => setSafety(person)}>
+              Safety
+            </button>
+          </div>
         )}
       </li>
     );
   }
   function askHero(person: Player, kind: Ask["kind"]) {
     send({ type: "ask", kind, to: { id: person.id } });
-    setNearby(false);
+    show();
   }
 
   const others = roster?.nearby.filter((p) => !roster.visit.some((v) => v.id === p.id)) ?? [];
-  const content = nearby ? (
-    <ul className="my-1 max-h-[50dvh] overflow-y-auto overscroll-contain font-bold">
-      {roster?.visit.map((p) => player(p, p.connected))}
-      {others.map((p) => player(p))}
-      {!host && !others.length && <li className="font-serif text-grey">No other Heroes nearby.</li>}
-    </ul>
+  const content = expanded ? (
+    <div className="my-1 max-h-[55dvh] overflow-y-auto overscroll-contain font-bold">
+      {roster &&
+        (safety ? (
+          <Safety
+            key={safety.id}
+            roster={roster}
+            send={send}
+            person={safety}
+            back={() => setSafety(undefined)}
+          />
+        ) : page === "Privacy" ? (
+          <Privacy roster={roster} send={send} />
+        ) : page === "Friends" ? (
+          <>
+            <ul>{roster.friends.map((p) => player(p, p.online))}</ul>
+            {!roster.friends.length && <p className="font-serif text-grey">No friends or requests.</p>}
+            <FriendCode roster={roster} send={send} />
+          </>
+        ) : (
+          <ul>
+            {roster.visit.map((p) => player(p, p.connected))}
+            {others.map((p) => player(p))}
+            {!visiting && !others.length && <li className="font-serif text-grey">No other Heroes nearby.</li>}
+          </ul>
+        ))}
+      {feedback && (
+        <p role="status" className="text-gold">
+          {feedback}
+        </p>
+      )}
+    </div>
   ) : (
     <>
       <ol
@@ -337,13 +442,13 @@ export function Chat({ hero, send, subscribe }: Props) {
         className={`my-1 overflow-y-auto overscroll-none font-serif font-medium ${touch ? "max-h-[4.2em] leading-[1.4]" : `max-h-[min(9.5em,22vh)] ${OVER_GAME}`}`}
       >
         {lines.map((line, i) => (
-          <ChatLine key={i} line={line} you={you} whisper={startWhisper} />
+          <ChatLine key={i} line={line} you={you} whisper={startWhisper} safety={setSafety} />
         ))}
       </ol>
       <div className="flex items-center border-t-2 border-white/25 pt-1 focus-within:border-white/60">
         <input
           ref={input}
-          aria-label={whisper ? "Whisper" : host ? "Visit chat" : "Map chat"}
+          aria-label={whisper ? "Whisper" : visiting ? "Visit chat" : "Map chat"}
           aria-invalid={tooLong}
           disabled={!roster}
           enterKeyHint="send"
@@ -382,7 +487,7 @@ export function Chat({ hero, send, subscribe }: Props) {
   const panel = (
     <section
       aria-label="Chat"
-      className={`chat wrap-anywhere ${touch ? PHONE : nearby ? NEARBY : DESKTOP}`}
+      className={`chat wrap-anywhere ${touch ? PHONE : expanded ? NEARBY : DESKTOP}`}
       onKeyDown={(e) => e.stopPropagation()}
     >
       {tabs}

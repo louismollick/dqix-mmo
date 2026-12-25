@@ -45,3 +45,12 @@ test("the 160-character limit applies to the message, including supplementary ch
   expect(chatLength(action.text)).toBe(CHAT_LIMIT);
   expect(chatLength(`${action.text}a`)).toBeGreaterThan(CHAT_LIMIT);
 });
+
+test("a friend code command never posts the code to a room", () => {
+  expect(parseChat("/friend abcde-12345", null, false, "map-1")).toEqual({
+    type: "request",
+    code: "abcde-12345",
+  });
+  for (const command of ["/friend", "/friend abcde-12345 extra"])
+    expect(parseChat(command, null, false, "map-1")).toBeNull();
+});
