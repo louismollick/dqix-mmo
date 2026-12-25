@@ -9,7 +9,8 @@ import type { Sig } from "./wasmobj.ts";
 const NAMES: Record<string, string> = { i: "i32", l: "i64", f: "f32", d: "f64" };
 const isWide = (c: string) => c === "l" || c === "d";
 
-export const adapterName = (name: string, sig: Sig) => `${name}$${sig.replace(":", "_")}`;
+export const adapterName = (name: string, sig: Sig, overlay?: number) =>
+  `${name}$${sig.replace(":", "_")}${overlay === undefined ? "" : "$checked"}`;
 
 /** What a call through `used` needs from a function defined as `defined` that no declaration gives. */
 export function lost(defined: Sig, used: Sig): string | undefined {
@@ -27,8 +28,16 @@ const sigText = (sig: Sig) => {
   return `${list(p)} -> ${list(r)}`;
 };
 
-/** The adapter's assembly: a function with the caller's signature that calls the defined one. */
-export function adapter(name: string, defined: Sig, used: Sig, isMissing = false): string {
+/**
+ * The adapter's assembly: a function with the caller's signature that calls
+ * the defined one. With `overlay`, it first checks that this one is loaded.
+ */
+export function adapter(
+  name: string,
+  defined: Sig,
+  used: Sig,
+  options: { isMissing?: boolean; overlay?: number | undefined } = {},
+): string {
   const [dp = "", dr = ""] = defined.split(":");
   const [up = "", ur = ""] = used.split(":");
   // each register or stack word the caller fills, as code that pushes it
@@ -54,6 +63,7 @@ export function adapter(name: string, defined: Sig, used: Sig, isMissing = false
       if (c === "f") body.push("f32.reinterpret_i32");
     }
   }
+  if (options.overlay !== undefined) body.push(`i32.const ${options.overlay}`, "call NeedOverlay");
   body.push(`call ${name}`);
   if (dr !== ur) {
     // by way of an integer
@@ -66,8 +76,9 @@ export function adapter(name: string, defined: Sig, used: Sig, isMissing = false
     if (ur === "f") body.push("f32.reinterpret_i32");
     if (ur === "d") body.push("f64.reinterpret_i64");
   }
-  const self = adapterName(name, used);
-  return `${isMissing ? "" : `\t.functype ${name} ${sigText(defined)}`}
+  const self = adapterName(name, used, options.overlay);
+  return `\t.functype NeedOverlay (i32) -> ()
+${options.isMissing ? "" : `\t.functype ${name} ${sigText(defined)}`}
 \t.section .text.${self},"",@
 \t.globl ${self}
 \t.type ${self},@function

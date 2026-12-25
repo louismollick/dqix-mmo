@@ -12,7 +12,7 @@ extern "C" void DrawTextWindows_0205d228(TextWindowManager_0205d228*);
 extern "C" void FillBGUnderTextWindows_0205da88(void*, int, int, int);
 extern "C" void FlushTextWindowManagerBGScreenData_0205d274(TextWindowManager_0205d274*);
 extern "C" void func_ov003_0216d990(void* arg0);
-extern "C" void func_ov004_0216dcf0(void* arg0);
+extern "C" void DrawInnReceptionCursorSprite_ov003_0216dcf0(void* arg0);
 extern "C" void DrawInnReceptionSaveIcon_ov003_0216ddfc(void* reception);
 extern "C" void func_ov003_0217019c(void* arg0);
 extern "C" void DrawInnWindows_ov003_0215ca1c(void* inn);
@@ -31,7 +31,7 @@ extern "C" ARM void DrawInnReception2D_ov003_0216d468(void* reception) {
         }
     }
     func_ov003_0216d990(receptionBytes);
-    func_ov004_0216dcf0(receptionBytes);
+    DrawInnReceptionCursorSprite_ov003_0216dcf0(receptionBytes);
     DrawInnReceptionSaveIcon_ov003_0216ddfc(receptionBytes);
 
     short state = *(short*)(receptionBytes + 4);

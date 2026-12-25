@@ -3,7 +3,8 @@ import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 
 export type Sym = { name: string; kind: "function" | "data" | "bss" | "label"; addr: number; size: number };
-export type Pointer = { from: number; to: number; module: string };
+/** A word at `from` that points to `to`, or (isCall) a call there. */
+export type Pointer = { from: number; to: number; module: string; isCall: boolean };
 export type Section = { name: string; start: number; end: number };
 export type ModuleConfig = { name: string; symbols: Sym[]; pointers: Pointer[]; sections: Section[] };
 
@@ -29,13 +30,14 @@ function readModule(name: string, dir: string): ModuleConfig {
   }
   const pointers: Pointer[] = [];
   for (const l of lines(join(dir, "relocs.txt"))) {
-    const m = /^from:0x(\w+) kind:load to:0x(\w+) (?:add:\S+ )?module:(\S+)/.exec(l);
+    const m = /^from:0x(\w+) kind:(load|arm_call\w*|arm_branch) to:0x(\w+) (?:add:\S+ )?module:(\S+)/.exec(l);
     if (!m) continue;
-    const id = /^overlays?\((.*)\)/.exec(m[3] ?? "")?.[1];
+    const id = /^overlays?\((.*)\)/.exec(m[4] ?? "")?.[1];
     pointers.push({
       from: Number.parseInt(m[1] ?? "", 16),
-      to: Number.parseInt(m[2] ?? "", 16),
-      module: id === undefined ? (m[3] ?? "") : id.split(",").map(overlayName).join(","),
+      to: Number.parseInt(m[3] ?? "", 16),
+      module: id === undefined ? (m[4] ?? "") : id.split(",").map(overlayName).join(","),
+      isCall: m[2] !== "load",
     });
   }
   const sections: Section[] = [];

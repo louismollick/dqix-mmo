@@ -149,3 +149,20 @@ extern "C" void LZ77UnCompReadNormalWrite8bit(const unsigned char* src, unsigned
 extern "C" void* __clear(void* dst, unsigned int length) { return __builtin_memset(dst, 0, length); }
 /** Destructors of global objects never run: the game doesn't end. */
 extern "C" void __register_global_object(void*, void*, void*) {}
+
+// ---- overlays
+
+static int placeOf(int overlayId)
+{
+    return overlayId < 7 ? 0 : overlayId < 15 ? 1 : overlayId < 22 ? 2 : overlayId < 31 ? 3 : overlayId < 33 ? 4 : 5;
+}
+void OverlayLoaded(int overlayId)
+{
+    gHost.overlays[placeOf(overlayId)] = overlayId;
+    host_module_loaded(overlayId);
+}
+/** Stops a call into an overlay that isn't there (tools/overlays.ts). */
+extern "C" void NeedOverlay(int overlayId)
+{
+    if (gHost.overlays[placeOf(overlayId)] != overlayId) host_halt(0x1000 | overlayId);
+}

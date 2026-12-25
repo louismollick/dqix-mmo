@@ -20,6 +20,7 @@ struct HostState
     struct Reply { unsigned int channel, argument, flag; } replies[64];
     unsigned int saveWrites; // goes up with every write to gSaveMemory
     bool isTouchSampled;
+    int overlays[6]; // the overlay loaded last at each of the places they share
 };
 extern "C" HostState gHost;
 
@@ -34,6 +35,9 @@ extern "C" HostInput gInput;
 void ReadInput();
 
 #define CYCLES_PER_FRAME 560190
+
+/** An overlay's code and data are in memory now. */
+void OverlayLoaded(int overlayId);
 
 /** Hands the ARM7's waiting answers to the game, when it takes interrupts. */
 void DeliverReplies();

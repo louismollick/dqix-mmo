@@ -4,8 +4,8 @@
 #include "Graphics/BGLayer.h"
 #include "Graphics/SPRSprite.h"
 
-extern "C" void func_ov015_0218b5a0(void);
 struct GameResources;
+void SetGameResources(GameResources*);
 void InitializeBrightnessState(GameResources*);
 unsigned int EnableSpecificInterrupts(unsigned int mask);
 struct Struct_02054280;
@@ -110,7 +110,7 @@ extern "C" void func_ov017_02191b70(void* arg0);
 // USA: InitializeGameResources_ov030_021d9340
 extern "C" ARM void InitializeGameResources_ov030_021d9340(GameResources* resources) {
     unsigned char* resourcesBase = (unsigned char*)resources;
-    func_ov015_0218b5a0();
+    SetGameResources(resources);
     InitializeBrightnessState(resources);
 
     volatile unsigned short* interruptMasterEnable = (volatile unsigned short*)0x4000208;

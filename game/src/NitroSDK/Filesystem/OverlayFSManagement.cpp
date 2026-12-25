@@ -180,7 +180,7 @@ void DecompressAndStaticInitializeOverlay(const OverlayMetadata& overlay)
     if (overlay.overlayFlags & (1 << OVERLAY_FLAG_COMPRESSED))
         func_02000970(overlay.loadAddress + initialSize);
     
-    host_module_loaded(overlay.overlayIndex);
+    OverlayLoaded(overlay.overlayIndex);
     OverlayMetadata::StaticInitializer* pInitializer = overlay.staticInitStart;
     OverlayMetadata::StaticInitializer* initializerEnd = overlay.staticInitEnd;
     if (pInitializer < initializerEnd)

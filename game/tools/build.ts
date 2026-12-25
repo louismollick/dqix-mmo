@@ -17,7 +17,8 @@ import { join, relative } from "node:path";
 import { adapter, adapterName, lost, missingFunction } from "./adapters.ts";
 import { type ModuleConfig, readConfig } from "./config.ts";
 import { SAFE_DIVISIONS, safeDivisions } from "./divisions.ts";
-import { readObject, renameImports, type Sig, writeDsObject } from "./wasmobj.ts";
+import { overlayCalls } from "./overlays.ts";
+import { type FuncSym, readObject, renameImports, type Sig, writeDsObject } from "./wasmobj.ts";
 
 const GAME = join(import.meta.dir, "..");
 /** clang, wasm-ld and wasm-opt. */
@@ -135,12 +136,14 @@ function link(objects: Map<string, string>, config: ModuleConfig[]) {
   const dataDefs = new Set<string>();
   const used = new Map<string, { sig: Sig; source: string }[]>();
   const usedData = new Set<string>();
+  const symbolsOf = new Map<string, FuncSym[]>();
   const weak = new Set<string>();
   const twice: string[] = [];
   const inits = new Map<string, string[]>();
   for (const [source, o] of objects) {
     const symbols = readObject(readFileSync(o));
     if (symbols.ctors.length) inits.set(source, symbols.ctors);
+    symbolsOf.set(source, symbols.funcs);
     for (const f of symbols.funcs) {
       if (f.local) continue;
       if (!f.defined) {
@@ -174,16 +177,19 @@ function link(objects: Map<string, string>, config: ModuleConfig[]) {
     funcs.set(name, { sig, source: "nothing" });
     adapters.set(name, missingFunction(name, sig));
   }
+  const doubtful = overlayCalls(symbolsOf, config);
   const renames = new Map<string, Map<string, string>>();
   for (const [name, uses] of used) {
     const def = funcs.get(name);
     if (!def) continue;
     for (const u of uses) {
-      if (u.sig === def.sig) continue;
+      const overlay = doubtful.get(`${u.source}:${name}`);
+      if (u.sig === def.sig && overlay === undefined) continue;
       const what = lost(def.sig, u.sig);
       if (what) wrong.push(`${what}\t${name}\t${def.sig} in ${def.source}\t${u.sig} in ${u.source}`);
-      const to = adapterName(name, u.sig);
-      if (!adapters.has(to)) adapters.set(to, adapter(name, def.sig, u.sig, def.source === "nothing"));
+      const to = adapterName(name, u.sig, overlay);
+      if (!adapters.has(to))
+        adapters.set(to, adapter(name, def.sig, u.sig, { isMissing: def.source === "nothing", overlay }));
       const list = renames.get(u.source) ?? new Map<string, string>();
       renames.set(u.source, list.set(name, to));
     }
@@ -232,7 +238,7 @@ function link(objects: Map<string, string>, config: ModuleConfig[]) {
       return f !== undefined && a < f.addr + f.size;
     };
     for (const p of m.pointers) {
-      if (inCode(p.from)) continue;
+      if (p.isCall || inCode(p.from)) continue;
       const name = functionAt.get(`${p.module}:${p.to}`);
       if (name === undefined) {
         if (p.module.includes(",") && p.module.split(",").some((o) => functionAt.has(`${o}:${p.to}`)))
