@@ -1,17 +1,9 @@
 #include <globaldefs.h>
-#if defined(jpn)
-enum { Enum_ov003_02173788_216 = 0xd4 };
-enum { Enum_ov003_02173788_239 = 0xeb };
-enum { Enum_ov003_02173788_203 = 0xc9 };
-enum { Enum_ov003_02173788_237 = 0xe9 };
-enum { Enum_ov003_02173788_202 = 0xc8 };
-#else
 enum { Enum_ov003_02173788_216 = 0xd8 };
 enum { Enum_ov003_02173788_239 = 0xef };
 enum { Enum_ov003_02173788_203 = 0xcb };
 enum { Enum_ov003_02173788_237 = 0xed };
 enum { Enum_ov003_02173788_202 = 0xca };
-#endif
 
 
 extern "C" void UpdateSlimeBG_020a620c(void* scrollingBackground);

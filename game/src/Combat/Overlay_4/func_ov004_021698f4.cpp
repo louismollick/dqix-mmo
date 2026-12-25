@@ -1,10 +1,5 @@
 #include <globaldefs.h>
 #include "Memory/SafeAllocator.h"
-#if defined(jpn)
-
-#define func_ov023_021f6524 func_ov004_02168f08
-extern "C" void* func_ov004_02168fa4(void*, int);
-#endif
 
 extern "C" void* func_ov004_02168aa0(void* arg0, int arg1);
 #define TYPE1_LOOKUP func_ov004_02168aa0
@@ -27,11 +22,7 @@ extern "C" void QueueMenuScriptEntry_ov011_021848a0(void* menu, int entryId);
 struct SoundEffectManager_02108760;
 extern "C" void PlaySoundEffect_0205eaa0(struct SoundEffectManager_02108760* manager, int soundEffectIndex, int handle);
 struct Struct_ov004_0216986c {
-#if defined(jpn)
- char unknown_0_[0x20];
-#else
  char unknown1_0_[0x1a0];
-#endif
  unsigned char isPalsListShown_1a0_; };
 extern Struct_ov004_0216986c* gPalsMenu_ov004_02171030;
 extern struct SoundEffectManager_02108760 gSoundEffectManager_02108760;
@@ -42,12 +33,8 @@ extern "C" ARM int SwitchToOwnRecords_ov004_021698f4(void* menu) {
     void* ownRecordsButton = TYPE1_LOOKUP(menu, 0x1f);
     if (!ownRecordsButton) return 0;
 
-#if defined(jpn)
-    void* window = func_ov004_02168fa4(menu, 0x15);
-#else
     void* window = FindMenuObjectById_ov023_021f6880(GetMenuObjectList_ov011_021849c8(menu), 0x15);
     if (!window || func_ov023_021f6f10(window) != 6) window = 0;
-#endif
 
     if (window) {
         unsigned char* textWindow = (unsigned char*)window + 0x20;

@@ -5,17 +5,8 @@
 #include <GameState/GameState.h>
 #include "Resource/GameResources.h"
 
-#if defined(jpn)
-#define func_0206dfb0 func_0206f104
-#endif
 
-#if defined(jpn)
-#define func_0205ec34 func_0205ff20
-#endif
 
-#if defined(jpn)
-#define func_02053c6c func_02054fe4
-#endif
 
 
 
@@ -27,27 +18,15 @@ struct Struct_ov002_021682c0;
 struct Struct_ov023_021eeaac_2;
 
 struct Struct_ov023_021f1234_4 {
-#if defined(jpn)
-    char unknown_0_[0x868];
-#else
     char unknown1_0_[0x998];
-#endif
 
     int isOpen_998_;
     char unknown_99c_[4];
     int messageState_9a0_;
-#if defined(jpn)
-    char unknown_874_[0x17df - 0x874];
-#else
     char unknown_9a4_[0x19af - 0x9a4];
-#endif
 
     unsigned char unknown_19af_;
-#if defined(jpn)
-    char unknown_17e0_[0x17e2 - 0x17e0];
-#else
     char unknown_19b0_[0x19b2 - 0x19b0];
-#endif
 
     unsigned char hasTextSound_19b2_;
 };
@@ -56,21 +35,13 @@ struct Struct_ov023_021f1234_5 {
     char unknown_0_[0x18];
     void* pSpriteSet_18_;
     short spriteID_1c_;
-#if defined(jpn)
-    char unknown_1e_[0x5e4 - 0x1e];
-#else
     char unknown1_1e_[0x65c - 0x1e];
-#endif
 
     int cursorIndex_65c_;
 };
 
 struct Struct_ov023_021f1234 {
-#if defined(jpn)
-    char unknown_0_[0x53];
-#else
     char unknown1_0_[0x67];
-#endif
 
     unsigned char memberIndex_67_;
 };
@@ -90,48 +61,24 @@ struct Struct_ov023_021f1234_2 {
 struct Struct_ov023_021f1234_3 {
     char unknown_0_[0x30];
     SafeAllocator workAllocator_30_;
-#if defined(jpn)
-    char unknown_44_[0xe28 - 0x44];
-#else
     char unknown1_44_[0xeac - 0x44];
-#endif
 
     int step_eac_;
-#if defined(jpn)
-    char unknown_e2c_[0x371c - 0xe2c];
-#else
     char unknown_eb0_[0x3760 - 0xeb0];
-#endif
 
-#if defined(jpn)
-    char battleUI_3760_[0x52e4 - 0x371c];
-#else
     char battleUI_3760_[0x5228 - 0x3760];
-#endif
 
     SafeAllocator phaseAllocator_5228_;
-#if defined(jpn)
-    char unknown_52f8_[0x5768 - 0x52f8];
-#else
     char unknown_523c_[0x5574 - 0x523c];
-#endif
 
     Struct_ov023_021f1234_5* pAllocationWindows_5574_;
     Struct_ov023_021f1234* pSkillEntriesPanel_5578_;
-#if defined(jpn)
-    char unknown_5770_[0x5774 - 0x5770];
-#else
     char unknown_557c_[0x5584 - 0x557c];
-#endif
 
     unsigned char unknown_5584_;
     char unknown_5585_[3];
     void* pResultPanel_5588_;
-#if defined(jpn)
-    char unknown_577c_[0x5af4 - 0x577c];
-#else
     char unknown_558c_[0x5904 - 0x558c];
-#endif
 
     char resultStringList_5904_[4];
 };
@@ -161,12 +108,7 @@ void func_ov023_021f1818(void* arg0, int arg1);
 void CloseResultPanel_ov023_021d8af8(void* resultPanel);
 void InitSkillPointAllocationWindows_ov013_02184360(Struct_ov023_021f1234_5* allocationWindows, void* battleUI);
 void CreateSkillPointAllocationWindowsAllocators_ov013_02184cf0(Struct_ov023_021f1234_5* allocationWindows, SafeAllocator* allocator);
-#if !defined(jpn)
 void StartMessage_0204500c(Struct_ov023_021f1234_4* window, const char* text, int arg2, int arg3);
-#endif
-#if defined(jpn)
-void StartMessage_0204500c(Struct_ov023_021f1234_4*,const char*,int);
-#endif
 int IsMessageDismissed_ov023_021f4fc8();
 void InitSkillEntriesPanel_ov013_02186eec(Struct_ov023_021f1234* panel, int isSubScreen);
 void SetSkillPointAllocationMember_ov013_02184b4c(Struct_ov023_021f1234_5* allocationWindows, void* member);
@@ -205,11 +147,7 @@ extern "C" ARM int UpdateBattleEndSkillPointAllocationPhase_ov023_021f1234(Struc
         }
         CloseTextWindows_0205d6a0((TextWindowManager_0205d6a0*)&battleScene->battleUI_3760_[0x188], 1);
         battleScene->workAllocator_30_.Reset();
-#if defined(jpn)
-        battleScene->pAllocationWindows_5574_ = (Struct_ov023_021f1234_5*)battleScene->workAllocator_30_.Allocate(0x654);
-#else
         battleScene->pAllocationWindows_5574_ = (Struct_ov023_021f1234_5*)battleScene->workAllocator_30_.Allocate(0x6cc);
-#endif
         InitSkillPointAllocationWindows_ov013_02184360(battleScene->pAllocationWindows_5574_, battleScene->battleUI_3760_);
         CreateSkillPointAllocationWindowsAllocators_ov013_02184cf0(battleScene->pAllocationWindows_5574_, &battleScene->workAllocator_30_);
         Struct_ov023_021f1234_5* allocationWindows = battleScene->pAllocationWindows_5574_;
@@ -226,11 +164,7 @@ extern "C" ARM int UpdateBattleEndSkillPointAllocationPhase_ov023_021f1234(Struc
                 SetFlag_0206df6c(flagManager, (unsigned char*)flagManager + 0x8c, 0x119c, 1);
                 if (isInParty)
                 {
-#if defined(jpn)
-                    StartMessage_0204500c(messageWindow, FindStringInList_02072a68((StringList_02072a68_2*)battleScene->resultStringList_5904_, 0x24), 1);
-#else
                     StartMessage_0204500c(messageWindow, FindStringInList_02072a68((StringList_02072a68_2*)battleScene->resultStringList_5904_, 0x24), 1, 0xe3);
-#endif
 
                     messageWindow->hasTextSound_19b2_ = 0;
                     messageWindow->isOpen_998_ = 1;
@@ -264,11 +198,7 @@ extern "C" ARM int UpdateBattleEndSkillPointAllocationPhase_ov023_021f1234(Struc
                 ClearItemTable_020de868(&battleScene->battleUI_3760_[0xd0]);
                 SafeAllocator* allocator = &battleScene->phaseAllocator_5228_;
                 allocator->Reset();
-#if defined(jpn)
-                battleScene->pSkillEntriesPanel_5578_ = (Struct_ov023_021f1234*)allocator->Allocate(0x58);
-#else
                 battleScene->pSkillEntriesPanel_5578_ = (Struct_ov023_021f1234*)allocator->Allocate(0x6c);
-#endif
 
                 InitSkillEntriesPanel_ov013_02186eec(battleScene->pSkillEntriesPanel_5578_, 0);
                 CreateSkillEntriesPanelAllocators_ov013_02186e74((Struct_ov002_021682c0*)battleScene->pSkillEntriesPanel_5578_, allocator);

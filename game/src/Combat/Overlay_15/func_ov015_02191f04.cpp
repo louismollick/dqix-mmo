@@ -1,13 +1,6 @@
-#if defined(jpn)
-#define LOW_REGION(j, u) (j)
-#else
 #define LOW_REGION(j, u) (u)
-#endif
 #include <globaldefs.h>
 
-#if defined(jpn)
-#define func_ov015_02191f04 func_ov015_02192a48
-#endif
 
 struct Struct_02029634;
 
@@ -48,9 +41,6 @@ extern char gMotionSyncOffLabel_ov015_02194378[];
 extern char gMemoryViewOnLabel_ov015_02194387[];
 extern char gMemoryViewOffLabel_ov015_02194396[];
 
-#if defined(jpn)
-extern char gFloorOnLabel_ov015_jpn_02194ec3[];
-#endif
 
 // USA: func_ov015_02191f04
 extern "C" ARM void func_ov015_02191f04(Struct_ov015_02190acc* arg0)
@@ -70,11 +60,6 @@ extern "C" ARM void func_ov015_02191f04(Struct_ov015_02190acc* arg0)
     }
     case 1:
         arg0->unknown_19d_ = arg0->unknown_19d_ == 0;
-#if defined(jpn)
-        if (arg0->unknown_19d_)
-            func_020294cc(var1, gFloorOnLabel_ov015_jpn_02194ec3);
-        else
-#endif
         func_020294cc(var1, gFloorOffLabel_ov015_02194342);
         break;
     case 2:

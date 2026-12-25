@@ -68,8 +68,8 @@ extern "C" void func_0200a300(const Struct_020026b4_2* arg0, double arg1, Struct
 extern "C" double GetAbsoluteValue_02008f3c(double value);
 extern "C" char* func_0200216c(long arg0, char* arg1, Struct_02001bdc arg2);
 
-static inline long double inline_020026b4(long double arg0) {
-    return (long double)GetAbsoluteValue_02008f3c((double)arg0);
+static inline double inline_020026b4(double arg0) {
+    return (double)GetAbsoluteValue_02008f3c((double)arg0);
 }
 
 extern const unsigned short gCharacterCodeClassTable_020e69ac[128];
@@ -83,11 +83,11 @@ static inline int inline_02001bdc(int arg0) {
 }
 
 // USA: func_020026b4
-extern "C" ARM char* func_020026b4(long double arg0, char* arg1, Struct_02001bdc arg2) {
+extern "C" ARM char* func_020026b4(double arg0, char* arg1, Struct_02001bdc arg2) {
     char*          var0;
     unsigned char* var1;
     unsigned char  var2;
-    long double    var3;
+    double    var3;
     int            var4, var5;
     unsigned       var6;
     long           var7;
@@ -314,7 +314,7 @@ extern "C" ARM void func_02002b90(Struct_020026b4* arg0, int arg1) {
 }
 
 // USA: func_02002cb4
-extern "C" ARM char* func_02002cb4(long double arg0, char* arg1, Struct_02001bdc arg2) {
+extern "C" ARM char* func_02002cb4(double arg0, char* arg1, Struct_02001bdc arg2) {
     Struct_020026b4 var0;
     Struct_020026b4_2 var1;
     char*   var2;

@@ -1,10 +1,6 @@
 #include <globaldefs.h>
 
-#if defined(jpn)
-enum { Enum_020863a0_2390 = 0x8be };
-#else
 enum { Enum_020863a0_2390 = 0x956 };
-#endif
 
 // USA: func_020863a0
 extern "C" ARM void func_020863a0(unsigned char* arg0) {

@@ -2,11 +2,7 @@
 #include "GameState/GameState.h"
 #include "Input/Input.h"
 
-#if defined(jpn)
-enum { Enum_ov006_0215dee8_54 = 0x2a, Enum_ov006_0215dee8_76 = 0x48, Enum_ov006_0215dee8_4696 = 0x1054 };
-#else
 enum { Enum_ov006_0215dee8_54 = 0x36, Enum_ov006_0215dee8_76 = 0x4c, Enum_ov006_0215dee8_4696 = 0x1258 };
-#endif
 
 struct KeyRepeat_02081f20_2;
 struct SoundEffectManager_02108760;
@@ -39,10 +35,8 @@ struct Struct_ov000_0217ab8c {
 };
 
 struct KrakPotMenu_ov006_02157a60 {
-#if !defined(jpn)
     int unknown_0_;
     char** pRowNames_4_;
-#endif
     void* unknown_8_;
     void* pAllocators_c_;
     Struct_ov006_02154614* unknown_10_;
@@ -71,9 +65,6 @@ struct KrakPotMenu_ov006_02157a60 {
     int unknown_14c_[0xc / 4];
     int stringList_158_[0x18 / 4];
     char itemNames_170_[0xc];
-#if defined(jpn)
-    char unknown1_170_[0xc];
-#endif
     int unknown_17c_[4][0x74 / 4];
     int unknown_34c_;
     int cursorFlags_350_;

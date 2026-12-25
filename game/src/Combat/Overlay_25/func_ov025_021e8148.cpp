@@ -7,11 +7,7 @@ extern "C" void* GetEffectObjectSlot_ov025_021e8cf0(char* bactResources, int slo
 extern "C" short GetDampedEnemySizeScale_ov000_0216352c(int combatantIndex, float threshold, float excessScale);
 
 struct Struct_ov025_021ef988_33 {
-#if defined(jpn)
-    char unknown_0_[4];
-#else
     char unknown1_0_[0xc];
-#endif
     char* unknown_c_;
 };
 extern Struct_ov025_021ef988_33 data_ov025_021ef988;

@@ -74,178 +74,15 @@ extern "C" void func_02046608(Struct_ov000_0217df08_8*, int, char*, char*, int, 
 extern "C" void __clear(void*, int);
 extern "C" void func_ov000_0217aa08(char*, char*);
 extern "C" void CopyNoun_020e4f18(Struct_ov000_0217df08*, Struct_ov000_0217df08*, int);
-#if !defined(jpn)
 extern "C" void StartMessage_0204500c(Struct_ov000_0217df08_8*, char*, int, int);
-#endif
 extern "C" void CloseMessageWindow_02043124(Struct_ov000_0217df08_8*);
 extern "C" void ResetMessageWindow_02043204(char*);
-#if !defined(jpn)
 extern "C" void ConfigureBattleMenuCursors_ov000_0217c638(Struct_ov000_0217df08_9* battleUI, int panelCount, int enemyTargetCount);
-#endif
-#if !defined(jpn)
 extern "C" void RebuildBattleMenuWindowText_ov000_02176e3c(Struct_ov000_0217df08_9* battleUI, int panel, int windowId, int panelCount, int enemyTargetCount, int hasCursorMark);
-#endif
 
 extern const char gEnemyStatusMessagePath_ov000_02184070[];
 extern const char gEnemyStatusMessageFileName_ov000_0218408a[];
 
-#if defined(jpn)
-struct Struct_ov000_0217df08_3 {
-    char unknown_0_[0x144];
-    Struct_ov000_0217df08_2* unknown_144_;
-    char unknown_148_[0x14c - 0x148];
-    char unknown_14c_[1];
-};
-
-struct Struct_ov000_0217df08_4 {
-    char unknown_0_[0x28];
-    char* unknown_28_;
-    char* unknown_2c_;
-    char unknown_30_[0x868 - 0x30];
-    int unknown_868_;
-};
-
-struct Struct_ov000_0217df08_5 {
-    char unknown_0_[0xb8];
-    char unknown_b8_[0x90c - 0xb8];
-    int unknown_90c_;
-    char unknown_910_[0x950 - 0x910];
-    int unknown_950_;
-    unsigned char unknown_954_;
-    unsigned char unknown_955_;
-    char unknown_956_[0x1f74 - 0x956];
-    int unknown_1f74_[8];
-    char unknown_1f94_[0x1f98 - 0x1f94];
-    signed char unknown_1f98_[8];
-    signed char unknown_1fa0_;
-    char unknown_1fa1_[0x1fa8 - 0x1fa1];
-    unsigned char unknown_1fa8_;
-    char unknown_1fa9_;
-    unsigned short unknown_1faa_;
-};
-
-struct Struct_02046574_2;
-extern "C" void SetMessageString_02046574(Struct_02046574_2*, int, char*);
-extern "C" void func_020474a8(Struct_ov000_0217df08_4*, int, char*, char*);
-extern "C" void StartMessage_0204500c(Struct_ov000_0217df08_4*, char*, int);
-extern "C" void ConfigureBattleMenuCursors_ov000_0217c638(Struct_ov000_0217df08_5* battleUI, int panelCount, int enemyTargetCount);
-extern "C" void RebuildBattleMenuWindowText_ov000_02176e3c(Struct_ov000_0217df08_5* battleUI, int panel, int windowId, int panelCount, int enemyTargetCount, int hasCursorMark);
-extern const char gEnemyStatusMessagePath_ov000_jpn_021851cc[];
-
-// USA: func_ov000_0217df08
-extern "C" ARM void func_ov000_0217df08(Struct_ov000_0217df08_5* arg0, int arg1, int arg2) {
-    GameState* var0 = GameState::GetInstance();
-    Struct_ov000_0217df08_4* var1 = (Struct_ov000_0217df08_4*)GetMessageWindow_020421a0();
-    BackgroundLoader* var2 = BackgroundLoader::GetInstance();
-
-    if (arg0->unknown_1fa8_ == 0) {
-        if (arg0->unknown_90c_ >= 0) {
-            var2->RemoveTask(arg0->unknown_90c_);
-            arg0->unknown_90c_ = -1;
-        }
-        arg0->unknown_90c_ = var2->QueueLoadFile(gEnemyStatusMessagePath_ov000_jpn_021851cc, 0);
-        arg0->unknown_1fa8_++;
-    } else if (arg0->unknown_1fa8_ == 1) {
-        if (var2->GetTaskStatus(arg0->unknown_90c_) != 0) {
-            void* var3;
-            unsigned int var4;
-            var2->GetLoadedFileByID(arg0->unknown_90c_, &var3, &var4);
-            if (var3 != 0) {
-                const char* var5 = ((StringList*)((Struct_0201099c_3*)arg0->unknown_b8_))->GetString(6);
-                char* var6 = var1->unknown_28_;
-                char* var7 = var1->unknown_2c_;
-                memset(var6, 0, 0x800);
-                memset(var7, 0, 0x800);
-                int var8 = -1;
-                char* var9 = 0;
-                int var10;
-                int var11;
-                int var12;
-                Struct_ov000_0217df08_3* var13;
-                int var14;
-                Struct_ov000_0217df08_2* var15;
-                for (var11 = 0; var11 < arg2; var11++) {
-                    Struct_ov000_0217df08_3* var16 = (Struct_ov000_0217df08_3*)GetEnemyByIndex_0200fea4(var0, arg0->unknown_1f74_[var11]);
-                    if (var16 != 0) {
-                        var15 = var16->unknown_144_;
-                        if (var15 == 0) {
-                            return;
-                        }
-                        if (var8 < var15->unknown_a_0_) {
-                            var8 = var15->unknown_a_0_;
-                            var9 = var16->unknown_14c_;
-                        }
-                    }
-                }
-                var10 = 0;
-                for (var12 = 0; var12 < arg2; var12++) {
-                    var13 = (Struct_ov000_0217df08_3*)GetEnemyByIndex_0200fea4(var0, arg0->unknown_1f74_[var12]);
-                    if (var13 != 0) {
-                        int var17 = -1;
-                        var14 = func_ov000_0217ff34(arg0, arg0->unknown_1f74_[var12], &var17);
-                        if (var14 >= 0) {
-                            char* var18 = 0;
-                            GameObject* var19 = var0->GetPartyMemberByIndex(var17);
-                            if (var19 != 0) {
-                                var18 = *(char**)((char*)var19 + 0x134);
-                            }
-                            ClearMessageParams_02046380((Struct_ov000_0217df08_8*)var1);
-                            SetMessageString_02046574((Struct_02046574_2*)var1, 0, var13->unknown_14c_);
-                            SetMessageString_02046574((Struct_02046574_2*)var1, 1, var18);
-                            if (var10 != 0) {
-                                AppendText_02042058(var7, var5);
-                            }
-                            var10 = 1;
-                            memset(var6, 0, 0x800);
-                            GetStringFromNAT((char*)(var6), (void*)(var3), var4, var14);
-                            AppendText_02042058(var7, var6);
-                            memset(var6, 0, 0x800);
-                            func_020474a8(var1, 0xc, var7, var6);
-                            memset(var7, 0, 0x800);
-                            sprintf(var7, var6);
-                        }
-                    }
-                }
-                if (var10 == 0) {
-                    short var20 = 0;
-                    var20 = var20 + (NextRandomMax(GetBTRandom(), 100) & 1);
-                    if (arg0->unknown_950_ == 0 && arg0->unknown_954_ == 1) {
-                        var20 = arg0->unknown_955_ + 0x3c;
-                    }
-                    if (arg2 > 1) {
-                        var20 = var20 + 2;
-                    }
-                    char var21[0x40];
-                    __clear(var21, 0x40);
-                    if (var9 != 0) {
-                        func_ov000_0217aa08(var9, var21);
-                    }
-                    ClearMessageParams_02046380((Struct_ov000_0217df08_8*)var1);
-                    SetMessageString_02046574((Struct_02046574_2*)var1, 2, var21);
-                    GetStringFromNAT((char*)(var7), (void*)(var3), var4, var20);
-                    func_020474a8(var1, 0xc, var7, var6);
-                }
-                StartMessage_0204500c(var1, var6, 0);
-                var1->unknown_868_ = 1;
-            }
-            var2->RemoveTask(arg0->unknown_90c_);
-            arg0->unknown_90c_ = -1;
-            arg0->unknown_1fa8_++;
-        }
-    } else if (arg0->unknown_1fa8_ == 2) {
-        if (var1->unknown_868_ == 0 || g_keyManager.TestKeysPressed(0x800) != 0) {
-            CloseMessageWindow_02043124((Struct_ov000_0217df08_8*)var1);
-            ResetMessageWindow_02043204((char*)var1);
-            arg0->unknown_1fa8_ = 0;
-            arg0->unknown_1f98_[arg0->unknown_1fa0_] = 0;
-            arg0->unknown_1fa0_ = arg0->unknown_1fa0_ - 1;
-            ConfigureBattleMenuCursors_ov000_0217c638(arg0, arg1, arg2);
-            arg0->unknown_1faa_ |= 0x100;
-            RebuildBattleMenuWindowText_ov000_02176e3c(arg0, 0, 1, arg1, arg2, 0);
-        }
-    }
-}
-#else
 // USA: func_ov000_0217df08
 extern "C" ARM void func_ov000_0217df08(Struct_ov000_0217df08_9* arg0, int arg1, int arg2) {
     GameState* var22 = GameState::GetInstance();
@@ -386,4 +223,3 @@ extern "C" ARM void func_ov000_0217df08(Struct_ov000_0217df08_9* arg0, int arg1,
         }
     }
 }
-#endif

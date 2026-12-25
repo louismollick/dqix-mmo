@@ -5,9 +5,6 @@
 #include "NitroSDK/GamecardBusOwnership.h"
 #include <globaldefs.h>
 
-#if defined(jpn)
-#define data_020f228c data_020f23f8
-#endif
 
 extern char data_020f228c[]; // "rom"
 

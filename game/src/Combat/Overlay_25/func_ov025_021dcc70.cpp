@@ -3,17 +3,10 @@
 struct Struct_ov025_021d8c30_11;
 extern "C" void func_ov025_021dcd28(Struct_ov025_021d8c30_11* arg0, Struct_ov025_021d8c30_11* arg1);
 
-#if defined(jpn)
-#define ROW_COUNT 0x703d
-#define ROW_DATA 0x7040
-#define ROW_BASE 0x7000
-#define ROW_FIELD(n) ((n) - 0x10)
-#else
 #define ROW_COUNT 0x6e4d
 #define ROW_DATA 0x6e50
 #define ROW_BASE 0x6e00
 #define ROW_FIELD(n) (n)
-#endif
 
 // USA: func_ov025_021dcc70
 extern "C" ARM void func_ov025_021dcc70(char* arg0, char* arg1) {

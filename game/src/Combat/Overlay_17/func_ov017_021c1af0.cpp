@@ -8,9 +8,6 @@
 #include "Resource/GameResources.h"
 #include "Resource/GameStrings.h"
 
-#if defined(jpn)
-#define func_0202ae18 func_0202a9d0
-#endif
 
 struct Struct_ov017_021c1af0 { unsigned char unknown_0_, isFinished_1_; char unknown_2_[6]; int step_8_, isStarflight_c_; };
 struct Struct_ov017_021c1af0_2 {
@@ -25,15 +22,8 @@ struct Struct_ov017_021c1af0_2 {
 struct QueueNode_0201bdac { char unknown_0_[8]; unsigned short eventId_8_; };
 struct Queue_0201bdac_2;
 struct Struct_02046574_2;
-#if defined(jpn)
-enum { Enum_ov017_021c1af0_92 = 0x28, Enum_ov017_021c1af0_2456 = 0x868, Enum_ov017_021c1af0_2464 = 0x870,
-       Enum_ov017_021c1af0_6574 = 0x17de, Enum_ov017_021c1af0_6578 = 0x17e2 };
-extern const char data_ov017_021d8730[];
-extern const char data_ov017_021d876c[];
-#else
 enum { Enum_ov017_021c1af0_92 = 0x5c, Enum_ov017_021c1af0_2456 = 0x998, Enum_ov017_021c1af0_2464 = 0x9a0,
        Enum_ov017_021c1af0_6574 = 0x19ae, Enum_ov017_021c1af0_6578 = 0x19b2 };
-#endif
 struct Struct_02018300_3;
 struct LocalWireless_0202c1a4;
 extern "C" Zone3D* GetZone3D_02012fe4();
@@ -51,9 +41,7 @@ extern "C" void SetStarflightStop_ov017_021d1c2c(unsigned char, unsigned short);
 extern "C" void SendStarflightDestination_ov017_021d1dc0(unsigned short, int, int*, int, int);
 extern "C" void SetMessageString_02046574(Struct_02046574_2*, int, char*);
 extern "C" void StartMessage_0204500c(void*, const char*, int
-#if !defined(jpn)
     , int
-#endif
 );
 extern "C" int TestRealmOfTheMightyFlags_02011b50(void*, int);
 extern "C" void QueueRealmOfTheMightyMenuTask_ov017_0219c520();
@@ -108,16 +96,10 @@ extern "C" ARM void UpdateVehicleDepartureTask_ov017_021c1af0(Struct_ov017_021c1
             task->step_8_ = 2;
         } else {
             char* textBuffer = (*reinterpret_cast<char**>(reinterpret_cast<char*>(messageWindow) + Enum_ov017_021c1af0_92));
-#if defined(jpn)
-            if (task->isStarflight_c_ == 0) sprintf(textBuffer, data_ov017_021d8730, gameState->GetUnknownGameObject()->baseStats_->unk);
-            else sprintf(textBuffer, data_ov017_021d876c, gameState->GetUnknownGameObject()->baseStats_->unk);
-            StartMessage_0204500c(messageWindow, textBuffer, 0);
-#else
             if (task->isStarflight_c_ == 0) sprintf(textBuffer, GetGameString((eGameString)(0x3c)));
             else sprintf(textBuffer, GetGameString((eGameString)(0x3d)));
             SetMessageString_02046574(messageWindow, 0, (char*)gameState->GetUnknownGameObject()->baseStats_);
             StartMessage_0204500c(messageWindow, textBuffer, 0, 0xe3);
-#endif
             (*reinterpret_cast<unsigned char*>(reinterpret_cast<char*>(messageWindow) + Enum_ov017_021c1af0_6578)) = 0;
             (*reinterpret_cast<int*>(reinterpret_cast<char*>(messageWindow) + Enum_ov017_021c1af0_2456)) = 1;
             task->step_8_ = 3;

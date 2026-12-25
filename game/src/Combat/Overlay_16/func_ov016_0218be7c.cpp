@@ -3,11 +3,7 @@
 extern "C" void SetMainDisplayAndBGMode_020c391c(int displayMode, int bgMode, int isBG03D);
 
 struct Struct_ov016_0219d0c0_5 {
-#if defined(jpn)
- char unknown_0_[0x34];
-#else
  char unknown1_0_[0x18];
-#endif
  int shownBufferIndex_18_; };
 extern Struct_ov016_0219d0c0_5 data_ov016_0219d0c0;
 

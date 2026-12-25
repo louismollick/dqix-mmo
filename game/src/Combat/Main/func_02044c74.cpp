@@ -4,11 +4,7 @@
 extern "C" void InitTextWindow_0204c684(void* textWindow);
 int AllocateVRAMStagingMemory(unsigned int);
 
-#if defined(jpn)
-enum { Enum_02044c74_2509 = 0x7fe, Enum_02044c74_8 = 12 };
-#else
 enum { Enum_02044c74_2509 = 0x9cd, Enum_02044c74_8 = 8 };
-#endif
 
 // USA: InitMessageTextWindow_02044c74
 extern "C" ARM void InitMessageTextWindow_02044c74(void* messageWindow, void* textWindow) {

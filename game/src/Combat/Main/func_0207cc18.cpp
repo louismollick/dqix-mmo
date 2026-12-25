@@ -1,12 +1,6 @@
 #include <globaldefs.h>
 
-#if defined(jpn)
-#define func_0206dfb0 func_0206f104
-#endif
 
-#if defined(jpn)
-#define func_0205ec34 func_0205ff20
-#endif
 
 
 struct Struct_0207cc18 { char unknown_0_[0x8c]; unsigned char flags_8c_[1]; };

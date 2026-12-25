@@ -1,10 +1,5 @@
 #include <globaldefs.h>
-#if defined(jpn)
-#define REGION_LAYOUT(j,u) j
-#define data_ov005_0215cd68 data_ov005_0215e148
-#else
 #define REGION_LAYOUT(j,u) u
-#endif
 #include "Memory/SafeAllocator.h"
 #include "Filesystem/BackgroundLoader.h"
 #include "GameState/GameState.h"
@@ -60,11 +55,6 @@ extern char data_ov005_0215cdcd[];
 extern unsigned int data_ov005_0215cd68[3];
 extern char data_ov005_0215cddd[];
 extern char data_ov005_0215cdf3[];
-#if defined(jpn)
-extern char data_ov005_0215e194[];
-extern char data_ov005_0215e1ad[];
-void* LoadFileIntoMemory(const char* path, void* archive, unsigned int* size);
-#endif
 
 struct Struct_ov005_0215436c {
     char unknown_0_[0x1c];
@@ -173,15 +163,6 @@ extern "C" ARM int LoadEquipMenuUI_ov005_0215436c(Struct_ov005_0215436c_3* equip
             equipMenuUI->step_3dc4_++;
         }
     } else if (equipMenuUI->step_3dc4_ == 2) {
-#if defined(jpn)
-        equipMenuUI->bgAllocator_0_.Reset();
-        void* var14 = equipMenuUI->bgAllocator_0_.Allocate(0x2000);
-        LoadFileIntoMemory(data_ov005_0215e194, var14, &stringFileSize);
-        equipMenuUI->stringListAllocator_21c_.Reset();
-        ((StringList*)(equipMenuUI->stringList_df8_))->LoadFromMemory((SafeAllocator*)(&equipMenuUI->stringListAllocator_21c_), (const void*)(var14), stringFileSize);
-        equipMenuUI->bgAllocator_0_.Reset();
-        equipMenuUI->pTextBuffer_e10_ = *(int*)(GetMessageWindow_020421a0() + 0x28);
-#else
         BackgroundLoader::AddLockGlobal();
         BackgroundLoader::FreeAllocationsGlobal();
         void* stringFileData = ExtractFileFromGP2((const char*)(data_ov005_0215cdb4), (const char*)(data_ov005_0215cdcd), (unsigned int*)(&stringFileSize));
@@ -189,7 +170,6 @@ extern "C" ARM int LoadEquipMenuUI_ov005_0215436c(Struct_ov005_0215436c_3* equip
         ((StringList*)(equipMenuUI->stringList_df8_))->LoadFromMemory((SafeAllocator*)(&equipMenuUI->stringListAllocator_21c_), (const void*)(stringFileData), stringFileSize);
         BackgroundLoader::RemoveLockGlobal();
         equipMenuUI->pTextBuffer_e10_ = *(int*)(GetMessageWindow_020421a0() + 0x5c);
-#endif
         Set3DClearColorAndDepth_020c5588(0, 0, 0x7fff, 0, 0);
         SetFlags04((GameResources*)gameResources, 0x800);
         int* bgVRAMManager = GetBGVRAMManager_0203b628();
@@ -226,13 +206,9 @@ extern "C" ARM int LoadEquipMenuUI_ov005_0215436c(Struct_ov005_0215436c_3* equip
         bGControlFromBG1[2] = (bGControlFromBG1[2] & 0x43) | 0x1f04;
         ColorEffect_ConfigureAlphaBlend((unsigned int*)0x4000050, 1, 2, 0xa, 6);
 
-#if defined(jpn)
-        equipMenuUI->loadTaskId_3dc8_ = backgroundLoader->QueueLoadFile(((StringList*)((Struct_0201099c_3*)equipMenuUI->stringList_df8_))->GetString(0x3e8), 0);
-#else
         const char* innerFile = ((StringList*)((Struct_0201099c_3*)equipMenuUI->stringList_df8_))->GetString(0x3e9);
         const char* gp2 = ((StringList*)((Struct_0201099c_3*)equipMenuUI->stringList_df8_))->GetString(0x3e8);
         equipMenuUI->loadTaskId_3dc8_ = backgroundLoader->QueueLoadFileInGP2(gp2, innerFile, 0);
-#endif
         equipMenuUI->step_3dc4_++;
     } else if (equipMenuUI->step_3dc4_ == 3) {
         if (backgroundLoader->GetTaskStatus(equipMenuUI->loadTaskId_3dc8_) != 0) {
@@ -281,19 +257,6 @@ extern "C" ARM int LoadEquipMenuUI_ov005_0215436c(Struct_ov005_0215436c_3* equip
         if (backgroundLoader->GetTaskStatus(equipMenuUI->loadTaskId_3dc8_) != 0) {
             backgroundLoader->GetLoadedFileByID(equipMenuUI->loadTaskId_3dc8_, &spritePac, &spritePacSize);
             int maxNumFiles = GetNumFilesInPAC((const void*)((PacEntry_02020cb8_4*)spritePac));
-#if defined(jpn)
-            const char* var27 = ((StringList*)((Struct_0201099c_3*)equipMenuUI->stringList_df8_))->GetString(0x7d0);
-            if (GetFilesInPACByExtension((void*)((PacEntry_02020aec*)spritePac), (const char*)(var27), (void**)(innerFiles), maxNumFiles, (unsigned int*)(innerLengths), (const char**)(0)) != 0) {
-                ((TextureArena*)((char*)equipMenuUI->menuTextureArena_294_))->Restore();
-                for (int var28 = 0; var28 < maxNumFiles; var28++) {
-                    ((SPRSprite*)(equipMenuUI->menuSprites_1a70_ + var28 * 0x88))->LoadFromSPR((const void*)((int)innerFiles[var28]), innerLengths[var28], (SafeAllocator*)((int)((char*)equipMenuUI + 0x14)));
-                }
-                ((TextureArena*)((char*)equipMenuUI->menuTextureArena_294_))->Save();
-            }
-            backgroundLoader->RemoveTask(equipMenuUI->loadTaskId_3dc8_);
-            equipMenuUI->loadTaskId_3dc8_ = -1;
-            equipMenuUI->loadTaskId_3dc8_ = backgroundLoader->QueueLoadFile(data_ov005_0215e1ad, 0);
-#else
             int language = func_0200fb08((Struct_02000c9c_8*)gameState);
             int spriteIndex = 0;
             const char* extension = ((StringList*)((Struct_0201099c_3*)equipMenuUI->stringList_df8_))->GetString(0x7d0);
@@ -321,7 +284,6 @@ extern "C" ARM int LoadEquipMenuUI_ov005_0215436c(Struct_ov005_0215436c_3* equip
             backgroundLoader->RemoveTask(equipMenuUI->loadTaskId_3dc8_);
             equipMenuUI->loadTaskId_3dc8_ = -1;
             equipMenuUI->loadTaskId_3dc8_ = backgroundLoader->QueueLoadFileInGP2(data_ov005_0215cddd, data_ov005_0215cdf3, 0);
-#endif
             equipMenuUI->step_3dc4_++;
         }
     } else if (equipMenuUI->step_3dc4_ == 5) {

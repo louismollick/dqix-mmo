@@ -1,9 +1,6 @@
 #include <globaldefs.h>
 #include "Input/Input.h"
 
-#if defined(jpn)
-#define func_ov009_02188604 func_ov009_021893c4
-#endif
 
 struct Vector3fix {
     int unknown_0_;
@@ -19,11 +16,7 @@ extern "C" void SetCharacterModelFacing_ov023_021e60e0(void* characterModel, uns
 extern "C" void SetCharacterModelRotation_ov023_021e6088(void* characterModel, Struct_ov009_02188454* rotation);
 
 struct Struct_ov009_021842a0_2 {
-#if defined(jpn)
-    char unknown_0_[0x7bc];
-#else
     char unknown1_0_[0x7f8];
-#endif
     void* pShownModel_7f8_;
     void* unknown_7fc_;
     int unknown_800_;

@@ -2,11 +2,7 @@
 #include "Filesystem/BackgroundLoader.h"
 #include "GameState/GameState.h"
 
-#if defined(jpn)
-#define RG(u, j) (j)
-#else
 #define RG(u, j) (u)
-#endif
 
 extern "C" unsigned char* GetNoticeQueue_020936f8(void);
 extern "C" void func_ov003_021612c0(void* arg0);

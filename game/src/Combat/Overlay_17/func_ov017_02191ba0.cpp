@@ -7,11 +7,7 @@ struct Struct_ov017_02191b70_2 {
 };
 
 struct Struct_ov017_02191b70 {
-#if defined(jpn)
-    unsigned char unknown_0_[0x41ec];
-#else
     unsigned char unknown1_0_[0x449c];
-#endif
     Struct_ov017_02191b70_2 unknown_449c_[4];
 };
 

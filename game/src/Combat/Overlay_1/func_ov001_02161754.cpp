@@ -49,11 +49,7 @@ extern "C" ARM int func_ov001_02161754(void* arg0) {
         int var4 = GetNPCData_02040528(&var3->flags_0_);
         struct NPCSpriteCache_0204027c_2* var5 = (struct NPCSpriteCache_0204027c_2*)GetNPCSpriteCache_0203d004(var1);
         char var6[0x10];
-#if defined(jpn)
-        sprintf(var6, gNPCSpriteFileNameFormat_ov001_021657d4, var4 + 16);
-#else
         sprintf(var6, gNPCSpriteFileNameFormat_ov001_021657d4, var4 + 4);
-#endif
         int var7 = FindNPCSpriteSlotByName_02040404(var5, var6);
         ReleaseNPCSpriteSlot_0204039c((struct Struct_0204039c*)var5, var7);
     } else {

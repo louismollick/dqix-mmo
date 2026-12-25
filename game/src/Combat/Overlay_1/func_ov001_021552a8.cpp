@@ -12,24 +12,9 @@
 #include "Graphics/TextureArena.h"
 #include "Resource/PAC.h"
 
-#if defined(jpn)
-#define func_020d6c00 func_020d8608
-#endif
 
-#if defined(jpn)
-#define func_0205ec34 func_0205ff20
-#endif
 
-#if defined(jpn)
-#define func_0202ae18 func_0202a9d0
-#endif
 
-#if defined(jpn)
-#define func_02012da4 func_02012b6c
-#endif
-#if defined(jpn)
-#include "Filesystem/FileIO.h"
-#endif
 
 
 
@@ -70,9 +55,7 @@ struct Struct_ov001_021552a8 {
     unsigned short state_a_;
     Struct_ov001_021552a8_4 eventEntry_c_;
     int loadTaskId_74_;
-#if !defined(jpn)
     int textLoadTaskId_78_;
-#endif
     SafeAllocator eventAllocator_7c_;
     char unknown_90_[4];
     int savedMusicVolume_94_;
@@ -127,10 +110,6 @@ extern "C" void SetSubScreenFadeInHeld_020213fc(Struct_020213fc* subScreenDispla
 
 extern AllocatorUnion gMainHeap_02114e20;
 extern char gMusicManager_02109bf4;
-#if defined(jpn)
-extern const char data_ov001_021661d7[];
-extern const char data_ov001_021661dc[];
-#endif
 
 static inline void inline_ov001_021552a8(Struct_ov001_021552a8_3* arg0, Sprite_02043368_2* arg1, unsigned short arg2) {
     arg0->pMetatiles_40_ = arg1;
@@ -150,28 +129,20 @@ extern "C" ARM int UpdateEventSetupState_ov001_021552a8(Struct_ov001_021552a8* e
     if (backgroundLoader->GetTaskStatus(eventTask->loadTaskId_74_) == 0) {
         return eventTask->state_a_;
     }
-#if !defined(jpn)
     if (backgroundLoader->GetTaskStatus(eventTask->textLoadTaskId_78_) == 0) {
         return eventTask->state_a_;
     }
-#endif
     if (eventTask->eventEntry_c_.flags_44_ & 0x200) {
         if (backgroundLoader->GetTaskStatus(eventTask->spriteLoadTaskId_110_) == 0) {
             return eventTask->state_a_;
         }
     }
-#if defined(jpn)
-    if (backgroundLoader->GetDetailedTaskStatus(eventTask->loadTaskId_74_) != 2) {
-#else
     if (backgroundLoader->GetDetailedTaskStatus(eventTask->loadTaskId_74_) != 2 || backgroundLoader->GetDetailedTaskStatus(eventTask->textLoadTaskId_78_) != 2) {
-#endif
         SignedAllocatorHeader* eventBlock = eventTask->eventAllocator_7c_.GetSignedAllocator();
         eventTask->eventAllocator_7c_.Destroy();
         func_02012da4(&gMainHeap_02114e20, eventBlock);
         backgroundLoader->RemoveTask(eventTask->loadTaskId_74_);
-#if !defined(jpn)
         backgroundLoader->RemoveTask(eventTask->textLoadTaskId_78_);
-#endif
         backgroundLoader->RemoveTask(eventTask->spriteLoadTaskId_110_);
         SetMusicVolume_0209c2e0(&gMusicManager_02109bf4, eventTask->savedMusicVolume_94_, 0);
         EndEventTask_ov017_021bb27c(eventTask);
@@ -180,17 +151,11 @@ extern "C" ARM int UpdateEventSetupState_ov001_021552a8(Struct_ov001_021552a8* e
     }
 
     void* eventFile;
-#if !defined(jpn)
     void* eventSubFile;
-#endif
     unsigned int eventFileSize;
-#if !defined(jpn)
     unsigned int eventSubFileSize;
-#endif
     backgroundLoader->GetLoadedFileByID(eventTask->loadTaskId_74_, &eventFile, &eventFileSize);
-#if !defined(jpn)
     backgroundLoader->GetLoadedFileByID(eventTask->textLoadTaskId_78_, &eventSubFile, &eventSubFileSize);
-#endif
 
     if (eventTask->eventEntry_c_.flags_44_ & 2) {
         eventTask->pQuestDisplay_120_ = eventTask->eventAllocator_7c_.Allocate(0xe4);
@@ -199,11 +164,7 @@ extern "C" ARM int UpdateEventSetupState_ov001_021552a8(Struct_ov001_021552a8* e
         eventTask->questDisplayAllocator_124_.CreateTypeA(eventTask->eventAllocator_7c_.Allocate(0xa000), 0xa000);
         eventTask->questDisplayAllocator_124_.Reset();
         AllocateQuestDisplay_0208b8c4((QuestDisplay_0208b8c4*)eventTask->pQuestDisplay_120_, &eventTask->questDisplayAllocator_124_);
-#if defined(jpn)
-        *(void**)(messageWindow + 0x4c) = eventTask->pQuestDisplay_120_;
-#else
         *(void**)(messageWindow + 0x8c) = eventTask->pQuestDisplay_120_;
-#endif
     }
     if ((eventTask->eventEntry_c_.flags_44_ & 1) || (eventTask->eventEntry_c_.flags_44_ & 4)) {
         InitNPCSpriteCache_020401fc((NPCSpriteCache_0203d028_6*)GetNPCSpriteCache_0203d004(GetNPCManager_0203cf4c()), 0xc, &eventTask->eventAllocator_7c_);
@@ -236,38 +197,20 @@ extern "C" ARM int UpdateEventSetupState_ov001_021552a8(Struct_ov001_021552a8* e
         eventTask->spriteLoadTaskId_110_ = -1;
     }
 
-#if defined(jpn)
-    const void* eventSubFile;
-    unsigned int eventSubFileSize;
-    if (FindFilesInNarcBySubstring(eventFile, data_ov001_021661d7, &eventSubFile, &eventSubFileSize, 1) == 0) {
-        EndEventTask_ov017_021bb27c(eventTask);
-        eventTask->isFinished_1_ = 1;
-        return eventTask->state_a_;
-    }
-    InitEventBuffers_ov001_0215a850(&eventTask->eventAllocator_7c_);
-    func_ov001_0215a8dc();
-    InitEventScriptVM_ov001_021538d4((int)eventSubFile, 0, &eventTask->eventAllocator_7c_);
-#else
     InitEventBuffers_ov001_0215a850(&eventTask->eventAllocator_7c_);
     func_ov001_0215a8dc();
     InitEventScriptVM_ov001_021538d4((int)eventFile, 0, &eventTask->eventAllocator_7c_);
-#endif
     ResetScriptAllocators_ov001_0215aa14(&eventTask->eventAllocator_7c_);
     if (eventTask->eventEntry_c_.flags_44_ & 4) {
         SetScriptAllocator_ov001_0215aaa8(1, (int)&gameResources->allocator_array_38[7]);
     }
-#if defined(jpn)
-    if (FindFilesInNarcBySubstring(eventFile, data_ov001_021661dc, &eventSubFile, &eventSubFileSize, 1) != 0)
-#endif
     func_ov001_0215acf8((int)eventSubFile, eventSubFileSize);
     GameObject* firstPartyMember = gameState->GetPartyMemberByIndex(0);
     if (firstPartyMember != NULL && (**(unsigned int**)((char*)firstPartyMember + 0x130) & 1)) {
         eventTask->isFirstPartyMemberDead_107_ = 1;
     }
     backgroundLoader->RemoveTask(eventTask->loadTaskId_74_);
-#if !defined(jpn)
     backgroundLoader->RemoveTask(eventTask->textLoadTaskId_78_);
-#endif
     ((TextureArena*)((TextureVRAMArea_0203d028*)(textureArenas + 0xbd0)))->Reset();
 
     if (StartEventScriptEntry_ov001_02153948(eventTask->eventEntry_c_.setupScriptEntryId_40_) == 0) {

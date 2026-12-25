@@ -1,10 +1,6 @@
 #include <globaldefs.h>
 
-#if defined(jpn)
-#define REGION_OFFSET_0 0x47d
-#else
 #define REGION_OFFSET_0 0x43d
-#endif
 
 
 extern "C" int RebuildBattleMenuWindowText_ov000_02176e3c(int battleUI, void* panel, int windowId, int panelCount, int enemyTargetCount, int hasCursorMark);

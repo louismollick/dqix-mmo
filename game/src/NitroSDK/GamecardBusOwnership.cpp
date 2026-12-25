@@ -4,11 +4,8 @@
 #include <asmhacks.h>
 #include "std_library_functions.h"
 
-#if defined(jpn)
-#define func_020ca3ec func_020cbeb8
-#endif
 
-extern int data_021112dc;
+static int isInitialized;
 
 #define REG_EXTMEMCTRL (*(volatile unsigned short*)0x04000204)
 #define EXTMEMCTRL_FLAG_RELINQUISH_GBA_BUS (1 << 7)
@@ -22,9 +19,6 @@ extern int data_021112dc;
 #define PTR_GBA_BUS_LOCK ((GamecardBusLock*)0x027fffe8)
 #define PTR_UNKNOWN_BUS_LOCK ((GamecardBusLock*)0x027ffff0)
 
-#if defined(jpn)
-#define func_020ca7e0 func_020cc2ac
-#endif
 
 extern "C"
 {
@@ -47,28 +41,18 @@ void MarkGBABusReleased(); // release gba bus
 void MarkNDSBusAcquired();
 void MarkNDSBusReleased();
 
-#if false
-// this is almost correct except the first bit, excluding it for now
 void InitializeGamecardBusOwnership()
 {
-    if (data_021112dc)
+    if (isInitialized)
     {
         return;
     }
     
     GamecardBusLock* ndsLock = PTR_UNKNOWN_BUS_LOCK;
-    data_021112dc = true;
+    isInitialized = true;
     ndsLock->atomic = 0;
     
     WeakLockGamecardBusLock(126, ndsLock, NULL);
-
-    if (ndsLock->unknown_6)
-    {
-        do
-        {
-            WaitByLoop(0x400);
-        } while (ndsLock->unknown_6);
-    }
 
     REGISTERED_OWNER_FLAGS[0] = 0xffffffff;
     REGISTERED_OWNER_FLAGS[1] = 0xffff0000;
@@ -80,7 +64,6 @@ void InitializeGamecardBusOwnership()
     WeakUnlockGamecardBusLock(126, ndsLock, NULL);
     WeakLockGamecardBusLock(127, ndsLock, NULL);
 }
-#endif
 
 // can be static
 int LockGamecardBusLock(unsigned short owner, GamecardBusLock* lock, void (*onLock)(), bool strict)
@@ -161,18 +144,10 @@ int InternalReleaseGBABus(unsigned short owner)
 }
 
 // must be exposed
-#ifdef __MWERKS__
-asm int ReleaseGBABus(unsigned short owner)
-{
-    ldr r1, =InternalReleaseGBABus
-    bx r1
-}
-#else
 int ReleaseGBABus(unsigned short owner)
 {
     return InternalReleaseGBABus(owner);
 }
-#endif
 
 // must be exposed
 int TryAcquireGBABus(unsigned short owner)
@@ -221,14 +196,3 @@ unsigned short GetLockOwner(GamecardBusLock* lock)
 {
     return lock->ownerID;
 }
-
-inline int leadZeroCount(unsigned int what)
-{
-    int ret;
-    __asm("clz %[output], %[input]" : : [output] "=r" (ret), [input] "r" (what));
-    return ret;
-}
-
-// GenerateLockOwnerID and ReleaseLockOwnerID are the next two functions,
-// but they appear to be written in assembly (they use clz which the compiler
-// never emits, and more generally are quite weird for compiled code)

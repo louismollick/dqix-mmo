@@ -1,9 +1,6 @@
 #include <globaldefs.h>
 #include "NitroSDK/Graphics2D/Graphics2D.h"
 
-#if defined(jpn)
-#define func_020c9be0 func_020cb6ac
-#endif
 
 
 typedef unsigned char Type_020b1300;

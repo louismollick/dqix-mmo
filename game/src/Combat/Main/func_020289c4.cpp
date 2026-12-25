@@ -1,9 +1,5 @@
 #include <globaldefs.h>
-#if defined(jpn)
-#define SUBOBJECT_OFFSET(x) ((x) - 4)
-#else
 #define SUBOBJECT_OFFSET(x) (x)
-#endif
 
 struct Struct_0201a300_5;
 struct BattleEncounterGroupList_020287b4_2;

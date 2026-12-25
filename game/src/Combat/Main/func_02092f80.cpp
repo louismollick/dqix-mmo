@@ -12,9 +12,6 @@ struct StringTable_020dfec0 {
 };
 
 
-#if defined(jpn)
-extern const char gCallToArmsStringPath_jpn_020f143c[];
-#endif
 extern const char gCallToArmsStringPath_020f1368[];
 extern const char gCallToArmsStringFileName_020f1382[];
 
@@ -36,11 +33,7 @@ extern "C" ARM void func_02092f80(Struct_02092f80* arg0) {
     unsigned char var1 = arg0->unknown_35_;
 
     if (var1 == 0) {
-#if defined(jpn)
-        arg0->unknown_2c_ = var0->QueueLoadFile(gCallToArmsStringPath_jpn_020f143c, NULL);
-#else
         arg0->unknown_2c_ = var0->QueueLoadFileInGP2(gCallToArmsStringPath_020f1368, gCallToArmsStringFileName_020f1382, NULL);
-#endif
         arg0->unknown_35_++;
     } else if (var1 == 1) {
         if (var0->GetTaskStatus(arg0->unknown_2c_)) {

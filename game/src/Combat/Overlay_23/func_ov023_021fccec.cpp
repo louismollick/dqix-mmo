@@ -1,8 +1,5 @@
 #include <globaldefs.h>
 
-#if defined(jpn)
-#define func_020c54a4 func_020c6f70
-#endif
 
 struct Struct_ov023_021fccec_2 { unsigned int unknown_0_[3]; };
 struct Struct_ov009_02188454 { struct Struct_ov023_021fccec_2 unknown_0_; };

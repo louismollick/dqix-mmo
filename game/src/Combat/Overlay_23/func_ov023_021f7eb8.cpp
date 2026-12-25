@@ -1,14 +1,7 @@
 #include <globaldefs.h>
 
 struct TextWindow_ov023_021f7eb8_2 {
-#if defined(jpn)
-    char unknown1_0_[0xb4];
-    short characterAdvance_b4_;
-    short lineHeight_b6_;
-    char unknown_b8_[0xe0 - 0xb8];
-#else
     char unknown_0_[0xe0];
-#endif
 
 };
 
@@ -63,10 +56,6 @@ extern "C" void DrawMenuWindowContents_ov023_021f8240(MenuWindow_ov023_021f7eb8_
 extern "C" void LoadTextWindowCharacterData_0204fbf8(TextWindow_0204fbf8_2*);
 
 extern const char data_ov023_021fd91c[];
-#if defined(jpn)
-extern "C" void func_02050cc0(TextWindow_ov023_021f7eb8_2*, short, short, int, unsigned char, unsigned char, unsigned short*, unsigned short*, int, int, int, int);
-extern "C" void func_02050678(TextWindow_ov023_021f7eb8_2*, short, short, const char*, unsigned char, unsigned char, unsigned short*, unsigned short*);
-#endif
 
 // USA: DrawMenuWindow_ov023_021f7eb8
 extern "C" ARM void DrawMenuWindow_ov023_021f7eb8(MenuWindow_ov023_021f7eb8_3* window, void* menu, int characterDataOffset, short x, short y,
@@ -77,19 +66,6 @@ extern "C" ARM void DrawMenuWindow_ov023_021f7eb8(MenuWindow_ov023_021f7eb8_3* w
     if (window->flags_c_ & 4) {
         if (window->pageCount_106_ > 1)
             func_0204fae8(&window->textWindow_20_);
-#if defined(jpn)
-        unsigned char colorIndex = window->pageNumberColorIndex_10a_;
-        window->textWindow_20_.characterAdvance_b4_ = 8;
-        window->textWindow_20_.lineHeight_b6_ = 9;
-        width = (short)(width * 4) - 4;
-        height = (short)(height * 8) - 12;
-        unsigned short textWidth;
-        unsigned short textHeight;
-        func_02050cc0(&window->textWindow_20_, (short)(width - 24), height, window->page_104_ + 1, 8, colorIndex, &textWidth, &textHeight, 1, 3, 0, 0);
-        func_02050cc0(&window->textWindow_20_, (short)(width + 8), height, window->pageCount_106_, 8, colorIndex, &textWidth, &textHeight, 0, 3, 0, 0);
-        func_02050678(&window->textWindow_20_, width, height, data_ov023_021fd91c, 8, colorIndex, &textWidth, &textHeight);
-
-#else
         height = (short)(height * 8) - 13;
         unsigned char colorIndex;
         int separatorWidth = 0;
@@ -107,7 +83,6 @@ extern "C" ARM void DrawMenuWindow_ov023_021f7eb8(MenuWindow_ov023_021f7eb8_3* w
         func_0204f41c(&window->textWindow_20_, centerX - (separatorWidth >> 1), height, data_ov023_021fd91c, 8, colorIndex,
                       &textWidth, &textHeight, 0);
 
-#endif
     }
     DrawMenuWindowContents_ov023_021f8240(window, menu);
     LoadTextWindowCharacterData_0204fbf8((TextWindow_0204fbf8_2*)&window->textWindow_20_);

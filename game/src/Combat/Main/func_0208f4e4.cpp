@@ -1,10 +1,6 @@
 #include <globaldefs.h>
 
-#if defined(jpn)
-enum { Enum_0208f4e4_108 = 0x4c };
-#else
 enum { Enum_0208f4e4_108 = 0x6c };
-#endif
 
 #include "GameState/GameState.h"
 #include "Grotto/Main/GrottoStruct.h"

@@ -1,13 +1,8 @@
 #include <globaldefs.h>
 #include "GameState/GameState.h"
 
-#if defined(jpn)
-enum { Enum_ov003_02161544_1024 = 0x200 };
-enum { Enum_ov003_02161544_130 = 0xaa };
-#else
 enum { Enum_ov003_02161544_1024 = 0x400 };
 enum { Enum_ov003_02161544_130 = 0x82 };
-#endif
 
 extern "C" void* GetParty_02010828(GameState* gameState);
 

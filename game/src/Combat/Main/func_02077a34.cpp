@@ -3,9 +3,6 @@
 #include "Combat/FieldActorState.h"
 #include "Graphics/Vector.h"
 
-#if defined(jpn)
-#define func_0202ae18 func_0202a9d0
-#endif
 
 extern "C" Vector3fix func_02034104(void* arg0);
 

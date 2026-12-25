@@ -2,19 +2,11 @@
 #include "Memory/SafeAllocator.h"
 #include "Graphics/OBJSpriteSet.h"
 
-#if defined(jpn)
-enum { Enum_ov003_021680d4_1236 = 0x4d0 };
-enum { Enum_ov003_021680d4_28672 = 0x8000 };
-enum { Enum_ov003_021680d4_4096 = 0x400 };
-enum { Enum_ov003_021680d4_640 = 0x140 };
-enum { Enum_ov003_021680d4_92 = 0x28 };
-#else
 enum { Enum_ov003_021680d4_1236 = 0x4d4 };
 enum { Enum_ov003_021680d4_28672 = 0x7000 };
 enum { Enum_ov003_021680d4_4096 = 0x1000 };
 enum { Enum_ov003_021680d4_640 = 0x280 };
 enum { Enum_ov003_021680d4_92 = 0x5c };
-#endif
 
 struct Sprite_02043368_2;
 struct SpriteAnimationList_02043368;
@@ -50,11 +42,7 @@ extern "C" ARM void func_ov003_021680d4(struct Struct_ov003_021680d4* arg0, Safe
     arg0->unknown_4d4_ = var5;
 
     int var6;
-#if defined(jpn)
-    for (var6 = 0; var6 < 8; var6++) {
-#else
     for (var6 = 0; var6 < 0x10; var6++) {
-#endif
         ((OBJSpriteSet::Metatile*)((Sprite_02043368_2*)((char*)arg0->unknown_4d4_ + var6 * 0x28)))->Reset();
     }
 

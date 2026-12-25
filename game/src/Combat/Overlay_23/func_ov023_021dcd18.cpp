@@ -1,13 +1,7 @@
 #include <globaldefs.h>
-#if defined(jpn)
-#define REGION_FIELD_0 0x6f8
-#define REGION_FIELD_1 0x114
-#define REGION_FIELD_2 0x6ac
-#else
 #define REGION_FIELD_0 0x77c
 #define REGION_FIELD_1 0x118
 #define REGION_FIELD_2 0x730
-#endif
 
 
 struct BGControlSave_02074bd0;

@@ -1,13 +1,7 @@
 #include <globaldefs.h>
 #include "GameState/GameState.h"
 
-#if defined(jpn)
-#define func_ov017_021b8478 func_ov017_021b8988
-#endif
 
-#if defined(jpn)
-#define func_ov017_021b8468 func_ov017_021b8978
-#endif
 
 extern "C" void* func_ov017_021b8478(void* battleManager);
 extern "C" void* func_ov017_021b8468(void* battleManager);
@@ -45,11 +39,7 @@ struct Struct_ov017_021c7ebc_5 {
 // USA: func_ov017_021c7ebc
 extern "C" ARM void func_ov017_021c7ebc(int arg0, Struct_ov017_021c7ebc_2* arg1, GameState* arg2, unsigned char* arg3) {
 	unsigned char* var0 = arg3 + 0x3000;
-#if defined(jpn)
-	void* var1 = *(void**)(var0 + 0x508);
-#else
 	void* var1 = *(void**)(var0 + 0x718);
-#endif
 	Struct_ov017_021c7ebc* var2 = (Struct_ov017_021c7ebc*)func_ov017_021b8478(var1);
 	if (!var2) return;
 	if (!func_ov017_021b8468(var1)) return;
@@ -62,11 +52,7 @@ extern "C" ARM void func_ov017_021c7ebc(int arg0, Struct_ov017_021c7ebc_2* arg1,
 	Struct_ov017_021c7ebc_3* var5 = (Struct_ov017_021c7ebc_3*)&arg1->unknown_8_;
 	Struct_ov017_021c7ebc_4* var6 = (Struct_ov017_021c7ebc_4*)&arg1->unknown_c_;
 	if (arg1->unknown_10_ == 1) {
-#if defined(jpn)
-		Struct_ov017_021c7ebc_5* var7 = (Struct_ov017_021c7ebc_5*)((unsigned char*)(var4->currentStats_) + 0x70);
-#else
 		Struct_ov017_021c7ebc_5* var7 = (Struct_ov017_021c7ebc_5*)((unsigned char*)var4->currentStats_ + 0x70);
-#endif
 		var7->unknown_0_[0] = var5->unknown_0_0_;
 		var7->unknown_0_[1] = var5->unknown_0_3_;
 		var7->unknown_0_[2] = var5->unknown_0_6_;
@@ -83,11 +69,7 @@ extern "C" ARM void func_ov017_021c7ebc(int arg0, Struct_ov017_021c7ebc_2* arg1,
 		var7->unknown_0_[13] = var6->unknown_1_1_;
 		var7->unknown_0_[14] = var6->unknown_1_4_;
 	} else {
-#if defined(jpn)
-		Struct_ov017_021c7ebc_5* var8 = (Struct_ov017_021c7ebc_5*)((unsigned char*)(var4->currentStats_) + 0x93);
-#else
 		Struct_ov017_021c7ebc_5* var8 = (Struct_ov017_021c7ebc_5*)((unsigned char*)var4->currentStats_ + 0x93);
-#endif
 		var8->unknown_0_[0] = var5->unknown_0_0_;
 		var8->unknown_0_[1] = var5->unknown_0_3_;
 		var8->unknown_0_[2] = var5->unknown_0_6_;

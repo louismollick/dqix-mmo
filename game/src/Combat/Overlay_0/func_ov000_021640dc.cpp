@@ -2,13 +2,7 @@
 #include "GameState/GameState.h"
 #include "Resource/Brightness.h"
 
-#if defined(jpn)
-#define func_0208a9b4 func_0208b2a8
-#endif
 
-#if defined(jpn)
-#define func_ov000_02160fd4 func_ov000_02162740
-#endif
 
 extern "C" void SetBattleSceneFlags_ov000_02160fa8(void* battleScene, int flags);
 extern "C" int func_ov000_02160fd4(void* arg0, int arg1);
@@ -60,24 +54,12 @@ struct Struct_ov000_021640dc_3 {
 };
 
 struct Struct_ov000_021640dc_4 {
-#if defined(jpn)
-    char unknown_0_[0x218];
-#else
     char unknown1_0_[0x29c];
-#endif
     struct Struct_02000c9c_33* pBattle_29c_;
     struct Struct_ov000_021640dc_2* pBattleSetup_2a0_;
-#if defined(jpn)
-    char unknown_220_[0x371c - 0x220];
-#else
     char unknown_2a4_[0x3760 - 0x2a4];
-#endif
     struct Struct_ov000_021640dc_3 battleUI_3760_;
-#if defined(jpn)
-    char unknown_3744_[0x56b0 - 0x3744];
-#else
     char unknown_3788_[0x54bc - 0x3788];
-#endif
     unsigned char aliveEnemyCount_54bc_;
 };
 

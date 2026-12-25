@@ -1,10 +1,6 @@
 #include <globaldefs.h>
 
-#if defined(jpn)
-enum { Enum_ov025_021e88b8_28665 = 0x71e9 };
-#else
 enum { Enum_ov025_021e88b8_28665 = 0x6ff9 };
-#endif
 
 extern "C" void* GetBattleScene_ov000_02160130(void);
 

@@ -16,11 +16,7 @@ extern char* gTreasureMapScreen_ov004_02171010;
 
 // USA: func_ov004_02165a1c
 extern "C" ARM int func_ov004_02165a1c(void* arg0) {
-#if defined(jpn)
-    enum { Enum_ov004_02165a1c_452 = 0x1e4 };
-#else
     enum { Enum_ov004_02165a1c_452 = 0x1c4 };
-#endif
     void* var0 = FindMenuObjectById_ov023_021f6880(GetMenuObjectList_ov011_021849c8(arg0), 0xa);
     if (var0 == NULL) return 0;
     if (func_ov023_021f6f10(var0) != 7) return 0;

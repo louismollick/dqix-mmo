@@ -84,7 +84,3 @@ extern "C" ARM Vector3fix func_02019210(Zone3D* arg0, const Vector3fix* arg1,
     return var0;
 }
 
-void force_emission_of_vector3_copy_assignment_operator(Vector3fix* a)
-{
-    *a = *a;
-}

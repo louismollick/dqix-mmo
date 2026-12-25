@@ -21,11 +21,7 @@ struct Struct_ov001_02161ab8_3 {
     short unknown_4_;
     char unknown_6_[0x130 - 0x6];
     Struct_ov001_02161ab8* unknown_130_;
-    #if defined(jpn)
-    char unknown_134_[0x144 - 0x134];
-#else
     char unknown1_134_[0x150 - 0x134];
-#endif
     Struct_ov001_02161ab8_2* pPartyMemberData_150_;
 };
 
@@ -39,11 +35,7 @@ struct Struct_ov001_02161ab8_4 {
 };
 
 struct Struct_ov001_02161ab8_5 {
-    #if defined(jpn)
-    char unknown_0_[0xcc];
-#else
     char unknown1_0_[0xd0];
-#endif
     Struct_ov001_02161ab8_4* unknown_d0_;
 };
 

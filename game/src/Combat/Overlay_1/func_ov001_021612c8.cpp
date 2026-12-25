@@ -14,22 +14,14 @@ struct Struct_ov001_021612c8 {
 };
 struct Struct_ov001_021612c8_2 {
 	
-#if defined(jpn)
-    char unknown_0_[0xd0];
-#else
     char unknown1_0_[0xd4];
-#endif
 
 	struct Struct_ov001_021612c8* unknown_d4_;
 };
 
 // USA: func_ov001_021612c8
 extern "C" ARM int func_ov001_021612c8(void* arg0) {
-#if defined(jpn)
-    enum { Enum_ov001_021612c8_1844 = 0x524 };
-#else
     enum { Enum_ov001_021612c8_1844 = 0x734 };
-#endif
 	struct Struct_ov001_021612c8* var0;
 	struct Struct_ov001_021612c8_2* var1;
 	char* var2 = (char*)GetGameResources();

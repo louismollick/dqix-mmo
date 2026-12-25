@@ -1,10 +1,4 @@
-#if defined(jpn)
-#define func_0206dfb0 func_0206f104
-#endif
 
-#if defined(jpn)
-#define func_0205ec34 func_0205ff20
-#endif
 
 
 struct Struct_ov008_02186cec {

@@ -27,20 +27,11 @@ struct MenuObjectList_ov004_0215c30c;
 struct MenuObject_ov004_0215c30c_2;
 extern "C" void AppendMenuObject_ov023_021f67ac(struct MenuObjectList_ov004_0215c30c* objectList, struct MenuObject_ov004_0215c30c_2* object);
 
-#if defined(jpn)
-extern "C" int func_ov023_021f9724(void* arg0, int arg1, int arg2, int arg3, int arg4, int arg5);
 extern int gStringListMenuObjectVtable_ov023_021fea34;
-#else
-extern int data_ov024_021fea34;
-#endif
 
 struct Struct_ov011_0218563c {
     void* unknown_0_;
-#if defined(jpn)
-    char unknown_4_[0x2c - 4];
-#else
     char unknown1_4_[0x30 - 4];
-#endif
 };
 
 // USA: func_ov011_0218563c
@@ -63,18 +54,10 @@ extern "C" ARM int func_ov011_0218563c(struct Struct_ov011_0218563c_2* arg0) {
     if (var6 == 0) return 0;
 
     struct Struct_ov011_0218563c var7;
-#if defined(jpn)
     var7.unknown_0_ = &gStringListMenuObjectVtable_ov023_021fea34;
-#else
-    var7.unknown_0_ = &data_ov024_021fea34;
-#endif
     memcpy(var6, &var7, sizeof(Struct_ov011_0218563c));
 
-#if defined(jpn)
-    if (func_ov023_021f9724(var6, (int)var3, var0, var1, var2, var5) == 0) return 0;
-#else
     if (func_ov023_021fa298((struct Struct_ov011_0218563c_3*)var6, (int)var3, var0, var1, 0, var2, var5) == 0) return 0;
-#endif
 
     AppendMenuObject_ov023_021f67ac((struct MenuObjectList_ov004_0215c30c*)GetMenuObjectList_ov011_021849c8(var3), (struct MenuObject_ov004_0215c30c_2*)var6);
     return 1;

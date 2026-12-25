@@ -1,9 +1,6 @@
 #include <globaldefs.h>
 #include "Combat/SearchEntry.h"
 
-#if defined(jpn)
-#define func_0202ae18 func_0202a9d0
-#endif
 
 extern "C" void* memset(void* arg0, int arg1, unsigned int arg2);
 

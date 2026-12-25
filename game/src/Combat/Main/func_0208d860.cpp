@@ -4,9 +4,6 @@
 #include "Resource/Script.h"
 #include "Combat/ScriptElementList.h"
 
-#if defined(jpn)
-#define data_020f121c data_020f12ec
-#endif
 
 extern Script::OpcodeLookupEntry data_020f121c[];
 

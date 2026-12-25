@@ -5,13 +5,7 @@
 #include <globaldefs.h>
 #include "Resource/StringList.h"
 
-#if defined(jpn)
-#define func_02053c6c func_02054fe4
-#endif
 
-#if defined(jpn)
-#define func_0202ae18 func_0202a9d0
-#endif
 
 struct Struct_0201099c_3;
 struct StringList_020727d8;

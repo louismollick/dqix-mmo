@@ -11,11 +11,7 @@ struct Struct_02039df4;
 struct Struct_ov017_021bd4d0 {
     unsigned char unknown_0_[0x16];
     unsigned short unknown_16_;
-#if defined(jpn)
-    unsigned char unknown_18_[0xfd - 0x18];
-#else
     unsigned char unknown1_18_[0x101 - 0x18];
-#endif
 
     unsigned char unknown_101_;
 };

@@ -6,9 +6,6 @@
 #include "World/Zone3DTypes.h"
 #include "Resource/Brightness.h"
 
-#if defined(jpn)
-#define func_020c54a4 func_020c6f70
-#endif
 
 struct ZoneFeatures_0201e830;
 
@@ -62,11 +59,7 @@ struct Struct_ov004_0216ea74_2 {
 };
 
 struct Struct_ov004_0216ea74_3 {
-#if defined(jpn)
-    unsigned char unknown_0_[0x6120];
-#else
     unsigned char unknown1_0_[0x6380];
-#endif
     Struct_ov004_0216ea74_2 wifiSaveBlock_6380_;
 };
 

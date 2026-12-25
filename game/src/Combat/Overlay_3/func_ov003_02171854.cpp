@@ -2,27 +2,13 @@
 #include "std_library_functions.h"
 #include "GameState/GameState.h"
 
-#if defined(jpn)
-#define func_0202b2f0 func_0202aea0
-#endif
 
-#if defined(jpn)
-#define func_0202ae18 func_0202a9d0
-#endif
 
-#if defined(jpn)
-enum { Enum_ov003_02171854_1842 = 0x62e };
-enum { Enum_ov003_02171854_1836 = 0x628 };
-enum { Enum_ov003_02171854_1820 = 0x618 };
-enum { Enum_ov003_02171854_1824 = 0x61c };
-enum { Enum_ov003_02171854_1828 = 0x620 };
-#else
 enum { Enum_ov003_02171854_1842 = 0x732 };
 enum { Enum_ov003_02171854_1836 = 0x72c };
 enum { Enum_ov003_02171854_1820 = 0x71c };
 enum { Enum_ov003_02171854_1824 = 0x720 };
 enum { Enum_ov003_02171854_1828 = 0x724 };
-#endif
 
 extern "C" void* func_0202ae18(void);
 extern "C" int StartLocalWireless_0202b000(void* wireless);

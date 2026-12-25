@@ -1,8 +1,5 @@
 #include <globaldefs.h>
 
-#if defined(jpn)
-#define func_020ca458 func_020cbf24
-#endif
 
 typedef unsigned int Type_020b11c8;
 typedef unsigned long long Type_020b11c8_2;

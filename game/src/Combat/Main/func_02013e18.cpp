@@ -1,10 +1,6 @@
 #include <globaldefs.h>
 
-#if defined(jpn)
-enum { Enum_02013e18_956 = 0x3dc };
-#else
 enum { Enum_02013e18_956 = 0x3bc };
-#endif
 
 #include "World/Zone3D.h"
 #include "World/Zone3DTypes.h"
@@ -14,9 +10,6 @@ enum { Enum_02013e18_956 = 0x3bc };
 #include "GameState/GameState.h"
 #include "Resource/Brightness.h"
 
-#if defined(jpn)
-#define func_0201b5b0 func_0201b328
-#endif
 
 extern "C" {
     int FinishZoneMapListLoad_02013fb4(void*);

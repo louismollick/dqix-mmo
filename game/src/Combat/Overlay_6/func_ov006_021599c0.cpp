@@ -1,11 +1,7 @@
 #include <globaldefs.h>
 #include "GameState/GameState.h"
 
-#if defined(jpn)
-enum { Enum_ov006_021599c0_116 = 0x6c, Enum_ov006_021599c0_651 = 0x293 };
-#else
 enum { Enum_ov006_021599c0_116 = 0x74, Enum_ov006_021599c0_651 = 0x28b };
-#endif
 
 struct KrakPotMenu_ov006_02157a60 {
     char unknown_0_[Enum_ov006_021599c0_116];

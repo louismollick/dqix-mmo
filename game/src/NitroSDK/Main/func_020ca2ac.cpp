@@ -2,9 +2,6 @@
 #include "NitroSDK/DMA.h"
 #include "NitroSDK/Interrupts.h"
 
-#if defined(jpn)
-#define func_020ca2ac func_020cbd78
-#endif
 
 extern "C" void func_020ca364(void);
 

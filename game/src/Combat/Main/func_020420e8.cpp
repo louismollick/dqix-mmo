@@ -7,51 +7,6 @@ extern "C" int FindFontGlyphIndex_020424e4(int, int);
 extern "C" FontGlyph_020420e8* GetFontGlyph_020425b4(int glyphIndex, int font);
 extern "C" int GetFontKerning_020425e4(int previousGlyphIndex, int glyphIndex, int font);
 
-#if defined(jpn)
-
-// USA: func_020420e8
-extern "C" ARM void func_02028ce4(const char* arg0, int* arg1, int* arg2) {
-    if (arg0 == 0) return;
-    int var0 = 10;
-    int var1 = 11;
-    int var2 = data_020ef74c.mode_c_;
-
-    if ((unsigned int)(var2 - 3) <= 1) {
-    } else if ((unsigned int)(var2 - 5) <= 1) {
-        var0 = 12;
-        var1 = 13;
-    }
-    int var3;
-    int var4 = 0;
-    var3 = 0;
-    int var5 = var1;
-    unsigned char var6 = 0;
-    const unsigned char* var7 = (const unsigned char*)arg0;
-    while (*var7 != 0 && var6 < 25) {
-        unsigned int var8 = *var7;
-        if (var8 == 10) {
-
-            if (var4 < var3) {
-                var4 = var3;
-                var3 = 0;
-            }
-            var5 += var1;
-            var7++;
-        } else if ((var8 >= 0x81 && var8 <= 0x9f) || (var8 >= 0xe0 && var8 <= 0xea)) {
-            var3 += var0;
-            var7 += 2;
-            var6++;
-        } else {
-            var3 += var0;
-            var7++;
-            var6++;
-        }
-    }
-    if (var4 < var3) var4 = var3;
-    *arg1 = var4;
-    *arg2 = var5;
-}
-#else
 
 // USA: func_020420e8
 extern "C" ARM int func_020420e8(char* arg0, int arg1) {
@@ -80,4 +35,3 @@ extern "C" ARM int func_020420e8(char* arg0, int arg1) {
     }
     return var4 - 1;
 }
-#endif

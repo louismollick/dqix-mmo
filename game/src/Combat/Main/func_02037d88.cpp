@@ -4,13 +4,7 @@
 #include "Input/Input.h"
 #include "Resource/Brightness.h"
 
-#if defined(jpn)
-#define func_0202ae18 func_0202a9d0
-#endif
 
-#if defined(jpn)
-#define func_020100bc func_0200ff18
-#endif
 
 extern "C" void func_0202ae18(void);
 extern "C" void* GetZone3D_02012fe4(void);
@@ -63,15 +57,9 @@ extern "C" int SetBattleRecords_020ac494(void* records);
 
 extern "C" void StartFollowCameraZoomOut_020a2c8c(unsigned char* camera);
 
-#if defined(jpn)
-enum { Enum_02037d88_0 = 12, Enum_02037d88_0_2 = 0x2d4, Enum_02037d88_0_3 = 0x1d0,
-       Enum_02037d88_1060 = 0x444, Enum_02037d88_16384 = 0x3000, Enum_02037d88_128 = 0xe60,
-       Enum_02037d88_1788 = 0x4ec };
-#else
 enum { Enum_02037d88_0 = 0, Enum_02037d88_0_2 = 0, Enum_02037d88_0_3 = 0,
        Enum_02037d88_1060 = 0x424, Enum_02037d88_16384 = 0x4000, Enum_02037d88_128 = 0x80,
        Enum_02037d88_1788 = 0x6fc };
-#endif
 
 struct Struct_02037d88_5 {
     char unknown_0_[0x9b1 - Enum_02037d88_0_3];
@@ -241,7 +229,3 @@ extern "C" ARM void UpdateFieldPartyMember_02037d88(struct Struct_02037d88_7* pa
     }
 }
 
-void force_emission_of_vector3_copy_assignment_operator(Vector3fix* a)
-{
-    *a = *a;
-}

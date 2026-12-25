@@ -9,10 +9,6 @@
 #include "std_library_functions.h"
 #include <asmhacks.h>
 
-#ifdef jpn
-#define func_020a1df8 func_020a3b70
-#define func_020a1e54 func_020a3bcc
-#endif
 
 extern "C"
 {
@@ -23,62 +19,6 @@ extern "C"
     void func_020426bc(void*, char* buffer, int);
 }
 
-#ifdef jpn
-
-static inline CBool IsNextCharacterTwoBytes(int nextCh)
-{
-    unsigned char byte = nextCh;
-    return (byte >= 0x81 && byte <= 0x9f) || (byte >= 0xe0 && byte <= 0xfc); 
-}
-
-// JPN: func_020a5c20
-void RemoveFurigana(const char* src, char* dst)
-{  
-    if (dst == NULL)
-        return;
-
-    VectorizedMemset(dst, 0, 4);
-
-    unsigned int mode = 0;
-    int srcIndex;
-    int dstIndex = 0;
-    
-    for (srcIndex = 0; src[srcIndex] != '\0'; srcIndex++)
-    {
-        int inChar = src[srcIndex];
-
-        if (inChar == '[')
-        {
-            mode = 1;
-            continue;
-        }
-        
-        if (inChar == '/')
-        {
-            mode = 2;
-            continue;
-        }
-        
-        if (inChar == ']')
-        {
-            mode = 0;
-            continue;
-        }
-        
-        if (mode <= 1)
-        {
-            if (IsNextCharacterTwoBytes(inChar))
-                dst[dstIndex++] = src[srcIndex++];
-
-            dst[dstIndex] = src[srcIndex];
-            dstIndex++;
-        }
-    }
-    
-    dst[dstIndex] = 0;
-}
-
-#endif
 
 // USA: func_020a3ee4
 // JPN: func_020a5cfc
@@ -224,16 +164,11 @@ bool DetailedTreasureMapData::UpdateFollowingCompletion(bool levelledUp, unsigne
         return false;
 
     // Retrieving the name of the player character I guess?
-#ifndef jpn
     // Based on how the jpn version works, I would guess this is undoing the
     // custom text encoding (e.g. lowercase a is 0x2A vs ascii 0x61)
     void* playerRelatedPtr = *(void**)((intptr_t)GameState::GetInstance()->GetProtagonist() + 0x134);
     char asciiName[10] = { 0 };
     func_020426bc(playerRelatedPtr, asciiName, 1);
-#else
-    // 0200fc28 is the address in the japanese version
-    char* asciiName = *(char**)((intptr_t)GameState::GetInstance()->GetProtagonist() + 0x134);
-#endif
 
     discoveryState_ = DiscoveryState_Cleared;
 

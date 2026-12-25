@@ -1,11 +1,7 @@
 #include <globaldefs.h>
 #include "std_library_functions.h"
 
-#if defined(jpn)
-enum { Enum_ov025_021dcd5c_0 = 0x1f0 };
-#else
 enum { Enum_ov025_021dcd5c_0 = 0 };
-#endif
 
 // USA: ResetBattleSceneDeferredCalls_ov025_021dcd5c
 extern "C" ARM void ResetBattleSceneDeferredCalls_ov025_021dcd5c(void* battleScene) {

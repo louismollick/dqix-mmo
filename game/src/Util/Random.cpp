@@ -1,9 +1,6 @@
 #include <globaldefs.h>
 #include "Util/Random.h"
 
-#ifdef jpn
-#define data_020f0d5c data_020f0e54
-#endif
 
 extern char const data_020f0d5c[]; // "(no-name)"
 

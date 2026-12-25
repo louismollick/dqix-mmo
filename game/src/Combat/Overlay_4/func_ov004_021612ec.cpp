@@ -1,9 +1,5 @@
 #include <globaldefs.h>
-#if defined(jpn)
-enum{Enum_ov004_021612ec_6=4,Enum_ov004_021612ec_11=8,Enum_ov004_021612ec_7=6,Enum_ov004_021612ec_8=7};
-#else
 enum{Enum_ov004_021612ec_6=6,Enum_ov004_021612ec_11=0xb,Enum_ov004_021612ec_7=7,Enum_ov004_021612ec_8=8};
-#endif
 
 extern "C" int HasPartyMember_ov004_0215f74c(int menu, int partyMemberIndex);
 extern "C" void func_ov004_0215fdfc(void*);

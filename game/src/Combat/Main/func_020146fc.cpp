@@ -16,9 +16,6 @@ extern "C"
 }
 
 extern char data_020ef13a[];
-#if defined(jpn)
-#define data_020ef199 data_020ef0d5
-#endif
 extern char data_020ef199[];
 
 // KEEP-NAME

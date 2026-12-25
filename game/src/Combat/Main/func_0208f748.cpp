@@ -3,9 +3,6 @@
 #include "Grotto/Main/GrottoStruct.h"
 #include "Resource/GameResources.h"
 
-#if defined(jpn)
-#define func_0202ae18 func_0202a9d0
-#endif
 
 extern "C" void* GetZone3D_02012fe4(void* arg0);
 struct Vector3i;

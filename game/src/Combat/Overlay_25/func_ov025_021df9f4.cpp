@@ -4,11 +4,7 @@
 struct Struct_ov025_021df9f4 {
     char unknown_0_[0xc0];
     unsigned char unknown_c0_;
-#if defined(jpn)
-    char unknown_c1_[0x180 - 0xc1];
-#else
     char unknown1_c1_[0x18c - 0xc1];
-#endif
     unsigned int unknown_18c_;
 };
 

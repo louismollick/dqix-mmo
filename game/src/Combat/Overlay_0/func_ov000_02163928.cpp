@@ -1,9 +1,5 @@
 #include <globaldefs.h>
-#if defined(jpn)
-enum { Enum_ov000_02163928_30524 = 0x792c, Enum_ov000_02163928_30528 = 0x7930 };
-#else
 enum { Enum_ov000_02163928_30524 = 0x773c, Enum_ov000_02163928_30528 = 0x7740 };
-#endif
 #include "GameState/GameState.h"
 
 extern char gStartAnimationName_ov000_021838df[];

@@ -20,11 +20,7 @@ struct Struct_02081e18_2 {
 };
 
 struct Struct_020813ec {
-#if defined(jpn)
-    char unknown_0_[0x20];
-#else
     char unknown1_0_[0x2c];
-#endif
     int pBGLayers_2c_;
     Struct_02081e18_2* pWindows_30_;
     char unknown_34_[5];

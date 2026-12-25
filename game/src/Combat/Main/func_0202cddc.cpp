@@ -38,10 +38,7 @@ extern "C" ARM int func_0202cddc(void) {
     if (var1 == 0) {
         unsigned int var2 = gWirelessSearchSettings_02101680.unknown_6_;
         unsigned int var3 = (~var2) & (var2 - 1);
-        unsigned int var4;
-        asm {
-            clz var4, var3
-        }
+        unsigned int var4 = var3 ? __builtin_clz(var3) : 32;
         unsigned int var5 = 32 - var4;
         int var6 = var5 + 1;
         unsigned int var7;

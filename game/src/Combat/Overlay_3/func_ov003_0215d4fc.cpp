@@ -5,15 +5,8 @@
 #include "Resource/GameResources.h"
 #include "Resource/StringList.h"
 
-#if defined(jpn)
-#define func_0202ae18 func_0202a9d0
-#endif
 
-#if defined(jpn)
-enum { Enum_ov003_0215d4fc_0 = 0x18, Enum_ov003_0215d4fc_0_2 = -0x130, Enum_ov003_0215d4fc_1808 = 0x500 };
-#else
 enum { Enum_ov003_0215d4fc_0 = 0, Enum_ov003_0215d4fc_0_2 = 0, Enum_ov003_0215d4fc_1808 = 0x710 };
-#endif
 
 struct Struct_ov003_02154af4_3 {
     char unknown_0_[0x64];

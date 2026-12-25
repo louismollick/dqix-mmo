@@ -1,8 +1,5 @@
 #include <globaldefs.h>
 
-#if defined(jpn)
-#define func_020c54a4 func_020c6f70
-#endif
 
 // USA: func_020c54a4
 extern "C" ARM void func_020c54a4(int isEnabled, unsigned int type, unsigned int depthShift, unsigned short offset) {

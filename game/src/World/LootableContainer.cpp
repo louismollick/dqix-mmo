@@ -4,12 +4,6 @@
 #include "GameState/GameState.h"
 #include "Filesystem/FileIO.h"
 
-#ifdef jpn
-#define func_02032370 func_02031ea8
-
-#define data_02108e78 data_02108dbc
-#define data_02108e90 data_02108dd4
-#endif
 
 extern "C"
 {
@@ -17,7 +11,7 @@ extern "C"
     int func_02032370(int max);
 }
 
-struct {
+struct LootState {
     LootDistribution* distribution;
     LootableContainerManager* manager;
     SafeAllocator* allocator;

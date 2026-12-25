@@ -3,25 +3,6 @@
 #include "Memory/SafeAllocator.h"
 #include <globaldefs.h>
 #include "NitroSDK/Cache.h"
-#if defined(jpn)
-#define FIELD_1ba4 0x1a6c
-#define FIELD_2458 0x228c
-#define FIELD_1bc4 0x1a8c
-#define FIELD_38 0x20
-#define FIELD_1bd0 0x1a98
-#define FIELD_ec8 0xe20
-#define FIELD_1bd8 0x1aa0
-#define FIELD_2468 0x2298
-#define FIELD_1bd4 0x1a9c
-#define FIELD_810 0x774
-#define FIELD_828 0x78c
-#define FIELD_83c 0x7a0
-#define FIELD_850 0x7b4
-#define FIELD_864 0x7c8
-#define FIELD_878 0x7dc
-#define FIELD_88c 0x7f0
-#define FIELD_8a0 0x804
-#else
 #define FIELD_1ba4 0x1ba4
 #define FIELD_2458 0x2458
 #define FIELD_1bc4 0x1bc4
@@ -39,7 +20,6 @@
 #define FIELD_878 0x878
 #define FIELD_88c 0x88c
 #define FIELD_8a0 0x8a0
-#endif
 
 struct Struct_020466c8;
 struct BGControlSave_02074bd0;
@@ -52,7 +32,7 @@ extern "C" char *GetMessageWindow_020421a0();
 extern "C" void func_020466c8(Struct_020466c8 *arg0, int arg1);
 extern "C" void *GetParty_02010828(GameState *gameState);
 extern "C" void SendPartyMemberHeldItems_ov017_021cff8c(int memberIndex, int isForced);
-extern "C" void func_ov016_0218b5c0(int arg0, int arg1);
+extern "C" void func_ov017_0218b5c0(int arg0, int arg1);
 extern "C" void *GetFontLoader_02094a00();
 extern "C" void CancelFontLoad_02094ab0(void *loader);
 extern "C" void RestoreMainBGControl_02074bd0(BGControlSave_02074bd0 *save);
@@ -74,7 +54,7 @@ extern "C" ARM void DestroyFieldMenu_ov002_021556fc(char *menu) {
     for (int i = 0; i < party[0xf7c]; i++) {
         SendPartyMemberHeldItems_ov017_021cff8c((party + i)[0xf78], 0);
     }
-    func_ov016_0218b5c0(1, -1);
+    func_ov017_0218b5c0(1, -1);
     BackgroundLoader *backgroundLoader = BackgroundLoader::GetInstance();
     for (int taskIndex = 0; taskIndex < 5; taskIndex++) {
         if (((int *) (menu + FIELD_1ba4))[taskIndex] >= 0) {
@@ -106,9 +86,7 @@ extern "C" ARM void DestroyFieldMenu_ov002_021556fc(char *menu) {
         LoadToMainBG1CharacterData(*(void **) (menu + FIELD_1bd8), 0, 0x20);
     }
     *(void **) (menu + FIELD_1bd8) = 0;
-#if !defined(jpn)
     ResetFieldMenuItemSortList_ov002_0215b428((unsigned char *) menu);
-#endif
     PopSubOverlay_020a1f4c(1);
     if (*(void **) (menu + FIELD_2468) != 0) {
         DestroyAccoladeDisplay_ov023_021eb26c(*(void **) (menu + FIELD_2468));

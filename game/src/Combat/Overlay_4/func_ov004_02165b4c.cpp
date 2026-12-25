@@ -1,8 +1,5 @@
 #include <globaldefs.h>
 
-#if defined(jpn)
-#define func_ov004_02165b4c func_ov004_021663dc
-#endif
 
 extern "C" void QueueMenuScriptEntry_ov011_021848a0(int menu, int entryId);
 

@@ -46,11 +46,7 @@ extern "C" struct TextWindow_0205d0e0* FindTextWindow_0205d81c(struct TextWindow
 extern "C" void ShowPanelAbilityDescription_ov000_02179194(struct Struct_ov000_02179018* battleUI, struct Struct_ov000_02179018_2* panel);
 extern "C" void ConfigurePanelMenuCursors_ov000_0217ab8c(struct Struct_ov000_02179018_2* panel, int panelCount, int enemyTargetCount);
 extern "C" void BuildPanelAbilityListText_ov000_0217936c(struct Struct_ov000_02179018* battleUI, struct Struct_ov000_02179018_2* panel, void* buffer);
-#if defined(jpn)
-extern "C" void OpenTextWindow_0205d304(struct TextWindowManager_0205d81c* windowManager, void* text, int arg2, int isVerticallyCentered, int hasPageArrows, int isSizedToText, int margins);
-#else
 extern "C" void OpenTextWindow_0205d304(struct TextWindowManager_0205d81c* windowManager, void* text, int arg2, int isVerticallyCentered, int hasPageArrows, int isSizedToText, int margins, int font);
-#endif
 extern "C" void PositionAttachedWindowPair_ov000_02176210(struct TextWindowManager_0205d81c* windowManager, int windowId, int attachedWindowId);
 
 // USA: func_ov000_02179018
@@ -60,17 +56,9 @@ extern "C" ARM void func_ov000_02179018(struct Struct_ov000_02179018* arg0, stru
     int var1 = arg1->y_48_;
     ConfigurePanelMenuCursors_ov000_0217ab8c(arg1, arg2, arg3);
     struct TextWindowManager_0205d81c* var2 = &arg0->windowManager_188_;
-#if defined(jpn)
-    var2->unknown_a0_ = 0xe;
-#else
     var2->unknown_a0_ = 0x10;
-#endif
     var2->unknown_a2_ = 9;
-#if defined(jpn)
-    var2->unknown_a4_ = (var0 >> 3) + 9;
-#else
     var2->unknown_a4_ = (var0 >> 3) + 0x10;
-#endif
     var2->unknown_a6_ = var1 >> 3;
     var2->unknown_a8_ = 0xc;
     var2->unknown_aa_ = 8;
@@ -81,19 +69,10 @@ extern "C" ARM void func_ov000_02179018(struct Struct_ov000_02179018* arg0, stru
     if (GetMenuCursorItemCount_0205bafc(var2->unknown_54_) > 4) {
         var3 = 1;
     }
-#if defined(jpn)
-    void* var4 = *(void**)(GetMessageWindow_020421a0() + 0x28);
-    memset(var4, 0, 0x800);
-#else
     void* var4 = *(void**)(GetMessageWindow_020421a0() + 0x5c);
     memset(var4, 0, 0x960);
-#endif
     BuildPanelAbilityListText_ov000_0217936c(arg0, arg1, var4);
-#if defined(jpn)
-    OpenTextWindow_0205d304(var2, var4, 0, 0, var3, 1, 0);
-#else
     OpenTextWindow_0205d304(var2, var4, 0, 0, var3, 1, 0, 0);
-#endif
     struct TextWindow_0205d0e0* var5 = FindTextWindow_0205d81c(var2, 0x23);
     if (var5 != 0) {
         var5->palette_c2_ = 0;

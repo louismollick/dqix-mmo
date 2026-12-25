@@ -1,11 +1,7 @@
 #include <globaldefs.h>
 #include "Input/Input.h"
 
-#if defined(jpn)
-#define RG(u, j) (j)
-#else
 #define RG(u, j) (u)
-#endif
 
 struct TextWindowManager_0205d81c;
 struct TextWindow_0205d0e0;
@@ -37,16 +33,16 @@ extern "C" ARM int UpdatePageArrowTouch_ov002_02161b98(char *menu) {
     if (textWindow == 0) {
         goto ret0;
     }
-    short tileY = *(short *) ((char *) textWindow + 0xae);
-    short height = *(short *) ((char *) textWindow + 0xaa);
+    short tileY; tileY = *(short *) ((char *) textWindow + 0xae);
+    short height; height = *(short *) ((char *) textWindow + 0xaa);
     tileX = *(short *) ((char *) textWindow + 0xac);
-    short width = *(short *) ((char *) textWindow + 0xa8);
-    short bottomTileY = tileY;
+    short width; width = *(short *) ((char *) textWindow + 0xa8);
+    short bottomTileY; bottomTileY = tileY;
     rightTileX = tileX;
     rightTileX += width;
     bottomTileY += height;
-    int arrowRowTouchY = touchY;
-    int bottomY = (short) (bottomTileY * 8);
+    int arrowRowTouchY; arrowRowTouchY = touchY;
+    int bottomY; bottomY = (short) (bottomTileY * 8);
     if (bottomY - 16 <= arrowRowTouchY && arrowRowTouchY < bottomY) {
         windowManager = menu + RG(0x2c8 + 0xc00, 0xe20);
         if (GetCursorPageCount_0205c6e4((unsigned char *) windowManager) == 1) {

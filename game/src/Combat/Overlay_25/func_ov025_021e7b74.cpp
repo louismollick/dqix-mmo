@@ -3,9 +3,6 @@
 #include "Resource/GameResources.h"
 #include <std_library_functions.h>
 
-#if defined(jpn)
-#define func_ov017_021b8478 func_ov017_021b8988
-#endif
 
 struct Struct_02070f98_2;
 struct Struct_02070fe4;

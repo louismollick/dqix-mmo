@@ -2,25 +2,12 @@
 #include "std_library_functions.h"
 #include "GameState/GameState.h"
 
-#if defined(jpn)
-#define func_0202b2f0 func_0202aea0
-#endif
 
-#if defined(jpn)
-#define func_0202ae18 func_0202a9d0
-#endif
 
-#if defined(jpn)
-enum { Enum_ov003_02171550_1840 = 0x62c };
-enum { Enum_ov003_02171550_1836 = 0x628 };
-enum { Enum_ov003_02171550_1828 = 0x618 };
-enum { Enum_ov003_02171550_1820 = 0x61c };
-#else
 enum { Enum_ov003_02171550_1840 = 0x730 };
 enum { Enum_ov003_02171550_1836 = 0x72c };
 enum { Enum_ov003_02171550_1828 = 0x724 };
 enum { Enum_ov003_02171550_1820 = 0x71c };
-#endif
 
 struct LocalWireless_0202b2f0;
 struct Struct_ov003_02171550 {
@@ -74,8 +61,6 @@ extern "C" ARM void StartTagModeHosting_ov003_02171550(struct Struct_ov003_02171
     *(int*)((char*)tagMode + Enum_ov003_02171550_1836) = 0;
     *(int*)((char*)tagMode + Enum_ov003_02171550_1828) = 0;
     *(int*)((char*)tagMode + Enum_ov003_02171550_1820) = 0;
-#if !defined(jpn)
     *(int*)((char*)tagMode + 0x720) = 0;
-#endif
     tagMode->state_0_ = 1;
 }

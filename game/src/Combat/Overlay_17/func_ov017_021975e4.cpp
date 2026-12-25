@@ -7,9 +7,6 @@
 #include "Input/Input.h"
 #include "Resource/GameResources.h"
 
-#if defined(jpn)
-#define func_020d6c00 func_020d8608
-#endif
 
 typedef Struct_020134e0::Struct_02018300 Struct_02018300;
 

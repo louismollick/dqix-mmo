@@ -92,9 +92,7 @@ extern const char gDefeatedMonsterListBGPath_ov014_021897ac[];
 extern "C" ARM void LoadDefeatedMonsterListBG_ov014_021886f8(Struct_ov014_02186bc8* defeatedMonsterList)
 {
     SafeAllocator* allocators;
-#if !defined(jpn)
     GameState* gameState = GameState::GetInstance();
-#endif
     if (!(defeatedMonsterList->flags_17e_ & 0x10))
         return;
 
@@ -129,11 +127,7 @@ extern "C" ARM void LoadDefeatedMonsterListBG_ov014_021886f8(Struct_ov014_02186b
         ((BGLayer*)(&backgroundLayer))->SetPriority(2);
         ((BGLayer*)((BGLayer_0204b12c*)&backgroundLayer))->AllocateIndexBuffer((SafeAllocator*)(&allocators[1]));
         ((BGLayer*)((BGLayer_02020cb8_5*)&backgroundLayer))->SetOffset(0, 0);
-#if defined(jpn)
-        ((BGLayer*)((BGLayer_0204af38*)&backgroundLayer))->AllocateSprites(1, (SafeAllocator*)(&allocators[1]));
-#else
         ((BGLayer*)((BGLayer_0204af38*)&backgroundLayer))->AllocateSprites(5, (SafeAllocator*)(&allocators[1]));
-#endif
         for (int i = 1; i < bgFileCount; i++)
         {
             void* bgFileData = GetFileInPACByIndex((void*)((PacEntry_02020aec*)bgPacData), i, (const char**)(&fileName), (unsigned int*)((int*)&bgFileSize));
@@ -143,7 +137,6 @@ extern "C" ARM void LoadDefeatedMonsterListBG_ov014_021886f8(Struct_ov014_02186b
         backgroundLoader->RemoveTask(defeatedMonsterList->bgLoadTaskId_16c_);
         defeatedMonsterList->bgLoadTaskId_16c_ = -1;
 
-#if !defined(jpn)
         int language = func_0200fb08((Struct_02000c9c_8*)gameState);
         int languageSpriteIndex = 0;
         switch (language)
@@ -161,14 +154,11 @@ extern "C" ARM void LoadDefeatedMonsterListBG_ov014_021886f8(Struct_ov014_02186b
             languageSpriteIndex = 4;
             break;
         }
-#endif
         ((BGLayer*)((BGLayer_0204b010*)&backgroundLayer))->PrepareIndexBuffer((void*)(0));
         ((BGLayer*)((BGLayer_0204b988*)&backgroundLayer))->BlitSpriteByIndex(0, 0, 0, 0xffff);
 
-#if !defined(jpn)
         if (languageSpriteIndex != 0)
             ((BGLayer*)((BGLayer_0204b8d0*)&backgroundLayer))->BlitSpriteByIndex(languageSpriteIndex, 0, 0, 0x16, 2, 9, 2, 0xffff);
-#endif
         ((BGLayer*)((BGLayer_02020cb8_2*)&backgroundLayer))->CleanCacheAndUploadIndexBuffer((const void*)(0));
 
         allocators[1].Reset();

@@ -1,13 +1,7 @@
 #include <globaldefs.h>
 #include "Combat/SearchEntry.h"
 
-#if defined(jpn)
-#define func_0205e57c func_0205f868
-#endif
 
-#if defined(jpn)
-#define func_0202ae18 func_0202a9d0
-#endif
 
 struct Struct_0205e3ec { unsigned int unknown_0_[4]; };
 struct LocalWirelessPacket_0205e330_3 { unsigned char kind_0_; unsigned char sequenceNumber_1_; unsigned char unknown_2_[2]; struct Struct_0205e3ec payload_4_; };

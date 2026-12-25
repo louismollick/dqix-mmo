@@ -1,18 +1,9 @@
-#if defined(jpn)
-#define data_ov015_021942a2 data_ov015_02194f64
-extern const char gPlayerOperationMenuLabel_ov015_jpn_021950a5[];
-extern const char gCharacterOperationMenuLabel_ov015_jpn_021950c3[];
-extern const char gNoEntriesText_ov015_jpn_021950f0[];
-#endif
 #include <globaldefs.h>
 #include "NitroSDK/Memory/AllocatorUnion.h"
 #include "std_library_functions.h"
 #include "Resource/BCFG.h"
 #include "Resource/GameStrings.h"
 
-#if defined(jpn)
-#define func_02012da4 func_02012b6c
-#endif
 
 struct Struct_ov015_02192700 { char unknown_0_[0x40]; };
 
@@ -277,21 +268,13 @@ extern "C" ARM void BuildViewerMenu_ov015_02192700(struct Struct_ov015_02192700_
             func_020294cc(&scene->textMenu_2c4_, gSkillCameraMenuLabel_ov015_021944d4);
             break;
         case 34:
-#if defined(jpn)
-            func_020294cc(&scene->textMenu_2c4_, gPlayerOperationMenuLabel_ov015_jpn_021950a5);
-#else
             func_020294cc(&scene->textMenu_2c4_, data_ov015_021942a2);
-#endif
             break;
         case 35:
             func_020294cc(&scene->textMenu_2c4_, gOptionMenuLabel_ov015_021944e3);
             break;
         case 36:
-#if defined(jpn)
-            func_020294cc(&scene->textMenu_2c4_, gCharacterOperationMenuLabel_ov015_jpn_021950c3);
-#else
             func_020294cc(&scene->textMenu_2c4_, data_ov015_021942a2);
-#endif
             break;
         case 38:
             func_020294cc(&scene->textMenu_2c4_, gInfoMenuLabel_ov015_021944ec);
@@ -323,11 +306,7 @@ extern "C" ARM void BuildViewerMenu_ov015_02192700(struct Struct_ov015_02192700_
             }
             if (i == 0) {
                 InitTextMenuEntry_0202949c((char*)scene->pMenuEntries_344_);
-#if defined(jpn)
-                func_020294cc(scene->pMenuEntries_344_, gNoEntriesText_ov015_jpn_021950f0);
-#else
                 func_020294cc(scene->pMenuEntries_344_, GetGameString((eGameString)(1000)));
-#endif
                 AddTextMenuEntry_0202a944((Struct_0202a944_2*)&scene->textMenu_2c4_, (Struct_0202a944*)scene->pMenuEntries_344_);
                 i = 1;
             } else {

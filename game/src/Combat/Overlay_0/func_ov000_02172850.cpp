@@ -1,10 +1,6 @@
 #include <globaldefs.h>
 
-#if defined(jpn)
-#define REGION_OFFSET_0 0xbf0
-#else
 #define REGION_OFFSET_0 0xaf0
-#endif
 
 #include "Memory/SafeAllocator.h"
 

@@ -100,13 +100,7 @@ void Nitro3DRenderConfig::SubmitToFifo()
 {
     Nitro3DRenderConfig* instance = &g_nitro3DRenderConfig;
     uint32_t* commands = 
-#if defined(usa)
     (uint32_t*)0x0210a010; // i hate this
-#elif defined(jpn)
-    (uint32_t*)0x02109cc8;
-#else
-#error need to hardcode address of RenderConfig instance
-#endif
     Nitro3Di_SendFifoCommand(instance->magicCommands_0, commands + 1, 0x3e);
 
     instance->flags &= ~(1 << RENDER_CONFIG_FLAG_0);

@@ -6,13 +6,8 @@ extern "C" void DrawItemInfoPanelPlaces_ov023_021db634(void* layout, void* textW
 extern "C" int LoadTextWindowToItemInfoPanelBG_ov023_021ddc98(void* textWindow, int characterDataOffset, unsigned short paletteIndex, int isMainBG1);
 extern int data_ov023_021ff9e0[];
 
-#if defined(jpn)
-#define TEXT_FLAGS 0x6f0
-#define TEXT_POSITION 0x6d8
-#else
 #define TEXT_FLAGS 0x774
 #define TEXT_POSITION 0x75c
-#endif
 
 // USA: func_ov023_021e0eb8
 extern "C" ARM void func_ov023_021e0eb8(void* arg0) {

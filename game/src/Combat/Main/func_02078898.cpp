@@ -35,11 +35,7 @@ struct Struct_02078898 {
     unsigned char isStoppedByWall_17c_;
 };
 
-#if defined(jpn)
-enum { Enum_02078898_1844 = 0x524 };
-#else
 enum { Enum_02078898_1844 = 0x734 };
-#endif
 
 // USA: EnterFieldMonsterAlertState_02078898
 extern "C" ARM int EnterFieldMonsterAlertState_02078898(struct Struct_02078898* monster) {

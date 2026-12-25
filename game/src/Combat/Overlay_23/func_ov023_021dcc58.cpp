@@ -6,11 +6,7 @@ extern "C" unsigned int GetSubBG2ScreenBase(void);
 
 // USA: SetupItemInfoPanelSubScreenBGs_ov023_021dcc58
 extern "C" ARM void SetupItemInfoPanelSubScreenBGs_ov023_021dcc58(void* panel) {
-#if defined(jpn)
-    if (*(signed char*)((char*)panel + 0x6f8) != 1) return;
-#else
     if (*(signed char*)((char*)panel + 0x77c) != 1) return;
-#endif
 
     unsigned short* bgControl = (unsigned short*)0x4001008;
     bgControl[0] = (bgControl[0] & 0x43) | 0xf00;

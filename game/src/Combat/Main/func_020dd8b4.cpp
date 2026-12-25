@@ -1,14 +1,7 @@
 #include <globaldefs.h>
-#if defined(jpn)
-enum { Enum_020dd8b4_336 = 0x144 };
-#else
 enum { Enum_020dd8b4_336 = 0x150 };
-#endif
 #include "GameState/GameState.h"
 
-#if defined(jpn)
-#define func_02053c6c func_02054fe4
-#endif
 struct Struct_020dd8b4 { unsigned int unknown_0_; unsigned int deftness_4_0_ : 10; unsigned int unknown_5_2_ : 22; };
 struct Struct_020dd8b4_2 { char unknown_0_[0x134]; BaseCombatStats* pBaseStats_134_; char unknown_138_[Enum_020dd8b4_336 - 0x138]; Struct_020dd8b4* pPartyMemberData_150_; };
 struct Struct_020dd8b4_3 { int pCandidateItem_0_; char unknown_4_[0x30]; };

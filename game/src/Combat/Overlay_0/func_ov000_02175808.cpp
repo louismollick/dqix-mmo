@@ -2,16 +2,8 @@
 #include <std_library_functions.h>
 #include "GameState/GameState.h"
 
-#if defined(jpn)
-struct Struct_ov000_02175808_2 { char unknown_0_[0x8b8]; int unknown_950_; };
-#else
 struct Struct_ov000_02175808_2 { char unknown_0_[0x950]; int unknown_950_; };
-#endif
-#if defined(jpn)
-struct Struct_ov000_02175808_3 : GameObject { char unknown_13c_[8]; Struct_ov000_02175808_2* unknown_150_; };
-#else
 struct Struct_ov000_02175808_3 : GameObject { char unknown_13c_[0x14]; Struct_ov000_02175808_2* unknown_150_; };
-#endif
 struct TextWindowManager_0205d6a0 { int unknown_0_; };
 struct Struct_ov000_021735d0_3 {
     char unknown_0_[0x10];
@@ -23,11 +15,7 @@ struct Struct_ov000_021735d0_3 {
     int selectedMemberIndex_17c_;
     char unknown_180_[8];
     TextWindowManager_0205d6a0 unknown_188_;
-#if defined(jpn)
-    char unknown_18c_[0x1f98-0x18c];
-#else
     char unknown1_18c_[0x1d60-0x18c];
-#endif
     unsigned char unknown_1d60_[8];
     signed char unknown_1d68_;
     char unknown_1d69_[4];

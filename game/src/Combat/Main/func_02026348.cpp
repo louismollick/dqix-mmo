@@ -1,13 +1,7 @@
 #include <globaldefs.h>
 
-#if defined(jpn)
-#define data_020fdcce data_020fda36
-#define LIST_VALUES 0x6ac
-#define LIST_COUNT 0x6b0
-#else
 #define LIST_VALUES 0x758
 #define LIST_COUNT 0x75c
-#endif
 extern unsigned char data_020fdcce;
 
 // USA: SetSubScreenPartyOrder_02026348

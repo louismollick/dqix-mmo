@@ -4,11 +4,7 @@
 #include "Filesystem/BackgroundLoader.h"
 #include "Graphics/TextureArena.h"
 
-#if defined(jpn)
-#define RG(u, j) (j)
-#else
 #define RG(u, j) (u)
-#endif
 
 struct TextureVRAMArea_0203d028;
 struct BattleAction_ov000_0215440c_2 { unsigned short unknown_0_; };

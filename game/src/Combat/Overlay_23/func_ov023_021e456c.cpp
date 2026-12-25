@@ -1,14 +1,7 @@
-#if defined(jpn)
-enum {Enum_ov023_021e456c_1588=0x56c, Enum_ov023_021e456c_1276=0x4f8, Enum_ov023_021e456c_296=0x124, Enum_ov023_021e456c_300=0x128, Enum_ov023_021e456c_308=0x130};
-#else
 enum {Enum_ov023_021e456c_1588=0x634, Enum_ov023_021e456c_1276=0x4fc, Enum_ov023_021e456c_296=0x128, Enum_ov023_021e456c_300=0x12c, Enum_ov023_021e456c_308=0x134};
-#endif
 #include <globaldefs.h>
 #include "GameState/GameState.h"
 
-#if defined(jpn)
-#define func_02053c6c func_02054fe4
-#endif
 
 extern "C" int GetCharacterModelObject_ov023_021e6194(int characterModel);
 

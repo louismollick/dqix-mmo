@@ -1,15 +1,8 @@
 #include <globaldefs.h>
 
-#if defined(jpn)
-enum { Enum_020dcc20_452 = 0x1b8 };
-#else
 enum { Enum_020dcc20_452 = 0x1c4 };
-#endif
 #include "GameState/GameState.h"
 
-#if defined(jpn)
-#define func_02053c6c func_02054fe4
-#endif
 
 extern "C" int func_02053c6c(unsigned char* gameObject);
 

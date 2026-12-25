@@ -1,9 +1,4 @@
-#if defined(jpn)
-#define R(j,u) (j)
-#define data_ov013_02187d98 data_ov013_02188ccc
-#else
 #define R(j,u) (u)
-#endif
 #include <globaldefs.h>
 #include "std_library_functions.h"
 
@@ -21,11 +16,7 @@ extern "C" void SetTouchMenuCursorIndex_0205bcdc(struct MenuCursor_0205bcdc* cur
 
 extern "C" void SetMenuCursorIndex_0205bb04(void* cursor, int index);
 extern "C" void BuildSkillPointAllocationYesNoWindowText_ov013_02185be0(void* allocationWindows, void* buffer);
-#if defined(jpn)
-extern "C" void OpenTextWindow_0205d304(void* windowManager, void* text, int arg2, int isVerticallyCentered, int hasPageArrows, int isSizedToText, int margins);
-#else
 extern "C" void OpenTextWindow_0205d304(void* windowManager, void* text, int arg2, int isVerticallyCentered, int hasPageArrows, int isSizedToText, int margins, int font);
-#endif
 
 extern int data_ov013_02187d98;
 
@@ -50,11 +41,7 @@ extern "C" ARM void OpenSkillPointAllocationYesNoWindow_ov013_02185aac(unsigned 
 
     BuildSkillPointAllocationYesNoWindowText_ov013_02185be0(allocationWindows, *(void**)(allocationWindows + R(0x5e0, 0x658)));
 
-#if defined(jpn)
-    OpenTextWindow_0205d304(allocationWindows + R(0x34, 0x38), *(void**)(allocationWindows + R(0x5e0, 0x658)), 0, 0, 0, 1, (int)&data_ov013_02187d98);
-#else
     OpenTextWindow_0205d304(allocationWindows + R(0x34, 0x38), *(void**)(allocationWindows + R(0x5e0, 0x658)), 0, 0, 0, 1, (int)&data_ov013_02187d98, 1);
-#endif
 
     allocationWindows[R(0xe5, 0xe9)] = 3;
     *(int*)(allocationWindows + R(0x3c, 0x40)) = 1;

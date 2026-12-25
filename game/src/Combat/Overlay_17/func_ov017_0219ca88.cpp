@@ -6,13 +6,7 @@
 #include "Resource/Brightness.h"
 #include "Combat/Main/CopyRecord0200fbb4.h"
 
-#if defined(jpn)
-#define func_0205ec34 func_0205ff20
-#endif
 
-#if defined(jpn)
-#define func_020100bc func_0200ff18
-#endif
 
 
 struct Struct_ov009_0218aa28 { int unknown_0_, unknown_4_, unknown_8_; };
@@ -34,11 +28,7 @@ struct Struct_ov017_0219ca88_2 {
     unsigned char unknown_64_[8];
     int unknown_6c_;
 };
-#if defined(jpn)
-enum { Enum_ov017_0219ca88_396 = 0x180 };
-#else
 enum { Enum_ov017_0219ca88_396 = 0x18c };
-#endif
 struct Struct_ov017_0219ca88_3 { unsigned char kind_0_, unknown_1_; unsigned short unknown_2_; unsigned char unknown_4_; Struct_ov017_0219ca88_2* pZoneExit_8_; int unknown_c_; unsigned short angleOffset_10_, unknown_12_; };
 struct Struct_ov017_0219ca88 { unsigned int unknown_0_, unknown_4_, unknown_8_, zoneId_c_; unsigned char unknown_10_[0x24]; };
 

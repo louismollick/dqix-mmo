@@ -4,15 +4,8 @@
 #include "NitroSDK/Memory/AllocatorUnion.h"
 #include "Resource/Brightness.h"
 
-#if defined(jpn)
-#define func_020a1df8 func_020a3b70
-#endif
 
-#if defined(jpn)
-enum { Enum_ov017_021bacd8_62524 = 0xf454, Enum_ov017_021bacd8_1020 = 0x414 };
-#else
 enum { Enum_ov017_021bacd8_62524 = 0xf43c, Enum_ov017_021bacd8_1020 = 0x3fc };
-#endif
 
 extern "C" int GetFollowCamera_020100f8(char* gameState);
 extern "C" void SetCameraFlags_020a28a0(unsigned char* camera, unsigned char flags);

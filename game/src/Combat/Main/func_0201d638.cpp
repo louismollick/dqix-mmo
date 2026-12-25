@@ -5,9 +5,6 @@
 #include "World/ZoneFeatures.h"
 #include "Combat/Main/ElementLookup.h"
 
-#if defined(jpn)
-#define func_02011584 func_020112f4
-#endif
 
 struct Vector3i;
 

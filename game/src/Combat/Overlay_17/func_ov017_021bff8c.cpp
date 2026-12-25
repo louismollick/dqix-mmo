@@ -2,9 +2,6 @@
 #include "GameState/GameState.h"
 #include "Resource/GameResources.h"
 
-#if defined(jpn)
-#define func_ov017_021b8478 func_ov017_021b8988
-#endif
 
 struct Party_02048150;
 extern "C" int IsInParty_02086ef0(Party_02048150* party, int objectIndex);
@@ -27,29 +24,17 @@ struct QueueNode_0201bdac;
 extern "C" void AppendToQueue_020469b4(Queue_0201bdac_2* queue, QueueNode_0201bdac* node);
 
 struct Struct_ov017_021bff8c {
-#if defined(jpn)
-    char unknown_0_[0x34ec];
-#else
     char unknown1_0_[0x36fc];
-#endif
     Queue_0201bdac_2* pTaskQueue_36fc_;
     char unknown_3700_[0x3718 - 0x3700];
     void* pBattleManager_3718_;
-#if defined(jpn)
-    char unknown_350c_[0x38fc - 0x350c];
-#else
     char unknown_371c_[0x3b1c - 0x371c];
-#endif
     Struct_ov017_021c0124* pCallToArmsTask_3b1c_;
 };
 
 // USA: StartCallToArms_ov017_021bff8c
 extern "C" ARM void StartCallToArms_ov017_021bff8c(Struct_ov017_021bff8c* gameResources, unsigned char callerIndex) {
-#if defined(jpn)
- enum {Enum_ov017_021bff8c_434=0x1a6,Enum_ov017_021bff8c_2456=0x868};
-#else
  enum {Enum_ov017_021bff8c_434=0x1b2,Enum_ov017_021bff8c_2456=0x998};
-#endif
     if (IsInParty_02086ef0((Party_02048150*)GetParty_02010828(GameState::GetInstance()), 0) == 0) {
         int isInSameBattle = 0;
         int isBusy = 0;

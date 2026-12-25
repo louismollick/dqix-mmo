@@ -1,18 +1,8 @@
-#if defined(jpn)
-#define R(j,u) (j)
-#define func_ov024_021f6f10 func_ov023_021f6f10
-#else
 #define R(j,u) (u)
-#endif
 #include <globaldefs.h>
 
 extern "C" void* GetMenuObjectList_ov011_021849c8(void*);
-#if defined(jpn)
-#define func_ov024_021f6f10 func_ov023_021f6f10
-extern "C" int func_ov024_021f6f10(void* arg0);
-#else
-extern "C" int func_ov024_021f6f10(void* arg0);
-#endif
+extern "C" int func_ov023_021f6f10(void* arg0);
 extern "C" int func_ov004_021537a8(void* arg0, int arg1, int arg2);
 extern "C" int func_ov023_021e1de8(void* arg0, int arg1, int arg2, int arg3);
 
@@ -41,7 +31,7 @@ extern "C" Struct_ov004_02154e64* FindMenuObjectById_ov023_021f6880(void*, int);
 extern "C" ARM int func_ov004_02154e64(void* arg0) {
     Struct_ov004_02154e64* var0 = FindMenuObjectById_ov023_021f6880(GetMenuObjectList_ov011_021849c8(arg0), 0x39);
     if (!var0) return 0;
-    if (func_ov024_021f6f10(var0) != 0x12) return 0;
+    if (func_ov023_021f6f10(var0) != 0x12) return 0;
     void* var1 = var0->inline_ov004_02154e64_39();
     if (!var0) return 0;
     unsigned short var2 = 0x1a;

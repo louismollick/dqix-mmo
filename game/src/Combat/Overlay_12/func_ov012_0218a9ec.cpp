@@ -1,11 +1,7 @@
 #include <globaldefs.h>
 #include "GameState/GameState.h"
 
-#if defined(jpn)
-enum { Enum_ov012_0218a9ec_5108 = 0x144c, Enum_ov012_0218a9ec_4924 = 0x1314, Enum_ov012_0218a9ec_4984 = 0x1348, Enum_ov012_0218a9ec_22172 = 0x543c };
-#else
 enum { Enum_ov012_0218a9ec_5108 = 0x13f4, Enum_ov012_0218a9ec_4924 = 0x133c, Enum_ov012_0218a9ec_4984 = 0x1378, Enum_ov012_0218a9ec_22172 = 0x569c };
-#endif
 
 struct StringListEntry_02072a68 {
     short id_0_;

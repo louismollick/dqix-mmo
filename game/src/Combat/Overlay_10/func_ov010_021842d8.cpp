@@ -3,9 +3,6 @@
 #include "Memory/SafeAllocator.h"
 #include "GameState/GameState.h"
 
-#if defined(jpn)
-#define func_02012da4 func_02012b6c
-#endif
 
 extern AllocatorUnion gMainHeap_02114e20;
 

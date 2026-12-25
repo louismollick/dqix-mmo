@@ -5,25 +5,8 @@
 #include "std_library_functions.h"
 #include <globaldefs.h>
 
-#if defined(jpn)
-#define func_020d84f8 func_020d9e5c
-#define func_020d8524 func_020d9e88
 
-#define func_020ca95c func_020cc428
-
-#define data_01ffd998 data_01ffd9b8
-#define data_01ffd99c data_01ffd9bc
-#define data_01ffda90 data_01ffdabc
-
-#define data_020f2384 data_020f24d0
-#define data_020f27b8 data_020f2974
-#endif
-
-#if defined(usa)
 #define NUM_CACHED_FILES 61
-#elif defined(jpn)
-#define NUM_CACHED_FILES 64
-#endif
 
 extern "C"
 {
@@ -420,9 +403,6 @@ unsigned int ExtendedNitroVM::DecompressBytes(void* output,
     unsigned int metadata = 0;
 
     const unsigned int* pMaxLength = data_020f2384;
-#if defined(jpn)
-    pMaxLength++;
-#endif
     if (metadataLength >= *pMaxLength)
         metadataLength = *pMaxLength;
     

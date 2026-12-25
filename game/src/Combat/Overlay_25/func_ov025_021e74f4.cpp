@@ -7,11 +7,7 @@ struct Struct_ov025_021e74f4_2 {
     unsigned short fadeLength_a_;
 };
 struct Struct_ov025_021e74f4 {
-#if defined(jpn)
-    char unknown_0_[0x71c4];
-#else
     char unknown1_0_[0x6fd4];
-#endif
     unsigned char unknown_6fd4_;
 };
 extern "C" Struct_ov025_021e74f4* GetBattleScene_ov000_02160130();

@@ -2,11 +2,7 @@
 
 struct Struct_ov017_021bd35c { unsigned short unknown_0_, unknown_2_, unknown_4_, unknown_6_, unknown_8_; };
 struct Struct_ov017_021bd35c_2 { unsigned char unknown_0_[
-#if defined(jpn)
-0x14c
-#else
 0x150
-#endif
 ]; unsigned short unknown_150_, unknown_152_, unknown_154_, unknown_156_, unknown_158_; };
 
 // USA: func_ov017_021bd35c

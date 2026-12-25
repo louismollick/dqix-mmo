@@ -7,13 +7,8 @@ extern "C" void* GetMenuObjectList_ov011_021849c8(void*);
 extern "C" void* FindMenuObjectById_ov023_021f6880(void*, int);
 extern "C" void MoveMenuObjectToEmptyTextLabel_ov004_021536e0(void*, int, int);
 extern "C" int RedrawMenuWindow_ov023_021f809c(void*, void*);
-#if defined(jpn)
-extern "C" unsigned int func_ov023_021f6f10(void* arg0);
+extern "C" int func_ov023_021f6f10(void* arg0);
 #define NODE_KIND_CALL func_ov023_021f6f10
-#else
-extern "C" int func_ov024_021f6f10(void* arg0);
-#define NODE_KIND_CALL func_ov024_021f6f10
-#endif
 
 struct Struct_ov004_02154250 { char unknown_0_[0xe0]; void (*unknown_e0_)(void*, int); };
 struct Struct_ov004_02154250_2 { struct Struct_ov004_02154250* unknown_0_; };
@@ -38,9 +33,7 @@ extern "C" ARM int func_ov004_02154250(void* arg0) {
     if (!var5) return 0;
     var5->unknown_0_->unknown_e0_(var5, var0);
 
-#if !defined(jpn)
     MoveMenuObjectToEmptyTextLabel_ov004_021536e0(arg0, 0x14, 0x19);
-#endif
 
     void* var6 = FindMenuObjectById_ov023_021f6880(var3, 0x10);
     if (!var6) return 0;

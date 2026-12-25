@@ -266,7 +266,8 @@ extern "C" ARM void func_020bf79c(Struct_020bf79c_2* arg0) {
                     unsigned int var22;
 
                     if (var7 == 0) {
-                        *var18 = *((Struct_020bf79c*)var19)++;
+                        *var18 = *(Struct_020bf79c*)var19;
+                        var19 += sizeof(Struct_020bf79c);
                     }
 
                     var22 = var7 + var10;

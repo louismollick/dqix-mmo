@@ -4,25 +4,10 @@
 #include "Graphics/Vector.h"
 #include "Resource/GameResources.h"
 
-#if defined(jpn)
-#define func_0206dfb0 func_0206f104
-#endif
 
-#if defined(jpn)
-#define func_0205ec34 func_0205ff20
-#endif
 
-#if defined(jpn)
-#define func_0202ae18 func_0202a9d0
-#endif
 
-#if defined(jpn)
-#define data_020e88a8 data_020e89bc
-struct Struct_020733d8_2;
-enum { Enum_020733d8_24 = 0x14, Enum_020733d8_96 = 0x5c };
-#else
 enum { Enum_020733d8_24 = 0x18, Enum_020733d8_96 = 0x60 };
-#endif
 
 extern "C" void* func_0205ec34(void);
 extern "C" int func_0206dfb0(int arg0, unsigned char* arg1, int arg2);
@@ -149,9 +134,7 @@ extern "C" ARM void UpdateFieldMonsterSpawn_020733d8(unsigned char* activeZone, 
     struct Struct_020733d8_3 fetchedPartyMemberPosition;
 
     for (i = 0; i < 4; i++) {
-#if !defined(jpn)
         encounterGroup = 0;
-#endif
 
         do {
             struct Struct_020733d8_3 fetchedLeaderPosition;
@@ -531,7 +514,3 @@ extern "C" ARM void UpdateFieldMonsterSpawn_020733d8(unsigned char* activeZone, 
     }
 }
 
-void force_emission_of_vector3_copy_assignment_operator(Vector3fix* a)
-{
-    *a = *a;
-}

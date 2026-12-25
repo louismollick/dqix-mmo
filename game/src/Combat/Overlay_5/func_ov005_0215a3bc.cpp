@@ -1,14 +1,7 @@
 #include <globaldefs.h>
 #include "Resource/GameResources.h"
-#if defined(jpn)
-#define R(j,u) (j)
-#else
 #define R(j,u) (u)
-#endif
 
-#if defined(jpn)
-#define func_ov005_0215a3bc func_ov005_0215b910
-#endif
 
 struct Struct_ov005_02153954 {
     char unknown_0_[R(0x3d44, 0x3dcc)];

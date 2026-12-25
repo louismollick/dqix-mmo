@@ -3,13 +3,7 @@
 #include <globaldefs.h>
 #include "Resource/Brightness.h"
 
-#if defined(jpn)
-#define func_02053c6c func_02054fe4
-#endif
 
-#if defined(jpn)
-#define func_0202ae18 func_0202a9d0
-#endif
 
 extern "C" {
 int GetMenuLayoutWindowFirstSelectableTextId_02080468(void *, int);
@@ -53,11 +47,7 @@ void *GetQuestManager_02094d6c(void);
 int UpdateAbbeyEffectLoad_ov003_02158754(void *);
 }
 
-#if defined(jpn)
-#define JPN_OFS(j, u) (j)
-#else
 #define JPN_OFS(j, u) (u)
-#endif
 
 extern char gSoundEffectManager_02108760[];
 extern char gMusicManager_02109bf4[];
@@ -99,11 +89,7 @@ struct Struct_ov003_0215704c_5 {
     char unknown_c_[0x18 - 0xc];
     void *pMenuLayout_18_;
     char unknown_1c_[0x80 - 0x1c];
-#if defined(jpn)
-    char keyRepeat_80_[0x174 - 0x80];
-#else
     char keyRepeat_80_[0x178 - 0x80];
-#endif
     char itemTable_178_[0x1d0 - 0x178];
     int taskID_1d0_;
     int elapsedTicks_1d4_;
@@ -144,11 +130,7 @@ extern "C" ARM void UpdateAbbeyVocationChange_ov003_0215704c(struct Struct_ov003
             abbey->vocationCursorTextId_1e4_ = GetMenuLayoutWindowFirstSelectableTextId_02080468(menuLayout, abbey->windowId_1e6_);
             abbey->currentTextId_1e8_ = abbey->vocationCursorTextId_1e4_;
         }
-#if defined(jpn)
-        ((short *) menuLayout)[0x2a / 2] = abbey->vocationCursorTextId_1e4_;
-#else
         ((short *) menuLayout)[0x36 / 2] = abbey->vocationCursorTextId_1e4_;
-#endif
         ShowAbbeyVocationList_ov003_02158480(abbey);
         ResetKeyRepeat_0208203c(abbey->keyRepeat_80_);
         abbey->pCursorTextId_8_   = 0;
@@ -209,11 +191,7 @@ extern "C" ARM void UpdateAbbeyVocationChange_ov003_0215704c(struct Struct_ov003
             abbey->step_1f9_ = 0;
         }
     } else if (step == 4) {
-#if defined(jpn)
-        abbey->taskID_1d0_  = BackgroundLoader::GetInstance()->QueueLoadGP1(gItemDataPath_020f2a38, 0);
-#else
         abbey->taskID_1d0_  = BackgroundLoader::GetInstance()->QueueLoadFileInGP2(gItemDataPath_020f2a38, data_020f2a30, 0);
-#endif
         abbey->step_1f9_ = abbey->step_1f9_ + 1;
     } else if (step == 5) {
         BackgroundLoader *backgroundLoader = BackgroundLoader::GetInstance();

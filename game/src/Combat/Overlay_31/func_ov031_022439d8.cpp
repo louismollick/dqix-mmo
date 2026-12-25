@@ -4,9 +4,6 @@
 #include "Memory/SafeAllocator.h"
 #include "Resource/GameResources.h"
 
-#if defined(jpn)
-#define func_020d6c00 func_020d8608
-#endif
 
 struct GlobalFlags_02038598_4;
 
@@ -40,11 +37,7 @@ extern "C" ARM int CloseWirelessSession_ov031_022439d8(Struct_ov031_022439d8* wi
 	if (currentLeader != 0) {
 		EnablePlayerControl_020397c0(currentLeader);
 	}
-#if defined(jpn)
-	*(int*)((char*)gameResources + 0x41e4) = 0;
-#else
 	*(int*)((char*)gameResources + 0x4494) = 0;
-#endif
 	if (wirelessSession->accessPointInfoLoadTaskId_39c_ >= 0) {
 		backgroundLoader->RemoveTask(wirelessSession->accessPointInfoLoadTaskId_39c_);
 		wirelessSession->accessPointInfoLoadTaskId_39c_ = -1;

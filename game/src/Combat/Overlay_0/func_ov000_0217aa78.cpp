@@ -1,20 +1,11 @@
 #include <globaldefs.h>
 
-#if defined(jpn)
-#define REGION_OFFSET_0 0x800
-#define REGION_OFFSET_1 0xc8
-#define REGION_OFFSET_2 0xca
-#else
 #define REGION_OFFSET_0 0x900
 #define REGION_OFFSET_1 0x60
 #define REGION_OFFSET_2 0x62
-#endif
 
 #include "GameState/GameState.h"
 
-#if defined(jpn)
-#define func_02053c6c func_02054fe4
-#endif
 
 extern "C" int func_02053c6c(unsigned char* arg0);
 extern "C" int GetPanelSpell_ov000_02171674(void* panel, int index);

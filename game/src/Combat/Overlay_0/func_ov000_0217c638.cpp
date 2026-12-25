@@ -1,13 +1,7 @@
 #include <globaldefs.h>
 #include "GameState/GameState.h"
 
-#if defined(jpn)
-#define func_02053c6c func_02054fe4
-#endif
 
-#if defined(jpn)
-#define func_0202ae18 func_0202a9d0
-#endif
 
 struct MenuCursor_0205ba68;
 struct MenuCursor_0205bacc;
@@ -31,11 +25,7 @@ extern "C" void SetMenuCursorItemCount_0205bacc(MenuCursor_0205bacc*, int);
 extern "C" void SetTouchMenuCursorIndex_0205bcdc(MenuCursor_0205bcdc*, int);
 extern "C" void SetMenuCursorIndex_0205bb04(void*, int);
 
-#if defined(jpn)
-extern int data_ov000_02184294[3];
-#else
 extern int data_ov000_02184294[2];
-#endif
 
 struct Struct_ov000_02182a74 {
     char unknown_0_[0xf7c];
@@ -43,11 +33,7 @@ struct Struct_ov000_02182a74 {
 };
 
 struct Struct_ov000_0217c638 {
-#if defined(jpn)
-    char unknown_0_[0x8b4];
-#else
     char unknown1_0_[0x94c];
-#endif
     int tactic_94c_;
 };
 
@@ -70,11 +56,7 @@ struct Struct_ov000_0217c638_3 {
     char windowManager_188_[4];
     Struct_ov000_0217c638_2 touchCursor_18c_;
     Struct_ov000_0217c638_2 keyCursor_1dc_;
-#if defined(jpn)
-    char unknown_22c_[0x1f98 - 0x22c];
-#else
     char unknown1_22c_[0x1d60 - 0x22c];
-#endif
     signed char windowStack_1d60_[8];
     signed char windowStackTop_1d68_;
     signed char cursorPositions_1d69_[7];
@@ -89,13 +71,8 @@ extern "C" ARM void ConfigureBattleMenuCursors_ov000_0217c638(Struct_ov000_0217c
     int rowCount;
     int pageCount = columnCount;
     signed char index;
-#if defined(jpn)
-    data_ov000_02184294[2] = panelCount;
-    data_ov000_02184294[1] = enemyTargetCount;
-#else
     data_ov000_02184294[1] = panelCount;
     data_ov000_02184294[0] = enemyTargetCount;
-#endif
     GameState* gameState = GameState::GetInstance();
     Struct_ov000_02182a74* party = (Struct_ov000_02182a74*)GetParty_02010828(gameState);
     switch (battleUI->windowStack_1d60_[battleUI->windowStackTop_1d68_]) {

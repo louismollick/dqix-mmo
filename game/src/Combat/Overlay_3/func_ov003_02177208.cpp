@@ -1,11 +1,6 @@
 #include <globaldefs.h>
-#if defined(jpn)
-enum { Enum_ov003_02177208_2204 = 0x818 };
-enum { Enum_ov003_02177208_4156 = 0xfb8 };
-#else
 enum { Enum_ov003_02177208_2204 = 0x89c };
 enum { Enum_ov003_02177208_4156 = 0x103c };
-#endif
 
 struct MenuLayout_0207fdcc_2;
 extern "C" void ShowMenuLayoutWindow_02080c20(struct MenuLayout_0207fdcc_2* menuLayout, int windowId);

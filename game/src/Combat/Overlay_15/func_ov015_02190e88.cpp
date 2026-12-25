@@ -1,16 +1,7 @@
-#if defined(jpn)
-#define R(j,u) (j)
-#define data_ov014_02189692 data_ov014_0218a4a3
-#define data_ov014_021896a7 data_ov014_0218a4b8
-#else
 #define R(j,u) (u)
-#endif
 #include <globaldefs.h>
 #include "Input/Input.h"
 
-#if defined(jpn)
-#define func_02012da4 func_02012b6c
-#endif
 
 struct AllocatorUnion;
 struct Struct_ov015_02190d7c;

@@ -1,15 +1,8 @@
 #include <globaldefs.h>
 #include "World/Object3D.h"
 
-#if defined(jpn)
-#define func_0202ae18 func_0202a9d0
-#endif
 
-#if defined(jpn)
-enum { Enum_020771fc_24 = 0x14 };
-#else
 enum { Enum_020771fc_24 = 0x18 };
-#endif
 
 struct Struct_020771fc {
     char unknown_0_[4];
@@ -48,11 +41,7 @@ struct Struct_02033834_2;
 struct LocalWireless_0202c1a4;
 struct Struct_020771fc_3 {
     unsigned short currentZoneID_0_;
-#if defined(jpn)
-    char unknown_2_[0x442];
-#else
     char unknown1_2_[0x422];
-#endif
     int isLoadPending_424_;
 };
 

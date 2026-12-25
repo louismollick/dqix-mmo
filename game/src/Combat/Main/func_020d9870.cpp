@@ -4,14 +4,7 @@
 #include "Resource/GameResources.h"
 #include "Resource/GameStrings.h"
 
-#if defined(jpn)
-#define func_0202ae18 func_0202a9d0
-#endif
 
-#if defined(jpn)
-extern "C" void StartMessage_0204500c(void*, const char*, int);
-extern char data_020f29cc;
-#endif
 
 extern "C" int IsLocalWirelessHostDisconnected_ov017_021959b4(void);
 extern "C" void* GetMessageWindow_020421a0(void);
@@ -28,9 +21,7 @@ struct Struct_02018300_3;
 extern "C" void DisablePlayerControl_020397cc(Struct_02018300_3*, int);
 extern "C" void func_020e11a4(void);
 extern "C" void ClearMessageParams_02046380(void* window);
-#if !defined(jpn)
 extern "C" void StartMessage_0204500c(void* window, void* text, int arg2, int arg3);
-#endif
 extern "C" int GetMessageChoice_020457e0(void* window);
 extern "C" void StartEvac_ov017_021ab860(short userObjectIndex, int isWholeParty);
 extern "C" void DisableInputForDuration_020e1154(void* durationMs);
@@ -48,11 +39,7 @@ struct Struct_020d9870 {
 
 // USA: UpdateEvacOfferTask_020d9870
 extern "C" ARM void UpdateEvacOfferTask_020d9870(struct Struct_020d9870* task) {
-#if defined(jpn)
-    enum { Enum_020d9870_6578 = 0x17e2, Enum_020d9870_2456 = 0x868 };
-#else
     enum { Enum_020d9870_6578 = 0x19b2, Enum_020d9870_2456 = 0x998 };
-#endif
     GameState* gameState = GameState::GetInstance();
     GetGameResources();
     void* currentLeader = gameState->GetUnknownGameObject();
@@ -87,11 +74,7 @@ extern "C" ARM void UpdateEvacOfferTask_020d9870(struct Struct_020d9870* task) {
         }
         func_020e11a4();
         ClearMessageParams_02046380(messageWindow);
-#if defined(jpn)
-        StartMessage_0204500c(messageWindow, &data_020f29cc, 0);
-#else
         StartMessage_0204500c(messageWindow, (void*)((int)GetGameString((eGameString)(0x3e))), 0, 0xe3);
-#endif
         *(unsigned char*)((char*)messageWindow + Enum_020d9870_6578) = 0;
         *(int*)((char*)messageWindow + Enum_020d9870_2456) = 1;
         task->step_8_ = 4;

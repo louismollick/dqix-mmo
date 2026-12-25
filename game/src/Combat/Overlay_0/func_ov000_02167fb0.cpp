@@ -2,11 +2,6 @@
 #include "GameState/GameState.h"
 #include "Combat/FormationPosition.h"
 
-#if defined(jpn)
-#define data_ov000_02183198 data_ov000_02184244
-#define data_ov000_021831d8 data_ov000_02184284
-#define data_ov000_021830d8 data_ov000_02184184
-#endif
 extern "C" int CollectCombatantIndices_ov000_02153e40(void* battle, short* indices, int maxCount, int filterFlags);
 extern "C" void SetVector3fixComponents_ov000_02167b54(int* vec, int x, int y, int z);
 extern "C" int GetCombatantCell_020493a4(unsigned char* combatant);
@@ -20,11 +15,7 @@ extern int data_ov000_02183198[16];
 extern int data_ov000_021831d8[16];
 
 struct Struct_ov000_02167fb0 {
-#if defined(jpn)
-    char unknown_0_[0x218];
-#else
     char unknown1_0_[0x29c];
-#endif
     void* unknown_29c_;
 };
 

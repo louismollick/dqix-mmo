@@ -1,16 +1,9 @@
-#if defined(jpn)
-enum { Enum_ov017_021a4cf0_1808 = 0x500, Enum_ov017_021a4cf0_1828 = 0x4c4, Enum_ov017_021a4cf0_1788 = 0x4ec };
-#else
 enum { Enum_ov017_021a4cf0_1808 = 0x710, Enum_ov017_021a4cf0_1828 = 0x724, Enum_ov017_021a4cf0_1788 = 0x6fc };
-#endif
 
 #include <globaldefs.h>
 #include "GameState/GameState.h"
 #include "Combat/EntryGetterTypes.h"
 
-#if defined(jpn)
-#define func_0205ec34 func_0205ff20
-#endif
 
 
 extern "C" void* GetNPCManager_0203cf4c(void);

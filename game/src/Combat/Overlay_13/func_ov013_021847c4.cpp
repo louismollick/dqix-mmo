@@ -1,14 +1,5 @@
-#if defined(jpn)
-#define R(j,u) (j)
-#define func_ov013_0218678c func_ov013_02187ab8
-#define func_ov013_0218683c func_ov013_02187b68
-#else
 #define R(j,u) (u)
-#endif
 #include <globaldefs.h>
-#if defined(jpn)
-#define func_ov013_021864f0 func_ov013_02187820
-#endif
 #include "GameState/GameState.h"
 #include "Graphics/OBJSpriteSet.h"
 

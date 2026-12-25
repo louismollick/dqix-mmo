@@ -5,9 +5,6 @@
 #include "Resource/GameResources.h"
 #include "std_library_functions.h"
 
-#if defined(jpn)
-#define func_02053c6c func_02054fe4
-#endif
 
 struct GameObject;
 struct VocationLevelTask_020e3b8c_2;

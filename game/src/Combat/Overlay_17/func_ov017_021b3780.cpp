@@ -1,17 +1,10 @@
-#if defined(jpn)
-enum { Enum_ov017_021b3780_336 = 0x144 };
-#else
 enum { Enum_ov017_021b3780_336 = 0x150 };
-#endif
 
 #include <globaldefs.h>
 #include "Filesystem/BackgroundLoader.h"
 #include "GameState/GameState.h"
 #include "std_library_functions.h"
 
-#if defined(jpn)
-#define func_02053c6c func_02054fe4
-#endif
 
 extern "C" int func_02053c6c(unsigned char* arg0);
 

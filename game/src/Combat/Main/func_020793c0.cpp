@@ -1,9 +1,6 @@
 #include <globaldefs.h>
 #include "GameState/GameState.h"
 
-#if defined(jpn)
-#define func_02053c6c func_02054fe4
-#endif
 struct Struct_020793c0_4 { unsigned int unknown_0_; };
 struct Struct_020793c0 {
     Object3D unknown_0_;

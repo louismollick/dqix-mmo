@@ -2,9 +2,6 @@
 #include "GameState/GameState.h"
 #include "Resource/GameResources.h"
 
-#if defined(jpn)
-#define func_0202ae24 func_0202a9dc
-#endif
 
 extern "C" void* func_0202ae24(void);
 extern "C" void* GetBattle_ov017_021b8470(void* battleManager);

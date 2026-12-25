@@ -12,11 +12,7 @@ extern "C" ARM void func_ov000_021750e4(char* arg0) {
     for (var1 = 0; var1 < 4; var1++) {
         int var2;
         signed char var3 = *(signed char*)(arg0 + var1 + 0x6c);
-#if defined(jpn)
-        enum { Enum_ov000_021750e4_1096 = 0x488 };
-#else
         enum { Enum_ov000_021750e4_1096 = 0x448 };
-#endif
         var0 = arg0 + 0x958 + var3 * Enum_ov000_021750e4_1096;
         int var4 = *(int*)(var0 + 0x4c);
         int var5 = (var4 >= 0 && var4 <= 3) ? 1 : 0;

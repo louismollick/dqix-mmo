@@ -7,11 +7,7 @@
 #include "Graphics/SPRSprite.h"
 #include "Resource/StringList.h"
 
-#if defined(jpn)
-#define REGION(j,u) (j)
-#else
 #define REGION(j,u) (u)
-#endif
 
 #define REG_DISPCNT (*(volatile unsigned int*)0x04000000)
 
@@ -147,9 +143,7 @@ struct Struct_ov005_02153954 {
     short unknown_3e0a_;
     unsigned short digitGlyphs_3e0c_[20][3];
     unsigned short unknown_3e84_[8][REGION(0xa,0x40)];
-#if !defined(jpn)
     unsigned char unknown_4284_[8];
-#endif
 };
 
 extern "C" void __clear(void* arg0, unsigned long arg1);
@@ -274,13 +268,9 @@ extern "C" ARM void func_ov005_02153ba4(Struct_ov005_02153954* arg0) {
     arg0->cursorIndex_3dde_ = 0;
     arg0->itemCommandState_3ddf_ = 0;
     for (int var10 = 0; var10 < 8; var10++) {
-#if defined(jpn)
-        memset(arg0->unknown_3e84_[var10], 0, sizeof(arg0->unknown_3e84_[var10]));
-#else
         for (int var11 = 0; var11 < 0x40; var11++)
             arg0->unknown_3e84_[var10][var11] = 0xffff;
         arg0->unknown_4284_[var10] = 0;
-#endif
     }
     arg0->unknown_3de2_ = 0;
     arg0->unknown_3de4_ = 0;

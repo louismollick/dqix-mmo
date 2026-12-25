@@ -1,11 +1,7 @@
 #include <globaldefs.h>
 #include "World/Object3D.h"
 #include "Resource/GameResources.h"
-#if defined(jpn)
-enum { Enum_02040910_752 = 0x2e4 };
-#else
 enum { Enum_02040910_752 = 0x2f0 };
-#endif
 
 struct Struct_0203de84_4 {
     char unknown_0_[0x10];

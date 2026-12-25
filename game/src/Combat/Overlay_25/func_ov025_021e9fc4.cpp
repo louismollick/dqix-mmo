@@ -50,9 +50,7 @@ extern "C" ARM void func_ov025_021e9fc4(char* arg0) {
                     GetStringFromNAT((char*)((arg0 + 0x83c)), (void*)(var1), (unsigned int)var2, (short)(*(int*)(arg0 + 0x884)));
                 }
                 SetBattleMessageQueueItemName_ov025_021ed324((arg0 + 0x5e8), (arg0 + 0x83c));
-#if !defined(jpn)
                 *(short*)(arg0 + 0x794) = (*(int*)(arg0 + 0x884));
-#endif
                 var0->RemoveTask((*(int*)(arg0 + 0x880)));
                 (*(int*)(arg0 + 0x880)) = -1;
                 (*(unsigned char*)(arg0 + 0x87c)) = 1;

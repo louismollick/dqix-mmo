@@ -7,21 +7,11 @@
 #include "Resource/GameResources.h"
 #include "Resource/GameStrings.h"
 
-#if defined(jpn)
-#define func_0206dfb0 func_0206f104
-#endif
-
-#if defined(jpn)
-#define func_0205ec34 func_0205ff20
-#endif
 
 
 
-#if defined(jpn)
-enum { Enum_ov017_021ac3b0_2400 = 0x800 };
-#else
+
 enum { Enum_ov017_021ac3b0_2400 = 0x960 };
-#endif
 
 struct Struct_02018300_3;
 struct Struct_02033834_2;
@@ -45,13 +35,8 @@ struct Struct_ov017_021ac3b0_2 {
     unsigned char step_28_, hasHandledHostDisconnect_29_;
 };
 struct Struct_ov017_021ac3b0_3 {
-#if defined(jpn)
-    char unknown_0_[0x28]; char* pTextBuffer_5c_; char* pWorkBuffer_60_; char unknown_30_[0x868 - 0x30];
-    int isOpen_998_; char unknown_86c_[0x17e2 - 0x86c]; unsigned char hasTextSound_19b2_;
-#else
     char unknown1_0_[0x5c]; char* pTextBuffer_5c_; char* pWorkBuffer_60_; char unknown_64_[0x998 - 0x64];
     int isOpen_998_; char unknown_99c_[0x19b2 - 0x99c]; unsigned char hasTextSound_19b2_;
-#endif
 };
 struct Struct_ov017_021ac3b0_4 { char unknown_0_[0x8c]; unsigned char flags_8c_[1]; };
 struct Struct_ov017_021ac3b0_5 {
@@ -69,11 +54,7 @@ extern "C" void PlaySoundEffect_0205eaa0(SoundEffectManager_02108760*, int, int)
 extern "C" void* GetTimedMessageQueue_020d7a50();
 extern "C" int func_020d805c(Struct_020d805c*);
 extern "C" void ClearTimedMessageQueue_020d7aa0(TimedMessageQueue_020d7aa0_2*);
-#if defined(jpn)
-extern "C" void StartMessage_0204500c(void*, const char*, int);
-#else
 extern "C" void StartMessage_0204500c(void*, const char*, int, int);
-#endif
 extern "C" void ReleaseFileTablesForSpace_020a0cc4(unsigned int);
 extern "C" void SetFacing_02033834(Struct_02033834_2*, int);
 extern "C" void LoadFileTables_020a0c0c();
@@ -92,12 +73,7 @@ extern "C" void EnablePlayerControl_020397c0(void*);
 extern "C" int RunTrigger_020649b0(void*, int, void*);
 extern "C" void RunDeferredTriggerActions_0206f81c(Struct_ov017_021ac3b0_5*);
 extern SoundEffectManager_02108760 gSoundEffectManager_02108760;
-#if defined(jpn)
-extern const char data_ov017_021d7e88[], data_ov017_021d7e96[];
-extern const char data_ov017_021d7eb0[], data_ov017_021d7ed2[];
-#else
 extern const char data_ov017_021d7920[], data_ov017_021d792f[], data_ov017_021d7949[];
-#endif
 extern AllocatorUnion gMainHeap_02114e20;
 
 // USA: UpdateBookshelfTask_ov017_021ac3b0
@@ -120,11 +96,7 @@ extern "C" ARM void UpdateBookshelfTask_ov017_021ac3b0(Struct_ov017_021ac3b0_2* 
         PlaySoundEffect_0205eaa0(&gSoundEffectManager_02108760, 1, 0);
         void* timedMessageQueue = GetTimedMessageQueue_020d7a50();
         if (func_020d805c((Struct_020d805c*)timedMessageQueue)) ClearTimedMessageQueue_020d7aa0((TimedMessageQueue_020d7aa0_2*)timedMessageQueue);
-#if defined(jpn)
-        StartMessage_0204500c(messageWindow, data_ov017_021d7e88, 0);
-#else
         StartMessage_0204500c(messageWindow, data_ov017_021d7920, 0, 0xe3);
-#endif
         messageWindow->hasTextSound_19b2_ = 0; messageWindow->isOpen_998_ = 1;
         ClearLoadedFontSetForSize_02094b3c(fontLoader, 10);
         RequestSingleFontLoad_02094b30(fontLoader, 0x1f6, 1);
@@ -137,15 +109,10 @@ extern "C" ARM void UpdateBookshelfTask_ov017_021ac3b0(Struct_ov017_021ac3b0_2* 
         SetFacing_02033834((Struct_02033834_2*)currentLeader, fix32ReduceAngle0To2Pi(task->pShelf_8_->facingAngle_20_));
         Struct_ov017_021ac3b0_7* mapRecord = zone->pMapRecord_8_;
         char gp2[0x50];
-#if defined(jpn)
-        sprintf(gp2, data_ov017_021d7e96, mapRecord->areaLetter_5_);
-        task->loadTaskId_24_ = loader->QueueLoadFile(gp2, 0);
-#else
         char innerFile[0x40];
         sprintf(gp2, data_ov017_021d792f, mapRecord->areaLetter_5_);
         sprintf(innerFile, data_ov017_021d7949, mapRecord->areaLetter_5_);
         task->loadTaskId_24_ = loader->QueueLoadFileInGP2(gp2, innerFile, 0);
-#endif
         task->step_28_++;
     } else if (task->step_28_ == 3) {
         if (!loader->GetTaskStatus(task->loadTaskId_24_)) return;
@@ -181,21 +148,12 @@ extern "C" ARM void UpdateBookshelfTask_ov017_021ac3b0(Struct_ov017_021ac3b0_2* 
                 }
             }
             if (text) AppendText_02042058(workBuffer, text);
-#if defined(jpn)
-            else AppendText_02042058(workBuffer, data_ov017_021d7eb0);
-        } else AppendText_02042058(workBuffer, data_ov017_021d7ed2);
-#else
             else AppendText_02042058(workBuffer, GetGameString((eGameString)(0x3f2)));
         } else AppendText_02042058(workBuffer, GetGameString((eGameString)(0x53)));
-#endif
         if (strlen(workBuffer) >= Enum_ov017_021ac3b0_2400) workBuffer[Enum_ov017_021ac3b0_2400 - 1] = 0;
         char* facilityTags = GetFacilityTags_0206f504();
         ClearFacilityTags_0206f510(facilityTags); func_0206f550(facilityTags, workBuffer, textBuffer);
-#if defined(jpn)
-        StartMessage_0204500c(messageWindow, textBuffer, 0);
-#else
         StartMessage_0204500c(messageWindow, textBuffer, 0, 0xe3);
-#endif
         messageWindow->isOpen_998_ = 1; messageWindow->hasTextSound_19b2_ = 0; task->step_28_ = 5;
     } else if (task->step_28_ == 5) {
         if (messageWindow->isOpen_998_) return;

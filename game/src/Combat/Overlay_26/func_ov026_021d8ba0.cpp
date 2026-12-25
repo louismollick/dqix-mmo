@@ -11,36 +11,11 @@
 #include "Graphics/TextureArena.h"
 #include "Resource/StringList.h"
 
-#if defined(jpn)
-#define func_ov000_02160fd4 func_ov000_02162740
-#endif
 
-#if defined(jpn)
-#define func_020d6c00 func_020d8608
-#endif
 
-#if defined(jpn)
-#define func_02046708 func_02047528
-#endif
 
-#if defined(jpn)
-#define func_0202ae24 func_0202a9dc
-#endif
 
-#if defined(jpn)
-#define func_0202ae18 func_0202a9d0
-#endif
 
-#if defined(jpn)
-#define data_ov026_021dedbc data_ov026_021df390
-#define data_ov026_021dedd4 data_ov026_021df3a8
-#define data_ov026_021dedec data_ov026_021df3f8
-#define data_ov026_021de6dc data_ov026_021decf8
-extern char data_ov026_021df3c0[];
-extern char data_ov026_021dedcc[];
-extern char data_ov026_021dee12[];
-extern char data_ov026_021dedee[];
-#endif
 
 struct Struct_ov026_021d8ba0_4;
 struct BattleScene_ov000_02160da0;
@@ -86,26 +61,14 @@ struct Struct_020e6e88 { char unknown_0_[0x80]; };
 struct Struct_ov026_021d8ba0_3 {
     char unknown_0_[8][3];
     int loadTaskId_18_;
-#if defined(jpn)
-    const char* unknown_1c_[4];
-    char unknown_2c_[0x20];
-#else
     const char* unknown_1c_[8];
-#endif
 };
 
 inline Struct_ov026_021d8ba0_3& inline_ov026_021d8ba0_2() {
     static Struct_ov026_021d8ba0_3 s = {
-#if defined(jpn)
-        {"f2", "b1", "f4", "b3", "f3", "f1", "b4", "b2"},
-        -1,
-        {data_ov026_021dedcc, data_ov026_021dee12, data_ov026_021dedee, s.unknown_2c_},
-        "\x82\xcd\n\x82\xa8\x82\xc7\x82\xeb\x82\xab\x81\x40\x82\xc6\x82\xdc\x82\xc7\x82\xc1\x82\xc4\x82\xa2\x82\xe9\x81\x49",
-#else
         {"f4", "f3", "f1", "f2", "b4", "b1", "b2", "b3"},
         -1,
         {s.unknown_0_[2], s.unknown_0_[3], s.unknown_0_[1], s.unknown_0_[0], s.unknown_0_[5], s.unknown_0_[6], s.unknown_0_[7], s.unknown_0_[4]},
-#endif
     };
     return s;
 }
@@ -233,11 +196,7 @@ void func_ov017_021c6814(unsigned short, unsigned short, Struct_ov026_021d8ba0*,
 int func_ov026_021ddd84(GameResources*, BattleScene_ov000_02160da0*, Struct_ov000_02161e30*, Struct_ov000_0217e870_2*, void*, void*, int);
 void SendPartyTacticsAndPositions_ov017_021c847c();
 void GetBattleString_020dd0b0(int, void*);
-#if defined(jpn)
-void StartMessage_0204500c(Struct_ov023_021f4c04*, void*, int);
-#else
 void StartMessage_0204500c(Struct_ov023_021f4c04*, void*, int, int);
-#endif
 int func_ov026_021d8a40();
 void AddPendingMembersToBattle_ov026_021dce34(int, BattleScene_ov000_02160da0*, Struct_ov000_02161e30*, Struct_ov000_0217e870_2*, void*, void*, void*, void*, void*, void*, void*, void*);
 void StartBattleOpeningMessage_ov026_021dd8a8(Struct_ov000_02161e30*, Struct_ov000_0217e870_2*);
@@ -303,14 +262,6 @@ struct Struct_ov026_021d8ba0_9 {
 };
 
 struct Struct_ov023_021f4c04 {
-#if defined(jpn)
-    char unknown_0_[0x868];
-    int unknown_998_;
-    char unknown_86c_[0xf73];
-    unsigned char unknown_19af_;
-    char unknown_17e0_[0x1b];
-    unsigned char unknown_19ca_;
-#else
     char unknown_0_[0x20];
     char* unknown_20_;
     char unknown_24_[0x38];
@@ -321,7 +272,6 @@ struct Struct_ov023_021f4c04 {
     unsigned char unknown_19af_;
     char unknown_19b0_[0x1a];
     unsigned char unknown_19ca_;
-#endif
 };
 
 struct Struct_ov026_021d8ba0_5 {
@@ -361,13 +311,8 @@ struct Struct_ov000_02161e30 {
 
 struct BattleScene_ov000_02160da0 {
     char unknown_0_[0x30];
-#if defined(jpn)
-    char unknown_30_[0x108];
-    char unknown_14c_[0xe0];
-#else
     char unknown_30_[0x11c];
     char unknown_14c_[0x150];
-#endif
     Struct_ov000_02161e30* pBattle_29c_;
     Struct_ov000_0217e870_2* unknown_2a0_;
     char unknown_2a4_[0x974];
@@ -383,11 +328,7 @@ struct BattleScene_ov000_02160da0 {
     unsigned char unknown_eb4_;
     unsigned char isOpeningMessagePending_eb5_;
     char unknown_eb6_[0x12];
-#if defined(jpn)
-    char unknown_ec8_[0x28d8];
-#else
     char unknown_ec8_[0x2898];
-#endif
     char unknown_3760_[0xb8];
     Struct_0201099c_3 unknown_3818_;
     char unknown_3820_[0xbc];
@@ -395,14 +336,9 @@ struct BattleScene_ov000_02160da0 {
     char unknown_38e0_[0x7d0];
     int turnCount_40b0_;
     unsigned char surpriseSide_40b4_;
-#if defined(jpn)
-    char unknown_4071_[0x143f];
-    char unknown_53bc_[0x1c0];
-#else
     char unknown_40b5_[0x11b7];
     char unknown_526c_[0x150];
     char unknown_53bc_[0xc0];
-#endif
     int enemyGroupIndices_547c_[8];
     int enemyCombatantIndices_549c_[8];
     unsigned char aliveEnemyCount_54bc_;
@@ -421,11 +357,7 @@ struct BattleScene_ov000_02160da0 {
     char unknown_54ee_[0x2];
     int sentMemberIndex_54f0_;
     int isMemberInputDone_54f4_[4];
-#if defined(jpn)
-    char unknown_56f8_[0xd0];
-#else
     char unknown_5504_[0xd4];
-#endif
     int actionIndex_55d8_;
     char unknown_55dc_[0x18];
     int flags_55f4_;
@@ -719,29 +651,6 @@ state1:
             int j;
             int listedEnemyCount;
             enemyGameState = GameState::GetInstance();
-#if defined(jpn)
-            enemyNames = battleScene->unknown_53bc_;
-            groups = groupBattle->unknown_81b0_;
-            listedEnemyCount = 0;
-            func_ov000_02174614(battleScene->unknown_3760_, -1);
-            ClearBattleUISpriteText_ov000_02174dc0(battleScene->unknown_3760_);
-            for (i = 0; i < groups->unknown_1_4_; i++) {
-                for (j = 0; j < groups[i].unknown_e_0_; j++) {
-                    enemy = GetEnemyByIndex_0200fea4(enemyGameState, groups[i].unknown_6_[j] + 0xc0);
-                    if (enemy == 0 || IsDead_02010088((Struct_02010088*)enemy) || func_ov026_021dd3c4((Struct_ov026_021d8ba0_10*)enemy)) {
-                        continue;
-                    }
-                    monsterData = *(Struct_ov026_021d8ba0_7**)((char*)enemy + 0x144);
-                    if (monsterData == 0) {
-                        continue;
-                    }
-                    SetSpriteText_0203c108((Struct_0203c108_3*)(enemyNames + listedEnemyCount * 0x38), (char*)enemy + 0x14c);
-                    battleScene->enemyGroupIndices_547c_[listedEnemyCount] = *((unsigned char*)enemy + 0x17c);
-                    battleScene->enemyCombatantIndices_549c_[listedEnemyCount] = groups[i].unknown_6_[j] + 0xc0;
-                    listedEnemyCount++;
-                }
-            }
-#else
             groupNames = battleScene->unknown_526c_;
             enemyNames = battleScene->unknown_53bc_;
             groups = groupBattle->unknown_81b0_;
@@ -782,7 +691,6 @@ state1:
                     listedEnemyCount++;
                 }
             }
-#endif
             SetListedEnemyCount_ov000_021744f4((int)battleScene->unknown_3760_, (void*)listedEnemyCount);
             groups = battle->unknown_81b0_;
             battleScene->aliveEnemyCount_54bc_ = groups->unknown_1_0_;
@@ -924,16 +832,11 @@ state1:
         if (((POWCNT & 0x8000) >> 15) == 1 && (IsBrightnessOutsideValidRange((GameResources*)gameResources, false) || IsBrightnessOutsideValidRange((GameResources*)gameResources, true)) && battleScene->unknown_7712_ == 0) {
             SetBrightness(gameResources, 0, 0xf);
             if (messageWindow->unknown_998_ == 0) {
-#if defined(jpn)
-                StartMessage_0204500c(messageWindow, data_ov026_021df3c0, 0);
-                messageWindow->unknown_998_ = 1;
-#else
                 void* textBuffer = GetMessageWindow_020421a0()->pTextBuffer_5c_;
                 memset(textBuffer, 0, 0x960);
                 GetBattleString_020dd0b0(0, textBuffer);
                 StartMessage_0204500c(messageWindow, textBuffer, 0, 0xe3);
                 messageWindow->unknown_998_ = 1;
-#endif
             }
         }
         if (func_ov026_021ddd84(gameResources, battleScene, battleScene->pBattle_29c_, battleScene->unknown_2a0_, battleScene->unknown_3760_, &battleScene->hasBattleMemberLeft_7748_, 1) != 0) {
@@ -994,13 +897,9 @@ state1:
             if (rageMessage != 0 && ragingEnemy != 0) {
                 ClearMessageParams_02046380(rageWindow);
                 SetMessageString_02046574((Struct_02046574_2*)rageWindow, 0, (char*)ragingEnemy + 0x14c);
-#if defined(jpn)
-                StartMessage_0204500c(rageWindow, rageMessage, 0);
-#else
                 InitEnemyNoun_020e4ce8(noun, (char*)ragingEnemy, 1);
                 rageWindow->unknown_20_ = noun;
                 StartMessage_0204500c(rageWindow, rageMessage, 0, 0xe3);
-#endif
                 rageWindow->unknown_998_ = 1;
                 battleScene->step_eac_ = 0xf;
                 return;

@@ -2,11 +2,7 @@
 #include "std_library_functions.h"
 #include "GameState/GameState.h"
 
-#if defined(jpn)
-enum { Enum_ov004_0216f4fc_9088 = 0x120, Enum_ov004_0216f4fc_16384 = 0x6000 };
-#else
 enum { Enum_ov004_0216f4fc_9088 = 0x2380, Enum_ov004_0216f4fc_16384 = 0x4000 };
-#endif
 
 extern "C" void func_ov004_0216ea38(void* arg0, int arg1);
 extern "C" int GetMessageWindow_020421a0(void);

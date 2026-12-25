@@ -1,20 +1,10 @@
-#if defined(jpn)
-enum { Enum_ov017_0219bddc_2112 = 0x860 };
-#else
 enum { Enum_ov017_0219bddc_2112 = 0x840 };
-#endif
 
 #include <globaldefs.h>
 #include "GameState/GameState.h"
 #include "Resource/GameResources.h"
 
-#if defined(jpn)
-#define func_0205ec34 func_0205ff20
-#endif
 
-#if defined(jpn)
-#define func_0202ae18 func_0202a9d0
-#endif
 
 
 extern "C" void* func_0202ae18(void);
@@ -59,8 +49,8 @@ extern "C" ARM int IsGuestZoneReloadNeeded_ov017_0219bddc(unsigned char* isQuest
         goto end;
     }
 
-    unsigned short hostZoneId = ((Object3D*)((struct Struct_02039df4*)hostProtagonist))->GetField06();
-    unsigned short protagonistZoneId = ((Object3D*)((struct Struct_02039df4*)protagonist))->GetField06();
+    unsigned short hostZoneId; hostZoneId = ((Object3D*)((struct Struct_02039df4*)hostProtagonist))->GetField06();
+    unsigned short protagonistZoneId; protagonistZoneId = ((Object3D*)((struct Struct_02039df4*)protagonist))->GetField06();
     if (hostZoneId != protagonistZoneId) {
         return isReloadNeeded;
     }

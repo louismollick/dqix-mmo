@@ -10,24 +10,10 @@
 #include "Filesystem/FileIO.h"
 #include "Resource/StringList.h"
 
-#if defined(jpn)
-#define func_020de848 func_020e01c4
-#endif
-
-#if defined(jpn)
-#define func_0206dfb0 func_0206f104
-#endif
-
-#if defined(jpn)
-#define func_0205ec34 func_0205ff20
-#endif
 
 
-#if defined(jpn)
-#define data_ov003_0217f2e8 data_ov003_0217dfe8
-#define data_ov003_0217f2ce data_ov003_0217dfce
-extern char gProfileTitlePathFormat_ov003_jpn_0217e5f8;
-#endif
+
+
 
 struct Struct_ov003_021575dc_3 { unsigned char gender_0_0_ : 1; };
 
@@ -36,38 +22,22 @@ struct Struct_ov003_021575dc_6 {
     unsigned char revocationCounts_186_[0xd];
     unsigned char unknown_193_[0x49c - 0x193];
     Struct_ov003_021575dc_3 unknown_49c_;
-#if defined(jpn)
-    unsigned char unknown_49d_[0x8b8 - 0x49d];
-#else
     unsigned char unknown_49d_[0x950 - 0x49d];
-#endif
     int vocation_950_;
 };
 
 struct Struct_ov003_021575dc_7 : GameObject {
-#if defined(jpn)
-    unsigned char unknown_13c_[0x144 - 0x13c];
-#else
     unsigned char unknown_13c_[0x150 - 0x13c];
-#endif
     Struct_ov003_021575dc_6* pPartyMemberData_150_;
 };
 
 struct Struct_ov003_021575dc_5 {
-#if defined(jpn)
-    unsigned char unknown_0_[0x2a];
-#else
     unsigned char unknown_0_[0x36];
-#endif
     short cursorTextId_36_;
 };
 
 struct Struct_ov003_021575dc {
-#if defined(jpn)
-    unsigned char unknown_0_[0x15c];
-#else
     unsigned char unknown_0_[0x244];
-#endif
 };
 
 struct Struct_ov003_021575dc_4 {
@@ -78,11 +48,7 @@ struct Struct_ov003_021575dc_4 {
     Struct_ov003_021575dc_5* pMenuLayout_18_;
     unsigned char unknown_1c_[0x80 - 0x1c];
     unsigned char keyRepeat_80_[0x90 - 0x80];
-#if defined(jpn)
-    unsigned char levelEntries_90_[0x174 - 0x90];
-#else
     unsigned char levelEntries_90_[0x178 - 0x90];
-#endif
     unsigned char itemTable_178_[0x1d0 - 0x178];
     int taskID_1d0_;
     unsigned char unknown_1d4_[0x1e2 - 0x1d4];
@@ -296,11 +262,7 @@ extern "C" ARM void UpdateAbbeyRevocation_ov003_021575dc(void* abbey) {
         }
     } else if (step == 7) {
         BackgroundLoader* backgroundLoader = BackgroundLoader::GetInstance();
-#if defined(jpn)
-        abbeyView->taskID_1d0_ = backgroundLoader->QueueLoadGP1(gItemDataPath_020f2a38, (SafeAllocator*)0);
-#else
         abbeyView->taskID_1d0_ = backgroundLoader->QueueLoadFileInGP2(gItemDataPath_020f2a38, data_020f2a30, (SafeAllocator*)0);
-#endif
         abbeyView->step_1f9_ = abbeyView->step_1f9_ + 1;
     } else if (step == 8) {
         BackgroundLoader* backgroundLoader = BackgroundLoader::GetInstance();
@@ -367,9 +329,6 @@ extern "C" ARM void UpdateAbbeyRevocation_ov003_021575dc(void* abbey) {
         }
         abbeyView->step_1f9_ = 0x64;
     } else if (step == 0xb) {
-#if defined(jpn)
-        abbeyView->isChangeInProgress_338_ = 0;
-#endif
         messageIds[0] = 0x18;
         messageIds[1] = 0x19;
         abbeyView->state_1f8_ = 7;
@@ -416,9 +375,6 @@ extern "C" ARM void UpdateAbbeyRevocation_ov003_021575dc(void* abbey) {
                     func_ov003_021580d8(&entries[idCount], accolade);
                     char buffer[0x38];
                     __clear(buffer, 0x38);
-#if defined(jpn)
-                    GetStringFromNAT(buffer, &gProfileTitlePathFormat_ov003_jpn_0217e5f8, idFilter[i], protagonist->pPartyMemberData_150_->unknown_49c_.gender_0_0_, true);
-#else
                     BackgroundLoader::AddLockGlobal();
                     unsigned int natLength = 0;
                     char gp2Path[0x40];
@@ -434,7 +390,6 @@ extern "C" ARM void UpdateAbbeyRevocation_ov003_021575dc(void* abbey) {
                         GetStringFromNAT((char*)(buffer), (void*)(nat), natLength, idFilter[i]);
                     }
                     BackgroundLoader::RemoveLockGlobal();
-#endif
                     func_ov003_02158140((Struct_ov003_021575dc_2*)&entries[idCount], (int)buffer);
                     accoladeIds[idCount++] = idFilter[i];
                 }

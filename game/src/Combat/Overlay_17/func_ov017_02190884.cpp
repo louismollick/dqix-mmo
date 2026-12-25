@@ -4,17 +4,8 @@
 #include "World/Zone3DTypes.h"
 #include "Resource/GameResources.h"
 
-#if defined(jpn)
-#define func_020d6c00 func_020d8608
-#endif
 
-#if defined(jpn)
-#define func_02046708 func_02047528
-#endif
 
-#if defined(jpn)
-#define func_0202ae18 func_0202a9d0
-#endif
 
 struct GlobalFlags_02012de8;
 struct Struct_02018300_3;
@@ -36,11 +27,7 @@ struct Struct_ov017_02190884_2 {
     unsigned char unknown_c1_0_ : 2;
     char unknown_c2_[0x130 - 0xc2];
     Struct_ov017_02190884* pStatus_130_;
-#if defined(jpn)
-    char unknown_134_[0x2c6 - 0x134];
-#else
     char unknown1_134_[0x2d2 - 0x134];
-#endif
     unsigned char partyOrderIndex_2d2_;
 };
 
@@ -87,9 +74,6 @@ extern "C" void func_020398a4(unsigned char* arg0);
 extern "C" void SetFacingInstantly_02033874(Struct_02033834* object, int angle);
 extern "C" void SetPartyMemberPanelRedrawMask_0202006c(unsigned char* subScreenDisplay, int memberIndex);
 
-#if defined(jpn)
-#define data_ov017_021d61dc data_ov017_021d662c
-#endif
 extern Struct_ov017_021d61dc data_ov017_021d61dc;
 
 // USA: OrderPartyFollowers_ov017_02190884

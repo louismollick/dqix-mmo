@@ -3,17 +3,8 @@
 #include "Resource/GameResources.h"
 #include "World/ZoneResourceTree.h"
 
-#if defined(jpn)
-#define func_ov017_021b8478 func_ov017_021b8988
-#endif
 
-#if defined(jpn)
-#define func_0202ae24 func_0202a9dc
-#endif
 
-#if defined(jpn)
-#define func_0202ae18 func_0202a9d0
-#endif
 
 extern "C" void* func_0202ae18(void);
 extern "C" unsigned short* GetZone3D_02012fe4(void);
@@ -49,11 +40,7 @@ struct Struct_ov017_021c4fa0_6 {
     char unknown_1e_[0x32];
     unsigned short flags_50_;
     short doneFlagOffset_52_;
-#if defined(jpn)
-    char unknown_54_[0xae];
-#else
     char unknown1_54_[0xb2];
-#endif
     unsigned char isScriptFinished_106_;
 };
 
@@ -152,11 +139,7 @@ extern "C" ARM void SendZoneEntryReply_ov017_021c4fa0(int protagonistObjectIndex
             body->brokenPotOrBarrelMask_c_ = activeZone->unknown_2_4_;
             body->openDoorMask_e_ = activeZone->openDoorMask_4_;
         } else {
-#if defined(jpn)
-            brokenMaskRecord = (Struct_ov017_021c4fa0_3*)((char*)gameResources + 0x4204);
-#else
             brokenMaskRecord = (Struct_ov017_021c4fa0_3*)((char*)gameResources + 0x44b4);
-#endif
             if (brokenMaskRecord->zoneId_0_ == zoneId) {
                 body->brokenPotOrBarrelMask_c_ = brokenMaskRecord->brokenPotOrBarrelMask_2_;
             } else {

@@ -3,19 +3,11 @@
 #include "Graphics/BGLayer.h"
 #include "Graphics/OBJSpriteSet.h"
 
-#if defined(jpn)
-enum { Enum_ov003_0216ae0c_4708 = 0x10f4 };
-enum { Enum_ov003_0216ae0c_4800 = 0x1150 };
-enum { Enum_ov003_0216ae0c_4716 = 0x10fc };
-enum { Enum_ov003_0216ae0c_4816 = 0x1160 };
-enum { Enum_ov003_0216ae0c_4812 = 0x115c };
-#else
 enum { Enum_ov003_0216ae0c_4708 = 0x1264 };
 enum { Enum_ov003_0216ae0c_4800 = 0x12c0 };
 enum { Enum_ov003_0216ae0c_4716 = 0x126c };
 enum { Enum_ov003_0216ae0c_4816 = 0x12d0 };
 enum { Enum_ov003_0216ae0c_4812 = 0x12cc };
-#endif
 
 struct TextWindowManager_0205cfd4;
 extern "C" ARM void InitTextWindowManager_0205cfd4(struct TextWindowManager_0205cfd4* windowManager);

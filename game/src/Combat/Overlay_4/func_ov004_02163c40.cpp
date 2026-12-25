@@ -19,11 +19,7 @@ struct Struct_ov004_02163c40_2 { char unknown_0_[0xc]; unsigned char flags_c_; c
 struct SoundEffectManager_02108760;
 extern Struct_ov004_02163c40* gTreasureMapScreen_ov004_02171010;
 extern SoundEffectManager_02108760 gSoundEffectManager_02108760;
-#if defined(jpn)
-extern unsigned short data_ov004_02170660[3];
-#else
 extern unsigned short data_ov004_0216fef8[3];
-#endif
 extern "C" void RedrawMenuWindow_ov023_021f809c(void*, void*);
 extern "C" MessageWindow_02021b84* GetMessageWindow_020421a0();
 extern "C" int PlaySoundEffect_0205eaa0(SoundEffectManager_02108760*, int, int);
@@ -56,11 +52,7 @@ extern "C" ARM int SortTreasureMaps_ov004_02163c40(void* menu) {
     if (!gTreasureMapScreen_ov004_02171010->isOpening_18fe_) {
         PlaySoundEffect_0205eaa0(&gSoundEffectManager_02108760, 1, 0);
     }
-#if defined(jpn)
-    COPY_ARRAY(sortOrderStringIds, data_ov004_02170660);
-#else
     COPY_ARRAY(sortOrderStringIds, data_ov004_0216fef8);
-#endif
     sortOrderStringId = sortOrderStringIds[gTreasureMapScreen_ov004_02171010->sortOrder_18fa_];
     VectorizedInvertedMemcpy(gTreasureMapScreen_ov004_02171010, unsortedMaps, sizeof(unsortedMaps));
     for (int i = 0; i < 99; i++) mapIndices[i] = i;
@@ -129,16 +121,8 @@ extern "C" ARM int SortTreasureMaps_ov004_02163c40(void* menu) {
     func_ov004_02163478(gTreasureMapScreen_ov004_02171010);
     Struct_ov004_02163c40_2* sortOrderLabel = FindMenuObjectById_ov023_021f6880(GetMenuObjectList_ov011_021849c8(menu), 0x35);
     if (sortOrderLabel && func_ov023_021f6f10(sortOrderLabel) == 8) sortOrderLabel->stringId_38_ = sortOrderStringId;
-#if defined(jpn)
-    Struct_ov004_02163c40_2* sortOrderWindow = FindMenuObjectById_ov023_021f6880(GetMenuObjectList_ov011_021849c8(menu), 0x16);
-    if (!sortOrderWindow) return 0;
-    if (func_ov023_021f6f10(sortOrderWindow) != 6) return 0;
-    RedrawMenuWindow_ov023_021f809c(sortOrderWindow, menu);
-    sortOrderWindow->flags_c_ &= ~8;
-#else
     func_ov023_021f6680(menu, 0x16);
     func_ov023_021f6600(menu, 0x16, 8);
-#endif
     RefreshTreasureMapList_ov004_02164084(menu);
     return 0;
 }

@@ -12,11 +12,7 @@ struct Struct_ov017_021cc6c4 {
 
 // USA: func_ov017_021cc6c4
 extern "C" ARM void func_ov017_021cc6c4(int arg0, Struct_ov017_021cc6c4* arg1, int arg2, unsigned char* arg3, struct LocalWireless_0202c1a4* arg4) {
-#if defined(jpn)
- enum {Enum_ov017_021cc6c4_737=0xc1};
-#else
  enum {Enum_ov017_021cc6c4_737=0x2e1};
-#endif
 	int var0 = 0;
 	for (int var1 = 0; var1 < arg1->unknown_4_; var1++) {
 		unsigned char var2 = arg1->unknown_5_[var1];

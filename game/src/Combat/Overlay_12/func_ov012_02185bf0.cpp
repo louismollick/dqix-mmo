@@ -1,11 +1,7 @@
 #include "Combat/TryApplyElemFields.h"
 #include <globaldefs.h>
 
-#if defined(jpn)
-enum { Enum_ov012_02185bf0_172 = 0x90, Enum_ov012_02185bf0_884 = 0x344, Enum_ov012_02185bf0_2400 = 0x800 };
-#else
 enum { Enum_ov012_02185bf0_172 = 0xac, Enum_ov012_02185bf0_884 = 0x374, Enum_ov012_02185bf0_2400 = 0x960 };
-#endif
 #include "std_library_functions.h"
 
 struct TextWindowManager_0205d81c;
@@ -42,9 +38,5 @@ extern "C" ARM void RebuildProfileWindowText_ov012_02185bf0(char* profileMenu, i
     if (builderTable.textBuilders_0_[windowId] != 0)
         (((Struct_ov012_02185bf0*)profileMenu)->*builderTable.textBuilders_0_[windowId])(*(void**)(profileMenu + 0x1000 + Enum_ov012_02185bf0_884), hasCursorMark);
 
-#if defined(jpn)
-    SetTextWindowText_0205d5d0((struct TextWindowManager_0205d5d0*)(profileMenu + Enum_ov012_02185bf0_172), windowId, *(int*)(profileMenu + 0x1000 + Enum_ov012_02185bf0_884), 0);
-#else
     SetTextWindowText_0205d5d0((struct TextWindowManager_0205d5d0*)(profileMenu + Enum_ov012_02185bf0_172), windowId, *(int*)(profileMenu + 0x1000 + Enum_ov012_02185bf0_884), 0, 0);
-#endif
 }

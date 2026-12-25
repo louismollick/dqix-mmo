@@ -4,9 +4,6 @@
 #include "NitroSDK/Memory/AllocatorUnion.h"
 #include "Graphics/SPRSprite.h"
 
-#if defined(jpn)
-#define func_02012da4 func_02012b6c
-#endif
 
 struct Struct_02012fa4;
 extern "C" void ResetWindowFrame_0202f1a4(char* frame);

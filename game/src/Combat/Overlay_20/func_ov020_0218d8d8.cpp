@@ -1,17 +1,10 @@
 #include <globaldefs.h>
 
-#if defined(jpn)
-enum { Enum_ov020_0218d8d8_1136 = 0x400 };
-#else
 enum { Enum_ov020_0218d8d8_1136 = 0x470 };
-#endif
 
 #include "Memory/SafeAllocator.h"
 #include "GameState/GameState.h"
 
-#if defined(jpn)
-#define func_02012da4 func_02012b6c
-#endif
 
 extern "C" void func_02012da4(AllocatorUnion* arg0, void* arg1);
 extern "C" unsigned char GetGameMode_0200fb9c(char* gameState);

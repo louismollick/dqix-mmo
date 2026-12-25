@@ -2,33 +2,15 @@
 #include "std_library_functions.h"
 #include "GameState/GameState.h"
 
-#if defined(jpn)
-#define func_0206dfb0 func_0206f104
-#endif
 
-#if defined(jpn)
-#define func_0205ec34 func_0205ff20
-#endif
 
-#if defined(jpn)
-#define func_02053c6c func_02054fe4
-#endif
 
 struct StringList_02072a68_2;
 struct MessageWindow_020465c0;
 struct MenuGrid_ov004_021549e4_3;
 struct Struct_02046574_2;
-#if defined(jpn)
-extern "C" void* func_ov004_02168f08(void* arg0, int arg1);
-extern "C" void func_020474a8(void* arg0, int arg1, char* arg2, char* arg3);
-#else
 extern "C" void* func_ov023_021f6524(void* arg0, int arg1);
-#endif
-#if defined(jpn)
-extern "C" struct StringList_02072a68_2* FindMenuStringList_ov004_02168b08(void* arg0, int arg1);
-#else
 extern "C" struct StringList_02072a68_2* FindMenuStringList_ov004_02168b08(void* menu, int id);
-#endif
 extern "C" int GetMessageWindow_020421a0(void);
 extern "C" void* func_02053c6c(unsigned char* arg0);
 extern "C" void* func_0205ec34(void* arg0);
@@ -47,12 +29,7 @@ extern "C" void SetMessageNumber_020465c0(struct MessageWindow_020465c0* window,
 extern "C" int func_0206dfb0(int arg0, unsigned char* arg1, int arg2);
 extern "C" void SetMessageNumberWidth_020465f0(unsigned char* window, int index, unsigned char width);
 extern "C" void SetMessageNumberAlignment_020465d8(unsigned char* window, int index, unsigned char alignment);
-#if defined(jpn)
-extern "C" void* func_ov004_02168fa4(void*, int);
-extern "C" void RedrawMenuWindow_ov023_021f809c(void*, void*);
-#else
 extern "C" int func_ov023_021f6680(void* arg0, int arg1);
-#endif
 
 struct Struct_ov004_02169b4c {
     unsigned int playTimeHours_0_0_ : 14;
@@ -100,11 +77,7 @@ struct Struct_ov004_02169b4c_3 {
 };
 
 struct Struct_ov004_02169b4c_4 {
-#if defined(jpn)
-    char unknown_0_[0x10];
-#else
     char unknown1_0_[0x190];
-#endif
     char* pPalsList_190_;
     struct Struct_ov004_02169b4c* pOwnSummary_194_;
     unsigned char isOwnRecordsShown_198_;
@@ -145,44 +118,22 @@ extern "C" ARM int ShowPlayerRecords_ov004_02169b4c(void* menu) {
     char* palsList = gPalsMenu_ov004_02171030->pPalsList_190_;
     if (!palsList) return 0;
 
-#if defined(jpn)
-    struct Struct_ov004_02169b4c_5* grid = static_cast<Struct_ov004_02169b4c_5*>(func_ov004_02168f08(menu, 0x64));
-#else
     struct Struct_ov004_02169b4c_5* grid = static_cast<Struct_ov004_02169b4c_5*>(func_ov023_021f6524(menu, 0x64));
-#endif
-#if defined(jpn)
     struct StringList_02072a68_2* stringList = FindMenuStringList_ov004_02168b08(menu, 3);
-#else
-    struct StringList_02072a68_2* stringList = FindMenuStringList_ov004_02168b08(menu, 3);
-#endif
     void* messageWindow = (void*)GetMessageWindow_020421a0();
     unsigned char* memberData = (unsigned char*)func_02053c6c((unsigned char*)GameState::GetInstance()->GetProtagonist());
     unsigned char* flagManager = (unsigned char*)func_0205ec34(memberData);
-#if defined(jpn)
     struct StringList_02072a68_2* profileStringList = FindMenuStringList_ov004_02168b08(menu, 9);
-#else
-    struct StringList_02072a68_2* profileStringList = FindMenuStringList_ov004_02168b08(menu, 9);
-#endif
-#if defined(jpn)
     struct StringList_02072a68_2* maleTitleStringList = FindMenuStringList_ov004_02168b08(menu, 6);
-#else
-    struct StringList_02072a68_2* maleTitleStringList = FindMenuStringList_ov004_02168b08(menu, 6);
-#endif
-#if defined(jpn)
     struct StringList_02072a68_2* femaleTitleStringList = FindMenuStringList_ov004_02168b08(menu, 7);
-#else
-    struct StringList_02072a68_2* femaleTitleStringList = FindMenuStringList_ov004_02168b08(menu, 7);
-#endif
     short page = grid->page_5c_;
     int cursorIndex = GetMenuGridCursorIndex_ov023_021f9bc8((char*)grid);
     int palIndex = cursorIndex + page * 8;
     if (!GetMenuGridCell_ov023_021f9b6c((struct MenuGrid_ov004_021549e4_3*)grid, (unsigned short)cursorIndex, 0)) return 0;
 
     struct Struct_ov004_02169b4c_2* palRecord = (struct Struct_ov004_02169b4c_2*)(palsList + 4) + palIndex;
-#if !defined(jpn)
     char nameBuffer[0x30];
     __clear(nameBuffer, 0x30);
-#endif
     char* name;
     struct Struct_ov004_02169b4c* summary;
     if (gPalsMenu_ov004_02171030->isOwnRecordsShown_198_) {
@@ -190,45 +141,14 @@ extern "C" ARM int ShowPlayerRecords_ov004_02169b4c(void* menu) {
         summary = gPalsMenu_ov004_02171030->pOwnSummary_194_;
     } else {
         summary = &palRecord->summary_14_;
-#if defined(jpn)
-        name = palRecord->name_6_;
-#else
         func_02042764(palRecord->name_6_, nameBuffer, 1);
         name = nameBuffer;
-#endif
     }
 
     char* textCursor = gPalsMenu_ov004_02171030->pTextBuffer_19c_;
     memset(textCursor, 0, 4);
     Struct_ov004_02169b4c_7* label;
 
-#if defined(jpn)
-    ClearMessageParams_02046380(messageWindow);
-    char* timeFormat = static_cast<char*>(FindStringInList_02072a68(stringList, 0x23));
-    SetMessageNumber_020465c0(static_cast<MessageWindow_020465c0*>(messageWindow), 0, summary->playTimeHours_0_0_);
-    SetMessageNumberWidth_020465f0(static_cast<unsigned char*>(messageWindow), 0, 4);
-    SetMessageNumberAlignment_020465d8(static_cast<unsigned char*>(messageWindow), 0, 1);
-    SetMessageNumber_020465c0(static_cast<MessageWindow_020465c0*>(messageWindow), 1, summary->playTimeMinutes_8_0_);
-    SetMessageNumberWidth_020465f0(static_cast<unsigned char*>(messageWindow), 1, 2);
-    SetMessageNumberAlignment_020465d8(static_cast<unsigned char*>(messageWindow), 1, 1);
-    func_020474a8(messageWindow, 8, timeFormat, textCursor);
-    label = static_cast<Struct_ov004_02169b4c_7*>(FindMenuTextLabel_ov004_02168a6c(menu, 0x190));
-    label->pText_20_ = textCursor;
-    textCursor += strlen(textCursor) + 1;
-
-    ClearMessageParams_02046380(messageWindow);
-    SetMessageNumber_020465c0(static_cast<MessageWindow_020465c0*>(messageWindow), 0, summary->multiplayerTimeHours_4_0_);
-    SetMessageNumberWidth_020465f0(static_cast<unsigned char*>(messageWindow), 0, 4);
-    SetMessageNumberAlignment_020465d8(static_cast<unsigned char*>(messageWindow), 0, 1);
-    SetMessageNumber_020465c0(static_cast<MessageWindow_020465c0*>(messageWindow), 1, summary->multiplayerTimeMinutes_8_7_);
-    SetMessageNumberWidth_020465f0(static_cast<unsigned char*>(messageWindow), 1, 2);
-    SetMessageNumberAlignment_020465d8(static_cast<unsigned char*>(messageWindow), 1, 1);
-    func_020474a8(messageWindow, 8, static_cast<char*>(FindStringInList_02072a68(stringList, 0x23)), textCursor);
-    label = static_cast<Struct_ov004_02169b4c_7*>(FindMenuTextLabel_ov004_02168a6c(menu, 0x191));
-    label->pText_20_ = textCursor;
-    textCursor += strlen(textCursor) + 1;
-
-#else
     label = static_cast<Struct_ov004_02169b4c_7*>(FindMenuTextLabel_ov004_02168a6c(menu, 0x190));
     label->alignment_45_1_ = 2;
     sprintf(textCursor, static_cast<char*>(FindStringInList_02072a68(stringList, 0x23)), summary->playTimeHours_0_0_);
@@ -253,7 +173,6 @@ extern "C" ARM int ShowPlayerRecords_ov004_02169b4c(void* menu) {
     label->pText_20_ = textCursor;
     textCursor += strlen(textCursor) + 1;
 
-#endif
     ClearMessageParams_02046380(messageWindow);
     char* title;
     if (summary->titleId_14_ >= 700) {
@@ -265,20 +184,14 @@ extern "C" ARM int ShowPlayerRecords_ov004_02169b4c(void* menu) {
     }
     SetMessageString_02046574((struct Struct_02046574_2*)messageWindow, 0, title);
     SetMessageString_02046574((struct Struct_02046574_2*)messageWindow, 1, name);
-#if defined(jpn)
-    func_020474a8(messageWindow, 0xa, static_cast<char*>(FindStringInList_02072a68(stringList, 0x22)), textCursor);
-#else
     func_02046608(messageWindow, 0xa, static_cast<char*>(FindStringInList_02072a68(stringList, 0x22)), textCursor, 0xf0, 1, 0);
-#endif
 
     label = static_cast<Struct_ov004_02169b4c_7*>(FindMenuTextLabel_ov004_02168a6c(menu, 0x192));
     label->pText_20_ = textCursor;
-#if !defined(jpn)
     struct Struct_ov004_02169b4c_6 titlePosition = label->inline_ov004_02169b4c_9();
     titlePosition.y_4_ = 0x7000;
     if (func_020d2f88(textCursor, gNewlineText_ov004_02170704)) titlePosition.y_4_ = 0x2000;
     label->inline_ov004_02169b4c_8(&titlePosition);
-#endif
     textCursor += strlen(textCursor) + 1;
 
     ClearMessageParams_02046380(messageWindow);
@@ -319,11 +232,7 @@ extern "C" ARM int ShowPlayerRecords_ov004_02169b4c(void* menu) {
             if (!label) continue;
             label->pText_20_ = textCursor;
             textCursor += strlen(textCursor) + 1;
-#if defined(jpn)
-            func_020474a8(messageWindow, 8, static_cast<char*>(FindStringInList_02072a68(stringList, (short)(shownRecordCount + 0x14))), textCursor);
-#else
             func_02046608(messageWindow, 8, static_cast<char*>(FindStringInList_02072a68(stringList, (short)(shownRecordCount + 0x14))), textCursor, 0x100, 0, 0);
-#endif
             label = static_cast<Struct_ov004_02169b4c_7*>(FindMenuTextLabel_ov004_02168a6c(menu, labelOffset + 0x1f5));
             if (!label) continue;
             label->pText_20_ = textCursor;
@@ -367,11 +276,7 @@ extern "C" ARM int ShowPlayerRecords_ov004_02169b4c(void* menu) {
 
     int completionCount = (shownRecordMask & 2) ? 4 : 3;
     for (int k = 0; k < completionCount; k++) {
-#if defined(jpn)
-        func_020474a8(messageWindow, 8, static_cast<char*>(FindStringInList_02072a68(stringList, (short)(k + 0x1e))), textCursor);
-#else
         func_02046608(messageWindow, 8, static_cast<char*>(FindStringInList_02072a68(stringList, (short)(k + 0x1e))), textCursor, 0x100, 0, 0);
-#endif
         (static_cast<Struct_ov004_02169b4c_7*>(FindMenuTextLabel_ov004_02168a6c(menu, k * 2 + 6 + 0x200)))->pText_20_ = textCursor;
         textCursor += strlen(textCursor) + 1;
     }
@@ -381,38 +286,11 @@ extern "C" ARM int ShowPlayerRecords_ov004_02169b4c(void* menu) {
         (static_cast<Struct_ov004_02169b4c_7*>(FindMenuTextLabel_ov004_02168a6c(menu, 0x20d)))->isHidden_c_3_ = 1;
     }
 
-#if defined(jpn)
-    {
-        void* window = func_ov004_02168fa4(menu, 0x18);
-        if (window != 0) RedrawMenuWindow_ov023_021f809c(window, menu);
-    }
-    {
-        void* window = func_ov004_02168fa4(menu, 0x19);
-        if (window != 0) RedrawMenuWindow_ov023_021f809c(window, menu);
-    }
-    {
-        void* window = func_ov004_02168fa4(menu, 0x1c);
-        if (window != 0) RedrawMenuWindow_ov023_021f809c(window, menu);
-    }
-    {
-        void* window = func_ov004_02168fa4(menu, 0x1a);
-        if (window != 0) RedrawMenuWindow_ov023_021f809c(window, menu);
-    }
-    {
-        void* window = func_ov004_02168fa4(menu, 0x1d);
-        if (window != 0) RedrawMenuWindow_ov023_021f809c(window, menu);
-    }
-    {
-        void* window = func_ov004_02168fa4(menu, 0x1b);
-        if (window != 0) RedrawMenuWindow_ov023_021f809c(window, menu);
-    }
-#else
     func_ov023_021f6680(menu, 0x18);
     func_ov023_021f6680(menu, 0x19);
     func_ov023_021f6680(menu, 0x1c);
     func_ov023_021f6680(menu, 0x1a);
     func_ov023_021f6680(menu, 0x1d);
     func_ov023_021f6680(menu, 0x1b);
-#endif
     return 0;
 }

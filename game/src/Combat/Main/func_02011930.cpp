@@ -1,9 +1,5 @@
 #include <globaldefs.h>
-#if defined(jpn)
-#define IS_JPN 1
-#else
 #define IS_JPN 0
-#endif
 #include "NitroSDK/Memory.h"
 
 struct Struct_02011930 {

@@ -1,8 +1,4 @@
-#if defined(jpn)
-#define R(j,u) (j)
-#else
 #define R(j,u) (u)
-#endif
 #include <globaldefs.h>
 #include <std_library_functions.h>
 #include "Memory/SafeAllocator.h"
@@ -30,9 +26,7 @@ struct Struct_ov006_02156e54 {
 };
 
 struct Struct_ov006_02154614 {
-#if !defined(jpn)
     char unknown_0_[3][0x80];
-#endif
     SafeAllocator* unknown_180_;
     SafeAllocator* pItemDataAllocator_184_;
     SafeAllocator* pNextItemDataAllocator_188_;
@@ -91,9 +85,7 @@ extern "C" void InitEffectLoader_020dbd9c(EffectLoader_020dbd9c* effectLoader);
 
 // USA: func_ov006_02154614
 extern "C" ARM void func_ov006_02154614(Struct_ov006_02154614* arg0) {
-#if !defined(jpn)
     memset(arg0->unknown_0_, 0, sizeof(arg0->unknown_0_));
-#endif
     arg0->unknown_180_ = 0;
     arg0->pItemDataAllocator_184_ = 0;
     arg0->pNextItemDataAllocator_188_ = 0;

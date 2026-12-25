@@ -18,11 +18,6 @@ extern "C" ARM void func_ov017_021a7328(char* arg0) {
     *(int*)(arg0 + 0x14) = 0;
     *(int*)(arg0 + 0x18) = 0;
     InitChoiceList_0205c790(arg0 + 0x24);
-#if defined(jpn)
-    ((SafeAllocator*)(arg0 + 0x1ec))->ResetAllocatorPointer();
-    ((StringList*)((struct StringTable_0201099c_14*)(arg0 + 0x200)))->Reset();
-#else
     ((SafeAllocator*)(arg0 + 0x25c))->ResetAllocatorPointer();
     ((StringList*)((struct StringTable_0201099c_14*)(arg0 + 0x270)))->Reset();
-#endif
 }

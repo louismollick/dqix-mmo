@@ -31,7 +31,3 @@ extern "C" ARM void func_020a1034(struct Struct_020a1034* arg0) {
     }
 }
 
-void force_emission_of_vector3_copy_assignment_operator(Vector3fix* a)
-{
-    *a = *a;
-}

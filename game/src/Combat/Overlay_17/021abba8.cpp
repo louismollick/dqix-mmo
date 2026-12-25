@@ -1,10 +1,6 @@
 #include <globaldefs.h>
 
-#if defined(jpn)
-enum { Enum_ov017_021abba8_340 = 0x148 };
-#else
 enum { Enum_ov017_021abba8_340 = 0x154 };
-#endif
 
 #include "Filesystem/BackgroundLoader.h"
 #include "GameState/GameState.h"
@@ -15,13 +11,7 @@ enum { Enum_ov017_021abba8_340 = 0x154 };
 #include "Resource/Brightness.h"
 #include "Graphics/TextureArena.h"
 
-#if defined(jpn)
-#define func_0205ec34 func_0205ff20
-#endif
 
-#if defined(jpn)
-#define func_0202ae18 func_0202a9d0
-#endif
 
 
 

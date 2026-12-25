@@ -12,7 +12,3 @@ extern "C" ARM int RunSetZoneDefaultPositionAndFacingCommand_0201d494(Script::Pa
     return 1;
 }
 
-void force_emission_of_vector3_copy_assignment_operator(Vector3fix* a)
-{
-    *a = *a;
-}

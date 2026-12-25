@@ -3,13 +3,7 @@
 #include <globaldefs.h>
 #include "Resource/GameResources.h"
 
-#if defined(jpn)
-#define func_0205ec34 func_0205ff20
-#endif
 
-#if defined(jpn)
-#define func_0202ae18 func_0202a9d0
-#endif
 
 
 
@@ -50,15 +44,9 @@ struct Struct_ov002_02157634_9 {
     unsigned char unknown_0_1_ : 7;
 };
 struct Struct_ov002_02157634_2 {
-#if defined(jpn)
-    char unknown_0_[0x750];
-    char itemTable_7ec_[0xb4];
-    char listAllocator_8a0_[0x127c];
-#else
     char unknown1_0_[0x7ec];
     char itemTable_7ec_[0xb4];
     char listAllocator_8a0_[0x1318];
-#endif
     int activeWindowId_1bb8_;
     int nextWindowId_1bbc_;
     int step_1bc0_;
@@ -73,11 +61,7 @@ struct Struct_ov002_02157634_2 {
     short secondMessageId_1c2a_;
     char unknown_1c2c_[2];
     unsigned char isYesNoQuestion_1c2e_;
-#if defined(jpn)
-    char unknown_1af7_[0x41];
-#else
     char unknown_1c2f_[0x45];
-#endif
     int waitTimeRemaining_1c74_;
     char unknown_1c78_[2];
     unsigned char isAwaitingReply_1c7a_;
@@ -90,11 +74,7 @@ struct Struct_ov002_02157634_2 {
     unsigned char isItemRequest_1cc6_;
     unsigned char isFieldActionRequest_1cc7_;
     char request_1cc8_[0x3c];
-#if defined(jpn)
-    char unknown_1bc8_[0x6dc];
-#else
     char unknown_1d04_[0x770];
-#endif
     struct Struct_ov002_02157634_6* pDestinationList_2474_;
     char unknown_2478_[0x10];
     short pendingMessageId_2488_;
@@ -135,18 +115,14 @@ extern "C" unsigned char* func_0205ec34(void);
 extern "C" void func_020a818c(void* arg0, void* arg1);
 extern "C" void func_020a8304(void* arg0);
 extern "C" int StartEvac_ov017_021ab860(signed char userObjectIndex, int isWholeParty);
-extern "C" void func_ov016_0218b5c0(int arg0, int arg1);
+extern "C" void func_ov017_0218b5c0(int arg0, int arg1);
 extern "C" void ResetActionContext_ov002_021536e0(void* actionContext);
 extern "C" int ApplyFieldActionEffects_ov002_021536ec(void* actionContext, void* request, int arg2);
 extern "C" void RemoveItemFromHolder_ov002_0215a7b4(char* menu, int holderIndex, int itemId, int heldItemIndex, unsigned char isConsumableOnly);
 extern "C" void func_ov002_0216c42c(void* arg0, void* arg1, void* arg2);
 extern "C" void BuildItemUseMessage_ov002_02159900(char* menu, char* request, int isEffectApplied);
 
-#if defined(jpn)
-enum { Enum_ov002_02157634_6 = 7, Enum_ov002_02157634_7 = 8, Enum_ov002_02157634_20 = 0x15, Enum_ov002_02157634_38 = 0x29, Enum_ov002_02157634_43 = 0x2e };
-#else
 enum { Enum_ov002_02157634_6 = 6, Enum_ov002_02157634_7 = 7, Enum_ov002_02157634_20 = 0x14, Enum_ov002_02157634_38 = 0x26, Enum_ov002_02157634_43 = 0x2b };
-#endif
 
 // USA: UseFieldItem_ov002_02157634
 extern "C" ARM void UseFieldItem_ov002_02157634(struct Struct_ov002_02157634_2* menu) {
@@ -297,7 +273,7 @@ extern "C" ARM void UseFieldItem_ov002_02157634(struct Struct_ov002_02157634_2* 
             request.targetIndices_4_[0] = targetIndex;
             struct Struct_ov002_02157634_8* actionData = (struct Struct_ov002_02157634_8*)FindActionData_02079e2c((char*)actionTables, actionId);
             if (actionData != 0) {
-                func_ov016_0218b5c0(0, -1);
+                func_ov017_0218b5c0(0, -1);
                 if (actionData->targetScope_17_4_ == 3) {
                     __clear(partyOrder, 4);
                     request.targetCount_3_ = GetPartyOrder_020114ec((char*)gameState, partyOrder);

@@ -1,11 +1,7 @@
 #include <globaldefs.h>
 #include "GameState/GameState.h"
 
-#if defined(jpn)
-enum { Enum_ov017_021ce3ac_722 = 0x2c6 };
-#else
 enum { Enum_ov017_021ce3ac_722 = 0x2d2 };
-#endif
 
 extern "C" GameObject* GetCompanionByIndex_0200ff58(GameState* gameState, int index);
 extern "C" void SetLeaderObjectIndex_020546a0(void*, int);

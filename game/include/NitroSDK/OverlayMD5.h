@@ -9,9 +9,6 @@ struct Struct_ov031_02221e84 {
     unsigned char blockBuffer_18_[64];
 };
 
-#if defined(jpn)
-#define data_ov031_0224b194 data_ov031_0224bd94
-#endif
 
 extern "C" {
 void func_ov031_02221e84(Struct_ov031_02221e84*);

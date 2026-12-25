@@ -2,23 +2,12 @@
 #include "NitroSDK/Cache.h"
 
 struct Struct_ov023_021ddc98 {
-#if defined(jpn)
-    char unknown1_0_[0x6f8];
-#else
     char unknown_0_[0x77c];
-#endif
 
     signed char isSubScreen_77c_;
 };
 
 struct Struct_ov023_021ff9e0_10 {
-#if defined(jpn)
-    char unknown_0_[0x14];
-    void* pCharacterData_4_;
-    int unknown_18_;
-    Struct_ov023_021ddc98* pItemInfoPanel_20_;
-
-#else
     void* unknown1_0_;
     void* pCharacterData_4_;
     void* unknown_8_;
@@ -29,7 +18,6 @@ struct Struct_ov023_021ff9e0_10 {
     int unknown_1c_;
     Struct_ov023_021ddc98* pItemInfoPanel_20_;
 
-#endif
 };
 extern "C" Struct_ov023_021ff9e0_10 data_ov023_021ff9e0;
 
@@ -46,11 +34,6 @@ extern "C" void LoadToMainBG1CharacterData(const void* src, unsigned int offset,
 extern "C" void LoadToMainBG2CharacterData(const void* src, unsigned int offset, unsigned int size);
 extern "C" unsigned short* func_ov023_021db2b8(signed char arg0, int arg1);
 
-#if defined(jpn)
-extern "C" unsigned short* GetSubBG0ScreenBase();
-extern "C" unsigned short* GetMainBG1ScreenBase();
-extern "C" unsigned short* GetMainBG2ScreenBase();
-#endif
 // USA: LoadTextWindowToItemInfoPanelBG_ov023_021ddc98
 extern "C" ARM unsigned int LoadTextWindowToItemInfoPanelBG_ov023_021ddc98(Struct_ov023_021ddc98_2* textWindow, unsigned int characterDataOffset, unsigned short paletteIndex, int isMainBG1)
 {
@@ -88,13 +71,7 @@ extern "C" ARM unsigned int LoadTextWindowToItemInfoPanelBG_ov023_021ddc98(Struc
                 LoadToMainBG2CharacterData(data_ov023_021ff9e0.pCharacterData_4_, characterDataOffset, characterDataSize);
         }
         characterIndex = (characterDataOffset << 11) >> 16;
-#if defined(jpn)
-        if (isSubScreen == 1) screenBase = GetSubBG0ScreenBase();
-        else if (isMainBG1) screenBase = GetMainBG1ScreenBase();
-        else screenBase = GetMainBG2ScreenBase();
-#else
         screenBase = func_ov023_021db2b8(isSubScreen, isMainBG1);
-#endif
 
         if (screenBase != NULL)
         {

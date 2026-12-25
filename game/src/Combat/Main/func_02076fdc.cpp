@@ -2,15 +2,8 @@
 #include "Combat/FieldActorState.h"
 #include "NitroSDK/Matrix.h"
 
-#if defined(jpn)
-#define func_0202ae18 func_0202a9d0
-#endif
 
-#if defined(jpn)
-enum { Enum_02076fdc_24 = 0x14 };
-#else
 enum { Enum_02076fdc_24 = 0x18 };
-#endif
 
 struct ActiveZone_020fdd44;
 struct NodeGraph_0201a300_11;

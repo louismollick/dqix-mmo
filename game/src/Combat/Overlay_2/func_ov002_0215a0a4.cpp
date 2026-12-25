@@ -6,17 +6,9 @@
 #include <std_library_functions.h>
 #include "Resource/StringList.h"
 
-#if defined(jpn)
-#define func_0202ae18 func_0202a9d0
-#endif
 
-#if defined(jpn)
-enum { Enum_ov002_0215a0a4_3000 = 0xa80, Enum_ov002_0215a0a4_40 = 0x10, Enum_ov002_0215a0a4_7200 = 0x1ae8, Enum_ov002_0215a0a4_9352 = 0x22b8, Enum_ov002_0215a0a4_2400 = 0x800, Enum_ov002_0215a0a4_2144 = 0x700, Enum_ov002_0215a0a4_38 = 0x29, Enum_ov002_0215a0a4_17 = 0x12 };
-#define FORMAT(m, k, t, d) func_020474a8(m, k, t, d)
-#else
 enum { Enum_ov002_0215a0a4_3000 = 0xbb8, Enum_ov002_0215a0a4_40 = 0x28, Enum_ov002_0215a0a4_7200 = 0x1c20, Enum_ov002_0215a0a4_9352 = 0x2488, Enum_ov002_0215a0a4_2400 = 0x960, Enum_ov002_0215a0a4_2144 = 0x860, Enum_ov002_0215a0a4_38 = 0x26, Enum_ov002_0215a0a4_17 = 0x11 };
 #define FORMAT(m, k, t, d) func_02046608(m, k, t, d, 0xe3, 0, 1)
-#endif
 
 struct Struct_ov002_02157d40_8;
 struct Struct_ov002_02157d40_2;
@@ -42,10 +34,8 @@ struct Struct_ov002_0215a0a4_6 {
 };
 struct Struct_ov002_0215a0a4 {
     unsigned char unknown_0_[8];
-#if !defined(jpn)
     unsigned char unknown_8_[12];
     unsigned char unknown_14_[12];
-#endif
     Struct_0201099c_3 unknown_20_;
     unsigned char unknown_28_[0x1000 - Enum_ov002_0215a0a4_40];
     Struct_ov002_0215a0a4_6 unknown_1000_;
@@ -92,11 +82,7 @@ extern "C" void SetMessageNumber_020465c0(Struct_ov002_02157d40_2*, int, int);
 extern "C" int* func_0202ae18();
 extern "C" void ClearMessageParams_02046380(void*);
 extern "C" void QueuePartyMemberStatusPacket_ov017_021c9e00(int, int, int, int);
-#if defined(jpn)
-extern "C" void func_020474a8(void*, int, int, void*);
-#else
 extern "C" void func_02046608(void*, int, int, void*, int, int, unsigned char);
-#endif
 
 static inline char* inline_ov002_0215a0a4(GameObject* arg0) { SDK_NULL_ASSERT(arg0); return arg0->baseStats_->unk; }
 
@@ -123,17 +109,13 @@ extern "C" ARM void func_ov002_0215a0a4(Struct_ov002_0215a0a4* arg0, Struct_ov00
     memset(arg0->unknown_1000_.unknown_bd4_, 0, Enum_ov002_0215a0a4_2400);
     ClearMessageParams_02046380(var8);
     var5 = arg0->unknown_1000_.unknown_bd0_;
-#if !defined(jpn)
     InitNoun_020e46c4(arg0->unknown_8_);
     InitNoun_020e46c4(arg0->unknown_14_);
-#endif
     var3 = GetPartyMemberBaseByIndex_0200ff1c(var7, arg1->unknown_2_);
     if (var3) {
         SetMessageString_02046574(var8, 0, var3->baseStats_->unk);
-#if !defined(jpn)
         InitPartyMemberNoun_020e4bf4(arg0->unknown_8_, arg1->unknown_2_);
         var8->unknown_0_ = arg0->unknown_8_;
-#endif
     }
     SetMessageString_02046574(var8, 1, var9->unknown_0_);
     if (arg0->unknown_1c26_ == 0x1e || arg0->unknown_1c26_ == 0x1f || arg0->unknown_1c26_ == 0x20 ||
@@ -191,18 +173,12 @@ extern "C" ARM void func_ov002_0215a0a4(Struct_ov002_0215a0a4* arg0, Struct_ov00
         while (var10 < arg1->unknown_3_) {
             int var13 = var4[var10].unknown_0_ == 3 ? var1 : 0x233a;
             if (var13 >= 0) {
-#if defined(jpn)
-                var0 = GetPartyMemberBaseByIndex_0200ff1c(var7, arg1->unknown_4_[var10]);
-#else
                 var0 = GetPartyMemberBaseByIndex_0200ff1c(var7, var6[var10]);
-#endif
                 if (var0) {
                     ClearMessageParams_02046380(var8);
                     SetMessageString_02046574(var8, 2, inline_ov002_0215a0a4(var0));
-#if !defined(jpn)
                     InitPartyMemberNoun_020e4bf4(arg0->unknown_14_, var6[var10]);
                     var8->unknown_10_ = arg0->unknown_14_;
-#endif
                     SetMessageNumber_020465c0((Struct_ov002_02157d40_2*)var8, 9, var0->obj3D_.unknown_4_);
                     FORMAT(var8, 0xc, ((int)((StringList*)(&arg0->unknown_20_))->GetString(var13)), var5 + Enum_ov002_0215a0a4_2144);
                     AppendText_02042058(arg0->unknown_1000_.unknown_bd0_, (const char*)((int)((StringList*)(&arg0->unknown_20_))->GetString(8)));
@@ -217,10 +193,8 @@ extern "C" ARM void func_ov002_0215a0a4(Struct_ov002_0215a0a4* arg0, Struct_ov00
         var0 = var7->GetUnknownGameObject();
         if (var0) {
             SetMessageString_02046574(var8, 2, inline_ov002_0215a0a4(var0));
-#if !defined(jpn)
             InitPartyMemberNoun_020e4bf4(arg0->unknown_14_, var0->obj3D_.unknown_4_);
             var8->unknown_10_ = arg0->unknown_14_;
-#endif
         }
         AppendText_02042058(var5 + Enum_ov002_0215a0a4_2144, (const char*)((int)((StringList*)(&arg0->unknown_20_))->GetString(0x2333)));
         AppendText_02042058(var5 + Enum_ov002_0215a0a4_2144, (const char*)((int)((StringList*)(&arg0->unknown_20_))->GetString(8)));

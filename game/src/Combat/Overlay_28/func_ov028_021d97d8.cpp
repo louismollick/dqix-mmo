@@ -3,9 +3,6 @@
 #include "Memory/SafeAllocator.h"
 #include "Resource/Script.h"
 
-#if defined(jpn)
-#define func_020d2ff0 func_020d4a54
-#endif
 
 struct Struct_ov028_021d97d8 { short unknown_0_; short unknown_2_; int unknown_4_; int unknown_8_; };
 struct Struct_ov028_021d97d8_2;

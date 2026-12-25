@@ -4,11 +4,6 @@
 #include "GameState/GameState.h"
 #include <globaldefs.h>
 
-#ifdef jpn
-
-
-            #define _Z29ExportDetailedTreasureMapDataPK19TreasureMapMetadataP23DetailedTreasureMapDatabPKh func_020a5770
-#endif
 
 extern "C"
 {

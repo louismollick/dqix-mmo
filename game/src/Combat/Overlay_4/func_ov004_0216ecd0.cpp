@@ -2,11 +2,7 @@
 #include "GameState/GameState.h"
 #include "Resource/Brightness.h"
 
-#if defined(jpn)
-enum { Enum_ov004_0216ecd0_108 = 0x8c, Enum_ov004_0216ecd0_3954 = 0xc9e, Enum_ov004_0216ecd0_3955 = 0xc9f };
-#else
 enum { Enum_ov004_0216ecd0_108 = 0x6c, Enum_ov004_0216ecd0_3954 = 0xf72, Enum_ov004_0216ecd0_3955 = 0xf73 };
-#endif
 
 extern "C" void* GetZone3D_02012fe4(void);
 struct Struct_0201e828;

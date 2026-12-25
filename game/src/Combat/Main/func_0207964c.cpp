@@ -31,7 +31,3 @@ extern "C" ARM void PlaceSummonedMonsterBeforeMember_0207964c(unsigned char* mon
     }
 }
 
-void force_emission_of_vector3_copy_assignment_operator(Vector3fix* a)
-{
-    *a = *a;
-}

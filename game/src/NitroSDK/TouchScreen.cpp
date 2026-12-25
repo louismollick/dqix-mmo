@@ -5,9 +5,6 @@
 #include "NitroSDK/HWRegisters.h"
 #include "NitroSDK/Input.h"
 
-#if defined(jpn)
-#define func_020c9be0 func_020cb6ac
-#endif
 
 
 struct LinearCoefficients
@@ -48,6 +45,8 @@ int ComputeCalibrationCoefficients(TouchScreenCalibration* dst,
     unsigned short inX1, unsigned short inY1, unsigned short outX1, unsigned short outY1,
     unsigned short inX2, unsigned short inY2, unsigned short outX2, unsigned short outY2);
 
+extern "C" void RunDivider();
+
 static inline void QueueDivision(unsigned int numerator, unsigned int denominator)
 {
     DIVCNT = 0;
@@ -57,7 +56,7 @@ static inline void QueueDivision(unsigned int numerator, unsigned int denominato
 
 static inline unsigned int GetDivisionResult()
 {
-    while (DIVCNT & 0x8000) {}
+    RunDivider();
     return DIV_RESULT_LOW;
 }
 

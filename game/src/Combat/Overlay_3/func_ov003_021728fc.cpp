@@ -1,23 +1,12 @@
 #include <globaldefs.h>
 #include "Resource/Brightness.h"
 
-#if defined(jpn)
-#define func_020d6c00 func_020d8608
-#endif
 
-#if defined(jpn)
-enum { Enum_ov003_021728fc_236 = 0xe8 };
-enum { Enum_ov003_021728fc_288 = 0x12c };
-enum { Enum_ov003_021728fc_239 = 0xeb };
-enum { Enum_ov003_021728fc_250 = 0x108 };
-enum { Enum_ov003_021728fc_969 = 0x139 };
-#else
 enum { Enum_ov003_021728fc_236 = 0xec };
 enum { Enum_ov003_021728fc_288 = 0x120 };
 enum { Enum_ov003_021728fc_239 = 0xef };
 enum { Enum_ov003_021728fc_250 = 0xfa };
 enum { Enum_ov003_021728fc_969 = 0x3c9 };
-#endif
 
 extern "C" int GetMessageWindow_020421a0();
 
@@ -46,9 +35,6 @@ extern "C" ARM void func_ov003_021728fc(Struct_ov003_021728fc* arg0) {
     if (arg0->unknown_ee_ != 0) return;
 
     AddElapsedPlayTime_020ac4f8(0);
-#if defined(jpn)
-    *(int*)((char*)arg0 + 0xf0) = *(int*)(GetMessageWindow_020421a0() + 0x28);
-#endif
     SaveMainBGControl_02074af4((struct BGControlSave_02074af4*)((char*)arg0 + Enum_ov003_021728fc_250));
 
     volatile unsigned int* var1 = (volatile unsigned int*)0x4000000;

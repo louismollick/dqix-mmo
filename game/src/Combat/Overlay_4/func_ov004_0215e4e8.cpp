@@ -1,8 +1,5 @@
 #include <globaldefs.h>
 
-#if defined(jpn)
-#define func_020d2ff0 func_020d4a54
-#endif
 
 struct StringList_02072a68_2;
 extern "C" void* FindStringInList_02072a68(struct StringList_02072a68_2* stringList, int stringId);
@@ -42,12 +39,7 @@ extern "C" ARM int GetMenuTextLabelWidth_ov004_0215e4e8(void* menu, int id) {
     }
     int width = 0;
     if (text) {
-#if defined(jpn)
-        unsigned int length = func_020d2ff0((const char*)text);
-        width = (int)(length * label->fontSize_44_0_) >> 1;
-#else
         width = func_020420e8(text, GetFontForFontSize_02042190(label->fontSize_44_0_));
-#endif
     }
     return width;
 }

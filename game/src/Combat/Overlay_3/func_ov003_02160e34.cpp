@@ -1,23 +1,12 @@
 #include <globaldefs.h>
 #include "Resource/GameResources.h"
 
-#if defined(jpn)
-#define func_020d6c00 func_020d8608
-#endif
 
-#if defined(jpn)
-enum { Enum_ov003_02160e34_792 = 0x200 };
-enum { Enum_ov003_02160e34_1124 = 0x28c };
-enum { Enum_ov003_02160e34_796 = 0x204 };
-enum { Enum_ov003_02160e34_1192 = 0x2d0 };
-enum { Enum_ov003_02160e34_1128 = 0x290 };
-#else
 enum { Enum_ov003_02160e34_792 = 0x318 };
 enum { Enum_ov003_02160e34_1124 = 0x464 };
 enum { Enum_ov003_02160e34_796 = 0x31c };
 enum { Enum_ov003_02160e34_1192 = 0x4a8 };
 enum { Enum_ov003_02160e34_1128 = 0x468 };
-#endif
 
 extern "C" void* func_020d6c00(void);
 struct GameResources;

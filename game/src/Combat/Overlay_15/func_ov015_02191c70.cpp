@@ -1,9 +1,6 @@
 #include <globaldefs.h>
 #include "Input/Input.h"
 
-#if defined(jpn)
-#define func_02012da4 func_02012b6c
-#endif
 
 struct Struct_ov015_0218eef0 {};
 struct Struct_ov015_0218f02c : Struct_ov015_0218eef0 {};

@@ -21,11 +21,7 @@ extern struct Struct_ov000_021830cc gInitialCombatantCellPosition_ov000_021830cc
 extern "C" ARM void func_ov000_02167cd4(unsigned char* arg0) {
     GameState* var0 = GameState::GetInstance();
     GetResources_0200fb8c((int*)var0);
-#if defined(jpn)
-    struct Random* var1 = *(struct Random**)(arg0 + 0x218);
-#else
     struct Random* var1 = *(struct Random**)(arg0 + 0x29c);
-#endif
     short var2[8];
     int var3 = CollectEnemyCombatantIndices_ov000_0215eb1c(var1, var2, 8, 0);
     int var4 = 0;

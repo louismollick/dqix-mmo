@@ -1,14 +1,7 @@
 #include <globaldefs.h>
 
-#if defined(jpn)
-#define func_ov005_02155d6c func_ov005_0215735c
-#endif
 
-#if defined(jpn)
-#define LOW_REGION(j, u) (j)
-#else
 #define LOW_REGION(j, u) (u)
-#endif
 #include "World/ZoneLootableRecord.h"
 #include <Memory/SafeAllocator.h>
 #include <std_library_functions.h>

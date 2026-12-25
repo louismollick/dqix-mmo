@@ -1,11 +1,7 @@
 #include <globaldefs.h>
 #include "std_library_functions.h"
 
-#if defined(jpn)
-static const int kShift=4;
-#else
 static const int kShift=0;
-#endif
 
 // USA: func_ov017_021bb0c4
 extern "C" ARM void func_ov017_021bb0c4(unsigned char* arg0) {

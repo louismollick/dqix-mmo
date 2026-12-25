@@ -1,9 +1,5 @@
 #include <globaldefs.h>
-#if defined(jpn)
-enum { Enum_ov000_02167c28_668 = 0x218 };
-#else
 enum { Enum_ov000_02167c28_668 = 0x29c };
-#endif
 #include "GameState/GameState.h"
 
 extern "C" int func_ov000_02167bb4(unsigned char* arg0, int arg1);

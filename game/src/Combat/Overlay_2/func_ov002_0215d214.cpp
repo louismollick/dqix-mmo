@@ -2,9 +2,6 @@
 #include <globaldefs.h>
 #include "Resource/StringList.h"
 
-#if defined(jpn)
-#define func_02053c6c func_02054fe4
-#endif
 
 struct ItemTable_0201099c_10;
 struct Struct_0201099c_3;

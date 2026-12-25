@@ -51,11 +51,7 @@ struct Struct_ov023_021fff08_12
 
 struct Struct_ov023_021f5e70
 {
-#if defined(jpn)
-    char unknown_0_[0x5c0c];
-#else
     char unknown1_0_[0x5e6c];
-#endif
 
     Struct_ov023_021f5e70_4 unknown_5e6c_;
 };

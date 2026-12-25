@@ -25,19 +25,6 @@ struct SpriteAnimationList_0205a330;
 extern "C" Struct_ov023_021e67f4_3* GetCursorTextWindow_0205d8c4(struct TextWindowManager_0205d81c* windowManager);
 extern "C" int IsTextWindowOpen_0204c7e0(unsigned char* textWindow);
 
-#if defined(jpn)
-struct Struct_ov023_021e67f4 {
-    char unknown_0_[0x90];
-    char unknown_ac_[0x1334 - 0x90];
-    void* unknown_135c_;
-    void* unknown_1360_;
-    char unknown_133c_[0x1368 - 0x133c];
-    unsigned char unknown_13a0_;
-    char unknown_1369_[3];
-    int unknown_13a4_;
-};
-
-#else
 struct Struct_ov023_021e67f4 {
     char unknown_0_[0xac];
     char unknown_ac_[0x135c - 0xac];
@@ -49,7 +36,6 @@ struct Struct_ov023_021e67f4 {
     int unknown_13a4_;
 };
 
-#endif
 // USA: func_ov023_021e67f4
 extern "C" ARM void func_ov023_021e67f4(Struct_ov023_021e67f4* arg0)
 {

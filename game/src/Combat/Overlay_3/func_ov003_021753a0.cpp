@@ -1,13 +1,7 @@
 #include <globaldefs.h>
-#if defined(jpn)
-enum { Enum_ov003_021753a0_2164 = 0x7f0 };
-enum { Enum_ov003_021753a0_4096 = 0xf00 };
-enum { Enum_ov003_021753a0_58 = 0xb6 };
-#else
 enum { Enum_ov003_021753a0_2164 = 0x874 };
 enum { Enum_ov003_021753a0_4096 = 0x1000 };
 enum { Enum_ov003_021753a0_58 = 0x3a };
-#endif
 #include "Combat/Main/MessageSlotTable.h"
 #include "GameState/GameState.h"
 

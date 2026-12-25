@@ -1,8 +1,5 @@
 #include <globaldefs.h>
 
-#if defined(jpn)
-#define func_0203ac40 func_0203a698
-#endif
 
 extern "C" int func_020d84ec(void);
 extern "C" void* SetCurrentSoundArchive_020bd42c(void* archive);

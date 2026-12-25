@@ -21,19 +21,11 @@ struct Struct_020a9c14 {
     TreasureMapMetadata maps_2_[99];
 };
 struct Struct_020a9c14_2 {
-#if defined(jpn)
-    unsigned char unknown_0_[0x6000];
-#else
     unsigned char unknown1_0_[0x6400];
-#endif
     Struct_020a9c14 treasureMaps_6400_;
 };
 struct Struct_020a9c14_3 {
-#if defined(jpn)
-    unsigned char unknown_0_[0x2b4];
-#else
     unsigned char unknown1_0_[0xf4];
-#endif
     Struct_020a9c14_2 unknown_f4_;
 };
 struct Struct_020a9c14_4 { int unknown_0_; int unknown_4_; int unknown_8_; };

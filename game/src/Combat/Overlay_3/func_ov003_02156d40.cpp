@@ -20,11 +20,7 @@ void func_ov003_02158334(void *);
 extern char gSoundEffectManager_02108760[];
 
 struct Struct_ov003_02156d40 {
-#if defined(jpn)
-    char unknown_0_[0x2a];
-#else
     char unknown1_0_[0x36];
-#endif
     short unknown_36_;
 };
 
@@ -40,11 +36,7 @@ struct Struct_ov003_02156d40_3 {
     void *pMenuLayout_18_;
     char unknown_1c_[0x80 - 0x1c];
     char unknown_80_[0x80];
-#if defined(jpn)
-    char unknown_100_[0x1de - 0x100];
-#else
     char unknown1_100_[0x1e2 - 0x100];
-#endif
     short memberCursorTextId_1e2_;
     char unknown_1e4_[2];
     short windowId_1e6_;

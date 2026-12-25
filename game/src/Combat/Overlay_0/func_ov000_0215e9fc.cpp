@@ -15,11 +15,7 @@ struct Struct_ov000_0215e9fc {
 };
 
 struct Struct_ov000_0215e9fc_2 {
-#if defined(jpn)
-    unsigned char unknown_0_[0x144];
-#else
     unsigned char unknown1_0_[0x150];
-#endif
     struct Struct_ov000_0215e9fc* pPartyMemberData_150_;
 };
 

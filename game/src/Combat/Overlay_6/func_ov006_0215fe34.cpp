@@ -2,13 +2,7 @@
 #include "Filesystem/BackgroundLoader.h"
 #include "std_library_functions.h"
 
-#if defined(jpn)
-#define func_0203be4c func_0203b8a4
-#endif
 
-#if defined(jpn)
-#define func_0203bd08 func_0203b760
-#endif
 
 struct Struct_02075cdc;
 extern "C" void InitOBJSPRSprite_02075cdc(struct Struct_02075cdc* sprite);

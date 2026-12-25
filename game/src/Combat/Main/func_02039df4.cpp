@@ -1,9 +1,5 @@
 #include <globaldefs.h>
-#if defined(jpn)
-enum { Enum_02039df4_462 = 0x1c2 };
-#else
 enum { Enum_02039df4_462 = 0x1ce };
-#endif
 
 #include "GameState/GameState.h"
 

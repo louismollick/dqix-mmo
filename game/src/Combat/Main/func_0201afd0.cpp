@@ -8,17 +8,8 @@
 #include "NitroSDK/Memory.h"
 #include "std_library_functions.h"
 
-#if defined(jpn)
-#define func_02094d00 func_02096950
-#endif
 
-#if defined(jpn)
-#define func_020de848 func_020e01c4
-#endif
 
-#if defined(jpn)
-#define func_0202ae18 func_0202a9d0
-#endif
 
 struct Struct_0201afd0 {
     unsigned short uniqueID_0_;
@@ -61,9 +52,6 @@ extern "C" void func_020de848(void*);
 extern "C" int LoadItemTableByIds_020de9a4(void*, SafeAllocator*, void*, unsigned int, unsigned short*, unsigned short);
 extern "C" void __clear(void*, int);
 
-#if defined(jpn)
-extern "C" int func_020e0484(void*, SafeAllocator*, const char*, unsigned short*, unsigned short, bool);
-#endif
 
 extern const unsigned char data_020e6e44[15];
 extern const Struct_020e6df0 gGrottoChestLootFileName_020e6df0;
@@ -253,9 +241,6 @@ extern "C" ARM int PlaceGrottoChests_0201afd0(Zone3D* zone, const void* treasure
 
         func_020de848(zone->unknown_struct_2754_);
         if (itemIdCount > 0) {
-#if defined(jpn)
-            func_020e0484(zone->unknown_struct_2754_, zone->pAllocator_68_, gItemDataPath_020f2a38, itemIds, itemIdCount, true);
-#else
             BackgroundLoader::AddLockGlobal();
             unsigned int fileSize = 0;
             void* fileData = ExtractFileFromGP2((const char*)(gItemDataPath_020f2a38), (const char*)(data_020f2a30), (unsigned int*)(&fileSize));
@@ -264,7 +249,6 @@ extern "C" ARM int PlaceGrottoChests_0201afd0(Zone3D* zone, const void* treasure
                 LoadItemTableByIds_020de9a4(zone->unknown_struct_2754_, zone->pAllocator_68_, fileData, fileSize, itemIds, itemIdCount);
             }
             BackgroundLoader::RemoveLockGlobal();
-#endif
         }
         allocator.Reset();
         allocator.Destroy();

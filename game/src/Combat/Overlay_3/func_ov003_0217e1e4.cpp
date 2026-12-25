@@ -1,11 +1,7 @@
 #include <globaldefs.h>
 #include "Input/Input.h"
 
-#if defined(jpn)
-enum { Enum_ov003_0217e1e4_144 = 0x8c };
-#else
 enum { Enum_ov003_0217e1e4_144 = 0x90 };
-#endif
 
 struct TextWindow_0205d0e0 {
     char unknown_0_[0xa8];
@@ -45,13 +41,13 @@ extern "C" ARM int func_ov003_0217e1e4(struct Struct_ov003_0217e1e4_2* arg0) {
         goto fail;
     }
     g_touchInput.GetTouchPoint(&var0, &var1);
-    struct TextWindow_0205d0e0* var2 = FindTextWindow_0205d81c((struct TextWindowManager_0205d81c*)arg0->pTextWindows_90_, 0);
+    struct TextWindow_0205d0e0* var2; var2 = FindTextWindow_0205d81c((struct TextWindowManager_0205d81c*)arg0->pTextWindows_90_, 0);
     if (var2 == NULL) {
         goto fail;
     }
-    short var3 = var2->tileX_ac_;
-    short var4 = var2->tileY_ae_;
-    short var5 = var2->unknown_aa_;
+    short var3; var3 = var2->tileX_ac_;
+    short var4; var4 = var2->tileY_ae_;
+    short var5; var5 = var2->unknown_aa_;
     var3 += var2->width_a8_;
     var4 += var5;
     var4 <<= 3;

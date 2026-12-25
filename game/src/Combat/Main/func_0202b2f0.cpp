@@ -4,17 +4,8 @@
 #include "Combat/SearchEntry.h"
 #include "Resource/GameResources.h"
 
-#if defined(jpn)
-#define func_0202b2f0 func_0202aea0
-#endif
 
-#if defined(jpn)
-#define func_020d6c00 func_020d8608
-#endif
 
-#if defined(jpn)
-#define func_02046708 func_02047528
-#endif
 struct LocalWireless_0202b2f0 {
     int unknown_0_;
     unsigned short unknown_4_;

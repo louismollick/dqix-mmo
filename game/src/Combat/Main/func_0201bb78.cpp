@@ -1,12 +1,6 @@
 #include <globaldefs.h>
 
-#if defined(jpn)
-#define func_0206dfb0 func_0206f104
-#endif
 
-#if defined(jpn)
-#define func_0205ec34 func_0205ff20
-#endif
 
 
 extern "C" unsigned char* func_0205ec34(void* arg0, int arg1);

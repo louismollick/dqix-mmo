@@ -1,11 +1,7 @@
 #include <globaldefs.h>
 #include "std_library_functions.h"
 
-#if defined(jpn)
-extern "C" void* func_ov004_02168f08(void* arg0, int arg1);
-#else
 extern "C" void* func_ov023_021f6524(void* arg0, int arg1);
-#endif
 extern "C" int GetMenuGridCursorIndex_ov023_021f9bc8(char* grid);
 struct Struct_ov004_0216950c;
 extern "C" void func_ov004_021695fc(struct Struct_ov004_0216950c* arg0);
@@ -19,18 +15,10 @@ struct Struct_ov004_0216950c_2 { char unknown_0_[0x5c]; short unknown_5c_; short
 
 // USA: func_ov004_0216950c
 extern "C" ARM int func_ov004_0216950c(void* arg0) {
-#if defined(jpn)
-    unsigned char* var0 = *(unsigned char**)((char*)gPalsMenu_ov004_02171030 + 0x10);
-#else
     unsigned char* var0 = *(unsigned char**)((char*)gPalsMenu_ov004_02171030 + 0x190);
-#endif
     if (!var0) return 0;
 
-#if defined(jpn)
-    struct Struct_ov004_0216950c_2* var1 = (struct Struct_ov004_0216950c_2*)func_ov004_02168f08(arg0, 0x64);
-#else
     struct Struct_ov004_0216950c_2* var1 = (struct Struct_ov004_0216950c_2*)func_ov023_021f6524(arg0, 0x64);
-#endif
     short var2 = var1->unknown_5c_;
     unsigned char *var3, *var4;
     int var5 = GetMenuGridCursorIndex_ov023_021f9bc8((char*)var1) + var2 * 8;

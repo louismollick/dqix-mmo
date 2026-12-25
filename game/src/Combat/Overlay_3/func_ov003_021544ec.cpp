@@ -45,11 +45,7 @@ struct Struct_ov003_021544ec_2 {
     char layout_114_[1];
 };
 
-#if defined(jpn)
-enum { Enum_ov003_021544ec_128 = 0x68, Enum_ov003_021544ec_4 = 3 };
-#else
 enum { Enum_ov003_021544ec_128 = 0x80, Enum_ov003_021544ec_4 = 4 };
-#endif
 
 // USA: AllocateAbbeyMenuBuffers_ov003_021544ec
 extern "C" ARM void AllocateAbbeyMenuBuffers_ov003_021544ec(struct Struct_ov003_021544ec_2* abbey, SafeAllocator* allocator) {

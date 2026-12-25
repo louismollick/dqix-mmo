@@ -1,10 +1,6 @@
 #include <globaldefs.h>
 
-#if defined(jpn)
-#define REGION_OFFSET_0 0xc8
-#else
 #define REGION_OFFSET_0 0x88
-#endif
 
 
 // USA: func_ov000_0217c4e8

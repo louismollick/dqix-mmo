@@ -3,11 +3,7 @@
 #include "std_library_functions.h"
 #include "GameState/GameState.h"
 
-#if defined(jpn)
-struct Struct_ov025_021ef988_36 { char unknown_0_[4]; void* unknown_c_; };
-#else
 struct Struct_ov025_021ef988_36 { char unknown_0_[0xc]; void* unknown_c_; };
-#endif
 extern struct Struct_ov025_021ef988_36 data_ov025_021ef988;
 extern char gEggOnAnimationPathFormat_ov025_021ef87f;
 
@@ -20,11 +16,7 @@ struct Struct_ov025_021e8344_2 { char unknown_0_[0x49c]; unsigned char unknown_4
 
 // USA: func_ov025_021e8344
 extern "C" ARM int func_ov025_021e8344(void* arg0, struct Struct_ov025_021e8344* arg1) {
-#if defined(jpn)
- enum {Enum_ov025_021e8344_336=0x144};
-#else
  enum {Enum_ov025_021e8344_336=0x150};
-#endif
     char var0[0x50];
     (int)BackgroundLoader::GetInstance();
     GetCurrentAllocator_ov025_021e8a54((char*)data_ov025_021ef988.unknown_c_);

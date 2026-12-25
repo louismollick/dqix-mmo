@@ -5,13 +5,8 @@ struct Struct_02037d88_9;
 struct Struct_02037d88_8;
 extern "C" GameObject* GetEnemyByIndex_0200fea4(GameState* gameState, int index);
 
-#if defined(jpn)
-#define ALPHA_COUNT 0x701e
-#define ALPHA_IDS 0x7020
-#else
 #define ALPHA_COUNT (0x6000 + 0xe2e)
 #define ALPHA_IDS (0x6e00 + 0x30)
-#endif
 
 // USA: func_ov023_021ed988
 extern "C" ARM void func_ov023_021ed988(char *arg0, int arg1) {

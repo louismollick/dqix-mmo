@@ -1,9 +1,5 @@
 #include <globaldefs.h>
-#if defined(jpn)
-enum { Enum_02015a2c_1143 = 0x497 };
-#else
 enum { Enum_02015a2c_1143 = 0x477 };
-#endif
 
 #include "World/LootableContainer.h"
 

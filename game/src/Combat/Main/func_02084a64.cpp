@@ -24,11 +24,7 @@ struct Struct_02084a64_2 {
     struct Struct_02084a64 magicalMightMaxHPAndMaxMP_8_;
 };
 
-#if defined(jpn)
-enum { Enum_02084a64_0 = 0x98 };
-#else
 enum { Enum_02084a64_0 = 0 };
-#endif
 
 // USA: ApplySeed_02084a64
 extern "C" ARM int ApplySeed_02084a64(unsigned char* memberData, int actionId) {

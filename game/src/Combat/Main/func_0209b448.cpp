@@ -2,9 +2,6 @@
 #include "Util/Random.h"
 #include "std_library_functions.h"
 
-#if defined(jpn)
-#define data_020e8e74 data_020e8f88
-#endif
 
 struct Struct_0209b448_3 {
     unsigned int unknown_0_0_ : 12;
@@ -47,11 +44,7 @@ struct FieldEncounterGroupList_02073ec4_2 {
 };
 
 struct Struct_0209b448 {
-#if defined(jpn)
-    unsigned char unknown_0_[0x5c];
-#else
     unsigned char unknown1_0_[0x60];
-#endif
     struct FieldEncounterGroupList_02073ec4_2 unknown_60_;
 };
 

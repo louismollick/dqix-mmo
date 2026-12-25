@@ -8,13 +8,7 @@
 #include "Combat/MapDisplay.h"
 #include "Graphics/BGLayer.h"
 
-#if defined(jpn)
-#define func_020d6c00 func_020d8608
-#endif
 
-#if defined(jpn)
-#define func_0202ae18 func_0202a9d0
-#endif
 
 
 struct Struct_ov001_0215686c {
@@ -29,11 +23,7 @@ struct Struct_ov001_0215686c_2 {
     unsigned short eventId_16_;
     char unknown_18_[0x50 - 0x18];
     unsigned short flags_50_;
-#if defined(jpn)
-    char unknown_52_[0xcb - 0x52];
-#else
     char unknown1_52_[0xcf - 0x52];
-#endif
     unsigned char unknown_cf_;
     char unknown_d0_[0x104 - 0xd0];
     unsigned char isMapDisplaySuspended_104_;
@@ -44,11 +34,7 @@ struct Struct_ov001_0215686c_2 {
 };
 
 struct Struct_ov001_0215686c_3 {
-#if defined(jpn)
-    char unknown_0_[0x524];
-#else
     char unknown1_0_[0x734];
-#endif
     Struct_ov001_0215686c_2* pEventTask_734_;
 };
 

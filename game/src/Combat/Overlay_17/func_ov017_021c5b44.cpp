@@ -15,11 +15,7 @@ struct QueueNode_0201bdac;
 extern "C" void AppendToQueue_020469b4(struct Queue_0201bdac_2* queue, struct QueueNode_0201bdac* node);
 
 struct Struct_ov017_021c5b44 {
-#if defined(jpn)
-    unsigned char unknown_0_[0x4ec];
-#else
     unsigned char unknown1_0_[0x6fc];
-#endif
     void* unknown_6fc_;
     unsigned char unknown_700_[0x718 - 0x6fc - 4];
     void* unknown_718_;

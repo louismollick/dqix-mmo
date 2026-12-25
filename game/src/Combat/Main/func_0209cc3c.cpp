@@ -1,13 +1,7 @@
 #include <globaldefs.h>
 #include "Graphics/LightingManager.h"
 
-#if defined(jpn)
-#define func_0206dfb0 func_0206f104
-#endif
 
-#if defined(jpn)
-#define func_0205ec34 func_0205ff20
-#endif
 
 extern "C" ARM void* func_0205ec34(void);
 extern "C" int func_0206dfb0(int arg0, unsigned char* arg1, int arg2);

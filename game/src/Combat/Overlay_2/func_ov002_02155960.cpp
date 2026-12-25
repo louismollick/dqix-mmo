@@ -2,15 +2,8 @@
 #include <GameState/GameState.h>
 #include "Input/Input.h"
 
-#if defined(jpn)
-#define func_0205ec34 func_0205ff20
-#endif
 
-#if defined(jpn)
-#define RG(u, j) (j)
-#else
 #define RG(u, j) (u)
-#endif
 
 struct Struct_ov002_02155960_2;
 struct Struct_ov002_02155960_3;
@@ -160,22 +153,6 @@ extern "C" ARM int UpdateFieldMenu_ov002_02155960(Struct_ov002_02155960_7* menu,
         return 0;
     if ((data_ov002_0216d3a8 & 1) == 0) {
         Type_ov002_02155960 nullHandler = gNullMemberFunctionPointer_020e6d5c;
-#if defined(jpn)
-        gFieldMenuWindowUpdateMethods_ov002_0216cd74[6] = nullHandler;
-        gFieldMenuWindowUpdateMethods_ov002_0216cd74[9] = nullHandler;
-        gFieldMenuWindowUpdateMethods_ov002_0216cd74[19] = nullHandler;
-        gFieldMenuWindowUpdateMethods_ov002_0216cd74[20] = nullHandler;
-        gFieldMenuWindowUpdateMethods_ov002_0216cd74[23] = nullHandler;
-        gFieldMenuWindowUpdateMethods_ov002_0216cd74[27] = nullHandler;
-        gFieldMenuWindowUpdateMethods_ov002_0216cd74[28] = nullHandler;
-        gFieldMenuWindowUpdateMethods_ov002_0216cd74[30] = nullHandler;
-        gFieldMenuWindowUpdateMethods_ov002_0216cd74[33] = nullHandler;
-        gFieldMenuWindowUpdateMethods_ov002_0216cd74[34] = nullHandler;
-        gFieldMenuWindowUpdateMethods_ov002_0216cd74[35] = nullHandler;
-        gFieldMenuWindowUpdateMethods_ov002_0216cd74[43] = nullHandler;
-        gFieldMenuWindowUpdateMethods_ov002_0216cd74[44] = nullHandler;
-        gFieldMenuWindowUpdateMethods_ov002_0216cd74[46] = nullHandler;
-#else
         gFieldMenuWindowUpdateMethods_ov002_0216cd74[8] = nullHandler;
         gFieldMenuWindowUpdateMethods_ov002_0216cd74[18] = nullHandler;
         gFieldMenuWindowUpdateMethods_ov002_0216cd74[19] = nullHandler;
@@ -187,7 +164,6 @@ extern "C" ARM int UpdateFieldMenu_ov002_02155960(Struct_ov002_02155960_7* menu,
         gFieldMenuWindowUpdateMethods_ov002_0216cd74[40] = nullHandler;
         gFieldMenuWindowUpdateMethods_ov002_0216cd74[41] = nullHandler;
         gFieldMenuWindowUpdateMethods_ov002_0216cd74[43] = nullHandler;
-#endif
         data_ov002_0216d3a8 |= 1;
     }
     if (gFieldMenuWindowUpdateMethods_ov002_0216cd74[menu->activeWindowId_1bb8_] == 0)

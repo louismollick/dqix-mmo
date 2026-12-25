@@ -1,9 +1,5 @@
 #include <globaldefs.h>
-#if defined(jpn)
-#define IS_JPN 1
-#else
 #define IS_JPN 0
-#endif
 
 extern "C" void ClearSpriteTextSlot_0203be8c(char* slot);
 

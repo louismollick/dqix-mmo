@@ -11,11 +11,7 @@ struct Struct_ov002_02160004 {
     int unknown_70_;
 };
 
-#if defined(jpn)
-#define RG(usa, jpn) (jpn)
-#else
 #define RG(usa, jpn) (usa)
-#endif
 
 // USA: BuildTacticsDescriptionWindowText_ov002_02160004
 extern "C" ARM void BuildTacticsDescriptionWindowText_ov002_02160004(char *menu, char *arg1) {

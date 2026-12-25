@@ -2,13 +2,7 @@
 #include "GameState/GameState.h"
 #include "Resource/GameResources.h"
 
-#if defined(jpn)
-#define func_ov017_021b8478 func_ov017_021b8988
-#endif
 
-#if defined(jpn)
-#define func_0202ae24 func_0202a9dc
-#endif
 
 struct Struct_ov017_021cb5f8 {
     unsigned char unknown_0_[2];

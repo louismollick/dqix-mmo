@@ -3,9 +3,6 @@
 #include "GameState/GameState.h"
 #include "Filesystem/BackgroundLoader.h"
 
-#if defined(jpn)
-#define func_02053c6c func_02054fe4
-#endif
 
 struct Struct_ov004_0215eb40_2 {
     unsigned short skillEntryIds_0_[7];
@@ -26,13 +23,8 @@ struct SkillTable_0200f3a4_8 { int unknown_0_; int unknown_4_; };
 struct Struct_0209a670 { char unknown_0_[4]; int unknown_4_; };
 
 struct Struct_ov004_0215eb40_4 {
-#if defined(jpn)
-    unsigned short id_0_0_ : 12;
-    unsigned short unknown_1_4_ : 4;
-#else
     unsigned short id_0_0_ : 11;
     unsigned short unknown_1_3_ : 5;
-#endif
     unsigned short actionId_2_;
     unsigned int skill_4_0_ : 5;
     unsigned int requiredSkillPoints_4_5_ : 7;
@@ -139,11 +131,7 @@ extern "C" ARM void BuildLearnedSkillLists_ov004_0215eb40(void* menu) {
     for (itemId = 0x56f9; itemId <= 0x5712; itemId++) {
         isHeld = 0;
         heldItems = ((struct Struct_ov004_0215eb40_3*)*(void**)((char*)member
-#if defined(jpn)
-            + 0x144))->heldItems_454_;
-#else
             + 0x150))->heldItems_454_;
-#endif
         for (i = 0; i < 8; i++) {
             if (heldItems[i] == itemId) {
                 isHeld = 1;

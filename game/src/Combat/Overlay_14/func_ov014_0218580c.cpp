@@ -1,10 +1,4 @@
-#if defined(jpn)
-#define R(j,u) (j)
-#define data_ov014_02189692 data_ov014_0218a4a3
-#define data_ov014_021896a7 data_ov014_0218a4b8
-#else
 #define R(j,u) (u)
-#endif
 #include <globaldefs.h>
 #include "Filesystem/BackgroundLoader.h"
 #include "GameState/GameState.h"
@@ -13,9 +7,6 @@
 #include "Graphics/OBJSpriteSet.h"
 #include "Resource/PAC.h"
 
-#if defined(jpn)
-#define func_020c54a4 func_020c6f70
-#endif
 
 #define BG0CNT (*(volatile unsigned short*)(0x04000008))
 #define BG1CNT (*(volatile unsigned short*)(0x0400000a))

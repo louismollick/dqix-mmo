@@ -2,9 +2,6 @@
 #include "Filesystem/BackgroundLoader.h"
 #include "Memory/SafeAllocator.h"
 
-#if defined(jpn)
-#define func_020d6c00 func_020d8608
-#endif
 
 extern "C" void ResetQuestDisplay_0208b9a0(void*, int);
 

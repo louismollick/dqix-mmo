@@ -10,13 +10,8 @@ extern char data_02107800;
 extern "C" unsigned int GetMainBG1ScreenBase(void);
 extern "C" void ColorEffect_ConfigureAlphaBlend(void* reg, int a, int b, int c, int d);
 
-#if defined(jpn)
-#define BG_UPLOAD_SOURCE_OFFSET 0x3c0
-#define BG_UPLOAD_SIZE 0x280
-#else
 #define BG_UPLOAD_SOURCE_OFFSET 0x280
 #define BG_UPLOAD_SIZE 0x900
-#endif
 
 // USA: InitMessageBGLayers_02044d0c
 extern "C" ARM void InitMessageBGLayers_02044d0c(void) {
@@ -30,11 +25,7 @@ extern "C" ARM void InitMessageBGLayers_02044d0c(void) {
     displayRegisterHalfwords[6] = (displayRegisterHalfwords[6] & 0x43) | 0x1e00;
     displayRegisterHalfwords[7] = (displayRegisterHalfwords[7] & 0x43) | 0x308 | 0x1c00;
 
-#if defined(jpn)
-    char* screenBuffer = *(char**)(&data_02107800 + 0x30);
-#else
     char* screenBuffer = *(char**)&data_02107800;
-#endif
     char* fileData = *(char**)((char*)GetGameResources() + 0x2c);
 
     struct BGLayer_02020cb8 bgLayer;

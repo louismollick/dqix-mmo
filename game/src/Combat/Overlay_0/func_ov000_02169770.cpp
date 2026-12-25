@@ -1,32 +1,17 @@
 #include <globaldefs.h>
 
-#if defined(jpn)
-#define REGION_OFFSET_0 0x218
-#define REGION_OFFSET_1 0x7000
-#define REGION_OFFSET_2 0x2c
-#define REGION_OFFSET_3 0x30
-#define REGION_OFFSET_4 0xb40
-#define REGION_OFFSET_5 0x21c
-#else
 #define REGION_OFFSET_0 0x29c
 #define REGION_OFFSET_1 0x6000
 #define REGION_OFFSET_2 0xe3c
 #define REGION_OFFSET_3 0xe40
 #define REGION_OFFSET_4 0x950
 #define REGION_OFFSET_5 0x2a0
-#endif
 
 #include "GameState/GameState.h"
 #include "Memory/SafeAllocator.h"
 #include "Util/Random.h"
 
-#if defined(jpn)
-#define func_0205ec34 func_0205ff20
-#endif
 
-#if defined(jpn)
-#define func_0202ae18 func_0202a9d0
-#endif
 
 
 

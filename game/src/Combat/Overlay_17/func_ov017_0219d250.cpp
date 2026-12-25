@@ -7,21 +7,9 @@
 #include "Resource/MessageSystem.h"
 #include "Resource/Brightness.h"
 
-#if defined(jpn)
-#define func_02099950 func_0209b684
-#endif
 
-#if defined(jpn)
-#define func_0205ec34 func_0205ff20
-#endif
 
-#if defined(jpn)
-#define func_0202ae18 func_0202a9d0
-#endif
 
-#if defined(jpn)
-#define func_02011584 func_020112f4
-#endif
 
 
 struct Struct_ov017_0219d250_6 {
@@ -56,11 +44,7 @@ struct Struct_ov017_0219d250_7 {
 struct Struct_ov017_0219d250_9 {
     unsigned char unknown_0_[2];
     unsigned char isQueued_2_;
-#if defined(jpn)
-    unsigned char unknown_3_[0x174 - 3];
-#else
     unsigned char unknown1_3_[0x178 - 3];
-#endif
     unsigned char isStoryReceived_178_0_ : 1;
     unsigned char unknown_178_1_ : 7;
     unsigned char storyChapter_179_;
@@ -71,11 +55,7 @@ struct Struct_ov017_0219d250_9 {
 
 struct Struct_ov017_0219d250 {
     Object3D obj3D_0_;
-#if defined(jpn)
-    char unknown_ac_[0x150 - 0xac];
-#else
     char unknown1_ac_[0x15c - 0xac];
-#endif
     int battleStartZoneId_15c_;
 };
 
@@ -99,11 +79,7 @@ struct Struct_ov017_0219d250_4 {
 };
 
 struct Struct_ov017_0219d250_5 {
-#if defined(jpn)
-    char unknown_0_[0x3448];
-#else
     char unknown1_0_[0x3658];
-#endif
     unsigned char spriteDragState_3658_;
     char unknown_3659_[0x36f0 - 0x3659];
     int unknown_36f0_;
@@ -112,20 +88,12 @@ struct Struct_ov017_0219d250_5 {
     unsigned char* pZoneLoadTask_370c_;
     char unknown_3710_[0x3734 - 0x3710];
     Struct_ov017_0219d250_9* pEventTask_3734_;
-#if defined(jpn)
-    char unknown_3528_[0x40c9 - 0x3528];
-#else
     char unknown_3738_[0x42e9 - 0x3738];
-#endif
     unsigned char isReloadCheckPending_42e9_;
     unsigned char timeOfDay_42ea_;
     char unknown_42eb_;
     unsigned short doorPushCount_42ec_;
-#if defined(jpn)
-    char unknown_40ce_[0x4214 - 0x40ce];
-#else
     char unknown_42ee_[0x44c4 - 0x42ee];
-#endif
     void* pTalkCounts_44c4_;
 };
 
@@ -199,11 +167,7 @@ extern "C" void LinkPartyFollowers_ov017_021907dc(int, int, int, int, int);
 
 extern char gMusicManager_02109bf4;
 
-#if defined(jpn)
-enum { Enum_ov017_0219d250_10198 = 0x2816 };
-#else
 enum { Enum_ov017_0219d250_10198 = 0x27d6 };
-#endif
 
 // USA: SwitchFieldZone_ov017_0219d250
 extern "C" ARM void SwitchFieldZone_ov017_0219d250(Struct_ov017_0219d250_5* gameResources, unsigned char arg1) {

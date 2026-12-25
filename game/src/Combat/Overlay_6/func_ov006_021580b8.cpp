@@ -3,20 +3,9 @@
 #include "Graphics/BGLayer.h"
 #include "Graphics/OBJSpriteSet.h"
 
-#if defined(jpn)
-#define func_0203be4c func_0203b8a4
-#endif
 
-#if defined(jpn)
-#define func_0203bd08 func_0203b760
-#endif
 
-#if defined(jpn)
-#define func_ov006_021580b8 func_ov006_02159668
-#define LOW_REGION(j,u) (j)
-#else
 #define LOW_REGION(j,u) (u)
-#endif
 
 struct MenuLayout_0207fdcc_2;
 struct Struct_ov006_02158054;
@@ -86,10 +75,8 @@ extern "C" void func_02076988(int*, int, int);
 extern "C" void DrawOBJSPRSprite_02075db0(Struct_02075db0*, int, int);
 
 struct KrakPotMenu_ov006_02157a60 {
-#if !defined(jpn)
     int unknown_0_;
     char** pRowNames_4_;
-#endif
     void* unknown_8_;
     void* pAllocators_c_;
     Struct_ov006_02154614* unknown_10_;
@@ -199,7 +186,6 @@ extern "C" ARM void func_ov006_021580b8(KrakPotMenu_ov006_02157a60* arg0)
         void* var0 = ((void*)((BGLayer*)((BGLayer_0204af14*)arg0->unknown_54_))->GetSprite(arg0->bgSpriteIndex_397_));
         if (var0 != 0)
             ((BGLayer*)(arg0->unknown_54_))->BlitSprite((const BGLayer::Sprite*)(var0), 0, 0, 0xffff);
-#if !defined(jpn)
         if (arg0->bgSpriteIndex_397_ == 1)
         {
             unsigned int var1 = func_0200fb08((Struct_02000c9c_8*)GameState::GetInstance());
@@ -222,7 +208,6 @@ extern "C" ARM void func_ov006_021580b8(KrakPotMenu_ov006_02157a60* arg0)
             if (var2 > 1)
                 ((BGLayer*)((BGLayer_0204b8d0*)arg0->unknown_54_))->BlitSpriteByIndex(var2, 0, 0, 0x16, 2, 9, 2, 0xffff);
         }
-#endif
         void* var3 = arg0->unknown_14_;
         ClearMenuLayoutBGScreenData_0207fcb8((MenuLayout_0207fcb8*)var3);
         DrawMenuLayoutWindows_0207fd00((MenuLayout_0207fd00*)var3);

@@ -13,23 +13,13 @@ struct Struct_ov004_02163944 { unsigned char mapCount_0_; unsigned char unknown_
 struct Struct_ov004_02163944_2 { char unknown_0_[0x14]; int displayMode_14_; };
 struct Struct_ov004_02163944_3 { char unknown_0_[0x26]; char mapImageName_26_[17]; };
 struct Struct_ov004_02163944_4 {
-#if defined(jpn)
-    char unknown_0_[0x1790]; unsigned char isDisplayWindowEnabled_1962_; char unknown_1791_[3];
-#else
     char unknown1_0_[0x1962]; unsigned char isDisplayWindowEnabled_1962_; char unknown_1963_;
-#endif
     int firstDisplayWindow_1964_[9]; int secondDisplayWindow_1988_[3];
 };
 struct Struct_ov004_02162dd8 { int unknown_0_; SafeAllocator allocator_4_; };
 extern Struct_ov004_02171010_2 gTreasureMapScreen_ov004_02171010;
 extern char gTreasureMapNounTablePath_ov004_0217055c[];
 extern char gTreasureMapNounTableFileName_ov004_02170572[];
-#if defined(jpn)
-#define func_ov004_0216342c func_ov004_02163a20
-extern "C" {
-void func_ov004_02163a20(void*);
-}
-#endif
 extern "C" Struct_ov004_02162dd8* func_ov011_021845f8(void*, int);
 extern "C" int LoadTreasureMapLanguageData_020a3844(SafeAllocator*);
 extern "C" void func_ov004_0216342c(void*);
@@ -61,10 +51,8 @@ extern "C" ARM int OpenTreasureMapScreen_ov004_02163944(void* menu) {
     if (!gTreasureMapScreen_ov004_02171010.pScreen_0_) return 0;
     func_ov004_0216342c(gTreasureMapScreen_ov004_02171010.pScreen_0_);
     gTreasureMapScreen_ov004_02171010.pScreen_0_->isOpening_18fe_ = 1;
-#if !defined(jpn)
     gTreasureMapScreen_ov004_02171010.pTreasureNameBuffer_4_ = func_ov011_021845f8(menu, 4)->allocator_4_.Allocate(0x333);
     memset(gTreasureMapScreen_ov004_02171010.pTreasureNameBuffer_4_, 0, 0x333);
-#endif
     Struct_ov004_02163944 treasureMaps;
     if (GetTreasureMaps_020ac760(&treasureMaps)) {
         gTreasureMapScreen_ov004_02171010.pScreen_0_->mapCount_18f4_ = treasureMaps.mapCount_0_;
@@ -78,7 +66,6 @@ extern "C" ARM int OpenTreasureMapScreen_ov004_02163944(void* menu) {
     for (int i = 0; i < 8; i++) {
         ExportDetailedTreasureMapData(&gTreasureMapScreen_ov004_02171010.pScreen_0_->maps_0_[i + page * 8], &gTreasureMapScreen_ov004_02171010.pScreen_0_->pageMapDetails_ad4_[i], true, 0);
     }
-#if !defined(jpn)
     Struct_ov004_02162dd8* nounTableHeap = func_ov011_021845f8(menu, 3);
     if (!nounTableHeap) return 0;
     gTreasureMapScreen_ov004_02171010.pNounTable_8_ = nounTableHeap->allocator_4_.Allocate(12);
@@ -88,7 +75,6 @@ extern "C" ARM int OpenTreasureMapScreen_ov004_02163944(void* menu) {
     void* fileData = ExtractFileFromGP2((const char*)(gTreasureMapNounTablePath_ov004_0217055c), (const char*)(gTreasureMapNounTableFileName_ov004_02170572), (unsigned int*)(&fileSize));
     LoadNounTable_020e5604(gTreasureMapScreen_ov004_02171010.pNounTable_8_, &nounTableHeap->allocator_4_, fileData, fileSize);
     BackgroundLoader::RemoveLockGlobal();
-#endif
     Struct_ov004_02163944_3* zone3D = GetZone3D_02012fe4();
     Struct_ov004_02163944_2* subScreenDisplay = (Struct_ov004_02163944_2*)GetGameResources()->unknown_ptr_36d0;
     gTreasureMapScreen_ov004_02171010.pScreen_0_->savedDisplayMode_1910_ = subScreenDisplay->displayMode_14_;

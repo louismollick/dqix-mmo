@@ -8,11 +8,7 @@ extern "C" int IsCombatantShownIncapacitated_02048c68(unsigned char*);
 
 // USA: func_ov025_021e1f40
 extern "C" ARM int func_ov025_021e1f40(GameObject* arg0, int arg1) {
-#if defined(jpn)
- enum {Enum_ov025_021e1f40_396=0x180};
-#else
  enum {Enum_ov025_021e1f40_396=0x18c};
-#endif
     if (IsCombatantOnBattlefield_02049ee8((unsigned char*)arg0) == 0) {
         return 0;
     }

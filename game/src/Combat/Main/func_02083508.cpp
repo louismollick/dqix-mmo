@@ -1,9 +1,5 @@
 #include <globaldefs.h>
-#if defined(jpn)
-#define IS_JPN 1
-#else
 #define IS_JPN 0
-#endif
 
 
 struct Struct_02083508 {
@@ -32,11 +28,7 @@ extern "C" ARM void func_02083508(struct Struct_02082828_2* arg0) {
     int var0;
     for (var0 = 0; var0 < 11; var0++) {
         InitItemData_020de1d4((struct ItemData_02083508_2*)&arg0->unknown_194_[var0]);
-#if defined(jpn)
-        arg0->unknown_194_[var0].unknown_4_ = (unsigned char*)arg0 + 0x56f + var0 * 0x15;
-#else
         arg0->unknown_194_[var0].unknown_4_ = GetEquipmentNameBuffer_0208349c((unsigned char*)arg0, var0);
-#endif
         arg0->unknown_194_[var0].unknown_0_ = &arg0->unknown_6f0_[var0];
     }
 }

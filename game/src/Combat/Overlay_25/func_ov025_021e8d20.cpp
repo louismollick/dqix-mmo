@@ -29,11 +29,6 @@ struct Struct_ov000_0216fe48;
 extern "C" void func_ov000_0216fe48(Struct_ov000_0216fe48*);
 struct Struct_ov000_0216fd0c;
 extern "C" void func_ov000_0216fd0c(Struct_ov000_0216fd0c*);
-#if defined(jpn)
-struct SafeAllocator;
-extern int data_ov025_021efb88;
-#else
-#endif
 extern "C" void* GetBattleUI_ov000_02160f08(void* battleScene);
 extern "C" short* FindPartyMemberPanel_ov025_021dafd0(char*, int);
 extern "C" void func_ov025_021ded50(void* arg0, void* arg1);
@@ -50,11 +45,7 @@ static inline int inline_ov000_0215f57c(int arg0) {
     return arg0 >= 0xc0 && arg0 <= 0xc7;
 }
 
-#if defined(jpn)
-enum { Enum_ov025_021e8d20_20 = 0x8 };
-#else
 enum { Enum_ov025_021e8d20_20 = 0x14 };
-#endif
 
 struct Struct_ov000_021700dc {
     unsigned short unknown_0_;
@@ -296,17 +287,11 @@ extern "C" ARM void StartBACTEntry_ov025_021e8d20(char* bactResources, char* ent
     if (itemId > 0) {
         if (itemId == *(int*)(bactResources + 0x884)) {
             SetBattleMessageQueueItemName_ov025_021ed324(bactResources + 0x5e8, bactResources + 0x83c);
-#if !defined(jpn)
             *(short*)(bactResources + 0x794) = itemId;
-#endif
             bactResources[0x87c] = 1;
         } else {
             *(int*)(bactResources + 0x884) = itemId;
-#if defined(jpn)
-            *(int*)(bactResources + 0x880) = ((BackgroundLoader*)backgroundLoader)->QueueLoadFile((const char*)&data_ov025_021efb88, (SafeAllocator*)0);
-#else
             *(int*)(bactResources + 0x880) = ((BackgroundLoader*)backgroundLoader)->QueueLoadFileInGP2((const char*)&data_ov025_021ef8b4, (const char*)&data_ov025_021ef8ca, (SafeAllocator*)0);
-#endif
             if (*(int*)(bactResources + 0x880) < 0) bactResources[0x87c] = 1;
         }
     } else {

@@ -1,16 +1,9 @@
 #include <globaldefs.h>
-#if defined(jpn)
-enum { Enum_02012d18_1233140 = 0x129e00 };
-#else
 enum { Enum_02012d18_1233140 = 0x12d0f4 };
-#endif
 
 #include "NitroSDK/Memory/AllocatorUnion.h"
 #include "NitroSDK/Memory/HPXEAllocator.h"
 
-#if defined(jpn)
-#define func_020c9be0 func_020cb6ac
-#endif
 
 
 extern "C" int GetFreeMemoryStart_020c8534(int regionIndex);

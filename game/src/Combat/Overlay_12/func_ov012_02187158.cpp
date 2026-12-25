@@ -1,15 +1,5 @@
-#if defined(jpn)
-#define R(j,u) (j)
-#define data_ov009_0218ac04 data_ov009_0218bb6c
-#define data_ov013_02187d94 data_ov013_02188cd0
-#define func_ov012_0218adac func_ov012_0218bba0
-#else
 #define R(j,u) (u)
-#endif
 #include <globaldefs.h>
-#if defined(jpn)
-#define func_ov012_0218432c func_ov012_021853a0
-#endif
 #include "std_library_functions.h"
 #include "GameState/GameState.h"
 
@@ -19,11 +9,7 @@ extern "C" int func_ov023_021e6448(void* arg0);
 extern "C" int IsProfileMenuConfirmPressed_ov023_021e6de4(char* menu);
 struct ProfileMenu_ov012_02186a7c { char unknown_0_[R(0x90,0xac)]; };
 extern "C" int IsProfileMenuCancelPressed_ov023_021e6e20(struct ProfileMenu_ov012_02186a7c* menu);
-#if defined(jpn)
-extern "C" void func_ov012_0218adac(void* arg0, int arg1, int arg2);
-#else
 extern "C" void func_ov012_0218adac(void* arg0, int arg1, int arg2, int arg3);
-#endif
 extern "C" void CloseProfileChoiceWindows_ov012_0218930c(void* profileMenu, int isSingleClose);
 extern "C" void func_ov012_02189d68(char* arg0);
 
@@ -76,11 +62,7 @@ extern "C" ARM void UpdateProfileDQLocationWindow_ov012_02187158(char* profileMe
         memcpy(profileMenu + R(0x1498,0x1440), locationName, strlen(locationName));
         int profileBits = *(int*)(profile + 0x4);
         *(int*)(profile + 0x4) = (profileBits & 0xfff801ff) | ((locationId & 0x3ff) << 9);
-#if defined(jpn)
-        func_ov012_0218adac(profileMenu, 0, -1);
-#else
         func_ov012_0218adac(profileMenu, 0, -1, 0);
-#endif
         CloseProfileChoiceWindows_ov012_0218930c(profileMenu, 0);
         return;
     }

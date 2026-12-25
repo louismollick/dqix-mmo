@@ -2,9 +2,6 @@
 #include "std_library_functions.h"
 #include "GameState/GameState.h"
 
-#if defined(jpn)
-#define func_02053c6c func_02054fe4
-#endif
 
 struct Struct_02087574_2 {
     unsigned char unknown_0_[0x10];

@@ -3,9 +3,6 @@
 #include "GameState/GameState.h"
 #include "Graphics/Vector.h"
 
-#if defined(jpn)
-#define func_020100bc func_0200ff18
-#endif
 
 struct BattleAction_ov000_0215440c;
 struct ActionTarget_ov000_021600f8 {
@@ -33,11 +30,7 @@ extern "C" void StartCameraOrbitMotion_0202edf8(char* camera, int targetOrbit, i
 
 // USA: RunBACTMoveCameraOrbitCommand_ov025_021e6ff8
 extern "C" ARM int RunBACTMoveCameraOrbitCommand_ov025_021e6ff8(Struct_ov025_021e6ff8* command, BattleAction_ov000_0215440c* action) {
-#if defined(jpn)
- enum { Enum_ov025_021e6ff8_28629=0x71c5 };
-#else
  enum { Enum_ov025_021e6ff8_28629=0x6fd5 };
-#endif
     GameState* gameState = GameState::GetInstance();
     void* camera = func_020100bc(gameState);
     void* battleScene = GetBattleScene_ov000_02160130();

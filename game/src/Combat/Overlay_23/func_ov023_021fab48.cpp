@@ -25,11 +25,7 @@ extern const char gNANRExtension_ov023_021fec53[];
 
 // USA: LoadMenuObjectSpriteSet_ov023_021fab48
 extern "C" ARM void LoadMenuObjectSpriteSet_ov023_021fab48(void* object, void* menu, const void* archive, int archiveSize) {
-#if defined(jpn)
- enum {Enum_ov023_021fab48_36=0x20, Enum_ov023_021fab48_96=0x5c, Enum_ov023_021fab48_108=0x68, Enum_ov023_021fab48_120=0x74, Enum_ov023_021fab48_124=0x78, Enum_ov023_021fab48_116=0x70, Enum_ov023_021fab48_114=0x6e, Enum_ov023_021fab48_728=0x228, Enum_ov023_021fab48_100=0x60, Enum_ov023_021fab48_732=0x22c, Enum_ov023_021fab48_740=0x234, Enum_ov023_021fab48_736=0x230, Enum_ov023_021fab48_742=0x236};
-#else
  enum {Enum_ov023_021fab48_36=0x24, Enum_ov023_021fab48_96=0x60, Enum_ov023_021fab48_108=0x6c, Enum_ov023_021fab48_120=0x78, Enum_ov023_021fab48_124=0x7c, Enum_ov023_021fab48_116=0x74, Enum_ov023_021fab48_114=0x72, Enum_ov023_021fab48_728=0x2d8, Enum_ov023_021fab48_100=0x64, Enum_ov023_021fab48_732=0x2dc, Enum_ov023_021fab48_740=0x2e4, Enum_ov023_021fab48_736=0x2e0, Enum_ov023_021fab48_742=0x2e6};
-#endif
     if (archive == 0 || archiveSize == 0) return;
     void* heap = func_ov011_021845f8(menu, *(unsigned short*)((char*)object + 8));
     if (heap == 0) return;

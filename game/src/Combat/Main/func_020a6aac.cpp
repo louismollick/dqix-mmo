@@ -5,18 +5,9 @@
 #include "World/Zone3DTypes.h"
 #include "Resource/Brightness.h"
 
-#if defined(jpn)
-#define func_0205ec34 func_0205ff20
-#endif
-
-#if defined(jpn)
-#define func_0202ae18 func_0202a9d0
-#endif
 
 
-#if defined(jpn)
-#define data_020e909c data_020e91a8
-#endif
+
 
 extern "C" void* GetZone3D_02012fe4(void);
 extern "C" void* func_0202ae18(void);

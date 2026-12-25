@@ -1,13 +1,4 @@
 #include <globaldefs.h>
-#if defined(jpn)
-enum { Enum_ov003_02176468_4096 = 0xf7c };
-enum { Enum_ov003_02176468_4094 = 0xf7a };
-enum { Enum_ov003_02176468_4088 = 0xf74 };
-enum { Enum_ov003_02176468_2188 = 0x808 };
-enum { Enum_ov003_02176468_4098 = 0xf7e };
-enum { Enum_ov003_02176468_2204 = 0x818 };
-enum { Enum_ov003_02176468_54 = 0x2a };
-#else
 enum { Enum_ov003_02176468_4096 = 0x1000 };
 enum { Enum_ov003_02176468_4094 = 0xffe };
 enum { Enum_ov003_02176468_4088 = 0xff8 };
@@ -15,7 +6,6 @@ enum { Enum_ov003_02176468_2188 = 0x88c };
 enum { Enum_ov003_02176468_4098 = 0x1002 };
 enum { Enum_ov003_02176468_2204 = 0x89c };
 enum { Enum_ov003_02176468_54 = 0x36 };
-#endif
 
 struct MenuLayout_0207fdcc_2;
 extern "C" void HideMenuLayoutWindow_02080c04(struct MenuLayout_0207fdcc_2* menuLayout, int windowId);

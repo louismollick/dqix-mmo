@@ -2,13 +2,7 @@
 #include "GameState/GameState.h"
 #include "Resource/Brightness.h"
 
-#if defined(jpn)
-#define func_0205ec34 func_0205ff20
-#endif
 
-#if defined(jpn)
-#define func_0202ae18 func_0202a9d0
-#endif
 
 
 struct GameState_02010834;
@@ -45,11 +39,7 @@ struct Struct_0208b0f8 {
     short moveSpeed_b2_;
     char unknown_b4_[0x130 - 0xb4];
     unsigned int* pStatus_130_;
-#if defined(jpn)
-    char unknown_134_[0x144 - 0x134];
-#else
     char unknown1_134_[0x150 - 0x134];
-#endif
     unsigned char* pPartyMemberData_150_;
 };
 struct Struct_0208b0f8_2 {

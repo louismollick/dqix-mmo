@@ -2,11 +2,6 @@
 #include "Resource/PAC.h"
 #include <asmhacks.h>
 
-#if defined(jpn)
-#define func_0203bd08 func_0203b760
-#define func_0203be40 func_0203b898
-#define func_0203be4c func_0203b8a4
-#endif
 
 static inline fix16_t LookupSine(int idx)
 {

@@ -2,26 +2,15 @@
 #include <globaldefs.h>
 
 struct Struct_ov003_0216201c {
-#if defined(jpn)
-    char unknown_0_[0x2a];
-#else
     char unknown1_0_[0x36];
-#endif
     short cursorTextId_36_;
 };
 
 struct Struct_ov003_02154af4_3 {
-#if defined(jpn)
-    char unknown_0_[0x1f0];
-    char keyRepeat_308_[0x20c - 0x1f0];
-    Struct_ov003_0216201c *pMenuLayout_324_;
-    char unknown_210_[0x28c - 0x210];
-#else
     char unknown1_0_[0x308];
     char keyRepeat_308_[0x324 - 0x308];
     Struct_ov003_0216201c *pMenuLayout_324_;
     char unknown_328_[0x464 - 0x328];
-#endif
     unsigned int flags_464_;
     char unknown_468_[0x470 - 0x468];
     short *pCursorTextId_470_;
@@ -38,11 +27,7 @@ struct Struct_ov003_02154af4_3 {
     unsigned char step_4a4_;
 };
 
-#if defined(jpn)
-#define REGION_OFF_354 0x134
-#else
 #define REGION_OFF_354 0x354
-#endif
 
 extern int gSoundEffectManager_02108760;
 extern "C" void OpenMenuLayoutWindow_020813ec(void *, int);

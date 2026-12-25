@@ -1,18 +1,10 @@
 #include <globaldefs.h>
 
-#if defined(jpn)
-enum { Enum_ov003_02169594_232 = 0xe4 };
-enum { Enum_ov003_02169594_404 = 0x190 };
-enum { Enum_ov003_02169594_392 = 0x184 };
-enum { Enum_ov003_02169594_1261 = 0x4e9 };
-enum { Enum_ov003_02169594_405 = 0x191 };
-#else
 enum { Enum_ov003_02169594_232 = 0xe8 };
 enum { Enum_ov003_02169594_404 = 0x194 };
 enum { Enum_ov003_02169594_392 = 0x188 };
 enum { Enum_ov003_02169594_1261 = 0x4ed };
 enum { Enum_ov003_02169594_405 = 0x195 };
-#endif
 
 struct MenuCursor_0205ba68;
 struct MenuCursor_0205bacc;

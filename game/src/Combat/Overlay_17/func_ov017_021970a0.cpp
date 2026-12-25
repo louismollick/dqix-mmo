@@ -2,13 +2,7 @@
 #include "GameState/GameState.h"
 #include "Util/Random.h"
 
-#if defined(jpn)
-#define func_02032370 func_02031ea8
-#endif
 
-#if defined(jpn)
-#define func_02053c6c func_02054fe4
-#endif
 
 extern "C" void* GetParty_02010828(GameState* gameState);
 extern "C" GameObject* GetPartyMemberBaseByIndex_0200ff1c(GameState* gameState, int index);

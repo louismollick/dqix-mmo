@@ -4,11 +4,7 @@ extern char* gTreasureMapScreen_ov004_02171010;
 extern "C" void* GetMenuObjectList_ov011_021849c8(void* menu);
 extern "C" void* FindMenuObjectById_ov023_021f6880(void*, int);
 extern "C" unsigned int func_ov023_021f6f10(void* arg0);
-#if defined(jpn)
-enum { Enum_ov004_02163530_6144 = 0x1900 };
-#else
 enum { Enum_ov004_02163530_6144 = 0x1800 };
-#endif
 
 struct Struct_ov004_02163530 { char unknown_0_[0x5c]; short unknown_5c_; short unknown_5e_; };
 

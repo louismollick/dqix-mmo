@@ -1,9 +1,5 @@
 #include <globaldefs.h>
-#if defined(jpn)
-enum { Enum_ov000_02174d08_7538 = 0x1faa };
-#else
 enum { Enum_ov000_02174d08_7538 = 0x1d72 };
-#endif
 
 struct Struct_ov000_021735d0_2 {
     char unknown_0_[0x4c];

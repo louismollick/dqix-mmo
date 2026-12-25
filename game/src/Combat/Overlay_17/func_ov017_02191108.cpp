@@ -2,9 +2,6 @@
 #include "Combat/ActorAction.h"
 #include "GameState/GameState.h"
 
-#if defined(jpn)
-#define func_0202ae18 func_0202a9d0
-#endif
 
 extern "C" unsigned char IsOnLadder_02039d7c(char* object);
 extern "C" int GetProtagonistObjectIndex_020100a8(GameState* gameState);
@@ -47,7 +44,7 @@ extern "C" ARM void RebuildFieldPartyOrder_ov017_02191108(void* gameResources, i
     if (followCamera != 0) {
         int cameraTargetIndex = GetCameraTargetObjectIndex_020a277c(followCamera);
         if (cameraTargetIndex != 0xc9 && cameraTargetIndex != 0xca) {
-            ((Type_ov017_02191108)SetCameraTargetObjectIndex_020a2770)(followCamera, leaderIndex);
+            SetCameraTargetObjectIndex_020a2770(followCamera, leaderIndex);
             if (recomputeCameraOffset != 0 && cameraTargetIndex != leaderIndex) {
                 func_020a2be8(followCamera);
             }

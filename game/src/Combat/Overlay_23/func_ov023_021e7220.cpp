@@ -26,11 +26,7 @@ extern "C" void func_ov023_021e71a0(struct Struct_ov023_021e71a0* arg0);
 
 // USA: InitPlayerInfoPanel_ov023_021e7220
 extern "C" ARM void InitPlayerInfoPanel_ov023_021e7220(void* panel, int page) {
-#if defined(jpn)
- enum {Enum_ov023_021e7220_1550=0x604};
-#else
  enum {Enum_ov023_021e7220_1550=0x60e};
-#endif
     ((SafeAllocator*)((char*)panel + 0x0))->ResetAllocatorPointer();
     ((SafeAllocator*)((char*)panel + 0x14))->ResetAllocatorPointer();
     ((SafeAllocator*)((char*)panel + 0x28))->ResetAllocatorPointer();
@@ -62,11 +58,9 @@ extern "C" ARM void InitPlayerInfoPanel_ov023_021e7220(void* panel, int page) {
     *(int*)((char*)panel + 0x5f8) = 0;
     *(int*)((char*)panel + 0x5fc) = 0;
     *(int*)((char*)panel + 0x600) = 0;
-#if !defined(jpn)
     *(int*)((char*)panel + 0x604) = 0;
     *(int*)((char*)panel + 0x608) = 0;
     *(unsigned char*)((char*)panel + 0x60c) = 0;
     *(unsigned char*)((char*)panel + 0x60d) = 0;
-#endif
     func_ov023_021e71a0((struct Struct_ov023_021e71a0*)((char*)panel + Enum_ov023_021e7220_1550));
 }

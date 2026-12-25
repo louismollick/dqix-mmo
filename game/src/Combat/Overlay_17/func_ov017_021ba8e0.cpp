@@ -1,12 +1,7 @@
 #include <globaldefs.h>
 
-#if defined(jpn)
-#define REGION_FIELD_0 0x51c
-#define REGION_FIELD_1 0x4ec
-#else
 #define REGION_FIELD_0 0x72c
 #define REGION_FIELD_1 0x6fc
-#endif
 
 
 extern "C" int GetMessageWindow_020421a0();

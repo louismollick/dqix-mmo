@@ -1,17 +1,7 @@
 #include "Combat/TryApplyElemFields.h"
 #include <globaldefs.h>
 #include "Resource/StringList.h"
-#if defined(jpn)
-enum { Enum_ov003_0217dfb4_20=0x10 };
-extern "C" void ClearMessageParams_02046380(void*);
-struct MessageWindow_020465c0;
-extern "C" void SetMessageNumber_020465c0(MessageWindow_020465c0*,int,int);
-extern "C" void SetMessageNumberWidth_020465f0(unsigned char*,int,unsigned char);
-extern "C" void SetMessageNumberAlignment_020465d8(unsigned char*,int,unsigned char);
-extern "C" void AppendFontSizeTag_02041d9c(char*, int);
-#else
 enum { Enum_ov003_0217dfb4_20=0x14 };
-#endif
 
 struct Struct_0205c570;
 struct TextWindowManager_0205d81c;
@@ -53,11 +43,7 @@ extern const char gMenuEntrySeparatorText_ov003_02180c7f[];
 extern "C" ARM void func_ov003_0217dfb4(struct Struct_ov003_0217dfb4_2* arg0) {
     char var0[0x400];
     GetZone3D_02012fe4();
-#if defined(jpn)
-    int var1 = GetMessageWindow_020421a0();
-#else
     GetMessageWindow_020421a0();
-#endif
     __clear(var0, 0x400);
     int var2;
     int var3;
@@ -77,28 +63,12 @@ extern "C" ARM void func_ov003_0217dfb4(struct Struct_ov003_0217dfb4_2* arg0) {
         }
     }
     if (arg0->pageCount_32_ > 1) {
-#if defined(jpn)
-        ClearMessageParams_02046380((void*)var1);
-        SetMessageNumber_020465c0((MessageWindow_020465c0*)var1, 0, var4 + 1);
-        SetMessageNumber_020465c0((MessageWindow_020465c0*)var1, 1, arg0->pageCount_32_);
-        SetMessageNumberWidth_020465f0((unsigned char*)var1, 0, 2);
-        SetMessageNumberWidth_020465f0((unsigned char*)var1, 1, 2);
-        SetMessageNumberAlignment_020465d8((unsigned char*)var1, 0, 1);
-        SetMessageNumberAlignment_020465d8((unsigned char*)var1, 1, 0);
-        AppendFontSizeTag_02041d9c(var0, 8);
-        AppendText_02042058(var0, (const char*)((int)((StringList*)((Struct_0201099c_3*)arg0->unknown_cc_))->GetString(0xc8)));
-#else
         unsigned char* var6 = FindTextWindow_0205d81c((struct TextWindowManager_0205d81c*)arg0->pTextWindows_90_, 0);
         if (var6 != NULL) {
             SetTextWindowPageNumberShown_02050400(var6, 1);
             SetTextWindowPage_0205042c(var6, var4);
             SetTextWindowPageCount_02050440(var6, arg0->pageCount_32_);
         }
-#endif
     }
-#if defined(jpn)
-    SetTextWindowText_0205d5d0((struct TextWindowManager_0205d5d0*)arg0->pTextWindows_90_, 0, (int)var0, 1);
-#else
     SetTextWindowText_0205d5d0((struct TextWindowManager_0205d5d0*)arg0->pTextWindows_90_, 0, (int)var0, 1, 0);
-#endif
 }

@@ -7,17 +7,9 @@ struct Struct_ov000_02174614 {
     int unknown_38_;
     char unknown_3c_[0x4c - 0x3c];
     int memberIndex_4c_;
-#if defined(jpn)
-    char unknown_50_[0xc7 - 0x50];
-#else
     char unknown1_50_[0x87 - 0x50];
-#endif
     unsigned char isInParty_87_;
-#if defined(jpn)
-    char unknown_c8_[0x488 - 0xc8];
-#else
     char unknown_88_[0x448 - 0x88];
-#endif
 };
 
 struct Struct_ov000_02174614_2 {
@@ -25,11 +17,7 @@ struct Struct_ov000_02174614_2 {
     signed char unknown_6c_[4];
     char unknown_70_[0x958 - 0x70];
     Struct_ov000_02174614 unknown_958_[4];
-#if defined(jpn)
-    char unknown_1b78_[0x1f98 - 0x1b78];
-#else
     char unknown_1a78_[0x1d60 - 0x1a78];
-#endif
     unsigned char unknown_1d60_[8];
     signed char unknown_1d68_;
 };

@@ -1,11 +1,6 @@
 #include <globaldefs.h>
 
-#if defined(jpn)
-#define REGION_VALUE(jpnValue, usaValue) jpnValue
-extern "C" void func_02022da0(void*);
-#else
 #define REGION_VALUE(jpnValue, usaValue) usaValue
-#endif
 #include "Filesystem/BackgroundLoader.h"
 #include "Memory/SafeAllocator.h"
 #include "std_library_functions.h"
@@ -20,9 +15,6 @@ extern "C" void func_02022da0(void*);
 #include "NitroSDK/Memory.h"
 #include "Graphics/OBJSpriteSet.h"
 
-#if defined(jpn)
-#define func_0203bd08 func_0203b760
-#endif
 
 extern "C" Zone3D* GetZone3D_02012fe4(void);
 extern "C" void* func_0203bd08(void);
@@ -40,21 +32,10 @@ struct Sprite_02043368_2;
 
 extern "C" int QueueMinimapScript_02020b98(void* subScreenDisplay);
 extern "C" void ClearTreasureMarkers_02026644(char* subScreenDisplay);
-#if defined(jpn)
-extern "C" void func_020211b0(char* arg0, int arg1);
-#else
 extern "C" void func_020211b0(char* arg0, int* arg1);
-#endif
-#if defined(jpn)
-#else
-#endif
 extern "C" int UploadMapNamePlate_02023330(void* subScreenDisplay, int isWaitingForVBlank);
 extern "C" void DrawAllPartyMemberPanelTexts_02020aa0(void* subScreenDisplay);
-#if defined(jpn)
-extern "C" void LoadMinimapBackground_02020fc4(void* subScreenDisplay, int loadTaskId, SafeAllocator* allocator);
-#else
 extern "C" void LoadMinimapBackground_02020fc4(void* subScreenDisplay, int* loadTaskId, SafeAllocator* allocator);
-#endif
 extern "C" void func_020210f8(char* arg0, int* arg1, SafeAllocator* arg2);
 extern "C" void func_0202445c(void* arg0);
 extern "C" void RebuildPartyOrders_ov017_02191234(void* gameResources);
@@ -103,12 +84,10 @@ extern "C" ARM void LoadZoneMapDisplay_02021578(Struct_02020554* subScreenDispla
     if (step == 0) {
         subScreenDisplay->isMapLoadFailed_9c7_ = 0;
         FadeOutSubScreen_02021428(subScreenDisplay, 0x19);
-#if !defined(jpn)
         loader->AddFence();
         subScreenDisplay->mapNameLoadTaskId_9f8_ = loader->QueueLoadFileInGP2(
             data_020ef460[1],
             data_020ef460[0], (SafeAllocator*)0);
-#endif
         loader->AddFence();
         subScreenDisplay->minimapScriptLoadTaskId_9d0_ = QueueMinimapScript_02020b98(subScreenDisplay);
         subScreenDisplay->shipMapPositionsLoadTaskId_a30_ = loader->QueueLoadFileInGP2(
@@ -116,7 +95,6 @@ extern "C" ARM void LoadZoneMapDisplay_02021578(Struct_02020554* subScreenDispla
             &data_020ef598, (SafeAllocator*)0);
         subScreenDisplay->minimapSpriteLoadTaskId_9cc_ = loader->QueueLoadFile(&data_020ef5a5, (SafeAllocator*)0);
         subScreenDisplay->step_9c2_ = subScreenDisplay->step_9c2_ + 1;
-#if !defined(jpn)
     } else if (step == 1) {
         if (loader->GetTaskStatus(subScreenDisplay->mapNameLoadTaskId_9f8_) == 0) return;
         VectorizedMemset(subScreenDisplay->mapName_ba2_, 0, 0x40);
@@ -138,7 +116,6 @@ extern "C" ARM void LoadZoneMapDisplay_02021578(Struct_02020554* subScreenDispla
         BackgroundLoader::GetInstance()->RemoveTask(subScreenDisplay->mapNameLoadTaskId_9f8_);
         subScreenDisplay->mapNameLoadTaskId_9f8_ = -1;
         subScreenDisplay->step_9c2_ = subScreenDisplay->step_9c2_ + 1;
-#endif
     } else if (step == REGION_VALUE(1, 2)) {
         FadeOutSubScreen_02021428(subScreenDisplay, 0x19);
         if (IsBrightnessWithinValidRange((GameResources*)gameResources, true) != 0) return;
@@ -167,12 +144,7 @@ extern "C" ARM void LoadZoneMapDisplay_02021578(Struct_02020554* subScreenDispla
             subScreenDisplay->scrollMode_14_ = 0;
         }
         subScreenDisplay->step_9c2_ = subScreenDisplay->step_9c2_ + 1;
-#if defined(jpn)
-    }
-    if (subScreenDisplay->step_9c2_ == 2) {
-#else
     } else if (step == 3) {
-#endif
         int minimapScriptStatus = loader->GetTaskStatus(subScreenDisplay->minimapScriptLoadTaskId_9d0_);
         if (minimapScriptStatus == 0) return;
         subScreenDisplay->imageCount_24_ = 0;
@@ -188,11 +160,7 @@ extern "C" ARM void LoadZoneMapDisplay_02021578(Struct_02020554* subScreenDispla
             subScreenDisplay->isMapLoadFailed_9c7_ = 1;
             return;
         }
-#if defined(jpn)
-        RunMinimapScript_02020c18(subScreenDisplay, subScreenDisplay->minimapScriptLoadTaskId_9d0_, allocator);
-#else
         RunMinimapScript_02020c18(subScreenDisplay, &subScreenDisplay->minimapScriptLoadTaskId_9d0_, allocator);
-#endif
         if (subScreenDisplay->hasLoadedTreasureMarkers_779_ != 0) {
             subScreenDisplay->isTreasureMarkerLoadPending_9b8_ = 1;
             subScreenDisplay->treasureMarkerLoadStep_9b9_ = 0;
@@ -213,37 +181,21 @@ extern "C" ARM void LoadZoneMapDisplay_02021578(Struct_02020554* subScreenDispla
 
     if (subScreenDisplay->step_9c2_ == REGION_VALUE(3, 4)) {
         if (loader->GetTaskStatus(subScreenDisplay->shipMapPositionsLoadTaskId_a30_) == 0) return;
-#if defined(jpn)
-        func_020211b0((char*)subScreenDisplay, subScreenDisplay->shipMapPositionsLoadTaskId_a30_);
-#else
         func_020211b0((char*)subScreenDisplay, &subScreenDisplay->shipMapPositionsLoadTaskId_a30_);
-#endif
         subScreenDisplay->step_9c2_ = subScreenDisplay->step_9c2_ + 1;
     }
     if (subScreenDisplay->step_9c2_ == REGION_VALUE(4, 5)) {
         if (loader->GetTaskStatus(subScreenDisplay->minimapSpriteLoadTaskId_9cc_) == 0) return;
-#if defined(jpn)
-        LoadMinimapSprites_02020aec(subScreenDisplay, subScreenDisplay->minimapSpriteLoadTaskId_9cc_, allocator);
-#else
         LoadMinimapSprites_02020aec(subScreenDisplay, &subScreenDisplay->minimapSpriteLoadTaskId_9cc_, allocator);
-#endif
-#if defined(jpn)
-        func_02022da0(subScreenDisplay);
-#else
         char* subObjVRAM = (char*)0x6600000;
         memcpy(subScreenDisplay->mapNameBackgroundTile_bf0_, subObjVRAM + 0x2c20, 0x40);
         UploadMapNamePlate_02023330(subScreenDisplay, 1);
-#endif
         DrawAllPartyMemberPanelTexts_02020aa0(subScreenDisplay);
         subScreenDisplay->step_9c2_ = subScreenDisplay->step_9c2_ + 1;
     }
     if (subScreenDisplay->step_9c2_ == REGION_VALUE(5, 6)) {
         if (loader->GetTaskStatus(subScreenDisplay->backgroundImageLoadTaskId_9d4_) == 0) return;
-#if defined(jpn)
-        LoadMinimapBackground_02020fc4((char*)subScreenDisplay, subScreenDisplay->backgroundImageLoadTaskId_9d4_, allocator);
-#else
         LoadMinimapBackground_02020fc4((char*)subScreenDisplay, &subScreenDisplay->backgroundImageLoadTaskId_9d4_, allocator);
-#endif
         subScreenDisplay->step_9c2_ = subScreenDisplay->step_9c2_ + 1;
     }
     if (subScreenDisplay->step_9c2_ == REGION_VALUE(6, 7)) {

@@ -2,9 +2,6 @@
 #include "GameState/GameState.h"
 #include "std_library_functions.h"
 
-#if defined(jpn)
-#define func_0202ae24 func_0202a9dc
-#endif
 
 extern "C" void* func_0202ae24(void);
 extern "C" GameObject* GetPartyMemberBaseByIndex_0200ff1c(GameState* gameState, int index);
@@ -28,11 +25,7 @@ extern "C" ARM void func_ov017_021c45b4(int arg0) {
     struct Struct_ov017_021c45b4 var3;
     var3.unknown_0_ = 3;
     var3.unknown_4_ = (unsigned char)arg0;
-#if defined(jpn)
-    char* var4 = *(char**)((char*)var2 + 0x134);
-#else
     char* var4 = (char*)ConvertMemberNameToGlyphIndices_02052a10((char*)var2);
-#endif
     strcpy(var3.unknown_5_, var4);
     QueueOutgoingPacket_0205e330(var1, &var3, 0);
 }

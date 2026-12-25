@@ -1,9 +1,5 @@
 #include <globaldefs.h>
-#if defined(jpn)
-enum { Enum_ov003_021681c8_76 = 0x48 };
-#else
 enum { Enum_ov003_021681c8_76 = 0x4c };
-#endif
 #include "Memory/SafeAllocator.h"
 #include "Combat/MapDisplay.h"
 #include "Graphics/BGLayer.h"

@@ -40,9 +40,6 @@ struct Struct_ov003_0215c650 {
     SafeAllocator loadTaskIdAllocator_3c_;
     SafeAllocator spriteAllocator_50_;
     struct StringTable_0201099c_14 stringList_64_;
-#if defined(jpn)
-    struct StringTable_0201099c_14 commonStringList_7c_;
-#endif
     void* pTextBuffer_7c_;
     struct BGControlSave_02074af4 bgControlSave_80_;
     int savedMainScreenLayers_94_;
@@ -104,9 +101,6 @@ extern "C" ARM void ResetInn_ov003_0215c650(struct Struct_ov003_0215c650* inn) {
     inn->loadTaskIdAllocator_3c_.ResetAllocatorPointer();
     inn->spriteAllocator_50_.ResetAllocatorPointer();
     ((StringList*)(&inn->stringList_64_))->Reset();
-#if defined(jpn)
-    ((StringList*)(&inn->commonStringList_7c_))->Reset();
-#endif
     inn->pTextBuffer_7c_ = 0;
     InitTextWindowManager_0205cfd4(&inn->windowManager_98_);
 

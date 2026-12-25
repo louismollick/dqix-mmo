@@ -1,9 +1,6 @@
 #include <globaldefs.h>
 #include "NitroSDK/Interrupts.h"
 
-#if defined(jpn)
-#define func_020c9bf0 func_020cb6bc
-#endif
 
 extern "C" void func_020c9bf0(void);
 extern char gDTCMData_027e0000;

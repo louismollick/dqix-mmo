@@ -1,25 +1,5 @@
 #include "Combat/MenuNodeChain.h"
-#if defined(jpn)
-#define R(j,u) (j)
-#define func_0207f914 func_02080654
-#define data_ov006_0215ff54 data_ov006_021612b8
-#define data_ov006_0215ff64 data_ov006_021612c8
-#define data_ov006_021600af data_ov006_0216140f
-#define data_ov006_021600c4 data_ov006_02161424
-#define data_ov006_021600d7 data_ov006_02161437
-#define data_ov006_021600f7 data_ov006_02161454
-#define data_ov006_0216010b data_ov006_02161468
-#define data_ov006_02160125 data_ov006_02161482
-#define data_ov006_0216013d data_ov006_0216149a
-#define data_ov006_02160156 data_ov006_021614b3
-#define data_ov006_02160172 data_ov006_021614cf
-#define data_ov006_0216018b data_ov006_021614e8
-#define data_ov006_02160190 data_ov006_021614ed
-#define data_ov006_02160195 data_ov006_021614f2
-#define data_ov006_0216019a data_ov006_021614f7
-#else
 #define R(j,u) (u)
-#endif
 #include <globaldefs.h>
 #include "Filesystem/BackgroundLoader.h"
 #include "Memory/SafeAllocator.h"
@@ -58,11 +38,7 @@ extern "C" void SetTextWindowBuffers_0204c7a8(struct TextWindow_0204c7a8* window
 
 struct TextWindow_0207f7f0_2;
 struct Struct_0207f914;
-#if defined(jpn)
-extern "C" void func_0207f914(struct Struct_0207f914* arg0, int arg1, int arg2);
-#else
 extern "C" void func_0207f914(struct Struct_0207f914* arg0, int arg1, int arg2, int arg3);
-#endif
 extern "C" int UpdateMenuLayoutLoad_0207f9f4(void* menuLayout);
 extern "C" void SetMenuLayoutWindowArray_0207f7f0(struct MenuLayout_0207f7f0* menuLayout, struct TextWindow_0207f7f0_2* windows, int windowCount);
 
@@ -143,9 +119,7 @@ struct Struct_ov006_02155e28_3 {
 };
 
 struct Struct_ov006_02155e28_4 {
-#if !defined(jpn)
     unsigned char unknown_0_[0x180];
-#endif
     SafeAllocator* pAllocators_180_;
     unsigned char unknown_184_[8];
     SafeAllocator effectAllocator_18c_;
@@ -266,11 +240,7 @@ extern "C" ARM void LoadKrakPotMainScreen_ov006_02155e28(struct Struct_ov006_021
         allocators[4].Reset();
         ResetMenuLayout_0207f84c(krakPotMainScreen->pMenuLayout_1d4_);
         func_0207f914((struct Struct_0207f914*)krakPotMainScreen->pMenuLayout_1d4_, (int)&allocators[4],
-#if defined(jpn)
-                                            (int)data_ov006_021600d7);
-#else
                                             (int)data_ov006_021600d7, (int)data_ov006_021600f0);
-#endif
         krakPotMainScreen->step_add_++;
     } else if (step == 5) {
         int loadStatus = UpdateMenuLayoutLoad_0207f9f4(krakPotMainScreen->pMenuLayout_1d4_);

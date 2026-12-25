@@ -7,17 +7,8 @@
 #include "Resource/Brightness.h"
 #include "Graphics/TextureArena.h"
 
-#if defined(jpn)
-#define func_020d6c00 func_020d8608
-#endif
 
-#if defined(jpn)
-#define func_020a1df8 func_020a3b70
-#endif
 
-#if defined(jpn)
-#define func_02012da4 func_02012b6c
-#endif
 
 struct MusicManager_02109bf4_4;
 struct Struct_0209c3b4_2;
@@ -42,17 +33,9 @@ struct Struct_ov017_021b1564_7 {
     unsigned char state_48_, isOpenedFromRecordsMenu_49_, hasHostDisconnected_4a_;
 };
 struct Struct_ov017_021b1564_8 {
-#if defined(jpn)
-    char unknown_0_[0x28];
-#else
     char unknown1_0_[0x5c];
-#endif
     signed char* pTextBuffer_5c_;
-#if defined(jpn)
-    char unknown_2c_[0x868 - 0x2c];
-#else
     char unknown_60_[0x998 - 0x60];
-#endif
     int isOpen_998_;
 };
 struct Struct_ov017_021b1564 { char unknown_0_[0x394]; unsigned short flags_394_; char unknown_396_[0x9e]; unsigned char hasHostDisconnected_434_; };
@@ -67,13 +50,8 @@ extern "C" Struct_ov017_021b1564_8* GetMessageWindow_020421a0();
 extern "C" unsigned char* GetFollowCamera_020100f8(char*);
 extern "C" void DisableCameraTurning_020a27b8(unsigned char*);
 extern "C" void DisablePlayerControl_020397cc(Struct_02018300_3*, int);
-#if defined(jpn)
-extern "C" void StartMessage_0204500c(void*, signed char*, int);
-enum { Enum_ov017_021b1564_248832 = 0x3b000, Enum_ov017_021b1564_255008 = 0x3c820 };
-#else
 extern "C" void StartMessage_0204500c(void*, signed char*, int, int);
 enum { Enum_ov017_021b1564_248832 = 0x3cc00, Enum_ov017_021b1564_255008 = 0x3e420 };
-#endif
 extern "C" void ResetMessageWindow_02043204(char*);
 extern "C" int GetMessageChoice_020457e0(void*);
 extern "C" void EnableCameraTurning_020a27ac(void*);
@@ -154,11 +132,7 @@ extern "C" ARM void UpdateKrakPotTask_ov017_021b1564(Struct_ov017_021b1564_7* ta
             GameObject* currentLeader = gameState->GetUnknownGameObject();
             if (currentLeader) DisablePlayerControl_020397cc((Struct_02018300_3*)currentLeader, 1);
             if (*messageWindow->pTextBuffer_5c_) {
-#if defined(jpn)
-                StartMessage_0204500c(messageWindow, messageWindow->pTextBuffer_5c_, 0);
-#else
                 StartMessage_0204500c(messageWindow, messageWindow->pTextBuffer_5c_, 0, 0xe3);
-#endif
                 messageWindow->isOpen_998_ = 1;
             } else ResetMessageWindow_02043204((char*)messageWindow);
             task->state_48_ = 100;

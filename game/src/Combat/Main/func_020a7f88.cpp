@@ -3,9 +3,6 @@
 #include "std_library_functions.h"
 #include "Resource/Script.h"
 
-#if defined(jpn)
-#define func_020d2ff0 func_020d4a54
-#endif
 
 struct Struct_020a7f88;
 extern "C" void func_020a810c(Struct_020a7f88* arg0);

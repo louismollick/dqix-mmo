@@ -1,44 +1,6 @@
 #include <globaldefs.h>
 #include "Combat/SearchEntry.h"
 
-#if defined(jpn)
-enum {
-    Enum_ov017_021941fc_371 = 0x16f,
-    Enum_ov017_021941fc_1788 = 0x4ec,
-    Enum_ov017_021941fc_1844 = 0x524,
-    Enum_ov017_021941fc_17408 = 0x4100,
-    Enum_ov017_021941fc_172 = 0xfc,
-    Enum_ov017_021941fc_739 = 0xc3,
-    Enum_ov017_021941fc_207 = 0xcb,
-    Enum_ov017_021941fc_738 = 0xc2,
-    Enum_ov017_021941fc_969 = 0x139,
-    Enum_ov017_021941fc_737 = 0xc1,
-    Enum_ov017_021941fc_1052 = 0x16c,
-    Enum_ov017_021941fc_741 = 0xc5,
-    Enum_ov017_021941fc_752 = 0xd0,
-    Enum_ov017_021941fc_798 = 0xfe,
-    Enum_ov017_021941fc_2816 = 0x8e0,
-    Enum_ov017_021941fc_2864 = 0x910,
-    Enum_ov017_021941fc_348 = 0x150,
-    Enum_ov017_021941fc_352 = 0x154,
-    Enum_ov017_021941fc_364 = 0x160,
-    Enum_ov017_021941fc_2860 = 0x90c,
-    Enum_ov017_021941fc_1816 = 0x508,
-    Enum_ov017_021941fc_2908 = 0x93c,
-    Enum_ov017_021941fc_2812 = 0x8dc,
-    Enum_ov017_021941fc_2828 = 0x8ec,
-    Enum_ov017_021941fc_2832 = 0x8f0,
-    Enum_ov017_021941fc_2852 = 0x904,
-    Enum_ov017_021941fc_2856 = 0x908,
-    Enum_ov017_021941fc_2952 = 0x968,
-    Enum_ov017_021941fc_3004 = 0x99c,
-    Enum_ov017_021941fc_1804 = 0x4fc,
-    Enum_ov017_021941fc_85 = 0x35,
-    Enum_ov017_021941fc_17152 = 0x4100,
-    Enum_ov017_021941fc_178 = 0xa6,
-    Enum_ov017_021941fc_853 = 0x135,
-};
-#else
 enum {
     Enum_ov017_021941fc_371 = 0x173,
     Enum_ov017_021941fc_1788 = 0x6fc,
@@ -75,32 +37,16 @@ enum {
     Enum_ov017_021941fc_178 = 0xb2,
     Enum_ov017_021941fc_853 = 0x355,
 };
-#endif
 #include "Combat/NameEntryQueue.h"
 #include "Filesystem/BackgroundLoader.h"
 #include "GameState/GameState.h"
 #include "Resource/Brightness.h"
 #include "Input/Input.h"
 
-#if defined(jpn)
-#define func_020d6c00 func_020d8608
-#endif
 
-#if defined(jpn)
-#define func_0206dfb0 func_0206f104
-#endif
 
-#if defined(jpn)
-#define func_0205ec34 func_0205ff20
-#endif
 
-#if defined(jpn)
-#define func_02046708 func_02047528
-#endif
 
-#if defined(jpn)
-#define func_0202ae18 func_0202a9d0
-#endif
 
 
 struct LocalWireless_0202b2f0;

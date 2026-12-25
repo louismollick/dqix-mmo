@@ -3,9 +3,6 @@
 #include "Combat/FieldActorState.h"
 #include "Graphics/Vector.h"
 
-#if defined(jpn)
-#define func_0202ae18 func_0202a9d0
-#endif
 
 struct Struct_02077788_2;
 extern "C" int GetFieldMonsterSize_02077a20(struct Struct_02077788_2* monster);

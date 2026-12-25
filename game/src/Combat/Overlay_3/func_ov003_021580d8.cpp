@@ -1,15 +1,8 @@
 #include <globaldefs.h>
 #include "std_library_functions.h"
 
-#if defined(jpn)
-#define func_020d2ff0 func_020d4a54
-#endif
 
-#if defined(jpn)
-enum { Enum_ov003_021580d8_512 = 0x118 };
-#else
 enum { Enum_ov003_021580d8_512 = 0x200 };
-#endif
 
 extern "C" int func_020d2ff0(const char* arg0);
 extern char gStringFormat_ov003_0217fce0;

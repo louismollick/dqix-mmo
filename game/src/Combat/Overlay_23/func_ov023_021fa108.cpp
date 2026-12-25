@@ -75,7 +75,3 @@ extern "C" ARM void UpdateMenuObjectMove_ov023_021fa108(void* objectMover, void*
     }
 }
 
-void force_emission_of_vector3_copy_assignment_operator(Vector3fix* a)
-{
-    *a = *a;
-}

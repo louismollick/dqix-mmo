@@ -20,11 +20,7 @@ struct Struct_ov001_02154974_2 {
 };
 
 struct Struct_ov001_02154974_3 {
-#if defined(jpn)
-    char unknown_0_[0xcc];
-#else
     char unknown1_0_[0xd0];
-#endif
     struct Struct_ov001_02154974* pActorEntries_d0_;
     struct Struct_ov001_02154974_2* pAnimationFiles_d4_;
     char unknown_d8_[0xf8 - 0xd8];

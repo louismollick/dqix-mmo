@@ -7,29 +7,14 @@
 extern "C" void __clear(void* arg0, int arg1);
 extern "C" int func_020420e8(void* arg0, int arg1);
 extern "C" int sprintf(char* arg0, const char* arg1, ...);
-#if defined(jpn)
-extern "C" void ClearMessageParams_02046380(void*);
-extern "C" unsigned int strlen(const char*);
-extern "C" int func_02042638(char*, const char*, int);
-extern char data_ov013_02188d4c[];
-#else
 extern "C" void ClearMessageParams_02046380(void);
-#endif
 
 struct Struct_ov013_021846a0_2 {
     char unknown_0_[0x1e];
     short unknown_1e_;
-#if defined(jpn)
-    char unknown_20_[0x5ac - 0x20];
-#else
     char unknown1_20_[0x620 - 0x20];
-#endif
     char stringList_620_[0x18];
-#if defined(jpn)
-    char unknown_5c4_[0x62c - 0x5c4];
-#else
     char unknown_638_[0x6a4 - 0x638];
-#endif
     const char* unknown_6a4_;
     unsigned char unknown_6a8_;
     unsigned char skills_6a9_[5];
@@ -77,26 +62,6 @@ extern "C" ARM void BuildSkillPointAllocationStatusWindowText_ov013_02185e40(Str
 
     short labelStringId = 0x190;
     short valueStringId = 0x1f4;
-#if defined(jpn)
-    int var2 = strlen(allocationWindows->unknown_6a4_) + 6;
-    int var3;
-    int var4;
-    int var5;
-    int var6 = allocationWindows->unknown_6b8_;
-    var3 = 0;
-    var4 = 2;
-    if (allocationWindows->unknown_6b4_ != 0) {
-        var4 = 0;
-        var2++;
-        var3 = 1;
-    }
-    var5 = 5;
-    if (var6 == 0xa) var5 = 0xd;
-    int var7 = 0x31 - (int)(((float)var2 / 4.0f) * 10.0f);
-    int var8 = ((int)((StringList*)((Struct_0201099c_3*)allocationWindows->stringList_620_))->GetString((short)(var6 + 0x12c)));
-    int var9 = ((int)((StringList*)((Struct_0201099c_3*)allocationWindows->stringList_620_))->GetString((short)(allocationWindows->unknown_6a8_ + 0xc8)));
-    sprintf(buffer, data_ov013_02188d4c, var7, allocationWindows->unknown_6a4_, var9, var3, var5, var8, var4, allocationWindows->unknown_6b0_);
-#else
     char header[0x200];
     __clear(header, 0x200);
 
@@ -148,19 +113,10 @@ extern "C" ARM void BuildSkillPointAllocationStatusWindowText_ov013_02185e40(Str
     AppendXPositionTag_02041a28(buffer, var22 >> 1);
 
     AppendText_02042058(buffer, header);
-#endif
-#if defined(jpn)
-    func_02042638(buffer, &data_ov013_02187e44, 0x10);
-#else
     func_02041fac(buffer, (int)&data_ov013_02187e44, 0x10);
-#endif
 
     void* messageWindow = GetMessageWindow_020421a0();
-#if defined(jpn)
-    ClearMessageParams_02046380(messageWindow);
-#else
     ClearMessageParams_02046380();
-#endif
 
     int statValues[7] = {
         allocationWindows->currHP_6be_, allocationWindows->maxHP_6c0_, allocationWindows->currMP_6c2_, allocationWindows->maxMP_6c4_,

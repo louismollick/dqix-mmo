@@ -9,11 +9,7 @@ struct PartyMemberPanel_ov000_02175258 {
     unsigned char flags_24_;
     char unknown_25_[0x4c - 0x25];
     int memberIndex_4c_;
-#if defined(jpn)
-    char unknown_50_[0x488 - 0x50];
-#else
     char unknown1_50_[0x448 - 0x50];
-#endif
 };
 
 static inline int inline_ov000_02175258(PartyMemberPanel_ov000_02175258* arg0) { return (arg0->flags_24_ & 4) != 0; }

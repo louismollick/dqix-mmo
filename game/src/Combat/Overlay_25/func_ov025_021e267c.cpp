@@ -1,8 +1,4 @@
-#if defined(jpn)
-enum { Enum_ov025_021e267c_12 = 0x4 };
-#else
 enum { Enum_ov025_021e267c_12 = 0xc };
-#endif
 
 #include <globaldefs.h>
 #include "std_library_functions.h"

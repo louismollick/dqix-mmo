@@ -74,11 +74,7 @@ extern "C" ARM unsigned short func_02078e60(void* arg0, char* arg1) {
     if (var2 == NULL) {
         return 0;
     }
-#if defined(jpn)
-    var3 = GetNodeGraphNodeByIndex_02028430((struct Struct_02028430*)((char*)var2 + 0x14), var0->unknown_b8_);
-#else
     var3 = GetNodeGraphNodeByIndex_02028430((struct Struct_02028430*)((char*)var2 + 0x18), var0->unknown_b8_);
-#endif
     if (var3 == NULL) {
         return 0;
     }
@@ -94,11 +90,7 @@ extern "C" ARM unsigned short func_02078e60(void* arg0, char* arg1) {
         var0->unknown_17d_ |= 0x40;
         return var3->unknown_0_;
     }
-#if defined(jpn)
-    var4 = FindFieldEncounterGroup_0209bd94((struct FieldEncounterGroupList_02073ec4_2*)((char*)var2 + 0x5c), var0->unknown_168_);
-#else
     var4 = FindFieldEncounterGroup_0209bd94((struct FieldEncounterGroupList_02073ec4_2*)((char*)var2 + 0x60), var0->unknown_168_);
-#endif
     var8 = 0;
     var10 = 0;
     if (var4 != NULL) {
@@ -115,11 +107,7 @@ extern "C" ARM unsigned short func_02078e60(void* arg0, char* arg1) {
         }
     }
     if (var10 == 1 && var8 == 0) {
-#if defined(jpn)
-        var11 = FindNodeGraphNodeIndex_020283fc((struct NodeGraph_020283fc*)((char*)var2 + 0x14), var3->unknown_0_);
-#else
         var11 = FindNodeGraphNodeIndex_020283fc((struct NodeGraph_020283fc*)((char*)var2 + 0x18), var3->unknown_0_);
-#endif
         if (var11 != -1) {
             var0->unknown_b8_ = var11;
         }
@@ -130,21 +118,13 @@ extern "C" ARM unsigned short func_02078e60(void* arg0, char* arg1) {
         var7 = var6[rand() % var8];
     }
     if (var7 == 0) {
-#if defined(jpn)
-        var11 = FindNodeGraphNodeIndex_020283fc((struct NodeGraph_020283fc*)((char*)var2 + 0x14), var3->unknown_0_);
-#else
         var11 = FindNodeGraphNodeIndex_020283fc((struct NodeGraph_020283fc*)((char*)var2 + 0x18), var3->unknown_0_);
-#endif
         if (var11 != -1) {
             var0->unknown_b8_ = var11;
         }
         return var3->unknown_0_;
     }
-#if defined(jpn)
-    var11 = FindNodeGraphNodeIndex_020283fc((struct NodeGraph_020283fc*)((char*)var2 + 0x14), var7->unknown_0_);
-#else
     var11 = FindNodeGraphNodeIndex_020283fc((struct NodeGraph_020283fc*)((char*)var2 + 0x18), var7->unknown_0_);
-#endif
     if (var11 != -1) {
         var0->unknown_b8_ = var11;
     }

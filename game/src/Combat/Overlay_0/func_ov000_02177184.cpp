@@ -14,11 +14,7 @@ extern "C" void SetMenuCursorIndex_0205bb04(void* cursor, int index);
 extern "C" void SetCursorIndex_0205d7a0(unsigned char* windowManager, int index);
 extern "C" int GetMessageWindow_020421a0(void);
 extern "C" void func_ov000_0217737c(void* arg0, void* arg1);
-#if defined(jpn)
-extern "C" void OpenTextWindow_0205d304(void* windowManager, void* text, int arg2, int isVerticallyCentered, int hasPageArrows, int isSizedToText, int margins);
-#else
 extern "C" void OpenTextWindow_0205d304(void* windowManager, void* text, int arg2, int isVerticallyCentered, int hasPageArrows, int isSizedToText, int margins, int font);
-#endif
 extern "C" void PositionPanelMenuWindows_ov000_0217a8f4(void* battleUI);
 
 struct Struct_ov000_02177184 {
@@ -42,11 +38,7 @@ struct Struct_ov000_02177184 {
 struct Struct_ov000_02177184_2 {
     char unknown_0_[0x188];
     struct Struct_ov000_02177184 windowManager_188_;
-#if defined(jpn)
-    char unknown_23c_[0x1fa1 - 0x188 - sizeof(struct Struct_ov000_02177184)];
-#else
     char unknown1_23c_[0x1d69 - 0x188 - sizeof(struct Struct_ov000_02177184)];
-#endif
     signed char partyCommandRow_1d69_;
     char unknown_1d6a_[0x1d72 - 0x1d6a];
     unsigned short flags_1d72_;
@@ -101,18 +93,9 @@ extern "C" ARM void OpenPartyCommandMenu_ov000_02177184(struct Struct_ov000_0217
     windowManager->nextLineHeight_ae_ = 0xb;
     windowManager->nextWindowId_b1_ = 1;
     SetCursorIndex_0205d7a0((unsigned char*)windowManager, battleUI->partyCommandRow_1d69_);
-#if defined(jpn)
-    void* textBuffer = *(void**)(GetMessageWindow_020421a0() + 0x28);
-    memset(textBuffer, 0, 0x800);
-#else
     void* textBuffer = *(void**)(GetMessageWindow_020421a0() + 0x5c);
     memset(textBuffer, 0, 0x960);
-#endif
     func_ov000_0217737c(battleUI, textBuffer);
-#if defined(jpn)
-    OpenTextWindow_0205d304(windowManager, textBuffer, 0, 1, 0, 1, 0);
-#else
     OpenTextWindow_0205d304(windowManager, textBuffer, 0, 1, 0, 1, 0, 0);
-#endif
     PositionPanelMenuWindows_ov000_0217a8f4(battleUI);
 }

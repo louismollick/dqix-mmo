@@ -6,11 +6,7 @@ struct QueueNode_0204693c;
 extern "C" void ResetQueueNode_0204693c(struct QueueNode_0204693c* node);
 extern "C" void InitChoiceList_0205c790(char* choiceList);
 
-#if defined(jpn)
-#define TAIL_OFFSET 0x20c
-#else
 #define TAIL_OFFSET 0x27c
-#endif
 
 // USA: ResetTeleportTask_ov017_021acd7c
 extern "C" ARM void ResetTeleportTask_ov017_021acd7c(char* task) {

@@ -1,21 +1,11 @@
-#if defined(jpn)
-enum { Enum_ov017_021ca81c_1816 = 0x508 };
-#else
 enum { Enum_ov017_021ca81c_1816 = 0x718 };
-#endif
 
 #include <globaldefs.h>
 #include "GameState/GameState.h"
 #include "std_library_functions.h"
 #include "Resource/GameResources.h"
 
-#if defined(jpn)
-#define func_ov017_021b8478 func_ov017_021b8988
-#endif
 
-#if defined(jpn)
-#define func_0202ae24 func_0202a9dc
-#endif
 
 extern "C" void* func_ov017_021b8478(void* battleManager);
 extern "C" void* func_0202ae24(void);

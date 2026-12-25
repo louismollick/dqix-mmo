@@ -1,8 +1,4 @@
-#if defined(jpn)
-enum { Enum_0201f3b4_16 = 0xc };
-#else
 enum { Enum_0201f3b4_16 = 0x10 };
-#endif
 
 #include <globaldefs.h>
 #include "Resource/Script.h"

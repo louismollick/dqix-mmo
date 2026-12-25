@@ -3,13 +3,7 @@
 #include "GameState/GameState.h"
 #include "std_library_functions.h"
 
-#if defined(jpn)
-#define func_0202ec84 func_0202e7f4
-#endif
 
-#if defined(jpn)
-#define func_020100bc func_0200ff18
-#endif
 
 extern "C" void* __clear(void*, int);
 struct Struct_02015ef4 { unsigned int unknown_0_[3]; };

@@ -1,9 +1,6 @@
 #include <globaldefs.h>
 #include "std_library_functions.h"
 
-#if defined(jpn)
-#define func_020d2ff0 func_020d4a54
-#endif
 
 extern "C" int func_020d2ff0(const char* arg0);
 extern char gStringFormat_ov002_0216d2fc[];
@@ -14,11 +11,7 @@ struct Struct_ov002_02168ca8_2 {
     char* pText_4_;
     int pNext_8_;
     char unknown_c_[0x38];
-#if defined(jpn)
-    char textBuffer_44_[0x118];
-#else
     char textBuffer_44_[0x200];
-#endif
 };
 
 // USA: CopyAccoladeEntry_ov002_02168ca8

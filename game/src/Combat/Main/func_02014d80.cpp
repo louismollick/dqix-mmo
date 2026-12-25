@@ -28,9 +28,6 @@ struct Struct_02014d80_5 {
     int unknown_10_;
 };
 struct Struct_020e6fa8 { Struct_02014d80_5 entries_0_[5]; };
-#if defined(jpn)
-#define data_020e6fa8 data_020e784c
-#endif
 extern const Struct_020e6fa8 data_020e6fa8;
 extern "C" const char* func_0201f368(Struct_0201f368*, int);
 extern "C" void func_020e2fc0(Nitro3DRenderCommandHandler*);

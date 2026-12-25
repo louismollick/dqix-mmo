@@ -26,11 +26,7 @@ struct MenuLayout_020800fc_2 {
     void* unknown_0_;
     MenuLayoutTextEntryList_0207f524 textEntries_4_;
     Struct_02012538 windowEntries_c_;
-#if defined(jpn)
-    char unknown_14_[0x2f - 0x14];
-#else
     char unknown1_14_[0x3b - 0x14];
-#endif
     signed char pageArrowWidth_3b_;
     signed char pageArrowHeight_3c_;
 };

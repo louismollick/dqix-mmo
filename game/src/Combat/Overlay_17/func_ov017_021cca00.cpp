@@ -1,9 +1,6 @@
 #include <globaldefs.h>
 #include "GameState/GameState.h"
 
-#if defined(jpn)
-#define func_02053c6c func_02054fe4
-#endif
 
 extern "C" int func_02053c6c(unsigned char* gameObject);
 
@@ -22,11 +19,7 @@ struct Struct_ov017_021cca00_2 {
 struct Struct_ov017_021cca00_3 {
     char unknown_0_[0x186];
     unsigned char unknown_186_[13];
-#if defined(jpn)
-    char unknown_193_[0x8b8 - 0x193];
-#else
     char unknown1_193_[0x950 - 0x193];
-#endif
     int unknown_950_;
     unsigned short unknown_954_;
 };

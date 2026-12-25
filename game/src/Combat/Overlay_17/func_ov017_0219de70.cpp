@@ -1,8 +1,5 @@
 #include <globaldefs.h>
 
-#if defined(jpn)
-#define func_020a1df8 func_020a3b70
-#endif
 
 extern "C" void func_ov017_021a0790(char* arg0);
 extern "C" void func_ov017_021a0964(char* arg0);
@@ -40,17 +37,9 @@ extern "C" ARM void SwitchAllocatorLayout_ov017_0219de70(char* gameResources, vo
 	else if (zoneType == 8) newLayout = 5;
 	else newLayout = 1;
 
-#if defined(jpn)
-	if (*(int*)(gameResources + 0x2000 + 0x8f8) == newLayout) return;
-#else
 	if (*(int*)(gameResources + 0x2000 + 0xb08) == newLayout) return;
-#endif
 
-#if defined(jpn)
-	switch (*(int*)(gameResources + 0x2000 + 0x8f8)) {
-#else
 	switch (*(int*)(gameResources + 0x2000 + 0xb08)) {
-#endif
 	case 0: func_ov017_021a0790(gameResources); break;
 	case 1: func_ov017_021a0964(gameResources); break;
 	case 3: func_ov017_021a0f40(gameResources); break;
@@ -59,11 +48,7 @@ extern "C" ARM void SwitchAllocatorLayout_ov017_0219de70(char* gameResources, vo
 	case 5: func_ov017_021a0d6c(gameResources); break;
 	}
 
-#if defined(jpn)
-	*(int*)(gameResources + 0x2000 + 0x8f8) = newLayout;
-#else
 	*(int*)(gameResources + 0x2000 + 0xb08) = newLayout;
-#endif
 
 	switch (newLayout) {
 	case 0: func_ov017_021a0630(gameResources); break;
@@ -77,11 +62,7 @@ extern "C" ARM void SwitchAllocatorLayout_ov017_0219de70(char* gameResources, vo
 	ClearOverlayStack_020a1de4();
 	ClearSubOverlayStack_020a1edc();
 
-#if defined(jpn)
-	int currentLayout = *(int*)(gameResources + 0x2000 + 0x8f8);
-#else
 	int currentLayout = *(int*)(gameResources + 0x2000 + 0xb08);
-#endif
 	if (currentLayout == 0 || currentLayout == 2 || currentLayout == 5) {
 		func_020a1df8(3);
 		PushSubOverlay_020a1ef0(1);

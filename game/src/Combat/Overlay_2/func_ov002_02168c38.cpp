@@ -6,11 +6,7 @@ struct Struct_ov002_021688f8 {
     void* pText_4_;
     unsigned int pNext_8_;
     char name_c_[0x38];
-#if defined(jpn)
-    char textBuffer_44_[0x118];
-#else
     char textBuffer_44_[0x200];
-#endif
 };
 
 // USA: InitAccoladeEntry_ov002_02168c38

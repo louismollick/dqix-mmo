@@ -5,11 +5,7 @@ extern "C" int CollectPartyCombatantIndices_ov000_0215e9fc(int battle, short* in
 extern "C" void AttachPartyMemberWeapon_ov017_021917f0(int memberIndex, int isHeld);
 
 struct Struct_ov000_021639b4 {
-#if defined(jpn)
-    char unknown_0_[0x218];
-#else
     char unknown1_0_[0x29c];
-#endif
     int pBattle_29c_;
 };
 

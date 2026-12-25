@@ -4,9 +4,6 @@
 #include "Combat/Main/BattleList.h"
 #include "Combat/Overlay_0/GetCombatantByID.h"
 
-#if defined(jpn)
-#define func_02053c6c func_02054fe4
-#endif
 
 struct Struct_ov024_021f9874_4 {
     unsigned char unknown_0_0_ : 6;

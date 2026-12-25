@@ -4,11 +4,7 @@
 struct Struct_ov000_02170b0c {
     unsigned char unknown_0_[0x4c];
     int memberIndex_4c_;
-#if defined(jpn)
-    unsigned char unknown_50_[0x428];
-#else
     unsigned char unknown1_50_[0x3e8];
-#endif
     float colorPulseAngle_438_;
     unsigned char colorPulseFlags_43c_;
 };

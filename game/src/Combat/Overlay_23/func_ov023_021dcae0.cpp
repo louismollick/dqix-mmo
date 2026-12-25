@@ -10,11 +10,7 @@ struct ItemInfoPanel_ov003_02178910 {
     char unknown_0_[0x48];
     ItemTable_0201099c_10* pItemTable_48_;
     ItemData_0201099c_9* pItemData_4c_;
-#if defined(jpn)
-    char unknown_50_[0x680];
-#else
     char unknown1_50_[0x704];
-#endif
     int loadStep_754_;
     char unknown_758_[0x18];
     short shownItemId_770_;

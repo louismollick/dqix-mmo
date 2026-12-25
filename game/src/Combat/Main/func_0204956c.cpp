@@ -157,7 +157,3 @@ extern "C" ARM void UpdateCombatantSidestep_0204956c(Struct_0204956c_2* combatan
     }
 }
 
-void force_emission_of_vector3_copy_assignment_operator(Vector3fix* a)
-{
-    *a = *a;
-}

@@ -8,11 +8,7 @@ extern "C" void InitTextWindowManager_0205cfd4(struct TextWindowManager_0205cfd4
 
 extern "C" void InitTextWindow_0204c684(void*);
 
-#if defined(jpn)
-static const int kLayoutShift=0x220;
-#else
 static const int kLayoutShift=0;
-#endif
 
 // USA: func_ov017_021a5b48
 extern "C" ARM void func_ov017_021a5b48(unsigned char* arg0) {

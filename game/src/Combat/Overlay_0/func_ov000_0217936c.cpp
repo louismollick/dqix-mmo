@@ -30,10 +30,8 @@ extern "C" int AppendText_02042058(char* buffer, const char* text);
 
 // USA: BuildPanelAbilityListText_ov000_0217936c
 extern "C" ARM void BuildPanelAbilityListText_ov000_0217936c(struct Struct_ov000_0217936c* battleUI, struct Struct_ov000_0217936c_2* panel, char* buffer) {
-#if !defined(jpn)
     char expandedName[0x80];
     char capitalizedName[0x80];
-#endif
     int pageStartIndex;
     int pageEndIndex;
     if (panel == NULL || buffer == NULL) {
@@ -52,14 +50,6 @@ extern "C" ARM void BuildPanelAbilityListText_ov000_0217936c(struct Struct_ov000
         if (ability == NULL) {
             continue;
         }
-#if defined(jpn)
-        if (func_ov000_0217c4e8(panel, i)) {
-            AppendTextColorTag_02041e70(buffer, 0xf);
-        } else {
-            AppendTextColorTag_02041e70(buffer, 3);
-        }
-        AppendMenuEntry_02041b70(buffer, i - startIndex, (const char*)*ability);
-#else
         int colorIndex = 3;
         if (func_ov000_0217c4e8(panel, i)) {
             colorIndex = 0xf;
@@ -70,7 +60,6 @@ extern "C" ARM void BuildPanelAbilityListText_ov000_0217936c(struct Struct_ov000
         ExpandInflectionTags_020e4864(*ability, expandedName, 1, 0, 0, 0);
         CopyCapitalizedText_0206819c(expandedName, capitalizedName, 0);
         AppendMenuEntry_02041b70(buffer, i - startIndex, expandedName);
-#endif
         if (i != endIndex - 1) {
             AppendText_02042058(buffer, (const char*)((int)((StringList*)((struct Struct_0201099c_3*)battleUI->stringList_b8_))->GetString(0)));
         }

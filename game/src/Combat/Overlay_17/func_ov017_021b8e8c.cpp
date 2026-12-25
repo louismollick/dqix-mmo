@@ -7,25 +7,12 @@
 #include "Resource/GameResources.h"
 #include "Resource/Brightness.h"
 
-#if defined(jpn)
-#define func_0205ec34 func_0205ff20
-#endif
 
-#if defined(jpn)
-#define data_ov017_021d7c90 data_ov017_021d846c
-#define data_ov017_021d7c95 data_ov017_021d8471
-enum {
-    Enum_ov017_021b8e8c_2112 = 0x860, Enum_ov017_021b8e8c_4 = 0x10, Enum_ov017_021b8e8c_6200 = 0x1708, Enum_ov017_021b8e8c_92 = 0x28, Enum_ov017_021b8e8c_96 = 0x2c,
-    Enum_ov017_021b8e8c_2456 = 0x868, Enum_ov017_021b8e8c_2460 = 0x86c, Enum_ov017_021b8e8c_2464 = 0x870, Enum_ov017_021b8e8c_140 = 0x4c, Enum_ov017_021b8e8c_6578 = 0x17e2,
-    Enum_ov017_021b8e8c_2400 = 0x800
-};
-#else
 enum {
     Enum_ov017_021b8e8c_2112 = 0x840, Enum_ov017_021b8e8c_4 = 4, Enum_ov017_021b8e8c_6200 = 0x1838, Enum_ov017_021b8e8c_92 = 0x5c, Enum_ov017_021b8e8c_96 = 0x60,
     Enum_ov017_021b8e8c_2456 = 0x998, Enum_ov017_021b8e8c_2460 = 0x99c, Enum_ov017_021b8e8c_2464 = 0x9a0, Enum_ov017_021b8e8c_140 = 0x8c, Enum_ov017_021b8e8c_6578 = 0x19b2,
     Enum_ov017_021b8e8c_2400 = 0x960
 };
-#endif
 
 struct Struct_02018300_3;
 struct SoundEffectManager_02108760;
@@ -133,11 +120,7 @@ extern "C" int IsTypeInQueue_02046b60(Queue_02038598_5* queue, int type);
 extern "C" void ReleaseFileTablesForSpace_020a0cc4(unsigned int neededSize);
 extern "C" void* AllocateRoundedSize_02012d88(AllocatorUnion* allocator, unsigned int size);
 extern "C" void AllocateQuestDisplay_0208b8c4(struct QuestDisplay_0208b8c4* display, SafeAllocator* allocator);
-#if defined(jpn)
-extern "C" void StartMessage_0204500c(void* window, char* text, int arg2);
-#else
 extern "C" void StartMessage_0204500c(void* window, char* text, int arg2, int arg3);
-#endif
 extern "C" void UpdateQuestDisplay_0208bb78(void* display, unsigned int ticks);
 extern "C" int RunTrigger_020649b0(void* flagManager, int triggerType, void* triggerResult);
 extern "C" void RunDeferredTriggerActions_0206f81c(void* triggerResult);
@@ -237,14 +220,10 @@ extern "C" ARM void UpdateTalkTask_ov017_021b8e8c(Struct_ov017_021b8e8c_5* talkT
         if (camera != NULL) {
             DisableCameraTurning_020a27b8((unsigned char*)camera);
         }
-#if defined(jpn)
-        talkTask->loadTaskId_120_ = loader->QueueLoadFile(gp2, NULL);
-#else
         char innerFile[0x10];
         __clear(innerFile, sizeof(innerFile));
         sprintf(innerFile, &data_ov017_021d7cad, *(unsigned short*)npcData);
         talkTask->loadTaskId_120_ = loader->QueueLoadFileInGP2(gp2, innerFile, NULL);
-#endif
         talkTask->step_11c_ = 1;
         break;
     }
@@ -294,16 +273,9 @@ extern "C" ARM void UpdateTalkTask_ov017_021b8e8c(Struct_ov017_021b8e8c_5* talkT
         char* buffer = *(char**)(messageWindow + Enum_ov017_021b8e8c_96);
         memset(textBuffer, 0, Enum_ov017_021b8e8c_2400);
         memset(buffer, 0, Enum_ov017_021b8e8c_2400);
-#if defined(jpn)
-        Struct_ov017_021b8e8c_2* var31 = talkTask->pNPCData_114_;
-        if (strlen(text) + strlen((char*)var31 + 4) >= Enum_ov017_021b8e8c_2400) {
-            text[Enum_ov017_021b8e8c_2400 - 1 - strlen((char*)var31 + 4)] = 0;
-        }
-#else
         if (strlen(text) >= Enum_ov017_021b8e8c_2400) {
             text[Enum_ov017_021b8e8c_2400 - 1] = 0;
         }
-#endif
         AppendText_02042058(buffer, text);
         loader->RemoveTask(talkTask->loadTaskId_120_);
         talkTask->loadTaskId_120_ = -1;
@@ -374,11 +346,7 @@ extern "C" ARM void UpdateTalkTask_ov017_021b8e8c(Struct_ov017_021b8e8c_5* talkT
             break;
         }
         }
-#if defined(jpn)
-        StartMessage_0204500c(messageWindow, text, hasMessageScreenLayers);
-#else
         StartMessage_0204500c(messageWindow, text, hasMessageScreenLayers, 0xe3);
-#endif
         *(int*)(messageWindow + Enum_ov017_021b8e8c_2456) = 1;
         *(unsigned char*)(messageWindow + Enum_ov017_021b8e8c_6578) = 1;
         *(void**)(messageWindow + Enum_ov017_021b8e8c_140) = talkTask->display_30_;

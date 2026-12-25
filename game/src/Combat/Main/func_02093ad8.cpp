@@ -1,18 +1,11 @@
 #include <globaldefs.h>
 
 struct Struct_02093b54 {
-#if defined(jpn)
-    char unknown1_0_[11];
-#else
     char unknown_0_[48];
-#endif
 };
 
 struct Notice_02093ad8 {
     Struct_02093b54 name_0_;
-#if defined(jpn)
-    unsigned char unknown_b_;
-#endif
     short noticeId_30_;
     signed char memberIndex_32_;
     unsigned char unknown_33_;

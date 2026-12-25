@@ -1,12 +1,6 @@
 #include <globaldefs.h>
 #include "Resource/GameStrings.h"
 
-#if defined(jpn)
-#define func_020d2ff0 func_020d4a54
-#endif
-#if defined(jpn)
-extern "C" int func_020d2ff0(const char*);
-#endif
 
 struct MenuLayout_02080f8c;
 struct MenuLayout_02080fa8;
@@ -33,23 +27,15 @@ struct Struct_ov003_02167e28 {
 extern "C" ARM void FillMemberInfoPanelProfile_ov003_02167e28(struct Struct_ov003_02167e28* memberInfoPanel, char* name, int gender, unsigned char vocation,
                                         unsigned char revocationCount, int level, int experience) {
     void* menuLayout = memberInfoPanel->pMenuLayout_10_;
-#if !defined(jpn)
     SetMenuLayoutTextString_02080f8c((struct MenuLayout_02080f8c*)menuLayout, 3, ((int)GetGameString((eGameString)(0x3f3))));
     SetMenuLayoutTextAlignment_02080798(menuLayout, 3, 1);
-#endif
     SetMenuLayoutTextString_02080f8c((struct MenuLayout_02080f8c*)menuLayout, 0, (int)name);
-#if !defined(jpn)
     SetMenuLayoutTextAlignment_02080798(menuLayout, 0, 1);
-#endif
     SetMenuLayoutTextStringId_0208103c(menuLayout, 1, (short)gender);
     SetMenuLayoutTextValue_02080fa8((struct MenuLayout_02080fa8*)menuLayout, 5, level);
     SetMenuLayoutTextValue_02080fa8((struct MenuLayout_02080fa8*)menuLayout, 6, experience);
     SetMenuLayoutTextStringId_0208103c(menuLayout, 2, (short)(vocation + 2));
-#if defined(jpn)
-    int vocationWidth = (func_020d2ff0(FindMenuLayoutTextStringIdString_02081010(menuLayout, 2)) >> 1) * 10;
-#else
     int vocationWidth = func_020420e8(FindMenuLayoutTextStringIdString_02081010(menuLayout, 2), 0);
-#endif
     short vocationX;
     short vocationY;
     GetMenuLayoutTextOffset_02080828(menuLayout, 2, &vocationX, &vocationY);
@@ -61,11 +47,7 @@ extern "C" ARM void FillMemberInfoPanelProfile_ov003_02167e28(struct Struct_ov00
         return;
     }
     ShowMenuLayoutText_02080b40(menuLayout, 0x2c);
-#if defined(jpn)
-    SetMenuLayoutTextOffset_02080854(menuLayout, 0x2c, (short)(vocationX + vocationWidth + 1), (short)(vocationY + 2));
-#else
     SetMenuLayoutTextOffset_02080854(menuLayout, 0x2c, (short)(vocationX + vocationWidth + 1), vocationY);
-#endif
     SetMenuLayoutTextStringId_0208103c(menuLayout, 0x2c, (short)(revocationCount + 0x1c));
     int revocationColor = 5;
     if (revocationCount == 10) {

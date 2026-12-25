@@ -2,21 +2,7 @@
 #include "GameState/GameState.h"
 #include "Resource/GameResources.h"
 
-#if defined(jpn)
-#define func_0202ae18 func_0202a9d0
-#endif
 
-#if defined(jpn)
-enum { Enum_ov003_02163d7c_1788 = 0x4ec };
-enum { Enum_ov003_02163d7c_1844 = 0x524 };
-enum { Enum_ov003_02163d7c_1024 = 0x200 };
-enum { Enum_ov003_02163d7c_162 = 0xca };
-enum { Enum_ov003_02163d7c_205 = 0xc9 };
-enum { Enum_ov003_02163d7c_206 = 0xca };
-enum { Enum_ov003_02163d7c_207 = 0xcb };
-enum { Enum_ov003_02163d7c_1187 = 0x2cb };
-enum { Enum_ov003_02163d7c_1124 = 0x28c };
-#else
 enum { Enum_ov003_02163d7c_1788 = 0x6fc };
 enum { Enum_ov003_02163d7c_1844 = 0x734 };
 enum { Enum_ov003_02163d7c_1024 = 0x400 };
@@ -26,7 +12,6 @@ enum { Enum_ov003_02163d7c_206 = 0xce };
 enum { Enum_ov003_02163d7c_207 = 0xcf };
 enum { Enum_ov003_02163d7c_1187 = 0x4a3 };
 enum { Enum_ov003_02163d7c_1124 = 0x464 };
-#endif
 
 struct Struct_0209a678_2 {
     char unknown_0_[0x14];

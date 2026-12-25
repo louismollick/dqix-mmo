@@ -12,22 +12,14 @@ struct Struct_ov002_02154c30 {
     unsigned short maxMP_32_;
 };
 struct Struct_ov002_02154c30_2 {
-#if defined(jpn)
-    unsigned char unknown_0_[0x8b8];
-#else
     unsigned char unknown1_0_[0x950];
-#endif
     int vocation_950_;
 };
 struct Struct_ov002_02154c30_3 {
     unsigned char unknown_0_[0x130];
     Struct_ov002_02154c30_5 *pStatus_130_;
     Struct_ov002_02154c30 *pBaseStats_134_;
-#if defined(jpn)
-    unsigned char unknown_138_[0x144 - 0x138];
-#else
     unsigned char unknown1_138_[0x150 - 0x138];
-#endif
     Struct_ov002_02154c30_2 *pPartyMemberData_150_;
 };
 struct Struct_ov002_02154c30_4 {

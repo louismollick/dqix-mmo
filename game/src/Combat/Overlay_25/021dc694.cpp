@@ -4,11 +4,7 @@
 #include "Filesystem/FileIO.h"
 #include "std_library_functions.h"
 
-#if defined(jpn)
-enum { Enum_ov025_021dc694_680 = 0x224, Enum_ov025_021dc694_332 = 0x138, Enum_ov025_021dc694_668 = 0x218, Enum_ov025_021dc694_3756 = 0xe28, Enum_ov025_021dc694_22308 = 0x5914 };
-#else
 enum { Enum_ov025_021dc694_680 = 0x2a8, Enum_ov025_021dc694_332 = 0x14c, Enum_ov025_021dc694_668 = 0x29c, Enum_ov025_021dc694_3756 = 0xeac, Enum_ov025_021dc694_22308 = 0x5724 };
-#endif
 
 extern "C" void* GetCurrentBattleAction_ov000_02160f20(void* battleScene);
 extern "C" void* FindActionData_02079e2c(char* actionTables, int actionId);

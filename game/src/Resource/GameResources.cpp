@@ -6,9 +6,6 @@ struct Overlay17GlobalData
     GameResources* gameResources;
 };
 
-#ifdef jpn
-#define data_ov017_021d82e0 data_ov017_021d8ba0
-#endif
 
 extern Overlay17GlobalData data_ov017_021d82e0;
 

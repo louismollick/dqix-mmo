@@ -1,11 +1,7 @@
 #include <globaldefs.h>
 #include "Grotto/Main/ActiveGrottoClass.h"
 
-#if defined(jpn)
-enum { Enum_0209d7ec_9196 = 0x240c };
-#else
 enum { Enum_0209d7ec_9196 = 0x23ec };
-#endif
 
 extern "C" void* GetZone3D_02012fe4();
 extern "C" void SetScriptRefInt_ov017_021d6134(void*, int);

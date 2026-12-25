@@ -3,11 +3,7 @@
 #include "Grotto/Main/GrottoStruct.h"
 #include "NitroSDK/Memory.h"
 
-#if defined(jpn)
-enum { Enum_020a9e30_28620 = 0x6d8c, Enum_020a9e30_23760 = 0x5a70 };
-#else
 enum { Enum_020a9e30_28620 = 0x6fcc, Enum_020a9e30_23760 = 0x5cd0 };
-#endif
 
 struct Struct_020a9e30 {
     unsigned char unknown_0_[0x200];

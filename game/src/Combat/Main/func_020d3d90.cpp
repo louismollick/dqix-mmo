@@ -1,18 +1,10 @@
 #include <globaldefs.h>
 
 struct Struct_020d3d90_2 {
-#if defined(jpn)
-    unsigned char unknown_0_[0xb];
-#else
     unsigned char unknown1_0_[0x10];
-#endif
     unsigned char unknown_10_0_ : 3;
     unsigned char : 5;
-#if defined(jpn)
-    unsigned char unknown_c_[0x14];
-#else
     unsigned char unknown_11_[0x13];
-#endif
 };
 
 struct Struct_020d3d90 {

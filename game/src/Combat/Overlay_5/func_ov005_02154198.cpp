@@ -36,21 +36,13 @@ struct Struct_ov005_02153954 {
     SafeAllocator unknown_280_;
     char unknown_294_[0xe10 - 0x294];
     unsigned short* unknown_e10_;
-#if defined(jpn)
-    char unknown_e14_[0xe68 - 0xe14];
-#else
     char unknown1_e14_[0xe6c - 0xe14];
-#endif
     char unknown_e6c_[0x10];
     char unknown_e7c_[4];
     int unknown_e80_;
     char unknown_e84_[0xee4 - 0xe84];
     char unknown_ee4_[0x1244 - 0xee4];
-#if defined(jpn)
-    char unknown_1244_[0x3d00 - 0x1240];
-#else
     char unknown_1244_[0x3d88 - 0x1244];
-#endif
     char* unknown_3d88_;
     char* unknown_3d8c_;
     char* unknown_3d90_;

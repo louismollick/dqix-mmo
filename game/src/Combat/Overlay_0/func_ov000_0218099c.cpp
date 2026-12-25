@@ -1,9 +1,5 @@
 #include <globaldefs.h>
-#if defined(jpn)
-enum { Enum_ov000_0218099c_7538 = 0x1faa };
-#else
 enum { Enum_ov000_0218099c_7538 = 0x1d72 };
-#endif
 
 extern "C" int func_ov000_0217f62c(void* arg0);
 extern "C" void func_ov000_02180594(void* arg0, int arg1, int arg2);
@@ -13,11 +9,7 @@ struct Struct_ov000_0218099c {
     unsigned char unknown_24_;
     char unknown_25_[0x4c - 0x25];
     int unknown_4c_;
-#if defined(jpn)
-    char unknown_50_[0x488 - 0x50];
-#else
     char unknown1_50_[0x448 - 0x50];
-#endif
 };
 
 // USA: func_ov000_0218099c

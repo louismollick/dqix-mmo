@@ -81,11 +81,7 @@ extern "C" ARM void BuildFieldItemSpotMarkers_0208f168(struct Struct_0208f168* i
         }
 
         GameState* gameState = GameState::GetInstance();
-#if defined(jpn)
-        struct Struct_0208f168_2* itemSpots = (struct Struct_0208f168_2*)((char*)gameState + 0x27c + 0x5800);
-#else
         struct Struct_0208f168_2* itemSpots = (struct Struct_0208f168_2*)((char*)gameState + 0xdc + 0x5c00);
-#endif
         struct Struct_0208f168_4* mapSpot = fieldItemSpots->pFirstMapSpot_4_;
         GetEffectManager_02057924();
         gameState->GetProtagonist();
@@ -136,7 +132,3 @@ extern "C" ARM void BuildFieldItemSpotMarkers_0208f168(struct Struct_0208f168* i
     }
 }
 
-void force_emission_of_vector3_copy_assignment_operator(Vector3fix* a)
-{
-    *a = *a;
-}

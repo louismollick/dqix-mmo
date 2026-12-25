@@ -1,10 +1,6 @@
 #include <globaldefs.h>
 #include "Resource/GameResources.h"
-#if defined(jpn)
-enum { Enum_020a88e8_14092 = 0x34fc };
-#else
 enum { Enum_020a88e8_14092 = 0x370c };
-#endif
 struct Struct_020a88e8 { unsigned char unknown_0_, unknown_1_, unknown_2_, unknown_3_, unknown_4_, unknown_5_, unknown_6_, unknown_7_, unknown_8_, unknown_9_; };
 struct BMDJEntry_02019508 { unsigned short id_0_, unknown_2_; signed char unknown_4_0_:7; signed char unknown_4_7_:1; };
 struct Zone3D_02019508_3;

@@ -1,4 +1,3 @@
-#if !defined(jpn)
 #include <globaldefs.h>
 #include "Resource/StringList.h"
 
@@ -20,4 +19,3 @@ extern "C" ARM void GetBattleString_020dd0b0(int stringIndex, char* outString) {
     }
     GetStringFromNAT((char*)((int)outString), (const char*)((void*)natPath), stringIndex, 0, 1, (const char*)((int)archivePath));
 }
-#endif

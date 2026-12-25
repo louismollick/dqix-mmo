@@ -2,11 +2,7 @@
 #include "GameState/GameState.h"
 #include "std_library_functions.h"
 
-#if defined(jpn)
-enum { Enum_ov003_021668fc_1152 = 0x2a8 };
-#else
 enum { Enum_ov003_021668fc_1152 = 0x480 };
-#endif
 
 extern "C" void* FindPattyMemberById_ov003_02160bf8(void* unused, int id);
 

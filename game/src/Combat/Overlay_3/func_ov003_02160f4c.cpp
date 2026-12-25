@@ -21,102 +21,13 @@ extern "C" void *FindPattyMemberById_ov003_02160bf8(void *unused, int id);
 extern "C" void func_02042764(void *arg0, void *arg1, int arg2);
 extern "C" void SetNoun_020e4b34(void *, const char *, void *, unsigned int, unsigned char, unsigned char, unsigned char,
                               unsigned char, unsigned char, unsigned char, unsigned char, unsigned char);
-#if !defined(jpn)
 extern "C" void StartMessage_0204500c(void *window, void *text, int arg2, int arg3);
-#endif
 extern "C" void func_020444bc(Struct_020444bc *arg0);
 extern "C" void ResetMessageWindow_02043204(char *window);
 extern "C" void CloseMessageWindow_02043124(char *window);
 extern "C" void SetPattyMenuWindowCursorMark_ov003_02166f80(void *pattyMenu, int windowId, int hasCursorMark);
 
 // USA: UpdatePattyMenuMessage_ov003_02160f4c
-#if defined(jpn)
-extern "C" void StartMessage_0204500c(void *window, void *text, int arg2);
-extern "C" ARM void UpdatePattyMenuMessage_ov003_02160f4c(unsigned char *pattyMenu) {
-    unsigned char *messageWindow = (unsigned char *) GetMessageWindow_020421a0();
-
-    if (pattyMenu[0x2cd] == 0) {
-        ClearMessageParams_02046380(messageWindow);
-        if (*(unsigned int *) (pattyMenu + 0x28c) & 4) {
-            unsigned char *selectedEntry = pattyMenu + *(short *) (pattyMenu + 0x200 + 0xc0) * 0x1b;
-            if ((signed char) selectedEntry[1] != 0) {
-                SetMessageString_02046574((Struct_02046574_2 *) messageWindow, 0, (char *) (selectedEntry + 1));
-            } else {
-                SetMessageString_02046574(
-                    (Struct_02046574_2 *) messageWindow, 0,
-                    (char *) ((void*)((StringList*)((Struct_0201099c_3 *) (pattyMenu + 0x1c4)))->GetString(0x7530)));
-            }
-            *(unsigned int *) (pattyMenu + 0x28c) &= ~4u;
-        }
-        if (*(unsigned int *) (pattyMenu + 0x28c) & 0x10) {
-            char *partyMember = (char *) GetPartyMemberBaseByIndex_0200ff1c(GameState::GetInstance(), *(short *) (pattyMenu + 0x200 + 0xaa));
-            if (partyMember != 0) {
-                SetMessageString_02046574((Struct_02046574_2 *) messageWindow, 0, *(char **) (partyMember + 0x134));
-            }
-            *(unsigned int *) (pattyMenu + 0x28c) &= ~0x10u;
-            if (*(short *) (pattyMenu + 0x200 + 0xac) == 0x54) {
-                *(unsigned int *) (pattyMenu + 0x28c) |= 0x10;
-            }
-        } else if ((*(unsigned int *) (pattyMenu + 0x28c) & 0x28) || *(short *) (pattyMenu + 0x200 + 0xac) == 0xe) {
-            unsigned char *pattyMember = (unsigned char *) FindPattyMemberById_ov003_02160bf8(pattyMenu, *(short *) (pattyMenu + 0x200 + 0xa8));
-            if (pattyMember != 0) {
-                SetMessageString_02046574((Struct_02046574_2 *) messageWindow, 0, (char *) (pattyMember + 0x140));
-            }
-            *(unsigned int *) (pattyMenu + 0x28c) &= ~0x28u;
-        }
-        short messageId            = *(short *) (pattyMenu + 0x200 + 0xac);
-        unsigned char hasNextPageMarker = 1;
-        if (messageId == 8 || messageId == 0x3d) hasNextPageMarker = 0;
-        void *text = ((void*)((StringList*)((Struct_0201099c_3 *) (pattyMenu + 0x1c4)))->GetString(messageId));
-        if (text == 0) {
-            *(short *) (pattyMenu + 0x200 + 0xac) = *(short *) (pattyMenu + 0x200 + 0xae);
-            *(short *) (pattyMenu + 0x200 + 0xae) = -1;
-            text = ((void*)((StringList*)((Struct_0201099c_3 *) (pattyMenu + 0x1c4)))->GetString(*(short *) (pattyMenu + 0x200 + 0xac)));
-        }
-        StartMessage_0204500c(messageWindow, text, 0);
-        *(int *) (messageWindow + 0x868) = 1;
-        *(int *) (messageWindow + 0x86c) = 2;
-        messageWindow[0x1000 + 0x7fb]    = hasNextPageMarker;
-        pattyMenu[0x2cd]++;
-        if (*(unsigned int *) (pattyMenu + 0x28c) & 0x4000) {
-            pattyMenu[0x2ce] = 0;
-        }
-        if (*(unsigned int *) (pattyMenu + 0x28c) & 0x4000000) {
-            messageWindow[0x1000 + 0x7fb] = 0;
-            *(unsigned int *) (pattyMenu + 0x28c) &= ~0x4000000u;
-        }
-        if (*(unsigned int *) (pattyMenu + 0x28c) & 0x8000000) {
-            messageWindow[0x1000 + 0x7ff] |= 0x20;
-            *(unsigned int *) (pattyMenu + 0x28c) &= ~0x8000000u;
-        }
-    } else if (pattyMenu[0x2cd] == 1) {
-        if (*(int *) (messageWindow + 0x870) == 2 && (*(unsigned int *) (pattyMenu + 0x28c) & 0x4000) && ++pattyMenu[0x2ce] > 0x3c) {
-            func_020444bc((Struct_020444bc *) messageWindow);
-        }
-        if (*(int *) (messageWindow + 0x868) == 0) {
-            *(short *) (pattyMenu + 0x200 + 0xac) = *(short *) (pattyMenu + 0x200 + 0xae);
-            *(short *) (pattyMenu + 0x200 + 0xae) = -1;
-            pattyMenu[0x2cb]                      = 0x10;
-            pattyMenu[0x2cd]                      = 0;
-        } else if (*(int *) (messageWindow + 0x870) == 3) {
-            *(short *) (pattyMenu + 0x200 + 0xac) = *(short *) (pattyMenu + 0x200 + 0xae);
-            *(short *) (pattyMenu + 0x200 + 0xae) = -1;
-            if (*(short *) (pattyMenu + 0x200 + 0xac) < 0) {
-                if (*(unsigned int *) (pattyMenu + 0x28c) & 2) {
-                    ResetMessageWindow_02043204((char *) messageWindow);
-                    CloseMessageWindow_02043124((char *) messageWindow);
-                    *(unsigned int *) (pattyMenu + 0x28c) &= ~2u;
-                }
-                if (*(unsigned int *) (pattyMenu + 0x28c) & 0x2000) {
-                    *(unsigned int *) (pattyMenu + 0x28c) &= ~0x2000u;
-                    SetPattyMenuWindowCursorMark_ov003_02166f80(pattyMenu, *(short *) (pattyMenu + 0x200 + 0xb0), 0);
-                }
-            }
-            pattyMenu[0x2cd] = 0;
-        }
-    }
-}
-#else
 extern "C" ARM void UpdatePattyMenuMessage_ov003_02160f4c(unsigned char *pattyMenu) {
     unsigned char *messageWindow = (unsigned char *) GetMessageWindow_020421a0();
     char nameText[0x30];
@@ -207,4 +118,3 @@ extern "C" ARM void UpdatePattyMenuMessage_ov003_02160f4c(unsigned char *pattyMe
         }
     }
 }
-#endif

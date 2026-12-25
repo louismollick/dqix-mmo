@@ -8,13 +8,7 @@
 #include "Resource/GameResources.h"
 #include "Graphics/SPRSprite.h"
 
-#if defined(jpn)
-#define func_0206dfb0 func_0206f104
-#endif
 
-#if defined(jpn)
-#define func_0205ec34 func_0205ff20
-#endif
 
 
 struct ItemData_02015ef4_4 {
@@ -71,11 +65,7 @@ struct Struct_ov017_021bf7ac_2 {
 
 // USA: OpenLootContainer_ov017_021bf7ac
 extern "C" ARM int OpenLootContainer_ov017_021bf7ac(struct Struct_ov017_021bf7ac_2* task) {
-#if defined(jpn)
- enum {Enum_ov017_021bf7ac_852=0x394, Enum_ov017_021bf7ac_1536=0x620};
-#else
  enum {Enum_ov017_021bf7ac_852=0x354, Enum_ov017_021bf7ac_1536=0x600};
-#endif
     GameState* gameState = GameState::GetInstance();
     gameState->GetUnknownGameObject();
     unsigned short* zone = (unsigned short*)GetZone3D_02012fe4();

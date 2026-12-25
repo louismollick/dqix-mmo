@@ -8,8 +8,6 @@ struct Random {
     /* +1C */ unsigned char unk_1C;
 };
 
-#ifdef jpn
-#endif
 
 extern struct Random data_02108ddc;
 

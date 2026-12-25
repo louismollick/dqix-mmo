@@ -22,11 +22,7 @@ struct Struct_ov017_021bb930_2 {
 };
 
 struct Struct_ov017_021bb930_3 {
-#if defined(jpn)
-    char unknown_0_[0xfa];
-#else
     char unknown1_0_[0xfe];
-#endif
     unsigned char unknown_fe_;
     char unknown_ff_[0x120 - 0xff];
     void* unknown_120_;

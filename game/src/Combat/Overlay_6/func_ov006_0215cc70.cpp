@@ -4,13 +4,7 @@
 #include "Resource/StringList.h"
 #include "Filesystem/FileIO.h"
 
-#if defined(jpn)
-#define func_020d6c00 func_020d8608
-#endif
 
-#if defined(jpn)
-#define func_0202ae18 func_0202a9d0
-#endif
 
 struct Struct_ov006_0215cc70 {
     short recipeId_0_;
@@ -19,37 +13,23 @@ struct Struct_ov006_0215cc70 {
 };
 
 struct Struct_ov006_0215cc70_2 {
-#if defined(jpn)
-    char unknown_0_[0x962];
-#else
     char unknown1_0_[0xae2];
-#endif
     unsigned short flags_ae2_;
 };
 
 struct Struct_ov006_0215cc70_3 {
-#if defined(jpn)
-    char unknown_0_[0x8];
-#else
     char unknown1_0_[0x4];
     void** pRowNames_4_;
     char unknown_8_[0x10 - 0x8];
-#endif
     Struct_ov006_0215cc70_2* pKrakPotMainScreen_10_;
     void* pMenuLayout_14_;
     char unknown_18_[0x34 - 0x18];
     Struct_ov006_0215cc70* pRecipe_34_;
     char unknown_38_[0x3c - 0x38];
     char progress_3c_[0x74 - 0x3c];
-#if defined(jpn)
-    char recipeBook_74_[0x140 - 0x6c];
-    char recipeList_14c_[0x164 - 0x140];
-    char itemNames_164_[0x17c - 0x164];
-#else
     char recipeBook_74_[0x14c - 0x74];
     char recipeList_14c_[0x170 - 0x14c];
     char itemNames_170_[0x17c - 0x170];
-#endif
     char resultItem_17c_[0x1ec - 0x17c];
     short itemId_1ec_;
     char unknown_1ee_[0x364 - 0x1ee];
@@ -117,11 +97,7 @@ extern "C" int IsLocalWirelessGuest_0202c540(void* wireless);
 extern "C" int UpdateSaveProgress_020aad1c(void* progress, void* scratchBuffer, int saveOptions, int isQuickSave);
 struct GlobalFlags_02038598_4;
 extern "C" void ClearGlobalFlags_020466f4(GlobalFlags_02038598_4*, unsigned int);
-#if defined(jpn)
-struct Struct_0201099c_3;
-#else
 extern "C" void** FindNounInTable_020e5294(void* nounTable, int nounId);
-#endif
 extern "C" void* memset(void* arg0, int arg1, unsigned int arg2);
 extern "C" void ExpandInflectionTags_020e4864(void* text, void* buffer, int isIndefinite, int arg3, int arg4, int grammaticalCase);
 struct MenuLayout_02080f8c;
@@ -136,11 +112,7 @@ extern "C" void func_ov006_0215728c(void*);
 
 static inline short* inline_ov006_0215cc70_2(Struct_ov006_0215cc70_3* arg0) { return (short*)((char*)arg0 + 0x382); }
 static inline short* inline_ov006_0215cc70_3(Struct_ov006_0215cc70_3* arg0) { return (short*)arg0; }
-#if defined(jpn)
-static inline Struct_ov006_0215cc70* inline_ov006_0215cc70_4(Struct_ov006_0215cc70_3* arg0) { return *(Struct_ov006_0215cc70**)((char*)arg0 + 0x2c); }
-#else
 static inline Struct_ov006_0215cc70* inline_ov006_0215cc70_4(Struct_ov006_0215cc70_3* arg0) { return *(Struct_ov006_0215cc70**)((char*)arg0 + 0x34); }
-#endif
 
 extern int gMusicManager_02109bf4;
 
@@ -384,10 +356,6 @@ extern "C" ARM void UpdateKrakPotAlchemise_ov006_0215cc70(Struct_ov006_0215cc70_
         void** noun;
         int jingleIndex;
         menu->isResultShown_3b4_ = 1;
-#if defined(jpn)
-        SetMenuLayoutTextString_02080f8c((MenuLayout_02080f8c*)menu->pMenuLayout_14_, 0x7f,
-                                   ((int)((StringList*)((Struct_0201099c_3*)menu->itemNames_164_))->GetString(menu->itemId_1ec_)));
-#else
         noun = FindNounInTable_020e5294(menu->itemNames_170_, menu->itemId_1ec_);
         if (noun != 0) {
             memset(*menu->pRowNames_4_, 0, 0x80);
@@ -395,7 +363,6 @@ extern "C" ARM void UpdateKrakPotAlchemise_ov006_0215cc70(Struct_ov006_0215cc70_
             SetMenuLayoutTextString_02080f8c((MenuLayout_02080f8c*)menu->pMenuLayout_14_, 0x7f, (int)(*menu->pRowNames_4_));
         }
         CapitalizeMenuLayoutText_020805f4(menu->pMenuLayout_14_, 0x7f);
-#endif
         OpenMenuLayoutWindow_020813ec(menu->pMenuLayout_14_, 0x12);
         krakPotMainScreen->flags_ae2_ |= 0x400;
         menu->isJinglePlaying_42f_ = 1;
@@ -452,10 +419,6 @@ extern "C" ARM void UpdateKrakPotAlchemise_ov006_0215cc70(Struct_ov006_0215cc70_
         if (menu->pRecipe_34_ != 0) {
             void** noun;
             menu->isResultShown_3b4_ = 1;
-#if defined(jpn)
-            SetMenuLayoutTextString_02080f8c((MenuLayout_02080f8c*)menu->pMenuLayout_14_, 0x7f,
-                                       ((int)((StringList*)((Struct_0201099c_3*)menu->itemNames_164_))->GetString(menu->itemId_1ec_)));
-#else
             noun = FindNounInTable_020e5294(menu->itemNames_170_, menu->itemId_1ec_);
             if (noun != 0) {
                 memset(*menu->pRowNames_4_, 0, 0x80);
@@ -463,7 +426,6 @@ extern "C" ARM void UpdateKrakPotAlchemise_ov006_0215cc70(Struct_ov006_0215cc70_
                 SetMenuLayoutTextString_02080f8c((MenuLayout_02080f8c*)menu->pMenuLayout_14_, 0x7f, (int)(*menu->pRowNames_4_));
             }
             CapitalizeMenuLayoutText_020805f4(menu->pMenuLayout_14_, 0x7f);
-#endif
             OpenMenuLayoutWindow_020813ec(menu->pMenuLayout_14_, 0x12);
             RecordAlchemyRecipeMade_ov006_02153cbc(menu->recipeBook_74_, menu->pRecipe_34_->recipeId_0_, -1, menu->recipeList_14c_);
             func_ov006_0215759c(menu->resultItem_17c_, menu->pRecipe_34_, menu->batchCount_387_);

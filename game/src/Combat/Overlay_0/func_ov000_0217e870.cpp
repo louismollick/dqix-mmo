@@ -19,11 +19,7 @@ struct Struct_ov004_021707e8 {
     char unknown_0_[0x1c];
     signed char selectedEnemyIndex_1c_;
     char unknown_1d_[0x16b];
-#if defined(jpn)
-    char unknown_188_[0x1e10];
-#else
     char unknown_188_[0x1bd8];
-#endif
     signed char windowStack_1d60_[8];
     signed char windowStackTop_1d68_;
     char unknown_1d69_[9];
@@ -37,13 +33,8 @@ struct Struct_ov000_0217e870_2 {
     unsigned char memberCount_f7c_;
 };
 extern SoundEffectManager_02108760 gSoundEffectManager_02108760;
-#if defined(jpn)
-extern int data_ov000_02184294[3];
-#define G02184294(i) data_ov000_02184294[(i) + 1]
-#else
 extern int data_ov000_02184294[2];
 #define G02184294(i) data_ov000_02184294[i]
-#endif
 extern "C" int GetProtagonistObjectIndex_020100a8(GameState*);
 extern "C" int GetCursorIndex_0205d794(Struct_0205c570*);
 extern "C" Struct_ov000_0217e870* FindPartyMemberPanel_ov000_02161318(Struct_ov004_021707e8*, int);

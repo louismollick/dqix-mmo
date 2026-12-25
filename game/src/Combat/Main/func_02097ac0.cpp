@@ -1,8 +1,5 @@
 #include <globaldefs.h>
 #include "Resource/Script.h"
-#if defined(jpn)
-#define data_020f14dc data_020f1628
-#endif
 
 struct Struct_0201f040;
 

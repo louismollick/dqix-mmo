@@ -1,14 +1,7 @@
-#if defined(jpn)
-#define func_ov008_02188d74 func_ov008_02189a9c
-#endif
 
 #include <globaldefs.h>
 
-#if defined(jpn)
-#define LOW_REGION(j, u) (j)
-#else
 #define LOW_REGION(j, u) (u)
-#endif
 #include "Memory/SafeAllocator.h"
 #include "Filesystem/BackgroundLoader.h"
 #include "Graphics/OBJSpriteSet.h"

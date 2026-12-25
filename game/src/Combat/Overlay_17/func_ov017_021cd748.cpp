@@ -1,9 +1,6 @@
 #include <globaldefs.h>
 #include <GameState/GameState.h>
 
-#if defined(jpn)
-#define func_0205ec34 func_0205ff20
-#endif
 
 
 struct LocalWireless_0202c1a4;
@@ -32,11 +29,7 @@ struct Struct_ov017_021cd748_7 {
     unsigned short unknown_18_;
     char unknown_1a_[0x36];
     unsigned short flags_50_;
-#if defined(jpn)
-    char unknown_52_[0xc0];
-#else
     char unknown1_52_[0xc4];
-#endif
     signed char starterMemberIndex_116_;
     char unknown_117_;
     unsigned short syncEventId_118_;
@@ -49,23 +42,11 @@ struct Struct_ov017_021cd748_7 {
     float dayTimer_17c_;
     char unknown_180_[0x48];
 };
-#if defined(jpn)
-struct Struct_ov017_021cd748 { unsigned short unknown_0_; char unknown_2_[0x2814]; unsigned short unknown_27d6_; };
-#else
 struct Struct_ov017_021cd748 { unsigned short unknown_0_; char unknown_2_[0x27d4]; unsigned short unknown_27d6_; };
-#endif
 struct Struct_ov017_021cd748_2 { unsigned short unknown_0_; };
 struct Struct_ov017_021cd748_3 { char unknown_0_[3]; unsigned char unknown_3_; };
-#if defined(jpn)
-struct Struct_ov017_021cd748_4 { char unknown_0_[0x5a4c]; unsigned char unknown_5cac_; };
-#else
 struct Struct_ov017_021cd748_4 { char unknown_0_[0x5cac]; unsigned char unknown_5cac_; };
-#endif
-#if defined(jpn)
-struct Struct_ov017_021cd748_5 { char unknown_0_[0x41fc]; unsigned short unknown_44ac_; };
-#else
 struct Struct_ov017_021cd748_5 { char unknown_0_[0x44ac]; unsigned short unknown_44ac_; };
-#endif
 struct Struct_0206ea7c_2 { unsigned char unknown_0_; unsigned char unknown_1_; unsigned char unknown_2_; char unknown_3_[25]; };
 struct Struct_0206ea7c { char unknown_0_[0x332]; unsigned char unknown_332_; char unknown_333_; };
 extern "C" Struct_0206ea7c* func_0205ec34();

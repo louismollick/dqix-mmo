@@ -12,11 +12,7 @@ extern "C" void PlaySoundEffect_0205eaa0(struct SoundEffectManager_02108760* man
 
 // USA: func_ov002_0215b268
 extern "C" ARM void func_ov002_0215b268(char* arg0) {
-#if defined(jpn)
-    enum { Enum_ov002_0215b268_3116 = 0xaf4 };
-#else
     enum { Enum_ov002_0215b268_3116 = 0xc2c };
-#endif
     unsigned char var0 = GetSoundEffectVolumeLevel_0205ea18((unsigned char*)&gSoundEffectManager_02108760);
     unsigned char var1 = *(unsigned char*)(arg0 + 0x1000 + Enum_ov002_0215b268_3116);
     SetMusicVolumeLevel_0209ca70(&gMusicManager_02109bf4, var1);

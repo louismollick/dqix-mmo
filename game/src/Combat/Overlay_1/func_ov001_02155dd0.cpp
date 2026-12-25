@@ -8,13 +8,7 @@
 #include "World/Object3D.h"
 #include "std_library_functions.h"
 
-#if defined(jpn)
-#define func_0206dfb0 func_0206f104
-#endif
 
-#if defined(jpn)
-#define func_0205ec34 func_0205ff20
-#endif
 
 
 struct Struct_02000c9c_36;
@@ -135,11 +129,7 @@ extern "C" ARM unsigned short UpdateEventHostLostState_ov001_02155dd0(Struct_ov0
             unsigned char* npcData = (unsigned char*)GetNPCData_02040528(npc);
             if (npcData[2] == 3) {
                 Struct_0204039c* spriteCache = (Struct_0204039c*)GetNPCSpriteCache_0203d004(npcManager);
-#if defined(jpn)
-                sprintf(spriteFileName, spriteFileNameFormat, npcData + 0x10);
-#else
                 sprintf(spriteFileName, spriteFileNameFormat, npcData + 4);
-#endif
                 int spriteSlotIndex = FindNPCSpriteSlotByName_02040404((NPCSpriteCache_0204027c_2*)spriteCache, spriteFileName);
                 ReleaseNPCSpriteSlot_0204039c(spriteCache, spriteSlotIndex);
                 ResetNPC_02040504(npc);
@@ -162,11 +152,9 @@ extern "C" ARM unsigned short UpdateEventHostLostState_ov001_02155dd0(Struct_ov0
 
     REG_DISPSTAT_304 &= ~0x8000;
     if (TestFlags00(resources, 0x1000) != 0) {
-#if !defined(jpn)
         ResetAndCloseMusicArchive_0209c278(gMusicManager_02109bf4);
         OpenMusicArchive_0209c290(gMusicManager_02109bf4);
         LoadSoundEffectSet_0205ea20(gSoundEffectManager_02108760, 0x64);
-#endif
         ClearFlags00((GameResources*)resources, 0x1000);
         func_ov028_021d9714();
         PopSubOverlay_020a1f4c(1);

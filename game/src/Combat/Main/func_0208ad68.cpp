@@ -1,17 +1,10 @@
 #include <globaldefs.h>
 
-#if defined(jpn)
-enum { Enum_0208ad68_1744 = 0x4c0 };
-#else
 enum { Enum_0208ad68_1744 = 0x6d0 };
-#endif
 
 #include "GameState/GameState.h"
 #include "Resource/GameResources.h"
 
-#if defined(jpn)
-#define func_0202ae18 func_0202a9d0
-#endif
 
 struct Struct_020482e0_2 {
     unsigned int statusFlags_0_;

@@ -10,7 +10,7 @@ extern "C" void* GetMenuObjectList_ov011_021849c8(void* menu);
 struct Struct_ov004_021676a4 { char unknown_0_[0xc]; unsigned char unknown_c_; };
 extern "C" Struct_ov004_021676a4* FindMenuObjectById_ov023_021f6880(void* objectList, int id);
 
-extern "C" int func_ov024_021f6f10(void* arg0);
+extern "C" int func_ov023_021f6f10(void* arg0);
 extern "C" void* GetMenuObjectBGLayer_ov023_021f79e4(void* object);
 
 struct BGLayer_0204b988;
@@ -39,7 +39,7 @@ extern "C" ARM int func_ov004_021676a4(void* arg0) {
     void* var2 = GetMenuObjectList_ov011_021849c8(arg0);
     Struct_ov004_021676a4* var3 = FindMenuObjectById_ov023_021f6880(var2, 0xd);
     if (!var3) return 0;
-    if (func_ov024_021f6f10(var3) != 2) return 0;
+    if (func_ov023_021f6f10(var3) != 2) return 0;
 
     var3->unknown_c_ |= 1;
     void* var4 = GetMenuObjectBGLayer_ov023_021f79e4(var3);

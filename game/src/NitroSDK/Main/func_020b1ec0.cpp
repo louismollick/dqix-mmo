@@ -1,9 +1,7 @@
 #include <globaldefs.h>
 
 static inline int inline_020b1ec0(int arg0) {
-    int var0 = arg0;
-    __asm("clz %0, %0" : "+r"(var0));
-    return var0;
+    return arg0 ? __builtin_clz(arg0) : 32;
 }
 
 extern const unsigned char gFittingOBJSizeShifts_020e91e0[32];

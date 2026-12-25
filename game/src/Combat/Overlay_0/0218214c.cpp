@@ -42,54 +42,10 @@ struct Struct_ov000_0218214c {
     Struct_02012fa4* unknown_4_;
 };
 
-#if defined(jpn)
-extern const char data_ov000_021852d2[];
-extern const char data_ov000_021852d0[];
-extern const char data_ov000_021852d4[];
-extern const char gComboLetterHSpriteSuffix_ov000_jpn_021852e5[];
-extern const char gComboLetterISpriteSuffix_ov000_jpn_021852d9[];
-extern const char gComboLetterTSpriteSuffix_ov000_jpn_021852d6[];
-extern const char gComboExclamationSpriteSuffix_ov000_jpn_021852df[];
-extern const char gComboLineSpriteSuffix_ov000_jpn_021852f0[];
-extern const char gComboDamageSpriteSuffix_ov000_jpn_021852f6[];
-extern const char gComboTimesSignSpriteSuffix_ov000_jpn_021852dc[];
-extern const char gComboMultiplierOnePointTwoSpriteSuffix_ov000_jpn_021852e8[];
-extern const char gComboMultiplierOnePointFiveSpriteSuffix_ov000_jpn_021852ec[];
-extern const char gComboMultiplierTwoSpriteSuffix_ov000_jpn_021852e2[];
-extern const char gComboSpriteFileNameFormat_ov000_jpn_021852fc[];
-#endif
 
 // USA: func_ov000_0218214c
 
 extern "C" ARM void func_ov000_0218214c(Struct_02012fa4* arg0, SafeAllocator* arg1, const void* arg2) {
-#if defined(jpn)
-    char var0[0x28];
-    Struct_ov000_0218214c var1[13] = {
-        {data_ov000_021852d2, &arg0[0]},
-        {data_ov000_021852d0, &arg0[1]},
-        {data_ov000_021852d4, &arg0[2]},
-        {gComboLetterHSpriteSuffix_ov000_jpn_021852e5, &arg0[3]},
-        {gComboLetterISpriteSuffix_ov000_jpn_021852d9, &arg0[4]},
-        {gComboLetterTSpriteSuffix_ov000_jpn_021852d6, &arg0[5]},
-        {gComboExclamationSpriteSuffix_ov000_jpn_021852df, &arg0[6]},
-        {gComboLineSpriteSuffix_ov000_jpn_021852f0, &arg0[7]},
-        {gComboDamageSpriteSuffix_ov000_jpn_021852f6, &arg0[8]},
-        {gComboTimesSignSpriteSuffix_ov000_jpn_021852dc, &arg0[9]},
-        {gComboMultiplierOnePointTwoSpriteSuffix_ov000_jpn_021852e8, &arg0[10]},
-        {gComboMultiplierOnePointFiveSpriteSuffix_ov000_jpn_021852ec, &arg0[11]},
-        {gComboMultiplierTwoSpriteSuffix_ov000_jpn_021852e2, &arg0[12]}
-    };
-    for (int var2 = 0; var2 < 13; ++var2) {
-        sprintf(var0, gComboSpriteFileNameFormat_ov000_jpn_021852fc, var1[var2].unknown_0_);
-        unsigned int var3 = 0;
-        const void* var4 = 0;
-        GetFileInNarc(arg2, var0, &var4, &var3, 0);
-        ((SPRSprite*)(var1[var2].unknown_4_))->LoadFromSPR((const void*)(var4), (SafeAllocator*)(arg1));
-    }
-    var1[0].unknown_4_->unknown_0_ = 0x3e;
-    var1[1].unknown_4_->unknown_0_ = 0x3e;
-    var1[2].unknown_4_->unknown_0_ = 0x3e;
-#else
     char var5[0x28];
     Struct_ov000_0218214c var6[13];
     int var7;
@@ -154,5 +110,4 @@ extern "C" ARM void func_ov000_0218214c(Struct_02012fa4* arg0, SafeAllocator* ar
     var6[0].unknown_4_->unknown_0_ = 0x3e;
     var6[1].unknown_4_->unknown_0_ = 0x3e;
     var6[2].unknown_4_->unknown_0_ = 0x3e;
-#endif
 }

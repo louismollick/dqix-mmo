@@ -1,8 +1,5 @@
 #include <globaldefs.h>
 
-#if defined(jpn)
-#define func_0206dfb0 func_0206f104
-#endif
 
 // USA: func_0206dfb0
 extern "C" ARM int func_0206dfb0(int flagManager, unsigned char* flags, int flagIndex) {

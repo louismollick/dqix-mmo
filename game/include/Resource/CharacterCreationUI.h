@@ -76,26 +76,14 @@ struct CursorLayout_ov009_02188e70 {
 };
 
 struct CompanionCreationMenu_ov009_021842a0 {
-#if defined(jpn)
-    SafeAllocator unknown_0_[8];
-#else
     SafeAllocator unknown1_0_[9];
-#endif
     SafeAllocator* unknown_b4_;
     SafeAllocator* unknown_b8_;
-#if defined(jpn)
-    unsigned char unknown_a8_[0xc0 - 0xa8];
-#else
     unsigned char unknown_bc_[0xe0 - 0xbc];
-#endif
     Struct_0201099c_3 stringList_e0_;
     unsigned char unknown_e8_[0x10];
     char* pTextBuffer_f8_;
-#if defined(jpn)
-    unsigned char bannedWordChecker_dc_[0x11c - 0xdc];
-#else
     unsigned char unknown_fc_[0x158 - 0xfc];
-#endif
     Struct_02000c9c_7 bgLayers_158_[4];
     unsigned char unknown_1d8_[0x20];
     Struct_ov023_021d9c7c windowManagers_1f8_[2];
@@ -141,11 +129,4 @@ struct CompanionCreationMenu_ov009_021842a0 {
     unsigned char skinColors_daa_[2];
     unsigned char hairstyles_dac_[2];
     unsigned char hairColors_dae_[2];
-#if defined(jpn)
-    char names_d74_[2][11];
-    unsigned char nameLengths_d8a_[2];
-    unsigned char nameKeyIndex_d8c_;
-    signed char keyboardPage_d8d_;
-    signed char drawnKeyboardPage_d8e_;
-#endif
 };

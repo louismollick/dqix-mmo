@@ -1,10 +1,6 @@
 #include <globaldefs.h>
 #include "Input/Input.h"
-#if defined(jpn)
-enum { Enum_ov003_02169554_228 = 0xe0 };
-#else
 enum { Enum_ov003_02169554_228 = 0xe4 };
-#endif
 
 extern "C" int HitTestCursorWindowTouch_0205d97c(void*);
 

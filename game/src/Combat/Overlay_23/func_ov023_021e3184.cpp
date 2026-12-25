@@ -3,11 +3,7 @@
 struct Struct_ov005_02153954;
 struct Struct_ov023_021e3134 {
     Struct_ov005_02153954* unknown_0_;
-#if defined(jpn)
-    char unknown_4_[0x4e2 - 4];
-#else
     char unknown1_4_[0x4e6 - 4];
-#endif
     signed char unknown_4e6_;
 };
 

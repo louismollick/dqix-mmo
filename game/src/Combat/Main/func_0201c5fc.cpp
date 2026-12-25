@@ -1,11 +1,7 @@
 #include <globaldefs.h>
 #include "Resource/Script.h"
 
-#if defined(jpn)
-enum { Enum_0201c5fc_52 = 0x54, Enum_0201c5fc_56 = 0x58, Enum_0201c5fc_60 = 0x5c };
-#else
 enum { Enum_0201c5fc_52 = 0x34, Enum_0201c5fc_56 = 0x38, Enum_0201c5fc_60 = 0x3c };
-#endif
 
 #include "std_library_functions.h"
 
@@ -22,12 +18,7 @@ extern "C" ARM int func_0201c5fc(void* arg0) {
         return 1;
 
     var0[1].ToInt();
-#if defined(jpn)
-    const char* var1 = var0[2].ToString();
-    strcpy(*(char**)((char*)&gMapListScriptContext_020fdc14 + 0x4) + 0x2a, var1);
-#else
     var0[2].ToString();
-#endif
     var0[3].ToInt();
     var0[4].ToString();
     var0[5].ToString();

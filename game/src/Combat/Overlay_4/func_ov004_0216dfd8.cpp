@@ -1,11 +1,6 @@
 #include <globaldefs.h>
 
-#if defined(jpn)
-enum { Enum_ov004_0216dfd8_84 = 0x50, Enum_ov004_0216dfd8_32625 = 0x7c9d };
-#define data_ov004_02170708 data_ov004_02170fb4
-#else
 enum { Enum_ov004_0216dfd8_84 = 0x54, Enum_ov004_0216dfd8_32625 = 0x7f71 };
-#endif
 
 #include "std_library_functions.h"
 #include "Memory/SafeAllocator.h"
@@ -13,11 +8,7 @@ enum { Enum_ov004_0216dfd8_84 = 0x54, Enum_ov004_0216dfd8_32625 = 0x7f71 };
 
 extern "C" void* func_ov011_021845f8(void* arg0, int arg1);
 extern "C" void* GetMenuObjectList_ov011_021849c8(void*);
-#if defined(jpn)
-extern "C" void InitBackgroundMenuObject_ov023_021f745c(void* object, void* menu, int id, int heapId, void* arg4, int fileName, int isSubScreen, int bgIndex);
-#else
 extern "C" void InitBackgroundMenuObject_ov023_021f745c(void* object, void* menu, int id, int heapId, int arg4, void* fileName, int isSubScreen, int bgIndex, int priority);
-#endif
 
 struct MenuObjectList_ov004_0215c30c;
 struct MenuObject_ov004_0215c30c_2;
@@ -54,11 +45,7 @@ extern "C" ARM int func_ov004_0216dfd8(void* arg0) {
     var4.unknown_0_ = &gBackgroundMenuObjectVtable_ov023_021fe4f0;
     memcpy(var3, &var4, sizeof(Struct_ov004_0216dfd8));
 
-#if defined(jpn)
-    InitBackgroundMenuObject_ov023_021f745c(var3, arg0, 0x67, 3, var0, 0, 3, 2);
-#else
     InitBackgroundMenuObject_ov023_021f745c(var3, arg0, 0x67, 3, 0, var0, 0, 3, 2);
-#endif
 
     AppendMenuObject_ov023_021f67ac((struct MenuObjectList_ov004_0215c30c*)GetMenuObjectList_ov011_021849c8(arg0), (struct MenuObject_ov004_0215c30c_2*)var3);
     return 0;

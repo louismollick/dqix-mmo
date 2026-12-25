@@ -4,9 +4,6 @@
 #include <NitroSDK/Graphics3D/RenderConfig.h>
 #include "NitroSDK/Graphics3D/Graphics3D.h"
 
-#if defined(jpn)
-#define func_02016d8c func_02016b2c
-#endif
 
 extern Vector3i gChestModelScale_020e6e2c;
 extern Vector3i gChestLidOffset_020e6e38;

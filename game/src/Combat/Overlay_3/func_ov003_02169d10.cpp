@@ -2,13 +2,7 @@
 #include "std_library_functions.h"
 #include "Resource/StringList.h"
 
-#if defined(jpn)
-#define PANEL_SHIFT 4
-extern "C" void AppendFontSizeTag_02041d9c(char*, int);
-#define data_ov003_02180159 data_ov003_0217e8e8
-#else
 #define PANEL_SHIFT 0
-#endif
 struct Struct_0201099c_3;
 
 struct Struct_ov003_02169d10
@@ -47,7 +41,6 @@ extern "C" ARM void BuildBankAmountText_ov003_02169d10(Struct_ov003_02169d10* ba
     char digitText[2];
     __clear(digitText, 2);
     int digitCursorIndex = bank->digitCursorIndex_4ee_;
-#if !defined(jpn)
     AppendPositionTag_02041a90(buffer, digitCursorIndex * 8 + 0x23, 5);
     if (bank->isUpArrowPressed_5a6_)
         AppendTextColorTag_02041e70(buffer, 0xd);
@@ -61,7 +54,6 @@ extern "C" ARM void BuildBankAmountText_ov003_02169d10(Struct_ov003_02169d10* ba
         AppendTextColorTag_02041e70(buffer, 0xf);
     AppendText_02042058(buffer, gDownTriangleTag_ov003_02180145);
     AppendTextColorTag_02041e70(buffer, 0xf);
- #endif
     if (hasFrame)
         AppendFrameTag_02041c08(buffer, digitCursorIndex, 3, 0xb, 3, 0xa);
     func_02041ed8(buffer, digitCursorIndex, bank->isUpArrowPressed_5a6_, 2);
@@ -71,16 +63,12 @@ extern "C" ARM void BuildBankAmountText_ov003_02169d10(Struct_ov003_02169d10* ba
     {
         memset(digitText, 0, 2);
         sprintf(digitText, gDecimalFormat_ov003_02180156, bank->digits_4ef_[i]);
-#if !defined(jpn)
         AppendPositionTag_02041a90(buffer, i * 8 + 0x24, 0x10);
-#endif
         if (i < 4)
             AppendMenuEntry_02041b70(buffer, i, digitText);
         else
             AppendText_02042058(buffer, data_ov003_02180159);
     }
-#if !defined(jpn)
     AppendXPositionTag_02041a28(buffer, 0x5c);
-#endif
     AppendText_02042058(buffer, ((StringList*)((Struct_0201099c_3*)bank->stringList_64_))->GetString(0x66));
 }

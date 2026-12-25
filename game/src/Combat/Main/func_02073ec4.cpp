@@ -1,9 +1,6 @@
 #include <globaldefs.h>
 #include "GameState/GameState.h"
 
-#if defined(jpn)
-#define func_02032370 func_02031ea8
-#endif
 
 struct Struct_0209bd80;
 struct Struct_02073ec4;

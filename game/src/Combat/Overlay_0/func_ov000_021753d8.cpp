@@ -3,11 +3,7 @@
 struct Struct_ov000_02184288_5 { int unknown_0_; int listedEnemyCount_4_; };
 extern struct Struct_ov000_02184288_5 data_ov000_02184288;
 
-#if defined(jpn)
-enum { Enum_ov000_021753d8_7452 = 0x1f54 };
-#else
 enum { Enum_ov000_021753d8_7452 = 0x1d1c };
-#endif
 
 // USA: GetListedEnemyGroupRow_ov000_021753d8
 extern "C" ARM int GetListedEnemyGroupRow_ov000_021753d8(void* battleUI, int enemyTargetSlot) {

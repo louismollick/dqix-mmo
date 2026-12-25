@@ -1,9 +1,5 @@
 #include <globaldefs.h>
-#if defined(jpn)
-#define IS_JPN 1
-#else
 #define IS_JPN 0
-#endif
 #include "Filesystem/BackgroundLoader.h"
 #include "Memory/SafeAllocator.h"
 #include "std_library_functions.h"
@@ -29,11 +25,7 @@ struct Struct_02020fc4_4 {
     unsigned short backgroundCharacterBase_8c_;
 };
 
-#if defined(jpn)
-typedef int Type_02020fc4;
-#else
 typedef int* Type_02020fc4;
-#endif
 // USA: LoadMinimapBackground_02020fc4
 extern "C" ARM void LoadMinimapBackground_02020fc4(struct Struct_02020fc4_4* subScreenDisplay, Type_02020fc4 loadTaskId, SafeAllocator* allocator) {
     BackgroundLoader* loader = BackgroundLoader::GetInstance();
@@ -64,7 +56,5 @@ extern "C" ARM void LoadMinimapBackground_02020fc4(struct Struct_02020fc4_4* sub
     }
 
     BackgroundLoader::GetInstance()->RemoveTask(IS_JPN ? (int)loadTaskId : *(int*)loadTaskId);
-#if !defined(jpn)
     *loadTaskId = -1;
-#endif
 }

@@ -27,12 +27,6 @@ extern "C" ARM int func_ov025_021e5e84(struct Struct_ov025_021e5e84* arg0, int a
     struct Struct_02046574_2* var2 = GetMessageWindow_020421a0();
     int var3 = var0[0];
     GetBattleScene_ov000_02160130();
-#if defined(jpn)
-    GameObject* var4 = var1->GetCombatantByIndex(var3);
-    if (var4 != NULL) {
-        SetMessageString_02046574(var2, arg0->unknown_8_, (char*)var4->baseStats_);
-    }
-#else
     var1->GetCombatantByIndex(var3);
 
     int var5 = (var3 >= 0 && var3 <= 3) ? 1 : 0;
@@ -47,6 +41,5 @@ extern "C" ARM int func_ov025_021e5e84(struct Struct_ov025_021e5e84* arg0, int a
             SetMessageString_02046574(var2, arg0->unknown_8_, (char*)var7 + 0x14c);
         }
     }
-#endif
     return 1;
 }

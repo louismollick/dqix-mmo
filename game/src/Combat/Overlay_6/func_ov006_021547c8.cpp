@@ -1,8 +1,4 @@
-#if defined(jpn)
-#define R(j,u) (j)
-#else
 #define R(j,u) (u)
-#endif
 #include <globaldefs.h>
 #include <std_library_functions.h>
 #include "Memory/SafeAllocator.h"
@@ -42,9 +38,7 @@ struct Struct_ov006_021555b0 {
 };
 
 struct Struct_ov006_02154614 {
-#if !defined(jpn)
     char unknown_0_[3][0x80];
-#endif
     SafeAllocator* unknown_180_;
     SafeAllocator* pItemDataAllocator_184_;
     SafeAllocator* pNextItemDataAllocator_188_;

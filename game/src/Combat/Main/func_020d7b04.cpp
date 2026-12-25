@@ -8,27 +8,18 @@ struct FontLoader_0208cb08;
 extern "C" void* GetMessageWindow_020421a0();
 struct Queue_02038598_5;
 extern "C" int IsTypeInQueue_02046b60(Queue_02038598_5*, int);
-extern "C" void func_ov016_0218b5c0(int, int);
+extern "C" void func_ov017_0218b5c0(int, int);
 extern "C" void RequestPartyMemberPanelRedraw_ov017_0218b5f8(int);
 extern "C" void ClearMessageParams_02046380(void*);
-#if defined(jpn)
-extern "C" void StartMessage_0204500c(void*, void*, int);
-#else
 extern "C" void StartMessage_0204500c(void*, void*, int, int);
-#endif
 extern "C" void SetMessageWindowBottomLayout_02042b3c(void*);
 extern "C" void ResetMessageWindow_02043204(char*);
 extern char data_020f2348[];
 
 struct Struct_020d7b04_2 {
-#if defined(jpn)
-    char text_0_[0x4f];
-    unsigned char isFontLoadNeeded_6f_0_ : 7;
-#else
     char text_0_[0x6f];
     unsigned char isFontLoadNeeded_6f_0_ : 6;
     unsigned char isWrapNarrow_6f_6_ : 1;
-#endif
     unsigned char isFontLoadSkippedInFieldMenu_6f_7_ : 1;
 };
 
@@ -42,27 +33,12 @@ struct Struct_020d7b04_3 {
 };
 
 struct Struct_020d7b04 {
-#if defined(jpn)
-    char unknown_0_[0x868];
-#else
     char unknown1_0_[0x998];
-#endif
     int isOpen_998_;
-#if defined(jpn)
-    char unknown_86c_[0x17e2 - 0x86c];
-#else
     char unknown_99c_[0x19b2 - 0x99c];
-#endif
     unsigned char hasTextSound_19b2_;
-#if defined(jpn)
-    char unknown_17e3_[0x17ff - 0x17e3];
-    unsigned char unknown_17ff_0_ : 2;
-    unsigned char isMessageHeld_19d0_ : 1;
-    unsigned char unknown_17ff_3_ : 5;
-#else
     char unknown_19b3_[0x19d0 - 0x19b3];
     unsigned char isMessageHeld_19d0_;
-#endif
 };
 
 extern "C" ARM void UpdateTimedMessageQueue_020d7b04(Struct_020d7b04_3* queue) {
@@ -89,7 +65,7 @@ extern "C" ARM void UpdateTimedMessageQueue_020d7b04(Struct_020d7b04_3* queue) {
         memcpy(&queue->messages_0_[1], &queue->messages_0_[2], sizeof(Struct_020d7b04_2));
         queue->messageCount_150_0_--;
         if (queue->messageCount_150_0_ == 0) {
-            func_ov016_0218b5c0(1, -1);
+            func_ov017_0218b5c0(1, -1);
             RequestPartyMemberPanelRedraw_ov017_0218b5f8(-1);
         }
         return;
@@ -117,16 +93,12 @@ extern "C" ARM void UpdateTimedMessageQueue_020d7b04(Struct_020d7b04_3* queue) {
             queue->remainingTimeMs_152_ = 3000;
         }
         if (queue->messages_0_[0].text_0_[0] != 0) {
-#if defined(jpn)
-            StartMessage_0204500c(messageWindow, messageText, 0);
-#else
             ClearMessageParams_02046380(messageWindow);
             if (queue->messages_0_[0].isWrapNarrow_6f_6_) {
                 StartMessage_0204500c(messageWindow, messageText, 0, 0xe3);
             } else {
                 StartMessage_0204500c(messageWindow, messageText, 0, 0x100);
             }
-#endif
             SetMessageWindowBottomLayout_02042b3c(messageWindow);
             messageWindow->isOpen_998_ = 1;
             messageWindow->hasTextSound_19b2_ = 1;

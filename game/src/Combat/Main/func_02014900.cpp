@@ -27,7 +27,3 @@ extern "C" ARM int _ZN6Zone3D13func_02014900EPKvjPN12ZoneFeatures13Opcode64Entry
     return 1;
 }
 
-void force_emission_of_vector3_copy_assignment_operator(Vector3fix* a)
-{
-    *a = *a;
-}

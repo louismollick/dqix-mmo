@@ -26,11 +26,7 @@ struct SpriteSet_02043368_3 {
 };
 
 struct MessageWindow_02043368_4 {
-#if defined(jpn)
-    char unknown_0_[0x220];
-#else
     char unknown1_0_[0x2d0];
-#endif
     int spriteLoadTaskId_2d0_;
     SafeAllocator* pSpriteAllocator_2d4_;
     struct SpriteSet_02043368_3* pSpriteSet_2d8_;
@@ -56,11 +52,7 @@ extern "C" ARM void UpdateMessageWindowSpriteLoad_02043368(struct MessageWindow_
         if (grotto != 0 && grotto->unknown_0[0] != 0 && grotto->unknown_0[2] == 0) {
             return;
         }
-#if defined(jpn)
-        window->spriteLoadTaskId_2d0_ = backgroundLoader->QueueLoadFile(&gTopMenuSpriteFileName_020f0093, 0);
-#else
         window->spriteLoadTaskId_2d0_ = backgroundLoader->QueueLoadFileInGP2(&gTopMenuSpritePath_020f007f, &gTopMenuSpriteFileName_020f0093, 0);
-#endif
         window->spriteLoadState_2e7_++;
         return;
     }

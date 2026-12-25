@@ -12,9 +12,7 @@ struct Struct_020fdc4c_4 {
     int unknown_4_;
     void* unknown_8_;
 
-#if !defined(jpn)
     int unknown_c_;
-#endif
     void* unknown_10_;
 };
 extern struct Struct_020fdc4c_4 data_020fdc4c;

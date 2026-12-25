@@ -4,11 +4,7 @@
 static inline unsigned long inline_ov021_0218b5fc_2(volatile unsigned int* arg0) { return *arg0; }
 static inline void inline_ov021_0218b5fc(volatile unsigned int* arg0, unsigned int arg1) { *arg0 = arg1; }
 
-#if defined(jpn)
-enum { Enum_ov021_0218b5fc_1288 = 0x608, Enum_ov021_0218b5fc_7720 = 0x1c4c, Enum_ov021_0218b5fc_307768 = 0x48e10, Enum_ov021_0218b5fc_3512 = 0xd90, Enum_ov021_0218b5fc_3464 = 0xd4c };
-#else
 enum { Enum_ov021_0218b5fc_1288 = 0x508, Enum_ov021_0218b5fc_7720 = 0x1e28, Enum_ov021_0218b5fc_307768 = 0x4b238, Enum_ov021_0218b5fc_3512 = 0xdb8, Enum_ov021_0218b5fc_3464 = 0xd88 };
-#endif
 
 #include "Filesystem/BackgroundLoader.h"
 #include "GameState/GameState.h"
@@ -18,33 +14,12 @@ enum { Enum_ov021_0218b5fc_1288 = 0x508, Enum_ov021_0218b5fc_7720 = 0x1e28, Enum
 #include "NitroSDK/VRAMAllocation.h"
 #include "NitroSDK/Graphics3D/Graphics3D.h"
 
-#if defined(jpn)
-#define func_020ca458 func_020cbf24
-#endif
 
-#if defined(jpn)
-#define func_020c555c func_020c7028
-#endif
 
-#if defined(jpn)
-#define func_020a1e54 func_020a3bcc
-#endif
 
-#if defined(jpn)
-#define func_020a1df8 func_020a3b70
-#endif
 
-#if defined(jpn)
-#define func_0203be4c func_0203b8a4
-#endif
 
-#if defined(jpn)
-#define func_0203bd08 func_0203b760
-#endif
 
-#if defined(jpn)
-#define func_020c51dc func_020c6ca8
-#endif
 
 
 struct AllocatorUnion;
@@ -138,9 +113,7 @@ extern "C" void UpdateHeroCreationScene_ov021_0218baf8(Struct_ov021_0218b5fc_2* 
 
 // USA: RunHeroCreationScene_ov021_0218b5fc
 extern "C" ARM void RunHeroCreationScene_ov021_0218b5fc(Struct_ov021_0218b5fc* scene) {
-#if !defined(jpn)
     func_020a1df8(3);
-#endif
     LoadOverlay_020a1940(OVERLAY_ID(9));
     LoadOverlay_020a1940(OVERLAY_ID(23));
     GameState* gameState = GameState::GetInstance();
@@ -170,12 +143,8 @@ extern "C" ARM void RunHeroCreationScene_ov021_0218b5fc(Struct_ov021_0218b5fc* s
     MapVRAMBanksToSubBG(4);
     MapVRAMBanksToMainObj(0x20);
     unsigned int mainDisplayControl = inline_ov021_0218b5fc_2(&DISPCNT);
-#if defined(jpn)
-    mainDisplayControl = (mainDisplayControl & 0xffcfffef) | 0x10;
-#else
     mainDisplayControl &= 0xffcfffef;
     mainDisplayControl |= 0x10;
-#endif
     inline_ov021_0218b5fc(&DISPCNT, mainDisplayControl);
     MapVRAMBanksToSubObj(8);
     DISPCNTSUB = (DISPCNTSUB & 0xffcfffef) | 0x10;
@@ -258,7 +227,5 @@ extern "C" ARM void RunHeroCreationScene_ov021_0218b5fc(Struct_ov021_0218b5fc* s
     DestroyMessageWindow_02043000((char*)messageWindow);
     ((TextureArena*)((TextureVRAMArea_0203d028*)scene->textureArena_44_))->Reset();
     SetResources_0200fb84((int*)gameState, 0);
-#if !defined(jpn)
     func_020a1e54(1);
-#endif
 }

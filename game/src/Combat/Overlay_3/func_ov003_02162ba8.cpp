@@ -2,9 +2,6 @@
 #include "GameState/GameState.h"
 #include "Combat/CombatantRecovery.h"
 
-#if defined(jpn)
-#define func_02053c6c func_02054fe4
-#endif
 
 struct MenuLayout_02081198;
 struct MenuLayout_02081164;
@@ -13,11 +10,7 @@ struct SoundEffectManager_02108760;
 struct MenuLayout_0207fe44;
 
 struct Struct_ov003_02162ba8 {
-#if defined(jpn)
-    unsigned char unknown_0_[0x228];
-#else
     unsigned char unknown1_0_[0x400];
-#endif
     unsigned int flags_400_;
 };
 struct Struct_ov003_02162ba8_2 {
@@ -52,13 +45,8 @@ extern "C" void func_ov003_02166f40(unsigned char *);
 
 extern int gSoundEffectManager_02108760;
 
-#if defined(jpn)
-#define RO(o) ((o) >= 0x464 ? (o) - 0x1d8 : (o) - 0x118)
-#define RO_36 0x2a
-#else
 #define RO(o) (o)
 #define RO_36 0x36
-#endif
 
 // USA: UpdateDropOffFriendMenu_ov003_02162ba8
 extern "C" ARM void UpdateDropOffFriendMenu_ov003_02162ba8(unsigned char *pattyMenu) {

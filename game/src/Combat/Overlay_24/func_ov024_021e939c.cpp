@@ -26,11 +26,7 @@ extern "C" ARM int func_ov024_021e939c(struct Struct_ov024_021dbaf4_4* arg0, int
         if (var1 != 0) {
             return 0x10b;
         }
-        #if defined(jpn)
-        return 0x1b;
-#else
         return SelectPartyOrEnemyMessage_ov024_021da644(arg1, 0x26d, 0x1b);
-#endif
     }
     if (arg3 != 0) {
         return var2 != 0 ? 0x53 : 0x3f;
@@ -41,9 +37,5 @@ extern "C" ARM int func_ov024_021e939c(struct Struct_ov024_021dbaf4_4* arg0, int
     if (var2 != 0) {
         return 0x52;
     }
-    #if defined(jpn)
-        return 0x1b;
-#else
         return SelectPartyOrEnemyMessage_ov024_021da644(arg1, 0x26d, 0x1b);
-#endif
 }

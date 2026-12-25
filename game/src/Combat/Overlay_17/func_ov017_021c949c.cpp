@@ -20,11 +20,7 @@ struct Struct_ov017_021c949c {
 
 // USA: func_ov017_021c949c
 extern "C" ARM void func_ov017_021c949c(int arg0, Struct_ov017_021c949c* arg1) {
-#if defined(jpn)
- enum {Enum_ov017_021c949c_1060=0x444};
-#else
  enum {Enum_ov017_021c949c_1060=0x424};
-#endif
     int var0[3];
     if (!FindPacketFieldMonster_ov017_021d446c((char*)arg1 + 4, var0, -1)) return;
 
@@ -47,7 +43,3 @@ extern "C" ARM void func_ov017_021c949c(int arg0, Struct_ov017_021c949c* arg1) {
     }
 }
 
-void force_emission_of_vector3_copy_assignment_operator(Vector3fix* a)
-{
-    *a = *a;
-}

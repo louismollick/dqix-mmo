@@ -7,11 +7,7 @@
 extern "C" int IsLocalWirelessHostDisconnected_ov017_021959b4(void);
 
 struct Struct_020d7b04_2 {
-#if defined(jpn)
-    char text_0_[0x4f];
-#else
     char text_0_[0x6f];
-#endif
     unsigned char unknown_6f_;
 };
 
@@ -24,19 +20,11 @@ struct Struct_020d7e10 {
     unsigned short unknown_152_;
 };
 
-#if defined(jpn)
-#define QUEUE_STYLE_MASK 0x7f
-#else
 #define QUEUE_STYLE_MASK 0x3f
-#endif
 
 // USA: func_020d7e10
-#if defined(jpn)
-extern "C" ARM void func_020d7e10(void *arg0, void *arg1, int arg2, int arg3, unsigned char arg4) {
-#else
 extern "C" ARM void func_020d7e10(void *arg0, void *arg1, int arg2, int arg3, unsigned char arg4,
                                   unsigned char arg5) {
-#endif
     Struct_020d7e10 *var0 = static_cast<Struct_020d7e10 *>(arg0);
     const char *var1       = static_cast<const char *>(arg1);
     if (IsLocalWirelessHostDisconnected_ov017_021959b4()) return;
@@ -48,10 +36,8 @@ extern "C" ARM void func_020d7e10(void *arg0, void *arg1, int arg2, int arg3, un
         var3->unknown_6f_           = (var3->unknown_6f_ & ~QUEUE_STYLE_MASK) | (arg2 & QUEUE_STYLE_MASK);
         var3                  = &var0->unknown_0_[var0->unknown_150_0_];
         var3->unknown_6f_           = (var3->unknown_6f_ & ~0x80) | ((arg3 & 1) << 7);
-#if !defined(jpn)
         var3                  = &var0->unknown_0_[var0->unknown_150_0_];
         var3->unknown_6f_           = (var3->unknown_6f_ & ~0x40) | ((arg5 & 1) << 6);
-#endif
         var0->unknown_150_0_++;
         if (var0->unknown_152_ > 1000) var0->unknown_152_ %= 1000;
         return;
@@ -70,9 +56,7 @@ extern "C" ARM void func_020d7e10(void *arg0, void *arg1, int arg2, int arg3, un
     var4->unknown_6f_           = (var4->unknown_6f_ & ~QUEUE_STYLE_MASK) | (arg2 & QUEUE_STYLE_MASK);
     var4                  = &var0->unknown_0_[var0->unknown_150_0_];
     var4->unknown_6f_           = (var4->unknown_6f_ & ~0x80) | ((arg3 & 1) << 7);
-#if !defined(jpn)
     var4                  = &var0->unknown_0_[var0->unknown_150_0_];
     var4->unknown_6f_           = (var4->unknown_6f_ & ~0x40) | ((arg5 & 1) << 6);
-#endif
     var0->unknown_150_0_++;
 }

@@ -1,13 +1,7 @@
 #include <globaldefs.h>
 #include "GameState/GameState.h"
 
-#if defined(jpn)
-#define func_02033fa0 func_02033ad8
-#endif
 
-#if defined(jpn)
-#define func_02011584 func_020112f4
-#endif
 struct GameResources;
 
 extern "C" GameObject* GetPartyMemberBaseByIndex_0200ff1c(GameState* gameState, int index);

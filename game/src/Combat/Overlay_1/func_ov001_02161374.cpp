@@ -4,11 +4,7 @@
 extern "C" int GetScriptValueAsInt_ov017_021d60f4(void* value);
 
 struct Struct_ov001_02161374 {
-	#if defined(jpn)
-	char unknown_0_[0xf4];
-#else
 	char unknown1_0_[0xf8];
-#endif
 	unsigned int unknown_f8_0_ : 27;
 	unsigned int unknown_fb_3_ : 5;
 };

@@ -8,27 +8,9 @@
 #include "World/Object3D.h"
 #include "Resource/Brightness.h"
 
-#if defined(jpn)
-#define func_020d6c00 func_020d8608
-#endif
 
-#if defined(jpn)
-#define func_020a1df8 func_020a3b70
-#endif
 
-#if defined(jpn)
-#define func_0202ae18 func_0202a9d0
-#endif
 
-#if defined(jpn)
-#define data_ov017_021d7d6c data_ov017_021d8544
-#define data_ov017_021d7d9e data_ov017_021d8576
-#define data_ov017_021d7db8 data_ov017_021d8590
-#define data_ov017_021d7dbb data_ov017_021d8593
-#define data_ov017_021d7dbf data_ov017_021d8597
-#define data_ov017_021d7de0 data_ov017_021d85b8
-#define data_ov017_021d7df9 data_ov017_021d85d1
-#endif
 
 struct Queue_02038598_5;
 struct Struct_02018300_3;
@@ -44,11 +26,7 @@ struct Struct_ov017_021bbc10 {
     unsigned short state_a_;
     unsigned char unknown_c_[0x68];
     int loadTaskId_74_;
-#if defined(jpn)
-    unsigned char unknown_78_[0x20];
-#else
     unsigned char unknown1_78_[0x24];
-#endif
     unsigned char isZoneEntryEvent_9c_;
     unsigned char unknown_9d_[0xcc - 0x9d];
     unsigned char unknown_cc_;

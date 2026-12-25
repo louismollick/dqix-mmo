@@ -6,36 +6,11 @@
 #include "Resource/GameResources.h"
 #include "Filesystem/FileIO.h"
 
-#if defined(jpn)
-#define func_020de848 func_020e01c4
-#endif
 
-#if defined(jpn)
-#define func_0206dfb0 func_0206f104
-#endif
 
-#if defined(jpn)
-#define func_02053c6c func_02054fe4
-#endif
 
-#if defined(jpn)
-#define func_0202ae18 func_0202a9d0
-#endif
 
-#if defined(jpn)
-#define func_02012da4 func_02012b6c
-#endif
-#if defined(jpn)
-#define REGION_VALUE(jpnValue, usaValue) jpnValue
-extern "C" int func_020e0484(void* arg0, void* arg1, const char* arg2, void* arg3, unsigned short arg4, bool arg5);
-extern "C" int func_ov017_021b2718(void* arg0);
-extern const char* gItemDataPath_020f2a38;
-static inline char* inline_0205faf4(void* arg0) {
-    return (char*)arg0 + 0x5c0c;
-}
-#else
 #define REGION_VALUE(jpnValue, usaValue) usaValue
-#endif
 
 struct Struct_0203d028_2 {
     int unknown_0_;
@@ -752,9 +727,6 @@ extern "C" ARM int IsConditionMet_0205faf4(struct Struct_0203d028_2* flagManager
         short var116 = CountUsedEquipmentBagSlots_0207c638(var114 + 0x1d4, CU16(2));
         InitItemTable_020de824(&var112);
         func_020de848(&var112);
-#if defined(jpn)
-        func_020e0484(&var112, &var111, gItemDataPath_020f2a38, var115, var116, true);
-#else
         BackgroundLoader::AddLockGlobal();
         var113 = 0;
         void* var117 = ExtractFileFromGP2((const char*)(gItemDataPath_020f2a38), (const char*)(data_020f2a30), (unsigned int*)(&var113));
@@ -762,7 +734,6 @@ extern "C" ARM int IsConditionMet_0205faf4(struct Struct_0203d028_2* flagManager
             LoadItemTableByIds_020de9a4(&var112, &var111, var117, var113, var115, var116);
         }
         BackgroundLoader::RemoveLockGlobal();
-#endif
         int var118 = 0;
         signed char var119;
         for (var119 = 0; var119 < var116; var119++) {
@@ -849,11 +820,7 @@ extern "C" ARM int IsConditionMet_0205faf4(struct Struct_0203d028_2* flagManager
         return var134 >= CU16(2);
     }
     case 97:
-#if defined(jpn)
-        return func_ov017_021b2718(*(void**)(inline_0205faf4((void*)GameState::GetInstance()) + 0x104)) == 0;
-#else
         return 0;
-#endif
     case 98:
         return *((unsigned char*)GetZone3D_02012fe4() + REGION_VALUE(0x2810, 0x27d0)) <= CU16(2);
     case 99:

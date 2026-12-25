@@ -9,11 +9,7 @@ extern "C" int AppendText_02042058(char* buffer, const char* text);
 
 // USA: BuildYesNoWindowText_ov002_021610c4
 extern "C" ARM void BuildYesNoWindowText_ov002_021610c4(unsigned char* menu, char* buffer, int hasFrame) {
-#if defined(jpn)
-    enum { Enum_ov002_021610c4_7186 = 0x1ada, Enum_ov002_021610c4_32 = 0x8, Enum_ov002_021610c4_7132 = 0x1aa4 };
-#else
     enum { Enum_ov002_021610c4_7186 = 0x1c12, Enum_ov002_021610c4_32 = 0x20, Enum_ov002_021610c4_7132 = 0x1bdc };
-#endif
     if (buffer == NULL) return;
 
     int cursorIndex = *(short*)(menu + Enum_ov002_021610c4_7186);

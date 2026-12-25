@@ -2,11 +2,7 @@
 
 #include "Combat/ActionState.h"
 
-#if defined(jpn)
-enum { Enum_0202738c_1880 = 0x6ac };
-#else
 enum { Enum_0202738c_1880 = 0x758 };
-#endif
 
 // USA: SetPartyMemberPanelFlags_0202738c
 extern "C" ARM void SetPartyMemberPanelFlags_0202738c(unsigned char *subScreenDisplay, int isSet, int flagBits, int memberIndex) {

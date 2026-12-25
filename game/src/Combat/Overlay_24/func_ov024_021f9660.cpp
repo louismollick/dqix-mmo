@@ -2,9 +2,6 @@
 #include "Resource/ActionDataTables.h"
 #include "GameState/GameState.h"
 
-#if defined(jpn)
-#define func_02053c6c func_02054fe4
-#endif
 
 struct Struct_ov024_021f9660 {
     char unknown_0_[8];

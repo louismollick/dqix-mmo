@@ -1,16 +1,4 @@
-#if defined(jpn)
-#define R(j,u) (j)
-#define func_ov005_02155d6c func_ov005_0215735c
-#define func_ov005_02159c88 func_ov005_0215b1d4
-#define func_ov005_0215a2c8 func_ov005_0215b81c
-#define func_ov005_0215a37c func_ov005_0215b8d0
-#define func_ov005_0215a3bc func_ov005_0215b910
-#define func_ov005_0215a418 func_ov005_0215b96c
-#define func_ov005_0215aa44 func_ov005_0215bf64
-#define func_ov005_0215ae7c func_ov005_0215c33c
-#else
 #define R(j,u) (u)
-#endif
 #include <globaldefs.h>
 #include "Graphics/BGLayer.h"
 

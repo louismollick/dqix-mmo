@@ -29,11 +29,7 @@ extern "C" ARM void UploadTreasureMapImage_02020e58(void* subScreenDisplay, Type
     void* fileData = 0;
     unsigned int fileSize = 0;
     int taskStatus = loader->GetTaskStatus(
-#if defined(jpn)
-        taskId
-#else
         *taskId
-#endif
 );
     if (taskStatus == -1) {
         *(unsigned int*)0x04001000 = (*(unsigned int*)0x04001000 & ~0x1f00) | 0x200;
@@ -45,11 +41,7 @@ extern "C" ARM void UploadTreasureMapImage_02020e58(void* subScreenDisplay, Type
         BGLayer_02020cb8 bgLayer;
 
         loader->GetLoadedFileByID(
-#if defined(jpn)
-        taskId
-#else
         *taskId
-#endif
 , &fileData, &fileSize);
         int fileCount = GetNumFilesInPAC((const void*)((PacEntry_02020cb8_4*)fileData));
         for (int i = 0; i < fileCount; i++) {
@@ -71,13 +63,7 @@ extern "C" ARM void UploadTreasureMapImage_02020e58(void* subScreenDisplay, Type
     }
     BackgroundLoader* taskLoader = BackgroundLoader::GetInstance();
     taskLoader->RemoveTask(
-#if defined(jpn)
-        taskId
-#else
         *taskId
-#endif
 );
-#if !defined(jpn)
     *taskId = -1;
-#endif
 }

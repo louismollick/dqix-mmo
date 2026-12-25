@@ -7,19 +7,9 @@
 #include "Resource/MessageSystem.h"
 #include "Graphics/TextureArena.h"
 
-#if defined(jpn)
-#define func_020a1df8 func_020a3b70
-#endif
 
-#if defined(jpn)
-#define func_0202ae18 func_0202a9d0
-#endif
 
-#if defined(jpn)
-enum { Enum_ov017_021a1284_1253 = 0x4e1, Enum_ov017_021a1284_1276 = 0x4f8, Enum_ov017_021a1284_1588 = 0x56c, Enum_ov017_021a1284_1608 = 0x578, Enum_ov017_021a1284_716 = 0x27c, Enum_ov017_021a1284_14080 = 0x34f0, Enum_ov017_021a1284_1060 = 0x444, Enum_ov017_021a1284_95744 = 0x16c00, Enum_ov017_021a1284_336 = 0x144 };
-#else
 enum { Enum_ov017_021a1284_1253 = 0x4e5, Enum_ov017_021a1284_1276 = 0x4fc, Enum_ov017_021a1284_1588 = 0x634, Enum_ov017_021a1284_1608 = 0x648, Enum_ov017_021a1284_716 = 0x2cc, Enum_ov017_021a1284_14080 = 0x3700, Enum_ov017_021a1284_1060 = 0x424, Enum_ov017_021a1284_95744 = 0x17600, Enum_ov017_021a1284_336 = 0x150 };
-#endif
 
 struct TextureVRAMArea_0203d028;
 struct Struct_02018300_3;
@@ -163,11 +153,7 @@ extern "C" ARM void UpdateEquipMenuTask_ov017_021a1284(Struct_ov017_021a1284* ta
             func_0203983c((unsigned char*)currentLeader, 0);
         }
         unsigned char emptyText = 0;
-#if defined(jpn)
-        StartMessage_0204500c((MessageWindow_02021b84*)messageWindow, (char*)&emptyText, 0);
-#else
         StartMessage_0204500c((MessageWindow_02021b84*)messageWindow, (char*)&emptyText, 0, 0xe3);
-#endif
         ResetMessageWindow_02043204((char*)messageWindow);
         SuspendNPCGraphics_0203d008((unsigned char*)npcManager);
         SaveNPCStates_0203e0a0(npcManager, zone->currentZoneID_);

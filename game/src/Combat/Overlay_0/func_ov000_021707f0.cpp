@@ -4,9 +4,6 @@
 #include <NitroSDK/LoadToVRAM.h>
 #include "Graphics/OBJSpriteSet.h"
 
-#if defined(jpn)
-#define func_ov017_021b8468 func_ov017_021b8978
-#endif
 
 struct TextWindowManager_0205d81c;
 struct TextWindow_0204c610;
@@ -42,11 +39,7 @@ struct Struct_ov000_021707f0_5 {
     Struct_ov000_021707f0_3* pMetatiles_170_;
     char unknown_174_[8];
     int selectedMemberIndex_17c_;
-#if defined(jpn)
-    char unknown_180_[0x1f98 - 0x180];
-#else
     char unknown1_180_[0x1d60 - 0x180];
-#endif
     signed char windowStack_1d60_[8];
     signed char windowStackTop_1d68_;
 
@@ -55,11 +48,7 @@ struct Struct_ov000_021707f0_5 {
 struct Struct_ov000_021707f0 {
     char unknown_0_[0x38];
     TextWindowManager_0205d81c* pWindowManager_38_;
-#if defined(jpn)
-    char unknown_3c_[0x470 - 0x3c];
-#else
     char unknown1_3c_[0x430 - 0x3c];
-#endif
     unsigned short highlightColors_430_[2];
     float highlightPulseAngle_434_;
 };
@@ -75,11 +64,6 @@ struct Struct_ov000_02183488 {
     short colorComponent_0_;
     short unknown_2_[2];
 };
-#if defined(jpn)
-#define data_ov000_02183488 data_ov000_02184510
-#define data_ov000_0218348a data_ov000_02184512
-#define data_ov000_0218348c data_ov000_02184514
-#endif
 extern Struct_ov000_02183488 data_ov000_02183488[];
 extern Struct_ov000_02183488 data_ov000_0218348a[];
 extern Struct_ov000_02183488 data_ov000_0218348c[];

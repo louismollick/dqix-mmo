@@ -1,9 +1,6 @@
 #include <globaldefs.h>
 #include "World/Object3D.h"
 
-#if defined(jpn)
-#define func_020d2ff0 func_020d4a54
-#endif
 
 
 struct Struct_ov009_021863d0 {
@@ -24,11 +21,7 @@ struct Struct_ov005_0215840c_2 {
 };
 
 struct Struct_ov009_021842a0_2 {
-#if defined(jpn)
-    char unknown_0_[0x7bc];
-#else
     char unknown1_0_[0x7f8];
-#endif
     Struct_ov009_021863d0* pShownModel_7f8_;
     Struct_ov009_021863d0* unknown_7fc_;
     char unknown_800_[0xd88 - 0x800];

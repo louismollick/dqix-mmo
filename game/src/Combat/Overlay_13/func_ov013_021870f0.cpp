@@ -1,10 +1,5 @@
 #include <globaldefs.h>
 #include "Resource/FontBankLoader.h"
-#if defined(jpn)
-extern char data_ov013_02188de0[];
-extern char data_ov013_02188dfa[];
-#define data_ov013_02187db8 data_ov013_02188ce0
-#endif
 #include "Filesystem/BackgroundLoader.h"
 #include "Memory/SafeAllocator.h"
 #include "NitroSDK/Graphics.h"
@@ -13,9 +8,6 @@ extern char data_ov013_02188dfa[];
 #include "Graphics/OBJSpriteSet.h"
 #include "Resource/PAC.h"
 
-#if defined(jpn)
-#define func_02053c6c func_02054fe4
-#endif
 
 struct Sprite_02043368_2;
 struct PacEntry_02020cb8_4;
@@ -87,11 +79,7 @@ struct Struct_ov013_021870f0_4 {
 };
 
 struct Struct_ov013_021870f0_5 {
-#if defined(jpn)
-    char unknown_0_[0x8b8];
-#else
     char unknown1_0_[0x950];
-#endif
     int vocation_950_;
 };
 
@@ -104,13 +92,11 @@ struct Struct_ov013_021870f0_6 {
     unsigned char unknown_25_;
     char unknown_26_[2];
     Struct_ov013_021870f0_3 bgLayer_28_;
-#if !defined(jpn)
     Struct_ov013_021870f0_2* pSpriteSet_48_;
     Struct_ov013_021870f0* pMetatiles_4c_;
     short* pIconXPositions_50_;
     short* pIconYPositions_54_;
     unsigned char* pIconPalettes_58_;
-#endif
     int loadTaskId_5c_;
     unsigned int unknown_60_;
     unsigned char isSubScreen_64_;
@@ -128,11 +114,6 @@ extern "C" ARM bool LoadSkillEntriesPanel_ov013_021870f0(Struct_ov013_021870f0_6
     BackgroundLoader* loader = BackgroundLoader::GetInstance();
     if (panel->loadStep_66_ == 0)
     {
-#if defined(jpn)
-        FontLoader_0208cb08* var3 = GetFontLoader_02094a00();
-        ClearLoadedFontSetForSize_02094b3c(var3, 10);
-        RequestSingleFontLoad_02094b30(var3, 0x68, 0);
-#else
         SafeAllocator* panelAllocators = panel->pAllocators_0_;
         panelAllocators[4].Reset();
         panel->pSpriteSet_48_ = (Struct_ov013_021870f0_2*)panelAllocators[4].Allocate(sizeof(Struct_ov013_021870f0_2));
@@ -156,17 +137,11 @@ extern "C" ARM bool LoadSkillEntriesPanel_ov013_021870f0(Struct_ov013_021870f0_6
             panel->pIconPalettes_58_[i] = 2;
         }
         panel->loadTaskId_5c_ = loader->QueueLoadFile(gSkillUpIconSpritePath_ov013_02187e48, NULL);
-#endif
         isLoaded = false;
         panel->loadStep_66_++;
     }
     else if (panel->loadStep_66_ == 1)
     {
-#if defined(jpn)
-        if (UpdateFontLoad_02094b4c(GetFontLoader_02094a00())) {
-            panel->loadStep_66_++;
-        }
-#else
         if (loader->GetTaskStatus(panel->loadTaskId_5c_))
         {
             SafeAllocator* panelAllocators = panel->pAllocators_0_;
@@ -185,17 +160,12 @@ extern "C" ARM bool LoadSkillEntriesPanel_ov013_021870f0(Struct_ov013_021870f0_6
             panel->loadTaskId_5c_ = -1;
             panel->loadStep_66_++;
         }
-#endif
         isLoaded = false;
     }
     else if (panel->loadStep_66_ == 2)
     {
         loader->MaybeFreeAllocations();
-#if defined(jpn)
-        panel->loadTaskId_5c_ = loader->QueueLoadFile(data_ov013_02188de0, NULL);
-#else
         panel->loadTaskId_5c_ = loader->QueueLoadFileInGP2(gSkillCaptionPath_ov013_02187e61, gSkillCaptionFileName_ov013_02187e77, NULL);
-#endif
         isLoaded = false;
         panel->loadStep_66_++;
     }
@@ -219,11 +189,7 @@ extern "C" ARM bool LoadSkillEntriesPanel_ov013_021870f0(Struct_ov013_021870f0_6
     {
         ClearSkillEntryList_0208df10((Struct_0208df10*)panel->skillEntryTable_c_);
         loader->MaybeFreeAllocations();
-#if defined(jpn)
-        panel->loadTaskId_5c_ = loader->QueueLoadFile(data_ov013_02188dfa, NULL);
-#else
         panel->loadTaskId_5c_ = loader->QueueLoadFileInGP2(gSkillNamePath_ov013_02187e89, gSkillNameFileName_ov013_02187e9e, NULL);
-#endif
         isLoaded = false;
         panel->loadStep_66_++;
     }

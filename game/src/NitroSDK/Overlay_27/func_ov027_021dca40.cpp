@@ -2,9 +2,6 @@
 #include "NitroSDK/Interrupts.h"
 #include "NitroSDK/IPC.h"
 
-#if defined(jpn)
-#define func_020ca390 func_020cbe5c
-#endif
 
 
 struct Struct_ov027_021dca40 {

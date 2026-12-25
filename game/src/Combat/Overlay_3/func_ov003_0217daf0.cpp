@@ -4,23 +4,6 @@
 #include "Graphics/OBJSpriteSet.h"
 #include "Resource/StringList.h"
 
-#if defined(jpn)
-enum { Enum_ov003_0217daf0_20 = 0x10 };
-enum { Enum_ov003_0217daf0_48 = 0x2c };
-enum { Enum_ov003_0217daf0_49 = 0x2d };
-enum { Enum_ov003_0217daf0_24 = 0x14 };
-enum { Enum_ov003_0217daf0_52 = 0x30 };
-enum { Enum_ov003_0217daf0_56 = 0x34 };
-enum { Enum_ov003_0217daf0_60 = 0x38 };
-enum { Enum_ov003_0217daf0_144 = 0x8c };
-enum { Enum_ov003_0217daf0_148 = 0x90 };
-enum { Enum_ov003_0217daf0_152 = 0x94 };
-enum { Enum_ov003_0217daf0_156 = 0x98 };
-enum { Enum_ov003_0217daf0_160 = 0x9c };
-enum { Enum_ov003_0217daf0_164 = 0xa0 };
-enum { Enum_ov003_0217daf0_184 = 0xb4 };
-enum { Enum_ov003_0217daf0_204 = 0xc8 };
-#else
 enum { Enum_ov003_0217daf0_20 = 0x14 };
 enum { Enum_ov003_0217daf0_48 = 0x30 };
 enum { Enum_ov003_0217daf0_49 = 0x31 };
@@ -36,7 +19,6 @@ enum { Enum_ov003_0217daf0_160 = 0xa0 };
 enum { Enum_ov003_0217daf0_164 = 0xa4 };
 enum { Enum_ov003_0217daf0_184 = 0xb8 };
 enum { Enum_ov003_0217daf0_204 = 0xcc };
-#endif
 
 
 struct StringTable_0201099c_14;

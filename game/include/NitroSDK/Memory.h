@@ -1,10 +1,4 @@
-#if defined(jpn)
-#define func_020d8524 func_020d9e88
-#endif
 
-#if defined(jpn)
-#define func_020d84f8 func_020d9e5c
-#endif
 
 #pragma once
 

@@ -10,11 +10,7 @@ extern Struct_ov004_02171048_7 data_ov004_02171048;
 
 // USA: func_ov004_0216f788
 extern "C" ARM int func_ov004_0216f788(void* arg0) {
-#if defined(jpn)
-    enum { Enum_ov004_0216f788_9088 = 0x120, Enum_ov004_0216f788_16384 = 0x6000, Enum_ov004_0216f788_712 = 0x218 };
-#else
     enum { Enum_ov004_0216f788_9088 = 0x2380, Enum_ov004_0216f788_16384 = 0x4000, Enum_ov004_0216f788_712 = 0x2c8 };
-#endif
     char* var0 = (char*)GameState::GetInstance() + Enum_ov004_0216f788_9088 + Enum_ov004_0216f788_16384;
     char var1[0x40];
     memcpy(var1, var0 + 4, 0x40);

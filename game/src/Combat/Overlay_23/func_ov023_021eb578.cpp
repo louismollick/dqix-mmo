@@ -8,9 +8,6 @@
 #include "Resource/PAC.h"
 #include "Resource/StringList.h"
 
-#if defined(jpn)
-#define func_020d6c00 func_020d8608
-#endif
 
 struct GameResources;
 struct Struct_0201099c_3;
@@ -46,9 +43,6 @@ extern "C" void SetTextWindowBuffers_0204c7a8(struct TextWindow_0204c7a8* window
 extern "C" void SetTextWindowArray_0205cf78(struct TextWindowManager_0205cf78* windowManager, struct TextWindow_0205cf78_2* textWindows, unsigned char textWindowCapacity);
 
 extern char gAccoladeStringPath_ov023_021fe108[];
-#if defined(jpn)
-extern char gAccoladeStringPath_ov023_jpn_021fd39c[];
-#endif
 extern char gAccoladeStringFileName_ov023_021fe121[];
 extern char gTopMenuBGPath_ov023_021fe131[];
 extern unsigned char data_ov023_021fd844[];
@@ -149,11 +143,7 @@ extern "C" ARM void UpdateAccoladeLoad_ov023_021eb578(Struct_ov023_021eb578_4* d
             SetGlobalFlags_020466e4((unsigned int*)func_020d6c00(), 1);
             SuspendMapDisplay_020dc2bc();
         }
-#if defined(jpn)
-        display->loadTaskId_434_ = backgroundLoader->QueueLoadFile(gAccoladeStringPath_ov023_jpn_021fd39c, NULL);
-#else
         display->loadTaskId_434_ = backgroundLoader->QueueLoadFileInGP2(gAccoladeStringPath_ov023_021fe108, gAccoladeStringFileName_ov023_021fe121, NULL);
-#endif
         display->step_432_++;
     }
 
@@ -171,11 +161,7 @@ extern "C" ARM void UpdateAccoladeLoad_ov023_021eb578(Struct_ov023_021eb578_4* d
         ((StringList*)(display->stringList_4_))->LoadFromMemory((SafeAllocator*)(&allocators[2]), (const void*)(fileData), fileSize);
         backgroundLoader->RemoveTask(display->loadTaskId_434_);
         display->loadTaskId_434_ = -1;
-#if defined(jpn)
-        display->pMessageBuffer_1c_ = *(int*)(GetMessageWindow_020421a0() + 0x28);
-#else
         display->pMessageBuffer_1c_ = *(int*)(GetMessageWindow_020421a0() + 0x5c);
-#endif
         if (display->kind_430_ == 0 || display->kind_430_ == 1) {
             SetBG1SubControl_ov023_021ec368(0, 0, 0x1a, 4, 0);
             SetBG2SubControl_ov023_021ec39c(0, 0, 0x1b, 4);

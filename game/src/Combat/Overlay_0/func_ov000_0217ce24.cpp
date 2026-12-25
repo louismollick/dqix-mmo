@@ -2,11 +2,7 @@
 #include "GameState/GameState.h"
 #include "Memory/SafeAllocator.h"
 
-#if defined(jpn)
-enum {Enum_ov000_0217ce24_7520=0x1f98, Enum_ov000_0217ce24_6904=0x1bf8, Enum_ov000_0217ce24_336=0x144};
-#else
 enum {Enum_ov000_0217ce24_7520=0x1d60, Enum_ov000_0217ce24_6904=0x1af8, Enum_ov000_0217ce24_336=0x150};
-#endif
 struct Struct_ov000_021682ec_5 {
     char unknown_0_[0x68];int weaponTypeMask_68_;
     char unknown_6c_[0x79-0x6c];unsigned char unknown_79_;

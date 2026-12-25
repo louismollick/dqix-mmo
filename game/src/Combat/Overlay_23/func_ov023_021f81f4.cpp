@@ -16,5 +16,5 @@ extern "C" ARM void func_ov023_021f81f4(struct Struct_ov023_021f81f4_2* arg0, st
     __clear(var0, 0xc);
     var0[0] = arg1->unknown_100_ << 0xc;
     var0[1] = arg1->unknown_102_ << 0xc;
-    *(int(*)[3])arg0 = *(int(*)[3])var0;
+    __builtin_memcpy(arg0, var0, 12);
 }

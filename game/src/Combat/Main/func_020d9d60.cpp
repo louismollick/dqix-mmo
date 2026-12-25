@@ -1,21 +1,11 @@
 #include <globaldefs.h>
-#if defined(jpn)
-enum { Enum_020d9d60_88 = 0x24 };
-#else
 enum { Enum_020d9d60_88 = 0x58 };
-#endif
 
 #include "GameState/GameState.h"
 #include "Memory/SafeAllocator.h"
 #include "Resource/Brightness.h"
 
-#if defined(jpn)
-#define func_020d6c00 func_020d8608
-#endif
 
-#if defined(jpn)
-#define func_02012da4 func_02012b6c
-#endif
 
 extern "C" void EnablePlayerControl_020397c0(void* object);
 extern "C" void* func_020d6c00(void);

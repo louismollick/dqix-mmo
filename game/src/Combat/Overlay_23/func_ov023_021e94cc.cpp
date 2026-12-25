@@ -26,11 +26,7 @@ struct Struct_ov023_021e94cc_3 {
 
 // USA: func_ov023_021e94cc
 extern "C" ARM int func_ov023_021e94cc(Struct_ov023_021e94cc* arg0) {
-#if defined(jpn)
- enum { Enum_ov023_021e94cc_336=0x144 };
-#else
  enum { Enum_ov023_021e94cc_336=0x150 };
-#endif
     GameState::GetInstance();
     int var0 = GetScriptValueAsInt_ov017_021d60f4(&arg0->unknown_0_);
     GameObject* var1 = GetScriptPartyMember_ov023_021e8f28(var0);

@@ -6,22 +6,14 @@ struct Struct_ov017_021cd748_6 { char unknown_0_[4]; unsigned short unknown_4_; 
 struct Struct_ov017_021d1e50 { unsigned short zoneId_0_; char unknown_2_[5]; unsigned char hasPosition_7_; char unknown_8_[8]; Vector3i position_10_; unsigned short rotationY_1c_; char unknown_1e_[0x43]; unsigned char isStarflightArrival_61_; };
 struct Struct_ov017_021d1e50_2 {
     unsigned short currentZoneID_0_;
-#if defined(jpn)
-    char unknown_2_[0x27f6];
-#else
     char unknown1_2_[0x27b6];
-#endif
     Vector3i starflightPosition_27b8_;
 };
 struct Queue_0201bdac_2;
 struct QueueNode_0201bdac { char unknown_0_[8]; };
 struct Struct_ov017_021d1e50_3 : QueueNode_0201bdac {
     unsigned short eventId_8_;
-#if defined(jpn)
-    char unknown_a_[0xf7];
-#else
     char unknown1_a_[0xfb];
-#endif
     unsigned char unknown_105_;
 };
 struct LocalWireless_0202c1a4;
@@ -134,7 +126,3 @@ extern "C" ARM void HandleStarflightDestinationPacket_ov017_021d1e50(int senderI
     }
 }
 
-void force_emission_of_vector3_copy_assignment_operator(Vector3fix* a)
-{
-    *a = *a;
-}

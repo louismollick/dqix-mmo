@@ -1,8 +1,5 @@
 #include <globaldefs.h>
 
-#if defined(jpn)
-#define func_0202ae18 func_0202a9d0
-#endif
 
 struct FlagManager_0205faf4_3 {
     unsigned char unknown_0_[0x2CC];

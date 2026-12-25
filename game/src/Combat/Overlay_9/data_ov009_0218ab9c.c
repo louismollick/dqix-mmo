@@ -1,6 +1,3 @@
-#if defined(jpn)
-#define data_ov009_0218ab9c data_ov009_0218bb04
-#endif
 
 void LoadCompanionCreation_ov009_02185634();
 void func_ov009_021863d0();

@@ -13,10 +13,6 @@ struct Struct_0201099c_3;
 
 extern short data_ov000_021834c4[4];
 
-#if defined(jpn)
-struct Struct_ov000_021845c6 { char unknown_0_[4][9]; };
-extern const Struct_ov000_021845c6 data_ov000_021845c6;
-#endif
 
 // USA: func_ov000_0217737c
 extern "C" ARM void func_ov000_0217737c(void* arg0, char* arg1) {
@@ -26,16 +22,8 @@ extern "C" ARM void func_ov000_0217737c(void* arg0, char* arg1) {
     }
     int var1[4];
     CopyPartyCommandMenuOrder_ov000_02174da4((int)var0, var1);
-#if defined(jpn)
-    int var4 = 0;
-    Struct_ov000_021845c6 var2(data_ov000_021845c6);
-    signed char var3 = *(signed char*)(var0 + 0x1fa1);
-#else
     signed char var3 = *(signed char*)(var0 + 0x1d69);
-#endif
-#if !defined(jpn)
     int var4 = 0;
-#endif
     if (HasCursorFrame_ov000_0217542c(var0)) {
         AppendFrameTag_02041c08(arg1, var3, 8, 5, 5, 5);
     }
@@ -50,11 +38,7 @@ extern "C" ARM void func_ov000_0217737c(void* arg0, char* arg1) {
             int var8 = ((int)((StringList*)((struct Struct_0201099c_3*)(var0 + 0xb8)))->GetString(var5));
             AppendText_02042058(arg1, (const char*)var8);
         }
-#if defined(jpn)
-        char* var9 = var2.unknown_0_[var7];
-#else
         int var9 = ((int)GetGameString((eGameString)(data_ov000_021834c4[var7])));
-#endif
         AppendMenuEntry_02041b70(arg1, var4, (const char*)var9);
         var4++;
     }

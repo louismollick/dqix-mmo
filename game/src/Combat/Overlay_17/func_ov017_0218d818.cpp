@@ -1,8 +1,4 @@
-#if defined(jpn)
-enum {Enum_ov017_0218d818_859=0x13b, Enum_ov017_0218d818_17238=0x4136, Enum_ov017_0218d818_17239=0x4137, Enum_ov017_0218d818_17240=0x4138, Enum_ov017_0218d818_17242=0x413a};
-#else
 enum {Enum_ov017_0218d818_859=0x35b, Enum_ov017_0218d818_17238=0x4356, Enum_ov017_0218d818_17239=0x4357, Enum_ov017_0218d818_17240=0x4358, Enum_ov017_0218d818_17242=0x435a};
-#endif
 #include <globaldefs.h>
 
 extern "C" void* GetWirelessLockTable_020e2ff8(void);

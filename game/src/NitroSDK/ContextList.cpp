@@ -6,6 +6,7 @@
 
 extern "C"
 {
+    void EnterContext(ProcessorContext* from, ProcessorContext* to);
     void func_020c7c30();
 
     void func_020c7c08(PFNSwitchContextProc);
@@ -181,12 +182,6 @@ void SwitchContext()
     if (outgoing == incoming || incoming == NULL)
         return;
 
-    if (outgoing->blockState != CONTEXT_STATE_INVALID)
-    {
-        if (SaveContext(outgoing) != 0)
-            return;
-    }
-
     if (data_021112e0.switchContextProcA != NULL)
         data_021112e0.switchContextProcA(outgoing, incoming);
 
@@ -194,5 +189,5 @@ void SwitchContext()
         contextData->switchContextProcB(outgoing, incoming);
 
     data_021112e0.substruct_24.activeContext = incoming;
-    RestoreContext(incoming);
+    EnterContext(outgoing, incoming);
 }

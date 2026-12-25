@@ -1,10 +1,6 @@
 #include <globaldefs.h>
 
-#if defined(jpn)
-enum { Enum_02011b50_988 = 0x17c };
-#else
 enum { Enum_02011b50_988 = 0x3dc };
-#endif
 
 // USA: TestRealmOfTheMightyFlags_02011b50
 extern "C" ARM int TestRealmOfTheMightyFlags_02011b50(void* gameState, int flagMask) {

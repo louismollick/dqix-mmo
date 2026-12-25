@@ -1,9 +1,5 @@
 #include <globaldefs.h>
-#if defined(jpn)
-enum { Enum_020dd3cc_336 = 0x144, Enum_020dd3cc_2384 = 0x8b8 };
-#else
 enum { Enum_020dd3cc_336 = 0x150, Enum_020dd3cc_2384 = 0x950 };
-#endif
 #include "GameState/GameState.h"
 
 extern "C" int HasLearnedSkillEntry_02083b00(unsigned char* memberData, int skillEntryId);

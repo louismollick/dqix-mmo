@@ -1,9 +1,5 @@
 #include <globaldefs.h>
-#if defined(jpn)
-enum { Enum_02017208_1142 = 0x496 };
-#else
 enum { Enum_02017208_1142 = 0x476 };
-#endif
 #include "GameState/GameState.h"
 
 struct Struct_ov009_0218aa28 { int unknown_0_; int unknown_4_; int unknown_8_; };
@@ -63,7 +59,3 @@ extern "C" ARM void UpdatePotsAndBarrels_02017208(struct Struct_02015438_2* zone
     }
 }
 
-void force_emission_of_vector3_copy_assignment_operator(Vector3fix* a)
-{
-    *a = *a;
-}

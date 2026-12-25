@@ -2,9 +2,6 @@
 #include <Memory/SafeAllocator.h>
 #include <std_library_functions.h>
 
-#if defined(jpn)
-#define func_0205ec34 func_0205ff20
-#endif
 
 
 struct Struct_ov004_02166198 {
@@ -52,21 +49,12 @@ extern "C" int IsQuestUnlocked_0206e2dc(FlagManager_0205faf4_13*, int);
 extern "C" int IsQuestCompleted_02096088(void*, int);
 extern "C" void ClearShownQuestList_ov004_021660f4();
 struct Struct_ov004_0217101c_2 {
-#if defined(jpn)
-    void** unknown_0_;
-    Struct_ov004_02166198_2* unknown1_0_;
-#else
     Struct_ov004_02166198_2* unknown1_0_;
     void** unknown_4_;
-#endif
     Struct_ov004_02166198_2* inline_ov004_02166198() { return unknown1_0_; }
 };
 extern Struct_ov004_0217101c_2 gQuestList_ov004_0217101c;
-#if defined(jpn)
-extern char gQuestNumberFormat_ov004_jpn_02170e54[];
-#else
 extern char gQuestNumberFormat_ov004_021705a0[];
-#endif
 
 // USA: BuildQuestLists_ov004_02166198
 extern "C" ARM void BuildQuestLists_ov004_02166198() {
@@ -103,11 +91,9 @@ extern "C" ARM void BuildQuestLists_ov004_02166198() {
             case 3:
                 questCount++;
                 break;
-#if !defined(jpn)
             case 0:
                 if (IsQuestCompleted_02096088(questManager, candidateSummary->questId_0_0_)) questCount++;
                 break;
-#endif
             }
         }
     }
@@ -148,11 +134,9 @@ extern "C" ARM void BuildQuestLists_ov004_02166198() {
             case 3:
                 isListed = true;
                 break;
-#if !defined(jpn)
             case 0:
                 if (IsQuestCompleted_02096088(questManager, questSummary->questId_0_0_)) { isListed = true; questState = 3; }
                 break;
-#endif
             }
         }
         if (!isListed) continue;
@@ -176,11 +160,7 @@ extern "C" ARM void BuildQuestLists_ov004_02166198() {
         quest->unknown_2_3_ = questSummary->unknown_1_4_;
         quest->isNonStoryQuest_2_4_ = questSummary->isNonStoryQuest_1_1_;
         quest->unknown_2_5_ = questSummary->unknown_1_3_;
-#if defined(jpn)
-        sprintf(quest->numberText_4_, gQuestNumberFormat_ov004_jpn_02170e54, i);
-#else
         sprintf(quest->numberText_4_, gQuestNumberFormat_ov004_021705a0, i);
-#endif
         quest->pNext_8_ = 0;
         (*filledCount)++;
     }

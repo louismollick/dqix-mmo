@@ -3,9 +3,6 @@
 #include "GameState/GameState.h"
 #include "Combat/Main/BattleList.h"
 
-#if defined(jpn)
-#define func_02053c6c func_02054fe4
-#endif
 
 extern "C" int func_02053c6c(unsigned char* arg0);
 struct Struct_02052e2c;

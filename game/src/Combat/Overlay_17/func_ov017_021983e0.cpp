@@ -1,16 +1,9 @@
-#if defined(jpn)
-enum { Enum_ov017_021983e0_14076 = 0x34ec, Enum_ov017_021983e0_108 = 0x8c };
-#else
 enum { Enum_ov017_021983e0_14076 = 0x36fc, Enum_ov017_021983e0_108 = 0x6c };
-#endif
 
 #include <globaldefs.h>
 #include "GameState/Field3b0.h"
 #include "GameState/GameState.h"
 
-#if defined(jpn)
-#define func_020100bc func_0200ff18
-#endif
 
 extern "C" int IsQueueEmpty_02046b08(void** queue);
 extern "C" void* GetZone3D_02012fe4(void);

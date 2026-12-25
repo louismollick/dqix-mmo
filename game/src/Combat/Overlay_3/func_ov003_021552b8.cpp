@@ -1,11 +1,7 @@
 #include "GameState/GameState.h"
 #include <globaldefs.h>
 #include "Resource/StringList.h"
-#if defined(jpn)
-#define LOW_REGION(j,u) (j)
-#else
 #define LOW_REGION(j,u) (u)
-#endif
 
 struct Struct_0201099c_3;
 struct Struct_02046574_2;
@@ -28,13 +24,7 @@ struct Struct_ov003_021552b8_3 {
 };
 
 struct Struct_ov003_021552b8_4 {
-#if defined(jpn)
-    char unknown_0_[0x134];
-    void* pBaseStats_134_;
-    char unknown_138_[0x144 - 0x138];
-#else
     char unknown1_0_[0x150];
-#endif
     Struct_ov003_021552b8_3 *pPartyMemberData_150_;
 };
 
@@ -64,12 +54,7 @@ extern "C" int GetSelectedVocation_ov003_02156034(void *);
 extern "C" void InitPartyMemberNoun_020e4bf4(void *, int);
 extern "C" void SetNoun_020e4b34(void *, void *, int, int, int, int, int, int, int, int, int, int);
 extern "C" void SetMessageString_02046574(Struct_02046574_2*, int, char*);
-#if defined(jpn)
-extern "C" void StartMessage_0204500c(Struct_ov003_021552b8_2*, void*, int);
-#endif
-#if !defined(jpn)
 extern "C" void StartMessage_0204500c(Struct_ov003_021552b8_2 *, void *, int, int);
-#endif
 extern "C" int func_ov003_021538e0(void *);
 extern "C" void ResetMessageWindow_02043204(char *);
 extern "C" void CloseMessageWindow_02043124(Struct_ov003_021552b8_2 *);
@@ -78,13 +63,8 @@ extern "C" void CloseMessageWindow_02043124(Struct_ov003_021552b8_2 *);
 extern "C" ARM void UpdateAbbeyMessage_ov003_021552b8(Struct_ov003_021552b8_5 *abbey) {
     Struct_ov003_021552b8_2 *messageWindow = GetMessageWindow_020421a0();
     if (abbey->messageStep_1fa_ == 0) {
-#if !defined(jpn)
         int messageId = abbey->messageId_1ec_;
-#endif
         if (abbey->menuFlags_1fc_ & 1) {
-#if defined(jpn)
-            int messageId = abbey->messageId_1ec_;
-#endif
             switch (messageId) {
                 case 6: messageId = 0x1b; break;
                 case 7: messageId = 0x1c; break;
@@ -102,20 +82,6 @@ extern "C" ARM void UpdateAbbeyMessage_ov003_021552b8(Struct_ov003_021552b8_5 *a
         ClearMessageParams_02046380(messageWindow);
         GameState *gameState           = GameState::GetInstance();
         Struct_ov003_021552b8_4 *partyMember = (Struct_ov003_021552b8_4 *) gameState->GetPartyMemberByIndex(abbey->memberIndex_1f7_);
-#if defined(jpn)
-        void* memberName = 0;
-        int vocation = 0;
-        if (partyMember) {
-            vocation = partyMember->pPartyMemberData_150_->vocation_950_;
-            memberName = partyMember->pBaseStats_134_;
-        }
-        SetMessageString_02046574((Struct_02046574_2*)messageWindow, 0, (char*)memberName);
-        short selectedVocationStringId = GetSelectedVocation_ov003_02156034(abbey) + 0x23;
-        SetMessageString_02046574((Struct_02046574_2*)messageWindow, 1, (char*)(((void*)((StringList*)((Struct_0201099c_3*)abbey->messages_e4_))->GetString(selectedVocationStringId))));
-        SetMessageString_02046574((Struct_02046574_2*)messageWindow, 2, (char*)(((void*)((StringList*)((Struct_0201099c_3*)abbey->messages_e4_))->GetString((short)(vocation + 0x23)))));
-        SetMessageString_02046574((Struct_02046574_2*)messageWindow, 3, (char*)(((void*)((StringList*)((Struct_0201099c_3*)abbey->messages_e4_))->GetString((short)(vocation + 0x34)))));
-        StartMessage_0204500c(messageWindow, ((void*)((StringList*)((Struct_0201099c_3*)abbey->messages_e4_))->GetString(abbey->messageId_1ec_)), 0);
-#else
         int vocation            = 0;
         if (partyMember) {
             vocation = partyMember->pPartyMemberData_150_->vocation_950_;
@@ -138,7 +104,6 @@ extern "C" ARM void UpdateAbbeyMessage_ov003_021552b8(Struct_ov003_021552b8_5 *a
         SetMessageString_02046574((Struct_02046574_2*)messageWindow, 2, (char*)vocationName);
         SetMessageString_02046574((Struct_02046574_2*)messageWindow, 3, (char*)(((void*)((StringList*)((Struct_0201099c_3*)abbey->messages_e4_))->GetString((short) (vocation + 0x34)))));
         StartMessage_0204500c(messageWindow, ((void*)((StringList*)((Struct_0201099c_3*)abbey->messages_e4_))->GetString(messageId)), 0, 0xe3);
-#endif
         messageWindow->isOpen_998_  = 1;
         messageWindow->textSoundType_99c_ = 1;
         abbey->messageStep_1fa_++;

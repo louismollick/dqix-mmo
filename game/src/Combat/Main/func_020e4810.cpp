@@ -1,4 +1,3 @@
-#if !defined(jpn)
 #include <globaldefs.h>
 #include "Resource/GameStrings.h"
 
@@ -20,4 +19,3 @@ extern "C" ARM void* func_020e4810(void* arg0, struct Struct_020e4810* arg1) {
     }
     return var0;
 }
-#endif

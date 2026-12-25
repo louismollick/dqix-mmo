@@ -1,15 +1,8 @@
 #include <globaldefs.h>
-#if defined(jpn)
-enum { Enum_ov003_0217480c_4171 = 0xfc7 };
-enum { Enum_ov003_0217480c_4158 = 0xfba };
-enum { Enum_ov003_0217480c_2204 = 0x818 };
-enum { Enum_ov003_0217480c_4172 = 0xfc8 };
-#else
 enum { Enum_ov003_0217480c_4171 = 0x104b };
 enum { Enum_ov003_0217480c_4158 = 0x103e };
 enum { Enum_ov003_0217480c_2204 = 0x89c };
 enum { Enum_ov003_0217480c_4172 = 0x104c };
-#endif
 
 
 struct MenuLayout_0207fcb8;

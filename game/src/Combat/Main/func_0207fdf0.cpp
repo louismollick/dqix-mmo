@@ -1,9 +1,5 @@
 #include <globaldefs.h>
-#if defined(jpn)
-enum { Enum_0207fdf0_48 = 0x24 };
-#else
 enum { Enum_0207fdf0_48 = 0x30 };
-#endif
 
 extern "C" void CloseTextWindow_0204c804(void*);
 

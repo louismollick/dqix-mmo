@@ -1,11 +1,7 @@
 #include <globaldefs.h>
 #include "Graphics/Model3D.h"
 
-#if defined(jpn)
-enum { Enum_02053e10_416 = 0x194 };
-#else
 enum { Enum_02053e10_416 = 0x1a0 };
-#endif
 
 struct Struct_0204a4ac_3;
 

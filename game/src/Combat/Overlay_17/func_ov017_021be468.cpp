@@ -7,9 +7,6 @@
 #include "Resource/Brightness.h"
 #include "Graphics/TextureArena.h"
 
-#if defined(jpn)
-#define func_0202ae18 func_0202a9d0
-#endif
 struct Struct_02018300_3; struct Queue_02038598_5; struct TextureVRAMArea_0203d028; struct GameState_02010834; struct Queue_0201bdac_2; struct QueueNode_0201bdac;
 struct Struct_ov017_021be468_5 {
     unsigned char unknown_0_,isFinished_1_; char unknown_2_[6]; int step_8_,updateCount_c_; Vector3i arrivalPosition_10_; int entranceZoneId_1c_,loadTaskId_20_;
@@ -19,11 +16,7 @@ struct Struct_ov017_021be468_5 {
 struct TextureVRAMArea_0203d028 { unsigned int unknown_0_[10],savedImageState_28_[10],imageAllocation_50_,imageSize_54_,basePaletteState_58_[2],savedPaletteState_60_[2]; };
 struct Struct_ov017_021be468_6 { char unknown_0_[0x568]; TextureVRAMArea_0203d028 textureVRAMArea_568_; };
 struct Struct_ov017_021be468_7 {
-#if defined(jpn)
-    char unknown1_0_[0x148];
-#else
     char unknown_0_[0x154];
-#endif
     Struct_ov017_021be468_6* pModelMemory_154_;
 };
 struct Struct_ov017_021be468 { unsigned char isFixedView_0_0_:1,isViewRelative_0_1_:1,isClipped_0_2_:1,isLoopDisabled_0_3_:1,isLifetimeOverridden_0_4_:1,isKeptAlive_0_5_:1,isWrappedWithShip_0_6_:1,isWrappedWithStarflight_0_7_:1; };
@@ -35,17 +28,10 @@ struct Struct_ov017_021be468_3 { unsigned short zoneId_0_; char unknown_2_[2]; u
 struct Struct_ov017_021be468_4 {
     unsigned char isFollowingMap_0_,isTreasureMapShown_1_; char unknown_2_[3]; unsigned char activeEnviron_5_,activeStartingMonsterRank_6_,unknown_7_,floorZoneSetIndex_8_;
     char unknown_9_[3]; int entranceZoneId_c_; Vector3i entrancePosition_10_;
-#if defined(jpn)
-    char unknown_1c_[0x4c-0x1c];
-#else
     char unknown1_1c_[0x6c-0x1c];
-#endif
     unsigned char discoveryStateAndMapTypeAndUnknown_6c_; char unknown_6d_[0x83-0x6d];
     unsigned char qualityOrLegacyBossID_83_,legacyBossLevel_84_,unknown_85_; unsigned short seedOrMinTurns_86_;
 };
-#if defined(jpn)
-#define data_ov017_021d7e80 data_ov017_021d8693
-#endif
 extern AllocatorUnion gMainHeap_02114e20; extern char data_ov017_021d7e80[]; extern char gSoundEffectManager_02108760[];
 extern "C" void func_0202ae18(); extern "C" void* GetEffectManager_02057924(); extern "C" unsigned char* GetZone3D_02012fe4();
 extern "C" void DisablePlayerControl_020397cc(Struct_02018300_3*,int); extern "C" void SetZoneFlag_0201bf98(unsigned char*,int,int);

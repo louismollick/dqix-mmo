@@ -2,9 +2,6 @@
 #include "GameState/GameState.h"
 #include "Resource/StringList.h"
 
-#if defined(jpn)
-#define func_02053c6c func_02054fe4
-#endif
 
 struct MenuCursor_0205c508;
 extern "C" void GetMenuCursorPageRange_0205c508(struct MenuCursor_0205c508* cursor, int* outPageStartIndex, int* outPageEndIndex);
@@ -32,11 +29,7 @@ extern "C" ARM void func_ov000_02179ed8(char* arg0, struct Struct_ov000_02179ed8
         int var2 = var0 << 24;
         GameObject* var3 = GameState::GetInstance()->GetPartyMemberByIndex(arg1->unknown_4c_);
         if (var3 != NULL) {
-#if defined(jpn)
-            int var4 = *(int*)((char*)func_02053c6c((unsigned char*)var3) + 0x8b8);
-#else
             int var4 = *(int*)((char*)func_02053c6c((unsigned char*)var3) + 0x950);
-#endif
             signed char var5 = arg1->unknown_23_;
             if (HasCursorFrame_ov000_0217542c(arg0)) {
                 AppendFrameTag_02041c08(arg2, var5 - (var2 >> 24), 8, 5, 5, 5);

@@ -1,8 +1,5 @@
 #include <globaldefs.h>
 
-#if defined(jpn)
-#define func_0205ec34 func_0205ff20
-#endif
 
 
 struct Struct_ov004_02167434_2 {
@@ -48,14 +45,10 @@ extern "C" void QueueMenuScriptEntry_ov011_021848a0(void* menu, int entryId);
 
 extern struct Struct_ov004_02167434* gQuestList_ov004_0217101c;
 static inline Struct_ov004_02167434* inline_ov004_02167434() {
-#if defined(jpn)
-    return *(Struct_ov004_02167434**)((char*)&gQuestList_ov004_0217101c + 4);
-#else
     return gQuestList_ov004_0217101c;
-#endif
 }
 
-extern "C" static inline unsigned char* func_0205d594(struct Struct_0205d594* arg0) { return arg0->unknown_2cc_; }
+static inline unsigned char* func_0205d594(struct Struct_0205d594* arg0) { return arg0->unknown_2cc_; }
 
 // USA: CancelSelectedQuest_ov004_02167434
 extern "C" ARM int CancelSelectedQuest_ov004_02167434(void* menu) {

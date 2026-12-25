@@ -1,8 +1,4 @@
 #include <globaldefs.h>
-#if defined(jpn)
-#define data_ov015_02194052 data_ov015_02194b92
-#define data_ov015_02194078 data_ov015_02194bb8
-#endif
 #include "std_library_functions.h"
 #include "Filesystem/GPC.h"
 #include "Filesystem/FileIO.h"

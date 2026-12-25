@@ -29,7 +29,3 @@ extern "C" ARM void SetSpriteTargetPosition_0203ce14(void* sprite, Vector3i* tar
     SetSpriteFacing_0203cdd8((struct Struct_0203cdd8*)sprite, angle);
 }
 
-void force_emission_of_vector3_copy_assignment_operator(Vector3fix* a)
-{
-    *a = *a;
-}

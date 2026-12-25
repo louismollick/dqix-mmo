@@ -2,11 +2,7 @@
 #include "Filesystem/FileIO.h"
 #include <globaldefs.h>
 
-#if defined(jpn)
-enum { Enum_02015134_104 = 0x88 };
-#else
 enum { Enum_02015134_104 = 0x68 };
-#endif
 
 extern "C" void func_02014d18(int arg0, char* arg1, char* arg2);
 void* GetFileFromNARCInMemory(const char* path);

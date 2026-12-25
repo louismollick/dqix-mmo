@@ -8,10 +8,8 @@ struct Struct_ov016_0218de60_2 {
     char* pName_4_;
     char* pTopScreenFileName_8_;
     char* pBottomScreenFileName_c_;
-#if !defined(jpn)
     bool isMusicStream_10_;
     bool isSoundReloaded_11_;
-#endif
     short musicIndex_12_;
     int musicDelayMs_14_;
     Struct_ov016_0218de60_2* pNext_18_;
@@ -49,7 +47,6 @@ extern "C" ARM int RunAddMovieEntryCommand_ov016_0218de60(Script::Parameter* par
     entry.musicIndex_12_ = params[5].ToInt();
     params += 6;
     entry.musicDelayMs_14_ = (params++)->ToInt();
-#if !defined(jpn)
     numParams -= 7;
     if (numParams > 0) {
         entry.isMusicStream_10_ = (params++)->ToInt() != 0;
@@ -59,7 +56,6 @@ extern "C" ARM int RunAddMovieEntryCommand_ov016_0218de60(Script::Parameter* par
     }
     if (numParams > 0) entry.isSoundReloaded_11_ = params->ToInt() != 0;
     else entry.isSoundReloaded_11_ = false;
-#endif
     AppendMovieEntry_ov016_0218e020(data_ov016_0219d1bc, &entry);
     return 1;
 }

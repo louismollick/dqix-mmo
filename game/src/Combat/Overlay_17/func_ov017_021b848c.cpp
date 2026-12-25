@@ -1,13 +1,7 @@
 #include <globaldefs.h>
 #include "GameState/GameState.h"
 
-#if defined(jpn)
-#define func_020d6c00 func_020d8608
-#endif
 
-#if defined(jpn)
-#define func_020c9be0 func_020cb6ac
-#endif
 
 
 struct Struct_02018300_3;

@@ -3,9 +3,6 @@
 #include "std_library_functions.h"
 #include "Resource/GameResources.h"
 
-#if defined(jpn)
-#define func_0202ae24 func_0202a9dc
-#endif
 
 extern "C" void* func_0202ae24(void);
 extern "C" ARM void* GetBattle_ov017_021b8470(void* battleManager);
@@ -31,11 +28,7 @@ struct Struct_ov017_021c812c_2 {
 
 // USA: SendCombatantCellsOrRequest_ov017_021c812c
 extern "C" ARM void SendCombatantCellsOrRequest_ov017_021c812c(unsigned char recipientIndex, int isRequest) {
-#if defined(jpn)
- enum { Enum_ov017_021c812c_1816=0x508 };
-#else
  enum { Enum_ov017_021c812c_1816=0x718 };
-#endif
     GameState* gameState = GameState::GetInstance();
     char* gameResources = (char*)GetGameResources();
     void* packetQueue = func_0202ae24();

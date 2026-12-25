@@ -1,10 +1,6 @@
 #include <globaldefs.h>
 
-#if defined(jpn)
-#define LOW_REGION(j,u) (j)
-#else
 #define LOW_REGION(j,u) (u)
-#endif
 #include "GameState/GameState.h"
 #include "Filesystem/BackgroundLoader.h"
 #include "Filesystem/FileIO.h"
@@ -16,25 +12,10 @@
 #include "Resource/Brightness.h"
 #include "Resource/StringList.h"
 
-#if defined(jpn)
-#define func_020d6c00 func_020d8608
-#endif
 
-#if defined(jpn)
-#define func_0206dfb0 func_0206f104
-#endif
 
-#if defined(jpn)
-#define func_0205ec34 func_0205ff20
-#endif
 
-#if defined(jpn)
-#define func_02053c6c func_02054fe4
-#endif
 
-#if defined(jpn)
-#define func_0202ae18 func_0202a9d0
-#endif
 
 struct Struct_ov008_02189c70_17 { char unknown_0_[10]; };
 
@@ -49,31 +30,6 @@ struct Struct_ov008_02189c70_18 {
     unsigned short seedOrMinTurns_1a_;
 };
 
-#if defined(jpn)
-struct Struct_ov008_02189c70_19 {
-    char unknown_0_[0x3b];
-    char unknown_3b_[0x20];
-    char unknown_5b_[0x20];
-    char unknown_7b_[0x20];
-    char unknown_9b_[8];
-};
-struct Struct_ov008_02189c70 {
-    char unknown_0_[0x90];
-    char unknown_90_[0x20];
-    char unknown_b0_[0x20];
-    char unknown_d0_[8];
-};
-struct Struct_ov008_02189c70_2 {
-    unsigned char unknown_0_;
-    unsigned char mapType_1_;
-    char unknown_2_[0x4c - 2];
-    union {
-        Struct_ov008_02189c70_19 unknown_0_;
-        Struct_ov008_02189c70 unknown1_0_;
-        char unknown2_0_[0x1e4 - 0x4c];
-    } unknown_4c_;
-};
-#else
 struct Struct_ov008_02189c70_2 {
     unsigned char unknown_0_;
     unsigned char mapType_1_;
@@ -81,7 +37,6 @@ struct Struct_ov008_02189c70_2 {
     char regularTopScreenName_af_[LOW_REGION(0xdc - 0x87,0x144 - 0xaf)];
     char legacyTopScreenName_144_[LOW_REGION(0x1e4 - 0xdc,0x1c4 - 0x144)];
 };
-#endif
 
 struct Struct_ov008_02189c70_3 {
     unsigned char count_0_;
@@ -159,9 +114,6 @@ struct Struct_ov008_02189c70_9 {
 struct Struct_ov008_02189c70_10 {
     char unknown_0_[LOW_REGION(0x8b8,0x950)];
     int vocation_950_;
-#if defined(jpn)
-    int inline_ov008_02189c70() const { return vocation_950_; }
-#endif
 };
 
 struct Struct_ov008_02189c70_11 {
@@ -173,13 +125,7 @@ struct Struct_ov008_02189c70_12 {
     void* pActorNoun_0_;
     char unknown_4_[0x10 - 4];
     void* pTargetNoun_10_;
-#if defined(jpn)
-    char unknown_14_[0x2c - 0x14];
-    char* unknown_2c_;
-    char unknown_30_[0x218 - 0x30];
-#else
     char unknown1_14_[0x2c8 - 0x14];
-#endif
     int defaultCursorIndex_2c8_;
     char unknown_2cc_[LOW_REGION(0x868 - 0x21c,0x998 - 0x2cc)];
     int isOpen_998_;
@@ -241,9 +187,7 @@ struct Struct_ov008_02189c70_16 {
     unsigned char viewStep_e9c_;
     char unknown_e9d_[0xeac - 0xe9d];
     int profileStringsLoadTaskId_eac_;
-#if !defined(jpn)
     int profileScriptLoadTaskId_eb0_;
-#endif
     char unknown_eb4_[0xeb9 - 0xeb4];
     signed char protagonistObjectIndex_eb9_;
     unsigned char isPalsMenuRequested_eba_;
@@ -257,12 +201,6 @@ struct Struct_ov008_02189c70_16 {
     unsigned int profileScriptSize_ec8_;
 };
 
-#if defined(jpn)
-extern char data_ov008_0218c184[];
-extern char data_ov008_0218c196[];
-extern "C" void func_020474a8(Struct_ov008_02189c70_12*, int, char*, char*);
-extern "C" void StartMessage_0204500c(Struct_ov008_02189c70_12*, char*, int);
-#endif
 extern "C" void* GetMessageWindow_020421a0();
 extern "C" int func_0202ae18();
 extern "C" void LoadStringList_020728ac(void* stringList, SafeAllocator* allocator, void* scriptData, unsigned int scriptSize, int idFilter, int idFilterCount, int skippedStringCount);
@@ -283,9 +221,7 @@ extern "C" int func_0206dfb0(int, unsigned char*, int);
 extern "C" void SetFlag_0206df6c(void*, unsigned char*, int, int);
 extern "C" void InitPartyMemberNoun_020e4bf4(void* noun, int partyMemberIndex);
 extern "C" void func_02046608(Struct_ov008_02189c70_12* arg0, int arg1, char* arg2, char* arg3, int arg4, int arg5, unsigned char arg6);
-#if !defined(jpn)
 extern "C" void StartMessage_0204500c(Struct_ov008_02189c70_12* window, char* text, int arg2, int arg3);
-#endif
 extern "C" int IsNotLocalWirelessGuest_0202c508(int wireless);
 extern "C" int GetMessageChoice_020457e0(Struct_ov008_02189c70_12* window);
 extern "C" void func_ov008_0218b1e0(void* arg0);
@@ -325,10 +261,8 @@ extern "C" ARM void UpdateBattleRecordsDialog_ov008_02189c70(Struct_ov008_02189c
     Struct_ov008_02189c70_3 treasureMaps;
     Struct_ov008_02189c70_2 pendingMapDetails;
     Struct_ov008_02189c70_2 receivedMapDetails;
-#if !defined(jpn)
     char leaderNoun[0xc];
     char targetNoun[0xc];
-#endif
 
     GameState* gameState = GameState::GetInstance();
     BackgroundLoader* backgroundLoader = BackgroundLoader::GetInstance();
@@ -338,38 +272,6 @@ extern "C" ARM void UpdateBattleRecordsDialog_ov008_02189c70(Struct_ov008_02189c
     int wireless = func_0202ae18();
 
     if (battleRecordsDialog->step_e9a_ == 0) {
-#if defined(jpn)
-        if ((battleRecordsDialog->receivedFlags_e98_ & 2) && backgroundLoader->GetTaskStatus(battleRecordsDialog->profileStringsLoadTaskId_eac_)) {
-            void* var15;
-            void* var16;
-            unsigned int var17;
-            unsigned int var18;
-            int var19 = 0;
-            backgroundLoader->GetLoadedFileByID(battleRecordsDialog->profileStringsLoadTaskId_eac_, &var15, &var17);
-            if (!GetFileInNarc(var15, data_ov008_0218c184, (const void**)&var16, &var18, 0))
-                var19 = 1;
-            battleRecordsDialog->profileStringAllocator_250_.Reset();
-            LoadStringList_020728ac((char*)battleRecordsDialog + 0x280, &battleRecordsDialog->profileStringAllocator_250_, var16, var18, 0, 0, 0);
-            battleRecordsDialog->pProfileStringList_de0_ = (char*)battleRecordsDialog + 0x280;
-            battleRecordsDialog->isStringListLoaded_ec0_1_ = 1;
-            if (!GetFileInNarc(var15, data_ov008_0218c196, (const void**)&var16, &var18, 0))
-                var19 = 1;
-            if (var19) {
-                backgroundLoader->RemoveTask(battleRecordsDialog->profileStringsLoadTaskId_eac_);
-                CloseTextWindows_0205d6a0((TextWindowManager_0205d6a0*)((char*)battleRecordsDialog + 0x18), 1);
-                battleRecordsDialog->state_e99_ = 2;
-                battleRecordsDialog->step_e9a_ = 0;
-                battleRecordsDialog->viewState_e9b_ = 2;
-                battleRecordsDialog->viewStep_e9c_ = 0;
-                return;
-            }
-            battleRecordsDialog->pProfileScript_ec4_ = var16;
-            battleRecordsDialog->profileScriptSize_ec8_ = var18;
-            ClearGlobalFlags_020466f4((GlobalFlags_02038598_4*)func_020d6c00(), 0x2f);
-            ClearFlags00(GetGameResources(), 0x10);
-            battleRecordsDialog->step_e9a_ = battleRecordsDialog->step_e9a_ + 1;
-        }
-#else
         if ((battleRecordsDialog->receivedFlags_e98_ & 2) && backgroundLoader->GetTaskStatus(battleRecordsDialog->profileStringsLoadTaskId_eac_) && backgroundLoader->GetTaskStatus(battleRecordsDialog->profileScriptLoadTaskId_eb0_)) {
             void* fileData;
             unsigned int fileSize;
@@ -385,16 +287,13 @@ extern "C" ARM void UpdateBattleRecordsDialog_ov008_02189c70(Struct_ov008_02189c
             ClearFlags00(GetGameResources(), 0x10);
             battleRecordsDialog->step_e9a_ = battleRecordsDialog->step_e9a_ + 1;
         }
-#endif
     } else if (battleRecordsDialog->step_e9a_ == 1) {
         Struct_ov008_02189c70_11* partyMember = (Struct_ov008_02189c70_11*)gameState->GetPartyMemberByIndex(battleRecordsDialog->protagonistObjectIndex_eb9_);
         Struct_ov008_02189c70_9* memberData = 0;
         int vocation;
         char* profileName;
-#if !defined(jpn)
         char nameText[0x30];
         __clear(nameText, 0x30);
-#endif
         if (battleRecordsDialog->pGuest_ebc_ == 0) {
             if (partyMember == 0) {
                 ForceCloseBattleRecordsDialog_ov008_0218b240(battleRecordsDialog);
@@ -402,19 +301,11 @@ extern "C" ARM void UpdateBattleRecordsDialog_ov008_02189c70(Struct_ov008_02189c
             }
             memberData = func_02053c6c((unsigned char*)partyMember);
             vocation = (signed char)partyMember->pPartyMemberData_150_->vocation_950_;
-#if defined(jpn)
-            profileName = (char*)battleRecordsDialog + 0xdf2;
-#else
             func_02042764((char*)battleRecordsDialog + 0xdf6, nameText, 1);
             profileName = nameText;
-#endif
         } else {
-#if defined(jpn)
-            profileName = (char*)battleRecordsDialog->pGuest_ebc_;
-#else
             func_02042764(battleRecordsDialog->pGuest_ebc_, nameText, 1);
             profileName = nameText;
-#endif
             vocation = (signed char)battleRecordsDialog->pGuest_ebc_->vocation_c_0_;
         }
         if (memberData != 0 && !battleRecordsDialog->isProfileSet_e1f_2_) {
@@ -423,14 +314,8 @@ extern "C" ARM void UpdateBattleRecordsDialog_ov008_02189c70(Struct_ov008_02189c
             battleRecordsDialog->speechStyle_e1e_5_ = memberDataBlock->gender_414_0_;
             battleRecordsDialog->locationId_e21_1_ = 300;
             int vocationTitleBaseId = 20700;
-#if !defined(jpn)
             if (memberDataBlock->gender_414_0_ == 1) vocationTitleBaseId += 50;
-#endif
-#if defined(jpn)
-            battleRecordsDialog->titleId_e22_3_ = partyMember->pPartyMemberData_150_->inline_ov008_02189c70() + 700;
-#else
             battleRecordsDialog->titleId_e22_3_ = vocationTitleBaseId - 20000 + partyMember->pPartyMemberData_150_->vocation_950_;
-#endif
             battleRecordsDialog->messageText_e24_ = 0;
         }
         int profileTextFlags = battleRecordsDialog->pGuest_ebc_ != 0 ? 3 : 1;
@@ -441,9 +326,7 @@ extern "C" ARM void UpdateBattleRecordsDialog_ov008_02189c70(Struct_ov008_02189c
             titleText = ((char*)((StringList*)((Struct_0201099c_3*)((char*)battleRecordsDialog + 0x288)))->GetString((short)titleId));
         } else if (titleId < 800) {
             int vocationTitleBaseId = 20700;
-#if !defined(jpn)
             if (battleRecordsDialog->gender_e1f_1_ == 1) vocationTitleBaseId += 50;
-#endif
             titleText = FindStringInList_02072a68((StringList_02072a68_2*)((char*)battleRecordsDialog + 0x280), (short)(vocation + vocationTitleBaseId));
         } else {
             titleText = FindStringInList_02072a68((StringList_02072a68_2*)((char*)battleRecordsDialog + 0x280), (short)(titleId + 20000));
@@ -462,16 +345,9 @@ extern "C" ARM void UpdateBattleRecordsDialog_ov008_02189c70(Struct_ov008_02189c
                 textEnd += hintLength;
                 SetFlag_0206df6c(flagManager, (unsigned char*)((char*)flagManager + 0x8c), 0x119b, 1);
             }
-#if defined(jpn)
-            unsigned char* palsListBase;
-            Struct_ov008_02189c70_6* palEntry;
-            int i;
-            palsListBase = (unsigned char*)gameState + 0x3bc + 0x6c00;
-#else
             Struct_ov008_02189c70_6* palEntry;
             int i;
             unsigned char* palsListBase = (unsigned char*)gameState + 0x1fc + 0x7000;
-#endif
             palEntry = (Struct_ov008_02189c70_6*)(palsListBase + 4);
             Struct_ov008_02189c70_5 playerId = battleRecordsDialog->playerId_df0_;
             for (i = 0; i < *palsListBase; i++, palEntry++) {
@@ -502,33 +378,20 @@ extern "C" ARM void UpdateBattleRecordsDialog_ov008_02189c70(Struct_ov008_02189c
             memset(addQuestionText, 0, 0x100);
             if (!isInPalsList) {
                 char* questionFormat = FindStringInList_02072a68((StringList_02072a68_2*)((char*)battleRecordsDialog + 0x278), 0x64);
-#if defined(jpn)
-                SetMessageString_02046574((Struct_02046574_2*)messageWindow, 0, profileName);
-                func_020474a8(messageWindow, 0xc, questionFormat, addQuestionText);
-#else
                 InitPartyMemberNoun_020e4bf4(targetNoun, battleRecordsDialog->protagonistObjectIndex_eb9_);
                 messageWindow->pTargetNoun_10_ = targetNoun;
                 func_02046608(messageWindow, 0xc, questionFormat, addQuestionText, 0xe3, 0, 1);
-#endif
                 memcpy(textEnd, addQuestionText, strlen(addQuestionText));
             }
         }
         if (!battleRecordsDialog->gender_e1f_1_) messageWindow->textSoundType_99c_ = 0; else messageWindow->textSoundType_99c_ = 2;
         messageWindow->hasTextSound_19b2_ = 1;
-#if defined(jpn)
-        StartMessage_0204500c(messageWindow, messageText, 0);
-#else
         StartMessage_0204500c(messageWindow, messageText, 0, 0xe3);
-#endif
         messageWindow->isOpen_998_ = 1;
         backgroundLoader->RemoveTask(battleRecordsDialog->profileStringsLoadTaskId_eac_);
-#if !defined(jpn)
         backgroundLoader->RemoveTask(battleRecordsDialog->profileScriptLoadTaskId_eb0_);
-#endif
         battleRecordsDialog->profileStringsLoadTaskId_eac_ = -1;
-#if !defined(jpn)
         battleRecordsDialog->profileScriptLoadTaskId_eb0_ = -1;
-#endif
         if (battleRecordsDialog->pGuest_ebc_ != 0) {
             if (battleRecordsDialog->pGuest_ebc_->hasTreasureMap_b_7_ && IsNotLocalWirelessGuest_0202c508(wireless)) {
                 battleRecordsDialog->step_e9a_ = 3;
@@ -549,25 +412,15 @@ extern "C" ARM void UpdateBattleRecordsDialog_ov008_02189c70(Struct_ov008_02189c
                 memcpy(addResultText, listFullText, strlen(listFullText));
                 battleRecordsDialog->isPalsListFull_ebb_ = 1;
             } else {
-#if defined(jpn)
-                SetMessageString_02046574((Struct_02046574_2*)messageWindow, 0, (char*)battleRecordsDialog + 0xdf2);
-                char* var48 = FindStringInList_02072a68((StringList_02072a68_2*)((char*)battleRecordsDialog + 0x278), 0x68);
-                func_020474a8(messageWindow, 0xc, var48, addResultText);
-#else
                 char* addedFormat = FindStringInList_02072a68((StringList_02072a68_2*)((char*)battleRecordsDialog + 0x278), 0x68);
                 InitPartyMemberNoun_020e4bf4(targetNoun, battleRecordsDialog->protagonistObjectIndex_eb9_);
                 messageWindow->pTargetNoun_10_ = targetNoun;
                 func_02046608(messageWindow, 0xc, addedFormat, addResultText, 0xe3, 0, 1);
-#endif
                 func_ov008_0218b1e0(battleRecordsDialog);
             }
             if (!battleRecordsDialog->gender_e1f_1_) messageWindow->textSoundType_99c_ = 0; else messageWindow->textSoundType_99c_ = 2;
             messageWindow->hasTextSound_19b2_ = 1;
-#if defined(jpn)
-            StartMessage_0204500c(messageWindow, addResultText, 0);
-#else
             StartMessage_0204500c(messageWindow, addResultText, 0, 0xe3);
-#endif
             messageWindow->isOpen_998_ = 1;
         }
         battleRecordsDialog->step_e9a_ = 2;
@@ -589,23 +442,6 @@ extern "C" ARM void UpdateBattleRecordsDialog_ov008_02189c70(Struct_ov008_02189c
         func_020a3720();
         ExportDetailedTreasureMapData((TreasureMapMetadata const*)&mapMetadata, (DetailedTreasureMapData*)&offeredMapDetails, 0, (unsigned char const*)0);
         func_020a395c();
-#if defined(jpn)
-        if (offeredMapDetails.mapType_1_ == 1) {
-            Struct_ov008_02189c70_19* var51 = &offeredMapDetails.unknown_4c_.unknown_0_;
-            SetMessageString_02046574((Struct_02046574_2*)messageWindow, 2, var51->unknown_3b_);
-            SetMessageString_02046574((Struct_02046574_2*)messageWindow, 3, var51->unknown_5b_);
-            SetMessageString_02046574((Struct_02046574_2*)messageWindow, 4, FindStringInList_02072a68((StringList_02072a68_2*)((char*)battleRecordsDialog + 0x278), 0xc8));
-            SetMessageString_02046574((Struct_02046574_2*)messageWindow, 5, var51->unknown_9b_);
-        } else if (offeredMapDetails.mapType_1_ == 2) {
-            Struct_ov008_02189c70* var52 = &offeredMapDetails.unknown_4c_.unknown1_0_;
-            SetMessageString_02046574((Struct_02046574_2*)messageWindow, 2, var52->unknown_90_);
-            SetMessageString_02046574((Struct_02046574_2*)messageWindow, 3, var52->unknown_b0_);
-            SetMessageString_02046574((Struct_02046574_2*)messageWindow, 5, var52->unknown_d0_);
-        } else {
-            battleRecordsDialog->step_e9a_ = 2;
-            return;
-        }
-#else
         if (offeredMapDetails.mapType_1_ == 1) {
             func_020464e8((char*)messageWindow, 2, offeredMapDetails.regularTopScreenName_af_);
         } else if (offeredMapDetails.mapType_1_ == 2) {
@@ -614,11 +450,6 @@ extern "C" ARM void UpdateBattleRecordsDialog_ov008_02189c70(Struct_ov008_02189c
             battleRecordsDialog->step_e9a_ = 2;
             return;
         }
-#endif
-#if defined(jpn)
-        SetMessageString_02046574((Struct_02046574_2*)messageWindow, 0, (char*)battleRecordsDialog->pGuest_ebc_);
-        SetMessageString_02046574((Struct_02046574_2*)messageWindow, 1, *(char**)((char*)gameState->GetUnknownGameObject() + 0x134));
-#else
         char nameText[0x30];
         __clear(nameText, 0x30);
         func_02042764(battleRecordsDialog->pGuest_ebc_, nameText, 1);
@@ -626,19 +457,10 @@ extern "C" ARM void UpdateBattleRecordsDialog_ov008_02189c70(Struct_ov008_02189c
         InitPartyMemberNoun_020e4bf4(leaderNoun, GetOwnPartyLeaderObjectIndex_020100b0(gameState));
         messageWindow->pTargetNoun_10_ = targetNoun;
         messageWindow->pActorNoun_0_ = leaderNoun;
-#endif
         if (GetTreasureMapCount_02011804(gameState) >= 0x63) {
-#if defined(jpn)
-            StartMessage_0204500c(messageWindow, FindStringInList_02072a68((StringList_02072a68_2*)((char*)battleRecordsDialog + 0x278), 0xc9), 0);
-#else
             StartMessage_0204500c(messageWindow, FindStringInList_02072a68((StringList_02072a68_2*)((char*)battleRecordsDialog + 0x278), 0xc9), 0, 0xe3);
-#endif
         } else {
-#if defined(jpn)
-            StartMessage_0204500c(messageWindow, FindStringInList_02072a68((StringList_02072a68_2*)((char*)battleRecordsDialog + 0x278), 0xca), 0);
-#else
             StartMessage_0204500c(messageWindow, FindStringInList_02072a68((StringList_02072a68_2*)((char*)battleRecordsDialog + 0x278), 0xca), 0, 0xe3);
-#endif
         }
         messageWindow->isOpen_998_ = 1;
         messageWindow->hasTextSound_19b2_ = 0;
@@ -646,22 +468,10 @@ extern "C" ARM void UpdateBattleRecordsDialog_ov008_02189c70(Struct_ov008_02189c
     } else if (battleRecordsDialog->step_e9a_ == 4) {
         if (messageWindow->isOpen_998_ != 0) return;
         if (GetTreasureMapCount_02011804(gameState) >= 0x63) {
-#if defined(jpn)
-            char* var54 = messageWindow->unknown_2c_;
-            char* var55 = *(char**)((char*)gameState->GetUnknownGameObject() + 0x134);
-            sprintf(var54, FindStringInList_02072a68((StringList_02072a68_2*)((char*)battleRecordsDialog + 0x278), 0xcb), var55);
-            messageWindow->defaultCursorIndex_2c8_ = 1;
-            StartMessage_0204500c(messageWindow, var54, 0);
-#else
             InitPartyMemberNoun_020e4bf4(leaderNoun, GetOwnPartyLeaderObjectIndex_020100b0(gameState));
             messageWindow->pActorNoun_0_ = leaderNoun;
             messageWindow->defaultCursorIndex_2c8_ = 1;
-#if defined(jpn)
-            StartMessage_0204500c(messageWindow, FindStringInList_02072a68((StringList_02072a68_2*)((char*)battleRecordsDialog + 0x278), 0xcb), 0);
-#else
             StartMessage_0204500c(messageWindow, FindStringInList_02072a68((StringList_02072a68_2*)((char*)battleRecordsDialog + 0x278), 0xcb), 0, 0xe3);
-#endif
-#endif
             messageWindow->isOpen_998_ = 1;
             messageWindow->hasTextSound_19b2_ = 1;
             battleRecordsDialog->step_e9a_ = 5;
@@ -712,29 +522,12 @@ extern "C" ARM void UpdateBattleRecordsDialog_ov008_02189c70(Struct_ov008_02189c
         if (mapRequest.mapType_0_ == 2) mapRequest.legacyMinTurns_26_ = mapMetadata.seedOrMinTurns_1a_;
         mapRequest.location_20_ = mapMetadata.location_15_;
         SetTreasureMapRequest_02011818(gameState, (Struct_02011818*)&mapRequest);
-#if defined(jpn)
-        if (((TreasureMapMetadata*)&mapMetadata)->GetMapType() == 1) {
-            Struct_ov008_02189c70_19* var61 = &pendingMapDetails.unknown_4c_.unknown_0_;
-            func_02011ab8((char*)gameState);
-            SetTreasureMapRequestName_02011a74((char*)gameState, 0, var61->unknown_3b_);
-            SetTreasureMapRequestName_02011a74((char*)gameState, 1, var61->unknown_5b_);
-            SetTreasureMapRequestName_02011a74((char*)gameState, 2, FindStringInList_02072a68((StringList_02072a68_2*)((char*)battleRecordsDialog + 0x278), 0xc8));
-            SetTreasureMapRequestName_02011a74((char*)gameState, 3, var61->unknown_9b_);
-        } else if (((TreasureMapMetadata*)&mapMetadata)->GetMapType() == 2) {
-            Struct_ov008_02189c70* var62 = &pendingMapDetails.unknown_4c_.unknown1_0_;
-            func_02011ab8((char*)gameState);
-            SetTreasureMapRequestName_02011a74((char*)gameState, 0, var62->unknown_90_);
-            SetTreasureMapRequestName_02011a74((char*)gameState, 1, var62->unknown_b0_);
-            SetTreasureMapRequestName_02011a74((char*)gameState, 3, var62->unknown_d0_);
-        }
-#else
         if (((TreasureMapMetadata*)&mapMetadata)->GetMapType() == 1) {
             func_02011ab8((char*)gameState);
             SetTreasureMapRequestName_02011a74((char*)gameState, 0, pendingMapDetails.regularTopScreenName_af_);
         } else if (((TreasureMapMetadata*)&mapMetadata)->GetMapType() == 2) {
             SetTreasureMapRequestName_02011a74((char*)gameState, 0, pendingMapDetails.legacyTopScreenName_144_);
         }
-#endif
         *(unsigned int*)((char*)gameState + LOW_REGION(0x61f4,0x6474)) = battleRecordsDialog->pGuest_ebc_->packedGuestNumber_10_ >> 2;
         func_ov017_021a9ff0(0);
         CloseTextWindows_0205d6a0((TextWindowManager_0205d6a0*)((char*)battleRecordsDialog + 0x18), 1);
@@ -752,40 +545,17 @@ extern "C" ARM void UpdateBattleRecordsDialog_ov008_02189c70(Struct_ov008_02189c
             func_020a3720();
             ExportDetailedTreasureMapData((TreasureMapMetadata const*)&mapMetadata, (DetailedTreasureMapData*)&receivedMapDetails, 0, (unsigned char const*)0);
             func_020a395c();
-    #if defined(jpn)
-            if (receivedMapDetails.mapType_1_ == 1) {
-            Struct_ov008_02189c70_19* var65 = &receivedMapDetails.unknown_4c_.unknown_0_;
-                SetMessageString_02046574((Struct_02046574_2*)messageWindow, 2, var65->unknown_3b_);
-                SetMessageString_02046574((Struct_02046574_2*)messageWindow, 3, var65->unknown_5b_);
-                SetMessageString_02046574((Struct_02046574_2*)messageWindow, 4, FindStringInList_02072a68((StringList_02072a68_2*)((char*)battleRecordsDialog + 0x278), 0xc8));
-                SetMessageString_02046574((Struct_02046574_2*)messageWindow, 5, var65->unknown_9b_);
-            } else if (receivedMapDetails.mapType_1_ == 2) {
-            Struct_ov008_02189c70* var66 = &receivedMapDetails.unknown_4c_.unknown1_0_;
-                SetMessageString_02046574((Struct_02046574_2*)messageWindow, 2, var66->unknown_90_);
-                SetMessageString_02046574((Struct_02046574_2*)messageWindow, 3, var66->unknown_b0_);
-                SetMessageString_02046574((Struct_02046574_2*)messageWindow, 5, var66->unknown_d0_);
-            }
-#else
         if (receivedMapDetails.mapType_1_ == 1) {
                 func_020464e8((char*)messageWindow, 2, receivedMapDetails.regularTopScreenName_af_);
             } else if (receivedMapDetails.mapType_1_ == 2) {
                 func_020464e8((char*)messageWindow, 2, receivedMapDetails.legacyTopScreenName_144_);
             }
-#endif
-#if defined(jpn)
-            SetMessageString_02046574((Struct_02046574_2*)messageWindow, 0, (char*)battleRecordsDialog->pGuest_ebc_);
-#else
             char nameText[0x30];
             __clear(nameText, 0x30);
             func_02042764(battleRecordsDialog->pGuest_ebc_, nameText, 1);
             SetMessageString_02046574((Struct_02046574_2*)messageWindow, 0, nameText);
-#endif
             SetMessageString_02046574((Struct_02046574_2*)messageWindow, 1, *(char**)((char*)gameState->GetUnknownGameObject() + 0x134));
-#if defined(jpn)
-            StartMessage_0204500c(messageWindow, FindStringInList_02072a68((StringList_02072a68_2*)((char*)battleRecordsDialog + 0x278), 0xca), 0);
-#else
             StartMessage_0204500c(messageWindow, FindStringInList_02072a68((StringList_02072a68_2*)((char*)battleRecordsDialog + 0x278), 0xca), 0, 0xe3);
-#endif
             messageWindow->isOpen_998_ = 1;
             messageWindow->hasTextSound_19b2_ = 0;
             battleRecordsDialog->pGuest_ebc_->hasTreasureMap_b_7_ = 0;

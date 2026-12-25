@@ -4,9 +4,6 @@
 #include "World/Object3D.h"
 #include "Resource/GameResources.h"
 
-#if defined(jpn)
-#define func_0202ae18 func_0202a9d0
-#endif
 
 struct Struct_020a72ac {
     Object3D unknown_0_;
@@ -26,11 +23,7 @@ struct Struct_0200ffc0;
 
 struct Struct_020a72ac_3 {
     unsigned short currentZoneID_0_;
-#if defined(jpn)
-    char unknown_2_[0x27c4 - 2];
-#else
     char unknown1_2_[0x2784 - 2];
-#endif
     short shipFeatureId_2784_;
     unsigned short shipZoneId_2786_;
     unsigned char isShipAtSea_2788_;

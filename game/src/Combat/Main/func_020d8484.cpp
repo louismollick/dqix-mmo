@@ -2,9 +2,6 @@
 #include "Memory/SafeAllocator.h"
 #include "GameState/GameState.h"
 
-#if defined(jpn)
-#define func_02012da4 func_02012b6c
-#endif
 
 struct Struct_020d8484 {
     signed char unknown_0_;

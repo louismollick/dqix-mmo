@@ -2,15 +2,8 @@
 #include "GameState/GameState.h"
 #include <globaldefs.h>
 
-#if defined(jpn)
-#define func_0202ae18 func_0202a9d0
-#endif
 
-#if defined(jpn)
-#define RG(u, j) (j)
-#else
 #define RG(u, j) (u)
-#endif
 
 struct SoundEffectManager_02108760;
 struct PartyMember_02048350_2;
@@ -25,7 +18,7 @@ extern "C" void PlaySoundEffect_0205eaa0(struct SoundEffectManager_02108760 *man
 extern "C" void InitFieldActionRequest_ov002_02157ce0(char *request);
 extern "C" void ResetActionContext_ov002_021536e0(void *actionContext);
 extern "C" int ApplyFieldActionEffects_ov002_021536ec(void *actionContext, void *request, int arg2);
-extern "C" void func_ov016_0218b5c0(int arg0, int arg1);
+extern "C" void func_ov017_0218b5c0(int arg0, int arg1);
 extern "C" void QueuePartyMemberStatusPacket_ov017_021c9e00(signed char memberIndex, int updateDeathState, int recalculateStats, int redrawPanels);
 extern "C" int gSoundEffectManager_02108760;
 
@@ -52,17 +45,10 @@ struct Struct_ov002_021594e8 {
     int unknown_38_;
 };
 struct Struct_ov002_021594e8_2 {
-#if defined(jpn)
-    char unknown_0_[0x1a80];
-    int unknown_1bb8_;
-    int unknown_1bbc_;
-    char unknown_1a88_[0x1aee - 0x1a88];
-#else
     char unknown1_0_[0x1bb8];
     int unknown_1bb8_;
     int unknown_1bbc_;
     char unknown_1bc0_[0x1c26 - 0x1bc0];
-#endif
     short unknown_1c26_;
     short unknown_1c28_;
     short unknown_1c2a_;
@@ -109,7 +95,7 @@ extern "C" ARM void CastHealAllSpell_ov002_021594e8(struct Struct_ov002_021594e8
         } else {
             struct Struct_ov002_021594e8_3 *targetActionData = (struct Struct_ov002_021594e8_3 *) FindActionData_02079e2c((char*)actionTables, menu->unknown_1c26_);
             if (targetActionData != NULL && (targetActionData->usableContexts_9_2_ & 1)) {
-                func_ov016_0218b5c0(castResult, -1);
+                func_ov017_0218b5c0(castResult, -1);
                 InitFieldActionRequest_ov002_02157ce0((char *) &targetRequest);
                 InitFieldActionRequest_ov002_02157ce0((char *) &targetRequest);
                 targetRequest.actionId_0_     = menu->unknown_1c26_;

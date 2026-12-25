@@ -3,11 +3,7 @@
 #include "NitroSDK/Matrix.h"
 
 struct Struct_ov017_0218db14 {
-#if defined(jpn)
-    unsigned char unknown_0_[0x4188];
-#else
     unsigned char unknown1_0_[0x4438];
-#endif
     Vector3fix unknown_4438_;
 };
 

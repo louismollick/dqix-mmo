@@ -2,18 +2,6 @@
 #include "Graphics/BGLayer.h"
 #include "Graphics/OBJSpriteSet.h"
 
-#if defined(jpn)
-
-// JPN: func_ov000_021811f4
-extern "C" ARM void func_ov000_021811f4(char* arg0, int arg1, void* arg2, int arg3, short arg4, short arg5) {
-    do {
-        void* var1 = ((void*)((BGLayer*)(arg0 + 0xc4 + 0x800))->GetSprite((unsigned char)(arg3 % 10 + 5)));
-        ((BGLayer*)(arg2))->BlitSprite((const BGLayer::Sprite*)(var1), arg4, arg5, (unsigned short)(arg1 + 2));
-        arg4 = arg4 - 1;
-        arg3 = arg3 / 10;
-    } while (arg3 != 0);
-}
-#else
 extern "C" int GetPartyMemberPanelHPLevel_ov000_02174e34(int battleUI, int memberIndex);
 
 struct Struct_ov000_021811f4 {
@@ -38,4 +26,3 @@ extern "C" ARM void func_ov000_021811f4(void* arg0, int arg1, short arg2, int ar
     var1->unknown_25_ = (unsigned char)GetPartyMemberPanelHPLevel_ov000_02174e34((int)arg0, (signed char)arg1);
     ((OBJSpriteSet*)((char*)arg0 + 0x11c))->DrawMetatile((OBJSpriteSet::Metatile*)(var1));
 }
-#endif

@@ -1,13 +1,7 @@
 #include <globaldefs.h>
 #include "GameState/GameState.h"
 
-#if defined(jpn)
-#define func_02053c6c func_02054fe4
-#endif
 
-#if defined(jpn)
-#define func_0202ae18 func_0202a9d0
-#endif
 
 extern "C" int IsPartyMemberInBattle_020a35e0(unsigned char* battleSetup, unsigned char partyMemberIndex);
 extern "C" GameObject* GetPartyMemberBaseByIndex_0200ff1c(GameState* gameState, int index);
@@ -18,11 +12,7 @@ extern "C" int func_ov023_021f44d0(void* arg0);
 
 // USA: func_ov023_021f5150
 extern "C" ARM int func_ov023_021f5150(void* arg0, unsigned char* arg1, int* arg2, int* arg3) {
-#if defined(jpn)
- enum {Enum_ov023_021f5150_2384=0x8b8};
-#else
  enum {Enum_ov023_021f5150_2384=0x950};
-#endif
     GameState* var0 = GameState::GetInstance();
     char* var1 = (char*)GetParty_02010828(var0);
     func_0202ae18();

@@ -1,10 +1,6 @@
 #include <globaldefs.h>
 
-#if defined(jpn)
-enum { Enum_02018f6c_1092 = 0x464 };
-#else
 enum { Enum_02018f6c_1092 = 0x444 };
-#endif
 
 struct Struct_02018f6c { unsigned int unknown_0_[12]; };
 struct Struct_02018f6c RotationMatrixY(int angle);

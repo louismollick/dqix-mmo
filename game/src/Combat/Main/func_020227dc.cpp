@@ -8,9 +8,6 @@
 #include "Resource/Brightness.h"
 #include "Graphics/OBJSpriteSet.h"
 
-#if defined(jpn)
-#define func_0203bd08 func_0203b760
-#endif
 
 extern "C" unsigned short* GetZone3D_02012fe4(void);
 extern "C" char* func_0203bd08(void);
@@ -73,11 +70,7 @@ extern char data_020ef69f;
 extern int data_020ef498;
 extern char data_020ef6b5;
 
-#if defined(jpn)
-enum { Enum_020227dc_172 = 0xac, Enum_020227dc_0_2 = 4 };
-#else
 enum { Enum_020227dc_0 = 0, Enum_020227dc_0_2 = 0 };
-#endif
 
 struct Struct_020fdc4c_7 {
     char unknown_0_[0x8 - Enum_020227dc_0_2];
@@ -140,11 +133,7 @@ extern "C" ARM void LoadWorldMapDisplay_020227dc(Struct_02020554* subScreenDispl
     subScreenDisplay->spriteSet_94_.pMetatiles_40_ = subScreenDisplay->metatiles_e8_;
     subScreenDisplay->spriteSet_94_.metatileCount_4c_ = 0x1c;
     subScreenDisplay->scrollMode_14_ = 1;
-#if defined(jpn)
-    LoadMinimapSprites_02020aec(subScreenDisplay, subScreenDisplay->worldMapSpriteLoadTaskId_a24_, allocator);
-#else
     LoadMinimapSprites_02020aec(subScreenDisplay, &subScreenDisplay->worldMapSpriteLoadTaskId_a24_, allocator);
-#endif
 
     DrawAllPartyMemberPanelTexts_02020aa0(subScreenDisplay);
     subScreenDisplay->imageCount_24_ = 1;

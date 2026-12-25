@@ -7,9 +7,6 @@
 #include "NitroSDK/Graphics.h"
 #include "Resource/Brightness.h"
 
-#if defined(jpn)
-#define func_020a1df8 func_020a3b70
-#endif
 
 struct Struct_02018300_3;
 struct Struct_ov017_021b2c88;
@@ -42,11 +39,7 @@ extern AllocatorUnion gMainHeap_02114e20;
 
 // USA: UpdateShopTask_ov017_021b2ce8
 extern "C" ARM void UpdateShopTask_ov017_021b2ce8(Struct_ov017_021b2ce8* task) {
-#if defined(jpn)
- enum { Enum_ov017_021b2ce8_4176 = 0xfcc };
-#else
  enum { Enum_ov017_021b2ce8_4176 = 0x1050 };
-#endif
     GameState* gameState = GameState::GetInstance();
     GameResources* gameResources = GetResources_0200fb8c((int*)gameState);
     SetFlags04(gameResources, 0xc0);

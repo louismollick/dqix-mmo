@@ -13,21 +13,10 @@ extern "C" int SetMenuGridFirstColumnCell_ov004_0216b2c8(void* menu, int gridId,
 extern "C" int DrawTitleMenuWindow_ov004_0216b7bc(void* menu, int id, int characterDataOffset, int hasWideLineSpacing);
 
 struct Struct_ov004_02171034_3 {
-#if defined(jpn)
-#else
     unsigned char unknown_0_[2];
-#endif
     unsigned char isReturningToTitle_2_;
-#if defined(jpn)
-    unsigned char unknown_1_[4];
-#else
-#endif
     unsigned char titleState_3_;
-#if defined(jpn)
-    unsigned char unknown_6_[6];
-#else
     unsigned char unknown_4_[0xc];
-#endif
     struct SaveProgress_020a9ea4* pSaveProgress_10_;
 };
 extern struct Struct_ov004_02171034_3 data_ov004_02171034;
@@ -35,11 +24,7 @@ extern struct Struct_ov004_02171034_3 data_ov004_02171034;
 // USA: func_ov004_0216d004
 extern "C" ARM int func_ov004_0216d004(void* arg0) {
     char* var0 = (char*)GetMessageWindow_020421a0();
-#if defined(jpn)
-    var0[0x1000 + 0x7fb] = 0;
-#else
     var0[0x1000 + 0x9ca] = 0;
-#endif
     PlaySoundEffect_0205eaa0(&gSoundEffectManager_02108760, 5, 0);
 
     SetTitleIdleTimeoutEnabled_02012028((void*)GameState::GetInstance(), 0);

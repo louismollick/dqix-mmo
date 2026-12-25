@@ -2,14 +2,7 @@
 #include "Filesystem/BackgroundLoader.h"
 #include "GameState/GameState.h"
 
-#if defined(jpn)
-#define func_020d6c00 func_020d8608
-#endif
 
-#if defined(jpn)
-#define data_020f2838 data_020f2a30
-#define data_020ee678 data_020ee784
-#endif
 
 struct Struct_020d9e44;
 extern "C" void EndQuestCancelTask_020d9fc8(struct Struct_020d9e44* task);

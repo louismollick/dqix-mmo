@@ -1,8 +1,5 @@
 #include <globaldefs.h>
 
-#if defined(jpn)
-#define func_0202ae18 func_0202a9d0
-#endif
 
 extern "C" int IsLocalWirelessOn_0202b7d8(int*);
 
@@ -43,12 +40,10 @@ extern "C" ARM void func_02078d84(struct Struct_02078d84* arg0) {
     case 3:
     case 4:
     case 5:
-#if !defined(jpn)
         if (SetFieldMonsterState_02076ccc(arg0, 2) != 0) {
             return;
         }
         arg0->unknown_164_ = func_02078e60(arg0, &var1);
-#endif
         SetFieldMonsterState_02076ccc(arg0, 2);
         return;
     case 2:

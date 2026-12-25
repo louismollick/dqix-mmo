@@ -2,13 +2,7 @@
 #include "Graphics/LightingManager.h"
 #include "GameState/GameState.h"
 
-#if defined(jpn)
-#define func_0206dfb0 func_0206f104
-#endif
 
-#if defined(jpn)
-#define func_0205ec34 func_0205ff20
-#endif
 
 
 extern "C" void* GetZoneEntry_0200fd0c(GameState* gameState);
@@ -33,11 +27,7 @@ struct Struct_ov017_021c51c0 {
 
 // USA: func_ov017_021c51c0
 extern "C" ARM void func_ov017_021c51c0(int arg0, Struct_ov017_021c51c0* arg1, GameState* arg2, unsigned char* arg3, struct LocalWireless_0202c1a4* arg4) {
-#if defined(jpn)
- enum {Enum_ov017_021c51c0_1804=0x4fc};
-#else
  enum {Enum_ov017_021c51c0_1804=0x70c};
-#endif
 	unsigned char* var0 = arg3 + 0x3000;
 	void* var1 = *(void**)(var0 + Enum_ov017_021c51c0_1804);
 	void* var2 = GetZoneEntry_0200fd0c(arg2);

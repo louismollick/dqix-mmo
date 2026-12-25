@@ -5,9 +5,6 @@
 #include "Resource/Brightness.h"
 #include "Resource/GameResources.h"
 
-#if defined(jpn)
-#define func_020100bc func_0200ff18
-#endif
 
 extern "C" float _fsub(float arg0, float arg1);
 extern "C" int _fleq(float arg0, float arg1);

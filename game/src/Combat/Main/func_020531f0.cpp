@@ -30,11 +30,7 @@ struct Struct_020531f0_2 {
     unsigned short moveSpeed_b2_;
     char unknown_b4_[0xc1 - 0xb4];
     struct Struct_020531f0 unknown_c1_;
-#if defined(jpn)
-    char unknown_c2_[0x16c - 0xc2];
-#else
     char unknown1_c2_[0x178 - 0xc2];
-#endif
     signed char unknown_178_[4];
     signed char unknown_17c_;
     signed char unknown_17d_;
@@ -51,11 +47,7 @@ struct Struct_020531f0_2 {
 
 // USA: StopGesture_020531f0
 extern "C" ARM void StopGesture_020531f0(struct Struct_020531f0_2* gameObject) {
-#if defined(jpn)
-    enum { Enum_020531f0_408 = 0x18c, Enum_020531f0_6577 = 0x17e1 };
-#else
     enum { Enum_020531f0_408 = 0x198, Enum_020531f0_6577 = 0x19b1 };
-#endif
     BackgroundLoader* backgroundLoader;
     GameState* gameState;
     signed char gestureIds[4];

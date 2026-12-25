@@ -1,15 +1,6 @@
 #include <globaldefs.h>
 #include "Resource/GameResources.h"
 
-#if defined(jpn)
-enum { Enum_ov003_021733d0_238 = 0xea };
-enum { Enum_ov003_021733d0_204 = 0xca };
-enum { Enum_ov003_021733d0_2112 = 0x860 };
-enum { Enum_ov003_021733d0_213 = 0xd1 };
-enum { Enum_ov003_021733d0_208 = 0xcc };
-enum { Enum_ov003_021733d0_1120 = 0x35c };
-enum { Enum_ov003_021733d0_236 = 0xe8 };
-#else
 enum { Enum_ov003_021733d0_238 = 0xee };
 enum { Enum_ov003_021733d0_204 = 0xcc };
 enum { Enum_ov003_021733d0_2112 = 0x840 };
@@ -17,7 +8,6 @@ enum { Enum_ov003_021733d0_213 = 0xd5 };
 enum { Enum_ov003_021733d0_208 = 0xd0 };
 enum { Enum_ov003_021733d0_1120 = 0x460 };
 enum { Enum_ov003_021733d0_236 = 0xec };
-#endif
 
 struct GameResources;
 void SetMainBrightness(GameResources*, int, int);

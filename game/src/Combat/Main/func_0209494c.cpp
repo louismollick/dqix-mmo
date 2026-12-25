@@ -1,11 +1,7 @@
 #include <globaldefs.h>
 
 struct Struct_0209494c {
-#if defined(jpn)
-    char unknown1_0_[0x139];
-#else
     char unknown_0_[0x3c9];
-#endif
     unsigned char isRunning_3c9_0_ : 1;
     unsigned char unknown_3c9_1_ : 7;
     unsigned char unknown_3ca_;

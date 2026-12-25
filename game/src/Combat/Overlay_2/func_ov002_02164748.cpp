@@ -2,9 +2,6 @@
 #include <globaldefs.h>
 #include "Input/Input.h"
 
-#if defined(jpn)
-#define func_02053c6c func_02054fe4
-#endif
 
 struct Struct_ov002_0215624c_11;
 struct Struct_ov002_0215624c_15;
@@ -37,11 +34,7 @@ extern "C" void RebuildMenuWindowText_ov002_0215b9a4(char *menu, unsigned char w
 extern "C" void QueuePartyMemberStatusPacket_ov017_021c9e00(int memberIndex, int updateDeathState, int recalculateStats, int redrawPanels);
 extern "C" char gSoundEffectManager_02108760[];
 
-#if defined(jpn)
-#define RG(u, j) (j)
-#else
 #define RG(u, j) (u)
-#endif
 
 #define FLAG(m) (**(int **) ((char *) (m) + 0x130) & 1)
 #define SLOT(f, i) (*(short *) ((f) + (i) * 2 + 0x400 + 0x54))

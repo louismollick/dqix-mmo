@@ -2,11 +2,7 @@
 
 struct Struct_0206528c_2 {
     unsigned short unknown_0_;
-#if defined(jpn)
-    char unknown1_2_[0x1a];
-#else
     char unknown_2_[0xe];
-#endif
     struct Struct_0206528c_2* unknown_10_;
 };
 

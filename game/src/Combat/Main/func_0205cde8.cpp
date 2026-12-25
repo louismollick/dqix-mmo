@@ -1,10 +1,6 @@
 #include <globaldefs.h>
 
-#if defined(jpn)
-enum { Enum_0205cde8_6624 = 0x1804 };
-#else
 enum { Enum_0205cde8_6624 = 0x19e0 };
-#endif
 extern "C" void SetMessageWindowFrameRect_02042b10(void*, void*);
 
 extern "C" int GetMessageWindow_020421a0();

@@ -2,15 +2,8 @@
 #include "GameState/GameState.h"
 #include "Resource/GameResources.h"
 
-#if defined(jpn)
-#define func_ov017_021b8468 func_ov017_021b8978
-#endif
 
-#if defined(jpn)
-enum { Enum_ov017_021b0fe0_1788 = 0x4ec, Enum_ov017_021b0fe0_1816 = 0x508, Enum_ov017_021b0fe0_1096 = 0x488 };
-#else
 enum { Enum_ov017_021b0fe0_1788 = 0x6fc, Enum_ov017_021b0fe0_1816 = 0x718, Enum_ov017_021b0fe0_1096 = 0x448 };
-#endif
 
 extern "C" void func_ov017_021c45b4(int arg0);
 extern "C" void func_ov017_021cc97c(int arg0);

@@ -1,8 +1,4 @@
-#if defined(jpn)
-enum { Enum_ov017_021b6f9c_17408 = 0x4100, Enum_ov017_021b6f9c_174 = 0xfe, Enum_ov017_021b6f9c_1788 = 0x4ec, Enum_ov017_021b6f9c_2908 = 0x93c };
-#else
 enum { Enum_ov017_021b6f9c_17408 = 0x4400, Enum_ov017_021b6f9c_174 = 0xae, Enum_ov017_021b6f9c_1788 = 0x6fc, Enum_ov017_021b6f9c_2908 = 0xb5c };
-#endif
 
 #include <globaldefs.h>
 #include "Memory/SafeAllocator.h"
@@ -10,17 +6,8 @@ enum { Enum_ov017_021b6f9c_17408 = 0x4400, Enum_ov017_021b6f9c_174 = 0xae, Enum_
 #include "GameState/GameState.h"
 #include "Resource/Brightness.h"
 
-#if defined(jpn)
-#define func_020d6c00 func_020d8608
-#endif
 
-#if defined(jpn)
-#define func_020a1e54 func_020a3bcc
-#endif
 
-#if defined(jpn)
-#define func_02012da4 func_02012b6c
-#endif
 
 extern "C" void func_ov000_021604f0(void);
 extern "C" void func_02012da4(AllocatorUnion* arg0, void* arg1);

@@ -1,13 +1,6 @@
 #include <globaldefs.h>
-#if defined(jpn)
-#define REGION_LAYOUT(j,u) j
-#define REGION_FLAG(obj,flag) ((obj)->flags_b18_ & (flag))
-#define data_ov008_0218b400 data_ov008_0218c080
-#define func_ov008_0218712c func_ov008_02188008
-#else
 #define REGION_LAYOUT(j,u) u
 #define REGION_FLAG(obj,flag) ((obj)->inline_ov008_02185a70(flag))
-#endif
 #include <Memory/SafeAllocator.h>
 #include <GameState/GameState.h>
 #include <Filesystem/BackgroundLoader.h>
@@ -175,9 +168,6 @@ extern "C" Struct_ov006_02158478* FindTextWindow_0205d81c(TextWindowManager_0205
 struct Struct_ov008_02184a4c_13;
 extern "C" void func_ov008_02187664(Struct_ov008_02184a4c_13*, int);
 extern "C" void PlaySoundEffect_0205eaa0(SoundEffectManager_02108760* manager, int soundEffectIndex, int handle);
-#if defined(jpn)
-extern "C" void LoadStringByIdFromFile_020727f8(void* stringList, const char* path, int stringId, void* destination, unsigned char skippedStringCount);
-#endif
 
 extern "C" {
 void SetMenuCursorIndex_0205bb04(Struct_ov009_02186e00_2* cursor, int index);
@@ -202,22 +192,13 @@ static inline Struct_ov008_021843f8_2* inline_ov008_02186388(Struct_ov008_021843
 // USA: ShowClearRecords_ov008_02186388
 extern "C" ARM void ShowClearRecords_ov008_02186388(Struct_ov008_021842a0_2* battleRecords)
 {
-#if defined(jpn)
-    Struct_ov008_021843f8* recordsBase;
-#endif
     GameState* gameState = GameState::GetInstance();
     GameResources* gameResources = GetResources_0200fb8c((int*)gameState);
     BackgroundLoader::GetInstance();
     MessageWindow_02021b84* messageWindow = GetMessageWindow_020421a0();
-#if defined(jpn)
-    recordsBase = inline_ov008_021843f8(gameState);
-#define CLEAR_RECORDS inline_ov008_02186388(recordsBase, 0)
-#define CLEAR_TITLE recordsBase->battleRecords_3c_.unknown_90_[0].clearAccoladeId_12_7_
-#else
     Struct_ov008_021843f8_2* clearRecords = inline_ov008_02186388(inline_ov008_021843f8(gameState), 0);
 #define CLEAR_RECORDS clearRecords
 #define CLEAR_TITLE clearRecords->clearAccoladeId_12_7_
-#endif
     messageWindow->nextPageMarkerCounter_19ae_ = 0;
     unsigned char step = battleRecords->step_b11_;
     if (step == 0)
@@ -253,17 +234,6 @@ extern "C" ARM void ShowClearRecords_ov008_02186388(Struct_ov008_021842a0_2* bat
         if (battleRecords->commentId_b14_ != CLEAR_TITLE)
         {
             memset(battleRecords->unknown_b8_, 0, REGION_LAYOUT(0x800, 0x960));
-#if defined(jpn)
-            char* commentFilePath = battleRecords->unknown_b8_;
-            char* commentText = commentFilePath + 0x80;
-            Struct_ov008_02185dc0 stringList;
-            ResetStringList_020727d8((StringList_020727d8*)&stringList);
-            LoadStringByIdFromFile_020727f8(&stringList, data_ov008_0218b400, 1001, commentFilePath, 0);
-            Struct_ov000_02179cdc_4* protagonist = (Struct_ov000_02179cdc_4*)GetPartyMemberBaseByIndex_0200ff1c(gameState, GetProtagonistObjectIndex_020100a8(gameState));
-            ResetStringList_020727d8((StringList_020727d8*)&stringList);
-            unsigned char gender = protagonist->unknown_150_->gender_49c_0_;
-            LoadStringByIdFromFile_020727f8(&stringList, commentFilePath, CLEAR_TITLE, commentText, gender);
-#else
             char* gp2Path = battleRecords->unknown_b8_;
             char* innerFilePath = gp2Path + 0x80;
             char* commentText = gp2Path + 0x100;
@@ -287,13 +257,8 @@ extern "C" ARM void ShowClearRecords_ov008_02186388(Struct_ov008_021842a0_2* bat
                 LoadStringById_02072928(&stringList, (Struct_02013fb4*)scriptData, scriptSize, CLEAR_TITLE, commentText, gender);
             }
             BackgroundLoader::RemoveLockGlobal();
-#endif
             AppendText_02042058(commentText, ((StringList*)((Struct_0201099c_3*)&battleRecords->unknown_a0_))->GetString(1000));
-#if defined(jpn)
-            StartMessage_0204500c(messageWindow, commentText, 0);
-#else
             StartMessage_0204500c(messageWindow, commentText, 0, 0xe3);
-#endif
             messageWindow->hasTextSound_19b2_ = 1;
             messageWindow->hasSpeakerlessTextSound_19c8_ = 1;
             messageWindow->textSoundType_99c_ = 2;
@@ -379,20 +344,10 @@ extern "C" ARM void ShowClearRecords_ov008_02186388(Struct_ov008_021842a0_2* bat
             if (battleRecords->unknown_744_[i] == 7)
             {
                 SetMenuCursorIndex_0205bb04(&battleRecords->unknown_750_, i);
-#if defined(jpn)
-                int lastVisibleIndex = 5;
-                int firstVisibleIndex = battleRecords->firstVisibleIndex_b29_;
-                lastVisibleIndex += firstVisibleIndex;
-                if (i > lastVisibleIndex)
-                    battleRecords->firstVisibleIndex_b29_ = i - 5;
-                else if (i < firstVisibleIndex)
-                    battleRecords->firstVisibleIndex_b29_ = i;
-#else
                 if (i > battleRecords->firstVisibleIndex_b29_ + 5)
                     battleRecords->firstVisibleIndex_b29_ = i - 5;
                 else if (i < battleRecords->firstVisibleIndex_b29_)
                     battleRecords->firstVisibleIndex_b29_ = i;
-#endif
                 return;
             }
         }

@@ -35,11 +35,7 @@ struct Struct_ov000_02171210_2 {
     signed char unknown_2e_;
     char unknown_2f_[0x4c - 0x2f];
     int unknown_4c_;
-#if defined(jpn)
-    char unknown1_50_[0x474 - 0x50];
-#else
     char unknown_50_[0x434 - 0x50];
-#endif
     int unknown_434_;
 };
 
@@ -70,18 +66,10 @@ extern "C" ARM int func_ov000_02171210(struct Struct_ov000_02171210* arg0, struc
         if (var1 == 6) {
             GameObject* var2 = GetPartyMemberBaseByIndex_0200ff1c(GameState::GetInstance(), arg1->unknown_4c_);
             if (var2 != NULL) {
-#if defined(jpn)
-                if (HasLearnedSkillEntry_02083b00(*(unsigned char**)((char*)var2 + 0x144), 0xe6)) {
-                    var1 = 3;
-                } else {
-                    var1 = 2;
-                }
-#else
                 var1 = 2;
                 if (HasLearnedSkillEntry_02083b00(*(unsigned char**)((char*)var2 + 0x150), 0xe6)) {
                     var1 = 3;
                 }
-#endif
             }
         }
         int var3 = 1;

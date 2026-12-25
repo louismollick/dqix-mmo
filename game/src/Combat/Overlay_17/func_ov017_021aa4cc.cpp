@@ -1,11 +1,6 @@
 #include <globaldefs.h>
-#if defined(jpn)
-#define REGION_FIELD_0 0x4ec
-#define REGION_FIELD_1 0x8ec
-#else
 #define REGION_FIELD_0 0x6fc
 #define REGION_FIELD_1 0xb0c
-#endif
 
 
 struct Queue_0201bdac_2;

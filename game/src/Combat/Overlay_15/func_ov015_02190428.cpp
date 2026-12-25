@@ -1,9 +1,4 @@
-#if defined(jpn)
-#define R(j,u) (j)
-#define func_0202920c func_02028dc4
-#else
 #define R(j,u) (u)
-#endif
 #include <globaldefs.h>
 
 extern "C" int func_ov015_02190c98(void* arg0);

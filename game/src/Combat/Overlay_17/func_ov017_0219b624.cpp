@@ -11,12 +11,7 @@
 
 struct TextureVRAMArea_0203d028;
 struct Struct_02000c9c_8;
-#if defined(jpn)
-enum { Enum_ov017_0219b624_1276 = 0x4ac };
-#define data_ov017_021d656c data_ov017_021d69bc
-#else
 enum { Enum_ov017_0219b624_1276 = 0x4fc };
-#endif
 struct FieldIconEntry_ov017_021d656c { int spriteIndex_0_; const char* pFileName_4_; };
 extern const FieldIconEntry_ov017_021d656c data_ov017_021d656c[];
 void* LoadFileIntoMemory(const char*, void*, unsigned int*);
@@ -41,9 +36,7 @@ extern "C" ARM void LoadFieldIcons_ov017_0219b624(GameResources* gameResources) 
     Struct_02012fa4* sprites;
     Zone3D* zone;
     SafeAllocator* allocator;
-#if !defined(jpn)
     GameState* gameState = GameState::GetInstance();
-#endif
     zone = GetZone3D_02012fe4();
     BackgroundLoader::GetInstance();
     allocator = &gameResources->allocator_array_38[5];
@@ -75,7 +68,6 @@ extern "C" ARM void LoadFieldIcons_ov017_0219b624(GameResources* gameResources) 
         const void* spriteFile = GetFileFromNARCInMemory(spritePath);
         if (spriteFile != 0) ((SPRSprite*)(&sprites[spriteIndex]))->LoadFromSPR((const void*)(spriteFile), (SafeAllocator*)(allocator));
     }
-#if !defined(jpn)
     sprintf(spritePath, gArchivePathFormat_ov017_021d751f, gMenuWingSpriteFileName_ov017_021d7526);
     switch (func_0200fb08((Struct_02000c9c_8*)gameState)) {
     case 3: sprintf(spritePath, gArchivePathFormat_ov017_021d751f, gGermanMenuWingSpriteFileName_ov017_021d7530); break;
@@ -86,7 +78,6 @@ extern "C" ARM void LoadFieldIcons_ov017_0219b624(GameResources* gameResources) 
         const void* wingSpriteFile = GetFileFromNARCInMemory(spritePath);
         if (wingSpriteFile != 0) ((SPRSprite*)(&gameResources->substruct_array_2b90[0]))->LoadFromSPR((const void*)(wingSpriteFile), (SafeAllocator*)(allocator));
     }
-#endif
     const void* file;
     file = GetFileFromNARCInMemory(gEventIconSpritePath_ov017_021d7544);
     if (file != 0) {

@@ -11,11 +11,7 @@ struct Struct_ov000_02174e50 {
     unsigned char flags_24_;
     char unknown_25_[0x40 - 0x25];
     float flashAngle_40_;
-#if defined(jpn)
-    char unknown_44_[0xc0 - 0x44];
-#else
     char unknown1_44_[0x80 - 0x44];
-#endif
     unsigned short flashColor_80_;
 };
 

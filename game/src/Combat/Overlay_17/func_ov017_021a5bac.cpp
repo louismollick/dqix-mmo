@@ -1,8 +1,4 @@
-#if defined(jpn)
-enum { Enum_ov017_021a5bac_16832 = 0x3fa0, Enum_ov017_021a5bac_16824 = 0x3f98, Enum_ov017_021a5bac_16828 = 0x3f9c, Enum_ov017_021a5bac_16820 = 0x3f94, Enum_ov017_021a5bac_16532 = 0x3e74, Enum_ov017_021a5bac_16528 = 0x3e70 };
-#else
 enum { Enum_ov017_021a5bac_16832 = 0x41c0, Enum_ov017_021a5bac_16824 = 0x41b8, Enum_ov017_021a5bac_16828 = 0x41bc, Enum_ov017_021a5bac_16820 = 0x41b4, Enum_ov017_021a5bac_16532 = 0x4094, Enum_ov017_021a5bac_16528 = 0x4090 };
-#endif
 
 #include <globaldefs.h>
 #include "Filesystem/BackgroundLoader.h"

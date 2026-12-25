@@ -5,9 +5,6 @@
 #include "NitroSDK/Memory/AllocatorUnion.h"
 #include "NitroSDK/Cache.h"
 
-#if defined(jpn)
-#define func_02012da4 func_02012b6c
-#endif
 
 extern "C" GameObject* GetWingsObject_ov017_021bdbc0(unsigned char* gameResources);
 extern "C" void* AllocateRoundedSize_02012d88(AllocatorUnion* allocator, unsigned int size);

@@ -11,6 +11,6 @@ struct Struct_020d135c_3 {
 
 // USA: func_020d1540
 extern "C" ARM unsigned int func_020d1540(int arg0, struct Struct_020d135c_3* arg1) {
-    if (arg1->unknown_0_ == 0) ((Type_020d1540)&ReleaseGBABus)(arg0);
+    if (arg1->unknown_0_ == 0) ReleaseGBABus(arg0);
     return SetIRQInterruptState(arg1->unknown_4_);
 }

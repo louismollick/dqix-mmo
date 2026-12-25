@@ -14,20 +14,12 @@ extern "C" void SetTouchMenuCursorIndex_0205bcdc(struct MenuCursor_0205bcdc* cur
 extern "C" void SetMenuCursorIndex_0205bb04(void* cursor, int index);
 
 struct Struct_ov000_0217636c_2 {
-#if defined(jpn)
-    char unknown_0_[0x28];
-#else
     char unknown1_0_[0x5c];
-#endif
     void* pTextBuffer_5c_;
 };
 extern "C" struct Struct_ov000_0217636c_2* GetMessageWindow_020421a0();
 
-#if defined(jpn)
-extern "C" void OpenTextWindow_0205d304(void* windowManager, void* text, int arg2, int isVerticallyCentered, int hasPageArrows, int isSizedToText, int margins);
-#else
 extern "C" void OpenTextWindow_0205d304(void* windowManager, void* text, int arg2, int isVerticallyCentered, int hasPageArrows, int isSizedToText, int margins, int font);
-#endif
 
 struct Struct_ov000_0217636c_3 {
     int unknown_0_;
@@ -88,16 +80,8 @@ extern "C" ARM void func_ov000_0217636c(struct Struct_ov000_0215ab88* arg0, int 
         var0->nextLineHeight_ae_ = 0xe;
         var0->nextWindowId_b1_ = 0xd;
         void* var3 = GetMessageWindow_020421a0()->pTextBuffer_5c_;
-#if defined(jpn)
-        memset(var3, 0, 0x800);
-#else
         memset(var3, 0, 0x960);
-#endif
         func_ov000_02176500(arg0, var3, arg1);
-#if defined(jpn)
-        OpenTextWindow_0205d304(arg0->unknown_38_, var3, 0, 1, 0, 1, 0);
-#else
         OpenTextWindow_0205d304(arg0->unknown_38_, var3, 0, 1, 0, 1, 0, 0);
-#endif
     }
 }

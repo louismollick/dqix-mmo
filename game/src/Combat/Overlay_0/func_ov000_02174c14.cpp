@@ -1,9 +1,5 @@
 #include <globaldefs.h>
-#if defined(jpn)
-enum { Enum_ov000_02174c14_7520 = 0x1f98, Enum_ov000_02174c14_7528 = 0x1fa0, Enum_ov000_02174c14_7538 = 0x1faa };
-#else
 enum { Enum_ov000_02174c14_7520 = 0x1d60, Enum_ov000_02174c14_7528 = 0x1d68, Enum_ov000_02174c14_7538 = 0x1d72 };
-#endif
 #include "std_library_functions.h"
 
 struct TextWindowManager_0205d6a0;
@@ -18,11 +14,7 @@ struct Struct_ov000_02174c14 {
     int x_44_;
     int y_48_;
     int memberIndex_4c_;
-#if defined(jpn)
-    char unknown_50_[0xc7 - 0x50];
-#else
     char unknown1_50_[0x87 - 0x50];
-#endif
     unsigned char isInParty_87_;
     char unknown_88_[0x448 - 0x88];
 };

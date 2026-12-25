@@ -1,8 +1,5 @@
 #include <globaldefs.h>
 
-#if defined(jpn)
-#define func_ov012_0218a1f4 func_ov012_0218ae20
-#endif
 
 struct StringListEntry_02072a68 {
     short id_0_;
@@ -29,28 +26,12 @@ extern "C" int AppendMenuEntry_02041b70(char* buffer, int entryIndex, const char
 extern "C" int func_020420e8(char* arg0, int arg1);
 extern "C" int AppendPositionTag_02041a90(char* buffer, int x, int y);
 extern "C" int AppendText_02042058(char* buffer, const char* text);
-#if defined(jpn)
-extern "C" int AppendFontSizeTag_02041d9c(char* buffer, int fontSize);
-#endif
 
 // USA: func_ov012_0218a1f4
 extern "C" ARM void func_ov012_0218a1f4(unsigned char* arg0, char* arg1) {
     if (arg1 == 0) return;
 
     struct MessageWindow_020465c0* var0 = (struct MessageWindow_020465c0*)GetMessageWindow_020421a0();
-#if defined(jpn)
-    SetMessageNumber_020465c0(var0, 0, arg0[0x1457]);
-    SetMessageNumberWidth_020465f0((unsigned char*)var0, 0, 2);
-    SetMessageNumberAlignment_020465d8((unsigned char*)var0, 0, 1);
-    AppendFontSizeTag_02041d9c(arg1, 0xc);
-    if (arg0[0x1341] == 9) {
-        void* var1 = FindStringInList_02072a68((struct StringList_02072a68_2*)(arg0 + 0x1314), 0x69);
-        AppendMenuEntry_02041b70(arg1, 0, (const char*)var1);
-    } else {
-        void* var2 = FindStringInList_02072a68((struct StringList_02072a68_2*)(arg0 + 0x1314), 0x66);
-        AppendMenuEntry_02041b70(arg1, 0, (const char*)var2);
-    }
-#else
     SetMessageNumber_020465c0(var0, 0, *(unsigned short*)(arg0 + 0x13fc));
     SetMessageNumberWidth_020465f0((unsigned char*)var0, 0, 4);
     SetMessageNumberAlignment_020465d8((unsigned char*)var0, 0, 1);
@@ -66,5 +47,4 @@ extern "C" ARM void func_ov012_0218a1f4(unsigned char* arg0, char* arg1) {
     int var6 = func_020420e8((char*)var5, 0);
     AppendPositionTag_02041a90(arg1, (0x60 - var6) >> 1, 1);
     AppendText_02042058(arg1, (const char*)var5);
-#endif
 }

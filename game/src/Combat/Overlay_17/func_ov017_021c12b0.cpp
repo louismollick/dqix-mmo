@@ -8,11 +8,7 @@ extern "C" void func_ov017_021d2738(unsigned char arg0, unsigned char arg1);
 extern "C" ARM void func_ov017_021c12b0(unsigned char arg0) {
 	void* var0 = GetGameResources();
 	int* var1 = *(int**)((char*)var0 + 0x3000
-#if defined(jpn)
-        + 0x50c
-#else
         + 0x71c
-#endif
 );
 	short var2 = *(short*)((char*)var1 + 0x22);
 	GameState* var3 = GameState::GetInstance();

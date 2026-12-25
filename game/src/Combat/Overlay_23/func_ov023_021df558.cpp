@@ -42,13 +42,8 @@ struct Struct_ov023_021df558_4 {
     Struct_ov023_021df558_3* pItemData_4c_;
     char unknown_50_[0xcc - 0x50];
     Struct_ov023_021df558 layout_cc_;
-#if defined(jpn)
-    char unknown1_118_[0x62c - 0x118];
-    char descriptionText_62c_[0x6d8 - 0x62c];
-#else
     char unknown_118_[0x630 - 0x118];
     char descriptionText_630_[0x75c - 0x630];
-#endif
 
     unsigned int characterDataOffset_75c_;
 };
@@ -56,15 +51,6 @@ struct Struct_ov023_021df558_4 {
 struct Struct_ov023_021db45c;
 
 struct Struct_ov023_021ff9e0_13 {
-#if defined(jpn)
-    void* unknown_0_;
-    int unknown_4_;
-    int descriptionPaletteIndex_18_;
-    int unknown_c_;
-    void* unknown_10_;
-    void* pCharacterData_4_;
-    void* unknown_18_;
-#else
     void* unknown1_0_;
     void* pCharacterData_4_;
     void* unknown_8_;
@@ -72,7 +58,6 @@ struct Struct_ov023_021ff9e0_13 {
     int unknown1_10_;
     void* unknown_14_;
     int descriptionPaletteIndex_18_;
-#endif
 
 };
 extern "C" Struct_ov023_021ff9e0_13 data_ov023_021ff9e0;
@@ -128,13 +113,9 @@ extern "C" ARM void DrawItemInfoPanelDescriptionAndPrices_ov023_021df558(Struct_
                 rowGroupId = 0x1c;
                 textGroupId = 7;
             }
-#if defined(jpn)
-            SetLayoutGroupText_ov023_021e23d0(&panel->layout_cc_, textGroupId, (int)panel->descriptionText_62c_, 12, 15);
-#else
             char formattedDescription[0x100] = {0};
             func_02046608(GetMessageWindow_020421a0(), 10, panel->descriptionText_630_, formattedDescription, 0x68, 0, 0);
             SetLayoutGroupText_ov023_021e23d0(&panel->layout_cc_, textGroupId, (int)formattedDescription, 10, 15);
-#endif
 
             SHOW_ELEMENT(&panel->layout_cc_, rowGroupId);
             short descriptionY;
@@ -144,11 +125,7 @@ extern "C" ARM void DrawItemInfoPanelDescriptionAndPrices_ov023_021df558(Struct_
             {
                 panel->layout_cc_.pTextWindow_4_ = &textWindow;
                 panel->layout_cc_.unknown_12_ = 1;
-#if defined(jpn)
-
-#else
                 panel->layout_cc_.lineHeight_48_ = 0xe;
-#endif
 
                 DrawLayoutElements_ov023_021e257c(&panel->layout_cc_);
             }

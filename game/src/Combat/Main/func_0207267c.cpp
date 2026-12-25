@@ -3,9 +3,6 @@
 #include "Resource/Script.h"
 #include "Memory/SafeAllocator.h"
 
-#if defined(jpn)
-#define func_020d2ff0 func_020d4a54
-#endif
 
 struct Struct_0207267c { short id_0_; int pText_4_; };
 struct Struct_02072a28;

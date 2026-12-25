@@ -41,11 +41,7 @@ extern "C" ARM Struct_ov000_02171c04* func_ov000_02171d90(Struct_ov000_02171c04_
             ++var3;
         } while (--var2);
         for (unsigned char var6 = 0; var6 < 8; ++var6) {
-#if defined(jpn)
-            Struct_ov000_02171c04_2* var7 = *reinterpret_cast<Struct_ov000_02171c04_2**>(var0 + 0x144);
-#else
             Struct_ov000_02171c04_2* var7 = *reinterpret_cast<Struct_ov000_02171c04_2**>(var0 + 0x150);
-#endif
             Struct_ov000_02171c04* var8 = &var7->equipment_194_[var1[var6]];
             if (var8 && var8->itemId_18_ > 0) {
                 int var9 = var8->category_8_0_ <= 7;

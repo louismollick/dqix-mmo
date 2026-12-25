@@ -1,14 +1,6 @@
 #include <globaldefs.h>
 #include "Input/Input.h"
-#if defined(jpn)
-#include "std_library_functions.h"
-extern "C" void ClearTextWindowManagerBGScreenData_0205d1e0(void*);
-extern "C" void FlushTextWindowManagerBGScreenData_0205d274(void*);
-extern "C" void CopyTextWindowManagerBGScreenDataToVRAM_0205d2bc(void*);
-#define KINDS_OFFSET 0x1f98
-#else
 #define KINDS_OFFSET 0x1d60
-#endif
 
 struct TextWindowManager_0205d6a0;
 extern "C" void CloseTextWindows_0205d6a0(struct TextWindowManager_0205d6a0* windowManager, int isAll);
@@ -39,10 +31,6 @@ struct Struct_ov000_0217c908 {
     char windowManager_188_[KINDS_OFFSET - 0x188];
     signed char windowStack_1d60_[8];
     signed char windowStackTop_1d68_;
-#if defined(jpn)
-    char unknown_1fa1_[0x1faa - 0x1fa1];
-    unsigned short flags_1faa_;
-#endif
 };
 
 // USA: UpdateBattleMenu_ov000_0217c908
@@ -93,9 +81,6 @@ extern "C" ARM void UpdateBattleMenu_ov000_0217c908(struct Struct_ov000_0217c908
         break;
     case 12:
     case 32:
-#if defined(jpn)
-    case 31:
-#endif
     case 41:
     case 42:
     case 43:
@@ -106,16 +91,4 @@ extern "C" ARM void UpdateBattleMenu_ov000_0217c908(struct Struct_ov000_0217c908
         battleUI->cursorChange_118_ = 1;
     }
     UpdateBattleMenuWindowText_ov000_02177038(battleUI, 0, battleUI->windowStack_1d60_[battleUI->windowStackTop_1d68_], panelCount, enemyTargetCount);
-#if defined(jpn)
-    if (g_keyManager.TestKeysPressed(0x2000) && battleUI->windowStack_1d60_[battleUI->windowStackTop_1d68_] != 1) {
-        memset(battleUI->windowStack_1d60_, 0, 8);
-        battleUI->windowStackTop_1d68_ = 0;
-        battleUI->windowStack_1d60_[battleUI->windowStackTop_1d68_] = 1;
-        ClearTextWindowManagerBGScreenData_0205d1e0(battleUI->windowManager_188_);
-        FlushTextWindowManagerBGScreenData_0205d274(battleUI->windowManager_188_);
-        CopyTextWindowManagerBGScreenDataToVRAM_0205d2bc(battleUI->windowManager_188_);
-        CloseTextWindows_0205d6a0((struct TextWindowManager_0205d6a0*)battleUI->windowManager_188_, 1);
-        battleUI->flags_1faa_ |= 2;
-    }
-#endif
 }

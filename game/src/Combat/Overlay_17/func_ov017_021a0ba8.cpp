@@ -1,9 +1,6 @@
 #include <globaldefs.h>
 #include "Memory/SafeAllocator.h"
 
-#if defined(jpn)
-#define func_02012da4 func_02012b6c
-#endif
 
 extern "C" void func_02012da4(AllocatorUnion* allocator, void* block);
 extern int gMainHeap_02114e20;

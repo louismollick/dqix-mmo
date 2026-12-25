@@ -7,32 +7,13 @@
 #include "World/ZoneLootableRecord.h"
 #include "Graphics/SPRSprite.h"
 
-#if defined(jpn)
-#define func_02099950 func_0209b684
-#endif
-
-#if defined(jpn)
-#define func_02013750 func_02013518
-#endif
-
-#if defined(jpn)
-#define func_ov000_02160fd4 func_ov000_02162740
-#endif
-
-#if defined(jpn)
-#define func_0205ec34 func_0205ff20
-#endif
-
-#if defined(jpn)
-#define func_02011584 func_020112f4
-#endif
 
 
-#if defined(jpn)
-enum { Enum_ov000_0216873c_5 = 4 };
-#else
+
+
+
+
 enum { Enum_ov000_0216873c_5 = 5 };
-#endif
 
 extern "C" GameResources* GetResources_0200fb8c(int* gameState);
 extern "C" void ClearBattleSceneFlags_ov000_02160fbc(void* battleScene, int flags);
@@ -66,36 +47,16 @@ struct Struct_ov000_0216873c {
     int savedMainScreenLayers_0_;
     char unknown_4_[4];
     SafeAllocator allocators_8_[Enum_ov000_0216873c_5];
-#if defined(jpn)
-    char unknown_58_[0xe20 - 0x58];
-#else
     char unknown_6c_[0xea4 - 0x6c];
-#endif
     struct Struct_020d6d18_2* pCombatantSlots_ea4_;
     int unknown_ea8_;
     int step_eac_;
-#if defined(jpn)
-    char unknown_e2c_[0xe44 - 0xe2c];
-#else
     char unknown_eb0_[0xec8 - 0xeb0];
-#endif
-#if defined(jpn)
-    char zone_ec8_[0x371c - 0xe44];
-#else
     char zone_ec8_[0x3760 - 0xec8];
-#endif
-#if defined(jpn)
-    char battleUI_3760_[0x57f0 - 0x371c];
-#else
     char battleUI_3760_[0x5600 - 0x3760];
-#endif
     Struct_02012fa4 cursorSprite_5600_;
     Struct_02012fa4 otherCursorSprite_5688_;
-#if defined(jpn)
-    char unknown_5900_[0x793c - 0x5900];
-#else
     char unknown_5710_[0x774c - 0x5710];
-#endif
     SafeAllocator effectAllocator_774c_;
 };
 
@@ -135,9 +96,7 @@ extern "C" ARM void UnloadBattleResources_ov000_0216873c(struct Struct_ov000_021
         func_ov017_021a05a8(gameResources);
     }
     LoadFieldIcons_ov017_0219b624(gameResources);
-#if !defined(jpn)
     LoadCommonFieldResources_ov017_0219ba0c(gameResources, 0);
-#endif
     void* flagManager = func_0205ec34();
     unsigned short* zone = GetZone3D_02012fe4();
     LoadZoneTriggers_0206461c(flagManager, func_02099950(func_02011584(gameState), *zone));

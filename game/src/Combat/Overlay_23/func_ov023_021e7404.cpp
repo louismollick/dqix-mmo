@@ -14,11 +14,7 @@ extern "C" void func_ov023_021e7c58(Struct_ov012_0218adac* arg0, unsigned int ar
 
 // USA: UpdatePlayerInfoPanel_ov023_021e7404
 extern "C" ARM void UpdatePlayerInfoPanel_ov023_021e7404(char* panel, int ticks) {
-#if defined(jpn)
- enum {Enum_ov023_021e7404_260=0x2c4, Enum_ov023_021e7404_29696=0x7000, Enum_ov023_021e7404_1552=0x606, Enum_ov023_021e7404_1550=0x604, Enum_ov023_021e7404_1553=0x607};
-#else
  enum {Enum_ov023_021e7404_260=0x104, Enum_ov023_021e7404_29696=0x7400, Enum_ov023_021e7404_1552=0x610, Enum_ov023_021e7404_1550=0x60e, Enum_ov023_021e7404_1553=0x611};
-#endif
     int elapsedTicks = ticks;
     if (elapsedTicks == 0) elapsedTicks = 1;
 

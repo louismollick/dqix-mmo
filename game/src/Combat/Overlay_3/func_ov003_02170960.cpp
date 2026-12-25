@@ -1,4 +1,3 @@
-#if !defined(jpn)
 #include <globaldefs.h>
 #include "Combat/Main/BattleList.h"
 #include "Resource/GameStrings.h"
@@ -57,4 +56,3 @@ extern "C" ARM void func_ov003_02170960(struct Struct_ov003_02170960_2* arg0, in
     *(unsigned char*)(var0 + 0x1000 + 0x9b2) = 1;
     *(int*)(var0 + 0x99c) = 2;
 }
-#endif

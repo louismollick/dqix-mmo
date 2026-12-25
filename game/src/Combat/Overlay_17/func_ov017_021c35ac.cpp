@@ -2,21 +2,9 @@
 #include "GameState/GameState.h"
 #include "Resource/Brightness.h"
 
-#if defined(jpn)
-#define func_0202b2f0 func_0202aea0
-#endif
 
-#if defined(jpn)
-#define func_02053c6c func_02054fe4
-#endif
 
-#if defined(jpn)
-#define func_0202ae24 func_0202a9dc
-#endif
 
-#if defined(jpn)
-#define func_0202ae18 func_0202a9d0
-#endif
 
 extern "C" void* func_0202ae18(void);
 extern "C" void* func_0202ae24(void);
@@ -57,11 +45,7 @@ extern "C" ARM void StartLocalWirelessHosting_ov017_021c35ac(void) {
         return;
     }
 
-#if defined(jpn)
-
-#else
     func_0202c778((unsigned char*)wireless);
-#endif
 
     func_0202b7ec(wireless);
     ResetLocalWirelessPacketQueue_0205e22c(packetQueue);

@@ -2,13 +2,7 @@
 #include "NitroSDK/Cache.h"
 #include "NitroSDK/Memory.h"
 
-#if defined(jpn)
-#define func_020ca390 func_020cbe5c
-#endif
 
-#if defined(jpn)
-#define func_020c9be0 func_020cb6ac
-#endif
 
 
 

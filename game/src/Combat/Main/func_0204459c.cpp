@@ -16,31 +16,17 @@ struct Struct_0204459c {
 };
 
 struct Struct_0204459c_2 {
-#if !defined(jpn)
     char unknown_0_[0x34];
-#endif
     void* unknown_34_;
     struct Struct_020e23c0* unknown_38_;
-#if defined(jpn)
-    char unknown_8_[0x7d0 - 0x8];
-#else
     char unknown_3c_[0x900 - 0x3c];
-#endif
     struct Struct_0204459c unknown_900_;
     char unknown_91c_[0x9a0 - 0x91c];
     int unknown_9a0_;
-#if defined(jpn)
-    char unknown_874_[0x17de - 0x874];
-#else
     char unknown_9a4_[0x19ae - 0x9a4];
-#endif
     signed char unknown_19ae_;
     unsigned char unknown_19af_;
-#if defined(jpn)
-    char unknown_17e0_[0x17fb - 0x17e0];
-#else
     char unknown_19b0_[0x19ca - 0x19b0];
-#endif
     unsigned char unknown_19ca_;
 };
 

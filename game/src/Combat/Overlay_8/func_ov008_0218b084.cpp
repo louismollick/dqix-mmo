@@ -1,8 +1,4 @@
-#if defined(jpn)
-#define R(j,u) (j)
-#else
 #define R(j,u) (u)
-#endif
 #include <globaldefs.h>
 #include "Filesystem/BackgroundLoader.h"
 #include "NitroSDK/OverlayId.h"
@@ -32,9 +28,7 @@ struct Struct_ov008_0218b084 {
     signed char unknown_e9c_;
     char unknown_e9d_[R(0xea8,0xeac) - R(0xe99,0xe9d)];
     int unknown_eac_;
-#if !defined(jpn)
     int unknown_eb0_;
-#endif
     char unknown_eb4_[R(0xeb0,0xeb8) - R(0xeac,0xeb4)];
     unsigned char unknown_eb8_;
     char unknown_eb9_;
@@ -71,11 +65,9 @@ extern "C" ARM void func_ov008_0218b084(Struct_ov008_0218b084* arg0) {
     void* var0 = GetGameResources();
     BackgroundLoader* var1 = BackgroundLoader::GetInstance();
     var1->RemoveTask(arg0->unknown_eac_);
-#if !defined(jpn)
     var1->RemoveTask(arg0->unknown_eb0_);
     arg0->unknown_eac_ = -1;
     arg0->unknown_eb0_ = -1;
-#endif
     unsigned short* var2 = (unsigned short*)0x4001008;
     var2[0] = (var2[0] & ~3) | 1;
     var2[1] = (var2[1] & ~3) | 2;

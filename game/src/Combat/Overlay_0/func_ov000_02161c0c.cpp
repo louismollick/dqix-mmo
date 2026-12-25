@@ -34,11 +34,7 @@ struct Struct_ov000_02161c0c_2 {
     unsigned char replacedEnemyCount_19_;
 };
 
-#if defined(jpn)
-enum { Enum_ov000_02161c0c_672 = 0x21c, Enum_ov000_02161c0c_3768 = 0xe34, Enum_ov000_02161c0c_3784 = 0xe44, Enum_ov000_02161c0c_668 = 0x218 };
-#else
 enum { Enum_ov000_02161c0c_672 = 0x2a0, Enum_ov000_02161c0c_3768 = 0xeb8, Enum_ov000_02161c0c_3784 = 0xec8, Enum_ov000_02161c0c_668 = 0x29c };
-#endif
 
 // USA: RebuildEnemyAsNextMonster_ov000_02161c0c
 extern "C" ARM void RebuildEnemyAsNextMonster_ov000_02161c0c(unsigned char* battleScene, int combatantIndex) {

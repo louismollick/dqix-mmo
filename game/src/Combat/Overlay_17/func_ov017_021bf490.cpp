@@ -4,9 +4,6 @@
 #include "NitroSDK/Memory/AllocatorUnion.h"
 #include "Resource/Brightness.h"
 
-#if defined(jpn)
-#define func_02012da4 func_02012b6c
-#endif
 
 extern "C" void func_ov017_0218d5c8(unsigned char* arg0);
 extern "C" void func_02012da4(AllocatorUnion* allocator, void* block);

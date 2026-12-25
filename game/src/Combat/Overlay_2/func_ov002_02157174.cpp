@@ -2,9 +2,6 @@
 #include "GameState/GameState.h"
 #include <globaldefs.h>
 
-#if defined(jpn)
-#define func_02053c6c func_02054fe4
-#endif
 
 struct PartyMemberData_020839dc;
 struct SpellTable_0209a9dc_2;
@@ -41,11 +38,7 @@ extern "C" void *func_02053c6c(unsigned char *arg0);
 
 // USA: BuildMemberActionList_ov002_02157174
 extern "C" ARM void BuildMemberActionList_ov002_02157174(char *arg0, int arg1) {
-#if defined(jpn)
-    enum { Enum_ov002_02157174_9376 = 0x22d0, Enum_ov002_02157174_9504 = 0x2350, Enum_ov002_02157174_1184 = 0x2d0, Enum_ov002_02157174_68 = 0x27c, Enum_ov002_02157174_60 = 0x274, Enum_ov002_02157174_9216 = 0x2000, Enum_ov002_02157174_336 = 0x144, Enum_ov002_02157174_2384 = 0x8b8 };
-#else
     enum { Enum_ov002_02157174_9376 = 0x24a0, Enum_ov002_02157174_9504 = 0x2520, Enum_ov002_02157174_1184 = 0x4a0, Enum_ov002_02157174_68 = 0x44, Enum_ov002_02157174_60 = 0x3c, Enum_ov002_02157174_9216 = 0x2400, Enum_ov002_02157174_336 = 0x150, Enum_ov002_02157174_2384 = 0x950 };
-#endif
     unsigned char var0[0x42];
     short var1[0x42];
     unsigned char var2;

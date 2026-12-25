@@ -1,10 +1,6 @@
 #include <globaldefs.h>
 #include "NitroSDK/RequestSubmission.h"
 
-#ifdef jpn
-#define data_021023c0 data_02102100
-#define data_020ef7a8 data_020ef698
-#endif
 
 struct Struct_0202cb50 {
     unsigned short unknown_0_;

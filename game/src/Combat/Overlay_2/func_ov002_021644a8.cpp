@@ -26,71 +26,6 @@ extern "C" void SetCursorTextWindow_0205dee8(TextWindowManager_0205dee8*, int);
 extern int gSoundEffectManager_02108760;
 
 // USA: UpdateOrganiseItemsMemberListWindow_ov002_021644a8
-#if defined(jpn)
-extern "C" ARM void UpdateOrganiseItemsMemberListWindow_ov002_021644a8(char *menu) {
-    int step = *(int *) (menu + 0x1a88);
-    if (step == 0) {
-        *(short *) (menu + 0x1ab8) = 0;
-        SetNextTextWindowBGLayer_0205de24((TextWindowManager_0205de24_2*)(menu + 0xe20), 0, 2);
-        ConfigureMenuCursors_ov002_02161cf0(menu);
-        func_ov002_0215dae0((unsigned char *) menu);
-        (*(int *) (menu + 0x1a88))++;
-    } else if (step == 1) {
-        *(int *) (menu + 0x22ac) |= 4;
-        short previousCursorIndex = *(short *) (menu + 0x1ab8);
-        *(short *) (menu + 0x1ab8) = GetCursorIndex_0205d794((Struct_0205c570*)(menu + 0xe20));
-        *(char *) (menu + 0x1ae8) = func_ov002_021573f8(menu, *(short *) (menu + 0x1ab8));
-        signed char memberIndex = *(signed char *) (menu + 0x1ae8);
-        *(char *) (menu + 0x1ae9) = memberIndex;
-        SetTextWindowPalette_0205deb4((TextWindowManager_0205d81c*)(menu + 0xe20), 0xe, 1);
-        if (*(short *) (menu + 0x1ab8) != 0) {
-            RebuildMenuWindowText_ov002_0215b9a4(menu, 0xe, 0);
-            SetTextWindowVisible_0205def8((TextWindowManager_0205def8*)(menu + 0xe20), 1, 0xe);
-            unsigned char *memberListWindow = (unsigned char *) FindTextWindow_0205d81c((TextWindowManager_0205d81c*)(menu + 0xe20), 0xc);
-            unsigned char *itemListWindow = (unsigned char *) FindTextWindow_0205d81c((TextWindowManager_0205d81c*)(menu + 0xe20), 0xe);
-            if (memberListWindow != 0 && itemListWindow != 0) {
-                short listTileX = *(short *) (memberListWindow + 0xac);
-                short listTileWidth = *(short *) (memberListWindow + 0xa8);
-                *(short *) (itemListWindow + 0xac) = listTileX + listTileWidth;
-                *(short *) (itemListWindow + 0xae) = 1;
-            }
-        } else {
-            SetTextWindowVisible_0205def8((TextWindowManager_0205def8*)(menu + 0xe20), 0, 0xe);
-        }
-        if (previousCursorIndex != *(short *) (menu + 0x1ab8)) {
-            return;
-        }
-        int isConfirmKeyPressed = g_keyManager.TestKeysPressed(0x601);
-        int isEntryTouchedAgain = IsEntryTouchedAgain_0205da38((struct TextWindowManager_0205da38*)(menu + 0xe20), 0x14);
-        int isConfirmed = (isConfirmKeyPressed | isEntryTouchedAgain) != 0;
-        if (isConfirmed != 0) {
-            *(char *) (menu + 0x1afa) = 0;
-            *(char *) (menu + 0xed8) = *(int *) (menu + 0x1a80);
-            *(int *) (menu + 0x22ac) &= ~4;
-            SetTextWindowPalette_0205deb4((TextWindowManager_0205d81c*)(menu + 0xe20), 0xc, 1);
-            PlaySoundEffect_0205eaa0((SoundEffectManager_02108760*)&gSoundEffectManager_02108760, 1, 0);
-            *(short *) (menu + 0x1ada) = 0;
-            *(short *) (menu + 0x1af0) = 0x238d;
-            *(short *) (menu + 0x1af2) = -1;
-            *(int *) (menu + 0x1a80) = 0x29;
-            *(int *) (menu + 0x1a84) = 0xc;
-            *(int *) (menu + 0x1a88) = 0;
-            *(char *) (menu + 0x1af6) = 1;
-        } else {
-            if (IsCancelPressed_ov002_02161b48(menu, 1) == 0) {
-                return;
-            }
-            ReturnToPreviousMenuWindow_ov002_02156e90(menu);
-            *(short *) (menu + 0x1ab8) = -1;
-            *(char *) (menu + 0x1ae8) = -1;
-            *(char *) (menu + 0x1ae9) = -1;
-            SetCursorTextWindow_0205dee8((TextWindowManager_0205dee8*)(menu + 0xe20), (*(int *) (menu + 0x1a80) = 4));
-            RebuildMenuWindowText_ov002_0215b9a4(menu, *(int *) (menu + 0x1a80), 0);
-            ConfigureMenuCursors_ov002_02161cf0(menu);
-        }
-    }
-}
-#else
 extern "C" ARM void UpdateOrganiseItemsMemberListWindow_ov002_021644a8(char *menu) {
     int step = *(int *) (menu + 0x1bc0);
     if (step == 0) {
@@ -154,4 +89,3 @@ extern "C" ARM void UpdateOrganiseItemsMemberListWindow_ov002_021644a8(char *men
         }
     }
 }
-#endif

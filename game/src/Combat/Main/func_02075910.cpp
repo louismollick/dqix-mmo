@@ -39,15 +39,15 @@ extern "C" ARM int ReadSaveMemory_02075910(int offset, int destination, int leng
 
     int isKnownSaveMemoryKind = ((GetSaveMemoryKind_020d06d4() & 0xff) == 1);
     if (isKnownSaveMemoryKind) {
-        func_020d05ec(offset, destination, length, func_020758a0, 0, 1, 6, 1, 0);
+        func_020d05ec(offset, destination, length, (void*)func_020758a0, 0, 1, 6, 1, 0);
     } else {
         isKnownSaveMemoryKind = ((GetSaveMemoryKind_020d06d4() & 0xff) == 2);
         if (isKnownSaveMemoryKind) {
-            func_020d05ec(offset, destination, length, func_020758a0, 0, 1, 6, 1, 0);
+            func_020d05ec(offset, destination, length, (void*)func_020758a0, 0, 1, 6, 1, 0);
         } else {
             isKnownSaveMemoryKind = ((GetSaveMemoryKind_020d06d4() & 0xff) == 3);
             if (isKnownSaveMemoryKind) {
-                func_020d05ec(offset, destination, length, func_020758a0, 0, 1, 6, 1, 0);
+                func_020d05ec(offset, destination, length, (void*)func_020758a0, 0, 1, 6, 1, 0);
             }
         }
     }

@@ -1,9 +1,6 @@
 #include <globaldefs.h>
 #include "GameState/GameState.h"
 
-#if defined(jpn)
-#define func_0202ae24 func_0202a9dc
-#endif
 
 extern "C" void* func_0202ae24(void);
 extern "C" void QueueOutgoingPacket_0205e330(void* packetQueue, void* packet, int flags);
@@ -27,11 +24,7 @@ struct Struct_ov017_021ce32c {
 
 // USA: func_ov017_021ce32c
 extern "C" ARM void func_ov017_021ce32c(int arg0) {
-#if defined(jpn)
- enum {Enum_ov017_021ce32c_722=0x2c6};
-#else
  enum {Enum_ov017_021ce32c_722=0x2d2};
-#endif
 	void* var0 = func_0202ae24();
 	GameObject* var1 = GetCompanionByIndex_0200ff58(GameState::GetInstance(), arg0);
 	if (var1 == NULL) {

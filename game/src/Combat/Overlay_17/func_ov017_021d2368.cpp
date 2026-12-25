@@ -17,11 +17,7 @@ struct Struct_ov017_021d2368_2 {
 struct Struct_ov017_021d2368_3 {
     unsigned char unknown_0_[2];
     unsigned char unknown_2_;
-#if defined(jpn)
-    unsigned char unknown_3_[0x218 - 3];
-#else
     unsigned char unknown1_3_[0x288 - 3];
-#endif
     Struct_ov017_021d2368_2* unknown_288_;
 };
 

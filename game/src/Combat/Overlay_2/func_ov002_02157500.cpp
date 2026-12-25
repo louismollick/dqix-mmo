@@ -6,11 +6,7 @@ struct ItemTable_0201099c_10;
 struct ItemData_0201099c_9;
 extern "C" struct ItemData_0201099c_9* FindItemData_020dedd0(struct ItemTable_0201099c_10* itemTable, int itemId);
 
-#if defined(jpn)
-#define CONTAINER_02157500 0x750
-#else
 #define CONTAINER_02157500 0x3ec + 0x400
-#endif
 
 // USA: func_ov002_02157500
 extern "C" ARM int func_ov002_02157500(char* arg0, int, int) {

@@ -10,11 +10,7 @@ struct Struct_ov000_0215641c {
     char unknown_0_[0x134];
     BaseCombatStats* unknown_134_;
     ModifiableCombatStats* unknown_138_;
-#if defined(jpn)
-    char unknown_13c_[0x144 - 0x13c];
-#else
     char unknown1_13c_[0x150 - 0x13c];
-#endif
     Struct_ov000_0215641c_2* unknown_150_;
 
     unsigned short inline_ov000_0215641c() { return unknown_138_->primaryStats.charm; }

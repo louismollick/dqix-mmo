@@ -2,13 +2,7 @@
 #include "GameState/GameState.h"
 #include "Resource/GameResources.h"
 
-#if defined(jpn)
-#define func_ov017_021b8478 func_ov017_021b8988
-#endif
 
-#if defined(jpn)
-#define func_0202ae18 func_0202a9d0
-#endif
 
 extern "C" void __clear(void* arg0, int arg1);
 extern "C" int GetObjectZeroAndCompanionIndices_02010038(GameState* gameState, unsigned char* outMemberObjectIndices);
@@ -91,29 +85,17 @@ struct Struct_ov017_021c530c_6 {
 };
 
 struct Struct_ov017_021c530c_7 {
-#if defined(jpn)
-    unsigned char unknown_0_[0x34ec];
-#else
     unsigned char unknown1_0_[0x36fc];
-#endif
     void* pTaskQueue_36fc_;
     unsigned char unknown_3700_[0x3718 - 0x3700];
     Struct_ov017_021c530c_4* pBattleManager_3718_;
     unsigned char unknown_371c_[0x3734 - 0x371c];
     void* pEventTask_3734_;
-#if defined(jpn)
-    unsigned char unknown_3528_[0x38f4 - 0x3528];
-#else
     unsigned char unknown_3738_[0x3b14 - 0x3738];
-#endif
     void* pEvacTask_3b14_;
     unsigned char unknown_3b18_[0x3b90 - 0x3b18];
     void* pStarflightBoardingTask_3b90_;
-#if defined(jpn)
-    unsigned char unknown_3974_[0x41fe - 0x3974];
-#else
     unsigned char unknown_3b94_[0x44ae - 0x3b94];
-#endif
     Struct_ov017_021c530c_6 pendingBattle_44ae_;
 };
 
@@ -346,11 +328,9 @@ extern "C" ARM void HandleBattleRequestPacket_ov017_021c530c(int protagonistObje
                 }
             }
         } else {
-#if !defined(jpn)
             if (!func_ov017_0219735c(gameResources, packet->battleId_4_)) {
                 func_ov017_021972f8(gameResources, packet->battleId_4_);
             }
-#endif
             rangeCheckedBattleId = packet->battleId_4_;
             if (rangeCheckedBattleId < 1) {
                 isFieldMonsterId = 0;

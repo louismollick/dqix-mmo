@@ -1,9 +1,6 @@
 #include <globaldefs.h>
 #include "GameState/GameState.h"
 
-#if defined(jpn)
-#define func_02053c6c func_02054fe4
-#endif
 
 struct ItemData_0201099c_9 { unsigned int unknown_0_[8]; };
 struct ItemTable_0201099c_10 {
@@ -25,13 +22,8 @@ extern "C" GameObject* GetPartyMemberBaseByIndex_0200ff1c(GameState* gameState, 
 extern "C" int func_02053c6c(unsigned char* arg0);
 extern "C" void RemoveHeldItemByIndex_0208386c(struct PartyMemberData_02061c04_22* memberData, int index);
 
-#if defined(jpn)
-#define CONTAINER_0215a7b4 0x750
-#define DIRTY_0215a7b4 0x22a8
-#else
 #define CONTAINER_0215a7b4 0x7ec
 #define DIRTY_0215a7b4 0x2478
-#endif
 
 // USA: RemoveItemFromHolder_ov002_0215a7b4
 extern "C" ARM void RemoveItemFromHolder_ov002_0215a7b4(char* menu, int holderIndex, int itemId, int heldItemIndex, unsigned char isConsumableOnly) {

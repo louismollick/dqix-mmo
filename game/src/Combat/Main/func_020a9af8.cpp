@@ -4,11 +4,7 @@
 
 extern "C" void SetFieldItemSpotSetIndex_020120d4(unsigned char*, unsigned char);
 
-#if defined(jpn)
-enum { Enum_020a9af8_23772 = 0x5a7c };
-#else
 enum { Enum_020a9af8_23772 = 0x5cdc };
-#endif
 
 // USA: func_020a9af8
 extern "C" ARM int func_020a9af8(unsigned char* arg0) {

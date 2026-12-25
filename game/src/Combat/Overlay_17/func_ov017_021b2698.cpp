@@ -2,9 +2,6 @@
 #include "Resource/GameResources.h"
 #include "Input/Input.h"
 
-#if defined(jpn)
-#define func_0202ae18 func_0202a9d0
-#endif
 
 struct Struct_ov017_021d83f0_7 { int unknown_0_; int pCurrentMenu_4_; };
 extern Struct_ov017_021d83f0_7 data_ov017_021d83f0;
@@ -33,11 +30,7 @@ extern "C" ARM int func_ov017_021b2698(Struct_ov017_021b2698* arg0) {
         return arg0->unknown_8_;
     }
     GameResources* var0 = GetGameResources();
-    #if defined(jpn)
-    void* var1 = *(void**)((char*)var0 + 0x3000 + 0x91c);
-#else
     void* var1 = *(void**)((char*)var0 + 0x3000 + 0xb3c);
-#endif
     if (((unsigned char*)var1)[2] != 0) {
         goto fail;
     }
@@ -45,13 +38,13 @@ extern "C" ARM int func_ov017_021b2698(Struct_ov017_021b2698* arg0) {
     if (IsLocalWirelessGuest_0202c540() == 0) {
         goto fail;
     }
-    unsigned char var2 = 0;
+    unsigned char var2; var2 = 0;
     if (IsGuestZoneReloadNeeded_ov017_0219bddc(&var2) == 0) {
         goto fail;
     }
     arg0->unknown_38_ = (arg0->unknown_38_ & ~1) | 1;
     arg0->unknown_48_ = 1;
-    int* var3 = GetNoticeQueue_020936f8();
+    int* var3; var3 = GetNoticeQueue_020936f8();
     QueueNotice_02094030(var3, 0x4e23, -1, 0);
 fail:
     return 3;

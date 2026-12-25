@@ -3,21 +3,9 @@
 #include "Resource/Brightness.h"
 #include "std_library_functions.h"
 
-#if defined(jpn)
-#define func_020d6c00 func_020d8608
-#endif
 
-#if defined(jpn)
-#define func_0205ec34 func_0205ff20
-#endif
 
-#if defined(jpn)
-#define func_02053c6c func_02054fe4
-#endif
 
-#if defined(jpn)
-#define func_0202ae18 func_0202a9d0
-#endif
 
 
 
@@ -28,15 +16,9 @@ struct QueueNode_02015438;
 struct PartyMemberData_02082d6c;
 struct PattyMember_02082d6c_2;
 struct Struct_ov003_02166a90_5 {
-#if defined(jpn)
-    unsigned char unknown_0_[0x2ca];
-    signed char memberIndex_4a2_;
-    unsigned char unknown_2cb_[0x2e4 - 0x2cb];
-#else
     unsigned char unknown1_0_[0x4a2];
     signed char memberIndex_4a2_;
     unsigned char unknown_4a3_[0x4bc - 0x4a3];
-#endif
     unsigned char step_4bc_;
 };
 struct Struct_ov003_02166a90_6 {
@@ -179,13 +161,9 @@ extern "C" ARM int UpdateJoinPattyMember_ov003_02166a90(Struct_ov003_02166a90_5*
         ((Type_ov003_02166a90)SetFollowerIndex_020546b4)(companion, followerIndex);
         GetParty_02010828(gameState);
         Struct_ov003_02166a90_2* attachedMemberData = (Struct_ov003_02166a90_2*)func_02053c6c((unsigned char*)companion);
-#if defined(jpn)
-        strcpy(((Struct_ov003_02166a90*)companion)->pName_134_, (char*)pattyMember->name_140_);
-#else
         char nameText[0x30] = {0};
         func_02042764(pattyMember->name_140_, nameText, 1);
         strcpy(((Struct_ov003_02166a90*)companion)->pName_134_, nameText);
-#endif
         int vocation = GetPattyMemberVocation_020865b0((PattyMember_0201099c_16*)pattyMember);
         attachedMemberData->levels_16c_[vocation] = pattyMember->levels_2_[GetPattyMemberVocation_020865b0((PattyMember_0201099c_16*)pattyMember)];
         SetVocation_02083ca0((unsigned char*)attachedMemberData, GetPattyMemberVocation_020865b0((PattyMember_0201099c_16*)pattyMember));
@@ -237,7 +215,3 @@ extern "C" ARM int UpdateJoinPattyMember_ov003_02166a90(Struct_ov003_02166a90_5*
     return 0;
 }
 
-void force_emission_of_vector3_copy_assignment_operator(Vector3fix* a)
-{
-    *a = *a;
-}

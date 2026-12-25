@@ -1,16 +1,9 @@
 #include <globaldefs.h>
 #include "Resource/ActionDataTables.h"
 
-#if defined(jpn)
-#define WORK_STRIDE_021eb5d0 0x488
-#else
 #define WORK_STRIDE_021eb5d0 0x448
-#endif
 #include "Combat/Overlay_0/GetCombatantByID.h"
 
-#if defined(jpn)
-#define func_02053c6c func_02054fe4
-#endif
 struct Struct_0203d028_3 {
     unsigned short unknown_0_;
     char unknown_2_[0x132];
@@ -203,11 +196,7 @@ struct Struct_ov024_021eb5d0_12 {
     char unknown_0_[0x138];
     struct Struct_ov024_021eb5d0_11* pCurrentStats_138_;
 
-#if defined(jpn)
-    char unknown_13c_[8];
-#else
     char unknown1_13c_[0x14];
-#endif
     unsigned char* pPartyMemberData_150_;
 };
 

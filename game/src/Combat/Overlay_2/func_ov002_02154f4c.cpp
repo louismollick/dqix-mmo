@@ -2,11 +2,7 @@
 #include "GameState/GameState.h"
 #include "std_library_functions.h"
 
-#if defined(jpn)
-#define RG(u, j) (j)
-#else
 #define RG(u, j) (u)
-#endif
 
 struct Struct_02061c04_21 {
     unsigned char unknown_0_[RG(0xc68, 0xb2c)];

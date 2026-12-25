@@ -3,9 +3,6 @@
 #include "Resource/ResourceMutex.h"
 #include "NitroSDK/Filesystem/OverlayFSManagement.h"
 
-#if defined(jpn)
-#define func_020a1ccc func_020a3a44
-#endif
 
 extern "C" void SleepOrCycleCurrentContext_020d9834(int milliseconds);
 extern "C" void func_020cd584(OverlayMetadata* arg0);
@@ -34,11 +31,7 @@ extern "C" ARM int func_020a1ccc(unsigned int arg0) {
     if (gIsOverlayMutexEnabled_01ffd344) {
         LockMutex(&gLoadedOverlaysMutex_01ffd34c);
     }
-#if defined(jpn)
-    volatile signed char* var3 = &gLoadedOverlayIds_01ffd364 + var2 * 6;
-#else
     signed char* var3 = ((__typeof__(&gLoadedOverlayIds_01ffd364))0x01FFD364) + var2 * 6;
-#endif
     int var4 = var1[arg0].slot_0_;
     var3[var4] = arg0 | 0x40;
     if (gIsOverlayMutexEnabled_01ffd344) {

@@ -1,9 +1,5 @@
 #include <globaldefs.h>
 #include "Resource/FontBankLoader.h"
-#if defined(jpn)
-#define func_ov008_02188d74 func_ov008_02189a9c
-#define func_ov008_0218712c func_ov008_02188008
-#endif
 
 #include <Memory/SafeAllocator.h>
 #include <World/Object3D.h>

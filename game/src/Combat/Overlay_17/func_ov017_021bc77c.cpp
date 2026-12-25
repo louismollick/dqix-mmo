@@ -1,10 +1,6 @@
 #include <globaldefs.h>
 
-#if defined(jpn)
-enum { Enum_ov017_021bc77c_29156 = 0x6fa4, Enum_ov017_021bc77c_29168 = 0x6fb0, Enum_ov017_021bc77c_29172 = 0x6fb4, Enum_ov017_021bc77c_14104 = 0x3508, Enum_ov017_021bc77c_17580 = 0x41fc, Enum_ov017_021bc77c_268 = 0x108, Enum_ov017_021bc77c_276 = 0x110, Enum_ov017_021bc77c_17122 = 0x40c2 };
-#else
 enum { Enum_ov017_021bc77c_29156 = 0x71e4, Enum_ov017_021bc77c_29168 = 0x71f0, Enum_ov017_021bc77c_29172 = 0x71f4, Enum_ov017_021bc77c_14104 = 0x3718, Enum_ov017_021bc77c_17580 = 0x44ac, Enum_ov017_021bc77c_268 = 0x10c, Enum_ov017_021bc77c_276 = 0x114, Enum_ov017_021bc77c_17122 = 0x42e2 };
-#endif
 
 #include "Filesystem/BackgroundLoader.h"
 #include "GameState/GameState.h"
@@ -12,29 +8,11 @@ enum { Enum_ov017_021bc77c_29156 = 0x71e4, Enum_ov017_021bc77c_29168 = 0x71f0, E
 #include "Graphics/LightingManager.h"
 #include "Resource/Brightness.h"
 
-#if defined(jpn)
-#define func_ov017_021b8478 func_ov017_021b8988
-#endif
 
-#if defined(jpn)
-#define func_020d6c00 func_020d8608
-#endif
 
-#if defined(jpn)
-#define func_0206dfb0 func_0206f104
-#endif
 
-#if defined(jpn)
-#define func_0205ec34 func_0205ff20
-#endif
 
-#if defined(jpn)
-#define func_0202ae18 func_0202a9d0
-#endif
 
-#if defined(jpn)
-#define func_02012da4 func_02012b6c
-#endif
 
 
 
@@ -101,11 +79,7 @@ extern "C" void func_ov017_021b8bb0(unsigned short arg0);
 extern "C" void InitZoneEntry_02070378(char*);
 extern "C" void RequestBMDJEntryVisibilityRestore_02017d68(void* zone);
 extern "C" int GetCurrentOverlay_020a1eb0();
-#if defined(jpn)
 extern "C" void ClearBattleStateAfterEvent_ov001_02156b20(void*);
-#else
-extern "C" void IsDazzled_ov000_02156b20(GameObject*);
-#endif
 extern "C" void RequestGuestReloadCheck_ov017_021a01bc(unsigned char*);
 extern "C" void SetMusicVolume_0209c2e0(void* manager, int volume, int fadeDuration);
 extern "C" void func_ov017_0219bcac(unsigned char arg0);
@@ -134,11 +108,7 @@ struct Struct_ov017_021bc77c_3 {
     unsigned short eventId_8_;
     unsigned short state_a_;
     Struct_ov017_021bc77c eventEntry_c_;
-    #if defined(jpn)
-    unsigned char unknown_74_[0x18];
-#else
     unsigned char unknown1_74_[0x1c];
-#endif
     int fieldObjectHeapSize_90_;
     unsigned char unknown_94_[6];
     unsigned char isBattleTransitionQueued_9a_;
@@ -181,11 +151,7 @@ struct Struct_ov017_021bc77c_3 {
 };
 
 struct Struct_ov017_021bc77c_4 {
-    #if defined(jpn)
-    unsigned char unknown_0_[0x420];
-#else
     unsigned char unknown1_0_[0x630];
-#endif
     int eventSprite_630_;
     unsigned char unknown_634_[0xd8];
     unsigned char* unknown_70c_;
@@ -194,11 +160,7 @@ struct Struct_ov017_021bc77c_4 {
     unsigned char* unknown_718_;
     unsigned char unknown_71c_[0x18];
     unsigned char* unknown_734_;
-    #if defined(jpn)
-    unsigned char unknown_528_[0x410];
-#else
     unsigned char unknown_738_[0x420];
-#endif
     unsigned char* unknown_b58_;
 };
 
@@ -491,11 +453,7 @@ extern "C" ARM int UpdateEventEndState_ov017_021bc77c(Struct_ov017_021bc77c_3* e
         RequestBMDJEntryVisibilityRestore_02017d68(GetZone3D_02012fe4());
     } else {
         if (GetCurrentOverlay_020a1eb0() == 1) {
-#if defined(jpn)
             ClearBattleStateAfterEvent_ov001_02156b20(eventTask);
-#else
-            IsDazzled_ov000_02156b20((GameObject*)eventTask);
-#endif
         }
         PlayMusic_0209c3b4((Struct_0209c3b4_2*)gMusicManager_02109bf4, GetZoneMusicIndex_0209cd50(*zone));
         PlacePartyAfterEvent_ov017_021bd704(&eventTask->eventEntry_c_);

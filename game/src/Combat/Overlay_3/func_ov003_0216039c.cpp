@@ -1,18 +1,6 @@
 #include <globaldefs.h>
 #include "Graphics/OBJSpriteSet.h"
 
-#if defined(jpn)
-enum { Enum_ov003_0216039c_804 = 0x20c };
-enum { Enum_ov003_0216039c_820 = 0x21c };
-enum { Enum_ov003_0216039c_808 = 0x210 };
-enum { Enum_ov003_0216039c_908 = 0x274 };
-enum { Enum_ov003_0216039c_1120 = 0x288 };
-enum { Enum_ov003_0216039c_916 = 0x27c };
-enum { Enum_ov003_0216039c_1136 = 0x298 };
-enum { Enum_ov003_0216039c_1124 = 0x28c };
-enum { Enum_ov003_0216039c_1160 = 0x2b0 };
-enum { Enum_ov003_0216039c_1140 = 0x29c };
-#else
 enum { Enum_ov003_0216039c_804 = 0x324 };
 enum { Enum_ov003_0216039c_820 = 0x334 };
 enum { Enum_ov003_0216039c_808 = 0x328 };
@@ -23,7 +11,6 @@ enum { Enum_ov003_0216039c_1136 = 0x470 };
 enum { Enum_ov003_0216039c_1124 = 0x464 };
 enum { Enum_ov003_0216039c_1160 = 0x488 };
 enum { Enum_ov003_0216039c_1140 = 0x474 };
-#endif
 
 struct MenuLayout_0207fdcc_2;
 struct YesNoWindow_020e28dc;

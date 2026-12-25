@@ -1,7 +1,4 @@
 #include <globaldefs.h>
-#if defined(jpn)
-#define data_020e8ab6 data_020e8bd0
-#endif
 #include "GameState/GameState.h"
 
 extern "C" int HasLearnedSkillEntry_02083b00(unsigned char* memberData, int skillEntryId);

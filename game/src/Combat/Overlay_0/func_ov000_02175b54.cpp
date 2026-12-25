@@ -1,19 +1,11 @@
 #include <globaldefs.h>
 #include "Resource/ActionDataTables.h"
 
-#if defined(jpn)
-#define REGION_OFFSET_0 0x1f00
-#define REGION_OFFSET_1 0xa5
-#define REGION_OFFSET_2 0xa0
-#define REGION_OFFSET_3 0xfa0
-#define REGION_OFFSET_4 0xf98
-#else
 #define REGION_OFFSET_0 0x1d00
 #define REGION_OFFSET_1 0x6d
 #define REGION_OFFSET_2 0x68
 #define REGION_OFFSET_3 0xd68
 #define REGION_OFFSET_4 0xd60
-#endif
 
 #include "GameState/GameState.h"
 

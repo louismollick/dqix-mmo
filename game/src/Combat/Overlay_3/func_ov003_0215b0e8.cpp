@@ -3,15 +3,9 @@
 #include "std_library_functions.h"
 #include "Resource/StringList.h"
 
-#if defined(jpn)
-enum { Enum_ov003_0215b0e8_2456 = 0x868 };
-enum { Enum_ov003_0215b0e8_2464 = 0x870 };
-enum { Enum_ov003_0215b0e8_2478 = 0x7de };
-#else
 enum { Enum_ov003_0215b0e8_2456 = 0x998 };
 enum { Enum_ov003_0215b0e8_2464 = 0x9a0 };
 enum { Enum_ov003_0215b0e8_2478 = 0x9ae };
-#endif
 
 extern "C" void* GetMessageWindow_020421a0(void);
 struct Struct_0201099c_3;

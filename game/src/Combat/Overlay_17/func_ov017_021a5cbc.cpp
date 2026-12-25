@@ -46,13 +46,7 @@ struct BGLayer_02020cb8_2;
 struct TextWindowManager_0205cf78;
 struct TextWindow_0205cf78_2;
 struct Struct_02000c9c_8;
-#if defined(jpn)
-enum { Enum_ov017_021a5cbc_1280 = 0x400 };
-#define data_ov017_021d7719 data_ov017_021d7b54
-extern const char gTreasureMapFieldSpritePath_ov017_jpn_021d7b3b[];
-#else
 enum { Enum_ov017_021a5cbc_1280 = 0x500 };
-#endif
 extern "C" void ColorEffect_ConfigureAlphaBlend(void*, int, int, int, int);
 extern "C" void func_ov017_021a5ad0(Struct_ov017_021a5ad0*, int, int);
 extern "C" void func_ov017_021a5b08(Struct_ov017_021a5ad0*, int);
@@ -60,9 +54,7 @@ extern "C" void SetTextWindowBuffers_0204c7a8(TextWindow_0204c7a8*, SafeAllocato
 extern "C" void SetTextWindowArray_0205cf78(TextWindowManager_0205cf78*, TextWindow_0205cf78_2*, unsigned char);
 extern "C" int func_0200fb08(Struct_02000c9c_8*);
 extern "C" void OpenTextWindow_0205d304(Struct_ov017_021a5cbc_3*, const char*, int, unsigned char, unsigned char, unsigned char, void*
-#if !defined(jpn)
     , unsigned char
-#endif
 );
 extern "C" void UpdateTextWindowManager_0205d0e0(Struct_ov017_021a5cbc_3*, unsigned int);
 extern const unsigned char data_ov017_021d6a8c[];
@@ -120,11 +112,7 @@ extern "C" ARM void LoadPutMapAwayButton_ov017_021a5cbc(GameResources* gameResou
         Struct_02021578* spriteSet = static_cast<Struct_02021578*>(gameResources->unknown_ptr_41c4);
         spriteSet->pMetatiles_40_ = reinterpret_cast<Sprite_02043368_2*>(gameResources->unknown_41c8);
         spriteSet->metatileCount_4c_ = 7;
-        #if defined(jpn)
-        (*reinterpret_cast<int*>(gameResources->unknown_4094 + 0x128)) = BackgroundLoader::GetInstance()->QueueLoadFile(gTreasureMapFieldSpritePath_ov017_jpn_021d7b3b, 0);
-#else
         (*reinterpret_cast<int*>(gameResources->unknown_4094 + 0x128)) = BackgroundLoader::GetInstance()->QueueLoadFileInGP2(gTreasureMapFieldSpritePath_ov017_021d76fb, gTreasureMapFieldSpriteFileName_ov017_021d770c, 0);
-#endif
         ++(*reinterpret_cast<int*>(gameResources->unknown_4094 + 0x124));
     } else if ((*reinterpret_cast<int*>(gameResources->unknown_4094 + 0x124)) == 2) {
         BackgroundLoader* loader = BackgroundLoader::GetInstance();
@@ -161,13 +149,9 @@ extern "C" ARM void LoadPutMapAwayButton_ov017_021a5cbc(GameResources* gameResou
         REG_BACKGROUND_3 = (REG_BACKGROUND_3 & ~3) | 3;
         REG_DISPLAY_CONTROL = (REG_DISPLAY_CONTROL & ~0x1f00) | 0x1700;
         Struct_ov017_021a5cbc_3* openedWindowManager = static_cast<Struct_ov017_021a5cbc_3*>(gameResources->unknown_ptr_array_4088[2]);
-        #if defined(jpn)
-        int width = 9;
-#else
         Struct_ov017_021a5cbc_2 widths = *(const Struct_ov017_021a5cbc_2*)data_ov017_021d6a94;
         int language = func_0200fb08((Struct_02000c9c_8*)GameState::GetInstance());
         int width = widths.widths_0_[language - 1];
-#endif
         openedWindowManager->nextWidth_a0_ = width;
         openedWindowManager->nextHeight_a2_ = 2;
         openedWindowManager->nextX_a4_ = 0x20 - (width + 1);
@@ -179,9 +163,7 @@ extern "C" ARM void LoadPutMapAwayButton_ov017_021a5cbc(GameResources* gameResou
         openedWindowManager->nextWindowId_b1_ = 0;
         openedWindowManager->isNextWindowTransparent_b5_ = 1;
         OpenTextWindow_0205d304(openedWindowManager, data_ov017_021d7719, 0, 0, 0, 1, 0
-#if !defined(jpn)
             , 0
-#endif
         );
         UpdateTextWindowManager_0205d0e0(openedWindowManager, GameState::GetInstance()->GetTickCount());
         (*reinterpret_cast<TextWindow_0204c7a8*>(gameResources->unknown_4094 + 0x40)).palette_c2_ = 0;

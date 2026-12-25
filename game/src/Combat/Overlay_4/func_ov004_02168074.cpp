@@ -1,9 +1,6 @@
 #include <globaldefs.h>
 #include "GameState/GameState.h"
 
-#if defined(jpn)
-#define func_ov004_02168074 func_ov004_021684bc
-#endif
 
 struct Party_02053f7c;
 extern "C" short CountOwnedItem_02086aec(struct Party_02053f7c* party, int itemId);

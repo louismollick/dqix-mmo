@@ -1,10 +1,6 @@
 #include <globaldefs.h>
 
-#if defined(jpn)
-#define LOW_REGION(j, u) (j)
-#else
 #define LOW_REGION(j, u) (u)
-#endif
 
 extern "C" void func_ov017_0218b5c0(int arg0, int arg1);
 extern "C" void RequestPartyMemberPanelRedraw_ov017_0218b5f8(int memberIndex);

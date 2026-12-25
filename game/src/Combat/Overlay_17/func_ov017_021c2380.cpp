@@ -2,9 +2,6 @@
 #include "GameState/GameState.h"
 #include "Graphics/Vector.h"
 
-#if defined(jpn)
-#define func_0202ae18 func_0202a9d0
-#endif
 
 struct Struct_020340d4;
 struct Struct_020340c4;

@@ -11,11 +11,7 @@ struct Struct_ov000_021751ac {
     int unknown_28_;
     char unknown_2c_[0x4c - 0x2c];
     int unknown_4c_;
-#if defined(jpn)
-    char unknown_50_[0x488 - 0x50];
-#else
     char unknown1_50_[0x448 - 0x50];
-#endif
 };
 
 // USA: func_ov000_021751ac

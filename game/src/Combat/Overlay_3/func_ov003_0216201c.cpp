@@ -1,41 +1,21 @@
 #include "GameState/GameState.h"
 #include <globaldefs.h>
 
-#if defined(jpn)
-#define func_0206dfb0 func_0206f104
-#endif
 
-#if defined(jpn)
-#define func_0205ec34 func_0205ff20
-#endif
 
-#if defined(jpn)
-#define func_02053c6c func_02054fe4
-#endif
 
 
 
 struct Struct_ov003_0216201c {
-#if defined(jpn)
-    char unknown_0_[0x2a];
-#else
     char unknown1_0_[0x36];
-#endif
     short cursorTextId_36_;
 };
 
 struct Struct_ov003_02154af4_3 {
-#if defined(jpn)
-    char unknown_0_[0x1f0];
-    char keyRepeat_308_[0x20c - 0x1f0];
-    Struct_ov003_0216201c *pMenuLayout_324_;
-    char unknown_210_[0x28c - 0x210];
-#else
     char unknown1_0_[0x308];
     char keyRepeat_308_[0x324 - 0x308];
     Struct_ov003_0216201c *pMenuLayout_324_;
     char unknown_328_[0x464 - 0x328];
-#endif
     unsigned int flags_464_;
     char unknown_468_[0x470 - 0x468];
     short *pCursorTextId_470_;
@@ -112,7 +92,7 @@ extern "C" ARM void UpdatePartyPlanningMenu_ov003_0216201c(Struct_ov003_02154af4
             switch (pattyMenu->menuCursorTextId_48a_) {
                 case 0xb4:
                 case 0xb7:
-                    int characterCount = CountCharactersOutsideParty_ov003_02160b84(pattyMenu);
+                    int characterCount; characterCount = CountCharactersOutsideParty_ov003_02160b84(pattyMenu);
                     characterCount += party[0xf7c];
                     if (characterCount == 4) {
                         pattyMenu->messageId_484_ = 6;

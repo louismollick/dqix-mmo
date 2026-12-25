@@ -1,10 +1,6 @@
 #include <globaldefs.h>
 
-#if defined(jpn)
-enum { Enum_ov017_021cc388_1744 = 0x4c0 };
-#else
 enum { Enum_ov017_021cc388_1744 = 0x6d0 };
-#endif
 #include "GameState/GameState.h"
 
 struct LocalWireless_0202b2f0;

@@ -1,8 +1,5 @@
 #include <globaldefs.h>
 
-#if defined(jpn)
-#define func_02053c6c func_02054fe4
-#endif
 struct Struct_ov000_021573a8_2 { unsigned short currHP_0_,currMP_2_,unknown_4_,maxMP_6_; char unknown_8_[0x41];unsigned char mpAbsorptionSusceptibility_49_; };
 struct Struct_ov000_021573a8 { char unknown_0_[0x10];unsigned int unknown_10_0_:19,hasMPAbsorbingAttack_12_3_:1,unknown_12_4_:12; };
 struct GameObject { char unknown_0_[0x138];Struct_ov000_021573a8_2* unknown_138_;char unknown_13c_[0xc];Struct_ov000_021573a8* unknown_148_; unsigned int inline_ov000_021573a8()const{return unknown_138_->currMP_2_;} unsigned int inline_ov000_021573a8_2()const{return unknown_138_->maxMP_6_;} };

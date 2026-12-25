@@ -27,11 +27,7 @@ extern "C" ARM bool SetTreasureMapBossFlags_ov017_021b6e70(struct BattleRequest_
 
     void* zone = GetZone3D_02012fe4();
     struct GrottoStruct* grotto = gameState->GetGrottoStruct();
-#if defined(jpn)
     int mapType = grotto->activeMapData.GetMapType();
-#else
-    int mapType = grotto->activeMapData.GetMapType();
-#endif
     int zoneId = *(unsigned short*)zone;
 
     if (func_0201b5d8(zoneId)) {

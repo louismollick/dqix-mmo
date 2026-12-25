@@ -2,9 +2,6 @@
 #include "GameState/GameState.h"
 #include "Combat/Main/CopyRecord0200fbb4.h"
 
-#if defined(jpn)
-#define func_0202ae18 func_0202a9d0
-#endif
 
 struct Struct_0208fa8c { unsigned short zoneId_0_; unsigned short previousZoneId_2_; };
 struct Struct_02097cac {

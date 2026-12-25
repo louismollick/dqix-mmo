@@ -18,13 +18,8 @@ struct Struct_ov004_0216342c {
     unsigned char unknown_18ff_[0x15];
 };
 
-#if defined(jpn)
-// USA: func_ov004_0216342c
-extern "C" ARM void func_ov004_02163a20(void* arg0) {
-#else
 // USA: func_ov004_0216342c
 extern "C" ARM void func_ov004_0216342c(void* arg0) {
-#endif
     GameResources* var0 = GetGameResources();
     VectorizedMemset(arg0, 0, sizeof(Struct_ov004_0216342c));
     Struct_ov004_0216342c* var1 = (Struct_ov004_0216342c*)arg0;

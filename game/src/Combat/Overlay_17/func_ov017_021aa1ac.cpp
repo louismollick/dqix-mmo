@@ -10,17 +10,9 @@ struct Struct_ov017_021aa1ac {
 };
 
 struct Struct_ov017_021aa1ac_2 {
-#if defined(jpn)
-    char unknown_0_[0x868];
-#else
     char unknown1_0_[0x998];
-#endif
     int isOpen_998_;
-#if defined(jpn)
-    char unknown_86c_[0x17e2 - 0x86c];
-#else
     char unknown_99c_[0x19b2 - 0x99c];
-#endif
     unsigned char hasTextSound_19b2_;
 };
 
@@ -37,11 +29,7 @@ struct Struct_ov017_021aa1ac_3 {
 extern "C" Struct_ov017_021aa1ac_2* GetMessageWindow_020421a0(void);
 extern "C" void QueuePartyMemberStatusPacket_ov017_021c9e00(int memberIndex, int updateDeathState, int recalculateStats, int redrawPanels);
 extern "C" void __clear(void* arg0, unsigned int arg1);
-#if defined(jpn)
-extern "C" void StartMessage_0204500c(Struct_ov017_021aa1ac_2* window, const char* text, int arg2);
-#else
 extern "C" void StartMessage_0204500c(Struct_ov017_021aa1ac_2* window, const char* text, int arg2, int arg3);
-#endif
 extern "C" int func_ov017_021aa080(void);
 
 extern char gHPDroppedToOneMessageFormat_ov017_021d783c[];
@@ -80,11 +68,7 @@ extern "C" ARM void UpdatePartyHPToOneTask_ov017_021aa1ac(Struct_ov017_021aa1ac_
             } else {
                 strcat(messageText, gAddTag_ov017_021d7868);
             }
-#if defined(jpn)
-            StartMessage_0204500c(messageWindow, messageText, 0);
-#else
             StartMessage_0204500c(messageWindow, messageText, 0, 0xe3);
-#endif
             messageWindow->hasTextSound_19b2_ = 0;
             messageWindow->isOpen_998_ = 1;
         }
@@ -104,11 +88,7 @@ extern "C" ARM void UpdatePartyHPToOneTask_ov017_021aa1ac(Struct_ov017_021aa1ac_
         } else {
             strcat(nextMessageText, gAddTag_ov017_021d7868);
         }
-#if defined(jpn)
-        StartMessage_0204500c(messageWindow, nextMessageText, 0);
-#else
         StartMessage_0204500c(messageWindow, nextMessageText, 0, 0xe3);
-#endif
         messageWindow->hasTextSound_19b2_ = 0;
         messageWindow->isOpen_998_ = 1;
     } else if (task->step_12_ == 2) {

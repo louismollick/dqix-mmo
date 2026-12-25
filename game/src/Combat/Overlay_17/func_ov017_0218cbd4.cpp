@@ -7,17 +7,8 @@
 #include "World/Zone3DTypes.h"
 #include "Resource/Brightness.h"
 
-#if defined(jpn)
-#define func_0208a9b4 func_0208b2a8
-#endif
 
-#if defined(jpn)
-#define func_0202ae18 func_0202a9d0
-#endif
 
-#if defined(jpn)
-#define func_020100bc func_0200ff18
-#endif
 
 struct LocalWireless_0202c1a4;
 struct QueueNode_02015438;
@@ -194,7 +185,3 @@ extern "C" ARM void UpdateGameFrame_ov017_0218cbd4(GameResources* gameResources)
     func_ov017_0218d818((unsigned char*)gameResources);
 }
 
-void force_emission_of_vector3_copy_assignment_operator(Vector3fix* a)
-{
-    *a = *a;
-}

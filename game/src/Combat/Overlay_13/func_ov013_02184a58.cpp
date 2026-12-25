@@ -1,8 +1,4 @@
-#if defined(jpn)
-#define R(j,u) (j)
-#else
 #define R(j,u) (u)
-#endif
 #include <globaldefs.h>
 
 struct TextWindowManager_0205d1e0;
@@ -43,7 +39,5 @@ extern "C" ARM void DrawSkillPointAllocationWindows_ov013_02184a58(void* allocat
 
     FlushTextWindowManagerBGScreenData_0205d274((TextWindowManager_0205d274*)(allocationWindowsBytes + R(0x34, 0x38)));
     DrawSkillPointAllocationCursorSprite_ov013_02186cac(allocationWindows);
-#if !defined(jpn)
     DrawSkillPointAllocationVocationIcon_ov013_02186db4(allocationWindows);
-#endif
 }

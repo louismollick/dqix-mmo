@@ -6,11 +6,7 @@ extern "C" void SetScriptRefInt_ov017_021d6134(void* value, int number);
 
 // USA: func_ov001_02163164
 extern "C" ARM int func_ov001_02163164(void* arg0) {
-#if defined(jpn)
-    enum { Enum_ov001_02163164_1844 = 0x524 };
-#else
     enum { Enum_ov001_02163164_1844 = 0x734 };
-#endif
     void* var0 = GetGameResources();
     int var1 = *(int*)((char*)var0 + 0x3000 + Enum_ov001_02163164_1844);
     int var2 = func_ov017_021bbc04(var1);

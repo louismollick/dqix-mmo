@@ -1,0 +1,328 @@
+/**
+ * Compiles the game to WebAssembly: `bun game/tools/build.ts` writes
+ * game/build/game.wasm and game/build/game.json (the pointers to fix up in
+ * the original data).
+ *
+ * The C++ keeps the original's memory: every named piece of data sits at its
+ * original address (ds.o, wasmobj.ts), so the tables the server reads from
+ * its operator's ROM fit as they are, and the memory can be compared with the
+ * original game's byte for byte. Only code pointers differ: they are table
+ * indexes here.
+ */
+import { spawn, spawnSync } from "node:child_process";
+import { createHash } from "node:crypto";
+import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { cpus } from "node:os";
+import { join, relative } from "node:path";
+import { adapter, adapterName, lost, missingFunction } from "./adapters.ts";
+import { type ModuleConfig, readConfig } from "./config.ts";
+import { SAFE_DIVISIONS, safeDivisions } from "./divisions.ts";
+import { readObject, renameImports, type Sig, writeDsObject } from "./wasmobj.ts";
+
+const GAME = join(import.meta.dir, "..");
+/** clang, wasm-ld and wasm-opt. */
+const LLVM = process.env.LLVM_BIN ?? "";
+if (!existsSync(join(LLVM, "wasm-ld"))) throw new Error("LLVM_BIN: the folder with clang, wasm-ld and wasm-opt");
+/** Checked: traps on shifts, divisions and misaligned reads the DS and WebAssembly do differently. */
+const CHECKED = process.argv.includes("--checked");
+const OUT = join(GAME, CHECKED ? "build/checked" : "build");
+const OBJ = join(OUT, "obj");
+
+/** Where the original program lives in memory: from the instruction memory to the end of the shared area. */
+export const DS_BASE = 0x01000000;
+const DS_SIZE = 0x01800000;
+
+const FLAGS = [
+  "--target=wasm32",
+  CHECKED ? "-O1" : "-O2",
+  "-c",
+  "-w",
+  "-ffreestanding",
+  "-fno-exceptions",
+  "-fno-rtti",
+  "-fno-threadsafe-statics",
+  // The code was written to match one old compiler: keep what that one allowed.
+  "-fno-strict-aliasing",
+  "-fwrapv",
+  "-fno-strict-return",
+  "-fno-delete-null-pointer-checks",
+  "-fno-strict-enums",
+  "-fsigned-char",
+  "-ffp-contract=off",
+  "-ftrivial-auto-var-init=zero",
+  "-mbulk-memory",
+  "-msign-ext",
+  "-mnontrapping-fptoint",
+  "-ferror-limit=3",
+  "-fpack-struct=4", // its 64-bit members need only 4-byte alignment
+  "-Wno-address-of-temporary",
+  "-Wno-c++11-narrowing",
+  "-Dusa",
+  "-DDQIX_IDE=1",
+  `-I${GAME}/include`,
+  `-I${GAME}/include/NitroSDK`,
+  `-I${GAME}/host`,
+  "-include",
+  `${GAME}/host/compat.h`,
+  ...(CHECKED ? ["-fsanitize=shift-exponent,integer-divide-by-zero,alignment", "-fno-sanitize-recover=none"] : []),
+];
+
+function filesUnder(dir: string, ends: RegExp): string[] {
+  return readdirSync(join(GAME, dir), { recursive: true })
+    .map((f) => join(dir, String(f)))
+    .filter((f) => ends.test(f))
+    .sort();
+}
+
+const hash = (...parts: (string | Uint8Array)[]) => {
+  const h = createHash("sha1");
+  for (const p of parts) h.update(p).update("\0");
+  return h.digest("hex");
+};
+
+function run(cmd: string, args: string[]): Promise<{ ok: boolean; err: string }> {
+  return new Promise((done) => {
+    const p = spawn(cmd, args, { stdio: ["ignore", "ignore", "pipe"] });
+    let err = "";
+    p.stderr.on("data", (d) => {
+      err += d;
+    });
+    p.on("close", (code) => done({ ok: code === 0, err }));
+  });
+}
+
+/** Compiles every source whose text, flags or headers changed; returns the objects by source. */
+async function compile(): Promise<Map<string, string>> {
+  mkdirSync(OBJ, { recursive: true });
+  const headers = filesUnder("include", /\.h$/).concat(filesUnder("host", /\.h$/));
+  const common = hash(LLVM, FLAGS.join(" "), ...headers.map((h) => readFileSync(join(GAME, h))));
+  const sources = filesUnder("src", /\.(cpp|c)$/).concat(filesUnder("host", /\.(cpp|c)$/));
+  const objects = new Map<string, string>();
+  const todo: [string, string][] = [];
+  for (const s of sources) {
+    const o = join(OBJ, `${hash(common, s, readFileSync(join(GAME, s)))}.o`);
+    objects.set(s, o);
+    if (!existsSync(o)) todo.push([s, o]);
+  }
+  if (todo.length) console.log(`compiling ${todo.length} of ${sources.length} files`);
+  const failed: string[] = [];
+  const worker = async () => {
+    for (let job = todo.pop(); job; job = todo.pop()) {
+      const [s, o] = job;
+      const std = s.endsWith(".c") ? "-std=gnu99" : "-std=gnu++11";
+      const r = await run(join(LLVM, "clang"), [...FLAGS, std, join(GAME, s), "-o", `${o}.tmp`]);
+      if (r.ok) renameSync(`${o}.tmp`, o);
+      else {
+        objects.delete(s);
+        failed.push(`${s}\n${r.err.split("\n").filter((l) => / (fatal )?error: /.test(l)).slice(0, 3).join("\n")}`);
+      }
+    }
+  };
+  await Promise.all(Array.from({ length: cpus().length }, worker));
+  if (failed.length) {
+    writeFileSync(join(OUT, "failed.txt"), failed.sort().join("\n\n"));
+    console.log(`${failed.length} files don't compile: ${relative(process.cwd(), join(OUT, "failed.txt"))}`);
+    if (!process.argv.includes("--keep-going")) process.exit(1);
+  }
+  return objects;
+}
+
+type Defined = { sig: Sig; source: string };
+
+/** Everything the objects define and use, and where their declarations disagree. */
+function link(objects: Map<string, string>, config: ModuleConfig[]) {
+  const funcs = new Map<string, Defined>();
+  const dataDefs = new Set<string>();
+  const used = new Map<string, { sig: Sig; source: string }[]>();
+  const usedData = new Set<string>();
+  const weak = new Set<string>();
+  const twice: string[] = [];
+  const inits = new Map<string, string[]>();
+  for (const [source, o] of objects) {
+    const symbols = readObject(readFileSync(o));
+    if (symbols.ctors.length) inits.set(source, symbols.ctors);
+    for (const f of symbols.funcs) {
+      if (f.local) continue;
+      if (!f.defined) {
+        const list = used.get(f.name) ?? [];
+        list.push({ sig: f.sig, source });
+        used.set(f.name, list);
+      } else {
+        const other = funcs.get(f.name);
+        if (other && !f.weak && !weak.has(f.name)) twice.push(`${f.name}\t${other.source}\t${source}`);
+        if (!other || (!f.weak && weak.has(f.name))) {
+          funcs.set(f.name, { sig: f.sig, source });
+          if (f.weak) weak.add(f.name);
+          else weak.delete(f.name);
+        }
+      }
+    }
+    for (const d of symbols.data) if (!d.local) (d.defined ? dataDefs : usedData).add(d.name);
+  }
+
+  if (twice.length) console.log(`defined twice:\n${twice.join("\n")}`);
+  const missing: string[] = [];
+  // Calls through another declaration go through an adapter. A call that needs
+  // a value no declaration gives is for a person to fix in the source.
+  const wrong: string[] = [];
+  const adapters = new Map<string, string>();
+  for (const [name, uses] of used) {
+    // Not decompiled (the DS's wireless and its video player): stops the game if it is ever called.
+    const sig = uses[0]?.sig;
+    if (!sig || funcs.has(name) || name.startsWith("host_") || name === "__wasm_call_ctors") continue;
+    missing.push(`${name}\t${sig}\t${uses.length}\t${uses[0]?.source}`);
+    funcs.set(name, { sig, source: "nothing" });
+    adapters.set(name, missingFunction(name, sig));
+  }
+  const renames = new Map<string, Map<string, string>>();
+  for (const [name, uses] of used) {
+    const def = funcs.get(name);
+    if (!def) continue;
+    for (const u of uses) {
+      if (u.sig === def.sig) continue;
+      const what = lost(def.sig, u.sig);
+      if (what) wrong.push(`${what}\t${name}\t${def.sig} in ${def.source}\t${u.sig} in ${u.source}`);
+      const to = adapterName(name, u.sig);
+      if (!adapters.has(to)) adapters.set(to, adapter(name, def.sig, u.sig, def.source === "nothing"));
+      const list = renames.get(u.source) ?? new Map<string, string>();
+      renames.set(u.source, list.set(name, to));
+    }
+  }
+  writeFileSync(join(OUT, "wrong-calls.txt"), wrong.sort().join("\n"));
+  mkdirSync(join(OUT, "renamed"), { recursive: true });
+  for (const [source, list] of renames) {
+    const from = objects.get(source) ?? "";
+    const to = join(OUT, "renamed", `${hash(from, ...[...list].flat())}.o`);
+    if (!existsSync(to)) writeFileSync(to, renameImports(readFileSync(from), list));
+    objects.set(source, to);
+  }
+  const asm = join(OUT, "adapters.s");
+  writeFileSync(asm, [...adapters.values()].join("\n"));
+  const assembled = spawnSync(
+    join(LLVM, "clang"),
+    ["--target=wasm32", "-c", asm, "-o", join(OUT, "adapters.o")],
+    { encoding: "utf8" },
+  );
+  if (assembled.status !== 0) throw new Error(assembled.stderr.slice(0, 3000));
+
+  // Data at its original address; and the functions the original's tables point at.
+  const symbols = new Map<string, number>();
+  const functionAt = new Map<string, string>();
+  for (const m of config)
+    for (const s of m.symbols) {
+      if (s.kind === "function") functionAt.set(`${m.name}:${s.addr}`, s.name);
+      else if (!symbols.has(s.name) && !s.name.startsWith(".p__sinit")) symbols.set(s.name, s.addr);
+    }
+  const functions: { name: string; sig: Sig }[] = [];
+  const index = new Map<string, number>();
+  const unknown = new Set<string>();
+  const fixups: Record<string, [number, number][]> = {};
+  for (const m of config) {
+    const list: [number, number][] = [];
+    const inData = (a: number) =>
+      m.sections.some((s) => /rodata|ctor|data/.test(s.name) && a >= s.start && a < s.end) || m.name === "dtcm";
+    for (const p of m.pointers) {
+      if (!inData(p.from)) continue;
+      const name = functionAt.get(`${p.module}:${p.to}`);
+      if (name === undefined) continue;
+      const def = funcs.get(name);
+      if (!def) {
+        unknown.add(name);
+        list.push([p.from, -1]);
+        continue;
+      }
+      let i = index.get(name);
+      if (i === undefined) {
+        i = functions.length;
+        index.set(name, i);
+        functions.push({ name, sig: def.sig });
+      }
+      list.push([p.from, i]);
+    }
+    fixups[m.name] = list;
+  }
+  writeFileSync(
+    join(OUT, "ds.o"),
+    writeDsObject({
+      base: DS_BASE,
+      size: DS_SIZE,
+      symbols: [...symbols].map(([name, addr]) => ({ name, addr })).filter((s) => s.addr >= DS_BASE),
+      functions,
+    }),
+  );
+  writeFileSync(join(OUT, "missing-functions.txt"), missing.sort().join("\n"));
+  // Some files name data by its address where the original's own name is another.
+  for (const name of usedData) {
+    const addr = /^data_(?:ov\d+_)?([0-9a-f]{8})$/.exec(name)?.[1];
+    if (addr && !symbols.has(name) && !dataDefs.has(name)) symbols.set(name, Number.parseInt(addr, 16));
+  }
+  const missingData = [...usedData].filter((n) => !dataDefs.has(n) && !symbols.has(n));
+  writeFileSync(join(OUT, "missing-data.txt"), missingData.sort().join("\n"));
+  writeFileSync(join(OUT, "inits.txt"), [...inits].map(([s, c]) => `${s}\t${c.join(",")}`).join("\n"));
+  writeFileSync(join(OUT, "unknown-pointers.txt"), [...unknown].sort().join("\n"));
+  console.log(
+    `${funcs.size} functions, ${symbols.size} original data symbols; ${adapters.size} adapters (${wrong.length} calls miss a value), ${missing.length} missing functions, ${missingData.length} missing data, ${unknown.size} table entries without code`,
+  );
+
+  const rsp = join(OUT, "objects.rsp");
+  writeFileSync(rsp, [join(OUT, "ds.o"), join(OUT, "adapters.o"), ...objects.values()].join("\n"));
+  const linked = join(OUT, "linked.wasm");
+  const wasm = join(OUT, "game.wasm");
+  const r = spawnSync(
+    join(LLVM, "wasm-ld"),
+    [
+      "--no-entry",
+      "--allow-undefined",
+      "--allow-multiple-definition",
+      "--export-table",
+      "--growable-table",
+      "--stack-first",
+      "-z",
+      "stack-size=1048576",
+      "--initial-memory=134217728",
+      "--max-memory=134217728",
+      "--export=ds_functions",
+      "--export=__stack_pointer",
+      "--export=gHost",
+      "--export=gInput",
+      "--export=gSaveMemory",
+      ...SAFE_DIVISIONS.map((f) => `--export=${f}`),
+      `@${rsp}`,
+      "-o",
+      linked,
+    ],
+    { encoding: "utf8", maxBuffer: 1 << 28 },
+  );
+  writeFileSync(join(OUT, "link.txt"), r.stderr);
+  if (r.status !== 0) {
+    console.log(r.stderr.split("\n").filter((l) => l.includes("error")).slice(0, 20).join("\n"));
+    process.exit(1);
+  }
+  writeFileSync(linked, safeDivisions(readFileSync(linked)));
+  const optimized = spawnSync(
+    join(LLVM, "wasm-opt"),
+    [
+      linked,
+      "-g",
+      "--enable-bulk-memory",
+      "--enable-sign-ext",
+      "--enable-nontrapping-float-to-int",
+      "--enable-mutable-globals",
+      // Tables call functions through types that differ in what they pass.
+      "--fpcast-emu",
+      ...(process.argv.includes("--debug") ? ["--pass-arg=asyncify-asserts"] : []),
+      // A context stops in these two and carries on later (server/src/console.ts).
+      "--asyncify",
+      "--pass-arg=asyncify-imports@env.host_switch,env.host_frame",
+      ...(process.argv.includes("--debug") ? [] : ["-O2"]),
+      "-o",
+      wasm,
+    ],
+    { encoding: "utf8" },
+  );
+  if (optimized.status !== 0) throw new Error(optimized.stderr.slice(0, 3000));
+  writeFileSync(join(OUT, "game.json"), JSON.stringify({ fixups, functions: functions.map((f) => f.name) }));
+  console.log(`linked ${relative(process.cwd(), wasm)}: ${(readFileSync(wasm).length / 1e6).toFixed(1)} MB`);
+}
+
+if (import.meta.main) link(await compile(), readConfig());

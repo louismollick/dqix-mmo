@@ -6,11 +6,7 @@ struct Queue_0201bdac_2;
 struct QueueNode_0201bdac;
 extern "C" void AppendToQueue_020469b4(Queue_0201bdac_2* queue, QueueNode_0201bdac* node);
 
-#if defined(jpn)
-static const int kListOffset=0x4ec, kNodeOffset=0x8e0;
-#else
 static const int kListOffset=0x6fc, kNodeOffset=0xb00;
-#endif
 
 struct Struct_ov017_021b66f0 {
     unsigned char unknown_0_[kListOffset];

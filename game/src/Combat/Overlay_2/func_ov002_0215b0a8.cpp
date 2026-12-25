@@ -1,11 +1,7 @@
 #include <globaldefs.h>
 #include "Graphics/OBJSpriteSet.h"
 
-#if defined(jpn)
-#define REGION_VALUE(j, u) (j)
-#else
 #define REGION_VALUE(j, u) (u)
-#endif
 
 struct SpriteAnimationList_0205a254;
 struct SpriteAnimation_0205a254_2;

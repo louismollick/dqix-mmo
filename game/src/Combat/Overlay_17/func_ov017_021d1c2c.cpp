@@ -1,12 +1,6 @@
 #include <globaldefs.h>
 
-#if defined(jpn)
-#define func_0202ae24 func_0202a9dc
-#endif
 
-#if defined(jpn)
-#define func_0202ae18 func_0202a9d0
-#endif
 
 extern "C" void func_0202ae18(void);
 extern "C" int IsNotLocalWirelessGuest_0202c508(void);
@@ -19,13 +13,8 @@ extern "C" ARM void SetStarflightStop_ov017_021d1c2c(unsigned char starflightSto
 	func_0202ae18();
 	if (!IsNotLocalWirelessGuest_0202c508()) return;
 	unsigned char* zone = (unsigned char*)GetZone3D_02012fe4();
-#if defined(jpn)
-	*(unsigned short*)(zone + 0x27f4) = starflightStop;
-	*(unsigned short*)(zone + 0x27f6) = arg1;
-#else
 	*(unsigned short*)(zone + 0x27b4) = starflightStop;
 	*(unsigned short*)(zone + 0x27b6) = arg1;
-#endif
 	void* packetQueue = func_0202ae24();
 	unsigned char packet[0x14];
 	packet[0] = 0xb3;

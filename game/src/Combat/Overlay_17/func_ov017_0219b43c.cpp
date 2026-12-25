@@ -1,21 +1,11 @@
-#if defined(jpn)
-enum { Enum_ov017_0219b43c_1584 = 0x420, Enum_ov017_0219b43c_11152 = 0x2980 };
-#else
 enum { Enum_ov017_0219b43c_1584 = 0x630, Enum_ov017_0219b43c_11152 = 0x2b90 };
-#endif
 
 #include <globaldefs.h>
 #include "GameState/Field3b0.h"
 #include "GameState/GameState.h"
 #include "Graphics/SPRSprite.h"
 
-#if defined(jpn)
-#define func_0202ec84 func_0202e7f4
-#endif
 
-#if defined(jpn)
-#define func_020100bc func_0200ff18
-#endif
 
 struct Struct_02015ef4 { unsigned int unknown_0_[3]; };
 extern "C" int func_0202ec84(void* camera, struct Struct_02015ef4* worldPosition, int* outX, int* outY);

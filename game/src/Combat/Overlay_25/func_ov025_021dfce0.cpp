@@ -8,15 +8,9 @@ struct Struct_ov025_021dfce0 {
     GameObject* pCombatant_8_;
 };
 struct Struct_ov023_021edc08 {
-#if defined(jpn)
-    char state_0_[0x218];
-    void* unknown_29c_;
-    char unknown_21c_[0x57c8-0x21c];
-#else
     char unknown1_0_[0x29c];
     void* unknown_29c_;
     char unknown_2a0_[0x55d8-0x2a0];
-#endif
     int unknown_55d8_;
 };
 struct Combatant_02048c90;

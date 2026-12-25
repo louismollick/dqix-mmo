@@ -1,8 +1,5 @@
 #include <globaldefs.h>
 
-#if defined(jpn)
-#define func_020ca4b4 func_020cbf80
-#endif
 
 
 extern "C" void* GetWirelessDriver_020d41d8(void);

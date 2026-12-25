@@ -25,11 +25,7 @@ struct Struct_ov023_021f3aac_6 {
 };
 
 struct Struct_ov023_021f3aac_7 {
-#if defined(jpn)
-    char unknown_0_[0x144];
-#else
     char unknown1_0_[0x150];
-#endif
 
     Struct_ov023_021f3aac_6* pPartyMemberData_150_;
 };
@@ -46,11 +42,7 @@ struct Struct_ov023_021f3aac_8 {
 };
 
 struct Struct_ov023_021f3aac_9 {
-#if defined(jpn)
-    char unknown1_0_[0x15c];
-#else
     char unknown_0_[0x244];
-#endif
 
 };
 
@@ -67,31 +59,15 @@ struct Struct_ov023_021f3aac_3 {
 struct Struct_ov023_021f3aac_4 {
     char unknown_0_[0x30];
     SafeAllocator workAllocator_30_;
-#if defined(jpn)
-    char unknown_44_[0xe28 - 0x44];
-#else
     char unknown1_44_[0xeac - 0x44];
-#endif
 
     int step_eac_;
-#if defined(jpn)
-    char unknown_e2c_[0x371c - 0xe2c];
-#else
     char unknown_eb0_[0x3760 - 0xeb0];
-#endif
 
-#if defined(jpn)
-    char battleUI_3760_[0x1bf8];
-#else
     char battleUI_3760_[0x1af8];
-#endif
 
     SafeAllocator allocator_5258_;
-#if defined(jpn)
-    char unknown_5328_[0x5778 - 0x5328];
-#else
     char unknown_526c_[0x5588 - 0x526c];
-#endif
 
     void* pResultPanel_5588_;
     char unknown_558c_[0x55c4 - 0x558c];
@@ -106,9 +82,6 @@ struct Struct_ov023_021f3aac_4 {
 };
 
 extern "C" Struct_ov023_021f3aac_3* _ZZ21inline_ov023_021f4c04vE1s;
-#if defined(jpn)
-extern const char data_ov023_021fd533[];
-#endif
 extern const char data_ov023_021fe316[];
 extern const char data_ov023_021fe2a0[];
 extern const char data_ov023_021fe2b7[];
@@ -190,9 +163,6 @@ extern "C" ARM int UpdateBattleEndAccoladePhase_ov023_021f3aac(Struct_ov023_021f
     else if (state == 3)
     {
         short* accoladeIds;
-#if defined(jpn)
-        Struct_ov023_021f3aac_9* entries;
-#endif
         int i;
         int idCount = battleScene->pSelectionScript_55c4_->idCount_68_;
         if (idCount > 0)
@@ -212,32 +182,6 @@ extern "C" ARM int UpdateBattleEndAccoladePhase_ov023_021f3aac(Struct_ov023_021f
             Struct_ov023_021f3aac_7* protagonist = GameState::GetInstance()->GetProtagonist();
             StringList stringList;
             stringList.Reset();
-#if defined(jpn)
-            stringList.LoadSubsetFromFile(&battleScene->workAllocator_30_, data_ov023_021fd533, accoladeIds, (unsigned short)idCount, protagonist->pPartyMemberData_150_->unknown_49c_.gender_0_0_, 1);
-            entries = (Struct_ov023_021f3aac_9*)allocator->Allocate(idCount * sizeof(void*));
-            for (i = 0; i < idCount; i++)
-            {
-                void* accolade = FindAccolade_020a15bc((AccoladeTable_020a15bc*)battleScene->pAccoladeTable_55c8_, accoladeIds[i]);
-                if (accolade == NULL)
-                    continue;
-                const char* name = stringList.GetString(accoladeIds[i]);
-                if (name == NULL)
-                    continue;
-                InitAccoladeEntry_ov023_021f222c((Struct_ov023_021f1868_11*)&entries[i]);
-                CopyAccoladeEntry_ov023_021f229c(&entries[i], accolade);
-                SetAccoladeEntryName_ov023_021f2304(&entries[i], (char*)name);
-            }
-            battleScene->workAllocator_30_.Reset();
-            battleScene->pAccoladeTable_55c8_ = NULL;
-            battleScene->pAccoladeEntries_55d0_ = (Struct_ov023_021f3aac_9*)battleScene->workAllocator_30_.Allocate(idCount * sizeof(Struct_ov023_021f3aac_9));
-            for (i = 0; i < idCount; i++)
-            {
-                InitAccoladeEntry_ov023_021f222c((Struct_ov023_021f1868_11*)&battleScene->pAccoladeEntries_55d0_[i]);
-                CopyAccoladeEntry_ov023_021f229c(&battleScene->pAccoladeEntries_55d0_[i], &entries[i]);
-                SetAccoladeEntryName_ov023_021f2304(&battleScene->pAccoladeEntries_55d0_[i], (char*)&entries[i] + 0xc);
-            }
-
-#else
             BackgroundLoader::AddLockGlobal();
             unsigned int length = 0;
             char gp2Path[0x40];
@@ -265,7 +209,6 @@ extern "C" ARM int UpdateBattleEndAccoladePhase_ov023_021f3aac(Struct_ov023_021f
             }
             battleScene->pAccoladeTable_55c8_ = NULL;
 
-#endif
             battleScene->accoladeEntryCount_55d4_ = idCount;
             allocator->Reset();
             phaseState->state_0_++;

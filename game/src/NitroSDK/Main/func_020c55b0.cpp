@@ -1,9 +1,6 @@
 #include <globaldefs.h>
 #include "NitroSDK/DMA.h"
 
-#if defined(jpn)
-#define func_020ca3ec func_020cbeb8
-#endif
 
 
 extern "C" void func_020ca3ec(int arg0, void* arg1, int arg2);

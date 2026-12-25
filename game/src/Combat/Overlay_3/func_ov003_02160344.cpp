@@ -3,23 +3,6 @@
 #include "Resource/GameResources.h"
 
 // USA: func_ov003_02160344
-#if defined(jpn)
-extern "C" ARM void func_ov003_02160344(char* arg0) {
-    char* var0 = (char*)GetGameResources() + 0x13c;
-    int var1 = 0;
-    var0 = var0 + 0x4000;
-    for (; var1 < 4; var1++) {
-        int* var2 = *(int**)(arg0 + 0x27c);
-        if (var2 == 0) return;
-        int var3 = var2[var1];
-        if (var3 == 0) continue;
-        char* var4 = var0 + var1 * 0xc;
-        if (var4 != 0) {
-            memcpy(var4, (const void*)var3, 0xc);
-        }
-    }
-}
-#else
 extern "C" ARM void func_ov003_02160344(char* arg0) {
     char* var5 = (char*)GetGameResources() + 0x35c;
     int var6 = 0;
@@ -35,4 +18,3 @@ extern "C" ARM void func_ov003_02160344(char* arg0) {
         }
     }
 }
-#endif

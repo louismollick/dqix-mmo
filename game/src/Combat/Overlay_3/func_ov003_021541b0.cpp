@@ -6,9 +6,6 @@
 #include "Graphics/BGLayer.h"
 #include "Resource/PAC.h"
 
-#if defined(jpn)
-#define func_020d6c00 func_020d8608
-#endif
 
 extern "C" int GetResources_0200fb8c(int* gameState);
 extern "C" void* func_020d6c00(void);
@@ -79,11 +76,7 @@ extern "C" ARM void UpdateVocationDisplayLoad_ov003_021541b0(struct Struct_ov003
         ((BGLayer*)((struct BGLayer_02020cb8_5*)vocationDisplay->bgLayer_18_))->SetOffset(0, 0);
         ((BGLayer*)((struct BGLayer_0204af38*)vocationDisplay->bgLayer_18_))->AllocateSprites(14, (SafeAllocator*)(allocator));
         ((BGLayer*)((struct BGLayer_0204b12c*)vocationDisplay->bgLayer_18_))->AllocateIndexBuffer((SafeAllocator*)(allocator));
-#if defined(jpn)
-        vocationDisplay->loadTaskId_50_ = backgroundLoader->QueueLoadFile(data_ov003_0217fcb5, 0);
-#else
         vocationDisplay->loadTaskId_50_ = backgroundLoader->QueueLoadFileInGP2(data_ov003_0217fcb5, data_ov003_0217fcc7, 0);
-#endif
         vocationDisplay->step_5b_++;
     } else if (vocationDisplay->step_5b_ == 3) {
         if (backgroundLoader->GetTaskStatus(vocationDisplay->loadTaskId_50_) != 0) {

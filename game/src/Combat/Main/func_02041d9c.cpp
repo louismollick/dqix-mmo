@@ -1,12 +1,6 @@
 #include <globaldefs.h>
 
-#if defined(jpn)
-#define func_020d2ff0 func_020d4a54
-#endif
 
-#if defined(jpn)
-extern "C" int AppendFontSizeTag_02041d9c(char*, int);
-#endif
 
 extern char gFontSizeTagFormat_020eff43;
 extern "C" int func_020d2ff0(const char* arg0);

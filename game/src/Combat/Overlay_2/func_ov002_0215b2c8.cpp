@@ -5,9 +5,6 @@
 #include <globaldefs.h>
 #include "Filesystem/FileIO.h"
 
-#if defined(jpn)
-#define func_02053c6c func_02054fe4
-#endif
 
 struct ItemBag_020a0b8c;
 struct ItemSortList_ov002_0215505c_2;

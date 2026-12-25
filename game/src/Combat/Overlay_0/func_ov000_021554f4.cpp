@@ -3,9 +3,6 @@
 #include "GameState/GameState.h"
 #include "GameState/BattleRecordSnapshot.h"
 
-#if defined(jpn)
-#define func_020a0644 func_020a23bc
-#endif
 
 struct Struct_ov000_021554f4_5 {
     signed int unknown_0_0_ : 3;

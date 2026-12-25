@@ -5,11 +5,7 @@
 #include "Filesystem/FileIO.h"
 #include "Resource/StringList.h"
 
-#if defined(jpn)
-#define REGION_VALUE(j, u) (j)
-#else
 #define REGION_VALUE(j, u) (u)
-#endif
 
 struct Struct_020a13c4;
 struct AccoladeTable_020a15bc;
@@ -37,9 +33,6 @@ extern "C" void *__clear(void *arg0, int arg1);
 extern "C" char gProfileTitlePathFormat_ov002_0216d326[];
 extern "C" char gProfileTitleFileNameFormat_ov002_0216d33d[];
 
-#if defined(jpn)
-extern "C" const char data_ov002_0216dab4[];
-#endif
 
 // USA: AwardScriptAccolades_ov002_021688f8; JPN: func_ov002_021691dc
 extern "C" ARM void AwardScriptAccolades_ov002_021688f8(char *menu) {
@@ -66,9 +59,6 @@ extern "C" ARM void AwardScriptAccolades_ov002_021688f8(char *menu) {
         char *protagonist = (char *) gameState->GetProtagonist();
         StringList accoladeNames;
         accoladeNames.Reset();
-#if defined(jpn)
-        accoladeNames.LoadSubsetFromFile((SafeAllocator*)(menu + 0x78c), data_ov002_0216dab4, accoladeIds, (unsigned short)accoladeCount, (*(struct Struct_ov002_021688f8_2**)(protagonist + 0x144))->gender_49c_0_, true);
-#else
         char archivePath[0x40];
         char fileName[0x20];
         unsigned int fileSize;
@@ -83,7 +73,6 @@ extern "C" ARM void AwardScriptAccolades_ov002_021688f8(char *menu) {
             accoladeNames.LoadSubsetFromMemory((SafeAllocator*)(menu + REGION_VALUE(0x38c, 0x28) + REGION_VALUE(0x400, 0x800)), (void*)(file), fileSize, (const short*)(accoladeIds), accoladeCount);
         }
         BackgroundLoader::RemoveLockGlobal();
-#endif
         entries = (unsigned char *) ((SafeAllocator *) (menu + REGION_VALUE(0x3c8, 0x64) + REGION_VALUE(0x400, 0x800)))->Allocate(50 * sizeof(Struct_ov002_021688f8));
         for (i = 0; i < accoladeCount; i++) {
             InitAccoladeEntry_ov002_02168c38((struct Struct_ov002_021688f8 *) (entries + i * sizeof(Struct_ov002_021688f8)));

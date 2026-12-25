@@ -4,9 +4,6 @@
 #include "Resource/Brightness.h"
 #include "NitroSDK/Graphics.h"
 
-#if defined(jpn)
-#define func_0202ae18 func_0202a9d0
-#endif
 
 struct LocalWireless_0202b2f0;
 struct LocalWireless_0202c1a4;
@@ -14,11 +11,7 @@ struct ZoneFeatures_0201e830;
 struct AllocatorUnion;
 
 struct Struct_ov017_021afe00_3 {
-#if defined(jpn)
-    char unknown_0_[0x1a6];
-#else
     char unknown_0_[0x1b2];
-#endif
     unsigned short battleId_1b2_;
 };
 
@@ -52,11 +45,7 @@ struct Struct_ov017_021afe00_5 {
     int savedBrightness_3c_;
     unsigned short savedClearColor_40_;
     unsigned char isDisplaySaved_42_;
-#if defined(jpn)
-    char unknown_43_[0x218 - 0x43];
-#else
     char unknown_43_[0x288 - 0x43];
-#endif
     Struct_ov017_021afe00_4* pWorldState_288_;
 };
 
@@ -118,11 +107,7 @@ extern "C" ARM int PreparePlayerJoin_ov017_021afe00(Struct_ov017_021afe00_5* joi
     joinTask->isJoining_b_ = 1;
     char* zone = (char*)GetZone3D_02012fe4();
     GameResources* gameResources;
-#if defined(jpn)
-    Struct_ov017_021afe00* questersRest = (Struct_ov017_021afe00*)(zone + 0x860);
-#else
     Struct_ov017_021afe00* questersRest = (Struct_ov017_021afe00*)(zone + 0x840);
-#endif
     if (joinTask->joinRole_9_ != 2) {
         gameResources = GetGameResources();
         if (IsBrightnessTransitionActive(gameResources) != 0) {
@@ -134,11 +119,7 @@ extern "C" ARM int PreparePlayerJoin_ov017_021afe00(Struct_ov017_021afe00_5* joi
             DISPCNT = (DISPCNT & ~0x1f00) | 0x100;
             char* currentZone = (char*)GetZone3D_02012fe4();
             if (currentZone != 0) {
-#if defined(jpn)
-                ZoneFeatures_0201e830* zoneFeatures = (ZoneFeatures_0201e830*)(currentZone + 0x8c);
-#else
                 ZoneFeatures_0201e830* zoneFeatures = (ZoneFeatures_0201e830*)(currentZone + 0x6c);
-#endif
                 if (zoneFeatures != 0) {
                     joinTask->savedClearColor_40_ = GetZoneClearColor_0201e830(zoneFeatures);
                 }
@@ -163,11 +144,7 @@ extern "C" ARM int PreparePlayerJoin_ov017_021afe00(Struct_ov017_021afe00_5* joi
         }
         if (joinTask->pNext_4_ != 0) {
             if (*joinTask->pNext_4_ == 2) {
-#if defined(jpn)
-                if (GetEquipMenu_ov017_021a193c(*(int**)((char*)GetGameResources() + 0x34f8)) != 0) {
-#else
                 if (GetEquipMenu_ov017_021a193c(*(int**)((char*)GetGameResources() + 0x3708)) != 0) {
-#endif
                     DISPCNT = (DISPCNT & ~0x1f00) | 0x700;
                 }
             } else {
@@ -186,28 +163,17 @@ extern "C" ARM int PreparePlayerJoin_ov017_021afe00(Struct_ov017_021afe00_5* joi
     if (joinTask->joinRole_9_ == 0) {
         Struct_ov017_021afe00_4* worldState = joinTask->pWorldState_288_;
         if (joinTask->pWorldState_288_ != 0) {
-#if defined(jpn)
-            worldState->spotSetIndex_0_ = *(unsigned char*)((char*)gameState + 0x5a7a);
-            memcpy(worldState->spots_4_, (char*)gameState + 0x5a7c, 0x190);
-            memcpy(worldState->dqvcBlock_194_, (char*)gameState + 0x5c0c, 0x110);
-#else
             worldState->spotSetIndex_0_ = *(unsigned char*)((char*)gameState + 0x5cda);
             memcpy(worldState->spots_4_, (char*)gameState + 0x5cdc, 0x190);
             memcpy(worldState->dqvcBlock_194_, (char*)gameState + 0x5e6c, 0x110);
-#endif
             memcpy(worldState->zoneIdAndPositions_2a4_, GetPitfallZoneIdAndPosition_020120a0((char*)gameState, 0), 0x20);
             worldState->unknown_2c4_ = func_02012078(gameState);
             worldState->guestTotal_2c8_ = questersRest->guestTotal_1b34_;
             worldState->occupiedSlotCount_2d0_ = questersRest->occupiedSlotCount_1b38_;
             worldState->questersRestLevel_2d2_ = questersRest->questersRestLevel_1b3c_;
             worldState->suiteGuestBits_2cc_ = questersRest->suiteGuestBits_1b48_;
-#if defined(jpn)
-            worldState->starflightStop_2d4_ = *(unsigned short*)(zone + 0x27f4);
-            worldState->unknown_2d5_ = *(unsigned short*)(zone + 0x27f6);
-#else
             worldState->starflightStop_2d4_ = *(unsigned short*)(zone + 0x27b4);
             worldState->unknown_2d5_ = *(unsigned short*)(zone + 0x27b6);
-#endif
             for (int i = 0; i < 4; i++) {
                 Struct_ov017_021afe00_3* partyMember = (Struct_ov017_021afe00_3*)gameState->GetPartyMemberByIndex(i);
                 if (partyMember != 0) {

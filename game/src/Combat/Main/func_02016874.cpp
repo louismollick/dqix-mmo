@@ -5,17 +5,8 @@
 #include "Graphics/LightingManager.h"
 #include "NitroSDK/Graphics3D/RenderConfig.h"
 
-#if defined(jpn)
-#define func_020ca528 func_020cbff4
-#endif
 
-#if defined(jpn)
-#define func_0201b5b0 func_0201b328
-#endif
 
-#if defined(jpn)
-#define func_02016d8c func_02016b2c
-#endif
 
 struct Struct_02016874_3;
 struct Struct_020ef0dc {

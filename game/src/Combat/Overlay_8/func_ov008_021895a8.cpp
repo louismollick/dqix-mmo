@@ -11,13 +11,7 @@
 #include "Resource/PAC.h"
 #include "Resource/StringList.h"
 
-#if defined(jpn)
-#define func_020d6c00 func_020d8608
-#endif
 
-#if defined(jpn)
-#define func_02053c6c func_02054fe4
-#endif
 
 #define REG_DISPCNT (*(volatile unsigned int*)0x04000000)
 #define REG_BG0CNT (*(volatile unsigned short*)0x04000008)
@@ -28,11 +22,7 @@
 
 struct MessageWindow_02021b84
 {
-#if defined(jpn)
-    char unknown_0_[0x28];
-#else
     char unknown1_0_[0x5c];
-#endif
     void* unknown_5c_;
 };
 
@@ -174,11 +164,7 @@ struct Struct_ov008_02188f5c_3
     char accoladeNames_288_[0x18];
     char* pTextBuffer_2a0_;
     void* pCharacterData_2a4_;
-#if defined(jpn)
-    char battleRecords_2a8_[0xb44];
-#else
     char unknown1_2a8_[0xb48];
-#endif
     char unknown_df0_[0x2c];
     char unknown_e1c_[0x7c];
     unsigned char receivedFlags_e98_;
@@ -190,9 +176,7 @@ struct Struct_ov008_02188f5c_3
     int bgLoadTaskId_ea4_;
     int spriteLoadTaskId_ea8_;
     int profileStringsLoadTaskId_eac_;
-#if !defined(jpn)
     int profileScriptLoadTaskId_eb0_;
-#endif
     int accoladeNamesLoadTaskId_eb4_;
     unsigned char isFinished_eb8_;
     signed char protagonistObjectIndex_eb9_;
@@ -219,11 +203,7 @@ extern "C" ARM void UpdateBattleRecordsDialogLoad_ov008_021895a8(Struct_ov008_02
     if (step == 0)
     {
         if (!IsQueueEmpty_02046b08(*(void***)(gameResources
-#if defined(jpn)
-            + 0x34f0)))
-#else
             + 0x3700)))
-#endif
             return;
         SetFlags00(GetGameResources(), 0x10);
         SetGlobalFlags_020466e4(func_020d6c00(), 0xd);
@@ -247,19 +227,12 @@ extern "C" ARM void UpdateBattleRecordsDialogLoad_ov008_021895a8(Struct_ov008_02
         {
             gender = guest->battleRecords_38_.gender_16_0_;
         }
-#if defined(jpn)
-        char var8[0x40];
-        sprintf(var8, gProfileTitlePathFormat_ov008_0218b4c8, gender);
-        battleRecordsDialog->stringLoadTaskId_ea0_ = backgroundLoader->QueueLoadFile(gPlayerDetailsStringPath_ov008_0218b4f2, NULL);
-        battleRecordsDialog->accoladeNamesLoadTaskId_eb4_ = backgroundLoader->QueueLoadFile(var8, NULL);
-#else
         char accoladeArchiveName[0x40];
         char accoladeFileName[0x20];
         sprintf(accoladeArchiveName, gProfileTitlePathFormat_ov008_0218b4c8, gender);
         sprintf(accoladeFileName, gProfileTitleFileNameFormat_ov008_0218b4df, gender);
         battleRecordsDialog->stringLoadTaskId_ea0_ = backgroundLoader->QueueLoadFileInGP2(gPlayerDetailsStringPath_ov008_0218b4f2, gPlayerDetailsStringFileName_ov008_0218b508, NULL);
         battleRecordsDialog->accoladeNamesLoadTaskId_eb4_ = backgroundLoader->QueueLoadFileInGP2(accoladeArchiveName, accoladeFileName, NULL);
-#endif
         battleRecordsDialog->bgLoadTaskId_ea4_ = backgroundLoader->QueueLoadFile(gTopMenuBGPath_ov008_0218b51a, NULL);
         battleRecordsDialog->spriteLoadTaskId_ea8_ = backgroundLoader->QueueLoadFile(gPlayerDetailsSpritePath_ov008_0218b52d, NULL);
         battleRecordsDialog->step_e9a_++;
@@ -389,12 +362,8 @@ extern "C" ARM void UpdateBattleRecordsDialogLoad_ov008_021895a8(Struct_ov008_02
         if (UpdateFontLoad_02094b4c(GetFontLoader_02094a00()))
         {
             func_ov008_0218aa24(battleRecordsDialog);
-#if defined(jpn)
-            battleRecordsDialog->profileStringsLoadTaskId_eac_ = backgroundLoader->QueueLoadFile(gProfileStringPath_ov008_0218b544, NULL);
-#else
             battleRecordsDialog->profileStringsLoadTaskId_eac_ = backgroundLoader->QueueLoadFileInGP2(gProfileStringPath_ov008_0218b544, gProfileStringFileName_ov008_0218b559, NULL);
             battleRecordsDialog->profileScriptLoadTaskId_eb0_ = backgroundLoader->QueueLoadFileInGP2(gProfileGreetingPath_ov008_0218b56a, gProfileGreetingFileName_ov008_0218b57f, NULL);
-#endif
             battleRecordsDialog->state_e99_ = 1;
             battleRecordsDialog->step_e9a_ = 0;
         }

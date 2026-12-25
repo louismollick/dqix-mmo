@@ -1,10 +1,6 @@
 #include <globaldefs.h>
 
-#if defined(jpn)
-enum { Enum_02027288_1880 = 0x6ac };
-#else
 enum { Enum_02027288_1880 = 0x758 };
-#endif
 
 struct Struct_0201fbac;
 extern "C" void ShowPartyMemberPanel_0201fbac(struct Struct_0201fbac* panel);

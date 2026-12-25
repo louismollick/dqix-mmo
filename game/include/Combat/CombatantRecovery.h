@@ -15,17 +15,10 @@ struct Struct_020200c0 {
 // The recovery flag is in the combatant extension, beyond the common GameObject.
 // Keep the common base size unchanged: several other object types embed it.
 struct Struct_020236dc_2 : GameObject {
-#if defined(jpn)
-    unsigned char unknown_13c_[0x180 - 0x13c];
-#else
     unsigned char unknown1_13c_[0x18c - 0x13c];
-#endif
     unsigned int memberFlags_18c_;
 };
 
 extern "C" void RevivePartyMember_02048150(GameObject* gameObject, int hp, int isPartyOrderRebuildAllowed);
 extern "C" void RevivePartyMemberFromCoffin_02053fe4(GameObject* gameObject, int hp, int isPartyOrderRebuildAllowed);
 
-#if defined(jpn)
-#else
-#endif

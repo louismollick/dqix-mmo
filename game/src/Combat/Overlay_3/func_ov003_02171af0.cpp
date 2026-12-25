@@ -1,18 +1,8 @@
 #include <globaldefs.h>
-#if defined(jpn)
-enum { Enum_ov003_02171af0_1836 = 0x628 };
-#else
 enum { Enum_ov003_02171af0_1836 = 0x72c };
-#endif
 
-#if defined(jpn)
-extern "C" void func_ov003_021714f0(void*);
-#endif
 #include "GameState/GameState.h"
 
-#if defined(jpn)
-#define func_0202ae18 func_0202a9d0
-#endif
 
 struct LocalWireless_0202b2f0;
 struct LocalWireless_0202c1a4;
@@ -58,11 +48,7 @@ extern "C" ARM void func_ov003_02171af0(struct Struct_ov003_02171af0* arg0) {
     SetLocalWirelessPlayerJoined_0202c1e8((struct LocalWireless_0202b2f0*)var1, arg0->protagonistObjectIndex_199_);
     UpdateLocalWirelessPlayerCount_0202c288(var1);
 
-#if defined(jpn)
-    func_ov003_021714f0(arg0);
-#else
     int var3 = arg0->unknown_1b1_6_ ? 1 : 0;
     func_ov003_02172518((struct Struct_ov003_021714f0*)arg0, var3);
-#endif
     arg0->unknown_0_ = 7;
 }

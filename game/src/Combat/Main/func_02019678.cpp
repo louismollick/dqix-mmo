@@ -1,9 +1,5 @@
 #include <globaldefs.h>
-#if defined(jpn)
-enum { Enum_02019678_1052 = 0x43c };
-#else
 enum { Enum_02019678_1052 = 0x41c };
-#endif
 
 #include "Graphics/LightingManager.h"
 #include "GameState/GameState.h"

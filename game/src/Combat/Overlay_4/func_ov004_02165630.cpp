@@ -2,9 +2,6 @@
 #include "GameState/GameState.h"
 #include "Grotto/Main/TreasureMapMetadata.h"
 
-#if defined(jpn)
-#define func_0202ae18 func_0202a9d0
-#endif
 
 struct MenuGrid_ov004_021549e4_2;
 struct Struct_02011930;
@@ -39,11 +36,7 @@ struct Struct_ov004_02165630 {
 
 // USA: SelectTreasureMap_ov004_02165630
 extern "C" ARM int SelectTreasureMap_ov004_02165630(void* menu) {
-#if defined(jpn)
- enum { Enum_ov004_02165630_2292 = 0x9f4, Enum_ov004_02165630_452 = 0x1e4, Enum_ov004_02165630_2301 = 0x9fd };
-#else
  enum { Enum_ov004_02165630_2292 = 0x8f4, Enum_ov004_02165630_452 = 0x1c4, Enum_ov004_02165630_2301 = 0x8fd };
-#endif
     if (*(unsigned char*)(gTreasureMapScreen_ov004_02171010 + 0x1000 + Enum_ov004_02165630_2292) == 0) return 0;
 
     Struct_ov004_02165630* grid = (Struct_ov004_02165630*)FindMenuObjectById_ov023_021f6880(GetMenuObjectList_ov011_021849c8(menu), 0xa);

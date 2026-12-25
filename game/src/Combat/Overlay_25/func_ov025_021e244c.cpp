@@ -9,11 +9,7 @@ struct Struct_ov000_0217179c {
 };
 
 // USA: func_ov025_021e244c
-#if defined(jpn)
-extern "C" ARM void func_ov000_0217179c(struct Struct_ov000_0217179c* arg0, struct Struct_ov000_0217179c_2* arg1)
-#else
 extern "C" ARM void func_ov025_021e244c(struct Struct_ov000_0217179c* arg0, struct Struct_ov000_0217179c_2* arg1)
-#endif
 {
     struct Struct_ov000_0217179c_2* var0 = arg0->unknown_0_;
     struct Struct_ov000_0217179c_2* var1 = NULL;

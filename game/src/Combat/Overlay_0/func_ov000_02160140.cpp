@@ -2,21 +2,13 @@
 #include <Memory/SafeAllocator.h>
 #include <World/Object3D.h>
 #include "Graphics/SPRSprite.h"
-#if defined(jpn)
-#define NUM_SLOTS_02160140 4
-#else
 #define NUM_SLOTS_02160140 5
-#endif
 struct Struct_ov000_02160140 { short originalTargetIndex_0_; char unknown_2_[0x1e]; };
 struct Struct_ov000_02160140_2 {
     int savedMainScreenLayers_0_;
     char unknown_4_[0x4];
     SafeAllocator allocators_8_[5];
-#if defined(jpn)
-    char unknown_6c_[0x1b0];
-#else
     char unknown1_6c_[0x234];
-#endif
     int pBattleSetup_2a0_, pSavedCamera_2a4_;
     char unknown_2a8_[0x970];
     char battleCamera_c18_[0x28c];
@@ -27,19 +19,11 @@ struct Struct_ov000_02160140_2 {
     char unknown_eb6_[0x2];
     int pEnemyModels_eb8_[4];
     char zone_ec8_[0x100];
-#if defined(jpn)
-    char unknown_f44_[0x27d8];
-    char battleUI_3760_[0x1d84];
-    char unknown_54a0_[0x248];
-    char isMemberInputDone_54f4_[0x10];
-    char unknown_56f8_[0x6c];
-#else
     char unknown_fc8_[0x2798];
     char battleUI_3760_[0x1d84];
     char unknown_54e4_[0x10];
     char isMemberInputDone_54f4_[0x10];
     char unknown_5504_[0x70];
-#endif
     int pAllocationWindows_5574_;
     int pSkillEntriesPanel_5578_;
     int pSkillStringList_557c_;
@@ -186,9 +170,7 @@ extern "C" ARM void InitBattleScene_ov000_02160140(Struct_ov000_02160140_2* batt
     battleScene->state_ea8_ = 0;
     battleScene->step_eac_ = 0;
     data_ov000_02184220.isStateJustChanged_0_ = 1;
-#if !defined(jpn)
     battleScene->pAllocationWindows_5574_ = 0;
-#endif
     battleScene->pSkillEntriesPanel_5578_ = 0;
     battleScene->pSkillStringList_557c_ = 0;
     battleScene->pAbilityNounTable_5580_ = 0;

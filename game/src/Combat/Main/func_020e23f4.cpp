@@ -1,8 +1,5 @@
 #include <globaldefs.h>
 #include "Graphics/VRAMStaging.h"
-#if defined(jpn)
-#define data_020ee950 data_020eea14
-#endif
 
 struct CanvasLayout_020e1288;
 extern "C" int GetFirstCanvasRectBytes_020e1288(struct CanvasLayout_020e1288* layout);

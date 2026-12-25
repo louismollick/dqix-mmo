@@ -1,11 +1,4 @@
-#if defined(jpn)
-#define LOW_REGION(j, u) (j)
-#else
 #define LOW_REGION(j, u) (u)
-#endif
-#if defined(jpn)
-#define func_ov008_0218712c func_ov008_02188008
-#endif
 
 #include "std_library_functions.h"
 
@@ -25,11 +18,7 @@ struct Struct_ov008_0218712c {
 
 extern "C" {
     void func_ov008_02187278(Struct_ov008_0218712c*, void*, int, void*);
-#if defined(jpn)
-    void OpenTextWindow_0205d304(void*, void*, int, int, bool, bool, void*);
-#else
     void OpenTextWindow_0205d304(void*, void*, int, int, bool, bool, void*, bool);
-#endif
 
     void func_ov008_0218712c(Struct_ov008_0218712c* arg0, void* arg1) {
         arg0->unknown_1d0_[0] = LOW_REGION(10, 5);
@@ -46,11 +35,7 @@ extern "C" {
         arg0->unknown_1e6_ = 1;
         memset(arg0->pTextBuffer_b8_, 0, LOW_REGION(0x800, 0x960));
         func_ov008_02187278(arg0, arg0->pTextBuffer_b8_, 0, arg1);
-#if defined(jpn)
-        OpenTextWindow_0205d304(arg0->unknown_130_, arg0->pTextBuffer_b8_, 0, 0, false, false, 0);
-#else
         OpenTextWindow_0205d304(arg0->unknown_130_, arg0->pTextBuffer_b8_, 0, 0, false, false, 0, false);
-#endif
 
         arg0->unknown_1d0_[0] = LOW_REGION(10, 5);
         arg0->unknown_1d0_[1] = 2;
@@ -66,10 +51,6 @@ extern "C" {
         arg0->unknown_1e6_ = 1;
         memset(arg0->pTextBuffer_b8_, 0, LOW_REGION(0x800, 0x960));
         func_ov008_02187278(arg0, arg0->pTextBuffer_b8_, 1, arg1);
-#if defined(jpn)
-        OpenTextWindow_0205d304(arg0->unknown_130_, arg0->pTextBuffer_b8_, 0, 0, false, false, 0);
-#else
         OpenTextWindow_0205d304(arg0->unknown_130_, arg0->pTextBuffer_b8_, 0, 0, false, false, 0, false);
-#endif
     }
 }

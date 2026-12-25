@@ -45,17 +45,10 @@ struct Struct_ov031_02291e04_4 {
     unsigned char unknown_2_;
     unsigned char unknown_3_[5];
     unsigned short unknown_8_;
-#if defined(jpn)
-    unsigned char unknown_a_[6];
-    Struct_ov031_022075a4* pHostName_34_;
-    unsigned char unknown_14_[4];
-    Struct_ov031_02244e44* unknown_18_;
-#else
     unsigned char unknown1_a_[0xe];
     Struct_ov031_02244e44* unknown_18_;
     unsigned char unknown_1c_[0x18];
     Struct_ov031_022075a4* pHostName_34_;
-#endif
 };
 struct Struct_ov031_02244e44_2 {
     unsigned char unknown_0_[6];
@@ -63,11 +56,7 @@ struct Struct_ov031_02244e44_2 {
     unsigned char unknown_7_;
 };
 struct Struct_ov031_02244e44_3 {
-#if defined(jpn)
-    unsigned char unknown_0_[0x7cdc];
-#else
     unsigned char unknown1_0_[0x7fb0];
-#endif
     Struct_ov031_02244e44_2 unknown_7fb0_[8];
     Struct_ov031_02244e44_2* inline_ov031_02244e44() { return unknown_7fb0_; }
 };
@@ -165,7 +154,7 @@ extern "C" ARM void func_ov031_02244e44(Struct_02245528* arg0) {
         if (var8 != -76) goto Failed;
         arg0->unknown_2d_ = 5;
         arg0->unknown_2e_ = 0;
-        unsigned long long var10 = ((GetCurrentTimestamp() - arg0->unknown_3b8_.unknown_0_) << 6) / 0x82ea;
+        unsigned long long var10; var10 = ((GetCurrentTimestamp() - arg0->unknown_3b8_.unknown_0_) << 6) / 0x82ea;
         if (var10 >= 0xafc8) {
             arg0->unknown_2d_ = 5;
             arg0->unknown_2e_ = 0;

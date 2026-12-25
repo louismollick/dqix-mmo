@@ -1,8 +1,5 @@
 #include <globaldefs.h>
 
-#if defined(jpn)
-#define func_020c9a88 func_020cb554
-#endif
 
 unsigned int DisableIRQInterrupts(void);
 void SetIRQInterruptState(int state);

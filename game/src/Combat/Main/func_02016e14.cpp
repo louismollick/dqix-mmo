@@ -8,9 +8,6 @@
 #include "NitroSDK/Graphics.h"
 #include "World/Object3D.h"
 
-#if defined(jpn)
-#define func_02016d8c func_02016b2c
-#endif
 
 struct Struct_02016e14_2 { unsigned char unknown_0_; unsigned char unknown_1_; };
 
@@ -23,18 +20,10 @@ struct Struct_02016e14_5 { short unknown_0_; short unknown_2_; short unknown_4_;
 struct Struct_02016e14_6 {
     char unknown_0_[0x8];
     struct Struct_02016e14_3* unknown_8_;
-#if defined(jpn)
-    char unknown_c_[0x852 - 0xc];
-#else
     char unknown1_c_[0x832 - 0xc];
-#endif
     unsigned char unknown_832_;
     unsigned char unknown_833_;
-#if defined(jpn)
-    char unknown_854_[0x281c - 0x854];
-#else
     char unknown_834_[0x27dc - 0x834];
-#endif
     struct Struct_02016e14_2 unknown_27dc_[0x20];
     unsigned char unknown_281c_;
 };

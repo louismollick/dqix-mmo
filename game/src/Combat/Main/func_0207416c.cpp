@@ -2,9 +2,6 @@
 #include "Resource/Script.h"
 #include "Combat/BufferedScriptResult.h"
 
-#if defined(jpn)
-#define data_020f0d30 data_020f0e28
-#endif
 
 extern Struct_02074060* data_02108dd8;
 extern int gRequestedScriptedBattleId_020f0d2c;

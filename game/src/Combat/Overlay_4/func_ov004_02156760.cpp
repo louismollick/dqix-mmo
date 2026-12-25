@@ -18,11 +18,7 @@ extern "C" ARM int func_ov004_02156760(void* arg0) {
         return 0;
     }
     GetBattleRecords_020ac4c0(&var0);
-#if defined(jpn)
-    const unsigned int var2 = 16;
-#else
     const unsigned int var2 = 12;
-#endif
     unsigned int var3;
     unsigned int var4 = var0.accoladeCount_10_0_;
     var3 = var4 / var2;

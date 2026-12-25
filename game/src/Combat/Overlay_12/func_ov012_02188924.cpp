@@ -1,14 +1,5 @@
-#if defined(jpn)
-#define R(j,u) (j)
-#define func_ov012_0218a7a0 func_ov012_0218b234
-#define func_ov012_0218adac func_ov012_0218bba0
-#else
 #define R(j,u) (u)
-#endif
 #include <globaldefs.h>
-#if defined(jpn)
-#define func_ov012_02184384 func_ov012_021853f8
-#endif
 #include "std_library_functions.h"
 #include "GameState/GameState.h"
 #include "Resource/StringList.h"
@@ -19,18 +10,9 @@ extern "C" int func_ov023_021e6448(void* arg0);
 extern "C" int IsProfileMenuConfirmPressed_ov023_021e6de4(char* menu);
 struct ProfileMenu_ov012_02186a7c { char unknown_0_[R(0x90,0xac)]; };
 extern "C" int IsProfileMenuCancelPressed_ov023_021e6e20(struct ProfileMenu_ov012_02186a7c* menu);
-#if defined(jpn)
-extern "C" void func_ov012_0218adac(void* arg0, int arg1, int arg2);
-#else
 extern "C" void func_ov012_0218adac(void* arg0, int arg1, int arg2, int arg3);
-#endif
 extern "C" void CloseProfileChoiceWindows_ov012_0218930c(void* profileMenu, int isSingleClose);
-#if defined(jpn)
-#define func_ov012_0218a7a0 func_ov012_0218b234
 extern "C" void func_ov012_0218a7a0(char* arg0);
-#else
-extern "C" void func_ov012_0218a7a0(char* arg0);
-#endif
 
 struct TextWindowManager_0205de24_2;
 extern "C" void SetNextTextWindowBGLayer_0205de24(struct TextWindowManager_0205de24_2* windowManager, unsigned char isSubScreen, unsigned char bgIndex);
@@ -87,11 +69,7 @@ extern "C" ARM void UpdateProfileAccoladeWindow_ov012_02188924(char* profileMenu
         int profileFlags = *(int*)((char*)gameState + 0x5000 + R(0x43c,0x69c));
         profileFlags = (profileFlags & ~0x40000000) | 0x20000000;
         *(int*)((char*)gameState + 0x5000 + R(0x43c,0x69c)) = profileFlags;
-#if defined(jpn)
-        func_ov012_0218adac(profileMenu, 0, -1);
-#else
         func_ov012_0218adac(profileMenu, 0, -1, 0);
-#endif
         CloseProfileChoiceWindows_ov012_0218930c(profileMenu, 0);
         return;
     }

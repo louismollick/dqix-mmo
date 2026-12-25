@@ -1,10 +1,6 @@
 #include <globaldefs.h>
 
-#if defined(jpn)
-#define REGION_OFFSET_0 0x430
-#else
 #define REGION_OFFSET_0 0x3f0
-#endif
 
 
 // USA: CountPanelItems_ov000_02171bc0

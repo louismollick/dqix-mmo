@@ -1,11 +1,7 @@
 #include <globaldefs.h>
 #include "Resource/Script.h"
 
-#if defined(jpn)
-enum { Enum_0205e05c_48 = 0x50 };
-#else
 enum { Enum_0205e05c_48 = 0x30 };
-#endif
 
 struct Struct_0201c1c8;
 

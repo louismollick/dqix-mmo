@@ -1,10 +1,6 @@
 #include <globaldefs.h>
 
-#if defined(jpn)
-#define REGION_OFFSET_0 0xe34
-#else
 #define REGION_OFFSET_0 0xeb8
-#endif
 
 
 struct Struct_ov000_02162d88 { char unknown_0_[2]; short monsterId_2_; };

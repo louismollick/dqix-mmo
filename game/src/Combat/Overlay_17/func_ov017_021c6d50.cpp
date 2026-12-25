@@ -2,13 +2,7 @@
 #include "GameState/GameState.h"
 #include "Resource/GameResources.h"
 
-#if defined(jpn)
-#define func_ov017_021b8478 func_ov017_021b8988
-#endif
 
-#if defined(jpn)
-#define func_0202ae24 func_0202a9dc
-#endif
 
 extern "C" void* func_ov017_021b8478(void* battleManager);
 extern "C" int IsPartyMemberInBattle_020a35e0(unsigned char* battleSetup, unsigned char partyMemberIndex);
@@ -50,11 +44,7 @@ static inline unsigned char inline_ov017_021c6d50_4(GameObject* arg0) { SDK_NULL
 
 // USA: func_ov017_021c6d50
 extern "C" ARM void func_ov017_021c6d50() {
-#if defined(jpn)
- enum { Enum_ov017_021c6d50_1816=0x508 };
-#else
  enum { Enum_ov017_021c6d50_1816=0x718 };
-#endif
     GameState* var0 = GameState::GetInstance();
     unsigned char* var1 = *(unsigned char**)((char*)GetGameResources() + 0x3000 + Enum_ov017_021c6d50_1816);
     unsigned char* var2 = (unsigned char*)func_ov017_021b8478(var1);

@@ -3,11 +3,7 @@
 #include "Grotto/Main/TreasureMapMetadata.h"
 #include "NitroSDK/Memory.h"
 
-#if defined(jpn)
-enum { Enum_ov004_02164c18_6388 = 0x19f4 };
-#else
 enum { Enum_ov004_02164c18_6388 = 0x18f4 };
-#endif
 
 struct Struct_ov004_02164c18 {
     TreasureMapMetadata maps_0_[99];

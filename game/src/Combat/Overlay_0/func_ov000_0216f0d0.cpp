@@ -35,7 +35,3 @@ extern "C" ARM void UpdateCameraOrbitEasing_ov000_0216f0d0(Struct_ov000_0216f0d0
     SetCameraOrbitFromArray_0202e694(camera, (int*)&orbit);
 }
 
-void force_emission_of_vector3_copy_assignment_operator(Vector3fix* a)
-{
-    *a = *a;
-}

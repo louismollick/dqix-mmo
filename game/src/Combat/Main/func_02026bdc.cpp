@@ -25,17 +25,9 @@ struct Struct_02021f88 {
 };
 
 struct Struct_02026bdc {
-#if defined(jpn)
-    char unknown_0_[0x6a8];
-#else
     char unknown1_0_[0x754];
-#endif
     Struct_02021f88 *pZoneGroups_754_;
-#if defined(jpn)
-    char unknown_6ac_[0x9ca - 0x6ac];
-#else
     char unknown_758_[0xa96 - 0x758];
-#endif
     unsigned char invalidMapIconMask_a96_;
 };
 

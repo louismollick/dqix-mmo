@@ -3,11 +3,7 @@
 
 extern "C" void SetNextTextWindow_ov002_0215be00(void *menu, int windowId, int x, int y);
 extern "C" void BuildMiscMenuWindowText_ov002_0215f4e8(void *menu, void *buffer, int hasFrame);
-#if defined(jpn)
-extern "C" void OpenTextWindow_0205d304(void *windowManager, void *text, int arg2, int isVerticallyCentered, int hasPageArrows, int isSizedToText, int margins);
-#else
 extern "C" void OpenTextWindow_0205d304(void *windowManager, void *text, int arg2, int isVerticallyCentered, int hasPageArrows, int isSizedToText, int margins, int font);
-#endif
 extern "C" void BuildMiscDescriptionWindowText_ov002_0215f644(void *menu, char *buffer, int);
 
 struct Struct_ov002_02155960_2;
@@ -39,18 +35,6 @@ static inline void inline_ov002_0215f3a0(struct Struct_ov002_02155960_4 *arg0, s
 
 // USA: OpenMiscMenuWindows_ov002_0215f3a0
 extern "C" ARM void OpenMiscMenuWindows_ov002_0215f3a0(char *menu) {
-#if defined(jpn)
-    SetNextTextWindow_ov002_0215be00(menu, 0x17, 0x10, 1);
-    memset(*(char **) (menu + 0x1000 + 0xa98), 0, 0x800);
-    BuildMiscDescriptionWindowText_ov002_0215f644(menu, *(char **) (menu + 0x1000 + 0xa98), 0);
-    OpenTextWindow_0205d304(menu + 0xe20, *(char **) (menu + 0x1000 + 0xa98), 0, 1, 0, 1, 0);
-
-    SetNextTextWindowBGLayer_0205de24((struct Struct_ov002_0215624c_11 *) (menu + 0xe20), 0, 2);
-    SetNextTextWindow_ov002_0215be00(menu, *(int *) (menu + 0x1000 + 0xa80) & 0xff, 1, 1);
-    memset(*(char **) (menu + 0x1000 + 0xa98), 0, 0x800);
-    BuildMiscMenuWindowText_ov002_0215f4e8(menu, *(char **) (menu + 0x1000 + 0xa98), 0);
-    OpenTextWindow_0205d304(menu + 0xe20, *(char **) (menu + 0x1000 + 0xa98), 0, 0, 0, 1, 0);
-#else
     SetNextTextWindow_ov002_0215be00(menu, 0x16, 0x10, 0x14);
     memset(((struct Struct_ov002_0215f3a0 *) (menu + 0x1000))->pTextBuffer_bd0_, 0, 0x960);
     BuildMiscDescriptionWindowText_ov002_0215f644(menu, ((struct Struct_ov002_0215f3a0 *) (menu + 0x1000))->pTextBuffer_bd0_, 0);
@@ -72,5 +56,4 @@ extern "C" ARM void OpenMiscMenuWindows_ov002_0215f3a0(char *menu) {
     if (window != NULL) {
         inline_ov002_0215f3a0(window, listX + listWidth, listY);
     }
-#endif
 }

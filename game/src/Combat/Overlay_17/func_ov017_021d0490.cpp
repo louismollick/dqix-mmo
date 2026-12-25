@@ -3,17 +3,8 @@
 #include "Resource/GameResources.h"
 #include "World/ZoneResourceTree.h"
 
-#if defined(jpn)
-#define func_ov017_021b8478 func_ov017_021b8988
-#endif
 
-#if defined(jpn)
-#define func_0202ae24 func_0202a9dc
-#endif
 
-#if defined(jpn)
-#define func_0202ae18 func_0202a9d0
-#endif
 
 extern "C" void* func_0202ae18(void);
 extern "C" void* GetZone3D_02012fe4(void);
@@ -39,11 +30,7 @@ struct Struct_ov017_021d0490_7 {
     unsigned short alternateZoneId_1c_;
     unsigned char unknown_1e_[0x52 - 0x1e];
     short doneFlagOffset_52_;
-#if defined(jpn)
-    unsigned char unknown1_54_[0x98 - 0x54];
-#else
     unsigned char unknown_54_[0x9c - 0x54];
-#endif
 
     unsigned char isZoneEntryEvent_9c_;
 };

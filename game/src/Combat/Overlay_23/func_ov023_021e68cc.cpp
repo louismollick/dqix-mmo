@@ -20,36 +20,19 @@ struct Struct_ov023_021e68cc {
     char unknown_26_[0x28 - 0x26];
 };
 
-#if defined(jpn)
-struct Struct_ov023_021e68cc_2 {
-    char unknown_0_[0x90];
-#else
 struct Struct_ov023_021e68cc_2 {
     char unknown_0_[0xac];
-#endif
 
-#if defined(jpn)
-    char unknown_ac_[0x1334 - 0x90];
-#else
     char unknown_ac_[0x135c - 0xac];
-#endif
 
     void* unknown_135c_;
     char unknown_1360_[0x1364 - 0x1360];
     Struct_ov023_021e68cc* unknown_1364_;
-#if defined(jpn)
-
-#else
     char unknown_1368_[0x1370 - 0x1368];
-#endif
 
     unsigned char unknown_1370_;
     unsigned char unknown_1371_;
-#if defined(jpn)
-    char unknown_1342_[0x1370 - 0x1342];
-#else
     char unknown_1372_[0x13a8 - 0x1372];
-#endif
 
     signed char unknown_13a8_;
     char unknown_13a9_[0x13ab - 0x13a9];
@@ -60,11 +43,7 @@ extern "C" Struct_ov023_021e68cc_3* FindTextWindow_0205d81c(TextWindowManager_02
 
 // USA: func_ov023_021e68cc
 extern "C" ARM void func_ov023_021e68cc(Struct_ov023_021e68cc_2* arg0) {
-#if defined(jpn)
- enum {Enum_ov023_021e68cc_19=0x11};
-#else
  enum {Enum_ov023_021e68cc_19=0x13};
-#endif
     unsigned char var0 = arg0->unknown_1371_;
     if (var0 != 7 && var0 != 8 && var0 != 9)
         return;

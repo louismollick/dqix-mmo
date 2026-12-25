@@ -2,16 +2,9 @@
 #include "GameState/GameState.h"
 #include "Util/Random.h"
 
-#if defined(jpn)
-#define func_02053c6c func_02054fe4
-#endif
 
 struct Struct_02000c9c_29 {
-#if defined(jpn)
-    char unknown_0_[0x144];
-#else
     char unknown1_0_[0x150];
-#endif
     unsigned char* pPartyMemberData_150_;
 };
 

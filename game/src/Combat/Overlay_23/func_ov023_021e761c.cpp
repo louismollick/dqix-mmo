@@ -21,10 +21,6 @@ struct TextWindowManager_0205d274;
 extern "C" void FlushTextWindowManagerBGScreenData_0205d274(TextWindowManager_0205d274*);
 
 
-#if defined(jpn)
-#define func_ov023_021e761c func_ov023_021e7868
-extern "C" void func_ov023_021e7868(void* arg0);
-#endif
 
 // USA: func_ov023_021e761c
 // JPN: func_ov023_021e7868
@@ -36,7 +32,6 @@ extern "C" ARM void func_ov023_021e761c(void *arg0) {
 	DrawTextWindows_0205d228(((TextWindowManager_0205d228*)(&var0->unknown_78_)));
 	FlushTextWindowManagerBGScreenData_0205d274(((TextWindowManager_0205d274*)(&var0->unknown_78_)));
 
-#if !defined(jpn)
 	char* var1 = static_cast<char*>(arg0);
 	if (*(int*)(var1 + 0x3c) != 2) return;
 	if (*(int*)(var1 + 0x604) == 0) return;
@@ -59,9 +54,5 @@ extern "C" ARM void func_ov023_021e761c(void *arg0) {
 	*(int*)(var2 + 0x18) = 0x10000;
 
 	((OBJSpriteSet*)(*(void**)(var1 + 0x604)))->DrawMetatile((OBJSpriteSet::Metatile*)(var2));
-#endif
 }
 
-#if defined(jpn)
-#undef func_ov023_021e761c
-#endif

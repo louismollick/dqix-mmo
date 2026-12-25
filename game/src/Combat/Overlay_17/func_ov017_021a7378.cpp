@@ -1,10 +1,6 @@
 #include <globaldefs.h>
 #include "Resource/MessageSystem.h"
-#if defined(jpn)
-enum { Enum_ov017_021a7378_5120 = 0x1000 };
-#else
 enum { Enum_ov017_021a7378_5120 = 0x1400 };
-#endif
 #include "Resource/FontBankLoader.h"
 #include "NitroSDK/Memory/AllocatorUnion.h"
 #include "Memory/SafeAllocator.h"
@@ -16,35 +12,20 @@ enum { Enum_ov017_021a7378_5120 = 0x1400 };
 #include "Resource/GameResources.h"
 #include "Resource/StringList.h"
 
-#if defined(jpn)
-#define func_02033fa0 func_02033ad8
-#endif
 
 struct Struct_ov000_0217964c_3 {
-#if defined(jpn)
-    char unknown_0_[0x868];
-#else
     char unknown1_0_[0x998];
-#endif
     int isOpen_998_;
     char unknown_99c_[0x9a0 - 0x99c];
     int messageState_9a0_;
-#if defined(jpn)
-    char unknown_874_[0x17de - 0x874];
-#else
     char unknown_9a4_[0x19ae - 0x9a4];
-#endif
     unsigned char nextPageMarkerCounter_19ae_;
     char unknown_19af_[0x19b2 - 0x19af];
     unsigned char hasTextSound_19b2_;
 };
 
 struct Struct_ov017_021a7378_4 {
-#if defined(jpn)
-    char unknown_0_[0x27f8];
-#else
     char unknown1_0_[0x27b8];
-#endif
     Vector3i starflightPosition_27b8_;
     char unknown_27c4_[0x27d0 - 0x27c4];
     unsigned char starflightDepartureCount_27d0_;
@@ -98,11 +79,7 @@ struct Struct_ov017_021a7378_3 {
     int stopId_18_;
     unsigned int savedMainScreenLayers_1c_;
     int loadTaskId_20_;
-#if defined(jpn)
-    unsigned char choiceList_24_[0x1ec - 0x24];
-#else
     unsigned char choiceList_24_[0x25c - 0x24];
-#endif
     SafeAllocator allocator_25c_;
     char stringList_270_[0x10];
 };
@@ -139,12 +116,8 @@ extern "C" void func_0205ce50(unsigned char* arg0);
 extern "C" void ReleaseStarflightPromptTask_ov017_021a79f0(Struct_ov017_021a7378_3* task);
 
 extern AllocatorUnion gMainHeap_02114e20;
-#if defined(jpn)
-extern const char data_ov017_021d7bd4[];
-#else
 extern const char data_ov017_021d7798[];
 extern const char data_ov017_021d77b2[];
-#endif
 
 // USA: UpdateStarflightPromptTask_ov017_021a7378
 // JPN: func_ov017_021a7d20
@@ -165,11 +138,7 @@ extern "C" ARM void UpdateStarflightPromptTask_ov017_021a7378(Struct_ov017_021a7
         FontLoader_0208cb08* fontLoader = GetFontLoader_02094a00();
         RequestSingleFontLoad_02094b30(fontLoader, 0x205, 0);
         if (UpdateFontLoad_02094b4c(fontLoader)) {
-#if defined(jpn)
-            task->loadTaskId_20_ = BackgroundLoader::GetInstance()->QueueLoadFile(data_ov017_021d7bd4, NULL);
-#else
             task->loadTaskId_20_ = BackgroundLoader::GetInstance()->QueueLoadFileInGP2(data_ov017_021d7798, data_ov017_021d77b2, NULL);
-#endif
             task->allocator_25c_.CreateTypeA(AllocateRoundedSize_02012d88(&gMainHeap_02114e20, Enum_ov017_021a7378_5120), Enum_ov017_021a7378_5120);
             task->step_8_ = 1;
         }
@@ -184,18 +153,10 @@ extern "C" ARM void UpdateStarflightPromptTask_ov017_021a7378(Struct_ov017_021a7
             loader->RemoveTask(task->loadTaskId_20_);
             task->loadTaskId_20_ = -1;
             if (task->isDisembarkPrompt_c_ == 0) {
-#if defined(jpn)
-                StartMessage_0204500c((MessageWindow_02021b84*)messageWindow, (const char*)((int)((StringList*)((Struct_0201099c_3*)task->stringList_270_))->GetString(0x23)), 0);
-#else
                 StartMessage_0204500c((MessageWindow_02021b84*)messageWindow, (const char*)((int)((StringList*)((Struct_0201099c_3*)task->stringList_270_))->GetString(0x23)), 0, 0xe3);
-#endif
                 task->step_8_ = 0xc8;
             } else {
-#if defined(jpn)
-                StartMessage_0204500c((MessageWindow_02021b84*)messageWindow, (const char*)((int)((StringList*)((Struct_0201099c_3*)task->stringList_270_))->GetString(0x24)), 0);
-#else
                 StartMessage_0204500c((MessageWindow_02021b84*)messageWindow, (const char*)((int)((StringList*)((Struct_0201099c_3*)task->stringList_270_))->GetString(0x24)), 0, 0xe3);
-#endif
                 task->step_8_ = 0x12c;
             }
             messageWindow->hasTextSound_19b2_ = 0;
@@ -235,21 +196,13 @@ extern "C" ARM void UpdateStarflightPromptTask_ov017_021a7378(Struct_ov017_021a7
                     UpdateStarflightPromptTask_ov017_021a7378(task, queue);
                 } else {
                     messageWindow->isOpen_998_ = 1;
-#if defined(jpn)
-                    StartMessage_0204500c((MessageWindow_02021b84*)messageWindow, (const char*)((int)((StringList*)((Struct_0201099c_3*)task->stringList_270_))->GetString(0x26)), 0);
-#else
                     StartMessage_0204500c((MessageWindow_02021b84*)messageWindow, (const char*)((int)((StringList*)((Struct_0201099c_3*)task->stringList_270_))->GetString(0x26)), 0, 0xe3);
-#endif
                     task->step_8_ = 0x12d;
                     SetCameraFlags_020a28a0(followCamera, 2);
                 }
             } else {
                 messageWindow->isOpen_998_ = 1;
-#if defined(jpn)
-                StartMessage_0204500c((MessageWindow_02021b84*)messageWindow, (const char*)((int)((StringList*)((Struct_0201099c_3*)task->stringList_270_))->GetString(0x25)), 0);
-#else
                 StartMessage_0204500c((MessageWindow_02021b84*)messageWindow, (const char*)((int)((StringList*)((Struct_0201099c_3*)task->stringList_270_))->GetString(0x25)), 0, 0xe3);
-#endif
                 task->step_8_ = 0x12d;
                 SetCameraFlags_020a28a0(followCamera, 2);
             }

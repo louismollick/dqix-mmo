@@ -3,13 +3,7 @@
 #include "Combat/MapDisplay.h"
 #include "Combat/CombatantRecovery.h"
 
-#if defined(jpn)
-#define func_020d6c00 func_020d8608
-#endif
 
-#if defined(jpn)
-#define func_02046708 func_02047528
-#endif
 
 struct Struct_020fdcb0_3 {
     int currHP_0_;
@@ -27,19 +21,11 @@ struct Struct_020fdcb0_3 {
 };
 struct Struct_020fdc60_3 { unsigned char unknown_0_[0x14]; };
 struct Struct_02022dc8 {
-#if defined(jpn)
-    unsigned char unknown_0_[0x8b8];
-#else
     unsigned char unknown1_0_[0x950];
-#endif
     int vocation_950_;
 };
 struct Struct_02022dc8_2 : GameObject {
-#if defined(jpn)
-    unsigned char unknown_13c_[0x144 - 0x13c];
-#else
     unsigned char unknown1_13c_[0x150 - 0x13c];
-#endif
     Struct_02022dc8* pPartyMemberData_150_;
     unsigned char unknown_154_[0x38];
     unsigned int memberFlags_18c_;
@@ -53,11 +39,7 @@ extern "C" void func_0201f9e8(Struct_020fdc60_3*);
 extern "C" unsigned short GetLevel_0202053c(void*);
 extern "C" GlobalFlags_02012de8* func_020d6c00(void);
 extern "C" int func_02046708(GlobalFlags_02012de8*, unsigned int);
-#if defined(jpn)
-extern "C" void func_02022644(Struct_02020554*);
-#else
 extern "C" void func_02022bb0(Struct_02020554*);
-#endif
 extern "C" void UpdateTreasureMapInfoMinimapLoad_020e0688(Struct_02020554*);
 extern "C" void func_02026694(Struct_02020554*);
 extern "C" void UpdateMapDisplayLoad_020214f0(Struct_020214f0*);
@@ -110,11 +92,7 @@ extern "C" ARM void UpdateSubScreenDisplay_02022dc8(Struct_02020554* subScreenDi
         }
     }
     if (func_02046708(func_020d6c00(), 1)) {
-#if defined(jpn)
-        func_02022644(subScreenDisplay);
-#else
         func_02022bb0(subScreenDisplay);
-#endif
     } else {
         if (subScreenDisplay->isMinimapLoadPending_9c5_ && subScreenDisplay->isTreasureMapInfoVisible_764_) UpdateTreasureMapInfoMinimapLoad_020e0688(subScreenDisplay);
         if (subScreenDisplay->isTreasureMarkerLoadPending_9b8_) func_02026694(subScreenDisplay);

@@ -1,7 +1,4 @@
 #include <globaldefs.h>
-#if defined(jpn)
-#include "Resource/FontGlyphTable.h"
-#endif
 
 struct CanvasRect_0205b1ac { int characterOffset_0_; short x_4_, y_6_, width_8_, height_a_; };
 struct Struct_0205b36c { const char* unknown_0_; signed char width_4_; unsigned char unknown_5_; short unknown_6_; };
@@ -11,54 +8,6 @@ extern "C" int func_02042638(int);
 extern "C" CanvasRect_0205b1ac* FindCanvasRect_0205b1ac(CanvasRect_0205b1ac*, unsigned int, int, int);
 
 // USA: func_0205b36c
-#if defined(jpn)
-// JPN: func_0205c68c
-extern "C" ARM void func_0205b36c(Struct_0205b36c_3* arg0, const unsigned char* arg1, short arg2, short arg3, unsigned char arg4, unsigned char arg5) {
-    if (arg1 == NULL) return;
-    Struct_0203bebc* var0 = GetFontSetForFontSize_020429bc(arg4);
-    if (var0 == NULL) return;
-    unsigned char var1 = 0;
-    short var2 = 0;
-    short var3 = var0->unknown_2_;
-    short var4 = var0->unknown_3_;
-    unsigned int var5 = arg0->rectCount_8_;
-    CanvasRect_0205b1ac* var6 = arg0->pRects_4_;
-    unsigned char var7 = arg5 << 4;
-    unsigned char var8 = arg5 & 15;
-    for (; var2 < var4; ++var2) {
-        short var9 = arg3 + var2;
-        for (short var10 = 0; var10 < var3; ++var10) {
-            if (*arg1 & (1 << var1)) {
-                short var11 = arg2 + var10;
-                CanvasRect_0205b1ac* var12 = FindCanvasRect_0205b1ac(var6, var5, var11, var9);
-                if (var12) {
-                    unsigned char* var13 = arg0->pCharacterData_0_ + var12->characterOffset_0_;
-                    short var14 = var11 - var12->x_4_;
-                    short var15 = var9 - var12->y_6_;
-                    short var16 = var14 >> 3;
-                    short var17 = var15 >> 3;
-                    short var18 = var12->width_8_ >> 3;
-                    short var19 = var17 * var18 + var16;
-                    var13 += var19 << 5;
-                    short var20 = var14 & 7;
-                    short var21 = var15 & 7;
-                    int var22 = (var21 << 2) + (var20 >> 1);
-                    unsigned char* var23 = var13 + var22;
-                    if (var11 & 1) {
-                        *var23 &= 15;
-                        *var23 |= var7;
-                    } else {
-                        *var23 &= 240;
-                        *var23 |= var8;
-                    }
-                }
-            }
-            ++var1;
-            if (var1 >= 8) { ++arg1; var1 = 0; }
-        }
-    }
-}
-#else
 extern "C" ARM void func_0205b36c(Struct_0205b36c_3* arg0, Struct_0205b36c* arg1, short arg2, short arg3, unsigned char arg4, unsigned char arg5) {
     Struct_0205b36c_2* var24 = (Struct_0205b36c_2*)func_02042638(arg5);
     short var25 = arg1->unknown_6_;
@@ -103,4 +52,3 @@ extern "C" ARM void func_0205b36c(Struct_0205b36c_3* arg0, Struct_0205b36c* arg1
         }
     }
 }
-#endif

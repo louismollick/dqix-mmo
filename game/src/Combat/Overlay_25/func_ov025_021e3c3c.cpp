@@ -1,10 +1,6 @@
 #include <globaldefs.h>
 
-#if defined(jpn)
-enum { Enum_ov025_021e3c3c_12 = 0x4 };
-#else
 enum { Enum_ov025_021e3c3c_12 = 0xc };
-#endif
 
 extern "C" int GetBACTSkipLabel_ov025_021eb050(void* state);
 extern "C" void SetBACTSkipLabel_ov025_021eb044(void* state, int label);

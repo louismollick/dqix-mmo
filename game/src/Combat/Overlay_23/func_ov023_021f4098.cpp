@@ -1,13 +1,7 @@
 #include <globaldefs.h>
 #include "GameState/GameState.h"
 
-#if defined(jpn)
-#define func_02053c6c func_02054fe4
-#endif
 
-#if defined(jpn)
-#define func_0202ae18 func_0202a9d0
-#endif
 
 extern "C" void* func_0202ae18(void);
 
@@ -39,11 +33,7 @@ extern "C" struct Struct_ov023_021f4098 _ZZ21inline_ov023_021f4c04vE1s;
 
 // USA: CalculateExperienceShare_ov023_021f4098
 extern "C" ARM int CalculateExperienceShare_ov023_021f4098(void* battleScene, int partyMemberIndex, int experienceOverride) {
-#if defined(jpn)
- enum {Enum_ov023_021f4098_2240=0xab0, Enum_ov023_021f4098_22528=0x5a00, Enum_ov023_021f4098_204=0xbc, Enum_ov023_021f4098_672=0x21c, Enum_ov023_021f4098_336=0x144};
-#else
  enum {Enum_ov023_021f4098_2240=0x8c0, Enum_ov023_021f4098_22528=0x5800, Enum_ov023_021f4098_204=0xcc, Enum_ov023_021f4098_672=0x2a0, Enum_ov023_021f4098_336=0x150};
-#endif
     GameState* gameState = GameState::GetInstance();
     struct LocalWireless_0202b2f0* wireless = (struct LocalWireless_0202b2f0*)func_0202ae18();
     GameObject* partyMember = GetPartyMemberBaseByIndex_0200ff1c(gameState, partyMemberIndex);

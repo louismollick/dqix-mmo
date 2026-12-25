@@ -4,17 +4,9 @@
 #include "Resource/PAC.h"
 
 struct Struct_020941f8_2 {
-#if defined(jpn)
-    char unknown_0_[0x100];
-#else
     char unknown1_0_[0x340];
-#endif
     int loadTaskId_340_;
-#if defined(jpn)
-    char unknown_104_[0x138 - 0x104];
-#else
     char unknown_344_[0x3c8 - 0x344];
-#endif
     unsigned char loadStep_3c8_0_ : 7;
     unsigned char isSubScreen_3c8_7_ : 1;
     char unknown_3c9_[0x3cb - 0x3c9];

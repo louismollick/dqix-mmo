@@ -4,9 +4,6 @@
 #include "NitroSDK/Matrix.h"
 #include "World/Zone3DTypes.h"
 
-#if defined(jpn)
-#define func_0205ec34 func_0205ff20
-#endif
 
 
 struct ActiveZone_020fdd44;
@@ -30,9 +27,6 @@ struct Struct_02018300_5 {
 };
 extern "C" void* func_0205ec34();
 extern "C" int RunTriggerActionsOfType_02064b24(void*, int, unsigned short, void*);
-#if defined(jpn)
-#define data_020e6e74 data_020e7718
-#endif
 int fix32ReduceAngle0To2Pi(int);
 int fix32cos(int);
 int fix32sin(int);

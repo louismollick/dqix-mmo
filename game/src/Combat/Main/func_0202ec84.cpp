@@ -1,9 +1,6 @@
 #include <globaldefs.h>
 #include "NitroSDK/Graphics3D/Graphics3D.h"
 
-#if defined(jpn)
-#define func_0202ec84 func_0202e7f4
-#endif
 
 struct Vector3i;
 

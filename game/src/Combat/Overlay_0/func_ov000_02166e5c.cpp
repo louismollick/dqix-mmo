@@ -6,18 +6,8 @@
 #include "Graphics/TextureArena.h"
 #include "Filesystem/FileIO.h"
 
-#if defined(jpn)
-#define func_02053c6c func_02054fe4
-#endif
 
-#if defined(jpn)
-#define data_ov000_02183aa5 data_ov000_02184bd8
-#define data_ov000_02183abe data_ov000_02184bf1
-#define data_ov000_02183014 data_ov000_021840cc
-enum { Enum_ov000_02166e5c_724 = 0x2c8 };
-#else
 enum { Enum_ov000_02166e5c_724 = 0x2d4 };
-#endif
 
 extern unsigned char g_fileScratchSpace[0x30000] __attribute__((aligned(4)));
 void* LoadFileIntoMemory(const char* path, void* buffer, unsigned int* outLength);
@@ -30,15 +20,9 @@ struct Struct_ov000_02166e5c_10 { char unknown_0_[0x70]; };
 struct Struct_02053da0 { unsigned char unknown_0_[0x578]; };
 struct Struct_02000c9c_34 { unsigned char unknown_0_[0x70]; };
 struct Struct_ov000_02166e5c {
-#if defined(jpn)
-    char unknown_0_[0x21c];
-    unsigned char* unknown_2a0_;
-    char unknown_220_[0x5924 - 0x220];
-#else
     char unknown1_0_[0x2a0];
     unsigned char* unknown_2a0_;
     char unknown_2a4_[0x5734 - 0x2a4];
-#endif
     Struct_02053da0 unknown_5734_;
     Struct_02000c9c_34 unknown_5cac_;
 };
@@ -49,11 +33,7 @@ struct Struct_ov000_02166e5c_2 {
     unsigned int unknown_3_6_ : 2;
 };
 struct Struct_ov000_02166e5c_3 {
-#if defined(jpn)
-    char unknown_0_[0xb];
-#else
     char unknown1_0_[0x10];
-#endif
     unsigned char unknown_10_0_ : 3;
     unsigned char unknown_10_3_ : 5;
     unsigned char unknown_11_;
@@ -61,11 +41,7 @@ struct Struct_ov000_02166e5c_3 {
     unsigned char unknown_13_;
     Struct_ov000_02166e5c_2 unknown_14_[3];
 };
-#if defined(jpn)
-struct Struct_ov000_02166e5c_4 { unsigned char unknown_0_[0xa4]; };
-#else
 struct Struct_ov000_02166e5c_4 { unsigned char unknown_0_[0xb8]; };
-#endif
 struct Struct_ov000_02166e5c_5 {
     unsigned int unknown_0_0_ : 32;
     unsigned short unknown_4_0_ : 7;
@@ -81,11 +57,7 @@ struct Struct_ov000_02166e5c_6 {
     unsigned char unknown_56a_;
     unsigned char unknown_56b_0_ : 4;
     unsigned char unknown_56b_4_ : 4;
-#if defined(jpn)
-    unsigned char unknown_56c_[0x8b4 - 0x56c];
-#else
     unsigned char unknown1_56c_[0x94c - 0x56c];
-#endif
     int unknown_94c_;
 };
 struct Struct_ov000_02166e5c_7 {
@@ -96,11 +68,7 @@ struct Struct_ov000_02166e5c_7 {
     PrimaryCombatStats* unknown_130_;
     BaseCombatStats* unknown_134_;
     char* unknown_138_;
-#if defined(jpn)
-    char unknown_13c_[0x144 - 0x13c];
-#else
     char unknown1_13c_[0x150 - 0x13c];
-#endif
     Struct_ov000_02166e5c_6* unknown_150_;
 };
 struct Struct_ov000_02166e5c_8 {
@@ -152,12 +120,7 @@ extern "C" ARM void func_ov000_02166e5c(Struct_ov000_02166e5c* arg0) {
     GameResources* var2 = GetGameResources();
     SafeAllocator* var3 = &var2->allocator_array_38[3];
     var0 = (Struct_ov000_02166e5c_10*)var2->unknown_2cc_;
-#if defined(jpn)
-    Struct_ov000_02166e5c_10* var4 = &var0[3];
-#define blocks_3 (*var4)
-#else
 #define blocks_3 var0[3]
-#endif
     DestroyPartyMemberSlotAllocators_020545b8((Struct_020545b8*)func_ov017_021a11f4(var2, 2));
     var3->Reset();
     ((TextureArena*)((TextureVRAMArea_0203d028*)&blocks_3))->Reset();

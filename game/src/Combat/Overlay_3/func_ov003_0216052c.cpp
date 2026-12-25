@@ -1,19 +1,9 @@
 #include <globaldefs.h>
 
-#if defined(jpn)
-#define func_0202ae18 func_0202a9d0
-#endif
-#if defined(jpn)
-enum { Enum_ov003_0216052c_40 = 0x20 };
-enum { Enum_ov003_0216052c_804 = 0x20c };
-enum { Enum_ov003_0216052c_808 = 0x210 };
-enum { Enum_ov003_0216052c_1124 = 0x28c };
-#else
 enum { Enum_ov003_0216052c_40 = 0x28 };
 enum { Enum_ov003_0216052c_804 = 0x324 };
 enum { Enum_ov003_0216052c_808 = 0x328 };
 enum { Enum_ov003_0216052c_1124 = 0x464 };
-#endif
 
 struct MenuLayout_0207fdcc_2;
 
@@ -64,15 +54,9 @@ extern "C" ARM void func_ov003_0216052c(struct Struct_ov003_0216052c_2* arg0) {
                 if (var6 >= 0) {
                     short var7, var8, var9, var10;
                     GetMenuLayoutTextRect_02080a6c(var0, var3, var6, &var7, &var8, &var9, &var10);
-#if !defined(jpn)
                     var10 = (16 - var10) >> 1;
-#endif
                     short var11 = var7 + var9 + 6;
-#if defined(jpn)
-                    short var12 = var8 - 3;
-#else
                     short var12 = var8 - var10 + 1;
-#endif
                     func_ov003_021604f4((char*)arg0, var11, var12, 0, var4++);
                 }
             }

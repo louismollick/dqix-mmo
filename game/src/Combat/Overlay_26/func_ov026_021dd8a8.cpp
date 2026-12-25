@@ -2,13 +2,7 @@
 #include "GameState/GameState.h"
 #include "Resource/GameResources.h"
 
-#if defined(jpn)
-#define func_ov017_021b8478 func_ov017_021b8988
-#endif
 
-#if defined(jpn)
-#define func_ov017_021b8468 func_ov017_021b8978
-#endif
 
 struct Struct_02010088;
 struct Struct_ov026_021d8ba0_10;

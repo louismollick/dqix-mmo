@@ -1,11 +1,7 @@
 #include <globaldefs.h>
 #include "std_library_functions.h"
 
-#if defined(jpn)
-enum { Enum_ov025_021dcd98_0 = 0x1f0 };
-#else
 enum { Enum_ov025_021dcd98_0 = 0 };
-#endif
 
 // USA: func_ov025_021dcd98
 extern "C" ARM void func_ov025_021dcd98(char* arg0) {

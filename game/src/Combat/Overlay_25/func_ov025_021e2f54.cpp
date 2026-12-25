@@ -9,11 +9,7 @@ struct Struct_ov025_021e2f54_3 {
 };
 
 struct Struct_ov025_021ef988_5 {
-#if defined(jpn)
-    char unknown_0_[4];
-#else
     char unknown1_0_[0xc];
-#endif
     struct Struct_ov025_021e2f54_3* pBACTState_c_;
 };
 

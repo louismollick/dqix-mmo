@@ -2,9 +2,6 @@
 #include "Filesystem/BackgroundLoader.h"
 #include "GameState/GameState.h"
 
-#if defined(jpn)
-#define func_020d6c00 func_020d8608
-#endif
 
 extern "C" int CopySaveOverOtherCopy_020ab7a8(void* progress, int isSecondCopySource);
 extern "C" void SetGameMode_0200fb94(char* gameState, unsigned char mode);
@@ -19,21 +16,10 @@ extern "C" void* FindMenuWindowById_ov004_0216ae9c(void* menu, int id);
 extern "C" void SetMenuWindowTextSpacing_ov023_021f8960(char* window, short characterSpacing, unsigned short lineSpacing);
 
 struct Struct_ov004_02171034_3 {
-#if defined(jpn)
-#else
     unsigned char unknown_0_[2];
-#endif
     unsigned char isReturningToTitle_2_;
-#if defined(jpn)
-    unsigned char unknown_1_[4];
-#else
-#endif
     unsigned char titleState_3_;
-#if defined(jpn)
-    unsigned char unknown_6_[6];
-#else
     unsigned char unknown_4_[0xc];
-#endif
     unsigned char* pSaveProgress_10_;
 };
 extern struct Struct_ov004_02171034_3 data_ov004_02171034;

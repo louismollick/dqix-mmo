@@ -60,11 +60,7 @@ struct PartyMemberData_02082828_4 {
     unsigned char isHiddenFromMonsters_56c_;
     unsigned char unknown_56d_;
     unsigned char unknown_56e_;
-#if defined(jpn)
-    unsigned char unknown_56f_[0x7b8 - 0x56f];
-#else
     unsigned char unknown1_56f_[0x850 - 0x56f];
-#endif
     Struct_02082cdc seedBonuses_850_[13];
     unsigned char learnedSkillEntries_8ec_[36];
     unsigned char learnedSpells_910_[9];
@@ -92,9 +88,6 @@ extern "C" void GetMACAddress_020c99ac(void*);
 extern char gDefaultPartyMemberNameFormat_020f1010[];
 extern char gStringFormat_020ef078[];
 
-#if defined(jpn)
-extern char data_020f1130[];
-#endif
 
 // USA: InitPartyMemberData_02082828
 extern "C" ARM void InitPartyMemberData_02082828(PartyMemberData_02082828_4* memberData) {
@@ -174,23 +167,11 @@ extern "C" ARM void InitPartyMemberData_02082828(PartyMemberData_02082828_4* mem
         memberData->battleParams_2f4_[i].unknown_28_ = -1;
     }
     unsigned char macAddress[6];
-#if defined(jpn)
-    char defaultName[11];
-    GetMACAddress_020c99ac(macAddress);
-    char firstLetter[] = "\x82\x60";
-    char secondLetter[] = "\x82\x60";
-    signed char firstLetterIndex = (macAddress[0] + macAddress[1] + macAddress[2]) % 26;
-    firstLetter[1] += firstLetterIndex;
-    signed char secondLetterIndex = (macAddress[3] + macAddress[4] + macAddress[5]) % 26;
-    secondLetter[1] += secondLetterIndex;
-    sprintf(defaultName, data_020f1130, firstLetter, secondLetter);
-#else
     char defaultName[18];
     GetMACAddress_020c99ac(macAddress);
     int firstLetterIndex = (macAddress[0] + macAddress[2] + macAddress[4]) % 26;
     int secondLetterIndex = (macAddress[1] + macAddress[3] + macAddress[5]) % 26;
     sprintf(defaultName, gDefaultPartyMemberNameFormat_020f1010, (signed char)(firstLetterIndex + 65), (signed char)(secondLetterIndex + 65));
-#endif
     sprintf(memberData->name_3c_, gStringFormat_020ef078, defaultName);
     memberData->unknown_956_ = 0;
     memberData->unknown_958_ = -1;

@@ -4,11 +4,7 @@
 
 
 struct Struct_ov013_021846a0_2 {
-#if defined(jpn)
-    char unknown_0_[0x5ac];
-#else
     char unknown1_0_[0x620];
-#endif
     char stringList_620_[0x18];
     unsigned char unknown_638_[4];
     unsigned char state_63c_;
@@ -18,9 +14,7 @@ struct Struct_ov013_021846a0_2 {
     bool unknown_640_;
     unsigned int unknown_644_;
     int cursorChange_648_;
-#if !defined(jpn)
     int unknown_64c_;
-#endif
     int unknown_650_;
     void* unknown_654_;
     char* unknown_658_;

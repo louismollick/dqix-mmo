@@ -2,21 +2,13 @@
 #include "GameState/GameState.h"
 #include "std_library_functions.h"
 
-#if defined(jpn)
-#define func_0206dfb0 func_0206f104
-#endif
 
-#if defined(jpn)
-#define func_0205ec34 func_0205ff20
-#endif
 
 
 extern "C" void ClearMessageParams_02046380(void);
 extern "C" int GetMessageWindow_020421a0(void);
 extern "C" void* func_0205ec34(void);
-#if !defined(jpn)
 extern "C" void StartMessage_0204500c(void* window, char* text, int arg2, int arg3);
-#endif
 extern "C" int func_ov023_021f4438(void* arg0);
 extern "C" int IsMessageDismissed_ov023_021f4fc8(void);
 extern "C" int func_ov023_021f5228(int arg0);
@@ -45,52 +37,29 @@ extern "C" struct Struct_ov023_021f288c_2* _ZZ21inline_ov023_021f4c04vE1s;
 
 struct Struct_ov023_021f288c { unsigned short unknown_0_0_ : 7; unsigned short skillPoints_0_7_ : 9; };
 
-#if defined(jpn)
-extern "C" void StartMessage_0204500c(void*,char*,int);
-#endif
 // USA: UpdateBattleEndSkillPointPhase_ov023_021f288c
 extern "C" ARM int UpdateBattleEndSkillPointPhase_ov023_021f288c(unsigned char* battleScene) {
-#if defined(jpn)
- enum {Enum_ov023_021f288c_22788=0x5af4, Enum_ov023_021f288c_6578=0x17e2, Enum_ov023_021f288c_2456=0x868, Enum_ov023_021f288c_6602=0x17fb, Enum_ov023_021f288c_6574=0x17de, Enum_ov023_021f288c_6575=0x17df, Enum_ov023_021f288c_22376=0x5958, Enum_ov023_021f288c_3756=0xe28};
-#else
  enum {Enum_ov023_021f288c_22788=0x5904, Enum_ov023_021f288c_6578=0x19b2, Enum_ov023_021f288c_2456=0x998, Enum_ov023_021f288c_6602=0x19ca, Enum_ov023_021f288c_6574=0x19ae, Enum_ov023_021f288c_6575=0x19af, Enum_ov023_021f288c_22376=0x5768, Enum_ov023_021f288c_3756=0xeac};
-#endif
     char text[0x100];
     GameState* gameState = GameState::GetInstance();
     struct Struct_ov023_021f288c_2* phaseState = _ZZ21inline_ov023_021f4c04vE1s;
     int memberIndex = phaseState->memberIndex_18_;
     int messageWindowAddress = GetMessageWindow_020421a0();
     unsigned char* messageWindow = (unsigned char*)messageWindowAddress;
-#if defined(jpn)
-
-#else
     ClearMessageParams_02046380();
-#endif
 
     int hasAllocatableSkill;
     if (phaseState->state_0_ == 0) {
         char* skillPointMessage = (char*)FindStringInList_02072a68((struct StringList_02072a68_2*)(battleScene + Enum_ov023_021f288c_22788), 0xd);
-#if defined(jpn)
-        sprintf(text, skillPointMessage, ((struct Struct_ov023_021f288c*)(battleScene + memberIndex * 0x54 + 0x5900 + 0x8c))->skillPoints_0_7_);
-#else
         sprintf(text, skillPointMessage);
-#endif
 
         char* addTag = (char*)FindStringInList_02072a68((struct StringList_02072a68_2*)(battleScene + Enum_ov023_021f288c_22788), 0x22);
         strcat(text, addTag);
-#if defined(jpn)
-
-#else
         struct Struct_ov023_021f288c* levelUpGains = (struct Struct_ov023_021f288c*)(battleScene + memberIndex * 0x54 + 0x5700 + 0x9c);
         int skillPoints = levelUpGains->skillPoints_0_7_;
         SetMessageNumber_020465c0((struct MessageWindow_020465c0*)messageWindow, 0, skillPoints);
-#endif
 
-#if defined(jpn)
-        StartMessage_0204500c(messageWindow, text, 1);
-#else
         StartMessage_0204500c(messageWindow, text, 1, 0xe3);
-#endif
 
         messageWindow[Enum_ov023_021f288c_6578] = 0;
         *(int*)(messageWindow + Enum_ov023_021f288c_2456) = 1;

@@ -3,9 +3,6 @@
 #include "NitroSDK/Matrix.h"
 #include "Resource/Brightness.h"
 
-#if defined(jpn)
-#define func_0202ae18 func_0202a9d0
-#endif
 
 extern "C" void* GetZone3D_02012fe4(void);
 extern "C" void* func_0202ae18(void);
@@ -40,11 +37,7 @@ struct Struct_020acecc
 
 struct Struct_020acecc_2
 {
-#if defined(jpn)
-    unsigned char unknown_0_[0x27f4];
-#else
     unsigned char unknown1_0_[0x27b4];
-#endif
     Struct_020acecc starflightState_27b4_;
 };
 

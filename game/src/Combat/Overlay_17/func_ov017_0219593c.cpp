@@ -22,11 +22,7 @@ extern "C" void func_ov017_021b6b8c(Struct_ov003_021638e4* arg0);
 
 // USA: func_ov017_0219593c
 extern "C" ARM void func_ov017_0219593c(void) {
-#if defined(jpn)
- enum {Enum_ov017_0219593c_1808=0x500, Enum_ov017_0219593c_1788=0x4ec, Enum_ov017_0219593c_2816=0x8e0};
-#else
  enum {Enum_ov017_0219593c_1808=0x710, Enum_ov017_0219593c_1788=0x6fc, Enum_ov017_0219593c_2816=0xb00};
-#endif
 	char* var0 = (char*)(int)GetGameResources();
 	struct Struct_ov017_0219593c* var1 = *(struct Struct_ov017_0219593c**)(var0 + 0x3000 + Enum_ov017_0219593c_1808);
 	unsigned char* var2;

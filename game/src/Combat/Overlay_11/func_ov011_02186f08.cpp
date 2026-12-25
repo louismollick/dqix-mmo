@@ -1,8 +1,4 @@
-#if defined(jpn)
-#define R(j,u) (j)
-#else
 #define R(j,u) (u)
-#endif
 #include <globaldefs.h>
 
 struct ScriptValue_ov011_02184c30 {

@@ -1,10 +1,6 @@
 #include <globaldefs.h>
 #include "Combat/LootPointEvent.h"
-#if defined(jpn)
-#define IS_JPN 1
-#else
 #define IS_JPN 0
-#endif
 
 #include "GameState/GameState.h"
 

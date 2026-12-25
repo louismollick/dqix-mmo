@@ -5,21 +5,9 @@
 #include "World/ZoneFeatures.h"
 #include "Resource/Brightness.h"
 
-#if defined(jpn)
-#define func_0206dfb0 func_0206f104
-#endif
 
-#if defined(jpn)
-#define func_0205ec34 func_0205ff20
-#endif
 
-#if defined(jpn)
-#define func_0202ae18 func_0202a9d0
-#endif
 
-#if defined(jpn)
-#define func_020100bc func_0200ff18
-#endif
 
 struct NPCManager_0203dce4_2;
 struct NPC_0203e0a0;
@@ -30,44 +18,26 @@ struct Struct_ov009_0218aa28 {
     int unknown_0_, unknown_4_, unknown_8_;
 };
 
-#if defined(jpn)
-enum { Enum_ov017_021a476c_22308 = 0x54c4 };
-#else
 enum { Enum_ov017_021a476c_22308 = 0x5724 };
-#endif
 
 struct Struct_ov017_021a476c_8 {
     unsigned char state_0_;
 };
 
 struct Struct_ov017_021a476c_9 {
-#if defined(jpn)
-    char unknown_0_[0x34ec];
-    void* pTaskQueue_36fc_;
-    char unknown_34f0_[0x416c - 0x34f0];
-    Struct_ov017_021a476c_8* pJoinRecord_441c_;
-    char unknown_4170_[0x41e1 - 0x4170];
-#else
     char unknown1_0_[0x36fc];
     void* pTaskQueue_36fc_;
     char unknown_3700_[0x441c - 0x3700];
     Struct_ov017_021a476c_8* pJoinRecord_441c_;
     char unknown_4420_[0x4491 - 0x4420];
-#endif
     unsigned char unknown_4491_;
 };
 
 struct Struct_ov017_021a476c_10 {
     Object3D obj3D_0_;
-#if defined(jpn)
-    char unknown_ac_[0x180 - 0xac];
-    unsigned int memberFlags_18c_;
-    char unknown_184_[0x1a6 - 0x184];
-#else
     char unknown1_ac_[0x18c - 0xac];
     unsigned int memberFlags_18c_;
     char unknown_190_[0x1b2 - 0x190];
-#endif
     unsigned short battleId_1b2_;
 };
 

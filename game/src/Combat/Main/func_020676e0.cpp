@@ -1,9 +1,5 @@
 #include <globaldefs.h>
-#if defined(jpn)
-#define IS_JPN 1
-#else
 #define IS_JPN 0
-#endif
 #include "GameState/GameState.h"
 #include "Input/Input.h"
 
@@ -27,21 +23,10 @@ struct Struct_020676e0_4 {
     char unknown_9a4_[(IS_JPN ? 0x17ea - 0x874 : 0x19ba - 0x9a4)];
     unsigned char hasChoiceList_19ba_;
     char unknown_19bb_[(IS_JPN ? 0x17ff - 0x17eb : 0x19d2 - 0x19bb)];
-    #if defined(jpn)
-    unsigned char unknown_17ff_0_ : 4;
-    unsigned char isLButtonConfirmEnabled_19d2_ : 1;
-    unsigned char unknown_17ff_5_ : 3;
-#else
     unsigned char isLButtonConfirmEnabled_19d2_;
-#endif
 };
 typedef void (Struct_020676e0_4::*Type_02000c9c_11)(int);
-#if defined(jpn)
-extern Type_02000c9c_11 data_020f079c[2];
-#define data_020f08b8 data_020f079c
-#else
 extern Type_02000c9c_11 data_020f08b8[2];
-#endif
 extern "C" void UpdateChoiceList_0205c904(unsigned char*, int);
 extern "C" int IsChoiceListFrameExpanded_0205cde8(unsigned char*);
 extern "C" void func_0205cd94(unsigned char*);

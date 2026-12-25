@@ -1,30 +1,16 @@
 #include <globaldefs.h>
 
-#if defined(jpn)
-enum { Enum_ov003_0215a740_2464 = 0x870 };
-enum { Enum_ov003_0215a740_2478 = 0x7de };
-enum { Enum_ov003_0215a740_2400 = 0x800 };
-enum { Enum_ov003_0215a740_2384 = 0x8b8, Enum_ov003_0215a740_336 = 0x144, Enum_ov003_0215a740_396 = 0x180, Enum_ov003_0215a740_14080 = 0x34f0 };
-#define data_ov003_0217f39c data_ov003_0217e09c
-#else
 enum { Enum_ov003_0215a740_2464 = 0x9a0 };
 enum { Enum_ov003_0215a740_2478 = 0x9ae };
 enum { Enum_ov003_0215a740_2400 = 0x960 };
 enum { Enum_ov003_0215a740_2384 = 0x950, Enum_ov003_0215a740_336 = 0x150, Enum_ov003_0215a740_396 = 0x18c, Enum_ov003_0215a740_14080 = 0x3700 };
-#endif
 
 #include "GameState/GameState.h"
 #include "Filesystem/BackgroundLoader.h"
 #include "Resource/GameResources.h"
 #include "Resource/StringList.h"
 
-#if defined(jpn)
-#define func_02053c6c func_02054fe4
-#endif
 
-#if defined(jpn)
-#define func_0202ae18 func_0202a9d0
-#endif
 
 extern "C" void* GetMessageWindow_020421a0(void);
 struct TextWindowManager_0205d81c;
@@ -166,12 +152,10 @@ extern "C" ARM void UpdateChurchMemberService_ov003_0215a740(void* church, int u
                 StartChurchMessage_ov003_02159250(church, *(void**)(churchBytes + 0x7c));
                 *(unsigned char*)(churchBytes + 0x580) = *(unsigned char*)(churchBytes + 0x580) + 1;
             } else {
-#if !defined(jpn)
                 Struct_ov003_0215a740_2 noun;
                 InitPartyMemberNoun_020e4bf4(&noun,
                     *(unsigned char*)(churchBytes + *(signed char*)(churchBytes + 0x5a1) + 0x591));
                 *(void**)(messageWindow + 0x10) = &noun;
-#endif
                 SetMessageString_02046574((Struct_02046574_2*)messageWindow, 0, *(char**)(churchBytes + 0x5a4));
                 memset(*(void**)(churchBytes + 0x7c), 0, Enum_ov003_0215a740_2400);
                 AppendChurchStrings_ov003_02159290(church, (firstStringIndex + 2), 0x42e);
@@ -201,14 +185,10 @@ extern "C" ARM void UpdateChurchMemberService_ov003_0215a740(void* church, int u
                 *(unsigned char*)(churchBytes + 0x580) = 6;
             } else {
                 *(unsigned char*)(churchBytes + 0x59f) = *(unsigned char*)(churchBytes + 0x59f) | 0x10;
-#if defined(jpn)
-                SetMessageString_02046574((Struct_02046574_2*)messageWindow, 0, *(char**)(churchBytes + 0x5a4));
-#else
                 Struct_ov003_0215a740_2 noun;
                 InitPartyMemberNoun_020e4bf4(&noun,
                     *(unsigned char*)(churchBytes + *(signed char*)(churchBytes + 0x5a1) + 0x591));
                 *(void**)(messageWindow + 0x10) = &noun;
-#endif
                 StartChurchMessage_ov003_02159250(church,
                     ((void*)((StringList*)((Struct_0201099c_3*)(churchBytes + 0x64)))->GetString((short)(firstStringIndex + 1))));
                 *(unsigned char*)(churchBytes + 0x580) = *(unsigned char*)(churchBytes + 0x580) + 1;

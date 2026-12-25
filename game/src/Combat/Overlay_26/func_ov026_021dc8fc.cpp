@@ -1,17 +1,10 @@
 #include "Resource/ActionDataTables.h"
 #include <globaldefs.h>
 
-#if defined(jpn)
-enum Enum_02000c9c_F { Enum_02000c9c_F_336 = 0x144, Enum_02000c9c_F_2384 = 0x8b8, Enum_02000c9c_F_135 = 0xc7 };
-#else
 enum Enum_02000c9c_F { Enum_02000c9c_F_336 = 0x150, Enum_02000c9c_F_2384 = 0x950, Enum_02000c9c_F_135 = 0x87 };
-#endif
 
 #include "GameState/GameState.h"
 
-#if defined(jpn)
-#define func_02053c6c func_02054fe4
-#endif
 
 struct Struct_ov000_0217193c;
 struct Struct_ov000_02171614;

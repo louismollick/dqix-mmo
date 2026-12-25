@@ -1,9 +1,5 @@
 #include <globaldefs.h>
-#if defined(jpn)
-#define IS_JPN 1
-#else
 #define IS_JPN 0
-#endif
 
 #include "std_library_functions.h"
 #include "Graphics/BGLayer.h"
@@ -14,12 +10,8 @@ struct BGScreenBlock_02020cb8_7;
 struct Struct_0204c684 {
     unsigned char isPageNumberShown_0_0_ : 1;
     unsigned char unknown_0_1_ : 1;
-#if defined(jpn)
-    unsigned char unknown_0_3_ : 6;
-#else
     unsigned char unknown_0_2_ : 1;
     unsigned char unknown_0_3_ : 5;
-#endif
 };
 
 // USA: InitTextWindow_0204c684
@@ -60,9 +52,7 @@ extern "C" ARM void InitTextWindow_0204c684(char* textWindow) {
     *(unsigned char*)(textWindow + 0xda) = 0;
 
     flags->unknown_0_1_ = 1;
-#if !defined(jpn)
     flags->unknown_0_2_ = 0;
-#endif
 
     memset(textWindow + 0xdb, 0, 4);
 }

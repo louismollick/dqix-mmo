@@ -4,16 +4,6 @@
 #include "Graphics/OBJSpriteSet.h"
 #include "Resource/StringList.h"
 
-#if defined(jpn)
-enum { Enum_ov003_0217db88_144 = 0x8c };
-enum { Enum_ov003_0217db88_148 = 0x90 };
-enum { Enum_ov003_0217db88_152 = 0x94 };
-enum { Enum_ov003_0217db88_56 = 0x34 };
-enum { Enum_ov003_0217db88_164 = 0xa0 };
-enum { Enum_ov003_0217db88_184 = 0xb4 };
-enum { Enum_ov003_0217db88_60 = 0x38 };
-enum { Enum_ov003_0217db88_204 = 0xc8 };
-#else
 enum { Enum_ov003_0217db88_144 = 0x90 };
 enum { Enum_ov003_0217db88_148 = 0x94 };
 enum { Enum_ov003_0217db88_152 = 0x98 };
@@ -22,7 +12,6 @@ enum { Enum_ov003_0217db88_164 = 0xa4 };
 enum { Enum_ov003_0217db88_184 = 0xb8 };
 enum { Enum_ov003_0217db88_60 = 0x3c };
 enum { Enum_ov003_0217db88_204 = 0xcc };
-#endif
 
 
 extern "C" void ResetTextWindowManager_0205d048(void* windowManager);

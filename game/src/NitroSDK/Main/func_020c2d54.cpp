@@ -1,5 +1,7 @@
 #include <globaldefs.h>
 
+extern "C" void RunDivider();
+
 struct Struct_020c2d54 {
     volatile unsigned short divisionControl_0_;
     unsigned char unknown_2_[0xe];
@@ -14,6 +16,6 @@ extern "C" ARM int FastIntModulus(int arg0, int arg1) {
     var0->divisionControl_0_ = 0;
     var0->numeratorLow_10_ = arg0;
     var0->denominator_18_ = (unsigned int)arg1;
-    while (var0->divisionControl_0_ & 0x8000) {}
+    RunDivider();
     return *(volatile int*)0x40002a8;
 }

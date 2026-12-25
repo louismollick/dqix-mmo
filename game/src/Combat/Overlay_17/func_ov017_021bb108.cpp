@@ -2,9 +2,6 @@
 #include "Memory/SafeAllocator.h"
 #include "NitroSDK/Memory/AllocatorUnion.h"
 
-#if defined(jpn)
-#define func_02012da4 func_02012b6c
-#endif
 
 extern "C" void DestroyScriptAllocators_ov001_0215aa5c(void);
 extern "C" void func_02012da4(AllocatorUnion* arg0, void* arg1);
@@ -12,11 +9,7 @@ extern int gMainHeap_02114e20;
 
 // USA: func_ov017_021bb108
 extern "C" ARM void func_ov017_021bb108(char* arg0) {
-#if defined(jpn)
- enum {Enum_ov017_021bb108_124=0x78, Enum_ov017_021bb108_292=0x120, Enum_ov017_021bb108_312=0x134};
-#else
  enum {Enum_ov017_021bb108_124=0x7c, Enum_ov017_021bb108_292=0x124, Enum_ov017_021bb108_312=0x138};
-#endif
 	void* var0 = ((SafeAllocator*)(arg0 + Enum_ov017_021bb108_124))->GetSignedAllocator();
 	if (var0 != NULL) {
 		DestroyScriptAllocators_ov001_0215aa5c();

@@ -1,12 +1,7 @@
 #include <globaldefs.h>
 
-#if defined(jpn)
-static const int frameReadIndexOffset = 0xc0;
-static const int frameBufferCountOffset = 0xa4;
-#else
 static const int frameReadIndexOffset = 0xc4;
 static const int frameBufferCountOffset = 0xa8;
-#endif
 
 // USA: func_ov016_0218f2f0
 extern "C" ARM int func_ov016_0218f2f0(void* arg0) {

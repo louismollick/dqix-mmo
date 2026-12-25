@@ -2,9 +2,6 @@
 #include "GameState/GameState.h"
 #include "Memory/SafeAllocator.h"
 
-#if defined(jpn)
-#define func_02012da4 func_02012b6c
-#endif
 
 extern "C" void EnablePlayerControl_020397c0(void* object);
 extern "C" int GetFollowCamera_020100f8(char* gameState);

@@ -12,9 +12,7 @@ struct Struct_ov004_021589e8 {
 // JPN: func_ov017_021b27b0
 extern "C" ARM int IsDateTimeBefore_ov017_021b2090(Struct_ov004_021589e8 dateTime, Struct_ov004_021589e8 otherDateTime) {
     if (dateTime.year_0_0_ < otherDateTime.year_0_0_) return 1;
-#if !defined(jpn)
     if (dateTime.year_0_0_ > otherDateTime.year_0_0_) return 0;
-#endif
     unsigned int monthToMinute = 0;
     monthToMinute = dateTime.month_1_4_ * 1000000 + monthToMinute;
     monthToMinute = dateTime.day_2_0_ * 10000 + monthToMinute;

@@ -1,9 +1,5 @@
 #include <globaldefs.h>
-#if defined(jpn)
-enum { Enum_020a696c_10118 = 0x27c6, Enum_020a696c_10124 = 0x27cc, Enum_020a696c_10128 = 0x27d0, Enum_020a696c_68 = 0x64, Enum_020a696c_72 = 0x68 };
-#else
 enum { Enum_020a696c_10118 = 0x2786, Enum_020a696c_10124 = 0x278c, Enum_020a696c_10128 = 0x2790, Enum_020a696c_68 = 0x44, Enum_020a696c_72 = 0x48 };
-#endif
 #include "GameState/GameState.h"
 
 extern "C" void* GetZone3D_02012fe4(GameState* arg0);
@@ -53,7 +49,3 @@ extern "C" ARM void func_020a696c(void* arg0, int arg1, int arg2) {
     }
 }
 
-void force_emission_of_vector3_copy_assignment_operator(Vector3fix* a)
-{
-    *a = *a;
-}

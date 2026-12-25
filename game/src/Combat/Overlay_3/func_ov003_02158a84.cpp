@@ -39,9 +39,5 @@ extern "C" ARM void func_ov003_02158a84(Struct_ov003_02158a84* arg0, SafeAllocat
     ((OBJSpriteSet::List*)(arg0->unknown_f0_))->Reset();
     arg0->unknown_50_.Reset();
     arg0->unknown_570_ = (YesNoWindow_020e2490*)arg0->unknown_50_.Allocate(0x24);
-#if defined(jpn)
-    InitYesNoWindow_020e2490(arg0->unknown_570_, 0, 1, arg0->unknown_f0_, &arg0->unknown_50_, 3, 0x40);
-#else
     InitYesNoWindow_020e2490(arg0->unknown_570_, 0, 1, arg0->unknown_f0_, &arg0->unknown_50_, 4, 0x40);
-#endif
 }

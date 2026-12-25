@@ -2,9 +2,6 @@
 #include "GameState/GameState.h"
 #include "std_library_functions.h"
 
-#if defined(jpn)
-#define func_02053c6c func_02054fe4
-#endif
 
 struct Struct_ov000_0217c32c {
     unsigned int unknown_0_0_ : 7;
@@ -19,20 +16,12 @@ struct Struct_ov000_0217c32c_4 {
 struct Struct_ov000_0217c32c_5 {
     char unknown_0_[0x2b4];
     struct Struct_ov000_0217c32c_4 shieldItemData_2b4_;
-#if defined(jpn)
-    char unknown_2b8_[0x8b8 - 0x2b8];
-#else
     char unknown1_2b8_[0x950 - 0x2b8];
-#endif
     int vocation_950_;
 };
 
 struct PartyMember_02054000 {
-#if defined(jpn)
-    char unknown_0_[0x144];
-#else
     char unknown1_0_[0x150];
-#endif
     struct Struct_ov000_0217c32c_5* pPartyMemberData_150_;
 };
 extern "C" struct Struct_ov000_0217c32c_4* GetEquippedWeaponItemData_02054000(struct PartyMember_02054000* gameObject);
@@ -47,13 +36,8 @@ struct Struct_0209a348;
 extern "C" void LoadSkillTable_0209a348(struct Struct_0209a348* table, void* entries);
 
 struct Struct_0209a614_2 {
-#if defined(jpn)
-    unsigned short id_0_0_ : 12;
-    unsigned short unknown_1_4_ : 4;
-#else
     unsigned short id_0_0_ : 11;
     unsigned short unknown_1_3_ : 5;
-#endif
     unsigned short actionId_2_;
     unsigned int skill_4_0_ : 5;
     unsigned int unknown_4_5_ : 27;
@@ -74,11 +58,7 @@ struct Struct_ov000_0217c32c_2 {
 struct Struct_ov000_0217c32c_3 {
     char unknown_0_[0x4c];
     int memberIndex_4c_;
-#if defined(jpn)
-    char unknown_50_[0xc8 - 0x50];
-#else
     char unknown1_50_[0x88 - 0x50];
-#endif
     unsigned char usableAbilityBits_88_[0x13];
     char unknown_9b_[0x1a4 - 0x9b];
     struct Struct_ov000_0217c32c_2* abilities_1a4_[0x93];

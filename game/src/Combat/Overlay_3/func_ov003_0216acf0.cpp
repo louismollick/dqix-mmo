@@ -2,19 +2,11 @@
 #include "Combat/Main/BattleList.h"
 #include "Graphics/OBJSpriteSet.h"
 
-#if defined(jpn)
-enum { Enum_ov003_0216acf0_1439 = 0x59b };
-enum { Enum_ov003_0216acf0_228 = 0xe0 };
-enum { Enum_ov003_0216acf0_1240 = 0x4d4 };
-enum { Enum_ov003_0216acf0_1244 = 0x4d8 };
-enum { Enum_ov003_0216acf0_1152 = 0x47c };
-#else
 enum { Enum_ov003_0216acf0_1439 = 0x59f };
 enum { Enum_ov003_0216acf0_228 = 0xe4 };
 enum { Enum_ov003_0216acf0_1240 = 0x4d8 };
 enum { Enum_ov003_0216acf0_1244 = 0x4dc };
 enum { Enum_ov003_0216acf0_1152 = 0x480 };
-#endif
 
 struct TextWindowManager_0205d81c;
 struct TextWindow_0205d0e0;

@@ -8,9 +8,6 @@
 #include "NitroSDK/Graphics2D/Palette.h"
 #include "Resource/PAC.h"
 
-#if defined(jpn)
-#define func_020c9be0 func_020cb6ac
-#endif
 
 
 extern "C" void* AllocateRoundedSize_02012d88(AllocatorUnion* allocator, unsigned int size);

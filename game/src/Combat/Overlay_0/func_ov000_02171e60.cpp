@@ -1,8 +1,4 @@
-#if defined(jpn)
-#define LOW_REGION(j, u) (j)
-#else
 #define LOW_REGION(j, u) (u)
-#endif
 #include <globaldefs.h>
 #include "Resource/ActionDataTables.h"
 #include "GameState/GameState.h"
@@ -87,9 +83,6 @@ extern "C" ARM void ChoosePanelItem_ov000_02171e60(struct Struct_ov000_02171e60*
             panel->windowStack_10_[panel->windowStackTop_18_] = 100;
         }
     }
-#if defined(jpn)
-    SetSpriteText_0203c108(&panel->commandText_50_, (char*)item->unknown_4_);
-#else
     char itemText[0x80];
     __clear(itemText, 0x80);
     char capitalizedItemName[0x80];
@@ -98,5 +91,4 @@ extern "C" ARM void ChoosePanelItem_ov000_02171e60(struct Struct_ov000_02171e60*
     CopyCapitalizedText_0206819c(itemText, capitalizedItemName, 0);
     func_02046608(GetMessageWindow_020421a0(), 10, capitalizedItemName, itemText, 0x100, 0, 0);
     SetSpriteText_0203c108(&panel->commandText_50_, itemText);
-#endif
 }

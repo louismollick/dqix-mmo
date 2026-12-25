@@ -15,11 +15,7 @@ struct Struct_ov017_021c8c44 {
 
 struct Struct_ov017_021c8c44_2 {
     Object3D obj3D_0_;
-#if defined(jpn)
-    unsigned char unknown_ac_[0x150 - sizeof(Object3D)];
-#else
     unsigned char unknown1_ac_[0x15c - sizeof(Object3D)];
-#endif
     int battleStartZoneId_15c_;
     unsigned char unknown_160_[0x1b2 - 0x160];
     unsigned short battleId_1b2_;
@@ -70,11 +66,7 @@ extern "C" ARM void HandleBattleReturnPacket_ov017_021c8c44(int protagonistObjec
         }
     }
 
-#if defined(jpn)
-    CancelBattleJoin_ov017_021b86f8(*(void**)(gameResources + 0x3508), fieldMonsterId, 1, isFieldMonsterKept);
-#else
     CancelBattleJoin_ov017_021b86f8(*(void**)(gameResources + 0x3718), fieldMonsterId, 1, isFieldMonsterKept);
-#endif
 
     if (IsNotLocalWirelessGuest_0202c508(wireless)) {
         RemoveBattleJoinRecord_0207da7c(GetBattleJoinTable_0207d78c(), fieldMonsterId);

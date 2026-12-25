@@ -37,11 +37,7 @@ struct Struct_ov017_021d2d64_6 {
 };
 
 struct Struct_ov017_021d2d64_7 {
-#if defined(jpn)
-    char unknown_0_[0xf0];
-#else
     char unknown_0_[0x150];
-#endif
     unsigned char messageCount_150_0_ : 6;
 };
 
@@ -91,18 +87,10 @@ extern "C" void __clear(void* arg0, unsigned int arg1);
 extern "C" void ClearMessageParams_02046380(void* window);
 extern "C" void SetMessageNumberWidth_020465f0(unsigned char* window, int index, unsigned char width);
 extern "C" void SetMessageNumber_020465c0(MessageWindow_020465c0* window, int index, int number);
-#if defined(jpn)
-extern "C" void SetMessageString_02046574(void* window, int index, char* text);
-extern "C" void func_020474a8(void* arg0, int arg1, char* arg2, char* arg3);
-extern "C" void func_020d7e10(void* arg0, void* arg1, int arg2, int arg3, int arg4);
-extern char gFieldMenuStringPath_ov017_jpn_021d8b4c[];
-static inline char* inline_ov017_021d2d64(GameObject* arg0) { SDK_NULL_ASSERT(arg0); return arg0->baseStats_->unk; }
-#else
 extern "C" void InitNoun_020e46c4(void* noun);
 extern "C" void InitPartyMemberNoun_020e4bf4(void* noun, int partyMemberIndex);
 extern "C" void func_02046608(void* arg0, int arg1, char* arg2, char* arg3, int arg4, int arg5, unsigned char arg6);
 extern "C" void func_020d7e10(void* arg0, void* arg1, int arg2, int arg3, int arg4, int arg5);
-#endif
 extern "C" void func_ov017_021d2cc0(void* arg0);
 extern "C" void func_ov017_021a5a88(int arg0, int arg1, int arg2, int arg3, unsigned char arg4);
 
@@ -172,11 +160,7 @@ extern "C" ARM void HandleMemberRecoveryPacket_ov017_021d2d64(void* senderIndex,
             if (IsTypeInQueue_02046b60(queue, 0x1a)) isAllowed = 1;
             GameObject* currentLeader = gameState->GetUnknownGameObject();
             if (currentLeader != 0 && IsPerformingGesture_020535c8((signed char*)currentLeader)) isAllowed = 0;
-#if defined(jpn)
-            if (*(int*)(GetMessageWindow_020421a0() + 0x868) != 0 && func_020d805c((Struct_020d805c*)timedMessageQueue) == 0) isAllowed = 0;
-#else
             if (*(int*)(GetMessageWindow_020421a0() + 0x998) != 0 && func_020d805c((Struct_020d805c*)timedMessageQueue) == 0) isAllowed = 0;
-#endif
 
             for (int i = 0; i < reply.memberCount_7_; i++) {
                 if (timedMessageQueue->messageCount_150_0_ >= 3) isAllowed = 0;
@@ -271,13 +255,6 @@ extern "C" ARM void HandleMemberRecoveryPacket_ov017_021d2d64(void* senderIndex,
                         messageWindow = (void*)GetMessageWindow_020421a0();
                         messageId = messageIds.messageIds_0_[j];
                         if (messageId < 0) continue;
-#if defined(jpn)
-                        char format[0x80];
-                        __clear(format, 0x80);
-                        GetStringFromNAT(format, gFieldMenuStringPath_ov017_jpn_021d8b4c, messageId, 0, true);
-                        ClearMessageParams_02046380(messageWindow);
-                        SetMessageString_02046574(messageWindow, 2, inline_ov017_021d2d64(partyMemberBase));
-#else
                         char format[0x100];
                         __clear(format, 0x100);
                         GetStringFromNAT((char*)((int)format), (const char*)(gFieldMenuStringFileName_ov017_021d8288), messageId, 0, 1, (const char*)((int)gFieldMenuStringPath_ov017_021d8298));
@@ -286,20 +263,14 @@ extern "C" ARM void HandleMemberRecoveryPacket_ov017_021d2d64(void* senderIndex,
                         InitNoun_020e46c4(noun);
                         InitPartyMemberNoun_020e4bf4(noun, partyMemberBase->obj3D_.unknown_4_);
                         *(char**)((char*)messageWindow + 0x10) = noun;
-#endif
                         SetMessageNumberWidth_020465f0((unsigned char*)messageWindow, 0, 0);
                         SetMessageNumber_020465c0((MessageWindow_020465c0*)messageWindow, 0, result->amount_0_0_);
                         SetMessageNumberWidth_020465f0((unsigned char*)messageWindow, 9, 0);
                         SetMessageNumber_020465c0((MessageWindow_020465c0*)messageWindow, 9, partyMemberBase->obj3D_.unknown_4_);
                         char text[0x80];
                         __clear(text, 0x80);
-#if defined(jpn)
-                        func_020474a8(messageWindow, 0xc, format, text);
-                        func_020d7e10(timedMessageQueue, text, 0, 0, 1);
-#else
                         func_02046608(messageWindow, 0xc, format, text, 0xe3, 0, 1);
                         func_020d7e10(timedMessageQueue, text, 0, 0, 1, 1);
-#endif
                     }
                 }
                 if (!isAllowed || !hasEffect) {

@@ -7,9 +7,6 @@ extern unsigned char g_fileScratchSpace[0x30000];
 #include "NitroSDK/Memory.h"
 #include "std_library_functions.h"
 
-#if defined(jpn)
-#define func_020de848 func_020e01c4
-#endif
 
 struct Struct_02086f24_3 {
     unsigned int unknown_0_0_ : 10;
@@ -111,11 +108,7 @@ struct Struct_02086f24_2 {
     Struct_01ff8b48 unknown_3c_;
     unsigned char unknown_74_[0x120];
     ItemData_0201099c_9 equipment_194_[11];
-#if defined(jpn)
-    unsigned char unknown_2f4_[0x5d8];
-#else
     unsigned char unknown1_2f4_[0x670];
-#endif
 };
 
 struct ItemTable_0201099c_10 {
@@ -159,13 +152,7 @@ extern const char* gItemDataPath_020f2a38;
 extern const char* data_020f2a30;
 extern const signed char data_020e8a94[10];
 extern const char data_020f102e[];
-#if defined(jpn)
-extern "C" void* func_020e0968(const char* arg0, unsigned int* arg1);
-extern const char data_020f1150[];
-#define HEAP_SIZE_02086f24 0xc00
-#else
 #define HEAP_SIZE_02086f24 0x800
-#endif
 
 #define FX_F32_TO_FX16(x) ((short)(((x) > 0) ? (short)((x) * 4096.0f + 0.5f) : (short)((x) * 4096.0f - 0.5f)))
 
@@ -199,9 +186,7 @@ extern "C" ARM int func_02086f24(Struct_02086f24_4* arg0, unsigned char arg1, Sa
         return 0;
     }
     SafeAllocator var4;
-#if !defined(jpn)
     unsigned char var5[12];
-#endif
     ItemTable_0201099c_10 var6;
     unsigned char var7[20];
     unsigned int var8;
@@ -221,13 +206,9 @@ extern "C" ARM int func_02086f24(Struct_02086f24_4* arg0, unsigned char arg1, Sa
         var0.color_1_0_ = var11->color_3e_;
         var0.unknown_13f_0_ = var11->specialPresetNumber_3f_;
         inline_02086f24(&var0, var11->vocation_3d_);
-#if defined(jpn)
-        sprintf((char*)var0.name_140_, data_020f1150, var11->pName_4_);
-#else
         __clear(var5, sizeof(var5));
         func_020426bc(var11->pName_4_, var5, 1);
         memcpy(var0.name_140_, var5, sizeof(var5));
-#endif
         VectorizedInvertedMemcpy(var11->unknown_30_, var0.levels_2_, sizeof(var0.levels_2_));
         Struct_02086f24_8* var14 = &var0.appearance_160_;
         VectorizedInvertedMemcpy(var11->equipmentItemIds_1c_, var14->unknown_0_, sizeof(var14->unknown_0_));
@@ -245,18 +226,10 @@ extern "C" ARM int func_02086f24(Struct_02086f24_4* arg0, unsigned char arg1, Sa
         var8 = 0;
         InitItemTable_020de824(&var6);
         func_020de848(&var6);
-#if defined(jpn)
-        func_020e0968(gItemDataPath_020f2a38, &var8);
-#else
         void* var15 = ExtractFileFromGP2((const char*)(gItemDataPath_020f2a38), (const char*)(data_020f2a30), (unsigned int*)(&var8));
-#endif
         for (int var16 = 0; var16 < 10; var16++) {
             short var17 = inline_02086f24_4(var11, var16);
-#if defined(jpn)
-            func_020def44((int)&var2.equipment_194_[data_020e8a94[var16]], (int)g_fileScratchSpace, var8, var17);
-#else
             func_020def44((int)&var2.equipment_194_[data_020e8a94[var16]], (int)var15, var8, var17);
-#endif
         }
         BackgroundLoader::RemoveLockGlobal();
         CalculatePartyMemberStats_02083e28(&var2, 0);

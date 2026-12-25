@@ -4,9 +4,6 @@
 #include "NitroSDK/Memory.h"
 #include "NitroSDK/Matrix.h"
 
-#if defined(jpn)
-#define func_0202ae18 func_0202a9d0
-#endif
 struct Struct_02020554;
 
 extern "C" void* func_0202ae18(void);
@@ -39,11 +36,7 @@ struct Struct_02026780_5 {
 };
 
 struct Struct_02026780 {
-#if defined(jpn)
-    unsigned char unknown_0_[0x6a8];
-#else
     unsigned char unknown1_0_[0x754];
-#endif
     struct Struct_02026780_5* pZoneGroups_754_;
     unsigned char unknown_758_[0x22];
     unsigned char treasureZoneCount_77a_;
@@ -160,7 +153,3 @@ extern "C" ARM int LoadTreasureMarkers_02026780(Struct_02020554* subScreenDispla
     return 1;
 }
 
-void force_emission_of_vector3_copy_assignment_operator(Vector3fix* a)
-{
-    *a = *a;
-}

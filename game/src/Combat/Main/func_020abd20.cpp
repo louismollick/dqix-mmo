@@ -6,9 +6,6 @@
 #include "Resource/GameResources.h"
 #include "Filesystem/FileIO.h"
 
-#if defined(jpn)
-#define func_0205ec34 func_0205ff20
-#endif
 
 
 
@@ -30,9 +27,6 @@ extern "C" ARM int RestoreStateFromSave_020abd20() {
     GameState* gameState = GameState::GetInstance();
     GetGameResources();
     unsigned char* zoneBytes = (unsigned char*)GetZone3D_02012fe4();
-#if defined(jpn)
-    unsigned char* questersRest = zoneBytes + 0x860;
-#endif
     gameState->unknown_5cc8_ = 0;
     char var2[8];
     if (LoadSaveData_020aaf84(var2, 0, 0, 1) == 0) {
@@ -44,26 +38,11 @@ extern "C" ARM int RestoreStateFromSave_020abd20() {
         BackgroundLoader::FreeAllocationsGlobal();
         unsigned char* body = (unsigned char*)&g_fileScratchSpace[0] + 0x28000;
         LoadStoryData_020a9a50(body + 0x2cac, (char*)func_0205ec34(), 1);
-#if defined(jpn)
-        memcpy(((unsigned char*)GameState::GetInstance()) + 0x5c0c, body + 0x6c3c, 0x110);
-#else
         memcpy(((unsigned char*)GameState::GetInstance()) + 0x5e6c, body + 0x6c3c, 0x110);
-#endif
         func_020a9ba4(body + 0x5a04);
         func_020a9af8(body + 0x33c0);
         func_020a9b2c(body + 0x3ec4);
         unsigned char* partyData = body + 4;
-#if defined(jpn)
-        *(unsigned short*)((zoneBytes + 0x2700) + 0xc6) = *(unsigned short*)(partyData + 0x2c5c);
-        *(unsigned short*)((zoneBytes + 0x2700) + 0xc4) = *(short*)(partyData + 0x2c5e);
-        ((Vector3i*)(zoneBytes + 0x27b4))->operator=(*((const Vector3i*)(partyData + 0x2c60)));
-        *(unsigned int*)(zoneBytes + 0x27c0) = *(unsigned int*)(partyData + 0x2c6c);
-        *(unsigned char*)(zoneBytes + 0x27c8) = *(unsigned char*)(partyData + 0x2c74);
-        *(unsigned int*)(zoneBytes + 0x27d4) = *(unsigned int*)(partyData + 0x2c70);
-        *(unsigned short*)((zoneBytes + 0x2700) + 0xf4) = *(unsigned char*)(partyData + 0x2c75);
-        *(unsigned short*)((zoneBytes + 0x2700) + 0xf6) = *(unsigned char*)(partyData + 0x2c76);
-        unsigned char* suiteBitsBase = questersRest + 0x1000;
-#else
         *(unsigned short*)((zoneBytes + 0x2700) + 0x86) = *(unsigned short*)(partyData + 0x2c5c);
         *(unsigned short*)((zoneBytes + 0x2700) + 0x84) = *(short*)(partyData + 0x2c5e);
         ((Vector3i*)(zoneBytes + 0x2774))->operator=(*((const Vector3i*)(partyData + 0x2c60)));
@@ -73,7 +52,6 @@ extern "C" ARM int RestoreStateFromSave_020abd20() {
         *(unsigned short*)((zoneBytes + 0x2700) + 0xb4) = *(unsigned char*)(partyData + 0x2c75);
         *(unsigned short*)((zoneBytes + 0x2700) + 0xb6) = *(unsigned char*)(partyData + 0x2c76);
         unsigned char* suiteBitsBase = zoneBytes + 0x1840;
-#endif
         *(unsigned int*)(suiteBitsBase + 0xb48) = *(unsigned int*)(partyData + 0x2c80);
         *(unsigned int*)(suiteBitsBase + 0xb4c) = *(unsigned int*)(partyData + 0x2c84);
         StopFollowingTreasureMap_020116c8(gameState);
@@ -83,7 +61,3 @@ extern "C" ARM int RestoreStateFromSave_020abd20() {
     }
 }
 
-void force_emission_of_vector3_copy_assignment_operator(Vector3fix* a)
-{
-    *a = *a;
-}

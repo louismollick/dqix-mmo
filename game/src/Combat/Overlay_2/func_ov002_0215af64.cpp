@@ -7,11 +7,7 @@ extern "C" int LoadToMainObjStandardPalette(int arg0, int arg1, unsigned int arg
 
 // USA: LoadColorPreviewPalette_ov002_0215af64
 extern "C" ARM void LoadColorPreviewPalette_ov002_0215af64(char* menu) {
-#if defined(jpn)
-    enum { Enum_ov002_0215af64_7168 = 0x1a00, Enum_ov002_0215af64_6 = 0xce, Enum_ov002_0215af64_3032 = 0xaa0 };
-#else
     enum { Enum_ov002_0215af64_7168 = 0x1c00, Enum_ov002_0215af64_6 = 0x6, Enum_ov002_0215af64_3032 = 0xbd8 };
-#endif
     short colorIndex = *(short*)(menu + Enum_ov002_0215af64_7168 + Enum_ov002_0215af64_6);
     void* paletteBuffer = *(void**)(menu + 0x1000 + Enum_ov002_0215af64_3032);
     unsigned char paletteIndex = (unsigned char)colorIndex;

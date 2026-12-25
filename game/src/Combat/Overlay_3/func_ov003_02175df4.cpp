@@ -1,19 +1,7 @@
 #include <globaldefs.h>
 #include "GameState/GameState.h"
 
-#if defined(jpn)
-#define func_02053c6c func_02054fe4
-#endif
 
-#if defined(jpn)
-enum { Enum_ov003_02175df4_2204 = 0x818 };
-enum { Enum_ov003_02175df4_4108 = 0xf88 };
-enum { Enum_ov003_02175df4_2208 = 0x81c };
-enum { Enum_ov003_02175df4_4124 = 0xf98 };
-enum { Enum_ov003_02175df4_4114 = 0xf8e };
-enum { Enum_ov003_02175df4_4154 = 0xfb6 };
-enum { Enum_ov003_02175df4_4148 = 0xfb0 };
-#else
 enum { Enum_ov003_02175df4_2204 = 0x89c };
 enum { Enum_ov003_02175df4_4108 = 0x100c };
 enum { Enum_ov003_02175df4_2208 = 0x8a0 };
@@ -21,7 +9,6 @@ enum { Enum_ov003_02175df4_4124 = 0x101c };
 enum { Enum_ov003_02175df4_4114 = 0x1012 };
 enum { Enum_ov003_02175df4_4154 = 0x103a };
 enum { Enum_ov003_02175df4_4148 = 0x1034 };
-#endif
 
 struct EquipmentBag_0207c484;
 struct ItemBag_02061c04_23;

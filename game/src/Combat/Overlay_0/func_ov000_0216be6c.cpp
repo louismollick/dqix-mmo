@@ -31,7 +31,7 @@ extern "C" ARM int func_ov000_0216be6c(struct Struct_0201c1c8* arg0, int arg1) {
     var0->unknown_4_ = 0;
     var0->unknown_0_ = 0x56;
     var0->unknown_8_ = (unsigned char)((Script::Parameter*)arg0)->ToInt();
-    struct Struct_0201d530* var1 = (extern Struct_0201d530*)((Script::Parameter*)((struct Struct_0201d530*)((char*)arg0 + 8)))->ToVec3fix((Vector3i*)var0->unknown_c_);
+    struct Struct_0201d530* var1 = (Struct_0201d530*)((Script::Parameter*)((struct Struct_0201d530*)((char*)arg0 + 8)))->ToVec3fix((Vector3i*)var0->unknown_c_);
     var0->unknown_18_[0] = (int)(4096.0f * ((Script::Parameter*)(var1 + 0))->ToFloat());
     var0->unknown_18_[1] = (int)(4096.0f * ((Script::Parameter*)(var1 + 1))->ToFloat());
     var0->unknown_18_[2] = (int)(4096.0f * ((Script::Parameter*)(var1 + 2))->ToFloat());

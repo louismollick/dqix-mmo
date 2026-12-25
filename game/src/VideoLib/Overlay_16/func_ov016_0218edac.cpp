@@ -24,11 +24,7 @@ struct Struct_ov016_0218edac_2 {
     void* pFrameDataBuffers_70_[2];
     unsigned char unknown_78_[0x1c];
     void* unknown_94_;
-    #if defined(jpn)
-    unsigned char unknown_98_[0xc];
-#else
     unsigned char unknown1_98_[0x10];
-#endif
     unsigned int pictureBufferCount_a8_;
 };
 extern "C" void FreeMovieMemory_ov016_0218bca8(void*);

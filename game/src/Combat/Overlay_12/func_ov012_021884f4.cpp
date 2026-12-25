@@ -1,15 +1,3 @@
-#if defined(jpn)
-#define func_ov012_02184384 func_ov012_021853f8
-enum {
-    Enum_ov012_021884f4_4976 = 0x1340,
-    Enum_ov012_021884f4_4977 = 0x1341,
-    Enum_ov012_021884f4_5024 = 0x1368,
-    Enum_ov012_021884f4_172 = 0x90,
-    Enum_ov012_021884f4_5096 = 0x1440,
-    Enum_ov012_021884f4_5060 = 0x141c,
-    Enum_ov012_021884f4_5064 = 0x1420
-};
-#else
 enum {
     Enum_ov012_021884f4_4976 = 0x1370,
     Enum_ov012_021884f4_4977 = 0x1371,
@@ -19,7 +7,6 @@ enum {
     Enum_ov012_021884f4_5060 = 0x13c4,
     Enum_ov012_021884f4_5064 = 0x13c8
 };
-#endif
 
 #include <globaldefs.h>
 

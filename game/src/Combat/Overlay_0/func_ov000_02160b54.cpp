@@ -1,17 +1,10 @@
 #include <globaldefs.h>
 #include "GameState/Field3b0.h"
-#if defined(jpn)
-enum { Enum_ov000_02160b54_22004 = 0x57e4, Enum_ov000_02160b54_3784 = 0xe44, Enum_ov000_02160b54_28630 = 0x71c6, Enum_ov000_02160b54_3752 = 0xe24, Enum_ov000_02160b54_23216 = 0x5ca0 };
-#else
 enum { Enum_ov000_02160b54_22004 = 0x55f4, Enum_ov000_02160b54_3784 = 0xec8, Enum_ov000_02160b54_28630 = 0x6fd6, Enum_ov000_02160b54_3752 = 0xea8, Enum_ov000_02160b54_23216 = 0x5ab0 };
-#endif
 #include "GameState/GameState.h"
 #include "NitroSDK/Graphics3D/RenderConfig.h"
 #include "Resource/Brightness.h"
 
-#if defined(jpn)
-#define func_020100bc func_0200ff18
-#endif
 
 extern "C" void DrawZone_02016874(void* zone);
 extern "C" void DrawBattleEnemies_ov000_02161020(void* battleScene);

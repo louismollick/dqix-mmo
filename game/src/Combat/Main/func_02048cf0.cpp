@@ -73,7 +73,3 @@ extern "C" ARM void PlaceCombatantOnCell_02048cf0(struct Combatant_02048cf0_3* c
     ClearCombatantPath_02048c90((Combatant_02048c90*)combatant);
 }
 
-void force_emission_of_vector3_copy_assignment_operator(Vector3fix* a)
-{
-    *a = *a;
-}

@@ -1,11 +1,7 @@
 #include <globaldefs.h>
 #include "Resource/GameResources.h"
 
-#if defined(jpn)
-enum { Enum_ov001_021564b0_17122 = 0x40c2, Enum_ov001_021564b0_1788 = 0x4ec, Enum_ov001_021564b0_1816 = 0x508, Enum_ov001_021564b0_2494 = 0x7ee };
-#else
 enum { Enum_ov001_021564b0_17122 = 0x42e2, Enum_ov001_021564b0_1788 = 0x6fc, Enum_ov001_021564b0_1816 = 0x718, Enum_ov001_021564b0_2494 = 0x9be };
-#endif
 
 extern "C" void RemoveFromQueue_02046a8c(int queue, int node);
 extern "C" void* GetColorFade_020704fc(void);

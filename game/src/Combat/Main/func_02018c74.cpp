@@ -2,9 +2,6 @@
 #include "World/ZoneChest.h"
 #include "World/Zone3DTypes.h"
 
-#if defined(jpn)
-#define func_0205ec34 func_0205ff20
-#endif
 
 
 extern "C" void* func_0205ec34();

@@ -1,20 +1,10 @@
 #include <globaldefs.h>
 #include "Combat/CombatantDisplay.h"
-#if defined(jpn)
-enum { Enum_02027100_1880 = 0x6ac, Enum_02027100_1884 = 0x6b0, Enum_02027100_1885 = 0x6b1 };
-#else
 enum { Enum_02027100_1880 = 0x758, Enum_02027100_1884 = 0x75c, Enum_02027100_1885 = 0x75d };
-#endif
 #include "GameState/GameState.h"
 #include "Resource/GameResources.h"
 
-#if defined(jpn)
-#define func_02053c6c func_02054fe4
-#endif
 
-#if defined(jpn)
-#define func_0203bd08 func_0203b760
-#endif
 
 extern "C" void func_0203bd08(void);
 extern "C" int func_02053c6c(unsigned char* arg0);

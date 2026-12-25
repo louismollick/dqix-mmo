@@ -1,17 +1,10 @@
 #include <globaldefs.h>
 #include "Resource/GameResources.h"
 
-#if defined(jpn)
-enum { Enum_ov003_02171cf8_1840 = 0x62c };
-enum { Enum_ov003_02171cf8_15176 = 0x3928 };
-enum { Enum_ov003_02171cf8_14076 = 0x34ec };
-enum { Enum_ov003_02171cf8_17556 = 0x41e4 };
-#else
 enum { Enum_ov003_02171cf8_1840 = 0x730 };
 enum { Enum_ov003_02171cf8_15176 = 0x3b48 };
 enum { Enum_ov003_02171cf8_14076 = 0x36fc };
 enum { Enum_ov003_02171cf8_17556 = 0x4494 };
-#endif
 
 
 extern "C" void UpdateWirelessTask_ov017_021b1e24(void* wirelessTask, void* queue);

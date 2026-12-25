@@ -4,17 +4,10 @@
 #include "Grotto/Main/DetailedTreasureMapData.h"
 #include "Resource/GameResources.h"
 
-#if defined(jpn)
-#define func_0202ae18 func_0202a9d0
-#endif
 
 struct Struct_0208fa8c { unsigned short zoneId_0_; };
 struct Struct_0208fa8c_2 {
-#if defined(jpn)
-    char unknown_0_[0x280];
-#else
     char unknown1_0_[0x260];
-#endif
     unsigned char isNamePopupSkipped_260_;
 };
 extern "C" void* GetZoneEntry_0200fd0c(GameState*);

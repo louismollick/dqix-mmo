@@ -3,9 +3,6 @@
 #include <globaldefs.h>
 #include "TreasureMapMetadata.h"
 
-#ifdef jpn
-void RemoveFurigana(const char* src, char* dst);
-#endif
 
 bool IsMonsterIDLegacyBoss(unsigned short id);
 
@@ -64,21 +61,11 @@ public:
         unsigned char level_;
         char unknown_66_; // was always 1 in the grottos I checked
 
-#if defined(usa)
         char nameNoLevel_[64];
         char levelString_[8];
         char topScreenName_[64];
         // Does not include the <PAD_WAIT> command (that's added externally)
         char popupName_[64];
-#elif defined(jpn)
-        char nameNoLevel_[32];
-        char prefixString_[32];
-        char suffixString_[32];
-        char localeString_[32];
-        char levelString_[8];
-        char topScreenName_[64];
-        char popupName_[128];
-#endif
 
     public:
         void Populate(unsigned short seed, unsigned char quality);
@@ -112,7 +99,6 @@ public:
         char bossName_[26];
         LegacyBossStats stats_;
 
-#if defined(usa)
         // All stored in the 'markup' encoding, e.g. using <1> for apostrophe
         char mapNameNoLevel_[64]; // e.g. "Baramos<1>s Map"
         char mapNameNoLevel_v2_[32]; // same as above, not sure what the difference is
@@ -120,15 +106,6 @@ public:
         char mapLevelString_[8]; // e.g. "Lv. 99"
         char topScreenName_[64]; // "Baramos<1>s Map Lv. 99"
         char popupName_[64]; // e.g. "Baramos Lv. 99" (what pops up on entering the grotto)
-#elif defined(jpn)
-        // interpretation of this might be dodgy as I don't speak japanese
-        char mapNameNoLevel_[32]; // e.g. "Baramos no chizu"
-        char bossNameGenitive_[32]; // e.g. "Baramos no"
-        char fixedStringChizu_[32]; // always holds "chizu" (means map?)
-        char mapLevelString_[8]; // e.g. "Lv 99"
-        char topScreenName_[64]; // e.g. "Baramos no chizu Lv 99"
-        char popupName_[128]; // e.g. "Baramos Lv 99 no chizu" (pops up on entering the grotto)
-#endif
 
     public:
         unsigned short MaybeGetCurrentAlternateID() const;

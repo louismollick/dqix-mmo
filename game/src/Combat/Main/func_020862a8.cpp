@@ -1,7 +1,4 @@
 #include <globaldefs.h>
-#if defined(jpn)
-#define data_020e8bec data_020e8d06
-#endif
 #include "GameState/GameState.h"
 
 extern short data_020e8bec[];

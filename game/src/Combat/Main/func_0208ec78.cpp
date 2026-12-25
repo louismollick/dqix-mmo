@@ -2,17 +2,8 @@
 #include "Combat/LootPointEvent.h"
 #include "GameState/GameState.h"
 
-#if defined(jpn)
-#define func_0206dfb0 func_0206f104
-#endif
 
-#if defined(jpn)
-#define func_0205ec34 func_0205ff20
-#endif
 
-#if defined(jpn)
-#define func_0202ae18 func_0202a9d0
-#endif
 
 
 struct Struct_01ff91ac_7;
@@ -47,11 +38,7 @@ extern "C" ARM void UpdateFieldItemSpots_0208ec78(struct Struct_0208ec78_3* item
     GetFieldItemSpots_0208e0a8();
     void* wireless;
     char* animationRecordBytes;
-#if defined(jpn)
-    Struct_0208ec78* itemSpots = (Struct_0208ec78*)((char*)gameState + 0x5a7c);
-#else
     Struct_0208ec78* itemSpots = (Struct_0208ec78*)((char*)gameState + 0x5cdc);
-#endif
     wireless = func_0202ae18();
 
     if (itemSpotMarkers->pObject_8_ != 0) {

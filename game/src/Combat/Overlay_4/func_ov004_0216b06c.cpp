@@ -17,9 +17,7 @@ struct Struct_ov004_0216b06c { void* pVtable_0_; char unknown_4_[0x40 - 4]; };
 
 // USA: AddMenuNumberLabel_ov004_0216b06c
 extern "C" ARM void AddMenuNumberLabel_ov004_0216b06c(void* menu, int id, int heapId, int windowId, int x, int y, int fontSize, int digitCount
-#if !defined(jpn)
 , unsigned char isZeroPadded
-#endif
 ) {
     void* heap = func_ov011_021845f8(menu, heapId);
     void* label = ((SafeAllocator*)((char*)heap + 4))->Allocate(0x40);
@@ -32,7 +30,5 @@ extern "C" ARM void AddMenuNumberLabel_ov004_0216b06c(void* menu, int id, int he
     func_ov023_021fbb64(label, menu, id, heapId, windowId, x, y, fontSize, 1, digitCount, 0xf);
 
     AppendMenuObject_ov023_021f67ac((struct MenuObjectList_ov004_0215c30c*)GetMenuObjectList_ov011_021849c8(menu), (struct MenuObject_ov004_0215c30c_2*)label);
-#if !defined(jpn)
     *((unsigned char*)label + 0x3d) = isZeroPadded;
-#endif
 }

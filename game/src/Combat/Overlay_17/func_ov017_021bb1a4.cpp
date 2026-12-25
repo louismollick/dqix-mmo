@@ -1,17 +1,10 @@
-#if defined(jpn)
-enum { Enum_ov017_021bb1a4_255 = 0xfb, Enum_ov017_021bb1a4_256 = 0xfc, Enum_ov017_021bb1a4_288 = 0x11c };
-#else
 enum { Enum_ov017_021bb1a4_255 = 0xff, Enum_ov017_021bb1a4_256 = 0x100, Enum_ov017_021bb1a4_288 = 0x120 };
-#endif
 
 #include <globaldefs.h>
 #include "GameState/GameState.h"
 #include "Resource/GameResources.h"
 #include "Resource/Brightness.h"
 
-#if defined(jpn)
-#define func_020a1e54 func_020a3bcc
-#endif
 
 class Struct_ov017_021bb1a4 {
 public:

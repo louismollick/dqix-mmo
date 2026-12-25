@@ -1,8 +1,4 @@
-#if defined(jpn)
-enum {Enum_ov023_021e3e98_1252=0x4e0, Enum_ov023_021e3e98_1256=0x4e4, Enum_ov023_021e3e98_1588=0x56c, Enum_ov023_021e3e98_15820=0x3d44, Enum_ov023_021e3e98_1254=0x4e2};
-#else
 enum {Enum_ov023_021e3e98_1252=0x4e4, Enum_ov023_021e3e98_1256=0x4e8, Enum_ov023_021e3e98_1588=0x634, Enum_ov023_021e3e98_15820=0x3dcc, Enum_ov023_021e3e98_1254=0x4e6};
-#endif
 #include <globaldefs.h>
 #include "Input/Input.h"
 

@@ -1,21 +1,11 @@
 #include <globaldefs.h>
 #include "GameState/GameState.h"
 
-#if defined(jpn)
-#define func_0202ae18 func_0202a9d0
-#endif
 
-#if defined(jpn)
-enum { Enum_ov003_02155740_503 = 0x1f3 };
-enum { Enum_ov003_02155740_508 = 0x1f8 };
-enum { Enum_ov003_02155740_816 = 0x32c };
-enum { Enum_ov003_02155740_820 = 0x330 };
-#else
 enum { Enum_ov003_02155740_503 = 0x1f7 };
 enum { Enum_ov003_02155740_508 = 0x1fc };
 enum { Enum_ov003_02155740_816 = 0x330 };
 enum { Enum_ov003_02155740_820 = 0x334 };
-#endif
 
 extern "C" float _fflt(int v);
 extern "C" float _fmul(float a, float b);

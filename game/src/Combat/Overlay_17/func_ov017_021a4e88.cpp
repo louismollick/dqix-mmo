@@ -38,11 +38,7 @@ struct Struct_ov017_021a4e88_5 {
 };
 
 struct Struct_ov017_021a4e88_6 {
-#if defined(jpn)
-    char unknown_0_[0x3e60];
-#else
     char unknown1_0_[0x4080];
-#endif
     int isGestureMenuActive_4080_;
 };
 

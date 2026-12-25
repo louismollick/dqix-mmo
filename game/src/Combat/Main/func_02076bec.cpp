@@ -4,17 +4,8 @@
 #include "NitroSDK/Graphics3D/RenderConfig.h"
 #include "Graphics/SPRSprite.h"
 
-#if defined(jpn)
-#define func_020ca528 func_020cbff4
-#endif
 
-#if defined(jpn)
-#define func_0202ed74 func_0202e8e4
-#endif
 
-#if defined(jpn)
-#define func_020100bc func_0200ff18
-#endif
 
 extern "C" int DrawGameObject_02032fdc(void* gameObject, void* isClippingApplied, int drawnPosition);
 extern "C" void* func_0202ed74(void* arg0);

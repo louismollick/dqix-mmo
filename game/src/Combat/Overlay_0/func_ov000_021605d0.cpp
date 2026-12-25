@@ -1,18 +1,10 @@
 #include <globaldefs.h>
 
-#if defined(jpn)
-#define REGION_OFFSET_0 0x218
-#define REGION_OFFSET_1 0x21c
-#define REGION_OFFSET_2 0x7000
-#define REGION_OFFSET_3 0x2c
-#define REGION_OFFSET_4 0x30
-#else
 #define REGION_OFFSET_0 0x29c
 #define REGION_OFFSET_1 0x2a0
 #define REGION_OFFSET_2 0x6000
 #define REGION_OFFSET_3 0xe3c
 #define REGION_OFFSET_4 0xe40
-#endif
 
 #include "Util/Random.h"
 

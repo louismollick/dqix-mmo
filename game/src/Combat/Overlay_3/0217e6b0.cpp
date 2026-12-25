@@ -12,36 +12,11 @@
 #include "Graphics/TextureArena.h"
 #include "NitroSDK/VRAMAllocation.h"
 
-#if defined(jpn)
-#define func_020c54a4 func_020c6f70
-#endif
 
-#if defined(jpn)
-#define func_02053c6c func_02054fe4
-#endif
 
-#if defined(jpn)
-#define func_0203be4c func_0203b8a4
-#endif
 
-#if defined(jpn)
-#define func_0203bd08 func_0203b760
-#endif
 
-#if defined(jpn)
-#define func_020100bc func_0200ff18
-#endif
 
-#if defined(jpn)
-enum { Enum_ov003_0217e6b0_108 = 0x8c };
-enum { Enum_ov003_0217e6b0_238492 = 0x37edc };
-enum { Enum_ov003_0217e6b0_3512 = 0xd90 };
-enum { Enum_ov003_0217e6b0_2404 = 0x8cc };
-enum { Enum_ov003_0217e6b0_3464 = 0xd4c };
-enum { Enum_ov003_0217e6b0_1288 = 0x608 };
-enum { Enum_ov003_0217e6b0_3484 = 0xd60 };
-enum { Enum_ov003_0217e6b0_1060 = 0x444 };
-#else
 enum { Enum_ov003_0217e6b0_108 = 0x6c };
 enum { Enum_ov003_0217e6b0_238492 = 0x3a39c };
 enum { Enum_ov003_0217e6b0_3512 = 0xdb8 };
@@ -50,7 +25,6 @@ enum { Enum_ov003_0217e6b0_3464 = 0xd88 };
 enum { Enum_ov003_0217e6b0_1288 = 0x508 };
 enum { Enum_ov003_0217e6b0_3484 = 0xd9c };
 enum { Enum_ov003_0217e6b0_1060 = 0x424 };
-#endif
 
 struct Struct_02018300_3;
 struct Queue_02038598_5;
@@ -117,7 +91,7 @@ extern "C" void UnloadZone_ov017_0219bf74(void);
 extern "C" void LoadOverlay_020a1940(unsigned int overlayId);
 extern "C" void PushSubOverlay_020a1ef0(int subOverlayEntry);
 extern "C" void func_ov009_0218454c(void* arg0, int arg1, int arg2);
-extern "C" void func_ov008_021842a0(void* arg0, SafeAllocator* arg1);
+extern "C" void func_ov009_021842a0(void* arg0, SafeAllocator* arg1);
 extern "C" void InitPartyMemberData_02082828(void* memberData);
 extern "C" void SetCamera_020100c4(GameState* gameState, int camera);
 extern "C" void SetMainScreenOnTop_ov003_0217eea8(int isOnTop);
@@ -166,7 +140,7 @@ static inline void inline_ov003_0217e6b0_3(Enum_ov003_0217e6b0 arg0) {
 }
 
 static inline Struct_ov003_0217e6b0 inline_ov003_0217e6b0(void) {
-    return *(volatile Struct_ov003_0217e6b0*)&DISPCNT;
+    return *(Struct_ov003_0217e6b0*)&DISPCNT;
 }
 
 // USA: UpdateCompanionCreationTask_ov003_0217e6b0
@@ -224,7 +198,7 @@ extern "C" ARM void UpdateCompanionCreationTask_ov003_0217e6b0(Struct_ov003_0217
         LoadOverlay_020a1940(OVERLAY_ID(9));
         PushSubOverlay_020a1ef0(1);
         func_ov009_0218454c(task->pCompanionCreationMenu_1c_, task->vocation_b4_, 1);
-        func_ov008_021842a0(task->pCompanionCreationMenu_1c_, &task->allocator_8_);
+        func_ov009_021842a0(task->pCompanionCreationMenu_1c_, &task->allocator_8_);
         void* memberData = task->allocator_8_.Allocate(Enum_ov003_0217e6b0_2404);
         if (memberData) {
             InitPartyMemberData_02082828(memberData);

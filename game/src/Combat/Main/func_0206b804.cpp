@@ -1,10 +1,6 @@
 #include <globaldefs.h>
 
-#if defined(jpn)
-enum { Enum_0206b804_6592 = 0x17f0, Enum_0206b804_6605 = 0x17fe, Enum_0206b804_64 = 0xc, Enum_0206b804_6493 = 0x178b };
-#else
 enum { Enum_0206b804_6592 = 0x19c0, Enum_0206b804_6605 = 0x19cd, Enum_0206b804_64 = 0x40, Enum_0206b804_6493 = 0x195d };
-#endif
 
 extern const signed char data_020e7e10[];
 extern const signed char data_020e7e1c[];

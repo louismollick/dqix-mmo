@@ -9,9 +9,6 @@ extern unsigned char g_fileScratchSpace[0x30000];
 #include "Memory/SafeAllocator.h"
 #include "std_library_functions.h"
 
-#if defined(jpn)
-#define func_02053c6c func_02054fe4
-#endif
 
 
 struct Struct_02013fb4;
@@ -23,17 +20,10 @@ struct Struct_ov004_02162dd8_2 {
 };
 
 struct Struct_ov004_021707e8_8 {
-#if defined(jpn)
-    char unknown_0_[0xa];
-    unsigned char unknown_4_;
-    unsigned char unknown1_0_;
-    char unknown_c_[8];
-#else
     unsigned char unknown1_0_;
     char unknown_1_[3];
     unsigned char unknown_4_;
     char unknown_5_[0xf];
-#endif
     Struct_ov004_02162dd8_2* unknown_14_;
 };
 

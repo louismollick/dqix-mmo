@@ -6,11 +6,7 @@ extern "C" void SetPartyMemberBattleId_02053f7c(PartyMember_02053f7c_3* member, 
 
 // USA: ClearPartyBattleId_ov017_021c98f4
 extern "C" ARM void ClearPartyBattleId_ov017_021c98f4(int battleId, int isForced) {
-#if defined(jpn)
- enum {Enum_ov017_021c98f4_434=0x1a6};
-#else
  enum {Enum_ov017_021c98f4_434=0x1b2};
-#endif
 	GameState* gameState = GameState::GetInstance();
 	int i;
 	for (i = 0; i < 4; i++) {

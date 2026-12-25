@@ -8,15 +8,8 @@
 #include "Memory/SafeAllocator.h"
 #include "std_library_functions.h"
 
-#if defined(jpn)
-#define func_02053c6c func_02054fe4
-#endif
 
-#if defined(jpn)
-enum { Enum_020897b4_2384 = 0x8b8 };
-#else
 enum { Enum_020897b4_2384 = 0x950 };
-#endif
 
 struct Struct_02013fb4;
 struct SpellTable_02086f24_6 { void* pBlock_0_; };

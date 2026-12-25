@@ -1,9 +1,5 @@
 #include <globaldefs.h>
-#if defined(jpn)
-enum { Enum_020ddcbc_336 = 0x144 };
-#else
 enum { Enum_020ddcbc_336 = 0x150 };
-#endif
 #include "GameState/GameState.h"
 
 struct ItemData_0201099c_9 { unsigned int unknown_0_[8]; };

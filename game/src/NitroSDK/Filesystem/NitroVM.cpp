@@ -6,14 +6,11 @@
 
 typedef int(*FixedCommand)(NitroVM*);
 
-#if defined(jpn)
-#define data_020f2288 data_020f23f4
-#endif
 
 #define NITROFS_ID_INVALID 0x10000
 extern unsigned char data_020f2288[]; // ":/"
 
-extern "C" void NitroVM_UnlinkAndStoreResult(NitroVM* vm, int result)
+void NitroVM_UnlinkAndStoreResult(NitroVM* vm, int result)
 {
     int priorIRQState = DisableIRQInterrupts();
 
@@ -42,7 +39,7 @@ extern "C" void NitroVM_UnlinkAndStoreResult(NitroVM* vm, int result)
     SetIRQInterruptState(priorIRQState);
 }
 
-extern "C" int NitroVM_ExecuteCommand(NitroVM* vm, int opcode)
+int NitroVM_ExecuteCommand(NitroVM* vm, int opcode)
 {
     int result;
     int machineStartingFlags = vm->flags;
@@ -125,7 +122,7 @@ extern "C" int NitroVM_ExecuteCommand(NitroVM* vm, int opcode)
     return result;
 }
 
-extern "C" int CaseInsensitiveStrncmp(const unsigned char* first,
+int CaseInsensitiveStrncmp(const unsigned char* first,
     const unsigned char* second, unsigned int len)
 {
     unsigned int index = 0;

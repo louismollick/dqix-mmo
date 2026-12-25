@@ -1,14 +1,5 @@
 #include <globaldefs.h>
 
-#if defined(jpn)
-enum { Enum_ov003_02179e44_4112 = 0xf8c };
-enum { Enum_ov003_02179e44_4116 = 0xf90 };
-enum { Enum_ov003_02179e44_4118 = 0xf92 };
-enum { Enum_ov003_02179e44_4124 = 0xf98 };
-enum { Enum_ov003_02179e44_4144 = 0xfac };
-enum { Enum_ov003_02179e44_4163 = 0xfbf };
-enum { Enum_ov003_02179e44_2204 = 0x818 };
-#else
 enum { Enum_ov003_02179e44_4112 = 0x1010 };
 enum { Enum_ov003_02179e44_4116 = 0x1014 };
 enum { Enum_ov003_02179e44_4118 = 0x1016 };
@@ -16,7 +7,6 @@ enum { Enum_ov003_02179e44_4124 = 0x101c };
 enum { Enum_ov003_02179e44_4144 = 0x1030 };
 enum { Enum_ov003_02179e44_4163 = 0x1043 };
 enum { Enum_ov003_02179e44_2204 = 0x89c };
-#endif
 
 #include "GameState/GameState.h"
 

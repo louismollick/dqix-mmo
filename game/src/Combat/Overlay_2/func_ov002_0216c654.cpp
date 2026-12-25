@@ -4,13 +4,7 @@
 #include "Resource/Brightness.h"
 #include <globaldefs.h>
 
-#if defined(jpn)
-#define func_020d6c00 func_020d8608
-#endif
 
-#if defined(jpn)
-#define func_02046708 func_02047528
-#endif
 
 struct YesNoWindow_020e28dc;
 struct YesNoWindow_020e25e8;
@@ -38,13 +32,8 @@ extern "C" void PopSubOverlay_020a1f4c(int);
 
 #define S32(o) (*(int *) (arg0 + (o)))
 
-#if defined(jpn)
-enum { Enum_ov002_0216c654_0 = -0x138, Enum_ov002_0216c654_0_2 = -0x13c, Enum_ov002_0216c654_0_3 = -0x1d0, Enum_ov002_0216c654_0_4 = -0x1cc, Enum_ov002_0216c654_0_5 = -0x18,
-       Enum_ov002_0216c654_0_6 = -0x9c, Enum_ov002_0216c654_0_7 = -0x150, Enum_ov002_0216c654_43 = 0x2e };
-#else
 enum { Enum_ov002_0216c654_0 = 0, Enum_ov002_0216c654_0_2 = 0, Enum_ov002_0216c654_0_3 = 0, Enum_ov002_0216c654_0_4 = 0, Enum_ov002_0216c654_0_5 = 0, Enum_ov002_0216c654_0_6 = 0,
        Enum_ov002_0216c654_0_7 = 0, Enum_ov002_0216c654_43 = 0x2b };
-#endif
 
 // USA: func_ov002_0216c654
 extern "C" ARM void func_ov002_0216c654(char *arg0) {

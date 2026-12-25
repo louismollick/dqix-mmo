@@ -1,23 +1,11 @@
 #include <globaldefs.h>
 #include "GameState/GameState.h"
 
-#if defined(jpn)
-#define func_02053c6c func_02054fe4
-#endif
 
-#if defined(jpn)
-#define func_0202ae18 func_0202a9d0
-#endif
 
-#if defined(jpn)
-enum { Enum_ov003_02155e38_503 = 0x1f3 };
-enum { Enum_ov003_02155e38_336 = 0x144 };
-enum { Enum_ov003_02155e38_2384 = 0x8b8 };
-#else
 enum { Enum_ov003_02155e38_503 = 0x1f7 };
 enum { Enum_ov003_02155e38_336 = 0x150 };
 enum { Enum_ov003_02155e38_2384 = 0x950 };
-#endif
 
 extern "C" int func_02053c6c(unsigned char* arg0);
 extern "C" void SetLevelStats_02083cbc(void* memberData, void* levelEntry, void* arg2);

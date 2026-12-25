@@ -51,10 +51,7 @@ extern Struct_020e91e0 gFittingOBJSizeShifts_020e91e0[4][4];
 extern "C" Type_020b20b0 func_020b11ac(Type_020b1300 *arg0);
 
 static inline Type_020b11c8 inline_020b20b0(Type_020b11c8 arg0) {
-    asm {
-        clz arg0, arg0
-    }
-    return arg0;
+    return arg0 ? __builtin_clz(arg0) : 32;
 }
 
 static inline int inline_020b20b0_2(Type_020b11c8 arg0) {

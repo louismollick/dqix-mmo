@@ -1,11 +1,7 @@
 #include <globaldefs.h>
 #include "GameState/GameState.h"
 
-#if defined(jpn)
-enum { Enum_ov003_021600b8_796 = 0x204 };
-#else
 enum { Enum_ov003_021600b8_796 = 0x31c };
-#endif
 
 extern "C" int GetProtagonistObjectIndex_020100a8(GameState* gameState);
 extern "C" GameObject* GetPartyMemberBaseByIndex_0200ff1c(GameState* gameState, int index);
@@ -27,7 +23,3 @@ extern "C" ARM void func_ov003_021600b8(Struct_ov003_021600b8* arg0) {
     *(int*)0x4000448 = 1;
 }
 
-void force_emission_of_vector3_copy_assignment_operator(Vector3fix* a)
-{
-    *a = *a;
-}

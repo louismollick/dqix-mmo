@@ -7,26 +7,10 @@
 #include "Resource/GameResources.h"
 #include "Graphics/TextureArena.h"
 
-#if defined(jpn)
-#define func_02099950 func_0209b684
-#endif
 
-#if defined(jpn)
-#define func_02033fa0 func_02033ad8
-#endif
 
-#if defined(jpn)
-#define func_0202ae18 func_0202a9d0
-#endif
 
-#if defined(jpn)
-#define func_02011584 func_020112f4
-#endif
 
-#if defined(jpn)
-#define data_ov010_02184a80 data_ov010_02185b40
-#define data_ov010_02184aa6 data_ov010_02185b54
-#endif
 
 extern AllocatorUnion gMainHeap_02114e20;
 extern int gSoundEffectManager_02108760;
@@ -177,19 +161,12 @@ extern "C" ARM int UpdatePitfallTask_ov010_02184354(struct Struct_ov010_02184354
     GameState* gameState = GameState::GetInstance();
     GameObject* member;
     struct Struct_ov010_02184354_2* zone;
-#if defined(jpn)
-    struct Struct_ov010_02184354_4* task = *(Struct_ov010_02184354_4**)((char*)GetGameResources() + 0x3988);
-#else
     struct Struct_ov010_02184354_4* task = *(Struct_ov010_02184354_4**)((char*)GetGameResources() + 0x3ba8);
-#endif
     member = gameState->GetPartyMemberByIndex(task->partyMemberIndex_c_);
     GameObject* object = gameState->GetPartyMemberByIndex(GetOwnPartyLeaderObjectIndex_020100b0(gameState));
     void* wireless = func_0202ae18();
     void* gameResources = GetGameResources();
     zone = (struct Struct_ov010_02184354_2*)GetZone3D_02012fe4();
-#if defined(jpn)
-    char formattedText[200];
-#endif
 
     if (member == NULL || object == NULL) {
         EndPitfallTask_ov010_021842d8((struct Struct_ov010_021842d8*)taskData);
@@ -205,11 +182,7 @@ extern "C" ARM int UpdatePitfallTask_ov010_02184354(struct Struct_ov010_02184354
             return 1;
         }
         taskData->allocator_14_.CreateTypeA(bufferStart, 0x7800);
-#if defined(jpn)
-        taskData->loadTaskId_4_ = loader->QueueLoadFile(data_ov010_02184a80, NULL);
-#else
         taskData->loadTaskId_4_ = loader->QueueLoadFileInGP2(data_ov010_02184a80, data_ov010_02184a95, NULL);
-#endif
         taskData->step_0_ = 1;
     } else if (step == 1) {
         if (loader->GetTaskStatus(taskData->loadTaskId_4_) == 0) return 0;
@@ -269,38 +242,22 @@ extern "C" ARM int UpdatePitfallTask_ov010_02184354(struct Struct_ov010_02184354
         }
 
         void* text = FindStringInList_02072a68((struct StringList_02072a68_2*)&taskData->stringList_c_, (short)stringId);
-#if defined(jpn)
-        sprintf(formattedText, (const char*)text, *(char**)((char*)member + 0x134));
-        StartMessage_0204500c(messageWindow, formattedText, 0);
-        messageWindow->isOpen_998_ = 1;
-#else
         struct Struct_ov010_02184354_6 noun;
         InitPartyMemberNoun_020e4bf4(&noun, task->partyMemberIndex_c_);
         ClearMessageParams_02046380(messageWindow);
         *(void**)messageWindow = &noun;
         StartMessage_0204500c(messageWindow, (const char*)text, 0, 0xe3);
         messageWindow->isOpen_998_ = 1;
-#endif
     } else if (step == 2) {
-#if defined(jpn)
         if (messageWindow->isOpen_998_ != 0) return 0;
-#else
-        if (messageWindow->isOpen_998_ != 0) return 0;
-#endif
         if (GetMessageChoice_020457e0(messageWindow) == 0) {
             void* text = FindStringInList_02072a68((struct StringList_02072a68_2*)&taskData->stringList_c_, 0);
-#if defined(jpn)
-            sprintf(formattedText, (const char*)text, *(char**)((char*)member + 0x134));
-            StartMessage_0204500c(messageWindow, formattedText, 0);
-            messageWindow->isOpen_998_ = 1;
-#else
             struct Struct_ov010_02184354_6 noun;
             InitPartyMemberNoun_020e4bf4(&noun, task->partyMemberIndex_c_);
             ClearMessageParams_02046380(messageWindow);
             *(void**)messageWindow = &noun;
             StartMessage_0204500c(messageWindow, (const char*)text, 0, 0xe3);
             messageWindow->isOpen_998_ = 1;
-#endif
             PlaySoundEffect_0205eaa0((struct SoundEffectManager_02108760*)&gSoundEffectManager_02108760, 0x64, 0);
             unsigned short* pit = (unsigned short*)GetPitfallZoneIdAndPosition_020120a0((char*)gameState, GetProtagonistObjectIndex_020100a8(gameState));
             if (pit != NULL) *pit = 0;
@@ -330,11 +287,7 @@ extern "C" ARM int UpdatePitfallTask_ov010_02184354(struct Struct_ov010_02184354
         unsigned int fileSize;
         loader->GetLoadedFileByID(taskData->loadTaskId_4_, &fileData, &fileSize);
 
-#if defined(jpn)
-        char* arenaRegion = (char*)gameResources + 0x27c;
-#else
         char* arenaRegion = (char*)gameResources + 0x2cc;
-#endif
         struct Struct_ov010_02184354_6 position = *(struct Struct_ov010_02184354_6*)((char*)member + 0x44);
         ((TextureArena*)((struct TextureVRAMArea_0203d028*)(arenaRegion + 0xc40)))->Reset();
         ((TextureArena*)(arenaRegion + 0xc40))->Restore();
@@ -412,19 +365,11 @@ extern "C" ARM int UpdatePitfallTask_ov010_02184354(struct Struct_ov010_02184354
         GameState* gameState = GameState::GetInstance();
         int isFinished = 0;
         if (taskData->isDiggingAllowed_1_ != 0) {
-#if defined(jpn)
             if (gameState->GetGameObjectByIndex(taskData->effectObjectIndex_8_) == NULL && messageWindow->isOpen_998_ == 0) {
-#else
-            if (gameState->GetGameObjectByIndex(taskData->effectObjectIndex_8_) == NULL && messageWindow->isOpen_998_ == 0) {
-#endif
                 isFinished = 1;
             }
         } else {
-#if defined(jpn)
             if (messageWindow->isOpen_998_ == 0) isFinished = 1;
-#else
-            if (messageWindow->isOpen_998_ == 0) isFinished = 1;
-#endif
         }
         if (isFinished != 0) {
             EndPitfallTask_ov010_021842d8((struct Struct_ov010_021842d8*)taskData);

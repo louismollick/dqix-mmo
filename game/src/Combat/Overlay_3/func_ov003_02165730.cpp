@@ -1,24 +1,12 @@
 #include <globaldefs.h>
-#if defined(jpn)
-enum { Enum_ov003_02165730_969 = 0x139 };
-enum { Enum_ov003_02165730_912 = 0x278 };
-enum { Enum_ov003_02165730_208 = 0x10 };
-#else
 enum { Enum_ov003_02165730_969 = 0x3c9 };
 enum { Enum_ov003_02165730_912 = 0x390 };
 enum { Enum_ov003_02165730_208 = 0xd0 };
-#endif
 #include "GameState/GameState.h"
 #include "Resource/Brightness.h"
 #include "Resource/GameResources.h"
 
-#if defined(jpn)
-#define func_020d6c00 func_020d8608
-#endif
 
-#if defined(jpn)
-#define func_02046708 func_02047528
-#endif
 
 struct GlobalFlags_02012de8;
 struct YesNoWindow_020e25e8;

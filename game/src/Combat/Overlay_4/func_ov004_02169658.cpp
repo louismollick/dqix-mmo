@@ -1,14 +1,6 @@
 #include <globaldefs.h>
 #include "GameState/GameState.h"
 
-#if defined(jpn)
-#define func_02053c6c func_02054fe4
-#endif
-#if defined(jpn)
-#define func_ov023_021f6524 func_ov004_02168f08
-#define func_ov023_021f6600 func_ov004_02168ed8
-#define func_ov023_021f6680 func_ov004_02168fa4
-#endif
 
 struct MenuGrid_ov004_02153e20;
 struct Struct_ov004_021700e0 { int unknown_0_, unknown_4_, unknown_8_; };
@@ -55,11 +47,7 @@ public:
 };
 
 struct Struct_ov004_02169658 {
-    #if defined(jpn)
- char unknown_0_[0x18];
-#else
  char unknown1_0_[0x198];
-#endif
     unsigned char isOwnRecordsShown_198_;
 };
 
@@ -74,18 +62,9 @@ extern "C" Struct_ov004_02169658_3* FindMenuTextLabel_ov004_02168a6c(void* menu,
 extern "C" Struct_ov004_02169658_3* FindMenuNumber_ov004_02168a38(void* menu, int id);
 extern "C" Struct_ov004_02169658_3* func_ov004_02168ad4(void* arg0, int arg1);
 extern "C" int SetMenuGridCell_ov023_021f9b30(struct MenuGrid_ov004_02153e20* grid, unsigned short objectId, unsigned int row, unsigned int column);
-#if defined(jpn)
-extern "C" void func_ov004_02168ed8(void* arg0, int arg1, int arg2);
-#else
 extern "C" void func_ov023_021f6600(void* arg0, int arg1, int arg2);
-#endif
 extern "C" void SetMenuGridCursorRow_ov023_021f9ba8(void* grid, int row);
-#if defined(jpn)
-extern "C" void* func_ov004_02168fa4(void*, int);
-extern "C" void RedrawMenuWindow_ov023_021f809c(void*, void*);
-#else
 extern "C" int func_ov023_021f6680(void* arg0, int arg1);
-#endif
 extern "C" void ShowPlayerRecords_ov004_02169b4c(void* menu);
 
 extern struct Struct_ov004_021700e0 gPalsCursorPosition_ov004_021700e0;
@@ -118,12 +97,7 @@ extern "C" ARM int ShowOwnRecords_ov004_02169658(struct Struct_ov004_02169658_2*
     func_ov023_021f6600(menu, 2, 8);
     SetMenuGridCursorRow_ov023_021f9ba8(grid, 0);
     func_ov023_021f6600(menu, 0x14, 4);
-#if defined(jpn)
-    void* window = func_ov004_02168fa4(menu, 0x14);
-    if (window) RedrawMenuWindow_ov023_021f809c(window, menu);
-#else
     func_ov023_021f6680(menu, 0x14);
-#endif
     grid->inline_ov004_02169658(0);
     Struct_ov004_02169658_3* firstNameLabel = FindMenuTextLabel_ov004_02168a6c(menu, 0xc8);
     firstNameLabel->inline_ov004_02169658_29(0);

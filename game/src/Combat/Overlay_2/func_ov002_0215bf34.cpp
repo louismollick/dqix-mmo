@@ -5,11 +5,7 @@
 #include "Resource/CharacterCreationUI.h"
 #include "Resource/GameStrings.h"
 
-#if defined(jpn)
-enum { Enum_ov002_0215bf34_3784 = 0xe20, Enum_ov002_0215bf34_7120 = 0x1a98, Enum_ov002_0215bf34_2400 = 0x800, Enum_ov002_0215bf34_41 = 44 };
-#else
 enum { Enum_ov002_0215bf34_3784 = 0xec8, Enum_ov002_0215bf34_7120 = 0x1bd0, Enum_ov002_0215bf34_2400 = 0x960, Enum_ov002_0215bf34_41 = 41 };
-#endif
 
 namespace {
 struct Struct_ov002_0215bf34 {
@@ -33,16 +29,9 @@ extern "C" void SetMessageNumberWidth_020465f0(unsigned char*, int, unsigned cha
 extern "C" void SetNextTextWindow_ov002_0215be00(void*, int, short, short);
 extern "C" void ClearMessageParams_02046380(void*);
 extern "C" void UpdateTextWindowManager_0205d0e0(void*, int);
-#if defined(jpn)
-extern const char data_ov002_0216d908[];
-extern "C" void func_020474a8(void*, unsigned char, const char*, char*);
-#else
 extern "C" void func_02046608(void*, int, int, int, int, int, unsigned char);
-#endif
 extern "C" void OpenTextWindow_0205d304(void*, const char*, int, unsigned char, unsigned char, unsigned char, void*
-#if !defined(jpn)
                             , unsigned char
-#endif
 );
 
 // USA: OpenGoldWindow_ov002_0215bf34
@@ -59,17 +48,9 @@ extern "C" ARM void OpenGoldWindow_ov002_0215bf34(char* menuBytes) {
     SetMessageNumberAlignment_020465d8(messageWindowBytes, 0, 1);
     SetMessageNumberWidth_020465f0(messageWindowBytes, 0, 7);
     memset(menu->pTextBuffer_1bd0_, 0, Enum_ov002_0215bf34_2400);
-#if defined(jpn)
-    func_020474a8(messageWindow, 8, data_ov002_0216d908, menu->pTextBuffer_1bd0_);
-#else
     int goldFormat = ((int)GetGameString((eGameString)(0x3f1)));
     func_02046608(messageWindow, 8, goldFormat, ((int)(menu->pTextBuffer_1bd0_)), 0x100, 0, 0);
-#endif
     OpenTextWindow_0205d304(&menu->windowManager_ec8_, menu->pTextBuffer_1bd0_, 0, 0, 0,
-#if defined(jpn)
-                 1, 0);
-#else
                  0, 0, 0);
-#endif
     UpdateTextWindowManager_0205d0e0(&menu->windowManager_ec8_, 4);
 }

@@ -8,11 +8,7 @@ extern "C" unsigned char * FindTextWindow_0205d81c(TextWindowManager_0205d81c*, 
 extern "C" void SetNextTextWindow_ov002_0215be00(void *menu, int windowId, int x, int y);
 extern "C" void BuildTargetListWindowText_ov002_0215d0e8(unsigned char *menu, void *buffer, int hasFrame);
 extern "C" void BuildTargetStatWindowText_ov002_0215d214(unsigned char *arg0, void *arg1, int arg2);
-#if defined(jpn)
-extern "C" void OpenTextWindow_0205d304(void *, void *, int, int, int, int, int);
-#else
 extern "C" void OpenTextWindow_0205d304(void *, void *, int, int, bool, bool, void *, bool);
-#endif
 extern "C" void SetNextTextWindowBGLayer_0205de24(struct TextWindowManager_0205de24_2 *windowManager, unsigned char isSubScreen, unsigned char bgIndex);
 struct TextWindowManager_0205d5d0;
 extern "C" void SetTextWindowText_0205d5d0(TextWindowManager_0205d5d0*, int, int, int, unsigned char);
@@ -22,35 +18,6 @@ extern "C" void SetTextWindowPalette_0205deb4(TextWindowManager_0205d81c*, int, 
 
 // USA: OpenTargetListWindow_ov002_0215ce94
 extern "C" ARM void OpenTargetListWindow_ov002_0215ce94(unsigned char *arg0) {
-#if defined(jpn)
-    int var0 = 0x16;
-    int var1 = 1;
-    if (*(short *) (arg0 + 0x1a00 + 0xee) != -1) {
-        unsigned char *var2 = FindTextWindow_0205d81c((TextWindowManager_0205d81c *) (arg0 + 0xe20), 0x11);
-        if (var2 != 0) {
-            var0 = 1;
-            var1 = (short) (*(short *) (var2 + 0xae) + *(short *) (var2 + 0xaa));
-        }
-    }
-    SetNextTextWindow_ov002_0215be00(arg0, (unsigned char) *(int *) (arg0 + 0x1000 + 0xa80), var0, var1);
-    memset(*(void **) (arg0 + 0x1000 + 0xa98), 0, 0x800);
-    BuildTargetListWindowText_ov002_0215d0e8(arg0, *(void **) (arg0 + 0x1000 + 0xa98), 0);
-    OpenTextWindow_0205d304(arg0 + 0xe20, *(void **) (arg0 + 0x1000 + 0xa98), 0, 1, 0, 1, 0);
-    unsigned char *var3 =
-        FindTextWindow_0205d81c((TextWindowManager_0205d81c *) (arg0 + 0xe20), (unsigned char) *(int *) (arg0 + 0x1000 + 0xa80));
-    if (*(short *) (arg0 + 0x1a00 + 0xee) != -1) {
-        var3 = FindTextWindow_0205d81c((TextWindowManager_0205d81c *) (arg0 + 0xe20), 0x12);
-    }
-    if (var3 != 0) {
-        SetNextTextWindowBGLayer_0205de24((struct TextWindowManager_0205de24_2 *) (arg0 + 0xe20), 0, 3);
-        SetNextTextWindow_ov002_0215be00(arg0, 9, *(short *) (var3 + 0xac), (short) (*(short *) (var3 + 0xae) + *(short *) (var3 + 0xaa)));
-        memset(*(void **) (arg0 + 0x1000 + 0xa98), 0, 0x800);
-        BuildTargetStatWindowText_ov002_0215d214(arg0, *(void **) (arg0 + 0x1000 + 0xa98), 0);
-        OpenTextWindow_0205d304(arg0 + 0xe20, *(void **) (arg0 + 0x1000 + 0xa98), 0, 0, 0, 1, 0);
-    }
-    SetCursorTextWindow_0205dee8((TextWindowManager_0205dee8 *) (arg0 + 0xe20), (unsigned char) *(int *) (arg0 + 0x1000 + 0xa80));
-    SetTextWindowPalette_0205deb4((TextWindowManager_0205d81c *) (arg0 + 0xe20), (unsigned char) *(int *) (arg0 + 0x1000 + 0xa80), 0);
-#else
     int var4 = 0x16;
     int var5 = 1;
     if (*(short *) (arg0 + 0x1c26) != -1) {
@@ -92,5 +59,4 @@ extern "C" ARM void OpenTargetListWindow_ov002_0215ce94(unsigned char *arg0) {
     }
     SetCursorTextWindow_0205dee8((TextWindowManager_0205dee8*)(arg0 + 0x2c8 + 0xc00), (unsigned char) *(int *) (arg0 + 0x1000 + 0xbb8));
     SetTextWindowPalette_0205deb4((TextWindowManager_0205d81c*)(arg0 + 0x2c8 + 0xc00), (unsigned char) *(int *) (arg0 + 0x1000 + 0xbb8), 0);
-#endif
 }

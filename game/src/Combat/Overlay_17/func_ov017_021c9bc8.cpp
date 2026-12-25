@@ -1,12 +1,6 @@
 #include <globaldefs.h>
 
-#if defined(jpn)
-#define func_ov017_021b8478 func_ov017_021b8988
-#endif
 
-#if defined(jpn)
-#define func_ov017_021b8468 func_ov017_021b8978
-#endif
 
 struct BattleJoinRecord_0207d7f4;
 struct Struct_0207da94;
@@ -24,11 +18,7 @@ struct Struct_ov017_021c9bc8 { char unknown_0_[4]; unsigned short unknown_4_; un
 
 // USA: func_ov017_021c9bc8
 extern "C" ARM void func_ov017_021c9bc8(char arg0, struct Struct_ov017_021c9bc8* arg1, int arg2, char* arg3, void* arg4) {
-#if defined(jpn)
- enum {Enum_ov017_021c9bc8_14104=0x3508};
-#else
  enum {Enum_ov017_021c9bc8_14104=0x3718};
-#endif
 	void* var0 = GetBattleJoinTable_0207d78c();
 	unsigned int var1 = arg1->unknown_4_;
 	unsigned short var2 = arg1->unknown_6_;
@@ -44,5 +34,5 @@ extern "C" ARM void func_ov017_021c9bc8(char arg0, struct Struct_ov017_021c9bc8*
 	if (var4 == 0 || var5 == 0) return;
 	if (*(unsigned short*)((char*)var4 + 8) != var1) return;
 	typedef void (*Type_ov017_021c9bc8)(struct Struct_ov000_0216377c*, unsigned short);
-	((Type_ov017_021c9bc8)func_ov000_0216377c)((struct Struct_ov000_0216377c*)var5, var2);
+	func_ov000_0216377c((struct Struct_ov000_0216377c*)var5, var2);
 }

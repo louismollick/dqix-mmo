@@ -6,11 +6,7 @@ struct ActiveZone_02028bac;
 extern "C" struct ActiveZone_02028bac* GetActiveZoneByIndex_02028bac(struct ActiveZone_02028bac* zones, int index);
 
 struct Struct_02090294 {
-#if defined(jpn)
-    char unknown_0_[0x296];
-#else
     char unknown1_0_[0x276];
-#endif
     signed char unknown_276_;
 };
 

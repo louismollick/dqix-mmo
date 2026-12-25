@@ -2,11 +2,7 @@
 #include "Resource/ActionDataTables.h"
 struct Struct_ov000_021537b8_5 {unsigned short unknown_0_,currMP_2_;char unknown_4_[0x1d];unsigned char stance_21_;char unknown_22_[0x1a];unsigned char unknown_3c_;};
 struct GameObject {char unknown_0_[0xc1];unsigned char unknown_c1_0_:4,unknown_c1_4_:4;char unknown_c2_[0x76];Struct_ov000_021537b8_5* unknown_138_;
-#if defined(jpn)
-char unknown_13c_[8];
-#else
 char unknown1_13c_[20];
-#endif
 unsigned char* unknown_150_;};
 class GameState {public:static GameState* GetInstance();GameObject* GetCombatantByIndex(int);};
 extern "C" GameObject* GetPartyMemberBaseByIndex_0200ff1c(GameState*,int);extern "C" int HasZeroMPCost_ov000_02153a8c(GameObject*);extern "C" int GetUnwinnableBattleKind_ov000_0215fc60(char*);
@@ -15,11 +11,7 @@ extern "C" Struct_ov000_021537b8_4* FindActionData_02079e2c(char*,int);extern "C
 struct Struct_ov000_021537b8_6;extern "C" void SetPartyMemberPanelMP_ov000_02176150(Struct_ov000_021537b8_6*,unsigned short);extern "C" void func_02088db8(unsigned char*);struct Struct_02010604;extern "C" void SetMotion_02033b88(Struct_02010604*,int);
 struct Struct_ov000_021537b8 {unsigned short unknown_0_,unknown_2_;char unknown_4_[5];unsigned char targetCount_9_;};
 struct Struct_ov000_021537b8_2 {char unknown_0_[0xe];short currMP_e_;char unknown_10_[0x3c];int memberIndex_4c_;
-#if defined(jpn)
-char unknown_50_[0x438];
-#else
 char unknown1_50_[0x3f8];
-#endif
 };
 struct Struct_ov000_021537b8_3 {char unknown_0_[0x958];Struct_ov000_021537b8_2 panels_958_[4];};
 struct Struct_ov000_02182e24 {short actionId_0_,stance_2_,idlePose_4_;};extern "C" const Struct_ov000_02182e24 gStanceActionTable_ov000_02182e24[];

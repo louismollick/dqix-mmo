@@ -1,9 +1,6 @@
 #include <globaldefs.h>
 #include "GameState/GameState.h"
 
-#if defined(jpn)
-#define func_0202ae24 func_0202a9dc
-#endif
 
 struct PartyMember_02052e14;
 extern "C" short* GetEquippedItems_02052e14(struct PartyMember_02052e14* gameObject);

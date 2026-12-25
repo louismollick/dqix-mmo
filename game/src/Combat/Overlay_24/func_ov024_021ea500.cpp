@@ -6,11 +6,7 @@ struct Struct_ov024_021ea500 { unsigned int unknown_0_0_ : 1; unsigned int unkno
 
 // USA: func_ov024_021ea500
 extern "C" ARM int func_ov024_021ea500(void* arg0, struct Struct_ov024_021ea500_2* arg1, int arg2) {
-#if defined(jpn)
- enum {Enum_ov024_021ea500_336=0x144};
-#else
  enum {Enum_ov024_021ea500_336=0x150};
-#endif
 	GameState* var0 = GameState::GetInstance();
 	if (arg1->unknown_4_0_ == 1) {
 		int var1 = (arg2 >= 0 && arg2 <= 3);

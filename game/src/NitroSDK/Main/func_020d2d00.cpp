@@ -1,8 +1,5 @@
 #include <globaldefs.h>
 
-#if defined(jpn)
-#define func_020d2d00 func_020d47cc
-#endif
 
 struct Struct_020be604_3 {
     unsigned short unknown_0_[2];

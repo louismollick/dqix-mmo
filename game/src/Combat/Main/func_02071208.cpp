@@ -2,9 +2,6 @@
 #include "std_library_functions.h"
 #include "Resource/Script.h"
 
-#if defined(jpn)
-#define func_0202ae18 func_0202a9d0
-#endif
 
 extern "C" float _fmul(float arg0, float arg1);
 extern "C" int _ffix(float arg0);

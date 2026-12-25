@@ -1,9 +1,5 @@
 #include <globaldefs.h>
-#if defined(jpn)
-enum { Enum_020339c8_24 = 0x14 };
-#else
 enum { Enum_020339c8_24 = 0x18 };
-#endif
 #include "World/Object3D.h"
 
 struct Struct_02028430_2 {

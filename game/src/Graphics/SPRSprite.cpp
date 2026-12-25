@@ -5,15 +5,6 @@
 #include "Filesystem/BackgroundLoader.h"
 #include "Filesystem/FileIO.h"
 
-#if defined(jpn)
-#define data_02114e00 data_02114aa0
-#define data_02114e50 data_02114af0
-
-#define func_020311f0 func_02030d28
-#define func_02031234 func_02030d6c
-#define func_02031278 func_02030db0
-#define func_020429d4 func_02042e94
-#endif
 
 extern "C"
 {

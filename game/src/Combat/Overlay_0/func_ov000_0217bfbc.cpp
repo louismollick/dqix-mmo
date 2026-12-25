@@ -1,10 +1,6 @@
 #include <globaldefs.h>
 #include "Input/Input.h"
-#if defined(jpn)
-enum { Enum_ov000_0217bfbc_1092 = 0x484, Enum_ov000_0217bfbc_2 = 0, Enum_ov000_0217bfbc_1 = 2, Enum_ov000_0217bfbc_0 = 1 };
-#else
 enum { Enum_ov000_0217bfbc_1092 = 0x444, Enum_ov000_0217bfbc_2 = 2, Enum_ov000_0217bfbc_1 = 1, Enum_ov000_0217bfbc_0 = 0 };
-#endif
 
 extern "C" int HitTestCursorWindowTouch_0205d97c(int);
 extern "C" void ClosePanelMenuWindow_ov000_0217629c(void* panel);

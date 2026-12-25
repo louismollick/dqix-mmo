@@ -1,4 +1,3 @@
-#if !defined(jpn)
 #include <globaldefs.h>
 #include "std_library_functions.h"
 #include "NitroSDK/Cache.h"
@@ -35,4 +34,3 @@ extern "C" ARM int UploadMapNamePlate_02023330(void* subScreenDisplay, int isWai
     return 1;
 }
 
-#endif

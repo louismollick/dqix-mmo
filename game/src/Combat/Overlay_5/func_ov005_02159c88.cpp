@@ -2,11 +2,7 @@
 #include "Resource/GameResources.h"
 #include "Graphics/SPRSprite.h"
 
-#if defined(jpn)
-#define REGION(j,u) (j)
-#else
 #define REGION(j,u) (u)
-#endif
 
 struct Struct_ov005_02153ba4_2 {
     char unknown_0_[REGION(0x4f8,0x4fc)];

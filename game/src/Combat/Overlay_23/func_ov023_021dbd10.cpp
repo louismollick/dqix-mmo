@@ -16,9 +16,7 @@ struct Struct_ov023_021dbd10_2 {
 };
 
 struct Struct_ov023_021ff9e0_2 {
-#if !defined(jpn)
     unsigned char unknown_0_[0x14];
-#endif
     struct Struct_0201099c_3* pStringList_14_;
 };
 extern struct Struct_ov023_021ff9e0_2 data_ov023_021ff9e0;

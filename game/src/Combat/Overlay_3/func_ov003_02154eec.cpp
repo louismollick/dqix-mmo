@@ -1,12 +1,7 @@
 #include <globaldefs.h>
 
-#if defined(jpn)
-enum { Enum_ov003_02154eec_504 = 0x1f4 };
-enum { Enum_ov003_02154eec_516 = 0x200 };
-#else
 enum { Enum_ov003_02154eec_504 = 0x1f8 };
 enum { Enum_ov003_02154eec_516 = 0x204 };
-#endif
 
 struct MenuLayout_0207fcb8;
 extern "C" unsigned int ClearMenuLayoutBGScreenData_0207fcb8(MenuLayout_0207fcb8*);

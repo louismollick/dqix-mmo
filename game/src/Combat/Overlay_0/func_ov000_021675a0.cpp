@@ -9,24 +9,14 @@ struct Struct_ov000_021830b4 {
 };
 
 struct Struct_ov000_021675a0 {
-#if defined(jpn)
-    char unknown_0_[0x800];
-#else
     char unknown1_0_[0x284];
     char* pBattle_284_;
     char unknown_288_[0xc00 - 0x288];
-#endif
     char battleCamera_c00_[0x230];
 };
 
 struct Struct_ov000_021675a0_2 {
-#if defined(jpn)
-    char unknown_0_[0x218];
-    char* pBattle_218_;
-    char unknown_21c_[0x394 - 0x21c];
-#else
     char unknown1_0_[0x18];
-#endif
     struct Struct_ov000_021675a0 battleSceneView_18_;
 };
 
@@ -52,11 +42,7 @@ extern "C" ARM void ArrangePartyLineup_ov000_021675a0(struct Struct_ov000_021675
     GameState* gameState = GameState::GetInstance();
     GetGameResources();
     short memberIndices[4];
-#if defined(jpn)
-    battle = battleScene->pBattle_218_;
-#else
     battle = battleScene->battleSceneView_18_.pBattle_284_;
-#endif
     camera = battleScene->battleSceneView_18_.battleCamera_c00_;
     memberCount = CollectPartyCombatantIndices_ov000_0215e9fc(battle, memberIndices, 4, 0);
     if (GetUnwinnableBattleKind_ov000_0215fc60(battle)) memberCount = 1;

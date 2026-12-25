@@ -26,11 +26,7 @@ struct Struct_ov023_021dbfd0_2 {
 
 // USA: AllocateItemInfoPanelBuffers_ov023_021dbfd0
 extern "C" ARM void AllocateItemInfoPanelBuffers_ov023_021dbfd0(ItemInfoPanel_ov023_021dbfd0* panel, SafeAllocator* allocator) {
-#if defined(jpn)
- enum {Enum_ov023_021dbfd0_1916=0x6f8};
-#else
  enum {Enum_ov023_021dbfd0_1916=0x77c};
-#endif
     if (allocator == NULL) return;
 
     panel->layoutAllocator_0_.CreateTypeA(allocator->Allocate(0xd33), 0xd33);

@@ -1,16 +1,3 @@
-#if defined(jpn)
-#define func_ov012_0218432c func_ov012_021853a0
-#define func_ov012_0218adac func_ov012_0218bba0
-enum {
-    Enum_ov012_02186fd8_4976 = 0x1340,
-    Enum_ov012_02186fd8_5024 = 0x1368,
-    Enum_ov012_02186fd8_172 = 0x90,
-    Enum_ov012_02186fd8_5088 = 0x1438,
-    Enum_ov012_02186fd8_4924 = 0x1314,
-    Enum_ov012_02186fd8_22172 = 0x543c,
-    Enum_ov012_02186fd8_5184 = 0x1498
-};
-#else
 enum {
     Enum_ov012_02186fd8_4976 = 0x1370,
     Enum_ov012_02186fd8_5024 = 0x13a0,
@@ -20,7 +7,6 @@ enum {
     Enum_ov012_02186fd8_22172 = 0x569c,
     Enum_ov012_02186fd8_5184 = 0x1440
 };
-#endif
 
 #include <globaldefs.h>
 #include "std_library_functions.h"
@@ -51,11 +37,7 @@ struct SoundEffectManager_02108760;
 extern "C" void PlaySoundEffect_0205eaa0(struct SoundEffectManager_02108760* manager, int soundEffectIndex, int handle);
 struct StringList_02072a68_2;
 extern "C" void* FindStringInList_02072a68(struct StringList_02072a68_2* stringList, int stringId);
-#if defined(jpn)
-extern "C" void func_ov012_0218adac(void*, int, int);
-#else
 extern "C" void func_ov012_0218adac(void* arg0, int arg1, int arg2, int arg3);
-#endif
 extern "C" void CloseProfileChoiceWindows_ov012_0218930c(void* profileMenu, int isSingleClose);
 struct ProfileMenu_ov012_02186a7c;
 extern "C" int IsProfileMenuCancelPressed_ov023_021e6e20(struct ProfileMenu_ov012_02186a7c* menu);
@@ -98,11 +80,7 @@ extern "C" ARM void UpdateProfileContinentWindow_ov012_02186fd8(char* profileMen
 
         profile->locationId_5_1_ = *(int*)(profileMenu + Enum_ov012_02186fd8_5088) + 0xc8;
 
-#if defined(jpn)
-        func_ov012_0218adac(profileMenu, 0, -1);
-#else
         func_ov012_0218adac(profileMenu, 0, -1, 0);
-#endif
         CloseProfileChoiceWindows_ov012_0218930c(profileMenu, 0);
     } else {
         if (IsProfileMenuCancelPressed_ov023_021e6e20((struct ProfileMenu_ov012_02186a7c*)profileMenu) != 0) {

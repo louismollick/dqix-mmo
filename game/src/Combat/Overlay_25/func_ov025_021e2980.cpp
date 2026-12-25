@@ -3,9 +3,6 @@
 #include "GameState/GameState.h"
 #include "Graphics/LightingManager.h"
 
-#if defined(jpn)
-#define func_020100bc func_0200ff18
-#endif
 
 struct Struct_ov025_021e2980 {
     unsigned char unknown_0_[8];
@@ -25,20 +22,12 @@ struct Struct_ov025_021e2980_3 {
     unsigned char unknown_be_;
 };
 struct Struct_ov025_021ef988_4 {
-#if defined(jpn)
-    unsigned char unknown_0_[0xc];
-#else
     unsigned char unknown1_0_[0x1c];
-#endif
 
     unsigned int unknown_1c_;
 };
 struct Struct_ov025_021e2980_4 {
-#if defined(jpn)
-    unsigned char unknown_0_[0x71c4];
-#else
     unsigned char unknown1_0_[0x6fd4];
-#endif
 
     unsigned char unknown_6fd4_;
 };

@@ -39,16 +39,8 @@ struct Struct_ov017_021a02f0_2 {
 
 struct Struct_ov017_021a02f0_3 {
     char unknown_0_[0x38];
-#if defined(jpn)
-    SafeAllocator unknown_38_[29];
-#else
     SafeAllocator unknown_38_[33];
-#endif
-#if defined(jpn)
-    Struct_02000c9c_57 unknown_2cc_[32];
-#else
     Struct_02000c9c_57 unknown_2cc_[36];
-#endif
     char unknown_128c_[0x12c8 - 0x128c];
     Struct_ov017_021a02f0 unknown_12c8_[4];
     Struct_ov017_021a02f0_2 unknown_2a78_[3];

@@ -1,15 +1,8 @@
 #include <globaldefs.h>
 
-#if defined(jpn)
-#define func_0205ec34 func_0205ff20
-#endif
 
 
-#if defined(jpn)
-enum { Enum_02052d7c_336 = 0x144 };
-#else
 enum { Enum_02052d7c_336 = 0x150 };
-#endif
 
 extern "C" void SetFlag_0206df6c(void* flagManager, unsigned char* flags, int flagIndex, int isSet);
 extern "C" void* func_0205ec34(void);

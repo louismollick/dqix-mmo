@@ -2,9 +2,6 @@
 #include "GameState/GameState.h"
 #include "Resource/StringList.h"
 
-#if defined(jpn)
-#define func_0202ae18 func_0202a9d0
-#endif
 
 struct Struct_0201099c_3;
 
@@ -23,11 +20,7 @@ extern short data_ov000_021834bc[];
 extern "C" ARM void func_ov000_021775a4(void* arg0, char* arg1) {
     if (arg1 == NULL) return;
 
-#if defined(jpn)
-    signed char var0 = *(signed char*)((char*)arg0 + 0x1f00 + 0xa2);
-#else
     signed char var0 = *(signed char*)((char*)arg0 + 0x1d00 + 0x6a);
-#endif
     int var1 = 0;
 
     if (HasCursorFrame_ov000_0217542c(arg0)) {

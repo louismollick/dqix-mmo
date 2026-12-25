@@ -2,11 +2,7 @@
 
 extern "C" void* GetMenuObjectList_ov011_021849c8(void*);
 extern "C" void* FindMenuObjectById_ov023_021f6880(void*, int);
-#if defined(jpn)
 extern "C" int func_ov023_021f6f10(void* arg0);
-#else
-extern "C" int func_ov024_021f6f10(void* arg0);
-#endif
 extern char* gWardrobeCompletion_ov004_021707c0; // pointer to struct with fields at 0x78 (short), 0x7a (short)
 extern "C" short CountCollectedWeapons_ov004_021537e0(void);
 extern "C" short func_ov004_02153860(void);
@@ -38,11 +34,7 @@ public:
 extern "C" ARM int func_ov004_02154c78(void* arg0) {
 	Struct_ov004_02154c78* var0 = (Struct_ov004_02154c78*)FindMenuObjectById_ov023_021f6880(GetMenuObjectList_ov011_021849c8(arg0), 0x39);
 	if (!var0) return 0;
-#if defined(jpn)
 	if (func_ov023_021f6f10(var0) != 0x12) return 0;
-#else
-	if (func_ov024_021f6f10(var0) != 0x12) return 0;
-#endif
 
 	var0->inline_ov004_02154c78_42();
 	if (!var0) return 0;

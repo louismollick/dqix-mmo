@@ -35,33 +35,12 @@ struct Struct_ov025_021db8d8_4 {
 };
 
 struct Struct_ov025_021db8d8_5 {
-#if defined(jpn)
-    char unknown_0_[0x800];
-    char battleCamera_c00_[0xa7c - 0x800];
-#else
     char unknown1_0_[0xc00];
     char battleCamera_c00_[0xe7c - 0xc00];
-#endif
     struct Struct_ov025_021db8d8_3* pAction_e7c_;
 };
 
 struct Struct_ov025_021db8d8_6 {
-#if defined(jpn)
-    char unknown1_0_[0x218];
-    void* pBattle_29c_;
-    char unknown_21c_[0x224 - 0x21c];
-    struct Struct_ov000_02169b04* pBACTEntry_2a8_;
-    char unknown_228_[0x3e8 - 0x228];
-    unsigned int flags_46c_;
-    char unknown_3ec_[0x7f2 - 0x3ec];
-    unsigned short scriptDelay_876_;
-    char unknown_7f4_[0xe28 - 0x7f4];
-    int step_eac_;
-    char unknown_e2c_[0x57c8 - 0xe2c];
-    int actionIndex_55d8_;
-    char unknown_57cc_[0x5b41 - 0x57cc];
-    struct Struct_ov025_021db8d8_4 stagingFlags_5951_;
-#else
     char unknown_0_[0x29c];
     void* pBattle_29c_;
     char unknown_2a0_[0x2a8 - 0x2a0];
@@ -76,7 +55,6 @@ struct Struct_ov025_021db8d8_6 {
     int actionIndex_55d8_;
     char unknown_55dc_[0x5951 - 0x55dc];
     struct Struct_ov025_021db8d8_4 stagingFlags_5951_;
-#endif
 };
 
 extern "C" struct Struct_ov025_021db8d8_3* GetCurrentBattleAction_ov000_02160f20(void*);
@@ -101,11 +79,7 @@ extern "C" void func_02048e2c(GameObject* arg0);
 extern "C" void func_ov025_021dc220(void* arg0);
 extern "C" void func_ov025_021eb7fc(void* arg0);
 
-#if defined(jpn)
-#define SUB_021db8d8 0x394
-#else
 #define SUB_021db8d8 0x18
-#endif
 
 // USA: StageBattleAction_ov025_021db8d8
 extern "C" ARM void StageBattleAction_ov025_021db8d8(struct Struct_ov025_021db8d8_6* battleScene) {

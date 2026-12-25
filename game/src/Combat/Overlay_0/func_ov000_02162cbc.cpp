@@ -23,11 +23,7 @@ struct Struct_ov000_02162cbc {
 };
 
 struct Struct_ov000_02162cbc_2 {
-#if defined(jpn)
-    char unknown_0_[0x218];
-#else
     char unknown1_0_[0x29c];
-#endif
     void* pBattle_29c_;
 };
 

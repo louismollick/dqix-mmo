@@ -1,9 +1,6 @@
 #include <globaldefs.h>
 #include "GameState/GameState.h"
 
-#if defined(jpn)
-#define func_02053c6c func_02054fe4
-#endif
 
 struct Struct_02061c04_21 {
     int unknown_0_;
@@ -41,11 +38,7 @@ struct Struct_ov000_0217ab8c {
     Struct_ov000_0217636c* unknown_38_;
     char unknown_3c_[0x4c - 0x3c];
     int unknown_4c_;
-#if defined(jpn)
-    char unknown_50_[0xc6 - 0x50];
-#else
     char unknown1_50_[0x86 - 0x50];
-#endif
     signed char unknown_86_;
     char unknown_87_[0x442 - 0x87];
     signed char unknown_442_;
@@ -53,23 +46,13 @@ struct Struct_ov000_0217ab8c {
     unsigned char unknown_444_;
 };
 struct Struct_ov000_0217ab8c_2 {
-#if defined(jpn)
-    char unknown_0_[0x1faa];
-#else
     char unknown1_0_[0x1d72];
-#endif
     unsigned short flags_1d72_;
 };
 struct Struct_ov000_02184294_2 {
-#if defined(jpn)
-    Struct_ov000_0217ab8c_2* pBattleUI_8_;
-    int unknown_4_;
-    int unknown_8_;
-#else
     int unknown_0_;
     int unknown1_4_;
     Struct_ov000_0217ab8c_2* pBattleUI_8_;
-#endif
 };
 struct PartyMemberData_0207d300;
 struct MenuCursor_0205ba68;

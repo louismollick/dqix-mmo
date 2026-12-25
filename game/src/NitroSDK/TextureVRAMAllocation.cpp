@@ -21,11 +21,11 @@ struct TextureImageVRAMBlock
     }
 } static s_blocks[5] =
 {
-    { -1, -1, false, false, 0, -1, 0 },
-    { -1, -1, false, true,  1, -1, 0x20000 },
-    { -1, -1, false, true,  2, -1, 0x30000 },
-    { -1, -1, false, false, 3, -1, 0x40000 },
-    { -1, -1, false, false, 4, -1, 0x60000 }
+    { ~0u, ~0u, false, false, 0, 0xffff, 0 },
+    { ~0u, ~0u, false, true,  1, 0xffff, 0x20000 },
+    { ~0u, ~0u, false, true,  2, 0xffff, 0x30000 },
+    { ~0u, ~0u, false, false, 3, 0xffff, 0x40000 },
+    { ~0u, ~0u, false, false, 4, 0xffff, 0x60000 }
 };
 
 static unsigned short s_numImageBanks;

@@ -2,9 +2,6 @@
 #include "GameState/GameState.h"
 #include "Resource/Brightness.h"
 
-#if defined(jpn)
-#define func_ov017_021901ac func_ov017_02190d90
-#endif
 
 struct Struct_ov000_02164d74 {
     char unknown_0_[0xf78];
@@ -32,31 +29,18 @@ struct Struct_ov000_02164d74_4 {
     char* pStatus_130_;
     char* pBaseStats_134_;
     struct Struct_ov000_02164d74_3* pCurrentStats_138_;
-#if defined(jpn)
-    char unknown_13c_[0x180 - 0x13c];
-#else
     char unknown1_13c_[0x18c - 0x13c];
-#endif
     unsigned int memberFlags_18c_;
 };
 
 struct Struct_ov000_02164d74_5 {
-#if defined(jpn)
-    char unknown_0_[0x218];
-#else
     char unknown1_0_[0x29c];
-#endif
     int pBattle_29c_;
     struct Struct_ov000_02164d74_2* pBattleSetup_2a0_;
     char unknown_2a4_[0xec8 - 0x2a4];
     unsigned short currentZoneID_ec8_;
-#if defined(jpn)
-    char unknown_e46_[0x371c - 0xe46];
-    char battleUI_3760_[0x79c2 - 0x371c];
-#else
     char unknown_eca_[0x3760 - 0xeca];
     char battleUI_3760_[0x77d2 - 0x3760];
-#endif
     unsigned char hasSetUpCombatants_77d2_;
     char unknown_77d3_;
     unsigned char livingEnemyMask_77d4_;

@@ -1,9 +1,5 @@
 #include <globaldefs.h>
-#if defined(jpn)
-enum { Enum_0209fd00_9196 = 0x240c };
-#else
 enum { Enum_0209fd00_9196 = 0x23ec };
-#endif
 
 #include "Grotto/Main/ActiveGrottoClass.h"
 

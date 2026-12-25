@@ -1,13 +1,7 @@
 #include <globaldefs.h>
 #include "GameState/GameState.h"
 
-#if defined(jpn)
-#define func_ov017_021b8478 func_ov017_021b8988
-#endif
 
-#if defined(jpn)
-#define func_ov017_021b8468 func_ov017_021b8978
-#endif
 
 extern "C" void* func_ov017_021b8478(void* battleManager);
 extern "C" void* func_ov017_021b8468(void* battleManager);
@@ -28,11 +22,7 @@ struct Struct_ov017_021c88cc_2 {
 
 // USA: func_ov017_021c88cc
 extern "C" ARM void func_ov017_021c88cc(int arg0, Struct_ov017_021c88cc_2* arg1, GameState* arg2, unsigned char* arg3) {
-#if defined(jpn)
- enum {Enum_ov017_021c88cc_1816=0x508};
-#else
  enum {Enum_ov017_021c88cc_1816=0x718};
-#endif
 	unsigned char* var0 = arg3 + 0x3000;
 	void* var1 = *(void**)(var0 + Enum_ov017_021c88cc_1816);
 	Struct_ov017_021c88cc* var2 = (Struct_ov017_021c88cc*)func_ov017_021b8478(var1);
@@ -47,7 +37,3 @@ extern "C" ARM void func_ov017_021c88cc(int arg0, Struct_ov017_021c88cc_2* arg1,
 	*(Vector3i*)((int*)((unsigned char*)var4 + 0x10)) = *(Vector3i const*)arg1->unknown_4_;
 }
 
-void force_emission_of_vector3_copy_assignment_operator(Vector3fix* a)
-{
-    *a = *a;
-}

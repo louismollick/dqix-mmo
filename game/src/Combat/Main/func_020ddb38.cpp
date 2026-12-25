@@ -1,16 +1,9 @@
 #include <globaldefs.h>
 
-#if defined(jpn)
-enum { Enum_020ddb38_336 = 0x144 };
-#else
 enum { Enum_020ddb38_336 = 0x150 };
-#endif
 #include "GameState/GameState.h"
 #include "Util/Random.h"
 
-#if defined(jpn)
-#define func_02053c6c func_02054fe4
-#endif
 
 struct Struct_020ddb38 { unsigned int unknown_0_[8]; };
 struct Struct_020ddb38_2 {

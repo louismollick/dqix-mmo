@@ -1,11 +1,5 @@
 #include <globaldefs.h>
-#if defined(jpn)
-#define data_020e93fc data_020e9508
-#endif
 
-#if defined(jpn)
-#define func_020c0c3c func_020c2708
-#endif
 
 struct Struct_020e93fc {
     unsigned int unknown_0_[7];

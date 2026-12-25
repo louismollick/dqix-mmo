@@ -1,8 +1,5 @@
 #include <globaldefs.h>
 
-#if defined(jpn)
-#define func_020d2ff0 func_020d4a54
-#endif
 extern "C" char* func_020424ac(char*);
 extern "C" int StringStartsWith_020d857c(signed char*, signed char*);
 extern "C" int func_020d2ff0(const char*);

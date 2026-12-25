@@ -1,11 +1,6 @@
 #include <globaldefs.h>
-#if defined(jpn)
-enum { Enum_02020b98_2613 = 0x989 };
-enum { Enum_02020b98_8 = 4 };
-#else
 enum { Enum_02020b98_2613 = 0xa35 };
 enum { Enum_02020b98_8 = 8 };
-#endif
 
 #include "Filesystem/BackgroundLoader.h"
 #include "std_library_functions.h"

@@ -17,11 +17,7 @@ extern "C" int HideMenuLayoutWindowTexts_02080b54(void* menuLayout, int windowId
 extern "C" void* GetParty_02010828(GameState*);
 extern "C" void func_ov003_02166164(Struct_ov003_02165c9c_5*, int, int);
 extern "C" void func_02042764(void* arg0, void* arg1, int arg2);
-#if defined(jpn)
-extern "C" short GetPattyMemberVocation_020865b0(PattyMember_0201099c_16*);
-#else
 extern "C" int GetPattyMemberVocation_020865b0(PattyMember_0201099c_16*);
-#endif
 extern "C" int func_ov003_0215f56c(Struct_ov003_0215f56c_3*);
 extern "C" int ShowMenuLayoutText_02080b40(void* menuLayout, int textId);
 extern "C" void SetMenuLayoutTextColor_02080cc0(struct MenuLayout_02080cc0* menuLayout, int textId, int color);
@@ -64,29 +60,13 @@ struct Struct_ov003_02166220_3 {
 };
 
 struct Struct_ov003_0217f3ec_3 {
-#if defined(jpn)
-    char unknown_0_[0x14];
-#else
     char unknown1_0_[0x20];
-#endif
     Struct_ov003_02166220_3 pattyMemberListWindowIds_20_;
 };
 
 extern Struct_ov003_0217f3ec_3 data_ov003_0217f3ec;
 
 struct Struct_ov003_02166220_4 {
-#if defined(jpn)
-    char unknown_0_[0x1c4];
-    Struct_0201099c_3 stringList_2dc_;
-    char unknown_1cc_[0x20c - 0x1cc];
-    struct MenuLayout_02080cc0* pMenuLayout_324_;
-    char unknown_210_[0x290 - 0x210];
-    unsigned char genderIconIds_468_[4];
-    char unknown_294_[0x2c7 - 0x294];
-    signed char pageIndex_49f_;
-    char unknown_2c8_[0x2e5 - 0x2c8];
-    unsigned char firstNameTextId_4bd_;
-#else
     char unknown1_0_[0x2dc];
     Struct_0201099c_3 stringList_2dc_;
     char unknown_2e4_[0x324 - 0x2e4];
@@ -99,15 +79,10 @@ struct Struct_ov003_02166220_4 {
     signed char pageIndex_49f_;
     char unknown_4a0_[0x4bd - 0x4a0];
     unsigned char firstNameTextId_4bd_;
-#endif
 };
 
 struct Struct_ov003_02166220_5 {
-#if defined(jpn)
-    char unknown_0_[0x2a];
-#else
     char unknown1_0_[0x36];
-#endif
     short cursorTextId_36_;
 };
 
@@ -118,11 +93,7 @@ extern "C" ARM void OpenPattyMemberListWindow_ov003_02166220(Struct_ov003_021662
     short pattyMemberCount;
     Struct_ov003_02166220* pattyMember;
     short levelLabelTextId;
-#if defined(jpn)
-    short vocationStringId;
-#else
     int vocationStringId;
-#endif
     int rowTextId;
     short pattyMemberIndex;
     int nameTextId;
@@ -148,19 +119,13 @@ extern "C" ARM void OpenPattyMemberListWindow_ov003_02166220(Struct_ov003_021662
     revocationTextId = 0xcb;
     memset(pattyMenu->genderIconIds_468_, 0, 4);
     func_ov003_02166164((Struct_ov003_02165c9c_5*)pattyMenu, pattyMemberCount > 4, 1);
-#if !defined(jpn)
     memset(pattyMenu->nameTexts_39c_, 0, sizeof(pattyMenu->nameTexts_39c_));
-#endif
 
     for (i = 0; i < 4; i++) {
         pattyMember = &party->pattyMembers_f80_[pattyMemberIndex];
-#if defined(jpn)
-        SetMenuLayoutTextString_02080f8c((struct MenuLayout_02080f8c*)menuLayout, nameTextId, (int)pattyMember->name_140_);
-#else
         nameTextOffset = i * 0x30;
         func_02042764(pattyMember->name_140_, (char*)pattyMenu->nameTexts_39c_ + nameTextOffset, 1);
         SetMenuLayoutTextString_02080f8c((struct MenuLayout_02080f8c*)menuLayout, nameTextId, (int)&pattyMenu->nameTexts_39c_[0][nameTextOffset]);
-#endif
         if (GetPattyMemberVocation_020865b0((PattyMember_0201099c_16*)pattyMember) != 0) {
             vocationStringId = (short)(GetPattyMemberVocation_020865b0((PattyMember_0201099c_16*)pattyMember) + 0x11);
         }
@@ -174,13 +139,11 @@ extern "C" ARM void OpenPattyMemberListWindow_ov003_02166220(Struct_ov003_021662
         if (pattyMemberIndex < pattyMemberCount) {
             for (j = 0; j < 3; j++) {
                 rowTextId = nameTextId + j * 4;
-                ((void (*)(struct MenuLayout_02080cc0*, short, int))SetMenuLayoutTextColor_02080cc0)(menuLayout, rowTextId, color);
+                SetMenuLayoutTextColor_02080cc0(menuLayout, rowTextId, color);
                 ShowMenuLayoutText_02080b40(menuLayout, (short)rowTextId);
             }
-#if !defined(jpn)
             SetMenuLayoutTextColor_02080cc0(menuLayout, levelLabelTextId, color);
             ShowMenuLayoutText_02080b40(menuLayout, levelLabelTextId);
-#endif
             pattyMenu->genderIconIds_468_[i] = pattyMember->gender_174_0_ + 1;
             revocationCount = pattyMember->revocationCounts_f_[GetPattyMemberVocation_020865b0((PattyMember_0201099c_16*)pattyMember)];
             SetMenuLayoutTextStringId_0208103c(menuLayout, revocationTextId, (short)(revocationCount + 100));
@@ -192,11 +155,7 @@ extern "C" ARM void OpenPattyMemberListWindow_ov003_02166220(Struct_ov003_021662
                 vocationTextId = i + 0x19;
                 GetMenuLayoutTextOffset_02080828(menuLayout, (short)vocationTextId, &vocationTextX, &vocationTextY);
                 GetMenuLayoutTextSize_020808c8(menuLayout, vocationTextId, &vocationTextWidth, &vocationTextHeight);
-#if defined(jpn)
-                SetMenuLayoutTextOffset_02080854(menuLayout, revocationTextId, (short)(vocationTextX + vocationTextWidth + 1), (short)(vocationTextY + 2));
-#else
                 SetMenuLayoutTextOffset_02080854(menuLayout, revocationTextId, (short)(vocationTextX + vocationTextWidth + 1), vocationTextY);
-#endif
                 SetMenuLayoutTextColor_02080cc0(menuLayout, revocationTextId, color);
                 ShowMenuLayoutText_02080b40(menuLayout, revocationTextId);
             }
@@ -208,9 +167,7 @@ extern "C" ARM void OpenPattyMemberListWindow_ov003_02166220(Struct_ov003_021662
         pattyMemberIndex++;
         nameTextId = (short)(nameTextId + 1);
         revocationTextId = (short)(revocationTextId + 1);
-#if !defined(jpn)
         levelLabelTextId++;
-#endif
     }
 
     ShowPartyPlanningPageNumber_ov003_0215f5e8(menuLayout, pattyMenu->pageIndex_49f_, pattyMemberCount);

@@ -1,9 +1,6 @@
 #include <globaldefs.h>
 #include "GameState/GameState.h"
 
-#if defined(jpn)
-#define func_020d6c00 func_020d8608
-#endif
 
 extern "C" int GetResources_0200fb8c(int* gameState);
 int IsSubBrightnessTransitionActive(GameResources*);

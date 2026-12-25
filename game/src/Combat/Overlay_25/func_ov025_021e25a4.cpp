@@ -3,11 +3,7 @@
 
 extern "C" int ResolveCharaPackPath_ov025_021e24d0(char* path, char* outArchivePath, char* outEntryName);
 
-#if defined(jpn)
-struct Struct_ov025_021ef988 { char unknown_0_[0xc]; unsigned int flags_1c_; };
-#else
 struct Struct_ov025_021ef988 { char unknown_0_[0x1c]; unsigned int flags_1c_; };
-#endif
 extern Struct_ov025_021ef988 data_ov025_021ef988;
 
 // USA: QueueBACTFileLoad_ov025_021e25a4

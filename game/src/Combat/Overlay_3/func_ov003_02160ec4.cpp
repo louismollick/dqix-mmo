@@ -1,13 +1,8 @@
 #include <globaldefs.h>
 #include "Resource/FontBankLoader.h"
 
-#if defined(jpn)
-enum { Enum_ov003_02160ec4_1124 = 0x28c };
-enum { Enum_ov003_02160ec4_1191 = 0x2cf };
-#else
 enum { Enum_ov003_02160ec4_1124 = 0x464 };
 enum { Enum_ov003_02160ec4_1191 = 0x4a7 };
-#endif
 
 // USA: UpdatePattyMenuFontLoad_ov003_02160ec4
 extern "C" ARM void UpdatePattyMenuFontLoad_ov003_02160ec4(void* pattyMenu) {

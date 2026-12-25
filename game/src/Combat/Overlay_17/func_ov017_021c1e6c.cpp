@@ -5,15 +5,8 @@
 #include "Resource/GameResources.h"
 #include "Graphics/TextureArena.h"
 
-#if defined(jpn)
-#define func_0202ae18 func_0202a9d0
-#endif
 
-#if defined(jpn)
-struct Struct_020d3c28 { char unknown_0_[0xa4]; };
-#else
 struct Struct_020d3c28 { char unknown_0_[0xb8]; };
-#endif
 struct Struct_02013fb4;
 struct Struct_020d3d90;
 struct TextureVRAMArea_0203d028;
@@ -22,37 +15,17 @@ struct Struct_02059cfc_2;
 struct Struct_02059cfc_3;
 struct Struct_02033834;
 struct Struct_02010604;
-#if defined(jpn)
-struct Struct_ov017_021c1e6c_7 { char unknown_0_[0xb]; unsigned char npcCompanionKind_10_0_:3, isPartyMember_10_3_:1, unknown_b_4_:4; unsigned char unknown_c_; char unknown_d_[0x13]; };
-#else
 struct Struct_ov017_021c1e6c_7 { char unknown_0_[0x10]; unsigned char npcCompanionKind_10_0_:3, isPartyMember_10_3_:1, unknown_10_4_:4; unsigned char chrModelNumber_11_; char unknown_12_[0x12]; };
-#endif
 struct Struct_01ff8b48_14 {
     char unknown_0_[0x56b]; unsigned char unknown_56b_0_:4, unknown_56b_4_:4;
     void inline_ov017_021c1e6c_2(int arg0) { unsigned char var0 = arg0; unknown_56b_0_ = var0; }
 };
-#if defined(jpn)
-struct Struct_ov017_021c1e6c { GameObject gameObject_0_; char unknown_13c_[0x144 - 0x13c]; Struct_01ff8b48_14* pPartyMemberData_150_; char unknown_148_[0x1c4 - 0x154]; Struct_ov017_021c1e6c_7* pNPCCompanionRecord_1c4_; };
-#else
 struct Struct_ov017_021c1e6c { GameObject gameObject_0_; char unknown_13c_[0x150 - 0x13c]; Struct_01ff8b48_14* pPartyMemberData_150_; char unknown_154_[0x1c4 - 0x154]; Struct_ov017_021c1e6c_7* pNPCCompanionRecord_1c4_; };
-#endif
 struct Struct_ov017_021c1e6c_2 { char unknown_0_[0xf7d]; unsigned char npcCompanionKind_f7d_; };
-#if defined(jpn)
-struct Struct_ov017_021c1e6c_3 { char unknown_0_[0x7c88]; int companionFacing_7f5c_; Vector3i companionPosition_7f60_; };
-#else
 struct Struct_ov017_021c1e6c_3 { char unknown_0_[0x7f5c]; int companionFacing_7f5c_; Vector3i companionPosition_7f60_; };
-#endif
-#if defined(jpn)
-struct Struct_ov017_021c1e6c_4 { char unknown_0_[0xc00]; };
-#else
 struct Struct_ov017_021c1e6c_4 { char unknown_0_[0x1000]; };
-#endif
 struct Struct_ov017_021c1e6c_5 {
-#if defined(jpn)
-    char unknown_0_[0x3c4]; Struct_ov017_021c1e6c_4 unknown_1d4_[2];
-#else
     char unknown1_0_[0x1d4]; Struct_ov017_021c1e6c_4 unknown_1d4_[2];
-#endif
     Struct_ov017_021c1e6c_4* inline_ov017_021c1e6c(int arg0) { return &unknown_1d4_[arg0]; }
 };
 struct Struct_ov017_021c1e6c_6 { char unknown_0_; unsigned char isFinished_1_; char unknown_2_[6]; short loadTaskId_8_; unsigned char step_a_, npcCompanionKind_b_; };
@@ -83,11 +56,7 @@ extern "C" void SetMotion_02033b88(Struct_02010604*, int);
 extern "C" void ClearFadeInOnMove_02039d58(unsigned char*);
 extern "C" int IsFadeInOnMove_02039d68(unsigned char*);
 extern "C" void SetFadeInOnMove_02039d48(unsigned char*);
-#if defined(jpn)
-extern char gNPCCompanionTablePath_ov017_jpn_021d87c4[], gCompanionModelPathFormat_ov017_jpn_021d87d8[];
-#else
 extern char gNPCCompanionTablePath_ov017_021d7f2c[], gNPCCompanionTableFileName_ov017_021d7f40[], gCompanionModelPathFormat_ov017_021d7f50[];
-#endif
 
 // USA: UpdateNPCCompanionLoadTask_ov017_021c1e6c
 extern "C" ARM void UpdateNPCCompanionLoadTask_ov017_021c1e6c(Struct_ov017_021c1e6c_6* task) {
@@ -96,11 +65,7 @@ extern "C" ARM void UpdateNPCCompanionLoadTask_ov017_021c1e6c(Struct_ov017_021c1
     GameResources* gameResources = GetGameResources();
     unsigned short* zone = GetZone3D_02012fe4();
     if (task->step_a_ == 0) {
-#if defined(jpn)
-        task->loadTaskId_8_ = loader->QueueLoadFile(gNPCCompanionTablePath_ov017_jpn_021d87c4, 0);
-#else
         task->loadTaskId_8_ = loader->QueueLoadFileInGP2(gNPCCompanionTablePath_ov017_021d7f2c, gNPCCompanionTableFileName_ov017_021d7f40, 0);
-#endif
         task->step_a_ = 1;
     } else if (task->step_a_ == 1) {
         if (!loader->GetTaskStatus(task->loadTaskId_8_)) return;
@@ -137,18 +102,10 @@ extern "C" ARM void UpdateNPCCompanionLoadTask_ov017_021c1e6c(Struct_ov017_021c1
             Struct_ov017_021c1e6c_7* companionRecordCopy = (Struct_ov017_021c1e6c_7*)gameResources->allocator_11c0.Allocate(sizeof(Struct_ov017_021c1e6c_7));
             if (!companionRecordCopy) goto configureCombatant;
             memcpy(companionRecordCopy, companionRecord, sizeof(Struct_ov017_021c1e6c_7));
-#if defined(jpn)
-            void* memberData = gameResources->allocator_11c0.Allocate(0x8cc);
-#else
             void* memberData = gameResources->allocator_11c0.Allocate(0x964);
-#endif
             if (!memberData) goto configureCombatant;
             InitPartyMemberData_02082828(memberData);
-#if defined(jpn)
-            Struct_ov017_021c1e6c* npcCompanion = (Struct_ov017_021c1e6c*)gameResources->allocator_11c0.Allocate(0x2c8);
-#else
             Struct_ov017_021c1e6c* npcCompanion = (Struct_ov017_021c1e6c*)gameResources->allocator_11c0.Allocate(0x2d4);
-#endif
             if (!npcCompanion) goto configureCombatant;
             func_02054664((Struct_02054664*)npcCompanion);
             AttachPartyMemberData_02053c4c((char*)npcCompanion, (char*)memberData);
@@ -157,11 +114,7 @@ extern "C" ARM void UpdateNPCCompanionLoadTask_ov017_021c1e6c(Struct_ov017_021c1
             npcCompanion->pNPCCompanionRecord_1c4_ = companionRecordCopy;
             SetGameObjectByIndex_0200fd38(gameState, 0xce, &npcCompanion->gameObject_0_);
             char chrPath[0x50];
-#if defined(jpn)
-            sprintf(chrPath, gCompanionModelPathFormat_ov017_jpn_021d87d8, companionRecord->unknown_c_);
-#else
             sprintf(chrPath, gCompanionModelPathFormat_ov017_021d7f50, companionRecord->chrModelNumber_11_);
-#endif
             task->loadTaskId_8_ = loader->QueueLoadFile(chrPath, &gameResources->allocator_11c0);
             task->step_a_ = 2;
         }

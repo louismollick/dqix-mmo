@@ -1,15 +1,5 @@
 #include <globaldefs.h>
 
-#if defined(jpn)
-#define REGION_OFFSET_0 0x88
-#define REGION_OFFSET_1 0x78
-#define REGION_OFFSET_2 0x8b8
-#define REGION_OFFSET_3 0x480
-#define REGION_OFFSET_4 0x47f
-#define REGION_OFFSET_5 0xc2
-#define REGION_OFFSET_6 0xc4
-#define REGION_OFFSET_7 0xc6
-#else
 #define REGION_OFFSET_0 0x68
 #define REGION_OFFSET_1 0x5c
 #define REGION_OFFSET_2 0x950
@@ -18,13 +8,9 @@
 #define REGION_OFFSET_5 0x82
 #define REGION_OFFSET_6 0x84
 #define REGION_OFFSET_7 0x86
-#endif
 
 #include "GameState/GameState.h"
 
-#if defined(jpn)
-#define func_02053c6c func_02054fe4
-#endif
 
 extern "C" int func_02053c6c(unsigned char* arg0);
 

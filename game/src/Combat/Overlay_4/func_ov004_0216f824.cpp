@@ -8,11 +8,7 @@ extern Struct_ov004_02171048_8 data_ov004_02171048;
 
 // USA: func_ov004_0216f824
 extern "C" ARM int func_ov004_0216f824(void* arg0) {
-#if defined(jpn)
-    enum { Enum_ov004_0216f824_712 = 0x218 };
-#else
     enum { Enum_ov004_0216f824_712 = 0x2c8 };
-#endif
     QueueMenuScriptEntry_ov011_021848a0(arg0, 0x67);
     *(int*)((char*)GetMessageWindow_020421a0() + Enum_ov004_0216f824_712) = 1;
     data_ov004_02171048.unknown_4_[0x31] = 1;

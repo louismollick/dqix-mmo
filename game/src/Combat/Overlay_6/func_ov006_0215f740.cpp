@@ -1,11 +1,6 @@
 #include <globaldefs.h>
 
-#if defined(jpn)
-#define data_ov006_02160030 data_ov006_02161384
-#define LOW_REGION(j, u) (j)
-#else
 #define LOW_REGION(j, u) (u)
-#endif
 
 struct Struct_ov006_02154614;
 

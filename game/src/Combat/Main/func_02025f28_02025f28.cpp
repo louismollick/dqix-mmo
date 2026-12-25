@@ -1,13 +1,7 @@
 #include <globaldefs.h>
 #include "GameState/GameState.h"
 
-#if defined(jpn)
-#define func_0206dfb0 func_0206f104
-#endif
 
-#if defined(jpn)
-#define func_0205ec34 func_0205ff20
-#endif
 
 
 extern "C" void* func_0205ec34(void);
@@ -49,11 +43,7 @@ struct Struct_02025f28_2 {
 
 // USA: DrawWorldMap_02025f28
 extern "C" ARM void DrawWorldMap_02025f28(unsigned char* subScreenDisplay) {
-#if defined(jpn)
-    enum { Enum_02025f28_2713 = 0x9cd, Enum_02025f28_2716 = 0x9d0, Enum_02025f28_68 = 0x64, Enum_02025f28_72 = 0x68, Enum_02025f28_10100 = 0x27b4, Enum_02025f28_12 = 0x8 };
-#else
     enum { Enum_02025f28_2713 = 0xa99, Enum_02025f28_2716 = 0xa9c, Enum_02025f28_68 = 0x44, Enum_02025f28_72 = 0x48, Enum_02025f28_10100 = 0x2774, Enum_02025f28_12 = 0xc };
-#endif
     GameState* gameState = GameState::GetInstance();
     unsigned char* flagManager = (unsigned char*)func_0205ec34();
     GetBGVRAMManager_0203b628();

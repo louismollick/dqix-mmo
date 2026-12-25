@@ -5,15 +5,8 @@
 #include "std_library_functions.h"
 #include "Filesystem/FileIO.h"
 
-#if defined(jpn)
-#define func_0205ec34 func_0205ff20
-#endif
 
-#if defined(jpn)
-#define RG(u, j) (j)
-#else
 #define RG(u, j) (u)
-#endif
 
 struct Struct_020a94f8_2 { int checksum_0_; char unknown_4_[4]; char formatVersion_8_[12]; };
 struct Struct_020ab314_4 {
@@ -72,11 +65,7 @@ extern "C" int ComputeCRC32_01ff85b8(void*, int);
 extern "C" void* func_0205ec34();
 extern "C" Struct_020ab314_3* GetQuestManager_02094d6c();
 extern "C" void* GetPartyMemberDataByIndex_020108d8(char*, int);
-#if defined(jpn)
-extern "C" int func_020a95a4(void*, void*);
-#else
 extern "C" int func_020a95a4(void*, void*, unsigned char*);
-#endif
 extern "C" int LoadStoryData_020a9a50(void*, void*, int);
 extern "C" void func_020a9af8(unsigned char*);
 extern "C" void func_020a9b2c(void*);
@@ -121,12 +110,8 @@ extern "C" ARM int LoadSaveDataAndImage_020ab314(int* arg0, int arg1, int isQuic
     }
     void* flagManager = func_0205ec34();
     Struct_020ab314_3* questManager = GetQuestManager_02094d6c();
-#if defined(jpn)
-    func_020a95a4(body->partyData_4_, GetPartyMemberDataByIndex_020108d8((char*)gameState, 0));
-#else
     unsigned char isGuestSave = 0;
     func_020a95a4(body->partyData_4_, GetPartyMemberDataByIndex_020108d8((char*)gameState, 0), &isGuestSave);
-#endif
     LoadStoryData_020a9a50(body->storyData_2cac_, flagManager, 0);
     memcpy(questManager, body->questState_2ff0_, 0xa0);
     memcpy(GetQuestManager_02094d6c()->questRecords_178_, body->questRecords_3090_, 0x330);

@@ -1,23 +1,13 @@
 #include <globaldefs.h>
 
-#if defined(jpn)
-enum { Enum_020675fc_2456 = 0x868, Enum_020675fc_288 = 0x7e, Enum_020675fc_90 = 0x5c };
-#else
 enum { Enum_020675fc_2456 = 0x998, Enum_020675fc_288 = 0x120, Enum_020675fc_90 = 0x5a };
-#endif
 
 #include <GameState/GameState.h>
 #include <Combat/EntryGetterTypes.h>
 #include "Resource/GameResources.h"
 #include "Graphics/SPRSprite.h"
 
-#if defined(jpn)
-#define func_0202ec84 func_0202e7f4
-#endif
 
-#if defined(jpn)
-#define func_020100bc func_0200ff18
-#endif
 
 struct NPCManager_0203dce4_2;
 struct NPC_0203de84_2;

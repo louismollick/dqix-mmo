@@ -1,14 +1,4 @@
-#if defined(jpn)
-#define R(j,u) (j)
-#define data_ov015_02193d14 data_ov015_02194844
-#define data_ov015_02193d2c data_ov015_0219485c
-#define data_ov015_02193d38 data_ov015_02194868
-#define data_ov027_021dd8e0 data_ov027_021de1a0
-#define func_ov014_0218854c func_ov014_0218942c
-#define func_ov014_021885bc func_ov014_0218948c
-#else
 #define R(j,u) (u)
-#endif
 #include <globaldefs.h>
 #include "Input/Input.h"
 

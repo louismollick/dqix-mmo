@@ -1,0 +1,1 @@
+{ "name": "@dqix/client", "private": true, "type": "module", "scripts": { "typecheck": "true", "test": "true" } }

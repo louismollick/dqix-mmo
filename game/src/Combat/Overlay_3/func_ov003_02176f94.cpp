@@ -1,22 +1,5 @@
 // USA: ShowShopMemberHeldCounts_ov003_02176f94
 #include <globaldefs.h>
-#if defined(jpn)
-enum {
-    Enum_ov003_02176f94_2204 = 0x818
-};
-enum {
-    Enum_ov003_02176f94_2164 = 0x7f0
-};
-enum {
-    Enum_ov003_02176f94_4124 = 0xf98
-};
-enum {
-    Enum_ov003_02176f94_4144 = 0xfac
-};
-enum {
-    Enum_ov003_02176f94_4154 = 0xfb6
-};
-#else
 enum {
     Enum_ov003_02176f94_2204 = 0x89c
 };
@@ -32,13 +15,9 @@ enum {
 enum {
     Enum_ov003_02176f94_4154 = 0x103a
 };
-#endif
 
 #include "GameState/GameState.h"
 
-#if defined(jpn)
-#define func_02053c6c func_02054fe4
-#endif
 
 struct MenuLayout_0207fdcc_2;
 extern "C" void ShowMenuLayoutWindow_02080c20(struct MenuLayout_0207fdcc_2 *menuLayout, int windowId);

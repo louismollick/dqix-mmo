@@ -1,10 +1,6 @@
 #include <globaldefs.h>
 
-#if defined(jpn)
-enum { Enum_ov017_021d1c84_10164 = 0x27f4, Enum_ov017_021d1c84_10166 = 0x27f6 };
-#else
 enum { Enum_ov017_021d1c84_10164 = 0x27b4, Enum_ov017_021d1c84_10166 = 0x27b6 };
-#endif
 
 struct LocalWireless_0202c1a4;
 extern "C" signed char GetOwnProtagonistObjectIndex_0202c1a4(struct LocalWireless_0202c1a4* wireless);

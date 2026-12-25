@@ -1,8 +1,5 @@
 #include <globaldefs.h>
 
-#if defined(jpn)
-#define func_0203be4c func_0203b8a4
-#endif
 
 extern int gSubOAMBuffer_021056b4;
 

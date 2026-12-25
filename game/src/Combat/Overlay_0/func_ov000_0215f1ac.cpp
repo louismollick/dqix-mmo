@@ -16,11 +16,7 @@ extern "C" Struct_ov000_0215f1ac_2* GetActionActor_ov000_02160094(BattleAction_o
 extern "C" void func_ov000_0215f500(Struct_ov000_0215f1ac_3*, Struct_ov000_0215f1ac_3*);
 extern const int gEarlyTurnOrderClasses_ov000_02182aac[3];
 extern int gLateTurnOrderClasses_ov000_02182a58[2];
-#if defined(jpn)
-struct Struct_ov000_0215f1ac { char unknown_0_[0x144]; unsigned char* pPartyMemberData_150_; };
-#else
 struct Struct_ov000_0215f1ac { char unknown_0_[0x150]; unsigned char* pPartyMemberData_150_; };
-#endif
 
 // USA: func_ov000_0215f1ac
 extern "C" ARM void func_ov000_0215f1ac(Struct_ov000_0215f1ac_4* arg0) {

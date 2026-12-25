@@ -4,25 +4,10 @@
 #include "NitroSDK/Graphics.h"
 #include "Resource/MessageSystem.h"
 
-#if defined(jpn)
-#define func_ov017_021b8468 func_ov017_021b8978
-#endif
 
-#if defined(jpn)
-#define func_020d6c00 func_020d8608
-#endif
 
-#if defined(jpn)
-#define func_0202ae18 func_0202a9d0
-#endif
 
-#if defined(jpn)
-#define func_02012da4 func_02012b6c
-#endif
 
-#if defined(jpn)
-#define data_ov017_021d6aec data_ov017_021d6ee4
-#endif
 
 struct Struct_ov017_021af66c_4;
 typedef unsigned char (*Type_01ff91ac)(Struct_ov017_021af66c_4* obj);
@@ -48,11 +33,7 @@ struct Struct_ov017_021af66c_4 {
     unsigned short savedClearColor_40_;
     unsigned char isDisplaySaved_42_;
     unsigned char unknown_43_[5];
-#if defined(jpn)
-    unsigned char choiceList_48_[0x210 - 0x48];
-#else
     unsigned char choiceList_48_[0x280 - 0x48];
-#endif
     int savedPlaneMask_280_;
     int unknown_284_;
     void* pWorldState_288_;
@@ -61,11 +42,7 @@ struct Struct_ov017_021af66c_4 {
 struct Struct_ov017_021af66c {
     unsigned char unknown_0_[2];
     unsigned char isQueued_2_;
-#if defined(jpn)
-    unsigned char unknown_3_[0xc8 - 3];
-#else
     unsigned char unknown1_3_[0xcc - 3];
-#endif
     unsigned char unknown_cc_;
     unsigned char objectIndex_cd_;
     unsigned char gender_ce_;
@@ -129,11 +106,7 @@ extern AllocatorUnion gMainHeap_02114e20;
 struct Struct_ov017_021af66c_5 {
     char unknown_0_[0xb2];
     unsigned short unknown_b2_;
-#if defined(jpn)
-    char unknown_b4_[0x144 - 0xb4];
-#else
     char unknown1_b4_[0x150 - 0xb4];
-#endif
     Struct_ov017_021af66c_2* unknown_150_;
 };
 
@@ -246,11 +219,7 @@ extern "C" ARM void UpdatePlayerJoinTask_ov017_021af66c(Struct_ov017_021af66c_4*
         task->pWorldState_288_ = 0;
     }
     MessageWindow_02021b84* messageWindow = GetMessageWindow_020421a0();
-#if defined(jpn)
-    messageWindow->unknown_17ff_.unknown_0_2_ = 0;
-#else
     messageWindow->isMessageHeld_19d0_ = 0;
-#endif
     if (static_cast<Struct_ov017_021af66c*>(gameResources->unknown_ptr_3718)->isQueued_2_ == 0) {
         ClearGlobalFlags_020466f4(globalFlags, 0x40000);
     }

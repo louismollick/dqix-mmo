@@ -12,15 +12,8 @@ void* LoadFileIntoMemory(const char* path, void* buffer, unsigned int* outLength
 #include "Resource/GameResources.h"
 #include "Filesystem/FileIO.h"
 
-#if defined(jpn)
-#define func_02032370 func_02031ea8
-#endif
 
-#if defined(jpn)
-struct BattleScene_ov000_02160da0 { char unknown_0_[0x7902]; signed char unknown_7712_; };
-#else
 struct BattleScene_ov000_02160da0 { char unknown_0_[0x7712]; signed char unknown_7712_; };
-#endif
 
 void ZeroInitGPCPointer(GPCFile**);
 void ZeroDestroyGPCPointer(GPCFile**);
@@ -50,18 +43,11 @@ void MoveAllCombatantsToLineupPositions_ov000_02167e6c(BattleScene_ov000_02160da
 int func_02032370(int);
 }
 
-#if defined(jpn)
-#define data_ov026_021de6e8 data_ov026_021ded04
-#endif
 extern const char gCharacterAnimationArchivePath_ov026_021dee5c[];
 extern const char gPartyLineupCameraFileName_ov026_021dee77[];
 extern const char gCameraEyeBoneName_ov026_021dee84[];
 extern const char gCameraTargetBoneName_ov026_021dee88[];
-#if defined(jpn)
-struct Struct_ov026_021de6a0_3 { unsigned char unknown_0_[2]; unsigned char firstAnimationDigit_4_; unsigned char terminator_5_; };
-#else
 struct Struct_ov026_021de6a0_3 { unsigned char unknown_0_[4]; unsigned char firstAnimationDigit_4_; unsigned char terminator_5_; };
-#endif
 extern const Struct_ov026_021de6a0_3 data_ov026_021de6a0;
 struct Struct_ov026_021de6e8 { int partySizeScales_0_[4]; };
 struct Struct_ov026_021dc440 { signed char animationName_0_[2]; };
@@ -72,13 +58,7 @@ struct Struct_ov026_021d8ba0_3 {
     int loadTaskId_18_;
     const char* boneNames_1c_[8];
 };
-#if defined(jpn)
-struct Struct_ov026_021dedac { const char* boneNames_1c_[8]; };
-#define _ZZ23inline_ov026_021d8ba0_2vE1s data_ov026_021dedac
-extern "C" Struct_ov026_021dedac _ZZ23inline_ov026_021d8ba0_2vE1s;
-#else
 extern "C" Struct_ov026_021d8ba0_3 _ZZ23inline_ov026_021d8ba0_2vE1s;
-#endif
 extern const char gCompanionStartAnimationPath_ov026_021dee9c[];
 extern const char gCharacterStartAnimationFileNameFormat_ov026_021deeb5[];
 
@@ -174,11 +154,7 @@ extern "C" ARM void LoadPartyLineupScene_ov026_021dc440(SafeAllocator* allocator
                 if (partyMemberBase) {
                     char memberAnimationName[0x14];
                     FormatPartyMemberAnimationName_02072c9c(i, memberAnimationName);
-#if defined(jpn)
-                    enum { Enum_ov026_021dc440_452 = 0x1b8 };
-#else
                     enum { Enum_ov026_021dc440_452 = 0x1c4 };
-#endif
                     if (*(int*)((char*)partyMemberBase + Enum_ov026_021dc440_452)) {
                         sprintf(path, gCompanionStartAnimationPath_ov026_021dee9c);
                         LoadFileIntoMemory(path, g_fileScratchSpace, &fileSize);

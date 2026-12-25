@@ -3,9 +3,6 @@
 #include "Graphics/Vector.h"
 #include "Resource/GameResources.h"
 
-#if defined(jpn)
-#define func_ov017_021b8478 func_ov017_021b8988
-#endif
 
 struct Queue_02038598_5;
 
@@ -29,19 +26,11 @@ struct Struct_ov017_021c5c5c_3 {
 };
 
 struct Struct_ov017_021c5c5c_4 {
-#if defined(jpn)
-    char unknown_0_[0x34ec];
-#else
     char unknown1_0_[0x36fc];
-#endif
     Queue_02038598_5* pTaskQueue_36fc_;
     char unknown_3700_[0x3718 - 0x3700];
     Struct_ov017_021c5c5c_2* pBattleManager_3718_;
-#if defined(jpn)
-    char unknown_350c_[0x38ec - 0x350c];
-#else
     char unknown_371c_[0x3b0c - 0x371c];
-#endif
     Struct_ov017_021c5c5c_3* pDeadPartyMenuTask_3b0c_;
     char unknown_3b10_[0x42e7 - 0x3b10];
     unsigned char unknown_42e7_;
@@ -59,11 +48,7 @@ struct Struct_ov017_021c5c5c_6 {
     Struct_ov017_021c5c5c_5* pStatus_130_;
     char unknown_134_[0x17d - 0x134];
     unsigned char monsterFlags_17d_;
-#if defined(jpn)
-    char unknown_17e_[0x180 - 0x17e];
-#else
     char unknown1_17e_[0x18c - 0x17e];
-#endif
     unsigned int memberFlags_18c_;
 };
 

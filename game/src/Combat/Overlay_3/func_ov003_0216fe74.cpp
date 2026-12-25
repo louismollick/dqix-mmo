@@ -12,17 +12,7 @@ struct Struct_0201099c_3;
 extern "C" short func_ov003_0216df38(char* arg0, struct Struct_0201099c_3* arg1, int arg2);
 
 struct TextWindowManager_0205d5d0;
-#if defined(jpn)
-extern "C" int sprintf(char* arg0, const char* arg1, ...);
-extern "C" int AppendText_02042058(char* buffer, const char* text);
-extern char data_ov003_0217ea90[];
-extern char data_ov003_0217eaac[];
-extern char data_ov003_0217eabf[];
-extern char data_ov003_0217ea6f[];
-extern "C" int SetTextWindowText_0205d5d0(struct TextWindowManager_0205d5d0* windowManager, int windowId, int text, int isWrappedAtScreenWidth);
-#else
 extern "C" int SetTextWindowText_0205d5d0(struct TextWindowManager_0205d5d0* windowManager, int windowId, int text, int isWrappedAtScreenWidth, unsigned char font);
-#endif
 
 // USA: func_ov003_0216fe74
 extern "C" ARM void func_ov003_0216fe74(char* arg0, int arg1, int arg2, int arg3) {
@@ -43,11 +33,7 @@ extern "C" ARM void func_ov003_0216fe74(char* arg0, int arg1, int arg2, int arg3
     *(short*)(var0 + 0xa6) = 6;
 
     var0 = *(char**)(arg0 + 0x3c);
-#if defined(jpn)
-    *(short*)(var0 + 0xa8) = 0;
-#else
     *(short*)(var0 + 0xa8) = 0xc;
-#endif
     *(short*)(var0 + 0xaa) = 0xe;
 
     var0 = *(char**)(arg0 + 0x3c);
@@ -56,29 +42,6 @@ extern "C" ARM void func_ov003_0216fe74(char* arg0, int arg1, int arg2, int arg3
 
     (*(char**)(arg0 + 0x3c))[0xb5] = 1;
 
-#if defined(jpn)
-    char var1[0x200];
-    char var2[0x80];
-    __clear(var1, 0x200);
-    __clear(var2, 0x80);
-
-    if (arg3 != -1) {
-        AppendFrameTag_02041c08(var1, arg3, 8, 5, 5, 5);
-    }
-
-    if (arg1) {
-        sprintf(var2, data_ov003_0217ea90, ((StringList*)((struct Struct_0201099c_3*)(arg0 + 0xdc)))->GetString(6));
-    } else {
-        sprintf(var2, data_ov003_0217ea90, ((StringList*)((struct Struct_0201099c_3*)(arg0 + 0xdc)))->GetString(5));
-    }
-    AppendText_02042058(var1, var2);
-    sprintf(var2, data_ov003_0217eaac, ((StringList*)((struct Struct_0201099c_3*)(arg0 + 0xdc)))->GetString(7));
-    AppendText_02042058(var1, var2);
-    sprintf(var2, data_ov003_0217eabf, data_ov003_0217ea6f);
-    AppendText_02042058(var1, var2);
-
-    SetTextWindowText_0205d5d0((struct TextWindowManager_0205d5d0*)*(char**)(arg0 + 0x3c), 0, (int)var1, 1);
-#else
     char var3[0x200];
     __clear(var3, 0x200);
 
@@ -97,5 +60,4 @@ extern "C" ARM void func_ov003_0216fe74(char* arg0, int arg1, int arg2, int arg3
     *(short*)(var0 + 0xa2) = 9;
 
     SetTextWindowText_0205d5d0((struct TextWindowManager_0205d5d0*)*(char**)(arg0 + 0x3c), 0, (int)var3, 1, 0);
-#endif
 }

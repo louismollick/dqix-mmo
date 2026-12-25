@@ -30,11 +30,7 @@ extern "C" ARM void BuildPartyMemberWeaponListText_ov000_02177d04(char* battleUI
     GameState* gameState = GameState::GetInstance();
     unsigned char memberCount = *((unsigned char*)GetParty_02010828(gameState) + 0xf7c);
     const char* separatorText = (const char*)((int)((StringList*)((struct Struct_0201099c_3*)(battleUI + 0xb8)))->GetString(0));
-#if defined(jpn)
-    signed char cursorIndex = *(signed char*)(battleUI + 0x1f00 + 0xa3);
-#else
     signed char cursorIndex = *(signed char*)(battleUI + 0x1d00 + 0x6b);
-#endif
 
     if (HasCursorFrame_ov000_0217542c(battleUI)) {
         AppendFrameTag_02041c08(buffer, cursorIndex, 8, 5, 5, 5);
@@ -57,14 +53,10 @@ extern "C" ARM void BuildPartyMemberWeaponListText_ov000_02177d04(char* battleUI
         AppendHPColorTag_02041dd0(buffer, 0);
         Struct_ov000_02177d04* weaponItemData = GetEquippedWeaponItemData_02054000((struct PartyMember_02054000*)partyMember);
         if (weaponItemData != 0) {
-#if defined(jpn)
-            AppendText_02042058(buffer, weaponItemData->pName_4_);
-#else
             char capitalizedName[0x100];
             __clear(capitalizedName, 0x100);
             CopyCapitalizedText_0206819c(weaponItemData->pName_4_, capitalizedName, 0);
             AppendText_02042058(buffer, capitalizedName);
-#endif
         }
         if (i != memberCount - 1) {
             AppendText_02042058(buffer, separatorText);

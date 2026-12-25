@@ -1,20 +1,10 @@
-#if defined(jpn)
-#define R(j,u) (j)
-#else
 #define R(j,u) (u)
-#endif
 #include <globaldefs.h>
 #include "Graphics/BGLayer.h"
 #include "Graphics/OBJSpriteSet.h"
 #include "Resource/StringList.h"
 
-#if defined(jpn)
-#define func_0206dfb0 func_0206f104
-#endif
 
-#if defined(jpn)
-#define func_0205ec34 func_0205ff20
-#endif
 
 
 
@@ -61,10 +51,8 @@ struct Struct_ov006_02156f04 {
 };
 
 struct KrakPotMenu_ov006_02157a60 {
-#if !defined(jpn)
     int unknown_0_;
     char** pRowNames_4_;
-#endif
     void* unknown_8_;
     void* pAllocators_c_;
     void* unknown_10_;
@@ -158,9 +146,7 @@ extern "C" ARM void InitKrakPotMenu_ov006_02157a60(KrakPotMenu_ov006_02157a60* m
     char* flagManager = (char*)func_0205ec34();
     if (!func_0206dfb0((int)flagManager, (unsigned char*)(flagManager + 0x8c), 0x777))
         SetFlag_0206df6c(flagManager, (unsigned char*)(flagManager + 0x8c), 0x777, 1);
-#if !defined(jpn)
     menu->unknown_0_ = 0;
-#endif
     menu->isResultShown_3b4_ = 0;
     menu->spriteLoadTaskId_428_ = -1;
     menu->waitCount_42d_ = 0;

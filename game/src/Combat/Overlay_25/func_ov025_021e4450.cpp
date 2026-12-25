@@ -14,11 +14,7 @@ struct Struct_ov025_021e4450_2 {
 
 // USA: RunBACTSetObjectsVisibleCommand_ov025_021e4450
 extern "C" ARM int RunBACTSetObjectsVisibleCommand_ov025_021e4450(struct Struct_ov025_021e4450_2* command) {
-#if defined(jpn)
- enum {Enum_ov025_021e4450_12=4};
-#else
  enum {Enum_ov025_021e4450_12=0xc};
-#endif
     void* var0 = GetBattleScene_ov000_02160130();
     unsigned char var1 = command->selector_8_;
     if (var1 == 5) {

@@ -1,11 +1,7 @@
 #include <globaldefs.h>
 #include "Resource/GameResources.h"
 
-#if defined(jpn)
-#define RG(usa, jpn) (jpn)
-#else
 #define RG(usa, jpn) (usa)
-#endif
 
 // USA: SaveMenuCursors_ov002_0215a878
 extern "C" ARM void SaveMenuCursors_ov002_0215a878(char* menu) {

@@ -31,12 +31,7 @@ struct Struct_ov017_021d643c {
     unsigned char unknown_0_[2];
 };
 
-#if defined(jpn)
-#define data_ov017_021d643c data_ov017_021d688c
-enum { Enum_ov017_021999fc_15536 = 0x3a90, Enum_ov017_021999fc_15956 = 0x3e54 };
-#else
 enum { Enum_ov017_021999fc_15536 = 0x3cb0, Enum_ov017_021999fc_16500 = 0x4074 };
-#endif
 
 extern char gGestureStringPath_ov017_021d73f8[];
 extern char gGestureStringFileName_ov017_021d7412[];
@@ -90,11 +85,7 @@ extern "C" ARM void UpdateGestureMenuLoad_ov017_021999fc(Struct_ov017_021999fc* 
         gameResources->gestureMenuAllocator_178_.Reset();
         gameResources->pGestureMenuStringList_4084_ = (StringTable_0201099c_14*)gameResources->gestureMenuAllocator_178_.Allocate(0x18);
         ((StringList*)(gameResources->pGestureMenuStringList_4084_))->Reset();
-#if defined(jpn)
-        gameResources->gestureMenuLoadTaskId_407c_ = BackgroundLoader::GetInstance()->QueueLoadFile(gGestureStringPath_ov017_021d73f8, NULL);
-#else
         gameResources->gestureMenuLoadTaskId_407c_ = BackgroundLoader::GetInstance()->QueueLoadFileInGP2(gGestureStringPath_ov017_021d73f8, gGestureStringFileName_ov017_021d7412, NULL);
-#endif
         gameResources->gestureMenuLoadStep_4078_++;
     }
     else if (gameResources->gestureMenuLoadStep_4078_ == 1)

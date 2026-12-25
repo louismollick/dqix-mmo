@@ -1,18 +1,10 @@
 #include <globaldefs.h>
 
-#if defined(jpn)
-#define REGION_OFFSET_0 0x244
-#define REGION_OFFSET_1 0x2ac
-#define REGION_OFFSET_2 0x3400
-#define REGION_OFFSET_3 0x21c
-#define REGION_OFFSET_4 0x288
-#else
 #define REGION_OFFSET_0 0x2c8
 #define REGION_OFFSET_1 0x6f0
 #define REGION_OFFSET_2 0x3000
 #define REGION_OFFSET_3 0x2a0
 #define REGION_OFFSET_4 0x2ec
-#endif
 
 #include "Filesystem/BackgroundLoader.h"
 #include "GameState/GameState.h"
@@ -21,17 +13,8 @@
 #include "World/Zone3DTypes.h"
 #include "Resource/GameResources.h"
 
-#if defined(jpn)
-#define func_02099950 func_0209b684
-#endif
 
-#if defined(jpn)
-#define func_0202ae18 func_0202a9d0
-#endif
 
-#if defined(jpn)
-#define func_02011584 func_020112f4
-#endif
 
 extern "C" void func_0202ae18(void);
 extern "C" void InitZone_02013718(char* zone, int allocator, int textureArena);

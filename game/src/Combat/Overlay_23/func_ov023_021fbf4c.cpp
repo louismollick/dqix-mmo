@@ -48,11 +48,7 @@ extern "C" void LoadItemTableByCategories_020dea64(Struct_02000c9c_74* itemTable
 // USA: UpdateMenuItemTableLoad_ov023_021fbf4c
 extern "C" ARM int UpdateMenuItemTableLoad_ov023_021fbf4c(Struct_ov023_021fbf4c_2* menuItemTable, void* menu)
 {
-#if defined(jpn)
- enum {Enum_ov023_021fbf4c_106496=0x19000};
-#else
  enum {Enum_ov023_021fbf4c_106496=0x1a000};
-#endif
     Struct_ov023_021fbf4c* heap;
     Struct_ov023_021fbf4c_3* objectList = GetMenuObjectList_ov011_021849c8(menu);
     BackgroundLoader* loader = BackgroundLoader::GetInstance();
@@ -84,42 +80,26 @@ extern "C" ARM int UpdateMenuItemTableLoad_ov023_021fbf4c(Struct_ov023_021fbf4c_
                 unsigned char categories[12] = {0};
                 if (menuItemTable->flags_4c_ & 1)
                 {
-#if defined(jpn)
-                    allocatorSize += 0x12c00;
-#else
                     allocatorSize = func_0200af90(_dadd(allocatorSize, 79872.0));
-#endif
 
                     for (short i = 0; i <= 7; i++)
                         categories[categoryCount++] = i;
                 }
                 if (menuItemTable->flags_4c_ & 2)
                 {
-#if defined(jpn)
-                    allocatorSize += 0x1c00;
-#else
                     allocatorSize = func_0200af90(_dadd(allocatorSize, 7987.2));
-#endif
 
                     categories[categoryCount++] = 8;
                 }
                 if (menuItemTable->flags_4c_ & 4)
                 {
-#if defined(jpn)
-                    allocatorSize += 0x1400;
-#else
                     allocatorSize = func_0200af90(_dadd(allocatorSize, 4915.2));
-#endif
 
                     categories[categoryCount++] = 9;
                 }
                 if (menuItemTable->flags_4c_ & 8)
                 {
-#if defined(jpn)
-                    allocatorSize += 0x4000;
-#else
                     allocatorSize = func_0200af90(_dadd(allocatorSize, 15872.0));
-#endif
 
                     categories[categoryCount++] = 11;
                 }

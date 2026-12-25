@@ -2,9 +2,6 @@
 #include "Filesystem/BackgroundLoader.h"
 #include "GameState/GameState.h"
 
-#if defined(jpn)
-#define func_02053c6c func_02054fe4
-#endif
 
 struct Struct_020534ac;
 extern "C" int func_02053c6c(unsigned char* arg0);

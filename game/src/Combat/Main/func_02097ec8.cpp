@@ -1,14 +1,7 @@
 #include <globaldefs.h>
-#if defined(jpn)
-enum { Enum_02097ec8_2404 = 0x8cc };
-#else
 enum { Enum_02097ec8_2404 = 0x964 };
-#endif
 #include "Resource/GameResources.h"
 
-#if defined(jpn)
-#define func_0202ae18 func_0202a9d0
-#endif
 
 struct Struct_02054280;
 struct Struct_02097ec8;

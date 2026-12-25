@@ -4,9 +4,6 @@
 #include "NitroSDK/Memory/SignedAllocator.h"
 #include "GameState/GameState.h"
 
-#if defined(jpn)
-#define func_02012da4 func_02012b6c
-#endif
 
 struct ItemTable_0201099c_10;
 struct ItemData_0201099c_9;

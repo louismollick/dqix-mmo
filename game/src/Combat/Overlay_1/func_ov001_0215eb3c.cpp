@@ -3,11 +3,7 @@
 #include "std_library_functions.h"
 #include "Graphics/TextureArena.h"
 
-#if defined(jpn)
-enum { Enum_ov001_0215eb3c_716 = 0x27c };
-#else
 enum { Enum_ov001_0215eb3c_716 = 0x2cc };
-#endif
 
 extern "C" int GetScriptValueAsInt_ov017_021d60f4(void*);
 extern "C" int GetResources_0200fb8c(int* gameState);

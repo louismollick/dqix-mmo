@@ -1,13 +1,7 @@
 #include <globaldefs.h>
 #include "std_library_functions.h"
 
-#if defined(jpn)
-#define func_020ca4b4 func_020cbf80
-#endif
 
-#if defined(jpn)
-#define func_020ca458 func_020cbf24
-#endif
 
 
 void SleepCurrentContext(unsigned int ticks);

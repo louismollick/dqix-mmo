@@ -21,7 +21,7 @@ extern "C" ARM int func_ov031_02242d3c(char* arg0, int arg1) {
                 return -1;
             }
             var2 = 1;
-            int var4 = var1;
+            int var4; var4 = var1;
             var1 = var1 * 10 + var3 - '0';
             if (var4 > var1) {
                 return -1;

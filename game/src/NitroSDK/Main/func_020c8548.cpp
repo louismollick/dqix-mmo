@@ -5,8 +5,8 @@ extern "C" unsigned int func_020c7dcc();
 
 extern int gMemoryArenaState_0211155c;
 
-extern "C" void SDK_SYS_STACKSIZE(void);
-extern "C" void SDK_IRQ_STACKSIZE(void);
+#define SDK_SYS_STACKSIZE 0
+#define SDK_IRQ_STACKSIZE 0x400
 
 // USA: func_020c8548
 extern "C" ARM unsigned int func_020c8548(unsigned int arg0) {

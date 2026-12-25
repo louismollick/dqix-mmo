@@ -2,7 +2,6 @@
 #include "World/ZoneWarpScript.h"
 #include "Graphics/Vector.h"
 
-#if defined(usa) || defined(jpn)
 
 // USA: func_0201e018
 extern "C" ARM int func_0201e018(Script::Parameter* arg0, int arg1)
@@ -58,4 +57,3 @@ extern "C" ARM int func_0201e018(Script::Parameter* arg0, int arg1)
     gZoneFeatureScriptContext_020fdc20.pZoneFeatures_8_->func_0201e88c(var0);
     return 1;
 }
-#endif

@@ -1,5 +1,9 @@
 #include <globaldefs.h>
 
+extern "C" void RunSquareRoot();
+
+extern "C" void RunDivider();
+
 struct Struct_020c2f18 { int unknown_0_, unknown_4_, z_8_; };
 
 struct Struct_020c2f18_2 {
@@ -33,10 +37,10 @@ extern "C" ARM void Vector3fix_Normalize(struct Struct_020c2f18* arg0, struct St
     var2->squareRootInputLow_38_ = (unsigned int)var0 << 2;
     var2->squareRootInputHigh_3c_ = (unsigned int)(((unsigned long long)var0 << 2) >> 32);
 
-    while (var2->squareRootControl_30_ & 0x8000) {}
+    RunSquareRoot();
     int var3 = *(volatile int*)0x40002b4;
 
-    while (*(volatile unsigned short*)0x4000280 & 0x8000) {}
+    RunDivider();
     long long var4 = *(volatile long long*)0x40002a0;
 
     long long var5 = var4 * (long long)var3;

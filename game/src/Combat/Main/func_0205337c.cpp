@@ -3,21 +3,9 @@
 #include "GameState/GameState.h"
 #include "Graphics/SPRSprite.h"
 
-#if defined(jpn)
-#define func_020d6c00 func_020d8608
-#endif
 
-#if defined(jpn)
-#define func_02046708 func_02047528
-#endif
 
-#if defined(jpn)
-#define func_0202ec84 func_0202e7f4
-#endif
 
-#if defined(jpn)
-#define func_020100bc func_0200ff18
-#endif
 
 extern "C" void* func_020d6c00(void);
 extern "C" int func_02046708(struct GlobalFlags_02012de8* globalFlags, unsigned int mask);
@@ -41,11 +29,7 @@ struct Struct_02000c9c_22 {
     int inline_0205337c_2() const { return unknown_5_; }
 };
 
-#if defined(jpn)
-enum { Enum_0205337c_376 = 0x16c, Enum_0205337c_400 = 0x184 };
-#else
 enum { Enum_0205337c_376 = 0x178, Enum_0205337c_400 = 0x190 };
-#endif
 
 struct Struct_0205337c_2 {
     unsigned char unknown_0_[0x44];

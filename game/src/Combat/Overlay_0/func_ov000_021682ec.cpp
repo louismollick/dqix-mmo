@@ -6,20 +6,12 @@
 struct Struct_ov000_021682ec {char unknown_0_[0x49c];unsigned char gender_49c_0_:1,unknown_49c_1_:7;};
 struct Struct_ov000_021682ec_2 {char unknown_0_[0x52c];SafeAllocator animationAllocator_52c_,extraAnimationAllocator_540_;};
 struct Struct_ov000_021682ec_3 {char unknown_0_[0x13c];int* unknown_13c_;
-#if defined(jpn)
-char unknown_140_[4];
-#else
 char unknown1_140_[16];
-#endif
 Struct_ov000_021682ec* pPartyMemberData_150_;Struct_ov000_021682ec_2* pModelMemory_154_;};
 inline int inline_ov000_021682ec(Struct_ov000_021682ec_3* arg0,int arg1){return arg0->unknown_13c_?(*arg0->unknown_13c_=arg1):0;}
 struct Struct_ov000_021682ec_4 {signed char memberIndex_0_;unsigned char step_1_;short standRunAnimationLoadTaskId_2_,battleAnimationLoadTaskId_4_;};
 struct Struct_ov000_021682ec_5 {
-#if defined(jpn)
-char unknown_0_[0x79c6];
-#else
 char unknown1_0_[0x77d6];
-#endif
 Struct_ov000_021682ec_4 loadEntries_77d6_[4];unsigned char loadEntryCount_77ee_;inline int inline_ov000_021682ec_2(){return loadEntryCount_77ee_;}};
 extern "C" GameObject* GetPartyMemberBaseByIndex_0200ff1c(GameState*,int);extern "C" int IsQueueEmpty_02046b08(void**);extern "C" void FormatPartyMemberAnimationName_02072c9c(int,char*);
 struct ObjectArchiveLoadInfo_0203d028_11;extern "C" void ClearObjectArchiveLoadInfo_0203dafc(ObjectArchiveLoadInfo_0203d028_11*);struct Struct_02013fb4;extern "C" void ParseBACTData_ov000_0216d1c4(int,Struct_02013fb4*,int,int*);struct Struct_02010604;extern "C" void SetMotion_02033b88(Struct_02010604*,int);

@@ -3,13 +3,7 @@
 #include "Resource/GameStrings.h"
 #include "Resource/StringList.h"
 
-#if defined(jpn)
-#define RG(u, j) (j)
-extern "C" int func_02042638(char* arg0, int arg1, int arg2);
-#define func_02041fac func_02042638
-#else
 #define RG(u, j) (u)
-#endif
 
 extern "C" void GetExistingPartyOrder_020dc4d0(signed char* outPartyOrder, signed char* outCount);
 struct PartyMember_0205faf4_11;
@@ -81,9 +75,5 @@ extern "C" ARM void BuildAttributesMemberListWindowText_ov002_0215e250(unsigned 
         }
     }
 
-#if defined(jpn)
-    AppendMenuEntry_02041b70(buffer, memberCount, (const char*)((int)((StringList*)((struct Struct_0201099c_3*)(menu + 0x8)))->GetString(0x76d)));
-#else
     AppendMenuEntry_02041b70(buffer, memberCount, (const char*)((int)GetGameString((eGameString)(0x1a))));
-#endif
 }

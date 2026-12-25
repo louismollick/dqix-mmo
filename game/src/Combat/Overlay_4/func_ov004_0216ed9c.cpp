@@ -3,11 +3,7 @@
 #include "GameState/GameState.h"
 #include "Resource/GameResources.h"
 
-#if defined(jpn)
-enum { Enum_ov004_0216ed9c_1788 = 0x4ec, Enum_ov004_0216ed9c_2888 = 0x928, Enum_ov004_0216ed9c_1172 = 0x1e4, Enum_ov004_0216ed9c_9088 = 0x120, Enum_ov004_0216ed9c_16384 = 0x6000 };
-#else
 enum { Enum_ov004_0216ed9c_1788 = 0x6fc, Enum_ov004_0216ed9c_2888 = 0xb48, Enum_ov004_0216ed9c_1172 = 0x494, Enum_ov004_0216ed9c_9088 = 0x2380, Enum_ov004_0216ed9c_16384 = 0x4000 };
-#endif
 
 extern "C" int rand(void);
 
@@ -78,15 +74,9 @@ extern "C" void StartMenuObjectMove_ov023_021fa078(void* objectMover, void* menu
 extern "C" unsigned char func_ov017_021b2024(Struct_ov004_021583a8_4* arg0);
 extern "C" unsigned char func_ov017_021b2038(Struct_ov004_021583a8_5* arg0);
 extern "C" void* FindStringInList_02072a68(StringList_02072a68_2* stringList, int stringId);
-#if defined(jpn)
-extern "C" void StartMessage_0204500c(void* window, void* text, int arg2);
-#define FUNC_0204500C(g, b) StartMessage_0204500c(g, b, 0)
-enum { Enum_ov004_0216ed9c_2456 = 0x868, Enum_ov004_0216ed9c_2464 = 0x870, Enum_ov004_0216ed9c_92 = 0x28, Enum_ov004_0216ed9c_2400 = 0x800 };
-#else
 extern "C" void StartMessage_0204500c(void* window, void* text, int arg2, int arg3);
 #define FUNC_0204500C(g, b) StartMessage_0204500c(g, b, 0, 0xe3)
 enum { Enum_ov004_0216ed9c_2456 = 0x998, Enum_ov004_0216ed9c_2464 = 0x9a0, Enum_ov004_0216ed9c_92 = 0x5c, Enum_ov004_0216ed9c_2400 = 0x960 };
-#endif
 extern "C" unsigned char IsUserInfoErased_ov017_021b204c(Struct_ov004_0215883c_3* wirelessTask);
 extern "C" unsigned char func_ov017_021b1fe8(Struct_ov004_021583a8* arg0);
 extern "C" void* func_ov017_021b1fc0(void* arg0);

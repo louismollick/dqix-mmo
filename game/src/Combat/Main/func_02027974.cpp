@@ -6,13 +6,7 @@ struct Struct_02027974 {
     unsigned short* unknown_6c_;
 };
 
-#if defined(jpn)
-enum { Enum_02027974_12 = 0x4c };
-#define data_020e7090 data_020e79a4
-#define data_020e7091 data_020e79a5
-#else
 enum { Enum_02027974_12 = 12 };
-#endif
 
 extern "C" unsigned short* GetZone3D_02012fe4();
 extern unsigned char data_020e7090[][2];

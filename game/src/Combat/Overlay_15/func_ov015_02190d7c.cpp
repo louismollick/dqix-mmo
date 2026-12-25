@@ -1,16 +1,9 @@
-#if defined(jpn)
-#define R(j,u) (j)
-#else
 #define R(j,u) (u)
-#endif
 #include <globaldefs.h>
 #include "GameState/GameState.h"
 #include "GameState/Field3b0.h"
 #include "Input/Input.h"
 
-#if defined(jpn)
-#define func_020100bc func_0200ff18
-#endif
 
 extern "C" void UpdateFollowCamera_020a20d8(void* camera);
 
@@ -75,7 +68,7 @@ extern "C" ARM void func_ov015_02190d7c(struct Struct_ov015_02190d7c_4* arg0) {
         var4 = PopViewerMenuPage_ov015_021931cc((struct Struct_ov015_02190d7c_2*)arg0);
     } while (var4 >= 0x23);
 
-    signed char var5 = arg0->removedModelType_38_;
+    signed char var5; var5 = arg0->removedModelType_38_;
     if (var5 >= 0) {
         switch (var5) {
         case 0:

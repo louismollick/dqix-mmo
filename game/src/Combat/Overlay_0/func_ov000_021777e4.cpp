@@ -3,9 +3,6 @@
 #include "Resource/GameStrings.h"
 #include "Resource/StringList.h"
 
-#if defined(jpn)
-#define func_02053c6c func_02054fe4
-#endif
 
 struct Struct_0201099c_3;
 
@@ -19,21 +16,12 @@ struct Struct_ov000_021777e4 {
     unsigned char flags_24_;
     char unknown_25_[0x4c - 0x25];
     int memberIndex_4c_;
-#if defined(jpn)
-    char unknown_50_[0x88 - 0x50];
-    char nameText_68_[0x488 - 0x88];
-#else
     char unknown1_50_[0x68 - 0x50];
     char nameText_68_[0x448 - 0x68];
-#endif
 };
 
 struct Struct_ov000_021777e4_2 {
-#if defined(jpn)
-    char unknown_0_[0x8b4];
-#else
     char unknown1_0_[0x94c];
-#endif
     int tactic_94c_;
 };
 
@@ -42,11 +30,7 @@ struct Struct_ov000_021777e4_3 {
     signed char panelOrder_6c_[0xb8 - 0x6c];
     char stringList_b8_[0x958 - 0xb8];
     Struct_ov000_021777e4 panels_958_[4];
-#if defined(jpn)
-    char unknown_1b78_[0x1fa3 - 0x958 - 4 * 0x488];
-#else
     char unknown_1a78_[0x1d6b - 0x958 - 4 * 0x448];
-#endif
     signed char memberListRow_1d6b_;
     char unknown_1d6c_[0x1d74 - 0x1d6c];
     unsigned char memberIndices_1d74_[8];
@@ -59,18 +43,10 @@ extern "C" Struct_ov000_021777e4_2* func_02053c6c(unsigned char* arg0);
 extern "C" void __clear(void* arg0, int arg1);
 extern "C" int GetHPLevel_ov000_02170c7c(Struct_ov000_021777e4* panel);
 extern "C" int AppendHPColorTag_02041dd0(char* buffer, int hpLevel);
-#if defined(jpn)
-extern "C" void func_0203bdf4(char* arg0, char* arg1);
-#define func_0203c248 func_0203bdf4
-#else
 extern "C" void func_0203c248(char* arg0, char* arg1);
-#endif
 extern "C" int AppendMenuEntry_02041b70(char* buffer, int entryIndex, const char* text);
 extern "C" int AppendXPositionTag_02041a28(char* buffer, int x);
 extern "C" int AppendText_02042058(char* buffer, const char* text);
-#if defined(jpn)
-extern char data_ov000_02185160[];
-#endif
 
 static inline int inline_ov000_02156cc4_2(int arg0) {
     return arg0 >= 0 && arg0 <= 3;
@@ -89,11 +65,7 @@ extern "C" ARM void BuildTacticsMemberListText_ov000_021777e4(Struct_ov000_02177
     GameObject* partyMember;
     Struct_ov000_021777e4_2* memberData;
     signed char tactic;
-#if defined(jpn)
-    char memberName[0x20];
-#else
     char memberName[0x80];
-#endif
     int memberIndex;
 
     gameState = GameState::GetInstance();
@@ -129,9 +101,5 @@ extern "C" ARM void BuildTacticsMemberListText_ov000_021777e4(Struct_ov000_02177
         entryIndex++;
     }
     battleUI->memberIndices_1d74_[entryIndex] = 4;
-#if defined(jpn)
-    AppendMenuEntry_02041b70(buffer, entryIndex, data_ov000_02185160);
-#else
     AppendMenuEntry_02041b70(buffer, entryIndex, GetGameString((eGameString)(0x1a)));
-#endif
 }

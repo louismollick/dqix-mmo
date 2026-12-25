@@ -1,10 +1,6 @@
 #include <globaldefs.h>
 
-#if defined(jpn)
-#define REGION_OFFSET_0 0x371c
-#else
 #define REGION_OFFSET_0 0x3760
-#endif
 
 struct PartyMemberPanel_ov000_02162c14 {
     char unknown_0_[0x18];

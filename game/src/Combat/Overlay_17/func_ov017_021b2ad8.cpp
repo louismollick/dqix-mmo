@@ -1,11 +1,7 @@
 #include <globaldefs.h>
 #include "Resource/Brightness.h"
 
-#if defined(jpn)
-enum { Enum_ov017_021b2ad8_1060 = 0x444 };
-#else
 enum { Enum_ov017_021b2ad8_1060 = 0x424 };
-#endif
 
 extern "C" ARM void* GetZone3D_02012fe4(void);
 

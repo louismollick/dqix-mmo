@@ -32,11 +32,7 @@ extern unsigned char data_ov004_02171034[];
 
 // USA: func_ov004_0216d358
 extern "C" ARM int func_ov004_0216d358(void* arg0) {
-#if defined(jpn)
-    int var0 = *(int*)&data_ov004_02171034[0x10];
-#else
     int var0 = *(int*)&data_ov004_02171034[0xc];
-#endif
 
     AddMenuTextLabel_ov004_0216afb0(arg0, 0x37, 2, 0xd4, 0x3a, 0xa, 0xa, 0xc, 1);
     var0 = DrawTitleMenuWindow_ov004_0216b7bc(arg0, 0xd4, var0, 1);

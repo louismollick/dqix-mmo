@@ -2,20 +2,12 @@
 #include "Grotto/Main/TileFeatures.h"
 #include "std_library_functions.h"
 
-#ifdef jpn
-#define data_020e6f00 data_020e77a4
-#define data_020e6f04 data_020e77a8
-#endif
 
 extern char const data_020e6f00[];
 extern char const data_020e6f04[];
 extern char const data_020ef292[];
 
-#ifdef jpn
-#define DATA_OFFSET 0x440
-#else
 #define DATA_OFFSET 0x420
-#endif
 
 // USA: func_0201a188
 // JPN: func_02019f28

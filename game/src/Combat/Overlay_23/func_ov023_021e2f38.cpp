@@ -1,17 +1,10 @@
-#if defined(jpn)
-enum {Enum_ov023_021e2f38_1584=0x568, Enum_ov023_021e2f38_292=0x120, Enum_ov023_021e2f38_288=0x11c, Enum_ov023_021e2f38_728=0x228, Enum_ov023_021e2f38_732=0x22c, Enum_ov023_021e2f38_736=0x230};
-#else
 enum {Enum_ov023_021e2f38_1584=0x630, Enum_ov023_021e2f38_292=0x124, Enum_ov023_021e2f38_288=0x120, Enum_ov023_021e2f38_728=0x2d8, Enum_ov023_021e2f38_732=0x2dc, Enum_ov023_021e2f38_736=0x2e0};
-#endif
 #include <globaldefs.h>
 #include "Resource/FontBankLoader.h"
 #include "Filesystem/BackgroundLoader.h"
 #include "Memory/SafeAllocator.h"
 #include "Graphics/OBJSpriteSet.h"
 
-#if defined(jpn)
-#define func_020d6c00 func_020d8608
-#endif
 
 extern "C" void* func_020d6c00(void);
 struct GlobalFlags_02038598_4;

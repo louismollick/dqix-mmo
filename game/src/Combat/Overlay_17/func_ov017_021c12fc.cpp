@@ -9,13 +9,8 @@ extern "C" void func_ov017_021c1350(struct Struct_ov017_021c12fc* arg0, unsigned
 extern "C" void AppendToQueue_020469b4(Queue_0201bdac_2* queue, QueueNode_0201bdac* node);
 extern "C" void func_ov017_021c12b0(unsigned char arg0);
 
-#if defined(jpn)
-#define NODE_OFFSET 0x3930
-#define LIST_OFFSET 0x34ec
-#else
 #define NODE_OFFSET 0x3b50
 #define LIST_OFFSET 0x36fc
-#endif
 
 // USA: QueueAbbeyTask_ov017_021c12fc
 extern "C" ARM void QueueAbbeyTask_ov017_021c12fc(char* gameResources, unsigned char isOpenedByPartyMember, unsigned char isPacketSkipped) {

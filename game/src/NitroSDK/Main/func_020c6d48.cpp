@@ -1,7 +1,7 @@
 #include <globaldefs.h>
 #include <NitroSDK/DTCM.h>
 
-extern "C" void SDK_IRQ_STACKSIZE();
+#define SDK_IRQ_STACKSIZE 0x400
 
 // USA: func_020c6d48
 extern "C" ARM void func_020c6d48()

@@ -10,11 +10,7 @@ extern "C" void* GetParty_02010828(GameState* gameState);
 
 // USA: RemoveNPCCompanions_ov017_02191484
 extern "C" ARM void RemoveNPCCompanions_ov017_02191484(unsigned char* gameResources) {
-#if defined(jpn)
- enum {Enum_ov017_02191484_2976=0x980};
-#else
  enum {Enum_ov017_02191484_2976=0xba0};
-#endif
     GameState* gameState = GameState::GetInstance();
     int fetchedGameResources = ((int)GetGameResources());
     for (int i = 0; i < 4; i++) {

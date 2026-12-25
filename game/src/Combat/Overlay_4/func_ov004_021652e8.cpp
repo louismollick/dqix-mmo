@@ -5,11 +5,7 @@ struct Struct_ov004_02164670;
 extern "C" int GetMessageWindow_020421a0(void);
 extern char* gTreasureMapScreen_ov004_02171010;
 struct Struct_ov004_021652e8 {
-#if defined(jpn)
-    unsigned char unknown_0_[0x19f4];
-#else
     unsigned char unknown1_0_[0x18f4];
-#endif
     unsigned char mapCount_18f4_;
     unsigned char unknown_18f5_;
     short unknown_18f6_;
@@ -23,15 +19,9 @@ extern "C" void PlaySoundEffect_0205eaa0(struct SoundEffectManager_02108760* man
 extern struct SoundEffectManager_02108760 gSoundEffectManager_02108760;
 extern "C" int UpdateTreasureMapInfoTextLabels_ov004_021651c8(void* menu);
 
-#if defined(jpn)
-enum { Enum_ov004_021652e8_2456 = 0x868, Enum_ov004_021652e8_1744 = 0x4c0 };
-// USA: ToggleTreasureMapInfoText_ov004_021652e8
-extern "C" ARM int func_ov004_02165b78(void* menu) {
-#else
 enum { Enum_ov004_021652e8_2456 = 0x998, Enum_ov004_021652e8_1744 = 0x6d0 };
 // USA: ToggleTreasureMapInfoText_ov004_021652e8
 extern "C" ARM int ToggleTreasureMapInfoText_ov004_021652e8(void* menu) {
-#endif
     struct Struct_ov004_02164670* gameResources = (struct Struct_ov004_02164670*)GetGameResources();
     if (!IsBrightnessZero((GameResources*)gameResources, false) || !IsBrightnessZero((GameResources*)gameResources, true)) return 0;
     if (*(void**)((char*)GetMessageWindow_020421a0() + Enum_ov004_021652e8_2456) != NULL) return 0;

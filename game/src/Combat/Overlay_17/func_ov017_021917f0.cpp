@@ -1,9 +1,6 @@
 #include <globaldefs.h>
 #include "GameState/GameState.h"
 
-#if defined(jpn)
-#define func_02053c6c func_02054fe4
-#endif
 
 struct Struct_02040774_2;
 
@@ -34,11 +31,7 @@ extern "C" void SetObject3DRotation_0203db34(unsigned char* object, int x, int y
 
 // USA: AttachPartyMemberWeapon_ov017_021917f0
 extern "C" ARM void AttachPartyMemberWeapon_ov017_021917f0(int memberIndex, int isHeld) {
-#if defined(jpn)
- enum { Enum_ov017_021917f0_396 = 0x180 };
-#else
  enum { Enum_ov017_021917f0_396 = 0x18c };
-#endif
     GameState* gameState = GameState::GetInstance();
     PartyMemberData_ov017_021917f0_2* memberData;
     GameObject* partyMemberBase = GetPartyMemberBaseByIndex_0200ff1c(gameState, memberIndex);

@@ -6,9 +6,6 @@
 #include "World/Zone3D.h"
 #include "World/Zone3DTypes.h"
 
-#if defined(jpn)
-#define func_0202ae18 func_0202a9d0
-#endif
 
 struct Struct_ov004_02164928 {
     TreasureMapMetadata maps_0_[99];
@@ -64,25 +61,6 @@ extern "C" ARM int SetOutForTreasureMap_ov004_02164928(void* menu) {
     if (!grid) return 0;
     if (func_ov023_021f6f10(grid) != 7) return 0;
     unsigned int selectedRow = GetMenuGridCursorRow_ov023_021f9bb0(grid);
-#if defined(jpn)
-    if (gTreasureMapScreen_ov004_02171010->pageMapDetails_ad4_[selectedRow].mapType_ == 1) {
-        ((Type_ov004_02164928)(func_0201165c))(((char*)(gameState)), &gTreasureMapScreen_ov004_02171010->maps_0_[selectedMapIndex], gTreasureMapScreen_ov004_02171010->pageMapDetails_ad4_[selectedRow].entranceZoneID_, *((Struct_ov004_02164928_2*)(&gTreasureMapScreen_ov004_02171010->pageMapDetails_ad4_[selectedRow].entranceX_)), gTreasureMapScreen_ov004_02171010->pageMapDetails_ad4_[selectedRow].regular_.environ_, gTreasureMapScreen_ov004_02171010->pageMapDetails_ad4_[selectedRow].regular_.startingMonsterRank_);
-        grotto->unknown_8 = func_02090294(zoneGrotto);
-    } else if (gTreasureMapScreen_ov004_02171010->pageMapDetails_ad4_[selectedRow].mapType_ == 2) {
-        ((Type_ov004_02164928)(func_0201165c))(((char*)(gameState)), &gTreasureMapScreen_ov004_02171010->maps_0_[selectedMapIndex], gTreasureMapScreen_ov004_02171010->pageMapDetails_ad4_[selectedRow].entranceZoneID_, *((Struct_ov004_02164928_2*)(&gTreasureMapScreen_ov004_02171010->pageMapDetails_ad4_[selectedRow].entranceX_)), 0, 0);
-        grotto->unknown_8 = func_02090294(zoneGrotto);
-    }
-    strcpy(grotto->activeMapImageName, gTreasureMapScreen_ov004_02171010->pageMapDetails_ad4_[selectedRow].mapImageName_);
-    if (gTreasureMapScreen_ov004_02171010->pageMapDetails_ad4_[selectedRow].mapType_ == 1) {
-        DetailedTreasureMapData::RegularMapData* var10 = &gTreasureMapScreen_ov004_02171010->pageMapDetails_ad4_[selectedRow].regular_;
-        sprintf(grotto->activeMapNameNoLevel, var10->nameNoLevel_);
-        grotto->activeMapLevel = gTreasureMapScreen_ov004_02171010->pageMapDetails_ad4_[selectedRow].regular_.level_;
-    } else if (gTreasureMapScreen_ov004_02171010->pageMapDetails_ad4_[selectedRow].mapType_ == 2) {
-        DetailedTreasureMapData::LegacyBossMapData* var11 = &gTreasureMapScreen_ov004_02171010->pageMapDetails_ad4_[selectedRow].legacy_;
-        sprintf(grotto->activeMapNameNoLevel, var11->mapNameNoLevel_);
-        grotto->activeMapLevel = gTreasureMapScreen_ov004_02171010->pageMapDetails_ad4_[selectedRow].legacy_.level_;
-    }
-#else
     Struct_ov004_02164928* screen = gTreasureMapScreen_ov004_02171010;
     DetailedTreasureMapData* mapDetails = &screen->pageMapDetails_ad4_[selectedRow];
     if (mapDetails->mapType_ == 1) {
@@ -104,7 +82,6 @@ extern "C" ARM int SetOutForTreasureMap_ov004_02164928(void* menu) {
         grotto->activeMapLevel = mapDetails->legacy_.level_;
         *((unsigned short*)(grotto->unk_a)) = 0;
     }
-#endif
     GrottoStruct* grottoForEntrance = gameState->GetGrottoStruct();
     char* grottoEntrance = zone3D->unk_2664;
     if (grottoForEntrance->unknown_0[0]) {
@@ -122,11 +99,7 @@ extern "C" ARM int SetOutForTreasureMap_ov004_02164928(void* menu) {
         SendGrottoInfo_ov017_021cf730(-1, 0);
         func_ov017_021d3ec8();
     }
-#if defined(jpn)
-    if (gTreasureMapScreen_ov004_02171010->pageMapDetails_ad4_[selectedRow].discoveryState_ == 1) {
-#else
     if (mapDetails->discoveryState_ == 1) {
-#endif
         Queue_0201bdac_2* queue;
         Struct_020d8080* node = static_cast<Struct_020d8080*>(gameResources->unknown_ptr_array_3afc[42]);
         queue = static_cast<Queue_0201bdac_2*>(gameResources->unknown_ptr_array_36fc[0]);

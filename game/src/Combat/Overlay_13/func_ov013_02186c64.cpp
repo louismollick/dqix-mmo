@@ -1,9 +1,5 @@
 #include <globaldefs.h>
-#if defined(jpn)
-#define LIST_OFFSET 0x34
-#else
 #define LIST_OFFSET 0x38
-#endif
 
 struct TextWindowManager_0205d81c;
 struct TextWindow_0205d0e0;

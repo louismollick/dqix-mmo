@@ -11,11 +11,7 @@ extern "C" void ReleaseItemInfoPanel_ov023_021dc354(void* panel);
 extern "C" void RestartMapDisplay_020dc2d0(int modeOverride);
 
 struct Struct_ov023_021dda04 {
-#if defined(jpn)
-    char unknown_0_[0x6f0];
-#else
     char unknown1_0_[0x774];
-#endif
     unsigned short unknown_774_;
     unsigned char unknown_776_;
     unsigned char unknown_777_;

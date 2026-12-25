@@ -3,13 +3,7 @@
 #include "Input/Input.h"
 #include "Graphics/SPRSprite.h"
 
-#if defined(jpn)
-#define func_0202ec84 func_0202e7f4
-#endif
 
-#if defined(jpn)
-#define func_020100bc func_0200ff18
-#endif
 
 struct Struct_0203de84 { int unknown_0_, unknown_4_, unknown_8_; };
 struct Struct_02015ef4 { int unknown_0_, unknown_4_, unknown_8_; };
@@ -21,9 +15,6 @@ struct SPRSprite_0203a46c;
 struct Struct_020479fc;
 struct Struct_020479b8_3;
 struct Struct_ov017_0219aa7c { unsigned char kind_0_, spriteIndex_1_; unsigned short targetIndex_2_; };
-#if defined(jpn)
-#define data_ov017_021d64f4 data_ov017_021d6944
-#endif
 typedef void (GameResources::*Type_02000c9c_15)();
 struct Struct_ov017_021d64f4 { Type_02000c9c_15 actions_0_[15]; };
 extern const Struct_ov017_021d64f4 data_ov017_021d64f4;

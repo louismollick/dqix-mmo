@@ -24,10 +24,6 @@ struct Struct_02013fb4;
 
 struct Struct_0201f040_3;
 
-#if defined(jpn)
-void* LoadFileIntoMemory(const char*, void*, unsigned int*);
-#else
-#endif
 
 struct Struct_02109d94_2 {
     unsigned char categoryMask_0_;
@@ -55,11 +51,7 @@ extern "C" ARM void LoadAccoladeTable_020a13e4(void* table, void* allocator, int
         data_02109d94.categoryMask_0_ = categoryMask;
         BackgroundLoader::AddLockGlobal();
         scriptSize = 0;
-        #if defined(jpn)
-        scriptData = LoadFileIntoMemory((const char*)&gAccoladeTablePath_020f1917, g_fileScratchSpace, (unsigned int*)&scriptSize);
-#else
         scriptData = ExtractFileFromGP2((const char*)((const char*)&gAccoladeTablePath_020f1917), (const char*)((const char*)&gAccoladeTableFileName_020f192c), (unsigned int*)((unsigned int*)&scriptSize));
-#endif
         if (scriptData != 0) {
             struct Struct_0201f040 runner;
             ((Script*)&runner)->Initialize();

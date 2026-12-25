@@ -2,18 +2,11 @@
 #include "std_library_functions.h"
 #include "GameState/GameState.h"
 
-#if defined(jpn)
-#define func_0202ae18 func_0202a9d0
-#endif
 
 extern "C" int GetMessageWindow_020421a0();
 extern "C" void ConfigureBattleMenuCursors_ov000_0217c638(void* battleUI, int panelCount, int enemyTargetCount);
 extern "C" void func_ov000_021775a4(void* arg0, void* arg1);
-#if defined(jpn)
-extern "C" void OpenTextWindow_0205d304(void* windowManager, void* text, int arg2, int isVerticallyCentered, int hasPageArrows, int isSizedToText, int margins);
-#else
 extern "C" void OpenTextWindow_0205d304(void* windowManager, void* text, int arg2, int isVerticallyCentered, int hasPageArrows, int isSizedToText, int margins, int font);
-#endif
 extern "C" void* func_0202ae18(void);
 extern "C" int IsLocalWirelessOn_0202b7d8(int* wireless);
 extern "C" int GetProtagonistObjectIndex_020100a8(GameState* gameState);
@@ -51,20 +44,8 @@ extern "C" ARM void func_ov000_02177454(void* arg0, struct Struct_ov000_02177454
         }
     }
     *(unsigned char*)(var3 + 0xb1) = 2;
-#if defined(jpn)
-    void* var4 = *(void**)((char*)GetMessageWindow_020421a0() + 0x28);
-#else
     void* var4 = *(void**)((char*)GetMessageWindow_020421a0() + 0x5c);
-#endif
-#if defined(jpn)
-    memset(var4, 0, 0x800);
-#else
     memset(var4, 0, 0x960);
-#endif
     func_ov000_021775a4(var0, var4);
-#if defined(jpn)
-    OpenTextWindow_0205d304(var3, var4, 0, 1, 0, 1, 0);
-#else
     OpenTextWindow_0205d304(var3, var4, 0, 1, 0, 1, 0, 0);
-#endif
 }

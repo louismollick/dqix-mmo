@@ -6,8 +6,6 @@
 #include "Resource/GameResources.h"
 #include "Graphics/SPRSprite.h"
 
-#if defined(usa)
-#endif
 
 // USA: func_02013d24
 extern "C" ARM void func_02013d24(Zone3D* arg0)

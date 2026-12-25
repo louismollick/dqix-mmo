@@ -1,8 +1,5 @@
 #include <globaldefs.h>
 
-#if defined(jpn)
-#define func_0202ae18 func_0202a9d0
-#endif
 
 extern char gSoundEffectManager_02108760;
 extern "C" void UnloadExtraSoundSet_0205eb80(void* manager);

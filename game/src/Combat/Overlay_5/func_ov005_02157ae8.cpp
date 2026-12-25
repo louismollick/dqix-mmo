@@ -1,9 +1,6 @@
 #include <globaldefs.h>
 #include "GameState/GameState.h"
 
-#if defined(jpn)
-#define func_0202ae18 func_0202a9d0
-#endif
 
 extern "C" int* func_0202ae18(GameState* arg0);
 extern "C" int IsLocalWirelessOn_0202b7d8(int* wireless);

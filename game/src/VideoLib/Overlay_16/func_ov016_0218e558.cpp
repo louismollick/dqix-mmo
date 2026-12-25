@@ -41,11 +41,7 @@ extern "C" ARM int CreateMovieDecoder_ov016_0218e558(void* machine, int pictureB
     }
 
     void* decoder = AllocateMovieDecoderMemory_ov016_0218e7a4(
-#if defined(jpn)
-        0xd4
-#else
         0xd8
-#endif
     );
     if (decoder != 0) {
         decoder = InitMovieDecoder_ov016_0218e7bc(decoder);

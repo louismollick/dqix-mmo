@@ -8,13 +8,7 @@
 #include "Resource/PAC.h"
 #include "Filesystem/FileIO.h"
 
-#if defined(jpn)
-#define func_020d6c00 func_020d8608
-#endif
 
-#if defined(jpn)
-#define func_0202ae18 func_0202a9d0
-#endif
 
 struct Struct_ov002_02155960_2;
 struct Struct_ov002_02155960_3;
@@ -46,14 +40,8 @@ extern "C" char gMusicManager_02109bf4;
 static inline char *inline_ov002_02169efc(char *arg0, int arg1) {
     return *(char **) (arg0 + arg1);
 }
-#if defined(jpn)
-#define RG(u, j) (j)
-#define OBJ (menu + 0xe20)
-extern "C" char gQuickSavePenSpritePath_ov002_0216d384[];
-#else
 #define RG(u, j) (u)
 #define OBJ (menu + 0x2c8 + 0xc00)
-#endif
 
 // USA: UpdateQuickSave_ov002_02169efc
 extern "C" ARM void UpdateQuickSave_ov002_02169efc(char *menu) {

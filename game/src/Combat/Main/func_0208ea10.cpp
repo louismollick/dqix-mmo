@@ -4,11 +4,7 @@
 #include "Filesystem/FileIO.h"
 #include "Resource/Script.h"
 
-#if defined(jpn)
-enum { Enum_0208ea10_23770 = 0x5a7a, Enum_0208ea10_23772 = 0x5a7c };
-#else
 enum { Enum_0208ea10_23770 = 0x5cda, Enum_0208ea10_23772 = 0x5cdc };
-#endif
 
 struct Struct_0208e9f4;
 extern "C" void ResetFieldItemSpotMarkers_0208e9f4(struct Struct_0208e9f4*);

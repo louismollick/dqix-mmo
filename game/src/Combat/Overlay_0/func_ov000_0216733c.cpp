@@ -3,19 +3,11 @@
 #include "Graphics/TextureArena.h"
 #include "NitroSDK/VRAMAllocation.h"
 
-#if defined(jpn)
-#define REGION_OFFSET_0 0x1a8
-#define REGION_OFFSET_1 0x218
-#define REGION_OFFSET_2 0xff0
-#define REGION_OFFSET_3 0xff4
-#define REGION_OFFSET_4 0xff1
-#else
 #define REGION_OFFSET_0 0x1bc
 #define REGION_OFFSET_1 0x29c
 #define REGION_OFFSET_2 0xe00
 #define REGION_OFFSET_3 0xe04
 #define REGION_OFFSET_4 0xe01
-#endif
 
 
 

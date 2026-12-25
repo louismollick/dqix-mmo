@@ -9,11 +9,7 @@ struct TextWindowManager_0205d81c {
 extern "C" int HitTestCursorWindowTouch_0205d97c(TextWindowManager_0205d81c* windowManager);
 
 struct ProfileMenu_ov012_02186a7c {
-#if defined(jpn)
-    char unknown_0_[0x90];
-#else
     char unknown1_0_[0xac];
-#endif
     TextWindowManager_0205d81c windowManager_ac_;
 };
 

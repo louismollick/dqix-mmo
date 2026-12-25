@@ -1,11 +1,7 @@
 #include <globaldefs.h>
 #include "Combat/CombatantDisplay.h"
 
-#if defined(jpn)
-enum { Enum_0201fd38_28 = 0x1d, Enum_0201fd38_36 = 0x26 };
-#else
 enum { Enum_0201fd38_28 = 0x1c, Enum_0201fd38_36 = 0x24 };
-#endif
 
 #include "GameState/GameState.h"
 

@@ -7,11 +7,7 @@ extern "C" void ApplyLightingToModelTree_ov001_021601f8(void* entry, void* arg1)
 
 struct Struct_ov001_02160338 { char unknown_0_[0x44]; int unknown_44_; char unknown_48_[0x54 - 0x48]; struct Struct_ov001_02160338* unknown_54_; };
 struct Struct_ov001_02160338_2 { 
-#if defined(jpn)
-    char unknown_0_[0x430];
-#else
     char unknown1_0_[0x410];
-#endif
  int unknown_410_; char unknown_414_[0x41c - 0x414]; struct Struct_ov001_02160338* unknown_41c_; char unknown_420_[0x834 - 0x420]; unsigned char unknown_834_; };
 struct Struct_ov001_02160338_3 { char unknown_0_[0x90]; int unknown_90_; };
 

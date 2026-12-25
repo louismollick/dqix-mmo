@@ -1,9 +1,6 @@
 #include <globaldefs.h>
 #include "NitroSDK/ProcessorContext.h"
 
-#if defined(jpn)
-#define func_020ca458 func_020cbf24
-#endif
 
 struct ValueQueue_ov031_0224e204;
 extern "C" void InitValueQueue_020c7de4(ValueQueue_ov031_0224e204* queue, int entries, int capacity);

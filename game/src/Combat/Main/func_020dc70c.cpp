@@ -1,15 +1,8 @@
 #include <globaldefs.h>
-#if defined(jpn)
-enum { Enum_020dc70c_3276 = 0xa6c };
-#else
 enum { Enum_020dc70c_3276 = 0xccc };
-#endif
 #include "GameState/GameState.h"
 #include "NitroSDK/Cache.h"
 
-#if defined(jpn)
-#define func_02053c6c func_02054fe4
-#endif
 
 extern "C" int func_02053c6c(unsigned char* arg0);
 extern "C" void* GetPartyMemberColorPalettes_020a6084(void);

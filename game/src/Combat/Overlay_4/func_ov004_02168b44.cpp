@@ -5,15 +5,8 @@
 #include "GameState/GameState.h"
 #include "Resource/Brightness.h"
 
-#if defined(jpn)
-#define func_0202ae18 func_0202a9d0
-#endif
 
-#if defined(jpn)
-enum { Enum_ov004_02168b44_336 = 0x144, Enum_ov004_02168b44_29888 = 0x7280, Enum_ov004_02168b44_420 = 0x24, Enum_ov004_02168b44_29180 = 0x6fbc, Enum_ov004_02168b44_22172 = 0x543c, Enum_ov004_02168b44_108 = 0x8c, Enum_ov004_02168b44_15236 = 0x3964, Enum_ov004_02168b44_6498 = 0x1790, Enum_ov004_02168b44_6500 = 0x1794, Enum_ov004_02168b44_6536 = 0x17b8 };
-#else
 enum { Enum_ov004_02168b44_336 = 0x150, Enum_ov004_02168b44_29888 = 0x74c0, Enum_ov004_02168b44_420 = 0x1a4, Enum_ov004_02168b44_29180 = 0x71fc, Enum_ov004_02168b44_22172 = 0x569c, Enum_ov004_02168b44_108 = 0x6c, Enum_ov004_02168b44_15236 = 0x3b84, Enum_ov004_02168b44_6498 = 0x1962, Enum_ov004_02168b44_6500 = 0x1964, Enum_ov004_02168b44_6536 = 0x1988 };
-#endif
 
 struct ZoneFeatures_0201e830;
 extern "C" int GetDefeatedMonsterListCompletion_020a0870(BattleRecords_02061c04* records);
@@ -34,13 +27,8 @@ extern "C" void* GetZone3D_02012fe4(void);
 extern "C" void* func_0202ae18(void);
 extern "C" void* func_ov011_021845f8(void* arg0, int arg1);
 extern "C" void QueueMenuScriptEntry_ov011_021848a0(void* menu, int entryId);
-#if defined(jpn)
-extern "C" void* func_ov004_02168f08(void* arg0, int arg1);
-#define NODE_LOOKUP_CALL func_ov004_02168f08
-#else
 extern "C" void* func_ov023_021f6524(void* arg0, int arg1);
 #define NODE_LOOKUP_CALL func_ov023_021f6524
-#endif
 
 struct Struct_ov004_02168b44 {
     char unknown_0_[6];
@@ -75,9 +63,7 @@ struct Struct_ov004_02168b44_2 {
 };
 
 struct Struct_ov004_02168b44_3 {
-#if !defined(jpn)
     char unknown_0_[0x180];
-#endif
     unsigned int savedFlags00_180_;
     unsigned int savedFlags04_184_;
     unsigned int savedFlags08_188_;

@@ -8,9 +8,6 @@
 #include "Graphics/BGLayer.h"
 #include "Filesystem/FileIO.h"
 
-#if defined(jpn)
-#define func_020d6c00 func_020d8608
-#endif
 
 struct Struct_ov009_0218742c_7 {
     unsigned int unknown_0_0_ : 10;
@@ -34,11 +31,7 @@ struct Struct_ov009_0218742c_9 {
     char unknown_274_[0x214];
     short equippedItems_488_[0x71];
     unsigned char color_56a_;
-#if defined(jpn)
-    char unknown_56b_[0x34d];
-#else
     char unknown1_56b_[0x3e5];
-#endif
     int vocation_950_;
 };
 struct Struct_ov009_0218742c { char unknown_0_[0x14c]; Struct_ov009_0218742c_7 unknown_14c_[5]; char unknown_160_[0xdc]; };
@@ -55,19 +48,11 @@ struct Struct_ov009_0218742c_5 {
     void inline_ov009_0218742c_2(unsigned char arg0) { unknown_20_ = arg0; }
 };
 struct Struct_ov009_0218742c_6 {
-#if defined(jpn)
-    char unknown_0_[0xa0]; Struct_ov009_0218742c_5* unknown_a0_;
-    char unknown_a4_[4]; char unknown_a8_[0xd4];
-    char subScreenBGLayer_1b8_[0xfc]; char subWindowManager_2b4_[0x9a5];
-    unsigned char subStep_c59_;
-    char unknown_c1e_[0x12a];
-#else
     char unknown1_0_[0xc0]; Struct_ov009_0218742c_5* pKeyboard_c0_;
     char unknown_c4_[4]; char itemTable_c8_[0xf0];
     char subScreenBGLayer_1b8_[0xfc]; char subWindowManager_2b4_[0x9a5];
     unsigned char subStep_c59_;
     char unknown_c5a_[0x12a];
-#endif
     signed char choiceIndex_d84_;
     char unknown_d85_[3]; Struct_ov009_0218742c_9* pMemberData_d88_;
     char unknown_d8c_[9]; unsigned char isCompanion_d95_;
@@ -75,12 +60,7 @@ struct Struct_ov009_0218742c_6 {
     char unknown_da0_[2]; unsigned char vocation_da2_; unsigned char gender_da3_;
     char unknown_da4_[4]; unsigned char eyeColors_da8_[1];
 };
-#if defined(jpn)
-struct Struct_ov009_0218742c_8 { char unknown_0_[0x6174]; unsigned char isHeroCreated_63d4_; };
-extern "C" void SetCompanionCreationStep_ov009_021855dc(unsigned char*, int);
-#else
 struct Struct_ov009_0218742c_8 { char unknown_0_[0x63d4]; unsigned char isHeroCreated_63d4_; };
-#endif
 struct Struct_ov009_0218aac8 { unsigned char itemSlot_0_; unsigned char equipmentSlot_1_; unsigned char unknown_2_[5]; };
 struct TextWindowManager_0205d81c; struct SoundEffectManager_02108760; struct Struct_0205c570; struct TextWindowManager_0205da38;
 struct TextWindowManager_0205d6a0; struct BGLayer_0204b010; struct TextWindowManager_0205d1e0; struct TextWindowManager_0205d228;
@@ -152,20 +132,10 @@ extern "C" ARM void UpdateCompanionCreationConfirmation_ov009_0218742c(Struct_ov
         if (menu->subStep_c59_ == 3) {
             CloseTextWindows_0205d6a0((TextWindowManager_0205d6a0*)menu->subWindowManager_2b4_, 0);
             SetTextWindowPalette_0205deb4((TextWindowManager_0205d81c*)menu->subWindowManager_2b4_, 3, 2);
-#if defined(jpn)
-            menu->flags_d9c_ &= ~0x20;
-            menu->flags_d9c_ &= ~0x40;
-#else
             menu->flags_d9c_ &= ~0x60;
-#endif
         } else if (isCancelled) {
             CloseTextWindows_0205d6a0((TextWindowManager_0205d6a0*)menu->subWindowManager_2b4_, 0);
-#if defined(jpn)
-            menu->flags_d9c_ &= ~0x20;
-            menu->flags_d9c_ &= ~0x40;
-#else
             menu->flags_d9c_ &= ~0x60;
-#endif
             menu->subStep_c59_ = 255;
         }
     } else if (subStep == 3) {
@@ -184,66 +154,6 @@ extern "C" ARM void UpdateCompanionCreationConfirmation_ov009_0218742c(Struct_ov
             FlushTextWindowManagerBGScreenData_0205d274((TextWindowManager_0205d274*)menu->subWindowManager_2b4_);
             CopyTextWindowManagerBGScreenDataToVRAM_0205d2bc((TextWindowManager_0205d2bc*)menu->subWindowManager_2b4_);
             SetCompanionCreationStep_ov009_021855dc((unsigned char*)menu, 10);
-#if defined(jpn)
-        } else if (menu->isCompanion_d95_ == 1) {
-            void* var7 = GetParty_02010828(gameState);
-            Struct_ov009_0218742c var8;
-            InitPattyMember_02086404(&var8);
-            SetVocation_02083ca0((unsigned char*)menu->pMemberData_d88_, menu->vocation_da2_);
-            menu->pMemberData_d88_->experience_138_[menu->vocation_da2_] = 0;
-            menu->pMemberData_d88_->levels_16c_[menu->vocation_da2_] = 1;
-            menu->pMemberData_d88_->color_56a_ = NextRandomMax(GetBTRandom(), 16);
-            char var9[32];
-            int var10 = menu->pMemberData_d88_->vocation_950_;
-            sprintf(var9, data_ov009_0218ad2c, var10);
-            Struct_ov009_0218742c_2 var11;
-            ClearLevelEntries_0208247c(&var11);
-            BackgroundLoader::AddLockGlobal();
-            unsigned int var12;
-            void* var13 = LoadFileIntoMemory(var9, g_fileScratchSpace, &var12);
-            if (var13) ReadLevelEntries_02082490(&var11, var13, var12, menu->pMemberData_d88_->levels_16c_[menu->vocation_da2_], 0);
-            SetLevelStats_02083cbc(menu->pMemberData_d88_, &var11, var11.unknown_3c_);
-            BackgroundLoader::RemoveLockGlobal();
-            short* var14 = menu->pMemberData_d88_->equippedItems_488_;
-            for (int var15 = 0; var15 < 7; ++var15) {
-                void* var16 = FindItemData_020dedd0((ItemTable_0201099c_10*)menu->unknown_a8_, var14[data_ov009_0218aac8[var15].itemSlot_0_]);
-                if (var16) memcpy(&menu->pMemberData_d88_->equipment_194_[data_ov009_0218aac8[var15].equipmentSlot_1_], var16, 32);
-            }
-            CalculatePartyMemberStats_02083e28(menu->pMemberData_d88_, 0);
-            ClearPartyMemberFlagsAndRefillHPAndMP_020863c4((unsigned char*)menu->pMemberData_d88_);
-            Struct_ov009_0218742c_7* var17 = inline_ov009_0218742c_4(&var8);
-            Struct_ov009_0218742c_9* var18 = menu->pMemberData_d88_;
-            var17[0].unknown_0_0_ = var18->stats_0_[0].unknown_0_0_;
-            var17[0].unknown_1_2_ = var18->stats_0_[0].unknown_1_2_;
-            var17[0].unknown_2_4_ = var18->stats_0_[0].unknown_2_4_;
-            var17[1].unknown_0_0_ = var18->stats_0_[1].unknown_0_0_;
-            var17[1].unknown_1_2_ = var18->stats_0_[1].unknown_1_2_;
-            var17[1].unknown_2_4_ = var18->stats_0_[1].unknown_2_4_;
-            var17[2].unknown_0_0_ = var18->stats_0_[2].unknown_0_0_;
-            var17[2].unknown_1_2_ = var18->maxHP_6c_;
-            var17[2].unknown_2_4_ = var18->maxMP_6e_;
-            var17[3].inline_ov009_0218742c_3(var18->maxHP_6c_);
-            var17[3].unknown_1_2_ = var18->maxMP_6e_;
-            var17[3].unknown_2_4_ = var18->attack_70_;
-            var17[4].unknown_0_0_ = var18->defense_72_;
-            var17[4].unknown_1_2_ = var18->stats_0_[3].unknown_0_0_;
-            int var19;
-            ClearSpellTable_0209a804(&var19);
-            Struct_ov009_0218742c_4 var20;
-            LoadSpellTable_0209a810((SpellTable_0201099c_18*)&var19, &var20);
-            unsigned char var21 = menu->pMemberData_d88_->vocation_950_;
-            unsigned char var22 = menu->pMemberData_d88_->levels_16c_[menu->pMemberData_d88_->vocation_950_];
-            Struct_ov009_0218742c_3* var23 = var20.spellsByVocation_10c_[var21];
-            for (int var24 = 0; var24 < 20; ++var24) {
-                if (var22 >= var23[var24].level_2_ && var23[var24].level_2_ != 0)
-                    LearnSpell_02083b60((unsigned char*)menu->pMemberData_d88_, var23[var24].spellId_0_);
-            }
-            BuildPattyMember_020830cc(menu->pMemberData_d88_, &var8);
-            AddPattyMember_02086778(var7, &var8, 0, 0);
-            menu->flags_d9c_ |= 0x400;
-            SetCompanionCreationStep_ov009_021855dc((unsigned char*)menu, 11);
-        }
-#else
         } else if (menu->isCompanion_d95_ == 1) {
             Struct_ov009_0218742c_9* memberData = menu->pMemberData_d88_;
             void* party = GetParty_02010828(gameState);
@@ -302,7 +212,6 @@ extern "C" ARM void UpdateCompanionCreationConfirmation_ov009_0218742c(Struct_ov
             menu->flags_d9c_ |= 0x400;
             SetCompanionCreationStep_ov009_021855dc((unsigned char*)menu, 11);
         }
-#endif
     } else if (subStep == 255) {
         ((BGLayer*)((BGLayer_0204b010*)menu->subScreenBGLayer_1b8_))->PrepareIndexBuffer((void*)(0));
         ((BGLayer*)(menu->subScreenBGLayer_1b8_))->SetTileInRectangle(0, 0, 0, 32, 25, 0);
@@ -311,15 +220,11 @@ extern "C" ARM void UpdateCompanionCreationConfirmation_ov009_0218742c(Struct_ov
         ColorEffect_ConfigureBrightnessAdjust(0x04001050, 1, 0);
         SetTextWindowPalette_0205deb4((TextWindowManager_0205d81c*)menu->subWindowManager_2b4_, 3, 0);
         SetTextWindowPalette_0205deb4((TextWindowManager_0205d81c*)menu->subWindowManager_2b4_, 2, 0);
-#if defined(jpn)
-        SetCompanionCreationStep_ov009_021855dc((unsigned char*)menu, 8);
-#else
         void* firstKey = func_ov003_0215f4fc(menu->pKeyboard_c0_, data_ov009_0218ad26);
         if (firstKey) menu->pKeyboard_c0_->pSelectedKey_0_ = firstKey;
         menu->pKeyboard_c0_->inline_ov009_0218742c(1);
         menu->pKeyboard_c0_->inline_ov009_0218742c_2(0);
         SetCompanionCreationStep_ov009_021855dc((unsigned char*)menu, 8);
         menu->subStep_c59_ = 1;
-#endif
     }
 }

@@ -27,13 +27,8 @@ extern "C" ARM int func_ov001_02163ccc(char* arg0, int arg1) {
 
     var0 = data_ov001_021658b8[0];
     var1 = (char*)GetGameResources();
-#if defined(jpn)
-    var4 = *(char**)(var1 + 0x3000 + 0x4ec);
-    var5 = *(char**)(var1 + 0x3000 + 0x93c);
-#else
     var4 = *(char**)(var1 + 0x3000 + 0x6fc);
     var5 = *(char**)(var1 + 0x3000 + 0xb5c);
-#endif
 
     if (arg1 < 1) {
         func_ov017_021b621c(var5, var0, 0);
@@ -58,10 +53,6 @@ extern "C" ARM int func_ov001_02163ccc(char* arg0, int arg1) {
         PrependToQueue_020469f8((struct Queue_020469f8*)var4, (struct QueueNode_020469f8_2*)var5);
     }
     var5[8] = 0;
-#if defined(jpn)
-    (*(char**)(var1 + 0x3000 + 0x524))[0x96] = 1;
-#else
     (*(char**)(var1 + 0x3000 + 0x734))[0x9a] = 1;
-#endif
     return 1;
 }

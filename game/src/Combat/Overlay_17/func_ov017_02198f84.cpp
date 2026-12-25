@@ -3,9 +3,6 @@
 #include "GameState/GameState.h"
 #include "NitroSDK/Matrix.h"
 
-#if defined(jpn)
-#define func_0205ec34 func_0205ff20
-#endif
 
 
 struct Struct_ov017_02198f84 {
@@ -32,20 +29,12 @@ struct Struct_ov017_02198f84_2 {
 };
 
 struct Struct_ov017_02198f84_3 {
-#if defined(jpn)
-    unsigned char unknown_0_[0x34a8];
-#else
     unsigned char unknown1_0_[0x36b8];
-#endif
     unsigned char promptDoorCount_36b8_;
     unsigned char unknown_36b9_[3];
     Struct_020134e0::Struct_02018300* pPromptDoors_36bc_[0x10];
     struct Queue_0201bdac_2* pTaskQueue_36fc_;
-#if defined(jpn)
-    unsigned char unknown_34f0_[0x38f0 - 0x34f0];
-#else
     unsigned char unknown_3700_[0x3b10 - 0x3700];
-#endif
     struct Struct_ov017_021ab250* pDoorZoneChangeTask_3b10_;
     unsigned char unknown_3b14_[0x42ec - 0x3b14];
     unsigned short doorPushCount_42ec_;

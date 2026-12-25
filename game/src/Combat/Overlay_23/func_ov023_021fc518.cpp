@@ -143,11 +143,7 @@ extern "C" ARM int func_ov023_021fc518(Struct_ov023_021fc518* arg0, void* arg1, 
     Struct_ov023_021fc518_2* var1 = func_ov011_021845f8(arg1, arg3);
     int var2 = var0->inline_ov023_021fc518_53();
 
-#if defined(jpn)
-    char* var3 = (char*)GetGameResources() + 0x27c;
-#else
     char* var3 = GetGameResources()->unknown_2cc_;
-#endif
     ((TextureArena*)((TextureVRAMArea_0203d028*)var3))->Reset();
     ((TextureArena*)(var3))->Restore();
     for (int var4 = 0; var4 < 2; var4++) {

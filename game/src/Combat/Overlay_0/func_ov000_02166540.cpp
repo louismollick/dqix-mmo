@@ -53,20 +53,12 @@ struct Struct_ov000_02166540_2 {
     };
 };
 struct Struct_ov000_02161c0c_3 {
-#if defined(jpn)
-    unsigned char unknown_0_[0x21c];
-#else
     unsigned char unknown1_0_[0x2a0];
-#endif
     Struct_ov000_02166540_2* pBattleSetup_2a0_;
     unsigned char unknown_2a4_[0xc14];
     Struct_ov000_02166540_4* pEnemyModels_eb8_[4];
     unsigned short currentZoneID_ec8_;
-#if defined(jpn)
-    unsigned char unknown_e46_[0x6014 - 0xe46];
-#else
     unsigned char unknown_eca_[0x4f5a];
-#endif
     Struct_ov000_02166540_7 enemies_5e24_[8];
     Struct_ov000_02166540_8 enemyBattleStates_6aa4_[8];
 };

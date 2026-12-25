@@ -1,11 +1,7 @@
 #include <globaldefs.h>
 
 struct MessageWindow_020465c0 {
-#if defined(jpn)
-    char unknown1_0_[0x780];
-#else
     char unknown_0_[0x8b0];
-#endif
     int numbers_8b0_[0x10];
 };
 

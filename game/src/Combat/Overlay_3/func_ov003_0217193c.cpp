@@ -1,18 +1,9 @@
 #include <globaldefs.h>
-#if defined(jpn)
-enum { Enum_ov003_0217193c_1841 = 0x62d };
-enum { Enum_ov003_0217193c_1843 = 0x62f };
-enum { Enum_ov003_0217193c_1848 = 0x634 };
-#else
 enum { Enum_ov003_0217193c_1841 = 0x731 };
 enum { Enum_ov003_0217193c_1843 = 0x733 };
 enum { Enum_ov003_0217193c_1848 = 0x738 };
-#endif
 #include "GameState/GameState.h"
 
-#if defined(jpn)
-#define func_0202ae18 func_0202a9d0
-#endif
 
 struct FoundHost_0202bad4;
 struct LocalWireless_0202bad4_2;
@@ -90,19 +81,15 @@ extern "C" ARM void func_ov003_0217193c(struct Struct_ov003_0217193c* arg0) {
         for (var6 = 0; var6 < var4; var6++) {
             var0 = (Struct_ov003_0217193c_5*)GetFoundHost_0202bad4((struct LocalWireless_0202bad4_2*)var2, var6);
             if (func_ov003_02171d78(arg0, var0->unknown_68_.unknown_0_) == 0 && var0->unknown_65_.unknown_0_3_) {
-#if !defined(jpn)
                 if (var5 > 0 && arg0->unknown_1b1_.unknown_0_6_ != var0->unknown_65_.unknown_0_6_) break;
-#endif
                 func_0202b840((int*)var2, var6);
                 arg0->protagonistObjectIndex_199_ = 0;
-#if !defined(jpn)
                 arg0->unknown_19c_ = var0->unknown_50_;
                 arg0->unknown_1b0_ = var0->unknown_64_;
                 arg0->unknown_1b1_ = var0->unknown_65_;
                 arg0->unknown_1b2_ = var0->unknown_66_;
                 arg0->unknown_1b4_ = var0->unknown_68_;
                 arg0->unknown_1bc_ = var0->unknown_70_;
-#endif
                 arg0->state_0_ = 6;
                 var5++;
             } else if (var0->unknown_65_.unknown_0_4_) {

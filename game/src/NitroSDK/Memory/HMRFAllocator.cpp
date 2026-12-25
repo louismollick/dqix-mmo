@@ -1,9 +1,6 @@
 #include "NitroSDK/Memory/HMRFAllocator.h"
 #include "std_library_functions.h"
 
-#if defined(jpn)
-#define func_020ca3ec func_020cbeb8
-#endif
 
 
 

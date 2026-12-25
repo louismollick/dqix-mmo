@@ -7,9 +7,6 @@
 #include "NitroSDK/Cache.h"
 #include "NitroSDK/VRAMAllocation.h"
 
-#if defined(jpn)
-#define func_020d6c00 func_020d8608
-#endif
 
 struct Struct_02018300_3;
 struct TextureVRAMArea_0203d028 { char unknown_0_[0x70]; };

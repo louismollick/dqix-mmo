@@ -1,20 +1,13 @@
 #include <globaldefs.h>
 #include "Resource/FontBankLoader.h"
 
-#if defined(jpn)
-enum { Enum_ov017_021c1404_147456 = 0x22c00, Enum_ov017_021c1404_828 = 0x338, Enum_ov017_021c1404_372 = 0x170 };
-#else
 enum { Enum_ov017_021c1404_147456 = 0x24000, Enum_ov017_021c1404_828 = 0x33c, Enum_ov017_021c1404_372 = 0x174 };
-#endif
 
 #include "GameState/GameState.h"
 #include "Memory/SafeAllocator.h"
 #include "NitroSDK/Memory/AllocatorUnion.h"
 #include "Resource/Brightness.h"
 
-#if defined(jpn)
-#define func_020a1df8 func_020a3b70
-#endif
 
 extern "C" int GetResources_0200fb8c(int* gameState);
 extern "C" int GetFollowCamera_020100f8(char* gameState);

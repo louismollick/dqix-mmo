@@ -7,10 +7,6 @@ struct Rect_02044074 {
     unsigned short unknown_6_;
 };
 
-#if defined(jpn)
-#define func_02044074 func_0204483c
-extern "C" ARM void func_0204483c(struct Rect_02044074* arg0);
-#endif
 
 // USA: func_02044074
 extern "C" ARM void func_02044074(struct Rect_02044074* arg0) {

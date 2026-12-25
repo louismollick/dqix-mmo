@@ -1,15 +1,8 @@
 #include <globaldefs.h>
-#if defined(jpn)
-enum { Enum_ov003_0215a5b4_336 = 0x144 };
-enum { Enum_ov003_0215a5b4_2464 = 0x870 };
-enum { Enum_ov003_0215a5b4_2400 = 0x800 };
-enum { Enum_ov003_0215a5b4_2144 = 0x700 };
-#else
 enum { Enum_ov003_0215a5b4_336 = 0x150 };
 enum { Enum_ov003_0215a5b4_2464 = 0x9a0 };
 enum { Enum_ov003_0215a5b4_2400 = 0x960 };
 enum { Enum_ov003_0215a5b4_2144 = 0x860 };
-#endif
 #include "std_library_functions.h"
 #include "GameState/GameState.h"
 #include "Resource/StringList.h"

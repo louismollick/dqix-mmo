@@ -30,11 +30,7 @@ struct PacEntry_02020aec;
 struct BGLayer_02020cb8_6;
 
 struct Struct_ov023_021f7b98 {
-#if defined(jpn)
-    char unknown1_0_[0x24];
-#else
     char unknown_0_[0x28];
-#endif
     struct BGLayer_02020cb8 bgLayer_28_;
 };
 

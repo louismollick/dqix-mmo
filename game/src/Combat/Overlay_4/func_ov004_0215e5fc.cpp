@@ -2,9 +2,6 @@
 #include "std_library_functions.h"
 #include "GameState/GameState.h"
 
-#if defined(jpn)
-#define func_02053c6c func_02054fe4
-#endif
 struct Struct_ov002_02157d40_19 {
     int unknown_0_;
     int unknown_4_;
@@ -127,99 +124,6 @@ extern short data_ov004_02170888[][4];
 extern char data_ov004_02170524[];
 extern char gNewlineText_ov004_02170525[];
 
-#if defined(jpn)
-extern int data_ov004_021705a4[];
-extern unsigned char data_ov004_0217057c[];
-extern char* data_ov004_02170d60[8][4];
-extern short data_ov004_021710a8[];
-extern unsigned char data_ov004_02171090[];
-extern short data_ov004_02171118[][4];
-extern char data_ov004_02170de0[];
-
-// JPN: UpdateAttributesEquipment_ov004_0215e5fc
-extern "C" ARM void UpdateAttributesEquipment_ov004_0215e5fc(void* menu, int memberIndex) {
-    struct Struct_ov004_0215e5fc_5* itemData;
-    void* objectList = GetMenuObjectList_ov011_021849c8(menu);
-    char* equippedItemIds;
-    short itemId;
-    int slotIndex;
-    struct GameState* gameState = GameState::GetInstance();
-    void* itemTable;
-    int isEquipmentChanged = 0;
-    char* memberData;
-    int itemCategory;
-    int replacementItemId;
-    int explicitRecordIndex;
-    void* partyMember = GetPartyMemberBaseByIndex_0200ff1c(gameState, memberIndex);
-    if (partyMember != 0) {
-        memberData = (char*)func_02053c6c((unsigned char*)partyMember);
-        Struct_ov004_0215e5fc_2* itemTableObject = (Struct_ov004_0215e5fc_2*)FindMenuObject_ov004_0215e47c(menu, 0x81);
-        if (itemTableObject != 0) {
-            itemTable = itemTableObject->inline_ov004_0215e5fc_59();
-            if (itemTable != 0) {
-                equippedItemIds = memberData + 0x488;
-                for (slotIndex = 0; slotIndex < 8; slotIndex++) {
-                    itemId = *(short*)(equippedItemIds + data_ov004_021705a4[slotIndex] * 2);
-                    if (itemId == data_ov004_02171118[slotIndex][memberIndex] && data_ov004_0217057c[slotIndex] != 1) continue;
-                    isEquipmentChanged = 1;
-                    itemData = (struct Struct_ov004_0215e5fc_5*)FindItemData_020dedd0((struct Struct_ov002_02157634_5*)itemTable, itemId);
-                    if (itemData == 0) {
-                        itemCategory = data_ov004_0217057c[slotIndex];
-                        UnequipCategory_02083738(memberData, itemCategory);
-                        data_ov004_02171118[slotIndex][memberIndex] = -1;
-                        if (itemId < 0 && slotIndex == 0) {
-                            data_ov004_021710a8[memberIndex] = 0xe;
-                        }
-                        replacementItemId = -1;
-                        explicitRecordIndex = -1;
-                        if (itemCategory == 2) {
-                            replacementItemId = 1000;
-                            explicitRecordIndex = 0;
-                        }
-                        void* replacementItemData = FindItemData_020dedd0((struct Struct_ov002_02157634_5*)itemTable, replacementItemId);
-                        if (replacementItemData != 0) {
-                            SetEquipment_0208358c(memberData, replacementItemData, explicitRecordIndex);
-                        }
-                        data_ov004_02171090[memberIndex] = 0;
-                    } else {
-                        SetEquipment_0208358c(memberData, itemData, -1);
-                        data_ov004_02171118[slotIndex][memberIndex] = ((struct Struct_ov004_0215e5fc_3*)itemData)->itemId_18_;
-                        data_ov004_02170d60[slotIndex][memberIndex] = ((struct Struct_ov004_0215e5fc_3*)itemData)->pName_4_;
-                        if (slotIndex == 0) {
-                            short weaponType = ((struct Struct_ov004_0215e5fc_4*)((struct Struct_ov004_0215e5fc_3*)itemData)->pEquipData_0_)->weaponType_0_7_;
-                            if (weaponType == 0) weaponType = 0xe;
-                            data_ov004_021710a8[memberIndex] = weaponType;
-                        }
-                        if (slotIndex == 1) {
-                            data_ov004_02171090[memberIndex] = 0;
-                            if (((struct Struct_ov004_0215e5fc_3*)itemData)->itemId_18_ != -1) {
-                                data_ov004_02171090[memberIndex] = 1;
-                            }
-                        }
-                    }
-                }
-                if (isEquipmentChanged) {
-                    CalculatePartyMemberStats_02083e28(memberData, 0);
-                }
-            }
-        }
-    }
-    for (int i = 0; i < 8; i++) {
-        Struct_ov004_0215e5fc_2* itemLabel = (Struct_ov004_0215e5fc_2*)FindMenuObjectById_ov023_021f6880(objectList, i + 0xfa);
-        if (itemLabel == 0) continue;
-        if (func_ov023_021f6f10(itemLabel) != 8) continue;
-        short shownItemId = data_ov004_02171118[i][memberIndex];
-        if (shownItemId < 10000 || (shownItemId >= 14000 && shownItemId < 15000)) {
-            itemLabel->pText_20_ = data_ov004_02170de0;
-            itemLabel->inline_ov004_0215e5fc_55(3);
-        } else {
-            itemLabel->pText_20_ = data_ov004_02170d60[i][memberIndex];
-            itemLabel->inline_ov004_0215e5fc_55(0xf);
-        }
-    }
-    RedrawMenuWindow_ov023_021f809c(FindMenuWindow_ov004_0215e4c0(menu, 4), menu);
-}
-#else
 // USA: UpdateAttributesEquipment_ov004_0215e5fc
 extern "C" ARM void UpdateAttributesEquipment_ov004_0215e5fc(void* menu, int memberIndex) {
     struct Struct_ov004_0215e5fc_5* itemData;
@@ -325,4 +229,3 @@ extern "C" ARM void UpdateAttributesEquipment_ov004_0215e5fc(void* menu, int mem
     SetMenuWindowTextSpacing_ov023_021f8960((char*)window, 0, 0xffff);
     RedrawMenuWindow_ov023_021f809c(window, menu);
 }
-#endif

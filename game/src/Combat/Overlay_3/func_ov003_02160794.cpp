@@ -1,12 +1,7 @@
 #include <globaldefs.h>
 
-#if defined(jpn)
-enum { Enum_ov003_02160794_1136 = 0x298 };
-enum { Enum_ov003_02160794_804 = 0x20c };
-#else
 enum { Enum_ov003_02160794_1136 = 0x470 };
 enum { Enum_ov003_02160794_804 = 0x324 };
-#endif
 
 extern short gNameTextFirstIds_ov003_0217f420[3];
 

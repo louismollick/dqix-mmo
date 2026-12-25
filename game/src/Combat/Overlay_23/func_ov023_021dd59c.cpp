@@ -29,11 +29,7 @@ extern "C" ARM void RemoveLoadTask_ov023_021db2e4(volatile int* loadTaskId);
 extern "C" void* AllocateRoundedSize_02012d88(AllocatorUnion* allocator, unsigned int size);
 extern AllocatorUnion gMainHeap_02114e20;
 
-#if defined(jpn)
-struct Struct_ov023_021ff9e0_8 { unsigned int unknown_0_[5]; void* pCharacterData_4_; };
-#else
 struct Struct_ov023_021ff9e0_8 { unsigned int unknown_0_; void* pCharacterData_4_; };
-#endif
 
 extern struct Struct_ov023_021ff9e0_8 data_ov023_021ff9e0;
 
@@ -44,17 +40,9 @@ extern int gItemInfoSpriteFileName_ov023_021fdb72;
 extern int gItemInfoStringPath_ov023_021fdb80;
 extern int gItemInfoStringFileName_ov023_021fdb99;
 
-#if defined(jpn)
-extern char gItemInfoSpritePath_ov023_jpn_021fce2d[];
-extern char gItemInfoStringPath_ov023_jpn_021fce42[];
-#endif
 // USA: LoadItemInfoPanel_ov023_021dd59c
 extern "C" ARM void LoadItemInfoPanel_ov023_021dd59c(void* panel) {
-#if defined(jpn)
- enum {Enum_ov023_021dd59c_1911=0x6f3, Enum_ov023_021dd59c_1908=0x6f0, Enum_ov023_021dd59c_1915=0x6f7, Enum_ov023_021dd59c_1916=0x6f8, Enum_ov023_021dd59c_380=0x178, Enum_ov023_021dd59c_364=0x168, Enum_ov023_021dd59c_384=0x17c, Enum_ov023_021dd59c_376=0x174, Enum_ov023_021dd59c_1844=0x6b0, Enum_ov023_021dd59c_300=0x128, Enum_ov023_021dd59c_1917=0x6f9, Enum_ov023_021dd59c_1840=0x6ac, Enum_ov023_021dd59c_1910=0x6f2, Enum_ov023_021dd59c_1848=0x6b4, Enum_ov023_021dd59c_1876=0x6d0, Enum_ov023_021dd59c_280=0x114};
-#else
  enum {Enum_ov023_021dd59c_1911=0x777, Enum_ov023_021dd59c_1908=0x774, Enum_ov023_021dd59c_1915=0x77b, Enum_ov023_021dd59c_1916=0x77c, Enum_ov023_021dd59c_380=0x17c, Enum_ov023_021dd59c_364=0x16c, Enum_ov023_021dd59c_384=0x180, Enum_ov023_021dd59c_376=0x178, Enum_ov023_021dd59c_1844=0x734, Enum_ov023_021dd59c_300=0x12c, Enum_ov023_021dd59c_1917=0x77d, Enum_ov023_021dd59c_1840=0x730, Enum_ov023_021dd59c_1910=0x776, Enum_ov023_021dd59c_1848=0x738, Enum_ov023_021dd59c_1876=0x754, Enum_ov023_021dd59c_280=0x118};
-#endif
     char* panelBytes = (char*)panel;
     int backgroundLoader = (int)BackgroundLoader::GetInstance();
     GetResources_0200fb8c((int*)GameState::GetInstance());
@@ -105,11 +93,7 @@ extern "C" ARM void LoadItemInfoPanel_ov023_021dd59c(void* panel) {
         *(char*)(panelBytes + Enum_ov023_021dd59c_380) = *(signed char*)(panelBytes + Enum_ov023_021dd59c_1916);
         *(void**)(panelBytes + Enum_ov023_021dd59c_364) = panelBytes + Enum_ov023_021dd59c_384;
         *(short*)(panelBytes + Enum_ov023_021dd59c_376) = 30;
-#if defined(jpn)
-        *(int*)(panelBytes + Enum_ov023_021dd59c_1844) = ((BackgroundLoader*)(backgroundLoader))->QueueLoadFile(gItemInfoSpritePath_ov023_jpn_021fce2d, (SafeAllocator*)0);
-#else
         *(int*)(panelBytes + Enum_ov023_021dd59c_1844) = ((BackgroundLoader*)(backgroundLoader))->QueueLoadFileInGP2((const char*)((int)&gItemInfoSpritePath_ov023_021fdb60), (const char*)((int)&gItemInfoSpriteFileName_ov023_021fdb72), (SafeAllocator*)(0));
-#endif
 
         *(unsigned char*)(panelBytes + Enum_ov023_021dd59c_1911) = *(unsigned char*)(panelBytes + Enum_ov023_021dd59c_1911) + 1;
     } else if (*(unsigned char*)(panelBytes + Enum_ov023_021dd59c_1911) == 5) {
@@ -119,11 +103,7 @@ extern "C" ARM void LoadItemInfoPanel_ov023_021dd59c(void* panel) {
             int spritePac, spritePacSize;
             int spriteFileSize;
             ((BackgroundLoader*)((struct Struct_020534ac*)backgroundLoader))->GetLoadedFileByID((int)(*(int*)(panelBytes + Enum_ov023_021dd59c_1844)), (void**)(&spritePac), (unsigned int*)(&spritePacSize));
-#if defined(jpn)
-            {
-#else
             if (spritePac != 0 && spritePacSize != 0) {
-#endif
 
                 int spriteFileCount = GetNumFilesInPAC((const void*)((struct PacEntry_02020cb8_4*)spritePac));
                 for (int i = 0; i < spriteFileCount; i++) {
@@ -139,11 +119,7 @@ extern "C" ARM void LoadItemInfoPanel_ov023_021dd59c(void* panel) {
     }
 
     if (*(unsigned char*)(panelBytes + Enum_ov023_021dd59c_1911) == 6) {
-#if defined(jpn)
-        *(int*)(panelBytes + Enum_ov023_021dd59c_1844) = ((BackgroundLoader*)(backgroundLoader))->QueueLoadFile(gItemInfoStringPath_ov023_jpn_021fce42, (SafeAllocator*)0);
-#else
         *(int*)(panelBytes + Enum_ov023_021dd59c_1844) = ((BackgroundLoader*)(backgroundLoader))->QueueLoadFileInGP2((const char*)((int)&gItemInfoStringPath_ov023_021fdb80), (const char*)((int)&gItemInfoStringFileName_ov023_021fdb99), (SafeAllocator*)(0));
-#endif
 
         *(unsigned char*)(panelBytes + Enum_ov023_021dd59c_1911) = *(unsigned char*)(panelBytes + Enum_ov023_021dd59c_1911) + 1;
     } else if (*(unsigned char*)(panelBytes + Enum_ov023_021dd59c_1911) == 7) {
@@ -151,11 +127,7 @@ extern "C" ARM void LoadItemInfoPanel_ov023_021dd59c(void* panel) {
             int stringFile, stringFileSize;
             ((BackgroundLoader*)((struct Struct_020534ac*)backgroundLoader))->GetLoadedFileByID((int)(*(int*)(panelBytes + Enum_ov023_021dd59c_1844)), (void**)(&stringFile), (unsigned int*)(&stringFileSize));
             ((SafeAllocator*)(panelBytes + 0x14))->Reset();
-#if defined(jpn)
-            {
-#else
             if (stringFile != 0 && stringFileSize != 0) {
-#endif
 
                 ((StringList*)(panelBytes + 0x54))->LoadFromMemory((SafeAllocator*)(panelBytes + 0x14), (const void*)((void*)stringFile), (unsigned int)stringFileSize);
             }

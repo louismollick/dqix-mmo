@@ -1,8 +1,4 @@
-#if defined(jpn)
-enum { Enum_ov025_021e83c4_336 = 0x144, Enum_ov025_021e83c4_12 = 0x4 };
-#else
 enum { Enum_ov025_021e83c4_336 = 0x150, Enum_ov025_021e83c4_12 = 0xc };
-#endif
 
 #include <globaldefs.h>
 #include "Filesystem/BackgroundLoader.h"

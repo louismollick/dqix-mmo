@@ -8,13 +8,7 @@
 #include "Graphics/SPRSprite.h"
 #include "Graphics/TextureArena.h"
 
-#if defined(jpn)
-#define func_0202ec84 func_0202e7f4
-#endif
 
-#if defined(jpn)
-#define func_020100bc func_0200ff18
-#endif
 
 struct Struct_02012fa4;
 struct SPRSprite_02015ef4_2;
@@ -26,9 +20,6 @@ struct QueueNode_02015438;
 struct TextureVRAMArea_02015ef4_5;
 struct Struct_02015ef4;
 
-#if defined(jpn)
-#define data_020ef20b data_020ef147
-#endif
 
 struct Struct_02015ef4_6 {
     unsigned short unknown_0_;

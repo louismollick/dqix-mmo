@@ -5,9 +5,6 @@
 #include <std_library_functions.h>
 #include "Resource/Brightness.h"
 
-#if defined(jpn)
-#define func_ov000_02160fd4 func_ov000_02162740
-#endif
 
 struct Struct_ov000_02161e30 { char unknown_0_[0x8e14]; signed char unknown_8e14_; char unknown_8e15_[0xb]; int turnCount_8e20_; int unknown_8e24_; };
 struct Struct_ov025_021db038 {
@@ -20,58 +17,26 @@ struct Struct_ov025_021db038 {
 };
 struct Struct_ov000_021537b8 {
     char unknown_0_[0x30]; SafeAllocator workAllocator_30_;
-#if defined(jpn)
-    char unknown_44_[0x138-0x30-sizeof(SafeAllocator)]; char textureArena_14c_[0x218-0x138];
-#else
     char unknown1_44_[0x14c-0x30-sizeof(SafeAllocator)]; char textureArena_14c_[0x29c-0x14c];
-#endif
 
-#if defined(jpn)
-    Struct_ov000_02161e30* pBattle_29c_; char unknown_21c_[8]; char bactResources_2a8_[0x9bc-0x224];
-#else
     Struct_ov000_02161e30* pBattle_29c_; char unknown_2a0_[8]; char bactResources_2a8_[0xa40-0x2a8];
-#endif
 
-#if defined(jpn)
-    Struct_ov025_021db038 actionMessages_a40_; char unknown_a60_[0xaac-0xa60];
-#else
     Struct_ov025_021db038 actionMessages_a40_; char unknown_ae4_[0xb30-0xae4];
-#endif
 
-#if defined(jpn)
-    char combatantMotionQueue_b30_[0xb94-0xaac]; char battleCamera_c18_[0xdf4-0xb94];
-#else
     char combatantMotionQueue_b30_[0xc18-0xb30]; char battleCamera_c18_[0xe78-0xc18];
-#endif
 
-#if defined(jpn)
-    unsigned char isActorTargetViewActive_e78_; char unknown_df5_[0xe28-0xdf5]; int step_eac_;
-#else
     unsigned char isActorTargetViewActive_e78_; char unknown_e79_[0xeac-0xe79]; int step_eac_;
-#endif
 
-#if defined(jpn)
-    char unknown_e2c_[0x57c8-0xe2c]; int actionIndex_55d8_;
-#else
     char unknown_eb0_[0x55d8-0xeb0]; int actionIndex_55d8_;
-#endif
 
-#if defined(jpn)
-    char unknown_57cc_[0x5b41-0x57cc]; unsigned char combatantPlacement_5951_0_ : 2; unsigned char unknown_5b41_2_ : 6;
-#else
     char unknown_55dc_[0x5951-0x55dc]; unsigned char combatantPlacement_5951_0_ : 2; unsigned char unknown_5951_2_ : 6;
-#endif
 
 };
 struct BattleAction_ov000_0215440c_2;
 struct BattleAction_ov000_0215440c;
 struct ActionActor_ov000_02160094 { char unknown_0_[0x20]; unsigned short combatantIndex_20_; };
 struct ActionTarget_ov000_021600f8 { int unknown_0_; char unknown_4_[8]; int unknown_c_; char unknown_10_[8]; unsigned char unknown_18_; char unknown_19_[2]; unsigned char unknown_1b_; };
-#if defined(jpn)
-struct MessageWindow_02021b84 { char unknown_0_[0x868]; int isOpen_998_; };
-#else
 struct MessageWindow_02021b84 { char unknown_0_[0x998]; int isOpen_998_; };
-#endif
 
 struct SoundEffectManager_02108760;
 struct Struct_ov000_0216fe48;
@@ -106,9 +71,7 @@ extern "C" void IsStringFileLoaded_ov000_0216fd38(Struct_ov000_0216fd38*);
 extern "C" int GetCurrentAllocator_ov025_021e8a54(char*);
 extern "C" void func_ov000_0216fd80(Struct_ov000_0216fd80*, int);
 extern "C" char* GetBattleMessageString_ov000_0216fcfc(void*, int);
-#if !defined(jpn)
 extern "C" void StartMessage_0204500c(MessageWindow_02021b84*, char*, int, int);
-#endif
 extern "C" void UpdateCombatantMotions_ov025_021eedb0(char*);
 extern "C" void UpdateRedirectSequence_ov025_021dcf14(Struct_ov000_021537b8*);
 extern "C" void UpdateReflectSequence_ov025_021de124(Struct_ov000_021537b8*);
@@ -123,9 +86,6 @@ extern "C" void func_ov025_021db7f8(Struct_ov000_021537b8*);
 extern "C" void SetBattleSceneState_ov000_02160d80(void*, int);
 inline unsigned int inline_ov025_021db038(unsigned int arg0) { return (arg0 + 3) & ~3; }
 
-#if defined(jpn)
-extern "C" void StartMessage_0204500c(MessageWindow_02021b84*,char*,int);
-#endif
 // USA: UpdateBattleActionState_ov025_021db038
 extern "C" ARM void UpdateBattleActionState_ov025_021db038(Struct_ov000_021537b8* battleScene) {
     Struct_ov025_021db038* actionMessages;
@@ -197,11 +157,7 @@ extern "C" ARM void UpdateBattleActionState_ov025_021db038(Struct_ov000_021537b8
             char* messageText = (char*)battleScene->workAllocator_30_.Allocate(inline_ov025_021db038(messageLength - 1));
             if (!messageText) return;
             sprintf(messageText, messageFormat, firstPartyMember->baseStats_);
-#if defined(jpn)
-            StartMessage_0204500c(messageWindow, messageText, 0);
-#else
             StartMessage_0204500c(messageWindow, messageText, 0, 0xe3);
-#endif
 
             messageWindow->isOpen_998_ = 1;
             return;

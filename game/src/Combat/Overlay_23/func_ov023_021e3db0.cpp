@@ -1,8 +1,4 @@
-#if defined(jpn)
-enum {Enum_ov023_021e3db0_296=0x124, Enum_ov023_021e3db0_304=0x12c, Enum_ov023_021e3db0_1252=0x4e0};
-#else
 enum {Enum_ov023_021e3db0_296=0x128, Enum_ov023_021e3db0_304=0x130, Enum_ov023_021e3db0_1252=0x4e4};
-#endif
 #include <globaldefs.h>
 #include "GameState/GameState.h"
 

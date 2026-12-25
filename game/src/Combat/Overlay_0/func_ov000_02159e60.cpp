@@ -1,10 +1,6 @@
 #include <globaldefs.h>
 
-#if defined(jpn)
-#define REGION_OFFSET_0 0x8b8
-#else
 #define REGION_OFFSET_0 0x950
-#endif
 
 
 extern "C" void* GetPartyMemberDataByIndex_ov000_02153710(void*);

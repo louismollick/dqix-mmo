@@ -12,11 +12,7 @@ struct Struct_ov004_021666bc {
 };
 extern struct Struct_ov004_021666bc* gQuestList_ov004_0217101c;
 
-#if defined(jpn)
-enum { Enum_ov004_021666bc_0 = 1 };
-#else
 enum { Enum_ov004_021666bc_0 = 0 };
-#endif
 
 // USA: GetSelectedQuestNumber_ov004_021666bc
 #pragma optimize_for_size off

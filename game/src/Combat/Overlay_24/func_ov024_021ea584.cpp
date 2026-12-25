@@ -37,11 +37,7 @@ struct Struct_ov024_021ea584_2 {
     unsigned int unknown_2f_4_ : 4;
 };
 struct Struct_ov024_021ea584_4 : GameObject {
-#if defined(jpn)
-    unsigned char unknown_13c_[8];
-#else
     unsigned char unknown1_13c_[0x14];
-#endif
     unsigned char* unknown_150_;
 };
 extern "C" int IsDoubleAttackWeaponEquipped_020850d0(unsigned char*);

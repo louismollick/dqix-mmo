@@ -1,9 +1,5 @@
 #include "NitroSDK/Memory/AllocatorTypes.h"
 
-#if defined(jpn)
-#define func_020afe34 func_020b1900
-#define func_020afe50 func_020b191c
-#endif
 
 extern "C" void* func_020afe34(AllocatorBase*, unsigned int);
 extern "C" void func_020afe50(AllocatorBase*, void*);

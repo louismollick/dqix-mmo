@@ -4,11 +4,7 @@
 extern "C" void func_020489bc(void* arg0);
 extern "C" void ClearSoundHandle_020bc078(int* handle);
 
-#if defined(jpn)
-enum { Enum_02052a4c_0 = 0xc };
-#else
 enum { Enum_02052a4c_0 = 0 };
-#endif
 
 // USA: InitPartyMemberBase_02052a4c
 extern "C" ARM void InitPartyMemberBase_02052a4c(void* partyMember) {

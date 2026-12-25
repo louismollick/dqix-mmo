@@ -1,13 +1,7 @@
 #include <globaldefs.h>
 #include "Input/Input.h"
 
-#if defined(jpn)
-#define func_0206dfb0 func_0206f104
-#endif
 
-#if defined(jpn)
-#define func_0205ec34 func_0205ff20
-#endif
 
 
 
@@ -15,9 +9,6 @@ extern "C" char *GetMessageWindow_020421a0(void);
 extern "C" char *GetZone3D_02012fe4(void);
 extern "C" void *func_0205ec34(void);
 extern "C" void func_ov003_02170960(void *arg0, int arg1, int arg2);
-#if defined(jpn)
-extern "C" void func_ov003_021701e4(void *arg0, int arg1);
-#endif
 
 struct Struct_ov003_0216efdc_2;
 struct Struct_ov003_0216efdc_3;
@@ -31,11 +22,7 @@ struct Struct_ov003_0216efdc_3 {
 };
 
 struct Struct_ov003_0216efdc_4 {
-#if defined(jpn)
-    char unknown_0_[0x868];
-#else
     char unknown1_0_[0x998];
-#endif
     int unknown_998_;
     char unknown_99c_[4];
     int unknown_9a0_;
@@ -71,11 +58,7 @@ struct Struct_ov003_0216efdc {
     void *pLayout_d4_;
 };
 
-#if defined(jpn)
-enum { Enum_ov003_0216efdc_6208 = 0x1860 };
-#else
 enum { Enum_ov003_0216efdc_6208 = 0x1840 };
-#endif
 
 // USA: func_ov003_0216efdc
 extern "C" ARM void func_ov003_0216efdc(Struct_ov003_0216efdc *arg0) {
@@ -105,11 +88,7 @@ extern "C" ARM void func_ov003_0216efdc(Struct_ov003_0216efdc *arg0) {
             return;
         }
         SetFlag_0206df6c(var6, (unsigned char *) var6 + 0x8c, 0x783, 1);
-#if defined(jpn)
-        func_ov003_021701e4(arg0, 0x1f);
-#else
         func_ov003_02170960(arg0, 0x1f, 0);
-#endif
         var0->unknown_998_ = 1;
         arg0->flags_20_ |= 1;
         arg0->step_2_ = 0x65;

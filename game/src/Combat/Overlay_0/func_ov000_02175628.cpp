@@ -1,9 +1,6 @@
 #include <globaldefs.h>
 #include "GameState/GameState.h"
 
-#if defined(jpn)
-#define func_02053c6c func_02054fe4
-#endif
 
 extern "C" void* GetParty_02010828(GameState* gameState);
 extern "C" void* func_02053c6c(unsigned char* gameObject);
@@ -22,11 +19,7 @@ extern "C" ARM void func_ov000_02175628(void* arg0) {
             continue;
         }
         void* var6 = func_02053c6c((unsigned char*)var5);
-#if defined(jpn)
-        enum { Enum_ov000_02175628_2380 = 0x8b4 };
-#else
         enum { Enum_ov000_02175628_2380 = 0x94c };
-#endif
         signed char var7 = (signed char)*(int*)((char*)var6 + Enum_ov000_02175628_2380);
         if (var7 == 5) {
             continue;

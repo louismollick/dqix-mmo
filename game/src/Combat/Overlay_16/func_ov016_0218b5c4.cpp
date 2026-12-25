@@ -8,15 +8,7 @@
 #include "Input/Input.h"
 #include "Filesystem/FileIO.h"
 
-#if defined(jpn)
-#define func_02012da4 func_02012b6c
-#endif
 
-#if defined(jpn)
-#define data_ov016_0219cfc0 data_ov016_0219cee0
-#define data_ov016_0219cfc6 data_ov016_0219cee9
-#define data_ov016_0219d022 data_ov016_0219ceef
-#endif
 
 struct Struct_02013fb4;
 struct Struct_020e57e0 { int unknown_0_[3]; };
@@ -119,15 +111,9 @@ extern "C" void LoadSoundEffectSet_0205ea20(void* arg0, int soundSet);
 extern "C" void OpenMusicArchive_0209c290(void* manager);
 extern "C" void func_02012da4(AllocatorUnion* arg0, void* arg1);
 extern "C" void LoadFileTables_020a0c0c();
-#if defined(jpn)
-extern "C" void PlayTwoScreenMovie_ov016_0218d2f4(char* arg0, char* arg1, Struct_ov016_0218b5c4* arg2, Struct_ov016_0218b5c4_2* arg3, int arg4);
-extern "C" void func_ov016_0218caa8(char* arg0, Struct_ov016_0218b5c4* arg1, Struct_ov016_0218b5c4_2* arg2, int arg3);
-#define SCRIPT_ARG_0218b5c4
-#else
 extern "C" void PlayTwoScreenMovie_ov016_0218d2f4(char* topScreenPath, char* bottomScreenPath, Struct_ov016_0218b5c4* allocator, Struct_ov016_0218b5c4_2* entry, int arg4, Struct_020e57e0* subtitles);
 extern "C" void func_ov016_0218caa8(char* arg0, Struct_ov016_0218b5c4* arg1, Struct_ov016_0218b5c4_2* arg2, int arg3, Struct_020e57e0* arg4);
 #define SCRIPT_ARG_0218b5c4 , &subtitles
-#endif
 
 extern AllocatorUnion gMainHeap_02114e20;
 extern char gMusicManager_02109bf4;
@@ -148,14 +134,10 @@ extern "C" ARM void RunMovieScene_ov016_0218b5c4(Struct_ov016_0218b5c4* allocato
     char bottomScreenPath[0x50];
     Struct_ov016_0218b5c4_3 list;
     char entryText[0x30];
-#if !defined(jpn)
     Struct_020e57e0 subtitles;
-#endif
     char topOnlyPath[0x28];
     char bottomOnlyPath[0x28];
-#if !defined(jpn)
     unsigned int fileSize;
-#endif
 
     GameState* gameState = GameState::GetInstance();
     WriteBrightnessRegister_020c39a0((short*)0x400006c, -16);
@@ -244,7 +226,6 @@ extern "C" ARM void RunMovieScene_ov016_0218b5c4(Struct_ov016_0218b5c4* allocato
         WriteBrightnessRegister_020c39a0((short*)0x400106c, -16);
     }
 
-#if !defined(jpn)
     func_020e57e0(&subtitles);
     BackgroundLoader::GetInstance();
     if (id > 0) {
@@ -264,7 +245,6 @@ extern "C" ARM void RunMovieScene_ov016_0218b5c4(Struct_ov016_0218b5c4* allocato
         }
         BackgroundLoader::RemoveLockGlobal();
     }
-#endif
     func_02029060();
     FlushScreenBitmap_02029088();
     Swap3DBuffers_020d86d0(0, 1);
@@ -281,7 +261,6 @@ extern "C" ARM void RunMovieScene_ov016_0218b5c4(Struct_ov016_0218b5c4* allocato
         WriteBrightnessRegister_020c39a0((short*)0x400106c, -16);
         Struct_ov016_0218b5c4_2* entry = FindMovieEntryById_ov016_0218e124((Struct_ov016_0218b5c4_6**)&list, id);
         if (entry != 0) {
-#if !defined(jpn)
             if (entry->isSoundReloaded_11_ != 0) {
                 StopMusic_0209c678((MusicManager_02109bf4_4*)&gMusicManager_02109bf4, 0);
                 StopStream_0203ad88(&gMusicManager_02109bf4, 0, 0);
@@ -292,7 +271,6 @@ extern "C" ARM void RunMovieScene_ov016_0218b5c4(Struct_ov016_0218b5c4* allocato
                 InitMusicManager_0209c174((MusicManager_02000c9c_16*)&gMusicManager_02109bf4);
                 func_0209c2b8(&gMusicManager_02109bf4);
             }
-#endif
             if (entry->pTopScreenFileName_8_ != 0 && entry->pBottomScreenFileName_c_ != 0) {
                 SetMainScreenOnTop_ov016_0218bc70(1);
                 sprintf(topScreenPath, data_ov016_0219d022, entry->pTopScreenFileName_8_);
@@ -307,7 +285,6 @@ extern "C" ARM void RunMovieScene_ov016_0218b5c4(Struct_ov016_0218b5c4* allocato
                 sprintf(bottomOnlyPath, data_ov016_0219d022, entry->pBottomScreenFileName_c_);
                 func_ov016_0218caa8(bottomOnlyPath, allocator, entry, skipMode SCRIPT_ARG_0218b5c4);
             }
-#if !defined(jpn)
             if (entry->isSoundReloaded_11_ != 0) {
                 CloseSoundEffectArchive_0205e8d4(&gSoundEffectManager_02108760);
                 CloseSoundArchive_0203a950(&gMusicManager_02109bf4);
@@ -316,7 +293,6 @@ extern "C" ARM void RunMovieScene_ov016_0218b5c4(Struct_ov016_0218b5c4* allocato
                 LoadSoundEffectSet_0205ea20(&gSoundEffectManager_02108760, 100);
                 OpenMusicArchive_0209c290(&gMusicManager_02109bf4);
             }
-#endif
         }
     }
 

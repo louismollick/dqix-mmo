@@ -2,9 +2,6 @@
 #include "GameState/Field3b0.h"
 #include "GameState/GameState.h"
 
-#if defined(jpn)
-#define func_020100bc func_0200ff18
-#endif
 
 struct Struct_ov001_0215af34;
 extern "C" void SetScriptRefFloat_ov017_021d6148(Struct_ov001_0215af34* value, unsigned int number);

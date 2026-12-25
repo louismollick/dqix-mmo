@@ -1,13 +1,7 @@
 #include <globaldefs.h>
 
-#if defined(jpn)
-struct Struct_ov004_0217101c { unsigned int unknown_0_; char* pQuestList_4_; };
-extern Struct_ov004_0217101c gQuestList_ov004_0217101c;
-#define CONTEXT_VALUE gQuestList_ov004_0217101c.pQuestList_4_
-#else
 extern char* gQuestList_ov004_0217101c;
 #define CONTEXT_VALUE gQuestList_ov004_0217101c
-#endif
 extern "C" void* func_ov023_021f6524(void* arg0, int arg1);
 
 struct Struct_ov004_02166730 { char unknown_0_[0x5c]; short page_5c_; short pageCount_5e_; };
@@ -25,11 +19,7 @@ extern "C" unsigned int GetMenuGridCell_ov023_021f9b6c(struct MenuGrid_ov004_021
 
 extern "C" void* GetMenuObjectList_ov011_021849c8(void* menu);
 extern "C" void* FindMenuObjectById_ov023_021f6880(void* objectList, int id);
-#if defined(jpn)
-extern "C" unsigned int func_ov023_021f6f10(void* arg0);
-#else
-extern "C" int func_ov024_021f6f10(void* arg0);
-#endif
+extern "C" int func_ov023_021f6f10(void* arg0);
 extern "C" void* FindMenuWindowForText_ov023_021f9cb8(void* grid, void* menu, void* textObject);
 extern "C" int HighlightMenuTextLabel_ov023_021f88b8(void* window, void* menu, int textLabelId);
 
@@ -62,11 +52,7 @@ extern "C" ARM int MoveQuestListCursorToQuest_ov004_02166730(void* menu, short q
     void* cursorObject = FindMenuObjectById_ov023_021f6880(objectList, cursorObjectId);
     if (!cursorObject) return (int)cursorObject;
 
-#if defined(jpn)
     int objectType = func_ov023_021f6f10(cursorObject);
-#else
-    int objectType = func_ov024_021f6f10(cursorObject);
-#endif
     if (objectType != 8) return objectType;
 
     void* window = FindMenuWindowForText_ov023_021f9cb8(grid, menu, cursorObject);

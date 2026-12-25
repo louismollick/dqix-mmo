@@ -8,11 +8,7 @@ struct Struct_ov000_021676a8 {
 };
 
 struct Struct_ov000_021676a8_2 {
-#if defined(jpn)
-    char unknown_0_[0x218];
-#else
     char unknown1_0_[0x29c];
-#endif
     Struct_ov000_021676a8* pBattle_29c_;
 };
 

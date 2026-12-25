@@ -1,10 +1,6 @@
 #include <globaldefs.h>
 
-#if defined(jpn)
-#define REGION_OFFSET_0 0x1fa7
-#else
 #define REGION_OFFSET_0 0x1d6f
-#endif
 
 
 struct ItemTable_0201099c_10;

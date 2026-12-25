@@ -20,11 +20,7 @@ struct Struct_ov023_021e4c18 {
     void* pSpriteSet_c8_;
     char unknown_cc_[0xd4 - 0xcc];
     char unknown_d4_[1];
-#if defined(jpn)
-    char unknown_d5_[0x130 - 0xd5];
-#else
     char unknown1_d5_[0x134 - 0xd5];
-#endif
 
     int unknown_134_;
     char unknown_138_[0x4e5 - 0x138];
@@ -33,22 +29,14 @@ struct Struct_ov023_021e4c18 {
     int selectableCount_4e8_;
     int selectableMembers_4ec_[4];
     int memberIndex_4fc_;
-#if defined(jpn)
-    char unknown1_4fc_[0x56c - 0x4fc];
-#else
     char unknown_500_[0x634 - 0x500];
-#endif
 
     unsigned short flags_634_;
 };
 
 // USA: SwitchEquipMenuMember_ov023_021e4c18
 extern "C" ARM void SwitchEquipMenuMember_ov023_021e4c18(struct Struct_ov023_021e4c18* equipMenu) {
-#if defined(jpn)
- enum {Enum_ov023_021e4c18_3716=0xe80, Enum_ov023_021e4c18_15820=0x3d44};
-#else
  enum {Enum_ov023_021e4c18_3716=0xe84, Enum_ov023_021e4c18_15820=0x3dcc};
-#endif
     unsigned short menuFlags = equipMenu->flags_634_;
     if (menuFlags & 0x40) return;
     if (!(menuFlags & 0x80)) return;
@@ -97,11 +85,7 @@ extern "C" ARM void SwitchEquipMenuMember_ov023_021e4c18(struct Struct_ov023_021
         }
     }
 
-#if defined(jpn)
-
-#else
     func_ov023_021e2ce8(equipMenu->selectableMembers_4ec_[memberSlot], equipMenu->pSpriteSet_c8_);
-#endif
 
     member = gameState->GetGameObjectByIndex(equipMenu->selectableMembers_4ec_[memberSlot]);
     unsigned short classFlags = member->obj3D_.unknown_0_;

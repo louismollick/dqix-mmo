@@ -10,11 +10,7 @@ struct Struct_ov000_0217fbf4 {
     unsigned char unknown_24_;
     char unknown_25_[0x4c - 0x25];
     int unknown_4c_;
-#if defined(jpn)
-    char unknown_50_[0x488 - 0x50];
-#else
     char unknown1_50_[0x448 - 0x50];
-#endif
 };
 
 struct Struct_ov000_0217fbf4_2 {

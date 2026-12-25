@@ -3,15 +3,8 @@
 #include "Input/Input.h"
 #include "Resource/StringList.h"
 
-#if defined(jpn)
-#define func_02053c6c func_02054fe4
-#endif
 
-#if defined(jpn)
-enum {Enum_ov000_0217ae90_130=0xc2,Enum_ov000_0217ae90_1085=0x47d,Enum_ov000_0217ae90_7538=0x1faa};
-#else
 enum {Enum_ov000_0217ae90_130=0x82,Enum_ov000_0217ae90_1085=0x43d,Enum_ov000_0217ae90_7538=0x1d72};
-#endif
 struct Struct_ov000_0217ae90_2 {
     char unknown_0_[8];signed char windowStack_8_[8];signed char windowStackTop_10_;char unknown_11_[3];
     signed char commandType_14_;unsigned char enemyTargetSlot_15_;short abilityIndex_16_;
@@ -28,11 +21,7 @@ struct Struct_ov000_021682ec_5 {
     char unknown_43e_[6];unsigned char isTargetListReopening_444_;
 };
 struct Struct_ov000_0217ab8c_2 {char unknown_0_[Enum_ov000_0217ae90_7538];unsigned short flags_1d72_;};
-#if defined(jpn)
-struct Struct_ov000_02184294 {Struct_ov000_0217ab8c_2* pBattleUI_8_;void* unknown_0_;int unknown_8_;};
-#else
 struct Struct_ov000_02184294 {void* unknown_0_;int unknown_4_;Struct_ov000_0217ab8c_2* pBattleUI_8_;};
-#endif
 struct Struct_ov000_0217ae90 {char unknown_0_[0x3b];unsigned char unknown_3b_0_:3,isCoupDeGraceReady_3b_3_:1,unknown_3b_4_:4;};
 struct Struct_ov000_0215ed8c_4 {char unknown_0_[0x138];Struct_ov000_0217ae90* pCurrentStats_138_;};
 extern Struct_ov000_02184294 data_ov000_02184294;

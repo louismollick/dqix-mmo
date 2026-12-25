@@ -33,11 +33,7 @@ struct Struct_ov017_021b2fac_4 {
     short objectIndex_4_;
     char unknown_6_[0x9c - 6];
     unsigned short tintColor_9c_;
-#if defined(jpn)
-    char unknown_9e_[0x144 - 0x9e];
-#else
     char unknown1_9e_[0x150 - 0x9e];
-#endif
     struct Struct_ov017_021b2fac_2* pPartyMemberData_150_;
     struct Struct_ov017_021b2fac_3* pModelMemory_154_;
     char unknown_158_[0x1c4 - 0x158];
@@ -67,13 +63,7 @@ extern "C" void SetMotion_02033b88(Struct_02010604*, int);
 extern "C" void SetFadeInOnMove_02039d48(unsigned char*);
 extern "C" void RequestCombatantStatusLooks_ov017_02191fec(void* gameResources, int combatantIndex);
 
-#if defined(jpn)
-#define data_ov017_021d7a78 data_ov017_021d81c8
-#define data_ov017_021d7a9c data_ov017_021d81dc
-enum { Enum_ov017_021b2fac_184 = 0xa4, Enum_ov017_021b2fac_36 = 0x20, Enum_ov017_021b2fac_17 = 0xc };
-#else
 enum { Enum_ov017_021b2fac_184 = 0xb8, Enum_ov017_021b2fac_36 = 0x24, Enum_ov017_021b2fac_17 = 0x11 };
-#endif
 extern char data_ov017_021d7a78[];
 extern char data_ov017_021d7a8c[];
 extern char data_ov017_021d7a9c[];
@@ -123,11 +113,7 @@ extern "C" ARM void UpdatePartyMemberModelLoadTask_ov017_021b2fac(struct Struct_
             clearedModelMemory = partyMemberBase->pModelMemory_154_;
             ((SafeAllocator*)((char*)clearedModelMemory + 4))->Reset();
             ((SafeAllocator*)((char*)clearedModelMemory + 0x18))->Reset();
-#if defined(jpn)
-            task->loadTaskId_10_ = loader->QueueLoadFile(data_ov017_021d7a78, 0);
-#else
             task->loadTaskId_10_ = loader->QueueLoadFileInGP2(data_ov017_021d7a78, data_ov017_021d7a8c, 0);
-#endif
             task->step_a_ = 4;
         } else if (func_ov017_021b3444(task) != 0) {
             task->step_a_ = 1;
@@ -231,7 +217,3 @@ extern "C" ARM void UpdatePartyMemberModelLoadTask_ov017_021b2fac(struct Struct_
     }
 }
 
-#if defined(jpn)
-#undef data_ov017_021d7a78
-#undef data_ov017_021d7a9c
-#endif

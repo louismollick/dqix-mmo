@@ -2,11 +2,7 @@
 #include "World/Zone3D.h"
 #include "World/Zone3DTypes.h"
 #include <globaldefs.h>
-#if defined(jpn)
-enum { Enum_02024d94_1004 = 0xc, Enum_02024d94_8192 = 0x2400, Enum_02024d94_12 = 0x4c };
-#else
 enum { Enum_02024d94_1004 = 0x3ec, Enum_02024d94_8192 = 0x2000, Enum_02024d94_12 = 12 };
-#endif
 
 extern "C" void *GetZone3D_02012fe4();
 extern "C" void func_02027974(void *arg0, int arg1, void *arg2);

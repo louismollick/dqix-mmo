@@ -2,9 +2,6 @@
 #include "Memory/SafeAllocator.h"
 #include "NitroSDK/Memory/AllocatorUnion.h"
 
-#if defined(jpn)
-#define func_02012da4 func_02012b6c
-#endif
 
 extern "C" void func_02012da4(AllocatorUnion*, void*);
 extern AllocatorUnion gMainHeap_02114e20;

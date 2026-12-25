@@ -8,11 +8,7 @@ extern "C" int ReleaseItemInfoPanel_ov023_021dc354(void* panel);
 extern "C" void InitItemInfoPanel_ov023_021dc134(void* panel, int itemId, int isEmbedded);
 extern "C" void AllocateItemInfoPanelBuffers_ov023_021dbfd0(void* panel, void* allocator);
 
-#if defined(jpn)
-#define FIELD_OFFSET(value) ((value) - 0x84)
-#else
 #define FIELD_OFFSET(value) (value)
-#endif
 
 // USA: ReopenItemInfoPanel_ov023_021dc9e8
 extern "C" ARM void ReopenItemInfoPanel_ov023_021dc9e8(void* panel, void* allocator, int itemId, int itemTable, unsigned short addedFlags) {

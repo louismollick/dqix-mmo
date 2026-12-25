@@ -12,9 +12,9 @@ extern "C" void ColorEffect_ConfigureAlphaBlend(unsigned int* out, unsigned char
 // USA: ConfigureAlphaBlend_ov011_021864b0
 extern "C" ARM int ConfigureAlphaBlend_ov011_021864b0(struct ScriptValue_ov011_02184c30* params) {
     int var0 = func_ov011_02184c30(&params[0]);
-    unsigned char var1 = ((Type_ov011_021864b0)func_ov011_02184c30)(&params[1]);
-    unsigned char var2 = ((Type_ov011_021864b0)func_ov011_02184c30)(&params[2]);
-    unsigned char var3 = ((Type_ov011_021864b0)func_ov011_02184c30)(&params[3]);
+    unsigned char var1 = func_ov011_02184c30(&params[1]);
+    unsigned char var2 = func_ov011_02184c30(&params[2]);
+    unsigned char var3 = func_ov011_02184c30(&params[3]);
     int var4 = func_ov011_02184c30(&params[4]);
     if (var0 == 0) {
         ColorEffect_ConfigureAlphaBlend((unsigned int*)0x4000050, var1, var2, var3, var4);

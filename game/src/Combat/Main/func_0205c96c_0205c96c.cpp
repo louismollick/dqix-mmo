@@ -1,11 +1,7 @@
 #include <globaldefs.h>
 #include "Graphics/OBJSpriteSet.h"
 
-#if defined(jpn)
-#define RG(u, j) (j)
-#else
 #define RG(u, j) (u)
-#endif
 
 struct Struct_0205c570;
 extern "C" int GetMessageWindow_020421a0(void);
@@ -14,11 +10,7 @@ extern "C" void SetMessageWindowFrameRect_02042b10(void* messageWindow, void* fr
 extern "C" void DrawWindowFrame_0202f404(void* frame, int isBorderDrawn, int arg2);
 extern "C" void ResetMessageWindowFrameRect_02042b1c(unsigned char* messageWindow);
 extern "C" int IsChoiceListFrameExpanded_0205cde8(unsigned char* choiceList);
-#if defined(jpn)
-extern "C" void func_02046c78(void* arg0, void* arg1, int arg2, int arg3, int arg4, int arg5, int arg6, int arg7);
-#else
 extern "C" void func_02045f3c(void* arg0, void* arg1, int arg2, int arg3, int arg4, int arg5, int arg6, int arg7, int arg8, int arg9);
-#endif
 
 struct SpriteAnimationList_0205a254;
 struct Struct_0205c96c {
@@ -88,11 +80,7 @@ extern "C" ARM void DrawChoiceList_0205c96c(unsigned char* choiceList, int arg1)
         if (i == touchedIndex && touchedIndex == cursorIndex) {
             entryColor = 0xf0a;
         }
-#if defined(jpn)
-        func_02046c78(messageWindow, (unsigned short*)(choiceList + 0x120) + *(unsigned short*)(choiceList + 0x1b0 + i * 2), x, y, entryColor, 0xc, 0x14, arg1);
-#else
         func_02045f3c(messageWindow, (unsigned short*)(choiceList + 0x120) + *(unsigned short*)(choiceList + 0x220 + i * 2), x, y, entryColor, 0xc, 0x14, arg1, 1, 0x11);
-#endif
         y += *(int*)(choiceList + 0xd8);
     }
 

@@ -1,18 +1,8 @@
-#if defined(jpn)
-enum {Enum_ov023_021f3fbc_3756=0xe28, Enum_ov023_021f3fbc_21896=0x5778};
-#else
 enum {Enum_ov023_021f3fbc_3756=0xeac, Enum_ov023_021f3fbc_21896=0x5588};
-#endif
 #include <globaldefs.h>
 #include "GameState/GameState.h"
 
-#if defined(jpn)
-#define func_020d6c00 func_020d8608
-#endif
 
-#if defined(jpn)
-#define func_0202ae18 func_0202a9d0
-#endif
 
 extern "C" int IsJinglePlaying_0209ca2c(void* manager);
 extern "C" void CloseResultPanel_ov023_021d8af8(void* resultPanel);

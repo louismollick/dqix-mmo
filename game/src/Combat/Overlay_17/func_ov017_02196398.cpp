@@ -3,9 +3,6 @@
 #include "GameState/GameState.h"
 #include "Resource/Brightness.h"
 
-#if defined(jpn)
-#define func_020100bc func_0200ff18
-#endif
 
 struct Struct_02039df4;
 extern "C" void func_ov017_021973e8(void* arg0);

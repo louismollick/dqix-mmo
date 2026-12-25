@@ -1,24 +1,5 @@
 #include <globaldefs.h>
 #include "std_library_functions.h"
-#if defined(jpn)
-#include "Resource/MessageSystem.h"
-extern "C" int func_02069430(void*, unsigned short);
-
-// JPN: func_0206c730
-extern "C" ARM unsigned short* func_0206c730(void* arg0, unsigned short arg1, unsigned short* arg2) {
-    MessageWindow_02021b84* var0 = static_cast<MessageWindow_02021b84*>(arg0);
-    if (!arg2) return NULL;
-    if (!func_02069430(arg0, arg1)) return NULL;
-    unsigned int var1 = 0;
-    while (arg2) {
-        if (*arg2 == arg1) return arg2;
-        var1++;
-        arg2++;
-        if (var0->unknown_34_ < var1) break;
-    }
-    return NULL;
-}
-#else
 
 struct FontGlyph_0204254c {
     int unknown_0_;
@@ -74,4 +55,3 @@ extern "C" ARM int FindControlCode_0206ac94(void* window, unsigned short code, u
     return 0;
 }
 
-#endif

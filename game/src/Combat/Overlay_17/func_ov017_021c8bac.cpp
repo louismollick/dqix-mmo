@@ -1,18 +1,8 @@
 #include <globaldefs.h>
 
-#if defined(jpn)
-#define func_ov017_021b8478 func_ov017_021b8988
-#endif
 
-#if defined(jpn)
-#define func_ov017_021b8468 func_ov017_021b8978
-#endif
 
-#if defined(jpn)
-enum { Enum_ov017_021c8bac_14104 = 0x3508 };
-#else
 enum { Enum_ov017_021c8bac_14104 = 0x3718 };
-#endif
 
 extern "C" void* func_ov017_021b8478(void* battleManager);
 extern "C" void* func_ov017_021b8468(void* battleManager);

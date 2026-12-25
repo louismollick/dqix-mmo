@@ -2,16 +2,9 @@
 #include "GameState/GameState.h"
 #include "Resource/GameResources.h"
 
-#if defined(jpn)
-#define func_0202ae18 func_0202a9d0
-#endif
 
 struct Struct_02010604;
-#if defined(jpn)
-enum { Enum_ov017_0219cdc0_396 = 0x180 };
-#else
 enum { Enum_ov017_0219cdc0_396 = 0x18c };
-#endif
 extern "C" void* func_0202ae18();
 extern "C" int GetProtagonistObjectIndex_020100a8(GameState*);
 extern "C" void RevivePartyMember_02048150(GameObject*, int, int);

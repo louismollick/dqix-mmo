@@ -1,11 +1,6 @@
 #include <globaldefs.h>
-#if defined(jpn)
-#define ALLOC_OFFSET 0x1f4
-#define RESET_OFFSET 0x208
-#else
 #define ALLOC_OFFSET 0x264
 #define RESET_OFFSET 0x278
-#endif
 #include "std_library_functions.h"
 #include "Memory/SafeAllocator.h"
 #include "Resource/StringList.h"

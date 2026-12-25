@@ -5,9 +5,6 @@
 #include "World/Object3D.h"
 #include "Input/Input.h"
 
-#if defined(jpn)
-#define func_0205ec34 func_0205ff20
-#endif
 
 
 extern "C" int GetMessageWindow_020421a0(void);
@@ -52,13 +49,8 @@ extern int gSoundEffectManager_02108760;
 extern char gGestureLoopAnimationName_020f0481;
 extern char data_020f0486;
 
-#if defined(jpn)
-#define OBJECT_OFFSET(offset) ((offset) - 0xc)
-#define GLOBAL_ACTIVE_OFFSET 0x17e1
-#else
 #define OBJECT_OFFSET(offset) (offset)
 #define GLOBAL_ACTIVE_OFFSET 0x19b1
-#endif
 
 // USA: UpdateGesture_02053634
 extern "C" ARM void UpdateGesture_02053634(void* gameObject) {
@@ -139,7 +131,7 @@ extern "C" ARM void UpdateGesture_02053634(void* gameObject) {
                 }
             }
 
-            struct Struct_020e7c94* gestureSound = data_020e7c94;
+            struct Struct_020e7c94* gestureSound; gestureSound = data_020e7c94;
             for (; gestureSound->gestureId_0_ > 0; gestureSound++) {
                 if (gestureSound->gestureId_0_ != GetCurrentGestureId_02053604((signed char*)gameObjectBytes)) continue;
                 void* handle = 0;

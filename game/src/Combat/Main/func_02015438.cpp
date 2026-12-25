@@ -20,11 +20,7 @@ extern "C" void RunPendingZoneRequests_0201bdac(unsigned char*);
 
 // USA: UpdateZone_02015438
 extern "C" ARM void UpdateZone_02015438(Zone3D* zone) {
-#if defined(jpn)
-    enum { Enum_02015438_1788 = 0x4ec };
-#else
     enum { Enum_02015438_1788 = 0x6fc };
-#endif
     GameState* gameState = GameState::GetInstance();
     if (*(int*)&zone->unk_428[0] == 0)
         return;

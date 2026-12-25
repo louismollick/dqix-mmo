@@ -16,61 +16,19 @@
 #include "Resource/GameStrings.h"
 #include "NitroSDK/Graphics3D/Graphics3D.h"
 
-#if defined(jpn)
-#define func_02032370 func_02031ea8
-#endif
 
-#if defined(jpn)
-#define func_02013750 func_02013518
-#endif
 
-#if defined(jpn)
-#define func_020d6c00 func_020d8608
-#endif
 
-#if defined(jpn)
-#define func_020ca458 func_020cbf24
-#endif
 
-#if defined(jpn)
-#define func_020c555c func_020c7028
-#endif
 
-#if defined(jpn)
-#define func_0206dfb0 func_0206f104
-#endif
 
-#if defined(jpn)
-#define func_0205ec34 func_0205ff20
-#endif
 
-#if defined(jpn)
-#define func_02053c6c func_02054fe4
-#endif
 
-#if defined(jpn)
-#define func_0203bd08 func_0203b760
-#endif
 
-#if defined(jpn)
-#define func_0202ae24 func_0202a9dc
-#endif
 
-#if defined(jpn)
-#define func_0202ae18 func_0202a9d0
-#endif
 
-#if defined(jpn)
-#define func_02012da4 func_02012b6c
-#endif
 
-#if defined(jpn)
-#define func_02011584 func_020112f4
-#endif
 
-#if defined(jpn)
-#define func_020c51dc func_020c6ca8
-#endif
 
 
 
@@ -226,11 +184,7 @@ struct Struct_02057930;
 extern "C" void ResetEffectManager_02057930(Struct_02057930*);
 extern "C" void ClearEffectManager_02057978(Struct_02057930*);
 extern "C" void* GetActiveZones_02027ca4();
-#if defined(jpn)
-extern "C" void func_02028894(void* arg0, void* arg1);
-#else
 extern "C" void func_02028894(void* arg0, void* arg1, void* arg2);
-#endif
 extern "C" void ResetActiveZones_020287b4(void* zones);
 extern "C" void* GetBattleNumberPopups_02039e70();
 extern "C" void ResetBattleNumberPopups_02039e7c(void* popups);
@@ -415,16 +369,10 @@ struct Struct_ov017_0218b688_5 {
     SafeAllocator unknown_c4_;
     char unknown_d8_[0x150 - 0xd8];
     char unknown_150_[0x27c - 0x150];
-#if !defined(jpn)
     char unknown_27c_[0x2cc - 0x27c];
-#endif
     char textureArena_2cc_[0x87c - 0x2cc];
     char messageTextureArena_87c_[0xf0c - 0x87c];
-#if defined(jpn)
-    char unknown_f0c_[0x28f8 - 0xebc];
-#else
     char unknown_f0c_[0x2b08 - 0xf0c];
-#endif
     int allocatorLayout_2b08_;
     char unknown_2b0c_[0x2b90 - 0x2b0c];
     Struct_02012fa4 sprites_2b90_[0x12];
@@ -446,29 +394,17 @@ struct Struct_ov017_0218b688_5 {
     char* pEventTask_3734_;
     char unknown_3738_[0x373c - 0x3738];
     Struct_01ff91ac_17 modelLoadTasks_373c_[4];
-#if defined(jpn)
-    char unknown_364c_[0x3b3c - 0x385c];
-#else
     char unknown_385c_[0x3b4c - 0x385c];
-#endif
     void* pMenuTask_3b4c_;
     char unknown_3b50_[0x3b60 - 0x3b50];
     char* pWingsAndHaloTask_3b60_;
     char unknown_3b64_[0x4324 - 0x3b64];
     int isExitRequested_4324_;
-#if defined(jpn)
-    char unknown_4108_[0x4434 - 0x4328];
-#else
     char unknown_4328_[0x44c4 - 0x4328];
-#endif
     void* unknown_44c4_;
 };
 
-#if defined(jpn)
-enum { Enum_ov017_0218b688_15820 = 0x3d44, Enum_ov017_0218b688_396 = 0x180, Enum_ov017_0218b688_24 = 0x10 };
-#else
 enum { Enum_ov017_0218b688_15820 = 0x3dcc, Enum_ov017_0218b688_396 = 0x18c, Enum_ov017_0218b688_24 = 0x18 };
-#endif
 #define IS_OBJ_FLAG2_SET(h) ((h)->pEquipMenuUI_0_ != 0 ? ((*(int*)((h)->pEquipMenuUI_0_ + Enum_ov017_0218b688_15820) & 2) ? 1 : 0) : 0)
 
 // USA: RunGameLoop_ov017_0218b688
@@ -601,14 +537,12 @@ extern "C" ARM void RunGameLoop_ov017_0218b688(Struct_ov017_0218b688_5* gameReso
     LoadWeaponPlacements_02099f6c((char*)GetWeaponPlacements_02099f60());
     ((SPRSprite*)(&gameResources->sprites_2b90_[11]))->Reset();
     int isAllocatorCreated = 0;
-#if !defined(jpn)
     InitializeGameStrings();
     void* stringMemory = AllocateRoundedSize_02012d88((AllocatorUnion*)&gMainHeap_02114e20, 0x1866);
     if (stringMemory != 0) {
         ReserveGameStringMemory((void*)(stringMemory), 0x1866);
     }
     LoadGameStrings();
-#endif
     if (GetGameMode_0200fb9c((char*)gameState) == 9) {
         isAllocatorCreated = 1;
         gameResources->unknown_c4_.CreateTypeA(AllocateRoundedSize_02012d88((AllocatorUnion*)&gMainHeap_02114e20, 0x30000), 0x30000);
@@ -784,11 +718,7 @@ extern "C" ARM void RunGameLoop_ov017_0218b688(Struct_ov017_0218b688_5* gameReso
     void* effectManager = GetEffectManager_02057924();
     ResetEffectManager_02057930((Struct_02057930*)effectManager);
     void* zones = GetActiveZones_02027ca4();
-#if defined(jpn)
-    func_02028894(zones, gameResources->unknown_d8_);
-#else
     func_02028894(zones, gameResources->unknown_d8_, gameResources->unknown_27c_);
-#endif
     void* popups = GetBattleNumberPopups_02039e70();
     ResetBattleNumberPopups_02039e7c(popups);
     void* messageWindow = GetMessageWindow_020421a0();
@@ -985,9 +915,7 @@ extern "C" ARM void RunGameLoop_ov017_0218b688(Struct_ov017_0218b688_5* gameReso
         func_ov017_0219a18c(gameResources);
         UploadBGScreenBuffers_0203ba74(bgVRAMManager);
         func_02027438(gameResources->pSubScreenDisplay_36d0_);
-#if !defined(jpn)
         ScrollMapNamePlate_020275e4((Struct_020275e4*)gameResources->pSubScreenDisplay_36d0_);
-#endif
         if (hasExtraSleeps != 0) {
             SleepOrCycleCurrentContext_020d9834(1);
         }
@@ -1054,9 +982,7 @@ extern "C" ARM void RunGameLoop_ov017_0218b688(Struct_ov017_0218b688_5* gameReso
     ClearOverlayStack_020a1de4();
     *(volatile unsigned int*)0x4000000 &= ~0xe000;
     data_ov017_021d82e0.gameResources_4_ = 0;
-#if !defined(jpn)
     DestroyGameStrings();
-#endif
     SafeAllocator::GetLiveCount();
     SetResources_0200fb84((int*)gameState, 0);
     InitFollowCamera_020a2010(camera);
@@ -1064,7 +990,3 @@ extern "C" ARM void RunGameLoop_ov017_0218b688(Struct_ov017_0218b688_5* gameReso
     InitCamera_0202df68(camera);
 }
 
-void force_emission_of_vector3_copy_assignment_operator(Vector3fix* a)
-{
-    *a = *a;
-}

@@ -4,12 +4,7 @@
 #include <globaldefs.h>
 #include "Input/Input.h"
 
-#if defined(jpn)
-#define func_020d6c00 func_020d8608
-#endif
 
-#if defined(jpn)
-#endif
 
 struct TextWindowManager_0205de24_2;
 struct Struct_0205c570;
@@ -40,17 +35,6 @@ extern "C" char gSoundEffectManager_02108760[];
 extern "C" unsigned short gPartyMemberCardPaletteIndices_ov002_0216cca4[];
 extern "C" unsigned short gPartyMemberCardPaletteColor_ov002_0216cc86[];
 
-#if defined(jpn)
-#define OFF_STATE_02164d14 0x1a88
-#define OFF_NEXT_02164d14 0x1a80
-#define OFF_LIST_02164d14 0xe20
-#define OFF_SEL_02164d14 0x1abe
-#define OFF_FLAGS_02164d14 0x22ac
-#define K_0E_02164d14 0xf
-#define K_0F_02164d14 0x10
-#define K_29_02164d14 0x2c
-#define K_2B_02164d14 0x2e
-#else
 #define OFF_STATE_02164d14 (0x1000 + 0xbc0)
 #define OFF_NEXT_02164d14 (0x1000 + 0xbb8)
 #define OFF_LIST_02164d14 (0x2c8 + 0xc00)
@@ -60,7 +44,6 @@ extern "C" unsigned short gPartyMemberCardPaletteColor_ov002_0216cc86[];
 #define K_0F_02164d14 0xf
 #define K_29_02164d14 0x29
 #define K_2B_02164d14 0x2b
-#endif
 
 struct Struct_ov002_02164d14 {
     char unknown_0_[0x60];

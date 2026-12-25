@@ -1,19 +1,9 @@
-#if defined(jpn)
-#define R(j,u) (j)
-#define func_ov013_021864f0 func_ov013_02187820
-#define func_ov013_0218678c func_ov013_02187ab8
-#define func_ov013_0218683c func_ov013_02187b68
-#else
 #define R(j,u) (u)
-#endif
 #include <globaldefs.h>
 #include "GameState/GameState.h"
 #include "Filesystem/BackgroundLoader.h"
 #include "Resource/Brightness.h"
 
-#if defined(jpn)
-#define func_020d6c00 func_020d8608
-#endif
 
 struct TextWindowManager_0205d6a0;
 extern "C" void CloseTextWindows_0205d6a0(TextWindowManager_0205d6a0*, int);

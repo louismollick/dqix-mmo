@@ -26,16 +26,10 @@ struct Struct_ov004_02167068_2 {
     unsigned char unknown_50_7_ : 1;
 };
 extern void* gQuestList_ov004_0217101c[2];
-#if defined(jpn)
-enum { Enum_ov004_02167068_0 = 1 };
-extern char gQuestMessagePath_ov004_jpn_02170e60[];
-extern char gQuestCancelScriptPath_ov004_jpn_02170e7d[];
-#else
 enum { Enum_ov004_02167068_0 = 0 };
 extern char gQuestMessagePath_ov004_021705a5[];
 extern char gQuestMessageFileName_ov004_021705c0[];
 extern char gQuestCancelScriptPath_ov004_021705d2[];
-#endif
 extern "C" int* GetQuestManager_02094d6c();
 extern "C" int CountQuestMessages_020957f4(void*, Struct_02013fb4*, int);
 extern "C" int QueueQuestSummaryLoad_02095e90(Struct_02095e90*, SafeAllocator*);
@@ -54,11 +48,7 @@ extern "C" ARM int UpdateQuestListLoad_ov004_02167068(void* menu) {
     int* questManager = GetQuestManager_02094d6c();
     int isLoading = 1;
     if (questList->loadStep_50_0_ == 0) {
-#if defined(jpn)
-        questList->loadTaskId_44_ = loader->QueueLoadFile(gQuestMessagePath_ov004_jpn_02170e60, 0);
-#else
         questList->loadTaskId_44_ = loader->QueueLoadFileInGP2(gQuestMessagePath_ov004_021705a5, gQuestMessageFileName_ov004_021705c0, 0);
-#endif
         questList->loadStep_50_0_ = 1;
     } else if (questList->loadStep_50_0_ == 1) {
         if (loader->GetTaskStatus(questList->loadTaskId_44_)) {
@@ -78,11 +68,7 @@ extern "C" ARM int UpdateQuestListLoad_ov004_02167068(void* menu) {
         questList->loadStep_50_0_ = 3;
     } else if (questList->loadStep_50_0_ == 3) {
         if (FinishQuestSummaryLoad_02095ee0((Struct_02095ee0*)questManager) != 1) return isLoading;
-#if defined(jpn)
-        questList->loadTaskId_44_ = loader->QueueLoadFile(gQuestCancelScriptPath_ov004_jpn_02170e7d, 0);
-#else
         questList->loadTaskId_44_ = loader->QueueLoadFile(gQuestCancelScriptPath_ov004_021705d2, 0);
-#endif
         questList->loadStep_50_0_ = 4;
     } else if (questList->loadStep_50_0_ == 4) {
         if (loader->GetTaskStatus(questList->loadTaskId_44_)) {

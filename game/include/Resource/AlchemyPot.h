@@ -10,11 +10,7 @@ struct Struct_02000c9c_5 {
 };
 
 struct Struct_02000c9c {
-#if defined(jpn)
-    char unknown_0_[0x6f0];
-#else
     char unknown1_0_[0x774];
-#endif
     unsigned short unknown_774_;
     char unknown_776_[0x7];
     signed char unknown_77d_;
@@ -39,9 +35,7 @@ struct Struct_02000c9c_4 {
 };
 
 struct Struct_ov006_02154614 {
-#if !defined(jpn)
     char unknown_0_[3][0x80];
-#endif
     SafeAllocator* unknown_180_;
     SafeAllocator* pItemDataAllocator_184_;
     SafeAllocator* pNextItemDataAllocator_188_;

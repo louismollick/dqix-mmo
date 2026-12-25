@@ -3,24 +3,14 @@
 #include "Input/Input.h"
 
 struct Struct_ov000_0217b380_2 {
-#if defined(jpn)
-    char unknown_0_[0x1faa];
-#else
     char unknown1_0_[0x1d72];
-#endif
     unsigned short flags_1d72_;
 };
 
 struct Struct_ov000_02184294_3 {
-#if defined(jpn)
-    struct Struct_ov000_0217b380_2* pBattleUI_8_;
-    int enemyTargetCount_0_;
-    int panelCount_4_;
-#else
     int enemyTargetCount_0_;
     int panelCount_4_;
     struct Struct_ov000_0217b380_2* pBattleUI_8_;
-#endif
 };
 extern struct Struct_ov000_02184294_3 data_ov000_02184294;
 

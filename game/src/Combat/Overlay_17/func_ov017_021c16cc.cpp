@@ -16,11 +16,7 @@ struct Struct_ov017_021c16cc {
 
 // USA: UpdateFieldObjectReloadTask_ov017_021c16cc
 extern "C" ARM void UpdateFieldObjectReloadTask_ov017_021c16cc(Struct_ov017_021c16cc* task) {
-#if defined(jpn)
- enum {Enum_ov017_021c16cc_1844=0x524};
-#else
  enum {Enum_ov017_021c16cc_1844=0x734};
-#endif
     GameResources* gameResources = GetGameResources();
     int loader = (int)BackgroundLoader::GetInstance();
     signed char step = task->step_8_;

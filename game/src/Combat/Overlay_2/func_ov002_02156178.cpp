@@ -1,10 +1,6 @@
 #include <globaldefs.h>
 
-#if defined(jpn)
-#define RG(usa, jpn) (jpn)
-#else
 #define RG(usa, jpn) (usa)
-#endif
 
 extern "C" int UpdateItemInfoPanel_ov023_021dc488(void* panel);
 

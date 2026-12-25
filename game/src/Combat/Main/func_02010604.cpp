@@ -1,20 +1,10 @@
 #include <globaldefs.h>
 
-#if defined(jpn)
-enum { Enum_02010604_2428 = 0x71c, Enum_02010604_396 = 0x180, Enum_02010604_2432 = 0x720, Enum_02010604_2416 = 0x710, Enum_02010604_3248 = 0xa50, Enum_02010604_3252 = 0xa54, Enum_02010604_3256 = 0xa58, Enum_02010604_1833 = 0x4c9 };
-#else
 enum { Enum_02010604_2428 = 0x97c, Enum_02010604_396 = 0x18c, Enum_02010604_2432 = 0x980, Enum_02010604_2416 = 0x970, Enum_02010604_3248 = 0xcb0, Enum_02010604_3252 = 0xcb4, Enum_02010604_3256 = 0xcb8, Enum_02010604_1833 = 0x729 };
-#endif
 
 #include "GameState/GameState.h"
 
-#if defined(jpn)
-#define func_0205ec34 func_0205ff20
-#endif
 
-#if defined(jpn)
-#define func_0202ae18 func_0202a9d0
-#endif
 
 
 

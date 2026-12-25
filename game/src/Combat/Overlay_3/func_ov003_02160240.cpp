@@ -1,16 +1,9 @@
 #include <globaldefs.h>
 
-#if defined(jpn)
-enum { Enum_ov003_02160240_1187 = 0x2cb };
-enum { Enum_ov003_02160240_804 = 0x20c };
-enum { Enum_ov003_02160240_792 = 0x200 };
-enum { Enum_ov003_02160240_912 = 0x278 };
-#else
 enum { Enum_ov003_02160240_1187 = 0x4a3 };
 enum { Enum_ov003_02160240_804 = 0x324 };
 enum { Enum_ov003_02160240_792 = 0x318 };
 enum { Enum_ov003_02160240_912 = 0x390 };
-#endif
 
 struct MenuLayout_0207fd88;
 extern "C" void CopyMenuLayoutBGScreenDataToVRAM_0207fd88(struct MenuLayout_0207fd88* menuLayout);

@@ -1,11 +1,7 @@
 #include <globaldefs.h>
 #include "Combat/ActorAction.h"
 
-#if defined(jpn)
-enum { Enum_020398b4_620 = 0x260 };
-#else
 enum { Enum_020398b4_620 = 0x26c };
-#endif
 
 // USA: SetLadderAction_020398b4
 extern "C" ARM void SetLadderAction_020398b4(GameObject* object, LadderAction_02037d10* ladderAction) {

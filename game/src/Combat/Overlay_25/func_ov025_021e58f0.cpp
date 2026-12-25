@@ -5,20 +5,10 @@
 #include "World/Zone3DTypes.h"
 #include "Resource/GameResources.h"
 
-#if defined(jpn)
-#define func_ov017_021b8478 func_ov017_021b8988
-#endif
 
-#if defined(jpn)
-#define func_02011584 func_020112f4
-#endif
 
 struct Struct_ov025_021e58f0 {
-#if defined(jpn)
-    char unknown_0_[0xe44];
-#else
     char unknown1_0_[0xec8];
-#endif
     Zone3D unknown_ec8_;
     short unknown_36ec_;
 };

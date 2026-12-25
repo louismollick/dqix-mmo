@@ -3,9 +3,6 @@
 #include "Memory/SafeAllocator.h"
 #include "Resource/GameResources.h"
 
-#if defined(jpn)
-#define func_0202ae18 func_0202a9d0
-#endif
 
 struct ActiveZone_020288e0 {
     unsigned short zoneId_0_;
@@ -14,9 +11,7 @@ struct ActiveZone_020288e0 {
     unsigned short unknown_2_3_ : 13;
     char unknown_4_[0xc];
     SafeAllocator* pMonsterAllocator_10_;
-#if !defined(jpn)
     SafeAllocator* pStringAllocator_14_;
-#endif
     char unknown_18_[0x300];
 };
 
@@ -56,9 +51,7 @@ extern "C" ARM int ActivateZone_02028a54(ActiveZone_020288e0* activeZones, int z
     activeZone->isInUse_2_2_ = 1;
     activeZone->zoneId_0_ = zoneId;
     activeZone->pMonsterAllocator_10_->Reset();
-#if !defined(jpn)
     activeZone->pStringAllocator_14_->Reset();
-#endif
     Struct_02028a54* monsters = (Struct_02028a54*)activeZone->pMonsterAllocator_10_->Allocate(0x1320);
     int monsterIndex = 0;
     if (!monsters) {

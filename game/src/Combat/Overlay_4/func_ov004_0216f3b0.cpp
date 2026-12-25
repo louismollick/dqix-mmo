@@ -19,13 +19,8 @@ extern Struct_ov004_02171048_4 data_ov004_02171048;
 // USA: func_ov004_0216f3b0
 extern "C" ARM int func_ov004_0216f3b0(void* arg0) {
     void* var0 = GetGameResources();
-#if defined(jpn)
-    void* var1 = *(void**)((char*)var0 + 0x3000 + 0x4ec);
-    void* var2 = *(void**)((char*)var0 + 0x3000 + 0x928);
-#else
     void* var1 = *(void**)((char*)var0 + 0x3000 + 0x6fc);
     void* var2 = *(void**)((char*)var0 + 0x3000 + 0xb48);
-#endif
     unsigned char var3 = data_ov004_02171048.unknown_4_[0x2e];
 
     if (var3 == 0) {
@@ -45,11 +40,7 @@ extern "C" ARM int func_ov004_0216f3b0(void* arg0) {
         UpdateWirelessTask_ov017_021b1e24(var2, var1);
         if (func_ov017_021b2060((Struct_ov004_0215883c_4*)var2)) {
             if (IsUserInfoErased_ov017_021b204c((Struct_ov004_0215883c_3*)var2)) {
-#if defined(jpn)
-                if (*(int*)((char*)var0 + 0x4000 + 0x1e4) == 0) {
-#else
                 if (*(int*)((char*)var0 + 0x4000 + 0x494) == 0) {
-#endif
                     QueueMenuScriptEntry_ov011_021848a0(arg0, 0xcc);
                     return 0;
                 }

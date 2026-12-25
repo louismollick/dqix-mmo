@@ -2,9 +2,6 @@
 #include "Grotto/Main/ActiveGrottoClass.h"
 #include "Resource/GameResources.h"
 
-#if defined(jpn)
-#define func_ov017_021b8478 func_ov017_021b8988
-#endif
 
 extern "C" void* func_ov017_021b8478(void* battleManager);
 extern "C" void* GetZone3D_02012fe4(void);
@@ -23,11 +20,7 @@ struct Struct_ov023_021eaf50 {
 
 // USA: func_ov023_021eaf50
 extern "C" ARM int func_ov023_021eaf50(void* arg0) {
-#if defined(jpn)
- enum {Enum_ov023_021eaf50_1788=0x4ec, Enum_ov023_021eaf50_1816=0x508, Enum_ov023_021eaf50_9196=0x240c};
-#else
  enum {Enum_ov023_021eaf50_1788=0x6fc, Enum_ov023_021eaf50_1816=0x718, Enum_ov023_021eaf50_9196=0x23ec};
-#endif
     int var0 = 0;
 
     char* var1 = (char*)GetGameResources() + 0x3000;

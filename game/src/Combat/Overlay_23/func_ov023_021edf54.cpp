@@ -4,17 +4,8 @@
 #include <Filesystem/BackgroundLoader.h>
 #include "Resource/GameResources.h"
 
-#if defined(jpn)
-#define func_ov000_02160fd4 func_ov000_02162740
-#endif
 
-#if defined(jpn)
-#define func_02053c6c func_02054fe4
-#endif
 
-#if defined(jpn)
-#define func_0202ae18 func_0202a9d0
-#endif
 
 struct LocalWireless_0202c1a4;
 struct Struct_02010088;
@@ -49,14 +40,8 @@ struct Struct_ov023_021edf54_3 { char unknown_0_[36]; };
 struct Struct_ov023_021edf54_4 { char unknown_0_[9]; };
 struct Struct_ov023_021edf54_5 { char unknown_0_[24]; };
 
-#if defined(jpn)
-struct Struct_ov023_021edf54_6 { char unknown_0_[231]; };
-enum { Enum_ov023_021edf54_48 = 0xc, Enum_ov023_021edf54_0 = -0xc, Enum_ov023_021edf54_0_2 = -0x84, Enum_ov023_021edf54_0_3 = 0x1f0,
-       Enum_ov023_021edf54_0_4 = -0x220, Enum_ov023_021edf54_0_5 = -0x1d0 };
-#else
 enum { Enum_ov023_021edf54_48 = 0x30, Enum_ov023_021edf54_0 = 0, Enum_ov023_021edf54_0_2 = 0, Enum_ov023_021edf54_0_3 = 0,
        Enum_ov023_021edf54_0_4 = 0, Enum_ov023_021edf54_0_5 = 0 };
-#endif
 
 struct Struct_ov023_021edf54_7 {
     Struct_ov023_021edf54_17 unknown_0_;
@@ -81,12 +66,8 @@ struct Struct_ov023_021edf54_7 {
     unsigned char isHiddenFromMonsters_56c_;
     unsigned char isHiddenByHolyWater_56d_;
     unsigned char isReloadPending_56e_;
-#if defined(jpn)
-    Struct_ov023_021edf54_6 unknown_56f_;
-#else
     unsigned char sharedNameBuffer_56f_;
     Struct_ov023_021edf54_2 equipmentNames_570_;
-#endif
     Struct_ov023_021edf54_25 equipData_6f0_;
     Struct_ov023_021edf54_26 seedBonuses_850_;
     Struct_ov023_021edf54_3 learnedSkillEntries_8ec_;
@@ -484,12 +465,8 @@ extern "C" ARM int UpdateBattleEndRewardsPhase_ov023_021edf54(Struct_ov023_021ed
                 snapshot->memberData_38_.isHiddenFromMonsters_56c_ = memberData->isHiddenFromMonsters_56c_;
                 snapshot->memberData_38_.isHiddenByHolyWater_56d_ = memberData->isHiddenByHolyWater_56d_;
                 snapshot->memberData_38_.isReloadPending_56e_ = memberData->isReloadPending_56e_;
-#if defined(jpn)
-                snapshot->memberData_38_.unknown_56f_ = memberData->unknown_56f_;
-#else
                 snapshot->memberData_38_.sharedNameBuffer_56f_ = memberData->sharedNameBuffer_56f_;
                 snapshot->memberData_38_.equipmentNames_570_ = memberData->equipmentNames_570_;
-#endif
                 snapshot->memberData_38_.equipData_6f0_ = memberData->equipData_6f0_;
                 snapshot->memberData_38_.seedBonuses_850_ = memberData->seedBonuses_850_;
                 snapshot->memberData_38_.learnedSkillEntries_8ec_ = memberData->learnedSkillEntries_8ec_;

@@ -1,82 +1,4 @@
-#if defined(jpn)
-#define func_0202ae18 func_0202a9d0
-#endif
 
-#if defined(jpn)
-#include <globaldefs.h>
-#include "GameState/GameState.h"
-
-struct StringList_02072a68_2;
-struct MenuCursor_0205c508;
-struct MessageWindow_020465c0;
-struct Struct_ov012_02189af4 {
-    int unknown_0_;
-    int pageCount_4_;
-    int unknown_8_;
-    int unknown_c_;
-    int unknown_10_;
-    int page_14_;
-};
-
-struct Struct_ov012_02189af4_2 {
-    unsigned char unknown_0_[0x54];
-    Struct_ov012_02189af4 unknown_54_;
-    Struct_ov012_02189af4* inline_ov012_02189af4_3() { return &unknown_54_; }
-};
-
-extern "C" void AppendFrameTag_02041c08(char*, int, int, int, int, int);
-extern "C" int AppendCursorTag_02041ea4(char*, int);
-extern "C" void* GetMessageWindow_020421a0();
-extern "C" void GetMenuCursorPageRange_0205c508(MenuCursor_0205c508*, int*, int*);
-extern "C" int AppendText_02042058(char*, const char*);
-extern "C" const char* FindStringInList_02072a68(StringList_02072a68_2*, int);
-extern "C" int AppendMenuEntry_02041b70(char*, int, const char*);
-extern "C" int AppendXPositionTag_02041a28(char*, int);
-extern "C" void ClearMessageParams_02046380(void*);
-extern "C" void SetMessageNumber_020465c0(MessageWindow_020465c0*, int, int);
-extern "C" void SetMessageNumberWidth_020465f0(unsigned char*, int, unsigned char);
-extern "C" void SetMessageNumberAlignment_020465d8(unsigned char*, int, unsigned char);
-extern "C" void AppendFontSizeTag_02041d9c(char*, int);
-extern "C" void func_0202ae18();
-
-extern "C" ARM void func_ov012_02189af4(char* arg0, char* arg1, int arg2) {
-    if (!arg1) return;
-    int var0 = *(int*)(arg0 + 0x1434) & 15;
-    if (arg2)
-        AppendFrameTag_02041c08(arg1, var0, 8, 5, 5, 5);
-    AppendCursorTag_02041ea4(arg1, var0);
-    void* var1 = GetMessageWindow_020421a0();
-    int var2;
-    int var3;
-    int var4;
-    Struct_ov012_02189af4* var5 = ((Struct_ov012_02189af4_2*)(arg0 + 0x90))->inline_ov012_02189af4_3();
-    int var6 = var5->page_14_;
-    int var7 = var5->pageCount_4_;
-    int var8, var9;
-    GetMenuCursorPageRange_0205c508((MenuCursor_0205c508*)var5, &var8, &var9);
-    var3 = var8 + (var9 + 1 - var8) / 2;
-    for (var2 = var8; var2 < var3; ++var2) {
-        if (var2 != var8)
-            AppendText_02042058(arg1, *(const char**)(arg0 + 0x1348));
-        AppendMenuEntry_02041b70(arg1, var2 & 15, FindStringInList_02072a68((StringList_02072a68_2*)(arg0 + 0x1314), (short)(var2 + 0x2774)));
-        var4 = var2 + (var9 + 1 - var8) / 2;
-        if (var4 < 47) {
-            AppendXPositionTag_02041a28(arg1, 0x56);
-            AppendMenuEntry_02041b70(arg1, var4 & 15, FindStringInList_02072a68((StringList_02072a68_2*)(arg0 + 0x1314), (short)(var4 + 0x2774)));
-        }
-    }
-    ClearMessageParams_02046380(var1);
-    SetMessageNumber_020465c0((MessageWindow_020465c0*)var1, 0, var6 + 1);
-    SetMessageNumber_020465c0((MessageWindow_020465c0*)var1, 1, var7);
-    SetMessageNumberWidth_020465f0((unsigned char*)var1, 0, 2);
-    SetMessageNumberWidth_020465f0((unsigned char*)var1, 1, 2);
-    SetMessageNumberAlignment_020465d8((unsigned char*)var1, 0, 1);
-    SetMessageNumberAlignment_020465d8((unsigned char*)var1, 1, 0);
-    AppendFontSizeTag_02041d9c(arg1, 8);
-    AppendText_02042058(arg1, FindStringInList_02072a68((StringList_02072a68_2*)(arg0 + 0x1314), 0x6a));
-}
-
-#else
 #include <globaldefs.h>
 
 struct MenuCursor_0205c508;
@@ -153,4 +75,3 @@ extern "C" ARM void func_ov012_02189af4(Struct_ov012_02189af4_4* arg0, char* arg
     SetProfileWindowPageNumber_ov012_021842a0(arg0, 3, var12, var13);
 }
 
-#endif

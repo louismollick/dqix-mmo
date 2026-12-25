@@ -4,17 +4,8 @@
 #include <Graphics/Vector.h>
 #include "Resource/GameResources.h"
 
-#if defined(jpn)
-#define func_0202ec84 func_0202e7f4
-#endif
 
-#if defined(jpn)
-#define func_020100bc func_0200ff18
-#endif
 
-#if defined(jpn)
-#define func_0200b454 func_0200b318
-#endif
 
 struct SoundEffectManager_02108760;
 struct Struct_02015ef4;
@@ -26,17 +17,9 @@ struct Struct_ov005_0215690c_2 {
 };
 
 struct Struct_ov005_02153ba4_2 {
-#if defined(jpn)
-    char unknown_0_[0x4f8];
-#else
     char unknown1_0_[0x4fc];
-#endif
     int memberIndex_4fc_;
-#if defined(jpn)
-    char unknown1_4fc_[0x56c - 0x4fc];
-#else
     char unknown_500_[0x634 - 0x500];
-#endif
     unsigned short flags_634_;
 };
 
@@ -53,11 +36,7 @@ struct Struct_ov005_02153ba4 {
 };
 
 struct Struct_ov005_02153954 {
-#if defined(jpn)
-    char unknown_0_[0x196c];
-#else
     char unknown1_0_[0x19f4];
-#endif
     char unknown_19f4_[0x2d90 - 0x19f4];
     Struct_ov005_02153ba4 itemSlots_2d90_[24];
     char unknown_3030_[0x3d78 - 0x3030];
@@ -83,12 +62,6 @@ struct Struct_ov005_02153954 {
     unsigned char unknown_3dfc_[8];
 };
 
-#if defined(jpn)
-#define data_ov005_0215cc84 data_ov005_0215e064
-#define data_ov005_0215cc14 data_ov005_0215dff4
-#define data_ov005_0215cd58 data_ov005_0215e138
-#define data_ov005_0215cd50 data_ov005_0215e130
-#endif
 
 extern const Vector3fix data_ov005_0215cc84[8];
 extern const signed char data_ov005_0215cc14[8];

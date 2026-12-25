@@ -1,18 +1,4 @@
 #include <globaldefs.h>
-#if defined(jpn)
-enum {
-    Enum_ov003_02177dd4_2048 = 0x77c
-};
-enum {
-    Enum_ov003_02177dd4_2204 = 0x818
-};
-enum {
-    Enum_ov003_02177dd4_2208 = 0x81c
-};
-enum {
-    Enum_ov003_02177dd4_4108 = 0xf88
-};
-#else
 enum {
     Enum_ov003_02177dd4_2048 = 0x800
 };
@@ -25,7 +11,6 @@ enum {
 enum {
     Enum_ov003_02177dd4_4108 = 0x100c
 };
-#endif
 #include "GameState/GameState.h"
 
 extern "C" unsigned char GetEquipmentMenuBagCategory_0207ca94(int categoryIndex);
@@ -186,9 +171,7 @@ extern "C" ARM void ShowShopSellList_ov003_02177dd4(Struct_ov003_02177dd4 *shop)
                 count = func_0207c72c(&party->equipmentBag_1d4_, category, itemIndex);
             }
             func_ov003_0217818c(shop, item, priceTextId, priceSuffixTextId);
-#if !defined(jpn)
             CapitalizeMenuLayoutText_020805f4(menuLayout, nameTextId);
-#endif
             SetMenuLayoutTextString_02080f8c((struct MenuLayout_02080f8c *) menuLayout, nameTextId, name);
             SetMenuLayoutTextValue_02080fa8((struct MenuLayout_02080fa8 *) menuLayout, priceTextId, price);
             SetMenuLayoutTextValue_02080fa8((struct MenuLayout_02080fa8 *) menuLayout, countTextId, count);

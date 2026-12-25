@@ -1,8 +1,5 @@
 #include <globaldefs.h>
 
-#if defined(jpn)
-#define func_020ca528 func_020cbff4
-#endif
 
 struct Struct_020c189c { int x_0_; int y_4_; int z_8_; };
 

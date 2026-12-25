@@ -1,13 +1,5 @@
-#if defined(jpn)
-#define INIT_PAIR_OFFSET 0x54cc
-#else
 #define INIT_PAIR_OFFSET 0x572c
-#endif
-#if defined(jpn)
-#define INIT_DATA_OFFSET 0x54d4
-#else
 #define INIT_DATA_OFFSET 0x5734
-#endif
 #include <globaldefs.h>
 #include "std_library_functions.h"
 

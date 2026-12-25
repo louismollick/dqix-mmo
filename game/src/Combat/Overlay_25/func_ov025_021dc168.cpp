@@ -3,9 +3,6 @@
 #include "GameState/GameState.h"
 #include "Resource/GameResources.h"
 
-#if defined(jpn)
-#define func_020100bc func_0200ff18
-#endif
 
 extern "C" int CollectPartyCombatantIndices_ov000_0215e9fc(int battle, short* indices, int maxCount, int filterFlags);
 extern "C" int CollectAllEnemyCombatantIndices_ov000_0215ec1c(int battle, short* indices, int maxCount, int arg3);
@@ -26,11 +23,7 @@ struct Struct_ov025_021dc168_2 {
 };
 
 struct Struct_ov025_021dc168_3 {
-#if defined(jpn)
-    char unknown_0_[0x218];
-#else
     char unknown1_0_[0x29c];
-#endif
     int pBattle_29c_;
     char unknown_2a0_[0xeac - 0x2a0];
     int step_eac_;

@@ -5,13 +5,7 @@
 #include "Grotto/Main/GrottoStruct.h"
 #include "Graphics/OBJSpriteSet.h"
 
-#if defined(jpn)
-#define func_0202ae18 func_0202a9d0
-#endif
 
-#if defined(jpn)
-#define func_020daf90 func_020dc998
-#endif
 
 extern "C" void* func_0202ae18(void);
 extern "C" void* GetZone3D_02012fe4(void);
@@ -47,17 +41,6 @@ extern "C" void CopyTextWindowManagerBGScreenDataToVRAM_0205d2bc(TextWindowManag
 extern unsigned short data_ov017_021d6a9e[5];
 
 // USA: DrawPutMapAwayButton_ov017_021a63d0
-#if defined(jpn)
-static const int OFF_41c0 = 0x3fa0;
-static const int OFF_41b4 = 0x3f94;
-static const int OFF_4080 = 0x3e60;
-static const int OFF_36fc = 0x34ec;
-static const int OFF_998 = 0x868;
-static const int OFF_4094 = 0x3e74;
-static const int OFF_41b8 = 0x3f98;
-static const int OFF_4090 = 0x3e70;
-static const int OFF_41c4 = 0x3fa4;
-#else
 static const int OFF_41c0 = 0x41c0;
 static const int OFF_41b4 = 0x41b4;
 static const int OFF_4080 = 0x4080;
@@ -67,12 +50,9 @@ static const int OFF_4094 = 0x4094;
 static const int OFF_41b8 = 0x41b8;
 static const int OFF_4090 = 0x4090;
 static const int OFF_41c4 = 0x41c4;
-#endif
 
 extern "C" ARM void DrawPutMapAwayButton_ov017_021a63d0(unsigned char* gameResources) {
- #if !defined(jpn)
     short iconLeftEdges[5];
- #endif
 
     if (*(int*)(gameResources + OFF_41c0) == 0) return;
     if (*(int*)(gameResources + OFF_41b4) == 0) return;
@@ -99,7 +79,6 @@ extern "C" ARM void DrawPutMapAwayButton_ov017_021a63d0(unsigned char* gameResou
 
     func_ov017_021a5ad0((struct Struct_ov017_021a5ad0*)(gameResources + OFF_4094), 2, 0x800);
 
- #if !defined(jpn)
     {
         unsigned short* destination = (unsigned short*)iconLeftEdges;
         unsigned short* source = data_ov017_021d6a9e;
@@ -113,7 +92,6 @@ extern "C" ARM void DrawPutMapAwayButton_ov017_021a63d0(unsigned char* gameResou
 
     unsigned char language = func_0200fb08((struct Struct_02000c9c_8*)GameState::GetInstance());
 
- #endif
 
     if (*(int*)(gameResources + OFF_41b8) >= 3) {
         void* windowManager = *(void**)(gameResources + OFF_4090);
@@ -133,11 +111,7 @@ extern "C" ARM void DrawPutMapAwayButton_ov017_021a63d0(unsigned char* gameResou
         }
 
         if (iconMetatile) {
-#if defined(jpn)
-            int iconX = 0xb7000;
-#else
             int iconX = (iconLeftEdges[language - 1] + 7) << 12;
-#endif
             *(int*)(iconMetatile + 0x14) = iconX;
             *(int*)(iconMetatile + 0x18) = 0xab000;
             iconMetatile[0x22] = 0x7e;

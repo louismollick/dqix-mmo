@@ -7,11 +7,7 @@ extern "C" unsigned char GetCanvassMapAndChoosingFlag_020119f8(char* gameState, 
 
 // USA: func_ov004_021635d0
 extern "C" ARM int func_ov004_021635d0(int* arg0, int* arg1) {
-#if defined(jpn)
- enum { Enum_ov004_021635d0_2292 = 0x9f4 };
-#else
  enum { Enum_ov004_021635d0_2292 = 0x8f4 };
-#endif
     if (arg0 == NULL) return 0;
     if (arg1 == NULL) return 0;
     int var0 = -1;

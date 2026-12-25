@@ -2,13 +2,8 @@
 #include <globaldefs.h>
 #include "Input/Input.h"
 
-#if defined(jpn)
-#define RG(u, j) (j)
-#define K(u, j) (j)
-#else
 #define RG(u, j) (u)
 #define K(u, j) (u)
-#endif
 
 struct TextWindowManager_0205de24_2;
 struct Struct_0205c570;

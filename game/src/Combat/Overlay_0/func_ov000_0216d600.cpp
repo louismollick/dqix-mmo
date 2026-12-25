@@ -15,11 +15,7 @@ struct Struct_0202df68 {
     int minEyeHeight_258_;
 };
 struct Struct_ov000_0216d600 {
-#if defined(jpn)
-    unsigned char unknown_0_[0x79e0];
-#else
     unsigned char unknown1_0_[0x77f0];
-#endif
     int cameraPresetId_77f0_;
     Vector3i cameraPresetEye_77f4_, cameraPresetTarget_7800_;
 };

@@ -2,11 +2,7 @@
 #include "GameState/GameState.h"
 #include "NitroSDK/Matrix.h"
 
-#if defined(jpn)
-#define RG(u, j) (j)
-#else
 #define RG(u, j) (u)
-#endif
 
 struct Struct_ov002_0216c42c;
 
@@ -105,7 +101,3 @@ extern "C" ARM void func_ov002_0216c42c(char* arg0, Struct_ov002_0216c42c_5* arg
     func_ov017_021d2cc0(&var2);
 }
 
-void force_emission_of_vector3_copy_assignment_operator(Vector3fix* a)
-{
-    *a = *a;
-}

@@ -4,9 +4,6 @@
 #include "Memory/SafeAllocator.h"
 #include "NitroSDK/Memory/AllocatorUnion.h"
 
-#if defined(jpn)
-#define func_02012da4 func_02012b6c
-#endif
 
 extern "C" void func_0208beb4(unsigned char* arg0);
 extern "C" void UpdateQuestDisplay_0208bb78(void* display, int ticks);
@@ -20,11 +17,7 @@ struct Struct_ov001_02154e40 {
     unsigned char unknown_13_;
     char unknown_14_[0x50 - 0x14];
     unsigned short unknown_50_;
-#if defined(jpn)
-    char unknown_52_[0x11c - 0x52];
-#else
     char unknown1_52_[0x120 - 0x52];
-#endif
     void* unknown_120_;
     char unknown_124_[0x138 - 0x124];
     SafeAllocator* unknown_138_;

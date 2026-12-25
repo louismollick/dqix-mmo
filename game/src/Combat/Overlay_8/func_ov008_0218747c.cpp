@@ -2,16 +2,9 @@
 #include <globaldefs.h>
 #include <GameState/GameState.h>
 
-#if defined(jpn)
-#define func_0202ae18 func_0202a9d0
-#endif
 
 struct Struct_ov008_0218747c { char unknown_0_[0x3c]; PlayTime_020ac4f8 playTimes_3c_[2]; };
-#if defined(jpn)
-enum { Enum_ov008_0218747c_29956 = 0x72c4, Enum_ov008_0218747c_24 = 0x14 };
-#else
 enum { Enum_ov008_0218747c_29956 = 0x7504, Enum_ov008_0218747c_24 = 0x18 };
-#endif
 struct Struct_01ff91ac_37 { char unknown_0_[Enum_ov008_0218747c_29956]; Struct_ov008_0218747c unknown_7504_; };
 struct Struct_ov008_0218747c_2 {
     char unknown_0_[0xb10];

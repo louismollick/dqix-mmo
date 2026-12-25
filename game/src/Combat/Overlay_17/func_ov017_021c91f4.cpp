@@ -31,7 +31,3 @@ extern "C" ARM void func_ov017_021c91f4(int arg0, Struct_ov017_021c91f4* arg1) {
     SetFieldMonsterState_02076ccc((void*)var0[2], 2);
 }
 
-void force_emission_of_vector3_copy_assignment_operator(Vector3fix* a)
-{
-    *a = *a;
-}

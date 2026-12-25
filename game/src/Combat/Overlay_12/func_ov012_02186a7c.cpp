@@ -1,15 +1,3 @@
-#if defined(jpn)
-#define func_ov012_0218943c func_ov012_02189d18
-enum {
-    Enum_ov012_02186a7c_4976 = 0x1340,
-    Enum_ov012_02186a7c_4977 = 0x1341,
-    Enum_ov012_02186a7c_5024 = 0x1368,
-    Enum_ov012_02186a7c_172 = 0x90,
-    Enum_ov012_02186a7c_356 = 0x148,
-    Enum_ov012_02186a7c_5076 = 0x142c,
-    Enum_ov012_02186a7c_9 = 7
-};
-#else
 enum {
     Enum_ov012_02186a7c_4976 = 0x1370,
     Enum_ov012_02186a7c_4977 = 0x1371,
@@ -19,7 +7,6 @@ enum {
     Enum_ov012_02186a7c_5076 = 0x13d4,
     Enum_ov012_02186a7c_9 = 9
 };
-#endif
 
 #include <globaldefs.h>
 #include "Filesystem/BackgroundLoader.h"

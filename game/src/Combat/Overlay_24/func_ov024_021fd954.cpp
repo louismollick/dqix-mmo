@@ -2,9 +2,6 @@
 #include "std_library_functions.h"
 #include "Combat/Main/BattleList.h"
 
-#if defined(jpn)
-#define func_02053c6c func_02054fe4
-#endif
 
 extern "C" int func_02053c6c(unsigned char* arg0);
 extern "C" int HasLearnedSkillEntry_02083b00(unsigned char* memberData, int skillEntryId);
@@ -41,11 +38,7 @@ struct PartyMember_ov024_021fd954 {
     short objectIndex_4_;
     char unknown_6_[0x138 - 0x6];
     struct ModifiableCombatStats* pCurrentStats_138_;
-#if defined(jpn)
-    char unknown_13c_[0x144 - 0x13c];
-#else
     char unknown1_13c_[0x150 - 0x13c];
-#endif
     unsigned char* pPartyMemberData_150_;
 };
 

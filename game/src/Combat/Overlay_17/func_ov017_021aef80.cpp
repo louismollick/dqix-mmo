@@ -2,13 +2,7 @@
 #include "Resource/Brightness.h"
 #include "std_library_functions.h"
 
-#if defined(jpn)
-#define func_020d6c00 func_020d8608
-#endif
 
-#if defined(jpn)
-#define func_0202ae18 func_0202a9d0
-#endif
 
 extern "C" void* func_0202ae18(void);
 extern "C" int func_0202b900(void* arg0, void* arg1);

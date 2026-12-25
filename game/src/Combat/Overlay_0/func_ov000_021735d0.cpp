@@ -3,15 +3,8 @@
 #include "Filesystem/BackgroundLoader.h"
 #include "Graphics/BGLayer.h"
 
-#if defined(jpn)
-#define func_0202ae18 func_0202a9d0
-#endif
 
-#if defined(jpn)
-enum {Enum_ov000_021735d0_7520=0x1f98, Enum_ov000_021735d0_23756=0x5a6c};
-#else
 enum {Enum_ov000_021735d0_7520=0x1d60, Enum_ov000_021735d0_23756=0x5ccc};
-#endif
 struct Struct_ov000_021682ec_5 {
     char unknown_0_[0x118]; int cursorChange_118_;
     char unknown_11c_[0x188-0x11c]; char windowManager_188_[0x94];

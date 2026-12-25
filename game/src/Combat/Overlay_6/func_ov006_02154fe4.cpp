@@ -1,14 +1,7 @@
 #include <globaldefs.h>
-#if defined(jpn)
-#define R(j,u) (j)
-#else
 #define R(j,u) (u)
-#endif
 
 
-#if defined(jpn)
-#define func_ov006_02154fe4 func_ov006_02156730
-#endif
 
 extern "C" void func_ov023_021dfad8(char* arg0);
 struct MenuLayout_0207fd88;

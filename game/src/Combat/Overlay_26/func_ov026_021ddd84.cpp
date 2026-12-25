@@ -2,9 +2,6 @@
 #include "Resource/GameResources.h"
 #include "GameState/GameState.h"
 
-#if defined(jpn)
-#define func_0202ae18 func_0202a9d0
-#endif
 
 struct GameState;
 struct BattleScene_ov000_02160da0;

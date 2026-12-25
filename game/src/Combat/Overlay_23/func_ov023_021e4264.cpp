@@ -1,8 +1,4 @@
-#if defined(jpn)
-enum {Enum_ov023_021e4264_1588=0x56c};
-#else
 enum {Enum_ov023_021e4264_1588=0x634};
-#endif
 #include <globaldefs.h>
 #include "Graphics/OBJSpriteSet.h"
 

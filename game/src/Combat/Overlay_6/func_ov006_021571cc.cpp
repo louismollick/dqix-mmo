@@ -1,10 +1,6 @@
 #include <globaldefs.h>
 
-#if defined(jpn)
-enum { Enum_ov006_021571cc_2788 = 0x964, Enum_ov006_021571cc_1908 = 0x6f0, Enum_ov006_021571cc_1947 = 0x717 };
-#else
 enum { Enum_ov006_021571cc_2788 = 0xae4, Enum_ov006_021571cc_1908 = 0x774, Enum_ov006_021571cc_1947 = 0x79b };
-#endif
 
 extern "C" void DrawItemInfoPanelIngredients_ov023_021dd344(void* panel);
 

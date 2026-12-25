@@ -18,9 +18,7 @@ struct Struct_ov016_0218f088 {
 	char unknown_68_[0x34];
 	unsigned int readFrameCount_9c_;
 	unsigned int decodedFrameCount_a0_;
-	#if !defined(jpn)
 	int unknown_a4_;
-#endif
 	unsigned int pictureBufferCount_a8_;
 	int pictureBufferIndices_ac_[6];
 	char unknown_c4_[8];
@@ -38,14 +36,10 @@ extern "C" ARM int func_ov016_0218f088(Struct_ov016_0218f088* arg0) {
 	}
 
 	if ((*(unsigned short*)arg0->pDecodeContext_34_->unknown_0_ & 0x8000) != 0) {
-#if !defined(jpn)
 		arg0->unknown_a4_ = 1;
-#endif
 		var0 = 4;
 	} else {
-#if !defined(jpn)
 		arg0->unknown_a4_ = 0;
-#endif
 		var0 = 0;
 	}
 

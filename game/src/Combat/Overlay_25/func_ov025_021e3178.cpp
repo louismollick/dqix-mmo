@@ -4,11 +4,7 @@
 #include "Graphics/Vector.h"
 #include "NitroSDK/Matrix.h"
 
-#if defined(jpn)
-enum { Enum_ov025_021e3178_12 = 0x4, Enum_ov025_021e3178_336 = 0x144, Enum_ov025_021e3178_28629 = 0x71c5 };
-#else
 enum { Enum_ov025_021e3178_12 = 0xc, Enum_ov025_021e3178_336 = 0x150, Enum_ov025_021e3178_28629 = 0x6fd5 };
-#endif
 
 struct Struct_ov025_021e3178_5 { int unknown_0_, unknown_4_, unknown_8_; };
 

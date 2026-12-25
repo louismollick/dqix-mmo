@@ -1,21 +1,11 @@
 #include <globaldefs.h>
 
 struct Struct_ov004_021707e8_4 {
-#if defined(jpn)
-    unsigned char unknown1_0_[4];
-    signed char pageCount_6_;
-    unsigned char unknown_5_;
-    unsigned char categoryEntryId_7_;
-    unsigned char unknown_7_;
-    signed char page_b_;
-    unsigned char unknown_9_[3];
-#else
     unsigned char unknown_0_[6];
     signed char pageCount_6_;
     unsigned char categoryEntryId_7_;
     unsigned char unknown_8_[3];
     signed char page_b_;
-#endif
     char* unknown_c_;
     unsigned char unknown_10_[0xc];
     int memberIndex_1c_;
@@ -68,13 +58,8 @@ extern "C" void SetAttributesPageNumbers_ov004_0215f6f4(void* menu, short page, 
 extern struct Struct_ov004_021707e8_4 data_ov004_021707e8;
 extern struct Struct_ov004_02170b90_3 data_ov004_02170b90;
 extern int gSkillSetDisplayOrder_ov004_0216fe90[];
-#if defined(jpn)
-extern short data_ov004_021710a8[];
-extern unsigned char data_ov004_02171090[];
-#else
 extern short data_ov004_02170818[];
 extern unsigned char data_ov004_02170814[];
-#endif
 
 // JPN: func_ov004_02161c18 (021624fc)
 // USA: func_ov004_02161c18
@@ -116,9 +101,7 @@ extern "C" ARM int func_ov004_02161c18(void* arg0) {
             var9 = FindMenuObjectById_ov023_021f6880(var2, var5 + 0x65);
             if (var9 != 0) var9->unknown_c_ &= ~8;
         }
-    #if !defined(jpn)
     CenterMenuTextLabel_ov004_0215e574(arg0, 0xc, 0xff, 0, 0);
-#endif
 
         var14 = &data_ov004_02170b90;
         if (var14->unknown_23f_ <= 1) var14->unknown_23c_ = 0;
@@ -135,25 +118,17 @@ extern "C" ARM int func_ov004_02161c18(void* arg0) {
                 int var16;
                 int var17;
                 SetMenuTextLabelStringId_ov004_0215e49c(arg0, var4 + 0xd, var6 + 0x19f);
-#if !defined(jpn)
                 if (var4 == 0) {
                     CenterMenuTextLabel_ov004_0215e574(arg0, var4 + 0xd, 0x80, 0, 0);
                 } else {
                     CenterMenuTextLabel_ov004_0215e574(arg0, var4 + 0xd, 0x80, 0x80, 0);
                 }
-#endif
                 var9 = FindMenuObjectById_ov023_021f6880(var2, var4 + 0xd);
                 if (var9 == 0) continue;
                 var16 = data_ov004_021707e8.memberIndex_1c_;
-#if defined(jpn)
-                if (var11 != data_ov004_021710a8[var16] && var11 <= 0xe) var7 = 3;
-                else var7 = 0xf;
-                if (var11 == 0xd && data_ov004_02171090[var16] == 1) var7 = 0xf;
-#else
                 if (var11 != data_ov004_02170818[var16] && var11 <= 0xe) var7 = 3;
                 else var7 = 0xf;
                 if (var11 == 0xd && data_ov004_02170814[var16] == 1) var7 = 0xf;
-#endif
                 var9->inline_ov004_02161c18_45(var7);
                 if (var7 == 0xf) var13[var4] = 1;
 
@@ -192,10 +167,8 @@ extern "C" ARM int func_ov004_02161c18(void* arg0) {
         }
         SetMenuTextLabelStringId_ov004_0215e49c(arg0, 0x31, 0x1e2);
         SetMenuTextLabelStringId_ov004_0215e49c(arg0, 0x32, 0x1e3);
-#if !defined(jpn)
         CenterMenuTextLabel_ov004_0215e574(arg0, 0x31, 0xff, 0, 0);
         CenterMenuTextLabel_ov004_0215e574(arg0, 0x32, 0xff, 0, 0);
-#endif
     }
 
     var0 = 0xf;

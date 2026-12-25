@@ -28,11 +28,7 @@ extern "C" void func_ov017_021a5a68();
 typedef void (*Type_ov017_021d27e4)(int tag, int first, int second);
 typedef void (*Type_ov017_021d27e4_2)(void* obj, int arg);
 
-#if defined(jpn)
-enum { Enum_ov017_021d27e4_2456 = 0x868, Enum_ov017_021d27e4_336 = 0x144 };
-#else
 enum { Enum_ov017_021d27e4_2456 = 0x998, Enum_ov017_021d27e4_336 = 0x150 };
-#endif
 
 struct Struct_ov017_021d27e4 {
     char unknown_0_[8];
@@ -62,11 +58,7 @@ struct Struct_ov017_021d6d0c {
     signed char equipmentSlots_0_[11];
 };
 
-#if defined(jpn)
-extern Struct_ov017_021d6d0c gPartSlotEquipmentSlots_ov017_jpn_021d7154;
-#else
 extern Struct_ov017_021d6d0c gPartSlotEquipmentSlots_ov017_021d6d0c;
-#endif
 
 // USA: HandleBenedictionPacket_ov017_021d27e4
 extern "C" ARM void HandleBenedictionPacket_ov017_021d27e4(void* senderIndex, Struct_ov017_021d27e4_2* packet, GameState* gameState, GameResources* gameResources) {
@@ -101,11 +93,7 @@ extern "C" ARM void HandleBenedictionPacket_ov017_021d27e4(void* senderIndex, St
             }
             if (isCursed) {
                 party = static_cast<unsigned char*>(GetParty_02010828(gameState));
-#if defined(jpn)
-                Struct_ov017_021d6d0c equipmentSlots = gPartSlotEquipmentSlots_ov017_jpn_021d7154;
-#else
                 Struct_ov017_021d6d0c equipmentSlots = gPartSlotEquipmentSlots_ov017_021d6d0c;
-#endif
                 int hasReturnedItem = 0;
                 for (int j = 0; j < 11; j++) {
                     if (j == 2 || j == 3 || j == 4) continue;

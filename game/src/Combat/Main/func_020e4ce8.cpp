@@ -2,9 +2,6 @@
 #include "std_library_functions.h"
 #include "GameState/GameState.h"
 
-#if defined(jpn)
-#define func_020d2ff0 func_020d4a54
-#endif
 struct Struct_020e4ce8 {
     unsigned int singularIndefiniteArticle_0_0_:6, pluralIndefiniteArticle_0_6_:6, singularDefiniteArticle_1_4_:6, pluralDefiniteArticle_2_2_:6, gender_3_0_:2, isPluralOnly_3_2_:1, isProperName_3_3_:1, hasInitialVowelSound_3_4_:1, unknown_3_5_:2, unknown_3_7_:1;
 };

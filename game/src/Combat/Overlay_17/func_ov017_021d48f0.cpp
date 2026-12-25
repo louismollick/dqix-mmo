@@ -2,13 +2,7 @@
 #include "GameState/GameState.h"
 #include "Resource/GameResources.h"
 
-#if defined(jpn)
-#define func_0202ae24 func_0202a9dc
-#endif
 
-#if defined(jpn)
-#define func_0202ae18 func_0202a9d0
-#endif
 
 struct Struct_0205e57c_6;
 extern "C" int func_0205e830(struct Struct_0205e57c_6* arg0, int arg1);

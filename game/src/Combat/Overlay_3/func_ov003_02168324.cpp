@@ -3,21 +3,12 @@
 #include "std_library_functions.h"
 #include "NitroSDK/Cache.h"
 
-#if defined(jpn)
-enum { Enum_ov003_02168324_204 = 0xc8 };
-enum { Enum_ov003_02168324_228 = 0xe0 };
-enum { Enum_ov003_02168324_728 = 0x228 };
-enum { Enum_ov003_02168324_732 = 0x22c };
-enum { Enum_ov003_02168324_736 = 0x230 };
-enum { Enum_ov003_02168324_1252 = 0x4e0 };
-#else
 enum { Enum_ov003_02168324_204 = 0xcc };
 enum { Enum_ov003_02168324_228 = 0xe4 };
 enum { Enum_ov003_02168324_728 = 0x2d8 };
 enum { Enum_ov003_02168324_732 = 0x2dc };
 enum { Enum_ov003_02168324_736 = 0x2e0 };
 enum { Enum_ov003_02168324_1252 = 0x4e4 };
-#endif
 
 extern "C" int GetFontLoader_02094a00(void);
 extern "C" void CancelFontLoad_02094ab0(void);

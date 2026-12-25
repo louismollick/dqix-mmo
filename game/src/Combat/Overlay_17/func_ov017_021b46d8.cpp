@@ -22,8 +22,6 @@ extern "C" ARM void ResetZoneMonsterLoadTask_ov017_021b46d8(struct Struct_ov017_
 	task->step_10_ = 0;
 	task->loadTaskId_c_ = -1;
 	task->bossMonsterId_12_ = 0;
-#if !defined(jpn)
 	task->pPaddingSizes_14_ = 0;
-#endif
 	task->mapType_11_ = 0;
 }

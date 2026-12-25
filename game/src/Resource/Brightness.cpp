@@ -3,10 +3,6 @@
 #include "Resource/GameResources.h"
 #include <globaldefs.h>
 
-#if defined(jpn)
-    #define func_020daf90 func_020dc998
-    #define func_020db9cc func_020dd3d4
-#endif
 
 // Temporary internal wrappers
 extern "C"

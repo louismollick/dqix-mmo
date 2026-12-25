@@ -5,17 +5,7 @@
 #include <globaldefs.h>
 #include <asmhacks.h>
 
-#if defined(jpn)
-#define func_020ca408 func_020cbed4
-#endif
 
-#if defined(jpn)
-
-#define data_020ed658 data_020ed764
-#define data_020ed668 data_020ed774
-#define data_02111240 data_02110ee0
-#define data_0211125c data_02110efc
-#endif
 
 #define ADDR_MAIN_BG_STANDARD_PALETTE 0x05000000
 #define ADDR_MAIN_OBJ_STANDARD_PALETTE 0x05000200

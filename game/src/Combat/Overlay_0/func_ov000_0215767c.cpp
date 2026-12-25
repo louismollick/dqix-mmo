@@ -3,11 +3,7 @@
 #include "std_library_functions.h"
 struct Struct_ov000_021537b8_5 {char unknown_0_[0x22];unsigned short unknown_22_0_:12,enthrallKind_23_4_:2,unknown_23_6_:2;char unknown_24_[0x12];short transformMonsterId_36_;char unknown_38_[3];unsigned char unknown_3b_;};
 struct GameObject {char unknown_0_[0x138];Struct_ov000_021537b8_5* unknown_138_;
-#if defined(jpn)
-char unknown_13c_[8];
-#else
 char unknown1_13c_[20];
-#endif
 unsigned char* unknown_150_;};
 class GameState {public:static GameState* GetInstance();GameObject* GetCombatantByIndex(int);};
 struct Struct_ov000_0215767c_8 {char unknown_0_[0x1c];short drainedCombatantIndex_1c_,unknown_1e_;unsigned short unknown_20_;char unknown_22_[0xe];int pNext_30_;};

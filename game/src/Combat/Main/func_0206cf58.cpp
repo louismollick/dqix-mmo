@@ -5,9 +5,6 @@
 #include "Combat/NodeLookup.h"
 #include "Memory/SafeAllocator.h"
 
-#if defined(jpn)
-#define func_0205ec34 func_0205ff20
-#endif
 
 
 struct FlagManager_0205faf4_3;

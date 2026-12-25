@@ -1,27 +1,14 @@
-#if defined(jpn)
-#define data_ov000_02183674 data_ov000_02184730
-#define func_ov000_02171ffc func_ov000_02173834
-#endif
 #include <globaldefs.h>
 #include "GameState/GameState.h"
 #include "Graphics/BGLayer.h"
 #include "Graphics/OBJSpriteSet.h"
 struct Struct_0203c1c8  {
-#if defined(jpn)
-    char unknown_0_[0x14];
-#endif
     int unknown1_0_;
     int unknown_4_;
-#if defined(jpn)
-    char unknown_1c_[8];
-#endif
     int unknown_8_;
     int unknown_c_;
     int unknown_10_;
     short unknown_14_;
-#if defined(jpn)
-    char unknown_32_[0x38 - 0x32];
-#endif
 };
 struct Struct_ov000_02180ca8_4  {
     char unknown_0_[0x14];
@@ -50,17 +37,9 @@ struct Struct_ov000_02180ca8_5  {
     int unknown_44_;
     int unknown_48_;
     int memberIndex_4c_;
-#if defined(jpn)
-    char unknown_50_[0xc7 - 0x50];
-#else
     char unknown1_50_[0x87 - 0x50];
-#endif
     unsigned char isInParty_87_;
-#if defined(jpn)
-    char unknown_c8_[0x483 - 0xc8];
-#else
     char unknown_88_[0x443 - 0x88];
-#endif
     signed char unknown_443_;
     char unknown_444_[4];
 };
@@ -88,19 +67,11 @@ struct Struct_ov000_02180ca8_3  {
     char unknown_948_[8];
     int unknown_950_;
     unsigned char unknown_954_;
-#if defined(jpn)
-    char unknown_955_[0x1b64 - 0x955];
-#else
     char unknown1_955_[0x1b0c - 0x955];
-#endif
     Struct_0203c1c8 unknown_1b0c_[3];
     Struct_0203c1c8 unknown_1b54_;
     Struct_0203c1c8 unknown_1b6c_;
-#if defined(jpn)
-    char unknown_1c7c_[0x1d94 - 0x1c7c];
-#else
     char unknown_1b84_[0x1c5c - 0x1b84];
-#endif
     Struct_0203c1c8 unknown_1c5c_[8];
     int unknown_1d1c_[16];
     unsigned char unknown_1d5c_;
@@ -110,11 +81,7 @@ extern "C" int IsPanelMemberIncapacitated_ov000_021719f8(int*);
 extern "C" int GetPartyMemberPanelHPLevel_ov000_02174e34(int, int);
 extern "C" Struct_0203c1c8* func_ov000_02174e1c(void*, int);
 extern "C" int func_ov000_02171ffc(Struct_ov000_02180ca8_5*);
-#if defined(jpn)
-extern "C" void func_0203c1c8(Struct_0203c1c8*, int);
-#else
 extern "C" void func_0203c1c8(Struct_0203c1c8*);
-#endif
 extern const int data_ov000_02183674[11];
 static inline int inline_ov000_02180ca8(int arg0)  { return arg0 >= 0 && arg0 <= 3; }
 // USA: func_ov000_02180ca8
@@ -141,11 +108,7 @@ extern "C" ARM void func_ov000_02180ca8(Struct_ov000_02180ca8_3* arg0, Struct_ov
         Struct_ov000_02180ca8_4* var9 = &arg0->unknown_170_[30];
         var9->unknown_14_ = 0;
         var9->unknown_18_ = (var3 + 7) << 12;
-#if defined(jpn)
-        var9->unknown_22_ = arg1->memberIndex_4c_ + 0x40;
-#else
         var9->unknown_22_ = arg1->memberIndex_4c_ + 0x44;
-#endif
         var9->unknown_26_ = 0;
         ((OBJSpriteSet*)(arg0->unknown_11c_))->DrawMetatile((OBJSpriteSet::Metatile*)(var9));
     }
@@ -158,11 +121,7 @@ extern "C" ARM void func_ov000_02180ca8(Struct_ov000_02180ca8_3* arg0, Struct_ov
             Struct_ov000_02180ca8_4* var11 = &arg0->unknown_170_[6];
             var11->unknown_14_ = 0xe0000;
             var11->unknown_18_ = (var3 + 7) << 12;
-#if defined(jpn)
-            var11->unknown_22_ = arg1->memberIndex_4c_ + 0x78;
-#else
             var11->unknown_22_ = arg1->memberIndex_4c_;
-#endif
             var11->unknown_26_ = 1;
             ((OBJSpriteSet*)(arg0->unknown_11c_))->DrawMetatile((OBJSpriteSet::Metatile*)(var11));
         }
@@ -196,7 +155,6 @@ extern "C" ARM void func_ov000_02180ca8(Struct_ov000_02180ca8_3* arg0, Struct_ov
             case 4:             if (inline_ov000_02180ca8(var12))  {
                 var13 = &arg0->unknown_1b6c_;
             }
-#if !defined(jpn)
             else  {
                 Struct_0203c1c8* var16 = arg0->unknown_1b0c_;
                 int var17 = arg0->unknown_1d1c_[0];
@@ -217,7 +175,6 @@ extern "C" ARM void func_ov000_02180ca8(Struct_ov000_02180ca8_3* arg0, Struct_ov
                     var13 = var16;
                 }
             }
-#endif
             break;
             case 2:
             break;
@@ -237,32 +194,20 @@ extern "C" ARM void func_ov000_02180ca8(Struct_ov000_02180ca8_3* arg0, Struct_ov
         var24[1] = data_ov000_02183674[8];
         var24[0] = var6;
         int* var25 = var24;
-#if defined(jpn)
-        for (int var26 = 0; var26 < 2; ++var26)  {
-#else
         for (int var26 = 0; var26 < 1; ++var26)  {
-#endif
             int var27 = var25[var26];
             int var28 = var22[var26];
             var13->unknown_8_ = var27;
             var13->unknown_c_ = 2;
             var13->unknown1_0_ = var28;
             var13->unknown_4_ = var23[var26];
-#if defined(jpn)
-            func_0203c1c8(var13, 0xa);
-#else
             func_0203c1c8(var13);
-#endif
             var13->unknown_10_ = 1;
         }
         var13->unknown_8_ = 0;
         void* var29 = ((void*)((BGLayer*)((BGLayer_0204af14*)arg0->unknown_8c4_))->GetSprite(3));
         ((BGLayer*)(arg2))->BlitSprite((const BGLayer::Sprite*)(var29), 0, 0,
-#if defined(jpn)
-            var4 + 16,
-#else
             var4 + 15,
-#endif
             var5 + 2, 0x20, 0x19, var7 + 2);
     }
     else  {
@@ -286,25 +231,13 @@ extern "C" ARM void func_ov000_02180ca8(Struct_ov000_02180ca8_3* arg0, Struct_ov
         int* var34;
         int* var35;
         int* var36;
-#if defined(jpn)
-        var36 = var33;
-        int var37 = 0;
-        var35 = var31;
-        var34 = var32;
-        for (; var37 < 2; ++var37)  {
-#else
         var36 = var33;
         var35 = var31;
         var34 = var32;
         for (int var37 = 1; var37 < 2; ++var37)  {
-#endif
             var30->unknown1_0_ = var35[var37];
             var30->unknown_4_ = var34[var37];
-#if defined(jpn)
-            func_0203c1c8(var30, 0xa);
-#else
             func_0203c1c8(var30);
-#endif
             var30->unknown_8_ = var36[var37];
             var30->unknown_10_ = 1;
         }

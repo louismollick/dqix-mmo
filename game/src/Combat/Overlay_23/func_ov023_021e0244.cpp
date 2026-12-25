@@ -13,11 +13,7 @@ extern char gItemSpritePathFormat_ov023_021fdc36[];
 
 // USA: func_ov023_021e0244
 extern "C" ARM int func_ov023_021e0244(void* arg0) {
-#if defined(jpn)
- enum {Enum_ov023_021e0244_1908=0x6f0, Enum_ov023_021e0244_1848=0x6b4};
-#else
  enum {Enum_ov023_021e0244_1908=0x774, Enum_ov023_021e0244_1848=0x738};
-#endif
     int var0 = (int)BackgroundLoader::GetInstance();
     int var1 = 0;
 

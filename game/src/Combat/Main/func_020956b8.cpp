@@ -42,11 +42,7 @@ extern "C" ARM void LoadQuestRecords_020956b8(struct Struct_020956b8* questManag
         data_02109408 = 0;
         data_02109410 = allocator;
         data_02109406 = 0;
-#if defined(jpn)
-        *(short*)0x020f1524 = -1;
-#else
         *(short*)0x020f13d8 = -1;
-#endif
         questManager->pQuestRecords_a0_ = 0;
         data_02109404 = 0;
         Script runner;

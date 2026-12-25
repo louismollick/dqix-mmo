@@ -1,83 +1,5 @@
 #include "Input/Input.h"
 
-#if defined(jpn)
-#include <globaldefs.h>
-#include <std_library_functions.h>
-#include "Resource/CharacterCreationUI.h"
-
-struct SoundEffectManager_02108760;
-struct Struct_ov005_0215840c_2 { char unknown_0_[0x3c]; char name_3c_[1]; };
-extern "C" void ConfigureStepCursor_ov009_02188c2c(CompanionCreationMenu_ov009_021842a0*);
-extern "C" void SetStepCursorLayout_ov009_02188d9c(void*);
-extern "C" void SetCursorRectToItem_ov009_02188e70(CompanionCreationMenu_ov009_021842a0*, int);
-extern "C" int func_ov009_02185c58(void*);
-extern "C" int func_ov009_02188ee8(CompanionCreationMenu_ov009_021842a0*);
-extern "C" void func_ov009_0218ad0c(void*);
-extern "C" void SetCompanionCreationStep_ov009_021855dc(unsigned char*, int);
-extern "C" void PlaySoundEffect_0205eaa0(SoundEffectManager_02108760*, int, int);
-extern char data_ov009_0218bc59[];
-extern const char gStringFormat_020ef078[];
-extern SoundEffectManager_02108760 gSoundEffectManager_02108760;
-
-extern "C" ARM void UpdateCompanionCreationNameEntry_ov009_02186e00(CompanionCreationMenu_ov009_021842a0* menu)
-{
-    if (menu->subStep_c59_ == 0) {
-        menu->nameKeyIndex_d8c_ = 0;
-        ConfigureStepCursor_ov009_02188c2c(menu);
-        SetStepCursorLayout_ov009_02188d9c(menu);
-        SetCursorRectToItem_ov009_02188e70(menu, menu->nameKeyIndex_d8c_);
-        menu->flags_d9c_ |= 1;
-        menu->keyboardPage_d8d_ = menu->drawnKeyboardPage_d8e_ = 0;
-        menu->flags_d9c_ &= ~0x800;
-        if (menu->nameLengths_d8a_[menu->gender_da3_] != 0 && menu->names_d74_[menu->gender_da3_][8] == 0) {
-            for (int i = 1; i < 5; i++) {
-                if (menu->names_d74_[menu->gender_da3_][i * 2] == 0) {
-                    for (int j = i; j < 5; j++)
-                        memcpy(&menu->names_d74_[menu->gender_da3_][j * 2], data_ov009_0218bc59, 2);
-                }
-            }
-            menu->flags_d9c_ |= 0x8000;
-        }
-        menu->subStep_c59_++;
-    } else if (menu->subStep_c59_ == 1) {
-        if (menu->flags_d9c_ & 0x80)
-            return;
-        if (!func_ov009_02185c58(menu->bannedWordChecker_dc_))
-            return;
-        int choice = func_ov009_02188ee8(menu);
-        if (choice == -2) {
-            func_ov009_0218ad0c(menu);
-        } else if (choice == -3) {
-            SetCompanionCreationStep_ov009_021855dc((unsigned char*)menu, 7);
-        } else if (choice >= 101 && choice <= 108) {
-            choice -= 100;
-            if (choice <= menu->furthestSteps_da0_[menu->gender_da3_] && choice != menu->step_c58_)
-                SetCompanionCreationStep_ov009_021855dc((unsigned char*)menu, (unsigned char)choice);
-        }
-        if (menu->flags_d9c_ & 0x400000) {
-            menu->flags_d9c_ |= 0x2000;
-            menu->subStep_c59_++;
-        }
-        if (menu->flags_d9c_ & 0x800) {
-            if (choice == -2)
-                menu->flags_d9c_ |= 0x1000000;
-            Struct_ov005_0215840c_2* memberData = (Struct_ov005_0215840c_2*)menu->pMemberData_d88_;
-            sprintf(memberData->name_3c_, gStringFormat_020ef078, menu->names_d74_[menu->gender_da3_]);
-            SetCompanionCreationStep_ov009_021855dc((unsigned char*)menu, 9);
-        }
-    } else if (menu->subStep_c59_ == 2) {
-        if (g_keyManager.TestKeysPressed(0x401) || g_touchInput.pressed_ != 0) {
-            PlaySoundEffect_0205eaa0(&gSoundEffectManager_02108760, 1, 0);
-            menu->flags_d9c_ = (menu->flags_d9c_ & ~0x400000) | 0x2000;
-            menu->subStep_c59_ = 1;
-        } else if (g_keyManager.TestKeysPressed(2)) {
-            menu->flags_d9c_ = (menu->flags_d9c_ & ~0x400000) | 0x2000;
-            menu->subStep_c59_ = 1;
-        }
-    }
-}
-
-#else
 #include <globaldefs.h>
 #include <std_library_functions.h>
 #include "GameState/GameState.h"
@@ -378,4 +300,3 @@ extern "C" ARM void UpdateCompanionCreationNameEntry_ov009_02186e00(Struct_ov009
     }
 }
 
-#endif

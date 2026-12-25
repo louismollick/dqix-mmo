@@ -1,9 +1,5 @@
 #include <globaldefs.h>
-#if defined(jpn)
-#define LOW_REGION(j, u) (j)
-#else
 #define LOW_REGION(j, u) (u)
-#endif
 
 #include "Filesystem/BackgroundLoader.h"
 
@@ -21,11 +17,7 @@ extern "C" ARM int UpdateMonsterHauntsLoad_ov014_02188c34(void* monsterHaunts) {
     short step = *(short*)(monsterHauntsBytes + 0x16);
     switch (step) {
     case 1:
-#if defined(jpn)
-        *(int*)(monsterHauntsBytes + 0x18) = ((BackgroundLoader*)(backgroundLoader))->QueueLoadFile((const char*)(*(int*)&data_ov014_021897c4), (SafeAllocator*)(0));
-#else
         *(int*)(monsterHauntsBytes + 0x18) = ((BackgroundLoader*)(backgroundLoader))->QueueLoadFileInGP2((const char*)(*(int*)((char*)&data_ov014_021897c4 + 4)), (const char*)(*(int*)&data_ov014_021897c4), (SafeAllocator*)(0));
-#endif
         *(short*)(monsterHauntsBytes + 0x16) = 2;
         return UpdateMonsterHauntsLoad_ov014_02188c34(monsterHauntsBytes);
     case 2:

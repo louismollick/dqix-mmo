@@ -8,14 +8,8 @@ extern "C" void FillBGUnderTextWindows_0205da88(void* windowManager, int fillBGI
 struct TextWindowManager_0205d274;
 extern "C" void FlushTextWindowManagerBGScreenData_0205d274(struct TextWindowManager_0205d274* windowManager);
 extern "C" void func_ov003_0217033c(char* arg0);
-#if defined(jpn)
-#define func_ov003_021704e8 func_ov003_0216fd3c
-extern "C" void func_ov003_0216fb7c(void* arg0);
-#define func_ov003_021702e4 func_ov003_0216fb7c
-#else
 struct Struct_ov003_0217019c;
 extern "C" void func_ov003_021702e4(struct Struct_ov003_0217019c* arg0);
-#endif
 extern "C" void func_ov003_021704e8(char* arg0);
 struct Struct_ov003_0217019c;
 extern "C" void* GetZone3D_02012fe4(void);
@@ -46,7 +40,6 @@ extern "C" ARM void func_ov003_0217019c(struct Struct_ov003_0217019c_2* arg0) {
     func_ov003_021704e8((char*)arg0);
     func_ov003_021702e4((struct Struct_ov003_0217019c*)arg0);
 
-#if !defined(jpn)
     signed char var1 = arg0->unknown_1_;
     switch (var1) {
         case 0:
@@ -65,5 +58,4 @@ extern "C" ARM void func_ov003_0217019c(struct Struct_ov003_0217019c_2* arg0) {
         var4 += 1;
         var3 += 0x10;
     }
-#endif
 }

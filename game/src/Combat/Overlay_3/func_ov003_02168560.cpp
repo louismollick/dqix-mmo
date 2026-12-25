@@ -1,9 +1,5 @@
 #include <globaldefs.h>
-#if defined(jpn)
-enum { Enum_ov003_02168560_228 = 0xe0 };
-#else
 enum { Enum_ov003_02168560_228 = 0xe4 };
-#endif
 
 struct TextWindowManager_0205d1e0;
 extern "C" void ClearTextWindowManagerBGScreenData_0205d1e0(struct TextWindowManager_0205d1e0* windowManager);

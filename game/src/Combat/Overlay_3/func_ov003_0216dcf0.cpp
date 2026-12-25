@@ -2,15 +2,9 @@
 #include "GameState/GameState.h"
 #include "Graphics/OBJSpriteSet.h"
 
-#if defined(jpn)
-enum { Enum_ov003_0216dcf0_704 = 0x150 };
-enum { Enum_ov003_0216dcf0_680 = 0x138 };
-enum { Enum_ov003_0216dcf0_4716 = 0x10fc };
-#else
 enum { Enum_ov003_0216dcf0_704 = 0x2c0 };
 enum { Enum_ov003_0216dcf0_680 = 0x2a8 };
 enum { Enum_ov003_0216dcf0_4716 = 0x126c };
-#endif
 
 struct TextWindow_0205d0e0 {
     char unknown_0_[0xac];

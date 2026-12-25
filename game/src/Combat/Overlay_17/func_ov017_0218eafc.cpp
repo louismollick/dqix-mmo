@@ -7,22 +7,12 @@
 #include "NitroSDK/Graphics.h"
 #include "Resource/Brightness.h"
 
-#if defined(jpn)
-#define func_02031234 func_02030d6c
-#endif
 
-#if defined(jpn)
-#define func_020100bc func_0200ff18
-#endif
 
 struct PartyMember_0205faf4_11;
 
 struct Struct_ov017_0218eafc {
-#if defined(jpn)
-    unsigned char unknown_0_[0x34b8];
-#else
     unsigned char unknown1_0_[0x36c8];
-#endif
     Model3D* pCoffinModel_36c8_;
 };
 

@@ -1,10 +1,6 @@
 #include <globaldefs.h>
 #include "Graphics/OBJSpriteSet.h"
-#if defined(jpn)
-#define R(j,u) (j)
-#else
 #define R(j,u) (u)
-#endif
 
 
 

@@ -3,20 +3,6 @@
 #include "Combat/EntryGetterTypes.h"
 #include "std_library_functions.h"
 
-#if defined(jpn)
-#define data_020f0934 data_020f0a2c
-#define data_020f093d data_020f0a54
-#define data_020f0943 data_020f0a5a
-#define data_020f0949 data_020f0abb
-#define data_020f0950 data_020f0ac2
-#define data_020f0956 data_020f0ac8
-#define data_020f095c data_020f0ace
-#define data_020f0963 data_020f0ad5
-#define data_020f096a data_020f0adc
-#define data_020f0972 data_020f0ae4
-extern const char data_020e88a5[][3];
-extern const unsigned short data_020e884a[];
-#endif
 
 struct NPCManager_0203dce4_2;
 struct NPC_0203de84_2;
@@ -37,11 +23,7 @@ extern const char data_020f096a[], data_020f0972[];
 
 struct Struct_0206a3c0
 {
-#if defined(jpn)
-    char unknown_0_[0x708];
-#else
     char unknown1_0_[0x838];
-#endif
     int npcIndex_838_;
     int savedNPCFacing_83c_;
     int unknown_840_;
@@ -51,19 +33,11 @@ struct Struct_0206a3c0
     int lineHeight_864_;
     char unknown_868_[0x14];
     unsigned short textColor_87c_;
-#if defined(jpn)
-    char unknown_74e_[0x39];
-#else
     char unknown_87e_[0xdb];
-#endif
     unsigned char markTicksLeft_959_;
     char unknown_95a_[2];
     unsigned char isQuestionMark_95c_;
-#if defined(jpn)
-    char unknown_78b_[0x56];
-#else
     char unknown_95d_[0x54];
-#endif
     unsigned char isFrameVisible_9b1_;
     char unknown_9b2_[4];
     unsigned char isTurningNPC_9b6_;
@@ -74,17 +48,9 @@ struct Struct_0206a3c0
 };
 struct Struct_0206a3c0_2
 {
-#if defined(jpn)
-    char unknown_0_[0x874];
-#else
     char unknown1_0_[0x9a4];
-#endif
     int lineCount_9a4_;
-#if defined(jpn)
-    char unknown_878_[0x788];
-#else
     char unknown_9a8_[0x658];
-#endif
     Struct_0206a3c0 unknown_1000_;
 };
 
@@ -253,20 +219,6 @@ extern "C" ARM const char* ApplyMessageStartTags_0206a3c0(Struct_0206a3c0_2* win
                 colorTagEnd++;
             }
             unsigned char isColorTagConsumed = 0;
-#if defined(jpn)
-            char colorCode[3] = {};
-            signed char colorIndex = 0;
-            memcpy(colorCode, text + 7, 2);
-            for (; data_020e88a5[colorIndex][0]; colorIndex++) {
-                if (memcmp(colorCode, data_020e88a5[colorIndex], 2) == 0) {
-                    window->unknown_1000_.textColor_87c_ = data_020e884a[colorIndex];
-                    text += colorTagEnd + 1;
-                    isColorTagConsumed = 1;
-                    break;
-                }
-            }
-            if (isColorTagConsumed) continue;
-#endif
             int red = ParseDecimal_02005a94(text + 7);
             if (red < 0) red = 255;
             if (red > 255) red = 255;
@@ -312,16 +264,3 @@ extern "C" ARM const char* ApplyMessageStartTags_0206a3c0(Struct_0206a3c0_2* win
     return text;
 }
 
-#if defined(jpn)
-#undef SetMessageWindowRect_02042b98
-#undef data_020f0934
-#undef data_020f093d
-#undef data_020f0943
-#undef data_020f0949
-#undef data_020f0950
-#undef data_020f0956
-#undef data_020f095c
-#undef data_020f0963
-#undef data_020f096a
-#undef data_020f0972
-#endif

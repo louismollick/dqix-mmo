@@ -7,13 +7,7 @@
 #include "World/ZoneTerrain.h"
 #include "Resource/Brightness.h"
 
-#if defined(jpn)
-#define func_0202ae18 func_0202a9d0
-#endif
 
-#if defined(jpn)
-#define func_020100bc func_0200ff18
-#endif
 
 struct GameResources;
 struct Struct_020338d4;
@@ -40,11 +34,7 @@ struct Struct_ov000_0215f7a8 {
     char unknown_2_[0x44 - 2];
     Vector3i position_44_;
     Vector3i rotation_50_;
-#if defined(jpn)
-    char unknown_5c_[0x150 - 0x5c];
-#else
     char unknown1_5c_[0x15c - 0x5c];
-#endif
     int battleStartZoneId_15c_;
     Vector3i battleStartPosition_160_;
     Vector3i battleStartRotation_16c_;
@@ -57,11 +47,7 @@ struct Struct_ov000_021643d4_10 {
 };
 
 struct Struct_ov000_02183034 {
-#if defined(jpn)
-    Struct_ov000_021643d4_10 entries_0_[4];
-#else
     Struct_ov000_021643d4_10 entries_0_[5];
-#endif
 };
 
 struct Struct_ov000_021643d4 {
@@ -116,11 +102,7 @@ struct Struct_01ff91ac_9 {
 };
 
 struct Struct_ov000_021643d4_5 {
-#if defined(jpn)
-    char unknown_0_[0x5000 + 0x4c8];
-#else
     char unknown1_0_[0x5000 + 0x728];
-#endif
     unsigned char unknown_5728_;
 };
 
@@ -135,40 +117,19 @@ struct Struct_01ff91ac_10 {
 struct Struct_ov000_021643d4_7 {
     unsigned int savedMainScreenLayers_0_;
     char unknown_4_[4];
-#if defined(jpn)
-    char unknown_8_[0x210];
-#else
     Struct_ov000_021643d4_6 unknown1_8_[0x21];
-#endif
     int pBattle_29c_;
     Struct_ov000_021643d4_9* pBattleSetup_2a0_;
     void* pSavedCamera_2a4_;
-#if defined(jpn)
-    char unknown_224_[0xb94 - 0x224];
-    char battleCamera_c18_[0xd9c - 0xb94];
-#else
     char unknown_2a8_[0xc18 - 0x2a8];
     char battleCamera_c18_[0xe20 - 0xc18];
-#endif
     int minEyeHeight_e20_;
     unsigned char hasMinEyeHeight_e24_;
-#if defined(jpn)
-    char unknown_da1_[0x5918 - 0xda1];
-#else
     char unknown_e25_[0x5728 - 0xe25];
-#endif
     Struct_01ff91ac_10 battleCommands_5728_[4];
-#if defined(jpn)
-    char unknown_5948_[0x5b00 - 0x5918 - 0x30];
-#else
     char unknown_5758_[0x5910 - 0x5728 - 0x30];
-#endif
     Struct_ov000_021643d4_8 fieldPositions_5910_[4];
-#if defined(jpn)
-    char unknown_5b40_[0x79e0 - 0x5b40];
-#else
     char unknown_5950_[0x77f0 - 0x5950];
-#endif
     int cameraPresetId_77f0_;
 };
 
@@ -331,11 +292,7 @@ extern "C" ARM void SwitchFieldToBattle_ov000_021643d4(Struct_ov000_021643d4_7* 
     int protagonistObjectIndex = GetProtagonistObjectIndex_020100a8(gameState);
     *(Vector3i*)(zoneEntry + 0x10) = battleScene->fieldPositions_5910_[protagonistObjectIndex].unknown_0_;
     *(short*)(zoneEntry + 0x1c) = battleScene->fieldPositions_5910_[protagonistObjectIndex].unknown_c_;
-#if defined(jpn)
-    unsigned int zoneId = *(unsigned short*)(*(char**)((char*)gameResources + 0x3000 + 0x508) + 0x600 + 0xc4);
-#else
     unsigned int zoneId = *(unsigned short*)(*(char**)((char*)gameResources + 0x3000 + 0x718) + 0x600 + 0xc4);
-#endif
     if (zoneId) {
         char* zoneEntry = (char*)GetZoneEntry_0200fd0c(gameState);
         *(unsigned short*)zoneEntry = zoneId;
@@ -374,11 +331,7 @@ extern "C" ARM void SwitchFieldToBattle_ov000_021643d4(Struct_ov000_021643d4_7* 
         SetCameraFieldOfView_0202e9a4((Struct_0202df68*)((int)battleScene->pSavedCamera_2a4_), 0xf);
     }
     SetCamera_020100c4(gameState, (int)battleScene->battleCamera_c18_);
-#if defined(jpn)
-    ResetZone_020134e0((char*)battleScene + 0x244 + 0xc00);
-#else
     ResetZone_020134e0((char*)battleScene + 0x2c8 + 0xc00);
-#endif
     FreeFieldAllocatorsForBattle_ov017_021a050c(gameResourcesForAllocators);
     if (GetAllocatorLayout_ov017_0219e008((void*)gameResources) == 4) {
         func_ov017_021a1114((char*)gameResources);
@@ -392,17 +345,9 @@ extern "C" ARM void SwitchFieldToBattle_ov000_021643d4(Struct_ov000_021643d4_7* 
         int allocatorType = allocatorTable.entries_0_[i].allocatorType_8_;
         void* bufferStart = gameResourcesForAllocators->allocator_array_38[0].Allocate(bufferSize);
         if (allocatorType == 0) {
-#if defined(jpn)
-            ((SafeAllocator*)((Struct_ov000_021643d4_6*)((char*)battleScene + 8) + allocatorIndex))->CreateTypeA(bufferStart, bufferSize);
-#else
             ((SafeAllocator*)&battleScene->unknown1_8_[allocatorIndex])->CreateTypeA(bufferStart, bufferSize);
-#endif
         } else if (allocatorType == 1) {
-#if defined(jpn)
-            ((SafeAllocator*)((Struct_ov000_021643d4_6*)((char*)battleScene + 8) + allocatorIndex))->CreateTypeB(bufferStart, bufferSize, 4);
-#else
             ((SafeAllocator*)&battleScene->unknown1_8_[allocatorIndex])->CreateTypeB(bufferStart, bufferSize, 4);
-#endif
         }
     }
     for (int i = 0; i < 4; i++) {

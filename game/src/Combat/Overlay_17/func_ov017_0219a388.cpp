@@ -4,11 +4,7 @@
 extern "C" void __clear(void* arg0, unsigned int arg1);
 extern "C" int GetPartyTrickSlot_02039730(void* protagonist, int slotIndex);
 extern "C" void func_ov017_0219a544(unsigned char* arg0, char* arg1, int arg2, int arg3);
-#if defined(jpn)
-extern "C" void OpenTextWindow_0205d304(void* windowManager, void* text, int arg2, int isVerticallyCentered, int hasPageArrows, int isSizedToText, int margins);
-#else
 extern "C" void OpenTextWindow_0205d304(void* windowManager, void* text, int arg2, int isVerticallyCentered, int hasPageArrows, int isSizedToText, int margins, int font);
-#endif
 
 extern "C" int UpdateTextWindowManager_0205d0e0(void* windowManager, int ticks);
 extern "C" void func_ov017_0219a644(void* arg0, int arg1);
@@ -41,11 +37,7 @@ struct Struct_ov017_0219a388 {
 
 // USA: func_ov017_0219a388
 extern "C" ARM void func_ov017_0219a388(unsigned char* arg0) {
-#if defined(jpn)
- enum {Enum_ov017_0219a388_3248=0xa90};
-#else
  enum {Enum_ov017_0219a388_3248=0xcb0};
-#endif
     GameState* var0 = GameState::GetInstance();
     GameObject* var1 = var0->GetProtagonist();
     struct Struct_ov017_021d6448 var2 = data_ov017_021d6458;
@@ -71,11 +63,7 @@ extern "C" ARM void func_ov017_0219a388(unsigned char* arg0) {
         var8->unknown_b5_ = 1;
         __clear(var7, 0x80);
         func_ov017_0219a544(arg0, var7, var10, (signed char)GetPartyTrickSlot_02039730(var1, var6.unknown_0_[var9]));
-#if defined(jpn)
-        OpenTextWindow_0205d304(var8, var7, 0, 0, 0, 1, 0);
-#else
         OpenTextWindow_0205d304(var8, var7, 0, 0, 0, 1, 0, 0);
-#endif
 
         UpdateTextWindowManager_0205d0e0(var8, var0->GetTickCount());
     }

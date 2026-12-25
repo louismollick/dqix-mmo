@@ -47,11 +47,7 @@ struct Struct_ov017_0219577c_2 {
 struct Struct_ov017_0219577c {
     unsigned char unknown_0_[2];
     unsigned char isQueued_2_;
-#if defined(jpn)
-    unsigned char unknown_3_[0x20c];
-#else
     unsigned char unknown1_3_[0x27c];
-#endif
     unsigned char isWatchersWingsUsed_27f_;
     unsigned char isReturningHome_280_;
     unsigned char isZoneEntryDeferred_281_;
@@ -60,11 +56,7 @@ struct Struct_ov017_0219577c {
 
 // USA: QueueReturnHomeTask_ov017_0219577c
 extern "C" ARM void QueueReturnHomeTask_ov017_0219577c(unsigned char isWatchersWingsUsed, int isZoneEntryImmediate, int isErrorWindowImmediate) {
-#if defined(jpn)
- enum {Enum_ov017_0219577c_1788=0x4ec,Enum_ov017_0219577c_2848=0x900,Enum_ov017_0219577c_3236=0xa84,Enum_ov017_0219577c_1804=0x4fc,Enum_ov017_0219577c_2968=0x978};
-#else
  enum {Enum_ov017_0219577c_1788=0x6fc,Enum_ov017_0219577c_2848=0xb20,Enum_ov017_0219577c_3236=0xca4,Enum_ov017_0219577c_1804=0x70c,Enum_ov017_0219577c_2968=0xb98};
-#endif
     GameState* gameState = GameState::GetInstance();
     char* gameResources = (char*)GetGameResources();
     void* queue = *(void**)(gameResources + 0x3000 + Enum_ov017_0219577c_1788);

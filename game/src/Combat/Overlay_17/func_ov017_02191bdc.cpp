@@ -1,8 +1,4 @@
-#if defined(jpn)
-enum { Enum_ov017_02191bdc_14092 = 0x34fc, Enum_ov017_02191bdc_156 = 0x1ec, Enum_ov017_02191bdc_17408 = 0x4000 };
-#else
 enum { Enum_ov017_02191bdc_14092 = 0x370c, Enum_ov017_02191bdc_156 = 0x9c, Enum_ov017_02191bdc_17408 = 0x4400 };
-#endif
 
 #include <globaldefs.h>
 #include "Combat/CombatantRecovery.h"

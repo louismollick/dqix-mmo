@@ -31,7 +31,3 @@ extern "C" ARM void ClearCombatantPath_02048c90(struct Combatant_02048c90* comba
     combatant->pBattleState_13c_->flags_20_ &= ~0x40;
 }
 
-void force_emission_of_vector3_copy_assignment_operator(Vector3fix* a)
-{
-    *a = *a;
-}

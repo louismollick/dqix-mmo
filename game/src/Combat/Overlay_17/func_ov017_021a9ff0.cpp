@@ -24,21 +24,13 @@ extern char gTreasureMapMenuFileName_ov017_021d7831;
 
 // USA: func_ov017_021a9ff0
 extern "C" ARM void func_ov017_021a9ff0(int arg0) {
-#if defined(jpn)
- enum {Enum_ov017_021a9ff0_15180=0x392c, Enum_ov017_021a9ff0_14076=0x34ec};
-#else
  enum {Enum_ov017_021a9ff0_15180=0x3b4c, Enum_ov017_021a9ff0_14076=0x36fc};
-#endif
     GameResources* var0 = (GameResources*)GetResources_0200fb8c((int*)GameState::GetInstance());
     Struct_020213fc* var1;
     void* var2;
     unsigned char* var3;
     var3 = *(unsigned char**)((char*)var0 + Enum_ov017_021a9ff0_15180);
-#if defined(jpn)
-    var1 = *(Struct_020213fc**)((char*)var0 + 0x34c0);
-#else
     var1 = *(Struct_020213fc**)((char*)var0 + 0x36d0);
-#endif
     var2 = *(void**)((char*)var0 + Enum_ov017_021a9ff0_14076);
     ResetMenuTask_ov017_021b2174(var3);
     SetMenuTaskFileName_ov017_021b2ba0((MenuTask_0206f81c_2*)var3, &gTreasureMapMenuFileName_ov017_021d7831);

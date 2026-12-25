@@ -3,22 +3,12 @@
 #include "Graphics/BGLayer.h"
 #include "Resource/PAC.h"
 
-#if defined(jpn)
-#define func_020d6c00 func_020d8608
-#endif
 
-#if defined(jpn)
-#define func_02046708 func_02047528
-#endif
 
 struct Struct_020e0688_2 {
     unsigned char unknown_0_[0x55c];
     unsigned char isRedrawPending_55c_;
-#if defined(jpn)
-    unsigned char unknown_55d_[0x6bc - 0x55d];
-#else
     unsigned char unknown1_55d_[0x768 - 0x55d];
-#endif
     unsigned char hasTreasureMapImage_768_;
     unsigned char unknown_769_[0x9c5 - 0x769];
     unsigned char isMinimapLoadPending_9c5_;

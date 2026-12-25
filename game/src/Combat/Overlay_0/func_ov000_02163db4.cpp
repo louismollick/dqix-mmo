@@ -3,21 +3,9 @@
 #include "Filesystem/BackgroundLoader.h"
 #include "Resource/Brightness.h"
 
-#if defined(jpn)
-#define func_ov000_02160fd4 func_ov000_02162740
-#endif
 
-#if defined(jpn)
-#define func_020d6c00 func_020d8608
-#endif
 
-#if defined(jpn)
-#define func_0202ae24 func_0202a9dc
-#endif
 
-#if defined(jpn)
-#define func_0202ae18 func_0202a9d0
-#endif
 
 struct Struct_020708c8;
 struct TimedMessageQueue_020d7aa0_2;
@@ -63,13 +51,8 @@ struct Struct_ov000_02163db4 {
     char unknown_30_[0x40 - 0x30];
 };
 struct Struct_ov000_02163db4_2 {
-#if defined(jpn)
-    char unknown_0_[0x21c]; Struct_ov000_02163db4* pBattleSetup_2a0_;
-    char unknown_220_[0xe44 - 0x220]; unsigned short currentZoneID_ec8_;
-#else
     char unknown1_0_[0x2a0]; Struct_ov000_02163db4* pBattleSetup_2a0_;
     char unknown_2a4_[0xec8 - 0x2a4]; unsigned short currentZoneID_ec8_;
-#endif
 };
 #define REG_DISPLAY_CONTROL (*(volatile unsigned int*)0x04000000)
 #define REG_BLEND_CONTROL (*(volatile unsigned short*)0x04000050)

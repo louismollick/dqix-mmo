@@ -3,28 +3,17 @@
 #include "std_library_functions.h"
 #include "Resource/GameResources.h"
 
-#if defined(jpn)
-#define func_02053c6c func_02054fe4
-#endif
 
 struct Struct_ov017_021c32b0 { unsigned char unknown_0_, toObjectIndex_1_; };
 struct Struct_ov017_021c32b0_2 { signed char unknown_0_[11]; };
 struct Struct_ov017_021c32b0_3 {
-#if defined(jpn)
-    unsigned char unknown_0_[0x41ac];
-#else
     unsigned char unknown1_0_[0x445c];
-#endif
     Struct_ov017_021c32b0_2 unknown_445c_[4];
 };
 struct Struct_ov017_021c32b0_4 { GameObject* unknown_0_; GameObject* unknown_4_[9]; };
 struct Struct_ov017_021c32b0_5 { unsigned short unknown_0_; };
 struct Struct_ov017_021c32b0_6 {
-#if defined(jpn)
-    unsigned char unknown_0_[0x148];
-#else
     unsigned char unknown1_0_[0x154];
-#endif
     Struct_ov017_021c32b0_5* unknown_154_;
 };
 struct Struct_ov017_021c32b0_7 { char unknown_0_[0x568]; unsigned short unknown_568_; };

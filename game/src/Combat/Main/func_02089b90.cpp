@@ -3,9 +3,6 @@
 #include "std_library_functions.h"
 #include "Resource/Script.h"
 
-#if defined(jpn)
-#define func_020d2ff0 func_020d4a54
-#endif
 
 struct Struct_02089b90_2 {
     unsigned short itemIds_0_[10];

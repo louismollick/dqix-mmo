@@ -2,13 +2,7 @@
 
 #include "GameState/GameState.h"
 
-#if defined(jpn)
-#define func_020d6c00 func_020d8608
-#endif
 
-#if defined(jpn)
-#define func_02046708 func_02047528
-#endif
 
 struct GlobalFlags_02012de8;
 
@@ -49,11 +43,7 @@ struct Struct_020fdcb0_5 {
 };
 
 struct Struct_02026f34 {
-#if defined(jpn)
-    char unknown1_0_[0x1a6];
-#else
     char unknown_0_[0x1b2];
-#endif
     unsigned short battleId_1b2_;
 };
 
@@ -67,11 +57,7 @@ extern "C" void DrawPartyMemberPanelText_020200c0(int partyMemberIndex, void* me
 
 typedef void (*Type_02026f34)(Struct_020fdc60_4* obj, unsigned int arg, unsigned char id);
 
-#if defined(jpn)
-enum { Enum_02026f34_1880 = 0x6ac, Enum_02026f34_1884 = 0x6b0 };
-#else
 enum { Enum_02026f34_1880 = 0x758, Enum_02026f34_1884 = 0x75c };
-#endif
 
 // USA: UpdatePartyMemberPanels_02026f34
 extern "C" ARM void UpdatePartyMemberPanels_02026f34(void* display) {

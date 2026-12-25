@@ -1,4 +1,3 @@
-#if !defined(jpn)
 #include <globaldefs.h>
 #include "std_library_functions.h"
 #include "NitroSDK/Cache.h"
@@ -35,4 +34,3 @@ extern "C" ARM int func_020233b8(void* arg0, int arg1)
     return 1;
 }
 
-#endif

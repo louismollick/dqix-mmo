@@ -12,10 +12,8 @@ struct Struct_0206ef40 {
     short unknown_c_;
     short unknown_e_;
     unsigned int unknown_10_;
-#if !defined(jpn)
     union { char* unknown_14_; unsigned int unknown1_14_; };
     int unknown_18_;
-#endif
 };
 
 struct Struct_0206f01c {
@@ -44,9 +42,6 @@ struct Struct_0206efd8 {
 typedef int (*Type_0206f110)(Struct_0206ef48*, Struct_0206ef40*);
 typedef int (*Type_0206f470)(void*);
 
-#if defined(jpn)
-#define func_0206ef94 func_020700e4
-#endif
 extern "C" {
 int GetMonsterTableEntriesSize_0206f0f8(Struct_0206f01c*);
 int ForEachMonsterData_0206f110(Struct_0206ef48*, Type_0206f110);

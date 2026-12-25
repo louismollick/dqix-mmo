@@ -1,8 +1,4 @@
-#if defined(jpn)
-enum { Enum_020120f0_29950 = 0x72be };
-#else
 enum { Enum_020120f0_29950 = 0x74fe };
-#endif
 
 #include <globaldefs.h>
 #include "Util/Random.h"

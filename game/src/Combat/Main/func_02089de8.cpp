@@ -27,11 +27,7 @@ extern "C" ARM void LoadPresetTable_02089de8(void* table, void* allocator, const
     if (path != 0) {
         scriptData = LoadFileIntoMemory(path, buffer, outSize);
     } else {
-        #if defined(jpn)
-        scriptData = LoadFileIntoMemory(&gPresetTablePath_020f1088, buffer, outSize);
-#else
         scriptData = ExtractFileFromGP2((const char*)(&gPresetTablePath_020f1088), (const char*)(&gPresetTableFileName_020f109e), (unsigned int*)(outSize));
-#endif
     }
     if (scriptData != 0) {
         gPresetScriptContext_02108efc.pPresetTable_0_ = table;

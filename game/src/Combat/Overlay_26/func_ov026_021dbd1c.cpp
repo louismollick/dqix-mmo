@@ -2,9 +2,6 @@
 #include "GameState/GameState.h"
 #include "Resource/GameResources.h"
 
-#if defined(jpn)
-#define func_0202ae18 func_0202a9d0
-#endif
 
 struct Struct_ov000_02161e30;
 struct BattleSetup_020a36a8;
@@ -24,28 +21,16 @@ struct Struct_ov026_021d8ba0_4 {
 };
 
 struct BattleScene_ov000_02160da0 {
-#if defined(jpn)
-    char unknown_0_[0x218];
-#else
     char unknown1_0_[0x29c];
-#endif
 
     Struct_ov000_02161e30* pBattle_29c_;
     Struct_ov000_0217e870_2* unknown_2a0_;
     char unknown_2a4_[0xc08];
     int step_eac_;
-#if defined(jpn)
-    char unknown_e2c_[0x28f0];
-#else
     char unknown_eb0_[0x28b0];
-#endif
 
     Struct_ov026_021d8ba0_4 unknown_3760_;
-#if defined(jpn)
-    char unknown_37d4_[0x4164];
-#else
     char unknown_3818_[0x3f30];
-#endif
 
     unsigned char hasBattleMemberLeft_7748_;
 };

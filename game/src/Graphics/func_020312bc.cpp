@@ -53,7 +53,3 @@ extern "C" ARM int FindHighestGroundTriangleHit_020312bc(const Struct_020312bc* 
     return bestIndex;
 }
 
-void force_emission_of_vector3_copy_assignment_operator(Vector3fix* a)
-{
-    *a = *a;
-}

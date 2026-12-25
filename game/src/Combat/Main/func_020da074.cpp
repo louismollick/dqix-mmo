@@ -4,9 +4,6 @@
 #include "NitroSDK/Memory/HPXEAllocator.h"
 #include "Filesystem/BackgroundLoader.h"
 
-#if defined(jpn)
-#define func_02012da4 func_02012b6c
-#endif
 struct Struct_020da034 { char unknown_0_[8]; unsigned short unknown_8_; char unknown_a_[2]; int loadTaskIds_c_[1]; int questId_10_; };
 struct AllocatorTypeB_02114e20 { void* unknown_0_; HPXEAllocator* pHPXEAllocator_4_; };
 extern "C" int* GetQuestManager_02094d6c();

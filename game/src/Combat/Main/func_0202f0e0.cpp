@@ -2,13 +2,8 @@
 struct Struct_0202df68 { unsigned char unknown_0_[0x58]; int unknown_58_; unsigned char unknown_5c_[0x194]; int unknown_1f0_; unsigned unknown_1f4_; };
 extern "C" void SetCameraFieldOfView_0202e9a4(Struct_0202df68*,int);
 extern "C" {
-#if defined(jpn)
-extern unsigned data_02104040;
-#define InterpolationCounter data_02104040
-#else
 extern unsigned data_02104300;
 #define InterpolationCounter data_02104300
-#endif
 // USA: func_0202f0e0
 void func_0202f0e0(Struct_0202df68* arg0) {
  if(!arg0->unknown_1f4_) return;

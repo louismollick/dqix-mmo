@@ -101,16 +101,9 @@ public:
 
 char* GetStringFromNAT(char* buffer, void* nat, unsigned int natLength, int idx);
 
-#if defined(jpn)
-
-char* GetStringFromNAT(char* buffer, const char* natFilename, int idx,
-    short fileNumber, bool requireLock);
-
-#else
 
 // fileNumber: in theory, you can put a single %d in the filename (nat / gp2 / both)
 // and it will be replaced by this. In practice it doesn't ever seem to be used
 char* GetStringFromNAT(char* buffer, const char* natFilename, int idx,
     short fileNumber, bool requireLock, const char* gp2Filename);
 
-#endif

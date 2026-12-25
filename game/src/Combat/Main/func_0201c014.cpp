@@ -1,10 +1,6 @@
 #include <globaldefs.h>
 
-#if defined(jpn)
-enum { Enum_0201c014_84 = 0x74, Enum_0201c014_108 = 0x8c, Enum_0201c014_244 = 0x114, Enum_0201c014_268 = 0x12c, Enum_0201c014_1176 = 0x4b8, Enum_0201c014_1536 = 0x620, Enum_0201c014_2112 = 0x860, Enum_0201c014_456 = 0x1e8, Enum_0201c014_612 = 0x2a4, Enum_0201c014_804 = 0x364, Enum_0201c014_1840 = 0x770, Enum_0201c014_852 = 0x394, Enum_0201c014_1004 = 0xc, Enum_0201c014_8192 = 0x2400 };
-#else
 enum { Enum_0201c014_84 = 0x54, Enum_0201c014_108 = 0x6c, Enum_0201c014_244 = 0xf4, Enum_0201c014_268 = 0x10c, Enum_0201c014_1176 = 0x498, Enum_0201c014_1536 = 0x600, Enum_0201c014_2112 = 0x840, Enum_0201c014_456 = 0x1c8, Enum_0201c014_612 = 0x264, Enum_0201c014_804 = 0x324, Enum_0201c014_1840 = 0x730, Enum_0201c014_852 = 0x354, Enum_0201c014_1004 = 0x3ec, Enum_0201c014_8192 = 0x2000 };
-#endif
 
 #include "Graphics/LightingInfo.h"
 #include "Memory/SafeAllocator.h"
@@ -12,9 +8,6 @@ enum { Enum_0201c014_84 = 0x54, Enum_0201c014_108 = 0x6c, Enum_0201c014_244 = 0x
 #include "Grotto/Main/ActiveGrottoClass.h"
 #include "World/ZoneFeatures.h"
 
-#if defined(jpn)
-#define func_02094d00 func_02096950
-#endif
 
 extern "C" void __cxa_vec_ctor(void* arg0, int arg1, int arg2, void* arg3, void* arg4);
 extern "C" void* _ZN7Model3DC1Ev(void* arg0);

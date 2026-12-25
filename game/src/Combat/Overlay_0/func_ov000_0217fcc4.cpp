@@ -1,9 +1,5 @@
 #include <globaldefs.h>
-#if defined(jpn)
-enum { Enum_ov000_0217fcc4_1096 = 0x488 };
-#else
 enum { Enum_ov000_0217fcc4_1096 = 0x448 };
-#endif
 
 // USA: func_ov000_0217fcc4
 extern "C" ARM void func_ov000_0217fcc4(void* arg0, int arg1) {

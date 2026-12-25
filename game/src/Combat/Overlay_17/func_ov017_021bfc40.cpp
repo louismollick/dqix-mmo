@@ -6,13 +6,7 @@
 #include "Resource/Brightness.h"
 #include "Graphics/SPRSprite.h"
 
-#if defined(jpn)
-#define func_0202ec84 func_0202e7f4
-#endif
 
-#if defined(jpn)
-#define func_020100bc func_0200ff18
-#endif
 
 extern "C" int IsMiniMedalEffectPlaying_ov017_0218d75c(void* gameResources);
 extern "C" int IsControllable_02039820(void* object);

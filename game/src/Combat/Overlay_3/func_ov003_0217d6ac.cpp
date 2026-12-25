@@ -34,11 +34,7 @@ extern "C" void func_ov003_0217dd60(Struct_ov003_0217d6ac_2 *arg0);
 extern "C" int func_ov003_0217e1e4(Struct_ov003_0217d6ac_2 *arg0);
 extern "C" void func_ov003_0217dfb4(Struct_ov003_0217d6ac_2 *arg0);
 
-#if defined(jpn)
-#define RG(usa, jpn) (jpn)
-#else
 #define RG(usa, jpn) (usa)
-#endif
 
 struct Struct_ov003_0217d53c_4 {
     unsigned char unknown_0_[RG(0xb3c, 0x1b3c)];
@@ -91,18 +87,10 @@ extern "C" ARM void UpdateRoomSelectChoice_ov003_0217d6ac(Struct_ov003_0217d6ac_
     int isTouchPressed;
     int choice;
     struct Queue_0201bdac_2 *taskQueue;
-#if defined(jpn)
-    struct Struct_ov003_0217d53c_4 *questersRest;
-#else
     struct Struct_ov003_0217d6ac *zone;
-#endif
     gameResources     = (char *) GetGameResources();
     taskQueue    = *(struct Queue_0201bdac_2 **) (gameResources + RG(0x36fc, 0x34ec));
-#if defined(jpn)
-    questersRest = inline_ov003_0216e714_2(GetZone3D_02012fe4());
-#else
     zone = GetZone3D_02012fe4();
-#endif
     if (roomSelectMenu->step_5_ == 0) {
         SetCursorIndex_0205d7a0(roomSelectMenu->pWindowManager_90_, 0);
         func_ov003_0217dd60(roomSelectMenu);
@@ -152,11 +140,7 @@ extern "C" ARM void UpdateRoomSelectChoice_ov003_0217d6ac(Struct_ov003_0217d6ac_
     Struct_ov003_0217d6ac_3 *eventTask = *(Struct_ov003_0217d6ac_3 **) (gameResources + RG(0x3734, 0x3524));
     ResetEventTask_ov017_021baedc(eventTask, 1);
     eventTask->isFadeInSkipped_10b_ = 1;
-#if defined(jpn)
-    switch (inline_ov003_0217d6ac(questersRest)) {
-#else
     switch (inline_ov003_0217d6ac(inline_ov003_0216e714_2(zone))) {
-#endif
         case 0:
         case 1:
         case 2: eventTask->eventId_8_ = 0xd067; break;

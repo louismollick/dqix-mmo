@@ -1,10 +1,6 @@
 #include <globaldefs.h>
 #include "GameState/GameState.h"
 
-#if defined(jpn)
-#define data_ov025_021ef538 data_ov025_021ef818
-#define data_ov025_021ef8de data_ov025_021efba0
-#endif
 
 struct EffectParams_02078398_2 {
     unsigned char unknown_0_;

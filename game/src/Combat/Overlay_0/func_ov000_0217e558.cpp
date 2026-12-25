@@ -2,20 +2,13 @@
 #include "Resource/ActionDataTables.h"
 #include "GameState/GameState.h"
 
-#if defined(jpn)
-#define func_ov017_021b8468 func_ov017_021b8978
-#endif
 
 struct Struct_0205c570 { unsigned char unknown_0_[0x7cc]; };
 struct TextWindowManager_0205def8 { unsigned char unknown_0_[0x7cc]; };
 struct TextWindowManager_0205d81c { unsigned char unknown_0_[0x7cc]; };
 struct Struct_ov000_021735d0_3;
 struct SoundEffectManager_02108760 { unsigned char unknown_0_[0xd0]; };
-#if defined(jpn)
-struct Struct_ov000_0217e558_2 { unsigned char unknown_0_[0x7902]; signed char unknown_7712_; };
-#else
 struct Struct_ov000_0217e558_2 { unsigned char unknown_0_[0x7712]; signed char unknown_7712_; };
-#endif
 struct Struct_ov000_0217e558_3 { unsigned char unknown_0_[0xf78]; signed char unknown_f78_[4]; unsigned char unknown_f7c_; };
 struct Struct_ov000_0217e558_4 { int unknown_0_; unsigned int unknown_4_0_ : 12; unsigned int unknown_5_4_ : 20; unsigned int unknown_8_; };
 struct Struct_ov000_0217e558_5 {
@@ -43,11 +36,7 @@ struct Struct_ov000_0217e558 {
     union { Struct_0205c570 unknown_0_; TextWindowManager_0205def8 unknown1_0_; TextWindowManager_0205d81c unknown2_0_; } unknown_188_;
     unsigned char unknown_954_[2];
     unsigned char unknown_956_;
-#if defined(jpn)
-    unsigned char unknown_957_[0x1f98 - 0x957];
-#else
     unsigned char unknown1_957_[0x1d60 - 0x957];
-#endif
     signed char unknown_1d60_[8];
     signed char unknown_1d68_;
     unsigned char unknown_1d69_[4];
@@ -75,13 +64,8 @@ extern "C" int GetSelectedMemberPanel_ov000_0217f8c0(Struct_ov000_021735d0_3*);
 extern "C" void OpenPanelMenu_ov000_02176634(Struct_ov000_0217e558*, int, int, int, int);
 extern SoundEffectManager_02108760 gSoundEffectManager_02108760;
 extern int data_ov000_02184294[3];
-#if defined(jpn)
-#define G02184294(i) data_ov000_02184294[(i) + 1]
-#define PTR3718(d) (*(void**)((char*)(d) + 0x3508))
-#else
 #define G02184294(i) data_ov000_02184294[i]
 #define PTR3718(d) ((d)->unknown_ptr_3718)
-#endif
 
 // USA: func_ov000_0217e558
 extern "C" ARM void func_ov000_0217e558(Struct_ov000_0217e558* arg0, int arg1, int arg2) {

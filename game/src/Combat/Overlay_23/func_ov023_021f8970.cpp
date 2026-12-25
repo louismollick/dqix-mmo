@@ -18,14 +18,14 @@ extern "C" ARM int func_ov023_021f8970(struct Struct_ov023_021f8970* arg0) {
     int var4, var5;
     g_touchInput.GetTouchPoint(&var4, &var5);
     if ((short)(var0 << 3) > var4) goto fail;
-    short var6 = (short)(var0 << 3);
-    short var7 = (short)(var2 << 3);
-    int var8 = var6 + var7;
+    short var6; var6 = (short)(var0 << 3);
+    short var7; var7 = (short)(var2 << 3);
+    int var8; var8 = var6 + var7;
     if (var4 >= var8) goto fail;
     if ((short)(var1 << 3) > var5) goto fail;
-    short var9 = (short)(var1 << 3);
-    short var10 = (short)(var3 << 3);
-    int var11 = var9 + var10;
+    short var9; var9 = (short)(var1 << 3);
+    short var10; var10 = (short)(var3 << 3);
+    int var11; var11 = var9 + var10;
     if (var5 < var11) return 1;
 fail:
     return 0;

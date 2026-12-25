@@ -8,11 +8,7 @@ struct Struct_02026b0c {
 };
 
 struct Struct_0201f8d0_2 {
-    #if defined(jpn)
-    char unknown_0_[0x6ce];
-#else
     char unknown1_0_[0x77a];
-#endif
     unsigned char treasureZoneCount_77a_;
     unsigned char unknown_77b_;
     Struct_02026b0c* pTreasureZones_77c_;

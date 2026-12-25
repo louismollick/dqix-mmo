@@ -1,9 +1,6 @@
 #include <globaldefs.h>
 #include "std_library_functions.h"
 
-#if defined(jpn)
-#define func_0202ae18 func_0202a9d0
-#endif
 
 struct LocalWireless_0202b2f0;
 extern "C" void* func_0202ae18(void);
@@ -12,11 +9,7 @@ extern "C" void CopyJoinRequest_ov017_02195214(void* destination, void* source);
 
 // USA: func_ov017_0219541c
 extern "C" ARM void func_ov017_0219541c(void* arg0, int arg1, char* arg2) {
-#if defined(jpn)
- enum {Enum_ov017_0219541c_241=0xd1, Enum_ov017_0219541c_16896=0x4000, Enum_ov017_0219541c_1052=0x16c};
-#else
  enum {Enum_ov017_0219541c_241=0xf1, Enum_ov017_0219541c_16896=0x4200, Enum_ov017_0219541c_1052=0x41c};
-#endif
 	void* var0 = func_0202ae18();
 	int var1 = arg1 - 1;
 	unsigned char* var2;

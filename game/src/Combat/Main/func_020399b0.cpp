@@ -18,16 +18,9 @@ extern "C" void SendStopLadderAction_ov017_021d440c(int);
 int fix32cos(int);
 int fix32sin(int);
 extern "C" void DisablePlayerControl_020397cc(Struct_02018300_3*, int);
-#if defined(jpn)
-#define data_020efb4e data_020efa3e
-#endif
 extern const char data_020efb4e[];
 
-#if defined(jpn)
-enum { Enum_020399b0_0 = 12 };
-#else
 enum { Enum_020399b0_0 = 0 };
-#endif
 
 #define SET_ACTION_POINTS(firstNode, secondNode, reverseValue) \
     var2.pTopFeature_5c_ = secondNode; \

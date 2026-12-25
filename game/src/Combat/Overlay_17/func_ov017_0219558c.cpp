@@ -2,9 +2,6 @@
 #include "GameState/GameState.h"
 #include "Resource/GameResources.h"
 
-#if defined(jpn)
-#define func_0202ae18 func_0202a9d0
-#endif
 
 extern "C" void* func_0202ae18(void);
 extern "C" void func_ov017_02195398(int, int);
@@ -22,11 +19,7 @@ extern "C" void func_ov017_021b1454(struct Struct_ov017_0219558c* arg0, int arg1
 
 // USA: func_ov017_0219558c
 extern "C" ARM void func_ov017_0219558c(unsigned char* arg0, int arg1) {
-#if defined(jpn)
- enum {Enum_ov017_0219558c_2868=0x914};
-#else
  enum {Enum_ov017_0219558c_2868=0xb34};
-#endif
 	GameState* var0 = GameState::GetInstance();
 	int var1 = ((int)GetGameResources());
 	struct LocalWireless_0202b2f0* var2 = (struct LocalWireless_0202b2f0*)func_0202ae18();

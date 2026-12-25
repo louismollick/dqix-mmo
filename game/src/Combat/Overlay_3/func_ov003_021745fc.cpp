@@ -1,31 +1,19 @@
 #include <globaldefs.h>
 
-#if defined(jpn)
-#define data_ov003_02180cc8 data_ov003_0217ef40
-#define data_ov003_02180aa4 data_ov003_0217ed08
-#endif
 
 struct YesNoWindow_020e28dc;
 struct YesNoWindow_020e263c_2;
 struct MenuLayout_0207fc6c;
 
 struct Struct_ov003_021745fc {
-#if defined(jpn)
-    char unknown_0_[0x2a];
-#else
     char unknown1_0_[0x36];
-#endif
     short cursorTextId_36_;
 };
 
 class Struct_ov003_021745fc_2 {
 public:
     YesNoWindow_020e28dc* pYesNoWindow_0_;
-#if defined(jpn)
-    char unknown_4_[0x808 - 0x4];
-#else
     char unknown1_4_[0x88c - 0x4];
-#endif
     char keyRepeat_88c_[0xc];
     unsigned short key_898_;
     unsigned char keyEvent_89a_;
@@ -86,11 +74,7 @@ extern "C" ARM bool UpdateShop_ov003_021745fc(Struct_ov003_021745fc_2* shop, int
             UpdateShopMessage_ov003_021760cc(shop);
             return false;
         }
-#if defined(jpn)
-        ((unsigned char*)GetMessageWindow_020421a0())[0x17de] = 0;
-#else
         ((unsigned char*)GetMessageWindow_020421a0())[0x19ae] = 0;
-#endif
         Struct_ov003_021745fc* menuLayout = shop->pMenuLayout_89c_;
         if (menuLayout != NULL)
             UpdateMenuLayoutWindows_0207fc6c((MenuLayout_0207fc6c*)menuLayout, ticks);

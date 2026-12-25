@@ -8,11 +8,7 @@ struct Struct_02026abc_2 {
 };
 
 struct Struct_02026abc {
-#if defined(jpn)
-    unsigned char unknown_0_[0x6d4];
-#else
     unsigned char unknown1_0_[0x780];
-#endif
     unsigned char unknown_780_;
     unsigned char unknown_781_[9];
     struct Struct_02026abc_2 unknown_78a_[1];

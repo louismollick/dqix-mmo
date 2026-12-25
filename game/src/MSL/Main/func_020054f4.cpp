@@ -11,14 +11,14 @@ typedef struct {
 } Struct_020054f4;
 
 extern "C" int func_02003d58(void* arg0, int arg1, int arg2);
-extern "C" long double func_020042a8(int arg0, int (*arg1)(void*, int, int), void* arg2,
+extern "C" double func_020042a8(int arg0, int (*arg1)(void*, int, int), void* arg2,
                                      int* arg3, int* arg4);
 extern "C" double GetAbsoluteValue_02008f3c(double value);
 extern int gErrorNumber_020f3390;
 
 // USA: func_020054f4
-extern "C" ARM long double func_020054f4(const char* arg0, char** arg1) {
-    long double var0, var1;
+extern "C" ARM double func_020054f4(const char* arg0, char** arg1) {
+    double var0, var1;
     int var2, var3;
     Struct_020054f4 var4;
 

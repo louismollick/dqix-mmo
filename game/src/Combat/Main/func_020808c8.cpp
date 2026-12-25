@@ -1,8 +1,5 @@
 #include <globaldefs.h>
 
-#if defined(jpn)
-#define func_020d2ff0 func_020d4a54
-#endif
 
 extern "C" int func_020d2ff0(const char*);
 
@@ -44,9 +41,7 @@ extern "C" ARM void GetMenuLayoutTextSize_020808c8(void* menuLayout, int textId,
         return;
     }
 
-#if !defined(jpn)
     int font = GetFontForFontSize_02042190(textEntry->fontSize_13_0_);
-#endif
     int entryType = textEntry->entryType_12_;
 
     switch (entryType) {
@@ -55,13 +50,7 @@ extern "C" ARM void GetMenuLayoutTextSize_020808c8(void* menuLayout, int textId,
         if (text == NULL) {
             return;
         }
-#if defined(jpn)
-        int characterCount = func_020d2ff0((const char*)text) >> 1;
-        int fontSize = textEntry->fontSize_13_0_;
-        *outWidth = (short)(characterCount * fontSize);
-#else
         *outWidth = (short)func_020420e8(text, font);
-#endif
         *outHeight = textEntry->fontSize_13_0_;
         break;
     }
@@ -73,13 +62,7 @@ extern "C" ARM void GetMenuLayoutTextSize_020808c8(void* menuLayout, int textId,
         if (textEntry->pText_0_ == NULL) {
             return;
         }
-#if defined(jpn)
-        int characterCount = func_020d2ff0(textEntry->pText_0_) >> 1;
-        int fontSize = textEntry->fontSize_13_0_;
-        *outWidth = (short)(characterCount * fontSize);
-#else
         *outWidth = (short)func_020420e8(const_cast<char*>(textEntry->pText_0_), font);
-#endif
         *outHeight = textEntry->fontSize_13_0_;
         break;
     }

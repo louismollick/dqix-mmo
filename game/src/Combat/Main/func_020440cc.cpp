@@ -15,11 +15,7 @@ extern "C" void PlaySoundEffect_0205eaa0(SoundEffectManager_02108760*, int, int)
 extern "C" void func_0208beb4(unsigned char*);
 extern "C" void CloseMessageWindow_02043124(MessageWindow_02021b84*);
 
-#if defined(jpn)
-extern "C" void func_0206cba0(MessageWindow_02021b84*);
-#else
 extern "C" void func_0206b224(MessageWindow_02021b84*);
-#endif
 
 // USA: func_020440cc
 ARM int MessageWindow_02021b84::func_020440cc() {
@@ -30,11 +26,7 @@ ARM int MessageWindow_02021b84::func_020440cc() {
     unsigned short var0 = 0x403;
     int var1 = 0;
     if (unknown_19bf_) var0 |= 0x200;
-#if defined(jpn)
-    if (unknown_17ff_.unknown_0_1_) var0 |= 0x100;
-#else
     if (unknown_19cf_) var0 |= 0x100;
-#endif
     if (g_keyManager.TestKeysPressed(var0)) var1 = 1;
     if (g_keyManager.TestKeysPressed(0xf0)) var1 = 1;
     if (g_touchInput.released_ && (unsigned int)g_touchInput.prevTimeHeld_ < 20) var1 = 1;
@@ -64,44 +56,25 @@ ARM int MessageWindow_02021b84::func_020440cc() {
         unknown_44_ = 0;
         unknown_912_ = 0;
         ReleaseMessageTextGlyphs_0206b104(this);
-#if defined(jpn)
-        func_0206cba0(this);
-        messageState_9a0_ = 5;
-        if (!unknown_17ff_.unknown_0_5_) PlaySoundEffect_0205eaa0(&gSoundEffectManager_02108760, 1, 0);
-#else
         messageState_9a0_ = 5;
         func_0206b224(this);
         if (!unknown_19d3_) PlaySoundEffect_0205eaa0(&gSoundEffectManager_02108760, 1, 0);
-#endif
         break;
     case 3:
         unknown_19bd_ = 0;
         break;
     case 2: {
         unsigned short var4 = func_020656d0();
-#if defined(jpn)
-        if (var4 == 0xff21) {
-#else
         if (var4 == 0xff1f) {
-#endif
             int var5 = 0xff01;
             int var6 = 0xff03;
-#if defined(jpn)
-            int var7 = 0xff2e;
-#else
             int var7 = 0xff2c;
-#endif
             int var8 = 0xff12;
             unsigned short var9;
             while (typingPosition_78_ < glyphCodeCount_6c_) {
                 var9 = pGlyphCodes_4c_[typingPosition_78_];
-#if defined(jpn)
-                if (func_02069430(this, var9)) {
-                    int var10 = func_02069444(this, var9);
-#else
                 if (IsControlCode_02044494(this, &var9)) {
                     int var10 = GetControlCodeParamCount_02044420(this, &var9);
-#endif
                     if (var10) {
                         typingPosition_78_ = typingPosition_78_ + var10 + 1;
                         continue;
@@ -123,11 +96,7 @@ ARM int MessageWindow_02021b84::func_020440cc() {
             CloseMessageWindow_02043124(this);
             func_020430b0(this);
         } else {
-#if defined(jpn)
-            if (!unknown_17ff_.unknown_0_5_) PlaySoundEffect_0205eaa0(&gSoundEffectManager_02108760, 1, 0);
-#else
             if (!unknown_19d3_) PlaySoundEffect_0205eaa0(&gSoundEffectManager_02108760, 1, 0);
-#endif
             messageState_9a0_ = 5;
             ++typingPosition_78_;
             unknown_912_ = 0;

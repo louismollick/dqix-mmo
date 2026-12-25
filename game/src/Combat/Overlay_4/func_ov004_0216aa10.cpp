@@ -1,11 +1,7 @@
 #include <globaldefs.h>
 #include "NitroSDK/Graphics.h"
 
-#if defined(jpn)
-enum { Enum_ov004_0216aa10_2456 = 0x868 };
-#else
 enum { Enum_ov004_0216aa10_2456 = 0x998 };
-#endif
 
 extern "C" void ClosePalsMenu_ov004_02169144(void);
 extern "C" void RestartMapDisplay_020dc2d0(int modeOverride);

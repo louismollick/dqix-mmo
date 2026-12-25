@@ -24,44 +24,24 @@ struct Struct_ov023_021e0690 {
     unsigned int category_0_0_ : 4;
 };
 
-#if defined(jpn)
-extern char data_ov023_021fcf09[];
-#endif
 // USA: LoadItemInfoPanelDescription_ov023_021e0690
 extern "C" ARM int LoadItemInfoPanelDescription_ov023_021e0690(void* panel) {
-#if defined(jpn)
- enum {Enum_ov023_021e0690_1908=0x6f0, Enum_ov023_021e0690_1584=0x62c, Enum_ov023_021e0690_256=0x80, Enum_ov023_021e0690_1856=0x6bc, Enum_ov023_021e0690_1904=0x6ec};
-#else
  enum {Enum_ov023_021e0690_1908=0x774, Enum_ov023_021e0690_1584=0x630, Enum_ov023_021e0690_256=0x100, Enum_ov023_021e0690_1856=0x740, Enum_ov023_021e0690_1904=0x770};
-#endif
-#if defined(jpn)
-    int backgroundLoader = (int)BackgroundLoader::GetInstance();
-    char* panelBytes = (char*)panel;
-#else
     char* panelBytes = (char*)panel;
     int backgroundLoader = (int)BackgroundLoader::GetInstance();
-#endif
 
     unsigned short flags = *(unsigned short*)(panelBytes + Enum_ov023_021e0690_1908);
     if ((flags & 0x1000) || ((BackgroundLoader*)(backgroundLoader))->GetTaskStatus((int)(*(int*)(panelBytes + Enum_ov023_021e0690_1856)))) {
         memset(panelBytes + Enum_ov023_021e0690_1584, 0, Enum_ov023_021e0690_256);
         flags = *(unsigned short*)(panelBytes + Enum_ov023_021e0690_1908);
         if (flags & 0x1000) {
-#if defined(jpn)
-            strcpy(panelBytes + Enum_ov023_021e0690_1584, data_ov023_021fcf09);
-#else
             char* notMadeYetText = (char*)((int)((StringList*)(data_ov023_021ff9e0.pStringList_14_))->GetString(0x29));
             strcpy(panelBytes + Enum_ov023_021e0690_1584, notMadeYetText);
-#endif
 
         } else {
             int descriptionFile, descriptionFileSize;
             ((BackgroundLoader*)((struct Struct_020534ac*)backgroundLoader))->GetLoadedFileByID((int)(*(int*)(panelBytes + Enum_ov023_021e0690_1856)), (void**)(&descriptionFile), (unsigned int*)(&descriptionFileSize));
-#if defined(jpn)
-            {
-#else
             if (descriptionFile != 0 && descriptionFileSize != 0) {
-#endif
 
                 int itemId = *(short*)(panelBytes + Enum_ov023_021e0690_1904);
                 GetStringFromNAT((char*)(panelBytes + Enum_ov023_021e0690_1584), (void*)((void*)descriptionFile), (unsigned int)descriptionFileSize, itemId);

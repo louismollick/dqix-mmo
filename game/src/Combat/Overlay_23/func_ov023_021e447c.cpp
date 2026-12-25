@@ -7,18 +7,10 @@ extern "C" void GetCharacterModelRotation_ov023_021e613c(Struct_ov009_02188454* 
 extern "C" void ClearCharacterModelPartItemId_ov023_021e6158(void* characterModel, int part);
 
 struct Struct_ov023_021e447c {
-#if defined(jpn)
-    char unknown_0_[0x124];
-#else
     char unknown1_0_[0x128];
-#endif
     void* pShownModel_128_;
     void* pNextModel_12c_;
-#if defined(jpn)
-    char unknown1_12c_[0x56c - 0x12c];
-#else
     char unknown_130_[0x634 - 0x130];
-#endif
     unsigned short flags_634_;
 };
 

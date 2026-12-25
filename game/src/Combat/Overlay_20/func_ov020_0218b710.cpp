@@ -9,18 +9,8 @@
 #include "NitroSDK/VRAMAllocation.h"
 #include "Resource/PAC.h"
 
-#if defined(jpn)
-#define func_0203bd08 func_0203b760
-#endif
 
-#if defined(jpn)
-#define func_02012da4 func_02012b6c
-#endif
 
-#if defined(jpn)
-#define data_ov020_0218dc55 data_ov020_0218e496
-#define data_ov020_0218dc65 data_ov020_0218e4a6
-#endif
 
 struct Struct_ov020_0218b710;
 struct Struct_ov020_0218b710_2;
@@ -100,19 +90,12 @@ extern "C" void LoadBootMenuBackgrounds_ov020_0218c98c(void* scene);
 extern "C" void func_ov020_0218c7f0(char* arg0, int arg1, int arg2);
 extern "C" void UpdateDebugMenu_ov020_0218c840(void* scene);
 extern "C" void InitTextWindow_0204c684(void* textWindow);
-#if defined(jpn)
-extern "C" void OpenTextWindow_0205d304(void* windowManager, char* text, int, int, int, int, int);
-#else
 extern "C" void OpenTextWindow_0205d304(void* windowManager, char* text, int, int, int, int, int, int);
-#endif
 extern "C" void UpdateTextWindowManager_0205d0e0(void* windowManager, int ticks);
 extern "C" void InitMessageWindow_02042c68(char* window);
 extern "C" void CloseMessageWindow_02043124(char* window);
 extern "C" void InitMessageGlyphs_020432c4(char* window);
 extern "C" void func_0205cc50(void* arg0, int arg1, int arg2);
-#if defined(jpn)
-extern "C" void func_0205dfa8(void* arg0);
-#endif
 extern "C" void SetMenuCursorIndex_0205bb04(void* cursor, int index);
 extern "C" void UpdateMessageWindowSpriteLoad_02043368(char* window);
 extern "C" void UpdateMessageWindowGraphics_020439b0(char* window, int arg1);
@@ -162,11 +145,7 @@ struct Struct_ov020_0218b710_5 {
     short choiceListY_c2_;
     short choiceListWidth_c4_;
     short choiceListHeight_c6_;
-#if defined(jpn)
-    char unknown_c8_[0x1d4 - 0xc8];
-#else
     char unknown1_c8_[0x244 - 0xc8];
-#endif
     char textureArena_244_[0x70];
     char windowManager_2b4_[0x98];
     void* pBGLayers_34c_;
@@ -201,14 +180,6 @@ struct Struct_ov020_0218b710_5 {
     int unknown_4fc_;
 };
 
-#if defined(jpn)
-struct Struct_ov020_0218b710_6 {
-    char unknown_0_[0x100];
-};
-struct Struct_ov020_0218b710_7 {
-    char unknown_0_[0xe0];
-};
-#endif
 
 static inline int inline_ov020_0218b710(Struct_ov020_0218b710_5* arg0) { return arg0->timerMs_4e4_ > 0; }
 
@@ -329,13 +300,8 @@ extern "C" ARM void RunBootScene_ov020_0218b710(Struct_ov020_0218b710_5* scene) 
         scene->unknown_369_ = 0;
         scene->unknown_36a_ = 1;
 
-#if defined(jpn)
-        char* buffer = *(char**)(GetMessageWindow_020421a0() + 0x28);
-        memset(buffer, 0, 0x800);
-#else
         char* buffer = *(char**)(GetMessageWindow_020421a0() + 0x5c);
         memset(buffer, 0, 0x960);
-#endif
         char text[0x80] = {0};
         AppendPositionTag_02041a90(buffer, 4, 0x68);
         sprintf(text, gVersionDateFormat_ov020_0218dbef, gVersionText_ov020_0218dbf5, gVersionDateText_ov020_0218dbfc);
@@ -358,27 +324,14 @@ extern "C" ARM void RunBootScene_ov020_0218b710(Struct_ov020_0218b710_5* scene) 
         AppendPositionTag_02041a90(buffer, 4, 0xb0);
         sprintf(text, data_ov020_0218dc65, 3, 0, 0x7531);
         AppendText_02042058(buffer, text);
-#if defined(jpn)
-        AppendPositionTag_02041a90(buffer, 0x4e, 0x28);
-        AppendText_02042058(buffer, gGameTitleText_ov020_0218dc72);
-        AppendPositionTag_02041a90(buffer, 0x4b, 0x36);
-        AppendText_02042058(buffer, gProjectNameText_ov020_0218dc82);
-        AppendPositionTag_02041a90(buffer, 0x4b, 0x50);
-        AppendText_02042058(buffer, gCompanyNameText_ov020_0218dc91);
-#else
         AppendPositionTag_02041a90(buffer, 0, 0x28);
         AppendTextCenteredInWidth_02042084(buffer, gGameTitleText_ov020_0218dc72, 0x100, 0);
         AppendPositionTag_02041a90(buffer, 0, 0x36);
         AppendTextCenteredInWidth_02042084(buffer, gProjectNameText_ov020_0218dc82, 0x100, 0);
         AppendPositionTag_02041a90(buffer, 0, 0x50);
         AppendTextCenteredInWidth_02042084(buffer, gCompanyNameText_ov020_0218dc91, 0x100, 0);
-#endif
 
-#if defined(jpn)
-        OpenTextWindow_0205d304(scene->windowManager_2b4_, buffer, 0, 0, 0, 1, 0);
-#else
         OpenTextWindow_0205d304(scene->windowManager_2b4_, buffer, 0, 0, 0, 1, 0, 0);
-#endif
         UpdateTextWindowManager_0205d0e0(scene->windowManager_2b4_, 1);
         UpdateTextWindowManager_0205d0e0(scene->windowManager_2b4_, 1);
         DrawTextWindows_0205d228((TextWindowManager_0205d228*)scene->windowManager_2b4_);
@@ -437,11 +390,7 @@ extern "C" ARM void RunBootScene_ov020_0218b710(Struct_ov020_0218b710_5* scene) 
     InitMessageWindow_02042c68(messageWindow);
     CloseMessageWindow_02043124(messageWindow);
     func_020440a4(messageWindow);
-#if defined(jpn)
-    *(char**)(messageWindow + 0x1c4c) = scene->textureArena_244_;
-#else
     *(char**)(messageWindow + 0x1e28) = scene->textureArena_244_;
-#endif
     ((TextureArena*)((TextureVRAMArea_0203d028*)scene->textureArena_244_))->Reset();
     ((TextureArena*)(scene->textureArena_244_))->Restore();
     InitMessageGlyphs_020432c4(messageWindow);
@@ -451,58 +400,6 @@ extern "C" ARM void RunBootScene_ov020_0218b710(Struct_ov020_0218b710_5* scene) 
 
     if (GetGameMode_0200fb9c((char*)gameState) == 6) {
         if (GetTitleState_0201201c(gameState) == 0) {
-#if defined(jpn)
-            LoadSquareEnixAndMobiclipLogos_ov020_0218cf8c(scene);
-            TurnOnMainDisplay_020c38d4();
-            *(volatile unsigned int*)0x4001000 |= 0x10000;
-            scene->timerMs_4e4_ = 2000;
-            for (;;) {
-                if (!inline_ov020_0218b710(scene)) break;
-                UpdateSceneTimer_ov020_0218d854(scene);
-                WaitForVBlank_020c9820();
-                Swap3DBuffers_020d86d0(0, 1);
-            }
-            START_FADE(scene, 0, 1500);
-            scene->timerMs_4e4_ = 7000;
-            for (;;) {
-                if (!IsSceneBrightnessFading_ov020_0218d898(scene)) {
-                    if (!inline_ov020_0218b710(scene)) break;
-                    UpdateSceneTimer_ov020_0218d854(scene);
-                    UpdateInput_02012efc();
-                    if (scene->timerMs_4e4_ <= 2500) {
-                        if (g_keyManager.TestKeysPressed(0xc0b) || g_touchInput.pressed_ != 0) break;
-                    }
-                }
-                UpdateSceneBrightness_ov020_0218d644(scene);
-                WaitForVBlank_020c9820();
-                Swap3DBuffers_020d86d0(0, 1);
-            }
-            START_FADE(scene, -16, 1000);
-            WAIT_FADE(scene)
-            scene->timerMs_4e4_ = 1000;
-            WAIT_TIMER(scene)
-
-            LoadCompanyLogo_ov020_0218d32c(scene, 0);
-            TurnOnMainDisplay_020c38d4();
-            *(volatile unsigned int*)0x4001000 |= 0x10000;
-            SetSceneSubBrightnessWithDurationMs_ov020_0218d800((Struct_ov020_0218b710_2*)(scene), 0, 1500);
-            scene->timerMs_4e4_ = 6000;
-            for (;;) {
-                if (!inline_ov020_0218b710_2(scene)) {
-                    if (!inline_ov020_0218b710(scene)) break;
-                    UpdateSceneTimer_ov020_0218d854(scene);
-                    UpdateInput_02012efc();
-                    if (g_keyManager.TestKeysPressed(0xc0b) || g_touchInput.pressed_ != 0) break;
-                }
-                UpdateSceneBrightness_ov020_0218d644(scene);
-                WaitForVBlank_020c9820();
-                Swap3DBuffers_020d86d0(0, 1);
-            }
-            SetSceneSubBrightnessWithDurationMs_ov020_0218d800((Struct_ov020_0218b710_2*)(scene), -16, 1000);
-            WAIT_FADE(scene)
-            scene->timerMs_4e4_ = 1000;
-            WAIT_TIMER(scene)
-#else
             Set3DClearColorAndDepth_020c5588(0x7fff, 0x1f, 0x7fff, 0, 0);
             LoadNintendoLogo_ov020_0218cd98(scene);
             TurnOnMainDisplay_020c38d4();
@@ -571,7 +468,6 @@ extern "C" ARM void RunBootScene_ov020_0218b710(Struct_ov020_0218b710_5* scene) 
             scene->timerMs_4e4_ = 1000;
             WAIT_TIMER(scene)
             Set3DClearColorAndDepth_020c5588(0, 0x1f, 0x7fff, 0, 0);
-#endif
         }
         SetTitleState_02012010(gameState, 5);
         SetGameMode_0200fb94((char*)gameState, 0);
@@ -585,28 +481,6 @@ extern "C" ARM void RunBootScene_ov020_0218b710(Struct_ov020_0218b710_5* scene) 
         InitChoiceList_0205c790(scene->choiceList_c_);
         scene->isKeyMenuCursorEnabled_bd_ = 1;
         scene->isTouchMenuCursorEnabled_bc_ = 1;
-#if defined(jpn)
-        if (GetSaveHeaderStatus_020ab9c0(1) == 4) {
-            Struct_ov020_0218b710_6 var18 = *(Struct_ov020_0218b710_6*)gQuickSaveDebugMenuEntries_ov020_0218da90;
-            for (int var19 = 0; var19 < 8; var19++) {
-                AddChoiceListEntry_0205cb74(scene->choiceList_c_, (int)(var18.unknown_0_ + var19 * 0x20));
-                DrawMessageGlyphs_0204359c(messageWindow, 0x80);
-                UpdateMessageWindowGraphics_020439b0(messageWindow, 0);
-            }
-            func_ov020_0218c7f0(scene->choiceList_c_, 1, 8);
-        } else {
-            Struct_ov020_0218b710_7 var20 = *(Struct_ov020_0218b710_7*)gDebugMenuEntries_ov020_0218d9b0;
-            for (int var21 = 0; var21 < 7; var21++) {
-                AddChoiceListEntry_0205cb74(scene->choiceList_c_, (int)(var20.unknown_0_ + var21 * 0x20));
-                DrawMessageGlyphs_0204359c(messageWindow, 0x80);
-                UpdateMessageWindowGraphics_020439b0(messageWindow, 0);
-            }
-            func_ov020_0218c7f0(scene->choiceList_c_, 1, 7);
-        }
-        scene->choiceListX_c0_ = 0x3e;
-        scene->choiceListY_c2_ = 0x28;
-        func_0205dfa8(scene->choiceList_c_);
-#else
         if (GetSaveHeaderStatus_020ab9c0(1) == 4) {
             for (int i = 0; i < 8; i++) {
                 AddChoiceListEntry_0205cb74(scene->choiceList_c_, (int)(gQuickSaveDebugMenuEntries_ov020_0218da90 + i * 0x20));
@@ -628,7 +502,6 @@ extern "C" ARM void RunBootScene_ov020_0218b710(Struct_ov020_0218b710_5* scene) 
         scene->choiceListX_c0_ = x;
         scene->choiceListY_c2_ = y;
         func_0205cc50(scene->choiceList_c_, 0, -4);
-#endif
         SetTouchMenuCursorIndex_0205bcdc((MenuCursor_0205bcdc*)scene->touchMenuCursor_2c_, 0);
         SetMenuCursorIndex_0205bb04(scene->keyMenuCursor_7c_, 0);
         MapVRAMBanksToMainObj(2);
@@ -637,11 +510,7 @@ extern "C" ARM void RunBootScene_ov020_0218b710(Struct_ov020_0218b710_5* scene) 
         char* messageWindow = GetMessageWindow_020421a0();
         for (;;) {
             UpdateMessageWindowSpriteLoad_02043368(messageWindow);
-#if defined(jpn)
-            if (((unsigned char*)messageWindow)[0x237] == 2) break;
-#else
             if (((unsigned char*)messageWindow)[0x2e7] == 2) break;
-#endif
             backgroundLoader->RemoveAllLocks();
         }
 

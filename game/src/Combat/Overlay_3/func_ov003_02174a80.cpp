@@ -9,20 +9,8 @@
 #include "Resource/PAC.h"
 #include "Resource/StringList.h"
 
-#if defined(jpn)
-#define func_020de848 func_020e01c4
-#endif
 
-#if defined(jpn)
-enum { Enum_ov003_02174a80_2096 = 0x7ac, Enum_ov003_02174a80_2164 = 0x7f0, Enum_ov003_02174a80_2008 = 0x754, Enum_ov003_02174a80_728 = 0x228, Enum_ov003_02174a80_1721 = 0x870 - 0x237 };
-extern const char* gItemDataPath_020f2a38;
-extern const char data_ov003_0217ed74[];
-extern const char data_ov003_0217eda8[];
-extern const char data_ov003_0217edc6[];
-extern "C" void func_02080654(void*, SafeAllocator*, const char*);
-#else
 enum { Enum_ov003_02174a80_2096 = 0x830, Enum_ov003_02174a80_2164 = 0x874, Enum_ov003_02174a80_2008 = 0x7d8, Enum_ov003_02174a80_728 = 0x2d8, Enum_ov003_02174a80_1721 = 0x9a0 - 0x2e7 };
-#endif
 
 struct Struct_ov003_02174a80_6 {
     int unknown_0_;
@@ -117,8 +105,6 @@ struct Struct_020725d8;
 extern "C" Struct_ov003_02174a80_4* func_020725d8(Struct_020725d8*, int);
 struct Struct_ov003_02174114_4;
 extern "C" void func_ov003_02174408(Struct_ov003_02174114_4*);
-#if !defined(jpn)
-#endif
 struct BGLayer_0204b12c;
 struct BGLayer_02020cb8_5;
 extern "C" void MapVRAMBanksToMainBG(int);
@@ -159,11 +145,7 @@ extern "C" ARM void LoadShop_ov003_02174a80(Struct_ov003_02174a80_5* shop) {
 
     if (shop->step_103f_ == 0) {
         backgroundLoader->AddFence();
-#if defined(jpn)
-        shop->loadTaskId_fec_ = backgroundLoader->QueueLoadGP1(gItemDataPath_020f2a38, 0);
-#else
         shop->loadTaskId_fec_ = backgroundLoader->QueueLoadFileInGP2(gItemDataPath_020f2a38, data_020f2a30, 0);
-#endif
         shop->step_103f_++;
     } else if (shop->step_103f_ == 1) {
         if (backgroundLoader->GetTaskStatus(shop->loadTaskId_fec_)) {
@@ -229,13 +211,9 @@ extern "C" ARM void LoadShop_ov003_02174a80(Struct_ov003_02174a80_5* shop) {
             shop->step_103f_++;
             allocatorsForShopData = shop->pAllocators_4_;
             allocatorsForShopData->allocators_0_[1].Reset();
-#if defined(jpn)
-            ((StringList*)((char*)shop + 0xc))->LoadFromFileEXT((SafeAllocator*)(&allocatorsForShopData->allocators_0_[1]), (const char*)(data_ov003_0217ed74), (const char*)(0), (short)(shop->stringFileNumber_86e_ - 1), -1);
-#else
             sprintf(filename, data_ov003_02180b10, shop->stringFileNumber_86e_ - 1);
             sprintf(innerFilename, data_ov003_02180b2c, shop->stringFileNumber_86e_ - 1);
             ((StringList*)((char*)shop + 0xc))->LoadFromFileEXT((SafeAllocator*)(&allocatorsForShopData->allocators_0_[1]), (const char*)(filename), (const char*)(innerFilename), 0, -1);
-#endif
         }
     } else if (shop->step_103f_ == 4) {
         if (((int)((StringList*)((char*)shop + 0xc))->LoadFromFile((const char*)(0), (const char*)(0)))) {
@@ -302,11 +280,7 @@ extern "C" ARM void LoadShop_ov003_02174a80(Struct_ov003_02174a80_5* shop) {
     if (shop->step_103f_ == 7) {
         Struct_ov003_02174a80_7* allocatorsForMenuLayout = shop->pAllocators_4_;
         allocatorsForMenuLayout->allocators_0_[5].Reset();
-#if defined(jpn)
-        func_02080654(shop->pMenuLayout_89c_, &allocatorsForMenuLayout->allocators_0_[5], data_ov003_0217eda8);
-#else
         func_0207f914((Struct_0207f914*)shop->pMenuLayout_89c_, (int)&allocatorsForMenuLayout->allocators_0_[5], (int)data_ov003_02180b55, (int)data_ov003_02180b6f);
-#endif
         shop->step_103f_++;
     } else if (shop->step_103f_ == 8) {
         int loadResult = UpdateMenuLayoutLoad_0207f9f4(shop->pMenuLayout_89c_);
@@ -324,10 +298,8 @@ extern "C" ARM void LoadShop_ov003_02174a80(Struct_ov003_02174a80_5* shop) {
         CenterMenuLayoutText_0208108c(menuLayout, 0x2c);
         CenterMenuLayoutText_0208108c(menuLayout, 0x3c);
         CenterMenuLayoutText_0208108c(menuLayout, 0x51);
-#if !defined(jpn)
         CenterMenuLayoutText_0208108c(menuLayout, 0x52);
         CenterMenuLayoutText_0208108c(menuLayout, 0x55);
-#endif
         CenterMenuLayoutText_0208108c(menuLayout, 0x5c);
         CenterMenuLayoutText_0208108c(menuLayout, 0x5f);
         CenterMenuLayoutText_0208108c(menuLayout, 0x63);
@@ -342,11 +314,7 @@ extern "C" ARM void LoadShop_ov003_02174a80(Struct_ov003_02174a80_5* shop) {
         MapVRAMBanksToMainObj(0x20);
         DISPCNT = (DISPCNT & 0xffcfffef) | 0x10;
         DISPCNT = (DISPCNT & ~0x1f00) | 0x1700;
-#if defined(jpn)
-        shop->loadTaskId_fec_ = backgroundLoader->QueueLoadFile(data_ov003_0217edc6, 0);
-#else
         shop->loadTaskId_fec_ = backgroundLoader->QueueLoadFileInGP2(data_ov003_02180b77, data_ov003_02180b8d, 0);
-#endif
         shop->step_103f_++;
     } else if (shop->step_103f_ == 10) {
         if (backgroundLoader->GetTaskStatus(shop->loadTaskId_fec_)) {

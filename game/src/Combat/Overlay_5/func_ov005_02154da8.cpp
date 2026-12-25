@@ -1,11 +1,7 @@
 #include <globaldefs.h>
 #include "Memory/SafeAllocator.h"
 
-#if defined(jpn)
-enum { Enum_ov005_02154da8_6636 = 0x1964 };
-#else
 enum { Enum_ov005_02154da8_6636 = 0x19ec };
-#endif
 
 struct Struct_ov023_021dad8c_3;
 struct Struct_ov005_02154da8;

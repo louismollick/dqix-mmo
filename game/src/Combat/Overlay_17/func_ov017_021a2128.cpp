@@ -1,9 +1,6 @@
 #include <globaldefs.h>
 #include "GameState/GameState.h"
 
-#if defined(jpn)
-#define func_0202ae18 func_0202a9d0
-#endif
 
 struct ActiveZone_020fdd44;
 struct FieldEncounterGroupList_02073ec4_2;
@@ -21,11 +18,7 @@ struct Struct_ov017_021a2128_4 {
     unsigned short unknown_2_2_ : 14;
     short unknown_4_;
     unsigned short spawnCount_6_;
-#if defined(jpn)
-    char unknown_8_[0xc];
-#else
     char unknown1_8_[0x10];
-#endif
     char nodeGraph_18_[0x48];
     char fieldEncounterGroups_60_[0x298];
     char monsterTable_2f8_[0xc];
@@ -46,11 +39,7 @@ struct Struct_ov017_021a2128_5 {
     Struct_ov017_021a2128_3* pMonsterData_180_;
     void* pFieldMonsterData_184_;
 };
-#if defined(jpn)
-struct Struct_ov017_021a2128 { char unknown_0_[0x2fe0]; int alertMarkSprite_31f0_; };
-#else
 struct Struct_ov017_021a2128 { char unknown_0_[0x31f0]; int alertMarkSprite_31f0_; };
-#endif
 extern "C" ActiveZone_020fdd44* GetActiveZones_02027ca4();
 extern "C" Struct_ov017_021a2128_4* FindActiveZone_02028bd0(ActiveZone_020fdd44*, int);
 extern "C" Struct_ov017_021a2128_3* FindMonsterData_0206f4f0(Struct_0206f01c_2*, int);
@@ -122,7 +111,3 @@ extern "C" ARM int SpawnFieldMonster_ov017_021a2128(Struct_ov017_021a2128* gameR
     return objectIndex;
 }
 
-void force_emission_of_vector3_copy_assignment_operator(Vector3fix* a)
-{
-    *a = *a;
-}

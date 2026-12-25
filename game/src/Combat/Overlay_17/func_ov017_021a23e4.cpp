@@ -2,21 +2,9 @@
 #include "GameState/GameState.h"
 #include "Graphics/Vector.h"
 
-#if defined(jpn)
-#define func_02032370 func_02031ea8
-#endif
 
-#if defined(jpn)
-#define func_0206dfb0 func_0206f104
-#endif
 
-#if defined(jpn)
-#define func_0205ec34 func_0205ff20
-#endif
 
-#if defined(jpn)
-#define func_0202ae18 func_0202a9d0
-#endif
 
 
 struct ActiveZone_020fdd44;
@@ -30,11 +18,7 @@ struct Struct_ov017_021a23e4_2 {
     short unknown_4_;
     unsigned short unknown_6_;
     char unknown_8_[0x10];
-#if defined(jpn)
-    char unknown_18_[0x44];
-#else
     char unknown1_18_[0x48];
-#endif
     char fieldEncounterGroups_60_[0x298];
     char monsterTable_2f8_[0xc];
     char unknown_304_[0xc];

@@ -8,17 +8,8 @@
 #include "Resource/Brightness.h"
 #include "Resource/GameResources.h"
 
-#if defined(jpn)
-#define func_0206dfb0 func_0206f104
-#endif
 
-#if defined(jpn)
-#define func_0205ec34 func_0205ff20
-#endif
 
-#if defined(jpn)
-#define func_0202ae18 func_0202a9d0
-#endif
 
 
 
@@ -52,31 +43,17 @@ extern "C" void ClearMessageParams_02046380(void*);
 extern "C" int func_0206dfb0(int, unsigned char*, int);
 extern "C" void SetFlag_0206df6c(void*, unsigned char*, int, int);
 extern "C" void* FindStringInList_02072a68(StringList_02072a68_2*, int);
-#if defined(jpn)
-extern "C" void StartMessage_0204500c(void*, char*, int);
-#define SHOW_TEXT_020d80b0(d, t) StartMessage_0204500c(d, t, 0)
-extern char gTreasureMapTutorialStringPath_jpn_020f24b8[];
-#else
 extern "C" void StartMessage_0204500c(void*, char*, int, int);
 #define SHOW_TEXT_020d80b0(d, t) StartMessage_0204500c(d, t, 0, 0xe3)
-#endif
 extern "C" void PlaySoundEffect_0205eaa0(SoundEffectManager_02108760*, int, int);
 extern "C" void EnablePlayerControl_020397c0(void*);
 extern "C" void RestartMapDisplay_020dc2d0(int);
 struct Struct_020d80b0 {
-#if defined(jpn)
-    unsigned char unknown_0_[0x28];
-    char* pTextBuffer_5c_;
-    unsigned char unknown_2c_[0x868-0x2c];
-    int isOpen_998_;
-    unsigned char unknown_86c_[0x17e2-0x86c];
-#else
     unsigned char unknown1_0_[0x5c];
     char* pTextBuffer_5c_;
     unsigned char unknown_60_[0x998-0x60];
     int isOpen_998_;
     unsigned char unknown_99c_[0x19b2-0x99c];
-#endif
     unsigned char hasTextSound_19b2_;
 };
 struct Struct_020d80b0_2 { unsigned char unknown_0_[0x8c]; unsigned char flags_8c_[1]; };
@@ -102,11 +79,7 @@ extern "C" ARM void UpdateTreasureMapTask_020d80b0(Struct_020d80b0_3* task) {
         DisablePlayerControl_020397cc((Struct_02018300_3*)currentLeader, 1);
         DisableCameraTurning_020a27b8(camera);
         task->allocator_14_.CreateTypeA(AllocateRoundedSize_02012d88(&gMainHeap_02114e20, 0x300), 0x300);
-#if defined(jpn)
-        task->loadTaskId_28_ = BackgroundLoader::GetInstance()->QueueLoadFile(gTreasureMapTutorialStringPath_jpn_020f24b8, 0);
-#else
         task->loadTaskId_28_ = BackgroundLoader::GetInstance()->QueueLoadFileInGP2(gTreasureMapTutorialStringPath_020f235c, gTreasureMapTutorialStringFileName_020f2371, 0);
-#endif
         task->step_8_ = 1;
     } else if (task->step_8_ == 1) {
         if (BackgroundLoader::GetInstance()->GetTaskStatus(task->loadTaskId_28_)) {

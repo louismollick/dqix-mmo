@@ -3,11 +3,7 @@
 struct TextWindowManager_0205d81c;
 extern "C" unsigned int FindTextWindow_0205d81c(TextWindowManager_0205d81c*, int);
 
-#if defined(jpn)
-#define LIST_02157030 0xe20
-#else
 #define LIST_02157030 0xec8
-#endif
 
 // USA: GetMenuWindowRect_ov002_02157030
 extern "C" ARM void GetMenuWindowRect_ov002_02157030(unsigned int menu, unsigned int windowId, short* x, short* y, short* width, short* height) {

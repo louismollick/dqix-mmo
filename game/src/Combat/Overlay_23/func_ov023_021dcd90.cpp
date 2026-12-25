@@ -1,10 +1,6 @@
 #include <globaldefs.h>
 
-#if defined(jpn)
-enum { Enum_ov023_021dcd90_1947 = 0x717 };
-#else
 enum { Enum_ov023_021dcd90_1947 = 0x79b };
-#endif
 
 #include "std_library_functions.h"
 

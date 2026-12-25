@@ -1,19 +1,9 @@
 #include <globaldefs.h>
 
-#if defined(jpn)
-#define LOW_REGION(j, u) (j)
-#else
 #define LOW_REGION(j, u) (u)
-#endif
 #include "Filesystem/BackgroundLoader.h"
 
-#if defined(jpn)
-#define func_0203be40 func_0203b898
-#endif
 
-#if defined(jpn)
-#define func_0203bd08 func_0203b760
-#endif
 
 extern "C" void* func_0203bd08();
 extern "C" unsigned int func_0203be40(void* arg0);

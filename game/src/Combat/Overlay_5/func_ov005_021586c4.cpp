@@ -1,27 +1,14 @@
 #include <globaldefs.h>
 #include "GameState/Field3b0.h"
 
-#if defined(jpn)
-enum { Enum_ov005_021586c4_1276 = 0x4f8 };
-#else
 enum { Enum_ov005_021586c4_1276 = 0x4fc };
-#endif
 
 #include <GameState/GameState.h>
 #include <Graphics/Vector.h>
 #include "Resource/GameResources.h"
 
-#if defined(jpn)
-#define func_0202ec84 func_0202e7f4
-#endif
 
-#if defined(jpn)
-#define func_020100bc func_0200ff18
-#endif
 
-#if defined(jpn)
-#define func_0200b454 func_0200b318
-#endif
 
 struct Struct_ov005_0215690c { char unknown_0_[Enum_ov005_021586c4_1276]; int memberIndex_4fc_; };
 struct Struct_ov005_0215690c_2 { char unknown_0_[0x50]; Vector3fix rotation_50_; };

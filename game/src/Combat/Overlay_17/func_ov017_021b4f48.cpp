@@ -1,17 +1,10 @@
-#if defined(jpn)
-enum { Enum_ov017_021b4f48_9196 = 0x240c, Enum_ov017_021b4f48_96 = 0x5c };
-#else
 enum { Enum_ov017_021b4f48_9196 = 0x23ec, Enum_ov017_021b4f48_96 = 0x60 };
-#endif
 
 #include <globaldefs.h>
 #include "GameState/GameState.h"
 #include "Filesystem/BackgroundLoader.h"
 #include "Grotto/Main/ActiveGrottoClass.h"
 
-#if defined(jpn)
-#define func_0201b5b0 func_0201b328
-#endif
 
 struct Struct_02013fb4;
 

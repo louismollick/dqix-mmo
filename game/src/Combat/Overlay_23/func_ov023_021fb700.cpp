@@ -1,8 +1,5 @@
 #include <globaldefs.h>
 
-#if defined(jpn)
-#define func_ov023_021fb700 func_ov023_021faaa4
-#endif
 #include "Filesystem/BackgroundLoader.h"
 #include "std_library_functions.h"
 

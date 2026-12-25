@@ -1,10 +1,6 @@
 #include <globaldefs.h>
 
-#if defined(jpn)
-#define RG(usa, jpn) (jpn)
-#else
 #define RG(usa, jpn) (usa)
-#endif
 
 // USA: func_ov002_02155024
 extern "C" ARM void func_ov002_02155024(unsigned char* arg0) {

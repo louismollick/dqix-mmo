@@ -2,17 +2,8 @@
 #include "GameState/GameState.h"
 #include "Resource/StringList.h"
 
-#if defined(jpn)
-#define func_0202ae18 func_0202a9d0
-#endif
 
-#if defined(jpn)
-#define RG(u, j) (j)
-extern "C" void func_02042638(char *arg0, int arg1, int arg2);
-#define func_02041fac func_02042638
-#else
 #define RG(u, j) (u)
-#endif
 
 struct Struct_0201099c_3;
 

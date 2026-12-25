@@ -2,9 +2,6 @@
 #include "GameState/GameState.h"
 #include "NitroSDK/Cache.h"
 
-#if defined(jpn)
-#define func_02053c6c func_02054fe4
-#endif
 
 struct Struct_ov000_0215d63c {
     unsigned char unknown_0_[0xf78];

@@ -4,46 +4,23 @@
 #include <globaldefs.h>
 #include "Resource/GameResources.h"
 
-#if defined(jpn)
-#define func_020d6c00 func_020d8608
-#endif
 
-#if defined(jpn)
-#define func_02053c6c func_02054fe4
-#endif
 
-#if defined(jpn)
-#define func_0202ae18 func_0202a9d0
-#endif
 
 struct Struct_ov003_02154af4_3 {
-#if defined(jpn)
-    char unknown_0_[0x28c];
-    unsigned int flags_464_;
-    char unknown_290_[0x2cb - 0x290];
-#else
     char unknown1_0_[0x464];
     unsigned int flags_464_;
     char unknown_468_[0x4a3 - 0x468];
-#endif
     unsigned char state_4a3_;
     unsigned char step_4a4_;
-#if defined(jpn)
-    char unknown_2cd_[0x2d8 - 0x2cd];
-#else
     char unknown_4a5_[0x4b0 - 0x4a5];
-#endif
     int isJoinAccepted_4b0_;
 };
 
 struct Struct_ov000_0215b278 {
     char unknown_0_[9];
     unsigned char unknown_9_;
-#if defined(jpn)
-    char unknown_a_[0xc9 - 0xa];
-#else
     char unknown1_a_[0xcd - 0xa];
-#endif
     unsigned char objectIndex_cd_;
     unsigned char gender_ce_;
     unsigned char unknown_cf_;
@@ -104,19 +81,11 @@ struct Struct_ov003_021638e4;
 extern "C" void func_ov017_021b6b8c(Struct_ov003_021638e4*);
 extern "C" void __clear(void *, int);
 
-#if defined(jpn)
-#define RES_LIST_021638e4 0x4ec
-#define RES_NODE_A_021638e4 0x910
-#define RES_NODE_B_021638e4 0x914
-#define RES_NODE_C_021638e4 0x524
-#define RES_STATE_021638e4 0x8e0
-#else
 #define RES_LIST_021638e4 0x6fc
 #define RES_NODE_A_021638e4 0xb30
 #define RES_NODE_B_021638e4 0xb34
 #define RES_NODE_C_021638e4 0x734
 #define RES_STATE_021638e4 0xb00
-#endif
 
 // USA: UpdateRapportalTravel_ov003_021638e4
 extern "C" ARM void UpdateRapportalTravel_ov003_021638e4(Struct_ov003_02154af4_3 *pattyMenu) {

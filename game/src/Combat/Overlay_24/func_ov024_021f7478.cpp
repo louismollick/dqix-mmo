@@ -7,9 +7,6 @@
 #include "Grotto/Main/ActiveGrottoClass.h"
 #include "GameState/GameState.h"
 
-#if defined(jpn)
-#define func_02053c6c func_02054fe4
-#endif
 struct Struct_0203d028_2 {
     int unknown_0_;
     int unknown_4_;
@@ -55,18 +52,11 @@ struct Struct_ov024_021f7478_10 {
     char unknown_6_[0x12e];
     struct BaseCombatStats* pBaseStats_134_;
     struct ModifiableCombatStats* pCurrentStats_138_;
-#if defined(jpn)
-    char unknown_13c_[8];
-    unsigned char* pPartyMemberData_150_;
-    struct Struct_ov024_021f7478_9* pMonsterData_148_;
-    char unknown_14c_[0x30];
-#else
     char unknown1_13c_[0xc];
     struct Struct_ov024_021f7478_9* pMonsterData_148_;
     char unknown1_14c_[4];
     unsigned char* pPartyMemberData_150_;
     char unknown_154_[0x28];
-#endif
     unsigned char groupIndex_17c_;
 };
 
@@ -230,11 +220,7 @@ static inline float inline_ov024_021f7478_2(int arg0, unsigned short arg1) {
 
 // USA: PrepareTacticAI_ov024_021f7478
 extern "C" ARM void PrepareTacticAI_ov024_021f7478(struct Struct_ov024_021f7478_7* tacticAI) {
-#if defined(jpn)
- enum { Enum_ov024_021f7478_9196=0x240c };
-#else
  enum { Enum_ov024_021f7478_9196=0x23ec };
-#endif
     int strongestDamage[8];
     int averageDamage[8];
     short partyIndices[4];

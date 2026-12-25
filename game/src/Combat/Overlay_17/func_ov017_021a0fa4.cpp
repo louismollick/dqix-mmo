@@ -21,11 +21,7 @@ extern Struct_ov017_021d66e0 gLayoutTextureArenaSizes_ov017_021d67d0[];
 extern Struct_ov017_021d66e0 data_ov017_021d67d8[];
 extern Struct_ov017_021d66e0 data_ov017_021d67d4[];
 
-#if defined(jpn)
-enum { Enum_ov017_021a0fa4_10872 = 0x2868, Enum_ov017_021a0fa4_10960 = 0x28c0, Enum_ov017_021a0fa4_10920 = 0x2898, Enum_ov017_021a0fa4_3740 = 0xe4c, Enum_ov017_021a0fa4_3852 = 0xebc, Enum_ov017_021a0fa4_716 = 0x27c };
-#else
 enum { Enum_ov017_021a0fa4_10872 = 0x2a78, Enum_ov017_021a0fa4_10960 = 0x2ad0, Enum_ov017_021a0fa4_10920 = 0x2aa8, Enum_ov017_021a0fa4_3740 = 0xe9c, Enum_ov017_021a0fa4_3852 = 0xf0c, Enum_ov017_021a0fa4_716 = 0x2cc };
-#endif
 
 // USA: func_ov017_021a0fa4
 extern "C" ARM void func_ov017_021a0fa4(char* arg0) {

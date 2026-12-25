@@ -1,10 +1,6 @@
 #include <globaldefs.h>
 
-#if defined(jpn)
-#define LOW_REGION(j, u) (j)
-#else
 #define LOW_REGION(j, u) (u)
-#endif
 
 struct Struct_ov005_02153954 {
     char unknown_0_[LOW_REGION(0x3d22, 0x3daa)];

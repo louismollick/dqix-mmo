@@ -1,8 +1,5 @@
 #include <globaldefs.h>
 
-#if defined(jpn)
-#define func_020c555c func_020c7028
-#endif
 
 
 extern "C" int Memcpy16Bit_020ca3b8(int, int, int);

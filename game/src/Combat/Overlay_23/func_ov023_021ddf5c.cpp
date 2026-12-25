@@ -17,9 +17,6 @@ extern "C" void GetEquipStatValues_ov023_021dbc58(void*, Struct_ov023_021dbc58_2
 extern "C" void SetLayoutGroupText_ov023_021e23d0(void* layout, int groupId, int text, unsigned char fontSize, unsigned char colorIndex);
 extern "C" void GetLayoutGroupFirstElementPosition_ov023_021e2bdc(void* layout, int groupId, short* outX, short* outY);
 extern "C" void func_0204f41c(void* arg0, short arg1, short arg2, int arg3, int arg4, int arg5, short* arg6, short* arg7, int arg8);
-#if defined(jpn)
-extern "C" void func_02050678(void*,short,short,int,int,int,short*,short*);
-#endif
 extern "C" void func_ov023_021db3c0(void* arg0, int arg1, short arg2, float arg3, unsigned char arg4);
 extern "C" void SetLayoutGroupNumber_ov023_021e24b0(void* layout, int groupId, int number, unsigned char fontSize, unsigned char colorIndex, unsigned char isRightAligned, unsigned char digitCount, unsigned char hasPlusSign, unsigned char isZeroPadded);
 extern "C" void DrawLayoutElements_ov023_021e257c(void* layout);
@@ -29,16 +26,6 @@ extern "C" int GetEquipRestrictions_020dd4c4(int memberIndex, void* item);
 extern "C" int LoadTextWindowToItemInfoPanelBG_ov023_021ddc98(void* textWindow, int characterDataOffset, unsigned short paletteIndex, int isMainBG1);
 extern "C" long labs(long);
 
-#if defined(jpn)
-struct Struct_ov023_021ff9e0_11 {
-    struct Struct_0201099c_3* pStringList_14_;
-    int unknown_4_;
-    int unknown_8_;
-    int paletteIndex_c_;
-    int unknown_10_;
-    int characterDataBuffer_4_;
-};
-#else
 struct Struct_ov023_021ff9e0_11 {
     int unknown_0_;
     int characterDataBuffer_4_;
@@ -47,7 +34,6 @@ struct Struct_ov023_021ff9e0_11 {
     int unknown_10_;
     struct Struct_0201099c_3* pStringList_14_;
 };
-#endif
 
 extern struct Struct_ov023_021ff9e0_11 data_ov023_021ff9e0;
 
@@ -103,11 +89,7 @@ struct Struct_ov023_021ddf5c_4 {
     void* pTextWindow_d0_;
     char unknown_d4_[0xde - 0xd4];
     short unknown_de_;
-#if defined(jpn)
-    char unknown_e0_[0x6d8 - 0xe0];
-#else
     char unknown1_e0_[0x75c - 0xe0];
-#endif
 
     int characterDataOffset_75c_;
     char unknown_760_[0x768 - 0x760];
@@ -187,37 +169,13 @@ extern "C" ARM void DrawItemInfoPanelStats_ov023_021ddf5c(struct Struct_ov023_02
             case 16:
             case 17:
                 if (data_ov023_021ff9e0.characterDataBuffer_4_) {
-#if defined(jpn)
-                    func_02050678(textWindow, valueX + 16, valueY, ((int)((StringList*)(data_ov023_021ff9e0.pStringList_14_))->GetString(0x1a)), 8, 0xf, &textWidth, &textHeight);
-#else
-#if defined(jpn)
-                    func_02050678(textWindow, p0 + 16, p1, ((int)((StringList*)(data_ov023_021ff9e0.field14))->GetString(0x1a)), 8, 0xf, &o0, &o1);
-#else
-#if defined(jpn)
-                    func_02050678(textWindow, p0 + 16, p1, ((int)((StringList*)(data_ov023_021ff9e0.field14))->GetString(0x1a)), 8, 0xf, &o0, &o1);
-#else
                     func_0204f41c(textWindow, valueX + 1, valueY, ((int)((StringList*)(data_ov023_021ff9e0.pStringList_14_))->GetString(0x1a)), 8, 0xf, &textWidth, &textHeight, 0);
-#endif
 
-#endif
 
-#endif
 
-#if defined(jpn)
-                    func_ov023_021db3c0(textWindow, (short)(valueX + 8), valueY, statValue, 0xf);
-#else
-#if defined(jpn)
-                    func_ov023_021db3c0(textWindow, (short)(p0 + 8), p1, v, 0xf);
-#else
-#if defined(jpn)
-                    func_ov023_021db3c0(textWindow, (short)(p0 + 8), p1, v, 0xf);
-#else
                     func_ov023_021db3c0(textWindow, valueX, valueY, statValue, 0xf);
-#endif
 
-#endif
 
-#endif
 
                 }
                 SetEntryOff(panel, valueGroupId);
@@ -302,37 +260,13 @@ extern "C" ARM void DrawItemInfoPanelStats_ov023_021ddf5c(struct Struct_ov023_02
             case 16:
             case 17:
                 if (data_ov023_021ff9e0.characterDataBuffer_4_) {
-#if defined(jpn)
-                    func_02050678(textWindow, valueX + 16, valueY, ((int)((StringList*)(data_ov023_021ff9e0.pStringList_14_))->GetString(0x1a)), 8, 0xf, &textWidth, &textHeight);
-#else
-#if defined(jpn)
-                    func_02050678(textWindow, p0 + 16, p1, ((int)((StringList*)(data_ov023_021ff9e0.field14))->GetString(0x1a)), 8, 0xf, &o0, &o1);
-#else
-#if defined(jpn)
-                    func_02050678(textWindow, p0 + 16, p1, ((int)((StringList*)(data_ov023_021ff9e0.field14))->GetString(0x1a)), 8, 0xf, &o0, &o1);
-#else
                     func_0204f41c(textWindow, valueX + 1, valueY, ((int)((StringList*)(data_ov023_021ff9e0.pStringList_14_))->GetString(0x1a)), 8, 0xf, &textWidth, &textHeight, 0);
-#endif
 
-#endif
 
-#endif
 
-#if defined(jpn)
-                    func_ov023_021db3c0(textWindow, (short)(valueX + 8), valueY, statValue, 0xf);
-#else
-#if defined(jpn)
-                    func_ov023_021db3c0(textWindow, (short)(p0 + 8), p1, v, 0xf);
-#else
-#if defined(jpn)
-                    func_ov023_021db3c0(textWindow, (short)(p0 + 8), p1, v, 0xf);
-#else
                     func_ov023_021db3c0(textWindow, valueX, valueY, statValue, 0xf);
-#endif
 
-#endif
 
-#endif
 
                 }
                 SetEntryOff(panel, valueGroupId);
@@ -430,37 +364,13 @@ extern "C" ARM void DrawItemInfoPanelStats_ov023_021ddf5c(struct Struct_ov023_02
             case 16:
             case 17:
                 if (data_ov023_021ff9e0.characterDataBuffer_4_) {
-#if defined(jpn)
-                    func_02050678(textWindow, valueX + 16, valueY, ((int)((StringList*)(data_ov023_021ff9e0.pStringList_14_))->GetString(0x1a)), 8, 0xf, &textWidth, &textHeight);
-#else
-#if defined(jpn)
-                    func_02050678(textWindow, p0 + 16, p1, ((int)((StringList*)(data_ov023_021ff9e0.field14))->GetString(0x1a)), 8, 0xf, &o0, &o1);
-#else
-#if defined(jpn)
-                    func_02050678(textWindow, p0 + 16, p1, ((int)((StringList*)(data_ov023_021ff9e0.field14))->GetString(0x1a)), 8, 0xf, &o0, &o1);
-#else
                     func_0204f41c(textWindow, valueX + 1, valueY, ((int)((StringList*)(data_ov023_021ff9e0.pStringList_14_))->GetString(0x1a)), 8, 0xf, &textWidth, &textHeight, 0);
-#endif
 
-#endif
 
-#endif
 
-#if defined(jpn)
-                    func_ov023_021db3c0(textWindow, (short)(valueX + 8), valueY, currentValue, 0xf);
-#else
-#if defined(jpn)
-                    func_ov023_021db3c0(textWindow, (short)(p0 + 8), p1, v, 0xf);
-#else
-#if defined(jpn)
-                    func_ov023_021db3c0(textWindow, (short)(p0 + 8), p1, v, 0xf);
-#else
                     func_ov023_021db3c0(textWindow, valueX, valueY, currentValue, 0xf);
-#endif
 
-#endif
 
-#endif
 
                 }
                 SetEntryOff(panel, currentValueGroupId);
@@ -484,17 +394,9 @@ extern "C" ARM void DrawItemInfoPanelStats_ov023_021ddf5c(struct Struct_ov023_02
             case 16:
             case 17:
                 if (data_ov023_021ff9e0.characterDataBuffer_4_) {
-#if defined(jpn)
-                    func_02050678(textWindow, valueX + 16, valueY, ((int)((StringList*)(data_ov023_021ff9e0.pStringList_14_))->GetString(0x1a)), 8, colorIndex, &textWidth, &textHeight);
-#else
                     func_0204f41c(textWindow, valueX + 1, valueY, ((int)((StringList*)(data_ov023_021ff9e0.pStringList_14_))->GetString(0x1a)), 8, colorIndex, &textWidth, &textHeight, 0);
-#endif
 
-#if defined(jpn)
-                    func_ov023_021db3c0(textWindow, (short)(valueX + 8), valueY, candidateValue, colorIndex);
-#else
                     func_ov023_021db3c0(textWindow, valueX, valueY, candidateValue, colorIndex);
-#endif
 
                 }
                 SetEntryOff(panel, candidateValueGroupId);
@@ -514,15 +416,11 @@ extern "C" ARM void DrawItemInfoPanelStats_ov023_021ddf5c(struct Struct_ov023_02
         MoveTextWindowToLayoutGroup_ov023_021db45c(panel->layout_cc_, (struct Struct_ov023_021db45c*)textWindow, 0xb, &groupX, &groupY);
         SetEntryOn(panel, 0xb);
         SetEntryOn(panel, 0x2c);
-#if defined(jpn)
-
-#else
         {
             struct Struct_ov023_021ddf5c_3* group = (struct Struct_ov023_021ddf5c_3*)FindLayoutGroup_ov023_021db4e4(panel->layout_cc_, 0x2c);
             if (group) group->flags_16_ |= 8;
         }
 
-#endif
         SetLayoutGroupText_ov023_021e23d0(panel->layout_cc_, 0x2c, ((int)((StringList*)(data_ov023_021ff9e0.pStringList_14_))->GetString(0x21)), 10, 0xf);
         SetEntryOff(panel, 0xa);
         SetEntryOff(panel, 0xc);

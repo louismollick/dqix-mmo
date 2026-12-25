@@ -10,17 +10,8 @@
 #include "Graphics/SPRSprite.h"
 #include "Graphics/TextureArena.h"
 
-#if defined(jpn)
-#define func_0202ec84 func_0202e7f4
-#endif
 
-#if defined(jpn)
-#define func_0202ae18 func_0202a9d0
-#endif
 
-#if defined(jpn)
-#define func_020100bc func_0200ff18
-#endif
 
 struct Struct_02010604;
 struct Struct_02018300_3;
@@ -36,25 +27,13 @@ struct ItemData_02015ef4_4 {
 struct TextureVRAMArea_02015ef4_5 { unsigned int unknown_0_[28]; };
 struct Struct_ov017_021ae85c_4 { char unknown_0_[0x230]; TextureVRAMArea_02015ef4_5 textureArena_230_; };
 struct Struct_ov017_021ae85c_5 {
-#if defined(jpn)
-    char unknown_0_[0x620];
-#else
     char unknown1_0_[0x600];
-#endif
     Struct_02012fa4 sprites_600_[6];
-#if defined(jpn)
-    char unknown_950_[0x2794 - 0x950];
-#else
     char unknown_930_[0x2754 - 0x930];
-#endif
     ItemTable_0201099c_10 itemTable_2754_;
 };
 struct Struct_ov017_021ae85c {
-#if defined(jpn)
-    char unknown_0_[0x228];
-#else
     char unknown1_0_[0x2d8];
-#endif
     int pSpriteSet_2d8_; char unknown_2dc_[0xa]; unsigned char isAnimationUpdateEnabled_2e6_;
 };
 struct Struct_ov017_021ae85c_2 {
@@ -89,9 +68,6 @@ extern "C" void* func_020100bc(GameState*);
 extern "C" void func_0202ec84(void*, Struct_02015ef4*, int*, int*);
 extern "C" void SetSPRSpritePosition_0203a46c(SPRSprite_0203a46c*, int, int, int);
 extern SoundEffectManager_02108760 gSoundEffectManager_02108760;
-#if defined(jpn)
-#define data_ov017_021d79a8 data_ov017_021d80dc
-#endif
 extern const char data_ov017_021d79a8[];
 extern AllocatorUnion gMainHeap_02114e20;
 static inline Struct_ov017_021ae85c_4* inline_ov017_021ae85c(GameResources* arg0) {
@@ -179,11 +155,7 @@ extern "C" ARM void UpdateFieldItemSpotPickupTask_ov017_021ae85c(Struct_ov017_02
         ResetItemContext_0207cbe8((char*)&itemContext); ResetItemContext_0207cbe8((char*)&itemContext);
         itemContext.pItemTable_2c_ = &zone->itemTable_2754_;
         if (CollectLoot_0207d538(&itemContext, 2, (unsigned short)task->itemId_c_, message, 1))
-#if defined(jpn)
-            func_020d7e10(GetTimedMessageQueue_020d7a50(), message, 0, 0, 1);
-#else
             func_020d7e10(GetTimedMessageQueue_020d7a50(), message, 0, 0, 1, 1);
-#endif
         PlaySoundEffect_0205eaa0(&gSoundEffectManager_02108760, 14, 0);
         task->step_8_ = 5; task->stepTimer_a_ = 20; task->fadeTimer_24_ = 61;
     } else if (task->step_8_ == 5) {

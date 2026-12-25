@@ -1,11 +1,7 @@
 #include <globaldefs.h>
 #include "Resource/Brightness.h"
 
-#if defined(jpn)
-enum { Enum_ov003_0216e200_92 = 0x28 };
-#else
 enum { Enum_ov003_0216e200_92 = 0x5c };
-#endif
 
 extern "C" int GetMessageWindow_020421a0(void);
 extern "C" void func_ov003_02170898(void* arg0);

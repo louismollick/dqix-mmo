@@ -3,17 +3,8 @@
 #include "Input/Input.h"
 #include "Resource/Brightness.h"
 
-#if defined(jpn)
-#define func_0206dfb0 func_0206f104
-#endif
 
-#if defined(jpn)
-#define func_0205ec34 func_0205ff20
-#endif
 
-#if defined(jpn)
-#define func_0202ae18 func_0202a9d0
-#endif
 
 
 struct LocalWireless_0202c1a4;
@@ -32,15 +23,9 @@ struct Struct_ov017_02192700_3 {
 
 struct Struct_ov017_02192700_4 {
     unsigned int flags00_0_;
-#if defined(jpn)
-    char unknown_4_[0x34e8 - 0x4];
-    Struct_ov017_02192700_3* pActiveZone_36f8_;
-    char unknown_34ec_[0x3994 - 0x34ec];
-#else
     char unknown1_4_[0x36f8 - 0x4];
     Struct_ov017_02192700_3* pActiveZone_36f8_;
     char unknown_36fc_[0x3bb4 - 0x36fc];
-#endif
     Struct_ov017_02192700_2* pDeadMemberMessageTask_3bb4_;
 };
 
@@ -51,11 +36,7 @@ struct Struct_ov017_02192700_5 {
     unsigned short moveSpeed_b2_;
     char unknown_b4_[0xc2 - 0xb4];
     unsigned char touchingMemberMask_c2_0_ : 4;
-#if defined(jpn)
-    char unknown1_c3_[0x180 - 0xc3];
-#else
     char unknown_c3_[0x18c - 0xc3];
-#endif
     unsigned int memberFlags_18c_;
 };
 
@@ -224,7 +205,3 @@ extern "C" ARM void UpdateMemberContactsAndMonsterCollision_ov017_02192700(Struc
     }
 }
 
-void force_emission_of_vector3_copy_assignment_operator(Vector3fix* a)
-{
-    *a = *a;
-}

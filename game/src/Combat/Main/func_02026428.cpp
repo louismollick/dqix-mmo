@@ -13,7 +13,5 @@ extern "C" ARM void SetSubScreenMapName_02026428(void* display, const char* mapN
         strcpy((char*)display + 0x5b4, &gUnknownMapNameText_020ef6bc);
     else
         strcpy((char*)display + 0x5b4, mapName);
-#if !defined(jpn)
     *(int*)((char*)display + 0xbe4) = func_020420e8((char*)display + 0x5b4, 0);
-#endif
 }

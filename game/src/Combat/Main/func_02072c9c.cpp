@@ -2,9 +2,6 @@
 #include "std_library_functions.h"
 #include "GameState/GameState.h"
 
-#if defined(jpn)
-#define func_02053c6c func_02054fe4
-#endif
 
 extern "C" void SetEquippedItem_02052d7c(void* gameObject, int slot, int itemId);
 extern "C" void GetPartyMemberModelParts_02072afc(int memberIndex, void* partObjectIndices, void* partModelIds);

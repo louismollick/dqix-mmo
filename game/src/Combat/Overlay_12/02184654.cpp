@@ -1,107 +1,7 @@
 #include "Resource/StringList.h"
 
-#if defined(jpn)
-#define func_02053c6c func_02054fe4
-#endif
 
-#if defined(jpn)
-#define func_0202ae18 func_0202a9d0
-#endif
 
-#if defined(jpn)
-#include <globaldefs.h>
-#include "GameState/GameState.h"
-#include "std_library_functions.h"
-
-struct Struct_ov012_02184654 {
-    unsigned int unknown_0_0_ : 12;
-    unsigned int unknown_1_4_ : 4;
-    unsigned int unknown_2_0_ : 5;
-    unsigned int unknown_2_5_ : 4;
-    unsigned int unknown_3_1_ : 1;
-    unsigned int unknown_3_2_ : 1;
-    unsigned int unknown_3_3_ : 1;
-    unsigned int unknown_3_4_ : 1;
-    unsigned int unknown_3_5_ : 1;
-    unsigned int unknown_3_6_ : 1;
-    unsigned int unknown_3_7_ : 1;
-    unsigned int unknown_4_0_ : 9;
-    int unknown_5_1_ : 10;
-    int unknown_6_3_ : 11;
-    int unknown_7_6_ : 1;
-    unsigned int unknown_7_7_ : 1;
-    signed char unknown_8_[116];
-};
-struct Struct_ov012_02184654_8 {
-    unsigned char unknown_0_0_ : 1;
-    unsigned char unknown_0_1_ : 3;
-    unsigned char unknown_0_4_ : 4;
-};
-struct Struct_ov012_02184654_9 {
-    short unknown_0_[10];
-    Struct_ov012_02184654_8 unknown_14_;
-};
-struct StringList_02072a68_2;
-struct Struct_0201099c_3;
-extern "C" void* func_0202ae18();
-extern "C" unsigned char* func_02053c6c(unsigned char*);
-extern "C" int CalculateAge_02098f20(int, int, int);
-extern "C" void* FindStringInList_02072a68(StringList_02072a68_2*, int);
-extern "C" void func_ov023_021e66ac(void*);
-
-static inline Struct_ov012_02184654* inline_ov012_02184654(GameState* arg0) {
-    return (Struct_ov012_02184654*)((char*)arg0 + 0x543c);
-}
-
-// USA: func_ov012_02184654
-extern "C" ARM void func_ov012_02184654(char* arg0) {
-    GameState* var0 = GameState::GetInstance();
-    Struct_ov012_02184654* var1 = inline_ov012_02184654(var0);
-    signed char var2[3];
-    memcpy(var2, FindStringInList_02072a68((StringList_02072a68_2*)(arg0 + 0x1314), 113), 3);
-    func_0202ae18();
-    unsigned char* var3 = 0;
-    GameObject* var4 = var0->GetProtagonist();
-    if (var4)
-        var3 = func_02053c6c((unsigned char*)var4);
-    if (!var3) return;
-    *(void**)(arg0 + 0x1408) = var3 + 0x3c;
-
-    if (!var1->unknown_3_2_) {
-        var1->unknown_0_0_ = 2000;
-        var1->unknown_1_4_ = 1;
-        var1->unknown_2_0_ = 1;
-        var1->unknown_3_7_ = 1;
-        Struct_ov012_02184654_9* var5 = (Struct_ov012_02184654_9*)(var3 + 0x488);
-        var1->unknown_3_1_ = var5->unknown_14_.unknown_0_0_;
-        var1->unknown_2_5_ = var5->unknown_14_.unknown_0_0_;
-        var1->unknown_5_1_ = 300;
-        char* var6 = *(char**)((char*)var4 + 0x144);
-        var1->unknown_6_3_ = *(int*)(var6 + 0x8b8) + 700;
-        int var7;
-        signed char* var8 = var1->unknown_8_;
-        for (var7 = 0; var7 < 57; var7++, var8 += 2) {
-            memcpy(var8, var2, 2);
-        }
-        var1->unknown_3_2_ = 1;
-    }
-    var1->unknown_4_0_ = CalculateAge_02098f20(var1->unknown_0_0_, var1->unknown_1_4_, var1->unknown_2_0_);
-    signed char* var9 = var1->unknown_8_;
-    while (*(unsigned char*)(arg0 + 0x1375) < 114) {
-        if (var9[0] == var2[0] && var9[1] == var2[1]) break;
-        *(unsigned char*)(arg0 + 0x1375) += 2;
-        var9 += 2;
-    }
-    const char* var10 = (const char*)FindStringInList_02072a68((StringList_02072a68_2*)(arg0 + 0x1314), (short)(var1->unknown_5_1_ + 10000));
-    memcpy(arg0 + 0x1498, var10, strlen(var10));
-    if (var1->unknown_6_3_ < 700)
-        var10 = (const char*)((int)((StringList*)((Struct_0201099c_3*)(arg0 + 0x131c)))->GetString((short)var1->unknown_6_3_));
-    else
-        var10 = (const char*)FindStringInList_02072a68((StringList_02072a68_2*)(arg0 + 0x1314), (short)(var1->unknown_6_3_ + 20000));
-    memcpy(arg0 + 0x1458, var10, strlen(var10));
-    func_ov023_021e66ac(arg0);
-}
-#else
 #include <globaldefs.h>
 #include "GameState/GameState.h"
 #include "std_library_functions.h"
@@ -244,4 +144,3 @@ extern "C" ARM void func_ov012_02184654(Struct_ov012_02184654_7* arg0)
 
     func_ov023_021e66ac(arg0);
 }
-#endif

@@ -5,24 +5,10 @@
 #include <std_library_functions.h>
 #include "Graphics/OBJSpriteSet.h"
 
-#if defined(jpn)
-#define func_0203be40 func_0203b898
-#endif
 
-#if defined(jpn)
-#define func_0203be4c func_0203b8a4
-#endif
 
-#if defined(jpn)
-#define func_0203bd08 func_0203b760
-#endif
 
-#if defined(jpn)
-#define REGION(j,u) (j)
-#define data_ov023_021fd565 data_ov023_021fc854
-#else
 #define REGION(j,u) (u)
-#endif
 
 struct Struct_ov023_021dc520_2 { int unknown_0_; unsigned int unknown_4_0_:27; unsigned int isEquippableByMale_7_3_:1; unsigned int isEquippableByFemale_7_4_:1; unsigned int unknown_7_5_:3; };
 struct Struct_020dee58 { Struct_ov023_021dc520_2* unknown_0_; int unknown_4_; unsigned int category_8_0_:4; unsigned int subcategory_8_4_:5; unsigned int unknown_9_1_:3; unsigned int unknown_9_4_:20; };

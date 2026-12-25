@@ -24,11 +24,7 @@ extern int gTimeOfDayStartTimes_ov001_02164d34[];
 struct Struct_ov001_02160504 { char unknown_0_[0x44]; int unknown_44_; char unknown_48_[0x54 - 0x48]; Struct_ov001_02160504* unknown_54_; };
 struct Struct_ov001_02160504_2 {
     
-#if defined(jpn)
-    char unknown_0_[0x430];
-#else
     char unknown1_0_[0x410];
-#endif
 
     int unknown_410_;
     char unknown_414_[0x41c - 0x414];

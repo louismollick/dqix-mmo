@@ -1,9 +1,6 @@
 #include <globaldefs.h>
 #include "GameState/GameState.h"
 
-#if defined(jpn)
-#define func_0202ae18 func_0202a9d0
-#endif
 
 extern "C" void* func_0202ae18(void);
 extern "C" int IsNotLocalWirelessGuest_0202c508(void* wireless);
@@ -23,11 +20,7 @@ extern "C" int StartEventScriptOrQueueLoads_ov001_02154de4(struct Struct_ov001_0
 struct Struct_ov001_02155ca8 {
     char unknown_0_[0xa];
     unsigned short state_a_;
-    #if defined(jpn)
-    char unknown_c_[0xf4 - 0xc];
-#else
     char unknown1_c_[0xf8 - 0xc];
-#endif
     unsigned int unknown_f8_0_ : 27;
     unsigned int unknown_fb_3_ : 5;
 };

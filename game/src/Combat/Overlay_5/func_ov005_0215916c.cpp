@@ -1,9 +1,4 @@
-#if defined(jpn)
-#define func_ov005_02157b74 func_ov005_0215916c
-#define LOW_REGION(j, u) (j)
-#else
 #define LOW_REGION(j, u) (u)
-#endif
 #include <globaldefs.h>
 
 struct Struct_ov005_02153ba4 {
@@ -27,11 +22,7 @@ extern "C" void func_ov005_02157b74(Struct_ov005_02153954* arg0, int arg1, int a
 
 // USA: func_ov005_0215916c
 extern "C" ARM void
-#if defined(jpn)
-func_ov005_0215a688
-#else
 func_ov005_0215916c
-#endif
 (Struct_ov005_02153954* arg0) {
     if (arg0->itemCommandStep_3ddc_ == 0) {
         if (arg0->selectionIndex_3dbb_ >= 0 && arg0->selectionIndex_3dbb_ < 8)

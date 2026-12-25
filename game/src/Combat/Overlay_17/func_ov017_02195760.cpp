@@ -1,10 +1,6 @@
 #include <globaldefs.h>
 
-#if defined(jpn)
-#define POINTER_OFFSET 0x16c
-#else
 #define POINTER_OFFSET 0x41c
-#endif
 struct Struct_ov017_02195760 { char unknown_0_[POINTER_OFFSET]; unsigned char* unknown_41c_; };
 
 // USA: func_ov017_02195760

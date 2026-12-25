@@ -9,9 +9,6 @@
 #include "Resource/PAC.h"
 #include "Resource/StringList.h"
 
-#if defined(jpn)
-#define func_020d6c00 func_020d8608
-#endif
 
 #define REG_SUB_BG_0208cb08 (*(volatile Struct_0208cb08_2*)0x04001000)
 struct Struct_0208cb08_2 {
@@ -70,9 +67,6 @@ extern "C" void SetBG0SubControl_0208c9cc(int, int, int, int, int);
 extern "C" void LoadQuestDisplay_0208bf78(Struct_0208cb08_5*);
 extern char data_020f11a2[], data_020f11b3[], data_020f11c0[], data_020f11da[];
 
-#if defined(jpn)
-extern char data_020f129e[], data_020f12b2[];
-#endif
 
 // USA: UpdateQuestDisplayOpening_0208cb08
 extern "C" ARM void UpdateQuestDisplayOpening_0208cb08(Struct_0208cb08_5* display) {
@@ -116,11 +110,7 @@ extern "C" ARM void UpdateQuestDisplayOpening_0208cb08(Struct_0208cb08_5* displa
         display->isSubScreen_b0_ = 1;
         display->pMetatiles_a0_ = display->pMetatiles_b4_;
         display->metatileCount_ac_ = 3;
-#if defined(jpn)
-        display->loadTaskId_bc_ = backgroundLoader->QueueLoadFile(data_020f129e, 0);
-#else
         display->loadTaskId_bc_ = backgroundLoader->QueueLoadFileInGP2(data_020f11a2, data_020f11b3, 0);
-#endif
         ++display->subStep_d5_;
     } else if (display->subStep_d5_ == 4) {
         if (!backgroundLoader->GetTaskStatus(display->loadTaskId_bc_)) return;
@@ -142,11 +132,7 @@ extern "C" ARM void UpdateQuestDisplayOpening_0208cb08(Struct_0208cb08_5* displa
         display->loadTaskId_bc_ = -1;
         ++display->subStep_d5_;
     } else if (display->subStep_d5_ == 5) {
-#if defined(jpn)
-        display->loadTaskId_bc_ = backgroundLoader->QueueLoadFile(data_020f12b2, 0);
-#else
         display->loadTaskId_bc_ = backgroundLoader->QueueLoadFileInGP2(data_020f11c0, data_020f11da, 0);
-#endif
         ++display->subStep_d5_;
     } else if (display->subStep_d5_ == 6) {
         if (!backgroundLoader->GetTaskStatus(display->loadTaskId_bc_)) return;

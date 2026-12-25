@@ -3,9 +3,6 @@
 #include "GameState/GameState.h"
 #include "std_library_functions.h"
 
-#if defined(jpn)
-#define func_020100bc func_0200ff18
-#endif
 
 struct Struct_0204a438;
 extern "C" void* GetBoneCameraObject_0204a438(struct Struct_0204a438* camera);
@@ -26,11 +23,7 @@ struct Struct_ov025_021e4868_2 {
     char unknown_24_[0x1c];
 };
 
-#if defined(jpn)
-enum { Enum_ov025_021e4868_28 = 0xc };
-#else
 enum { Enum_ov025_021e4868_28 = 0x1c };
-#endif
 
 // USA: RunBACTWaitForAnimationCommand_ov025_021e4868
 extern "C" ARM int RunBACTWaitForAnimationCommand_ov025_021e4868(struct Struct_ov025_021e4868* command, int action, int arg2, int battle) {
@@ -70,7 +63,7 @@ extern "C" ARM int RunBACTWaitForAnimationCommand_ov025_021e4868(struct Struct_o
     if (*(unsigned char*)((char*)object + 0x19) & 1) {
         goto ReturnZero;
     }
-    char* animationName = *(char**)((char*)object + 0x14);
+    char* animationName; animationName = *(char**)((char*)object + 0x14);
     if (!animationName) {
         goto ReturnZero;
     }

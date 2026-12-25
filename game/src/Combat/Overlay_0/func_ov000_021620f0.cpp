@@ -2,14 +2,7 @@
 #include "GameState/GameState.h"
 #include "Util/Random.h"
 
-#if defined(jpn)
-#define func_0202ae18 func_0202a9d0
-#endif
 
-#if defined(jpn)
-#define data_ov000_02182ff8 data_ov000_021840b0
-#define data_ov000_02182fd4 data_ov000_0218408c
-#endif
 
 struct Struct_02070b6c_3;
 struct Struct_0206f01c_2;
@@ -98,21 +91,12 @@ struct Struct_ov000_021620f0_5 {
 };
 
 struct Struct_ov000_021620f0_6 {
-#if defined(jpn)
-    unsigned char unknown_0_[0x218];
-    Struct_ov000_021620f0_5* pBattle_29c_;
-    Struct_ov000_021620f0* pBattleSetup_2a0_;
-    unsigned char unknown_220_[0xe44 - 0x220];
-    unsigned short currentZoneID_ec8_;
-    unsigned char unknown_e46_[0x6014 - 0xe46];
-#else
     unsigned char unknown1_0_[0x29c];
     Struct_ov000_021620f0_5* pBattle_29c_;
     Struct_ov000_021620f0* pBattleSetup_2a0_;
     unsigned char unknown_2a4_[0xec8 - 0x2a4];
     unsigned short currentZoneID_ec8_;
     unsigned char unknown_eca_[0x5e24 - 0xeca];
-#endif
     Struct_ov000_021620f0_8 enemies_5e24_[8];
     Struct_01ff91ac_8 enemyBattleStates_6aa4_[8];
 };

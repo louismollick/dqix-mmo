@@ -1,11 +1,7 @@
 #include <globaldefs.h>
 #include "Filesystem/BackgroundLoader.h"
 #include "GameState/GameState.h"
-#if defined(jpn)
-enum { Enum_ov003_02154af4_400=0x18c, Enum_ov003_02154af4_336=0x144, Enum_ov003_02154af4_2384=0x8b8, Enum_ov003_02154af4_54=0x2a, Enum_ov003_02154af4_6574=0x17de };
-#else
 enum { Enum_ov003_02154af4_400=0x190, Enum_ov003_02154af4_336=0x150, Enum_ov003_02154af4_2384=0x950, Enum_ov003_02154af4_54=0x36, Enum_ov003_02154af4_6574=0x19ae };
-#endif
 struct Status { unsigned int statusFlags_0_; unsigned short currHP_4_; unsigned short currMP_6_; };
 struct Struct_ov003_02154af4_4 { char unknown_0_[0x30]; unsigned short maxHP_30_; unsigned short maxMP_32_; };
 struct Struct_ov003_02154af4_5 { char unknown_0_[Enum_ov003_02154af4_2384]; unsigned int vocation_950_; };

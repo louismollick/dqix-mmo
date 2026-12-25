@@ -1,12 +1,7 @@
 #include <globaldefs.h>
 #include "Resource/GameResources.h"
-#if defined(jpn)
-enum { Enum_ov003_02171cac_1840 = 0x62c };
-enum { Enum_ov003_02171cac_2888 = 0x928 };
-#else
 enum { Enum_ov003_02171cac_1840 = 0x730 };
 enum { Enum_ov003_02171cac_2888 = 0xb48 };
-#endif
 
 extern "C" void* UnloadZone_ov017_0219bf74(void);
 extern "C" void ResetWirelessTask_ov017_021b1d44(void* node, int modeFlags, int isFullReset);

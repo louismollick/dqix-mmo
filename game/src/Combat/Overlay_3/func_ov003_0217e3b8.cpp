@@ -1,8 +1,4 @@
-#if defined(jpn)
-#define R(j,u) (j)
-#else
 #define R(j,u) (u)
-#endif
 #include <globaldefs.h>
 #include "GameState/GameState.h"
 #include "Memory/SafeAllocator.h"
@@ -10,9 +6,6 @@
 #include "NitroSDK/Graphics.h"
 #include "Resource/Brightness.h"
 
-#if defined(jpn)
-#define func_020a1df8 func_020a3b70
-#endif
 
 struct Struct_02018300_3;
 

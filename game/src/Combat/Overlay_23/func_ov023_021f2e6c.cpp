@@ -5,9 +5,6 @@
 #include "Memory/SafeAllocator.h"
 #include "Filesystem/FileIO.h"
 
-#if defined(jpn)
-#define func_0202ae18 func_0202a9d0
-#endif
 
 struct Struct_ov023_021f2e6c {
     unsigned int questId_0_0_ : 9;
@@ -61,9 +58,7 @@ extern "C" void func_ov023_021edf38(Struct_ov023_021f2e6c_7* arg0, const Struct_
 extern "C" void __clear(void* arg0, int arg1);
 extern "C" void func_020dcf7c(int arg0, void* arg1);
 extern "C" void PlayJingle_0209c6d8(void* manager, int jingleIndex);
-#if !defined(jpn)
 extern "C" void StartMessage_0204500c(void* window, char* text, int arg2, int arg3);
-#endif
 extern "C" void func_ov000_0215fa70(void* arg0, short arg1, short arg2, short arg3);
 extern "C" void* func_0202ae18(void);
 extern "C" int IsLocalWirelessGuest_0202c540(void* wireless);
@@ -126,25 +121,9 @@ extern const char* data_020f2a30;
 extern char data_ov023_021fd862;
 extern char gBattleQuestScriptPathFormat_ov023_021fe2f7;
 
-#if defined(jpn)
-extern char data_ov023_021fd54e[];
-extern char data_ov023_021fd578[];
-extern char gBattleQuestMessagePath_ov023_jpn_021fd5a2[];
-struct Struct_0206f01c_2;
-extern "C" void* FindMonsterData_0206f4f0(Struct_0206f01c_2*, int);
-struct Struct_02046574_2;
-extern "C" void SetMessageString_02046574(Struct_02046574_2*, int, char*);
-extern "C" void func_020de968(int,char*);
-extern "C" void StartMessage_0204500c(void*,char*,int);
-extern "C" int func_020e052c(void*,void*,const char*,void*,short,unsigned char);
-#endif
 // USA: UpdateBattleEndQuestPhase_ov023_021f2e6c
 extern "C" ARM int UpdateBattleEndQuestPhase_ov023_021f2e6c(char* battleScene) {
-#if defined(jpn)
- enum {Enum_ov023_021f2e6c_21896=0x5778, Enum_ov023_021f2e6c_21904=0x5780, Enum_ov023_021f2e6c_21908=0x5784, Enum_ov023_021f2e6c_21948=0x57ac, Enum_ov023_021f2e6c_21900=0x577c, Enum_ov023_021f2e6c_668=0x218, Enum_ov023_021f2e6c_6578=0x17e2, Enum_ov023_021f2e6c_2456=0x868, Enum_ov023_021f2e6c_3756=0xe28, Enum_ov023_021f2e6c_21952=0x57b0, Enum_ov023_021f2e6c_552=0x2e4, Enum_ov023_021f2e6c_3784=0xe44, Enum_ov023_021f2e6c_21946=0x57aa, Enum_ov023_021f2e6c_21950=0x57ae, Enum_ov023_021f2e6c_21912=0x5788, Enum_ov023_021f2e6c_21944=0x57a8};
-#else
  enum {Enum_ov023_021f2e6c_21896=0x5588, Enum_ov023_021f2e6c_21904=0x5590, Enum_ov023_021f2e6c_21908=0x5594, Enum_ov023_021f2e6c_21948=0x55bc, Enum_ov023_021f2e6c_21900=0x558c, Enum_ov023_021f2e6c_668=0x29c, Enum_ov023_021f2e6c_6578=0x19b2, Enum_ov023_021f2e6c_2456=0x998, Enum_ov023_021f2e6c_3756=0xeac, Enum_ov023_021f2e6c_21952=0x55c0, Enum_ov023_021f2e6c_552=0x228, Enum_ov023_021f2e6c_3784=0xec8, Enum_ov023_021f2e6c_21946=0x55ba, Enum_ov023_021f2e6c_21950=0x55be, Enum_ov023_021f2e6c_21912=0x5598, Enum_ov023_021f2e6c_21944=0x55b8};
-#endif
     unsigned char* messageWindow;
     int* phaseState = _ZZ21inline_ov023_021f4c04vE1s;
     BackgroundLoader* backgroundLoader = BackgroundLoader::GetInstance();
@@ -171,16 +150,6 @@ extern "C" ARM int UpdateBattleEndQuestPhase_ov023_021f2e6c(char* battleScene) {
             void* acceptedQuest = FindAcceptedQuest_02096134((QuestManager_0205faf4_7*)questManager, *(short*)(*(char**)(battleScene + Enum_ov023_021f2e6c_668) + 0x8e4a));
             if (stolenItemId != 0 && acceptedQuest != 0) {
                 ClearMessageParams_02046380(messageWindow);
-#if defined(jpn)
-                char* var10 = data_ov023_021fd54e;
-                if (stealQuestId == 0x12) var10 = data_ov023_021fd578;
-                void* var11 = FindMonsterData_0206f4f0((Struct_0206f01c_2*)(*(char**)(battleScene + 0x21c) + 0x678), stealMonsterId);
-                if (var11 != 0) SetMessageString_02046574((Struct_02046574_2*)messageWindow, 0, *(char**)var11);
-                char var12[0x40];
-                __clear(var12,0x40);
-                func_020de968(stolenItemId,var12);
-                SetMessageString_02046574((Struct_02046574_2*)messageWindow, 1, var12);
-#else
                 int stringId = 0x29;
                 if (stealQuestId == 0x12) {
                     stringId = 0x2a;
@@ -211,13 +180,8 @@ extern "C" ARM int UpdateBattleEndQuestPhase_ov023_021f2e6c(char* battleScene) {
                 func_020dcf7c(stolenItemId, &itemNoun);
                 *(Struct_ov023_021f2e6c_8**)(messageWindow + 0x18) = &itemNoun;
 
-#endif
                 PlayJingle_0209c6d8(&gMusicManager_02109bf4, 0x3e);
-#if defined(jpn)
-                StartMessage_0204500c(messageWindow, var10, 1);
-#else
                 StartMessage_0204500c(messageWindow, text, 1, 0xe3);
-#endif
 
                 messageWindow[Enum_ov023_021f2e6c_6578] = 0;
                 *(int*)(messageWindow + Enum_ov023_021f2e6c_2456) = 1;
@@ -259,11 +223,7 @@ extern "C" ARM int UpdateBattleEndQuestPhase_ov023_021f2e6c(char* battleScene) {
             phaseState[0] = 0;
         }
     } else if (state == 11) {
-#if defined(jpn)
-        phaseState[2] = backgroundLoader->QueueLoadFile(gBattleQuestMessagePath_ov023_jpn_021fd5a2, 0);
-#else
         phaseState[2] = backgroundLoader->QueueLoadFileInGP2(&gBattleQuestMessagePath_ov023_021fe2ca, &gBattleQuestMessageFileName_ov023_021fe2e5, 0);
-#endif
 
         phaseState[0]++;
         return *(int*)(battleScene + Enum_ov023_021f2e6c_3756);
@@ -292,29 +252,14 @@ extern "C" ARM int UpdateBattleEndQuestPhase_ov023_021f2e6c(char* battleScene) {
     } else if (state == 1) {
         if (UpdateFontLoad_02094b4c(GetFontLoader_02094a00()) != 0) {
             char* var35;
-#if defined(jpn)
-            char* var36 = battleScene + 0x3ec;
-#else
             char* var37 = battleScene + 0x830;
-#endif
 
-#if defined(jpn)
-            if (GetItemTableSlotCount_020deb08((ItemTable_020deb08*)(var36 + 0x3400)) <= 0) {
-#else
             if (GetItemTableSlotCount_020deb08((ItemTable_020deb08*)(var37 + 0x3000)) <= 0) {
-#endif
 
-#if defined(jpn)
-                ClearItemTable_020de868(var36 + 0x3400);
-#else
                 ClearItemTable_020de868(var37 + 0x3000);
-#endif
 
                 var35 = battleScene + Enum_ov023_021f2e6c_552;
                 ((SafeAllocator*)(var35 + 0x5000))->Reset();
-#if defined(jpn)
-                func_020e052c(var36 + 0x3400, var35 + 0x5000, gItemDataPath_020f2a38, &data_ov023_021fd862, 3, 1);
-#else
                 BackgroundLoader::AddLockGlobal();
                 unsigned int fileSize;
                 void* fileData = ExtractFileFromGP2((const char*)(gItemDataPath_020f2a38), (const char*)(data_020f2a30), (unsigned int*)(&fileSize));
@@ -323,7 +268,6 @@ extern "C" ARM int UpdateBattleEndQuestPhase_ov023_021f2e6c(char* battleScene) {
 
                 }
                 BackgroundLoader::RemoveLockGlobal();
-#endif
 
             }
             phaseState[0] = 2;
@@ -402,11 +346,7 @@ extern "C" ARM int UpdateBattleEndQuestPhase_ov023_021f2e6c(char* battleScene) {
                 for (int i = 0; i < 4; i++) {
                     SetMessageNumber_020465c0((MessageWindow_020465c0*)messageWindow, i, (*(Struct_ov023_021f2e6c_6**)(battleScene + Enum_ov023_021f2e6c_21904))->messageNumbers_70_[i]);
                 }
-#if defined(jpn)
-                StartMessage_0204500c(messageWindow, func_020d794c((Struct_020d794c*)(*(Struct_ov023_021f2e6c_5**)(battleScene + Enum_ov023_021f2e6c_21908)), (short)(*(Struct_ov023_021f2e6c_6**)(battleScene + Enum_ov023_021f2e6c_21904))->messageId_6c_), 1);
-#else
                 StartMessage_0204500c(messageWindow, func_020d794c((Struct_020d794c*)(*(Struct_ov023_021f2e6c_5**)(battleScene + Enum_ov023_021f2e6c_21908)), (short)(*(Struct_ov023_021f2e6c_6**)(battleScene + Enum_ov023_021f2e6c_21904))->messageId_6c_), 1, 0xe3);
-#endif
 
                 messageWindow[Enum_ov023_021f2e6c_6578] = 0;
                 *(int*)(messageWindow + Enum_ov023_021f2e6c_2456) = 1;

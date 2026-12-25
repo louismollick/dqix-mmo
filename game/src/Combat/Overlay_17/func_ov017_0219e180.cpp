@@ -2,9 +2,6 @@
 #include "GameState/GameState.h"
 #include "World/Object3D.h"
 
-#if defined(jpn)
-#define func_0202ae18 func_0202a9d0
-#endif
 
 struct ActiveZone_020fdd44 {
     unsigned short zoneId_0_;

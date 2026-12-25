@@ -5,9 +5,6 @@
 #include "Memory/SafeAllocator.h"
 #include "NitroSDK/Matrix.h"
 
-#if defined(jpn)
-#define func_020100bc func_0200ff18
-#endif
 
 struct Struct_ov000_0217e870_2;
 struct Struct_02010604;
@@ -21,18 +18,10 @@ struct Struct_020a212c_2 {
 };
 
 struct BattleScene_ov000_02160da0 {
-#if defined(jpn)
-    char unknown_0_[0x21c];
-#else
     char unknown1_0_[0x2a0];
-#endif
 
     Struct_ov000_0217e870_2* unknown_2a0_;
-#if defined(jpn)
-    char unknown_220_[0x76e4];
-#else
     char unknown_2a4_[0x7470];
-#endif
 
     short loadTaskId_7714_;
     char unknown_7716_[0x8];

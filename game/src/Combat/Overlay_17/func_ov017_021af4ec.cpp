@@ -1,17 +1,8 @@
 #include <globaldefs.h>
 #include "Resource/Brightness.h"
 
-#if defined(jpn)
-#define func_020d6c00 func_020d8608
-#endif
 
-#if defined(jpn)
-#define func_0202ae24 func_0202a9dc
-#endif
 
-#if defined(jpn)
-#define func_0202ae18 func_0202a9d0
-#endif
 
 extern "C" void* func_020d6c00(void);
 extern "C" int* GetNoticeQueue_020936f8(void);
@@ -38,11 +29,7 @@ struct Struct_ov017_021af4ec {
 
 // USA: EndHostConnectionAfterErrorNotice_ov017_021af4ec
 extern "C" ARM unsigned char EndHostConnectionAfterErrorNotice_ov017_021af4ec(Struct_ov017_021af4ec* task) {
-#if defined(jpn)
- enum {Enum_ov017_021af4ec_17123=0x40c3, Enum_ov017_021af4ec_17122=0x40c2};
-#else
  enum {Enum_ov017_021af4ec_17123=0x42e3, Enum_ov017_021af4ec_17122=0x42e2};
-#endif
 	unsigned int* globalFlags = (unsigned int*)func_020d6c00();
 	struct Struct_0209494c* noticeQueue = (struct Struct_0209494c*)GetNoticeQueue_020936f8();
 	if (func_0209494c(noticeQueue)) {

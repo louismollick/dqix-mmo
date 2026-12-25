@@ -1,15 +1,8 @@
-#if defined(jpn)
-enum { Enum_ov017_02195658_1052 = 0x16c, Enum_ov017_02195658_2864 = 0x910 };
-#else
 enum { Enum_ov017_02195658_1052 = 0x41c, Enum_ov017_02195658_2864 = 0xb30 };
-#endif
 
 #include <globaldefs.h>
 #include "GameState/GameState.h"
 
-#if defined(jpn)
-#define func_0202ae18 func_0202a9d0
-#endif
 
 struct LocalWireless_0202b2f0;
 extern "C" struct LocalWireless_0202b2f0* func_0202ae18(void);

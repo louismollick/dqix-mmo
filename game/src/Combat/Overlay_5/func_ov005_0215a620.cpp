@@ -1,11 +1,7 @@
 #include <globaldefs.h>
 #include "Graphics/BGLayer.h"
 
-#if defined(jpn)
-enum { Enum_ov005_0215a620_3716 = 0xe80, Enum_ov005_0215a620_15768 = 0x3d10, Enum_ov005_0215a620_22 = 24, Enum_ov005_0215a620_10 = 8 };
-#else
 enum { Enum_ov005_0215a620_3716 = 0xe84, Enum_ov005_0215a620_15768 = 0x3d98, Enum_ov005_0215a620_22 = 22, Enum_ov005_0215a620_10 = 10 };
-#endif
 
 struct Struct_02000c9c_91;
 struct BGLayer_0204b8d0 {

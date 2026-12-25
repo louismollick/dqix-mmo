@@ -1,13 +1,7 @@
 #include <globaldefs.h>
-#if defined(jpn)
-#define ACTIVE_FLAG 0x17f1
-#define TIMER_FLAG 0x17f0
-#define TIMER_COUNT 0x178b
-#else
 #define ACTIVE_FLAG 0x19c1
 #define TIMER_FLAG 0x19c0
 #define TIMER_COUNT 0x195d
-#endif
 
 // USA: func_020658ac
 extern "C" ARM void func_020658ac(unsigned char* arg0, unsigned int arg1) {

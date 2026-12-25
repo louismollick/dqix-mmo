@@ -1,9 +1,6 @@
 #include <globaldefs.h>
 #include "NitroSDK/Memory.h"
 
-#if defined(jpn)
-#define func_020ca458 func_020cbf24
-#endif
 
 struct Struct_ov016_0218e800_5 {
     virtual void inline_ov016_0218e800_7();
@@ -87,9 +84,7 @@ struct Struct_ov016_0218e800_2 {
     unsigned int loadedFrameCount_98_;
     unsigned int readFrameCount_9c_;
     unsigned int decodedFrameCount_a0_;
-#if !defined(jpn)
     int unknown_a4_;
-#endif
     unsigned int pictureBufferCount_a8_;
     unsigned int pictureBufferIndices_ac_[6];
     unsigned int frameReadIndex_c4_;
@@ -131,9 +126,7 @@ extern "C" ARM int func_ov016_0218e800(Struct_ov016_0218e800_2* arg0, Struct_ov0
     }
 
     if (arg0->header_4_.unknown_18_ != 0 && arg0->header_4_.unknown_18_ != 1 && arg0->header_4_.unknown_18_ != 2
-#if !defined(jpn)
         && arg0->header_4_.unknown_18_ != 3 && arg0->header_4_.unknown_18_ != 4
-#endif
         )
         return 0;
 

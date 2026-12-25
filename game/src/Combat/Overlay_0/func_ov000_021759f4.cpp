@@ -2,20 +2,8 @@
 #include "GameState/GameState.h"
 #include "Resource/GameResources.h"
 
-#if defined(jpn)
-#define func_ov017_021b8478 func_ov017_021b8988
-#endif
 
-#if defined(jpn)
-#define func_ov017_021b8468 func_ov017_021b8978
-#endif
 
-#if defined(jpn)
-struct Struct_ov000_021759f4_2 {
-    char unknown_0_[0x3508];
-    void* unknown_3508_;
-};
-#endif
 
 struct BattleSetup_020a36a8;
 
@@ -33,20 +21,12 @@ struct Struct_ov000_021643d4_8 {
 };
 
 struct Struct_ov000_021759f4_3 {
-#if defined(jpn)
-    char unknown_0_[0x8b8];
-#else
     char unknown1_0_[0x950];
-#endif
     int unknown_950_;
 };
 
 struct Struct_ov000_021759f4_4 {
-#if defined(jpn)
-    char unknown_0_[0x144];
-#else
     char unknown1_0_[0x150];
-#endif
     struct Struct_ov000_021759f4_3* unknown_150_;
 };
 
@@ -56,20 +36,12 @@ struct Struct_ov000_021759f4_5 {
     signed char unknown_c_[4];
     char unknown_10_[0x20 - 0x10];
     int unknown_20_;
-#if defined(jpn)
-    char unknown1_24_[0x1faa - 0x24];
-#else
     char unknown_24_[0x1d72 - 0x24];
-#endif
     unsigned short unknown_1d72_;
 };
 
 struct Struct_ov000_021759f4 {
-#if defined(jpn)
-    char unknown_0_[0xe30];
-#else
     char unknown1_0_[0xeb4];
-#endif
     unsigned char unknown_eb4_;
 };
 
@@ -83,11 +55,7 @@ extern unsigned short gVocationCoupDeGraceActionIds_ov000_02183444[];
 
 // USA: func_ov000_021759f4
 extern "C" ARM int func_ov000_021759f4(struct Struct_ov000_021759f4_5* arg0) {
-#if defined(jpn)
-    void* var0 = ((Struct_ov000_021759f4_2*)GetGameResources())->unknown_3508_;
-#else
     void* var0 = GetGameResources()->unknown_ptr_3718;
-#endif
     struct BattleSetup_020a36a8* var1 = func_ov017_021b8478(var0);
     if (arg0->unknown_1d72_ & 0x200) {
         return 0;

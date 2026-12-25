@@ -1,15 +1,8 @@
-#if defined(jpn)
-enum {Enum_ov017_02198618_108=0x8c, Enum_ov017_02198618_132=0xc4, Enum_ov017_02198618_134=0xc6};
-#else
 enum {Enum_ov017_02198618_108=0x6c, Enum_ov017_02198618_132=0x84, Enum_ov017_02198618_134=0x86};
-#endif
 #include <globaldefs.h>
 #include "GameState/Field3b0.h"
 #include "GameState/GameState.h"
 
-#if defined(jpn)
-#define func_020100bc func_0200ff18
-#endif
 
 struct Struct_0203402c {
     char unknown_0_[0xc4];

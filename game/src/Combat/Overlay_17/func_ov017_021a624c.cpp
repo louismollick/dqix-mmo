@@ -7,19 +7,9 @@
 #include "World/Zone3D.h"
 #include "World/Zone3DTypes.h"
 
-#if defined(jpn)
-#define func_0202ae18 func_0202a9d0
-#endif
 
-#if defined(jpn)
-#define GLOB1C_FLAG_021a624c 0x868
-#else
 #define GLOB1C_FLAG_021a624c 0x998
-#endif
 
-#if defined(jpn)
-#define func_020daf90 func_020dc998
-#endif
 
 extern "C" void* func_0202ae18(void);
 extern "C" Zone3D* GetZone3D_02012fe4(void);
@@ -53,11 +43,11 @@ typedef union {
 } Struct_ov017_021a624c;
 
 static inline Struct_ov017_021a624c inline_ov017_021a624c() {
-    return *(volatile Struct_ov017_021a624c*)0x400000a;
+    return *(Struct_ov017_021a624c*)0x400000a;
 }
 
 static inline Struct_ov017_021a624c inline_ov017_021a624c_2() {
-    volatile Struct_ov017_021a624c* var0 = (volatile Struct_ov017_021a624c*)0x400000c;
+    Struct_ov017_021a624c* var0 = (Struct_ov017_021a624c*)0x400000c;
     return *var0;
 }
 

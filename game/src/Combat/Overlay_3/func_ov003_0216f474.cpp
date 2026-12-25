@@ -7,14 +7,7 @@ extern "C" void OpenGuestMenu_ov003_0216fc58(void *guestList, int isInRoyalSuite
 extern "C" void func_ov003_0216ff90(void *arg0);
 extern "C" void func_ov003_0216fe74(void *arg0, int arg1, int arg2, int arg3);
 extern "C" void func_ov003_02170960(void *arg0, int arg1, void *arg2);
-#if defined(jpn)
-struct Struct_02046574_2;
-extern "C" void SetMessageString_02046574(Struct_02046574_2 *, int, char *);
-extern "C" void func_ov003_021701e4(void *arg0, int arg1);
-#define REGION_NOTIFY(self, a, item) func_ov003_021701e4(self, a)
-#else
 #define REGION_NOTIFY(self, a, item) func_ov003_02170960(self, a, item)
-#endif
 extern "C" void func_ov003_02170898(void *arg0);
 extern "C" void func_ov003_02170688(void *arg0);
 extern "C" void func_02098630(void *arg0, void *arg1, int arg2, int arg3);
@@ -42,11 +35,7 @@ struct Struct_ov003_0216f474 {
 };
 
 struct Struct_ov003_0216f474_2 {
-#if defined(jpn)
-    char unknown_0_[0x868];
-#else
     char unknown1_0_[0x998];
-#endif
     int isOpen_998_;
     char unknown_99c_[4];
     int messageState_9a0_;
@@ -85,11 +74,7 @@ struct Struct_ov003_0216f474_4 {
     int hasMovedGuest_16c_;
 };
 
-#if defined(jpn)
-enum { Enum_ov003_0216f474_2112 = 0x860 };
-#else
 enum { Enum_ov003_0216f474_2112 = 0x840 };
-#endif
 
 // USA: UpdateGuestMenu_ov003_0216f474
 extern "C" ARM void UpdateGuestMenu_ov003_0216f474(Struct_ov003_0216f474_4 *guestList) {
@@ -179,9 +164,6 @@ extern "C" ARM void UpdateGuestMenu_ov003_0216f474(Struct_ov003_0216f474_4 *gues
         }
     } else if (step == 2) {
         Struct_ov003_0216f474_3 *movedGuest = guestList->pGuests_f4_[(guestList->page_0_ - 1) * 8 + guestList->cursorRow_6_];
-#if defined(jpn)
-        SetMessageString_02046574((Struct_02046574_2 *) messageWindow, 0, (char *) movedGuest);
-#endif
         if (movedGuest->suiteNumber_c_4_ == 9 || movedGuest->suiteNumber_c_4_ == 0xa) {
             REGION_NOTIFY(guestList, 0x25, movedGuest);
             messageWindow->isOpen_998_   = 1;
@@ -221,12 +203,7 @@ extern "C" ARM void UpdateGuestMenu_ov003_0216f474(Struct_ov003_0216f474_4 *gues
             }
         }
     } else if (step == 3) {
-#if defined(jpn)
-        SetMessageString_02046574((Struct_02046574_2 *) messageWindow, 0, (char *) guestList->pGuests_f4_[(guestList->page_0_ - 1) * 8 + guestList->cursorRow_6_]);
-        func_ov003_021701e4(guestList, 0x26);
-#else
         func_ov003_02170960(guestList, 0x26, guestList->pGuests_f4_[(guestList->page_0_ - 1) * 8 + guestList->cursorRow_6_]);
-#endif
         messageWindow->isOpen_998_ = 1;
         guestList->step_2_    = 0x65;
     } else if (step == 4) {

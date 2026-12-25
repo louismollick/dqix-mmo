@@ -1,8 +1,5 @@
 #include <globaldefs.h>
 
-#if defined(jpn)
-#define func_ov017_021b8478 func_ov017_021b8988
-#endif
 
 struct LocalWireless_0202c1a4;
 extern "C" signed char GetOwnProtagonistObjectIndex_0202c1a4(struct LocalWireless_0202c1a4* wireless);
@@ -44,11 +41,7 @@ struct Struct_ov017_021cddd4 {
 };
 
 struct Struct_ov017_021cddd4_2 {
-#if defined(jpn)
-    unsigned char unknown_0_[0x3508];
-#else
     unsigned char unknown1_0_[0x3718];
-#endif
     void* unknown_3718_;
     unsigned char unknown_371c_[0x3734 - 0x371c];
     Struct_ov017_021bd35c_2* unknown_3734_;

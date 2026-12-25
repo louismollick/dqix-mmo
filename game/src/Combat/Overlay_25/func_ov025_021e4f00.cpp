@@ -2,9 +2,6 @@
 #include "GameState/Field3b0.h"
 #include "GameState/GameState.h"
 
-#if defined(jpn)
-#define func_020100bc func_0200ff18
-#endif
 
 struct Struct_0204a5d4;
 extern "C" int GetCameraClassFlags_0202e09c(int camera);

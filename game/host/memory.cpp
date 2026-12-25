@@ -1,0 +1,151 @@
+// The SDK's hand-written copies and fills. Sizes are in bytes.
+#include "host.h"
+#include "std_library_functions.h"
+
+#define COPY(name, size) extern "C" void name(const void* src, void* dst) { __builtin_memcpy(dst, src, size); }
+COPY(func_020ca50c, 32)
+COPY(func_020ca528, 36)
+COPY(func_020ca544, 48)
+COPY(func_020ca568, 64)
+
+static inline void fill16(unsigned short value, void* dst, unsigned int size)
+{
+    unsigned short* p = (unsigned short*)dst;
+    for (size /= 2; size != 0; size--) *p++ = value;
+}
+
+static inline void fill32(unsigned int value, void* dst, unsigned int size)
+{
+    if ((int)size <= 0) return;
+    if (value == 0) { __builtin_memset(dst, 0, (size + 3) & ~3); return; }
+    unsigned int* p = (unsigned int*)dst;
+    for (size = (size + 3) / 4; size != 0; size--) *p++ = value;
+}
+
+// These copy forwards, a word at a time, so an overlapping copy repeats.
+static inline void copy32(const void* src, void* dst, unsigned int size)
+{
+    if ((int)size <= 0) return;
+    size = (size + 3) & ~3;
+    if ((unsigned int)dst <= (unsigned int)src || (unsigned int)src + size <= (unsigned int)dst)
+    {
+        __builtin_memmove(dst, src, size);
+        return;
+    }
+    const unsigned int* from = (const unsigned int*)src;
+    unsigned int* to = (unsigned int*)dst;
+    for (size /= 4; size != 0; size--) *to++ = *from++;
+}
+
+extern "C" void func_020ca390(unsigned short value, void* dst, unsigned int size) { fill16(value, dst, size); }
+extern "C" void Memcpy16Bit_020ca3b8(const void* src, void* dst, unsigned int size)
+{
+    const unsigned short* from = (const unsigned short*)src;
+    unsigned short* to = (unsigned short*)dst;
+    for (size = (size + 1) / 2; size != 0; size--) *to++ = *from++;
+}
+extern "C" void func_020ca3ec(unsigned int value, void* dst, unsigned int size) { fill32(value, dst, size); }
+extern "C" void func_020ca408(const void* src, void* dst, unsigned int size) { copy32(src, dst, size); }
+extern "C" void func_020ca458(unsigned int value, void* dst, unsigned int size) { fill32(value, dst, size); }
+extern "C" void func_020ca4b4(const void* src, void* dst, unsigned int size) { copy32(src, dst, size); }
+extern "C" void func_020ca7d0(void* dst) { __builtin_memset(dst, 0, 36); }
+
+extern "C" void VectorizedMemset(void* dst, int value, unsigned int size) { __builtin_memset(dst, value, size); }
+extern "C" void VectorizedInvertedMemcpy(const void* src, void* dst, unsigned int size)
+{
+    if ((unsigned int)dst <= (unsigned int)src || (unsigned int)src + size <= (unsigned int)dst)
+    {
+        __builtin_memmove(dst, src, size);
+        return;
+    }
+    copy32(src, dst, size & ~3);
+    for (unsigned int i = size & ~3; i < size; i++) ((char*)dst)[i] = ((const char*)src)[i];
+}
+extern "C" void FillMemory_02001b2c(void* dst, int value, unsigned int size) { __builtin_memset(dst, value, size); }
+
+// Writes to one register, the 3D command port: nobody draws here.
+extern "C" void func_020ca430(const void*, void*, unsigned int) {}
+extern "C" void func_020c56dc(void volatile*) {}
+extern "C" void func_020c6914(const void*, void*) {}
+extern "C" void func_020c6938(const void*, void*) {}
+
+extern "C" unsigned int func_020ca7e0(unsigned int value, volatile unsigned int* where)
+{
+    unsigned int old = *where;
+    *where = value;
+    return old;
+}
+
+// Caches: there are none.
+void InvalidateDataCache() {}
+void CleanDataCache() {}
+void CleanInvalidateDataCache() {}
+extern "C" void InvalidateDataCacheRange(const void*, unsigned int) {}
+void CleanCacheRange(const void*, unsigned int) {}
+void CleanInvalidateCacheRange(const void*, unsigned int) {}
+void DrainWriteBuffer() {}
+void InvalidateInstructionCache() {}
+void InvalidateInstructionCacheRange(const void*, unsigned int) {}
+extern "C" unsigned int func_020c89e4(void) { return 0x027e0000; }
+extern "C" void func_020c89c4(void) {}
+extern "C" void func_020c89d4(void) {}
+extern "C" void func_020c8a18(unsigned int, unsigned int) {}
+extern "C" void func_020c8a2c(unsigned int) {}
+extern "C" void func_020c8a34(unsigned int) {}
+
+/** DMA happens at once, and the channel is free again when it returns. */
+extern "C" void RunDMA(int channel, unsigned int src, unsigned int dst, unsigned int control)
+{
+    volatile unsigned int* registers = (volatile unsigned int*)(0x040000b0 + 12 * channel);
+    registers[0] = src;
+    registers[1] = dst;
+    registers[2] = control & ~(1u << 31);
+    unsigned int timing = (control >> 27) & 7;
+    // on HBlank, the display or the 3D command port: only a picture would see it
+    if (!(control & (1u << 31)) || timing == 2 || timing == 3 || timing == 4 || timing == 7) return;
+    unsigned int count = control & 0x1fffff;
+    int dstStep = (control >> 21) & 3, srcStep = (control >> 23) & 3;
+    int width = control & (1u << 26) ? 4 : 2;
+    if ((dst >> 24) == 4) return;
+    if (dstStep == 0 || dstStep == 3)
+    {
+        if (srcStep == 0) copy32((const void*)src, (void*)dst, width == 4 ? count * 4 : 0);
+        if (srcStep == 0 && width == 2) Memcpy16Bit_020ca3b8((const void*)src, (void*)dst, count * 2);
+        if (srcStep == 2 && width == 4) fill32(*(unsigned int*)src, (void*)dst, count * 4);
+        if (srcStep == 2 && width == 2) fill16(*(unsigned short*)src, (void*)dst, count * 2);
+    }
+    if ((control & (1u << 30)) != 0) OnDMAOrTimerCompletion(channel);
+}
+
+// The BIOS's memory calls.
+extern "C" void CpuSet(const void* src, void* dst, unsigned int control)
+{
+    unsigned int count = control & 0x1fffff;
+    if (control & (1 << 26))
+        control & (1 << 24) ? fill32(*(const unsigned int*)src, dst, count * 4) : copy32(src, dst, count * 4);
+    else if (control & (1 << 24)) fill16(*(const unsigned short*)src, dst, count * 2);
+    else Memcpy16Bit_020ca3b8(src, dst, count * 2);
+}
+
+extern "C" void LZ77UnCompReadNormalWrite8bit(const unsigned char* src, unsigned char* dst)
+{
+    unsigned int left = *(const unsigned int*)src >> 8;
+    src += 4;
+    while (left != 0)
+    {
+        unsigned int flags = *src++;
+        for (int i = 0; i < 8 && left != 0; i++, flags <<= 1)
+        {
+            if (!(flags & 0x80)) { *dst++ = *src++; left--; continue; }
+            unsigned int length = (src[0] >> 4) + 3, distance = ((src[0] & 15) << 8 | src[1]) + 1;
+            src += 2;
+            if (length > left) length = left;
+            for (left -= length; length != 0; length--, dst++) *dst = dst[-(int)distance];
+        }
+    }
+}
+
+/** What the original compiler turned "= {0}" into. */
+extern "C" void* __clear(void* dst, unsigned int length) { return __builtin_memset(dst, 0, length); }
+/** Destructors of global objects never run: the game doesn't end. */
+extern "C" void __register_global_object(void*, void*, void*) {}

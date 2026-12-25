@@ -1,19 +1,9 @@
 #include <globaldefs.h>
 #include "Input/Input.h"
 
-#if defined(jpn)
-#define func_020d6c00 func_020d8608
-#endif
 
-#if defined(jpn)
-#define func_02046708 func_02047528
-#endif
 
-#if defined(jpn)
-enum { Enum_02096824_2456 = 0x868 };
-#else
 enum { Enum_02096824_2456 = 0x998 };
-#endif
 
 struct GlobalFlags_02012de8;
 

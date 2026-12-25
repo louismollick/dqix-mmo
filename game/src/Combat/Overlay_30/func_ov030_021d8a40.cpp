@@ -17,11 +17,7 @@ extern "C" void* func_ov030_021d92b4(void* arg0);
 extern "C" void* func_ov030_021d92c8(void* arg0);
 extern "C" void* func_ov030_021d92dc(void* arg0);
 
-#if defined(jpn)
-enum { Enum_ov030_021d8a40_14016 = 0x33f8, Enum_ov030_021d8a40_33 = 29, Enum_ov030_021d8a40_24 = 0x14, Enum_ov030_021d8a40_3696 = 0xf2c - 0x27c, Enum_ov030_021d8a40_240 = 0x60 };
-#else
 enum { Enum_ov030_021d8a40_14016 = 0x36c0, Enum_ov030_021d8a40_33 = 33, Enum_ov030_021d8a40_24 = 0x18, Enum_ov030_021d8a40_3696 = 0x113c - 0x2cc, Enum_ov030_021d8a40_240 = 0x441c - 0x432c };
-#endif
 
 struct Struct_ov030_021d8a40 {
     int unknown_0_;
@@ -103,90 +99,6 @@ extern "C" ARM Struct_ov030_021d8a40_2* func_ov030_021d8a40(AllocatorUnion* arg0
         void *var66, *var67, *var68, *var69, *var70, *var71, *var72;
         void *var73, *var74, *var75, *var76, *var77, *var78, *var79, *var80;
         void *var81, *var82, *var83;
-#if defined(jpn)
-        var83 = var1 + 0x33ac;
-        var82 = var1 + 0x32a9;
-        var81 = var1 + 0x3298;
-        var80 = var1 + 0x3064;
-        var79 = var1 + 0x3010;
-        var78 = var1 + 0x2e74;
-        var77 = var1 + 0x2e72;
-        var76 = var1 + 0x2e70;
-        var75 = var1 + 0x2db4;
-        var74 = var1 + 0x2db2;
-        var73 = var1 + 0x2db0;
-        var72 = var1 + 0x2d84;
-        var71 = var1 + 0x2d4c;
-        var70 = var1 + 0x2d38;
-        var69 = var1 + 0x2d2c;
-        var68 = var1 + 0x2d20;
-        var67 = var1 + 0x2c80;
-        var66 = var1 + 0x2c64;
-        var65 = var1 + 0x2c54;
-        var64 = var1 + 0x2c28;
-        var63 = var1 + 0x2c1c;
-        var62 = var1 + 0x2be0;
-        var61 = var1 + 0x2bbc;
-        var60 = var1 + 0x29a4;
-        var59 = var1 + 0x295c;
-        var58 = var1 + 0x2908;
-        var57 = var1 + 0x28f4;
-        var56 = var1 + 0x289c;
-        var55 = var1 + 0x2888;
-        var54 = var1 + 0x2668;
-        var53 = var1 + 0x2658;
-        var52 = var1 + 0x2648;
-        var51 = var1 + 0x261c;
-        var50 = var1 + 0x25ac;
-        var49 = var1 + 0x2298;
-        var48 = var1 + 0x2288;
-        var47 = var1 + 0x2274;
-        var46 = var1 + 0x2170;
-        var45 = var1 + 0x2164;
-        var44 = var1 + 0x2140;
-        var43 = var1 + 0x2120;
-        var42 = var1 + 0x20d0;
-        var41 = var1 + 0x2074;
-        var40 = var1 + 0x2028;
-        var39 = var1 + 0x1fec;
-        var38 = var1 + 0x1f2c;
-        var37 = var1 + 0x1f04;
-        var36 = var1 + 0x1ef4;
-        var35 = var1 + 0x1cd8;
-        var34 = var1 + 0x1cc4;
-        var33 = var1 + 0x1c84;
-        var32 = var1 + 0x1c44;
-        var31 = var1 + 0x1a30;
-        var30 = var1 + 0x1a0c;
-        var29 = var1 + 0x19e0;
-        var28 = var1 + 0x19b8;
-        var27 = var1 + 0x1998;
-        var26 = var1 + 0x1930;
-        var25 = var1 + 0x1920;
-        var24 = var1 + 0x1868;
-        var23 = var1 + 0x1840;
-        var22 = var1 + 0x17d4;
-        var21 = var1 + 0x17b0;
-        var20 = var1 + 0x15ec;
-        var19 = var1 + 0x15c4;
-        var18 = var1 + 0x15a0;
-        var17 = var1 + 0x1578;
-        var16 = var1 + 0x156c;
-        var15 = var1 + 0x150c;
-        var14 = var1 + 0x14dc;
-        var13 = var1 + 0xe10;
-        var12 = var1 + 0xe04;
-        var11 = var1 + 0xcc8;
-        var10 = var1 + 0xca0;
-        var9 = var1 + 0xc7c;
-        var8 = var1 + 0xc74;
-        var7 = var1 + 0xc6c;
-        var6 = var1 + 0xc64;
-        var5 = var1 + 0xc44;
-        var4 = var1 + 0x16c;
-        var3 = var1 + 0xc0;
-        var2 = var1 + 0x14;
-#else
         var83 = var1 + 0x3674;
         var82 = var1 + 0x3571;
         var81 = var1 + 0x3560;
@@ -269,7 +181,6 @@ extern "C" ARM Struct_ov030_021d8a40_2* func_ov030_021d8a40(AllocatorUnion* arg0
         var4 = var1 + 0x16c;
         var3 = var1 + 0xc0;
         var2 = var1 + 0x14;
-#endif
 
         SafeAllocator* var84 = var0->allocators_38_;
         do {

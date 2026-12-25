@@ -2,17 +2,8 @@
 #include <std_library_functions.h>
 #include "Memory/SafeAllocator.h"
 
-#if defined(jpn)
-#define func_020da150 func_020dbb58
-#endif
 
-#if defined(jpn)
-#define func_0206dfb0 func_0206f104
-#endif
 
-#if defined(jpn)
-#define func_0205ec34 func_0205ff20
-#endif
 
 
 struct Struct_ov014_02188d48 {

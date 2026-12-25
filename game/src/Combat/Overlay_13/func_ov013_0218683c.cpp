@@ -1,15 +1,8 @@
 #include <globaldefs.h>
 #include "Input/Input.h"
 
-#if defined(jpn)
-#define func_ov013_0218683c func_ov013_02187b68
-#endif
 
-#if defined(jpn)
-#define LOW_REGION(j, u) (j)
-#else
 #define LOW_REGION(j, u) (u)
-#endif
 
 extern "C" void OpenSkillPointAllocationYesNoWindow_ov013_02185aac(unsigned char* allocationWindows);
 struct TextWindowManager_0205dee8;

@@ -1,8 +1,4 @@
-#if defined(jpn)
-enum { Enum_ov017_021aad8c_728 = 0x228 };
-#else
 enum { Enum_ov017_021aad8c_728 = 0x2d8 };
-#endif
 
 #include <globaldefs.h>
 #include "GameState/GameState.h"

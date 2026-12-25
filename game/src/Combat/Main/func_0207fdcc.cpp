@@ -4,11 +4,7 @@ extern "C" void CloseTextWindow_0204c804(void*);
 struct TextWindow_0207fdcc;
 
 struct MenuLayout_0207fdcc_2 {
-#if defined(jpn)
-    char unknown_0_[0x24];
-#else
     char unknown1_0_[0x30];
-#endif
     struct TextWindow_0207fdcc* pWindows_30_;
 };
 

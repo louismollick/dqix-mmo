@@ -10,11 +10,7 @@ extern "C" void SendSoundCommands_020d24c4(int);
 extern "C" void func_ov016_0218bcc4(void);
 
 struct Struct_ov016_0219d0c0_4 {
-    #if defined(jpn)
-    unsigned char unknown_0_[0x20];
-#else
     unsigned char unknown1_0_[0x24];
-#endif
     int unknown_24_;
     unsigned char unknown_28_[4];
     void* unknown_2c_;

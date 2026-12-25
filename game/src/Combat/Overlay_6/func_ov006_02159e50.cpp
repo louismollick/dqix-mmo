@@ -1,11 +1,7 @@
 #include <globaldefs.h>
 #include "Input/Input.h"
 
-#if defined(jpn)
-enum { Enum_ov006_02159e50_20 = 0xc, Enum_ov006_02159e50_720 = 0x2d8 };
-#else
 enum { Enum_ov006_02159e50_20 = 0x14, Enum_ov006_02159e50_720 = 0x2d0 };
-#endif
 
 struct MenuLayout_0207fdcc_2;
 struct KeyRepeat_02081f20_2;

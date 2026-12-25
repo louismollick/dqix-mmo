@@ -1,9 +1,6 @@
 #include <globaldefs.h>
 #include "GameState/GameState.h"
 
-#if defined(jpn)
-#define func_0202ae18 func_0202a9d0
-#endif
 
 struct LocalWireless_0202b2f0;
 
@@ -19,11 +16,7 @@ extern "C" void SetOwnPartyOrder_02011468(void* gameState, int count, void* ownP
 
 // USA: RebuildPartyOrders_ov017_02191234
 extern "C" ARM void RebuildPartyOrders_ov017_02191234(unsigned char* gameResources) {
-#if defined(jpn)
- enum {Enum_ov017_02191234_722=0x2c6, Enum_ov017_02191234_14032=0x34c0};
-#else
  enum {Enum_ov017_02191234_722=0x2d2, Enum_ov017_02191234_14032=0x36d0};
-#endif
     GameState* gameState = GameState::GetInstance();
     LocalWireless_0202b2f0* wireless = func_0202ae18();
     unsigned char partyCount = 0;

@@ -5,11 +5,7 @@
 extern "C" void WriteBrightnessRegister_020c39a0(short* reg, int brightness);
 
 struct Struct_ov020_0218d644 {
-#if defined(jpn)
-    char unknown_0_[0x478];
-#else
     char unknown1_0_[0x4e8];
-#endif
 
     float mainBrightness_4e8_;
     int mainTargetBrightness_4ec_;

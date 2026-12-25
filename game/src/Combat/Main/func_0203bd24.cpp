@@ -1,9 +1,5 @@
 #include <globaldefs.h>
-#if defined(jpn)
-enum { Enum_0203bd24_4096 = 0x3000 };
-#else
 enum { Enum_0203bd24_4096 = 0x1000 };
-#endif
 
 
 extern char gSubOAMBuffer_021056b4;

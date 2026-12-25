@@ -1,10 +1,6 @@
 #include <globaldefs.h>
 
-#if defined(jpn)
-#define LOW_REGION(j, u) (j)
-#else
 #define LOW_REGION(j, u) (u)
-#endif
 
 extern "C" void DrawItemInfoPanelRecipeFrame_ov023_021dd404(void* panel);
 extern "C" void DrawItemInfoPanelIngredients_ov023_021dd344(void* panel);

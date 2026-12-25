@@ -1,13 +1,8 @@
 #include <globaldefs.h>
 #include "Resource/GameResources.h"
 
-#if defined(jpn)
-#define REGION_FIELD_0 0x958
-#define REGION_FIELD_1 0x4ec
-#else
 #define REGION_FIELD_0 0xb78
 #define REGION_FIELD_1 0x6fc
-#endif
 
 
 extern "C" void func_ov017_021c1acc(unsigned char* arg0);

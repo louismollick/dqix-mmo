@@ -32,9 +32,6 @@ struct QuestDisplay_02065990_2 {
 };
 struct PacEntry_02020cb8_4;
 struct PacEntry_02020aec;
-#if defined(jpn)
-extern char gQuestDisplaySpritePath_jpn_020f12cc[];
-#endif
 extern char gQuestDisplaySpritePath_020f11eb[];
 extern char gQuestDisplaySpriteFileName_020f11fe[];
 extern char gSoundEffectManager_02108760[];
@@ -60,11 +57,7 @@ extern "C" ARM void UpdateQuestDisplayResult_0208cfcc(QuestDisplay_02065990_2* d
         if (display->elapsedTicks_d0_ < waitTicks) display->elapsedTicks_d0_ += GameState::GetInstance()->GetTickCount();
         else if (isQuestFailed) {
             SetSubBrightness(gameResources, -4, 4);
-#if defined(jpn)
-            display->unknown_c0_ = backgroundLoader->QueueLoadFile(gQuestDisplaySpritePath_jpn_020f12cc, 0);
-#else
             display->unknown_c0_ = backgroundLoader->QueueLoadFileInGP2(gQuestDisplaySpritePath_020f11eb, gQuestDisplaySpriteFileName_020f11fe, 0);
-#endif
             display->subStep_d5_++;
         } else {
             ReloadQuestDisplay_0208bf28(display, display->questNumber_d2_, 0);

@@ -13,11 +13,7 @@ struct Struct_ov023_021f7984 {
 
 // USA: func_ov023_021f7984
 extern "C" ARM void func_ov023_021f7984(void* arg0, void** arg1) {
-#if defined(jpn)
- enum {Enum_ov023_021f7984_40=0x24};
-#else
  enum {Enum_ov023_021f7984_40=0x28};
-#endif
     void* var0 = *arg1;
     while (var0 != 0) {
         void* var1 = (void*)GetNextMenuObject_ov023_021f6f18(var0);

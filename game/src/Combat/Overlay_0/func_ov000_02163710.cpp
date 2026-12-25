@@ -2,11 +2,7 @@
 
 extern "C" void RestoreBMDJEntryVisibility_02019678(void* zone, int arg1);
 
-#if defined(jpn)
-enum { Enum_ov000_02163710_22865 = 0x5b41, Enum_ov000_02163710_3784 = 0xe44, Enum_ov000_02163710_21976 = 0x57c8 };
-#else
 enum { Enum_ov000_02163710_22865 = 0x5951, Enum_ov000_02163710_3784 = 0xec8, Enum_ov000_02163710_21976 = 0x55d8 };
-#endif
 
 struct Struct_ov000_02163710 {
     unsigned char unknown_0_0_ : 3;

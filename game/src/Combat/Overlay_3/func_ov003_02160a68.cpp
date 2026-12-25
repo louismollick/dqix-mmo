@@ -2,19 +2,11 @@
 #include "GameState/GameState.h"
 #include "Input/Input.h"
 
-#if defined(jpn)
-enum { Enum_ov003_02160a68_804 = 0x20c };
-enum { Enum_ov003_02160a68_912 = 0x278 };
-enum { Enum_ov003_02160a68_808 = 0x210 };
-enum { Enum_ov003_02160a68_1160 = 0x2b0 };
-enum { Enum_ov003_02160a68_916 = 0x27c };
-#else
 enum { Enum_ov003_02160a68_804 = 0x324 };
 enum { Enum_ov003_02160a68_912 = 0x390 };
 enum { Enum_ov003_02160a68_808 = 0x328 };
 enum { Enum_ov003_02160a68_1160 = 0x488 };
 enum { Enum_ov003_02160a68_916 = 0x394 };
-#endif
 
 extern "C" int GetResources_0200fb8c(int* gameState);
 extern "C" int IsInputCooldownOver_ov017_021a4e70(unsigned char* gameResources);

@@ -5,13 +5,6 @@
 #include "World/Zone3D.h"
 #include "World/Zone3DTypes.h"
 
-#if defined(jpn)
-#define data_020ef19f data_020ef0db
-#define data_020ef1a9 data_020ef0e5
-#define data_020ef1b3 data_020ef0ef
-#define data_020ef1bd data_020ef0f9
-#define data_020ef1c7 data_020ef103
-#endif
 extern char data_020ef19f;
 extern char data_020ef1a9;
 extern char data_020ef1b3;
@@ -22,11 +15,7 @@ extern char data_020ef116;
 // USA: func_02014b04
 extern "C" ARM void _ZN6Zone3D13func_02014b04Ev(void* arg0) {
     char* var0 = (char*)arg0;
-#if defined(jpn)
-    enum { Enum_02014b04_0 = 0x20 };
-#else
     enum { Enum_02014b04_0 = 0 };
-#endif
 
     if (*(unsigned char*)(var0 + 0x23b8 + Enum_02014b04_0) != 0) {
         ActiveGrottoClass* var1 = (ActiveGrottoClass*)(var0 + 0x23ec + Enum_02014b04_0);

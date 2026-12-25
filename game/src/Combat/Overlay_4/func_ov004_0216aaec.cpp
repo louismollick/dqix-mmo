@@ -1,28 +1,14 @@
 #include <globaldefs.h>
 
-#if defined(jpn)
-enum { Enum_ov004_0216aaec_2400 = 0x800, Enum_ov004_0216aaec_4 = 9 };
-#define func_02046608 func_020474a8
-#else
 enum { Enum_ov004_0216aaec_2400 = 0x960, Enum_ov004_0216aaec_4 = 4 };
-#endif
 
 #include "std_library_functions.h"
 #include "GameState/GameState.h"
 #include "Memory/SafeAllocator.h"
 #include "Resource/GameResources.h"
 
-#if defined(jpn)
-#define func_0206dfb0 func_0206f104
-#endif
 
-#if defined(jpn)
-#define func_0205ec34 func_0205ff20
-#endif
 
-#if defined(jpn)
-#define func_0202ae18 func_0202a9d0
-#endif
 
 struct Struct_ov004_02170138 {
     int fyggFlagIndices_0_[7];
@@ -62,11 +48,7 @@ extern "C" int IsLocalWirelessGuest_0202c540(void* wireless);
 extern "C" void ClearMessageParams_02046380(struct MessageWindow_020465c0* window);
 extern "C" void SetMessageNumber_020465c0(struct MessageWindow_020465c0* window, int index, int number);
 extern "C" void* FindStringInList_02072a68(struct StringList_02072a68_2* stringList, int stringId);
-#if defined(jpn)
-extern "C" void func_02046608(struct MessageWindow_020465c0* arg0, int arg1, void* arg2, void* arg3);
-#else
 extern "C" void func_02046608(struct MessageWindow_020465c0* arg0, int arg1, void* arg2, void* arg3, int arg4, int arg5, unsigned char arg6);
-#endif
 extern "C" void SetMenuWindowTextSpacing_ov023_021f8960(char* window, short characterSpacing, unsigned short lineSpacing);
 extern "C" void func_02021410(struct Struct_02021410* arg0, int arg1, int arg2);
 extern "C" void SetSubScreenFadeInHeld_020213fc(struct Struct_020213fc* subScreenDisplay, int isHeld);
@@ -92,9 +74,6 @@ extern "C" ARM int ShowStorySoFar_ov004_0216aaec(void* menu) {
         return 0;
     }
     heap->allocator_4_.GetSizeWithLargestBlockRemoved();
-#if defined(jpn)
-    void* textBuffer = heap->allocator_4_.Allocate(4);
-#endif
 
     struct Struct_ov004_0216aaec_3* stringListObject = FindMenuObjectById_ov023_021f6880(GetMenuObjectList_ov011_021849c8(menu), 0x192);
     if (stringListObject == 0) {
@@ -105,20 +84,14 @@ extern "C" ARM int ShowStorySoFar_ov004_0216aaec(void* menu) {
     }
     struct StringList_02072a68_2* stringList = GetMenuObjectStringList_ov023_021fa598(stringListObject);
     struct MessageWindow_020465c0* messageWindow = GetMessageWindow_020421a0();
-#if !defined(jpn)
     void* textBuffer = heap->allocator_4_.Allocate(4);
-#endif
     if (IsLocalWirelessGuest_0202c540(func_0202ae18()) != 0) {
         storyProgress = 1000;
     }
     memset(textBuffer, 0, Enum_ov004_0216aaec_2400);
     ClearMessageParams_02046380(messageWindow);
     SetMessageNumber_020465c0(messageWindow, 0, fyggCount);
-#if defined(jpn)
-    func_02046608(messageWindow, 0xc, FindStringInList_02072a68(stringList, (short)storyProgress), textBuffer);
-#else
     func_02046608(messageWindow, 0xc, FindStringInList_02072a68(stringList, (short)storyProgress), textBuffer, 0xd7, 0, 1);
-#endif
 
     struct Struct_ov004_0216aaec_3* textLabel = FindMenuObjectById_ov023_021f6880(GetMenuObjectList_ov011_021849c8(menu), 0x32);
     if (textLabel != 0) {

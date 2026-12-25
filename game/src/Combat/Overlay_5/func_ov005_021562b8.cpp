@@ -1,10 +1,6 @@
 #include <globaldefs.h>
 
-#if defined(jpn)
-#define LOW_REGION(j, u) (j)
-#else
 #define LOW_REGION(j, u) (u)
-#endif
 #include "World/ZoneLootableRecord.h"
 #include <GameState/GameState.h>
 #include "Resource/GameResources.h"

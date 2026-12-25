@@ -4,19 +4,11 @@
 #include "Graphics/BGLayer.h"
 #include "Graphics/OBJSpriteSet.h"
 
-#if defined(jpn)
-#define R(j, u) (j)
-#else
 #define R(j, u) (u)
-#endif
 
 struct Struct_ov006_02154348;
 struct Struct_ov006_021576a0 {
-#if defined(jpn)
-    char unknown_0_[0x24];
-#else
     char unknown1_0_[0x1a4];
-#endif
     void* pCharacterData_1a4_;
     char unknown_1a8_[4];
     void* pItemNames_1ac_;
@@ -38,10 +30,8 @@ struct Struct_ov006_021576a0_4 {
     Struct_ov006_021576a0_3* pLayout_c_;
 };
 struct Struct_ov006_021576a0_5 {
-#if !defined(jpn)
     char unknown_0_[4];
     unsigned char** pRowNames_4_;
-#endif
     void* pCharacterData_8_;
     SafeAllocator* pAllocators_c_;
     Struct_ov006_02154348* pKrakPotMainScreen_10_;
@@ -57,17 +47,9 @@ struct Struct_ov006_021576a0_5 {
     short** pItemIds_48_;
     unsigned char** pItemCounts_4c_;
     unsigned short* pEntryCounts_50_;
-#if defined(jpn)
-    char unknown1_4c_[0x100];
-#else
     char unknown_54_[0x104];
-#endif
     char stringList_158_[0x18];
-#if defined(jpn)
-    char itemNames_170_[0x230];
-#else
     char itemNames_170_[0x224];
-#endif
     unsigned short flags_394_;
 };
 extern "C" {
@@ -134,11 +116,9 @@ extern "C" ARM void AllocateKrakPotMenuBuffers_ov006_021576a0(Struct_ov006_02157
     ((Struct_ov006_021576a0*)menu->pKrakPotMainScreen_10_)->pStringList_1b0_ = menu->stringList_158_;
     if (menu->flags_394_ & 2) func_ov006_021553a8(menu->pKrakPotMainScreen_10_);
     func_020ac234(menu->pRecipeStates_38_);
-#if !defined(jpn)
     menu->pRowNames_4_ = (unsigned char**)allocator->Allocate(0x40);
     for (int i = 0; i < 16; i++) {
         menu->pRowNames_4_[i] = (unsigned char*)allocator->Allocate(0x80);
         memset(menu->pRowNames_4_[i], 0, 0x80);
     }
-#endif
 }

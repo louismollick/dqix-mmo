@@ -1,10 +1,6 @@
 #include <globaldefs.h>
 #include "World/Object3D.h"
-#if defined(jpn)
-enum { Enum_02079040_24 = 0x14 };
-#else
 enum { Enum_02079040_24 = 0x18 };
-#endif
 
 struct ActiveZone_020fdd44;
 extern "C" struct ActiveZone_020fdd44* GetActiveZones_02027ca4(void);

@@ -19,11 +19,7 @@ struct Struct_ov000_02161e30 {
 };
 
 struct Struct_ov023_021f4c04 {
-#if defined(jpn)
-    char unknown_0_[0x870];
-#else
     char unknown1_0_[0x9a0];
-#endif
 
     int unknown_9a0_;
 };
@@ -56,18 +52,10 @@ struct EffectParams_02078398_2 {
 };
 
 struct BattleScene_ov000_02160da0 {
-#if defined(jpn)
-    char unknown_0_[0x218];
-#else
     char unknown1_0_[0x29c];
-#endif
 
     Struct_ov000_02161e30* pBattle_29c_;
-#if defined(jpn)
-    char unknown_21c_[0x76fc];
-#else
     char unknown_2a0_[0x7488];
-#endif
 
     signed char unknown_7728_;
     char unknown_7729_[0x1];

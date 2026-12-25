@@ -1,14 +1,7 @@
 #include <globaldefs.h>
-#if defined(jpn)
-#define REGION_LAYOUT(j,u) j
-#define REGION_FLAG(obj,flag) ((obj)->flags_b18_ & (flag))
-#define REGION_MESSAGE(obj,shown) (!((obj)->flags_b18_ & 0x200))
-#define data_ov008_0218b400 data_ov008_0218c080
-#else
 #define REGION_LAYOUT(j,u) u
 #define REGION_FLAG(obj,flag) ((obj)->inline_ov008_02185a70(flag))
 #define REGION_MESSAGE(obj,shown) (!(shown))
-#endif
 
 #include <Memory/SafeAllocator.h>
 #include "World/Object3D.h"
@@ -19,9 +12,6 @@
 #include "Filesystem/FileIO.h"
 #include "Resource/StringList.h"
 
-#if defined(jpn)
-#define func_0202ae18 func_0202a9d0
-#endif
 
 struct Struct_01ff8b48_26 {
     unsigned short unknown_0_;
@@ -108,11 +98,7 @@ struct Struct_ov008_021842a0_2 {
 
     int inline_ov008_02185a70(int arg0)
     {
-#if defined(jpn)
-        return flags_b18_ & arg0 ? 1 : 0;
-#else
         return *(int*)&flags_b18_ & arg0 ? 1 : 0;
-#endif
     }
 };
 
@@ -158,9 +144,6 @@ void* func_0202ae18();
 int IsLocalWirelessGuest_0202c540(void* wireless);
 }
 
-#if defined(jpn)
-extern "C" void LoadStringByIdFromFile_020727f8(void*, const char*, int, void*, int);
-#endif
 
 // USA: UpdateBattleRecordsMenu_ov008_02185dc0
 extern "C" ARM void UpdateBattleRecordsMenu_ov008_02185dc0(Struct_ov008_021842a0_2* battleRecords, unsigned int ticks)
@@ -196,16 +179,12 @@ extern "C" ARM void UpdateBattleRecordsMenu_ov008_02185dc0(Struct_ov008_021842a0
             return;
         if (!REGION_FLAG(battleRecords, 0x80))
         {
-#if !defined(jpn)
             int isMessageShown = 1;
-#endif
             messageWindow->isOpen_998_ = 1;
             if (battleRecords->commentId_b14_ > 0)
             {
-#if !defined(jpn)
                 if (!(battleRecords->flags_b18_ & 0x200))
                     isMessageShown = 0;
-#endif
                 if (REGION_MESSAGE(battleRecords, isMessageShown))
                 {
                     if (REGION_FLAG(battleRecords, 1) && !REGION_FLAG(battleRecords, 0x8000))
@@ -216,17 +195,6 @@ extern "C" ARM void UpdateBattleRecordsMenu_ov008_02185dc0(Struct_ov008_021842a0
                         SetBattleRecords_020ac494(&records);
                     }
                     memset(battleRecords->unknown_b8_, 0, REGION_LAYOUT(0x800, 0x960));
-#if defined(jpn)
-                    char* commentFilePath = battleRecords->unknown_b8_;
-                    char* commentText = commentFilePath + 0x80;
-                    Struct_ov008_02185dc0 stringList;
-                    ResetStringList_020727d8((StringList_020727d8*)&stringList);
-                    LoadStringByIdFromFile_020727f8(&stringList, data_ov008_0218b400, battleRecords->commentFileId_b16_, commentFilePath, 0);
-                    Struct_ov000_02179cdc_4* protagonist = (Struct_ov000_02179cdc_4*)GetPartyMemberBaseByIndex_0200ff1c(gameState, GetProtagonistObjectIndex_020100a8(gameState));
-                    ResetStringList_020727d8((StringList_020727d8*)&stringList);
-                    int gender = protagonist->unknown_150_->gender_49c_0_;
-                    LoadStringByIdFromFile_020727f8(&stringList, commentFilePath, battleRecords->commentId_b14_, commentText, gender);
-#else
                     char* gp2Path = battleRecords->unknown_b8_;
                     char* innerFilePath = gp2Path + 0x80;
                     char* commentText = gp2Path + 0x100;
@@ -250,13 +218,8 @@ extern "C" ARM void UpdateBattleRecordsMenu_ov008_02185dc0(Struct_ov008_021842a0
                         LoadStringById_02072928(&stringList, (Struct_02013fb4*)scriptData, scriptSize, battleRecords->commentId_b14_, commentText, gender);
                     }
                     BackgroundLoader::RemoveLockGlobal();
-#endif
                     AppendText_02042058(commentText, ((StringList*)((Struct_0201099c_3*)&battleRecords->unknown_a0_))->GetString(1000));
-#if defined(jpn)
-                    StartMessage_0204500c(messageWindow, commentText, 0);
-#else
                     StartMessage_0204500c(messageWindow, commentText, 0, 0xe3);
-#endif
                     messageWindow->hasTextSound_19b2_ = 1;
                     messageWindow->hasSpeakerlessTextSound_19c8_ = 1;
                     messageWindow->textSoundType_99c_ = 2;
@@ -271,17 +234,11 @@ extern "C" ARM void UpdateBattleRecordsMenu_ov008_02185dc0(Struct_ov008_021842a0
             }
             else
             {
-#if !defined(jpn)
                 if (!(battleRecords->flags_b18_ & 0x200))
                     isMessageShown = 0;
-#endif
                 if (REGION_MESSAGE(battleRecords, isMessageShown))
                 {
-#if defined(jpn)
-                    StartMessage_0204500c(messageWindow, ((StringList*)((Struct_0201099c_3*)&battleRecords->unknown_a0_))->GetString(10000), 0);
-#else
                     StartMessage_0204500c(messageWindow, ((StringList*)((Struct_0201099c_3*)&battleRecords->unknown_a0_))->GetString(10000), 0, 0xe3);
-#endif
                     messageWindow->hasTextSound_19b2_ = 1;
                     messageWindow->hasSpeakerlessTextSound_19c8_ = 1;
                     messageWindow->textSoundType_99c_ = 2;
@@ -304,20 +261,10 @@ extern "C" ARM void UpdateBattleRecordsMenu_ov008_02185dc0(Struct_ov008_021842a0
     {
         int inputResult = UpdateBattleRecordsMenuInput_ov008_02186a30(battleRecords, ticks);
         int cursorIndex = GetMenuCursorIndex_0205bb84((MenuCursor_0205bb84*)&battleRecords->unknown_750_);
-#if defined(jpn)
-        int lastVisibleIndex = 5;
-        int firstVisibleIndex = battleRecords->firstVisibleIndex_b29_;
-        lastVisibleIndex += firstVisibleIndex;
-        if (cursorIndex > lastVisibleIndex)
-            battleRecords->firstVisibleIndex_b29_ = cursorIndex - 5;
-        else if (cursorIndex < firstVisibleIndex)
-            battleRecords->firstVisibleIndex_b29_ = cursorIndex;
-#else
         if (cursorIndex > battleRecords->firstVisibleIndex_b29_ + 5)
             battleRecords->firstVisibleIndex_b29_ = cursorIndex - 5;
         else if (cursorIndex < battleRecords->firstVisibleIndex_b29_)
             battleRecords->firstVisibleIndex_b29_ = cursorIndex;
-#endif
         unsigned char entryId = battleRecords->unknown_744_[cursorIndex];
         if (g_keyManager.TestKeysPressed(0x401) || inputResult == 1)
         {

@@ -108,7 +108,7 @@ enum Enum_020042a8_C {
 #define unfetch(c) (*arg1)(arg2, c, Enum_020042a8_1)
 
 // USA: func_020042a8
-extern "C" ARM long double func_020042a8(int arg0, int (*arg1)(void*, int, int), void* arg2, int* arg3, int* arg4) {
+extern "C" ARM double func_020042a8(int arg0, int (*arg1)(void*, int, int), void* arg2, int* arg3, int* arg4) {
     int     var0     = Enum_020042a8_B_1;
     int     var1 = Enum_020042a8_C_0;
     int     var2          = 0;
@@ -121,7 +121,7 @@ extern "C" ARM long double func_020042a8(int arg0, int (*arg1)(void*, int, int),
     int         var7  = 0;
     long        var8     = 0;
     int         var9    = 0;
-    long double var10        = 0.0;
+    double var10        = 0.0;
     int         var11 = 0;
 
     int var12 = '.';
@@ -534,7 +534,7 @@ extern "C" ARM long double func_020042a8(int arg0, int (*arg1)(void*, int, int),
     } else {
         unsigned       var31, var32;
         unsigned       var33;
-        long double    var34;
+        double    var34;
         unsigned char* var35 = (unsigned char*)&var34;
 
         if (var21)
@@ -616,7 +616,7 @@ extern "C" ARM long double func_020042a8(int arg0, int (*arg1)(void*, int, int),
             var41[TARGET_FLOAT_BYTES - 1 - var40] = var42;
         }
 
-        var10 = *(long double*)var35;
+        var10 = *(double*)var35;
 
         return var10;
     }

@@ -7,11 +7,7 @@ extern unsigned char data_ov004_02171034[];
 
 // USA: func_ov004_0216e984
 extern "C" ARM int func_ov004_0216e984(void* arg0) {
-#if defined(jpn)
-    enum { Enum_ov004_0216e984_10 = 0x8 };
-#else
     enum { Enum_ov004_0216e984_10 = 0xa };
-#endif
     void* var0 = GetMenuObjectList_ov011_021849c8(arg0);
     if (var0) {
         unsigned short var1 = *(unsigned short*)&data_ov004_02171034[Enum_ov004_0216e984_10];

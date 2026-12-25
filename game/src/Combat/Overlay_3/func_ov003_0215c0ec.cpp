@@ -1,14 +1,6 @@
 #include "Combat/TryApplyElemFields.h"
 #include <globaldefs.h>
-#if defined(jpn)
-enum { Enum_ov003_0215c0ec_2400=0x800 };
-extern "C" void AppendFontSizeTag_02041d9c(char*, int);
-extern "C" void AppendXOffsetTag_02041acc(char*, int);
-extern char data_ov003_0217e68e[];
-extern char data_ov003_0217e696[];
-#else
 enum { Enum_ov003_0215c0ec_2400=0x960 };
-#endif
 #include "std_library_functions.h"
 #include "GameState/GameState.h"
 #include "Input/Input.h"
@@ -73,34 +65,19 @@ extern "C" ARM void RefreshChurchWindows_ov003_0215c0ec(struct Struct_ov003_0215
             func_ov003_0215be70(church, church->pTextBuffer_7c_, hasFrame);
             break;
         }
-#if defined(jpn)
-        SetTextWindowText_0205d5d0((struct TextWindowManager_0205d5d0*)church->windowManager_f4_, cursorWindowId, (int)church->pTextBuffer_7c_, 1);
-#else
         SetTextWindowText_0205d5d0((struct TextWindowManager_0205d5d0*)church->windowManager_f4_, cursorWindowId, (int)church->pTextBuffer_7c_, 1, 0);
-#endif
     }
     if (church->isGoldTextStale_583_ != 0) {
         GameState* gameState = GameState::GetInstance();
         int messageWindow = GetMessageWindow_020421a0();
         memset(church->pTextBuffer_7c_, 0, Enum_ov003_0215c0ec_2400);
-#if defined(jpn)
-        AppendFontSizeTag_02041d9c(church->pTextBuffer_7c_, 8);
-        AppendText_02042058(church->pTextBuffer_7c_, data_ov003_0217e68e);
-        AppendXOffsetTag_02041acc(church->pTextBuffer_7c_, 2);
-        AppendText_02042058(church->pTextBuffer_7c_, data_ov003_0217e696);
-#else
         AppendText_02042058(church->pTextBuffer_7c_, (const char*)((int)GetGameString((eGameString)(0x3f1))));
-#endif
         ClearMessageParams_02046380((void*)messageWindow);
         SetMessageNumber_020465c0((struct MessageWindow_020465c0*)messageWindow, 0,
                           ((struct Struct_ov003_0215c0ec_2*)GetParty_02010828(gameState))->gold_f6c_);
         SetMessageNumberWidth_020465f0((unsigned char*)messageWindow, 0, 7);
         SetMessageNumberAlignment_020465d8((unsigned char*)messageWindow, 0, 1);
-#if defined(jpn)
-        SetTextWindowText_0205d5d0((struct TextWindowManager_0205d5d0*)church->windowManager_f4_, 0, (int)church->pTextBuffer_7c_, 1);
-#else
         SetTextWindowText_0205d5d0((struct TextWindowManager_0205d5d0*)church->windowManager_f4_, 0, (int)church->pTextBuffer_7c_, 1, 0);
-#endif
         church->isGoldTextStale_583_ = 0;
     }
 }

@@ -5,15 +5,8 @@
 #include "Graphics/AtmosphericEffect.h"
 #include "GameState/GameState.h"
 
-#if defined(jpn)
-#define func_02094d00 func_02096950
-#endif
 
-#if defined(jpn)
-enum { Enum_020134e0_0 = 0x20, Enum_020134e0_0_2 = 0x40 };
-#else
 enum { Enum_020134e0_0 = 0, Enum_020134e0_0_2 = 0 };
-#endif
 
 struct Struct_020134e0_2;
 extern "C" void func_02094d00(Struct_020134e0_2*);

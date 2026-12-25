@@ -1,4 +1,3 @@
-#if !defined(jpn)
 #include "GameState/GameState.h"
 #include <globaldefs.h>
 #include "Resource/GameStrings.h"
@@ -108,4 +107,3 @@ extern "C" ARM void BuildTacticsMemberStatsWindowText_ov002_0215fcc0(char *menu,
         }
     }
 }
-#endif

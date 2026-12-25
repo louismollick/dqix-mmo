@@ -1,16 +1,7 @@
 #include <globaldefs.h>
 
-#if defined(jpn)
-#define func_0203be40 func_0203b898
-#endif
 
-#if defined(jpn)
-#define func_0203be4c func_0203b8a4
-#endif
 
-#if defined(jpn)
-#define func_0203bd08 func_0203b760
-#endif
 
 struct Struct_020de0ec;
 extern "C" void PickLoadingSlimeColor_020de0ec(struct Struct_020de0ec* slime);

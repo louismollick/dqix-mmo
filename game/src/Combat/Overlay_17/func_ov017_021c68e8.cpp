@@ -1,17 +1,8 @@
 #include <globaldefs.h>
 #include "GameState/GameState.h"
 
-#if defined(jpn)
-#define func_ov017_021b8478 func_ov017_021b8988
-#endif
 
-#if defined(jpn)
-#define func_ov017_021b8468 func_ov017_021b8978
-#endif
 
-#if defined(jpn)
-#define func_02053c6c func_02054fe4
-#endif
 
 struct LocalWireless_0202c1a4;
 extern "C" signed char GetOwnProtagonistObjectIndex_0202c1a4(struct LocalWireless_0202c1a4* wireless);
@@ -61,11 +52,7 @@ struct Struct_ov017_021c68e8_2 {
 
 // USA: func_ov017_021c68e8
 extern "C" ARM void func_ov017_021c68e8(int arg0, Struct_ov017_021c68e8_2* arg1, GameState* arg2, unsigned char* arg3, struct LocalWireless_0202c1a4* arg4) {
-#if defined(jpn)
-    void* var0 = *(void**)(arg3 + 0x3000 + 0x508);
-#else
     void* var0 = *(void**)(arg3 + 0x3000 + 0x718);
-#endif
     Struct_ov017_021c68e8* var1 = (Struct_ov017_021c68e8*)func_ov017_021b8478(var0);
     if (!var1) return;
     void* var2 = func_ov017_021b8468(var0);
@@ -97,11 +84,7 @@ extern "C" ARM void func_ov017_021c68e8(int arg0, Struct_ov017_021c68e8_2* arg1,
             if (var6 != NULL) {
                 int var7 = func_02053c6c((unsigned char*)var6);
                 if (var7 != 0) {
-#if defined(jpn)
-                    var5 = (signed char)*(int*)(var7 + 0x8b4) == 5;
-#else
                     var5 = (signed char)*(int*)(var7 + 0x94c) == 5;
-#endif
                 }
             }
         }

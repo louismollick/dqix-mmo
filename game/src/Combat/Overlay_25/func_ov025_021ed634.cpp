@@ -3,9 +3,6 @@
 #include "GameState/GameState.h"
 #include "Resource/GameResources.h"
 
-#if defined(jpn)
-#define func_ov017_021b8478 func_ov017_021b8988
-#endif
 
 struct Struct_ov025_021ed634 { char unknown_0_[0xc]; short amount_c_; };
 struct Struct_ov000_02159f7c;
@@ -132,34 +129,12 @@ extern "C" int IsPartyMemberInBattle_020a35e0(unsigned char* battleSetup, unsign
 extern "C" char* GetBattleMessageString_ov000_0216fcfc(void* messageStrings, int messageId);
 extern "C" unsigned int strlen(const char* arg0);
 extern "C" int sprintf(char* arg0, const char* arg1, ...);
-#if !defined(jpn)
 extern "C" void StartMessage_0204500c(void* window, char* text, int arg2, int arg3);
-#endif
 extern "C" void SetMessageWindowRect_02042b98(void* window, int x, int y, int width, int height);
 
-#if defined(jpn)
-extern "C" void func_020464e8(char*, char*);
-extern "C" void func_02047410(void*, int);
-extern "C" int func_ov025_021ed5a4(int, char*);
-extern "C" void* GetPanelSpell_ov000_02171674(void*, int);
-extern "C" void* GetPanelAbility_ov000_0217199c(void*, int);
-struct Struct_02046574_2;
-extern "C" void SetMessageString_02046574(Struct_02046574_2*, int, char*);
-extern "C" void func_020474a8(void*, int, char*, char*);
-extern "C" void StartMessage_0204500c(void*, char*, int);
-extern "C" void SetMessageWindowRect_02042b98(void*, int, int, int, int);
-extern "C" char* strcpy(char*, const char*);
-extern "C" char* strcat(char*, const char*);
-extern char data_ov025_021efbfc[];
-#endif
 
-#if defined(jpn)
-#define COPY_FIELD func_02046520
-#define STATE_OFFSET 0x870
-#else
 #define COPY_FIELD func_0204653c
 #define STATE_OFFSET 0x9a0
-#endif
 
 static inline int inline_ov025_021ed634(int arg0) { return arg0 >= 0 && arg0 <= 3; }
 static inline int inline_ov025_021ed634_2(short arg0) { return arg0 >= 0 && arg0 <= 3; }
@@ -171,22 +146,7 @@ extern "C" ARM void UpdateBattleMessageQueue_ov025_021ed634(Struct_ov025_021e9fc
     if (messageQueue->pAction_164_ == 0) return;
     GameState* gameState = GameState::GetInstance();
     char* messageWindow = (char*)GetMessageWindow_020421a0();
-#if defined(jpn)
-
-#else
     ClearMessageParams_02046380(messageWindow);
-#endif
-#if defined(jpn)
-    char var2[0x100];
-    char formattedText[0x100];
-    Struct_ov025_021ef020 damagedTargets;
-    Struct_ov025_021ef020 noDamageTargets;
-    Struct_ov025_021ef020 defeatedTargets;
-    char var3[0x40];
-    char var4[0x40];
-    char var5[0x24];
-    char emptyText[1];
-#else
     char itemSingularText[0x80];
     char itemPluralText[0x80];
     char formattedText[0x100];
@@ -199,7 +159,6 @@ extern "C" ARM void UpdateBattleMessageQueue_ov025_021ed634(Struct_ov025_021e9fc
     Struct_ov025_021ef020 defeatedTargets;
     char partyOrder[5];
     char emptyText[1];
-#endif
     __clear(emptyText, 1);
     if (messageQueue->isMessageShown_15e_ == 0) {
         int messageKind = messageQueue->messageKinds_a0_[0];
@@ -207,13 +166,8 @@ extern "C" ARM void UpdateBattleMessageQueue_ov025_021ed634(Struct_ov025_021e9fc
         int targetIndex = messageQueue->targetIndices_20_[0];
         Struct_ov025_021ed634* queuedResult = messageQueue->pResults_b0_[0];
         short serial = messageQueue->serials_60_[0];
-#if defined(jpn)
-        int var23 = messageQueue->actorIndices_40_[0];
-        int waitTime = messageQueue->waitTimes_80_[0];
-#else
         int waitTime = messageQueue->waitTimes_80_[0];
         int actorIndex = messageQueue->actorIndices_40_[0];
-#endif
         func_ov025_021ed1f0(messageQueue);
         if (messageId <= 0) return;
         Struct_ov000_0215440c_4* actor = GetActionActor_ov000_02160094((BattleAction_ov000_0215440c_2*)messageQueue->pAction_164_, 0);
@@ -313,26 +267,14 @@ extern "C" ARM void UpdateBattleMessageQueue_ov025_021ed634(Struct_ov025_021e9fc
         if (healCount > 0) {
             int number = healTotal / healCount;
             if (number == 0 && healTotal != 0) number = -1;
-            #if defined(jpn)
-func_02047410(messageWindow, number);
-#else
 SetMessageNumber_020465c0((MessageWindow_020465c0*)messageWindow, 0, number);
-#endif
         } else if (targetCounts[0] != 0) {
             int number = amountTotal / targetCounts[0];
             if ((unsigned int)(messageId - 0x261) <= 1) number = amountTotal;
             if (number == 0 && amountTotal != 0) number = 1;
-            #if defined(jpn)
-func_02047410(messageWindow, number);
-#else
 SetMessageNumber_020465c0((MessageWindow_020465c0*)messageWindow, 0, number);
-#endif
         } else {
-            #if defined(jpn)
-func_02047410(messageWindow, amountTotal);
-#else
 SetMessageNumber_020465c0((MessageWindow_020465c0*)messageWindow, 0, amountTotal);
-#endif
         }
         if (messageKind == 5) {
             targetIndex = damagedTargets.combatantIndices_0_[0];
@@ -343,10 +285,6 @@ SetMessageNumber_020465c0((MessageWindow_020465c0*)messageWindow, 0, amountTotal
                     if (entry != 0) targetIndex = GetLatestTargetCombatantIndex_ov000_0215ffa0(entry);
                 }
             }
-#if defined(jpn)
-        }
-
-#else
             if (inline_ov025_021ed634(targetIndex)) {
                 InitPartyMemberNoun_020e4bf4(targetNoun, targetIndex);
             } else {
@@ -359,22 +297,7 @@ SetMessageNumber_020465c0((MessageWindow_020465c0*)messageWindow, 0, amountTotal
             ((Struct_ov025_021ed634_2*)messageWindow)->pTargetNoun_10_ = (int)targetNoun;
         }
 
-#endif
-#if defined(jpn)
-        func_020464e8((char*)messageWindow, emptyText);
-#else
         func_02046504((char*)messageWindow, emptyText);
-#endif
-#if defined(jpn)
-        if (var23 < 0) {
-            if (actor != 0) var23 = actor->combatantIndex_20_;
-        }
-        if (var23 >= 0) {
-            if (func_ov025_021ed5a4(var23, var3)) func_020464e8((char*)messageWindow, var3);
-            SetMessageActorIndex_020464dc(messageWindow, (signed char)var23);
-        }
-
-#else
         if (actorIndex < 0) {
             if (actor != 0) actorIndex = actor->combatantIndex_20_;
             int isPartyActor = inline_ov025_021ed634(actorIndex) ? 1 : 0;
@@ -404,7 +327,6 @@ SetMessageNumber_020465c0((MessageWindow_020465c0*)messageWindow, 0, amountTotal
             }
         }
 
-#endif
         if ((unsigned int)(messageId - 0xf1) <= 1) {
             int actionTargetIndex = messageQueue->pAction_164_->messageCombatantIndex_6_;
             if (actionTargetIndex >= 0) targetIndex = actionTargetIndex;
@@ -417,18 +339,9 @@ SetMessageNumber_020465c0((MessageWindow_020465c0*)messageWindow, 0, amountTotal
                 BuildEnemyName_020488ec((char*)enemy);
                 COPY_FIELD(messageWindow, (char*)enemy + 0x14c);
             }
-#if defined(jpn)
-
-#else
             InitEnemyNoun_020e4ce8(targetNoun, enemy, 1);
             ((Struct_ov025_021ed634_2*)messageWindow)->pTargetNoun_10_ = (int)targetNoun;
-#endif
         } else {
-#if defined(jpn)
-            if (func_ov025_021ed5a4(targetIndex, var4)) func_02046520(messageWindow, var4);
-        }
-
-#else
             if (inline_ov025_021ed634(targetIndex)) {
                 InitPartyMemberNoun_020e4bf4(targetNoun, targetIndex);
             } else {
@@ -439,16 +352,11 @@ SetMessageNumber_020465c0((MessageWindow_020465c0*)messageWindow, 0, amountTotal
             else ((Struct_ov025_021ed634_2*)messageWindow)->pTargetNoun_10_ = (int)targetNoun;
         }
 
-#endif
         if (messageId == 0xf2 || messageId == 0x207) {
             Struct_ov025_021ed634_8* enemy = (Struct_ov025_021ed634_8*)GetEnemyByIndex_0200fea4(gameState, targetIndex);
             if (enemy != 0 && enemy->pMonsterBattleData_148_ != 0) COPY_FIELD(messageWindow, enemy->pMonsterBattleData_148_ + 0x2c);
         }
-#if defined(jpn)
-        func_0204653c(messageWindow, emptyText);
-#else
         func_02046558(messageWindow, emptyText);
-#endif
         ActionTables_02108e10* actionTables = GetActionTables_020797dc();
         BattleAction_ov000_0215440c* action = messageQueue->pAction_164_;
         Struct_ov025_021ebb90* actionData;
@@ -458,47 +366,11 @@ SetMessageNumber_020465c0((MessageWindow_020465c0*)messageWindow, 0, amountTotal
             actionData = FindActionData_02079e2c((char*)actionTables, (short)action->unknown_0_);
         }
         if (actionData != 0) {
-#if defined(jpn)
-            func_0204653c(messageWindow, *(char**)actionData);
-#else
             SetActionNoun_020e4e38(actionNoun, (Struct_020e4e38*)actionData);
             ((Struct_ov025_021ed634_2*)messageWindow)->pActionNoun_8_ = (int)actionNoun;
             ((Struct_ov025_021ed634_2*)messageWindow)->pItemOrActionNoun_18_ = (int)actionNoun;
-#endif
         }
-#if defined(jpn)
-        func_02046504(messageWindow, emptyText);
-#else
         func_02046520(messageWindow, emptyText);
-#endif
-#if defined(jpn)
-        if (actor != 0) {
-            char* var71 = GetBattleUI_ov000_02160f08(GetBattleScene_ov000_02160130());
-            int var72 = actor->combatantIndex_20_;
-            char* var73;
-            if (inline_ov025_021ed634(var72)) {
-                for (int var74 = 0; var74 < 4; var74++) {
-                    if (*(int*)(var71 + 0x9a4 + var74 * 0x488) == var72) {
-                        var73 = var71 + 0x958 + var74 * 0x488;
-                        goto found_entry;
-                    }
-                }
-            }
-            var73 = 0;
-found_entry:
-            if (var73 != 0) {
-                void* var75 = GetPanelSpell_ov000_02171674(var73, *(signed char*)(var73 + 0x20));
-                void* var76 = GetPanelAbility_ov000_0217199c(var73, *(short*)(var73 + 0x1e));
-                if (*(signed char*)messageQueue->unknown_16c_ != 0) {
-                    func_02046504(messageWindow, messageQueue->unknown_16c_);
-                    if (*(short*)((char*)messageQueue->pAction_164_ + 4) != 0)
-                        SetMessageString_02046574((Struct_02046574_2*)messageWindow, 0, messageQueue->unknown_16c_);
-                } else if (var75 != 0) func_02046504(messageWindow, *(char**)var75);
-                else if (var76 != 0) func_02046504(messageWindow, *(char**)var76);
-            }
-        }
-
-#else
         if (actor != 0) {
             char* battleUI = GetBattleUI_ov000_02160f08(GetBattleScene_ov000_02160130());
             Struct_ov025_021ed634_6* panel = (Struct_ov025_021ed634_6*)FindPartyMemberPanel_ov025_021dafd0(battleUI, actor->combatantIndex_20_);
@@ -524,16 +396,6 @@ found_entry:
             }
         }
 
-#endif
-#if defined(jpn)
-        if ((messageId == 9 && defeatedCount >= 2) || (messageId == 4 && noDamageCount >= 2) || (messageId == 7 && noDamageCount >= 2)
-            || (actionData != 0 && actionData->effect_18_5_ == 1 && messageId == 0x1b && noDamageCount >= 2)) {
-            strcpy(var5, var4);
-            strcat(var5, data_ov025_021efbfc);
-            func_02046520(messageWindow, var5);
-        }
-
-#else
         if ((messageId == 9 && defeatedCount >= 2) || (messageId == 4 && noDamageCount >= 2) || (messageId == 7 && noDamageCount >= 2)
             || ((messageId == 0xf0 || messageId == 0x209) && targetCount >= 2)
             || (actionData != 0 && actionData->effect_18_5_ == 1 && (messageId == 0x20c || messageId == 0x11f || messageId == 0x11d || messageId == 0x20b) && targetCount >= 2)
@@ -556,13 +418,9 @@ found_entry:
         ((Struct_ov025_021ed634_4*)messageWindow)->inBattleCount_30_ = inBattleCount;
         ((Struct_ov025_021ed634_4*)messageWindow)->aliveCount_31_ = aliveCount;
 
-#endif
         char* text = GetBattleMessageString_ov000_0216fcfc(messageQueue->pMessageStrings_168_, (short)messageId);
         if (text == 0) return;
         if (strlen(text) == 0) return;
-#if defined(jpn)
-        __clear(var2, 0x100);
-#endif
         if (messageId == 0x205 || messageId == 0x1be || messageId == 0x1bf || messageId == 0x224 || messageId == 0x1c0 || messageId == 0x225 || messageId == 0x263
             || (unsigned int)(messageId - 0x266) <= 3) {
             __clear(formattedText, 0x100);
@@ -576,36 +434,16 @@ found_entry:
                 Struct_ov025_021ed634_8* enemy = (Struct_ov025_021ed634_8*)GetEnemyByIndex_0200fea4(gameState, messageQueue->pAction_164_->messageCombatantIndex_6_);
                 if (enemy != 0 && enemy->pMonsterBattleData_148_ != 0) COPY_FIELD(messageWindow, enemy->pMonsterBattleData_148_ + 0x2c);
             }
-#if defined(jpn)
-            func_020474a8(messageWindow, 0xc, formattedText, var2);
-#else
             StartMessage_0204500c(messageWindow, formattedText, 0, 0xe3);
-#endif
         } else {
-#if defined(jpn)
-            func_020474a8(messageWindow, 0xc, text, var2);
-#else
             StartMessage_0204500c(messageWindow, text, 0, 0xe3);
-#endif
         }
-#if defined(jpn)
-        StartMessage_0204500c(messageWindow, var2, 0);
-        *(messageWindow + 0x17e1) = 0;
-        *(int*)(messageWindow + 0x1730) = 0xc;
-        *(int*)(messageWindow + 0x1734) = 0x12;
-        SetMessageWindowRect_02042b98(messageWindow, *(int*)(messageWindow + 0x1730), 0x92, 0x100, 0x30);
-        *(messageWindow + 0x17e2) = 0;
-        *(unsigned char*)(messageWindow + 0x1789) |= 2;
-        *(messageWindow + 0x17f6) = 1;
-        *(int*)(messageWindow + 0x868) = 1;
-#else
         *(messageWindow + 0x1000 + 0x9b1) = 0;
         SetMessageWindowRect_02042b98(messageWindow, 2, 0x92, 0xfc, 0x4a);
         *(messageWindow + 0x1000 + 0x9b2) = 0;
         *(unsigned char*)(messageWindow + 0x1000 + 0x95b) |= 2;
         *(messageWindow + 0x1000 + 0x9c5) = 1;
         *(int*)(messageWindow + 0x998) = 1;
-#endif
         messageQueue->remainingWaitTime_160_ = messageQueue->defaultWaitTime_162_;
         if (waitTime != 0) messageQueue->remainingWaitTime_160_ = waitTime;
         messageQueue->pCurrentResult_158_ = (int)queuedResult;

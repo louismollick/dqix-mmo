@@ -1,20 +1,11 @@
 #include <globaldefs.h>
 #include "Memory/SafeAllocator.h"
 
-#if defined(jpn)
-#define func_020c9be0 func_020cb6ac
-#endif
 
 
-#if defined(jpn)
-enum { Enum_ov003_0215c568_16384 = 0x3000 };
-enum { Enum_ov003_0215c568_124 = 0x94 };
-enum { Enum_ov003_0215c568_92 = 0x28 };
-#else
 enum { Enum_ov003_0215c568_16384 = 0x4000 };
 enum { Enum_ov003_0215c568_124 = 0x7c };
 enum { Enum_ov003_0215c568_92 = 0x5c };
-#endif
 
 
 extern "C" void func_020c9be0(void);

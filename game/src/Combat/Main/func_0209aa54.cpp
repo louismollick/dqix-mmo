@@ -1,8 +1,5 @@
 #include <globaldefs.h>
 
-#if defined(jpn)
-#define func_02053c6c func_02054fe4
-#endif
 
 struct Struct_0209aa54_2 { unsigned short spellId_0_; unsigned short requiredLevel_2_; };
 struct Struct_0209aa54_5 {
@@ -19,11 +16,7 @@ struct Struct_0209aa54_3 {
     struct Struct_0209aa54* pBlock_0_;
 };
 struct Struct_0209aa54_4 {
-#if defined(jpn)
-    unsigned char unknown_0_[0x8b8];
-#else
     unsigned char unknown1_0_[0x950];
-#endif
     int vocation_950_;
 };
 

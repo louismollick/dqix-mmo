@@ -8,11 +8,7 @@ struct PartyMemberData_02054000_2 {
 };
 
 struct PartyMember_02054000 {
-#if defined(jpn)
-    char unknown_0_[0x144];
-#else
     char unknown1_0_[0x150];
-#endif
     struct PartyMemberData_02054000_2* pPartyMemberData_150_;
 };
 

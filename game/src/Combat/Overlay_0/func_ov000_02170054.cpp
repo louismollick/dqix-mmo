@@ -1,10 +1,6 @@
 #include <globaldefs.h>
 
-#if defined(jpn)
-#define REGION_OFFSET_0 0x88
-#else
 #define REGION_OFFSET_0 0x68
-#endif
 
 
 struct Struct_0203c0cc;

@@ -9,11 +9,7 @@ struct ActiveZone_020fdd44 {
 };
 
 struct Struct_ov017_021a1d98_2 {
-#if defined(jpn)
-    char unknown_0_[0x58];
-#else
     char unknown1_0_[0x38];
-#endif
     unsigned short shadowColor_38_;
     unsigned int shadowAlpha_3c_;
 };

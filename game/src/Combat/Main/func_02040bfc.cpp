@@ -11,11 +11,7 @@ struct Struct_02040bfc_2 {
 };
 
 struct Struct_02040bfc_3 {
-#if defined(jpn)
-    char unknown_0_[0x2e0];
-#else
     char unknown1_0_[0x2ec];
-#endif
     int unknown_2ec_;
 };
 

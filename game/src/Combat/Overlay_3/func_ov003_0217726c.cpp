@@ -1,17 +1,9 @@
 #include <globaldefs.h>
-#if defined(jpn)
-enum { Enum_ov003_0217726c_4100 = 0xf80 };
-enum { Enum_ov003_0217726c_4154 = 0xfb6 };
-enum { Enum_ov003_0217726c_4156 = 0xfb8 };
-enum { Enum_ov003_0217726c_2164 = 0x7f0 };
-enum { Enum_ov003_0217726c_2204 = 0x818 };
-#else
 enum { Enum_ov003_0217726c_4100 = 0x1004 };
 enum { Enum_ov003_0217726c_4154 = 0x103a };
 enum { Enum_ov003_0217726c_4156 = 0x103c };
 enum { Enum_ov003_0217726c_2164 = 0x874 };
 enum { Enum_ov003_0217726c_2204 = 0x89c };
-#endif
 
 #include "Combat/Main/BattleList.h"
 

@@ -1,14 +1,7 @@
-#if defined(jpn)
-#define func_ov006_0215f3d8 func_ov006_021607f8
-#endif
 
 #include <globaldefs.h>
 
-#if defined(jpn)
-#define LOW_REGION(j, u) (j)
-#else
 #define LOW_REGION(j, u) (u)
-#endif
 
 struct Struct_ov006_021591ec;
 extern "C" unsigned short func_ov006_021591ec(Struct_ov006_021591ec* arg0);

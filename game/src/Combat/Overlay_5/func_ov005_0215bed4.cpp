@@ -2,11 +2,7 @@
 #include "Resource/GameResources.h"
 #include "Input/Input.h"
 
-#if defined(jpn)
-enum { Enum_ov005_0215bed4_1276 = 0x4f8 };
-#else
 enum { Enum_ov005_0215bed4_1276 = 0x4fc };
-#endif
 
 struct Struct_ov005_02153ba4_2
 {

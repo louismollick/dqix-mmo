@@ -23,11 +23,7 @@ extern "C" fix32_t fix32_Divide(fix32_t arg0, fix32_t arg1);
 static inline int inline_02061c04_5(int arg0, int arg1) { return (int)(((long long)arg0 * arg1 + 0x800) >> 12); }
 
 struct Struct_ov025_021def64_3 {
-#if defined(jpn)
-    char unknown_0_[0x218];
-#else
     char unknown1_0_[0x29c];
-#endif
     void* pBattle_29c_;
 };
 

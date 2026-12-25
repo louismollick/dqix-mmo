@@ -4,11 +4,7 @@
 #include "GameState/GameState.h"
 #include "Resource/StringList.h"
 
-#if defined(jpn)
-enum { Enum_ov012_02185f04_5000 = 0x1354, Enum_ov012_02185f04_132 = 0x7c, Enum_ov012_02185f04_4932 = 0x131c };
-#else
 enum { Enum_ov012_02185f04_5000 = 0x1388, Enum_ov012_02185f04_132 = 0x84, Enum_ov012_02185f04_4932 = 0x1344 };
-#endif
 
 struct StringTable_020dfec0;
 

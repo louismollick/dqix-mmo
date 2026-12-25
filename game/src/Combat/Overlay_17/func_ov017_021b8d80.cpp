@@ -1,8 +1,4 @@
-#if defined(jpn)
-enum { Enum_ov017_021b8d80_140 = 0x4c };
-#else
 enum { Enum_ov017_021b8d80_140 = 0x8c };
-#endif
 
 #include <globaldefs.h>
 #include "Filesystem/BackgroundLoader.h"
@@ -10,9 +6,6 @@ enum { Enum_ov017_021b8d80_140 = 0x8c };
 #include "NitroSDK/Memory/AllocatorUnion.h"
 #include "Resource/GameResources.h"
 
-#if defined(jpn)
-#define func_02012da4 func_02012b6c
-#endif
 
 extern "C" int GetMessageWindow_020421a0();
 struct QuestDisplay_0208ba54;

@@ -8,11 +8,7 @@ extern "C" int GetQueueHeadType_02046b24(struct QueueNode_02015438** queue);
 
 // USA: func_ov001_02162f8c
 extern "C" ARM int func_ov001_02162f8c(void* arg0) {
-#if defined(jpn)
-    enum { Enum_ov001_02162f8c_1792 = 0x4f0 };
-#else
     enum { Enum_ov001_02162f8c_1792 = 0x700 };
-#endif
 	unsigned int* var0 = (unsigned int*)GetGameResources();
 	if (TestFlags00((GameResources*)var0, 0x10) != 0) {
 		SetScriptRefInt_ov017_021d6134(arg0, 0);

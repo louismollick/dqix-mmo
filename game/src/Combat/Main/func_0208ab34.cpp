@@ -1,13 +1,6 @@
 #include <globaldefs.h>
-#if defined(jpn)
-#define data_020e8cc6 data_020e8de2
-#define data_020e8cc5 data_020e8de1
-#endif
 #include "GameState/GameState.h"
 
-#if defined(jpn)
-#define func_0202ae18 func_0202a9d0
-#endif
 
 struct WirelessLockTable_0208ab34;
 struct WirelessLock_0208ab34_2;

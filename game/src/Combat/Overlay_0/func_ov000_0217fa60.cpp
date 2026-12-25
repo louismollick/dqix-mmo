@@ -12,11 +12,7 @@ struct Struct_ov000_0217fa60 {
     unsigned char flags_24_;
     char unknown_25_[0x4c - 0x25];
     int memberIndex_4c_;
-#if defined(jpn)
-    char unknown_50_[0xc7 - 0x50];
-#else
     char unknown1_50_[0x87 - 0x50];
-#endif
     unsigned char isInParty_87_;
     char unknown_88_[0x445 - 0x88];
     unsigned char isShown_445_;

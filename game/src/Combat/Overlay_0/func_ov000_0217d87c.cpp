@@ -3,13 +3,7 @@
 #include "Filesystem/BackgroundLoader.h"
 #include "Filesystem/FileIO.h"
 
-#if defined(jpn)
-#define func_020de848 func_020e01c4
-#endif
 
-#if defined(jpn)
-extern "C" void* func_020e08f0(int arg0, unsigned int* arg1);
-#endif
 
 struct Struct_0205c570;
 struct SoundEffectManager_02108760;
@@ -25,11 +19,7 @@ struct Struct_ov000_0217d674 {
     signed char windowStackTop_18_;
     char unknown_19_[0x24 - 0x19];
     unsigned char flags_24_;
-#if defined(jpn)
-    char unknown_25_[0xc7 - 0x25];
-#else
     char unknown1_25_[0x87 - 0x25];
-#endif
     unsigned char isInParty_87_;
 };
 
@@ -45,11 +35,7 @@ struct Struct_ov000_02178d28_2 {
     unsigned char cursorMarkWindowId_240_;
     char unknown_241_[0x956 - 0x241];
     unsigned char confirmDelayCount_956_;
-#if defined(jpn)
-    char unknown_957_[0x1f98 - 0x957];
-#else
     char unknown1_957_[0x1d60 - 0x957];
-#endif
     unsigned char windowStack_1d60_[8];
     signed char windowStackTop_1d68_;
     char unknown_1d69_[2];
@@ -104,24 +90,12 @@ extern "C" ARM void UpdateBattleWeaponTypeMenu_ov000_0217d87c(Struct_ov000_02178
         battleUI->cursorMarkWindowId_240_ = 6;
         PlaySoundEffect_0205eaa0(&gSoundEffectManager_02108760, 1, 0);
         BackgroundLoader::AddLockGlobal();
-#if defined(jpn)
-        ((SafeAllocator*)((char*)battleUI + 0x1bf8))->Reset();
-#else
         ((SafeAllocator*)((char*)battleUI + 0x1af8))->Reset();
-#endif
         func_020de848((char*)battleUI + 0x100);
         unsigned int fileSize;
-#if defined(jpn)
-        void* fileData = func_020e08f0(0, &fileSize);
-#else
         void* fileData = ExtractFileFromGP2((const char*)(data_020f2a34), (const char*)(data_020f2a2c), (unsigned int*)(&fileSize));
-#endif
         if (fileData != NULL) {
-#if defined(jpn)
-            LoadItemTableByIds_020de9a4((char*)battleUI + 0x100, battleUI->itemIds_26_ + 0x1bd2, fileData, fileSize, battleUI->itemIds_26_, battleUI->itemCount_66_);
-#else
             LoadItemTableByIds_020de9a4((char*)battleUI + 0x100, battleUI->itemIds_26_ + 0x1ad2, fileData, fileSize, battleUI->itemIds_26_, battleUI->itemCount_66_);
-#endif
         }
         BackgroundLoader::RemoveLockGlobal();
         battleUI->unknown_1d6f_ = 0;

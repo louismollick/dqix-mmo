@@ -1,13 +1,7 @@
 #include <globaldefs.h>
 #include "GameState/GameState.h"
 
-#if defined(jpn)
-#define func_020d6c00 func_020d8608
-#endif
 
-#if defined(jpn)
-#define func_02046708 func_02047528
-#endif
 
 struct GlobalFlags_02012de8;
 extern "C" GlobalFlags_02012de8* func_020d6c00();
@@ -22,11 +16,7 @@ extern "C" unsigned char* FindCombatantAppearanceFlags_ov017_0219219c(unsigned c
 
 // USA: UpdateCombatantAppearances_ov017_02191cc0
 extern "C" ARM void UpdateCombatantAppearances_ov017_02191cc0(unsigned char* gameResources) {
-#if defined(jpn)
- enum {Enum_ov017_02191cc0_15184=0x3930};
-#else
  enum {Enum_ov017_02191cc0_15184=0x3b50};
-#endif
     if (func_02046708(func_020d6c00(), 0x20000)) return;
     GameState* gameState = GameState::GetInstance();
     GameObject* protagonist = gameState->GetProtagonist();

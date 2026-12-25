@@ -2,11 +2,7 @@
 #include "Memory/SafeAllocator.h"
 #include "std_library_functions.h"
 
-#if defined(jpn)
-enum { Enum_ov004_021560b0_14 = 13 };
-#else
 enum { Enum_ov004_021560b0_14 = 14 };
-#endif
 
 extern char gItemListMenuCallbacks_ov004_02170360[Enum_ov004_021560b0_14 * 4];
 

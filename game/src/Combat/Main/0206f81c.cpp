@@ -1,12 +1,6 @@
 #include <globaldefs.h>
 
-#if defined(jpn)
-#define REGION_VALUE(jpnValue, usaValue) jpnValue
-extern char* gItemDataPath_020f2a38;
-extern "C" int func_020e04f8(void*, void*, const char*, short, bool);
-#else
 #define REGION_VALUE(jpnValue, usaValue) usaValue
-#endif
 #include "Combat/Main/BattleList.h"
 #include "Filesystem/BackgroundLoader.h"
 #include "Memory/SafeAllocator.h"
@@ -16,21 +10,9 @@ extern "C" int func_020e04f8(void*, void*, const char*, short, bool);
 #include "Resource/GameResources.h"
 #include "Filesystem/FileIO.h"
 
-#if defined(jpn)
-#define func_020de848 func_020e01c4
-#endif
 
-#if defined(jpn)
-#define func_0205ec34 func_0205ff20
-#endif
 
-#if defined(jpn)
-#define func_02053c6c func_02054fe4
-#endif
 
-#if defined(jpn)
-#define func_0202ae18 func_0202a9d0
-#endif
 
 struct Struct_0203d028_2 {
     int unknown_0_;
@@ -349,16 +331,9 @@ extern "C" ARM void RunDeferredTriggerActions_0206f81c(void* triggerResult) {
             case 0x72: case 0x74: {
                 if (GetParty_02010828((GameState*)gameState) != NULL) {
                     unsigned char itemTable[0x18];
-#if defined(jpn)
-                    SafeAllocator* allocator = ((Struct_0206f81c_6*)gameResources)->inline_0206f81c(1);
-#else
                     void* allocator = ((Struct_0206f81c_6*)gameResources)->inline_0206f81c(1);
-#endif
                     InitItemTable_020de824(itemTable);
                     func_020de848(itemTable);
-#if defined(jpn)
-                    func_020e04f8(itemTable, (void*)allocator, gItemDataPath_020f2a38, *(short*)(action + 2), true);
-#else
                     BackgroundLoader::AddLockGlobal();
                     unsigned int fileSize = 0;
                     void* fileData = ExtractFileFromGP2((const char*)(gItemDataPath_020f2a38), (const char*)(data_020f2a30), (unsigned int*)(&fileSize));
@@ -366,7 +341,6 @@ extern "C" ARM void RunDeferredTriggerActions_0206f81c(void* triggerResult) {
                         LoadItemTableById_020de980(itemTable, allocator, fileData, fileSize, (int)(*(short*)(action + 2)));
                     }
                     BackgroundLoader::RemoveLockGlobal();
-#endif
                     ItemContext_0206f81c_7 itemContext;
                     InitItemTable_020de824(itemContext.itemTable_14_);
                     ResetItemContext_0207cbe8((char*)&itemContext);
@@ -474,16 +448,9 @@ extern "C" ARM void RunDeferredTriggerActions_0206f81c(void* triggerResult) {
                 }
                 if (GetParty_02010828((GameState*)gameState) != NULL) {
                     unsigned char itemTable[0x18];
-#if defined(jpn)
-                    SafeAllocator* allocator = ((Struct_0206f81c_6*)gameResources)->inline_0206f81c(1);
-#else
                     void* allocator = ((Struct_0206f81c_6*)gameResources)->inline_0206f81c(1);
-#endif
                     InitItemTable_020de824(itemTable);
                     func_020de848(itemTable);
-#if defined(jpn)
-                    func_020e04f8(itemTable, (void*)allocator, gItemDataPath_020f2a38, *(short*)(action + 6), true);
-#else
                     BackgroundLoader::AddLockGlobal();
                     unsigned int fileSize = 0;
                     void* fileData = ExtractFileFromGP2((const char*)(gItemDataPath_020f2a38), (const char*)(data_020f2a30), (unsigned int*)(&fileSize));
@@ -491,7 +458,6 @@ extern "C" ARM void RunDeferredTriggerActions_0206f81c(void* triggerResult) {
                         LoadItemTableById_020de980(itemTable, allocator, fileData, fileSize, (int)(*(short*)(action + 6)));
                     }
                     BackgroundLoader::RemoveLockGlobal();
-#endif
                     ItemContext_0206f81c_7 itemContext;
                     InitItemTable_020de824(itemContext.itemTable_14_);
                     ResetItemContext_0207cbe8((char*)&itemContext);
@@ -580,7 +546,3 @@ extern "C" ARM void RunDeferredTriggerActions_0206f81c(void* triggerResult) {
     }
 }
 
-void force_emission_of_vector3_copy_assignment_operator(Vector3fix* a)
-{
-    *a = *a;
-}

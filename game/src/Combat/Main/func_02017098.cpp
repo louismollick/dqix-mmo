@@ -67,7 +67,3 @@ extern "C" ARM void BreakPotOrBarrel_02017098(struct Zone3D_02017098* zone, int 
     potOrBarrel->breakTimer_4_ = 0;
 }
 
-void force_emission_of_vector3_copy_assignment_operator(Vector3fix* a)
-{
-    *a = *a;
-}

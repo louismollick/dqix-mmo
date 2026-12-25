@@ -2,9 +2,6 @@
 #include "Memory/SafeAllocator.h"
 #include "NitroSDK/Memory/AllocatorUnion.h"
 
-#if defined(jpn)
-#define func_02012da4 func_02012b6c
-#endif
 
 struct Struct_020545b8;
 extern "C" void DestroyPartyMemberSlotAllocators_020545b8(struct Struct_020545b8* slot);
@@ -15,11 +12,7 @@ extern int data_ov017_021d68cc[];
 
 // USA: func_ov017_021a0470
 extern "C" ARM void func_ov017_021a0470(char* arg0) {
-#if defined(jpn)
- enum {Enum_ov017_021a0470_712=0xb8};
-#else
  enum {Enum_ov017_021a0470_712=0x2c8};
-#endif
 	char* var0 = arg0 + Enum_ov017_021a0470_712;
 	int var1 = 0;
 	var0 = var0 + 0x1000;

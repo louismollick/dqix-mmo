@@ -4,9 +4,6 @@
 #include "Combat/DistanceSort.h"
 #include "GameState/GameState.h"
 
-#if defined(jpn)
-#define func_020100bc func_0200ff18
-#endif
 
 struct Struct_02057334_2;
 extern "C" int HasBeffEmitterFinished_02057854(Struct_02057334_2 *emitter);

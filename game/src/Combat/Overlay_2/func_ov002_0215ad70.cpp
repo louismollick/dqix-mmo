@@ -16,13 +16,8 @@ extern "C" struct TextWindow_0205d0e0 *FindTextWindow_0205d81c(struct TextWindow
 extern "C" void DrawSpriteSetMetatileAt_ov002_02154bcc(int x, int y, void *spriteSet, int metatileIndex, unsigned char objIndex, unsigned char paletteIndex);
 extern "C" void SetTextWindowEntryRect_0204c654(TextWindow_0204c654 *textWindow, int entryIndex, short x, short y, short width, short height);
 
-#if defined(jpn)
-enum { Enum_ov002_0215ad70_3784 = 0xe20, Enum_ov002_0215ad70_6760 = 0x19c0, Enum_ov002_0215ad70_7174 = 0x1ace,
-       Enum_ov002_0215ad70_28 = 0x1d, Enum_ov002_0215ad70_29 = 0x1e, Enum_ov002_0215ad70_22 = 0x18, Enum_ov002_0215ad70_17 = 0x13, Enum_ov002_0215ad70_20 = 0x16 };
-#else
 enum { Enum_ov002_0215ad70_3784 = 0xec8, Enum_ov002_0215ad70_6760 = 0x1a68, Enum_ov002_0215ad70_7174 = 0x1c06,
        Enum_ov002_0215ad70_28 = 0x1c, Enum_ov002_0215ad70_29 = 0x1d, Enum_ov002_0215ad70_22 = 0x16, Enum_ov002_0215ad70_17 = 0x11, Enum_ov002_0215ad70_20 = 0x14 };
-#endif
 extern Struct_ov002_0216c98a gColorSwatchOffsets_ov002_0216c98a;
 
 namespace {

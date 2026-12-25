@@ -1,9 +1,5 @@
 #include <globaldefs.h>
 #include "Resource/FontGlyphTable.h"
-#if defined(jpn)
-#define data_020f0303 data_020f0330
-#define data_020f0306 data_020f0333
-#endif
 struct Struct_0204fae8 {
     unsigned char unknown_0_[0xa8];
     short width_a8_;

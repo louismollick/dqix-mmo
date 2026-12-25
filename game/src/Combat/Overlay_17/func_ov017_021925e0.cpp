@@ -1,9 +1,6 @@
 #include <globaldefs.h>
 #include "Resource/GameResources.h"
 
-#if defined(jpn)
-#define func_0202ae18 func_0202a9d0
-#endif
 
 struct LocalWireless_0202b2f0;
 struct Struct_ov017_0218e674 { unsigned char unknown_0_[2]; unsigned char isQueued_2_; unsigned char isRunning_3_; unsigned char unknown_4_[0x96]; unsigned char isBattleTransitionQueued_9a_; };
@@ -19,11 +16,7 @@ extern "C" int IsEventTaskActive_ov017_021bd3a4(struct Struct_ov017_0218e674* ev
 
 // USA: func_ov017_021925e0
 extern "C" ARM int func_ov017_021925e0(void) {
-#if defined(jpn)
- enum {Enum_ov017_021925e0_1844=0x524, Enum_ov017_021925e0_257=0xfd, Enum_ov017_021925e0_248=0xf4, Enum_ov017_021925e0_255=0xfb, Enum_ov017_021925e0_207=0xcb};
-#else
  enum {Enum_ov017_021925e0_1844=0x734, Enum_ov017_021925e0_257=0x101, Enum_ov017_021925e0_248=0xf8, Enum_ov017_021925e0_255=0xff, Enum_ov017_021925e0_207=0xcf};
-#endif
     char* var0 = (char*)GetGameResources();
     unsigned char* var1 = *(unsigned char**)(var0 + 0x3000 + Enum_ov017_021925e0_1844);
     if (!IsLocalWirelessGuest_0202c540(func_0202ae18())) {

@@ -2,21 +2,10 @@
 #include <globaldefs.h>
 #include "Input/Input.h"
 
-#if defined(jpn)
-#define func_02053c6c func_02054fe4
-#endif
 
-#if defined(jpn)
-#define func_0202ae18 func_0202a9d0
-#endif
 
-#if defined(jpn)
-#define REGIONAL_OFFSET(jp, us) jp
-enum { Enum_ov002_02163bd0_13 = 0xe, Enum_ov002_02163bd0_38 = 0x29 };
-#else
 #define REGIONAL_OFFSET(jp, us) us
 enum { Enum_ov002_02163bd0_13 = 0xd, Enum_ov002_02163bd0_38 = 0x26 };
-#endif
 
 struct TextWindowManager_0205de24_2;
 struct Struct_0205c570;
@@ -169,9 +158,7 @@ extern "C" ARM void UpdateItemTransferTargetWindow_ov002_02163bd0(char *menu) {
                                             *(short *) (menu + REGIONAL_OFFSET(0x1a00 + 0xb0, 0x1b00 + 0xe8)), 0);
                         AddItemToBag_020a095c((struct ItemBag_0207cf30_4 *) bag,
                                                                           *(short *) (menu + REGIONAL_OFFSET(0x1a00 + 0xea, 0x1c00 + 0x22)), 1);
-#if !defined(jpn)
                         LoadFieldMenuItemSortList_ov002_0215b2c8(menu);
-#endif
                         if (**(int **) (sourceMember + 0x130) & 1) {
                             *(short *) (menu + REGIONAL_OFFSET(0x1a00 + 0xf0, 0x1c00 + 0x28)) = 0x2362;
                         } else {

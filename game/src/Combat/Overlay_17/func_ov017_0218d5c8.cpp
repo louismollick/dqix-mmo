@@ -6,11 +6,7 @@ extern "C" void* GetZone3D_02012fe4(void);
 extern "C" int IsQuestersRestZone_020981e4(int questersRest, int zoneId);
 struct TextureVRAMArea_0203d028;
 
-#if defined(jpn)
-static const int kLogOffset=0x41e8, kIdOffset=0x860, kInternalOffset=0x27c;
-#else
 static const int kLogOffset=0x4498, kIdOffset=0x840, kInternalOffset=0x2cc;
-#endif
 
 // USA: func_ov017_0218d5c8
 #pragma optimize_for_size off

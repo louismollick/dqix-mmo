@@ -7,17 +7,8 @@
 #include <NitroSDK/Memory/HMRFAllocator.h>
 #include <std_library_functions.h>
 
-#if defined(jpn)
-#define func_0205ec34 func_0205ff20
-#endif
 
-#if defined(jpn)
-#define func_0202ae18 func_0202a9d0
-#endif
 
-#if defined(jpn)
-#define func_02012da4 func_02012b6c
-#endif
 
 
 struct NPCManager_0203cf58;
@@ -36,9 +27,7 @@ struct Struct_ov001_02154f24_3
     unsigned short flags_50_;
     char unknown_52_[0x74 - 0x52];
     int loadTaskId_74_;
-#if !defined(jpn)
     int textLoadTaskId_78_;
-#endif
     SafeAllocator eventAllocator_7c_;
     unsigned int fieldObjectHeapSize_90_;
     char unknown_94_[8];
@@ -81,11 +70,7 @@ extern AllocatorUnion gMainHeap_02114e20;
 extern const char gZoneEntryEventPathFormat_ov001_02164bef[];
 extern const char data_ov001_02164c01[];
 extern const char gEventPathFormat_ov001_02164c13[];
-#if defined(jpn)
-extern const char data_ov001_021661c1[];
-#else
 extern const char gGP2Extension_ov001_02164c21[];
-#endif
 extern const char gEventScriptFileNameFormat_ov001_02164c26[];
 extern const char gEventTextFileNameFormat_ov001_02164c2d[];
 extern const char gPenSpritePath_ov001_02164c39[];
@@ -170,11 +155,6 @@ extern "C" ARM int UpdateEventLoadState_ov001_02154f24(Struct_ov001_02154f24_3* 
         sprintf(archivePath, gEventPathFormat_ov001_02164c13, eventTask->filename_3e_);
     }
     int extensionOffset = strlen(archivePath) - 4;
-#if defined(jpn)
-    memcpy(archivePath + extensionOffset, data_ov001_021661c1, 4);
-    backgroundLoader->AddFence();
-    eventTask->loadTaskId_74_ = backgroundLoader->QueueLoadFile(archivePath, &eventTask->eventAllocator_7c_);
-#else
     memcpy(archivePath + extensionOffset, gGP2Extension_ov001_02164c21, 4);
     char baseName[16];
     __clear(baseName, 16);
@@ -186,7 +166,6 @@ extern "C" ARM int UpdateEventLoadState_ov001_02154f24(Struct_ov001_02154f24_3* 
     backgroundLoader->AddFence();
     eventTask->loadTaskId_74_ = backgroundLoader->QueueLoadFileInGP2(archivePath, scriptFilename, &eventTask->eventAllocator_7c_);
     eventTask->textLoadTaskId_78_ = backgroundLoader->QueueLoadFileInGP2(archivePath, textFilename, &eventTask->eventAllocator_7c_);
-#endif
     if (eventTask->flags_50_ & 0x200)
     {
         eventTask->spriteLoadTaskId_110_ = backgroundLoader->QueueLoadFile(gPenSpritePath_ov001_02164c39, &eventTask->eventAllocator_7c_);

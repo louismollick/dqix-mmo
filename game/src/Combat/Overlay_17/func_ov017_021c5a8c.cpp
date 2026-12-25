@@ -1,13 +1,7 @@
 #include <globaldefs.h>
 #include "Resource/GameResources.h"
 
-#if defined(jpn)
-#define func_ov017_021b8478 func_ov017_021b8988
-#endif
 
-#if defined(jpn)
-#define func_0202ae18 func_0202a9d0
-#endif
 
 extern "C" void func_0202ae18(void);
 extern "C" int IsNotLocalWirelessGuest_0202c508(void);
@@ -21,11 +15,7 @@ extern "C" void func_ov017_021b88d0(void* arg0, int arg1, unsigned short arg2);
 
 // USA: func_ov017_021c5a8c
 extern "C" ARM void func_ov017_021c5a8c(int arg0, int arg1) {
-#if defined(jpn)
- enum {Enum_ov017_021c5a8c_1816=0x508};
-#else
  enum {Enum_ov017_021c5a8c_1816=0x718};
-#endif
     func_0202ae18();
     if (IsNotLocalWirelessGuest_0202c508()) {
         func_ov017_021ca2a0(arg0, (unsigned short)arg1);

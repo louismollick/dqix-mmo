@@ -7,25 +7,10 @@
 #include <std_library_functions.h>
 #include "Resource/Brightness.h"
 
-#if defined(jpn)
-#define func_02033fa0 func_02033ad8
-#endif
 
-#if defined(jpn)
-#define func_020d6c00 func_020d8608
-#endif
 
-#if defined(jpn)
-#define func_0206dfb0 func_0206f104
-#endif
 
-#if defined(jpn)
-#define func_0205ec34 func_0205ff20
-#endif
 
-#if defined(jpn)
-#define func_0202ae18 func_0202a9d0
-#endif
 
 
 
@@ -52,11 +37,7 @@ struct Struct_ov017_021bbfc4_5 {
     short facing_60_;
     char unknown_62_[0x12];
     int loadTaskId_74_;
-#if defined(jpn)
-    char unknown_78_[0x18];
-#else
     char unknown1_78_[0x1c];
-#endif
     int savedMusicVolume_94_;
     unsigned char isRestartForced_98_;
     char unknown_99_[3];
@@ -95,11 +76,7 @@ struct Struct_ov017_021bbfc4_2 {
     char unknown_61_[0xd];
     unsigned char loadFlags_6e_;
 };
-#if defined(jpn)
-struct Struct_ov017_021bbfc4_3 { char unknown_0_[0x5a4c]; unsigned char unknown_5cac_; char unknown_5a4d_[0x6fb4 - 0x5a4d]; int returnZoneId_71f4_; };
-#else
 struct Struct_ov017_021bbfc4_3 { char unknown_0_[0x5cac]; unsigned char unknown_5cac_; char unknown_5cad_[0x1547]; int returnZoneId_71f4_; };
-#endif
 int IsSubBrightnessTransitionActive(GameResources*);
 extern "C" int* func_0202ae18();
 extern "C" unsigned char* GetFollowCamera_020100f8(char*);
@@ -293,7 +270,3 @@ extern "C" ARM int UpdateEventEntryState_ov017_021bbfc4(Struct_ov017_021bbfc4_5*
     return TestFlags00(gameResources, 0x1000) ? 13 : 12;
 }
 
-void force_emission_of_vector3_copy_assignment_operator(Vector3fix* a)
-{
-    *a = *a;
-}

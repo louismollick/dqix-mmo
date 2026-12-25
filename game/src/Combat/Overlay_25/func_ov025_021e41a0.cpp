@@ -39,16 +39,8 @@ struct BattleAction_ov000_0215440c_2;
 struct Struct_ov025_021e41a0_2 { unsigned char unknown_0_[0x20]; unsigned short unknown_20_; };
 struct Struct_ov025_021e41a0_3 { unsigned char unknown_0_[0xe]; short unknown_e_; };
 struct BattleAction_ov000_0215440c { unsigned char unknown_0_[9]; unsigned char targetCount_9_; };
-#if defined(jpn)
-struct Struct_ov025_021e41a0 { unsigned char unknown_0_[0x70f2]; unsigned short unknown_6f02_; };
-#else
 struct Struct_ov025_021e41a0 { unsigned char unknown_0_[0x6f02]; unsigned short unknown_6f02_; };
-#endif
-#if defined(jpn)
-struct Struct_ov025_021ef988_10 { unsigned char unknown_0_[4]; char* unknown_c_; };
-#else
 struct Struct_ov025_021ef988_10 { unsigned char unknown_0_[0xc]; char* unknown_c_; };
-#endif
 extern Struct_ov025_021ef988_10 data_ov025_021ef988;
 extern "C" void* GetEffectManager_02057924();
 extern "C" Struct_ov025_021e41a0_2* GetActionActor_ov000_02160094(BattleAction_ov000_0215440c_2*, int);

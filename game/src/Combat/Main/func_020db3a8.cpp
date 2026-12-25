@@ -1,10 +1,6 @@
 #include <globaldefs.h>
 #include "Resource/GameResources.h"
-#if defined(jpn)
-enum { Enum_020db3a8_14104 = 0x3508 };
-#else
 enum { Enum_020db3a8_14104 = 0x3718 };
-#endif
 
 
 struct Struct_020db3a8 {

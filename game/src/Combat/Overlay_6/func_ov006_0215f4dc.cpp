@@ -5,27 +5,17 @@ struct MenuLayout_02080f8c;
 struct MenuLayout_02080fa8;
 
 struct KrakPotMenu_ov006_02157a60 {
-#if !defined(jpn)
     int unknown_0_;
     char** pRowNames_4_;
-#endif
     char unknown_8_[0xc];
     void* unknown_14_;
     char unknown_18_[0x30];
     short** unknown_48_;
     unsigned char** unknown_4c_;
     unsigned short* pEntryCounts_50_;
-#if defined(jpn)
-    char unknown1_4c_[0x118];
-#else
     char unknown_54_[0x11c];
-#endif
     char itemNames_170_[0xc];
-#if defined(jpn)
-    char unknown1_170_[0x1f2];
-#else
     char unknown_17c_[0x1e6];
-#endif
     short categoryTextId_362_;
     char unknown_364_[0xc];
     short unknown_370_;
@@ -43,9 +33,6 @@ extern "C" void SetMenuLayoutWindowTextsUnselectable_02080608(void*, int);
 extern "C" void SetMenuLayoutTextSelectable_020806c4(void*, int);
 extern "C" void ShowMenuLayoutText_02080b40(void*, int);
 extern "C" void* FindNounInTable_020e5294(void*, int);
-#if defined(jpn)
-struct Struct_0201099c_3;
-#endif
 extern "C" void SetMenuLayoutTextString_02080f8c(MenuLayout_02080f8c*, int, int);
 extern "C" void SetMenuLayoutTextValue_02080fa8(MenuLayout_02080fa8*, int, int);
 extern "C" void CapitalizeMenuLayoutText_020805f4(void*, int);
@@ -85,9 +72,6 @@ extern "C" ARM void DrawIngredientListPage_ov006_0215f4dc(KrakPotMenu_ov006_0215
             ShowMenuLayoutText_02080b40(menuLayout, nameTextId);
             ShowMenuLayoutText_02080b40(menuLayout, timesSignTextId);
             ShowMenuLayoutText_02080b40(menuLayout, countTextId);
-#if defined(jpn)
-            SetMenuLayoutTextString_02080f8c((MenuLayout_02080f8c*)menuLayout, nameTextId, (int)((StringList*)((Struct_0201099c_3*)menu->itemNames_170_))->GetString(itemIds[entryIndex]));
-#else
             const char** noun = (const char**)FindNounInTable_020e5294(menu->itemNames_170_, itemIds[entryIndex]);
             if (noun != NULL) {
                 memset(menu->pRowNames_4_[i], 0, 4);
@@ -95,7 +79,6 @@ extern "C" ARM void DrawIngredientListPage_ov006_0215f4dc(KrakPotMenu_ov006_0215
                 SetMenuLayoutTextString_02080f8c((MenuLayout_02080f8c*)menu->unknown_14_, nameTextId, (int)menu->pRowNames_4_[i]);
             }
             CapitalizeMenuLayoutText_020805f4(menuLayout, nameTextId);
-#endif
             unsigned char heldCount = heldCounts[entryIndex];
             if (menu->unknown_370_ == itemIds[entryIndex]) heldCount -= menu->quantity_38b_;
             SetMenuLayoutTextValue_02080fa8((MenuLayout_02080fa8*)menuLayout, countTextId, heldCount);

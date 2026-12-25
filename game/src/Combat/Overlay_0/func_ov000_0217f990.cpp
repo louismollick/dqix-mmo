@@ -1,9 +1,6 @@
 #include <globaldefs.h>
 #include "GameState/GameState.h"
 
-#if defined(jpn)
-#define func_02053c6c func_02054fe4
-#endif
 
 extern "C" int IsPanelMemberIncapacitated_ov000_021719f8(int* panel);
 extern "C" void* func_02053c6c(unsigned char* gameObject);
@@ -16,11 +13,7 @@ struct Struct_ov000_0217f990 {
     unsigned char unknown_24_;
     char unknown_25_[0x4c - 0x25];
     int unknown_4c_;
-#if defined(jpn)
-    char unknown_50_[0xc7 - 0x50];
-#else
     char unknown1_50_[0x87 - 0x50];
-#endif
     unsigned char unknown_87_;
     char unknown_88_[0x445 - 0x88];
     unsigned char unknown_445_;
@@ -45,11 +38,7 @@ extern "C" ARM int func_ov000_0217f990(char* arg0) {
         if (IsPanelMemberIncapacitated_ov000_021719f8((int*)var6)) continue;
         if (var6->unknown_445_ == 0) continue;
         GameObject* var8 = var0->GetPartyMemberByIndex(var5);
-#if defined(jpn)
-        enum { Enum_ov000_0217f990_2380 = 0x8b4 };
-#else
         enum { Enum_ov000_0217f990_2380 = 0x94c };
-#endif
         if (var8 != 0 && (signed char)(*(int*)((char*)func_02053c6c((unsigned char*)var8) + Enum_ov000_0217f990_2380)) != 5) continue;
         *(int*)(arg0 + 0x17c) = var5;
         var3 = 1;

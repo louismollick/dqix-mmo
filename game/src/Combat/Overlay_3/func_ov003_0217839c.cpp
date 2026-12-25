@@ -2,11 +2,7 @@
 #include "GameState/GameState.h"
 #include "std_library_functions.h"
 
-#if defined(jpn)
-enum { Enum_ov003_0217839c_336 = 0x144 };
-#else
 enum { Enum_ov003_0217839c_336 = 0x150 };
-#endif
 
 struct Struct_ov003_0217839c {
     unsigned int unknown_0_;

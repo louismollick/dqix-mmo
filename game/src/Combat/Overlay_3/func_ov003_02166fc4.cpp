@@ -1,10 +1,6 @@
 #include <globaldefs.h>
 #include "Graphics/BGLayer.h"
-#if defined(jpn)
-enum { Enum_ov003_02166fc4_804=0x20c, Enum_ov003_02166fc4_1124=0x28c, Enum_ov003_02166fc4_1213=0x2e5, Enum_ov003_02166fc4_54=0x2a, Enum_ov003_02166fc4_21=20 };
-#else
 enum { Enum_ov003_02166fc4_804=0x324, Enum_ov003_02166fc4_1124=0x464, Enum_ov003_02166fc4_1213=0x4bd, Enum_ov003_02166fc4_54=0x36, Enum_ov003_02166fc4_21=21 };
-#endif
 struct Struct_0204b010_2 { char unknown_0_[Enum_ov003_02166fc4_54]; short unknown_36_; short inline_ov003_02166fc4() const { return unknown_36_; } };
 struct Struct_ov003_02166fc4 { char unknown_0_[0x40]; char unknown_40_[1]; };
 struct Struct_ov003_02166fc4_2 {

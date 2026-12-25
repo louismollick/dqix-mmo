@@ -2,9 +2,6 @@
 #include "Filesystem/BackgroundLoader.h"
 #include "GameState/GameState.h"
 
-#if defined(jpn)
-#define func_020d6c00 func_020d8608
-#endif
 
 extern "C" void EnablePlayerControl_020397c0(void* object);
 extern "C" void* func_020d6c00(void);

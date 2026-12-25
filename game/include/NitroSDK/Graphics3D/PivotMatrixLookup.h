@@ -3,9 +3,6 @@
 
 #include "std_library_functions.h"
 
-#if defined(jpn)
-#define data_020e9260 data_020e936c
-#endif
 
 struct NSBXXPivotMatrixLookupEntry
 {

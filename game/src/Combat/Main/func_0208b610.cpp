@@ -2,9 +2,6 @@
 #include <NitroSDK/Matrix.h>
 #include <NitroSDK/Graphics3D/RenderConfig.h>
 
-#if defined(jpn)
-#define func_02016d8c func_02016b2c
-#endif
 
 
 extern "C" void func_02016d8c(void* arg0);

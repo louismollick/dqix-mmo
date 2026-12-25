@@ -22,11 +22,7 @@ struct QuestDisplay_0208bb78 {
 };
 typedef void (QuestDisplay_0208bb78::*Type_01ff8b48_6)();
 struct Struct_020e8ce4 { Type_01ff8b48_6 unknown_0_[5]; };
-#if defined(jpn)
-extern Struct_020e8ce4 data_020e8e00;
-#else
 extern Struct_020e8ce4 data_020e8ce4;
-#endif
 extern Type_01ff8b48_6 gNullMemberFunctionPointer_020e6d5c;
 struct QueueNode_02015438;
 struct Struct_02000c9c_8;
@@ -53,11 +49,7 @@ extern "C" ARM int UpdateQuestDisplay_0208bb78(QuestDisplay_0208bb78* display, i
     }
     if (display->displayFlags_da_ & 0x20) LoadQuestDisplay_0208bf78(display);
     else {
-#if defined(jpn)
-        Struct_020e8ce4 stateHandlers = data_020e8e00;
-#else
         Struct_020e8ce4 stateHandlers = data_020e8ce4;
-#endif
         stateHandlers.unknown_0_[4] = gNullMemberFunctionPointer_020e6d5c;
         if (!stateHandlers.unknown_0_[display->unknown_d4_]) return 1;
         (display->*stateHandlers.unknown_0_[display->unknown_d4_])();
@@ -77,22 +69,12 @@ extern "C" ARM int UpdateQuestDisplay_0208bb78(QuestDisplay_0208bb78* display, i
         if (hasSecondMetatile) metatileIndex = 1;
         if (display->displayFlags_da_ & 0x100) {
             placement.y_4_ -= 16;
-#if defined(jpn)
-            DrawQuestDisplayMetatile_0208baec((int)&display->unknown_60_, &display->unknown_b4_[metatileIndex], &placement, 0x40, scale, shakeOffset, 1);
-#else
             DrawQuestDisplayMetatile_0208baec((int)&display->unknown_60_, &display->unknown_b4_[metatileIndex], &placement, 0x20, scale, shakeOffset, 1);
-#endif
             Struct_0208baec secondPlacement;
             memcpy(&secondPlacement, &placement, sizeof(secondPlacement));
             secondPlacement.y_4_ += 0x38;
-#if !defined(jpn)
             if (func_0200fb08((Struct_02000c9c_8*)gameState) == 5) secondPlacement.y_4_ += 16;
-#endif
-#if defined(jpn)
-            DrawQuestDisplayMetatile_0208baec((int)&display->unknown_60_, &display->unknown_b4_[(unsigned char)(metatileIndex + 1)], &secondPlacement, 0x60, scale, shakeOffset, 1);
-#else
             DrawQuestDisplayMetatile_0208baec((int)&display->unknown_60_, &display->unknown_b4_[(unsigned char)(metatileIndex + 1)], &secondPlacement, 0x30, scale, shakeOffset, 1);
-#endif
         } else {
             int isVisible = 1;
             if (GetQueueHeadType_02046b24(queue) == 0x2d) metatileIndex = isVisible;

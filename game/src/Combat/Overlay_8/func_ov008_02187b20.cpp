@@ -1,9 +1,4 @@
-#if defined(jpn)
-
-#define LOW_REGION(j, u) (j)
-#else
 #define LOW_REGION(j, u) (u)
-#endif
 #include <globaldefs.h>
 
 #include <Memory/SafeAllocator.h>
@@ -11,13 +6,7 @@
 #include <GameState/GameState.h>
 #include "Resource/StringList.h"
 
-#if defined(jpn)
-#define func_0206dfb0 func_0206f104
-#endif
 
-#if defined(jpn)
-#define func_0205ec34 func_0205ff20
-#endif
 
 
 struct Struct_01ff8b48_26 {
@@ -156,9 +145,7 @@ struct Struct_ov008_021842a0_2 {
     unsigned char listId_b28_;
     unsigned char firstVisibleIndex_b29_;
     unsigned char isHostDisconnectHandled_b2a_;
-#if !defined(jpn)
     int unknown_b2c_;
-#endif
     const void* unknown_b30_;
     Struct_ov008_02187278* pRecordsSummary_b34_;
     void* unknown_b38_;
@@ -169,9 +156,7 @@ struct Struct_ov008_021842a0_2 {
 struct MessageWindow_020465c0;
 struct Struct_0201099c_3;
 
-#if !defined(jpn)
 extern char data_ov008_0218b4c3[];
-#endif
 
 extern "C" unsigned char* GetMessageWindow_020421a0();
 extern "C" void GetAlchemyCount_020ac0b4(void* count);
@@ -294,10 +279,6 @@ extern "C" ARM void AppendBattleRecordsCounts_ov008_02187b20(Struct_ov008_021842
     {
         if (shownRowMask & (1 << i))
         {
-#if defined(jpn)
-            AppendPositionTag_02041a90(buffer, 2, rowIndex * 15 + 1);
-            AppendText_02042058(buffer, ((StringList*)((Struct_0201099c_3*)&battleRecords->unknown_a0_))->GetString((short)(i + 0x78)));
-#else
             char labelText[0x40];
             rowY = rowIndex * 14;
             AppendPositionTag_02041a90(buffer, 2, rowY + 7);
@@ -310,7 +291,6 @@ extern "C" ARM void AppendBattleRecordsCounts_ov008_02187b20(Struct_ov008_021842
             AppendText_02042058(buffer, labelText);
             AppendPositionTag_02041a90(buffer, 0x62, rowY + 7);
             AppendText_02042058(buffer, ((StringList*)((Struct_0201099c_3*)&battleRecords->unknown_a0_))->GetString((short)(i + 500)));
-#endif
             rowIndex++;
         }
     }

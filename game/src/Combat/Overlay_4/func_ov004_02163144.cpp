@@ -24,11 +24,7 @@ struct Struct_ov004_02163144 {
     unsigned char unknown_1d_[3];
 };
 
-#if defined(jpn)
-struct Struct_ov004_021707e8_9 { char unknown_0_[0x10]; int unknown_20_; char unknown_14_[0xc]; int unknown_24_; };
-#else
 struct Struct_ov004_021707e8_9 { char unknown_0_[0x20]; int unknown_20_; int unknown_24_; };
-#endif
 extern Struct_ov004_021707e8_9 data_ov004_021707e8;
 extern char gAttributesMenuBGPath_ov004_02170542;
 

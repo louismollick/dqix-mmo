@@ -7,11 +7,7 @@ struct Combatant_02049f50;
 extern "C" void FadeCombatantAlpha_02049f50(struct Combatant_02049f50* combatant, int alpha, int duration);
 
 struct BattleScene_ov000_02163a7c {
-#if defined(jpn)
-    char unknown_0_[0x218];
-#else
     char unknown1_0_[0x29c];
-#endif
     int battle_29c_;
 };
 

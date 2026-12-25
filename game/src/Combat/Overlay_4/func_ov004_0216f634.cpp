@@ -58,11 +58,7 @@ extern "C" ARM int CheckAdventureLogUploadConditions_ov004_0216f634(void* menu) 
         }
         data_ov004_02171048.pScreen_4_->userInfoStatus_34_ = func_ov031_02212cbc(((SafeAllocator*)((char*)heap + 4))->Allocate(0x700));
         char accountRecord[0x40];
-#if defined(jpn)
-        memcpy(accountRecord, &((Struct_ov004_0216f634*)((char*)gameState + 0x6120))->accountRecord_4_, 0x40);
-#else
         memcpy(accountRecord, &((Struct_ov004_0216f634*)((char*)gameState + 0x6380))->accountRecord_4_, 0x40);
-#endif
         data_ov004_02171048.pScreen_4_->hasUserInfo_32_ = VerifyWifiAccountRecord_ov031_0221156c(accountRecord) != 0;
         data_ov004_02171048.pScreen_4_->isUserInfoMatching_33_ = func_ov031_02211608(accountRecord) != 0;
         LoadOverlay_020a1940(OVERLAY_ID(32));

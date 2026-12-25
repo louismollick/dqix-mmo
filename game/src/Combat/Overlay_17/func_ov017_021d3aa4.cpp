@@ -1,8 +1,4 @@
-#if defined(jpn)
-enum { Enum_ov017_021d3aa4_2856 = 0x908 };
-#else
 enum { Enum_ov017_021d3aa4_2856 = 0xb28 };
-#endif
 
 #include <globaldefs.h>
 #include "Combat/LootPointEvent.h"

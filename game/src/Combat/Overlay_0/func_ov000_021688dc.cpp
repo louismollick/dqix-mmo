@@ -15,64 +15,13 @@
 #include "NitroSDK/VRAMAllocation.h"
 #include "Filesystem/FileIO.h"
 
-#if defined(jpn)
-#define func_ov017_021901ac func_ov017_02190d90
-#endif
 
-#if defined(jpn)
-#define func_ov000_02160fd4 func_ov000_02162740
-#endif
 
-#if defined(jpn)
-#define func_020d6c00 func_020d8608
-#endif
 
-#if defined(jpn)
-#define func_02053c6c func_02054fe4
-#endif
 
-#if defined(jpn)
-#define func_0203bd08 func_0203b760
-#endif
 
-#if defined(jpn)
-#define func_0202ae18 func_0202a9d0
-#endif
 struct GameObject_02032e58;
 
-#if defined(jpn)
-enum {
-    Enum_ov000_021688dc_668 = 0x218,
-    Enum_ov000_021688dc_672 = 0x21c,
-    Enum_ov000_021688dc_676 = 0x220,
-    Enum_ov000_021688dc_14076 = 0x34ec,
-    Enum_ov000_021688dc_14132 = 0x3524,
-    Enum_ov000_021688dc_6590 = 0x17ee,
-    Enum_ov000_021688dc_30674 = 0x79c2,
-    Enum_ov000_021688dc_336 = 0x144,
-    Enum_ov000_021688dc_22800 = 0x5b00,
-    Enum_ov000_021688dc_22784 = 0x5b00,
-    Enum_ov000_021688dc_434 = 0x1a6,
-    Enum_ov000_021688dc_348 = 0x150,
-    Enum_ov000_021688dc_396 = 0x180,
-    Enum_ov000_021688dc_340 = 0x148,
-    Enum_ov000_021688dc_452 = 0x1b8,
-    Enum_ov000_021688dc_29172 = 0x6fb4,
-    Enum_ov000_021688dc_29156 = 0x6fa4,
-    Enum_ov000_021688dc_29168 = 0x6fb0,
-    Enum_ov000_021688dc_21912 = 0x5788,
-    Enum_ov000_021688dc_21944 = 0x57a8,
-    Enum_ov000_021688dc_14092 = 0x34fc,
-    Enum_ov000_021688dc_28196 = 0x7014,
-    Enum_ov000_021688dc_28202 = 0x701a,
-    Enum_ov000_021688dc_28203 = 0x701b,
-    Enum_ov000_021688dc_28204 = 0x701c,
-    Enum_ov000_021688dc_28216 = 0x7028,
-    Enum_ov000_021688dc_28 = 0xc,
-    Enum_ov000_021688dc_27 = 0x2b,
-    Enum_ov000_021688dc_17 = 0xc,
-};
-#else
 enum {
     Enum_ov000_021688dc_668 = 0x29c,
     Enum_ov000_021688dc_672 = 0x2a0,
@@ -104,7 +53,6 @@ enum {
     Enum_ov000_021688dc_27 = 0x1b,
     Enum_ov000_021688dc_17 = 0x11,
 };
-#endif
 
 struct Struct_ov000_02183218 { unsigned char unknown_0_[4]; };
 

@@ -46,11 +46,7 @@ struct Struct_0202555c_2 {
     unsigned char isRedrawPending_55c_;
     char unknown_55d_[0x5b0 - 0x55d];
     fix32_t centerZ_5b0_;
-#if defined(jpn)
-    char unknown_5b4_[0x914 - 0x5b4];
-#else
     char unknown1_5b4_[0x9c0 - 0x5b4];
-#endif
     unsigned char isBlinkPhase_9c0_;
 };
 extern "C" void* GetBGVRAMManager_0203b628();

@@ -5,11 +5,7 @@
 #include "NitroSDK/Memory.h"
 #include "std_library_functions.h"
 
-#if defined(jpn)
-enum { Enum_02024e78_2496 = 0x914 };
-#else
 enum { Enum_02024e78_2496 = 0x9c0 };
-#endif
 
 struct Struct_02024e78 {
     int unknown_0_;

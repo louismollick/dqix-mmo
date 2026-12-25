@@ -13,11 +13,7 @@ extern "C" ARM void ResetMenuLayout_0207f84c(MenuLayout_0207f7f0* menuLayout) {
     ResetMenuLayoutWindowEntries_0207ef60((Struct_0207ef60*)menuLayout->windowEntries_c_);
     menuLayout->pAllocator_14_ = 0;
     menuLayout->pTextBuffer_18_ = 0;
-#if defined(jpn)
-    menuLayout->pacLoadTaskId_1c_ = -1;
-#else
     menuLayout->loadTaskIds_20_[0] = menuLayout->loadTaskIds_20_[1] = menuLayout->loadTaskIds_20_[2] = menuLayout->pacLoadTaskId_1c_ = -1;
-#endif
     menuLayout->pBGLayers_2c_ = 0;
     menuLayout->pWindows_30_ = 0;
     menuLayout->cursorMarkOffset_34_ = 8;

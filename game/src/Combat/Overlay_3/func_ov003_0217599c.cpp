@@ -3,13 +3,7 @@
 #include "Memory/SafeAllocator.h"
 #include <globaldefs.h>
 
-#if defined(jpn)
-#define func_02053c6c func_02054fe4
-#endif
 
-#if defined(jpn)
-#define func_0202ae18 func_0202a9d0
-#endif
 
 struct ItemData_0201099c_9;
 struct ItemTable_0201099c_10 {
@@ -46,11 +40,7 @@ struct Struct_ov003_0217599c_5 {
     unsigned char gender_49c_0_ : 1;
 };
 struct Struct_ov003_0217599c {
-    #if defined(jpn)
-    unsigned char unknown_0_[0x144];
-#else
     unsigned char unknown1_0_[0x150];
-#endif
     Struct_ov003_0217599c_5 *pPartyMemberData_150_;
 };
 struct Struct_ov003_0217e33c {
@@ -69,11 +59,7 @@ struct Struct_01ff91ac_34 {
     char unknown_78_[0x103a - 0x78 - 0x800];
 };
 struct Struct_ov003_0217599c_2 {
-#if defined(jpn)
-    char unknown_0_[0x7f0];
-#else
     char unknown1_0_[0x874];
-#endif
     ItemTable_0201099c_10 itemTable_874_;
     char unknown_88c_[0x103a - 0x874 - sizeof(ItemTable_0201099c_10)];
     short itemId_103a_;
@@ -104,13 +90,8 @@ extern "C" void SendPartyMemberBodyAppearance_ov017_021c4418(int, int);
 GameResources *GetGameResources();
 extern "C" void QueuePartyMemberModelLoad_ov017_0218f5a4(GameResources *, int, int, int, int);
 
-#if defined(jpn)
-extern int data_ov003_0217e388[9];
-extern Struct_ov003_0217e33c data_ov003_0217e33c;
-#else
 extern int gItemCategoryEquipmentSlots_ov003_0217faf4[9];
 extern Struct_ov003_0217e33c gEquipmentEntryIndicesByCategory_ov003_0217faac;
-#endif
 
 // JPN: EquipBoughtItem_ov003_0217599c (021749d4)
 // USA: EquipBoughtItem_ov003_0217599c
@@ -133,11 +114,7 @@ extern "C" ARM int EquipBoughtItem_ov003_0217599c(Struct_ov003_0217599c_2 *shop)
     DestroyItemContext_0207cc0c((char *) &itemContext);
     if (!inline_ov003_0217599c(category)) return 0;
     if (GetEquipRestrictions_020dd4c4(shop->memberIndex_1043_, item)) return 0;
-#if defined(jpn)
-    int slot = data_ov003_0217e388[category];
-#else
     int slot = gItemCategoryEquipmentSlots_ov003_0217faf4[category];
-#endif
     if (slot < 0) return 1;
     char *party      = (char *) GetParty_02010828(gameState);
     int previousItemId = GetEquippedItem_02052df8((Struct_02052df8 *) partyMember, slot);
@@ -152,11 +129,7 @@ extern "C" ARM int EquipBoughtItem_ov003_0217599c(Struct_ov003_0217599c_2 *shop)
     shop->quantity_103c_--;
     if (isAlreadyEquipped) return 1;
     if (previousItemId == 0x4680) {
-#if defined(jpn)
-        Struct_ov003_0217e33c recordIndices = data_ov003_0217e33c;
-#else
         Struct_ov003_0217e33c recordIndices = gEquipmentEntryIndicesByCategory_ov003_0217faac;
-#endif
         unsigned char isEquippableByGender[2];
         for (unsigned char i = 0; i < 8; i++) {
             if (recordIndices.recordIndices_0_[i] == 0xff) break;
@@ -168,11 +141,7 @@ extern "C" ARM int EquipBoughtItem_ov003_0217599c(Struct_ov003_0217599c_2 *shop)
             isEquippableByGender[0] = equipData->isEquippableByMale_7_3_ ? 1 : 0;
             isEquippableByGender[1] = equipData->isEquippableByFemale_7_4_ ? 1 : 0;
             if (isEquippableByGender[memberData->gender_49c_0_]) continue;
-#if defined(jpn)
-            SetEquippedItem_02052d7c(partyMember, data_ov003_0217e388[i], -1);
-#else
             SetEquippedItem_02052d7c(partyMember, gItemCategoryEquipmentSlots_ov003_0217faf4[i], -1);
-#endif
             if (!equippedItem) continue;
             AddEquipmentToBag_0207c378(party + 0x1d4, equippedItem->itemId_18_, 1, equippedItem->category_8_0_);
         }

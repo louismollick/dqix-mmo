@@ -1,18 +1,10 @@
 #include "std_library_functions.h"
 #include <globaldefs.h>
-#if defined(jpn)
-#define ARRAY_A_OFFSET 0x1b94
-#define ARRAY_B_OFFSET 0x1bac
-#define COUNT_IN_HIGH 0xb8f
-#define KEYS_OFFSET 0x1b90
-#define FLAGS_OFFSET 0x2352
-#else
 #define ARRAY_A_OFFSET 0x1cd0
 #define ARRAY_B_OFFSET 0x1ce8
 #define COUNT_IN_HIGH 0xccb
 #define KEYS_OFFSET 0x1ccc
 #define FLAGS_OFFSET 0x2522
-#endif
 
 extern "C" void func_ov002_0216c28c(void *arg0, int arg1);
 

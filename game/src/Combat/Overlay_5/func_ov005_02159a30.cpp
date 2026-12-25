@@ -1,8 +1,4 @@
-#if defined(jpn)
-#define LOW_REGION(j, u) (j)
-#else
 #define LOW_REGION(j, u) (u)
-#endif
 #include <globaldefs.h>
 #include "Resource/CharacterCreationUI.h"
 #include "Resource/StringList.h"
@@ -44,20 +40,6 @@ extern "C" ARM void BuildEquipMenuItemCommandText_ov005_02159a30(Struct_ov005_02
         entryCount--;
         isEquippedItem = 1;
     }
-#if defined(jpn)
-    for (int i = 0; i < entryCount; i++) {
-        if (isEquippedItem) {
-            if (i == 0)
-                AppendMenuEntry_02041b70(buffer, i, ((StringList*)(&equipMenuUI->unknown_df8_))->GetString(4));
-            else
-                AppendMenuEntry_02041b70(buffer, i, ((StringList*)(&equipMenuUI->unknown_df8_))->GetString((short)(i + 1)));
-        } else {
-            AppendMenuEntry_02041b70(buffer, i, ((StringList*)(&equipMenuUI->unknown_df8_))->GetString((short)i));
-        }
-        if (i != entryCount - 1)
-            AppendText_02042058(buffer, ((StringList*)(&equipMenuUI->unknown_df8_))->GetString(0x64));
-    }
-#else
     Struct_0201099c_3* stringList = &equipMenuUI->unknown_df8_;
     const char* separator = ((StringList*)(stringList))->GetString(0x64);
     int maxWidth = 0;
@@ -82,5 +64,4 @@ extern "C" ARM void BuildEquipMenuItemCommandText_ov005_02159a30(Struct_ov005_02
     equipMenuUI->nextHeight_f86_ = 7;
     equipMenuUI->nextX_f88_ = (0x20 - tileWidth) >> 1;
     equipMenuUI->nextY_f8a_ = 9;
-#endif
 }

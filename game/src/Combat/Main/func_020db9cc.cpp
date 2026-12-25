@@ -1,8 +1,5 @@
 #include <globaldefs.h>
 
-#if defined(jpn)
-#define func_020db9cc func_020dd3d4
-#endif
 
 extern "C" void SaveAndDisableVCounterInterrupt_020d8654(void);
 extern "C" void SetLoadingIndicatorRequest_020db264(void* indicator, int isShown, int isFadeWaitSkipped, int isScreenBlanked, int isMainScreenForced);

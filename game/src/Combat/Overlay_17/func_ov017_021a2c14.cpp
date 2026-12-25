@@ -17,11 +17,7 @@ struct Struct_02013fb4;
 struct NPCManager_0203dce4_2;
 struct Struct_ov017_021a2c14 { int unknown_0_; Vector3i position_4_; };
 struct Struct_ov017_021a2c14_2 { unsigned int flags_0_; unsigned char unknown_4_[0x10]; Struct_ov017_021a2c14* pSprite_14_; Object3D* pModelObject_18_; };
-#if defined(jpn)
-enum { Enum_ov017_021a2c14_1500 = 0x58c };
-#else
 enum { Enum_ov017_021a2c14_1500 = 0x5dc };
-#endif
 extern "C" void* GetNPCManager_0203cf4c();
 extern "C" int GetStoryChapter_0201079c(char*);
 extern "C" int GetStoryStep_020107d0(char*);

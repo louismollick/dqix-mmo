@@ -20,11 +20,7 @@ struct Struct_ov001_02160da8 {
     Struct_ov001_02160da8* unknown_34_;
 };
 struct Struct_ov001_02160da8_2 {
-    #if defined(jpn)
-    char unknown_0_[0xcc]; Struct_ov001_02160da8* unknown_d0_;
-#else
     char unknown1_0_[0xd0]; Struct_ov001_02160da8* unknown_d0_;
-#endif
     char unknown_d4_[0xf8 - 0xd4]; unsigned int unknown_f8_0_ : 27; unsigned int unknown_fb_3_ : 5;
     char unknown_fc_[0x116 - 0xfc]; signed char unknown_116_;
 };

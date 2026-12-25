@@ -10,25 +10,10 @@
 #include "Resource/PAC.h"
 #include "Resource/StringList.h"
 
-#if defined(jpn)
-#define func_020de848 func_020e01c4
-#endif
 
-#if defined(jpn)
-#define func_020c555c func_020c7028
-#endif
 
-#if defined(jpn)
-#define func_020c54a4 func_020c6f70
-#endif
 
-#if defined(jpn)
-#define func_02053c6c func_02054fe4
-#endif
 
-#if defined(jpn)
-#define func_020100bc func_0200ff18
-#endif
 
 struct GameResources;
 struct ItemTable_020deb08;
@@ -79,11 +64,7 @@ struct Struct_ov023_021e33b4 {
     char unknown_18_[0x2c - 0x18];
     SafeAllocator unknown_2c_;
     SafeAllocator unknown_40_;
-#if defined(jpn)
-    SafeAllocator unknown_54_;
-#else
     char unknown1_54_[0x68 - 0x54];
-#endif
     SafeAllocator spriteSetAllocator_68_;
     SafeAllocator layoutAllocator_7c_;
     SafeAllocator itemFileNamesAllocator_90_;
@@ -95,11 +76,7 @@ struct Struct_ov023_021e33b4 {
     Struct_ov023_021e33b4_3* pSpriteSet_c8_;
     char* pMetatiles_cc_;
     void* pSpriteList_d0_;
-#if defined(jpn)
-    char layout_d4_[0x11c - 0xd4];
-#else
     char layout_d4_[0x120 - 0xd4];
-#endif
     Struct_ov023_021e33b4_2* pCharacterModels_120_[2];
     Struct_ov023_021e33b4_2* pSwapModels_128_[2];
     char unknown_130_[0x138 - 0x130];
@@ -111,11 +88,7 @@ struct Struct_ov023_021e33b4 {
     signed char mode_4e5_;
     char unknown_4e6_[0x4fc - 0x4e6];
     int memberIndex_4fc_;
-#if defined(jpn)
-    char unknown1_4fc_[0x568 - 0x4fc];
-#else
     char unknown_500_[0x630 - 0x500];
-#endif
     int loadTaskId_630_;
     unsigned short flags_634_;
     void* unknown_638_;
@@ -132,26 +105,8 @@ extern const char data_ov023_021fdcb6[];
 extern const char data_ov023_021fdcc4[];
 extern const char data_ov023_021fdc94[];
 
-#if defined(jpn)
-#define data_020f2a40 data_020f2bcc
-#define data_ov023_021fd66c data_ov023_021fc936
-#define data_ov023_021fdca4 data_ov023_021fcf60
-#define data_ov023_021fdcc4 data_ov023_021fcf75
-#define data_ov023_021fdc94 data_ov023_021fcf50
-#define func_ov005_0215ae7c func_ov005_0215c33c
-struct Struct_ov005_02154da8_2;
-extern "C" void func_ov005_02154da8(Struct_ov005_02154da8_2*, int, int);
-extern const char* data_020f2bcc;
-extern const char data_ov023_021fc936[];
-extern const char data_ov023_021fcf60[];
-extern const char data_ov023_021fcf75[];
-extern const char data_ov023_021fcf50[];
-#define BATTLE_SIZE_021e33b4 0x3e9c
-#define SPRITE_COUNT_021e33b4 0xf
-#else
 #define BATTLE_SIZE_021e33b4 0x428c
 #define SPRITE_COUNT_021e33b4 0x10
-#endif
 
 extern "C" void* memset(void* arg0, int arg1, unsigned int arg2);
 extern "C" void* memcpy(void* arg0, const void* arg1, unsigned int arg2);
@@ -229,11 +184,7 @@ extern "C" ARM void LoadEquipMenu_ov023_021e33b4(Struct_ov023_021e33b4* equipMen
         if (UpdateFontLoad_02094b4c(GetFontLoader_02094a00()))
         {
             LoadCommonFieldResources_ov017_0219ba0c(resources, 1);
-#if defined(jpn)
-            equipMenu->loadTaskId_630_ = loader->QueueLoadGP1(gItemDataPath_020f2a38, NULL);
-#else
             equipMenu->loadTaskId_630_ = loader->QueueLoadFileInGP2(gItemDataPath_020f2a38, data_020f2a30, NULL);
-#endif
             equipMenu->step_4e4_++;
         }
     }
@@ -260,24 +211,16 @@ extern "C" ARM void LoadEquipMenu_ov023_021e33b4(Struct_ov023_021e33b4* equipMen
                 equipMenu->pEquipMenuUI_0_ = equipMenu->pMenuAllocator_10_->Allocate(BATTLE_SIZE_021e33b4);
                 func_ov005_02153ba4(equipMenu->pEquipMenuUI_0_);
                 func_ov005_02153954(equipMenu->pEquipMenuUI_0_, equipMenu->pMenuAllocator_10_, equipMenu->pFieldIconAllocator_c_);
-#if defined(jpn)
-                func_ov005_02154da8((Struct_ov005_02154da8_2*)equipMenu->pEquipMenuUI_0_, (int)fileData, fileSize);
-#else
                 func_ov004_02154da8(equipMenu->pEquipMenuUI_0_, fileData, fileSize);
-#endif
             }
 
             equipMenu->unknown_2c_.CreateTypeA(equipMenu->pMenuAllocator_10_->Allocate(0x800), 0x800);
             equipMenu->unknown_40_.CreateTypeA(equipMenu->pMenuAllocator_10_->Allocate(0x100), 0x100);
-#if defined(jpn)
-            equipMenu->unknown_54_.CreateTypeA(equipMenu->pMenuAllocator_10_->Allocate(0xc00), 0xc00);
-#else
             for (int i = 0; i < 2; i++)
             {
                 equipMenu->pConditionNames_640_[i] = equipMenu->unknown_2c_.Allocate(0x40);
                 memset(equipMenu->pConditionNames_640_[i], 0, 0x40);
             }
-#endif
 
             equipMenu->spriteSetAllocator_68_.CreateTypeA(equipMenu->pZoneAllocator_4_->Allocate(0x100), 0x100);
             equipMenu->pSpriteSet_c8_ = (Struct_ov023_021e33b4_3*)equipMenu->pZoneAllocator_4_->Allocate(0x54);
@@ -363,11 +306,7 @@ extern "C" ARM void LoadEquipMenu_ov023_021e33b4(Struct_ov023_021e33b4* equipMen
             for (int i = 0; i < SPRITE_COUNT_021e33b4; i++)
                 ((OBJSpriteSet::Metatile*)((Sprite_02043368_2*)(equipMenu->pMetatiles_cc_ + i * 0x28)))->Reset();
 
-#if defined(jpn)
-            equipMenu->loadTaskId_630_ = loader->QueueLoadFile(data_ov023_021fdca4, NULL);
-#else
             equipMenu->loadTaskId_630_ = loader->QueueLoadFileInGP2(data_ov023_021fdca4, data_ov023_021fdcb6, NULL);
-#endif
             equipMenu->step_4e4_++;
         }
     }
@@ -403,7 +342,6 @@ extern "C" ARM void LoadEquipMenu_ov023_021e33b4(Struct_ov023_021e33b4* equipMen
     }
     else if (equipMenu->step_4e4_ == 7)
     {
-#if !defined(jpn)
         Struct_ov023_021e33b4_4 noun;
         InitNoun_020e46c4(&noun);
         InitPartyMemberNoun_020e4bf4(&noun, GetProtagonistObjectIndex_020100a8(gameState));
@@ -416,7 +354,6 @@ extern "C" ARM void LoadEquipMenu_ov023_021e33b4(Struct_ov023_021e33b4* equipMen
             *(Struct_ov023_021e33b4_4**)messageWindow = &noun;
             func_02046608(messageWindow, 8, ((void*)((StringList*)(stringList))->GetString(0x226)), equipMenu->pConditionNames_640_[i], 0x100, 0, 0);
         }
-#endif
         equipMenu->loadTaskId_630_ = loader->QueueLoadFile(data_ov023_021fdcc4, NULL);
         equipMenu->step_4e4_++;
     }
@@ -461,9 +398,7 @@ extern "C" ARM void LoadEquipMenu_ov023_021e33b4(Struct_ov023_021e33b4* equipMen
         func_ov023_021e3d3c(equipMenu->layout_d4_, 0x12, 1);
         func_ov023_021e3d3c(equipMenu->layout_d4_, 0x1b, 1);
         func_ov023_021e3d3c(equipMenu->layout_d4_, 0x20, 1);
-#if !defined(jpn)
         func_ov023_021e2ce8(equipMenu->memberIndex_4fc_, equipMenu->pSpriteSet_c8_);
-#endif
         SetEquipMenuState_ov023_021e33a0((char*)equipMenu, equipMenu->mode_4e5_);
         equipMenu->step_4e4_ = 0;
         equipMenu->flags_634_ &= ~0x2000;

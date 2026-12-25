@@ -7,25 +7,10 @@
 #include "World/Zone3DTypes.h"
 #include "Resource/GameResources.h"
 
-#if defined(jpn)
-#define func_020d6c00 func_020d8608
-#endif
 
-#if defined(jpn)
-#define func_0206dfb0 func_0206f104
-#endif
 
-#if defined(jpn)
-#define func_0205ec34 func_0205ff20
-#endif
 
-#if defined(jpn)
-#define func_02046708 func_02047528
-#endif
 
-#if defined(jpn)
-#define func_0202ae18 func_0202a9d0
-#endif
 
 
 struct Struct_020236dc_5 : Struct_020236dc_2 {
@@ -61,9 +46,6 @@ extern "C" int GetProtagonistObjectIndex_020100a8(GameState*);
 extern "C" int GetFollowLineIndex_02039874(void*);
 extern "C" int func_0206dfb0(int, unsigned char*, int);
 extern "C" int func_02021394(Struct_02021394_2*, int, int, short*, short*);
-#if defined(jpn)
-#define data_020e704c data_020e78e8
-#endif
 extern unsigned short data_020e704c[];
 
 struct Struct_020236dc_4 {

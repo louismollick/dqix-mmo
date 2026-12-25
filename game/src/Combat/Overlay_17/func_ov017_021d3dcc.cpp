@@ -1,9 +1,6 @@
 #include <globaldefs.h>
 #include "GameState/GameState.h"
 
-#if defined(jpn)
-#define func_0202ae24 func_0202a9dc
-#endif
 
 struct LocalWireless_0202c1a4;
 extern "C" signed char GetOwnProtagonistObjectIndex_0202c1a4(struct LocalWireless_0202c1a4* wireless);
@@ -23,11 +20,7 @@ struct Struct_ov017_021d3dcc {
 
 // USA: func_ov017_021d3dcc
 extern "C" ARM void func_ov017_021d3dcc(int arg0, struct Struct_ov017_021d3dcc* arg1, GameState* arg2, int arg3, struct LocalWireless_0202c1a4* arg4) {
-#if defined(jpn)
- enum {Enum_ov017_021d3dcc_2112=0x860};
-#else
  enum {Enum_ov017_021d3dcc_2112=0x840};
-#endif
     if (GetOwnProtagonistObjectIndex_0202c1a4(arg4) != arg1->unknown_11_4_) {
         return;
     }

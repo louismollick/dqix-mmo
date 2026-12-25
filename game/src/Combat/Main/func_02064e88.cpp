@@ -2,12 +2,7 @@
 
 #include "Memory/SafeAllocator.h"
 
-#if defined(jpn)
-enum { Enum_02064e88_2112 = 0x860 };
-extern "C" char* strcpy(char*, const char*);
-#else
 enum { Enum_02064e88_2112 = 0x840 };
-#endif
 
 struct Struct_02064e88;
 
@@ -28,9 +23,6 @@ struct Struct_02064e88_3 {
     unsigned short unknown_0_;
     unsigned char unknown_2_;
     unsigned char unknown_3_;
-#if defined(jpn)
-    char unknown_4_[0xc];
-#endif
     char unknown1_4_[0xc];
     struct Struct_02064e88_3* unknown_10_;
 };
@@ -84,9 +76,7 @@ extern "C" ARM int func_02064e88(struct Struct_02064e88_3** arg0, void* arg1, Sa
     int var5;
     struct Struct_02064e88_3* var6;
     struct Struct_02064e88_2* var7[10];
-#if !defined(jpn)
     char var8[0x30];
-#endif
 
     var0 = GetZone3D_02012fe4();
     var1 = *var0;
@@ -106,12 +96,8 @@ extern "C" ARM int func_02064e88(struct Struct_02064e88_3** arg0, void* arg1, Sa
         }
         var6->unknown_0_ = var5;
         var6->unknown_2_ = var7[var4]->unknown_f_6_ ? 4 : 0;
-#if defined(jpn)
-        strcpy(var6->unknown_4_, (const char*)var7[var4]);
-#else
         __clear(var8, 0x30);
         func_02042764(var7[var4], var8, 1);
-#endif
         if (var7[var4]->unknown_2e_0_ == 0) {
             switch (var7[var4]->unknown_c_0_) {
             case 0: sprintf(var6->unknown1_4_, gMaleGuardianGuestSpriteName_020f0618); break;

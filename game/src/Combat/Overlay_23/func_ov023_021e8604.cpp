@@ -22,11 +22,7 @@ extern "C" void SetMessageNumberWidth_020465f0(unsigned char* window, int index,
 
 struct Struct_0201099c_3;
 
-#if defined(jpn)
-extern "C" void func_020474a8(void* arg0, unsigned char arg1, const char* arg2, char* arg3);
-#else
 extern "C" void func_02046608(int arg0, int arg1, void* arg2, void* arg3, int arg4, int arg5, unsigned char arg6);
-#endif
 
 struct Struct_ov023_021e8604_2 { char unknown_0_[0xf74]; int unknown_f74_; };
 
@@ -41,9 +37,5 @@ extern "C" ARM void func_ov023_021e8604(void* arg0) {
     SetMessageNumberAlignment_020465d8((unsigned char*)var3, 0, 1);
     SetMessageNumberWidth_020465f0((unsigned char*)var3, 0, 0xa);
     int var4 = ((int)((StringList*)(&var0->unknown_4c_))->GetString(2));
-#if defined(jpn)
-    func_020474a8(((void*)(var3)), 0xa, ((const char*)(var4)), var0->unknown_5d8_);
-#else
     func_02046608(var3, 0xa, ((void*)(var4)), var0->unknown_5d8_, 0x100, 0, 0);
-#endif
 }

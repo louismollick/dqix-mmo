@@ -103,11 +103,7 @@ extern "C" void ShowMenuLayoutWindow_02080c20(MenuLayout_0207fdcc_2* menuLayout,
 
 // USA: func_ov006_0215fb7c
 extern "C" ARM void func_ov006_0215fb7c(KrakPotMenu_ov006_02157a60* arg0) {
-#if defined(jpn)
-    void* var0 = *(void**)((char*)arg0 + 0xc);
-#else
     void* var0 = arg0->unknown_14_;
-#endif
     short var1 = 0x2f;
     switch (arg0->unknown_366_)
     {

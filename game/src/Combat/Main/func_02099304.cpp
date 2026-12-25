@@ -1,21 +1,12 @@
 #include <globaldefs.h>
 #include "Resource/Script.h"
 
-#if defined(jpn)
-#define func_0202ae18 func_0202a9d0
-#endif
 
 struct Struct_02099304 {
     unsigned int birthYear_0_0_ : 12;
     unsigned int birthMonth_1_4_ : 4;
     unsigned int birthDay_2_0_ : 5;
-#if defined(jpn)
-    unsigned int unknown_2_5_ : 4;
-    unsigned int gender_3_1_ : 1;
-    unsigned int unknown_3_2_ : 5;
-#else
     unsigned int unknown1_2_5_ : 10;
-#endif
     unsigned int isAgeShown_3_7_ : 1;
     int age_4_0_ : 9;
     signed char messageText_6_;
@@ -26,13 +17,8 @@ struct Struct_02046574_2;
 
 struct Struct_021098e8_2 {
     unsigned char textFlags_0_;
-#if defined(jpn)
-    Struct_02099304* pProfile_8_;
-    void* pText_4_;
-#else
     void* pText_4_;
     Struct_02099304* pProfile_8_;
-#endif
 };
 
 extern Struct_021098e8_2 data_021098e8;
@@ -77,17 +63,9 @@ extern "C" ARM int BuildProfileText_02099304(Struct_02099304* profile, char* pro
                     data_021098e8.textFlags_0_ |= 2;
                 } else if (today[1] == 0xc && today[2] == 0x19) {
                     data_021098e8.textFlags_0_ |= 8;
-#if defined(jpn)
-                } else if (profile->gender_3_1_ == 1 && today[1] == 2 && today[2] == 0xe) {
-                    data_021098e8.textFlags_0_ |= 4;
-                } else if (profile->gender_3_1_ == 0 && today[1] == 3 && today[2] == 0xe) {
-                    data_021098e8.textFlags_0_ |= 4;
-                }
-#else
                 } else if (today[1] == 2 && today[2] == 0xe) {
                     data_021098e8.textFlags_0_ |= 4;
                 }
-#endif
             }
         }
         if ((profileTextFlags & 1) && profile->messageText_6_ != 0) {

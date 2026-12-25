@@ -7,17 +7,8 @@
 #include "Input/Input.h"
 #include "Resource/GameResources.h"
 
-#if defined(jpn)
-#define func_0202ec84 func_0202e7f4
-#endif
 
-#if defined(jpn)
-#define func_0202ae18 func_0202a9d0
-#endif
 
-#if defined(jpn)
-#define func_020100bc func_0200ff18
-#endif
 
 struct Struct_0203402c;
 struct Struct_02015ef4;

@@ -2,11 +2,7 @@
 #include "GameState/GameState.h"
 #include "Resource/GameStrings.h"
 
-#if defined(jpn)
-enum { Enum_ov017_021a9454_92 = 0x28, Enum_ov017_021a9454_2456 = 0x868, Enum_ov017_021a9454_2464 = 0x870, Enum_ov017_021a9454_2482 = 0x7e2 };
-#else
 enum { Enum_ov017_021a9454_92 = 0x5c, Enum_ov017_021a9454_2456 = 0x998, Enum_ov017_021a9454_2464 = 0x9a0, Enum_ov017_021a9454_2482 = 0x9b2 };
-#endif
 
 struct Struct_0200ffc0;
 struct Struct_0214e34c;
@@ -66,13 +62,7 @@ extern "C" void ClearTimedMessageQueue_020d7aa0(struct TimedMessageQueue_020d7aa
 extern "C" void* GetShip_0200ffc0(struct Struct_0200ffc0* gameState);
 extern "C" void func_020a7f40(unsigned char* arg0);
 extern "C" int sprintf(char* arg0, const char* arg1, ...);
-#if defined(jpn)
-extern "C" void StartMessage_0204500c(void*, const char*, int);
-extern char data_ov017_021d7c28;
-extern char data_ov017_021d7c49;
-#else
 extern "C" void StartMessage_0204500c(void*, const char*, int, int);
-#endif
 extern "C" void SetCameraFlags_020a28a0(unsigned char* camera, unsigned char flags);
 extern "C" void ClearCameraFlags_020a28b0(unsigned char* camera, int flags);
 extern "C" int GetMessageChoice_020457e0(void* window);
@@ -98,24 +88,12 @@ extern "C" ARM void UpdateShipPromptTask_ov017_021a9454(Struct_ov017_021a9454_2*
         int isInsideBoatPrompt = task->isInsideBoatPrompt_10_;
         char* textBuffer = messageWindow->pTextBuffer_5c_;
         if (isInsideBoatPrompt == 0) {
-#if defined(jpn)
-            sprintf(textBuffer, &data_ov017_021d7c28);
-#else
             sprintf(textBuffer, (const char*)((int)GetGameString((eGameString)(0x3a))));
-#endif
         } else {
-#if defined(jpn)
-            sprintf(textBuffer, &data_ov017_021d7c49);
-#else
             sprintf(textBuffer, (const char*)((int)GetGameString((eGameString)(0x3b))));
-#endif
             task->destinationZoneId_c_ = 0x170c;
         }
-#if defined(jpn)
-        StartMessage_0204500c(messageWindow, textBuffer, 0);
-#else
         StartMessage_0204500c(messageWindow, textBuffer, 0, 0xe3);
-#endif
         messageWindow->hasTextSound_19b2_ = 0;
         messageWindow->isOpen_998_ = 1;
         SetCameraFlags_020a28a0((unsigned char*)followCamera, 2);

@@ -1,13 +1,8 @@
 #include <globaldefs.h>
 #include "Resource/ActionDataTables.h"
 
-#if defined(jpn)
-#define REGION_OFFSET_0 0xdc
-#define REGION_OFFSET_1 0x1e4
-#else
 #define REGION_OFFSET_0 0x9c
 #define REGION_OFFSET_1 0x1a4
-#endif
 
 extern "C" void* FindActionData_02079e2c(char* actionTables, int actionId);
 

@@ -20,8 +20,6 @@ extern "C" ARM int func_ov004_02154618(void* arg0) {
     unsigned char var4, var5;
     GetWardrobeCompletionCounts_ov004_021546c0(gWardrobeCompletion_ov004_021707c0, var1, var2, &var4, &var5);
     SetMenuNumberLabelValue_ov023_021f64a8(arg0, 0x38, var5, 0xf);
-#if !defined(jpn)
     MoveMenuObjectToEmptyTextLabel_ov004_021536e0(arg0, 0x38, 0x19);
-#endif
     return 0;
 }

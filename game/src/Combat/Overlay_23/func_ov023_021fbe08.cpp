@@ -1,9 +1,6 @@
 #include <globaldefs.h>
 #include "Memory/SafeAllocator.h"
 
-#if defined(jpn)
-#define func_020de848 func_020e01c4
-#endif
 
 extern "C" void InitMenuObjectBase_ov023_021f6ed8(void*);
 extern "C" void func_020de848(void* arg0);

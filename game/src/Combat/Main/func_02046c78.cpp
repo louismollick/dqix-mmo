@@ -1,8 +1,5 @@
 #include <globaldefs.h>
 
-#if defined(jpn)
-#define func_02046c78 func_02047a98
-#endif
 
 struct Struct_02046c78_2 {
     char unknown_0_[4];

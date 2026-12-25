@@ -7,30 +7,11 @@ struct Struct_0203a588_2;
 struct MessageWindow_020444e0 {
     char unknown_0_[0x38];
     void* unknown_38_;
-#if defined(jpn)
-    char unknown_3c_[0x868 - 0x3c];
-#else
     char unknown1_3c_[0x998 - 0x3c];
-#endif
     void* unknown_998_;
 };
 
 struct Struct_ov000_02160c84 {
-#if defined(jpn)
-    char unknown_0_[0xe24];
-    int unknown_ea8_;
-    char unknown_e28_[0x371c - 0xe28];
-    char unknown_3760_[0x5768 - 0x371c];
-    void* pAllocationWindows_5574_;
-    void* unknown_576c_;
-    char unknown_5770_[0x5778 - 0x5770];
-    struct Struct_ov023_021d8c60* pResultPanel_5588_;
-    char unknown_577c_[0x57bc - 0x577c];
-    void* pAccoladeDisplay_55cc_;
-    char unknown_57c0_[0x57e4 - 0x57c0];
-    unsigned int flags_55f4_;
-    char unknown_57e8_[0x71ec - 0x57e8];
-#else
     char unknown1_0_[0xea8];
     int unknown_ea8_;
     char unknown_eac_[0x3760 - 0xeac];
@@ -44,7 +25,6 @@ struct Struct_ov000_02160c84 {
     char unknown_55d0_[0x55f4 - 0x55d0];
     unsigned int flags_55f4_;
     char unknown_55f8_[0x6ffc - 0x55f8];
-#endif
     char unknown_6ffc_[1];
 };
 
@@ -71,11 +51,9 @@ extern "C" ARM void DrawBattleScene2D_ov000_02160c84(struct Struct_ov000_02160c8
         if (battleScene->pAllocationWindows_5574_) {
             DrawBattleUIBackground_ov000_02175480(battleScene->unknown_3760_);
             DrawSkillPointAllocationWindows_ov013_02184a58(battleScene->pAllocationWindows_5574_);
-#if !defined(jpn)
             if (battleScene->pSkillEntriesPanel_5578_) {
                 DrawSkillEntriesPanelSkillIcons_ov013_02187784(battleScene->pSkillEntriesPanel_5578_);
             }
-#endif
         } else if (battleScene->pResultPanel_5588_) {
             DrawBattleUIBackground_ov000_02175480(battleScene->unknown_3760_);
             RedrawTextWindows_ov023_021d8c60(battleScene->pResultPanel_5588_);

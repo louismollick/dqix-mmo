@@ -1,9 +1,6 @@
 #include <globaldefs.h>
 #include "Graphics/GlyphBitmapContext.h"
 
-#if defined(jpn)
-#define func_0202920c func_02028dc4
-#endif
 
 // USA: func_0202920c
 extern "C" ARM void func_0202920c(int arg0, int arg1, int arg2, int arg3, int arg4) {

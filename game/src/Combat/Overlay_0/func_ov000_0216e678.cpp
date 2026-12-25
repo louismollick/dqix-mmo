@@ -89,7 +89,3 @@ extern "C" ARM void StartActorTargetCamera_ov000_0216e678(Struct_ov000_0216e678*
     } else camera->shotsSinceRandomOrbit_25c_++;
 }
 
-void force_emission_of_vector3_copy_assignment_operator(Vector3fix* a)
-{
-    *a = *a;
-}

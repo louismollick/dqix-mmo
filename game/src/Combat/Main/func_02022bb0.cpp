@@ -1,18 +1,11 @@
 #include "Filesystem/BackgroundLoader.h"
 #include <globaldefs.h>
 
-#if defined(jpn)
-#define func_02022bb0 func_02022644
-#endif
 
 extern "C" void RemoveLoadTask_02022b90(void *subScreenDisplay, int *taskId);
 
 struct Struct_02022bb0 {
-#if defined(jpn)
-    char unknown_0_[0x90c];
-#else
     char unknown1_0_[0x9b8];
-#endif
     unsigned char unknown_9b8_;
     char unknown_9b9_[8];
     unsigned char unknown_9c1_;
@@ -25,11 +18,7 @@ struct Struct_02022bb0 {
     int unknown_9d0_;
     int unknown_9d4_;
     int unknown_9d8_[8];
-#if defined(jpn)
-    char unknown_94c_[4];
-#else
     int unknown_9f8_;
-#endif
     int unknown_9fc_;
     int unknown_a00_;
     int unknown_a04_;
@@ -59,10 +48,8 @@ extern "C" ARM void func_02022bb0(void *arg0) {
 
     BackgroundLoader::GetInstance()->RemoveTask(var0->unknown_9cc_);
     var0->unknown_9cc_ = -1;
-#if !defined(jpn)
     BackgroundLoader::GetInstance()->RemoveTask(var0->unknown_9f8_);
     var0->unknown_9f8_ = -1;
-#endif
     BackgroundLoader::GetInstance()->RemoveTask(var0->unknown_9d0_);
     var0->unknown_9d0_ = -1;
     BackgroundLoader::GetInstance()->RemoveTask(var0->unknown_9d4_);

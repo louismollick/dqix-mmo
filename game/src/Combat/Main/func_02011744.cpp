@@ -1,10 +1,6 @@
 #include <globaldefs.h>
 
-#if defined(jpn)
-enum { Enum_02011744_25572 = 0x6184, Enum_02011744_1104 = 0x1d0 };
-#else
 enum { Enum_02011744_25572 = 0x63e4, Enum_02011744_1104 = 0x450 };
-#endif
 #include "Grotto/Main/TreasureMapMetadata.h"
 #include "NitroSDK/Memory.h"
 

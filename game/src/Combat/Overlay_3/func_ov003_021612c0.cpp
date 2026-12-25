@@ -1,18 +1,5 @@
 #include <globaldefs.h>
 
-#if defined(jpn)
-enum { Enum_ov003_021612c0_54 = 0x2a };
-enum { Enum_ov003_021612c0_776 = 0x1f0 };
-enum { Enum_ov003_021612c0_804 = 0x20c };
-enum { Enum_ov003_021612c0_912 = 0x278 };
-enum { Enum_ov003_021612c0_808 = 0x210 };
-enum { Enum_ov003_021612c0_1136 = 0x298 };
-enum { Enum_ov003_021612c0_916 = 0x27c };
-enum { Enum_ov003_021612c0_1160 = 0x2b0 };
-enum { Enum_ov003_021612c0_1142 = 0x29e };
-enum { Enum_ov003_021612c0_1180 = 0x2c4 };
-enum { Enum_ov003_021612c0_1162 = 0x2b2 };
-#else
 enum { Enum_ov003_021612c0_54 = 0x36 };
 enum { Enum_ov003_021612c0_776 = 0x308 };
 enum { Enum_ov003_021612c0_804 = 0x324 };
@@ -24,7 +11,6 @@ enum { Enum_ov003_021612c0_1160 = 0x488 };
 enum { Enum_ov003_021612c0_1142 = 0x476 };
 enum { Enum_ov003_021612c0_1180 = 0x49c };
 enum { Enum_ov003_021612c0_1162 = 0x48a };
-#endif
 
 struct MenuLayout_0207fdcc_2 {
     char unknown_0_[Enum_ov003_021612c0_54];

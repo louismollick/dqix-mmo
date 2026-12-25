@@ -13,11 +13,7 @@ struct Struct_ov025_021e30e8 { char unknown_0_[8]; unsigned int durationMs_8_; u
 
 // USA: RunBACTWaitCommand_ov025_021e30e8
 extern "C" ARM int RunBACTWaitCommand_ov025_021e30e8(struct Struct_ov025_021e30e8* command) {
-#if defined(jpn)
- enum {Enum_ov025_021e30e8_28624=0x71c0};
-#else
  enum {Enum_ov025_021e30e8_28624=0x6fd0};
-#endif
     GameState* var0 = GameState::GetInstance();
     if (command->durationMs_8_ <= *(unsigned int*)((char*)&data_ov025_021ef988 + 0x34)) {
         if (command->unknown_c_ != 0) {

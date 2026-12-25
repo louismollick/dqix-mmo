@@ -2,17 +2,9 @@
 #include "GameState/GameState.h"
 #include "Input/Input.h"
 
-#if defined(jpn)
-#define func_02053c6c func_02054fe4
-#endif
 
-#if defined(jpn)
-#define RG(u, j) (j)
-#define OBJ (menu + 0xe20)
-#else
 #define RG(u, j) (u)
 #define OBJ (menu + 0x2c8 + 0xc00)
-#endif
 
 class GameState;
 struct Struct_ov002_0215624c_11;
@@ -69,9 +61,7 @@ extern "C" ARM void UpdateTacticsWindow_ov002_02167998(char *menu) {
     GameState *gameState = GameState::GetInstance();
     int step     = *(int *) (menu + RG(0x1bc0, 0x1a88));
     if (step == 0) {
-#if !defined(jpn)
         menu[0x1c34] = 0;
-#endif
         for (int i = 0; i < 5; i++) {
             SetTextWindowVisible_0205def8((struct Struct_ov002_02155960_3 *) windowManager, 0, gTacticsHiddenWindowIds_ov002_0216cc98[i]);
         }
@@ -82,9 +72,7 @@ extern "C" ARM void UpdateTacticsWindow_ov002_02167998(char *menu) {
         OpenTacticsWindows_ov002_0215f6a4(menu);
         (*(int *) (menu + RG(0x1bc0, 0x1a88)))++;
         LoadPartyColorContrastColors_ov002_02161a8c();
-#if !defined(jpn)
         func_ov002_021619b4(*(signed char *) (menu + 0x1c20), *(int *) (menu + 0x1a68), *(int *) (menu + 0x1bd8));
-#endif
         return;
     }
     if (step != 1) return;
@@ -118,12 +106,7 @@ extern "C" ARM void UpdateTacticsWindow_ov002_02167998(char *menu) {
         if (row < *(signed char *) (menu + RG(0x1c73, 0x1b37))) {
             menu[RG(0x1c20, 0x1ae8)] = *(signed char *) (menu + row + RG(0x1c6e, 0x1b32));
         }
-#if defined(jpn)
-        RebuildMenuWindowText_ov002_0215b9a4(menu, 0x1b, 0);
-        RebuildMenuWindowText_ov002_0215b9a4(menu, 0x1c, 0);
-#else
         menu[0x1c34] = 1;
-#endif
     }
     isLastRow  = row == *(signed char *) (menu + RG(0x1c73, 0x1b37));
     isMemberRow = !isLastRow;

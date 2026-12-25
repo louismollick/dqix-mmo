@@ -13,11 +13,7 @@ struct Struct_02053dd0_3 {
 struct Struct_02053dd0 {
     char unknown_0_[0x138];
     struct Struct_02053dd0_2* unknown_138_;
-#if defined(jpn)
-    char unknown_13c_[0x54];
-#else
     char unknown1_13c_[0x60];
-#endif
     struct Struct_02053dd0_3* unknown_19c_;
 };
 

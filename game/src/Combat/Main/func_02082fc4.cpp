@@ -1,10 +1,6 @@
 #include <globaldefs.h>
 
-#if defined(jpn)
-enum { Enum_02082fc4_2384 = 0x8b8 };
-#else
 enum { Enum_02082fc4_2384 = 0x950 };
-#endif
 
 #include "Combat/ResourceScriptEntry.h"
 #include "Filesystem/BackgroundLoader.h"

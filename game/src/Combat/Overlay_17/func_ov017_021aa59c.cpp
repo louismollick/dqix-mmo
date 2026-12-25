@@ -12,17 +12,8 @@
 #include "Graphics/BGLayer.h"
 #include "Resource/PAC.h"
 
-#if defined(jpn)
-#define func_020d6c00 func_020d8608
-#endif
 
-#if defined(jpn)
-#define func_0202ae18 func_0202a9d0
-#endif
 
-#if defined(jpn)
-#define func_02046c78 func_02047a98
-#endif
 
 struct AllocatorUnion;
 struct Struct_0201bdac_4;
@@ -71,11 +62,7 @@ extern "C" void LoadFileTables_020a0c0c(void);
 extern "C" void InitKeyRepeat_02081ee4(struct KeyRepeat_02081ee4* keyRepeat, struct RepeatedKey_02081ee4_2* repeatedKey);
 extern "C" void InitTextWindow_0204c684(void* textWindow);
 extern "C" void SetTextWindowBuffers_0204c7a8(struct TextWindow_0204c7a8* window, SafeAllocator* allocator, int characterData, unsigned int screenDataSize);
-#if defined(jpn)
-extern "C" void func_02080654(struct Struct_0207f914* arg0, int arg1, int arg2);
-#else
 extern "C" void func_0207f914(struct Struct_0207f914* arg0, int arg1, int arg2, int arg3);
-#endif
 extern "C" int UpdateMenuLayoutLoad_0207f9f4(void* menuLayout);
 extern "C" void SetMenuLayoutWindowArray_0207f7f0(struct MenuLayout_0207f7f0* menuLayout, struct TextWindow_0207f7f0_2* windows, int windowCount);
 extern "C" void ClearMenuLayoutBGScreenData_0207fcb8(struct MenuLayout_0207fcb8* menuLayout);
@@ -105,14 +92,9 @@ extern "C" void ResetMusic_0209c20c(struct Struct_02109bf4_3* manager);
 
 extern AllocatorUnion gMainHeap_02114e20;
 extern struct SoundEffectManager_02108760 gSoundEffectManager_02108760;
-#if defined(jpn)
-extern char data_ov017_021d7ddc[];
-extern char data_ov017_021d7def[];
-#else
 extern char data_ov017_021d7870[];
 extern char data_ov017_021d7883[];
 extern char data_ov017_021d789c[];
-#endif
 
 struct Struct_02109bf4_10 {
     char unknown_0_[0xd0];
@@ -126,11 +108,7 @@ struct Struct_ov017_021aa59c {
 
 struct Struct_ov017_021aa59c_2 {
     unsigned short currentZoneID_0_;
-#if defined(jpn)
-    char unknown_2_[0x27c2];
-#else
     char unknown1_2_[0x2782];
-#endif
     short shipFeatureId_2784_;
     short shipZoneId_2786_;
     unsigned char isShipAtSea_2788_;
@@ -205,11 +183,7 @@ extern "C" ARM void UpdateDeadPartyMenuTask_ov017_021aa59c(Struct_ov017_021aa59c
         task->pCharacterData_8_ = task->allocator_24_.Allocate(0x1400);
         task->pTextWindows_20_ = (TextWindow_0207f7f0_2*)task->allocator_24_.Allocate(0x1c0);
         task->pBGLayers_1c_ = (BGLayer_02020cb8*)task->allocator_24_.Allocate(0x40);
-#if defined(jpn)
-        task->pMenuLayout_18_ = (MenuLayout_0207f7f0*)task->allocator_24_.Allocate(0x34);
-#else
         task->pMenuLayout_18_ = (MenuLayout_0207f7f0*)task->allocator_24_.Allocate(0x40);
-#endif
         task->pKeyRepeat_3c_ = task->allocator_24_.Allocate(0xc);
         task->pRepeatedKey_40_ = (Struct_ov017_021aa59c*)task->allocator_24_.Allocate(4);
         InitKeyRepeat_02081ee4((KeyRepeat_02081ee4*)task->pKeyRepeat_3c_, (RepeatedKey_02081ee4_2*)task->pRepeatedKey_40_);
@@ -237,11 +211,7 @@ extern "C" ARM void UpdateDeadPartyMenuTask_ov017_021aa59c(Struct_ov017_021aa59c
         BG1CNT = (BG1CNT & 0x43) | 0x1e00;
         BG2CNT = (BG2CNT & 0x43) | 0x1f00;
         ColorEffect_ConfigureAlphaBlend(0x04000050, 4, 1, 10, 6);
-#if defined(jpn)
-        task->loadTaskId_50_ = backgroundLoader->QueueLoadFile(data_ov017_021d7ddc, NULL);
-#else
         task->loadTaskId_50_ = backgroundLoader->QueueLoadFile(data_ov017_021d7870, NULL);
-#endif
         task->step_14_ = 1;
     } else if (step == 1) {
         if (backgroundLoader->GetTaskStatus(task->loadTaskId_50_) != 0) {
@@ -259,11 +229,7 @@ extern "C" ARM void UpdateDeadPartyMenuTask_ov017_021aa59c(Struct_ov017_021aa59c
             backgroundLoader->RemoveTask(task->loadTaskId_50_);
             task->loadTaskId_50_ = -1;
             ResetMenuLayout_0207f84c(task->pMenuLayout_18_);
-#if defined(jpn)
-            func_02080654((Struct_0207f914*)task->pMenuLayout_18_, (int)&task->allocator_24_, (int)data_ov017_021d7def);
-#else
             func_0207f914((Struct_0207f914*)task->pMenuLayout_18_, (int)&task->allocator_24_, (int)data_ov017_021d7883, (int)data_ov017_021d789c);
-#endif
             task->step_14_ = 2;
         }
     } else if (step == 2) {

@@ -24,7 +24,3 @@ extern "C" ARM void CenterMenuTextLabel_ov004_0215e574(void* menu, int id, int w
     label->inline_ov004_0215e574_8(position);
 }
 
-void force_emission_of_vector3_copy_assignment_operator(Vector3fix* a)
-{
-    *a = *a;
-}

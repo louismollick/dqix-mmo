@@ -45,11 +45,7 @@ extern "C" ARM int RunRemoveNPCScriptCommand_ov001_0215f740(void* args) {
         int npcData = GetNPCData_02040528(&npc->flags_0_);
         struct NPCSpriteCache_0204027c_2* spriteCache = (struct NPCSpriteCache_0204027c_2*)GetNPCSpriteCache_0203d004(npcManager);
         char spriteFileName[0x10];
-#if defined(jpn)
-        sprintf(spriteFileName, gNPCSpriteFileNameFormat_ov001_021657d4, npcData + 16);
-#else
         sprintf(spriteFileName, gNPCSpriteFileNameFormat_ov001_021657d4, npcData + 4);
-#endif
         int spriteSlotIndex = FindNPCSpriteSlotByName_02040404(spriteCache, spriteFileName);
         ReleaseNPCSpriteSlot_0204039c((struct Struct_0204039c*)spriteCache, spriteSlotIndex);
     } else {

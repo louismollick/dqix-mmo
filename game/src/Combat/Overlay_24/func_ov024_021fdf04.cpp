@@ -2,9 +2,6 @@
 #include "std_library_functions.h"
 #include "Combat/Main/BattleList.h"
 
-#if defined(jpn)
-#define func_02053c6c func_02054fe4
-#endif
 
 struct Struct_ov024_021fdf04 {
     PrimaryCombatStats primaryStats_0_;
@@ -32,18 +29,10 @@ struct Struct_ov024_021fdf04_8 {
     unsigned char unknown_6_[0x138 - 6];
     Struct_ov024_021fdf04* pCurrentStats_138_;
     unsigned char unknown_13c_[0x144 - 0x13c];
-#if defined(jpn)
-    union {
-        Struct_ov024_021fdf04_7* pMonsterData_144_;
-        unsigned char* pPartyMemberData_150_;
-    };
-    unsigned char unknown_148_[0x17c - 0x148];
-#else
     Struct_ov024_021fdf04_7* pMonsterData_144_;
     unsigned char unknown1_148_[0x150 - 0x148];
     unsigned char* pPartyMemberData_150_;
     unsigned char unknown_154_[0x17c - 0x154];
-#endif
     unsigned char groupIndex_17c_;
     unsigned char inline_ov024_021fdf04() const { return groupIndex_17c_; }
 };

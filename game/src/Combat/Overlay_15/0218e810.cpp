@@ -4,9 +4,6 @@
 #include "NitroSDK/Graphics3D/Graphics3D.h"
 #include "NitroSDK/Graphics.h"
 
-#if defined(jpn)
-#define func_02031234 func_02030d6c
-#endif
 
 Nitro3DRenderContext* GetModel3DContext(Model3D* model);
 extern "C" void func_02031234(int arg0);

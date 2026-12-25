@@ -2,9 +2,6 @@
 #include "GameState/GameState.h"
 #include "Graphics/TextureArena.h"
 
-#if defined(jpn)
-#define func_02013750 func_02013518
-#endif
 
 extern "C" unsigned int GetZoneAndSavedCamera_02010768(void*);
 extern "C" unsigned int func_02013750(void*, int);
@@ -13,11 +10,7 @@ extern "C" unsigned int GetZone3D_02012fe4();
 
 // USA: func_ov001_02163c60
 extern "C" ARM int func_ov001_02163c60(void) {
-#if defined(jpn)
-    enum { Enum_ov001_02163c60_76 = 0x6c, Enum_ov001_02163c60_80 = 0x70 };
-#else
     enum { Enum_ov001_02163c60_76 = 0x4c, Enum_ov001_02163c60_80 = 0x50 };
-#endif
     unsigned int var0;
     unsigned int var1 = (unsigned int)GameState::GetInstance();
     unsigned int var2 = GetZone3D_02012fe4();

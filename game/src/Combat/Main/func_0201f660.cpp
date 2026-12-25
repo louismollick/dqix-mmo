@@ -1,10 +1,6 @@
 #include <globaldefs.h>
 
-#if defined(jpn)
-enum { Enum_0201f660_8 = 0x4, Enum_0201f660_16 = 0xc, Enum_0201f660_1876 = 0x6a8 };
-#else
 enum { Enum_0201f660_8 = 0x8, Enum_0201f660_16 = 0x10, Enum_0201f660_1876 = 0x754 };
-#endif
 
 #include "Memory/SafeAllocator.h"
 #include "Resource/Script.h"

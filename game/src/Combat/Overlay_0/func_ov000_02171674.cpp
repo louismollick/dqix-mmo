@@ -1,10 +1,6 @@
 #include <globaldefs.h>
 
-#if defined(jpn)
-enum { Enum_ov000_02171674_156 = 0xdc };
-#else
 enum { Enum_ov000_02171674_156 = 0x9c };
-#endif
 
 // USA: GetPanelSpell_ov000_02171674
 extern "C" ARM int GetPanelSpell_ov000_02171674(void* panel, int index) {

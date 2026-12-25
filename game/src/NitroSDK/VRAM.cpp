@@ -1,11 +1,6 @@
 #include "NitroSDK/VRAM.h"
 #include "NitroSDK/Graphics.h"
 
-#if defined(jpn)
-#define data_02111222 data_02110ec2
-
-#define func_020c9a88 func_020cb554
-#endif
 
 extern unsigned short data_02111222;
 

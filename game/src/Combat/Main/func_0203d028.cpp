@@ -14,23 +14,7 @@ extern unsigned char g_fileScratchSpace[0x30000] __attribute__((aligned(4)));
 #include "GameState/GameState.h"
 #include "Graphics/TextureArena.h"
 
-#if defined(jpn)
-#define func_020d6c00 func_020d8608
-#endif
 
-#if defined(jpn)
-#define func_020daf90 func_020dc998
-#define data_020efdc4 data_020efcdc
-#define data_020efdda data_020efcf2
-#define data_020efde9 data_020efd01
-#define data_020efdf0 data_020efd08
-#define data_020efe08 data_020efd20
-#define data_020efe0e data_020efd26
-#define data_020efe20 data_020efd38
-#define data_020efe27 data_020efd3f
-#define data_020efe30 data_020efd48
-#define data_020efe38 data_020efd50
-#endif
 struct Struct_0203d028_5 {
     char unknown_0_[6];
     unsigned char npcId_6_;
@@ -39,11 +23,7 @@ struct Struct_0203d028_2 {
     int unknown_0_;
     int unknown_4_;
     struct Struct_0203d028_3* unknown_8_[0xe9];
-#if defined(jpn)
-    char unknown_3ac_[0x7c38 - 0x3ac];
-#else
     char unknown1_3ac_[0x7e78 - 0x3ac];
-#endif
     struct Struct_0203d028_5 unknown_7e78_;
     struct Struct_0203d028_5* inline_0203d028() { return &unknown_7e78_; }
 };
@@ -264,9 +244,6 @@ struct Struct_0203d028_23 {
     unsigned short npcId_0_;
     unsigned char npcType_2_;
     unsigned char unknown_3_;
-#if defined(jpn)
-    char unknown_4_[0xc];
-#endif
     char resourceName_4_[12];
     struct Struct_0203d028_23* pNext_10_;
 };
@@ -337,12 +314,7 @@ extern "C" ARM void CreateZoneNPCs_0203d028(struct Struct_0203d028_25* npcManage
     GameResources* gameResources = GetGameResources();
     struct Struct_0203d028_23* npcData = (struct Struct_0203d028_23*)GetFirstNPCData_020652c8(&npcManager->npcDataList_90_);
     struct Struct_0203d028_8* zone = GetZone3D_02012fe4();
-#if defined(jpn)
-    char* var4 = (char*)zone + 0x860;
-#define GLOBAL_SUB var4
-#else
 #define GLOBAL_SUB ((char*)zone + 0x840)
-#endif
     unsigned int* globalFlags = func_020d6c00();
     unsigned int zoneId = *(unsigned short*)zone;
     void* halo = 0;
@@ -403,11 +375,7 @@ extern "C" ARM void CreateZoneNPCs_0203d028(struct Struct_0203d028_25* npcManage
             ((TextureArena*)(textureArena))->Save();
         }
         else if (npcData->npcType_2_ == 4) {
-#if defined(jpn)
-            unsigned char* memberData = ((struct Struct_0203d028_7*)(var4 + 0x1000))->pMemberData_b5c_;
-#else
             unsigned char* memberData = zone->inline_0203d028_2()->pMemberData_b5c_;
-#endif
             int memberIndex = 5;
             struct Struct_0203d028_12* guest = func_0209854c((struct Struct_0203d028_12*)GLOBAL_SUB, npcData->npcId_0_);
             if (guest != 0) {
@@ -435,13 +403,8 @@ extern "C" ARM void CreateZoneNPCs_0203d028(struct Struct_0203d028_25* npcManage
                     modelLoadTask[3] = 1;
 
                     char* var31 = (char*)gameResources + 0x3000;
-#if defined(jpn)
-                    void* modelLoadQueue = *(void**)(var31 + 0x4f0);
-                    void* queue = *(void**)(var31 + 0x4f4);
-#else
                     void* modelLoadQueue = *(void**)(var31 + 0x700);
                     void* queue = *(void**)(var31 + 0x704);
-#endif
                     BackgroundLoader* loader = BackgroundLoader::GetInstance();
 
                     while (GetQueueHeadType_02046b24((struct QueueNode_02015438**)modelLoadQueue) == 0x13) {
@@ -490,12 +453,7 @@ extern "C" ARM void CreateZoneNPCs_0203d028(struct Struct_0203d028_25* npcManage
             BackgroundLoader::FreeAllocationsGlobal();
 
             GPCReadPair reader;
-#if defined(jpn)
-            GPCReadPair* var40 = &reader;
-#define PAIR (*var40)
-#else
 #define PAIR reader
-#endif
             ZeroInitGPCPointer(&PAIR.pGPCFile);
             PAIR.ZeroInitializeMachine();
 

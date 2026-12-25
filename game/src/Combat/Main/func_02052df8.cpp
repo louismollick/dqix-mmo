@@ -5,11 +5,7 @@ struct Struct_02052df8_2 {
     short equippedItems_488_[1];
 };
 struct Struct_02052df8 {
-#if defined(jpn)
-    char unknown_0_[0x144];
-#else
     char unknown1_0_[0x150];
-#endif
     struct Struct_02052df8_2* pPartyMemberData_150_;
 };
 

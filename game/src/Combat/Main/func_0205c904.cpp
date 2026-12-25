@@ -1,13 +1,7 @@
 #include <globaldefs.h>
-#if defined(jpn)
-#define FIRST_FLAG 0x1c3
-#define SECOND_FLAG 0x1c4
-#define TIMED_STATE 0x1804
-#else
 #define FIRST_FLAG 0x233
 #define SECOND_FLAG 0x234
 #define TIMED_STATE 0x19e0
-#endif
 
 extern "C" unsigned char* GetMessageWindow_020421a0(void);
 extern "C" void SetMessageWindowFrameRect_02042b10(void* messageWindow, void* frameRect);

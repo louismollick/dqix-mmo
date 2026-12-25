@@ -1,15 +1,8 @@
 #include <globaldefs.h>
 #include "Graphics/OBJSpriteSet.h"
 
-#if defined(jpn)
-#define LOW_REGION(j, u) (j)
-#else
 #define LOW_REGION(j, u) (u)
-#endif
 
-#if defined(jpn)
-#define func_ov008_0218aee4 func_ov008_0218bb50
-#endif
 
 struct TextWindow_0205d0e0 {
     char unknown_0_[0xa8];

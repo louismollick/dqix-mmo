@@ -8,9 +8,6 @@
 #include "Resource/GameResources.h"
 #include "Graphics/BGLayer.h"
 
-#if defined(jpn)
-#define func_020100bc func_0200ff18
-#endif
 
 struct BGLayer_0204b010;
 struct BGLayer_02020cb8_3;
@@ -118,7 +115,3 @@ extern "C" ARM void EndEnemyAppearance_ov003_0217c7a0(Struct_ov003_0217c7a0_2* l
     }
 }
 
-void force_emission_of_vector3_copy_assignment_operator(Vector3fix* a)
-{
-    *a = *a;
-}

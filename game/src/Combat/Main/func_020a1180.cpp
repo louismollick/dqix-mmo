@@ -3,9 +3,6 @@
 #include "Memory/SafeAllocator.h"
 #include "Resource/Script.h"
 
-#if defined(jpn)
-#define func_020d2ff0 func_020d4a54
-#endif
 
 struct Struct_020a1180 {
     unsigned int id_0_0_ : 9;

@@ -8,11 +8,7 @@ extern "C" unsigned char func_020119cc(void* arg0);
 
 // USA: func_ov004_021658b0
 extern "C" ARM int func_ov004_021658b0(void* arg0) {
-#if defined(jpn)
-    enum { Enum_ov004_021658b0_1134 = 0x1ee };
-#else
     enum { Enum_ov004_021658b0_1134 = 0x46e };
-#endif
     void* var0 = GameState::GetInstance();
     unsigned char var1 = GetTreasureMapRequest_02011930(var0, NULL, NULL, NULL);
     if (var1 != 0) {

@@ -11,9 +11,6 @@
 #include "Resource/PAC.h"
 #include "Resource/StringList.h"
 
-#if defined(jpn)
-#define func_020c54a4 func_020c6f70
-#endif
 
 struct Struct_ov014_02184f78 {
     Struct_ov014_02184f78* pNextItem_0_;
@@ -114,12 +111,8 @@ extern "C" void Set3DClearColorAndDepth_020c5588(int, int, int, int, int);
 extern "C" int GetMonsterListItemCount_02097420(Struct_02097420*);
 extern "C" Struct_ov014_02184f78* GetMonsterListItems_02097418(Struct_02097418*);
 extern "C" void CopyCapitalizedText_0206819c(const char*, char*, int);
-#if defined(jpn)
-extern "C" void func_02080654(Struct_0207f914*, int, int);
-#else
 extern "C" void func_0207f914(Struct_0207f914*, int, int, int);
 extern "C" void SetMenuLayoutTextAlignment_02080798(void*, int, int);
-#endif
 extern "C" void func_020abf38(void*);
 extern "C" void SetMenuLayoutWindowArray_0207f7f0(MenuLayout_0207f7f0*, TextWindow_0207f7f0_2*, int);
 
@@ -131,12 +124,6 @@ void func_ov014_02187488(Struct_ov014_02186bc8* arg0);
 Struct_ov014_02184f78* FilterAndSortMonsterList_020974b0(Struct_020974b0* monsterList, int family, int, bool isSortedByName, int, short* outItemCount);
 }
 
-#if defined(jpn)
-extern const char data_ov014_0218a51c[];
-extern const char data_ov014_0218a534[];
-extern const char data_ov014_0218a551[];
-extern const char data_ov014_0218a567[];
-#else
 extern const char data_ov014_0218970c[];
 extern const char data_ov014_02189722[];
 extern const char data_ov014_02189734[];
@@ -144,7 +131,6 @@ extern const char data_ov014_0218974d[];
 extern const char data_ov014_02189754[];
 extern const char data_ov014_0218976a[];
 extern const char data_ov014_02189784[];
-#endif
 
 // USA: LoadDefeatedMonsterListMenu_ov014_02187568
 extern "C" ARM void LoadDefeatedMonsterListMenu_ov014_02187568(Struct_ov014_02186bc8* defeatedMonsterList)
@@ -170,11 +156,7 @@ extern "C" ARM void LoadDefeatedMonsterListMenu_ov014_02187568(Struct_ov014_0218
     }
     else if (defeatedMonsterList->stateStep_17b_ == 2)
     {
-#if defined(jpn)
-        defeatedMonsterList->loadTaskId_168_ = backgroundLoader->QueueLoadFile(data_ov014_0218a51c, NULL);
-#else
         defeatedMonsterList->loadTaskId_168_ = backgroundLoader->QueueLoadFileInGP2(data_ov014_0218970c, data_ov014_02189722, NULL);
-#endif
         defeatedMonsterList->stateStep_17b_++;
     }
     else if (defeatedMonsterList->stateStep_17b_ == 3)
@@ -196,7 +178,6 @@ extern "C" ARM void LoadDefeatedMonsterListMenu_ov014_02187568(Struct_ov014_0218
     }
     else if (defeatedMonsterList->stateStep_17b_ == 4)
     {
-#if !defined(jpn)
         int itemCount = GetMonsterListItemCount_02097420((Struct_02097420*)&defeatedMonsterList->monsterList_a4_);
         Struct_ov014_02184f78* monsterListItem = GetMonsterListItems_02097418((Struct_02097418*)&defeatedMonsterList->monsterList_a4_);
         for (int i = 0; i < itemCount; i++, monsterListItem++)
@@ -205,7 +186,6 @@ extern "C" ARM void LoadDefeatedMonsterListMenu_ov014_02187568(Struct_ov014_0218
             CopyCapitalizedText_0206819c(monsterListItem->pName_8_, capitalizedName, 0);
             sprintf((char*)monsterListItem->pName_8_, capitalizedName);
         }
-#endif
         BG0CNTSUB = (BG0CNTSUB & (3 | 0x40)) | (0x1d << 8);
         BG1CNTSUB = (BG1CNTSUB & (3 | 0x40)) | (0x1e << 8);
         BG2CNTSUB = (BG2CNTSUB & (3 | 0x40)) | (0x1f << 8) | (2 << 2);
@@ -218,11 +198,7 @@ extern "C" ARM void LoadDefeatedMonsterListMenu_ov014_02187568(Struct_ov014_0218
         {
             SafeAllocator* layoutAllocators = defeatedMonsterList->pAllocators_b4_;
             layoutAllocators[2].Reset();
-#if defined(jpn)
-            func_02080654((Struct_0207f914*)defeatedMonsterList->pMenuLayout_c0_, (int)&layoutAllocators[2], (int)data_ov014_0218a534);
-#else
             func_0207f914((Struct_0207f914*)defeatedMonsterList->pMenuLayout_c0_, (int)&layoutAllocators[2], (int)data_ov014_02189734, (int)data_ov014_0218974d);
-#endif
             defeatedMonsterList->stateStep_17b_++;
         }
     }
@@ -236,17 +212,11 @@ extern "C" ARM void LoadDefeatedMonsterListMenu_ov014_02187568(Struct_ov014_0218
     }
     else if (defeatedMonsterList->stateStep_17b_ == 7)
     {
-#if !defined(jpn)
         SetMenuLayoutTextAlignment_02080798(defeatedMonsterList->pMenuLayout_c0_, 6, 1);
-#endif
         defeatedMonsterList->spriteSet_f8_.isSubScreen_50_ = 1;
         defeatedMonsterList->spriteSet_f8_.inline_ov008_02188d74(defeatedMonsterList->pMetatiles_d4_, 8);
         defeatedMonsterList->spriteSet_f8_.pSpriteList_3c_ = defeatedMonsterList->pSpriteList_d8_;
-#if defined(jpn)
-        defeatedMonsterList->loadTaskId_168_ = backgroundLoader->QueueLoadFile(data_ov014_0218a551, NULL);
-#else
         defeatedMonsterList->loadTaskId_168_ = backgroundLoader->QueueLoadFile(data_ov014_02189754, NULL);
-#endif
         defeatedMonsterList->stateStep_17b_++;
     }
     else if (defeatedMonsterList->stateStep_17b_ == 8)
@@ -276,11 +246,7 @@ extern "C" ARM void LoadDefeatedMonsterListMenu_ov014_02187568(Struct_ov014_0218
     else if (defeatedMonsterList->stateStep_17b_ == 9)
     {
         ((StringList*)((StringTable_0201099c_14*)&defeatedMonsterList->stringList_e0_))->Reset();
-#if defined(jpn)
-        defeatedMonsterList->loadTaskId_168_ = backgroundLoader->QueueLoadFile(data_ov014_0218a567, NULL);
-#else
         defeatedMonsterList->loadTaskId_168_ = backgroundLoader->QueueLoadFileInGP2(data_ov014_0218976a, data_ov014_02189784, NULL);
-#endif
         defeatedMonsterList->stateStep_17b_++;
     }
     else if (defeatedMonsterList->stateStep_17b_ == 10)

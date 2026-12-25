@@ -2,9 +2,6 @@
 #include "GameState/GameState.h"
 #include "std_library_functions.h"
 
-#if defined(jpn)
-#define func_02053c6c func_02054fe4
-#endif
 
 struct Struct_ov017_02191508 {
     unsigned int unknown_0_0_ : 10;
@@ -14,11 +11,7 @@ struct Struct_ov017_02191508 {
 };
 
 struct Struct_ov017_02191508_2 {
-#if defined(jpn)
-    char name_0_[0xd];
-#else
     char name_0_[0x12];
-#endif
 
     unsigned char level_12_;
     unsigned char spellId_13_;
@@ -73,17 +66,12 @@ extern "C" ARM void ApplyNPCCompanionRecord_ov017_02191508(int memberIndex, Stru
     if (strcmp(memberData->name_3c_, companionRecord->name_0_) == 0) {
         savedHP = partyMemberBase->pStatus_130_->currHP_4_;
     }
-#if defined(jpn)
-    sprintf(memberData->name_3c_, gStringFormat_020ef078, companionRecord->name_0_);
-
-#else
     if (companionRecord != NULL) {
         sprintf(memberData->name_3c_, gStringFormat_020ef078, companionRecord->name_0_);
     } else {
         sprintf(memberData->name_3c_, gStringFormat_020ef078, memberData->name_3c_);
     }
 
-#endif
     Struct_ov017_02191508_3 levelEntry;
     levelEntry.requiredExperience_0_0_ = 0;
     levelEntry.skillPoints_4_7_ = 0;

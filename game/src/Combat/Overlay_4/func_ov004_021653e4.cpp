@@ -2,21 +2,12 @@
 #include "GameState/GameState.h"
 #include "Resource/Brightness.h"
 
-#if defined(jpn)
-enum { Enum_ov004_021653e4_2292=0x9f4,Enum_ov004_021653e4_6144=0x1900 };
-#else
 enum { Enum_ov004_021653e4_2292=0x8f4,Enum_ov004_021653e4_6144=0x1800 };
-#endif
 
 extern "C" void* GetMenuObjectList_ov011_021849c8(void* menu);
 extern "C" void* FindMenuObjectById_ov023_021f6880(void*, int);
-#if defined(jpn)
-extern "C" unsigned int func_ov023_021f6f10(void* arg0);
+extern "C" int func_ov023_021f6f10(void* arg0);
 #define NODE_KIND_CALL func_ov023_021f6f10
-#else
-extern "C" int func_ov024_021f6f10(void* arg0);
-#define NODE_KIND_CALL func_ov024_021f6f10
-#endif
 struct Struct_ov004_02164670;
 extern char* gTreasureMapScreen_ov004_02171010;
 struct Struct_ov004_0216351c;
@@ -47,11 +38,7 @@ fastpath: {
 swappath: {
     char* var6 = gTreasureMapScreen_ov004_02171010;
     short* var7 = (short*)(var6 + 0xf6 + Enum_ov004_021653e4_6144);
-    #if defined(jpn)
-    short* var8 = (short*)(var6 + 0x1f8 + 0x1800);
-#else
     short* var8 = (short*)(var6 + 0xf8 + Enum_ov004_021653e4_6144);
-#endif
     GetMenuGridPage_ov004_0216351c((struct Struct_ov004_0216351c*)var1, var7, var8);
     RefreshTreasureMapList_ov004_02164084(arg0);
     return 0;

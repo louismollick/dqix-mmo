@@ -1,20 +1,10 @@
-#if defined(jpn)
-enum { Enum_ov017_021d1a18_10100 = 0x27b4, Enum_ov017_021d1a18_10112 = 0x27c0 };
-#else
 enum { Enum_ov017_021d1a18_10100 = 0x2774, Enum_ov017_021d1a18_10112 = 0x2780 };
-#endif
 
 #include <globaldefs.h>
 #include "GameState/GameState.h"
 #include "Resource/GameResources.h"
 
-#if defined(jpn)
-#define func_0202ae24 func_0202a9dc
-#endif
 
-#if defined(jpn)
-#define func_0202ae18 func_0202a9d0
-#endif
 
 struct LocalWireless_0202c1a4 {
     char unknown_0_[0x1038];

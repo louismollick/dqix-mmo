@@ -16,21 +16,7 @@
 #include "World/Zone3D.h"
 #include "World/Zone3DTypes.h"
 
-#if defined(jpn)
-#define func_020c555c func_020c7028
-#endif
 
-#if defined(jpn)
-#define func_020d8524 func_020d9e88
-#define data_020e7968 data_020e82c4
-#define data_020e7974 data_020e82d0
-#define data_020e7980 data_020e82dc
-#define data_020e7990 data_020e82ec
-#define data_020e9a50 data_020e9b5c
-#define data_020efda4 data_020efcbc
-#define data_020efdad data_020efcc5
-#define data_020efdb8 data_020efcd0
-#endif
 
 struct Struct_0203f008;
 

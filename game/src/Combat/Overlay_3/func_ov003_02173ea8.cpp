@@ -1,11 +1,6 @@
 #include <globaldefs.h>
-#if defined(jpn)
-enum { Enum_ov003_02173ea8_236 = 0xe8 };
-enum { Enum_ov003_02173ea8_238 = 0xea };
-#else
 enum { Enum_ov003_02173ea8_236 = 0xec };
 enum { Enum_ov003_02173ea8_238 = 0xee };
-#endif
 
 extern "C" int* GetNoticeQueue_020936f8(void);
 extern "C" void DrawWirelessIconAndNotice_02093f68(char* noticeQueue);

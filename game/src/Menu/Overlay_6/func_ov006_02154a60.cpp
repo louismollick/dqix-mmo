@@ -1,34 +1,12 @@
-#if defined(jpn)
-#define R(j,u) (j)
-#define data_0210a00c data_02109cc4
-#define data_ov005_0215cd74 data_ov005_0215e154
-#define data_ov006_0215ff6c data_ov006_021612d0
-#define func_ov005_021556e4 func_ov005_02156cd4
-#define func_ov005_02158878 func_ov005_02159e70
-#define func_ov005_0215cb4c func_ov005_0215df2c
-#else
 #define R(j,u) (u)
-#endif
 #include <globaldefs.h>
 #include "World/Object3D.h"
 #include "NitroSDK/Graphics3D/RenderConfig.h"
 #include "GameState/GameState.h"
 
-#if defined(jpn)
-#define func_0203be40 func_0203b898
-#endif
 
-#if defined(jpn)
-#define func_0203bd08 func_0203b760
-#endif
 
-#if defined(jpn)
-#define func_0202ec84 func_0202e7f4
-#endif
 
-#if defined(jpn)
-#define func_020100bc func_0200ff18
-#endif
 
 struct Struct_ov006_02154a60 {
     char unknown_0_[0x14];

@@ -1,93 +1,5 @@
 #include "Resource/StringList.h"
 
-#if defined(jpn)
-#include <globaldefs.h>
-#include "GameState/GameState.h"
-
-struct Struct_0201099c_3;
-struct Struct_ov023_021d9290_3 {
-    char unknown_0_[8];
-    char name_8_[0xc];
-};
-
-struct Struct_ov023_021d9290_2 {
-    Struct_0201099c_3* pStringList_0_;
-    char unknown_4_[0xc0 - 4];
-    short unknown_c0_;
-    short windowHeight_c2_;
-    char unknown_c4_[0xdc - 0xc4];
-    int experienceGains_dc_[4];
-    char unknown_ec_[0x119 - 0xec];
-    unsigned char gainCount_119_;
-    char unknown_11a_[0x120 - 0x11a];
-    Struct_ov023_021d9290_3* pMemberRecords_120_;
-    unsigned char partyOrder_124_[4];
-    unsigned char partyOrderCount_128_;
-};
-
-extern "C" int GetMessageWindow_020421a0(void);
-extern "C" int func_020420e8(char*, int);
-extern "C" int AppendYOffsetTag_02041b00(char*, int);
-extern "C" void __clear(void*, int);
-extern "C" Struct_ov023_021d9290_3* func_ov023_021d994c(Struct_ov023_021d9290_2*, int);
-extern "C" int AppendText_02042058(char*, const char*);
-extern "C" void ClearMessageParams_02046380(int);
-extern "C" void SetMessageString_02046574(int, int, void*);
-extern "C" void SetMessageNumber_020465c0(int, int, int);
-extern "C" void func_020474a8(int, int, char*, char*);
-
-// JPN: BuildExperienceEarnedText_ov023_021d9290
-extern "C" ARM void BuildExperienceEarnedText_ov023_021d9290(Struct_ov023_021d9290_2* resultPanel, char* textBuffer, unsigned char rowCount) {
-    if (!textBuffer) return;
-
-    GameState::GetInstance();
-    int messageWindow = GetMessageWindow_020421a0();
-
-    AppendText_02042058(textBuffer, (const char*)(((int)((StringList*)(resultPanel->pStringList_0_))->GetString(0x75f8))));
-
-    int hasRow = 0;
-    int windowHeight = resultPanel->windowHeight_c2_;
-    int gainCount = resultPanel->gainCount_119_;
-    unsigned char* partyOrder = resultPanel->partyOrder_124_;
-    int partyOrderCount = resultPanel->partyOrderCount_128_;
-    signed char rowGap = (signed char)(((windowHeight << 3) - (gainCount * 10 + 0x1d)) / (gainCount - 1));
-
-    if (resultPanel->pMemberRecords_120_ == NULL) return;
-
-    for (int i = 0; i < partyOrderCount; i++) {
-        if (resultPanel->experienceGains_dc_[i] != 0 && rowCount != 0) {
-            Struct_ov023_021d9290_3* memberRecord = func_ov023_021d994c(resultPanel, partyOrder[i]);
-            if (memberRecord != NULL) {
-                char rowText[0x100];
-                __clear(rowText, 0x100);
-                if (hasRow != 0) {
-                    AppendText_02042058(textBuffer, (const char*)(((int)((StringList*)(resultPanel->pStringList_0_))->GetString(0))));
-                    AppendYOffsetTag_02041b00(textBuffer, rowGap);
-                }
-                ClearMessageParams_02046380(messageWindow);
-                SetMessageString_02046574(messageWindow, 0, memberRecord->name_8_);
-                int var16 = resultPanel->experienceGains_dc_[i];
-                int var17 = 0;
-                do {
-                    var16 /= 10;
-                    var17++;
-                } while (var16 != 0);
-                SetMessageNumber_020465c0(messageWindow, 0, 0xaa - (var17 * 8 + 10));
-                SetMessageNumber_020465c0(messageWindow, 1, resultPanel->experienceGains_dc_[i]);
-                func_020474a8(messageWindow, 0xc, (char*)(((int)((StringList*)(resultPanel->pStringList_0_))->GetString(0x75f9))), rowText);
-                AppendText_02042058(textBuffer, rowText);
-                hasRow = 1;
-                rowCount = rowCount - 1;
-            }
-        }
-    }
-
-    if (hasRow == 0) {
-        func_020420e8(textBuffer, ((windowHeight << 3) - 0x1a) / 2 + 0x10);
-        AppendText_02042058(textBuffer, (const char*)(((int)((StringList*)(resultPanel->pStringList_0_))->GetString(0x75fa))));
-    }
-}
-#else
 struct Struct_0201099c_3;
 struct Struct_ov023_021d9290_3 {
     unsigned char unknown_0_;
@@ -207,4 +119,3 @@ extern "C" ARM void BuildExperienceEarnedText_ov023_021d9290(char* resultPanel, 
         AppendText_02042058(textBuffer, emptyText);
     }
 }
-#endif

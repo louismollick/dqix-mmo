@@ -1,18 +1,6 @@
-#if defined(jpn)
-#define R(j,u) (j)
-#define data_ov001_02164ca4 data_ov001_02166270
-#define data_ov028_021d9aa0 data_ov028_021da400
-#define func_ov014_0218854c func_ov014_0218942c
-#define func_ov014_021885bc func_ov014_0218948c
-#define func_ov015_02191f04 func_ov015_02192a48
-#else
 #define R(j,u) (u)
-#endif
 #include <globaldefs.h>
 
-#if defined(jpn)
-#define func_020c9be0 func_020cb6ac
-#endif
 
 
 struct Struct_ov027_021e33e0 {

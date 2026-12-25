@@ -1,8 +1,5 @@
 #include <globaldefs.h>
 
-#if defined(jpn)
-#define func_020d1234 func_020d2d00
-#endif
 
 int DisableIRQInterrupts();
 extern "C" void func_020d1144(unsigned int arg0, unsigned int arg1, unsigned int arg2);

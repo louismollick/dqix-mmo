@@ -3,11 +3,7 @@
 
 // USA: UpdateAccoladeBanner_ov023_021ecbe8
 extern "C" ARM void UpdateAccoladeBanner_ov023_021ecbe8(char* arg0) {
-#if defined(jpn)
-    enum { Enum_ov023_021ecbe8_580 = 0x15c };
-#else
     enum { Enum_ov023_021ecbe8_580 = 0x244 };
-#endif
     if (!(*(unsigned short*)(arg0 + 0x438) & 0x40)) return;
 
     unsigned char bannerState = *(unsigned char*)(arg0 + 0x433);

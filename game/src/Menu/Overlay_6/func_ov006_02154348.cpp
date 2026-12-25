@@ -1,20 +1,14 @@
 #include "Combat/MenuNodeChain.h"
 #include <globaldefs.h>
 
-#if defined(jpn)
-enum { Enum_ov006_02154348_1948 = 0x718, Enum_ov006_02154348_76 = 0x48, Enum_ov006_02154348_64 = 0x34 };
-#else
 enum { Enum_ov006_02154348_1948 = 0x79c, Enum_ov006_02154348_76 = 0x4c, Enum_ov006_02154348_64 = 0x40 };
-#endif
 
 #include "Memory/SafeAllocator.h"
 #include "Graphics/BGLayer.h"
 #include "Graphics/OBJSpriteSet.h"
 
 struct Struct_ov006_02154348 {
-#if !defined(jpn)
     char unknown_0_[0x180];
-#endif
     SafeAllocator* unknown_180_;
     SafeAllocator* unknown_184_;
     SafeAllocator* unknown_188_;

@@ -1,12 +1,7 @@
 #include "Combat/TryApplyElemFields.h"
 #include <globaldefs.h>
 
-#if defined(jpn)
-enum { Enum_ov005_02159274_3684 = 0xe60, Enum_ov005_02159274_2400 = 0x800, Enum_ov005_02159274_3812 = 0xee0 };
-#define func_ov005_02157b74 func_ov005_0215916c
-#else
 enum { Enum_ov005_02159274_3684 = 0xe64, Enum_ov005_02159274_2400 = 0x960, Enum_ov005_02159274_3812 = 0xee4 };
-#endif
 
 #include <std_library_functions.h>
 #include <GameState/GameState.h>
@@ -44,11 +39,7 @@ struct Struct_ov005_02159274_3 {
     char* pTextBuffer_e10_;
     char unknown_e14_[Enum_ov005_02159274_3684 - 0xe14];
     void* pYesNoWindow_e64_;
-#if defined(jpn)
-    char unknown1_e64_[0x2d08 - Enum_ov005_02159274_3684 - 4];
-#else
     char unknown_e68_[0x2d90 - Enum_ov005_02159274_3684 - 4];
-#endif
     Struct_ov005_02159274_2 itemSlots_2d90_[24];
     char unknown_3030_[0x3daa - 0x3030];
     unsigned char bagIconStep_3daa_;
@@ -128,9 +119,7 @@ extern "C" ARM void UpdateEquipMenuItemDiscard_ov005_02159274(Struct_ov005_02159
                         BuildEquipMenuMessage_ov005_02158b3c(equipMenuUI, equipMenuUI->pTextBuffer_e10_);
                         SetTextWindowText_0205d5d0(
                             (TextWindowManager_0205d5d0*)((char*)equipMenuUI + Enum_ov005_02159274_3812), 0, (int)equipMenuUI->pTextBuffer_e10_, 1
-#if !defined(jpn)
                             , 0
-#endif
                         );
                         equipMenuUI->itemCommand_3ddf_ = 4;
                         equipMenuUI->commandStep_3ddc_ = 0;
@@ -158,9 +147,7 @@ extern "C" ARM void UpdateEquipMenuItemDiscard_ov005_02159274(Struct_ov005_02159
                 }
                 SetTextWindowText_0205d5d0(
                     (TextWindowManager_0205d5d0*)((char*)equipMenuUI + Enum_ov005_02159274_3812), 0, (int)equipMenuUI->pTextBuffer_e10_, 1
-#if !defined(jpn)
                             , 0
-#endif
                         );
             } else if (discardType == 2) {
                 equipMenuUI->messageCode_3dd1_ = 9;
@@ -168,9 +155,7 @@ extern "C" ARM void UpdateEquipMenuItemDiscard_ov005_02159274(Struct_ov005_02159
                 BuildEquipMenuMessage_ov005_02158b3c(equipMenuUI, equipMenuUI->pTextBuffer_e10_);
                 SetTextWindowText_0205d5d0(
                     (TextWindowManager_0205d5d0*)((char*)equipMenuUI + Enum_ov005_02159274_3812), 0, (int)equipMenuUI->pTextBuffer_e10_, 1
-#if !defined(jpn)
                             , 0
-#endif
                         );
                 equipMenuUI->commandStep_3ddc_++;
                 return;
@@ -180,9 +165,7 @@ extern "C" ARM void UpdateEquipMenuItemDiscard_ov005_02159274(Struct_ov005_02159
                 BuildEquipMenuMessage_ov005_02158b3c(equipMenuUI, equipMenuUI->pTextBuffer_e10_);
                 SetTextWindowText_0205d5d0(
                     (TextWindowManager_0205d5d0*)((char*)equipMenuUI + Enum_ov005_02159274_3812), 0, (int)equipMenuUI->pTextBuffer_e10_, 1
-#if !defined(jpn)
                             , 0
-#endif
                         );
             }
             equipMenuUI->itemCommand_3ddf_ = 4;
@@ -226,9 +209,7 @@ extern "C" ARM void UpdateEquipMenuItemDiscard_ov005_02159274(Struct_ov005_02159
                     BuildEquipMenuMessage_ov005_02158b3c(equipMenuUI, equipMenuUI->pTextBuffer_e10_);
                     SetTextWindowText_0205d5d0(
                         (TextWindowManager_0205d5d0*)((char*)equipMenuUI + Enum_ov005_02159274_3812), 0, (int)equipMenuUI->pTextBuffer_e10_, 1
-#if !defined(jpn)
                             , 0
-#endif
                         );
                     equipMenuUI->itemCommand_3ddf_ = 4;
                     equipMenuUI->commandStep_3ddc_ = 0;
@@ -257,9 +238,7 @@ extern "C" ARM void UpdateEquipMenuItemDiscard_ov005_02159274(Struct_ov005_02159
             }
             SetTextWindowText_0205d5d0(
                 (TextWindowManager_0205d5d0*)((char*)equipMenuUI + Enum_ov005_02159274_3812), 0, (int)equipMenuUI->pTextBuffer_e10_, 1
-#if !defined(jpn)
                             , 0
-#endif
                         );
             equipMenuUI->itemCommand_3ddf_ = 4;
             equipMenuUI->commandStep_3ddc_ = 0;

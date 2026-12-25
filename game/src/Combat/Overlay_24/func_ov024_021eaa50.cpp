@@ -3,9 +3,6 @@
 #include "GameState/GameState.h"
 #include "Combat/Overlay_0/GetCombatantByID.h"
 
-#if defined(jpn)
-#define data_ov024_021fe748 data_ov024_021fef14
-#endif
 
 struct Struct_ov024_021ea4d0;
 struct Struct_ov024_021eaa50;

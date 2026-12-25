@@ -1,9 +1,6 @@
 #include <globaldefs.h>
 #include "Resource/GameResources.h"
 
-#if defined(jpn)
-#define func_020d6c00 func_020d8608
-#endif
 
 extern "C" int GetScriptValueAsInt_ov017_021d60f4(void* value);
 struct GlobalFlags_02038598_4;

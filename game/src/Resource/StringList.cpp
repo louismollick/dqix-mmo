@@ -4,10 +4,6 @@
 #include <globaldefs.h>
 #include <asmhacks.h>
 
-#if defined(jpn)
-#define func_02072aa8 func_02073c38
-#define func_020da150 func_020dbb58
-#endif
 
 extern "C"
 {
@@ -16,13 +12,8 @@ extern "C"
     char* func_020da150(SafeAllocator*, const char*);
 }
 
-#if defined(jpn)
-void* GetNAT(const char* natFilename, unsigned int* outLength, short unused);
-bool CopyAndReplaceFilename(char* dst, const char* src, short unused);
-#else
 void* GetNAT(const char* natFilename, unsigned int* outLength, short unused, const char* gp2Filename);
 bool CopyAndReplaceFilename(char* dst, const char* src, short unused);
-#endif
 
 static int IndexPredicate(const StringList::TableEntry* entry)
 {
@@ -381,22 +372,6 @@ bool StringList::NATData::VerifySize(const void* argData, unsigned int predicted
     return trueLength == predictedLength;
 }
 
-#ifdef jpn
-bool StringList::LoadSubsetFromFile(SafeAllocator* alloc, const char* natFilename,
-    const short* searchIndices, unsigned short numSearchIndices, short fileNumber, bool requireLock)
-{
-    if (requireLock)
-        BackgroundLoader::AddLockGlobal();
-    
-    unsigned int natLength;
-    void* nat = GetNAT(natFilename, &natLength, fileNumber);
-    bool success = LoadSubsetFromMemory(alloc, nat, natLength, searchIndices, numSearchIndices);
-
-    if (requireLock)
-        BackgroundLoader::RemoveLockGlobal();
-    return success;
-}
-#endif
 
 bool StringList::UnknownFunction_020e03f0(void* ptr)
 {
@@ -460,45 +435,33 @@ char* GetStringFromNAT(char* buffer, void* nat, unsigned int natLength, int idx)
 
 char* GetStringFromNAT(char* buffer, const char* natFilename, int idx,
     short number, bool requireLock
-#if !defined(jpn)
     , const char* gp2Filename
-#endif
 ){
     if (buffer == NULL || natFilename == NULL || idx < 0)
         return NULL;
     if (requireLock)
         BackgroundLoader::AddLockGlobal();
     unsigned int natLength;
-#if defined(jpn)
-    GetNAT(natFilename, &natLength, number);
-    char* result = GetStringFromNAT(buffer, g_fileScratchSpace, natLength, idx);
-#else
     void* nat = GetNAT(natFilename, &natLength, number, gp2Filename);
     char* result = GetStringFromNAT(buffer, nat, natLength, idx);
-#endif
     if (requireLock)
         BackgroundLoader::RemoveLockGlobal();
     return result;
 }
 
 void* GetNAT(const char* natFilename, unsigned int* outLength, short number
-#if !defined(jpn)
     , const char* gp2Filename
-#endif
 ){
     if (natFilename == NULL)
         return NULL;
     *outLength = 0;
     char replacedNatName[64];
     CopyAndReplaceFilename(replacedNatName, natFilename, number);
-#if !defined(jpn)
     if (gp2Filename == NULL)
     {
-#endif
         LoadFileIntoMemory(replacedNatName, g_fileScratchSpace, outLength);
         if (*outLength != 0)
             return g_fileScratchSpace;
-#if !defined(jpn)
     }
     else
     {
@@ -506,7 +469,6 @@ void* GetNAT(const char* natFilename, unsigned int* outLength, short number
         if (extraction != NULL)
             return extraction;
     }
-#endif
     return NULL;
 }
 

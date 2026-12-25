@@ -2,11 +2,7 @@
 
 extern "C" void CopyJoinRequest_ov017_02195214(void* destination, void* source);
 
-#if defined(jpn)
-static const int kCountOffset=0x40d0, kEntriesOffset=0x40d1;
-#else
 static const int kCountOffset=0x42f0, kEntriesOffset=0x42f1;
-#endif
 
 // USA: func_ov017_0219531c
 extern "C" ARM int func_ov017_0219531c(void* arg0, void* arg1) {

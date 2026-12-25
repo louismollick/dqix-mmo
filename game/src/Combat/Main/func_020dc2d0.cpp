@@ -3,13 +3,7 @@
 #include "Grotto/Main/GrottoStruct.h"
 #include "Resource/GameResources.h"
 
-#if defined(jpn)
-#define func_020d6c00 func_020d8608
-#endif
 
-#if defined(jpn)
-#define func_0202ae18 func_0202a9d0
-#endif
 
 extern "C" {
     void* func_0202ae18(GrottoStruct* arg0);
@@ -34,11 +28,7 @@ extern "C" void* func_020d6c00(void);
 extern "C" void ClearGlobalFlags_020466f4(struct GlobalFlags_02038598_4* globalFlags, unsigned int mask);
 extern "C" int IsTypeInQueue_02046b60(struct Queue_02038598_5* queue, int type);
 
-#if defined(jpn)
-enum { Enum_020dc2d0_1788 = 0x4ec };
-#else
 enum { Enum_020dc2d0_1788 = 0x6fc };
-#endif
 
 // USA: RestartMapDisplay_020dc2d0
 extern "C" ARM void RestartMapDisplay_020dc2d0(int modeOverride) {

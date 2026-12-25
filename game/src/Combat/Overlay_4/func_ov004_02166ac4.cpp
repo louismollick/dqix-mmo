@@ -1,27 +1,15 @@
 #include <globaldefs.h>
 
-#if defined(jpn)
-enum { Enum_ov004_02166ac4_2402 = 0x790 };
-#else
 enum { Enum_ov004_02166ac4_2402 = 0x962 };
-#endif
 
 #include "Filesystem/BackgroundLoader.h"
 #include "Memory/SafeAllocator.h"
 #include "std_library_functions.h"
 
-#if defined(jpn)
-#define func_0205ec34 func_0205ff20
-#endif
 
 
-#if defined(jpn)
-extern char* gQuestList_ov004_0217101c[2];
-#define CurrentBase0217101c gQuestList_ov004_0217101c[1]
-#else
 extern char* gQuestList_ov004_0217101c;
 #define CurrentBase0217101c gQuestList_ov004_0217101c
-#endif
 extern "C" void* func_0205ec34(void);
 extern "C" int* GetQuestManager_02094d6c(void);
 extern "C" int GetMessageWindow_020421a0(void);

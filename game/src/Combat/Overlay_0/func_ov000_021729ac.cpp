@@ -9,17 +9,8 @@
 #include "Resource/PAC.h"
 #include "Resource/StringList.h"
 
-#if defined(jpn)
-#define func_ov017_021b8478 func_ov017_021b8988
-#endif
 
-#if defined(jpn)
-#define func_020de848 func_020e01c4
-#endif
 
-#if defined(jpn)
-#define func_0203bd08 func_0203b760
-#endif
 
 extern "C" void* func_0203bd08(void);
 extern "C" unsigned short GetSubBGVRAMBanks(void);
@@ -166,37 +157,17 @@ struct Struct_ov000_021729ac_8 {
     int step_908_;
     int loadTaskId_90c_;
 
-#if defined(jpn)
-    char unknown_910_[0x1b78 - 0x910];
-#else
     char unknown1_910_[0x1a78 - 0x910];
-#endif
 
     SafeAllocator allocators_1a78_[6];
 
-#if defined(jpn)
-    char unknown_1bf0_[0x1c0c - 0x1bf0];
-#else
     char unknown_1af0_[0x1b54 - 0x1af0];
-#endif
 
-#if defined(jpn)
-    char panelTexts_1b54_[2][0x38];
-#else
     char panelTexts_1b54_[2][0x18];
-#endif
 
-#if defined(jpn)
-    char unknown_1c7c_[5][0x38];
-#else
     char labelTexts_1b84_[9][0x18];
-#endif
 
-#if defined(jpn)
-    char unknown_1d94_[0x1faa - 0x1d94];
-#else
     char unknown_1c5c_[0x1d72 - 0x1c5c];
-#endif
 
     unsigned short flags_1d72_;
 };
@@ -232,17 +203,9 @@ extern "C" ARM int LoadBattleUI_ov000_021729ac(Struct_ov000_021729ac_8* battleUI
         MapVRAMBanksToSubBG(0x180);
         *(int*)func_0203bd08() = 0;
 
-#if defined(jpn)
-        *(int*)(GetSpriteTextManager_0203bd14() + 0x608) = 0x1d000;
-#else
         *(int*)(GetSpriteTextManager_0203bd14() + 0x508) = 0x18000;
-#endif
 
-#if defined(jpn)
-        battleUI->loadTaskId_90c_ = loader->QueueLoadFile(data_ov000_02183ff5, 0);
-#else
         battleUI->loadTaskId_90c_ = loader->QueueLoadFileInGP2(data_ov000_02183ff5, data_ov000_0218400f, 0);
-#endif
 
         battleUI->step_908_++;
     } else if (battleUI->step_908_ == 1) {
@@ -256,11 +219,7 @@ extern "C" ARM int LoadBattleUI_ov000_021729ac(Struct_ov000_021729ac_8* battleUI
             loader->RemoveTask(battleUI->loadTaskId_90c_);
             battleUI->loadTaskId_90c_ = -1;
 
-#if defined(jpn)
-            battleUI->loadTaskId_90c_ = loader->QueueLoadGP1(gItemDataPath_020f2a38, 0);
-#else
             battleUI->loadTaskId_90c_ = loader->QueueLoadFileInGP2(gItemDataPath_020f2a38, data_020f2a30, 0);
-#endif
 
             battleUI->step_908_++;
         }
@@ -276,11 +235,7 @@ extern "C" ARM int LoadBattleUI_ov000_021729ac(Struct_ov000_021729ac_8* battleUI
                 __clear(itemIds, sizeof(itemIds));
                 unsigned short itemIdCount = 0;
 
-#if defined(jpn)
-                Struct_ov000_021729ac_2* battleSetup = (Struct_ov000_021729ac_2*)func_ov017_021b8478(*(void**)((char*)GetGameResources() + 0x3000 + 0x508));
-#else
                 Struct_ov000_021729ac_2* battleSetup = (Struct_ov000_021729ac_2*)func_ov017_021b8478(*(void**)((char*)GetGameResources() + 0x3000 + 0x718));
-#endif
 
                 if (battleSetup != 0) {
                     void* table = battleSetup->monsterBattleDataTable_684_;
@@ -302,11 +257,6 @@ extern "C" ARM int LoadBattleUI_ov000_021729ac(Struct_ov000_021729ac_8* battleUI
             SetSpriteText_0203c108((Struct_0203c108_3*)battleUI->panelTexts_1b54_[0], ((char*)((StringList*)((Struct_0201099c_3*)battleUI->stringList_b8_))->GetString(0x754e)));
             SetSpriteText_0203c108((Struct_0203c108_3*)battleUI->panelTexts_1b54_[1], ((char*)((StringList*)((Struct_0201099c_3*)battleUI->stringList_b8_))->GetString(0x7550)));
 
-#if defined(jpn)
-            for (int i = 0; i < 5; i++) {
-                SetSpriteText_0203c108((Struct_0203c108_3*)battleUI->unknown_1c7c_[i], ((char*)((StringList*)((Struct_0201099c_3*)battleUI->stringList_b8_))->GetString(data_ov000_02183418[i])));
-            }
-#else
             void* messageWindow = GetMessageWindow_020421a0();
             for (int i = 0; i < 9; i++) {
                 __clear(text, sizeof(text));
@@ -321,7 +271,6 @@ extern "C" ARM int LoadBattleUI_ov000_021729ac(Struct_ov000_021729ac_8* battleUI
                 SetSpriteText_0203c108((Struct_0203c108_3*)battleUI->labelTexts_1b84_[i], text);
             }
 
-#endif
             battleUI->step_908_++;
         }
     } else if (battleUI->step_908_ == 3) {
@@ -329,27 +278,15 @@ extern "C" ARM int LoadBattleUI_ov000_021729ac(Struct_ov000_021729ac_8* battleUI
             battleUI->step_908_ = 3;
         }
 
-#if defined(jpn)
-
-#else
         battleUI->isSubScreen_16c_ = 1;
-#endif
 
         battleUI->pSpriteSetMetatiles_15c_ = battleUI->pMetatiles_170_;
 
-#if defined(jpn)
-        battleUI->metatileCount_168_ = 0x20;
-#else
         battleUI->metatileCount_168_ = 0x28;
-#endif
 
         battleUI->pSpriteSetSpriteList_158_ = battleUI->pSpriteList_174_;
 
-#if defined(jpn)
-        battleUI->loadTaskId_90c_ = loader->QueueLoadFile(data_ov000_02184020, 0);
-#else
         battleUI->loadTaskId_90c_ = loader->QueueLoadFileInGP2(data_ov000_02184020, data_ov000_02184035, 0);
-#endif
 
         battleUI->step_908_++;
     } else if (battleUI->step_908_ == 4) {
@@ -364,11 +301,7 @@ extern "C" ARM int LoadBattleUI_ov000_021729ac(Struct_ov000_021729ac_8* battleUI
                 }
             }
 
-#if defined(jpn)
-            ((OBJSpriteSet*)(battleUI->spriteSet_11c_))->AssignOBJIndices((OBJSpriteSet::Metatile*)(battleUI->pMetatiles_170_), (unsigned short)spriteFileCount, 0x40);
-#else
             ((OBJSpriteSet*)(battleUI->spriteSet_11c_))->AssignOBJIndices((OBJSpriteSet::Metatile*)(battleUI->pMetatiles_170_), (unsigned short)spriteFileCount, 0x44);
-#endif
 
             ((OBJSpriteSet*)((int)battleUI->spriteSet_11c_))->SetMetatileTransformFlags((OBJSpriteSet::Metatile*)(battleUI->pMetatiles_170_ + 0x2a8), 1, 1);
             ((OBJSpriteSet*)((int)battleUI->spriteSet_11c_))->SetMetatileTransformFlags((OBJSpriteSet::Metatile*)(battleUI->pMetatiles_170_ + 0x2d0), 1, 1);
@@ -401,11 +334,7 @@ extern "C" ARM int LoadBattleUI_ov000_021729ac(Struct_ov000_021729ac_8* battleUI
         ((BGLayer*)(bgLayer))->SetPriority(3);
         ((BGLayer*)((BGLayer_0204b12c*)bgLayer))->AllocateIndexBuffer((SafeAllocator*)(&battleUI->allocators_1a78_[3]));
 
-#if defined(jpn)
-        ((BGLayer*)((BGLayer_0204af38*)bgLayer))->AllocateSprites(29, (SafeAllocator*)(&battleUI->allocators_1a78_[3]));
-#else
         ((BGLayer*)((BGLayer_0204af38*)bgLayer))->AllocateSprites(10, (SafeAllocator*)(&battleUI->allocators_1a78_[3]));
-#endif
 
         bgLayer = &battleUI->bgLayers_8a4_[2];
         ((BGLayer*)((unsigned char*)bgLayer))->ConfigureTextMode(0);
@@ -423,7 +352,6 @@ extern "C" ARM int LoadBattleUI_ov000_021729ac(Struct_ov000_021729ac_8* battleUI
             for (int i = 0; i < graphicsFileCount; i++) {
                 void* graphicsFileData = GetFileInPACByIndex((void*)((PacEntry_02020aec*)graphicsPac), i, (const char**)(&graphicsFileName), (unsigned int*)(&graphicsFileSize));
                 if (graphicsFileData != 0) {
-#if !defined(jpn)
                     if (i == 0) {
                         InitTextWindow_0204c684(&textWindow);
                         textWindow.width_a8_ = 0x20;
@@ -447,7 +375,6 @@ extern "C" ARM int LoadBattleUI_ov000_021729ac(Struct_ov000_021729ac_8* battleUI
                             func_0204f41c(&textWindow, left, mpTop - 2, mpLabel, 8, 0xa, &textWidth, &textHeight, 0);
                         }
                     }
-#endif
                     Struct_ov000_021729ac_5* graphicsLayer = &battleUI->bgLayers_8a4_[1];
                     if (i == graphicsFileCount - 1) {
                         graphicsLayer = &battleUI->bgLayers_8a4_[2];

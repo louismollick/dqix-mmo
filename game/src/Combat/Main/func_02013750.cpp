@@ -1,21 +1,11 @@
 #include <globaldefs.h>
-#if defined(jpn)
-#define IS_JPN 1
-#else
 #define IS_JPN 0
-#endif
 
 #include "Graphics/AtmosphericEffect.h"
 #include "Memory/SafeAllocator.h"
 #include "World/ZoneFeatures.h"
 
-#if defined(jpn)
-#define func_02013750 func_02013518
-#endif
 
-#if defined(jpn)
-#define func_020de848 func_020e01c4
-#endif
 
 extern "C" void func_020de848(void* arg0);
 struct Struct_02013750;

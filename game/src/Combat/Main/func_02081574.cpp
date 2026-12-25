@@ -16,11 +16,7 @@ struct Struct_02081574 {
     unsigned char unknown_2a_;
 };
 
-#if defined(jpn)
-enum { Enum_02081574_42 = 0x2a, Enum_02081574_52 = 0x28 };
-#else
 enum { Enum_02081574_54 = 0x36, Enum_02081574_52 = 0x34 };
-#endif
 
 struct Struct_02081574_2 {
     short* unknown_0_;

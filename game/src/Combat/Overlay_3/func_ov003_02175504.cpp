@@ -19,13 +19,8 @@ extern "C" int GetItemIconIndex_020dee58(Struct_020dee58 *);
 extern "C" void DrawShopMetatileAt_ov003_0217585c(void *, int, int, int, unsigned char);
 extern "C" bool IsTextWindowOpen_0204c7e0(unsigned char *);
 
-#if defined(jpn)
-extern unsigned char data_ov003_0217e34d[];
-extern unsigned char data_ov003_0217e32c[];
-#else
 extern unsigned char gEquipmentCategoryIconMetatiles_ov003_0217fabd[];
 extern unsigned char gEquipmentListIconMetatiles_ov003_0217fa9c[];
-#endif
 
 struct Struct_ov003_02175504 {
     char unknown_0_[0xac];
@@ -34,11 +29,7 @@ struct Struct_ov003_02175504 {
 };
 
 struct Struct_ov003_02175504_2 {
-#if defined(jpn)
-    unsigned char unknown_0_[0x7c4];
-#else
     unsigned char unknown1_0_[0x848];
-#endif
     short unknown_848_[12];
     unsigned char unknown_860_[0x14];
     ItemTable_0201099c_10 unknown_874_;
@@ -93,11 +84,7 @@ extern "C" ARM void func_ov003_02175504(Struct_ov003_02175504_2 *arg0) {
             int var12 = var10->unknown_ae_;
             var11     = (short) (var11 << 3) + 3;
             var12     = (short) (var12 << 3) + 3;
-#if defined(jpn)
-            DrawShopMetatileAt_ov003_0217585c(arg0, var11, var12, data_ov003_0217e34d[(arg0->unknown_1012_ + (var1 - 0x124)) & 0xff], var1);
-#else
             DrawShopMetatileAt_ov003_0217585c(arg0, var11, var12, gEquipmentCategoryIconMetatiles_ov003_0217fabd[(arg0->unknown_1012_ + (var1 - 0x124)) & 0xff], var1);
-#endif
             return;
         }
     }
@@ -110,11 +97,7 @@ extern "C" ARM void func_ov003_02175504(Struct_ov003_02175504_2 *arg0) {
     for (unsigned char var14 = 0; var14 < 8; var14++) {
         short var15, var16;
         GetMenuLayoutTextPosition_020809c4(var0, 0xe, var13, &var15, &var16);
-#if defined(jpn)
-        DrawShopMetatileAt_ov003_0217585c(arg0, var15, var16 - 1, data_ov003_0217e32c[var14], var1);
-#else
         DrawShopMetatileAt_ov003_0217585c(arg0, var15, var16 - 1, gEquipmentListIconMetatiles_ov003_0217fa9c[var14], var1);
-#endif
         var13++;
         var1++;
     }

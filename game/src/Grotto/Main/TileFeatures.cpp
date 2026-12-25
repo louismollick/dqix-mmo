@@ -1,10 +1,6 @@
 #include "Grotto/Main/TileFeatures.h"
 #include "std_library_functions.h"
 
-#ifdef jpn
-#define data_020e7010 data_020e78b4
-#define data_020e700c data_020e78b0
-#endif
 
 extern unsigned char const data_020e7010[];
 extern "C" int GetZone3D_02012fe4(void);

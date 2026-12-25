@@ -25,11 +25,7 @@ extern "C" ARM int func_ov017_021b3444(struct Struct_ov017_021b3444_2* arg0) {
     GameObject* var2 = GetPartyMemberBaseByIndex_0200ff1c(var0, arg0->memberIndex_8_);
     if (var2 != 0) {
         if (func_ov017_021b354c((Struct_ov017_021b3444*)var2) != 0) {
-#if defined(jpn)
-            arg0->loadTaskId_10_ = ((BackgroundLoader*)(var1))->QueueLoadGP1((const char*)(gItemDataPath_020f2a38), (SafeAllocator*)(0));
-#else
             arg0->loadTaskId_10_ = ((BackgroundLoader*)(var1))->QueueLoadFileInGP2((const char*)(gItemDataPath_020f2a38), (const char*)(data_020f2a30), (SafeAllocator*)(0));
-#endif
             return 1;
         }
     }
@@ -54,11 +50,7 @@ extern "C" ARM int func_ov017_021b3444(struct Struct_ov017_021b3444_2* arg0) {
         if (var9 == var10) {
             continue;
         }
-#if defined(jpn)
-        arg0->loadTaskId_10_ = ((BackgroundLoader*)(var1))->QueueLoadGP1((const char*)(gItemDataPath_020f2a38), (SafeAllocator*)(0));
-#else
         arg0->loadTaskId_10_ = ((BackgroundLoader*)(var1))->QueueLoadFileInGP2((const char*)(gItemDataPath_020f2a38), (const char*)(data_020f2a30), (SafeAllocator*)(0));
-#endif
         return 1;
     }
     return 0;

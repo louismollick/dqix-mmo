@@ -1,12 +1,7 @@
 #include <globaldefs.h>
 
-#if defined(jpn)
-enum { Enum_ov003_02159c04_2464 = 0x870 };
-enum { Enum_ov003_02159c04_2478 = 0x7de };
-#else
 enum { Enum_ov003_02159c04_2464 = 0x9a0 };
 enum { Enum_ov003_02159c04_2478 = 0x9ae };
-#endif
 
 extern "C" void* GetMessageWindow_020421a0(void);
 struct TextWindowManager_0205d81c;

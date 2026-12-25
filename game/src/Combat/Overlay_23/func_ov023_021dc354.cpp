@@ -2,9 +2,6 @@
 #include "Memory/SafeAllocator.h"
 #include "NitroSDK/Memory/AllocatorUnion.h"
 
-#if defined(jpn)
-#define func_02012da4 func_02012b6c
-#endif
 
 extern "C" void RemoveLoadTask_ov023_021db2e4(volatile int* loadTaskId);
 extern "C" int GetFontLoader_02094a00(void);
@@ -17,11 +14,7 @@ extern "C" void func_02012da4(AllocatorUnion* arg0, void* arg1);
 
 extern AllocatorUnion gMainHeap_02114e20;
 
-#if defined(jpn)
-struct Struct_ov023_021ff9e0_4 { unsigned int unknown_0_[5]; void* pCharacterData_4_; };
-#else
 struct Struct_ov023_021ff9e0_4 { unsigned int unknown_0_; void* pCharacterData_4_; };
-#endif
 
 extern struct Struct_ov023_021ff9e0_4 data_ov023_021ff9e0;
 
@@ -35,11 +28,7 @@ struct ItemInfoPanel_ov023_021dc354 {
     unsigned char unknown_48_[0xc4 - 0x48];
     struct Struct_02075cdc* pItemSprite_c4_;
     struct Struct_02075cdc* pNextItemSprite_c8_;
-#if defined(jpn)
-    unsigned char unknown_cc_[0x6b0 - 0xcc];
-#else
     unsigned char unknown1_cc_[0x734 - 0xcc];
-#endif
 
     int loadTaskId_734_;
     int loadTaskIds_738_[7];

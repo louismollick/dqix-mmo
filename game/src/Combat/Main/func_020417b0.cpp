@@ -34,11 +34,7 @@ extern "C" ARM void DrawGlyphQuad_020417b0(Struct_0204166c* glyphSlot, int textC
     if (textAlpha == 0) return;
 
     *(volatile unsigned int*)0x04000444 = 0;
-#if defined(jpn)
-    inline_020417b0(glyphSlot->x_c_ << 12, glyphSlot->y_10_ << 12, (glyphSlot->z_14_ + 0x400) << 12);
-#else
     inline_020417b0(glyphSlot->x_c_ << 12, glyphSlot->y_10_ << 12, ((short)glyphSlot->z_14_ + 0x400) << 12);
-#endif
     inline_020417b0_2(0x1000, 0x1000, 0x1000);
 
     *(volatile unsigned int*)0x04000444 = 0;

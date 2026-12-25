@@ -32,11 +32,7 @@ struct Struct_ov023_021f7688 {
 
 // USA: func_ov023_021f7aac
 extern "C" ARM void func_ov023_021f7aac(struct Struct_ov023_021f7688* arg0, void* arg1, struct PacEntry_02020aec* arg2, unsigned int arg3) {
-#if defined(jpn)
- enum {Enum_ov023_021f7aac_40=0x24};
-#else
  enum {Enum_ov023_021f7aac_40=0x28};
-#endif
     if (arg2 == 0 || arg3 == 0) return;
 
     void* var0 = func_ov011_021845f8(arg1, arg0->unknown_8_);

@@ -1,15 +1,4 @@
-#if defined(jpn)
-#define R(j,u) (j)
-#define data_ov006_0215ffb4 data_ov006_02161318
-#define data_ov006_0215ffc0 data_ov006_0216131b
-#define data_ov006_0215ffc4 data_ov006_02161328
-#define data_ov006_0215ffca data_ov006_02161336
-#define data_ov006_0215ffe2 data_ov006_0216132e
-#define data_ov006_0215fff4 data_ov006_02161346
-#define func_ov006_021547c8 func_ov006_02155f30
-#else
 #define R(j,u) (u)
-#endif
 #include <globaldefs.h>
 #include "Graphics/OBJSpriteSet.h"
 
@@ -37,10 +26,8 @@ extern "C" void UpdateYesNoWindow_020e263c(YesNoWindow_020e263c_2*, int);
 extern "C" void SetYesNoWindowCursorPosition_020e28f0(YesNoWindow_020e28f0*, short, short);
 
 struct KrakPotMenu_ov006_02157a60 {
-#if !defined(jpn)
     int unknown_0_;
     char** pRowNames_4_;
-#endif
     void* unknown_8_;
     void* pAllocators_c_;
     Struct_ov006_02154614* unknown_10_;
@@ -70,9 +57,6 @@ struct KrakPotMenu_ov006_02157a60 {
     int stringList_158_[0x18 / 4];
     char itemNames_170_[0xc];
     int unknown_17c_[4][0x74 / 4];
-#if defined(jpn)
-    char unknown_344_[8];
-#endif
     int unknown_34c_;
     int cursorFlags_350_;
     int loadTaskId_354_;

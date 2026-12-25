@@ -9,11 +9,7 @@ extern "C" void SetWindowFrameSize_02042c3c(struct Struct_02042b98* frame, int w
 struct Struct_02042b98_2;
 extern "C" void SetTextBounds_02042c54(struct Struct_02042b98_2* bounds, int left, int top, int right, int bottom);
 
-#if defined(jpn)
-enum { Enum_02042b98_2448 = 0x860, Enum_02042b98_6624 = 0x1804, Enum_02042b98_6232 = 0x1728, Enum_02042b98_6236 = 0x172c, Enum_02042b98_6216 = 0x1718 };
-#else
 enum { Enum_02042b98_2448 = 0x990, Enum_02042b98_6624 = 0x19e0, Enum_02042b98_6232 = 0x1858, Enum_02042b98_6236 = 0x185c, Enum_02042b98_6216 = 0x1848 };
-#endif
 
 // USA: SetMessageWindowRect_02042b98
 extern "C" ARM void SetMessageWindowRect_02042b98(void* window, int x, int y, int width, int height) {

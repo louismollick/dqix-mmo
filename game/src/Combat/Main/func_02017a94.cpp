@@ -4,9 +4,6 @@
 #include "World/Zone3DTypes.h"
 #include <GameState/GameState.h>
 
-#if defined(jpn)
-#define func_0205ec34 func_0205ff20
-#endif
 
 
 extern "C" void* func_0205ec34(void);
@@ -50,11 +47,7 @@ extern "C" ARM void func_02017a94(Zone3D* arg0) {
     if (GetZoneEntry_0200fd0c(var0) == NULL) {
         return;
     }
-#if defined(jpn)
-    enum { Enum_02017a94_10269 = 0x285d };
-#else
     enum { Enum_02017a94_10269 = 0x281d };
-#endif
     unsigned char* var1 = (unsigned char*)func_0205ec34();
     int var2;
     int var3;

@@ -2,12 +2,7 @@
 
 extern "C" void* GetMenuObjectList_ov011_021849c8(void*);
 extern "C" void* FindMenuObjectById_ov023_021f6880(void*, int);
-#if defined(jpn)
-#define func_ov024_021f6f10 func_ov023_021f6f10
 extern "C" int func_ov023_021f6f10(void* arg0);
-#else
-extern "C" int func_ov024_021f6f10(void* arg0);
-#endif
 
 class Struct_ov004_02167908 {
 public:
@@ -19,7 +14,7 @@ public:
 extern "C" ARM int FindMenuItemTable_ov004_02167908(void* menu, int id) {
     Struct_ov004_02167908* object = (Struct_ov004_02167908*)FindMenuObjectById_ov023_021f6880(GetMenuObjectList_ov011_021849c8(menu), id);
     if (!object) goto ret0;
-    if (func_ov024_021f6f10(object) != 0x11) goto ret0;
+    if (func_ov023_021f6f10(object) != 0x11) goto ret0;
     return object->inline_ov004_02167908_26();
 ret0:
     return 0;

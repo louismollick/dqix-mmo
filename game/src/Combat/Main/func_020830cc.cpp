@@ -2,11 +2,7 @@
 
 #include "std_library_functions.h"
 
-#if defined(jpn)
-enum { Enum_020830cc_2128 = 0x7b8 };
-#else
 enum { Enum_020830cc_2128 = 0x850 };
-#endif
 
 struct Struct_02082fa8 { unsigned int unknown_0_, unknown_4_, unknown_8_; };
 
@@ -119,14 +115,10 @@ extern "C" ARM void BuildPattyMember_020830cc(struct PartyMemberData_020830cc* m
     if (memberFlags & 4) {
         *pattyMemberFlags |= 4;
     }
-#if defined(jpn)
-    memcpy(pattyMember->name_140_, memberData->name_3c_, 0xc);
-#else
     char nameGlyphs[0xc];
     __clear(nameGlyphs, 0xc);
     func_020426bc(memberData->name_3c_, nameGlyphs, 1);
     memcpy(pattyMember->name_140_, nameGlyphs, 0xc);
-#endif
     pattyMember->unknown_1_4_ = (unsigned short)memberData->unknown_7b_6_;
     struct Struct_02082cdc_2* packedStats = pattyMember->packedStats_14c_;
     packedStats[0].unknown_0_0_ = memberData->stats_0_[0].unknown_0_0_;

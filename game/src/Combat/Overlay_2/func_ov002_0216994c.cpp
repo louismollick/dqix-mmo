@@ -1,19 +1,10 @@
 #include <globaldefs.h>
 #include "Input/Input.h"
 
-#if defined(jpn)
-#define func_0205ec34 func_0205ff20
-#endif
 
-#if defined(jpn)
-#define RG(u, j) (j)
-#define OBJ (menu + 0xe20)
-#define APPLY(s, k, t) SetTextWindowText_0205d5d0(s, k, t, 1)
-#else
 #define RG(u, j) (u)
 #define OBJ (menu + 0x2c8 + 0xc00)
 #define APPLY(s, k, t) SetTextWindowText_0205d5d0(s, k, t, 1, 0)
-#endif
 
 struct Struct_ov002_0215624c_11;
 struct Struct_ov002_0215624c_15;
@@ -41,13 +32,7 @@ extern "C" void SetSelectedSlotPartyTrick_ov002_0215a9cc(void *menu, int trick);
 extern "C" char *GetMessageWindow_020421a0();
 extern "C" void *memset(void *arg0, int arg1, unsigned int arg2);
 extern "C" void BuildPartyTricksWindowText_ov002_021607cc(void *menu, void *buffer, int hasFrame);
-#if defined(jpn)
-struct Struct_ov002_02155960_3;
-extern "C" void SetTextWindowVisible_0205def8(struct Struct_ov002_02155960_3 *windowManager, int isVisible, int windowId);
-extern "C" int SetTextWindowText_0205d5d0(struct Struct_ov002_0215bba8_3 *, int, int, int);
-#else
 extern "C" int SetTextWindowText_0205d5d0(struct Struct_ov002_0215bba8_3 *, int, int, int, unsigned char);
-#endif
 extern "C" void ReturnToPreviousMenuWindow_ov002_02156e90(void *menu);
 extern "C" int IsCancelPressed_ov002_02161b48(char *menu, int isTouchCancelAllowed);
 
@@ -77,10 +62,6 @@ extern "C" ARM void UpdatePartyTrickListWindow_ov002_0216994c(char *menu) {
     if (step != 1) {
         return;
     }
-#if defined(jpn)
-    SetTextWindowVisible_0205def8((struct Struct_ov002_02155960_3 *) OBJ, 0, 0x22);
-    SetTextWindowVisible_0205def8((struct Struct_ov002_02155960_3 *) OBJ, 0, 0x23);
-#endif
     *(unsigned int *) (menu + RG(0x247c, 0x22ac)) |= 4;
     UpdatePageArrowTouch_ov002_02161b98(menu);
     *(short *) (menu + RG(0x1c0c, 0x1ad4)) =

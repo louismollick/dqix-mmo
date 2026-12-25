@@ -1,15 +1,8 @@
-#if defined(jpn)
-#define func_ov013_0218678c func_ov013_02187ab8
-#endif
 
 #include <globaldefs.h>
 #include "Input/Input.h"
 
-#if defined(jpn)
-#define LOW_REGION(j, u) (j)
-#else
 #define LOW_REGION(j, u) (u)
-#endif
 
 struct TextWindowManager_0205dee8;
 extern "C" void SetCursorTextWindow_0205dee8(struct TextWindowManager_0205dee8* windowManager, int windowId);
@@ -21,15 +14,9 @@ extern "C" void SetSkillPointAllocationWindowCursorMark_ov013_02186c64(void* all
 extern "C" void OpenSkillPointAllocationStatusWindow_ov013_02185cc0(void* allocationWindows);
 
 struct Struct_ov013_021846a0_2 {
-#if defined(jpn)
-    char unknown_0_[0x34];
-    unsigned char unknown_38_[0xbc];
-    char unknown_f0_[0x5ac - 0xf0];
-#else
     char unknown1_0_[0x38];
     unsigned char unknown_38_[0xbc];
     char unknown_f4_[0x620 - 0xf4];
-#endif
     char stringList_620_[0x18];
     unsigned char unknown_638_[4];
     unsigned char state_63c_;
@@ -39,9 +26,7 @@ struct Struct_ov013_021846a0_2 {
     bool unknown_640_;
     unsigned int unknown_644_;
     int cursorChange_648_;
-#if !defined(jpn)
     int unknown_64c_;
-#endif
     int unknown_650_;
     void* unknown_654_;
     char* unknown_658_;

@@ -11,21 +11,9 @@
 #include "NitroSDK/VRAMAllocation.h"
 #include "NitroSDK/Graphics3D/Graphics3D.h"
 
-#if defined(jpn)
-#define func_020de848 func_020e01c4
-#endif
 
-#if defined(jpn)
-#define func_020ca458 func_020cbf24
-#endif
 
-#if defined(jpn)
-#define func_0203bd08 func_0203b760
-#endif
 
-#if defined(jpn)
-#define func_020c51dc func_020c6ca8
-#endif
 
 
 
@@ -41,11 +29,7 @@ struct Struct_ov015_021934f8 {
 };
 
 struct Struct_ov015_021934f8_2 {
-#if defined(jpn)
-    char unknown_0_[0x1788];
-#else
     char unknown_0_[0x195a];
-#endif
     unsigned char fontSize_195a_;
 };
 
@@ -117,11 +101,7 @@ unsigned long long GetCurrentTimestamp();
 extern "C" void* GetMessageWindow_020421a0();
 extern "C" void SetMessageWindowTextureArena_02042b30(void*, void*);
 extern "C" void InitMessageGlyphs_020432c4(void*);
-#if defined(jpn)
-extern "C" void StartMessage_0204500c(void*, const void*, int);
-#else
 extern "C" void StartMessage_0204500c(void*, const void*, int, int);
-#endif
 extern "C" void DrawMessageGlyphs_0204359c(void*, int);
 extern "C" void UpdateMessageWindowGraphics_020439b0(void*, int);
 extern "C" void BuildViewerMenu_ov015_02192700(void*);
@@ -148,11 +128,6 @@ extern const char* data_020f2a30;
 extern int data_ov015_02193cdc[];
 extern char gSoundEffectManager_02108760;
 extern int data_ov015_02194528[];
-#if defined(jpn)
-extern int data_ov015_0219480c[];
-extern const char data_ov015_0219511b[];
-extern "C" int func_020e052c(void*, void*, const char*, void*, short, unsigned char);
-#endif
 
 #define POWCNT1 (*(volatile unsigned short*)0x04000304)
 #define MASTER_BRIGHT ((short*)0x0400006c)
@@ -225,16 +200,9 @@ extern "C" ARM void RunCharaViewer_ov015_021934f8(Struct_ov015_021934f8_3* scene
     memset(scene->pageCursorRows_26c_, 0, 0x52);
 
     scene->itemTableAllocator_88_.ResetAllocatorPointer();
-#if defined(jpn)
-    scene->itemTableAllocator_88_.CreateTypeA(AllocateRoundedSize_02012d88(&gMainHeap_02114e20, 0x16c00), 0x16c00);
-#else
     scene->itemTableAllocator_88_.CreateTypeA(AllocateRoundedSize_02012d88(&gMainHeap_02114e20, 0x17600), 0x17600);
-#endif
     scene->itemTableAllocator_88_.Reset();
     func_020de848(scene->itemTable_4c_);
-#if defined(jpn)
-    func_020e052c(scene->itemTable_4c_, &scene->itemTableAllocator_88_, gItemDataPath_020f2a38, data_ov015_0219480c, 9, 1);
-#else
     BackgroundLoader::AddLockGlobal();
     unsigned int fileSize;
     void* fileData;
@@ -243,7 +211,6 @@ extern "C" ARM void RunCharaViewer_ov015_021934f8(Struct_ov015_021934f8_3* scene
     if (fileData != NULL)
         LoadItemTableByCategories_020dea64(scene->itemTable_4c_, &scene->itemTableAllocator_88_, fileData, fileSize, data_ov015_02193cdc, 9);
     BackgroundLoader::RemoveLockGlobal();
-#endif
 
     scene->monsterTableAllocator_9c_.ResetAllocatorPointer();
     scene->monsterTableAllocator_9c_.CreateTypeA(AllocateRoundedSize_02012d88(&gMainHeap_02114e20, 0x20000), 0x20000);
@@ -277,11 +244,7 @@ extern "C" ARM void RunCharaViewer_ov015_021934f8(Struct_ov015_021934f8_3* scene
     ((TextureArena*)(scene->textureArena_124_))->Restore();
     InitMessageGlyphs_020432c4(messageWindow);
     ((TextureArena*)(scene->textureArena_124_))->Save();
-#if defined(jpn)
-    StartMessage_0204500c(messageWindow, data_ov015_0219511b, 0);
-#else
     StartMessage_0204500c(messageWindow, data_ov015_02194528, 0, 0xe3);
-#endif
     messageWindow->fontSize_195a_ = 8;
     for (unsigned int i = 0; i < 0x10; i++)
     {

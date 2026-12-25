@@ -1,14 +1,8 @@
 #include <globaldefs.h>
 
-#if defined(jpn)
-#define REGION_OFFSET_0 0x1f98
-#define REGION_OFFSET_1 0x1fa6
-#define REGION_OFFSET_2 0x1fa1
-#else
 #define REGION_OFFSET_0 0x1d60
 #define REGION_OFFSET_1 0x1d6e
 #define REGION_OFFSET_2 0x1d69
-#endif
 
 struct Struct_0205dd08;
 extern "C" int func_0205dd08(struct Struct_0205dd08* arg0);

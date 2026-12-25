@@ -9,9 +9,6 @@ struct Struct_0209cf44 {
     } unknown_4_;
 };
 
-#if defined(jpn)
-#define func_0209e8cc func_020a0644
-#endif
 
 extern "C" void* GetQuestBattleScript_0209dccc();
 extern "C" int GetScriptValueAsInt_ov017_021d60f4(void*);

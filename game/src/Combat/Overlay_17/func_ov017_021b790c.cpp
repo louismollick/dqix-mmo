@@ -1,19 +1,5 @@
 #include <globaldefs.h>
 
-#if defined(jpn)
-#define SCENE_NODES_021b790c 0x4ec
-#define SCENE_NODE_021b790c 0x93c
-#define SCENE_ID_BASE_021b790c 0x4200
-#define SCENE_ID_OFFSET_021b790c 0x12
-#define SCENE_EVENT_FLAG_021b790c 0xc2
-#define SCENE_COMBATANT_FLAGS_021b790c 0x180
-#define SCENE_ZONE_LOCKS_021b790c 0x444
-#define SCENE_ZONE_FLAG_021b790c 0x125
-#define SCENE_COMBATANT_ID_021b790c 0x1a6
-extern "C" char data_ov017_021d8358[];
-extern "C" char data_ov017_021d8395[];
-extern "C" char data_ov017_021d83c0[];
-#else
 #define SCENE_NODES_021b790c 0x6fc
 #define SCENE_NODE_021b790c 0xb5c
 #define SCENE_ID_BASE_021b790c 0x4400
@@ -23,7 +9,6 @@ extern "C" char data_ov017_021d83c0[];
 #define SCENE_ZONE_LOCKS_021b790c 0x424
 #define SCENE_ZONE_FLAG_021b790c 0x105
 #define SCENE_COMBATANT_ID_021b790c 0x1b2
-#endif
 #include "GameState/GameState.h"
 #include "Resource/GameResources.h"
 #include "Filesystem/BackgroundLoader.h"
@@ -33,21 +18,9 @@ extern "C" char data_ov017_021d83c0[];
 #include "Resource/Brightness.h"
 #include "Resource/GameStrings.h"
 
-#if defined(jpn)
-#define func_020d6c00 func_020d8608
-#endif
 
-#if defined(jpn)
-#define func_020a1df8 func_020a3b70
-#endif
 
-#if defined(jpn)
-#define func_0205ec34 func_0205ff20
-#endif
 
-#if defined(jpn)
-#define func_0202ae18 func_0202a9d0
-#endif
 
 struct Queue_020469f8;
 struct QueueNode_020469f8_2;
@@ -71,19 +44,11 @@ struct Struct_ov017_021b790c {
 
 struct Struct_ov017_021b790c_2 {
     void* pActorNoun_0_;
-#if defined(jpn)
-    char unknown_4_[0x868 - 0x4];
-    int unknown_998_;
-    char unknown_86c_[0x1789 - 0x86c];
-    unsigned char unknown_195b_;
-    char unknown_178a_[0x17e1 - 0x178a];
-#else
     char unknown1_4_[0x998 - 0x4];
     int unknown_998_;
     char unknown_99c_[0x195b - 0x99c];
     unsigned char unknown_195b_;
     char unknown_195c_[0x19b1 - 0x195c];
-#endif
     unsigned char unknown_19b1_;
     unsigned char hasTextSound_19b2_;
 };
@@ -148,11 +113,7 @@ struct Struct_ov017_021b790c_8 {
 };
 
 struct Struct_01ff87a4_2 {
-#if defined(jpn)
-    char unknown_0_[0x97];
-#else
     char unknown1_0_[0x9b];
-#endif
     unsigned char unknown_9b_;
     void inline_ov017_021b790c(unsigned char arg0) { unknown_9b_ = arg0; }
 };
@@ -227,17 +188,9 @@ extern "C" int abs(int arg0);
 extern "C" void* GetColorFade_020704fc(void);
 extern "C" void StartColorFadeToColor_02070900(Struct_02070900_2* colorFade, Struct_02070900* color, unsigned int frames);
 extern "C" void UpdateColorFade_020707c8(Struct_020707c8* colorFade);
-#if defined(jpn)
-extern "C" void StartMessage_0204500c(void* window, char* text, int arg2);
-#else
 extern "C" void StartMessage_0204500c(void* window, char* text, int arg2, int arg3);
-#endif
 extern "C" void SetMessageWindowBottomLayout_02042b3c(void* messageWindow);
-#if defined(jpn)
-extern "C" void func_020d7e10(void* arg0, char* arg1, int arg2, int arg3, int arg4);
-#else
 extern "C" void func_020d7e10(void* arg0, char* arg1, int arg2, int arg3, int arg4, int arg5);
-#endif
 extern "C" void SetGlobalFlags_020466e4(unsigned int* globalFlags, unsigned int mask);
 extern "C" void func_ov017_021cbf18(unsigned char arg0, unsigned short arg1);
 extern "C" void CancelBattleJoin_ov017_021b86f8(Struct_ov017_021b790c_4* battleManager, int battleId, int isMessageShown, int isFieldMonsterKept);
@@ -428,13 +381,6 @@ extern "C" ARM void UpdateBattleManager_ov017_021b790c(Struct_ov017_021b790c_4* 
         if (var31 < 500 && battleManager->unknown_6b8_ >= 500) {
             GameObject* object = gameState->GetUnknownGameObject();
             void* timedMessageQueue = GetTimedMessageQueue_020d7a50();
-#if defined(jpn)
-            char var34[0x64];
-            __clear(var34, sizeof(var34));
-            if (object != NULL) {
-                sprintf(var34, data_ov017_021d8358, *(char**)((char*)object + 0x134));
-            }
-#else
             ClearMessageParams_02046380(messageWindow);
             char text[0x64];
             char format[0x64];
@@ -447,7 +393,6 @@ extern "C" ARM void UpdateBattleManager_ov017_021b790c(Struct_ov017_021b790c_4* 
                 sprintf(format, (const char*)((int)GetGameString((eGameString)(0x20))));
                 func_02046608(messageWindow, 0xc, format, text, 0xe3, 0, 1);
             }
-#endif
             if (abs(GetBrightness((GameResources*)gameResources, false)) == 0x10) {
                 void* colorFade = GetColorFade_020704fc();
                 Struct_ov017_021b790c_8 color;
@@ -455,19 +400,11 @@ extern "C" ARM void UpdateBattleManager_ov017_021b790c(Struct_ov017_021b790c_4* 
                 SetMainBrightness((GameResources*)gameResources, 0, 1);
                 StartColorFadeToColor_02070900((Struct_02070900_2*)colorFade, (Struct_02070900*)&color, 0);
                 UpdateColorFade_020707c8((Struct_020707c8*)colorFade);
-#if defined(jpn)
-                StartMessage_0204500c(messageWindow, var34, 0);
-#else
                 StartMessage_0204500c(messageWindow, text, 0, 0xe3);
-#endif
                 messageWindow->unknown_998_ = 1;
                 SetMessageWindowBottomLayout_02042b3c(messageWindow);
             } else {
-#if defined(jpn)
-                func_020d7e10(timedMessageQueue, var34, 0, 0, 1);
-#else
                 func_020d7e10(timedMessageQueue, text, 0, 0, 1, 1);
-#endif
             }
             if (IsScriptedBattle_020a3694((int*)battleManager->battleSetup_1c_)) {
                 SetGlobalFlags_020466e4(globalFlags, 0x200);
@@ -522,25 +459,6 @@ extern "C" ARM void UpdateBattleManager_ov017_021b790c(Struct_ov017_021b790c_4* 
             unsigned char var44;
             var44 = battleManager->unknown_48_;
             ownerObjectIndex = battleManager->ownerObjectIndex_46_;
-#if defined(jpn)
-            char var45[0x64];
-            __clear(var45, sizeof(var45));
-            if (var44 != 0) {
-                GameObject* var46 = GetPartyMemberBaseByIndex_0200ff1c(gameState, GetOwnPartyLeaderObjectIndex_020100b0(gameState));
-                if (var46 != NULL) {
-                    sprintf(var45, data_ov017_021d8395, *(char**)((char*)var46 + 0x134));
-                }
-            } else {
-                GameObject* var47 = gameState->GetPartyMemberByIndex(ownerObjectIndex);
-                if (var47 != NULL) {
-                    GameObject* var48 = gameState->GetPartyMemberByIndex(GetPartyLeaderObjectIndex_02039888(var47));
-                    if (var48 != NULL) {
-                        sprintf(var45, data_ov017_021d83c0, *(char**)((char*)var48 + 0x134));
-                    }
-                }
-            }
-            StartMessage_0204500c(messageWindow, var45, 0);
-#else
             char text[0x100];
             Struct_ov017_021b790c_8 noun;
             __clear(text, sizeof(text));
@@ -563,7 +481,6 @@ extern "C" ARM void UpdateBattleManager_ov017_021b790c(Struct_ov017_021b790c_4* 
             }
             StartMessage_0204500c(messageWindow, text, 0, 0xe3);
             SetMessageWindowBottomLayout_02042b3c(messageWindow);
-#endif
             messageWindow->unknown_998_ = 1;
             messageWindow->hasTextSound_19b2_ = 1;
             messageWindow->unknown_19b1_ = 0;

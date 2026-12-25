@@ -1,11 +1,6 @@
 #include <globaldefs.h>
 
-#if defined(jpn)
-#define func_ov005_0215cb4c func_ov005_0215df2c
-#define LOW_REGION(j, u) (j)
-#else
 #define LOW_REGION(j, u) (u)
-#endif
 
 struct MusicManager_02109bf4_2;
 

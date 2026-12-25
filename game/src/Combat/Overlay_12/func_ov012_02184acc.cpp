@@ -3,22 +3,11 @@
 #include "Filesystem/BackgroundLoader.h"
 #include "Input/Input.h"
 
-#if defined(jpn)
-#define func_0202ae18 func_0202a9d0
-#endif
 
-#if defined(jpn)
-#define func_ov012_02185cf8 func_ov012_0218634c
-#define data_ov012_0218b188 data_ov012_0218bea8
-#endif
 
 struct Struct_ov012_02184acc_2
 {
-#if defined(jpn)
-    char unknown_0_[0x868];
-#else
     char unknown1_0_[0x998];
-#endif
     int isOpen_998_;
 };
 
@@ -51,29 +40,6 @@ struct Struct_01ff91ac_13
 
 struct Struct_ov012_02184acc
 {
-#if defined(jpn)
-    char unknown_0_[0x90];
-    char windowManager_ac_[0xd0c - 0x90];
-    char playerInfoPanel_d28_[0x608];
-    char unknown_1314_[0x1340 - 0x1314];
-    unsigned char step_1370_;
-    unsigned char activeWindowId_1371_;
-    char unknown_1342_[0x1350 - 0x1342];
-    int loadTaskIds_1380_[4];
-    int cursorChange_1398_;
-    int isClosed_139c_;
-    unsigned char isCursorShown_13a0_;
-    char unknown_1369_[3];
-    int ticks_13a4_;
-    char unknown_1370_[0x1428 - 0x1370];
-    char* pInputText_13d0_;
-    unsigned int cursorIndex_13d4_;
-    char unknown_1430_[0x144c - 0x1430];
-    unsigned int unknown_144c_;
-    char unknown_1450_[0x14d8 - 0x1450];
-    unsigned char bannedWordChecker_1480_[0x20];
-    unsigned char isReturningToField_14bc_;
-#else
     char unknown1_0_[0xac];
     char windowManager_ac_[0xd28 - 0xac];
     char playerInfoPanel_d28_[0x60c];
@@ -98,7 +64,6 @@ struct Struct_ov012_02184acc
     unsigned char isReturningToField_14bc_;
     unsigned char isSecondPage_14bd_;
     char unknown_14be_[2];
-#endif
 };
 
 typedef void (Struct_ov012_02184acc::*Type_01ff91ac_5)();
@@ -119,11 +84,6 @@ extern "C" void func_ov012_0218adac(Struct_ov012_02184acc* arg0, int arg1, int a
 extern "C" int IsLocalWirelessHostDisconnected_ov017_021959b4();
 extern "C" void func_ov012_021845f8(void* arg0);
 extern "C" int HasBannedWord_ov012_02184d80(void* bannedWordChecker, char* text);
-#if defined(jpn)
-struct LocalWireless_0202b2f0;
-extern "C" LocalWireless_0202b2f0* func_0202ae18();
-extern "C" int IsLocalWirelessPlayerDisconnected_0202c578(LocalWireless_0202b2f0*, int);
-#endif
 extern "C" void SetTextWindowVisible_0205def8(TextWindowManager_0205def8* windowManager, int isVisible, int windowId);
 extern "C" void CloseTextWindows_0205d6a0(TextWindowManager_0205d6a0* windowManager, int isAll);
 extern "C" void ResetMessageWindow_02043204(char* window);
@@ -149,12 +109,9 @@ extern "C" ARM int UpdateProfileMenu_ov012_02184acc(Struct_ov012_02184acc* profi
     func_ov012_02185cf8(profileMenu);
 
     Struct_ov012_02184acc_2* messageWindow = GetMessageWindow_020421a0();
-#if !defined(jpn)
     GameState* gameState = GameState::GetInstance();
-#endif
     if ((profileMenu->activeWindowId_1371_ != 0 && profileMenu->activeWindowId_1371_ < 15) || (profileMenu->activeWindowId_1371_ == 0 && messageWindow->isOpen_998_ != 0))
     {
-#if !defined(jpn)
         if (messageWindow->isOpen_998_ == 0 && g_keyManager.TestKeysPressed(0x800))
         {
             profileMenu->isSecondPage_14bd_ = ++profileMenu->isSecondPage_14bd_ & 1;
@@ -165,30 +122,16 @@ extern "C" ARM int UpdateProfileMenu_ov012_02184acc(Struct_ov012_02184acc* profi
                 func_ov012_0218adac(profileMenu, 0, -1, 1);
         }
 
-#endif
-#if defined(jpn)
-        if ((messageWindow->isOpen_998_ == 0 && g_keyManager.TestKeysPressed(0x800)) ||
-            IsLocalWirelessPlayerDisconnected_0202c578(func_0202ae18(), 0))
-#else
         if (IsLocalWirelessHostDisconnected_ov017_021959b4())
-#endif
         {
-#if defined(jpn)
-            if (profileMenu->activeWindowId_1371_ == 14 && profileMenu->step_1370_ == 4)
-#else
             if (profileMenu->activeWindowId_1371_ == 14 && profileMenu->step_1370_ == 4 && *profileMenu->pInputText_13d0_ != 0)
-#endif
             {
                 GameState::GetInstance();
-#if !defined(jpn)
                 BackgroundLoader::AddLockGlobal();
                 BackgroundLoader::FreeAllocationsGlobal();
                 func_ov012_021845f8(profileMenu->bannedWordChecker_1480_);
-#endif
                 int isGreetingRefused = HasBannedWord_ov012_02184d80(profileMenu->bannedWordChecker_1480_, profileMenu->pInputText_13d0_);
-#if !defined(jpn)
                 BackgroundLoader::RemoveLockGlobal();
-#endif
                 if (isGreetingRefused)
                 {
                     SetTextWindowVisible_0205def8((TextWindowManager_0205def8*)profileMenu->windowManager_ac_, 0, 14);

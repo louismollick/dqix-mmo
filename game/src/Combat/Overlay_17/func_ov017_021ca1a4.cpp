@@ -1,18 +1,8 @@
-#if defined(jpn)
-enum { Enum_ov017_021ca1a4_14104 = 0x3508, Enum_ov017_021ca1a4_21748 = 0x56e8 };
-#else
 enum { Enum_ov017_021ca1a4_14104 = 0x3718, Enum_ov017_021ca1a4_21748 = 0x54f4 };
-#endif
 
 #include <globaldefs.h>
 
-#if defined(jpn)
-#define func_ov017_021b8478 func_ov017_021b8988
-#endif
 
-#if defined(jpn)
-#define func_ov017_021b8468 func_ov017_021b8978
-#endif
 
 extern "C" int GetCurrentOverlay_020a1eb0(void);
 extern "C" void* func_ov017_021b8478(void* arg0);

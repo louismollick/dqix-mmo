@@ -1,14 +1,6 @@
 #include <globaldefs.h>
-#if defined(jpn)
-#define func_ov005_0215916c func_ov005_0215a688
-#define LOW_REGION(j, u) (j)
-#else
 #define LOW_REGION(j, u) (u)
-#endif
 
-#if defined(jpn)
-#define func_ov005_02158e04 func_ov005_0215a36c
-#endif
 
 struct Struct_ov005_02158e04 {
     char unknown_0_[0xc5];

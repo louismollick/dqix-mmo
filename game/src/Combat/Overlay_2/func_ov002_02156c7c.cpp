@@ -2,15 +2,8 @@
 #include "Memory/SafeAllocator.h"
 #include <globaldefs.h>
 
-#if defined(jpn)
-#define func_020de848 func_020e01c4
-#endif
 
-#if defined(jpn)
-#define RG(u, j) (j)
-#else
 #define RG(u, j) (u)
-#endif
 
 struct SkillTable_0200f3a4_8;
 struct SkillTable_0209a470;
@@ -73,9 +66,7 @@ extern "C" ARM void BuildLoadedMenuTables_ov002_02156c7c(char *menu) {
     }
     taskId = (int *) (menu + RG(0x3ac, 0x274) + 0x1800);
     if (loader->GetTaskStatus(*(int *) (menu + 0x1000 + RG(0xbac, 0xa74)))) {
-#if !defined(jpn)
         if (*(unsigned char *) (menu + 0x2000 + 0x485) == 0) {
-#endif
             loader->GetLoadedFileByID(*taskId, &skillFile, &skillFileSize);
             ((SafeAllocator *) (menu + RG(0, 0x3b4) + RG(0x850, 0x400)))->Reset();
             ClearSkillTable_0209a338((struct SkillTable_0200f3a4_8 *) (menu + RG(0x3c, 0x274) + RG(0x2400, 0x2000)));
@@ -84,9 +75,7 @@ extern "C" ARM void BuildLoadedMenuTables_ov002_02156c7c(char *menu) {
                     (struct SkillTable_0209a470 *) (menu + RG(0x3c, 0x274) + RG(0x2400, 0x2000)), (SafeAllocator *) (menu + RG(0, 0x3b4) + RG(0x850, 0x400)),
                     (struct Struct_02013fb4 *) skillFile, skillFileSize);
             }
-#if !defined(jpn)
         }
-#endif
         loader->RemoveTask(*taskId);
         *taskId = -1;
     }

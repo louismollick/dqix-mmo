@@ -6,20 +6,8 @@
 #include "Filesystem/BackgroundLoader.h"
 #include "Resource/StringList.h"
 
-#if defined(jpn)
-#define func_020d6c00 func_020d8608
-#endif
 
-#if defined(jpn)
-#define REGION_VALUE(jpnValue, usaValue) jpnValue
-extern const char data_020f2a18[];
-extern "C" void LoadStringList_020728ac(int, int, void*, int, int, unsigned short, unsigned char);
-struct StringList_02072a68_2;
-extern "C" void* FindStringInList_02072a68(StringList_02072a68_2*, int);
-extern "C" void StartMessage_0204500c(void*, void*, int);
-#else
 #define REGION_VALUE(jpnValue, usaValue) usaValue
-#endif
 
 extern AllocatorUnion gMainHeap_02114e20;
 extern const char gQuestMessageStringPath_020f2810[];
@@ -34,9 +22,7 @@ struct Struct_02018300_3;
 extern "C" void DisablePlayerControl_020397cc(struct Struct_02018300_3* object, int standStill);
 extern "C" int GetMessageWindow_020421a0(void);
 extern "C" void ClearMessageParams_02046380(void* window);
-#if !defined(jpn)
 extern "C" void StartMessage_0204500c(void* window, void* text, int arg2, int arg3);
-#endif
 struct Struct_02046574_2;
 extern "C" void SetMessageString_02046574(struct Struct_02046574_2* window, int index, char* text);
 struct Struct_0201099c_3;
@@ -72,11 +58,7 @@ extern "C" ARM void UpdateQuestMessageTask_020d9b34(struct Struct_020d9b34_2* ta
         task->allocator_58_.ResetAllocatorPointer();
         task->allocator_58_.CreateTypeA(AllocateRoundedSize_02012d88(&gMainHeap_02114e20, 0x400), 0x400);
         task->allocator_58_.Reset();
-#if defined(jpn)
-        task->loadTaskId_c_ = BackgroundLoader::GetInstance()->QueueLoadFile(data_020f2a18, NULL);
-#else
         task->loadTaskId_c_ = BackgroundLoader::GetInstance()->QueueLoadFileInGP2(gQuestMessageStringPath_020f2810, gQuestMessageStringFileName_020f2826, NULL);
-#endif
         task->step_9_++;
     } else if (task->step_9_ == 1) {
         BackgroundLoader* loader = BackgroundLoader::GetInstance();
@@ -90,11 +72,7 @@ extern "C" ARM void UpdateQuestMessageTask_020d9b34(struct Struct_020d9b34_2* ta
             void* fileData;
             unsigned int fileSize;
             loader->GetLoadedFileByID(task->loadTaskId_c_, &fileData, &fileSize);
-#if defined(jpn)
-            LoadStringList_020728ac((int)&task->stringList_40_, (int)&task->allocator_58_, fileData, fileSize, 0, 0, 0);
-#else
             ((StringList*)(&task->stringList_40_))->LoadFromMemory((SafeAllocator*)(&task->allocator_58_), (const void*)(fileData), fileSize);
-#endif
             loader->RemoveTask(task->loadTaskId_c_);
             task->loadTaskId_c_ = -1;
             task->step_9_++;
@@ -110,11 +88,7 @@ extern "C" ARM void UpdateQuestMessageTask_020d9b34(struct Struct_020d9b34_2* ta
         void* messageWindow = (void*)GetMessageWindow_020421a0();
         ClearMessageParams_02046380(messageWindow);
         SetMessageString_02046574((struct Struct_02046574_2*)messageWindow, 0, task->worldOwnerName_10_);
-#if defined(jpn)
-        StartMessage_0204500c(messageWindow, FindStringInList_02072a68((StringList_02072a68_2*)&task->stringList_40_, task->stringIndex_8_), 0);
-#else
         StartMessage_0204500c(messageWindow, (void*)((int)((StringList*)((struct Struct_0201099c_3*)&task->stringList_40_))->GetString(task->stringIndex_8_)), 0, 0xe3);
-#endif
         *(int*)((char*)messageWindow + REGION_VALUE(0x868, 0x998)) = 1;
         task->step_9_++;
     } else if (task->step_9_ == 4) {

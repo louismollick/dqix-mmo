@@ -5,11 +5,7 @@
 extern "C" void DrawFadeQuad_ov023_021dacd4(void*, int, int);
 
 struct Struct_ov023_021dac40 {
-#if defined(jpn)
-    char unknown_0_[0xd5c];
-#else
     char unknown1_0_[0xd98];
-#endif
     short fadeTicks_d98_;
     char unknown_d9a_[2];
     int flags_d9c_;

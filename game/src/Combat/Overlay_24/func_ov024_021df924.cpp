@@ -4,9 +4,6 @@
 #include "Memory/SafeAllocator.h"
 #include "Util/Random.h"
 
-#if defined(jpn)
-#define func_0202ae18 func_0202a9d0
-#endif
 
 struct Struct_02052df8;
 struct Struct_020a0720;
@@ -34,18 +31,10 @@ struct Struct_ov024_021df924_10 {
 };
 struct Struct_ov024_021df924_11 : GameObject {
     char unknown_13c_[8];
-#if defined(jpn)
-    union {
-        Struct_ov024_021df924_8* pMonsterData_144_;
-        Struct_ov024_021df924_10* pPartyMemberData_150_;
-    };
-    Struct_ov024_021df924_9* pMonsterBattleData_148_;
-#else
     Struct_ov024_021df924_8* pMonsterData_144_;
     Struct_ov024_021df924_9* pMonsterBattleData_148_;
     char unknown_14c_[4];
     Struct_ov024_021df924_10* pPartyMemberData_150_;
-#endif
 };
 struct Struct_ov024_021df924_12 {
     char unknown_0_[4];

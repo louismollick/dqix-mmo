@@ -4,9 +4,6 @@
 #include "World/Object3D.h"
 #include "World/ZoneResourceInitialization.h"
 
-#if defined(jpn)
-#define func_ov017_021b8478 func_ov017_021b8988
-#endif
 
 struct Struct_02013018;
 struct Struct_020130b0;

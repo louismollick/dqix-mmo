@@ -1,10 +1,6 @@
 #include <globaldefs.h>
 
-#if defined(jpn)
-enum { Enum_ov012_02189fb0_5112 = 0x1450, Enum_ov012_02189fb0_4924 = 0x1314, Enum_ov012_02189fb0_4984 = 0x1348 };
-#else
 enum { Enum_ov012_02189fb0_5112 = 0x13f8, Enum_ov012_02189fb0_4924 = 0x133c, Enum_ov012_02189fb0_4984 = 0x1378 };
-#endif
 
 extern "C" ARM int AppendFrameTag_02041c08(char* buffer, int entryIndex, int leftMargin, int topMargin, int rightMargin, int bottomMargin);
 extern "C" ARM int AppendCursorTag_02041ea4(char* buffer, int entryIndex);

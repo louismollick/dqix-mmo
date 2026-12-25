@@ -1,10 +1,6 @@
 #include <globaldefs.h>
 #include "Combat/ActorAction.h"
-#if defined(jpn)
-#define COMBAT_FIELD(x) ((x) - 12)
-#else
 #define COMBAT_FIELD(x) (x)
-#endif
 
 extern "C" void InitPartyMemberBase_02052a4c(void*);
 

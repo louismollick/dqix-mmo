@@ -11,11 +11,7 @@ extern "C" int UpdateEventScript_ov001_02153994(void);
 
 // USA: func_ov001_02155d54
 extern "C" ARM int func_ov001_02155d54(void* arg0) {
-#if defined(jpn)
-    enum { Enum_ov001_02155d54_0 = -4 };
-#else
     enum { Enum_ov001_02155d54_0 = 0 };
-#endif
     GameState::GetInstance();
     GameResources* var0 = GetGameResources();
     int var1 = *(int*)((char*)arg0 + 0x160 + Enum_ov001_02155d54_0);

@@ -1,12 +1,7 @@
 #include <globaldefs.h>
 
-#if defined(jpn)
-#define FLAG_OFFSET_02174890 0xfba
-#define CONTAINER_OFFSET_02174890 0x818
-#else
 #define FLAG_OFFSET_02174890 (0x1000 + 0x3e)
 #define CONTAINER_OFFSET_02174890 0x89c
-#endif
 
 struct MenuLayout_0207fd88;
 extern "C" void CopyMenuLayoutBGScreenDataToVRAM_0207fd88(struct MenuLayout_0207fd88* menuLayout);

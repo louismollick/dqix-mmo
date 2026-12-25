@@ -14,11 +14,7 @@ struct Struct_ov023_021e04e8 {
 
 // USA: func_ov023_021e04e8
 extern "C" ARM int func_ov023_021e04e8(void* arg0) {
-#if defined(jpn)
- enum {Enum_ov023_021e04e8_1852=0x6b8, Enum_ov023_021e04e8_1946=0x716};
-#else
  enum {Enum_ov023_021e04e8_1852=0x73c, Enum_ov023_021e04e8_1946=0x79a};
-#endif
     if (*(int*)((char*)arg0 + Enum_ov023_021e04e8_1852) == -1) {
         void* var0 = *(void**)((char*)arg0 + 0x4c);
         if (var0 != 0) {
@@ -32,11 +28,7 @@ extern "C" ARM int func_ov023_021e04e8(void* arg0) {
         int var2, var3;
         ((BackgroundLoader*)((struct Struct_020534ac*)var1))->GetLoadedFileByID((int)(*(int*)((char*)arg0 + Enum_ov023_021e04e8_1852)), (void**)(&var2), (unsigned int*)(&var3));
 
-#if defined(jpn)
-        {
-#else
         if (var2 != 0 && var3 != 0) {
-#endif
 
             ((SafeAllocator*)arg0)->Reset();
             LoadLayout_ov023_021e20f0((char*)arg0 + 0xcc, arg0, var2, var3);

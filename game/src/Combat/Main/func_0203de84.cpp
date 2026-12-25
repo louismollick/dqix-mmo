@@ -3,9 +3,6 @@
 #include "GameState/GameState.h"
 #include "Resource/GameResources.h"
 
-#if defined(jpn)
-#define func_020100bc func_0200ff18
-#endif
 
 extern "C" void* GetZone3D_02012fe4(void);
 
@@ -22,11 +19,7 @@ extern "C" int DrawNPC_02040910(struct Struct_0203de84_4* npc, int camera);
 extern "C" void DrawShadow_0208f87c(const void* position, int color, int scale, int alpha, int polygonId);
 
 struct Struct_0203de84_5 {
-#if defined(jpn)
-    char unknown_0_[0x58];
-#else
     char unknown1_0_[0x38];
-#endif
     unsigned short unknown_38_;
     char unknown_3a_[2];
     int unknown_3c_;

@@ -18,11 +18,7 @@ struct Struct_02011818 {
     unsigned short legacyMinTurns_26_;
 };
 
-#if defined(jpn)
-enum { Enum_02011818_0 = 0x280, Enum_02011818_0_2 = 0x240 };
-#else
 enum { Enum_02011818_0 = 0, Enum_02011818_0_2 = 0 };
-#endif
 
 // USA: SetTreasureMapRequest_02011818
 extern "C" ARM void SetTreasureMapRequest_02011818(void* gameState, struct Struct_02011818* mapRequest) {

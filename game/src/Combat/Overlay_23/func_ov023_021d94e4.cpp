@@ -20,11 +20,7 @@ struct Struct_ov023_021d94e4
 
 struct Struct_ov023_021d94e4_2
 {
-#if defined(jpn)
-    char unknown_0_[0x7b8];
-#else
     char unknown1_0_[0x850];
-#endif
 
     Struct_ov023_021d94e4_4 seedBonuses_850_[13][3];
 };
@@ -36,11 +32,7 @@ struct Struct_ov023_021d94e4_3
     unsigned char unknown_2_;
     unsigned char unknown_3_;
     int unknown_4_;
-#if defined(jpn)
-    char unknown_8_[0xc];
-#else
     char unknown1_8_[0x30];
-#endif
 
     Struct_ov023_021d94e4_2 memberData_38_;
 };
@@ -91,9 +83,6 @@ extern "C" int sprintf(char* arg0, const char* arg1, ...);
 extern "C" void func_02046608(void* arg0, int, const char* arg2, char* arg3, int, int, unsigned char);
 extern "C" void AppendText_02042058(char* buffer, const char* text);
 
-#if defined(jpn)
-extern "C" void func_020474a8(void*,int,const char*,char*);
-#endif
 // USA: BuildAttributesIncreasedText_ov023_021d94e4
 extern "C" ARM void BuildAttributesIncreasedText_ov023_021d94e4(Struct_ov023_021d94e4_5* resultPanel, char* textBuffer, unsigned char rowCount)
 {
@@ -148,36 +137,6 @@ extern "C" ARM void BuildAttributesIncreasedText_ov023_021d94e4(Struct_ov023_021
         if (statValues[i][1] > 999)
             statValues[i][1] = 999;
     }
-#if defined(jpn)
-    const char* title = ((StringList*)(resultPanel->pStringList_0_))->GetString(0x7602);
-    AppendText_02042058(textBuffer, title);
-    for (int i = 0; i < 9; i++) {
-        if (rowCount != 0) {
-            AppendPositionTag_02041a90(textBuffer, 10, i * 15 + 0x15);
-            char rowText[0x100] = {0};
-    ClearMessageParams_02046380(messageWindow);
-    SetMessageString_02046574((Struct_02046574_2*)messageWindow, 0, (char*)((StringList*)(resultPanel->pStringList_0_))->GetString((short)(i + 0x760c)));
-    short previousValue = statValues[i][0];
-    SetMessageNumber_020465c0((MessageWindow_020465c0*)messageWindow, 0, previousValue);
-    SetMessageNumberAlignment_020465d8((unsigned char*)messageWindow, 0, 1);
-    SetMessageNumberWidth_020465f0((unsigned char*)messageWindow, 0, 3);
-    short newValue = statValues[i][1];
-    SetMessageNumber_020465c0((MessageWindow_020465c0*)messageWindow, 1, newValue);
-    SetMessageNumberAlignment_020465d8((unsigned char*)messageWindow, 1, 1);
-    SetMessageNumberWidth_020465f0((unsigned char*)messageWindow, 1, 3);
-    int colorIndex = 15;
-    if (newValue > previousValue)
-        colorIndex = 5;
-            SetMessageNumber_020465c0((MessageWindow_020465c0*)messageWindow, 2, colorIndex);
-            SetMessageNumberAlignment_020465d8((unsigned char*)messageWindow, 2, 1);
-            SetMessageNumberWidth_020465f0((unsigned char*)messageWindow, 2, 0);
-            func_020474a8(messageWindow,12,((StringList*)(resultPanel->pStringList_0_))->GetString(0x7603),rowText);
-            AppendText_02042058(textBuffer, rowText);
-            rowCount--;
-        }
-    }
-
-#else
     const char* title = ((StringList*)(resultPanel->pStringList_0_))->GetString(0x7602);
     AppendPositionTag_02041a90(textBuffer, (0xd0 - func_020420e8(title, 0)) >> 1, 1);
     func_02041fac(textBuffer, (int)title, 0x10);
@@ -206,5 +165,4 @@ extern "C" ARM void BuildAttributesIncreasedText_ov023_021d94e4(Struct_ov023_021
     func_02046608(messageWindow, 12, rowTemplate, rowText, 0xe3, 0, 1);
     AppendText_02042058(textBuffer, rowText);
 
-#endif
 }

@@ -1,23 +1,11 @@
 #include <globaldefs.h>
 #include "GameState/GameState.h"
 
-#if defined(jpn)
-#define func_0202ae24 func_0202a9dc
-#endif
 
-#if defined(jpn)
-#define func_0202ae18 func_0202a9d0
-#endif
 
-#if defined(jpn)
-enum { Enum_ov003_02171ba0_1820 = 0x618 };
-enum { Enum_ov003_02171ba0_1836 = 0x628 };
-enum { Enum_ov003_02171ba0_1828 = 0x620 };
-#else
 enum { Enum_ov003_02171ba0_1820 = 0x71c };
 enum { Enum_ov003_02171ba0_1836 = 0x72c };
 enum { Enum_ov003_02171ba0_1828 = 0x724 };
-#endif
 
 struct LocalWireless_0202b2f0;
 extern "C" void* func_0202ae18(void);

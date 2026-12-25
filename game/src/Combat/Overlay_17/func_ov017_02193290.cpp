@@ -29,11 +29,7 @@ struct Struct_ov017_02193290_2 {
 };
 
 struct Struct_ov017_02193290_3 {
-#if defined(jpn)
-    unsigned char unknown_0_[0x497];
-#else
     unsigned char unknown1_0_[0x477];
-#endif
     unsigned char unknown_477_;
 };
 
@@ -76,7 +72,3 @@ extern "C" ARM int func_ov017_02193290(int arg0, int arg1, int arg2, Vector3i* a
     return var1;
 }
 
-void force_emission_of_vector3_copy_assignment_operator(Vector3fix* a)
-{
-    *a = *a;
-}

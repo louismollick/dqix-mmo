@@ -1,10 +1,6 @@
 #include <globaldefs.h>
 
-#if defined(jpn)
-enum { Enum_ov025_021dc0d8_668 = 0x218, Enum_ov025_021dc0d8_22865 = 0x5b41 };
-#else
 enum { Enum_ov025_021dc0d8_668 = 0x29c, Enum_ov025_021dc0d8_22865 = 0x5951 };
-#endif
 
 struct BattleAction_ov000_0215440c_2;
 struct ActionActor_ov000_02160094;

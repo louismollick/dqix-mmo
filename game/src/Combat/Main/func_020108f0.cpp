@@ -1,9 +1,5 @@
 #include <globaldefs.h>
-#if defined(jpn)
-enum { Enum_020108f0_2404 = 0x8cc };
-#else
 enum { Enum_020108f0_2404 = 0x964 };
-#endif
 
 
 // USA: FindPartyMemberDataByIndex_020108f0

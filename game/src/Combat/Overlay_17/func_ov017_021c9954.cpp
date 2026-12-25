@@ -3,13 +3,7 @@
 #include "World/Object3D.h"
 #include "Resource/GameResources.h"
 
-#if defined(jpn)
-#define func_ov017_021b8478 func_ov017_021b8988
-#endif
 
-#if defined(jpn)
-#define func_ov017_021b8468 func_ov017_021b8978
-#endif
 
 struct Struct_ov017_021c9954 {
     Object3D obj3D_0_;
@@ -44,23 +38,11 @@ struct Struct_ov017_021c9954_6 {
 };
 
 struct Struct_ov017_021c9954_7 {
-#if defined(jpn)
-    char unknown_0_[0x3508];
-#else
     char unknown1_0_[0x3718];
-#endif
     Struct_ov017_021c9954_2* pBattleManager_3718_;
-#if defined(jpn)
-    char unknown_350c_[0x3978 - 0x350c];
-#else
     char unknown_371c_[0x3b98 - 0x371c];
-#endif
     Struct_ov017_021c9954_5* pBattleRequestTask_3b98_;
-#if defined(jpn)
-    char unknown_397c_[0x41fe - 0x397c];
-#else
     char unknown_3b9c_[0x44ae - 0x3b9c];
-#endif
     Struct_ov017_021c9954_6 pendingBattle_44ae_;
 };
 

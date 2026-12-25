@@ -1,11 +1,7 @@
 #include <globaldefs.h>
 #include "Resource/FontBankLoader.h"
 
-#if defined(jpn)
-enum { Enum_ov003_021685dc_1444 = 0x5a0 };
-#else
 enum { Enum_ov003_021685dc_1444 = 0x5a4 };
-#endif
 
 struct Struct_ov003_021685dc { char unknown_0_[Enum_ov003_021685dc_1444]; unsigned char unknown_5a4_; unsigned char unknown_5a5_; };
 

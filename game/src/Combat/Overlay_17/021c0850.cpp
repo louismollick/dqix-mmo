@@ -1,11 +1,7 @@
 #include <globaldefs.h>
 #include "GameState/Field3b0.h"
 
-#if defined(jpn)
-enum { Enum_ov017_021c0850_123784 = 0x1e384, Enum_ov017_021c0850_2888 = 0xb44, Enum_ov017_021c0850_108 = 0x8c, Enum_ov017_021c0850_1288 = 0x608, Enum_ov017_021c0850_728 = 0x228, Enum_ov017_021c0850_742 = 0x236 };
-#else
 enum { Enum_ov017_021c0850_123784 = 0x1e388, Enum_ov017_021c0850_2888 = 0xb48, Enum_ov017_021c0850_108 = 0x6c, Enum_ov017_021c0850_1288 = 0x508, Enum_ov017_021c0850_728 = 0x2d8, Enum_ov017_021c0850_742 = 0x2e6 };
-#endif
 
 #include "GameState/GameState.h"
 #include "Memory/SafeAllocator.h"
@@ -21,21 +17,9 @@ enum { Enum_ov017_021c0850_123784 = 0x1e388, Enum_ov017_021c0850_2888 = 0xb48, E
 #include "Graphics/TextureArena.h"
 #include "NitroSDK/VRAMAllocation.h"
 
-#if defined(jpn)
-#define func_020c54a4 func_020c6f70
-#endif
 
-#if defined(jpn)
-#define func_0203be4c func_0203b8a4
-#endif
 
-#if defined(jpn)
-#define func_0203bd08 func_0203b760
-#endif
 
-#if defined(jpn)
-#define func_020100bc func_0200ff18
-#endif
 
 struct AllocatorUnion;
 struct Struct_02018300_3;
@@ -202,7 +186,7 @@ static inline void inline_ov017_021c0850_3(int arg0) {
 }
 
 static inline Struct_ov003_0217e6b0 inline_ov003_0217e6b0(void) {
-    return *(volatile Struct_ov003_0217e6b0*)&DISPCNT;
+    return *(Struct_ov003_0217e6b0*)&DISPCNT;
 }
 
 // USA: UpdateBattleRecordsTask_ov017_021c0850

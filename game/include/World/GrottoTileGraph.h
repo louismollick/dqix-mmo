@@ -43,15 +43,10 @@ struct Struct_0201a300_4 {
     unsigned char hasNodeGraph_c_;
     unsigned char unknown_d_[3];
     SafeAllocator* pMonsterAllocator_10_;
-#if !defined(jpn)
     int unknown_14_;
-#endif
     Struct_01ff87a4 nodeGraph_18_;
 };
 
-#if defined(jpn)
-#else
-#endif
 
 extern "C" int BuildGrottoNodeGraph_0201a300(Zone3D* zone, int floor, Struct_0201a300_4* activeZone,
                             const TileFeaturePlacementData* featurePlacements, FloorMap* floorMapOverride);

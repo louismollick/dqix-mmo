@@ -6,9 +6,6 @@
 #include "GameState/GameState.h"
 #include "Resource/StringList.h"
 
-#if defined(jpn)
-#define func_020de848 func_020e01c4
-#endif
 
 struct EffectLoader_020dbd9c {
     char unknown_0_[0x10];
@@ -19,11 +16,7 @@ struct EffectLoader_020dbd9c {
 struct Struct_ov006_02154614_2 {
     char unknown_0_[0x48];
     void* pItemTable_48_;
-#if defined(jpn)
-    char unknown_4c_[0x6f0 - 0x4c];
-#else
     char unknown1_4c_[0x774 - 0x4c];
-#endif
     unsigned short flags_774_;
     unsigned char unknown_776_;
     char unknown_777_[0x6];
@@ -58,9 +51,7 @@ struct Struct_ov006_021555b0 {
 };
 
 struct Struct_ov006_02154614 {
-#if !defined(jpn)
     char unknown_0_[3][0x80];
-#endif
     SafeAllocator* unknown_180_;
     SafeAllocator* pItemDataAllocator_184_;
     SafeAllocator* pNextItemDataAllocator_188_;
@@ -137,10 +128,6 @@ struct Struct_0201099c_3;
 struct ItemTable_0201099c_10;
 
 extern "C" void __clear(void* arg0, int arg1);
-#if defined(jpn)
-extern "C" int func_020e12ec(char* arg0, const char* arg1);
-#define data_ov006_0215ff5c data_ov006_021612c0
-#endif
 extern "C" void func_020de848(void* arg0);
 extern "C" int LoadItemTableById_020de980(void* itemTable, void* allocator, void* fileData, int fileSize, int itemId);
 extern "C" void* FindItemData_020dedd0(ItemTable_0201099c_10* itemTable, int itemId);
@@ -164,17 +151,10 @@ extern "C" ARM void LoadKrakPotItemInfo_ov006_021557c0(Struct_ov006_02154614* kr
     if (ingredientId > 0) {
         if (krakPotMainScreen->itemInfoLoadStep_ade_ == 0) {
             short fileStringId = krakPotMainScreen->itemCategory_12ba_ + 0x26;
-#if defined(jpn)
-            const char* filenameTemplate = (const char*)((int)((StringList*)((Struct_0201099c_3*)krakPotMainScreen->pStringList_1b0_))->GetString(fileStringId));
-            char filename[0x40];
-            func_020e12ec(filename, filenameTemplate);
-            krakPotMainScreen->loadTaskId_ad4_ = backgroundLoader->QueueLoadGP1(filename, 0);
-#else
             short gp2StringId = krakPotMainScreen->itemCategory_12ba_ + 0x64;
             const char* innerFile = (const char*)((int)((StringList*)((Struct_0201099c_3*)krakPotMainScreen->pStringList_1b0_))->GetString(fileStringId));
             const char* gp2 = (const char*)((int)((StringList*)((Struct_0201099c_3*)krakPotMainScreen->pStringList_1b0_))->GetString(gp2StringId));
             krakPotMainScreen->loadTaskId_ad4_ = backgroundLoader->QueueLoadFileInGP2(gp2, innerFile, 0);
-#endif
             krakPotMainScreen->itemInfoLoadStep_ade_++;
         }
         if (krakPotMainScreen->itemInfoLoadStep_ade_ == 1) {
@@ -207,14 +187,6 @@ extern "C" ARM void LoadKrakPotItemInfo_ov006_021557c0(Struct_ov006_02154614* kr
     }
 
     if (krakPotMainScreen->itemInfoLoadStep_ade_ == 0) {
-#if defined(jpn)
-        short fileStringId = 0x26;
-        fileStringId += krakPotMainScreen->pRequestedRecipe_1b8_->category_e_4_;
-        const char* filenameTemplate = (const char*)((int)((StringList*)((Struct_0201099c_3*)krakPotMainScreen->pStringList_1b0_))->GetString(fileStringId));
-        char filename[0x40];
-        func_020e12ec(filename, filenameTemplate);
-        krakPotMainScreen->loadTaskId_ad4_ = backgroundLoader->QueueLoadGP1(filename, 0);
-#else
         short gp2StringId = 0x64;
         short fileStringId = 0x26;
         gp2StringId += krakPotMainScreen->pRequestedRecipe_1b8_->category_e_4_;
@@ -222,7 +194,6 @@ extern "C" ARM void LoadKrakPotItemInfo_ov006_021557c0(Struct_ov006_02154614* kr
         const char* innerFile = (const char*)((int)((StringList*)((Struct_0201099c_3*)krakPotMainScreen->pStringList_1b0_))->GetString(fileStringId));
         const char* gp2 = (const char*)((int)((StringList*)((Struct_0201099c_3*)krakPotMainScreen->pStringList_1b0_))->GetString(gp2StringId));
         krakPotMainScreen->loadTaskId_ad4_ = backgroundLoader->QueueLoadFileInGP2(gp2, innerFile, 0);
-#endif
         krakPotMainScreen->itemInfoLoadStep_ade_++;
     } else if (krakPotMainScreen->itemInfoLoadStep_ade_ == 1) {
         if (backgroundLoader->GetTaskStatus(krakPotMainScreen->loadTaskId_ad4_) == 0)
@@ -248,11 +219,6 @@ extern "C" ARM void LoadKrakPotItemInfo_ov006_021557c0(Struct_ov006_02154614* kr
         SetItemInfoPanelShown_ov023_021dcd90(&krakPotMainScreen->itemInfoPanel_ae4_, 1);
         const char* ingredientNames[3] = {0};
         if (krakPotMainScreen->pItemNames_1ac_ != 0) {
-#if defined(jpn)
-            ingredientNames[0] = (const char*)((int)((StringList*)((Struct_0201099c_3*)krakPotMainScreen->pItemNames_1ac_))->GetString(krakPotMainScreen->pRequestedRecipe_1b8_->unknown_4_[0]));
-            ingredientNames[1] = (const char*)((int)((StringList*)((Struct_0201099c_3*)krakPotMainScreen->pItemNames_1ac_))->GetString(krakPotMainScreen->pRequestedRecipe_1b8_->unknown_4_[1]));
-            ingredientNames[2] = (const char*)((int)((StringList*)((Struct_0201099c_3*)krakPotMainScreen->pItemNames_1ac_))->GetString(krakPotMainScreen->pRequestedRecipe_1b8_->unknown_4_[2]));
-#else
             memset(krakPotMainScreen->unknown_0_, 0, sizeof(krakPotMainScreen->unknown_0_));
             const char** noun = FindNounInTable_020e5294(krakPotMainScreen->pItemNames_1ac_, krakPotMainScreen->pRequestedRecipe_1b8_->unknown_4_[0]);
             if (noun != 0) {
@@ -269,7 +235,6 @@ extern "C" ARM void LoadKrakPotItemInfo_ov006_021557c0(Struct_ov006_02154614* kr
                 ExpandInflectionTags_020e4864(*noun, krakPotMainScreen->unknown_0_[2], 1, 0, 0, 0);
                 ingredientNames[2] = krakPotMainScreen->unknown_0_[2];
             }
-#endif
         }
         unsigned char equippedCounts[3] = {0};
         GameState* gameState = GameState::GetInstance();
@@ -279,11 +244,7 @@ extern "C" ARM void LoadKrakPotItemInfo_ov006_021557c0(Struct_ov006_02154614* kr
             if (characterBase != 0) {
                 for (int j = 0; j < 8; j++) {
                     Struct_ov000_02171c04_2* characterData = *(Struct_ov000_02171c04_2**)(characterBase
-#if defined(jpn)
-                        + 0x144
-#else
                         + 0x150
-#endif
                     );
                     Struct_ov000_02171c04* equippedItem = &characterData->equipment_194_[data_ov006_0215ff5c[j]];
                     if (equippedItem != 0) {

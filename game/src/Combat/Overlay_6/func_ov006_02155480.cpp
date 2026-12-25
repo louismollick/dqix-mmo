@@ -1,11 +1,7 @@
 #include <globaldefs.h>
 #include "NitroSDK/Graphics3D/RenderConfig.h"
 
-#if defined(jpn)
-#define LOW_REGION(j, u) (j)
-#else
 #define LOW_REGION(j, u) (u)
-#endif
 
 extern "C" void SetItemInfoPanelShown_ov023_021dcd90(void* panel, int isShown);
 extern "C" void CancelItemInfoLoads_ov006_02155508(void* krakPotMainScreen);

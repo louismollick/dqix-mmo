@@ -32,20 +32,14 @@ extern "C" void ClearSoundHandle_020bc078(int* handle);
 
 extern int data_02107820;
 
-#if defined(jpn)
-#define REGION_OFFSET(jpnOffset, usaOffset) jpnOffset
-#else
 #define REGION_OFFSET(jpnOffset, usaOffset) usaOffset
-#endif
 
 // USA: InitMessageWindow_02042c68
 extern "C" ARM void InitMessageWindow_02042c68(char* window) {
     int slot;
 
-#if !defined(jpn)
     *(char*)(window + 0x30) = -1;
     *(char*)(window + 0x31) = -1;
-#endif
     *(int*)(window + REGION_OFFSET(0x4, 0x38)) = 0;
     *(int*)(window + REGION_OFFSET(0x8, 0x3c)) = 9;
     *(int*)(window + REGION_OFFSET(0x4c, 0x8c)) = 0;
@@ -106,13 +100,7 @@ extern "C" ARM void InitMessageWindow_02042c68(char* window) {
     *(int*)(window + REGION_OFFSET(0x884, 0x9b4)) = 0;
     *(unsigned char*)(window + REGION_OFFSET(0x17dc, 0x19ac)) = 0;
     *(unsigned char*)(window + REGION_OFFSET(0x17dd, 0x19ad)) = 0;
-#if defined(jpn)
-    for (int i = 0; i < 4; i++) {
-        *(int*)(window + 0x1738) = 0;
-    }
-#else
     func_02045824((struct Struct_02042c68_2*)window, 0, -1);
-#endif
 
     *(unsigned char*)(window + REGION_OFFSET(0x17e8, 0x19b8)) = 0;
     *(int*)(window + REGION_OFFSET(0x1718, 0x1848)) = 0;
@@ -131,9 +119,6 @@ extern "C" ARM void InitMessageWindow_02042c68(char* window) {
     *(int*)(window + REGION_OFFSET(0x1738, 0x1868)) = 0;
     *(int*)(window + REGION_OFFSET(0x1708, 0x1838)) = -1;
     *(int*)(window + REGION_OFFSET(0x170c, 0x183c)) = 0;
-#if defined(jpn)
-    *(unsigned char*)(window + 0x17f2) = 0;
-#endif
     *(int*)(window + REGION_OFFSET(0x860, 0x990)) = 0x80;
     memset(window + REGION_OFFSET(0x82c, 0x95c), 0, 0x20);
 
@@ -142,14 +127,10 @@ extern "C" ARM void InitMessageWindow_02042c68(char* window) {
     *(unsigned char*)(window + REGION_OFFSET(0x17f3, 0x19c2)) = 1;
     memset(window + REGION_OFFSET(0x1752, 0x1882), 0xff01, REGION_OFFSET(0x20, 0x80));
 
-#if !defined(jpn)
     memset(window + 0x1902, 0, 0x40);
-#endif
 
     *(short*)(window + REGION_OFFSET(0x1772, 0x1942)) = 0;
-#if !defined(jpn)
     *(short*)(window + 0x1944) = 0;
-#endif
     *(unsigned char*)(window + REGION_OFFSET(0x17ee, 0x19be)) = 0;
     *(short*)(window + REGION_OFFSET(0x1776, 0x1948)) = -1;
     *(char*)(window + REGION_OFFSET(0x177b, 0x194d)) = 0x7f;
@@ -159,28 +140,14 @@ extern "C" ARM void InitMessageWindow_02042c68(char* window) {
     *(unsigned char*)(window + REGION_OFFSET(0x1788, 0x195a)) = REGION_OFFSET(12, 8);
     *(unsigned char*)(window + REGION_OFFSET(0x1789, 0x195b)) = 0;
     *(unsigned char*)(window + REGION_OFFSET(0x17ef, 0x19bf)) = 0;
-#if defined(jpn)
-    *(unsigned char*)(window + 0x17ff) &= ~2;
-#else
     *(unsigned char*)(window + 0x19cf) = 0;
-#endif
     *(unsigned char*)(window + REGION_OFFSET(0x17fc, 0x19cb)) = 0;
     *(unsigned char*)(window + REGION_OFFSET(0x17fd, 0x19cc)) = 0;
-#if defined(jpn)
-    *(unsigned char*)(window + 0x17ff) &= ~1;
-#else
     *(unsigned char*)(window + 0x19ce) = 0;
-#endif
     ClearSoundHandle_020bc078(&data_02107820);
 
-#if defined(jpn)
-    *(unsigned char*)(window + 0x17ff) &= ~4;
-#else
     *(unsigned char*)(window + 0x19d0) = 0;
-#endif
     *(short*)(window + REGION_OFFSET(0x1800, 0x19da)) = -1;
-#if !defined(jpn)
     *(unsigned char*)(window + 0x19dc) = 1;
-#endif
     *(unsigned char*)(window + REGION_OFFSET(0x17e1, 0x19b1)) = 0;
 }

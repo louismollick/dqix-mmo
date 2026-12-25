@@ -7,41 +7,22 @@
 #include "Resource/GameResources.h"
 #include "Resource/GameStrings.h"
 
-#if defined(jpn)
-#define func_0202ae18 func_0202a9d0
-#endif
 
 struct Struct_ov017_021be0c4 { unsigned char unknown_0_, isFinished_1_; char unknown_2_[6]; int step_8_, elapsedTicks_c_; };
 struct Struct_02046574_2 {
-#if defined(jpn)
-    char unknown_0_[0x28];
-#else
     char unknown1_0_[0x5c];
-#endif
     char* unknown_5c_;
-#if defined(jpn)
-    char unknown_2c_[0x868 - 0x2c];
-#else
     char unknown_60_[0x938];
-#endif
     int unknown_998_;
     char unknown_99c_[4];
     int unknown_9a0_;
-#if defined(jpn)
-    char unknown_874_[0x17de - 0x874];
-#else
     char unknown_9a4_[0x100a];
-#endif
     unsigned char unknown_19ae_;
     char unknown_19af_[3];
     unsigned char unknown_19b2_;
 };
 struct Struct_ov017_021be0c4_2 {
-#if defined(jpn)
-    char unknown_0_[0x26a4];
-#else
     char unknown1_0_[0x2664];
-#endif
     char grottoEntrance_2664_[4];
 };
 struct Struct_02018300_3;
@@ -59,9 +40,6 @@ extern "C" void func_020426bc(BaseCombatStats*, char*, int);
 extern "C" void VectorizedInvertedMemcpy(const void*, void*, unsigned int);
 extern "C" void func_02011744(GameState*);
 extern "C" void SetMessageString_02046574(Struct_02046574_2*, int, char*);
-#if defined(jpn)
-extern char data_ov017_021d8658[];
-#endif
 extern "C" int IsLocalWirelessOn_0202b7d8(int*);
 extern "C" int IsNotLocalWirelessGuest_0202c508(int*);
 extern "C" void SendGrottoInfo_ov017_021cf730(int, int);
@@ -96,14 +74,10 @@ extern "C" ARM void UpdateGrottoDiscoveryTask_ov017_021be0c4(Struct_ov017_021be0
             if (ShowGrottoEntrance_0208f748(GetZone3D_02012fe4()->grottoEntrance_2664_, &grotto->entranceX)) {
                 grotto->activeMapData.SetDiscoveryState(DiscoveryState_Discovered);
                 if (grotto->activeMapData.DiscoveredBy[0] == 0) {
-#if defined(jpn)
-                    VectorizedInvertedMemcpy(gameState->GetProtagonist()->baseStats_, grotto->activeMapData.DiscoveredBy, 10);
-#else
                     char discovererName[10];
                     __clear(discovererName, 10);
                     func_020426bc(gameState->GetProtagonist()->baseStats_, discovererName, 1);
                     VectorizedInvertedMemcpy(discovererName, grotto->activeMapData.DiscoveredBy, 10);
-#endif
                 }
                 func_02011744(gameState);
                 task->step_8_ = 3;
@@ -117,14 +91,9 @@ extern "C" ARM void UpdateGrottoDiscoveryTask_ov017_021be0c4(Struct_ov017_021be0
         task->elapsedTicks_c_ += gameState->GetTickCount();
         if (!IsMainBrightnessTransitionActive(gameResources) && task->elapsedTicks_c_ > 30) {
             char* text = messageWindow->unknown_5c_;
-#if defined(jpn)
-            sprintf(text, data_ov017_021d8658, gameState->GetUnknownGameObject()->baseStats_->unk);
-            StartMessage_0204500c((MessageWindow_02021b84*)messageWindow, text, 0);
-#else
             sprintf(text, GetGameString((eGameString)(0x3f)));
             SetMessageString_02046574(messageWindow, 0, (char*)gameState->GetUnknownGameObject()->baseStats_);
             StartMessage_0204500c((MessageWindow_02021b84*)messageWindow, text, 0, 0xe3);
-#endif
             messageWindow->unknown_19b2_ = 0;
             messageWindow->unknown_998_ = 1;
             int* wireless = func_0202ae18();

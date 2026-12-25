@@ -6,13 +6,7 @@
 #include "Resource/GameResources.h"
 #include "Resource/GameStrings.h"
 
-#if defined(jpn)
-#define func_020d6c00 func_020d8608
-#endif
 
-#if defined(jpn)
-#define func_0202ae18 func_0202a9d0
-#endif
 
 struct Struct_ov023_021edc08_5 { unsigned int unknown_0_, unknown_4_, unknown_8_; };
 struct SkillTable_0200f3a4_8 { int unknown_0_, unknown_4_; };
@@ -27,15 +21,9 @@ struct Struct_ov003_02162f40 {
     Struct_0206f01c_2 monsterTable_678_;
 };
 struct Struct_ov023_021edc08_6 {
-#if defined(jpn)
-    char unknown_0_[0x21c]; Struct_ov003_02162f40* pBattleSetup_2a0_; char unknown_220_[0xb94 - 0x220];
-    int battleCamera_c18_[1]; char unknown_b98_[0xe20 - 0xb98]; Struct_020d6f0c* pCombatantSlots_ea4_;
-    char unknown_e24_[0x71ec - 0xe24]; char hitsBanner_6ffc_[1];
-#else
     char unknown1_0_[0x2a0]; Struct_ov003_02162f40* pBattleSetup_2a0_; char unknown_2a4_[0xc18 - 0x2a4];
     int battleCamera_c18_[1]; char unknown_c1c_[0xea4 - 0xc1c]; Struct_020d6f0c* pCombatantSlots_ea4_;
     char unknown_ea8_[0x6ffc - 0xea8]; char hitsBanner_6ffc_[1];
-#endif
 
 };
 struct Struct_ov023_021edc08 {
@@ -44,37 +32,21 @@ struct Struct_ov023_021edc08 {
     char unknown_3c_[0x6c - 0x3c]; int learnedSpellCounts_6c_; int learnedSpellIndex_70_; char unknown_74_[0xe2 - 0x74];
     unsigned char learnedSkillEntryCount_e2_; char unknown_e3_; signed char dropIndex_e4_; signed char nextPhase_e5_;
     char unknown_e6_[2]; SkillTable_0200f3a4_8 skillTable_e8_; int spellTable_f0_; int experienceAdjustTable_f4_[6];
-#if defined(jpn)
-    Struct_ov023_021edc08_5 monsterTable_10c_; char memberRecords_118_[0x2380]; unsigned char memberRecordCount_2788_; char unknown_2499_[7];
-#else
     Struct_ov023_021edc08_5 monsterTable_10c_; char memberRecords_118_[0x2670]; unsigned char memberRecordCount_2788_; char unknown_2789_[7];
-#endif
 
 };
 struct Struct_ov023_021edc08_2 { Struct_ov023_021edc08* pPhaseState_0_; int unknown_4_; int unknown_8_; };
 struct Struct_02081870 {
-#if defined(jpn)
-    char unknown_0_[0x10]; void* pTargetNoun_10_; char unknown_14_[0x868 - 0x14]; int isOpen_998_;
-#else
     char unknown1_0_[0x10]; void* pTargetNoun_10_; char unknown1_14_[0x998 - 0x14]; int isOpen_998_;
-#endif
 
 };
-#if defined(jpn)
-struct Struct_ov023_021edc08_3 { char unknown_0_[0x240c]; ActiveGrottoClass grotto_240c_; };
-#else
 struct Struct_ov023_021edc08_3 { char unknown_0_[0x23ec]; ActiveGrottoClass grotto_23ec_; };
-#endif
 
 struct Struct_ov023_021edc08_4 { short unknown_0_, unknown_2_; short alternateVersionIds_4_[3]; };
 struct Struct_ov023_021fd870 { int effectIds_0_[6]; };
 extern "C" Struct_ov023_021edc08_2 _ZZ21inline_ov023_021f4c04vE1s;
 extern MusicManager_02109bf4_4 gMusicManager_02109bf4;
 extern const Struct_ov023_021fd870 gBattleEndRemovedEffectIds_ov023_021fd870;
-#if defined(jpn)
-extern const char data_ov023_021fd45c[];
-extern "C" void StartMessage_0204500c(Struct_02081870*, const char*, int);
-#endif
 extern "C" void* func_0202ae18();
 extern "C" Struct_02081870* GetMessageWindow_020421a0();
 extern "C" unsigned int* func_020d6c00();
@@ -103,9 +75,7 @@ extern "C" void InitNoun_020e46c4(void*);
 extern "C" void* FindMonsterData_0206f4f0(Struct_0206f01c_2*, int);
 extern "C" Struct_ov023_021edc08_5 func_ov023_021ed804(Struct_ov023_021edc08_5, void*);
 extern "C" void func_ov023_021edf38(void*, Struct_ov023_021edc08_5*);
-#if !defined(jpn)
 extern "C" void StartMessage_0204500c(Struct_02081870*, const char*, int, int);
-#endif
 extern "C" void PlayJingle_0209c6d8(void*, int);
 extern "C" int IsNotLocalWirelessGuest_0202c508(void*);
 extern "C" EventSyncEntry_020e385c* GetEventSyncTable_020e3808();
@@ -119,11 +89,7 @@ static inline SafeAllocator* inline_ov000_02166804(GameResources* arg0, int arg1
 
 // USA: StartBattleEndSequence_ov023_021edc08
 extern "C" ARM int StartBattleEndSequence_ov023_021edc08(Struct_ov023_021edc08_6* battleScene) {
-#if defined(jpn)
-    GameState* var0 = GameState::GetInstance();
-#else
     GameState::GetInstance();
-#endif
 
     GameResources* gameResources = GetGameResources();
     void* wireless = func_0202ae18();
@@ -170,13 +136,6 @@ extern "C" ARM int StartBattleEndSequence_ov023_021edc08(Struct_ov023_021edc08_6
     PushSubOverlay_020a1ef0(1);
     func_ov023_021f52f8(_ZZ21inline_ov023_021f4c04vE1s.pPhaseState_0_->experienceAdjustTable_f4_, allocator);
     if (IsLocalWirelessGuest_0202c540(wireless) && battleScene->pBattleSetup_2a0_->isLegacyMapBoss_25_) {
-#if defined(jpn)
-        GameObject* var10 = var0->GetPartyMemberByIndex(0);
-        DetailedTreasureMapData* var11 = GetZone3D_02012fe4()->grotto_240c_.GetDetailedData();
-        char var12[128];
-        sprintf(var12, data_ov023_021fd45c, *(const char**)((char*)var10 + 0x134), (char*)var11 + 0x5a);
-        StartMessage_0204500c(messageWindow, var12, 1);
-#else
         ClearMessageParams_02046380(messageWindow);
         Struct_ov023_021edc08_4* legacyMap = (Struct_ov023_021edc08_4*)&GetZone3D_02012fe4()->grotto_23ec_.GetDetailedData()->regular_;
         Struct_ov023_021edc08_5 noun;
@@ -195,7 +154,6 @@ extern "C" ARM int StartBattleEndSequence_ov023_021edc08(Struct_ov023_021edc08_6
         sprintf(text, GetGameString((eGameString)(200)));
         StartMessage_0204500c(messageWindow, text, 1, 0xe3);
 
-#endif
         messageWindow->isOpen_998_ = 1;
         PlayJingle_0209c6d8(&gMusicManager_02109bf4, 0x36);
     }

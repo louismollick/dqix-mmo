@@ -1,8 +1,5 @@
 #include <globaldefs.h>
 
-#if defined(jpn)
-#define func_020d2ff0 func_020d4a54
-#endif
 
 extern char gUpMarkAboveTagFormat_020eff93;
 extern "C" int func_020d2ff0(const char* arg0);

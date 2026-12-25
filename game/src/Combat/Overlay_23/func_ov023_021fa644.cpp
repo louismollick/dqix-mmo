@@ -24,22 +24,14 @@ struct Struct_ov023_021fa644_2 {
     char unknown_0_[8];
     unsigned short heapId_8_;
     unsigned short textureNodeId_a_;
-#if defined(jpn)
-    char unknown_c_[0x28 - 0xc];
-#else
     char unknown1_c_[0x2c - 0xc];
-#endif
 
     unsigned char genderMode_2c_;
 };
 
 // USA: LoadMenuObjectStringList_ov023_021fa644
 extern "C" ARM void LoadMenuObjectStringList_ov023_021fa644(Struct_ov023_021fa644_2* object, void* menu, Struct_020e03b8* file, int fileSize) {
-#if defined(jpn)
- enum {Enum_ov023_021fa644_336=0x144};
-#else
  enum {Enum_ov023_021fa644_336=0x150};
-#endif
     if (file == 0 || fileSize == 0) {
         return;
     }

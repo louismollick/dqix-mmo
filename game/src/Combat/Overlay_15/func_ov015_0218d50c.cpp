@@ -199,7 +199,3 @@ extern "C" ARM int LoadViewerDollModel_ov015_0218d50c(Struct_ov015_0218d50c_3* m
     return isLoaded;
 }
 
-void force_emission_of_vector3_copy_assignment_operator(Vector3fix* a)
-{
-    *a = *a;
-}

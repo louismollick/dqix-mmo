@@ -1,8 +1,4 @@
-#if defined(jpn)
-enum { Enum_ov017_021c9334_1060 = 0x444 };
-#else
 enum { Enum_ov017_021c9334_1060 = 0x424 };
-#endif
 
 #include <globaldefs.h>
 #include "NitroSDK/Matrix.h"
@@ -51,7 +47,3 @@ extern "C" ARM void func_ov017_021c9334(int arg0, Struct_ov017_021c9334* arg1) {
     SetFieldMonsterState_02076ccc((void*)var0[2], var3);
 }
 
-void force_emission_of_vector3_copy_assignment_operator(Vector3fix* a)
-{
-    *a = *a;
-}

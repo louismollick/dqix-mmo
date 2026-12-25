@@ -10,11 +10,7 @@ extern "C" void SetMenuObjectConfirmAndXCallbacks_ov004_0216b20c(void* menu, int
 
 extern unsigned char data_ov004_02171034[];
 
-#if defined(jpn)
-#define RESULT_OFFSET 0x10
-#else
 #define RESULT_OFFSET 0xc
-#endif
 
 // USA: func_ov004_0216c750
 extern "C" ARM int func_ov004_0216c750(void* arg0) {

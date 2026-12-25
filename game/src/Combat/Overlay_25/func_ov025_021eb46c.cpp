@@ -19,11 +19,7 @@ struct Struct_ov025_021eb46c_3 {
 };
 
 struct Struct_ov025_021eb46c_4 {
-#if defined(jpn)
-    char unknown_0_[0x144];
-#else
     char unknown1_0_[0x150];
-#endif
     Struct_ov025_021eb46c_3* unknown_150_;
 };
 

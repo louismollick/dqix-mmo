@@ -6,21 +6,9 @@
 #include "Resource/GameResources.h"
 #include "NitroSDK/Matrix.h"
 
-#if defined(jpn)
-#define func_0206dfb0 func_0206f104
-#endif
 
-#if defined(jpn)
-#define func_0205ec34 func_0205ff20
-#endif
 
-#if defined(jpn)
-#define func_0202ec84 func_0202e7f4
-#endif
 
-#if defined(jpn)
-#define func_020100bc func_0200ff18
-#endif
 
 
 struct Struct_020a75ec {
@@ -59,11 +47,7 @@ extern "C" int func_0206dfb0(int, unsigned char*, int);
 extern "C" int SetMotion_02033b88(Struct_02010604*, int);
 extern "C" void func_ov017_021a93f0(GameResources*, int, int);
 
-#if defined(jpn)
-enum { Enum_020a75ec_10100 = 0x27b4, Enum_020a75ec_10112 = 0x27c0 };
-#else
 enum { Enum_020a75ec_10100 = 0x2774, Enum_020a75ec_10112 = 0x2780 };
-#endif
 
 // USA: UpdateShip_020a75ec
 extern "C" ARM void UpdateShip_020a75ec(Struct_020a75ec* ship) {
@@ -129,14 +113,10 @@ extern "C" ARM void UpdateShip_020a75ec(Struct_020a75ec* ship) {
         }
         if (screenX - 16 < touchX && touchX < screenX + 16 && screenY - 20 < touchY && touchY < screenY + 8) isShipTouched = 1;
     }
-#if !defined(jpn)
     unsigned char* flagManager = (unsigned char*)func_0205ec34();
-#endif
     if (g_keyManager.TestKeysPressed(2) || isShipTouched) {
         if (IsQueueEmpty_02046b08((void**)taskQueue)
-#if !defined(jpn)
             && func_0206dfb0((int)flagManager, flagManager + 0x8c, 43)
-#endif
         ) {
             ship->unknown_15a_ = 0;
             ship->isControllable_154_ = 0;

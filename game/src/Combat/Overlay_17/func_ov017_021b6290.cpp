@@ -4,17 +4,8 @@
 #include "Resource/Brightness.h"
 #include "Combat/BufferedScriptResult.h"
 
-#if defined(jpn)
-#define func_ov017_021b8478 func_ov017_021b8988
-#endif
 
-#if defined(jpn)
-#define func_020d6c00 func_020d8608
-#endif
 
-#if defined(jpn)
-#define data_ov017_021d7c10 data_ov017_021d832c
-#endif
 struct Struct_02018300_3 { char unknown_0_[0xb2]; short moveSpeed_b2_; };
 struct Struct_02046f84 { char unknown_0_[0xf0]; };
 struct Struct_ov017_021b6290 {

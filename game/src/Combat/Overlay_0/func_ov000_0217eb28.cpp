@@ -4,9 +4,6 @@
 #include "Input/Input.h"
 #include "Resource/GameResources.h"
 
-#if defined(jpn)
-#define func_0202ae18 func_0202a9d0
-#endif
 
 struct Struct_02109bf4_5;
 struct TextWindowManager_0205d0e0_2;
@@ -22,11 +19,7 @@ struct Struct_ov000_0217e870 {
     signed char windowStackTop_18_;
     unsigned char unknown_19_[0xb];
     unsigned char flags_24_;
-#if defined(jpn)
-    unsigned char unknown_25_[0xa2];
-#else
     unsigned char unknown1_25_[0x62];
-#endif
     unsigned char isInParty_87_;
 };
 struct Struct_ov004_021707e8 {
@@ -35,11 +28,7 @@ struct Struct_ov004_021707e8 {
     unsigned char unknown_74_[0x108];
     int selectedMemberIndex_17c_;
     unsigned char unknown_180_[8];
-#if defined(jpn)
-    unsigned char unknown_188_[0x1f98 - 0x188];
-#else
     unsigned char unknown_188_[0x1bd8];
-#endif
     signed char windowStack_1d60_[8];
     signed char windowStackTop_1d68_;
     unsigned char unknown_1d69_[2];

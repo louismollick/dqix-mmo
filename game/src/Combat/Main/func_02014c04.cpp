@@ -5,9 +5,6 @@
 #include "Filesystem/FileIO.h"
 #include "std_library_functions.h"
 
-#if defined(jpn)
-#define data_020ef1d6 data_020ef112
-#endif
 extern char data_020ef1d6[];
 
 // KEEP-NAME

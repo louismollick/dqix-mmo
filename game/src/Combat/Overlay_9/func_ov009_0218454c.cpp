@@ -6,13 +6,7 @@
 #include "Graphics/BGLayer.h"
 #include "Resource/StringList.h"
 
-#if defined(jpn)
-#define func_020de848 func_020e01c4
-#endif
 
-#if defined(jpn)
-#define func_020d6c00 func_020d8608
-#endif
 
 struct StringTable_0201099c_14 {
     char unknown_0_[0x18];
@@ -44,9 +38,6 @@ struct Struct_ov009_021847c4 {
 extern "C" unsigned int* func_020d6c00();
 extern "C" void SetGlobalFlags_020466e4(unsigned int* globalFlags, unsigned int mask);
 extern "C" void func_020de848(void* arg0);
-#if defined(jpn)
-#define func_ov009_021847ec func_ov009_02185850
-#endif
 extern "C" void func_ov009_021847ec(void* arg0);
 extern "C" void InitTextWindowManager_0205cfd4(TextWindowManager_0205cfd4* windowManager);
 extern "C" void InitTextWindow_0204c684(Struct_ov006_02158478* textWindow);
@@ -57,26 +48,16 @@ extern "C" int FindFontGlyphIndex_020424e4(int text, int font);
 extern char data_ov009_0218aca4[];
 
 struct Struct_ov009_021842a0_2 {
-#if defined(jpn)
-    SafeAllocator unknown_0_[8];
-#else
     SafeAllocator unknown_0_[9];
-#endif
     SafeAllocator* unknown_b4_;
     SafeAllocator* pArchiveAllocators_b8_;
-#if !defined(jpn)
     void* unknown_bc_;
     void* pKeyboard_c0_;
     void* unknown_c4_;
-#endif
     char unknown_c8_[0x18];
     StringTable_0201099c_14 stringList_e0_;
     void* unknown_f8_;
-#if defined(jpn)
-    char bannedWordChecker_fc_[0x20];
-#else
     char bannedWordChecker_fc_[0x3c];
-#endif
     BGLayer_02020cb8 unknown_138_[6];
     TextWindowManager_0205cfd4 unknown_1f8_[2];
     Struct_ov006_02158478 unknown_370_[1];
@@ -132,20 +113,11 @@ struct Struct_ov009_021842a0_2 {
     unsigned char unknown_daa_[2];
     unsigned char unknown_dac_[2];
     unsigned char unknown_dae_[2];
-#if defined(jpn)
-    char unknown_d74_[2][11];
-    unsigned char unknown_d8a_[2];
-    unsigned char unknown1_d8c_;
-    unsigned char unknown_d8d_;
-    unsigned char unknown_db6_;
-    char unknown_d8f_;
-#else
     char** unknown_db0_;
     unsigned char unknown_db4_;
     unsigned char keyboardEvent_db5_;
     unsigned char unknown_db6_;
     char unknown_db7_;
-#endif
 };
 
 // USA: func_ov009_0218454c
@@ -162,15 +134,11 @@ extern "C" ARM void func_ov009_0218454c(Struct_ov009_021842a0_2* arg0, int arg1,
     arg0->unknown_0_[5].ResetAllocatorPointer();
     arg0->unknown_0_[6].ResetAllocatorPointer();
     arg0->unknown_0_[7].ResetAllocatorPointer();
-#if !defined(jpn)
     arg0->unknown_0_[8].ResetAllocatorPointer();
-#endif
     arg0->unknown_b4_ = NULL;
     arg0->pArchiveAllocators_b8_ = NULL;
-#if !defined(jpn)
     arg0->pKeyboard_c0_ = NULL;
     arg0->unknown_c4_ = NULL;
-#endif
     func_020de848(&arg0->unknown_c8_);
     ((StringList*)(&arg0->stringList_e0_))->Reset();
     arg0->unknown_f8_ = NULL;
@@ -234,20 +202,8 @@ extern "C" ARM void func_ov009_0218454c(Struct_ov009_021842a0_2* arg0, int arg1,
         arg0->unknown_daa_[var3] = 0;
         arg0->unknown_dac_[var3] = 0;
         arg0->unknown_dae_[var3] = 0;
-#if defined(jpn)
-        memset(arg0->unknown_d74_[var3], 0, sizeof(arg0->unknown_d74_[var3]));
-        arg0->unknown_d8a_[var3] = 0;
-#endif
     }
-#if defined(jpn)
-    arg0->unknown1_d8c_ = 0;
-    arg0->unknown_d8d_ = 0;
-#else
     arg0->unknown_db0_ = NULL;
     arg0->unknown_db4_ = FindFontGlyphIndex_020424e4((int)data_ov009_0218aca4, 0);
-#endif
     arg0->unknown_db6_ = 0;
-#if defined(jpn)
-    arg0->unknown_d8f_ = 0;
-#endif
 }

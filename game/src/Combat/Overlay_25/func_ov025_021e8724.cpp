@@ -1,11 +1,7 @@
 #include <globaldefs.h>
 
 struct Struct_ov025_021ef988_22 {
-#if defined(jpn)
-    char unknown1_0_[4];
-#else
     char unknown_0_[0xc];
-#endif
     void* unknown_c_;
 };
 extern struct Struct_ov025_021ef988_22 data_ov025_021ef988;

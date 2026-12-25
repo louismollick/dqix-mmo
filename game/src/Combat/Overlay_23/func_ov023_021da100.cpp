@@ -1,8 +1,4 @@
-#if defined(jpn)
-enum {Enum_ov023_021da100_3460=0xd48, Enum_ov023_021da100_48=0x38, Enum_ov023_021da100_224=0xc0};
-#else
 enum {Enum_ov023_021da100_3460=0xd84, Enum_ov023_021da100_48=0x30, Enum_ov023_021da100_224=0xe0};
-#endif
 #include <globaldefs.h>
 #include "Resource/StringList.h"
 

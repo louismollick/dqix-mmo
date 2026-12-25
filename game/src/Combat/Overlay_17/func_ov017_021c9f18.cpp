@@ -2,9 +2,6 @@
 #include "GameState/GameState.h"
 #include "Combat/CombatantRecovery.h"
 
-#if defined(jpn)
-#define func_02053c6c func_02054fe4
-#endif
 
 struct LocalWireless_0202c1a4;
 struct Struct_ov017_021c9f18 {

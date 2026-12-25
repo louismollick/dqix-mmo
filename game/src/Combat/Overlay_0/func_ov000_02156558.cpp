@@ -1,9 +1,5 @@
 #include <globaldefs.h>
-#if defined(jpn)
-enum { Enum_ov000_02156558_336 = 0x144, Enum_ov000_02156558_2384 = 0x8b8 };
-#else
 enum { Enum_ov000_02156558_336 = 0x150, Enum_ov000_02156558_2384 = 0x950 };
-#endif
 #include "GameState/GameState.h"
 #include "Util/Random.h"
 

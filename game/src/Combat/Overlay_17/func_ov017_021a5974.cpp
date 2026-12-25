@@ -1,9 +1,6 @@
 #include <globaldefs.h>
 #include "Resource/GameResources.h"
 
-#if defined(jpn)
-#define func_020a1e54 func_020a3bcc
-#endif
 
 struct Queue_02038598_5;
 extern "C" int IsTypeInQueue_02046b60(struct Queue_02038598_5* queue, int type);
@@ -16,11 +13,7 @@ extern int gFieldMenu_ov017_021d83ac;
 
 // USA: func_ov017_021a5974
 extern "C" ARM void func_ov017_021a5974(char* arg0) {
-#if defined(jpn)
- enum {Enum_ov017_021a5974_14076=0x34ec};
-#else
  enum {Enum_ov017_021a5974_14076=0x36fc};
-#endif
     int var0 = gFieldMenu_ov017_021d83ac;
     if (var0 != 0) {
         DestroyFieldMenu_ov002_021556fc(var0);

@@ -1,8 +1,4 @@
-#if defined(jpn)
-enum {Enum_ov017_021b71d8_128988=0x1f9cc};
-#else
 enum {Enum_ov017_021b71d8_128988=0x1f7dc};
-#endif
 #include <globaldefs.h>
 #include "Memory/AllocatorLifecycle.h"
 #include "GameState/GameState.h"

@@ -3,18 +3,11 @@
 #include "std_library_functions.h"
 #include "World/Object3D.h"
 
-#if defined(jpn)
-extern char gGestureSpritePathFormat_jpn_020f04d0;
-#endif
 
 struct Struct_02052e2c;
 
 struct Struct_0205308c {
-#if defined(jpn)
-    char unknown_0_[0x174];
-#else
     char unknown1_0_[0x180];
-#endif
     int animationLoadTaskId_180_;
     char unknown_184_[0x194 - 0x184];
     int spriteLoadTaskId_194_;
@@ -59,14 +52,6 @@ extern "C" ARM void QueueGestureFileLoads_0205308c(void* gameObject, int gesture
         }
     }
 
-#if defined(jpn)
-    if (gestureId != 0xc && gestureId != 0xd && gestureId != 0xe &&
-        gestureId != 0xf && gestureId != 0x10 && gestureId != 0x1e) {
-        return;
-    }
-    VectorizedMemset(filePath, 0, 0x50);
-    sprintf(filePath, &gGestureSpritePathFormat_jpn_020f04d0, gestureId);
-#else
     hasSprite = 0;
     switch (gestureId) {
         case 0xc:
@@ -88,14 +73,9 @@ extern "C" ARM void QueueGestureFileLoads_0205308c(void* gameObject, int gesture
     if (hasSprite == 0) {
         return;
     }
-#endif
     if (performer->spriteLoadTaskId_194_ > BackgroundLoader::TaskStatus_Invalid) {
         backgroundLoader->RemoveTask(performer->spriteLoadTaskId_194_);
         performer->spriteLoadTaskId_194_ = -1;
     }
-#if defined(jpn)
-    performer->spriteLoadTaskId_194_ = backgroundLoader->QueueLoadFile(filePath, 0);
-#else
     performer->spriteLoadTaskId_194_ = backgroundLoader->QueueLoadFileInGP2(&gGestureSpriteArchivePath_020f0467, filePath, 0);
-#endif
 }

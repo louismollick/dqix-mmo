@@ -1,11 +1,7 @@
 #include <globaldefs.h>
 #include "GameState/GameState.h"
 
-#if defined(jpn)
-#define RG(u, j) (j)
-#else
 #define RG(u, j) (u)
-#endif
 
 struct MenuLayout_0207fdcc_2 {
     char unknown_0_[RG(0x36, 0x2a)];
@@ -142,9 +138,7 @@ extern "C" ARM void UpdateShopSellOwnerSelect_ov003_0217a4ac(struct Struct_ov003
         if (!IsShopCancelPressed_ov003_021766e8(shop)) {
             return;
         }
-#if !defined(jpn)
         shop->pCursorTextId_ff8_ = 0;
-#endif
         CloseMenuLayoutWindowsExcept_0207fdf0((struct MenuLayout_0207fdf0_2*)menuLayout, 0);
         shop->state_103e_ = 3;
         shop->step_103f_ = 0;

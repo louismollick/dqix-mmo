@@ -6,9 +6,6 @@
 #include "Resource/GameResources.h"
 #include "Resource/StringList.h"
 
-#if defined(jpn)
-#define func_020d2ff0 func_020d4a54
-#endif
 
 struct Struct_0201099c_3;
 struct Struct_02046574_2;

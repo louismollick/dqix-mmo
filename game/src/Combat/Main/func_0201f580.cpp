@@ -9,11 +9,7 @@ extern int data_020fdc4c;
 
 // USA: func_0201f580
 extern "C" ARM int func_0201f580(Struct_0201c1c8* arg0) {
-#if defined(jpn)
-    enum { Enum_0201f580_16 = 0xc, Enum_0201f580_8 = 0x4 };
-#else
     enum { Enum_0201f580_16 = 0x10, Enum_0201f580_8 = 0x8 };
-#endif
     int var0 = ((Script::Parameter*)arg0)->ToInt();
     func_020278e4(
         (Struct_0201f580*)*(char**)((char*)&data_020fdc4c + Enum_0201f580_16),

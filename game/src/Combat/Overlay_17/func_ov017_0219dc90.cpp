@@ -1,9 +1,6 @@
 #include <globaldefs.h>
 #include "GameState/GameState.h"
 
-#if defined(jpn)
-#define func_0202ae18 func_0202a9d0
-#endif
 
 struct LocalWireless_0202c1a4;
 struct Queue_0201bdac_2;
@@ -18,11 +15,7 @@ struct Struct_ov017_0219dc90_2 {
     int unknown_8_;
     unsigned char unknown_c_;
     unsigned char unknown_d_;
-#if defined(jpn)
-    unsigned char unknown_e_[0x6];
-#else
     unsigned char unknown1_e_[0xa];
-#endif
     int nodeGraph_18_[3];
     unsigned char unknown_24_[0x10];
     int unknown_34_;
@@ -36,11 +29,7 @@ struct Struct_ov017_0219dc90_5 {
     unsigned char unknown_c_[5];
     unsigned char mapType_11_;
     unsigned short bossMonsterId_12_;
-#if defined(jpn)
-
-#else
     unsigned char unknown_14_[4];
-#endif
 };
 
 struct Struct_ov017_0219dc90_6 {
@@ -58,19 +47,11 @@ struct Struct_ov017_0219dc90_7 {
 };
 
 struct Struct_ov017_0219dc90 {
-#if defined(jpn)
-    unsigned char unknown_0_[0x34f4];
-#else
     unsigned char unknown1_0_[0x3704];
-#endif
     Queue_0201bdac_2* pTaskQueue_3704_;
     unsigned char unknown_3708_[0x3a9c - 0x3708];
     Struct_ov017_0219dc90_5 activeZoneTasks_3a9c_[4];
-#if defined(jpn)
-    unsigned char unknown_38dc_[0x4204 - 0x38dc];
-#else
     unsigned char unknown_3afc_[0x44b4 - 0x3afc];
-#endif
     Struct_ov017_0219dc90_6 brokenMaskRecord_44b4_;
 };
 

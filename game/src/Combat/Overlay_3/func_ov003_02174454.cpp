@@ -1,15 +1,8 @@
 #include <globaldefs.h>
-#if defined(jpn)
-enum { Enum_ov003_02174454_4076 = 0xf68 };
-enum { Enum_ov003_02174454_4084 = 0xf70 };
-enum { Enum_ov003_02174454_728 = 0x228 };
-enum { Enum_ov003_02174454_742 = 0x236 };
-#else
 enum { Enum_ov003_02174454_4076 = 0xfec };
 enum { Enum_ov003_02174454_4084 = 0xff4 };
 enum { Enum_ov003_02174454_728 = 0x2d8 };
 enum { Enum_ov003_02174454_742 = 0x2e6 };
-#endif
 
 #include "Filesystem/BackgroundLoader.h"
 #include "Memory/SafeAllocator.h"
@@ -42,9 +35,7 @@ extern "C" ARM void func_ov003_02174454(char* arg0) {
     *(unsigned short*)0x4000050 = 0;
     RestoreMainBGControl_02074bd0((struct BGControlSave_02074bd0*)(arg0 + 0x24));
 
-#if !defined(jpn)
     if (*(void**)(arg0 + Enum_ov003_02174454_4084) != 0)
-#endif
     {
         memset(*(void**)(arg0 + Enum_ov003_02174454_4084), 0, 0x20);
         CleanInvalidateCacheRange((const void*)(*(void**)(arg0 + Enum_ov003_02174454_4084)), 0x20);

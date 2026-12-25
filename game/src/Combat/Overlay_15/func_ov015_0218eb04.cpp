@@ -3,9 +3,6 @@
 #include "World/Object3D.h"
 #include "NitroSDK/Graphics3D/Graphics3D.h"
 
-#if defined(jpn)
-#define func_020c555c func_020c7028
-#endif
 
 extern "C" void __clear(void* arg0, unsigned long arg1);
 

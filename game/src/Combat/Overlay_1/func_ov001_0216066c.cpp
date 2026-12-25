@@ -41,11 +41,7 @@ extern "C" ARM int func_ov001_0216066c(void* arg0) {
     var5 = data_ov001_021658b8[0];
     var8 = ResolveEventObjectIndex_ov001_0215ad2c(GetScriptValueAsInt_ov017_021d60f4(arg0));
     var7 = ((int)GetGameResources());
-#if defined(jpn)
-    var7 = *(int*)((char*)var7 + 0x3000 + 0x524);
-#else
     var7 = *(int*)((char*)var7 + 0x3000 + 0x734);
-#endif
     var7 = func_ov017_021bbbe4((void*)var7);
     sprintf(var0, gMapModelPathFormat_ov001_021657df, var7 + 0x4);
     BackgroundLoader::AddLockGlobal();

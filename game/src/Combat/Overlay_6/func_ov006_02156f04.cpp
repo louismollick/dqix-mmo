@@ -1,10 +1,6 @@
 #include <globaldefs.h>
 
-#if defined(jpn)
-enum { Enum_ov006_02156f04_2196 = 0x714, Enum_ov006_02156f04_4795 = 0x10b7 };
-#else
 enum { Enum_ov006_02156f04_2196 = 0x894, Enum_ov006_02156f04_4795 = 0x12bb };
-#endif
 
 #include <std_library_functions.h>
 #include "Filesystem/BackgroundLoader.h"

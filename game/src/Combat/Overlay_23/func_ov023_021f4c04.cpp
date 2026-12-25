@@ -4,19 +4,9 @@
 #include "Memory/SafeAllocator.h"
 #include "Filesystem/FileIO.h"
 
-#if defined(jpn)
-#define func_020d6c00 func_020d8608
-#endif
 
-#if defined(jpn)
-#define func_0202ae18 func_0202a9d0
-#endif
 
-#if defined(jpn)
-#define REGION_LAYOUT(jpnValue, usaValue) jpnValue
-#else
 #define REGION_LAYOUT(jpnValue, usaValue) usaValue
-#endif
 
 struct Struct_ov000_02161e30;
 struct MusicManager_02109bf4_4;
@@ -159,11 +149,6 @@ inline Struct_ov023_021ed9f8& inline_ov023_021f4c04() {
 extern MusicManager_02109bf4_4 gMusicManager_02109bf4;
 extern const char data_ov023_021fe1d8[];
 extern const char data_ov023_021fe1ee[];
-#if defined(jpn)
-extern const char data_ov023_021fd49e[];
-extern "C" void func_02073864(void*, void*, const char*, int, int, int);
-extern "C" void StartMessage_0204500c(void*, const char*, int);
-#endif
 
 extern "C" Struct_ov023_021f4c04* GetMessageWindow_020421a0();
 extern "C" int GetResources_0200fb8c(int* gameState);
@@ -192,9 +177,7 @@ extern "C" unsigned char GetPartyOrder_020114ec(char* gameState, void* outPartyO
 extern "C" void ResetBattleCamera_ov000_0216d370(void* camera, int resetRoll, int resetFieldOfView, int resetTurns);
 extern "C" void* FindStringInList_02072a68(StringList_02072a68_2* stringList, int stringId);
 extern "C" int sprintf(char* arg0, const char* arg1, ...);
-#if !defined(jpn)
 extern "C" void StartMessage_0204500c(void* window, const char* text, int arg2, int arg3);
-#endif
 extern "C" void PlayJingle_0209c6d8(void* manager, int jingleIndex);
 extern "C" int IsLocalWirelessHostDisconnected_ov017_021959b4(void);
 extern "C" int IsInParty_02086ef0(Party_02048150* party, int objectIndex);
@@ -207,10 +190,8 @@ extern "C" void SetBattleSceneState_ov000_02160d80(void* battleScene, int state)
 // USA: UpdatePartyWipeout_ov023_021f4c04
 extern "C" ARM void UpdatePartyWipeout_ov023_021f4c04(BattleScene_ov000_02160da0* battleScene) {
     char textBuffer[REGION_LAYOUT(0x50, 0xb4)];
-#if !defined(jpn)
     unsigned int fileSize;
     unsigned char partyOrder[4];
-#endif
 
     GameState* gameState = GameState::GetInstance();
     Struct_ov023_021f4c04* messageWindow = GetMessageWindow_020421a0();
@@ -246,9 +227,6 @@ extern "C" ARM void UpdatePartyWipeout_ov023_021f4c04(BattleScene_ov000_02160da0
         if (backgroundLoader->GetNumQueuedTasks() > 0) return;
         ((SafeAllocator*)battleScene->unknown_30_)->Reset();
         ResetStringList_020727d8((StringList_020727d8*)battleScene->resultStringList_5904_);
-#if defined(jpn)
-        func_02073864(battleScene->resultStringList_5904_, battleScene->unknown_30_, data_ov023_021fd49e, 0, 0, 0);
-#else
         BackgroundLoader::AddLockGlobal();
         fileSize = 0;
         void* scriptData = ExtractFileFromGP2((const char*)(data_ov023_021fe1d8), (const char*)(data_ov023_021fe1ee), (unsigned int*)(&fileSize));
@@ -256,7 +234,6 @@ extern "C" ARM void UpdatePartyWipeout_ov023_021f4c04(BattleScene_ov000_02160da0
             LoadStringList_020728ac(battleScene->resultStringList_5904_, battleScene->unknown_30_, scriptData, fileSize, 0, 0, 0);
         }
         BackgroundLoader::RemoveLockGlobal();
-#endif
         func_ov023_021f50fc();
         int fieldMonsterId = battleScene->unknown_2a0_->fieldMonsterId_8_;
         if (IsMapBossKeptAfterDefeat_ov000_02163c80(battleScene, 1)) {
@@ -270,7 +247,6 @@ extern "C" ARM void UpdatePartyWipeout_ov023_021f4c04(BattleScene_ov000_02160da0
             func_ov017_021c9b20((unsigned short)fieldMonsterId, 0);
             DespawnFieldMonster_ov017_021a23b0((void*)gameResources, fieldMonsterId);
         }
-#if !defined(jpn)
         unsigned char partyMemberCount = GetPartyOrder_020114ec((char*)gameState, partyOrder);
         unsigned char battleMemberCount = 0;
         unsigned char livingMemberCount = 0;
@@ -283,17 +259,10 @@ extern "C" ARM void UpdatePartyWipeout_ov023_021f4c04(BattleScene_ov000_02160da0
         }
         messageWindow->battleMemberCount_30_ = battleMemberCount;
         messageWindow->livingMemberCount_31_ = livingMemberCount;
-#endif
         ResetBattleCamera_ov000_0216d370(battleScene->unknown_c18_, 0, 0, 1);
-#if defined(jpn)
-        int var21 = *(int*)((char*)gameState->GetProtagonist() + 0x134);
-        sprintf(textBuffer, (const char*)FindStringInList_02072a68((StringList_02072a68_2*)battleScene->resultStringList_5904_, 0x14), var21);
-        StartMessage_0204500c(messageWindow, textBuffer, 1);
-#else
         gameState->GetProtagonist();
         sprintf(textBuffer, (const char*)FindStringInList_02072a68((StringList_02072a68_2*)battleScene->resultStringList_5904_, 0x14));
         StartMessage_0204500c(messageWindow, textBuffer, 1, 0xe3);
-#endif
         messageWindow->unknown_998_ = 1;
         PlayJingle_0209c6d8(&gMusicManager_02109bf4, 0x3a);
         battleScene->step_eac_ = 2;

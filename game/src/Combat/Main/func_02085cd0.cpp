@@ -1,11 +1,7 @@
 #include <globaldefs.h>
 #include "GameState/GameState.h"
 
-#if defined(jpn)
-extern unsigned short __attribute__((aligned(2))) gInitialWeaponAttackBonusSkillEntryIds_020e8a8c[];
-#else
 extern unsigned short __attribute__((aligned(4))) gInitialWeaponAttackBonusSkillEntryIds_020e8a8c[];
-#endif
 
 extern "C" int HasLearnedSkillEntry_02083b00(unsigned char* memberData, int skillEntryId);
 extern "C" int GetSkillEntryBonus_0201137c(char* gameState, int skillEntryId);

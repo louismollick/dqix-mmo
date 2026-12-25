@@ -17,9 +17,7 @@ extern "C" ARM void CloseTextWindow_0204c804(void* textWindow) {
     textWindowBytes[0xc5] &= ~0x8;
     textWindowBytes[0xd8] &= ~0x1;
     textWindowBytes[0xd8] &= ~0x2;
-#if !defined(jpn)
     textWindowBytes[0xd8] &= ~0x4;
-#endif
     textWindowBytes[0xc4] = 0xff;
     textWindowBytes[0xc5] = 0;
     memset(textWindowBytes + 0xdb, 0, 4);

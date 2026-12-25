@@ -1,9 +1,6 @@
 #include <globaldefs.h>
 #include "Combat/Main/BattleList.h"
 
-#if defined(jpn)
-#define func_02053c6c func_02054fe4
-#endif
 
 struct Struct_ov017_021ce5b4_2 {
     char unknown_0_[4];
@@ -29,20 +26,12 @@ struct Struct_ov017_021ce5b4 {
 };
 
 struct Struct_02000c9c_61 {
-#if defined(jpn)
-    char unknown_0_[0x1c];
-#else
     char unknown1_0_[0x34];
-#endif
     Struct_ov017_021ce5b4 unknown_34_;
 };
 
 struct Struct_ov017_021ce5b4_3 {
-#if defined(jpn)
-    char unknown_0_[0x80];
-#else
     char unknown1_0_[0x100];
-#endif
     Struct_02000c9c_61 unknown_100_;
 };
 

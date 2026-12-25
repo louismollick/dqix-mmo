@@ -15,11 +15,7 @@ extern "C" ARM void func_02067e58(void* arg0, int arg1) {
     if ((unsigned int)arg1 < var1) {
         arg1 = var1;
     }
-#if defined(jpn)
-    while (arg1 != 0 || ((unsigned char*)arg0)[0x17f2] != 0) {
-#else
     while (arg1 > 0) {
-#endif
         func_02067b28(arg0);
         if (arg1 != 0) {
             arg1--;

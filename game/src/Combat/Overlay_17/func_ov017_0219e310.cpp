@@ -18,9 +18,7 @@ extern "C" ARM void ResetZoneLoadTask_ov017_0219e310(unsigned char* task, int is
     task[0x20] = 0;
     *(short*)(task + 0x22) = 0;
     *(short*)(task + 0x24) = 0;
-#if !defined(jpn)
     *(int*)(task + 0x28) = 0;
-#endif
     short pendingZoneUpdate = *(short*)(task + 0x12);
     if (pendingZoneUpdate != 0) {
         if (isFullReset == 0) return;

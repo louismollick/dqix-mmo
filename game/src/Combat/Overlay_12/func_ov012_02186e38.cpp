@@ -1,18 +1,3 @@
-#if defined(jpn)
-#define func_ov012_0218432c func_ov012_021853a0
-#define func_ov012_0218adac func_ov012_0218bba0
-enum {
-    Enum_ov012_02186e38_4976 = 0x1340,
-    Enum_ov012_02186e38_5024 = 0x1368,
-    Enum_ov012_02186e38_172 = 0x90,
-    Enum_ov012_02186e38_5084 = 0x1434,
-    Enum_ov012_02186e38_4924 = 0x1314,
-    Enum_ov012_02186e38_22172 = 0x543c,
-    Enum_ov012_02186e38_5184 = 0x1498,
-    Enum_ov012_02186e38_10310 = 0x2774,
-    Enum_ov012_02186e38_310 = 100
-};
-#else
 enum {
     Enum_ov012_02186e38_4976 = 0x1370,
     Enum_ov012_02186e38_5024 = 0x13a0,
@@ -24,7 +9,6 @@ enum {
     Enum_ov012_02186e38_10310 = 0x2846,
     Enum_ov012_02186e38_310 = 310
 };
-#endif
 
 #include <globaldefs.h>
 #include "std_library_functions.h"
@@ -65,11 +49,7 @@ extern "C" void ConfigureProfileMenuCursors_ov023_021e6e60(void* menu);
 extern "C" int IsProfileMenuConfirmPressed_ov023_021e6de4(char* menu);
 extern "C" int func_ov012_0218432c(int arg0);
 extern "C" int func_ov023_021e6448(void* arg0);
-#if defined(jpn)
-extern "C" void func_ov012_0218adac(void*, int, int);
-#else
 extern "C" void func_ov012_0218adac(void* arg0, int arg1, int arg2, int arg3);
-#endif
 extern "C" void CloseProfileChoiceWindows_ov012_0218930c(void* profileMenu, int isSingleClose);
 
 // USA: UpdateProfileCountryWindow_ov012_02186e38
@@ -108,11 +88,7 @@ extern "C" ARM void UpdateProfileCountryWindow_ov012_02186e38(char* profileMenu)
 
 		profile->locationId_5_1_ = *(unsigned int*)(profileMenu + Enum_ov012_02186e38_5084) + Enum_ov012_02186e38_310;
 
-#if defined(jpn)
-		func_ov012_0218adac(profileMenu, 0, -1);
-#else
 		func_ov012_0218adac(profileMenu, 0, -1, 0);
-#endif
 		CloseProfileChoiceWindows_ov012_0218930c(profileMenu, 0);
 		return;
 	}

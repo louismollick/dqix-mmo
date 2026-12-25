@@ -1,10 +1,6 @@
 #include <globaldefs.h>
 
-#if defined(jpn)
-enum { Enum_ov002_0215edc8_9284 = 0x27c + 0x2000, Enum_ov002_0215edc8_9276 = 0x274 + 0x2000 };
-#else
 enum { Enum_ov002_0215edc8_9284 = 0x44 + 0x2400, Enum_ov002_0215edc8_9276 = 0x3c + 0x2400 };
-#endif
 
 struct Struct_0209aa40;
 extern "C" int GetSpellTableEntryCount_0209aa40(struct Struct_0209aa40* table);

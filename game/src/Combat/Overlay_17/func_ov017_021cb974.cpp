@@ -28,11 +28,7 @@ struct Struct_ov017_021cb974_2 { char unknown_0_[0x70]; unsigned char unknown_70
 struct Struct_ov017_021cb974_3 { char unknown_0_[8]; unsigned short unknown_8_; char unknown_a_[0x20]; signed char unknown_2a_; char unknown_2b_[0x12d]; Struct_ov017_021cb974_2 unknown_158_[8]; };
 struct Struct_ov017_021cb974_4 { char unknown_0_[0x8e18]; Struct_ov017_021cb974_3* unknown_8e18_; };
 struct Struct_ov017_021d82e0 {
-#if defined(jpn)
- char unknown_0_[0x3508];
-#else
  char unknown1_0_[0x3718];
-#endif
  void* unknown_3718_; };
 extern "C" void* GetBattle_ov017_021b8470(void*);
 extern "C" int GetProtagonistObjectIndex_020100a8(GameState*);

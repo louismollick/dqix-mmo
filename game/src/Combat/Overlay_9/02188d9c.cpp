@@ -1,13 +1,4 @@
-#if defined(jpn)
-#define R(j,u) (j)
-#define func_ov012_02189d68 func_ov012_0218a804
-#define data_ov009_0218ac04 data_ov009_0218bb6c
-#define data_ov013_02187d94 data_ov013_02188cd0
-#define func_ov012_0218432c func_ov012_021853a0
-#define func_ov012_0218adac func_ov012_0218bba0
-#else
 #define R(j,u) (u)
-#endif
 #include <globaldefs.h>
 
 struct Struct_ov009_021847c4 { int unknown_0_, unknown_4_, unknown_8_, unknown_c_, unknown_10_, unknown_14_, unknown_18_, unknown_1c_; };

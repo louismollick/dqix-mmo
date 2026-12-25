@@ -7,17 +7,10 @@ typedef void (Struct_ov002_02156178::*Type_ov002_02156178)();
 extern Type_ov002_02156178 gNullMemberFunctionPointer_020e6d5c;
 
 struct Struct_ov023_021ff9e0_5 {
-#if defined(jpn)
-unsigned char unknown_0_[0x18];
-#else
 unsigned char unknown1_0_[0x1c];
-#endif
 unsigned int unknown_1c_; };
 extern struct Struct_ov023_021ff9e0_5 data_ov023_021ff9e0;
 
-#if defined(jpn)
-#define data_ov023_021fda60 data_ov023_021fcd24
-#endif
 
 struct Struct_ov023_021fda60 { unsigned char unknown_0_[0x40]; Type_ov002_02156178 unknown_40_; };
 extern struct Struct_ov023_021fda60 data_ov023_021fda60;
@@ -35,11 +28,7 @@ extern "C" ARM int UpdateItemInfoPanel_ov023_021dc488(void* panel) {
         data_ov023_021ff9e0.unknown_1c_ |= 1;
     }
     unsigned char state = *((unsigned char*)panel
-#if defined(jpn)
- + 0x6f2
-#else
  + 0x776
-#endif
 );
     if (gItemInfoPanelStateMethods_ov023_021fda88[state].unknown_0_ == 0) return 1;
     struct Struct_ov023_021fda88* stateMethod = &gItemInfoPanelStateMethods_ov023_021fda88[state];

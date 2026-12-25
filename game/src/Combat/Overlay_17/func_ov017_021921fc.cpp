@@ -36,7 +36,3 @@ extern "C" ARM void func_ov017_021921fc(int* arg0, int arg1, int arg2) {
     }
 }
 
-void force_emission_of_vector3_copy_assignment_operator(Vector3fix* a)
-{
-    *a = *a;
-}

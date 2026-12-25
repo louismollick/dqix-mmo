@@ -5,13 +5,7 @@
 #include "Resource/GameResources.h"
 #include "NitroSDK/OverlayId.h"
 
-#if defined(jpn)
-#define func_020de848 func_020e01c4
-#endif
 
-#if defined(jpn)
-#define func_0202ae18 func_0202a9d0
-#endif
 
 struct StringList_020727d8;
 struct LocalWireless_0202b2f0;
@@ -49,9 +43,6 @@ extern char data_ov023_021fe1d8;
 extern char data_ov023_021fe1ee;
 extern char data_ov023_021fe200;
 extern char data_ov023_021fe218;
-#if defined(jpn)
-extern char data_ov023_021fd49e[];
-#endif
 
 struct Struct_ov023_021eeaac {
     short itemId_0_;
@@ -66,22 +57,14 @@ static inline SafeAllocator* inline_ov000_02166804(GameResources* arg0, int arg1
 
 // USA: UpdateBattleEndLoadPhase_ov023_021eeaac
 extern "C" ARM int UpdateBattleEndLoadPhase_ov023_021eeaac(char* battleScene) {
-#if defined(jpn)
- enum {Enum_ov023_021eeaac_3756=0xe28, Enum_ov023_021eeaac_22788=0x5af4, Enum_ov023_021eeaac_22784=0x5af0, Enum_ov023_021eeaac_22736=0x5ac0, Enum_ov023_021eeaac_668=0x218, Enum_ov023_021eeaac_22796=0x5afc, Enum_ov023_021eeaac_22785=0x5af1};
-#else
  enum {Enum_ov023_021eeaac_3756=0xeac, Enum_ov023_021eeaac_22788=0x5904, Enum_ov023_021eeaac_22784=0x5900, Enum_ov023_021eeaac_22736=0x58d0, Enum_ov023_021eeaac_668=0x29c, Enum_ov023_021eeaac_22796=0x590c, Enum_ov023_021eeaac_22785=0x5901};
-#endif
     GameResources* gameResources = GetGameResources();
     BackgroundLoader* backgroundLoader = BackgroundLoader::GetInstance();
     int* phaseState = _ZZ21inline_ov023_021f4c04vE1s;
     SafeAllocator* allocator = inline_ov000_02166804(gameResources, 5);
     if (phaseState[0] == 0) {
         LoadOverlay_020a1940(OVERLAY_ID(13));
-#if defined(jpn)
-        phaseState[1] = backgroundLoader->QueueLoadFile(data_ov023_021fd49e, NULL);
-#else
         phaseState[1] = backgroundLoader->QueueLoadFileInGP2(&data_ov023_021fe1d8, &data_ov023_021fe1ee, NULL);
-#endif
 
         phaseState[0]++;
     } else if (phaseState[0] == 1) {
@@ -94,11 +77,7 @@ extern "C" ARM int UpdateBattleEndLoadPhase_ov023_021eeaac(char* battleScene) {
         ResetStringList_020727d8((StringList_020727d8*)(battleScene + Enum_ov023_021eeaac_22788));
         LoadStringList_020728ac(battleScene + Enum_ov023_021eeaac_22788, allocator, (int)scriptData, scriptSize, 0, 0, 0);
         backgroundLoader->RemoveTask(phaseState[1]);
-#if defined(jpn)
-        phaseState[1] = backgroundLoader->QueueLoadGP1(gItemDataPath_020f2a38, NULL);
-#else
         phaseState[1] = backgroundLoader->QueueLoadFileInGP2(gItemDataPath_020f2a38, data_020f2a30, NULL);
-#endif
 
         phaseState[0]++;
     } else if (phaseState[0] == 2) {

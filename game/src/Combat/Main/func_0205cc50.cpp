@@ -1,8 +1,5 @@
 #include <globaldefs.h>
 
-#if defined(jpn)
-#define func_0205cc50 func_0205dfa8
-#endif
 
 extern "C" int GetMessageWindow_020421a0();
 struct Struct_0205bd58;
@@ -31,11 +28,7 @@ struct Struct_0205cc50 {
 };
 
 // USA: func_0205cc50
-#if defined(jpn)
-extern "C" ARM void func_0205cc50(void *arg0) {
-#else
 extern "C" ARM void func_0205cc50(void *arg0, int arg1, int arg2) {
-#endif
     Struct_0205cc50 *var0 = static_cast<Struct_0205cc50 *>(arg0);
     GetMessageWindow_020421a0();
 
@@ -43,12 +36,10 @@ extern "C" ARM void func_0205cc50(void *arg0, int arg1, int arg2) {
     int var2 = var1 * 12 + 16;
     var0->frameWidth_b8_     = var0->maxTextWidth_d0_ + 24;
     var0->frameHeight_ba_    = var2 + (var1 - 1) * (var0->rowHeight_d8_ - 12);
-#if !defined(jpn)
     if (arg1 != 0) {
         short var3 = (short) ((var0->frameWidth_b8_ + 7) & ~7);
         var0->frameWidth_b8_        = var3 + arg2;
     }
-#endif
     for (int var4 = 0; var4 < var0->entryCount_dc_; ++var4) {
         var0->entryXs_e0_[var4]  = 12;
         var0->entryYs_f0_[var4] = var0->rowHeight_d8_ * var4 + 8;

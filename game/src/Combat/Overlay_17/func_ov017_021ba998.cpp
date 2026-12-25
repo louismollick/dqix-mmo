@@ -3,9 +3,6 @@
 #include "Memory/SafeAllocator.h"
 #include "Resource/Brightness.h"
 
-#if defined(jpn)
-#define func_020a1df8 func_020a3b70
-#endif
 
 struct Struct_02018300_3;
 struct Struct_0206f7f4;

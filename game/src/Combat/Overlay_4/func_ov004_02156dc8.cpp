@@ -2,11 +2,7 @@
 #include "Memory/SafeAllocator.h"
 #include "std_library_functions.h"
 
-#if defined(jpn)
-enum { Enum_ov004_02156dc8_8 = 7 };
-#else
 enum { Enum_ov004_02156dc8_8 = 8 };
-#endif
 
 struct AccoladesMenuCallbacks_ov004_0216faec { unsigned int unknown_0_[Enum_ov004_02156dc8_8]; };
 

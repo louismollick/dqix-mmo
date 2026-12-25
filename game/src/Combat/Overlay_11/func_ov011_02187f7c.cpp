@@ -1,9 +1,6 @@
 #include <globaldefs.h>
 #include "GameState/GameState.h"
 
-#if defined(jpn)
-#define func_0202ae18 func_0202a9d0
-#endif
 
 extern "C" int TestRealmOfTheMightyFlags_02011b50(void* gameState, int flagMask);
 extern "C" void* func_0202ae18(void);

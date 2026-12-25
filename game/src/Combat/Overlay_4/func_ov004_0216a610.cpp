@@ -1,9 +1,4 @@
 #include <globaldefs.h>
-#if defined(jpn)
-#define func_ov023_021f6524 func_ov004_02168f08
-extern "C" void* func_ov004_02168fa4(void*, int);
-extern "C" void RedrawMenuWindow_ov023_021f809c(void*, void*);
-#endif
 
 struct MenuGrid_ov004_02153e20 {
     char unknown_0_[0x20];
@@ -56,9 +51,7 @@ struct Struct_ov004_0216a610_2 {
 };
 
 struct Struct_ov004_0216a610_3 {
-#if !defined(jpn)
     char unknown_0_[8][0x30];
-#endif
     char unknown_180_[0x10];
     struct Struct_ov004_0216a610_2* unknown_190_;
 };
@@ -89,13 +82,9 @@ extern "C" ARM int func_ov004_0216a610(void* arg0) {
         Struct_ov004_0216a610_4* var8 = FindMenuNumber_ov004_02168a38(arg0, var4 + 0xe0);
         struct Struct_ov004_0216a610* var9 = &var0->unknown_4_[var4 + var2 * 8];
         if (var9->unknown_13_6_) {
-#if defined(jpn)
-            var5->unknown_20_ = var9->unknown_6_;
-#else
             char* var10 = gPalsMenu_ov004_02171030->unknown_0_[var4];
             func_02042764(var9->unknown_6_, var10, 1);
             var5->unknown_20_ = var10;
-#endif
             var7->inline_ov004_0216a610_30(var9->unknown_12_0_);
             var8->inline_ov004_0216a610_30(var9->unknown_11_);
             var5->unknown_c_ &= ~8;
@@ -111,15 +100,6 @@ extern "C" ARM int func_ov004_0216a610(void* arg0) {
             SetMenuGridCell_ov023_021f9b30(var1, 0, (unsigned short)var4, 0);
         }
     }
-#if defined(jpn)
-    void* var11 = func_ov004_02168fa4(arg0, 0x14);
-    if(var11) {
-        *(short*)((char*)var11+0x104)=var2;
-        *(short*)((char*)var11+0x106)=var3;
-        RedrawMenuWindow_ov023_021f809c(var11,arg0);
-    }
-#else
     SetMenuWindowPageNumbers_ov023_021f6630((int)arg0, 0x14, var2, var3);
-#endif
     return 0;
 }

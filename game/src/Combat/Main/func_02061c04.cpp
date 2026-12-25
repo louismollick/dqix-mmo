@@ -6,33 +6,12 @@
 #include "Resource/GameResources.h"
 #include "Filesystem/FileIO.h"
 
-#if defined(jpn)
-#define func_0208a9b4 func_0208b2a8
-#endif
 
-#if defined(jpn)
-#define func_ov017_021b8478 func_ov017_021b8988
-#endif
 
-#if defined(jpn)
-#define func_0206dfb0 func_0206f104
-#endif
 
-#if defined(jpn)
-#define func_02053c6c func_02054fe4
-#endif
 
-#if defined(jpn)
-#define func_0202ae18 func_0202a9d0
-#endif
 
-#if defined(jpn)
-#define func_02012da4 func_02012b6c
-#endif
 
-#if defined(jpn)
-#define func_020100bc func_0200ff18
-#endif
 
 extern "C" void SetFlag_0206df6c(void *flagManager, unsigned char *flags, int flagIndex, int isSet);
 extern "C" void *func_0202ae18(void);
@@ -135,11 +114,7 @@ extern "C" void ClearStoryChapterFlags_0206e080(char*, int);
 extern "C" void ClearStoryStepFlags_0206e0d0(char*, int);
 extern "C" void func_0206e348(unsigned char*, int, int);
 
-#if defined(jpn)
-#define REGION_VALUE(jpnValue, usaValue) jpnValue
-#else
 #define REGION_VALUE(jpnValue, usaValue) usaValue
-#endif
 
 struct Struct_02061c04_17 { unsigned short unknown_0_, unknown_2_, unknown_4_, unknown_6_, unknown_8_, unknown_a_; unsigned short unknown_c_[8]; };
 
@@ -272,8 +247,8 @@ extern "C" ARM int RunTriggerAction_02061c04(void *flagManager, Struct_02061c04_
     struct Struct_02061c04_10 var9;
     unsigned short var10[14];
     struct { int unknown_0_, unknown_4_, unknown_8_; } var11;
-    switch (action->unknown_0_) {
     SafeAllocator var12;
+    switch (action->unknown_0_) {
     struct Struct_ov009_0218aa28 var13;
     struct Struct_ov009_0218aa28 var14;
     struct Struct_ov009_0218aa28 var15;

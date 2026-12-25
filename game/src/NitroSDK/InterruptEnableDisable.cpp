@@ -57,7 +57,7 @@ unsigned int AcknowledgeSpecificInterrupts(unsigned int flagMask)
     INTERRUPT_MASTER_ENABLE = 0;
 
     unsigned int oldIF = INTERRUPT_REQUEST_FLAGS;
-    INTERRUPT_REQUEST_FLAGS = flagMask;
+    INTERRUPT_REQUEST_FLAGS = oldIF & ~flagMask;
 
     // Why do we need this volatile read?
     (void)INTERRUPT_MASTER_ENABLE;

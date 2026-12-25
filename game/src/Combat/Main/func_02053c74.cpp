@@ -1,9 +1,6 @@
 #include <globaldefs.h>
 #include "GameState/GameState.h"
 
-#if defined(jpn)
-#define func_020c9be0 func_020cb6ac
-#endif
 
 extern "C" void* FindPartyMemberDataByIndex_020108f0(void* gameState, int memberIndex);
 extern "C" void* FindFreePartyMemberData_02010954(char* gameState);

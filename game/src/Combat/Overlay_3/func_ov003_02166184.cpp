@@ -1,13 +1,8 @@
 #include <globaldefs.h>
 #include "GameState/GameState.h"
 
-#if defined(jpn)
-enum { Enum_ov003_02166184_1116 = 0x284 };
-enum { Enum_ov003_02166184_1183 = 0x2c7 };
-#else
 enum { Enum_ov003_02166184_1116 = 0x45c };
 enum { Enum_ov003_02166184_1183 = 0x49f };
-#endif
 
 extern "C" void GetPattyMemberLimit_ov003_02160c58(unsigned char* pattyMenu, short* outPattyMemberLimit, short* outFreeSlotCount);
 extern "C" void* GetParty_02010828(GameState*);

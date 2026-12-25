@@ -5,18 +5,10 @@
 extern int data_ov000_02184220;
 
 struct BattleScene_ov000_02160da0 {
-#if defined(jpn)
-    char unknown_0_[0xe24];
-#else
     char unknown1_0_[0xea8];
-#endif
     int unknown_ea8_;
     int step_eac_;
-#if defined(jpn)
-    char unknown_e2c_[0x7920 - 0xe2c];
-#else
     char unknown_eb0_[0x7730 - 0xeb0];
-#endif
     short unknown_7730_;
 };
 

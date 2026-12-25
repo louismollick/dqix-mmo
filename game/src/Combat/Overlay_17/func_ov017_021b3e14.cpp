@@ -6,17 +6,8 @@
 #include "Graphics/TextureArena.h"
 #include "NitroSDK/Graphics3D/Graphics3D.h"
 
-#if defined(jpn)
-#define func_ov017_021b8478 func_ov017_021b8988
-#endif
 
-#if defined(jpn)
-#define func_02053c6c func_02054fe4
-#endif
 
-#if defined(jpn)
-#define func_0202ae18 func_0202a9d0
-#endif
 
 struct Struct_02072e34 {
     int unknown_0_[11];
@@ -61,11 +52,6 @@ extern "C" unsigned short GetItemGraphicNumber_020de234(struct ItemData_02015ef4
 struct Struct_ov017_021d6b34 {
     int partIndices_0_[8];
 };
-#if defined(jpn)
-#define data_ov017_021d6b34 data_ov017_021d6f2c
-#define data_ov017_021d7add data_ov017_021d821f
-#define data_ov017_021d7ae3 data_ov017_021d8225
-#endif
 extern struct Struct_ov017_021d6b34 data_ov017_021d6b34;
 extern char data_ov017_021d7add[];
 extern char data_ov017_021d7ae3[];
@@ -93,28 +79,15 @@ struct Struct_ov017_021b3e14_3 {
     BaseCombatStats* pBaseStats_134_;
     ModifiableCombatStats* pCurrentStats_138_;
     int* unknown_13c_;
-#if defined(jpn)
-    char unknown_140_[0x144 - 0x140];
-#else
     char unknown1_140_[0x150 - 0x140];
-#endif
     struct Struct_ov017_021b3e14_2* pPartyMemberData_150_;
     GameResources::Substruct_12C8* pModelMemory_154_;
-#if defined(jpn)
-    char unknown_14c_[0x180 - 0x14c];
-#else
     char unknown_158_[0x18c - 0x158];
-#endif
     int memberFlags_18c_;
 };
 
-#if defined(jpn)
-#define POLYGON_ID_ROWS_021b3e14 0x41ac
-#define EXT150_WORD_021b3e14 0x8b8
-#else
 #define POLYGON_ID_ROWS_021b3e14 0x445c
 #define EXT150_WORD_021b3e14 0x950
-#endif
 
 struct Struct_ov017_021b3e14_4 {
     char unknown_0_[8];

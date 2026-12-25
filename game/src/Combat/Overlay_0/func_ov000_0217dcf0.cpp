@@ -1,13 +1,8 @@
 #include <globaldefs.h>
 #include "GameState/GameState.h"
 
-#if defined(jpn)
-enum { Enum_ov000_0217dcf0_7520 = 0x1f98, Enum_ov000_0217dcf0_7528 = 0x1fa0,
-       Enum_ov000_0217dcf0_7531 = 0x1fa3, Enum_ov000_0217dcf0_7538 = 0x1faa };
-#else
 enum { Enum_ov000_0217dcf0_7520 = 0x1d60, Enum_ov000_0217dcf0_7528 = 0x1d68,
        Enum_ov000_0217dcf0_7531 = 0x1d6b, Enum_ov000_0217dcf0_7538 = 0x1d72 };
-#endif
 
 struct Struct_0205c570;
 struct TextWindowManager_0205d6a0;
@@ -34,11 +29,7 @@ struct Struct_ov000_0217dcf0 {
 struct Struct_ov000_0217dcf0_2 {
     char unknown_0_[0x4c];
     int unknown_4c_;
-#if defined(jpn)
-    char unknown_50_[0x488 - 0x50];
-#else
     char unknown1_50_[0x448 - 0x50];
-#endif
 };
 
 // USA: func_ov000_0217dcf0

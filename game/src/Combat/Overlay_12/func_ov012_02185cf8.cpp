@@ -1,14 +1,7 @@
 #include "Combat/TryApplyElemFields.h"
-#if defined(jpn)
-#define LOW_REGION(j, u) (j)
-#else
 #define LOW_REGION(j, u) (u)
-#endif
 #include <globaldefs.h>
 
-#if defined(jpn)
-#define func_ov012_02185cf8 func_ov012_0218634c
-#endif
 #include "std_library_functions.h"
 #include "Input/Input.h"
 
@@ -72,9 +65,5 @@ extern "C" ARM void func_ov012_02185cf8(Struct_ov012_02185cf8* arg0)
     var1.unknown_0_[15] = var2;
     if (var1.unknown_0_[arg0->activeWindowId_1371_] != 0)
         (arg0->*var1.unknown_0_[arg0->activeWindowId_1371_])(arg0->unknown_1374_, var0);
-#if defined(jpn)
-    SetTextWindowText_0205d5d0((TextWindowManager_0205d5d0*)arg0->unknown_ac_, arg0->activeWindowId_1371_, (int)arg0->unknown_1374_, 0);
-#else
     SetTextWindowText_0205d5d0((TextWindowManager_0205d5d0*)arg0->unknown_ac_, arg0->activeWindowId_1371_, (int)arg0->unknown_1374_, 0, 0);
-#endif
 }

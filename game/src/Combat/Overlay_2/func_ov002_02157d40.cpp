@@ -9,25 +9,11 @@
 #include "Resource/StringList.h"
 extern unsigned char g_fileScratchSpace[0x30000];
 
-#if defined(jpn)
-#define func_0201b5b0 func_0201b328
-#endif
 
-#if defined(jpn)
-#define func_0202ae18 func_0202a9d0
-#endif
 
-#if defined(jpn)
-#define RG(u, j) (j)
-#define FMT(a, b, c, d) func_020474a8(a, b, c, d)
-#define ST(x) ((x) == 7 ? 8 : (x) == 0x11 ? 0x12 : (x) == 0x14 ? 0x15 : (x) == 0x26 ? 0x29 : (x) == 0x2b ? 0x2e : (x))
-extern "C" void func_020474a8(void* arg0, int arg1, int arg2, char* arg3);
-extern "C" GameObject* GetGameObjectByIndex_0200ff94(GameState* gameState, int index);
-#else
 #define RG(u, j) (u)
 #define FMT(a, b, c, d) func_02046608(a, b, c, d, 0xe3, 0, 1)
 #define ST(x) (x)
-#endif
 struct Struct_ov002_02157d40_19 {
     int unknown_0_;
     int unknown_4_;
@@ -128,7 +114,7 @@ extern "C" void func_020a8304(void* arg0);
 extern "C" void ResetActionContext_ov002_021536e0(void* actionContext);
 extern "C" int ApplyFieldActionEffects_ov002_021536ec(void* actionContext, void* request, int arg2);
 extern "C" void func_ov002_0216c42c(void* arg0, void* arg1, void* arg2);
-extern "C" void func_ov016_0218b5c0(int arg0, int arg1);
+extern "C" void func_ov017_0218b5c0(int arg0, int arg1);
 extern "C" void QueuePartyMemberModelLoad_ov017_0218f5a4(void* gameResources, int memberIndex, int isForced, int useAlternateAnimationPackage, int isFullReload);
 extern "C" int SendPartyToTemple_ov017_0219ff58(int gameResources, int isFieldTravel, int isLoadQueued, int isPartyRestored);
 extern "C" int StartEvac_ov017_021ab860(signed char userObjectIndex);
@@ -190,10 +176,8 @@ struct Struct_ov002_02157d40_18 {
 };
 struct Struct_ov002_02157634_2 {
     char unknown_0_[8];
-#if !defined(jpn)
     char unknown_8_[0xc];
     char unknown_14_[0xc];
-#endif
     char unknown_20_[RG(0x880, 0x7fc)];
     char listAllocator_8a0_[RG(0x1318, 0x127c)];
     int activeWindowId_1bb8_;
@@ -303,11 +287,7 @@ extern "C" ARM void UseFieldAction_ov002_02157d40(struct Struct_ov002_02157634_2
     ActionTables_02108e10* actionTables = GetActionTables_020797dc();
     actionTablesOrBuffer = (char*)actionTables;
     struct Struct_ov002_02157634_8* actionData = (struct Struct_ov002_02157634_8*)FindActionData_02079e2c(actionTablesOrBuffer, menu->unknown_1c26_);
-    #if defined(jpn)
-    struct Struct_ov002_02157d40_17* member = (struct Struct_ov002_02157d40_17*)(Struct_ov002_02157d40*)GetGameObjectByIndex_0200ff94((GameState*)gameState, menu->holderIndex_1c20_);
-#else
     struct Struct_ov002_02157d40_17* member = (struct Struct_ov002_02157d40_17*)(Struct_ov002_02157d40*)GetPartyMemberBaseByIndex_0200ff1c((GameState*)gameState, menu->holderIndex_1c20_);
-#endif
     int* wireless = (int*)func_0202ae18();
     int isCastDone = 0;
     int isClosingMenu;
@@ -340,7 +320,7 @@ extern "C" ARM void UseFieldAction_ov002_02157d40(struct Struct_ov002_02157634_2
         } else if (menu->unknown_1c26_ == 0xd9) {
             isCastDone = 1;
             if (CanHideFromMonstersInZone_0201bc94((struct Struct_ov002_02157d40_4*)GetZone3D_02012fe4()) != 0) {
-                func_ov016_0218b5c0(0, -1);
+                func_ov017_0218b5c0(0, -1);
                 menu->targetIndex_1c21_ = menu->holderIndex_1c20_;
                 menu->messageId_1c28_ = 0x754a;
                 isClosingMenu = 1;
@@ -382,7 +362,7 @@ extern "C" ARM void UseFieldAction_ov002_02157d40(struct Struct_ov002_02157634_2
                 __clear(scratch.partyOrder_18_, 4);
                 int memberCount = GetPartyOrder_020114ec((char*)gameState, scratch.partyOrder_18_);
                 if (actionData->usableContexts_9_2_ & 1) {
-                    func_ov016_0218b5c0(0, -1);
+                    func_ov017_0218b5c0(0, -1);
                     scratch.request_c8_.actionId_0_ = menu->unknown_1c26_;
                     scratch.request_c8_.casterIndex_2_ = menu->holderIndex_1c20_;
                     scratch.request_c8_.targetCount_3_ = memberCount;
@@ -429,10 +409,8 @@ extern "C" ARM void UseFieldAction_ov002_02157d40(struct Struct_ov002_02157634_2
                 actionTablesOrBuffer = menu->unknown_1bd0_;
                 if (member != 0) {
                     SetMessageString_02046574((struct Struct_ov002_02157d40_6*)messageWindow, 0, member->pBaseStats_134_);
-#if !defined(jpn)
                     InitPartyMemberNoun_020e4bf4(menu->unknown_8_, inline_ov002_02157d40_4(member));
                     *(void**)messageWindow = menu->unknown_8_;
-#endif
                 }
                 SetMessageString_02046574((struct Struct_ov002_02157d40_6*)messageWindow, 1, actionData->pName_0_);
                 if (castResult != 0) {
@@ -455,10 +433,8 @@ extern "C" ARM void UseFieldAction_ov002_02157d40(struct Struct_ov002_02157634_2
                         }
                         ClearMessageParams_02046380(messageWindow);
                         SetMessageString_02046574((struct Struct_ov002_02157d40_6*)messageWindow, 2, inline_ov002_02157d40_5(target));
-#if !defined(jpn)
                         InitPartyMemberNoun_020e4bf4(menu->unknown_14_, scratch.request_c8_.targetIndices_4_[i]);
                         *(void**)(messageWindow + 0x10) = menu->unknown_14_;
-#endif
                         SetMessageNumber_020465c0((struct Struct_ov002_02157d40_2*)messageWindow, 9, target->objectIndex_4_);
                         FMT(messageWindow, 0xc, ((int)((StringList*)((struct Struct_0201099c_3*)(menu->unknown_20_)))->GetString(messageId)), (char*)(actionTablesOrBuffer + RG(0x860, 0x700)));
                         AppendText_02042058(menu->unknown_1bd0_, (const char*)((int)((StringList*)((struct Struct_0201099c_3*)(menu->unknown_20_)))->GetString(8)));
@@ -472,10 +448,8 @@ extern "C" ARM void UseFieldAction_ov002_02157d40(struct Struct_ov002_02157634_2
                     struct Struct_ov002_02157d40* currentLeader = (Struct_ov002_02157d40*)((GameState*)gameState)->GetUnknownGameObject();
                     if (currentLeader != 0) {
                         SetMessageString_02046574((struct Struct_ov002_02157d40_6*)messageWindow, 2, ((struct Struct_ov002_02157d40_17*)currentLeader)->pBaseStats_134_);
-#if !defined(jpn)
                         InitMemberNoun_020e4c74(menu->unknown_14_, (GameObject*)(Struct_ov002_02157d40*)((GameState*)gameState)->GetUnknownGameObject());
                         *(void**)(messageWindow + 0x10) = menu->unknown_14_;
-#endif
                     }
                     AppendText_02042058((char*)(actionTablesOrBuffer + RG(0x860, 0x700)), (const char*)((int)((StringList*)((struct Struct_0201099c_3*)(menu->unknown_20_)))->GetString(0x2333)));
                     AppendText_02042058((char*)(actionTablesOrBuffer + RG(0x860, 0x700)), (const char*)((int)((StringList*)((struct Struct_0201099c_3*)(menu->unknown_20_)))->GetString(8)));
@@ -534,10 +508,8 @@ extern "C" ARM void UseFieldAction_ov002_02157d40(struct Struct_ov002_02157634_2
             if (member != 0) {
                 ClearMessageParams_02046380(messageWindow);
                 SetMessageString_02046574((struct Struct_ov002_02157d40_6*)messageWindow, 0, member->pBaseStats_134_);
-#if !defined(jpn)
                 InitPartyMemberNoun_020e4bf4(menu->unknown_8_, menu->holderIndex_1c20_);
                 *(void**)messageWindow = menu->unknown_8_;
-#endif
                 FMT(messageWindow, 0xc, ((int)((StringList*)((struct Struct_0201099c_3*)(menu->unknown_20_)))->GetString(0x7537)), (char*)(actionTablesOrBuffer + RG(0x860, 0x700)));
                 AppendText_02042058(menu->unknown_1bd0_, (const char*)(actionTablesOrBuffer + RG(0x860, 0x700)));
             }
@@ -562,10 +534,8 @@ extern "C" ARM void UseFieldAction_ov002_02157d40(struct Struct_ov002_02157634_2
                 }
                 ClearMessageParams_02046380(messageWindow);
                 SetMessageString_02046574((struct Struct_ov002_02157d40_6*)messageWindow, 0, partyMember->pBaseStats_134_);
-#if !defined(jpn)
                 InitPartyMemberNoun_020e4bf4(menu->unknown_8_, scratch.partyOrder_10_[i]);
                 *(void**)messageWindow = menu->unknown_8_;
-#endif
                 int messageId;
                 if (GetLevel_0202053c((void*)partyMember) == 0x63) {
                     messageId = 0x7539;
@@ -621,7 +591,7 @@ extern "C" ARM void UseFieldAction_ov002_02157d40(struct Struct_ov002_02157634_2
                 menu->pendingMessageId_2488_ = 0x7548;
                 isCastDone = 0;
             } else if (func_0202663c(subScreenDisplay) == 0) {
-                func_ov016_0218b5c0(0, -1);
+                func_ov017_0218b5c0(0, -1);
                 menu->targetIndex_1c21_ = menu->holderIndex_1c20_;
                 StartTreasureMarkerLoad_02026678((char*)subScreenDisplay);
             } else {
@@ -698,7 +668,7 @@ extern "C" ARM void UseFieldAction_ov002_02157d40(struct Struct_ov002_02157634_2
             int castResult = 0;
             struct Struct_ov002_02157634_8* actionData = (struct Struct_ov002_02157634_8*)FindActionData_02079e2c(actionTablesOrBuffer, menu->unknown_1c26_);
             if (actionData != 0 && (actionData->usableContexts_9_2_ & 1)) {
-                func_ov016_0218b5c0(castResult, -1);
+                func_ov017_0218b5c0(castResult, -1);
                 InitFieldActionRequest_ov002_02157ce0((char*)&scratch.request_64_);
                 InitFieldActionRequest_ov002_02157ce0((char*)&scratch.request_64_);
                 scratch.request_64_.actionId_0_ = menu->unknown_1c26_;
@@ -767,7 +737,7 @@ extern "C" ARM void UseFieldAction_ov002_02157d40(struct Struct_ov002_02157634_2
         scratch.request_28_.targetIndices_4_[0] = menu->targetIndex_1c21_;
         struct Struct_ov002_02157634_8* actionData = (struct Struct_ov002_02157634_8*)FindActionData_02079e2c(actionTablesOrBuffer, menu->unknown_1c26_);
         if (actionData != 0 && (actionData->usableContexts_9_2_ & 1)) {
-            func_ov016_0218b5c0(0, -1);
+            func_ov017_0218b5c0(0, -1);
             ResetActionContext_ov002_021536e0(&scratch.actionContext_0_);
             scratch.actionContext_0_ = actionTablesOrBuffer;
             castResult = ApplyFieldActionEffects_ov002_021536ec(&scratch.actionContext_0_, &scratch.request_28_, 0);
@@ -812,7 +782,7 @@ extern "C" ARM void UseFieldAction_ov002_02157d40(struct Struct_ov002_02157634_2
                     }
                 }
                 if (isTargetNotInList) {
-                    func_ov016_0218b5c0(0, -1);
+                    func_ov017_0218b5c0(0, -1);
                     func_ov017_021d27a0(1, menu->holderIndex_1c20_, menu->targetIndex_1c21_);
                     PlaySoundEffect_0205eaa0((struct Struct_ov002_02157d40_7*)&gSoundEffectManager_02108760, 0x64, 0);
                     menu->messageId_1c28_ = 0x7536;

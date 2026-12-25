@@ -1,13 +1,7 @@
 #include <globaldefs.h>
 #include "std_library_functions.h"
 
-#if defined(jpn)
-#define func_0202ae24 func_0202a9dc
-#endif
 
-#if defined(jpn)
-#define func_0202ae18 func_0202a9d0
-#endif
 
 struct Struct_020e38e4 { unsigned int unknown_0_; unsigned char unknown_4_; };
 struct EventSyncEntry_020e385c { unsigned int eventId_0_; unsigned char type_4_; };

@@ -1,8 +1,4 @@
-#if defined(jpn)
-enum { Enum_ov017_0218dba0_14076 = 0x34ec, Enum_ov017_0218dba0_56 = 0x58, Enum_ov017_0218dba0_60 = 0x5c };
-#else
 enum { Enum_ov017_0218dba0_14076 = 0x36fc, Enum_ov017_0218dba0_56 = 0x38, Enum_ov017_0218dba0_60 = 0x3c };
-#endif
 
 #include <globaldefs.h>
 #include "Combat/ActorAction.h"

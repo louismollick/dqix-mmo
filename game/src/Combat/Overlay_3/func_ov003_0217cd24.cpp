@@ -3,15 +3,9 @@
 #include "Graphics/BGLayer.h"
 #include "Graphics/OBJSpriteSet.h"
 
-#if defined(jpn)
-enum { Enum_ov003_0217cd24_52 = 0x30 };
-enum { Enum_ov003_0217cd24_144 = 0x8c };
-enum { Enum_ov003_0217cd24_60 = 0x38 };
-#else
 enum { Enum_ov003_0217cd24_52 = 0x34 };
 enum { Enum_ov003_0217cd24_144 = 0x90 };
 enum { Enum_ov003_0217cd24_60 = 0x3c };
-#endif
 
 
 struct TextWindowManager_0205cfd4;

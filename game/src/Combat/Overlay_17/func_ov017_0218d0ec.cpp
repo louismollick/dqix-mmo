@@ -1,20 +1,10 @@
-#if defined(jpn)
-enum { Enum_ov017_0218d0ec_1788 = 0x4ec, Enum_ov017_0218d0ec_1816 = 0x508 };
-#else
 enum { Enum_ov017_0218d0ec_1788 = 0x6fc, Enum_ov017_0218d0ec_1816 = 0x718 };
-#endif
 
 #include <globaldefs.h>
 #include "Graphics/LightingManager.h"
 #include "GameState/GameState.h"
 
-#if defined(jpn)
-#define func_0205ec34 func_0205ff20
-#endif
 
-#if defined(jpn)
-#define func_0202ae18 func_0202a9d0
-#endif
 
 
 

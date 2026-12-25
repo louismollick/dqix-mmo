@@ -2,9 +2,6 @@
 #include "Filesystem/BackgroundLoader.h"
 #include "GameState/GameState.h"
 
-#if defined(jpn)
-#define func_0202ae18 func_0202a9d0
-#endif
 
 extern "C" void* func_0202ae18(void);
 extern "C" void __clear(void* arg0, int arg1);
@@ -34,11 +31,7 @@ extern "C" struct Struct_0209ad40_3* GetBattleEncounterGroupByIndex_0209b9c0(str
 struct Struct_ov017_021b5458_4 {
     char unknown_0_[0x10];
     void* pMonsterAllocator_10_;
-#if defined(jpn)
-    char unknown_14_[0x120 - 0x14];
-#else
     char unknown1_14_[0x124 - 0x14];
-#endif
 
     struct Struct_0209ad40_3 battleEncounterGroups_124_[6];
     char unknown_2ec_[0x30c - 0x2ec];

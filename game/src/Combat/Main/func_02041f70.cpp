@@ -1,12 +1,6 @@
 #include <globaldefs.h>
 
-#if defined(jpn)
-#define func_020d2ff0 func_020d4a54
-#endif
 
-#if defined(jpn)
-#define data_020effcb data_020effca
-#endif
 
 extern char data_020effcb;
 

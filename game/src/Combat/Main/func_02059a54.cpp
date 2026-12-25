@@ -3,17 +3,8 @@
 #include <NitroSDK/Graphics3D/RenderConfig.h>
 #include "NitroSDK/Graphics3D/Graphics3D.h"
 
-#if defined(jpn)
-#define func_020ca528 func_020cbff4
-#endif
 
-#if defined(jpn)
-#define func_0202ed74 func_0202e8e4
-#endif
 
-#if defined(jpn)
-#define func_020100bc func_0200ff18
-#endif
 void Nitro3D_SetModelPolygonID(Nitro3DModel* model, int id);
 
 struct Struct_02059720;

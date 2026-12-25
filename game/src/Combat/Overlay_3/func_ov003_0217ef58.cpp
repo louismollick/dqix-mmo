@@ -1,18 +1,11 @@
 #include <globaldefs.h>
-#if defined(jpn)
-enum { Enum_ov003_0217ef58_5140 = 0x12a4 };
-#else
 enum { Enum_ov003_0217ef58_5140 = 0x1414 };
-#endif
 #include "GameState/GameState.h"
 #include "Memory/SafeAllocator.h"
 #include "NitroSDK/Memory/AllocatorUnion.h"
 #include "Resource/GameResources.h"
 #include "Resource/Brightness.h"
 
-#if defined(jpn)
-#define func_020a1df8 func_020a3b70
-#endif
 
 struct Struct_02018300_3;
 

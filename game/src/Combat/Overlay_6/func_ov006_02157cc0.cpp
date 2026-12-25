@@ -1,14 +1,4 @@
-#if defined(jpn)
-#define R(j,u) (j)
-#define data_ov006_0215ffb4 data_ov006_02161318
-#define data_ov006_0215ffc0 data_ov006_0216131b
-#define data_ov006_0215ffc4 data_ov006_02161328
-#define data_ov006_0215ffca data_ov006_02161336
-#define data_ov006_0215ffe2 data_ov006_0216132e
-#define data_ov006_0215fff4 data_ov006_02161346
-#else
 #define R(j,u) (u)
-#endif
 #include <globaldefs.h>
 #include "Memory/SafeAllocator.h"
 #include "Filesystem/BackgroundLoader.h"
@@ -21,10 +11,8 @@ extern "C" void func_ov006_02153730(Struct_ov006_021536e0*);
 extern "C" char* GetMessageWindow_020421a0();
 
 struct KrakPotMenu_ov006_02157a60 {
-#if !defined(jpn)
     int unknown_0_;
     char** pRowNames_4_;
-#endif
     void* unknown_8_;
     SafeAllocator* pAllocators_c_;
     Struct_ov006_02154614* unknown_10_;
@@ -54,9 +42,6 @@ struct KrakPotMenu_ov006_02157a60 {
     int stringList_158_[0x18 / 4];
     char itemNames_170_[0xc];
     int unknown_17c_[4][0x74 / 4];
-#if defined(jpn)
-    char unknown_344_[8];
-#endif
     int unknown_34c_;
     int cursorFlags_350_;
     int loadTaskId_354_;

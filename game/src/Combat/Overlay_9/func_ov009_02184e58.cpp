@@ -72,212 +72,6 @@ struct Struct_ov009_021842a0_2 {
     unsigned char unknown_db6_;
 };
 
-#if defined(jpn)
-extern const unsigned char data_ov009_0218b93b[];
-extern const signed char data_ov009_0218b939[];
-extern const unsigned char data_ov009_0218b93d[];
-extern const signed char data_ov009_0218b943[];
-extern const signed char data_ov009_0218b946[];
-extern const signed char data_ov009_0218ba30[];
-extern char data_ov009_0218bc20[];
-
-struct Struct_ov009_02184e58_2 {
-    SafeAllocator allocators_0_[2];
-    char unknown_28_[0xfc - 0x28];
-    Struct_ov003_021594c4 bgLayers_fc_[5];
-    char unknown_19c_[0xc1c - 0x19c];
-    signed char step_c1c_;
-    unsigned char unknown_c1d_;
-    char unknown_c1e_[0xd54 - 0xc1e];
-    int loadTaskId_d54_;
-    unsigned char loadState_d58_;
-    unsigned char isCompanion_d59_;
-    char unknown_d5a_[0xd60 - 0xd5a];
-    unsigned int flags_d60_;
-    char unknown_d64_[0xd8f - 0xd64];
-    unsigned char isMetadataPass_d8f_;
-};
-
-// USA: BuildCompanionCreationStepBG_ov009_02184e58
-extern "C" ARM void BuildCompanionCreationStepBG_ov009_02184e58(Struct_ov009_02184e58_2* menu)
-{
-    int firstLayerScreenBlockCount;
-    int secondLayerFirstFile;
-    BackgroundLoader* backgroundLoader = BackgroundLoader::GetInstance();
-    if (menu->loadState_d58_ != 2)
-        return;
-
-    if (menu->step_c1c_ == 10)
-    {
-        menu->allocators_0_[0].Reset();
-        Struct_ov003_021594c4* mainLayers[] = {&menu->bgLayers_fc_[0], &menu->bgLayers_fc_[1], &menu->bgLayers_fc_[2]};
-        for (int i = 0; i < 3; i++)
-        {
-            Struct_ov003_021594c4* mainLayer = mainLayers[i];
-            ((BGLayer*)((BGLayer_02020cb8*)mainLayer))->Reset();
-            ((BGLayer*)((unsigned char*)mainLayer))->ConfigureTextMode(0);
-            mainLayer->isSubScreen_1c_0_ = 0;
-            mainLayer->bgIndex_1c_4_ = data_ov009_0218b93d[i];
-            ((BGLayer*)(mainLayer))->SetPriority(data_ov009_0218b946[i]);
-            ((BGLayer*)((BGLayer_02020cb8_5*)mainLayer))->SetOffset(0, 0);
-            ((BGLayer*)((BGLayer_0204b12c*)mainLayer))->AllocateIndexBuffer((SafeAllocator*)(&menu->allocators_0_[0]));
-            if (data_ov009_0218b943[i] > 0)
-                ((BGLayer*)((BGLayer_0204af38*)mainLayer))->AllocateSprites((unsigned char)data_ov009_0218b943[i], (SafeAllocator*)(&menu->allocators_0_[0]));
-        }
-        char mainFileName[4];
-        void* mainPac;
-        unsigned int mainPacSize;
-        backgroundLoader->GetLoadedFileByID(menu->loadTaskId_d54_, &mainPac, &mainPacSize);
-        int mainFileCount = GetNumFilesInPAC((const void*)((PacEntry_02020cb8_4*)mainPac));
-        if (menu->isCompanion_d59_ == 1)
-            mainFileCount--;
-        for (int i = 0; i < mainFileCount; i++)
-        {
-            unsigned int mainFileSize;
-            void* mainFile = GetFileInPACByIndex((void*)((PacEntry_02020aec*)mainPac), i, (const char**)((void**)mainFileName), (unsigned int*)((int*)&mainFileSize));
-            if (mainFile != NULL)
-            {
-                if (i == 2)
-                {
-                    ((BGLayer*)(&menu->bgLayers_fc_[1]))->ProcessGraphicsFile((const void*)mainFile, (SafeAllocator*)(&menu->allocators_0_[0]), mainFileSize);
-                    ((BGLayer*)(&menu->bgLayers_fc_[2]))->ProcessGraphicsFile((const void*)mainFile, (SafeAllocator*)(&menu->allocators_0_[0]), mainFileSize);
-                }
-                else
-                {
-                    ((BGLayer*)(&menu->bgLayers_fc_[0]))->ProcessGraphicsFile((const void*)mainFile, (SafeAllocator*)(&menu->allocators_0_[0]), mainFileSize);
-                }
-            }
-        }
-        backgroundLoader->RemoveTask(menu->loadTaskId_d54_);
-        menu->loadTaskId_d54_ = -1;
-        ((BGLayer*)((BGLayer_0204b8d0*)&menu->bgLayers_fc_[0]))->BlitSpriteByIndex(0, 0, 0, 0, 0, 0x20, 0x18, 0xffff);
-        ((BGLayer*)((BGLayer_02020cb8_2*)&menu->bgLayers_fc_[0]))->CleanCacheAndUploadIndexBuffer((const void*)(0));
-        ((BGLayer*)(&menu->bgLayers_fc_[1]))->SetTileInRectangle(0, 0, 0, 0x20, 0x19, 0);
-        ((BGLayer*)((BGLayer_02020cb8_2*)&menu->bgLayers_fc_[1]))->CleanCacheAndUploadIndexBuffer((const void*)(0));
-        ((BGLayer*)(&menu->bgLayers_fc_[2]))->SetTileInRectangle(0, 0, 0, 0x20, 0x19, 0);
-        ((BGLayer*)((BGLayer_02020cb8_2*)&menu->bgLayers_fc_[2]))->CleanCacheAndUploadIndexBuffer((const void*)(0));
-        menu->flags_d60_ &= ~0x80;
-        menu->loadState_d58_ = 0;
-        return;
-    }
-
-    DISPCNTSUB = (DISPCNTSUB & ~0x1f00) | 0x1500;
-    menu->allocators_0_[1].Reset();
-    firstLayerScreenBlockCount = 0;
-    Struct_ov003_021594c4* subLayers[] = {&menu->bgLayers_fc_[3], &menu->bgLayers_fc_[4]};
-    for (int i = 0; i < 2; i++)
-    {
-        Struct_ov003_021594c4* subLayer = subLayers[i];
-        ((BGLayer*)((BGLayer_02020cb8*)subLayer))->Reset();
-        ((BGLayer*)((unsigned char*)subLayer))->ConfigureTextMode(0);
-        subLayer->isSubScreen_1c_0_ = 1;
-        subLayer->bgIndex_1c_4_ = data_ov009_0218b93b[i];
-        ((BGLayer*)(subLayer))->SetPriority(data_ov009_0218b939[i]);
-        ((BGLayer*)((BGLayer_02020cb8_5*)subLayer))->SetOffset(0, 0);
-        ((BGLayer*)((BGLayer_0204b12c*)subLayer))->AllocateIndexBuffer((SafeAllocator*)(&menu->allocators_0_[1]));
-        unsigned char screenBlockCount = 0;
-        for (int j = 0; data_ov009_0218ba30[j] >= 0; j += 3)
-        {
-            if (menu->step_c1c_ == data_ov009_0218ba30[j])
-            {
-                screenBlockCount = data_ov009_0218ba30[j + i + 1];
-                if (i == 0)
-                    firstLayerScreenBlockCount = screenBlockCount;
-                break;
-            }
-        }
-        if (screenBlockCount != 0)
-            ((BGLayer*)((BGLayer_0204af38*)subLayer))->AllocateSprites(screenBlockCount, (SafeAllocator*)(&menu->allocators_0_[1]));
-    }
-
-    char subFileName[4];
-    void* subPac;
-    unsigned int subPacSize;
-    unsigned int subFileSize;
-    backgroundLoader->GetLoadedFileByID(menu->loadTaskId_d54_, &subPac, &subPacSize);
-    void* subFile;
-    int subFileCount = GetNumFilesInPAC((const void*)((PacEntry_02020cb8_4*)subPac));
-    if (menu->step_c1c_ == 8)
-    {
-        if (menu->isMetadataPass_d8f_ != 0)
-            menu->isMetadataPass_d8f_ = 0;
-        else
-            menu->isMetadataPass_d8f_ = 1;
-    }
-    if (menu->isCompanion_d59_ == 1)
-        subFileCount--;
-    int nameLayerFileEnd = firstLayerScreenBlockCount * 2 + 1;
-    secondLayerFirstFile = firstLayerScreenBlockCount + 1;
-    for (int i = 0; i < subFileCount; i++)
-    {
-        subFile = GetFileInPACByIndex((void*)((PacEntry_02020aec*)subPac), i, (const char**)((void**)subFileName), (unsigned int*)((int*)&subFileSize));
-        if (subFile == NULL)
-            continue;
-        if (menu->step_c1c_ == 8)
-        {
-            Struct_ov003_021594c4* targetLayer = &menu->bgLayers_fc_[4];
-            if (i < nameLayerFileEnd)
-            {
-                if (menu->isCompanion_d59_ == 1)
-                {
-                    if (i >= secondLayerFirstFile)
-                        continue;
-                }
-                else if (i < secondLayerFirstFile && i != 0)
-                {
-                    continue;
-                }
-                targetLayer = &menu->bgLayers_fc_[3];
-            }
-            if (menu->isMetadataPass_d8f_ != 0)
-            {
-                ((BGLayer*)(targetLayer))->ProcessGraphicsFileMetadata((const void*)((char*)subFile));
-            }
-            else
-            {
-                char fileTag[5] = {};
-                memcpy(fileTag, subFile, 4);
-                ((BGLayer*)((BGLayer_02020cb8_6*)targetLayer))->StageGraphicsFileBuffer((const void*)((char*)subFile));
-                if (memcmp(fileTag, data_ov009_0218bc20, 4) == 0)
-                    ((BGLayer*)targetLayer)->ProcessGraphicsFile((const void*)subFile, (SafeAllocator*)(&menu->allocators_0_[1]), subFileSize);
-            }
-        }
-        else if (i < secondLayerFirstFile)
-        {
-            ((BGLayer*)(&menu->bgLayers_fc_[3]))->ProcessGraphicsFile((const void*)subFile, (SafeAllocator*)(&menu->allocators_0_[1]), subFileSize);
-        }
-        else
-        {
-            ((BGLayer*)(&menu->bgLayers_fc_[4]))->ProcessGraphicsFile((const void*)subFile, (SafeAllocator*)(&menu->allocators_0_[1]), subFileSize);
-        }
-    }
-
-    if (menu->isMetadataPass_d8f_ != 0)
-        return;
-    backgroundLoader->RemoveTask(menu->loadTaskId_d54_);
-    menu->loadTaskId_d54_ = -1;
-    int isHeroFirstStep = 0;
-    if (menu->isCompanion_d59_ == 0 && menu->step_c1c_ == 1)
-        isHeroFirstStep = 1;
-    ((BGLayer*)((BGLayer_0204b8d0*)&menu->bgLayers_fc_[3]))->BlitSpriteByIndex(isHeroFirstStep, 0, 0, 0, 0, 0x20, 0x18, 0xffff);
-    ((BGLayer*)(&menu->bgLayers_fc_[4]))->SetTileInRectangle(0, 0, 0, 0x20, 0x19, 0);
-    menu->flags_d60_ |= 0x2000;
-    if (menu->bgLayers_fc_[4].screenBlockCount_1d_ != 0)
-        func_ov023_021da274(menu);
-    menu->flags_d60_ &= ~0x2000;
-    ((BGLayer*)((BGLayer_02020cb8_2*)&menu->bgLayers_fc_[3]))->CleanCacheAndUploadIndexBuffer((const void*)(0));
-    ((BGLayer*)((BGLayer_02020cb8_2*)&menu->bgLayers_fc_[4]))->CleanCacheAndUploadIndexBuffer((const void*)(0));
-    menu->flags_d60_ |= 0x4000;
-    func_ov023_021d9d34((char*)menu);
-    menu->flags_d60_ &= ~0x4000;
-    menu->flags_d60_ |= 0x8000;
-    func_ov023_021d9e60((char*)menu);
-    menu->flags_d60_ &= ~0x8000;
-    menu->flags_d60_ &= ~0x80;
-    menu->loadState_d58_ = 0;
-    DISPCNTSUB = (DISPCNTSUB & ~0x1f00) | 0x1700;
-}
-#else
 // USA: BuildCompanionCreationStepBG_ov009_02184e58
 extern "C" ARM void BuildCompanionCreationStepBG_ov009_02184e58(Struct_ov009_021842a0_2* menu)
 {
@@ -481,14 +275,9 @@ extern "C" ARM void BuildCompanionCreationStepBG_ov009_02184e58(Struct_ov009_021
     menu->loadState_d94_ = 0;
     DISPCNTSUB = (DISPCNTSUB & ~0x1f00) | 0x1700;
 }
-#endif
 
 struct CompanionCreationMenu_ov009_021855dc {
-#if defined(jpn)
-    char unknown1_0_[0xc1c];
-#else
     char unknown_0_[0xc58];
-#endif
     signed char step_c58_;
     unsigned char subStep_c59_;
     char unknown_c5a_[0xd9c - 0xc5a];
@@ -499,11 +288,7 @@ struct CompanionCreationMenu_ov009_021855dc {
 };
 
 // USA: SetCompanionCreationStep_ov009_021855dc
-#if defined(jpn)
 extern "C" ARM void SetCompanionCreationStep_ov009_021855dc(unsigned char* menu, int step) {
-#else
-extern "C" ARM void SetCompanionCreationStep_ov009_021855dc(unsigned char* menu, int step) {
-#endif
     CompanionCreationMenu_ov009_021855dc* companionCreationMenu = (CompanionCreationMenu_ov009_021855dc*)menu;
     signed char stepByte = (signed char)step;
     companionCreationMenu->step_c58_ = stepByte;
@@ -518,9 +303,6 @@ extern "C" ARM void SetCompanionCreationStep_ov009_021855dc(unsigned char* menu,
 
 extern unsigned char g_fileScratchSpace[0x30000] __attribute__((aligned(4)));
 
-#if defined(jpn)
-#define func_020de848 func_020e01c4
-#endif
 
 struct Struct_ov006_02158478 {
     char unknown_0_[4];
@@ -538,9 +320,6 @@ struct Struct_ov009_02185634_3 {
 
 struct Struct_ov008_02184a4c_8 { char unknown_0_[0x28]; };
 
-#if defined(jpn)
-struct Struct_ov009_02185634_4 { signed char unknown_0_[10]; };
-#endif
 struct Struct_ov009_02185634_5 {
     char unknown_0_[0x3c];
     void* pSpriteList_3c_;
@@ -549,14 +328,6 @@ struct Struct_ov009_02185634_5 {
     short metatileCount_4c_;
     char unknown_4e_[2];
     unsigned char isSubScreen_50_;
-#if defined(jpn)
-    void inline_ov009_02185634(unsigned char arg0) { isSubScreen_50_ = arg0; }
-    void inline_ov009_02185634_2(Struct_ov008_02184a4c_8* arg0, short arg1)
-    {
-        pMetatiles_40_ = arg0;
-        metatileCount_4c_ = arg1;
-    }
-#endif
 };
 
 struct Struct_ov009_02185634 {
@@ -599,18 +370,6 @@ struct Struct_ov009_02185634_2 {
 };
 
 struct Struct_ov009_02185634_6 {
-#if defined(jpn)
-    SafeAllocator allocators_0_[8];
-    SafeAllocator* pModelAllocator_b4_;
-    char unknown_a4_[0xa8 - 0xa4];
-    char itemTable_c8_[0xc0 - 0xa8];
-    char stringList_e0_[0xd8 - 0xc0];
-    int unknown_d8_;
-    char unknown_dc_[0xee - 0xdc];
-    short unknown_ee_;
-    char unknown_f0_[0xf8 - 0xf0];
-    SafeAllocator* unknown_f8_;
-#else
     SafeAllocator allocators_0_[9];
     SafeAllocator* pModelAllocator_b4_;
     char unknown_b8_[0xc0 - 0xb8];
@@ -620,7 +379,6 @@ struct Struct_ov009_02185634_6 {
     char stringList_e0_[0xf8 - 0xe0];
     int pTextBuffer_f8_;
     char unknown_fc_[0x138 - 0xfc];
-#endif
     Struct_ov003_021594c4 bgLayers_138_[6];
     Struct_ov009_02185634_3 mainWindowManager_1f8_;
     Struct_ov009_02185634_3 subWindowManager_2b4_;
@@ -661,12 +419,6 @@ struct Struct_ov009_02185634_6 {
     unsigned char skinColors_daa_[2];
     unsigned char hairstyles_dac_[2];
     unsigned char hairColors_dae_[2];
-#if defined(jpn)
-    char unknown_d74_[0xb];
-    char unknown_d7f_[0xb];
-    char unknown_d8a_;
-    char unknown_d8b_;
-#endif
 };
 
 struct BGLayer_02020cb8;
@@ -721,18 +473,6 @@ extern "C" void func_ov023_021d9da4(void* arg0);
 extern "C" void SetTextWindowPalette_0205deb4(TextWindowManager_0205d81c* windowManager, int windowId, int palette);
 extern "C" void SetCompanionCreationStep_ov009_021855dc(unsigned char* menu, int step);
 
-#if defined(jpn)
-#define data_ov009_0218acb0 data_ov009_0218bc25
-#define data_ov009_0218ab48 data_ov009_0218bab0
-#define data_ov009_0218acd9 data_ov009_0218bc3e
-#define data_ov009_0218a9bc data_ov009_0218b998
-#define data_ov009_0218aa40 data_ov009_0218ba1c
-#define data_ov009_0218a96c data_ov009_0218b978
-#define data_ov009_0218a994 data_ov009_0218b95c
-#define data_ov009_0218a998 data_ov009_0218b968
-#define data_ov009_0218a99c data_ov009_0218b952
-#define data_ov009_0218a9a4 data_ov009_0218b990
-#endif
 
 extern const char data_ov009_0218acb0[];
 extern const char data_ov009_0218acc9[];
@@ -753,22 +493,10 @@ extern const char data_ov009_0218ad0d[];
 extern const char data_ov009_0218ad26[];
 extern const char data_ov009_0218ad28[];
 
-#if defined(jpn)
-extern "C" void func_020e0484(void* arg0, SafeAllocator* arg1, const char* arg2, const void* arg3, int arg4, int arg5);
-extern "C" void func_ov009_02185888(void* arg0);
-extern "C" void func_ov009_02185850(void* arg0);
-extern "C" int func_ov009_02185c58(void* arg0);
-extern "C" void SetCompanionCreationStep_ov009_021855dc(unsigned char* menu, int step);
-#define MODEL0 menu->pModels_7f0_[0]
-#define MODEL1 menu->pModels_7f0_[1]
-#define TABLE_A menu->pMainSpriteSet_7d8_
-#define TABLE_B menu->pSubSpriteSet_7e4_
-#else
 #define MODEL0 shownModel
 #define MODEL1 nextModel
 #define TABLE_A mainSpriteSet
 #define TABLE_B subSpriteSet
-#endif
 
 enum Enum_ov009_02185634 { Enum_ov009_02185634_3072 = 0xc00 };
 enum Enum_ov009_02185634_B { Enum_ov009_02185634_B_48 = 0x30 };
@@ -783,17 +511,6 @@ extern "C" ARM void LoadCompanionCreation_ov009_02185634(Struct_ov009_02185634_6
     unsigned char subStep = menu->subStep_c59_;
     if (subStep == 0)
     {
-#if defined(jpn)
-        menu->allocators_0_[1].Reset();
-        void* var4 = menu->allocators_0_[1].Allocate(0x1800);
-        unsigned int var5;
-        LoadFileIntoMemory(data_ov009_0218acb0, var4, &var5);
-        menu->allocators_0_[5].Reset();
-        ((StringList*)(menu->stringList_e0_))->LoadFromMemory((SafeAllocator*)(&menu->allocators_0_[5]), (const void*)(var4), var5);
-        menu->unknown_d8_ = *(int*)(GetMessageWindow_020421a0() + 0x28);
-        func_020de848(menu->itemTable_c8_);
-        func_020e0484(menu->itemTable_c8_, &menu->allocators_0_[4], gItemDataPath_020f2a38, data_ov009_0218ab48, 0x29, 1);
-#else
         BackgroundLoader::AddLockGlobal();
         BackgroundLoader::FreeAllocationsGlobal();
         unsigned int stringFileSize;
@@ -809,20 +526,15 @@ extern "C" ARM void LoadCompanionCreation_ov009_02185634(Struct_ov009_02185634_6
         if (fileData != NULL)
             LoadItemTableByIds_020de9a4(menu->itemTable_c8_, &menu->allocators_0_[4], fileData, fileSize, data_ov009_0218ab48, 0x29);
         BackgroundLoader::RemoveLockGlobal();
-#endif
 
         menu->pModels_7f0_[0] = menu->allocators_0_[3].Allocate(0xc20);
-#if !defined(jpn)
         void* shownModel = menu->pModels_7f0_[0];
-#endif
         InitCharacterModel_ov023_021e4e8c(MODEL0);
         CreateCharacterModelAllocators_ov023_021e4f64(MODEL0, &menu->allocators_0_[3]);
         InitCharacterModelTextureArenas_ov023_021e4fd8(MODEL0);
         SetCharacterModelItemTable_ov023_021e6198(MODEL0, (int)menu->itemTable_c8_);
         menu->pModels_7f0_[1] = menu->allocators_0_[3].Allocate(0xc20);
-#if !defined(jpn)
         void* nextModel = menu->pModels_7f0_[1];
-#endif
         InitCharacterModel_ov023_021e4e8c(MODEL1);
         CreateCharacterModelAllocators_ov023_021e4f64(MODEL1, &menu->allocators_0_[3]);
         InitCharacterModelTextureArenas_ov023_021e4fd8(MODEL1);
@@ -830,10 +542,6 @@ extern "C" ARM void LoadCompanionCreation_ov009_02185634(Struct_ov009_02185634_6
 
         if (menu->isCompanion_d95_ == 0)
         {
-#if defined(jpn)
-            Enum_ov009_02185634 imageSpace = Enum_ov009_02185634_3072;
-            Enum_ov009_02185634_B paletteSpace = Enum_ov009_02185634_B_48;
-#endif
             BackgroundLoader::AddLockGlobal();
             BackgroundLoader::FreeAllocationsGlobal();
             GPCReadPair gpcReadPair;
@@ -847,10 +555,8 @@ extern "C" ARM void LoadCompanionCreation_ov009_02185634(Struct_ov009_02185634_6
             {
                 headerLength = decompressedLength;
                 outputCapacity -= headerLength;
-#if !defined(jpn)
                 Enum_ov009_02185634 imageSpace = Enum_ov009_02185634_3072;
                 Enum_ov009_02185634_B paletteSpace = Enum_ov009_02185634_B_48;
-#endif
                 if (DecompressFileFromGPCByName(&gpcReadPair.pGPCFile, &gpcReadPair.machine, outputBuffer + headerLength, &decompressedLength, outputCapacity, ((StringList*)((Struct_0201099c_3*)menu->stringList_e0_))->GetString(0x7d0)))
                 {
                     ((TextureArena*)(menu->textureArena_808_))->Initialize(imageSpace, paletteSpace);
@@ -867,11 +573,7 @@ extern "C" ARM void LoadCompanionCreation_ov009_02185634(Struct_ov009_02185634_6
             ZeroDestroyGPCPointer(&gpcReadPair.pGPCFile);
         }
 
-#if defined(jpn)
-        Struct_ov009_02185634_6* menuForCamera = menu;
-#else
         Struct_ov003_02154af4_3* menuForCamera = (Struct_ov003_02154af4_3*)((char*)menu + 0x124);
-#endif
         InitFollowCamera_020a2010(menuForCamera->unknown_800_);
         SetCameraEye_0202e5c0((Camera_0202e5c0*)menuForCamera->unknown_800_, 0xd000, 0xf800, 0x42ccc);
         SetCameraTarget_0202e5c8((unsigned char*)menuForCamera->unknown_800_, 0xd000, 0xf800, 0);
@@ -900,12 +602,6 @@ extern "C" ARM void LoadCompanionCreation_ov009_02185634(Struct_ov009_02185634_6
             menu->eyeColors_da8_[1] = 0;
             menu->hairColors_dae_[1] = 0;
         }
-#if defined(jpn)
-        memcpy(menu->unknown_d74_, ((StringList*)((Struct_0201099c_3*)menu->stringList_e0_))->GetString(0x4272), 0xb);
-        menu->unknown_d8a_ = 0;
-        memcpy(menu->unknown_d7f_, ((StringList*)((Struct_0201099c_3*)menu->stringList_e0_))->GetString(0x4272), 0xb);
-        menu->unknown_d8b_ = 0;
-#endif
 
         Struct_ov009_0218aa40 equippedItems;
         Struct_ov003_021594c4* layers[4];
@@ -914,9 +610,6 @@ extern "C" ARM void LoadCompanionCreation_ov009_02185634(Struct_ov009_02185634_6
         appearance->skinColor_14_1_ = menu->skinColors_daa_[menu->gender_da3_];
         int eyeColor = menu->eyeColors_da8_[menu->gender_da3_];
         {
-#if defined(jpn)
-            Struct_ov009_02185634_4 var24 = *(Struct_ov009_02185634_4*)data_ov009_0218a9bc;
-#else
             signed char var25[10];
             int i;
             unsigned char* destination;
@@ -929,7 +622,6 @@ extern "C" ARM void LoadCompanionCreation_ov009_02185634(Struct_ov009_02185634_6
                 *destination = value;
                 destination++;
             } while (--i);
-#endif
         }
         appearance->eyeColor_14_4_ = eyeColor;
         {
@@ -1028,14 +720,10 @@ extern "C" ARM void LoadCompanionCreation_ov009_02185634(Struct_ov009_02185634_6
                 ((BGLayer*)((BGLayer_0204af38*)layer))->AllocateSprites((unsigned char)data_ov009_0218a99c[i], (SafeAllocator*)(allocator));
         }
 
-#if defined(jpn)
-        menu->loadTaskId_d90_ = loader->QueueLoadFile(((StringList*)((Struct_0201099c_3*)menu->stringList_e0_))->GetString(menu->step_c58_), NULL);
-#else
         signed char step = menu->step_c58_;
         const char* bgPacName = ((StringList*)((Struct_0201099c_3*)menu->stringList_e0_))->GetString((short)(step + 0x32));
         menu->loadTaskId_d90_ = loader->QueueLoadFileInGP2(((StringList*)((Struct_0201099c_3*)menu->stringList_e0_))->GetString(step),
                                                  bgPacName, NULL);
-#endif
         menu->subStep_c59_++;
     }
     else if (subStep == 1)
@@ -1114,49 +802,29 @@ extern "C" ARM void LoadCompanionCreation_ov009_02185634(Struct_ov009_02185634_6
             SetTextWindowArray_0205cf78((TextWindowManager_0205cf78*)&menu->subWindowManager_2b4_, (TextWindow_0205cf78_2*)menu->subTextWindows_450_, 4);
 
             int i;
-#if !defined(jpn)
             Struct_ov009_02185634_5* mainSpriteSet = menu->pMainSpriteSet_7d8_;
-#endif
             ((OBJSpriteSet*)((char*)TABLE_A))->Reset();
             TABLE_A->isSubScreen_50_ = 0;
-#if defined(jpn)
-            TABLE_A->inline_ov009_02185634_2(menu->pMainMetatiles_7dc_, 6);
-#else
             TABLE_A->pMetatiles_40_ = menu->pMainMetatiles_7dc_;
             TABLE_A->metatileCount_4c_ = 6;
-#endif
             TABLE_A->pSpriteList_3c_ = menu->pMainSpriteList_7e0_;
             for (i = 0; i < 6; i++)
                 ((OBJSpriteSet::Metatile*)((Sprite_02043368_2*)&menu->pMainMetatiles_7dc_[i]))->Reset();
             ((OBJSpriteSet::List*)((SpriteAnimationList_02043368*)menu->pMainSpriteList_7e0_))->Reset();
 
-#if !defined(jpn)
             Struct_ov009_02185634_5* subSpriteSet = menu->pSubSpriteSet_7e4_;
-#endif
             ((OBJSpriteSet*)((char*)TABLE_B))->Reset();
-#if defined(jpn)
-            TABLE_B->inline_ov009_02185634(1);
-#else
             TABLE_B->isSubScreen_50_ = 1;
-#endif
-#if defined(jpn)
-            TABLE_B->inline_ov009_02185634_2(menu->pSubMetatiles_7e8_, 0x19);
-#else
             TABLE_B->pMetatiles_40_ = menu->pSubMetatiles_7e8_;
             TABLE_B->metatileCount_4c_ = 0x19;
-#endif
             TABLE_B->pSpriteList_3c_ = menu->pSubSpriteList_7ec_;
             for (int i = 0; i < 0x19; i++)
                 ((OBJSpriteSet::Metatile*)((Sprite_02043368_2*)&menu->pSubMetatiles_7e8_[i]))->Reset();
             ((OBJSpriteSet::List*)((SpriteAnimationList_02043368*)menu->pSubSpriteList_7ec_))->Reset();
 
-#if defined(jpn)
-            menu->loadTaskId_d90_ = loader->QueueLoadFile(((StringList*)((Struct_0201099c_3*)menu->stringList_e0_))->GetString(1000), NULL);
-#else
             const char* spritePacName = ((StringList*)((Struct_0201099c_3*)menu->stringList_e0_))->GetString(0x41a);
             menu->loadTaskId_d90_ = loader->QueueLoadFileInGP2(((StringList*)((Struct_0201099c_3*)menu->stringList_e0_))->GetString(1000),
                                                      spritePacName, NULL);
-#endif
             menu->subStep_c59_++;
         }
     }
@@ -1187,7 +855,6 @@ extern "C" ARM void LoadCompanionCreation_ov009_02185634(Struct_ov009_02185634_6
             menu->subStep_c59_++;
         }
     }
-#if !defined(jpn)
     else if (subStep == 3)
     {
         if (menu->isCompanion_d95_ == 0)
@@ -1218,7 +885,6 @@ extern "C" ARM void LoadCompanionCreation_ov009_02185634(Struct_ov009_02185634_6
             menu->subStep_c59_++;
         }
     }
-#endif
     else
     {
         SetCharacterModelFacing_ov023_021e60e0(menu->pModels_7f0_[0], 0x1eb);
@@ -1232,13 +898,6 @@ extern "C" ARM void LoadCompanionCreation_ov009_02185634(Struct_ov009_02185634_6
         func_ov023_021d9da4(menu);
         SetTextWindowPalette_0205deb4((TextWindowManager_0205d81c*)&menu->subWindowManager_2b4_, 2, 0);
         SetTextWindowPalette_0205deb4((TextWindowManager_0205d81c*)&menu->subWindowManager_2b4_, 3, 0);
-#if defined(jpn)
-        func_ov009_02185888(menu->unknown_dc_);
-        func_ov009_02185850(menu->unknown_dc_);
-        menu->unknown_f8_ = &menu->allocators_0_[7];
-        menu->unknown_ee_ = 1;
-        func_ov009_02185c58(menu->unknown_dc_);
-#endif
         SetCompanionCreationStep_ov009_021855dc((unsigned char*)menu, 1);
     }
 }
@@ -1254,11 +913,7 @@ extern "C" void SetCursorRectToItem_ov009_02188e70(CompanionCreationMenu_ov009_0
 extern "C" void ApplyCompanionCreationPick_ov009_02188944(CompanionCreationMenu_ov009_021842a0* menu, int pickIndex);
 extern "C" int func_ov009_02188ee8(CompanionCreationMenu_ov009_021842a0* arg0);
 extern "C" void ClearCharacterModelPartItemId_ov023_021e6158(Struct_ov009_021863d0* characterModel, int part);
-#if defined(jpn)
-extern "C" void SetCompanionCreationStep_ov009_021855dc(unsigned char*, int);
-#else
 extern "C" void SetCompanionCreationStep_ov009_021855dc(unsigned char* menu, int step);
-#endif
 
 // USA: func_ov009_021863d0
 extern "C" ARM void func_ov009_021863d0(CompanionCreationMenu_ov009_021842a0* arg0)
@@ -1301,17 +956,10 @@ extern "C" ARM void func_ov009_021863d0(CompanionCreationMenu_ov009_021842a0* ar
             Struct_ov009_021863d0* var3 = (Struct_ov009_021863d0*)arg0->pNextModel_7fc_;
             if (var3->isLoading_c12_ == 0)
             {
-#if defined(jpn)
-                ClearCharacterModelPartItemId_ov023_021e6158((Struct_ov009_021863d0*)arg0->pNextModel_7fc_, 0);
-                ClearCharacterModelPartItemId_ov023_021e6158((Struct_ov009_021863d0*)arg0->pNextModel_7fc_, 2);
-                ClearCharacterModelPartItemId_ov023_021e6158((Struct_ov009_021863d0*)arg0->pNextModel_7fc_, 3);
-                ClearCharacterModelPartItemId_ov023_021e6158((Struct_ov009_021863d0*)arg0->pNextModel_7fc_, 4);
-#else
                 ClearCharacterModelPartItemId_ov023_021e6158(var3, 0);
                 ClearCharacterModelPartItemId_ov023_021e6158(var3, 2);
                 ClearCharacterModelPartItemId_ov023_021e6158(var3, 3);
                 ClearCharacterModelPartItemId_ov023_021e6158(var3, 4);
-#endif
             }
         }
         if (var2 == -2)
@@ -1324,11 +972,7 @@ extern "C" ARM void func_ov009_021863d0(CompanionCreationMenu_ov009_021842a0* ar
             if (arg0->unknown_d95_ == 1)
                 arg0->flags_d9c_ &= ~0x400;
             else if (arg0->unknown_d95_ == 0)
-                #if defined(jpn)
-                *((unsigned char*)var0 + 0x6174) = 0;
-#else
                 *((unsigned char*)var0 + 0x63d4) = 0;
-#endif
             SetCompanionCreationStep_ov009_021855dc((unsigned char*)arg0, 11);
             return;
         }
@@ -1346,11 +990,7 @@ extern "C" void SetStepCursorLayout_ov009_02188d9c(CompanionCreationMenu_ov009_0
 extern "C" void SetCursorRectToItem_ov009_02188e70(CompanionCreationMenu_ov009_021842a0* menu, int index);
 extern "C" void ApplyCompanionCreationPick_ov009_02188944(CompanionCreationMenu_ov009_021842a0* menu, int pickIndex);
 extern "C" int func_ov009_02188ee8(CompanionCreationMenu_ov009_021842a0* arg0);
-#if defined(jpn)
 extern "C" ARM void SetCompanionCreationStep_ov009_021855dc(unsigned char *menu, int step);
-#else
-extern "C" ARM void SetCompanionCreationStep_ov009_021855dc(unsigned char *menu, int step);
-#endif
 
 // USA: func_ov009_021865dc
 extern "C" ARM void func_ov009_021865dc(CompanionCreationMenu_ov009_021842a0* arg0) {
@@ -1407,30 +1047,14 @@ extern "C" void SetStepCursorLayout_ov009_02188d9c(CompanionCreationMenu_ov009_0
 extern "C" void SetCursorRectToItem_ov009_02188e70(CompanionCreationMenu_ov009_021842a0* menu, int index);
 extern "C" void ApplyCompanionCreationPick_ov009_02188944(CompanionCreationMenu_ov009_021842a0* menu, int pickIndex);
 extern "C" int func_ov009_02188ee8(CompanionCreationMenu_ov009_021842a0* arg0);
-#if defined(jpn)
 extern "C" ARM void SetCompanionCreationStep_ov009_021855dc(unsigned char* menu, int step);
-#else
-extern "C" ARM void SetCompanionCreationStep_ov009_021855dc(unsigned char* menu, int step);
-#endif
 
 extern "C" int EaseCameraEyeTo_0202ee38(char* camera, int destination, int stepDivisor);
 extern "C" void EaseCameraTargetTo_0202ee58(char* camera, int destination, int stepDivisor);
 
-#if defined(jpn)
-#define data_ov009_0218a9c8 data_ov009_0218b9a4
-#endif
 extern Vector3fix data_ov009_0218a9c8;
-#if defined(jpn)
-#define data_ov009_0218a9d4 data_ov009_0218b9b0
-#endif
 extern Vector3fix data_ov009_0218a9d4;
-#if defined(jpn)
-#define data_ov009_0218a9e0 data_ov009_0218b9bc
-#endif
 extern Vector3fix data_ov009_0218a9e0;
-#if defined(jpn)
-#define data_ov009_0218a9ec data_ov009_0218b9c8
-#endif
 extern Vector3fix data_ov009_0218a9ec;
 
 // USA: func_ov009_021866f0
@@ -1500,11 +1124,7 @@ extern "C" void SetStepCursorLayout_ov009_02188d9c(CompanionCreationMenu_ov009_0
 extern "C" void SetCursorRectToItem_ov009_02188e70(CompanionCreationMenu_ov009_021842a0* menu, int index);
 extern "C" void ApplyCompanionCreationPick_ov009_02188944(CompanionCreationMenu_ov009_021842a0* menu, int pickIndex);
 extern "C" int func_ov009_02188ee8(CompanionCreationMenu_ov009_021842a0* arg0);
-#if defined(jpn)
 extern "C" ARM void SetCompanionCreationStep_ov009_021855dc(unsigned char *menu, int step);
-#else
-extern "C" ARM void SetCompanionCreationStep_ov009_021855dc(unsigned char *menu, int step);
-#endif
 
 // USA: func_ov009_021868c4
 extern "C" ARM void func_ov009_021868c4(CompanionCreationMenu_ov009_021842a0* arg0) {
@@ -1561,11 +1181,7 @@ extern "C" void SetStepCursorLayout_ov009_02188d9c(CompanionCreationMenu_ov009_0
 extern "C" void SetCursorRectToItem_ov009_02188e70(CompanionCreationMenu_ov009_021842a0* menu, int index);
 extern "C" void ApplyCompanionCreationPick_ov009_02188944(CompanionCreationMenu_ov009_021842a0* menu, int pickIndex);
 extern "C" int func_ov009_02188ee8(CompanionCreationMenu_ov009_021842a0* arg0);
-#if defined(jpn)
 extern "C" ARM void SetCompanionCreationStep_ov009_021855dc(unsigned char *menu, int step);
-#else
-extern "C" ARM void SetCompanionCreationStep_ov009_021855dc(unsigned char *menu, int step);
-#endif
 
 // USA: func_ov009_021869d8
 extern "C" ARM void func_ov009_021869d8(CompanionCreationMenu_ov009_021842a0* arg0) {
@@ -1622,11 +1238,7 @@ extern "C" void SetStepCursorLayout_ov009_02188d9c(CompanionCreationMenu_ov009_0
 extern "C" void SetCursorRectToItem_ov009_02188e70(CompanionCreationMenu_ov009_021842a0* menu, int index);
 extern "C" void ApplyCompanionCreationPick_ov009_02188944(CompanionCreationMenu_ov009_021842a0* menu, int pickIndex);
 extern "C" int func_ov009_02188ee8(CompanionCreationMenu_ov009_021842a0* arg0);
-#if defined(jpn)
 extern "C" ARM void SetCompanionCreationStep_ov009_021855dc(unsigned char *menu, int step);
-#else
-extern "C" ARM void SetCompanionCreationStep_ov009_021855dc(unsigned char *menu, int step);
-#endif
 
 // USA: func_ov009_02186aec
 extern "C" ARM void func_ov009_02186aec(CompanionCreationMenu_ov009_021842a0* arg0) {

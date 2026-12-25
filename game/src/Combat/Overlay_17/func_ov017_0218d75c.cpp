@@ -1,9 +1,5 @@
 #include <globaldefs.h>
-#if defined(jpn)
-#define REGION_FIELD_0 0x41e8
-#else
 #define REGION_FIELD_0 0x4498
-#endif
 
 
 #pragma optimize_for_size off

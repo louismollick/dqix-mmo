@@ -24,11 +24,7 @@ struct Struct_ov013_02186cac {
 
 // USA: DrawSkillPointAllocationCursorSprite_ov013_02186cac
 extern "C" ARM void DrawSkillPointAllocationCursorSprite_ov013_02186cac(void* allocationWindows) {
-#if defined(jpn)
-    enum { Enum_ov013_02186cac_1724 = 0x644, Enum_ov013_02186cac_56 = 0x34, Enum_ov013_02186cac_1596 = 0x5c8 };
-#else
     enum { Enum_ov013_02186cac_1724 = 0x6bc, Enum_ov013_02186cac_56 = 0x38, Enum_ov013_02186cac_1596 = 0x63c };
-#endif
     unsigned char* allocationWindowsBytes = (unsigned char*)allocationWindows;
     TextWindow_0205d0e0* cursorWindow;
     short x, y;

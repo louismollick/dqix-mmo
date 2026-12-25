@@ -4,15 +4,8 @@
 #include "Graphics/OBJSpriteSet.h"
 #include "Filesystem/FileIO.h"
 
-#if defined(jpn)
-#define func_020d6c00 func_020d8608
-#endif
 
-#if defined(jpn)
-#define RG(u, j) (j)
-#else
 #define RG(u, j) (u)
-#endif
 
 struct MenuLayout_0207fe44;
 struct SpriteAnimationList_0205a254;

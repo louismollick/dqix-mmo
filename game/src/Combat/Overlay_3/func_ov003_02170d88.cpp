@@ -4,17 +4,8 @@
 #include "GameState/BattleRecordSnapshot.h"
 #include "Grotto/Main/TreasureMapMetadata.h"
 
-#if defined(jpn)
-#define func_02053c6c func_02054fe4
-#endif
 
-#if defined(jpn)
-#define func_0202ae24 func_0202a9dc
-#endif
 
-#if defined(jpn)
-#define func_0202ae18 func_0202a9d0
-#endif
 
 struct Struct_ov003_02170d88_2 { char characters_0_[11]; };
 struct Struct_ov003_02170d88_5 { unsigned char unknown_0_[6]; };
@@ -81,17 +72,11 @@ struct Struct_ov003_02170d88_4 {
     unsigned int phaseTimeLeft_4_;
     unsigned char unknown_8_[50][8];
     unsigned char unknown_198_;
-#if defined(jpn)
-    char unknown_199_[0x19c - 0x199];
-    Struct_ov003_02170d88_3 guestRecord_1c0_;
-    char unknown_27c_[0x614 - 0x27c];
-#else
     char unknown1_199_[0x1c0 - 0x199];
     Struct_ov003_02170d88_3 guestRecord_1c0_;
     char unknown_2a0_[0xe0];
     Struct_ov003_02170d88_3 japaneseGuestRecord_380_;
     char unknown_460_[0x718 - 0x460];
-#endif
     unsigned char guestCount_718_;
     char unknown_719_[3];
     int isRecordReceived_71c_;
@@ -116,19 +101,11 @@ struct Struct_ov003_02170d88_7 {
     unsigned char unknown_49c_1_ : 7;
     char unknown_49d_[0x56a - 0x49d];
     unsigned char color_56a_;
-#if defined(jpn)
-    char unknown_56b_[0x8b8 - 0x56b];
-#else
     char unknown1_56b_[0x950 - 0x56b];
-#endif
     unsigned int vocation_950_;
 };
 struct Struct_ov003_02170d88_9 : GameObject {
-#if defined(jpn)
-    char unknown_13c_[0x144 - 0x13c];
-#else
     char unknown1_13c_[0x150 - 0x13c];
-#endif
     Struct_ov003_02170d88_7* pPartyMemberData_150_;
 };
 struct Struct_ov003_02170d88_10 {
@@ -136,24 +113,14 @@ struct Struct_ov003_02170d88_10 {
     BattleRecords_02061c04 battleRecords_3c_;
 };
 struct Struct_ov003_02170d88_11 {
-#if defined(jpn)
-    char unknown_0_[0x543c];
-    Struct_ov003_02170d88_8 profile_569c_;
-    char unknown_54b8_[0x72be - 0x54b8];
-#else
     char unknown1_0_[0x569c];
     Struct_ov003_02170d88_8 profile_569c_;
     char unknown_5718_[0x74fe - 0x5718];
-#endif
     Struct_ov003_02170d88_5 playerId_74fe_;
     Struct_ov003_02170d88_10 records_7504_;
 };
 struct Struct_ov003_02170d88_12 {
-#if defined(jpn)
-    char unknown_0_[0x41e4];
-#else
     char unknown1_0_[0x4494];
-#endif
     int isWirelessTaskBusy_4494_;
 };
 struct Struct_02052e2c;
@@ -181,9 +148,6 @@ extern "C" void ResetWirelessTask_ov017_021b1d44(void*, int, int);
 extern const char* gLanguageNamesInJapanese_ov003_021805e4[5];
 extern const char* gGuestGreetingsInJapanese_ov003_021805d0[5];
 
-#if defined(jpn)
-static inline Struct_ov003_02170d88_8* inline_ov003_02170d88(Struct_ov003_02170d88_11* arg0) { return &arg0->profile_569c_; }
-#endif
 
 // USA: StartTagMode_ov003_02170d88
 // EUR: StartTagMode_ov003_02170d88
@@ -201,11 +165,7 @@ extern "C" ARM void StartTagMode_ov003_02170d88(Struct_ov003_02170d88_4* tagMode
     GameState* gameState = GameState::GetInstance();
     GameObject* protagonist = gameState->GetProtagonist();
     Struct_ov003_02170d88_9* partyMember = static_cast<Struct_ov003_02170d88_9*>(protagonist);
-#if defined(jpn)
-    strcpy(tagMode->guestRecord_1c0_.name_0_.characters_0_, (const char*)partyMember->baseStats_);
-#else
     strcpy(tagMode->guestRecord_1c0_.name_0_.characters_0_, (const char*)ConvertMemberNameToGlyphIndices_02052a10((char*)partyMember));
-#endif
     tagMode->guestRecord_1c0_.vocation_b_ = partyMember->pPartyMemberData_150_->vocation_950_;
     tagMode->guestRecord_1c0_.level_c_ = partyMember->pPartyMemberData_150_->levels_16c_[partyMember->pPartyMemberData_150_->vocation_950_];
     Struct_ov003_02170d88_11* gameStateView = (Struct_ov003_02170d88_11*)gameState;
@@ -226,11 +186,7 @@ extern "C" ARM void StartTagMode_ov003_02170d88(Struct_ov003_02170d88_4* tagMode
         revocationCount = partyMemberForRecords->pPartyMemberData_150_->revocationCounts_186_[vocation];
     }
     AddElapsedPlayTime_020ac4f8(0);
-#if defined(jpn)
-    Struct_ov003_02170d88_8* profile = inline_ov003_02170d88(gameStateView);
-#else
     Struct_ov003_02170d88_8* profile = &gameStateView->profile_569c_;
-#endif
     VectorizedMemset(recordSummary, 0, 0x18);
     recordSummary->fields_0_.unknown_0_0_ = records->battleRecords_3c_.playTimes_0_.playTime_0_.hours_0_;
     recordSummary->fields_0_.unknown_8_0_ = records->battleRecords_3c_.playTimes_0_.playTime_0_.minutes_2_;
@@ -250,13 +206,10 @@ extern "C" ARM void StartTagMode_ov003_02170d88(Struct_ov003_02170d88_4* tagMode
     recordSummary->fields_0_.unknown_16_0_ = (unsigned char)gender;
     recordSummary->fields_0_.unknown_16_1_ = (unsigned char)revocationCount;
     recordSummary->fields_0_.unknown_17_ = func_02053c6c((unsigned char*)partyMemberForRecords)->color_56a_;
-#if !defined(jpn)
     recordSummary->fields_0_.unknown_3_7_ = 1;
-#endif
     VectorizedMemset(&tagMode->guestRecord_1c0_.canvassMap_c4_, 0, 0x1c);
     Struct_ov003_02170d88_5 playerId = gameStateView->playerId_74fe_;
     tagMode->guestRecord_1c0_.playerId_e_ = playerId;
-#if !defined(jpn)
     unsigned char language = func_0200fb08((Struct_02000c9c_8*)gameState);
     int languageIndex = 0;
     switch (language) {
@@ -270,21 +223,17 @@ extern "C" ARM void StartTagMode_ov003_02170d88(Struct_ov003_02170d88_4* tagMode
     tagMode->japaneseGuestRecord_380_.level_c_ = tagMode->guestRecord_1c0_.level_c_;
     tagMode->japaneseGuestRecord_380_.hasCanvassMap_d_ = tagMode->guestRecord_1c0_.hasCanvassMap_d_;
     tagMode->japaneseGuestRecord_380_.playerId_e_ = tagMode->guestRecord_1c0_.playerId_e_;
-    tagMode->japaneseGuestRecord_380_.profile_14_.words_0_ = tagMode->guestRecord_1c0_.profile_14_.words_0_;
+    COPY_ARRAY(tagMode->japaneseGuestRecord_380_.profile_14_.words_0_, tagMode->guestRecord_1c0_.profile_14_.words_0_);
     tagMode->japaneseGuestRecord_380_.appearance_90_ = tagMode->guestRecord_1c0_.appearance_90_;
-    tagMode->japaneseGuestRecord_380_.recordSummary_ac_.words_0_ = tagMode->guestRecord_1c0_.recordSummary_ac_.words_0_;
-    tagMode->japaneseGuestRecord_380_.canvassMap_c4_.halfwords_0_ = tagMode->guestRecord_1c0_.canvassMap_c4_.halfwords_0_;
+    COPY_ARRAY(tagMode->japaneseGuestRecord_380_.recordSummary_ac_.words_0_, tagMode->guestRecord_1c0_.recordSummary_ac_.words_0_);
+    COPY_ARRAY(tagMode->japaneseGuestRecord_380_.canvassMap_c4_.halfwords_0_, tagMode->guestRecord_1c0_.canvassMap_c4_.halfwords_0_);
     memset(tagMode->japaneseGuestRecord_380_.name_0_.characters_0_, 0, 0xb);
     sprintf(tagMode->japaneseGuestRecord_380_.name_0_.characters_0_, gLanguageNamesInJapanese_ov003_021805e4[languageIndex]);
     memset(tagMode->japaneseGuestRecord_380_.profile_14_.fields_0_.unknown_8_, 0, 0x74);
     sprintf(tagMode->japaneseGuestRecord_380_.profile_14_.fields_0_.unknown_8_, gGuestGreetingsInJapanese_ov003_021805d0[languageIndex]);
     Struct_ov003_02170d88_14* japaneseRecordSummary = &tagMode->japaneseGuestRecord_380_.recordSummary_ac_;
     if (profile->fields_0_.unknown_5_1_ >= 310) {
-#if defined(eur)
-        tagMode->japaneseGuestRecord_380_.profile_14_.fields_0_.unknown_5_1_ = 201;
-#else
         tagMode->japaneseGuestRecord_380_.profile_14_.fields_0_.unknown_5_1_ = 203;
-#endif
     }
     short adjustedTitleId;
     int titleId = profile->fields_0_.unknown_6_3_;
@@ -316,7 +265,6 @@ extern "C" ARM void StartTagMode_ov003_02170d88(Struct_ov003_02170d88_4* tagMode
         memcpy(languageName, gLanguageNamesInJapanese_ov003_021805e4[languageIndex], 11);
         memcpy(japaneseCanvassMap->ClearedBy, languageName, 10);
     }
-#endif
     func_ov003_02171f80((Struct_ov003_02170d88_13*)tagMode);
     tagMode->guestCount_718_ = 0;
     tagMode->suiteGuestBits_738_ = 0;

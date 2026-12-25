@@ -1,15 +1,8 @@
 #include <globaldefs.h>
 #include "Resource/GameResources.h"
 
-#if defined(jpn)
-#define func_ov017_021b8468 func_ov017_021b8978
-#endif
 
-#if defined(jpn)
-enum { Enum_ov017_021c9d08_3764 = 0xe30 };
-#else
 enum { Enum_ov017_021c9d08_3764 = 0xeb4 };
-#endif
 
 extern "C" void* func_ov017_021b8468(void*);
 

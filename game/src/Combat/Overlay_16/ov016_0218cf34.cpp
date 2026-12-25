@@ -7,9 +7,6 @@
 #include "NitroSDK/Filesystem/FileAccessor.h"
 #include "NitroSDK/Filesystem/LowNitroHandle.h"
 
-#if defined(jpn)
-#define func_020ca458 func_020cbf24
-#endif
 
 
 extern "C" int func_020d1fb0(int arg0, int arg1);
@@ -71,20 +68,14 @@ extern "C" Struct_020e58dc_2* func_020e58dc(Struct_020e58dc* arg0, int arg1);
 
 struct Struct_ov016_0218d2f4 {
 	int skipMode_0_;
-#if !defined(jpn)
 	int subtitles_4_;
-#endif
 };
 
 struct Struct_ov016_0218d2f4_2 {
 	char unknown_0_[0x10];
-#if defined(jpn)
-	short unknown_10_;
-#else
 	unsigned char unknown_10_;
 	char unknown_11_;
 	short musicIndex_12_;
-#endif
 	unsigned int musicDelayMs_14_;
 };
 
@@ -96,27 +87,6 @@ struct OAMEntry_021052b4 {
 	};
 };
 
-#if defined(jpn)
-int data_ov016_0219d150;
-int data_ov016_0219d144;
-int gTwoScreenMovieBufferIndex_ov016_0219d148;
-Struct_ov016_0218d2f4_2* data_ov016_0219d154;
-short* data_ov016_0219d170;
-int data_ov016_0219d16c;
-unsigned int data_ov016_0219d168;
-unsigned int data_ov016_0219d164;
-int data_ov016_0219d160;
-int gTwoScreenMovieFrameTickCount_ov016_0219d15c;
-int gIsTwoScreenMovieSuspended_ov016_0219d158;
-volatile int gIsTwoScreenMovieFramePresented_ov016_0219d174;
-unsigned long long data_ov016_0219d178;
-volatile unsigned long long data_ov016_0219d188;
-unsigned long long data_ov016_0219d180;
-Alarm data_ov016_0219d190;
-extern int data_ov016_0219cfb4;
-extern SafeAllocator* data_ov016_0219d0c0;
-#define data_ov016_0219d0c8 data_ov016_0219d0c0
-#else
 int data_ov016_0219d14c;
 int data_ov016_0219d144;
 int gTwoScreenMovieBufferIndex_ov016_0219d148;
@@ -136,7 +106,6 @@ volatile unsigned long long data_ov016_0219d188;
 Alarm data_ov016_0219d190;
 extern int data_ov016_0219d0c0;
 extern SafeAllocator* data_ov016_0219d0c8;
-#endif
 extern char gMusicManager_02109bf4;
 extern OAMEntry_021052b4 gOAMBuffer_021052b4[];
 extern char gDTCMData_027e0000;
@@ -181,11 +150,7 @@ extern "C" ARM void HandleTwoScreenMovieVBlankInterrupt_ov016_0218d034(void) {
 }
 
 // USA: func_ov016_0218d0d4
-#if defined(jpn)
-extern "C" ARM void func_ov016_0218d0d4(void* arg0, void* arg1) {
-#else
 extern "C" ARM void func_ov016_0218d0d4(void* arg0, void* arg1, int arg2) {
-#endif
     int var2;
     while (gIsTwoScreenMovieFramePresented_ov016_0219d174 == 0) {
     }
@@ -195,9 +160,7 @@ extern "C" ARM void func_ov016_0218d0d4(void* arg0, void* arg1, int arg2) {
     data_ov016_0219d144 = 0;
     if (data_ov016_0219d164 < 2 ||
         gTwoScreenMovieFrameTickCount_ov016_0219d15c - var2 <= 1) {
-#if !defined(jpn)
         Struct_020e58dc_2* var3 = func_020e58dc((Struct_020e58dc*)arg2, var2);
-#endif
         unsigned short* var4;
         if (gTwoScreenMovieBufferIndex_ov016_0219d148 == 0) {
             var4 = (unsigned short*)0x06820000;
@@ -205,31 +168,24 @@ extern "C" ARM void func_ov016_0218d0d4(void* arg0, void* arg1, int arg2) {
             var4 = (unsigned short*)0x06800000;
         }
         func_ov016_0218e708(arg0, var4, 0x100, 0);
-#if !defined(jpn)
         if (var3 != 0 && var3->isSubScreen_4_ == 0) {
             DrawMovieSubtitle_ov016_0218e240(var4, (char*)var3->text_10_, 0x7fff, 0, 0xa8, 1, 1, var3->visibleCharacterCount_0_);
             var3->visibleCharacterCount_0_ += 4;
         }
-#endif
         if (gTwoScreenMovieBufferIndex_ov016_0219d148 == 0) {
             var4 = (unsigned short*)0x06600000;
         } else {
             var4 = (unsigned short*)GetSubBG2ScreenBase();
         }
         func_ov016_0218e708(arg1, var4, 0x100, 0);
-#if !defined(jpn)
         if (var3 != 0 && var3->isSubScreen_4_ == 1) {
             DrawMovieSubtitle_ov016_0218e240(var4, (char*)var3->text_10_, 0xffff, 0, 0xa8, 1, 1, var3->visibleCharacterCount_0_);
             var3->visibleCharacterCount_0_ += 4;
         }
-#endif
         gIsTwoScreenMovieFramePresented_ov016_0219d174 = 0;
     } else {
         SkipMovieFrame_ov016_0218e72c(arg0);
         SkipMovieFrame_ov016_0218e72c(arg1);
-#if defined(jpn)
-        gTwoScreenMovieBufferIndex_ov016_0219d148 ^= 1;
-#endif
         data_ov016_0219d164 = 0;
     }
     data_ov016_0219d160++;
@@ -257,14 +213,6 @@ extern "C" ARM void PlayTwoScreenMovie_ov016_0218d2f4(const char* topScreenPath,
 	int i;
 	int oamIndex;
 
-#if defined(jpn)
-	data_ov016_0219d154 = entry;
-	data_ov016_0219d180 = 0;
-	data_ov016_0219d150 = entry->unknown_10_ < 0 ? 1 : 0;
-	data_ov016_0219cfb4 = arg4.skipMode_0_;
-	WriteBrightnessRegister_020c39a0((short*)0x400006c, -16);
-	WriteBrightnessRegister_020c39a0((short*)0x400106c, -16);
-#else
 	WriteBrightnessRegister_020c39a0((short*)0x400006c, -16);
 	WriteBrightnessRegister_020c39a0((short*)0x400106c, -16);
 	data_ov016_0219d154 = entry;
@@ -276,7 +224,6 @@ extern "C" ARM void PlayTwoScreenMovie_ov016_0218d2f4(const char* topScreenPath,
 		RestoreInitialSoundHeapState_0203aa44(&gMusicManager_02109bf4);
 		LoadSequence_0203aaf8(&gMusicManager_02109bf4, data_ov016_0219d154->musicIndex_12_, 0);
 	}
-#endif
 
 	SetInterruptHandler(1, (const void*)HandleTwoScreenMovieVBlankInterrupt_ov016_0218d034);
 	EnableSpecificInterrupts(0x60078);
@@ -406,15 +353,11 @@ extern "C" ARM void PlayTwoScreenMovie_ov016_0218d2f4(const char* topScreenPath,
 				Struct_ov016_0218d2f4_2* entry = data_ov016_0219d154;
 				unsigned long long nowMs = (GetCurrentTimestamp() << 6) / 0x82ea;
 				if (data_ov016_0219d180 + entry->musicDelayMs_14_ <= nowMs) {
-#if defined(jpn)
-					PlayStream_0203ad14(&gMusicManager_02109bf4, entry->unknown_10_, 0, 0);
-#else
 					if (entry->unknown_10_ != 0) {
 						PlayStream_0203ad14(&gMusicManager_02109bf4, entry->musicIndex_12_, 0, 0);
 					} else {
 						PlaySequence_0203aba8(&gMusicManager_02109bf4, entry->musicIndex_12_, &data_ov016_0219d14c);
 					}
-#endif
 					UpdateSound_020bbd9c();
 					data_ov016_0219d150 = 1;
 					musicStartFrame = frameNumber;
@@ -422,13 +365,6 @@ extern "C" ARM void PlayTwoScreenMovie_ov016_0218d2f4(const char* topScreenPath,
 			}
 			if ((*(unsigned short*)0x27fffa8 & 0x8000) >> 15) {
 				gIsTwoScreenMovieSuspended_ov016_0219d158 = 1;
-#if defined(jpn)
-				func_0203ae4c(&gMusicManager_02109bf4, 1, 0);
-				SleepUntilWoken_020ce89c(0xc, 0, 0);
-				*(unsigned int*)(&gMusicManager_02109bf4 + 0xa8) =
-					(unsigned int)(1000.0f * ((float)(frameNumber - musicStartFrame) / framesPerSecond));
-				func_0203ae4c(&gMusicManager_02109bf4, 0, 0);
-#else
 				if (data_ov016_0219d154->unknown_10_ != 0) {
 					func_0203ae4c(&gMusicManager_02109bf4, 1, 0);
 					SleepUntilWoken_020ce89c(0xc, 0, 0);
@@ -438,7 +374,6 @@ extern "C" ARM void PlayTwoScreenMovie_ov016_0218d2f4(const char* topScreenPath,
 				} else {
 					SleepUntilWoken_020ce89c(0xc, 0, 0);
 				}
-#endif
 				gIsTwoScreenMovieSuspended_ov016_0219d158 = 0;
 			}
 			func_ov016_0218e6c0(bottomScreenDecoder);
@@ -480,22 +415,14 @@ extern "C" ARM void PlayTwoScreenMovie_ov016_0218d2f4(const char* topScreenPath,
 					SkipMovieFrame_ov016_0218e72c(bottomScreenDecoder);
 					isFrameSkipped = 1;
 				} else {
-#if defined(jpn)
-					func_ov016_0218d0d4(topScreenDecoder, bottomScreenDecoder);
-#else
 					func_ov016_0218d0d4(topScreenDecoder, bottomScreenDecoder, arg4.subtitles_4_);
-#endif
 					isFrameSkipped = 0;
 				}
 			}
 
 			{
 				unsigned short keys = func_ov016_0218d2bc();
-#if defined(jpn)
-				if (data_ov016_0219cfb4 == 0) {
-#else
 				if (data_ov016_0219d0c0 == 0) {
-#endif
 					keys = (unsigned short)(keys & ~0xa);
 				}
 				if (keys != previousKeys) {
@@ -538,11 +465,7 @@ extern "C" ARM void PlayTwoScreenMovie_ov016_0218d2f4(const char* topScreenPath,
 		if (isSkipped == 0) {
 			unsigned int i;
 			for (i = 0; i < 5; i++) {
-#if defined(jpn)
-				func_ov016_0218d0d4(topScreenDecoder, bottomScreenDecoder);
-#else
 				func_ov016_0218d0d4(topScreenDecoder, bottomScreenDecoder, arg4.subtitles_4_);
-#endif
 			}
 		}
 		while (gIsTwoScreenMovieFramePresented_ov016_0219d174 == 0) {
@@ -560,12 +483,6 @@ extern "C" ARM void PlayTwoScreenMovie_ov016_0218d2f4(const char* topScreenPath,
 		DeleteMovieDecoder_ov016_0218e640(bottomScreenDecoder);
 		NitroVM_FinishRead(&topScreenMachine);
 		NitroVM_FinishRead(&bottomScreenMachine);
-#if defined(jpn)
-		if (data_ov016_0219d154->unknown_10_ > -1) {
-			StopStream_0203ad88(&gMusicManager_02109bf4, 0, 0);
-			UpdateSound_020bbd9c();
-		}
-#else
 		if (data_ov016_0219d154->musicIndex_12_ > -1) {
 			if (data_ov016_0219d154->unknown_10_ != 0) {
 				StopStream_0203ad88(&gMusicManager_02109bf4, 0, 0);
@@ -574,7 +491,6 @@ extern "C" ARM void PlayTwoScreenMovie_ov016_0218d2f4(const char* topScreenPath,
 			}
 			UpdateSound_020bbd9c();
 		}
-#endif
 	}
 	SetInterruptHandler(1, (const void*)HandleVBlankInterrupt_02012bd8);
 }

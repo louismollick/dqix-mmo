@@ -1,8 +1,5 @@
 #include <globaldefs.h>
 
-#if defined(jpn)
-#define func_0202ae18 func_0202a9d0
-#endif
 
 struct EventSyncEntry_020e385c {
     unsigned int eventId_0_;

@@ -9,11 +9,7 @@
 
 struct Struct_ov003_0216759c {
     int characterData_0_; SafeAllocator* pAllocators_4_; BGLayer_02020cb8* pBGLayers_8_; TextWindow_0207f7f0_2* pTextWindows_c_; MenuLayout_0207f7f0* pMenuLayout_10_;
-#if defined(jpn)
-    char unknown_14_[0x34-0x14];
-#else
     char unknown1_14_[0x64-0x14];
-#endif
     int loadTaskId_64_; char unknown_68_[8]; int page_70_; unsigned char loadState_74_; unsigned char loadStep_75_; signed char memberIndex_76_;
 };
 struct Struct_ov003_0216759c_2 { char unknown_0_[8]; unsigned int screenDataSize_8_; void* pScreenData_c_; };
@@ -23,11 +19,7 @@ void DisableSubBGVRAMBanks();
 void MapVRAMBanksToSubBG(int);
 void InitTextWindow_0204c684(void*);
 void SetTextWindowBuffers_0204c7a8(void*,SafeAllocator*,int,unsigned int);
-#if defined(jpn)
-void func_02080654(void*,SafeAllocator*,const char*);
-#else
 void func_0207f914(void*,SafeAllocator*,const char*,const char*);
-#endif
 int UpdateMenuLayoutLoad_0207f9f4(void*);
 void LoadToSubBGStandardPalette(const void*,unsigned int,unsigned int);
 void _Z15CleanCacheRangePKvj(const void*,unsigned int);
@@ -38,9 +30,6 @@ extern char data_ov003_021800a4[];
 extern char data_ov003_021800bb[];
 extern char data_ov003_021800d5[];
 extern unsigned short data_ov003_0217f4dc[];
-#if defined(jpn)
-extern char data_ov003_0217e87f[];
-#endif
 
 // USA: UpdateMemberInfoPanelLoad_ov003_0216759c
 extern "C" ARM int UpdateMemberInfoPanelLoad_ov003_0216759c(Struct_ov003_0216759c* memberInfoPanel) {
@@ -116,17 +105,9 @@ extern "C" ARM int UpdateMemberInfoPanelLoad_ov003_0216759c(Struct_ov003_0216759
     } else if (memberInfoPanel->loadStep_75_ == 2) {
         SafeAllocator* allocators=memberInfoPanel->pAllocators_4_;
         allocators[2].Reset();
-#if defined(jpn)
-        memberInfoPanel->pMenuLayout_10_=(MenuLayout_0207f7f0*)allocators[2].Allocate(0x34);
-#else
         memberInfoPanel->pMenuLayout_10_=(MenuLayout_0207f7f0*)allocators[2].Allocate(0x40);
-#endif
         ResetMenuLayout_0207f84c(memberInfoPanel->pMenuLayout_10_);
-#if defined(jpn)
-        func_02080654(memberInfoPanel->pMenuLayout_10_,allocators+2,data_ov003_0217e87f);
-#else
         func_0207f914(memberInfoPanel->pMenuLayout_10_,allocators+2,data_ov003_021800bb,data_ov003_021800d5);
-#endif
         memberInfoPanel->loadStep_75_++;
         var0=0;
     } else if (memberInfoPanel->loadStep_75_ == 3) {

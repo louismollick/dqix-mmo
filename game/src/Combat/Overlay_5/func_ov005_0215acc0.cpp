@@ -1,9 +1,4 @@
-#if defined(jpn)
-#define R(j,u) (j)
-#define func_02045f3c func_02046c78
-#else
 #define R(j,u) (u)
-#endif
 #include <globaldefs.h>
 #include <Resource/GameResources.h>
 
@@ -16,11 +11,7 @@ extern "C" void* GetMessageWindow_020421a0();
 extern "C" void* FindItemData_020dedd0(ItemTable_0201099c_10*, int);
 extern "C" Struct_ov005_0215acc0_2* GetEquipMenu_ov017_021a193c(int*);
 extern "C" int GetEquipRestrictions_020dd4c4(signed char, void*);
-#if defined(jpn)
-extern "C" void func_02045f3c(void*, Struct_0201099c_23*, int, int, int, int, int, int);
-#else
 extern "C" void func_02045f3c(void*, Struct_0201099c_23*, int, int, int, int, int, int, int, int);
-#endif
 #define REG_GEOMETRY ((volatile unsigned int*)0x04000444)
 
 // USA: DrawEquipMenuItemCounts_ov005_0215acc0
@@ -47,16 +38,8 @@ extern "C" ARM void DrawEquipMenuItemCounts_ov005_0215acc0(Struct_ov005_0215acc0
             REG_GEOMETRY[11] = 0;
             REG_GEOMETRY[11] = 0;
             REG_GEOMETRY[11] = 0xffc01000;
-#if defined(jpn)
-            if (tens) func_02045f3c(messageWindow, &equipMenuUI->digitGlyphs_3e0c_[tens + 10], x + 11, y + 16, color, 8, 0, 0);
-#else
             if (tens) func_02045f3c(messageWindow, &equipMenuUI->digitGlyphs_3e0c_[tens + 10], x + 11, y + 12, color, 8, 0, 0, 0, 17);
-#endif
-#if defined(jpn)
-            func_02045f3c(messageWindow, &equipMenuUI->digitGlyphs_3e0c_[ones + 10], x + 17, y + 16, color, 8, 0, 0);
-#else
             func_02045f3c(messageWindow, &equipMenuUI->digitGlyphs_3e0c_[ones + 10], x + 17, y + 12, color, 8, 0, 0, 0, 17);
-#endif
             REG_GEOMETRY[0x30] = 0;
             REG_GEOMETRY[1] = 1;
         }

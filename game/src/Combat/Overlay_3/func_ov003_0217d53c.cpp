@@ -1,17 +1,9 @@
 #include <globaldefs.h>
-#if defined(jpn)
-enum { Enum_ov003_0217d53c_267 = 0x107 };
-enum { Enum_ov003_0217d53c_14076 = 0x34ec };
-enum { Enum_ov003_0217d53c_2464 = 0x870 };
-enum { Enum_ov003_0217d53c_14132 = 0x3524 };
-enum { Enum_ov003_0217d53c_14092 = 0x34fc };
-#else
 enum { Enum_ov003_0217d53c_267 = 0x10b };
 enum { Enum_ov003_0217d53c_14076 = 0x36fc };
 enum { Enum_ov003_0217d53c_2464 = 0x9a0 };
 enum { Enum_ov003_0217d53c_14132 = 0x3734 };
 enum { Enum_ov003_0217d53c_14092 = 0x370c };
-#endif
 #include "GameState/GameState.h"
 #include "Resource/GameResources.h"
 
@@ -27,19 +19,13 @@ extern "C" void* GetZoneEntry_0200fd0c(GameState* gameState);
 extern "C" void InitZoneEntry_02070378(char* zoneEntry);
 
 struct Struct_ov003_0217d53c_4 {
-#if defined(jpn)
-    unsigned char unknown1_0_[0x1b3c];
-#else
     unsigned char unknown_0_[0xb3c];
-#endif
     int questersRestLevel_b3c_;
 };
 
-#if !defined(jpn)
 static inline struct Struct_ov003_0217d53c_4* inline_ov003_0216e714_2(void* arg0) {
     return (struct Struct_ov003_0217d53c_4*)((int)arg0 + 0x1840);
 }
-#endif
 
 struct Struct_ov003_0217d53c {
     unsigned char unknown_0_[0x8];
@@ -71,22 +57,14 @@ extern "C" ARM void func_ov003_0217d53c(Struct_ov003_0217d53c_3* arg0) {
     char* var1 = GetMessageWindow_020421a0();
     char* var2 = (char*)GetGameResources();
     struct Queue_0201bdac_2* var3 = *(struct Queue_0201bdac_2**)(var2 + Enum_ov003_0217d53c_14076);
-#if defined(jpn)
-    Struct_ov003_0217d53c_4* var4 = (Struct_ov003_0217d53c_4*)(GetZone3D_02012fe4() + 0x860);
-#else
     char* var5 = GetZone3D_02012fe4();
-#endif
     if (arg0->unknown_5_ != 0 || *(int*)(var1 + Enum_ov003_0217d53c_2464) != 0) return;
     if (GetMessageChoice_020457e0(var1) == 0) {
         Struct_ov003_0217d53c* var6 = *(Struct_ov003_0217d53c**)(var2 + Enum_ov003_0217d53c_14132);
         ResetEventTask_ov017_021baedc(var6, 1);
         var6->unknown_10b_ = 1;
         switch (
-#if defined(jpn)
-            var4->questersRestLevel_b3c_
-#else
             inline_ov003_0216e714_2(var5)->questersRestLevel_b3c_
-#endif
         ) {
             case 0:
             case 1:

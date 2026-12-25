@@ -40,18 +40,6 @@ bool Nitro3Di_DefaultProcessMaterialAnimations(MaterialRenderData* material, Nit
 bool Nitro3Di_DefaultProcessJointAnimations(BoneMatrixRenderData* bone, Nitro3DAnimation* anim, unsigned int boneIdx);
 bool Nitro3Di_DefaultProcessVisibilityAnimations(int* output, Nitro3DAnimation* anim, unsigned int boneIdx);
 
-#if defined(jpn)
-#define func_020c5188 func_020c6c54
-#define func_020c51a4 func_020c6c70
-#define func_020c51c0 func_020c6c8c
-#define func_020c54fc func_020c6fc8
-#define func_020c552c func_020c6ff8
-#define func_020ca3ec func_020cbeb8
-#define func_020ca408 func_020cbed4
-#define func_020ca430 func_020cbefc
-#define func_020ca458 func_020cbf24
-#define func_020ca7d0 func_020cc29c
-#endif
 
 
 extern void (*g_nitro3DSubmitBoneMatrixProcs[])(BoneMatrixRenderData*);

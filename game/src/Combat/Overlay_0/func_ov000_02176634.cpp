@@ -2,14 +2,7 @@
 #include "GameState/GameState.h"
 #include "Resource/StringList.h"
 
-#if defined(jpn)
-#define func_02053c6c func_02054fe4
-#endif
-#if defined(jpn)
-#define LOW_REGION(j,u) (j)
-#else
 #define LOW_REGION(j,u) (u)
-#endif
 
 struct Struct_0201099c_3;
 
@@ -27,9 +20,6 @@ struct Struct_ov000_02176634_9 {
     Struct_ov000_02176634_5* pItemNoun_18_;
     char unknown_1c_[LOW_REGION(0x28,0x5c) - 0x1c];
     char* pTextBuffer_5c_;
-#if defined(jpn)
-    char* inline_ov000_02176634_2() const { char* var0 = pTextBuffer_5c_; return var0; }
-#endif
 };
 
 struct Struct_ov000_02176634_10 {
@@ -99,13 +89,7 @@ struct Struct_ov000_02176634_6 {
 };
 
 struct Struct_ov000_02176634_7 {
-#if defined(jpn)
-    char unknown_0_[0x134];
-    char* unknown_134_;
-    char* inline_ov000_02176634() const { char* var0 = unknown_134_; return var0; }
-#else
     char unknown1_0_[0x138];
-#endif
     Struct_ov000_02176634_6* pCurrentStats_138_;
 };
 
@@ -157,16 +141,7 @@ extern "C" void SetStatusFlags_020483f0(unsigned char*, unsigned short);
 extern "C" void QueuePartyMemberStatusPacket_ov017_021c9e00(int, int, int, int);
 extern "C" void func_02046608(Struct_ov000_02176634_9*, int, char*, char*, int, int, unsigned char);
 extern "C" void ConfigurePanelMenuCursors_ov000_0217ab8c(Struct_ov000_02176634*, int, int);
-#if defined(jpn)
-extern "C" void OpenTextWindow_0205d304(Struct_ov000_02176634_10*, char*, int, int, int, int, int);
-extern "C" void func_0203bdf4(void*, char*);
-extern "C" int GetEquipRestrictions_020dd4c4(int, Struct_ov000_02176634_3*);
-extern "C" void func_020474a8(Struct_ov000_02176634_9*, int, char*, char*);
-extern "C" int AppendText_02042058(char*, const char*);
-extern unsigned int data_ov000_02184550[];
-#else
 extern "C" void OpenTextWindow_0205d304(Struct_ov000_02176634_10*, char*, int, int, int, int, int, int);
-#endif
 
 struct Struct_ov000_0218352a {
     unsigned short id_0_;
@@ -179,9 +154,6 @@ extern char gMusicManager_02109bf4[];
 
 // USA: OpenPanelMenu_ov000_02176634
 extern "C" ARM void OpenPanelMenu_ov000_02176634(Struct_ov000_02176634_11* battleUI, Struct_ov000_02176634* panel, int windowId, int panelCount, int enemyTargetCount) {
-#if defined(jpn)
-    char* text;
-#endif
     int panelX;
     int panelY;
     short tileX;
@@ -192,9 +164,7 @@ extern "C" ARM void OpenPanelMenu_ov000_02176634(Struct_ov000_02176634_11* battl
     Struct_ov000_02176634_8* memberData;
     short itemId;
     int isWeaponCursed;
-#if !defined(jpn)
     char* text;
-#endif
     int partyMemberIndex;
     if (windowId < 0 || panel == NULL) {
         return;
@@ -259,170 +229,6 @@ extern "C" ARM void OpenPanelMenu_ov000_02176634(Struct_ov000_02176634_11* battl
 
     Struct_ov000_02176634_9* messageWindow = GetMessageWindow_020421a0();
     ClearMessageParams_02046380(messageWindow);
-#if defined(jpn)
-    char memberName[0x20];
-    __clear(memberName, 0x20);
-    int nextWindowId;
-    text = GetMessageWindow_020421a0()->inline_ov000_02176634_2();
-    memset(text, 0, 0x800);
-    memset(text, 0, 0x800);
-    func_0203bdf4((char*)panel + 0x88, memberName);
-    tileX = (panelX >> 3) + 9;
-    tileY = (short)(panelY >> 3) + 1;
-    switch (windowId) {
-    case 0xc:
-        nextWindowId = 0xc;
-        AppendText_02042058(text, ((char*)((StringList*)((Struct_0201099c_3*)battleUI->stringList_b8_))->GetString(0x7554)));
-        break;
-    case 0x29:
-        nextWindowId = 0x29;
-        SetMessageString_02046574((Struct_02046574_2*)messageWindow, 1, ((char*)((StringList*)((Struct_0201099c_3*)battleUI->stringList_b8_))->GetString(0x7558)));
-        func_020474a8(messageWindow, 10, ((char*)((StringList*)((Struct_0201099c_3*)battleUI->stringList_b8_))->GetString(0x7555)), text);
-        break;
-    case 0x2a:
-        nextWindowId = 0x2a;
-        SetMessageString_02046574((Struct_02046574_2*)messageWindow, 1, ((char*)((StringList*)((Struct_0201099c_3*)battleUI->stringList_b8_))->GetString(0x7557)));
-        func_020474a8(messageWindow, 10, ((char*)((StringList*)((Struct_0201099c_3*)battleUI->stringList_b8_))->GetString(0x7555)), text);
-        break;
-    case 0x2b: {
-        Struct_ov000_02176634_4* memberPanel = FindPartyMemberPanel_ov000_02161318(battleUI, battleUI->partyOrder_70_[battleUI->memberListRow_1d6b_]);
-        if (memberPanel != NULL) {
-            memset(memberName, 0, 0x20);
-            func_0203bdf4((char*)memberPanel + 0x88, memberName);
-        }
-        nextWindowId = 0x2b;
-        SetMessageString_02046574((Struct_02046574_2*)messageWindow, 0, memberName);
-        func_020474a8(messageWindow, 10, ((char*)((StringList*)((Struct_0201099c_3*)battleUI->stringList_b8_))->GetString(0x23)), text);
-        break;
-    }
-    case 0x1a: {
-        short stringId = 0x7544;
-        Struct_ov000_02176634_2* ability = GetPanelAbility_ov000_0217199c(panel, panel->abilityIndex_1e_);
-        if (ability != NULL && ability->afterEffectType_2d_2_ == 6) stringId = 0x22;
-        nextWindowId = 0x1a;
-        AppendText_02042058(text, ((char*)((StringList*)((Struct_0201099c_3*)battleUI->stringList_b8_))->GetString(stringId)));
-        break;
-    }
-    case 0x1b:
-        nextWindowId = 0x1b;
-        SetMessageString_02046574((Struct_02046574_2*)messageWindow, 0, memberName);
-        SetMessageString_02046574((Struct_02046574_2*)messageWindow, 1, ((char*)((StringList*)((Struct_0201099c_3*)battleUI->stringList_b8_))->GetString(0x7545)));
-        func_020474a8(messageWindow, 10, ((char*)((StringList*)((Struct_0201099c_3*)battleUI->stringList_b8_))->GetString(0x7547)), text);
-        break;
-    case 0x1c:
-        nextWindowId = 0x1c;
-        SetMessageString_02046574((Struct_02046574_2*)messageWindow, 0, memberName);
-        SetMessageString_02046574((Struct_02046574_2*)messageWindow, 1, ((char*)((StringList*)((Struct_0201099c_3*)battleUI->stringList_b8_))->GetString(0x7546)));
-        func_020474a8(messageWindow, 10, ((char*)((StringList*)((Struct_0201099c_3*)battleUI->stringList_b8_))->GetString(0x7547)), text);
-        break;
-    case 0x1d:
-        nextWindowId = 0x1d;
-        SetMessageString_02046574((Struct_02046574_2*)messageWindow, 0, memberName);
-        func_020474a8(messageWindow, 10, ((char*)((StringList*)((Struct_0201099c_3*)battleUI->stringList_b8_))->GetString(0x7548)), text);
-        break;
-    case 0x1e: {
-        short stringId = 0x18;
-        Struct_ov000_02176634_2* ability = GetPanelAbility_ov000_0217199c(panel, panel->abilityIndex_1e_);
-        if (ability != NULL) {
-            for (int i = 0; data_ov000_0218352a[i].id_0_ != 0; i++) {
-                if (data_ov000_0218352a[i].id_0_ == ability->id_4_0_) {
-                    stringId = data_ov000_0218352c[i].id_0_;
-                    break;
-                }
-            }
-        }
-        nextWindowId = 0x1e;
-        func_020474a8(messageWindow, 10, ((char*)((StringList*)((Struct_0201099c_3*)battleUI->stringList_b8_))->GetString(stringId)), text);
-        break;
-    }
-    case 0x1f: {
-        Struct_ov000_02176634_3* itemData = GetCursorItemData_ov000_021815e4((char*)battleUI);
-        int equipRestrictions = GetEquipRestrictions_020dd4c4(GetPartyOrderEntryAtMemberListRow_ov000_021815c8(battleUI), itemData);
-        short stringId = 0x1a;
-        for (unsigned char i = 0; data_ov000_02184550[i] != 0; i++) {
-            if (equipRestrictions & data_ov000_02184550[i]) {
-                stringId = (short)(i + 0x1a);
-                break;
-            }
-        }
-        nextWindowId = 0x1f;
-        func_020474a8(messageWindow, 10, ((char*)((StringList*)((Struct_0201099c_3*)battleUI->stringList_b8_))->GetString(stringId)), text);
-        break;
-    }
-    case 0x20: {
-        battleUI->isJinglePlaying_1d7a_ = 0;
-        short stringId = 0x14;
-        partyMemberIndex = GetPartyOrderEntryAtMemberListRow_ov000_021815c8(battleUI);
-        itemData = GetCursorItemData_ov000_021815e4((char*)battleUI);
-        GameState* gameState = GameState::GetInstance();
-        party = (char*)GetParty_02010828(gameState);
-        partyMemberBase = (Struct_ov000_02176634_7*)GetPartyMemberBaseByIndex_0200ff1c(gameState, partyMemberIndex);
-        memberData = func_02053c6c((unsigned char*)partyMemberBase);
-        Struct_ov000_02176634_3* weaponItemData = GetEquippedWeaponItemData_02054000((PartyMember_02054000*)partyMemberBase);
-        nextWindowId = 0x20;
-        itemId = itemData->itemId_18_;
-        SetMessageString_02046574((Struct_02046574_2*)messageWindow, 0, partyMemberBase->inline_ov000_02176634());
-        SetMessageString_02046574((Struct_02046574_2*)messageWindow, 1, (char*)itemData->unknown_4_);
-
-        if (weaponItemData != NULL && itemData->itemId_18_ == weaponItemData->itemId_18_) {
-            stringId += 2;
-            itemId = -1;
-        }
-        isWeaponCursed = 0;
-        if (weaponItemData != NULL && weaponItemData->itemId_18_ > 0 && weaponItemData->category_8_0_ == 0 && weaponItemData->subcategory_8_4_ <= 0xb && weaponItemData->isCursed_a_2_) {
-            isWeaponCursed = 1;
-            stringId = 0x25;
-            SetMessageString_02046574((Struct_02046574_2*)messageWindow, 1, (char*)weaponItemData->unknown_4_);
-            PlayJingle_0209c6d8(gMusicManager_02109bf4, 0x3d);
-            battleUI->isJinglePlaying_1d7a_ = 1;
-        }
-        if (isWeaponCursed == 0) {
-            if (weaponItemData != NULL) {
-                AddEquipmentToBag_0207c378(party + 0x1d4, weaponItemData->itemId_18_, 1, weaponItemData->category_8_0_);
-            }
-            SetEquippedItem_02052d7c(partyMemberBase, 7, itemId);
-            RemoveEquipmentFromBag_0207c484((EquipmentBag_0207c484*)(party + 0x1d4), itemId, 1, 0);
-            if (partyMemberBase->pCurrentStats_138_->statusFlags_14_ & 1) stringId++;
-            if (itemData->isCursed_a_2_) {
-                stringId = 0x24;
-                SetStatusFlags_020483f0((unsigned char*)partyMemberBase, 4);
-                memberData->statusFlags_a8_ |= 4;
-                QueuePartyMemberStatusPacket_ov017_021c9e00(partyMemberIndex, 0, 0, 1);
-                PlayJingle_0209c6d8(gMusicManager_02109bf4, 0x3d);
-                battleUI->isJinglePlaying_1d7a_ = 1;
-            }
-        }
-        func_020474a8(messageWindow, 10, ((char*)((StringList*)((Struct_0201099c_3*)battleUI->stringList_b8_))->GetString(stringId)), text);
-        break;
-    }
-    case 0x25:
-        nextWindowId = 0x25;
-        SetMessageString_02046574((Struct_02046574_2*)messageWindow, 0, memberName);
-        SetMessageString_02046574((Struct_02046574_2*)messageWindow, 1, ((char*)((StringList*)((Struct_0201099c_3*)battleUI->stringList_b8_))->GetString(0x7545)));
-        func_020474a8(messageWindow, 10, ((char*)((StringList*)((Struct_0201099c_3*)battleUI->stringList_b8_))->GetString(0x7555)), text);
-        break;
-    case 0x26:
-        nextWindowId = 0x26;
-        SetMessageString_02046574((Struct_02046574_2*)messageWindow, 0, memberName);
-        SetMessageString_02046574((Struct_02046574_2*)messageWindow, 1, ((char*)((StringList*)((Struct_0201099c_3*)battleUI->stringList_b8_))->GetString(0x7546)));
-        func_020474a8(messageWindow, 10, ((char*)((StringList*)((Struct_0201099c_3*)battleUI->stringList_b8_))->GetString(0x7555)), text);
-        break;
-    case 0x27:
-        nextWindowId = 0x27;
-        SetMessageString_02046574((Struct_02046574_2*)messageWindow, 0, memberName);
-        SetMessageString_02046574((Struct_02046574_2*)messageWindow, 1, ((char*)((StringList*)((Struct_0201099c_3*)battleUI->stringList_b8_))->GetString(0x7556)));
-        func_020474a8(messageWindow, 10, ((char*)((StringList*)((Struct_0201099c_3*)battleUI->stringList_b8_))->GetString(0x7555)), text);
-        break;
-    case 0x28:
-        nextWindowId = 0x28;
-        SetMessageString_02046574((Struct_02046574_2*)messageWindow, 1, ((char*)((StringList*)((Struct_0201099c_3*)battleUI->stringList_b8_))->GetString(0x7559)));
-        func_020474a8(messageWindow, 10, ((char*)((StringList*)((Struct_0201099c_3*)battleUI->stringList_b8_))->GetString(0x7555)), text);
-        break;
-    default:
-        return;
-    }
-
-#else
     char singularText[0x80];
     char pluralText[0x80];
     __clear(singularText, 0x80);
@@ -580,7 +386,6 @@ extern "C" ARM void OpenPanelMenu_ov000_02176634(Struct_ov000_02176634_11* battl
     }
 
     func_02046608(messageWindow, 10, ((char*)((StringList*)((Struct_0201099c_3*)battleUI->stringList_b8_))->GetString(stringId)), text, 0xa4, 0, 0);
-#endif
     ConfigurePanelMenuCursors_ov000_0217ab8c(panel, panelCount, enemyTargetCount);
     Struct_ov000_02176634_10* windowManager = &battleUI->windowManager_188_;
     windowManager->nextWidth_a0_ = 8;
@@ -592,10 +397,6 @@ extern "C" ARM void OpenPanelMenu_ov000_02176634(Struct_ov000_02176634_11* battl
     windowManager->nextCharacterAdvance_ac_ = 10;
     windowManager->nextLineHeight_ae_ = 0x11;
     windowManager->nextWindowId_b1_ = nextWindowId;
-#if defined(jpn)
-    OpenTextWindow_0205d304(windowManager, text, 0, 1, 0, 1, 0);
-#else
     OpenTextWindow_0205d304(windowManager, text, 0, 1, 0, 1, 0, 0);
     ClearMessageParams_02046380(messageWindow);
-#endif
 }

@@ -10,13 +10,8 @@ extern "C" void *GetParty_02010828(GameState *gameState);
 extern "C" void GetExistingPartyOrder_020dc4d0(signed char *outPartyOrder, signed char *outCount);
 extern "C" void SetNextTextWindow_ov002_0215be00(void *menu, int windowId, int x, int y);
 extern "C" void BuildPartyMemberCardWindowText_ov002_0215e644(unsigned char *menu, void *buffer, int arg2);
-#if defined(jpn)
-#define RG(u, j) (j)
-extern "C" void OpenTextWindow_0205d304(void *, void *, int, int, int, int, int);
-#else
 #define RG(u, j) (u)
 extern "C" void OpenTextWindow_0205d304(void *, void *, int, int, bool, bool, void *, bool);
-#endif
 struct TextWindowManager_0205d5d0;
 extern "C" void SetTextWindowText_0205d5d0(TextWindowManager_0205d5d0*, int, int, int, unsigned char);
 struct TextWindowManager_0205d81c;
@@ -42,16 +37,10 @@ extern "C" ARM void OpenPartyMemberCardWindows_ov002_0215e44c(unsigned char *men
         SetNextTextWindow_ov002_0215be00(menu, (unsigned char) (*(signed char *) (menu + RG(0x1c20, 0x1ae8)) + RG(0x2c, 0x2f)), (short) x, 3);
         memset(*(void **) (menu + RG(0x1bd0, 0x1a98)), 0, RG(0x960, 0x800));
         BuildPartyMemberCardWindowText_ov002_0215e644(menu, *(void **) (menu + RG(0x1bd0, 0x1a98)), 0);
-#if defined(jpn)
-        OpenTextWindow_0205d304(menu + 0xe20, *(void **) (menu + 0x1a98), 0, 0, 0, 1, 0);
-#else
         OpenTextWindow_0205d304(menu + 0x2c8 + 0xc00, *(void **) (menu + 0x1bd0), 0, 0, false, false, 0, false);
-#endif
         unsigned char var4 = (unsigned char) (*(signed char *) (menu + RG(0x1c20, 0x1ae8)) + RG(0x2c, 0x2f));
         if ((unsigned char) (var4 + RG(0xd4, 0xd1)) <= 3) {
-#if !defined(jpn)
             SetTextWindowText_0205d5d0((TextWindowManager_0205d5d0*)(menu + 0x2c8 + 0xc00), var4, (int)(*(void **) (menu + 0x1bd0)), 1, 0);
-#endif
             unsigned char *window = FindTextWindow_0205d81c((TextWindowManager_0205d81c*)(menu + RG(0x2c8 + 0xc00, 0xe20)), var4);
             if (window != 0) {
                 short windowX = *(short *) (window + 0xac);

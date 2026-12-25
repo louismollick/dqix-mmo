@@ -6,11 +6,7 @@
 extern const char data_ov031_0224c94e[];
 
 struct Struct_ov031_02291e04_5 {
-#if defined(jpn)
-	unsigned char unknown_0_[0x2c];
-#else
 	unsigned char unknown1_0_[0x28];
-#endif
 	int* unknown_28_;
 };
 extern Struct_ov031_02291e04_5 data_ov031_02291e04;
@@ -24,11 +20,7 @@ struct Struct_ov031_02245750 {
 
 // USA: func_ov031_02245750
 extern "C" ARM int func_ov031_02245750(void* arg0, Struct_ov031_02245750* arg1) {
-#if defined(jpn)
- enum {Enum_ov031_02245750_2888=0x928};
-#else
  enum {Enum_ov031_02245750_2888=0xb48};
-#endif
 	if (strstr((char*)arg1, data_ov031_0224c94e) == NULL) return 0;
 	int var0 = 0;
 	while (var0 < 0xe) {

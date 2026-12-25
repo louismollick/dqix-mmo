@@ -1,9 +1,4 @@
-#if defined(jpn)
-#define R(j,u) (j)
-#define func_ov004_02167b78 func_ov004_02168074
-#else
 #define R(j,u) (u)
-#endif
 #include <globaldefs.h>
 
 extern "C" void GetMiniMedalProgress_ov004_0216794c(short* handedInCount, short* ownedCount, short* neededCount, unsigned char* hasEnoughMedals, int* nextRewardIndex);

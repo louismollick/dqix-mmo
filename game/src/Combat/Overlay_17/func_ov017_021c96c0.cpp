@@ -23,11 +23,7 @@ struct Struct_ov017_021c96c0 {
 
 struct Struct_ov017_021c96c0_2 {
     unsigned short currentZoneID_0_;
-#if defined(jpn)
-    unsigned char unknown_2_[0x444 - 2];
-#else
     unsigned char unknown1_2_[0x424 - 2];
-#endif
     int unknown_424_;
 };
 

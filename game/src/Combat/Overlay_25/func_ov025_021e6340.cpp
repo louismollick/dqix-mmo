@@ -5,11 +5,7 @@ struct Struct_ov000_02175808 {
     unsigned short unknown_8_;
 };
 struct Struct_ov025_021e6340 {
-#if defined(jpn)
-    char unknown_0_[0x70f4];
-#else
     char unknown1_0_[0x6f04];
-#endif
     unsigned short extraSoundEffectIndex_6f04_;
 };
 extern int gSoundEffectManager_02108760;

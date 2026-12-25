@@ -2,9 +2,6 @@
 #include "GameState/GameState.h"
 #include "Resource/GameResources.h"
 
-#if defined(jpn)
-#define func_02033fa0 func_02033ad8
-#endif
 
 extern "C" GameObject* GetGameObjectByIndex_0200ff94(GameState* gameState, int index);
 extern "C" int func_020855d0(unsigned char* arg0);
@@ -15,11 +12,7 @@ extern "C" int func_0204bdf0(unsigned short* arg0);
 extern "C" int func_0204be08(unsigned short* arg0);
 extern "C" unsigned char IsOnLadder_02039d7c(char* object);
 
-#if defined(jpn)
-enum { Enum_0208aa28_336 = 0x144 };
-#else
 enum { Enum_0208aa28_336 = 0x150 };
-#endif
 
 // USA: CanTakeFloorDamage_0208aa28
 extern "C" ARM int CanTakeFloorDamage_0208aa28(unsigned char* floorDamage, int objectIndex, int isFloorDamagePrevented) {

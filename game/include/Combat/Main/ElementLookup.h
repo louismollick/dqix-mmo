@@ -1,8 +1,5 @@
 #pragma once
 
-#if defined(jpn)
-#define func_02011584 func_020112f4
-#endif
 
 struct MapListEntry_0201cb60 {
     unsigned short zoneId_0_;

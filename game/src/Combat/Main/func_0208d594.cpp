@@ -3,9 +3,6 @@
 #include "Resource/Script.h"
 #include "Combat/ScriptElementList.h"
 
-#if defined(jpn)
-#define func_020d2ff0 func_020d4a54
-#endif
 
 struct Struct_0208d51c;
 extern "C" void InitQuestMessage_0208d51c(struct Struct_0208d51c* message);

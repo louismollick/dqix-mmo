@@ -13,20 +13,12 @@ struct Struct_ov001_02162db0 {
 };
 
 struct Struct_ov001_02162db0_2 {
-    #if defined(jpn)
-    char unknown_0_[0x144];
-#else
     char unknown1_0_[0x150];
-#endif
     Struct_ov001_02162db0* pPartyMemberData_150_;
 };
 
 struct Struct_ov001_02162db0_3 {
-    #if defined(jpn)
-    char unknown_0_[0x17c];
-#else
     char unknown1_0_[0x180];
-#endif
     signed char unknown_180_;
     char unknown_181_;
     short unknown_182_;

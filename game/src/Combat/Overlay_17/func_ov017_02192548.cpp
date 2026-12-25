@@ -4,11 +4,7 @@
 extern "C" GameObject* GetCompanionByIndex_0200ff58(GameState* gameState, int index);
 
 struct Struct_ov017_02192548 {
-#if defined(jpn)
-    unsigned char unknown_0_[0x2c6];
-#else
     unsigned char unknown1_0_[0x2d2];
-#endif
     unsigned char partyOrderIndex_2d2_;
 };
 

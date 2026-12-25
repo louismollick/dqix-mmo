@@ -32,11 +32,7 @@ struct Struct_ov024_021de54c {
 	char* unknown_130_;
 	char* unknown_134_;
 	char* unknown_138_;
-#if defined(jpn)
-	char unknown_13c_[8];
-#else
 	char unknown1_13c_[0x14];
-#endif
 
 	unsigned char* unknown_150_;
 };

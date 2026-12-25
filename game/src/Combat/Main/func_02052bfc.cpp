@@ -1,16 +1,8 @@
 #include <globaldefs.h>
 
 #include "Resource/TextQueue.h"
-#if defined(jpn)
-enum { Enum_02052bfc_336 = 0x144, Enum_02052bfc_1788 = 0x4ec };
-extern int data_020f0420[];
-#else
 enum { Enum_02052bfc_336 = 0x150, Enum_02052bfc_1788 = 0x6fc };
-#endif
 
-#if defined(jpn)
-#define func_02052bfc func_02053fd8
-#endif
 #include "GameState/GameState.h"
 #include "NitroSDK/Timing.h"
 #include "std_library_functions.h"
@@ -82,24 +74,12 @@ extern "C" ARM void func_02052bfc(struct Struct_02052bfc_2* arg0) {
     arg0->unknown_150_->unknown_56c_ = 0;
     if (var5 == *(short*)((char*)var0->GetUnknownGameObject() + 4)) {
         if (arg0->unknown_150_->unknown_56d_ != 0) {
-            #if defined(jpn)
-            strcpy(var8, (char*)data_020f0420[1]);
-#else
             strcpy(var8, (char*)((int)GetGameString((eGameString)(0x33))));
-#endif
         }
         else {
-            #if defined(jpn)
-            strcpy(var8, (char*)data_020f0420[5]);
-#else
             strcpy(var8, (char*)((int)GetGameString((eGameString)(0x32))));
-#endif
         }
-        #if defined(jpn)
-        func_020d7e10(GetTimedMessageQueue_020d7a50(), var8, 0, 0, 1);
-#else
         func_020d7e10(GetTimedMessageQueue_020d7a50(), var8, 0, 0, 1, 1);
-#endif
     }
     SetCombatantAppearanceFlags_ov017_02191aac((char*)var1, 0, var5, 2);
     SendFieldActionEffect_ov017_021ce014(0, 1, 0, var5);

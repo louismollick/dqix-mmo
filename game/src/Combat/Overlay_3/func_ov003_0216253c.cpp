@@ -2,28 +2,8 @@
 #include <globaldefs.h>
 #include "Resource/GameResources.h"
 
-#if defined(jpn)
-#define func_020d6c00 func_020d8608
-#endif
 
-#if defined(jpn)
-#define func_0202ae18 func_0202a9d0
-#endif
 
-#if defined(jpn)
-struct Struct_ov003_0216201c {
-    char unknown_0_[0x2a];
-    short cursorTextId_36_;
-};
-
-struct Struct_ov003_02154af4_3 {
-    char unknown_0_[0x1f0];
-    char keyRepeat_308_[0x20c - 0x1f0];
-    Struct_ov003_0216201c *pMenuLayout_324_;
-    char unknown_210_[0x28c - 0x210];
-    unsigned int flags_464_;
-    char unknown_290_[0x298 - 0x290];
-#else
 struct Struct_ov003_0216201c {
     char unknown_0_[0x36];
     short cursorTextId_36_;
@@ -36,7 +16,6 @@ struct Struct_ov003_02154af4_3 {
     char unknown_328_[0x464 - 0x328];
     unsigned int flags_464_;
     char unknown_468_[0x470 - 0x468];
-#endif
     short *pCursorTextId_470_;
     short currentTextId_474_;
     char unknown_476_[0x480 - 0x476];

@@ -5,13 +5,7 @@
 #include "Graphics/BGLayer.h"
 #include "Resource/StringList.h"
 
-#if defined(jpn)
-#define func_02053c6c func_02054fe4
-#endif
 
-#if defined(jpn)
-#define func_0202ae18 func_0202a9d0
-#endif
 
 #define REG_DISPCNT (*(volatile unsigned int*)0x04000000)
 
@@ -101,11 +95,7 @@ struct Struct_ov008_02188f5c_3
     char accoladeNames_288_[0x18];
     char* pTextBuffer_2a0_;
     void* pCharacterData_2a4_;
-#if defined(jpn)
-    char battleRecords_2a8_[0xb44];
-#else
     char battleRecords_2a8_[0xb48];
-#endif
     Struct_ov008_02188f5c_4 unknown_df0_;
     Struct_ov008_02188f5c unknown_e1c_;
     unsigned char receivedFlags_e98_;
@@ -113,16 +103,12 @@ struct Struct_ov008_02188f5c_3
     signed char step_e9a_;
     signed char viewState_e9b_;
     signed char viewStep_e9c_;
-#if defined(jpn)
-    int loadTaskIds_e9c_[5];
-#else
     int stringLoadTaskId_ea0_;
     int bgLoadTaskId_ea4_;
     int spriteLoadTaskId_ea8_;
     int profileStringsLoadTaskId_eac_;
     int profileScriptLoadTaskId_eb0_;
     int accoladeNamesLoadTaskId_eb4_;
-#endif
     unsigned char isFinished_eb8_;
     signed char protagonistObjectIndex_eb9_;
     unsigned char isPalsMenuRequested_eba_;
@@ -188,20 +174,12 @@ extern "C" ARM void InitBattleRecordsDialog_ov008_02188f5c(Struct_ov008_02188f5c
     battleRecordsDialog->step_e9a_ = 0;
     battleRecordsDialog->viewState_e9b_ = 0;
     battleRecordsDialog->viewStep_e9c_ = 0;
-#if defined(jpn)
-    battleRecordsDialog->loadTaskIds_e9c_[0] = -1;
-    battleRecordsDialog->loadTaskIds_e9c_[1] = -1;
-    battleRecordsDialog->loadTaskIds_e9c_[2] = -1;
-    battleRecordsDialog->loadTaskIds_e9c_[3] = -1;
-    battleRecordsDialog->loadTaskIds_e9c_[4] = -1;
-#else
     battleRecordsDialog->stringLoadTaskId_ea0_ = -1;
     battleRecordsDialog->bgLoadTaskId_ea4_ = -1;
     battleRecordsDialog->spriteLoadTaskId_ea8_ = -1;
     battleRecordsDialog->profileStringsLoadTaskId_eac_ = -1;
     battleRecordsDialog->profileScriptLoadTaskId_eb0_ = -1;
     battleRecordsDialog->accoladeNamesLoadTaskId_eb4_ = -1;
-#endif
     battleRecordsDialog->pProfileScript_ec4_ = NULL;
     battleRecordsDialog->profileScriptSize_ec8_ = 0;
     battleRecordsDialog->isFinished_eb8_ = 0;
@@ -222,14 +200,10 @@ extern "C" ARM void InitBattleRecordsDialog_ov008_02188f5c(Struct_ov008_02188f5c
             if (memberData != NULL)
             {
                 func_ov008_02189228(&battleRecordsDialog->unknown_df0_);
-#if defined(jpn)
-                memcpy(battleRecordsDialog->unknown_df0_.name_6_, memberData->name_3c_, sizeof(battleRecordsDialog->unknown_df0_.name_6_));
-#else
                 char nameGlyphIndices[0xc];
                 __clear(nameGlyphIndices, sizeof(nameGlyphIndices));
                 func_020426bc(memberData->name_3c_, nameGlyphIndices, 1);
                 memcpy(battleRecordsDialog->unknown_df0_.name_6_, nameGlyphIndices, sizeof(battleRecordsDialog->unknown_df0_.name_6_));
-#endif
                 battleRecordsDialog->unknown_df0_.isInUse_13_6_ = 1;
                 if (IsLocalWirelessOn_0202b7d8((int*)func_0202ae18()))
                 {

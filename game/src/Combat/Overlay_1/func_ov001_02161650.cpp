@@ -3,9 +3,6 @@
 #include "GameState/GameState.h"
 #include "Memory/SafeAllocator.h"
 
-#if defined(jpn)
-#define func_020100bc func_0200ff18
-#endif
 
 extern "C" int GetScriptValueAsInt_ov017_021d60f4(void*);
 extern "C" void* GetScriptValueAsString_ov017_021d612c(void*);

@@ -24,10 +24,8 @@ struct Struct_ov006_021555b0 {
 };
 
 struct KrakPotMenu_ov006_02157a60 {
-#if !defined(jpn)
     int unknown_0_;
     char** pRowNames_4_;
-#endif
     void* unknown_8_;
     void* pAllocators_c_;
     Struct_ov006_02154614* unknown_10_;
@@ -52,17 +50,10 @@ struct KrakPotMenu_ov006_02157a60 {
     unsigned short repeatedKey_a8_;
     unsigned char unknown_aa_;
     int spriteSet_ac_[0x54 / 4];
-#if defined(jpn)
-    int unknown_f8_[0x48 / 4];
-#else
     int unknown_100_[0x4c / 4];
-#endif
     int unknown_14c_[0xc / 4];
     int stringList_158_[0x18 / 4];
     char itemNames_170_[0xc];
-#if defined(jpn)
-    char unknown1_170_[0xc];
-#endif
     int unknown_17c_[4][0x74 / 4];
     int unknown_34c_;
     int cursorFlags_350_;
@@ -167,11 +158,6 @@ extern "C" ARM void DrawRecipeListPage_ov006_0215f7e8(KrakPotMenu_ov006_02157a60
             if (recipeState != 0)
             {
                 const char* name = unknownRecipeText;
-#if defined(jpn)
-                if (recipeState->isKnown_2_1_)
-                    name = ((StringList*)((Struct_0201099c_3*)menu->itemNames_170_))->GetString(recipe->resultItemId_2_);
-                SetMenuLayoutTextString_02080f8c((MenuLayout_02080f8c*)menuLayout, nameTextId, (int)name);
-#else
                 if (recipeState->isKnown_2_1_)
                 {
                     const char** noun = FindNounInTable_020e5294(menu->itemNames_170_, recipe->resultItemId_2_);
@@ -184,7 +170,6 @@ extern "C" ARM void DrawRecipeListPage_ov006_0215f7e8(KrakPotMenu_ov006_02157a60
                 }
                 SetMenuLayoutTextString_02080f8c((MenuLayout_02080f8c*)menuLayout, nameTextId, (int)name);
                 CapitalizeMenuLayoutText_020805f4(menuLayout, nameTextId);
-#endif
                 SetMenuLayoutTextColor_02080cc0((MenuLayout_02080cc0*)menuLayout, nameTextId, 0xf);
             }
             recipe = recipe->pNext_1c_;

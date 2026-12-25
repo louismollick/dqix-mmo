@@ -6,20 +6,12 @@
 struct Struct_020d76b8;
 
 struct Struct_ov000_02161020 {
-#if defined(jpn)
-    char unknown_0_[0xe20];
-#else
     char unknown1_0_[0xea4];
-#endif
     Struct_020d76b8* pCombatantSlots_ea4_;
 };
 
 struct Struct_ov000_02161020_2 {
-#if defined(jpn)
-    char unknown_0_[0x58];
-#else
     char unknown1_0_[0x38];
-#endif
     unsigned short shadowColor_38_;
     char unknown_3a_[2];
     int shadowAlpha_3c_;

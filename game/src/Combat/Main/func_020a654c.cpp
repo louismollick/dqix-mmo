@@ -2,16 +2,9 @@
 #include "GameState/GameState.h"
 #include "Resource/Brightness.h"
 
-#if defined(jpn)
-#define func_0202ae18 func_0202a9d0
-#endif
 
 struct Struct_020a654c {
-#if defined(jpn)
-    char unknown_0_[0x34ec];
-#else
     char unknown1_0_[0x36fc];
-#endif
     void* pTaskQueue_36fc_;
 };
 

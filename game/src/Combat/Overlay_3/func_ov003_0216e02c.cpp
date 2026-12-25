@@ -14,14 +14,8 @@ extern "C" void InitTextWindowManager_0205cfd4(struct TextWindowManager_0205cfd4
 
 extern "C" void ResetLayout_ov023_021e20c0(void* layout);
 
-#if defined(jpn)
-struct Sprite_02043368_2;
-#define BLOCK60_SIZE 0x190
-#define BLOCKD4_SIZE 0x48
-#else
 #define BLOCK60_SIZE 0x370
 #define BLOCKD4_SIZE 0x4c
-#endif
 
 // USA: func_ov003_0216e02c
 extern "C" ARM void func_ov003_0216e02c(char* arg0, SafeAllocator* arg1) {
@@ -37,13 +31,6 @@ extern "C" ARM void func_ov003_0216e02c(char* arg0, SafeAllocator* arg1) {
     *(void**)(arg0 + 0x64) = (*(SafeAllocator**)(arg0 + 0xd0))->Allocate(8);
     *(void**)(arg0 + 0xd4) = (*(SafeAllocator**)(arg0 + 0xd0))->Allocate(BLOCKD4_SIZE);
 
-#if defined(jpn)
-    for (int var0 = 0; var0 < 10; var0++) {
-        int var1 = var0 * 0x28;
-        ((OBJSpriteSet::Metatile*)((struct Sprite_02043368_2*)(*(char**)(arg0 + 0x60) + var1)))->Reset();
-        *(*(char**)(arg0 + 0x60) + var1 + 0x26) = 1;
-    }
-#endif
 
     ((OBJSpriteSet::List*)((struct SpriteAnimationList_02043368*)*(void**)(arg0 + 0x64)))->Reset();
 

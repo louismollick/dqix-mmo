@@ -1,11 +1,7 @@
 #include <globaldefs.h>
 #include "GameState/GameState.h"
 
-#if defined(jpn)
-enum { Enum_ov003_021727c8_236 = 0xe8 };
-#else
 enum { Enum_ov003_021727c8_236 = 0xec };
-#endif
 
 
 struct Struct_ov003_021727c8 {

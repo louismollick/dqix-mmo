@@ -1,20 +1,9 @@
 #include <globaldefs.h>
 
-#if defined(jpn)
-#define func_ov012_0218432c func_ov012_021853a0
-#endif
-#if defined(jpn)
-#define R(j,u) (j)
-#else
 #define R(j,u) (u)
-#endif
 
 #include "GameState/GameState.h"
 
-#if defined(jpn)
-#define data_ov012_0218afaa data_ov012_0218bd16
-#define data_ov012_0218afac data_ov012_0218bd18
-#endif
 struct Struct_ov012_0218432c {
     unsigned int unknown_0_0_ : 9;
     signed int unknown_1_1_ : 10;

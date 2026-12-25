@@ -1,11 +1,7 @@
 #include <globaldefs.h>
 
 struct MenuLayout_0207fdcc_2 {
-#if defined(jpn)
-    char unknown1_0_[0x2a];
-#else
     char unknown_0_[0x36];
-#endif
     short cursorTextId_36_;
 };
 extern "C" int IsMenuLayoutWindowOpen_020811d0(struct MenuLayout_0207fdcc_2* menuLayout, int windowId);
@@ -25,11 +21,7 @@ extern "C" int IsShopConfirmPressed_ov003_021765b4(void* shop);
 extern "C" int IsShopCancelPressed_ov003_021766e8(void* shop);
 
 struct Struct_ov003_0217a280 {
-#if defined(jpn)
-    char unknown_0_[0x808];
-#else
     char unknown1_0_[0x88c];
-#endif
     char unknown_88c_[0x89c - 0x88c];
     struct MenuLayout_0207fdcc_2* unknown_89c_;
     char unknown_8a0_[0xff8 - 0x8a0];

@@ -1,13 +1,8 @@
 #include "GameState/GameState.h"
 #include <globaldefs.h>
 
-#if defined(jpn)
-#define RG(u, j) (j)
-#define K(u, j) (j)
-#else
 #define RG(u, j) (u)
 #define K(u, j) (u)
-#endif
 
 struct MenuCursor_0205ba68;
 struct MenuCursor_0205bacc;

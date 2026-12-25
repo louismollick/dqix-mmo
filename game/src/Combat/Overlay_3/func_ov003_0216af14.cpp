@@ -1,22 +1,12 @@
 #include <globaldefs.h>
-#if defined(jpn)
-enum { Enum_ov003_0216af14_4800 = 0x1150 };
-enum { Enum_ov003_0216af14_4804 = 0x1154 };
-enum { Enum_ov003_0216af14_4820 = 0x1164 };
-enum { Enum_ov003_0216af14_5098 = 0x127a };
-#else
 enum { Enum_ov003_0216af14_4800 = 0x12c0 };
 enum { Enum_ov003_0216af14_4804 = 0x12c4 };
 enum { Enum_ov003_0216af14_4820 = 0x12d4 };
 enum { Enum_ov003_0216af14_5098 = 0x13ea };
-#endif
 #include "GameState/GameState.h"
 #include "Memory/SafeAllocator.h"
 #include "NitroSDK/Memory/AllocatorUnion.h"
 
-#if defined(jpn)
-#define func_02012da4 func_02012b6c
-#endif
 
 struct Struct_ov003_0216af14_2 {
     unsigned char unknown_0_[0x4];

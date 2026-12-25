@@ -1,11 +1,7 @@
 #include <globaldefs.h>
 
 struct Struct_02011b24 {
-#if defined(jpn)
-    char unknown1_0_[0x617C];
-#else
     char unknown_0_[0x63DC];
-#endif
     union {
         unsigned char unknown_0_;
         struct {

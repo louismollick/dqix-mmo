@@ -4,17 +4,8 @@
 #include "Resource/GameResources.h"
 #include "Graphics/VRAMStaging.h"
 
-#if defined(jpn)
-#define func_020429d4 func_02042e94
-#endif
 
-#if defined(jpn)
-#define func_020d6c00 func_020d8608
-#endif
 
-#if defined(jpn)
-#define func_02046708 func_02047528
-#endif
 
 extern "C" int func_020429d4(void);
 extern "C" void* func_020d6c00(void);

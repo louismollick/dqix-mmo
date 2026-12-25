@@ -1,9 +1,5 @@
 #include <globaldefs.h>
-#if defined(jpn)
-#define IS_JPN 1
-#else
 #define IS_JPN 0
-#endif
 
 
 struct Struct_020657c8 {
@@ -44,13 +40,7 @@ extern "C" ARM int func_020657c8(struct Struct_020657c8_2* arg0, int arg1) {
                     arg0->unknown_1000_.unknown_95b_ |= 0x20;
                 }
             } else if (var0 & 0x20) {
-                #if defined(jpn)
-                arg1 = arg0->unknown_9b0_ - 0x44;
-                arg1 -= 0x8400;
-                arg0->unknown_9b0_ = arg1;
-#else
                 arg0->unknown_9b0_ = arg0->unknown_9b0_ - arg1 * 0x8444;
-#endif
                 if (arg0->unknown_9b0_ <= 0) {
                     arg0->unknown_9b0_ = 0;
                     arg0->unknown_1000_.unknown_95b_ = arg0->unknown_1000_.unknown_95b_ & ~0x20;

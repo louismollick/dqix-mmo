@@ -1,8 +1,4 @@
-#if defined(jpn)
-#define LOW_REGION(j, u) (j)
-#else
 #define LOW_REGION(j, u) (u)
-#endif
 #include <globaldefs.h>
 #include "GameState/GameState.h"
 #include "Resource/StringList.h"
@@ -57,9 +53,7 @@ extern "C" int GetSkillAdjustedMPCost_020dd290(void* member, unsigned int mpCost
 extern "C" int func_ov000_02171210(void* arg0, void* arg1);
 extern "C" int* FindPanelActionData_ov000_02170cf8(void* panel, int actionId);
 extern "C" void __clear(void* arg0, int arg1);
-#if !defined(jpn)
 extern "C" void ExpandInflectionTags_020e4864(int text, char* buffer, int isIndefinite, int arg3, int arg4, int grammaticalCase);
-#endif
 extern "C" void CopyCapitalizedText_0206819c(const char* text, char* outText, int font);
 
 // USA: ChoosePanelAbility_ov000_021716d0
@@ -102,9 +96,6 @@ extern "C" ARM void ChoosePanelAbility_ov000_021716d0(Struct_ov000_021716d0_4* p
     int* action = FindPanelActionData_ov000_02170cf8(panel, commandState->actionId_1e_);
     if (action == NULL) return;
 
-#if defined(jpn)
-    SetSpriteText_0203c108((struct Struct_0203c108_3*)panel->unknown_50_, (char*)*action);
-#else
     char expandedName[0x80];
     __clear(expandedName, 0x80);
     char capitalizedName[0x80];
@@ -112,5 +103,4 @@ extern "C" ARM void ChoosePanelAbility_ov000_021716d0(Struct_ov000_021716d0_4* p
     ExpandInflectionTags_020e4864(*action, expandedName, 1, 0, 0, 0);
     CopyCapitalizedText_0206819c(expandedName, capitalizedName, 0);
     SetSpriteText_0203c108((struct Struct_0203c108_3*)panel->unknown_50_, capitalizedName);
-#endif
 }

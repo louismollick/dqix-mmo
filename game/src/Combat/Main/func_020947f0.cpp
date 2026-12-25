@@ -1,11 +1,7 @@
 #include <globaldefs.h>
 #include "NitroSDK/Cache.h"
 
-#if defined(jpn)
-enum { Enum_020947f0_836 = 0x104, Enum_020947f0_968 = 0x138 };
-#else
 enum { Enum_020947f0_836 = 0x344, Enum_020947f0_968 = 0x3c8 };
-#endif
 
 struct Struct_020947f0 {
     char unknown_0_[Enum_020947f0_836];

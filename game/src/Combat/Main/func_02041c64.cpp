@@ -1,8 +1,5 @@
 #include <globaldefs.h>
 
-#if defined(jpn)
-#define func_020d2ff0 func_020d4a54
-#endif
 
 extern "C" int func_020d2ff0(const char* arg0);
 extern "C" int sprintf(char* arg0, const char* arg1, ...);

@@ -7,11 +7,7 @@ extern "C" void* GetZone3D_02012fe4(void);
 struct Vector3i;
 extern "C" void InitZoneEntry_02070378(char*);
 
-#if defined(jpn)
-enum { Enum_ov001_021620bc_9147 = 0x23db, Enum_ov001_021620bc_9152 = 0x23e0, Enum_ov001_021620bc_9164 = 0x23ec };
-#else
 enum { Enum_ov001_021620bc_9147 = 0x23bb, Enum_ov001_021620bc_9152 = 0x23c0, Enum_ov001_021620bc_9164 = 0x23cc };
-#endif
 
 struct Struct_ov001_021620bc {
     short unknown_0_;

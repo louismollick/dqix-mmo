@@ -1,17 +1,10 @@
 #include <globaldefs.h>
 #include "GameState/GameState.h"
 
-#if defined(jpn)
-#define func_0205ec34 func_0205ff20
-#endif
 
 
 
-#if defined(jpn)
-enum { Enum_ov003_021669f0_1152 = 0x2a8 };
-#else
 enum { Enum_ov003_021669f0_1152 = 0x480 };
-#endif
 
 extern "C" void* GetParty_02010828(GameState*);
 extern "C" int UpdateJoinPattyMember_ov003_02166a90(char* menu, int id);

@@ -2,11 +2,7 @@
 #include <globaldefs.h>
 #include "Input/Input.h"
 
-#if defined(jpn)
-#define REGIONAL_OFFSET(jp, us) jp
-#else
 #define REGIONAL_OFFSET(jp, us) us
-#endif
 
 struct MenuLayout_0207fdcc_2;
 struct MenuLayout_0207fdf0_2;
@@ -115,11 +111,7 @@ extern "C" ARM void UpdateShopSellEquipment_ov003_0217b430(unsigned char *shop) 
                 *(short *) (shop + REGIONAL_OFFSET(0xf7c, 0x1000) + 0x36)          = 0x12;
                 *(unsigned char *) (shop + REGIONAL_OFFSET(0xf7c, 0x1000) + 0x3f)  = 0;
                 unsigned short newFlags                           = *(unsigned short *) (shop + REGIONAL_OFFSET(0xf7c, 0x1000) + 0x46);
-#if defined(jpn)
-                newFlags = (unsigned short) (newFlags | 0x20);
-#else
                 newFlags                                          = (unsigned short) ((newFlags | 0x20) & ~0x2000);
-#endif
                 *(unsigned short *) (shop + REGIONAL_OFFSET(0xf7c, 0x1000) + 0x46) = newFlags;
                 return;
             }

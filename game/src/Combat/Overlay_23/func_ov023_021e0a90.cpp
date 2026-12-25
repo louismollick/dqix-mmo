@@ -8,11 +8,7 @@ extern "C" void func_ov023_021e0eb8(void* arg0);
 
 // USA: func_ov023_021e0a90
 extern "C" ARM int func_ov023_021e0a90(void* arg0) {
-#if defined(jpn)
- enum {Enum_ov023_021e0a90_1864=0x6c4};
-#else
  enum {Enum_ov023_021e0a90_1864=0x748};
-#endif
     if (*(int*)((char*)arg0 + Enum_ov023_021e0a90_1864) == -1) {
         return 0xd;
     }
@@ -22,11 +18,7 @@ extern "C" ARM int func_ov023_021e0a90(void* arg0) {
         int var1;
         int var2;
         ((BackgroundLoader*)((struct Struct_020534ac*)var0))->GetLoadedFileByID((int)(*(int*)((char*)arg0 + Enum_ov023_021e0a90_1864)), (void**)(&var1), (unsigned int*)(&var2));
-#if defined(jpn)
-        {
-#else
         if (var1 != 0 && var2 != 0) {
-#endif
 
             short var3[12];
             short var4;

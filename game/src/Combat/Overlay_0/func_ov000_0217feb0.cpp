@@ -3,11 +3,7 @@
 struct Struct_ov000_0217feb0_2 {
     char unknown_0_[0x4c];
     int unknown_4c_;
-#if defined(jpn)
-    char unknown_50_[0xc7 - 0x50];
-#else
     char unknown1_50_[0x87 - 0x50];
-#endif
     unsigned char unknown_87_;
     char unknown_88_[0x448 - 0x88];
 };

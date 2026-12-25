@@ -1,10 +1,6 @@
 #include <globaldefs.h>
 
-#if defined(jpn)
-enum { Enum_ov004_0216df7c_3 = 5 };
-#else
 enum { Enum_ov004_0216df7c_3 = 3 };
-#endif
 
 extern "C" void QueueMenuScriptEntry_ov011_021848a0(int menu, int entryId);
 

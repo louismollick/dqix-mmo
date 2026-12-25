@@ -6,9 +6,6 @@
 
 extern "C" int GetPartyMemberHPLevel_02027bd0(int);
 extern "C" void DrawMetatileAt_0202756c(void*, int, int, int, unsigned char, unsigned char, unsigned short, unsigned char, int, int);
-#if defined(jpn)
-#define data_020e7034 data_020e78d5
-#endif
 extern unsigned char data_020e7034[];
 
 // USA: DrawPartyMemberPanelStat_0201fdd0

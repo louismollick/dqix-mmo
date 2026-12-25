@@ -1,9 +1,6 @@
 #include <globaldefs.h>
 #include "GameState/GameState.h"
 
-#if defined(jpn)
-#define func_02053c6c func_02054fe4
-#endif
 
 struct Struct_ov017_021ce658 {
 	char unknown_0_[4];
@@ -18,11 +15,7 @@ extern "C" void func_020e3b8c(char* arg0, int arg1, int arg2, int arg3, int arg4
 
 // USA: func_ov017_021ce658
 extern "C" ARM void func_ov017_021ce658(void* arg0, struct Struct_ov017_021ce658* arg1, GameState* arg2, char* arg3) {
-#if defined(jpn)
- enum {Enum_ov017_021ce658_2384=0x8b8};
-#else
  enum {Enum_ov017_021ce658_2384=0x950};
-#endif
 	signed char var0 = arg1->unknown_4_;
 	GameObject* var1 = GetPartyMemberBaseByIndex_0200ff1c(arg2, var0);
 	if (var1 == NULL) return;

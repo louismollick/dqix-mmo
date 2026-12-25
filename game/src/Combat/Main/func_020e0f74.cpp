@@ -1,23 +1,11 @@
 #include <globaldefs.h>
 
-#if defined(jpn)
-#define func_020e0f74 func_020e2b6c
-#endif
 
 #include "GameState/GameState.h"
 #include "NitroSDK/Graphics.h"
 
-#if defined(jpn)
-#define func_020d6c00 func_020d8608
-#endif
 
-#if defined(jpn)
-#define func_02046708 func_02047528
-#endif
 
-#if defined(jpn)
-#define func_0202ae18 func_0202a9d0
-#endif
 
 struct GlobalFlags_02012de8;
 
@@ -31,21 +19,13 @@ extern "C" void DrawMetatileAt_0202756c(void *subScreenDisplay, int positionX, i
                               unsigned short palette, unsigned char rotScaleDataIndex, int scaleX, int scaleY);
 
 struct Struct_020e0f74 {
-#if defined(jpn)
-    unsigned char unknown_0_[0x6b9];
-#else
     unsigned char unknown1_0_[0x765];
-#endif
     unsigned char unknown_765_;
     unsigned short unknown_766_;
     unsigned char unknown_768_;
 };
 
-#if defined(jpn)
-enum { Enum_020e0f74_38 = 0x2b, Enum_020e0f74_51 = 0x38, Enum_020e0f74_65 = 0x3b, Enum_020e0f74_5 = 161, Enum_020e0f74_30 = 20, Enum_020e0f74_129 = 159 };
-#else
 enum { Enum_020e0f74_38 = 0x26, Enum_020e0f74_51 = 0x33, Enum_020e0f74_65 = 0x41, Enum_020e0f74_5 = 5, Enum_020e0f74_30 = 30, Enum_020e0f74_129 = 129 };
-#endif
 
 // USA: func_020e0f74
 extern "C" ARM void func_020e0f74(void *arg0) {

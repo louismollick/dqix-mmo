@@ -1,8 +1,5 @@
 #include <globaldefs.h>
 
-#if defined(jpn)
-#define func_020ca8e8 func_020cc3b4
-#endif
 
 void VerifyDMATimingChangePermitted_020c9fd0(int a, unsigned int b);
 void VerifyDMASource(int channel, unsigned int source, unsigned int length, unsigned int sourceCtrlFlags);

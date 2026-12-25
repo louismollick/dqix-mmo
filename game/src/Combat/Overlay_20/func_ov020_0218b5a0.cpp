@@ -2,9 +2,6 @@
 #include "GameState/GameState.h"
 #include "Memory/SafeAllocator.h"
 
-#if defined(jpn)
-#define func_0202ae18 func_0202a9d0
-#endif
 
 extern "C" void* func_0202ae18(void);
 extern "C" void func_0200f3a4(void*);
@@ -18,11 +15,7 @@ extern "C" void SetOrthographicProjection_020c5770(int top, int bottom, int left
 struct Struct_ov020_0218b5a0 {
     char unknown_0_[0x8];
     int unknown_8_;
-    #if defined(jpn)
-    char unknown_c_[0x400 - 0xc];
-#else
     char unknown1_c_[0x470 - 0xc];
-#endif
     SafeAllocator unknown_470_;
     SafeAllocator unknown_484_;
     char unknown_498_[0x4ec - 0x498];
@@ -67,10 +60,8 @@ extern "C" ARM void func_ov020_0218b5a0(struct Struct_ov020_0218b5a0* arg0) {
 
     arg0->unknown_8_ = 0;
     arg0->unknown_500_ = 0;
-#if !defined(jpn)
     arg0->unknown_4f0_ = 0;
     arg0->unknown_4ec_ = 0;
     arg0->unknown_4fc_ = 0;
     arg0->unknown_4f4_ = 0;
-#endif
 }

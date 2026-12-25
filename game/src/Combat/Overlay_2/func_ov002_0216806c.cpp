@@ -3,13 +3,7 @@
 #include "Input/Input.h"
 #include "Resource/GameResources.h"
 
-#if defined(jpn)
-#define func_02053c6c func_02054fe4
-#endif
 
-#if defined(jpn)
-#define func_0202ae18 func_0202a9d0
-#endif
 
 struct Struct_0205c570;
 struct SoundEffectManager_02108760;
@@ -37,60 +31,6 @@ extern "C" void SetTextWindowPalette_0205deb4(TextWindowManager_0205d81c*, int, 
 extern SoundEffectManager_02108760 gSoundEffectManager_02108760;
 
 // USA: UpdateColorWindow_ov002_0216806c
-#if defined(jpn)
-extern "C" ARM void UpdateColorWindow_ov002_0216806c(char *menu) {
-    int step = *(int *) (menu + 0x1a88);
-    if (step == 0) {
-        ConfigureMenuCursors_ov002_02161cf0(menu);
-        OpenColorWindows_ov002_02160068(menu);
-        ConfigureMenuCursors_ov002_02161cf0(menu);
-        LoadColorPreviewPalette_ov002_0215af64(menu);
-        (*(int *) (menu + 0x1a88))++;
-    } else if (step == 1) {
-        short previousCursorIndex                  = *(short *) (menu + 0x1ace);
-        *(short *) (menu + 0x1ace) = GetCursorIndex_0205d794((struct Struct_0205c570 *) (menu + 0xe20));
-        if (previousCursorIndex != *(short *) (menu + 0x1ace)) {
-            LoadColorPreviewPalette_ov002_0215af64(menu);
-            RebuildMenuWindowText_ov002_0215b9a4(menu, 0x1e, 0);
-        }
-        int isConfirmKeyPressed  = g_keyManager.TestKeysPressed(0x601);
-        int isEntryTouchedAgain  = IsEntryTouchedAgain_0205da38((struct TextWindowManager_0205da38*)(menu + 0xe20), 0x14);
-        int isConfirmed = (isConfirmKeyPressed | isEntryTouchedAgain) ? 1 : 0;
-        if (isConfirmed) {
-            PlaySoundEffect_0205eaa0(&gSoundEffectManager_02108760, 1, 0);
-            int memberIndex             = *(signed char *) (menu + 0x1ae8);
-            GameObject *member = GameState::GetInstance()->GetPartyMemberByIndex(memberIndex);
-            if (member == 0) return;
-            unsigned char *memberData = (unsigned char *) func_02053c6c((unsigned char *) member);
-            if (memberData[0x56a] != *(short *) (menu + 0x1ace) && *(short *) (memberData + 0x488) < 0) {
-                member->obj3D_.unknown_2_ = -1;
-                QueuePartyMemberModelLoad_ov017_0218f5a4(GetGameResources(), memberIndex, 0, 0, 0);
-            }
-            memberData[0x56a] = *(short *) (menu + 0x1ace);
-            LoadPartyColorContrastColors_ov002_02161a8c();
-            LoadPartyMemberColors_020dc7e8(1, -1);
-            LoadPartyMemberColors_020dc7e8(8, -1);
-            LoadPartyMemberColors_020dc7e8(6, -1);
-            LoadPartyMemberColors_020dc7e8(7, -1);
-            int *wireless = func_0202ae18();
-            if (wireless != 0 && IsLocalWirelessOn_0202b7d8(wireless)) {
-                func_ov017_021d0dbc();
-            }
-            ReturnToPreviousMenuWindow_ov002_02156e90(menu);
-            ReturnToPreviousMenuWindow_ov002_02156e90(menu);
-            SetTextWindowPalette_0205deb4((TextWindowManager_0205d81c*)(menu + 0xe20), 0x19, 0);
-            SetTextWindowPalette_0205deb4((TextWindowManager_0205d81c*)(menu + 0xe20), 0x1b, 0);
-            SetTextWindowPalette_0205deb4((TextWindowManager_0205d81c*)(menu + 0xe20), 0x1c, 0);
-        } else if (IsCancelPressed_ov002_02161b48(menu, 1)) {
-            ReturnToPreviousMenuWindow_ov002_02156e90(menu);
-            ReturnToPreviousMenuWindow_ov002_02156e90(menu);
-            SetTextWindowPalette_0205deb4((TextWindowManager_0205d81c*)(menu + 0xe20), 0x19, 0);
-            SetTextWindowPalette_0205deb4((TextWindowManager_0205d81c*)(menu + 0xe20), 0x1b, 0);
-            SetTextWindowPalette_0205deb4((TextWindowManager_0205d81c*)(menu + 0xe20), 0x1c, 0);
-        }
-    }
-}
-#else
 extern "C" ARM void UpdateColorWindow_ov002_0216806c(char *menu) {
     int step = *(int *) (menu + 0x1bc0);
     if (step == 0) {
@@ -143,4 +83,3 @@ extern "C" ARM void UpdateColorWindow_ov002_0216806c(char *menu) {
         }
     }
 }
-#endif

@@ -1,11 +1,7 @@
 #include "Memory/SafeAllocator.h"
 #include <globaldefs.h>
 
-#if defined(jpn)
-#define RG(u, j) (j)
-#else
 #define RG(u, j) (u)
-#endif
 
 struct YesNoWindow_020e2490;
 struct VRAMBackup_020e1368;

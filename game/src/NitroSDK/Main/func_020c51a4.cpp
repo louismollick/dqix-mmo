@@ -1,8 +1,5 @@
 #include <globaldefs.h>
 
-#if defined(jpn)
-#define func_020c51a4 func_020c6c70
-#endif
 
 extern "C" void func_020c6914(int cmd);
 

@@ -1,24 +1,4 @@
 #include <globaldefs.h>
-#if defined(jpn)
-enum {
-    Enum_ov003_02177938_2048 = 0x77c
-};
-enum {
-    Enum_ov003_02177938_2204 = 0x818
-};
-enum {
-    Enum_ov003_02177938_2208 = 0x81c
-};
-enum {
-    Enum_ov003_02177938_4108 = 0xf88
-};
-enum {
-    Enum_ov003_02177938_4120 = 0xf94
-};
-enum {
-    Enum_ov003_02177938_4163 = 0xfbf
-};
-#else
 enum {
     Enum_ov003_02177938_2048 = 0x800
 };
@@ -37,12 +17,8 @@ enum {
 enum {
     Enum_ov003_02177938_4163 = 0x1043
 };
-#endif
 #include "GameState/GameState.h"
 
-#if defined(jpn)
-#define func_02053c6c func_02054fe4
-#endif
 
 extern "C" void *memset(void *arg0, int arg1, unsigned int arg2);
 extern "C" int func_ov003_02179e44(void *arg0);
@@ -193,9 +169,7 @@ extern "C" ARM void ShowShopSellFirstItems_ov003_02177938(Struct_ov003_02177938 
                 price = item->sellPrice_1a_;
                 name = item->pName_4_;
             }
-#if !defined(jpn)
             CapitalizeMenuLayoutText_020805f4(menuLayout, nameTextId);
-#endif
             SetMenuLayoutTextSelectable_020806c4(menuLayout, nameTextId);
             SetMenuLayoutTextString_02080f8c((struct MenuLayout_02080f8c *) menuLayout, nameTextId, name);
             SetMenuLayoutTextValue_02080fa8((struct MenuLayout_02080fa8 *) menuLayout, priceTextId, price);

@@ -8,25 +8,15 @@ extern "C" int AppendFrameTag_02041c08(char* buffer, int entryIndex, int leftMar
 extern "C" int AppendCursorTag_02041ea4(char* buffer, int entryIndex);
 extern "C" int AppendText_02042058(char* buffer, const char* text);
 extern "C" int AppendHPColorTag_02041dd0(char* buffer, int hpLevel);
-#if defined(jpn)
-extern "C" void func_0203bdf4(char* arg0, int arg1);
-#define func_0203c248 func_0203bdf4
-#else
 extern "C" void func_0203c248(char* arg0, int arg1);
-#endif
 extern "C" int AppendMenuEntry_02041b70(char* buffer, int entryIndex, const char* text);
 extern "C" void __clear(void* arg0, int arg1);
 
 struct Struct_ov000_02179a70_3 {
     char unknown_0_[0x4c];
     int memberIndex_4c_;
-#if defined(jpn)
-    char unknown_50_[0x88 - 0x50];
-    char unknown_68_[0x488 - 0x88];
-#else
     char unknown1_50_[0x68 - 0x50];
     char unknown_68_[0x448 - 0x68];
-#endif
 };
 
 extern "C" int GetHPLevel_ov000_02170c7c(struct Struct_ov000_02179a70_3* panel);
@@ -65,11 +55,7 @@ extern "C" ARM void func_ov000_02179a70(struct Struct_ov000_02179a70* arg0, stru
                 AppendText_02042058(arg3, (const char*)((int)((StringList*)((struct Struct_0201099c_3*)arg0->unknown_b8_))->GetString(0)));
             }
             AppendHPColorTag_02041dd0(arg3, GetHPLevel_ov000_02170c7c(var2));
-#if defined(jpn)
-            char var4[0x20];
-#else
             char var4[0x80];
-#endif
             __clear(var4, sizeof(var4));
             func_0203c248(var2->unknown_68_, (int)var4);
             AppendMenuEntry_02041b70(arg3, var1, var4);

@@ -3,15 +3,6 @@
 #include "GameState/GameState.h"
 #include "Memory/SafeAllocator.h"
 
-#if defined(jpn)
-enum { Enum_ov003_02158214_505 = 0x1f5 };
-enum { Enum_ov003_02158214_812 = 0x328 };
-enum { Enum_ov003_02158214_494 = 0x1ea };
-enum { Enum_ov003_02158214_492 = 0x1e8 };
-enum { Enum_ov003_02158214_516 = 0x200 };
-enum { Enum_ov003_02158214_512 = 0x1fc };
-enum { Enum_ov003_02158214_504 = 0x1f4 };
-#else
 enum { Enum_ov003_02158214_505 = 0x1f9 };
 enum { Enum_ov003_02158214_812 = 0x32c };
 enum { Enum_ov003_02158214_494 = 0x1ee };
@@ -19,7 +10,6 @@ enum { Enum_ov003_02158214_492 = 0x1ec };
 enum { Enum_ov003_02158214_516 = 0x204 };
 enum { Enum_ov003_02158214_512 = 0x200 };
 enum { Enum_ov003_02158214_504 = 0x1f8 };
-#endif
 
 extern "C" int GetResources_0200fb8c(int* gameState);
 extern "C" int GetMessageWindow_020421a0();

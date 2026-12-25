@@ -4,11 +4,7 @@ extern "C" int GetMessageWindow_020421a0(void);
 
 // USA: func_ov023_021d8ea0
 extern "C" ARM void func_ov023_021d8ea0(char* arg0) {
-#if defined(jpn)
- enum {Enum_ov023_021d8ea0_92=0x28};
-#else
  enum {Enum_ov023_021d8ea0_92=0x5c};
-#endif
     unsigned char var0 = *(unsigned char*)(arg0 + 0x11b);
     if (var0 == 0xff) return;
     if (var0 != 0) return;

@@ -1,4 +1,3 @@
-#if !defined(jpn)
 #include <globaldefs.h>
 #include "NitroSDK/Matrix.h"
 #include "GameState/GameState.h"
@@ -359,4 +358,3 @@ extern "C" ARM int ShowAdventureLog_ov004_0216ba70(void* menu) {
     RequestMenuGridRefresh_ov011_02184ad8((struct Menu_ov004_0216b7bc*)menu);
     return 0;
 }
-#endif

@@ -5,32 +5,15 @@ extern unsigned char g_fileScratchSpace[0x30000];
 #include "Resource/StringList.h"
 #include "Filesystem/FileIO.h"
 
-#if defined(jpn)
-#define func_020d6c00 func_020d8608
-#endif
-
-#if defined(jpn)
-#define func_0205ec34 func_0205ff20
-#endif
-
-#if defined(jpn)
-#define func_0202ae18 func_0202a9d0
-#endif
 
 
-#if defined(jpn)
-enum { Enum_ov003_02159d0c_2464 = 0x870 };
-enum { Enum_ov003_02159d0c_2478 = 0x7de };
-enum { Enum_ov003_02159d0c_2400 = 0x800 };
-enum { Enum_ov003_02159d0c_2456 = 0x868 };
-enum { Enum_ov003_02159d0c_13504 = 0x3280 };
-#else
+
+
 enum { Enum_ov003_02159d0c_2464 = 0x9a0 };
 enum { Enum_ov003_02159d0c_2478 = 0x9ae };
 enum { Enum_ov003_02159d0c_2400 = 0x960 };
 enum { Enum_ov003_02159d0c_2456 = 0x998 };
 enum { Enum_ov003_02159d0c_13504 = 0x34c0 };
-#endif
 
 extern "C" void* GetMessageWindow_020421a0(void);
 extern "C" void* func_020d6c00(void);

@@ -1,16 +1,8 @@
-#if defined(jpn)
-#define R(j,u) (j)
-#else
 #define R(j,u) (u)
-#endif
 #include <globaldefs.h>
 
 struct Struct_ov001_021588bc { int pCommands_0_; int commandCount_4_; };
-#if defined(jpn)
 extern "C" int func_ov001_021588bc(Struct_ov001_021588bc* arg0, int arg1, int arg2);
-#else
-extern "C" int func_ov001_021588bc(Struct_ov001_021588bc* arg0, int arg1, int arg2);
-#endif
 
 struct Struct_ov001_02165880_4 { char unknown_0_[8]; int unknown_8_; char unknown_c_[0x18]; Struct_ov001_021588bc* unknown_24_; };
 extern Struct_ov001_02165880_4 data_ov001_02165880;

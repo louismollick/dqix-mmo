@@ -4,11 +4,7 @@
 #include "Resource/GameResources.h"
 
 
-#if defined(jpn)
-#define BATTLE_BUFFER_FIELD 0x1dc
-#else
 #define BATTLE_BUFFER_FIELD 0x48c
-#endif
 
 // USA: FreeTreasureMapLanguageData_020a39d8
 extern "C" ARM void FreeTreasureMapLanguageData_020a39d8(SafeAllocator* allocator) {

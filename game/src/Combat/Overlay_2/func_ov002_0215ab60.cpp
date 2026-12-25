@@ -30,13 +30,8 @@ struct TextWindowManager_0205d81c {
     Type_020b1300 unknown_b4_;
     Type_020b1300 unknown_b5_[3];
 };
-#if defined(jpn)
-enum { Enum_ov002_0215ab60_3784 = 0xe20, Enum_ov002_0215ab60_6760 = 0x19c0, Enum_ov002_0215ab60_7278 = 0x1b32,
-       Enum_ov002_0215ab60_25 = 0x1a, Enum_ov002_0215ab60_24 = 0x19, Enum_ov002_0215ab60_18 = 0x14, Enum_ov002_0215ab60_21 = 0x17 };
-#else
 enum { Enum_ov002_0215ab60_3784 = 0xec8, Enum_ov002_0215ab60_6760 = 0x1a68, Enum_ov002_0215ab60_7278 = 0x1c6e,
        Enum_ov002_0215ab60_25 = 0x19, Enum_ov002_0215ab60_24 = 0x18, Enum_ov002_0215ab60_18 = 0x12, Enum_ov002_0215ab60_21 = 0x15 };
-#endif
 
 struct Struct_ov002_0215ab60 {
     Type_020b1300 unknown_0_[Enum_ov002_0215ab60_3784];
@@ -46,10 +41,8 @@ struct Struct_ov002_0215ab60 {
     Type_020b1300 unknown_1a6c_[Enum_ov002_0215ab60_7278 - Enum_ov002_0215ab60_6760 - 4];
     Type_ov002_0215ab60 memberList_1c6e_[5];
     Type_020b1300 memberCount_1c73_;
-#if !defined(jpn)
     Type_020b1300 unknown_1c74_[0x245c - 0x1c74];
     short headerIconX_245c_;
-#endif
 };
 struct Struct_ov002_0215ab60_2 {
     Type_020b1300 unknown_0_[0x3c];
@@ -61,12 +54,10 @@ extern "C" TextWindow_0205d0e0* FindTextWindow_0205d81c(TextWindowManager_0205d8
 extern "C" void GetTextWindowEntryRect_0204c610(TextWindow_0204c610*, int, short*, short*, short*, short*);
 extern "C" void DrawSpriteSetMetatileAt_ov002_02154bcc(int, int, void*, int, Type_020b1300, Type_020b1300);
 
-#if !defined(jpn)
 static inline short inline_ov002_0215ab60(TextWindow_0205d0e0* arg0) { SDK_NULL_ASSERT(arg0); return arg0->tileX_ac_; }
 static inline short inline_ov002_0215ab60_2(TextWindow_0205d0e0* arg0) { SDK_NULL_ASSERT(arg0); return arg0->tileY_ae_; }
 static inline short inline_ov002_0215ab60_3(Struct_ov002_0215ab60* arg0) { SDK_NULL_ASSERT(arg0); return arg0->headerIconX_245c_; }
 
-#endif
 
 static inline int inline_ov002_0215ab60_4(const short* arg0, short arg1) { SDK_NULL_ASSERT(arg0); return *arg0 + arg1; }
 static inline short inline_ov002_0215ab60_5(short arg0, short arg1) { return arg1 + (arg0 + 3); }
@@ -74,7 +65,6 @@ static inline short inline_ov002_0215ab60_5(short arg0, short arg1) { return arg
 // USA: DrawTacticsWindowSprites_ov002_0215ab60
 // JPN: func_ov002_0215bf4c
 extern "C" ARM void DrawTacticsWindowSprites_ov002_0215ab60(Struct_ov002_0215ab60* menu) {
-#if !defined(jpn)
     TextWindow_0205d0e0* statsWindow = FindTextWindow_0205d81c(&menu->windowManager_ec8_, 0x1a);
     if (statsWindow && !(statsWindow->unknown_c5_ & 0x20)) {
         short statsWindowY = inline_ov002_0215ab60_2(statsWindow) * 8;
@@ -83,7 +73,6 @@ extern "C" ARM void DrawTacticsWindowSprites_ov002_0215ab60(Struct_ov002_0215ab6
         short iconX = inline_ov002_0215ab60_5(inline_ov002_0215ab60_3(menu), statsWindowX);
         DrawSpriteSetMetatileAt_ov002_02154bcc(iconX, iconY, menu->pSpriteSet_1a68_, 0x2a, 0xc, 0xff);
     }
-#endif
     if (!FindTextWindow_0205d81c(&menu->windowManager_ec8_, Enum_ov002_0215ab60_25)) {
         TextWindow_0205d0e0* tacticsWindow = FindTextWindow_0205d81c(&menu->windowManager_ec8_, Enum_ov002_0215ab60_24);
         if (tacticsWindow) {

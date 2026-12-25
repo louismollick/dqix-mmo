@@ -4,13 +4,8 @@
 #include "Memory/SafeAllocator.h"
 #include "Graphics/BGLayer.h"
 
-#if defined(jpn)
-enum { Enum_ov003_02167370_100 = 0x34 };
-enum { Enum_ov003_02167370_96 = 0x30 };
-#else
 enum { Enum_ov003_02167370_100 = 0x64 };
 enum { Enum_ov003_02167370_96 = 0x60 };
-#endif
 
 struct BGControlSave_02074bf4;
 extern "C" void RestoreSubBGControl_02074bf4(struct BGControlSave_02074bf4* save);

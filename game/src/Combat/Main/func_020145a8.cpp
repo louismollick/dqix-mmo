@@ -5,19 +5,10 @@
 #include "World/Zone3DTypes.h"
 #include "std_library_functions.h"
 
-#if defined(jpn)
-#define func_0201b5b0 func_0201b328
-#endif
 
 extern "C" int func_0201b5b0(int arg0);
 extern "C" int func_0201b5d8(int arg0);
 
-#if defined(jpn)
-#define data_020ef156 data_020ef092
-#define data_020ef166 data_020ef0a2
-#define data_020ef176 data_020ef0b2
-#define data_020ef182 data_020ef0be
-#endif
 
 extern char data_020ef116[];
 extern char data_020ef156[];

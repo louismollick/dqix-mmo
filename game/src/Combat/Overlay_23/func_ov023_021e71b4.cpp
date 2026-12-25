@@ -13,11 +13,7 @@ extern "C" ARM void func_ov023_021e71b4(void* arg0, SafeAllocator* arg1) {
     var1 = arg1->Allocate(0x3400);
     var0[1].CreateTypeA(var1, 0x3400);
 
-#if defined(jpn)
-    const unsigned int var2 = 0xc00;
-#else
     const unsigned int var2 = 0xccc;
-#endif
     var1 = arg1->Allocate(var2);
     var0[2].CreateTypeA(var1, var2);
 }

@@ -29,11 +29,7 @@ public:
     unsigned char unknown_c_;
     char unknown_d_[0x1c - 0xd];
     int unknown_1c_;
-#if defined(jpn)
-    char unknown_20_[0x44 - 0x20];
-#else
     char unknown1_20_[0x48 - 0x20];
-#endif
     void* unknown_48_;
     unsigned char unknown_4c_;
     unsigned char unknown_4d_;

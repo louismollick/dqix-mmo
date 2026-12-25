@@ -60,11 +60,7 @@ struct Struct_ov017_02192b48 {
 
 struct Struct_ov017_02192b48_2 {
     unsigned short currentZoneID_0_;
-#if defined(jpn)
-    unsigned char unknown_2_[0x440 - 0x2];
-#else
     unsigned char unknown1_2_[0x420 - 0x2];
-#endif
     Struct_ov017_02192b48* grottoTileMapData_420_;
     unsigned char unknown_424_[0x824 - 0x424];
     Struct_ov017_02192b48_8** pCollisionEntries_824_;

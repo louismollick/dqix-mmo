@@ -3,9 +3,6 @@
 #include "GameState/GameState.h"
 #include "Resource/GameResources.h"
 
-#if defined(jpn)
-#define func_0202ae18 func_0202a9d0
-#endif
 
 struct LocalWireless_0202b2f0;
 struct LocalWireless_0202c1a4;
@@ -72,11 +69,7 @@ extern "C" ARM void UpdatePlayerLeaveTask_ov017_021b11d8(void* task, void* queue
         return;
     }
     if (step == 1) {
-#if defined(jpn)
-        Struct_ov017_021b11d8* receiveSlot = (Struct_ov017_021b11d8*)((char*)GameState::GetInstance() + 0x7280);
-#else
         Struct_ov017_021b11d8* receiveSlot = (Struct_ov017_021b11d8*)((char*)GameState::GetInstance() + 0x74c0);
-#endif
         for (int i = 0; i < 3; i++, receiveSlot++) {
             if (receiveSlot->senderId_6_ < 4) {
                 continue;

@@ -6,11 +6,7 @@ struct PartyMemberData_02061bd8 {
 };
 
 struct PartyMember_0205faf4_11 {
-#if defined(jpn)
-    unsigned char unknown_0_[0x144];
-#else
     unsigned char unknown1_0_[0x150];
-#endif
     struct PartyMemberData_02061bd8* pPartyMemberData_150_;
 };
 

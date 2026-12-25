@@ -20,11 +20,7 @@ struct Struct_ov023_021e0414_2 {
     char unknown_0_[0x48];
     ItemTable_0201099c_10* unknown_48_;
     Struct_ov023_021e0414* unknown_4c_;
-#if defined(jpn)
-    char unknown_50_[0x6b8 - 0x50];
-#else
     char unknown1_50_[0x73c - 0x50];
-#endif
 
     int unknown_73c_;
     char unknown_740_[0x770 - 0x740];

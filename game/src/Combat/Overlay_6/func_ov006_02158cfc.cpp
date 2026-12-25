@@ -1,9 +1,4 @@
-#if defined(jpn)
-#define R(j,u) (j)
-#define func_ov006_0215f3d8 func_ov006_021607f8
-#else
 #define R(j,u) (u)
-#endif
 #include <globaldefs.h>
 
 struct Struct_ov006_02158cfc { char unknown_0_[0x1c]; Struct_ov006_02158cfc *unknown_1c_; };

@@ -1,10 +1,6 @@
 #include <globaldefs.h>
 
-#if defined(jpn)
-#define REGION_OFFSET_0 0x21c
-#else
 #define REGION_OFFSET_0 0x2a0
-#endif
 
 #include "GameState/GameState.h"
 

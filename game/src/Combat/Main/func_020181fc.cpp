@@ -1,9 +1,5 @@
 #include <globaldefs.h>
-#if defined(jpn)
-enum { Enum_020181fc_2092 = 0x84c, Enum_020181fc_952 = 0x3d8, Enum_020181fc_1052 = 0x43c, Enum_020181fc_104 = 0x88, Enum_020181fc_2084 = 0x844 };
-#else
 enum { Enum_020181fc_2092 = 0x82c, Enum_020181fc_952 = 0x3b8, Enum_020181fc_1052 = 0x41c, Enum_020181fc_104 = 0x68, Enum_020181fc_2084 = 0x824 };
-#endif
 #include "Memory/SafeAllocator.h"
 
 struct Struct_020181fc {

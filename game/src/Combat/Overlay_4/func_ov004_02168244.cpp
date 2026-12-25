@@ -1,6 +1,3 @@
-#if defined(jpn)
-#define func_ov004_02167b78 func_ov004_02168074
-#endif
 #include <globaldefs.h>
 
 extern "C" void func_ov004_02167b78(void* arg0, int arg1);

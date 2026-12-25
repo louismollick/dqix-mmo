@@ -4,24 +4,11 @@
 #include "NitroSDK/OverlayId.h"
 #include "Input/Input.h"
 
-#if defined(jpn)
-#define func_020d6c00 func_020d8608
-#endif
-
-#if defined(jpn)
-#define func_02046708 func_02047528
-#endif
-
-#if defined(jpn)
-#define func_0202ae18 func_0202a9d0
-#endif
 
 
-#if defined(jpn)
-enum { Enum_ov017_021a51a4_14032 = 0x34c0, Enum_ov017_021a51a4_14036 = 0x34c4, Enum_ov017_021a51a4_14076 = 0x34ec, Enum_ov017_021a51a4_14080 = 0x34f0, Enum_ov017_021a51a4_14108 = 0x350c, Enum_ov017_021a51a4_14112 = 0x3510, Enum_ov017_021a51a4_15180 = 0x392c, Enum_ov017_021a51a4_15184 = 0x3930, Enum_ov017_021a51a4_15216 = 0x3950, Enum_ov017_021a51a4_15220 = 0x3954, Enum_ov017_021a51a4_16832 = 0x3fa0, Enum_ov017_021a51a4_16836 = 0x3fa4, Enum_ov017_021a51a4_17124 = 0x40c4, Enum_ov017_021a51a4_396 = 0x180 };
-#else
+
+
 enum { Enum_ov017_021a51a4_14032 = 0x36d0, Enum_ov017_021a51a4_14036 = 0x36d4, Enum_ov017_021a51a4_14076 = 0x36fc, Enum_ov017_021a51a4_14080 = 0x3700, Enum_ov017_021a51a4_14108 = 0x371c, Enum_ov017_021a51a4_14112 = 0x3720, Enum_ov017_021a51a4_15180 = 0x3b4c, Enum_ov017_021a51a4_15184 = 0x3b50, Enum_ov017_021a51a4_15216 = 0x3b70, Enum_ov017_021a51a4_15220 = 0x3b74, Enum_ov017_021a51a4_16832 = 0x41c0, Enum_ov017_021a51a4_16836 = 0x41c4, Enum_ov017_021a51a4_17124 = 0x42e4, Enum_ov017_021a51a4_396 = 0x18c };
-#endif
 
 struct LocalWireless_0202b2f0;
 struct GlobalFlags_02012de8;
@@ -167,17 +154,11 @@ extern "C" ARM void UpdateFieldMenuButtons_ov017_021a51a4(Struct_ov017_021a51a4_
         return;
     }
     grotto = (unsigned char*)gameState->GetGrottoStruct();
-#if !defined(jpn)
     Struct_ov017_021d6a80 buttonLeftEdges = data_ov017_021d6a80;
     language = func_0200fb08((Struct_02000c9c_8*)GameState::GetInstance());
-#endif
     int isPutMapAwayTouched;
     if (g_touchInput.isRepeatValid_ && g_touchInput.currentReading_.isHeld &&
-#if defined(jpn)
-        0xb0 <= touchX
-#else
         buttonLeftEdges.leftEdges_0_[language - 1] <= touchX
-#endif
          && touchX <= 0xf8 && touchY >= 0xa2 && touchY <= 0xb2) {
         isPutMapAwayTouched = 1;
     } else {

@@ -1,36 +1,6 @@
 #include <globaldefs.h>
 #include "std_library_functions.h"
 
-#if defined(jpn)
-#define func_020d2ff0 func_020d4a54
-#endif
-#if defined(jpn)
-#include "Resource/MessageSystem.h"
-extern "C" unsigned short* func_0206c730(void*, unsigned short, unsigned short*);
-extern "C" void ResetMessageWindow_02043204(char*);
-extern "C" void CloseMessageWindow_02043124(void*);
-extern "C" void ReleaseMessageTextGlyphs_0206b104(void*);
-extern "C" void CopyMessagePage_0206aa28(void*);
-
-// JPN: func_0206cbe8
-extern "C" ARM void func_0206cbe8(void* arg0, unsigned short arg1, unsigned short* arg2) {
-    MessageWindow_02021b84* var0 = static_cast<MessageWindow_02021b84*>(arg0);
-    char* var1 = static_cast<char*>(arg0);
-    unsigned short* var2 = func_0206c730(arg0, arg1, arg2);
-    if (var2 == NULL) {
-        ResetMessageWindow_02043204(var1);
-        CloseMessageWindow_02043124(arg0);
-        return;
-    }
-    ReleaseMessageTextGlyphs_0206b104(arg0);
-    memset(var0->pGlyphCodes_4c_, 0, 0x140);
-    memset(var0->unknown_1c_, 0, 0x140);
-    var0->unknown_24_ = var2;
-    var0->unknown_20_ = var2;
-    CopyMessagePage_0206aa28(arg0);
-    var0->messageState_9a0_ = 5;
-}
-#else
 
 extern "C" void* FindControlCode_0206ac94(void* window);
 extern "C" void ResetMessageWindow_02043204(char* window);
@@ -73,4 +43,3 @@ extern "C" ARM void func_0206b2c8(Struct_020678bc* arg0, int, void*) {
     memcpy(arg0->unknown_50_, arg0->unknown_60_, var1);
 }
 
-#endif

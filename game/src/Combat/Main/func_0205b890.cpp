@@ -57,17 +57,11 @@ extern "C" ARM void BuildCanvasRectsFromMetatile_0205b890(CanvasRect_0205b1ac* r
             firstY = y;
             firstCharacterIndex = characterIndex;
         }
-#if defined(jpn)
-        rects[i].characterOffset_0_ = characterIndex - firstCharacterIndex;
-        rects[i].x_4_ = x - firstX;
-        rects[i].y_6_ = y - firstY;
-#else
         rects[i].characterOffset_0_ = (characterIndex - firstCharacterIndex) << 5;
         x -= firstX;
         y -= firstY;
         rects[i].x_4_ = x;
         rects[i].y_6_ = y;
-#endif
         rects[i].width_8_ = width;
         rects[i].height_a_ = height;
     }

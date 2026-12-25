@@ -43,11 +43,7 @@ struct Struct_ov017_021d069c_2 {
 
 // USA: func_ov017_021d069c
 extern "C" ARM void func_ov017_021d069c(int arg0, struct Struct_ov017_021d069c* arg1, int arg2, unsigned char* arg3, struct LocalWireless_0202c1a4* arg4) {
-#if defined(jpn)
- enum {Enum_ov017_021d069c_1844=0x524};
-#else
  enum {Enum_ov017_021d069c_1844=0x734};
-#endif
     GetZone3D_02012fe4();
     unsigned char* var0 = *(unsigned char**)((char*)arg3 + 0x3000 + Enum_ov017_021d069c_1844);
     if (IsNotLocalWirelessGuest_0202c508(arg4)) {

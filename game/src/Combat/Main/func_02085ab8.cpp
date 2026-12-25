@@ -23,11 +23,7 @@ struct Struct_020e8c00 {
 };
 extern struct Struct_020e8c00 data_020e8c00[];
 
-#if defined(jpn)
-enum { Enum_02085ab8_2296 = 0x860 };
-#else
 enum { Enum_02085ab8_2296 = 0x8f8 };
-#endif
 
 // USA: GetSkillCritRateBonus_02085ab8
 extern "C" ARM int GetSkillCritRateBonus_02085ab8(unsigned char* memberData, struct Struct_02085ab8* actionData) {

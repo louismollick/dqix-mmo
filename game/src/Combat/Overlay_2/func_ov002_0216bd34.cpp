@@ -2,11 +2,7 @@
 #include <globaldefs.h>
 #include "Input/Input.h"
 
-#if defined(jpn)
-#define RG(u, j) (j)
-#else
 #define RG(u, j) (u)
-#endif
 
 struct TextWindowManager_0205de24_2;
 struct Struct_0205c570;
@@ -59,12 +55,8 @@ extern "C" ARM void func_ov002_0216bd34(char *arg0) {
                     if (FindItemData_020dedd0((struct ItemTable_0201099c_10 *) (arg0 + RG(0x3ec + 0x400, 0x750)),
                                                                           (short) var3) == NULL)
                         break;
-#if defined(jpn)
-                    *(unsigned short *) (var0 + 0x6f00 + 0x9c) = var3;
-#else
                     *(unsigned short *) (var0 + 0x7100 + 0xdc) = var3;
                     *(unsigned short *) (var0 + 0x7f00 + 0x58) = var3;
-#endif
                     if (var3 <= 0) break;
                     *(short *) (var0 + RG(0x7100 + 0xde, 0x6f00 + 0x9e)) = var2;
                     if (var2 < 0) break;
@@ -93,12 +85,8 @@ extern "C" ARM void func_ov002_0216bd34(char *arg0) {
         }
         if (!var4) {
             char *var7                                 = (char *) GameState::GetInstance();
-#if defined(jpn)
-            *(unsigned short *) (var7 + 0x6f00 + 0x9c) = 0;
-#else
             *(unsigned short *) (var7 + 0x7100 + 0xdc) = 0;
             *(unsigned short *) (var7 + 0x7f00 + 0x58) = 0;
-#endif
             *(short *) (var7 + RG(0x7100 + 0xde, 0x6f00 + 0x9e))          = -1;
             *(short *) (var7 + RG(0x7100 + 0xe0, 0x6f00 + 0xa0))          = -1;
         }

@@ -1,8 +1,4 @@
-#if defined(jpn)
-#define LOW_REGION(j, u) (j)
-#else
 #define LOW_REGION(j, u) (u)
-#endif
 #include <globaldefs.h>
 #include <std_library_functions.h>
 #include <GameState/GameState.h>
@@ -81,10 +77,6 @@ struct Struct_ov005_02158b3c_5 {
     unsigned char messageCode_3dd1_;
 };
 
-#if defined(jpn)
-extern "C" void func_020de968(int arg0, char* arg1);
-extern "C" void SetMessageString_02046574(void*, int, char*);
-#endif
 
 // USA: BuildEquipMenuMessage_ov005_02158b3c
 extern "C" ARM int BuildEquipMenuMessage_ov005_02158b3c(void* equipMenuUI, void* textBuffer) {
@@ -92,18 +84,11 @@ extern "C" ARM int BuildEquipMenuMessage_ov005_02158b3c(void* equipMenuUI, void*
     Struct_ov005_02158b3c_2* messageWindow = (Struct_ov005_02158b3c_2*)GetMessageWindow_020421a0();
     ClearMessageParams_02046380(messageWindow);
     GameState* gameState = GameState::GetInstance();
-#if defined(jpn)
-    int memberIndex = ((Struct_ov005_02158b3c_6*)GetEquipMenu_ov017_021a193c((int*)GetGameResources()->unknown_ptr_array_36fc[3]))->memberIndex_4fc_;
-#else
     Struct_ov005_02158b3c_6* equipMenu = (Struct_ov005_02158b3c_6*)GetEquipMenu_ov017_021a193c((int*)GetGameResources()->unknown_ptr_array_36fc[3]);
     int memberIndex = equipMenu->memberIndex_4fc_;
-#endif
     Struct_ov005_02158b3c_7* member = (Struct_ov005_02158b3c_7*)GetPartyMemberBaseByIndex_0200ff1c(gameState, memberIndex);
     if (member == 0) return 0;
 
-#if defined(jpn)
-    SetMessageString_02046574(messageWindow, 1, *(char**)((char*)member + 0x134));
-#else
     Struct_ov005_02158b3c_3 memberNoun;
     InitPartyMemberNoun_020e4bf4(&memberNoun, memberIndex);
     messageWindow->pTargetNoun_10_ = &memberNoun;
@@ -115,36 +100,21 @@ extern "C" ARM int BuildEquipMenuMessage_ov005_02158b3c(void* equipMenuUI, void*
     itemNoun.pSingularText_0_ = itemNameBuffers.singularText_80_;
     itemNoun.pPluralText_4_ = itemNameBuffers.pluralText_0_;
 
-#endif
     Struct_ov005_02158b3c_5* menuUI = (Struct_ov005_02158b3c_5*)equipMenuUI;
     if (menuUI->flags_3dcc_ & 0x8000) {
         unsigned char equipmentSlot = func_ov005_0215a930(equipMenuUI, menuUI->categoryIndex_3dbc_);
         Struct_ov005_02158b3c* equippedItem = (Struct_ov005_02158b3c*)((char*)member->pPartyMemberData_150_ + 0x194) + equipmentSlot;
         if (equippedItem) {
             ClearMessageParams_02046380(messageWindow);
-#if defined(jpn)
-            char equippedItemName[0x40];
-            __clear(equippedItemName, 0x40);
-            func_020de968(equippedItem->itemId_18_, equippedItemName);
-            SetMessageString_02046574(messageWindow, 0, equippedItemName);
-#else
             func_020dcf7c(equippedItem->itemId_18_, &itemNoun);
             messageWindow->pItemNoun_18_ = &itemNoun;
-#endif
         }
         menuUI->flags_3dcc_ &= ~0x8000;
     } else {
         signed char selectedCell = menuUI->selectionIndex_3dbb_;
         short itemId = menuUI->itemSlots_2d90_[selectedCell].itemId_0_;
-#if defined(jpn)
-        char itemName[0x40];
-        __clear(itemName, 0x40);
-        func_020de968(itemId, itemName);
-        SetMessageString_02046574(messageWindow, 0, itemName);
-#else
         func_020dcf7c(itemId, &itemNoun);
         messageWindow->pItemNoun_18_ = &itemNoun;
-#endif
     }
 
     int wrapWidth = 0xe3;
@@ -172,13 +142,11 @@ extern "C" ARM int BuildEquipMenuMessage_ov005_02158b3c(void* equipMenuUI, void*
     if (stringId >= 0) {
         sprintf((char*)textBuffer, ((char*)((StringList*)(&menuUI->stringList_df8_))->GetString(stringId)));
     }
-#if !defined(jpn)
     char wrappedText[0x800];
     __clear(wrappedText, 0x800);
     func_02046608(messageWindow, 10, (const char*)textBuffer, wrappedText, wrapWidth, 0, 0);
     sprintf((char*)textBuffer, wrappedText);
 
-#endif
     if (stringId >= 0x2af8) {
         if (stringId <= 0x2afe) return 1;
     }

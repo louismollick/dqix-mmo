@@ -2,9 +2,6 @@
 #include "Resource/ActionDataTables.h"
 #include "std_library_functions.h"
 
-#if defined(jpn)
-#define func_02053c6c func_02054fe4
-#endif
 
 struct Struct_02010088;
 extern "C" int func_02053c6c(unsigned char* arg0);

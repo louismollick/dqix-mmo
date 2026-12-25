@@ -6,24 +6,13 @@
 #include "Graphics/BGLayer.h"
 #include "Graphics/OBJSpriteSet.h"
 
-#if defined(jpn)
-#define func_020de848 func_020e01c4
-#endif
 
-#if defined(jpn)
-#define func_0202ae18 func_0202a9d0
-#endif
 
 struct TextWindowManager_0205cfd4 { char unknown_0_[0xbc]; };
 struct KeyMenuCursor_0205bef8 { char unknown_0_[0x40]; };
 struct CallToArms_02092aa4 { char unknown_0_[0x3c]; };
-#if defined(jpn)
-struct Struct_0203c0cc { char unknown_0_[0x38]; };
-enum { Enum_ov000_021723a8_1096 = 0x488, Enum_ov000_021723a8_9 = 5 };
-#else
 struct Struct_0203c0cc { char unknown_0_[0x18]; };
 enum { Enum_ov000_021723a8_1096 = 0x448, Enum_ov000_021723a8_9 = 9 };
-#endif
 
 extern "C" void func_020de848(void* arg0);
 extern "C" void InitTextWindowManager_0205cfd4(struct TextWindowManager_0205cfd4* windowManager);
@@ -109,9 +98,7 @@ struct Struct_ov000_021723a8 {
     int pAllocator_1af0_;
     char unknown_1af4_[4];
     SafeAllocator allocator_1af8_;
-#if !defined(jpn)
     struct Struct_0203c0cc enemyGroupNameTexts_1b0c_[3];
-#endif
     struct Struct_0203c0cc waitingText_1b54_;
     struct Struct_0203c0cc allTargetsText_1b6c_;
     struct Struct_0203c0cc labelTexts_1b84_[Enum_ov000_021723a8_9];
@@ -239,11 +226,9 @@ extern "C" ARM void InitBattleUI_ov000_021723a8(struct Struct_ov000_021723a8* ba
     for (int i = 0; i < Enum_ov000_021723a8_9; i++) {
         func_0203c0cc(&battleUI->labelTexts_1b84_[i]);
     }
-#if !defined(jpn)
     for (int i = 0; i < 3; i++) {
         func_0203c0cc(&battleUI->enemyGroupNameTexts_1b0c_[i]);
     }
-#endif
     for (int i = 0; i < 8; i++) {
         func_0203c0cc(&battleUI->enemyNameTexts_1c5c_[i]);
     }

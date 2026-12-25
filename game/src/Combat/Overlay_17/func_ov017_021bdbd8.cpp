@@ -1,9 +1,5 @@
 #include <globaldefs.h>
-#if defined(jpn)
-#define REGION_FIELD 0x11c
-#else
 #define REGION_FIELD 0x33c
-#endif
 
 struct Struct_ov017_021bdbd8 { char unknown_0_[REGION_FIELD]; int unknown_33c_; };
 

@@ -3,9 +3,6 @@
 #include <NitroSDK/Matrix.h>
 #include <std_library_functions.h>
 
-#if defined(jpn)
-#define func_020100bc func_0200ff18
-#endif
 
 struct Struct_ov001_02158ae4 { int unknown_0_; };
 struct Struct_ov001_02158ae4_2 { Struct_ov001_02158ae4* unknown_0_; Struct_ov001_02158ae4* unknown_4_; };

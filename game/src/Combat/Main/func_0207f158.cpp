@@ -56,10 +56,8 @@ extern "C" ARM int RunAppendMenuLayoutTextEntryCommand_0207f158(Script::Paramete
     textEntry.unknown_24_ = -1;
     textEntry.offsetX_28_ = 0;
     textEntry.flags_2a_ = 0;
-#if !defined(jpn)
     textEntry.wrapWidth_2b_ = 0;
     textEntry.lineHeight_2c_ = 0;
-#endif
     textEntry.textId_4_ = params[0].ToInt();
     textEntry.x_6_ = params[1].ToInt();
     textEntry.y_8_ = params[2].ToInt();

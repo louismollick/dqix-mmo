@@ -1,25 +1,8 @@
-#if defined(jpn)
-#define data_ov026_021de7fa data_ov026_021ded16
-#define data_ov026_021de802 data_ov026_021ded1e
-#define data_ov026_021de812 data_ov026_021ded2e
-#define data_ov026_021de822 data_ov026_021ded3e
-#define data_ov026_021def00 data_ov026_021df660
-#define func_ov000_02171ffc func_ov000_02173834
-#endif
 #include <globaldefs.h>
 #include "Graphics/SPRSprite.h"
 
-#if defined(jpn)
-#define func_02053c6c func_02054fe4
-#endif
 
-#if defined(jpn)
-#define func_0202ec84 func_0202e7f4
-#endif
 
-#if defined(jpn)
-#define func_020100bc func_0200ff18
-#endif
 
 struct GameState;
 struct Struct_ov000_02161e30;
@@ -63,27 +46,15 @@ struct Struct_ov026_021dddcc_2 {
 };
 
 struct BattleScene_ov000_02160da0 {
-    #if defined(jpn)
-    char unknown_0_[0x218];
-#else
     char unknown1_0_[0x29c];
-#endif
     Struct_ov000_02161e30* pBattle_29c_;
     char unknown_2a0_[0xc08];
     int unknown_ea8_;
     int step_eac_;
-    #if defined(jpn)
-    char unknown_e2c_[0x28f0];
-#else
     char unknown_eb0_[0x28b0];
-#endif
     char unknown_3760_[0x17c];
     int selectedMemberIndex_38dc_;
-    #if defined(jpn)
-    char unknown_389c_[0x1f54];
-#else
     char unknown_38e0_[0x1d20];
-#endif
     Struct_ov026_021dddcc_2 cursorSprites_5600_[2];
     char unknown_5710_[0x2002];
     signed char unknown_7712_;

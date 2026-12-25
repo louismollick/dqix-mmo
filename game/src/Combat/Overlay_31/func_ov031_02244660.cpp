@@ -8,9 +8,6 @@ extern unsigned char g_fileScratchSpace[0x30000];
 #include "Filesystem/FileIO.h"
 #include "std_library_functions.h"
 
-#if defined(jpn)
-#define func_020d6c00 func_020d8608
-#endif
 
 struct Struct_ov031_022114fc;
 struct Struct_ov031_02211658;
@@ -25,15 +22,9 @@ struct Struct_02245528;
 struct GlobalFlags_02038598_4;
 extern Struct_ov031_02291e68 gWifiAccountRecord_ov031_02291e68;
 extern unsigned char data_ov031_02291e04[];
-#if defined(jpn)
-static const int kSessionSaveOffset = 0x6120;
-static const int kIdentityValueOffset = 0x34;
-static const int kTransferDoneOffset = 0x20;
-#else
 static const int kSessionSaveOffset = 0x6380;
 static const int kIdentityValueOffset = 0x10;
 static const int kTransferDoneOffset = 0x30;
-#endif
 extern "C" int func_ov031_02211764(int*, int*);
 extern "C" void func_ov031_02211820();
 extern "C" int VerifyWifiAccountRecord_ov031_0221156c(void*);
@@ -85,7 +76,7 @@ extern "C" ARM void RunAdventureLogUpload_ov031_02244660(Struct_02245528* wirele
         } else if (!func_ov031_02211608(&gWifiAccountRecord_ov031_02291e68)) {
             func_ov031_022114fc((Struct_ov031_022114fc*)&gWifiAccountRecord_ov031_02291e68, 0x5944514a);
         }
-        int accountId = func_ov031_022115d0(&gWifiAccountRecord_ov031_02291e68);
+        int accountId; accountId = func_ov031_022115d0(&gWifiAccountRecord_ov031_02291e68);
         (*(int*)(data_ov031_02291e04 + kIdentityValueOffset)) = accountId;
         func_ov031_02211020(0x3f6, accountId);
         func_ov031_022110f0(func_ov031_0224342c);

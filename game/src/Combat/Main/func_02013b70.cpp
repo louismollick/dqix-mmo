@@ -61,7 +61,3 @@ extern "C" ARM void CreatePotsAndBarrels_02013b70(Zone3D* zone, SafeAllocator* a
     func_02013d24(zone);
 }
 
-void force_emission_of_vector3_copy_assignment_operator(Vector3fix* a)
-{
-    *a = *a;
-}

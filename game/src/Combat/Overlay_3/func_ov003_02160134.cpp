@@ -1,16 +1,6 @@
 #include <globaldefs.h>
 #include "Graphics/OBJSpriteSet.h"
 
-#if defined(jpn)
-enum { Enum_ov003_02160134_1187 = 0x2cb };
-enum { Enum_ov003_02160134_804 = 0x20c };
-enum { Enum_ov003_02160134_912 = 0x278 };
-enum { Enum_ov003_02160134_820 = 0x21c };
-enum { Enum_ov003_02160134_792 = 0x200 };
-enum { Enum_ov003_02160134_1124 = 0x28c };
-enum { Enum_ov003_02160134_908 = 0x274 };
-enum { Enum_ov003_02160134_1120 = 0x288 };
-#else
 enum { Enum_ov003_02160134_1187 = 0x4a3 };
 enum { Enum_ov003_02160134_804 = 0x324 };
 enum { Enum_ov003_02160134_912 = 0x390 };
@@ -19,7 +9,6 @@ enum { Enum_ov003_02160134_792 = 0x318 };
 enum { Enum_ov003_02160134_1124 = 0x464 };
 enum { Enum_ov003_02160134_908 = 0x38c };
 enum { Enum_ov003_02160134_1120 = 0x460 };
-#endif
 
 struct MenuLayout_0207fcb8;
 extern "C" void ClearMenuLayoutBGScreenData_0207fcb8(struct MenuLayout_0207fcb8* menuLayout);

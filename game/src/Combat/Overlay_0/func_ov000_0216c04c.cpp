@@ -27,7 +27,7 @@ extern "C" ARM int func_ov000_0216c04c(struct Struct_0201c1c8* arg0) {
     var0->unknown_0_ = 0;
     var0->unknown_4_ = 0;
     var0->unknown_0_ = 0x59;
-    struct Struct_0201d530* var1 = (extern Struct_0201d530*)((Script::Parameter*)((struct Struct_0201d530*)arg0))->ToVec3fix((Vector3i*)var0->unknown_8_);
+    struct Struct_0201d530* var1 = (Struct_0201d530*)((Script::Parameter*)((struct Struct_0201d530*)arg0))->ToVec3fix((Vector3i*)var0->unknown_8_);
     var0->unknown_14_[0] = (int)(4096.0f * ((Script::Parameter*)(var1 + 0))->ToFloat());
     var0->unknown_14_[1] = (int)(4096.0f * ((Script::Parameter*)(var1 + 1))->ToFloat());
     var0->unknown_14_[2] = (int)(4096.0f * ((Script::Parameter*)(var1 + 2))->ToFloat());

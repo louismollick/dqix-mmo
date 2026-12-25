@@ -1,9 +1,5 @@
 #include <globaldefs.h>
-#if defined(jpn)
-enum { Enum_0202b000_1342 = 0x753e - 0x6fc0 };
-#else
 enum { Enum_0202b000_1342 = 0x74fe - 0x6fc0 };
-#endif
 #include "GameState/GameState.h"
 #include "NitroSDK/ProcessorContext.h"
 

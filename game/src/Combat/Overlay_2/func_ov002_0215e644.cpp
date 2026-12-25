@@ -3,9 +3,6 @@
 #include "Resource/GameResources.h"
 #include "Resource/StringList.h"
 
-#if defined(jpn)
-#define func_02053c6c func_02054fe4
-#endif
 
 struct Struct_02046574_2;
 struct MessageWindow_020465c0;

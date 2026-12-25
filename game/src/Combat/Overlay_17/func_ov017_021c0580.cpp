@@ -17,11 +17,7 @@ extern "C" void PrependToQueue_020469f8(Queue_020469f8* queue, QueueNode_020469f
 
 // USA: OpenBattleRecordsList_ov017_021c0580
 extern "C" ARM void OpenBattleRecordsList_ov017_021c0580(Struct_ov017_021c0580* recordsMenu, int listId, char* fileName, int setupFunction) {
-#if defined(jpn)
- enum {Enum_ov017_021c0580_15180=0x392c, Enum_ov017_021c0580_14076=0x34ec};
-#else
  enum {Enum_ov017_021c0580_15180=0x3b4c, Enum_ov017_021c0580_14076=0x36fc};
-#endif
     void* resources = GetGameResources();
     Queue_020469f8* queue;
     unsigned char* menuTask = *(unsigned char**)((char*)resources + Enum_ov017_021c0580_15180);

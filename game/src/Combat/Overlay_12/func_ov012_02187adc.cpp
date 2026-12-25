@@ -30,30 +30,12 @@ struct Struct_02000c9c_48
 
 struct Struct_02000c9c_49
 {
-#if defined(jpn)
-    char unknown_0_[0x3c];
-#else
     char unknown1_0_[0x29c];
-#endif
     Struct_02000c9c_48 unknown_29c_;
 };
 
 struct Struct_ov012_02187adc
 {
-#if defined(jpn)
-    char unknown1_0_[0x90];
-    char unknown_ac_[0x1340 - 0x90];
-    unsigned char step_1370_;
-    unsigned char activeWindowId_1371_;
-    char unknown_1342_[0x1368 - 0x1342];
-    unsigned char isCursorShown_13a0_;
-    char unknown_1369_[0x1370 - 0x1369];
-    signed char pressedArrowIndex_13a8_;
-    signed char unknown_13a9_;
-    unsigned char unknown_13aa_;
-    unsigned char enabledArrowFlags_13ab_;
-    char unknown_1374_[0x1454 - 0x1374];
-#else
     char unknown_0_[0xac];
     char unknown_ac_[0x1370 - 0xac];
     unsigned char step_1370_;
@@ -66,7 +48,6 @@ struct Struct_ov012_02187adc
     unsigned char unknown_13aa_;
     unsigned char enabledArrowFlags_13ab_;
     char unknown_13ac_[0x13fc - 0x13ac];
-#endif
     unsigned short birthYear_13fc_;
     unsigned char birthMonth_13fe_;
     unsigned char birthDay_13ff_;
@@ -95,16 +76,6 @@ extern "C" void CloseTextWindows_0205d6a0(TextWindowManager_0205d6a0* windowMana
 extern "C" void ConfigureProfileMenuCursors_ov023_021e6e60(Struct_ov012_02187adc* menu);
 extern "C" void func_ov012_0218943c(Struct_ov012_02187adc* arg0);
 
-#if defined(jpn)
-extern "C" void func_ov023_021e65e8(Struct_ov012_02187adc* arg0);
-extern "C" void func_ov023_021e655c(Struct_ov012_02187adc* arg0);
-extern "C" void RebuildProfileWindowText_ov012_02185bf0(Struct_ov012_02187adc* arg0, unsigned char arg1, int arg2);
-extern "C" void func_ov012_0218bba0(Struct_ov012_02187adc* arg0, int arg1, int arg2);
-extern "C" int IsProfileMenuConfirmPressed_ov023_021e6de4(Struct_ov012_02187adc* arg0);
-extern "C" void func_ov012_02189d18(Struct_ov012_02187adc* arg0);
-#define func_ov012_0218adac(self, a, d, k) func_ov012_0218bba0(self, a, d)
-#define func_ov012_0218943c func_ov012_02189d18
-#endif
 
 extern "C" char gSoundEffectManager_02108760[];
 extern "C" const Struct_ov012_0218af9e data_ov012_0218af9e;
@@ -186,30 +157,17 @@ extern "C" ARM void func_ov012_02187adc(Struct_ov012_02187adc* arg0)
             }
             arg0->unknown_13a9_ = 0;
         }
-#if defined(jpn)
-        else if (g_keyManager.TestKeysPressed(0x10) || IsTextWindowTouched_0205df38(arg0->unknown_ac_, 9))
-        {
-            func_ov023_021e65e8(arg0);
-#else
         else if (g_keyManager.TestKeysPressed(0x20) || IsTextWindowTouched_0205df38(arg0->unknown_ac_, 9))
         {
             SetActiveBirthDateWindow_ov023_021e6378(arg0, 9, 1, 1, 0);
-#endif
             var0 = 1;
             var1 = 0;
             RebuildProfileWindowText_ov012_02185bf0(arg0, 8, 1);
         }
-#if defined(jpn)
-        else if (g_keyManager.TestKeysPressed(0x20) || IsTextWindowTouched_0205df38(arg0->unknown_ac_, 7))
-        {
-            GameState::GetInstance();
-            func_ov023_021e655c(arg0);
-#else
         else if (g_keyManager.TestKeysPressed(0x10) || IsTextWindowTouched_0205df38(arg0->unknown_ac_, 7))
         {
             GameState::GetInstance();
             SetActiveBirthDateWindow_ov023_021e6378(arg0, 7, 0, 1, 1);
-#endif
             var0 = 1;
             var1 = 0;
             RebuildProfileWindowText_ov012_02185bf0(arg0, 8, 1);

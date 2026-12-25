@@ -1,11 +1,6 @@
 #include <globaldefs.h>
 #include "Graphics/BGLayer.h"
-#if defined(jpn)
-
-#define LOW_REGION(j, u) (j)
-#else
 #define LOW_REGION(j, u) (u)
-#endif
 
 
 struct Struct_ov005_02153954 {

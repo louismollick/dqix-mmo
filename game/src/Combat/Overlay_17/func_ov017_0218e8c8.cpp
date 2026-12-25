@@ -2,9 +2,6 @@
 #include "GameState/GameState.h"
 #include "Resource/Brightness.h"
 
-#if defined(jpn)
-#define func_ov017_021b8478 func_ov017_021b8988
-#endif
 
 struct Struct_ov017_0218e8c8 {
     unsigned char unknown_0_[2];
@@ -13,18 +10,10 @@ struct Struct_ov017_0218e8c8 {
 };
 
 struct Struct_ov017_0218e8c8_2 {
-#if defined(jpn)
-    unsigned char unknown_0_[0x3508];
-#else
     unsigned char unknown1_0_[0x3718];
-#endif
 
     Struct_ov017_0218e8c8* pBattleManager_3718_;
-#if defined(jpn)
-    unsigned char unknown_350c_[0x3910 - 0x350c];
-#else
     unsigned char unknown_371c_[0x3b30 - 0x371c];
-#endif
 
     Struct_ov017_0218e8c8* pPlayerJoinTask_3b30_;
 };
@@ -42,11 +31,7 @@ extern "C" void DrawPartyMemberShadow_ov017_0218dba0(int memberIndex);
 
 // USA: DrawPartyMembers_ov017_0218e8c8
 extern "C" ARM void DrawPartyMembers_ov017_0218e8c8(Struct_ov017_0218e8c8_2* gameResources, int zoneId, int drawPass) {
-#if defined(jpn)
- enum {Enum_ov017_0218e8c8_2112=0x860};
-#else
  enum {Enum_ov017_0218e8c8_2112=0x840};
-#endif
     GameState* gameState = GameState::GetInstance();
     char* zone = GetZone3D_02012fe4();
     int isQuestersRest = 0;

@@ -9,14 +9,8 @@
 #include "Resource/PAC.h"
 #include "Resource/StringList.h"
 
-#if defined(jpn)
-#define REGIONAL_OFFSET(jp, us) jp
-#define data_ov002_0216c96c data_ov002_0216cfc0
-enum { Enum_ov002_0215624c_43 = 0x2e };
-#else
 #define REGIONAL_OFFSET(jp, us) us
 enum { Enum_ov002_0215624c_43 = 0x2b };
-#endif
 
 struct Struct_ov002_02155960_2;
 struct Struct_ov002_0215624c_15;
@@ -79,13 +73,8 @@ struct Struct_ov002_0215624c_14 {
 
 struct Struct_ov002_0216c96c {
     unsigned char unknown_0_[4];
-#if defined(jpn)
-    struct Struct_ov002_0215624c_14 priorities_7_;
-    struct Struct_ov002_0215624c_14 bgIndices_4_;
-#else
     struct Struct_ov002_0215624c_14 bgIndices_4_;
     struct Struct_ov002_0215624c_14 priorities_7_;
-#endif
 };
 
 struct Struct_ov002_0215624c_16 {
@@ -95,10 +84,6 @@ struct Struct_ov002_0215624c_16 {
 };
 
 extern struct Struct_ov002_0216c96c data_ov002_0216c96c;
-#if defined(jpn)
-extern char data_ov002_0216d50c[];
-extern char data_ov002_0216d520[];
-#endif
 extern char data_ov002_0216ced4[];
 extern char data_ov002_0216cee8[];
 extern char data_ov002_0216cef8[];
@@ -252,25 +237,14 @@ extern "C" ARM void UpdateFieldMenuLoad_ov002_0215624c(char *menuBytes) {
 
         if (U8(REGIONAL_OFFSET(0x22b5, 0x2485)) != 0) {
             char *gameState                 = (char *) GameState::GetInstance();
-#if defined(jpn)
-            *(short *) (gameState + 0x6f9c) = 0;
-            *(short *) (gameState + 0x6f9e) = -1;
-            *(short *) (gameState + 0x6fa0) = -1;
-#else
             *(short *) (gameState + 0x71dc) = 0;
             *(short *) (gameState + 0x7f58) = 0;
             *(short *) (gameState + 0x71de) = -1;
             *(short *) (gameState + 0x71e0) = -1;
-#endif
         }
 
-#if defined(jpn)
-        S32(REGIONAL_OFFSET(0x1a6c, 0x1ba4)) = loader->QueueLoadFile(data_ov002_0216d50c, 0);
-        S32(REGIONAL_OFFSET(0x1a70, 0x1ba8)) = loader->QueueLoadFile(data_ov002_0216d520, 0);
-#else
         S32(REGIONAL_OFFSET(0x1a6c, 0x1ba4)) = loader->QueueLoadFileInGP2(data_ov002_0216ced4, data_ov002_0216cee8, 0);
         S32(REGIONAL_OFFSET(0x1a70, 0x1ba8)) = loader->QueueLoadFileInGP2(data_ov002_0216cef8, data_ov002_0216cf11, 0);
-#endif
         S32(REGIONAL_OFFSET(0x1a88, 0x1bc0))++;
     } else if (S32(REGIONAL_OFFSET(0x1a88, 0x1bc0)) == 1) {
         unsigned char loadedCount = 0;

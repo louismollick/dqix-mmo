@@ -10,14 +10,7 @@ extern "C" void SetMessageNumber_020465c0(Struct_ov002_02157d40_2*, int, int);
 struct Struct_0201099c_3;
 extern "C" void func_02046608(void *arg0, int arg1, int arg2, int arg3, int arg4, int arg5, unsigned char arg6);
 
-#if defined(jpn)
-#define RG(u, j) (j)
-extern "C" void SetMessageNumberWidth_020465f0(Struct_ov002_02157d40_2*, int, unsigned char);
-extern "C" void SetMessageNumberAlignment_020465d8(Struct_ov002_02157d40_2*, int, unsigned char);
-extern "C" void func_020474a8(void *arg0, int arg1, int arg2, int arg3);
-#else
 #define RG(u, j) (u)
-#endif
 
 struct Struct_020fdcb0 { int unknown_0_; int currMP_4_; char unknown_8_[0x18]; };
 extern Struct_020fdcb0 gPartyStatsCache_020fdcb0[];
@@ -52,19 +45,7 @@ extern "C" ARM void BuildMPRequiredWindowText_ov002_0215f084(void *arg0, int arg
     void *var10 = GetMessageWindow_020421a0();
     ClearMessageParams_02046380();
     SetMessageNumber_020465c0((Struct_ov002_02157d40_2*)var10, 0, var7);
-#if defined(jpn)
-    SetMessageNumberWidth_020465f0((Struct_ov002_02157d40_2*)var10, 0, 3);
-    SetMessageNumberAlignment_020465d8((Struct_ov002_02157d40_2*)var10, 0, 1);
-#endif
     SetMessageNumber_020465c0((Struct_ov002_02157d40_2*)var10, 1, var9->currMP_4_);
-#if defined(jpn)
-    SetMessageNumberWidth_020465f0((Struct_ov002_02157d40_2*)var10, 1, 3);
-    SetMessageNumberAlignment_020465d8((Struct_ov002_02157d40_2*)var10, 1, 0);
-#endif
     int var11 = ((int)((StringList*)((Struct_0201099c_3*)(var0 + RG(0x20, 0x8))))->GetString(0xbb8));
-#if defined(jpn)
-    func_020474a8(var10, 0xa, var11, arg1);
-#else
     func_02046608(var10, 0xa, var11, arg1, 0x100, 0, 0);
-#endif
 }

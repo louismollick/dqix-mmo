@@ -3,9 +3,6 @@
 #include "GameState/Field3b0.h"
 #include "Input/Input.h"
 
-#if defined(jpn)
-#define func_020100bc func_0200ff18
-#endif
 
 extern "C" void EnableCameraFollow_020a2794(void* camera);
 extern "C" void DisableCameraFollow_020a27a0(void* camera);

@@ -5,11 +5,7 @@ struct PotOrBarrel_0201777c {
 };
 
 struct Zone3D_02017098 {
-#if defined(jpn)
-    char unknown_0_[0x496];
-#else
     char unknown1_0_[0x476];
-#endif
     unsigned char potOrBarrelCount_476_;
     char unknown_477_[0x1];
     struct PotOrBarrel_0201777c* pPotsOrBarrels_478_;

@@ -5,11 +5,7 @@
 #include "Graphics/OBJSpriteSet.h"
 #include "Resource/StringList.h"
 
-#if defined(jpn)
-enum { Enum_ov003_0215f9c0_550 = 0x10e };
-#else
 enum { Enum_ov003_0215f9c0_550 = 0x226 };
-#endif
 
 struct StringTable_0201099c_14 {
     char unknown_0_[0x18];
@@ -63,9 +59,7 @@ struct Struct_ov003_0215f9c0 {
     int unknown_390_;
     int unknown_394_;
     int unknown_398_;
-#if !defined(jpn)
     char unknown_39c_[0x45c - 0x39c];
-#endif
     int unknown_45c_;
     int unknown_460_;
     int unknown_464_;

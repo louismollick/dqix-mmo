@@ -9,11 +9,7 @@ extern "C" void QueueNotice_02094030(int*, short, short, signed char);
 
 // USA: func_ov017_0219bf04
 extern "C" ARM void func_ov017_0219bf04(unsigned char arg0, int arg1) {
-#if defined(jpn)
- enum {Enum_ov017_0219bf04_17408=0x4200, Enum_ov017_0219bf04_178=0x2};
-#else
  enum {Enum_ov017_0219bf04_17408=0x4400, Enum_ov017_0219bf04_178=0xb2};
-#endif
 	GameState* var0 = GameState::GetInstance();
 	GameResources* var1 = GetGameResources();
 	func_ov017_0219bcac(arg0);

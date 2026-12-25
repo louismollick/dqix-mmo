@@ -4,13 +4,7 @@
 #include "Input/Input.h"
 #include "Resource/Brightness.h"
 
-#if defined(jpn)
-#define func_0202ae18 func_0202a9d0
-#endif
 
-#if defined(jpn)
-#define func_020100bc func_0200ff18
-#endif
 
 struct LocalWireless_0202b2f0;
 struct Struct_ov017_0218e674;
@@ -37,11 +31,7 @@ extern "C" Object3D* GetWingsObject_ov017_021bdbc0(unsigned char* gameResources)
 
 // USA: MoveFieldPartyMembers_ov017_0218e674
 extern "C" ARM void MoveFieldPartyMembers_ov017_0218e674(unsigned char* gameResources) {
-#if defined(jpn)
- enum {Enum_ov017_0218e674_1844=0x524, Enum_ov017_0218e674_396=0x180};
-#else
  enum {Enum_ov017_0218e674_1844=0x734, Enum_ov017_0218e674_396=0x18c};
-#endif
     GameState* gameState = GameState::GetInstance();
     func_0202ae18();
     if (func_020100bc(gameState) == 0) return;

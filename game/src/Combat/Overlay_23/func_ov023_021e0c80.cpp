@@ -25,11 +25,7 @@ struct Struct_ov023_021e0c80_2 {
 
 // USA: func_ov023_021e0c80
 extern "C" ARM int func_ov023_021e0c80(void* arg0) {
-#if defined(jpn)
- enum {Enum_ov023_021e0c80_1872=0x6cc};
-#else
  enum {Enum_ov023_021e0c80_1872=0x750};
-#endif
     int var0[24];
     short var1[24];
     unsigned char var2[24];
@@ -99,20 +95,12 @@ extern "C" ARM int func_ov023_021e0c80(void* arg0) {
 
     int var17 = (int)BackgroundLoader::GetInstance();
     if (!((BackgroundLoader*)(var17))->GetTaskStatus((int)(*(int*)((char*)arg0 + Enum_ov023_021e0c80_1872)))) {
-#if defined(jpn)
-        return 0xf;
-#else
         goto retf_021e0c80;
-#endif
 
     }
 
     ((BackgroundLoader*)((struct Struct_020534ac*)var17))->GetLoadedFileByID((int)(*(int*)((char*)arg0 + Enum_ov023_021e0c80_1872)), (void**)(&var3), (unsigned int*)(&var4));
-#if defined(jpn)
-    {
-#else
     if (var3 != 0 && var4 != 0) {
-#endif
 
         unsigned short var18 = *(unsigned short*)((char*)arg0 + 0xc2);
         ((StringList*)((char*)arg0 + 0xa4))->LoadSubsetFromMemory((SafeAllocator*)((char*)arg0 + 0x28), (void*)(var3), var4, (const short*)((char*)arg0 + 0xbc), var18);

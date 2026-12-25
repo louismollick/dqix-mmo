@@ -66,31 +66,13 @@ struct Struct_ov003_02165c9c_3 {
 };
 
 struct Struct_ov003_0217f3ec_2 {
-#if defined(jpn)
-    char unknown_0_[0x18];
-#else
     char unknown1_0_[0x10];
-#endif
     Struct_ov003_02165c9c_3 pattyMemberListWindowIds_10_;
 };
 
 extern Struct_ov003_0217f3ec_2 data_ov003_0217f3ec;
 
 struct Struct_ov003_02165c9c_4 {
-#if defined(jpn)
-    char unknown_0_[0x1c4];
-    Struct_0201099c_3 stringList_2dc_;
-    char unknown_1cc_[0x20c - 0x1cc];
-    struct MenuLayout_02080cc0* pMenuLayout_324_;
-    char unknown_210_[0x290 - 0x210];
-    unsigned char genderIconIds_468_[4];
-    char unknown_294_[0x2a8 - 0x294];
-    short selectedMemberId_480_;
-    char unknown_2aa_[0x2c7 - 0x2aa];
-    signed char pageIndex_49f_;
-    char unknown_2c8_[0x2e5 - 0x2c8];
-    unsigned char firstNameTextId_4bd_;
-#else
     char unknown1_0_[0x2dc];
     Struct_0201099c_3 stringList_2dc_;
     char unknown_2e4_[0x324 - 0x2e4];
@@ -105,15 +87,10 @@ struct Struct_ov003_02165c9c_4 {
     signed char pageIndex_49f_;
     char unknown_4a0_[0x4bd - 0x4a0];
     unsigned char firstNameTextId_4bd_;
-#endif
 };
 
 struct Struct_ov003_02165c9c_6 {
-#if defined(jpn)
-    char unknown_0_[0x2a];
-#else
     char unknown1_0_[0x36];
-#endif
     short cursorTextId_36_;
 };
 
@@ -163,19 +140,13 @@ extern "C" ARM void OpenPattyMemberListWindowWithOthers_ov003_02165c9c(Struct_ov
     }
     itemCount = pattyMemberCount + hasOthersRow;
     func_ov003_02166164((Struct_ov003_02165c9c_5*)pattyMenu, itemCount > 4, 1);
-#if !defined(jpn)
     memset(pattyMenu->nameTexts_39c_, 0, sizeof(pattyMenu->nameTexts_39c_));
-#endif
 
     for (i = 0; i < 4; i++) {
         pattyMember = &party->pattyMembers_f80_[pattyMemberIndex];
-#if defined(jpn)
-        SetMenuLayoutTextString_02080f8c((struct MenuLayout_02080f8c*)menuLayout, nameTextId, (int)pattyMember->name_140_);
-#else
         nameTextOffset = i * 0x30;
         func_02042764(pattyMember->name_140_, (char*)pattyMenu->nameTexts_39c_ + nameTextOffset, 1);
         SetMenuLayoutTextString_02080f8c((struct MenuLayout_02080f8c*)menuLayout, nameTextId, (int)&pattyMenu->nameTexts_39c_[0][nameTextOffset]);
-#endif
         if (GetPattyMemberVocation_020865b0((PattyMember_0201099c_16*)pattyMember) != 0) {
             vocationStringId = (short)(GetPattyMemberVocation_020865b0((PattyMember_0201099c_16*)pattyMember) + 0x11);
         }
@@ -195,10 +166,8 @@ extern "C" ARM void OpenPattyMemberListWindowWithOthers_ov003_02165c9c(Struct_ov
                 SetMenuLayoutTextColor_02080cc0(menuLayout, (short)rowTextId, color);
                 ShowMenuLayoutText_02080b40(menuLayout, (short)(unsigned int)rowTextId);
             }
-#if !defined(jpn)
             SetMenuLayoutTextColor_02080cc0(menuLayout, levelLabelTextId, color);
             ShowMenuLayoutText_02080b40(menuLayout, levelLabelTextId);
-#endif
             revocationCount = pattyMember->revocationCounts_f_[GetPattyMemberVocation_020865b0((PattyMember_0201099c_16*)pattyMember)];
             SetMenuLayoutTextStringId_0208103c(menuLayout, revocationTextId, (short)(revocationCount + 100));
             if (revocationCount != 0) {
@@ -210,11 +179,7 @@ extern "C" ARM void OpenPattyMemberListWindowWithOthers_ov003_02165c9c(Struct_ov
                 vocationTextId = i + 0x19;
                 GetMenuLayoutTextOffset_02080828(menuLayout, (short)vocationTextId, &vocationTextX, &vocationTextY);
                 GetMenuLayoutTextSize_020808c8(menuLayout, (short)(unsigned int)vocationTextId, &vocationTextWidth, &vocationTextHeight);
-#if defined(jpn)
-                SetMenuLayoutTextOffset_02080854(menuLayout, revocationTextId, (short)(vocationTextX + vocationTextWidth + 1), (short)(vocationTextY + 2));
-#else
                 SetMenuLayoutTextOffset_02080854(menuLayout, revocationTextId, (short)(vocationTextX + vocationTextWidth + 1), vocationTextY);
-#endif
                 SetMenuLayoutTextColor_02080cc0(menuLayout, revocationTextId, color);
                 ShowMenuLayoutText_02080b40(menuLayout, revocationTextId);
             }
@@ -232,9 +197,7 @@ extern "C" ARM void OpenPattyMemberListWindowWithOthers_ov003_02165c9c(Struct_ov
         pattyMemberIndex++;
         nameTextId = (short)(nameTextId + 1);
         revocationTextId = (short)(revocationTextId + 1);
-#if !defined(jpn)
         levelLabelTextId++;
-#endif
     }
 
     ShowPartyPlanningPageNumber_ov003_0215f5e8(menuLayout, pattyMenu->pageIndex_49f_, itemCount);

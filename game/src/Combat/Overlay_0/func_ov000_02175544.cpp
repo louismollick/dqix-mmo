@@ -32,11 +32,7 @@ struct SpriteAnimationList_0205a330;
 
 // USA: func_ov000_02175544
 extern "C" ARM void func_ov000_02175544(unsigned char* arg0) {
-#if defined(jpn)
-    enum { Enum_ov000_02175544_7538 = 0x1faa, Enum_ov000_02175544_80 = 0x4c };
-#else
     enum { Enum_ov000_02175544_7538 = 0x1d72, Enum_ov000_02175544_80 = 0x50 };
-#endif
     if (!(*(unsigned short*)(arg0 + Enum_ov000_02175544_7538) & 0x100)) return;
 
     TextWindow_0205d0e0* var0 = GetCursorTextWindow_0205d8c4((TextWindowManager_0205d81c*)(arg0 + 0x188));

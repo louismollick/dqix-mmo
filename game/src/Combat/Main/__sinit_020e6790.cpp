@@ -1,25 +1,10 @@
 #include "Graphics/itcm/VRAMStaging.h"
 #include <globaldefs.h>
 
-#if defined(jpn)
-#define func_01ff972c func_01ff9738
-#endif
 
-#if defined(jpn)
-#define func_01ff9718 func_01ff9724
-#endif
 
-#if defined(jpn)
-#define func_01ff96fc func_01ff9708
-#endif
 
-#if defined(jpn)
-#define func_01ff96e8 func_01ff96f4
-#endif
 
-#if defined(jpn)
-#define func_01ff96d4 func_01ff96e0
-#endif
 
 #pragma define_section initcode ".init" RX
 

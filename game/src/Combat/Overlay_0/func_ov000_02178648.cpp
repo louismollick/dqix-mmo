@@ -24,22 +24,14 @@ struct Struct_ov000_02178648 {
 struct Struct_ov000_02178648_2 {
     char unknown_0_[0x4c];
     int memberIndex_4c_;
-#if defined(jpn)
-    char unknown_50_[0x488 - 0x50];
-#else
     char unknown1_50_[0x448 - 0x50];
-#endif
 };
 
 // USA: BuildBattleLineUpMenuText_ov000_02178648
 extern "C" ARM void BuildBattleLineUpMenuText_ov000_02178648(char* battleUI, char* buffer) {
     if (buffer == NULL) return;
 
-#if defined(jpn)
-    signed char memberListRow = *(signed char*)(battleUI + 0x1fa3);
-#else
     signed char memberListRow = *(signed char*)(battleUI + 0x1d6b);
-#endif
     int entryIndex = 0;
     unsigned char lineUpMemberCount;
     GameState* gameState = GameState::GetInstance();
@@ -67,7 +59,5 @@ extern "C" ARM void BuildBattleLineUpMenuText_ov000_02178648(char* battleUI, cha
         }
         entryIndex++;
     }
-#if !defined(jpn)
     AppendXPositionTag_02041a28(buffer, 0x7a);
-#endif
 }

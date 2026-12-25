@@ -7,24 +7,12 @@ extern unsigned char g_fileScratchSpace[0x30000];
 #include "Graphics/SPRSprite.h"
 #include "Graphics/TextureArena.h"
 
-#if defined(jpn)
-#define func_020c9be0 func_020cb6ac
-#endif
 
 
 struct Struct_ov000_02166a94_2 { int polygonID_0_; char unknown_4_[0x84]; };
 struct Struct_ov000_02166a94_3 {
     char unknown_0_[4];
     SafeAllocator* pBattleManagerAllocator_4_;
-#if defined(jpn)
-    char unknown_8_[0xe20 - 8];
-    void* pCombatantSlots_ea4_;
-    char unknown_e24_[0x57f0 - 0xe24];
-    Struct_ov000_02166a94_2 cursorSprites_5600_[2];
-    char unknown_5900_[0x5ca0 - 0x5900];
-    Object3D targetArrows_5ab0_[2];
-    char unknown_5df8_[0x71ec - 0x5df8];
-#else
     char unknown1_8_[0xea4 - 8];
     void* pCombatantSlots_ea4_;
     char unknown_ea8_[0x5600 - 0xea8];
@@ -32,7 +20,6 @@ struct Struct_ov000_02166a94_3 {
     char unknown_5710_[0x5ab0 - 0x5710];
     Object3D targetArrows_5ab0_[2];
     char unknown_5c08_[0x6ffc - 0x5c08];
-#endif
     char hitsBanner_6ffc_[4];
 };
 struct Struct_ov000_02166a94_4 {

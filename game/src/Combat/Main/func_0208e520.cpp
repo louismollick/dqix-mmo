@@ -4,10 +4,6 @@
 #include "Filesystem/FileIO.h"
 #include "Resource/Script.h"
 
-#if defined(jpn)
-#define data_020f1278 data_020f1348
-#define data_020f1290 data_020f1360
-#endif
 
 extern "C" void __clear(void* arg0, int arg1);
 

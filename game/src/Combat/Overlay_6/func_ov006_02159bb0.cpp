@@ -1,11 +1,7 @@
 #include <globaldefs.h>
 #include "Input/Input.h"
 
-#if defined(jpn)
-enum { Enum_ov006_02159bb0_256 = 0xf8 };
-#else
 enum { Enum_ov006_02159bb0_256 = 0x100 };
-#endif
 
 struct KrakPotMenu_ov006_02157a60 {
     char unknown_0_[Enum_ov006_02159bb0_256];

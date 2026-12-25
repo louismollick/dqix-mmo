@@ -1,9 +1,5 @@
 #include <globaldefs.h>
-#if defined(jpn)
-#define COUNTER_OFFSET 0xd5a
-#else
 #define COUNTER_OFFSET 0xd96
-#endif
 
 
 // USA: CountDownWaitTime_ov009_0218a930

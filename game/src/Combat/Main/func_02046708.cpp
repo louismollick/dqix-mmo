@@ -1,8 +1,5 @@
 #include <globaldefs.h>
 
-#if defined(jpn)
-#define func_02046708 func_02047528
-#endif
 
 struct GlobalFlags_02012de8 {
     unsigned int bits_0_;

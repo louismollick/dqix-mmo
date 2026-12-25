@@ -9,13 +9,7 @@ extern unsigned char g_fileScratchSpace[0x30000] __attribute__((aligned(4)));
 #include "Resource/GameResources.h"
 #include "Graphics/TextureArena.h"
 
-#if defined(jpn)
-#define func_02053c6c func_02054fe4
-#endif
 
-#if defined(jpn)
-#define func_0202ae18 func_0202a9d0
-#endif
 
 struct Struct_02013fb4;
 struct TextureVRAMArea_0203d028;
@@ -39,9 +33,6 @@ extern "C" void SetCombatantFirstBACTEntry_ov000_02165480(void*, int);
 struct Struct_ov000_02164fac;
 extern "C" Struct_ov000_02164fac* func_02053c6c(unsigned char* arg0);
 extern "C" void LoadCommonBattleGraphics_ov000_02166a94(void* battleScene);
-#if defined(jpn)
-extern "C" void func_0207ab68(ActionTables_02108e10* arg0, SafeAllocator* arg1);
-#endif
 extern "C" int GetAllocatorLayout_ov017_0219e008(void* gameResources);
 
 extern const char data_ov000_02183960[];
@@ -64,21 +55,12 @@ struct Struct_ov000_02164fac_3 {
     char unknown_8_[0x44 - 0x8];
     SafeAllocator enemyAllocator_44_;
     SafeAllocator actionTextAllocator_58_;
-#if defined(jpn)
-    char unknown_6c_[0x1a8 - 0x6c];
-    char enemyTextureArena_1bc_[0x21c - 0x1a8];
-    unsigned char* pBattleSetup_2a0_;
-    char unknown_220_[0x5914 - 0x220];
-    int pFirstBACTEntry_5724_;
-    char unknown_5918_[0x5e2c - 0x5918];
-#else
     char unknown1_6c_[0x1bc - 0x6c];
     char enemyTextureArena_1bc_[0x2a0 - 0x1bc];
     unsigned char* pBattleSetup_2a0_;
     char unknown_2a4_[0x5724 - 0x2a4];
     int pFirstBACTEntry_5724_;
     char unknown_5728_[0x5c3c - 0x5728];
-#endif
     Struct_01ff91ac_11 battleStates_5c3c_[4];
 };
 
@@ -90,35 +72,20 @@ struct Struct_ov000_02164fac_4 {
 struct Struct_ov000_02164fac {
     char unknown_0_[0x49c];
     Struct_ov000_02164fac_4 unknown_49c_;
-#if defined(jpn)
-    char unknown_49d_[0x8b4 - 0x49d];
-#else
     char unknown1_49d_[0x94c - 0x49d];
-#endif
     int tactic_94c_;
 };
 
-#if defined(jpn)
-#define INFO_NAME_ID 0xc
-#else
 #define INFO_NAME_ID 0x11
-#endif
 
 struct Struct_ov000_02164fac_5 {
     Object3D obj3D_0_;
     char unknown_ac_[0xc2 - 0xac];
     unsigned char flags_c2_;
-#if defined(jpn)
-    char unknown_c3_[0x144 - 0xc3];
-    Struct_ov000_02164fac* pPartyMemberData_150_;
-    unsigned char* pModelMemory_154_;
-    char unknown_14c_[0x1b8 - 0x14c];
-#else
     char unknown1_c3_[0x150 - 0xc3];
     Struct_ov000_02164fac* pPartyMemberData_150_;
     unsigned char* pModelMemory_154_;
     char unknown_158_[0x1c4 - 0x158];
-#endif
     unsigned char* pNPCCompanionRecord_1c4_;
 };
 
@@ -147,12 +114,8 @@ extern "C" ARM void LoadBattleResources_ov000_02164fac(Struct_ov000_02164fac_3* 
     BackgroundLoader::AddLockGlobal();
     UpdateLidSleep_02012de8();
     ActionTables_02108e10* actionTables = GetActionTables_020797dc();
-#if defined(jpn)
-    func_0207ab68(actionTables, battleAllocator);
-#else
     battleScene->actionTextAllocator_58_.Reset();
     func_02079cf8(actionTables, battleAllocator, &battleScene->actionTextAllocator_58_);
-#endif
     UpdateLidSleep_02012de8();
 
     if (LoadFileIntoMemory(data_ov000_02183960, g_fileScratchSpace, &length)) {
@@ -267,11 +230,7 @@ extern "C" ARM void LoadBattleResources_ov000_02164fac(Struct_ov000_02164fac_3* 
     BackgroundLoader::RemoveLockGlobal();
     UpdateLidSleep_02012de8();
     LoadCommonBattleGraphics_ov000_02166a94(battleScene);
-#if defined(jpn)
-    unsigned int bufferSize = battleAllocator->GetMaxPossibleAllocation();
-#else
     unsigned int bufferSize = 0x26a80;
-#endif
     void* bufferStart = battleAllocator->Allocate(bufferSize);
     if (bufferStart != NULL) {
         battleScene->enemyAllocator_44_.CreateTypeA(bufferStart, bufferSize);

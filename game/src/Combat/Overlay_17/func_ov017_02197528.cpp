@@ -1,11 +1,6 @@
 #include <globaldefs.h>
-#if defined(jpn)
-#define REGION_FIELD_0 0x4ec
-#define REGION_FIELD_1 0x524
-#else
 #define REGION_FIELD_0 0x6fc
 #define REGION_FIELD_1 0x734
-#endif
 
 #include "Resource/GameResources.h"
 

@@ -1,10 +1,6 @@
 #include <globaldefs.h>
 #include "Resource/FontBankLoader.h"
-#if defined(jpn)
-enum { Enum_ov000_02166978_22289 = 0x5901, Enum_ov000_02166978_14176 = 0x371c, Enum_ov000_02166978_21076 = 0x5310, Enum_ov000_02166978_22008 = 0x57e8 };
-#else
 enum { Enum_ov000_02166978_22289 = 0x5711, Enum_ov000_02166978_14176 = 0x3760, Enum_ov000_02166978_21076 = 0x5254, Enum_ov000_02166978_22008 = 0x55f8 };
-#endif
 #include "Filesystem/BackgroundLoader.h"
 #include "NitroSDK/Graphics.h"
 #include "Resource/GameResources.h"

@@ -1,8 +1,5 @@
 #include <globaldefs.h>
 
-#if defined(jpn)
-#define func_0201b5b0 func_0201b328
-#endif
 
 // USA: func_0201b5b0
 extern "C" ARM int func_0201b5b0(int arg0) {

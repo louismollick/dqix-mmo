@@ -1,7 +1,4 @@
 #include <globaldefs.h>
-#if defined(jpn)
-#define data_020f1b04 data_020f1c7c
-#endif
 #include "Filesystem/BackgroundLoader.h"
 #include "Resource/Script.h"
 #include "Filesystem/FileIO.h"

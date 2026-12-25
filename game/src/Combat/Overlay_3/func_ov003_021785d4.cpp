@@ -1,16 +1,9 @@
 #include <globaldefs.h>
 
-#if defined(jpn)
-enum { Enum_ov003_021785d4_4068 = 0xf60 };
-enum { Enum_ov003_021785d4_4096 = 0xf7c };
-enum { Enum_ov003_021785d4_2204 = 0x818 };
-enum { Enum_ov003_021785d4_4088 = 0xf74 };
-#else
 enum { Enum_ov003_021785d4_4068 = 0xfe4 };
 enum { Enum_ov003_021785d4_4096 = 0x1000 };
 enum { Enum_ov003_021785d4_2204 = 0x89c };
 enum { Enum_ov003_021785d4_4088 = 0xff8 };
-#endif
 
 
 extern "C" short GetMenuLayoutWindowFirstSelectableTextId_02080468(void* menuLayout, int windowId);

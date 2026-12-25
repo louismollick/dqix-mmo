@@ -1,10 +1,6 @@
 #include <globaldefs.h>
 
-#if defined(jpn)
-enum { Enum_ov017_021d3c08_620 = 0xc };
-#else
 enum { Enum_ov017_021d3c08_620 = 0x26c };
-#endif
 
 extern "C" int IsNotLocalWirelessGuest_0202c508(void* wireless);
 struct LocalWireless_0202c1a4;

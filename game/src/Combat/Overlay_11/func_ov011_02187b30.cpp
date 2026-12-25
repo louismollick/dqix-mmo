@@ -1,9 +1,4 @@
-#if defined(jpn)
-#define R(j,u) (j)
-#define data_ov024_021ff6b8 data_ov023_021fe93c
-#else
 #define R(j,u) (u)
-#endif
 #include <globaldefs.h>
 #include "std_library_functions.h"
 #include "Memory/SafeAllocator.h"
@@ -33,7 +28,7 @@ struct MenuObjectList_ov004_0215c30c;
 struct MenuObject_ov004_0215c30c_2;
 extern "C" void AppendMenuObject_ov023_021f67ac(struct MenuObjectList_ov004_0215c30c* objectList, struct MenuObject_ov004_0215c30c_2* object);
 
-extern char data_ov024_021ff6b8;
+extern char data_ov023_021ff6b8;
 
 struct Struct_ov011_02187b30 { void* unknown_0_; char unknown_4_[0xcc - 4]; };
 
@@ -56,7 +51,7 @@ extern "C" ARM int func_ov011_02187b30(struct Struct_ov011_02187b30_2* arg0) {
     if (var6 == 0) return 0;
 
     struct Struct_ov011_02187b30 var7;
-    var7.unknown_0_ = &data_ov024_021ff6b8;
+    var7.unknown_0_ = &data_ov023_021ff6b8;
     memcpy(var6, &var7, sizeof(var7));
 
     if (func_ov023_021fcdd4((struct Struct_ov011_02186548*)var6, (int)var4, var0, var1, var2, var3) == 0) return 0;

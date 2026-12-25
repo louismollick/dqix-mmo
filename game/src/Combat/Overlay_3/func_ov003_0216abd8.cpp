@@ -1,7 +1,4 @@
 #include <globaldefs.h>
-#if defined(jpn)
-extern "C" void func_020474a8(void*, int, int, char*);
-#endif
 #include "GameState/GameState.h"
 #include "Resource/StringList.h"
 
@@ -34,11 +31,7 @@ struct Struct_ov003_0216abd8_3 {
 
 // USA: AppendBankBalanceText_ov003_0216abd8
 extern "C" ARM void AppendBankBalanceText_ov003_0216abd8(struct Struct_ov003_0216abd8_3* bank, char* buffer) {
-#if defined(jpn)
-    const volatile struct Struct_ov003_0216abd8_3* bankView = bank;
-#else
     struct Struct_ov003_0216abd8_3* bankView = bank;
-#endif
     if (buffer == NULL) {
         return;
     }
@@ -51,29 +44,13 @@ extern "C" ARM void AppendBankBalanceText_ov003_0216abd8(struct Struct_ov003_021
         SetMessageNumber_020465c0((struct MessageWindow_020465c0*)messageWindow, 0, party->depositedGold_f68_);
         SetMessageNumberWidth_020465f0((unsigned char*)messageWindow, 0, 0);
         int balanceFormat = ((int)((StringList*)((struct Struct_0201099c_3*)bankView->stringList_64_))->GetString(0x443));
-#if defined(jpn)
-        func_020474a8(messageWindow, 0xc, balanceFormat, textBuffer->formattedText_600_);
-#else
-#if defined(jpn)
-        func_020474a8(messageWindow, 0xc, fmt, textBuffer->text);
-#else
         func_02046608(messageWindow, 0xc, balanceFormat, textBuffer->formattedText_600_, 0xe3, 0, 1);
-#endif
-#endif
         AppendText_02042058(buffer, textBuffer->formattedText_600_);
     } else {
         char* protagonistName = (char*)gameState->GetProtagonist()->baseStats_;
         SetMessageString_02046574((struct Struct_02046574_2*)messageWindow, 0, protagonistName);
         int noDepositFormat = ((int)((StringList*)((struct Struct_0201099c_3*)bankView->stringList_64_))->GetString(0x442));
-#if defined(jpn)
-        func_020474a8(messageWindow, 0xc, noDepositFormat, textBuffer->formattedText_600_);
-#else
-#if defined(jpn)
-        func_020474a8(messageWindow, 0xc, fmt, textBuffer->text);
-#else
         func_02046608(messageWindow, 0xc, noDepositFormat, textBuffer->formattedText_600_, 0xe3, 0, 1);
-#endif
-#endif
         AppendText_02042058(buffer, textBuffer->formattedText_600_);
     }
 }

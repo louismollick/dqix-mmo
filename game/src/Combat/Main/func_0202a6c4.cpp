@@ -34,9 +34,6 @@ struct Struct_0202a6c4_2 {
 extern char gCharacterFormat_020ef772[];
 extern char gDecimalFormat_020ef775[];
 extern "C" int func_020420e8(const char*, int);
-#if defined(jpn)
-extern "C" void func_02028ce4(const char*, int*, int*);
-#endif
 
 static inline int inline_0202a6c4(int arg0, int arg1, unsigned int arg2, unsigned int arg3) {
     return arg3 - (arg2 - (arg0 - arg1));
@@ -48,12 +45,7 @@ extern "C" ARM void func_0202a6c4(Struct_0202a6c4_2* arg0) {
     int var1 = strlen(arg0->unknown_4_);
     if (data_020ef74c.mode_c_ >= 3 && data_020ef74c.mode_c_ <= 6) {
         int var2;
-        #if defined(jpn)
-        int var3;
-        func_02028ce4(arg0->unknown_4_, &var2, &var3);
-#else
         if (arg0->unknown_4_ != NULL) var2 = func_020420e8(arg0->unknown_4_, 1);
-#endif
         var2 /= data_020ef74c.charWidth_8_;
         var1 = var2;
     }
@@ -63,12 +55,7 @@ extern "C" ARM void func_0202a6c4(Struct_0202a6c4_2* arg0) {
         int var6;
         if (data_020ef74c.mode_c_ >= 3 && data_020ef74c.mode_c_ <= 6) {
             int var7;
-            #if defined(jpn)
-            int var8;
-            func_02028ce4(var4->unknown_4_, &var7, &var8);
-#else
             if (var4->unknown_4_ != NULL) var7 = func_020420e8(var4->unknown_4_, 1);
-#endif
             var7 /= data_020ef74c.charWidth_8_;
             var6 = var7;
             if (arg0->firstSelectableIndex_5c_ >= 0 && arg0->firstSelectableIndex_5c_ <= arg0->lastSelectableIndex_5e_ &&

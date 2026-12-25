@@ -5,9 +5,6 @@
 #include "../NitroSDK/Memory.h"
 #include "../Grotto/Main/TileFeatures.h"
 
-#if defined(jpn)
-#define func_0201e248 func_0201dfd4
-#endif
 
 union Struct_02014900
 {

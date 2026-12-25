@@ -3,14 +3,7 @@
 #include "Graphics/OBJSpriteSet.h"
 #include "Resource/StringList.h"
 
-#if defined(jpn)
-#define func_020de848 func_020e01c4
-#endif
-#if defined(jpn)
-enum { Enum_ov003_02154720_76=0x48 };
-#else
 enum { Enum_ov003_02154720_76=0x4c };
-#endif
 struct Struct_02000c9c_81 { unsigned int unknown_0_; unsigned short unknown_4_,unknown_6_,unknown_8_,unknown_a_; unsigned char unknown_c_,unknown_d_,unknown_e_[2]; };
 struct Struct_ov003_02154720 { char unknown_0_[0xf78]; unsigned char memberObjectIndices_f78_[4],memberCount_f7c_; };
 struct Struct_ov003_02154720_2 {

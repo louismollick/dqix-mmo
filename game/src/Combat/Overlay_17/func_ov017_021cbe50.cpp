@@ -10,11 +10,7 @@ struct Struct_ov017_021cbe50 {
 
 // USA: func_ov017_021cbe50
 extern "C" ARM void func_ov017_021cbe50(int arg0, Struct_ov017_021cbe50* arg1, int arg2, unsigned char* arg3) {
-#if defined(jpn)
- enum {Enum_ov017_021cbe50_1816=0x508};
-#else
  enum {Enum_ov017_021cbe50_1816=0x718};
-#endif
 	void* var0 = *(void**)(arg3 + 0x3000 + Enum_ov017_021cbe50_1816);
 	void* var1 = GetBattle_ov017_021b8470(var0);
 	if (!var1) return;

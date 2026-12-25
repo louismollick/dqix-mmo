@@ -5,9 +5,6 @@
 #include "std_library_functions.h"
 #include "GameState/GameState.h"
 
-#if defined(jpn)
-#define func_020d6c00 func_020d8608
-#endif
 
 extern "C" void GetUserSettings_020c99c8(void* buffer);
 extern "C" void InitParty_0208660c(char* party);
@@ -92,32 +89,20 @@ struct Struct_0200f3a4_6 {
 
 // USA: func_0200f3a4
 // EUR: func_0200f3a4
-#if defined(jpn)
-#define J(x) ((x) < 0x6470 ? (x) - 0x260 : (x) < 0x64de ? (x) - 0x280 : (x) < 0x7f00 ? (x) - 0x240 : (x) - 0x2d4)
-#define J_PARTY_STRIDE 0x8cc
-#define J_MEMSET_649E 0x80
-#else
 #define J(x) (x)
 #define J_PARTY_STRIDE 0x964
 #define J_MEMSET_649E 0x40
-#endif
 
 extern "C" ARM void func_0200f3a4(void* arg0) {
     GameState* var0 = (GameState*)arg0;
     char* var1 = (char*)arg0;
-#if !defined(jpn)
     unsigned char var2[0x54];
     unsigned char var3;
 
     GetUserSettings_020c99c8(var2);
     var3 = var2[0];
     *(unsigned char*)(var1 + 5) = var3;
-#if defined(eur)
-    if (var3 != 2 && var3 != 3 && var3 != 4 && var3 != 5) *(unsigned char*)(var1 + 5) = 1;
-#else
     if (var3 != 2 && var3 != 5) *(unsigned char*)(var1 + 5) = 1;
-#endif
-#endif
 
     memset(var0->objects_, 0, sizeof(var0->objects_));
 
@@ -144,11 +129,7 @@ extern "C" ARM void func_0200f3a4(void* arg0) {
     *(int*)(var1 + J(0x5ca4)) = 0;
     *(int*)(var1 + J(0x5ca8)) = 0;
 
-#if defined(jpn)
-    var0->dayLength_ = data_020f33b4.unknown_8_;
-#else
     var0->dayLength_ = data_020f33b4.unknown_4_;
-#endif
     var0->daySpeed_ = 1.0f / 60.0f;
     var0->dayTimer_ = data_020f33b4.unknown_c_;
     var0->timeOfDay_ = TimeOfDay_Day;
@@ -265,9 +246,7 @@ extern "C" ARM void func_0200f3a4(void* arg0) {
     *(int*)(var1 + J(0x6474)) = -1;
     *(unsigned char*)(var1 + J(0x63dc)) = 0;
     *(short*)(var1 + J(0x71dc)) = 0;
-#if !defined(jpn)
     var0->unknown_7f58_ = 0;
-#endif
     *(short*)(var1 + J(0x71de)) = -1;
     *(short*)(var1 + J(0x71e0)) = -1;
     *(int*)(var1 + J(0x5724)) = 0;

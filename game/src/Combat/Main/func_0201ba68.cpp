@@ -1,12 +1,6 @@
 #include <globaldefs.h>
 
-#if defined(jpn)
-#define func_0205ec34 func_0205ff20
-#endif
 
-#if defined(jpn)
-#define func_0202ae18 func_0202a9d0
-#endif
 
 extern "C" void* func_0202ae18(void);
 extern "C" int IsLocalWirelessGuest_0202c540(void* wireless);
@@ -17,11 +11,7 @@ extern "C" int func_0201b588(int arg0);
 extern "C" int FindZoneFieldIndex_02012f24(int zoneId);
 extern "C" int _s32_div_f(int arg0, int arg1);
 
-#if defined(jpn)
-enum { Enum_0201ba68_10272 = 0x2860 };
-#else
 enum { Enum_0201ba68_10272 = 0x2820 };
-#endif
 
 // USA: MarkZoneVisited_0201ba68
 extern "C" ARM void MarkZoneVisited_0201ba68(void* zone) {

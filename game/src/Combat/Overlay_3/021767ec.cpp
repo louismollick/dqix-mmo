@@ -1,15 +1,5 @@
 #include <globaldefs.h>
 
-#if defined(jpn)
-enum { Enum_ov003_021767ec_2204 = 0x818 };
-enum { Enum_ov003_021767ec_4166 = 0xfc2 };
-enum { Enum_ov003_021767ec_4116 = 0xf90 };
-enum { Enum_ov003_021767ec_2101 = 0x7b1 };
-enum { Enum_ov003_021767ec_2120 = 0x7c4 };
-enum { Enum_ov003_021767ec_2164 = 0x7f0 };
-enum { Enum_ov003_021767ec_13 = 0xc };
-enum { Enum_ov003_021767ec_4118 = 0xf92 };
-#else
 enum { Enum_ov003_021767ec_2204 = 0x89c };
 enum { Enum_ov003_021767ec_4166 = 0x1046 };
 enum { Enum_ov003_021767ec_4116 = 0x1014 };
@@ -18,7 +8,6 @@ enum { Enum_ov003_021767ec_2120 = 0x848 };
 enum { Enum_ov003_021767ec_2164 = 0x874 };
 enum { Enum_ov003_021767ec_13 = 0xd };
 enum { Enum_ov003_021767ec_4118 = 0x1016 };
-#endif
 
 struct MenuLayout_0207fdcc_2;
 extern "C" void ShowMenuLayoutWindow_02080c20(struct MenuLayout_0207fdcc_2* menuLayout, int windowId);
@@ -36,13 +25,9 @@ extern "C" void func_0208077c(void* arg0, int arg1, short arg2);
 extern "C" int ShowMenuLayoutText_02080b40(void* menuLayout, int textId);
 
 struct Struct_ov003_021767ec;
-#if !defined(jpn)
 extern "C" void func_ov003_0217818c(char* arg0, struct Struct_ov003_021767ec* arg1, int arg2, int arg3);
-#endif
 
-#if !defined(jpn)
 extern "C" void CapitalizeMenuLayoutText_020805f4(void* menuLayout, int textId);
-#endif
 
 struct MenuLayout_02080f8c;
 extern "C" void SetMenuLayoutTextString_02080f8c(struct MenuLayout_02080f8c* menuLayout, int textId, int text);
@@ -86,13 +71,9 @@ extern "C" ARM int ShowShopItemList_ov003_021767ec(char* shop) {
                 ShowMenuLayoutText_02080b40(menuLayout, nameTextId);
                 ShowMenuLayoutText_02080b40(menuLayout, priceTextId);
                 ShowMenuLayoutText_02080b40(menuLayout, priceSuffixTextId);
-#if !defined(jpn)
                 func_ov003_0217818c(shop, (struct Struct_ov003_021767ec*)item, priceTextId, priceSuffixTextId);
-#endif
             }
-#if !defined(jpn)
             CapitalizeMenuLayoutText_020805f4(menuLayout, nameTextId);
-#endif
             SetMenuLayoutTextString_02080f8c((struct MenuLayout_02080f8c*)menuLayout, nameTextId, name);
             SetMenuLayoutTextValue_02080fa8((struct MenuLayout_02080fa8*)menuLayout, priceTextId, price);
             SetMenuLayoutTextSelectable_020806c4(menuLayout, nameTextId);

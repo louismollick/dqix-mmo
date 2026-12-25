@@ -2,36 +2,21 @@
 #include "Input/Input.h"
 #include "Resource/GameResources.h"
 
-#if defined(jpn)
-#define data_ov005_0215cd10 data_ov005_0215e0f0
-#endif
 
 struct GameState;
 struct SoundEffectManager_02108760;
 
 struct Struct_ov005_0215c058
 {
-#if defined(jpn)
-    char unknown_0_[0x34f8];
-#else
     char unknown1_0_[0x3708];
-#endif
     int* pEquipMenuTask_3708_;
 };
 
 struct Struct_ov005_0215c058_2
 {
-#if defined(jpn)
-    char unknown_0_[0x4f8];
-#else
     char unknown1_0_[0x4fc];
-#endif
     int memberIndex_4fc_;
-#if defined(jpn)
-    char unknown1_4fc_[0x56c - 0x4fc];
-#else
     char unknown_500_[0x634 - 0x500];
-#endif
     unsigned short flags_634_;
 };
 
@@ -49,11 +34,7 @@ struct Struct_ov005_0215c058_3
 
 struct Struct_ov005_0215c058_4
 {
-#if defined(jpn)
-    char unknown_0_[0x196c];
-#else
     char unknown1_0_[0x19f4];
-#endif
     char keyCursor_19f4_[0x1a34 - 0x19f4];
     void* pCorners_1a34_;
     char unknown_1a38_[0x3daa - 0x1a38];
@@ -107,11 +88,7 @@ extern "C" ARM void UpdateEquipMenuItemMoveMode_ov005_0215c058(Struct_ov005_0215
     if (equipMenuUI->modeStep_3dba_ == 0)
     {
         equipMenuUI->movedSlot_3de0_ = equipMenuUI->selectionIndex_3dbb_ - 8 + equipMenuUI->page_3dbd_ * 16;
-#if defined(jpn)
-        equipMenuUI->pCorners_1a34_ = (char*)equipMenuUI + 0x29d8;
-#else
         equipMenuUI->pCorners_1a34_ = (char*)equipMenuUI + 0x2a60;
-#endif
         equipMenuUI->modeStep_3dba_++;
     }
     else if (equipMenuUI->modeStep_3dba_ == 1)
@@ -178,11 +155,7 @@ extern "C" ARM void UpdateEquipMenuItemMoveMode_ov005_0215c058(Struct_ov005_0215
             int cellX;
             int cellY;
             InitSelectionFrame_ov005_021536e0(&movedItemFrame);
-#if defined(jpn)
-            movedItemFrame.pCorners_0_ = (char*)equipMenuUI + 0x27b8;
-#else
             movedItemFrame.pCorners_0_ = (char*)equipMenuUI + 0x2840;
-#endif
             movedItemFrame.cornerSize_4_ = 0x8000;
             movedItemFrame.leftOffset_8_ = -0x3000;
             movedItemFrame.rightOffset_c_ = 0x3000;
@@ -227,11 +200,7 @@ extern "C" ARM void UpdateEquipMenuItemMoveMode_ov005_0215c058(Struct_ov005_0215
             SetEquipMenuMode_ov005_0215792c(equipMenuUI, 4);
             PlaySoundEffect_0205eaa0((SoundEffectManager_02108760*)gSoundEffectManager_02108760, 1, 0);
             equipMenu->flags_634_ |= 0x81;
-#if defined(jpn)
-            equipMenuUI->pCorners_1a34_ = (char*)equipMenuUI + 0x19e8;
-#else
             equipMenuUI->pCorners_1a34_ = (char*)equipMenuUI + 0x1a70;
-#endif
             equipMenuUI->flags_3dcc_.unknown_0_2_ = 1;
             equipMenuUI->flags_3dcc_.unknown_0_3_ = 1;
         }
@@ -240,11 +209,7 @@ extern "C" ARM void UpdateEquipMenuItemMoveMode_ov005_0215c058(Struct_ov005_0215
             equipMenuUI->movedSlot_3de0_ = -1;
             SetEquipMenuMode_ov005_0215792c(equipMenuUI, 4);
             equipMenu->flags_634_ |= 0x81;
-#if defined(jpn)
-            equipMenuUI->pCorners_1a34_ = (char*)equipMenuUI + 0x19e8;
-#else
             equipMenuUI->pCorners_1a34_ = (char*)equipMenuUI + 0x1a70;
-#endif
             equipMenuUI->flags_3dcc_.unknown_0_2_ = 1;
             equipMenuUI->flags_3dcc_.unknown_0_3_ = 1;
         }
@@ -252,6 +217,3 @@ extern "C" ARM void UpdateEquipMenuItemMoveMode_ov005_0215c058(Struct_ov005_0215
     }
 }
 
-#if defined(jpn)
-#undef data_ov005_0215cd10
-#endif

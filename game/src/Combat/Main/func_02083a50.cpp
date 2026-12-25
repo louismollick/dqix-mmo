@@ -1,9 +1,5 @@
 #include <globaldefs.h>
-#if defined(jpn)
-enum { Enum_02083a50_2284 = 0x854 };
-#else
 enum { Enum_02083a50_2284 = 0x8ec };
-#endif
 
 
 struct Struct_02083a50 {

@@ -11,17 +11,8 @@
 #include "Graphics/OBJSpriteSet.h"
 #include "NitroSDK/Cache.h"
 
-#if defined(jpn)
-#define func_0201b5b0 func_0201b328
-#endif
 
-#if defined(jpn)
-#define func_0203be4c func_0203b8a4
-#endif
 
-#if defined(jpn)
-#define func_0203bd08 func_0203b760
-#endif
 
 extern "C" unsigned short* GetZone3D_02012fe4(void);
 extern "C" void* func_0203bd08(void);
@@ -43,11 +34,7 @@ extern "C" void VectorizedInvertedMemcpy(void* arg0, void* arg1, int arg2);
 extern "C" void WaitForVBlank_020c9820(void);
 extern "C" void DrawAllPartyMemberPanelTexts_02020aa0(void* subScreenDisplay);
 extern "C" void func_02027974(void* arg0, int arg1, void* arg2);
-#if defined(jpn)
-extern "C" void LoadMinimapBackground_02020fc4(void* subScreenDisplay, int loadTaskId, SafeAllocator* allocator);
-#else
 extern "C" void LoadMinimapBackground_02020fc4(void* subScreenDisplay, int* loadTaskId, SafeAllocator* allocator);
-#endif
 extern "C" void func_020210f8(char* arg0, int* arg1, SafeAllocator* arg2);
 struct BGLayer_02020cb8;
 extern "C" void func_0202445c(void* arg0);
@@ -95,15 +82,9 @@ static inline SafeAllocator* inline_02021f88(GameResources* arg0, int arg1) {
     return &arg0->allocator_array_38[arg1];
 }
 
-#if defined(jpn)
-enum { Enum_02021f88_172 = 0xac, Enum_02021f88_0_2 = 4, Enum_02021f88_1004 = 0xc,
-       Enum_02021f88_8192 = 0x2400, Enum_02021f88_9146 = 0x23da, Enum_02021f88_1288 = 0x608,
-       Enum_02021f88_96 = 0x2c, Enum_02021f88_32 = 0x40 };
-#else
 enum { Enum_02021f88_0 = 0, Enum_02021f88_0_2 = 0, Enum_02021f88_1004 = 0x3ec,
        Enum_02021f88_8192 = 0x2000, Enum_02021f88_9146 = 0x23ba, Enum_02021f88_1288 = 0x508,
        Enum_02021f88_96 = 0x60, Enum_02021f88_32 = 0x20 };
-#endif
 
 static inline char* inline_02021f88_2(void* arg0) {
     return (char*)arg0 + Enum_02021f88_1004;
@@ -149,25 +130,17 @@ extern "C" ARM void LoadGrottoMapDisplay_02021f88(Struct_02020554* subScreenDisp
         loader->AddFence();
         subScreenDisplay->grottoMapSpriteLoadTaskId_a10_ = loader->QueueLoadFile(data_020ef5fa, (SafeAllocator*)0);
         int currentGrottoFloor = *(signed char*)((char*)zone + Enum_02021f88_9146);
-#if !defined(jpn)
         __clear(floorLabelFilename, 0x20);
-#endif
         if (func_0201b5d8(*zone)) {
             strcpy(floorLabelFilename, data_020ef613);
         } else {
             sprintf(floorLabelFilename, data_020ef622, currentGrottoFloor);
         }
-#if defined(jpn)
-        subScreenDisplay->floorLabelLoadTaskId_a14_ = loader->QueueLoadFile(floorLabelFilename, (SafeAllocator*)0);
-#else
         subScreenDisplay->floorLabelLoadTaskId_a14_ = loader->QueueLoadFileInGP2(data_020ef632, floorLabelFilename, (SafeAllocator*)0);
-#endif
         if (func_0201b5d8(*zone)) {
             subScreenDisplay->minimapScriptLoadTaskId_9d0_ = QueueMinimapScript_02020b98(subScreenDisplay);
         } else if (func_0201b5b0(*zone)) {
-#if !defined(jpn)
             __clear(minimapName, 0x10);
-#endif
             sprintf(minimapName, data_020ef642, *zone);
             SetMinimapName_02023b0c((char*)subScreenDisplay, minimapName);
         }
@@ -246,11 +219,7 @@ extern "C" ARM void LoadGrottoMapDisplay_02021f88(Struct_02020554* subScreenDisp
             group->pNext_10_ = subScreenDisplay->pZoneGroups_754_;
             subScreenDisplay->pZoneGroups_754_ = group;
         } else {
-#if defined(jpn)
-            RunMinimapScript_02020c18(subScreenDisplay, subScreenDisplay->minimapScriptLoadTaskId_9d0_, allocator);
-#else
             RunMinimapScript_02020c18(subScreenDisplay, &subScreenDisplay->minimapScriptLoadTaskId_9d0_, allocator);
-#endif
         }
         loader->AddFence();
         sprintf(imageInnerFile, data_020ef5b9, subScreenDisplay->backgroundImageName_548_);
@@ -272,11 +241,7 @@ extern "C" ARM void LoadGrottoMapDisplay_02021f88(Struct_02020554* subScreenDisp
                 if (loader->GetTaskStatus(subScreenDisplay->imageLoadTaskIds_9d8_[i]) == 0) return;
             }
         }
-#if defined(jpn)
-        LoadMinimapBackground_02020fc4(subScreenDisplay, subScreenDisplay->backgroundImageLoadTaskId_9d4_, allocator);
-#else
         LoadMinimapBackground_02020fc4(subScreenDisplay, &subScreenDisplay->backgroundImageLoadTaskId_9d4_, allocator);
-#endif
         if (func_0201b5b0(*zone)) {
             subScreenDisplay->floorMapFirstTile_70_ = subScreenDisplay->fillByte_74_ + 1;
             char* var29 = inline_02021f88_2(zone);

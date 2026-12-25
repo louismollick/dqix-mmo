@@ -2,15 +2,9 @@
 #include "Memory/SafeAllocator.h"
 #include "Graphics/OBJSpriteSet.h"
 
-#if defined(jpn)
-enum { Enum_ov003_0216d77c_4860 = 0x118c };
-enum { Enum_ov003_0216d77c_4880 = 0x11a0 };
-enum { Enum_ov003_0216d77c_4716 = 0x10fc };
-#else
 enum { Enum_ov003_0216d77c_4860 = 0x12fc };
 enum { Enum_ov003_0216d77c_4880 = 0x1310 };
 enum { Enum_ov003_0216d77c_4716 = 0x126c };
-#endif
 
 
 

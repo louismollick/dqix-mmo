@@ -2,11 +2,7 @@
 struct Struct_020236dc_2;
 
 struct Struct_02053f4c {
-#if defined(jpn)
-    char unknown_0_[0x19c];
-#else
     char unknown1_0_[0x1a8];
-#endif
     int minimapMarkerX_1a8_;
     int minimapMarkerZ_1ac_;
 };

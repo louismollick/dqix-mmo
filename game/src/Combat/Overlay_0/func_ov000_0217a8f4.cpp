@@ -67,14 +67,6 @@ extern "C" ARM void PositionPanelMenuWindows_ov000_0217a8f4(BattleUI_ov000_0217a
             }
         }
     }
-#if defined(jpn)
-    PositionAttachedWindowPair_ov000_02176210(&battleUI->windowManager_188_, 7, 33);
-    PositionAttachedWindowPair_ov000_02176210(&battleUI->windowManager_188_, 15, 34);
-    PositionAttachedWindowPair_ov000_02176210(&battleUI->windowManager_188_, 16, 35);
-    PositionAttachedWindowPair_ov000_02176210(&battleUI->windowManager_188_, 17, 36);
-    PositionAttachedWindowPair_ov000_02176210(&battleUI->windowManager_188_, 21, 22);
-
-#else
     Struct_ov000_021834d4* windowPair = gPanelMenuAttachedWindowPairs_ov000_021834d4;
     while (true) {
         if (windowPair->windowId_0_ == 0xff) {
@@ -84,6 +76,5 @@ extern "C" ARM void PositionPanelMenuWindows_ov000_0217a8f4(BattleUI_ov000_0217a
         windowPair++;
     }
 
-#endif
     SetTouchMenuCursorEntryRects_0205d904((unsigned char*)&battleUI->windowManager_188_);
 }

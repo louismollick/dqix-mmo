@@ -4,15 +4,8 @@
 #include <NitroSDK/Graphics3D/RenderConfig.h>
 #include "Resource/Brightness.h"
 
-#if defined(jpn)
-#define func_020ca528 func_020cbff4
-#endif
 
-#if defined(jpn)
-#define IS_JPN 1
-#else
 #define IS_JPN 0
-#endif
 
 extern "C" void func_020ca528(void* a, void* b);
 

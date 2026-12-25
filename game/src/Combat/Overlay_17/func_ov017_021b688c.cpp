@@ -5,29 +5,15 @@
 #include <NitroSDK/Graphics.h>
 #include "Resource/Brightness.h"
 
-#if defined(jpn)
-#define func_020a1df8 func_020a3b70
-#endif
 
-#if defined(jpn)
-#define func_0205ec34 func_0205ff20
-#endif
 
 
 struct Struct_02018300_3;
 struct Queue_02038598_5;
 struct Struct_ov017_021b688c {
-#if defined(jpn)
-    char unknown_0_[0x218];
-#else
     char unknown1_0_[0x330];
-#endif
     unsigned int savedMainScreenLayers_330_;
-#if defined(jpn)
-    char unknown_21c_[0x2a8 - 0x21c];
-#else
     char unknown_334_[0x480 - 0x334];
-#endif
     short selectedMemberId_480_;
     char unknown_482_[0x4a1 - 0x482];
     unsigned char entryKind_4a1_;

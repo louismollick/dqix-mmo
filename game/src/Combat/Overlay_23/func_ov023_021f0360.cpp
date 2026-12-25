@@ -1,10 +1,6 @@
 #include <globaldefs.h>
 
-#if defined(jpn)
-static const int kCount=0x2498, kStride=0x8e0;
-#else
 static const int kCount=0x2788, kStride=0x99c;
-#endif
 
 // USA: FindBattleEndMemberRecord_ov023_021f0360
 extern "C" ARM void* FindBattleEndMemberRecord_ov023_021f0360(void* phaseState, int partyMemberIndex) {

@@ -1,10 +1,6 @@
 #include <globaldefs.h>
 
-#if defined(jpn)
-#define REGION_OFFSET_0 0x88
-#else
 #define REGION_OFFSET_0 0x68
-#endif
 
 extern "C" char* FindPartyMemberPanel_ov000_02161318(void* battleUI, int memberIndex);
 

@@ -18,11 +18,7 @@ struct Struct_020d7aa0 {
 };
 
 struct TimedMessageQueue_020d7aa0_2 {
-    #if defined(jpn)
-    unsigned char unknown_0_[0xf0];
-#else
     unsigned char unknown1_0_[0x150];
-#endif
     struct Struct_020d7aa0 unknown_150_;
 };
 

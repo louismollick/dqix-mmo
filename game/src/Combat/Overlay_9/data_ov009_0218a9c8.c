@@ -1,7 +1,3 @@
-#if defined(jpn)
-#define data_ov009_0218a9c8 data_ov009_0218b9a4
-#define data_ov009_0218a9d4 data_ov009_0218b9b0
-#endif
 
 typedef struct Vector3fix {
     int unknown_0_;

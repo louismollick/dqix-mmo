@@ -1,18 +1,11 @@
 #include <globaldefs.h>
 
-#if defined(jpn)
-enum { Enum_ov017_021ab280_2096 = 0x850, Enum_ov017_021ab280_1804 = 0x4fc, Enum_ov017_021ab280_1788 = 0x4ec };
-#else
 enum { Enum_ov017_021ab280_2096 = 0x830, Enum_ov017_021ab280_1804 = 0x70c, Enum_ov017_021ab280_1788 = 0x6fc };
-#endif
 
 #include "Combat/Main/CopyRecord0200fbb4.h"
 #include "GameState/GameState.h"
 #include "Resource/GameResources.h"
 
-#if defined(jpn)
-#define func_0202ae18 func_0202a9d0
-#endif
 
 extern "C" void* func_0202ae18(void);
 extern "C" void* GetZone3D_02012fe4(void);

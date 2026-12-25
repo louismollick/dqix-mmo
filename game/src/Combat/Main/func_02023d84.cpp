@@ -3,13 +3,7 @@
 #include "Combat/ActionDisplay.h"
 #include "GameState/GameState.h"
 
-#if defined(jpn)
-#define func_020d6c00 func_020d8608
-#endif
 
-#if defined(jpn)
-#define func_02046708 func_02047528
-#endif
 
 struct GlobalFlags_02012de8;
 extern "C" void *func_020d6c00();
@@ -26,20 +20,12 @@ extern const Struct_020e7064 data_020e7064;
 struct Struct_02023d84 {
     unsigned char unknown_0_[0x38];
     fix32_t mapScale_38_;
-#if defined(jpn)
-    unsigned char unknown_3c_[0x914 - 0x3c];
-#else
     unsigned char unknown1_3c_[0x9c0 - 0x3c];
-#endif
     unsigned char isBlinkPhase_9c0_;
 };
 
 struct Struct_02023d84_2 {
-#if defined(jpn)
-    unsigned char unknown_0_[0x1a6];
-#else
     unsigned char unknown1_0_[0x1b2];
-#endif
     unsigned short battleId_1b2_;
 };
 

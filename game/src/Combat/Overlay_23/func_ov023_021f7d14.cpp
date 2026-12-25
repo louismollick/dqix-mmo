@@ -2,11 +2,7 @@
 #include "Graphics/Vector.h"
 #include "Graphics/BGLayer.h"
 
-#if defined(jpn)
-enum { Enum_ov023_021f7d14_80 = 0x4c, Enum_ov023_021f7d14_78 = 0x4e, Enum_ov023_021f7d14_40 = 0x24 };
-#else
 enum { Enum_ov023_021f7d14_80 = 0x50, Enum_ov023_021f7d14_82 = 0x52, Enum_ov023_021f7d14_40 = 0x28 };
-#endif
 
 struct BGLayer_02020cb8_5;
 

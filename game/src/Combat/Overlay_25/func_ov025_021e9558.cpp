@@ -25,11 +25,7 @@ struct Struct_ov025_021e9558_2 {
 };
 
 struct Struct_ov025_021e9558_3 {
-#if defined(jpn)
-    char unknown_0_[0x5b44];
-#else
     char unknown1_0_[0x5954];
-#endif
     Object3D unknown_5954_[2];
 };
 
@@ -105,16 +101,8 @@ extern "C" ARM void ReleaseBACTResources_ov025_021e9558(struct Struct_ov025_021e
         ClearGameObjectByIndex_0200fd48(gameState, 200);
     }
 
-#if defined(jpn)
-    char* battleSceneCursor = (char*)battleScene + 0xbf0;
-    battleSceneCursor++;
-#endif
     battleScene->unknown_5954_[0].MaybeSetRegularAnimation(data_ov025_021ef8dc, 1);
-#if defined(jpn)
-    ((Object3D*)(battleSceneCursor - 1 + 0x5000))->MaybeSetRegularAnimation(data_ov025_021ef8dc, 1);
-#else
     battleScene->unknown_5954_[1].MaybeSetRegularAnimation(data_ov025_021ef8dc, 1);
-#endif
     UnloadExtraSoundSet_0205ebec(gSoundEffectManager_02108760);
     LightingManager::GetInstance()->BeginFade(0x1000, 1000);
     bactResources->flags_1c4_ = 0;

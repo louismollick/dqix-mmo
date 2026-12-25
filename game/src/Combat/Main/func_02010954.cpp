@@ -1,9 +1,5 @@
 #include <globaldefs.h>
-#if defined(jpn)
-enum { Enum_02010954_2404 = 0x8cc };
-#else
 enum { Enum_02010954_2404 = 0x964 };
-#endif
 
 // USA: FindFreePartyMemberData_02010954
 extern "C" ARM void* FindFreePartyMemberData_02010954(char* gameState) {

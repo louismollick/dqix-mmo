@@ -25,11 +25,7 @@ struct Struct_ov003_0217ab34_2 {
     char unknown_0_[8];
     struct Struct_ov003_02179e18* pSelectedItem_8_;
     char unknown_c_[0x30];
-#if defined(jpn)
-    char itemInfoPanel_3c_[0x7f0 - 0x3c];
-#else
     char itemInfoPanel_3c_[0x874 - 0x3c];
-#endif
     char itemTable_874_[0x88c - 0x874];
     char keyRepeat_88c_[0x89c - 0x88c];
     struct MenuLayout_0207fdcc_2* pMenuLayout_89c_;
@@ -141,9 +137,7 @@ extern "C" ARM void UpdateShopSellBagItem_ov003_0217ab34(struct Struct_ov003_021
                 shop->messageId_1036_ = 0x12;
                 shop->step_103f_ = 0;
                 shop->flags_1046_ |= 0x20;
-#if !defined(jpn)
                 shop->flags_1046_ &= ~0x2000;
-#endif
                 return;
             }
             switch (func_ov003_02179da8(shop->pSelectedItem_8_, 1)) {

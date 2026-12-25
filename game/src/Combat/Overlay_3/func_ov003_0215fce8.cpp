@@ -1,22 +1,9 @@
 #include <globaldefs.h>
 #include "Resource/Brightness.h"
 
-#if defined(jpn)
-#define func_020d6c00 func_020d8608
-#endif
 
-#if defined(jpn)
-#define func_0202ae24 func_0202a9dc
-#endif
 
-#if defined(jpn)
-#define func_0202ae18 func_0202a9d0
-#endif
 
-#if defined(jpn)
-#define data_ov003_02180cc0 data_ov003_0217ef38
-#define data_ov003_0217ff68 data_ov003_0217e758
-#endif
 
 class Struct_ov003_0215fce8_3 {
 public:
@@ -74,13 +61,8 @@ extern "C" int UpdateMenuLayoutCursor_020800fc(void *menuLayout, short *cursorTe
 extern "C" void ClearMenuLayoutWindowHighlights_020804fc(void *menuLayout, int windowId);
 extern "C" void OpenMenuLayoutWindow_020813ec(void *menuLayout, int windowId);
 
-#if defined(jpn)
-#define RG(usa, jpn) (jpn)
-#define SO(off) ((off) >= 0x45c ? (off) - 0x1d8 : (off) - 0x118)
-#else
 #define RG(usa, jpn) (usa)
 #define SO(off) (off)
-#endif
 
 // USA: UpdatePattyPavoMenu_ov003_0215fce8
 extern "C" ARM int UpdatePattyPavoMenu_ov003_0215fce8(unsigned char *pattyMenu, int ticks) {

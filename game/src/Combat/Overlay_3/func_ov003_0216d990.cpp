@@ -1,9 +1,6 @@
 #include <globaldefs.h>
 #include "Graphics/OBJSpriteSet.h"
 
-#if defined(jpn)
-#define func_0202ae18 func_0202a9d0
-#endif
 
 struct TextWindow_0205d0e0 {
     char unknown_0_[0xac];
@@ -32,21 +29,13 @@ extern "C" ARM void func_ov003_0216d990(char* arg0) {
     if (IsLocalWirelessOn_0202b7d8((int*)var0) != 0) return;
 
     struct Struct_ov003_0216d990* var1 = 0;
-#if defined(jpn)
-    enum { Enum_ov003_0216d990_4780 = 0x113c, Enum_ov003_0216d990_4794 = 0x114a, Enum_ov003_0216d990_4716 = 0x10fc };
-#else
     enum { Enum_ov003_0216d990_4780 = 0x12ac, Enum_ov003_0216d990_4794 = 0x12ba, Enum_ov003_0216d990_4716 = 0x126c };
-#endif
     char* var2 = *(char**)(arg0 + Enum_ov003_0216d990_4780);
     if (var2 != 0 && *(unsigned short*)(arg0 + Enum_ov003_0216d990_4794) > 6) {
         var1 = (struct Struct_ov003_0216d990*)(var2 + 0xf0);
     }
     if (var1 == 0) return;
 
-#if defined(jpn)
-    var1->unknown_14_ = 0xde000;
-    var1->unknown_18_ = 0x14000;
-#else
     struct TextWindow_0205d0e0* var3 = FindTextWindow_0205d81c(*(struct TextWindowManager_0205d81c**)(arg0 + 0x1000 + 0x2c0), 0);
     if (var3 == 0) return;
 
@@ -64,6 +53,5 @@ extern "C" ARM void func_ov003_0216d990(char* arg0) {
     var11 = (short)var11;
     var1->unknown_14_ = (var10 + 2) << 12;
     var1->unknown_18_ = (var11 - 2) << 12;
-#endif
     ((OBJSpriteSet*)(arg0 + Enum_ov003_0216d990_4716))->DrawMetatile((OBJSpriteSet::Metatile*)(var1));
 }

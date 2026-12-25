@@ -1,9 +1,5 @@
 #include "Combat/TryApplyElemFields.h"
-#if defined(jpn)
-#define LOW_REGION(j, u) (j)
-#else
 #define LOW_REGION(j, u) (u)
-#endif
 #include <globaldefs.h>
 #include <std_library_functions.h>
 #include "Input/Input.h"
@@ -50,9 +46,5 @@ extern "C" ARM void RefreshEquipMenuItemCommandText_ov005_02158ed0(Struct_ov005_
     unsigned char cursorWindowId = equipMenuUI->unknown_ee4_.unknown_b0_;
     if (cursorWindowId == 1)
         BuildEquipMenuItemCommandText_ov005_02159a30(equipMenuUI, equipMenuUI->unknown_e10_, hasFrame);
-#if defined(jpn)
-    SetTextWindowText_0205d5d0((TextWindowManager_0205d5d0*)&equipMenuUI->unknown_ee4_, cursorWindowId, (int)equipMenuUI->unknown_e10_, 1);
-#else
     SetTextWindowText_0205d5d0((TextWindowManager_0205d5d0*)&equipMenuUI->unknown_ee4_, cursorWindowId, (int)equipMenuUI->unknown_e10_, 1, 0);
-#endif
 }

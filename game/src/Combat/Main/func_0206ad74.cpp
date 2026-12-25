@@ -1,89 +1,5 @@
 #include <globaldefs.h>
 #include "std_library_functions.h"
-#if defined(jpn)
-#include "Resource/MessageSystem.h"
-extern "C" int func_02069408(void*, unsigned short);
-extern "C" int func_02069430(void*, unsigned short);
-extern "C" void func_0206cb14(void*, int, unsigned short);
-extern "C" void __clear(void*, int);
-extern const char data_020f07ce[];
-extern const char data_020f0aeb[];
-
-// JPN: func_0206c794
-extern "C" ARM void func_0206c794(void* arg0) {
-    MessageWindow_02021b84* var0 = static_cast<MessageWindow_02021b84*>(arg0);
-    unsigned short var1[16];
-    unsigned char var2 = 0;
-    __clear(var1, sizeof(var1));
-    unsigned short* var3 = static_cast<unsigned short*>(var0->unknown_1c_);
-    int var4 = 0;
-    var0->unknown_1774_ = 0;
-    unsigned char var5 = var0->unknown_17f3_;
-    for (;;) {
-        if (func_02069408(var0, *var3)) {
-            var2 = 0;
-            var0->unknown_1774_ = -1;
-            var0->unknown_1772_ = 0;
-            var0->unknown_19c4_ = 0;
-            var4 = 1;
-            break;
-        }
-        if (!func_02069430(var0, *var3)) {
-            if (memcmp(var3, data_020f07ce, 2) == 0) {
-                var0->unknown_17f3_ = 0;
-                break;
-            }
-            var1[var2] = *var3;
-            var2 = (unsigned char)(var2 + 1) & 15;
-        }
-        var0->unknown_1774_++;
-        var3++;
-    }
-    var3++;
-    for (;;) {
-        if (func_02069408(var0, *var3)) break;
-        if (!func_02069430(var0, *var3)) {
-            if (memcmp(var3, data_020f0aeb, 2) == 0) {
-                var2 = 0;
-                var0->unknown_1774_ = -1;
-                var0->unknown_1772_ = 0;
-                var0->unknown_19c4_ = 0;
-                var0->unknown_17f3_ = var5;
-                var4 = 1;
-                break;
-            }
-            if (memcmp(var3, data_020f07ce, 2) == 0) break;
-        }
-        var3++;
-    }
-    if (!var0->unknown_17f3_ && var2) {
-        unsigned short var6;
-        for (unsigned char var7 = 0; var7 < var0->unknown_1772_; var7++) {
-            var6 = var0->unknown_1752_[var7];
-            if (!func_02069430(var0, var6)) {
-                Struct_0204166c* var8 = &var0->unknown_9b8_[var6];
-                if (var8->bitmapIndex_8_ >= 0 &&
-                    var8->unknown1_18_ != var1[var7]) {
-                    var4 = 1;
-                    break;
-                }
-            }
-        }
-    }
-    if (var4) {
-        for (unsigned char var9 = 0; var9 < var0->unknown_1772_; var9++)
-            func_0206cb14(var0, 10, var0->unknown_1752_[var9]);
-        memset(var0->unknown_1752_, 0xff01, sizeof(var0->unknown_1752_));
-        var0->unknown_19c3_ = 0;
-    } else if (var0->unknown_1772_) {
-        var0->glyphCodeCount_6c_ = (short)var0->unknown_1774_;
-        var0->unknown1_40_ = var0->unknown_1774_;
-        var0->typingPosition_78_ = (short)var0->unknown_1774_;
-        return;
-    }
-    var0->unknown_1772_ = 0;
-}
-#else
 
 struct FontGlyph_0204254c { int unknown_0_; signed char width_4_; signed char codeLength_5_0_ : 6; signed char unknown_5_6_ : 2; unsigned char unknown_6_[2]; };
 extern "C" FontGlyph_0204254c* FindFontGlyph_0204254c(int, int);
@@ -209,4 +125,3 @@ extern "C" ARM void func_0206ad74(Struct_0206ad74* arg0) {
     arg0->unknown_1942_ = 0;
 }
 
-#endif

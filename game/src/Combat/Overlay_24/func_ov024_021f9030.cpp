@@ -1,9 +1,6 @@
 #include <globaldefs.h>
 #include "Resource/ActionDataTables.h"
 
-#if defined(jpn)
-#define func_02053c6c func_02054fe4
-#endif
 
 class GameState {
 public:
@@ -41,11 +38,7 @@ struct Struct_ov024_021f9030_5 {
 };
 
 struct Struct_ov024_021f9030_6 {
-#if defined(jpn)
-    char unknown_0_[0x8b4];
-#else
     char unknown1_0_[0x94c];
-#endif
     int unknown_94c_;
 };
 

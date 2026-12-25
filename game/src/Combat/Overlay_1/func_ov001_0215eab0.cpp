@@ -18,11 +18,7 @@ struct TextureVRAMArea_0203d028 {
 
 // USA: func_ov001_0215eab0
 extern "C" ARM int func_ov001_0215eab0(void* arg0, int arg1) {
-#if defined(jpn)
- enum { Enum_ov001_0215eab0_716 = 0x27c };
-#else
  enum { Enum_ov001_0215eab0_716 = 0x2cc };
-#endif
     GameState* var0 = GameState::GetInstance();
     if (var0 == NULL) {
         return 0;

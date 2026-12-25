@@ -1,13 +1,8 @@
 #include <globaldefs.h>
 #include "Input/Input.h"
 
-#if defined(jpn)
-enum { Enum_ov003_021550dc_54 = 0x2a };
-enum { Enum_ov003_021550dc_486 = 0x1e2 };
-#else
 enum { Enum_ov003_021550dc_54 = 0x36 };
 enum { Enum_ov003_021550dc_486 = 0x1e6 };
-#endif
 
 struct YesNoWindow_020e28dc;
 

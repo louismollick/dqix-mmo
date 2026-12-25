@@ -30,7 +30,7 @@ struct MenuObjectList_ov004_0215c30c;
 struct MenuObject_ov004_0215c30c_2;
 extern "C" void AppendMenuObject_ov023_021f67ac(struct MenuObjectList_ov004_0215c30c* objectList, struct MenuObject_ov004_0215c30c_2* object);
 
-extern int data_ov024_021fea34;
+extern int gStringListMenuObjectVtable_ov023_021fea34;
 
 struct Struct_ov011_02188560_2 { void* unknown_0_; char unknown_4_[0x30 - 4]; };
 
@@ -60,7 +60,7 @@ extern "C" ARM int func_ov011_02188560(struct Struct_ov011_02188560* arg0) {
     if (var7 == 0) return 0;
 
     struct Struct_ov011_02188560_2 var8;
-    var8.unknown_0_ = &data_ov024_021fea34;
+    var8.unknown_0_ = &gStringListMenuObjectVtable_ov023_021fea34;
     memcpy(var7, &var8, sizeof(Struct_ov011_02188560_2));
 
     if (func_ov023_021fa298((struct Struct_ov011_0218563c_3*)var7, (int)var4, var0, var1, var2, var3, var6) == 0) return 0;

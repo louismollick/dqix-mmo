@@ -3,12 +3,7 @@
 #include "Memory/SafeAllocator.h"
 
 extern "C" int func_ov004_0216aa10(void);
-#if defined(jpn)
-enum { Enum_ov004_0216aa70_19 = 18 };
-#define data_ov004_021700ec data_ov004_02170844
-#else
 enum { Enum_ov004_0216aa70_19 = 19 };
-#endif
 
 struct Struct_ov004_021700ec { unsigned int unknown_0_[Enum_ov004_0216aa70_19]; };
 extern struct Struct_ov004_021700ec data_ov004_021700ec;

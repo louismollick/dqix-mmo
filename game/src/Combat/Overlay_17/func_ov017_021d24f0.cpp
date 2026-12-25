@@ -22,11 +22,7 @@ struct Struct_ov017_021d24f0 {
 
 // USA: func_ov017_021d24f0
 extern "C" ARM void func_ov017_021d24f0(void* arg0, Struct_ov017_021d24f0* arg1, GameState* arg2) {
-#if defined(jpn)
- enum {Enum_ov017_021d24f0_1788=0x4ec, Enum_ov017_021d24f0_2992=0x990};
-#else
  enum {Enum_ov017_021d24f0_1788=0x6fc, Enum_ov017_021d24f0_2992=0xbb0};
-#endif
     int var0 = ((int)GetGameResources());
     struct Queue_0201bdac_2* var1 = *(struct Queue_0201bdac_2**)((char*)var0 + 0x3000 + Enum_ov017_021d24f0_1788);
     if (IsTypeInQueue_02046b60((struct Queue_02038598_5*)var1, 0xa)) return;

@@ -2,9 +2,6 @@
 #include "Memory/SafeAllocator.h"
 #include "Resource/Script.h"
 
-#if defined(jpn)
-#define func_0205ec34 func_0205ff20
-#endif
 
 
 struct Struct_0201c1c8 {

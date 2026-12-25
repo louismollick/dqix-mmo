@@ -1,9 +1,5 @@
 #include <globaldefs.h>
-#if defined(jpn)
-enum { Enum_ov003_021580a0_512 = 0x118 };
-#else
 enum { Enum_ov003_021580a0_512 = 0x200 };
-#endif
 #include "std_library_functions.h"
 
 struct Struct_020a1180;

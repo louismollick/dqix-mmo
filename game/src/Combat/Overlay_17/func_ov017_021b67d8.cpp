@@ -1,24 +1,11 @@
-#if defined(jpn)
-enum {Enum_ov017_021b67d8_1788=0x4ec, Enum_ov017_021b67d8_1844=0x524, Enum_ov017_021b67d8_204=0xc8};
-#else
 enum {Enum_ov017_021b67d8_1788=0x6fc, Enum_ov017_021b67d8_1844=0x734, Enum_ov017_021b67d8_204=0xcc};
-#endif
 #include <globaldefs.h>
 #include "Memory/SafeAllocator.h"
 #include "NitroSDK/Memory/AllocatorUnion.h"
 #include "Resource/GameResources.h"
 
-#if defined(jpn)
-#define func_020a1e54 func_020a3bcc
-#endif
 
-#if defined(jpn)
-#define func_0202ae18 func_0202a9d0
-#endif
 
-#if defined(jpn)
-#define func_02012da4 func_02012b6c
-#endif
 
 extern "C" void func_020a1e54(int arg0);
 extern "C" void func_02012da4(AllocatorUnion* arg0, void* arg1);

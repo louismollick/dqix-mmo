@@ -30,16 +30,12 @@ typedef void (*Type_02079bac_2)(Struct_02079bac_2*);
 extern "C" int func_02079a58(Struct_02079a58* arg0, SafeAllocator* arg1, void* arg2,
                             Type_02079900 arg3,
                             void (*arg4)(Struct_02079a58*)
-#if !defined(jpn)
                             , SafeAllocator* arg5
-#endif
 );
 
 extern "C" int func_02079bac(Struct_02079bac_2* arg0, SafeAllocator* arg1, void* arg2,
                             Type_02079bac arg3, Type_02079bac_2 arg4
-#if !defined(jpn)
                             , SafeAllocator* arg5
-#endif
 );
 
 extern "C" int func_02079808(void* arg0, Struct_02079808* arg1);

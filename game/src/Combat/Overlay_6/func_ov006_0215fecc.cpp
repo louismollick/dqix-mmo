@@ -7,17 +7,9 @@ struct Struct_02000c9c_92 {
 };
 
 struct KrakPotMenu_ov006_02157a60 {
-#if defined(jpn)
-    char unknown_0_[4];
-#else
     char unknown1_0_[0xc];
-#endif
     SafeAllocator* pAllocators_c_;
-#if defined(jpn)
-    char unknown_8_[0x3b8 - 8];
-#else
     char unknown_10_[0x3b8 - 0x10];
-#endif
     Struct_02000c9c_92 unknown_3b8_;
     int spriteLoadTaskId_428_;
 };

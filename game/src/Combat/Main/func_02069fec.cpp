@@ -1,9 +1,6 @@
 #include <globaldefs.h>
 #include "std_library_functions.h"
 
-#if defined(jpn)
-#define func_020d2ff0 func_020d4a54
-#endif
 
 extern "C" void* ApplyMessageStartTags_0206a3c0(void* window, int text);
 extern "C" int ParseDecimal_02005a94(char* string);

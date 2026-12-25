@@ -1,9 +1,4 @@
-#if defined(jpn)
-
-#define LOW_REGION(j, u) (j)
-#else
 #define LOW_REGION(j, u) (u)
-#endif
 #include <globaldefs.h>
 #include "GameState/BattleRecordSnapshot.h"
 #include "GameState/GameState.h"
@@ -92,9 +87,7 @@ struct Struct_ov008_021842a0_2 {
     unsigned char listId_b28_;
     unsigned char firstVisibleIndex_b29_;
     unsigned char isHostDisconnectHandled_b2a_;
-#if !defined(jpn)
     int unknown_b2c_;
-#endif
     const void* unknown_b30_;
     Struct_ov008_02187278* pRecordsSummary_b34_;
     void* unknown_b38_;
@@ -114,14 +107,6 @@ void __clear(void* arg0, unsigned long arg1);
 int sprintf(char* arg0, const char* arg1, ...);
 }
 
-#if defined(jpn)
-struct MessageWindow_020465c0;
-extern "C" void ClearMessageParams_02046380(void*);
-extern "C" void SetMessageNumber_020465c0(MessageWindow_020465c0*, int, int);
-extern "C" void SetMessageNumberWidth_020465f0(unsigned char*, int, unsigned char);
-extern "C" void SetMessageNumberAlignment_020465d8(unsigned char*, int, unsigned char);
-extern "C" void func_020474a8(void*, int, const char*, char*);
-#endif
 
 // USA: func_ov008_02187278
 extern "C" ARM void func_ov008_02187278(Struct_ov008_021842a0_2* arg0, char* arg1, int arg2, Struct_ov008_021843f8_2* arg3)
@@ -164,21 +149,6 @@ extern "C" ARM void func_ov008_02187278(Struct_ov008_021842a0_2* arg0, char* arg
     if (var0 == NULL)
         return;
     GameState::GetInstance();
-#if defined(jpn)
-    void* var4 = GetMessageWindow_020421a0();
-    char var5[0x40];
-    __clear(var5, sizeof(var5));
-    ClearMessageParams_02046380(var4);
-    SetMessageNumber_020465c0((MessageWindow_020465c0*)var4, 0, var0->hours_0_);
-    SetMessageNumberWidth_020465f0((unsigned char*)var4, 0, 4);
-    SetMessageNumberAlignment_020465d8((unsigned char*)var4, 0, 1);
-    SetMessageNumber_020465c0((MessageWindow_020465c0*)var4, 1, var0->minutes_2_);
-    SetMessageNumberWidth_020465f0((unsigned char*)var4, 1, 2);
-    SetMessageNumberAlignment_020465d8((unsigned char*)var4, 1, 1);
-    func_020474a8(var4, 10, ((StringList*)((Struct_0201099c_3*)&arg0->unknown_a0_))->GetString(0x6e), var5);
-    AppendTextColorTag_02041e70(arg1, 0xe);
-    AppendText_02042058(arg1, var5);
-#else
     GetMessageWindow_020421a0();
     AppendTextColorTag_02041e70(arg1, 0xe);
     func_02041a5c(arg1, 2);
@@ -188,5 +158,4 @@ extern "C" ARM void func_ov008_02187278(Struct_ov008_021842a0_2* arg0, char* arg
     if (var7 != NULL)
         sprintf(var6, var7, var0->hours_0_, var0->minutes_2_);
     AppendText_02042058(arg1, var6);
-#endif
 }

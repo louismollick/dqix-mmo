@@ -5,17 +5,8 @@
 #include "NitroSDK/Graphics.h"
 #include "Resource/Brightness.h"
 
-#if defined(jpn)
-#define func_020d6c00 func_020d8608
-#endif
 
-#if defined(jpn)
-#define func_02046708 func_02047528
-#endif
 
-#if defined(jpn)
-#define func_0202ae18 func_0202a9d0
-#endif
 
 struct GlobalFlags_02012de8;
 struct QueueNode_02015438;
@@ -38,11 +29,7 @@ extern "C" void DrawField2D_ov017_021960b8(unsigned char* resources);
 
 // USA: DrawGameFrame_ov017_02195a20
 extern "C" ARM void DrawGameFrame_ov017_02195a20(unsigned char* gameResources) {
-#if defined(jpn)
- enum {Enum_ov017_02195a20_17546=0x41da,Enum_ov017_02195a20_14076=0x34ec};
-#else
  enum {Enum_ov017_02195a20_17546=0x448a,Enum_ov017_02195a20_14076=0x36fc};
-#endif
     GetCurrentTimestamp();
     GlobalFlags_02012de8* globalFlags = func_020d6c00();
     void* wireless = func_0202ae18();

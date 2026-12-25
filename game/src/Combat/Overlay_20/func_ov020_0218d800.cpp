@@ -2,11 +2,7 @@
 
 
 
-#if defined(jpn)
-enum { Enum_ov020_0218d800_1268 = 0x484 };
-#else
 enum { Enum_ov020_0218d800_1268 = 0x4f4 };
-#endif
 
 extern "C" void WriteBrightnessRegister_020c39a0(short* reg, int brightness);
 extern "C" int ReadBrightnessRegister_020c39c8(volatile unsigned short* reg);

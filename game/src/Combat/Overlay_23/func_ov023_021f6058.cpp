@@ -25,11 +25,7 @@ struct Struct_ov023_021f6058 {
 
 // USA: func_ov023_021f6058
 extern "C" ARM int func_ov023_021f6058(unsigned char* arg0, int arg1, unsigned char* arg2) {
-#if defined(jpn)
- enum {Enum_ov023_021f6058_24172=0x5c0c, Enum_ov023_021f6058_25472=0x6120};
-#else
  enum {Enum_ov023_021f6058_24172=0x5e6c, Enum_ov023_021f6058_25472=0x6380};
-#endif
     char var0[0x430];
     if (ComputeDownloadCheckRemainder_ov023_021f6324(arg1, arg0) != 0) {
         return 0;

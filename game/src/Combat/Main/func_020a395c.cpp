@@ -1,18 +1,10 @@
 #include <globaldefs.h>
-#if defined(jpn)
-#define BUFFER_OFFSET 0x1dc
-#define OWNED_OFFSET 0x1e0
-#else
 #define BUFFER_OFFSET 0x48c
 #define OWNED_OFFSET 0x490
-#endif
 #include "NitroSDK/Memory/AllocatorUnion.h"
 #include "GameState/GameState.h"
 #include "Resource/GameResources.h"
 
-#if defined(jpn)
-#define func_02012da4 func_02012b6c
-#endif
 
 extern "C" void LoadFileTables_020a0c0c(void);
 extern "C" void func_02012da4(AllocatorUnion* allocator, void* block);

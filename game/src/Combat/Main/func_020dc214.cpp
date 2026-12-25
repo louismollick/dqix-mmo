@@ -1,11 +1,7 @@
 #include <globaldefs.h>
 #include "Resource/GameResources.h"
 
-#if defined(jpn)
-enum { Enum_020dc214_1744 = 0x4c0 };
-#else
 enum { Enum_020dc214_1744 = 0x6d0 };
-#endif
 
 
 extern "C" void* GetZone3D_02012fe4(void);

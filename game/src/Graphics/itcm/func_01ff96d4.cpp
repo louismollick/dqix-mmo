@@ -1,13 +1,6 @@
 #include "Graphics/itcm/VRAMStaging.h"
 #include <globaldefs.h>
 
-#if defined(jpn)
-#define func_01ff96d4 func_01ff96e0
-#define func_01ff96e8 func_01ff96f4
-#define func_01ff96fc func_01ff9708
-#define func_01ff9718 func_01ff9724
-#define func_01ff972c func_01ff9738
-#endif
 
 extern "C" VRAMStagingManager::Task* func_01ff96d4(VRAMStagingManager::Task* arg0)
 {

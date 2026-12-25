@@ -2,22 +2,12 @@
 #include "GameState/GameState.h"
 #include "std_library_functions.h"
 
-#if defined(jpn)
-#define func_02053c6c func_02054fe4
-#endif
 
-#if defined(jpn)
-#define func_0202ae18 func_0202a9d0
-#endif
 
 struct Struct_0200f3a4_7 { char unknown_0_[0x568]; short objectIndex_568_; };
 struct Struct_ov017_02190264 {
     GameObject unknown_0_;
-#if defined(jpn)
-    char unknown_13c_[0x0c];
-#else
     char unknown1_13c_[0x18];
-#endif
     short* pModelMemory_154_;
     char unknown_158_[0x17a];
     unsigned char followOrder_2d2_;
@@ -47,9 +37,6 @@ extern "C" void RebuildFieldPartyOrder_ov017_02191108(GameResources*, int, int, 
 extern "C" signed char GetOwnProtagonistObjectIndex_0202c1a4(LocalWireless_0202c1a4*);
 extern "C" void OrderPartyFollowers_ov017_02190884(int, Struct_ov017_02190264_2*, int*, int, int, int);
 extern "C" void RebuildPartyOrders_ov017_02191234(GameResources*);
-#if defined(jpn)
-#define data_ov017_021d622c data_ov017_021d667c
-#endif
 extern Struct_ov017_021d622c data_ov017_021d622c;
 static inline int inline_020dc548(int arg0) { return arg0 >= 0 && arg0 <= 3; }
 

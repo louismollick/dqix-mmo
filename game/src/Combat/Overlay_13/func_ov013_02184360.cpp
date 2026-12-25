@@ -1,8 +1,4 @@
-#if defined(jpn)
-#define R(j,u) (j)
-#else
 #define R(j,u) (u)
-#endif
 #include <globaldefs.h>
 #include "Memory/SafeAllocator.h"
 #include "Graphics/BGLayer.h"
@@ -98,16 +94,12 @@ extern "C" ARM void InitSkillPointAllocationWindows_ov013_02184360(void* allocat
     *(int*)(allocationWindowsBytes + 0x14) = 0;
     *(int*)(allocationWindowsBytes + 0x18) = 0;
     *(short*)(allocationWindowsBytes + 0x1c) = 0xff;
-#if !defined(jpn)
     *(short*)(allocationWindowsBytes + 0x1e) = 0;
-#endif
     allocationWindowsBytes[R(0x5c8, 0x63c)] = 0;
     allocationWindowsBytes[R(0x5c9, 0x63d)] = 0;
     allocationWindowsBytes[R(0x5ca, 0x63e)] = 0;
     allocationWindowsBytes[R(0x5cb, 0x63f)] = 0;
-#if !defined(jpn)
     *(int*)(allocationWindowsBytes + 0x644) = 0;
-#endif
     *(int*)(allocationWindowsBytes + R(0x5d0, 0x648)) = 0;
     *(int*)(allocationWindowsBytes + R(0x5d4, 0x64c)) = 0;
     *(int*)(allocationWindowsBytes + R(0x5e4, 0x65c)) = 0;

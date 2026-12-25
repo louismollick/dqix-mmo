@@ -2,24 +2,13 @@
 #include "GameState/GameState.h"
 #include "Graphics/Vector.h"
 
-#if defined(jpn)
-#define func_0202ae24 func_0202a9dc
-#endif
 
 struct Struct_ov017_021b06b0_3 {
     char unknown_0_[0xa]; unsigned char step_a_; char unknown_b_;
     signed char joiningPlayerIndex_c_; char unknown_d_[0x25 - 0xd]; unsigned char sendStep_25_;
-#if defined(jpn)
-    char unknown_26_[0x218 - 0x26]; void* pWorldState_288_;
-#else
     char unknown1_26_[0x288 - 0x26]; void* pWorldState_288_;
-#endif
 };
-#if defined(jpn)
-struct Struct_ov031_0224e1d0 { char unknown_0_[0x27c4]; short shipFeatureId_2784_; short shipZoneId_2786_; unsigned char isShipAtSea_2788_; };
-#else
 struct Struct_ov031_0224e1d0 { char unknown_0_[0x2784]; short shipFeatureId_2784_; short shipZoneId_2786_; unsigned char isShipAtSea_2788_; };
-#endif
 struct Struct_ov017_021b06b0_2 { unsigned short zoneId_0_; Vector3fix16 position_2_; };
 extern "C" Struct_ov031_0224e1d0* GetZone3D_02012fe4();
 extern "C" void* func_0202ae24();

@@ -1,11 +1,7 @@
 #include <globaldefs.h>
 #include "std_library_functions.h"
 
-#if defined(jpn)
-static const int kBufferOffset = 0x4208;
-#else
 static const int kBufferOffset = 0x44b8;
-#endif
 
 // USA: func_ov017_021972cc
 extern "C" ARM void func_ov017_021972cc(char* arg0) {

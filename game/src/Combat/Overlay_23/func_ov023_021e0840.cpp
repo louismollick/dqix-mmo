@@ -4,13 +4,7 @@
 #include "Memory/SafeAllocator.h"
 #include "Resource/StringList.h"
 
-#if defined(jpn)
-#define func_0206dfb0 func_0206f104
-#endif
 
-#if defined(jpn)
-#define func_0205ec34 func_0205ff20
-#endif
 
 
 struct Struct_020534ac;
@@ -48,11 +42,7 @@ struct Struct_ov023_021e0840_2 {
 
 // USA: LoadItemInfoPanelPlaces_ov023_021e0840
 extern "C" ARM int LoadItemInfoPanelPlaces_ov023_021e0840(void* panel) {
-#if defined(jpn)
- enum {Enum_ov023_021e0840_1860=0x6c0, Enum_ov023_021e0840_1908=0x6f0, Enum_ov023_021e0840_1884=0x6d8, Enum_ov023_021e0840_1864=0x6c4};
-#else
  enum {Enum_ov023_021e0840_1860=0x744, Enum_ov023_021e0840_1908=0x774, Enum_ov023_021e0840_1884=0x75c, Enum_ov023_021e0840_1864=0x748};
-#endif
     char* panelBytes = (char*)panel;
     char textWindow[0xe0];
     short placeNameIds[12];
@@ -69,23 +59,19 @@ extern "C" ARM int LoadItemInfoPanelPlaces_ov023_021e0840(void* panel) {
     }
 
     ((BackgroundLoader*)((struct Struct_020534ac*)backgroundLoader))->GetLoadedFileByID((int)(*(int*)(panelBytes + Enum_ov023_021e0840_1860)), (void**)(&placeFile), (unsigned int*)(&placeFileSize));
-#if defined(jpn)
-
-#else
     if (placeFile == 0 || placeFileSize == 0) {
         goto ret9;
     }
-#endif
 
     ((StringList*)((struct StringTable_0201099c_14*)(panelBytes + 0x8c)))->Destroy();
     func_020df83c(panelBytes + 0x7c);
     ((StringList*)((struct StringTable_0201099c_14*)(panelBytes + 0xa4)))->Destroy();
     ((class SafeAllocator*)(panelBytes + 0x28))->Reset();
 
-    int itemId = *(short*)((char*)*(void**)(panelBytes + 0x4c) + 0x18);
+    int itemId; itemId = *(short*)((char*)*(void**)(panelBytes + 0x4c) + 0x18);
     LoadGroupedTextTable_020df850(panelBytes + 0x6c, panelBytes + 0x28, placeFile, placeFileSize, itemId);
 
-    struct Struct_ov023_021e0840_2* placeGroup = *(struct Struct_ov023_021e0840_2**)(panelBytes + 0x74);
+    struct Struct_ov023_021e0840_2* placeGroup; placeGroup = *(struct Struct_ov023_021e0840_2**)(panelBytes + 0x74);
     if (placeGroup) {
         int i;
         short entryCount;

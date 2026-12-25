@@ -2,11 +2,7 @@
 #include "Filesystem/BackgroundLoader.h"
 
 struct Struct_ov025_021ef988_2 {
-#if defined(jpn)
-    char unknown_0_[0xc];
-#else
     char unknown1_0_[0x1c];
-#endif
     unsigned int unknown_1c_;
 };
 extern struct Struct_ov025_021ef988_2 data_ov025_021ef988;

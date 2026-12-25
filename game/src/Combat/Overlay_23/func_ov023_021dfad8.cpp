@@ -2,13 +2,8 @@
 
 extern "C" void func_ov023_021dfb4c(void*);
 
-#if defined(jpn)
-#define MODE_OFFSET 0x6f9
-#define FLAGS_OFFSET 0x6f0
-#else
 #define MODE_OFFSET 0x77d
 #define FLAGS_OFFSET 0x774
-#endif
 
 // USA: func_ov023_021dfad8
 extern "C" ARM void func_ov023_021dfad8(char* arg0) {

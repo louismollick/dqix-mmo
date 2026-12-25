@@ -1,8 +1,5 @@
 #include <globaldefs.h>
 
-#if defined(jpn)
-#define func_0203bd08 func_0203b760
-#endif
 
 struct Struct_020db264;
 extern "C" int GetLoadingIndicatorScreen_020db9a8(struct Struct_020db264* indicator);

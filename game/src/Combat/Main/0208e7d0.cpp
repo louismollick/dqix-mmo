@@ -2,9 +2,6 @@
 #include "Util/Random.h"
 #include "GameState/GameState.h"
 
-#if defined(jpn)
-#define func_0205ec34 func_0205ff20
-#endif
 
 
 struct Struct_0208e7d0 {

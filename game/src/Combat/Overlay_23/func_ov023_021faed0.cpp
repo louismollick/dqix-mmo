@@ -3,13 +3,7 @@
 #include "Input/Input.h"
 #include "Graphics/OBJSpriteSet.h"
 
-#if defined(jpn)
-#define func_0203be40 func_0203b898
-#endif
 
-#if defined(jpn)
-#define func_0203bd08 func_0203b760
-#endif
 
 extern "C" int GetMessageWindow_020421a0(void);
 extern "C" void* GetMenuObjectList_ov011_021849c8(void* menu);
@@ -26,10 +20,6 @@ extern struct SoundEffectManager_02108760 gSoundEffectManager_02108760;
 
 extern "C" void StartMenuCallback_ov011_02184a40(void* menu, int callbackIndex);
 
-#if defined(jpn)
-extern "C" void* func_0203bd08(void);
-extern "C" void* func_0203be40(void);
-#endif
 
 struct Struct_ov023_021faed0 {
     unsigned short unknown_0_;
@@ -59,18 +49,6 @@ struct Struct_ov023_021faed0_2 {
     signed short touchHeight_36_;
     signed char paletteIndex_38_;
     signed char priority_39_;
-#if defined(jpn)
-    unsigned short pressCallbackIndex_3c_;
-    unsigned short holdCallbackIndex_3e_;
-    unsigned short releaseCallbackIndex_40_;
-    unsigned short longHoldCallbackIndex_42_;
-    char unknown_42_[2];
-    int unknown_44_;
-    int unknown_48_;
-    signed short unknown1_48_;
-    unsigned char unknown_4e_;
-
-#else
     unsigned char unknown_3a_;
     char unknown_3b_[0x3c - 0x3b];
     unsigned short pressCallbackIndex_3c_;
@@ -83,7 +61,6 @@ struct Struct_ov023_021faed0_2 {
     unsigned char unknown_4a_;
     unsigned char unknown_4b_;
 
-#endif
 };
 
 // USA: func_ov023_021faed0
@@ -96,39 +73,6 @@ extern "C" ARM void func_ov023_021faed0(struct Struct_ov023_021faed0_2* arg0, vo
         int* var4 = (int*)GetMessageWindow_020421a0();
 
         if (var3 != 0) {
-#if defined(jpn)
-            int var5 = 0;
-            signed char var6 = var3->unknown_25_;
-            signed char var7 = var3->unknown_26_;
-            if (arg0->unknown_4e_ != 0) var5 = 0x1000;
-            var3->unknown_22_ = (unsigned char)arg0->firstObjIndex_24_;
-            var3->unknown_14_ = arg0->positionX_28_ + var5;
-            var3->unknown_18_ = arg0->positionY_2c_ + var5;
-            signed char var8 = arg0->paletteIndex_38_;
-            if (var8 >= 0) var3->unknown_25_ = var8 & 0xf;
-            signed char var9 = arg0->priority_39_;
-            if (var9 >= 0) var3->unknown_26_ = var9 & 3;
-            ((OBJSpriteSet*)(var2))->DrawMetatile((OBJSpriteSet::Metatile*)(var3));
-            var3->unknown_14_ = arg0->positionX_28_;
-            var3->unknown_18_ = arg0->positionY_2c_;
-            arg0->unknown_4e_ = 0;
-            var3->unknown_25_ = var6;
-            var3->unknown_26_ = var7;
-            int var10 = arg0->unknown_44_;
-            if (arg0->unknown_48_ != -1) {
-                int var11 = *(int*)((char*)var4 + 0x10c) >= 2;
-                if (var11) var10 = arg0->unknown_48_;
-            }
-            if (var10 >= 0) {
-                func_0203bd08();
-                struct Struct_ov000_021700dc { unsigned int unknown_0_; unsigned int unknown_4_; };
-                Struct_ov000_021700dc* var12 = (Struct_ov000_021700dc*)func_0203be40();
-                unsigned int var13 = var12[arg0->firstObjIndex_24_].unknown_0_ & 0x3fff3fff;
-                var13 |= var10;
-                var12[arg0->firstObjIndex_24_].unknown_0_ = var13;
-            }
-
-#else
             int var14 = 0, var15 = 0;
             if (arg0->unknown_4a_ != 0) {
                 var14 = 0x1000;
@@ -173,7 +117,6 @@ extern "C" ARM void func_ov023_021faed0(struct Struct_ov023_021faed0_2* arg0, vo
             arg0->unknown_4b_ = 0;
             var3->unknown_25_ = var16;
             var3->unknown_26_ = var17;
-#endif
 
         }
     }

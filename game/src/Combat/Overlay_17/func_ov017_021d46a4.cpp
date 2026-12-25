@@ -15,11 +15,7 @@ struct Struct_0206ef40 {
     unsigned short unknown_0_;
     unsigned short slotIndex_2_0_ : 2;
     unsigned short unknown_2_2_ : 14;
-#if defined(jpn)
-    char unknown_4_[0x5c - 4];
-#else
     char unknown1_4_[0x60 - 4];
-#endif
     FieldEncounterGroupList_02073ec4_2 fieldEncounterGroups_60_;
     char unknown_64_[0x304 - 0x64];
     char fieldMonsterList_304_[4];
@@ -42,11 +38,7 @@ struct Struct_ov017_021d46a4 {
 };
 struct Struct_ov017_021d46a4_2 { char unknown_0_[0x660]; char alertMarkSprite_660_[4]; };
 struct Struct_ov017_021d46a4_3 {
-#if defined(jpn)
-    char unknown_0_[0x2980]; Struct_ov017_021d46a4_2 sprites_2b90_;
-#else
     char unknown1_0_[0x2b90]; Struct_ov017_021d46a4_2 sprites_2b90_;
-#endif
     char unknown_31f4_[0x36fc - 0x31f4]; Queue_02046b38* pTaskQueue_36fc_;
     char unknown_3700_[0x3718 - 0x3700]; QueueNode_02046b38_2* pBattleManager_3718_;
 };
@@ -125,7 +117,3 @@ extern "C" ARM void SpawnFieldMonsterFromPackets_ov017_021d46a4(void*, Struct_ov
     if (fieldMonsterData) func_020795e8((Struct_020795e8*)monster, fieldMonsterData);
 }
 
-void force_emission_of_vector3_copy_assignment_operator(Vector3fix* a)
-{
-    *a = *a;
-}

@@ -32,19 +32,6 @@ struct Struct_ov003_0217dd60 {
     unsigned char unknown_b5_;
 };
 
-#if defined(jpn)
-struct Struct_ov003_0217dd60_2 {
-    char unknown_0_[0x14];
-    unsigned char unknown_14_[0x2c - 0x14];
-    unsigned char unknown_2c_;
-    char unknown_2d_;
-    unsigned char unknown_2e_;
-    char unknown_2f_[0x8c - 0x2f];
-    struct Struct_ov003_0217dd60* unknown_8c_;
-    char unknown_90_[0xc8 - 0x90];
-    char unknown_c8_[4];
-};
-#else
 struct Struct_ov003_0217dd60_2 {
     char unknown_0_[0x10];
     int unknown_10_;
@@ -58,7 +45,6 @@ struct Struct_ov003_0217dd60_2 {
     char unknown_94_[0xcc - 0x94];
     char unknown_cc_[4];
 };
-#endif
 
 extern "C" void SetNextTextWindowBGLayer_0205de24(struct TextWindowManager_0205de24_2*, unsigned char, unsigned char);
 extern "C" void EnableKeyMenuCursor_0205cf04(void*);
@@ -72,97 +58,13 @@ extern "C" unsigned char* GetNextTextWindowSlot_0205e00c(struct TextWindowManage
 extern "C" void SetTextWindowPageNumberShown_02050400(unsigned char* textWindow, int isShown);
 extern "C" void SetTextWindowPage_0205042c(unsigned char* textWindow, unsigned char page);
 extern "C" void SetTextWindowPageCount_02050440(unsigned char* textWindow, int pageCount);
-#if defined(jpn)
-struct MessageWindow_020465c0;
-extern "C" void OpenTextWindow_0205d304(void* windowManager, char* text, int arg2, int isVerticallyCentered, int hasPageArrows, int isSizedToText, int margins);
-extern "C" void ClearMessageParams_02046380(void* window);
-extern "C" void SetMessageNumber_020465c0(struct MessageWindow_020465c0*, int, int);
-extern "C" void SetMessageNumberWidth_020465f0(unsigned char*, int, unsigned char);
-extern "C" void SetMessageNumberAlignment_020465d8(unsigned char*, int, unsigned char);
-extern "C" void AppendFontSizeTag_02041d9c(char* buffer, int fontSize);
-#else
 extern "C" void OpenTextWindow_0205d304(void* windowManager, char* text, int arg2, int isVerticallyCentered, int hasPageArrows, int isSizedToText, int margins, int font);
-#endif
 extern "C" void SetMenuCursorGrid_0205ba68(struct MenuCursor_0205ba68* cursor, int columnCount, int rowCount, int isRowMajor);
 extern "C" void SetMenuCursorItemCount_0205bacc(struct MenuCursor_0205bacc* cursor, int itemCount);
 
 extern const char gMenuEntrySeparatorText_ov003_02180c7f[];
 
 // USA: func_ov003_0217dd60
-#if defined(jpn)
-extern "C" ARM void func_ov003_0217dd60(struct Struct_ov003_0217dd60_2* arg0) {
-    char var0[0x400];
-    GetZone3D_02012fe4();
-    struct MessageWindow_020465c0* var1 = (struct MessageWindow_020465c0*)GetMessageWindow_020421a0();
-    SetNextTextWindowBGLayer_0205de24((struct TextWindowManager_0205de24_2*)arg0->unknown_8c_, 0, 1);
-    arg0->unknown_8c_->unknown_b1_ = 0;
-    {
-        struct Struct_ov003_0217dd60* var2 = arg0->unknown_8c_;
-        var2->unknown_a0_ = 14;
-        var2->unknown_a2_ = 11;
-    }
-    {
-        struct Struct_ov003_0217dd60* var3 = arg0->unknown_8c_;
-        var3->unknown_a4_ = 9;
-        var3->unknown_a6_ = 2;
-    }
-    {
-        struct Struct_ov003_0217dd60* var4 = arg0->unknown_8c_;
-        var4->unknown_a8_ = 13;
-        var4->unknown_aa_ = 6;
-    }
-    {
-        struct Struct_ov003_0217dd60* var5 = arg0->unknown_8c_;
-        var5->unknown_ac_ = 10;
-        var5->unknown_ae_ = 13;
-    }
-    arg0->unknown_8c_->unknown_b5_ = 1;
-    EnableKeyMenuCursor_0205cf04(arg0->unknown_8c_);
-    EnableTouchMenuCursor_0205cef8(arg0->unknown_8c_);
-    int var6;
-    int var7;
-    int var8 = arg0->unknown_8c_->unknown_68_;
-    __clear(var0, 0x400);
-    var6 = (var8 + 1) * 6;
-    if (var6 > arg0->unknown_2c_) {
-        var6 = arg0->unknown_2c_;
-    }
-    for (var7 = var8 * 6; var7 < var6; var7++) {
-        const char* var9 = (const char*)((int)((StringList*)((struct Struct_0201099c_3*)arg0->unknown_c8_))->GetString((short)(arg0->unknown_14_[var7] + 100)));
-        AppendMenuEntry_02041b70(var0, var7 % 6, var9);
-        if (var7 != var6 - 1) {
-            AppendText_02042058(var0, gMenuEntrySeparatorText_ov003_02180c7f);
-        }
-    }
-    if (arg0->unknown_2e_ > 1) {
-        ClearMessageParams_02046380(var1);
-        SetMessageNumber_020465c0(var1, 0, var8 + 1);
-        SetMessageNumber_020465c0(var1, 1, arg0->unknown_2e_);
-        SetMessageNumberWidth_020465f0((unsigned char*)var1, 0, 2);
-        SetMessageNumberWidth_020465f0((unsigned char*)var1, 1, 2);
-        SetMessageNumberAlignment_020465d8((unsigned char*)var1, 0, 1);
-        SetMessageNumberAlignment_020465d8((unsigned char*)var1, 1, 0);
-        AppendFontSizeTag_02041d9c(var0, 8);
-        AppendText_02042058(var0, (const char*)((int)((StringList*)((struct Struct_0201099c_3*)arg0->unknown_c8_))->GetString(200)));
-    }
-    if (arg0->unknown_2e_ > 1) {
-        OpenTextWindow_0205d304(arg0->unknown_8c_, var0, 0, 0, 1, 1, 0);
-    } else {
-        OpenTextWindow_0205d304(arg0->unknown_8c_, var0, 0, 0, 0, 1, 0);
-    }
-    int var10 = arg0->unknown_2e_;
-    struct Struct_ov003_0217dd60* var11 = arg0->unknown_8c_;
-    var11->unknown_8_ = var10;
-    var11->unknown_58_ = var10;
-    SetMenuCursorGrid_0205ba68((struct MenuCursor_0205ba68*)((char*)var11 + 4), 1, 6, 0);
-    SetMenuCursorGrid_0205ba68((struct MenuCursor_0205ba68*)((char*)var11 + 0x54), 1, 6, 0);
-    unsigned char var12 = arg0->unknown_2c_;
-    SetMenuCursorItemCount_0205bacc((struct MenuCursor_0205bacc*)((char*)var11 + 4), var12);
-    SetMenuCursorItemCount_0205bacc((struct MenuCursor_0205bacc*)((char*)var11 + 0x54), var12);
-    var11->unknown_94_ = 1;
-    var11->unknown_95_ = 1;
-}
-#else
 extern "C" ARM void func_ov003_0217dd60(struct Struct_ov003_0217dd60_2* arg0) {
     char var13[0x400];
     GetZone3D_02012fe4();
@@ -239,4 +141,3 @@ extern "C" ARM void func_ov003_0217dd60(struct Struct_ov003_0217dd60_2* arg0) {
     var27->unknown_94_ = 1;
     var27->unknown_95_ = 1;
 }
-#endif

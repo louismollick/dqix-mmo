@@ -8,9 +8,6 @@ struct Struct_0208df94 {
     short unknown_0_;
     unsigned short unknown_2_;
     int unknown_4_;
-#if defined(jpn)
-    int unknown_8_;
-#endif
     struct Struct_0208df94* pNext_8_;
 };
 

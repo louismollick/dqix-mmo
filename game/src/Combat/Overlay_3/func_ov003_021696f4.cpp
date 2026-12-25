@@ -1,14 +1,8 @@
 #include <globaldefs.h>
 
-#if defined(jpn)
-enum { Enum_ov003_021696f4_1263 = 0x4eb };
-enum { Enum_ov003_021696f4_1276 = 0x4f8 };
-enum { Enum_ov003_021696f4_1271 = 0x4f3 };
-#else
 enum { Enum_ov003_021696f4_1263 = 0x4ef };
 enum { Enum_ov003_021696f4_1276 = 0x4fc };
 enum { Enum_ov003_021696f4_1271 = 0x4f7 };
-#endif
 
 struct KeyMenuCursor_0205bef8;
 extern "C" void InitKeyMenuCursor_0205bef8(struct KeyMenuCursor_0205bef8* cursor);

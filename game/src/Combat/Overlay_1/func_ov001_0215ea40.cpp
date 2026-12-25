@@ -1,9 +1,6 @@
 #include <globaldefs.h>
 #include "Memory/SafeAllocator.h"
 
-#if defined(jpn)
-#define func_02012da4 func_02012b6c
-#endif
 
 extern "C" int GetScriptValueAsInt_ov017_021d60f4(void*);
 struct AllocatorUnion;

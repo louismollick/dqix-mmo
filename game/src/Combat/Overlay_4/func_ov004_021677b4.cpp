@@ -4,12 +4,7 @@
 
 extern "C" void SetMenuCallbacks_ov011_02184a24(void* menu, void* callbacks, int callbackCount);
 
-#if defined(jpn)
-enum { Enum_ov004_021677b4_19 = 18 };
-#define data_ov004_0216ffac data_ov004_02170708
-#else
 enum { Enum_ov004_021677b4_19 = 19 };
-#endif
 
 struct QuestListMenuCallbacks_ov004_0216ffac { unsigned int unknown_0_[Enum_ov004_021677b4_19]; };
 extern struct QuestListMenuCallbacks_ov004_0216ffac data_ov004_0216ffac;

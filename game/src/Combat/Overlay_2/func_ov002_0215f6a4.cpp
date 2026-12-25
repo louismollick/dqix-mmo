@@ -5,15 +5,9 @@ extern "C" void SetNextTextWindow_ov002_0215be00(void *menu, int windowId, int x
 extern "C" void BuildTacticsDescriptionWindowText_ov002_02160004(void *menu, void *arg1, int arg2);
 extern "C" void BuildTacticsMemberStatsWindowText_ov002_0215fcc0(void *menu, void *buffer, int arg2);
 extern "C" void BuildTacticsWindowText_ov002_0215f8b8(void *menu, void *buffer, int hasFrame);
-#if defined(jpn)
-#define RG(u, j) (j)
-extern "C" void OpenTextWindow_0205d304(void *windowManager, void *text, int arg2, int isVerticallyCentered, int hasPageArrows, int isSizedToText, int margins);
-#define D304(a, b, p2, p3, p4, p5, p6, p7) OpenTextWindow_0205d304(a, b, 0, 1, 0, 1, 0)
-#else
 #define RG(u, j) (u)
 extern "C" void OpenTextWindow_0205d304(void *windowManager, void *text, int arg2, int isVerticallyCentered, int hasPageArrows, int isSizedToText, int margins, int font);
 #define D304(a, b, p2, p3, p4, p5, p6, p7) OpenTextWindow_0205d304(a, b, p2, p3, p4, p5, p6, p7)
-#endif
 
 struct Struct_ov002_02155960_2;
 struct Struct_ov002_02155960_4 {

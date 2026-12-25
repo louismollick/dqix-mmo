@@ -3,17 +3,8 @@
 #include "std_library_functions.h"
 #include "Resource/GameResources.h"
 
-#if defined(jpn)
-#define func_020d2ff0 func_020d4a54
-#endif
 
-#if defined(jpn)
-#define func_0202ae24 func_0202a9dc
-#endif
 
-#if defined(jpn)
-#define func_0202ae18 func_0202a9d0
-#endif
 
 extern "C" void* func_0202ae18(void);
 extern "C" void* func_0202ae24(void);
@@ -51,9 +42,7 @@ extern "C" ARM void StartLocalWirelessHostSearch_ov017_021c36a0(void) {
 		return;
 	}
 
-#if !defined(jpn)
 	func_0202c778((unsigned char*)wireless);
-#endif
 	func_0202b800((int*)wireless);
 	ResetLocalWirelessPacketQueue_0205e22c(packetQueue);
 	func_020e3004((struct Struct_020e3004*)lockTable);

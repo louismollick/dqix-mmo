@@ -2,9 +2,6 @@
 #include "GameState/Field3b0.h"
 #include "GameState/GameState.h"
 
-#if defined(jpn)
-#define func_020100bc func_0200ff18
-#endif
 
 extern "C" int GetResources_0200fb8c(int* gameState);
 extern "C" void* GetBattleScene_ov000_02160130(void);

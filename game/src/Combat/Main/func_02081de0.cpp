@@ -1,10 +1,6 @@
 #include <globaldefs.h>
 
-#if defined(jpn)
-enum { Enum_02081de0_48 = 0x24 };
-#else
 enum { Enum_02081de0_48 = 0x30 };
-#endif
 
 struct Struct_02081de0 {
     unsigned char unknown_0_[0xc4];

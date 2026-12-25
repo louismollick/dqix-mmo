@@ -1,9 +1,5 @@
 #include <globaldefs.h>
-#if defined(jpn)
-#define REGION_FIELD_0 0x4c0
-#else
 #define REGION_FIELD_0 0x6d0
-#endif
 
 extern "C" void func_02020028(unsigned char* arg0, int arg1, int arg2);
 

@@ -5,14 +5,8 @@
 #include "Input/Input.h"
 #include "Resource/StringList.h"
 
-#if defined(jpn)
-#define MENU_SHIFT 4
-#define TEXT_BYTES 0x800
-extern "C" void AppendFontSizeTag_02041d9c(char*, int);
-#else
 #define MENU_SHIFT 0
 #define TEXT_BYTES 0x960
-#endif
 struct Struct_ov003_0216aa28 {
     char unknown_0_[0x30];
     int touchedIndex_30_;
@@ -50,11 +44,7 @@ struct Struct_ov003_0216aa28_3 {
 struct MessageWindow_020465c0;
 
 extern "C" int AppendText_02042058(char* buffer, const char* text);
-#if defined(jpn)
-#define APPLY_MENU(a,b,c,d,e) SetTextWindowText_0205d5d0(a,b,c,d)
-#else
 #define APPLY_MENU(a,b,c,d,e) SetTextWindowText_0205d5d0(a,b,c,d,e)
-#endif
 extern "C" void BuildBankMenuText_ov003_02169a84(struct Struct_ov003_0216aa28_2* bank, char* buffer, int hasFrame);
 extern "C" void BuildBankAmountText_ov003_02169d10(struct Struct_ov003_0216aa28_2* bank, char* buffer, int hasFrame);
 extern "C" struct MessageWindow_020465c0* GetMessageWindow_020421a0();
@@ -93,15 +83,11 @@ extern "C" ARM void RefreshBankWindows_ov003_0216aa28(struct Struct_ov003_0216aa
             BuildBankAmountText_ov003_02169d10(bank, bank->pTextBuffer_7c_, hasFrame);
             break;
         }
-#if defined(jpn)
-        APPLY_MENU((struct TextWindowManager_0205d5d0*)&bank->windowManager_e4_, cursorWindowId, (int)bank->pTextBuffer_7c_, 1, 0);
-#else
         if (cursorWindowId == 2) {
             APPLY_MENU((struct TextWindowManager_0205d5d0*)&bank->windowManager_e4_, cursorWindowId, (int)bank->pTextBuffer_7c_, 0, 1);
         } else {
             APPLY_MENU((struct TextWindowManager_0205d5d0*)&bank->windowManager_e4_, cursorWindowId, (int)bank->pTextBuffer_7c_, 1, 0);
         }
-#endif
     }
     if (bank->isGoldTextStale_4eb_ == 0) {
         return;
@@ -110,9 +96,6 @@ extern "C" ARM void RefreshBankWindows_ov003_0216aa28(struct Struct_ov003_0216aa
     struct MessageWindow_020465c0* messageWindow = GetMessageWindow_020421a0();
     struct Struct_ov003_0216aa28_3* party = (struct Struct_ov003_0216aa28_3*)GetParty_02010828(gameState);
     memset(bank->pTextBuffer_7c_, 0, TEXT_BYTES);
-#if defined(jpn)
-    AppendFontSizeTag_02041d9c(bank->pTextBuffer_7c_, 8);
-#endif
     AppendText_02042058(bank->pTextBuffer_7c_, ((StringList*)((struct Struct_0201099c_3*)bank->stringList_64_))->GetString(0x65));
     ClearMessageParams_02046380(messageWindow);
     SetMessageNumber_020465c0(messageWindow, 0, party->gold_f6c_);

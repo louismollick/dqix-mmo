@@ -5,13 +5,7 @@
 #include "Resource/Brightness.h"
 #include "Resource/GameStrings.h"
 
-#if defined(jpn)
-#define func_020d6c00 func_020d8608
-#endif
 
-#if defined(jpn)
-#define func_02046708 func_02047528
-#endif
 
 struct Struct_020708c8;
 struct GlobalFlags_02012de8;
@@ -27,9 +21,6 @@ struct Struct_ov017_021b86f8 {
 };
 
 extern char gMusicManager_02109bf4[];
-#if defined(jpn)
-extern char data_ov017_021d83e7[];
-#endif
 
 extern "C" void GetMessageWindow_020421a0(void);
 extern "C" int GetProtagonistObjectIndex_020100a8(GameState* gameState);
@@ -66,15 +57,9 @@ extern "C" ARM void CancelBattleJoin_ov017_021b86f8(Struct_ov017_021b86f8* battl
     GetZone3D_02012fe4();
     if (protagonist != NULL) {
         if (isMessageShown) {
-#if defined(jpn)
-            func_020d7e10(GetTimedMessageQueue_020d7a50(), data_ov017_021d83e7, 0, 0, 1);
-#else
             func_020d7e10(GetTimedMessageQueue_020d7a50(), (void*)((int)GetGameString((eGameString)(0x23))), 0, 0, 1
-#if !defined(jpn)
                 , 1
-#endif
             );
-#endif
 
         }
         func_ov000_02172850(GetBattleUI_ov000_02160f08(battleManager->pBattleScene_6ac_));

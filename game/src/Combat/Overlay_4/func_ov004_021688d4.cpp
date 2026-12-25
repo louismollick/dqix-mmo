@@ -1,9 +1,6 @@
 #include <globaldefs.h>
 #include "GameState/GameState.h"
 
-#if defined(jpn)
-#define func_0202ae18 func_0202a9d0
-#endif
 
 extern "C" int GetMessageWindow_020421a0();
 extern "C" void* GetNPCManager_0203cf4c(void);
@@ -48,18 +45,10 @@ extern "C" ARM int StartCelestriaTalk_ov004_021688d4(void) {
         leaderPosition = *(struct Struct_ov004_021688d4*)((char*)currentLeader + 0x44);
 
         int npcIndex = FindNPCIndexById_0203dfdc(npcManager, 6);
-#if defined(jpn)
-        *(int*)(messageWindow + 0x1708) = npcIndex;
-#else
         *(int*)(messageWindow + 0x1838) = npcIndex;
-#endif
 
         int npcFacing = func_02040a90((struct Struct_02040a90*)npc);
-#if defined(jpn)
-        *(int*)(messageWindow + 0x170c) = npcFacing;
-#else
         *(int*)(messageWindow + 0x183c) = npcFacing;
-#endif
 
         int deltaX = (int)npcPosition.components_0_[0] - (int)leaderPosition.components_0_[0];
         int deltaZ = (int)npcPosition.components_0_[2] - (int)leaderPosition.components_0_[2];

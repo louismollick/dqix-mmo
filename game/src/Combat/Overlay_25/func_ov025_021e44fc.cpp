@@ -18,11 +18,7 @@ struct Struct_ov025_021e44fc {
     struct Struct_ov000_021537b8_6 unknown_0_;
     char unknown_10_[0x4c - 0x10];
     int unknown_4c_;
-#if defined(jpn)
-    char unknown_50_[0x488 - 0x50];
-#else
     char unknown1_50_[0x448 - 0x50];
-#endif
 };
 
 struct Struct_ov025_021e44fc_2 {

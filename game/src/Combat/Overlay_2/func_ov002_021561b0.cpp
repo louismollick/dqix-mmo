@@ -2,11 +2,7 @@
 #include "Resource/FontBankLoader.h"
 
 struct Struct_ov002_021561b0_2 {
-#if defined(jpn)
-    char unknown_0_[0x2aa];
-#else
     char unknown1_0_[0x47a];
-#endif
     unsigned char fontReloadStep_47a_;
     unsigned char unknown_47b_;
     unsigned int flags_47c_;

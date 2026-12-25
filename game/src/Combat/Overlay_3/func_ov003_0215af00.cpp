@@ -2,11 +2,7 @@
 #include "Resource/GameResources.h"
 #include "Resource/StringList.h"
 
-#if defined(jpn)
-enum { Enum_ov003_0215af00_2456 = 0x868 };
-#else
 enum { Enum_ov003_0215af00_2456 = 0x998 };
-#endif
 
 extern "C" void* GetMessageWindow_020421a0(void);
 struct TextWindowManager_0205d6a0;

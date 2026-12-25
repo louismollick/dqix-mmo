@@ -2,9 +2,6 @@
 #include "GameState/GameState.h"
 #include "Resource/GameResources.h"
 
-#if defined(jpn)
-#define func_02053c6c func_02054fe4
-#endif
 
 struct Struct_02086e9c;
 struct Struct_02086e50;
@@ -89,14 +86,10 @@ extern "C" ARM int AddJoiningPattyMembers_020dcd40() {
         SetFollowerIndex_020546b4(companion, followerIndex);
         GetParty_02010828(gameState);
         unsigned char* companionData = func_02053c6c((unsigned char*)companion);
-#if defined(jpn)
-        strcpy((char*)companion->baseStats_, (const char*)pattyMember + 0x140);
-#else
         Struct_020dcd40 nameText;
         __clear(&nameText, 0x30);
         func_02042764((char*)pattyMember + 0x140, &nameText, 1);
         strcpy((char*)companion->baseStats_, (const char*)&nameText);
-#endif
         int vocation = GetPattyMemberVocation_020865b0((PattyMember_0201099c_16*)pattyMember);
         unsigned char* vocationLevelBase = (unsigned char*)pattyMember + GetPattyMemberVocation_020865b0((PattyMember_0201099c_16*)pattyMember);
         *(unsigned short*)(companionData + vocation * 2 + 0x16c) = vocationLevelBase[2];

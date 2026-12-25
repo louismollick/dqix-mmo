@@ -1,12 +1,7 @@
 #include <globaldefs.h>
 #include "Input/Input.h"
-#if defined(jpn)
-#define REGION_MEMBER_SHORT_OFFSET 0x2a
-#define REGION_MENU_LEADING_SIZE 0x20
-#else
 #define REGION_MEMBER_SHORT_OFFSET 0x36
 #define REGION_MENU_LEADING_SIZE 0x2c
-#endif
 
 struct Struct_ov014_02184f78 {
     Struct_ov014_02184f78* pNextItem_0_;

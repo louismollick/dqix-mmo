@@ -18,11 +18,7 @@ struct Struct_ov001_021567c4 {
 	unsigned char unknown_1_;
 	char unknown_2_[8];
 	unsigned short unknown_a_;
-	#if defined(jpn)
- char unknown_c_[0x90 - 0xc];
-#else
  char unknown1_c_[0x94 - 0xc];
-#endif
 	int unknown_94_;
 };
 

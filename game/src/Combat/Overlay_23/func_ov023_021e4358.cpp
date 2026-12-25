@@ -7,17 +7,9 @@ struct Struct_ov023_021e4358 {
     char unknown_0_[0xc8];
     void* unknown_c8_;
     void* unknown_cc_;
-    #if defined(jpn)
-    char unknown_d0_[0x4e4 - 0xd0];
-#else
     char unknown1_d0_[0x4e8 - 0xd0];
-#endif
     int unknown_4e8_;
-    #if defined(jpn)
-    char unknown1_4e8_[0x56c - 0x4e8];
-#else
     char unknown_4ec_[0x634 - 0x4ec];
-#endif
     unsigned short unknown_634_;
 };
 

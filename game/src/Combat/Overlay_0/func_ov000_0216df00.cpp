@@ -66,7 +66,3 @@ extern "C" ARM void AimBattleCameraAtCombatant_ov000_0216df00(Struct_ov000_0216d
     }
 }
 
-void force_emission_of_vector3_copy_assignment_operator(Vector3fix* a)
-{
-    *a = *a;
-}

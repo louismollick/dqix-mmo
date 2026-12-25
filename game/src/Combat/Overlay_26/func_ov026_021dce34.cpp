@@ -2,13 +2,7 @@
 #include "GameState/GameState.h"
 #include "Resource/GameResources.h"
 
-#if defined(jpn)
-#define func_ov000_02160fd4 func_ov000_02162740
-#endif
 
-#if defined(jpn)
-#define func_0202ae18 func_0202a9d0
-#endif
 
 struct BattleScene_ov000_02160da0;
 struct BattleSetup_020a36a8;
@@ -91,11 +85,7 @@ struct Struct_ov023_021f2a48_2 {
     unsigned char unknown_c2_6_ : 2;
     char unknown_c3_[0x6d];
     unsigned int* pStatus_130_;
-#if defined(jpn)
-    char unknown_134_[0x4c];
-#else
     char unknown1_134_[0x58];
-#endif
     unsigned int unknown_18c_;
 };
 
@@ -292,7 +282,3 @@ extern "C" ARM void AddPendingMembersToBattle_ov026_021dce34(int arg0, BattleSce
     }
 }
 
-void force_emission_of_vector3_copy_assignment_operator(Vector3fix* a)
-{
-    *a = *a;
-}

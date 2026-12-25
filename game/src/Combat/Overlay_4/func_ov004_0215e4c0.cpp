@@ -1,8 +1,4 @@
-#if defined(jpn)
-#define R(j,u) (j)
-#else
 #define R(j,u) (u)
-#endif
 #include <globaldefs.h>
 
 extern "C" void* FindMenuObject_ov004_0215e47c(void* menu, int id);

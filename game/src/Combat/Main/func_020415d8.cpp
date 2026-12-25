@@ -4,11 +4,7 @@ extern "C" void InitPartyMember_02037d10(void*);
 
 struct Struct_020415d8 {
     unsigned short unknown_0_;
-#if defined(jpn)
-    char unknown_2_[0x2c2];
-#else
     char unknown1_2_[0x2ce];
-#endif
     unsigned short unknown_2d0_;
     char unknown_2d2_[2];
     int unknown_2d4_;

@@ -9,17 +9,8 @@
 #include "std_library_functions.h"
 #include "Resource/Brightness.h"
 
-#if defined(jpn)
-#define func_020d6c00 func_020d8608
-#endif
 
-#if defined(jpn)
-#define func_0206dfb0 func_0206f104
-#endif
 
-#if defined(jpn)
-#define func_0205ec34 func_0205ff20
-#endif
 
 
 struct Struct_ov012_021863fc_3
@@ -150,9 +141,7 @@ extern "C" void func_ov012_0218adac(Struct_ov012_021863fc_2* arg0, int arg1, int
 extern "C" void* func_0205ec34();
 extern "C" int func_0206dfb0(int arg0, unsigned char* arg1, int arg2);
 extern "C" const char* FindStringInList_02072a68(StringList_02072a68_2* stringList, int stringId);
-#if !defined(jpn)
 extern "C" void StartMessage_0204500c(Struct_ov012_021863fc_3* window, const char* text, int arg2, int arg3);
-#endif
 
 extern "C" const char gProfileTitlePathFormat_ov012_0218b224[];
 extern "C" const char gProfileTitleFileNameFormat_ov012_0218b23b[];
@@ -170,245 +159,6 @@ static inline Struct_ov012_021863fc_13* inline_ov012_021863fc(GameState* arg0)
     return &((Struct_01ff8b48_7*)arg0)->unknown_29c_.unknown_5400_;
 }
 
-#if defined(jpn)
-struct Struct_ov012_021863fc_4
-{
-    char unknown_0_[0x28];
-    void* unknown_28_;
-    char unknown_2c_[0x868 - 0x2c];
-    int unknown_868_;
-};
-
-struct Struct_ov012_021863fc_5
-{
-    char unknown_0_[0x488];
-    Struct_ov012_021863fc_9 unknown_488_;
-};
-
-struct Struct_ov012_021863fc_6
-{
-    char unknown_0_[0x144];
-    Struct_ov012_021863fc_5* unknown_144_;
-};
-
-struct Struct_01ff8b48_8
-{
-    char unknown_0_[0x3c];
-    Struct_01ff8b48_6 unknown_3c_;
-};
-
-struct Struct_ov012_021863fc_7
-{
-    char unknown_0_[0x5f4];
-    void* unknown_5f4_;
-    void* unknown_5f8_;
-    char* unknown_5fc_;
-    char unknown_600_[0x608 - 0x600];
-};
-
-struct Struct_ov012_021863fc_8
-{
-    char unknown_0_[0x12];
-    unsigned short unknown_12_;
-    char unknown_14_[0x1c - 0x14];
-    SafeAllocator* unknown_1c_;
-};
-
-struct Struct_ov012_021863fc_10
-{
-    char unknown_0_[0x18];
-    SafeAllocator unknown_18_[7];
-    char unknown_a4_[0xd0c - 0xa4];
-    Struct_ov012_021863fc_7 unknown_d0c_;
-    char unknown_1314_[8];
-    char unknown_131c_[0x18];
-    char unknown_1334_[0x1340 - 0x1334];
-    unsigned char unknown_1340_;
-    unsigned char unknown_1341_;
-    char unknown_1342_[2];
-    char* unknown_1344_;
-    char unknown_1348_[0x1350 - 0x1348];
-    int unknown_1350_[4];
-    char unknown_1360_[0x1414 - 0x1360];
-    char* unknown_1414_;
-    signed char* unknown_1418_;
-    unsigned short unknown_141c_0_ : 5;
-    unsigned short unknown_141c_5_ : 11;
-    char unknown_141e_[2];
-    unsigned short* unknown_1420_;
-    unsigned int* unknown_1424_;
-    char unknown_1428_[0x14d8 - 0x1428];
-    Struct_ov012_021863fc_8 unknown_14d8_;
-};
-
-static inline Struct_ov012_021863fc_13* inline_ov012_021863fc_2(GameState* arg0)
-{
-    return &((Struct_01ff8b48_8*)arg0)->unknown_3c_.unknown_5400_;
-}
-
-extern "C" void func_ov012_021856c8(Struct_ov012_021863fc_8* arg0);
-extern "C" void func_ov012_02185690(Struct_ov012_021863fc_8* arg0);
-extern "C" int func_ov012_02186f3c(Struct_ov012_021863fc_8* arg0);
-extern "C" void func_ov012_0218bba0(void* arg0, int arg1, int arg2);
-extern "C" void StartMessage_0204500c(Struct_ov012_021863fc_4* window, const char* text, int arg2);
-extern "C" const char gProfileTitlePathFormat_ov012_jpn_0218bf66[];
-extern "C" const char gProfileStringPath_ov012_jpn_0218bf81[];
-extern "C" const char gTopMenuBGPath_ov012_jpn_0218bf9a[];
-extern "C" const char gTopMenuSpritePath_ov012_jpn_0218bfad[];
-
-// USA: UpdateProfileMenuLoad_ov012_021863fc
-extern "C" ARM void UpdateProfileMenuLoad_ov012_021863fc(Struct_ov012_021863fc_10* profileMenu)
-{
-    GameState* var0 = GameState::GetInstance();
-    GameResources* var1 = (GameResources*)GetResources_0200fb8c((int*)var0);
-    BackgroundLoader* var2 = BackgroundLoader::GetInstance();
-    GetFontLoader_02094a00();
-    if (profileMenu->unknown_1340_ == 0)
-    {
-        if (IsQueueEmpty_02046b08(*(void***)((char*)var1 + 0x34f0)))
-        {
-            SetFlags00(var1, 0x10);
-            SetGlobalFlags_020466e4((unsigned int*)func_020d6c00(), 0xf);
-            profileMenu->unknown_1344_ = (char*)((Struct_ov012_021863fc_4*)GetMessageWindow_020421a0())->unknown_28_;
-            unsigned int var3 = 0;
-            Struct_ov012_021863fc_6* var4 = (Struct_ov012_021863fc_6*)var0->GetProtagonist();
-            if (var4 != 0)
-                var3 = var4->unknown_144_->unknown_488_.gender_14_0_;
-            char var5[0x40];
-            sprintf(var5, gProfileTitlePathFormat_ov012_jpn_0218bf66, var3);
-            profileMenu->unknown_1350_[0] = var2->QueueLoadFile(gProfileStringPath_ov012_jpn_0218bf81, 0);
-            profileMenu->unknown_1350_[1] = var2->QueueLoadFile(var5, 0);
-            profileMenu->unknown_1350_[2] = var2->QueueLoadFile(gTopMenuBGPath_ov012_jpn_0218bf9a, 0);
-            profileMenu->unknown_1350_[3] = var2->QueueLoadFile(gTopMenuSpritePath_ov012_jpn_0218bfad, 0);
-            SuspendMapDisplay_020dc2bc();
-            profileMenu->unknown_1340_++;
-        }
-        return;
-    }
-    else if (profileMenu->unknown_1340_ == 1)
-    {
-        int var6;
-        int var7 = 0;
-        for (var6 = 0; var6 < 4; var6++)
-        {
-            if (profileMenu->unknown_1350_[var6] == -1)
-            {
-                var7++;
-            }
-            else if (var2->GetTaskStatus(profileMenu->unknown_1350_[var6]))
-            {
-                switch (var6)
-                {
-                    case 0:
-                        func_ov012_02185e18((Struct_ov012_021863fc_2*)profileMenu);
-                        break;
-                    case 1:
-                        LoadProfileTitleNames_ov012_02185f04((char*)profileMenu);
-                        break;
-                    case 2:
-                        LoadProfileMenuWindows_ov012_02185f74((Struct_ov012_021863fc_2*)profileMenu);
-                        break;
-                    case 3:
-                        LoadProfileMenuSprites_ov012_021861e0((Struct_ov012_021863fc_2*)profileMenu);
-                        break;
-                }
-                break;
-            }
-        }
-        if (var7 == 4)
-            profileMenu->unknown_1340_++;
-        return;
-    }
-    else if (profileMenu->unknown_1340_ == 2)
-    {
-        func_ov012_02184654((Struct_ov012_021863fc_2*)profileMenu);
-        BG0CNT = (BG0CNT & ~3) | 3;
-        BG1CNT = (BG1CNT & ~3) | 2;
-        BG2CNT = (BG2CNT & ~3) | 1;
-        BG3CNT = (BG3CNT & ~3) | 0;
-        DISPCNT = (DISPCNT & ~0x1f00) | 0x1f00;
-        FontLoader_0208cb08* var8 = GetFontLoader_02094a00();
-        CancelFontLoad_02094ab0(var8);
-        RequestFontLoad_02094b34(var8, 0x6e, 0x1ff, 0, 0);
-        SetSubBrightness(var1, -16, 15);
-        profileMenu->unknown_1340_++;
-        return;
-    }
-    else if (profileMenu->unknown_1340_ == 3)
-    {
-        if (UpdateFontLoad_02094b4c(GetFontLoader_02094a00()) && !IsSubBrightnessTransitionActive(var1))
-        {
-            SuspendMapDisplay_020dc2bc();
-            profileMenu->unknown_18_[2].Reset();
-            InitPlayerInfoPanel_ov023_021e7220(&profileMenu->unknown_d0c_, 2);
-            func_ov023_021e71b4(&profileMenu->unknown_d0c_, &profileMenu->unknown_18_[2]);
-            profileMenu->unknown_d0c_.unknown_5f4_ = &profileMenu->unknown_1314_;
-            profileMenu->unknown_d0c_.unknown_5f8_ = &profileMenu->unknown_131c_;
-            profileMenu->unknown_d0c_.unknown_5fc_ = profileMenu->unknown_1414_;
-            func_ov012_021856c8(&profileMenu->unknown_14d8_);
-            func_ov012_02185690(&profileMenu->unknown_14d8_);
-            profileMenu->unknown_14d8_.unknown_1c_ = &profileMenu->unknown_18_[0];
-            profileMenu->unknown_14d8_.unknown_12_ = 1;
-            func_ov012_02186f3c(&profileMenu->unknown_14d8_);
-            profileMenu->unknown_1340_++;
-            return;
-        }
-    }
-    else if (profileMenu->unknown_1340_ == 4)
-    {
-        if (func_ov012_02186f3c(&profileMenu->unknown_14d8_) && UpdatePlayerInfoPanelLoad_ov023_021e76c4(&profileMenu->unknown_d0c_))
-        {
-            func_ov023_021e7b34(&profileMenu->unknown_d0c_, GetProtagonistObjectIndex_020100a8(var0));
-            func_ov012_0218bba0(profileMenu, 1, -1);
-            SetSubBrightness(var1, 0, 15);
-            void* var9 = func_0205ec34();
-            for (int var10 = 0; var10 < 0x12; var10++)
-            {
-                if (func_0206dfb0((int)var9, (unsigned char*)var9 + 0x8c, var10 + 0x200))
-                {
-                    profileMenu->unknown_1418_[profileMenu->unknown_141c_0_] = var10;
-                    profileMenu->unknown_141c_0_++;
-                }
-            }
-            for (int var11 = 0; var11 < 0x1e0; var11++)
-            {
-                if (profileMenu->unknown_1424_[var11 / 32] & (1 << (var11 % 32)))
-                {
-                    profileMenu->unknown_1420_[profileMenu->unknown_141c_5_] = var11;
-                    profileMenu->unknown_141c_5_++;
-                }
-            }
-            Struct_ov012_021863fc_13* var12 = inline_ov012_021863fc_2(var0);
-            if (var12->hasSeenIntroduction_7_6_ == 0)
-            {
-                profileMenu->unknown_1340_++;
-                return;
-            }
-            profileMenu->unknown_1341_ = 1;
-            profileMenu->unknown_1340_ = 0;
-            return;
-        }
-    }
-    else if (profileMenu->unknown_1340_ == 5)
-    {
-        Struct_ov012_021863fc_4* var13 = (Struct_ov012_021863fc_4*)GetMessageWindow_020421a0();
-        StartMessage_0204500c(var13, FindStringInList_02072a68((StringList_02072a68_2*)profileMenu->unknown_1314_, 500), 0);
-        var13->unknown_868_ = 1;
-        profileMenu->unknown_1340_++;
-        return;
-    }
-    else if (profileMenu->unknown_1340_ == 6)
-    {
-        if (((Struct_ov012_021863fc_4*)GetMessageWindow_020421a0())->unknown_868_ == 0)
-        {
-            Struct_ov012_021863fc_13* var14 = inline_ov012_021863fc_2(var0);
-            var14->hasSeenIntroduction_7_6_ = 1;
-            profileMenu->unknown_1341_ = 1;
-            profileMenu->unknown_1340_ = 0;
-        }
-    }
-}
-#else
 // USA: UpdateProfileMenuLoad_ov012_021863fc
 extern "C" ARM void UpdateProfileMenuLoad_ov012_021863fc(Struct_ov012_021863fc_2* profileMenu)
 {
@@ -582,4 +332,3 @@ extern "C" ARM void UpdateProfileMenuLoad_ov012_021863fc(Struct_ov012_021863fc_2
         }
     }
 }
-#endif

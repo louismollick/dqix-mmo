@@ -51,11 +51,7 @@ struct Struct_020211b0 {
 };
 
 struct Struct_020211b0_2 {
-#if defined(jpn)
-    char unknown_0_[0x9d4];
-#else
     char unknown1_0_[0xaa0];
-#endif
     unsigned short unknown_aa0_;
     Struct_020211b0 unknown_aa2_[32];
 };
@@ -81,30 +77,18 @@ extern "C" ARM void func_020210f8(char *arg0, int *arg1, SafeAllocator *arg2) {
 }
 
 // USA: func_020211b0
-#if defined(jpn)
-typedef int Type_020211b0;
-#else
 typedef int *Type_020211b0;
-#endif
 extern "C" ARM void func_020211b0(char *arg0, Type_020211b0 arg1) {
     BackgroundLoader *var0 = BackgroundLoader::GetInstance();
     Struct_0200fd14 var1;
     var1.unknown_0_              = 0;
     unsigned int var2 = 0;
-#if defined(jpn)
-    var0->GetLoadedFileByID(arg1, (void **) &var1.unknown_0_, &var2);
-#else
     var0->GetLoadedFileByID(*arg1, (void **) &var1.unknown_0_, &var2);
-#endif
 
     unsigned short var3[16];
     unsigned char var4 = 0;
     __clear(var3, sizeof(var3));
-#if defined(jpn)
-    enum { Enum_020211b0_1876 = 0x6a8 };
-#else
     enum { Enum_020211b0_1876 = 0x754 };
-#endif
     for (Struct_020211b0_3 *var5 = *(Struct_020211b0_3 **) (arg0 + Enum_020211b0_1876); var5; var5 = var5->unknown_10_) {
         for (int var6 = 0; var6 < var5->unknown_2_; var6++) {
             unsigned short var7 = var5->unknown_4_[var6];
@@ -142,10 +126,6 @@ extern "C" ARM void func_020211b0(char *arg0, Type_020211b0 arg1) {
         }
     }
 
-#if defined(jpn)
-    BackgroundLoader::GetInstance()->RemoveTask(arg1);
-#else
     BackgroundLoader::GetInstance()->RemoveTask(*arg1);
     *arg1 = -1;
-#endif
 }

@@ -38,11 +38,7 @@ struct Struct_ov017_021cac7c_3 {
 
 // USA: func_ov017_021cac7c
 extern "C" ARM void func_ov017_021cac7c(int arg0, struct Struct_ov017_021cac7c_3* arg1, GameState* arg2, unsigned char* arg3) {
-#if defined(jpn)
-    void* var0 = *(void**)(arg3 + 0x3000 + 0x508);
-#else
     void* var0 = *(void**)(arg3 + 0x3000 + 0x718);
-#endif
     void* var1 = GetBattle_ov017_021b8470(var0);
     if (var1 == NULL) {
         return;

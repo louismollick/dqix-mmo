@@ -9,11 +9,7 @@ struct TextWindow_0205d0e0 {
 };
 extern "C" TextWindow_0205d0e0* FindTextWindow_0205d81c(TextWindowManager_0205d81c* windowManager, int windowId);
 
-#if defined(jpn)
-enum { Enum_ov023_021e63bc_4977 = 0x1341, Enum_ov023_021e63bc_172 = 0x90 };
-#else
 enum { Enum_ov023_021e63bc_4977 = 0x1371, Enum_ov023_021e63bc_172 = 0xac };
-#endif
 namespace {
 struct Struct_ov023_021e63bc {
     unsigned char unknown_0_[Enum_ov023_021e63bc_172];

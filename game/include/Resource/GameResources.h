@@ -36,13 +36,8 @@ struct GameResources
 
     SafeAllocator allocator_array_38[17];
     SafeAllocator lootableContainerAllocator_18c_;
-#if defined(usa)
     SafeAllocator allocator_array_1a0[15];
     char unknown_2cc_[0xe70];
-#elif defined(jpn)
-    SafeAllocator allocator_array_1a0[11];
-    char unknown_2cc_[0xcb0];
-#endif
 
     SafeAllocator allocator_113c; // jpn: offset f2c
     char unknown_1150_[0x70];
@@ -90,11 +85,7 @@ struct GameResources
     } substruct_array_373c[0xc];
     struct Substruct_3a9c // jpn: offset 388c
     {
-#if defined(usa)
         char unknown_0_[0x18];
-#elif defined(jpn)
-        char unknown1_0_[0x14];
-#endif
     } substruct_array_3a9c[4];
     void* unknown_ptr_array_3afc[0x33]; // jpn: offset 38dc
     struct Substruct_3bc8 // jpn: offset 39a8
@@ -118,11 +109,7 @@ struct GameResources
     void* unknown_ptr_4328; // jpn: offset 4108
 
     char unknown_432c[0x30];
-#if defined(usa)
     char unknown_435c_[4][48];
-#elif defined(jpn)
-    char unknown_435c_[4][12];
-#endif
     void* unknown_ptr_441c; // jpn: offset 416c
     char unknown_4420_[0x2a];
     unsigned short unknown_444a_[4];
@@ -134,9 +121,6 @@ struct GameResources
     void* unknown_ptr_44c4;
 };
 
-#if defined(jpn)
-#elif defined(usa)
-#endif
 
 // size 0x44.
 // Needs to be moved back to grotto

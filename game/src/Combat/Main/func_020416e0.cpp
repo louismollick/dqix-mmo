@@ -1,22 +1,4 @@
 #include <globaldefs.h>
-#if defined(jpn)
-#include "Resource/MessageGlyphSlot.h"
-
-// JPN: func_02041c10
-extern "C" ARM void func_02041c10(Struct_0204166c* arg0, const char* arg1, unsigned char* arg2, int arg3, unsigned int arg4, unsigned char arg5) {
-    if (!arg2) return;
-    ClearGlyphEntry_0204166c(arg0);
-    arg0->unknown_18_[0] = arg1[0];
-    arg0->unknown_18_[1] = arg1[1];
-    arg0->bitmapIndex_8_ = arg3;
-    arg0->unknown_0_ = arg2;
-    arg0->textureVRAMOffset_4_ = arg4;
-    arg0->unknown_1a_ = arg5;
-    arg0->isUploadPending_16_0_ = 1;
-    arg0->unknown_16_1_ = 0;
-    arg0->unknown_16_2_ = 0;
-}
-#else
 
 struct Struct_0204166c {
     int unknown_0_;
@@ -51,4 +33,3 @@ extern "C" ARM void SetGlyphEntry_020416e0(struct Struct_0204166c* arg0, unsigne
     arg0->unknown_16_3_ = arg6;
 }
 
-#endif

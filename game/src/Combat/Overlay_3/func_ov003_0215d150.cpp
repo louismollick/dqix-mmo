@@ -3,19 +3,12 @@
 #include <globaldefs.h>
 #include "Resource/StringList.h"
 
-#if defined(jpn)
-#define func_0202ae18 func_0202a9d0
-#endif
 
 struct Struct_0205c570;
 struct TextWindowManager_0205cf1c;
 struct SoundEffectManager_02108760;
 
-#if defined(jpn)
-enum { Enum_ov003_0215d150_0 = 0x18, Enum_ov003_0215d150_0_2 = -0x34, Enum_ov003_0215d150_0_3 = -0x130, Enum_ov003_0215d150_0_4 = -0x1d0, Enum_ov003_0215d150_0_5 = 0x20 };
-#else
 enum { Enum_ov003_0215d150_0 = 0, Enum_ov003_0215d150_0_2 = 0, Enum_ov003_0215d150_0_3 = 0, Enum_ov003_0215d150_0_4 = 0, Enum_ov003_0215d150_0_5 = 0 };
-#endif
 
 struct Struct_ov003_0215d150_2 {
     char unknown_0_[0x5c + Enum_ov003_0215d150_0_2];

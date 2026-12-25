@@ -7,29 +7,13 @@ extern "C" void SetStepCursorLayout_ov009_02188d9c(CompanionCreationMenu_ov009_0
 extern "C" void SetCursorRectToItem_ov009_02188e70(CompanionCreationMenu_ov009_021842a0* menu, int index);
 extern "C" void ApplyCompanionCreationPick_ov009_02188944(CompanionCreationMenu_ov009_021842a0* menu, int pickIndex);
 extern "C" int func_ov009_02188ee8(CompanionCreationMenu_ov009_021842a0* arg0);
-#if defined(jpn)
-extern "C" void SetCompanionCreationStep_ov009_021855dc(unsigned char*, int);
-#else
 extern "C" void SetCompanionCreationStep_ov009_021855dc(unsigned char* menu, int step);
-#endif
 extern "C" void EaseCameraEyeTo_0202ee38(char* camera, int destination, int stepDivisor);
 extern "C" void EaseCameraTargetTo_0202ee58(char* camera, int destination, int stepDivisor);
 
-#if defined(jpn)
-#define data_ov009_0218a9f8 data_ov009_0218b9d4
-#endif
 extern const Vector3fix data_ov009_0218a9f8;
-#if defined(jpn)
-#define data_ov009_0218aa04 data_ov009_0218b9e0
-#endif
 extern const Vector3fix data_ov009_0218aa04;
-#if defined(jpn)
-#define data_ov009_0218aa10 data_ov009_0218b9ec
-#endif
 extern const Vector3fix data_ov009_0218aa10;
-#if defined(jpn)
-#define data_ov009_0218aa1c data_ov009_0218b9f8
-#endif
 extern const Vector3fix data_ov009_0218aa1c;
 
 // USA: func_ov009_02186c00

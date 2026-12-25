@@ -47,7 +47,6 @@ extern "C" ARM int func_ov004_02155d54(void* arg0) {
         var4 = 0xf;
     }
 
-#if !defined(jpn)
     Struct_ov004_02155d54_3* var5 = FindMenuObjectById_ov023_021f6880(GetMenuObjectList_ov011_021849c8(arg0), 0x14);
     if (var5) {
         char* var6 = (char*)FindMenuObjectString_ov023_021f63ac(arg0, 4, GetMenuTextLabelStringId_ov023_021f6378(arg0, 0x19));
@@ -59,7 +58,6 @@ extern "C" ARM int func_ov004_02155d54(void* arg0) {
             }
         }
     }
-#endif
 
     SetMenuTextLabelStringId_ov023_021f645c(arg0, 7, var4, 0xf);
     SetMenuNumberLabelValue_ov023_021f64a8(arg0, 0x14, var3, 0xf);

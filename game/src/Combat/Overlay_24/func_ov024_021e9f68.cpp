@@ -14,11 +14,7 @@ struct Struct_ov024_021e9f68 {
 struct Struct_ov024_021e9f68_2 {
     char unknown_0_[0x138];
     struct Struct_ov024_021e9f68* pCurrentStats_138_;
-#if defined(jpn)
-    char unknown_13c_[0x144 - 0x13c];
-#else
     char unknown1_13c_[0x150 - 0x13c];
-#endif
     unsigned char* pPartyMemberData_150_;
 };
 

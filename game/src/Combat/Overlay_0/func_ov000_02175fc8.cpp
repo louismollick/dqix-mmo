@@ -1,18 +1,10 @@
 #include <globaldefs.h>
 
-#if defined(jpn)
-#define REGION_OFFSET_0 0x8b4
-#define REGION_OFFSET_1 0x483
-#else
 #define REGION_OFFSET_0 0x94c
 #define REGION_OFFSET_1 0x443
-#endif
 
 #include "GameState/GameState.h"
 
-#if defined(jpn)
-#define func_02053c6c func_02054fe4
-#endif
 
 extern "C" void* FindPartyMemberPanel_ov000_02161318(void* battleUI, int memberIndex);
 extern "C" GameObject* GetPartyMemberBaseByIndex_0200ff1c(GameState* gameState, int index);

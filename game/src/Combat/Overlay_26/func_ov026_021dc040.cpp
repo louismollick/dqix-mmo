@@ -5,9 +5,6 @@
 #include <Memory/SafeAllocator.h>
 #include <std_library_functions.h>
 
-#if defined(jpn)
-#define func_020100bc func_0200ff18
-#endif
 
 struct Struct_ov000_02161e30;
 struct Struct_ov000_0217e870_2;
@@ -16,11 +13,7 @@ struct Struct_02033834;
 struct Struct_02010604;
 struct Struct_02012050;
 struct Struct_ov026_021daec8;
-#if defined(jpn)
-struct BattleScene_ov000_02160da0 { char unknown_0_[0x7902]; signed char unknown_7712_; };
-#else
 struct BattleScene_ov000_02160da0 { char unknown_0_[0x7712]; signed char unknown_7712_; };
-#endif
 
 struct Struct_ov026_021dc040 {
     char unknown_0_[0x3c];

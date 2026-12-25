@@ -18,28 +18,16 @@ extern "C" void func_ov023_021e8cdc(void* arg0);
 // JPN: func_ov023_021e83a0
 extern "C" ARM void func_ov023_021e81f4(void* arg0) {
     Struct_ov023_021e81f4* var0 = static_cast<Struct_ov023_021e81f4*>(arg0);
-#if defined(jpn)
-    const int var1 = 0x800;
-#else
     const int var1 = 0x960;
-#endif
     memset(var0->unknown_5d8_, 0, var1);
     func_ov023_021e8cc0(static_cast<Struct_ov023_021e802c*>(arg0));
     SetTextWindowText_0205d5d0(((TextWindowManager_0205d5d0*)(&var0->unknown_78_)), 0xc, ((int)(var0->unknown_5d8_)),
-#if defined(jpn)
-                              1
-#else
                               0, 1
-#endif
     );
 
     memset(var0->unknown_5d8_, 0, var1);
     func_ov023_021e8cdc(arg0);
     SetTextWindowText_0205d5d0(((TextWindowManager_0205d5d0*)(&var0->unknown_78_)), 0xd, ((int)(var0->unknown_5d8_)),
-#if defined(jpn)
-                              1
-#else
                               0, 1
-#endif
     );
 }

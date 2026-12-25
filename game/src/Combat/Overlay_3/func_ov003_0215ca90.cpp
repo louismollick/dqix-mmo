@@ -1,10 +1,6 @@
 #include <globaldefs.h>
 
-#if defined(jpn)
-#define OBJ_OFS 0x18
-#else
 #define OBJ_OFS 0
-#endif
 
 // USA: SetInnPricePerGuest_ov003_0215ca90
 extern "C" ARM void SetInnPricePerGuest_ov003_0215ca90(void* inn, int pricePerGuest) {

@@ -1,8 +1,5 @@
 #include <globaldefs.h>
 
-#if defined(jpn)
-#define func_02032370 func_02031ea8
-#endif
 
 struct Struct_0209afd4_5 { unsigned short groupId_0_; char unknown_2_[0x4a]; };
 

@@ -9,17 +9,8 @@ extern unsigned char g_fileScratchSpace[0x30000];
 #include "std_library_functions.h"
 #include "Resource/StringList.h"
 
-#if defined(jpn)
-#define func_020de848 func_020e01c4
-#endif
 
-#if defined(jpn)
-#define func_020d2ff0 func_020d4a54
-#endif
 
-#if defined(jpn)
-#define func_02012da4 func_02012b6c
-#endif
 
 struct Struct_0201099c_12 {
     unsigned int unknown_0_0_ : 10;
@@ -70,11 +61,7 @@ struct PattyMember_0201099c_20 {
 };
 
 struct Struct_0201099c_4 {
-#if defined(jpn)
-    unsigned char unknown_0_[0x3724];
-#else
     unsigned char unknown1_0_[0x3984];
-#endif
     PattyMember_0201099c_20 pattyMembers_3984_[13];
     unsigned char pattyMemberCount_5690_;
 };
@@ -97,18 +84,10 @@ struct Struct_0201099c_6 {
     short capacity_6_;
     short version_8_;
     char unknown_a_[2];
-#if defined(jpn)
-    const char** unknown_c_;
-#else
     int unknown1_c_;
-#endif
     short maleNameCount_10_;
     char unknown_12_[2];
-#if defined(jpn)
-    const char** unknown_14_;
-#else
     int unknown1_14_;
-#endif
     short femaleNameCount_18_;
 };
 
@@ -149,11 +128,7 @@ struct Struct_0201099c_13 {
     Struct_0201099c_11 unknown_3c_;
     unsigned char unknown_74_[0x120];
     ItemData_0201099c_9 equipment_194_[8];
-#if defined(jpn)
-    unsigned char unknown_294_[0x638];
-#else
     unsigned char unknown1_294_[0x6d0];
-#endif
 };
 
 struct Struct_020e6d98 {
@@ -211,29 +186,13 @@ extern const char* data_020f2a30;
 extern const char data_020e6d6c[];
 extern const char data_020ef0b5[];
 extern const Struct_020e6d74 data_020e6d74[];
-#if defined(jpn)
-extern const Struct_020e6d98 data_020e763c[];
-extern const Struct_020e6d74 data_020e7618[];
-extern unsigned char data_020e7610[];
-extern const char data_020eeff3[];
-extern "C" int func_020e052c(void*, void*, const char*, void*, short, unsigned char);
-extern "C" int func_020d2ff0(const char*);
-#endif
 
 static inline const Struct_020e6d98* inline_0201099c(int arg0) {
-#if defined(jpn)
-    return &data_020e763c[arg0];
-#else
     return &data_020e6d98[arg0];
-#endif
 }
 
 static inline const Struct_020e6d74* inline_0201099c_2(int arg0) {
-#if defined(jpn)
-    return &data_020e7618[arg0];
-#else
     return &data_020e6d74[arg0];
-#endif
 }
 
 static inline unsigned short inline_0201099c_3(const Struct_0201099c_11* arg0) { SDK_NULL_ASSERT(arg0); return arg0->unknown_30_; }
@@ -265,7 +224,6 @@ extern "C" ARM void CreateStartingPattyMembers_0201099c(Struct_0201099c_4* gameS
         indices[2] = NextRandomMax(random, 2) + 6;
     }
 
-#if !defined(jpn)
     SafeAllocator stringAllocator;
     stringAllocator.ResetAllocatorPointer();
     stringAllocator.CreateTypeA(AllocateRoundedSize_02012d88(&gMainHeap_02114e20, 0x5000), 0x5000);
@@ -280,15 +238,10 @@ extern "C" ARM void CreateStartingPattyMembers_0201099c(Struct_0201099c_4* gameS
     BackgroundLoader::RemoveLockGlobal();
 
     Struct_020e6d64 usedStringIds = data_020e6d64;
-#endif
     Struct_0201099c_6 presetTable;
     SafeAllocator presetAllocator;
-#if defined(jpn)
-    presetAllocator.CreateTypeA(AllocateRoundedSize_02012d88(&gMainHeap_02114e20, 0x1400), 0x1400);
-#else
     presetAllocator.ResetAllocatorPointer();
     presetAllocator.CreateTypeA(AllocateRoundedSize_02012d88(&gMainHeap_02114e20, 0x800), 0x800);
-#endif
     ClearPresetTable_02089db4(&presetTable);
     LoadPresetTable_02089de8(&presetTable, &presetAllocator, NULL);
     int presetCount = presetTable.count_4_;
@@ -330,22 +283,6 @@ extern "C" ARM void CreateStartingPattyMembers_0201099c(Struct_0201099c_4* gameS
         for (int j = 0; j < 13; j++) {
             pattyMember->levels_2_[j] = presetEntry->levels_30_[j];
         }
-#if defined(jpn)
-        const char** var20 = appearance->gender_14_0_ == 0 ? presetTable.unknown_c_ : presetTable.unknown_14_;
-        unsigned char var21 = GetPattyMemberVocation_020865b0((PattyMember_0201099c_16*)pattyMember);
-        if (var21 == 1) {
-            var20 += NextRandomMax(random, 5);
-        } else if (var21 == 4) {
-            var20 += NextRandomMax(random, 5) + 5;
-        } else if (var21 == 2) {
-            var20 += NextRandomMax(random, 5) + 10;
-        } else if (var21 == 3) {
-            var20 += NextRandomMax(random, 5) + 15;
-        } else {
-            var20 += NextRandomMax(random, 5);
-        }
-        memcpy(pattyMember->name_140_, *var20, func_020d2ff0(*var20));
-#else
         short firstStringId = 20000;
         if (appearance->gender_14_0_ == 1) {
             firstStringId += 1000;
@@ -367,7 +304,6 @@ extern "C" ARM void CreateStartingPattyMembers_0201099c(Struct_0201099c_4* gameS
         __clear(nameGlyphs, sizeof(nameGlyphs));
         func_020426bc(name, nameGlyphs, 1);
         memcpy(pattyMember->name_140_, nameGlyphs, sizeof(nameGlyphs));
-#endif
         short* itemIds = pattyMember->appearance_160_.itemIds_0_;
         for (int j = 0; j < 10; j++) {
             if (j == 2) {
@@ -385,7 +321,6 @@ extern "C" ARM void CreateStartingPattyMembers_0201099c(Struct_0201099c_4* gameS
     SignedAllocatorHeader* presetAllocatorHeader = presetAllocator.GetSignedAllocator();
     presetAllocator.Destroy();
     func_02012da4(&gMainHeap_02114e20, presetAllocatorHeader);
-#if !defined(jpn)
     stringList.Destroy();
     SignedAllocatorHeader* stringAllocatorHeader = stringAllocator.GetSignedAllocator();
     if (stringAllocatorHeader != NULL) {
@@ -393,7 +328,6 @@ extern "C" ARM void CreateStartingPattyMembers_0201099c(Struct_0201099c_4* gameS
         func_02012da4(&gMainHeap_02114e20, stringAllocatorHeader);
     }
 
-#endif
 
     if (presetCount > 0) {
         Struct_0201099c_13 memberData;
@@ -414,18 +348,11 @@ extern "C" ARM void CreateStartingPattyMembers_0201099c(Struct_0201099c_4* gameS
 
         SafeAllocator itemAllocator;
         itemAllocator.ResetAllocatorPointer();
-#if defined(jpn)
-        itemAllocator.CreateTypeA(AllocateRoundedSize_02012d88(&gMainHeap_02114e20, 0x12c00), 0x12c00);
-#else
         itemAllocator.CreateTypeA(AllocateRoundedSize_02012d88(&gMainHeap_02114e20, 0x13800), 0x13800);
-#endif
         itemAllocator.Reset();
         ItemTable_0201099c_10 itemTable;
         InitItemTable_020de824(&itemTable);
         func_020de848(&itemTable);
-#if defined(jpn)
-        func_020e052c(&itemTable, &itemAllocator, gItemDataPath_020f2a38, data_020e7610, 8, 1);
-#else
         BackgroundLoader::AddLockGlobal();
         unsigned int fileSize = 0;
         void* fileData = ExtractFileFromGP2((const char*)(gItemDataPath_020f2a38), (const char*)(data_020f2a30), (unsigned int*)(&fileSize));
@@ -433,17 +360,12 @@ extern "C" ARM void CreateStartingPattyMembers_0201099c(Struct_0201099c_4* gameS
             LoadItemTableByCategories_020dea64(&itemTable, &itemAllocator, fileData, fileSize, data_020e6d6c, 8);
         }
         BackgroundLoader::RemoveLockGlobal();
-#endif
         BackgroundLoader::AddLockGlobal();
         Struct_0201099c_13* matchedMemberData;
         for (int i = 0; i < 13; i++) {
             char path[0x19];
             unsigned int scriptSize;
-#if defined(jpn)
-            sprintf(path, data_020eeff3, i);
-#else
             sprintf(path, data_020ef0b5, i);
-#endif
             if (LoadFileIntoMemory(path, g_fileScratchSpace, &scriptSize) != NULL) {
                 LevelEntries_0201099c_2* memberLevelEntries = &levelEntries;
                 for (int j = 0; j < gameState->pattyMemberCount_5690_; j++) {

@@ -1,12 +1,7 @@
 #include <globaldefs.h>
 #include "Graphics/OBJSpriteSet.h"
-#if defined(jpn)
-enum { Enum_ov003_021604f4_904 = 0x270 };
-enum { Enum_ov003_021604f4_820 = 0x21c };
-#else
 enum { Enum_ov003_021604f4_904 = 0x388 };
 enum { Enum_ov003_021604f4_820 = 0x334 };
-#endif
 
 struct Struct_ov003_021604f4 {
     char unknown_0_[0x14];

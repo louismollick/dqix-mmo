@@ -3,13 +3,7 @@
 #include "Memory/SafeAllocator.h"
 #include "GameState/GameState.h"
 
-#if defined(jpn)
-#define func_020de848 func_020e01c4
-#endif
 
-#if defined(jpn)
-#define func_020d6c00 func_020d8608
-#endif
 
 extern "C" void* func_020d6c00(void);
 extern "C" void SetGlobalFlags_020466e4(unsigned int* globalFlags, unsigned int mask);
@@ -19,11 +13,7 @@ extern "C" void GetExistingPartyOrder_020dc4d0(signed char* outPartyOrder, signe
 
 // USA: func_ov023_021e2dd8
 extern "C" ARM void func_ov023_021e2dd8(unsigned char* arg0) {
-#if defined(jpn)
- enum {Enum_ov023_021e2dd8_296=0x124, Enum_ov023_021e2dd8_300=0x128, Enum_ov023_021e2dd8_308=0x130, Enum_ov023_021e2dd8_1254=0x4e2, Enum_ov023_021e2dd8_1255=0x4e3, Enum_ov023_021e2dd8_288=0x11c, Enum_ov023_021e2dd8_292=0x120, Enum_ov023_021e2dd8_1256=0x4e4, Enum_ov023_021e2dd8_1260=0x4e8, Enum_ov023_021e2dd8_1252=0x4e0, Enum_ov023_021e2dd8_1584=0x568, Enum_ov023_021e2dd8_1588=0x56c, Enum_ov023_021e2dd8_1590=0x56e, Enum_ov023_021e2dd8_1592=0x570, Enum_ov023_021e2dd8_1596=0x574};
-#else
  enum {Enum_ov023_021e2dd8_296=0x128, Enum_ov023_021e2dd8_300=0x12c, Enum_ov023_021e2dd8_308=0x134, Enum_ov023_021e2dd8_1254=0x4e6, Enum_ov023_021e2dd8_1255=0x4e7, Enum_ov023_021e2dd8_288=0x120, Enum_ov023_021e2dd8_292=0x124, Enum_ov023_021e2dd8_1256=0x4e8, Enum_ov023_021e2dd8_1260=0x4ec, Enum_ov023_021e2dd8_1252=0x4e4, Enum_ov023_021e2dd8_1584=0x630, Enum_ov023_021e2dd8_1588=0x634, Enum_ov023_021e2dd8_1590=0x636, Enum_ov023_021e2dd8_1592=0x638, Enum_ov023_021e2dd8_1596=0x63c};
-#endif
     void* var0;
     GameState* var1;
     signed char var2[4];
@@ -85,11 +75,7 @@ extern "C" ARM void func_ov023_021e2dd8(unsigned char* arg0) {
     *(unsigned char*)(arg0 + Enum_ov023_021e2dd8_1590) = 0;
     *(unsigned int*)(arg0 + Enum_ov023_021e2dd8_1592) = 0;
     *(unsigned int*)(arg0 + Enum_ov023_021e2dd8_1596) = 0;
-#if defined(jpn)
-
-#else
     *(unsigned int*)(arg0 + 0x640) = 0;
     *(unsigned int*)(arg0 + 0x644) = 0;
-#endif
 
 }

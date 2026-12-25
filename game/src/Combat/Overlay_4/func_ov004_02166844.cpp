@@ -1,10 +1,6 @@
 #include <globaldefs.h>
 
-#if defined(jpn)
-enum { Enum_ov004_02166844_0 = 1, Enum_ov004_02166844_1 = 0, Enum_ov004_02166844_2402 = 0x790, Enum_ov004_02166844_6144 = 0x1400, Enum_ov004_02166844_356 = 0x394, Enum_ov004_02166844_392 = 0x3b8 };
-#else
 enum { Enum_ov004_02166844_0 = 0, Enum_ov004_02166844_1 = 1, Enum_ov004_02166844_2402 = 0x962, Enum_ov004_02166844_6144 = 0x1800, Enum_ov004_02166844_356 = 0x164, Enum_ov004_02166844_392 = 0x188 };
-#endif
 
 #include "Memory/SafeAllocator.h"
 #include "Resource/QuestScript.h"
@@ -12,9 +8,6 @@ enum { Enum_ov004_02166844_0 = 0, Enum_ov004_02166844_1 = 1, Enum_ov004_02166844
 #include "NitroSDK/LoadToVRAM.h"
 #include "std_library_functions.h"
 
-#if defined(jpn)
-#define func_0205ec34 func_0205ff20
-#endif
 
 
 struct Struct_0208b9a0 {

@@ -13,13 +13,8 @@ extern Struct_ov004_021707e8_7 data_ov004_021707e8;
 
 // USA: func_ov004_02162b84
 extern "C" ARM int func_ov004_02162b84(void* arg0) {
-#if defined(jpn)
-    UpdateAttributesEquipment_ov004_0215e5fc(arg0, data_ov004_021707e8.memberIndex_1c_);
-    UpdateAttributesHeader_ov004_0215f0c0(arg0);
-#else
     UpdateAttributesHeader_ov004_0215f0c0(arg0);
     UpdateAttributesEquipment_ov004_0215e5fc(arg0, data_ov004_021707e8.memberIndex_1c_);
-#endif
 
     GameState* var0 = GameState::GetInstance();
     unsigned char var1[4];

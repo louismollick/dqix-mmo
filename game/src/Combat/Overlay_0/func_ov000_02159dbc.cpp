@@ -31,11 +31,7 @@ extern "C" ARM int GetEnemyLevel_ov000_02159dbc(char* battle, int combatantIndex
     }
     char* zone = GetZone3D_02012fe4();
     if (IsInGrotto_020117f0(gameState) && (*(struct Struct_ov000_02159dbc_2**)(battle + 0x8e18))->unknown_25_ != 0) {
-#if defined(jpn)
-        enum { Enum_ov000_02159dbc_9196 = 0x240c };
-#else
         enum { Enum_ov000_02159dbc_9196 = 0x23ec };
-#endif
         DetailedTreasureMapData* treasureMap = ((ActiveGrottoClass*)(zone + Enum_ov000_02159dbc_9196))->GetDetailedData();
         short monsterId = enemy->obj3D_.unknown_2_;
         unsigned short bossMonsterId = treasureMap->legacy_.MaybeGetCurrentAlternateID();

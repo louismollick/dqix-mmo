@@ -5,19 +5,10 @@
 #include <globaldefs.h>
 #include <asmhacks.h>
 
-#if defined(jpn)
-#define func_020ca3ec func_020cbeb8
-#endif
 
-#if defined(jpn)
-#define func_020c9be0 func_020cb6ac
-#endif
 
 #pragma dont_inline on
 
-#if defined(jpn)
-#define func_020c9bf0 func_020cb6bc
-#endif
 
 extern "C"
 {
@@ -78,20 +69,7 @@ void ContextExecutionReturnProc()
 
 void ExitContext(ProcessorContext *context, int exitCode)
 {
-    if (data_021112e0.unknown_1C != 0)
-    {
-        // context will resume execution with pc at ExitCurrentContext invocation
-        // and with IRQ interrupts disabled.
-        InitializeContextRegisters(context, (unsigned int)&ExitCurrentContext, data_021112e0.unknown_1C);
-        context->userModeRegisters[0] = exitCode;
-        context->programStatusRegister |= (1 << 7); // disable IRQ interrupts here
-        context->blockState = 1;
-        RestoreContext(context);
-    }
-    else
-    {
-        ExitCurrentContext(exitCode);
-    }
+    ExitCurrentContext(exitCode);
 }
 
 void ExitCurrentContext(int code)
@@ -408,50 +386,3 @@ void SetContextEndProc(ProcessorContext* context, ProcessorContext::ExitRoutine 
     context->exitProc = proc;
 }
 
-void InitializeContextRegisters(ProcessorContext* context, unsigned int startAddress, unsigned int stackBottom)
-{
-    unsigned int resumeAddress = startAddress + 4;
-    context->resumeAddress = resumeAddress;
-    context->supervisorStackPointer = stackBottom;
-    stackBottom -= 0x40;
-    
-    __asm("tst stackBottom, 4");
-    __asm("bne adjustStackPtr");
-    __asm("b skipAdjustStackPtr");
-
-
-__asm("adjustStackPtr:");
-    stackBottom -= 4;
-__asm("skipAdjustStackPtr:");
-    context->userModeRegisters[13] = stackBottom;
-
-    unsigned int status;
-    __asm("ands status, resumeAddress, 1");
-    __asm("bne thumb_mode");
-    __asm("b skip_thumb_mode_assignment");
-__asm("thumb_mode:");
-    status = 0x1f | (1 << 5);
-__asm("skip_thumb_mode_assignment:");
-    __asm("beq arm_mode");
-    __asm("b skip_arm_mode_assignment");
-__asm("arm_mode:");
-    status = 0x1f;
-__asm("skip_arm_mode_assignment:");
-
-
-    context->programStatusRegister = status;
-    context->userModeRegisters[0] = 0;
-    context->userModeRegisters[1] = 0;
-    context->userModeRegisters[2] = 0;
-    context->userModeRegisters[3] = 0;
-    context->userModeRegisters[4] = 0;
-    context->userModeRegisters[5] = 0;
-    context->userModeRegisters[6] = 0;
-    context->userModeRegisters[7] = 0;
-    context->userModeRegisters[8] = 0;
-    context->userModeRegisters[9] = 0;
-    context->userModeRegisters[10] = 0;
-    context->userModeRegisters[11] = 0;
-    context->userModeRegisters[12] = 0;
-    context->userModeRegisters[14] = 0;
-}

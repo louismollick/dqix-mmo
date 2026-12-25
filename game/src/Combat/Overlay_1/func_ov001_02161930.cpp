@@ -7,11 +7,7 @@ extern "C" unsigned char GetOwnPartyLeaderObjectIndex_020100b0(GameState* gameSt
 
 // USA: func_ov001_02161930
 extern "C" ARM int func_ov001_02161930(void* arg0) {
-#if defined(jpn)
-    enum { Enum_ov001_02161930_1844 = 0x524, Enum_ov001_02161930_22 = 0x12 };
-#else
     enum { Enum_ov001_02161930_1844 = 0x734, Enum_ov001_02161930_22 = 0x16 };
-#endif
 	GameState* var0 = GameState::GetInstance();
 	char* var1 = (char*)GetGameResources() + 0x3000;
 	char* var2 = *(char**)(var1 + Enum_ov001_02161930_1844) + 0x100;

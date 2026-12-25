@@ -19,11 +19,7 @@ struct Struct_ov023_021e93e0 {
 };
 
 struct Struct_ov023_021e93e0_2 {
-#if defined(jpn)
-    char unknown_0_[0x144];
-#else
     char unknown1_0_[0x150];
-#endif
     Struct_ov023_021e93e0* pPartyMemberData_150_;
 };
 

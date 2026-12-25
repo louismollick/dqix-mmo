@@ -5,11 +5,7 @@
 struct BGLayer_0207fd88_2 { char unknown_0_[0x20]; };
 
 struct MenuLayout_0207fd88 {
-    #if defined(jpn)
-    char unknown_0_[0x20];
-#else
     char unknown1_0_[0x2c];
-#endif
     BGLayer_0207fd88_2* pBGLayers_2c_;
     char unknown_30_[0x38 - 0x30];
     unsigned char bgLayerCount_38_;

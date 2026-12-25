@@ -1,14 +1,7 @@
 #include <globaldefs.h>
 
-#if defined(jpn)
-extern "C" void func_ov023_021e7868(void*);
-#define func_ov023_021e761c func_ov023_021e7868
-const int kProfileWindowOffset = 0x90;
-const int kProfileCardOffset = 0xd0c;
-#else
 const int kProfileWindowOffset = 0xac;
 const int kProfileCardOffset = 0xd28;
-#endif
 
 struct TextWindowManager_0205d274;
 extern "C" void FlushTextWindowManagerBGScreenData_0205d274(TextWindowManager_0205d274*);

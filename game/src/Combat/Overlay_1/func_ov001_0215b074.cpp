@@ -62,11 +62,7 @@ extern "C" ARM int RunBrightnessScriptCommand_ov001_0215b074(int command, char* 
     char* var5 = (char*)GetGameResources()->unknown_ptr_array_371c[6];
     if (var1) {
         if (*(unsigned short*)(var5 + 0xa) <= 3) {
-            #if defined(jpn)
-            var5[0xfe] = 1;
-#else
             var5[0x102] = 1;
-#endif
         }
     }
     return 1;

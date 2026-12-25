@@ -1,20 +1,11 @@
 #include <globaldefs.h>
 #include "Resource/GameResources.h"
-#if defined(jpn)
-enum { Enum_ov003_02173508_237 = 0xe9 };
-enum { Enum_ov003_02173508_235 = 0xeb };
-enum { Enum_ov003_02173508_240 = 0xec };
-enum { Enum_ov003_02173508_268 = 0x11a };
-enum { Enum_ov003_02173508_269 = 0x11b };
-enum { Enum_ov003_02173508_292 = 0x130 };
-#else
 enum { Enum_ov003_02173508_237 = 0xed };
 enum { Enum_ov003_02173508_239 = 0xef };
 enum { Enum_ov003_02173508_240 = 0xf0 };
 enum { Enum_ov003_02173508_268 = 0x10c };
 enum { Enum_ov003_02173508_269 = 0x10d };
 enum { Enum_ov003_02173508_292 = 0x124 };
-#endif
 
 extern "C" void SuspendMapDisplay_020dc2bc(void);
 struct BGControlSave_02074b64;

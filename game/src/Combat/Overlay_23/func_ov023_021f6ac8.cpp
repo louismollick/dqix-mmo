@@ -35,11 +35,7 @@ public:
     virtual void inline_ov023_021f6ac8_24(); virtual void inline_ov023_021f6ac8_25(); virtual void inline_ov023_021f6ac8_26(); virtual void inline_ov023_021f6ac8_27();
     virtual void inline_ov023_021f6ac8_28(); virtual void inline_ov023_021f6ac8_29(); virtual void inline_ov023_021f6ac8_30(); virtual void inline_ov023_021f6ac8_31();
     virtual void inline_ov023_021f6ac8_32(); virtual void inline_ov023_021f6ac8_33(); virtual void inline_ov023_021f6ac8_34(); virtual void inline_ov023_021f6ac8_35();
-#if defined(jpn)
-    virtual void inline_ov023_021f6ac8_36();
-#else
     virtual void inline_ov023_021f6ac8_36(); virtual void inline_ov023_021f6ac8_37();
-#endif
     virtual int inline_ov023_021f6ac8_38();
 };
 

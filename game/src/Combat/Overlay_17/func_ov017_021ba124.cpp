@@ -2,9 +2,6 @@
 #include "GameState/GameState.h"
 #include "Resource/Script.h"
 
-#if defined(jpn)
-#define func_0202ae18 func_0202a9d0
-#endif
 
 struct Struct_0201c1c8 { int unknown_0_; union { int unknown_0_; float unknown1_0_; } unknown_4_; };
 

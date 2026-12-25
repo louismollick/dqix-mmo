@@ -74,11 +74,7 @@ extern "C" int GetEnemyActionChoiceTiming_ov000_02159d94(void* battle, int enemy
 extern "C" void func_ov024_021f66c0(int* arg0);
 extern "C" int func_ov024_021f66cc(int* arg0, struct Struct_0208a03c* arg1, int arg2, int arg3, int* arg4, int arg5);
 
-#if defined(jpn)
-enum { Enum_0208a03c_9196 = 0x240c };
-#else
 enum { Enum_0208a03c_9196 = 0x23ec };
-#endif
 
 // USA: TryChooseEnemyActionSlot_0208a03c
 extern "C" ARM int TryChooseEnemyActionSlot_0208a03c(Struct_0208a03c_3* actionChooser, unsigned char slotIndex, unsigned short actorIndex, int* targetCount, int targetIndices) {

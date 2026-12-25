@@ -1,10 +1,5 @@
-#if defined(jpn)
-#define CONTROLLER_OFFSET_LO 4
-#define CONTROLLER_OFFSET_HI 0x1800
-#else
 #define CONTROLLER_OFFSET_LO 0x9e0
 #define CONTROLLER_OFFSET_HI 0x1000
-#endif
 #include <globaldefs.h>
 
 struct Struct_0202f6a4;

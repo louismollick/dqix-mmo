@@ -23,11 +23,7 @@ struct Struct_020732cc_2 {
 extern signed short gUnequippedAppearanceSlots_020e8854[];
 extern signed short data_020e8864[];
 
-#if defined(jpn)
-enum { Enum_020732cc_336 = 0x144 };
-#else
 enum { Enum_020732cc_336 = 0x150 };
-#endif
 
 // USA: func_020732cc
 extern "C" ARM void func_020732cc(int arg0) {

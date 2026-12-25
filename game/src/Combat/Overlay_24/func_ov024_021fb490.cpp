@@ -2,9 +2,6 @@
 #include "std_library_functions.h"
 #include "GameState/GameState.h"
 
-#if defined(jpn)
-#define func_02053c6c func_02054fe4
-#endif
 
 struct Struct_ov024_021fb490 {
     unsigned int unknown_0_;
@@ -110,11 +107,7 @@ extern const Struct_ov024_021ff002 gActionPickModes_ov024_021ff002[];
 
 // USA: EvaluateDamageAction_ov024_021fb490
 extern "C" ARM void EvaluateDamageAction_ov024_021fb490(Struct_ov024_021fb490_5* tacticAI) {
-#if defined(jpn)
-    enum { Enum_ov024_021fb490_336 = 0x144 };
-#else
     enum { Enum_ov024_021fb490_336 = 0x150 };
-#endif
     float averageDamages[8];
     float minimumDamages[8];
     float weightedDamages[8];

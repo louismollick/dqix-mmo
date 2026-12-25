@@ -1,8 +1,5 @@
 #include <globaldefs.h>
 
-#if defined(jpn)
-#define func_ov017_021a7c28 func_ov017_021a85b8
-#endif
 
 // USA: func_ov017_021a7c28
 extern "C" ARM void func_ov017_021a7c28(unsigned char* arg0, unsigned char* arg1) {

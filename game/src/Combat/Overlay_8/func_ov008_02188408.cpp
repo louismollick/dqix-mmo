@@ -6,17 +6,8 @@
 #include "Filesystem/FileIO.h"
 #include "Resource/StringList.h"
 
-#if defined(jpn)
-#define func_020d2ff0 func_020d4a54
-#endif
 
-#if defined(jpn)
-#define func_0206dfb0 func_0206f104
-#endif
 
-#if defined(jpn)
-#define func_0205ec34 func_0205ff20
-#endif
 
 struct Struct_0201099c_3;
 struct MessageWindow_02021b84;
@@ -39,13 +30,6 @@ extern "C" int GetItemListCompletion_020a08a4(BattleRecords_02061c04* records);
 extern "C" int GetAlchenomiconCompletion_020a090c(BattleRecords_02061c04* records);
 extern "C" void SetMessageNumber_020465c0(MessageWindow_020465c0* window, int index, int number);
 
-#if defined(jpn)
-extern char gProfileTitlePathFormat_ov008_jpn_0218c0d5[];
-extern "C" void func_02041f50(char*, char*);
-extern "C" int func_020d2ff0(const char*);
-extern "C" void SetMessageNumberWidth_020465f0(unsigned char*, int, unsigned char);
-extern "C" void SetMessageNumberAlignment_020465d8(unsigned char*, int, unsigned char);
-#endif
 extern char gProfileTitlePathFormat_ov008_0218b465[];
 extern char gProfileTitleFileNameFormat_ov008_0218b47c[];
 
@@ -93,11 +77,7 @@ struct Struct_ov008_02187f6c_2
 
 struct Struct_ov008_02187f6c_3
 {
-#if defined(jpn)
-    char unknown_0_[0x144];
-#else
     char unknown1_0_[0x150];
-#endif
     Struct_ov008_02187f6c_2* pPartyMemberData_150_;
 };
 
@@ -106,11 +86,7 @@ struct Struct_ov008_021842a0_2
     char unknown_0_[0xa0];
     char unknown_a0_[0x18];
     char* unknown_b8_;
-#if defined(jpn)
-    char unknown_bc_[0xb30 - 0xbc];
-#else
     char unknown1_bc_[0xb34 - 0xbc];
-#endif
     Struct_ov008_02187278* pRecordsSummary_b34_;
 };
 
@@ -124,19 +100,6 @@ extern "C" ARM void AppendListCompletionText_ov008_02188408(Struct_ov008_021842a
     if (clearRecords != NULL)
     {
         Struct_ov008_02187f6c_3* protagonist = (Struct_ov008_02187f6c_3*)GameState::GetInstance()->GetProtagonist();
-#if defined(jpn)
-        char* accoladeName = battleRecords->unknown_b8_ + 0x780;
-        GetStringFromNAT(accoladeName, gProfileTitlePathFormat_ov008_jpn_0218c0d5, clearRecords->clearAccoladeId_12_7_, protagonist->pPartyMemberData_150_->unknown_49c_.gender_0_0_, 1);
-        char baseText[0x80];
-        __clear(baseText, sizeof(baseText));
-        func_02041f50(accoladeName, baseText);
-        int length = func_020d2ff0(baseText);
-        int x = (0x80 - (length / 2) * 12) / 2;
-        int y = 6;
-        if (length != func_020d2ff0(accoladeName)) y = 8;
-        AppendPositionTag_02041a90(buffer, x, y);
-        AppendText_02042058(buffer, accoladeName);
-#else
         char* accoladeName = battleRecords->unknown_b8_ + 0x8e0;
         BackgroundLoader::AddLockGlobal();
         unsigned int natLength = 0;
@@ -156,7 +119,6 @@ extern "C" ARM void AppendListCompletionText_ov008_02188408(Struct_ov008_021842a
         AppendPositionTag_02041a90(buffer, x, 6);
         if (accoladeName != NULL)
             AppendText_02042058(buffer, accoladeName);
-#endif
         return;
     }
     int rowCount = 3;
@@ -208,33 +170,13 @@ extern "C" ARM void AppendListCompletionText_ov008_02188408(Struct_ov008_021842a
         }
         ClearMessageParams_02046380(messageWindow);
         SetMessageNumber_020465c0((MessageWindow_020465c0*)messageWindow, 0, defeatedMonsterListCompletion);
-#if defined(jpn)
-        SetMessageNumberWidth_020465f0((unsigned char*)messageWindow, 0, 3);
-        SetMessageNumberAlignment_020465d8((unsigned char*)messageWindow, 0, 1);
-#endif
         SetMessageNumber_020465c0((MessageWindow_020465c0*)messageWindow, 1, wardrobeCompletion);
-#if defined(jpn)
-        SetMessageNumberWidth_020465f0((unsigned char*)messageWindow, 1, 3);
-        SetMessageNumberAlignment_020465d8((unsigned char*)messageWindow, 1, 1);
-#endif
         SetMessageNumber_020465c0((MessageWindow_020465c0*)messageWindow, 2, itemListCompletion);
-#if defined(jpn)
-        SetMessageNumberWidth_020465f0((unsigned char*)messageWindow, 2, 3);
-        SetMessageNumberAlignment_020465d8((unsigned char*)messageWindow, 2, 1);
-#endif
         SetMessageNumber_020465c0((MessageWindow_020465c0*)messageWindow, 3, alchenomiconCompletion);
-#if defined(jpn)
-        SetMessageNumberWidth_020465f0((unsigned char*)messageWindow, 3, 3);
-        SetMessageNumberAlignment_020465d8((unsigned char*)messageWindow, 3, 1);
-#endif
         for (int i = 0; i < rowCount; i++)
         {
-#if defined(jpn)
-            AppendText_02042058(buffer, ((StringList*)((Struct_0201099c_3*)&battleRecords->unknown_a0_))->GetString((short)(i + 0x8c)));
-#else
             func_02041a5c(buffer, i * 15 + 4);
             AppendRightAlignedText_0204201c(buffer, (int)((StringList*)((Struct_0201099c_3*)&battleRecords->unknown_a0_))->GetString((short)(i + 0x8c)), 0x18);
-#endif
         }
     }
 }

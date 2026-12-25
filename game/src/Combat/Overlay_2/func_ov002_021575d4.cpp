@@ -1,14 +1,7 @@
 #include <globaldefs.h>
 
-#if defined(jpn)
-#define func_0205ec34 func_0205ff20
-#endif
 
-#if defined(jpn)
-#define RG(u, j) (j)
-#else
 #define RG(u, j) (u)
-#endif
 
 extern "C" void* func_0205ec34(void*);
 extern "C" int func_02064a40(void* arg0, void* arg1);

@@ -3,21 +3,10 @@
 #include "Resource/Brightness.h"
 #include <std_library_functions.h>
 
-#if defined(jpn)
-#define func_020c9be0 func_020cb6ac
-#endif
 
-#if defined(jpn)
-#define func_0205ec34 func_0205ff20
-#endif
 
 unsigned short ComputeCurrentKeys();
 
-#if defined(jpn)
-#define func_0200b454 func_0200b318
-
-#define data_020fb3cc data_020fb0f8
-#endif
 
 extern "C"
 {

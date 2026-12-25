@@ -1,11 +1,7 @@
 #include <globaldefs.h>
 #include "Graphics/Vector.h"
 
-#if defined(jpn)
-enum { Enum_ov023_021f7d48_80 = 0x4c, Enum_ov023_021f7d48_78 = 0x4e };
-#else
 enum { Enum_ov023_021f7d48_80 = 0x50, Enum_ov023_021f7d48_82 = 0x52 };
-#endif
 
 struct Struct_ov023_021f7d48 {
     unsigned char unknown_0_[Enum_ov023_021f7d48_80];

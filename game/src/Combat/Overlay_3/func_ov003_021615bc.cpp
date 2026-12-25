@@ -11,31 +11,12 @@
 #include "Resource/PAC.h"
 #include "Resource/StringList.h"
 
-#if defined(jpn)
-#define func_0206dfb0 func_0206f104
-#endif
-
-#if defined(jpn)
-#define func_0205ec34 func_0205ff20
-#endif
 
 
 
-#if defined(jpn)
-enum { Enum_ov003_021615bc_4 = 3, Enum_ov003_021615bc_205 = 0xc9 };
-enum { Enum_ov003_021615bc_552 = 0x110, Enum_ov003_021615bc_200 = 8, Enum_ov003_021615bc_2456 = 0x868, Enum_ov003_021615bc_32 = 0x20, Enum_ov003_021615bc_120 = 0x48, Enum_ov003_021615bc_64 = 0x34, Enum_ov003_021615bc_1844 = 0x524 };
-extern "C" void func_02080654(void*, void*, const char*);
-extern "C" int func_02081b80(void*, const char*);
-extern const char data_ov003_0217e7e0[];
-extern const char data_ov003_0217e7fa[];
-extern const char data_ov003_0217e814[];
-extern const char data_ov003_0217e82a[];
-extern const char data_ov003_0217e862[];
-extern const char data_ov003_0217e865[];
-#else
+
 enum { Enum_ov003_021615bc_4 = 4, Enum_ov003_021615bc_205 = 0xcd };
 enum { Enum_ov003_021615bc_552 = 0x228, Enum_ov003_021615bc_200 = 0x464 - 0x39c, Enum_ov003_021615bc_2456 = 0x998, Enum_ov003_021615bc_44 = 0x2c, Enum_ov003_021615bc_120 = 0x78, Enum_ov003_021615bc_64 = 0x40, Enum_ov003_021615bc_1844 = 0x734 };
-#endif
 
 extern "C" void func_ov003_021602bc(void* arg0);
 extern "C" void func_ov003_021672e4(void* arg0, int arg1, int arg2);
@@ -179,17 +160,9 @@ extern "C" ARM void UpdatePattyPavoMenuLoad_ov003_021615bc(Struct_ov003_021615bc
             InitTextWindow_0204c684(pattyMenu->pTextWindows_32c_ + i);
         }
         if (pattyMenu->flags_464_ & 0x10000) {
-#if defined(jpn)
-            pattyMenu->loadTaskId_46c_ = backgroundLoader->QueueLoadFile(data_ov003_0217e7e0, NULL);
-#else
             pattyMenu->loadTaskId_46c_ = backgroundLoader->QueueLoadFileInGP2(data_ov003_0217fff0, data_ov003_0218000a, NULL);
-#endif
         } else {
-#if defined(jpn)
-            pattyMenu->loadTaskId_46c_ = backgroundLoader->QueueLoadFile(data_ov003_0217e7fa, NULL);
-#else
             pattyMenu->loadTaskId_46c_ = backgroundLoader->QueueLoadFileInGP2(data_ov003_0218001b, data_ov003_02180035, NULL);
-#endif
         }
         pattyMenu->step_4a4_ = pattyMenu->step_4a4_ + 1;
     }
@@ -224,11 +197,7 @@ extern "C" ARM void UpdatePattyPavoMenuLoad_ov003_021615bc(Struct_ov003_021615bc
         BG2CNT = (BG2CNT & 0x43) | 0x1f00;
         BG3CNT = (BG3CNT & 0x43) | 0x1d08;
         ColorEffect_ConfigureAlphaBlend((unsigned int*)0x4000050, 2, 9, 0xa, 6);
-#if defined(jpn)
-            pattyMenu->loadTaskId_46c_ = backgroundLoader->QueueLoadFile(data_ov003_0217e814, NULL);
-#else
         pattyMenu->loadTaskId_46c_ = backgroundLoader->QueueLoadFileInGP2(data_ov003_02180046, data_ov003_0218005a, NULL);
-#endif
         pattyMenu->step_4a4_ = pattyMenu->step_4a4_ + 1;
     }
     if (pattyMenu->step_4a4_ == 3) {
@@ -273,11 +242,7 @@ extern "C" ARM void UpdatePattyPavoMenuLoad_ov003_021615bc(Struct_ov003_021615bc
     }
     if (pattyMenu->step_4a4_ == 4) {
         pattyMenu->menuLayoutAllocator_28c_.Reset();
-#if defined(jpn)
-        func_02080654(pattyMenu->pMenuLayout_324_, &pattyMenu->menuLayoutAllocator_28c_, data_ov003_0217e82a);
-#else
         func_0207f914((Struct_0207f914*)pattyMenu->pMenuLayout_324_, (int)&pattyMenu->menuLayoutAllocator_28c_, (int)data_ov003_0218006a, (int)data_ov003_02180083);
-#endif
         pattyMenu->step_4a4_ = pattyMenu->step_4a4_ + 1;
     }
     if (pattyMenu->step_4a4_ == 5) {
@@ -290,11 +255,6 @@ extern "C" ARM void UpdatePattyPavoMenuLoad_ov003_021615bc(Struct_ov003_021615bc
         }
     }
     if (pattyMenu->step_4a4_ == 6) {
-#if defined(jpn)
-        MenuLayout_0207f7f0* var22 = pattyMenu->pMenuLayout_324_;
-        var22->pageArrowWidth_3b_ = 0x12;
-        var22->pageArrowHeight_3c_ = 0x10;
-#endif
         if (pattyMenu->flags_464_ & 0x20000) {
             Struct_ov003_021615bc_2* messageWindow = (Struct_ov003_021615bc_2*)GetMessageWindow_020421a0();
             if (messageWindow->isOpen_998_ != 0 && messageWindow->messageState_9a0_ != 3) {
@@ -302,7 +262,6 @@ extern "C" ARM void UpdatePattyPavoMenuLoad_ov003_021615bc(Struct_ov003_021615bc
             }
             pattyMenu->flags_464_ &= ~0x20000;
         }
-#if !defined(jpn)
         MenuLayout_0207f7f0* menuLayout = pattyMenu->pMenuLayout_324_;
         menuLayout->pageArrowWidth_3b_ = 0x12;
         menuLayout->pageArrowHeight_3c_ = 0x10;
@@ -324,7 +283,6 @@ extern "C" ARM void UpdatePattyPavoMenuLoad_ov003_021615bc(Struct_ov003_021615bc
             SetMenuLayoutTextAlignment_02080798(menuLayout, textId, 1);
             textId++;
         }
-#endif
         pattyMenu->spriteAllocator_2a0_.Reset();
         pattyMenu->pAllocatedMetatiles_388_ = (Struct_ov003_021615bc*)pattyMenu->spriteAllocator_2a0_.Allocate(0x3e8);
         pattyMenu->pAllocatedSpriteList_38c_ = pattyMenu->spriteAllocator_2a0_.Allocate(8);
@@ -362,10 +320,6 @@ extern "C" ARM void UpdatePattyPavoMenuLoad_ov003_021615bc(Struct_ov003_021615bc
     }
     if (pattyMenu->step_4a4_ == 8) {
         MenuLayout_0207f7f0* menuLayout = pattyMenu->pMenuLayout_324_;
-#if defined(jpn)
-        pattyMenu->unknown_47c_ = func_02081b80(menuLayout, data_ov003_0217e862);
-        pattyMenu->unknown_47e_ = func_02081b80(menuLayout, data_ov003_0217e865);
-#endif
         BG0CNT = (BG0CNT & ~3) | 3;
         BG1CNT = (BG1CNT & ~3) | 1;
         BG2CNT = (BG2CNT & ~3);
@@ -376,12 +330,10 @@ extern "C" ARM void UpdatePattyPavoMenuLoad_ov003_021615bc(Struct_ov003_021615bc
         menuLayout->bgLayerCount_38_ = 2;
         SetMenuLayoutWindowArray_0207f7f0(menuLayout, pattyMenu->pTextWindows_32c_, 4);
         menuLayout->windowBGIndex_3a_ = 2;
-#if !defined(jpn)
         func_02081224(menuLayout, 0x19);
         func_02081224(menuLayout, 0x1a);
         func_02081224(menuLayout, 0x1b);
         pattyMenu->multiplayerRole_49e_ = func_ov003_02160b50(pattyMenu);
-#endif
         char* flagManager = (char*)func_0205ec34();
         if (pattyMenu->flags_464_ & 0x10000) {
             pattyMenu->state_4a3_ = 0xa;
@@ -409,9 +361,6 @@ extern "C" ARM void UpdatePattyPavoMenuLoad_ov003_021615bc(Struct_ov003_021615bc
             pattyMenu->state_4a3_ = 1;
             pattyMenu->flags_464_ |= 8;
         } else {
-#if defined(jpn)
-            pattyMenu->multiplayerRole_49e_ = func_ov003_02160b50(pattyMenu);
-#endif
             if (pattyMenu->multiplayerRole_49e_ != 0 && pattyMenu->multiplayerRole_49e_ != 1) {
                 if (pattyMenu->multiplayerRole_49e_ == 2) {
                     greetingMessageId = 3;

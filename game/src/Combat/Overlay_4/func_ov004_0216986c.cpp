@@ -10,11 +10,7 @@ extern "C" void QueueMenuScriptEntry_ov011_021848a0(void* menu, int entryId);
 struct SoundEffectManager_02108760;
 extern "C" void PlaySoundEffect_0205eaa0(struct SoundEffectManager_02108760* manager, int soundEffectIndex, int handle);
 
-#if defined(jpn)
-struct Struct_ov004_0216986c { char unknown_0_[0x20]; unsigned char isPalsListShown_1a0_; };
-#else
 struct Struct_ov004_0216986c { char unknown_0_[0x1a0]; unsigned char isPalsListShown_1a0_; };
-#endif
 extern Struct_ov004_0216986c* gPalsMenu_ov004_02171030;
 extern struct SoundEffectManager_02108760 gSoundEffectManager_02108760;
 

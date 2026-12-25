@@ -104,9 +104,6 @@ struct Struct_021112e0
     ProcessorContext contextB; // alias for data_021113d4
 };
 
-#if defined(jpn)
-#define data_021112e0 data_02110f80
-#endif
 
 extern Struct_021112e0 data_021112e0;
 extern Struct_02111304 gContextScheduler_02111304;

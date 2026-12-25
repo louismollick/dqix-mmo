@@ -5,11 +5,7 @@
 #include "Graphics/OBJSpriteSet.h"
 #include "Resource/PAC.h"
 
-#if defined(jpn)
-#define REGION(j,u) (j)
-#else
 #define REGION(j,u) (u)
-#endif
 
 struct Struct_ov023_021ddae4 {
     char unknown_0_[0x44];
@@ -37,9 +33,7 @@ extern "C" ARM void func_ov023_021ddae4(void* arg0) {
     unsigned int var4;
     int var5;
     var1->GetLoadedFileByID(var0->unknown_780_, &var3, &var4);
-#if !defined(jpn)
     if (var3 != 0 && var4 != 0)
-#endif
     {
         int var6 = GetNumFilesInPAC((const void*)((PacEntry_02020cb8_4*)var3));
         for (int var7 = 0; var7 < var6; var7++) {

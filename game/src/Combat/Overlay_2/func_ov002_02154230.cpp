@@ -3,9 +3,6 @@
 #include <globaldefs.h>
 #include "Resource/GameResources.h"
 
-#if defined(jpn)
-#define func_0202ae18 func_0202a9d0
-#endif
 
 struct Party_02048150;
 extern "C" int IsInParty_02086ef0(Party_02048150 *party, int objectIndex);

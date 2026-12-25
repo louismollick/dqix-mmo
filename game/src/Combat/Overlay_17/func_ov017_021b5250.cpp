@@ -1,10 +1,6 @@
 #include <globaldefs.h>
 
-#if defined(jpn)
-enum { Enum_ov017_021b5250_68 = 0x40, Enum_ov017_021b5250_760 = 0x2f4 };
-#else
 enum { Enum_ov017_021b5250_68 = 0x44, Enum_ov017_021b5250_760 = 0x2f8 };
-#endif
 
 #include "Filesystem/BackgroundLoader.h"
 #include "GameState/GameState.h"
@@ -17,11 +13,7 @@ struct Struct_0209c0c0 {
 extern "C" ARM unsigned short CopyZoneMonsterIds_0209c0c0(struct Struct_0209c0c0* source, struct Struct_0209c0c0* destination);
 extern "C" void* ClearMonsterTable_0206efc4(void* monsterTable);
 struct Struct_0206efd8;
-#if defined(jpn)
-extern "C" void func_0206f230(void* arg0, SafeAllocator* arg1, Struct_0206efd8* arg2, int arg3, short* arg4, int arg5);
-#else
 extern "C" void func_0206f230(void* arg0, SafeAllocator* arg1, Struct_0206efd8* arg2, int arg3, short* arg4, int arg5, SafeAllocator* arg6, unsigned char* arg7);
-#endif
 
 extern char data_ov017_021d7bc3;
 
@@ -65,9 +57,7 @@ extern "C" ARM void func_ov017_021b5250(Struct_ov017_021b5250* arg0) {
             ClearMonsterTable_0206efc4(var6);
             Struct_ov017_021b5250_2* var7 = arg0->unknown_8_;
             func_0206f230(var6, var7->unknown_10_, (Struct_0206efd8*)var2, var1, (short*)var4, var5
-#if !defined(jpn)
                 , var7->unknown_14_, arg0->unknown_14_
-#endif
             );
         }
     }

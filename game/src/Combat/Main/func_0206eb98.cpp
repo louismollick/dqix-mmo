@@ -1,8 +1,5 @@
 #include <globaldefs.h>
 
-#if defined(jpn)
-#define func_0206dfb0 func_0206f104
-#endif
 
 extern "C" int func_0206dfb0(int arg0, unsigned char* arg1, int arg2);
 

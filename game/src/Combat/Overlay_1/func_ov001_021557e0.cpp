@@ -3,13 +3,7 @@
 #include "GameState/GameState.h"
 #include "Resource/Brightness.h"
 
-#if defined(jpn)
-#define func_020d6c00 func_020d8608
-#endif
 
-#if defined(jpn)
-#define func_0202ae18 func_0202a9d0
-#endif
 
 // USA: UpdateEventSetupScriptState_ov001_021557e0
 
@@ -44,11 +38,7 @@ extern "C" int StartEventScriptOrQueueLoads_ov001_02154de4(struct Struct_ov001_0
 
 extern const char gStandAnimationName_ov001_02164bd1[];
 
-#if defined(jpn)
-#define COMBATANT_FLAGS_021557e0 0x180
-#else
 #define COMBATANT_FLAGS_021557e0 0x18c
-#endif
 
 struct Struct_ov001_021557e0 {
     char unknown_0_[0xc1];
@@ -66,11 +56,7 @@ struct Struct_ov001_021557e0_2 {
     unsigned char isSentToGuests_12_;
     char unknown_13_[0x50 - 0x13];
     unsigned short flags_50_;
-#if defined(jpn)
-    char unknown_52_[0xf4 - 0x52];
-#else
     char unknown1_52_[0xf8 - 0x52];
-#endif
     unsigned int unknown_f8_0_ : 27;
     unsigned int unknown_fb_3_ : 5;
     char unknown_fc_[0x101 - 0xfc];

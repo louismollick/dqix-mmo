@@ -1,10 +1,6 @@
 #include <globaldefs.h>
 
-#if defined(jpn)
-enum { Enum_0201b754_108 = 0x8c };
-#else
 enum { Enum_0201b754_108 = 0x6c };
-#endif
 extern "C" void* GetFirstZoneFeatureOfType_0201e838(unsigned char*, unsigned int);
 
 struct Struct_0201b754 {

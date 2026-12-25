@@ -58,17 +58,7 @@ extern char data_ov003_0217ff14[];
 extern char data_ov003_0217ff27[];
 extern struct Struct_ov003_0217e0a8 gInnBGLayerSettings_ov003_0217f3a8;
 
-#if defined(jpn)
-extern char data_ov003_0217e6d4[];
-extern char data_ov003_0217e6ee[];
-extern char data_ov003_0217e70b[];
-extern char data_ov003_0217e729[];
-extern char data_ov003_0217e73c[];
-extern struct Struct_ov003_0217e0a8 gInnBGLayerSettings_ov003_0217f3a8;
-enum { Enum_ov003_0215caf0_0 = 0x18, Enum_ov003_0215caf0_0_2 = 1, Enum_ov003_0215caf0_6144 = 0x1000, Enum_ov003_0215caf0_512 = 0x100 };
-#else
 enum { Enum_ov003_0215caf0_0 = 0, Enum_ov003_0215caf0_0_2 = 0, Enum_ov003_0215caf0_6144 = 0x1800, Enum_ov003_0215caf0_512 = 0x200 };
-#endif
 
 #define S16(off) (*(short *) (inn + (off) + Enum_ov003_0215caf0_0))
 #define S32(off) (*(int *) (inn + (off) + Enum_ov003_0215caf0_0))
@@ -82,26 +72,6 @@ extern "C" ARM void UpdateInnLoad_ov003_0215caf0(char *inn) {
     unsigned char step      = U8(0x3b8);
 
     if (step == 0) {
-#if defined(jpn)
-        S32(0x3b4) = (int) ((SafeAllocator *) (inn + 0x3c))->Allocate(0x10);
-        int innIndex    = (short) (func_0206f7f4(GetFacilityTags_0206f504(), 0) - 1);
-        if (innIndex < 0) {
-            innIndex = 0;
-        }
-        if (innIndex == 0xe) {
-            U8(0x3f3) = 1;
-        }
-        char filename[0x40];
-        if (U8(0x3f0) != 0) {
-            strcpy(filename, data_ov003_0217e6d4);
-        } else {
-            sprintf(filename, data_ov003_0217e6ee, innIndex);
-        }
-        ((int *) S32(0x3b4))[0] = backgroundLoader->QueueLoadFile(filename, 0);
-        ((int *) S32(0x3b4))[1] = backgroundLoader->QueueLoadFile(data_ov003_0217e70b, 0);
-        ((int *) S32(0x3b4))[2] = backgroundLoader->QueueLoadFile(data_ov003_0217e729, 0);
-        ((int *) S32(0x3b4))[3] = backgroundLoader->QueueLoadFile(data_ov003_0217e73c, 0);
-#else
         S32(0x3b4) = (int) ((SafeAllocator *) (inn + 0x3c))->Allocate(0xc);
         int innIndex    = (short) (func_0206f7f4(GetFacilityTags_0206f504(), 0) - 1);
         if (innIndex < 0) {
@@ -124,7 +94,6 @@ extern "C" ARM void UpdateInnLoad_ov003_0215caf0(char *inn) {
         ((int *) S32(0x3b4))[0] = backgroundLoader->QueueLoadFileInGP2(gp2, innerFile, 0);
         ((int *) S32(0x3b4))[1] = backgroundLoader->QueueLoadFile(data_ov003_0217ff14, 0);
         ((int *) S32(0x3b4))[2] = backgroundLoader->QueueLoadFile(data_ov003_0217ff27, 0);
-#endif
         U8(0x3b8)               = U8(0x3b8) + 1;
     }
 
@@ -150,18 +119,6 @@ extern "C" ARM void UpdateInnLoad_ov003_0215caf0(char *inn) {
             ((int *) S32(0x3b4))[0] = -1;
         }
 
-#if defined(jpn)
-        if (backgroundLoader->GetTaskStatus(((int *) S32(0x3b4))[1]) > 0) {
-            void *fileData;
-            unsigned int fileSize;
-            backgroundLoader->GetLoadedFileByID(((int *) S32(0x3b4))[1], &fileData, &fileSize);
-            ((SafeAllocator *) (inn + 0x14))->Reset();
-            ((StringList*)(inn + 0x7c))->LoadFromMemory((SafeAllocator*)(inn + 0x14), (const void*)(fileData), fileSize);
-            backgroundLoader->RemoveTask(((int *) S32(0x3b4))[1]);
-            ((int *) S32(0x3b4))[1] = -1;
-        }
-
-#endif
         if (backgroundLoader->GetTaskStatus(((int *) S32(0x3b4))[1 + Enum_ov003_0215caf0_0_2]) > 0) {
             ((SafeAllocator *) (inn + 0x28))->Reset();
             struct Struct_ov003_0215caf0 bgIndices  = gInnBGLayerSettings_ov003_0217f3a8.bgIndices_2_;

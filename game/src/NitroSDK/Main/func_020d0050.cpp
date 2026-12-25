@@ -10,5 +10,5 @@ extern "C" ARM void UnlockSaveMemoryAccess_020d0050(int lockOwnerID) {
     if (!func_020d0840()) {
         AwaitCardReadManagerIdle_020d0834();
     }
-    ((Type_020d0050)&UnlockCardReadManager)(lockOwnerID, 2);
+    UnlockCardReadManager(lockOwnerID, 2);
 }

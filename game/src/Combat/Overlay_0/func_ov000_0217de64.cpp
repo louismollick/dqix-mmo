@@ -1,14 +1,8 @@
 #include <globaldefs.h>
 
-#if defined(jpn)
-#define REGION_OFFSET_0 0x1faa
-#define REGION_OFFSET_1 0x1fa0
-#define REGION_OFFSET_2 0x1f98
-#else
 #define REGION_OFFSET_0 0x1d72
 #define REGION_OFFSET_1 0x1d68
 #define REGION_OFFSET_2 0x1d60
-#endif
 
 
 extern "C" int UpdateCallToArms_02092bcc(void* callToArms, int ticks);

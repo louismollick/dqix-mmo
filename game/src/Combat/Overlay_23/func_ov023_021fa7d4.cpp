@@ -7,11 +7,7 @@ extern "C" void ReleaseOBJPalette_ov023_021f6e34(void* objectList, int isSubScre
 extern "C" int GetMessageWindow_020421a0();
 extern "C" void ReleaseOBJVRAMRange_ov023_021f6d9c(void* objectList, void* range);
 
-#if defined(jpn)
-#define RG(usa, jpn) (jpn)
-#else
 #define RG(usa, jpn) (usa)
-#endif
 
 // USA: func_ov023_021fa7d4
 extern "C" ARM void func_ov023_021fa7d4(void* arg0, void* arg1) {

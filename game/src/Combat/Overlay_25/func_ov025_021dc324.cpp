@@ -11,34 +11,18 @@ struct Struct_ov025_021dc324_5 {
     char unknown_8_[12]; unsigned int unknown_14_0_:28, targetScope_17_4_:4;
 };
 struct Struct_ov025_021dc324_6 {
-#if defined(jpn)
-    char unknown_0_[0x800];
-#else
     char unknown_0_[0xc00];
-#endif
     char battleCamera_c00_[0x260]; unsigned char isActorTargetViewActive_e60_;
 };
 struct Struct_ov025_021dc324_7 { char unknown_0_[0x5ce]; short scriptDelay_5ce_; char unknown_5d0_[0xe78 - 0x2a8 - 0x5d0]; };
 struct Struct_ov025_021dc324_9 {
     union {
-#if defined(jpn)
-        struct { char unknown_0_[0x394]; Struct_ov025_021dc324_6 battleSceneView_18_; };
-#else
         struct { char unknown_0_[0x18]; Struct_ov025_021dc324_6 battleSceneView_18_; };
-#endif
         struct {
-#if defined(jpn)
-            char unknown2_0_[0x218];
-#else
             char unknown2_0_[0x29c];
-#endif
             char* pBattle_29c_; char unknown_2a0_[8]; Struct_ov025_021dc324_7 bactResources_2a8_;
             unsigned char unknown_e78_; char unknown_e79_[0x33]; int step_eac_;
-#if defined(jpn)
-            char unknown_eb0_[0x5b44 - 0xe2c];
-#else
             char unknown_eb0_[0x5954 - 0xeb0];
-#endif
             Object3D unknown_5954_;
             Object3D unknown_5a00_; char unknown_5aac_[4]; char targetArrows_5ab0_[0x5c3a - 0x5ab0]; unsigned char remainingArrowCount_5c3a_;
         };

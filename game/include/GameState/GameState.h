@@ -7,9 +7,6 @@
 #include "GameState/TimeOfDay.h"
 #include "Grotto/Main/GrottoStruct.h"
 
-#if defined(jpn)
-#define func_020100bc func_0200ff18
-#endif
 
 // Represents a party member, monster in battle, monster on the field
 // or grotto boss. 
@@ -66,11 +63,7 @@ public:
     uint64_t mainTimestamp_; // current timestamp - this one is used for chest timer
     uint64_t altTimestamp_; // not sure about usage
 
-#if defined(usa)
     char unk_3f8[0x397c - 0x3f8];
-#elif defined(jpn)
-    char unk_3f8[0x371c - 0x3f8];
-#endif
 
     unsigned char unknownObjectIndex_397c_; // jpn: offset 0x731c instead
     char unk_397d[0x5cc8 - 0x397d];

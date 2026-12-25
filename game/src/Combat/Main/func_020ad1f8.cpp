@@ -3,9 +3,6 @@
 #include "GameState/GameState.h"
 #include "Resource/GameResources.h"
 
-#if defined(jpn)
-#define func_0202ae18 func_0202a9d0
-#endif
 
 extern "C" void func_0202ae18();
 extern "C" void func_0201bd04(void* arg0, int arg1, int arg2);
@@ -15,11 +12,7 @@ struct Struct_02040774_2;
 extern "C" void SetObject3DPosition_020407b4(struct Struct_02040774_2* object, int x, int y, int z);
 
 struct Struct_020ad1f8 {
-#if defined(jpn)
-    char unknown_0_[0xf4];
-#else
     char unknown1_0_[0xb4];
-#endif
     unsigned short unknown_b4_;
 };
 

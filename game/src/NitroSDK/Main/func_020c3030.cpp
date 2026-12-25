@@ -1,5 +1,7 @@
 #include <globaldefs.h>
 
+extern "C" void RunSquareRoot();
+
 #include "NitroSDK/Matrix.h"
 
 #define REG_SQRTCNT_020c3030      (*(volatile unsigned short*)0x040002b0)
@@ -19,6 +21,6 @@ extern "C" ARM fix32_t Vector3fix_Distance(const Vector3fix* arg0, const Vector3
     unsigned long long var4 = (unsigned long long)var1 << 2;
     REG_SQRTPARAM_LO_020c3030 = (unsigned int)var4;
     REG_SQRTPARAM_HI_020c3030 = (unsigned int)(var4 >> 32);
-    while (REG_SQRTCNT_020c3030 & 0x8000) {}
+    RunSquareRoot();
     return (int)(REG_SQRT_RESULT_020c3030 + 1) >> 1;
 }

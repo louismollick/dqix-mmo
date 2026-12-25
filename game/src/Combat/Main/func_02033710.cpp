@@ -73,7 +73,3 @@ extern "C" ARM void UpdateGameObjectTurn_02033710(struct Struct_020332ac_2* obje
     }
 }
 
-void force_emission_of_vector3_copy_assignment_operator(Vector3fix* a)
-{
-    *a = *a;
-}

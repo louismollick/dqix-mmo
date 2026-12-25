@@ -1,11 +1,7 @@
 #include <globaldefs.h>
 #include "Resource/Script.h"
 
-#if defined(jpn)
-enum { Enum_02064d48_2112 = 0x860, Enum_02064d48_20 = 0x20 };
-#else
 enum { Enum_02064d48_2112 = 0x840, Enum_02064d48_20 = 0x14 };
-#endif
 
 #include "Combat/NodeLookup.h"
 #include "Memory/SafeAllocator.h"
@@ -22,9 +18,6 @@ struct Struct_02064d48 {
     short unknown_0_;
     unsigned char unknown_2_;
     unsigned char unknown_3_;
-#if defined(jpn)
-    char unknown_4_[12];
-#endif
     char unknown1_4_[12];
     struct Struct_02064d48* unknown_10_;
 };
@@ -53,14 +46,7 @@ extern "C" ARM int func_02064d48(const Script::Parameter* arg0) {
     var3->unknown_0_ = (short)var1;
     var3->unknown_2_ = (unsigned char)var0[1].ToInt();
 
-#if defined(jpn)
-    const char* var4 = var0[2].ToString();
-    if (var4 != NULL) {
-        strcpy(var3->unknown_4_, var4);
-    }
-#else
     var0[2].ToString();
-#endif
     const char* var5 = var0[3].ToString();
     if (var5 != NULL) {
         strcpy(var3->unknown1_4_, var5);

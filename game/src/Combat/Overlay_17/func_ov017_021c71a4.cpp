@@ -2,13 +2,7 @@
 #include "GameState/GameState.h"
 #include "Resource/GameResources.h"
 
-#if defined(jpn)
-#define func_ov017_021b8478 func_ov017_021b8988
-#endif
 
-#if defined(jpn)
-#define func_0202ae24 func_0202a9dc
-#endif
 
 struct Struct_ov017_021c6d50 {
     unsigned char unknown_0_0_ : 1;
@@ -48,11 +42,7 @@ extern "C" void QueueOutgoingPacket_0205e330(void*, void*, int);
 // USA: func_ov017_021c71a4
 extern "C" ARM void func_ov017_021c71a4() {
     GameState* var0 = GameState::GetInstance();
-#if defined(jpn)
-    Struct_ov017_021c71a4_4* var1 = func_ov017_021b8478(*(void**)((char*)GetGameResources() + 0x3508));
-#else
     Struct_ov017_021c71a4_4* var1 = func_ov017_021b8478(GetGameResources()->unknown_ptr_3718);
-#endif
     void* var2 = func_0202ae24();
     Struct_ov017_021c71a4_3 var3;
     var3.unknown_0_ = 0x71;

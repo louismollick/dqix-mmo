@@ -39,11 +39,7 @@ struct Struct_020a9b2c_5 {
 };
 
 struct Struct_020a9b2c_6 {
-#if defined(jpn)
-    unsigned char unknown_0_[0x860];
-#else
     unsigned char unknown1_0_[0x840];
-#endif
     Struct_020a9b2c_5 unknown_840_;
 };
 

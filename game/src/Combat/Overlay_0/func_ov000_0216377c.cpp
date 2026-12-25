@@ -1,12 +1,7 @@
 #include <globaldefs.h>
 
-#if defined(jpn)
-#define REGION_OFFSET_0 0x21c
-#define REGION_OFFSET_1 0x57e4
-#else
 #define REGION_OFFSET_0 0x2a0
 #define REGION_OFFSET_1 0x55f4
-#endif
 
 struct BattleSetup_020a36a8;
 extern "C" int IsProtagonistBattleOwner_020a36a8(struct BattleSetup_020a36a8*);

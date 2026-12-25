@@ -1,7 +1,4 @@
 #include <globaldefs.h>
-#if defined(jpn)
-#define data_021023c0 data_02102100
-#endif
 
 struct Struct_021015a0_7 { char unknown_0_[0x10]; int linkState_10_; char unknown_14_[0x34 - 0x14]; int linkRole_34_; };
 struct Struct_021023c0 { char unknown_0_[0x820]; };

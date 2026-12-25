@@ -1,9 +1,5 @@
 #include <globaldefs.h>
-#if defined(jpn)
-enum { Enum_02019508_1052 = 0x43c };
-#else
 enum { Enum_02019508_1052 = 0x41c };
-#endif
 
 
 struct BMDJEntry_02019508 {

@@ -1,9 +1,5 @@
 #include <globaldefs.h>
-#if defined(jpn)
-enum { Enum_ov000_0217f62c_7538 = 0x1faa };
-#else
 enum { Enum_ov000_0217f62c_7538 = 0x1d72 };
-#endif
 
 extern "C" int func_ov000_0217f6bc(void* arg0);
 extern "C" void* FindPartyMemberPanel_ov000_02161318(void* battleUI, int memberIndex);

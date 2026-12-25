@@ -2,17 +2,9 @@
 #include "std_library_functions.h"
 #include "Input/Input.h"
 
-#if defined(jpn)
-#define func_0202ae18 func_0202a9d0
-#endif
 
-#if defined(jpn)
-#define RG(u, j) (j)
-#define K(u, j) (j)
-#else
 #define RG(u, j) (u)
 #define K(u, j) (u)
-#endif
 
 struct GameState;
 struct GameObject;
@@ -45,7 +37,7 @@ extern "C" int IsEntryTouchedAgain_0205da38(struct Struct_ov002_02164748* window
 extern "C" void func_ov002_0216c28c(char* arg0, int arg1);
 struct Struct_ov002_0216acf0;
 extern "C" void func_020444bc(Struct_ov002_0216acf0*);
-extern "C" void func_ov016_0218b5c0(int arg0, int arg1);
+extern "C" void func_ov017_0218b5c0(int arg0, int arg1);
 extern "C" void RequestPartyMemberPanelRedraw_ov017_0218b5f8(int memberIndex);
 struct Struct_ov002_0216acf0_2;
 extern "C" char* GetLastOpenedTextWindow_0205d888(Struct_ov002_0216acf0_2*);
@@ -60,13 +52,8 @@ extern "C" void CloseItemInfoPanel_ov023_021dca88(char* panel);
 extern "C" void SetCursorIndex_0205d7a0(char* windowManager, int index);
 extern "C" void BuildItemListWindowText_ov002_0215c988(char* arg0, void* arg1, int arg2);
 struct Struct_ov002_0215bba8_3;
-#if defined(jpn)
-extern "C" void SetTextWindowText_0205d5d0(Struct_ov002_0215bba8_3*, int, int, int);
-#define TAE_LAST(x)
-#else
 extern "C" void SetTextWindowText_0205d5d0(Struct_ov002_0215bba8_3*, int, int, int, unsigned char);
 #define TAE_LAST(x) , x
-#endif
 extern "C" void RebuildMenuWindowText_ov002_0215b9a4(char* menu, int windowId, int hasCursorMark);
 extern "C" void LoadExtraSoundSet_0205ebc0(void* manager, int soundSetToLoad, int soundSet);
 extern "C" void PlayExtraSoundEffect_0205ebfc(void* manager, int soundEffectIndex, int handle);
@@ -161,7 +148,7 @@ extern "C" ARM void UpdateMenuMessage_ov002_0216acf0(char* menu) {
         if (U8(RG(0x1c7a, 0x1b3e)) == 0 || U8(RG(0x1c7b, 0x1b3f)) == 10) {
             goto reset;
         }
-        int tickCount = _ZNK9GameState12GetTickCountEv(_ZN9GameState11GetInstanceEv());
+        int tickCount; tickCount = _ZNK9GameState12GetTickCountEv(_ZN9GameState11GetInstanceEv());
         if (tickCount == 0) tickCount = 1;
         if (U8(RG(0x1c7b, 0x1b3f)) == 0x14) {
             int hasDisconnectedPlayer = 0;
@@ -344,7 +331,7 @@ extern "C" ARM void UpdateMenuMessage_ov002_0216acf0(char* menu) {
             if (!inline_ov002_0216acf0_2(messageWindow)) {
                 return;
             }
-            func_ov016_0218b5c0(1, -1);
+            func_ov017_0218b5c0(1, -1);
             RequestPartyMemberPanelRedraw_ov017_0218b5f8(-1);
             U8(RG(0x1c31, 0x1af9)) = 0;
             char* textWindow = GetLastOpenedTextWindow_0205d888((Struct_ov002_0216acf0_2*)(menu + RG(0x2c8 + 0xc00, 0xe20)));
@@ -419,7 +406,7 @@ extern "C" ARM void UpdateMenuMessage_ov002_0216acf0(char* menu) {
             S32(RG(0x1bc0, 0x1a88)) = 0;
         } else {
             ResetMessageWindow_02043204(messageWindow);
-            func_ov016_0218b5c0(1, -1);
+            func_ov017_0218b5c0(1, -1);
             RequestPartyMemberPanelRedraw_ov017_0218b5f8(-1);
             if (S8(RG(0x1caf, 0x1b73)) == 4) {
                 U8(RG(0x1cae, 0x1b72)) = 5;

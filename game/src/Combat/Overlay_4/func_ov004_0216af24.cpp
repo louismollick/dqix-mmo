@@ -16,7 +16,7 @@ struct Struct_ov004_0216af24 {
 
 extern "C" void* GetMenuObjectList_ov011_021849c8(void* menu);
 extern "C" Struct_ov004_0216af24* FindMenuObjectById_ov023_021f6880(void* objectList, int id);
-extern "C" int func_ov024_021f6f10(void* arg0);
+extern "C" int func_ov023_021f6f10(void* arg0);
 extern "C" void* GetMenuObjectStringList_ov023_021fa598(void* object);
 extern "C" int func_020420e8(void* arg0, int arg1);
 
@@ -30,7 +30,7 @@ extern "C" ARM int GetMenuTextLabelWidth_ov004_0216af24(void* menu, int id) {
     void* text = label->pText_20_;
     if (!text) {
         Struct_ov004_0216af24* stringListObject = FindMenuObjectById_ov023_021f6880(objectList, label->stringListId_36_);
-        if (func_ov024_021f6f10(stringListObject) == 4) {
+        if (func_ov023_021f6f10(stringListObject) == 4) {
             struct StringList_02072a68_2* stringList = (struct StringList_02072a68_2*)GetMenuObjectStringList_ov023_021fa598(stringListObject);
             text = FindStringInList_02072a68(stringList, label->stringId_38_);
         }

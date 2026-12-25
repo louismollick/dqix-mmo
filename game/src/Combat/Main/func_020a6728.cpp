@@ -9,17 +9,8 @@
 #include "std_library_functions.h"
 #include "Graphics/TextureArena.h"
 
-#if defined(jpn)
-#define func_02099950 func_0209b684
-#endif
 
-#if defined(jpn)
-#define func_02011584 func_020112f4
-#endif
 
-#if defined(jpn)
-#define data_020f1b50 data_020f1cc8
-#endif
 
 struct Struct_020a6728 {
     Object3D obj3D_0_;

@@ -2,9 +2,6 @@
 #include "GameState/GameState.h"
 #include "Resource/GameResources.h"
 
-#if defined(jpn)
-#define func_ov017_021b8478 func_ov017_021b8988
-#endif
 
 struct Queue_02038598_5;
 struct Struct_02092cd0;
@@ -40,21 +37,13 @@ struct Struct_020930d0 {
 };
 
 struct Struct_020930d0_2 {
-#if defined(jpn)
-    char unknown_0_[0x7ca2];
-#else
     char unknown1_0_[0x7f76];
-#endif
     unsigned char callToArmsAnswers_7f76_[4];
     unsigned char callToArmsAnswerFlags_7f7a_;
 };
 
 struct Struct_020930d0_3 {
-#if defined(jpn)
-    char unknown_0_[0x868];
-#else
     char unknown1_0_[0x998];
-#endif
     int isOpen_998_;
     char unknown_99c_[0x9a0 - 0x99c];
     int messageState_9a0_;

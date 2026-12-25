@@ -9,11 +9,7 @@ struct Struct_ov025_021ded50_2 {
 extern "C" void func_ov025_021ded84(struct Struct_ov025_021ded50_2* arg0, struct Struct_ov025_021ded50_2* arg1);
 
 struct Struct_ov025_021ded50 {
-#if defined(jpn)
-    char unknown_0_[0x78dc];
-#else
     char unknown1_0_[0x76ec];
-#endif
     struct Struct_ov025_021ded50_2 unknown_76ec_[5];
     unsigned short unknown_770a_;
 };

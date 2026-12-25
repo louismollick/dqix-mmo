@@ -19,21 +19,13 @@ public:
     unsigned char unknown_c1_0_ : 3;
     unsigned char isLaunched_c1_3_ : 1;
     unsigned char unknown_c1_4_ : 4;
-#if defined(jpn)
-    unsigned char unknown_c2_[0x180 - 0xc2];
-#else
     unsigned char unknown1_c2_[0x18c - 0xc2];
-#endif
     unsigned int memberFlags_18c_;
 };
 
 struct Struct_ov017_0219344c_3 {
     unsigned short currentZoneID_0_;
-#if defined(jpn)
-    unsigned char unknown_2_[0x84c - 0x2];
-#else
     unsigned char unknown1_2_[0x82c - 0x2];
-#endif
     int blockCount_82c_;
     unsigned char unknown_830_[0x23b8 - 0x830];
     unsigned char isInMainGrottoFloor_23b8_;

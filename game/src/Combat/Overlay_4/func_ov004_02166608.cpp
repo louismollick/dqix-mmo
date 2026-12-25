@@ -11,11 +11,7 @@ struct Struct_ov004_02166608 {
 };
 extern struct Struct_ov004_02166608* gQuestList_ov004_0217101c;
 
-#if defined(jpn)
-enum { Enum_ov004_02166608_0 = 1 };
-#else
 enum { Enum_ov004_02166608_0 = 0 };
-#endif
 
 // USA: RefreshQuestListModeLabels_ov004_02166608
 extern "C" ARM void RefreshQuestListModeLabels_ov004_02166608(void* menu) {

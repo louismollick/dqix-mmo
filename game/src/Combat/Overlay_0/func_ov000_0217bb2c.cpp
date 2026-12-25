@@ -34,24 +34,14 @@ extern "C" void RebuildBattleMenuWindowText_ov000_02176e3c(void* battleUI, void*
 
 struct Struct_ov000_0217bb2c {
     char unknown_0_[0x188];
-#if defined(jpn)
-    char unknown_188_[0x1faa - 0x188];
-#else
     char unknown1_188_[0x1d72 - 0x188];
-#endif
     unsigned short flags_1d72_;
 };
 
 struct Struct_ov000_02184294_7 {
-#if defined(jpn)
-    Struct_ov000_0217bb2c* pBattleUI_8_;
-    int enemyTargetCount_0_;
-    int panelCount_4_;
-#else
     int enemyTargetCount_0_;
     int panelCount_4_;
     Struct_ov000_0217bb2c* pBattleUI_8_;
-#endif
 };
 
 struct Struct_ov000_0217bb2c_2 {
@@ -68,11 +58,7 @@ struct Struct_ov000_0217bb2c_2 {
     signed char* pAllyTargetIndices_30_;
     char unknown_34_[0x38 - 0x34];
     void* pWindowManager_38_;
-#if defined(jpn)
-    char unknown_3c_[0x47d - 0x3c];
-#else
     char unknown1_3c_[0x43d - 0x3c];
-#endif
     signed char cursorMarkRebuildWindowId_43d_;
     char unknown_43e_[0x441 - 0x43e];
     signed char targetListPanelCount_441_;

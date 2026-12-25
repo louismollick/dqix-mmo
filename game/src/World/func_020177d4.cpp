@@ -4,9 +4,6 @@
 #include <globaldefs.h>
 #include "Resource/GameResources.h"
 
-#if defined(jpn)
-#define func_ov017_021b8478 func_ov017_021b8988
-#endif
 
 // USA: func_020177d4
 extern "C" ARM void func_020177d4(Zone3D *arg0, void *arg1, SafeAllocator *arg2) {

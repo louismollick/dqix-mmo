@@ -1,9 +1,4 @@
 #include <globaldefs.h>
-#if defined(jpn)
-extern char data_ov004_02170e42;
-extern char data_ov004_02170598;
-extern "C" void* func_02011aa0(char*, unsigned int);
-#endif
 #include "std_library_functions.h"
 #include "GameState/GameState.h"
 #include "NitroSDK/Memory.h"
@@ -46,54 +41,6 @@ extern "C" ARM int func_ov004_02164e40(void* arg0) {
 
     unsigned int var4 = GetMenuGridCursorRow_ov023_021f9bb0((struct MenuGrid_ov004_021549e4_2*)var3);
 
-#if defined(jpn)
-    char var5[32];
-    char var6[32];
-    char var7[32];
-    char var8[32];
-    VectorizedMemset(var5, 0, 32);
-    VectorizedMemset(var6, 0, 32);
-    VectorizedMemset(var7, 0, 32);
-    VectorizedMemset(var8, 0, 32);
-
-    unsigned int var9 = var4 * 0x1e4;
-    unsigned char* var10 = gTreasureMapScreen_ov004_02171010;
-    unsigned char* var11 = var10 + 0xad5;
-    var11 = var11 + var9;
-    unsigned char var12 = *var11;
-    if (var12 == 1) {
-        char* var13 = (char*)var10 + 0xb20 + var9;
-        strcpy(var5, var13 + 0x3b);
-        char* var14 = (char*)gTreasureMapScreen_ov004_02171010 + 0xb20;
-        var14 = var14 + var9;
-        strcpy(var6, var14 + 0x5b);
-        strcpy(var7, &data_ov004_02170e42);
-        char* var15 = (char*)gTreasureMapScreen_ov004_02171010 + 0xb20;
-        var15 = var15 + var9;
-        strcpy(var8, var15 + 0x9b);
-    } else if (var12 == 2) {
-        char* var16 = (char*)var10 + 0xb20 + var9;
-        strcpy(var5, var16 + 0x90);
-        char* var17 = (char*)gTreasureMapScreen_ov004_02171010 + 0xb20;
-        var17 = var17 + var9;
-        strcpy(var6, var17 + 0xb0);
-        strcpy(var7, &data_ov004_02170598);
-        char* var18 = (char*)gTreasureMapScreen_ov004_02171010 + 0xb20;
-        var18 = var18 + var9;
-        strcpy(var8, var18 + 0xd0);
-    }
-    if (var2) {
-        SetMessageString_02046574((Struct_02046574_2*)var0, 0, (char*)var2->baseStats_);
-    }
-    SetMessageString_02046574((Struct_02046574_2*)var0, 1, var5);
-    SetMessageString_02046574((Struct_02046574_2*)var0, 2, var6);
-    SetMessageString_02046574((Struct_02046574_2*)var0, 3, var7);
-    SetMessageString_02046574((Struct_02046574_2*)var0, 4, var8);
-    SetMessageString_02046574((Struct_02046574_2*)var0, 5, (char*)func_02011aa0((char*)var1, 0));
-    SetMessageString_02046574((Struct_02046574_2*)var0, 6, (char*)func_02011aa0((char*)var1, 1));
-    SetMessageString_02046574((Struct_02046574_2*)var0, 7, (char*)func_02011aa0((char*)var1, 2));
-    SetMessageString_02046574((Struct_02046574_2*)var0, 8, (char*)func_02011aa0((char*)var1, 3));
-#else
     char var19[0x40];
     VectorizedMemset(var19, 0, 0x40);
 
@@ -117,6 +64,5 @@ extern "C" ARM int func_ov004_02164e40(void* arg0) {
         SetMessageString_02046574((struct Struct_02046574_2*)var0, 0, var26);
     }
     func_020464e8((char*)var0, 0, var19);
-#endif
     return 0;
 }

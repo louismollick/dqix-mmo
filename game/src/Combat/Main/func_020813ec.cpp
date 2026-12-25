@@ -1,9 +1,5 @@
 #include <globaldefs.h>
-#if defined(jpn)
-#define IS_JPN 1
-#else
 #define IS_JPN 0
-#endif
 
 struct MenuLayout_0207fdcc_2;
 extern "C" int FindMenuLayoutWindow_02081da8(MenuLayout_0207fdcc_2*, int);

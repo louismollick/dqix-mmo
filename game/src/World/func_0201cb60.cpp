@@ -4,9 +4,6 @@
 #include "World/ZoneWarpScript.h"
 #include <globaldefs.h>
 
-#if defined(jpn)
-#define func_02011584 func_020112f4
-#endif
 
 // USA: ReadZoneExitParams_0201cb60
 extern "C" ARM bool ReadZoneExitParams_0201cb60(Script::Parameter *params, int numParams, Struct_020134e0::Struct_0201cb60_3 &zoneExit) {

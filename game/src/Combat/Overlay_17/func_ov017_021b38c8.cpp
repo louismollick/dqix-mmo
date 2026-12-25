@@ -4,9 +4,6 @@
 #include "std_library_functions.h"
 #include "Resource/GameResources.h"
 
-#if defined(jpn)
-#define func_02053c6c func_02054fe4
-#endif
 
 struct Struct_02052e2c;
 struct Struct_ov017_021b38c8_2 { char textureArena_0_[0x70]; };
@@ -18,11 +15,7 @@ struct Struct_ov017_021b38c8_4 {
     char unknown_e0_[0x52c - 0xe0]; SafeAllocator animationAllocator_52c_, extraAnimationAllocator_540_;
 };
 struct Struct_ov017_021b38c8_5 {
-#if defined(jpn)
-    char unknown_0_[0x148];
-#else
     char unknown1_0_[0x154];
-#endif
     Struct_ov017_021b38c8_4* unknown_154_;
     Struct_ov017_021b38c8_4* inline_ov017_021b38c8_2() { return unknown_154_; }
 };
@@ -39,9 +32,6 @@ extern "C" void GetPartyMemberModelParts_02072afc(int, int*, short*);
 extern "C" ItemData_0206f81c_8* FindEquippedItem_02083554(PartyMemberData_0206f81c*, int);
 extern "C" int FormatPartyMemberPartFileName_02072e94(char*, int, int, ItemData_0206f81c_8*, ItemData_0206f81c_8*);
 extern "C" void FormatPartyMemberAnimationNames_02072d58(int, char*, char*);
-#if defined(jpn)
-#define data_ov017_021d7a38 data_ov017_021d8188
-#endif
 extern const char* data_ov017_021d7a38[2];
 extern char gCharacterAnimationVariantFileNameFormat_ov017_021d7ace[], gCharacterAnimationFileNameFormat_ov017_021d7ad6[];
 static inline int inline_ov017_021b38c8(int arg0, int arg1) { return (int)(((long long)arg0 * arg1 + 0x800) >> 12); }

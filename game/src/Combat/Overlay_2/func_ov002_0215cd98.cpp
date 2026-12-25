@@ -1,13 +1,7 @@
 #include <globaldefs.h>
 #include "Resource/StringList.h"
 
-#if defined(jpn)
-#define RG(u, j) (j)
-extern "C" int func_02042638(char *arg0, int arg1, int arg2);
-#define func_02041fac func_02042638
-#else
 #define RG(u, j) (u)
-#endif
 
 struct Struct_0201099c_3;
 extern "C" int AppendFrameTag_02041c08(char *buffer, int entryIndex, int leftMargin, int topMargin, int rightMargin, int bottomMargin);
@@ -37,16 +31,12 @@ extern "C" ARM void BuildItemCommandWindowText_ov002_0215cd98(unsigned char *arg
 
     const char *var2 =
         (const char *) ((int)((StringList*)((Struct_0201099c_3 *) (arg0 + RG(0x20, 0x8))))->GetString(var0++));
-#if defined(jpn)
-    func_02041fac(arg1, (int) var2, 0x10);
-#else
     char var3[0x80];
     __clear(var3, 0x80);
     struct TextBuffer_ov002_0215b8c8 var4;
     var4.pBuffer_0_ = var3;
     AppendCenteredText_ov002_0215b8c8(&var4, var2, 0);
     func_02041fac(arg1, (int) var3, 0x10);
-#endif
 
     for (int var5 = 0; var5 < 4; var5++) {
         int var6 = ((int)((StringList*)((Struct_0201099c_3 *) (arg0 + RG(0x20, 0x8))))->GetString(var0++));

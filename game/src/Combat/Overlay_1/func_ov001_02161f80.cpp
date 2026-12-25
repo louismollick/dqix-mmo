@@ -50,11 +50,7 @@ extern "C" ARM int func_ov001_02161f80(void* arg0, int arg1) {
     var2->unknown_1c_ = (short)var4;
     var2->unknown_20_ = var3;
     void* var7 = ((char*)GetGameResources()) + 0x3000;
-#if defined(jpn)
-    void* var8 = *(void**)((char*)var7 + 0x524);
-#else
     void* var8 = *(void**)((char*)var7 + 0x734);
-#endif
     if (var8 != NULL && *((unsigned char*)var8 + 3) != 0) {
         unsigned short var9 = *(unsigned short*)((char*)var8 + 8);
         if (var9 == 0x733d || var9 == 0x7340) {
@@ -65,7 +61,3 @@ extern "C" ARM int func_ov001_02161f80(void* arg0, int arg1) {
     return 1;
 }
 
-void force_emission_of_vector3_copy_assignment_operator(Vector3fix* a)
-{
-    *a = *a;
-}

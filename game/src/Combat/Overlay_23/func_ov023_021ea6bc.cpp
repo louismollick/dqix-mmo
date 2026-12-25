@@ -1,11 +1,7 @@
 #include <globaldefs.h>
 #include "GameState/GameState.h"
 
-#if defined(jpn)
-struct Struct_ov023_021ea6bc { char unknown_0_[0x144]; unsigned char *unknown_150_; };
-#else
 struct Struct_ov023_021ea6bc { char unknown_0_[0x150]; unsigned char *unknown_150_; };
-#endif
 
 extern "C" int GetScriptValueAsInt_ov017_021d60f4(void*);
 extern "C" int GetScriptPartyMember_ov023_021e8f28(int);

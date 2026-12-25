@@ -1,8 +1,4 @@
-#if defined(jpn)
-#define R(j,u) (j)
-#else
 #define R(j,u) (u)
-#endif
 #include "globaldefs.h"
 
 struct Struct_ov005_0215436c_4 { unsigned char unknown_0_[0x70]; };

@@ -1,15 +1,8 @@
-#if defined(jpn)
-enum { Enum_02077500_24 = 0x14 };
-#else
 enum { Enum_02077500_24 = 0x18 };
-#endif
 
 #include <globaldefs.h>
 #include "World/Object3D.h"
 
-#if defined(jpn)
-#define func_0202ae18 func_0202a9d0
-#endif
 
 struct ActiveZone_020fdd44;
 struct NodeGraph_0201a300_11;

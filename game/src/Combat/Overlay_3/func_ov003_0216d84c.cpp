@@ -1,11 +1,7 @@
 #include <globaldefs.h>
 #include "Resource/FontBankLoader.h"
 
-#if defined(jpn)
-enum { Enum_ov003_0216d84c_1004 = 0x27c };
-#else
 enum { Enum_ov003_0216d84c_1004 = 0x3ec };
-#endif
 
 // USA: UpdateInnReceptionFontLoad_ov003_0216d84c
 extern "C" ARM void UpdateInnReceptionFontLoad_ov003_0216d84c(void* reception) {

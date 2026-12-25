@@ -2,21 +2,12 @@
 #include "GameState/GameState.h"
 #include "Input/Input.h"
 
-#if defined(jpn)
-enum { Enum_ov003_02161344_1136 = 0x298 };
-enum { Enum_ov003_02161344_1180 = 0x2c4 };
-enum { Enum_ov003_02161344_804 = 0x20c };
-enum { Enum_ov003_02161344_1160 = 0x2b0 };
-enum { Enum_ov003_02161344_776 = 0x1f0 };
-enum { Enum_ov003_02161344_912 = 0x278 };
-#else
 enum { Enum_ov003_02161344_1136 = 0x470 };
 enum { Enum_ov003_02161344_1180 = 0x49c };
 enum { Enum_ov003_02161344_804 = 0x324 };
 enum { Enum_ov003_02161344_1160 = 0x488 };
 enum { Enum_ov003_02161344_776 = 0x308 };
 enum { Enum_ov003_02161344_912 = 0x390 };
-#endif
 
 struct Struct_020676e0;
 extern "C" int GetFollowCamera_020100f8(char* gameState);

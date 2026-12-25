@@ -1,6 +1,3 @@
-#if defined(jpn)
-#define func_ov005_02158e04 func_ov005_0215a36c
-#endif
 #include <globaldefs.h>
 #include "GameState/GameState.h"
 

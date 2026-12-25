@@ -1,13 +1,7 @@
 #include <globaldefs.h>
-#if defined(jpn)
-enum { Enum_ov003_0216d53c_4800 = 0x1150 };
-enum { Enum_ov003_0216d53c_1040 = 0x428 };
-enum { Enum_ov003_0216d53c_3868 = 0xda0 };
-#else
 enum { Enum_ov003_0216d53c_4800 = 0x12c0 };
 enum { Enum_ov003_0216d53c_1040 = 0x410 };
 enum { Enum_ov003_0216d53c_3868 = 0xf1c };
-#endif
 
 extern "C" int GetMessageWindow_020421a0();
 extern "C" void DrawMessageGlyphs_0204359c(void* window, int glyphCount);

@@ -1,10 +1,6 @@
 #include <globaldefs.h>
 
-#if defined(jpn)
-enum { Enum_020652d0_564 = 0x1c4, Enum_020652d0_563 = 0x1c3 };
-#else
 enum { Enum_020652d0_564 = 0x234, Enum_020652d0_563 = 0x233 };
-#endif
 
 extern "C" void InitChoiceList_0205c790(char* choiceList);
 
@@ -16,12 +12,7 @@ extern "C" void SetMenuCursorItemCount_0205bacc(struct MenuCursor_0205bacc* curs
 
 extern "C" void AddChoiceListEntry_0205cb74(char* choiceList, int text);
 
-#if defined(jpn)
-extern "C" void func_0205dfa8(void* arg0);
-extern "C" void func_0206cfd4(char*);
-#else
 extern "C" void func_0205cc50(void* arg0, int arg1, int arg2);
-#endif
 
 extern "C" int GetMessageWindow_020421a0(void);
 extern "C" void func_0206b7b0(char* arg0);
@@ -38,11 +29,7 @@ extern "C" void OpenChoiceList_0205cd28(unsigned char* choiceList);
 
 // JPN: func_020665bc
 // USA: OpenMessageWindowChoiceList_020652d0
-#if defined(jpn)
-extern "C" ARM void func_020665bc(char* choiceList, int defaultCursorIndex, const char* firstEntryText, const char* secondEntryText) {
-#else
 extern "C" ARM void OpenMessageWindowChoiceList_020652d0(char* choiceList, int defaultCursorIndex, int firstEntryText, int secondEntryText) {
-#endif
     InitChoiceList_0205c790(choiceList);
 
     choiceList[0xb1] = 1;
@@ -53,26 +40,15 @@ extern "C" ARM void OpenMessageWindowChoiceList_020652d0(char* choiceList, int d
     SetMenuCursorItemCount_0205bacc((struct MenuCursor_0205bacc*)(choiceList + 0x20), 2);
     SetMenuCursorItemCount_0205bacc((struct MenuCursor_0205bacc*)(choiceList + 0x70), 2);
 
-#if defined(jpn)
-    AddChoiceListEntry_0205cb74(choiceList, (int)firstEntryText);
-    AddChoiceListEntry_0205cb74(choiceList, (int)secondEntryText);
-#else
     AddChoiceListEntry_0205cb74(choiceList, firstEntryText);
     AddChoiceListEntry_0205cb74(choiceList, secondEntryText);
-#endif
 
     *(short*)(choiceList + 0xb4) = 0;
     *(short*)(choiceList + 0xb6) = 0;
 
-#if defined(jpn)
-    func_0205dfa8(choiceList);
-    func_0206cfd4((char*)GetMessageWindow_020421a0());
-    func_0205dfa8(choiceList);
-#else
     func_0205cc50(choiceList, 1, -4);
     func_0206b7b0((char*)GetMessageWindow_020421a0());
     func_0205cc50(choiceList, 1, -4);
-#endif
 
     SetTouchMenuCursorIndex_0205bcdc((struct MenuCursor_0205bcdc*)(choiceList + 0x20), defaultCursorIndex);
     SetMenuCursorIndex_0205bb04(choiceList + 0x70, defaultCursorIndex);

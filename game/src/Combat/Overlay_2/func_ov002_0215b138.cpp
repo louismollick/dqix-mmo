@@ -1,10 +1,6 @@
 #include <globaldefs.h>
 
-#if defined(jpn)
-#define REGION_VALUE(j, u) (j)
-#else
 #define REGION_VALUE(j, u) (u)
-#endif
 
 struct TextWindowManager_0205def8;
 struct TextWindowManager_0205d81c;

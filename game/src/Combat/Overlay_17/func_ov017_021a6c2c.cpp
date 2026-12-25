@@ -10,9 +10,6 @@
 #include "Graphics/TextureArena.h"
 #include "NitroSDK/Cache.h"
 
-#if defined(jpn)
-#define func_0202ae18 func_0202a9d0
-#endif
 
 struct Struct_02018300_3;
 struct GameState_02010834;
@@ -21,17 +18,9 @@ struct Struct_ov017_021a6c2c_3 { char unknown_0_[0xc40]; TextureVRAMArea_0203d02
 struct Struct_02108760_5 { unsigned char unknown_0_[0xd0]; };
 struct Struct_ov017_021a6c2c_4 {
     unsigned short currentZoneID_0_;
-#if defined(jpn)
-    char unknown_2_[0x64 - 2];
-#else
     char unknown1_2_[0x44 - 2];
-#endif
     int originX_44_, originZ_48_;
-#if defined(jpn)
-    char unknown_6c_[0x27f4 - 0x6c];
-#else
     char unknown_4c_[0x27b4 - 0x4c];
-#endif
     short starflightStop_27b4_;
     char unknown_27b6_[0x12]; int boardingX_27c8_, boardingZ_27cc_;
 };
@@ -70,9 +59,6 @@ extern "C" void LoadExtraSoundSet_0205ebc0(void*, int, int);
 extern "C" void PlayExtraSoundEffect_0205ebfc(void*, int, int);
 extern "C" int IsOnLadder_02039d7c(char*);
 extern "C" void* GetZoneEntry_0200fd0c(GameState*);
-#if defined(jpn)
-#define func_ov017_021a7280 func_ov017_021a7c28
-#endif
 extern "C" void func_ov017_021a7280(Struct_ov017_021a6c2c_2*);
 extern char gPartyWarpEffectPath_ov017_021d777c[];
 extern AllocatorUnion gMainHeap_02114e20;

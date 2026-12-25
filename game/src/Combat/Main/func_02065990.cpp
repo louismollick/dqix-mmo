@@ -2,15 +2,8 @@
 #include "Resource/MessageUpdate.h"
 #include "Resource/MessageSystem.h"
 
-#if defined(jpn)
-#define REGION_VALUE(jpnValue, usaValue) jpnValue
-#define REGION_FLAG(jpnField, usaField) (window->unknown_17ff_.jpnField)
-extern "C" void func_020665bc(char*, int, const char*, const char*);
-extern const char data_020f07b4[], data_020f07b9[], data_020f07c0[], data_020f07c7[];
-#else
 #define REGION_VALUE(jpnValue, usaValue) usaValue
 #define REGION_FLAG(jpnField, usaField) (window->usaField)
-#endif
 #include "GameState/GameState.h"
 #include "Input/Input.h"
 #include "Resource/GameResources.h"
@@ -77,7 +70,7 @@ extern "C" void CloseMessageWindow_02043124(void* window);
 extern "C" void func_ov017_0218d7b0(unsigned char* arg0, char* arg1);
 struct SoundEffectManager_02108760;
 extern "C" void PlaySoundEffect_0205eaa0(SoundEffectManager_02108760*, int, int);
-extern "C" void func_ov016_0218b5c0(int arg0, signed char arg1);
+extern "C" void func_ov017_0218b5c0(int arg0, signed char arg1);
 extern "C" void RequestPartyMemberPanelRedraw_ov017_0218b5f8(signed char memberIndex);
 struct Queue_02038598_5;
 extern "C" int IsTypeInQueue_02046b60(Queue_02038598_5*, int);
@@ -209,11 +202,7 @@ extern "C" ARM void UpdateMessageWindow_02065990(MessageWindow_02021b84* window,
         *(signed char*)(windowView + REGION_VALUE(0x7e2, 0x912)) = 0;
         window->func_02045688();
     }
-#if defined(jpn)
-    else {
-#else
     else if (*(unsigned int*)(windowView + 0x88) < window->typingPosition_78_) {
-#endif
         if (*(signed char*)(windowView + REGION_VALUE(0x7e2, 0x912)) >= 4) {
             *(signed char*)(windowView + REGION_VALUE(0x7e2, 0x912)) = *(signed char*)(windowView + REGION_VALUE(0x7e2, 0x912)) - 4;
             window->func_02045688();
@@ -224,10 +213,6 @@ extern "C" ARM void UpdateMessageWindow_02065990(MessageWindow_02021b84* window,
     }
 
     if (window->isFastText_19c5_ != 0) numTicks = 0x10;
-#if defined(jpn)
-    int numGlyphs = numTicks;
-    bool var12 = false;
-#else
     if ((window->messageFlags_195b_ & 4) != 0 && window->messageState_9a0_ != 0) numTicks = 0x18;
 
     int previousGlyphCount = *(int*)(windowView + 0x80) >> 4;
@@ -235,18 +220,12 @@ extern "C" ARM void UpdateMessageWindow_02065990(MessageWindow_02021b84* window,
     int numGlyphs = (*(int*)(windowView + 0x80) >> 4) - previousGlyphCount;
     if (*(int*)(windowView + 0x80) >= 0xffffff) *(int*)(windowView + 0x80) = 0;
 
-#endif
 
     while (numGlyphs != 0) {
         if (window->glyphCodeCount_6c_ <= window->typingPosition_78_) return;
         glyphCode = ((unsigned short*)window->pGlyphCodes_4c_)[window->typingPosition_78_];
-#if defined(jpn)
-        if (func_02069430(windowView, glyphCode) != 0) {
-            int paramCount = func_02069444(windowView, glyphCode);
-#else
         if (IsControlCode_02044494(windowView, &glyphCode) != 0) {
             int paramCount = GetControlCodeParamCount_02044420(windowView, &glyphCode);
-#endif
             if (paramCount != 0) {
                 *(int*)(windowView + REGION_VALUE(0x44, 0x78)) = *(int*)(windowView + REGION_VALUE(0x44, 0x78)) + paramCount + 1;
                 continue;
@@ -314,7 +293,7 @@ extern "C" ARM void UpdateMessageWindow_02065990(MessageWindow_02021b84* window,
                         PlaySoundEffect_0205eaa0((SoundEffectManager_02108760*)&gSoundEffectManager_02108760, 0x65, 0);
                         if (entryKind == 2) {
                             memberIndex = -1;
-                            func_ov016_0218b5c0(1, memberIndex);
+                            func_ov017_0218b5c0(1, memberIndex);
                             RequestPartyMemberPanelRedraw_ov017_0218b5f8(memberIndex);
                         }
                     }
@@ -322,14 +301,14 @@ extern "C" ARM void UpdateMessageWindow_02065990(MessageWindow_02021b84* window,
                         int tensMemberIndex = memberIndex / 0xa - 1;
                         int isTensMemberValid = tensMemberIndex >= 0 && tensMemberIndex <= 3;
                         if (isTensMemberValid) {
-                            func_ov016_0218b5c0(1, tensMemberIndex);
+                            func_ov017_0218b5c0(1, tensMemberIndex);
                             RequestPartyMemberPanelRedraw_ov017_0218b5f8(tensMemberIndex);
                         }
                         memberIndex = memberIndex - (tensMemberIndex + 1) * 0xa;
                     }
                     int isMemberValid = memberIndex >= 0 && memberIndex <= 3;
                     if (isMemberValid) {
-                        func_ov016_0218b5c0(1, memberIndex);
+                        func_ov017_0218b5c0(1, memberIndex);
                         RequestPartyMemberPanelRedraw_ov017_0218b5f8(memberIndex);
                         unsigned char* gameResources = ((unsigned char*)GetGameResources());
                         if (IsTypeInQueue_02046b60((Queue_02038598_5*)(*(void**)(gameResources + REGION_VALUE(0x34ec, 0x36fc))), 0xc) != 0) {
@@ -435,13 +414,9 @@ extern "C" ARM void UpdateMessageWindow_02065990(MessageWindow_02021b84* window,
                 int defaultCursorIndex = 0;
                 if (*(int*)(windowView + REGION_VALUE(0x218, 0x2c8)) == 1 || glyphCode == 0xff05) defaultCursorIndex = 1;
                 *(int*)(windowView + REGION_VALUE(0x218, 0x2c8)) = 0;
-#if defined(jpn)
-                func_020665bc((char*)(windowView + REGION_VALUE(0x50, 0x90)), defaultCursorIndex, data_020f07b4, data_020f07b9);
-#else
                 int yesText = ((int)GetGameString((eGameString)(0x1b)));
                 int noText = ((int)GetGameString((eGameString)(0x1c)));
                 OpenMessageWindowChoiceList_020652d0((char*)(windowView + REGION_VALUE(0x50, 0x90)), defaultCursorIndex, yesText, noText);
-#endif
                 window->scrollAndChoiceState_94c_[2] = defaultCursorIndex;
                 (windowView + 0x1000)[REGION_VALUE(0x7ea, 0x9ba)] = 1;
                 *(int*)(windowView + REGION_VALUE(0x85c, 0x98c)) = 0;
@@ -460,13 +435,9 @@ extern "C" ARM void UpdateMessageWindow_02065990(MessageWindow_02021b84* window,
                 unsigned int otherBits = *displayControl & ~0x1f00;
                 *displayControl = otherBits | ((layerBits | 0x10) << 8);
                 func_02065418(window->isDrawnOnBG_19cc_);
-#if defined(jpn)
-                func_020665bc((char*)(windowView + REGION_VALUE(0x50, 0x90)), 0, data_020f07c0, data_020f07c7);
-#else
                 int acceptText = ((int)GetGameString((eGameString)(0x1d)));
                 int declineText = ((int)GetGameString((eGameString)(0x1e)));
                 OpenMessageWindowChoiceList_020652d0((char*)(windowView + REGION_VALUE(0x50, 0x90)), 0, acceptText, declineText);
-#endif
                 window->scrollAndChoiceState_94c_[2] = 0;
                 (windowView + 0x1000)[REGION_VALUE(0x7ea, 0x9ba)] = 1;
                 *(int*)(windowView + REGION_VALUE(0x85c, 0x98c)) = 1;
@@ -478,11 +449,7 @@ extern "C" ARM void UpdateMessageWindow_02065990(MessageWindow_02021b84* window,
                 return;
             } else if (glyphCode == 0xff0f) {
                 unsigned char* questDisplay = window->pQuestDisplay_8c_;
-#if defined(jpn)
-                {
-#else
                 if (questDisplay != 0) {
-#endif
                     *(unsigned short*)(questDisplay + 0xda) = *(unsigned short*)(questDisplay + 0xda) | 0x40;
                     ReloadQuestDisplay_0208bf28((QuestDisplay_02065990_2*)(window->pQuestDisplay_8c_), *(short*)(windowView + REGION_VALUE(0x1776, 0x1948)), 0);
                     *&window->messageFlags_195b_ |= 1;
@@ -532,30 +499,16 @@ extern "C" ARM void UpdateMessageWindow_02065990(MessageWindow_02021b84* window,
                 if (window->pQuestDisplay_8c_ != 0) {
                     func_0208beb4((unsigned char*)(window->pQuestDisplay_8c_));
                 }
-#if defined(jpn)
-            } else if (glyphCode == 0xff37) {
-                var12 = true;
-            } else if (glyphCode == 0xff38) {
-                var12 = false;
-#endif
             } else if (glyphCode >= REGION_VALUE(0xff52, 0xff4d) && glyphCode <= REGION_VALUE(0xff55, 0xff50)) {
                 int volumeSetting = *(signed char*)(windowView + REGION_VALUE(0x1778, 0x194a) + (glyphCode - REGION_VALUE(0xff52, 0xff4d)));
                 SetSoundEffectVolume_0205e944(&gSoundEffectManager_02108760, ((volumeSetting * 0x21dd) >> 10) & 0x7f);
             } else if (glyphCode == 0xff0e) {
                 window->isShaking_19c0_ = 1;
                 window->timerTicksLeft_195d_ = 0x1e;
-#if defined(jpn)
-            } else if ((unsigned short)(glyphCode + 0xe6) <= 1) {
-                numGlyphs++;
-#endif
             }
         }
         window->messageState_9a0_ = 5;
         *(int*)(windowView + REGION_VALUE(0x44, 0x78)) = *(int*)(windowView + REGION_VALUE(0x44, 0x78)) + 1;
-#if defined(jpn)
-        if (!var12) numGlyphs--;
-#else
         numGlyphs--;
-#endif
     }
 }

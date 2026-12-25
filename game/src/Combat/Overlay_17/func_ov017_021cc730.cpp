@@ -1,19 +1,9 @@
-#if defined(jpn)
-enum { Enum_ov017_021cc730_2384 = 0x8b8 };
-#else
 enum { Enum_ov017_021cc730_2384 = 0x950 };
-#endif
 
 #include <globaldefs.h>
 #include "GameState/GameState.h"
 
-#if defined(jpn)
-#define func_02053c6c func_02054fe4
-#endif
 
-#if defined(jpn)
-#define func_0202ae24 func_0202a9dc
-#endif
 
 extern "C" void* func_0202ae24(void);
 extern "C" void QueueOutgoingPacket_0205e330(void* packetQueue, void* packet, int flags);

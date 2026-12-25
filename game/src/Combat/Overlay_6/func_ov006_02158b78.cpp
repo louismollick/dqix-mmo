@@ -1,9 +1,4 @@
-#if defined(jpn)
-#define R(j,u) (j)
-#define func_ov006_0215f3d8 func_ov006_021607f8
-#else
 #define R(j,u) (u)
-#endif
 #include <globaldefs.h>
 #include "Input/Input.h"
 
@@ -25,10 +20,8 @@ extern "C" int IsYesNoWindowCancelPressed_020e2984(struct YesNoWindow_020e28dc* 
 extern "C" int IsPointInMenuLayoutWindow_02080d54(MenuLayout_0207fdcc_2*, int, int, int);
 
 struct KrakPotMenu_ov006_02157a60 {
-#if !defined(jpn)
     int unknown_0_;
     char** pRowNames_4_;
-#endif
     void* unknown_8_;
     void* pAllocators_c_;
     Struct_ov006_02154614* unknown_10_;
@@ -47,9 +40,6 @@ struct KrakPotMenu_ov006_02157a60 {
     short** unknown_48_;
     unsigned char** unknown1_4c_;
     unsigned short* pEntryCounts_50_;
-#if defined(jpn)
-    char unknown_4c_[8];
-#endif
     int unknown_54_[0x20 / 4];
     int unknown_74_[0x28 / 4];
     int unknown_9c_[0xc / 4];

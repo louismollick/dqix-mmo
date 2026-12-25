@@ -1,15 +1,9 @@
 #include <globaldefs.h>
 #include "Resource/FontBankLoader.h"
 
-#if defined(jpn)
-enum { Enum_ov003_0215dc20_1004 = 0x404 };
-enum { Enum_ov003_0215dc20_1005 = 0x405 };
-enum { Enum_ov003_0215dc20_1008 = 0x408 };
-#else
 enum { Enum_ov003_0215dc20_1004 = 0x3ec };
 enum { Enum_ov003_0215dc20_1005 = 0x3ed };
 enum { Enum_ov003_0215dc20_1008 = 0x3f0 };
-#endif
 
 // USA: UpdateInnFontLoad_ov003_0215dc20
 extern "C" ARM void UpdateInnFontLoad_ov003_0215dc20(void* inn) {

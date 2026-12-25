@@ -2,9 +2,6 @@
 #include "GameState/Field3b0.h"
 #include "GameState/GameState.h"
 
-#if defined(jpn)
-#define func_020100bc func_0200ff18
-#endif
 
 extern "C" int GetScriptValueAsInt_ov017_021d60f4(void* value);
 extern "C" float GetScriptValueAsFloat_ov017_021d6110(void* value);

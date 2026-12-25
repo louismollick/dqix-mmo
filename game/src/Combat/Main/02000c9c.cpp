@@ -8,9 +8,6 @@
 #include "Input/Input.h"
 #include "Filesystem/FileIO.h"
 
-#if defined(jpn)
-#define func_020daf90 func_020dc998
-#endif
 
 struct Struct_02000c9c_8;
 struct Struct_02000c9c_9;
@@ -28,11 +25,8 @@ extern "C" void func_020c3898();
 extern "C" void InitSystem_02012c34();
 extern "C" void LoadFileTables_020a0c0c();
 extern "C" void func_020a1838();
-extern "C" void LoadOverlay_020a1940(unsigned int* overlayId);
-extern "C" int UnloadOverlay_020a1bb4(unsigned int* overlayId);
-extern "C" unsigned int func_ov029_021d8e1c(void* arg0, void* arg1, int arg2);
-extern "C" unsigned int func_ov029_021d8f0c(void* arg0, void* arg1, int arg2);
-extern "C" unsigned int func_ov029_021d8ffc(void* arg0, void* arg1, int arg2);
+extern "C" void LoadOverlay_020a1940(unsigned int overlayId);
+extern "C" int UnloadOverlay_020a1bb4(unsigned int overlayId);
 void PopulateOv33BackgroundLoader(void* buffer, unsigned int size, int count);
 extern "C" void InitVRAMStaging_020dc034();
 extern "C" Struct_02000c9c_18* func_020daf90();
@@ -95,12 +89,6 @@ extern "C" void InitCharaViewer_ov015_02193294(void* scene);
 extern "C" void RunCharaViewer_ov015_021934f8(void* scene);
 extern "C" void func_ov015_021933bc(void* arg0);
 
-extern "C" int func_020d6bac(void (*arg0)());
-extern "C" void func_020d6c0c();
-extern "C" int func_020d6bc8(void (*arg0)());
-extern "C" void func_020d6c34();
-extern "C" int func_020d6be4(void (*arg0)());
-extern "C" void func_020d6c68();
 extern "C" void HandleVBlankInterrupt_02012bd8();
 
 extern AllocatorUnion gMainHeap_02114e20;
@@ -108,51 +96,37 @@ extern char gMusicManager_02109bf4[];
 extern char gSoundEffectManager_02108760[];
 extern char data_02114ec4[];
 
-#if defined(jpn)
-#define TITLE_SCENE_SIZE 0x2d0
-#define WORLD_SCENE_SIZE 0x494
-#define STARTUP_ALLOCATOR_SIZE 0xb000
-#define SCENE_SKIP_MEMBER_INDEX (0x7c9e - 0x6d40)
-#define MOVIE_RETURN_FLAG_OFFSET 0x6174
-extern "C" int data_ov029_021d9b60_fake(void* arg0);
-extern "C" int data_ov029_021d9d20_fake(void* arg0);
-extern "C" int data_ov029_021d9ee0_fake(void* arg0);
-extern "C" void func_020d8614();
-#define func_020d863c func_020d6c34
-#define func_020d8670 func_020d6c68
-#else
 #define TITLE_SCENE_SIZE 0x2e0
 #define WORLD_SCENE_SIZE 0x504
 #define STARTUP_ALLOCATOR_SIZE 0x9478
 #define SCENE_SKIP_MEMBER_INDEX (0x7f72 - 0x6fc0)
 #define MOVIE_RETURN_FLAG_OFFSET 0x63d4
-#endif
 
 #define REG_IME (*(volatile unsigned short*)0x04000208)
 #define REG_POWCNT1 (*(volatile unsigned short*)0x04000304)
 
 #define RUNTITLE() \
     do { \
-        LoadOverlay_020a1940(&OVERLAY_19_ID); \
+        LoadOverlay_020a1940(OVERLAY_ID(19)); \
         void* scene = func_02012db0(&gMainHeap_02114e20, TITLE_SCENE_SIZE); \
         func_ov019_0218b5a0(scene); \
         func_02012de4(&gMainHeap_02114e20); \
         RunErrorScreen_ov019_0218b5a8(scene); \
         func_ov019_0218b5a4(scene); \
         func_02012dbc(&gMainHeap_02114e20, scene, TITLE_SCENE_SIZE); \
-        UnloadOverlay_020a1bb4(&OVERLAY_19_ID); \
+        UnloadOverlay_020a1bb4(OVERLAY_ID(19)); \
     } while (0)
 
 #define RUNOV20() \
     do { \
-        LoadOverlay_020a1940(&OVERLAY_20_ID); \
+        LoadOverlay_020a1940(OVERLAY_ID(20)); \
         void* scene = func_02012db0(&gMainHeap_02114e20, WORLD_SCENE_SIZE); \
         func_ov020_0218b5a0(scene); \
         func_02012de4(&gMainHeap_02114e20); \
         RunBootScene_ov020_0218b710(scene); \
         DestroyBootSceneMessageWindow_ov020_0218b700(scene); \
         func_02012dbc(&gMainHeap_02114e20, scene, WORLD_SCENE_SIZE); \
-        UnloadOverlay_020a1bb4(&OVERLAY_20_ID); \
+        UnloadOverlay_020a1bb4(OVERLAY_ID(20)); \
     } while (0)
 
 #define RUNOV16(again16) \
@@ -168,41 +142,27 @@ extern "C" void func_020d8614();
 
 #define RUNOV21() \
     do { \
-        LoadOverlay_020a1940(&OVERLAY_21_ID); \
+        LoadOverlay_020a1940(OVERLAY_ID(21)); \
         void* scene = func_02012db0(&gMainHeap_02114e20, 0xbc); \
         InitHeroCreationScene_ov021_0218b5a0(scene); \
         func_02012de4(&gMainHeap_02114e20); \
         RunHeroCreationScene_ov021_0218b5fc(scene); \
         DestroyHeroCreationScene_ov021_0218b5c4((Struct_02000c9c_10*)scene); \
         func_02012dbc(&gMainHeap_02114e20, scene, 0xbc); \
-        UnloadOverlay_020a1bb4(&OVERLAY_21_ID); \
+        UnloadOverlay_020a1bb4(OVERLAY_ID(21)); \
     } while (0)
 
 #define RUNOV15() \
     do { \
-        LoadOverlay_020a1940(&OVERLAY_15_ID); \
+        LoadOverlay_020a1940(OVERLAY_ID(15)); \
         void* scene = func_02012db0(&gMainHeap_02114e20, 0x358); \
         InitCharaViewer_ov015_02193294(scene); \
         func_02012de4(&gMainHeap_02114e20); \
         RunCharaViewer_ov015_021934f8(scene); \
         func_ov015_021933bc(scene); \
         func_02012dbc(&gMainHeap_02114e20, scene, 0x358); \
-        UnloadOverlay_020a1bb4(&OVERLAY_15_ID); \
+        UnloadOverlay_020a1bb4(OVERLAY_ID(15)); \
     } while (0)
-
-#if !defined(jpn)
-inline bool inline_02000c9c() {
-    return func_ov029_021d8e1c((void*)func_020d6bac, (void*)func_020d6c0c, 0) == 0xffe41136;
-}
-
-inline bool inline_02000c9c_2() {
-    return func_ov029_021d8f0c((void*)func_020d6bc8, (void*)func_020d6c34, 0) == 0xffe412c4;
-}
-
-inline bool inline_02000c9c_3() {
-    return func_ov029_021d8ffc((void*)func_020d6be4, (void*)func_020d6c68, 0) == 0xffe41b51;
-}
-#endif
 
 inline void inline_02000c9c_4(GameState* arg0) {
     SetGameMode_0200fb94((char*)arg0, 6);
@@ -213,13 +173,13 @@ inline void inline_02000c9c_4(GameState* arg0) {
 
 #define RUNOV17() \
     do { \
-        LoadOverlay_020a1940(&OVERLAY_17_ID); \
+        LoadOverlay_020a1940(OVERLAY_ID(17)); \
         RunGame_020d6cb4(); \
-        UnloadOverlay_020a1bb4(&OVERLAY_17_ID); \
+        UnloadOverlay_020a1bb4(OVERLAY_ID(17)); \
     } while (0)
 
 // USA: func_02000c9c
-extern "C" ARM void main() {
+extern "C" void GameMain() {
     GameState* var0 = GameState::GetInstance();
     char* var1 = (char*)GetParty_02010828(var0);
     func_020c3898();
@@ -227,20 +187,11 @@ extern "C" ARM void main() {
     InitSystem_02012c34();
     LoadFileTables_020a0c0c();
     func_020a1838();
-    LoadOverlay_020a1940(&OVERLAY_29_ID);
-#if defined(jpn)
-    if (!data_ov029_021d9b60_fake((void*)func_020d8614) &&
-        !data_ov029_021d9d20_fake((void*)func_020d863c) &&
-        !data_ov029_021d9ee0_fake((void*)func_020d8670) &&
-        BackgroundLoader::GetInstance() == 0) {
-#else
-    if (!inline_02000c9c() && !inline_02000c9c_2() && !inline_02000c9c_3() && BackgroundLoader::GetInstance() == 0) {
-#endif
-        LoadOverlay_020a1940(&OVERLAY_33_ID);
-        PopulateOv33BackgroundLoader(g_fileScratchSpace, 0x30000, 0x14);
-    }
-    UnloadOverlay_020a1bb4(&OVERLAY_29_ID);
-    LoadOverlay_020a1940(&OVERLAY_32_ID);
+    // The original first asked overlay 29, its copy protection, and gave a copied
+    // cartridge overlay 34 instead: a loader that slowly leaks memory.
+    LoadOverlay_020a1940(OVERLAY_ID(33));
+    PopulateOv33BackgroundLoader(g_fileScratchSpace, 0x30000, 0x14);
+    LoadOverlay_020a1940(OVERLAY_ID(32));
     InitVRAMStaging_020dc034();
     Struct_02000c9c_18* var2 = func_020daf90();
     func_020dafd4();
@@ -282,12 +233,12 @@ extern "C" ARM void main() {
                 RUNOV20();
                 if (*(unsigned char*)&var0->unk_6fc0[SCENE_SKIP_MEMBER_INDEX] == 0) {
                     SetRequestedMovie_020115b4((Struct_02000c9c_13*)var0, 1);
-                    LoadOverlay_020a1940(&OVERLAY_16_ID);
+                    LoadOverlay_020a1940(OVERLAY_ID(16));
                     int var6 = 1;
                     while (var6) {
                         RUNOV16(var6);
                     }
-                    UnloadOverlay_020a1bb4(&OVERLAY_16_ID);
+                    UnloadOverlay_020a1bb4(OVERLAY_ID(16));
                     ClearRequestedMovie_020115c0((Struct_02000c9c_14*)var0);
                 } else {
                     *(unsigned char*)&var0->unk_6fc0[SCENE_SKIP_MEMBER_INDEX] = 0;
@@ -343,12 +294,12 @@ extern "C" ARM void main() {
                 RUNOV15();
                 break;
             case 3:
-                LoadOverlay_020a1940(&OVERLAY_16_ID);
-                int var8 = 1;
+                LoadOverlay_020a1940(OVERLAY_ID(16));
+                int var8; var8 = 1;
                 while (var8) {
                     RUNOV16(var8);
                 }
-                UnloadOverlay_020a1bb4(&OVERLAY_16_ID);
+                UnloadOverlay_020a1bb4(OVERLAY_ID(16));
                 if (GetRequestedMovie_020115a8((GameState_02000c9c_12*)var0)) {
                     SetGameMode_0200fb94((char*)var0, 0);
                     var7 = true;
@@ -358,15 +309,12 @@ extern "C" ARM void main() {
                 CloseSoundEffectArchive_0205e8d4(gSoundEffectManager_02108760);
                 CloseSoundArchive_0203a950(gMusicManager_02109bf4);
                 g_touchInput.Pause();
-                LoadOverlay_020a1940(&OVERLAY_27_ID);
-                LoadOverlay_020a1940(&OVERLAY_31_ID);
+                LoadOverlay_020a1940(OVERLAY_ID(27));
+                LoadOverlay_020a1940(OVERLAY_ID(31));
                 REG_IME;
                 REG_IME = 0;
                 InitializeActiveAlarmList();
                 func_ov031_02211c50(2);
-#if defined(jpn)
-                func_ov031_0222708c(0, 0x10);
-#else
                 switch (func_0200fb08((Struct_02000c9c_8*)var0)) {
                 case 1:
                     func_ov031_0222708c(1, 0);
@@ -387,11 +335,10 @@ extern "C" ARM void main() {
                     func_ov031_0222708c(1, 0);
                     break;
                 }
-#endif
                 func_020d6c9c();
                 InitializeResetCommandHandler_020c983c();
                 func_020c98f0(1);
-                LoadOverlay_020a1940(&OVERLAY_32_ID);
+                LoadOverlay_020a1940(OVERLAY_ID(32));
                 g_touchInput.Unpause();
                 InitMusicManager_0209c174((MusicManager_02000c9c_16*)gMusicManager_02109bf4);
                 OpenMusicArchive_0209c290(gMusicManager_02109bf4);

@@ -1,12 +1,7 @@
 #include <globaldefs.h>
 #include "std_library_functions.h"
 
-#if defined(jpn)
-extern "C" void func_0206ef94(unsigned char* arg0);
-#define func_0206de40 func_0206ef94
-#else
 extern "C" void func_0206de40(unsigned char* arg0);
-#endif
 
 // USA: ResetFlagManager_0206ddb8
 extern "C" ARM void ResetFlagManager_0206ddb8(unsigned char* flagManager) {

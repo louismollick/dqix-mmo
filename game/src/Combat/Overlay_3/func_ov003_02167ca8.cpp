@@ -40,58 +40,6 @@ struct Struct_ov003_02167ca8 {
 };
 
 // USA: func_ov003_02167ca8
-#if defined(jpn)
-struct Struct_ov003_02167ca8_2 {
-    void* unknown_0_[4];
-    void* unknown_10_;
-    char unknown_14_[0x46 - 0x14];
-    signed char unknown_46_;
-};
-
-extern "C" ARM void func_ov003_02167ca8(Struct_ov003_02167ca8_2* arg0) {
-    Struct_ov003_02167ca8_3* var0 = (Struct_ov003_02167ca8_3*)func_02086e50(
-        (Struct_02086e50*)GetParty_02010828(GameState::GetInstance()),
-        arg0->unknown_46_);
-    if (var0 == 0) {
-        return;
-    }
-    int var1 = GetPattyMemberVocation_020865b0((PattyMember_0201099c_16*)var0);
-    FillMemberInfoPanelProfile_ov003_02167e28(arg0, (unsigned char*)var0 + 0x140, var0->unknown_174_0_, (unsigned char)var1,
-                        var0->unknown_f_[var1], var0->unknown_2_[var1], var0->unknown_1c_[var1]);
-    func_ov003_02167fa4(arg0, GetPattyMemberVocation_020865b0((PattyMember_0201099c_16*)var0) & 0xff, var0->unknown_f6_);
-    int var2[12];
-    int var3 = var0->unknown_14c_.unknown_0_0_;
-    int var4 = var3;
-    var2[0] = var4;
-    int var5 = var0->unknown_14c_.unknown_1_2_;
-    int var6 = var5;
-    var2[1] = var6;
-    int var7 = var0->unknown_14c_.unknown_2_4_;
-    int var8 = var7;
-    var2[2] = var8;
-    int var9 = var0->unknown_150_.unknown_0_0_;
-    int var10 = var9;
-    var2[3] = var10;
-    int var11 = var0->unknown_150_.unknown_1_2_;
-    var2[4] = var11;
-    int var12 = var0->unknown_150_.unknown_2_4_;
-    var2[5] = var12;
-    int var13 = var0->unknown_154_.unknown_0_0_;
-    var2[6] = var13;
-    int var14 = var0->unknown_158_.unknown_0_0_;
-    var2[7] = var14;
-    int var15 = var0->unknown_158_.unknown_1_2_;
-    var2[8] = var15;
-    int var16 = var0->unknown_158_.unknown_2_4_;
-    var2[9] = var16;
-    int var17 = var0->unknown_15c_.unknown_0_0_;
-    var2[10] = var17;
-    int var18 = var0->unknown_15c_.unknown_1_2_;
-    var2[11] = var18;
-    func_ov003_02168088((Struct_ov003_02167b34_2*)arg0, var2);
-    OpenMenuLayoutWindow_020813ec(arg0->unknown_10_, 0);
-}
-#else
 extern "C" ARM void func_ov003_02167ca8(Struct_ov003_02167ca8* arg0) {
     Struct_ov003_02167ca8_3* var19 = (Struct_ov003_02167ca8_3*)func_02086e50(
         (Struct_02086e50*)GetParty_02010828(GameState::GetInstance()),
@@ -137,4 +85,3 @@ extern "C" ARM void func_ov003_02167ca8(Struct_ov003_02167ca8* arg0) {
     func_ov003_02168088((Struct_ov003_02167b34_2*)arg0, var21);
     OpenMenuLayoutWindow_020813ec(arg0->pMenuLayout_10_, 0);
 }
-#endif

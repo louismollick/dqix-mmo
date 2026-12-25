@@ -39,13 +39,6 @@ extern "C" int func_020420e8(void* arg0, int arg1);
 extern "C" void func_0204f41c(void* arg0, int arg1, int arg2, void* arg3, int arg4, int arg5, short* arg6, short* arg7, int arg8);
 extern "C" void func_0204f7e8(void* arg0, int arg1, int arg2, void* arg3, int arg4, int arg5, short* arg6, short* arg7, int arg8, int arg9, bool arg10, bool arg11);
 
-#if defined(jpn)
-extern "C" void __clear(void*, int);
-extern "C" int sprintf(char*,const char*,...);
-extern char data_ov023_021fcf44[];
-extern "C" void func_02050678(void*,int,int,void*,int,int,short*,short*);
-extern "C" void func_02050cc0(void*,int,int,void*,int,int,short*,short*,int,int,bool,bool);
-#endif
 
 extern "C" ARM void DrawLayoutElements_ov023_021e257c(struct Layout_ov023_021e257c* layout) {
 	if (layout->pTextWindow_4_ == 0) return;
@@ -58,14 +51,6 @@ extern "C" ARM void DrawLayoutElements_ov023_021e257c(struct Layout_ov023_021e25
 		short x, y;
 		GetLayoutElementPosition_ov023_021e2b5c(layout, element->id_0_, &x, &y);
 
-#if defined(jpn)
-		unsigned fontSize;
-		short lineHeight;
-		fontSize=element->fontSize_3_0_;
-		lineHeight=(short)(fontSize+1);
-		if(fontSize==0xc) lineHeight=0x14;
-		void* textWindow=layout->pTextWindow_4_;
-#else
 		short lineHeight = layout->lineHeight_48_;
 		int fontSize = element->fontSize_3_0_;
 		void* textWindow = layout->pTextWindow_4_;
@@ -74,7 +59,6 @@ extern "C" ARM void DrawLayoutElements_ov023_021e257c(struct Layout_ov023_021e25
 			lineHeight = layout->largeFontLineHeight_4a_;
 			if (lineHeight == 0) lineHeight = 0x14;
 		}
-#endif
 		*(short*)((char*)textWindow + 0xb4) = (short)fontSize;
 		*(short*)((char*)textWindow + 0xb6) = lineHeight;
 
@@ -86,33 +70,20 @@ extern "C" ARM void DrawLayoutElements_ov023_021e257c(struct Layout_ov023_021e25
 			break;
 		}
 		case 1: {
-#if defined(jpn)
-			char taggedText[0x400];
-			__clear(taggedText,0x400);
-			sprintf(taggedText,data_ov023_021fcf44,*(short*)((char*)group+0x14),element->content_c_);
-			func_02050678(layout->pTextWindow_4_,x,y,taggedText,element->fontSize_3_0_,element->colorIndex_3_4_,&element->width_8_,&element->height_a_);
-#else
 			if (*((unsigned char*)group + 0x16) & 0x8) x -= func_020420e8(element->content_c_, 0) >> 1;
 			if (*((unsigned char*)group + 0x16) & 0x10) x -= func_020420e8(element->content_c_, 0);
 			func_0204f41c(layout->pTextWindow_4_, x, y, element->content_c_, element->fontSize_3_0_, element->colorIndex_3_4_, &element->width_8_, &element->height_a_, 0);
-#endif
 			break;
 		}
 		case 2: {
-#if defined(jpn)
-			func_02050cc0
-#else
 			func_0204f7e8
-#endif
 			(layout->pTextWindow_4_, x, y, element->content_c_, element->fontSize_3_0_, element->colorIndex_3_4_, &element->width_8_, &element->height_a_,
 				element->isRightAligned_10_4_, element->digitCount_10_0_, element->hasPlusSign_10_5_, element->isZeroPadded_10_6_);
 			break;
 		}
-#if !defined(jpn)
 		case 3:
 			DrawTextWindowIcon_ov023_021e2030((int)layout->pTextWindow_4_, x, y, element->content_c_);
 			break;
-#endif
 		}
 	}
 }

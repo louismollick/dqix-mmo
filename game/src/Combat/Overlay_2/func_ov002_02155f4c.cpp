@@ -25,11 +25,7 @@ struct Struct_ov002_02155f4c_2 {
     Struct_ov002_02155f4c_3 *yesNoWindows_0_[2];
 };
 
-#if defined(jpn)
-#define REGIONAL_OFFSET(jp, us) (jp)
-#else
 #define REGIONAL_OFFSET(jp, us) (us)
-#endif
 
 // USA: CopyFieldMenuToVRAM_ov002_02155f4c
 extern "C" ARM void CopyFieldMenuToVRAM_ov002_02155f4c(Struct_ov002_02155f4c_2 *menu) {

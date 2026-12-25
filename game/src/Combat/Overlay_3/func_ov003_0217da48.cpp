@@ -1,9 +1,5 @@
 #include <globaldefs.h>
-#if defined(jpn)
-enum { Enum_ov003_0217da48_144 = 0x8c };
-#else
 enum { Enum_ov003_0217da48_144 = 0x90 };
-#endif
 
 
 struct TextWindowManager_0205d1e0;

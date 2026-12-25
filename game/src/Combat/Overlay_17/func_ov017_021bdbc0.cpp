@@ -1,9 +1,5 @@
 #include <globaldefs.h>
-#if defined(jpn)
-#define REGION_FIELD 0x114
-#else
 #define REGION_FIELD 0x334
-#endif
 
 struct Struct_ov017_021bdbc0 { char unknown_0_[REGION_FIELD]; int pWingsObject_334_; };
 

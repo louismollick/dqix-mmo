@@ -5,9 +5,6 @@
 #include "Input/Input.h"
 #include "Resource/Brightness.h"
 
-#if defined(jpn)
-#define func_0202ae18 func_0202a9d0
-#endif
 
 struct Struct_ov009_0218aa28;
 struct QueueNode_02015438;
@@ -21,16 +18,9 @@ struct Struct_ov017_02196430_7 {
     unsigned short monsterSlotGroup_2_0_ : 2;
 };
 
-#if defined(jpn)
-enum { Enum_ov017_02196430_14072 = 0x34e8, Enum_ov017_02196430_14080 = 0x34f0, Enum_ov017_02196430_14104 = 0x3508,
-       Enum_ov017_02196430_17122 = 0x40c2, Enum_ov017_02196430_17126 = 0x40c6, Enum_ov017_02196430_17582 = 0x41fe,
-       Enum_ov017_02196430_396 = 0x180 };
-#define data_ov017_021d6438 data_ov017_021d6888
-#else
 enum { Enum_ov017_02196430_14072 = 0x36f8, Enum_ov017_02196430_14080 = 0x3700, Enum_ov017_02196430_14104 = 0x3718,
        Enum_ov017_02196430_17122 = 0x42e2, Enum_ov017_02196430_17126 = 0x42e6, Enum_ov017_02196430_17582 = 0x44ae,
        Enum_ov017_02196430_396 = 0x18c };
-#endif
 
 struct Struct_ov017_02196430_8 {
     char unknown_0_[Enum_ov017_02196430_14072];
@@ -263,11 +253,9 @@ extern "C" ARM int TryStartFieldBattle_ov017_02196430(GameResources* gameResourc
                 if (monster->monsterFlags_17d_ & 1) {
                     continue;
                 }
-#if !defined(jpn)
                 if (func_ov017_0219735c((unsigned char*)resourcesView, monster->id_16a_)) {
                     continue;
                 }
-#endif
                 if (!((unsigned char)(monster->monsterFlags_17d_ & 8) &&
                       IsInParty_02086ef0(party, func_020795cc((unsigned char*)monster)))) {
                     if (isSpawningMonster != 0) {

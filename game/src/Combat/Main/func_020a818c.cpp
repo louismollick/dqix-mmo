@@ -1,8 +1,4 @@
 #include <globaldefs.h>
-#if defined(jpn)
-#define data_020f1b97 data_020f1d0f
-#define data_020f1b6c data_020f1ce4
-#endif
 #include "Filesystem/BackgroundLoader.h"
 #include "Resource/Script.h"
 #include "Filesystem/FileIO.h"
@@ -28,10 +24,6 @@ struct Struct_02013fb4;
 
 struct Struct_0201f040_3;
 
-#if defined(jpn)
-void* LoadFileIntoMemory(const char*, void*, unsigned int*);
-#else
-#endif
 
 struct Struct_02109fe0_3 { void* pAllocator_0_; void* pDestinationList_4_; };
 extern struct Struct_02109fe0_3 data_02109fe0;
@@ -44,11 +36,7 @@ extern int data_020f1b6c;
 extern "C" ARM void func_020a818c(void* arg0, void* arg1) {
     BackgroundLoader::AddLockGlobal();
     int var0 = 0;
-    #if defined(jpn)
-    void* var1 = LoadFileIntoMemory((const char*)&data_020f1b97, g_fileScratchSpace, (unsigned int*)&var0);
-#else
     void* var1 = ExtractFileFromGP2((const char*)((const char*)&data_020f1b97), (const char*)((const char*)&gTeleportDestinationFileName_020f1baa), (unsigned int*)((unsigned int*)&var0));
-#endif
     if (var1 != 0) {
         struct Struct_0201f040 var2;
         data_02109fe0.pAllocator_0_ = arg1;

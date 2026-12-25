@@ -2,11 +2,7 @@
 #include "NitroSDK/Matrix.h"
 #include "Resource/GameResources.h"
 
-#if defined(jpn)
-#define REGION_VALUE(jpnValue, usaValue) jpnValue
-#else
 #define REGION_VALUE(jpnValue, usaValue) usaValue
-#endif
 
 struct GameState;
 struct SafeAllocator;

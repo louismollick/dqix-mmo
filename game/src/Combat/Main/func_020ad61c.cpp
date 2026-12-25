@@ -8,19 +8,9 @@
 #include "Input/Input.h"
 #include "NitroSDK/Matrix.h"
 
-#if defined(jpn)
-#define func_0202ec84 func_0202e7f4
-#endif
 
-#if defined(jpn)
-#define func_020100bc func_0200ff18
-#endif
 
-#if defined(jpn)
-enum { Enum_020ad61c_10168 = 0x27f8, Enum_020ad61c_10180 = 0x2804 };
-#else
 enum { Enum_020ad61c_10168 = 0x27b8, Enum_020ad61c_10180 = 0x27c4 };
-#endif
 
 struct Struct_020ad61c_3 {
     Object3D obj3D_0_;

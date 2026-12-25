@@ -22,22 +22,10 @@ struct Struct_ov017_021cf86c_4 {
     short pendingEntranceX_42_; short pendingEntranceY_44_; short pendingEntranceZ_46_; unsigned char pendingFloorZoneSetIndex_48_; unsigned char pendingGrottoRankAndEnviron_49_;
 };
 struct Struct_ov017_021cf86c {
-#if defined(jpn)
-    char unknown_0_[0x34ec]; Queue_02038598_5* pTaskQueue_36fc_;
-#else
     char unknown1_0_[0x36fc]; Queue_02038598_5* pTaskQueue_36fc_;
-#endif
-#if defined(jpn)
-    char unknown_34f0_[0x3a84 - 0x34f0]; Struct_ov017_021cf86c_4* pGuestGrottoExitTask_3ca4_;
-#else
     char unknown_3700_[0x3ca4 - 0x3700]; Struct_ov017_021cf86c_4* pGuestGrottoExitTask_3ca4_;
-#endif
 };
-#if defined(jpn)
-struct Struct_ov017_021cf86c_2 { char unknown_0_[0x26a4]; char grottoEntrance_2664_[4]; };
-#else
 struct Struct_ov017_021cf86c_2 { char unknown_0_[0x2664]; char grottoEntrance_2664_[4]; };
-#endif
 struct Struct_ov017_021cf86c_3 { char unknown_0_[0xc]; int entranceZoneId_c_; };
 extern "C" int GetOwnProtagonistObjectIndex_0202c1a4(LocalWireless_0202c1a4*);
 extern "C" Struct_ov017_021cf86c_2* GetZone3D_02012fe4();

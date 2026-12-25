@@ -8,17 +8,9 @@ union Struct_ov017_021c48f0_4 { Struct_ov017_021c48f0_3 components_0_; Vector3i 
 struct Struct_ov017_021c48f0_5 { unsigned char unknown_0_,unknown_1_[3]; unsigned short zoneId_4_; unsigned char mapType_6_,isKeptHidden_7_; unsigned short bossMonsterId_8_; short positionX_a_,positionY_c_,positionZ_e_,facing_10_; };
 struct Struct_ov017_021c48f0_6 { Object3D unknown_0_; char unknown_ac_[2]; short targetFacing_ae_; char unknown_b0_[0xd4-0xb0]; Vector3i moveTarget_d4_; unsigned char stateFlags_e0_; char unknown_e1_[0x130-0xe1]; unsigned int state_130_; char unknown_134_[0x158-0x134]; Vector3i targetPosition_158_; unsigned short targetNodeId_164_,targetObjectIndex_166_; };
 struct Struct_ov017_021c48f0_7 { char unknown_0_[0x130]; unsigned int* pStatus_130_; };
-#if defined(jpn)
-struct Struct_ov017_021c48f0_8 { char unknown_0_[3]; unsigned char isRunning_3_; char unknown_4_[0xfd-4]; unsigned char isMainScreenFaded_101_; };
-#else
 struct Struct_ov017_021c48f0_8 { char unknown_0_[3]; unsigned char isRunning_3_; char unknown_4_[0x101-4]; unsigned char isMainScreenFaded_101_; };
-#endif
 struct Struct_ov017_021c48f0 { char unknown_0_[0xf7d]; unsigned char npcCompanionKind_f7d_; };
-#if defined(jpn)
-struct Struct_ov017_021c48f0_2 { char unknown_0_[0x34c0]; unsigned char* pSubScreenDisplay_36d0_; char unknown_34c4_[0x3524-0x34c4]; Struct_ov017_021c48f0_8* pEventTask_3734_; };
-#else
 struct Struct_ov017_021c48f0_2 { char unknown_0_[0x36d0]; unsigned char* pSubScreenDisplay_36d0_; char unknown_36d4_[0x3734-0x36d4]; Struct_ov017_021c48f0_8* pEventTask_3734_; };
-#endif
 extern "C" int GetPartyLeaderObjectIndex_02039888(void*); extern "C" void ClearFadeInOnMove_02039d58(unsigned char*);
 extern "C" GameObject* GetCompanionByIndex_0200ff58(GameState*,int); extern "C" int GetLeaderObjectIndex_020546a8(void*);
 extern "C" unsigned short* GetZone3D_02012fe4(); extern "C" void ResetFollowTrail_02039d24(unsigned char*);

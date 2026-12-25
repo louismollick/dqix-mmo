@@ -1,15 +1,8 @@
 #include <globaldefs.h>
-#if defined(jpn)
-enum { Enum_ov003_02161438_1024 = 0x200 };
-enum { Enum_ov003_02161438_140 = 0xb4 };
-enum { Enum_ov003_02161438_159 = 0xc7 };
-enum { Enum_ov003_02161438_792 = 0x200 };
-#else
 enum { Enum_ov003_02161438_1024 = 0x400 };
 enum { Enum_ov003_02161438_140 = 0x8c };
 enum { Enum_ov003_02161438_159 = 0x9f };
 enum { Enum_ov003_02161438_792 = 0x318 };
-#endif
 
 extern "C" void* GetPattyMemberByIndex_ov003_02160bd0(void* unused, int index);
 extern "C" void func_ov003_02167a5c(void* arg0, int arg1, int arg2);

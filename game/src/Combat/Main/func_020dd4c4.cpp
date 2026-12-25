@@ -33,22 +33,14 @@ struct Struct_020dd4c4_4 {
     char unknown_193_[0x49c - 0x193];
     unsigned char gender_49c_0_ : 1;
     unsigned char : 7;
-#if defined(jpn)
-    char unknown_49d_[0x8b8 - 0x49d];
-#else
     char unknown1_49d_[0x950 - 0x49d];
-#endif
     int vocation_950_;
     unsigned short inline_020dd4c4(int arg0) const {
         return revocationCounts_186_[arg0];
     }
 };
 struct Struct_020dd4c4 {
-#if defined(jpn)
-    char unknown_0_[0x144];
-#else
     char unknown1_0_[0x150];
-#endif
     Struct_020dd4c4_4* pPartyMemberData_150_;
 };
 static inline Struct_020dd4c4* inline_020dd4c4_2(int arg0) {

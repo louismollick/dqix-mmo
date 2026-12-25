@@ -15,19 +15,11 @@ extern "C" void func_ov017_021986fc(void* arg0);
 extern "C" void UpdateGrottoSpotInteraction_ov017_02198aa0(void* gameResources);
 extern "C" void UpdateCurrentTriggerArea_ov017_02198e30(void* gameResources);
 
-#if defined(jpn)
-struct Struct_ov017_0219755c { unsigned char unknown_0_[0x444]; int isLoadPending_424_; };
-#else
 struct Struct_ov017_0219755c { unsigned char unknown_0_[0x424]; int isLoadPending_424_; };
-#endif
 
 // USA: UpdateZoneFeatureInteractions_ov017_0219755c
 extern "C" ARM void UpdateZoneFeatureInteractions_ov017_0219755c(unsigned char* gameResources) {
-#if defined(jpn)
- enum {Enum_ov017_0219755c_1788=0x4ec};
-#else
  enum {Enum_ov017_0219755c_1788=0x6fc};
-#endif
 	if (((Struct_ov017_0219755c*)GetZone3D_02012fe4())->isLoadPending_424_ != 0) return;
 
 	SubmitChestPrompt_ov017_02197e2c(gameResources);

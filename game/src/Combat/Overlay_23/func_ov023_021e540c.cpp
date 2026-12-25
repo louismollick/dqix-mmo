@@ -3,9 +3,6 @@
 #include "Graphics/Model3D.h"
 #include "World/Object3D.h"
 
-#if defined(jpn)
-#define data_ov023_021fd68a data_ov023_021fc952
-#endif
 
 struct Struct_ov023_021e540c_2 {
     short itemIds_0_[10];

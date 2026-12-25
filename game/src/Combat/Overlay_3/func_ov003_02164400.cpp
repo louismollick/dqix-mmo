@@ -5,19 +5,9 @@
 #include "Input/Input.h"
 #include "Filesystem/FileIO.h"
 
-#if defined(jpn)
-#define func_020d6c00 func_020d8608
-#endif
 
-#if defined(jpn)
-#define func_0202ae18 func_0202a9d0
-#endif
 
-#if defined(jpn)
-#define REGIONAL_OFFSET(jp, us) jp
-#else
 #define REGIONAL_OFFSET(jp, us) us
-#endif
 #define HI(x) REGIONAL_OFFSET((x) - 0x1d8, x)
 #define LO(x) REGIONAL_OFFSET((x) - 0x118, x)
 enum { Enum_ov003_02164400_55 = REGIONAL_OFFSET(0x1b, 0x37) };
@@ -207,10 +197,8 @@ extern "C" ARM void UpdateVisitWorld_ov003_02164400(unsigned char* menu) {
             memset(menu, 0, LO(0x226));
             *(short*)(menu + LO(0x226)) = 0;
             SetMenuLayoutWindowTextColor_02080cec(menuLayout, 0xf, 0xf);
-#if !defined(jpn)
             CenterMenuLayoutText_0208108c(menuLayout, 0x43);
             CenterMenuLayoutText_0208108c(menuLayout, 0x44);
-#endif
             OpenMenuLayoutWindow_020813ec(menuLayout, 0xf);
             ResetKeyRepeat_0208203c((struct KeyRepeat_02081f20_2*)(menu + LO(0x308)));
             *(void**)(menu + HI(0x470)) = 0;
@@ -411,9 +399,7 @@ extern "C" ARM void UpdateVisitWorld_ov003_02164400(unsigned char* menu) {
             *(short*)(menu + HI(0x488)) = 0x11;
             HideMenuLayoutWindowTexts_02080b54(menuLayout, 0x11);
             ShowMenuLayoutText_02080b40(menuLayout, 0x51);
-#if !defined(jpn)
             CenterMenuLayoutText_0208108c(menuLayout, 0x51);
-#endif
             OpenMenuLayoutWindow_020813ec(menuLayout, *(short*)(menu + HI(0x488)));
             ResetKeyRepeat_0208203c((struct KeyRepeat_02081f20_2*)(menu + LO(0x308)));
             *(void**)(menu + HI(0x470)) = 0;

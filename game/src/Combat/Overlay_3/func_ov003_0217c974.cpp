@@ -6,11 +6,7 @@
 #include "Resource/GameResources.h"
 #include "Graphics/TextureArena.h"
 
-#if defined(jpn)
-enum { Enum_ov003_0217c974_716 = 0x27c };
-#else
 enum { Enum_ov003_0217c974_716 = 0x2cc };
-#endif
 
 struct Struct_020534ac;
 

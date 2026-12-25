@@ -1,8 +1,4 @@
-#if defined(jpn)
-#define R(j,u) (j)
-#else
 #define R(j,u) (u)
-#endif
 #include <globaldefs.h>
 #include <Filesystem/BackgroundLoader.h>
 #include <Memory/SafeAllocator.h>
@@ -64,12 +60,6 @@ extern "C" ARM int LoadBattleRecordsSubScreenBG_ov008_02188a54(Struct_ov008_0218
     BackgroundLoader* backgroundLoader = BackgroundLoader::GetInstance();
     int loadStep = battleRecords->loadStep_b12_;
     if (loadStep == 0) {
-#if defined(jpn)
-        int filenameId = 1;
-        if (isClearRecords) filenameId = 2;
-        const char* filename = ((StringList*)(&battleRecords->unknown_a0_))->GetString(filenameId);
-        battleRecords->loadTaskId_b20_ = backgroundLoader->QueueLoadFile(filename, 0);
-#else
         int gp2PathId = 1;
         int innerFilePathId = 2;
         if (isClearRecords) {
@@ -79,7 +69,6 @@ extern "C" ARM int LoadBattleRecordsSubScreenBG_ov008_02188a54(Struct_ov008_0218
         const char* innerFilePath = ((StringList*)(&battleRecords->unknown_a0_))->GetString(innerFilePathId);
         const char* gp2Path = ((StringList*)(&battleRecords->unknown_a0_))->GetString(gp2PathId);
         battleRecords->loadTaskId_b20_ = backgroundLoader->QueueLoadFileInGP2(gp2Path, innerFilePath, 0);
-#endif
         ++battleRecords->loadStep_b12_;
     }
     if (loadStep == 1) {

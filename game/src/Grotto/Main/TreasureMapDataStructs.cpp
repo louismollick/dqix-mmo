@@ -5,18 +5,8 @@
 #include "NitroSDK/Memory.h"
 #include "Resource/GameResources.h"
 
-#if defined(jpn)
-#define func_020a1e54 func_020a3bcc
-#endif
 
-#if defined(jpn)
-#define func_020a1df8 func_020a3b70
-#endif
 
-#ifdef jpn
-#define _ZN23DetailedTreasureMapData19LoadLegacyBossStatsEbPKh func_020a7588
-#define _ZN23DetailedTreasureMapData13LoadTreasuresEv func_020a78c0
-#endif
 
 extern "C"
 {

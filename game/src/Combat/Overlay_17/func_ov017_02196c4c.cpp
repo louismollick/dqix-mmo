@@ -5,21 +5,9 @@
 #include "Util/Random.h"
 #include "Resource/Brightness.h"
 
-#if defined(jpn)
-#define func_02033fa0 func_02033ad8
-#endif
 
-#if defined(jpn)
-#define func_0206dfb0 func_0206f104
-#endif
 
-#if defined(jpn)
-#define func_0205ec34 func_0205ff20
-#endif
 
-#if defined(jpn)
-#define func_0202ae18 func_0202a9d0
-#endif
 
 
 extern "C" void* func_0202ae18(void);
@@ -49,11 +37,7 @@ struct QueueNode_0201bdac;
 extern "C" void AppendToQueue_020469b4(struct Queue_0201bdac_2* queue, struct QueueNode_0201bdac* node);
 
 struct Struct_ov017_02196c4c {
-#if defined(jpn)
-    unsigned char unknown_0_[0x34e8];
-#else
     unsigned char unknown1_0_[0x36f8];
-#endif
     unsigned short* pActiveZone_36f8_;
     void* pTaskQueue_36fc_;
     unsigned char unknown_3700_[0x3718 - 0x3700];
@@ -84,11 +68,7 @@ struct Struct_ov017_02196c4c_3 {
 
 // USA: TryStartShipEncounter_ov017_02196c4c
 extern "C" ARM int TryStartShipEncounter_ov017_02196c4c(Struct_ov017_02196c4c* gameResources) {
-#if defined(jpn)
- enum {Enum_ov017_02196c4c_396=0x180, Enum_ov017_02196c4c_10132=0x27d4};
-#else
  enum {Enum_ov017_02196c4c_396=0x18c, Enum_ov017_02196c4c_10132=0x2794};
-#endif
     GameState* gameState = GameState::GetInstance();
     func_0202ae18();
     unsigned char* zone = GetZone3D_02012fe4();

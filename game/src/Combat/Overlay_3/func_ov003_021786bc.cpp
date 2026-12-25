@@ -1,10 +1,6 @@
 #include <globaldefs.h>
 
-#if defined(jpn)
-#define RG(u, j) (j)
-#else
 #define RG(u, j) (u)
-#endif
 #define J(o) RG(o, (o) - 0x84)
 
 struct MenuLayout_0207fdcc_2;

@@ -6,13 +6,7 @@
 #include "Graphics/BGLayer.h"
 #include "Resource/PAC.h"
 
-#if defined(jpn)
-#define data_ov012_0218af75 data_ov012_0218bcec
-#define data_ov012_0218af78 data_ov012_0218bcef
-enum { Enum_ov012_02185f74_4988 = 0x134c, Enum_ov012_02185f74_5004 = 0x1358 };
-#else
 enum { Enum_ov012_02185f74_4988 = 0x137c, Enum_ov012_02185f74_5004 = 0x138c };
-#endif
 
 struct Struct_ov012_02185f74_3
 {
@@ -71,10 +65,8 @@ struct Struct_ov012_02185f74
 
 struct Struct_ov012_02185f74_2
 {
-#if !defined(jpn)
     void* unknown_0_;
     void* unknown_4_;
-#endif
     struct Struct_02000c9c_43 {
         unsigned short unknown_0_;
         unsigned short unknown_2_;
@@ -83,11 +75,7 @@ struct Struct_ov012_02185f74_2
     unsigned char unknown_19_;
     unsigned short unknown_1a_;
     unsigned int unknown_1c_;
-#if defined(jpn)
-    SafeAllocator allocators_20_[6];
-#else
     SafeAllocator allocators_20_[7];
-#endif
     Struct_ov012_02185f74 windowManager_ac_;
     Struct_ov012_02185f74_3 bgLayers_168_[3];
     Struct_ov012_02185f74_4 textWindows_1c8_[13];

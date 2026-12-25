@@ -3,23 +3,13 @@
 #include "std_library_functions.h"
 #include "Resource/GameResources.h"
 
-#if defined(jpn)
-#define func_0202ae18 func_0202a9d0
-#endif
 
 struct Struct_02093b54 {
-#if defined(jpn)
-    char unknown_0_[0xb];
-#else
     char unknown_0_[0x30];
-#endif
 };
 
 struct Notice_02093ad8 {
     struct Struct_02093b54 name_0_;
-#if defined(jpn)
-    unsigned char unknown_b_;
-#endif
     short noticeId_30_;
     signed char memberIndex_32_;
     unsigned char unknown_33_;
@@ -27,11 +17,7 @@ struct Notice_02093ad8 {
 
 struct NoticeQueue_02094030 {
     struct Notice_02093ad8 notices_0_[8];
-#if defined(jpn)
-    char unknown_80_[0x13b - 0x80];
-#else
     char unknown_1a0_[0x3cb - 0x1a0];
-#endif
     signed char noticeCount_3cb_;
     char unknown_3cc_[0x3cd - 0x3cc];
     unsigned char flags_3cd_;

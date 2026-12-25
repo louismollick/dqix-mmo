@@ -1,20 +1,11 @@
 #include <globaldefs.h>
 
-#if defined(jpn)
-enum { Enum_ov003_0215c924_956 = 0x3d4 };
-enum { Enum_ov003_0215c924_1012 = 0x40c };
-enum { Enum_ov003_0215c924_1013 = 0x40d };
-enum { Enum_ov003_0215c924_152 = 0xb0 };
-enum { Enum_ov003_0215c924_156 = 0xb4 };
-enum { Enum_ov003_0215c924_954 = 0x3d2 };
-#else
 enum { Enum_ov003_0215c924_956 = 0x3bc };
 enum { Enum_ov003_0215c924_1012 = 0x3f4 };
 enum { Enum_ov003_0215c924_1013 = 0x3f5 };
 enum { Enum_ov003_0215c924_152 = 0x98 };
 enum { Enum_ov003_0215c924_156 = 0x9c };
 enum { Enum_ov003_0215c924_954 = 0x3ba };
-#endif
 
 extern "C" void UpdateInnFontLoad_ov003_0215dc20(void* inn);
 

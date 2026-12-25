@@ -1,9 +1,6 @@
 #include <globaldefs.h>
 #include "GameState/GameState.h"
 
-#if defined(jpn)
-#define func_ov017_021b8478 func_ov017_021b8988
-#endif
 
 extern "C" void* func_ov017_021b8478(void* battleManager);
 extern "C" void* GetBattle_ov017_021b8470(void* battleManager);
@@ -54,11 +51,7 @@ struct Struct_ov017_021c6534_6 {
 
 // USA: func_ov017_021c6534
 extern "C" ARM void func_ov017_021c6534(int arg0, Struct_ov017_021c6534_3* arg1, GameState* arg2, char* arg3) {
-#if defined(jpn)
- enum { Enum_ov017_021c6534_1816 = 0x508 };
-#else
  enum { Enum_ov017_021c6534_1816 = 0x718 };
-#endif
     void* var0 = *(void**)(arg3 + 0x3000 + Enum_ov017_021c6534_1816);
 
     Struct_ov017_021c6534_4* var1 = (Struct_ov017_021c6534_4*)func_ov017_021b8478(var0);

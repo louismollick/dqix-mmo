@@ -1,15 +1,8 @@
-#if defined(jpn)
-enum { Enum_ov012_02189264_4976 = 0x1340, Enum_ov012_02189264_4892 = 0x1300, Enum_ov012_02189264_4900 = 0x1308, Enum_ov012_02189264_3368 = 0xd0c, Enum_ov012_02189264_5020 = 0x1364 };
-#else
 enum { Enum_ov012_02189264_4976 = 0x1370, Enum_ov012_02189264_4892 = 0x131c, Enum_ov012_02189264_4900 = 0x1324, Enum_ov012_02189264_3368 = 0xd28, Enum_ov012_02189264_5020 = 0x139c };
-#endif
 
 #include <globaldefs.h>
 #include "Resource/Brightness.h"
 
-#if defined(jpn)
-#define func_020d6c00 func_020d8608
-#endif
 
 struct GameResources;
 void SetSubBrightness(GameResources*, int, int);

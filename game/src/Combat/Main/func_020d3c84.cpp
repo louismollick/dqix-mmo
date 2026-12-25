@@ -1,11 +1,5 @@
 #include <globaldefs.h>
-#if defined(jpn)
-#define HANDLER_BYTES 0xa0
-#define data_021142c4 data_02113f64
-#define data_020f22d0 data_020f243c
-#else
 #define HANDLER_BYTES 0xb4
-#endif
 #include "std_library_functions.h"
 #include "Resource/Script.h"
 

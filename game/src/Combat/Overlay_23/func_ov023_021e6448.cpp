@@ -26,25 +26,13 @@ struct Struct_ov023_021e6448_3 {
 static inline Struct_ov023_021e6448_2* inline_ov017_021c6d50_4(Struct_ov023_021e6448_3* arg0, int arg1) { return &arg0->unknown_4_[arg1]; }
 
 struct Struct_ov023_021e6448_4 {
-#if defined(jpn)
-    char unknown_0_[0x90];
-#else
     char unknown1_0_[0xac];
-#endif
 
     Struct_ov023_021e6448_3 unknown_ac_;
-#if defined(jpn)
-    char unknown_134_[0x1341 - 0x90 - sizeof(Struct_ov023_021e6448_3)];
-#else
     char unknown_150_[0x1371 - 0xac - sizeof(Struct_ov023_021e6448_3)];
-#endif
 
     unsigned char activeWindowId_1371_;
-#if defined(jpn)
-    char unknown_1342_[0x1360 - 0x1342];
-#else
     char unknown_1372_[0x1398 - 0x1372];
-#endif
 
     int unknown_1398_;
 };

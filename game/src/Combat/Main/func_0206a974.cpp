@@ -1,32 +1,6 @@
 #include <globaldefs.h>
 #include "std_library_functions.h"
 
-#if defined(jpn)
-#define func_020d2ff0 func_020d4a54
-#endif
-#if defined(jpn)
-#include "Resource/MessageSystem.h"
-extern "C" int func_020d2ff0(const char*);
-extern "C" void CopyMessagePage_0206aa28(void*);
-
-// JPN: func_0206c570
-extern "C" ARM void func_0206c570(void* arg0, const char* arg1) {
-    MessageWindow_02021b84* var0 = static_cast<MessageWindow_02021b84*>(arg0);
-    if (arg1 == NULL) return;
-    {
-        void* var1 = var0->unknown_14_;
-        memcpy(var1, arg1, (var0->unknown_34_ = func_020d2ff0(arg1)));
-    }
-    {
-        unsigned short* var2 = static_cast<unsigned short*>(var0->unknown_14_);
-        var0->unknown_24_ = var2;
-        var0->unknown_20_ = var2;
-    }
-    memset(var0->pGlyphCodes_4c_, 0, 0x140);
-    memset(var0->unknown_1c_, 0, 0x140);
-    CopyMessagePage_0206aa28(arg0);
-}
-#else
 
 extern "C" int func_020d2ff0(const char* arg0);
 
@@ -68,4 +42,3 @@ extern "C" ARM void func_0206a974(struct Struct_0204500c_3* arg0, const char* ar
     }
 }
 
-#endif

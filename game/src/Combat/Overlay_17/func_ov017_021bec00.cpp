@@ -6,27 +6,16 @@
 #include "Resource/Brightness.h"
 #include "Resource/StringList.h"
 
-#if defined(jpn)
-#define func_0202ae18 func_0202a9d0
-#endif
 struct Struct_02018300_3;
 struct Queue_0201bdac_2;
 struct QueueNode_0201bdac;
 struct Struct_ov017_021bec00_3 {
-#if defined(jpn)
-    char unknown_0_[0x240c];
-#else
     char unknown1_0_[0x23ec];
-#endif
     ActiveGrottoClass activeGrotto_23ec_;
 };
 union Struct_ov017_021bec00_4 { struct { int x_0_, y_4_; }; long long xAndY_0_; };
 struct Struct_ov017_021bec00_5 {
-#if defined(jpn)
-    char unknown_0_[0x7e8];
-#else
     char unknown1_0_[0x918];
-#endif
     short windowWidth_918_;
     char unknown_91a_[0x998-0x91a];
     int isOpen_998_;
@@ -34,11 +23,7 @@ struct Struct_ov017_021bec00_5 {
     int messageState_9a0_, lineCount_9a4_;
     char unknown_9a8_[0x1858-0x9a8];
     Struct_ov017_021bec00_4 textPosition_1858_;
-#if defined(jpn)
-    char unknown_1730_[0x17de - 0x1730];
-#else
     char unknown_1860_[0x19ae - 0x1860];
-#endif
     unsigned char nextPageMarkerCounter_19ae_, isNextPageMarkerVisible_19af_;
     char unknown_19b0_[8];
     unsigned char isTextCentered_19b8_;
@@ -73,16 +58,8 @@ extern "C" void func_0202ae18();
 extern "C" Struct_ov017_021bec00_3* GetZone3D_02012fe4();
 extern "C" void VectorizedMemset(void*, int, unsigned int);
 extern "C" int sprintf(char*, const char*, ...);
-#if defined(jpn)
-extern "C" void StartMessage_0204500c(Struct_ov017_021bec00_5*, char*, int);
-#else
 extern "C" void StartMessage_0204500c(Struct_ov017_021bec00_5*, char*, int, int);
-#endif
-#if defined(jpn)
 extern "C" void SetMessageWindowRect_02042b98(Struct_ov017_021bec00_5*, int, int, int, int);
-#else
-extern "C" void SetMessageWindowRect_02042b98(Struct_ov017_021bec00_5*, int, int, int, int);
-#endif
 extern "C" void FreeGrottoPopupTaskMemory_ov017_021bef84(Struct_ov017_021bec00_2*);
 extern "C" Struct_ov017_021bec00_5* GetMessageWindow_020421a0();
 extern "C" void DisablePlayerControl_020397cc(Struct_02018300_3*, int);
@@ -93,11 +70,7 @@ extern "C" void AppendToQueue_020469b4(Queue_0201bdac_2*, QueueNode_0201bdac*);
 extern "C" void ResetMessageWindow_02043204(char*);
 extern "C" void EnablePlayerControl_020397c0(void*);
 extern AllocatorUnion gMainHeap_02114e20;
-#if defined(jpn)
-extern char gGrottoRuleStringPath_ov017_jpn_021d86ac[], gPopupNamePadWaitFormat_ov017_jpn_021d86c6[];
-#else
 extern char gGrottoRuleStringPath_ov017_021d7e98[], gPopupNamePadWaitFormat_ov017_021d7eb2[];
-#endif
 // USA: UpdateGrottoNamePopupTask_ov017_021bec00
 extern "C" ARM void UpdateGrottoNamePopupTask_ov017_021bec00(Struct_ov017_021bec00_2* task) {
     GameState* gameState = GameState::GetInstance();
@@ -117,11 +90,7 @@ extern "C" ARM void UpdateGrottoNamePopupTask_ov017_021bec00(Struct_ov017_021bec
         if (UpdateFontLoad_02094b4c(fontLoader)) {
             task->step_38_ = 1;
             task->allocator_44_.CreateTypeA(AllocateRoundedSize_02012d88(&gMainHeap_02114e20, 0xc00), 0xc00);
-#if defined(jpn)
-            task->loadTaskId_40_ = loader->QueueLoadFile(gGrottoRuleStringPath_ov017_jpn_021d86ac, 0);
-#else
             task->loadTaskId_40_ = loader->QueueLoadFile(gGrottoRuleStringPath_ov017_021d7e98, 0);
-#endif
         }
     } else if (task->step_38_ == 1) {
         if (loader->GetTaskStatus(task->loadTaskId_40_)) {
@@ -166,20 +135,11 @@ extern "C" ARM void UpdateGrottoNamePopupTask_ov017_021bec00(Struct_ov017_021bec
                 FreeGrottoPopupTaskMemory_ov017_021bef84(task);
                 task->isFinished_1_ = 1;
             } else {
-#if defined(jpn)
-                sprintf(text, gPopupNamePadWaitFormat_ov017_jpn_021d86c6, activeGrotto->GetPopupName());
-                StartMessage_0204500c(messageWindow, text, 0);
-#else
                 sprintf(text, gPopupNamePadWaitFormat_ov017_021d7eb2, activeGrotto->GetPopupName());
                 StartMessage_0204500c(messageWindow, text, 0, 256);
-#endif
                 messageWindow->isTextCentered_19b8_ = 1;
                 messageWindow->isNextPageMarkerVisible_19af_ = 0;
-#if defined(jpn)
                 SetMessageWindowRect_02042b98(messageWindow, (256-messageWindow->windowWidth_918_)/2, 64, messageWindow->windowWidth_918_, 30);
-#else
-                SetMessageWindowRect_02042b98(messageWindow, (256-messageWindow->windowWidth_918_)/2, 64, messageWindow->windowWidth_918_, 30);
-#endif
                 long long textPosition = messageWindow->textPosition_1858_.xAndY_0_;
                 int textX = (int)textPosition;
                 int textY = (int)(textPosition >> 32) + 3;

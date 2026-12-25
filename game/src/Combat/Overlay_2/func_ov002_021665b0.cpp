@@ -3,9 +3,6 @@
 #include "GameState/GameState.h"
 #include "Input/Input.h"
 
-#if defined(jpn)
-#define func_02053c6c func_02054fe4
-#endif
 
 struct Struct_ov002_021665b0_3 {
     int statusFlags_0_;
@@ -19,11 +16,7 @@ struct Struct_ov002_021665b0_5 {
 };
 
 struct Struct_ov002_021665b0_7 {
-#if defined(jpn)
-    char unknown_0_[0x8b8];
-#else
     char unknown1_0_[0x950];
-#endif
     int vocation_950_;
 };
 
@@ -31,11 +24,7 @@ struct Struct_ov002_021665b0_8 {
     char unknown_0_[0x130];
     Struct_ov002_021665b0_3* pStatus_130_;
     Struct_ov002_021665b0_5* pBaseStats_134_;
-#if defined(jpn)
-    char unknown_138_[0x144 - 0x138];
-#else
     char unknown1_138_[0x150 - 0x138];
-#endif
     Struct_ov002_021665b0_7* pPartyMemberData_150_;
 };
 
@@ -66,20 +55,6 @@ struct Struct_ov002_021665b0 {
 };
 
 struct Struct_ov002_021665b0_2 {
-#if defined(jpn)
-    char unknown_0_[0x1a80];
-    int activeWindowId_1bb8_;
-    int nextWindowId_1bbc_;
-    int step_1bc0_;
-    char unknown_1a8c_[0x1ae8 - 0x1a8c];
-    signed char holderIndex_1c20_;
-    signed char targetIndex_1c21_;
-    char unknown_1aea_[0x1aee - 0x1aea];
-    short actionId_1c26_;
-    short messageId_1c28_;
-    short secondMessageId_1c2a_;
-    char unknown_1af4_[0x1b14 - 0x1af4];
-#else
     char unknown1_0_[0x1bb8];
     int activeWindowId_1bb8_;
     int nextWindowId_1bbc_;
@@ -92,7 +67,6 @@ struct Struct_ov002_021665b0_2 {
     short messageId_1c28_;
     short secondMessageId_1c2a_;
     char unknown_1c2c_[0x1c50 - 0x1c2c];
-#endif
     int memberListCount_1c50_;
     int memberList_1c54_[12];
     char unknown_1c84_[2];
@@ -146,19 +120,9 @@ extern "C" int IsCancelPressed_ov002_02161b48(char*, int);
 extern "C" void ResetMessageWindow_02043204(char* window);
 struct TextWindowManager_0205def8;
 extern "C" void SetTextWindowVisible_0205def8(TextWindowManager_0205def8*, int, int);
-extern "C" void func_ov016_0218b5c0(int arg0, int arg1);
+extern "C" void func_ov017_0218b5c0(int arg0, int arg1);
 extern "C" void RequestPartyMemberPanelRedraw_ov017_0218b5f8(int memberIndex);
 
-#if defined(jpn)
-#define SPELLS_021665b0 0x227c
-#define LIST_021665b0 0xe20
-#define CTL_FLAG_021665b0 0x17fb
-#define NEXT_IDLE_021665b0 0x18
-#define NEXT_BACK_021665b0 0x16
-#define NEXT_MENU_021665b0 0x2e
-#define FLAG_KEY_021665b0 0x2c
-#define NEXT_NONE_021665b0 0x29
-#else
 #define SPELLS_021665b0 0x2444
 #define LIST_021665b0 0xec8
 #define CTL_FLAG_021665b0 0x19ca
@@ -167,7 +131,6 @@ extern "C" void RequestPartyMemberPanelRedraw_ov017_0218b5f8(int memberIndex);
 #define NEXT_MENU_021665b0 0x2b
 #define FLAG_KEY_021665b0 0x29
 #define NEXT_NONE_021665b0 0x26
-#endif
 
 // USA: UpdateHealAll_ov002_021665b0
 extern "C" ARM void UpdateHealAll_ov002_021665b0(Struct_ov002_021665b0_2* menu) {
@@ -750,7 +713,7 @@ extern "C" ARM void UpdateHealAll_ov002_021665b0(Struct_ov002_021665b0_2* menu) 
             isWindowChanged = 1;
         }
         if (isWindowChanged) {
-            func_ov016_0218b5c0(1, -1);
+            func_ov017_0218b5c0(1, -1);
             RequestPartyMemberPanelRedraw_ov017_0218b5f8(-1);
         }
     } else if (healAllStep == 6) {

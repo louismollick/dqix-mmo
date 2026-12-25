@@ -1,16 +1,8 @@
 #include <globaldefs.h>
 
-#if defined(jpn)
-#define func_020d6c00 func_020d8608
-#endif
 
-#if defined(jpn)
-enum { Enum_ov003_02158184_505 = 0x1f5 };
-enum { Enum_ov003_02158184_504 = 0x1f4 };
-#else
 enum { Enum_ov003_02158184_505 = 0x1f9 };
 enum { Enum_ov003_02158184_504 = 0x1f8 };
-#endif
 
 extern "C" int func_ov003_021538e0(void*);
 extern "C" void* func_020d6c00(void);

@@ -39,11 +39,7 @@ struct Struct_ov024_021e6a90_11 {
     char unknown_0_[0x134];
     struct Struct_ov024_021e6a90_10* pBaseStats_134_;
     struct Struct_ov024_021e6a90_9* pCurrentStats_138_;
-#if defined(jpn)
-    char unknown1_13c_[0x144 - 0x13c];
-#else
     char unknown_13c_[0x150 - 0x13c];
-#endif
     unsigned char* pPartyMemberData_150_;
 };
 
@@ -112,11 +108,7 @@ struct Struct_ov024_021e6a90_5 {
 struct Struct_ov024_021e6a90_6 {
     char unknown_0_[0x16c];
     unsigned short levels_16c_[1];
-#if defined(jpn)
-    char unknown_16e_[0x8b8 - 0x16e];
-#else
     char unknown1_16e_[0x950 - 0x16e];
-#endif
     int vocation_950_;
 };
 

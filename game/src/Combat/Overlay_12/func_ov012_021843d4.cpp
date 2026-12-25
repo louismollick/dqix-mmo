@@ -15,11 +15,6 @@ extern "C" void InitPlayerInfoPanel_ov023_021e7220(void* panel, int page);
 extern "C" void ResetStringList_020727d8(StringList_020727d8* stringList);
 extern "C" void InitTextWindowManager_0205cfd4(TextWindowManager_0205cfd4* windowManager);
 extern "C" void InitTextWindow_0204c684(void* textWindow);
-#if defined(jpn)
-#define func_ov012_021845f8 func_ov012_02185690
-extern "C" void InitKeyMenuCursor_0205bef8(void* cursor);
-extern "C" void ResetLayout_ov023_021e20c0(void* layout);
-#endif
 extern "C" void func_ov012_021845f8(void* arg0);
 
 struct Struct_02000c9c_40 { char unknown_0_[0x20]; };
@@ -27,48 +22,32 @@ struct Struct_02000c9c_41 { char unknown_0_[0xe0]; };
 
 struct Struct_ov012_021843d4
 {
-#if !defined(jpn)
     void* pKeyboard_0_;
     void* pKeyList_4_;
-#endif
     char unknown_8_[0x10];
     unsigned char unknown_18_;
     unsigned char unknown_19_;
     char unknown_1a_[2];
     int savedMainScreenLayers_1c_;
-#if defined(jpn)
-    SafeAllocator allocators_20_[6];
-#else
     SafeAllocator allocators_20_[7];
-#endif
     char unknown_ac_[0xbc];
     Struct_02000c9c_40 bgLayers_168_[3];
     Struct_02000c9c_41 textWindows_1c8_[13];
-#if defined(jpn)
-    char unknown_d28_[0x608];
-#else
     char unknown_d28_[0x614];
-#endif
     char unknown_133c_[8];
     char unknown_1344_[0x18];
     void* pSpriteSet_135c_;
     void* pSpriteList_1360_;
     void* pMetatiles_1364_;
-#if !defined(jpn)
     void* pSubScreenSpriteSet_1368_;
     void* pSubScreenMetatiles_136c_;
-#endif
     unsigned char unknown_1370_;
     unsigned char activeWindowId_1371_;
     char unknown_1372_[2];
     char* pTextBuffer_1374_;
     const char* pNewline_1378_;
     void* pCharacterData_137c_;
-#if defined(jpn)
-    int loadTaskIds_1380_[4];
-#else
     int loadTaskIds_1380_[6];
-#endif
     int cursorChange_1398_;
     int unknown_139c_;
     unsigned char unknown_13a0_;
@@ -78,14 +57,6 @@ struct Struct_ov012_021843d4
     signed char unknown_13a9_;
     unsigned char unknown_13aa_;
     unsigned char enabledArrowFlags_13ab_;
-#if defined(jpn)
-    unsigned char unknown1_1374_;
-    unsigned char unknown_1375_;
-    char unknown_1376_[2];
-    char unknown1_1378_[0x40];
-    int unknown_13b8_;
-    char unknown_13bc_[0x48];
-#endif
     void* unknown_13ac_;
     char* pName_13b0_;
     void* pProfileScript_13b4_;
@@ -108,11 +79,7 @@ struct Struct_ov012_021843d4
     unsigned char birthDay_13ff_;
     char unknown_1400_[0x40];
     char unknown_1440_[0x40];
-#if defined(jpn)
-    unsigned char unknown_1480_[0x20];
-#else
     unsigned char unknown_1480_[0x3c];
-#endif
     unsigned char unknown_14bc_;
     unsigned char unknown_14bd_;
     char unknown_14be_[2];
@@ -121,10 +88,8 @@ struct Struct_ov012_021843d4
 // USA: func_ov012_021843d4
 extern "C" ARM void func_ov012_021843d4(Struct_ov012_021843d4* arg0)
 {
-#if !defined(jpn)
     arg0->pKeyboard_0_ = 0;
     arg0->pKeyList_4_ = 0;
-#endif
     arg0->unknown_18_ = 0;
     arg0->unknown_19_ = 0;
     SaveMainBGControl_02074af4(arg0->unknown_8_);
@@ -135,23 +100,16 @@ extern "C" ARM void func_ov012_021843d4(Struct_ov012_021843d4* arg0)
     arg0->allocators_20_[1].ResetAllocatorPointer();
     arg0->allocators_20_[2].ResetAllocatorPointer();
     arg0->allocators_20_[3].ResetAllocatorPointer();
-#if defined(jpn)
-    arg0->allocators_20_[4].ResetAllocatorPointer();
-    arg0->allocators_20_[5].ResetAllocatorPointer();
-#else
     arg0->allocators_20_[5].ResetAllocatorPointer();
     arg0->allocators_20_[6].ResetAllocatorPointer();
-#endif
     InitPlayerInfoPanel_ov023_021e7220(arg0->unknown_d28_, 2);
     ResetStringList_020727d8((StringList_020727d8*)arg0->unknown_133c_);
     ((StringList*)((StringTable_0201099c_14*)arg0->unknown_1344_))->Reset();
     arg0->pSpriteSet_135c_ = 0;
     arg0->pMetatiles_1364_ = 0;
     arg0->pSpriteList_1360_ = 0;
-#if !defined(jpn)
     arg0->pSubScreenSpriteSet_1368_ = 0;
     arg0->pSubScreenMetatiles_136c_ = 0;
-#endif
     InitTextWindowManager_0205cfd4((TextWindowManager_0205cfd4*)arg0->unknown_ac_);
     for (int var0 = 0; var0 < 3; var0++)
         ((BGLayer*)((BGLayer_02020cb8*)&arg0->bgLayers_168_[var0]))->Reset();
@@ -171,13 +129,6 @@ extern "C" ARM void func_ov012_021843d4(Struct_ov012_021843d4* arg0)
     arg0->unknown_13a9_ = 0;
     arg0->unknown_13aa_ = 0;
     arg0->enabledArrowFlags_13ab_ = 0;
-#if defined(jpn)
-    arg0->unknown1_1374_ = 0;
-    arg0->unknown_1375_ = 0;
-    InitKeyMenuCursor_0205bef8(arg0->unknown1_1378_);
-    arg0->unknown_13b8_ = 0;
-    ResetLayout_ov023_021e20c0(arg0->unknown_13bc_);
-#endif
     arg0->unknown_13ac_ = 0;
     arg0->pName_13b0_ = 0;
     arg0->pProfileScript_13b4_ = 0;
@@ -204,7 +155,5 @@ extern "C" ARM void func_ov012_021843d4(Struct_ov012_021843d4* arg0)
     memset(arg0->unknown_1400_, 0, sizeof(arg0->unknown_1400_));
     memset(arg0->unknown_1440_, 0, sizeof(arg0->unknown_1440_));
     func_ov012_021845f8(arg0->unknown_1480_);
-#if !defined(jpn)
     arg0->unknown_14bd_ = 0;
-#endif
 }

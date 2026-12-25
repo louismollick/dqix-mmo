@@ -5,21 +5,9 @@
 #include <World/ZoneChest.h>
 #include "World/Zone3DTypes.h"
 
-#if defined(jpn)
-#define func_020de848 func_020e01c4
-#endif
 
-#if defined(jpn)
-#define func_0206dfb0 func_0206f104
-#endif
 
-#if defined(jpn)
-#define func_0205ec34 func_0205ff20
-#endif
 
-#if defined(jpn)
-#define func_0202ae18 func_0202a9d0
-#endif
 
 
 struct Struct_0201647c {
@@ -50,9 +38,6 @@ extern "C" void CreatePotsAndBarrels_02013b70(Zone3D*, SafeAllocator*);
 extern const char* gItemDataPath_020f2a38;
 extern const char* data_020f2a30;
 
-#if defined(jpn)
-extern "C" int func_020e0484(void*, SafeAllocator*, const char*, short*, unsigned short, bool);
-#endif
 
 // USA: SetUpZoneLootContainers_0201647c
 extern "C" ARM void SetUpZoneLootContainers_0201647c(Zone3D* zone) {
@@ -133,16 +118,11 @@ extern "C" ARM void SetUpZoneLootContainers_0201647c(Zone3D* zone) {
     }
     func_020de848(zone->unknown_struct_2754_);
     if (itemIdCount > 0) {
-#if defined(jpn)
-        func_020e0484(zone->unknown_struct_2754_, allocator, gItemDataPath_020f2a38, itemIds,
-            (unsigned short)itemIdCount, true);
-#else
         BackgroundLoader::AddLockGlobal();
         unsigned int fileSize = 0;
         void* fileData = ExtractFileFromGP2((const char*)(gItemDataPath_020f2a38), (const char*)(data_020f2a30), (unsigned int*)(&fileSize));
         if (fileData) LoadItemTableByIds_020de9a4(zone->unknown_struct_2754_, allocator, fileData, fileSize, itemIds, (unsigned short)itemIdCount);
         BackgroundLoader::RemoveLockGlobal();
-#endif
     }
     CreatePotsAndBarrels_02013b70(zone, zone->pAllocator_68_);
     if ((*(unsigned short*)(zone->unk_276c + 0x6e))) {
@@ -155,7 +135,3 @@ extern "C" ARM void SetUpZoneLootContainers_0201647c(Zone3D* zone) {
     }
 }
 
-void force_emission_of_vector3_copy_assignment_operator(Vector3fix* a)
-{
-    *a = *a;
-}

@@ -1,18 +1,10 @@
 #include <globaldefs.h>
 
-#if defined(jpn)
-#define REGION_OFFSET_0 0x1f00
-#define REGION_OFFSET_1 0xaa
-#define REGION_OFFSET_2 0xf98
-#define REGION_OFFSET_3 0xfa0
-#define REGION_OFFSET_4 0xa0
-#else
 #define REGION_OFFSET_0 0x1d00
 #define REGION_OFFSET_1 0x72
 #define REGION_OFFSET_2 0xd60
 #define REGION_OFFSET_3 0xd68
 #define REGION_OFFSET_4 0x68
-#endif
 
 #include "std_library_functions.h"
 #include "Input/Input.h"

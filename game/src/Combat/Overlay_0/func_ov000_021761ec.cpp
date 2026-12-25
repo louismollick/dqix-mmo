@@ -1,11 +1,7 @@
 #include <globaldefs.h>
 
 struct Struct_ov000_021761ec {
-#if defined(jpn)
-    char unknown1_0_[0xf74];
-#else
     char unknown_0_[0xd3c];
-#endif
     int enemyCombatantIndices_d3c_[8];
 };
 

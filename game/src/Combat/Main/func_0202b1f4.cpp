@@ -1,20 +1,10 @@
 #include <globaldefs.h>
-#if defined(jpn)
-enum { Enum_0202b1f4_23752 = 0x5a68 };
-#else
 enum { Enum_0202b1f4_23752 = 0x5cc8 };
-#endif
 
 #include "GameState/GameState.h"
 #include "Resource/GameResources.h"
 
-#if defined(jpn)
-#define func_020d6c00 func_020d8608
-#endif
 
-#if defined(jpn)
-#define func_02046708 func_02047528
-#endif
 
 extern "C" void* func_020d6c00(void);
 struct GlobalFlags_02012de8;

@@ -38,11 +38,7 @@ extern "C" ARM int EnterFieldMonsterChaseState_020776a0(struct Struct_020776a0* 
     }
 
     monster->monsterFlags_17d_ |= 0x40;
-#if defined(jpn)
-    struct Struct_ov009_0218aa28 memberPosition = func_02034104(member);
-#else
     struct Struct_ov009_0218aa28 memberPosition = func_020341e0(member);
-#endif
     struct Struct_ov009_0218aa28 direction;
     Vector3fix_Subtract((const Vector3fix*)&memberPosition, (const Vector3fix*)&monster->position_44_, (Vector3fix*)&direction);
     Vector3fix_Normalize((const Vector3fix*)&direction, (Vector3fix*)&direction);

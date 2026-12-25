@@ -3,11 +3,7 @@
 #include "Memory/SafeAllocator.h"
 #include "Resource/Brightness.h"
 
-#if defined(jpn)
-enum { Enum_ov017_021baedc_0 = -0x4 };
-#else
 enum { Enum_ov017_021baedc_0 = 0x0 };
-#endif
 
 struct QueueNode_0204693c;
 extern "C" void ResetQueueNode_0204693c(struct QueueNode_0204693c* node);

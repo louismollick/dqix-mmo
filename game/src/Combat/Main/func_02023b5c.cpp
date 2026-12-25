@@ -4,9 +4,6 @@
 #include "NitroSDK/ColorEffects.h"
 #include "NitroSDK/Matrix.h"
 
-#if defined(jpn)
-#define func_0202ae18 func_0202a9d0
-#endif
 
 extern "C" void GetZone3D_02012fe4();
 extern "C" void* func_0202ae18();
@@ -20,11 +17,7 @@ struct Struct_02023b5c {
     Vector3i unknown_10_;
 };
 
-#if defined(jpn)
-enum { Enum_02023b5c_0 = -0xac };
-#else
 enum { Enum_02023b5c_0 = 0 };
-#endif
 
 struct Struct_02023b5c_2 {
     unsigned char unknown_0_[0x38];
@@ -67,7 +60,3 @@ extern "C" ARM void func_02023b5c(void *arg0, int arg1, int arg2, int arg3, int 
     }
 }
 
-void force_emission_of_vector3_copy_assignment_operator(Vector3fix* a)
-{
-    *a = *a;
-}

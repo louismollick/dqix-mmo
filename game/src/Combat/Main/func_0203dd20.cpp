@@ -3,9 +3,6 @@
 #include "GameState/GameState.h"
 #include "Combat/CombatantMotion.h"
 
-#if defined(jpn)
-#define func_020100bc func_0200ff18
-#endif
 
 struct Struct_0203dd20_2 {
     char unknown_0_[0xc];

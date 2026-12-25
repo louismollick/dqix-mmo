@@ -70,11 +70,7 @@ struct ItemInfoPanel_ov003_02178910 {
     char unknown_0_[0x48];
     ItemTable_0201099c_10* pItemTable_48_;
     ItemData_0201099c_9* pItemData_4c_;
-#if defined(jpn)
-    char unknown_50_[0x680];
-#else
     char unknown1_50_[0x704];
-#endif
     int loadStep_754_;
     char unknown_758_[0x18];
     short shownItemId_770_;
@@ -91,17 +87,9 @@ struct Struct_01ff8b48_22 {
 
 struct Struct_ov005_0215c530_3
 {
-#if defined(jpn)
-    char unknown_0_[0x1240];
-#else
     char unknown1_0_[0x1244];
-#endif
     ItemInfoPanel_ov003_02178910 itemInfoPanel_1244_;
-#if defined(jpn)
-    char unknown_1934_[0x1958 - 0x1240 - sizeof(ItemInfoPanel_ov003_02178910)];
-#else
     char unknown_19bc_[0x19e0 - 0x1244 - sizeof(ItemInfoPanel_ov003_02178910)];
-#endif
     Struct_ov005_0215c530* pFirstSortEntry_19e0_;
     char unknown_19e4_[8];
     Struct_01ff8b48_22 equipItemTable_19ec_;
@@ -127,11 +115,7 @@ struct Struct_ov005_0215c530_3
 
 struct Struct_ov005_0215c530_5
 {
-#if defined(jpn)
-    char unknown_0_[0x4f8];
-#else
     char unknown1_0_[0x4fc];
-#endif
     int memberIndex_4fc_;
 };
 
@@ -157,10 +141,6 @@ extern "C" void FillEquipMenuItemGrid_ov005_021555c0(Struct_ov005_0215c530_3*);
 extern "C" void SetItemInfoPanelItem_ov023_021dcae0(ItemInfoPanel_ov003_02178910*, int);
 extern "C" void SetEquipMenuMode_ov005_0215792c(Struct_ov005_0215c530_3*, unsigned char);
 
-#if defined(jpn)
-#define data_ov005_0215cd08 data_ov005_0215e0e8
-#define data_ov005_0215cd00 data_ov005_0215e0e0
-#endif
 extern unsigned char data_ov005_0215cd08[];
 extern unsigned char data_ov005_0215cd00[];
 extern char gSoundEffectManager_02108760[];

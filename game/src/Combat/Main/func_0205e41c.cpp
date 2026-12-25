@@ -1,8 +1,5 @@
 #include <globaldefs.h>
 
-#if defined(jpn)
-#define func_0202ae18 func_0202a9d0
-#endif
 
 extern "C" void SaveAndDisableVCounterInterrupt_020d8654(void);
 extern "C" void func_020d84e4(void);

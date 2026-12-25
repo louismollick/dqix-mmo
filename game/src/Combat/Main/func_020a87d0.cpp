@@ -1,9 +1,6 @@
 #include <globaldefs.h>
 #include "Resource/Brightness.h"
 
-#if defined(jpn)
-#define func_0202ae18 func_0202a9d0
-#endif
 
 struct Struct_020a87d0_2;
 extern char gSoundEffectManager_02108760;

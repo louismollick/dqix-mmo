@@ -1,9 +1,5 @@
 #include <globaldefs.h>
-#if defined(jpn)
-#define IS_JPN 1
-#else
 #define IS_JPN 0
-#endif
 
 struct PartyMemberData_020839dc { unsigned char unknown_0_[IS_JPN ? 0x878 : 0x910]; unsigned char learnedSpells_910_[9]; };
 // USA: CollectLearnedSpellIds_020839dc

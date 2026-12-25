@@ -2,9 +2,6 @@
 #include "GameState/GameState.h"
 #include "NitroSDK/Matrix.h"
 
-#if defined(jpn)
-#define func_02053c6c func_02054fe4
-#endif
 
 struct Struct_02079238_4 { unsigned int statusFlags_0_; };
 

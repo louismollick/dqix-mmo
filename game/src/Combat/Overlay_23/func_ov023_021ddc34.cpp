@@ -2,11 +2,7 @@
 #include "std_library_functions.h"
 
 struct Struct_ov023_021ff9e0_9 {
-	#if defined(jpn)
-	unsigned int unknown_0_[5];
-#else
 	unsigned int unknown1_0_;
-#endif
 	void* pCharacterData_4_;
 };
 

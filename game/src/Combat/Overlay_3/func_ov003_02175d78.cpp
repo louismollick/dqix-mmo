@@ -1,13 +1,7 @@
 #include <globaldefs.h>
-#if defined(jpn)
-enum { Enum_ov003_02175d78_4154 = 0xfb6 };
-enum { Enum_ov003_02175d78_2164 = 0x7f0 };
-enum { Enum_ov003_02175d78_4156 = 0xfb8 };
-#else
 enum { Enum_ov003_02175d78_4154 = 0x103a };
 enum { Enum_ov003_02175d78_2164 = 0x874 };
 enum { Enum_ov003_02175d78_4156 = 0x103c };
-#endif
 
 #include "GameState/GameState.h"
 

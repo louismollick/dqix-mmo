@@ -1,22 +1,12 @@
 #include <globaldefs.h>
 
-#if defined(jpn)
-enum { Enum_0201c124_10020 = 0x2764, Enum_0201c124_9828 = 0x26a4, Enum_0201c124_2112 = 0x860, Enum_0201c124_1536 = 0x620 };
-#else
 enum { Enum_0201c124_10020 = 0x2724, Enum_0201c124_9828 = 0x2664, Enum_0201c124_2112 = 0x840, Enum_0201c124_1536 = 0x600 };
-#endif
 #include "Grotto/Main/FloorMap.h"
 #include "Grotto/Main/ActiveGrottoClass.h"
 #include "World/Zone3D.h"
 #include "World/Zone3DTypes.h"
 
-#if defined(jpn)
-#define func_02094d00 func_02096950
-#endif
 
-#if defined(jpn)
-#define func_02013750 func_02013518
-#endif
 
 struct Struct_020134e0_2;
 struct Struct_0201c014;

@@ -6,25 +6,10 @@
 #include "NitroSDK/Memory/AllocatorUnion.h"
 #include "std_library_functions.h"
 
-#if defined(jpn)
-#define func_0206dfb0 func_0206f104
-#endif
 
-#if defined(jpn)
-#define func_0205ec34 func_0205ff20
-#endif
 
-#if defined(jpn)
-#define func_02053c6c func_02054fe4
-#endif
 
-#if defined(jpn)
-#define func_0202ae18 func_0202a9d0
-#endif
 
-#if defined(jpn)
-#define func_02012da4 func_02012b6c
-#endif
 
 
 struct Struct_020a99d0_3 {
@@ -78,17 +63,9 @@ struct Struct_020a95a4 {
 
 struct Struct_020a95a4_2 {
     unsigned short unknown_0_;
-#if defined(jpn)
-    unsigned char unknown_2_[0x860 - 2];
-#else
     unsigned char unknown1_2_[0x840 - 2];
-#endif
     Struct_020a95a4 questersRest_840_;
-#if defined(jpn)
-    unsigned char unknown_23c4_[0x2774 - 0x23a4 + 0x20];
-#else
     unsigned char unknown_23a4_[0x2774 - 0x23a4];
-#endif
     Vector3i shipPosition_2774_;
     int shipRotation_2780_;
     short shipFeatureId_2784_;
@@ -141,11 +118,7 @@ struct Struct_020a9eb8 {
 struct Struct_020a9eb8_2 {
     unsigned char unknown_0_[0x3e4];
     float savedDayTimer_3e4_;
-#if defined(jpn)
-    unsigned char unknown_3e8_[0x569c - 0x3e8 - 0x260];
-#else
     unsigned char unknown1_3e8_[0x569c - 0x3e8];
-#endif
     unsigned char profile_569c_[0x7c];
     unsigned char unknown_5718_[0x5cc8 - 0x5718];
     unsigned char errorType_5cc8_;
@@ -160,11 +133,7 @@ struct Struct_020a9eb8_2 {
     unsigned char fontData_6180_[0x200];
     unsigned char unknown_6380_[0x63dc - 0x6380];
     unsigned char unknown_63dc_;
-#if defined(jpn)
-    unsigned char unknown_617d_[0x64f4 - 0x63dd + 0x20];
-#else
     unsigned char unknown_63dd_[0x64f4 - 0x63dd];
-#endif
     Struct_020a9eb8 treasureMaps_64f4_;
     unsigned char unknown_6fca_[2];
     unsigned char exploredTileBitmaps_6fcc_[0x200];
@@ -401,11 +370,7 @@ extern "C" ARM int WriteSaveData_020a9eb8(Struct_020a9eb8_15* progress, Struct_0
     Struct_020a95a4_8* party;
     bool isReturnZoneUpdated;
     unsigned short previousReturnZoneId;
-#if defined(jpn)
-    char* fileOrigin;
-#else
     int isGuestSave;
-#endif
     int i;
     int entryOffset;
     int j;
@@ -466,17 +431,11 @@ extern "C" ARM int WriteSaveData_020a9eb8(Struct_020a9eb8_15* progress, Struct_0
     WriteSaveMemory_02075acc(0x10, &header, sizeof(header), 0);
     WriteWifiSaveBlock_020ac7b4(0);
 
-#if defined(jpn)
-    fileOrigin = (char*)scratchBuffer - 0x84;
-#else
     char* fileOrigin = (char*)scratchBuffer - 0x84;
-#endif
-#if !defined(jpn)
     isGuestSave = 0;
     if (isQuickSave == 0 && (saveOptions & 0x10)) {
         isGuestSave = 1;
     }
-#endif
 
     {
         Struct_020a95a4_6* source;
@@ -559,13 +518,8 @@ extern "C" ARM int WriteSaveData_020a9eb8(Struct_020a9eb8_15* progress, Struct_0
             Struct_020a9eb8_2::Struct_020a9eb8_3* playerIdView = &playerId;
             *playerIdView = gameStateView->playerId_74fe_;
             source->playerId_2c78_ = *playerIdView;
-#if defined(jpn)
-            Struct_020a95a4* questersRest = &zone->questersRest_840_;
-#endif
             if (IsLocalWirelessGuest_0202c540(wirelessForParty)) {
-#if !defined(jpn)
                 Struct_020a95a4* questersRest = &zone->questersRest_840_;
-#endif
                 source->suiteGuestBits_2c80_ = questersRest->ownSuiteGuestBits_1b50_;
                 source->suiteGuestEventBits_2c84_ = questersRest->ownSuiteGuestEventBits_1b54_;
                 source->shipZoneId_2c5c_ = zone->unknown_27aa_;
@@ -578,9 +532,7 @@ extern "C" ARM int WriteSaveData_020a9eb8(Struct_020a9eb8_15* progress, Struct_0
                 source->unknown_2c76_ = zone->unknown_27d4_;
                 source->starflightDepartureCount_2c77_ = zone->unknown_27d1_;
             } else {
-#if !defined(jpn)
                 Struct_020a95a4* questersRest = &zone->questersRest_840_;
-#endif
                 source->suiteGuestBits_2c80_ = questersRest->suiteGuestBits_1b48_;
                 source->suiteGuestEventBits_2c84_ = questersRest->suiteGuestEventBits_1b4c_;
                 questersRest->ownSuiteGuestBits_1b50_ = source->suiteGuestBits_2c80_;
@@ -605,9 +557,7 @@ extern "C" ARM int WriteSaveData_020a9eb8(Struct_020a9eb8_15* progress, Struct_0
                 zone->unknown_27d1_ = source->starflightDepartureCount_2c77_;
             }
             memcpy(source->acceptedQuestBits_2c88_, questManagerForQuestBits->acceptedQuestBits_4a8_, sizeof(questManagerForQuestBits->acceptedQuestBits_4a8_));
-#if !defined(jpn)
             source->isGuestSave_2ca2_ = isGuestSave;
-#endif
             WriteSaveMemory_02075acc((char*)&scratchBuffer->partyData_4_ - fileOrigin, source, sizeof(Struct_020a95a4_6), 0);
             func_02012da4(&gMainHeap_02114e20, source);
         }
@@ -687,14 +637,8 @@ extern "C" ARM int WriteSaveData_020a9eb8(Struct_020a9eb8_15* progress, Struct_0
         int offset;
         int i;
         offset = (char*)&scratchBuffer->treasureMaps_5e08_ - fileOrigin;
-#if defined(jpn)
-        Struct_020a95a4_2* zone;
-        GameState* gameState = GameState::GetInstance();
-        zone = GetZone3D_02012fe4();
-#else
         GameState* gameState = GameState::GetInstance();
         Struct_020a95a4_2* zone = GetZone3D_02012fe4();
-#endif
         Struct_020a9eb8 treasureMaps;
         if (isQuickSave) {
             offset += 0x8000;

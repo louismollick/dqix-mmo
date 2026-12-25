@@ -16,9 +16,7 @@ struct MenuLayout_0207f7f0 {
     int pAllocator_14_;
     int pTextBuffer_18_;
     int pacLoadTaskId_1c_;
-#if !defined(jpn)
     int loadTaskIds_20_[3];
-#endif
     BGLayer_02020cb8* pBGLayers_2c_;
     TextWindow_0207f7f0_2* pWindows_30_;
     short cursorMarkOffset_34_;

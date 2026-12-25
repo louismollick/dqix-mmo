@@ -8,22 +8,6 @@
 #include "Resource/GameResources.h"
 #include "NitroSDK/Graphics3D/Graphics3D.h"
 
-#if defined(jpn)
-#define func_02011584 func_020112f4
-#define func_0201e248 func_0201dfd4
-#define func_02013750 func_02013518
-#define func_02013490 func_02013258
-#define func_0201b5b0 func_0201b328
-#define func_02053c6c func_02054fe4
-#define func_0207a5b8 func_0207b3f0
-#define func_0207b9cc func_0207c804
-#define func_0208a9b4 func_0208b2a8
-#define func_02094d00 func_02096950
-#define func_02099950 func_0209b684
-#define func_020de848 func_020e01c4
-
-#define data_020ef0f0 data_020ef02c
-#endif
 
 extern "C"
 {
@@ -200,7 +184,3 @@ void Zone3D::SwitchZone(int newID, int)
 }
 
 // fake function, optimized out by linker but stops operator= being inlined above
-void force_emission_of_vector3_copy_assignment_operator(Vector3fix* a)
-{
-    *a = *a;
-}

@@ -24,11 +24,7 @@ struct Struct_ov017_021cf5d4_2 {
 
 // USA: func_ov017_021cf5d4
 extern "C" ARM void func_ov017_021cf5d4(void* arg0, struct Struct_ov017_021cf5d4* arg1, GameState* arg2, unsigned char* arg3) {
-#if defined(jpn)
- enum {Enum_ov017_021cf5d4_1788=0x4ec};
-#else
  enum {Enum_ov017_021cf5d4_1788=0x6fc};
-#endif
     int var0 = GetProtagonistObjectIndex_020100a8(arg2);
     if (arg1->unknown_6_ != var0) {
         return;

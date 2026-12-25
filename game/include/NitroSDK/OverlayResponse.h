@@ -40,10 +40,6 @@ struct Struct_ov031_0221d3b0_3 {
     Struct_ov031_0221d7e0* inline_ov031_0221c5ac_3() { return &unknown_0_[2]; }
 };
 
-#if defined(jpn)
-#define data_ov031_0224e720 data_ov031_0224f320
-#define data_ov031_0224eda0 data_ov031_0224f9a0
-#endif
 
 extern "C" {
 unsigned short SwapBytes16_ov031_0221e638(unsigned short);

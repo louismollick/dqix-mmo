@@ -1,16 +1,9 @@
-#if defined(jpn)
-#define R(j,u) (j)
-#else
 #define R(j,u) (u)
-#endif
 #include <globaldefs.h>
 #include "Memory/SafeAllocator.h"
 #include "Graphics/BGLayer.h"
 #include "Graphics/OBJSpriteSet.h"
 
-#if defined(jpn)
-#define func_020d6c00 func_020d8608
-#endif
 struct CompanionCreationMenu_ov009_021842a0;
 
 extern "C" void* func_020d6c00(void);
@@ -86,16 +79,6 @@ extern "C" ARM void DestroyCompanionCreation_ov009_02184848(CompanionCreationMen
 
     SafeAllocator* allocators[R(9,10)];
     __clear(allocators, R(0x24,0x28));
-#if defined(jpn)
-    allocators[0] = (SafeAllocator*)(menuBytes + 0x8c);
-    allocators[1] = (SafeAllocator*)(menuBytes + 0x78);
-    allocators[2] = (SafeAllocator*)(menuBytes + 0x64);
-    allocators[3] = (SafeAllocator*)(menuBytes + 0x50);
-    allocators[4] = (SafeAllocator*)(menuBytes + 0x3c);
-    allocators[5] = (SafeAllocator*)(menuBytes + 0x28);
-    allocators[6] = (SafeAllocator*)(menuBytes + 0x14);
-    allocators[7] = (SafeAllocator*)menuBytes;
-#else
     allocators[0] = (SafeAllocator*)(menuBytes + 0xa0);
     allocators[1] = (SafeAllocator*)(menuBytes + 0x8c);
     allocators[2] = (SafeAllocator*)(menuBytes + 0x78);
@@ -105,7 +88,6 @@ extern "C" ARM void DestroyCompanionCreation_ov009_02184848(CompanionCreationMen
     allocators[6] = (SafeAllocator*)(menuBytes + 0x28);
     allocators[7] = (SafeAllocator*)(menuBytes + 0x14);
     allocators[8] = (SafeAllocator*)menuBytes;
-#endif
 
     int allocatorIndex = 0;
     while (allocators[allocatorIndex] != 0) {

@@ -5,11 +5,7 @@ struct TextWindowManager_0205da38;
 extern "C" int IsEntryTouchedAgain_0205da38(struct TextWindowManager_0205da38* windowManager, int arg1);
 extern int data_ov000_02184294;
 
-#if defined(jpn)
-enum { Enum_ov000_0217c594_8 = 0 };
-#else
 enum { Enum_ov000_0217c594_8 = 8 };
-#endif
 
 // USA: IsBattleMenuConfirmPressed_ov000_0217c594
 extern "C" ARM int IsBattleMenuConfirmPressed_ov000_0217c594(void* battleUI, int delay) {

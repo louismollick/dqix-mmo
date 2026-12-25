@@ -13,11 +13,7 @@ struct Struct_ov023_021e9a9c {
 
 // USA: func_ov023_021e9a9c
 extern "C" ARM int func_ov023_021e9a9c(void* arg0) {
-#if defined(jpn)
- enum {Enum_ov023_021e9a9c_1692=0x43c};
-#else
  enum {Enum_ov023_021e9a9c_1692=0x69c};
-#endif
     void* var0 = GameState::GetInstance();
     int var1[4];
     GetCurrentDate_020cf0fc((int)var1);

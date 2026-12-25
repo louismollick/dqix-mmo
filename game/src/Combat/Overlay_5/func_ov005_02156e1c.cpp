@@ -1,10 +1,6 @@
 #include <globaldefs.h>
 
-#if defined(jpn)
-enum { Enum_ov005_02156e1c_15600 = 0x3c68 };
-#else
 enum { Enum_ov005_02156e1c_15600 = 0x3cf0 };
-#endif
 
 #include <NitroSDK/Matrix.h>
 #include <std_library_functions.h>

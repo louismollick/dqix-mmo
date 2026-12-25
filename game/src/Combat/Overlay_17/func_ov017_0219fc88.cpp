@@ -1,20 +1,10 @@
-#if defined(jpn)
-enum { Enum_ov017_0219fc88_1788 = 0x4ec, Enum_ov017_0219fc88_1844 = 0x524, Enum_ov017_0219fc88_1744 = 0x4c0, Enum_ov017_0219fc88_266 = 0x106 };
-#else
 enum { Enum_ov017_0219fc88_1788 = 0x6fc, Enum_ov017_0219fc88_1844 = 0x734, Enum_ov017_0219fc88_1744 = 0x6d0, Enum_ov017_0219fc88_266 = 0x10a };
-#endif
 
 #include <globaldefs.h>
 #include "GameState/GameState.h"
 #include "Resource/GameResources.h"
 
-#if defined(jpn)
-#define func_0206dfb0 func_0206f104
-#endif
 
-#if defined(jpn)
-#define func_0205ec34 func_0205ff20
-#endif
 
 
 extern "C" void* GetZone3D_02012fe4(void);

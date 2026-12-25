@@ -1,26 +1,4 @@
 #include <globaldefs.h>
-#if defined(jpn)
-extern "C" void SetMessageWindowRect_02042b98(void*, int, int, int, int);
-
-// JPN: func_0206cf44
-extern "C" ARM void func_0206cf44(unsigned char* arg0) {
-    unsigned short* var0 = *(unsigned short**)(arg0 + 0x20);
-    unsigned short* var1 = *(unsigned short**)(arg0 + 0x24);
-    int var2 = 0;
-    while (var0 != var1) {
-        unsigned short var3 = *var0;
-        if (var3 == 0xff01 || var3 == 0xff0c || var3 == 0xff0d) break;
-        if (var3 == 0xff18) var2++;
-        var0++;
-    }
-    int var4 = *(int*)(arg0 + 0x1734);
-    int var5 = (var2 - 1) * var4 + 12;
-    int var6 = (0xc0 - var5) >> 1;
-    int var7 = var6 - 0x10;
-    int var8 = 0xc0 - var7;
-    SetMessageWindowRect_02042b98(arg0, 2, var7, 0xfc, var8);
-}
-#else
 #include "std_library_functions.h"
 
 struct Struct_0206b6b8 {
@@ -66,4 +44,3 @@ extern "C" ARM void func_0206b6b8(unsigned char* arg0) {
     SetMessageWindowRect_02042b98(arg0, 2, var9, 0xfc, var10);
 }
 
-#endif

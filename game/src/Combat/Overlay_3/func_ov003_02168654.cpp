@@ -6,11 +6,7 @@
 #include "Resource/PAC.h"
 #include "Resource/StringList.h"
 
-#if defined(jpn)
-enum { Enum_ov003_02168654_128=0x7c, Enum_ov003_02168654_16=8 };
-#else
 enum { Enum_ov003_02168654_128=0x80, Enum_ov003_02168654_16=16 };
-#endif
 struct Struct_ov003_02168654_2 { char unknown_0_[0x1c]; unsigned char isSubScreen_1c_0_:4; unsigned char bgIndex_1c_4_:4; char unknown_1d_[3]; };
 struct Struct_ov003_02168654_3 { int unknown_0_; void* pBGLayer_4_; char unknown_8_[0xd8]; };
 struct Struct_ov003_02168654_4 { char unknown_0_[0x98]; void* pBGLayers_98_; char unknown_9c_[0x16]; unsigned char bgLayerCount_b2_; char unknown_b3_[9]; };
@@ -31,27 +27,16 @@ extern char gBankStringPath_ov003_021800e0[];
 extern char gBankStringFileName_ov003_021800fb[];
 struct Struct_ov003_02168654 { unsigned char layerValues_0_[2]; };
 struct Struct_ov003_0217f528 {
-#if defined(jpn)
-    Struct_ov003_02168654 priorities_2_; Struct_ov003_02168654 bgIndices_0_;
-#else
     Struct_ov003_02168654 bgIndices_0_; Struct_ov003_02168654 priorities_2_;
-#endif
 };
 extern const Struct_ov003_0217f528 data_ov003_0217f528;
 extern char gTopMenuBGPath_ov003_0218010d[];
 extern char gBankSpritePath_ov003_02180120[];
-#if defined(jpn)
-extern char gBankStringPath_ov003_jpn_0217e8a0[];
-#endif
 
 // USA: UpdateBankLoad_ov003_02168654
 extern "C" ARM void UpdateBankLoad_ov003_02168654(Struct_ov003_02168654_5* bank) {
     if (bank->step_4e8_==0) {
-#if defined(jpn)
-        bank->loadTaskId_4e0_=BackgroundLoader::GetInstance()->QueueLoadFile(gBankStringPath_ov003_jpn_0217e8a0,0);
-#else
         bank->loadTaskId_4e0_=BackgroundLoader::GetInstance()->QueueLoadFileInGP2(gBankStringPath_ov003_021800e0,gBankStringFileName_ov003_021800fb,0);
-#endif
         bank->step_4e8_++;
     } else if (bank->step_4e8_==1) {
         if (BackgroundLoader::GetInstance()->GetTaskStatus(bank->loadTaskId_4e0_)!=0) {

@@ -2,9 +2,6 @@
 #include "std_library_functions.h"
 #include "GameState/GameState.h"
 
-#if defined(jpn)
-#define func_0202ae18 func_0202a9d0
-#endif
 
 extern "C" int GetStoryChapter_0201079c(char* gameState);
 extern "C" void* func_0202ae18(void);
@@ -23,24 +20,14 @@ struct Struct_ov023_021e66ac_3 {
 };
 
 struct Struct_ov023_021e66ac_4 {
-#if defined(jpn)
-    unsigned char unknown_0_[0x543c];
-#else
     unsigned char unknown1_0_[0x569c];
-#endif
     Struct_ov023_021e66ac_3 unknown_569c_;
 };
 
 struct Struct_ov023_021e66ac_5 {
-#if defined(jpn)
-    unsigned char unknown_0_[0x1314];
-    StringList_02072a68_2 unknown_133c_;
-    unsigned char unknown_131c_[0x1458 - 0x131c];
-#else
     unsigned char unknown1_0_[0x133c];
     StringList_02072a68_2 unknown_133c_;
     unsigned char unknown_1344_[0x1400 - 0x1344];
-#endif
     char unknown_1400_[0x40];
     char unknown_1440_[0x40];
 };
@@ -48,20 +35,12 @@ struct Struct_ov023_021e66ac_5 {
 struct Struct_ov023_021e66ac {
     unsigned char unknown_0_[0x49c];
     unsigned char unknown_49c_0_ : 1;
-#if defined(jpn)
-    unsigned char unknown_49d_[0x8b8 - 0x49d];
-#else
     unsigned char unknown1_49d_[0x950 - 0x49d];
-#endif
     int unknown_950_;
 };
 
 struct Struct_ov023_021e66ac_2 {
-#if defined(jpn)
-    unsigned char unknown_0_[0x144];
-#else
     unsigned char unknown1_0_[0x150];
-#endif
     Struct_ov023_021e66ac* unknown_150_;
 };
 
@@ -83,11 +62,9 @@ extern "C" ARM void func_ov023_021e66ac(void* arg0) {
             var5 = 13;
         }
         int var6 = 0x50dc;
-#if !defined(jpn)
         if (var4->unknown_150_->unknown_49c_0_ == 1) {
             var6 += 0x32;
         }
-#endif
         short var7 = (short)(var6 + var5);
         char* var8 = (char*)FindStringInList_02072a68(&var0->unknown_133c_, var7);
         memset(var0->unknown_1400_, 0, sizeof(var0->unknown_1400_));

@@ -1,7 +1,6 @@
 #include <globaldefs.h>
 #include "Resource/MessageGlyphSlot.h"
 
-#if !defined(jpn)
 
 extern "C" int GetFontKerning_020425e4(int previousGlyphIndex, int glyphIndex, int font);
 extern "C" void func_020654b8(void* arg0, void* arg1, Struct_0204166c* arg2, short arg3, short arg4, int arg5);
@@ -90,4 +89,3 @@ extern "C" ARM void func_02045f3c(Struct_02045f3c* arg0, unsigned short* arg1, i
     }
     *(volatile int*)0x04000448 = 1;
 }
-#endif

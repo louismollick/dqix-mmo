@@ -1,8 +1,4 @@
-#if defined(jpn)
-enum { Enum_ov017_021aa080_2464 = 0x870 };
-#else
 enum { Enum_ov017_021aa080_2464 = 0x9a0 };
-#endif
 
 #include <globaldefs.h>
 #include "Input/Input.h"

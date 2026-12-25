@@ -1,9 +1,4 @@
-#if defined(jpn)
-#define R(j,u) (j)
-extern const char data_ov012_0218bfd7[];
-#else
 #define R(j,u) (u)
-#endif
 #include <globaldefs.h>
 #include "Input/Input.h"
 

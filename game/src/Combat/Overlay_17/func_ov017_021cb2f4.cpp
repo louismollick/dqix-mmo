@@ -49,11 +49,7 @@ struct Struct_ov017_021cb2f4 {
 
 // USA: func_ov017_021cb2f4
 extern "C" ARM void func_ov017_021cb2f4(int arg0, Struct_ov017_021cb2f4_3* arg1, GameState* arg2, unsigned char* arg3) {
-#if defined(jpn)
-    void* var0 = *(void**)(arg3 + 0x3000 + 0x508);
-#else
     void* var0 = *(void**)(arg3 + 0x3000 + 0x718);
-#endif
     void* var1 = GetBattle_ov017_021b8470(var0);
     if (!var1) return;
     Struct_ov017_021cb2f4* var2 = *(Struct_ov017_021cb2f4**)((unsigned char*)var1 + 0x8000 + 0xe18);

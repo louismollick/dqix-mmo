@@ -1,11 +1,7 @@
 #include <globaldefs.h>
 #include "NitroSDK/Matrix.h"
 
-#if defined(jpn)
-enum { Enum_ov025_021e8748_28636 = 0x71cc, Enum_ov025_021e8748_29144 = 0x71d8 };
-#else
 enum { Enum_ov025_021e8748_28636 = 0x6fdc, Enum_ov025_021e8748_28648 = 0x6fe8 };
-#endif
 
 struct Struct_ov025_021e8748 {
     char unknown_0_[Enum_ov025_021e8748_28636];
@@ -30,7 +26,3 @@ extern "C" ARM int func_ov025_021e8748(struct Struct_ov025_021e8748_2* arg0) {
     return 1;
 }
 
-void force_emission_of_vector3_copy_assignment_operator(Vector3fix* a)
-{
-    *a = *a;
-}

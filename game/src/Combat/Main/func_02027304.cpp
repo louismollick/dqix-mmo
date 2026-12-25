@@ -1,10 +1,6 @@
 #include <globaldefs.h>
 
-#if defined(jpn)
-enum { Enum_02027304_1880 = 0x6ac };
-#else
 enum { Enum_02027304_1880 = 0x758 };
-#endif
 
 #include "Combat/ActionState.h"
 

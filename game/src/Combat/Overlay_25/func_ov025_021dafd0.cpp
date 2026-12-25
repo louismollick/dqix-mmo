@@ -1,10 +1,6 @@
 #include <globaldefs.h>
 
-#if defined(jpn)
-enum { Enum_ov025_021dafd0_1096 = 0x488 };
-#else
 enum { Enum_ov025_021dafd0_1096 = 0x448 };
-#endif
 
 // USA: FindPartyMemberPanel_ov025_021dafd0
 extern "C" ARM void* FindPartyMemberPanel_ov025_021dafd0(char* battleUI, int memberIndex) {

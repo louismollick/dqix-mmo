@@ -7,15 +7,8 @@
 #include "NitroSDK/OverlayId.h"
 #include "Input/Input.h"
 
-#if defined(jpn)
-#define func_020d6c00 func_020d8608
-#endif
 
-#if defined(jpn)
-#define REGION_VALUE(j, u) (j)
-#else
 #define REGION_VALUE(j, u) (u)
-#endif
 
 struct Struct_ov002_02168d54_2;
 struct Struct_ov002_02168d54_3;
@@ -78,11 +71,7 @@ extern char gSkillTablePath_ov002_0216d350;
 extern char gSkillAccoladeScriptPath_ov002_0216d368;
 
 // USA: UpdateSkillPointAllocation_ov002_02168d54; JPN: func_ov002_021695d8
-#if defined(jpn)
-extern "C" ARM void func_ov002_021695d8(char* arg0) {
-#else
 extern "C" ARM void UpdateSkillPointAllocation_ov002_02168d54(char* arg0) {
-#endif
     GameState* gameState = GameState::GetInstance();
     GameResources* resources = (GameResources*)GetResources_0200fb8c((int*)gameState);
     BackgroundLoader* loader = BackgroundLoader::GetInstance();
@@ -93,10 +82,8 @@ extern "C" ARM void UpdateSkillPointAllocation_ov002_02168d54(char* arg0) {
         InitSkillPointAllocation_ov002_021682c0(arg0);
         SetSubBrightness(resources, -0x10, 0xf);
         *(int*)(arg0 + REGION_VALUE(0x228c, 0x2458)) = loader->QueueLoadFile(&gSkillTablePath_ov002_0216d350, NULL);
-#if !defined(jpn)
         SetGlobalFlags_020466e4((unsigned int*)func_020d6c00(), 1);
         SuspendMapDisplay_020dc2bc();
-#endif
     } else if (*(int*)(arg0 + REGION_VALUE(0x1a88, 0x1bc0)) == 1) {
         if (*(int*)(arg0 + REGION_VALUE(0x228c, 0x2458)) >= 0) {
             if (loader->GetTaskStatus(*(int*)(arg0 + REGION_VALUE(0x228c, 0x2458))) != 0) {
@@ -109,10 +96,6 @@ extern "C" ARM void UpdateSkillPointAllocation_ov002_02168d54(char* arg0) {
                 *(int*)(arg0 + REGION_VALUE(0x228c, 0x2458)) = -1;
             }
         } else if (!IsSubBrightnessTransitionActive(resources)) {
-#if defined(jpn)
-            SetGlobalFlags_020466e4((unsigned int*)func_020d6c00(), 1);
-            SuspendMapDisplay_020dc2bc();
-#endif
             (*(int*)(arg0 + REGION_VALUE(0x1a88, 0x1bc0)))++;
         }
     } else if (*(int*)(arg0 + REGION_VALUE(0x1a88, 0x1bc0)) == 2) {
@@ -137,26 +120,18 @@ extern "C" ARM void UpdateSkillPointAllocation_ov002_02168d54(char* arg0) {
         }
     } else if (*(int*)(arg0 + REGION_VALUE(0x1a88, 0x1bc0)) == 5) {
         UpdateSkillPointAllocationScreen_ov002_02168354(arg0);
-#if !defined(jpn)
         int skillRow = *(int*)(arg0 + 0x23cc);
         int memberIndex = GetMemberListEntry_ov002_021574d4(arg0, *(short*)(arg0 + REGION_VALUE(0x1ad0, 0x1c08)));
         SetSkillEntriesPanelSkill_ov013_0218782c(arg0 + REGION_VALUE(0x1bc8, 0x1d04), (signed char)memberIndex, (unsigned char)skillRow);
         UpdateSkillEntriesPanel_ov013_021870c0(arg0 + REGION_VALUE(0x1bc8, 0x1d04));
-#endif
     } else if (*(int*)(arg0 + REGION_VALUE(0x1a88, 0x1bc0)) == 6) {
-#if !defined(jpn)
         UpdateSkillEntriesPanel_ov013_021870c0(arg0 + REGION_VALUE(0x1bc8, 0x1d04));
-#endif
         ShowLearnedSkillMessage_ov002_021685bc(arg0);
     } else if (*(int*)(arg0 + REGION_VALUE(0x1a88, 0x1bc0)) == 7) {
-#if !defined(jpn)
         UpdateSkillEntriesPanel_ov013_021870c0(arg0 + REGION_VALUE(0x1bc8, 0x1d04));
-#endif
         UpdateLearnedSkillMessage_ov002_0216885c(arg0);
     } else if (*(int*)(arg0 + REGION_VALUE(0x1a88, 0x1bc0)) == 8) {
-#if !defined(jpn)
         UpdateSkillEntriesPanel_ov013_021870c0(arg0 + REGION_VALUE(0x1bc8, 0x1d04));
-#endif
         char* messageWindow = (char*)GetMessageWindow_020421a0();
         if (*(int*)(messageWindow + REGION_VALUE(0x868, 0x998)) != 0) {
             messageWindow[REGION_VALUE(0x17de, 0x19ae)] = 0;
@@ -183,9 +158,7 @@ extern "C" ARM void UpdateSkillPointAllocation_ov002_02168d54(char* arg0) {
         arg0[REGION_VALUE(0x22bf, 0x248f)] = 1;
         *(int*)(arg0 + REGION_VALUE(0x228c, 0x2458)) = loader->QueueLoadFile(&gSkillAccoladeScriptPath_ov002_0216d368, NULL);
     } else if (*(int*)(arg0 + REGION_VALUE(0x1a88, 0x1bc0)) == 9) {
-#if !defined(jpn)
         UpdateSkillEntriesPanel_ov013_021870c0(arg0 + REGION_VALUE(0x1bc8, 0x1d04));
-#endif
         if (loader->GetTaskStatus(*(int*)(arg0 + REGION_VALUE(0x228c, 0x2458))) != 0) {
             void* scriptFile;
             unsigned int scriptFileSize;
@@ -203,9 +176,7 @@ extern "C" ARM void UpdateSkillPointAllocation_ov002_02168d54(char* arg0) {
             (*(int*)(arg0 + REGION_VALUE(0x1a88, 0x1bc0)))++;
         }
     } else if (*(int*)(arg0 + REGION_VALUE(0x1a88, 0x1bc0)) == 0xa) {
-#if !defined(jpn)
         UpdateSkillEntriesPanel_ov013_021870c0(arg0 + REGION_VALUE(0x1bc8, 0x1d04));
-#endif
         if (!IsSubBrightnessTransitionActive(resources)) {
             DestroySkillEntriesPanel_ov013_02186fa0(arg0 + REGION_VALUE(0x1bc8, 0x1d04));
             ((SafeAllocator*)(arg0 + REGION_VALUE(0x7b4, 0x850)))->Reset();
@@ -214,7 +185,6 @@ extern "C" ARM void UpdateSkillPointAllocation_ov002_02168d54(char* arg0) {
     } else if (*(int*)(arg0 + REGION_VALUE(0x1a88, 0x1bc0)) == 0xb) {
         AwardScriptAccolades_ov002_021688f8(arg0);
     } else if (*(int*)(arg0 + REGION_VALUE(0x1a88, 0x1bc0)) == 0xc) {
-#if !defined(jpn)
         if (*(Struct_ov002_02168d54_8**)(arg0 + 0x2448) != NULL) {
             DestroyStringList_020727ec(*(Struct_ov002_02168d54_8**)(arg0 + 0x2448));
         }
@@ -223,7 +193,6 @@ extern "C" ARM void UpdateSkillPointAllocation_ov002_02168d54(char* arg0) {
             ClearNounTable_020e5280(*(void**)(arg0 + 0x244c));
         }
         *(void**)(arg0 + 0x244c) = NULL;
-#endif
         ((SafeAllocator*)(arg0 + REGION_VALUE(0x7c8, 0x864)))->Reset();
         *(char**)(arg0 + REGION_VALUE(0x2298, 0x2468)) = (char*)((SafeAllocator*)(arg0 + REGION_VALUE(0x7c8, 0x864)))->Allocate(0x44c);
         InitAccoladeDisplay_ov023_021eb138(*(char**)(arg0 + REGION_VALUE(0x2298, 0x2468)), 7);

@@ -91,12 +91,8 @@ struct Struct_ov004_0216920c_2 {
 struct Struct_ov004_0216920c_3 { char unknown_0_[0x30]; };
 
 struct Struct_ov004_0216920c_4 {
-#if defined(jpn)
-    char unknown_0_[0x10];
-#else
     struct Struct_ov004_0216920c_3 nameBuffers_0_[8];
     char unknown_180_[0x10];
-#endif
     struct Struct_ov004_0216920c_2* pPalsList_190_;
     char unknown_194_[4];
     unsigned char isOwnRecordsShown_198_;
@@ -123,21 +119,6 @@ extern "C" void SetMenuWindowPageNumbers_ov023_021f6630(int, int, short, short);
 
 extern struct Struct_ov004_0216920c_4* gPalsMenu_ov004_02171030;
 
-#if defined(jpn)
-extern "C" Struct_ov004_0216920c_8* func_ov004_02168f08(void*, int);
-extern "C" void func_ov004_02168ed8(void*, int, int);
-extern "C" void func_ov004_02168eac(void*, int, int);
-struct Struct_ov004_0216920c_6 {
-    char unknown_0_[0x104];
-    short page_104_;
-    short pageCount_106_;
-};
-extern "C" Struct_ov004_0216920c_6* func_ov004_02168fa4(void*, int);
-extern "C" void RedrawMenuWindow_ov023_021f809c(void*, void*);
-#define func_ov023_021f6524 func_ov004_02168f08
-#define func_ov023_021f6600 func_ov004_02168ed8
-#define func_ov023_021f65d4 func_ov004_02168eac
-#endif
 
 // USA: RefreshPalsList_ov004_0216920c
 extern "C" ARM int RefreshPalsList_ov004_0216920c(struct Struct_ov004_0216920c_5* menu) {
@@ -156,13 +137,9 @@ extern "C" ARM int RefreshPalsList_ov004_0216920c(struct Struct_ov004_0216920c_5
         Struct_ov004_0216920c_8* minutesNumber = FindMenuNumber_ov004_02168a38(menu, i + 0xe0);
         struct Struct_ov004_0216920c* palRecord = &palsList->palRecords_4_[page * 8 + i];
         if (palRecord->isInUse_13_6_) {
-#if defined(jpn)
-            nameLabel->pText_20_ = palRecord->name_6_;
-#else
             struct Struct_ov004_0216920c_3* nameBuffer = &gPalsMenu_ov004_02171030->nameBuffers_0_[i];
             func_02042764(palRecord->name_6_, nameBuffer, 1);
             nameLabel->pText_20_ = nameBuffer;
-#endif
             hoursNumber->inline_ov004_0216920c_29(palRecord->sharedTimeHours_12_0_);
             minutesNumber->inline_ov004_0216920c_29(palRecord->sharedTimeMinutes_11_);
             minutesNumber->isZeroPadded_3d_ = 1;
@@ -193,16 +170,7 @@ extern "C" ARM int RefreshPalsList_ov004_0216920c(struct Struct_ov004_0216920c_5
     Struct_ov004_0216920c_8* firstNameLabel = FindMenuTextLabel_ov004_02168a6c(menu, 0xc8);
     firstNameLabel->inline_ov004_0216920c_47(0xd);
     firstNameLabel->inline_ov004_0216920c_4(0xd);
-#if defined(jpn)
-    Struct_ov004_0216920c_6* window = func_ov004_02168fa4(menu, 0x14);
-    if (window) {
-        window->page_104_ = page;
-        window->pageCount_106_ = pageCount;
-        RedrawMenuWindow_ov023_021f809c(window, menu);
-    }
-#else
     SetMenuWindowPageNumbers_ov023_021f6630((int)menu, 0x14, page, pageCount);
-#endif
     if (menu->pCallbacks_1b4_ != 0 && menu->callbackCount_1b8_ > 0xf) {
         menu->defaultCallback_1be_ = 0xf;
     }

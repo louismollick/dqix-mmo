@@ -16,11 +16,7 @@ extern "C" ARM void func_ov003_0217545c(void* arg0) {
 	char var4, var5, var6, var7;
 	short var8;
 
-#if defined(jpn)
-    enum { Enum_ov003_0217545c_2204 = 0x818 };
-#else
     enum { Enum_ov003_0217545c_2204 = 0x89c };
-#endif
 	var0 = *(struct MenuLayout_0207fdcc_2**)((char*)arg0 + Enum_ov003_0217545c_2204);
 	var1 = FindMenuLayoutWindow_02081da8(var0, 10);
 	if (var1 == NULL) return;
@@ -29,12 +25,7 @@ extern "C" ARM void func_ov003_0217545c(void* arg0) {
 	var2 = *(short*)((char*)var1 + 0xae);
 	var3 = *(short*)((char*)var1 + 0xac);
 
-#if defined(jpn)
-    var4 = 8;
-    var5 = 0x41;
-#else
 	func_ov003_02173f08(&var4, &var5, &var6, &var7);
-#endif
 
 	{
 		short var9 = var2 << 3;

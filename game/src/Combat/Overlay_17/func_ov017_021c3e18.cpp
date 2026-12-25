@@ -1,20 +1,10 @@
-#if defined(jpn)
-enum { Enum_ov017_021c3e18_32608 = 0x7c8c };
-#else
 enum { Enum_ov017_021c3e18_32608 = 0x7f60 };
-#endif
 
 #include <globaldefs.h>
 #include "GameState/GameState.h"
 #include "Resource/GameResources.h"
 
-#if defined(jpn)
-#define func_ov017_021b8468 func_ov017_021b8978
-#endif
 
-#if defined(jpn)
-#define func_0202ae18 func_0202a9d0
-#endif
 
 struct Struct_ov017_021c3e18 {
     int unknown_0_;
@@ -78,7 +68,3 @@ extern "C" ARM void SendPartyPositions_ov017_021c3e18(unsigned char isMoveInstan
     }
 }
 
-void force_emission_of_vector3_copy_assignment_operator(Vector3fix* a)
-{
-    *a = *a;
-}

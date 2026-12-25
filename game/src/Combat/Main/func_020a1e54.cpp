@@ -1,8 +1,5 @@
 #include <globaldefs.h>
 
-#if defined(jpn)
-#define func_020a1e54 func_020a3bcc
-#endif
 
 extern "C" void LoadOverlay_020a1940(int);
 extern volatile unsigned char gOverlayStacks_02109da4;

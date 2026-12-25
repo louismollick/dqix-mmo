@@ -7,11 +7,7 @@ extern Struct_ov023_021fdaa8 data_ov023_021fdaa8[];
 
 // USA: func_ov023_021dfb4c
 extern "C" ARM void func_ov023_021dfb4c(void* arg0) {
-#if defined(jpn)
- enum {Enum_ov023_021dfb4c_1906=0x6ee, Enum_ov023_021dfb4c_1904=0x6ec, Enum_ov023_021dfb4c_1908=0x6f0, Enum_ov023_021dfb4c_1915=0x6f7, Enum_ov023_021dfb4c_1947=0x717, Enum_ov023_021dfb4c_1844=0x6b0, Enum_ov023_021dfb4c_1848=0x6b4, Enum_ov023_021dfb4c_1876=0x6d0};
-#else
  enum {Enum_ov023_021dfb4c_1906=0x772, Enum_ov023_021dfb4c_1904=0x770, Enum_ov023_021dfb4c_1908=0x774, Enum_ov023_021dfb4c_1915=0x77b, Enum_ov023_021dfb4c_1947=0x79b, Enum_ov023_021dfb4c_1844=0x734, Enum_ov023_021dfb4c_1848=0x738, Enum_ov023_021dfb4c_1876=0x754};
-#endif
     short var0 = *(short*)((char*)arg0 + Enum_ov023_021dfb4c_1906);
     short var1 = *(short*)((char*)arg0 + Enum_ov023_021dfb4c_1904);
     if (var1 != var0) {

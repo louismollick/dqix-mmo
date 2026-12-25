@@ -1,13 +1,4 @@
-#if defined(jpn)
-#define R(j,u) (j)
-#define data_ov009_0218ab9c data_ov009_0218bb04
-#define func_ov009_02188604 func_ov009_021893c4
-#else
 #define R(j,u) (u)
-#endif
-#if defined(jpn)
-extern "C" int func_ov009_02185c58(void*);
-#endif
 #include <globaldefs.h>
 #include "GameState/GameState.h"
 
@@ -108,8 +99,5 @@ extern "C" ARM int func_ov009_02184a18(Struct_ov009_021842a0_2* arg0)
         return 0;
     (arg0->*var2.unknown_0_[arg0->step_c58_])();
     func_ov009_02184d70(arg0);
-#if defined(jpn)
-    func_ov009_02185c58((char*)arg0 + 0xdc);
-#endif
     return arg0->step_c58_ == 12;
 }

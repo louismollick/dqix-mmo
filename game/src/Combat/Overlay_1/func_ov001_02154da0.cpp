@@ -11,11 +11,7 @@ extern "C" void StartColorFadeToClear_020708c8(struct Struct_020708c8* colorFade
 struct GameResources;
 void SetBrightness(GameResources*, int, int);
 
-#if defined(jpn)
-enum { Enum_ov001_02154da0_6590 = 0x17ee };
-#else
 enum { Enum_ov001_02154da0_6590 = 0x19be };
-#endif
 
 // USA: CloseMessageWindowAndBlackOut_ov001_02154da0
 extern "C" ARM void CloseMessageWindowAndBlackOut_ov001_02154da0() {

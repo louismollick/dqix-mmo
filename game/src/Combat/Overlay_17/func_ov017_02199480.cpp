@@ -1,10 +1,6 @@
 #include <globaldefs.h>
 
-#if defined(jpn)
-enum { Enum_ov017_02199480_14012 = 0x34ac };
-#else
 enum { Enum_ov017_02199480_14012 = 0x36bc };
-#endif
 
 extern "C" void func_020a87cc(void);
 

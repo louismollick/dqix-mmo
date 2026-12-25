@@ -1,17 +1,9 @@
 #include <globaldefs.h>
 #include "Combat/BattleHeapOwner.h"
 #include "Graphics/OBJSpriteSet.h"
-#if defined(jpn)
-#define data_ov003_02180cc8 data_ov003_0217ef40
-#endif
 extern "C" void InitYesNoWindow_020e2490(YesNoWindow_020e2490*, int, int, void*, SafeAllocator*, int, unsigned char);
 extern unsigned int data_ov003_02180cc8[2];
 
-#if defined(jpn)
-extern char data_ov003_0217ece4[];
-char *data_ov003_0217ece0 = data_ov003_0217ece4;
-char data_ov003_0217ece4[] = "\x82\xbb\x82\xa4\x82\xd1\x82\xc8\x82\xb5";
-#endif
 
 // USA: func_ov003_02173f70
 extern "C" ARM void func_ov003_02173f70(Struct_ov003_02173f70* arg0, SafeAllocator* arg1) {
@@ -21,19 +13,10 @@ extern "C" ARM void func_ov003_02173f70(Struct_ov003_02173f70* arg0, SafeAllocat
         arg0->unknown_89c_ = static_cast<MenuLayout_0207f7f0*>(arg1->Allocate(sizeof(MenuLayout_0207f7f0)));
         arg0->unknown_82c_ = static_cast<SpriteAnimationList_02043368*>(arg1->Allocate(8));
         arg0->unknown_0_ = static_cast<YesNoWindow_020e2490*>(arg1->Allocate(0x24));
-#if defined(jpn)
-        InitYesNoWindow_020e2490(arg0->unknown_0_, 0, 1, arg0->unknown_82c_, arg1, 3, 0x40);
-        static unsigned int sizes[6] = {0, 0x1800, 0x1e00, 0x400, 0x9800, 0x6000};
-#else
         InitYesNoWindow_020e2490(arg0->unknown_0_, 0, 1, arg0->unknown_82c_, arg1, 4, 0x40);
         static unsigned int sizes[6] = {0, 0x2800, 0x1e00, 0x400, 0x9800, 0x6000};
-#endif
         if (!(data_ov003_02180cc8[1] & 1)) {
-#if defined(jpn)
-            sizes[0] = 0x15c00;
-#else
             sizes[0] = 0x16a66;
-#endif
             data_ov003_02180cc8[1] |= 1;
         }
         for (unsigned char var0 = 0; var0 < 6; ++var0) {
@@ -58,9 +41,3 @@ extern "C" ARM void func_ov003_02173f70(Struct_ov003_02173f70* arg0, SafeAllocat
     }
 }
 
-#if defined(jpn)
-void force_data_into_file_section(void)
-{
-    data_ov003_0217ece0 = 0;
-}
-#endif

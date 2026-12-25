@@ -12,20 +12,12 @@ struct MenuLayout_02081164;
 struct Party_02086a04;
 
 struct Struct_ov003_0216201c {
-#if defined(jpn)
-    char unknown_0_[0x2a];
-#else
     char unknown1_0_[0x36];
-#endif
     short cursorTextId_36_;
 };
 
 struct Struct_ov003_02162f40_4 {
-#if defined(jpn)
-    char unknown_0_[0x228];
-#else
     char unknown1_0_[0x400];
-#endif
     unsigned int flags_400_;
 };
 
@@ -41,17 +33,10 @@ struct Struct_ov003_0216253c {
 };
 
 struct Struct_ov003_02154af4_3 {
-#if defined(jpn)
-    char unknown_0_[0x1f0];
-    char keyRepeat_308_[0x20c - 0x1f0];
-    Struct_ov003_0216201c *pMenuLayout_324_;
-    char unknown_210_[0x28c - 0x210];
-#else
     char unknown1_0_[0x308];
     char keyRepeat_308_[0x324 - 0x308];
     Struct_ov003_0216201c *pMenuLayout_324_;
     char unknown_328_[0x464 - 0x328];
-#endif
     unsigned int flags_464_;
     char unknown_468_[0x470 - 0x468];
     short *pCursorTextId_470_;
@@ -176,14 +161,7 @@ extern "C" ARM void UpdateRecruitFriendMenu_ov003_02162f40(Struct_ov003_02154af4
         ResetKeyRepeat_0208203c((KeyRepeat_02081f20_2 *) pattyMenu->keyRepeat_308_);
         pattyMenu->pCursorTextId_470_ = 0;
     } else if (step == 3) {
-#if defined(jpn)
         int partyLimit = 4;
-        if (pattyMenu->multiplayerRole_49e_ == 1) {
-            partyLimit = 3;
-        }
-#else
-        int partyLimit = 4;
-#endif
         pattyMenu->messageId_484_  = 0x16;
         pattyMenu->step_4a4_ = 4;
         int memberCount       = inline_ov003_02162f40()->memberCount_f7c_;
@@ -208,14 +186,7 @@ extern "C" ARM void UpdateRecruitFriendMenu_ov003_02162f40(Struct_ov003_02154af4
             if (joinAnswer == 1) {
                 CloseMenuLayoutWindows_0207fe44((MenuLayout_0207fe44 *) menuLayout);
                 pattyMenu->flags_464_ |= 0x80000;
-#if defined(jpn)
                 int joinPartyLimit = 4;
-                if (pattyMenu->multiplayerRole_49e_ == 1) {
-                    joinPartyLimit = 3;
-                }
-#else
-                int joinPartyLimit = 4;
-#endif
                 int currentMemberCount = inline_ov003_02162f40()->memberCount_f7c_;
                 int currentOutsidePartyCount = CountCharactersOutsideParty_ov003_02160b84(pattyMenu);
                 if (currentMemberCount + currentOutsidePartyCount < joinPartyLimit) {

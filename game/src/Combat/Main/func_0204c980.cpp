@@ -38,15 +38,9 @@ struct Struct_0204c980 {
 
 extern "C" void ClearTextWindowEntryRects_0204f0ec(char*);
 extern "C" void* GetMessageWindow_020421a0();
-#if defined(jpn)
-extern "C" void func_020474a8(void*, unsigned char, const char*, char*);
-extern "C" short func_0204f6a0(Struct_0204c980*, char*, int, unsigned char, unsigned char);
-extern "C" void func_0204daf8(Struct_0204c980*, char*, short);
-#else
 extern "C" void func_02046608(void*, unsigned char, const char*, char*, int, int, unsigned char);
 extern "C" short func_0204e3e0(Struct_0204c980*, char*, int, unsigned char, unsigned char, unsigned char);
 extern "C" void func_0204cd60(Struct_0204c980*, char*, short, short);
-#endif
 typedef void (*Type_0204c980)(const void*, unsigned int, unsigned int);
 
 inline int inline_0204c980(int arg0, int arg1) { return ((int)GetCharVRAMLoadProc(arg1, arg0)); }
@@ -54,19 +48,9 @@ inline int inline_0204c980(int arg0, int arg1) { return ((int)GetCharVRAMLoadPro
 inline int inline_0204c980_2(Struct_0204c980_2* arg0) { return arg0->unknown_1c_4_; }
 
 // USA: func_0204c980
-#if defined(jpn)
-extern "C" ARM void func_0204d790(Struct_0204c980* arg0, const char* arg1, unsigned int arg2, int arg3, unsigned char arg4, unsigned char arg5) {
-#else
 extern "C" ARM void func_0204c980(Struct_0204c980* arg0, const char* arg1, unsigned int arg2, int arg3, unsigned char arg4, unsigned char arg5, unsigned char arg6) {
-#endif
     if (arg0->pBGLayer_4_ && arg0->pCharacterData_8_ && arg1) {
         ClearTextWindowEntryRects_0204f0ec((char*)arg0);
-#if defined(jpn)
-        char var0[0x800] = {};
-        func_020474a8(GetMessageWindow_020421a0(), arg0->fontSize_c7_, arg1, var0);
-        short var1 = func_0204f6a0(arg0, var0, arg3, arg4, arg5);
-        func_0204daf8(arg0, var0, var1);
-#else
         int var2 = arg0->width_a8_ * 8;
         if (!(arg0->flags_c5_ & 0x10)) var2 -= 4;
         if (arg5) var2 = 256;
@@ -74,7 +58,6 @@ extern "C" ARM void func_0204c980(Struct_0204c980* arg0, const char* arg1, unsig
         func_02046608(GetMessageWindow_020421a0(), arg0->fontSize_c7_, arg1, var3, var2, arg0->unknown_b0_, arg6);
         short var4 = func_0204e3e0(arg0, var3, arg3, arg4, arg5, arg6);
         func_0204cd60(arg0, var3, var4, arg6);
-#endif
         arg0->characterDataOffset_a0_ = arg2;
         Type_0204c980 var5 = (Type_0204c980)inline_0204c980(inline_0204c980_2(arg0->pBGLayer_4_), arg0->pBGLayer_4_->unknown_1c_0_);
         CleanInvalidateCacheRange((const void*)(arg0->pCharacterData_8_), arg0->characterDataSize_a4_);

@@ -24,9 +24,7 @@ struct Struct_ov016_0218f16c {
     char unknown_70_[0x2c];
     unsigned int readFrameCount_9c_;
     unsigned int decodedFrameCount_a0_;
-#if !defined(jpn)
     int unknown_a4_;
-#endif
     unsigned int pictureBufferCount_a8_;
     unsigned int unknown_ac_[6];
     unsigned int frameReadIndex_c4_;

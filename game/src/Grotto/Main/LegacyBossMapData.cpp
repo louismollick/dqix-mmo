@@ -55,16 +55,12 @@ void DetailedTreasureMapData::LegacyBossMapData::Populate(
                 alternateVersionIDs_[j] = readAlternates[j];
             VectorizedInvertedMemcpy(dataPtr + readOffset, bossName_, readStringLen);
             bossName_[readStringLen] = '\0';
-#if defined(jpn)
-            break;
-#endif
         }
 
         readOffset += readStringLen;
 // in international versions, the binary file also stores strings such as
 // "Baramos's Map", presumably because grammatical differences between multiple
 // languages would be painful to implement in code
-#if defined(usa) 
         TMAPLANGDATA_READ(readOffset, &readUnknown, 2);
         TMAPLANGDATA_READ(readOffset, &readStringLen, 2);
 
@@ -75,7 +71,6 @@ void DetailedTreasureMapData::LegacyBossMapData::Populate(
             break;
         }
         readOffset += readStringLen;
-#endif
     }
 
     if (bossMonsterID_ == 0)
@@ -84,36 +79,19 @@ void DetailedTreasureMapData::LegacyBossMapData::Populate(
     level_ = newLevel;
     minTurns_ = newMinTurns;
 
-#if defined(usa)
     sprintf(mapNameNoLevel_v2_, "%s", mapNameNoLevel_);
     strcpy(seeminglyEmptyBuffer_, "");
     sprintf(mapLevelString_, "%s%d", GetGameString(GameString_Lv), level_);
     sprintf(topScreenName_, "%s %s", mapNameNoLevel_, mapLevelString_);
     sprintf(popupName_, "%s %s", bossName_, mapLevelString_);
-#elif defined(jpn)
-    char bossNameUndecorated[256];
-
-    RemoveFurigana(bossName_, bossNameUndecorated);
-    sprintf(mapNameNoLevel_, "%sÇÃínê}", bossNameUndecorated);
-    sprintf(bossNameGenitive_, "%sÇÃ", bossName_);
-    strcpy(fixedStringChizu_, "[ínê}/ÇøÇ∏]");
-    strcpy(mapLevelString_, "");
-    sprintf(mapLevelString_, JPSTRING_LV "%d", level_);
-    sprintf(topScreenName_, "%s<W=3>%s", mapNameNoLevel_, mapLevelString_);
-    sprintf(popupName_, "%s" JPSTRING_LV "%dÇÃ[ä‘/Ç‹]", bossName_, level_);
-#endif
 }
 
 // USA: func_020a451c
 // JPN: func_020a62c8
 void DetailedTreasureMapData::LegacyBossMapData::WriteMapLevelString()
 {
-#if defined(usa)
     const char* lvlPrefix = GetGameString(GameString_Lv);
     sprintf(mapLevelString_, "%s%d", lvlPrefix, level_);
-#elif defined(jpn)
-    sprintf(mapLevelString_, JPSTRING_LV "%d", level_);
-#endif
 }
 
 // USA: func_020a454c

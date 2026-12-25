@@ -42,11 +42,7 @@ extern "C" struct TextWindow_0205d0e0* FindTextWindow_0205d81c(struct TextWindow
 extern "C" void func_ov000_0217a19c(struct Struct_ov000_02179f94* arg0, void* arg1);
 extern "C" void ConfigureBattleMenuCursors_ov000_0217c638(struct Struct_ov000_02179f94* battleUI, int panelCount, int enemyTargetCount);
 extern "C" void BuildCoOpDeGraceMenuText_ov000_0217a2dc(struct Struct_ov000_02179f94* battleUI, void* panel, void* text);
-#if defined(jpn)
-extern "C" void OpenTextWindow_0205d304(struct TextWindowManager_0205d81c* windowManager, void* text, int arg2, int isVerticallyCentered, int hasPageArrows, int isSizedToText, int margins);
-#else
 extern "C" void OpenTextWindow_0205d304(struct TextWindowManager_0205d81c* windowManager, void* text, int arg2, int isVerticallyCentered, int hasPageArrows, int isSizedToText, int margins, int font);
-#endif
 
 static inline short inline_ov000_02179f94(const struct TextWindow_0205d0e0* arg0) { return arg0->unknown_aa_; }
 static inline short inline_ov000_02179f94_2(const struct TextWindow_0205d0e0* arg0) { return arg0->tileX_ac_; }
@@ -60,33 +56,16 @@ extern "C" ARM void func_ov000_02179f94(struct Struct_ov000_02179f94* arg0, void
     var0->unknown_a0_ = 0x16;
     var0->unknown_a2_ = 6;
     var0->unknown_a4_ = 5;
-#if defined(jpn)
-    var0->unknown_a6_ = 6;
-#else
     var0->unknown_a6_ = 5;
-#endif
     var0->unknown_a8_ = 0xc;
-#if defined(jpn)
-    var0->unknown_aa_ = 0xa;
-#else
     var0->unknown_aa_ = 8;
-#endif
     var0->unknown_ac_ = 0xa;
     var0->unknown_ae_ = 0xe;
     var0->unknown_b1_ = 0x17;
-#if defined(jpn)
-    void* var1 = *(void**)(GetMessageWindow_020421a0() + 0x28);
-    memset(var1, 0, 0x800);
-#else
     void* var1 = *(void**)(GetMessageWindow_020421a0() + 0x5c);
     memset(var1, 0, 0x960);
-#endif
     BuildCoOpDeGraceMenuText_ov000_0217a2dc(arg0, arg1, var1);
-#if defined(jpn)
-    OpenTextWindow_0205d304(var0, var1, 0, 1, 0, 1, 0);
-#else
     OpenTextWindow_0205d304(var0, var1, 0, 1, 0, 1, 0, 0);
-#endif
     struct TextWindow_0205d0e0* var2 = FindTextWindow_0205d81c(var0, 0x18);
     if (var2 == 0) {
         return;

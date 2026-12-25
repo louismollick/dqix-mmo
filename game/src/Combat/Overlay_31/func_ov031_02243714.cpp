@@ -35,11 +35,7 @@ extern "C" ARM int func_ov031_02243714(char* arg0) {
 	*(int*)(arg0 + 0x388) = var1;
 	*(int*)(arg0 + 0x38c) = var2;
 	void* var4 = ((SafeAllocator*)arg0)->Allocate(0x38);
-#if defined(jpn)
-	*(void**)((char*)&data_ov031_02291e04 + 0x2c) = var4;
-#else
 	*(void**)((char*)&data_ov031_02291e04 + 0x28) = var4;
-#endif
 	if (var4 == 0) return 2;
 	memset(var4, 0, 0x38);
 	((BackgroundLoader*)((struct Struct_020534ac*)var3))->GetLoadedFileByID((int)(*(int*)(arg0 + 0x3a0)), (void**)(&var1), (unsigned int*)(&var2));

@@ -1,12 +1,7 @@
 #include <globaldefs.h>
 
-#if defined(jpn)
-#define REGION_FIELD_0 0x924
-#define REGION_FIELD_1 0x4ec
-#else
 #define REGION_FIELD_0 0xb44
 #define REGION_FIELD_1 0x6fc
-#endif
 
 
 struct Struct_ov017_021b146c;

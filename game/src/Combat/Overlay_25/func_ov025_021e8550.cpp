@@ -1,10 +1,6 @@
 #include <globaldefs.h>
 
-#if defined(jpn)
-enum { Enum_ov025_021e8550_6400 = 0x1800, Enum_ov025_021e8550_218 = 0x0 };
-#else
 enum { Enum_ov025_021e8550_6400 = 0x1900, Enum_ov025_021e8550_218 = 0xda };
-#endif
 
 extern "C" int GetMessageWindow_020421a0(void);
 

@@ -3,21 +3,9 @@
 #include "std_library_functions.h"
 #include "Resource/Brightness.h"
 
-#if defined(jpn)
-#define func_020d6c00 func_020d8608
-#endif
 
-#if defined(jpn)
-#define func_0205ec34 func_0205ff20
-#endif
 
-#if defined(jpn)
-#define func_0202ae24 func_0202a9dc
-#endif
 
-#if defined(jpn)
-#define func_0202ae18 func_0202a9d0
-#endif
 
 
 struct Struct_ov017_021c37a4_6 {
@@ -36,11 +24,7 @@ struct Struct_ov017_021c37a4_8 {
     char unknown_0_[0x130];
     Struct_ov017_021c37a4_7* pStatus_130_;
     char* pBaseStats_134_;
-#if defined(jpn)
-    char unknown_138_[0x180 - 0x138];
-#else
     char unknown1_138_[0x18c - 0x138];
-#endif
     unsigned int flags_18c_;
 };
 
@@ -53,17 +37,9 @@ struct Struct_ov017_021c37a4_9 {
 };
 
 struct Struct_ov017_021c37a4_10 {
-#if defined(jpn)
-    char unknown_0_[0x5a6c];
-#else
     char unknown1_0_[0x5ccc];
-#endif
     unsigned int requestFlags_5ccc_;
-#if defined(jpn)
-    char unknown_5a70_[0x7280 - 0x5a70];
-#else
     char unknown_5cd0_[0x74c0 - 0x5cd0];
-#endif
     Struct_ov017_021c37a4_9 receiveSlots_74c0_[3];
     char unknown_74de_[0x7e74 - 0x74de];
     int savedReturnZoneId_7e74_;
@@ -83,26 +59,14 @@ struct Struct_ov017_021c37a4_2 {
 };
 
 struct Struct_ov017_021c37a4_3 {
-#if defined(jpn)
-    char unknown_0_[0x1b64];
-#else
     char unknown1_0_[0x64];
-#endif
     unsigned short unknown_64_;
 };
 
 struct Struct_ov017_021c37a4_4 {
-#if defined(jpn)
-    char unknown_0_[0x860];
-#else
     char unknown1_0_[0x2340];
-#endif
     Struct_ov017_021c37a4_3 unknown_2340_;
-#if defined(jpn)
-    char unknown_23c6_[0x2860 - 0x23c6];
-#else
     char unknown_23a6_[0x2820 - 0x23a6];
-#endif
     unsigned char isVisitedMarkingSuppressed_2820_;
     Struct_ov017_021c37a4_3* inline_ov017_021c37a4() { return &unknown_2340_; }};
 
@@ -112,11 +76,7 @@ struct Struct_02109bf4_11 {
 };
 
 struct Struct_ov017_021c37a4_5 {
-#if defined(jpn)
-    char unknown_0_[0x1790];
-#else
     char unknown1_0_[0x1962];
-#endif
     unsigned char isDisplayWindowEnabled_1962_;
 };
 
@@ -213,11 +173,7 @@ extern "C" ARM void EndLocalWirelessSession_ov017_021c37a4(void) {
     int isGuest = IsLocalWirelessGuest_0202c540(wireless);
     int wirelessState = GetLocalWirelessState_0202ba00((int*)wireless);
     int playerCount = wireless->playerCount_100d_;
-#if defined(jpn)
-    char nameBuffer[0xb];
-#else
     char nameBuffer[0x30];
-#endif
     unsigned char questBits[0x1a];
     Struct_ov017_021c37a4_2 protagonistObjectMove;
     Struct_ov017_021c37a4_2 emptySlotObjectMove;
@@ -226,17 +182,9 @@ extern "C" ARM void EndLocalWirelessSession_ov017_021c37a4(void) {
         AddElapsedPlayTime_020ac4f8(1);
     }
 
-#if !defined(jpn)
     __clear(nameBuffer, 0x30);
-#endif
     if (isGuest) {
-#if defined(jpn)
-        Struct_ov017_021c37a4_8* firstPartyMember = (Struct_ov017_021c37a4_8*)gameState->GetPartyMemberByIndex(0);
-        memset(nameBuffer, 0, sizeof(nameBuffer));
-        char* baseStats = firstPartyMember->pBaseStats_134_;
-#else
         char* baseStats = ((Struct_ov017_021c37a4_8*)gameState->GetPartyMemberByIndex(0))->pBaseStats_134_;
-#endif
         memcpy(nameBuffer, baseStats, strlen(baseStats));
         ClearPitfallZoneIdAndPositions_02012084((unsigned char*)gameState);
         func_02011af0(gameState);
@@ -247,9 +195,7 @@ extern "C" ARM void EndLocalWirelessSession_ov017_021c37a4(void) {
     func_020d84e0();
     StopLocalWireless_0202b0f4(wireless);
     ResetLocalWirelessPacketQueue_0205e22c(packetQueue);
-#if !defined(jpn)
     wireless->unknown_1029_ &= ~0x10;
-#endif
 
     for (int i = 0; i < 4; i++) {
         if (i == GetProtagonistObjectIndex_020100a8(gameState)) {

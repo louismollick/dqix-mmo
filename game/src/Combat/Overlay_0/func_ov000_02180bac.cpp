@@ -2,9 +2,6 @@
 #include "Graphics/BGLayer.h"
 #include "Graphics/OBJSpriteSet.h"
 
-#if defined(jpn)
-#define func_0202ae18 func_0202a9d0
-#endif
 
 struct Struct_0204bbb4;
 extern "C" int* func_0202ae18(void);
@@ -33,11 +30,7 @@ struct Struct_ov000_02180bac_2 {
     char unknown_8c4_[0x930 - 0x8c4];
     int unknown_930_;
     int unknown_934_;
-#if defined(jpn)
-    char unknown_938_[0x1faa - 0x938];
-#else
     char unknown1_938_[0x1d72 - 0x938];
-#endif
     unsigned short unknown_1d72_;
 };
 
@@ -48,11 +41,7 @@ extern "C" ARM void func_ov000_02180bac(struct Struct_ov000_02180bac_2* arg0) {
         struct Struct_ov000_02180bac* var0 = &arg0->unknown_170_[19];
         var0->unknown_14_ = arg0->unknown_930_ << 12;
         var0->unknown_18_ = 0x2000;
-#if defined(jpn)
-        var0->unknown_22_ = 0x44;
-#else
         var0->unknown_22_ = 0x48;
-#endif
         var0->unknown_26_ = 1;
         ((OBJSpriteSet*)(arg0->unknown_11c_))->DrawMetatile((OBJSpriteSet::Metatile*)(var0));
     }
@@ -65,11 +54,7 @@ extern "C" ARM void func_ov000_02180bac(struct Struct_ov000_02180bac_2* arg0) {
         }
         var2->unknown_14_ = 0xc8000;
         var2->unknown_18_ = gWirelessMenuSpriteYPositions_ov000_021836a0[var3] << 12;
-#if defined(jpn)
-        var2->unknown_22_ = 0x78;
-#else
         var2->unknown_22_ = 0;
-#endif
         var2->unknown_26_ = 0;
         ((OBJSpriteSet*)(arg0->unknown_11c_))->DrawMetatile((OBJSpriteSet::Metatile*)(var2));
     }

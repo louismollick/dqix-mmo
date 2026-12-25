@@ -4,20 +4,10 @@
 #include "GameState/GameState.h"
 #include "Input/Input.h"
 
-#if defined(jpn)
-#define func_0205ec34 func_0205ff20
-#endif
-
-#if defined(jpn)
-#define func_02053c6c func_02054fe4
-#endif
 
 
-#if defined(jpn)
-enum { Enum_ov003_02178910_0 = 0x84, Enum_ov003_02178910_54 = 0x2a };
-#else
+
 enum { Enum_ov003_02178910_0 = 0, Enum_ov003_02178910_54 = 0x36 };
-#endif
 
 struct Struct_0203d028_2 {
     int unknown_0_;

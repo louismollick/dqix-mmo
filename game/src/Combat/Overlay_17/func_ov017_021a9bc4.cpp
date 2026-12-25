@@ -1,12 +1,7 @@
 #include <globaldefs.h>
 
-#if defined(jpn)
-#define REGION_FIELD_0 0x30c
-#define REGION_FIELD_1 0x29e
-#else
 #define REGION_FIELD_0 0x26c
 #define REGION_FIELD_1 0x4de
-#endif
 
 #include "GameState/GameState.h"
 

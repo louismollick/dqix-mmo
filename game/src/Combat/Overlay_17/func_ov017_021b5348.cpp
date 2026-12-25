@@ -1,16 +1,9 @@
-#if defined(jpn)
-enum { Enum_ov017_021b5348_68 = 0x40, Enum_ov017_021b5348_772 = 0x300, Enum_ov017_021b5348_776 = 0x304 };
-#else
 enum { Enum_ov017_021b5348_68 = 0x44, Enum_ov017_021b5348_772 = 0x304, Enum_ov017_021b5348_776 = 0x308 };
-#endif
 
 #include <globaldefs.h>
 #include "Filesystem/BackgroundLoader.h"
 #include "GameState/GameState.h"
 
-#if defined(jpn)
-#define func_0202ae18 func_0202a9d0
-#endif
 
 extern "C" void* func_0202ae18(void);
 struct Struct_020534ac_2;

@@ -11,15 +11,9 @@ struct RepeatedKey_02081ee4_2;
 struct BGLayer_02020cb8;
 
 struct Struct_ov003_02174114 {
-#if defined(jpn)
-    char unknown_0_[0x28];
-    int pTextBuffer_5c_;
-    char unknown_2c_[0x868 - 0x2c];
-#else
     char unknown1_0_[0x5c];
     int pTextBuffer_5c_;
     char unknown_60_[0x998 - 0x60];
-#endif
     int isOpen_998_;
     int textSoundType_99c_;
 };
@@ -40,11 +34,7 @@ struct Struct_ov003_02174114_3 {
     unsigned char isSubSaved_35_;
     char unknown_36_[2];
     int savedMainScreenLayers_38_;
-#if defined(jpn)
-    char unknown_3c_[0x7d8 - 0x3c - 0x84];
-#else
     char unknown1_3c_[0x7d8 - 0x3c];
-#endif
     char spriteSet_7d8_[0x830 - 0x7d8];
     int pMetatiles_830_;
     char shopData_834_[0x88c - 0x834];
@@ -90,11 +80,7 @@ struct Struct_ov003_02174114_3 {
 };
 
 extern "C" Struct_ov003_02174114 *GetMessageWindow_020421a0(void);
-#if defined(jpn)
-extern "C" void StartMessage_0204500c(Struct_ov003_02174114 *, int, int);
-#else
 extern "C" void StartMessage_0204500c(Struct_ov003_02174114 *, int, int, int);
-#endif
 extern "C" void SaveMainBGControl_02074af4(void *);
 extern "C" void InitItemInfoPanel_ov023_021dc134(void *, int, int);
 extern "C" void func_ov003_02174408(Struct_ov003_02174114_4 *);
@@ -103,22 +89,14 @@ extern "C" void InitTextWindow_0204c684(void *);
 extern "C" unsigned char GetOwnPartyOrder_02011494(char *, void *);
 extern "C" GameObject *GetPartyMemberBaseByIndex_0200ff1c(GameState *, int);
 
-#if defined(jpn)
-#define FIGHTER_OFF_02174114 0x144
-#else
 #define FIGHTER_OFF_02174114 0x150
-#endif
 
 // USA: InitShop_ov003_02174114
 extern "C" ARM void InitShop_ov003_02174114(Struct_ov003_02174114_3 *shop) {
     Struct_ov003_02174114 *messageWindow = GetMessageWindow_020421a0();
     int messageText             = messageWindow->pTextBuffer_5c_;
     shop->savedTextSoundType_ff0_       = messageWindow->textSoundType_99c_;
-#if defined(jpn)
-    StartMessage_0204500c(messageWindow, messageText, 0);
-#else
     StartMessage_0204500c(messageWindow, messageText, 0, 0xe3);
-#endif
     messageWindow->isOpen_998_ = 1;
     messageWindow->textSoundType_99c_ = shop->savedTextSoundType_ff0_;
 
@@ -147,11 +125,7 @@ extern "C" ARM void InitShop_ov003_02174114(Struct_ov003_02174114_3 *shop) {
     shop->ticks_fe0_     = 0;
     shop->cursorMoveFlags_fe4_     = 0;
     shop->unknown_fe8_     = 0;
-#if defined(jpn)
-    shop->loadTaskId_fec_     = 0;
-#else
     shop->loadTaskId_fec_     = -1;
-#endif
     shop->pCharacterData_ff4_     = 0;
     shop->pCursorTextId_ff8_     = 0;
     shop->cursorMarkWindowId_ffc_     = -1;

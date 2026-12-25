@@ -30,11 +30,7 @@ struct Struct_ov000_0217c158_3 {
     short unknown_2c_;
     char unknown_2e_[0x38 - 0x2e];
     Struct_ov000_0217c158* unknown_38_;
-#if defined(jpn)
-    char unknown_3c_[0x430 - 0x3c];
-#else
     char unknown1_3c_[0x3f0 - 0x3c];
-#endif
     Struct_ov000_0217c158_2* unknown_3f0_[0x10];
 };
 

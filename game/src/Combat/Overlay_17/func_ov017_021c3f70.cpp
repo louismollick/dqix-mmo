@@ -16,6 +16,6 @@ extern "C" ARM void func_ov017_021c3f70(unsigned short arg0) {
     struct Struct_ov017_021c3f70* var1 = (struct Struct_ov017_021c3f70*)GetParty_02010828(var0);
     int var2;
     for (var2 = 0; var2 < var1->unknown_f7c_; var2++) {
-        ((void (*)(int, unsigned short))func_ov017_021cbeb0)(var1->unknown_f78_[var2], arg0);
+        func_ov017_021cbeb0(var1->unknown_f78_[var2], arg0);
     }
 }

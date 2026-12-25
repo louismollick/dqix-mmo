@@ -9,11 +9,7 @@ struct Struct_ov017_021cf4e8 { unsigned short unknown_0_0_:4; unsigned short unk
 
 // USA: func_ov017_021cf4e8
 extern "C" ARM void func_ov017_021cf4e8(void* arg0, unsigned char* arg1, unsigned char* arg2, unsigned char* arg3) {
-#if defined(jpn)
- enum {Enum_ov017_021cf4e8_3958=0xca2, Enum_ov017_021cf4e8_3962=0xca6, Enum_ov017_021cf4e8_180=0x204, Enum_ov017_021cf4e8_17408=0x4000};
-#else
  enum {Enum_ov017_021cf4e8_3958=0xf76, Enum_ov017_021cf4e8_3962=0xf7a, Enum_ov017_021cf4e8_180=0xb4, Enum_ov017_021cf4e8_17408=0x4400};
-#endif
     int var0 = arg1[4] <= 3;
     if (var0) {
         unsigned char* var1 = arg2 + arg1[4] + 0x7000;

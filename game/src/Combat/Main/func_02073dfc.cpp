@@ -1,10 +1,6 @@
 #include <globaldefs.h>
 
-#if defined(jpn)
-enum { Enum_02073dfc_348 = 0x150, Enum_02073dfc_352 = 0x154 };
-#else
 enum { Enum_02073dfc_348 = 0x15c, Enum_02073dfc_352 = 0x160 };
-#endif
 #include "GameState/GameState.h"
 
 struct Struct_02073dfc { int unknown_0_; int unknown_4_; int unknown_8_; };
@@ -39,7 +35,3 @@ extern "C" ARM int func_02073dfc(unsigned short* arg0, struct Position_02028460_
     return 0;
 }
 
-void force_emission_of_vector3_copy_assignment_operator(Vector3fix* a)
-{
-    *a = *a;
-}

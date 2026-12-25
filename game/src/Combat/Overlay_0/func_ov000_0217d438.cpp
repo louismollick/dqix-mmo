@@ -1,20 +1,13 @@
 #include <globaldefs.h>
 #include "GameState/GameState.h"
 
-#if defined(jpn)
-#define func_02053c6c func_02054fe4
-#endif
 
 struct Struct_0205c570;
 struct SoundEffectManager_02108760;
 struct TextWindowManager_0205d6a0;
 
 struct Struct_ov000_0217d438 {
-#if defined(jpn)
-    char unknown_0_[0x8b4];
-#else
     char unknown1_0_[0x94c];
-#endif
     int unknown_94c_;
 };
 
@@ -23,22 +16,14 @@ struct Struct_ov000_0217d438_2 {
     unsigned char unknown_24_;
     char unknown_25_[0x4c - 0x25];
     int unknown_4c_;
-#if defined(jpn)
-    char unknown_50_[0x488 - 0x50];
-#else
     char unknown1_50_[0x448 - 0x50];
-#endif
 };
 
 struct Struct_ov000_0217d438_3 {
     char unknown_0_[0x188];
     char unknown_188_[0x958 - 0x188];
     struct Struct_ov000_0217d438_2 unknown_958_[4];
-#if defined(jpn)
-    char unknown_1b78_[0x1f98 - (0x958 + 4 * 0x488)];
-#else
     char unknown_1a78_[0x1d60 - 0x1a78];
-#endif
     unsigned char unknown_1d60_[8];
     signed char windowStackTop_1d68_;
     char unknown_1d69_[0x1d6b - 0x1d69];

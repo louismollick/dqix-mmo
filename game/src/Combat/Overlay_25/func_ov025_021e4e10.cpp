@@ -2,9 +2,6 @@
 #include "GameState/Field3b0.h"
 #include "GameState/GameState.h"
 
-#if defined(jpn)
-#define func_020100bc func_0200ff18
-#endif
 
 extern "C" int GetBattleCamera_ov000_02160f14(void* battleScene);
 extern "C" void ResetBattleCamera_ov000_0216d370(int camera, int resetRoll, int resetFieldOfView, int resetTurns);
@@ -40,7 +37,3 @@ extern "C" ARM int func_ov025_021e4e10(void) {
     return 1;
 }
 
-void force_emission_of_vector3_copy_assignment_operator(Vector3fix* a)
-{
-    *a = *a;
-}

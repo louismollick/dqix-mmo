@@ -3,13 +3,7 @@
 #include "NitroSDK/Memory/AllocatorUnion.h"
 #include "GameState/GameState.h"
 
-#if defined(jpn)
-#define func_020a1e54 func_020a3bcc
-#endif
 
-#if defined(jpn)
-#define func_02012da4 func_02012b6c
-#endif
 
 struct VRAMBankSwitch_020979c0;
 extern "C" void ResetVRAMBankSwitch_020979f4(struct VRAMBankSwitch_020979c0* bankSwitch);

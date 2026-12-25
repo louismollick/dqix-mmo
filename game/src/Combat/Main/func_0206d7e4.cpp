@@ -51,7 +51,7 @@ extern "C" ARM int func_0206d7e4(void* arg0) {
     char* var2;
     unsigned short var3;
 
-    var2 = (char*)(extern void*)((Script::Parameter*)((struct Struct_0201c3a4*)((char*)arg0 + 8)))->ToString();
+    var2 = (char*)(void*)((Script::Parameter*)((struct Struct_0201c3a4*)((char*)arg0 + 8)))->ToString();
     var3 = (unsigned short)strlen(var2);
     var0->unknown_54_ = ((SafeAllocator*)gNPCPlacementParseState_02108cec.pAllocator_14_)->Allocate(var3 + 1);
     if (var0->unknown_54_ != 0) {
@@ -59,7 +59,7 @@ extern "C" ARM int func_0206d7e4(void* arg0) {
         memcpy(var0->unknown_54_, var2, var3);
     }
 
-    var2 = (char*)(extern void*)((Script::Parameter*)((struct Struct_0201c3a4*)((char*)arg0 + 0x10)))->ToString();
+    var2 = (char*)(void*)((Script::Parameter*)((struct Struct_0201c3a4*)((char*)arg0 + 0x10)))->ToString();
     var3 = (unsigned short)strlen(var2);
     var0->unknown_58_ = ((SafeAllocator*)gNPCPlacementParseState_02108cec.pAllocator_14_)->Allocate(var3 + 1);
     if (var0->unknown_58_ != 0) {

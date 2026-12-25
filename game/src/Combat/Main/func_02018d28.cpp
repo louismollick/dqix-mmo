@@ -6,9 +6,6 @@
 #include "Filesystem/FileIO.h"
 #include "NitroSDK/VRAMAllocation.h"
 
-#if defined(jpn)
-#define data_020ef22c data_020ef168
-#endif
 
 extern char data_020ef22c[];
 extern char gBlueChestBasePaletteFileName_020ef233[];

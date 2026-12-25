@@ -9,13 +9,8 @@
 #include "Resource/PAC.h"
 #include "Resource/StringList.h"
 
-#if defined(jpn)
-enum { Enum_ov003_021594c4_2152 = 0x868 };
-enum { Enum_ov003_021594c4_2160 = 0x870 };
-#else
 enum { Enum_ov003_021594c4_2456 = 0x998 };
 enum { Enum_ov003_021594c4_2464 = 0x9a0 };
-#endif
 
 struct Struct_ov003_021594c4 {
     char unknown_0_[0x1c];
@@ -62,13 +57,8 @@ extern "C" int CompareStrings_020d3018(const char* left, const char* right);
 extern "C" void SetChurchServiceMenuOptions_ov003_0215917c(Struct_ov003_0215917c* church, int optionMask);
 extern "C" unsigned char GetOwnPartyOrder_02011494(char* gameState, void* outOwnPartyOrder);
 
-#if defined(jpn)
-#include "Filesystem/FileIO.h"
-extern char gChurchStringPathFormat_ov003_jpn_0217e649[];
-#else
 extern char gChurchStringPathFormat_ov003_0217fe2d[];
 extern char gChurchStringFileNameFormat_ov003_0217fe48[];
-#endif
 extern char gPenSpritePath_ov003_0217fe5a[];
 extern const Struct_ov003_0217f380 data_ov003_0217f380;
 extern char gTopMenuBGPath_ov003_0217fe6b[];
@@ -120,160 +110,6 @@ struct Struct_ov003_021594c4_2 {
 
 // USA: UpdateChurchMenuLoad_ov003_021594c4
 extern "C" ARM void UpdateChurchMenuLoad_ov003_021594c4(Struct_ov003_021594c4_2* church) {
-#if defined(jpn)
-    BackgroundLoader* var0 = BackgroundLoader::GetInstance();
-    int var1 = GetMessageWindow_020421a0();
-    unsigned char var2 = church->step_580_;
-
-    if (var2 == 0) {
-        church->pTextBuffer_7c_ = *(void**)(GetMessageWindow_020421a0() + 0x28);
-        func_ov017_021d243c(1);
-        church->unknown_0_[2].Reset();
-        void* var3 = church->unknown_0_[2].Allocate(0x4000);
-        char var4[0x40];
-        unsigned int var5;
-        sprintf(var4, gChurchStringPathFormat_ov003_jpn_0217e649, church->stringFileIndex_5a0_);
-        LoadFileIntoMemory(var4, var3, &var5);
-        church->unknown_0_[0].Reset();
-        ((StringList*)(church->stringList_64_))->LoadFromMemory((SafeAllocator*)(&church->unknown_0_[0]), (const void*)(var3), var5);
-        const char* var6 = ((StringList*)((Struct_0201099c_3*)church->stringList_64_))->GetString(0x32);
-        if (var6 != NULL) {
-            church->textSoundType_5b1_ = ParseDecimal_02005a94(var6);
-        }
-        if (church->textSoundType_5b1_ == 3) {
-            church->textSoundType_5b1_ = 0;
-            church->hasTextSound_5b2_ = 0;
-        }
-        *(int*)(var1 + Enum_ov003_021594c4_2152) = 1;
-        *(unsigned char*)(var1 + 0x17ef) = 1;
-        *(unsigned char*)(var1 + 0x17ff) |= 2;
-        StartChurchMessage_ov003_02159250(church, church->pTextBuffer_7c_);
-        if (church->stringFileIndex_5a0_ == 2 || church->visitType_587_ == 1 || church->visitType_587_ == 2) {
-            if (church->stringFileIndex_5a0_ == 2) {
-                church->isAdventureLogTable_5b4_ = 1;
-                church->step_580_ = 2;
-                church->loadTaskId_578_ = var0->QueueLoadFile(gPenSpritePath_ov003_0217fe5a, NULL);
-                *(int*)(GetMessageWindow_020421a0() + Enum_ov003_021594c4_2152) = 1;
-            } else {
-                church->state_588_ = 10;
-                church->step_580_ = 0;
-            }
-            church->isFontLoading_59d_ = 1;
-            church->fontLoadStep_59e_ = 0;
-            UpdateChurchFontLoad_ov003_02159464(church);
-            return;
-        }
-        Struct_ov003_021594c4_4 var7 = data_ov003_0217f380.bgIndices_2_;
-        Struct_ov003_021594c4_4 var8 = data_ov003_0217f380.priorities_0_;
-        Struct_ov003_021594c4* var9;
-        for (int var10 = 0; var10 < 2; var10++) {
-            var9 = &church->bgLayers_1b0_[var10];
-            ((BGLayer*)((unsigned char*)var9))->ConfigureTextMode(0);
-            var9->isSubScreen_1c_0_ = 0;
-            var9->bgIndex_1c_4_ = var7.unknown_0_[var10];
-            ((BGLayer*)(var9))->SetPriority(var8.unknown_0_[var10]);
-            ((BGLayer*)((BGLayer_0204b12c*)var9))->AllocateIndexBuffer((SafeAllocator*)(&church->unknown_0_[1]));
-            ((BGLayer*)((BGLayer_02020cb8_5*)var9))->SetOffset(0, 0);
-        }
-        BG1CNT = (BG1CNT & 0x43) | 0x1d00;
-        BG2CNT = (BG2CNT & 0x43) | 0x1e00;
-        ColorEffect_ConfigureAlphaBlend(0x4000050, 2, 1, 10, 6);
-        church->loadTaskId_578_ = var0->QueueLoadFile(gTopMenuBGPath_ov003_0217fe6b, NULL);
-        church->step_580_++;
-    }
-
-    if (var2 == 1) {
-        BackgroundLoader* var11 = BackgroundLoader::GetInstance();
-        if (var11->GetTaskStatus(church->loadTaskId_578_) != 0) {
-            char var12[4];
-            void* var13;
-            unsigned int var14;
-            void* var15[2];
-            int var16[2];
-            var11->GetLoadedFileByID(church->loadTaskId_578_, &var13, &var14);
-            int var17 = GetNumFilesInPAC((const void*)((PacEntry_02020cb8_4*)var13));
-            for (int var18 = 0; var18 < var17; var18++) {
-                var15[var18] = GetFileInPACByIndex((void*)((PacEntry_02020aec*)var13), var18, (const char**)((void**)var12), (unsigned int*)(&var16[var18]));
-            }
-            for (int var19 = 0; var19 < var17; var19++) {
-                if (var15[var19] != NULL) {
-                    ((BGLayer*)(&church->bgLayers_1b0_[1]))->ProcessGraphicsFile((const void*)var15[var19], (SafeAllocator*)(&church->unknown_0_[1]), var16[var19]);
-                }
-            }
-            var11->RemoveTask(church->loadTaskId_578_);
-            church->loadTaskId_578_ = -1;
-            Struct_ov003_021594c4* var20;
-            for (int var21 = 0; var21 < 2; var21++) {
-                var20 = &church->bgLayers_1b0_[var21];
-                ((BGLayer*)(var20))->SetTileInRectangle(0, 0, 0, 0x20, 0x19, 0);
-                ((BGLayer*)((BGLayer_02020cb8_2*)var20))->CleanCacheAndUploadIndexBuffer((const void*)(0));
-            }
-            church->unknown_0_[2].Reset();
-            church->pCharacterData_57c_ = church->unknown_0_[2].Allocate(0x4000);
-            for (int var22 = 0; var22 < 4; var22++) {
-                Struct_ov003_021594c4_3* var23 = &church->textWindows_1f0_[var22];
-                SetTextWindowBuffers_0204c7a8((TextWindow_0204c7a8*)var23, &church->unknown_0_[1], (int)church->pCharacterData_57c_, 0x400);
-                var23->pBGLayer_4_ = &church->bgLayers_1b0_[1];
-            }
-            church->pBGLayers_18c_ = &church->bgLayers_1b0_[0];
-            church->bgLayerCount_1a6_ = 2;
-            SetTextWindowArray_0205cf78((TextWindowManager_0205cf78*)church->windowManager_f4_, (TextWindow_0205cf78_2*)church->textWindows_1f0_, 4);
-            church->loadTaskId_578_ = var11->QueueLoadFile(gPenSpritePath_ov003_0217fe5a, NULL);
-            church->step_580_++;
-        }
-    }
-
-    if (var2 == 2) {
-        if (var0->GetTaskStatus(church->loadTaskId_578_) != 0) {
-            char var24[4];
-            void* var25;
-            unsigned int var26;
-            int var27;
-            church->isSubScreen_e8_ = 0;
-            church->pMetatiles_d8_ = church->pMetatiles_ec_;
-            church->metatileCount_e4_ = 0xe;
-            church->pSpriteList_d4_ = church->pSpriteList_f0_;
-            var0->GetLoadedFileByID(church->loadTaskId_578_, &var25, &var26);
-            int var28 = GetNumFilesInPAC((const void*)((PacEntry_02020cb8_4*)var25));
-            church->unknown_0_[3].Reset();
-            for (int var29 = 0; var29 < var28; var29++) {
-                void* var30 = GetFileInPACByIndex((void*)((PacEntry_02020aec*)var25), var29, (const char**)((void**)var24), (unsigned int*)(&var27));
-                ((OBJSpriteSet*)(church->spriteSet_98_))->LoadFromNitroFile((void*)(var30), var27, (SafeAllocator*)(&church->unknown_0_[3]));
-            }
-            var0->RemoveTask(church->loadTaskId_578_);
-            church->loadTaskId_578_ = -1;
-            if (church->isAdventureLogTable_5b4_ != 0) {
-                church->state_588_ = 3;
-                church->step_580_ = 0;
-                return;
-            }
-            church->isFontLoading_59d_ = 1;
-            church->fontLoadStep_59e_ = 0;
-            UpdateChurchFontLoad_ov003_02159464(church);
-            church->step_580_++;
-        }
-    }
-
-    if (var2 == 3 && *(int*)(var1 + Enum_ov003_021594c4_2160) == 3) {
-        church->isFontLoading_59d_ = 1;
-        BG0CNT = (BG0CNT & ~3) | 2;
-        BG1CNT = (BG1CNT & ~3) | 1;
-        BG2CNT = (BG2CNT & ~3);
-        BG3CNT = (BG3CNT & ~3) | 3;
-        DISPCNT = (DISPCNT & ~0x1f00) | 0x1700;
-        unsigned char var31 = 0x3f;
-        for (int var32 = 0; var32 < 6; var32++) {
-            const char* var33 = ((StringList*)((Struct_0201099c_3*)church->stringList_64_))->GetString((short)var32);
-            if (CompareStrings_020d3018(data_ov003_0217fe7e, var33) == 0) {
-                var31 &= ~(1 << var32);
-            }
-        }
-        SetChurchServiceMenuOptions_ov003_0215917c((Struct_ov003_0215917c*)church, var31);
-        church->memberCount_590_ = GetOwnPartyOrder_02011494((char*)GameState::GetInstance(), church->partyOrder_591_);
-        church->state_588_ = 1;
-        church->step_580_ = 1;
-    }
-#else
     BackgroundLoader* backgroundLoader = BackgroundLoader::GetInstance();
     int messageWindow = GetMessageWindow_020421a0();
     unsigned char step = church->step_580_;
@@ -435,5 +271,4 @@ extern "C" ARM void UpdateChurchMenuLoad_ov003_021594c4(Struct_ov003_021594c4_2*
         church->state_588_ = 1;
         church->step_580_ = 1;
     }
-#endif
 }

@@ -1,18 +1,11 @@
 #include <globaldefs.h>
 
-#if defined(jpn)
-enum { Enum_0201bdac_1788 = 0x4ec, Enum_0201bdac_1860 = 0x784, Enum_0201bdac_2920 = 0x948, Enum_0201bdac_1861 = 0x785, Enum_0201bdac_1862 = 0x786, Enum_0201bdac_72 = 0x88, Enum_0201bdac_3000 = 0x998 };
-#else
 enum { Enum_0201bdac_1788 = 0x6fc, Enum_0201bdac_1860 = 0x744, Enum_0201bdac_2920 = 0xb68, Enum_0201bdac_1861 = 0x745, Enum_0201bdac_1862 = 0x746, Enum_0201bdac_72 = 0x48, Enum_0201bdac_3000 = 0xbb8 };
-#endif
 
 #include "GameState/GameState.h"
 #include "Grotto/Main/GrottoStruct.h"
 #include "Resource/Brightness.h"
 
-#if defined(jpn)
-#define func_0202ae18 func_0202a9d0
-#endif
 
 extern "C" void ResetTreasureMapRewardTask_ov017_021a9bc4(void* task, int triggerConditionValue);
 extern "C" void GenerateTreasureMapReward_ov017_021a9a9c(void* task, int mapType, int qualityOrLegacyBossID, int seedOrLegacyBossLevel, int mapLocation);

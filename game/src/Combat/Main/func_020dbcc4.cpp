@@ -1,16 +1,9 @@
 #include <globaldefs.h>
 
-#if defined(jpn)
-enum { Enum_020dbcc4_2112 = 0x860 };
-#else
 enum { Enum_020dbcc4_2112 = 0x840 };
-#endif
 
 #include "GameState/GameState.h"
 
-#if defined(jpn)
-#define func_0202ae24 func_0202a9dc
-#endif
 
 extern "C" void* GetZone3D_02012fe4(void);
 extern "C" void* func_0202ae24(void);

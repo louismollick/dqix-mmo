@@ -3,9 +3,6 @@
 #include "NitroSDK/Memory/AllocatorUnion.h"
 #include "GameState/GameState.h"
 
-#if defined(jpn)
-#define func_02012da4 func_02012b6c
-#endif
 
 extern "C" void CancelFontLoad_02094ab0(void);
 extern "C" int GetMessageWindow_020421a0(void);

@@ -1,38 +1,4 @@
 #include <globaldefs.h>
-#if defined(jpn)
-#include "Resource/MessageSystem.h"
-extern "C" int func_0206cc50(void*, unsigned short*);
-extern "C" int func_02069408(void*, unsigned short);
-extern "C" int func_020694a0(void*, unsigned short);
-
-// JPN: func_0206cdcc
-extern "C" ARM void func_0206cdcc(void* arg0, int* arg1, int* arg2) {
-    MessageWindow_02021b84* var0 = static_cast<MessageWindow_02021b84*>(arg0);
-    unsigned short* var1 = static_cast<unsigned short*>(var0->unknown_1c_);
-    int var2 = var0->unknown1_40_;
-    int var3 = var0->typingPosition_78_;
-    int var4;
-    int var5;
-    unsigned short* var6 = var1 + var2;
-    unsigned short* var7 = var1 + var3;
-    var4 = var0->unknown_860_;
-    var5 = 0;
-    arg1[var5] = var4 - (func_0206cc50(var0, var6) >> 1);
-    arg2[var5] = 0;
-    var6++;
-    var5++;
-    while (var6 != var7) {
-        if (func_02069408(var0, *var6)) return;
-        if (func_020694a0(var0, *var6)) {
-            var6++;
-            arg1[var5] = var4 - (func_0206cc50(var0, var6) >> 1);
-            arg2[var5] = 0;
-            var5++;
-        }
-        var6++;
-    }
-}
-#else
 
 extern "C" int GetMessageLineWidth_0206b37c(void* window, void* text);
 extern "C" int IsControlCode_0206ac6c(void* window, void* text);
@@ -87,4 +53,3 @@ extern "C" ARM int func_0206b528(unsigned char* arg0, int* arg1, int* arg2) {
     }
 }
 
-#endif

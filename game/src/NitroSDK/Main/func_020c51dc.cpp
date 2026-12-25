@@ -1,8 +1,5 @@
 #include <globaldefs.h>
 
-#if defined(jpn)
-#define func_020c51dc func_020c6ca8
-#endif
 
 extern "C" void func_020c5354(void);
 extern "C" void ResetMatrixStacksToIdentity_020c537c(void);

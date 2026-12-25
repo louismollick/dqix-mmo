@@ -4,9 +4,6 @@
 #include "NitroSDK/Graphics3D/Graphics3D.h"
 #include "Resource/Brightness.h"
 
-#if defined(jpn)
-#define func_020ca4b4 func_020cbf80
-#endif
 
 struct Struct_02057a6c;
 
@@ -22,11 +19,7 @@ extern const Vector3fix gFixedViewCameraUpVector_ov017_021d642c;
 
 struct Struct_ov017_02195ecc {
     unsigned int unknown_0_[2];
-#if defined(jpn)
-    char unknown_8_[0x34ec - 0x8];
-#else
     char unknown1_8_[0x36fc - 0x8];
-#endif
     int unknown_36fc_;
 };
 

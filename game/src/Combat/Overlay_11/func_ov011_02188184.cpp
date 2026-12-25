@@ -1,9 +1,4 @@
-#if defined(jpn)
-#define R(j,u) (j)
-#define data_ov024_021ff8c8 data_ov023_021feb44
-#else
 #define R(j,u) (u)
-#endif
 #include <globaldefs.h>
 #include "std_library_functions.h"
 #include "Memory/SafeAllocator.h"
@@ -35,7 +30,7 @@ struct MenuObjectList_ov004_0215c30c;
 struct MenuObject_ov004_0215c30c_2;
 extern "C" void AppendMenuObject_ov023_021f67ac(struct MenuObjectList_ov004_0215c30c* objectList, struct MenuObject_ov004_0215c30c_2* object);
 
-extern int data_ov024_021ff8c8;
+extern int data_ov023_021ff8c8;
 
 struct Struct_ov011_02188184 { void* pVtable_0_; char unknown_4_[0x30 - 4]; };
 
@@ -58,7 +53,7 @@ extern "C" ARM int AddCurrentMenuTouchArea_ov011_02188184(struct Struct_ov011_02
     if (object == 0) return 0;
 
     struct Struct_ov011_02188184 objectTemplate;
-    objectTemplate.pVtable_0_ = &data_ov024_021ff8c8;
+    objectTemplate.pVtable_0_ = &data_ov023_021ff8c8;
     memcpy(object, &objectTemplate, sizeof(Struct_ov011_02188184));
 
     if (InitMenuTouchArea_ov023_021fd320((struct Struct_ov011_02188184_3*)object, (int)menu, id, heapId, x, y, width, height, var6) == 0) return 0;

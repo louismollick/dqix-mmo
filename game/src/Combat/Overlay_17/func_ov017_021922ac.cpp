@@ -5,11 +5,7 @@ typedef int (*Type_ov017_021922ac)(void*);
 
 // USA: func_ov017_021922ac
 extern "C" ARM int func_ov017_021922ac(void* arg0, unsigned int arg1) {
-#if defined(jpn)
- enum {Enum_ov017_021922ac_17545=0x41d9, Enum_ov017_021922ac_17544=0x41d8};
-#else
  enum {Enum_ov017_021922ac_17545=0x4489, Enum_ov017_021922ac_17544=0x4488};
-#endif
 	int var0 = 0;
 	unsigned char var1 = *((unsigned char*)arg0 + Enum_ov017_021922ac_17545);
 	if (var1 != 0) {

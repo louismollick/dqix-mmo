@@ -1,10 +1,6 @@
 #include <globaldefs.h>
 
-#if defined(jpn)
-enum { Enum_ov006_0215f348_20 = 0xc };
-#else
 enum { Enum_ov006_0215f348_20 = 0x14 };
-#endif
 
 extern "C" void SetMenuLayoutTextStringId_0208103c(void* menuLayout, int textId, int stringId);
 extern "C" void OpenMenuLayoutWindow_020813ec(void*, int);

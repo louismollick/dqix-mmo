@@ -1,14 +1,7 @@
 #include "GameState/GameState.h"
 #include <globaldefs.h>
 #include "Resource/StringList.h"
-#if defined(jpn)
-#define REGION_LAYOUT(j,u) j
-#define func_020dcf7c func_020de968
-extern "C" void func_020de968(int arg0, void *arg1);
-extern "C" void func_020474a8(void *arg0, int arg1, const char *arg2, char *arg3);
-#else
 #define REGION_LAYOUT(j,u) u
-#endif
 
 struct ItemTable_0201099c_10;
 struct Struct_0201099c_3;
@@ -24,14 +17,12 @@ extern "C" void *InitNoun_020e46c4(void *noun);
 extern "C" void SetMessageString_02046574(struct Struct_02046574_2 *window, int index, char *text);
 extern "C" void InitPartyMemberNoun_020e4bf4(void *noun, int partyMemberIndex);
 extern "C" void __clear(void *arg0, int arg1);
-#if !defined(jpn)
 extern "C" void func_020dcf7c(int arg0, void *arg1);
-#endif
 extern "C" void SetMessageNumberWidth_020465f0(unsigned char *window, int index, unsigned char width);
 extern "C" void SetMessageNumber_020465c0(struct MessageWindow_020465c0 *window, int index, int number);
 extern "C" int AppendText_02042058(char *buffer, const char *text);
 extern "C" void func_02046608(void *arg0, int arg1, int arg2, void *arg3, int arg4, int arg5, unsigned char arg6);
-extern "C" void func_ov016_0218b5c0(int arg0, int arg1);
+extern "C" void func_ov017_0218b5c0(int arg0, int arg1);
 
 struct Struct_ov002_02159900 {
     char *pSingularText_0_;
@@ -51,26 +42,6 @@ extern "C" ARM void BuildItemUseMessage_ov002_02159900(char *menu, char *request
     char *item            = FindItemData_020dedd0((struct ItemTable_0201099c_10 *) (menu + REGION_LAYOUT(0x750, 0x3ec + 0x400)),
                                                                            *(short *) (menu + REGION_LAYOUT(0x1aea, 0x1c00 + 0x22)));
     if (item == NULL) return;
-#if defined(jpn)
-    memset(*(void **) (menu + 0x1a98), 0, 0x800);
-    memset(*(void **) (menu + 0x1a9c), 0, 0x800);
-    ClearMessageParams_02046380(messageWindow);
-    char *textBuffer = *(char **) (menu + 0x1a98);
-    char *caster   = (char *)GetPartyMemberBaseByIndex_0200ff1c(gameState, *(signed char *) (request + 2));
-    if (caster != NULL) {
-        SetMessageString_02046574((struct Struct_02046574_2 *) messageWindow, 0, *(char **) (caster + 0x134));
-    }
-    char itemName[0x40];
-    __clear(itemName, 0x40);
-    func_020dcf7c(*(short *) (item + 0x18), itemName);
-    SetMessageString_02046574((struct Struct_02046574_2 *) messageWindow, 1, itemName);
-    char *target = (char *)GetPartyMemberBaseByIndex_0200ff1c(gameState, *(signed char *) (request + 4));
-    if (target != NULL) {
-        SetMessageString_02046574((struct Struct_02046574_2 *) messageWindow, 2, *(char **) (target + 0x134));
-        SetMessageNumberWidth_020465f0((unsigned char *) messageWindow, 9, 0);
-        SetMessageNumber_020465c0((struct MessageWindow_020465c0 *) messageWindow, 9, *(short *) (target + 4));
-    }
-#else
     memset(*(void **) (menu + 0x1000 + 0xbd0), 0, 0x960);
     memset(*(void **) (menu + 0x1000 + 0xbd4), 0, 0x960);
     ClearMessageParams_02046380(messageWindow);
@@ -102,7 +73,6 @@ extern "C" ARM void BuildItemUseMessage_ov002_02159900(char *menu, char *request
         SetMessageNumberWidth_020465f0((unsigned char *) messageWindow, 9, 0);
         SetMessageNumber_020465c0((struct MessageWindow_020465c0 *) messageWindow, 9, *(short *) (target + 4));
     }
-#endif
     int messageId              = 0x7918;
     int secondMessageId              = 0x7919;
     unsigned char isTextBuilt = 0;
@@ -157,13 +127,8 @@ extern "C" ARM void BuildItemUseMessage_ov002_02159900(char *menu, char *request
         case 7:
             if (isEffectApplied) {
                 isTextBuilt = 1;
-#if defined(jpn)
-                func_020474a8(messageWindow, 0xc, (const char *) TXT(0x792c), textBuffer + 0x700);
-                AppendText_02042058(BD0, textBuffer + 0x700);
-#else
                 func_02046608(messageWindow, 0xc, TXT(0x792c), textBuffer + 0x860, 0xe3, 0, 1);
                 AppendText_02042058(BD0, textBuffer + 0x860);
-#endif
                 int i;
                 for (i = 0; i < *(unsigned char *) (request + 3); i++) {
                     if (effectResults[i * 6] == 3) {
@@ -176,13 +141,6 @@ extern "C" ARM void BuildItemUseMessage_ov002_02159900(char *menu, char *request
                         char *targetMember = (char *)GetPartyMemberBaseByIndex_0200ff1c(gameState, targetIndex);
                         if (targetMember != NULL) {
                             ClearMessageParams_02046380(messageWindow);
-#if defined(jpn)
-                            SetMessageString_02046574((struct Struct_02046574_2 *) messageWindow, 2, *(char **) (targetMember + 0x134));
-                            SetMessageNumber_020465c0((struct MessageWindow_020465c0 *) messageWindow, 9, targetIndex);
-                            func_020474a8(messageWindow, 0xc, (const char *) TXT(secondMessageId), textBuffer + 0x700);
-                            AppendText_02042058(BD0, (const char *) TXT(8));
-                            AppendText_02042058(BD0, textBuffer + 0x700);
-#else
                             SetMessageString_02046574((struct Struct_02046574_2 *) messageWindow, 2, *(char **) (targetMember + 0x134));
                             InitPartyMemberNoun_020e4bf4(menu + 0x14, targetIndex);
                             *(char **) (messageWindow + 0x10) = menu + 0x14;
@@ -190,12 +148,11 @@ extern "C" ARM void BuildItemUseMessage_ov002_02159900(char *menu, char *request
                             func_02046608(messageWindow, 0xc, TXT(secondMessageId), textBuffer + 0x860, 0xe3, 0, 1);
                             AppendText_02042058(BD0, (const char *) TXT(8));
                             AppendText_02042058(BD0, textBuffer + 0x860);
-#endif
                         }
                     }
                 }
             } else {
-                func_ov016_0218b5c0(1, -1);
+                func_ov017_0218b5c0(1, -1);
                 messageId = 0x7936;
                 secondMessageId = 0x7919;
             }
@@ -285,15 +242,8 @@ extern "C" ARM void BuildItemUseMessage_ov002_02159900(char *menu, char *request
         AppendText_02042058(BD0, (const char *) TXT(8));
         AppendText_02042058(BD0, (const char *) TXT(secondMessageId));
     }
-#if defined(jpn)
-    func_020474a8(messageWindow, 0xc, *(const char **) (menu + 0x1a98), *(char **) (menu + 0x1a9c));
-    *(unsigned char *) (menu + 0x1af9) = 1;
-    *(short *) (menu + 0x22b8)          = -1;
-    *(unsigned char *) (menu + 0x22ba) = 0;
-#else
     func_02046608(messageWindow, 0xc, *(int *) (menu + 0x1000 + 0xbd0), *(void **) (menu + 0x1000 + 0xbd4), 0xe3, 0, 1);
     *(unsigned char *) (menu + 0x1000 + 0xc31) = 1;
     *(short *) (menu + 0x2400 + 0x88)          = -1;
     *(unsigned char *) (menu + 0x2000 + 0x48a) = 0;
-#endif
 }

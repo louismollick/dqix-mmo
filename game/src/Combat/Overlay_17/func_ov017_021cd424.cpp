@@ -1,12 +1,6 @@
 #include <globaldefs.h>
 
-#if defined(jpn)
-#define func_ov017_021b8478 func_ov017_021b8988
-#endif
 
-#if defined(jpn)
-#define func_ov017_021b8468 func_ov017_021b8978
-#endif
 
 extern "C" void* func_ov017_021b8478(void* battleManager);
 extern "C" void* func_ov017_021b8468(void* battleManager);
@@ -40,11 +34,7 @@ struct Struct_ov017_021cd424_2 {
 
 // USA: func_ov017_021cd424
 extern "C" ARM void func_ov017_021cd424(int arg0, Struct_ov017_021cd424_2* arg1, int arg2, unsigned char* arg3) {
-#if defined(jpn)
- enum {Enum_ov017_021cd424_1816=0x508};
-#else
  enum {Enum_ov017_021cd424_1816=0x718};
-#endif
     unsigned char* var0 = *(unsigned char**)(arg3 + 0x3000 + Enum_ov017_021cd424_1816);
     Struct_ov017_021cd424* var1 = (Struct_ov017_021cd424*)func_ov017_021b8478(var0);
     if (var1->unknown_8_ != arg1->unknown_4_) return;
@@ -57,7 +47,7 @@ extern "C" ARM void func_ov017_021cd424(int arg0, Struct_ov017_021cd424_2* arg1,
     var3.unknown_5_ = arg1->unknown_c_;
     func_ov000_021633b8((char*)var2, &var3);
     if (arg1->unknown_a_ >= 0) {
-        ((Type_ov017_021cd424)func_ov000_02163404)(var2, arg1->unknown_a_);
+        func_ov000_02163404(var2, arg1->unknown_a_);
     }
     SetBattleSceneFlags_ov000_02160fa8(var2, 0x8000);
 }

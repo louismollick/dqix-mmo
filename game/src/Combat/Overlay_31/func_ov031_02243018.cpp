@@ -6,9 +6,6 @@ struct Struct_ov031_02291eae {
     unsigned char unknown_1_;
     unsigned char unknown_2_[4][20];
 };
-#if defined(jpn)
-#define data_ov031_02291eae data_ov031_02292aae
-#endif
 extern Struct_ov031_02291eae data_ov031_02291eae;
 extern unsigned char data_ov031_02291e04[];
 
@@ -34,11 +31,7 @@ extern "C" ARM int func_ov031_02243018(Script::Parameter* arg0) {
         else { *var1 |= var6; ++var1; }
     }
     memcpy(&data_ov031_02291eae, &var0, 0x52);
-#if defined(jpn)
-    *(const char**)(data_ov031_02291e04 + 0x10) = arg0[4].ToString();
-#else
     *(const char**)(data_ov031_02291e04 + 0x34) = arg0[4].ToString();
-#endif
     *(unsigned short*)(data_ov031_02291e04 + 8) = arg0[5].ToInt();
     return 1;
 }

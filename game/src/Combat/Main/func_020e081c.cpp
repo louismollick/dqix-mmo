@@ -6,31 +6,15 @@
 #include "Resource/Brightness.h"
 #include "Graphics/OBJSpriteSet.h"
 
-#if defined(jpn)
-#define func_020c9be0 func_020cb6ac
-#endif
-
-#if defined(jpn)
-#define func_0203be4c func_0203b8a4
-#endif
-
-#if defined(jpn)
-#define func_0203bd08 func_0203b760
-#endif
 
 
-#if defined(jpn)
-enum { Enum_020e081c_1900 = 0x6c0, Enum_020e081c_1904 = 0x6c4, Enum_020e081c_1908 = 0x6c8,
-       Enum_020e081c_2498 = 0x916, Enum_020e081c_2499 = 0x917, Enum_020e081c_2556 = 0x950, Enum_020e081c_2568 = 0x95c,
-       Enum_020e081c_13312 = 0x2500, Enum_020e081c_600 = 0x200, Enum_020e081c_1288 = 0x608 };
-extern const char gTreasureMapSpritePath_jpn_020f2ce8[];
-#else
+
+
 enum { Enum_020e081c_1900 = 0x76c, Enum_020e081c_1904 = 0x770, Enum_020e081c_1908 = 0x774,
        Enum_020e081c_2498 = 0x9c2, Enum_020e081c_2499 = 0x9c3, Enum_020e081c_2556 = 0x9fc, Enum_020e081c_2568 = 0xa08,
        Enum_020e081c_13312 = 0x3400, Enum_020e081c_600 = 0x258, Enum_020e081c_1288 = 0x508 };
 extern const char gTreasureMapSpritePath_020f2b90[];
 extern const char gTreasureMapSpriteFileName_020f2ba2[];
-#endif
 
 struct Sprite_02043368_2 { char unknown_0_[0x28]; };
 struct PacEntry_02020aec;
@@ -58,11 +42,7 @@ extern "C" void* GetSpriteTextManager_0203bd14();
 extern "C" void* func_0203be4c(char*);
 extern "C" void func_020c9be0();
 extern "C" void WaitForVBlank_020c9820();
-#if defined(jpn)
-extern "C" void UploadTreasureMapBG_02020cb8(void*, int);
-#else
 extern "C" void UploadTreasureMapBG_02020cb8(void*, int*);
-#endif
 extern "C" void RemoveLoadTask_02022b90(void*, int*);
 extern "C" void func_02021410(Struct_02021410*, int, int);
 extern const char gTreasureMapBGPath_020f2b78[];
@@ -97,11 +77,7 @@ extern "C" ARM void LoadTreasureMapInfoDisplay_020e081c(char* subScreenDisplay) 
         spriteSet->metatileCount_4c_ = 5;
         loader->AddFence();
         *(int*)(subScreenDisplay + Enum_020e081c_2556) = loader->QueueLoadFile(gTreasureMapBGPath_020f2b78, 0);
-#if defined(jpn)
-        *(int*)(subScreenDisplay + Enum_020e081c_2568) = loader->QueueLoadFile(gTreasureMapSpritePath_jpn_020f2ce8, 0);
-#else
         *(int*)(subScreenDisplay + Enum_020e081c_2568) = loader->QueueLoadFileInGP2(gTreasureMapSpritePath_020f2b90, gTreasureMapSpriteFileName_020f2ba2, 0);
-#endif
         ++*(signed char*)(subScreenDisplay + Enum_020e081c_2498);
     } else if (*(signed char*)(subScreenDisplay + Enum_020e081c_2498) == 1) {
         if (!loader->GetTaskStatus(*(int*)(subScreenDisplay + Enum_020e081c_2556))) return;
@@ -122,11 +98,7 @@ extern "C" ARM void LoadTreasureMapInfoDisplay_020e081c(char* subScreenDisplay) 
         *(void**)(subScreenDisplay + Enum_020e081c_1904) = (*(SafeAllocator**)(subScreenDisplay + Enum_020e081c_1900))->Allocate(*(unsigned int*)(subScreenDisplay + Enum_020e081c_1908));
         VectorizedInvertedMemcpy((const void*)0x06600000, *(void**)(subScreenDisplay + Enum_020e081c_1904), *(unsigned int*)(subScreenDisplay + Enum_020e081c_1908));
         WaitForVBlank_020c9820();
-#if defined(jpn)
-        UploadTreasureMapBG_02020cb8(subScreenDisplay, *(int*)(subScreenDisplay + Enum_020e081c_2556));
-#else
         UploadTreasureMapBG_02020cb8(subScreenDisplay, (int*)(subScreenDisplay + Enum_020e081c_2556));
-#endif
         RemoveLoadTask_02022b90(subScreenDisplay, (int*)(subScreenDisplay + Enum_020e081c_2568));
         func_02021410((Struct_02021410*)subScreenDisplay, 1, 3);
         *(unsigned char*)(subScreenDisplay + Enum_020e081c_2499) = 0;

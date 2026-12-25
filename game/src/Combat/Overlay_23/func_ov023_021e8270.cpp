@@ -4,9 +4,6 @@
 #include "Graphics/BGLayer.h"
 #include "NitroSDK/Cache.h"
 
-#if defined(jpn)
-#define func_020d2ff0 func_020d4a54
-#endif
 
 struct TextWindowManager_0205d81c;
 extern "C" void* FindTextWindow_0205d81c(struct TextWindowManager_0205d81c* windowManager, int windowId);

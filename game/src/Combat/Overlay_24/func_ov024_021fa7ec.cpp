@@ -1,8 +1,5 @@
 #include <globaldefs.h>
 
-#if defined(jpn)
-#define func_02053c6c func_02054fe4
-#endif
 
 struct Struct_ov024_021fa7ec_4 {
     char unknown_0_[0x21];
@@ -42,16 +39,9 @@ struct Struct_ov024_021fa7ec_11 {
     struct Struct_ov024_021fa7ec_9* pBaseStats_134_;
     struct Struct_ov024_021fa7ec_4* pCurrentStats_138_;
     char unknown_13c_[0x144 - 0x13c];
-#if defined(jpn)
-    union {
-        struct Struct_ov024_021fa7ec_10* pMonsterData_144_;
-        unsigned char* pPartyMemberData_150_;
-    };
-#else
     struct Struct_ov024_021fa7ec_10* pMonsterData_144_;
     char unknown_148_[0x150 - 0x148];
     unsigned char* pPartyMemberData_150_;
-#endif
 };
 
 struct Struct_ov024_021fa7ec {

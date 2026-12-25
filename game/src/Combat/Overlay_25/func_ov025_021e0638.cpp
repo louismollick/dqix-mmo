@@ -4,15 +4,8 @@
 #include "Combat/Main/BattleList.h"
 #include "std_library_functions.h"
 
-#if defined(jpn)
-#define func_020c9be0 func_020cb6ac
-#endif
 
-#if defined(jpn)
-enum { Enum_ov025_021e0638_668 = 0x218, Enum_ov025_021e0638_21976 = 0x57c8, Enum_ov025_021e0638_396 = 0x180, Enum_ov025_021e0638_3704 = 0xdf4 };
-#else
 enum { Enum_ov025_021e0638_668 = 0x29c, Enum_ov025_021e0638_21976 = 0x55d8, Enum_ov025_021e0638_396 = 0x18c, Enum_ov025_021e0638_3704 = 0xe78 };
-#endif
 
 struct Struct_0203d028_2 {
     int unknown_0_;

@@ -29,20 +29,11 @@ extern "C" void func_0201f9e8(Struct_020fdc60_3 *arg0);
 extern "C" void ClearTreasureMarkers_02026644(char *subScreenDisplay);
 
 extern Struct_020fdcb0_3 gPartyStatsCache_020fdcb0[4];
-#if defined(jpn)
-extern unsigned char data_020fda36;
-#define data_020fdcce data_020fda36
-#else
 extern unsigned char data_020fdcce;
-#endif
 
 // USA: func_02020554
 extern "C" ARM void func_02020554(Struct_02020554 *arg0) {
-#if defined(jpn)
-    VectorizedMemset(arg0, 0, 0xad8);
-#else
     VectorizedMemset(arg0, 0, 0xc30);
-#endif
     arg0->unknown_9c1_ = 0;
     arg0->step_9c2_ = 0;
     arg0->isLoading_9c3_ = 0;
@@ -79,9 +70,7 @@ extern "C" ARM void func_02020554(Struct_02020554 *arg0) {
     arg0->panelUpdateMask_55d_   = 0xf;
     arg0->unknown_55e_  = 0;
     arg0->minimapSpriteLoadTaskId_9cc_ = -1;
-#if !defined(jpn)
     arg0->mapNameLoadTaskId_9f8_ = -1;
-#endif
     arg0->minimapScriptLoadTaskId_9d0_ = -1;
     arg0->backgroundImageLoadTaskId_9d4_ = -1;
     arg0->treasureMapBGLoadTaskId_9fc_ = -1;
@@ -107,11 +96,9 @@ extern "C" ARM void func_02020554(Struct_02020554 *arg0) {
     VectorizedMemset(arg0->treasureMapName_a55_, 0, 0x20);
     arg0->treasureMapLevel_a95_ = 0;
     arg0->unknown_a97_ = 0;
-#if !defined(jpn)
     VectorizedMemset(arg0->mapName_ba2_, 0, 0x40);
     arg0->mapNameWidth_be4_ = 0;
     arg0->mapNameScrollOffset_be8_ = 0;
     arg0->mapNameScrollState_bec_ = 0;
     arg0->mapNameScrollWaitCount_bee_ = 0;
-#endif
 }

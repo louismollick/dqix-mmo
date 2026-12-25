@@ -1,10 +1,6 @@
 #include <globaldefs.h>
 #include "Graphics/OBJSpriteSet.h"
 
-#if defined(jpn)
-#define data_ov000_02183460 data_ov000_021844e8
-#define data_ov000_021833b0 data_ov000_0218445a
-#endif
 struct Struct_ov000_02174324 {
     char unknown_0_[0x25];
     unsigned char unknown_25_;
@@ -37,11 +33,7 @@ extern unsigned int data_ov000_02183460[];
 extern unsigned char data_ov000_021833b0[];
 
 // USA: func_ov000_02174324
-#if defined(jpn)
-enum { Enum_ov000_02174324_92 = 0x58 };
-#else
 enum { Enum_ov000_02174324_92 = 0x5c };
-#endif
 extern "C" ARM int func_ov000_02174324(struct Struct_ov000_02174324_3* arg0, int arg1, int arg2, int arg3) {
     struct Struct_ov000_02174324* var0 = FindPartyMemberPanel_ov000_02161318(arg0, arg1);
     if (var0 == NULL) return 0;

@@ -13,9 +13,6 @@ int IsQuestersRestLobbyZone_02098210(int, int);
 unsigned short *GetZone3D_02012fe4(void);
 }
 
-#if defined(jpn)
-#define data_ov003_0217fdfa data_ov003_0217e613
-#endif
 extern const char data_ov003_0217fdfa[];
 extern const char gAbbeyEffectAnimationName_ov003_0217fe16[];
 
@@ -32,11 +29,7 @@ struct Struct_ov003_02158754_2 {
 struct Struct_ov003_02158754_3 {
     void *pAllocators_0_;
     char unknown_4_[0x100 - 4];
-#if defined(jpn)
-    char unknown_100_[0xf3];
-#else
     char unknown1_100_[0xf7];
-#endif
     signed char memberIndex_1f7_;
     char unknown_1f8_[0x208 - 0x1f8];
     unsigned char effectLoadStep_208_;
@@ -47,11 +40,7 @@ struct Struct_ov003_02158754_3 {
     int isEffectVisible_32c_;
 };
 
-#if defined(jpn)
-enum { Enum_ov003_02158754_716 = 0x27c, Enum_ov003_02158754_2112 = 0x860 };
-#else
 enum { Enum_ov003_02158754_716 = 0x2cc, Enum_ov003_02158754_2112 = 0x840 };
-#endif
 
 // USA: UpdateAbbeyEffectLoad_ov003_02158754
 extern "C" ARM int UpdateAbbeyEffectLoad_ov003_02158754(struct Struct_ov003_02158754_3 *abbey) {

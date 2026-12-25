@@ -61,7 +61,3 @@ extern "C" ARM void UpdateCombatant_020489e8(struct Struct_020489e8_5* combatant
     func_0204a054((struct Struct_020489e8_3*)combatant);
 }
 
-void force_emission_of_vector3_copy_assignment_operator(Vector3fix* a)
-{
-    *a = *a;
-}

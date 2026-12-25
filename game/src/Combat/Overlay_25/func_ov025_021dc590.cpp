@@ -1,8 +1,4 @@
-#if defined(jpn)
-enum { Enum_ov025_021dc590_680 = 0x224, Enum_ov025_021dc590_16644 = 0x40c0, Enum_ov025_021dc590_16568 = 0x4074, Enum_ov025_021dc590_1096 = 0x488 };
-#else
 enum { Enum_ov025_021dc590_680 = 0x2a8, Enum_ov025_021dc590_16644 = 0x4104, Enum_ov025_021dc590_16568 = 0x40b8, Enum_ov025_021dc590_1096 = 0x448 };
-#endif
 
 #include <globaldefs.h>
 

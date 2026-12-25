@@ -4,13 +4,7 @@
 #include "Input/Input.h"
 #include "Graphics/BGLayer.h"
 
-#if defined(jpn)
-#define func_020d6c00 func_020d8608
-#endif
 
-#if defined(jpn)
-#define func_02046708 func_02047528
-#endif
 
 extern "C" int IsQueueEmpty_02046b08(void** queue);
 extern "C" void CloseGestureMenu_ov017_02199e98(void* gameResources);
@@ -46,11 +40,7 @@ struct Struct_ov017_02199780 {
 
 // USA: UpdateGestureMenu_ov017_02199f08
 extern "C" ARM void UpdateGestureMenu_ov017_02199f08(unsigned char* gameResources) {
-#if defined(jpn)
-    enum {Enum_ov017_02199f08_16512 = 0x3e60, Enum_ov017_02199f08_15956 = 0x3e54, Enum_ov017_02199f08_15960 = 0x3e58, Enum_ov017_02199f08_180 = 0x294, Enum_ov017_02199f08_15360 = 0x3800, Enum_ov017_02199f08_2704 = 0xa90, Enum_ov017_02199f08_1788 = 0x4ec, Enum_ov017_02199f08_396 = 0x180, Enum_ov017_02199f08_3240 = 0xa88, Enum_ov017_02199f08_3244 = 0xa8c};
-#else
     enum {Enum_ov017_02199f08_16512 = 0x4080, Enum_ov017_02199f08_16500 = 0x4074, Enum_ov017_02199f08_16504 = 0x4078, Enum_ov017_02199f08_180 = 0xb4, Enum_ov017_02199f08_15360 = 0x3c00, Enum_ov017_02199f08_3248 = 0xcb0, Enum_ov017_02199f08_1788 = 0x6fc, Enum_ov017_02199f08_396 = 0x18c, Enum_ov017_02199f08_3240 = 0xca8, Enum_ov017_02199f08_3244 = 0xcac};
-#endif
 
     struct QueueNode_02015438;
     if (IsQueueEmpty_02046b08((void**)*(struct QueueNode_02015438***)(gameResources + 0x3000 + Enum_ov017_02199f08_1788)) == 0) {

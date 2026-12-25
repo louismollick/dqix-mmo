@@ -5,22 +5,6 @@
 #include "GameState/GameState.h"
 #include "Resource/GameResources.h"
 
-#if defined(jpn)
-#define func_020100bc func_0200ff18
-#define func_0202ec84 func_0202e7f4
-#define func_0205ec34 func_0205ff20
-#define func_0206dfb0 func_0206f104
-#define func_0207ba28 func_0207c860
-#define func_020c54a4 func_020c6f70
-#define func_020c555c func_020c7028
-#define func_020c5574 func_020c7040
-
-#define func_ov000_02160fd4 func_ov000_02162740
-
-#define func_ov017_021901ac func_ov017_02190d90
-#define func_ov017_021b8468 func_ov017_021b8978
-#define func_ov017_021b8478 func_ov017_021b8988
-#endif
 
 struct FifoCommandInfo
 {

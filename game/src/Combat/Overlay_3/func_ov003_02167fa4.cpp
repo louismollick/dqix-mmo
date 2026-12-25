@@ -29,9 +29,7 @@ extern "C" ARM void func_ov003_02167fa4(void* arg0, int arg1, unsigned char* arg
             if (var6 == 0x64) var7 = 0xd;
             SetMenuLayoutTextColor_02080cc0((struct MenuLayout_02080cc0*)var0, var2, var7);
             SetMenuLayoutTextStringId_0208103c(var0, var1, var5);
-#if !defined(jpn)
             SetMenuLayoutTextAlignment_02080798(var0, var1, 1);
-#endif
             SetMenuLayoutTextValue_02080fa8((struct MenuLayout_02080fa8*)var0, var2, var6);
         }
         var1 = (short)(var1 + 1);

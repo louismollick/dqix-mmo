@@ -4,19 +4,8 @@
 #include "Resource/TextQueue.h"
 #include "Resource/GameStrings.h"
 
-#if defined(jpn)
-#define func_0202ae18 func_0202a9d0
-#endif
 
-#if defined(jpn)
-extern "C" int sprintf(char* arg0, const char* arg1, ...);
-extern "C" void func_020d7e10(void* arg0, void* arg1, int arg2, int arg3, unsigned char arg4);
-extern "C" char data_ov017_021d70e0[];
-extern "C" char data_ov017_021d7108[];
-enum { Enum_ov017_021c2784_17128 = 0x40c8, Enum_ov017_021c2784_10132 = 0x27d4 };
-#else
 enum { Enum_ov017_021c2784_17128 = 0x42e8, Enum_ov017_021c2784_10132 = 0x2794 };
-#endif
 
 struct LocalWireless_0202b2f0;
 extern "C" struct LocalWireless_0202b2f0* func_0202ae18(void);
@@ -86,11 +75,6 @@ extern "C" ARM void UpdateMonsterSummonTask_ov017_021c2784(Struct_ov017_021c2784
         if (task->isWhistleSkipped_11_ != 0) {
             task->waitTime_8_ = 0;
         } else {
-#if defined(jpn)
-            char messageText[0x50];
-            sprintf(messageText, data_ov017_021d70e0, *(char**)((char*)summoner + 0x134));
-            func_020d7e10(timedMessageQueue, messageText, 0, 0, 1);
-#else
             void* messageWindow = GetMessageWindow_020421a0();
             char noun[0xc];
             char messageText[0x50];
@@ -99,7 +83,6 @@ extern "C" ARM void UpdateMonsterSummonTask_ov017_021c2784(Struct_ov017_021c2784
             int messageFormat = ((int)GetGameString((eGameString)(0x26)));
             func_02046608(messageWindow, 0xc, messageFormat, messageText, 0xe3, 0, 1);
             func_020d7e10(timedMessageQueue, messageText, 0, 0, 1, 1);
-#endif
             LoadExtraSoundSet_0205ebc0(&gSoundEffectManager_02108760, 0x79, 0x79);
             PlayExtraSoundEffect_0205ebfc(&gSoundEffectManager_02108760, 0, 0);
             task->waitTime_8_ = 0x3e8;
@@ -143,12 +126,8 @@ extern "C" ARM void UpdateMonsterSummonTask_ov017_021c2784(Struct_ov017_021c2784
             waitTime = 0;
         } else {
             ClearTimedMessageQueue_020d7aa0((struct TimedMessageQueue_020d7aa0_2*)timedMessageQueue);
-#if defined(jpn)
-            func_020d7e10(timedMessageQueue, data_ov017_021d7108, 0, 0, 1);
-#else
             int text = ((int)GetGameString((eGameString)(0x27)));
             func_020d7e10(timedMessageQueue, (void*)text, 0, 0, 1, 1);
-#endif
             waitTime = 0xbb8;
         }
         task->waitTime_8_ = waitTime;

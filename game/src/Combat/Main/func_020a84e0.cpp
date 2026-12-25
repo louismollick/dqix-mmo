@@ -5,21 +5,9 @@
 #include "World/Zone3DTypes.h"
 #include "Resource/GameResources.h"
 
-#if defined(jpn)
-#define func_020d6c00 func_020d8608
-#endif
 
-#if defined(jpn)
-#define func_0206dfb0 func_0206f104
-#endif
 
-#if defined(jpn)
-#define func_0205ec34 func_0205ff20
-#endif
 
-#if defined(jpn)
-#define func_02046708 func_02047528
-#endif
 
 
 struct GlobalFlags_02012de8 { unsigned int bits_0_; };

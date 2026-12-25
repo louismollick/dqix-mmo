@@ -36,17 +36,10 @@ struct Struct_ov000_021677fc_4 {
 };
 
 struct Struct_ov000_021677fc {
-#if defined(jpn)
-    char unknown_0_[0x218];
-    struct Struct_ov000_021677fc_4* pBattle_29c_;
-    char unknown_21c_[0x394 - 0x21c];
-    char unknown_394_[0x57cc - 0x394];
-#else
     char unknown1_0_[0x18];
     char unknown_18_[0x284];
     struct Struct_ov000_021677fc_4* pBattle_29c_;
     char unknown_2a0_[0x55dc - 0x2a0];
-#endif
     int enemyLineupWidth_55dc_;
     int enemyLineupHeight_55e0_;
 };
@@ -64,11 +57,7 @@ extern "C" ARM void ArrangeEnemyLineup_ov000_021677fc(Struct_ov000_021677fc* bat
     struct Struct_ov000_021677fc_4* battle = battleScene->pBattle_29c_;
     battleScene->enemyLineupWidth_55dc_ = 0;
     battleScene->enemyLineupHeight_55e0_ = 0;
-#if defined(jpn)
-    camera = battleScene->unknown_394_ + 0x800;
-#else
     camera = battleScene->unknown_18_ + 0xc00;
-#endif
     groups = &battle->unknown_81b0_;
     for (i = 0; i < groups->unknown_0_[0].enemyGroupCount_1_4_; i++) {
         group = &groups->unknown_0_[i];

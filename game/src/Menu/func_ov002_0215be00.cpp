@@ -1,10 +1,6 @@
 #include "globaldefs.h"
 
-#if defined(jpn)
-enum { Enum_ov002_0215be00_3784 = 0xe20, Enum_ov002_0215be00_7096 = 0x1a80, Enum_ov002_0215be00_21 = 22, Enum_ov002_0215be00_13 = 14, Enum_ov002_0215be00_11 = 12, Enum_ov002_0215be00_17 = 14, Enum_ov002_0215be00_38 = 41 };
-#else
 enum { Enum_ov002_0215be00_3784 = 0xec8, Enum_ov002_0215be00_7096 = 0x1bb8, Enum_ov002_0215be00_21 = 21, Enum_ov002_0215be00_13 = 13, Enum_ov002_0215be00_11 = 11, Enum_ov002_0215be00_17 = 17, Enum_ov002_0215be00_38 = 38 };
-#endif
 
 struct TextWindowEntry_ov002_0216cb48 {
     unsigned char windowId_0_, unknown_1_, textY_2_;
@@ -66,6 +62,3 @@ extern "C" ARM void SetNextTextWindow_ov002_0215be00(Struct_ov002_0215be00_2* me
     }
 }
 
-#if defined(jpn)
-#undef gTextWindowEntries_ov002_0216cb48
-#endif

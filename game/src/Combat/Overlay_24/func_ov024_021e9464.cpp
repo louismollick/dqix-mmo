@@ -17,9 +17,5 @@ extern "C" ARM int SelectParalysisMessage_ov024_021e9464(struct Struct_ov024_021
         return isAlreadyParalysed ? 0x6e : 0x1e;
     }
     if (isAlreadyParalysed) return 0x6f;
-#if defined(jpn)
-    return 0x1b;
-#else
     return SelectPartyOrEnemyMessage_ov024_021da644(targetIndex, 0x26d, 0x1b);
-#endif
 }

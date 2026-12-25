@@ -9,11 +9,7 @@ struct Struct_ov025_021dffac_3 {
     unsigned short actionId_0_; char unknown_2_[0xe]; Struct_ov025_021dffac* pFirstActor_10_; Struct_ov025_021dffac_2* pFirstTarget_14_; char unknown_18_[0x10];
 };
 struct Struct_ov025_021dffac_4 { char unknown_0_[0x821c]; Struct_ov025_021dffac_3 actions_821c_[77]; int actionCount_8e24_; };
-#if defined(jpn)
-struct Struct_ov025_021dffac_5 { char unknown_0_[0x218]; Struct_ov025_021dffac_4* pBattle_29c_; char unknown_21c_[0x57c8-0x21c]; int actionIndex_55d8_; };
-#else
 struct Struct_ov025_021dffac_5 { char unknown_0_[0x29c]; Struct_ov025_021dffac_4* pBattle_29c_; char unknown_2a0_[0x5338]; int actionIndex_55d8_; };
-#endif
 union Struct_ov025_021dffac_6 { Vector3fix vector_0_; int components_0_[3]; };
 struct Struct_ov025_021dffac_7 { unsigned char unknown_0_; char unknown_1_[3]; int isDisplaced_4_; GameObject* pCombatant_8_; };
 struct Struct_ov025_021dffac_8 { int x_0_, z_4_; };

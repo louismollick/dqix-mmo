@@ -1,11 +1,7 @@
 #include <globaldefs.h>
 #include "Memory/SafeAllocator.h"
 
-#if defined(jpn)
-#define REGION_BASE 0x1f38
-#else
 #define REGION_BASE 0x1d00
-#endif
 
 extern "C" ARM int func_ov000_02180528(char* arg0);
 

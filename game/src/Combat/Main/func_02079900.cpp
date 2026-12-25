@@ -9,9 +9,6 @@ struct Struct_02000c9c_8;
 extern "C" unsigned char func_0200fb08(Struct_02000c9c_8*);
 extern "C" void* InitGPCReadPair_02079a3c(void*);
 extern "C" void __clear(void*, unsigned int);
-#if defined(jpn)
-extern "C" int func_0207a6fc(void*, Struct_02079808*);
-#endif
 extern char gActionDataPath_020f0dcc[], gActionDataFileName_020f0de1[], gActionDamageDataFileName_020f0df2[];
 // USA: LoadActionTables_02079900
 // JPN: func_0207a7c8
@@ -28,30 +25,18 @@ extern "C" ARM void LoadActionTables_02079900(ActionTables_02108e10* actionTable
         unsigned int fileSize = 0;
         unsigned int remainingSize = scratchSize - headerSize;
         unsigned char* fileData = scratchSpace + headerSize;
-#if !defined(jpn)
         GameState* gameState = GameState::GetInstance();
         char fileName[0x20];
         __clear(fileName, 0x20);
         StringReplaceLanguageTag(gActionDataFileName_020f0de1, fileName, func_0200fb08((Struct_02000c9c_8*)gameState));
-#else
-        const char* fileName = gActionDataFileName_020f0de1;
-#endif
         DecompressFileFromGPCByName(&readPair.pGPCFile, &readPair.machine, fileData, &fileSize, remainingSize, fileName);
-#if defined(jpn)
-        Type_02079900 entryCallback = &func_0207a6fc;
-#else
         Type_02079900 entryCallback = &func_02079808;
-#endif
         func_02079a58(&actionTables->actionTable_0_, allocator, fileData, entryCallback, NULL
-#if !defined(jpn)
                       , NULL
-#endif
         );
         DecompressFileFromGPCByName(&readPair.pGPCFile, &readPair.machine, fileData, &fileSize, remainingSize, gActionDamageDataFileName_020f0df2);
         func_02079bac(&actionTables->damageTable_18_, allocator, fileData, NULL, NULL
-#if !defined(jpn)
                       , NULL
-#endif
         );
     }
     BackgroundLoader::RemoveLockGlobal();

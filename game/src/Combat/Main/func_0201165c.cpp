@@ -1,10 +1,6 @@
 #include <globaldefs.h>
 
-#if defined(jpn)
-enum { Enum_0201165c_1104 = 0x1d0, Enum_0201165c_1008 = 0x190, Enum_0201165c_1012 = 0x194, Enum_0201165c_1016 = 0x198, Enum_0201165c_1020 = 0x19c, Enum_0201165c_1001 = 0x189, Enum_0201165c_1002 = 0x18a, Enum_0201165c_996 = 0x184, Enum_0201165c_997 = 0x185 };
-#else
 enum { Enum_0201165c_1104 = 0x450, Enum_0201165c_1008 = 0x3f0, Enum_0201165c_1012 = 0x3f4, Enum_0201165c_1016 = 0x3f8, Enum_0201165c_1020 = 0x3fc, Enum_0201165c_1001 = 0x3e9, Enum_0201165c_1002 = 0x3ea, Enum_0201165c_996 = 0x3e4, Enum_0201165c_997 = 0x3e5 };
-#endif
 #include "NitroSDK/Memory.h"
 
 struct Struct_0201165c {

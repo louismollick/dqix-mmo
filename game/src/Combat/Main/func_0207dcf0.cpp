@@ -1,9 +1,6 @@
 #include <globaldefs.h>
 #include "Resource/GameResources.h"
 
-#if defined(jpn)
-#define func_ov017_021b8478 func_ov017_021b8988
-#endif
 
 struct BattleJoinRecord_0207d7f4 { unsigned short unknown_0_; unsigned short battleZoneId_2_; unsigned int unknown_4_; unsigned int unknown_8_; };
 extern "C" int IsBattleJoinRecordComplete_0207d978(struct BattleJoinRecord_0207d7f4* battleJoinTable, unsigned short battleId);
@@ -24,11 +21,7 @@ extern "C" void func_ov017_021c60a4(struct Struct_0207dcf0* arg0);
 
 extern int gBattleJoinTable_02108ea8;
 
-#if defined(jpn)
-enum { Enum_0207dcf0_14104 = 0x3508 };
-#else
 enum { Enum_0207dcf0_14104 = 0x3718 };
-#endif
 
 // USA: StartJoinedBattle_0207dcf0
 extern "C" ARM void StartJoinedBattle_0207dcf0(unsigned short battleId) {

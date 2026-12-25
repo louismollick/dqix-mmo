@@ -28,11 +28,7 @@ extern "C" ARM void func_ov025_021dc880(unsigned char* arg0) {
     void* var0 = GetMessageWindow_020421a0();
 
     if (_ZZ21inline_ov025_021dcf14vE1s.unknown_8_ == 0) {
-#if defined(jpn)
-        AimBattleCameraAtObjects_ov000_0216dbf0(arg0 + 0xb94, 0, 0, 0);
-#else
         AimBattleCameraAtObjects_ov000_0216dbf0(arg0 + 0xc18, 0, 0, 0);
-#endif
         SetObjectsVisibleBySelector_ov000_021626a0(arg0, 4, 1);
         CloseMessageWindow_02043124(var0);
         _ZZ21inline_ov025_021dcf14vE1s.unknown_8_ = 1;

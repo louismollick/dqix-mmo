@@ -49,15 +49,9 @@ struct Struct_020ef74c_2 {
     int mode_c_;
 };
 
-#if defined(jpn)
-#define data_020ef75f data_020ef653
-#define data_020ef763 data_020ef655
-#endif
 
 struct Struct_020fe9a4 {
-#if !defined(jpn)
     void* unknown_0_;
-#endif
     int textColorIndex_4_;
 };
 
@@ -259,11 +253,7 @@ extern "C" ARM void UpdateTextMenu_02029988(Struct_02029988_2* menu, int ticks) 
                     } else {
                         sprintf(lineText, data_020ef763);
                     }
-#if defined(jpn)
-                    enum { Enum_02029988_3 = 1 };
-#else
                     enum { Enum_02029988_3 = 3 };
-#endif
                     textLength += Enum_02029988_3;
                 }
                 {

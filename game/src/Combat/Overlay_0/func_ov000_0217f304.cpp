@@ -25,11 +25,7 @@ struct Struct_ov000_0217f304_2 {
     int unknown_118_;
     char unknown_11c_[0x188 - 0x11c];
     unsigned char unknown_188_[0x244 - 0x188];
-#if defined(jpn)
-    unsigned char unknown_244_[0x1f54 - 0x244];
-#else
     unsigned char unknown_244_[0x1d1c - 0x244];
-#endif
     int unknown_1d1c_[1];
 };
 

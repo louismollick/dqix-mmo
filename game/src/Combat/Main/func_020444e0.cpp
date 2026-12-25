@@ -1,9 +1,5 @@
 #include <globaldefs.h>
-#if defined(jpn)
-enum { Enum_020444e0_56 = 4 };
-#else
 enum { Enum_020444e0_56 = 0x38 };
-#endif
 
 struct MessageWindow_020444e0 { char unknown_0_[Enum_020444e0_56]; void* unknown_38_; };
 

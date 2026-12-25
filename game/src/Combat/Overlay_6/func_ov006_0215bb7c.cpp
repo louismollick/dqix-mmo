@@ -1,11 +1,7 @@
 #include <globaldefs.h>
 #include "Input/Input.h"
 
-#if defined(jpn)
-enum { Enum_ov006_0215bb7c_2786 = 0x962 };
-#else
 enum { Enum_ov006_0215bb7c_2786 = 0xae2 };
-#endif
 
 struct KeyRepeat_02081f20_2;
 struct SoundEffectManager_02108760;
@@ -23,10 +19,8 @@ struct Struct_ov006_02154614 {
 struct Struct_ov000_0217ab8c;
 
 struct KrakPotMenu_ov006_02157a60 {
-#if !defined(jpn)
     int unknown_0_;
     char** pRowNames_4_;
-#endif
     void* unknown_8_;
     void* pAllocators_c_;
     Struct_ov006_02154614* unknown_10_;
@@ -55,9 +49,6 @@ struct KrakPotMenu_ov006_02157a60 {
     int unknown_14c_[0xc / 4];
     int stringList_158_[0x18 / 4];
     char itemNames_170_[0xc];
-#if defined(jpn)
-    char unknown_174_[8];
-#endif
     int unknown_17c_[4][0x74 / 4];
     int unknown_34c_;
     int cursorFlags_350_;
@@ -298,9 +289,7 @@ extern "C" ARM void UpdateKrakPotFirstIngredientChoice_ov006_0215bb7c(KrakPotMen
             func_ov006_021553bc(menu->unknown_10_, menu->ingredientIds_378_, menu->unknown_38c_);
             menu->state_38f_ = 6;
             menu->step_390_ = 0;
-#if !defined(jpn)
             menu->batchCount_387_ = menu->quantity_38b_;
-#endif
             menu->messageId_37e_ = 0x39;
             menu->messageStep_392_ = 0;
             menu->unknown_394_ |= 0x20 | 0x100;

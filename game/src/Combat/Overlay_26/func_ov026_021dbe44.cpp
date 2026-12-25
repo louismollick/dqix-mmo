@@ -9,11 +9,7 @@ struct Struct_ov000_0217e870_2 {
 };
 
 struct BattleScene_ov000_02160da0 {
-#if defined(jpn)
-    char unknown_0_[0x218];
-#else
     char unknown1_0_[0x29c];
-#endif
     Struct_ov000_02161e30* pBattle_29c_;
     Struct_ov000_0217e870_2* unknown_2a0_;
     char unknown_2a4_[0x974];
@@ -22,13 +18,8 @@ struct BattleScene_ov000_02160da0 {
     char skillTable_e98_[0x8];
     char spellTable_ea0_[0x8];
     char unknown_ea8_[0x20];
-#if defined(jpn)
-    char unknown_ec8_[0x28d8];
-    char unknown_3760_[0x21fc];
-#else
     char unknown_ec8_[0x2898];
     char unknown_3760_[0x1fc8];
-#endif
     char unknown_5728_[0x1e8];
     char unknown_5910_[0x32c];
     char unknown_5c3c_[0x1200];

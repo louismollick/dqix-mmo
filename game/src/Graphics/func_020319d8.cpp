@@ -53,7 +53,3 @@ extern "C" ARM int func_020319d8(const Struct_020312bc* arg0, int arg1,
     return var0;
 }
 
-void force_emission_of_vector3_copy_assignment_operator(Vector3fix* a)
-{
-    *a = *a;
-}

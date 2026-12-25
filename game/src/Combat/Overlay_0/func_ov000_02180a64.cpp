@@ -10,11 +10,7 @@ struct Struct_ov000_02180a64_3 {
     signed char unknown_1c_;
     char unknown_1d_[0x4c - 0x1d];
     int unknown_4c_;
-#if defined(jpn)
-    char unknown_50_[0x488 - 0x50];
-#else
     char unknown1_50_[0x448 - 0x50];
-#endif
 };
 
 struct Struct_ov000_02180a64 {
@@ -40,11 +36,7 @@ struct Struct_ov000_02180a64_2 {
     int unknown_928_;
     char unknown_92c_[0x958 - 0x92c];
     Struct_ov000_02180a64_3 panels_958_[4];
-#if defined(jpn)
-    char unknown_1b78_[0x1faa - 0x1b78];
-#else
     char unknown_1a78_[0x1d72 - 0x1a78];
-#endif
     Struct_ov000_02180a64 flags_1d72_;
 };
 

@@ -94,9 +94,9 @@ extern "C" ARM int func_02003418(Type_02003418_3 arg0, void* arg1, const char* a
             var9 = var3 + sizeof(var3) - 1 - var6;
             break;
         case 'e': case 'E': case 'f': case 'F': case 'g': case 'G': {
-            long double var13;
+            double var13;
             if (var2.unknown_4_ == 9) {
-                var13 = FORMAT_ARGUMENT02003418(arg3, long double);
+                var13 = FORMAT_ARGUMENT02003418(arg3, double);
             } else {
                 var13 = FORMAT_ARGUMENT02003418(arg3, double);
             }
@@ -106,9 +106,9 @@ extern "C" ARM int func_02003418(Type_02003418_3 arg0, void* arg1, const char* a
             break;
         }
         case 'a': case 'A': {
-            long double var14;
+            double var14;
             if (var2.unknown_4_ == 9) {
-                var14 = FORMAT_ARGUMENT02003418(arg3, long double);
+                var14 = FORMAT_ARGUMENT02003418(arg3, double);
             } else {
                 var14 = FORMAT_ARGUMENT02003418(arg3, double);
             }

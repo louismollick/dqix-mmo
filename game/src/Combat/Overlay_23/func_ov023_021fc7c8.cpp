@@ -3,9 +3,6 @@
 #include "Graphics/Vector.h"
 #include "Input/Input.h"
 
-#if defined(jpn)
-#define func_020c54a4 func_020c6f70
-#endif
 
 struct Struct_ov023_021fc7c8
 {

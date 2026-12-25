@@ -1,10 +1,6 @@
 #include <globaldefs.h>
 
-#if defined(jpn)
-enum { Enum_ov017_021d3e7c_6208 = 0x1860 };
-#else
 enum { Enum_ov017_021d3e7c_6208 = 0x1840 };
-#endif
 
 extern "C" int IsLocalWirelessGuest_0202c540(void* wireless);
 extern "C" void* GetZone3D_02012fe4(void);

@@ -30,9 +30,7 @@ extern "C" ARM void func_ov031_02243d20(Struct_ov031_02243d20* arg0) {
 	switch (arg0->unknown_35_) {
 	case 0:
 		func_ov031_02211c38((int)&arg0->unknown_310_);
-#if !defined(jpn)
 		func_ov031_02211c50(2);
-#endif
 		func_ov031_02211ca0();
 		{
 			uint64_t var0 = GetCurrentTimestamp() + 0xefb5f7;

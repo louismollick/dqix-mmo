@@ -37,22 +37,14 @@ struct Struct_02093428 {
 };
 
 struct Struct_02093428_2 {
-#if defined(jpn)
-    char unknown_0_[0x868];
-#else
     char unknown1_0_[0x998];
-#endif
     int isOpen_998_;
     char unknown_99c_[0x9a0 - 0x99c];
     int messageState_9a0_;
 };
 
 struct Struct_02093428_3 {
-#if defined(jpn)
-    char unknown_0_[0x7ca0];
-#else
     char unknown1_0_[0x7f74];
-#endif
     unsigned char isCallToArmsActive_7f74_;
     unsigned char isCallerInRealmOfTheMighty_7f75_;
 };
@@ -60,11 +52,7 @@ struct Struct_02093428_3 {
 struct Struct_02093428_4 {
     char unknown_0_[0xbe];
     unsigned char motion_be_;
-#if defined(jpn)
-    char unknown_bf_[0x1a6 - 0xbf];
-#else
     char unknown1_bf_[0x1b2 - 0xbf];
-#endif
     unsigned short battleId_1b2_;
 };
 

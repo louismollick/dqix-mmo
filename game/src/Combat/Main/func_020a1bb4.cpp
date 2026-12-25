@@ -30,11 +30,7 @@ extern "C" ARM int UnloadOverlay_020a1bb4(unsigned int overlayId) {
     if (gIsOverlayMutexEnabled_01ffd344) {
         LockMutex(&gLoadedOverlaysMutex_01ffd34c);
     }
-#if defined(jpn)
-    volatile signed char* loadedOverlays = &gLoadedOverlayIds_01ffd364 + slotSetIndex * 6;
-#else
     signed char* loadedOverlays = ((__typeof__(&gLoadedOverlayIds_01ffd364))0x01FFD364) + slotSetIndex * 6;
-#endif
     int markedSlot = overlaySlots[overlayId].slot_0_;
     loadedOverlays[markedSlot] = overlayId | 0x40;
     if (gIsOverlayMutexEnabled_01ffd344) {

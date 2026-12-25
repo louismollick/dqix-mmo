@@ -1,12 +1,6 @@
 #include <globaldefs.h>
 
-#if defined(jpn)
-#define func_ov017_021b8478 func_ov017_021b8988
-#endif
 
-#if defined(jpn)
-#define func_ov017_021b8468 func_ov017_021b8978
-#endif
 
 extern "C" void* func_ov017_021b8478(void* battleManager);
 extern "C" void* func_ov017_021b8468(void* battleManager);
@@ -30,11 +24,7 @@ struct Struct_ov017_021c6b04_2 {
 
 // USA: func_ov017_021c6b04
 extern "C" ARM void func_ov017_021c6b04(int arg0, Struct_ov017_021c6b04_2* arg1, int arg2, unsigned char* arg3) {
-#if defined(jpn)
- enum {Enum_ov017_021c6b04_1816=0x508};
-#else
  enum {Enum_ov017_021c6b04_1816=0x718};
-#endif
     void* var0 = *(void**)(arg3 + 0x3000 + Enum_ov017_021c6b04_1816);
     Struct_ov017_021c6b04* var1 = (Struct_ov017_021c6b04*)func_ov017_021b8478(var0);
     if (!var1) return;

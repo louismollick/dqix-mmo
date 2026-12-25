@@ -2,11 +2,7 @@
 #include "GameState/GameState.h"
 #include "Input/Input.h"
 
-#if defined(jpn)
-enum { Enum_ov003_02169eec_228 = 0xe0, Enum_ov003_02169eec_8 = 12, Enum_ov003_02169eec_0 = 1, Enum_ov003_02169eec_312 = 0x134 };
-#else
 enum { Enum_ov003_02169eec_228 = 0xe4, Enum_ov003_02169eec_8 = 8, Enum_ov003_02169eec_0 = 0, Enum_ov003_02169eec_312 = 0x138 };
-#endif
 
 struct Struct_0205bbcc;
 struct MenuCursor_0205ba68;
@@ -183,20 +179,11 @@ extern "C" ARM int RunBankAmountEntry_ov003_02169eec(Struct_ov003_02169eec* bank
                 short digitsX = inline_ov003_02169eec(bank);
                 short digitsY = inline_ov003_02169eec_2(bank);
                 int digitColumn = bank->digitCursorIndex_4ee_;
-#if defined(jpn)
-                short arrowsX = (short)(digitsX + bank->digitTouchArea_5c0_.pEntryXs_8_[digitColumn]);
-                short arrowsY = (short)(digitsY + bank->digitTouchArea_5c0_.pEntryYs_c_[digitColumn]);
-                if (hasFrame == 0) {
-                    arrowsX = (short)(arrowsX - 1);
-                    arrowsY = (short)(arrowsY - 10);
-                }
-#else
                 short arrowsX = (short)(digitsX + (digitColumn * 8 + 0x24));
                 short arrowsY = (short)(digitsY + bank->digitTouchArea_5c0_.pEntryYs_c_[digitColumn]);
                 if (hasFrame == 0) {
                     arrowsY = (short)(arrowsY - 10);
                 }
-#endif
                 bank->arrowCursorOriginX_574_ = arrowsX;
                 bank->arrowCursorOriginY_576_ = arrowsY;
                 bank->arrowTouchArea_5a8_.originX_0_ = arrowsX;
@@ -333,12 +320,6 @@ extern "C" ARM int RunBankAmountEntry_ov003_02169eec(Struct_ov003_02169eec* bank
         if (g_touchInput.pressed_ != 0) {
             g_touchInput.GetTouchPoint(&buttonTouchX, &buttonTouchY);
             if (buttonTouchY >= 0x60 && buttonTouchY < 0x6b) {
-#if defined(jpn)
-                short confirmLeft = 0x8f;
-                short confirmRight = 0xbb;
-                short cancelLeft = 0xc8;
-                short cancelRight = 0xec;
-#else
                 int language = func_0200fb08((Struct_02000c9c_8*)GameState::GetInstance());
                 short confirmLeft = 0x8f;
                 short confirmRight = 0xba;
@@ -353,7 +334,6 @@ extern "C" ARM int RunBankAmountEntry_ov003_02169eec(Struct_ov003_02169eec* bank
                         break;
                     }
                 }
-#endif
                 if (buttonTouchX >= confirmLeft && buttonTouchX < confirmRight) {
                     isConfirmed = 1;
                 } else if (buttonTouchX >= cancelLeft && buttonTouchX < cancelRight) {

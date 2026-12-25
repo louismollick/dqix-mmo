@@ -16,15 +16,9 @@ struct Struct_ov025_021e3c80 {
 };
 
 struct Struct_ov025_021ef988_8 {
-#if defined(jpn)
-    char unknown_0_[4];
-    char* pBACTState_c_;
-    char unknown_8_[0xc - 0x8];
-#else
     char unknown1_0_[0xc];
     char* pBACTState_c_;
     char unknown_10_[0x1c - 0x10];
-#endif
     unsigned int flags_1c_;
 };
 extern Struct_ov025_021ef988_8 data_ov025_021ef988;
@@ -167,11 +161,7 @@ extern "C" ARM int RunBACTSetCameraViewCommand_ov025_021e3c80(Struct_ov025_021e3
         break;
     }
     if (battleScene != 0 && isCameraSetByScript) {
-#if defined(jpn)
-        enum { Enum_ov025_021e3c80_28629 = 0x71c5 };
-#else
         enum { Enum_ov025_021e3c80_28629 = 0x6fd5 };
-#endif
         battleScene[Enum_ov025_021e3c80_28629] = 1;
     }
     data_ov025_021ef988.flags_1c_ |= 8;

@@ -8,11 +8,7 @@ extern "C" int SetMenuGridFirstColumnCell_ov004_0216b2c8(void* menu, int gridId,
 extern "C" int DrawTitleMenuWindow_ov004_0216b7bc(void* menu, int id, int characterDataOffset, int hasWideLineSpacing);
 
 struct Struct_ov004_02171034_5 {
-#if defined(jpn)
-    unsigned char unknown_0_[0x10];
-#else
     unsigned char unknown1_0_[0xc];
-#endif
     int characterDataOffset_c_;
 };
 extern struct Struct_ov004_02171034_5 data_ov004_02171034;

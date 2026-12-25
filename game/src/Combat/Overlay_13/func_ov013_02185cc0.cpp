@@ -4,15 +4,9 @@
 
 struct TextWindowManager_0205de24_2;
 extern "C" void SetNextTextWindowBGLayer_0205de24(struct TextWindowManager_0205de24_2* windowManager, unsigned char isSubScreen, unsigned char bgIndex);
-#if defined(jpn)
-extern "C" void OpenTextWindow_0205d304(void*, char*, int, int, int, int, void*);
-#define DRAW_TEXT(s,t) OpenTextWindow_0205d304(s,t,0,0,0,1,NULL)
-enum { Enum_ov013_02185cc0_56=0x34, Enum_ov013_02185cc0_1600=0x5cc, Enum_ov013_02185cc0_1620=0x5dc, Enum_ov013_02185cc0_2400=0x800 };
-#else
 extern "C" void OpenTextWindow_0205d304(void* windowManager, char* text, int arg2, int isVerticallyCentered, int hasPageArrows, int isSizedToText, void* margins, int font);
 #define DRAW_TEXT(s,t) OpenTextWindow_0205d304(s,t,0,0,0,1,NULL,0)
 enum { Enum_ov013_02185cc0_56=0x38, Enum_ov013_02185cc0_1600=0x640, Enum_ov013_02185cc0_1620=0x654, Enum_ov013_02185cc0_2400=0x960 };
-#endif
 extern "C" void BuildSkillPointAllocationStatusWindowText_ov013_02185e40(void* allocationWindows, char* buffer);
 
 struct Struct_ov013_02185cc0_3 {
@@ -76,19 +70,10 @@ extern "C" ARM void OpenSkillPointAllocationStatusWindow_ov013_02185cc0(Struct_o
     allocationWindows->windowManager_38_.unknown_ac_ = 0xa;
     allocationWindows->windowManager_38_.nextLineHeight_ae_ = 0xd;
     allocationWindows->windowManager_38_.nextWindowId_b1_ = 4;
-#if defined(jpn)
-    if (allocationWindows->isInBattle_640_) {
-        allocationWindows->windowManager_38_.unknown_b5_ = 0;
-    } else {
-        allocationWindows->windowManager_38_.unknown_b5_ = 1;
-    }
-#else
     allocationWindows->windowManager_38_.unknown_b5_ = allocationWindows->isInBattle_640_ ? 0 : 1;
-#endif
     memset(allocationWindows->pTextBuffer_658_, 0, Enum_ov013_02185cc0_2400);
     BuildSkillPointAllocationStatusWindowText_ov013_02185e40(allocationWindows, allocationWindows->pTextBuffer_658_);
     DRAW_TEXT(&allocationWindows->windowManager_38_, allocationWindows->pTextBuffer_658_);
-#if !defined(jpn)
     spriteSet = allocationWindows->pSpriteSet_18_;
     characterData = allocationWindows->pCharacterData_654_;
     vocation = allocationWindows->vocation_6a8_;
@@ -112,5 +97,4 @@ extern "C" ARM void OpenSkillPointAllocationStatusWindow_ov013_02185cc0(Struct_o
             CleanCacheRange(characterData, 0x80);
         }
     }
-#endif
 }

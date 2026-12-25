@@ -39,7 +39,7 @@ extern "C" ARM void func_ov017_021c5f54(int arg0, Struct_ov017_021c5f54* arg1, i
     if (arg1->unknown_9_ == 0 && arg1->unknown_a_ == 0
         && FindFieldMonsterById_ov017_021a278c(arg3, arg1->unknown_4_) == NULL
         && FindBattleJoinRecord_0207d9bc(var0, arg1->unknown_4_) == NULL) {
-        ((void(*)(int, unsigned short))func_ov017_021c5e28)(arg0, arg1->unknown_4_);
+        func_ov017_021c5e28(arg0, arg1->unknown_4_);
         return;
     }
     if (IsBattleJoinRecordComplete_0207d978(var0, arg1->unknown_4_))

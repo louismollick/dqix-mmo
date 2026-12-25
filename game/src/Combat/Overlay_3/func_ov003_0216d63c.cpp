@@ -6,17 +6,6 @@
 #include "Graphics/OBJSpriteSet.h"
 #include "Resource/StringList.h"
 
-#if defined(jpn)
-enum { Enum_ov003_0216d63c_1040 = 0x428 };
-enum { Enum_ov003_0216d63c_2016 = 0x768 };
-enum { Enum_ov003_0216d63c_3848 = 0xd8c };
-enum { Enum_ov003_0216d63c_4708 = 0x10f4 };
-enum { Enum_ov003_0216d63c_3852 = 0xd90 };
-enum { Enum_ov003_0216d63c_4800 = 0x1150 };
-enum { Enum_ov003_0216d63c_4716 = 0x10fc };
-enum { Enum_ov003_0216d63c_5128 = 0x1298 };
-enum { Enum_ov003_0216d63c_5119 = 0x128f };
-#else
 enum { Enum_ov003_0216d63c_1040 = 0x410 };
 enum { Enum_ov003_0216d63c_2016 = 0x7e0 };
 enum { Enum_ov003_0216d63c_3848 = 0xf08 };
@@ -26,7 +15,6 @@ enum { Enum_ov003_0216d63c_4800 = 0x12c0 };
 enum { Enum_ov003_0216d63c_4716 = 0x126c };
 enum { Enum_ov003_0216d63c_5128 = 0x1408 };
 enum { Enum_ov003_0216d63c_5119 = 0x13ff };
-#endif
 
 struct StringTable_0201099c_14 {
 	char unknown_0_[0x18];

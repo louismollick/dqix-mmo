@@ -5,24 +5,11 @@
 #include "Filesystem/BackgroundLoader.h"
 #include "Combat/Main/CopyRecord0200fbb4.h"
 
-#if defined(jpn)
-#define func_0206dfb0 func_0206f104
-#endif
-
-#if defined(jpn)
-#define func_0205ec34 func_0205ff20
-#endif
 
 
-#if defined(jpn)
-enum { Enum_ov017_021ab860_1276 = 0x4fc, Enum_ov017_021ab860_1260 = 0x4ec,
-       Enum_ov017_021ab860_17582 = 0x41fe, Enum_ov017_021ab860_17584 = 0x4200 };
-#define data_ov017_021d83bc data_ov017_021d8c7c
-#define data_ov017_021d78a4 data_ov017_021d7e0c
-#else
+
 enum { Enum_ov017_021ab860_1804 = 0x70c, Enum_ov017_021ab860_1788 = 0x6fc,
        Enum_ov017_021ab860_17582 = 0x44ae, Enum_ov017_021ab860_17584 = 0x44b0 };
-#endif
 
 extern "C" int GetResources_0200fb8c(int* gameState);
 extern "C" void* GetZone3D_02012fe4(void);

@@ -1,11 +1,7 @@
 #include <globaldefs.h>
 #include "Resource/StringList.h"
 
-#if defined(jpn)
-#define RG(u, j) (j)
-#else
 #define RG(u, j) (u)
-#endif
 
 struct Struct_0203c1c8 {
     int unknown_0_;
@@ -14,18 +10,12 @@ struct Struct_0203c1c8 {
     int unknown_c_;
     int unknown_10_;
     short unknown_14_;
-#if defined(jpn)
-    char unknown_16_[0x20];
-#endif
 };
 
 struct Struct_0203c108_3;
 
 extern "C" void func_ov000_021704d8(struct Struct_0203c1c8* arg0, int* arg1, int* arg2, int* arg3);
 extern "C" int IsPanelMemberIncapacitated_ov000_021719f8(int* panel);
-#if defined(jpn)
-struct Struct_0201099c_3;
-#endif
 extern "C" void SetSpriteText_0203c108(struct Struct_0203c108_3* spriteText, char* text);
 extern "C" void ClearSpriteText_0203c198(char* spriteText);
 
@@ -61,11 +51,7 @@ struct Struct_ov000_02170538_2 {
 
 extern "C" int IsPanelShown_ov000_0217f5dc(struct Struct_ov000_02170538_2* panel);
 extern "C" int GetHPLevel_ov000_02170c7c(struct Struct_ov000_02170538_2* panel);
-#if defined(jpn)
-extern "C" int PickIncapacitatedPanelStatusText_ov000_02171a74(struct Struct_ov000_02170538_2* panel);
-#else
 extern "C" int PickIncapacitatedPanelStatusText_ov000_02171a74(struct Struct_ov000_02170538_2* panel, char* statusText);
-#endif
 
 struct Struct_ov000_02170538 {
     int unknown_0_[2];
@@ -103,18 +89,11 @@ extern "C" ARM void func_ov000_02170538(struct Struct_ov000_02170538_2* arg0, in
     unsigned int var11 = arg0->statusFlags_28_ & 0x80019;
     if (IsPanelMemberIncapacitated_ov000_021719f8((int*)arg0)) {
         if (var10 != var11) {
-#if defined(jpn)
-            char* var12 = (char*)((int)((StringList*)(*(struct Struct_0201099c_3**)((char*)arg0 + 4)))->GetString(PickIncapacitatedPanelStatusText_ov000_02171a74(arg0)));
-            if (var12 != NULL) {
-                SetSpriteText_0203c108((struct Struct_0203c108_3*)&arg0->commandText_50_, var12);
-            }
-#else
             char var13[0x80];
             __clear(var13, sizeof(var13));
             if (PickIncapacitatedPanelStatusText_ov000_02171a74(arg0, var13) >= 0) {
                 SetSpriteText_0203c108((struct Struct_0203c108_3*)&arg0->commandText_50_, var13);
             }
-#endif
             arg0->unknown_3c_ = arg0->statusFlags_28_;
         }
         func_ov000_021704d8(&arg0->commandText_50_, var7, var8[0], var6.unknown_0_);

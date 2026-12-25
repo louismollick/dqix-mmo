@@ -1,16 +1,9 @@
 #include <globaldefs.h>
 
-#if defined(jpn)
-#define REGION_OFFSET_0 0x7e4
-#define REGION_OFFSET_1 0x218
-#define REGION_OFFSET_2 0x31c
-#define REGION_OFFSET_3 0x3400
-#else
 #define REGION_OFFSET_0 0x5f4
 #define REGION_OFFSET_1 0x29c
 #define REGION_OFFSET_2 0x760
 #define REGION_OFFSET_3 0x3000
-#endif
 
 struct Struct_ov000_02162aac {
     signed char unknown_0_;

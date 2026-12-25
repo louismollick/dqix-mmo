@@ -8,26 +8,9 @@
 #include "Resource/PAC.h"
 #include "Resource/StringList.h"
 
-#if defined(jpn)
-#define func_020c54a4 func_020c6f70
-#endif
 
-#if defined(jpn)
-#define REGIONAL_OFFSET(jp, us) jp
-#define REGION_LOAD(gp2, inner, jp) QueueLoadFile(jp, (SafeAllocator*)0)
-#define data_ov006_021602bb data_ov006_02161600
-extern char data_ov006_021615ce[];
-extern char data_ov006_021615e8[];
-extern char data_ov006_02161617[];
-extern char data_ov006_0216162c[];
-extern char data_ov006_02161641[];
-extern char data_ov006_02161657[];
-struct Struct_0207f914;
-extern "C" void func_02080654(Struct_0207f914*, int, int);
-#else
 #define REGIONAL_OFFSET(jp, us) us
 #define REGION_LOAD(gp2, inner, jp) QueueLoadFileInGP2(gp2, inner, (SafeAllocator*)0)
-#endif
 
 extern int gMusicManager_02109bf4;
 extern char data_ov006_0216026c[];
@@ -112,9 +95,7 @@ struct Struct_ov006_0215a5fc {
 };
 
 struct Struct_ov003_02154af4_3 {
-#if !defined(jpn)
     unsigned char unknown_0_[0x08];
-#endif
     void* unknown_8_;
     void* unknown_c_;
     unsigned char unknown_10_[0x04];
@@ -180,9 +161,7 @@ struct Struct_ov006_0215a5fc_2 {
     void* pRecipeFileData_38_;
     unsigned int stringFileSize_3c_;
     void* pStringFileData_40_;
-#if !defined(jpn)
     unsigned char textBuffer_44_[0x400];
-#endif
 };
 
 // USA: LoadKrakPotMenu_ov006_0215a5fc
@@ -380,13 +359,8 @@ extern "C" ARM void LoadKrakPotMenu_ov006_0215a5fc(Struct_ov003_02154af4_3* menu
             if (scratch.pItemNameFileData_8_ != 0) {
                 void* allocators = menu->unknown_c_;
                 ((SafeAllocator*)((char*)allocators + 0x28))->Reset();
-#if defined(jpn)
-                ((StringList*)((StringTable_0201099c_14*)((char*)menu + REGIONAL_OFFSET(0x164, 0x170))))->Reset();
-                ((StringList*)((char*)menu + REGIONAL_OFFSET(0x164, 0x170)))->LoadFromMemory((SafeAllocator*)((char*)allocators + 0x28), (const void*)(scratch.pItemNameFileData_8_), scratch.itemNameFileSize_4_);
-#else
                 InitNounTable_020e526c((char*)menu + REGIONAL_OFFSET(0x164, 0x170));
                 LoadNounTable_020e5604((char*)menu + REGIONAL_OFFSET(0x164, 0x170), (char*)allocators + 0x28, scratch.pItemNameFileData_8_, scratch.itemNameFileSize_4_);
-#endif
             }
             ((BackgroundLoader*)backgroundLoader)->RemoveTask(menu->loadTaskId_354_);
             menu->loadTaskId_354_ = -1;
@@ -397,11 +371,7 @@ extern "C" ARM void LoadKrakPotMenu_ov006_0215a5fc(Struct_ov003_02154af4_3* menu
         void* allocators = menu->unknown_c_;
         ((SafeAllocator*)((char*)allocators + 0x64))->Reset();
         ResetMenuLayout_0207f84c(menu->pMenuLayout_14_);
-#if defined(jpn)
-        func_02080654((Struct_0207f914*)menu->pMenuLayout_14_, (unsigned int)allocators + 0x64, (int)data_ov006_02161657);
-#else
         func_0207f914((Struct_0207f914*)menu->pMenuLayout_14_, (unsigned int)allocators + 0x64, (int)data_ov006_02160340, (int)data_ov006_02160359);
-#endif
         menu->step_390_ = menu->step_390_ + 1;
     }
     else if (step == 0xf) {
@@ -422,10 +392,8 @@ extern "C" ARM void LoadKrakPotMenu_ov006_0215a5fc(Struct_ov003_02154af4_3* menu
         }
         SetMenuLayoutWindowArray_0207f7f0(menu->pMenuLayout_14_, menu->unknown_20_, 7);
         menu->pMenuLayout_14_->windowBGIndex_3a_ = 1;
-#if !defined(jpn)
         CenterMenuLayoutText_0208108c(menu->pMenuLayout_14_, 0x20);
         CenterMenuLayoutText_0208108c(menu->pMenuLayout_14_, 0x3e);
-#endif
         volatile unsigned short* bgControl = (volatile unsigned short*)0x04001008;
         bgControl[0] = bgControl[0] & ~3;
         bgControl[1] = (bgControl[1] & ~3) | 1;
@@ -456,16 +424,11 @@ extern "C" ARM void LoadKrakPotMenu_ov006_0215a5fc(Struct_ov003_02154af4_3* menu
                 textWindow->characterAdvanceOverride_b8_ = 0xc;
                 textWindow->lineAdvanceOverride_ba_ = 0x10;
             }
-#if defined(jpn)
-            void* var30 = ((void*)((StringList*)((Struct_0201099c_3*)((char*)menu + REGIONAL_OFFSET(0x14c, 0x158))))->GetString(0));
-            SetMenuLayoutTextString_02080f8c((MenuLayout_02080f8c*)menu->pMenuLayout_14_, 1, (int)var30);
-#else
             __clear(scratch.textBuffer_44_, 0x400);
             void* messageWindow = GetMessageWindow_020421a0();
             void* questionText = ((void*)((StringList*)((Struct_0201099c_3*)((char*)menu + REGIONAL_OFFSET(0x14c, 0x158))))->GetString(0));
             func_02046608(messageWindow, 0xc, questionText, scratch.textBuffer_44_, 0xe3, 0, 1);
             SetMenuLayoutTextString_02080f8c((MenuLayout_02080f8c*)menu->pMenuLayout_14_, 1, (int)scratch.textBuffer_44_);
-#endif
             OpenMenuLayoutWindow_020813ec(menu->pMenuLayout_14_, 1);
         }
     }

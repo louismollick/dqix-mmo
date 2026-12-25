@@ -3,9 +3,6 @@
 #include "World/Zone3D.h"
 #include "World/Zone3DTypes.h"
 
-#if defined(jpn)
-#define func_02016d8c func_02016b2c
-#endif
 
 extern "C" int func_0201b5d8(int arg0);
 
@@ -16,11 +13,7 @@ extern "C" void func_02016d8c(void* arg0);
 struct Struct_02012fe4;
 struct Vector3i;
 
-#if defined(jpn)
-enum { Enum_0201aedc_9652 = 0x25f4 };
-#else
 enum { Enum_0201aedc_9652 = 0x25b4 };
-#endif
 
 // USA: func_0201aedc
 extern "C" ARM void func_0201aedc(Zone3D* arg0) {

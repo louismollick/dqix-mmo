@@ -10,19 +10,11 @@ struct ActiveZone_020288e0 {
     char unknown_4_[0xc];
     SafeAllocator* pMonsterAllocator_10_;
     SafeAllocator* pStringAllocator_14_;
-#if defined(jpn)
-    char unknown_18_[0x2fc];
-#else
     char unknown1_18_[0x300];
-#endif
 };
 
 struct Struct_020288e0_2 {
-#if defined(jpn)
-    char unknown_0_[0x150];
-#else
     char unknown1_0_[0x15c];
-#endif
     int battleStartZoneId_15c_;
 };
 

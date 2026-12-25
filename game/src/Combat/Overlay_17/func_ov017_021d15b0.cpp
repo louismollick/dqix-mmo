@@ -19,19 +19,11 @@ struct Struct_ov017_021d15b0_2 {
     unsigned char unknown_14_[24];
 };
 struct Struct_ov017_021d15b0_3 {
-#if defined(jpn)
-    char unknown_0_[0x6fc0];
-#else
     char unknown1_0_[0x7200];
-#endif
     Struct_ov017_021d15b0_2 unknown_7200_[16];
     Struct_ov017_021d15b0 unknown_74c0_[3];
 };
-#if defined(jpn)
-struct Struct_ov017_021d15b0_4 { char unknown_0_[0x3964]; void* unknown_3b84_; };
-#else
 struct Struct_ov017_021d15b0_4 { char unknown_0_[0x3b84]; void* unknown_3b84_; };
-#endif
 struct Struct_ov017_021d1118 {
     char unknown_0_[4];
     unsigned char unknown_4_[14];

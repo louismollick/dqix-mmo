@@ -7,17 +7,8 @@
 #include "Resource/Brightness.h"
 #include "Graphics/SPRSprite.h"
 
-#if defined(jpn)
-#define func_0202ec84 func_0202e7f4
-#endif
 
-#if defined(jpn)
-#define func_0202ae18 func_0202a9d0
-#endif
 
-#if defined(jpn)
-#define func_020100bc func_0200ff18
-#endif
 
 struct QueueNode_02015438;
 struct SPRSprite_0201730c;
@@ -30,21 +21,13 @@ struct Struct_02015ef4;
 
 struct Struct_ov017_0219ad84 { unsigned short unknown_0_; };
 struct Struct_ov017_0219ad84_2 {
-#if defined(jpn)
-    char unknown_0_[0x868];
-#else
     char unknown1_0_[0x998];
-#endif
     unsigned int unknown_998_;
 };
 struct Struct_ov017_0219ad84_3 { char unknown_0_[2]; unsigned char unknown_2_; };
 struct Struct_ov017_0219ad84_4 {
     Object3D unknown_0_;
-#if defined(jpn)
-    char unknown_ac_[0x1a6 - 0xac];
-#else
     char unknown1_ac_[0x1b2 - 0xac];
-#endif
     unsigned short unknown_1b2_;
 };
 

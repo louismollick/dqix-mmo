@@ -1,18 +1,11 @@
 #include <globaldefs.h>
-#if defined(jpn)
-#define REGION_LAYOUT(j,u) j
-#else
 #define REGION_LAYOUT(j,u) u
-#endif
 #include <GameState/GameState.h>
 #include <Memory/SafeAllocator.h>
 #include <NitroSDK/Graphics.h>
 #include <NitroSDK/Memory.h>
 #include <std_library_functions.h>
 
-#if defined(jpn)
-#define func_02012da4 func_02012b6c
-#endif
 
 struct Struct_ov000_0217636c_2 {
     char unknown_0_[REGION_LAYOUT(0x28, 0x5c)];
@@ -48,11 +41,7 @@ extern "C" void ResetInn_ov003_0215c650(void* inn);
 extern "C" void CreateInnAllocators_ov003_0215c568(void* inn, SafeAllocator* allocator);
 extern "C" int UpdateInn_ov003_0215c924(void* inn, unsigned int ticks);
 extern "C" void CloseInn_ov003_0215c800(void* inn);
-#if defined(jpn)
-extern "C" void func_ov003_0216d8d4(Struct_ov003_0216bb70* arg0, int arg1);
-#else
 extern "C" void func_ov003_0216d8d4(Struct_ov003_0216bb70* arg0, int arg1, int arg2, int arg3, int arg4);
-#endif
 
 // USA: UpdateInnReceptionStay_ov003_0216bb70
 extern "C" ARM void UpdateInnReceptionStay_ov003_0216bb70(Struct_ov003_0216bb70* reception)
@@ -91,11 +80,7 @@ extern "C" ARM void UpdateInnReceptionStay_ov003_0216bb70(Struct_ov003_0216bb70*
         DISPCNT = (DISPCNT & ~0x1f00) | 0x1700;
         reception->entryMode_a_ = 3;
         GetMessageWindow_020421a0()->isOpen_998_ = 1;
-#if defined(jpn)
-        func_ov003_0216d8d4(reception, 0x29);
-#else
         func_ov003_0216d8d4(reception, 0x29, -1, -1, -1);
-#endif
         reception->state_4_ = 1;
         reception->step_6_ = 0;
         reception->fontLoadStep_8_ = 0;

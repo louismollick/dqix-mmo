@@ -2,11 +2,7 @@
 #include "GameState/GameState.h"
 #include "Resource/GameResources.h"
 
-#if defined(jpn)
-enum { Enum_020541a4_330 = 0x13e };
-#else
 enum { Enum_020541a4_330 = 0x14a };
-#endif
 
 extern "C" void SetCombatantAppearanceFlags_ov017_02191aac(char* gameResources, int isSet, int combatantIndex, unsigned char flags);
 unsigned long long GetCurrentTimestamp(void);

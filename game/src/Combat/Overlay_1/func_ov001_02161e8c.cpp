@@ -1,9 +1,6 @@
 #include <globaldefs.h>
 #include "Graphics/LightingManager.h"
 
-#if defined(jpn)
-#define func_020c54a4 func_020c6f70
-#endif
 
 extern "C" int GetScriptValueAsInt_ov017_021d60f4(void* value);
 extern "C" void func_020c54a4(int isEnabled, unsigned int type, unsigned int depthShift, unsigned short offset);
@@ -27,7 +24,7 @@ extern "C" ARM int func_ov001_02161e8c(void* arg0) {
         var3->unknown_0_ = ((Struct_ov001_02161e8c_2*)((char*)LightingManager::GetInstance() + 0x4c))->unknown_0_;
         var1.unknown_0_ = var3->unknown_0_;
         var0->unknown_85_ = 1;
-        ((Type_ov001_02161e8c)func_020c54a4)(1, var1.unknown_0_.unknown_0_[1], var1.unknown_0_.unknown_0_[2], var1.unknown_0_.unknown_0_[3]);
+        func_020c54a4(1, var1.unknown_0_.unknown_0_[1], var1.unknown_0_.unknown_0_[2], var1.unknown_0_.unknown_0_[3]);
     }
     return 1;
 }

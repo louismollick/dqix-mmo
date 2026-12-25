@@ -1,10 +1,6 @@
 #include <globaldefs.h>
 
-#if defined(jpn)
-enum { Enum_ov000_02160f20_668 = 0x218, Enum_ov000_02160f20_1804 = 0x8fc, Enum_ov000_02160f20_1496 = 0x7c8 };
-#else
 enum { Enum_ov000_02160f20_668 = 0x29c, Enum_ov000_02160f20_1804 = 0x70c, Enum_ov000_02160f20_1496 = 0x5d8 };
-#endif
 
 // USA: GetCurrentBattleAction_ov000_02160f20
 extern "C" ARM void* GetCurrentBattleAction_ov000_02160f20(void* battleScene) {

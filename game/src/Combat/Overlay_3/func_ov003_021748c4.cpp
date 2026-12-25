@@ -1,21 +1,11 @@
 #include <globaldefs.h>
-#if defined(jpn)
-enum { Enum_ov003_021748c4_4154 = 0xfb6 };
-enum { Enum_ov003_021748c4_2164 = 0x7f0 };
-enum { Enum_ov003_021748c4_4166 = 0xfc2 };
-enum { Enum_ov003_021748c4_1968 = 0x72c };
-#else
 enum { Enum_ov003_021748c4_4154 = 0x103a };
 enum { Enum_ov003_021748c4_2164 = 0x874 };
 enum { Enum_ov003_021748c4_4166 = 0x1046 };
 enum { Enum_ov003_021748c4_1968 = 0x7b0 };
-#endif
 
 #include "Memory/SafeAllocator.h"
 
-#if defined(jpn)
-#define func_020d6c00 func_020d8608
-#endif
 
 extern "C" void* func_020d6c00(void);
 extern "C" void SetGlobalFlags_020466e4(unsigned int* globalFlags, unsigned int mask);
@@ -37,9 +27,7 @@ extern "C" ARM void func_ov003_021748c4(unsigned char* arg0) {
         var2->Reset();
         short var3 = *(short*)(arg0 + Enum_ov003_021748c4_4154);
         ReopenItemInfoPanel_ov023_021dc9e8(arg0 + 0x3c, var2, var3, arg0 + Enum_ov003_021748c4_2164, 0x450);
-#if !defined(jpn)
         *(unsigned short*)(arg0 + Enum_ov003_021748c4_4166) |= 0x800;
-#endif
     } else {
         var2->Reset();
         short var4 = *(short*)(arg0 + Enum_ov003_021748c4_4154);

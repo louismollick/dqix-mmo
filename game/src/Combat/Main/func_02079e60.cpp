@@ -1,9 +1,5 @@
 #include <globaldefs.h>
-#if defined(jpn)
-enum { Enum_02079e60_60 = 52 };
-#else
 enum { Enum_02079e60_60 = 60 };
-#endif
 
 
 typedef int (*Type_02079e2c)(void*);

@@ -10,22 +10,6 @@
 #include "Resource/ResourceMutex.h"
 #include "Graphics/VRAMStaging.h"
 
-#if defined(jpn)
-#define func_020100bc func_0200ff18
-#define func_02016d8c func_02016b2c
-#define func_0202ed74 func_0202e8e4
-#define func_02030e2c func_02030964
-#define func_02030e88 func_020309c0
-#define func_020311f0 func_02030d28
-#define func_02031234 func_02030d6c
-#define func_02031278 func_02030db0
-#define func_0203ac40 func_0203a698
-#define func_020ca528 func_020cbff4
-#define func_020d8524 func_020d9e88
-#define func_020d1d1c func_020d37e8
-
-#define data_02108760 data_021086a4
-#endif
 
 Nitro3DRenderContext* GetModel3DContext(Model3D* model);
 void AnimationPackageListInsert(AnimationPackage** pListStart, AnimationPackage* entry);

@@ -2,11 +2,7 @@
 #include "std_library_functions.h"
 #include "Memory/SafeAllocator.h"
 
-#if defined(jpn)
-enum { Enum_ov004_02165df4_38 = 36 };
-#else
 enum { Enum_ov004_02165df4_38 = 38 };
-#endif
 
 struct TreasureMapMenuCallbacks_ov004_0216ff00 { unsigned int unknown_0_[Enum_ov004_02165df4_38]; };
 extern struct TreasureMapMenuCallbacks_ov004_0216ff00 gTreasureMapMenuCallbacks_ov004_0216ff00;

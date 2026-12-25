@@ -2,15 +2,8 @@
 #include "NitroSDK/Matrix.h"
 #include "GameState/GameState.h"
 
-#if defined(jpn)
-#define func_02053c6c func_02054fe4
-#endif
 
-#if defined(jpn)
-enum { Enum_ov004_0216033c_7=6,Enum_ov004_0216033c_11=8,Enum_ov004_0216033c_6=4,Enum_ov004_0216033c_8=7,Enum_ov004_0216033c_336=0x144,Enum_ov004_0216033c_2128=0x7b8 };
-#else
 enum { Enum_ov004_0216033c_7=7,Enum_ov004_0216033c_11=0xb,Enum_ov004_0216033c_6=6,Enum_ov004_0216033c_8=8,Enum_ov004_0216033c_336=0x150,Enum_ov004_0216033c_2128=0x850 };
-#endif
 
 extern "C" void SetAttributesPageNumbers_ov004_0215f6f4(void* menu, short page, short pageCount, int isGreyedOut);
 extern "C" int func_02053c6c(unsigned char* arg0);
@@ -342,9 +335,6 @@ stats_done:
         vocationLabel->inline_ov004_0216033c(position);
         int revocationX = position.x + ((vocationTextWidth + 2) << 12);
         position.x = revocationX;
-#if defined(jpn)
-        position.y += 0x2000;
-#endif
         Struct_ov004_0215fdfc_4* movedRevocationLabel = FindMenuObject_ov004_0215e47c(menu, 0xc8);
         if (movedRevocationLabel) {
             movedRevocationLabel->inline_ov004_0216033c(position);
@@ -469,7 +459,3 @@ stats_done:
     return 0;
 }
 
-void force_emission_of_vector3_copy_assignment_operator(Vector3fix* a)
-{
-    *a = *a;
-}

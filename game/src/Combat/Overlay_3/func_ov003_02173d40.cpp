@@ -1,20 +1,4 @@
 #include <globaldefs.h>
-#if defined(jpn)
-enum { Enum_ov003_02173d40_216 = 0xd4 };
-enum { Enum_ov003_02173d40_250 = 0x108 };
-enum { Enum_ov003_02173d40_268 = 0x11a };
-enum { Enum_ov003_02173d40_288 = 0x12c };
-enum { Enum_ov003_02173d40_296 = 0x134 };
-enum { Enum_ov003_02173d40_300 = 0x138 };
-enum { Enum_ov003_02173d40_304 = 0x13c };
-enum { Enum_ov003_02173d40_388 = 0x190 };
-enum { Enum_ov003_02173d40_448 = 0x1cc };
-enum { Enum_ov003_02173d40_456 = 0x1d4 };
-enum { Enum_ov003_02173d40_2494 = 0x7ee };
-enum { Enum_ov003_02173d40_728 = 0x228 };
-enum { Enum_ov003_02173d40_732 = 0x22c };
-enum { Enum_ov003_02173d40_736 = 0x230 };
-#else
 enum { Enum_ov003_02173d40_216 = 0xd8 };
 enum { Enum_ov003_02173d40_250 = 0xfa };
 enum { Enum_ov003_02173d40_268 = 0x10c };
@@ -29,7 +13,6 @@ enum { Enum_ov003_02173d40_2494 = 0x9be };
 enum { Enum_ov003_02173d40_728 = 0x2d8 };
 enum { Enum_ov003_02173d40_732 = 0x2dc };
 enum { Enum_ov003_02173d40_736 = 0x2e0 };
-#endif
 #include "GameState/GameState.h"
 #include "Memory/SafeAllocator.h"
 #include "std_library_functions.h"
@@ -37,9 +20,6 @@ enum { Enum_ov003_02173d40_736 = 0x2e0 };
 #include "Graphics/OBJSpriteSet.h"
 #include "NitroSDK/Cache.h"
 
-#if defined(jpn)
-#define func_020d6c00 func_020d8608
-#endif
 
 extern "C" int GetMessageWindow_020421a0(void);
 extern "C" void* func_020d6c00(void);

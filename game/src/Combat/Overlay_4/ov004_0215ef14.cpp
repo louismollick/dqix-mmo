@@ -7,17 +7,8 @@
 #include "Resource/GameResources.h"
 #include "Resource/GameStrings.h"
 
-#if defined(jpn)
-#define func_020d2ff0 func_020d4a54
-#endif
 
-#if defined(jpn)
-#define func_02053c6c func_02054fe4
-#endif
 
-#if defined(jpn)
-#define func_020100bc func_0200ff18
-#endif
 
 extern "C" unsigned short func_ov004_0215eb20(void* arg0, int arg1);
 extern "C" GameObject* GetPartyMemberBaseByIndex_0200ff1c(GameState* gameState, int index);
@@ -48,44 +39,6 @@ struct Struct_0200fb08;
 struct Struct_ov004_0215f770_3;
 struct Struct_ov004_0215f770_4;
 
-#if defined(jpn)
-#define func_ov004_0215ef14 func_ov004_0215fa1c
-#define data_ov004_021707ed data_ov004_021707e8
-#define data_ov004_02170814 data_ov004_02171090
-#define data_ov004_02170818 data_ov004_021710a8
-#define data_ov004_02170820 data_ov004_021710b0
-#define data_ov004_02170845 data_ov004_021710d5
-#define data_ov004_02170888 data_ov004_02171118
-#define data_ov004_0216fe5c data_ov004_021705c4
-#define data_ov004_0216fdf4 data_ov004_02170574
-#define data_ov004_0216fe1c data_ov004_02170584
-#define data_ov004_021704a4 data_ov004_02170d60
-int data_ov004_0217080c;
-unsigned char data_ov004_02170814[4];
-int data_ov004_02170808;
-int data_ov004_021707fc;
-int data_ov004_021707f8;
-int data_ov004_02170804;
-signed char data_ov004_021707f3;
-unsigned char data_ov004_021707eb;
-unsigned char data_ov004_021707e9;
-signed char data_ov004_021707ed;
-signed char data_ov004_021707ee;
-unsigned char data_ov004_021707f2;
-unsigned char data_ov004_0217108f;
-signed char data_ov004_021707f1;
-unsigned char data_ov004_021707ea;
-unsigned char data_ov004_021707ec;
-unsigned char data_ov004_021707f0;
-unsigned char data_ov004_021707ef;
-short data_ov004_02170818[4];
-unsigned char data_ov004_02170820[12];
-unsigned char data_ov004_0217082c[12];
-unsigned char data_ov004_02170845[13];
-unsigned char gUnlockedVocationFlags_ov004_02170838[13];
-int data_ov004_02170854[13];
-short data_ov004_02170888[8][4];
-#else
 void* data_ov004_021707f4;
 unsigned char data_ov004_02170814[4];
 int data_ov004_021707f8;
@@ -114,7 +67,6 @@ unsigned char data_ov004_02170845[13];
 unsigned char gUnlockedVocationFlags_ov004_02170838[13];
 int data_ov004_02170854[13];
 short data_ov004_02170888[8][4];
-#endif
 extern int data_ov004_0216fe5c[13];
 extern unsigned char data_ov004_0216fdf4[8];
 extern int data_ov004_0216fe1c[8];
@@ -321,7 +273,6 @@ extern "C" ARM void UpdateAttributesHeader_ov004_0215f0c0(void* menu) {
     if (isDead) {
         colorIndex = 9;
     }
-#if !defined(jpn)
     struct Struct_ov004_0215f0c0_10* vocationIcon = FindMenuObject_ov004_0215e47c(menu, 0x1f5);
     if (!isDead) {
         void* spriteSetObject = FindMenuObject_ov004_0215e47c(menu, 0x1f4);
@@ -365,7 +316,6 @@ extern "C" ARM void UpdateAttributesHeader_ov004_0215f0c0(void* menu) {
     }
 
     unsigned char language = func_0200fb08((struct Struct_02000c9c_8*)gameState);
-#endif
     void* objectList = GetMenuObjectList_ov011_021849c8(menu);
     Struct_ov004_0215f0c0_5* label = FindMenuObjectById_ov023_021f6880(objectList, 0x7f);
     if (label == 0) {
@@ -379,19 +329,12 @@ extern "C" ARM void UpdateAttributesHeader_ov004_0215f0c0(void* menu) {
             void* name = nameLabel->pText_20_ = member->pName_134_;
             int nameWidth = 0;
             if (name != 0) {
-#if defined(jpn)
-                nameWidth = func_020d2ff0((const char*)name);
-                nameWidth = (nameWidth * nameLabel->fontSize_44_0_) >> 1;
-#else
                 nameWidth = func_020420e8(name, GetFontForFontSize_02042190(nameLabel->fontSize_44_0_));
-#endif
             }
             Vector3i namePosition;
             namePosition = nameLabel->inline_ov004_0215f0c0_33();
             namePosition.x = (0x23 - (nameWidth >> 1)) << 12;
-#if !defined(jpn)
             namePosition.y = 0x2000;
-#endif
             nameLabel->inline_ov004_0215f0c0_32(&namePosition);
             nameLabel->inline_ov004_0215f0c0_22(colorIndex);
         }
@@ -404,48 +347,12 @@ extern "C" ARM void UpdateAttributesHeader_ov004_0215f0c0(void* menu) {
         }
         if (func_ov023_021f6f10(label) == 8) {
             label->stringId_38_ = revocationCount + 0x1d3;
-#if defined(jpn)
-            Vector3i var26;
-            var26 = label->inline_ov004_0215f0c0_33();
-#endif
             if (revocationCount == 10) {
                 label->inline_ov004_0215f0c0_22(0xd);
-#if defined(jpn)
-                var26.y = 0x6000;
-#endif
             } else {
                 label->inline_ov004_0215f0c0_22(5);
-#if defined(jpn)
-                var26.y = 0x7000;
-#endif
             }
-#if defined(jpn)
-            label->inline_ov004_0215f0c0_32(&var26);
-#endif
         }
-#if defined(jpn)
-        label = FindMenuObjectById_ov023_021f6880(objectList, 0x7c);
-        if (label != 0) {
-            Vector3i var27;
-            var27 = label->inline_ov004_0215f0c0_33();
-            var27.x = 0x42000;
-            label->inline_ov004_0215f0c0_32(&var27);
-        }
-        label = FindMenuObjectById_ov023_021f6880(objectList, 0x7d);
-        if (label != 0) {
-            Vector3i var28;
-            var28 = label->inline_ov004_0215f0c0_33();
-            var28.x = 0x5f000;
-            label->inline_ov004_0215f0c0_32(&var28);
-        }
-        label = FindMenuObjectById_ov023_021f6880(objectList, 0x7f);
-        if (label != 0) {
-            Vector3i var29;
-            var29 = label->inline_ov004_0215f0c0_33();
-            var29.x = 0x68000;
-            label->inline_ov004_0215f0c0_32(&var29);
-        }
-#else
         label = FindMenuObjectById_ov023_021f6880(objectList, 0x7f);
         if (label != 0) {
             Vector3i levelPosition;
@@ -457,7 +364,6 @@ extern "C" ARM void UpdateAttributesHeader_ov004_0215f0c0(void* menu) {
         if (label != 0) {
             label->pText_20_ = (void*)((int)GetGameString((eGameString)(0x3f3)));
         }
-#endif
     } else {
         label = FindMenuObjectById_ov023_021f6880(objectList, 0x7e);
         if (label != 0) {
@@ -465,29 +371,6 @@ extern "C" ARM void UpdateAttributesHeader_ov004_0215f0c0(void* menu) {
                 label->stringId_38_ = 0x3a;
             }
         }
-#if defined(jpn)
-        label = FindMenuObjectById_ov023_021f6880(objectList, 0x7c);
-        if (label != 0) {
-            Vector3i var31;
-            var31 = label->inline_ov004_0215f0c0_33();
-            var31.x = 0x46000;
-            label->inline_ov004_0215f0c0_32(&var31);
-        }
-        label = FindMenuObjectById_ov023_021f6880(objectList, 0x7d);
-        if (label != 0) {
-            Vector3i var32;
-            var32 = label->inline_ov004_0215f0c0_33();
-            var32.x = 0x5c000;
-            label->inline_ov004_0215f0c0_32(&var32);
-        }
-        label = FindMenuObjectById_ov023_021f6880(objectList, 0x7f);
-        if (label != 0) {
-            Vector3i var33;
-            var33 = label->inline_ov004_0215f0c0_33();
-            var33.x = 0x65000;
-            label->inline_ov004_0215f0c0_32(&var33);
-        }
-#else
         label = FindMenuObjectById_ov023_021f6880(objectList, 0x7f);
         if (label != 0) {
             Vector3i levelPosition;
@@ -499,7 +382,6 @@ extern "C" ARM void UpdateAttributesHeader_ov004_0215f0c0(void* menu) {
         if (label != 0) {
             label->pText_20_ = (void*)((int)GetGameString((eGameString)(0x3f3)));
         }
-#endif
     }
 
     if (HasHaloObject_ov004_0215e460() != 0) {
@@ -508,20 +390,12 @@ extern "C" ARM void UpdateAttributesHeader_ov004_0215f0c0(void* menu) {
         SetMenuTextLabelStringId_ov004_0215e49c(menu, 0x7c, data_ov004_021707ea + 0x1e4);
     }
 
-#if !defined(jpn)
     char* vocationText = data_ov004_02170810;
     memset(vocationText, 0, 0x80);
-#endif
     unsigned short objectIds[3];
-#if defined(jpn)
-    objectIds[0] = data_ov004_0216fdd0[13];
-    objectIds[1] = data_ov004_0216fdd0[14];
-    objectIds[2] = data_ov004_0216fdd0[15];
-#else
     objectIds[0] = data_ov004_0216fdd0[15];
     objectIds[1] = data_ov004_0216fdd0[16];
     objectIds[2] = data_ov004_0216fdd0[17];
-#endif
 
     if (isDead) {
         Struct_ov004_0215f0c0_5* vocationLabel = FindMenuObjectById_ov023_021f6880(objectList, 0x7c);
@@ -529,15 +403,10 @@ extern "C" ARM void UpdateAttributesHeader_ov004_0215f0c0(void* menu) {
             Vector3i vocationPosition;
             vocationPosition = vocationLabel->inline_ov004_0215f0c0_33();
             vocationPosition.x = 0x53000;
-#if !defined(jpn)
             vocationPosition.y = 0x2000;
-#endif
             vocationLabel->inline_ov004_0215f0c0_32(&vocationPosition);
             vocationLabel->inline_ov004_0215f0c0_22(colorIndex);
         }
-#if defined(jpn)
-        SetMenuTextLabelStringId_ov004_0215e49c(menu, 0x7c, 0x202);
-#else
         Struct_ov004_0215f0c0_5* stringListObject = FindMenuObjectById_ov023_021f6880(objectList, 6);
         if (stringListObject != 0 && func_ov023_021f6f10(stringListObject) == 4) {
             struct StringList_02072a68_2* stringList = GetMenuObjectStringList_ov023_021fa598(stringListObject);
@@ -549,7 +418,6 @@ extern "C" ARM void UpdateAttributesHeader_ov004_0215f0c0(void* menu) {
             func_02046608(messageWindow, 0, FindStringInList_02072a68(stringList, 0x202), vocationText, 0x1e, 0, 0);
             vocationLabel->pText_20_ = vocationText;
         }
-#endif
         for (int i = 0; i < 3; i++) {
             Struct_ov004_0215f0c0_5* object = FindMenuObjectById_ov023_021f6880(objectList, objectIds[i]);
             if (object != 0) {
@@ -622,11 +490,7 @@ extern "C" ARM int OpenAttributesScreen_ov004_0215f770(void* menu) {
     data_ov004_02170804 = 0;
     data_ov004_02170804 = *(int*)(menuTask + 0x4c);
     data_ov004_021707ec = 1;
-#if defined(jpn)
-    data_ov004_0217108f = 0;
-#else
     data_ov004_021707e8 = 0;
-#endif
     memberCount = GetPartyOrder_020114ec((char*)gameState, partyOrder);
     GameObject* shownMember = GetPartyMemberBaseByIndex_0200ff1c(gameState, data_ov004_02170804);
     if (shownMember == 0) {
@@ -642,11 +506,7 @@ extern "C" ARM int OpenAttributesScreen_ov004_0215f770(void* menu) {
     }
     *(int*)(menuTask + 0x4c) = data_ov004_02170804;
 
-#if defined(jpn)
-    data_ov004_021707ea = *(int*)(*(char**)((char*)shownMember + 0x144) + 0x8b8);
-#else
     data_ov004_021707ea = *(int*)(*(char**)((char*)shownMember + 0x150) + 0x950);
-#endif
     data_ov004_021707f0 = 0;
     data_ov004_02170854[0] = 0;
     data_ov004_02170854[1] = data_ov004_021707ea;
@@ -745,11 +605,7 @@ extern "C" ARM int OpenAttributesScreen_ov004_0215f770(void* menu) {
                 itemData = FindItemData_020dedd0(itemTableObject->inline_ov004_0215f770_2(), itemId);
             }
             if (itemData == 0 && itemId > 0) {
-#if defined(jpn)
-                itemData = &((struct Struct_ov004_0215f770_2*)(*(char**)((char*)member + 0x144) + 0x194))[(unsigned char)data_ov004_0216fe1c[slotIndex]];
-#else
                 itemData = &((struct Struct_ov004_0215f770_2*)(*(char**)((char*)member + 0x150) + 0x194))[(unsigned char)data_ov004_0216fe1c[slotIndex]];
-#endif
             }
             if (itemData == 0) {
                 data_ov004_021704a4[slotIndex][memberIndex] = 0;
@@ -758,16 +614,11 @@ extern "C" ARM int OpenAttributesScreen_ov004_0215f770(void* menu) {
                 }
                 data_ov004_02170888[slotIndex][memberIndex] = -1;
             } else {
-#if defined(jpn)
-                data_ov004_02170888[slotIndex][memberIndex] = itemData->itemId_18_;
-                data_ov004_021704a4[slotIndex][memberIndex] = itemData->pName_4_;
-#else
                 itemName = data_ov004_02170800 + (memberIndex * 8 + slotIndex) * 0x80;
                 memset(itemName, 0, 0x80);
                 func_02046608(GetMessageWindow_020421a0(), 0, itemData->pName_4_, itemName, 0x60, 0, 0);
                 data_ov004_02170888[slotIndex][memberIndex] = itemData->itemId_18_;
                 data_ov004_021704a4[slotIndex][memberIndex] = itemName;
-#endif
                 if (slotIndex == 0) {
                     int weaponType = itemData->pEquipData_0_->weaponType_0_7_;
                     if (weaponType == 0) {
@@ -806,7 +657,6 @@ extern "C" ARM int OpenAttributesScreen_ov004_0215f770(void* menu) {
     LoadToSubBGStandardPalette(&paletteColor, 2, 2);
     CleanCacheRange(&paletteColor, 2);
 
-#if !defined(jpn)
     struct Struct_ov004_0215f0c0_10* vocationIcon = FindMenuObject_ov004_0215e47c(menu, 0x1f5);
     void* objectList = GetMenuObjectList_ov011_021849c8(menu);
     if (vocationIcon != 0 && objectList != 0) {
@@ -817,22 +667,7 @@ extern "C" ARM int OpenAttributesScreen_ov004_0215f770(void* menu) {
             ReserveOBJIndices_ov023_021f6bec(objectList, 0, vocationIcon->firstOBJIndex_24_, *metatileOAMCount);
         }
     }
-#endif
     return 0;
 }
 
-void force_emission_of_vector3_copy_assignment_operator(Vector3fix* a)
-{
-    *a = *a;
-}
 
-void force_data_into_file_section(void)
-{
-#if !defined(jpn)
-    data_ov004_021707f4 = 0;
-#endif
-    data_ov004_021707fc = 0;
-    data_ov004_02170808 = 0;
-    data_ov004_0217080c = 0;
-    data_ov004_0217082c[0] = 0;
-}

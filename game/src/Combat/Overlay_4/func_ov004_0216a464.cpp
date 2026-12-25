@@ -1,13 +1,5 @@
 #include <globaldefs.h>
-#if defined(jpn)
-enum{Enum_ov004_0216a464_400=0x10,Enum_ov004_0216a464_2456=0x868};
-#else
 enum{Enum_ov004_0216a464_400=0x190,Enum_ov004_0216a464_2456=0x998};
-#endif
-#if defined(jpn)
-#define func_ov023_021f6524 func_ov004_02168f08
-#define func_ov023_021f65d4 func_ov004_02168eac
-#endif
 
 #include "std_library_functions.h"
 #include "Resource/GameResources.h"
@@ -24,11 +16,7 @@ extern "C" void* FindStringInList_02072a68(struct StringList_02072a68_2* stringL
 extern "C" void ClearMessageParams_02046380(void* window);
 extern "C" void func_02042764(void* arg0, void* arg1, int arg2);
 extern "C" void SetMessageString_02046574(struct Struct_02046574_2* window, int index, char* text);
-#if defined(jpn)
-extern "C" void StartMessage_0204500c(void*, void*, int);
-#else
 extern "C" void StartMessage_0204500c(void* window, void* text, int arg2, int arg3);
-#endif
 extern "C" void func_ov023_021f65d4(void* arg0, int arg1, int arg2);
 struct Menu_ov004_02158dcc;
 extern "C" void SetActiveMenuGrid_ov011_021849e0(struct Menu_ov004_02158dcc* menu, unsigned short gridId);
@@ -79,21 +67,14 @@ extern "C" ARM int ReplaceSelectedPal_ov004_0216a464(void* menu) {
 
     RefreshPalsList_ov004_0216920c(menu);
 
-#if !defined(jpn)
     char nameText[0x30];
     __clear(nameText, 0x30);
-#endif
 
     void* messageText = FindStringInList_02072a68(stringList, 0xd);
     ClearMessageParams_02046380((void*)messageWindow);
-#if defined(jpn)
-    SetMessageString_02046574((struct Struct_02046574_2*)messageWindow, 0, (char*)gridOrTask+0x2e);
-    StartMessage_0204500c((void*)messageWindow, messageText, 0);
-#else
     func_02042764((char*)gridOrTask + 0x2e, nameText, 1);
     SetMessageString_02046574((struct Struct_02046574_2*)messageWindow, 0, nameText);
     StartMessage_0204500c((void*)messageWindow, messageText, 0, 0xe3);
-#endif
     *(int*)((char*)messageWindow + Enum_ov004_0216a464_2456) = 1;
 
     func_ov023_021f65d4(menu, 0x1e, 8);

@@ -1,16 +1,9 @@
 #include <globaldefs.h>
 #include "GameState/GameState.h"
 
-#if defined(jpn)
-#define func_02053c6c func_02054fe4
-#endif
 
 struct Struct_ov025_021dfbfc_4 {
-#if defined(jpn)
-    char unknown_0_[0x8b4];
-#else
     char unknown1_0_[0x94c];
-#endif
     int tactic_94c_;
 };
 
@@ -43,11 +36,7 @@ struct Struct_ov025_021dfbfc_5 {
 };
 
 struct Struct_ov025_021dfbfc_6 {
-#if defined(jpn)
-    char unknown_0_[0x218];
-#else
     char unknown1_0_[0x29c];
-#endif
     struct Struct_ov025_021dfbfc_5* pBattle_29c_;
 };
 

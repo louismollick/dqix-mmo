@@ -3,9 +3,6 @@
 #include "GameState/GameState.h"
 #include "Graphics/Vector.h"
 
-#if defined(jpn)
-#define func_020100bc func_0200ff18
-#endif
 
 extern "C" void SetCameraRoll_0202e874(unsigned char* camera, short roll);
 extern "C" float GetScriptValueAsFloat_ov017_021d6110(void*);

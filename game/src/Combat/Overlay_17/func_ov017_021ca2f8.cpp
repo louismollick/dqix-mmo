@@ -2,13 +2,7 @@
 #include "GameState/GameState.h"
 #include "Resource/GameResources.h"
 
-#if defined(jpn)
-#define func_ov017_021b8478 func_ov017_021b8988
-#endif
 
-#if defined(jpn)
-#define func_0202ae24 func_0202a9dc
-#endif
 
 extern "C" void* func_0202ae24(void);
 extern "C" void* func_ov017_021b8478(void* battleManager);
@@ -16,11 +10,7 @@ extern "C" void QueueOutgoingPacket_0205e330(void* packetQueue, void* packet, in
 
 // USA: func_ov017_021ca2f8
 extern "C" ARM void func_ov017_021ca2f8(unsigned char arg0) {
-#if defined(jpn)
- enum {Enum_ov017_021ca2f8_1816=0x508};
-#else
  enum {Enum_ov017_021ca2f8_1816=0x718};
-#endif
 	char var0[0x14];
 	void* var1 = func_0202ae24();
 	GameState::GetInstance();

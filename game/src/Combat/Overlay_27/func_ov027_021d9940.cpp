@@ -1,19 +1,7 @@
-#if defined(jpn)
-#define R(j,u) (j)
-#define data_ov001_02164ca4 data_ov001_02166270
-#define data_ov028_021d9aa0 data_ov028_021da400
-#define func_ov014_0218854c func_ov014_0218942c
-#define func_ov014_021885bc func_ov014_0218948c
-#define func_ov015_02191f04 func_ov015_02192a48
-#else
 #define R(j,u) (u)
-#endif
 #include <globaldefs.h>
 #include "NitroSDK/Interrupts.h"
 
-#if defined(jpn)
-#define func_020c9be0 func_020cb6ac
-#endif
 
 
 extern char* gMultibootParent_ov027_021e33ec;
@@ -110,10 +98,10 @@ extern "C" ARM int SendMultibootFileBlock_ov027_021d9940(void) {
             *(int*)segmentCache -= 1;
             goto fail;
         }
-        Struct_ov027_021d9940_3* cachedRanges = (Struct_ov027_021d9940_3*)((char*)segmentCache + 0x30);
-        Struct_ov027_021d9940_3* rangeToReplace = 0;
-        int rangeIndex = 0;
-        Struct_ov027_021d9940_3* range = cachedRanges;
+        Struct_ov027_021d9940_3* cachedRanges; cachedRanges = (Struct_ov027_021d9940_3*)((char*)segmentCache + 0x30);
+        Struct_ov027_021d9940_3* rangeToReplace; rangeToReplace = 0;
+        int rangeIndex; rangeIndex = 0;
+        Struct_ov027_021d9940_3* range; range = cachedRanges;
         do {
             if (cachedRanges[rangeIndex].state_c_ == 2) {
                 if (rangeToReplace == 0 || rangeToReplace->romOffset_0_ > cachedRanges[rangeIndex].romOffset_0_) {

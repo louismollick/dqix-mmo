@@ -1,4 +1,3 @@
-#if !defined(jpn)
 #include <globaldefs.h>
 #include "GameState/GameState.h"
 #include "Resource/CharacterCreationUI.h"
@@ -103,4 +102,3 @@ extern "C" ARM void ConvertEquipMenuMemberTexts_ov023_021e49a4(Struct_ov023_021e
         }
     }
 }
-#endif

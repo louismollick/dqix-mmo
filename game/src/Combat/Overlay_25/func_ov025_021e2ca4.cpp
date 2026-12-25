@@ -84,7 +84,3 @@ extern "C" ARM int RunBACTApproachTargetCommand_ov025_021e2ca4(Struct_ov025_021e
     return 1;
 }
 
-void force_emission_of_vector3_copy_assignment_operator(Vector3fix* a)
-{
-    *a = *a;
-}

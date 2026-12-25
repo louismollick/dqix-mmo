@@ -10,11 +10,7 @@ extern "C" void SetTitleIdleTimeoutEnabled_02012028(void* gameState, unsigned ch
 
 // USA: func_ov004_0216e828
 extern "C" ARM int func_ov004_0216e828(void* arg0) {
-#if defined(jpn)
-    enum { Enum_ov004_0216e828_728 = 0x228, Enum_ov004_0216e828_736 = 0x230 };
-#else
     enum { Enum_ov004_0216e828_728 = 0x2d8, Enum_ov004_0216e828_736 = 0x2e0 };
-#endif
     void* var0 = GetMenuObjectList_ov011_021849c8(arg0);
     int var1 = GetMessageWindow_020421a0();
     void* var2 = FindMenuObjectById_ov023_021f6880(var0, 0xa);

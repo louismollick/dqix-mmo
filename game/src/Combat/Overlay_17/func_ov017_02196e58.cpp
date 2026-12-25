@@ -4,9 +4,6 @@
 #include "World/Zone3D.h"
 #include "World/Zone3DTypes.h"
 
-#if defined(jpn)
-#define func_020a1df8 func_020a3b70
-#endif
 
 extern "C" void func_020a1df8(int arg0);
 extern "C" int GetProtagonistObjectIndex_020100a8(GameState* gameState);
@@ -40,21 +37,13 @@ struct Struct_ov017_02196e58_2 {
 };
 
 struct Struct_ov017_02196e58 {
-#if defined(jpn)
-    unsigned char unknown_0_[0x34a6];
-#else
     unsigned char unknown1_0_[0x36b6];
-#endif
     unsigned short promptTargetIndex_36b6_;
     unsigned char unknown_36b8_[0x36fc - 0x36b8];
     struct Queue_0201bdac_2* pTaskQueue_36fc_;
     unsigned char unknown_3700_[0x3718 - 0x3700];
     struct QueueNode_0201bdac* pBattleManager_3718_;
-#if defined(jpn)
-    unsigned char unknown_350c_[0x3954 - 0x350c];
-#else
     unsigned char unknown_371c_[0x3b74 - 0x371c];
-#endif
     struct QueueNode_0201bdac* pGrottoBossIntroTask_3b74_;
 };
 
@@ -84,11 +73,7 @@ extern "C" ARM void StartGrottoBossBattle_ov017_02196e58(struct Struct_ov017_021
     Zone3D* zone = GetZone3D_02012fe4();
     ActiveGrottoClass* activeGrotto = NULL;
     if (zone != NULL) {
-#if defined(jpn)
         activeGrotto = &zone->grotto_;
-#else
-        activeGrotto = &zone->grotto_;
-#endif
     }
     DetailedTreasureMapData* detailedMapData = NULL;
     if (activeGrotto != NULL) {

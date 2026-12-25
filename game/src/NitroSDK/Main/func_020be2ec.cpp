@@ -29,27 +29,23 @@ extern "C" ARM void* func_020be2ec(unsigned int arg0, struct Struct_020bbf84_2* 
     if (func_020bd7c4(arg0, &gSoundFileHeader_02110374, 0x3c, 0) != 0x3c) {
         return NULL;
     }
-#if defined(jpn)
-    struct Struct_02110374* var2 = (struct Struct_02110374*)0x02110014;
-#else
-    struct Struct_02110374* var2 = (struct Struct_02110374*)0x02110374;
-#endif
-    unsigned int var3 = var2->unknown_38_;
-    unsigned int var4 = var3 * 4;
+    struct Struct_02110374* var2; var2 = (struct Struct_02110374*)0x02110374;
+    unsigned int var3; var3 = var2->unknown_38_;
+    unsigned int var4; var4 = var3 * 4;
     var0 = var4 * 2;
     if (arg1 == NULL) {
         return NULL;
     }
-    void* var5 = arg2 ? GetCurrentSoundArchive_020bd444() : NULL;
+    void* var5; var5 = arg2 ? GetCurrentSoundArchive_020bd444() : NULL;
     var1 = func_020bda58(arg1, var0 + 0x5c, (Type_020bbf84)&func_020be4d4, (int)var5, arg0);
     if (var1 == NULL) {
         return NULL;
     }
-    int var6 = func_020bd7c4(arg0, var1, var4 + 0x3c, 0);
+    int var6; var6 = func_020bd7c4(arg0, var1, var4 + 0x3c, 0);
     if (var6 != (int)var4 + 0x3c) {
         return NULL;
     }
-    unsigned int var7 = *(unsigned int*)((char*)var1 + 0x38);
+    unsigned int var7; var7 = *(unsigned int*)((char*)var1 + 0x38);
     VectorizedInvertedMemcpy((char*)var1 + 0x3c, (char*)var1 + 0x3c + var7 * 4, var4);
     VectorizedMemset((char*)var1 + 0x3c, 0, var4);
     CleanCacheRange(var1, var0 + 0x3c);

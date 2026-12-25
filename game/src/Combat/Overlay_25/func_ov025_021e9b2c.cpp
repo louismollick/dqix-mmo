@@ -47,11 +47,7 @@ extern "C" void func_ov025_021ea958(Struct_ov025_021e9778_3* arg0, bool arg1, in
 
 // USA: UpdateBACTActionMessages_ov025_021e9b2c
 extern "C" ARM void UpdateBACTActionMessages_ov025_021e9b2c(Struct_ov025_021e9778_3* bactResources) {
-#if defined(jpn)
- enum { Enum_ov025_021e9b2c_23216 = 0x5ca0 };
-#else
  enum { Enum_ov025_021e9b2c_23216 = 0x5ab0 };
-#endif
     GameState::GetInstance();
     void* battleScene = GetBattleScene_ov000_02160130();
     BattleAction_ov000_0215440c* action = GetCurrentBattleAction_ov000_02160f20(battleScene);

@@ -13,11 +13,7 @@ struct Struct_ov023_021fbd00 {
     char unknown_a_[0x16];
     char unknown_20_[0x48];
     int unknown_68_;
-#if defined(jpn)
-    char unknown_6c_[0x6a4];
-#else
     char unknown1_6c_[0x728];
-#endif
     unsigned short unknown_794_;
     char unknown_796_[2];
     unsigned char unknown_798_;

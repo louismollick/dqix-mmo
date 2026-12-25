@@ -1,9 +1,4 @@
-#if defined(jpn)
-#define R(j,u) (j)
-#define data_ov006_02160010 data_ov006_02161364
-#else
 #define R(j,u) (u)
-#endif
 #include <globaldefs.h>
 #include <std_library_functions.h>
 

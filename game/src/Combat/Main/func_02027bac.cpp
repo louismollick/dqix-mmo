@@ -1,11 +1,7 @@
 #include <globaldefs.h>
 
 struct Struct_02027bac {
-#if defined(jpn)
-    unsigned char unknown1_0_[0x9cb];
-#else
     unsigned char unknown_0_[0xa97];
-#endif
     unsigned char unknown_a97_;
 };
 

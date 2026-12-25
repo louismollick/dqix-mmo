@@ -1,16 +1,9 @@
 #include <globaldefs.h>
 
-#if defined(jpn)
-enum { Enum_ov017_021c41fc_348 = 0x150 };
-#else
 enum { Enum_ov017_021c41fc_348 = 0x15c };
-#endif
 #include "GameState/GameState.h"
 #include "Resource/GameResources.h"
 
-#if defined(jpn)
-#define func_0202ae24 func_0202a9dc
-#endif
 
 extern "C" void* func_0202ae24(void);
 struct Struct_02039df4;

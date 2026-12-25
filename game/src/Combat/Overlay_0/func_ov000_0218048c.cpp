@@ -1,9 +1,5 @@
 #include <globaldefs.h>
-#if defined(jpn)
-enum { Enum_ov000_0218048c_7538 = 0x1faa };
-#else
 enum { Enum_ov000_0218048c_7538 = 0x1d72 };
-#endif
 
 struct TextWindowManager_0205d1e0;
 struct TextWindowManager_0205d274;
@@ -21,11 +17,7 @@ struct Struct_ov000_0218048c {
     unsigned char flags_24_;
     char unknown_25_[0x4c - 0x25];
     int memberIndex_4c_;
-#if defined(jpn)
-    char unknown_50_[0x488 - 0x50];
-#else
     char unknown1_50_[0x448 - 0x50];
-#endif
 };
 
 // USA: ResetBattleCommandWindows_ov000_0218048c

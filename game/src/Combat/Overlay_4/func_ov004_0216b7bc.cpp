@@ -9,11 +9,7 @@ extern "C" ARM void RequestMenuGridRefresh_ov011_02184ad8(Menu_ov004_0216b7bc* m
 
 extern unsigned char data_ov004_02171034;
 
-#if defined(jpn)
-enum { Enum_ov004_0216b7bc_3 = 5, Enum_ov004_0216b7bc_2 = 0 };
-#else
 enum { Enum_ov004_0216b7bc_3 = 3, Enum_ov004_0216b7bc_2 = 2 };
-#endif
 
 // USA: DrawTitleMenuWindow_ov004_0216b7bc
 extern "C" ARM int DrawTitleMenuWindow_ov004_0216b7bc(void* menu, int id, int characterDataOffset, int hasWideLineSpacing) {

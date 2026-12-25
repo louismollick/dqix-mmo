@@ -1,10 +1,6 @@
 #include <globaldefs.h>
 
-#if defined(jpn)
-#define RG(u, j) (j)
-#else
 #define RG(u, j) (u)
-#endif
 
 struct TextWindowManager_0205d0e0_2;
 struct TextWindowManager_0205d6a0;

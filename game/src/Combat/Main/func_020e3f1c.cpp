@@ -9,13 +9,7 @@
 #include "Resource/GameResources.h"
 #include "Resource/StringList.h"
 
-#if defined(jpn)
-#define func_020d6c00 func_020d8608
-#endif
 
-#if defined(jpn)
-#define func_02012da4 func_02012b6c
-#endif
 
 struct Struct_ov009_0218aa28 {
     int unknown_0_;
@@ -24,11 +18,7 @@ struct Struct_ov009_0218aa28 {
 };
 
 struct Struct_020e3f1c_5 {
-#if defined(jpn)
-    char unknown_0_[0x240c];
-#else
     char unknown1_0_[0x23ec];
-#endif
     ActiveGrottoClass grotto_23ec_;
 };
 
@@ -38,12 +28,7 @@ struct Struct_020e3f1c_6 {
 };
 
 struct Struct_020e3f1c_7 {
-#if defined(jpn)
-    const char* unknown_0_;
-    char unknown_4_[0x10 - 0x4];
-#else
     char unknown1_0_[0x10];
-#endif
     unsigned short unknown_10_;
 };
 
@@ -74,17 +59,10 @@ struct Struct_020e3f1c_2 {
 };
 
 struct Struct_020e3f1c_3 {
-#if defined(jpn)
-    char unknown_0_[0x868];
-    int isOpen_998_;
-    int textSoundType_99c_;
-    char unknown_870_[0x17e2 - 0x870];
-#else
     char unknown1_0_[0x998];
     int isOpen_998_;
     int textSoundType_99c_;
     char unknown_9a0_[0x19b2 - 0x9a0];
-#endif
     unsigned char hasTextSound_19b2_;
 };
 
@@ -138,32 +116,12 @@ extern "C" int sprintf(char* arg0, const char* arg1, ...);
 extern "C" void* AllocateRoundedSize_02012d88(AllocatorUnion* allocator, unsigned int size);
 extern "C" void func_02012da4(AllocatorUnion* arg0, void* arg1);
 extern "C" void SetMessageString_02046574(struct Struct_02046574_2* window, int index, char* text);
-#if defined(jpn)
-extern "C" void StartMessage_0204500c(void* window, void* text, int arg2);
-#else
 extern "C" void StartMessage_0204500c(void* window, void* text, int arg2, int arg3);
-#endif
 extern "C" void CloseMessageWindow_02043124(void* window);
 
 extern AllocatorUnion gMainHeap_02114e20;
-#if defined(jpn)
-struct StringList_020727d8 {
-    void* unknown_0_;
-    void* unknown_4_;
-};
-struct StringList_02072a68_2;
-#include "Filesystem/FileIO.h"
-extern "C" int CompareStrings_020d3018(const char* left, const char* right);
-extern "C" void ResetStringList_020727d8(struct StringList_020727d8* stringList);
-extern "C" void LoadStringList_020728ac(void* stringList, void* allocator, void* scriptData, int scriptSize, int idFilter, int idFilterCount, int skippedStringCount);
-extern "C" void* FindStringInList_02072a68(struct StringList_02072a68_2* stringList, int stringId);
-extern const char data_020f2e30[];
-extern const char data_020f2e3b[];
-extern const char data_020f2e4d[];
-#else
 extern const char data_020f2cd4[];
 extern const char data_020f2ce4[];
-#endif
 
 static inline int inline_02061c04_5(int arg0, int arg1) {
     return (int)(((long long)arg0 * arg1 + 0x800) >> 12);
@@ -234,11 +192,7 @@ extern "C" ARM void UpdateGrottoBossIntro_020e3f1c(struct Struct_020e3f1c_4* tas
         }
         DisableCameraTurning_020a27b8((unsigned char*)camera);
         SetMainBrightness(resources, -16, 0x1e);
-#if defined(jpn)
-        if (CompareStrings_020d3018(monster->pMonsterData_180_->unknown_0_, data_020f2e30) == 0) {
-#else
         if (monster->pMonsterData_180_->unknown_10_ == 0x133) {
-#endif
             task->cameraMode_e_ = 2;
         } else if (monster->monsterFlags_17d_ & 4) {
             task->cameraMode_e_ = 1;
@@ -291,13 +245,9 @@ extern "C" ARM void UpdateGrottoBossIntro_020e3f1c(struct Struct_020e3f1c_4* tas
         if (!UpdateFontLoad_02094b4c(fontLoader)) {
             return;
         }
-#if defined(jpn)
-        task->loadTaskId_c_ = loader->QueueLoadFile(data_020f2e3b, NULL);
-#else
         char innerFile[16];
         sprintf(innerFile, data_020f2cd4, stringId);
         task->loadTaskId_c_ = loader->QueueLoadFileInGP2(data_020f2ce4, innerFile, NULL);
-#endif
         task->step_a_ = 4;
     } else if (task->step_a_ == 4) {
         if (!loader->GetTaskStatus(task->loadTaskId_c_)) {
@@ -314,28 +264,6 @@ extern "C" ARM void UpdateGrottoBossIntro_020e3f1c(struct Struct_020e3f1c_4* tas
             EndGrottoBossIntroTask_ov004_0216fa48(task);
             return;
         }
-#if defined(jpn)
-        char var26[16];
-        sprintf(var26, data_020f2e4d, stringId);
-        const void* var27 = NULL;
-        unsigned int var28 = 0;
-        if (!GetFileInNarc(fileData, var26, &var27, &var28, 0)) {
-            return;
-        }
-        void* bufferStart = AllocateRoundedSize_02012d88(&gMainHeap_02114e20, 0x400);
-        if (bufferStart == NULL) {
-            EndGrottoBossIntroTask_ov004_0216fa48(task);
-            return;
-        }
-        SafeAllocator allocator;
-        allocator.CreateTypeA(bufferStart, 0x400);
-        struct StringList_020727d8 var29;
-        ResetStringList_020727d8(&var29);
-        LoadStringList_020728ac(&var29, &allocator, (void*)var27, var28, 0, 0, 0);
-        loader->RemoveTask(task->loadTaskId_c_);
-        task->loadTaskId_c_ = -1;
-        void* text = FindStringInList_02072a68((struct StringList_02072a68_2*)&var29, stringId);
-#else
         void* bufferStart = AllocateRoundedSize_02012d88(&gMainHeap_02114e20, 0x500);
         if (bufferStart == NULL) {
             EndGrottoBossIntroTask_ov004_0216fa48(task);
@@ -349,7 +277,6 @@ extern "C" ARM void UpdateGrottoBossIntro_020e3f1c(struct Struct_020e3f1c_4* tas
         loader->RemoveTask(task->loadTaskId_c_);
         task->loadTaskId_c_ = -1;
         void* text = (void*)((int)stringList.GetString(stringId));
-#endif
         if (text == NULL) {
             allocator.Destroy();
             func_02012da4(&gMainHeap_02114e20, bufferStart);
@@ -359,11 +286,7 @@ extern "C" ARM void UpdateGrottoBossIntro_020e3f1c(struct Struct_020e3f1c_4* tas
         messageWindow->hasTextSound_19b2_ = 1;
         messageWindow->textSoundType_99c_ = 1;
         SetMessageString_02046574((struct Struct_02046574_2*)messageWindow, 0, currentLeader->pBaseStats_134_);
-#if defined(jpn)
-        StartMessage_0204500c(messageWindow, text, 0);
-#else
         StartMessage_0204500c(messageWindow, text, 0, 0xe3);
-#endif
         messageWindow->isOpen_998_ = 1;
         allocator.Destroy();
         func_02012da4(&gMainHeap_02114e20, bufferStart);

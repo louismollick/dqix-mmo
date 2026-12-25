@@ -2,29 +2,11 @@
 #include "NitroSDK/Graphics3D/RenderConfig.h"
 #include "Graphics/Vector.h"
 
-#if defined(jpn)
-#define func_020ca528 func_020cbff4
-#endif
 
-#if defined(jpn)
-#define func_020c56b0 func_020c717c
-#endif
 
-#if defined(jpn)
-#define func_02031278 func_02030db0
-#endif
 
-#if defined(jpn)
-#define func_02031234 func_02030d6c
-#endif
 
-#if defined(jpn)
-#define func_0202ed74 func_0202e8e4
-#endif
 
-#if defined(jpn)
-#define func_020c51c0 func_020c6c8c
-#endif
 
 #define REG_BOX_0203f53c (*(volatile unsigned int*)0x040005c0)
 #define REG_MATRIX_MODE_0203f53c (*(volatile int*)0x04000444)

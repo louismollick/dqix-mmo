@@ -3,13 +3,7 @@
 #include "Grotto/Main/ActiveGrottoClass.h"
 #include "Util/Random.h"
 
-#if defined(jpn)
-#define func_02032370 func_02031ea8
-#endif
 
-#if defined(jpn)
-#define func_0202ae18 func_0202a9d0
-#endif
 
 extern "C" void* func_0202ae18(void);
 extern "C" void* GetZone3D_02012fe4(void);
@@ -36,17 +30,10 @@ struct Struct_ov023_021f454c_7 {
 
 extern "C" struct Struct_ov023_021f454c_7* FindMonsterBattleData_02070fd0(struct Struct_02070b6c_3* table, int monsterId);
 
-#if defined(jpn)
-#define data_ov023_021fd888 data_ov023_021fcb3c
-#endif
 extern int data_ov023_021fd888[];
 
 struct Struct_ov023_021f454c {
-#if defined(jpn)
-    char unknown_0_[0x144];
-#else
     char unknown1_0_[0x150];
-#endif
     unsigned char* pPartyMemberData_150_;
 };
 
@@ -85,28 +72,16 @@ struct Struct_ov023_021f454c_5 {
 };
 
 struct Struct_ov023_021f454c_6 {
-#if defined(jpn)
-    char unknown_0_[0x218];
-#else
     char unknown1_0_[0x29c];
-#endif
     struct Struct_ov023_021f454c_3* pBattle_29c_;
     struct Struct_ov023_021f454c_4* pBattleSetup_2a0_;
-#if defined(jpn)
-    char unknown_220_[0x5abc - 0x220];
-#else
     char unknown_2a4_[0x58cc - 0x2a4];
-#endif
     unsigned short turnCount_58cc_;
     char unknown_58ce_[2];
     struct Struct_ov023_021f454c_5 drops_58d0_[8];
     unsigned char dropCount_5900_;
     signed char dropRecipientMask_5901_;
-#if defined(jpn)
-    char unknown_5af2_[0x7014 - 0x5af2];
-#else
     char unknown_5902_[0x6e24 - 0x5902];
-#endif
     int isTreasureMapDropped_6e24_;
     unsigned short treasureMapItemId_6e28_;
     unsigned char treasureMapType_6e2a_;
@@ -116,11 +91,7 @@ struct Struct_ov023_021f454c_6 {
 
 #define IsSpecial(info) ((info)->isRegularMapBoss_24_ != 0 || (info)->isLegacyMapBoss_25_ != 0)
 
-#if defined(jpn)
-enum { Enum_ov023_021f454c_9196 = 0x240c };
-#else
 enum { Enum_ov023_021f454c_9196 = 0x23ec };
-#endif
 
 // USA: RollBattleDrops_ov023_021f454c
 extern "C" ARM void RollBattleDrops_ov023_021f454c(struct Struct_ov023_021f454c_6* battleScene) {

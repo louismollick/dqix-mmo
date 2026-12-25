@@ -53,22 +53,14 @@ extern "C" void SetTreasureMapInfoRedrawPending_020263c8(unsigned char* display,
 extern "C" void SetTreasureMapInfoVisible_02026418(unsigned char* display, unsigned char isVisible);
 extern "C" void func_020dc3d4(void);
 
-#if defined(jpn)
-extern "C" int func_ov004_0216ff54(unsigned short arg0, char* arg1);
-extern "C" void func_02041f50(const char* arg0, char* arg1);
-#endif
 
 // USA: ShowTreasureMapInfo_ov004_021636b0
 extern "C" ARM void ShowTreasureMapInfo_ov004_021636b0(void* menu, const char* mapImageName) {
-#if !defined(jpn)
     char var0[0x80];
-#endif
     char capitalizedName[0x80];
 
     char* zone3D = (char*)GetZone3D_02012fe4();
-#if !defined(jpn)
     DetailedTreasureMapData* mapDetails;
-#endif
     void* objectList;
     char* treasureName;
     struct StringList_02072a68_2* stringList;
@@ -85,25 +77,8 @@ extern "C" ARM void ShowTreasureMapInfo_ov004_021636b0(void* menu, const char* m
     if (func_ov023_021f6f10(grid) != 7) return;
 
     int cursorRow = GetMenuGridCursorRow_ov023_021f9bb0((struct MenuGrid_ov004_021549e4_2*)grid);
-#if !defined(jpn)
     mapDetails = &gTreasureMapScreen_ov004_02171010.pScreen_0_->pageMapDetails_ad4_[cursorRow];
-#endif
 
-#if defined(jpn)
-    if (gTreasureMapScreen_ov004_02171010.pScreen_0_->pageMapDetails_ad4_[cursorRow].mapType_ == 1) {
-        SetSubScreenMapName_02026428(subScreenDisplay, gTreasureMapScreen_ov004_02171010.pScreen_0_->inline_ov004_021636b0(cursorRow)->nameNoLevel_);
-        SetSubScreenMapLevel_02026470(subScreenDisplay, gTreasureMapScreen_ov004_02171010.pScreen_0_->pageMapDetails_ad4_[cursorRow].regular_.level_);
-    } else if (gTreasureMapScreen_ov004_02171010.pScreen_0_->pageMapDetails_ad4_[cursorRow].mapType_ == 2) {
-        SetSubScreenMapName_02026428(subScreenDisplay, gTreasureMapScreen_ov004_02171010.pScreen_0_->inline_ov004_021636b0_2(cursorRow)->mapNameNoLevel_);
-        SetSubScreenMapLevel_02026470(subScreenDisplay, gTreasureMapScreen_ov004_02171010.pScreen_0_->pageMapDetails_ad4_[cursorRow].legacy_.level_);
-    }
-    SetTreasureMapInfoDiscoveredBy_020264e4((char*)subScreenDisplay, gTreasureMapScreen_ov004_02171010.pScreen_0_->pageMapDetails_ad4_[cursorRow].discoveredBy_);
-    SetTreasureMapInfoClearedBy_02026528((char*)subScreenDisplay, gTreasureMapScreen_ov004_02171010.pScreen_0_->pageMapDetails_ad4_[cursorRow].clearedBy_);
-    if (gTreasureMapScreen_ov004_02171010.pScreen_0_->pageMapDetails_ad4_[cursorRow].mapType_ == 2) {
-        SetTreasureMapInfoMinTurns_0202656c((struct Struct_0202656c*)subScreenDisplay, gTreasureMapScreen_ov004_02171010.pScreen_0_->pageMapDetails_ad4_[cursorRow].legacy_.minTurns_);
-    }
-
-#else
     if (mapDetails->mapType_ == 1) {
         SetSubScreenMapName_02026428(subScreenDisplay, mapDetails->regular_.nameNoLevel_);
         SetSubScreenMapLevel_02026470(subScreenDisplay, mapDetails->regular_.level_);
@@ -117,30 +92,8 @@ extern "C" ARM void ShowTreasureMapInfo_ov004_021636b0(void* menu, const char* m
         SetTreasureMapInfoMinTurns_0202656c((struct Struct_0202656c*)subScreenDisplay, mapDetails->legacy_.minTurns_);
     }
 
-#endif
 
     objectList = GetMenuObjectList_ov011_021849c8(menu);
-#if defined(jpn)
-    void* var11 = FindMenuObjectById_ov023_021f6880(objectList, 0x258);
-    if (var11 == NULL) return;
-    if (func_ov023_021f6f10(var11) != 4) return;
-    stringList = GetMenuObjectStringList_ov023_021fa598(var11);
-    for (int var12 = 0; var12 < 3; var12++) {
-        __clear(capitalizedName, sizeof(capitalizedName));
-        if (gTreasureMapScreen_ov004_02171010.pScreen_0_->pageMapDetails_ad4_[cursorRow].discoveredTreasures_[var12] == 0) {
-            SetTreasureMapInfoTreasure_020265a8((char*)subScreenDisplay, (unsigned char)var12, NULL, gTreasureMapScreen_ov004_02171010.pScreen_0_->pageMapDetails_ad4_[cursorRow].treasureDropRates_[var12]);
-            continue;
-        }
-        if (!func_ov004_0216ff54(gTreasureMapScreen_ov004_02171010.pScreen_0_->pageMapDetails_ad4_[cursorRow].treasureItemIDs_[var12], capitalizedName)) {
-            const char* var13 = (const char*)FindStringInList_02072a68(stringList, (short)gTreasureMapScreen_ov004_02171010.pScreen_0_->pageMapDetails_ad4_[cursorRow].treasureItemIDs_[var12]);
-            if (var13 != NULL) {
-                func_02041f50(var13, capitalizedName);
-            }
-        }
-        unsigned char var14 = gTreasureMapScreen_ov004_02171010.pScreen_0_->pageMapDetails_ad4_[cursorRow].treasureDropRates_[var12];
-        SetTreasureMapInfoTreasure_020265a8((char*)subScreenDisplay, (unsigned char)var12, capitalizedName, var14);
-    }
-#else
     memset(gTreasureMapScreen_ov004_02171010.pTreasureNameBuffer_4_, 0, 0x333);
 
     for (int i = 0; i < 3; i++) {
@@ -170,6 +123,5 @@ extern "C" ARM void ShowTreasureMapInfo_ov004_021636b0(void* menu, const char* m
         SetTreasureMapInfoTreasure_020265a8((char*)subScreenDisplay, (unsigned char)i, treasureName, mapDetails->treasureDropRates_[i]);
     }
 
-#endif
     SetTreasureMapInfoRedrawPending_020263c8(subScreenDisplay, 1);
 }

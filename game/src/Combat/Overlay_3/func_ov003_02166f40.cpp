@@ -1,11 +1,6 @@
 #include <globaldefs.h>
-#if defined(jpn)
-enum { Enum_ov003_02166f40_1024 = 0x200 };
-enum { Enum_ov003_02166f40_130 = 0xaa };
-#else
 enum { Enum_ov003_02166f40_1024 = 0x400 };
 enum { Enum_ov003_02166f40_130 = 0x82 };
-#endif
 #include "GameState/GameState.h"
 
 extern "C" void AddPartyMemberHeldItemsToBag_ov017_021b6bb8(int partyMemberIndex);

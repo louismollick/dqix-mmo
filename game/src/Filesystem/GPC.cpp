@@ -3,11 +3,6 @@
 #include <globaldefs.h>
 #include <asmhacks.h>
 
-#if defined(jpn)
-#define func_02075090 func_0207621c
-#define func_020d84f8 func_020d9e5c
-#define func_020d8524 func_020d9e88
-#endif
 
 extern "C"
 {

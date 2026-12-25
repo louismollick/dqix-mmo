@@ -5,9 +5,6 @@
 #include "NitroSDK/OverlayId.h"
 #include "Resource/Brightness.h"
 
-#if defined(jpn)
-#define func_0202ae18 func_0202a9d0
-#endif
 
 struct AllocatorUnion;
 struct Struct_02018300_3;
@@ -64,32 +61,19 @@ extern "C" ARM void UpdateBattleRecordsDialogTask_ov017_021a9768(Struct_ov017_02
     DisablePlayerControl_020397cc((Struct_02018300_3*)currentLeader, 1);
     SetFlags04((GameResources*)gameResources, 0xc0);
     if (task->step_8_ == 0) {
-#if defined(jpn)
-        ReleaseFileTablesForSpace_020a0cc4(0x1c704);
-        void* block = AllocateRoundedSize_02012d88((AllocatorUnion*)&gMainHeap_02114e20, 0x1c704);
-#else
         ReleaseFileTablesForSpace_020a0cc4(0x1c70c);
         void* block = AllocateRoundedSize_02012d88((AllocatorUnion*)&gMainHeap_02114e20, 0x1c70c);
-#endif
         if (block == NULL) {
             LoadFileTables_020a0c0c();
             task->isFinished_1_ = 1;
             return;
         }
         ClearTimedMessageQueue_020d7aa0(GetTimedMessageQueue_020d7a50());
-#if defined(jpn)
-        task->allocator_c_.CreateTypeA(block, 0x1c704);
-#else
         task->allocator_c_.CreateTypeA(block, 0x1c70c);
-#endif
         task->allocator_c_.Reset();
         PushSubOverlay_020a1ef0(1);
         LoadOverlay_020a1940(OVERLAY_ID(8));
-#if defined(jpn)
-        task->pBattleRecordsDialog_20_ = (Struct_ov017_021a9768*)task->allocator_c_.Allocate(0xec4);
-#else
         task->pBattleRecordsDialog_20_ = (Struct_ov017_021a9768*)task->allocator_c_.Allocate(0xecc);
-#endif
         if (task->pGuest_54_ == 0) {
             InitBattleRecordsDialog_ov008_02188f5c(task->pBattleRecordsDialog_20_, task->protagonistObjectIndex_24_, 0);
         } else {

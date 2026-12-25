@@ -23,11 +23,7 @@ struct Struct_ov001_02154c64_2 {
 };
 
 struct Struct_ov001_02154c64_3 {
-#if defined(jpn)
-    char unknown_0_[0xcc];
-#else
     char unknown1_0_[0xd0];
-#endif
     struct Struct_ov001_02154c64* unknown_d0_;
     struct Struct_ov001_02154c64_2* unknown_d4_;
     char unknown_d8_[0xf4 - 0xd8];

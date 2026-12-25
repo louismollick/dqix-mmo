@@ -9,10 +9,7 @@ struct Struct_020e91e0 {
 extern Struct_020e91e0 gFittingOBJSizeShifts_020e91e0[4][4];
 
 static inline unsigned int inline_020b10b4(unsigned int arg0) {
-    asm {
-        clz arg0, arg0
-    }
-    return arg0;
+    return arg0 ? __builtin_clz(arg0) : 32;
 }
 
 static inline int inline_020b10b4_2(unsigned int arg0) {

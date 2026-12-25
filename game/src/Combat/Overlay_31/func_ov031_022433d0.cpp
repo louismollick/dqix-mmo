@@ -2,11 +2,7 @@
 
 extern int data_ov031_02291e04;
 
-#if defined(jpn)
-enum { Enum_ov031_022433d0_20 = 0x28, Enum_ov031_022433d0_36 = 0x1c };
-#else
 enum { Enum_ov031_022433d0_20 = 0x14, Enum_ov031_022433d0_36 = 0x24 };
-#endif
 
 // USA: func_ov031_022433d0
 extern "C" ARM void func_ov031_022433d0(int arg0, int arg1) {

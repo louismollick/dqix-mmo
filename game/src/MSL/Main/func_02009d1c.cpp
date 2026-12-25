@@ -18,7 +18,7 @@ extern "C" ARM int func_02009d1c(Struct_020098fc* arg0, Struct_020098fc* arg1) {
     int var2;
     int var3;
     var3 = arg0->digitCount_4_;
-    int var4 = arg1->digitCount_4_;
+    int var4; var4 = arg1->digitCount_4_;
     var1 = 0;
     var2 = var3;
     if (var2 > var4) var2 = var4;

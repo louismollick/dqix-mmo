@@ -4,41 +4,6 @@ struct Struct_020437bc {
     short unknown_0_, unknown_2_, unknown_4_, unknown_6_;
 };
 
-#if defined(jpn)
-extern const unsigned char data_020e8453[][8];
-
-extern "C" ARM void func_020437bc(unsigned short* arg0, const Struct_020437bc* arg1, int arg2) {
-    if (arg0 == NULL || arg1 == NULL) return;
-    if (arg1->unknown_4_ == 0 || arg1->unknown_6_ == 0) return;
-    short var0;
-    short var1 = arg1->unknown_0_;
-    short var2 = arg1->unknown_2_;
-    const unsigned char* var3 = data_020e8453[arg2];
-    short var4 = var1 + arg1->unknown_4_;
-    var0 = var2 + arg1->unknown_6_;
-    var1 >>= 3;
-    var2 >>= 3;
-    var4 >>= 3;
-    var0 >>= 3;
-    (arg0 + var2 * 32)[var1] = var3[0] - 0x1d;
-    (arg0 + var2 * 32)[var4] = var3[1] - 0x1d;
-    (arg0 + var0 * 32)[var1] = var3[2] - 0x1d;
-    (arg0 + var0 * 32)[var4] = var3[3] - 0x1d;
-    for (short var5 = var1 + 1; var5 < var4; var5++) {
-        (arg0 + var2 * 32)[var5] = var3[4] - 0x1d;
-        (arg0 + var0 * 32)[var5] = var3[5] - 0x1d;
-    }
-    for (short var6 = var2 + 1; var6 < var0; var6++) {
-        (arg0 + var6 * 32)[var1] = var3[6] - 0x1d;
-        (arg0 + var6 * 32)[var4] = var3[7] - 0x1d;
-    }
-    for (short var7 = var2 + 1; var7 < var0; var7++) {
-        for (short var8 = var1 + 1; var8 < var4; var8++) {
-            (arg0 + var7 * 32)[var8] = 1;
-        }
-    }
-}
-#else
 extern const unsigned char data_020e7ade[][8];
 
 // USA: func_020437bc
@@ -77,4 +42,3 @@ extern "C" ARM void func_020437bc(unsigned short* arg0, const Struct_020437bc* a
         }
     }
 }
-#endif

@@ -30,11 +30,7 @@ struct Struct_ov003_02156ad4_4 {
     void* pMenuLayout_18_;
     char unknown_1c_[0x80 - 0x1c];
     char unknown_80_[0x80];
-#if defined(jpn)
-    char unknown_100_[0x1dc - 0x100];
-#else
     char unknown1_100_[0x1e0 - 0x100];
-#endif
     short menuCursorTextId_1e0_;
     char unknown_1e2_[4];
     short windowId_1e6_;
@@ -52,11 +48,7 @@ struct Struct_ov003_02156ad4_4 {
 };
 
 struct Struct_ov003_02156ad4 {
-#if defined(jpn)
-    char unknown_0_[0x2a];
-#else
     char unknown1_0_[0x36];
-#endif
     short unknown_36_;
 };
 

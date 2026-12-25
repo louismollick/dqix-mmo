@@ -41,10 +41,6 @@ struct EffectScriptData
     AtmosphericEffectSet* effect;
 } static effectScriptData;
 
-#if defined(jpn)
-#define func_02033fa0 func_02033ad8 
-#define func_0204be20 func_0204cc40 
-#endif
 
 extern "C"
 {

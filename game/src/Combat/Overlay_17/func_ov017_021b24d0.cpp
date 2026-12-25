@@ -5,20 +5,10 @@
 #include "Resource/GameResources.h"
 #include "NitroSDK/OverlayId.h"
 
-#if defined(jpn)
-#define func_020c9be0 func_020cb6ac
-#endif
-
-#if defined(jpn)
-#define func_020a1df8 func_020a3b70
-#endif
 
 
-#if defined(jpn)
-enum { Enum_ov017_021b24d0_261 = 0x125, Enum_ov017_021b24d0_716 = 0x27c };
-#else
+
 enum { Enum_ov017_021b24d0_261 = 0x105, Enum_ov017_021b24d0_716 = 0x2cc };
-#endif
 
 extern "C" void func_020c9be0(void);
 extern "C" void* GetZone3D_02012fe4(void);
@@ -100,9 +90,7 @@ extern "C" ARM int CreateMenuWhenLoaded_ov017_021b24d0(Struct_ov017_021b24d0_3* 
     CreateMenuHeap_ov011_021845c8(data_ov017_021d83f0.pCurrentMenu_4_, menuTask->allocator_10_.Allocate(bufferSize), bufferSize);
     InitMenuTextureArena_ov011_02184640(data_ov017_021d83f0.pCurrentMenu_4_, ((Struct_ov017_021b24d0_2*)((char*)gameResources + Enum_ov017_021b24d0_716))->effectTextureVRAMArea_c40_);
     loader->RemoveTask(menuTask->loadTaskId_c_);
-#if !defined(jpn)
     menuTask->loadTaskId_c_ = -1;
-#endif
     UpdateMenu_ov011_02184694(data_ov017_021d83f0.pCurrentMenu_4_);
     if (!menuTask->isFlags04Kept_38_5_) {
         SetFlags04(gameResources, 0x609fe);

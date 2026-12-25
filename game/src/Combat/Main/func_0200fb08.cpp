@@ -12,10 +12,6 @@ extern "C" ARM unsigned char func_0200fb08(Struct_02000c9c_8* gameState) {
     GetUserSettings_020c99c8(userSettings);
     language = userSettings[0];
     gameState->language_5_ = language;
-#if defined(eur)
-    if (language != 2 && language != 3 && language != 4 && language != 5) gameState->language_5_ = 1;
-#else
     if (language != 2 && language != 5) gameState->language_5_ = 1;
-#endif
     return gameState->language_5_;
 }

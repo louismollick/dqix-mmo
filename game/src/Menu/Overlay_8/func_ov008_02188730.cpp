@@ -1,30 +1,9 @@
 #include "Graphics/OBJSpriteSet.h"
 
-#if defined(jpn)
-#define func_020d2ff0 func_020d4a54
-#endif
 
-#if defined(jpn)
-#define func_0202ae18 func_0202a9d0
-#endif
 
-#if defined(jpn)
-
-#define LOW_REGION(j, u) (j)
-#else
 #define LOW_REGION(j, u) (u)
-#endif
-#if defined(jpn)
-struct GameState { static GameState* GetInstance(); };
-struct GameObject { char unknown_0_[0x134]; const char* unknown_134_; };
-extern "C" int GetProtagonistObjectIndex_020100a8(GameState*);
-extern "C" GameObject* GetPartyMemberBaseByIndex_0200ff1c(GameState*, int);
-extern "C" int func_020d2ff0(const char*);
-#endif
 
-#if defined(jpn)
-#define func_ov008_02188730 func_ov008_02189444
-#endif
 
 struct Struct_ov008_02188730 {
     unsigned char unknown_0_[0x14];
@@ -88,15 +67,8 @@ extern "C" {
         }
         if (arg0->unknown_b18_ & 0x10000) {
             Struct_ov008_02188730* var6 = arg0->unknown_740_;
-#if defined(jpn)
-            GameState* var7 = GameState::GetInstance();
-            GameObject* var8 = GetPartyMemberBaseByIndex_0200ff1c(var7, GetProtagonistObjectIndex_020100a8(var7));
-            var6->unknown_14_ = ((func_020d2ff0(var8->unknown_134_) >> 1) * 10 + 0x74) << 12;
-            var6->unknown_18_ = 0;
-#else
             var6->unknown_14_ = arg0->unknown_b2c_;
             var6->unknown_18_ = 0x4000;
-#endif
             var6->unknown_26_ = 1;
             var6->unknown_25_ = 0;
             var6->unknown_22_ = 0x7f;

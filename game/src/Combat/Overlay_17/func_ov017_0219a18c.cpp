@@ -38,11 +38,7 @@ struct BGLayer_0204bc74;
 
 // USA: func_ov017_0219a18c
 extern "C" ARM void func_ov017_0219a18c(unsigned char* arg0) {
-#if defined(jpn)
- enum {Enum_ov017_0219a18c_16512=0x3e60, Enum_ov017_0219a18c_16500=0x3e54, Enum_ov017_0219a18c_16504=0x3e58, Enum_ov017_0219a18c_180=0x294, Enum_ov017_0219a18c_15360=0x3800, Enum_ov017_0219a18c_3248=0xa90};
-#else
  enum {Enum_ov017_0219a18c_16512=0x4080, Enum_ov017_0219a18c_16500=0x4074, Enum_ov017_0219a18c_16504=0x4078, Enum_ov017_0219a18c_180=0xb4, Enum_ov017_0219a18c_15360=0x3c00, Enum_ov017_0219a18c_3248=0xcb0};
-#endif
     for (int var0 = 0; var0 < 4; var0++) {
         GameObject* var1 = GetPartyMemberBaseByIndex_0200ff1c(GameState::GetInstance(), var0);
         if (var1 != 0) {

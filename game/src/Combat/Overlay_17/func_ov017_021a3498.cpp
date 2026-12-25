@@ -16,11 +16,7 @@ struct Queue_0203d028_4 {
 
 // USA: UpdateTaskQueue_ov017_021a3498
 extern "C" ARM void UpdateTaskQueue_ov017_021a3498(struct Queue_0203d028_4* queue) {
-#if defined(jpn)
- enum {Enum_ov017_021a3498_852=0x134};
-#else
  enum {Enum_ov017_021a3498_852=0x354};
-#endif
     void* head = queue->pHead_0_;
     if (head != NULL && *((unsigned char*)head + 1) != 0) {
         int gameResources = (int)GetGameResources();

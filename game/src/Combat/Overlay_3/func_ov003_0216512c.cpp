@@ -1,17 +1,4 @@
 #include <globaldefs.h>
-#if defined(jpn)
-enum { Enum_ov003_0216512c_54 = 0x2a };
-enum { Enum_ov003_0216512c_804 = 0x20c };
-enum { Enum_ov003_0216512c_808 = 0x210 };
-enum { Enum_ov003_0216512c_1124 = 0x28c };
-enum { Enum_ov003_0216512c_1128 = 0x290 };
-enum { Enum_ov003_0216512c_1140 = 0x29c };
-enum { Enum_ov003_0216512c_1142 = 0x29e };
-enum { Enum_ov003_0216512c_1156 = 0x2ac };
-enum { Enum_ov003_0216512c_1164 = 0x2b4 };
-enum { Enum_ov003_0216512c_1187 = 0x2cb };
-enum { Enum_ov003_0216512c_136 = 0x68 };
-#else
 enum { Enum_ov003_0216512c_54 = 0x36 };
 enum { Enum_ov003_0216512c_804 = 0x324 };
 enum { Enum_ov003_0216512c_808 = 0x328 };
@@ -23,7 +10,6 @@ enum { Enum_ov003_0216512c_1156 = 0x484 };
 enum { Enum_ov003_0216512c_1164 = 0x48c };
 enum { Enum_ov003_0216512c_1187 = 0x4a3 };
 enum { Enum_ov003_0216512c_136 = 0x88 };
-#endif
 #include "GameState/GameState.h"
 #include "Grotto/Main/GrottoStruct.h"
 

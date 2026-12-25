@@ -1,12 +1,5 @@
 #include <globaldefs.h>
-#if defined(jpn)
-#define IS_JPN 1
-#else
 #define IS_JPN 0
-#endif
-#if defined(jpn)
-#define func_02052bfc func_02053fd8
-#endif
 
 int fix32abs(int x);
 extern "C" void UpdateNoTextureTimer_0205416c(void* partyMember);

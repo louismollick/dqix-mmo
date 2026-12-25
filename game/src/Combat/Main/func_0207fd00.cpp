@@ -3,11 +3,7 @@ extern "C" void func_0204c8f0(struct Struct_0204c8f0*);
 
 
 struct MenuLayout_0207fd00 {
-    #if defined(jpn)
-    char unknown_0_[0x20];
-#else
     char unknown1_0_[0x2c];
-#endif
     void* pBGLayers_2c_;
     char* pWindows_30_;
     char unknown_34_[5];

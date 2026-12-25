@@ -1,9 +1,5 @@
 #include <globaldefs.h>
-#if defined(jpn)
-enum { Enum_ov003_0215af9c_2456 = 0x868 };
-#else
 enum { Enum_ov003_0215af9c_2456 = 0x998 };
-#endif
 #include "GameState/GameState.h"
 #include "Resource/Brightness.h"
 #include "Resource/StringList.h"

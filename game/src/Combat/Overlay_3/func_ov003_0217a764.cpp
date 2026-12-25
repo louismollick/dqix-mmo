@@ -1,11 +1,7 @@
 #include <globaldefs.h>
 #include "GameState/GameState.h"
 
-#if defined(jpn)
-enum { Enum_ov003_0217a764_0 = 0x84, Enum_ov003_0217a764_54 = 0x2a };
-#else
 enum { Enum_ov003_0217a764_0 = 0, Enum_ov003_0217a764_54 = 0x36 };
-#endif
 
 struct MenuLayout_0207fdcc_2;
 struct MenuLayout_0207fdf0_2;
@@ -119,11 +115,9 @@ extern "C" ARM void UpdateShopSellHeldItem_ov003_0217a764(unsigned char* shop) {
             *(short*)(shop + (0x1000 + 0x36 - Enum_ov003_0217a764_0)) = messageId;
             *(unsigned char*)(shop + (0x1000 + 0x3f - Enum_ov003_0217a764_0)) = nextStep;
             *(unsigned short*)(shop + (0x1000 + 0x46 - Enum_ov003_0217a764_0)) |= 0x2000;
-#if !defined(jpn)
             if (((struct Struct_ov003_0217a764*)*(void**)(shop + 8))->sellability_9_4_ == 0) {
                 *(unsigned short*)(shop + (0x1000 + 0x46 - Enum_ov003_0217a764_0)) &= ~0x2000;
             }
-#endif
             return;
         }
         if (IsShopCancelPressed_ov003_021766e8(shop) == 0) return;

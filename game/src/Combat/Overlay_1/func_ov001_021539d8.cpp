@@ -8,9 +8,6 @@
 #include "Graphics/TextureArena.h"
 #include "NitroSDK/Graphics3D/Graphics3D.h"
 
-#if defined(jpn)
-#define func_0202ae18 func_0202a9d0
-#endif
 void Nitro3D_SetModelPolygonID(Nitro3DModel* model, int id);
 
 struct Struct_ov001_021539d8_7 {
@@ -72,11 +69,7 @@ struct Struct_ov001_021539d8 {
 struct Struct_ov001_021539d8_2 {
     char unknown_0_[2];
     unsigned char npcType_2_;
-#if defined(jpn)
-    char unknown_3_[0xd];
-#else
     char unknown1_3_;
-#endif
     char resourceName_4_[0x10];
 };
 
@@ -114,11 +107,7 @@ struct Struct_ov001_021539d8_5 {
 struct Struct_ov001_021539d8_6 {
     char unknown_0_[0x50];
     unsigned short unknown_50_;
-#if defined(jpn)
-    char unknown_52_[0x7a];
-#else
     char unknown1_52_[0x7e];
-#endif
     struct Struct_ov001_021539d8_3* pActorEntries_d0_;
     struct Struct_ov001_021539d8_4* pAnimationFiles_d4_;
     char unknown_d8_[0x1c];
@@ -126,12 +115,7 @@ struct Struct_ov001_021539d8_6 {
     unsigned int unknown_f8_0_ : 27;
 };
 
-#if defined(jpn)
-#define data_ov001_02164bc5 data_ov001_02166165
-#define PAIR_TABLES_021539d8 0x27c
-#else
 #define PAIR_TABLES_021539d8 0x2cc
-#endif
 extern char gEnemyPathMarker_ov001_02164bb0[];
 extern char gSubCharacterPathMarker_ov001_02164bb6[];
 extern char gSPRExtension_ov001_02164bc0[];

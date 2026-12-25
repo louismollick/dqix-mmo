@@ -27,22 +27,14 @@ extern Struct_ov020_0218d944 data_ov020_0218d950;
 extern Struct_ov020_0218d944 data_ov020_0218d944;
 
 struct Struct_ov020_0218cf8c {
-#if defined(jpn)
-    char unknown_0_[0x400];
-#else
     char unknown1_0_[0x470];
-#endif
 
     SafeAllocator allocator_470_;
 };
 
 // USA: LoadSquareEnixAndMobiclipLogos_ov020_0218cf8c
 extern "C" ARM void LoadSquareEnixAndMobiclipLogos_ov020_0218cf8c(struct Struct_ov020_0218cf8c* scene) {
-#if defined(jpn)
- enum {Enum_ov020_0218cf8c_156=0x2c, Enum_ov020_0218cf8c_1208=0x448, Enum_ov020_0218cf8c_1240=0x468, Enum_ov020_0218cf8c_188=0x4c};
-#else
  enum {Enum_ov020_0218cf8c_156=0x9c, Enum_ov020_0218cf8c_1208=0x4b8, Enum_ov020_0218cf8c_1240=0x4d8, Enum_ov020_0218cf8c_188=0xbc};
-#endif
     unsigned char* sceneBytes = (unsigned char*)scene;
 
     scene->allocator_470_.Reset();
@@ -82,7 +74,7 @@ extern "C" ARM void LoadSquareEnixAndMobiclipLogos_ov020_0218cf8c(struct Struct_
     void* pac;
     unsigned int pacSize;
     ((BackgroundLoader*)backgroundLoader)->GetLoadedFileByID(taskID, &pac, &pacSize);
-    int entryCount = GetNumFilesInPAC((const void*)((PacEntry_02020cb8_4*)pac));
+    int entryCount; entryCount = GetNumFilesInPAC((const void*)((PacEntry_02020cb8_4*)pac));
 
     void* entryFiles[6];
     int entrySizes[6];
@@ -90,11 +82,11 @@ extern "C" ARM void LoadSquareEnixAndMobiclipLogos_ov020_0218cf8c(struct Struct_
         entryFiles[i] = GetFileInPACByIndex((void*)((PacEntry_02020aec*)pac), i, (const char**)(&filename), (unsigned int*)(&entrySizes[i]));
     }
 
-    Struct_ov020_0218d944 mainEntryIndices = data_ov020_0218d950;
-    Struct_ov020_0218d944 subEntryIndices = data_ov020_0218d944;
+    Struct_ov020_0218d944 mainEntryIndices; mainEntryIndices = data_ov020_0218d950;
+    Struct_ov020_0218d944 subEntryIndices; subEntryIndices = data_ov020_0218d944;
 
-    int loadedMainEntryCount = 0;
-    int loadedSubEntryCount = 0;
+    int loadedMainEntryCount; loadedMainEntryCount = 0;
+    int loadedSubEntryCount; loadedSubEntryCount = 0;
 
     for (int i = 0; i < entryCount; i++) {
         if (i == (&mainEntryIndices.firstEntryIndex_0_)[loadedMainEntryCount]) {

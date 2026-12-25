@@ -3,13 +3,7 @@
 #include "Resource/StringList.h"
 #include "Filesystem/FileIO.h"
 
-#if defined(jpn)
-#define func_020d6c00 func_020d8608
-#endif
 
-#if defined(jpn)
-#define func_0202ae18 func_0202a9d0
-#endif
 
 struct Struct_ov006_0215e69c_4 {
     short recipeId_0_;
@@ -23,15 +17,9 @@ struct Struct_ov006_0215e69c {
 };
 
 struct Struct_ov006_0215e69c_2 {
-#if defined(jpn)
-    char unknown_0_[0x962];
-    unsigned short flags_ae2_;
-    char unknown_964_[0x109c - 0x964];
-#else
     char unknown1_0_[0xae2];
     unsigned short flags_ae2_;
     char unknown_ae4_[0x12a0 - 0xae4];
-#endif
     Struct_ov006_0215e69c unknown_12a0_;
 
     Struct_ov006_0215e69c* inline_ov006_0215e69c_2() { return &unknown_12a0_; }
@@ -40,17 +28,6 @@ struct Struct_ov006_0215e69c_2 {
 struct Struct_ov006_0215e69c_3 {
     char unknown_0_[0x4];
     void** pRowNames_4_;
-#if defined(jpn)
-    Struct_ov006_0215e69c_2* pKrakPotMainScreen_10_;
-    void* pMenuLayout_14_;
-    char unknown_10_[0x2c - 0x10];
-    Struct_ov006_0215e69c_4* pRecipe_34_;
-    char unknown_30_[0x34 - 0x30];
-    char progress_3c_[0x6c - 0x34];
-    char recipeBook_74_[0x140 - 0x6c];
-    char recipeList_14c_[0x164 - 0x140];
-    char itemNames_164_[0x17c - 0x164];
-#else
     char unknown_8_[0x10 - 0x8];
     Struct_ov006_0215e69c_2* pKrakPotMainScreen_10_;
     void* pMenuLayout_14_;
@@ -61,7 +38,6 @@ struct Struct_ov006_0215e69c_3 {
     char recipeBook_74_[0x14c - 0x74];
     char recipeList_14c_[0x170 - 0x14c];
     char itemNames_170_[0x17c - 0x170];
-#endif
     char resultItem_17c_[0x1ec - 0x17c];
     short itemId_1ec_;
     char unknown_1ee_[0x37e - 0x1ee];
@@ -121,9 +97,6 @@ extern "C" int UpdateSaveProgress_020aad1c(void* progress, void* scratchBuffer, 
 struct GlobalFlags_02038598_4;
 extern "C" void ClearGlobalFlags_020466f4(GlobalFlags_02038598_4*, unsigned int);
 extern "C" void** FindNounInTable_020e5294(void* nounTable, int nounId);
-#if defined(jpn)
-struct Struct_0201099c_3;
-#endif
 extern "C" void* memset(void* arg0, int arg1, unsigned int arg2);
 extern "C" void ExpandInflectionTags_020e4864(void* text, void* buffer, int isIndefinite, int arg3, int arg4, int grammaticalCase);
 struct MenuLayout_02080f8c;
@@ -321,10 +294,6 @@ extern "C" ARM void UpdateKrakPotRecipeAlchemise_ov006_0215e69c(Struct_ov006_021
         void** noun;
         int jingleIndex;
         menu->isResultShown_3b4_ = 1;
-#if defined(jpn)
-        SetMenuLayoutTextString_02080f8c((MenuLayout_02080f8c*)menu->pMenuLayout_14_, 0x7f,
-            ((int)((StringList*)((Struct_0201099c_3*)menu->itemNames_164_))->GetString(menu->itemId_1ec_)));
-#else
         noun = FindNounInTable_020e5294(menu->itemNames_170_, menu->itemId_1ec_);
         if (noun != 0) {
             memset(*menu->pRowNames_4_, 0, 0x80);
@@ -332,7 +301,6 @@ extern "C" ARM void UpdateKrakPotRecipeAlchemise_ov006_0215e69c(Struct_ov006_021
             SetMenuLayoutTextString_02080f8c((MenuLayout_02080f8c*)menu->pMenuLayout_14_, 0x7f, (int)(*menu->pRowNames_4_));
         }
         CapitalizeMenuLayoutText_020805f4(menu->pMenuLayout_14_, 0x7f);
-#endif
         OpenMenuLayoutWindow_020813ec(menu->pMenuLayout_14_, 0x12);
         krakPotMainScreen->flags_ae2_ |= 0x400;
         menu->isJinglePlaying_42f_ = 1;
@@ -398,10 +366,6 @@ extern "C" ARM void UpdateKrakPotRecipeAlchemise_ov006_0215e69c(Struct_ov006_021
         menu->page_388_ = page;
         menu->pageCount_389_ = pageCount;
         menu->isResultShown_3b4_ = 1;
-#if defined(jpn)
-        SetMenuLayoutTextString_02080f8c((MenuLayout_02080f8c*)menu->pMenuLayout_14_, 0x7f,
-            ((int)((StringList*)((Struct_0201099c_3*)menu->itemNames_164_))->GetString(menu->itemId_1ec_)));
-#else
         noun = FindNounInTable_020e5294(menu->itemNames_170_, menu->itemId_1ec_);
         if (noun != 0) {
             memset(*menu->pRowNames_4_, 0, 0x80);
@@ -409,7 +373,6 @@ extern "C" ARM void UpdateKrakPotRecipeAlchemise_ov006_0215e69c(Struct_ov006_021
             SetMenuLayoutTextString_02080f8c((MenuLayout_02080f8c*)menu->pMenuLayout_14_, 0x7f, (int)(*menu->pRowNames_4_));
         }
         CapitalizeMenuLayoutText_020805f4(menu->pMenuLayout_14_, 0x7f);
-#endif
         OpenMenuLayoutWindow_020813ec(menu->pMenuLayout_14_, 0x12);
         krakPotMainScreen->flags_ae2_ |= 0x400;
         menu->isJinglePlaying_42f_ = 1;

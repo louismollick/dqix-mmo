@@ -1,17 +1,10 @@
 #include <globaldefs.h>
 
-#if defined(jpn)
-enum { Enum_ov025_021e5a2c_24576 = 0x7000, Enum_ov025_021e5a2c_4053 = 0x1c5 };
-#else
 enum { Enum_ov025_021e5a2c_24576 = 0x6000, Enum_ov025_021e5a2c_4053 = 0xfd5 };
-#endif
 
 #include "GameState/GameState.h"
 #include "GameState/Field3b0.h"
 
-#if defined(jpn)
-#define func_020100bc func_0200ff18
-#endif
 
 struct Struct_ov025_021e5a2c {
     char unknown_0_[Enum_ov025_021e5a2c_24576 + Enum_ov025_021e5a2c_4053];
@@ -41,7 +34,3 @@ extern "C" ARM int RunBACTSetCameraEyeCommand_ov025_021e5a2c(Struct_ov025_021e5a
     return 1;
 }
 
-void force_emission_of_vector3_copy_assignment_operator(Vector3fix* a)
-{
-    *a = *a;
-}

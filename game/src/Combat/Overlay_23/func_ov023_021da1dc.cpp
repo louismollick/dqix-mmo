@@ -27,35 +27,6 @@ static inline Struct_ov023_021da1dc* inline_ov023_021da1dc(void* arg0)
 }
 
 // USA: func_ov023_021da1dc
-#if defined(jpn)
-
-struct Struct_ov023_021da1dc_3 {
-    char unknown_0_[0xd8];
-    void* unknown_d8_;
-    char unknown_dc_[0x278 - 0xdc];
-    char unknown_278_[0xd49 - 0x278];
-    unsigned char unknown_d49_;
-};
-
-extern "C" ARM void func_ov023_021da1dc(Struct_ov023_021da1dc_3* arg0)
-{
-    unsigned char var0 = arg0->unknown_d49_;
-    if (var0 != 0)
-    {
-        int var1 = 0;
-        if (var0 == 2 && g_touchInput.isRepeatValid_ != 0 && g_touchInput.currentReading_.isHeld != 0)
-        {
-            Struct_ov023_021da1dc* var2 = inline_ov023_021da1dc(arg0->unknown_278_);
-            if (var2->unknown_30_ < 0)
-                return;
-            var1 = 1;
-        }
-        memset(arg0->unknown_d8_, 0, 0x800);
-        func_ov023_021da100((Struct_ov023_021da1dc_2*)arg0, (char*)arg0->unknown_d8_, var1);
-        ((int (*)(struct TextWindowManager_0205d5d0*, int, int, int))SetTextWindowText_0205d5d0)((TextWindowManager_0205d5d0*)arg0->unknown_278_, 1, (int)arg0->unknown_d8_, 0);
-    }
-}
-#else
 extern "C" ARM void func_ov023_021da1dc(Struct_ov023_021da1dc_2* arg0)
 {
     unsigned char var3 = arg0->unknown_d85_;
@@ -75,4 +46,3 @@ extern "C" ARM void func_ov023_021da1dc(Struct_ov023_021da1dc_2* arg0)
         SetTextWindowText_0205d5d0((TextWindowManager_0205d5d0*)arg0->unknown_2b4_, 1, (int)var6, 0, 1);
     }
 }
-#endif

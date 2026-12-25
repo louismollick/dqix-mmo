@@ -1,13 +1,7 @@
 #include <globaldefs.h>
 #include "GameState/GameState.h"
 
-#if defined(jpn)
-#define func_ov000_02160fd4 func_ov000_02162740
-#endif
 
-#if defined(jpn)
-#define func_020d6c00 func_020d8608
-#endif
 
 struct Struct_ov026_021d8ba0_6;
 struct Struct_ov000_02176038;
@@ -35,34 +29,18 @@ struct Struct_ov026_021d8ba0_4 {
 };
 
 struct BattleScene_ov000_02160da0 {
-#if defined(jpn)
-    char unknown_0_[0x21c];
-#else
     char unknown1_0_[0x2a0];
-#endif
 
     Struct_ov000_0217e870_2* unknown_2a0_;
     char unknown_2a4_[0xc08];
     int step_eac_;
-#if defined(jpn)
-    char unknown_e2c_[0x28f0];
-#else
     char unknown_eb0_[0x28b0];
-#endif
 
     Struct_ov026_021d8ba0_4 unknown_3760_;
-#if defined(jpn)
-    char unknown_37d4_[0x1f14];
-#else
     char unknown_3818_[0x1cdc];
-#endif
 
     int isMemberInputDone_54f4_[4];
-#if defined(jpn)
-    char unknown_56f8_[0xec];
-#else
     char unknown_5504_[0xf0];
-#endif
 
     int flags_55f4_;
     char unknown_55f8_[0x2137];

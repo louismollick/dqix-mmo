@@ -1,10 +1,6 @@
 #include <globaldefs.h>
 
-#if defined(jpn)
-enum { Enum_ov003_021672e4_96 = 0x30 };
-#else
 enum { Enum_ov003_021672e4_96 = 0x60 };
-#endif
 
 
 extern "C" unsigned short GetSubBGVRAMBanks(void);

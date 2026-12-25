@@ -1,9 +1,6 @@
 #include <globaldefs.h>
 #include "std_library_functions.h"
 
-#if defined(jpn)
-#define func_0202ae18 func_0202a9d0
-#endif
 
 struct FoundHost_0202bad4 {
     char unknown_0_[4];
@@ -42,53 +39,6 @@ extern "C" void func_02042764(void* arg0, char* arg1, int arg2);
 extern "C" int sprintf(char* arg0, const char* arg1, ...);
 
 // USA: func_ov003_0215f698
-#if defined(jpn)
-struct Struct_ov003_0215f698 {
-    unsigned char unknown_0_0_ : 1;
-    unsigned char unknown_0_1_ : 6;
-    unsigned char unknown_0_7_ : 1;
-    char unknown_1_[0x13];
-    signed char unknown_14_;
-    unsigned char unknown_15_[6];
-};
-
-extern "C" ARM void func_ov003_0215f698(struct Struct_ov003_0215f698* arg0, short* arg1) {
-    void* var0 = func_0202ae18();
-    int var1 = GetFoundHostCount_0202bae4(var0);
-
-    struct Struct_ov003_0215f698* var2 = arg0;
-    for (short var3 = 0; var3 < 10; var3++) {
-        var2->unknown_0_0_ = 0;
-        var2++;
-    }
-
-    for (int var4 = 0; var4 < var1; var4++) {
-        struct FoundHost_0202bad4* var5 = GetFoundHost_0202bad4((struct LocalWireless_0202bad4_2*)var0, var4);
-        int var6 = 0;
-        for (short var7 = 0; var7 < *arg1; var7++) {
-            var2 = &arg0[var7];
-            if (var5->unknown_43_ == 0 && memcmp(var2->unknown_15_, var5->unknown_4_, 6) == 0 && !var5->unknown_65_3_ && !var5->unknown_65_4_) {
-                var2->unknown_0_7_ = 1;
-                var2->unknown_0_0_ = 1;
-                memcpy(var2->unknown_1_, var5->unknown_50_, 0x14);
-                memcpy(var2->unknown_15_, var5->unknown_4_, 6);
-                var2->unknown_0_1_ = var2->unknown_14_;
-                var6 = 1;
-                break;
-            }
-        }
-        if (!var6 && *arg1 < 10 && var5->unknown_43_ == 0 && !var5->unknown_65_3_ && !var5->unknown_65_4_ && var5->unknown_63_ > 0) {
-            struct Struct_ov003_0215f698* var8 = &arg0[*arg1];
-            var8->unknown_0_7_ = 1;
-            var8->unknown_0_0_ = 1;
-            memcpy(var8->unknown_1_, var5->unknown_50_, 0x14);
-            memcpy(var8->unknown_15_, var5->unknown_4_, 6);
-            var8->unknown_0_1_ = var5->unknown_63_;
-            (*arg1)++;
-        }
-    }
-}
-#else
 extern "C" ARM void func_ov003_0215f698(struct Struct_ov003_0215f698_2* arg0, short* arg1) {
     void* var9 = func_0202ae18();
     int var10 = GetFoundHostCount_0202bae4(var9);
@@ -133,4 +83,3 @@ extern "C" ARM void func_ov003_0215f698(struct Struct_ov003_0215f698_2* arg0, sh
         }
     }
 }
-#endif

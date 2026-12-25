@@ -3,9 +3,6 @@
 #include "Graphics/Vector.h"
 #include "World/Object3D.h"
 
-#if defined(jpn)
-#define func_020100bc func_0200ff18
-#endif
 
 struct BattleAction_ov000_0215440c_2;
 struct BattleAction_ov000_0215440c;

@@ -2,9 +2,6 @@
 #include "Graphics/BGLayer.h"
 #include "Resource/StringList.h"
 
-#if defined(jpn)
-#define func_0202ae18 func_0202a9d0
-#endif
 
 struct Struct_0201099c_3;
 struct TextWindowManager_0205de24_2;
@@ -16,18 +13,10 @@ extern "C" int func_020420e8(char* arg0, int arg1);
 extern "C" void SetNextTextWindowBGLayer_0205de24(struct TextWindowManager_0205de24_2* windowManager, unsigned char isSubScreen, unsigned char bgIndex);
 extern "C" char* GetMessageWindow_020421a0(void);
 extern "C" void BuildInnMenuText_ov003_0215e13c(char* inn, char* buffer, int hasFrame);
-#if defined(jpn)
-extern "C" void OpenTextWindow_0205d304(void* windowManager, char* text, int arg2, int isVerticallyCentered, int hasPageArrows, int isSizedToText, int margins);
-#else
 extern "C" void OpenTextWindow_0205d304(void* windowManager, void* text, int arg2, int isVerticallyCentered, int hasPageArrows, int isSizedToText, int margins, int font);
-#endif
 
 struct Struct_ov003_0215df1c {
-#if defined(jpn)
-    char unknown_0_[0x64 + 0x18];
-#else
     char unknown1_0_[0x64];
-#endif
     char unknown_64_[0x7c - 0x64];
     char* pTextBuffer_7c_;
     char unknown_80_[0x98 - 0x80];
@@ -78,9 +67,6 @@ extern "C" ARM void func_ov003_0215df1c(struct Struct_ov003_0215df1c* arg0) {
     }
 
     short var1 = (arg0->optionCount_3c0_ * 14 + 0x12) / 8;
-#if defined(jpn)
-    short var5 = 7;
-#else
     int var2 = 0;
     for (int var3 = 0; var3 < arg0->optionCount_3c0_; var3++) {
         short var4 = func_020420e8((char*)((int)((StringList*)((struct Struct_0201099c_3*)arg0->unknown_64_))->GetString(arg0->unknown_3bd_[var3])), 0);
@@ -89,7 +75,6 @@ extern "C" ARM void func_ov003_0215df1c(struct Struct_ov003_0215df1c* arg0) {
         }
     }
     short var5 = (var2 + 0x18) >> 3;
-#endif
 
     SetNextTextWindowBGLayer_0205de24((struct TextWindowManager_0205de24_2*)arg0->unknown_98_, 0, 2);
     arg0->nextWidth_138_ = var5;
@@ -105,11 +90,7 @@ extern "C" ARM void func_ov003_0215df1c(struct Struct_ov003_0215df1c* arg0) {
     arg0->unknown_14d_ = 1;
 
     if (arg0->unknown_3f2_) {
-#if defined(jpn)
-        short var6 = *(short*)(GetMessageWindow_020421a0() + 0x7e6);
-#else
         short var6 = *(short*)(GetMessageWindow_020421a0() + 0x916);
-#endif
         short var7 = var6 / 8;
         short var8 = var6 % 8;
         arg0->nextX_13c_ = 0x20 - var5;
@@ -120,15 +101,7 @@ extern "C" ARM void func_ov003_0215df1c(struct Struct_ov003_0215df1c* arg0) {
     }
 
     arg0->cursorIndex_3c1_ = 0;
-#if defined(jpn)
-    memset(arg0->pTextBuffer_7c_, 0, 0x800);
-#else
     memset(arg0->pTextBuffer_7c_, 0, 0x960);
-#endif
     BuildInnMenuText_ov003_0215e13c((char*)arg0, arg0->pTextBuffer_7c_, 0);
-#if defined(jpn)
-    OpenTextWindow_0205d304(arg0->unknown_98_, arg0->pTextBuffer_7c_, 0, 1, 0, 1, 0);
-#else
     OpenTextWindow_0205d304(arg0->unknown_98_, arg0->pTextBuffer_7c_, 0, 1, 0, 1, 0, 0);
-#endif
 }

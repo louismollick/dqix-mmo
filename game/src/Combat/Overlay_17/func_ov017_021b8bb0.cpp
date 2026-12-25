@@ -29,11 +29,7 @@ struct Struct_ov017_021b8bb0 {
 
 // USA: func_ov017_021b8bb0
 extern "C" ARM void func_ov017_021b8bb0(int arg0) {
-#if defined(jpn)
- enum {Enum_ov017_021b8bb0_1788=0x4ec, Enum_ov017_021b8bb0_1816=0x508};
-#else
  enum {Enum_ov017_021b8bb0_1788=0x6fc, Enum_ov017_021b8bb0_1816=0x718};
-#endif
     GameState* var0 = GameState::GetInstance();
     char* var1 = (char*)(long)((int)GetGameResources()) + 0x3000;
     struct Queue_0201bdac_2* var2 = *(struct Queue_0201bdac_2**)(var1 + Enum_ov017_021b8bb0_1788);

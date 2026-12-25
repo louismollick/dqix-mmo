@@ -1,14 +1,6 @@
-#if defined(jpn)
-
-#define LOW_REGION(j, u) (j)
-#else
 #define LOW_REGION(j, u) (u)
-#endif
 #include <globaldefs.h>
 
-#if defined(jpn)
-#define func_ov000_02171ffc func_ov000_02173834
-#endif
 #include "GameState/GameState.h"
 
 struct PartyMember_02054000;
@@ -108,14 +100,10 @@ extern "C" ARM int func_ov000_02171ffc(struct Struct_ov000_0215ab88* arg0) {
         }
     }
     if (var2 == 6 && var0 != 0) {
-#if defined(jpn)
-        var2 = HasLearnedSkillEntry_02083b00((unsigned char*)var0->unknown_150_, 0xe6) ? 3 : 2;
-#else
         var2 = 2;
         if (HasLearnedSkillEntry_02083b00((unsigned char*)var0->unknown_150_, 0xe6)) {
             var2 = 3;
         }
-#endif
     }
     return var2;
 }

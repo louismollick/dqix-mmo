@@ -46,11 +46,7 @@ extern "C" ARM int func_ov024_021e95d4(Struct_ov024_021e95d4_2* arg0, int arg1,
         if (arg6 != 0) return 0x1f;
         if (arg0->pBattle_10_->unknown_8e95_ != 0 ||
             (int)((unsigned char*)var0->currentStats_)[0x50] <= 0) {
-#if defined(jpn)
-            return 0x1b;
-#else
             return SelectPartyOrEnemyMessage_ov024_021da644(arg1, 0x26d, 0x1b);
-#endif
 
         }
     }

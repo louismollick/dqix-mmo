@@ -1,8 +1,5 @@
 #include <globaldefs.h>
 
-#if defined(jpn)
-#define func_0208a9b4 func_0208b2a8
-#endif
 
 extern int gWalkingEffects_02108f0c;
 

@@ -90,18 +90,11 @@ unsigned int SetReadContextPriority(unsigned int priority);
 void NitroVM_Command_AcquireCardReadResources(unsigned short ownerID);
 void NitroVM_Command_ReleaseCardReadResources(unsigned short ownerID);
 
-#if defined(jpn)
-#endif
 
-void SendGamecardBusCommand(unsigned int firstWord, unsigned int secondWord);
-unsigned int SetupNormalGamecardBusCommandMode();
-// note: even if set to async, you'll still have to wait for any ongoing operation
-// to finish before this one can be dispatched
 void LoadDataFromCartridgeToMemory(unsigned int dmaChannel,
     unsigned int cartridgeOffset, void* dest, unsigned int length,
     CardReadManager::CompletionCallback onComplete, NitroHandle* handle, CBool async);
 
 void InitializeCardReading();
 
-void IPCCommand11Proc(unsigned int command, unsigned int argument, unsigned int flag);
 void CartridgeReadContextLoop();

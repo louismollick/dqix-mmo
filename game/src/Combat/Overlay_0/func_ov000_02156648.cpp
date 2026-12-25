@@ -1,11 +1,7 @@
 #include <globaldefs.h>
 struct Struct_ov000_021537b8_5 {char unknown_0_[0x10];unsigned int unknown_10_0_:10,magicalMight_11_2_:10,magicalMending_12_4_:10,unknown_13_6_:2;unsigned int statusFlags_14_;};
 struct GameObject {char unknown_0_[0x138];Struct_ov000_021537b8_5* unknown_138_;
-#if defined(jpn)
-char unknown_13c_[8];
-#else
 char unknown1_13c_[20];
-#endif
 unsigned char* unknown_150_;
 };
 class GameState {public:static GameState* GetInstance();GameObject* GetCombatantByIndex(int);};

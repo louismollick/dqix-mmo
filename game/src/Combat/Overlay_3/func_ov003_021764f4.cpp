@@ -1,19 +1,11 @@
 #include <globaldefs.h>
 #include "Input/Input.h"
 
-#if defined(jpn)
-enum { Enum_ov003_021764f4_4098 = 0xf7e };
-enum { Enum_ov003_021764f4_4094 = 0xf7a };
-enum { Enum_ov003_021764f4_2204 = 0x818 };
-enum { Enum_ov003_021764f4_2188 = 0x808 };
-enum { Enum_ov003_021764f4_4088 = 0xf74 };
-#else
 enum { Enum_ov003_021764f4_4098 = 0x1002 };
 enum { Enum_ov003_021764f4_4094 = 0xffe };
 enum { Enum_ov003_021764f4_2204 = 0x89c };
 enum { Enum_ov003_021764f4_2188 = 0x88c };
 enum { Enum_ov003_021764f4_4088 = 0xff8 };
-#endif
 
 extern "C" int IsShopConfirmPressed_ov003_021765b4(void* shop);
 extern "C" int IsShopCancelPressed_ov003_021766e8(void* shop);
@@ -34,11 +26,7 @@ extern struct SoundEffectManager_02108760 gSoundEffectManager_02108760;
 
 // USA: func_ov003_021764f4
 extern "C" ARM int func_ov003_021764f4(unsigned char* arg0) {
-#if defined(jpn)
-    *(void**)(arg0 + 0xf74) = arg0 + 0xf7e;
-#else
     *(void**)(arg0 + 0xff8) = arg0 + 0x2 + 0x1000;
-#endif
     int var0 = 0;
     if (IsShopConfirmPressed_ov003_021765b4(arg0) != 0) {
         goto dispatch;

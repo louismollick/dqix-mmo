@@ -1,8 +1,4 @@
-#if defined(jpn)
-enum { Enum_ov017_021b5dc4_1536 = 0x620, Enum_ov017_021b5dc4_716 = 0x27c };
-#else
 enum { Enum_ov017_021b5dc4_1536 = 0x600, Enum_ov017_021b5dc4_716 = 0x2cc };
-#endif
 
 #include <globaldefs.h>
 #include "World/ZoneLootableRecord.h"

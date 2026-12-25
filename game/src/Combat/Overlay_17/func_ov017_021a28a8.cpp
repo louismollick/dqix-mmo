@@ -7,11 +7,7 @@
 
 struct Struct_0206f01c_2;
 struct Struct_ov017_021a28a8 {
-#if defined(jpn)
-    char unknown_0_[0x40];
-#else
     char unknown1_0_[0x44];
-#endif
     char monsterIds_44_[0x2b4];
     char monsterTable_2f8_[0xc];
     char fieldMonsterList_304_[0xc];
@@ -19,11 +15,7 @@ struct Struct_ov017_021a28a8 {
 struct Struct_ov017_021a28a8_2 { int unknown_0_; int pModelName_4_; };
 struct Struct_ov017_021a28a8_3 { Object3D obj3D_0_; int unknown_ac_; };
 struct Struct_ov017_021a28a8_4 {
-#if defined(jpn)
-    char unknown_0_[0xf2c];
-#else
     char unknown1_0_[0x113c];
-#endif
     SafeAllocator monsterModelAllocator_113c_;
     char monsterTextureArena_1150_[0x20];
 };

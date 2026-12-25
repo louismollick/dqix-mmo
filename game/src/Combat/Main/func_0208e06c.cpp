@@ -4,9 +4,6 @@ struct Struct_0208e06c_2 {
     short id_0_;
     short unknown_2_;
     int unknown_4_;
-#if defined(jpn)
-    int unknown_8_;
-#endif
     struct Struct_0208e06c_2* pNext_8_;
 };
 

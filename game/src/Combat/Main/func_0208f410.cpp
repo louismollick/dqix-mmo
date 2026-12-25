@@ -2,11 +2,7 @@
 #include "World/Object3D.h"
 #include "Resource/Brightness.h"
 
-#if defined(jpn)
-enum { Enum_0208f410_1788 = 0x4ec };
-#else
 enum { Enum_0208f410_1788 = 0x6fc };
-#endif
 
 extern "C" void* GetZone3D_02012fe4(void);
 extern "C" void* GetFieldItemSpots_0208e0a8(void);
@@ -55,7 +51,3 @@ extern "C" ARM void DrawFieldItemSpotMarkers_0208f410(Struct_0208f410_3* itemSpo
     }
 }
 
-void force_emission_of_vector3_copy_assignment_operator(Vector3fix* a)
-{
-    *a = *a;
-}

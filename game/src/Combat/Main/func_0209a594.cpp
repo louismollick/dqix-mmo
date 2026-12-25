@@ -1,13 +1,8 @@
 #include <globaldefs.h>
 
 struct SkillEntry_0209a594_2 {
-    #if defined(jpn)
-    unsigned short id_0_0_ : 12;
-    unsigned short unknown_1_4_ : 4;
-#else
     unsigned short id_0_0_ : 11;
     unsigned short unknown_1_3_ : 5;
-#endif
     char unknown_2_[10];
 };
 

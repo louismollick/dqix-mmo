@@ -7,21 +7,9 @@
 #include "NitroSDK/Graphics.h"
 #include "Graphics/SPRSprite.h"
 
-#if defined(jpn)
-#define func_020c56b0 func_020c717c
-#endif
 
-#if defined(jpn)
-#define func_0202ed74 func_0202e8e4
-#endif
 
-#if defined(jpn)
-#define func_02016d8c func_02016b2c
-#endif
 
-#if defined(jpn)
-#define func_020100bc func_0200ff18
-#endif
 
 struct SPRSprite_0201730c;
 struct SPRSprite_0201730c_2;
@@ -60,19 +48,11 @@ struct Struct_0201730c_4 {
 };
 
 struct Struct_02016874_3 {
-    #if defined(jpn)
-    char unknown_0_[0x496];
-#else
     char unknown1_0_[0x476];
-#endif
     unsigned char unknown_476_;
     char unknown_477_[1];
     Struct_0201730c_4* unknown_478_;
-    #if defined(jpn)
-    char unknown_49c_[0x2790 - 0x49c];
-#else
     char unknown_47c_[0x2750 - 0x47c];
-#endif
     void* unknown_2750_;
 };
 
@@ -167,7 +147,3 @@ extern "C" ARM void func_0201730c(Struct_02016874_3* arg0) {
     }
 }
 
-void force_emission_of_vector3_copy_assignment_operator(Vector3fix* a)
-{
-    *a = *a;
-}

@@ -3,17 +3,8 @@
 #include "Resource/Brightness.h"
 #include "NitroSDK/Filesystem/FSInnerDefs.h"
 
-#if defined(jpn)
-#define func_020d6c00 func_020d8608
-#endif
 
-#if defined(jpn)
-#define func_02046708 func_02047528
-#endif
 
-#if defined(jpn)
-#define func_0202ae18 func_0202a9d0
-#endif
 
 struct GlobalFlags_02012de8 { unsigned int bits_0_; };
 

@@ -1,10 +1,6 @@
 #include <globaldefs.h>
 
-#if defined(jpn)
-enum { Enum_ov006_0215a5dc_16 = 8 };
-#else
 enum { Enum_ov006_0215a5dc_16 = 0x10 };
-#endif
 
 struct Struct_ov006_021553bc;
 

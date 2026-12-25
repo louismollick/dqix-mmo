@@ -13,12 +13,6 @@
 #include <globaldefs.h>
 #include <asmhacks.h>
 
-#ifdef jpn
-#define data_020e692c data_020e71d4
-
-#define data_020f0db8 data_020f0e84
-#define data_020f0dbc data_020f0e88
-#endif
 
 extern "C"
 {
@@ -59,15 +53,11 @@ void* LoadFileIntoMemory(const char* path, void* buffer, unsigned int* outLength
     if (outLength != NULL)
         *outLength = 0;
 
-#if defined(usa)
     GameState* gameState = GameState::GetInstance();
     
     char replacedPath[128] = { 0 };
     int language = func_0200fb08(gameState);
     StringReplaceLanguageTag(path, replacedPath, language);
-#elif defined(jpn)
-    const char* replacedPath = path;
-#endif
 
     void* alwaysNull = NULL;
     
@@ -97,16 +87,12 @@ void* LoadFileIntoMemory(const char* path, void* buffer, unsigned int* outLength
 
 void* LoadFileIntoNewAllocation(const char* path, SafeAllocator* alloc, unsigned int* outLength)
 {
-#if defined(usa)
     GameState* gameState = GameState::GetInstance();
 
     char replacedPath[128] = { 0 };
 
     int language = func_0200fb08(gameState);
     StringReplaceLanguageTag(path, replacedPath, language);
-#elif defined(jpn)
-    const char* replacedPath = path;
-#endif
 
     if (outLength != NULL)
         *outLength = 0;
@@ -319,7 +305,6 @@ void* DecompressLZ77FileIntoAllocatedSpace(SafeAllocator* allocator,
     return writeDst;
 }
 
-#if !defined(jpn)
 
 void* ExtractFileFromGP2(const char* gp2Path, const char* innerFilePath, unsigned int* outSize)
 {
@@ -394,4 +379,3 @@ char* StringReplaceLanguageTag(const char* input, char* output, int language)
     return output;
 }
 
-#endif

@@ -1,21 +1,11 @@
 #include <globaldefs.h>
 #include "GameState/GameState.h"
 
-#if defined(jpn)
-#define func_02053c6c func_02054fe4
-#endif
 
-#if defined(jpn)
-enum { Enum_ov003_0217a220_4163 = 0xfbf };
-enum { Enum_ov003_0217a220_2204 = 0x818 };
-enum { Enum_ov003_0217a220_4110 = 0xf8a };
-enum { Enum_ov003_0217a220_4154 = 0xfb6 };
-#else
 enum { Enum_ov003_0217a220_4163 = 0x1043 };
 enum { Enum_ov003_0217a220_2204 = 0x89c };
 enum { Enum_ov003_0217a220_4110 = 0x100e };
 enum { Enum_ov003_0217a220_4154 = 0x103a };
-#endif
 
 extern "C" int func_02053c6c(unsigned char* gameObject);
 extern "C" short GetMenuLayoutWindowFirstSelectableTextId_02080468(void* menuLayout, int windowId);

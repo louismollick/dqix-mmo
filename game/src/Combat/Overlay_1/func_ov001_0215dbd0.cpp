@@ -5,9 +5,6 @@
 #include "std_library_functions.h"
 #include "Combat/Overlay_1/EventArgs.h"
 
-#if defined(jpn)
-#define func_020100bc func_0200ff18
-#endif
 
 extern "C" float GetScriptValueAsFloat_ov017_021d6110(void*);
 extern "C" int GetScriptValueAsInt_ov017_021d60f4(void*);

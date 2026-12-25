@@ -3,18 +3,8 @@
 #include "Resource/GameStrings.h"
 #include "Resource/StringList.h"
 
-#if defined(jpn)
-#define func_0206dfb0 func_0206f104
-#endif
 
-#if defined(jpn)
-#define func_0205ec34 func_0205ff20
-#endif
 
-#if defined(jpn)
-extern "C" const char data_ov023_021fcdef[];
-extern "C" const char data_ov023_021fcdfe[];
-#endif
 
 struct Struct_ov023_021db634;
 
@@ -64,20 +54,6 @@ struct Zone3D_0201bb78;
 struct Struct_ov023_021db45c;
 
 struct Struct_ov023_021ff9e0 {
-#if defined(jpn)
-    struct Struct_0201099c_3* pStringList_14_;
-    void* unknown_4_;
-    int unknown_8_;
-    int unknown_c_;
-    int unknown_10_;
-    void* pCharacterData_4_;
-    int unknown_18_;
-    void* unknown_1c_;
-    Struct_ov023_021db634_6* pItemPlaces_24_;
-    struct Struct_0201099c_3* pPlaceNameList_8_;
-    int unknown_28_;
-
-#else
     void* unknown_0_;
     void* pCharacterData_4_;
     struct Struct_0201099c_3* pPlaceNameList_8_;
@@ -89,7 +65,6 @@ struct Struct_ov023_021ff9e0 {
     void* unknown_20_;
     Struct_ov023_021db634_6* pItemPlaces_24_;
 
-#endif
 };
 extern "C" Struct_ov023_021ff9e0 data_ov023_021ff9e0;
 extern "C" const short data_ov023_021fd5b8[3];
@@ -149,13 +124,8 @@ extern "C" ARM void DrawItemInfoPanelPlaces_ov023_021db634(Struct_ov023_021db634
     int entryIndex;
     emptyText = ((StringList*)(data_ov023_021ff9e0.pStringList_14_))->GetString(0x1f);
     overflowText = ((StringList*)(data_ov023_021ff9e0.pStringList_14_))->GetString(0x1e);
-#if defined(jpn)
-    miniMedalText = data_ov023_021fcdef;
-    alchemyText = data_ov023_021fcdfe;
-#else
     miniMedalText = ((StringList*)(data_ov023_021ff9e0.pStringList_14_))->GetString(0x2a);
     alchemyText = GetGameString((eGameString)(0x56));
-#endif
 
     SHOW_ELEMENT(layout, 0xf);
     SHOW_ELEMENT(layout, 0xa);

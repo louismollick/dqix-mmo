@@ -86,11 +86,7 @@ struct PartyMemberData_02083e28_3 {
     char unknown_94_[0x100];
     struct ItemData_0208358c_2 equipment_194_[11];
     struct Struct_02083e28_11 unknown_2f4_[8];
-#if defined(jpn)
-    char unknown_454_[0x7b8 - 0x454];
-#else
     char unknown1_454_[0x850 - 0x454];
-#endif
     struct Struct_02083e28_2 seedBonuses_850_[17];
     struct Struct_02083e28_10 levelStats_91c_[3];
     char unknown_928_[0xc];

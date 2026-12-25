@@ -5,9 +5,6 @@
 #include <Combat/WorkRecord.h>
 #include <std_library_functions.h>
 
-#if defined(jpn)
-#define data_ov001_021657ce data_ov001_02166d92
-#endif
 
 struct Struct_0203e03c;
 struct Struct_0203dd10;
@@ -37,9 +34,6 @@ struct Struct_ov001_0215f3fc_5
     unsigned short unknown_0_;
     unsigned char npcType_2_;
     unsigned char unknown_3_;
-#if defined(jpn)
-    char unknown1_4_[0xc];
-#endif
     char resourceName_4_[16];
 };
 struct Struct_ov001_0215f3fc
@@ -48,11 +42,7 @@ struct Struct_ov001_0215f3fc
 };
 struct Struct_ov001_0215f3fc_2
 {
-#if defined(jpn)
-    char unknown_0_[0x27c];
-#else
     char unknown1_0_[0x2cc];
-#endif
     Struct_ov001_0215f3fc textureArenas_2cc_[33];
 };
 extern "C" void* GetNPCManager_0203cf4c();
@@ -154,11 +144,7 @@ extern "C" ARM int RunCreateSpriteNPCScriptCommand_ov001_0215f3fc(Struct_ov001_0
         return 0;
     }
     InitNPCPlacement_0206bf2c(placement);
-#if defined(jpn)
-    enum { Enum_ov001_0215f3fc_20 = 0x20 };
-#else
     enum { Enum_ov001_0215f3fc_20 = 0x14 };
-#endif
     Struct_ov001_0215f3fc_5* npcData = (Struct_ov001_0215f3fc_5*)allocator->Allocate(Enum_ov001_0215f3fc_20);
     if (!npcData)
     {

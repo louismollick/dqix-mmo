@@ -10,28 +10,10 @@
 #include "Resource/PAC.h"
 #include "Resource/StringList.h"
 
-#if defined(jpn)
-#define func_0206dfb0 func_0206f104
-#endif
-
-#if defined(jpn)
-#define func_0205ec34 func_0205ff20
-#endif
 
 
-#if defined(jpn)
-enum { Enum_ov003_021560e4_464 = 0x1cc, Enum_ov003_021560e4_1820 = 0x50c, Enum_ov003_021560e4_2456 = 0x868, Enum_ov003_021560e4_32 = 0x20, Enum_ov003_021560e4_44 = 0x2c, Enum_ov003_021560e4_46 = 0x2e };
-extern "C" void SetMessageString_02046574(void*, int, char*);
-extern "C" void StartMessage_0204500c(void*, void*, int);
-extern "C" void func_02080654(void*, void*, const char*);
-extern const char data_ov003_0217e554[];
-extern const char data_ov003_0217e56e[];
-extern const char data_ov003_0217e595[];
-extern const char data_ov003_0217e5b3[];
-extern const char data_ov003_0217e5c9[];
-#else
+
 enum { Enum_ov003_021560e4_464 = 0x1d0, Enum_ov003_021560e4_1820 = 0x71c, Enum_ov003_021560e4_2456 = 0x998, Enum_ov003_021560e4_44_2 = 0x2c, Enum_ov003_021560e4_56 = 0x38, Enum_ov003_021560e4_58 = 0x3a };
-#endif
 
 extern "C" {
 void ColorEffect_ConfigureAlphaBlend(int, int, int, int, int);
@@ -59,9 +41,7 @@ void func_0207f914(void*, void*, const char*, const char*);
 int IsAbbeyMemberCursed_ov003_02155f88(void*, int);
 void _ZN13SafeAllocator5ResetEv(void*);
 int func_020420e8(int, int);
-#if !defined(jpn)
 void StartMessage_0204500c(void*, void*, int, int);
-#endif
 void ClearMessageParams_02046380(void*);
 void* func_0205ec34(void);
 int UpdateMenuLayoutLoad_0207f9f4(void*);
@@ -148,11 +128,7 @@ extern "C" ARM void UpdateAbbeyMenuLoad_ov003_021560e4(Struct_ov003_021560e4* ab
         abbey->step_1f9_ = abbey->step_1f9_ + 1;
     } else if (step == 1) {
         if (UpdateFontLoad_02094b4c(GetFontLoader_02094a00())) {
-#if defined(jpn)
-            abbey->taskID_1d0_ = backgroundLoader->QueueLoadFile(data_ov003_0217e554, 0);
-#else
             abbey->taskID_1d0_ = backgroundLoader->QueueLoadFileInGP2(data_ov003_0217fce4, data_ov003_0217fcfe, 0);
-#endif
             abbey->step_1f9_ = abbey->step_1f9_ + 1;
         }
     } else if (step == 2) {
@@ -179,14 +155,8 @@ extern "C" ARM void UpdateAbbeyMenuLoad_ov003_021560e4(Struct_ov003_021560e4* ab
                     partyMember = gameState->GetPartyMemberByIndex(GetProtagonistObjectIndex_020100a8(gameState));
                 }
                 ClearMessageParams_02046380(messageWindow);
-#if defined(jpn)
-                if (partyMember != 0) {
-                    SetMessageString_02046574(messageWindow, 0, *(char**)((char*)partyMember + 0x134));
-                }
-#else
                 InitPartyMemberNoun_020e4bf4(noun, partyMember->obj3D_.unknown_4_);
                 *(void**)messageWindow = noun;
-#endif
             } else {
                 char* flagManager = (char*)func_0205ec34();
                 if (func_0206dfb0(flagManager, flagManager + 0x8c, 0x799)) {
@@ -199,11 +169,7 @@ extern "C" ARM void UpdateAbbeyMenuLoad_ov003_021560e4(Struct_ov003_021560e4* ab
             }
             void* text = ((void*)((StringList*)(abbey->messages_e4_))->GetString(idx));
             if (text) {
-#if defined(jpn)
-                StartMessage_0204500c(messageWindow, text, 0);
-#else
                 StartMessage_0204500c(messageWindow, text, 0, 0xe3);
-#endif
                 *(int*)(messageWindow + Enum_ov003_021560e4_2456) = 1;
                 *(int*)(messageWindow + Enum_ov003_021560e4_2456 + 4) = 1;
             }
@@ -214,11 +180,7 @@ extern "C" ARM void UpdateAbbeyMenuLoad_ov003_021560e4(Struct_ov003_021560e4* ab
             if (abbey->pYesNoWindow_1c_) {
                 abbey->pSpriteList_68_ = *(int*)((char*)abbey->pYesNoWindow_1c_ + 0x20);
             }
-#if defined(jpn)
-            abbey->taskID_1d0_ = backgroundLoader->QueueLoadFile(data_ov003_0217e56e, 0);
-#else
             abbey->taskID_1d0_ = backgroundLoader->QueueLoadFileInGP2(data_ov003_0217fd0f, data_ov003_0217fd23, 0);
-#endif
             abbey->step_1f9_ = abbey->step_1f9_ + 1;
         }
     } else if (step == 3) {
@@ -279,11 +241,7 @@ extern "C" ARM void UpdateAbbeyMenuLoad_ov003_021560e4(Struct_ov003_021560e4* ab
             }
             allocators = (char*)abbey->pAllocators_0_;
             _ZN13SafeAllocator5ResetEv(allocators + 0x28);
-#if defined(jpn)
-            func_02080654(abbey->pMenuLayout_18_, allocators + 0x28, data_ov003_0217e595);
-#else
             func_0207f914(abbey->pMenuLayout_18_, allocators + 0x28, data_ov003_0217fd46, data_ov003_0217fd60);
-#endif
             abbey->step_1f9_ = abbey->step_1f9_ + 1;
         }
     } else if (step == 5) {
@@ -296,7 +254,6 @@ extern "C" ARM void UpdateAbbeyMenuLoad_ov003_021560e4(Struct_ov003_021560e4* ab
         }
     } else if (step == 6) {
         void* menuLayout = abbey->pMenuLayout_18_;
-#if !defined(jpn)
         short windowX, windowY, width, height;
         func_020807c4(menuLayout, 2, &windowX, &windowY);
         GetMenuLayoutWindowSize_02080878(menuLayout, 2, &width, &height);
@@ -312,7 +269,6 @@ extern "C" ARM void UpdateAbbeyMenuLoad_ov003_021560e4(Struct_ov003_021560e4* ab
         windowX = windowX << 3;
         SetMenuLayoutWindowPosition_020807fc(menuLayout, 2, windowX, windowY);
         SetMenuLayoutWindowSize_020808a4(menuLayout, 2, width, height);
-#endif
         if (CountAbbeyVocations_ov003_0215570c(abbey) >= 9) {
             for (unsigned char i = 0; i < 12; i++) {
                 for (int j = 0; j < 3; j++) {
@@ -323,11 +279,7 @@ extern "C" ARM void UpdateAbbeyMenuLoad_ov003_021560e4(Struct_ov003_021560e4* ab
                 }
             }
         }
-#if defined(jpn)
-            abbey->taskID_1d0_ = backgroundLoader->QueueLoadFile(data_ov003_0217e5b3, 0);
-#else
         abbey->taskID_1d0_ = backgroundLoader->QueueLoadFileInGP2(data_ov003_0217fd68, data_ov003_0217fd7e, 0);
-#endif
         abbey->step_1f9_ = abbey->step_1f9_ + 1;
     } else if (step == 7) {
         if (backgroundLoader->GetTaskStatus(abbey->taskID_1d0_)) {
@@ -342,11 +294,7 @@ extern "C" ARM void UpdateAbbeyMenuLoad_ov003_021560e4(Struct_ov003_021560e4* ab
             }
             backgroundLoader->RemoveTask(abbey->taskID_1d0_);
             abbey->taskID_1d0_ = -1;
-#if defined(jpn)
-            abbey->taskID_1d0_ = backgroundLoader->QueueLoadFile(data_ov003_0217e5c9, 0);
-#else
             abbey->taskID_1d0_ = backgroundLoader->QueueLoadFileInGP2(data_ov003_0217fd90, data_ov003_0217fdaa, 0);
-#endif
             abbey->step_1f9_ = abbey->step_1f9_ + 1;
         }
     } else if (step == 8) {

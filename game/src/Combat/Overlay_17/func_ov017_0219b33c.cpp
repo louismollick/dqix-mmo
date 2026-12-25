@@ -23,11 +23,7 @@ struct Struct_ov017_0219b33c_3 { unsigned char unknown_0_[15]; };
 
 // USA: SubmitInteractionPrompt_ov017_0219b33c
 extern "C" ARM void SubmitInteractionPrompt_ov017_0219b33c(char* gameResources, struct Struct_ov017_0219b33c* candidate) {
-#if defined(jpn)
- enum {Enum_ov017_0219b33c_396=0x180, Enum_ov017_0219b33c_14020=0x34b4, Enum_ov017_0219b33c_16512=0x3e60, Enum_ov017_0219b33c_14004=0x34a4, Enum_ov017_0219b33c_14005=0x34a5, Enum_ov017_0219b33c_14006=0x34a6, Enum_ov017_0219b33c_14008=0x34a8, Enum_ov017_0219b33c_14012=0x34ac, Enum_ov017_0219b33c_14022=0x34b6};
-#else
  enum {Enum_ov017_0219b33c_396=0x18c, Enum_ov017_0219b33c_14020=0x36c4, Enum_ov017_0219b33c_16512=0x4080, Enum_ov017_0219b33c_14004=0x36b4, Enum_ov017_0219b33c_14005=0x36b5, Enum_ov017_0219b33c_14006=0x36b6, Enum_ov017_0219b33c_14008=0x36b8, Enum_ov017_0219b33c_14012=0x36bc, Enum_ov017_0219b33c_14022=0x36c6};
-#endif
     GameObject* currentLeader = GameState::GetInstance()->GetUnknownGameObject();
 
     if (!IsInputCooldownOver_ov017_021a4e70((unsigned char*)gameResources)) return;

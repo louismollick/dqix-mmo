@@ -26,20 +26,12 @@ extern "C" void ShowVocationLevels_ov004_0216276c(void*);
 extern "C" void func_ov023_021f66bc(void* arg0, int arg1, void* arg2);
 
 struct Struct_ov004_0215fdfc_2 {
-#if defined(jpn)
-    char unknown_0_[0x8b8];
-#else
     char unknown1_0_[0x950];
-#endif
     int unknown_950_;
 };
 
 struct Struct_ov004_0215fdfc_3 {
-#if defined(jpn)
-    char unknown_0_[0x144];
-#else
     char unknown1_0_[0x150];
-#endif
     Struct_ov004_0215fdfc_2* pPartyMemberData_150_;
 };
 
@@ -58,20 +50,6 @@ struct Struct_ov004_0215fdfc_5 {
 extern "C" Struct_ov004_0215fdfc_4* FindMenuObject_ov004_0215e47c(void* menu, int id);
 
 struct Struct_ov004_021707e8_2 {
-#if defined(jpn)
-    signed char unknown_5_;
-    unsigned char unknown1_a_;
-    unsigned char unknown_2_;
-    unsigned char unknown_1_;
-    signed char unknown_6_;
-    signed char unknown_9_;
-    unsigned char unknown_7_;
-    unsigned char unknown_8_;
-    signed char unknown_b_;
-    unsigned char unknown_3_;
-    unsigned char unknown_a_;
-    unsigned char unknown_0_;
-#else
     unsigned char unknown_0_;
     unsigned char unknown_1_;
     unsigned char unknown_2_;
@@ -84,26 +62,15 @@ struct Struct_ov004_021707e8_2 {
     signed char unknown_9_;
     unsigned char unknown1_a_;
     signed char unknown_b_;
-#endif
     char unknown_c_[0x10];
     int unknown_1c_;
-#if defined(jpn)
-    char unknown_20_[0x40];
-#else
     char unknown1_20_[0x4c];
-#endif
     int unknown_6c_;
     int unknown_70_;
 };
 
 extern Struct_ov004_021707e8_2 data_ov004_021707e8;
-#if defined(jpn)
-extern int data_ov004_021705c4[];
-extern unsigned char data_ov004_021710d5[];
-extern "C" void func_ov004_0215fa1c();
-#else
 extern int data_ov004_0216fe5c[];
-#endif
 extern int data_ov004_02170854[];
 extern unsigned char gUnlockedVocationFlags_ov004_02170838[];
 extern unsigned char data_ov004_02170845[];
@@ -198,11 +165,7 @@ extern "C" ARM int func_ov004_0215fdfc(void* arg0) {
     unsigned char var12 = 1;
     unsigned char var13 = 2;
     while (var13 < 0xd) {
-#if defined(jpn)
-        int var14 = data_ov004_021705c4[var12];
-#else
         int var14 = data_ov004_0216fe5c[var12];
-#endif
         data_ov004_02170854[var13] = var14;
         if (var11 != var14) {
             var13++;
@@ -221,31 +184,17 @@ extern "C" ARM int func_ov004_0215fdfc(void* arg0) {
     for (int var16 = 0; var16 < 13; var16++) {
         if (func_ov004_0215eb20(var1, data_ov004_02170854[var16]) != 0) gUnlockedVocationFlags_ov004_02170838[var16] = 1;
         else gUnlockedVocationFlags_ov004_02170838[var16] = 0;
-#if defined(jpn)
-        if (func_ov004_0215eb20(var1, data_ov004_021705c4[var16]) != 0) data_ov004_021710d5[var16] = 1;
-        else data_ov004_021710d5[var16] = 0;
-#else
         if (func_ov004_0215eb20(var1, data_ov004_0216fe5c[var16]) != 0) data_ov004_02170845[var16] = 1;
         else data_ov004_02170845[var16] = 0;
-#endif
     }
     data_ov004_021707e8.unknown_3_ = data_ov004_021707e8.unknown_8_;
     func_ov004_0215ee90(data_ov004_02170b90);
     data_ov004_021707e8.unknown_9_ = 0;
     data_ov004_021707e8.unknown_5_ = 0;
-#if defined(jpn)
-    UpdateAttributesEquipment_ov004_0215e5fc(arg0, data_ov004_021707e8.unknown_1c_);
-    UpdateAttributesHeader_ov004_0215f0c0(arg0);
-#else
     UpdateAttributesHeader_ov004_0215f0c0(arg0);
     UpdateAttributesEquipment_ov004_0215e5fc(arg0, data_ov004_021707e8.unknown_1c_);
-#endif
     BuildLearnedSkillLists_ov004_0215eb40(arg0);
-#if defined(jpn)
-    func_ov004_0215fa1c();
-#else
     func_ov004_0215ef14();
-#endif
     data_ov004_021707e8.unknown_1_ = 1;
     PlaySoundEffect_0205eaa0(&gSoundEffectManager_02108760, 1, 0);
     Struct_ov004_0215fdfc_4* var17 = FindMenuObject_ov004_0215e47c(arg0, 0x82);

@@ -59,11 +59,7 @@ struct Struct_ov003_0216da90
 {
     char unknown_0_[0x10];
     int cursorChange_10_;
-#if defined(jpn)
-    char unknown_14_[0x1150 - 0x14];
-#else
     char unknown1_14_[0x12c0 - 0x14];
-#endif
     Struct_ov003_0216da90_4* pWindowManager_12c0_;
     char unknown_12c4_[0x1324 - 0x12c4];
     char stringList_1324_[4];
@@ -76,11 +72,7 @@ extern "C" unsigned char func_0200fb08(Struct_02000c9c_8* arg0);
 extern "C" int GetCursorIndex_0205d794(Struct_0205c570* windowManager);
 extern "C" void AppendFrameTag_02041c08(char* buffer, int entryIndex, int leftMargin, int topMargin, int rightMargin, int bottomMargin);
 extern "C" void AppendText_02042058(char* buffer, const char* text);
-#if defined(jpn)
-extern "C" void OpenTextWindow_0205d304(void* windowManager, void* text, int arg2, int isVerticallyCentered, int hasPageArrows, int isSizedToText, int margins);
-#else
 extern "C" void OpenTextWindow_0205d304(void* windowManager, void* text, int arg2, int isVerticallyCentered, int hasPageArrows, int isSizedToText, int margins, int font);
-#endif
 extern "C" Struct_ov003_0216da90_4* FindTextWindow_0205d81c(TextWindowManager_0205d81c* windowManager, int windowId);
 extern "C" void SetMenuCursorGrid_0205ba68(MenuCursor_0205ba68* cursor, int columnCount, int rowCount, int isRowMajor);
 extern "C" void SetMenuCursorItemCount_0205bacc(MenuCursor_0205bacc* cursor, int itemCount);
@@ -92,20 +84,14 @@ extern "C" ARM void OpenInnReceptionMenuWindow_ov003_0216da90(Struct_ov003_0216d
 {
     SetNextTextWindowBGLayer_0205de24((TextWindowManager_0205de24_2*)reception->pWindowManager_12c0_, 0, 1);
     reception->pWindowManager_12c0_->nextWindowId_b1_ = 0;
-#if defined(jpn)
-    reception->pWindowManager_12c0_->nextLayout_a0_.inline_ov003_0216da90(0xc, 7);
-    reception->pWindowManager_12c0_->nextLayout_a0_.inline_ov003_0216da90_2(0x11, 1);
-#endif
     reception->pWindowManager_12c0_->layout_a8_.inline_ov003_0216da90(0xd, 5);
     reception->pWindowManager_12c0_->layout_a8_.inline_ov003_0216da90_2(0xa, 0xc);
     reception->pWindowManager_12c0_->isNextWindowTransparent_b5_ = 1;
     EnableTouchMenuCursor_0205cef8(reception->pWindowManager_12c0_);
 
-#if !defined(jpn)
     short windowWidth = data_ov003_0217f560[func_0200fb08((Struct_02000c9c_8*)GameState::GetInstance())];
     reception->pWindowManager_12c0_->nextLayout_a0_.inline_ov003_0216da90(windowWidth, 7);
     reception->pWindowManager_12c0_->nextLayout_a0_.inline_ov003_0216da90_2(0x1f - windowWidth, 1);
-#endif
 
     char menuText[0x100];
     char var2[0x40];
@@ -114,17 +100,11 @@ extern "C" ARM void OpenInnReceptionMenuWindow_ov003_0216da90(Struct_ov003_0216d
     if (reception->cursorChange_10_ == 2)
         AppendFrameTag_02041c08(menuText, GetCursorIndex_0205d794((Struct_0205c570*)reception->pWindowManager_12c0_), 8, 5, 5, 5);
     AppendText_02042058(menuText, ((StringList*)((Struct_0201099c_3*)reception->stringList_1324_))->GetString(0x5c));
-#if defined(jpn)
-    OpenTextWindow_0205d304(reception->pWindowManager_12c0_, menuText, 0, 0, 0, 1, 0);
-#else
     OpenTextWindow_0205d304(reception->pWindowManager_12c0_, menuText, 0, 0, 0, 1, 0, 0);
-#endif
 
-#if !defined(jpn)
     Struct_ov003_0216da90_4* textWindow = FindTextWindow_0205d81c((TextWindowManager_0205d81c*)reception->pWindowManager_12c0_, 0);
     if (textWindow)
         textWindow->layout_a8_.inline_ov003_0216da90_2(0x1f - textWindow->layout_a8_.unknown_0_, textWindow->layout_a8_.unknown_6_);
-#endif
 
     Struct_ov003_0216da90_4* windowManager = reception->pWindowManager_12c0_;
     windowManager->touchCursor_4_.pageCount_4_ = 1;

@@ -11,11 +11,7 @@ struct Struct_ov003_02173f70 {
     SafeAllocator* unknown_4_;
     unsigned char unknown_8_[0x38 - 8];
     int savedMainScreenLayers_38_;
-#if defined(jpn)
-    unsigned char unknown_3c_[0x790 - 0x3c];
-#else
     unsigned char unknown1_3c_[0x814 - 0x3c];
-#endif
     SpriteAnimationList_02043368* unknown_814_;
     Sprite_02043368_2* unknown_818_;
     unsigned char unknown_81c_[8];

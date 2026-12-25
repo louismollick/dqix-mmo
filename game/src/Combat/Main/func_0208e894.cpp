@@ -2,11 +2,7 @@
 #include "GameState/GameState.h"
 #include "Resource/Script.h"
 
-#if defined(jpn)
-enum { Enum_0208e894_220 = 0x27c, Enum_0208e894_23552 = 0x5800 };
-#else
 enum { Enum_0208e894_220 = 0xdc, Enum_0208e894_23552 = 0x5c00 };
-#endif
 
 struct Struct_0201c1c8;
 extern "C" int _s32_div_f(int arg0, int arg1);

@@ -1,13 +1,7 @@
 #include <globaldefs.h>
 #include "GameState/GameState.h"
 
-#if defined(jpn)
-#define func_02053c6c func_02054fe4
-#endif
 
-#if defined(jpn)
-#define func_0202ae24 func_0202a9dc
-#endif
 
 struct Struct_ov017_021ce704_3 {
     unsigned int unknown_0_0_ : 10;
@@ -20,16 +14,8 @@ struct Struct_ov017_021ce704 {
     Struct_ov017_021ce704_3 unknown_800_[3];
     unsigned int unknown_80c_0_ : 10;
 };
-#if defined(jpn)
-struct Struct_ov017_021ce704_2 { char unknown_0_[4]; Struct_ov017_021ce704 unknown_1c_; };
-#else
 struct Struct_ov017_021ce704_2 { char unknown_0_[0x1c]; Struct_ov017_021ce704 unknown_1c_; };
-#endif
-#if defined(jpn)
-struct Struct_ov000_02179cdc_3 { char unknown_0_[0x80]; Struct_ov017_021ce704_2 unknown_100_; };
-#else
 struct Struct_ov000_02179cdc_3 { char unknown_0_[0x100]; Struct_ov017_021ce704_2 unknown_100_; };
-#endif
 static inline Struct_ov017_021ce704_2* inline_ov017_021ce704(Struct_ov000_02179cdc_3* arg0) { return &arg0->unknown_100_; }
 static inline Struct_ov017_021ce704* inline_ov017_021ce704_2(Struct_ov017_021ce704_2* arg0) { return &arg0->unknown_1c_; }
 struct Struct_ov017_021ce704_4 {

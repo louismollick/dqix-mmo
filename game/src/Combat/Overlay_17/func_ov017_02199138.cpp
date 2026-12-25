@@ -1,9 +1,6 @@
 #include <globaldefs.h>
 #include "GameState/GameState.h"
 
-#if defined(jpn)
-#define func_0205ec34 func_0205ff20
-#endif
 
 
 extern "C" void* GetZone3D_02012fe4(void);
@@ -25,11 +22,7 @@ struct Struct_ov017_02199138 {
 
 // USA: func_ov017_02199138
 extern "C" ARM void func_ov017_02199138(char* arg0) {
-#if defined(jpn)
- enum {Enum_ov017_02199138_2812=0x8dc, Enum_ov017_02199138_1724=0x4ac, Enum_ov017_02199138_13824=0x3400, Enum_ov017_02199138_182=0xa6, Enum_ov017_02199138_1788=0x4ec};
-#else
  enum {Enum_ov017_02199138_2812=0xafc, Enum_ov017_02199138_1724=0x6bc, Enum_ov017_02199138_13824=0x3600, Enum_ov017_02199138_182=0xb6, Enum_ov017_02199138_1788=0x6fc};
-#endif
     GameState* var0 = GameState::GetInstance();
     GameObject* var1 = var0->GetUnknownGameObject();
     unsigned short* var2 = (unsigned short*)GetZone3D_02012fe4();

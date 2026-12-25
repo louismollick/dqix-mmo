@@ -2,9 +2,6 @@
 #include "Resource/Script.h"
 #include "Memory/SafeAllocator.h"
 
-#if defined(jpn)
-#define func_020d2ff0 func_020d4a54
-#endif
 
 extern "C" int func_020d2ff0(const char*);
 struct Struct_ov017_021aca2c {

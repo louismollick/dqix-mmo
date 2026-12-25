@@ -11,11 +11,7 @@ extern "C" void FlushMenuLayoutBGScreenData_0207fd44(MenuLayout_0207fd44_2* menu
 struct Struct_ov003_02160134 {
     char unknown_0_[0x10];
     void* unknown_10_;
-#if defined(jpn)
-    char unknown_14_[0x44 - 0x14];
-#else
     char unknown1_14_[0x74 - 0x14];
-#endif
     unsigned char unknown_74_;
 };
 

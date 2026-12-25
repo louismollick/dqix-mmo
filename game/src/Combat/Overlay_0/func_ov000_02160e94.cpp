@@ -1,16 +1,9 @@
 #include <globaldefs.h>
 
-#if defined(jpn)
-#define REGION_OFFSET_0 0x7900
-#define REGION_OFFSET_1 0x20
-#define REGION_OFFSET_2 0xe24
-#define REGION_OFFSET_3 0xe28
-#else
 #define REGION_OFFSET_0 0x7700
 #define REGION_OFFSET_1 0x30
 #define REGION_OFFSET_2 0xea8
 #define REGION_OFFSET_3 0xeac
-#endif
 
 #include "Filesystem/BackgroundLoader.h"
 

@@ -2,9 +2,6 @@
 #include "GameState/GameState.h"
 #include "Combat/Main/BattleList.h"
 
-#if defined(jpn)
-#define func_02053c6c func_02054fe4
-#endif
 
 extern "C" void* func_02053c6c(unsigned char* arg0);
 
@@ -35,11 +32,7 @@ extern "C" ARM void RunPartyMemberTactic_ov024_021f8f20(Struct_ov024_021f8f20* t
     }
     tacticAI->pBattle_0_ = battle;
     tacticAI->memberIndex_4_ = memberIndex;
-#if defined(jpn)
-    unsigned char tactic = (signed char)*(int*)((char*)memberData + 0x8b4);
-#else
     unsigned char tactic = (signed char)*(int*)((char*)memberData + 0x94c);
-#endif
     if (tactic == 5) {
         return;
     }

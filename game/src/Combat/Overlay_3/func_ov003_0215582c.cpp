@@ -2,13 +2,7 @@
 #include "GameState/GameState.h"
 #include "Resource/GameResources.h"
 
-#if defined(jpn)
-#define func_02053c6c func_02054fe4
-#endif
 
-#if defined(jpn)
-#define func_0202ae18 func_0202a9d0
-#endif
 
 struct ItemTable_0201099c_10;
 struct EquipmentBag_0207c484;
@@ -51,11 +45,7 @@ struct Struct_ov003_0215582c_12 {
     char unknown_1b4_[0x49c - 0x1b4];
     unsigned char gender_49c_0_ : 1;
     unsigned char : 7;
-#if defined(jpn)
-    char unknown_49d_[0x8b8 - 0x49d];
-#else
     char unknown1_49d_[0x950 - 0x49d];
-#endif
     int vocation_950_;
 };
 
@@ -84,22 +74,14 @@ struct Struct_ov003_0215582c_4 {
     char unknown_6_[0x130 - 6];
     struct Struct_ov003_0215582c_2* pStatus_130_;
     struct Struct_ov003_0215582c_3* pBaseStats_134_;
-#if defined(jpn)
-    char unknown_138_[0x144 - 0x138];
-#else
     char unknown1_138_[0x150 - 0x138];
-#endif
     struct Struct_ov003_0215582c_12* pPartyMemberData_150_;
 };
 
 struct Struct_ov003_0215582c_5 {
     char unknown_0_[0x90];
     char levelEntries_90_[0xcc - 0x90];
-#if defined(jpn)
-    char unknown_cc_[0x174 - 0xcc];
-#else
     char unknown_cc_[0x178 - 0xcc];
-#endif
     char itemTable_178_[0x1f7 - 0x178];
     signed char memberIndex_1f7_;
     char unknown_1f8_[0x1fc - 0x1f8];
@@ -201,24 +183,16 @@ extern "C" ARM void ApplyVocationChange_ov003_0215582c(struct Struct_ov003_02155
     var5 = GetProtagonistObjectIndex_020100a8(gameState);
     if (var5 == partyMember->memberIndex_4_) {
         GameState* protagonistGameState = GameState::GetInstance();
-#if defined(jpn)
-        struct Struct_ov003_0215582c_6* profile = (struct Struct_ov003_0215582c_6*)((char*)protagonistGameState + 0x3c + 0x5400);
-#else
         struct Struct_ov003_0215582c_6* profile = (struct Struct_ov003_0215582c_6*)((char*)protagonistGameState + 0x29c + 0x5400);
-#endif
         short titleId = profile->titleId_6_3_;
         if (titleId >= 700 && titleId < 800) {
             struct Struct_ov003_0215582c_4* protagonist = (struct Struct_ov003_0215582c_4*)protagonistGameState->GetProtagonist();
             int vocation = protagonist->pPartyMemberData_150_->vocation_950_;
-#if defined(jpn)
-            profile->titleId_6_3_ = vocation + 700;
-#else
             int titleStringBase = 20700;
             if (protagonist->pPartyMemberData_150_->gender_49c_0_ == 1) {
                 titleStringBase += 50;
             }
             profile->titleId_6_3_ = titleStringBase - 20000 + vocation;
-#endif
         }
         int battleRecords[0x2c];
         GetBattleRecords_020ac4c0(battleRecords);

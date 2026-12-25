@@ -1,10 +1,6 @@
 #include <globaldefs.h>
 
-#if defined(jpn)
-enum { Enum_020a9d78_32376 = 0x7c38 };
-#else
 enum { Enum_020a9d78_32376 = 0x7e78 };
-#endif
 #include "GameState/GameState.h"
 #include "NitroSDK/Matrix.h"
 
@@ -84,7 +80,3 @@ extern "C" ARM int func_020a9d78(void* arg0) {
     return 1;
 }
 
-void force_emission_of_vector3_copy_assignment_operator(Vector3fix* a)
-{
-    *a = *a;
-}

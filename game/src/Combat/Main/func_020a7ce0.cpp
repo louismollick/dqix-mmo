@@ -1,13 +1,8 @@
 #include <globaldefs.h>
 #include "NitroSDK/Matrix.h"
 #include "Resource/GameResources.h"
-#if defined(jpn)
-enum { Enum_020a7ce0_1844 = 0x524 };
-enum { Enum_020a7ce0_1940 = 0x7d4 };
-#else
 enum { Enum_020a7ce0_1844 = 0x734 };
 enum { Enum_020a7ce0_1940 = 0x794 };
-#endif
 
 extern "C" void* GetZone3D_02012fe4(void);
 
@@ -41,7 +36,3 @@ extern "C" ARM void func_020a7ce0(struct Struct_020a7ce0* arg0) {
     arg0->unknown_144_ = var4;
 }
 
-void force_emission_of_vector3_copy_assignment_operator(Vector3fix* a)
-{
-    *a = *a;
-}

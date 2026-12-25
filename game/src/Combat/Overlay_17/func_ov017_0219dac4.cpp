@@ -3,13 +3,7 @@
 #include "GameState/GameState.h"
 #include "World/Object3D.h"
 
-#if defined(jpn)
-#define func_0205ec34 func_0205ff20
-#endif
 
-#if defined(jpn)
-#define func_0202ae18 func_0202a9d0
-#endif
 
 
 struct ActiveZone_020fdd44;
@@ -18,11 +12,7 @@ struct Struct_ov017_0219dac4 {
     Object3D obj3D_0_;
     char unknown_ac_[0xc2 - 0xac];
     unsigned char flags_c2_;
-#if defined(jpn)
-    char unknown_c3_[0x150 - 0xc3];
-#else
     char unknown1_c3_[0x15c - 0xc3];
-#endif
     int battleStartZoneId_15c_;
 };
 

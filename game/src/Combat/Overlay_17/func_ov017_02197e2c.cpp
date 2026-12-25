@@ -4,17 +4,10 @@
 #include "World/Zone3D.h"
 #include "World/Zone3DTypes.h"
 
-#if defined(jpn)
-#define func_020100bc func_0200ff18
-#endif
 
 struct Struct_ov017_02197e2c { Object3D obj3D_0_; char unknown_ac_[0x12]; unsigned char motion_be_; };
 struct Struct_ov017_02197e2c_2 {
-#if defined(jpn)
-    char unknown_0_[0xf0];
-#else
     char unknown1_0_[0x150];
-#endif
     unsigned char messageCount_150_0_ : 6;
     unsigned char unknown_150_6_ : 2;
 };
@@ -103,7 +96,3 @@ extern "C" ARM void SubmitChestPrompt_ov017_02197e2c(GameResources* gameResource
     SubmitInteractionPrompt_ov017_0219b33c(gameResources, &prompt);
 }
 
-void force_emission_of_vector3_copy_assignment_operator(Vector3fix* a)
-{
-    *a = *a;
-}

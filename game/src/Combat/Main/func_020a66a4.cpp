@@ -1,10 +1,6 @@
 #include <globaldefs.h>
 
-#if defined(jpn)
-enum { Enum_020a66a4_14076 = 0x34ec, Enum_020a66a4_1816 = 0x508 };
-#else
 enum { Enum_020a66a4_14076 = 0x36fc, Enum_020a66a4_1816 = 0x718 };
-#endif
 #include "GameState/GameState.h"
 
 struct Struct_0200ffc0;

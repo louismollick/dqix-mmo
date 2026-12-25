@@ -1,8 +1,4 @@
-#if defined(jpn)
-enum { Enum_ov017_02197a64_108 = 0x8c };
-#else
 enum { Enum_ov017_02197a64_108 = 0x6c };
-#endif
 
 #include <globaldefs.h>
 #include "GameState/GameState.h"
@@ -34,20 +30,12 @@ struct Struct_ov017_02197a64_3 {
 };
 
 struct Struct_ov017_02197a64_4 {
-#if defined(jpn)
-    unsigned char unknown_0_[0x4188];
-#else
     unsigned char unknown1_0_[0x4438];
-#endif
     Vector3fix inputDirection_4438_;
 };
 
 struct Struct_ov017_02197a64_5 {
-#if defined(jpn)
-    unsigned char unknown_0_[0x40cc];
-#else
     unsigned char unknown1_0_[0x42ec];
-#endif
     short doorPushCount_42ec_;
 };
 

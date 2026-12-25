@@ -1,8 +1,5 @@
 #include <globaldefs.h>
 
-#if defined(jpn)
-#define func_0202ae24 func_0202a9dc
-#endif
 
 extern int gLocalWirelessPacketQueue_02100044;
 

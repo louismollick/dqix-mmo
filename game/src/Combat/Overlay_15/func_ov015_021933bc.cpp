@@ -1,9 +1,6 @@
 #include <globaldefs.h>
 #include "Memory/SafeAllocator.h"
 
-#if defined(jpn)
-#define func_02012da4 func_02012b6c
-#endif
 
 struct Struct_ov015_0218c03c_2;
 struct Struct_ov005_02155d6c;

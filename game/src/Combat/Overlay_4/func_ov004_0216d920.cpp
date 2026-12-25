@@ -26,11 +26,7 @@ extern int gMusicManager_02109bf4;
 extern int gSoundEffectManager_02108760;
 extern unsigned char data_ov004_02171034[];
 
-#if defined(jpn)
-enum { Enum_ov004_0216d920_1 = 6, Enum_ov004_0216d920_2 = 0, Enum_ov004_0216d920_3 = 5, Enum_ov004_0216d920_4 = 7, Enum_ov004_0216d920_5 = 3 };
-#else
 enum { Enum_ov004_0216d920_1 = 1, Enum_ov004_0216d920_2 = 2, Enum_ov004_0216d920_3 = 3, Enum_ov004_0216d920_4 = 4, Enum_ov004_0216d920_5 = 5 };
-#endif
 
 // USA: CloseTitleMenu_ov004_0216d920
 extern "C" ARM int CloseTitleMenu_ov004_0216d920() {

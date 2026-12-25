@@ -4,9 +4,6 @@
 #include "NitroSDK/Matrix.h"
 #include "Input/Input.h"
 
-#if defined(jpn)
-#define func_020100bc func_0200ff18
-#endif
 
 extern "C" void func_020968a4(unsigned char* arg0, int* arg1);
 
@@ -21,17 +18,9 @@ struct Struct_ov017_0218d8cc_2 {
 };
 
 struct Struct_ov017_0218d8cc_3 {
-#if defined(jpn)
-    char unknown_0_[0x4108];
-#else
     char unknown1_0_[0x4328];
-#endif
     Struct_ov017_0218d8cc_2* pArrowSprites_4328_;
-#if defined(jpn)
-    char unknown_410c_[0x4188 - 0x410c];
-#else
     char unknown_432c_[0x4438 - 0x432c];
-#endif
     Vector3fix inputDirection_4438_;
 };
 

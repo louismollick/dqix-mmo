@@ -4,15 +4,8 @@
 #include "std_library_functions.h"
 #include "Resource/GameResources.h"
 
-#if defined(jpn)
-#define func_0202ae18 func_0202a9d0
-#endif
 
-#if defined(jpn)
-#define RG(u, j) (j)
-#else
 #define RG(u, j) (u)
-#endif
 
 struct Struct_0208660c;
 struct ItemBag_02061c04_23;
@@ -164,20 +157,14 @@ extern unsigned char gMusicManager_02109bf4[];
 extern unsigned char gSoundEffectManager_02108760[];
 
 // USA: func_020a95a4
-#if defined(jpn)
-extern "C" ARM int func_020a95a4(Struct_020a95a4_6* arg0, Struct_020a95a4_5* arg1) {
-#else
 extern "C" ARM int func_020a95a4(Struct_020a95a4_6* arg0, Struct_020a95a4_5* arg1, unsigned char* arg2) {
-#endif
     GameState* var0 = GameState::GetInstance();
     Struct_020a95a4_8* var1 = static_cast<Struct_020a95a4_8*>(GetParty_02010828(var0));
     func_0202ae18();
     Struct_020a95a4_2* var2 = GetZone3D_02012fe4();
     GetGameResources();
     Struct_020a95a4_3* var3 = GetQuestManager_02094d6c();
-#if !defined(jpn)
     func_020a93e0((char*)arg0);
-#endif
 
     for (int var4 = 0; var4 < arg0->ownPartyCount_1d11_; var4++) {
         unsigned char var5 = arg0->ownPartyOrder_1d0d_[var4];
@@ -257,13 +244,7 @@ extern "C" ARM int func_020a95a4(Struct_020a95a4_6* arg0, Struct_020a95a4_5* arg
     var15->suiteGuestBits_1b48_ = arg0->suiteGuestBits_2c80_;
     var15->suiteGuestEventBits_1b4c_ = arg0->suiteGuestEventBits_2c84_;
     memcpy(var3->acceptedQuestBits_4a8_, arg0->acceptedQuestBits_2c88_, sizeof(arg0->acceptedQuestBits_2c88_));
-#if !defined(jpn)
     *arg2 = arg0->isGuestSave_2ca2_;
-#endif
     return 1;
 }
 
-void force_emission_of_vector3_copy_assignment_operator(Vector3fix* a)
-{
-    *a = *a;
-}

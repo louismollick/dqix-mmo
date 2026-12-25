@@ -2,15 +2,8 @@
 #include "GameState/GameState.h"
 #include "Resource/GameResources.h"
 
-#if defined(jpn)
-#define func_ov017_021b8468 func_ov017_021b8978
-#endif
 
-#if defined(jpn)
-enum { Enum_ov017_021b08f4_1816 = 0x508, Enum_ov017_021b08f4_1792 = 0x4f0 };
-#else
 enum { Enum_ov017_021b08f4_1816 = 0x718, Enum_ov017_021b08f4_1792 = 0x700 };
-#endif
 
 extern "C" void* func_ov017_021b8468(void* arg0);
 extern "C" void UpdatePartyMemberAnimationLoads_ov000_021682ec(void* battleScene);

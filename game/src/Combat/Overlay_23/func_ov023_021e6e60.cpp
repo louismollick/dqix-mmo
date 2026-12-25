@@ -14,36 +14,16 @@ struct Struct_0205c53c {
     MenuCursor_0205bcdc unknown_54_;
 };
 struct ProfileMenu_ov023_021e6e60 {
-#if defined(jpn)
-    char unknown_0_[0x90]; Struct_0205c53c windowManager_ac_;
-#else
     char unknown1_0_[0xac]; Struct_0205c53c windowManager_ac_;
-#endif
 
-#if defined(jpn)
-    char unknown_134_[0x1341 - 0x134]; unsigned char activeWindowId_1371_;
-#else
     char unknown_150_[0x1371 - 0x150]; unsigned char activeWindowId_1371_;
-#endif
 
-#if defined(jpn)
-    char unknown_1342_[0x1368 - 0x1342]; unsigned char isCursorShown_13a0_;
-#else
     char unknown_1372_[0x13a0 - 0x1372]; unsigned char isCursorShown_13a0_;
-#endif
 
-#if defined(jpn)
-    char unknown_1369_[0x141c - 0x1369];
-#else
     char unknown_13a1_[0x13c4 - 0x13a1];
-#endif
 
     unsigned short dqLocationCount_13c4_0_ : 5; unsigned short accoladeCount_13c4_5_ : 11;
-#if defined(jpn)
-    char unknown_141e_[0x142c - 0x141e];
-#else
     char unknown_13c6_[0x13d4 - 0x13c6];
-#endif
 
     int cursorIndex_13d4_; int cursorIndex_13d8_; int cursorIndex_13dc_; int cursorIndex_13e0_; int cursorIndex_13e4_;
     int cursorIndex_13e8_; int cursorIndex_13ec_; int cursorIndex_13f0_; int cursorIndex_13f4_; int cursorIndex_13f8_;
@@ -68,11 +48,7 @@ extern "C" ARM void ConfigureProfileMenuCursors_ov023_021e6e60(ProfileMenu_ov023
     switch (menu->activeWindowId_1371_) {
     case 1: pageCount = 1; itemCount = 6; columnCount = 1; rowCount = 6; cursorIndex = menu->cursorIndex_13d4_; break;
     case 2: pageCount = 1; itemCount = 4; columnCount = 1; rowCount = 4; cursorIndex = menu->cursorIndex_13d8_; break;
-#if defined(jpn)
-    case 3: pageCount = 3; columnCount = 2; rowCount = 8; itemCount = 47; cursorIndex = menu->cursorIndex_13dc_; break;
-#else
     case 3: columnCount = 2; rowCount = 8; pageCount = 12; itemCount = 192; cursorIndex = menu->cursorIndex_13dc_; break;
-#endif
 
     case 4: pageCount = 1; rowCount = 8; columnCount = 1; itemCount = 8; cursorIndex = menu->cursorIndex_13e0_; break;
     case 5:

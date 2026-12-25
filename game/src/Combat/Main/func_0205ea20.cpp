@@ -1,7 +1,4 @@
 #include <globaldefs.h>
-#if defined(jpn)
-#define data_ov031_02257180 data_ov031_02257960
-#endif
 
 extern int gNonBattleSoundEffectPath_020f057c;
 extern int gBattleSoundEffectPath_020f0594;

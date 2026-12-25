@@ -1,8 +1,5 @@
 #include <globaldefs.h>
 
-#if defined(jpn)
-#define func_0202ae24 func_0202a9dc
-#endif
 
 extern "C" void func_ov017_021cbdcc(void* arg0);
 extern "C" void* func_0202ae24(void);

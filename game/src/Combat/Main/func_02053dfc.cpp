@@ -6,11 +6,7 @@ struct Struct_02053dfc_2 {
 };
 
 struct Struct_02053dfc {
-#if defined(jpn)
-    char unknown_0_[0x190];
-#else
     char unknown1_0_[0x19c];
-#endif
     struct Struct_02053dfc_2* unknown_19c_;
 };
 

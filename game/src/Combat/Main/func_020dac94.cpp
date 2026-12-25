@@ -1,8 +1,4 @@
-#if defined(jpn)
-enum { Enum_020dac94_228 = 0xe0 };
-#else
 enum { Enum_020dac94_228 = 0xe4 };
-#endif
 
 #include <globaldefs.h>
 #include "GameState/GameState.h"
@@ -10,9 +6,6 @@ enum { Enum_020dac94_228 = 0xe4 };
 #include "Memory/SafeAllocator.h"
 #include "Resource/Brightness.h"
 
-#if defined(jpn)
-#define func_020a1df8 func_020a3b70
-#endif
 
 extern "C" void ReleaseFileTablesForSpace_020a0cc4(unsigned int);
 extern "C" void LoadFileTables_020a0c0c(void);

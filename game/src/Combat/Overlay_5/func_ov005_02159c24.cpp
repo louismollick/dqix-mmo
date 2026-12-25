@@ -1,11 +1,7 @@
 #include <globaldefs.h>
 #include "Memory/SafeAllocator.h"
 
-#if defined(jpn)
-enum { Enum_ov005_02159c24_3684 = 0xe60, Enum_ov005_02159c24_4 = 3 };
-#else
 enum { Enum_ov005_02159c24_3684 = 0xe64, Enum_ov005_02159c24_4 = 4 };
-#endif
 
 struct YesNoWindow_020e2490;
 extern "C" void InitYesNoWindow_020e2490(YesNoWindow_020e2490*, int, int, void*, SafeAllocator*, int, unsigned char);

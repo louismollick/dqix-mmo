@@ -1,12 +1,7 @@
 #include <globaldefs.h>
 
 struct Notice_02093980 {
-#if defined(jpn)
-    char unknown_0_[11];
-    unsigned char unknown_b_;
-#else
     char unknown_0_[48];
-#endif
     short noticeId_30_;
     signed char memberIndex_32_;
     unsigned char unknown_33_;

@@ -33,16 +33,6 @@ struct Struct_ov000_02171738;
 struct Struct_ov000_0217179c;
 struct Struct_ov000_0217179c_2;
 
-#if defined(jpn)
-#define func_ov025_021e23d0 func_ov000_02171720
-#define func_ov025_021e23e8 func_ov000_02171738
-#define func_ov025_021e244c func_ov000_0217179c
-#define func_ov025_021e2494 func_ov000_021717e4
-extern "C" void func_ov000_02171720(Struct_ov000_02171720* arg0, Struct_ov000_02171720_2* arg1);
-extern "C" int func_ov000_021717e4(void* arg0);
-extern "C" Struct_ov025_021e2148_4* func_ov000_02171738(Struct_ov000_02171738* arg0);
-extern "C" void func_ov000_0217179c(Struct_ov000_0217179c* arg0, Struct_ov000_0217179c_2* arg1);
-#endif
 
 extern "C" void func_ov025_021e23d0(Struct_ov000_02171720* arg0, Struct_ov000_02171720_2* arg1);
 extern "C" int func_ov025_021e2494(void* arg0);

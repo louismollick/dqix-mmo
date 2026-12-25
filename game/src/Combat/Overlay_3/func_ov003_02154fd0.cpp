@@ -1,11 +1,6 @@
 #include <globaldefs.h>
-#if defined(jpn)
-enum { Enum_ov003_02154fd0_504 = 0x1f4 };
-enum { Enum_ov003_02154fd0_516 = 0x200 };
-#else
 enum { Enum_ov003_02154fd0_504 = 0x1f8 };
 enum { Enum_ov003_02154fd0_516 = 0x204 };
-#endif
 
 extern "C" void CopyAccoladeDisplayToVRAM_ov023_021eb4f4(char* display);
 

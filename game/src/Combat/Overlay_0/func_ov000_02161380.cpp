@@ -1,14 +1,7 @@
 #include <globaldefs.h>
-#if defined(jpn)
-#define LOW_REGION(j,u) (j)
-#else
 #define LOW_REGION(j,u) (u)
-#endif
 #include "GameState/GameState.h"
 
-#if defined(jpn)
-#define func_0202ae18 func_0202a9d0
-#endif
 
 struct Struct_02070b6c_3;
 struct Struct_0206f01c_2;

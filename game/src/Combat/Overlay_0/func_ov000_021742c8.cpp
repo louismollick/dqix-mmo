@@ -4,11 +4,7 @@
 struct TextWindowManager_0205d2bc;
 extern "C" void CopyTextWindowManagerBGScreenDataToVRAM_0205d2bc(struct TextWindowManager_0205d2bc*);
 
-#if defined(jpn)
-enum { Enum_ov000_021742c8_7538 = 0x1faa };
-#else
 enum { Enum_ov000_021742c8_7538 = 0x1d72 };
-#endif
 
 // USA: CopyBattleUIToVRAM_ov000_021742c8
 extern "C" ARM void CopyBattleUIToVRAM_ov000_021742c8(void* battleUI) {

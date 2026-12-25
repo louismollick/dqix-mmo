@@ -19,11 +19,7 @@ struct Struct_ov000_02174738_3 {
     unsigned char unknown_24_;
     char unknown_25_[0x4c - 0x25];
     int memberIndex_4c_;
-#if defined(jpn)
-    char unknown_50_[0x488 - 0x50];
-#else
     char unknown1_50_[0x448 - 0x50];
-#endif
 };
 
 struct Struct_ov000_02174738_4 {
@@ -71,54 +67,6 @@ extern "C" void DrawCanvasText_0205b234(struct Struct_ov000_02174738_6* canvas, 
 extern char gDecimalFormat_ov000_0218405b;
 extern int data_ov000_02183ff0;
 
-#if defined(jpn)
-// JPN: AddPartyMemberPanel_ov000_02174738
-extern "C" ARM void AddPartyMemberPanel_ov000_02174738(struct Struct_ov000_02174738_5* battleUI, int memberIndex) {
-    int isPartyMemberIndex;
-    if (memberIndex >= 0) {
-        if (memberIndex <= 3) {
-            isPartyMemberIndex = 1;
-            goto checkvalid;
-        }
-    }
-    isPartyMemberIndex = 0;
-checkvalid:
-    if (!isPartyMemberIndex) {
-        return;
-    }
-
-    for (int i = 0; i < 4; i++) {
-        signed char* panelOrderStart = (signed char*)((int)battleUI + 0x6c);
-        signed char* panelOrder = panelOrderStart;
-        struct Struct_ov000_02174738_3* panel = &battleUI->unknown_158_.panels_800_[panelOrder[i]];
-        if (memberIndex == panel->memberIndex_4c_) {
-            RefreshPartyMemberPanel_ov000_02171138(panel);
-            PositionPartyMemberPanels_ov000_02174b14(battleUI);
-            return;
-        }
-    }
-
-    GameState* gameState = GameState::GetInstance();
-    for (int i = 0; i < 4; i++) {
-        struct Struct_ov000_02174738_3* panel = &battleUI->unknown_158_.panels_800_[battleUI->panelOrder_6c_[i]];
-        if (battleUI->panelOrder_6c_[i] != memberIndex) {
-            continue;
-        }
-        if (panel->memberIndex_4c_ >= 0) {
-            continue;
-        }
-        SetPartyMemberPanelMember_ov000_021710ac(panel, memberIndex, memberIndex == GetProtagonistObjectIndex_020100a8(gameState));
-        func_ov000_02174a38(panel, memberIndex == GetProtagonistObjectIndex_020100a8(gameState));
-        RefreshPartyMemberPanel_ov000_02171138(panel);
-        data_ov000_02183ff0 = data_ov000_02183ff0 + 1;
-        PositionPartyMemberPanels_ov000_02174b14(battleUI);
-        if (data_ov000_02183ff0 > 4) {
-            data_ov000_02183ff0 = 4;
-        }
-        return;
-    }
-}
-#else
 // USA: AddPartyMemberPanel_ov000_02174738
 extern "C" ARM void AddPartyMemberPanel_ov000_02174738(struct Struct_ov000_02174738_5* battleUI, int memberIndex) {
     int isPartyMemberIndex;
@@ -226,4 +174,3 @@ checkvalid:
         return;
     }
 }
-#endif

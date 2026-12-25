@@ -1,10 +1,6 @@
 #include <globaldefs.h>
 
-#if defined(jpn)
-enum { Enum_ov017_021c2b6c_434 = 0x1a6 };
-#else
 enum { Enum_ov017_021c2b6c_434 = 0x1b2 };
-#endif
 
 #include "Memory/SafeAllocator.h"
 #include "Filesystem/FileIO.h"

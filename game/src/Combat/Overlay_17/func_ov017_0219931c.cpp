@@ -1,10 +1,6 @@
 #include <globaldefs.h>
 
-#if defined(jpn)
-enum { Enum_ov017_0219931c_1720 = 0x4a8, Enum_ov017_0219931c_2840 = 0x8f8, Enum_ov017_0219931c_1724 = 0x4ac, Enum_ov017_0219931c_1788 = 0x4ec };
-#else
 enum { Enum_ov017_0219931c_1720 = 0x6b8, Enum_ov017_0219931c_2840 = 0xb18, Enum_ov017_0219931c_1724 = 0x6bc, Enum_ov017_0219931c_1788 = 0x6fc };
-#endif
 
 struct Queue_0201bdac_2;
 struct QueueNode_0201bdac;

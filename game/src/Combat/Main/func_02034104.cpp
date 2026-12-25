@@ -4,9 +4,6 @@
 #include "World/Object3D.h"
 #include "Resource/GameResources.h"
 
-#if defined(jpn)
-#define func_0202ae18 func_0202a9d0
-#endif
 
 extern "C" void* func_0202ae18(void);
 extern "C" int IsLocalWirelessOn_0202b7d8(int* wireless);
@@ -35,13 +32,7 @@ extern "C" ARM Vector3fix func_02034104(void* arg0) {
                         var2 = var0->unknown_4_;
                         Struct_0202b2f0_2* var5 = GetLocalWirelessPlayerRecord_0202c178((struct LocalWireless_0202b2f0*)var1, var2);
                         Vector3fix16 var6;
-#if defined(jpn)
-                        var6.x = var5->positionX_8_;
-                        var6.y = var5->positionY_a_;
-                        var6.z = var5->positionZ_c_;
-#else
                         Vector3fix16Copy(&var6, (const Vector3fix16*)&var5->positionX_8_);
-#endif
                         Vector3fix var7;
                         var7.x = var6.x << 7;
                         var7.y = var6.y << 7;

@@ -40,101 +40,6 @@ extern "C" char gSoundEffectManager_02108760;
 #define OBJ (arg0 + 0x2c8 + 0xc00)
 
 // USA: UpdateActionListWindow_ov002_02165764
-#if defined(jpn)
-#undef OBJ
-#define OBJ (arg0 + 0xe20)
-
-extern "C" ARM void UpdateActionListWindow_ov002_02165764(char *arg0) {
-    int var0 = *(int *) (arg0 + 0x1a88);
-    if (var0 == 0) {
-        *(short *) (arg0 + 0x1ac2) = 0;
-        SetNextTextWindowBGLayer_0205de24((struct TextWindowManager_0205de24_2 *) OBJ, 0, 2);
-        ConfigureMenuCursors_ov002_02161cf0(arg0);
-        OpenActionListWindow_ov002_0215eadc(arg0, 0);
-        SetCursorTextWindow_0205dee8((struct TextWindowManager_0205dee8 *) OBJ, 0x12);
-        SetTextWindowPalette_0205deb4((struct TextWindowManager_0205d81c *) OBJ, 0x12, 0);
-        *(int *) (arg0 + 0x1a88) += 1;
-        return;
-    }
-    if (var0 == 1) {
-        *(unsigned int *) (arg0 + 0x22ac) |= 4;
-        short var1 = *(short *) (arg0 + 0x1ac2);
-        UpdatePageArrowTouch_ov002_02161b98(arg0);
-        *(short *) (arg0 + 0x1ac2) = GetCursorIndex_0205d794((struct Struct_0205c570 *) OBJ);
-        if (var1 != *(short *) (arg0 + 0x1ac2)) {
-            *(int *) (arg0 + 0x1a94) = 1;
-        }
-        SetTextWindowPalette_0205deb4((struct TextWindowManager_0205d81c *) OBJ, 0x13, 0);
-        SetTextWindowPalette_0205deb4((struct TextWindowManager_0205d81c *) OBJ, 0x14, 0);
-        RebuildMenuWindowText_ov002_0215b9a4(arg0, *(int *) (arg0 + 0x1a80) & 0xff, 0);
-        int var2  = g_keyManager.TestKeysPressed(0x601);
-        int var3  = IsEntryTouchedAgain_0205da38((struct TextWindowManager_0205da38*)OBJ, 0x14);
-        int var4 = (var2 | var3) ? 1 : 0;
-        if (var4) {
-            *(unsigned char *) (arg0 + 0x1b48) = 3;
-            char *var5 = GetGameObjectByIndex_0200ff94(GameState::GetInstance(), *(signed char *) (arg0 + 0x1ae8));
-            if (var5 == 0) {
-                return;
-            }
-            if (**(int **) (var5 + 0x130) & 1) {
-                *(short *) (arg0 + 0x1af0) = -1;
-                *(short *) (arg0 + 0x1af2) = -1;
-                *(int *) (arg0 + 0x1a80)   = 0x12;
-                return;
-            }
-            PlaySoundEffect_0205eaa0((struct SoundEffectManager_02108760 *) &gSoundEffectManager_02108760, 1, 0);
-            *(short *) (arg0 + 0x1aee) = -1;
-            short var6                    = *(short *) (arg0 + 0x1ac2);
-            if (var6 >= 0 && var6 < 0x20) {
-                *(short *) (arg0 + 0x1aee) = (*(Struct_ov002_02165764 **) (arg0 + var6 * 4 + 0x22d0))->unknown_4_0_;
-            }
-            if (func_ov002_0215b720(arg0, *(short *) (arg0 + 0x1aee))) {
-                *(int *) (arg0 + 0x1a88) = 2;
-                return;
-            }
-            *(unsigned char *) (arg0 + 0xed8) = *(int *) (arg0 + 0x1a80);
-            *(unsigned int *) (arg0 + 0x22ac) &= ~4;
-            *(int *) (arg0 + 0x1a88) = 0;
-            UseFieldAction_ov002_02157d40(arg0);
-            return;
-        }
-        if (IsCancelPressed_ov002_02161b48(arg0, 1)) {
-            *(short *) (arg0 + 0x1ac2) = -1;
-            *(short *) (arg0 + 0x1aee) = -1;
-            *(int *) (arg0 + 0x1a80)   = 0x11;
-            ReturnToMenuWindow_ov002_02156ff0((unsigned char *) arg0, 0x12);
-            SetTextWindowPalette_0205deb4((struct TextWindowManager_0205d81c *) OBJ, 0x12, 1);
-            SetCursorTextWindow_0205dee8((struct TextWindowManager_0205dee8 *) OBJ, 0x11);
-            SetTextWindowPalette_0205deb4((struct TextWindowManager_0205d81c *) OBJ, 0x11, 0);
-            *(int *) (arg0 + 0x1a88) = 1;
-            *(int *) (arg0 + 0x1a80) = 0x11;
-            RebuildMenuWindowText_ov002_0215b9a4(arg0, *(int *) (arg0 + 0x1a80) & 0xff, 0);
-            ConfigureMenuCursors_ov002_02161cf0(arg0);
-        }
-        return;
-    }
-    if (var0 != 2) {
-        return;
-    }
-    int var7 = PollWirelessLock_ov002_0215b7d0(arg0);
-    if (var7 > 0) {
-        *(unsigned char *) (arg0 + 0xed8) = *(int *) (arg0 + 0x1a80);
-        *(unsigned int *) (arg0 + 0x22ac) &= ~4;
-        *(int *) (arg0 + 0x1a88) = 0;
-        UseFieldAction_ov002_02157d40(arg0);
-        return;
-    }
-    if (var7 < 0) {
-        *(short *) (arg0 + 0x1af0)         = 0x232d;
-        *(short *) (arg0 + 0x1af2)         = -1;
-        *(short *) (arg0 + 0x22b8)         = 0x232b;
-        *(unsigned char *) (arg0 + 0x22ba) = 1;
-        *(int *) (arg0 + 0x1a80)           = 0x29;
-        *(int *) (arg0 + 0x1a84)           = 0x12;
-        *(int *) (arg0 + 0x1a88)           = 0;
-    }
-}
-#else
 extern "C" ARM void UpdateActionListWindow_ov002_02165764(char *arg0) {
     int var8 = *(int *) (arg0 + 0x1bc0);
     if (var8 == 0) {
@@ -232,4 +137,3 @@ extern "C" ARM void UpdateActionListWindow_ov002_02165764(char *arg0) {
         *(int *) (arg0 + 0x1bc0)           = 0;
     }
 }
-#endif

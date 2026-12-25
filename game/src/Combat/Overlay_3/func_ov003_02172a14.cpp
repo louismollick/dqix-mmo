@@ -7,10 +7,6 @@
 #include "Graphics/BGLayer.h"
 #include "Graphics/OBJSpriteSet.h"
 #include "Resource/PAC.h"
-#if defined(jpn)
-#include "NitroSDK/Cache.h"
-#include "NitroSDK/LoadToVRAM.h"
-#endif
 
 struct GameResources;
 struct PacEntry_02020cb8_4;
@@ -21,31 +17,13 @@ struct BGLayer_02020cb8_6;
 struct Struct_ov003_02172a14;
 
 extern "C" void InitTextWindow_0204c684(void *textWindow);
-#if defined(jpn)
-struct Struct_ov003_02172a14_5;
-extern "C" Struct_ov003_02172a14_5 *GetZone3D_02012fe4(void);
-#else
 extern "C" Struct_ov003_02172a14 *GetZone3D_02012fe4(void);
-#endif
 extern "C" void __clear(void *arg0, int arg1);
-#if defined(jpn)
-extern "C" void func_02050678(void *arg0, int arg1, int arg2, char *arg3, int arg4, int arg5, short *arg6, short *arg7);
-#else
 extern "C" void func_0204f41c(void *arg0, int arg1, int arg2, char *arg3, int arg4, int arg5, short *arg6, short *arg7, int arg8);
-#endif
-#if defined(jpn)
-#else
-#endif
 extern "C" void ColorEffect_ConfigureAlphaBlend(int control, int a, int b, int c, int d);
 void SetMainBrightness(GameResources *resources, int a, int b);
 extern "C" void LoadStringList_020728ac(void *stringList, void *allocator, void *scriptData, unsigned int scriptSize, int idFilter, int idFilterCount, int skippedStringCount);
 
-#if defined(jpn)
-extern char gCanvassingSpritePath_ov003_jpn_0217eb38[];
-extern char gCanvassingBGPath_ov003_jpn_0217eb4c[];
-extern char gProfileStringPath_ov003_jpn_0217eb66[];
-extern char gCanvassingStringPath_ov003_jpn_0217eb81[];
-#else
 extern char gCanvassingSpritePath_ov003_021809b0[];
 extern char gCanvassingSpriteFileName_ov003_021809c4[];
 extern char gCanvassingBGPath_ov003_021809d4[];
@@ -54,7 +32,6 @@ extern char gProfileStringPath_ov003_021809f8[];
 extern char gProfileStringFileName_ov003_02180a0d[];
 extern char gCanvassingStringPath_ov003_02180a1e[];
 extern char gCanvassingStringFileName_ov003_02180a38[];
-#endif
 extern char gFourDigitDecimalFormat_ov003_021809f4[];
 
 struct Struct_02000c9c_88 {
@@ -63,20 +40,10 @@ struct Struct_02000c9c_88 {
 };
 
 struct Struct_ov003_02172a14 {
-#if defined(jpn)
-    unsigned char unknown_0_[0x1000];
-#else
     unsigned char unknown_0_[0x1840];
-#endif
     Struct_02000c9c_88 unknown_1840_;
 };
 
-#if defined(jpn)
-struct Struct_ov003_02172a14_5 {
-    unsigned char unknown_0_[0x860];
-    Struct_ov003_02172a14 questersRest_860_;
-};
-#endif
 
 static inline Struct_02000c9c_88 *inline_ov003_0216e714_2(Struct_ov003_02172a14 *arg0) { return &arg0->unknown_1840_; }
 static inline int inline_ov003_02172a14(Struct_02000c9c_88 *arg0) { return arg0->unknown_b34_; }
@@ -102,25 +69,13 @@ struct Struct_ov003_02172a14_3 {
 };
 
 struct Struct_ov003_02172a14_4 {
-#if defined(jpn)
-    char unknown_0_[0xe8];
-#else
     char unknown_0_[0xec];
-#endif
     unsigned char state_ec_;
     char unknown_ed_;
     unsigned char step_ee_;
-#if defined(jpn)
-    char unknown_ef_[0xf4 - 0xeb];
-#else
     char unknown_ef_;
-#endif
     int loadTaskId_f0_;
-#if defined(jpn)
-    char unknown_f4_[0x134 - 0xf8];
-#else
     char unknown_f4_[0x128 - 0xf4];
-#endif
     int pMetatiles_128_;
     int pSpriteList_12c_;
     char spriteSet_130_[0x16c - 0x130];
@@ -146,17 +101,9 @@ extern "C" ARM void LoadCanvassingScreen_ov003_02172a14(Struct_ov003_02172a14_4 
     if (canvassingScreen->step_ee_ == 0) {
         canvassingScreen->isSubScreen_180_ = 0;
         canvassingScreen->pMetatiles_170_ = canvassingScreen->pMetatiles_128_;
-#if defined(jpn)
-        canvassingScreen->metatileCount_17c_ = 0xc;
-#else
         canvassingScreen->metatileCount_17c_ = 0xd;
-#endif
         canvassingScreen->pSpriteList_16c_ = canvassingScreen->pSpriteList_12c_;
-#if defined(jpn)
-        canvassingScreen->loadTaskId_f0_ = backgroundLoader->QueueLoadFile(gCanvassingSpritePath_ov003_jpn_0217eb38, 0);
-#else
         canvassingScreen->loadTaskId_f0_ = backgroundLoader->QueueLoadFileInGP2(gCanvassingSpritePath_ov003_021809b0, gCanvassingSpriteFileName_ov003_021809c4, 0);
-#endif
         canvassingScreen->step_ee_ = 1;
     }
     if (canvassingScreen->step_ee_ == 1) {
@@ -173,11 +120,7 @@ extern "C" ARM void LoadCanvassingScreen_ov003_02172a14(Struct_ov003_02172a14_4 
         }
         backgroundLoader->RemoveTask(canvassingScreen->loadTaskId_f0_);
         canvassingScreen->loadTaskId_f0_ = -1;
-#if defined(jpn)
-        canvassingScreen->loadTaskId_f0_ = backgroundLoader->QueueLoadFile(gCanvassingBGPath_ov003_jpn_0217eb4c, 0);
-#else
         canvassingScreen->loadTaskId_f0_ = backgroundLoader->QueueLoadFileInGP2(gCanvassingBGPath_ov003_021809d4, gCanvassingBGFileName_ov003_021809e6, 0);
-#endif
         canvassingScreen->step_ee_ = 2;
     }
     if (canvassingScreen->step_ee_ == 2) {
@@ -203,53 +146,26 @@ extern "C" ARM void LoadCanvassingScreen_ov003_02172a14(Struct_ov003_02172a14_4 
         textWindow.height_aa_ = 0x18;
         textWindow.characterAdvance_b4_  = 8;
         textWindow.lineHeight_b6_  = 8;
-#if defined(jpn)
-        Struct_ov003_02172a14 *var22 = &GetZone3D_02012fe4()->questersRest_860_;
-#else
         Struct_ov003_02172a14 *var22 = GetZone3D_02012fe4();
-#endif
         __clear(textBuffer, 0x40);
         int guestTotal = inline_ov003_02172a14(inline_ov003_0216e714_2(var22));
         if (guestTotal > 9999) guestTotal = 9999;
         sprintf(textBuffer, gFourDigitDecimalFormat_ov003_021809f4, guestTotal);
-#if defined(jpn)
-        func_02050678(&textWindow, 0x99, 0x49, textBuffer, 8, 1, &textWidth, &textHeight);
-#else
         func_0204f41c(&textWindow, 0xb0, 0x48, textBuffer, 8, 1, &textWidth, &textHeight, 0);
-#endif
         ((BGLayer*)((BGLayer_02020cb8 *) &bgLayer))->Reset();
         bgLayer.isSubScreen_1c_0_ = 0;
         bgLayer.bgIndex_1c_4_ = 1;
         ((BGLayer*)((unsigned char *) &bgLayer))->ConfigureTextMode(0);
         ((BGLayer*)((BGLayer_02020cb8_5 *) &bgLayer))->SetOffset(0, 0);
-#if defined(jpn)
-        for (int i = 0; i < bgNumFiles; i++) {
-            if (i == 2) {
-                char *screenFile = (char *) innerFiles[i];
-                unsigned int screenDataSize = *(unsigned int *) (screenFile + 0xc);
-                CleanInvalidateCacheRange((const void*)(screenFile + 0x10), screenDataSize);
-                LoadToMainBG1ScreenData(screenFile + 0x10, 0, screenDataSize);
-            } else {
-                ((BGLayer*)(&bgLayer))->ProcessGraphicsFile((const void*)innerFiles[i], (SafeAllocator*)0, innerLengths[i]);
-            }
-        }
-        ((BGLayer*)(&bgLayer))->CleanCacheAndUploadIndexBuffer((const void*)(0));
-        ((BGLayer*)(&bgLayer))->MaybeDestroy();
-#else
         for (int i = 0; i < bgNumFiles; i++) {
             ((BGLayer*)(&bgLayer))->ProcessGraphicsFileMetadata((const void*)((char *) innerFiles[i]));
             ((BGLayer*)((BGLayer_02020cb8_6 *) &bgLayer))->StageGraphicsFileBuffer((const void*)((char *) innerFiles[i]));
         }
-#endif
         ColorEffect_ConfigureAlphaBlend(0x04000050, 1, 0x12, 0x1f, 0x1f);
         SetMainBrightness(gameResources, 0, 0x18);
         backgroundLoader->RemoveTask(canvassingScreen->loadTaskId_f0_);
         canvassingScreen->loadTaskId_f0_ = -1;
-#if defined(jpn)
-        canvassingScreen->loadTaskId_f0_ = backgroundLoader->QueueLoadFile(gProfileStringPath_ov003_jpn_0217eb66, 0);
-#else
         canvassingScreen->loadTaskId_f0_ = backgroundLoader->QueueLoadFileInGP2(gProfileStringPath_ov003_021809f8, gProfileStringFileName_ov003_02180a0d, 0);
-#endif
         canvassingScreen->step_ee_ = 3;
     }
     if (canvassingScreen->step_ee_ == 3) {
@@ -259,11 +175,7 @@ extern "C" ARM void LoadCanvassingScreen_ov003_02172a14(Struct_ov003_02172a14_4 
         backgroundLoader->GetLoadedFileByID(canvassingScreen->loadTaskId_f0_, &titleFileData, &titleFileSize);
         LoadStringList_020728ac(canvassingScreen->titleStringList_1d0_, canvassingScreen->titleStringAllocator_184_, titleFileData, titleFileSize, 0, 0, 0);
         backgroundLoader->RemoveTask(canvassingScreen->loadTaskId_f0_);
-#if defined(jpn)
-        canvassingScreen->loadTaskId_f0_ = backgroundLoader->QueueLoadFile(gCanvassingStringPath_ov003_jpn_0217eb81, 0);
-#else
         canvassingScreen->loadTaskId_f0_ = backgroundLoader->QueueLoadFileInGP2(gCanvassingStringPath_ov003_02180a1e, gCanvassingStringFileName_ov003_02180a38, 0);
-#endif
         canvassingScreen->step_ee_ = 4;
     }
     if (canvassingScreen->step_ee_ == 4) {

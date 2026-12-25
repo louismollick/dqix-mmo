@@ -11,51 +11,19 @@ extern unsigned char g_fileScratchSpace[0x30000];
 #include "NitroSDK/Memory.h"
 #include "Filesystem/FileIO.h"
 
-#if defined(jpn)
-#define func_ov017_021901ac func_ov017_02190d90
-#endif
-
-#if defined(jpn)
-#define func_02099950 func_0209b684
-#endif
-
-#if defined(jpn)
-#define func_020d6c00 func_020d8608
-#endif
-
-#if defined(jpn)
-#define func_0206dfb0 func_0206f104
-#endif
-
-#if defined(jpn)
-#define func_0205ec34 func_0205ff20
-#endif
-
-#if defined(jpn)
-#define func_0202ae18 func_0202a9d0
-#endif
-
-#if defined(jpn)
-#define func_02011584 func_020112f4
-#endif
 
 
-#if defined(jpn)
-#define func_020daf90 func_020dc998
-#endif
 
 
-#if defined(jpn)
-enum { Enum_ov017_0219e384_9196 = 0x240c, Enum_ov017_0219e384_2112 = 0x860, Enum_ov017_0219e384_17582 = 0x41fe, Enum_ov017_0219e384_17580 = 0x41fc, Enum_ov017_0219e384_17129 = 0x40c9, Enum_ov017_0219e384_14080 = 0x34f0, Enum_ov017_0219e384_14084 = 0x34f4, Enum_ov017_0219e384_14072 = 0x34e8, Enum_ov017_0219e384_15004 = 0x388c, Enum_ov017_0219e384_10271 = 0x285f, Enum_ov017_0219e384_14132 = 0x3524, Enum_ov017_0219e384_9144 = 0x23d8, Enum_ov017_0219e384_6240 = 0x1860, Enum_ov017_0219e384_14076 = 0x34ec, Enum_ov017_0219e384_23724 = 0x5a4c, Enum_ov017_0219e384_14104 = 0x3508, Enum_ov017_0219e384_14032 = 0x34c0, Enum_ov017_0219e384_32608 = 0x7c8c, Enum_ov017_0219e384_10118 = 0x27c6, Enum_ov017_0219e384_10116 = 0x27c4, Enum_ov017_0219e384_10120 = 0x27c8, Enum_ov017_0219e384_10100 = 0x27b4, Enum_ov017_0219e384_10112 = 0x27c0, Enum_ov017_0219e384_17586 = 0x4202, Enum_ov017_0219e384_174 = 0xfe, Enum_ov017_0219e384_17408 = 0x4100 };
-#else
+
+
+
+
+
+
 enum { Enum_ov017_0219e384_9196 = 0x23ec, Enum_ov017_0219e384_2112 = 0x840, Enum_ov017_0219e384_17582 = 0x44ae, Enum_ov017_0219e384_17580 = 0x44ac, Enum_ov017_0219e384_17129 = 0x42e9, Enum_ov017_0219e384_14080 = 0x3700, Enum_ov017_0219e384_14084 = 0x3704, Enum_ov017_0219e384_14072 = 0x36f8, Enum_ov017_0219e384_15004 = 0x3a9c, Enum_ov017_0219e384_10271 = 0x281f, Enum_ov017_0219e384_14132 = 0x3734, Enum_ov017_0219e384_9144 = 0x23b8, Enum_ov017_0219e384_6208 = 0x1840, Enum_ov017_0219e384_14076 = 0x36fc, Enum_ov017_0219e384_23724 = 0x5cac, Enum_ov017_0219e384_14104 = 0x3718, Enum_ov017_0219e384_14032 = 0x36d0, Enum_ov017_0219e384_32608 = 0x7f60, Enum_ov017_0219e384_10118 = 0x2786, Enum_ov017_0219e384_10116 = 0x2784, Enum_ov017_0219e384_10120 = 0x2788, Enum_ov017_0219e384_10100 = 0x2774, Enum_ov017_0219e384_10112 = 0x2780, Enum_ov017_0219e384_17586 = 0x44b2, Enum_ov017_0219e384_174 = 0xae, Enum_ov017_0219e384_17408 = 0x4400 };
-#endif
 
-#if defined(jpn)
-enum { Enum_ov017_0219e384_52 = 0x54, Enum_ov017_0219e384_728 = 0x228 };
-#else
 enum { Enum_ov017_0219e384_52 = 0x34, Enum_ov017_0219e384_728 = 0x2d8 };
-#endif
 
 struct Struct_ov009_0218aa28 { int unknown_0_[3]; };
 
@@ -138,11 +106,7 @@ struct Struct_ov017_0219e384_3 {
 	unsigned short unknown_166_;
 	unsigned char unknown_168_[2];
 	unsigned short unknown_16a_;
-#if defined(jpn)
-	unsigned char unknown_16c_[0x3a];
-#else
 	unsigned char unknown1_16c_[0x46];
-#endif
 	unsigned short battleId_1b2_;
 };
 
@@ -174,9 +138,7 @@ struct Struct_ov017_0219dc90_5 {
 	unsigned char unknown_c_[5];
 	unsigned char mapType_11_;
 	unsigned short bossMonsterId_12_;
-#if !defined(jpn)
 	unsigned char unknown_14_[4];
-#endif
 };
 
 struct Struct_ov017_0219dc90_2 {
@@ -187,11 +149,7 @@ struct Struct_ov017_0219dc90_2 {
 	unsigned short openDoorMask_4_;
 	unsigned char unknown_6_[7];
 	unsigned char unknown_d_;
-#if defined(jpn)
-	unsigned char unknown_e_[6];
-#else
 	unsigned char unknown1_e_[0xa];
-#endif
 	int nodeGraph_18_[3];
 	unsigned char unknown_24_[0x10];
 	int unknown_34_;
@@ -257,11 +215,7 @@ struct Struct_ov017_0219e384_11 {
 	unsigned char isQueued_2_;
 	unsigned char unknown_3_[5];
 	unsigned short eventId_8_;
-#if defined(jpn)
-	unsigned char unknown_a_[0x8d];
-#else
 	unsigned char unknown1_a_[0x91];
-#endif
 	unsigned char unknown_9b_;
 	unsigned char unknown_9c_;
 };
@@ -582,19 +536,15 @@ extern "C" ARM void UpdateZoneLoadTask_ov017_0219e384(struct Struct_ov017_0219e3
 		if (IsLocalWirelessOn_0202b7d8((int*)wireless) != 0 &&
 		    GetOwnProtagonistObjectIndex_0202c1a4((LocalWireless_0202c1a4*)wireless) != 0 &&
 		    TestFlags00((GameResources*)gameResources, 2) == 0) {
-#if !defined(jpn)
 			task->replyWaitTime_28_ = task->replyWaitTime_28_ + gameState->GetEffectiveDeltaTime();
 			if (task->replyWaitTime_28_ > 15000) {
 				task->isWaitOver_b_ = 1;
 				SetLocalWirelessPlayerDisconnected_0202c5bc(wireless, 0);
 			}
-#endif
 			if (task->isWaitOver_b_ == 0) {
 				return;
 			}
-#if !defined(jpn)
 			task->replyWaitTime_28_ = 0;
-#endif
 		}
 		if (zoneEntry->loadFlags_6e_ != 1) {
 			SetFlags04((GameResources*)gameResources, 1);

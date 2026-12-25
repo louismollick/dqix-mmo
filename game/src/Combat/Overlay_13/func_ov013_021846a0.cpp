@@ -7,31 +7,18 @@
 #include "NitroSDK/Cache.h"
 
 struct Struct_ov013_021846a0 {
-#if defined(jpn)
-    char unknown_0_[0x17ee];
-#else
     char unknown1_0_[0x19be];
-#endif
     unsigned char unknown_19be_;
 };
 
 struct Struct_ov013_021846a0_2 {
     SafeAllocator unknown_0_;
-#if defined(jpn)
-    char unknown_14_[0x1e - 0x14];
-    char unknown_20_[0x12];
-#else
     char unknown1_14_[0x20 - 0x14];
     char unknown_20_[0x12];
     char unknown_32_[2];
-#endif
     int unknown_34_;
     char unknown_38_[0xbc];
-#if defined(jpn)
-    char unknown_f0_[0x598 - 0xf0];
-#else
     char unknown_f4_[0x60c - 0xf4];
-#endif
     SafeAllocator unknown_60c_;
     char stringList_620_[0x18];
     unsigned char unknown_638_[4];
@@ -42,9 +29,7 @@ struct Struct_ov013_021846a0_2 {
     bool unknown_640_;
     unsigned int unknown_644_;
     int cursorChange_648_;
-#if !defined(jpn)
     int unknown_64c_;
-#endif
     int unknown_650_;
     void* unknown_654_;
 };

@@ -1,9 +1,5 @@
 #include <globaldefs.h>
-#if defined(jpn)
-enum { Enum_02028bd0_790 = 0x312 };
-#else
 enum { Enum_02028bd0_790 = 0x316 };
-#endif
 
 struct ActiveZone_020fdd44 {
     unsigned short zoneId_0_;

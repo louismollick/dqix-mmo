@@ -17,13 +17,6 @@ extern "C" ARM int func_ov003_021782a0(struct MenuLayout_0207fdcc_2* arg0) {
     if (var1 < 0x5d || var1 > 0x6e)
         return 0;
 
-#if defined(jpn)
-    if (var0 >= 0x8c && var0 <= 0xb7)
-        return 1;
-    if (var0 >= 0xc8 && var0 <= 0xf0)
-        return -1;
-    return 0;
-#else
     struct MenuLayout_0207fdcc_2* var2 = *(struct MenuLayout_0207fdcc_2**)((char*)arg0 + 0x89c);
     struct TextWindow_0207fdcc* var3 = FindMenuLayoutWindow_02081da8(var2, 10);
     if (!var3)
@@ -48,5 +41,4 @@ extern "C" ARM int func_ov003_021782a0(struct MenuLayout_0207fdcc_2* arg0) {
     if (var9 <= var13 && var13 <= var12)
         return -1;
     return 0;
-#endif
 }

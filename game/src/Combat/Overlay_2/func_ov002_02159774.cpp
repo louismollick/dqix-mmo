@@ -7,11 +7,7 @@ extern "C" int func_ov017_0218b628(signed char arg0);
 extern int gPartyStatsCache_020fdcb0[][8];
 
 struct Struct_ov002_02159774 {
-#if defined(jpn)
-    unsigned char unknown_0_[0x10];
-#else
     unsigned char unknown1_0_[0x34];
-#endif
     unsigned short currHP_34_;
     unsigned short maxHP_36_;
     unsigned char unknown_38_[4];
@@ -19,11 +15,7 @@ struct Struct_ov002_02159774 {
 
 // USA: GetPartyMemberTextColor_ov002_02159774
 extern "C" ARM int GetPartyMemberTextColor_ov002_02159774(char *menu, int memberIndex, int isTargetWindow, int isWirelessStatusChecked, unsigned char isPairedZoneAllowed) {
-#if defined(jpn)
-    enum { Enum_ov002_02159774_7206 = 0x1aee, Enum_ov002_02159774_9340 = 0x22ac, Enum_ov002_02159774_7096 = 0x1a80, Enum_ov002_02159774_6832 = 0x1a08 };
-#else
     enum { Enum_ov002_02159774_7206 = 0x1c26, Enum_ov002_02159774_9340 = 0x247c, Enum_ov002_02159774_7096 = 0x1bb8, Enum_ov002_02159774_6832 = 0x1ab0 };
-#endif
     GameObject *member;
     float currHP, maxHP, hpRatio;
     int color;

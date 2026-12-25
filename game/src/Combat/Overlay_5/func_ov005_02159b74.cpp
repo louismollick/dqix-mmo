@@ -1,10 +1,6 @@
 #include <globaldefs.h>
 
-#if defined(jpn)
-enum { Enum_ov005_02159b74_3684 = 0xe60 };
-#else
 enum { Enum_ov005_02159b74_3684 = 0xe64 };
-#endif
 
 #include <GameState/GameState.h>
 
@@ -49,13 +45,7 @@ extern "C" ARM void func_ov005_02159b74(Struct_ov005_02153954* arg0) {
     short var0;
     short var1;
     OpenYesNoWindow_020e280c((YesNoWindow_020e280c*)arg0->unknown_e64_, (void*)-1);
-#if defined(jpn)
-    Struct_ov005_02159b74* var2 = arg0->unknown_e64_->inline_ov005_02159b74();
-    var2->unknown_38_ = 0xc2;
-    var2->unknown_39_ = 0x4c;
-#else
     arg0->unknown_e64_->inline_ov005_02159b74()->unknown_39_ = 0x4c;
-#endif
     unsigned char* var3 = arg0->unknown_e64_->unknown_10_;
     SetCanvasWindowTextColor_020e16dc(var3, 0, 0x18c6);
     ApplyCanvasWindowTextColor_020e1674((CanvasWindow_020e1674_2*)var3, 1, 0);

@@ -11,11 +11,7 @@ extern "C" int FindTouchedLayoutGroup_ov023_021e29d0(char* layout);
 
 // USA: RotateEquipMenuModel_ov023_021e463c
 extern "C" ARM void RotateEquipMenuModel_ov023_021e463c(void* equipMenu, unsigned int tickCount) {
-#if defined(jpn)
- enum {Enum_ov023_021e463c_296=0x124, Enum_ov023_021e463c_1588=0x56c};
-#else
  enum {Enum_ov023_021e463c_296=0x128, Enum_ov023_021e463c_1588=0x634};
-#endif
     char* equipMenuBytes = (char*)equipMenu;
     Struct_ov009_02188454 currentRotation;
     Struct_ov009_02188454 turnedRotation;

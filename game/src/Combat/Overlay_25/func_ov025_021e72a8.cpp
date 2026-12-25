@@ -1,17 +1,10 @@
 #include <globaldefs.h>
 
-#if defined(jpn)
-enum { Enum_ov025_021e72a8_24576 = 0x7000, Enum_ov025_021e72a8_4053 = 0x1c5 };
-#else
 enum { Enum_ov025_021e72a8_24576 = 0x6000, Enum_ov025_021e72a8_4053 = 0xfd5 };
-#endif
 
 #include "GameState/GameState.h"
 #include "GameState/Field3b0.h"
 
-#if defined(jpn)
-#define func_020100bc func_0200ff18
-#endif
 
 extern "C" void* GetBattleScene_ov000_02160130(void);
 extern "C" int func_0202ed7c(char* arg0, int arg1, int arg2, int arg3, int arg4);

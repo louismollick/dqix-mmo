@@ -2,23 +2,12 @@
 #include "GameState/GameState.h"
 #include "Resource/StringList.h"
 
-#if defined(jpn)
-#define func_0202ae18 func_0202a9d0
-#endif
 
-#if defined(jpn)
-enum { Enum_ov003_0215da0c_152 = 0xb0 };
-enum { Enum_ov003_0215da0c_952 = 0x3d0 };
-enum { Enum_ov003_0215da0c_1008 = 0x408 };
-enum { Enum_ov003_0215da0c_957 = 0x3d5 };
-enum { Enum_ov003_0215da0c_2456 = 0x868 };
-#else
 enum { Enum_ov003_0215da0c_152 = 0x98 };
 enum { Enum_ov003_0215da0c_952 = 0x3b8 };
 enum { Enum_ov003_0215da0c_1008 = 0x3f0 };
 enum { Enum_ov003_0215da0c_957 = 0x3bd };
 enum { Enum_ov003_0215da0c_2456 = 0x998 };
-#endif
 
 struct Struct_0201099c_3;
 struct TextWindowManager_0205d6a0;

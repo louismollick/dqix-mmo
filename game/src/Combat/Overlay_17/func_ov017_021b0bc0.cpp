@@ -8,17 +8,8 @@
 #include "Resource/Brightness.h"
 #include "Filesystem/FileIO.h"
 
-#if defined(jpn)
-#define func_020de848 func_020e01c4
-#endif
 
-#if defined(jpn)
-#define func_0205ec34 func_0205ff20
-#endif
 
-#if defined(jpn)
-#define func_0202ae18 func_0202a9d0
-#endif
 
 
 struct LocalWireless_0202c1a4;
@@ -52,9 +43,6 @@ extern "C" void* func_020965f8();
 extern "C" void* InitItemTable_020de824(void*);
 extern "C" void func_020de848(void*);
 extern "C" void InitItemData_020de1d4(ItemData_02083508_2*);
-#if defined(jpn)
-extern "C" void* func_020e08f0(int arg0, unsigned int* arg1);
-#endif
 extern "C" int func_020def44(int, int, int, short);
 extern "C" void ResetItemContext_0207cbe8(char*);
 extern "C" void RecordObtainedItem_0207cc18(void*, void*);
@@ -78,21 +66,13 @@ struct Struct_ov017_021b0bc0 {
     int unknown_1b48_;
     char unknown_1b4c_[0x1b61 - 0x1b4c];
     unsigned char unknown_1b61_;
-#if defined(jpn)
-    char unknown_1b62_[0x1f94 - 0x1b62];
-#else
     char unknown1_1b62_[0x1f74 - 0x1b62];
-#endif
     unsigned short starflightStop_1f74_;
     unsigned short unknown_1f76_;
 };
 
 struct Struct_ov017_021b0bc0_2 {
-#if defined(jpn)
-    char unknown_0_[0x860];
-#else
     char unknown1_0_[0x840];
-#endif
     Struct_ov017_021b0bc0 questersRest_840_;
 };
 
@@ -131,11 +111,7 @@ struct Struct_ov017_021b0bc0_4 {
     unsigned char joinRole_9_;
     char unknown_a_[2];
     unsigned char joiningPlayerIndex_c_;
-#if defined(jpn)
-    char unknown_d_[0x214 - 0xd];
-#else
     char unknown1_d_[0x284 - 0xd];
-#endif
     unsigned char isLeaderControllable_284_;
     char unknown_285_[3];
     Struct_ov017_021b0bc0_3* pWorldState_288_;
@@ -161,9 +137,6 @@ extern "C" ARM void FinishLocalWirelessJoin_ov017_021b0bc0(Struct_ov017_021b0bc0
     GameResources* gameResources = GetGameResources();
     LocalWireless_0202b2f0* wireless = (LocalWireless_0202b2f0*)func_0202ae18();
     Struct_ov017_021b0bc0_2* zone = (Struct_ov017_021b0bc0_2*)GetZone3D_02012fe4();
-#if defined(jpn)
-    Struct_ov017_021b0bc0* var9 = inline_ov017_021b0bc0(zone);
-#endif
     UpdateLocalWirelessPlayerCount_0202c288(wireless);
 
     int isUpdatePlayerControl = 1;
@@ -215,28 +188,15 @@ extern "C" ARM void FinishLocalWirelessJoin_ov017_021b0bc0(Struct_ov017_021b0bc0
 
         Struct_ov017_021b0bc0_3* worldState = joinTask->pWorldState_288_;
         SetFieldItemSpotSetIndex_020120d4((unsigned char*)gameState, worldState->spotSetIndex_0_);
-#if defined(jpn)
-        memcpy((char*)gameState + 0x5a7c, worldState->spots_4_, sizeof(worldState->spots_4_));
-        memcpy((char*)gameState + 0x5c0c, worldState->dqvcBlock_194_, sizeof(worldState->dqvcBlock_194_));
-#else
         memcpy((char*)gameState + 0x5cdc, worldState->spots_4_, sizeof(worldState->spots_4_));
         memcpy((char*)gameState + 0x5e6c, worldState->dqvcBlock_194_, sizeof(worldState->dqvcBlock_194_));
-#endif
         memcpy(GetPitfallZoneIdAndPosition_020120a0((char*)gameState, 0), worldState->zoneIdAndPositions_2a4_, sizeof(worldState->zoneIdAndPositions_2a4_));
         func_0201206c(gameState, worldState->unknown_2c4_);
-#if defined(jpn)
-        inline_ov017_021b0bc0_2(var9, worldState->guestTotal_2c8_);
-        inline_ov017_021b0bc0_5(var9, worldState->suiteGuestBits_2cc_);
-        inline_ov017_021b0bc0_3(var9, worldState->occupiedSlotCount_2d0_);
-        inline_ov017_021b0bc0_4(var9, (unsigned char)worldState->questersRestLevel_2d2_);
-        inline_ov017_021b0bc0_6(var9, 0);
-#else
         inline_ov017_021b0bc0_2(inline_ov017_021b0bc0(zone), worldState->guestTotal_2c8_);
         inline_ov017_021b0bc0_5(inline_ov017_021b0bc0(zone), worldState->suiteGuestBits_2cc_);
         inline_ov017_021b0bc0_3(inline_ov017_021b0bc0(zone), worldState->occupiedSlotCount_2d0_);
         inline_ov017_021b0bc0_4(inline_ov017_021b0bc0(zone), (unsigned char)worldState->questersRestLevel_2d2_);
         inline_ov017_021b0bc0_6(inline_ov017_021b0bc0(zone), 0);
-#endif
         zone->questersRest_840_.starflightStop_1f74_ = worldState->starflightStop_2d4_;
         zone->questersRest_840_.unknown_1f76_ = worldState->unknown_2d5_;
         for (int i = 0; i < 4; i++) {
@@ -264,11 +224,7 @@ extern "C" ARM void FinishLocalWirelessJoin_ov017_021b0bc0(Struct_ov017_021b0bc0
         func_020de848(itemTable);
         InitItemData_020de1d4(&item);
         BackgroundLoader::AddLockGlobal();
-#if defined(jpn)
-        void* fileData = func_020e08f0(8, &fileSize);
-#else
         void* fileData = ExtractFileFromGP2((const char*)(data_020f2a18), (const char*)(data_020f2a0c), (unsigned int*)(&fileSize));
-#endif
         if (fileData != NULL) {
             func_020def44((int)&item, (int)fileData, fileSize, 0x5612);
         }

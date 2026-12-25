@@ -4,11 +4,7 @@
 extern "C" void GetWardrobeCursorCategory_ov004_02153978(void* menu, short* categoryGroup, short* category, short* subcategory);
 extern "C" void* GetMenuObjectList_ov011_021849c8(void*);
 extern "C" void* FindMenuObjectById_ov023_021f6880(void*, int);
-#if defined(jpn)
 extern "C" int func_ov023_021f6f10(void* arg0);
-#else
-extern "C" int func_ov024_021f6f10(void* arg0);
-#endif
 extern "C" int func_ov023_021e1de8(void* arg0, int arg1, int arg2, int arg3);
 extern "C" void func_ov023_021f65d4(void* arg0, int arg1, int arg2);
 extern "C" void func_ov023_021f6600(void* arg0, int arg1, int arg2);
@@ -41,11 +37,7 @@ extern "C" ARM int func_ov004_021540a4(void* arg0) {
     void* var3 = GetMenuObjectList_ov011_021849c8(arg0);
     void* var4 = FindMenuObjectById_ov023_021f6880(var3, 0x39);
     if (!var4) return 0;
-#if defined(jpn)
     if (func_ov023_021f6f10(var4) != 0x12) return 0;
-#else
-    if (func_ov024_021f6f10(var4) != 0x12) return 0;
-#endif
 
     void* var5 = ((Struct_ov004_021540a4*)var4)->inline_ov004_021540a4_40();
     if (!var4) return 0;
@@ -72,11 +64,7 @@ extern "C" ARM int func_ov004_021540a4(void* arg0) {
     void* var14 = GetMenuObjectList_ov011_021849c8(arg0);
     void* var15 = FindMenuObjectById_ov023_021f6880(var14, 0x2c);
     if (!var15) return 0;
-#if defined(jpn)
     if (func_ov023_021f6f10(var15) != 7) return 0;
-#else
-    if (func_ov024_021f6f10(var15) != 7) return 0;
-#endif
     *(short*)((char*)var15 + 0x5c) = 0;
     *(short*)((char*)var15 + 0x5e) = var7;
     return 0;

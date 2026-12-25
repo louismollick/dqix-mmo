@@ -1,10 +1,6 @@
 #include <globaldefs.h>
 
-#if defined(jpn)
-enum { Enum_020116c8_25572 = 0x6184, Enum_020116c8_25573 = 0x6185 };
-#else
 enum { Enum_020116c8_25572 = 0x63e4, Enum_020116c8_25573 = 0x63e5 };
-#endif
 #include "Grotto/Main/TreasureMapMetadata.h"
 
 extern "C" int GetTreasureMaps_020ac760(void* treasureMaps);

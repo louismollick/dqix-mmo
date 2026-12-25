@@ -45,11 +45,7 @@ struct FieldEncounterGroupList_02073ec4_2 {
 };
 
 struct Struct_0209afd4 {
-#if defined(jpn)
-    unsigned char unknown_0_[0x5c];
-#else
     unsigned char unknown1_0_[0x60];
-#endif
     struct FieldEncounterGroupList_02073ec4_2 fieldEncounterGroups_60_;
 };
 

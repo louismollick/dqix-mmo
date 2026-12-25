@@ -2,13 +2,7 @@
 #include "GameState/GameState.h"
 #include "Resource/GameResources.h"
 
-#if defined(jpn)
-#define func_ov017_021b8478 func_ov017_021b8988
-#endif
 
-#if defined(jpn)
-#define func_0202ae24 func_0202a9dc
-#endif
 
 extern "C" void* func_ov017_021b8478(void* arg0);
 extern "C" void* func_0202ae24(void);
@@ -81,11 +75,7 @@ struct Struct_ov017_021ca534_3 {
 
 // USA: func_ov017_021ca534
 extern "C" ARM void func_ov017_021ca534(Struct_ov017_021ca534* arg0) {
-#if defined(jpn)
- enum { Enum_ov017_021ca534_1816 = 0x508 };
-#else
  enum { Enum_ov017_021ca534_1816 = 0x718 };
-#endif
     GameState::GetInstance();
     unsigned char* var0 = (unsigned char*)GetGameResources();
     void* var1 = *(void**)(var0 + 0x3000 + Enum_ov017_021ca534_1816);

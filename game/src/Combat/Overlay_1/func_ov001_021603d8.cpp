@@ -8,23 +8,11 @@ extern "C" void DrawZone_02016874(void* zone);
 
 struct Struct_ov001_021603d8 { char unknown_0_[0x44]; int unknown_44_; char unknown_48_[0x54 - 0x48]; struct Struct_ov001_021603d8* unknown_54_; };
 struct Struct_ov001_021603d8_2 {
-#if defined(jpn)
-    char unknown_0_[0x430];
-#else
     char unknown1_0_[0x410];
-#endif
     int unknown_410_;
-#if defined(jpn)
-    char unknown_434_[0x43c - 0x434];
-#else
     char unknown_414_[0x41c - 0x414];
-#endif
     struct Struct_ov001_021603d8* unknown_41c_;
-#if defined(jpn)
-    char unknown_440_[0x852 - 0x440];
-#else
     char unknown_420_[0x832 - 0x420];
-#endif
     unsigned char unknown_832_;
     unsigned char unknown_833_;
     unsigned char unknown_834_;

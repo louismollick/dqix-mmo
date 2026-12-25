@@ -2,9 +2,6 @@
 #include "Resource/CharacterCreationUI.h"
 #include "Resource/StringList.h"
 
-#if defined(jpn)
-#define func_0202ae18 func_0202a9d0
-#endif
 
 typedef unsigned char Type_020b1300;
 typedef signed char Type_ov002_0215ab60;
@@ -12,11 +9,7 @@ typedef short Type_ov003_021666c4;
 typedef unsigned int Type_020b11c8;
 
 struct MenuLayout_02080cc0 {
-#if defined(jpn)
-    Type_020b1300 unknown_0_[0x2a];
-#else
     Type_020b1300 unknown_0_[0x36];
-#endif
     Type_ov003_021666c4 cursorTextId_36_;
 };
 struct MenuLayout_02080f8c;
@@ -27,11 +20,7 @@ struct Struct_ov003_021666c4 {
     Type_020b1300 isFound_0_0_ : 1;
     Type_020b1300 memberCount_0_1_ : 6;
     Type_020b1300 isListed_0_7_ : 1;
-#if defined(jpn)
-    char name_1_[0x1a];
-#else
     char name_1_[0x36];
-#endif
 };
 struct Struct_ov003_021666c4_2 {
     Struct_ov003_021666c4 entries_0_[10];
@@ -40,11 +29,7 @@ struct Struct_ov003_021666c4_2 {
     Struct_0201099c_3 stringList_2dc_;
     Type_020b1300 unknown_2e4_[0x40];
     MenuLayout_02080cc0* pMenuLayout_324_;
-#if defined(jpn)
-    Type_020b1300 unknown_328_[0x7c];
-#else
     Type_020b1300 unknown_328_[0x13c];
-#endif
     Type_020b11c8 flags_464_;
     Type_020b1300 unknown_468_[0x38];
     Type_ov002_0215ab60 pageIndex_4a0_;
@@ -95,13 +80,7 @@ extern "C" ARM void RefreshVisitWorldList_ov003_021666c4(Struct_ov003_021666c4_2
                 ShowMenuLayoutText_02080b40(menuLayout, (Type_ov003_021666c4)(unsigned int)columnTextId);
             }
             SetMenuLayoutTextString_02080f8c((MenuLayout_02080f8c*)menuLayout, textId, (int)name);
-#if defined(jpn)
-            int freeSlotTextId = textId + 8;
-            SetMenuLayoutTextColor_02080cc0(menuLayout, (Type_ov003_021666c4)freeSlotTextId, color);
-            SetMenuLayoutTextValue_02080fa8((MenuLayout_02080fa8*)menuLayout, freeSlotTextId, freeSlotCount);
-#else
             SetMenuLayoutTextValue_02080fa8((MenuLayout_02080fa8*)menuLayout, (Type_ov003_021666c4)(textId + 4), freeSlotCount);
-#endif
         } else {
             int emptyText = ((int)((StringList*)(&menu->stringList_2dc_))->GetString(30000));
             SetMenuLayoutTextString_02080f8c((MenuLayout_02080f8c*)menuLayout, (Type_ov003_021666c4)textId, emptyText);

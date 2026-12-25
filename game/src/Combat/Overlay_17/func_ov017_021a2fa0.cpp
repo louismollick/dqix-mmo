@@ -15,11 +15,7 @@ struct Struct_ov017_021a2fa0_2 {
     unsigned short currentZoneID_0_;
     char unknown_2_[6];
     int pMapRecord_8_;
-#if defined(jpn)
-    char unknown_c_[0x26a4 - 0xc];
-#else
     char unknown_c_[0x2664 - 0xc];
-#endif
     Struct_ov017_021a2fa0 grottoEntrance_2664_;
 };
 
@@ -41,11 +37,7 @@ extern "C" void func_ov017_021ce494(void);
 
 // USA: ReloadFieldObjects_ov017_021a2fa0
 extern "C" ARM void ReloadFieldObjects_ov017_021a2fa0(unsigned char* gameResources) {
-#if defined(jpn)
- enum {Enum_ov017_021a2fa0_4676=0x1034, Enum_ov017_021a2fa0_1500=0x58c, Enum_ov017_021a2fa0_4696=0x1048, Enum_ov017_021a2fa0_4412=0xf2c, Enum_ov017_021a2fa0_4432=0xf40, Enum_ov017_021a2fa0_4544=0xfb0, Enum_ov017_021a2fa0_4564=0xfc4};
-#else
  enum {Enum_ov017_021a2fa0_4676=0x1244, Enum_ov017_021a2fa0_1500=0x5dc, Enum_ov017_021a2fa0_4696=0x1258, Enum_ov017_021a2fa0_4412=0x113c, Enum_ov017_021a2fa0_4432=0x1150, Enum_ov017_021a2fa0_4544=0x11c0, Enum_ov017_021a2fa0_4564=0x11d4};
-#endif
     GameState* gameState = GameState::GetInstance();
     Struct_ov017_021a2fa0_2* zone = GetZone3D_02012fe4();
     UnloadFieldObjects_ov017_021a316c(gameResources);

@@ -39,11 +39,9 @@ extern "C" ARM void func_ov017_021a7d78(Struct_ov017_021a7c94* arg0) {
 	arg0->partyMemberIndex_34_ = -1;
 	arg0->waitTime_38_ = 0;
 	arg0->unknown_3a_ = 0;
-#if !defined(jpn)
 	arg0->pItemNoun_3c_ = 0;
 	arg0->pMemberNoun_40_ = 0;
 	arg0->pVocationNoun_44_ = 0;
 	arg0->pItemSingularText_48_ = 0;
 	arg0->pItemPluralText_4c_ = 0;
-#endif
 }

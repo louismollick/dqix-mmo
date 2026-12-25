@@ -1,11 +1,7 @@
 #include <globaldefs.h>
 #include "GameState/GameState.h"
 
-#if defined(jpn)
-enum { Enum_ov003_0215e1ec_963 = 0x3db };
-#else
 enum { Enum_ov003_0215e1ec_963 = 0x3c3 };
-#endif
 
 extern "C" void __clear(void* arg0, int arg1);
 extern "C" unsigned char GetOwnPartyOrder_02011494(char* gameState, void* outOwnPartyOrder);

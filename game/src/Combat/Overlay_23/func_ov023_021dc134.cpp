@@ -12,20 +12,6 @@ extern "C" void func_ov023_021db0d4(void* arg0, int arg1);
 extern "C" void ClearItemInfoPanelTexts_ov023_021dce88(void* panel);
 
 struct Struct_ov023_021ff9e0_3 {
-#if defined(jpn)
-    void* pStringList_14_;
-    void* unknown_0_;
-    int unknown_8_;
-    int unknown_c_;
-    int unknown1_c_;
-    int pCharacterData_4_;
-    char unknown_18_[4];
-    void* pItemInfoPanel_20_;
-    void* unknown_24_;
-    void* unknown1_8_;
-    void* unknown_28_;
-
-#else
     void* unknown_0_;   // 0x0
     int pCharacterData_4_;     // 0x4
     void* unknown1_8_;   // 0x8
@@ -38,7 +24,6 @@ struct Struct_ov023_021ff9e0_3 {
     void* unknown_24_;  // 0x24
     void* unknown_28_;  // 0x28
 
-#endif
 };
 extern struct Struct_ov023_021ff9e0_3 data_ov023_021ff9e0;
 extern char data_ov023_021ffa0c;
@@ -51,11 +36,7 @@ struct Struct_ov023_021dc134 {
 
 // USA: InitItemInfoPanel_ov023_021dc134
 extern "C" ARM void InitItemInfoPanel_ov023_021dc134(void* panel, short itemId, int isEmbedded) {
-#if defined(jpn)
- enum {Enum_ov023_021dc134_296=0x124, Enum_ov023_021dc134_297=0x125, Enum_ov023_021dc134_300=0x128, Enum_ov023_021dc134_384=0x17c, Enum_ov023_021dc134_1584=0x62c, Enum_ov023_021dc134_256=0x80, Enum_ov023_021dc134_1840=0x6ac, Enum_ov023_021dc134_1844=0x6b0, Enum_ov023_021dc134_1848=0x6b4, Enum_ov023_021dc134_1880=0x6d4, Enum_ov023_021dc134_1884=0x6d8, Enum_ov023_021dc134_1888=0x6dc, Enum_ov023_021dc134_1892=0x6e0, Enum_ov023_021dc134_1896=0x6e4, Enum_ov023_021dc134_1900=0x6e8, Enum_ov023_021dc134_1904=0x6ec, Enum_ov023_021dc134_1906=0x6ee, Enum_ov023_021dc134_1908=0x6f0, Enum_ov023_021dc134_1910=0x6f2, Enum_ov023_021dc134_1911=0x6f3, Enum_ov023_021dc134_1912=0x6f4, Enum_ov023_021dc134_1913=0x6f5, Enum_ov023_021dc134_1914=0x6f6, Enum_ov023_021dc134_1915=0x6f7, Enum_ov023_021dc134_1916=0x6f8, Enum_ov023_021dc134_1917=0x6f9, Enum_ov023_021dc134_1918=0x6fa, Enum_ov023_021dc134_1920=0x6fc, Enum_ov023_021dc134_1945=0x715, Enum_ov023_021dc134_1946=0x716, Enum_ov023_021dc134_1947=0x717};
-#else
  enum {Enum_ov023_021dc134_296=0x128, Enum_ov023_021dc134_297=0x129, Enum_ov023_021dc134_300=0x12c, Enum_ov023_021dc134_384=0x180, Enum_ov023_021dc134_1584=0x630, Enum_ov023_021dc134_256=0x100, Enum_ov023_021dc134_1840=0x730, Enum_ov023_021dc134_1844=0x734, Enum_ov023_021dc134_1848=0x738, Enum_ov023_021dc134_1880=0x758, Enum_ov023_021dc134_1884=0x75c, Enum_ov023_021dc134_1888=0x760, Enum_ov023_021dc134_1892=0x764, Enum_ov023_021dc134_1896=0x768, Enum_ov023_021dc134_1900=0x76c, Enum_ov023_021dc134_1904=0x770, Enum_ov023_021dc134_1906=0x772, Enum_ov023_021dc134_1908=0x774, Enum_ov023_021dc134_1910=0x776, Enum_ov023_021dc134_1911=0x777, Enum_ov023_021dc134_1912=0x778, Enum_ov023_021dc134_1913=0x779, Enum_ov023_021dc134_1914=0x77a, Enum_ov023_021dc134_1915=0x77b, Enum_ov023_021dc134_1916=0x77c, Enum_ov023_021dc134_1917=0x77d, Enum_ov023_021dc134_1918=0x77e, Enum_ov023_021dc134_1920=0x780, Enum_ov023_021dc134_1945=0x799, Enum_ov023_021dc134_1946=0x79a, Enum_ov023_021dc134_1947=0x79b};
-#endif
     char* panelBytes = (char*)panel;
 
     data_ov023_021ff9e0.pCharacterData_4_ = 0;
@@ -127,19 +108,10 @@ extern "C" ARM void InitItemInfoPanel_ov023_021dc134(void* panel, short itemId, 
     *(int*)(panelBytes + Enum_ov023_021dc134_1896) = 0;
     *(int*)(panelBytes + Enum_ov023_021dc134_1900) = 0;
 
-#if defined(jpn)
-    data_ov023_021ff9e0.unknown_8_ = 5;
-    data_ov023_021ff9e0.unknown_c_ = 7;
-#else
     data_ov023_021ff9e0.unknown1_18_ = 5;
-#endif
 
     data_ov023_021ff9e0.unknown1_c_ = 9;
-#if defined(jpn)
-
-#else
     data_ov023_021ff9e0.unknown_10_ = 0;
-#endif
 
 
     *(signed char*)(panelBytes + Enum_ov023_021dc134_1915) = (signed char)isEmbedded;

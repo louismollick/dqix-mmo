@@ -30,32 +30,19 @@ struct Struct_ov023_021fad84 {
     unsigned short touchHeight_36_;
     char paletteIndex_38_;
     char priority_39_;
-#if defined(jpn)
-    unsigned short unknown_3a_;
-#else
     unsigned char unknown1_3a_;
     char unknown_3b_[1];
-#endif
 
     unsigned short unknown_3c_;
     unsigned short unknown_3e_;
     unsigned short unknown_40_;
     unsigned short unknown_42_;
-#if defined(jpn)
-    int unknown_44_;
-    int unknown_48_;
-#else
     unsigned short unknown1_44_;
     unsigned short unknown_46_;
-#endif
 
     unsigned short unknown1_48_;
     unsigned char unknown_4a_;
-#if defined(jpn)
-
-#else
     unsigned char unknown_4b_;
-#endif
 
 };
 
@@ -69,14 +56,9 @@ extern "C" ARM int func_ov023_021fad84(struct Struct_ov023_021fad84* arg0, void*
     arg0->unknown_10_ = 0;
     arg0->unknown_1c_ = 2;
     arg0->spriteSetObjectId_20_ = arg4;
-#if defined(jpn)
-    arg0->unknown_44_ = -1;
-    arg0->unknown_48_ = -1;
-#else
     arg0->unknown1_3a_ = 1;
     arg0->unknown1_44_ = 0;
     arg0->unknown_46_ = 0;
-#endif
 
 
     void* var0 = GetMenuObjectList_ov011_021849c8(arg1);
@@ -101,28 +83,15 @@ extern "C" ARM int func_ov023_021fad84(struct Struct_ov023_021fad84* arg0, void*
     arg0->touchOffsetX_30_ = arg0->touchOffsetY_32_ = arg0->touchWidth_34_ = arg0->touchHeight_36_ = 0;
     arg0->paletteIndex_38_ = -1;
     arg0->priority_39_ = -1;
-#if defined(jpn)
-    arg0->unknown_3a_ = 0;
     arg0->unknown_3c_ = 0;
-#else
-    arg0->unknown_3c_ = 0;
-#endif
 
     arg0->unknown_3e_ = 0;
     arg0->unknown_40_ = 0;
-#if defined(jpn)
-
-#else
     arg0->unknown_42_ = 0;
-#endif
 
     arg0->unknown1_48_ = 0;
     arg0->unknown_4a_ = 0;
-#if defined(jpn)
-
-#else
     arg0->unknown_4b_ = 0;
-#endif
 
     return 1;
 }

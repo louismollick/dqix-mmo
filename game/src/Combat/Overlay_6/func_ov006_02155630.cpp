@@ -1,10 +1,6 @@
 #include <globaldefs.h>
 
-#if defined(jpn)
-enum { Enum_ov006_02155630_1908 = 0x6f0 };
-#else
 enum { Enum_ov006_02155630_1908 = 0x774 };
-#endif
 
 #include <std_library_functions.h>
 #include "Memory/SafeAllocator.h"
@@ -44,9 +40,7 @@ struct Struct_ov006_021555b0 {
 };
 
 struct Struct_ov006_02154614 {
-#if !defined(jpn)
     char unknown_0_[3][0x80];
-#endif
     SafeAllocator* unknown_180_;
     SafeAllocator* pItemDataAllocator_184_;
     SafeAllocator* pNextItemDataAllocator_188_;

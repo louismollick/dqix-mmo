@@ -1,9 +1,6 @@
 #include <globaldefs.h>
 #include "GameState/GameState.h"
 
-#if defined(jpn)
-#define func_020d6c00 func_020d8608
-#endif
 
 struct GlobalFlags_02038598_4;
 struct QueueNode_02015438;
@@ -16,11 +13,7 @@ extern "C" int GetQueueHeadType_02046b24(struct QueueNode_02015438** queue);
 extern "C" void DisablePlayerControl_020397cc(struct Struct_02018300_3* object, int standStill);
 extern "C" void UnloadGestureMenu_ov017_02199780(void* gameResources);
 
-#if defined(jpn)
-static const int kActive=0x3e60, kList=0x4ec;
-#else
 static const int kActive=0x4080, kList=0x6fc;
-#endif
 
 // USA: CloseGestureMenu_ov017_02199e98
 extern "C" ARM void CloseGestureMenu_ov017_02199e98(void* gameResources) {

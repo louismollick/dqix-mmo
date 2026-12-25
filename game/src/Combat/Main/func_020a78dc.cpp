@@ -4,9 +4,6 @@
 #include "Input/Input.h"
 #include "Resource/GameResources.h"
 
-#if defined(jpn)
-#define func_020100bc func_0200ff18
-#endif
 
 struct Struct_ov009_0218aa28 { int unknown_0_; int unknown_4_; int unknown_8_; };
 struct Struct_02010604;
@@ -76,11 +73,7 @@ extern "C" ARM void UpdateShipMovementFromInput_020a78dc(struct Struct_020a78dc*
 
     camera = func_020100bc(GameState::GetInstance());
     gameResources = (char*)GetGameResources();
-#if defined(jpn)
-    enum { Enum_020a78dc_14076 = 0x34ec, Enum_020a78dc_108 = 0x8c };
-#else
     enum { Enum_020a78dc_14076 = 0x36fc, Enum_020a78dc_108 = 0x6c };
-#endif
     queue = *(void***)(gameResources + Enum_020a78dc_14076);
     zoneBytes = GetZone3D_02012fe4();
     arrowSprites = GetArrowSprites_ov017_0218d268(gameResources);

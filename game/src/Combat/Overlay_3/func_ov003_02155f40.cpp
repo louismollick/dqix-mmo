@@ -1,11 +1,6 @@
 #include <globaldefs.h>
-#if defined(jpn)
-enum { Enum_ov003_02155f40_336 = 0x144 };
-enum { Enum_ov003_02155f40_2384 = 0x8b8 };
-#else
 enum { Enum_ov003_02155f40_336 = 0x150 };
 enum { Enum_ov003_02155f40_2384 = 0x950 };
-#endif
 #include "GameState/GameState.h"
 
 extern "C" void* GetSelectedVocation_ov003_02156034(void* abbey);

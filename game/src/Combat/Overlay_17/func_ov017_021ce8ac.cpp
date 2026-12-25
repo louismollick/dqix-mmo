@@ -1,9 +1,6 @@
 #include <globaldefs.h>
 #include "GameState/GameState.h"
 
-#if defined(jpn)
-#define func_02053c6c func_02054fe4
-#endif
 
 extern "C" int func_02053c6c(unsigned char* gameObject);
 extern "C" void CalculatePartyMemberStats_02083e28(void* memberData, int outStats);
@@ -35,11 +32,7 @@ extern "C" ARM void func_ov017_021ce8ac(int arg0, Struct_ov017_021ce8ac_2* arg1,
     if (!var0) return;
     unsigned char* var1 = (unsigned char*)func_02053c6c((unsigned char*)var0);
     if (!var1) return;
-#if defined(jpn)
-    Struct_02084a64* var2 = (Struct_02084a64*)(var1 + 0x884);
-#else
     Struct_02084a64* var2 = (Struct_02084a64*)(var1 + 0x91c);
-#endif
     var2[0].unknown_0_0_ = arg1->unknown_4_.unknown_0_0_;
     var2[0].unknown_1_2_ = arg1->unknown_4_.unknown_1_2_;
     var2[0].unknown_2_4_ = arg1->unknown_4_.unknown_2_4_;

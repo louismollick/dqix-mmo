@@ -1,24 +1,13 @@
 #include <globaldefs.h>
-#if defined(jpn)
-enum { Enum_ov003_0215b1dc_2456 = 0x868 };
-enum { Enum_ov003_0215b1dc_2460 = 0x86c };
-enum { Enum_ov003_0215b1dc_2464 = 0x870 };
-enum { Enum_ov003_0215b1dc_2468 = 0x874 };
-enum { Enum_ov003_0215b1dc_6574 = 0x17de };
-#else
 enum { Enum_ov003_0215b1dc_2456 = 0x998 };
 enum { Enum_ov003_0215b1dc_2460 = 0x99c };
 enum { Enum_ov003_0215b1dc_2464 = 0x9a0 };
 enum { Enum_ov003_0215b1dc_2468 = 0x9a4 };
 enum { Enum_ov003_0215b1dc_6574 = 0x19ae };
-#endif
 #include "GameState/GameState.h"
 #include "Filesystem/BackgroundLoader.h"
 #include "Resource/StringList.h"
 
-#if defined(jpn)
-#define func_0202ae18 func_0202a9d0
-#endif
 
 struct Struct_ov003_021594c4_2 {
     char unknown_0_[0x64];

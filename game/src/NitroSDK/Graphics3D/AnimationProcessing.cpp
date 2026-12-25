@@ -1,9 +1,5 @@
 #include "NitroSDK/Graphics3D/Animation.h"
 
-#if defined(jpn)
-#define func_020ca408 func_020cbed4
-#define func_020ca458 func_020cbf24
-#endif
 
 extern "C"
 {

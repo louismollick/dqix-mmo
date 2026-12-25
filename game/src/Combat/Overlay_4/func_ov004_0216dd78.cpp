@@ -3,9 +3,6 @@
 #include "GameState/GameState.h"
 #include "Resource/MessageSystem.h"
 
-#if defined(jpn)
-#define func_020d6c00 func_020d8608
-#endif
 
 extern "C" void* GetMenuObjectList_ov011_021849c8(void*);
 extern "C" void* FindMenuObjectById_ov023_021f6880(void*, int);
@@ -21,11 +18,7 @@ extern "C" void* FindStringInList_02072a68(struct StringList_02072a68_2* stringL
 extern "C" void SetTitleIdleTimeoutEnabled_02012028(void* gameState, unsigned char isEnabled);
 
 struct Struct_ov004_02171034_3 {
-    #if defined(jpn)
-    unsigned char unknown_0_[0xc];
-#else
     unsigned char unknown1_0_[0x10];
-#endif
     unsigned char* pSaveProgress_10_;
 };
 extern struct Struct_ov004_02171034_3 data_ov004_02171034;
@@ -63,22 +56,14 @@ extern "C" ARM int RecoverAdventureLog_ov004_0216dd78(void* menu) {
         ClearGlobalFlags_020466f4(globalFlags, 0x80);
         data_ov004_02171034.pSaveProgress_10_[1] = 0;
         void* accessErrorText = FindStringInList_02072a68((struct StringList_02072a68_2*)stringList, 0x5dc);
-#if defined(jpn)
-        StartMessage_0204500c(messageWindow, (const char*)accessErrorText, 0);
-#else
         StartMessage_0204500c(messageWindow, (const char*)accessErrorText, 0, 0xe3);
-#endif
         SetTitleIdleTimeoutEnabled_02012028(gameState, 0);
         isRunning = 0;
     } else if (recoveryResult == 2) {
         ClearGlobalFlags_020466f4(globalFlags, 0x80);
         data_ov004_02171034.pSaveProgress_10_[1] = 0;
         void* accessErrorText = FindStringInList_02072a68((struct StringList_02072a68_2*)stringList, 0x5dd);
-#if defined(jpn)
-        StartMessage_0204500c(messageWindow, (const char*)accessErrorText, 0);
-#else
         StartMessage_0204500c(messageWindow, (const char*)accessErrorText, 0, 0xe3);
-#endif
         SetTitleIdleTimeoutEnabled_02012028(gameState, 0);
         isRunning = 0;
     } else if (recoveryResult == 3) {

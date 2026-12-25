@@ -14,22 +14,15 @@ extern "C" void* memcpy(void* arg0, const void* arg1, unsigned int arg2);
 extern "C" ARM int func_02079a58(Struct_02079a58* arg0, SafeAllocator* arg1, void* arg2,
                                  Type_02079900 arg3,
                                  void (*arg4)(Struct_02079a58*)
-#if !defined(jpn)
     , SafeAllocator* arg5
-#endif
 ) {
-#if defined(jpn)
-    SafeAllocator* arg5 = arg1;
-#endif
     if (arg1 == NULL || arg2 == NULL) {
         return 0;
     }
 
-#if !defined(jpn)
     if (arg5 == NULL) {
         arg5 = arg1;
     }
-#endif
 
     memcpy(arg0, arg2, 4);
 
@@ -59,11 +52,7 @@ extern "C" ARM int func_02079a58(Struct_02079a58* arg0, SafeAllocator* arg1, voi
             while (var2 < var4) {
                 arg3(arg0, (Struct_02079808*)var3);
                 var2++;
-                #if defined(jpn)
-                var3 = (void*)((unsigned char*)var3 + 0x34);
-#else
                 var3 = (void*)((unsigned char*)var3 + 0x3c);
-#endif
             }
         }
     }

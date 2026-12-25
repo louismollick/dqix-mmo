@@ -12,13 +12,7 @@
 #include "std_library_functions.h"
 #include "World/GrottoTileGraph.h"
 
-#if defined(jpn)
-#define func_0201b5b0 func_0201b328
-#endif
 
-#if defined(jpn)
-#define func_02012da4 func_02012b6c
-#endif
 
 extern "C" Zone3D* GetZone3D_02012fe4(void);
 extern "C" void ReleaseFileTablesForSpace_020a0cc4(unsigned int neededSize);

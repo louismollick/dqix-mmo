@@ -37,11 +37,7 @@ struct Struct_ov017_02192b48_8 {
 };
 
 struct Struct_ov017_02193dc4_3 {
-#if defined(jpn)
-    unsigned char unknown_0_[0x844];
-#else
     unsigned char unknown1_0_[0x824];
-#endif
     Struct_ov017_02192b48_8** pCollisionEntries_824_;
     unsigned char unknown_828_[0x4];
     int blockCount_82c_;

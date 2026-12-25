@@ -9,11 +9,7 @@ struct Struct_0201099c_3;
 
 extern "C" int AppendText_02042058(char* buffer, const char* text);
 
-#if defined(jpn)
-extern "C" void OpenTextWindow_0205d304(void* windowManager, void* text, int arg2, int isVerticallyCentered, int hasPageArrows, int isSizedToText, int margins);
-#else
 extern "C" void OpenTextWindow_0205d304(void* windowManager, void* text, int arg2, int isVerticallyCentered, int hasPageArrows, int isSizedToText, int margins, int font);
-#endif
 
 // USA: OpenAccoladesUnlockedWindow_ov023_021ed600
 extern "C" ARM void OpenAccoladesUnlockedWindow_ov023_021ed600(char* display) {
@@ -35,18 +31,10 @@ extern "C" ARM void OpenAccoladesUnlockedWindow_ov023_021ed600(char* display) {
     *(unsigned char*)(display + 0x179) = clearValue;
     *(unsigned char*)(display + 0x17a) = clearValue;
 
-#if defined(jpn)
-    memset(*(void**)(display + 0x1c), clearValue, 0x800);
-#else
     memset(*(void**)(display + 0x1c), clearValue, 0x960);
-#endif
 
     int message = ((int)((StringList*)((struct Struct_0201099c_3*)(display + 0x4)))->GetString(0x3e8));
     AppendText_02042058(*(char**)(display + 0x1c), (const char*)(long)message);
 
-#if defined(jpn)
-    OpenTextWindow_0205d304(display + 0xc4, *(void**)(display + 0x1c), 0, 0, 0, 1, 0);
-#else
     OpenTextWindow_0205d304(display + 0xc4, *(void**)(display + 0x1c), 0, 0, 0, 0, 0, 1);
-#endif
 }

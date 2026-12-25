@@ -4,8 +4,6 @@
 #include "GameState/GameState.h"
 #include <globaldefs.h>
 
-#ifdef jpn
-#endif
 
 extern "C"
 {
@@ -24,11 +22,7 @@ unsigned short GenerateNewMapQuality()
     (void)GetZone3D_02012fe4();
     GrottoStruct* grotto = gameState->GetGrottoStruct();
 
-#ifdef jpn
-    #define MAIN_CHAR_DATA_PTR_OFFSET 0x144
-#else
     #define MAIN_CHAR_DATA_PTR_OFFSET 0x150
-#endif
 
     unsigned short maxCharLevel = 0;
     unsigned short maxNumRevocs = 0;

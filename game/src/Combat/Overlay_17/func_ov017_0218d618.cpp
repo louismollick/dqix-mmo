@@ -2,11 +2,7 @@
 
 struct Struct_ov017_0218d618 { char unknown_0_[0x10]; int unknown_10_; };
 struct Struct_ov017_0218d618_2 { char unknown_0_[
-#if defined(jpn)
-0x41e8
-#else
 0x4498
-#endif
 ]; Struct_ov017_0218d618* unknown_4498_; };
 
 // USA: func_ov017_0218d618

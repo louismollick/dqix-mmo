@@ -4,11 +4,7 @@
 #include "Resource/GameResources.h"
 #include "Resource/Brightness.h"
 
-#if defined(jpn)
-enum { Enum_ov017_021b2758_261 = 0x125, Enum_ov017_021b2758_268 = 0x12c };
-#else
 enum { Enum_ov017_021b2758_261 = 0x105, Enum_ov017_021b2758_268 = 0x10c };
-#endif
 
 extern "C" void SetCamera_020100c4(GameState* gameState, int camera);
 extern "C" void* GetZoneEntry_0200fd0c(GameState* gameState);

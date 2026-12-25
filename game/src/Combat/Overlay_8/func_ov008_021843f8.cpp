@@ -6,9 +6,6 @@
 #include "Graphics/BGLayer.h"
 #include "Resource/StringList.h"
 
-#if defined(jpn)
-#define func_020d6c00 func_020d8608
-#endif
 
 struct Struct_ov008_021843f8_2 {
     PlayTime_020ac4f8 unknown_0_[2];
@@ -51,11 +48,7 @@ struct Struct_ov008_021843f8 {
 
 static inline Struct_ov008_021843f8* inline_ov008_021843f8(GameState* arg0)
 {
-#if defined(jpn)
-    return (Struct_ov008_021843f8*)((char*)arg0 + 0x2c4 + 0x7000);
-#else
     return (Struct_ov008_021843f8*)((char*)arg0 + 0x104 + 0x7400);
-#endif
 }
 
 struct StringTable_0201099c_14;
@@ -119,9 +112,7 @@ struct Struct_ov008_021842a0_2 {
     const void* unknown_b30_;
     void* pRecordsSummary_b34_;
     void* unknown_b38_;
-#if !defined(jpn)
     void* pAccoladeNames_b3c_;
-#endif
     PlayTime_020ac4f8 unknown_b40_[2];
 };
 
@@ -177,9 +168,7 @@ extern "C" ARM void InitBattleRecords_ov008_021843f8(Struct_ov008_021842a0_2* ba
     battleRecords->unknown_b30_ = NULL;
     battleRecords->pRecordsSummary_b34_ = NULL;
     battleRecords->unknown_b38_ = NULL;
-#if !defined(jpn)
     battleRecords->pAccoladeNames_b3c_ = NULL;
-#endif
     ClearPlayTime_ov008_02184598(&battleRecords->unknown_b40_[0]);
     ClearPlayTime_ov008_02184598(&battleRecords->unknown_b40_[1]);
     Struct_ov008_021843f8* recordsBase = inline_ov008_021843f8(GameState::GetInstance());

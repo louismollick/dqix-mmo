@@ -2,17 +2,8 @@
 #include "GameState/GameState.h"
 #include "World/ZoneResourceTree.h"
 
-#if defined(jpn)
-#define func_ov017_021b8478 func_ov017_021b8988
-#endif
 
-#if defined(jpn)
-#define func_ov017_021b8468 func_ov017_021b8978
-#endif
 
-#if defined(jpn)
-#define func_0202ae18 func_0202a9d0
-#endif
 
 struct LocalWireless_0202b2f0;
 struct LocalWireless_0202c1a4;
@@ -72,11 +63,7 @@ struct Struct_ov017_021905b8_4 {
 };
 
 struct Struct_ov017_021905b8_5 {
-#if defined(jpn)
-    char unknown_0_[0xe24];
-#else
     char unknown1_0_[0xea8];
-#endif
     int state_ea8_;
 };
 
@@ -105,11 +92,7 @@ extern "C" ARM void RemovePlayerFromSession_ov017_021905b8(GameResources* gameRe
     RemovePartyMember_ov017_02190264(gameResources, playerIndex);
     RemoveMemberFromBattleJoinTable_0207da94(battleJoinTable, (unsigned char)playerIndex);
 
-#if defined(jpn)
-    Struct_ov017_021905b8* receiveSlot = (Struct_ov017_021905b8*)((char*)gameState + 0x7280);
-#else
     Struct_ov017_021905b8* receiveSlot = (Struct_ov017_021905b8*)((char*)gameState + 0x74c0);
-#endif
     for (int i = 0; i < 3; i++, receiveSlot++) {
         if (receiveSlot->senderId_6_ == playerIndex) {
             VectorizedMemset(receiveSlot, 0, 6);

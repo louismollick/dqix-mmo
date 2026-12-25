@@ -303,7 +303,7 @@ exact_done:
         if (var54 == 19) var54 = 0;
     }
     int separatorGlyphIndex;
-    Struct_ov009_02189a4c* previousWord = nameWords;
+    Struct_ov009_02189a4c* previousWord; previousWord = nameWords;
     separatorGlyphIndex = (&menu->bannedWordChecker_fc_)->commaGlyphIndex_36_;
     for (int i = 0; i < wordCount - 1; ++i, ++previousWord) {
         unsigned char* gapGlyph;
@@ -317,7 +317,7 @@ exact_done:
             ++gapGlyph;
         }
     }
-    int replacedGlyphIndex = (signed char)(&menu->bannedWordChecker_fc_)->commaGlyphIndex_36_;
+    int replacedGlyphIndex; replacedGlyphIndex = (signed char)(&menu->bannedWordChecker_fc_)->commaGlyphIndex_36_;
     for (int i = 0; i < 128; ++i) {
         if (replacedGlyphIndex == (signed char)nameGlyphs[i]) ((char*)nameGlyphs)[i] = -1;
     }

@@ -2,9 +2,6 @@
 #include "std_library_functions.h"
 #include "Resource/Script.h"
 
-#if defined(jpn)
-#define data_021142c4 data_02113f64
-#endif
 
 struct Struct_020d39dc {
     unsigned char unknown_0_0_ : 3;
@@ -21,11 +18,7 @@ struct Struct_020d39dc_2 {
 };
 
 struct Struct_020d39dc_3 {
-#if defined(jpn)
-    char unknown_0_[11];
-#else
     char unknown_0_[16];
-#endif
     struct Struct_020d39dc unknown_10_;
     unsigned char unknown_11_;
     unsigned char unknown_12_;

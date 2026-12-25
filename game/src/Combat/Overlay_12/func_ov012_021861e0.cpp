@@ -4,11 +4,7 @@
 #include "Graphics/OBJSpriteSet.h"
 #include "Resource/PAC.h"
 
-#if defined(jpn)
-enum { Enum_ov012_021861e0_19 = 17, Enum_ov012_021861e0_4964 = 0x133c, Enum_ov012_021861e0_4960 = 0x1338, Enum_ov012_021861e0_4956 = 0x1334, Enum_ov012_021861e0_5008 = 0x135c, Enum_ov012_021861e0_92 = 0x54 };
-#else
 enum { Enum_ov012_021861e0_19 = 19, Enum_ov012_021861e0_4964 = 0x1364, Enum_ov012_021861e0_4960 = 0x1360, Enum_ov012_021861e0_4956 = 0x135c, Enum_ov012_021861e0_5008 = 0x1390, Enum_ov012_021861e0_92 = 0x5c };
-#endif
 
 struct Sprite_02043368_2;
 struct SpriteAnimationList_02043368;

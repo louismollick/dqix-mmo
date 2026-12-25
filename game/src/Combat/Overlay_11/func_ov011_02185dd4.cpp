@@ -1,12 +1,4 @@
-#if defined(jpn)
-#define R(j,u) (j)
-#define data_ov024_021fe80c data_ov023_021fdad4
-#define data_ov024_021fec60 data_ov023_021fdf18
-#define data_ov024_021fed64 data_ov023_021fe018
-#define func_ov023_021f8cf4 func_ov023_021f8180
-#else
 #define R(j,u) (u)
-#endif
 #include <globaldefs.h>
 #include "std_library_functions.h"
 #include "Memory/SafeAllocator.h"
@@ -23,7 +15,7 @@ struct Struct_ov011_02185dd4 {
     void* unknown_0_;
     char unknown_4_[0x2c - 4];
 };
-extern char data_ov024_021fed64;
+extern char data_ov023_021fed64;
 
 struct MenuObjectList_ov004_0215c30c;
 struct MenuObject_ov004_0215c30c_2;
@@ -45,7 +37,7 @@ extern "C" ARM int func_ov011_02185dd4(struct ScriptValue_ov011_02184c30* arg0) 
     if (!var6) return 0;
 
     Struct_ov011_02185dd4 var7;
-    var7.unknown_0_ = &data_ov024_021fed64;
+    var7.unknown_0_ = &data_ov023_021fed64;
     memcpy(var6, &var7, 0x2c);
 
     if (!func_ov023_021fb2b0(var6, var4, var0, var1, var2, var3)) return 0;

@@ -1,9 +1,6 @@
 #include <globaldefs.h>
 #include "GameState/GameState.h"
 
-#if defined(jpn)
-#define func_0202ae18 func_0202a9d0
-#endif
 
 extern "C" void RefreshPartyMemberPanelOrder_ov000_0217228c(void* battleUI);
 extern "C" void* func_0202ae18(GameState* arg0);
@@ -15,11 +12,7 @@ struct PartyMemberPanel_ov000_02174b14 {
     int x_44_;
     int y_48_;
     int memberIndex_4c_;
-#if defined(jpn)
-    char unknown_50_[0x488 - 0x50];
-#else
     char unknown1_50_[0x448 - 0x50];
-#endif
 };
 
 struct BattleUI_ov000_02174b14_2 {

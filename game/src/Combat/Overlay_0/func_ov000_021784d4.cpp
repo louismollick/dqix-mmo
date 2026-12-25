@@ -31,11 +31,7 @@ struct Struct_ov000_021784d4_3 {
 };
 
 struct Struct_ov000_02178074_4 {
-#if defined(jpn)
-    char unknown_0_[0x28];
-#else
     char unknown1_0_[0x5c];
-#endif
     char* unknown_5c_;
 };
 
@@ -43,11 +39,7 @@ extern "C" Struct_ov000_02178074_4* GetMessageWindow_020421a0();
 
 extern "C" void ConfigureBattleMenuCursors_ov000_0217c638(struct Struct_ov000_021784d4_2* battleUI, int panelCount, int enemyTargetCount);
 extern "C" void BuildBattleLineUpMenuText_ov000_02178648(struct Struct_ov000_021784d4_2* battleUI, void* buffer);
-#if defined(jpn)
-extern "C" void OpenTextWindow_0205d304(struct Struct_ov000_021784d4* windowManager, void* text, int arg2, int isVerticallyCentered, int hasPageArrows, int isSizedToText, int margins);
-#else
 extern "C" void OpenTextWindow_0205d304(struct Struct_ov000_021784d4* windowManager, void* text, int arg2, int isVerticallyCentered, int hasPageArrows, int isSizedToText, int margins, int font);
-#endif
 
 // USA: func_ov000_021784d4
 extern "C" ARM void func_ov000_021784d4(struct Struct_ov000_021784d4_2* arg0, struct Struct_ov000_021784d4_3* arg1, int arg2, int arg3) {
@@ -60,11 +52,7 @@ extern "C" ARM void func_ov000_021784d4(struct Struct_ov000_021784d4_2* arg0, st
     unsigned char var2 = arg0->unknown_79_;
     ConfigureBattleMenuCursors_ov000_0217c638(arg0, arg2, arg3);
     struct Struct_ov000_021784d4* var3 = &arg0->unknown_188_;
-#if defined(jpn)
-    var3->nextWidth_a0_ = 0xa;
-#else
     var3->nextWidth_a0_ = 0x10;
-#endif
     var3->nextHeight_a2_ = 1;
     var3->nextX_a4_ = (var0 >> 3) + 9;
     var3->nextY_a6_ = (var1 >> 3) + 1;
@@ -88,15 +76,7 @@ extern "C" ARM void func_ov000_021784d4(struct Struct_ov000_021784d4_2* arg0, st
     }
     var3->nextWindowId_b1_ = 8;
     char* var4 = GetMessageWindow_020421a0()->unknown_5c_;
-#if defined(jpn)
-    memset(var4, 0, 0x800);
-#else
     memset(var4, 0, 0x960);
-#endif
     BuildBattleLineUpMenuText_ov000_02178648(arg0, var4);
-#if defined(jpn)
-    OpenTextWindow_0205d304(&arg0->unknown_188_, var4, 0, 1, 0, 1, 0);
-#else
     OpenTextWindow_0205d304(var3, var4, 0, 1, 0, 1, 0, 0);
-#endif
 }

@@ -1,9 +1,4 @@
-#if defined(jpn)
-#define R(j,u) (j)
-#define data_ov004_02170700 data_ov004_02170fa8
-#else
 #define R(j,u) (u)
-#endif
 #include <globaldefs.h>
 
 struct NPCModel_0203d028_21 {

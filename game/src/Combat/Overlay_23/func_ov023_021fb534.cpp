@@ -1,17 +1,8 @@
 #include <globaldefs.h>
 #include "std_library_functions.h"
 
-#if defined(jpn)
-#define func_0203be40 func_0203b898
-#endif
 
-#if defined(jpn)
-#define func_0203be4c func_0203b8a4
-#endif
 
-#if defined(jpn)
-#define func_0203bd08 func_0203b760
-#endif
 
 extern "C" void InitMenuObjectBase_ov023_021f6ed8(void* object);
 extern "C" void* GetMenuObjectList_ov011_021849c8(void* menu);
@@ -58,12 +49,8 @@ extern "C" ARM int InitOBJSPRSpriteMenuObject_ov023_021fb534(void* object, void*
     memset((char*)object + 0x94, 0, 0x10);
     *(unsigned int*)((char*)object + 0xa8) = 0;
     *(unsigned int*)((char*)object + 0xac) = 0;
-#if defined(jpn)
-    *(unsigned char*)((char*)object + 0xb0) = 0;
-#else
     *(unsigned char*)((char*)object + 0xb0) = 0;
     *(unsigned char*)((char*)object + 0xb1) = 0;
-#endif
     func_ov023_021fb8dc((struct Struct_ov023_021fb534*)object, menu);
     return 1;
 }

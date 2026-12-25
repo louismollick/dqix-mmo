@@ -20,11 +20,7 @@ struct Struct_020391ac_3 {
     unsigned char animationIndex_c0_;
     unsigned char unknown_c1_[0x6f];
     Struct_020391ac* pStatus_130_;
-#if defined(jpn)
-    unsigned char unknown_134_[0x88];
-#else
     unsigned char unknown1_134_[0x94];
-#endif
     signed char followedObjectIndex_1c8_;
     unsigned char unknown_1c9_;
     signed char partyLeaderObjectIndex_1ca_;
@@ -200,7 +196,3 @@ extern "C" ARM void FollowPartyMember_020391ac(Struct_020391ac_3* partyMember) {
         SetMotionIfDifferent_02033b68((Struct_02033b68*)partyMember, 0);
 }
 
-void force_emission_of_vector3_copy_assignment_operator(Vector3fix* a)
-{
-    *a = *a;
-}

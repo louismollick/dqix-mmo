@@ -2,13 +2,8 @@
 #include "GameState/GameState.h"
 #include "std_library_functions.h"
 
-#if defined(jpn)
-struct Struct_ov004_021707c8 { void* unknown_4_; void* unknown_8_; void* pAccoladeTable_c_; };
-enum { Enum_ov004_02156a00_12 = 16, Enum_ov004_02156a00_0 = -0xc };
-#else
 struct Struct_ov004_021707c8 { void* unknown_0_; void* unknown_4_; void* unknown_8_; void* pAccoladeTable_c_; };
 enum { Enum_ov004_02156a00_12 = 12, Enum_ov004_02156a00_0 = 0 };
-#endif
 extern Struct_ov004_021707c8 data_ov004_021707c8;
 extern int gSoundEffectManager_02108760;
 

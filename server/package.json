@@ -1,0 +1,7 @@
+{
+  "name": "@dqix/server",
+  "private": true,
+  "type": "module",
+  "dependencies": { "@dqix/rom": "workspace:*" },
+  "scripts": { "typecheck": "tsc -p .", "test": "bun test" }
+}

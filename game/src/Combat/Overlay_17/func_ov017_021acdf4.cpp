@@ -10,13 +10,7 @@
 #include "Graphics/TextureArena.h"
 #include "Resource/GameStrings.h"
 
-#if defined(jpn)
-#define func_0205ec34 func_0205ff20
-#endif
 
-#if defined(jpn)
-#define func_0202ae18 func_0202a9d0
-#endif
 
 
 
@@ -34,15 +28,7 @@ struct Queue_020469f8;
 struct QueueNode_020469f8_2;
 struct Struct_ov003_021638e4_2;
 
-#if defined(jpn)
-struct Struct_02046574_2;
-extern "C" void SetMessageString_02046574(Struct_02046574_2*, int, char*);
-extern "C" void StartMessage_0204500c(void* window, const char* text, int arg2);
-extern "C" char data_ov017_021d7f3b;
-enum { Enum_ov017_021acdf4_17582 = 0x41fe, Enum_ov017_021acdf4_17584 = 0x4200, Enum_ov017_021acdf4_6578 = 0x17e2, Enum_ov017_021acdf4_2456 = 0x868, Enum_ov017_021acdf4_32648 = 0x7cb4, Enum_ov017_021acdf4_32636 = 0x7ca8 };
-#else
 enum { Enum_ov017_021acdf4_17582 = 0x44ae, Enum_ov017_021acdf4_17584 = 0x44b0, Enum_ov017_021acdf4_6578 = 0x19b2, Enum_ov017_021acdf4_2456 = 0x998, Enum_ov017_021acdf4_32648 = 0x7f88, Enum_ov017_021acdf4_32636 = 0x7f7c };
-#endif
 
 struct Struct_ov017_021abba8_2 {
     unsigned char animName_0_;
@@ -87,11 +73,7 @@ struct Struct_ov017_021acdf4 {
     char unknown_2c_[0x14];
     short loadTaskId_40_;
     char unknown_42_[2];
-#if defined(jpn)
-    unsigned char choiceList_44_[0x20c - 0x44];
-#else
     unsigned char choiceList_44_[0x27c - 0x44];
-#endif
     unsigned char unknown_27c_;
     unsigned char unknown_27d_;
     unsigned char isCeilingHit_27e_;
@@ -148,9 +130,7 @@ extern "C" void func_ov017_021b11b0(Struct_ov003_021638e4_2* arg0);
 extern "C" void PrependToQueue_020469f8(Queue_020469f8* queue, QueueNode_020469f8_2* node);
 extern "C" int GetMessageWindow_020421a0(void);
 extern "C" void InitMemberNoun_020e4c74(void* noun, GameObject* member);
-#if !defined(jpn)
 extern "C" void StartMessage_0204500c(void* window, int text, int arg2, int arg3);
-#endif
 extern "C" int GetFollowCamera_020100f8(char* gameState);
 extern "C" void ShakeCamera_0202ea10(unsigned char* camera, int amplitude, int duration);
 extern "C" int GetCameraTargetObjectIndex_020a277c(void* camera);
@@ -463,15 +443,10 @@ extern "C" ARM void UpdateTeleportTask_ov017_021acdf4(Struct_ov017_021acdf4* tas
                 }
             }
             char* messageWindow = (char*)GetMessageWindow_020421a0();
-#if defined(jpn)
-            SetMessageString_02046574((Struct_02046574_2*)messageWindow, 0, *(char**)((char*)gameState->GetUnknownGameObject() + 0x134));
-            StartMessage_0204500c(messageWindow, &data_ov017_021d7f3b, 0);
-#else
             char noun[0xc];
             InitMemberNoun_020e4c74(noun, gameState->GetUnknownGameObject());
             *(char**)messageWindow = noun;
             StartMessage_0204500c(messageWindow, ((int)GetGameString((eGameString)(0x39))), 0, 0xe3);
-#endif
             messageWindow[Enum_ov017_021acdf4_6578] = 0;
             *(int*)(messageWindow + Enum_ov017_021acdf4_2456) = 1;
             unsigned char* camera = (unsigned char*)GetFollowCamera_020100f8((char*)gameState);

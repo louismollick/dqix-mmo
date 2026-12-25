@@ -1,9 +1,6 @@
 #include <globaldefs.h>
 #include "Resource/FontBankLoader.h"
 
-#if defined(jpn)
-extern char data_ov013_02188d20[];
-#endif
 #include "Filesystem/BackgroundLoader.h"
 #include "Memory/SafeAllocator.h"
 #include "NitroSDK/ColorEffects.h"
@@ -58,19 +55,11 @@ struct Struct_ov013_02184d80_3 {
 
 struct Struct_ov013_02184d80_4 {
     SafeAllocator allocator_0_;
-#if defined(jpn)
-    char unknown_14_[0x34 - 0x14];
-#else
     char unknown1_14_[0x38 - 0x14];
-#endif
     Struct_ov013_02184d80_3 windowManager_38_;
     Struct_ov013_02184d80 bgLayers_f4_[2];
     Struct_ov013_02184d80_2 textWindows_134_[3];
-#if defined(jpn)
-    char unknown_3d0_[0x598 - 0x3d0];
-#else
     char unknown_3d4_[0x60c - 0x3d4];
-#endif
     SafeAllocator stringListAllocator_60c_;
     char stringList_620_[0x18];
     unsigned char unknown_638_[4];
@@ -81,9 +70,7 @@ struct Struct_ov013_02184d80_4 {
     bool isInBattle_640_;
     unsigned int unknown_644_;
     int unknown_648_;
-#if !defined(jpn)
     int unknown_64c_;
-#endif
     int loadTaskId_650_;
     void* pCharacterData_654_;
     char* pTextBuffer_658_;
@@ -98,11 +85,7 @@ extern "C" ARM void LoadSkillPointAllocationWindows_ov013_02184d80(Struct_ov013_
     {
         if (allocationWindows->step_63e_ == 0)
         {
-#if defined(jpn)
-            allocationWindows->loadTaskId_650_ = loader->QueueLoadFile(data_ov013_02188d20, NULL);
-#else
             allocationWindows->loadTaskId_650_ = loader->QueueLoadFileInGP2(gSkillPointAllocationStringPath_ov013_02187e00, gSkillPointAllocationStringFileName_ov013_02187e19, NULL);
-#endif
             allocationWindows->step_63e_++;
         }
         else if (allocationWindows->step_63e_ == 1)
@@ -122,11 +105,7 @@ extern "C" ARM void LoadSkillPointAllocationWindows_ov013_02184d80(Struct_ov013_
         else if (allocationWindows->step_63e_ == 2)
         {
             allocationWindows->pTextBuffer_658_ = *(char**)((char*)GetMessageWindow_020421a0()
-#if defined(jpn)
-                + 0x28);
-#else
                 + 0x5c);
-#endif
             BG2CNTSUB = (BG2CNTSUB & ~3) | 1;
             BG0CNTSUB = (BG0CNTSUB & ~3) | 2;
             BG1CNTSUB = (BG1CNTSUB & ~3) | 3;
@@ -153,27 +132,7 @@ extern "C" ARM void LoadSkillPointAllocationWindows_ov013_02184d80(Struct_ov013_
             if (UpdateFontLoad_02094b4c(GetFontLoader_02094a00()))
             {
                 allocationWindows->pTextBuffer_658_ = *(char**)((char*)GetMessageWindow_020421a0()
-#if defined(jpn)
-                + 0x28);
-#else
                 + 0x5c);
-#endif
-#if defined(jpn)
-                ((BGLayer*)((unsigned char*)&allocationWindows->bgLayers_f4_[0]))->ConfigureTextMode(0);
-                allocationWindows->bgLayers_f4_[0].isSubScreen_1c_0_ = 0;
-                allocationWindows->bgLayers_f4_[0].bgIndex_1c_4_ = 1;
-                ((BGLayer*)(&allocationWindows->bgLayers_f4_[0]))->SetPriority(1);
-                ((BGLayer*)((BGLayer_0204b12c*)&allocationWindows->bgLayers_f4_[0]))->AllocateIndexBuffer((SafeAllocator*)(&allocationWindows->allocator_0_));
-                ((BGLayer*)((BGLayer_02020cb8_5*)&allocationWindows->bgLayers_f4_[0]))->SetOffset(0, 0);
-                BG1CNT = (BG1CNT & (3 | 0x40)) | (0x1d << 8);
-                ((BGLayer*)((unsigned char*)&allocationWindows->bgLayers_f4_[1]))->ConfigureTextMode(0);
-                allocationWindows->bgLayers_f4_[1].isSubScreen_1c_0_ = 0;
-                allocationWindows->bgLayers_f4_[1].bgIndex_1c_4_ = 2;
-                ((BGLayer*)(&allocationWindows->bgLayers_f4_[1]))->SetPriority(0);
-                ((BGLayer*)((BGLayer_0204b12c*)&allocationWindows->bgLayers_f4_[1]))->AllocateIndexBuffer((SafeAllocator*)(&allocationWindows->allocator_0_));
-                ((BGLayer*)((BGLayer_02020cb8_5*)&allocationWindows->bgLayers_f4_[1]))->SetOffset(0, 0);
-                BG2CNT = (BG2CNT & (3 | 0x40)) | (0x1e << 8);
-#else
                 Struct_ov013_02184d80* bgLayer = allocationWindows->bgLayers_f4_;
                 for (int i = 0; i < 2; bgLayer++, i++)
                 {
@@ -186,7 +145,6 @@ extern "C" ARM void LoadSkillPointAllocationWindows_ov013_02184d80(Struct_ov013_
                 }
                 BG1CNT = (BG1CNT & (3 | 0x40)) | (0x1d << 8);
                 BG2CNT = (BG2CNT & (3 | 0x40)) | (0x1e << 8);
-#endif
                 ColorEffect_ConfigureAlphaBlend(0x04000050, 2, 1, 0xa, 6);
                 allocationWindows->loadTaskId_650_ = loader->QueueLoadFile(gTopMenuBGPath_ov013_02187e29, NULL);
                 allocationWindows->step_63e_++;
@@ -227,11 +185,7 @@ extern "C" ARM void LoadSkillPointAllocationWindows_ov013_02184d80(Struct_ov013_
                 allocationWindows->windowManager_38_.pBGLayers_98_ = &allocationWindows->bgLayers_f4_[0];
                 allocationWindows->windowManager_38_.bgLayerCount_b2_ = 2;
                 SetTextWindowArray_0205cf78((TextWindowManager_0205cf78*)&allocationWindows->windowManager_38_, (TextWindow_0205cf78_2*)allocationWindows->textWindows_134_, 3);
-    #if defined(jpn)
-            allocationWindows->loadTaskId_650_ = loader->QueueLoadFile(data_ov013_02188d20, NULL);
-#else
             allocationWindows->loadTaskId_650_ = loader->QueueLoadFileInGP2(gSkillPointAllocationStringPath_ov013_02187e00, gSkillPointAllocationStringFileName_ov013_02187e19, NULL);
-#endif
                 allocationWindows->step_63e_++;
             }
         }

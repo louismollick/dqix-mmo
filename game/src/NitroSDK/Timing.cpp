@@ -4,22 +4,9 @@
 #include <globaldefs.h>
 #include <asmhacks.h>
 
-#if defined(jpn)
-#define func_020c9be0 func_020cb6ac
-#endif
 
-#define TIMER_N_COUNTER(n) (*(volatile unsigned short*)(0x04000100 + 4 * (n)))
-#define TIMER_N_CONTROL(n) (*(volatile unsigned short*)(0x04000102 + 4 * (n)))
 
-#define TIMER_CONTROL_FLAGS_START (1 << 7)
-#define TIMER_CONTROL_FLAGS_ENABLE_IRQ_ON_OVERFLOW (1 << 6)
-#define TIMER_CONTROL_FLAGS_COUNT_UP (1 << 2)
-#define TIMER_CONTROL_FLAGS_PRESCALE_1X (0 << 0)
-#define TIMER_CONTROL_FLAGS_PRESCALE_64X (1 << 0)
-#define TIMER_CONTROL_FLAGS_PRESCALE_256X (2 << 0)
-#define TIMER_CONTROL_FLAGS_PRESCALE_1024X (3 << 0)
 
-#define INTERRUPT_REQUEST_FLAGS (*(volatile unsigned int*)0x04000214)
 
 
 extern "C"
@@ -33,80 +20,13 @@ void MarkAlarmInitializationFlagBit(int bit)
     data_02111634 |= (1 << bit);
 }
 
-void Initialize64BitTimer()
-{
-    if (data_02111638.isInitialized)
-        return;
-
-    data_02111638.isInitialized = true;
-    MarkAlarmInitializationFlagBit(0);
-    data_02111638.numTimerOverflows = 0;
-    TIMER_N_CONTROL(0) = 0;
-    TIMER_N_COUNTER(0) = 0;
-    TIMER_N_CONTROL(0) = TIMER_CONTROL_FLAGS_START | TIMER_CONTROL_FLAGS_ENABLE_IRQ_ON_OVERFLOW | TIMER_CONTROL_FLAGS_PRESCALE_64X;
-
-    SetInterruptHandler(IRQ_MASK_TIMER_0_OVERFLOW, &On16BitTimerOverflow);
-    EnableSpecificInterrupts(IRQ_MASK_TIMER_0_OVERFLOW);
-    data_02111638.reloadTimerOnNextInterrupt = false;
-}
-
 int Is64BitTimerInitialized()
 {
     return data_02111638.isInitialized;
 }
 
-void On16BitTimerOverflow(int)
-{
-    data_02111638.numTimerOverflows++;
-    if (data_02111638.reloadTimerOnNextInterrupt)
-    {
-        TIMER_N_CONTROL(0) = 0;
-        TIMER_N_COUNTER(0) = 0;
-        TIMER_N_CONTROL(0) = TIMER_CONTROL_FLAGS_START | TIMER_CONTROL_FLAGS_ENABLE_IRQ_ON_OVERFLOW | TIMER_CONTROL_FLAGS_PRESCALE_64X;
-        
-        data_02111638.reloadTimerOnNextInterrupt = false;
-    }
-    SetTimerOverflowCallback(0, &On16BitTimerOverflow, 0);
-}
-
-uint64_t GetCurrentTimestamp()
-{
-    int priorState = DisableIRQInterrupts();
-    volatile unsigned short lowBits = TIMER_N_COUNTER(0);
-
-    volatile uint64_t highBits = data_02111638.numTimerOverflows & 0xffffffffffff;
-    if ((INTERRUPT_REQUEST_FLAGS & IRQ_MASK_TIMER_0_OVERFLOW) && !(lowBits & 0x8000))
-        highBits++;
-
-    SetIRQInterruptState(priorState);
-    return (highBits << 16) | lowBits;
-}
-
-unsigned short GetMain16BitTimerCounter()
-{
-    return TIMER_N_COUNTER(0);
-}
-
-static inline unsigned short ComputeCounterValue(int64_t timeRemaining)
-{
-    if (timeRemaining < 0)
-        return 0xfffe;
-    else if (timeRemaining < 0x10000)
-        return ~(timeRemaining);
-    return 0;
-}
-
-void MarkNextAlarmToSound(Alarm *timing)
-{
-    uint64_t now = GetCurrentTimestamp();
-    TIMER_N_CONTROL(1) = 0;
-    int64_t timeRemaining = timing->alarmTime - now;
-    SetTimerOverflowCallback(1, &Timer1OverflowInterruptRoutine, 0);
-    unsigned short counterValue = ComputeCounterValue(timeRemaining);
-    TIMER_N_COUNTER(1) = counterValue;
-    TIMER_N_CONTROL(1) = TIMER_CONTROL_FLAGS_START | TIMER_CONTROL_FLAGS_ENABLE_IRQ_ON_OVERFLOW | TIMER_CONTROL_FLAGS_PRESCALE_64X;
-    EnableSpecificInterrupts(IRQ_MASK_TIMER_1_OVERFLOW);
-}
+/** Nothing to set: the idle context looks at the first alarm (host/os.cpp). */
+void MarkNextAlarmToSound(Alarm*) {}
 
 void InitializeActiveAlarmList()
 {
@@ -250,25 +170,13 @@ void CancelAlarm(Alarm *alarm)
     SetIRQInterruptState(priorState);
 }
 
-#ifdef __MWERKS__
-asm void Timer1OverflowInterruptRoutine(int)
-{
-    stmdb sp!, {r0, lr}
-    bl HandleTimer1Overflow
-    ldmia sp!, {r0, lr}
-    bx lr
-}
-#else
 void Timer1OverflowInterruptRoutine(int)
 {
     HandleTimer1Overflow();
 }
-#endif
 
 void HandleTimer1Overflow()
 {
-    TIMER_N_CONTROL(1) = 0;
-    DisableSpecificInterrupts(IRQ_MASK_TIMER_1_OVERFLOW);
     DTCM_DATA_INTERRUPTS_FIRED |= IRQ_MASK_TIMER_1_OVERFLOW;
     uint64_t now = GetCurrentTimestamp();
 

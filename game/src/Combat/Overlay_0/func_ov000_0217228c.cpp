@@ -35,26 +35,14 @@ extern "C" ARM void RefreshPartyMemberPanelOrder_ov000_0217228c(struct Struct_ov
             }
         }
     }
-#if defined(jpn)
-    signed char ownPartyOrder[4];
-#else
     unsigned char ownPartyOrder[4];
-#endif
     unsigned char lineUpMemberCount = 0;
     int ownMemberCount = GetOwnPartyOrder_02011494((char*)gameState, ownPartyOrder);
     for (int i = 0; i < 4; i++) {
-#if defined(jpn)
-        if (i < ownMemberCount) {
-            battleUI->partyOrder_70_[i] = ownPartyOrder[i];
-        } else {
-            battleUI->partyOrder_70_[i] = -1;
-        }
-#else
         battleUI->partyOrder_70_[i] = -1;
         if (i < ownMemberCount) {
             battleUI->partyOrder_70_[i] = ownPartyOrder[i];
         }
-#endif
         void* panel = FindPartyMemberPanel_ov000_02161318(battleUI, battleUI->partyOrder_70_[i]);
         if (panel != NULL && IsPanelShown_ov000_0217f5dc(panel) != 0) {
             lineUpMemberCount++;

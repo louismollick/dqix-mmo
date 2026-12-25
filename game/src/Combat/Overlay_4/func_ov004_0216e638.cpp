@@ -1,9 +1,5 @@
 #include <globaldefs.h>
-#if defined(jpn)
-enum { Enum_ov004_0216e638_2506 = 0x7fb, Enum_ov004_0216e638_16 = 0xc, Enum_ov004_0216e638_2 = 0 };
-#else
 enum { Enum_ov004_0216e638_2506 = 0x9ca, Enum_ov004_0216e638_16 = 0x10, Enum_ov004_0216e638_2 = 2 };
-#endif
 #include "GameState/GameState.h"
 #include "Graphics/BGLayer.h"
 
@@ -20,11 +16,7 @@ extern "C" void AddMenuTextLabel_ov004_0216afb0(void* menu, int id, int heapId, 
 extern "C" int SetMenuGridFirstColumnCell_ov004_0216b2c8(void* menu, int gridId, int objectId, int row);
 
 extern "C" void* FindMenuObjectById_ov023_021f6880(void*, int);
-#if defined(jpn)
 extern "C" int func_ov023_021f6f10(void* arg0);
-#else
-extern "C" int func_ov024_021f6f10(void* arg0);
-#endif
 extern "C" void* GetMenuObjectBGLayer_ov023_021f79e4(void* object);
 struct BGLayer_02020cb8_5;
 
@@ -73,20 +65,12 @@ extern "C" ARM int func_ov004_0216e638(void* arg0) {
     for (int var3 = 0; var3 < 2; var3 = var3 + 1) {
         void* var4 = FindMenuObjectById_ov023_021f6880(var2, var3 + 0x65);
         if (!var4) continue;
-#if defined(jpn)
         if (func_ov023_021f6f10(var4) != 2) continue;
-#else
-        if (func_ov024_021f6f10(var4) != 2) continue;
-#endif
         ((BGLayer*)((struct BGLayer_02020cb8_5*)GetMenuObjectBGLayer_ov023_021f79e4(var4)))->SetOffset(2, 4);
 
         void* var5 = FindMenuObjectById_ov023_021f6880(var2, var3 + 0x4b0);
         if (!var5) continue;
-#if defined(jpn)
         if (func_ov023_021f6f10(var5) != 8) continue;
-#else
-        if (func_ov024_021f6f10(var5) != 8) continue;
-#endif
 
         Struct_ov004_0216e638 var6 = ((Struct_ov004_0216e638_2*)var5)->inline_ov004_0216e638_52();
         var6.unknown_0_ = var6.unknown_0_ - 0x2000;

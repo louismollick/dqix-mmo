@@ -17,11 +17,7 @@ struct Struct_ov017_021cff0c {
 
 // USA: func_ov017_021cff0c
 extern "C" ARM void func_ov017_021cff0c(int arg0, Struct_ov017_021cff0c* arg1, GameState* arg2, int arg3, struct LocalWireless_0202c1a4* arg4) {
-#if defined(jpn)
- enum {Enum_ov017_021cff0c_1744=0x4c0};
-#else
  enum {Enum_ov017_021cff0c_1744=0x6d0};
-#endif
 	signed char var0 = GetOwnProtagonistObjectIndex_0202c1a4(arg4);
 	if (arg1->unknown_4_ != var0) {
 		return;

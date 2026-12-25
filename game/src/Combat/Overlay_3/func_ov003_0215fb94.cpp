@@ -1,26 +1,15 @@
 #include <globaldefs.h>
 #include "Combat/MenuNodeChain.h"
-#if defined(jpn)
-enum { Enum_ov003_0215fb94_552 = 0x110 };
-enum { Enum_ov003_0215fb94_208 = 0x10 };
-enum { Enum_ov003_0215fb94_2456 = 0x868 };
-enum { Enum_ov003_0215fb94_728 = 0x228 };
-enum { Enum_ov003_0215fb94_742 = 0x236 };
-#else
 enum { Enum_ov003_0215fb94_552 = 0x228 };
 enum { Enum_ov003_0215fb94_208 = 0xd0 };
 enum { Enum_ov003_0215fb94_2456 = 0x998 };
 enum { Enum_ov003_0215fb94_728 = 0x2d8 };
 enum { Enum_ov003_0215fb94_742 = 0x2e6 };
-#endif
 #include "Filesystem/BackgroundLoader.h"
 #include "Memory/SafeAllocator.h"
 #include "Resource/Brightness.h"
 #include "NitroSDK/Cache.h"
 
-#if defined(jpn)
-#define func_020d6c00 func_020d8608
-#endif
 
 struct GlobalFlags_02038598_4;
 struct BGControlSave_02074bd0;

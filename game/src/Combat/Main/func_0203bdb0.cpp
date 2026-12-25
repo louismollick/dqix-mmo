@@ -1,11 +1,6 @@
 #include <globaldefs.h>
-#if defined(jpn)
-enum { Enum_0203bdb0_1312 = 0x620 };
-enum { Enum_0203bdb0_4 = 0 };
-#else
 enum { Enum_0203bdb0_1312 = 0x520 };
 enum { Enum_0203bdb0_4 = 4 };
-#endif
 
 #include "NitroSDK/DMA.h"
 

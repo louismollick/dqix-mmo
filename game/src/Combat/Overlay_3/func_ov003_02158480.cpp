@@ -1,9 +1,6 @@
 #include <globaldefs.h>
 #include "GameState/GameState.h"
 
-#if defined(jpn)
-#define func_02053c6c func_02054fe4
-#endif
 
 struct Struct_ov003_02158334_2;
 
@@ -12,11 +9,7 @@ struct Struct_ov003_02158334_3 {
     Struct_ov003_02158334_2* pMenuLayout_18_;
     char unknown_1c_[0x20 - 0x1c];
     int* pVocations_20_;
-#if defined(jpn)
-    char unknown_24_[0x1ee - 0x24];
-#else
     char unknown1_24_[0x1f2 - 0x24];
-#endif
     unsigned char unknown_1f2_[4];
     unsigned char unknown_1f6_;
     signed char memberIndex_1f7_;
@@ -56,9 +49,7 @@ extern "C" ARM void ShowAbbeyVocationList_ov003_02158480(Struct_ov003_02158334_3
     HideMenuLayoutWindowTexts_02080b54(menuLayout, 6);
     SetMenuLayoutWindowTextsUnselectable_02080608(menuLayout, 6);
     ShowMenuLayoutText_02080b40(menuLayout, 0x43);
-#if !defined(jpn)
     CenterMenuLayoutText_0208108c(menuLayout, 0x43);
-#endif
 
     int vocationCount = CountAbbeyVocations_ov003_0215570c((Struct_ov003_0215570c*)abbey);
     int sizeWindowId = -1;
@@ -96,11 +87,7 @@ extern "C" ARM void ShowAbbeyVocationList_ov003_02158480(Struct_ov003_02158334_3
                     short nameTextX, nameTextY, nameTextWidth, nameTextHeight;
                     GetMenuLayoutTextOffset_02080828(menuLayout, vocationNameTextId, &nameTextX, &nameTextY);
                     GetMenuLayoutTextSize_020808c8(menuLayout, vocationNameTextId, &nameTextWidth, &nameTextHeight);
-#if defined(jpn)
-                    SetMenuLayoutTextOffset_02080854(menuLayout, revocationTextId, (short)(nameTextX + nameTextWidth + 1), (short)(nameTextY + 2));
-#else
                     SetMenuLayoutTextOffset_02080854(menuLayout, revocationTextId, (short)(nameTextX + nameTextWidth + 1), nameTextY);
-#endif
                     ShowMenuLayoutText_02080b40(menuLayout, revocationTextId);
                     SetMenuLayoutTextStringById_02080fe0(menuLayout, revocationTextId, revocationStringId);
                     SetMenuLayoutTextColor_02080cc0((MenuLayout_02080cc0*)menuLayout, revocationTextId, color);

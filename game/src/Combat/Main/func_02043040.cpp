@@ -2,14 +2,8 @@
 #include "Resource/MessageSystem.h"
 #include "Resource/MessageUpdate.h"
 
-#if defined(jpn)
-extern "C" void func_02041bbc(Struct_0204166c* arg0);
-#define func_020416c0 func_02041bbc
-enum { Enum_02043040_0 = 14 };
-#else
 extern "C" void func_020416c0(Struct_0204166c* arg0);
 enum { Enum_02043040_0 = 0 };
-#endif
 
 // USA: func_02043040
 extern "C" ARM void func_02043040(MessageWindow_02021b84* arg0) {

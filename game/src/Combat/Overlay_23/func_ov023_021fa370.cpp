@@ -24,11 +24,7 @@ struct Struct_ov023_021fa370_2 {
     char unknown_0_[0x10];
     char* pFileName_10_;
     char unknown_14_[0x28 - 0x14];
-#if defined(jpn)
-
-#else
     char* pArchiveFileName_28_;
-#endif
 
     char unknown_2c_[0x2c - 0x2c];
     unsigned char genderMode_2c_;
@@ -40,11 +36,7 @@ struct Struct_ov023_021fa370_3 {
 };
 
 struct Struct_ov023_021fa370_4 {
-#if defined(jpn)
-    char unknown_0_[0x144];
-#else
     char unknown1_0_[0x150];
-#endif
 
     struct Struct_ov023_021fa370* pPartyMemberData_150_;
 };
@@ -76,17 +68,12 @@ extern "C" ARM int QueueStringListMenuObjectLoad_ov023_021fa370(struct Struct_ov
         gender = 1;
     }
 
-#if defined(jpn)
-    sprintf(fileName, object->pFileName_10_, gender);
-
-#else
     if (object->pArchiveFileName_28_ != 0) {
         sprintf(fileName, object->pArchiveFileName_28_, gender);
     } else {
         sprintf(fileName, object->pFileName_10_, gender);
     }
 
-#endif
     __clear(path, 0x40);
     if (strncmp(path, gDataPathPrefix_ov023_021feb30, 5) != 0) {
         strcpy(path, gDataPathPrefix_ov023_021feb30);
@@ -95,10 +82,6 @@ extern "C" ARM int QueueStringListMenuObjectLoad_ov023_021fa370(struct Struct_ov
 
     {
         int queuedTaskId;
-#if defined(jpn)
-        queuedTaskId = ((BackgroundLoader*)(loaderAddress))->QueueLoadFile(path, (SafeAllocator*)0);
-
-#else
         if (object->pArchiveFileName_28_ != 0) {
             memset(fileName, 0, 0x20);
             sprintf(fileName, object->pFileName_10_, gender);
@@ -107,7 +90,6 @@ extern "C" ARM int QueueStringListMenuObjectLoad_ov023_021fa370(struct Struct_ov
             queuedTaskId = ((BackgroundLoader*)(loaderAddress))->QueueLoadFile((const char*)((int)path), (SafeAllocator*)(0));
         }
 
-#endif
         SetMenuLoadTaskId_ov023_021f6bb0(objectList, queuedTaskId);
     }
     return 1;

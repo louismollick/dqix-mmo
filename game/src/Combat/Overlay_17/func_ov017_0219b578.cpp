@@ -5,11 +5,7 @@ extern "C" void SetSPRSpritePosition_0203a46c(struct SPRSprite_0203a46c* sprite,
 
 // USA: func_ov017_0219b578
 extern "C" ARM void func_ov017_0219b578(char* arg0, int arg1, int arg2) {
-#if defined(jpn)
-    struct SPRSprite_0203a46c* var0 = *(struct SPRSprite_0203a46c**)(arg0 + 0x3000 + 0x420);
-#else
     struct SPRSprite_0203a46c* var0 = *(struct SPRSprite_0203a46c**)(arg0 + 0x3000 + 0x630);
-#endif
     if (var0 == 0) {
         return;
     }

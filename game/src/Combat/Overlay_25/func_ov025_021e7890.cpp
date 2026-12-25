@@ -3,16 +3,9 @@
 #include "GameState/GameState.h"
 #include "Resource/GameResources.h"
 
-#if defined(jpn)
-#define func_ov017_021b8478 func_ov017_021b8988
-#endif
 
 struct Struct_ov025_021e7890_3 {
-#if defined(jpn)
-    char unknown_0_[0x508];
-#else
     char unknown1_0_[0x718];
-#endif
     void* pBattleManager_718_;
 };
 struct Struct_ov025_021e7890_4 {
@@ -83,10 +76,6 @@ extern "C" void ArrangeEnemyLineup_ov000_021677fc(void* battleScene);
 extern "C" void MoveAllCombatantsToLineupPositions_ov000_02167e6c(unsigned char*);
 struct Vector3i;
 
-#if defined(jpn)
-#define data_ov025_021eef18 data_ov025_021ef200
-#define data_ov025_021eef30 data_ov025_021ef218
-#endif
 extern const unsigned short data_ov025_021eef18[5];
 extern const unsigned short data_ov025_021eef30[7];
 
@@ -171,7 +160,3 @@ extern "C" ARM int RunBACTMergeSlimesCommand_ov025_021e7890(int command, Struct_
     return 1;
 }
 
-void force_emission_of_vector3_copy_assignment_operator(Vector3fix* a)
-{
-    *a = *a;
-}

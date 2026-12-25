@@ -28,7 +28,7 @@ extern "C" ARM int AppendBACTLoadFileCommand_ov000_0216a4c8(struct Struct_0201c3
     var0->opcode_0_ = 0;
     var0->pNext_4_ = 0;
     var0->opcode_0_ = 0x12;
-    char* var1 = (char*)(extern void*)((Script::Parameter*)params)->ToString();
+    char* var1 = (char*)(void*)((Script::Parameter*)params)->ToString();
     var0->pFileName_8_ = (char*)gBACTParseState_ov000_02184264.pAllocator_8_->Allocate(strlen(var1) + 1);
     strcpy(var0->pFileName_8_, var1);
     char* var2 = strstr(var0->pFileName_8_, gPacExtension_ov000_02183fbc);

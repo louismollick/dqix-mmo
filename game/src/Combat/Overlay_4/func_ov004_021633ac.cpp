@@ -1,10 +1,6 @@
 #include <globaldefs.h>
 
-#if defined(jpn)
-enum { Enum_ov004_021633ac_96 = 0x5c, Enum_ov004_021633ac_24 = 0x17 };
-#else
 enum { Enum_ov004_021633ac_96 = 0x60, Enum_ov004_021633ac_24 = 0x18 };
-#endif
 
 #include "std_library_functions.h"
 #include "Memory/SafeAllocator.h"

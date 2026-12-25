@@ -16,21 +16,9 @@
 #include "Resource/StringList.h"
 #include "NitroSDK/Graphics3D/Graphics3D.h"
 
-#if defined(jpn)
-#define func_020d6c00 func_020d8608
-#endif
 
-#if defined(jpn)
-#define func_0203bd08 func_0203b760
-#endif
 
-#if defined(jpn)
-#define func_02012da4 func_02012b6c
-#endif
 
-#if defined(jpn)
-#define func_020c51dc func_020c6ca8
-#endif
 
 
 struct SpriteAnimationList_02043368 {
@@ -117,10 +105,6 @@ extern "C" void SetTitleState_02012010(void* gameState, int state);
 
 void* LoadFileIntoMemory(const char* path, void* buffer, unsigned int* outLength);
 
-#if defined(jpn)
-#define data_ov019_0218c294 data_ov019_0218ce7c
-#define data_ov019_0218c2a0 data_ov019_0218ce88
-#endif
 extern unsigned char g_fileScratchSpace[0x30000] __attribute__((aligned(4)));
 extern AllocatorUnion gMainHeap_02114e20;
 extern char gMusicManager_02109bf4[];
@@ -132,18 +116,7 @@ extern char gPenSpritePath_ov019_0218c2fe[];
 extern Vector3fix data_ov019_0218c294;
 extern Vector3fix data_ov019_0218c2a0;
 
-#if defined(jpn)
-struct StringList_02072a68_2;
-struct StringList_020727d8;
-struct Struct_02013fb4;
-extern "C" void* FindStringInList_02072a68(struct StringList_02072a68_2* stringList, int stringId);
-extern "C" void ResetStringList_020727d8(struct StringList_020727d8* stringList);
-extern "C" void LoadStringList_020728ac(int stringList, int allocator, struct Struct_02013fb4* scriptData, int scriptSize, int idFilter, unsigned short idFilterCount, unsigned char skippedStringCount);
-extern char gErrorScreenStringPath_ov019_jpn_0218ceb8[];
-enum { Enum_ov019_0218b5a8_24 = 0x8, Enum_ov019_0218b5a8_728 = 0x228 };
-#else
 enum { Enum_ov019_0218b5a8_24 = 0x18, Enum_ov019_0218b5a8_728 = 0x2d8 };
-#endif
 
 struct Struct_ov019_0218b5a8 {
     char unknown_0_[0x28];
@@ -166,11 +139,7 @@ struct Struct_ov019_0218b5a8 {
 };
 
 static inline void inline_ov019_0218b5a8(MessageWindow_02021b84* arg0, Struct_ov019_0218b5a8* arg1, int arg2) {
-#if defined(jpn)
-    StartMessage_0204500c(arg0, (const char*)FindStringInList_02072a68((struct StringList_02072a68_2*)arg1->stringList_34_, arg2), 0);
-#else
     StartMessage_0204500c(arg0, ((StringList*)((Struct_0201099c_3*)arg1->stringList_34_))->GetString(arg2), 0, 0xe3);
-#endif
 }
 
 static inline void inline_ov016_0218b5c4(int arg0) {
@@ -309,14 +278,6 @@ extern "C" ARM void RunErrorScreen_ov019_0218b5a8(Struct_ov019_0218b5a8* gameRes
     func_0202ad30();
     LoadScreenBufferToMainBG1_0202adf0();
     *(int*)((char*)messageWindow + Enum_ov019_0218b5a8_728) = 0;
-#if defined(jpn)
-    if (LoadFileIntoMemory(gErrorScreenStringPath_ov019_jpn_0218ceb8, g_fileScratchSpace, &length) == NULL) {
-        BackgroundLoader::RemoveLockGlobal();
-        return;
-    }
-    ResetStringList_020727d8((struct StringList_020727d8*)gameResources->stringList_34_);
-    LoadStringList_020728ac((int)gameResources->stringList_34_, (int)&allocator, (struct Struct_02013fb4*)g_fileScratchSpace, length, 0, 0, 0);
-#else
     void* stringFile = ExtractFileFromGP2((const char*)(gErrorScreenStringPath_ov019_0218c2d8), (const char*)(gErrorScreenStringFileName_ov019_0218c2ed), (unsigned int*)(&length));
     if (stringFile == NULL) {
         BackgroundLoader::RemoveLockGlobal();
@@ -324,7 +285,6 @@ extern "C" ARM void RunErrorScreen_ov019_0218b5a8(Struct_ov019_0218b5a8* gameRes
     }
     ((StringList*)((StringTable_0201099c_14*)gameResources->stringList_34_))->Reset();
     ((StringList*)(gameResources->stringList_34_))->LoadFromMemory((SafeAllocator*)(&allocator), (const void*)(stringFile), length);
-#endif
     BackgroundLoader::RemoveLockGlobal();
 
     int state = 0;

@@ -9,15 +9,7 @@
 #include "Resource/GameResources.h"
 #include "NitroSDK/Memory.h"
 
-#if defined(jpn)
-#define func_020d6c00 func_020d8608
-#endif
 
-#if defined(jpn)
-#define data_020efb44 data_020efa34
-#define data_020efb4e data_020efa3e
-#define data_020efb5a data_020efa4a
-#endif
 
 static inline fix32_t inline_02038598(fix32_t arg0, fix32_t arg1) {
     return ((long long)arg0 * arg1 + 0x800LL) >> 12;
@@ -25,11 +17,7 @@ static inline fix32_t inline_02038598(fix32_t arg0, fix32_t arg1) {
 
 struct Struct_02038598_6 {
     GameObject gameObject_0_;
-#if defined(jpn)
-    char unknown_13c_[0x1be - 0x13c];
-#else
     char unknown1_13c_[0x1ca - 0x13c];
-#endif
     signed char partyLeaderObjectIndex_1ca_;
     char unknown_1cb_[0x252 - 0x1cb];
     unsigned char isControllable_252_;

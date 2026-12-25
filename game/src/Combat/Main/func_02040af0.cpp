@@ -15,10 +15,6 @@ extern "C" ARM void SetNPCFacing_02040af0(NPC_0203dce4* npc, int angle) {
         return;
     }
     if (npc->pGameObject_1c_) {
-#if defined(jpn)
-        *(int*)((char*)npc->pGameObject_1c_ + 0x2c8) = angle;
-#else
         *(int*)((char*)npc->pGameObject_1c_ + 0x2d4) = angle;
-#endif
     }
 }

@@ -3,17 +3,8 @@
 #include "GameState/GameState.h"
 #include "Resource/Brightness.h"
 
-#if defined(jpn)
-#define func_020d6c00 func_020d8608
-#endif
 
-#if defined(jpn)
-#define func_020a1df8 func_020a3b70
-#endif
 
-#if defined(jpn)
-#define func_02046708 func_02047528
-#endif
 #define REG_DISPCNT (*(volatile unsigned int*)0x04000000)
 struct Struct_02018300_3 { char unknown_0_[0xb2]; short moveSpeed_b2_; };
 struct GlobalFlags_02012de8;
@@ -23,13 +14,8 @@ struct Struct_ov017_021a5600 {
     char unknown_1_[3];
     int mainCursorIndex_4_, miscCursorIndex_8_;
 };
-#if defined(jpn)
-enum { Enum_ov017_021a5600_76 = 0x34, Enum_ov017_021a5600_9532 = 0x2364,
-       Enum_ov017_021a5600_9552 = 0x2378, Enum_ov017_021a5600_173456 = 0x293b8, Enum_ov017_021a5600_179632 = 0x2abd8 };
-#else
 enum { Enum_ov017_021a5600_76 = 0x4c, Enum_ov017_021a5600_9532 = 0x253c,
        Enum_ov017_021a5600_9552 = 0x2550, Enum_ov017_021a5600_173456 = 0x2a590, Enum_ov017_021a5600_179632 = 0x2bdb0 };
-#endif
 struct Struct_ov017_021a5600_2 {
     unsigned char unknown_0_, isFinished_1_;
     char unknown_2_[6];

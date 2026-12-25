@@ -1,19 +1,10 @@
 #include <globaldefs.h>
-#if defined(jpn)
-enum {
-    Enum_ov003_02177550_2204 = 0x818
-};
-enum {
-    Enum_ov003_02177550_4163 = 0xfbf
-};
-#else
 enum {
     Enum_ov003_02177550_2204 = 0x89c
 };
 enum {
     Enum_ov003_02177550_4163 = 0x1043
 };
-#endif
 #include "GameState/GameState.h"
 
 struct MenuLayout_0207fdcc_2;
@@ -37,11 +28,7 @@ extern "C" int GetEquipRestrictions_020dd4c4(int memberIndex, void *item);
 extern "C" int func_ov003_021753a0(void *arg0, int arg1, void *arg2, void *arg3);
 extern "C" void OpenMenuLayoutWindow_020813ec(void *menuLayout, int windowId);
 
-#if defined(jpn)
-extern int data_ov003_0217e3ac[];
-#else
 extern int gItemCategoryEquipmentSlots_ov003_0217fb3c[];
-#endif
 
 struct Struct_ov003_02177550 {
     char unknown_0_[4];
@@ -83,9 +70,7 @@ extern "C" ARM void ShowShopMemberEquipComparison_ov003_02177550(Struct_ov003_02
     SetMenuLayoutWindowPalette_02080c68(menuLayout, 0xf, 0);
     ShowMenuLayoutWindowTexts_02080bac(menuLayout, 0xf);
     SetMenuLayoutTextString_02080f8c((struct MenuLayout_02080f8c *) menuLayout, 0x70, item->pName_4_);
-#if !defined(jpn)
     CapitalizeMenuLayoutText_020805f4(menuLayout, 0x70);
-#endif
     int restrictions         = GetEquipRestrictions_020dd4c4(shop->memberIndex_1043_, item);
     unsigned int comparedStat = item->comparedStat_c_7_;
     if (comparedStat != 0) {
@@ -102,11 +87,7 @@ extern "C" ARM void ShowShopMemberEquipComparison_ov003_02177550(Struct_ov003_02
         HideMenuLayoutText_02080b2c(menuLayout, 0x15a);
     } else {
         SetMenuLayoutTextColor_02080cc0((struct MenuLayout_02080cc0 *) menuLayout, 0x75, 0xf);
-#if defined(jpn)
-        int slot = data_ov003_0217e3ac[item->category_8_0_];
-#else
         int slot = gItemCategoryEquipmentSlots_ov003_0217fb3c[item->category_8_0_];
-#endif
         if (slot < 0) {
             return;
         }

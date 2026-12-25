@@ -1,18 +1,5 @@
 #include <globaldefs.h>
 #include "Combat/MenuNodeChain.h"
-#if defined(jpn)
-enum { Enum_ov003_021549a8_728 = 0x228 };
-enum { Enum_ov003_021549a8_732 = 0x22c };
-enum { Enum_ov003_021549a8_742 = 0x236 };
-enum { Enum_ov003_021549a8_743 = 0x237 };
-enum { Enum_ov003_021549a8_2456 = 0x868 };
-enum { Enum_ov003_021549a8_352 = 0x15c };
-enum { Enum_ov003_021549a8_464 = 0x1cc };
-enum { Enum_ov003_021549a8_468 = 0x1d0 };
-enum { Enum_ov003_021549a8_516 = 0x200 };
-enum { Enum_ov003_021549a8_520 = 0x204 };
-enum { Enum_ov003_021549a8_524 = 0x208 };
-#else
 enum { Enum_ov003_021549a8_728 = 0x2d8 };
 enum { Enum_ov003_021549a8_732 = 0x2dc };
 enum { Enum_ov003_021549a8_742 = 0x2e6 };
@@ -24,7 +11,6 @@ enum { Enum_ov003_021549a8_468 = 0x1d4 };
 enum { Enum_ov003_021549a8_516 = 0x204 };
 enum { Enum_ov003_021549a8_520 = 0x208 };
 enum { Enum_ov003_021549a8_524 = 0x20c };
-#endif
 #include "Filesystem/BackgroundLoader.h"
 #include "Memory/SafeAllocator.h"
 #include "NitroSDK/Cache.h"

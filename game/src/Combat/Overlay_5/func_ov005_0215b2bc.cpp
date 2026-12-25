@@ -5,11 +5,7 @@
 #include "Input/Input.h"
 
 struct Struct_ov005_0215b2bc_2 {
-#if defined(jpn)
-    char unknown_0_[0x4f8];
-#else
     char unknown1_0_[0x4fc];
-#endif
     int memberIndex_4fc_;
 };
 
@@ -51,11 +47,7 @@ struct Struct_ov005_0215b2bc {
 
 struct Struct_ov000_0217ab8c {
     char unknown_0_[0xd90];
-#if defined(jpn)
-    char unknown_d90_[0x196c - 0xd90];
-#else
     char unknown1_d90_[0x19f4 - 0xd90];
-#endif
     char keyCursor_19f4_[0x2d90 - 0x19f4];
     Struct_ov005_02153ba4 itemSlots_2d90_[24];
     char unknown_3030_[0x3d78 - 0x2d90 - sizeof(Struct_ov005_02153ba4) * 24];

@@ -1,10 +1,6 @@
 #include <globaldefs.h>
 
-#if defined(jpn)
-#define REGION_OFFSET_0 0x488
-#else
 #define REGION_OFFSET_0 0x448
-#endif
 
 
 extern "C" void RefreshPartyMemberPanelCommandText_ov000_02170db0(void* panel);

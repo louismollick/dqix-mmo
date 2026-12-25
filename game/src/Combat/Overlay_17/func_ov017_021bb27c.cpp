@@ -4,17 +4,8 @@
 #include "NitroSDK/Memory/AllocatorUnion.h"
 #include "Resource/Brightness.h"
 
-#if defined(jpn)
-#define func_020d6c00 func_020d8608
-#endif
 
-#if defined(jpn)
-#define func_0202ae18 func_0202a9d0
-#endif
 
-#if defined(jpn)
-#define func_02012da4 func_02012b6c
-#endif
 
 struct Struct_02033fdc;
 struct Struct_02033b58;
@@ -24,20 +15,12 @@ struct Queue_02038598_5;
 struct Struct_ov017_021bb27c_2 {
     Object3D unknown_0_; char unknown_ac_[0x15]; unsigned char unknown_c1_0_:2, unknown_c1_2_:6;
     char unknown_c2_[0x1e]; unsigned char unknown_e0_;
-#if defined(jpn)
-    char unknown_e1_[0x180 - 0xe1];
-#else
     char unknown1_e1_[0x18c - 0xe1];
-#endif
     unsigned int unknown_18c_;
 };
 struct Struct_ov017_021bb27c_3 { char unknown_0_[0xf78]; unsigned char unknown_f78_[4], unknown_f7c_; };
 struct Struct_ov017_021bb27c_4 {
-#if defined(jpn)
-    char unknown_0_[0x2816];
-#else
     char unknown1_0_[0x27d6];
-#endif
     unsigned short unknown_27d6_;
 };
 struct Struct_ov017_021bb27c_5 { unsigned short unknown_0_; unsigned char unknown_2_; char unknown_3_[0xb]; unsigned char unknown_e_; };
@@ -45,11 +28,7 @@ struct Struct_ov017_021bb27c_6 { unsigned short unknown_0_; unsigned char unknow
 struct Struct_ov017_021bb27c_7 {
     char unknown_0_[8]; unsigned short unknown_8_, state_a_; char unknown_c_[5]; unsigned char unknown_11_, isSentToGuests_12_;
     char unknown_13_[3]; unsigned short unknown_16_, syncEventId_18_;
-#if defined(jpn)
-    char unknown_1a_[0x78 - 0x1a];
-#else
     char unknown1_1a_[0x7c - 0x1a];
-#endif
     SafeAllocator eventAllocator_7c_;
     char unknown_90_[0xa]; unsigned char isBattleTransitionQueued_9a_; char unknown_9b_[0x34]; unsigned char unknown_cf_;
     char unknown_d0_[0x2d]; unsigned char unknown_fd_; char unknown_fe_; unsigned char isEventEnded_ff_;
@@ -59,11 +38,7 @@ struct Struct_ov017_021bb27c_7 {
     char unknown_13c_[0x38]; unsigned char unknown_174_, deferredModelLoadMask_175_;
 };
 struct Struct_ov017_021bb27c {
-#if defined(jpn)
-    char unknown_0_[0x41fc];
-#else
     char unknown1_0_[0x44ac];
-#endif
     unsigned short unknown_44ac_;
 };
 struct Struct_ov017_021d6c20 { int unknown_0_; Vector3fix unknown_4_, unknown_10_, unknown_1c_; };
@@ -94,9 +69,6 @@ extern "C" void func_ov017_021921fc(const Vector3fix*, int, int);
 extern "C" void func_ov017_021d035c(unsigned char, unsigned char, unsigned char);
 extern "C" int TestPartyMemberFlags_02039790(void*, int);
 extern "C" void func_ov017_021bd4d0(Struct_ov017_021bb27c_7*, unsigned char, int, int);
-#if defined(jpn)
-#define data_ov017_021d7d6c data_ov017_021d8544
-#endif
 extern const char data_ov017_021d7d6c[], gLadderLoopAnimationName_ov017_021d7d72[];
 extern AllocatorUnion gMainHeap_02114e20;
 extern const Struct_ov017_021d6c20 gEventPartyPlacements_ov017_021d6c20[3];

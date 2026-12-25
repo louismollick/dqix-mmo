@@ -1,11 +1,7 @@
 #include <globaldefs.h>
 #include "GameState/GameState.h"
 
-#if defined(jpn)
-#define REGION(j,u) (j)
-#else
 #define REGION(j,u) (u)
-#endif
 
 struct Struct_ov023_021dd974 {
     char unknown_0_[REGION(0x6f0,0x774)];

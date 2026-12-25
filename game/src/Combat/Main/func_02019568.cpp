@@ -1,8 +1,4 @@
-#if defined(jpn)
-enum { Enum_02019568_1052 = 0x43c };
-#else
 enum { Enum_02019568_1052 = 0x41c };
-#endif
 
 #include <globaldefs.h>
 #include "Graphics/LightingManager.h"

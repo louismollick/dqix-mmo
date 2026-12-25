@@ -7,11 +7,7 @@ extern "C" void SetScriptRefInt_ov017_021d6134(void* value, int number);
 
 // USA: SetScriptRefToMemberEquipped_ov023_021e9424
 extern "C" ARM int SetScriptRefToMemberEquipped_ov023_021e9424(char* arg0, int paramCount) {
-#if defined(jpn)
- enum {Enum_ov023_021e9424_336=0x144};
-#else
  enum {Enum_ov023_021e9424_336=0x150};
-#endif
     GameState::GetInstance();
     int memberRef = GetScriptValueAsInt_ov017_021d60f4(arg0);
     arg0 += 8;

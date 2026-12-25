@@ -1,10 +1,6 @@
 #include "Combat/TryApplyElemFields.h"
 #include <globaldefs.h>
-#if defined(jpn)
-#define LOW_REGION(j, u) (j)
-#else
 #define LOW_REGION(j, u) (u)
-#endif
 
 #include "std_library_functions.h"
 #include "Graphics/BGLayer.h"
@@ -45,11 +41,7 @@ extern "C" ARM void CopyBattleRecordsToVRAM_ov008_02184968(struct Struct_ov008_0
     if (battleRecords->flags_b18_ & 0x800) {
         memset(battleRecords->pTextBuffer_b8_, 0, LOW_REGION(0x800, 0x960));
         func_ov008_02187278(battleRecords, battleRecords->pTextBuffer_b8_, 0, 0);
-#if defined(jpn)
-        SetTextWindowText_0205d5d0((struct TextWindowManager_0205d5d0*)((char*)battleRecords + 0x130), 1, (int)battleRecords->pTextBuffer_b8_, 1);
-#else
         SetTextWindowText_0205d5d0((struct TextWindowManager_0205d5d0*)((char*)battleRecords + 0x130), 1, (int)battleRecords->pTextBuffer_b8_, 1, 0);
-#endif
         battleRecords->flags_b18_ &= ~0x800;
     }
 

@@ -1,10 +1,6 @@
 #include <globaldefs.h>
 #include "Resource/GameResources.h"
-#if defined(jpn)
-enum { Enum_ov003_02173af4_237 = 0xe9 };
-#else
 enum { Enum_ov003_02173af4_237 = 0xed };
-#endif
 
 struct Struct_ov003_02173af4 {
     char unknown_0_[Enum_ov003_02173af4_237];

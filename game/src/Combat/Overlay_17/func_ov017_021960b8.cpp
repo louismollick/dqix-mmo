@@ -1,10 +1,6 @@
 #include <globaldefs.h>
 
-#if defined(jpn)
-enum { Enum_ov017_021960b8_2456 = 0x868, Enum_ov017_021960b8_6603 = 0x17fc, Enum_ov017_021960b8_13912 = 0x3448, Enum_ov017_021960b8_14076 = 0x34ec, Enum_ov017_021960b8_17192 = 0x4108, Enum_ov017_021960b8_244 = 0x114 };
-#else
 enum { Enum_ov017_021960b8_2456 = 0x998, Enum_ov017_021960b8_6603 = 0x19cb, Enum_ov017_021960b8_13912 = 0x3658, Enum_ov017_021960b8_14076 = 0x36fc, Enum_ov017_021960b8_17192 = 0x4328, Enum_ov017_021960b8_244 = 0xf4 };
-#endif
 
 #include "GameState/GameState.h"
 #include "Graphics/AtmosphericEffect.h"

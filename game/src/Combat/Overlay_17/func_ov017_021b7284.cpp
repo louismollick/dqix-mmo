@@ -6,17 +6,8 @@
 #include "std_library_functions.h"
 #include "Resource/GameResources.h"
 
-#if defined(jpn)
-#define func_02033fa0 func_02033ad8
-#endif
 
-#if defined(jpn)
-#define func_0202ae18 func_0202a9d0
-#endif
 
-#if defined(jpn)
-#define func_02011584 func_020112f4
-#endif
 
 struct Struct_01ff91ac_22;
 
@@ -82,11 +73,7 @@ struct Struct_ov000_021605d0 {
 };
 
 struct Struct_ov017_021b7284_4 {
-#if defined(jpn)
-    unsigned char unknown_0_[0x125];
-#else
     unsigned char unknown1_0_[0x105];
-#endif
     unsigned char unknown_105_;
 };
 
@@ -101,13 +88,8 @@ struct Struct_ov017_021b7284_5 {
 };
 
 struct Struct_ov017_021b7284_6 {
-#if defined(jpn)
-    unsigned char unknown_0_[0x5c];
-    unsigned char fieldEncounterGroups_60_[0x120 - 0x5c];
-#else
     unsigned char unknown1_0_[0x60];
     unsigned char fieldEncounterGroups_60_[0x124 - 0x60];
-#endif
     unsigned char battleEncounterGroups_124_[4];
 };
 
@@ -293,11 +275,7 @@ done:
     enemySetup.monsterCounts_c_[1] = chosenEncounter.monsterCounts_8_[1];
     enemySetup.monsterCounts_c_[2] = chosenEncounter.monsterCounts_8_[2];
     func_ov000_0215d414(battleManager->pBattle_6b0_, &enemySetup);
-#if defined(jpn)
-    battleManager->pBattleScene_6ac_ = battleManager->allocator_8_.Allocate(0x79fc);
-#else
     battleManager->pBattleScene_6ac_ = battleManager->allocator_8_.Allocate(0x780c);
-#endif
     InitBattleScene_ov000_02160140(battleManager->pBattleScene_6ac_);
     func_ov017_02195540((unsigned char*)GetGameResources());
     sceneParams.unknown_0_ = battleManager->pBattle_6b0_;

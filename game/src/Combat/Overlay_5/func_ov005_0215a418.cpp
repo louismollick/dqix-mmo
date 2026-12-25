@@ -1,6 +1,3 @@
-#if defined(jpn)
-#define func_ov005_0215a418 func_ov005_0215b96c
-#endif
 
 #include <globaldefs.h>
 #include <GameState/GameState.h>
@@ -8,15 +5,8 @@
 #include "Resource/GameResources.h"
 #include "Graphics/SPRSprite.h"
 
-#if defined(jpn)
-#define func_020c51a4 func_020c6c70
-#endif
 
-#if defined(jpn)
-#define LOW_REGION(j, u) (j)
-#else
 #define LOW_REGION(j, u) (u)
-#endif
 
 extern "C" void func_020c51a4(int arg0);
 

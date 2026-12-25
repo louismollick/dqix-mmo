@@ -3,20 +3,7 @@
 #include "Memory/SafeAllocator.h"
 #include "Resource/GameResources.h"
 
-#if defined(jpn)
-#define func_020d6c00 func_020d8608
-#endif
 
-#if defined(jpn)
-enum { Enum_ov003_02160cf8_572 = 0x124 };
-enum { Enum_ov003_02160cf8_792 = 0x200 };
-enum { Enum_ov003_02160cf8_920 = 0x280 };
-enum { Enum_ov003_02160cf8_796 = 0x204 };
-enum { Enum_ov003_02160cf8_1124 = 0x28c };
-enum { Enum_ov003_02160cf8_924 = 0x284 };
-enum { Enum_ov003_02160cf8_1192 = 0x2d0 };
-enum { Enum_ov003_02160cf8_1128 = 0x290 };
-#else
 enum { Enum_ov003_02160cf8_572 = 0x23c };
 enum { Enum_ov003_02160cf8_792 = 0x318 };
 enum { Enum_ov003_02160cf8_920 = 0x398 };
@@ -25,7 +12,6 @@ enum { Enum_ov003_02160cf8_1124 = 0x464 };
 enum { Enum_ov003_02160cf8_924 = 0x39c };
 enum { Enum_ov003_02160cf8_1192 = 0x4a8 };
 enum { Enum_ov003_02160cf8_1128 = 0x468 };
-#endif
 
 extern "C" void* func_020d6c00(void);
 extern "C" void SetGlobalFlags_020466e4(unsigned int* globalFlags, unsigned int mask);

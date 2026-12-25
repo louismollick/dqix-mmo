@@ -2,11 +2,7 @@
 struct Struct_02000c9c_32 {char unknown_0_[0x34];unsigned short unknown_34_,unknown_36_;int inline_ov000_0215f7a8_3(){ return unknown_34_; }int inline_ov000_0215f7a8_2(){ return unknown_36_; }};
 struct Struct_ov000_0215f7a8 {unsigned int unknown_0_;unsigned int deftness_4_0_:10,unknown_5_2_:22;};
 struct GameObject {char unknown_0_[0x134];Struct_02000c9c_32* unknown_134_;void* unknown_138_;
-#if defined(jpn)
-char unknown_13c_[8];
-#else
 char unknown1_13c_[20];
-#endif
 Struct_ov000_0215f7a8* unknown_150_;};
 class GameState {public:static GameState* GetInstance();GameObject* GetCombatantByIndex(int);};
 extern "C" GameObject* GetPartyMemberBaseByIndex_0200ff1c(GameState*,int);

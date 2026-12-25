@@ -10,11 +10,7 @@ extern "C" void SetScriptRefInt_ov017_021d6134(ScriptValue_ov001_0216089c* value
 
 // USA: func_ov001_0216089c
 extern "C" ARM int func_ov001_0216089c(void* arg0) {
-#if defined(jpn)
-    enum { Enum_ov001_0216089c_1844 = 0x524 };
-#else
     enum { Enum_ov001_0216089c_1844 = 0x734 };
-#endif
     char* var0 = (char*)func_ov017_021bbbe4(*(void**)((char*)GetGameResources() + 0x3000 + Enum_ov001_0216089c_1844));
     if (*(signed char*)var0 < 0) {
         return 0;

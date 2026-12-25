@@ -19,15 +19,11 @@ struct Struct_ov000_02171a74 {
 
 // USA: PickIncapacitatedPanelStatusText_ov000_02171a74
 extern "C" ARM int PickIncapacitatedPanelStatusText_ov000_02171a74(struct Struct_ov000_02171a74* panel
-#if !defined(jpn)
     , int statusText
-#endif
 ) {
-#if !defined(jpn)
     if (panel->pStringList_4_ == 0) {
         return -1;
     }
-#endif
     int statusFlags = panel->statusFlags_28_;
     int statusStringIndex = -1;
     if (statusFlags & 1) {
@@ -39,7 +35,6 @@ extern "C" ARM int PickIncapacitatedPanelStatusText_ov000_02171a74(struct Struct
     } else if (statusFlags & 0x80000) {
         statusStringIndex = 0x26;
     }
-#if !defined(jpn)
     if (statusStringIndex < 0) {
         goto end;
     }
@@ -57,6 +52,5 @@ extern "C" ARM int PickIncapacitatedPanelStatusText_ov000_02171a74(struct Struct
         func_02046608(messageWindow, 0xa, statusString, (void*)statusText, 0x100, 0, 0);
     }
 end:
-#endif
     return statusStringIndex;
 }

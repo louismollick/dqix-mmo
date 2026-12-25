@@ -4,17 +4,8 @@
 #include "std_library_functions.h"
 #include "GameState/GameState.h"
 
-#if defined(jpn)
-#define func_0206dfb0 func_0206f104
-#endif
 
-#if defined(jpn)
-#define func_0205ec34 func_0205ff20
-#endif
 
-#if defined(jpn)
-#define func_02053c6c func_02054fe4
-#endif
 
 
 extern "C" int GetMessageWindow_020421a0(void);
@@ -29,11 +20,7 @@ extern "C" void* FindStringInList_02072a68(struct StringList_02072a68_2* stringL
 extern "C" void InitPartyMemberNoun_020e4bf4(void* noun, int partyMemberIndex);
 struct Struct_02046574_2;
 extern "C" void SetMessageString_02046574(struct Struct_02046574_2* window, int index, char* text);
-#if defined(jpn)
-extern "C" void StartMessage_0204500c(void* window, char* text, int arg2);
-#else
 extern "C" void StartMessage_0204500c(void* window, char* text, int arg2, int arg3);
-#endif
 
 extern "C" int func_02053c6c(unsigned char* arg0);
 extern "C" int func_ov023_021f5228(int arg0);
@@ -66,11 +53,7 @@ struct Struct_ov023_021f2368_3 { unsigned short unknown_0_0_ : 7; unsigned short
 
 // USA: UpdateBattleEndLearnedSpellPhase_ov023_021f2368
 extern "C" ARM int UpdateBattleEndLearnedSpellPhase_ov023_021f2368(unsigned char* battleScene) {
-#if defined(jpn)
- enum {Enum_ov023_021f2368_23284=0x5af4, Enum_ov023_021f2368_6578=0x17e2, Enum_ov023_021f2368_2456=0x868, Enum_ov023_021f2368_22272=0x5900, Enum_ov023_021f2368_156=0x8c, Enum_ov023_021f2368_6602=0x17fb, Enum_ov023_021f2368_22376=0x5958, Enum_ov023_021f2368_6574=0x17de, Enum_ov023_021f2368_6575=0x17df, Enum_ov023_021f2368_3756=0xe28};
-#else
  enum {Enum_ov023_021f2368_22788=0x5904, Enum_ov023_021f2368_6578=0x19b2, Enum_ov023_021f2368_2456=0x998, Enum_ov023_021f2368_22272=0x5700, Enum_ov023_021f2368_156=0x9c, Enum_ov023_021f2368_6602=0x19ca, Enum_ov023_021f2368_22376=0x5768, Enum_ov023_021f2368_6574=0x19ae, Enum_ov023_021f2368_6575=0x19af, Enum_ov023_021f2368_3756=0xeac};
-#endif
     GameState* gameState = GameState::GetInstance();
     struct Struct_ov023_021f2368_2* phaseState = _ZZ21inline_ov023_021f4c04vE1s;
     int messageWindowAddress = GetMessageWindow_020421a0();
@@ -87,23 +70,8 @@ extern "C" ARM int UpdateBattleEndLearnedSpellPhase_ov023_021f2368(unsigned char
             ActionTables_02108e10* actionTables = GetActionTables_020797dc();
             void* actionData = FindActionData_02079e2c((char*)actionTables, actionId);
             if (actionData != NULL) {
-#if defined(jpn)
-                GameObject* var10;
-                if ((var10 = GetPartyMemberBaseByIndex_0200ff1c(gameState, memberIndex)) != 0 && isInParty != 0) {
-#else
                 if (GetPartyMemberBaseByIndex_0200ff1c(gameState, memberIndex) != 0 && isInParty != 0) {
-#endif
 
-#if defined(jpn)
-                    char* var11 = *(char**)((char*)var10 + 0x134);
-                    char var12[0x100];
-                    char* var13 = (char*)FindStringInList_02072a68((struct StringList_02072a68_2*)(battleScene + Enum_ov023_021f2368_23284), 0xc);
-                    sprintf(var12, var13, var11, *(char**)actionData);
-                    char* var14 = (char*)FindStringInList_02072a68((struct StringList_02072a68_2*)(battleScene + Enum_ov023_021f2368_23284), 0x22);
-                    strcat(var12, var14);
-                    StartMessage_0204500c(messageWindow, var12, 1);
-
-#else
                     char noun[0xc];
                     char text[0x80];
                     char* spellMessage = (char*)FindStringInList_02072a68((struct StringList_02072a68_2*)(battleScene + Enum_ov023_021f2368_22788), 0xc);
@@ -116,7 +84,6 @@ extern "C" ARM int UpdateBattleEndLearnedSpellPhase_ov023_021f2368(unsigned char
                     SetMessageString_02046574((struct Struct_02046574_2*)messageWindow, 1, spellName);
                     StartMessage_0204500c(messageWindow, text, 1, 0xe3);
 
-#endif
                     messageWindow[Enum_ov023_021f2368_6578] = 0;
                     *(int*)(messageWindow + Enum_ov023_021f2368_2456) = 1;
                 }

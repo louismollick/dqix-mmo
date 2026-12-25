@@ -14,11 +14,7 @@ extern "C" void QueueInnReceptionTask_ov017_0218d77c(int gameResources, int entr
 
 // USA: func_ov004_021650f8
 extern "C" ARM int func_ov004_021650f8(void* arg0) {
-#if defined(jpn)
- enum { Enum_ov004_021650f8_2456 = 0x868 };
-#else
  enum { Enum_ov004_021650f8_2456 = 0x998 };
-#endif
     GameState* var0 = GameState::GetInstance();
     struct Struct_ov004_02164670* var1 = ((struct Struct_ov004_02164670*)GetGameResources());
     if (IsBrightnessZero((GameResources*)var1, false) == 0) goto ret0;

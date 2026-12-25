@@ -2,13 +2,7 @@
 #include <globaldefs.h>
 #include "Resource/StringList.h"
 
-#if defined(jpn)
-#define RG(u, j) (j)
-extern "C" int func_02042638(char *arg0, int arg1, int arg2);
-#define func_02041fac func_02042638
-#else
 #define RG(u, j) (u)
-#endif
 
 struct Struct_0201099c_3;
 extern "C" int AppendFrameTag_02041c08(char *buffer, int entryIndex, int leftMargin, int topMargin, int rightMargin, int bottomMargin);

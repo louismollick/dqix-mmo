@@ -12,11 +12,7 @@ extern "C" void EnablePlayerControl_020397c0(void* object);
 
 // USA: func_ov017_021b5fc0
 extern "C" ARM int func_ov017_021b5fc0(unsigned char* arg0) {
-#if defined(jpn)
- enum {Enum_ov017_021b5fc0_728=0x228};
-#else
  enum {Enum_ov017_021b5fc0_728=0x2d8};
-#endif
     GameState* var0 = GameState::GetInstance();
     int var1 = var0->GetTickCount();
     GetGameResources();

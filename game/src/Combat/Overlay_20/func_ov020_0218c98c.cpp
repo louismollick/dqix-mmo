@@ -1,11 +1,4 @@
-#if defined(jpn)
-#define REGION(j,u) (j)
-#define data_ov020_0218d95c data_ov020_0218e1ac
-#define data_ov020_0218d968 data_ov020_0218e1b8
-#define data_ov020_0218dc9d data_ov020_0218e55b
-#else
 #define REGION(j,u) (u)
-#endif
 #include <globaldefs.h>
 #include "Memory/SafeAllocator.h"
 #include "Filesystem/BackgroundLoader.h"

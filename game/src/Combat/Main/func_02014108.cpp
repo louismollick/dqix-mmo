@@ -9,9 +9,6 @@
 #include "Memory/SafeAllocator.h"
 #include "std_library_functions.h"
 
-#if defined(jpn)
-#define func_020c9be0 func_020cb6ac
-#endif
 
 extern "C" {
     void func_020c9be0();
@@ -19,12 +16,6 @@ extern "C" {
 }
 
 extern "C" void func_0205e104(char*, SafeAllocator*, const void*, unsigned int);
-#if defined(jpn)
-#define data_020ef13e data_020ef07a
-#define data_020ef145 data_020ef081
-#define data_020ef14b data_020ef087
-#define data_020ef150 data_020ef08c
-#endif
 
 extern char data_020ef13a;
 extern char data_020ef13e;

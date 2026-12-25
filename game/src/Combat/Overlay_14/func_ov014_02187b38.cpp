@@ -1,11 +1,6 @@
 #include <globaldefs.h>
-#if defined(jpn)
-#define REGION_MEMBER_SHORT_OFFSET 0x2a
-#define REGION_MENU_LEADING_SIZE 0x20
-#else
 #define REGION_MEMBER_SHORT_OFFSET 0x36
 #define REGION_MENU_LEADING_SIZE 0x2c
-#endif
 #include "GameState/GameState.h"
 
 extern "C" int GetResources_0200fb8c(int* gameState);

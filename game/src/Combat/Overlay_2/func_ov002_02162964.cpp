@@ -2,9 +2,6 @@
 #include <globaldefs.h>
 #include "Input/Input.h"
 
-#if defined(jpn)
-#define func_02053c6c func_02054fe4
-#endif
 
 struct TextWindowManager_0205de24_2;
 struct Struct_0205c570;
@@ -42,12 +39,7 @@ extern "C" void ReturnToPreviousMenuWindow_ov002_02156e90(void *menu);
 
 extern "C" char gSoundEffectManager_02108760;
 
-#if defined(jpn)
-#define RG(u, j) (j)
-extern "C" void SortBagItems_ov002_0215b458(char *arg0, int arg1);
-#else
 #define RG(u, j) (u)
-#endif
 
 #define OBJ (arg0 + RG(0x2c8 + 0xc00, 0xe20))
 #define CUR (*(short *) (arg0 + RG(0x1be6, 0x1aae)))
@@ -62,15 +54,11 @@ extern "C" ARM void UpdateEverydayItemsWindow_ov002_02162964(char *arg0) {
         if (var1 & 2) {
             return;
         }
-#if !defined(jpn)
         if (!(var1 & 0x20)) {
             return;
         }
-#endif
         *(unsigned char *) (arg0 + RG(0x248d, 0x22bd)) = 0;
-#if !defined(jpn)
         LoadFieldMenuItemSortList_ov002_0215b2c8(arg0);
-#endif
         CUR = 0;
         SEL = *(int *) (arg0 + CUR * 4 + RG(0x1c3c, 0x1b00));
         SetNextTextWindowBGLayer_0205de24((struct TextWindowManager_0205de24_2 *) OBJ, 0, 2);
@@ -173,9 +161,7 @@ extern "C" ARM void UpdateEverydayItemsWindow_ov002_02162964(char *arg0) {
                 *(short *) (arg0 + RG(0x1be8, 0x1ab0)) = 0;
             }
         } else if (IsCancelPressed_ov002_02161b48(arg0, 1)) {
-#if !defined(jpn)
             ResetFieldMenuItemSortList_ov002_0215b428((unsigned char *) arg0);
-#endif
             SEL                                = -1;
             CUR                                = -1;
             *(unsigned char *) (arg0 + RG(0x2521, 0x2351)) = 0;

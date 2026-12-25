@@ -3,19 +3,6 @@
 #include "NitroSDK/DMA.h"
 #include <globaldefs.h>
 
-#if defined(jpn)
-#define func_020c2034 func_020c3b00
-#define func_020c2208 func_020c3cd4
-#define func_020c2c38 func_020c4704
-#define func_020c2c94 func_020c4760
-#define func_020c51dc func_020c6ca8
-#define func_020c54fc func_020c6fc8
-#define func_020c552c func_020c6ff8
-#define func_020ca0a8 func_020cbb74
-#define func_020ca2ac func_020cbd78
-#define func_020ca4b4 func_020cbf80
-#define func_020ca430 func_020cbefc
-#endif
 
 extern "C"
 {
@@ -90,7 +77,7 @@ void Nitro3Di_SendRawDataToFifo(const uint32_t* data, unsigned int numBytes)
     }
 }
 
-extern "C" void Nitro3Di_SendFifoCommand(int command, const uint32_t* params, unsigned int numParams)
+void Nitro3Di_SendFifoCommand(int command, const uint32_t* params, unsigned int numParams)
 {
     if (s_queuedData != NULL)
     {

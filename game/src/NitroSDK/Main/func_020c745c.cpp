@@ -4,8 +4,8 @@
 extern ProcessorContext* data_02111308;
 extern unsigned int gMemoryArenaState_0211155c[];
 extern "C" char gDTCMData_027e0000[];
-extern "C" void SDK_IRQ_STACKSIZE(void);
-extern "C" void SDK_SYS_STACKSIZE(void);
+#define SDK_IRQ_STACKSIZE 0x400
+#define SDK_SYS_STACKSIZE 0
 
 // USA: func_020c745c
 extern "C" ARM void func_020c745c()

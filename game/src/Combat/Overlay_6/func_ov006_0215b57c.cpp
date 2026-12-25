@@ -1,10 +1,6 @@
 #include <globaldefs.h>
 
-#if defined(jpn)
-enum { Enum_ov006_0215b57c_4696 = 0x1054, Enum_ov006_0215b57c_54 = 0x2a };
-#else
 enum { Enum_ov006_0215b57c_4696 = 0x1258, Enum_ov006_0215b57c_54 = 0x36 };
-#endif
 
 struct KeyRepeat_02081f20_2;
 struct Struct_ov006_02157184;
@@ -37,10 +33,8 @@ struct Struct_ov000_0217ab8c {
 };
 
 struct KrakPotMenu_ov006_02157a60 {
-#if !defined(jpn)
     int unknown_0_;
     char** pRowNames_4_;
-#endif
     void* unknown_8_;
     void* pAllocators_c_;
     Struct_ov006_02154614* unknown_10_;
@@ -69,9 +63,6 @@ struct KrakPotMenu_ov006_02157a60 {
     int unknown_14c_[0xc / 4];
     int stringList_158_[0x18 / 4];
     char itemNames_170_[0xc];
-#if defined(jpn)
-    char unknown_174_[8];
-#endif
     int unknown_17c_[4][0x74 / 4];
     int unknown_34c_;
     int cursorFlags_350_;

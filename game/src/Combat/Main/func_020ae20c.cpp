@@ -3,9 +3,6 @@
 #include "World/Object3D.h"
 #include "NitroSDK/Graphics3D/Graphics3D.h"
 
-#if defined(jpn)
-#define func_02033fa0 func_02033ad8
-#endif
 
 struct Struct_02040774_2 {
     char unknown_0_[0x44];

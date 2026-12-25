@@ -7,11 +7,7 @@
 #include "NitroSDK/Graphics3D/Graphics3D.h"
 void Nitro3D_SetModelPolygonID(Nitro3DModel* model, int id);
 
-#if defined(jpn)
-enum { Enum_02046cc8_716 = 0x27c };
-#else
 enum { Enum_02046cc8_716 = 0x2cc };
-#endif
 
 
 struct TextureVRAMArea_0203d028;

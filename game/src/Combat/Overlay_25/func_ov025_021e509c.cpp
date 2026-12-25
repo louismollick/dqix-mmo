@@ -2,11 +2,7 @@
 #include "Graphics/Model3D.h"
 
 struct Struct_ov025_021ef988_14 {
-#if defined(jpn)
-    char unknown_0_[4];
-#else
     char unknown1_0_[0xc];
-#endif
     char* unknown_c_;
 };
 

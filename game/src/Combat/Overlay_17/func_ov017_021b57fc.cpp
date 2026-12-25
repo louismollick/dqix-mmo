@@ -30,13 +30,8 @@ extern "C" ARM void func_ov017_021b57fc(unsigned char* arg0) {
     ((SafeAllocator*)(arg0 + 0x58))->ResetAllocatorPointer();
 
     int var0 = GetMessageWindow_020421a0();
-#if defined(jpn)
-    void* var1 = *(void**)((char*)var0 + 0x28);
-    memset(*(void**)(arg0 + 0x3c) = var1, 0, 0x800);
-#else
     void* var2 = *(void**)((char*)var0 + 0x5c);
     memset(*(void**)(arg0 + 0x3c) = var2, 0, 0x960);
-#endif
 
     unsigned int var3 = (*(volatile unsigned int*)0x4000000 & 0x1f00) >> 8;
     var3 |= 0x10;

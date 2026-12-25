@@ -20,9 +20,5 @@ extern "C" ARM int SelectConfusionMessage_ov024_021e9320(struct Struct_ov024_021
         return SelectPartyOrEnemyMessage_ov024_021da644(targetIndex, 0x81, 0x82);
     }
     if (isAlreadyConfused) return 0x85;
-    #if defined(jpn)
-        return 0x1b;
-#else
         return SelectPartyOrEnemyMessage_ov024_021da644(targetIndex, 0x26d, 0x1b);
-#endif
 }

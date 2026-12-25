@@ -1,8 +1,4 @@
-#if defined(jpn)
-enum { Enum_ov017_021d1b10_1804 = 0x4fc, Enum_ov017_021d1b10_1844 = 0x524, Enum_ov017_021d1b10_10100 = 0x27b4 };
-#else
 enum { Enum_ov017_021d1b10_1804 = 0x70c, Enum_ov017_021d1b10_1844 = 0x734, Enum_ov017_021d1b10_10100 = 0x2774 };
-#endif
 
 #include <globaldefs.h>
 #include <NitroSDK/Matrix.h>
@@ -82,7 +78,3 @@ extern "C" ARM void func_ov017_021d1b10(int arg0, Struct_ov017_021d1b10_3* arg1,
     }
 }
 
-void force_emission_of_vector3_copy_assignment_operator(Vector3fix* a)
-{
-    *a = *a;
-}

@@ -9,13 +9,7 @@
 #include "Graphics/SPRSprite.h"
 #include "Graphics/TextureArena.h"
 
-#if defined(jpn)
-#define func_0206dfb0 func_0206f104
-#endif
 
-#if defined(jpn)
-#define func_0205ec34 func_0205ff20
-#endif
 
 
 
@@ -31,11 +25,7 @@ struct Struct_ov017_021bf9a0_2 {
     char unknown_16_[0x28 - 0x16]; Vector3fix position_28_; SafeAllocator spriteAllocator_34_;
     unsigned char isMiniMedal_48_;
 };
-#if defined(jpn)
-struct Struct_ov017_021bf9a0_3 { char unknown_0_[0x2794]; char itemTable_2754_[4]; };
-#else
 struct Struct_ov017_021bf9a0_3 { char unknown_0_[0x2754]; char itemTable_2754_[4]; };
-#endif
 struct Struct_ov017_021a7e14_4 {
     SafeAllocator unknown_0_; char itemTable_14_[0x18]; ItemTable_0201099c_10* pItemTable_2c_;
     int unknown_30_; int unknown_34_;
@@ -113,11 +103,7 @@ extern "C" ARM int CollectContainerLoot_ov017_021bf9a0(Struct_ov017_021bf9a0_2* 
             ResetItemContext_0207cbe8((char*)&itemContext);
             itemContext.pItemTable_2c_ = (ItemTable_0201099c_10*)zone->itemTable_2754_;
             if (CollectLoot_0207d538(&itemContext, container->lootType, container->itemIDOrRank, message, 1)) {
-#if defined(jpn)
-                func_020d7e10(GetTimedMessageQueue_020d7a50(), message, 0, 0, 1);
-#else
                 func_020d7e10(GetTimedMessageQueue_020d7a50(), message, 0, 0, 1, 0);
-#endif
                 GameResources* gameResources = GetGameResources();
                 if (task->isMiniMedal_48_) func_ov017_0218d644(gameResources, &task->position_28_, 0);
                 else PlaySoundEffect_0205eaa0(&gSoundEffectManager_02108760, 14, 0);

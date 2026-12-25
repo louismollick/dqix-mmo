@@ -3,11 +3,7 @@
 
 extern "C" int GetMessageWindow_020421a0();
 
-#if defined(jpn)
-#define RG(usa, jpn) (jpn)
-#else
 #define RG(usa, jpn) (usa)
-#endif
 
 // USA: UpdateLearnedSkillMessage_ov002_0216885c
 extern "C" ARM void UpdateLearnedSkillMessage_ov002_0216885c(char* menu) {

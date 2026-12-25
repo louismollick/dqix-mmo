@@ -1,0 +1,58 @@
+/**
+ * What stands in for the DS: a clock that only runs while the game waits, the
+ * interrupts that end a wait, and the calls out to the server (all of them
+ * are listed here).
+ */
+#pragma once
+
+#include "NitroSDK/ProcessorContext.h"
+#include "NitroSDK/Interrupts.h"
+#include "NitroSDK/IPC.h"
+
+/** Cycles of the DS's 33.5 MHz bus clock; the game's timestamps count 64 of them. */
+struct HostState
+{
+    unsigned long long clock;
+    unsigned long long nextVBlank;
+    int interruptState; // the I and F bits of the program status register
+    int processorMode; // 0x12 while an interrupt handler runs
+    unsigned int pendingReplies; // how many of replies[] are waiting
+    struct Reply { unsigned int channel, argument, flag; } replies[64];
+    unsigned int saveWrites; // goes up with every write to gSaveMemory
+    bool isTouchSampled;
+};
+extern "C" HostState gHost;
+
+/** What the server tells the game at the start of a frame. The layout is read by server/. */
+struct HostInput
+{
+    unsigned long long bootTime; // local time at clock 0, in seconds since 1970
+    unsigned int buttons; // as in 0x04000130, with X and Y as bits 10 and 11, and a 1 for each held one
+    unsigned int isTouched, touchX, touchY; // in pixels of the lower screen
+};
+extern "C" HostInput gInput;
+void ReadInput();
+
+#define CYCLES_PER_FRAME 560190
+
+/** Hands the ARM7's waiting answers to the game, when it takes interrupts. */
+void DeliverReplies();
+/** Lets time pass in a busy loop. */
+void PassTime(unsigned int cycles);
+
+extern "C"
+{
+    /** Leaves this context's stack and carries on with another's: a new one, or where that one left. Returns when somebody switches back. */
+    __attribute__((import_module("env"), import_name("host_switch"))) void host_switch(ProcessorContext* from, ProcessorContext* to, bool isNew);
+    /** The game waits for the next frame. */
+    __attribute__((import_module("env"), import_name("host_frame"))) void host_frame();
+    /** Copies a piece of the cartridge. */
+    __attribute__((import_module("env"), import_name("host_read_rom"))) void host_read_rom(unsigned int offset, void* dst, unsigned int length);
+    /** A module's code and data land in memory: the server puts its function pointers right. */
+    __attribute__((import_module("env"), import_name("host_module_loaded"))) void host_module_loaded(int overlayId);
+    /** The game stopped for good. */
+    __attribute__((import_module("env"), import_name("host_halt"), noreturn)) void host_halt(int reason);
+
+    /** The save chip's 64 KB. */
+    extern unsigned char gSaveMemory[0x10000];
+}

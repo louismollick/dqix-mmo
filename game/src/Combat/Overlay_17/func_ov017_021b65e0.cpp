@@ -1,15 +1,8 @@
-#if defined(jpn)
-enum { Enum_ov017_021b65e0_2816 = 0x8e0, Enum_ov017_021b65e0_1788 = 0x4ec };
-#else
 enum { Enum_ov017_021b65e0_2816 = 0xb00, Enum_ov017_021b65e0_1788 = 0x6fc };
-#endif
 
 #include <globaldefs.h>
 #include "GameState/GameState.h"
 
-#if defined(jpn)
-#define func_0202ae18 func_0202a9d0
-#endif
 
 extern "C" void* func_0202ae18(void);
 extern "C" int IsLocalWirelessOn_0202b7d8(int* wireless);

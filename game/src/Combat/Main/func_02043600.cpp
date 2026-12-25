@@ -13,9 +13,6 @@ extern "C" void func_020435a8(int, void*, void*, int);
 
 inline short inline_02043600(const Struct_02043600* arg0) { return arg0->unknown_0_; }
 
-#if defined(jpn)
-#define func_02043600 func_02043de0
-#endif
 
 // JPN: func_02043de0
 // USA: func_02043600
@@ -29,9 +26,7 @@ extern "C" ARM void func_02043600(Struct_02043600_2* arg0, const Struct_02043600
     var3 -= arg0->unknown_ae_ * 8;
     var2 -= 8;
     var3 -= 8;
-#if !defined(jpn)
     if (var0 < 0 || var1 < 0 || var3 < 0 || var2 < 0) return;
-#endif
     for (short var4 = var0 + 8; var4 < var2; var4 += 8)
         func_020435a8((int)arg0, (void*)var4, (void*)var1, 1);
     for (short var5 = var0 + 8; var5 < var2; var5 += 8)
@@ -46,6 +41,3 @@ extern "C" ARM void func_02043600(Struct_02043600_2* arg0, const Struct_02043600
     func_020435a8((int)arg0, (void*)var2, (void*)var3, 7);
 }
 
-#if defined(jpn)
-#undef func_02043600
-#endif

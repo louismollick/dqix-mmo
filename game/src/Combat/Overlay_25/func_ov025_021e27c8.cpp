@@ -20,16 +20,9 @@ struct Struct_ov025_021e267c_3 {
 };
 
 struct Struct_ov025_021ef988_3 {
-#if defined(jpn)
-    char unknown_0_[4];
-    char* pBACTState_c_;
-    char unknown_8_[12];
-    int loadedEffectCount_8_;
-#else
     char unknown1_0_[8];
     int loadedEffectCount_8_;
     char* pBACTState_c_;
-#endif
 
 };
 
@@ -49,11 +42,7 @@ extern Struct_ov025_021ef988_3 data_ov025_021ef988;
 extern "C" ARM void LoadBACTEffectResource_ov025_021e27c8(char* path, int effectId) {
     char var0[0x50];
     char var1[0x50];
-#if defined(jpn)
-
-#else
     char var2[0x50];
-#endif
 
     void* var3;
     unsigned int var4;
@@ -61,29 +50,17 @@ extern "C" ARM void LoadBACTEffectResource_ov025_021e27c8(char* path, int effect
     GetCurrentAllocator_ov025_021e8a54(data_ov025_021ef988.pBACTState_c_);
     func_ov025_021e8a64(data_ov025_021ef988.pBACTState_c_);
     GetEffectManager_02057924();
-#if defined(jpn)
-
-#else
     int var6 = func_0200fb08((Struct_02000c9c_8*)GameState::GetInstance());
-#endif
 
     var3 = 0;
-#if defined(jpn)
-
-#else
     __clear(var2, 0x50);
     StringReplaceLanguageTag(path, var2, var6);
-#endif
 
     int var7;
     if (ResolveCharaPackPath_ov025_021e24d0(path, var0, var1)) {
         var7 = var5->GetLoadedFileInArchive(var0, var1, &var3, &var4);
     } else {
-#if defined(jpn)
-        var7 = var5->GetLoadedFileByName(path, &var3, &var4);
-#else
         var7 = var5->GetLoadedFileByName(var2, &var3, &var4);
-#endif
 
     }
     void* var8 = var3;

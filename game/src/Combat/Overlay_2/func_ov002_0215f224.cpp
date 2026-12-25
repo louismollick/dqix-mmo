@@ -2,9 +2,6 @@
 #include "Combat/Main/BattleList.h"
 #include "Resource/StringList.h"
 
-#if defined(jpn)
-#define func_02041fac func_02042638
-#endif
 
 struct Struct_0201099c_3;
 extern "C" int AppendFrameTag_02041c08(char* buffer, int entryIndex, int leftMargin, int topMargin, int rightMargin, int bottomMargin);
@@ -28,16 +25,7 @@ extern "C" int func_020420e8(const char* arg0, int arg1);
 
 extern int data_ov002_0216d2a8;
 
-#if defined(jpn)
-#define RG(u, j) (j)
-struct Struct_ov002_02157d40_2;
-extern "C" int GetMessageWindow_020421a0();
-extern "C" void SetMessageNumber_020465c0(Struct_ov002_02157d40_2*, int, int);
-extern "C" void SetMessageNumberWidth_020465f0(unsigned char*, int, unsigned char);
-extern "C" void SetMessageNumberAlignment_020465d8(unsigned char*, int, unsigned char);
-#else
 #define RG(u, j) (u)
-#endif
 
 // USA: BuildTeleportDestinationListWindowText_ov002_0215f224
 extern "C" ARM void BuildTeleportDestinationListWindowText_ov002_0215f224(char* menu, char* buffer, int hasFrame) {
@@ -74,20 +62,6 @@ extern "C" ARM void BuildTeleportDestinationListWindowText_ov002_0215f224(char* 
         }
     }
 
-#if defined(jpn)
-    int var8 = *(int*)(windowManager + 0x58);
-    title = *(int*)(windowManager + 0x68);
-    if (var8 > 1) {
-        int var9 = GetMessageWindow_020421a0();
-        SetMessageNumber_020465c0((Struct_ov002_02157d40_2*)var9, 0, title + 1);
-        SetMessageNumber_020465c0((Struct_ov002_02157d40_2*)var9, 1, var8);
-        SetMessageNumberWidth_020465f0((unsigned char*)var9, 0, 1);
-        SetMessageNumberWidth_020465f0((unsigned char*)var9, 1, 1);
-        SetMessageNumberAlignment_020465d8((unsigned char*)var9, 0, 1);
-        SetMessageNumberAlignment_020465d8((unsigned char*)var9, 1, 0);
-        AppendText_02042058(buffer, (const char*)((int)((StringList*)((struct Struct_0201099c_3*)(menu + 8)))->GetString(0x579)));
-    }
-#else
     int pageCount = *(int*)(windowManager + 0x58);
     if (pageCount > 1) {
         int page = *(int*)(windowManager + 0x68);
@@ -100,5 +74,4 @@ extern "C" ARM void BuildTeleportDestinationListWindowText_ov002_0215f224(char* 
         AppendPositionTag_02041a90(buffer, pageTextX, 0x63);
         AppendText_02042058(buffer, pageText);
     }
-#endif
 }

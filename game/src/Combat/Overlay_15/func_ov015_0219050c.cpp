@@ -1,22 +1,13 @@
 #include <globaldefs.h>
 
-#if defined(jpn)
-#define func_02069fec func_02069ecc
-#define PrepareLineMode 8
-#else
 #define PrepareLineMode 0
-#endif
 #include <std_library_functions.h>
 
 extern "C" void __clear(void* arg0, unsigned long arg1);
 
 struct Struct_0204500c_5
 {
-#if defined(jpn)
-    char unknown_0_[0x17e0];
-#else
     char unknown1_0_[0x19b0];
-#endif
     unsigned char isTextDrawEnabled_19b0_;
 };
 
@@ -54,16 +45,8 @@ struct Struct_ov015_0219050c_2
 
 extern "C" Struct_0204500c_5* GetMessageWindow_020421a0();
 extern "C" void func_02069fec(Struct_0204500c_5* arg0, const char* arg1, char* arg2);
-#if defined(jpn)
-extern "C" int ConvertTextToMessageGlyphs_02045d14(Struct_0204500c_5* arg0, const char* arg1, unsigned short* arg2, int arg3);
-#else
 extern "C" void ConvertTextToMessageGlyphs_02045d14(Struct_0204500c_5* window, const char* text, unsigned short* glyphCodes, int font);
-#endif
-#if defined(jpn)
-extern "C" void func_02046c78(Struct_0204500c_5* arg0, unsigned short* arg1, int arg2, int arg3, int arg4, int arg5, int arg6, int arg7);
-#else
 extern "C" void func_02045f3c(Struct_0204500c_5* arg0, unsigned short* arg1, int arg2, int arg3, int arg4, int arg5, int arg6, int arg7, int arg8, int arg9);
-#endif
 extern "C" void* GetTextMenuEntry_0202a9ac(Struct_02029634* menu, int index);
 extern "C" void* GetTextMenuEntryText_02029560(void* entry);
 extern "C" Struct_ov015_0219050c* GetViewerAnimationRecord_ov015_0218f39c(Struct_ov015_0218c03c_2* model, void* animationName);
@@ -88,19 +71,11 @@ extern const char gNormalizedAnimationTimeFormat_ov015_02194295[];
         ConvertTextToMessageGlyphs_02045d14(system, converted, glyphCodes, PrepareLineMode);          \
     }
 
-#if defined(jpn)
-#define DRAW_LINE(x, y, color)                                                     \
-    {                                                                              \
-        messageWindow->isTextDrawEnabled_19b0_ = 1;                                                    \
-        func_02046c78(messageWindow, &glyphCodes[1], x, y, color, 8, 0x14, 0);                  \
-    }
-#else
 #define DRAW_LINE(x, y, color)                                                     \
     {                                                                              \
         messageWindow->isTextDrawEnabled_19b0_ = 1;                                                    \
         func_02045f3c(messageWindow, &glyphCodes[1], x, y, color, 8, 0x14, 0, 1, 0x11);       \
     }
-#endif
 
 // USA: DrawViewerInfoText_ov015_0219050c
 extern "C" ARM void DrawViewerInfoText_ov015_0219050c(Struct_ov015_0219050c_2* scene)
@@ -124,17 +99,10 @@ extern "C" ARM void DrawViewerInfoText_ov015_0219050c(Struct_ov015_0219050c_2* s
     sprintf(text, gQuadCountFormat_ov015_0219426a, quadCount);
     PREPARE_TEXT();
     messageWindow->isTextDrawEnabled_19b0_ = 1;
-#if defined(jpn)
-    if (quadCount != 0)
-        func_02046c78(messageWindow, &glyphCodes[1], 0, 0xb4, 0x1f, 8, 0x14, 0);
-    else
-        func_02046c78(messageWindow, &glyphCodes[1], 0, 0xb4, 0x7fff, 8, 0x14, 0);
-#else
     if (quadCount != 0)
         func_02045f3c(messageWindow, &glyphCodes[1], 0, 0xb4, 0x1f, 8, 0x14, 0, 1, 0x11);
     else
         func_02045f3c(messageWindow, &glyphCodes[1], 0, 0xb4, 0x7fff, 8, 0x14, 0, 1, 0x11);
-#endif
     if (scene->menuMode_194_ == 1)
     {
         void* textMenuEntry = GetTextMenuEntry_0202a9ac((Struct_02029634*)&scene->textMenu_2c4_, scene->pCurrentModel_30_->motionEntryIndex_38_);

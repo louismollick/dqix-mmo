@@ -8,15 +8,9 @@ struct BGLayer_02020cb8_3;
 extern "C" void ResetTextWindowManager_0205d048(struct TextWindowManager_0205d048* windowManager);
 extern "C" void func_ov000_02170054(void* arg0);
 
-#if defined(jpn)
-#define SLOT_BYTES 0x488
-#define ALLOC_SHIFT 0x100
-#define FLAG_SHIFT 0x238
-#else
 #define SLOT_BYTES 0x448
 #define ALLOC_SHIFT 0
 #define FLAG_SHIFT 0
-#endif
 struct Struct_02000c9c_35 {
     char unknown_0_[SLOT_BYTES];
 };
@@ -61,29 +55,6 @@ extern "C" ARM void func_ov000_02172720(Struct_ov000_02172720* arg0) {
     ResetTextWindowManager_0205d048((struct TextWindowManager_0205d048*)arg0->unknown_188_);
     ((BGLayer*)((struct BGLayer_02020cb8_3*)arg0->unknown_8c4_))->MaybeDestroy();
     ((BGLayer*)((struct BGLayer_02020cb8_3*)arg0->unknown_8a4_))->MaybeDestroy();
-#if defined(jpn)
-    if (arg0->unknown_1aa0_.GetSignedAllocator() != 0) {
-        arg0->unknown_1aa0_.Destroy();
-    }
-    if (arg0->unknown_1ab4_.GetSignedAllocator() != 0) {
-        arg0->unknown_1ab4_.Destroy();
-    }
-    if (arg0->unknown_1ac8_.GetSignedAllocator() != 0) {
-        arg0->unknown_1ac8_.Destroy();
-    }
-    if (arg0->unknown_1adc_.GetSignedAllocator() != 0) {
-        arg0->unknown_1adc_.Destroy();
-    }
-    if (arg0->unknown_1af8_.GetSignedAllocator() != 0) {
-        arg0->unknown_1af8_.Destroy();
-    }
-    if (arg0->unknown_1a78_.GetSignedAllocator() != 0) {
-        arg0->unknown_1a78_.Destroy();
-    }
-    if (arg0->unknown_1a8c_.GetSignedAllocator() != 0) {
-        arg0->unknown_1a8c_.Destroy();
-    }
-#else
     SafeAllocator* var1[7] = {
         &arg0->unknown_1aa0_,
         &arg0->unknown_1ab4_,
@@ -99,7 +70,6 @@ extern "C" ARM void func_ov000_02172720(Struct_ov000_02172720* arg0) {
             var3->Destroy();
         }
     }
-#endif
     for (int var4 = 0; var4 < 4; var4++) {
         func_ov000_02170054(&arg0->unknown_958_[var4]);
     }

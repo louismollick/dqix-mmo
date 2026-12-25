@@ -36,25 +36,13 @@ struct KeyManager {
     unsigned int numTicks_3c4_;
     char unknown_3c8_[0xc];
     float daySpeed_3d4_;
-#if defined(jpn)
-    char unknown_3d8_[0x50e5];
-#else
     char unknown1_3d8_[0x5345];
-#endif
     unsigned char partyOrder_571d_[4];
     signed char partyCount_5721_;
-#if defined(jpn)
-    char unknown_54c2_[0x1afe];
-#else
     char unknown_5722_[0x1ade];
-#endif
     Struct_02011b68_4 palRecords_7200_[16];
     Struct_02011b68_3 receiveSlots_74c0_[3];
-#if defined(jpn)
-    char unknown_729e_[0xa1a];
-#else
     char unknown_74de_[0xaae];
-#endif
     Struct_0200f3a4_11 palTimers_7f8c_[3];
 };
 extern "C" int func_02011fb4(unsigned char*, Struct_02011b68);

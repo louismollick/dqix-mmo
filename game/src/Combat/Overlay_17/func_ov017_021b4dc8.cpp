@@ -3,9 +3,6 @@
 #include "Filesystem/BackgroundLoader.h"
 #include "Grotto/Main/ActiveGrottoClass.h"
 
-#if defined(jpn)
-#define func_0201b5b0 func_0201b328
-#endif
 
 struct Struct_02013fb4;
 struct Struct_0209c08c {
@@ -25,11 +22,7 @@ extern const char gFieldEncounterScriptPath_ov017_021d7b5d;
 
 struct Struct_ov017_021b4dc8 {
     unsigned short zoneId_0_;
-#if defined(jpn)
-    char unknown_2_[0x40 - 0x2];
-#else
     char unknown1_2_[0x44 - 0x2];
-#endif
 
     Struct_0209c08c monsterIds_44_;
 };
@@ -45,11 +38,7 @@ struct Struct_ov017_021b4dc8_2 {
 
 // USA: LoadZoneMonsterIds_ov017_021b4dc8
 extern "C" ARM void LoadZoneMonsterIds_ov017_021b4dc8(struct Struct_ov017_021b4dc8_2* task) {
-#if defined(jpn)
- enum {Enum_ov017_021b4dc8_9196=0x240c};
-#else
  enum {Enum_ov017_021b4dc8_9196=0x23ec};
-#endif
     Struct_ov017_021b4dc8* activeZone;
     GameState* gameState = GameState::GetInstance();
     BackgroundLoader* loader = BackgroundLoader::GetInstance();

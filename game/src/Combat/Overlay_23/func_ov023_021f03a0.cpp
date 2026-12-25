@@ -4,9 +4,6 @@
 #include "std_library_functions.h"
 #include "Resource/Brightness.h"
 
-#if defined(jpn)
-#define func_0202ae18 func_0202a9d0
-#endif
 struct GameObject_02032e58;
 
 struct Party_02048150;
@@ -19,11 +16,7 @@ struct StringList_02072a68_2 { char unknown_0_[4]; };
 struct Struct_ov023_021eeaac_2 {
     int state_0_, loadTaskId_4_; char unknown_8_[9]; signed char levelEntriesMemberIndex_11_;
     unsigned char hasLevelUp_12_[4]; char unknown_16_[2]; int memberIndex_18_;
-#if defined(jpn)
-    char unknown_1c_[0x118-0x1c]; char memberRecords_118_[0x2498-0x118]; unsigned char memberRecordCount_2788_;
-#else
     char unknown1_1c_[0x118-0x1c]; char memberRecords_118_[0x2788-0x118]; unsigned char memberRecordCount_2788_;
-#endif
 
     char partyOrder_2789_[4]; unsigned char partyOrderCount_278d_;
 };
@@ -33,61 +26,25 @@ struct Struct_ov023_021f03a0_2 { char unknown_0_[0x11b]; unsigned char setupStat
 struct Struct_ov023_021f0a5c_3 { char requestedLevelEntry_0_[0x54]; };
 struct BattleScene_ov000_02160da0 {
     char unknown_0_[0x30]; SafeAllocator unknown_30_;
-#if defined(jpn)
-    char unknown_44_[0x218-0x30-sizeof(SafeAllocator)]; void* pBattle_29c_; Struct_ov003_02162f40* unknown_2a0_;
-#else
     char unknown1_44_[0x29c-0x30-sizeof(SafeAllocator)]; void* pBattle_29c_; Struct_ov003_02162f40* unknown_2a0_;
-#endif
 
-#if defined(jpn)
-    char unknown_220_[0xb94-0x220]; char unknown_c18_[4]; char unknown_b98_[0xe28-0xb98]; int step_eac_;
-#else
     char unknown_2a4_[0xc18-0x2a4]; char unknown_c18_[4]; char unknown_c1c_[0xeac-0xc1c]; int step_eac_;
-#endif
 
-#if defined(jpn)
-    char unknown_e2c_[0x371c-0xe2c]; char unknown_3760_[0x38a4-0x371c]; TextWindowManager_0205d6a0 windowManager_38e8_;
-#else
     char unknown_eb0_[0x3760-0xeb0]; char unknown_3760_[0x38e8-0x3760]; TextWindowManager_0205d6a0 windowManager_38e8_;
-#endif
 
-#if defined(jpn)
-    char unknown_38a8_[0x5778-0x38a8]; Struct_ov023_021f03a0_2* pResultPanel_5588_;
-#else
     char unknown_38ec_[0x5588-0x38ec]; Struct_ov023_021f03a0_2* pResultPanel_5588_;
-#endif
 
-#if defined(jpn)
-    char unknown_577c_[0x5948-0x577c]; int experienceGains_5758_[4]; int goldEarned_5768_; unsigned char isExperienceGiven_576c_;
-#else
     char unknown_558c_[0x5758-0x558c]; int experienceGains_5758_[4]; int goldEarned_5768_; unsigned char isExperienceGiven_576c_;
-#endif
 
-#if defined(jpn)
-    char unknown_595d_[3]; Struct_ov023_021f0a5c_3 levelEntries_5770_[4]; char unknown_5ab0_[0x5af4-0x5ab0]; StringList_02072a68_2 resultStringList_5904_;
-#else
     char unknown_576d_[3]; Struct_ov023_021f0a5c_3 levelEntries_5770_[4]; char unknown_58c0_[0x5904-0x58c0]; StringList_02072a68_2 resultStringList_5904_;
-#endif
 
 };
 struct Struct_02092e0c {
-#if defined(jpn)
-    char unknown_0_[0x10]; void* pTargetNoun_10_; char unknown_14_[0x868-0x14]; int isOpen_998_;
-#else
     char unknown1_0_[0x10]; void* pTargetNoun_10_; char unknown1_14_[0x998-0x14]; int isOpen_998_;
-#endif
 
-#if defined(jpn)
-    char unknown_86c_[0x17de - 0x86c]; unsigned char nextPageMarkerCounter_19ae_, isNextPageMarkerVisible_19af_;
-#else
     char unknown_99c_[0x19ae - 0x99c]; unsigned char nextPageMarkerCounter_19ae_, isNextPageMarkerVisible_19af_;
-#endif
 
-#if defined(jpn)
-    char unknown_17e0_[2]; unsigned char hasTextSound_19b2_; char unknown_17e3_[0x17fb-0x17e3]; unsigned char hasNextPageMarker_19ca_;
-#else
     char unknown_19b0_[2]; unsigned char hasTextSound_19b2_; char unknown_19b3_[0x19ca-0x19b3]; unsigned char hasNextPageMarker_19ca_;
-#endif
 
 };
 struct Struct_020391ac { char unknown_0_[0xc1]; unsigned char flagsAndIdlePose_c1_; unsigned char unknown_c2_0_ : 4; unsigned char unknown_c2_4_ : 1; unsigned char unknown_c2_5_ : 3; };
@@ -123,27 +80,18 @@ extern "C" void SetResultPanelExperienceGains_ov023_021d8ddc(Struct_ov023_021f03
 extern "C" int GetPartyOrderEntry_02011518(void*, unsigned int);
 extern "C" void InitPartyMemberNoun_020e4bf4(void*, int);
 extern "C" char* FindStringInList_02072a68(StringList_02072a68_2*, int);
-#if !defined(jpn)
 extern "C" void StartMessage_0204500c(Struct_02092e0c*, char*, int, int);
-#endif
 extern "C" Struct_ov023_021f03a0* FindBattleEndMemberRecord_ov023_021f0360(void*, int);
 extern "C" int ReadLevelEntries_02082490(Struct_ov023_021f0a5c_3*, void*, unsigned int, unsigned char, int);
 extern "C" int func_ov023_021f4438(BattleScene_ov000_02160da0*);
 extern "C" int IsMessageDismissed_ov023_021f4fc8();
 extern "C" void ResetBattleEndPhaseState_ov023_021eefac(Struct_ov023_021eeaac_2*);
 
-#if defined(jpn)
-extern "C" void StartMessage_0204500c(Struct_02092e0c*,char*,int);
-#endif
 // USA: UpdateBattleEndExperiencePhase_ov023_021f03a0
 extern "C" ARM int UpdateBattleEndExperiencePhase_ov023_021f03a0(BattleScene_ov000_02160da0* battleScene) {
     int i;
     char text[256];
-#if defined(jpn)
-
-#else
     char noun[12];
-#endif
 
     char filename[40];
     short indices[12];
@@ -205,11 +153,7 @@ extern "C" ARM int UpdateBattleEndExperiencePhase_ov023_021f03a0(BattleScene_ov0
         phaseState->state_0_++;
     } else if (phaseState->state_0_ == 1) {
         if (battleScene->pResultPanel_5588_->setupState_11b_ != 0xff) goto done;
-#if defined(jpn)
-
-#else
         ClearMessageParams_02046380(messageWindow);
-#endif
 
         SetResultPanelExperienceGains_ov023_021d8ddc(battleScene->pResultPanel_5588_, battleScene->experienceGains_5758_);
         BaseCombatStats* baseStats = 0;
@@ -218,16 +162,8 @@ extern "C" ARM int UpdateBattleEndExperiencePhase_ov023_021f03a0(BattleScene_ov0
                 int partyMemberIndex = GetPartyOrderEntry_02011518(gameState, (unsigned char)i);
                 if (battleScene->experienceGains_5758_[partyMemberIndex]) {
                     GameObject* partyMember = GetPartyMemberBaseByIndex_0200ff1c(gameState, partyMemberIndex);
-#if defined(jpn)
-
-#else
-#if defined(jpn)
-
-#else
                     InitPartyMemberNoun_020e4bf4(noun, partyMemberIndex);
-#endif
 
-#endif
 
                     baseStats = partyMember->baseStats_;
                 }
@@ -237,16 +173,8 @@ extern "C" ARM int UpdateBattleEndExperiencePhase_ov023_021f03a0(BattleScene_ov0
                 int partyMemberIndex = GetPartyOrderEntry_02011518(gameState, (unsigned char)i);
                 GameObject* partyMember = GetPartyMemberBaseByIndex_0200ff1c(gameState, partyMemberIndex);
                 if (partyMember && IsPartyMemberInBattle_020a35e0((unsigned char*)battleScene->unknown_2a0_, partyMemberIndex) && !IsDead_02010088((Struct_02010088*)partyMember)) {
-#if defined(jpn)
-
-#else
-#if defined(jpn)
-
-#else
                     InitPartyMemberNoun_020e4bf4(noun, partyMemberIndex);
-#endif
 
-#endif
 
                     baseStats = partyMember->baseStats_;
                     break;
@@ -257,33 +185,18 @@ extern "C" ARM int UpdateBattleEndExperiencePhase_ov023_021f03a0(BattleScene_ov0
         for (int i = 0; i < 4; i++) if (battleScene->experienceGains_5758_[i]) earnerCount++;
         if (!baseStats) {
             for (int i = 0; i < 4; i++) {
-#if defined(jpn)
-                GameObject* partyMember = GetPartyMemberBaseByIndex_0200ff1c(gameState, i);
-                if (partyMember && IsPartyMemberInBattle_020a35e0((unsigned char*)battleScene->unknown_2a0_, i) && !GetCompanionByIndex_0200ff58(gameState, i))
-                    baseStats = partyMember->baseStats_;
-#else
                 if (GetPartyMemberBaseByIndex_0200ff1c(gameState, i) && IsPartyMemberInBattle_020a35e0((unsigned char*)battleScene->unknown_2a0_, i) && !GetCompanionByIndex_0200ff58(gameState, i))
                     InitPartyMemberNoun_020e4bf4(noun, i);
-#endif
 
             }
         }
-#if defined(jpn)
-        if (earnerCount > 1) sprintf(text, FindStringInList_02072a68(&battleScene->resultStringList_5904_, 0x1a), baseStats);
-        else sprintf(text, FindStringInList_02072a68(&battleScene->resultStringList_5904_, 0x19), baseStats);
-#else
         messageWindow->pTargetNoun_10_ = noun;
         int stringId = 0x19;
         if (earnerCount > 1) stringId = 0x1a;
         sprintf(text, FindStringInList_02072a68(&battleScene->resultStringList_5904_, stringId));
-#endif
 
         strcat(text, FindStringInList_02072a68(&battleScene->resultStringList_5904_, 0x22));
-#if defined(jpn)
-        StartMessage_0204500c(messageWindow, text, 1);
-#else
         StartMessage_0204500c(messageWindow, text, 1, 0xe3);
-#endif
 
         messageWindow->hasTextSound_19b2_ = 0;
         messageWindow->isOpen_998_ = 1;

@@ -1,13 +1,6 @@
 #include <globaldefs.h>
 
-#if defined(jpn)
-#define func_ov012_02184384 func_ov012_021853f8
-#endif
-#if defined(jpn)
-#define R(j,u) (j)
-#else
 #define R(j,u) (u)
-#endif
 
 #include "GameState/GameState.h"
 

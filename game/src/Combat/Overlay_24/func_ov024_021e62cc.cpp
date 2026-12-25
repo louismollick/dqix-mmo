@@ -17,11 +17,7 @@ struct Struct_ov024_021e62cc_3 {
     short objectIndex_4_;
 };
 struct Struct_ov024_021e62cc_4 {
-#if defined(jpn)
-    char unknown_0_[0x144];
-#else
     char unknown1_0_[0x150];
-#endif
     unsigned char* pPartyMemberData_150_;
 };
 struct Struct_ov024_021e62cc_5 { char unknown_0_[0x10]; int flags_10_; };

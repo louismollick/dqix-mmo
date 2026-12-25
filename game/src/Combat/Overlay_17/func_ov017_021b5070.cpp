@@ -15,11 +15,7 @@ struct Struct_ov017_021b5070 {
     char unknown_0_[0x10];
     int monsterAllocator_10_;
     SafeAllocator* pStringAllocator_14_;
-#if defined(jpn)
-    char unknown_18_[0x40 - 0x18];
-#else
     char unknown1_18_[0x44 - 0x18];
-#endif
 
     Struct_0209c0c0 monsterIds_44_;
     char unknown_5e_[0x60 - 0x5e];
@@ -47,9 +43,6 @@ extern unsigned char g_fileScratchSpace[0x30000] __attribute__((aligned(4)));
 extern char gMonsterPaddingSizeTablePath_ov017_021d7b85[];
 extern char gMonsterDataPath_ov017_021d7b9b[];
 extern char gMonsterDataFileName_ov017_021d7bb1[];
-#if defined(jpn)
-extern char gMonsterDataPath_ov017_jpn_021d82c5[];
-#endif
 
 // USA: LoadBattleEncounterGroups_ov017_021b5070
 extern "C" ARM void LoadBattleEncounterGroups_ov017_021b5070(Struct_ov017_021b5070_2* task) {
@@ -62,20 +55,12 @@ extern "C" ARM void LoadBattleEncounterGroups_ov017_021b5070(Struct_ov017_021b50
         loader->GetLoadedFileByID(task->loadTaskId_c_, &fileData, &fileSize);
         if (fileData != NULL) {
             Struct_ov017_021b5070* activeZone = task->pActiveZone_8_;
-#if defined(jpn)
-            RunBattleEncounterScript_0209af58(activeZone->battleEncounterGroups_124_, (Struct_02013fb4*)fileData, fileSize, activeZone->monsterAllocator_10_, (int)activeZone->fieldEncounterGroups_60_);
-#else
             RunBattleEncounterScript_0209af58(activeZone->battleEncounterGroups_124_, (Struct_02013fb4*)fileData, fileSize, task->pActiveZone_8_->monsterAllocator_10_, (int)activeZone->fieldEncounterGroups_60_);
-#endif
 
         }
     }
     loader->RemoveTask(task->loadTaskId_c_);
     task->loadTaskId_c_ = -1;
-#if defined(jpn)
-    task->loadTaskId_c_ = loader->QueueLoadFile(gMonsterDataPath_ov017_jpn_021d82c5, NULL);
-
-#else
     Struct_ov017_021b5070* monsterIdsZone = task->pActiveZone_8_;
     unsigned short monsterIds[12];
     __clear(monsterIds, sizeof(monsterIds));
@@ -120,6 +105,5 @@ extern "C" ARM void LoadBattleEncounterGroups_ov017_021b5070(Struct_ov017_021b50
     task->pPaddingSizes_14_ = paddingSizes;
     task->loadTaskId_c_ = loader->QueueLoadFileInGP2(gMonsterDataPath_ov017_021d7b9b, gMonsterDataFileName_ov017_021d7bb1, NULL);
 
-#endif
     task->step_10_ = 6;
 }

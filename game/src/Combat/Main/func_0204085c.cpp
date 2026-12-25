@@ -1,9 +1,5 @@
 #include <globaldefs.h>
-#if defined(jpn)
-enum { Enum_0204085c_724 = 0x2c8 };
-#else
 enum { Enum_0204085c_724 = 0x2d4 };
-#endif
 
 struct Struct_0203cda8;
 extern "C" void SetSpriteFacingInstantly_0203cda8(struct Struct_0203cda8* sprite, int angle);

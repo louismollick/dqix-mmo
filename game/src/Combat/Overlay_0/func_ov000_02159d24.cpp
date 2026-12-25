@@ -1,12 +1,7 @@
 #include <globaldefs.h>
 
-#if defined(jpn)
-#define REGION_OFFSET_0 0x144
-#define REGION_OFFSET_1 0x8b8
-#else
 #define REGION_OFFSET_0 0x150
 #define REGION_OFFSET_1 0x950
-#endif
 
 #include "GameState/GameState.h"
 
@@ -25,9 +20,9 @@ extern "C" ARM int func_ov000_02159d24(int arg0, int arg1) {
     int var1 = 0;
     goto test;
     do {
-        short var2 = gCoupDeGraceChanceByVocationTable_ov000_02182d88[var1].unknown_0_;
-        int var3 = *(int*)((char*)var0 + REGION_OFFSET_0);
-        int var4 = *(int*)((char*)var3 + REGION_OFFSET_1);
+        short var2; var2 = gCoupDeGraceChanceByVocationTable_ov000_02182d88[var1].unknown_0_;
+        int var3; var3 = *(int*)((char*)var0 + REGION_OFFSET_0);
+        int var4; var4 = *(int*)((char*)var3 + REGION_OFFSET_1);
         if (var2 == var4) {
             return data_ov000_02182d8a[var1].unknown_0_;
         }

@@ -9,11 +9,7 @@ void SetSubBrightness(GameResources*, int, int);
 
 // USA: func_ov001_0215b454
 extern "C" ARM int func_ov001_0215b454(void* arg0, int arg1) {
-#if defined(jpn)
-    enum { Enum_ov001_0215b454_1844 = 0x524, Enum_ov001_0215b454_258 = 0xfe };
-#else
     enum { Enum_ov001_0215b454_1844 = 0x734, Enum_ov001_0215b454_258 = 0x102 };
-#endif
     int var0;
     int var1 = GetScriptValueAsInt_ov017_021d60f4(arg0);
     var0 = -16;

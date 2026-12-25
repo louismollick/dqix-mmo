@@ -4,9 +4,6 @@
 #include "World/Zone3DTypes.h"
 #include "std_library_functions.h"
 
-#if defined(jpn)
-#define func_0201b5b0 func_0201b328
-#endif
 
 extern "C" int func_0201b5b0(int arg0);
 extern "C" int func_0201b5d8(int arg0);

@@ -1,9 +1,5 @@
 #include <globaldefs.h>
-#if defined(jpn)
-enum { Enum_020397cc_400 = 0x184 };
-#else
 enum { Enum_020397cc_400 = 0x190 };
-#endif
 
 extern "C" int IsOnLadder_02039d7c(char*);
 

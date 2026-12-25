@@ -1,11 +1,7 @@
 #include <globaldefs.h>
 
 struct Struct_ov023_021dceac {
-#if defined(jpn)
-    char unknown1_0_[0x700];
-#else
     char unknown_0_[0x784];
-#endif
     const char* unknown_784_[3];
     unsigned char unknown_790_[3];
     unsigned char unknown_793_[3];

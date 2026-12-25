@@ -1,11 +1,5 @@
-#if defined(jpn)
-#define func_0204f7e8 func_02050cc0
-#endif
 #include <globaldefs.h>
 
-#if defined(jpn)
-#define func_020d2ff0 func_020d4a54
-#endif
 
 struct Struct_ov023_021f8240_8
 {
@@ -106,12 +100,8 @@ public:
     unsigned char fontSize_44_0_ : 4;
     unsigned char unknown_44_4_ : 4;
     unsigned char unknown_45_0_ : 1;
-#if defined(jpn)
-    unsigned char alignment_45_1_ : 7;
-#else
     unsigned char alignment_45_1_ : 6;
     unsigned char isCapitalized_45_7_ : 1;
-#endif
 };
 
 class Struct_ov023_021f8240_3 : public Struct_ov023_021f8240
@@ -197,17 +187,10 @@ extern "C" void FillTextWindowRect_0204f914(Struct_ov023_021f8240_5* textWindow,
                               short bottom);
 extern "C" Struct_ov023_021f8240* GetNextMenuObject_ov023_021f6f18(void* object);
 
-#if defined(jpn)
-extern "C" int func_020d2ff0(const char*);
-extern "C" void func_02050678(Struct_ov023_021f8240_5*, short, short, const char*, int, unsigned char, unsigned short*, unsigned short*);
-#endif
 
 // USA: DrawMenuWindowContents_ov023_021f8240
 extern "C" ARM void DrawMenuWindowContents_ov023_021f8240(Struct_ov023_021f8240_6* window, void* menu)
 {
-#if defined(jpn)
-    short var0 = *(short*)((char*)window + 0xc8) * 8;
-#endif
     Struct_ov023_021f68b8* objectList = GetMenuObjectList_ov011_021849c8(menu);
     for (Struct_ov023_021f8240* object = GetMenuObjectByIndex_ov023_021f68b8(objectList, 0); object != NULL;
          object = GetNextMenuObject_ov023_021f6f18(object))
@@ -232,22 +215,12 @@ extern "C" ARM void DrawMenuWindowContents_ov023_021f8240(Struct_ov023_021f8240_
         {
             Struct_ov023_021f8240_2* textLabel = (Struct_ov023_021f8240_2*)object;
             int font;
-#if !defined(jpn)
             const char* text;
-#endif
             int isCapitalized;
-#if defined(jpn)
             unsigned char fontSize;
-#else
-            unsigned char fontSize;
-#endif
             if (textLabel->windowId_34_ != window->id_6_)
                 continue;
-#if defined(jpn)
-            const char* text = textLabel->pText_20_;
-#else
             text = textLabel->pText_20_;
-#endif
             if (text == NULL)
             {
                 Struct_ov023_021f8240* stringListObject = FindMenuObjectById_ov023_021f6880(objectList, textLabel->stringListId_36_);
@@ -263,19 +236,6 @@ extern "C" ARM void DrawMenuWindowContents_ov023_021f8240(Struct_ov023_021f8240_
             short lineHeight = window->lineSpacing_10e_ + fontSize;
             window->textWindow_20_.characterAdvance_b4_ = characterAdvance;
             window->textWindow_20_.lineHeight_b6_ = lineHeight;
-#if defined(jpn)
-            short var14 = textLabel->xOffset_42_;
-            int var15 = func_020d2ff0(text);
-            int var16 = (var15 * fontSize) >> 1;
-            switch (textLabel->alignment_45_1_)
-            {
-            case 1: labelPosition.x_0_ = var14 * 4096; break;
-            case 3: labelPosition.x_0_ = ((var0 - var16) >> 1) * 4096; break;
-            case 2: labelPosition.x_0_ = (var14 + (var0 - var16)) * 4096; break;
-            }
-            int var17 = labelPosition.x_0_ / 4096.0f;
-            int var18 = labelPosition.y_4_ / 4096.0f;
-#else
             isCapitalized = textLabel->isCapitalized_45_7_;
             font = GetFontForFontSize_02042190(textLabel->fontSize_44_0_);
             char capitalizedText[0x100] = {0};
@@ -300,14 +260,9 @@ extern "C" ARM void DrawMenuWindowContents_ov023_021f8240(Struct_ov023_021f8240_
                 textX -= textWidth;
                 break;
             }
-#endif
             unsigned short drawnTextWidth;
             unsigned short drawnTextHeight;
-#if defined(jpn)
-            func_02050678(&window->textWindow_20_, var17, var18, text, fontSize, textColorIndex, &drawnTextWidth, &drawnTextHeight);
-#else
             func_0204f41c(&window->textWindow_20_, textX, textY, text, fontSize, textColorIndex, &drawnTextWidth, &drawnTextHeight, 0);
-#endif
             func_ov023_021f8c48((unsigned char*)textLabel, drawnTextWidth);
             func_ov023_021f8c58((unsigned char*)textLabel, drawnTextHeight);
         }

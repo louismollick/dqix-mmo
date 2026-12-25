@@ -1,15 +1,9 @@
 #include <globaldefs.h>
 #include "GameState/GameState.h"
 
-#if defined(jpn)
-#define RATIO_A 0x5ab4
-#define RATIO_B 0x5abc
-#define RATIO_C 0x5abe
-#else
 #define RATIO_A 0x58c4
 #define RATIO_B 0x58cc
 #define RATIO_C 0x58ce
-#endif
 
 // USA: func_ov023_021f44d0
 extern "C" ARM int func_ov023_021f44d0(void* arg0) {

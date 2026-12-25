@@ -18,15 +18,9 @@ extern "C" void SetMessageNumberWidth_020465f0(unsigned char*, int, unsigned cha
 extern "C" void CloseTopTextWindows_0205d6e4(TextWindowManager_0205d81c*, int);
 extern "C" void* FindTextWindow_0205d81c(TextWindowManager_0205d81c*, int);
 extern "C" int func_ov003_02169938(int, int);
-#if defined(jpn)
-extern "C" void StartMessage_0204500c(void*, int, int);
-extern "C" void func_020474a8(void*, int, int, char*);
-enum { Enum_ov003_02168d3c_228=0xe0, Enum_ov003_02168d3c_2464=0x870, Enum_ov003_02168d3c_6574=0x17de, Enum_ov003_02168d3c_2400=0x800 };
-#else
 extern "C" void StartMessage_0204500c(void*, int, int, int);
 extern "C" void func_02046608(void*, int, int, char*, int, int, unsigned char);
 enum { Enum_ov003_02168d3c_228=0xe4, Enum_ov003_02168d3c_2464=0x9a0, Enum_ov003_02168d3c_6574=0x19ae, Enum_ov003_02168d3c_2400=0x960 };
-#endif
 struct Struct_ov003_02168d3c {
     char unknown_0_[0x64];
     char stringList_64_[0x18];
@@ -55,18 +49,10 @@ struct Struct_ov003_02168d3c_2 {
 };
 struct Struct_ov003_02168d3c_3 { char unknown_0_[0xf68]; unsigned int depositedGold_f68_; unsigned int gold_f6c_; };
 static inline void inline_ov003_02168d3c(Struct_ov003_02168d3c_2* arg0, int arg1) {
-#if defined(jpn)
-    StartMessage_0204500c(arg0,arg1,0);
-#else
     StartMessage_0204500c(arg0,arg1,0,0xe3);
-#endif
 }
 static inline void inline_ov003_02168d3c_2(Struct_ov003_02168d3c_2* arg0,int arg1,char* arg2) {
-#if defined(jpn)
-    func_020474a8(arg0,0xc,arg1,arg2);
-#else
     func_02046608(arg0,0xc,arg1,arg2,0xe3,0,1);
-#endif
 }
 // USA: UpdateBankTransaction_ov003_02168d3c
 extern "C" ARM void UpdateBankTransaction_ov003_02168d3c(Struct_ov003_02168d3c* bank, void* ticks, int promptMessageId) {

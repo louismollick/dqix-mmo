@@ -1,13 +1,8 @@
 #include <globaldefs.h>
 #include "Resource/StringList.h"
 
-#if defined(jpn)
-#define REGION_OFFSET_0 0x1f00
-#define REGION_OFFSET_1 0xa6
-#else
 #define REGION_OFFSET_0 0x1d00
 #define REGION_OFFSET_1 0x6e
-#endif
 
 struct MenuCursor_0205c508;
 struct Struct_0201099c_3;

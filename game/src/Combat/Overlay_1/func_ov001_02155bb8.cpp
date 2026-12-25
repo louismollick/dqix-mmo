@@ -26,11 +26,7 @@ struct Struct_ov001_02155bb8_3 {
     unsigned short unknown_a_;
     char unknown_c_[0x4a - 0xc];
     unsigned short unknown_4a_;
-#if defined(jpn)
-    char unknown_4c_[0xcc - 0x4c];
-#else
     char unknown1_4c_[0xd0 - 0x4c];
-#endif
     struct Struct_ov001_02155bb8* unknown_d0_;
     struct Struct_ov001_02155bb8_2* unknown_d4_;
     char unknown_d8_[0xf4 - 0xd8];

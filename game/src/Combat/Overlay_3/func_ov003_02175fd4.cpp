@@ -1,19 +1,11 @@
 #include <globaldefs.h>
 #include "Graphics/OBJSpriteSet.h"
 
-#if defined(jpn)
-enum { Enum_ov003_02175fd4_4088 = 0xf74 };
-enum { Enum_ov003_02175fd4_4094 = 0xf7a };
-enum { Enum_ov003_02175fd4_2204 = 0x818 };
-enum { Enum_ov003_02175fd4_4064 = 0xf5c };
-enum { Enum_ov003_02175fd4_2008 = 0x754 };
-#else
 enum { Enum_ov003_02175fd4_4088 = 0xff8 };
 enum { Enum_ov003_02175fd4_4094 = 0xffe };
 enum { Enum_ov003_02175fd4_2204 = 0x89c };
 enum { Enum_ov003_02175fd4_4064 = 0xfe0 };
 enum { Enum_ov003_02175fd4_2008 = 0x7d8 };
-#endif
 
 struct MenuLayout_0207fdcc_2;
 struct TextWindow_0207fdcc;

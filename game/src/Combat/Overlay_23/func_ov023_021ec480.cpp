@@ -4,13 +4,7 @@
 #include "Resource/GameResources.h"
 #include "Resource/StringList.h"
 
-#if defined(jpn)
-#define func_0206dfb0 func_0206f104
-#endif
 
-#if defined(jpn)
-#define func_0205ec34 func_0205ff20
-#endif
 
 #define GUIDE_WINDOW_MAIN_SCREEN 8
 #define GUIDE_WINDOW_NO_DIMMING 0x20
@@ -38,25 +32,13 @@ struct Struct_ov023_021ec480_3 {
 };
 
 struct Struct_ov023_021ec480_4 {
-#if defined(jpn)
-    char unknown_0_[0x868];
-#else
     char unknown1_0_[0x998];
-#endif
     int isOpen_998_;
-#if defined(jpn)
-    char unknown_86c_[0x17de - 0x86c];
-#else
     char unknown_99c_[0x19ae - 0x99c];
-#endif
     unsigned char unknown_19ae_;
     char unknown_19af_[0x19b2 - 0x19af];
     unsigned char unknown_19b2_;
-#if defined(jpn)
-    char unknown_17e3_[0x17f9 - 0x17e3];
-#else
     char unknown_19b3_[0x19c8 - 0x19b3];
-#endif
     unsigned char unknown_19c8_;
 };
 
@@ -119,11 +101,7 @@ void OpenAccoladeDescriptionWindow_ov023_021ed354(Struct_ov023_021ec480* display
 void OpenAccoladeAwardWindow_ov023_021ed4b8(Struct_ov023_021ec480* display);
 void OpenAccoladesUnlockedWindow_ov023_021ed600(Struct_ov023_021ec480* display);
 void* func_0205ec34();
-#if defined(jpn)
-void StartMessage_0204500c(Struct_ov023_021ec480_4* window, const char* text, int arg2);
-#else
 void StartMessage_0204500c(Struct_ov023_021ec480_4* window, const char* text, int arg2, int arg3);
-#endif
 }
 
 static inline int inline_ov023_021ec480(Struct_ov023_021ec480* arg0)
@@ -134,11 +112,7 @@ static inline int inline_ov023_021ec480(Struct_ov023_021ec480* arg0)
 // USA: UpdateAccoladeShow_ov023_021ec480
 extern "C" ARM void UpdateAccoladeShow_ov023_021ec480(Struct_ov023_021ec480* arg0)
 {
-#if defined(jpn)
- enum {Enum_ov023_021ec480_2400=0x800};
-#else
  enum {Enum_ov023_021ec480_2400=0x960};
-#endif
     GameResources* resources = GetGameResources();
     Struct_ov023_021ec480_4* messageWindow = GetMessageWindow_020421a0();
     if (arg0->unknown_432_ >= 1 && arg0->unknown_432_ <= 3 && TrySkipAccoladeAnimation_ov023_021ed064(arg0))
@@ -258,11 +232,7 @@ extern "C" ARM void UpdateAccoladeShow_ov023_021ec480(Struct_ov023_021ec480* arg
             AppendText_02042058(arg0->unknown_1c_, ((StringList*)((Struct_0201099c_3*)arg0->unknown_4_))->GetString(1000));
             AppendText_02042058(arg0->unknown_1c_, ((StringList*)((Struct_0201099c_3*)arg0->unknown_4_))->GetString(1002));
             messageWindow->isOpen_998_ = 1;
-#if defined(jpn)
-            StartMessage_0204500c(messageWindow, arg0->unknown_1c_, 0);
-#else
             StartMessage_0204500c(messageWindow, arg0->unknown_1c_, 0, 0xe3);
-#endif
             messageWindow->unknown_19b2_ = 0;
             messageWindow->unknown_19c8_ = 0;
             messageWindow->unknown_19ae_ = 0;
@@ -308,11 +278,7 @@ extern "C" ARM void UpdateAccoladeShow_ov023_021ec480(Struct_ov023_021ec480* arg
         AppendText_02042058(arg0->unknown_1c_, ((StringList*)((Struct_0201099c_3*)arg0->unknown_4_))->GetString(1001));
         AppendText_02042058(arg0->unknown_1c_, ((StringList*)((Struct_0201099c_3*)arg0->unknown_4_))->GetString(1002));
         messageWindow->isOpen_998_ = 1;
-#if defined(jpn)
-        StartMessage_0204500c(messageWindow, arg0->unknown_1c_, 0);
-#else
         StartMessage_0204500c(messageWindow, arg0->unknown_1c_, 0, 0xe3);
-#endif
         messageWindow->unknown_19b2_ = 0;
         messageWindow->unknown_19c8_ = 0;
         messageWindow->unknown_19ae_ = 0;

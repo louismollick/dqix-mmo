@@ -1,10 +1,6 @@
 #include <globaldefs.h>
 
-#if defined(jpn)
-#define REGION_OFFSET_0 0x218
-#else
 #define REGION_OFFSET_0 0x29c
-#endif
 
 
 static inline void* inline_ov000_02162864(void* arg0, int arg1) {

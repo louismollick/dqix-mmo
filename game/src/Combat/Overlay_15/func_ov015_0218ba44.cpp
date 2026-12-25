@@ -1,9 +1,4 @@
-#if defined(jpn)
-#define R(j,u) (j)
-#define data_ov015_02193fa0 data_ov015_02194ae0
-#else
 #define R(j,u) (u)
-#endif
 #include <globaldefs.h>
 #include "Filesystem/BackgroundLoader.h"
 #include "Resource/Script.h"

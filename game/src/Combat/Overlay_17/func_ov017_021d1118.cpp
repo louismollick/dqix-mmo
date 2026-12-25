@@ -4,13 +4,7 @@
 #include "GameState/BattleRecordSnapshot.h"
 #include "NitroSDK/Memory.h"
 
-#if defined(jpn)
-#define func_0202ae24 func_0202a9dc
-#endif
 
-#if defined(jpn)
-#define func_0202ae18 func_0202a9d0
-#endif
 
 extern "C" void* func_0202ae24();
 extern "C" void QueueOutgoingPacket_0205e330(void* packetQueue, void* packet, int flags);
@@ -77,15 +71,9 @@ struct Struct_ov017_021d1118_3 {
 };
 
 struct Struct_ov017_021d1118_4 {
-#if defined(jpn)
-    char unknown_0_[0x543c];
-    Struct_ov017_021d1118_3 profile_569c_;
-    char unknown_54b8_[0x72be - 0x54b8];
-#else
     char unknown1_0_[0x569c];
     Struct_ov017_021d1118_3 profile_569c_;
     char unknown_5718_[0x74fe - 0x5718];
-#endif
     PlayerId_ov017_021d1118_8 playerId_74fe_;
     PlayerId_ov017_021d1118_8 inline_ov017_021d1118() { return playerId_74fe_; }
 };
@@ -94,20 +82,12 @@ struct Struct_ov017_021d1118_5 {
     char unknown_0_[0x186];
     unsigned char unknown_186_[0x49c - 0x186];
     unsigned char unknown_49c_0_ : 1;
-#if defined(jpn)
-    char unknown_49d_[0x8b8 - 0x49d];
-#else
     char unknown1_49d_[0x950 - 0x49d];
-#endif
     int unknown_950_;
 };
 
 struct Struct_ov017_021d1118_6 {
-#if defined(jpn)
-    char unknown_0_[0x144];
-#else
     char unknown1_0_[0x150];
-#endif
     Struct_ov017_021d1118_5* unknown_150_;
 };
 

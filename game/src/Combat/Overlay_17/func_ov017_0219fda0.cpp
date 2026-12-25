@@ -5,9 +5,6 @@
 #include "NitroSDK/Memory/AllocatorUnion.h"
 #include "Memory/SafeAllocator.h"
 
-#if defined(jpn)
-#define func_02012da4 func_02012b6c
-#endif
 
 extern "C" void* GetZone3D_02012fe4(void);
 struct ActiveZone_020fdd44;
@@ -17,11 +14,7 @@ struct ActiveZone_02028bac {
 	unsigned short unknown_2_;
 	unsigned char unknown_4_[0xc];
 	SafeAllocator* pMonsterAllocator_10_;
-#if defined(jpn)
-	unsigned char unknown_14_[0x2f4];
-#else
 	unsigned char unknown1_14_[0x2f8];
-#endif
 	unsigned char monsterBattleDataOverrides_30c_[0xc];
 };
 extern "C" struct ActiveZone_02028bac* GetActiveZoneByIndex_02028bac(struct ActiveZone_02028bac* zones, int index);

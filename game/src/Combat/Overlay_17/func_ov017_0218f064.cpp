@@ -4,13 +4,7 @@
 #include "World/Zone3DTypes.h"
 #include "Graphics/TextureArena.h"
 
-#if defined(jpn)
-#define func_020c9be0 func_020cb6ac
-#endif
 
-#if defined(jpn)
-#define func_0202ae18 func_0202a9d0
-#endif
 
 
 struct TextureVRAMArea_0203d028;
@@ -26,42 +20,23 @@ struct Struct_020545b8 {
     SafeAllocator allocator_5d8_;
 };
 struct Struct_ov017_0218f064_8 { char unknown_0_[0x70]; };
-#if defined(jpn)
-struct Struct_ov017_0218f064_9 { char unknown_0_[0x27c]; Struct_ov017_0218f064_8 unknown_2cc_[22]; };
-struct Struct_ov017_0218f064 { char unknown_0_[0x4114]; Object3D* unknown_4334_; Object3D* unknown_4338_; Object3D* unknown_433c_; Object3D* unknown_4340_; };
-struct Struct_ov017_0218f064_10 { char unknown_0_[0x1b58]; Struct_020545b8* unknown_1b58_; char* unknown_1b5c_; };
-struct Struct_ov017_0218f064_3 {
-    char unknown_0_[0x860];
-    Struct_ov017_0218f064_10 unknown_860_;
-    Struct_ov017_0218f064_10* inline_ov017_0218f064_3() { return &unknown_860_; }
-};
-#else
 struct Struct_ov017_0218f064_9 { char unknown_0_[0x2cc]; Struct_ov017_0218f064_8 unknown_2cc_[22]; };
 struct Struct_ov017_0218f064 { char unknown_0_[0x4334]; Object3D* unknown_4334_; Object3D* unknown_4338_; Object3D* unknown_433c_; Object3D* unknown_4340_; };
 struct Struct_ov017_0218f064_2 { char unknown_0_[0xb58]; Struct_020545b8* unknown_b58_; char* unknown_b5c_; };
 struct Struct_ov017_0218f064_3 { char unknown_0_[0x1840]; Struct_ov017_0218f064_2 unknown_1840_; };
 static inline Struct_ov017_0218f064_2* inline_ov017_0218f064(Zone3D* arg0) { SDK_NULL_ASSERT(arg0); return &((Struct_ov017_0218f064_3*)arg0)->unknown_1840_; }
-#endif
 struct Struct_ov017_0218f064_4 { char unknown_0_[0x10]; Vector3i unknown_10_; short unknown_1c_; };
 struct Struct_ov017_0218f064_5 {
     Object3D unknown_0_;
     char unknown_ac_[4];
     unsigned short unknown_b0_, unknown_b2_, unknown_b4_;
-#if defined(jpn)
-    char unknown_b6_[0x148 - 0xb6];
-#else
     char unknown1_b6_[0x9e];
-#endif
     Struct_020545b8* unknown_154_;
     char unknown_158_[0x17a];
     unsigned char unknown_2d2_;
 };
 struct Struct_ov017_0218f064_7 { Object3D unknown_0_[11]; };
-#if defined(jpn)
-enum { Enum_ov017_0218f064_720 = 0x2c4, Enum_ov017_0218f064_724 = 0x2c8, Enum_ov017_0218f064_760 = 0x2ec };
-#else
 enum { Enum_ov017_0218f064_720 = 0x2d0, Enum_ov017_0218f064_724 = 0x2d4, Enum_ov017_0218f064_760 = 0x2f8 };
-#endif
 extern "C" void* GetZoneEntry_0200fd0c(GameState*);
 extern "C" Zone3D* GetZone3D_02012fe4();
 extern "C" void func_0202ae18();
@@ -91,25 +66,15 @@ static inline Struct_ov017_0218f064_8* inline_ov017_0218f064_2(GameResources* ar
 // JPN: func_ov017_0218fc44
 extern "C" ARM void CreatePartyMemberObject_ov017_0218f064(GameResources* gameResources, int memberIndex, int kind, int requestModelLoad, int arg4) {
     GameState* gameState = GameState::GetInstance();
-#if !defined(jpn)
     Zone3D* zone;
-#endif
     Struct_ov017_0218f064_4* zoneEntry = (Struct_ov017_0218f064_4*)GetZoneEntry_0200fd0c(gameState);
-#if defined(jpn)
-    Struct_ov017_0218f064_10* var3 = ((Struct_ov017_0218f064_3*)GetZone3D_02012fe4())->inline_ov017_0218f064_3();
-#else
     zone = GetZone3D_02012fe4();
-#endif
     func_0202ae18();
     int hasPartObjects = 1;
     SafeAllocator* allocator;
     Struct_020545b8* var6;
     if (kind == 0x4000) {
-#if defined(jpn)
-        var6 = var3->unknown_1b58_;
-#else
         var6 = inline_ov017_0218f064(zone)->unknown_b58_;
-#endif
         if (!var6) return;
         SafeAllocator* var7 = gameResources->allocator_array_1a0;
         SafeAllocator* var8 = &var7[3];
@@ -207,18 +172,10 @@ extern "C" ARM void CreatePartyMemberObject_ov017_0218f064(GameResources* gameRe
     SetObject3DRotation_0203db34((unsigned char*)partyMember, partyMember->unknown_0_.rotation_.x, zoneEntry->unknown_1c_, partyMember->unknown_0_.rotation_.z);
     SetMotion_02033b88((Struct_02010604*)partyMember, 0);
     if (kind == 0x4000) {
-#if defined(jpn)
-        char* var23 = var3->unknown_1b5c_;
-#else
         char* var23 = inline_ov017_0218f064(zone)->unknown_b5c_;
-#endif
         if (var23) AttachPartyMemberData_02053c4c((char*)partyMember, var23);
     } else AssignPartyMemberData_02053c74((char*)partyMember, memberIndex);
     if (arg4 > 0) func_ov017_0218f57c(partyMember, arg4);
     if (requestModelLoad) QueuePartyMemberModelLoad_ov017_0218f5a4(gameResources, memberIndex, 0, 0, 0);
 }
 
-void force_emission_of_vector3_copy_assignment_operator(Vector3fix* a)
-{
-    *a = *a;
-}

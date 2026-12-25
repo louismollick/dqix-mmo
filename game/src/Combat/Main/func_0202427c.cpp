@@ -2,9 +2,6 @@
 #include "World/Zone3D.h"
 #include "World/Zone3DTypes.h"
 
-#if defined(jpn)
-#define func_020d2ff0 func_020d4a54
-#endif
 
 extern "C" void *GetZone3D_02012fe4(void);
 extern "C" int func_0201b588(int arg0);
@@ -26,18 +23,11 @@ extern "C" ARM void DrawMapNamePlate_0202427c(void *subScreenDisplay) {
     }
 
     int x = 256;
-#if defined(jpn)
-    int nameWidth = 10 * (func_020d2ff0(zone->substruct_c_.jpbuffer) / 2);
-    int nameTileCount = nameWidth / 8 + 1;
-    *reinterpret_cast<unsigned short *>(displayBytes + 0x4d0) = nameTileCount;
-    int middleWidth = nameTileCount * 8;
-#else
     int middleWidth = (*reinterpret_cast<int *>(displayBytes + 0xbe4) + 7) & ~7;
     if (middleWidth > 144) {
         middleWidth = 144;
     }
     *reinterpret_cast<unsigned short *>(displayBytes + 0x4d0) = static_cast<unsigned short>(middleWidth) >> 3;
-#endif
 
     x -= 8;
     DrawMetatileAt_0202756c(subScreenDisplay, inline_0202427c(x), 0, 26, 0x53, 0, 8, 0xff, 4096, 4096);

@@ -1,18 +1,11 @@
 #include <globaldefs.h>
 
-#if defined(jpn)
-enum { Enum_0209d8a8_1816 = 0x508 };
-#else
 enum { Enum_0209d8a8_1816 = 0x718 };
-#endif
 
 #include "Memory/SafeAllocator.h"
 #include "GameState/GameState.h"
 #include "Resource/GameResources.h"
 
-#if defined(jpn)
-#define func_ov017_021b8468 func_ov017_021b8978
-#endif
 
 extern "C" void* GetParty_02010828(GameState* gameState);
 extern "C" void* GetQuestBattleScript_0209dccc();

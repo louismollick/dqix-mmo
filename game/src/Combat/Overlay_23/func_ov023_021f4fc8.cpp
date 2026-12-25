@@ -9,11 +9,7 @@ extern struct SoundEffectManager_02108760 gSoundEffectManager_02108760;
 
 // USA: IsMessageDismissed_ov023_021f4fc8
 extern "C" ARM int IsMessageDismissed_ov023_021f4fc8(void) {
-#if defined(jpn)
- enum {Enum_ov023_021f4fc8_2464=0x870, Enum_ov023_021f4fc8_2456=0x868};
-#else
  enum {Enum_ov023_021f4fc8_2464=0x9a0, Enum_ov023_021f4fc8_2456=0x998};
-#endif
     void* messageWindow = (void*)GetMessageWindow_020421a0();
     int messageState = *(int*)((char*)messageWindow + Enum_ov023_021f4fc8_2464);
     int isInputPressed = 0;

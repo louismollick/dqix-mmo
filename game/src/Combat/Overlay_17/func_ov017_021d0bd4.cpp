@@ -33,11 +33,7 @@ struct Struct_ov017_021d0bd4 {
 
 // USA: HandleJoinLeaveProgressPacket_ov017_021d0bd4
 extern "C" ARM void HandleJoinLeaveProgressPacket_ov017_021d0bd4(int senderIndex, Struct_ov017_021d0bd4_2* packet, int gameState, unsigned char* gameResources, struct LocalWireless_0202c1a4* wireless) {
-#if defined(jpn)
- enum {Enum_ov017_021d0bd4_2864=0x910, Enum_ov017_021d0bd4_860=0x13c, Enum_ov017_021d0bd4_48=0xc};
-#else
  enum {Enum_ov017_021d0bd4_2864=0xb30, Enum_ov017_021d0bd4_860=0x35c, Enum_ov017_021d0bd4_48=0x30};
-#endif
     unsigned char* joinTask = *(unsigned char**)(gameResources + 0x3000 + Enum_ov017_021d0bd4_2864);
     switch (packet->progressCode_4_) {
     case 0: {
@@ -49,14 +45,10 @@ extern "C" ARM void HandleJoinLeaveProgressPacket_ov017_021d0bd4(int senderIndex
         func_ov017_0219541c(gameResources, packet->joiningPlayerIndex_6_, (char*)&joinRequest);
         unsigned char* storedName = gameResources + Enum_ov017_021d0bd4_860 + 0x4000 + packet->joiningPlayerIndex_6_ * Enum_ov017_021d0bd4_48;
         if (storedName == 0) break;
-#if defined(jpn)
-        strcpy((char*)storedName, packet->joiningPlayerName_8_);
-#else
         char decodedName[Enum_ov017_021d0bd4_48];
         __clear(decodedName, Enum_ov017_021d0bd4_48);
         func_02042764(packet->joiningPlayerName_8_, decodedName, 1);
         strcpy((char*)storedName, decodedName);
-#endif
 
         break;
     }

@@ -1,10 +1,4 @@
-#if defined(jpn)
-#define REGION(j,u) (j)
-#define data_ov020_0218d974 data_ov020_0218e1c4
-#define data_ov020_0218d990 data_ov020_0218e1e0
-#else
 #define REGION(j,u) (u)
-#endif
 #include <globaldefs.h>
 #include "GameState/GameState.h"
 #include "Input/Input.h"

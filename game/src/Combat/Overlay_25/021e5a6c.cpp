@@ -2,15 +2,8 @@
 #include "GameState/Field3b0.h"
 #include "GameState/GameState.h"
 
-#if defined(jpn)
-#define func_020100bc func_0200ff18
-#endif
 
-#if defined(jpn)
-enum { Enum_ov025_021e5a6c_28629 = 0x71c5 };
-#else
 enum { Enum_ov025_021e5a6c_28629 = 0x6fd5 };
-#endif
 
 struct Struct_ov009_0218aa28 { int unknown_0_; int unknown_4_; int unknown_8_; };
 

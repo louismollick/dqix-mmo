@@ -1,11 +1,7 @@
 #include "Resource/ActionDataTables.h"
 #include <globaldefs.h>
 
-#if defined(jpn)
-enum { Enum_ov002_0215b720_3000 = 0xa80, Enum_ov002_0215b720_6 = 7, Enum_ov002_0215b720_17 = 0x12, Enum_ov002_0215b720_7 = 8 };
-#else
 enum { Enum_ov002_0215b720_3000 = 0xbb8, Enum_ov002_0215b720_6 = 6, Enum_ov002_0215b720_17 = 0x11, Enum_ov002_0215b720_7 = 7 };
-#endif
 
 extern "C" void* FindActionData_02079e2c(char* actionTables, int actionId);
 extern "C" void* GetWirelessLockTable_020e2ff8(void);

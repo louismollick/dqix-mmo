@@ -68,7 +68,3 @@ extern "C" ARM void AimBattleCameraAtTargets_ov000_0216e250(struct Struct_ov000_
     camera->yawSpeed_238_ = yawSpeed;
 }
 
-void force_emission_of_vector3_copy_assignment_operator(Vector3fix* a)
-{
-    *a = *a;
-}

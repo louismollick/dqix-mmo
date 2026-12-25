@@ -26,9 +26,5 @@ extern "C" ARM int SelectSleepMessage_ov024_021e929c(struct Struct_ov024_021dbd8
     if (isAlreadyAsleep != 0) {
         return 0x43;
     }
-    #if defined(jpn)
-        return 0x1b;
-#else
         return SelectPartyOrEnemyMessage_ov024_021da644(targetIndex, 0x26d, 0x1b);
-#endif
 }

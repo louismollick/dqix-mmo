@@ -1,13 +1,7 @@
 #include <globaldefs.h>
-#if defined(jpn)
-enum { Enum_ov003_021735c4_198 = 0xc4 };
-enum { Enum_ov003_021735c4_200 = 0xc6 };
-enum { Enum_ov003_021735c4_216 = 0xd4 };
-#else
 enum { Enum_ov003_021735c4_198 = 0xc6 };
 enum { Enum_ov003_021735c4_200 = 0xc8 };
 enum { Enum_ov003_021735c4_216 = 0xd8 };
-#endif
 #include "Filesystem/BackgroundLoader.h"
 #include "Resource/GameResources.h"
 #include "Resource/Brightness.h"
@@ -33,11 +27,7 @@ struct Struct_ov003_021735c4 {
     unsigned char subScreenState_ed_;
     char unknown_ee_;
     unsigned char subScreenStep_ef_;
-    #if defined(jpn)
-    char unknown_ec_[12];
-#else
     char unknown_f0_[4];
-#endif
     int subScreenLoadTaskId_f4_;
 };
 

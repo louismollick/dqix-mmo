@@ -1,15 +1,8 @@
-#if defined(jpn)
-#define func_ov005_0215a2c8 func_ov005_0215b81c
-#endif
 
 #include <globaldefs.h>
 #include "Resource/GameResources.h"
 
-#if defined(jpn)
-#define LOW_REGION(j, u) (j)
-#else
 #define LOW_REGION(j, u) (u)
-#endif
 
 struct Struct_ov005_02153954 {
     char unknown_0_[LOW_REGION(0x3d34, 0x3dbc)];

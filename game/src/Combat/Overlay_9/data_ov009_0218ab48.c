@@ -1,6 +1,3 @@
-#if defined(jpn)
-#define data_ov009_0218ab48 data_ov009_0218bab0
-#endif
 
 // USA: data_ov009_0218ab48
 const unsigned short data_ov009_0218ab48[41] = {

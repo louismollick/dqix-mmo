@@ -18,11 +18,7 @@ struct ItemTable_0201099c_10 {
 };
 
 struct Struct_ov017_021b5c88 {
-#if defined(jpn)
-    unsigned char unknown_0_[0x2794];
-#else
     unsigned char unknown1_0_[0x2754];
-#endif
     ItemTable_0201099c_10 unknown_2754_;
 };
 

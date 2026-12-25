@@ -5,9 +5,6 @@
 #include "Grotto/Main/ActiveGrottoClass.h"
 #include "World/Object3D.h"
 
-#if defined(jpn)
-#define func_0202ae18 func_0202a9d0
-#endif
 
 struct Struct_ov023_021eeaac_2 { int state_0_; };
 struct LocalWireless_0202c1a4;

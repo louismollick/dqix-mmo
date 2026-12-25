@@ -58,7 +58,5 @@ extern "C" ARM void func_ov003_0216ffbc(char* arg0) {
 
     InitChoiceList_0205c790(arg0 + 0x178);
 
-#if !defined(jpn)
     memset(arg0 + 0x3b0, -1, 0x20);
-#endif
 }

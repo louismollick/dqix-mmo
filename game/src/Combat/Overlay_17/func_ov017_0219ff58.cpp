@@ -27,11 +27,7 @@ struct Struct_ov017_0219ff58_2 {
 struct Struct_ov017_0219ff58_3 {
     unsigned char unknown_0_[0x130];
     Struct_ov017_0219ff58_2* pStatus_130_;
-#if defined(jpn)
-    unsigned char unknown_134_[0x180 - 0x134];
-#else
     unsigned char unknown1_134_[0x18c - 0x134];
-#endif
     unsigned int memberFlags_18c_;
 };
 
@@ -55,11 +51,7 @@ extern "C" void AppendToQueue_020469b4(struct Queue_0201bdac_2* queue, struct Qu
 
 // USA: SendPartyToTemple_ov017_0219ff58
 extern "C" ARM int SendPartyToTemple_ov017_0219ff58(unsigned char* gameResources, int isFieldTravel, int isLoadQueued, int isPartyRestored) {
-#if defined(jpn)
- enum { Enum_ov017_0219ff58_1804=0x4fc, Enum_ov017_0219ff58_1788=0x4ec };
-#else
  enum { Enum_ov017_0219ff58_1804=0x70c, Enum_ov017_0219ff58_1788=0x6fc };
-#endif
     GameState* gameState = GameState::GetInstance();
     if (TestRealmOfTheMightyFlags_02011b50(gameState, 1) != 0) {
         if (isPartyRestored != 0) {

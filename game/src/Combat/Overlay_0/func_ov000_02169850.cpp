@@ -11,31 +11,15 @@ struct Struct_ov000_02169850 {
     signed char targetMemberIndex_2e_;
     char unknown_2f_[0x1d];
     int memberIndex_4c_;
-#if defined(jpn)
-    char unknown_50_[0x438];
-#else
     char unknown1_50_[0x3f8];
-#endif
 };
 struct Struct_ov000_02169850_2 {
-#if defined(jpn)
-    char unknown_0_[0x21c];
-#else
     char unknown1_0_[0x2a0];
-#endif
     unsigned char* pBattleSetup_2a0_;
-#if defined(jpn)
-    char unknown_220_[0x34fc];
-#else
     char unknown_2a4_[0x34bc];
-#endif
     char unknown_3760_[0x958];
     Struct_ov000_02169850 unknown_40b8_[4];
-#if defined(jpn)
-    char unknown_5294_[0x8ac];
-#else
     char unknown_51d8_[0x778];
-#endif
     unsigned char unknown_5950_;
 };
 struct Struct_ov000_02169850_4 {

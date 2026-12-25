@@ -22,17 +22,12 @@ struct MenuLayout_0207f9f4 {
     SafeAllocator* pAllocator_14_;
     int pTextBuffer_18_;
     int pacLoadTaskId_1c_;
-#ifndef jpn
     int loadTaskIds_20_[3];
-#endif
 };
 
 // USA: UpdateMenuLayoutLoad_0207f9f4
 extern "C" ARM int UpdateMenuLayoutLoad_0207f9f4(MenuLayout_0207f9f4* menuLayout) {
     if (menuLayout->pacLoadTaskId_1c_ < 0) {
-#ifdef jpn
-        return -1;
-#else
         int* taskIds = menuLayout->loadTaskIds_20_;
         if (taskIds[0] < 0) {
             if (taskIds[1] < 0) {
@@ -73,15 +68,10 @@ extern "C" ARM int UpdateMenuLayoutLoad_0207f9f4(MenuLayout_0207f9f4* menuLayout
                 *taskIds = -1;
                 taskIds++;
             }
-    #ifdef jpn
-        menuLayout->field18 = *(int*)(GetMessageWindow_020421a0() + 0x28);
-#else
         menuLayout->pTextBuffer_18_ = *(int*)(GetMessageWindow_020421a0() + 0x5c);
-#endif
             return 0;
         }
         return 1;
-#endif
     }
 
     BackgroundLoader* backgroundLoader = BackgroundLoader::GetInstance();
@@ -103,11 +93,7 @@ extern "C" ARM int UpdateMenuLayoutLoad_0207f9f4(MenuLayout_0207f9f4* menuLayout
         LoadMenuLayoutWindowEntries_0207ef74((Struct_0207ed1c*)menuLayout->windowEntries_c_, (SafeAllocator*)menuLayout->pAllocator_14_, (Struct_02013fb4*)innerFiles[2], innerLengths[2]);
         backgroundLoader->RemoveTask(menuLayout->pacLoadTaskId_1c_);
         menuLayout->pacLoadTaskId_1c_ = -1;
-#ifdef jpn
-        menuLayout->pTextBuffer_18_ = *(int*)(GetMessageWindow_020421a0() + 0x28);
-#else
         menuLayout->pTextBuffer_18_ = *(int*)(GetMessageWindow_020421a0() + 0x5c);
-#endif
         return 0;
     }
     return 1;

@@ -1,12 +1,6 @@
 #include <globaldefs.h>
 
-#if defined(jpn)
-#define func_020d6c00 func_020d8608
-#endif
 
-#if defined(jpn)
-#define func_02046708 func_02047528
-#endif
 
 extern "C" void* func_020d6c00(void);
 
@@ -22,11 +16,7 @@ extern "C" {
 }
 
 struct Struct_020214f0 {
-#if defined(jpn)
-    char unknown_0_[0x915];
-#else
     char unknown1_0_[0x9c1];
-#endif
     unsigned char mode_9c1_;
     unsigned char unknown_9c2_;
     unsigned char isLoading_9c3_;

@@ -4,12 +4,7 @@
 extern "C" void ResetNotice_02093980(char* noticeBytes);
 
 struct Notice_02093980 {
-#if defined(jpn)
-    char unknown_0_[11];
-    unsigned char unknown_b_;
-#else
     char unknown1_0_[48];
-#endif
     short noticeId_30_;
     signed char memberIndex_32_;
     unsigned char unknown_33_;
@@ -18,11 +13,7 @@ struct Notice_02093980 {
 struct Struct_02093428_5 {
     Notice_02093980 notices_0_[8];
     Notice_02093980 unknown_1a0_[8];
-#if defined(jpn)
-    char unknown_100_[0x13b - 0x100];
-#else
     char unknown_340_[0x3cb - 0x340];
-#endif
     signed char noticeCount_3cb_;
     signed char unknown_3cc_;
     unsigned char unknown_3cd_;

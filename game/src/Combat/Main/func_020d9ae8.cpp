@@ -1,9 +1,5 @@
 #include <globaldefs.h>
-#if defined(jpn)
-enum { Enum_020d9ae8_48 = 0xb, Enum_020d9ae8_28 = 0x1c, Enum_020d9ae8_88 = 0x24 };
-#else
 enum { Enum_020d9ae8_48 = 0x30, Enum_020d9ae8_64 = 0x40, Enum_020d9ae8_88 = 0x58 };
-#endif
 #include "std_library_functions.h"
 #include "Memory/SafeAllocator.h"
 #include "Resource/StringList.h"
@@ -33,10 +29,6 @@ extern "C" ARM void func_020d9ae8(Struct_02061c04_7* arg0, int arg1) {
     arg0->unknown_9_ = 0;
     arg0->unknown_c_ = -1;
     memset((char*)arg0 + 0x10, 0, Enum_020d9ae8_48);
-#if defined(jpn)
-    ResetStringList_020727d8((StringList_020727d8*)((char*)arg0 + Enum_020d9ae8_28));
-#else
     ((StringList*)((StringTable_0201099c_14*)((char*)arg0 + Enum_020d9ae8_64)))->Reset();
-#endif
     ((SafeAllocator*)((char*)arg0 + Enum_020d9ae8_88))->ResetAllocatorPointer();
 }

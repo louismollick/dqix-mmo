@@ -5,11 +5,7 @@
 
 struct Struct_ov017_0218dfd8 {
     Object3D obj3D_0_;
-#if defined(jpn)
-    char unknown_ac_[0x180 - sizeof(Object3D)];
-#else
     char unknown1_ac_[0x18c - sizeof(Object3D)];
-#endif
     unsigned int memberFlags_18c_;
 };
 
@@ -22,11 +18,7 @@ struct PotOrBarrel_0201777c {
 };
 
 struct Zone3D_02017098 {
-#if defined(jpn)
-    char unknown_0_[0x496];
-#else
     char unknown1_0_[0x476];
-#endif
     unsigned char potOrBarrelCount_476_;
     char unknown_477_[0x1];
     PotOrBarrel_0201777c* pPotsOrBarrels_478_;
@@ -123,7 +115,3 @@ extern "C" ARM int UpdatePotOrBarrelContact_ov017_0218dfd8(Struct_ov017_0218dfd8
     return isTouching;
 }
 
-void force_emission_of_vector3_copy_assignment_operator(Vector3fix* a)
-{
-    *a = *a;
-}

@@ -25,11 +25,7 @@ struct TextWindow_0207fe80 {
 };
 
 struct MenuLayout_0207fe80_3 {
-#if defined(jpn)
-    char unknown_0_[0x20];
-#else
     char unknown1_0_[0x2c];
-#endif
     struct BGLayer_0207fe80_2* pBGLayers_2c_;
     struct TextWindow_0207fe80* pWindows_30_;
     char unknown_34_[0x38 - 0x34];

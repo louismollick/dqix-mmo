@@ -2,15 +2,9 @@
 #include "Input/Input.h"
 
 struct Struct_ov013_021846a0_2 {
-#if defined(jpn)
-    char unknown_0_[0x34];
-    unsigned char unknown_34_[0xbc];
-    char unknown_f0_[0x5ac - 0xf0];
-#else
     char unknown1_0_[0x38];
     unsigned char unknown_38_[0xbc];
     char unknown_f4_[0x620 - 0xf4];
-#endif
     char stringList_620_[0x18];
     unsigned char unknown_638_[4];
     unsigned char state_63c_;
@@ -20,9 +14,7 @@ struct Struct_ov013_021846a0_2 {
     bool unknown_640_;
     unsigned int unknown_644_;
     int cursorChange_648_;
-#if !defined(jpn)
     int unknown_64c_;
-#endif
     int unknown_650_;
     void* unknown_654_;
     char* unknown_658_;
@@ -41,10 +33,6 @@ struct Struct_ov013_021846a0_2 {
     unsigned char skills_6a9_[5];
     char unknown_6ae_[0xe];
     unsigned char cursorSpriteFlags_6bc_;
-#if defined(jpn)
-    enum Enum_ov013_02186160 { Enum_ov013_02186160_m1 = -1, Enum_ov013_02186160_2 = 2, Enum_ov013_02186160_3 = 3, Enum_ov013_02186160_4 = 4 };
-    void inline_ov013_02186160();
-#endif
 };
 
 extern "C" void* __clear(void* arg0, int arg1);
@@ -66,155 +54,9 @@ extern "C" void CloseTextWindows_0205d6a0(struct TextWindowManager_0205d6a0* win
 extern "C" void SetSkillPointAllocationWindowCursorMark_ov013_02186c64(void* allocationWindows, int windowId, int hasCursorMark);
 extern "C" void RefreshSkillPointAllocationWindowText_ov013_02186bd4(void* allocationWindows);
 
-#if defined(jpn)
-inline void Struct_ov013_021846a0_2::inline_ov013_02186160() {
-    SetCursorTextWindow_0205dee8((TextWindowManager_0205dee8*)unknown_34_, 4);
-    CloseTextWindows_0205d6a0((TextWindowManager_0205d6a0*)unknown_34_, 0);
-}
-#endif
 
 // USA: UpdateSkillPointAllocationRows_ov013_02186160
 extern "C" ARM void UpdateSkillPointAllocationRows_ov013_02186160(Struct_ov013_021846a0_2* allocationWindows) {
-#if defined(jpn)
-    allocationWindows->cursorSpriteFlags_6bc_ |= 1;
-    allocationWindows->unknown_638_[0] = 0;
-    allocationWindows->unknown_638_[1] = 0;
-    SetCursorTextWindow_0205dee8((TextWindowManager_0205dee8*)allocationWindows->unknown_34_, 0);
-
-    int var0[5];
-    for (int var1 = 0; var1 < 5; var1++)
-        var0[var1] = allocationWindows->unknown_688_[var1];
-    bool var2 = false;
-    bool var3 = false;
-    if (g_keyManager.TestKeyRepeat(0x80)) {
-        ++allocationWindows->unknown_65c_;
-        var2 = true;
-    }
-    if (g_keyManager.TestKeyRepeat(0x40)) {
-        --allocationWindows->unknown_65c_;
-        var2 = true;
-    }
-    if (allocationWindows->unknown_65c_ < 0) allocationWindows->unknown_65c_ = 5;
-    if (allocationWindows->unknown_65c_ >= 6) allocationWindows->unknown_65c_ = 0;
-    int var4 = g_touchInput.TestPressInRectangle(0x1e, 0x5a, 0x2a, 0xa);
-    if (allocationWindows->cursorChange_648_ == 2) {
-        allocationWindows->unknown_65c_ = (signed char)GetCursorIndex_0205d794((Struct_0205c570*)allocationWindows->unknown_34_);
-        var2 = true;
-    }
-    if (allocationWindows->unknown_66c_ >= 0 && allocationWindows->unknown_65c_ < 5) {
-        if (g_keyManager.TestKeyRepeat(0x20) ||
-            g_keyManager.TestKeyRepeat(2) ||
-            (g_touchInput.repeatFired_ && g_touchInput.TestHoldInRectangle(0x52, allocationWindows->unknown_65c_ * 0xd + 0x12, 0xe, 0xb))) {
-            if (allocationWindows->unknown_69c_[allocationWindows->unknown_65c_] == 0) {
-                allocationWindows->unknown_688_[allocationWindows->unknown_65c_]--;
-                var2 = true;
-                if (allocationWindows->unknown_688_[allocationWindows->unknown_65c_] < 0)
-                    allocationWindows->unknown_688_[allocationWindows->unknown_65c_] = 0;
-                else
-                    PlaySoundEffect_0205eaa0((SoundEffectManager_02108760*)&gSoundEffectManager_02108760, 0x5d, 0);
-            }
-        } else if (allocationWindows->unknown_66c_ > 0 && allocationWindows->unknown_674_[allocationWindows->unknown_65c_] != 0x64) {
-            if (allocationWindows->unknown_674_[allocationWindows->unknown_65c_] > allocationWindows->unknown_670_) {
-                if (g_keyManager.TestKeyRepeat(0x611) ||
-                    (g_touchInput.repeatFired_ && g_touchInput.TestHoldInRectangle(0x8c, allocationWindows->unknown_65c_ * 0xd + 0x14, 0xe, 0xb))) {
-                    allocationWindows->cursorSpriteFlags_6bc_ &= ~1;
-                    allocationWindows->state_63c_ = Struct_ov013_021846a0_2::Enum_ov013_02186160_2;
-                    var3 = true;
-                    var2 = true;
-                    if (allocationWindows->unknown_640_) OpenSkillPointAllocationMessageWindow_ov013_02185828((unsigned char*)allocationWindows);
-                    else StartSkillPointAllocationMessage_ov013_02185774(allocationWindows);
-                    if (!allocationWindows->unknown_640_) {
-                        allocationWindows->inline_ov013_02186160();
-                    }
-                }
-            } else {
-                bool var5 = false;
-                if (g_keyManager.TestKeyRepeat(0x611) ||
-                    (g_touchInput.repeatFired_ && g_touchInput.TestHoldInRectangle(0x84, allocationWindows->unknown_65c_ * 0xd + 0x14, 0xe, 0xb))) {
-                    if (allocationWindows->unknown_69c_[allocationWindows->unknown_65c_] == 0) {
-                        allocationWindows->unknown_688_[allocationWindows->unknown_65c_]++;
-                        var5 = true;
-                        var2 = true;
-                    }
-                }
-                if (allocationWindows->unknown_688_[allocationWindows->unknown_65c_] + allocationWindows->unknown_674_[allocationWindows->unknown_65c_] > allocationWindows->unknown_670_) {
-                    allocationWindows->unknown_688_[allocationWindows->unknown_65c_]--;
-                    var5 = false;
-                    if (allocationWindows->unknown_670_ != 0x64) {
-                        allocationWindows->cursorSpriteFlags_6bc_ &= ~1;
-                        allocationWindows->state_63c_ = Struct_ov013_021846a0_2::Enum_ov013_02186160_2;
-                        var3 = true;
-                        var2 = true;
-                        if (allocationWindows->unknown_640_) OpenSkillPointAllocationMessageWindow_ov013_02185828((unsigned char*)allocationWindows);
-                        else StartSkillPointAllocationMessage_ov013_02185774(allocationWindows);
-                        if (!allocationWindows->unknown_640_) {
-                            allocationWindows->inline_ov013_02186160();
-                        }
-                    }
-                }
-                if (var5)
-                    PlaySoundEffect_0205eaa0((SoundEffectManager_02108760*)&gSoundEffectManager_02108760, 0x5d, 0);
-            }
-        }
-    }
-    Struct_ov013_021846a0_2::Enum_ov013_02186160 var6 = Struct_ov013_021846a0_2::Enum_ov013_02186160_m1;
-    if (g_keyManager.TestKeysPressed(0x601) && allocationWindows->state_63c_ != Struct_ov013_021846a0_2::Enum_ov013_02186160_2) {
-        if (allocationWindows->unknown_65c_ != 5 && allocationWindows->unknown_66c_ == 0) {
-            allocationWindows->unknown_65c_ = 5;
-            var2 = true;
-        } else if (allocationWindows->unknown_65c_ == 5) {
-            var6 = Struct_ov013_021846a0_2::Enum_ov013_02186160_3;
-        } else if (HitTestCursorWindowTouch_0205d97c((TextWindowManager_0205d81c*)allocationWindows->unknown_34_) == 2) {
-            var6 = Struct_ov013_021846a0_2::Enum_ov013_02186160_4;
-        }
-    } else {
-        if ((g_keyManager.TestKeyRepeat(0x611) ||
-             (g_touchInput.repeatFired_ && g_touchInput.TestHoldInRectangle(0x84, allocationWindows->unknown_65c_ * 0xd + 0x14, 0xe, 0xb))) &&
-            allocationWindows->unknown_65c_ != 5 && allocationWindows->unknown_66c_ == 0) {
-            allocationWindows->unknown_65c_ = 5;
-            var2 = true;
-        } else if (g_keyManager.TestKeysPressed(2) && allocationWindows->state_63c_ != Struct_ov013_021846a0_2::Enum_ov013_02186160_2) {
-            if (var0[allocationWindows->unknown_65c_] == 0 || allocationWindows->unknown_65c_ == 5 || allocationWindows->unknown_65c_ == 6)
-                var6 = Struct_ov013_021846a0_2::Enum_ov013_02186160_4;
-        } else if (allocationWindows->unknown_65c_ == 5 && allocationWindows->state_63c_ != Struct_ov013_021846a0_2::Enum_ov013_02186160_2 && g_touchInput.released_ &&
-                   (unsigned int)g_touchInput.prevTimeHeld_ < 0x14 && allocationWindows->unknown_665_ == 1) {
-            if (var4) {
-                allocationWindows->unknown_665_ = 0;
-                var6 = Struct_ov013_021846a0_2::Enum_ov013_02186160_3;
-            }
-        } else if (HitTestCursorWindowTouch_0205d97c((TextWindowManager_0205d81c*)allocationWindows->unknown_34_) == 2 && allocationWindows->state_63c_ != Struct_ov013_021846a0_2::Enum_ov013_02186160_2) {
-            var6 = Struct_ov013_021846a0_2::Enum_ov013_02186160_4;
-        }
-    }
-    if (var6 == Struct_ov013_021846a0_2::Enum_ov013_02186160_3 || var6 == Struct_ov013_021846a0_2::Enum_ov013_02186160_4) {
-        if (var6 == Struct_ov013_021846a0_2::Enum_ov013_02186160_3) allocationWindows->state_63c_ = Struct_ov013_021846a0_2::Enum_ov013_02186160_3;
-        else allocationWindows->state_63c_ = Struct_ov013_021846a0_2::Enum_ov013_02186160_4;
-        allocationWindows->cursorSpriteFlags_6bc_ &= ~1;
-        var3 = true;
-        var2 = true;
-        if (allocationWindows->unknown_640_ == 0) {
-            PlaySoundEffect_0205eaa0((SoundEffectManager_02108760*)&gSoundEffectManager_02108760, var3, 0);
-            allocationWindows->inline_ov013_02186160();
-        } else {
-            PlaySoundEffect_0205eaa0((SoundEffectManager_02108760*)&gSoundEffectManager_02108760, 5, 0);
-        }
-        if (allocationWindows->unknown_640_) OpenSkillPointAllocationMessageWindow_ov013_02185828((unsigned char*)allocationWindows);
-                        else StartSkillPointAllocationMessage_ov013_02185774(allocationWindows);
-    } else {
-        if (allocationWindows->unknown_65c_ == 5 && g_touchInput.released_ && var4)
-            allocationWindows->unknown_665_ = 1;
-        else if (g_touchInput.pressed_ && !var4)
-            allocationWindows->unknown_665_ = 0;
-    }
-    int var7 = 0;
-    for (int var8 = 0; var8 < 5; var8++)
-        var7 += allocationWindows->unknown_688_[var8];
-    allocationWindows->unknown_66c_ = allocationWindows->unknown_668_ - var7;
-    if (var3)
-        SetSkillPointAllocationWindowCursorMark_ov013_02186c64(allocationWindows, 0, 1);
-    else if (var2)
-        RefreshSkillPointAllocationWindowText_ov013_02186bd4(allocationWindows);
-#else
 
     allocationWindows->cursorSpriteFlags_6bc_ |= 1;
     allocationWindows->unknown_638_[0] = 0;
@@ -334,5 +176,4 @@ extern "C" ARM void UpdateSkillPointAllocationRows_ov013_02186160(Struct_ov013_0
     } else if (isRefreshNeeded != 0) {
         RefreshSkillPointAllocationWindowText_ov013_02186bd4(allocationWindows);
     }
-#endif
 }

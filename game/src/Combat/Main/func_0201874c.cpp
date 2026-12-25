@@ -51,7 +51,3 @@ extern "C" ARM void CloseDoor_0201874c(Zone3D* zone, Struct_020134e0::Struct_020
     }
 }
 
-void force_emission_of_vector3_copy_assignment_operator(Vector3fix* a)
-{
-    *a = *a;
-}

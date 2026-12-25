@@ -3,13 +3,7 @@
 #include "World/LootableContainer.h"
 #include "Resource/Brightness.h"
 
-#if defined(jpn)
-#define func_0206dfb0 func_0206f104
-#endif
 
-#if defined(jpn)
-#define func_0205ec34 func_0205ff20
-#endif
 
 
 struct PotOrBarrel_0201777c {
@@ -60,11 +54,7 @@ extern "C" void func_ov017_021cfde0(unsigned short arg0, unsigned short arg1, un
 
 // USA: CollectPotOrBarrelLoot_ov017_021b5aec
 extern "C" ARM int CollectPotOrBarrelLoot_ov017_021b5aec(Struct_ov017_021b5aec_2* task) {
-#if defined(jpn)
- enum { Enum_ov017_021b5aec_10068 = 0x2794 };
-#else
  enum { Enum_ov017_021b5aec_10068 = 0x2754 };
-#endif
     Zone3D_02017098* zone = GetZone3D_02012fe4();
     unsigned char* flagManager = func_0205ec34();
     LootableContainerManager* containerManager = LootableContainerManager::GetMainInstance();

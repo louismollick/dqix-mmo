@@ -58,13 +58,8 @@ extern "C" ARM ActionResult_ov000_021584e8* func_ov024_021de274(Struct_ov024_021
   SetActionResultFlag_ov000_02159eac(arg0->pBattle_10_,&var5,1);
   SetActionResultFlag_ov000_02159eac(arg0->pBattle_10_,&var5,0x2a);
  }else{
-#if defined(jpn)
-  if(var3<=0)var7=0x1b;
-  else var7=0x1f;
-#else
   if(var3>0)var7=0x1f;
   else var7=SelectPartyOrEnemyMessage_ov024_021da644(arg2,0x26d,0x1b);
-#endif
   arg4=0;
   arg0->isEffectApplied_75_=0;
  }

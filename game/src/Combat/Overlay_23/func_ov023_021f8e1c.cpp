@@ -36,9 +36,7 @@ public:
     virtual void inline_ov023_021f8e1c_25(); virtual void inline_ov023_021f8e1c_26(); virtual void inline_ov023_021f8e1c_27(); virtual void inline_ov023_021f8e1c_28();
     virtual void inline_ov023_021f8e1c_29(); virtual void inline_ov023_021f8e1c_30(); virtual void inline_ov023_021f8e1c_31(); virtual void inline_ov023_021f8e1c_32();
 
-#if !defined(jpn)
     virtual void inline_ov023_021f8e1c_33();
-#endif
     virtual int inline_ov023_021f8e1c_34();
 
     char unknown_4_[0x2c];

@@ -42,11 +42,7 @@ struct Struct_ov023_021e76c4 {
 };
 
 struct Struct_ov023_021e76c4_2 {
-#if defined(jpn)
-    char unknown_0_[0x28];
-#else
     char unknown1_0_[0x5c];
-#endif
     void* pTextBuffer_5c_;
 };
 
@@ -94,9 +90,6 @@ void LoadPartyMemberColors_020dc7e8(int destination, int partyMemberIndex);
 }
 
 extern const char gAdventureRecordStringPath_ov023_021fdd6e[];
-#if defined(jpn)
-extern const char gAdventureRecordStringPath_ov023_jpn_021fd018[];
-#endif
 extern const char gAdventureRecordStringFileName_ov023_021fdd88[];
 extern const char gAdventureRecordBGPath_ov023_021fdd99[];
 extern const unsigned short data_ov023_021fd760;
@@ -120,11 +113,7 @@ extern "C" ARM int UpdatePlayerInfoPanelLoad_ov023_021e76c4(Struct_ov023_021e76c
     {
         REG_BG0OFS_SUB = 0;
         REG_BG1OFS_SUB = 0;
-#if defined(jpn)
-        panel->loadTaskId_5e4_ = backgroundLoader->QueueLoadFile(gAdventureRecordStringPath_ov023_jpn_021fd018, NULL);
-#else
         panel->loadTaskId_5e4_ = backgroundLoader->QueueLoadFileInGP2(gAdventureRecordStringPath_ov023_021fdd6e, gAdventureRecordStringFileName_ov023_021fdd88, NULL);
-#endif
         isLoaded = 0;
         panel->loadStep_5e0_++;
     }

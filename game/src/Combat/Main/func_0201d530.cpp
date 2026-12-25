@@ -40,10 +40,10 @@ extern "C" ARM int func_0201d530(Script::Parameter* arg0, int) {
     ((Struct_020134e0::Struct_02018300*)((char*)&var1))->func_0201d424();
     var1.unknown_4_ = ((Script::Parameter*)var0)->ToInt();
 
-    struct Struct_0201d530* var3 = (extern Struct_0201d530*)((Script::Parameter*)((struct Struct_0201d530*)((char*)var0 + 8)))->ToVec3fix((Vector3i*)var2);
+    struct Struct_0201d530* var3 = (Struct_0201d530*)((Script::Parameter*)((struct Struct_0201d530*)((char*)var0 + 8)))->ToVec3fix((Vector3i*)var2);
     *(Vector3i*)var1.unknown_8_ = *(Vector3i const*)var2;
 
-    var3 = (extern Struct_0201d530*)((Script::Parameter*)var3)->ToVec3fix((Vector3i*)var2);
+    var3 = (Struct_0201d530*)((Script::Parameter*)var3)->ToVec3fix((Vector3i*)var2);
     *(Vector3i*)var1.unknown_14_ = *(Vector3i const*)var2;
 
     var1.unknown_22_ = (short)fix32ReduceAngle0To2Pi((int)(4096.0f * ((Script::Parameter*)var3)->ToFloat()));

@@ -23,11 +23,7 @@ struct Struct_ov025_021e4aac_2 {
     char* pFileName_c_;
 };
 
-#if defined(jpn)
-enum { Enum_ov025_021e4aac_12 = 0x4 };
-#else
 enum { Enum_ov025_021e4aac_12 = 0xc };
-#endif
 
 // USA: RunBACTApplyCharaFileCommand_ov025_021e4aac
 extern "C" ARM int RunBACTApplyCharaFileCommand_ov025_021e4aac(struct Struct_ov025_021e4aac_2* command, int action, int arg2, void* battle) {

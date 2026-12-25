@@ -229,11 +229,7 @@ extern "C" ARM struct Struct_ov024_021da9e0_10* ApplyDamageEffect_ov024_021da9e0
             if (var24 && (var24->unknown_1c_.unknown_0_1_ || var24->unknown_1c_.unknown_0_2_ || var24->unknown_1c_.unknown_0_3_ || var24->unknown_1c_.unknown_0_4_ || var24->unknown_1c_.unknown_0_5_ || var24->unknown_1c_.unknown_0_6_))
                 var23 = 0;
             else
-#if defined(jpn)
-                var23 = 0x1b;
-#else
                 var23 = SelectPartyOrEnemyMessage_ov024_021da644(arg2, 0x26d, 0x1b);
-#endif
         }
         if (var23) AddActionResultMessage_ov000_0215a88c(arg0->pBattle_10_, var16, var23);
         if (arg0->pCurrentAction_4_ && IsActionResultFlagSet_ov000_02159f18(arg0->pBattle_10_, var14.unknown1_0_, 2)) {

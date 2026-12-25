@@ -4,11 +4,12 @@
 #include "Resource/CharacterCreationUI.h"
 #include "Resource/StringList.h"
 
-#if defined(jpn)
-enum { Enum_ov023_021e83c8_1550 = 0x604, Enum_ov023_021e83c8_56 = 0x14 };
-#else
 enum { Enum_ov023_021e83c8_1550 = 0x60e, Enum_ov023_021e83c8_56 = 0x38 };
-#endif
+struct Struct_ov023_021fd75c_2 {
+    unsigned char unknown_0_[Enum_ov023_021e83c8_56];
+    int unknown_38_;
+    int unknown_3c_;
+};
 namespace {
 struct Struct_ov023_021e83c8 {
     unsigned char unknown_0_[0x4c];
@@ -18,11 +19,6 @@ struct Struct_ov023_021e83c8 {
     unsigned char unknown_5dc_[Enum_ov023_021e83c8_1550 - 0x5dc];
     unsigned short unknown_60e_;
     unsigned char unknown_610_;
-};
-struct Struct_ov023_021fd75c_2 {
-    unsigned char unknown_0_[Enum_ov023_021e83c8_56];
-    int unknown_38_;
-    int unknown_3c_;
 };
 }
 
@@ -35,18 +31,11 @@ extern "C" void SetMessageNumberWidth_020465f0(unsigned char* window, int index,
 
 struct Struct_0201099c_3;
 
-#if defined(jpn)
-extern "C" void func_020474a8(void* arg0, unsigned char arg1, const char* arg2, char* arg3);
-#else
 extern "C" ARM void func_02046608(void* arg0, int arg1, void* arg2, void* arg3, int arg4, int arg5, unsigned char arg6);
-#endif
 
 struct Struct_02000c9c_8;
 extern "C" ARM unsigned char func_0200fb08(Struct_02000c9c_8* arg0);
 
-#if defined(jpn)
-#define data_ov023_021fd75c data_ov023_021fd760
-#endif
 extern Struct_ov023_021fd75c_2 data_ov023_021fd75c;
 extern char data_ov023_021fddb0;
 extern char gDecimalFormat_ov023_021fddb4;
@@ -77,9 +66,6 @@ extern "C" ARM void func_ov023_021e83c8(void* arg0) {
     }
 
     int var6 = ((int)((StringList*)(&var0->unknown_4c_))->GetString(0));
-#if defined(jpn)
-    func_020474a8(((void*)(var1)), 0xa, ((const char*)(var6)), var0->unknown_5d8_);
-#else
     func_02046608(((void*)(var1)), 0xa, ((void*)(var6)), var0->unknown_5d8_, 0x100, 0, 0);
 
     int var7, var8;
@@ -103,9 +89,5 @@ extern "C" ARM void func_ov023_021e83c8(void* arg0) {
     sprintf(var13, &gDecimalFormat_ov023_021fddb4, var8);
     memcpy(var9 + 3, var12, 3);
     memcpy(var10 + 3, var13, 3);
-#endif
 }
 
-#if defined(jpn)
-#undef data_ov023_021fd75c
-#endif

@@ -31,11 +31,7 @@ struct Struct_ov025_021e267c_2;
 extern "C" void AddBACTResourceRecord_ov025_021e8bac(struct Struct_ov025_021e267c_2* bactResources, struct Struct_ov025_021e267c_3* record);
 
 struct Struct_ov025_021ef988_11 {
-#if defined(jpn)
-    char unknown_0_[4];
-#else
     char unknown1_0_[0xc];
-#endif
 
     char* unknown_c_;
 };

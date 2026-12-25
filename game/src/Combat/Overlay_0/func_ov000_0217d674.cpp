@@ -13,11 +13,7 @@ struct Struct_ov000_02178d28_2 {
     signed char partyOrder_70_[0x17c - 0x70];
     int selectedMemberIndex_17c_;
     char unknown_180_[0x188 - 0x180];
-#if defined(jpn)
-    char unknown_188_[0x1f98 - 0x188];
-#else
     char unknown_188_[0x1d60 - 0x188];
-#endif
     unsigned char windowStack_1d60_[8];
     signed char windowStackTop_1d68_;
     char unknown_1d69_[2];

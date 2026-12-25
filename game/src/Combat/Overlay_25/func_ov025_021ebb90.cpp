@@ -3,11 +3,7 @@
 #include "GameState/GameState.h"
 #include "Resource/GameResources.h"
 
-#if defined(jpn)
-enum { Enum_ov025_021ebb90_336 = 0x144, Enum_ov025_021ebb90_28412 = 0x70ec, Enum_ov025_021ebb90_28414 = 0x70ee, Enum_ov025_021ebb90_28536 = 0x7168, Enum_ov025_021ebb90_28665 = 0x71e9, Enum_ov025_021ebb90_28668 = 0x71ec };
-#else
 enum { Enum_ov025_021ebb90_336 = 0x150, Enum_ov025_021ebb90_28412 = 0x6efc, Enum_ov025_021ebb90_28414 = 0x6efe, Enum_ov025_021ebb90_28536 = 0x6f78, Enum_ov025_021ebb90_28665 = 0x6ff9, Enum_ov025_021ebb90_28668 = 0x6ffc };
-#endif
 
 struct Struct_ov025_021ebb90_6 {
     int unknown_0_;

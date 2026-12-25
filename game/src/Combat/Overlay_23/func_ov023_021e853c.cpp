@@ -13,11 +13,7 @@ struct Struct_ov023_021e853c_2 {
 }
 
 extern "C" int GetMessageWindow_020421a0(void);
-#if defined(jpn)
-extern "C" int AppendHorizontalLineTag_02041cc0(char* arg0, int arg1);
-#else
 extern "C" int AppendHorizontalLineTag_02041cc0(char* buffer, int y);
-#endif
 
 struct MessageWindow_020465c0;
 extern "C" void SetMessageNumber_020465c0(struct MessageWindow_020465c0* window, int index, int number);
@@ -26,11 +22,7 @@ extern "C" void SetMessageNumberWidth_020465f0(unsigned char* window, int index,
 
 struct Struct_0201099c_3;
 
-#if defined(jpn)
-extern "C" void func_020474a8(void* arg0, unsigned char arg1, const char* arg2, char* arg3);
-#else
 extern "C" void func_02046608(int arg0, int arg1, void* arg2, void* arg3, int arg4, int arg5, unsigned char arg6);
-#endif
 
 struct Struct_ov023_021e853c { char unknown_0_[0xf68]; int unknown_f68_; int unknown_f6c_; };
 
@@ -48,13 +40,6 @@ extern "C" ARM void func_ov023_021e853c(void* arg0) {
         SetMessageNumberWidth_020465f0((unsigned char*)var2, var4, 0xa);
     }
     int var5 = ((int)((StringList*)(&var0->unknown_4c_))->GetString(1));
-#if defined(jpn)
-    func_020474a8(((void*)(var2)), 0xa, ((const char*)(var5)), var0->unknown_5d8_);
-#else
     func_02046608(var2, 0xa, ((void*)(var5)), var0->unknown_5d8_, 0x100, 0, 0);
-#endif
 }
 
-#if defined(jpn)
-#undef AppendHorizontalLineTag_02041cc0
-#endif

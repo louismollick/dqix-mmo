@@ -1,9 +1,5 @@
 #include <globaldefs.h>
-#if defined(jpn)
-enum { Enum_0207fc6c_44 = 0x20 };
-#else
 enum { Enum_0207fc6c_44 = 0x2c };
-#endif
 
 extern "C" void UpdateTextWindow_0204c87c(void* textWindow, int ticks);
 

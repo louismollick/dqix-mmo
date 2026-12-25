@@ -15,17 +15,9 @@ struct Struct_ov000_0216258c {
 };
 
 struct Struct_ov000_0216258c_2 {
-#if defined(jpn)
-    char unknown_0_[0x21c];
-#else
     char unknown1_0_[0x2a0];
-#endif
     unsigned char* pBattleSetup_2a0_;
-#if defined(jpn)
-    char unknown_220_[0x371c - 0x220];
-#else
     char unknown_2a4_[0x3760 - 0x2a4];
-#endif
     char unknown_3760_[1];
 };
 

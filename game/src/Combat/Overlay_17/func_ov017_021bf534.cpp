@@ -20,11 +20,7 @@ struct Struct_ov017_021bf534 {
 
 // USA: func_ov017_021bf534
 extern "C" ARM void func_ov017_021bf534(struct Struct_ov017_021bf534* arg0) {
-#if defined(jpn)
- enum {Enum_ov017_021bf534_728=0x228};
-#else
  enum {Enum_ov017_021bf534_728=0x2d8};
-#endif
     GameState* var0 = GameState::GetInstance();
     GameObject* var1 = var0->GetUnknownGameObject();
     GameResources* var2 = GetGameResources();

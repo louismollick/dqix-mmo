@@ -3,13 +3,7 @@
 #include "GameState/GameState.h"
 #include "Input/Input.h"
 
-#if defined(jpn)
-#define func_02053c6c func_02054fe4
-#endif
 
-#if defined(jpn)
-#define data_ov000_02183658 data_ov000_02184714
-#endif
 struct Struct_0205c570;
 struct TextWindowManager_0205def8;
 struct SoundEffectManager_02108760;
@@ -30,24 +24,14 @@ extern "C" void RebuildBattleMenuWindowText_ov000_02176e3c(void* battleUI, void*
 
 struct Struct_ov000_0217bdf4_4 {
     char unknown_0_[0x188];
-#if defined(jpn)
-    char windowManager_188_[0x1faa - 0x188];
-#else
     char windowManager_188_[0x1d72 - 0x188];
-#endif
     unsigned short flags_1d72_;
 };
 
 struct Struct_ov000_02184294_8 {
-#if defined(jpn)
-    Struct_ov000_0217bdf4_4* pBattleUI_8_;
-    int enemyTargetCount_0_;
-    int panelCount_4_;
-#else
     int enemyTargetCount_0_;
     int panelCount_4_;
     Struct_ov000_0217bdf4_4* pBattleUI_8_;
-#endif
 };
 
 struct Struct_ov000_0217bdf4 {
@@ -56,11 +40,7 @@ struct Struct_ov000_0217bdf4 {
 };
 
 struct Struct_ov000_0217bdf4_2 {
-#if defined(jpn)
-    char unknown_0_[0x8b8];
-#else
     char unknown1_0_[0x950];
-#endif
     int vocation_950_;
 };
 
@@ -78,11 +58,7 @@ struct Struct_ov000_0217bdf4_3 {
     void* pWindowManager_38_;
     char unknown_3c_[0x4c - 0x3c];
     int memberIndex_4c_;
-#if defined(jpn)
-    char unknown_50_[0x484 - 0x50];
-#else
     char unknown1_50_[0x444 - 0x50];
-#endif
     unsigned char isTargetListReopening_444_;
 };
 

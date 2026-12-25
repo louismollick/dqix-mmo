@@ -3,31 +3,13 @@
 #include "Resource/Brightness.h"
 #include "NitroSDK/Cache.h"
 
-#if defined(jpn)
-#define func_020d6c00 func_020d8608
-#endif
 
-#if defined(jpn)
-#define func_02046708 func_02047528
-#endif
 
-#if defined(jpn)
-#define func_0203bd08 func_0203b760
-#endif
 
-#if defined(jpn)
-#define func_02012da4 func_02012b6c
-#endif
 
-#if defined(jpn)
-#define ENTRY_TEXT_02093b90 0xc
-#define TEXT_LEN_02093b90 0x30
-#define DRAW_ARGS_02093b90 10, 15
-#else
 #define ENTRY_TEXT_02093b90 0x30
 #define TEXT_LEN_02093b90 128
 #define DRAW_ARGS_02093b90 15, 0
-#endif
 
 struct GlobalFlags_02012de8;
 struct AllocatorUnion;

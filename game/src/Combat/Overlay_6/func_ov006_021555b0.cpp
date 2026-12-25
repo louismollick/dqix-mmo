@@ -37,15 +37,6 @@ struct Struct_ov006_021555b0 {
     unsigned short unknown_2_2_ : 14;
 };
 
-#if defined(jpn)
-struct Struct_ov006_02154614 {
-    char unknown_0_[0x34];
-    Struct_ov006_021537d0* pShownRecipe_1b4_;
-    Struct_ov006_021537d0* pRequestedRecipe_1b8_;
-    int unknown_3c_;
-    Struct_ov006_021555b0* pRecipeState_1c0_;
-};
-#else
 struct Struct_ov006_02154614 {
     char unknown_0_[3][0x80];
     SafeAllocator* unknown_180_;
@@ -99,7 +90,6 @@ struct Struct_ov006_02154614 {
     unsigned char unknown_12bc_;
     unsigned char unknown_12bd_;
 };
-#endif
 
 extern "C" void CancelItemInfoLoads_ov006_02155508(Struct_ov006_02154614* krakPotMainScreen);
 extern "C" void func_ov006_02155630(Struct_ov006_02154614* arg0, Struct_ov006_021537d0* arg1, Struct_ov006_021555b0* arg2, unsigned char* arg3);

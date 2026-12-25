@@ -40,22 +40,14 @@ struct Struct_ov020_0218d32c {
 };
 
 struct Struct_ov020_0218d32c_2 {
-#if defined(jpn)
-    char unknown_0_[0x400];
-#else
     char unknown1_0_[0x470];
-#endif
 
     SafeAllocator allocator_470_;
 };
 
 // USA: LoadCompanyLogo_ov020_0218d32c
 extern "C" ARM void LoadCompanyLogo_ov020_0218d32c(struct Struct_ov020_0218d32c_2* scene, int isSquareEnixLogo) {
-#if defined(jpn)
- enum {Enum_ov020_0218d32c_156=0x2c};
-#else
  enum {Enum_ov020_0218d32c_156=0x9c};
-#endif
     unsigned char* sceneBytes = (unsigned char*)scene;
     unsigned int pacSize;
     void* filename;

@@ -1,20 +1,13 @@
 #include <globaldefs.h>
 #include "Resource/GameResources.h"
 
-#if defined(jpn)
-#define func_02022bb0 func_02022644
-#endif
 
 struct GameResources;
 void SetSubBrightness(GameResources*, int, int);
 extern "C" void func_02022bb0(void* arg0);
 
 struct Struct_02022d78 {
-    #if defined(jpn)
-    char unknown_0_[0x915];
-#else
     char unknown1_0_[0x9c1];
-#endif
     unsigned char mode_9c1_;
     unsigned char step_9c2_;
     unsigned char isLoading_9c3_;

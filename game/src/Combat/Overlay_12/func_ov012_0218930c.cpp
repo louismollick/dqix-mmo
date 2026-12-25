@@ -1,11 +1,6 @@
 #include <globaldefs.h>
 
-#if defined(jpn)
-#define data_ov012_0218af88 data_ov012_0218bd00
-#define LOW_REGION(j, u) (j)
-#else
 #define LOW_REGION(j, u) (u)
-#endif
 
 struct TextWindowManager_0205d0e0_2;
 extern "C" void* GetLastOpenedTextWindow_0205d888(struct TextWindowManager_0205d0e0_2* windowManager);

@@ -3,11 +3,7 @@
 
 extern "C" void ClearSavedMenuCursors_ov002_0215a920(void*);
 
-#if defined(jpn)
-#define RG(usa, jpn) (jpn)
-#else
 #define RG(usa, jpn) (usa)
-#endif
 
 // USA: RestoreMenuCursors_ov002_0215a8cc
 extern "C" ARM int RestoreMenuCursors_ov002_0215a8cc(char* menu) {

@@ -13,11 +13,7 @@ extern "C" void BuildExperienceEarnedText_ov023_021d9290(void* resultPanel, void
 struct TextWindowManager_0205d5d0;
 // USA: func_ov023_021d8f2c
 extern "C" ARM int func_ov023_021d8f2c(char* arg0) {
-#if defined(jpn)
- enum {Enum_ov023_021d8f2c_2400=0x800};
-#else
  enum {Enum_ov023_021d8f2c_2400=0x960};
-#endif
     int var0 = GameState::GetInstance()->GetTickCount();
     if (var0 == 0) var0 = 1;
     unsigned char var1 = *(unsigned char*)(arg0 + 0x11c);
@@ -78,11 +74,7 @@ extern "C" ARM int func_ov023_021d8f2c(char* arg0) {
     *(unsigned char*)(arg0 + 0x118) = *(unsigned char*)(arg0 + 0x118) + 1;
     memset(*(void**)(arg0 + 4), 0, Enum_ov023_021d8f2c_2400);
     BuildExperienceEarnedText_ov023_021d9290(arg0, *(void**)(arg0 + 4), *(unsigned char*)(arg0 + 0x118));
-#if defined(jpn)
-    SetTextWindowText_0205d5d0((struct TextWindowManager_0205d5d0*)(arg0 + 0x20), 0, *(int*)(arg0 + 4), 1);
-#else
     SetTextWindowText_0205d5d0((struct TextWindowManager_0205d5d0*)(arg0 + 0x20), 0, *(int*)(arg0 + 4), 1, 0);
-#endif
 
     if (*(unsigned char*)(arg0 + 0x118) == 4) {
         int var9 = *(unsigned char*)(arg0 + 0x11c) + 1;

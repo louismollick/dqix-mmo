@@ -10,11 +10,7 @@ struct Struct_ov025_021e5014 { char unknown_0_[8]; unsigned char unknown_8_; uns
 
 // USA: func_ov025_021e5014
 extern "C" ARM int func_ov025_021e5014(struct Struct_ov025_021e5014* arg0, int arg1, int arg2, int arg3) {
-#if defined(jpn)
- enum {Enum_ov025_021e5014_12=4};
-#else
  enum {Enum_ov025_021e5014_12=0xc};
-#endif
     void* var0 = GetEffectObjectSlot_ov025_021e8cf0(*(char**)((char*)&data_ov025_021ef988 + Enum_ov025_021e5014_12), arg0->unknown_9_);
     if (!var0) {
         return 1;

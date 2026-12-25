@@ -1,8 +1,4 @@
-#if defined(jpn)
-enum { Enum_ov017_021cfb0c_14076 = 0x34ec, Enum_ov017_021cfb0c_15116 = 0x3afc };
-#else
 enum { Enum_ov017_021cfb0c_14076 = 0x36fc, Enum_ov017_021cfb0c_15116 = 0x3b0c };
-#endif
 
 #include <globaldefs.h>
 #include "GameState/GameState.h"
@@ -107,7 +103,3 @@ extern "C" ARM void func_ov017_021cfb0c(int arg0, void* arg1, GameState* arg2, s
     AppendToQueue_020469b4((Queue_0201bdac_2*)var4, (QueueNode_0201bdac*)var6);
 }
 
-void force_emission_of_vector3_copy_assignment_operator(Vector3fix* a)
-{
-    *a = *a;
-}

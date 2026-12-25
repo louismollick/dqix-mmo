@@ -16,11 +16,7 @@ struct Struct_ov000_021626a0 {
 };
 
 struct BattleScene_ov000_02160da0 {
-#if defined(jpn)
-    char unknown_0_[0x218];
-#else
     char unknown1_0_[0x29c];
-#endif
     char* pBattle_29c_;
     unsigned char* unknown_2a0_;
     char unknown_2a4_[0xea4 - 0x2a4];

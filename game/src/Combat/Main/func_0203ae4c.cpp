@@ -41,7 +41,7 @@ extern "C" ARM void func_0203ae4c(void* arg0, int arg1, void* arg2) {
         } else {
             int var5 = *(int*)(var0 + 0xa8);
             if (var5 != 0) {
-                ((Type_0203ae4c)PlayStream_0203ad14)(arg0, var1, arg2, var5);
+                PlayStream_0203ad14(arg0, var1, arg2, var5);
             }
         }
     }

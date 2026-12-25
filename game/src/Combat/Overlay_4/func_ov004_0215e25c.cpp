@@ -2,12 +2,7 @@
 #include "std_library_functions.h"
 #include "Memory/SafeAllocator.h"
 
-#if defined(jpn)
-enum { Enum_ov004_0215e25c_100 = 99 };
-#define data_ov004_0216fc40 data_ov004_021703c8
-#else
 enum { Enum_ov004_0215e25c_100 = 100 };
-#endif
 
 struct Struct_ov004_0216fc40 { unsigned int unknown_0_[Enum_ov004_0215e25c_100]; };
 extern Struct_ov004_0216fc40 data_ov004_0216fc40;

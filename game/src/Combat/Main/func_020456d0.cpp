@@ -1,24 +1,12 @@
 #include <globaldefs.h>
 
 struct Struct_020456d0 {
-    #if defined(jpn)
-    char unknown1_0_[0x870];
-#else
     char unknown_0_[0x9a0];
-#endif
     int unknown_9a0_;
-    #if defined(jpn)
-    char unknown_874_[0x17de - 0x874];
-#else
     char unknown_9a4_[0x19ae - 0x9a4];
-#endif
     signed char unknown_19ae_;
     unsigned char unknown_19af_;
-    #if defined(jpn)
-    char unknown_17e0_[0x17fb - 0x17e0];
-#else
     char unknown_19b0_[0x19ca - 0x19b0];
-#endif
     unsigned char unknown_19ca_;
 };
 

@@ -1,9 +1,5 @@
 #include <globaldefs.h>
-#if defined(jpn)
-#define REGION_LAYOUT(j,u) j
-#else
 #define REGION_LAYOUT(j,u) u
-#endif
 
 #include "GameState/GameState.h"
 #include "NitroSDK/ColorEffects.h"
@@ -90,41 +86,6 @@ extern "C" ARM void UpdateInnReceptionMenu_ov003_0216b968(Struct_ov003_0216b968_
             choice = -2;
         }
 
-#if defined(jpn)
-        switch (choice) {
-        case 0:
-            reception->state_4_ = 3;
-            reception->step_6_ = 0;
-            PlaySoundEffect_0205eaa0(&gSoundEffectManager_02108760, 1, 0);
-            CloseTextWindows_0205d6a0((struct TextWindowManager_0205d6a0*)reception->pWindowManager_12c0_, 0);
-            break;
-        case 1:
-            reception->state_4_ = 5;
-            reception->step_6_ = 0;
-            PlaySoundEffect_0205eaa0(&gSoundEffectManager_02108760, 1, 0);
-            CloseTextWindows_0205d6a0((struct TextWindowManager_0205d6a0*)reception->pWindowManager_12c0_, 0);
-            break;
-        case 2:
-            reception->state_4_ = 4;
-            reception->step_6_ = 0;
-            PlaySoundEffect_0205eaa0(&gSoundEffectManager_02108760, 1, 0);
-            CloseTextWindows_0205d6a0((struct TextWindowManager_0205d6a0*)reception->pWindowManager_12c0_, 0);
-            break;
-        case 3:
-            reception->state_4_ = 6;
-            reception->step_6_ = 0;
-            PlaySoundEffect_0205eaa0(&gSoundEffectManager_02108760, 1, 0);
-            CloseTextWindows_0205d6a0((struct TextWindowManager_0205d6a0*)reception->pWindowManager_12c0_, 0);
-            break;
-        case -2:
-            reception->state_4_ = 6;
-            reception->step_6_ = 0;
-            CloseTextWindows_0205d6a0((struct TextWindowManager_0205d6a0*)reception->pWindowManager_12c0_, 0);
-            break;
-        default:
-            break;
-        }
-#else
         int nextState;
         int isSoundPlayed = 1;
         switch (choice) {
@@ -154,6 +115,5 @@ extern "C" ARM void UpdateInnReceptionMenu_ov003_0216b968(Struct_ov003_0216b968_
             PlaySoundEffect_0205eaa0(&gSoundEffectManager_02108760, 1, 0);
         }
         CloseTextWindows_0205d6a0((struct TextWindowManager_0205d6a0*)reception->pWindowManager_12c0_, 0);
-#endif
     }
 }

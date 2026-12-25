@@ -1,14 +1,7 @@
-#if defined(jpn)
-enum {Enum_ov017_021913d0_2976=0x980, Enum_ov017_021913d0_3936=0x8c, Enum_ov017_021913d0_28672=0x7c00, Enum_ov017_021913d0_1792=0x4f0};
-#else
 enum {Enum_ov017_021913d0_2976=0xba0, Enum_ov017_021913d0_3936=0xf60, Enum_ov017_021913d0_28672=0x7000, Enum_ov017_021913d0_1792=0x700};
-#endif
 #include <globaldefs.h>
 #include "GameState/GameState.h"
 
-#if defined(jpn)
-#define func_0202ae18 func_0202a9d0
-#endif
 
 extern "C" void func_0202ae18(void);
 extern "C" int IsNotLocalWirelessGuest_0202c508(void);

@@ -1,10 +1,6 @@
 #include <globaldefs.h>
 
-#if defined(jpn)
-#define REGION_OFFSET_0 0xf54
-#else
 #define REGION_OFFSET_0 0xd1c
-#endif
 
 
 struct Struct_ov000_02184288_5 { int unknown_0_; int listedEnemyCount_4_; };

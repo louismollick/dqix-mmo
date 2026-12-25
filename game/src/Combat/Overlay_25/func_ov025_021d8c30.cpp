@@ -6,19 +6,9 @@
 #include "NitroSDK/Matrix.h"
 #include "Resource/GameResources.h"
 
-#if defined(jpn)
-#define func_0202ae18 func_0202a9d0
-#endif
 
-#if defined(jpn)
-#define func_020100bc func_0200ff18
-#endif
 
-#if defined(jpn)
-enum { Enum_ov025_021d8c30_336 = 0x144, Enum_ov025_021d8c30_2540 = 0x968, Enum_ov025_021d8c30_2528 = 0x95c, Enum_ov025_021d8c30_2086 = 0x7a2, Enum_ov025_021d8c30_1224 = 0x444, Enum_ov025_021d8c30_1220 = 0x440, Enum_ov025_021d8c30_3768 = 0xe34, Enum_ov025_021d8c30_3752 = 0xe24, Enum_ov025_021d8c30_1232 = 0x44c, Enum_ov025_021d8c30_1226 = 0x446, Enum_ov025_021d8c30_672 = 0x21c, Enum_ov025_021d8c30_1132 = 0x3e8, Enum_ov025_021d8c30_396 = 0x180, Enum_ov025_021d8c30_3208 = 0xc04, Enum_ov025_021d8c30_14176 = 0x371c, Enum_ov025_021d8c30_28238 = 0x703e, Enum_ov025_021d8c30_28414 = 0x70ee, Enum_ov025_021d8c30_28632 = 0x71c8, Enum_ov025_021d8c30_28648 = 0x71d8, Enum_ov025_021d8c30_30532 = 0x7934, Enum_ov025_021d8c30_30533 = 0x7935, Enum_ov025_021d8c30_30534 = 0x7936, Enum_ov025_021d8c30_28636 = 0x71cc, Enum_ov025_021d8c30_28668 = 0x71ec, Enum_ov025_021d8c30_680 = 0x224, Enum_ov025_021d8c30_2192 = 0x80c, Enum_ov025_021d8c30_3096 = 0xb94, Enum_ov025_021d8c30_3640 = 0xdb4 };
-#else
 enum { Enum_ov025_021d8c30_336 = 0x150, Enum_ov025_021d8c30_2540 = 0x9ec, Enum_ov025_021d8c30_2528 = 0x9e0, Enum_ov025_021d8c30_2086 = 0x826, Enum_ov025_021d8c30_1224 = 0x4c8, Enum_ov025_021d8c30_1220 = 0x4c4, Enum_ov025_021d8c30_3768 = 0xeb8, Enum_ov025_021d8c30_3752 = 0xea8, Enum_ov025_021d8c30_1232 = 0x4d0, Enum_ov025_021d8c30_1226 = 0x4ca, Enum_ov025_021d8c30_672 = 0x2a0, Enum_ov025_021d8c30_1132 = 0x46c, Enum_ov025_021d8c30_396 = 0x18c, Enum_ov025_021d8c30_3208 = 0xc88, Enum_ov025_021d8c30_14176 = 0x3760, Enum_ov025_021d8c30_28238 = 0x6e4e, Enum_ov025_021d8c30_28414 = 0x6efe, Enum_ov025_021d8c30_28632 = 0x6fd8, Enum_ov025_021d8c30_28648 = 0x6fe8, Enum_ov025_021d8c30_30532 = 0x7744, Enum_ov025_021d8c30_30533 = 0x7745, Enum_ov025_021d8c30_30534 = 0x7746, Enum_ov025_021d8c30_28636 = 0x6fdc, Enum_ov025_021d8c30_28668 = 0x6ffc, Enum_ov025_021d8c30_680 = 0x2a8, Enum_ov025_021d8c30_2192 = 0x890, Enum_ov025_021d8c30_3096 = 0xc18, Enum_ov025_021d8c30_3640 = 0xe38 };
-#endif
 
 struct BattleAction_ov000_0215440c_2;
 struct ActionActor_ov000_02160094 {

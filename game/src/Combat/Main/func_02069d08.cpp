@@ -1,9 +1,6 @@
 #include <globaldefs.h>
 #include "std_library_functions.h"
 
-#if defined(jpn)
-#define func_020965c0 func_jpn_02098210
-#endif
 
 struct Struct_02069d08 { void* unknown_0_; };
 

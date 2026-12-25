@@ -2,17 +2,6 @@
 #include "Memory/SafeAllocator.h"
 #include "Graphics/OBJSpriteSet.h"
 
-#if defined(jpn)
-enum { Enum_ov003_021726f8_448 = 0x1cc };
-enum { Enum_ov003_021726f8_296 = 0x134 };
-enum { Enum_ov003_021726f8_520 = 0x1e0 };
-enum { Enum_ov003_021726f8_300 = 0x138 };
-enum { Enum_ov003_021726f8_13 = 0xc };
-enum { Enum_ov003_021726f8_428 = 0x1b8 };
-enum { Enum_ov003_021726f8_10240 = 0x1c00 };
-enum { Enum_ov003_021726f8_388 = 0x190 };
-enum { Enum_ov003_021726f8_408 = 0x1a4 };
-#else
 enum { Enum_ov003_021726f8_448 = 0x1c0 };
 enum { Enum_ov003_021726f8_296 = 0x128 };
 enum { Enum_ov003_021726f8_520 = 0x208 };
@@ -22,7 +11,6 @@ enum { Enum_ov003_021726f8_428 = 0x1ac };
 enum { Enum_ov003_021726f8_10240 = 0x2800 };
 enum { Enum_ov003_021726f8_388 = 0x184 };
 enum { Enum_ov003_021726f8_408 = 0x198 };
-#endif
 
 
 struct Sprite_02043368_2;

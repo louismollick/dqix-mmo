@@ -14,9 +14,6 @@ struct Struct_020fdc4c_8 {
     char unknown_2_[0x12];
 };
 extern struct Struct_020fdc4c_8 data_020fdc4c;
-#if defined(jpn)
-#define data_020fdc50 data_020fdc54
-#endif
 extern char data_020fdc50[];
 
 struct Struct_020276dc {

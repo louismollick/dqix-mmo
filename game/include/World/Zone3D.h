@@ -46,9 +46,6 @@ public:
         char buffer1[10];
         char buffer2[16];
         char buffer3[16];
-#if defined(jpn)
-        char jpbuffer[0x20];
-#endif
         short unknown_2a_;
         short unknown_2c_;
         char pad_2e[2];

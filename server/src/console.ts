@@ -1,0 +1,191 @@
+/**
+ * One running game: the compiled C++ (game/build/game.wasm) with the program
+ * data of the operator's ROM. The game's own threads ("contexts") each get a
+ * stack here; `frame()` runs all of them until the game waits for the next
+ * frame, 60 times a second.
+ */
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { type Module, readProgram } from "@dqix/rom/program";
+import { Rom } from "@dqix/rom/rom";
+
+/** The build's list of where the original data points at functions: [address, index in ds_functions]. */
+type Build = { fixups: Record<string, [number, number][]>; functions: string[] };
+
+/** What all games share: the compiled code and the ROM. */
+export type Program = {
+  code: WebAssembly.Module;
+  build: Build;
+  rom: Rom;
+  modules: Module[];
+};
+
+export function loadProgram(buildDir: string, romPath: string): Program {
+  const bytes = readFileSync(romPath);
+  const rom = new Rom((offset, length) => bytes.subarray(offset, offset + length));
+  return {
+    code: new WebAssembly.Module(readFileSync(join(buildDir, "game.wasm"))),
+    build: JSON.parse(readFileSync(join(buildDir, "game.json"), "utf8")),
+    rom,
+    modules: readProgram(rom),
+  };
+}
+
+type Exports = {
+  memory: WebAssembly.Memory;
+  __stack_pointer: WebAssembly.Global<"i32">;
+  ds_functions: WebAssembly.Global<"i32">;
+  gInput: WebAssembly.Global<"i32">;
+  gHost: WebAssembly.Global<"i32">;
+  gSaveMemory: WebAssembly.Global<"i32">;
+  run_context(context: number): void;
+  asyncify_start_unwind(buffer: number): void;
+  asyncify_stop_unwind(): void;
+  asyncify_start_rewind(buffer: number): void;
+  asyncify_stop_rewind(): void;
+};
+
+export const BUTTONS = { a: 1, b: 2, select: 4, start: 8, right: 16, left: 32, up: 64, down: 128, r: 256, l: 512, x: 1024, y: 2048 };
+
+/** The buttons held (a sum of BUTTONS) and the pen on the lower screen. */
+export type Input = { buttons: number; touch?: { x: number; y: number } | undefined };
+
+export const SAVE_SIZE = 0x10000;
+
+/** The game's main thread, as the SDK keeps it. */
+const MAIN_CONTEXT = 0x021113d4;
+
+// Stacks live above the DS's memory, a slot each: the context's address, its
+// stack pointer, where its calls are written down while it waits, and the stack.
+const SLOTS = 0x03000000;
+const SLOT_SIZE = 0x40000;
+const SLOT_COUNT = 60;
+const SLOT_CALLS = 0x20;
+const SLOT_STACK = 0x10000;
+
+/** Why the running context stopped: the frame is done, or another context goes on. */
+type Next = "frame" | { slot: number; isNew: boolean };
+
+/** The game stopped itself: one of its own checks failed, or it asked for a restart. */
+export class Halted extends Error {
+  readonly reason: number;
+  constructor(reason: number) {
+    super(`the game halted (${reason})`);
+    this.reason = reason;
+  }
+}
+
+export class Console {
+  readonly memory: Uint8Array;
+  readonly view: DataView;
+  readonly #program: Program;
+  readonly #game: Exports;
+  /** The slot that runs, or ran when the frame ended. */
+  #slot = 0;
+  #isRewinding = false;
+  #next: Next | undefined;
+
+  constructor(program: Program, options: { save?: Uint8Array; bootTime: number }) {
+    this.#program = program;
+    const instance = new WebAssembly.Instance(program.code, {
+      env: {
+        host_switch: (from: number, to: number, isNew: number) => this.#leave({ slot: this.#slotOf(to), isNew: isNew !== 0 }, from),
+        host_frame: () => this.#leave("frame"),
+        host_read_rom: (offset: number, to: number, length: number) => (process.env.TRACE && console.log("read", offset.toString(16), to.toString(16), length.toString(16)), 0) || this.memory.set(program.rom.read(offset, length), to),
+        host_module_loaded: (overlay: number) => (process.env.TRACE && console.log("overlay", overlay), 0) || this.#fixPointers(`ov${String(overlay).padStart(3, "0")}`),
+        host_halt: (reason: number) => {
+          throw new Halted(reason);
+        },
+      },
+    });
+    this.#game = instance.exports as Exports;
+    this.memory = new Uint8Array(this.#game.memory.buffer);
+    this.view = new DataView(this.#game.memory.buffer);
+    this.view.setBigUint64(this.#game.gInput.value, BigInt(options.bootTime), true);
+    this.save.set(options.save ?? new Uint8Array(SAVE_SIZE).fill(0xff));
+    for (const name of ["main", "itcm", "dtcm"]) {
+      const module = program.modules.find((m) => m.name === name);
+      if (!module) throw new Error(`the ROM has no ${name} module`);
+      this.memory.set(module.bytes, module.base);
+      this.#fixPointers(name);
+    }
+    this.#next = { slot: this.#slotOf(MAIN_CONTEXT), isNew: true };
+  }
+
+  /** The save chip's memory. */
+  get save(): Uint8Array {
+    const at = this.#game.gSaveMemory.value;
+    return this.memory.subarray(at, at + SAVE_SIZE);
+  }
+
+  /** Runs the game until it waits for the next frame. */
+  frame(input: Input) {
+    const at = this.#game.gInput.value;
+    this.view.setUint32(at + 8, input.buttons, true);
+    this.view.setUint32(at + 12, input.touch ? 1 : 0, true);
+    this.view.setUint32(at + 16, input.touch?.x ?? 0, true);
+    this.view.setUint32(at + 20, input.touch?.y ?? 0, true);
+    let isNew = false;
+    do {
+      if (typeof this.#next === "object") {
+        this.#slot = this.#next.slot;
+        isNew = this.#next.isNew;
+      }
+      this.#next = undefined;
+      this.#enter(isNew);
+      isNew = false;
+    } while (this.#next !== "frame");
+  }
+
+  /** Starts or carries on the current slot's context, until it stops again. */
+  #enter(isNew: boolean) {
+    const slot = this.#slot;
+    const calls = slot + SLOT_CALLS;
+    this.#game.__stack_pointer.value = isNew ? slot + SLOT_SIZE : this.view.getUint32(slot + 4, true);
+    if (!isNew) {
+      this.#isRewinding = true;
+      this.#game.asyncify_start_rewind(calls);
+    }
+    this.#game.run_context(this.view.getUint32(slot, true));
+    this.#game.asyncify_stop_unwind();
+  }
+
+  /** Called from inside the game: writes the running calls down and returns out of them all. */
+  #leave(next: Next, from?: number) {
+    if (this.#isRewinding) {
+      this.#game.asyncify_stop_rewind();
+      this.#isRewinding = false;
+      return;
+    }
+    const slot = this.#slot;
+    if (from !== undefined && from !== this.view.getUint32(slot, true)) throw new Error("a context left that wasn't running");
+    if (process.env.TRACE) console.log("leave", JSON.stringify(next), from?.toString(16));
+    this.#next = next;
+    this.view.setUint32(slot + 4, this.#game.__stack_pointer.value, true);
+    const calls = slot + SLOT_CALLS;
+    this.view.setUint32(calls, calls + 8, true);
+    this.view.setUint32(calls + 4, slot + SLOT_STACK, true);
+    this.#game.asyncify_start_unwind(calls);
+  }
+
+  /** The slot of a context, or a free one. */
+  #slotOf(context: number): number {
+    let free = 0;
+    for (let i = 0; i < SLOT_COUNT; i++) {
+      const slot = SLOTS + i * SLOT_SIZE;
+      const owner = this.view.getUint32(slot, true);
+      if (owner === context) return slot;
+      if (owner === 0 && !free) free = slot;
+    }
+    if (!free) throw new Error("too many contexts");
+    this.view.setUint32(free, context, true);
+    return free;
+  }
+
+  /** Function pointers in a module's data become table indexes. */
+  #fixPointers(module: string) {
+    const functions = this.#game.ds_functions.value;
+    for (const [at, index] of this.#program.build.fixups[module] ?? [])
+      this.view.setUint32(at, index < 0 ? 0 : this.view.getUint32(functions + 4 * index, true), true);
+  }
+}

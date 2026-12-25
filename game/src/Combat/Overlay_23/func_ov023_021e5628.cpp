@@ -2,13 +2,7 @@
 #include "World/Object3D.h"
 #include "NitroSDK/Graphics3D/Graphics3D.h"
 
-#if defined(jpn)
-#define func_02031234 func_02030d6c
-#endif
 
-#if defined(jpn)
-#define func_020c555c func_020c7028
-#endif
 
 extern "C" unsigned short (*GetCharacterPalettes_02099cac(void))[2];
 extern "C" int func_020c555c(int arg0);

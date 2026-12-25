@@ -1,11 +1,7 @@
 #include <globaldefs.h>
 #include "Graphics/OBJSpriteSet.h"
 
-#if defined(jpn)
-#define FLAG_FIELD_021E43F0 0x56c
-#else
 #define FLAG_FIELD_021E43F0 0x634
-#endif
 
 extern "C" void GetLayoutGroupFirstElementPosition_ov023_021e2bdc(void* layout, int groupId, short* outX, short* outY);
 

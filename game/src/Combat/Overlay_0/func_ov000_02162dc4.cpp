@@ -29,15 +29,9 @@ struct Struct_ov000_02162dc4_2 {
 };
 
 struct Struct_ov000_02162dc4 {
-#if defined(jpn)
-    char unknown_0_[0x218];
-    void* pBattle_29c_;
-    char unknown_21c_[0xe20 - 0x21c];
-#else
     char unknown1_0_[0x29c];
     void* pBattle_29c_;
     char unknown_2a0_[0xea4 - 0x2a0];
-#endif
     unsigned char* pCombatantSlots_ea4_;
 };
 

@@ -3,17 +3,9 @@
 
 struct Struct_ov031_02291e04_2 {
     unsigned char unknown_0_;
-#if defined(jpn)
-    unsigned char unknown_1_[3];
-#else
     unsigned char unknown1_1_[4];
-#endif
     unsigned char unknown_5_;
-#if defined(jpn)
-    unsigned char unknown1_5_[0x26];
-#else
     unsigned char unknown_6_[0x22];
-#endif
     int* unknown_28_;
     void* unknown_2c_;
 };

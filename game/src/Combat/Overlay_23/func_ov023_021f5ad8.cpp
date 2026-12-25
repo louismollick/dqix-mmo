@@ -1,8 +1,4 @@
-#if defined(jpn)
-enum {Enum_ov023_021f5ad8_2112=0x860};
-#else
 enum {Enum_ov023_021f5ad8_2112=0x840};
-#endif
 #include <globaldefs.h>
 #include "Resource/Script.h"
 

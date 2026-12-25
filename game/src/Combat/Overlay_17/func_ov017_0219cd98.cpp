@@ -1,10 +1,6 @@
 #include <globaldefs.h>
 
-#if defined(jpn)
-enum { Enum_ov017_0219cd98_14012 = 0x34ac };
-#else
 enum { Enum_ov017_0219cd98_14012 = 0x36bc };
-#endif
 
 extern "C" void* SetZoneEntryFromExit_ov017_0219c6f4(void*);
 

@@ -1,10 +1,6 @@
 #include <globaldefs.h>
 
-#if defined(jpn)
-enum { Enum_020abe84_30192 = 0x73b0 };
-#else
 enum { Enum_020abe84_30192 = 0x75f0 };
-#endif
 #include "std_library_functions.h"
 #include "GameState/GameState.h"
 #include "GameState/BattleRecordSnapshot.h"

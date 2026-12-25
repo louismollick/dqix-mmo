@@ -1,9 +1,6 @@
 #include <globaldefs.h>
 #include "GameState/GameState.h"
 
-#if defined(jpn)
-#define func_0205ec34 func_0205ff20
-#endif
 
 
 struct MenuGrid_ov004_02153e20 {
@@ -52,13 +49,8 @@ struct Struct_ov004_02166bd8_4 {
 };
 
 struct Struct_ov004_0217101c_3 {
-#if defined(jpn)
-    char** unknown_0_;
-    Struct_ov004_02166bd8_4* unknown_4_;
-#else
     Struct_ov004_02166bd8_4* unknown_0_;
     char** unknown_4_;
-#endif
 };
 
 extern "C" void* func_0205ec34();
@@ -85,28 +77,6 @@ extern "C" void SetMenuWindowPageNumbers_ov023_021f6630(int, int, short, short);
 
 extern Struct_ov004_0217101c_3 gQuestList_ov004_0217101c;
 
-#if defined(jpn)
-struct Struct_ov004_0215de9c;
-extern "C" void* GetMenuObjectList_ov011_021849c8(void*);
-extern "C" Struct_ov004_0215de9c* FindMenuObjectById_ov023_021f6880(void*, int);
-extern "C" int func_ov023_021f6f10(Struct_ov004_0215de9c*);
-extern "C" void func_ov023_021fb27c(Struct_ov004_0215de9c*, int);
-extern "C" void func_ov023_021fa62c(Struct_ov004_0215de9c*, int);
-extern "C" void func_ov023_021fa634(Struct_ov004_0215de9c*, int);
-extern "C" void SetMenuTextLabelStringId_ov023_021f645c(void*, int, unsigned short, unsigned char);
-extern const char data_ov004_02170e59[];
-
-struct Struct_ov004_0215de9c {
-    Struct_ov004_0215de9c* inline_ov004_02166bd8_2(int arg0) {
-        func_ov023_021fb27c(this, arg0);
-        return this;
-    }
-};
-
-static inline Struct_ov004_0215de9c* inline_ov004_02166bd8(Struct_ov004_0215de9c* arg0) {
-    return (arg0 == NULL) ? NULL : (func_ov023_021f6f10(arg0) != 1) ? NULL : arg0;
-}
-#endif
 
 // USA: RefreshQuestList_ov004_02166bd8
 // JPN: RefreshQuestList_ov004_02166bd8
@@ -121,16 +91,11 @@ extern "C" ARM int RefreshQuestList_ov004_02166bd8(void* menu) {
         pageCount = grid->pageCount_5e_;
     }
     Struct_ov004_02166bd8_2* quest;
-#if defined(jpn)
-    Struct_ov004_02166bd8_4* questList = gQuestList_ov004_0217101c.unknown_4_;
-#endif
     int rowTextId = 0xbe;
     int hiddenObjectId = 0xc8;
     int stateIconId = 0xd2;
     int storyIconId = 0xdc;
-#if !defined(jpn)
     Struct_ov004_02166bd8_4* questList = gQuestList_ov004_0217101c.unknown_0_;
-#endif
     quest = questList->pFirstShownQuest_8_;
     short skipCount = page * 8;
     while (quest && skipCount) {
@@ -139,9 +104,7 @@ extern "C" ARM int RefreshQuestList_ov004_02166bd8(void* menu) {
     }
     QuestManager_02065990_3* questManager = GetQuestManager_02094d6c();
     GetMessageWindow_020421a0();
-#if !defined(jpn)
     unsigned char* var11 = questManager->unknown_a8_;
-#endif
     for (short row = 0; row < 8; rowTextId++, hiddenObjectId++, stateIconId++, storyIconId++, row++) {
         int isRowFilled = 0;
         func_ov023_021f65d4(menu, rowTextId, 8);
@@ -155,14 +118,6 @@ extern "C" ARM int RefreshQuestList_ov004_02166bd8(void* menu) {
                 SetMenuGridCell_ov023_021f9b30(grid, rowTextId, (unsigned short)row, 0);
                 int isStoryIconShown = 0;
                 if (!quest->isNonStoryQuest_2_4_) {
-#if defined(jpn)
-                    Struct_ov004_0215de9c* var25 = inline_ov004_02166bd8(FindMenuObjectById_ov023_021f6880(GetMenuObjectList_ov011_021849c8(menu), storyIconId));
-                    Struct_ov004_0215de9c* storyIcon = (var25 == NULL) ? NULL : var25->inline_ov004_02166bd8_2(6);
-                    func_ov023_021fa62c(storyIcon, 0x40004000);
-                    func_ov023_021fa634(storyIcon, -1);
-                    if (row >= 1 && row <= 3)
-                        func_ov023_021fa634(storyIcon, 0x4000);
-#else
                     Struct_ov004_02166bd8* storyIcon = func_ov004_02165ea4(menu, storyIconId, 6);
                     storyIcon->oamCount_44_ = 4;
                     storyIcon->oamCountUnderWindow_46_ = 0;
@@ -183,34 +138,8 @@ extern "C" ARM int RefreshQuestList_ov004_02166bd8(void* menu) {
                         }
                         storyIcon->oamCountUnderWindow_46_ = oamCountUnderWindow;
                     }
-#endif
                     isStoryIconShown = 1;
                 }
-#if defined(jpn)
-                unsigned short metatileIndex = 5;
-                unsigned short var24 = 0xf;
-                unsigned int questId = GetQuestIdByNumber_020965ac(questManager, (unsigned char)quest->questNumber_0_);
-                int isQuestAccepted = IsQuestBitSet_02096100((int)questManager, questManager->unknown_a8_ + 0x400, questId);
-                if (quest->isExtraQuest_2_2_ && !isQuestAccepted)
-                    metatileIndex = 10;
-                const char* title = questMessage->pTitle_4_;
-                switch (quest->questState_2_0_) {
-                case 0:
-                case 1:
-                    metatileIndex = 5;
-                    if (!isQuestAccepted)
-                        title = data_ov004_02170e59;
-                    break;
-                case 2:
-                    metatileIndex = 6;
-                    var24 = 0xd;
-                    break;
-                case 3:
-                    metatileIndex = 7;
-                    var24 = 9;
-                    break;
-                }
-#else
                 unsigned int questId = GetQuestIdByNumber_020965ac(questManager, (unsigned char)quest->questNumber_0_);
                 int isQuestAccepted = IsQuestBitSet_02096100((int)questManager, var11 + 0x400, questId);
                 int metatileIndex = 10;
@@ -228,29 +157,15 @@ extern "C" ARM int RefreshQuestList_ov004_02166bd8(void* menu) {
                     metatileIndex = 12;
                     break;
                 }
-#endif
-#if defined(jpn)
-                char* rowText = gQuestList_ov004_0217101c.unknown_0_[row];
-#else
                 char* rowText = gQuestList_ov004_0217101c.unknown_4_[row];
-#endif
                 memset(rowText, 0, 0x80);
-#if defined(jpn)
-                AppendText_02042058(rowText, quest->numberText_4_);
-                AppendXPositionTag_02041a28(rowText, 0x30);
-#else
                 AppendXPositionTag_02041a28(rowText, 0x1c);
                 AppendText_02042058(rowText, quest->numberText_4_);
                 AppendXPositionTag_02041a28(rowText, 0x2e);
-#endif
                 if (title)
                     AppendText_02042058(rowText, title);
                 SetMenuTextLabelText_ov023_021f63f8(menu, rowTextId, rowText, 0xf);
-#if defined(jpn)
-                SetMenuTextLabelStringId_ov023_021f645c(menu, stateIconId, metatileIndex, var24);
-#else
                 func_ov004_02165ea4(menu, stateIconId, metatileIndex)->isShortenedUnderWindow_3a_ = 0;
-#endif
                 func_ov023_021f6600(menu, rowTextId, 8);
                 func_ov023_021f6600(menu, stateIconId, 8);
                 if (isStoryIconShown)

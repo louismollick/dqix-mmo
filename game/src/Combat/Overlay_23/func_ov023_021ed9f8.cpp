@@ -43,11 +43,7 @@ struct Struct_ov023_021ed9f8_2 {
 
 // USA: UpdateBattleEndSequence_ov023_021ed9f8
 extern "C" ARM void UpdateBattleEndSequence_ov023_021ed9f8(char* battleScene) {
-#if defined(jpn)
- enum {Enum_ov023_021ed9f8_672=0x21c, Enum_ov023_021ed9f8_14176=0x371c, Enum_ov023_021ed9f8_3756=0xe28, Enum_ov023_021ed9f8_30673=0x79c1, Enum_ov023_021ed9f8_21896=0x5778};
-#else
  enum {Enum_ov023_021ed9f8_672=0x2a0, Enum_ov023_021ed9f8_14176=0x3760, Enum_ov023_021ed9f8_3756=0xeac, Enum_ov023_021ed9f8_30673=0x77d1, Enum_ov023_021ed9f8_21896=0x5588};
-#endif
     GameState::GetInstance();
     int backgroundLoader = (int)BackgroundLoader::GetInstance();
     ((int)GetGameResources());

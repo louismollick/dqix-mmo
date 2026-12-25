@@ -3,11 +3,7 @@
 #include "GameState/GameState.h"
 #include "Resource/Brightness.h"
 
-#if defined(jpn)
-enum { Enum_ov001_02156108_140 = 0x4c };
-#else
 enum { Enum_ov001_02156108_140 = 0x8c };
-#endif
 
 extern "C" char* GetMessageWindow_020421a0(void);
 extern "C" void func_0208beb4(unsigned char* arg0);
@@ -22,11 +18,7 @@ struct Struct_ov001_02156108 {
     char unknown_c_[0x42];
     unsigned short endScriptEntryId_4e_;
     unsigned short flags_50_;
-#if defined(jpn)
-    char unknown_52_[0xa8];
-#else
     char unknown1_52_[0xac];
-#endif
     unsigned char isPenSpriteShown_fe_;
     char unknown_ff_[0x21];
     void* pQuestDisplay_120_;

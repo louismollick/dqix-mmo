@@ -3,9 +3,6 @@
 
 struct SpriteAnimationList_0205a254;
 struct SpriteAnimation_0205a254_2;
-#if defined(jpn)
-extern "C" void SetSpriteAnimationPosition_020e27ec(SpriteAnimationList_0205a254*, int, short, short);
-#endif
 extern "C" void func_ov003_021703f0(void*, short*, short*);
 struct SpriteAnimationList_0205a330;
 
@@ -25,9 +22,6 @@ extern "C" ARM void func_ov003_0217033c(char* arg0) {
             *(unsigned char*)((char*)var3 + 0x15) |= 8;
         }
         ((OBJSpriteSet::List*)((SpriteAnimationList_0205a330*)var0))->UpdateAll(2);
-#if defined(jpn)
-        SetSpriteAnimationPosition_020e27ec(var0, 0, var1, var2);
-#else
         short var4, var5;
         var5 = var2;
         var4 = var1;
@@ -36,7 +30,6 @@ extern "C" ARM void func_ov003_0217033c(char* arg0) {
             *(short*)((char*)var3 + 0x4) = var4;
             *(short*)((char*)var3 + 0x6) = var5;
         }
-#endif
         ((OBJSpriteSet*)(arg0 + 0x68))->DrawAll();
         return;
     }

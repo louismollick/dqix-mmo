@@ -3,11 +3,7 @@
 #include "GameState/GameState.h"
 #include "Graphics/TextureArena.h"
 
-#if defined(jpn)
-enum { Enum_ov017_021a316c_4544 = 0xfb0, Enum_ov017_021a316c_4412 = 0xf2c, Enum_ov017_021a316c_4676 = 0x1034, Enum_ov017_021a316c_1500 = 0x58c, Enum_ov017_021a316c_9828 = 0x26a4 };
-#else
 enum { Enum_ov017_021a316c_4544 = 0x11c0, Enum_ov017_021a316c_4412 = 0x113c, Enum_ov017_021a316c_4676 = 0x1244, Enum_ov017_021a316c_1500 = 0x5dc, Enum_ov017_021a316c_9828 = 0x2664 };
-#endif
 
 extern "C" void UnloadVehicleEffects_020da244(void* vehicleEffects);
 extern "C" void* GetZone3D_02012fe4(void);

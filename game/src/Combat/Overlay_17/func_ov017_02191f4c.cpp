@@ -9,11 +9,7 @@ extern "C" void func_ov017_0218f80c(int arg0, int arg1);
 
 // USA: RefreshCombatantTint_ov017_02191f4c
 extern "C" ARM void RefreshCombatantTint_ov017_02191f4c(int gameResources, int combatantIndex) {
-#if defined(jpn)
- enum {Enum_ov017_02191f4c_396=0x180};
-#else
  enum {Enum_ov017_02191f4c_396=0x18c};
-#endif
 	GameState* gameState = GameState::GetInstance();
 	GameObject* combatant = gameState->GetCombatantByIndex(combatantIndex);
 	if (!combatant) return;

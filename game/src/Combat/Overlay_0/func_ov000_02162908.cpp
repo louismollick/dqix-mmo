@@ -2,11 +2,7 @@
 
 extern "C" int GetLatestTargetCombatantIndex_ov000_0215ffa0(void* entry);
 
-#if defined(jpn)
-enum { Enum_ov000_02162908_668 = 0x218 };
-#else
 enum { Enum_ov000_02162908_668 = 0x29c };
-#endif
 
 static inline void* inline_ov000_02162908(void* arg0, int arg1) {
     void* var0 = *(void**)((char*)arg0 + Enum_ov000_02162908_668);

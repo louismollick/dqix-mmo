@@ -1,11 +1,6 @@
 #include <globaldefs.h>
-#if defined(jpn)
-#define LIST_COUNT 0xb14
-#define LIST_DATA 0xb18
-#else
 #define LIST_COUNT 0xc50
 #define LIST_DATA 0xc54
-#endif
 
 // USA: func_ov002_02157424
 extern "C" ARM void func_ov002_02157424(void* arg0, int* arg1) {

@@ -17,11 +17,7 @@ struct Struct_ov017_021bd2f0_3 {
 };
 
 struct Struct_ov017_021bd2f0_2 {
-#if defined(jpn)
-    unsigned char unknown_0_[0xf8];
-#else
     unsigned char unknown1_0_[0xfc];
-#endif
     unsigned char unknown_fc_;
     unsigned char unknown_fd_[0x13c - 0xfd];
     unsigned char hostSyncType_13c_;

@@ -2,11 +2,7 @@
 
 extern "C" void* GetMenuObjectList_ov011_021849c8(void*);
 extern "C" void* FindMenuObjectById_ov023_021f6880(void*, int);
-#if defined(jpn)
 extern "C" int func_ov023_021f6f10(void* arg0);
-#else
-extern "C" int func_ov024_021f6f10(void* arg0);
-#endif
 extern "C" int GetWardrobeCursorCategory_ov004_02153978(void*, short*, short*, short*);
 extern "C" int GetMenuGridCursorIndex_ov023_021f9bc8(char* grid);
 
@@ -37,11 +33,7 @@ extern "C" ARM int func_ov004_02153c74(void* arg0) {
     void* var0 = GetMenuObjectList_ov011_021849c8(arg0);
     void* var1 = FindMenuObjectById_ov023_021f6880(var0, 0x2c);
     if (!var1) return 0;
-#if defined(jpn)
     if (func_ov023_021f6f10(var1) != 7) return 0;
-#else
-    if (func_ov024_021f6f10(var1) != 7) return 0;
-#endif
 
     short var2 = *(short*)((char*)var1 + 0x5c);
     short var3, var4, var5;
@@ -50,19 +42,11 @@ extern "C" ARM int func_ov004_02153c74(void* arg0) {
 
     void* var7 = FindMenuObjectById_ov023_021f6880(var0, 0x2d);
     if (!var7) return 0;
-#if defined(jpn)
     if (func_ov023_021f6f10(var7) != 0x11) return 0;
-#else
-    if (func_ov024_021f6f10(var7) != 0x11) return 0;
-#endif
 
     void* var8 = FindMenuObjectById_ov023_021f6880(var0, 0x39);
     if (!var8) return 0;
-#if defined(jpn)
     if (func_ov023_021f6f10(var8) != 0x12) return 0;
-#else
-    if (func_ov024_021f6f10(var8) != 0x12) return 0;
-#endif
 
     void* var9 = ((Struct_ov004_02153c74_2*)var8)->inline_ov004_02153c74_36();
     if (!var9) return 0;

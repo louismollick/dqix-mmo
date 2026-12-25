@@ -10,11 +10,7 @@ extern unsigned char data_ov017_021d7654[4];
 
 // USA: func_ov017_021a1a20
 extern "C" ARM unsigned short func_ov017_021a1a20(void) {
-#if defined(jpn)
- enum {Enum_ov017_021a1a20_434=0x1a6};
-#else
  enum {Enum_ov017_021a1a20_434=0x1b2};
-#endif
     GameState* var0 = GameState::GetInstance();
     void* var1 = GetBattleJoinTable_0207d78c();
     int var2;

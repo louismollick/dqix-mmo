@@ -4,9 +4,6 @@
 #include "Graphics/TextureArena.h"
 #include "NitroSDK/VRAMAllocation.h"
 
-#if defined(jpn)
-#define func_0203bd08 func_0203b760
-#endif
 
 struct TextureImageVRAMState_0207df50 {
     unsigned int unknown_0_[10];
@@ -28,26 +25,14 @@ struct TextureVRAMArea_0203d028 {
 };
 
 struct Struct_ov000_02161e30_6 {
-#if defined(jpn)
-    char unknown_0_[0x27c];
-#else
     char unknown1_0_[0x2cc];
-#endif
     struct TextureVRAMArea_0203d028 textureArenas_2cc_[28];
 };
 
 struct Struct_ov000_02164280 {
-#if defined(jpn)
-    char unknown_0_[0x138];
-#else
     char unknown1_0_[0x14c];
-#endif
     struct TextureVRAMArea_0203d028 textureArena_14c_;
-#if defined(jpn)
-    char unknown_1a8_[0x36ac - 0x1a8];
-#else
     char unknown_1bc_[0x36f0 - 0x1bc];
-#endif
     char zoneTextureArena_36f0_[0x800];
 };
 

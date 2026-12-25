@@ -11,17 +11,10 @@ struct Struct_ov025_021d8c30_11 {
 
 extern "C" void func_ov025_021dcd28(struct Struct_ov025_021d8c30_11* arg0, struct Struct_ov025_021d8c30_11* arg1);
 
-#if defined(jpn)
-#define SLOT_COUNT 0x70f0
-#define SLOT_DATA 0x70f8
-#define SLOT_BASE 0x7100
-#define SLOT_FIELD(n) ((n) - 0x10)
-#else
 #define SLOT_COUNT 0x6f00
 #define SLOT_DATA 0x6f08
 #define SLOT_BASE 0x6f00
 #define SLOT_FIELD(n) (n)
-#endif
 
 // USA: func_ov025_021dcde8
 extern "C" ARM void func_ov025_021dcde8(unsigned char* arg0, struct Struct_ov025_021d8c30_11* arg1) {

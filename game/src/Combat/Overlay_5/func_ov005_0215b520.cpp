@@ -5,17 +5,8 @@
 #include "Graphics/BGLayer.h"
 #include "Graphics/SPRSprite.h"
 
-#if defined(jpn)
-#define func_020c51a4 func_020c6c70
-#endif
 
-#if defined(jpn)
-#define REGION(j,u) (j)
-#define data_ov005_0215cbec data_ov005_0215dfcc
-#define data_ov005_0215cbdc data_ov005_0215dfbc
-#else
 #define REGION(j,u) (u)
-#endif
 
 struct Struct_ov005_02153ba4_2 {
     char unknown_0_[REGION(0x4f8,0x4fc)];
@@ -291,11 +282,5 @@ extern "C" ARM void func_ov005_0215b520(Struct_ov005_0215b520_2* arg0) {
             arg0->unknown_3dcc_ |= 0x100;
         }
     }
-#if defined(jpn)
-    GetEquipMenu_ov017_021a193c((int*)GetGameResources()->unknown_ptr_array_36fc[3]);
-    short var25 = arg0->unknown_2d90_[arg0->unknown_3dbb_].itemId_0_;
-    arg0->unknown_1244_.flags_774_ |= 0x80;
-    RequestItemInfoPanelItem_ov023_021dcba4(&arg0->unknown_1244_, var25);
-#endif
 
 }

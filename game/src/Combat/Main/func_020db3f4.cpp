@@ -2,9 +2,6 @@
 #include "std_library_functions.h"
 #include "NitroSDK/Cache.h"
 
-#if defined(jpn)
-#define func_020d6c00 func_020d8608
-#endif
 
 struct Struct_020db3f4_3;
 extern "C" void SetLoadingIndicatorBrightness_020db844(struct Struct_020db3f4_3* indicator, int isSubScreen, int brightness, int duration);

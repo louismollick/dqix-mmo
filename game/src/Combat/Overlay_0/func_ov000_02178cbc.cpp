@@ -1,13 +1,8 @@
 #include "Combat/TryApplyElemFields.h"
 #include <globaldefs.h>
 
-#if defined(jpn)
-#define REGION_OFFSET_0 0x28
-#define REGION_OFFSET_1 0x800
-#else
 #define REGION_OFFSET_0 0x5c
 #define REGION_OFFSET_1 0x960
-#endif
 
 #include "std_library_functions.h"
 
@@ -26,9 +21,5 @@ extern "C" ARM int RefreshSpellListText_ov000_02178cbc(void* battleUI, int, int)
 	void* buffer = *(void**)(GetMessageWindow_020421a0() + REGION_OFFSET_0);
 	memset(buffer, 0, REGION_OFFSET_1);
 	BuildSpellListText_ov000_02178f28(battleUI, panel, buffer);
-#if defined(jpn)
-	return SetTextWindowText_0205d5d0((TextWindowManager_0205d5d0*)((char*)battleUI + 0x188), 0xf, (int)buffer, 1);
-#else
 	return SetTextWindowText_0205d5d0((TextWindowManager_0205d5d0*)((char*)battleUI + 0x188), 0xf, (int)buffer, 1, 0);
-#endif
 }

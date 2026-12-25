@@ -1,13 +1,5 @@
-#if defined(jpn)
-#define RECORD_ARRAY_OFFSET 0x6d8
-#else
 #define RECORD_ARRAY_OFFSET 0x784
-#endif
-#if defined(jpn)
-#define RECORD_COUNT_OFFSET 0x6d4
-#else
 #define RECORD_COUNT_OFFSET 0x780
-#endif
 #include <globaldefs.h>
 #include "NitroSDK/Memory.h"
 

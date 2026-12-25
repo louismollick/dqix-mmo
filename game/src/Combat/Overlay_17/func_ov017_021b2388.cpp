@@ -1,8 +1,4 @@
-#if defined(jpn)
-enum { Enum_ov017_021b2388_14080 = 0x34f0 };
-#else
 enum { Enum_ov017_021b2388_14080 = 0x3700 };
-#endif
 
 #include <globaldefs.h>
 #include "Filesystem/BackgroundLoader.h"
@@ -12,9 +8,6 @@ enum { Enum_ov017_021b2388_14080 = 0x3700 };
 #include "std_library_functions.h"
 #include "Resource/Brightness.h"
 
-#if defined(jpn)
-#define func_020c9be0 func_020cb6ac
-#endif
 
 
 extern "C" int GetFollowCamera_020100f8(char* gameState);

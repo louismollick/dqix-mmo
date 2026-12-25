@@ -1,15 +1,6 @@
 #include "Combat/TryApplyElemFields.h"
 #include <globaldefs.h>
 
-#if defined(jpn)
-#define REGION_OFFSET_0 0x28
-#define REGION_OFFSET_1 0x800
-#define REGION_OFFSET_2 0x1faa
-#define REGION_OFFSET_3 0x1fb1
-#define REGION_OFFSET_4 0x1fac
-#define REGION_OFFSET_5 0x1fb9
-#define REGION_OFFSET_6 0x1fb2
-#else
 #define REGION_OFFSET_0 0x5c
 #define REGION_OFFSET_1 0x960
 #define REGION_OFFSET_2 0x1d72
@@ -17,7 +8,6 @@
 #define REGION_OFFSET_4 0x1d74
 #define REGION_OFFSET_5 0x1d81
 #define REGION_OFFSET_6 0x1d7a
-#endif
 
 #include "std_library_functions.h"
 
@@ -53,11 +43,7 @@ extern "C" ARM void func_ov000_0217a0a4(struct Struct_ov000_0217a0a4* arg0) {
     void* var0 = *(void**)(GetMessageWindow_020421a0() + REGION_OFFSET_0);
     memset(var0, 0, REGION_OFFSET_1);
     BuildCoOpDeGraceMenuText_ov000_0217a2dc(arg0, 0, var0);
-#if defined(jpn)
-    SetTextWindowText_0205d5d0((struct TextWindowManager_0205d5d0*)arg0->unknown_188_, 0x17, (int)var0, 1);
-#else
     SetTextWindowText_0205d5d0((struct TextWindowManager_0205d5d0*)arg0->unknown_188_, 0x17, (int)var0, 1, 0);
-#endif
     if (arg0->unknown_1d81_) {
         SetTextWindowVisible_0205def8((struct TextWindowManager_0205def8*)arg0->unknown_188_, 0, 0x18);
         SetTextWindowVisible_0205def8((struct TextWindowManager_0205def8*)arg0->unknown_188_, 0, 0x19);

@@ -22,11 +22,7 @@ struct BattleAction_ov000_0215440c { char unknown_0_[9]; unsigned char targetCou
 struct ActionTarget_ov000_021600f8 { char unknown_0_[0x18]; unsigned char unknown_18_; };
 struct Struct_ov024_021e6104 { char unknown_0_[0xc]; short unknown_c_; };
 struct Struct_ov024_021e6104_2 {
-#if defined(jpn)
- char unknown_0_[0x144];
-#else
  char unknown1_0_[0x150];
-#endif
  unsigned char* unknown_150_; };
 struct Struct_ov024_021e6104_3 { char unknown_0_[0x10]; int flags_10_; };
 struct Struct_ov024_021e6104_4 {

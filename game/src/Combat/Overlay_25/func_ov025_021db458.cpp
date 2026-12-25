@@ -11,19 +11,11 @@ struct Struct_ov025_021db458_2 { char unknown_0_[0xe]; short combatantIndices_e_
 struct Struct_ov025_021db458_3 { char unknown_0_[4]; short objectIndex_4_; char unknown_6_[0x3e]; Struct_02014900 position_44_; };
 
 struct Struct_ov025_021db458_4 {
-#if defined(jpn)
-    char unknown_0_[0x218];
-    void* pBattle_29c_;
-    char unknown_21c_[0xe10 - 0x21c];
-    void* pAction_e94_;
-    char unknown_e14_[0x5b41 - 0xe14];
-#else
     char unknown1_0_[0x29c];
     void* pBattle_29c_;
     char unknown_2a0_[0xe94 - 0x2a0];
     void* pAction_e94_;
     char unknown_e98_[0x5951 - 0xe98];
-#endif
     unsigned char combatantPlacement_5951_0_ : 2;
     unsigned char unknown_5951_2_ : 6;
 };
@@ -102,7 +94,3 @@ extern "C" ARM void SeparateSidesteppingCombatants_ov025_021db458(Struct_ov025_0
     }
 }
 
-void force_emission_of_vector3_copy_assignment_operator(Vector3fix* a)
-{
-    *a = *a;
-}

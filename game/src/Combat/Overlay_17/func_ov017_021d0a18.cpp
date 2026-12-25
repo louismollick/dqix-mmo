@@ -26,11 +26,7 @@ struct Struct_ov017_021d0a18_2 {
 
 // USA: func_ov017_021d0a18
 extern "C" ARM void func_ov017_021d0a18(int arg0, struct Struct_ov017_021d0a18* arg1, int arg2, char* arg3, struct LocalWireless_0202c1a4* arg4) {
-#if defined(jpn)
- enum {Enum_ov017_021d0a18_2988=0x98c};
-#else
  enum {Enum_ov017_021d0a18_2988=0xbac};
-#endif
     if (IsNotLocalWirelessGuest_0202c508(arg4) != 0) {
         int var0 = SummonFieldMonster_ov017_021a23e4(arg3, arg0, arg1->unknown_8_, arg1->unknown_c_);
         func_ov017_021d09cc(var0, arg0, 0, arg1->unknown_c_);

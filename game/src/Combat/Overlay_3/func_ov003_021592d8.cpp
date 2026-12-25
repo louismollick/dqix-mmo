@@ -1,19 +1,11 @@
 extern unsigned char g_fileScratchSpace[0x30000];
 #include <globaldefs.h>
-#if defined(jpn)
-enum { Enum_ov003_021592d8_2384 = 0x8b8 };
-extern "C" void func_020474a8(void*, int, const char*, char*);
-#else
 enum { Enum_ov003_021592d8_2384 = 0x950 };
-#endif
 #include "std_library_functions.h"
 #include "Filesystem/BackgroundLoader.h"
 #include "Filesystem/FileIO.h"
 #include "Resource/StringList.h"
 
-#if defined(jpn)
-#define func_02053c6c func_02054fe4
-#endif
 
 struct Struct_ov003_021592d8 {
     char unknown_0_[0x138];
@@ -26,10 +18,6 @@ struct Struct_ov003_021592d8 {
 struct Struct_ov003_021592d8_2 {
     char unknown_0_[4];
     short objectIndex_4_;
-#if defined(jpn)
-    char unknown_6_[0x134 - 6];
-    char* pBaseStats_134_;
-#endif
 };
 
 struct Struct_ov003_021592d8_3 {
@@ -78,13 +66,9 @@ extern "C" ARM void BuildChurchNextLevelText_ov003_021592d8(struct Struct_ov003_
     struct Struct_ov003_021592d8* memberData = func_02053c6c((unsigned char*)partyMember);
     int vocation = memberData->vocation_950_;
     ClearMessageParams_02046380(messageWindow);
-#if defined(jpn)
-    SetMessageString_02046574((struct Struct_02046574_2*)messageWindow, 0, partyMember->pBaseStats_134_);
-#else
     struct Struct_ov003_021592d8_5 memberNoun;
     InitPartyMemberNoun_020e4bf4(&memberNoun, partyMember->objectIndex_4_);
     messageWindow->pTargetNoun_10_ = &memberNoun;
-#endif
     int stringIndex;
     if (memberData->levels_16c_[vocation] == 99) {
         SetMessageString_02046574((struct Struct_02046574_2*)messageWindow, 1,
@@ -115,10 +99,6 @@ extern "C" ARM void BuildChurchNextLevelText_ov003_021592d8(struct Struct_ov003_
         }
         BackgroundLoader::RemoveLockGlobal();
     }
-#if defined(jpn)
-    func_020474a8(messageWindow, 0xc, (const char*)((int)((StringList*)((struct Struct_0201099c_3*)church->stringList_64_))->GetString(stringIndex)), textBuffer);
-#else
     func_02046608(messageWindow, 0xc, (const char*)((int)((StringList*)((struct Struct_0201099c_3*)church->stringList_64_))->GetString(stringIndex)), textBuffer,
                   0xe3, 0, 1);
-#endif
 }

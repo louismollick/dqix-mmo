@@ -22,11 +22,7 @@ extern char data_ov017_021d75d0;
 
 // USA: QueueRealmOfTheMightyMenuTask_ov017_0219c520
 extern "C" ARM void QueueRealmOfTheMightyMenuTask_ov017_0219c520() {
-#if defined(jpn)
- enum {Enum_ov017_0219c520_15180=0x392c, Enum_ov017_0219c520_14076=0x34ec};
-#else
  enum {Enum_ov017_0219c520_15180=0x3b4c, Enum_ov017_0219c520_14076=0x36fc};
-#endif
     void* gameResources = GetGameResources();
     Queue_0201bdac_2* queue;
     unsigned char* menuTask = *(unsigned char**)((char*)gameResources + Enum_ov017_0219c520_15180);

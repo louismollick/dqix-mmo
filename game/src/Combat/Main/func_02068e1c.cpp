@@ -1,9 +1,6 @@
 #include <globaldefs.h>
 #include "std_library_functions.h"
 
-#if defined(jpn)
-#define func_020d2ff0 func_020d4a54
-#endif
 extern "C" int func_020d2ff0(const char* string);
 // USA: func_02068e1c
 extern "C" char* func_02068e1c(char* arg0, char* arg1, char* arg2, char* arg3) {

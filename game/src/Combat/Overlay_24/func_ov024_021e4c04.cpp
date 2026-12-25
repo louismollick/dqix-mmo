@@ -1,10 +1,6 @@
 #include <globaldefs.h>
 
-#if defined(jpn)
-enum { Enum_ov024_021e4c04_336 = 0x144 };
-#else
 enum { Enum_ov024_021e4c04_336 = 0x150 };
-#endif
 
 #include "Combat/Overlay_0/GetCombatantByID.h"
 #include "GameState/GameState.h"

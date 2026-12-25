@@ -20,23 +20,17 @@ extern const char gSkillEntriesPanelBGPath_ov013_02187eaf[];
 
 struct Struct_ov013_021878b0 {
     char unknown_0_[0x28];
-#if defined(jpn)
-    char bgLayer_28_[0x20];
-#else
     char bgLayer_28_[0x28];
     short* pIconXPositions_50_;
     short* pIconYPositions_54_;
     unsigned char* pIconPalettes_58_;
-#endif
     int loadTaskId_5c_;
     char unknown_60_[6];
     unsigned char loadStep_66_;
     signed char memberIndex_67_;
     unsigned char unknown_68_;
     unsigned char flags_69_;
-#if !defined(jpn)
     signed char iconIndex_6a_;
-#endif
 };
 
 struct Struct_ov013_021878b0_2 {
@@ -57,14 +51,12 @@ extern "C" ARM void ReloadSkillEntriesPanel_ov013_021878b0(Struct_ov013_021878b0
     unsigned char loadStep = panel->loadStep_66_;
 
     if (loadStep == 0) {
-#if !defined(jpn)
         for (int i = 0; i < 10; i++) {
             panel->pIconXPositions_50_[i] = -1;
             panel->pIconYPositions_54_[i] = -1;
             panel->pIconPalettes_58_[i] = 2;
         }
         panel->iconIndex_6a_ = -1;
-#endif
         backgroundLoader->MaybeFreeAllocations();
         panel->loadTaskId_5c_ = backgroundLoader->QueueLoadFile(gSkillEntriesPanelBGPath_ov013_02187eaf, NULL);
         panel->loadStep_66_++;

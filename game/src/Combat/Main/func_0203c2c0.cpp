@@ -1,9 +1,5 @@
 #include <globaldefs.h>
-#if defined(jpn)
-enum { Enum_0203c2c0_32 = 0x60, Enum_0203c2c0_40 = 0x10 };
-#else
 enum { Enum_0203c2c0_32 = 0x20, Enum_0203c2c0_40 = 0x28 };
-#endif
 
 extern "C" void __cxa_vec_ctor(void* arg0, int arg1, int arg2, void* arg3, void* arg4);
 extern "C" char* func_0203be64(char* arg0);

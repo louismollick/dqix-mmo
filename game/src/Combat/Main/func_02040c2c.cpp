@@ -6,9 +6,6 @@
 #include "Graphics/LightingManager.h"
 #include "Combat/CombatantMotion.h"
 
-#if defined(jpn)
-#define func_020100bc func_0200ff18
-#endif
 
 struct Struct_0203de84 { unsigned int unknown_0_[3]; };
 struct NPC_0203de84_2;

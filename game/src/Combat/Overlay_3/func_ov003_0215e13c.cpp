@@ -1,17 +1,10 @@
 #include <globaldefs.h>
 #include "Resource/StringList.h"
 
-#if defined(jpn)
-enum { Enum_ov003_0215e13c_961 = 0x3d9 };
-enum { Enum_ov003_0215e13c_100 = 0x7c };
-enum { Enum_ov003_0215e13c_960 = 0x3d8 };
-enum { Enum_ov003_0215e13c_957 = 0x3d5 };
-#else
 enum { Enum_ov003_0215e13c_961 = 0x3c1 };
 enum { Enum_ov003_0215e13c_100 = 0x64 };
 enum { Enum_ov003_0215e13c_960 = 0x3c0 };
 enum { Enum_ov003_0215e13c_957 = 0x3bd };
-#endif
 
 struct Struct_0201099c_3;
 extern "C" int AppendFrameTag_02041c08(char* buffer, int entryIndex, int leftMargin, int topMargin, int rightMargin, int bottomMargin);

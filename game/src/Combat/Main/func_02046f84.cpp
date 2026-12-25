@@ -3,13 +3,7 @@
 #include "GameState/GameState.h"
 #include "Memory/SafeAllocator.h"
 
-#if defined(jpn)
-#define func_02012da4 func_02012b6c
-#endif
 
-#if defined(jpn)
-#define func_020100bc func_0200ff18
-#endif
 
 extern "C" int GetResources_0200fb8c(int* gameState);
 extern "C" void SetCameraRoll_0202e874(unsigned char* camera, unsigned short roll);

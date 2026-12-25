@@ -12,10 +12,6 @@ struct Struct_ov004_021636b0 {
     char unknown_18f5_;
     short page_18f6_;
     short pageCount_18f8_;
-#if defined(jpn)
-    DetailedTreasureMapData::RegularMapData* inline_ov004_02164084_57(int arg0) { return &pageMapDetails_ad4_[arg0].regular_; }
-    DetailedTreasureMapData::LegacyBossMapData* inline_ov004_02164084_58(int arg0) { return &pageMapDetails_ad4_[arg0].legacy_; }
-#endif
 };
 struct Struct_ov004_02171010_2 { Struct_ov004_021636b0* pScreen_0_; void* pTreasureNameBuffer_4_; void* pNounTable_8_; };
 struct Struct_ov004_02162dd8 {
@@ -114,13 +110,6 @@ extern "C" void func_ov023_021f6600(void*, int, int);
 extern "C" int GetCanvassMapAndChoosingFlag_020119f8(char*, void*);
 struct Struct_02011930;
 extern "C" int GetTreasureMapRequest_02011930(void*, Struct_02011930*, void*, void*);
-#if defined(jpn)
-#define data_ov004_02170584 data_ov004_02170e18
-extern char data_ov004_02170e18[];
-extern char data_ov004_02170e2c[];
-extern char data_ov004_02170e33[];
-extern char data_ov004_02170e3a[];
-#endif
 
 // USA: RefreshTreasureMapList_ov004_02164084
 extern "C" ARM int RefreshTreasureMapList_ov004_02164084(void* menu) {
@@ -151,12 +140,6 @@ extern "C" ARM int RefreshTreasureMapList_ov004_02164084(void* menu) {
         Struct_ov004_02164084* levelLabel = FindMenuObjectById_ov023_021f6880(objectList, i + 0x46);
         if (!levelLabel) continue;
         if (func_ov023_021f6f10(levelLabel) != 8) return 0;
-#if defined(jpn)
-        Struct_ov004_02164084* var20 = FindMenuObjectById_ov023_021f6880(objectList, i + 0x50);
-        if (!var20) continue;
-        if (func_ov023_021f6f10(var20) != 8) return 0;
-        gTreasureMapScreen_ov004_02171010.pScreen_0_->pageMapDetails_ad4_[i].BlankFunction();
-#else
         func_ov023_021f65d4(menu, i + 0x226, 8);
         func_ov004_021634b8(menu, i + 0x226, 0);
         func_ov023_021f65d4(menu, i + 0x230, 8);
@@ -165,65 +148,16 @@ extern "C" ARM int RefreshTreasureMapList_ov004_02164084(void* menu) {
         func_ov004_021634b8(menu, i + 0x23a, 0);
         DetailedTreasureMapData* mapDetails = &gTreasureMapScreen_ov004_02171010.pScreen_0_->pageMapDetails_ad4_[i];
         mapDetails->BlankFunction();
-#endif
         nameLabel->pText_20_ = 0;
         nameLabel->flags_c_ |= 8;
         SetMenuGridCell_ov023_021f9b30(grid, 0, i & 0xffff, 0);
         levelLabel->pText_20_ = 0;
         levelLabel->flags_c_ |= 8;
-#if defined(jpn)
-        SetMenuGridCell_ov023_021f9b30(grid, 0, i, 1);
-        var20->pText_20_ = 0;
-        var20->flags_c_ |= 8;
-        SetMenuGridCell_ov023_021f9b30(grid, 0, i, 2);
-#endif
         if (mapIndex >= gTreasureMapScreen_ov004_02171010.pScreen_0_->mapCount_18f4_) continue;
         ExportDetailedTreasureMapData(&gTreasureMapScreen_ov004_02171010.pScreen_0_->maps_0_[mapIndex], &gTreasureMapScreen_ov004_02171010.pScreen_0_->pageMapDetails_ad4_[i], true, legacyStatsData);
         nameLabel->flags_c_ &= ~8;
         SetMenuGridCell_ov023_021f9b30(grid, (unsigned short)(i + 0x3c), (unsigned short)i, 0);
         levelLabel->flags_c_ &= ~8;
-#if defined(jpn)
-        SetMenuGridCell_ov023_021f9b30(grid, (unsigned short)(i + 0x46), i, 1);
-        if (gTreasureMapScreen_ov004_02171010.pScreen_0_->pageMapDetails_ad4_[i].mapType_ == 1) {
-            nameLabel->pText_20_ = gTreasureMapScreen_ov004_02171010.pScreen_0_->inline_ov004_02164084_57(i)->nameNoLevel_;
-            levelLabel->pText_20_ = gTreasureMapScreen_ov004_02171010.pScreen_0_->inline_ov004_02164084_57(i)->levelString_;
-        } else if (gTreasureMapScreen_ov004_02171010.pScreen_0_->pageMapDetails_ad4_[i].mapType_ == 2) {
-            nameLabel->pText_20_ = gTreasureMapScreen_ov004_02171010.pScreen_0_->inline_ov004_02164084_58(i)->mapNameNoLevel_;
-            levelLabel->pText_20_ = gTreasureMapScreen_ov004_02171010.pScreen_0_->inline_ov004_02164084_58(i)->mapLevelString_;
-        }
-        var20->flags_c_ &= ~8;
-        SetMenuGridCell_ov023_021f9b30(grid, (unsigned short)(i + 0x50), i, 2);
-        GameState* gameState = GameState::GetInstance();
-        nameLabel->inline_ov004_02164084_47(0xf);
-        levelLabel->inline_ov004_02164084_47(0xf);
-        if (gTreasureMapScreen_ov004_02171010.pScreen_0_->pageMapDetails_ad4_[i].discoveryState_ == 1) {
-            var20->inline_ov004_02164084_47(0xf);
-            var20->pText_20_ = data_ov004_02170e2c;
-        } else if (gTreasureMapScreen_ov004_02171010.pScreen_0_->pageMapDetails_ad4_[i].discoveryState_ == 2) {
-            var20->inline_ov004_02164084_47(0xd);
-            var20->pText_20_ = data_ov004_02170e33;
-        } else if (gTreasureMapScreen_ov004_02171010.pScreen_0_->pageMapDetails_ad4_[i].discoveryState_ == 3) {
-            var20->inline_ov004_02164084_47(7);
-            var20->pText_20_ = data_ov004_02170e3a;
-        }
-        if (GetCanvassMapAndChoosingFlag_020119f8((char*)gameState, 0)) {
-            if (gTreasureMapScreen_ov004_02171010.pScreen_0_->pageMapDetails_ad4_[i].discoveryState_ == 1) {
-                nameLabel->inline_ov004_02164084_47(4);
-                levelLabel->inline_ov004_02164084_47(4);
-                var20->inline_ov004_02164084_47(4);
-            } else if (gTreasureMapScreen_ov004_02171010.pScreen_0_->pageMapDetails_ad4_[i].discoveryState_ == 2) {
-                nameLabel->inline_ov004_02164084_47(4);
-                levelLabel->inline_ov004_02164084_47(4);
-                var20->inline_ov004_02164084_47(4);
-            }
-        } else {
-            if (!GetTreasureMapRequest_02011930(gameState, 0, 0, 0)) continue;
-            if (!gTreasureMapScreen_ov004_02171010.pScreen_0_->maps_0_[mapIndex].GetInitialByteUnknownBit()) continue;
-            nameLabel->inline_ov004_02164084_47(4);
-            levelLabel->inline_ov004_02164084_47(4);
-            var20->inline_ov004_02164084_47(4);
-        }
-#else
         if (mapDetails->mapType_ == 1) {
             nameLabel->pText_20_ = mapDetails->regular_.nameNoLevel_;
             levelLabel->pText_20_ = mapDetails->regular_.levelString_;
@@ -255,7 +189,6 @@ extern "C" ARM int RefreshTreasureMapList_ov004_02164084(void* menu) {
             nameLabel->inline_ov004_02164084_47(4);
             levelLabel->inline_ov004_02164084_47(4);
         }
-#endif
     }
     allocator->Free(legacyStatsData);
     BackgroundLoader::RemoveLockGlobal();
@@ -263,10 +196,6 @@ extern "C" ARM int RefreshTreasureMapList_ov004_02164084(void* menu) {
         grid->page_5c_ = 1;
         grid->pageCount_5e_ = 1;
         SetMenuGridCell_ov023_021f9b30(grid, 0x3c, 0, 0);
-#if defined(jpn)
-        SetMenuGridCell_ov023_021f9b30(grid, 0x46, 0, 1);
-        SetMenuGridCell_ov023_021f9b30(grid, 0x50, 0, 2);
-#endif
         Struct_ov004_02164084* object = FindMenuObjectById_ov023_021f6880(GetMenuObjectList_ov011_021849c8(menu), 0x1f4);
         if (object) object->flags_c_ |= 8;
         object = FindMenuObjectById_ov023_021f6880(GetMenuObjectList_ov011_021849c8(menu), 0x14);
@@ -274,12 +203,6 @@ extern "C" ARM int RefreshTreasureMapList_ov004_02164084(void* menu) {
         for (unsigned short i = 0; i < 0x10;) {
             object = FindMenuObjectById_ov023_021f6880(GetMenuObjectList_ov011_021849c8(menu), i + 0x3c);
             if (object) object->flags_c_ |= 8;
-#if defined(jpn)
-            object = FindMenuObjectById_ov023_021f6880(GetMenuObjectList_ov011_021849c8(menu), i + 0x46);
-            if (object) object->flags_c_ |= 8;
-            object = FindMenuObjectById_ov023_021f6880(GetMenuObjectList_ov011_021849c8(menu), i + 0x50);
-            if (object) object->flags_c_ |= 8;
-#endif
             i++;
         }
         object = FindMenuObjectById_ov023_021f6880(GetMenuObjectList_ov011_021849c8(menu), 0x36);

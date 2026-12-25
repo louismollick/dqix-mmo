@@ -1,9 +1,5 @@
 #include <globaldefs.h>
-#if defined(jpn)
-enum { Enum_ov000_021637fc_828 = 0x12c, Enum_ov000_021637fc_29696 = 0x7800, Enum_ov000_021637fc_30528 = 0x7930 };
-#else
 enum { Enum_ov000_021637fc_828 = 0x33c, Enum_ov000_021637fc_29696 = 0x7400, Enum_ov000_021637fc_30528 = 0x7740 };
-#endif
 #include "Util/Random.h"
 
 // USA: func_ov000_021637fc

@@ -1,17 +1,6 @@
 #include <globaldefs.h>
 #include "Resource/ActionDataTables.h"
 
-#if defined(jpn)
-#define REGION_OFFSET_0 0xe44
-#define REGION_OFFSET_1 0x58
-#define REGION_OFFSET_2 0x371c
-#define REGION_OFFSET_3 0x57bc
-#define REGION_OFFSET_4 0x57c0
-#define REGION_OFFSET_5 0x57e4
-#define REGION_OFFSET_6 0x57e8
-#define REGION_OFFSET_7 0x7901
-#define REGION_ALLOCATOR_COUNT 4
-#else
 #define REGION_OFFSET_0 0xec8
 #define REGION_OFFSET_1 0x6c
 #define REGION_OFFSET_2 0x3760
@@ -21,13 +10,9 @@
 #define REGION_OFFSET_6 0x55f8
 #define REGION_OFFSET_7 0x7711
 #define REGION_ALLOCATOR_COUNT 5
-#endif
 
 #include "Memory/SafeAllocator.h"
 
-#if defined(jpn)
-#define func_02013750 func_02013518
-#endif
 
 extern "C" void UnloadExtraSoundSet_0205eb80(void* manager);
 extern "C" void func_02013750(void* arg0, int arg1);

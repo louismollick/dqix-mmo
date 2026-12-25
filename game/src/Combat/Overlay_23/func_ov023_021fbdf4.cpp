@@ -1,9 +1,5 @@
 #include <globaldefs.h>
-#if defined(jpn)
-#define REGION_FIELD_0 0x716
-#else
 #define REGION_FIELD_0 0x79a
-#endif
 
 
 extern "C" void DrawItemInfoPanelStats_ov023_021ddf5c(void *panel, int memberIndex);

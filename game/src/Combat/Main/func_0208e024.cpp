@@ -3,15 +3,9 @@
 struct Struct_0208e024_2 {
     unsigned short unknown_0_;
     unsigned short unknown_2_0_ : 9;
-#if defined(jpn)
-    unsigned short unknown_3_1_ : 7;
-    int unknown_4_;
-    int unknown_8_;
-#else
     unsigned short unknown_3_1_ : 6;
     unsigned short unknown_3_7_ : 1;
     int unknown1_4_;
-#endif
     struct Struct_0208e024_2* unknown1_8_;
 };
 

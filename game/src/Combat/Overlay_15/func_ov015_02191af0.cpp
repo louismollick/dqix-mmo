@@ -1,14 +1,7 @@
-#if defined(jpn)
-#define R(j,u) (j)
-#else
 #define R(j,u) (u)
-#endif
 #include <globaldefs.h>
 #include "NitroSDK/Memory/AllocatorUnion.h"
 
-#if defined(jpn)
-#define func_02012da4 func_02012b6c
-#endif
 
 extern "C" void FreeViewerModelBuffers_ov015_0218f0c4(void* model);
 extern "C" void BuildViewerMenu_ov015_02192700(void* scene, int textColor);

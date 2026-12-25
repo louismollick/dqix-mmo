@@ -1,24 +1,13 @@
 #include <globaldefs.h>
 
-#if defined(jpn)
-#define func_ov017_021b8468 func_ov017_021b8978
-#endif
 struct Struct_ov000_021700dc {char unknown_0_[0xc];short unknown_c_;char unknown_e_[2];signed char unknown_10_[8],unknown_18_;char unknown_19_[0xb];unsigned char flags_24_;char unknown_25_[0x27];int memberIndex_4c_;
-#if defined(jpn)
-char unknown_50_[0x424];
-#else
 char unknown1_50_[0x3e4];
-#endif
 float highlightPulseAngle_434_;};
 struct Struct_ov000_021537b8_5 {char unknown_0_[0x3b];unsigned char unknown_3b_0_:3,isCoupDeGraceReady_3b_3_:1,coupDeGraceTurnsLeft_3b_4_:4;};
 struct GameObject {char unknown_0_[0x138];Struct_ov000_021537b8_5* unknown_138_;};
 class GameState {public:static GameState* GetInstance();GameObject* GetCombatantByIndex(int);};
 struct Struct_ov000_021700dc_2 {
-#if defined(jpn)
-char unknown_0_[0x3508];
-#else
 char unknown1_0_[0x3718];
-#endif
 void* pBattleManager_3718_;};
 struct Struct_ov000_021700dc_3 {char unknown_0_[0x17c];int selectedMemberIndex_17c_;};
 extern "C" int IsPanelMemberIncapacitated_ov000_021719f8(int*);extern "C" int GetResources_0200fb8c(int*);extern "C" void* GetBattleUI_ov000_02160f08(void*);extern "C" void RebuildCursorMarkedWindowText_ov000_02170078(char*);

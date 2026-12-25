@@ -12,9 +12,7 @@ extern "C" void AddMinimapImage_020277f4(void* subScreenDisplay, int id, void* n
 struct Struct_020fdc4c_3 {
     int unknown_0_;
 
-#if !defined(jpn)
     int unknown_4_;
-#endif
     void* pAllocator_8_;
     int unknown_c_;
     void* pSubScreenDisplay_10_;

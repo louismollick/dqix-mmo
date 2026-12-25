@@ -5,15 +5,8 @@
 #include "NitroSDK/OverlayId.h"
 #include "Resource/Brightness.h"
 
-#if defined(jpn)
-#define func_020a1df8 func_020a3b70
-#endif
 
-#if defined(jpn)
-enum { Enum_ov017_021c17fc_189632 = 0x2d0fc, Enum_ov017_021c17fc_28 = 0x14, Enum_ov017_021c17fc_5308 = 0x14f8, Enum_ov017_021c17fc_5312 = 0x14fc };
-#else
 enum { Enum_ov017_021c17fc_189632 = 0x2e4c0, Enum_ov017_021c17fc_28 = 0x1c, Enum_ov017_021c17fc_5308 = 0x14bc, Enum_ov017_021c17fc_5312 = 0x14c0 };
-#endif
 
 struct AllocatorUnion;
 struct Struct_02018300_3;
@@ -77,11 +70,9 @@ extern "C" ARM void UpdateProfileSettingsTask_ov017_021c17fc(Struct_ov017_021c17
         }
         task->allocator_8_.CreateTypeA(bufferStart, Enum_ov017_021c17fc_189632);
         task->allocator_8_.Reset();
-#if !defined(jpn)
         if (task->isOpenedFromField_1d_) {
             func_020a1df8(3);
         }
-#endif
         LoadOverlay_020a1940(OVERLAY_ID(12));
         PushSubOverlay_020a1ef0(1);
         task->pProfileMenu_20_ = (Struct_ov017_021c17fc*)task->allocator_8_.Allocate(Enum_ov017_021c17fc_5312);

@@ -20,9 +20,5 @@ struct Struct_0203bebc {
 typedef Struct_0203bebc Struct_0203bebc;
 
 extern "C" Struct_0203bebc* GetFontSetForFontSize_020429bc(int fontSize);
-#if defined(jpn)
 extern "C" char* FindFontSetGlyph_020429e4(Struct_0203bebc* fontSet, const unsigned char* character);
-#else
-extern "C" char* FindFontSetGlyph_020429e4(Struct_0203bebc* fontSet, const unsigned char* character);
-#endif
 extern "C" char* FindGlyphForFontSize_02042a50(int fontSize, const char* character);

@@ -2,9 +2,6 @@
 #include "GameState/GameState.h"
 #include "Util/Random.h"
 
-#if defined(jpn)
-#define func_0202ae18 func_0202a9d0
-#endif
 
 struct Struct_02070b6c_3;
 struct Struct_0206f01c_2;
@@ -45,11 +42,7 @@ struct Struct_ov000_02161e30_6 {
     char monsterBattleDataTable_684_[0xc];
 };
 struct Struct_ov000_02161e30 {
-#if defined(jpn)
-    char unknown_0_[0x218];
-#else
     char unknown1_0_[0x29c];
-#endif
     Struct_ov000_02161e30_5* pBattle_29c_;
     Struct_ov000_02161e30_6* pBattleSetup_2a0_;
 };

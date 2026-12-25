@@ -1,11 +1,7 @@
 #include <globaldefs.h>
 #include "World/Object3D.h"
 
-#if defined(jpn)
-#define RG(usa, jpn) (jpn)
-#else
 #define RG(usa, jpn) (usa)
-#endif
 
 // USA: func_02041628
 extern "C" ARM void func_02041628(void* arg0, int arg1, int) {

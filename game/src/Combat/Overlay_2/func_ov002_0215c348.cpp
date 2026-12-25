@@ -2,14 +2,7 @@
 #include <globaldefs.h>
 #include "Resource/StringList.h"
 
-#if defined(jpn)
-#define RG(u, j) (j)
-extern "C" int func_02042638(char *arg0, int arg1, int arg2);
-#define func_02041fac func_02042638
-extern "C" char data_ov002_0216d92c[];
-#else
 #define RG(u, j) (u)
-#endif
 
 struct Struct_0201099c_3;
 extern "C" int AppendFrameTag_02041c08(char *buffer, int entryIndex, int leftMargin, int topMargin, int rightMargin, int bottomMargin);
@@ -31,11 +24,7 @@ extern "C" ARM void BuildEquipMemberListWindowText_ov002_0215c348(unsigned char 
     }
     AppendCursorTag_02041ea4(buffer, cursorIndex);
 
-#if defined(jpn)
-    int title = (int) data_ov002_0216d92c;
-#else
     int title = ((int)((StringList*)((struct Struct_0201099c_3 *) (menu + 0x20)))->GetString(0x5dc));
-#endif
     func_02041fac(buffer, title, 0x16);
 
     unsigned char memberCount = *(menu + RG(0x1c73, 0x1b37));

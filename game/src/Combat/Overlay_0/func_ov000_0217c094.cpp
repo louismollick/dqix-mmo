@@ -2,15 +2,9 @@
 #include "Input/Input.h"
 
 struct Struct_ov000_02184294_9 {
-#if defined(jpn)
-    void* pBattleUI_8_;
-    int unknown_0_;
-    int panelCount_4_;
-#else
     int unknown_0_;
     int panelCount_4_;
     void* pBattleUI_8_;
-#endif
 };
 extern Struct_ov000_02184294_9 data_ov000_02184294;
 

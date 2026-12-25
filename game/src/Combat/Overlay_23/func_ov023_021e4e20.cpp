@@ -1,11 +1,7 @@
 #include <globaldefs.h>
 
 struct Struct_ov005_0215690c {
-#if defined(jpn)
-	char unknown_0_[0x124];
-#else
 	char unknown1_0_[0x128];
-#endif
 	void *unknown_128_;
 };
 

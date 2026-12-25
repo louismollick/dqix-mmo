@@ -1,16 +1,9 @@
 #include <globaldefs.h>
 #include "GameState/GameState.h"
 
-#if defined(jpn)
-#define func_0205ec34 func_0205ff20
-#endif
 
 
-#if defined(jpn)
-enum { Enum_02017c58_1052 = 0x43c };
-#else
 enum { Enum_02017c58_1052 = 0x41c };
-#endif
 
 extern "C" void* func_0205ec34(void);
 extern "C" void* GetZoneEntry_0200fd0c(GameState* gameState);

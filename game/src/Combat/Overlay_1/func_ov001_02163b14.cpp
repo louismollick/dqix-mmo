@@ -3,9 +3,6 @@
 #include "GameState/GameState.h"
 #include "Memory/SafeAllocator.h"
 
-#if defined(jpn)
-#define func_02011584 func_020112f4
-#endif
 
 extern "C" void* GetZone3D_02012fe4(void);
 extern "C" int GetScriptValueAsInt_ov017_021d60f4(void* value);
@@ -18,11 +15,7 @@ extern "C" MapListEntry_0201cb60* FindMapListEntryByShortName_0209998c(MapList_0
 extern "C" void InitZone_02013718(char* zone, int allocator, int textureArena);
 
 struct Struct_ov001_02163b14 {
-#if defined(jpn)
-    char unknown_0_[0x6c];
-#else
     char unknown1_0_[0x4c];
-#endif
     SafeAllocator* unknown_4c_;
     int unknown_50_;
 };
@@ -49,11 +42,7 @@ extern "C" ARM int func_ov001_02163b14(void* arg0) {
     SafeAllocator* var7 = var1->unknown_4c_;
     int var8 = var1->unknown_50_;
 
-#if defined(jpn)
-    void* var9 = var7->Allocate(0x2864);
-#else
     void* var9 = var7->Allocate(0x2824);
-#endif
     if (var9 == 0) return 0;
 
     SafeAllocator* var10 = (SafeAllocator*)var7->Allocate(0x14);

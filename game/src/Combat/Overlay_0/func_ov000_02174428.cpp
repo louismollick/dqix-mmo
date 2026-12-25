@@ -24,11 +24,7 @@ extern "C" ARM void func_ov000_02174428(void* arg0, int arg1, int arg2, int arg3
             PlaySoundEffect_0205eaa0((struct SoundEffectManager_02108760*)&gSoundEffectManager_02108760, 0x19, 0);
         }
     }
-#if defined(jpn)
-    enum { Enum_ov000_02174428_1086 = 0x47e };
-#else
     enum { Enum_ov000_02174428_1086 = 0x43e };
-#endif
     if (*((unsigned char*)var0 + Enum_ov000_02174428_1086)) return;
     int var5 = 0;
     int var6 = *(int*)((char*)var0 + 0x4c);

@@ -1,8 +1,5 @@
 #include <globaldefs.h>
 
-#if defined(jpn)
-#define func_ov023_021e3084 func_ov023_021e33dc
-#endif
 #include "GameState/GameState.h"
 #include "Resource/GameResources.h"
 #include "NitroSDK/Graphics.h"
@@ -13,11 +10,7 @@ extern "C" void DrawCharacterModel_ov023_021e5628(void* characterModel, void* wi
 
 struct Struct_ov023_021e3084 { void* unknown_0_; void* unknown_4_; };
 
-#if defined(jpn)
-enum { Enum_ov023_021e3084_308 = 0x130, Enum_ov023_021e3084_1588 = 0x56c, Enum_ov023_021e3084_296 = 0x124 };
-#else
 enum { Enum_ov023_021e3084_308 = 0x134, Enum_ov023_021e3084_1588 = 0x634, Enum_ov023_021e3084_296 = 0x128 };
-#endif
 
 struct Struct_ov023_021e3084_2 {
     unsigned char unknown_0_[Enum_ov023_021e3084_296];

@@ -1,9 +1,4 @@
-#if defined(jpn)
-#define R(j,u) (j)
-#define data_ov006_02160010 data_ov006_02161364
-#else
 #define R(j,u) (u)
-#endif
 #include <globaldefs.h>
 #include "Graphics/OBJSpriteSet.h"
 
@@ -31,10 +26,8 @@ struct Struct_ov006_02154614 {
 extern "C" void GetLayoutGroupFirstElementPosition_ov023_021e2bdc(void*, int, short*, short*);
 
 struct KrakPotMenu_ov006_02157a60 {
-#if !defined(jpn)
     int unknown_0_;
     char** pRowNames_4_;
-#endif
     void* unknown_8_;
     void* pAllocators_c_;
     Struct_ov006_02154614* unknown_10_;
@@ -64,9 +57,6 @@ struct KrakPotMenu_ov006_02157a60 {
     int stringList_158_[0x18 / 4];
     char itemNames_170_[0xc];
     int unknown_17c_[4][0x74 / 4];
-#if defined(jpn)
-    char unknown_344_[8];
-#endif
     int unknown_34c_;
     int cursorFlags_350_;
     int loadTaskId_354_;

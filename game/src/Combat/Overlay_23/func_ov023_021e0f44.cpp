@@ -25,11 +25,7 @@ struct Struct_ov023_021e0f44_3 {
     short monsterCount_c2_;
     char unknown_c4_[0xcc - 0xc4];
     Struct_ov023_021e0f44 layout_cc_;
-#if defined(jpn)
-    char unknown_118_[0x6d8 - 0x118];
-#else
     char unknown1_118_[0x75c - 0x118];
-#endif
 
     unsigned int characterDataOffset_75c_;
     char unknown_760_[0x774 - 0x760];
@@ -40,18 +36,6 @@ struct Struct_0201099c_3;
 struct Struct_ov023_021db45c;
 
 struct Struct_ov023_021ff9e0_15 {
-#if defined(jpn)
-    struct Struct_0201099c_3* pStringList_14_;
-    char unknown1_4_[8];
-    int paletteIndex_c_;
-    int unknown1_10_;
-    void* pCharacterData_4_;
-    int unknown1_18_;
-    Struct_ov023_021e0f44_3* pItemInfoPanel_20_;
-    char unknown1_20_[8];
-    struct Struct_0201099c_3* pMonsterNameList_28_;
-
-#else
     void* unknown_0_;
     void* pCharacterData_4_;
     void* unknown_8_;
@@ -64,7 +48,6 @@ struct Struct_ov023_021ff9e0_15 {
     void* unknown_24_;
     struct Struct_0201099c_3* pMonsterNameList_28_;
 
-#endif
 };
 extern "C" Struct_ov023_021ff9e0_15 data_ov023_021ff9e0;
 extern "C" const short data_ov023_021fd5a8[2] __attribute__((aligned(4)));
@@ -103,11 +86,7 @@ extern "C" ARM void DrawItemInfoPanelMonsters_ov023_021e0f44(Struct_ov023_021e0f
         return;
     if (!(panel->flags_774_ & 0x400))
     {
-#if defined(jpn)
-
-#else
         char capitalizedNames[2][0x80] = {0};
-#endif
 
         const char* emptyText = ((StringList*)(data_ov023_021ff9e0.pStringList_14_))->GetString(0x1f);
         const char* overflowText = ((StringList*)(data_ov023_021ff9e0.pStringList_14_))->GetString(0x1e);
@@ -125,12 +104,8 @@ extern "C" ARM void DrawItemInfoPanelMonsters_ov023_021e0f44(Struct_ov023_021e0f
             const char* monsterName = ((StringList*)(data_ov023_021ff9e0.pMonsterNameList_28_))->GetString(data_ov023_021ff9e0.pItemInfoPanel_20_->monsterIds_bc_[i]);
             if (monsterName != NULL)
             {
-#if defined(jpn)
-                SetLayoutGroupText_ov023_021e23d0(&panel->layout_cc_, data_ov023_021fd5a8[i], (int)monsterName, 10, 15);
-#else
                 CopyCapitalizedText_0206819c(monsterName, capitalizedNames[i], 0);
                 SetLayoutGroupText_ov023_021e23d0(&panel->layout_cc_, data_ov023_021fd5a8[i], (int)capitalizedNames[i], 10, 15);
-#endif
 
             }
         }

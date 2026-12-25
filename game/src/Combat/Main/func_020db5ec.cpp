@@ -1,9 +1,6 @@
 #include <globaldefs.h>
 #include "NitroSDK/Cache.h"
 
-#if defined(jpn)
-#define func_0203bd08 func_0203b760
-#endif
 
 extern "C" unsigned int GetOBJVRAMSize_020937f0(int isSubScreen);
 extern "C" int GetOBJCharBoundaryShift_0209378c(int isSubScreen);

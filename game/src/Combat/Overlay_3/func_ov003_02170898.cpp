@@ -1,10 +1,6 @@
 #include <globaldefs.h>
 
-#if defined(jpn)
-enum { Enum_ov003_02170898_2112 = 0x860 };
-#else
 enum { Enum_ov003_02170898_2112 = 0x840 };
-#endif
 
 extern "C" void* GetZone3D_02012fe4(void);
 

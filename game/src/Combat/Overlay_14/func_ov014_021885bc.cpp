@@ -1,15 +1,8 @@
-#if defined(jpn)
-#define func_ov014_021885bc func_ov014_0218948c
-#endif
 
 #include <globaldefs.h>
 #include "Resource/StringList.h"
 
-#if defined(jpn)
-#define LOW_REGION(j, u) (j)
-#else
 #define LOW_REGION(j, u) (u)
-#endif
 
 extern "C" void ShowMenuLayoutWindowTexts_02080bac(void* menuLayout, int windowId);
 extern "C" void SetMenuLayoutWindowTextsSelectable_0208065c(void* layout, int windowId);

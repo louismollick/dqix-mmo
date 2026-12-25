@@ -1,9 +1,6 @@
 #include <globaldefs.h>
 #include "GameState/GameState.h"
 
-#if defined(jpn)
-#define func_02053c6c func_02054fe4
-#endif
 
 extern "C" void* FindPartyMemberPanel_ov000_02161318(void* battleUI, int memberIndex);
 
@@ -23,11 +20,7 @@ extern "C" ARM void func_ov000_021756b8(void* arg0) {
             continue;
         }
         int var6 = func_02053c6c((unsigned char*)var5);
-#if defined(jpn)
-        enum { Enum_ov000_021756b8_2380 = 0x8b4 };
-#else
         enum { Enum_ov000_021756b8_2380 = 0x94c };
-#endif
         int var7 = *(int*)(var6 + Enum_ov000_021756b8_2380);
         signed char var8 = (signed char)var7;
         if (var8 == 5) {

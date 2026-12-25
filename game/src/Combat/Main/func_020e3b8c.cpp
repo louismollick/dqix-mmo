@@ -1,10 +1,6 @@
 #include <globaldefs.h>
 
-#if defined(jpn)
-enum { Enum_020e3b8c_15364 = 0x39e4, Enum_020e3b8c_14084 = 0x34f4 };
-#else
 enum { Enum_020e3b8c_15364 = 0x3c04, Enum_020e3b8c_14084 = 0x3704 };
-#endif
 
 
 struct QueueNode_02046b38_2 {

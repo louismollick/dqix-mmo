@@ -1,11 +1,7 @@
 #include <globaldefs.h>
 
 struct ActiveZone_02028bac {
-#if defined(jpn)
-    unsigned char unknown1_0_[0x314];
-#else
     unsigned char unknown_0_[0x318];
-#endif
 };
 
 // USA: GetActiveZoneByIndex_02028bac

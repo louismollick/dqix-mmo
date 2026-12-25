@@ -144,26 +144,17 @@ extern "C" ARM void UpdateMonsterPageLoad_ov014_021850cc(Struct_ov014_02184dcc* 
 
     BackgroundLoader* backgroundLoader = BackgroundLoader::GetInstance();
     if (monsterPage->step_7f_ == 0) {
-#if !defined(jpn)
         char archivePath[0x40] = {};
-#endif
         char fileName[0x40] = {};
         if (monsterPage->unknown_82_2_)
             monsterPage->loadTaskIds_86_[0] = backgroundLoader->QueueLoadFile(data_ov014_021895d5, NULL);
         monsterPage->unknown_3c_[1].Reset();
         StartMonsterHauntsLoad_ov014_02188bfc(&monsterPage->monsterHaunts_1c_, &monsterPage->unknown_3c_[1], monsterPage->unknown_48_->monsterListId_1a_);
-#if defined(jpn)
-        monsterPage->loadTaskIds_86_[1] = backgroundLoader->QueueLoadFile(data_ov014_021895ed, NULL);
-        sprintf(fileName, data_ov014_02189615, monsterPage->textPage_80_ + 1);
-        monsterPage->loadTaskIds_86_[2] = backgroundLoader->QueueLoadFile(fileName, NULL);
-        monsterPage->loadTaskIds_86_[3] = backgroundLoader->QueueLoadFile(data_ov014_0218963f, NULL);
-#else
         monsterPage->loadTaskIds_86_[1] = backgroundLoader->QueueLoadFileInGP2(data_ov014_021895ed, data_ov014_02189603, NULL);
         sprintf(archivePath, data_ov014_02189615, monsterPage->textPage_80_ + 1);
         sprintf(fileName, data_ov014_0218962c, monsterPage->textPage_80_ + 1);
         monsterPage->loadTaskIds_86_[2] = backgroundLoader->QueueLoadFileInGP2(archivePath, fileName, NULL);
         monsterPage->loadTaskIds_86_[3] = backgroundLoader->QueueLoadFileInGP2(data_ov014_0218963f, data_ov014_02189652, NULL);
-#endif
         if (monsterPage->unknown_82_2_ && monsterPage->unknown_48_ != NULL && monsterPage->pMonsterListEntry_50_ != NULL && monsterPage->unknown_48_->isDefeated_13_1_ && monsterPage->unknown_48_->pModelName_4_ != NULL) {
             sprintf(fileName, data_ov014_02189661, monsterPage->unknown_48_->pModelName_4_);
             monsterPage->loadTaskIds_86_[4] = backgroundLoader->QueueLoadFileInGP2(data_ov014_02189668, fileName, NULL);
@@ -219,13 +210,6 @@ extern "C" ARM void UpdateMonsterPageLoad_ov014_021850cc(Struct_ov014_02184dcc* 
         if (fileData != NULL) {
             Struct_ov014_021850cc_3* monsterInfo = FindMonsterInfo_02097224((Struct_02097054_5*)&monsterPage->unknown_c_, monsterPage->unknown_48_->monsterId_c_);
             if (monsterInfo != NULL) {
-#if defined(jpn)
-                StringList stringList;
-                stringList.Reset();
-                stringList.natData_0_.LoadFromMemory(fileData, fileSize);
-                stringList.GetAndCopyString(monsterPage->pDropItemNames_60_[0], monsterInfo->itemIds_8_[0]);
-                stringList.GetAndCopyString(monsterPage->pDropItemNames_60_[1], monsterInfo->itemIds_8_[1]);
-#else
                 char nounTable[0xc];
                 InitNounTable_020e526c(nounTable);
                 LoadNounTableInPlace_020e56fc(nounTable, (int)fileData, fileSize);
@@ -239,7 +223,6 @@ extern "C" ARM void UpdateMonsterPageLoad_ov014_021850cc(Struct_ov014_02184dcc* 
                     memset(monsterPage->pDropItemNames_60_[1], 0, 0x48);
                     ExpandInflectionTags_020e4864(*noun, monsterPage->pDropItemNames_60_[1], 1, 0, 0, 0);
                 }
-#endif
             }
         }
         backgroundLoader->RemoveTask(monsterPage->loadTaskIds_86_[1]);

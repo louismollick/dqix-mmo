@@ -1,11 +1,7 @@
 #include <globaldefs.h>
 #include "GameState/GameState.h"
 
-#if defined(jpn)
-enum { Enum_ov004_0216d504_3953 = 0xc9d };
-#else
 enum { Enum_ov004_0216d504_3953 = 0xf71 };
-#endif
 
 extern "C" void LoadSaveData_020aaf84(void*, int, int, int);
 extern "C" unsigned char GetMusicVolumeLevel_0209ca98(char* manager);
@@ -18,9 +14,6 @@ extern "C" void SetGameMode_0200fb94(char* gameState, unsigned char mode);
 extern "C" void SetTitleState_02012010(void* gameState, int state);
 extern "C" void QueueMenuScriptEntry_ov011_021848a0(void* menu, int entryId);
 
-#if defined(jpn)
-struct Struct_ov004_02171034_4 { unsigned char unknown_0_[6]; unsigned char unknown_1_; unsigned char unknown_4_; unsigned char unknown_8_[4]; unsigned char* pSaveProgress_10_; };
-#else
 struct Struct_ov004_02171034_4 {
     unsigned char unknown_0_[1];
     unsigned char unknown_1_;
@@ -29,7 +22,6 @@ struct Struct_ov004_02171034_4 {
     unsigned char unknown_5_[0xb];
     unsigned char* pSaveProgress_10_;
 };
-#endif
 extern Struct_ov004_02171034_4 data_ov004_02171034;
 extern char gMusicManager_02109bf4;
 extern unsigned char gSoundEffectManager_02108760;

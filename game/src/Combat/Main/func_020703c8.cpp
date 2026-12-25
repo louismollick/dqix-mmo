@@ -1,19 +1,9 @@
-#if defined(jpn)
-enum { Enum_020703c8_17604 = 0x4214 };
-#else
 enum { Enum_020703c8_17604 = 0x44c4 };
-#endif
 
 #include <globaldefs.h>
 #include "Resource/GameResources.h"
 
-#if defined(jpn)
-#define func_0205ec34 func_0205ff20
-#endif
 
-#if defined(jpn)
-#define func_0202ae18 func_0202a9d0
-#endif
 
 
 extern "C" void* func_0205ec34(void);

@@ -43,19 +43,11 @@ struct Struct_ov000_02166070 {
 struct Struct_ov000_02166070_2 {
     unsigned char unknown_0_[0x44];
     SafeAllocator enemyAllocator_44_;
-#if defined(jpn)
-    unsigned char unknown_58_[0x138 - 0x44 - sizeof(SafeAllocator)];
-    char textureArena_14c_[0x70];
-    char enemyTextureArena_1bc_[0x21c - 0x1a8];
-    Struct_ov000_02166070* pBattleSetup_2a0_;
-    unsigned char unknown_220_[0xe34 - 0x220];
-#else
     unsigned char unknown1_58_[0x14c - 0x44 - sizeof(SafeAllocator)];
     char textureArena_14c_[0x70];
     char enemyTextureArena_1bc_[0x2a0 - 0x1bc];
     Struct_ov000_02166070* pBattleSetup_2a0_;
     unsigned char unknown_2a4_[0xeb8 - 0x2a4];
-#endif
     Object3D* pEnemyModels_eb8_[4];
 };
 

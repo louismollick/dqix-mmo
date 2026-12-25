@@ -5,19 +5,11 @@
 
 struct Struct_ov031_02243144_2 { unsigned char unknown_0_[6]; unsigned char unknown_6_; unsigned char unknown_7_; };
 struct Struct_ov031_02243144 { int unknown_0_; unsigned char unknown_4_[6]; };
-#if defined(jpn)
-struct Struct_ov031_02291e04 {
-    unsigned char unknown_0_; unsigned char unknown_6_; unsigned char unknown_2_; unsigned char unknown_3_;
-    unsigned char unknown_4_; unsigned char unknown1_7_; unsigned char unknown1_4_; char unknown_7_[9];
-    void* pHostName_34_; char unknown_14_[4]; Struct_ov031_02243144* unknown_18_;
-};
-#else
 struct Struct_ov031_02291e04 {
     unsigned char unknown_0_[3]; unsigned char unknown_3_; unsigned char unknown1_4_; unsigned char unknown_5_;
     unsigned char unknown_6_; unsigned char unknown1_7_; char unknown_8_[0x10]; Struct_ov031_02243144* unknown_18_;
     char unknown_1c_[0x18]; void* pHostName_34_;
 };
-#endif
 extern Struct_ov031_02291e04 data_ov031_02291e04;
 
 // USA: func_ov031_02243144
@@ -31,11 +23,7 @@ extern "C" ARM int func_ov031_02243144(Script::Parameter* arg0) {
         data_ov031_02291e04.unknown_6_=1;
         int var2=-1;
         int var3=-1;
-#if defined(jpn)
-        Struct_ov031_02243144_2* var4=(Struct_ov031_02243144_2*)((char*)GameState::GetInstance()+0x7cdc);
-#else
         Struct_ov031_02243144_2* var4=(Struct_ov031_02243144_2*)&GameState::GetInstance()->unk_6fc0[0x7fb0-0x6fc0];
-#endif
         Struct_ov031_02243144_2* var5=var4;
         for(int var6=0;var6<8;++var6,++var5) {
             if(!memcmp(var5, var0, 6)) {

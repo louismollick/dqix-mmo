@@ -1,14 +1,8 @@
 #include <globaldefs.h>
 
 extern "C" int GetSelectedQuestNumber_ov004_021666bc(void* menu, int* isExtraQuest);
-#if defined(jpn)
-struct Struct_ov004_0217101c { unsigned int unknown_0_; char* pQuestList_4_; };
-extern Struct_ov004_0217101c gQuestList_ov004_0217101c;
-#define CONTEXT_VALUE gQuestList_ov004_0217101c.pQuestList_4_
-#else
 extern char* gQuestList_ov004_0217101c;
 #define CONTEXT_VALUE gQuestList_ov004_0217101c
-#endif
 extern "C" void QueueMenuScriptEntry_ov011_021848a0(void* menu, int entryId);
 
 struct Struct_ov004_02167370 {

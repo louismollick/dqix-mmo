@@ -1,13 +1,4 @@
-#if defined(jpn)
-#define R(j,u) (j)
-#define data_ov009_0218aa28 data_ov009_0218ba04
-#define data_ov009_0218aa34 data_ov009_0218ba10
-#define data_ov009_0218aa98 data_ov009_0218ba4c
-#define data_ov009_0218acd9 data_ov009_0218bc3e
-#define data_ov009_0218ad41 data_ov009_0218bc71
-#else
 #define R(j,u) (u)
-#endif
 #include <globaldefs.h>
 #include <std_library_functions.h>
 #include "Filesystem/BackgroundLoader.h"
@@ -17,9 +8,6 @@
 #include "Graphics/TextureArena.h"
 #include "Resource/StringList.h"
 
-#if defined(jpn)
-#define func_020d6c00 func_020d8608
-#endif
 
 
 #define REG_BLDCNT 0x04000050
@@ -70,11 +58,7 @@ extern "C" void SetGlobalFlags_020466e4(unsigned int* globalFlags, unsigned int 
 extern "C" void ClearGlobalFlags_020466f4(GlobalFlags_02038598_4* globalFlags, unsigned int mask);
 extern "C" void WriteBrightnessRegister_020c39a0(short* reg, int brightness);
 extern "C" void UnloadExtraSoundSet_0205ebec(void* manager);
-#if defined(jpn)
 extern "C" void SetCompanionCreationStep_ov009_021855dc(unsigned char* menu, int step);
-#else
-extern "C" void SetCompanionCreationStep_ov009_021855dc(unsigned char* menu, int step);
-#endif
 
 struct Struct_ov009_0218aa28 {
     int unknown_0_;
@@ -272,18 +256,6 @@ extern "C" ARM void UpdateHeroCreationReveal_ov009_02187b34(Struct_ov009_021842a
         x = FX32_FROM_FLOAT(widthScale / 4096.0f);
         y = FX32_FROM_FLOAT(appearance->heightScale_1a_ / 4096.0f);
         int z = FX32_FROM_FLOAT(widthScale / 4096.0f);
-#if defined(jpn)
-        menu->wingsModel_878_.SetScale(x, y, z);
-        menu->wingsModel_878_.rotation_ = rotation;
-        menu->wingsModel_878_.StopCurrentAnimation();
-        menu->wingsModel_878_.MaybeSetRegularAnimation(((StringList*)((Struct_0201099c_3*)menu->stringList_e0_))->GetString(2500), 0);
-        Vector3fix position;
-        position = ((Object3D*)((char*)shownObject + 0x408))->position_;
-        menu->effectModel_cd8_.rotation_ = rotation;
-        menu->effectModel_cd8_.position_ = position;
-        menu->effectModel_cd8_.StopCurrentAnimation();
-        menu->effectModel_cd8_.MaybeSetRegularAnimation(data_ov009_0218ad41, 0);
-#else
         Object3D* wingsModel = &menu->wingsModel_878_;
         wingsModel->SetScale(x, y, z);
         wingsModel->rotation_ = rotation;
@@ -296,7 +268,6 @@ extern "C" ARM void UpdateHeroCreationReveal_ov009_02187b34(Struct_ov009_021842a
         effectModel->position_ = position;
         effectModel->StopCurrentAnimation();
         effectModel->MaybeSetRegularAnimation(data_ov009_0218ad41, 0);
-#endif
         menu->flags_d9c_ |= 0x200;
         menu->unknown_d96_ = 30;
         menu->unknown_c59_ = 6;

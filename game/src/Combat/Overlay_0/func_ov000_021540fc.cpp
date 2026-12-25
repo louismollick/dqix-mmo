@@ -2,11 +2,7 @@
 #include "Resource/ActionDataTables.h"
 #include "std_library_functions.h"
 struct GameObject {char unknown_0_[0x138];void* unknown_138_;
-#if defined(jpn)
-char unknown_13c_[8];
-#else
 char unknown1_13c_[20];
-#endif
 unsigned char* unknown_150_;};
 class GameState {public:static GameState* GetInstance();};
 struct Struct_ov000_021537b8_4 {char unknown_0_[8];unsigned int mpCost_8_0_:8,unknown_9_0_:2,unknown_9_2_:22;char unknown_c_[8];unsigned int unknown_14_0_:28,targetScope_17_4_:4;unsigned int unknown_18_0_:5,effectType_18_5_:7,unknown_19_4_:20;unsigned int unknown_1c_0_:14,pickMode_1d_6_:5,unknown_1e_3_:13;};

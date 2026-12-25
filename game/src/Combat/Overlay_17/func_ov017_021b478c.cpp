@@ -6,17 +6,8 @@
 #include "std_library_functions.h"
 #include "World/GrottoTileGraph.h"
 
-#if defined(jpn)
-#define func_02099950 func_0209b684
-#endif
 
-#if defined(jpn)
-#define func_0201b5b0 func_0201b328
-#endif
 
-#if defined(jpn)
-#define func_02011584 func_020112f4
-#endif
 
 extern "C" Zone3D* GetZone3D_02012fe4(void);
 extern "C" void* func_02011584(void* arg0);
@@ -56,11 +47,7 @@ struct Struct_ov017_021b478c {
 
 // USA: StartZoneMonsterLoad_ov017_021b478c
 extern "C" ARM void StartZoneMonsterLoad_ov017_021b478c(Struct_ov017_021b478c* task) {
-#if defined(jpn)
- enum {Enum_ov017_021b478c_9228=0x240c, Enum_ov017_021b478c_68=0x40, Enum_ov017_021b478c_96=0x5c, Enum_ov017_021b478c_292=0x120, Enum_ov017_021b478c_760=0x2f4, Enum_ov017_021b478c_772=0x300, Enum_ov017_021b478c_780=0x308, Enum_ov017_021b478c_1092=0x444};
-#else
  enum {Enum_ov017_021b478c_9196=0x23ec, Enum_ov017_021b478c_68=0x44, Enum_ov017_021b478c_96=0x60, Enum_ov017_021b478c_292=0x124, Enum_ov017_021b478c_760=0x2f8, Enum_ov017_021b478c_772=0x304, Enum_ov017_021b478c_780=0x30c, Enum_ov017_021b478c_1060=0x424};
-#endif
     GameState* gameState;
     BackgroundLoader* loader;
     struct Struct_02095924_2* zoneList;

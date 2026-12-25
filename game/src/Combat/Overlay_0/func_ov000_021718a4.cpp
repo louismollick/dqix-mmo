@@ -26,9 +26,6 @@ extern "C" ARM void func_ov000_021718a4(void* arg0) {
     unsigned char* var6 = var0 + var5;
     var6[8] = (unsigned char)var4;
 
-#if defined(jpn)
-    SetSpriteText_0203c108((struct Struct_0203c108_3*)((char*)arg0 + 0x50), *(char**)var2);
-#else
     char var7[0x80];
     __clear(var7, 0x80);
     char var8[0x80];
@@ -38,5 +35,4 @@ extern "C" ARM void func_ov000_021718a4(void* arg0) {
 
     CopyCapitalizedText_0206819c(var7, var8, 0);
     SetSpriteText_0203c108((struct Struct_0203c108_3*)((char*)arg0 + 0x50), var8);
-#endif
 }

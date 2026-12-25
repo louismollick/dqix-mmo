@@ -20,11 +20,7 @@ extern int data_ov004_021707e8;
 
 // USA: func_ov004_021630a4
 extern "C" ARM int func_ov004_021630a4(void* arg0) {
-#if defined(jpn)
-    enum { Enum_ov004_021630a4_16 = 0x18 };
-#else
     enum { Enum_ov004_021630a4_16 = 0x10 };
-#endif
     Struct_ov004_021630a4* var0 = FindMenuObject_ov004_0215e47c(arg0, 9);
     var0->unknown_c_ &= ~0x80;
     Struct_ov004_021630a4_2 var1;

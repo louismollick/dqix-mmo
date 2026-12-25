@@ -1,8 +1,5 @@
 #include <globaldefs.h>
 
-#if defined(jpn)
-#define func_0203bd08 func_0203b760
-#endif
 
 extern int data_02105ab4;
 

@@ -2,13 +2,8 @@
 #include "GameState/GameState.h"
 #include "Resource/StringList.h"
 
-#if defined(jpn)
-enum { Enum_ov003_02159b20_2456 = 0x868 };
-enum { Enum_ov003_02159b20_2464 = 0x870 };
-#else
 enum { Enum_ov003_02159b20_2456 = 0x998 };
 enum { Enum_ov003_02159b20_2464 = 0x9a0 };
-#endif
 
 extern "C" void* GetMessageWindow_020421a0(void);
 struct Struct_0201099c_3;

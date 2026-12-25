@@ -7,20 +7,10 @@
 #include "NitroSDK/Filesystem/FSInnerDefs.h"
 #include <asmhacks.h>
 
-#if defined(jpn)
-#define func_020ca458 func_020cbf24
-#endif
 
-#if defined(jpn)
-#define func_020c9be0 func_020cb6ac
-#endif
 
 #pragma optimization_level 2
 
-#if defined(jpn)
-
-#define data_02111860 data_02111500
-#endif
 
 extern "C"
 {
@@ -125,7 +115,6 @@ void InitializeCardReadManager()
 
     PopulateContext(&manager->cartridgeReadContext, (unsigned int)&CartridgeReadContextLoop, 0, (unsigned int)(&data_021118e0 + 1), 0x400, manager->contextPriority_108);
     MarkContextReadyAndSwitch(&manager->cartridgeReadContext);
-    SetArm9IPCCommandHandler(11, &IPCCommand11Proc);
 
     if (IsDownloadPlay())
     {

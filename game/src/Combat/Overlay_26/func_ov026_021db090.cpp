@@ -1,10 +1,6 @@
 #include <globaldefs.h>
 
-#if defined(jpn)
-enum { Enum_ov026_021db090_668 = 0x218, Enum_ov026_021db090_10416 = 0x28f0, Enum_ov026_021db090_8504 = 0x236c, Enum_ov026_021db090_2456 = 0x868, Enum_ov026_021db090_6491 = 0x1789, Enum_ov026_021db090_2468 = 0x874, Enum_ov026_021db090_6577 = 0x17e1, Enum_ov026_021db090_6492 = 0x178a, Enum_ov026_021db090_6590 = 0x17ee, Enum_ov026_021db090_6579 = 0x17e3 };
-#else
 enum { Enum_ov026_021db090_668 = 0x29c, Enum_ov026_021db090_10416 = 0x28b0, Enum_ov026_021db090_8504 = 0x2138, Enum_ov026_021db090_2456 = 0x998, Enum_ov026_021db090_6491 = 0x195b, Enum_ov026_021db090_2468 = 0x9a4, Enum_ov026_021db090_6577 = 0x19b1, Enum_ov026_021db090_6492 = 0x195c, Enum_ov026_021db090_6590 = 0x19be, Enum_ov026_021db090_6579 = 0x19b3 };
-#endif
 
 #include "GameState/GameState.h"
 #include "Combat/Main/BattleList.h"
@@ -110,21 +106,11 @@ void GetPartyMemberCommand_ov000_02162c14(BattleScene_ov000_02160da0*, int, Stru
 void GetBattleString_020dd0b0(int, char*);
 void GetZone3D_02012fe4();
 void DespawnFieldMonster_ov017_021a23b0(GameResources*, unsigned short);
-#if defined(jpn)
-void StartMessage_0204500c(Struct_ov000_0217964c_3*, char*, int);
-#else
 void StartMessage_0204500c(Struct_ov000_0217964c_3*, char*, int, int);
-#endif
 void CloseMessageWindow_02043124(Struct_ov000_0217964c_3*);
 void QueueTurnProcessingLoad_ov000_02160da0(BattleScene_ov000_02160da0*);
 }
 
-#if defined(jpn)
-extern char data_ov026_021df3fa[];
-extern char data_ov026_021df3ff[];
-extern char data_ov026_021df423[];
-extern char data_ov026_021df465[];
-#endif
 
 extern char data_ov026_021dedee[];
 extern Struct_ov000_02182c74 data_ov026_021de6bc;
@@ -136,41 +122,22 @@ extern "C" ARM void UpdateFleeAttempt_ov026_021db090(BattleScene_ov000_02160da0*
     Struct_ov000_0217964c_3* messageWindow = GetMessageWindow_020421a0();
 
     if (battleScene->step_eac_ == 0) {
-#if defined(jpn)
-        char formattedMessage[0x80];
-        char memberName[0x40];
-#else
         char message[0x100];
         Struct_ov026_021db090_3 memberNoun;
         unsigned short memberName[0x20];
-#endif
         Struct_ov026_021db090 command;
         short partyIndices[4];
         Struct_ov000_02182c74 fleeingIndices;
         int partyCount;
-#if defined(jpn)
         int fleeingCount;
-        int fleeingMemberCount;
-#else
-        int fleeingCount;
-#endif
         int i;
         char* textBuffer;
 
-#if defined(jpn)
-        gameState->GetProtagonist();
-#else
         sprintf(message, data_ov026_021dedee);
-#endif
         __clear(memberName, sizeof(memberName));
         partyCount = CollectPartyCombatantIndices_ov000_0215e9fc(battleScene->pBattle_29c_, partyIndices, 4, 0);
         fleeingIndices = data_ov026_021de6bc;
-#if defined(jpn)
         fleeingCount = 0;
-        fleeingMemberCount = 0;
-#else
-        fleeingCount = 0;
-#endif
         for (i = 0; i < partyCount; i++) {
             GameObject* combatant = gameState->GetCombatantByIndex(partyIndices[i]);
             if (combatant == NULL || IsDead_02010088((Struct_02010088*)combatant)) {
@@ -184,34 +151,15 @@ extern "C" ARM void UpdateFleeAttempt_ov026_021db090(BattleScene_ov000_02160da0*
                 continue;
             }
             fleeingIndices.combatantIndices_0_[fleeingCount] = partyIndices[i];
-#if defined(jpn)
             fleeingCount++;
-            fleeingMemberCount++;
-#else
-            fleeingCount++;
-#endif
         }
-#if defined(jpn)
-        GameObject* firstFleeingMember = gameState->GetCombatantByIndex(fleeingIndices.combatantIndices_0_[0]);
-        if (firstFleeingMember != NULL) {
-            strcpy(memberName, (char*)firstFleeingMember->baseStats_);
-        }
-        if (fleeingMemberCount > 1) {
-            strcat(memberName, data_ov026_021df3fa);
-        }
-#else
         InitMemberNoun_020e4c74(&memberNoun, gameState->GetPartyMemberByIndex(fleeingIndices.combatantIndices_0_[0]));
-#endif
 
         if (battleScene->fleeResult_5950_ == 2) {
-#if defined(jpn)
-            sprintf(formattedMessage, data_ov026_021df3ff, memberName);
-#else
             textBuffer = ((Struct_ov023_021f2a48_4*)GetMessageWindow_020421a0())->pTextBuffer_5c_;
             memset(textBuffer, 0, 0x960);
             GetBattleString_020dd0b0(1, textBuffer);
             strcat(message, textBuffer);
-#endif
 
             int j;
             Struct_ov000_02182a60* party;
@@ -230,31 +178,19 @@ extern "C" ARM void UpdateFleeAttempt_ov026_021db090(BattleScene_ov000_02160da0*
             func_ov017_021c9ad4(fieldMonsterId);
             DespawnFieldMonster_ov017_021a23b0(gameResources, fieldMonsterId);
         } else if (battleScene->fleeResult_5950_ == 4) {
-#if defined(jpn)
-            sprintf(formattedMessage, data_ov026_021df423, memberName);
-#else
             textBuffer = ((Struct_ov023_021f2a48_4*)GetMessageWindow_020421a0())->pTextBuffer_5c_;
             memset(textBuffer, 0, 0x960);
             GetBattleString_020dd0b0(2, textBuffer);
             strcat(message, textBuffer);
-#endif
         } else {
-#if defined(jpn)
-            sprintf(formattedMessage, data_ov026_021df465, memberName);
-#else
             textBuffer = ((Struct_ov023_021f2a48_4*)GetMessageWindow_020421a0())->pTextBuffer_5c_;
             memset(textBuffer, 0, 0x960);
             GetBattleString_020dd0b0(3, textBuffer);
             strcat(message, textBuffer);
-#endif
         }
 
-#if defined(jpn)
-        StartMessage_0204500c(messageWindow, formattedMessage, 0);
-#else
         messageWindow->unknown_0_ = &memberNoun;
         StartMessage_0204500c(messageWindow, message, 0, 0xe3);
-#endif
         messageWindow->isFrameVisible_19b1_ = 0;
         messageWindow->hasTextSound_19b2_ = 0;
         messageWindow->isDismissDisabled_19be_ = 1;

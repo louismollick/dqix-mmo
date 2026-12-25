@@ -4,18 +4,10 @@
 #include "Filesystem/FileIO.h"
 #include "Resource/ResourceMutex.h"
 
-#if defined(jpn)
-#define func_020c9be0 func_020cb6ac
-#endif
 
 
 #pragma dont_inline on
 
-#ifdef jpn
-
-#define data_020ef908 data_020ef7f8
-#define data_020ef90f data_020ef7ff
-#endif
 
 struct Struct_02104304
 {
@@ -30,10 +22,10 @@ extern "C"
 
     void func_020c9be0();
 
-    char* data_020ef8a4[];
+    extern char* data_020ef8a4[];
 
-    char data_020ef908[];
-    char data_020ef90f[];
+    extern char data_020ef908[];
+    extern char data_020ef90f[];
 }
 
 void BackgroundLoader::Task::ZeroInitialize()
@@ -126,7 +118,7 @@ void BackgroundLoader::Populate(void* fileLoadSpace, unsigned int spaceCapacity,
 
     func_020d97a8(&context_, s_loaderInstanceData.contextStackSpace_,
         sizeof(s_loaderInstanceData.contextStackSpace_), relativePrio,
-        &BackgroundLoaderThreadFunction, (int)this);
+        (const void*)&BackgroundLoaderThreadFunction, (int)this);
     func_020d9828(&context_);
 }
 
@@ -186,11 +178,9 @@ int BackgroundLoader::QueueFileTask(const char* filename, int type, const char* 
 {
     int newID = -1;
     LockResourceMutex();
-#if defined(usa)
     int language = func_0200fb08(GameState::GetInstance());
     char replacedFilename[80] = { 0 };
     StringReplaceLanguageTag(filename, replacedFilename, language);
-#endif
 
     if (filename != NULL)
     {
@@ -206,18 +196,10 @@ int BackgroundLoader::QueueFileTask(const char* filename, int type, const char* 
             entry->type_ = type;
             if (type == BackgroundLoader::TaskType_LoadFromGP2 && innerFile != NULL)
             {
-#if defined(usa)
                 char replacedInnerFile[128] = { 0 };
                 StringReplaceLanguageTag(innerFile, replacedInnerFile, language);
                 strcpy(entry->innerFilename_, replacedInnerFile);
-#elif defined(jpn)
-                strcpy(entry->innerFilename_, innerFile);
-#endif
             }
-#if defined(jpn)
-            char replacedFilename[80];
-            strcpy(replacedFilename, filename);
-#endif
             for (char* ptr = replacedFilename; *ptr != '\0'; ptr++)
             {
                 if (*ptr == '\\')

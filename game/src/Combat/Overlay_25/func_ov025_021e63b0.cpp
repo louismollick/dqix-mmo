@@ -7,18 +7,10 @@
 struct Struct_ov025_021e63b0_2 { unsigned char unknown_0_[0x20]; unsigned short unknown_20_; };
 struct Struct_ov025_021e63b0_3 { unsigned char unknown_0_[0x10]; Struct_ov025_021e63b0_2* unknown_10_; };
 struct Struct_ov025_021ef988_23 {
-#if defined(jpn)
-    unsigned char unknown_0_[4];
-    char* unknown_c_;
-    unsigned char unknown_8_[4];
-    unsigned int unknown_1c_;
-    unsigned char unknown_10_[0x10];
-#else
     unsigned char unknown1_0_[0xc];
     char* unknown_c_;
     unsigned char unknown1_10_[0xc];
     unsigned int unknown_1c_;
-#endif
     int unknown_20_;
     int unknown_24_;
     int unknown_28_;
@@ -33,11 +25,7 @@ struct Struct_ov025_021e267c_3 {
     unsigned int unknown_4_;
     Struct_ov025_021e267c_3* pNext_8_;
 };
-#if defined(jpn)
-struct Struct_ov025_021e63b0_4 { unsigned char unknown_0_[0x71c6]; unsigned short unknown_6fd6_; };
-#else
 struct Struct_ov025_021e63b0_4 { unsigned char unknown_0_[0x6fd6]; unsigned short unknown_6fd6_; };
-#endif
 struct Struct_ov025_021e63b0 { unsigned char unknown_0_[0x14]; unsigned int unknown_14_; };
 extern Struct_ov025_021ef988_23 data_ov025_021ef988;
 extern Struct_ov025_021ef9a8 data_ov025_021ef9a8;

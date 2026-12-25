@@ -7,9 +7,6 @@
 #include "Resource/Brightness.h"
 #include "NitroSDK/Graphics3D/Graphics3D.h"
 
-#if defined(jpn)
-#define func_0202ae18 func_0202a9d0
-#endif
 
 struct Struct_0203dde0_2;
 struct Struct_02057a10;
@@ -44,19 +41,6 @@ extern "C" void DrawFieldItemSpotMarkers_0208f410(Struct_0208f410_3* itemSpotMar
 
 struct Struct_ov017_02195bbc {
     unsigned int unknown_0_[2];
-#if defined(jpn)
-    char unknown_8_[0x34c0 - 0x8];
-    void* pSubScreenDisplay_36d0_;
-    char unknown_34c4_[0x34ec - 0x34c4];
-    int pTaskQueue_36fc_;
-    char unknown_34f0_[0x3508 - 0x34f0];
-    unsigned char* pBattleManager_3718_;
-    char unknown_350c_[0x3930 - 0x350c];
-    unsigned char* unknown_3b50_;
-    char unknown_3934_[0x393c - 0x3934];
-    unsigned char* pBattleTransitionTask_3b5c_;
-    char unknown_3940_[0x41d8 - 0x3940];
-#else
     char unknown1_8_[0x36d0 - 0x8];
     void* pSubScreenDisplay_36d0_;
     char unknown_36d4_[0x36fc - 0x36d4];
@@ -68,7 +52,6 @@ struct Struct_ov017_02195bbc {
     char unknown_3b54_[0x3b5c - 0x3b54];
     unsigned char* pBattleTransitionTask_3b5c_;
     char unknown_3b60_[0x4488 - 0x3b60];
-#endif
     unsigned char isEffectDrawnFirst_4488_;
 };
 

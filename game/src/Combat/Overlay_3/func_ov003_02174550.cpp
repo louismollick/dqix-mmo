@@ -1,14 +1,4 @@
 #include <globaldefs.h>
-#if defined(jpn)
-enum { Enum_ov003_02174550_4174 = 0xfca };
-enum { Enum_ov003_02174550_4175 = 0xfcb };
-enum { Enum_ov003_02174550_4159 = 0xfbb };
-enum { Enum_ov003_02174550_4088 = 0xf74 };
-enum { Enum_ov003_02174550_2188 = 0x808 };
-enum { Enum_ov003_02174550_4166 = 0xfc2 };
-enum { Enum_ov003_02174550_4158 = 0xfba };
-enum { Enum_ov003_02174550_2204 = 0x818 };
-#else
 enum { Enum_ov003_02174550_4174 = 0x104e };
 enum { Enum_ov003_02174550_4175 = 0x104f };
 enum { Enum_ov003_02174550_4159 = 0x103f };
@@ -17,7 +7,6 @@ enum { Enum_ov003_02174550_2188 = 0x88c };
 enum { Enum_ov003_02174550_4166 = 0x1046 };
 enum { Enum_ov003_02174550_4158 = 0x103e };
 enum { Enum_ov003_02174550_2204 = 0x89c };
-#endif
 
 
 struct KeyRepeat_02081f20_2;

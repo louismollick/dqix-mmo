@@ -42,16 +42,6 @@ struct Struct_02245528 {
 struct Struct_ov031_02291e04_3 {
     unsigned char unknown_0_[0xc];
     int isRequestFinished_c_;
-#if defined(jpn)
-    int unknown_10_;
-    Struct_ov031_02244050_4* pFileEntries_20_;
-    int unknown_18_;
-    int hasRequestFailed_24_;
-    int unknown_20_;
-    int isServiceClosed_1c_;
-    int isFileDownloadFinished_14_;
-    unsigned char unknown_2c_[0xc];
-#else
     int unknown1_10_;
     int isFileDownloadFinished_14_;
     int unknown1_18_;
@@ -59,18 +49,13 @@ struct Struct_ov031_02291e04_3 {
     Struct_ov031_02244050_4* pFileEntries_20_;
     int hasRequestFailed_24_;
     unsigned char unknown_28_[0x10];
-#endif
 };
 struct Struct_ov031_02244050 {
     unsigned char unknown_0_[0x104];
     Struct_ov031_02244050_5 nextDownloadDateTime_104_;
 };
 struct Struct_ov031_02244050_3 {
-#if defined(jpn)
-    unsigned char unknown_0_[0x5c0c];
-#else
     unsigned char unknown1_0_[0x5e6c];
-#endif
     Struct_ov031_02244050 unknown_5e6c_;
     Struct_ov031_02244050* inline_ov031_02244050() { return &unknown_5e6c_; }
 };
@@ -78,15 +63,8 @@ struct Struct_02000c9c_8;
 extern Struct_ov031_02291e04_3 data_ov031_02291e04;
 extern char gGameCode_ov031_0224c938[];
 extern char gGamePassword_ov031_0224c93d[];
-#if defined(jpn)
-struct Struct_ov031_0224a198 {
-    char keywords_0_[4][8];
-};
-extern Struct_ov031_0224a198 data_ov031_0224a198;
-#else
 extern char gDownloadCategoryKeywords_ov031_022495b4[4][8];
 extern char gDownloadLanguageCodes_ov031_02249582[][3];
-#endif
 extern "C" void func_ov031_022433d0();
 extern "C" void func_ov031_02243404();
 extern "C" int func_ov031_02212ab4(void*, const char*, const char*);
@@ -149,19 +127,6 @@ extern "C" ARM void RunDQVCDownload_ov031_02244050(Struct_02245528* wirelessSess
             break;
         case 7: {
             if (data_ov031_02291e04.hasRequestFailed_24_) { wirelessSession->sessionStep_35_ = 8; break; }
-#if defined(jpn)
-            Struct_ov031_0224a198 categoryKeywords = data_ov031_0224a198;
-            for (int i = 0; i < wirelessSession->unknown_38_; i++) {
-                int j;
-                int entryOffset = i * sizeof(Struct_ov031_02244050_2);
-                for (j = 0; j < 4; j++) {
-                    if (!strstr((char*)&data_ov031_02291e04.pFileEntries_20_->entryBytes_0_[entryOffset] + 0x88, categoryKeywords.keywords_0_[j])) continue;
-                    if (wirelessSession->unknown_40_ & (1 << j)) continue;
-                    wirelessSession->unknown_40_ |= 1 << j;
-                    memcpy(&wirelessSession->unknown_50_[j], &data_ov031_02291e04.pFileEntries_20_->entryBytes_0_[entryOffset], 0xb0);
-                }
-            }
-#else
             int language = func_0200fb08((Struct_02000c9c_8*)GameState::GetInstance());
             for (int i = 0; i < wirelessSession->unknown_38_; i++) {
                 int entryOffset = i * sizeof(Struct_ov031_02244050_2);
@@ -174,7 +139,6 @@ extern "C" ARM void RunDQVCDownload_ov031_02244050(Struct_02245528* wirelessSess
                     memcpy(&wirelessSession->unknown_50_[j], &data_ov031_02291e04.pFileEntries_20_->entries_0_[i], 0xb0);
                 }
             }
-#endif
             wirelessSession->sessionStep_35_ = 3;
             wirelessSession->unknown_37_++;
             break;

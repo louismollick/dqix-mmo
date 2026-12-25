@@ -1,9 +1,6 @@
 #include <globaldefs.h>
 #include "GameState/GameState.h"
 
-#if defined(jpn)
-#define func_0201b5b0 func_0201b328
-#endif
 
 extern "C" void *GetZone3D_02012fe4(void);
 extern "C" int func_0201b588(int arg0);
@@ -11,11 +8,7 @@ extern "C" int func_0201b5b0(int arg0);
 extern "C" void DrawMetatileAt_0202756c(void *subScreenDisplay, int positionX, int positionY, int metatileIndex, unsigned char destinationObjIndex, unsigned char priority,
                               unsigned short palette, unsigned char rotScaleDataIndex, int scaleX, int scaleY);
 
-#if defined(jpn)
-enum { Enum_02024000_0 = 0x20, Enum_02024000_0_2 = -0xac, Enum_02024000_28620 = 0x6d8c };
-#else
 enum { Enum_02024000_0 = 0, Enum_02024000_0_2 = 0, Enum_02024000_28620 = 0x6fcc };
-#endif
 
 struct Struct_02024000_3 {
     fix32_t unknown_0_[9];

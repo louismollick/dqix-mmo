@@ -3,9 +3,6 @@
 #include "Memory/SafeAllocator.h"
 #include "Resource/MonsterDefinition.h"
 
-#if defined(jpn)
-#define func_020da150 func_020dbb58
-#endif
 
 extern "C" char* func_020da150(SafeAllocator* arg0, const char* arg1);
 
@@ -13,12 +10,8 @@ extern Struct_0206f01c_2* data_02108d14;
 
 // USA: func_0206f230
 extern "C" ARM void func_0206f230(struct Struct_0206f01c_2* arg0, SafeAllocator* arg1,
-#if defined(jpn)
-                                          struct Struct_0206efd8* arg2, int arg3, short* arg4, int arg5) {
-#else
                                           struct Struct_0206efd8* arg2, int arg3, short* arg4, int arg5,
                                           SafeAllocator* arg6, unsigned char* arg7) {
-#endif
     short* var0;
     int var1;
     bool var2;
@@ -72,11 +65,9 @@ extern "C" ARM void func_0206f230(struct Struct_0206f01c_2* arg0, SafeAllocator*
     if (arg0->pEntries_4_ == NULL) {
         return;
     }
-#if !defined(jpn)
     if (arg6 != NULL && arg7 != NULL) {
         arg1->Allocate(0x80 - var7 * 8);
     }
-#endif
 
     var3 = 0;
     var9 = arg0->pEntries_4_;
@@ -87,9 +78,6 @@ extern "C" ARM void func_0206f230(struct Struct_0206f01c_2* arg0, SafeAllocator*
             continue;
         }
         memcpy(var9, var14, sizeof(struct Struct_0206ef40));
-#if defined(jpn)
-        var9->unknown1_0_ = func_020da150(arg1, var14->unknown1_0_);
-#else
         if (arg6 != NULL && arg7 != NULL) {
             var9->unknown1_0_ = func_020da150(arg6, var14->unknown1_0_);
             var9->unknown_14_ = func_020da150(arg6, var14->unknown_14_);
@@ -98,7 +86,6 @@ extern "C" ARM void func_0206f230(struct Struct_0206f01c_2* arg0, SafeAllocator*
             var9->unknown1_0_ = func_020da150(arg1, var14->unknown1_0_);
             var9->unknown_14_ = func_020da150(arg1, var14->unknown_14_);
         }
-#endif
         var9->unknown_4_ = func_020da150(arg1, var14->unknown_4_);
         var9++;
         var3 = (short)(var3 + 1);

@@ -2,9 +2,6 @@
 #include "GameState/GameState.h"
 #include "GameState/Field3b0.h"
 
-#if defined(jpn)
-#define func_020100bc func_0200ff18
-#endif
 
 struct Struct_ov025_021e5c68 {
     char unknown_0_[0x70];
@@ -29,11 +26,7 @@ extern "C" char* GetBattleScene_ov000_02160130();
 
 // USA: RunBACTSetCameraOrbitCommand_ov025_021e5c68
 extern "C" ARM int RunBACTSetCameraOrbitCommand_ov025_021e5c68(Struct_ov025_021e5c68_2* command, void* action) {
-#if defined(jpn)
- enum {Enum_ov025_021e5c68_28629=0x71c5};
-#else
  enum {Enum_ov025_021e5c68_28629=0x6fd5};
-#endif
     GameState* gameState = GameState::GetInstance();
     Struct_ov025_021e5c68* camera = (Struct_ov025_021e5c68*)func_020100bc(gameState);
     if (command->mode_14_ == 0) {

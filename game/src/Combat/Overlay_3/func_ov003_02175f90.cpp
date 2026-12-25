@@ -1,9 +1,5 @@
 #include <globaldefs.h>
-#if defined(jpn)
-enum { Enum_ov003_02175f90_4114 = 0xf8e };
-#else
 enum { Enum_ov003_02175f90_4114 = 0x1012 };
-#endif
 #include "GameState/GameState.h"
 
 extern "C" unsigned char GetEquipmentMenuBagCategory_0207ca94(int categoryIndex);

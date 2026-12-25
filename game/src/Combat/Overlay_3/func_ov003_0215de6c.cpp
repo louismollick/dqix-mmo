@@ -1,16 +1,7 @@
 #include <globaldefs.h>
-#if defined(jpn)
-enum { Enum_ov003_0215de6c_955 = 0x3d3 };
-enum { Enum_ov003_0215de6c_972 = 0x3e4 };
-#else
 enum { Enum_ov003_0215de6c_955 = 0x3bb };
 enum { Enum_ov003_0215de6c_972 = 0x3cc };
-#endif
 
-#if defined(jpn)
-struct Struct_0201099c_3;
-extern "C" void func_020474a8(int, int, void*, void*);
-#endif
 #include "GameState/GameState.h"
 #include "Resource/GameStrings.h"
 #include "Resource/StringList.h"
@@ -41,11 +32,6 @@ extern "C" ARM void BuildInnGoldText_ov003_0215de6c(char* inn, void* buffer) {
     SetMessageNumberWidth_020465f0((unsigned char*)messageWindow, 0, 7);
     SetMessageNumberAlignment_020465d8((unsigned char*)messageWindow, 0, 1);
 
-#if defined(jpn)
-    int goldFormat = ((int)((StringList*)((Struct_0201099c_3*)(inn + 0x7c)))->GetString(0xa));
-    func_020474a8(messageWindow, 8, (void*)goldFormat, buffer);
-#else
     int goldFormat = ((int)GetGameString((eGameString)(0x3f1)));
     func_02046608(messageWindow, 8, (void*)goldFormat, buffer, 0x100, 0, 0);
-#endif
 }

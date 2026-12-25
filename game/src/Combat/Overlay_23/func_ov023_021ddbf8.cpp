@@ -7,11 +7,7 @@ int IsSubBrightnessTransitionActive(GameResources*);
 int IsMainBrightnessTransitionActive(GameResources*);
 
 struct Struct_ov023_021dd59c { char unknown_0_[
-#if defined(jpn)
-0x6f8
-#else
 0x77c
-#endif
 ]; signed char isSubScreen_77c_; };
 
 // USA: IsItemInfoPanelBrightnessTransitionActive_ov023_021ddbf8

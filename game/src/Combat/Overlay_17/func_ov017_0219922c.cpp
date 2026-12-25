@@ -1,15 +1,8 @@
-#if defined(jpn)
-enum { Enum_ov017_0219922c_1724 = 0x4ac, Enum_ov017_0219922c_13824 = 0x3400, Enum_ov017_0219922c_182 = 0xa6, Enum_ov017_0219922c_198 = 0xb6, Enum_ov017_0219922c_2852 = 0x904, Enum_ov017_0219922c_1788 = 0x4ec };
-#else
 enum { Enum_ov017_0219922c_1724 = 0x6bc, Enum_ov017_0219922c_13824 = 0x3600, Enum_ov017_0219922c_182 = 0xb6, Enum_ov017_0219922c_198 = 0xc6, Enum_ov017_0219922c_2852 = 0xb24, Enum_ov017_0219922c_1788 = 0x6fc };
-#endif
 
 #include <globaldefs.h>
 #include "GameState/GameState.h"
 
-#if defined(jpn)
-#define func_0205ec34 func_0205ff20
-#endif
 
 
 extern "C" void* func_0205ec34(void);
@@ -75,7 +68,3 @@ extern "C" ARM void func_ov017_0219922c(unsigned char* arg0) {
     AppendToQueue_020469b4(var12, var13);
 }
 
-void force_emission_of_vector3_copy_assignment_operator(Vector3fix* a)
-{
-    *a = *a;
-}

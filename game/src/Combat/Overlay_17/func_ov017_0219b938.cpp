@@ -8,11 +8,7 @@ struct Struct_020966a0;
 struct TextureVRAMArea_0203d028;
 
 struct Struct_ov017_0219b938 {
-#if defined(jpn)
-    char unknown_0_[0x4b8];
-#else
     char unknown1_0_[0x498];
-#endif
     Model3D unknown_498_[2];
 
     Model3D* inline_ov017_0219b938(int arg0) { return &unknown_498_[arg0]; }
@@ -36,19 +32,10 @@ struct Struct_02000c9c_55 {
 struct Struct_ov017_0219b938_2 {
     char unknown_0_[0x9c];
     SafeAllocator unknown_9c_;
-#if defined(jpn)
-    char unknown1_b0_[0x4ac - 0x9c - sizeof(SafeAllocator)];
-    char unknown_4fc_[0x2980 - 0x4ac];
-#else
     char unknown_b0_[0x4fc - 0x9c - sizeof(SafeAllocator)];
     char unknown_4fc_[0x2b90 - 0x4fc];
-#endif
     struct Struct_02000c9c_55 unknown_2b90_[0x14];
-#if defined(jpn)
-    char unknown_3420_[0x4108 - 0x2980 - 0x14 * 0x88];
-#else
     char unknown_3630_[0x4328 - 0x2b90 - 0x14 * 0x88];
-#endif
     struct Struct_020966a0* unknown_4328_;
 };
 

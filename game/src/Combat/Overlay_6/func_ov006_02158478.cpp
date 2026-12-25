@@ -1,15 +1,6 @@
-#if defined(jpn)
-#define R(j,u) (j)
-#define data_ov011_021889a0 data_ov011_02189700
-#define data_ov013_02187dd8 data_ov013_02188cf0
-#else
 #define R(j,u) (u)
-#endif
 #include <globaldefs.h>
 #include "Graphics/BGLayer.h"
-#if defined(jpn)
-#define func_ov006_02154fe4 func_ov006_02156730
-#endif
 
 struct MenuLayout_0207fdcc_2;
 struct BGLayer_02020cb8;

@@ -35,11 +35,7 @@ struct Struct_ov016_0218ef50_2 {
     int frameDataBufferIndex_90_;
     char unknown_94_[4];
     unsigned int loadedFrameCount_98_;
-    #if defined(jpn)
-    char unknown_9c_[0xc];
-#else
     char unknown1_9c_[0x10];
-#endif
     int pictureBufferIndices_ac_[6];
     char unknown_c4_[4];
     int frameChannelBlockCount_c8_;

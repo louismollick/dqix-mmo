@@ -89,11 +89,7 @@ struct Struct_02020554 {
     unsigned char unknown_5a9_[3];
     fix32_t unknown_5ac_;
     fix32_t centerZOrY_5b0_;
-#if defined(jpn)
-    unsigned char unknown_5b4_[0x6a8 - 0x5b4];
-#else
     unsigned char unknown_5b4_[0x754 - 0x5b4];
-#endif
     Struct_02021f88* pZoneGroups_754_;
     unsigned char partyOrder_758_[4];
     unsigned char partyCount_75c_;
@@ -154,9 +150,7 @@ struct Struct_02020554 {
     unsigned char unknown_a35_[0x10];
     unsigned char treasureMapImageName_a45_[0x10];
     unsigned char treasureMapName_a55_[0x20];
-#if !defined(jpn)
     unsigned char unknown_a75_[0x20];
-#endif
     unsigned char treasureMapLevel_a95_;
     unsigned char unknown_a96_;
     unsigned char unknown_a97_;
@@ -164,7 +158,6 @@ struct Struct_02020554 {
     int unknown_a9c_;
     short unknown_aa0_;
     unsigned char unknown_aa2_[0x100];
-#if !defined(jpn)
     char mapName_ba2_[0x40];
     unsigned char unknown_be2_[2];
     int mapNameWidth_be4_;
@@ -172,14 +165,9 @@ struct Struct_02020554 {
     short mapNameScrollState_bec_;
     short mapNameScrollWaitCount_bee_;
     unsigned char mapNameBackgroundTile_bf0_[0x40];
-#endif
 };
 
-#if defined(jpn)
-typedef int Type_02020aec;
-#else
 typedef int* Type_02020aec;
-#endif
 
 extern "C" void ResetSubScreenDisplay_02020720(Struct_02020554* subScreenDisplay);
 // The caller supplies its display context; this global screen setup does not read it.

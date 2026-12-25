@@ -4,9 +4,6 @@
 #include "NitroSDK/Graphics3D/Graphics3D.h"
 #include "NitroSDK/Graphics3D/Internal.h"
 
-#if defined(jpn)
-#define func_020ca430 func_020cbefc
-#endif
 
 #define REG_GXFIFO (*(volatile unsigned int*)0x04000400)
 struct Struct_020e2d54 { unsigned short flags_0_; char unknown_2_[0xa]; int unknown_c_; };

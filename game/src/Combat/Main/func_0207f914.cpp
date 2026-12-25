@@ -1,10 +1,6 @@
 #include <globaldefs.h>
 
-#if defined(jpn)
-enum { Enum_0207f914_32 = 0x1c };
-#else
 enum { Enum_0207f914_32 = 0x20 };
-#endif
 
 #include "Filesystem/BackgroundLoader.h"
 #include "std_library_functions.h"
@@ -24,15 +20,6 @@ struct Struct_0207f914 {
     int unknown_28_;
 };
 
-#if defined(jpn)
-extern "C" ARM void func_02080654(struct Struct_0207f914* arg0, int arg1, int arg2) {
-    if (arg1 != 0 && arg2 != 0) {
-        arg0->unknown_14_ = arg1;
-        BackgroundLoader* var0 = BackgroundLoader::GetInstance();
-        arg0->unknown_20_ = var0->QueueLoadFile((const char*)arg2, (SafeAllocator*)0);
-    }
-}
-#else
 // USA: func_0207f914
 extern "C" ARM void func_0207f914(struct Struct_0207f914* arg0, int arg1, int arg2, int arg3) {
     if (arg1 != 0 && arg2 != 0 && arg3 != 0) {
@@ -53,4 +40,3 @@ extern "C" ARM void func_0207f914(struct Struct_0207f914* arg0, int arg1, int ar
     }
 }
 
-#endif

@@ -36,19 +36,11 @@ extern "C" ARM int func_ov024_021e9018(struct Struct_ov024_021e9018* arg0, int a
         if (!var1) return 0;
         if (IsParalysed_ov024_021da9b0((struct Struct_ov024_021da670_7*)var1) &&
             (arg2 == 3 || arg2 == 4 || arg2 == 5 || arg2 == 8)) {
-#if defined(jpn)
-            return 0x1b;
-#else
             return SelectPartyOrEnemyMessage_ov024_021da644(arg1, 0x26d, 0x1b);
-#endif
 
         }
         if (IsAsleep_020882f8((unsigned char*)var1->currentStats_) && (unsigned short)(short)(arg2 - 2) <= 6) {
-#if defined(jpn)
-            return 0x1b;
-#else
             return SelectPartyOrEnemyMessage_ov024_021da644(arg1, 0x26d, 0x1b);
-#endif
 
         }
         struct Struct_ov024_021e9018_2* var2 = (struct Struct_ov024_021e9018_2*)((char*)var1->currentStats_ + 0x22);

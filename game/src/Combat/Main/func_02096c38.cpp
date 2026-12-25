@@ -4,9 +4,6 @@
 #include <NitroSDK/Graphics.h>
 #include "Graphics/SPRSprite.h"
 
-#if defined(jpn)
-#define func_020c51a4 func_020c6c70
-#endif
 
 struct SPRSprite_02015ef4_2 { char unknown_0_[0x88]; };
 struct SPRSprite_0201730c_2 { char unknown_0_[0x88]; };

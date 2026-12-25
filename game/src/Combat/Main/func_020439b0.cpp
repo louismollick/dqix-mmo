@@ -9,13 +9,7 @@
 extern "C" void GetMessageWindowShakeOffset_0206b804(char* messageWindow, int* offsetX, int* offsetY);
 extern "C" void InitMessageTextWindow_02044c74(void* messageWindow, void* textWindow);
 extern "C" void DrawMessageWindowContents_02066cf0(void* window, int isTextWindowPass);
-#if defined(jpn)
-#define func_02044074 func_0204483c
-#endif
 extern "C" void func_02044074(struct Rect_02044074* arg0);
-#if defined(jpn)
-#define func_02043600 func_02043de0
-#endif
 extern "C" void SetMessageWindowRect_02042b98(void* window, int x, int y, int width, int height);
 extern "C" void SetRect_0204408c(struct Rect_020439b0_7* rect, short x, short y, short width, short height);
 extern "C" void func_02043600(void* arg0, void* arg1);
@@ -25,9 +19,6 @@ extern "C" void CloseMessageWindow_02043124(void* window);
 extern "C" void func_020437bc(void* arg0, void* arg1, int arg2);
 
 struct Struct_0204394c;
-#if defined(jpn)
-#define func_0204394c func_02044104
-#endif
 extern "C" void func_0204394c(struct Struct_0204394c* arg0);
 
 struct DisplayWindow_020439b0;
@@ -60,27 +51,15 @@ struct TextWindow_020439b0_6 { char unknown_0_[8]; int pCharacterData_8_; char u
 struct Rect_02044074 { unsigned short unknown_0_, unknown_2_, unknown_4_, unknown_6_; };
 struct Rect_020439b0_7 { short x_0_, y_2_, width_4_, height_6_; };
 union Struct_020439b0_8 { Rect_02044074 unknown_0_; Rect_020439b0_7 unknown1_0_; };
-#if defined(jpn)
-enum { Enum_020439b0_52 = 0, Enum_020439b0_324 = 0x104, Enum_020439b0_332 = 0x10c,
-       Enum_020439b0_707 = 0x213, Enum_020439b0_2324 = 0x7e4,
-       Enum_020439b0_2352 = 0x800, Enum_020439b0_6624 = 0x1804,
-       Enum_020439b0_116 = 0x40, Enum_020439b0_6586 = 0x17ea,
-       Enum_020439b0_6603 = 0x17fc, Enum_020439b0_6498 = 0x1790 };
-#else
 enum { Enum_020439b0_52 = 0x34, Enum_020439b0_324 = 0x144, Enum_020439b0_332 = 0x14c,
        Enum_020439b0_707 = 0x2c3, Enum_020439b0_2324 = 0x914,
        Enum_020439b0_2352 = 0x930, Enum_020439b0_6624 = 0x19e0,
        Enum_020439b0_116 = 0x74, Enum_020439b0_6586 = 0x19ba,
        Enum_020439b0_6603 = 0x19cb, Enum_020439b0_6498 = 0x1962 };
-#endif
 
 struct Struct_020439b0_9 { short unknown_0_[0x400]; short unknown_800_[0x400]; };
 extern void* data_02107800;
-#if defined(jpn)
-#define TILE_MAP_BUFFER (*(void**)((char*)&data_02107800 + 0x30))
-#else
 #define TILE_MAP_BUFFER data_02107800
-#endif
 
 static inline short inline_020439b0(TextWindow_020439b0_6* arg0) { return arg0->width_a8_; }
 
@@ -228,11 +207,7 @@ extern "C" ARM void UpdateMessageWindowGraphics_020439b0(char* window, int arg1)
     }
 
     if ((
-#if defined(jpn)
-            messageWindow->unknown_17ff_.unknown_0_0_
-#else
             messageWindow->unknown_19ce_
-#endif
         ) != 0 && messageWindow->unknown_44_ == 0) {
         func_0204394c((struct Struct_0204394c*)(messageWindow->pTextureArena_1e28_));
     }
@@ -254,11 +229,7 @@ extern "C" ARM void UpdateMessageWindowGraphics_020439b0(char* window, int arg1)
                     glyphEntry = &messageWindow->unknown_9b8_[i];
                     if (glyphEntry->isUploadPending_16_0_) {
                         if (messageWindow->isDrawnOnBG_19cc_ != 0 || (
-#if defined(jpn)
-            messageWindow->unknown_17ff_.unknown_0_0_
-#else
             messageWindow->unknown_19ce_
-#endif
         ) != 0) {
                             glyphEntry->isUploadPending_16_0_ = 0;
                         } else {

@@ -29,15 +29,9 @@ struct Struct_ov025_021e267c_3 {
 };
 
 struct Struct_ov025_021ef988_11 {
-#if defined(jpn)
-    char unknown_0_[4];
-    char* unknown_c_;
-    char unknown_8_[0x18];
-#else
     char unknown1_0_[0xc];
     char* unknown_c_;
     char unknown_10_[0x10];
-#endif
     int commandStep_20_;
     int effectObjectIndex_24_;
     int unknown_28_;

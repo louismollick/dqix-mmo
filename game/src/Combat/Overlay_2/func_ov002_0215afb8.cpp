@@ -26,13 +26,8 @@ extern "C" void SetSpriteAnimationPosition_020e27ec(struct SpriteAnimationList_0
 
 struct SpriteAnimationList_0205a330;
 
-#if defined(jpn)
-enum { Enum_ov002_0215afb8_9340 = 0x22ac, Enum_ov002_0215afb8_3784 = 0xe20, Enum_ov002_0215afb8_6764 = 0x19c4,
-       Enum_ov002_0215afb8_7072 = 0x1a68, Enum_ov002_0215afb8_6760 = 0x19c0 };
-#else
 enum { Enum_ov002_0215afb8_9340 = 0x247c, Enum_ov002_0215afb8_3784 = 0xec8, Enum_ov002_0215afb8_6764 = 0x1a6c,
        Enum_ov002_0215afb8_7072 = 0x1ba0, Enum_ov002_0215afb8_6760 = 0x1a68 };
-#endif
 
 namespace {
 struct Struct_ov002_0215afb8 {

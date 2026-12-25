@@ -2,13 +2,7 @@
 #include "GameState/GameState.h"
 #include "Resource/GameResources.h"
 
-#if defined(jpn)
-#define func_ov000_02160fd4 func_ov000_02162740
-#endif
 
-#if defined(jpn)
-#define func_0202ae18 func_0202a9d0
-#endif
 
 struct LocalWireless_0202c1a4;
 struct Struct_ov023_021edf54;
@@ -31,19 +25,11 @@ struct Struct_ov023_021f00fc_3 {
 };
 
 struct Struct_ov023_021f00fc_4 {
-#if defined(jpn)
-    char unknown_0_[0x21c];
-#else
     char unknown1_0_[0x2a0];
-#endif
     Struct_ov023_021f00fc* pBattleSetup_2a0_;
     char unknown_2a4_[0xeac - 0x2a4];
     int step_eac_;
-#if defined(jpn)
-    char unknown_e2c_[0x5948 - 0xe2c];
-#else
     char unknown_eb0_[0x5758 - 0xeb0];
-#endif
     int experienceGains_5758_[4];
     int goldEarned_5768_;
     unsigned char isExperienceGiven_576c_;
