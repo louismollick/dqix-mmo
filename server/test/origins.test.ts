@@ -347,6 +347,14 @@ test("animation curves and virtual palettes cannot masquerade as models", () => 
   rom.file(0).set(new TextEncoder().encode("BCA0"));
   const reader = new ArtReader(rom);
   expect(() => reader.read(new Reader(Uint8Array.of(9, 0, 0, 0, 0)), 4)).toThrow();
-  for (const id of [0, rom.files.length])
-    expect(() => reader.mesh(new Reader(Uint8Array.of(id, 0, 0, 0)), 4)).toThrow();
+  expect(() => reader.mesh(new Reader(Uint8Array.of(0, 0, 0, 0, 0)), 4)).toThrow("Missing model");
+  const bytes = new Uint8Array(0xe8000);
+  const header = new DataView(bytes.buffer);
+  header.setUint32(0x44, 8, true);
+  header.setUint32(0x2c, bytes.length, true);
+  bytes.set(new TextEncoder().encode("YDQE"), 12);
+  bytes.set([12, 34, 56, 78], 0xe7170);
+  const local = new ArtReader(new Rom((offset, length) => bytes.subarray(offset, offset + length)));
+  expect(local.read(new Reader(Uint8Array.of(9, 0, 0, 0, 0)), 4)).toEqual(Uint8Array.of(12, 34, 56, 78));
+  expect(() => local.mesh(new Reader(Uint8Array.of(0, 0, 0, 0, 0)), 4)).toThrow("palette");
 });
