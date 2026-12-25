@@ -4,6 +4,7 @@ import { GameView } from "./ui/GameView.tsx";
 import { Heroes } from "./ui/Heroes.tsx";
 import { NameTab, TitleWindow } from "./ui/kit.tsx";
 import { RomPicker, storedRom } from "./ui/RomPicker.tsx";
+import { Title } from "./ui/Title.tsx";
 
 function SignIn({ done, back }: { done: () => void; back: () => void }) {
   const [error, setError] = useState("");
@@ -82,21 +83,22 @@ function App() {
     setHero(id);
   }
   if (rom === undefined) return null;
-  if (login)
-    return (
-      <SignIn
-        done={() => {
-          setLogin(false);
-          setSigned(true);
-        }}
-        back={() => {
-          setLogin(false);
-          setRom(null);
-        }}
-      />
-    );
+  const form = (
+    <SignIn
+      done={() => {
+        setLogin(false);
+        setSigned(true);
+      }}
+      back={() => {
+        setLogin(false);
+        setRom(null);
+      }}
+    />
+  );
+  if (login && !rom) return form;
   const signOut = async () => {
-    if (!(await fetch("/api/session", { method: "DELETE" })).ok) return;
+    const res = await fetch("/api/session", { method: "DELETE" });
+    if (!res.ok && res.status !== 401) return;
     setSigned(false);
     select(null);
     setLogin(true);
@@ -118,26 +120,33 @@ function App() {
   if (hero) return <GameView rom={rom} hero={hero} language={language} exit={() => select(null)} />;
   return (
     <>
-      <Heroes play={select} />
-      <div className="fixed top-3 right-4 flex gap-4">
-        <select
-          aria-label="Language for new games"
-          value={language}
-          onChange={(event) => {
-            localStorage.setItem("nativeLanguage", event.target.value);
-            setLanguage(Number(event.target.value));
-          }}
-        >
-          {languages.map((name, i) => (
-            <option key={name} value={i + 1}>
-              {name}
-            </option>
-          ))}
-        </select>
-        <button type="button" onClick={signOut}>
-          Sign out
-        </button>
-      </div>
+      <Title file={rom} />
+      {login ? (
+        form
+      ) : (
+        <>
+          <Heroes play={select} />
+          <div className="fixed top-3 right-4 flex gap-4">
+            <select
+              aria-label="Language for new games"
+              value={language}
+              onChange={(event) => {
+                localStorage.setItem("nativeLanguage", event.target.value);
+                setLanguage(Number(event.target.value));
+              }}
+            >
+              {languages.map((name, i) => (
+                <option key={name} value={i + 1}>
+                  {name}
+                </option>
+              ))}
+            </select>
+            <button type="button" onClick={signOut}>
+              Sign out
+            </button>
+          </div>
+        </>
+      )}
     </>
   );
 }

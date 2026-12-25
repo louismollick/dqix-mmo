@@ -146,7 +146,9 @@ export function Heroes({ play }: { play: (id: string) => void }) {
                       {on &&
                         (deleting === h.id ? (
                           <div className="mt-1">
-                            <p className="font-serif font-medium">Delete {s?.name} and its save for good?</p>
+                            <p className="font-serif font-medium">
+                              Remove {s?.name ?? "this adventure"} from your Hero list?
+                            </p>
                             <Menu
                               className="sword-space mt-1"
                               row

@@ -149,10 +149,10 @@ export function RomPicker({ onRom, signIn }: { onRom: (rom: Blob) => void; signI
         <p className="mb-4">Choose a clean USA .nds or .zip in Chrome or Safari.</p>
         <b className="text-gold">Sign in</b>
         <p className="mb-4">Choose a Hero. Next time, this browser skips setup.</p>
-        <b className="text-gold">Play together</b>
+        <b className="text-gold">Controls</b>
         <p className="mb-4">
-          Open Friends in chat. For co-op with up to four people, each Hero needs a church save and access to
-          Pavo’s Rapportal in Stornway.
+          Walk with the arrows or WASD. Enter confirms, Escape cancels, Tab opens the menu and M shows the
+          map. On a phone, use the on-screen controls.
         </p>
         <button type="button" className="font-extrabold" onClick={() => help.current?.close()}>
           Back
@@ -172,6 +172,7 @@ export function Logo() {
 }
 
 export function LandingFooter() {
+  const privacy = useRef<HTMLDialogElement>(null);
   return (
     <footer className="landing-footer flex flex-wrap items-center justify-center gap-x-5 text-grey">
       <span>Unofficial fan project</span>
@@ -181,7 +182,23 @@ export function LandingFooter() {
       <a href={GITHUB} target="_blank" rel="noreferrer">
         GitHub
       </a>
-      <a href="/privacy">Privacy</a>
+      <button type="button" onClick={() => privacy.current?.showModal()}>
+        Privacy
+      </button>
+      <dialog
+        ref={privacy}
+        className="win m-auto w-[min(410px,92vw)] bg-fill-solid p-6 text-left text-base text-white backdrop:bg-black/65"
+      >
+        <h2 className="mb-3 font-serif text-xl">Privacy</h2>
+        <p className="mb-4">Your ROM stays in this browser. You can remove it by clearing site data.</p>
+        <p className="mb-4">
+          The preview server stores your account, Heroes, saves, and the game state and controls needed to
+          resume. Deleted Heroes stay in the preview database. A cookie keeps you signed in for seven days.
+        </p>
+        <button type="button" className="font-extrabold" onClick={() => privacy.current?.close()}>
+          Back
+        </button>
+      </dialog>
     </footer>
   );
 }
