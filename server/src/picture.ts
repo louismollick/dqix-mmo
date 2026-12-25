@@ -1,5 +1,11 @@
-import { DRAW_FROM_MEMORY, type Picture, REGIONS } from "@dqix/wire/picture";
+import { latin1 } from "@dqix/rom/rom";
+import { DRAW_FROM_MEMORY, type Movie, type Picture, REGIONS, type Scene } from "@dqix/wire/picture";
 import type { Console } from "./console.ts";
+
+/** Where the game keeps the numbers of the overlays loaded now: a byte for each place, above 0x3f for none. */
+const OVERLAYS = 0x01ffd364;
+/** The game's Zone3D: the place's number, and at 8 a pointer to its map, whose name starts at 5. */
+const ZONE = 0x020fb3f0;
 
 /** Copies what a game shows now, whole. */
 export function takePicture(game: Console): Picture {
@@ -13,5 +19,44 @@ export function takePicture(game: Console): Picture {
     const from = drawing[i + 1] ?? 0;
     if (!lists.has(from)) lists.set(from, memory.slice(from, from + (drawing[i + 2] ?? 0)));
   }
-  return { memory: REGIONS.map(([from, size]) => memory.slice(from, from + size)), drawing, lists };
+  return {
+    memory: REGIONS.map(([from, size]) => memory.slice(from, from + size)),
+    drawing,
+    lists,
+    scene: sceneOf(game),
+    movie: movieOf(game),
+  };
+}
+
+function sceneOf({ memory, view }: Console): Scene {
+  const map = view.getUint32(ZONE + 8, true);
+  return {
+    overlays: [...memory.subarray(OVERLAYS, OVERLAYS + 6)].filter((id) => id < 0x40),
+    map: map ? textAt(memory, map + 5, 7) : "",
+    place: view.getUint16(ZONE, true),
+  };
+}
+
+/** Reads the host's gMovie (game/host/host.h). */
+function movieOf({ memory, view, game }: Console): Movie | null {
+  const at = game.gMovie.value;
+  const [upper, lower] = [textAt(memory, at, 0x50), textAt(memory, at + 0x50, 0x50)];
+  if (!upper && !lower) return null;
+  const visible = view.getInt32(at + 0xa8, true);
+  return {
+    upper,
+    lower,
+    frame: view.getInt32(at + 0xa0, true),
+    subtitle: {
+      text: textAt(memory, at + 0xac, 0x200).slice(0, visible),
+      isLower: view.getInt32(at + 0xa4, true) !== 0,
+    },
+  };
+}
+
+/** Text that ends with a 0. */
+function textAt(memory: Uint8Array, at: number, most: number): string {
+  const bytes = memory.subarray(at, at + most);
+  const end = bytes.indexOf(0);
+  return latin1(end < 0 ? bytes : bytes.subarray(0, end));
 }

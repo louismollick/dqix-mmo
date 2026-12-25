@@ -45,6 +45,7 @@ type Exports = {
   gSaveMemory: WebAssembly.Global<"i32">;
   gDrawn: WebAssembly.Global<"i32">;
   gDrawnCount: WebAssembly.Global<"i32">;
+  gMovie: WebAssembly.Global<"i32">;
   run_context(context: number): void;
   asyncify_start_unwind(buffer: number): void;
   asyncify_stop_unwind(): void;
