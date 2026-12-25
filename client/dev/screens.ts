@@ -1,0 +1,31 @@
+/** The DS's two screens as the DS shows them, 256 x 192 each: to compare the renderer with another one. */
+import type { Picture } from "@dqix/wire/picture";
+import { Composer } from "../src/render/compose.ts";
+import { FlatChip } from "../src/render/flat.ts";
+import { Geometry } from "../src/render/geometry.ts";
+import type { Gl } from "../src/render/gl.ts";
+import { Memory } from "../src/render/memory.ts";
+import { World } from "../src/render/world.ts";
+
+const PLAIN = { scale: 1, side: 0, isNarrow: false, isSnapped: true };
+
+/** Top screen, then bottom screen: red, green, blue, alpha bytes, from the top left. */
+export function drawScreens(gl: Gl, picture: Picture): Uint8Array {
+  const memory = new Memory();
+  memory.load(picture.memory);
+  const world = new World(gl, memory);
+  world.draw(new Geometry().run(picture.drawing, picture.lists), PLAIN);
+  const out = new Uint8Array(256 * 384 * 4);
+  for (const chip of [memory.main, memory.second]) {
+    const isMain = chip === memory.main;
+    const flat = new FlatChip(memory, chip).draw();
+    const screen = new Composer(gl).compose(flat, isMain ? world.texture : null, PLAIN);
+    const pixels = new Uint8Array(256 * 192 * 4);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, screen.framebuffer);
+    gl.readPixels(0, 0, 256, 192, gl.RGBA, gl.UNSIGNED_BYTE, pixels);
+    const top = isMain === memory.mainOnTop ? 0 : 192;
+    for (let y = 0; y < 192; y++)
+      out.set(pixels.subarray((191 - y) * 1024, (192 - y) * 1024), (top + y) * 1024);
+  }
+  return out;
+}
