@@ -6,8 +6,7 @@
     "@dqix/wire": "workspace:*"
   },
   "scripts": {
-    "typecheck": "tsc -p .",
-    "test": "bun test"
+    "typecheck": "tsc -p ."
   },
   "devDependencies": {
     "playwright-core": "1.65.1",

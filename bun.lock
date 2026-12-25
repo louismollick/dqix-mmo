@@ -32,6 +32,12 @@
     "packages/rom": {
       "name": "@dqix/rom",
     },
+    "packages/sound": {
+      "name": "@dqix/sound",
+      "dependencies": {
+        "@dqix/rom": "workspace:*",
+      },
+    },
     "packages/wire": {
       "name": "@dqix/wire",
     },
@@ -39,6 +45,7 @@
       "name": "@dqix/server",
       "dependencies": {
         "@dqix/rom": "workspace:*",
+        "@dqix/sound": "workspace:*",
         "@dqix/wire": "workspace:*",
       },
     },
@@ -75,6 +82,8 @@
     "@dqix/rom": ["@dqix/rom@workspace:packages/rom"],
 
     "@dqix/server": ["@dqix/server@workspace:server"],
+
+    "@dqix/sound": ["@dqix/sound@workspace:packages/sound"],
 
     "@dqix/wire": ["@dqix/wire@workspace:packages/wire"],
 

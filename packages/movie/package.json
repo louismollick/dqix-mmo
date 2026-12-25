@@ -6,7 +6,6 @@
     "./*": "./src/*.ts"
   },
   "scripts": {
-    "typecheck": "tsc -p .",
-    "test": "bun test"
+    "typecheck": "tsc -p ."
   }
 }
