@@ -10,7 +10,7 @@ import { Game } from "../src/game.ts";
 import { Controls, parseMessage } from "../src/input.ts";
 import { shownBy } from "../src/picture.ts";
 import { crc32, hasQuickSave, SLOT, savedMap, storable } from "../src/save.ts";
-import { opening } from "../src/scene.ts";
+import { finishOpening, opening } from "../src/scene.ts";
 import { readVitals } from "../src/vitals.ts";
 
 test("preview codes, sessions and Hero ownership", () => {
@@ -620,10 +620,30 @@ test.skipIf(!DQIX_ROM)(
       hold(0, 136);
       expect(waitingForChoice()).toBe(true);
       expect(await game.skip("descent", () => true)).toBe(false);
+      for (let i = 0; i < 30 && !game.console.game.party_field_ready(); i++) {
+        hold(BUTTONS.b, 4);
+        hold(0, 16);
+      }
+      expect(game.console.game.party_field_ready()).toBe(1);
+      expect(progress(game.console).place).toBe(4105);
+      expect(game.skippable).toBeUndefined();
+      hold(0, 60);
+      for (let i = 0; i < 20 && !waitingForChoice(); i++) confirm(1);
+      hold(0, 60);
+      expect(waitingForChoice()).toBe(true);
       hold(a, 4);
       hold(0, 80);
       expect(game.skippable).toBe("descent");
+      const fromPool = await finishOpening(game.console, "descent", () => true);
+      if (!fromPool) throw new Error("Cannot finish the descent from the pool");
+      // The landing scene starts after a map change. A player joining here
+      // must still be able to skip without playing the departure twice.
+      for (let i = 0; i < 80 && progress(game.console).place === 4105; i++) confirm(1);
+      hold(0, 120);
+      expect(progress(game.console).place).toBe(1100);
+      expect(game.skippable).toBe("descent");
       await skipAndResume("descent");
+      expect(progress(game.console)).toEqual(progress(fromPool));
       expect(progress(game.console).place).toBe(1100);
     } finally {
       setSystemTime();
