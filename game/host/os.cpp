@@ -248,3 +248,18 @@ extern "C" { void* __dso_handle; }
 extern "C" __attribute__((noreturn)) void ExitProgram_0200159c(int code) {
     host_halt(0x200 | (code & 255));
 }
+
+// The three standard streams use the ARM debugger console. There is no debugger
+// attached here. Report an I/O error with zero bytes transferred. In particular,
+// a buffered FlushStream must be able to call the writer and handle its error.
+extern "C" int func_0200d8cc(int, void*, unsigned int* count)
+{
+    *count = 0;
+    return -1;
+}
+extern "C" int func_0200d91c(int, const void*, unsigned int* count)
+{
+    *count = 0;
+    return -1;
+}
+extern "C" int func_0200d950() { return 0; } // close has no resources to release

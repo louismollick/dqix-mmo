@@ -2,10 +2,16 @@
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 
-export type Sym = { name: string; kind: "function" | "data" | "bss" | "label"; addr: number; size: number };
+export type Sym = {
+  name: string;
+  kind: "function" | "data" | "bss" | "label";
+  addr: number;
+  size: number;
+  thumb: boolean;
+};
 /** A word at `from` that points to `to`, or (isCall) a call there. */
 export type Pointer = { from: number; to: number; module: string; isCall: boolean };
-export type Section = { name: string; start: number; end: number };
+export type Section = { name: string; start: number; end: number; code: boolean };
 export type ModuleConfig = { name: string; symbols: Sym[]; pointers: Pointer[]; sections: Section[] };
 
 const DIR = join(import.meta.dir, "..", "config");
@@ -26,6 +32,7 @@ function readModule(name: string, dir: string): ModuleConfig {
       kind: m[2] as Sym["kind"],
       addr: Number.parseInt(m[4] ?? "", 16),
       size: Number.parseInt(size, 16),
+      thumb: m[3]?.startsWith("thumb,") ?? false,
     });
   }
   const pointers: Pointer[] = [];
@@ -49,6 +56,7 @@ function readModule(name: string, dir: string): ModuleConfig {
         name: m[1] ?? "",
         start: Number.parseInt(m[2] ?? "", 16),
         end: Number.parseInt(m[3] ?? "", 16),
+        code: l.includes("kind:code"),
       });
   }
   return { name, symbols, pointers, sections };
