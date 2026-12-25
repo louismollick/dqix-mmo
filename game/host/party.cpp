@@ -19,6 +19,7 @@ extern "C" {
     void PrependToQueue_020469f8(void*, void*);
     void RebuildFieldPartyOrder_ov017_02191108(void*, int, int, int, int);
     void RebuildPartyOrders_ov017_02191234(void*);
+    unsigned char IsControllable_02039820(void*);
     int IsQueueEmpty_02046b08(void*);
     unsigned char* func_02053c6c(GameObject*);
     int RemoveItemFromBagsOrHeldItems_02086d88(void*, int);
@@ -45,9 +46,13 @@ void ExchangePartyRecords(unsigned char* wireless)
 // occupying it or another task running on the field blocks the invitation.
 extern "C" bool party_ready(int joining)
 {
+    if (gHost.overlays[2] != 17) return false;
     auto* state = GameState::GetInstance();
     auto* resources = GetGameResources();
-    return resources && state->GetProtagonist() && !state->GetPartyMemberByIndex(joining)
+    auto* leader = state->GetUnknownGameObject();
+    return resources && resources->unknown_ptr_array_36fc[0] && resources->unknown_ptr_array_3afc[13]
+        && leader && IsControllable_02039820(leader)
+        && state->GetProtagonist() && !state->GetPartyMemberByIndex(joining)
         && IsQueueEmpty_02046b08(resources->unknown_ptr_array_36fc[0]);
 }
 
