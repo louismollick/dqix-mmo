@@ -269,6 +269,7 @@ withInn(
           new Encoder(program.art).background(background),
         );
         expect(rejoined.guests).toEqual(lounge.guests);
+        expect(decoder.readGuests(background.guestModels ?? [])).toEqual(lounge.guests);
         expect(rejoined.drawing).toEqual(lounge.drawing);
       }
       const lobby = walk(BUTTONS.right);

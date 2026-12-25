@@ -323,19 +323,7 @@ export class Decoder {
     }
     this.#ghosts = Array.from({ length: from.number() }, (_, i) => this.#model(from, this.#ghosts[i]));
     const extras: Extras = from.isDone ? {} : JSON.parse(from.text());
-    if (extras.guestModels) {
-      if (!Array.isArray(extras.guestModels) || extras.guestModels.length > 30)
-        throw new Error("Invalid inn guest list");
-      this.#guests = extras.guestModels.map((packet, i) => {
-        const old = this.#guests[i];
-        if (packet === null && old) return old;
-        if (typeof packet !== "string") throw new Error("Missing inn guest model");
-        const reader = new Reader(Uint8Array.from(atob(packet), (c) => c.charCodeAt(0)));
-        const model = this.#model(reader);
-        if (!reader.isDone) throw new Error("Invalid inn guest model");
-        return model;
-      });
-    }
+    if (extras.guestModels) this.#guests = this.readGuests(extras.guestModels, this.#guests);
     if (extras.scene) this.#scene = extras.scene;
     if (extras.movie !== undefined) this.#movie = extras.movie && this.#art.movies.resolve(extras.movie);
     return {
@@ -350,6 +338,20 @@ export class Decoder {
       movie: this.#movie,
       sound: extras.sound ?? [],
     };
+  }
+
+  /** A packed picture has all guests. Live changes can retain individual slots. */
+  readGuests(packets: readonly (string | null)[], previous: readonly Ghost[] = []) {
+    if (!Array.isArray(packets) || packets.length > 30) throw new Error("Invalid inn guest list");
+    return packets.map((packet, i) => {
+      const old = previous[i];
+      if (packet === null && old) return old;
+      if (typeof packet !== "string") throw new Error("Missing inn guest model");
+      const reader = new Reader(Uint8Array.from(atob(packet), (c) => c.charCodeAt(0)));
+      const model = this.#model(reader);
+      if (!reader.isDone) throw new Error("Invalid inn guest model");
+      return model;
+    });
   }
 
   #model(from: Reader, old?: Ghost): Ghost {

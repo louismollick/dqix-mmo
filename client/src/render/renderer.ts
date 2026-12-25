@@ -14,8 +14,10 @@
  * has no new 3D picture.
  */
 import type { Rom } from "@dqix/rom/rom";
+import { ArtReader } from "@dqix/wire/art";
 import type { Ghost } from "@dqix/wire/ghost";
 import { OVERLAY, type Picture } from "@dqix/wire/picture";
+import { Decoder } from "@dqix/wire/stream";
 import { Composer, type Screen } from "./compose.ts";
 import { FlatChip, type FlatPicture } from "./flat.ts";
 import type { GameFont } from "./fonts.ts";
@@ -132,7 +134,10 @@ export class Renderer {
   /** Takes over a whole picture. */
   load(picture: Picture) {
     this.memory.load(picture.memory);
-    this.show(picture);
+    if (!picture.guestModels?.length) return this.show(picture);
+    if (!this.options.rom) throw new Error("Inn guest models require the local ROM");
+    const guests = new Decoder(new ArtReader(this.options.rom)).readGuests(picture.guestModels);
+    this.show({ ...picture, guests });
   }
 
   /** The game's next picture, once `memory` is up to date. */
