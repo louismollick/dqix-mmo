@@ -14,13 +14,13 @@
  * has no new 3D picture.
  */
 import type { Rom } from "@dqix/rom/rom";
-import type { Picture } from "@dqix/wire/picture";
+import { OVERLAY, type Picture } from "@dqix/wire/picture";
 import { Composer, type Screen } from "./compose.ts";
 import { FlatChip, type FlatPicture } from "./flat.ts";
 import type { GameFont } from "./fonts.ts";
 import { Geometry } from "./geometry.ts";
 import { Ink, LetterDrawer } from "./ink.ts";
-import { Layout, type Plan } from "./layout.ts";
+import { Layout, type Plan, type Rect } from "./layout.ts";
 import { LetterFinder } from "./letters.ts";
 import { Memory } from "./memory.ts";
 import { Movies } from "./movies.ts";
@@ -53,6 +53,23 @@ export class Renderer {
   classic = false;
   touch = false;
   fieldMenu = false;
+  showParty = false;
+
+  /** Bounds in canvas pixels of game windows that can cover the party. */
+  windows(): Rect[] {
+    const plan = this.displayed;
+    if (!plan) return [];
+    const { zoom, x, y } = fit(plan, this.canvas.width, this.canvas.height);
+    const rects = plan.pieces.filter((p) => p.from === "second").map((p) => p.to);
+    for (const box of [...plan.world.moved, ...plan.flat.moved])
+      rects.push({
+        x: box.left + plan.side * (plan.movesWindows ? 2 : 1),
+        y: box.top,
+        w: box.right - box.left,
+        h: box.bottom - box.top,
+      });
+    return rects.map((r) => ({ x: x + r.x * zoom, y: y + r.y * zoom, w: r.w * zoom, h: r.h * zoom }));
+  }
 
   /** The layout actually on the canvas is also the coordinate system for clicks. */
   private displayed: Plan | undefined;
@@ -117,6 +134,10 @@ export class Renderer {
     const [main, second] = isMainOnTop ? [upper, lower] : [lower, upper];
     this.shown = { main: main ?? this.main.draw(), second: second ?? this.second.draw() };
     this.fieldMenu = scene.overlays[0] === 2;
+    this.showParty =
+      !movie &&
+      !scene.overlays.includes(OVERLAY.CUTSCENE) &&
+      (this.shown.second.isMap || !!scene.vitals?.battle);
     this.plan = this.layout.update({
       ...this.shown,
       isMainOnTop,

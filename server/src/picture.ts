@@ -2,6 +2,7 @@ import { latin1 } from "@dqix/rom/rom";
 import { DRAW_FROM_MEMORY, type Movie, type Picture, REGIONS, type Scene } from "@dqix/wire/picture";
 import type { Shown } from "@dqix/wire/stream";
 import type { Console } from "./console.ts";
+import { readVitals } from "./vitals.ts";
 
 /** Where the game keeps the numbers of the overlays loaded now: a byte for each place, above 0x3f for none. */
 const OVERLAYS = 0x01ffd364;
@@ -24,7 +25,7 @@ export function takePicture(game: Console): Picture {
     memory: REGIONS.map(([from, size]) => memory.slice(from, from + size)),
     drawing,
     lists,
-    scene: sceneOf(game),
+    scene: { ...sceneOf(game), vitals: readVitals(game) },
     movie: movieOf(game),
   };
 }
@@ -71,7 +72,7 @@ export function shownBy(game: Console, frame: number): Shown {
     memory,
     drawing: new Uint32Array(memory.buffer, at + 4, view.getUint32(at, true)),
     drawingNumber: view.getUint32(game.game.gDrawnCount.value, true),
-    scene: sceneOf(game),
+    scene: { ...sceneOf(game), vitals: readVitals(game) },
     movie: movieOf(game),
   };
 }

@@ -4,6 +4,8 @@
  * 3D chip. The server never turns it into pixels; the client does.
  */
 
+import type { PartyVitals } from "./vitals.ts";
+
 /** The pieces of the DS's memory that make a picture: [address, length]. */
 export const REGIONS = [
   [0x04000000, 0x70], // the 2D chip of the main screen; at 0x60 the 3D chip's switches
@@ -31,6 +33,7 @@ export type Scene = {
   map: string;
   /** The place's number; 0 before a game is running (the title, a new game). */
   place: number;
+  vitals?: PartyVitals | null;
 };
 
 export const OVERLAY = { BATTLE: 0, CUTSCENE: 1, ALCHEMY: 6, KEYBOARD: 21 } as const;

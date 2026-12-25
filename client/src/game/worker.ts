@@ -7,7 +7,9 @@ import { feed } from "@dqix/sound/feed";
 import { ArtReader } from "@dqix/wire/art";
 import { type ClientMessage, FRAME_MS } from "@dqix/wire/messages";
 import { Decoder, type Update } from "@dqix/wire/stream";
+import type { PartyVitals } from "@dqix/wire/vitals";
 import type { GameFont } from "../render/fonts.ts";
+import type { Rect } from "../render/layout.ts";
 import { Renderer } from "../render/renderer.ts";
 import { loadFonts } from "../render/typefaces.ts";
 
@@ -32,7 +34,7 @@ export type FromPage =
   | { type: "listen" };
 
 export type ToPage =
-  | { type: "layout"; layout: string }
+  | { type: "layout"; layout: string; party: PartyVitals | null; windows: Rect[] }
   | { type: "closed"; code: number; reason: string }
   /** Once a second: milliseconds from an input to the picture that answers it, how long pictures waited, the work each took; and what came in. */
   | { type: "feel"; answer: number; wait: number; work: number; pictures: number; kilobytes: number };
@@ -80,6 +82,7 @@ class Game {
   #waiting: Update[] = [];
   #inputNumber = 0;
   #layout = "";
+  #party: PartyVitals | null = null;
   /** When each input that wasn't answered yet was sent. */
   readonly #unanswered = new Map<number, number>();
   #feel = { answer: 0, work: 0, pictures: 0, bytes: 0, since: 0 };
@@ -153,6 +156,7 @@ class Game {
         this.#renderer.draw(false);
         continue;
       }
+      this.#party = update.scene.vitals ?? null;
       this.#play(update.sound);
       this.#answered(update.input);
       this.#feel.pictures++;
@@ -167,9 +171,14 @@ class Game {
           : this.#renderer.fieldMenu
             ? "menu"
             : "field";
-      if (this.#layout !== layout) {
-        this.#layout = layout;
-        page.postMessage({ type: "layout", layout });
+      const party =
+        this.#renderer.showParty && (layout === "field" || layout === "menu") ? this.#party : null;
+      const windows = party ? this.#renderer.windows() : [];
+      const message = { type: "layout", layout, party, windows } as const;
+      const key = JSON.stringify(message);
+      if (this.#layout !== key) {
+        this.#layout = key;
+        page.postMessage(message);
       }
     }
     this.#feel.work += performance.now() - start;

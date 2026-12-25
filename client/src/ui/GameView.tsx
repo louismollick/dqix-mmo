@@ -2,7 +2,9 @@ import { useEffect, useRef, useState } from "react";
 import { trackKeys } from "../game/input.ts";
 import { play } from "../game/play.ts";
 import { touchMode, touchPad } from "../game/touch.ts";
+import type { ToPage } from "../game/worker.ts";
 import { TouchControls } from "./TouchControls.tsx";
+import { Vitals } from "./Vitals.tsx";
 
 type Props = { rom: Blob; hero: string; language: number; exit: () => void };
 export function GameView({ rom, hero, language, exit }: Props) {
@@ -11,7 +13,7 @@ export function GameView({ rom, hero, language, exit }: Props) {
   const [classic, setClassic] = useState(() => localStorage.getItem("display") === "classic");
   const current = useRef<ReturnType<typeof play> | null>(null);
   const failures = useRef(0);
-  const [layout, setLayout] = useState("field");
+  const [hud, setHud] = useState<Extract<ToPage, { type: "layout" }>>();
   const surface = useRef<HTMLCanvasElement>(null);
   useEffect(() => {
     const canvas = surface.current;
@@ -27,7 +29,11 @@ export function GameView({ rom, hero, language, exit }: Props) {
       if (m.type === "layout") {
         failures.current = 0;
         setMessage("");
-        setLayout(m.layout);
+        const dpr = devicePixelRatio;
+        setHud({
+          ...m,
+          windows: m.windows.map((r) => ({ x: r.x / dpr, y: r.y / dpr, w: r.w / dpr, h: r.h / dpr })),
+        });
       }
       if (m.type !== "closed") return;
       closed = true;
@@ -110,10 +116,11 @@ export function GameView({ rom, hero, language, exit }: Props) {
     return touchMode.subscribe(update);
   }, [classic, attempt, rom, hero, language]);
   return (
-    <div className="game relative h-full overflow-hidden" data-touch-layout={layout}>
+    <div className="game relative h-full overflow-hidden" data-touch-layout={hud?.layout ?? "field"}>
       <canvas key={attempt} ref={surface} className="block h-full w-full" />
+      {hud && !message && <Vitals party={hud.party} windows={hud.windows} />}
       <TouchControls />
-      <div className="absolute right-2 top-1 z-20 flex gap-4 text-sm font-bold text-white [text-shadow:0_1px_3px_black,0_0_3px_black]">
+      <div className="absolute right-2 top-1 z-20 flex gap-4 text-sm max-[760px]:gap-2 max-[760px]:text-xs font-bold text-white [text-shadow:0_1px_3px_black,0_0_3px_black]">
         <button
           type="button"
           onClick={() => {

@@ -320,7 +320,7 @@ export class Layout {
   }
 }
 
-const NO_PARTS: FlatParts = { moves: new Uint8Array(768), background: 0, windows: 0 };
+const NO_PARTS: FlatParts = { moved: [], moves: new Uint8Array(768), background: 0, windows: 0 };
 
 const isFading = ({ main, second }: Shown) => main.fade !== 0 || second.fade !== 0;
 
