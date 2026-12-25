@@ -40,6 +40,10 @@
     },
     "packages/wire": {
       "name": "@dqix/wire",
+      "dependencies": {
+        "@dqix/rom": "workspace:*",
+        "@dqix/sound": "workspace:*",
+      },
     },
     "server": {
       "name": "@dqix/server",
