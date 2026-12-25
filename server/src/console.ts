@@ -4,6 +4,7 @@
  * stack here; `frame()` runs all of them until the game waits for the next
  * frame, 60 times a second.
  */
+import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { type Module, readProgram } from "@dqix/rom/program";
@@ -14,6 +15,8 @@ type Build = { fixups: Record<string, [number, number][]>; functions: string[] }
 
 /** What all games share: the compiled code and the ROM. */
 export type Program = {
+  /** Tells builds of the game apart. */
+  id: number;
   code: WebAssembly.Module;
   build: Build;
   rom: Rom;
@@ -23,8 +26,10 @@ export type Program = {
 export function loadProgram(buildDir: string, romPath: string): Program {
   const bytes = readFileSync(romPath);
   const rom = new Rom((offset, length) => bytes.subarray(offset, offset + length));
+  const code = readFileSync(join(buildDir, "game.wasm"));
   return {
-    code: new WebAssembly.Module(readFileSync(join(buildDir, "game.wasm"))),
+    id: createHash("sha256").update(code).digest().readUint32LE(),
+    code: new WebAssembly.Module(code),
     build: JSON.parse(readFileSync(join(buildDir, "game.json"), "utf8")),
     rom,
     modules: readProgram(rom),
@@ -77,6 +82,10 @@ const SLOT_SIZE = 0x40000;
 const SLOT_COUNT = 60;
 const SLOT_CALLS = 0x20;
 const SLOT_STACK = 0x10000;
+
+// A state is the memory that isn't all zeros, in pieces of this size.
+const PIECE = 0x4000;
+const STATE_HEADER = 12;
 
 /** Why the running context stopped: the frame is done, or another context goes on. */
 type Next = "frame" | { slot: number; isNew: boolean };
@@ -139,6 +148,40 @@ export class Console {
   get save(): Uint8Array {
     const at = this.game.gSaveMemory.value;
     return this.memory.subarray(at, at + SAVE_SIZE);
+  }
+
+  /**
+   * All of the game between two frames, to carry on from later with `restore`:
+   * in this process or another, but only with the same build of the game.
+   */
+  state(): Uint8Array {
+    const words = new BigUint64Array(this.memory.buffer);
+    const pieces: number[] = [];
+    for (let at = 0; at < this.memory.length; at += PIECE)
+      if (words.subarray(at / 8, (at + PIECE) / 8).some((w) => w !== 0n)) pieces.push(at);
+    const out = new Uint8Array(STATE_HEADER + pieces.length * (4 + PIECE));
+    const view = new DataView(out.buffer);
+    view.setUint32(0, this.#program.id, true);
+    view.setUint32(4, this.#slot, true);
+    view.setUint32(8, pieces.length, true);
+    for (const [i, at] of pieces.entries()) {
+      const to = STATE_HEADER + i * (4 + PIECE);
+      view.setUint32(to, at, true);
+      out.set(this.memory.subarray(at, at + PIECE), to + 4);
+    }
+    return out;
+  }
+
+  restore(state: Uint8Array) {
+    const view = new DataView(state.buffer, state.byteOffset, state.byteLength);
+    if (view.getUint32(0, true) !== this.#program.id) throw new Error("a state of another build of the game");
+    this.memory.fill(0);
+    for (let i = 0; i < view.getUint32(8, true); i++) {
+      const from = STATE_HEADER + i * (4 + PIECE);
+      this.memory.set(state.subarray(from + 4, from + 4 + PIECE), view.getUint32(from, true));
+    }
+    this.#slot = view.getUint32(4, true);
+    this.#next = "frame";
   }
 
   /** Runs the game until it waits for the next frame. */
