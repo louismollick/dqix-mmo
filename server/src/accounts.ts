@@ -7,8 +7,15 @@ const digest = (token: string) => createHash("sha256").update(token).digest("hex
 const secret = () => randomBytes(24).toString("base64url");
 export const SESSION_SECONDS = 7 * 86400;
 
-export function openDatabase(path: string) {
+export function openDatabase(path: string, mode: "live" | "upgrade-copy" = "live") {
   const db = new Database(path, { create: true, strict: true });
+  const legacy = db.query("SELECT 1 FROM pragma_table_info('games') WHERE name='state'").get();
+  // Dropping the old column in place would break rollback even if the new
+  // server then refused to resume a checkpoint from the previous build.
+  if (legacy && mode === "live") {
+    db.close();
+    throw new Error("Old checkpoint layout. Run upgrade prepare on the previous build first.");
+  }
   db.exec(`
     PRAGMA journal_mode = WAL;
     PRAGMA synchronous = FULL;
@@ -62,7 +69,7 @@ export function openDatabase(path: string) {
   `);
   // Updating the frame counter in a row containing a full snapshot made
   // SQLite process megabytes per player per tick, even on an idle field.
-  if (db.query("SELECT 1 FROM pragma_table_info('games') WHERE name='state'").get()) {
+  if (legacy) {
     db.transaction(() => {
       db.exec("INSERT INTO snapshots SELECT hero,state FROM games; ALTER TABLE games DROP COLUMN state");
     })();

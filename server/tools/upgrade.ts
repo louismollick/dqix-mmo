@@ -123,7 +123,7 @@ export async function upgrade(
     try {
       const file = join(directory, "working.sqlite");
       original.query("VACUUM INTO ?").run(file);
-      const db = openDatabase(file);
+      const db = openDatabase(file, step === "finish" ? "upgrade-copy" : "live");
       let count: number;
       try {
         count = await (step === "prepare" ? prepare : finish)(db, program);

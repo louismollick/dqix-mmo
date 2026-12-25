@@ -96,11 +96,6 @@ test.skipIf(!DQIX_ROM || !DQIX_BASE_SAVE)(
       const first = await Game.open(db, p, id, save);
       for (let i = 0; i < 803; i++) first.advance({ buttons: i >= 800 ? 32 : i % 80 < 5 ? 1 : 0 });
       const expected = first.console.state();
-      // The first preview stored the large snapshot in the hot frame row.
-      // Reopen that layout with a non-empty input journal.
-      db.exec(`ALTER TABLE games ADD COLUMN state BLOB;
-        UPDATE games SET state=(SELECT state FROM snapshots WHERE snapshots.hero=games.hero);
-        DROP TABLE snapshots`);
       db.close();
       db = openDatabase(path);
       let yielded = false;
@@ -110,7 +105,6 @@ test.skipIf(!DQIX_ROM || !DQIX_BASE_SAVE)(
       const resumed = await Game.open(db, p, id, save);
       expect(yielded).toBe(true);
       expect(resumed.frame).toBe(803);
-      expect(db.query("SELECT name FROM pragma_table_info('games') WHERE name='state'").get()).toBeNull();
       db.exec(
         "CREATE TEMP TRIGGER fail BEFORE INSERT ON snapshots BEGIN SELECT RAISE(ABORT,'disk error'); END",
       );

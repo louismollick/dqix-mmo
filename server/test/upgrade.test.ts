@@ -1,3 +1,4 @@
+import { Database } from "bun:sqlite";
 import { expect, spyOn, test } from "bun:test";
 import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -42,6 +43,18 @@ test.skipIf(!DQIX_ROM || !DQIX_BASE_SAVE)(
       expect(staged.count).toBe(1);
       await expect(upgrade("prepare", program, source, pending)).rejects.toThrow();
       expect(existsSync(staged.path)).toBe(true);
+      // Simulate a transfer produced by the previous layout, with state
+      // embedded in games. A normal open must leave it usable by that build.
+      const legacy = new Database(staged.path);
+      legacy.exec(`ALTER TABLE games ADD COLUMN state BLOB;
+        UPDATE games SET state=(SELECT state FROM snapshots WHERE snapshots.hero=games.hero);
+        DROP TABLE snapshots`);
+      const snapshot = () => legacy.query<{ state: Uint8Array }, []>("SELECT state FROM games").get()?.state;
+      const before = snapshot();
+      expect(before?.length).toBeGreaterThan(0);
+      expect(() => openDatabase(staged.path)).toThrow("Old checkpoint layout");
+      expect(snapshot()).toEqual(before);
+      legacy.close();
       program.version = "ff".repeat(32);
       await expect(Game.open(db, program, id, save)).rejects.toThrow("previous game build");
       const result = await upgrade("finish", program, staged.path, ready);
@@ -85,7 +98,8 @@ test.skipIf(!DQIX_ROM || !DQIX_BASE_SAVE)(
       } finally {
         writer.mockRestore();
       }
-      const stage = openDatabase(staged.path);
+      const stage = new Database(staged.path);
+      expect(stage.query("SELECT 1 FROM pragma_table_info('games') WHERE name='state'").get()).not.toBeNull();
       stage.exec("UPDATE transfer SET expected='changed'");
       stage.close();
       const failed = join(root, "rejected");
