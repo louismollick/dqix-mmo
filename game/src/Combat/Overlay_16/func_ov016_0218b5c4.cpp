@@ -17,7 +17,6 @@ struct SoundEffectManager_02000c9c_17;
 
 struct Struct_ov016_0218b5c4 {
     SafeAllocator allocator_0_;
-    char unknown_14_[0x84];
 };
 
 struct Struct_ov016_0218b5c4_3 {
