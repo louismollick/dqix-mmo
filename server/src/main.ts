@@ -22,6 +22,7 @@ type Connection = {
   hero: string;
   controls: Controls;
   encoder: Encoder;
+  innTick: number;
   game?: Game;
   visit?: Visit;
   skipping?: boolean;
@@ -55,6 +56,7 @@ export function start(
   const art = program.art;
   const tables = treasureTables(program.rom);
   const sockets = new Map<string, Socket>();
+  let innPhase = 0;
   const online = new Online(sockets, accounts);
   const files = new Map([["/", `${site}/index.html`]]);
   if (options.illustration) files.set("/landing/party.jpg", options.illustration);
@@ -135,13 +137,17 @@ export function start(
           hero,
           controls: new Controls(),
           encoder: new Encoder(art),
+          innTick: innPhase,
           listen: true,
           lastMessage: Date.now(),
           allowance: 120,
           lastSocial: Date.now(),
           credit: 6,
         };
-        return server.upgrade(request, { data }) ? undefined : error(400, "Invalid upgrade");
+        if (!server.upgrade(request, { data })) return error(400, "Invalid upgrade");
+        // Walk all 60 offsets, spacing simultaneous connections apart.
+        innPhase = (innPhase + 23) % 60;
+        return;
       }
       if (path === `/api/heroes/${hero}/collection` && request.method === "GET") {
         const profile = row.save && summarize(row.save);
@@ -252,7 +258,6 @@ export function start(
   let next = performance.now();
   let timer: ReturnType<typeof setTimeout>;
   let refresh = 0;
-  let tickNumber = 0;
   function* otherWorlds(viewer: Socket) {
     for (const other of sockets.values()) {
       if (viewer === other || !other.data.game) continue;
@@ -299,16 +304,13 @@ export function start(
         online.stop(games, e);
       }
     }
-    // A guest exchange needs a checkpoint. Spread inn visits over the
-    // second so a group arriving together never writes all books at once.
-    const phase = tickNumber++ % 60;
-    let index = 0;
+    // Count each connection's playable ticks. Slow peers joining and
+    // leaving the ready set must never postpone someone else's exchange.
     for (const socket of ready) {
-      const checkInn = phase === Math.floor((60 * index++) / ready.size);
       const { game, controls, visit } = socket.data;
       if (!game || visit || sockets.get(game.hero) !== socket) continue;
       try {
-        const guests = checkInn ? online.guests(socket) : undefined;
+        const guests = socket.data.innTick++ % 60 === 0 ? online.guests(socket) : undefined;
         const news = game.advance(controls.advance(), guests);
         if (news) firsts.push(...news);
       } catch (e) {
