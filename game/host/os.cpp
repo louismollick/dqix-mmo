@@ -138,6 +138,7 @@ extern "C" void WaitForInterrupt_020c9bf0(void)
         gHost.nextVBlank += CYCLES_PER_FRAME;
         VBLANK_COUNT = VBLANK_COUNT + 1;
         ReadInput();
+        UpdateParty();
         if (takes(IRQ_MASK_LCD_VBLANK)) interrupt(gDTCMData_027e0000.interruptProcTable[0]);
         if (takes(IRQ_MASK_LCD_VCOUNTER_MATCH)) interrupt(runLineAlarms);
     }

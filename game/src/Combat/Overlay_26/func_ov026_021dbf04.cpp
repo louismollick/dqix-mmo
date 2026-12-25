@@ -69,12 +69,10 @@ void func_ov017_021c6814(unsigned short, unsigned short, Struct_ov026_021d8ba0*,
 extern "C" ARM void RestartBattleCommandInput_ov026_021dbf04(BattleScene_ov000_02160da0* battleScene) {
     Struct_ov026_021d8ba0 command;
 
-    int step = battleScene->step_eac_;
-    if (step == 0) {
-        battleScene->step_eac_ = 0;
-    } else if (step != 0 && step != 1 && step != 2) {
-        battleScene->step_eac_ = 3;
-    }
+    // A new battle owner can be announced while another player is
+    // loading commands. Step 3 saves the flags restored below.
+    if (battleScene->step_eac_ <= 2) return;
+    battleScene->step_eac_ = 3;
 
     func_ov000_0217fcc4(&battleScene->unknown_3760_, -1);
     battleScene->unknown_772f_ = 0;

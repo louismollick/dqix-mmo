@@ -51,6 +51,12 @@ type Exports = {
   gDrawn: WebAssembly.Global<"i32">;
   gDrawnCount: WebAssembly.Global<"i32">;
   gMovie: WebAssembly.Global<"i32">;
+  party_ready(joining: number): number;
+  party_join(slot: number, mask: number, joining: number): number;
+  party_record(): number;
+  party_progress(): number;
+  party_progress_size(): number;
+  party_return(): void;
   run_context(context: number): void;
   asyncify_start_unwind(buffer: number): void;
   asyncify_stop_unwind(): void;
@@ -116,6 +122,7 @@ export class Halted extends Error {
 }
 
 export class Console {
+  receiveParty?: (to: number) => number;
   readonly memory: Uint8Array;
   readonly view: DataView;
   readonly #program: Program;
@@ -135,6 +142,7 @@ export class Console {
         host_switch: (from: number, to: number, isNew: number) =>
           this.#leave({ slot: this.#slotOf(to), isNew: isNew !== 0 }, from),
         host_frame: () => this.#leave("frame"),
+        host_party: (to: number) => this.receiveParty?.(to) ?? 0,
         host_read_rom: (offset: number, to: number, length: number) =>
           this.memory.set(program.rom.read(offset, length), to),
         host_module_loaded: (overlay: number) => this.#fixPointers(`ov${String(overlay).padStart(3, "0")}`),

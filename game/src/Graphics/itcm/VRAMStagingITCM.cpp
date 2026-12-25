@@ -13,11 +13,6 @@
 
 extern "C"
 {
-    void* func_0202ae18();
-    void* func_0202ae24();
-    void func_0202b2f0(void*);
-    void func_0205e57c(void*);
-
     // zero memory and flush cache
     void func_020d84f8(void*, unsigned int);
 
@@ -671,11 +666,6 @@ void VRAMStagingManager::SendReadyDataToVRAM()
         if (queueFront_ >= 0x100)
             queueFront_ = 0;
     }
-
-    void* unknownPtr1 = func_0202ae18();
-    void* unknownPtr2 = func_0202ae24();
-    func_0202b2f0(unknownPtr1);
-    func_0205e57c(unknownPtr2);
 
     SetResourceMutexOperational(mutexState);
 }
