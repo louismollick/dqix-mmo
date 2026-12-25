@@ -3,7 +3,7 @@ import { FlatPicture } from "./flat.ts";
 import { Polygons } from "./geometry.ts";
 import { Layout } from "./layout.ts";
 import { portraitBox } from "./portrait.ts";
-import { classic, stylus } from "./screens.ts";
+import { backgroundCrop, classic, extraWidth, stylus } from "./screens.ts";
 
 function award(overlays: number[]) {
   const main = new FlatPicture();
@@ -66,4 +66,49 @@ test("a portrait stays centred on the Hero through letterboxing and Classic scal
   expect(portraitBox(model, plan, 1368, 768)).toBeUndefined();
   model.positions[1] = -19;
   expect(portraitBox(model, plan, 1368, 768)).toBeUndefined();
+});
+
+test("Enhanced follows phone rotation and keeps the lower screen touch target centred", () => {
+  const layout = new Layout();
+  const main = new FlatPicture();
+  main.hasWorld = true;
+  const shown = {
+    main,
+    second: new FlatPicture(),
+    isMainOnTop: false,
+    polygons: new Polygons(),
+    scene: { overlays: [3], place: 1, map: "" },
+    movie: null,
+  };
+  for (const [w, h, side] of [
+    [1280, 720, 43],
+    [844, 390, 80],
+    [2532, 1170, 80],
+    [390, 844, 0],
+    [3440, 1200, 128],
+  ] as const) {
+    expect(extraWidth(w, h)).toBe(side);
+    const plan = layout.update(shown, extraWidth(w, h));
+    expect(plan.width).toBe(256 + side * 2);
+    const point = stylus(plan, w, h, false, { x: 0.5, y: 0.5 });
+    expect(point?.x).toBeCloseTo(128, 0);
+    expect(point?.y).toBeCloseTo(96, 0);
+    if (side > 0) expect(stylus(plan, w, h, false, { x: 0.02, y: 0.5 })).toBeUndefined();
+  }
+});
+
+test("resizing an open menu crops its old view evenly within the available scenery", () => {
+  for (const [side, held] of [
+    [80, 0],
+    [0, 80],
+    [43, 43],
+    [128, 43],
+  ] as const) {
+    const { x, y, w, h } = backgroundCrop(side, held);
+    expect(x + w / 2).toBeCloseTo(128);
+    expect(y + h / 2).toBeCloseTo(96);
+    expect(x).toBeGreaterThanOrEqual(-held);
+    expect(y).toBeGreaterThanOrEqual(0);
+    expect(w / h).toBeCloseTo((256 + 2 * side) / 192);
+  }
 });

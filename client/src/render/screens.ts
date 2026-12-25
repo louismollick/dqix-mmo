@@ -1,6 +1,20 @@
 import type { Piece, Plan, Rect } from "./layout.ts";
 import { fit } from "./present.ts";
 
+/** Server box tests keep up to twice the original width in view.
+ * Narrower windows still need all 256 columns for menus and touch. */
+export function extraWidth(width: number, height: number) {
+  if (!width || !height) return 0;
+  return Math.max(0, Math.min(128, Math.round((96 * width) / height) - 128));
+}
+
+/** A menu can stay open through rotation. Centre-crop the held background
+ * to fit the new view without stretching it or sampling outside its edges. */
+export function backgroundCrop(side: number, heldSide: number): Rect {
+  const scale = Math.min(1, (128 + heldSide) / (128 + side));
+  return { x: 128 - (128 + side) * scale, y: 96 * (1 - scale), w: (256 + 2 * side) * scale, h: 192 * scale };
+}
+
 /** Classic keeps the lower screen large, with the upper one clear of the touch controls. */
 export function classic(plan: Plan, width: number, height: number, mainOnTop: boolean, touch: boolean): Plan {
   const part = { x: 0, y: 0, w: 256, h: 192 };

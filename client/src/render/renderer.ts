@@ -28,12 +28,12 @@ import { Memory } from "./memory.ts";
 import { FieldMap } from "./minimap.ts";
 import { Movies } from "./movies.ts";
 import { type Cut, fit, Presenter } from "./present.ts";
-import { classic, stylus } from "./screens.ts";
+import { backgroundCrop, classic, extraWidth, stylus } from "./screens.ts";
 import { World } from "./world.ts";
 
 export type Options = {
-  /** How many of the DS's pixels the world is wider on each side. The server's game must know the same. */
-  side: number;
+  /** Pin a width for reference captures. Normally the world fills the canvas. */
+  side?: number;
   /** The most pixels to draw for each of the DS's: 4 on phones, whose screens hide the difference. */
   mostScale?: number;
   /** The game's fonts (typefaces.ts): text is drawn sharp. */
@@ -124,7 +124,7 @@ export class Renderer {
     this.mainScreen = new Composer(gl, drawer);
     this.secondScreen = new Composer(gl, drawer);
     this.presenter = new Presenter(gl);
-    this.layout = new Layout(options.side);
+    this.layout = new Layout();
     this.movies = options.rom && new Movies(options.rom, options.fonts ?? []);
     this.shown = { main: this.main.picture, second: this.second.picture };
   }
@@ -164,13 +164,16 @@ export class Renderer {
       !movie &&
       !scene.overlays.includes(OVERLAY.CUTSCENE) &&
       (this.shown.second.isMap || !!scene.vitals?.battle);
-    this.plan = this.layout.update({
-      ...this.shown,
-      isMainOnTop,
-      polygons: this.geometry.polygons,
-      scene,
-      movie,
-    });
+    this.plan = this.layout.update(
+      {
+        ...this.shown,
+        isMainOnTop,
+        polygons: this.geometry.polygons,
+        scene,
+        movie,
+      },
+      this.options.side ?? extraWidth(this.canvas.width, this.canvas.height),
+    );
   }
 
   /** Draws the picture on the canvas. */
@@ -204,11 +207,14 @@ export class Renderer {
       ? this.secondScreen.compose(this.shown.second, null, { scale, side: 0, isNarrow: false })
       : undefined;
 
-    this.presenter.present(plan, ({ from }): Cut | undefined => {
-      if (from === "held")
-        return (
-          this.held && { texture: this.held.texture, layers: null, side: plan.side, scale: this.held.scale }
-        );
+    this.presenter.present(plan, (piece): Cut | undefined => {
+      const { from } = piece;
+      if (from === "held") {
+        if (!this.held) return;
+        const { texture, width, scale } = this.held;
+        const side = (width / scale - 256) / 2;
+        return { texture, layers: null, side, scale, part: backgroundCrop(plan.side, side) };
+      }
       const screen = from === "main" ? main : second;
       const composer = from === "main" ? this.mainScreen : this.secondScreen;
       const side = from === "main" ? plan.side : 0;
@@ -237,7 +243,7 @@ export class Renderer {
   private settleScale(zoom: number) {
     const most = Math.min(
       this.options.mostScale ?? 12,
-      Math.floor(this.gl.getParameter(this.gl.MAX_TEXTURE_SIZE) / 400),
+      Math.floor(this.gl.getParameter(this.gl.MAX_TEXTURE_SIZE) / 512),
     );
     const scale = Math.max(2, Math.min(most, Math.ceil(zoom * 1.5 - 0.05)));
     const wanted = this.scaleWanted;

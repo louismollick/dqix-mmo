@@ -102,11 +102,10 @@ export class Layout {
   private notice: Rect | undefined;
   private parts: { world: WorldParts; flat: FlatParts; polygons: string; picture: number } | undefined;
 
-  /** `side`: how much wider than the DS's screen the server lets the world be seen, on each side. */
-  constructor(private readonly side: number) {}
+  constructor(private readonly defaultSide = 0) {}
 
   /** Call once for each of the game's pictures. */
-  update(shown: Shown): Plan {
+  update(shown: Shown, side = this.defaultSide): Plan {
     const { world, flat } = this.findParts(shown);
     this.pictures++;
     this.findMenu(world, flat, shown);
@@ -115,10 +114,10 @@ export class Layout {
     const isWorld = this.mode.name === "world";
     const isNarrow = NARROW_MAPS.includes(shown.scene.map);
     const plan: Plan = {
-      width: 256 + 2 * this.side,
+      width: 256 + 2 * side,
       height: HEIGHT,
       pieces: [],
-      side: this.side,
+      side,
       isNarrow,
       world,
       flat,
@@ -276,7 +275,8 @@ export class Layout {
 
   /** Places the pieces. */
   private place(plan: Plan, shown: Shown) {
-    const { side, mode } = this;
+    const { side } = plan;
+    const { mode } = this;
     const { pieces } = plan;
     const screens = (isTop: boolean): Source => (isTop === shown.isMainOnTop ? "main" : "second");
     const whole = { x: 0, y: 0, w: 256, h: 192 };

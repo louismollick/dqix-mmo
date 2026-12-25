@@ -113,7 +113,7 @@ class Game {
 
   constructor({ canvas, address, sound, isPhone }: Start, rom: Rom, fonts: GameFont[]) {
     this.#canvas = canvas;
-    this.#renderer = new Renderer(canvas, { side: 43, mostScale: isPhone ? 4 : 12, fonts, rom });
+    this.#renderer = new Renderer(canvas, { mostScale: isPhone ? 4 : 12, fonts, rom });
     this.#decoder = new Decoder(new ArtReader(rom));
     this.#play = feed(rom, sound);
     this.#socket = new WebSocket(address);
