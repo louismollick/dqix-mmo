@@ -26,6 +26,9 @@
         "@dqix/rom": "workspace:*",
       },
     },
+    "packages/movie": {
+      "name": "@dqix/movie",
+    },
     "packages/rom": {
       "name": "@dqix/rom",
     },
@@ -66,6 +69,8 @@
     "@dqix/client": ["@dqix/client@workspace:client"],
 
     "@dqix/game": ["@dqix/game@workspace:game"],
+
+    "@dqix/movie": ["@dqix/movie@workspace:packages/movie"],
 
     "@dqix/rom": ["@dqix/rom@workspace:packages/rom"],
 

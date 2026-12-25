@@ -12,8 +12,7 @@ struct Struct_ov004_02164928 {
     DetailedTreasureMapData pageMapDetails_ad4_[8];
     unsigned char mapCount_18f4_;
 };
-struct Struct_ov004_02164928_2 { int unknown_0_, unknown_4_, unknown_8_; };
-struct Struct_0201165c { Struct_ov004_02164928_2 unknown_0_; unsigned int unknown_c_, unknown_10_; };
+struct Struct_0201165c { int unknown_0_, unknown_4_, unknown_8_; };
 struct MenuGrid_ov004_021549e4_2;
 struct Struct_020d8080;
 struct Queue_0201bdac_2;
@@ -27,8 +26,7 @@ extern "C" void* GetMenuObjectList_ov011_021849c8(void*);
 extern "C" MenuGrid_ov004_021549e4_2* FindMenuObjectById_ov023_021f6880(void*, int);
 extern "C" int func_ov023_021f6f10(MenuGrid_ov004_021549e4_2*);
 extern "C" unsigned int GetMenuGridCursorRow_ov023_021f9bb0(MenuGrid_ov004_021549e4_2*);
-extern "C" void func_0201165c(char*, const void*, int, Struct_0201165c);
-typedef void (*Type_ov004_02164928)(char*, const void*, int, Struct_ov004_02164928_2, unsigned int, unsigned int);
+extern "C" void func_0201165c(char*, const void*, int, Struct_0201165c, unsigned int, unsigned int);
 extern "C" unsigned char func_02090294(ActiveGrottoClass*);
 extern "C" void ShowGrottoEntrance_0208f748(char*, int*);
 extern "C" void func_ov017_021cfcec(unsigned char);
@@ -64,10 +62,10 @@ extern "C" ARM int SetOutForTreasureMap_ov004_02164928(void* menu) {
     Struct_ov004_02164928* screen = gTreasureMapScreen_ov004_02171010;
     DetailedTreasureMapData* mapDetails = &screen->pageMapDetails_ad4_[selectedRow];
     if (mapDetails->mapType_ == 1) {
-        ((Type_ov004_02164928)(func_0201165c))(((char*)(gameState)), &screen->maps_0_[selectedMapIndex], mapDetails->entranceZoneID_, *((Struct_ov004_02164928_2*)(&mapDetails->entranceX_)), mapDetails->regular_.environ_, mapDetails->regular_.startingMonsterRank_);
+        func_0201165c((char*)gameState, &screen->maps_0_[selectedMapIndex], mapDetails->entranceZoneID_, *(Struct_0201165c*)&mapDetails->entranceX_, mapDetails->regular_.environ_, mapDetails->regular_.startingMonsterRank_);
         grotto->unknown_8 = func_02090294(zoneGrotto);
     } else if (mapDetails->mapType_ == 2) {
-        ((Type_ov004_02164928)(func_0201165c))(((char*)(gameState)), &screen->maps_0_[selectedMapIndex], mapDetails->entranceZoneID_, *((Struct_ov004_02164928_2*)(&mapDetails->entranceX_)), 0, 0);
+        func_0201165c((char*)gameState, &screen->maps_0_[selectedMapIndex], mapDetails->entranceZoneID_, *(Struct_0201165c*)&mapDetails->entranceX_, 0, 0);
         grotto->unknown_8 = func_02090294(zoneGrotto);
     }
     strcpy(grotto->activeMapImageName, mapDetails->mapImageName_);

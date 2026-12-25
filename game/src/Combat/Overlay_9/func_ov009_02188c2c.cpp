@@ -12,7 +12,7 @@ extern "C" void SetMenuCursorIndex_0205bb04(struct MenuCursor_0205bb04* cursor, 
 
 // USA: ConfigureStepCursor_ov009_02188c2c
 extern "C" ARM void ConfigureStepCursor_ov009_02188c2c(CompanionCreationMenu_ov009_021842a0* menu) {
-    int columnCount, rowCount, itemCount, pageCount, index;
+    int columnCount = 1, rowCount = 1, itemCount = 1, pageCount = 1, index = 0;
     signed char step = menu->step_c58_;
 
     switch (step) {

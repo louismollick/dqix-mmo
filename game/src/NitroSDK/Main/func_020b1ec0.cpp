@@ -17,7 +17,7 @@ extern "C" ARM void func_020b1ec0(void* arg0, int arg1, int arg2, int arg3, int 
 
     const unsigned char* var2 = gFittingOBJSizeShifts_020e91e0 + var1 * 8;
 
-    volatile int var3;
+    volatile int var3 = 0; // unset in the original, which only uses the two bytes written here
     int var4 = (var3 & ~0xff) | var2[var0 * 2];
     int var5 = (var4 & ~0xff00) | ((unsigned)(*(var2 + var0 * 2 + 1)) << 24 >> 16);
     var3 = var5;

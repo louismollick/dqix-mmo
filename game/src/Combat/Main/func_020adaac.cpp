@@ -50,7 +50,7 @@ extern const int gDPadHeadingTable_020e9118[8];
 extern "C" ARM void func_020adaac(Struct_020adaac* arg0) {
     void* var0 = func_020100bc(GameState::GetInstance());
     void* var1 = GetGameResources();
-    int var2;
+    int var2 = arg0->unknown_54_;
     GetZone3D_02012fe4();
     SetObject3DPosition_020407b4((Struct_02040774_2*)arg0, arg0->unknown_44_.x, 0xa000, arg0->unknown_44_.z);
     Vector3i var3 = arg0->unknown_164_;

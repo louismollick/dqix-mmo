@@ -107,7 +107,7 @@ extern "C" ARM void UpdateMessageWindowGraphics_020439b0(char* window, int arg1)
                     var8->unknown_440_ = &(*(Struct_020439b0_5*)(window + Enum_020439b0_2352));
                     int var9 = (var8->unknown_440_ != 0) ? (var8->unknown_440_->unknown_8_ == 2) : 0;
                     if (var9) {
-                        short var10, var11, var12, var13;
+                        short var10 = 0, var11 = 0, var12 = 0, var13 = 0;
                         if (var8->unknown_440_ != 0) {
                             var10 = var8->unknown_440_->unknown_0_;
                             var11 = var8->unknown_440_->unknown_2_;

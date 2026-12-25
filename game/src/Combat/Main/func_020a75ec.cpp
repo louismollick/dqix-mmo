@@ -105,8 +105,8 @@ extern "C" ARM void UpdateShip_020a75ec(Struct_020a75ec* ship) {
     void* camera = func_020100bc(gameState);
     int isShipTouched = 0;
     if (func_0202ec84(camera, (Struct_02015ef4*)&ship->obj3D_0_.position_, &screenX, &screenY) == 0) {
-        int touchX;
-        int touchY;
+        int touchX = 0x7fffffff; // unset in the original without a touch, never near the ship
+        int touchY = 0;
         if (g_touchInput.released_ && (unsigned int)g_touchInput.prevTimeHeld_ < 10) {
             touchX = g_touchInput.prevX_;
             touchY = g_touchInput.prevY_;

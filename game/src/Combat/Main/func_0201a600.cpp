@@ -298,7 +298,7 @@ extern "C" ARM int SetUpGrottoZoneExits_0201a600(Struct_0201a600_3* zone) {
                 zoneEntry->rotationY_1c_ = 0x323d;
             } else {
                 Vector3i arrivalPosition;
-                short arrivalFacing;
+                short arrivalFacing = 0;
 
                 __clear(&arrivalPosition, sizeof(arrivalPosition));
                 arrivalPosition.x = centerX;
@@ -397,7 +397,7 @@ extern "C" ARM int SetUpGrottoZoneExits_0201a600(Struct_0201a600_3* zone) {
         if (zoneId < zone->previousZoneID_2_ && zoneEntry->unknown_62_ == 0 && zoneEntry->unknown_63_ == 0
             && zone->previousZoneID_2_ != 0 && zoneEntry->isReturnToGrottoFloor_68_ == 0) {
             Vector3i arrivalPosition;
-            short arrivalFacing;
+            short arrivalFacing = 0;
 
             __clear(&arrivalPosition, sizeof(arrivalPosition));
             arrivalPosition.x = centerX;
