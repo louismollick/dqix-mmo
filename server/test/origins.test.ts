@@ -565,3 +565,61 @@ test.skipIf(!program || !process.env.DQIX_BASE_SAVE)(
     expect(c.memory.subarray(0x0600fe00, 0x06010000).every((b) => b === 0)).toBe(true);
   },
 );
+
+test("numbered window tiles keep their starting index and palette through clipped repaints", () => {
+  const rom = fixture(),
+    index = new ArtIndex(rom),
+    reader = new ArtReader(rom);
+  const marks = new Origins();
+  marks.tileRun(20, 32, 104, true);
+  marks.tileRun(100, 12, 0xc02, false);
+  marks.copy(30, 104, 16, 2);
+  marks.copy(108, 108, 8, 1);
+  const tiles = Uint16Array.of(
+    0xc02,
+    0xc02,
+    0x206d,
+    0x206e,
+    0x106f,
+    0x1070,
+    0x1071,
+    0x1072,
+    0x2073,
+    0x2074,
+    0xc02,
+    0xc02,
+  );
+  const encode = () => {
+    const out = new Writer();
+    index.upload(out, new Uint32Array(tiles.buffer), 100, marks.ranges);
+    expect(reader.read(new Reader(out.bytes), 24)).toEqual(new Uint8Array(tiles.buffer));
+    return new Reader(out.bytes);
+  };
+  const full = encode();
+  for (const [length, step, first] of [
+    [4, 0, 0xc02],
+    [4, 1, 0x206d],
+    [8, 1, 0x106f],
+    [4, 1, 0x2073],
+    [4, 0, 0xc02],
+  ] as const)
+    expect([full.number(), full.number(), full.number(), full.number()]).toEqual([
+      0,
+      length,
+      2048 + step,
+      first,
+    ]);
+  expect(full.isDone).toBe(true);
+  tiles[0] = 23;
+  expect(encode().number()).toBe(8);
+  for (const [n, op, tile] of [
+    [3, 2048, 0],
+    [4, 2048, 65536],
+    [4, 2049, 1023],
+    [2050, 2048, 1],
+  ] as const) {
+    const out = new Writer();
+    for (const word of [0, n, op, tile]) out.number(word);
+    expect(() => reader.read(new Reader(out.bytes), n)).toThrow("Invalid window tiles");
+  }
+});

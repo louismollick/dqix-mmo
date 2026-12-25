@@ -142,6 +142,12 @@ export class Origins {
     this.copy(0, dst, length);
   }
 
+  tileRun(dst: number, tiles: number, run: number, consecutive: boolean) {
+    if (!tiles) return;
+    const end = dst + tiles * 2;
+    this.#replace(dst, end, [{ start: dst, end, archive: 0, offset: 0, map: { run, consecutive } }]);
+  }
+
   mapRow(src: number, dst: number, length: number, base: number) {
     if (!length) return;
     if (!src) {
@@ -160,12 +166,16 @@ export class Origins {
     this.#replace(dst, dst + length, [row]);
   }
 
-  copy(src: number, dst: number, length: number) {
-    if (src === dst || !length) return;
+  copy(src: number, dst: number, length: number, palette = 0xffff) {
+    if ((src === dst && palette === 0xffff) || !length) return;
     const spans: Origin[] = [];
     if (src)
-      for (const o of this.overlapping(src, src + length))
-        spans.push(clip(o, Math.max(src, o.start), Math.min(src + length, o.end), dst - src));
+      for (const o of this.overlapping(src, src + length)) {
+        const part = clip(o, Math.max(src, o.start), Math.min(src + length, o.end), dst - src);
+        if (palette !== 0xffff && part.map && "run" in part.map)
+          part.map = { ...part.map, run: (part.map.run & 0xfff) | ((palette & 15) << 12) };
+        spans.push(part);
+      }
     this.#replace(dst, dst + length, spans);
   }
 

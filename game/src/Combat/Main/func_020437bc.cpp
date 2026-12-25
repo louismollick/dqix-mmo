@@ -1,3 +1,4 @@
+#include "host.h"
 #include <globaldefs.h>
 
 struct Struct_020437bc {
@@ -10,35 +11,23 @@ extern const unsigned char data_020e7ade[][8];
 extern "C" ARM void func_020437bc(unsigned short* arg0, const Struct_020437bc* arg1, int arg2) {
     if (arg0 == NULL || arg1 == NULL) return;
     if (arg1->unknown_4_ == 0 || arg1->unknown_6_ == 0) return;
-    short var9;
-    const unsigned char* var10 = data_020e7ade[arg2];
-    short var11 = arg1->unknown_0_;
-    short var12 = arg1->unknown_2_;
-    short var13 = var11 + arg1->unknown_4_;
-    var9 = var12 + arg1->unknown_6_;
-    var11 >>= 3;
-    var12 >>= 3;
-    var13 >>= 3;
-    var9 >>= 3;
-    short var14 = var12 * 32;
-    short var15 = var9 * 32;
-    (arg0 + var14)[var11] = var10[0] - 0x13;
-    (arg0 + var14)[var13] = var10[1] - 0x13;
-    (arg0 + var15)[var11] = var10[2] - 0x13;
-    (arg0 + var15)[var13] = var10[3] - 0x13;
-    for (short var16 = var11 + 1; var16 < var13; var16++) {
-        (arg0 + var14)[var16] = var10[4] - 0x13;
-        (arg0 + var15)[var16] = var10[5] - 0x13;
-    }
-    for (short var17 = var12 + 1; var17 < var9; var17++) {
-        short var18 = var17 * 32;
-        (arg0 + var18)[var11] = var10[6] - 0x13;
-        (arg0 + var18)[var13] = var10[7] - 0x13;
-    }
-    for (short var19 = var12 + 1; var19 < var9; var19++) {
-        short var20 = var19 * 32;
-        for (short var21 = var11 + 1; var21 < var13; var21++) {
-            (arg0 + var20)[var21] = 1;
-        }
+    const unsigned char* tiles = data_020e7ade[arg2];
+    int left = arg1->unknown_0_ >> 3;
+    int top = arg1->unknown_2_ >> 3;
+    int right = (arg1->unknown_0_ + arg1->unknown_4_) >> 3;
+    int bottom = (arg1->unknown_2_ + arg1->unknown_6_) >> 3;
+    // The dialogue frame consists of four corners, four repeating edges
+    // and a solid centre. Record only the tiles that are actually painted.
+    auto paint = [](unsigned short* dst, int count, unsigned short tile) {
+        if (count <= 0) return;
+        host_tile_run(dst, count, tile, false);
+        for (int i = 0; i < count; ++i) dst[i] = tile;
+    };
+    for (int y = top; y <= bottom; ++y) {
+        unsigned short* row = arg0 + y * 32;
+        int corner = y == bottom ? 2 : y == top ? 0 : 6;
+        paint(row + left, 1, tiles[corner] - 0x13);
+        paint(row + right, 1, tiles[corner + 1] - 0x13);
+        paint(row + left + 1, right - left - 1, y == bottom ? tiles[5] - 0x13 : y == top ? tiles[4] - 0x13 : 1);
     }
 }

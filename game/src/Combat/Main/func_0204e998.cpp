@@ -1,3 +1,4 @@
+#include "host.h"
 #include <globaldefs.h>
 
 struct Struct_0204c87c {
@@ -21,6 +22,8 @@ extern "C" ARM void func_0204e998(struct Struct_0204c87c *arg0) {
     if ((arg0->unknown_c5_ & 1) && arg0->unknown_d4_ != NULL) {
         var1 = arg0->unknown_d4_;
         var0 = arg0->unknown_a0_ >> 5;
+        if (arg0->unknown_a8_ > 0 && arg0->unknown_aa_ > 0)
+            host_tile_run(var1, arg0->unknown_a8_ * arg0->unknown_aa_, var0, true);
         for (var2 = 0; var2 < arg0->unknown_aa_; var2++) {
             for (var3 = 0; var3 < arg0->unknown_a8_; var3++) {
                 var1[var3] = var0;

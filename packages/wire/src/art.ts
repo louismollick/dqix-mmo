@@ -38,7 +38,7 @@ export type Origin = {
   end: number;
   archive: number;
   offset: number;
-  map?: { fill: number } | { first: number };
+  map?: { fill: number } | { first: number } | { run: number; consecutive: boolean };
   tile?: Tile & { base?: { archive: number; offset: number } };
 };
 
@@ -46,6 +46,28 @@ export type Origin = {
  * Cartridge positions fit in 28 bits and member offsets in 24. */
 export function lzOrigin(archive: number, offset: number) {
   return archive ? 2 ** 29 + archive * 2 ** 24 + offset : 2 ** 28 + offset;
+}
+
+// Separate from the byte fills (0..255) and ROM map rows (256..1279).
+const REPEAT_TILE = 2048,
+  NUMBER_TILES = 2049;
+function validRun(length: number, first: number, consecutive: boolean) {
+  return (
+    !(length & 1) &&
+    length <= 2048 &&
+    first <= 0xffff &&
+    (!consecutive || (first & 0x3ff) + (length >> 1) <= 1024)
+  );
+}
+
+function tileRun(length: number, first: number, consecutive: boolean) {
+  const out = new Uint8Array(length);
+  for (let i = 0; i < length; i += 2) {
+    out[i] = first;
+    out[i + 1] = first >>> 8;
+    if (consecutive) first++;
+  }
+  return out;
 }
 
 // Tiles in a minimap image are relative to its first graphics tile.
@@ -200,6 +222,16 @@ export class ArtIndex {
           out.number(0);
           out.number(length);
           out.number(map.fill);
+        } else if ("run" in map) {
+          const offset = o.offset + address + from - o.start;
+          const first = map.run + (map.consecutive ? offset / 2 : 0);
+          if (offset & 1 || !validRun(length, first, map.consecutive)) continue;
+          if (!tileRun(length, first, map.consecutive).every((b, i) => b === bytes[from + i])) continue;
+          gap(from);
+          out.number(0);
+          out.number(length);
+          out.number(map.consecutive ? NUMBER_TILES : REPEAT_TILE);
+          out.number(first);
         } else {
           const offset = o.offset + address + from - o.start;
           const sources = this.#sources.get(o.archive);
@@ -397,7 +429,12 @@ export class ArtReader {
           operation = from.number();
         if (!length || length > 4096 || at + length > bytes) throw new Error("Invalid map length");
         if (operation < 256) out.fill(operation, at, at + length);
-        else {
+        else if (operation === REPEAT_TILE || operation === NUMBER_TILES) {
+          const first = from.number();
+          const consecutive = operation === NUMBER_TILES;
+          if (!validRun(length, first, consecutive)) throw new Error("Invalid window tiles");
+          out.set(tileRun(length, first, consecutive), at);
+        } else {
           if (operation > 1279 || length > 64 || length & 1) throw new Error("Invalid map row");
           out.set(mapTiles(this.#piece(from, length), operation - 256), at);
         }

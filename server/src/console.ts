@@ -265,6 +265,10 @@ export class Console {
           this.guestModels = [...this.guestModels, Buffer.from(out.bytes).toString("base64")];
           return this.guestModels.length - 1;
         },
+        host_tile_run: (dst: number, tiles: number, first: number, step: number) =>
+          this.origins.tileRun(dst, tiles, first, !!step),
+        host_blit: (src: number, dst: number, length: number, palette: number) =>
+          this.origins.copy(src, dst, length, palette),
         host_map_row: (src: number, dst: number, bytes: number, base: number) =>
           this.origins.mapRow(src, dst, bytes, base),
         host_copy: (src: number, dst: number, length: number) => this.origins.copy(src, dst, length),

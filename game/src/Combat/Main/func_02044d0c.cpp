@@ -1,3 +1,4 @@
+#include "host.h"
 #include <globaldefs.h>
 #include "std_library_functions.h"
 #include "Graphics/VRAMStaging.h"
@@ -36,6 +37,7 @@ extern "C" ARM void InitMessageBGLayers_02044d0c(void) {
 
     if (screenBuffer != 0) {
         unsigned char i;
+        host_map_row(nullptr, screenBuffer, 0x1000, 0);
         memset(screenBuffer, 0, 0x1000);
         for (i = 0; i < 6; i++) {
             StageMemoryToVRAM(VRAMSubregion_MainBG3Character, screenBuffer, i << 12, 0x1000, 1, 0);
@@ -49,9 +51,11 @@ extern "C" ARM void InitMessageBGLayers_02044d0c(void) {
     if (screenBuffer != 0) {
         unsigned short* screenEntries;
         unsigned short i;
+        host_map_row(nullptr, screenBuffer, 0x1000, 0);
         memset(screenBuffer, 0, 0x1000);
         StageMemoryToVRAM(VRAMSubregion_MainBG2Screen, screenBuffer, 0, 0x800, 1, 0);
         screenEntries = (unsigned short*)(screenBuffer + 0x800);
+        host_tile_run(screenEntries, 0x300, 0, true);
         for (i = 0; i < 0x300; i++) {
             *screenEntries = i;
             screenEntries++;

@@ -1,3 +1,4 @@
+#include "host.h"
 #include <globaldefs.h>
 #include "std_library_functions.h"
 #include "Graphics/VRAMStaging.h"
@@ -161,6 +162,7 @@ extern "C" ARM void UpdateMessageWindowGraphics_020439b0(char* window, int arg1)
             messageWindow->scrollAndChoiceState_94c_[1] = offsetY;
 
             if (messageWindow->messageState_9a0_ != 1 && messageWindow->messageState_9a0_ != 0) {
+                host_map_row(nullptr, TILE_MAP_BUFFER, 0x800, 0);
                 memset(TILE_MAP_BUFFER, 0, 0x800);
 
                 if (messageWindow->isOpen_998_ != 0 && messageWindow->isFrameVisible_19b1_ != 0) {
@@ -187,6 +189,8 @@ extern "C" ARM void UpdateMessageWindowGraphics_020439b0(char* window, int arg1)
                     for (i = 0; i < 0x100; i++) {
                         var26->unknown_800_[i] = 0;
                     }
+                    host_map_row(nullptr, var26->unknown_800_, 0x200, 0);
+                    host_tile_run(var26->unknown_800_ + 0x100, 0x200, 0x100, true);
                     for (unsigned short tile = 0x100; tile < 0x300; tile++) {
                         var26->unknown_800_[tile] = (short)tile;
                     }

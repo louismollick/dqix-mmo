@@ -88,6 +88,9 @@ extern "C"
     __attribute__((import_module("env"), import_name("host_lz"))) void host_lz(const void* src, void* dst, unsigned int length);
     // The browser draws all three views of an inn guest into a private atlas.
     __attribute__((import_module("env"), import_name("host_guest"))) int host_guest(bool reset);
+    // Window text uses consecutive tile numbers. Its frame repeats tile numbers.
+    __attribute__((import_module("env"), import_name("host_tile_run"))) void host_tile_run(void* dst, unsigned int tiles, unsigned int first, bool consecutive);
+    __attribute__((import_module("env"), import_name("host_blit"))) void host_blit(const void* src, void* dst, unsigned int length, unsigned int palette);
     // A row of background tile IDs, or a repeated byte when src is null.
     __attribute__((import_module("env"), import_name("host_map_row"))) void host_map_row(const void* src, void* dst, unsigned int bytes, unsigned int firstTileOrFill);
     __attribute__((import_module("env"), import_name("host_copy"))) void host_copy(const void* src, void* dst, unsigned int length);

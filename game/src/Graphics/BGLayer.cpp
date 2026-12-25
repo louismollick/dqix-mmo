@@ -450,7 +450,9 @@ void BGLayer::PrepareIndexBuffer(void* buffer)
         buffer = indexBuffer_;
     if (buffer == NULL)
         return;
-    memset(buffer, 0, GetScreenDataSize(unknown_1f_, unknown_18_));
+    unsigned int length = GetScreenDataSize(unknown_1f_, unknown_18_);
+    host_map_row(nullptr, buffer, length, 0);
+    memset(buffer, 0, length);
 }
 
 void BGLayer::CleanIndexBufferCache(const void* buffer)
@@ -495,6 +497,7 @@ void BGLayer::AllocateIndexBuffer(SafeAllocator* alloc)
         return;
     unsigned int bufferLength = GetScreenDataSize(unknown_1f_, unknown_18_);
     indexBuffer_ = (unsigned short*)alloc->Allocate(bufferLength);
+    host_map_row(nullptr, indexBuffer_, bufferLength, 0);
     memset(indexBuffer_, 0, bufferLength);
 }
 
@@ -662,10 +665,10 @@ void BGLayer::BlitSpriteToBuffer(unsigned short *destIdxBuffer, const Sprite *ob
 
     unsigned short* writePtr = destIdxBuffer + destTileY * 32 + destTileX;
 
-    // The source is a rectangular selection from a ROM tile map.
+    // The source is a ROM tile map or a text window.
     // Keep each clipped row's origin even when the palette changes.
     for (short y = 0; y < height; y++) {
-        if (width > 0) host_copy(readPtr, writePtr, width * sizeof(*readPtr));
+        if (width > 0) host_blit(readPtr, writePtr, width * sizeof(*readPtr), palette);
         for (short x = 0; x < width; x++) {
             unsigned short entry = readPtr[x];
             if (palette != 0xffff) entry = (entry & 0x0fff) | (palette << 12);
@@ -760,6 +763,7 @@ void BGLayer::SetPaletteInRegion(short left, short top, short width, short heigh
 
     for (unsigned short y = 0; y < height; y++)
     {
+        if (width > 0) host_blit(writePtr, writePtr, width * sizeof(*writePtr), palette >> 12);
         for (unsigned short x = 0; x < width; x++)
         {
             writePtr[x] &= 0xfff;
@@ -862,6 +866,7 @@ void BGLayer::SetTileInRectangle(unsigned short writeValue,
 
     for (short y = 0; y < height; y++)
     {
+        if (width > 0) host_tile_run(writePtr, width, writeValue, false);
         for (short x = 0; x < width; x++)
         {
             writePtr[x] = writeValue;
