@@ -12,7 +12,7 @@ import { type Module, readProgram } from "@dqix/rom/program";
 import { latin1, Rom } from "@dqix/rom/rom";
 import { Loader } from "@dqix/sound/load";
 import { Origins } from "./origins.ts";
-import { readSales, type Sales, shopWeek, stock } from "./shop.ts";
+import { readSales, type Sales, SHOP, shopWeek, stock } from "./shop.ts";
 import { Sound } from "./sound.ts";
 
 /** The build's list of where the original data points at functions: [address, index in ds_functions]. */
@@ -303,8 +303,8 @@ export class Console {
   }
 
   /** The initial world exchange includes the host’s shop, even before anyone has visited it. */
-  prepareVisit() {
-    if (this.#program.sales) stock(this.view, 0x020f33d8 + 0x5e6c, this.#program.sales, shopWeek());
+  stockVisit(week: number) {
+    return !!this.#program.sales && stock(this.view, SHOP, this.#program.sales, week);
   }
 
   /** Runs the game until it waits for the next frame. */

@@ -33,6 +33,12 @@ test("Friday rollover refills once, preserving unrelated shop records and reject
   expect(view.getUint32(8, true) & 127).toBe(3);
   expect(view.getUint32(8, true) >>> 7).toBe(200);
   expect(view.getUint32(0xf8, true)).toBe(12345);
+  view.setUint8(8, 0);
+  expect(stock(view, 0, sales, week - 1)).toBe(false);
+  expect(stock(view, 0, sales, week)).toBe(false);
+  expect(view.getUint32(8, true) & 127).toBe(0);
+  expect(stock(view, 0, sales, week + 1)).toBe(true);
+  expect(view.getUint32(8, true) & 127).toBe(3);
 });
 
 const { DQIX_ROM = "", DQIX_PARTY_SAVES = "" } = process.env;
@@ -142,7 +148,7 @@ test.skipIf(!DQIX_ROM || !DQIX_PARTY_SAVES)("only one Hero pays for the last ite
   );
   const party = new Party(host);
   party.join(guest);
-  host.prepareVisit();
+  host.stockVisit(shopWeek());
   for (let i = 0; i < 800; i++) party.frame([]);
   expect([left(host), left(guest)]).toEqual([1, 1]);
   const start = party.checkpoint();

@@ -163,3 +163,50 @@ test.skipIf(!DQIX_ROM || !DQIX_PARTY_SAVES)(
     }
   },
 );
+
+test.skipIf(!DQIX_ROM || !DQIX_PARTY_SAVES)(
+  "a Visit restocks together after a menu closes, including after replay",
+  async () => {
+    const db = openDatabase(":memory:");
+    try {
+      const friday = Date.UTC(2026, 11, 25, 8);
+      setSystemTime(new Date(friday - 60000));
+      const p = loadProgram(join(import.meta.dir, "../../game/build"), DQIX_ROM);
+      const ac = new Accounts(db);
+      const { game: host } = await ready(ac, p, "f0");
+      const { game: guest } = await ready(ac, p, "1");
+      const block = 0x020f33d8 + 0x5e6c;
+      const shop = (g: Game) => g.console.memory.slice(block + 4, block + 0xf8);
+      const price = (g: Game) => g.console.view.getUint32(block + 8, true) >>> 7;
+      const home = shop(guest);
+      p.sales = Array.from({ length: 52 }, (_, j) =>
+        Array.from({ length: 6 }, (_, i) => [
+          host.console.view.getUint16(0x020f33d8 + 0x2a10 + 2 * i, true),
+          1,
+          100 + j,
+        ]),
+      );
+      let visit = Visit.start(host, guest);
+      for (let i = 0; i < 800; i++) visit.advance([]);
+      expect(shop(host)).toEqual(shop(guest));
+      const before = price(host);
+      for (let i = 0; i < 100; i++) visit.advance([{ buttons: i < 5 ? BUTTONS.x : 0 }]);
+      expect(host.console.game.party_field_ready()).toBe(0);
+      setSystemTime(new Date(friday + 1000));
+      visit = await Visit.open(db, p, host.hero);
+      for (let i = 0; i < 50; i++) visit.advance([]);
+      expect(price(visit.host)).toBe(before);
+      for (let i = 0; i < 300 && price(visit.host) === before; i++)
+        visit.advance([{ buttons: i % 60 < 5 ? BUTTONS.b : 0 }]);
+      expect(price(visit.host)).not.toBe(before);
+      const expected = shop(visit.host);
+      setSystemTime(new Date(friday - 60000));
+      visit = await Visit.open(db, p, host.hero);
+      for (const g of visit.seats.values()) expect(shop(g)).toEqual(expected);
+      expect(shop(visit.leave(1))).toEqual(home);
+    } finally {
+      setSystemTime();
+      db.close();
+    }
+  },
+);

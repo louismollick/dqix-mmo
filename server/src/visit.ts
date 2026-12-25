@@ -2,6 +2,7 @@ import type { Database } from "bun:sqlite";
 import type { Input, Program } from "./console.ts";
 import { Game, type GameRecord } from "./game.ts";
 import { Party } from "./party.ts";
+import { SHOP_END, SHOP_ROWS, shopWeek } from "./shop.ts";
 
 type Seat = GameRecord & { hero: string; slot: number; home: Uint8Array | null; save: Uint8Array | null };
 const idle = { buttons: 0 };
@@ -15,6 +16,7 @@ export function hostOf(db: Database, hero: string) {
 export class Visit {
   // A new audience for chat after each change of membership or server restart.
   room = crypto.randomUUID();
+  #week = -1;
   readonly seats = new Map<number, Game>();
   private constructor(
     readonly host: Game,
@@ -40,7 +42,10 @@ export class Visit {
   join(guest: Game) {
     if (guest.db !== this.host.db || hostOf(guest.db, guest.hero)) throw new Error("Hero already visiting");
     const slot = this.party.join(guest.console);
-    if (this.seats.size === 1) this.host.console.prepareVisit();
+    if (this.seats.size === 1) {
+      this.#week = shopWeek();
+      this.host.console.stockVisit(this.#week);
+    }
     this.seats.set(slot, guest);
     this.room = crypto.randomUUID();
     this.host.db.transaction(() => this.save())();
@@ -72,7 +77,22 @@ export class Visit {
     return true;
   }
 
+  // Rollover is a group checkpoint, just like joining. Wait until no one
+  // has an open menu or a pending purchase. Keep each guest's home shop.
+  #restock() {
+    const week = shopWeek();
+    if (week <= this.#week) return false;
+    for (const seat of this.seats.values()) if (!seat.console.game.party_field_ready()) return false;
+    this.#week = week;
+    const host = this.host.console;
+    if (!host.stockVisit(week)) return false;
+    const rows = host.memory.subarray(SHOP_ROWS, SHOP_END);
+    for (const seat of this.seats.values()) if (seat !== this.host) seat.console.memory.set(rows, SHOP_ROWS);
+    return true;
+  }
+
   advance(inputs: readonly Input[]) {
+    const changed = this.#restock();
     const before = Array.from(this.seats, ([slot, player]) => ({ slot, player, at: player.beforeFrame() }));
     this.party.frame(inputs);
     return this.host.db.transaction(() => {
@@ -81,7 +101,7 @@ export class Visit {
         this.host.checkpoint();
         this.host.db.query("DELETE FROM visits WHERE host=?").run(this.host.hero);
         this.seats.clear();
-      } else if (this.host.frame % 3600 === 0) this.save();
+      } else if (changed || this.host.frame % 3600 === 0) this.save();
       return firsts;
     })();
   }
