@@ -1,0 +1,254 @@
+    .text       start:0x021842a0 end:0x0218a95c kind:code align:32
+    .rodata     start:0x0218a95c end:0x0218ac98 kind:rodata align:4
+    .ctor       start:0x0218ac98 end:0x0218ac9c kind:rodata align:4
+    .data       start:0x0218aca0 end:0x0218ad60 kind:data align:32
+    .bss        start:0x0218ad60 end:0x0218ad60 kind:bss align:32
+
+src/Combat/Overlay_9/func_ov009_02188bf8.cpp:
+    complete
+    .text start:0x02188bf8 end:0x02188c2c
+
+src/Combat/Overlay_9/func_ov009_02184d70.cpp:
+    complete
+    .text start:0x02184d70 end:0x02184e58
+
+src/Combat/Overlay_9/func_ov009_021885b8.cpp:
+    complete
+    .text start:0x021885b8 end:0x02188604
+
+src/Combat/Overlay_9/func_ov009_0218a888.cpp:
+    complete
+    .text start:0x0218a888 end:0x0218a8b8
+
+src/Combat/Overlay_9/func_ov009_0218a4c8.cpp:
+    complete
+    .text start:0x0218a4c8 end:0x0218a518
+
+src/Combat/Overlay_9/func_ov009_0218a8b8.cpp:
+    complete
+    .text start:0x0218a8b8 end:0x0218a930
+
+src/Combat/Overlay_9/func_ov009_0218a484.cpp:
+    complete
+    .text start:0x0218a484 end:0x0218a4c8
+
+src/Combat/Overlay_9/func_ov009_021847c4.cpp:
+    complete
+    .text start:0x021847c4 end:0x021847ec
+
+src/Combat/Overlay_9/func_ov009_02184c30.cpp:
+    complete
+    .text start:0x02184c30 end:0x02184ca4
+
+src/Combat/Overlay_9/func_ov009_021847ec.cpp:
+    complete
+    .text start:0x021847ec end:0x02184848
+
+src/Combat/Overlay_9/func_ov009_021883cc.cpp:
+    complete
+    .text start:0x021883cc end:0x02188454
+
+src/Combat/Overlay_9/func_ov009_02184ca4.cpp:
+    complete
+    .text start:0x02184ca4 end:0x02184d70
+
+src/Combat/Overlay_9/func_ov009_02188c2c.cpp:
+    complete
+    .text start:0x02188c2c end:0x02188d9c
+
+src/Combat/Overlay_9/func_ov009_02188b14.cpp:
+    complete
+    .text start:0x02188b14 end:0x02188bf8
+
+src/Combat/Overlay_9/func_ov009_02188454.cpp:
+    complete
+    .text start:0x02188454 end:0x021885b8
+
+src/Combat/Overlay_9/func_ov009_02184848.cpp:
+    complete
+    .text start:0x02184848 end:0x02184a18
+
+src/Combat/Overlay_9/func_ov009_0218a930.cpp:
+    complete
+    .text start:0x0218a930 end:0x0218a95c
+
+
+src/Combat/Overlay_9/02188d9c.cpp:
+    complete
+    .text start:0x02188d9c end:0x02188e70
+    .rodata start:0x0218ac04 end:0x0218ac98
+
+
+src/Combat/Overlay_9/func_ov009_02184bbc.cpp:
+    complete
+    .text start:0x02184bbc end:0x02184c30
+
+src/Menu/Overlay_9/func_ov009_02189854.cpp:
+    complete
+    .text start:0x02189854 end:0x02189a4c
+
+
+src/Combat/Overlay_9/func_ov009_021842a0.cpp:
+    complete
+    .text start:0x021842a0 end:0x0218454c
+
+
+src/Combat/Overlay_9/func_ov009_0218454c.cpp:
+    complete
+    .text start:0x0218454c end:0x021847c4
+
+
+src/Combat/Overlay_9/func_ov009_02184a18.cpp:
+    complete
+    .text start:0x02184a18 end:0x02184bbc
+
+
+src/Combat/Overlay_9/func_ov009_02184e58.cpp:
+    complete
+    .text start:0x02184e58 end:0x02186c00
+    .rodata start:0x0218a95c end:0x0218a96c
+
+
+
+src/Combat/Overlay_9/func_ov009_02186c00.cpp:
+    complete
+    .text start:0x02186c00 end:0x02186e00
+
+
+src/Combat/Overlay_9/func_ov009_02186e00.cpp:
+    complete
+    .text start:0x02186e00 end:0x0218742c
+
+
+src/Combat/Overlay_9/func_ov009_02187b34.cpp:
+    complete
+    .text start:0x02187b34 end:0x021883cc
+
+
+src/Combat/Overlay_9/func_ov009_02188604.cpp:
+    complete
+    .text start:0x02188604 end:0x02188944
+
+
+src/Combat/Overlay_9/func_ov009_02188944.cpp:
+    complete
+    .text start:0x02188944 end:0x02188b14
+
+
+src/Combat/Overlay_9/func_ov009_02188e70.cpp:
+    complete
+    .text start:0x02188e70 end:0x02188ee8
+
+
+src/Combat/Overlay_9/func_ov009_0218a420.cpp:
+    complete
+    .text start:0x0218a420 end:0x0218a484
+
+
+src/Combat/Overlay_9/func_ov009_0218a518.cpp:
+    complete
+    .text start:0x0218a518 end:0x0218a888
+
+
+src/Combat/Overlay_9/func_ov009_02188ee8.cpp:
+    complete
+    .text start:0x02188ee8 end:0x02189854
+
+
+src/Combat/Overlay_9/02189a4c.cpp:
+    complete
+    .text start:0x02189a4c end:0x0218a420
+
+
+
+src/Combat/Overlay_9/func_ov009_0218742c.cpp:
+    complete
+    .text start:0x0218742c end:0x02187b34
+
+src/Combat/Overlay_9/data_ov009_0218a9ac.c:
+    complete
+    .rodata start:0x0218a9ac end:0x0218a9b4
+
+src/Combat/Overlay_9/data_ov009_0218a9b4.c:
+    complete
+    .rodata start:0x0218a9b4 end:0x0218a9bc
+
+src/Combat/Overlay_9/data_ov009_0218a9bc.c:
+    complete
+    .rodata start:0x0218a9bc end:0x0218a9c8
+
+src/Combat/Overlay_9/data_ov009_0218aa40.c:
+    complete
+    .rodata start:0x0218aa40 end:0x0218aa54
+
+src/Combat/Overlay_9/data_ov009_0218aa70.c:
+    complete
+    .rodata start:0x0218aa70 end:0x0218aa98
+
+src/Combat/Overlay_9/data_ov009_0218aac8.c:
+    complete
+    .rodata start:0x0218aac8 end:0x0218aafc
+
+src/Combat/Overlay_9/data_ov009_0218aa98.c:
+    complete
+    .rodata start:0x0218aa98 end:0x0218aac8
+
+src/Combat/Overlay_9/data_ov009_0218aa54.c:
+    complete
+    .rodata start:0x0218aa54 end:0x0218aa70
+
+src/Combat/Overlay_9/data_ov009_0218aafc.c:
+    complete
+    .rodata start:0x0218aafc end:0x0218ab48
+
+src/Combat/Overlay_9/data_ov009_0218aca0.c:
+    complete
+    .data start:0x0218aca0 end:0x0218aca4
+
+src/Combat/Overlay_9/data_ov009_0218a96c.c:
+    complete
+    .rodata start:0x0218a96c end:0x0218a970
+
+src/Combat/Overlay_9/data_ov009_0218a994.c:
+    complete
+    .rodata start:0x0218a994 end:0x0218a998
+
+src/Combat/Overlay_9/data_ov009_0218a998.c:
+    complete
+    .rodata start:0x0218a998 end:0x0218a99c
+
+src/Combat/Overlay_9/data_ov009_0218a99c.c:
+    complete
+    .rodata start:0x0218a99c end:0x0218a9a0
+
+src/Combat/Overlay_9/data_ov009_0218a9a4.c:
+    complete
+    .rodata start:0x0218a9a4 end:0x0218a9ac
+
+src/Combat/Overlay_9/data_ov009_0218ab48.c:
+    complete
+    .rodata start:0x0218ab48 end:0x0218ab9c
+
+src/Combat/Overlay_9/data_ov009_0218ab9c.c:
+    complete
+    .rodata start:0x0218ab9c end:0x0218ac04
+
+src/Combat/Overlay_9/data_ov009_0218a9c8.c:
+    complete
+    .rodata start:0x0218a9c8 end:0x0218a9e0
+
+src/Combat/Overlay_9/data_ov009_0218a9e0.c:
+    complete
+    .rodata start:0x0218a9e0 end:0x0218a9f8
+
+src/Combat/Overlay_9/data_ov009_0218a9f8.c:
+    complete
+    .rodata start:0x0218a9f8 end:0x0218aa10
+
+src/Combat/Overlay_9/data_ov009_0218aa10.c:
+    complete
+    .rodata start:0x0218aa10 end:0x0218aa28
+
+src/Combat/Overlay_9/data_ov009_0218aa28.c:
+    complete
+    .rodata start:0x0218aa28 end:0x0218aa40

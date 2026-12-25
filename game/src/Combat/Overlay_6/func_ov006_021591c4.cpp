@@ -1,0 +1,13 @@
+#define R(j,u) (u)
+#include <globaldefs.h>
+
+// USA: func_ov006_021591c4
+extern "C" ARM int func_ov006_021591c4(void* arg0) {
+	int var0 = 0;
+	short var1 = *(short*)((char*)arg0 + 0x300 + 0x62) - 0x5b;
+	if (var1 >= 0) {
+		int* var2 = *(int**)((char*)arg0 + R(0x44, 0x4c));
+		var0 = var2[var1];
+	}
+	return var0;
+}

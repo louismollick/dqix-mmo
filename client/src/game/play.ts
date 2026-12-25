@@ -1,0 +1,77 @@
+/** Starts a game on a canvas of the page. */
+import { startSound } from "@dqix/sound/output";
+import worklet from "@dqix/sound/worklet?worker&url";
+import type { Opening } from "@dqix/wire/messages";
+import type { SocialAction } from "@dqix/wire/social";
+import { motion } from "./motion.ts";
+import type { FromPage, ToPage } from "./worker.ts";
+
+export function play(
+  canvas: HTMLCanvasElement,
+  rom: Blob,
+  address: string,
+  translation: string | null,
+  onMessage: (message: ToPage) => void,
+) {
+  const worker = new Worker(new URL("./worker.ts", import.meta.url), { type: "module" });
+  const tell = (message: FromPage, transfer: Transferable[] = []) => worker.postMessage(message, transfer);
+  worker.onmessage = ({ data }: MessageEvent<ToPage>) => onMessage(data);
+  worker.onerror = (error) =>
+    onMessage({ type: "closed", code: error.message ? 4003 : 4000, reason: "Couldn’t start the display" });
+  const surface = canvas.transferControlToOffscreen();
+  const { port1, port2 } = new MessageChannel();
+  const isPhone = Math.min(innerWidth, innerHeight) < 500;
+  tell({ type: "start", rom, canvas: surface, address, translation, sound: port1, isPhone }, [
+    surface,
+    port1,
+  ]);
+
+  const resizes = new ResizeObserver(() => {
+    const { clientWidth: width, clientHeight: height } = canvas;
+    tell({
+      type: "size",
+      width: Math.round(width * devicePixelRatio),
+      height: Math.round(height * devicePixelRatio),
+    });
+  });
+  resizes.observe(canvas);
+
+  const sound = startSound(worklet, port2).then((context) => {
+    context.onstatechange = () => {
+      if (context.state === "running") tell({ type: "listen" });
+    };
+    return context;
+  });
+
+  const pen = motion((buttons, touch) => tell({ type: "input", buttons, ...(touch && { touch }) }));
+  return {
+    capture: () =>
+      new Promise<Blob | null>((resolve) => {
+        const { port1, port2 } = new MessageChannel();
+        const finish = (blob: Blob | null) => {
+          clearTimeout(timer);
+          port1.close();
+          resolve(blob);
+        };
+        const timer = setTimeout(() => finish(null), 3000);
+        port1.onmessage = ({ data }: MessageEvent<Blob | null>) => finish(data);
+        tell({ type: "capture", reply: port2 }, [port2]);
+      }),
+    skip: (stage: Opening) => tell({ type: "skip", stage }),
+    social: (action: SocialAction) => tell({ type: "social", action }),
+    flush: pen.flush,
+    display: (classic: boolean, touch: boolean, saver: boolean) =>
+      tell({ type: "display", classic, touch, saver }),
+    input: pen.input,
+    /** Call it from a click or a key: browsers allow sound only then. */
+    listen: () =>
+      void sound.then((context) => {
+        if (context.state === "suspended") void context.resume();
+      }),
+    stop() {
+      resizes.disconnect();
+      worker.terminate();
+      void sound.then((context) => context.close());
+    },
+  };
+}

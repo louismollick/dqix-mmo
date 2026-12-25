@@ -1,0 +1,15 @@
+#include <globaldefs.h>
+
+extern "C" void ExitProgram_0200159c(int);
+
+struct Struct_ov017_021d4980 { int type_0_, value_4_; };
+
+// USA: GetCheckedScriptInt_ov017_021d4980
+extern "C" ARM int GetCheckedScriptInt_ov017_021d4980(Struct_ov017_021d4980 value, void* function) {
+    int type = *(volatile int*)&value.type_0_;
+    int number = *(volatile int*)&value.value_4_;
+    if (type != 0) {
+        ExitProgram_0200159c(-1);
+    }
+    return number;
+}

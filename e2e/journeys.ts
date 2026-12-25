@@ -1,0 +1,213 @@
+import { afterEach, beforeEach, expect, test } from "bun:test";
+import { readFileSync } from "node:fs";
+import type { Browser } from "playwright-core";
+import { complete, hasQuickSave, SLOT, summarize } from "../server/src/save.ts";
+import { DQIX_PARTY_SAVES, DQIX_ROM, launch, Player, Preview } from "./harness.ts";
+import { chat, visit } from "./social.ts";
+
+if (!DQIX_ROM || !DQIX_PARTY_SAVES) throw new Error("Set DQIX_ROM and DQIX_PARTY_SAVES");
+let server: Preview;
+let browser: Browser;
+beforeEach(async () => {
+  server = new Preview();
+  await server.start();
+  browser = await launch();
+});
+afterEach(async () => {
+  try {
+    await browser?.close();
+  } finally {
+    await server.stop();
+  }
+});
+
+test("select a local ROM, sign in and create a named Hero", async () => {
+  const account = server.account();
+  const p = await Player.open(browser, "create");
+  const { page } = p;
+  await p.signIn(server.url, account.code);
+  await page.getByRole("button", { name: "New Hero" }).click();
+  // Wait through the introduction before accepting the seven appearance choices.
+  await p.until(
+    "character creation",
+    async () => !!server.db.query("SELECT 1 FROM games WHERE frame >= 400").get(),
+    30,
+  );
+  for (let i = 0; i < 7; i++) await p.press("a", 930);
+  // r, u, n, e, OK on the game's own keyboard at 1280 by 720.
+  for (const [x, y] of [
+    [880, 340],
+    [995, 340],
+    [995, 417],
+    [840, 340],
+    [1178, 475],
+  ] as const) {
+    await page.mouse.click(x, y, { delay: 100 });
+    await page.waitForTimeout(600);
+  }
+  await p.shot("name");
+  await p.press("a");
+  await p.until("named Hero", async () => !!server.accounts.list(account.id)[0]?.summary, 45);
+  await page.getByRole("button", { name: "Heroes", exact: true }).click();
+  await page.getByRole("button", { name: /rune.*Lv 1\b/ }).waitFor();
+  expect(server.accounts.list(account.id)).toHaveLength(1);
+  expect(p.errors).toEqual([]);
+});
+
+test("walk, open and close the menu, fight and return to the field", async () => {
+  const p = await Player.open(browser, "solo");
+  await p.signIn(server.url, server.account("f0").code);
+  await p.play();
+  await p.page.waitForTimeout(900);
+  const start = await p.place();
+  await p.hold(600, "left");
+  await p.until("movement", async () => (await p.place()) !== start, 5);
+  await p.shot("walk");
+  await p.press("x");
+  await p.page.locator("[data-touch-layout=menu]").waitFor();
+  await p.shot("menu");
+  await p.press("b");
+  await p.page.locator("[data-touch-layout=field]").waitFor();
+  await p.findBattle();
+  await p.confirmUntil(() => p.vitals().locator(".pc.on").isVisible(), 30);
+  await p.shot("commands");
+  await p.confirmUntil(() => p.inField(), 90);
+  await p.shot("return");
+  expect(p.errors).toEqual([]);
+});
+
+test("save, reconnect and recover an open menu after a server crash", async () => {
+  const p = await Player.open(browser, "recover");
+  const { page } = p;
+  const { id, code } = server.account("t0");
+  const hero = server.accounts.list(id)[0]?.id;
+  if (!hero) throw new Error("Missing Hero");
+  const save = () => server.accounts.hero(id, hero)?.save;
+  const initial = save();
+  if (!initial) throw new Error("Missing initial save");
+  await p.signIn(server.url, code);
+  await p.play();
+  await page.waitForTimeout(1400);
+  const start = await p.place();
+  await p.hold(500, "left");
+  await p.until(
+    "automatic Quick Save",
+    async () => !!server.db.query("SELECT 1 FROM portable WHERE hero=?").get(hero),
+    100,
+  );
+  const spot = await p.place();
+  expect(spot !== start).toBe(true);
+  const saved = save();
+  if (!saved) throw new Error("Missing Quick Save");
+  expect(hasQuickSave(saved) && complete(saved)).toBe(true);
+  expect(summarize(saved)).toEqual(summarize(initial));
+  expect(Buffer.from(saved.subarray(0, SLOT)).equals(initial.subarray(0, SLOT))).toBe(true);
+  expect(Buffer.from(saved).equals(initial)).toBe(false);
+
+  // The download can only resume in a field. The online checkpoint must reopen the menu.
+  await p.press("x");
+  const menu = page.locator("[data-touch-layout=menu]");
+  await menu.waitFor();
+  await page.reload();
+  const pick = page.locator("input[type=file]");
+  await menu.or(pick).waitFor({ state: "attached" });
+  if (await pick.count()) await pick.setInputFiles(DQIX_ROM);
+  await menu.waitFor();
+  await p.shot("reload");
+  await server.crash();
+  const offline = page.getByText("Reconnecting…");
+  await offline.waitFor();
+  await server.start();
+  await offline.waitFor({ state: "hidden" });
+  await menu.waitFor();
+  await p.shot("restart");
+  await p.press("b");
+  await p.until(
+    "control after restart",
+    async () => (await p.layout()) === "field" && (await p.inField()),
+    15,
+  );
+  expect((await p.place()) === spot).toBe(true);
+  await page.getByRole("button", { name: "Heroes", exact: true }).click();
+  const download = page.waitForEvent("download");
+  await page.getByRole("button", { name: "Download", exact: true }).click();
+  const file = readFileSync(await (await download).path());
+  expect(file.equals(saved)).toBe(true);
+  // A separate account has no online snapshot. It must reach the same spot from the file alone.
+  const copy = await Player.open(browser, "download");
+  await copy.signIn(server.url, server.accounts.provision(file).code);
+  await copy.play();
+  await copy.until("saved position", async () => (await copy.place()) === spot, 10);
+  expect(copy.errors).toEqual([]);
+  expect(p.errors).toEqual([]);
+});
+
+for (const [label, journey] of [
+  ["see another Hero and exchange chat messages", chat],
+  ["join a Visit, fight together and leave", visit],
+] as const)
+  test(label, async () => {
+    const a = await Player.open(browser, `${journey.name}-host`);
+    const b = await Player.open(browser, `${journey.name}-guest`);
+    await journey(server, a, b);
+    expect([...a.errors, ...b.errors]).toEqual([]);
+  });
+
+test("use phone controls and rotate with a menu open", async () => {
+  const p = await Player.open(browser, "mobile", {
+    hasTouch: true,
+    isMobile: true,
+    viewport: { width: 844, height: 390 },
+  });
+  const { page } = p;
+  await p.signIn(server.url, server.account("f0").code);
+  await page.getByRole("button", { name: "Play", exact: true }).tap();
+  const tap = (key: string) => page.locator(`[data-button=${key}]`).tap();
+  await p.until(
+    "field",
+    () => p.inField(),
+    45,
+    async () => {
+      await tap("a");
+      await page.waitForTimeout(400);
+    },
+  );
+  await page.waitForTimeout(1200);
+  const start = await p.place();
+  // The stick handles pointer capture. Playwright's touchscreen only supports taps.
+  await page.mouse.move(105, 300);
+  await page.mouse.down();
+  await page.mouse.move(55, 300, { steps: 5 });
+  await page.waitForTimeout(700);
+  await page.mouse.up();
+  await p.until("movement from the stick", async () => (await p.place()) !== start, 5);
+  await p.shot("field");
+  await tap("x");
+  await page.locator("[data-touch-layout=menu]").waitFor();
+  await page.waitForTimeout(350); // Let the menu finish opening before inspecting its layout.
+  // Keep the chat bubble beside the map, clear of the right-hand menu column.
+  const chatButton = await page.getByRole("button", { name: "Chat", exact: true }).boundingBox();
+  const map = await p.map().boundingBox();
+  if (!map || !chatButton) throw new Error("Missing chat or minimap");
+  const gap = map.x - chatButton.x - chatButton.width;
+  expect(gap).toBeGreaterThanOrEqual(0);
+  expect(gap).toBeLessThan(16);
+  await p.shot("menu");
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.waitForFunction(() => document.querySelector(".game")?.clientWidth === 844);
+  await p.shot("portrait");
+  for (const key of ["a", "b", "x", "y", "l", "r"]) {
+    const button = page.locator(`[data-button=${key}]`);
+    await button.tap({ trial: true });
+    expect(
+      await button.evaluate((el) => {
+        const r = el.getBoundingClientRect();
+        return r.left >= 0 && r.top >= 0 && r.right <= innerWidth && r.bottom <= innerHeight;
+      }),
+    ).toBe(true);
+  }
+  await tap("b");
+  await page.locator("[data-touch-layout=field]").waitFor();
+  await p.until("field after rotation", () => p.inField(), 10);
+  expect(p.errors).toEqual([]);
+});

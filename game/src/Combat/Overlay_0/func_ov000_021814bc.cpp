@@ -1,0 +1,37 @@
+#include <globaldefs.h>
+#include "GameState/GameState.h"
+#include "Resource/StringList.h"
+
+extern "C" int IsPanelMemberIncapacitated_ov000_021719f8(int* panel);
+extern "C" void __clear(void* arg0, int arg1);
+extern "C" int PickIncapacitatedPanelStatusText_ov000_02171a74(void* panel, char* statusText);
+
+struct Struct_0203c108_3;
+extern "C" void SetSpriteText_0203c108(struct Struct_0203c108_3* spriteText, char* text);
+
+struct Struct_ov000_021814bc {
+    char unknown_0_[0x28];
+    int statusFlags_28_;
+    char unknown_2c_[0x3c - 0x2c];
+    int savedStatusFlags_3c_;
+    char unknown_40_[0x4c - 0x40];
+    int memberIndex_4c_;
+    char unknown1_50_[0x448 - 0x50];
+};
+
+// USA: ShowIncapacitatedPanelStatusText_ov000_021814bc
+extern "C" ARM void ShowIncapacitatedPanelStatusText_ov000_021814bc(char* battleUI) {
+    char text[0x80];
+    struct Struct_ov000_021814bc* panel;
+    int i;
+    (void)GameState::GetInstance();
+    for (i = 0; i < 4; i++) {
+        panel = (struct Struct_ov000_021814bc*)(battleUI + 0x958) + *(signed char*)(battleUI + i + 0x6c);
+        if (panel->memberIndex_4c_ < 0) continue;
+        panel->savedStatusFlags_3c_ = panel->statusFlags_28_;
+        if (!IsPanelMemberIncapacitated_ov000_021719f8((int*)panel)) continue;
+        __clear(text, 0x80);
+        if (PickIncapacitatedPanelStatusText_ov000_02171a74(panel, text) < 0) continue;
+        SetSpriteText_0203c108((struct Struct_0203c108_3*)((char*)panel + 0x50), text);
+    }
+}

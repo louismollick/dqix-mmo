@@ -1,0 +1,35 @@
+#pragma once
+
+#include <globaldefs.h>
+
+struct FontGlyph_020420e8 {
+    const char* unknown_0_;
+    signed char width_4_;
+    signed char codeLength_5_0_ : 6;
+    signed char unknown_5_6_ : 1;
+    signed char unknown_5_7_ : 1;
+    short sheetX_6_;
+};
+
+
+
+
+struct Struct_0204166c {
+    unsigned char* unknown_0_;
+    unsigned int textureVRAMOffset_4_;
+    int bitmapIndex_8_;
+    int x_c_;
+    int y_10_;
+    unsigned short z_14_;
+    unsigned char isUploadPending_16_0_ : 1;
+    unsigned char unknown_16_1_ : 1;
+    unsigned char unknown_16_2_ : 1;
+    unsigned char unknown_16_3_ : 1;
+    unsigned char unknown_16_4_ : 4;
+    unsigned char unknown_17_;
+    FontGlyph_020420e8* unknown2_18_;
+};
+
+typedef Struct_0204166c Struct_0204166c;
+
+extern "C" void ClearGlyphEntry_0204166c(Struct_0204166c* arg0);

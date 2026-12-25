@@ -1,0 +1,6 @@
+#include <globaldefs.h>
+
+// USA: RequestGameLoopExit_ov017_0218d258
+extern "C" ARM void RequestGameLoopExit_ov017_0218d258(void* gameResources) {
+    *(int*)((char*)gameResources + 0x4324) = 1;
+}

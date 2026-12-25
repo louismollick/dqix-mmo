@@ -1,0 +1,23 @@
+{
+  "name": "dqix-mmo-next",
+  "private": true,
+  "type": "module",
+  "workspaces": [
+    "game",
+    "server",
+    "client",
+    "packages/*",
+    "e2e"
+  ],
+  "scripts": {
+    "setup": "git config core.hooksPath .githooks",
+    "check": "biome check . && bun run --filter '*' typecheck && bun test",
+    "fix": "biome check --write .",
+    "e2e": "bun test --timeout 300000 ./e2e/journeys.ts"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "2.6.9",
+    "@types/bun": "1.4.5",
+    "typescript": "7.0.2"
+  }
+}

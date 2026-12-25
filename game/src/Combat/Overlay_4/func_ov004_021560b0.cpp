@@ -1,0 +1,16 @@
+#include <globaldefs.h>
+#include "Memory/SafeAllocator.h"
+#include "std_library_functions.h"
+
+enum { Enum_ov004_021560b0_14 = 14 };
+
+extern char gItemListMenuCallbacks_ov004_02170360[Enum_ov004_021560b0_14 * 4];
+
+extern "C" void SetMenuCallbacks_ov011_02184a24(int, void*, int);
+
+// USA: SetupItemListMenu_ov004_021560b0
+extern "C" ARM void SetupItemListMenu_ov004_021560b0(SafeAllocator* allocator, int menu) {
+    void* callbacks = allocator->Allocate(Enum_ov004_021560b0_14 * 4);
+    memcpy(callbacks, gItemListMenuCallbacks_ov004_02170360, Enum_ov004_021560b0_14 * 4);
+    SetMenuCallbacks_ov011_02184a24(menu, callbacks, Enum_ov004_021560b0_14);
+}

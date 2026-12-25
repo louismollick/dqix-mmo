@@ -1,0 +1,6 @@
+InitHeroCreationScene_ov021_0218b5a0 kind:function(arm,size=0x24) addr:0x0218b5a0
+DestroyHeroCreationScene_ov021_0218b5c4 kind:function(arm,size=0x38) addr:0x0218b5c4
+RunHeroCreationScene_ov021_0218b5fc kind:function(arm,size=0x4fc) addr:0x0218b5fc
+UpdateHeroCreationScene_ov021_0218baf8 kind:function(arm,size=0x38) addr:0x0218baf8
+DrawHeroCreationScene_ov021_0218bb30 kind:function(arm,size=0x94) addr:0x0218bb30
+data_ov021_0218bbc4 kind:data(any) addr:0x0218bbc4

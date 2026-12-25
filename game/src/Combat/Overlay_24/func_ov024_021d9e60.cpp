@@ -1,0 +1,39 @@
+#include <globaldefs.h>
+#include "Util/Random.h"
+
+extern "C" void* GetPartyMemberDataByIndex_ov000_02153710(void*, short);
+extern "C" int GetEnemyLevel_ov000_02159dbc(void*, short);
+
+struct Struct_ov024_021d9e60 { struct Random* unknown_0_; };
+
+// USA: func_ov024_021d9e60
+extern "C" ARM int func_ov024_021d9e60(struct Struct_ov024_021d9e60* arg0, unsigned short arg1, int arg2, int arg3, int arg4, int arg5) {
+ enum { Enum_ov024_021d9e60_2384=0x950 };
+	int var0 = 0;
+	if (arg1 <= 3) {
+		var0 = 1;
+	}
+	float var1;
+	if (var0) {
+		char* var2 = (char*)GetPartyMemberDataByIndex_ov000_02153710(arg0->unknown_0_, (short)arg1);
+		if (var2 == NULL) {
+			return arg5;
+		}
+		int var3 = *(int*)(var2 + Enum_ov024_021d9e60_2384);
+		unsigned short var4 = *(unsigned short*)(var2 + var3 * 2 + 0x16c);
+		var1 = var4;
+	} else {
+		int var5 = GetEnemyLevel_ov000_02159dbc(arg0->unknown_0_, (short)arg1);
+		var1 = var5;
+	}
+	struct Random* var6 = arg0->unknown_0_;
+	float var7 = 100.0f + var1 * (var1 / 23.0f);
+	float var8 = NextRandomFloatBetween(var6, -0.05f, 0.05f);
+	float var9 = var7 + var7 * var8;
+	float var10 = NextRandomFloatBetween(var6, 0.9f, 1.1f);
+	float var11 = 217.0f * var10;
+	if (var9 < var11) {
+		var9 = var11;
+	}
+	return (int)var9;
+}

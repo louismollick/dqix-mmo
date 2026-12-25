@@ -1,0 +1,381 @@
+#include "Filesystem/FileIO.h"
+#include "Filesystem/ExtendedNitroVM.h"
+#include "NitroSDK/Filesystem/NitroVM.h"
+#include "NitroSDK/Filesystem/LowNitroHandle.h"
+#include "NitroSDK/Filesystem/FileAccessor.h"
+#include "Filesystem/GPC.h"
+#include "GameState/GameState.h"
+#include "NitroSDK/Filesystem/NarcHandle.h"
+#include "Filesystem/BackgroundLoader.h"
+#include "NitroSDK/Memory.h"
+#include "Resource/ResourceMutex.h"
+#include "std_library_functions.h"
+#include <globaldefs.h>
+#include <asmhacks.h>
+
+
+extern "C"
+{
+    // some sort of bit test of a struct member at offset 0
+    bool func_02046708(void*, unsigned int);
+    // returns pointer to some unknown struct (at 02114e04)
+    void* func_020d6c00();
+
+    // get system language?
+    int func_0200fb08(GameState*);
+
+    // Looks like a custom implementation of strstr
+    char* func_020d2f88(char* searchString, const char* targetString);
+    // Custom implementation of strlen
+    int func_020d2ff0(const char* str);
+
+    void LZ77UnCompReadNormalWrite8bit(const void* src, void* dst);
+}
+
+int MakeCharUpperCase(char ch);
+
+// character to upper case lookup table
+extern const char data_020e692c[];
+
+// (USA only) array holding "ja", "en", "fr", "de", "it", "es"
+extern char* data_020f0da0[];
+
+// "ARC"
+extern char data_020f0db8[];
+// "arc:/"
+extern char data_020f0dbc[];
+
+extern char data_020f0dc2[]; // "<LG>" (USA only)
+
+// JPN: func_02076224
+void* LoadFileIntoMemory(const char* path, void* buffer, unsigned int* outLength)
+{
+    if (outLength != NULL)
+        *outLength = 0;
+
+    GameState* gameState = GameState::GetInstance();
+    
+    char replacedPath[128] = { 0 };
+    int language = func_0200fb08(gameState);
+    StringReplaceLanguageTag(path, replacedPath, language);
+
+    void* alwaysNull = NULL;
+    
+    if (buffer >= g_fileScratchSpace && buffer < g_fileScratchSpace + sizeof(g_fileScratchSpace))
+        BackgroundLoader::FreeAllocationsGlobal();
+
+    ExtendedNitroVM reader;
+    reader.ZeroInitialize();
+    
+    void* output = NULL;
+    bool alwaysFalse = alwaysNull != NULL;
+
+    if (reader.Open(replacedPath, alwaysFalse))
+    {
+        output = buffer;
+        unsigned int fileSize = reader.Read(buffer, reader.GetFileSize());
+        if (outLength != NULL)
+            *(unsigned int*)outLength = fileSize;
+
+        reader.Close();
+        if (fileSize == 0)
+            return NULL;
+    }
+
+    return output;
+}
+
+void* LoadFileIntoNewAllocation(const char* path, SafeAllocator* alloc, unsigned int* outLength)
+{
+    GameState* gameState = GameState::GetInstance();
+
+    char replacedPath[128] = { 0 };
+
+    int language = func_0200fb08(gameState);
+    StringReplaceLanguageTag(path, replacedPath, language);
+
+    if (outLength != NULL)
+        *outLength = 0;
+
+    ExtendedNitroVM reader;
+    reader.ZeroInitialize();
+
+    void* copyDst = NULL;
+    if (reader.Open(replacedPath, 0))
+    {
+        unsigned int size = reader.GetFileSize();
+        copyDst = alloc->Allocate(size);
+        if (copyDst != NULL)
+        {
+            size = reader.Read(copyDst, size);
+            if (outLength != NULL)
+                *outLength = size;
+        }
+        reader.Close();
+        if (size == 0)
+            return NULL;
+    }
+
+    return copyDst;
+}
+
+bool GetFileInNarc(const void *narcBuffer, const char *targetFilePath,
+    const void **pOutFilePtr, unsigned int *pOutFileSize, unsigned int firstFileIdx)
+{
+    bool success = false;
+    LockResourceMutex();
+    NarcHandle handle;
+    if (handle.Initialize(data_020f0db8, (const unsigned char*)narcBuffer))
+    {
+        NitroVM machine;
+        NitroVM_Initialize(&machine);
+        unsigned int idx = firstFileIdx;
+        unsigned int prefixLength = strlen(data_020f0dbc);
+        while (PrepareReadFileInNARCByID(&machine, &handle, idx))
+        {
+            char currentFilePath[80];
+            NitroVM_WriteOutFilePath(&machine, currentFilePath, sizeof(currentFilePath));
+            if (strcmp(currentFilePath + prefixLength, targetFilePath) == 0)
+            {
+                const void* pFile = handle.GetFileByIndex(idx);
+                unsigned int endOffset = machine.fileInfo.endOffset;
+                unsigned int startOffset = machine.fileInfo.startOffset;
+                *pOutFilePtr = pFile;
+                *pOutFileSize = endOffset - startOffset;
+                strrchr(targetFilePath, '/');
+                success = true;
+            }
+            NitroVM_FinishRead(&machine);
+            if ((int)success > 0)
+                break;
+            idx++;
+        }
+        handle.Destroy();
+    }
+    UnlockResourceMutex();
+    return success;
+}
+
+bool GetFileInNarcPermissive(const void *narcBuffer, const char *targetFilePath,
+    const void **pOutFilePtr, unsigned int *pOutFileSize)
+{
+    bool success = false;
+    LockResourceMutex();
+    NarcHandle handle;
+    if (handle.Initialize(data_020f0db8, (const unsigned char*)narcBuffer))
+    {
+        NitroVM machine;
+        char loopFilePathOutput[80];
+        char loopFilePathUpperCase[80];
+        char targetUpperCase[80];
+        NitroVM_Initialize(&machine);
+
+        int fileSearchMinIdx = 0;
+        int fileSearchMaxIdx = 1000;
+        if (handle.pFATBSection != NULL)
+            fileSearchMaxIdx = handle.pFATBSection->numFiles - 1;
+        
+        
+        VectorizedMemset(targetUpperCase, 0, sizeof(targetUpperCase));
+        for (int i = 0; i < 80 && targetFilePath[i] != '.' && targetFilePath[i] != '\0'; i++)
+        {
+            targetUpperCase[i] = MakeCharUpperCase(targetFilePath[i]);
+        }
+        unsigned int prefixLength = strlen(data_020f0dbc);
+        while (fileSearchMinIdx <= fileSearchMaxIdx)
+        {
+            int i = 0;
+            unsigned int midpoint = (fileSearchMinIdx + fileSearchMaxIdx) / 2;
+            if (PrepareReadFileInNARCByID(&machine, &handle, midpoint))
+            {
+                NitroVM_WriteOutFilePath(&machine, loopFilePathOutput, sizeof(loopFilePathOutput));
+                VectorizedMemset(loopFilePathUpperCase, 0, sizeof(loopFilePathUpperCase));
+                for (i = 0; i < 80 && loopFilePathOutput[i] != '.' && loopFilePathOutput[i] != '\0'; i++)
+                    loopFilePathUpperCase[i] = MakeCharUpperCase(loopFilePathOutput[i]);
+                
+                int comparison = strcmp(loopFilePathUpperCase + prefixLength, targetUpperCase);
+                if (comparison == 0)
+                {
+                    const void* pFile = handle.GetFileByIndex(midpoint);
+                    unsigned int endOffset = machine.fileInfo.endOffset;
+                    unsigned int startOffset = machine.fileInfo.startOffset;
+                    success = true;
+                    *pOutFilePtr = pFile;
+                    *pOutFileSize = endOffset - startOffset;
+                }
+                else if (comparison < 0)
+                    fileSearchMinIdx = midpoint + 1;
+                else
+                    fileSearchMaxIdx = midpoint - 1;
+                
+                NitroVM_FinishRead(&machine);
+            }
+            else
+                fileSearchMaxIdx = midpoint - 1;
+
+            if ((int)success > 0)
+                break;
+        }
+
+        handle.Destroy();
+    }
+    UnlockResourceMutex();
+    return success;
+}
+
+int MakeCharUpperCase(char ch)
+{
+    if (ch < 0 || ch >= 0x80)
+        return ch;
+    return (unsigned char)data_020e692c[ch];
+}
+
+unsigned int FindFilesInNarcBySubstring(const void* narcBuffer, const char* substr,
+    const void** pOutFilePtrs, unsigned int* pOutFileSizes, unsigned int maxOut)
+{
+    int maxOutputs;
+    char* pLoopFilename;
+    NitroVM* pMachine; // will point to a stack variable created shortly
+    int numFound = 0;
+
+    LockResourceMutex();
+
+    NarcHandle handle;
+    if (handle.Initialize(data_020f0db8, (const unsigned char*)narcBuffer))
+    {
+        NitroVM machine;
+        char loopFilename[80];
+        NitroVM_Initialize(&machine);
+        unsigned int idx = numFound; // 0
+        DECLARE_ASM_NOP();
+        maxOutputs = maxOut;
+        pLoopFilename = loopFilename;  
+        pMachine = &machine;
+        
+        while (PrepareReadFileInNARCByID(pMachine, &handle, idx))
+        {
+            NitroVM_WriteOutFilePath(pMachine, pLoopFilename, 80);
+            if (strstr(pLoopFilename, substr))
+            {
+                const void* pFile = handle.GetFileByIndex(idx);
+                unsigned int endOffset = machine.fileInfo.endOffset;
+                unsigned int startOffset = machine.fileInfo.startOffset;
+                pOutFilePtrs[numFound] = pFile;
+                pOutFileSizes[numFound] = endOffset - startOffset;
+                // unused?
+                strrchr(loopFilename, '/');
+                numFound++;
+                if (maxOutputs <= numFound)
+                {
+                    NitroVM_FinishRead(&machine);
+                    break;
+                }
+            }
+            NitroVM_FinishRead(&machine);
+            idx++;
+        }
+        handle.Destroy();
+    }
+    UnlockResourceMutex();
+    return numFound;
+}
+
+void* DecompressLZ77FileIntoScratchSpace(SafeAllocator* allocator,
+    const void* fileData, unsigned int* outDecompressedSize)
+{
+    // First 4 bytes of fileData are a uint32, whose upper 24 bits
+    // store the file size
+    *outDecompressedSize = *(const unsigned int*)fileData >> 8;
+    unsigned char* pAllocatorStart = reinterpret_cast<unsigned char*>(allocator->GetSignedAllocator());
+    unsigned int allocBufferSize = allocator->GetSize();
+
+    unsigned char* writeDst = pAllocatorStart + allocBufferSize - *outDecompressedSize;
+    LZ77UnCompReadNormalWrite8bit(fileData, writeDst);
+    return writeDst;
+}
+
+void* DecompressLZ77FileIntoAllocatedSpace(SafeAllocator* allocator,
+    const void* fileData, unsigned int* outDecompressedSize)
+{
+    *outDecompressedSize = *(const unsigned int*)fileData >> 8;
+    void* writeDst = allocator->Allocate(*outDecompressedSize);
+    if (!writeDst)
+        return NULL;
+    LZ77UnCompReadNormalWrite8bit(fileData, writeDst);
+    return writeDst;
+}
+
+
+void* ExtractFileFromGP2(const char* gp2Path, const char* innerFilePath, unsigned int* outSize)
+{
+    if (outSize != NULL)
+        *outSize = 0;
+
+    BackgroundLoader::FreeAllocationsGlobal();
+    GameState* gs = GameState::GetInstance();
+
+    char replacedInnerName[0x80] = {0};
+    StringReplaceLanguageTag(innerFilePath, replacedInnerName, func_0200fb08(gs));
+
+    unsigned int scratchOffset;
+    unsigned int headerLength = 0;
+    unsigned char* scratchSpace = g_fileScratchSpace;
+    unsigned int capacity = 0x30000;
+
+    if (func_02046708(func_020d6c00(), 0x02000000))
+        capacity -= 0x8000;
+
+    ScopedGPCReader reader;
+    if (LoadAndDecompressGPCHeaderAndInnerFileInfo(&reader.pGPCFile, &reader.machine,
+        gp2Path, scratchSpace, &headerLength, capacity, false, NULL))
+    {
+        scratchOffset = headerLength;
+        unsigned int fileDecompressedSize = 0;
+        DecompressFileFromGPCByName(&reader.pGPCFile, &reader.machine, 
+            scratchSpace + scratchOffset, &fileDecompressedSize, capacity - scratchOffset, replacedInnerName);
+        *outSize = fileDecompressedSize;
+        return scratchSpace + scratchOffset;
+    }
+    
+    return NULL;
+}
+
+char* StringReplaceLanguageTag(const char* input, char* output, int language)
+{
+    if (input == NULL || output == NULL)
+        return output;
+
+    const char* const searchTag = data_020f0dc2;
+
+    strcpy(output, input);
+
+    char* firstTagOccurrence = func_020d2f88(output, searchTag);
+    const char* replacement = data_020f0da0[language];
+
+    int replacementStringLength = func_020d2ff0(replacement);
+    // difference between length of e.g. "en" and "<LG>" (in practice always -2)
+    int lengthDifference = func_020d2ff0(replacement) - func_020d2ff0(searchTag);
+    while (firstTagOccurrence != NULL)
+    {
+        if (lengthDifference > 0)
+        {
+            int lengthRemaining = func_020d2ff0(firstTagOccurrence);
+            // difference > 0: replacing with a longer substring. Move everything
+            // to the right of the tag to the right. For convenience, we can also
+            // move the tag itself
+            memmove(firstTagOccurrence + lengthDifference, firstTagOccurrence, lengthRemaining + 1);
+        }
+        else if (lengthDifference < 0)
+        {
+            int lengthRemaining = func_020d2ff0(firstTagOccurrence);
+            // difference < 0: replacing with a shorter substring. Move everything
+            // to the left (including the later part of the tag)
+            memmove(firstTagOccurrence, firstTagOccurrence - lengthDifference, lengthDifference + lengthRemaining + 1);
+        }
+
+        memmove(firstTagOccurrence, replacement, replacementStringLength);
+        firstTagOccurrence = func_020d2f88(output, searchTag);
+    }
+    return output;
+}
+

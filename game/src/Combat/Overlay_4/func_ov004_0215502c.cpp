@@ -1,0 +1,21 @@
+#include <globaldefs.h>
+#include "Memory/SafeAllocator.h"
+#include "std_library_functions.h"
+
+enum { Enum_ov004_0215502c_20 = 20 };
+
+struct WardrobeMenuCallbacks_ov004_0216fa8c {
+	unsigned int unknown_0_[Enum_ov004_0215502c_20];
+};
+
+extern WardrobeMenuCallbacks_ov004_0216fa8c gWardrobeMenuCallbacks_ov004_0216fa8c;
+
+extern "C" void SetMenuCallbacks_ov011_02184a24(int, void*, int);
+
+// USA: SetupWardrobeMenu_ov004_0215502c
+extern "C" ARM void SetupWardrobeMenu_ov004_0215502c(SafeAllocator* allocator, int menu) {
+	WardrobeMenuCallbacks_ov004_0216fa8c callbackTemplate = gWardrobeMenuCallbacks_ov004_0216fa8c;
+	void* callbacks = allocator->Allocate(sizeof(WardrobeMenuCallbacks_ov004_0216fa8c));
+	memcpy(callbacks, &callbackTemplate, sizeof(WardrobeMenuCallbacks_ov004_0216fa8c));
+	SetMenuCallbacks_ov011_02184a24(menu, callbacks, Enum_ov004_0215502c_20);
+}

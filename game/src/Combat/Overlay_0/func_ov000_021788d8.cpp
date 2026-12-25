@@ -1,0 +1,19 @@
+#include "Combat/TryApplyElemFields.h"
+#include <globaldefs.h>
+
+#define REGION_OFFSET_0 0x5c
+#define REGION_OFFSET_1 0x960
+
+#include "std_library_functions.h"
+
+extern "C" int GetMessageWindow_020421a0();
+extern "C" void BuildPanelEnemyTargetListText_ov000_02178938(void* battleUI, int panel, int enemyTargetCount, void* text);
+struct TextWindowManager_0205d5d0;
+// USA: func_ov000_021788d8
+extern "C" ARM void func_ov000_021788d8(void* arg0, int arg1, int arg2) {
+    if (arg1 == 0) return;
+    void* var0 = *(void**)(GetMessageWindow_020421a0() + REGION_OFFSET_0);
+    memset(var0, 0, REGION_OFFSET_1);
+    BuildPanelEnemyTargetListText_ov000_02178938(arg0, arg1, arg2, var0);
+    SetTextWindowText_0205d5d0((struct TextWindowManager_0205d5d0*)((char*)arg0 + 0x188), 0xe, (int)var0, 1, 0);
+}
