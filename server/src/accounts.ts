@@ -22,6 +22,13 @@ export function openDatabase(path: string) {
       hero TEXT PRIMARY KEY REFERENCES heroes, version TEXT NOT NULL, frame INTEGER NOT NULL,
       checkpoint INTEGER NOT NULL, state BLOB NOT NULL, held TEXT NOT NULL
     );
+    CREATE TABLE IF NOT EXISTS visits (
+      host TEXT PRIMARY KEY REFERENCES games, records BLOB NOT NULL, departing INTEGER NOT NULL
+    );
+    CREATE TABLE IF NOT EXISTS seats (
+      hero TEXT PRIMARY KEY REFERENCES games, host TEXT NOT NULL REFERENCES visits ON DELETE CASCADE,
+      slot INTEGER NOT NULL CHECK (slot BETWEEN 0 AND 3), home BLOB, UNIQUE(host,slot)
+    );
     CREATE TABLE IF NOT EXISTS profiles (
       hero TEXT PRIMARY KEY REFERENCES games, name TEXT NOT NULL, level INTEGER NOT NULL,
       vocation INTEGER NOT NULL, updated INTEGER NOT NULL
@@ -121,7 +128,9 @@ export class Accounts {
 
   remove(account: string, id: string) {
     return this.db
-      .query("UPDATE heroes SET deleted=? WHERE id=? AND account=? AND deleted IS NULL")
+      .query(
+        "UPDATE heroes SET deleted=? WHERE id=? AND account=? AND deleted IS NULL AND NOT EXISTS (SELECT 1 FROM seats WHERE hero=heroes.id)",
+      )
       .run(Date.now(), id, account).changes;
   }
 }

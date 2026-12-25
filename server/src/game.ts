@@ -5,7 +5,13 @@ import { takePicture } from "./picture.ts";
 import { hasQuickSave, SLOT, storable } from "./save.ts";
 import { readVitals } from "./vitals.ts";
 
-type Record = { version: string; frame: number; checkpoint: number; state: Uint8Array; held: string };
+export type GameRecord = {
+  version: string;
+  frame: number;
+  checkpoint: number;
+  state: Uint8Array;
+  held: string;
+};
 type Change = { frame: number; pressed: string };
 
 /** Advance the title's first choice. Stop before any input can edit the Hero. */
@@ -53,7 +59,9 @@ export class Game {
       await new Promise<void>((resolve) => setImmediate(resolve));
       if (!active()) throw new Error("cancelled");
     };
-    const record = db.query<Record, [string]>("SELECT * FROM games WHERE hero=?").get(hero);
+    if (db.query("SELECT 1 FROM seats WHERE hero=?").get(hero))
+      throw new Error("Resume this Hero with its Visit");
+    const record = db.query<GameRecord, [string]>("SELECT * FROM games WHERE hero=?").get(hero);
     if (record && record.version !== program.version)
       throw new Error("this Hero needs the previous game build");
     const game = new Console(program, {
@@ -73,25 +81,49 @@ export class Game {
       return session;
     }
     game.restore(Bun.zstdDecompressSync(record.state));
-    session.frame = record.checkpoint;
-    session.#pressed = record.held;
-    const changes = db
-      .query<Change, [string]>("SELECT frame,pressed FROM inputs WHERE hero=? ORDER BY frame")
-      .all(hero);
-    let next = 0;
-    let input: Input = JSON.parse(session.#pressed);
-    while (session.frame < record.frame) {
-      const change = changes[next];
-      if (change && change.frame === session.frame + 1) {
-        session.#pressed = change.pressed;
-        input = JSON.parse(session.#pressed);
-        next++;
-      }
-      game.frame(input);
-      session.frame++;
+    const replay = session.replay(record);
+    for (let i = 0; i < replay.length; i++) {
+      game.frame(replay.next());
       if (session.frame % 32 === 0) await pause();
     }
     return session;
+  }
+
+  /** Party.restore already put the group at a common checkpoint. */
+  static linked(db: Database, player: Console, hero: string, save: Uint8Array | null) {
+    return new Game(db, player, hero, save);
+  }
+
+  replay(record: GameRecord) {
+    this.frame = record.checkpoint;
+    this.#pressed = record.held;
+    const changes = this.db
+      .query<Change, [string]>("SELECT frame,pressed FROM inputs WHERE hero=? ORDER BY frame")
+      .all(this.hero);
+    let next = 0;
+    let input: Input = JSON.parse(this.#pressed);
+    return {
+      length: record.frame - record.checkpoint,
+      next: () => {
+        this.frame++;
+        const change = changes[next];
+        if (change && change.frame === this.frame) {
+          this.#pressed = change.pressed;
+          input = JSON.parse(this.#pressed);
+          next++;
+        }
+        return input;
+      },
+    };
+  }
+
+  /** Called within the transaction that commits the frame or membership change. */
+  checkpoint(state = this.console.state()) {
+    const result = this.db
+      .query("UPDATE games SET checkpoint=frame,state=?,held=? WHERE hero=? AND frame=?")
+      .run(Bun.zstdCompressSync(state), this.#pressed, this.hero, this.frame);
+    if (!result.changes) throw new Error("stale checkpoint");
+    this.db.query("DELETE FROM inputs WHERE hero=?").run(this.hero);
   }
 
   background() {
@@ -102,11 +134,23 @@ export class Game {
   }
 
   advance(input: Input) {
+    const before = this.beforeFrame();
+    this.console.frame(input);
+    this.db.transaction(() => {
+      this.record(input, before);
+      if (this.frame % 3600 === 0) this.checkpoint();
+    })();
+  }
+
+  beforeFrame() {
     // The field's overlay (3) hands control to the X menu (2) before the
     // menu paints. Submenus can replace both screens for arbitrarily long.
     const overlay = this.console.memory[0x01ffd364];
     const writes = this.console.saveWrites;
-    this.console.frame(input);
+    return { overlay, writes };
+  }
+
+  record(input: Input, { overlay, writes }: ReturnType<Game["beforeFrame"]>) {
     this.frame++;
     const pressed = JSON.stringify(input);
     const save = this.console.save;
@@ -118,49 +162,40 @@ export class Game {
       storable(save, this.#save) &&
       (hasQuickSave(save) ||
         Buffer.compare(save.subarray(16, 28644), save.subarray(SLOT + 16, SLOT + 28644)) === 0);
-    const checkpoint = this.frame % 3600 === 0;
-    this.db.transaction(() => {
-      const result = this.db
-        .query("UPDATE games SET frame=? WHERE hero=? AND frame=?")
-        .run(this.frame, this.hero, this.frame - 1);
-      if (!result.changes) throw new Error("stale game");
-      if (pressed !== this.#pressed)
-        this.db.query("INSERT INTO inputs VALUES (?,?,?)").run(this.hero, this.frame, pressed);
-      if (checkpoint) {
-        const state = Bun.zstdCompressSync(this.console.state());
-        this.db
-          .query("UPDATE games SET checkpoint=frame,state=?,held=? WHERE hero=?")
-          .run(state, pressed, this.hero);
-        this.db.query("DELETE FROM inputs WHERE hero=?").run(this.hero);
-      }
-      const next = this.console.memory[0x01ffd364];
-      if (overlay === 3 && next === 2) {
-        const picture = takePicture(this.console);
-        this.db
-          .query("INSERT OR REPLACE INTO backgrounds VALUES (?,?)")
-          .run(this.hero, Bun.zstdCompressSync(packPicture(picture)));
-      } else if (overlay !== 3 && next === 3) {
-        this.db.query("DELETE FROM backgrounds WHERE hero=?").run(this.hero);
-      }
-      // A new Hero has a name long before the first church save. Show
-      // the most recent level and vocation even between portable saves.
-      if (this.frame % 30 === 1 || newSave) {
-        const member = readVitals(this.console)?.members.find((m) => m.hero);
-        if (member) {
-          const key = JSON.stringify([member.name, member.level, member.vocation]);
-          if (key !== this.#profile || this.frame % 1800 === 1 || newSave) {
-            this.db
-              .query("INSERT OR REPLACE INTO profiles VALUES (?,?,?,?,?)")
-              .run(this.hero, member.name, member.level, member.vocation, Date.now());
-            this.#profile = key;
-          }
+
+    const result = this.db
+      .query("UPDATE games SET frame=? WHERE hero=? AND frame=?")
+      .run(this.frame, this.hero, this.frame - 1);
+    if (!result.changes) throw new Error("stale game");
+    if (pressed !== this.#pressed)
+      this.db.query("INSERT INTO inputs VALUES (?,?,?)").run(this.hero, this.frame, pressed);
+    const next = this.console.memory[0x01ffd364];
+    if (overlay === 3 && next === 2) {
+      const picture = takePicture(this.console);
+      this.db
+        .query("INSERT OR REPLACE INTO backgrounds VALUES (?,?)")
+        .run(this.hero, Bun.zstdCompressSync(packPicture(picture)));
+    } else if (overlay !== 3 && next === 3) {
+      this.db.query("DELETE FROM backgrounds WHERE hero=?").run(this.hero);
+    }
+    // A new Hero has a name long before the first church save. Show
+    // the most recent level and vocation even between portable saves.
+    if (this.frame % 30 === 1 || newSave) {
+      const member = readVitals(this.console)?.members.find((m) => m.hero);
+      if (member) {
+        const key = JSON.stringify([member.name, member.level, member.vocation]);
+        if (key !== this.#profile || this.frame % 1800 === 1 || newSave) {
+          this.db
+            .query("INSERT OR REPLACE INTO profiles VALUES (?,?,?,?,?)")
+            .run(this.hero, member.name, member.level, member.vocation, Date.now());
+          this.#profile = key;
         }
       }
-      if (newSave)
-        this.db
-          .query("UPDATE heroes SET backup=save,save=?,updated=? WHERE id=?")
-          .run(save, Date.now(), this.hero);
-    })();
+    }
+    if (newSave)
+      this.db
+        .query("UPDATE heroes SET backup=save,save=?,updated=? WHERE id=?")
+        .run(save, Date.now(), this.hero);
     this.#pressed = pressed;
     if (newSave) this.#save = save.slice();
   }

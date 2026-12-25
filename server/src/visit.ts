@@ -1,0 +1,134 @@
+import type { Database } from "bun:sqlite";
+import type { Input, Program } from "./console.ts";
+import { Game, type GameRecord } from "./game.ts";
+import { Party } from "./party.ts";
+
+type Seat = GameRecord & { hero: string; slot: number; home: Uint8Array | null; save: Uint8Array | null };
+const idle = { buttons: 0 };
+
+export function hostOf(db: Database, hero: string) {
+  return db.query<{ host: string }, [string]>("SELECT host FROM seats WHERE hero=?").get(hero)?.host;
+}
+
+/** All seats advance together. Disconnect only removes the source of a seat's input.
+ * A failed write invalidates the entire in-memory group: reopen from the last commit. */
+export class Visit {
+  readonly seats = new Map<number, Game>();
+  private constructor(
+    readonly host: Game,
+    private readonly party: Party,
+  ) {
+    this.seats.set(0, host);
+  }
+
+  static start(host: Game, guest: Game) {
+    if (host === guest || host.hero === guest.hero || !host.console.game.party_ready(0))
+      throw new Error("Host is not ready");
+    const party = new Party(host.console);
+    const visit = new Visit(host, party);
+    try {
+      visit.join(guest);
+    } catch (e) {
+      if (party.players.size === 1) delete host.console.receiveParty;
+      throw e;
+    }
+    return visit;
+  }
+
+  join(guest: Game) {
+    if (guest.db !== this.host.db || hostOf(guest.db, guest.hero)) throw new Error("Hero already visiting");
+    const slot = this.party.join(guest.console);
+    this.seats.set(slot, guest);
+    this.host.db.transaction(() => this.save())();
+    return slot;
+  }
+
+  leave(slot: number) {
+    const guest = this.seats.get(slot);
+    if (!guest || !slot) throw new Error("No guest in this slot");
+    this.party.leave(slot);
+    this.seats.delete(slot);
+    this.host.db.transaction(() => {
+      guest.checkpoint();
+      this.save();
+    })();
+    return guest;
+  }
+
+  advance(inputs: readonly Input[]) {
+    const before = Array.from(this.seats, ([slot, player]) => ({ slot, player, at: player.beforeFrame() }));
+    this.party.frame(inputs);
+    this.host.db.transaction(() => {
+      for (const { slot, player, at } of before) player.record(inputs[slot] ?? idle, at);
+      if (!this.host.console.receiveParty) {
+        this.host.checkpoint();
+        this.host.db.query("DELETE FROM visits WHERE host=?").run(this.host.hero);
+        this.seats.clear();
+      } else if (this.host.frame % 3600 === 0) this.save();
+    })();
+  }
+
+  private save() {
+    const { db, hero } = this.host;
+    const snapshot = this.party.checkpoint();
+    db.query("DELETE FROM visits WHERE host=?").run(hero);
+    db.query("INSERT INTO visits VALUES (?,?,?)").run(hero, snapshot.records, snapshot.lastGuest);
+    const seat = db.query("INSERT INTO seats VALUES (?,?,?,?)");
+    seat.run(hero, hero, 0, null);
+    this.host.checkpoint(snapshot.host);
+    for (const { slot, state, home } of snapshot.guests) {
+      const guest = this.seats.get(slot);
+      if (!guest) throw new Error("Missing guest");
+      seat.run(guest.hero, hero, slot, Bun.zstdCompressSync(home));
+      guest.checkpoint(state);
+    }
+  }
+
+  static async open(db: Database, program: Program, host: string) {
+    const visit = db
+      .query<{ records: Uint8Array; departing: number }, [string]>(
+        "SELECT records,departing FROM visits WHERE host=?",
+      )
+      .get(host);
+    if (!visit) throw new Error("No Visit");
+    const members = db
+      .query<Seat, [string]>(
+        `SELECT s.slot,s.home,g.*,h.save FROM seats s JOIN games g ON g.hero=s.hero JOIN heroes h ON h.id=s.hero
+       WHERE s.host=? ORDER BY s.rowid`,
+      )
+      .all(host);
+    const leader = members[0];
+    if (!leader || leader.hero !== host || leader.slot !== 0) throw new Error("No host");
+    const frames = leader.frame - leader.checkpoint;
+    for (const row of members) {
+      if (row.version !== program.version || row.frame - row.checkpoint !== frames)
+        throw new Error("Incompatible Visit checkpoint");
+    }
+    const party = Party.restore(program, {
+      records: visit.records,
+      lastGuest: visit.departing,
+      host: Bun.zstdDecompressSync(leader.state),
+      guests: members.slice(1).map(({ slot, state, home }) => {
+        if (!home) throw new Error("Missing home");
+        return { slot, state: Bun.zstdDecompressSync(state), home: Bun.zstdDecompressSync(home) };
+      }),
+    });
+    const games = members.map((row) => {
+      const player = party.players.get(row.slot);
+      if (!player) throw new Error("Missing Visit seat");
+      const game = Game.linked(db, player, row.hero, row.save);
+      return { game, slot: row.slot, replay: game.replay(row) };
+    });
+    const hostGame = games[0]?.game;
+    if (!hostGame) throw new Error("Missing host");
+    const group = new Visit(hostGame, party);
+    for (const { slot, game } of games) group.seats.set(slot, game);
+    for (let f = 0; f < frames; f++) {
+      const inputs: Input[] = [];
+      for (const { slot, replay } of games) inputs[slot] = replay.next();
+      party.frame(inputs);
+      if (f % 8 === 7) await new Promise<void>((resolve) => setImmediate(resolve));
+    }
+    return group;
+  }
+}
