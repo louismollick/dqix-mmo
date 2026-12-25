@@ -119,7 +119,7 @@ export class Game {
         db.query("INSERT INTO games VALUES (?,?,0,0,?,?)").run(
           hero,
           program.version,
-          Bun.zstdCompressSync(game.state()),
+          Bun.zstdCompressSync(game.state(), { level: 1 }),
           session.#pressed,
         );
         // A carried-over book predates our list of exchanges. Remember
@@ -175,7 +175,7 @@ export class Game {
   checkpoint(state = this.console.state()) {
     const result = this.db
       .query("UPDATE games SET checkpoint=frame,state=?,held=? WHERE hero=? AND frame=?")
-      .run(Bun.zstdCompressSync(state), this.#pressed, this.hero, this.frame);
+      .run(Bun.zstdCompressSync(state, { level: 1 }), this.#pressed, this.hero, this.frame);
     if (!result.changes) throw new Error("stale checkpoint");
     this.db.query("DELETE FROM inputs WHERE hero=?").run(this.hero);
   }
@@ -199,7 +199,7 @@ export class Game {
     this.db.transaction(() => {
       const row = this.db
         .query("UPDATE games SET frame=frame+1, checkpoint=frame+1, state=?, held=? WHERE hero=? AND frame=?")
-        .run(Bun.zstdCompressSync(state), held, this.hero, frame);
+        .run(Bun.zstdCompressSync(state, { level: 1 }), held, this.hero, frame);
       if (!row.changes) throw new Error("stale scene");
       this.db.query("DELETE FROM inputs WHERE hero=?").run(this.hero);
     })();

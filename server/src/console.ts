@@ -148,6 +148,7 @@ const SLOT_STACK = 0x10000;
 // A state is the memory that isn't all zeros, in pieces of this size. Only
 // these ranges are ever used; the system never has to find memory for the rest.
 const PIECE = 0x4000;
+const EMPTY_PIECE = new Uint8Array(PIECE);
 const GAME_RAM = [0x01f00000, 0x02c00000] as const;
 const USED = [
   [0x00000000, 0x00200000], // the program's own stack and tables
@@ -396,14 +397,10 @@ export class Console {
 
   /** Where the pieces of memory are that aren't all zeros. */
   #pieces(): number[] {
-    const words = new BigUint64Array(this.memory.buffer);
     const pieces: number[] = [];
     for (const [from, to] of USED)
       for (let at = from; at < to; at += PIECE) {
-        const end = (at + PIECE) / 8;
-        let i = at / 8;
-        while (i < end && words[i] === 0n) i++;
-        if (i < end) pieces.push(at);
+        if (Buffer.compare(this.memory.subarray(at, at + PIECE), EMPTY_PIECE)) pieces.push(at);
       }
     return pieces;
   }

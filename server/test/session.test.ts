@@ -119,6 +119,19 @@ test.skipIf(!DQIX_ROM || !DQIX_BASE_SAVE)(
       if (!fresh) throw new Error("no slot");
       const next = await Game.open(db, p, fresh.id, null);
       expect(next.console.memory[0x01ffd366]).toBe(21);
+      // A nearly empty stack page must survive even when its only byte
+      // sits at a boundary. A previously dirty page must clear on restore.
+      const memory = next.console.memory;
+      const at = 0x03000000 + 59 * 0x40000;
+      memory.fill(0, at, at + 0xc000);
+      memory[at + 0x3fff] = 7;
+      memory[at + 0x4000] = 9;
+      const state = next.console.state();
+      memory.fill(1, at, at + 0xc000);
+      next.console.restore(state);
+      expect(memory[at + 0x3fff]).toBe(7);
+      expect(memory[at + 0x4000]).toBe(9);
+      expect(memory.subarray(at + 0x8000, at + 0xc000).every((b) => !b)).toBe(true);
     } finally {
       db.close();
       rmSync(dir, { recursive: true });

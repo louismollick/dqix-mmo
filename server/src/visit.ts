@@ -117,7 +117,7 @@ export class Visit {
     for (const { slot, state, home } of snapshot.guests) {
       const guest = this.seats.get(slot);
       if (!guest) throw new Error("Missing guest");
-      seat.run(guest.hero, hero, slot, Bun.zstdCompressSync(home));
+      seat.run(guest.hero, hero, slot, Bun.zstdCompressSync(home, { level: 1 }));
       guest.checkpoint(state);
     }
   }

@@ -252,6 +252,7 @@ export function start(
   let next = performance.now();
   let timer: ReturnType<typeof setTimeout>;
   let refresh = 0;
+  let tickNumber = 0;
   function* otherWorlds(viewer: Socket) {
     for (const other of sockets.values()) {
       if (viewer === other || !other.data.game) continue;
@@ -298,12 +299,16 @@ export function start(
         online.stop(games, e);
       }
     }
-    // Take all pictures after movement so both sides see the same tick.
+    // A guest exchange needs a checkpoint. Spread inn visits over the
+    // second so a group arriving together never writes all books at once.
+    const phase = tickNumber++ % 60;
+    let index = 0;
     for (const socket of ready) {
+      const checkInn = phase === Math.floor((60 * index++) / ready.size);
       const { game, controls, visit } = socket.data;
       if (!game || visit || sockets.get(game.hero) !== socket) continue;
       try {
-        const guests = (game.frame + 1) % 60 === 0 ? online.guests(socket) : undefined;
+        const guests = checkInn ? online.guests(socket) : undefined;
         const news = game.advance(controls.advance(), guests);
         if (news) firsts.push(...news);
       } catch (e) {
@@ -315,6 +320,7 @@ export function start(
       const event = announcement(tables, first);
       if (event) online.announce(first.hero, event);
     }
+    // Take all pictures after movement so both sides see the same tick.
     for (const socket of ready) {
       const data = socket.data;
       const { game, controls } = data;
