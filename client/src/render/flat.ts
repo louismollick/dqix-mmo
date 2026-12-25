@@ -144,6 +144,9 @@ function brighten(c: number, by: number, up: boolean): number {
 export class FlatChip {
   readonly picture = new FlatPicture();
   private readonly backgrounds = [newLayer(), newLayer(), newLayer(), newLayer()] as const;
+  /** On the field map, BG0 is the terrain before sprites and the paper behind it. */
+  readonly mapLayer = this.backgrounds[0].pixels;
+
   private readonly sprites = newLayer();
   private readonly spriteMarks = new Uint8Array(PIXELS);
   private readonly spriteWindow = new Uint8Array(PIXELS);

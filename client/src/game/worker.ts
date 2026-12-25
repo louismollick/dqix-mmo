@@ -10,6 +10,7 @@ import { Decoder, type Update } from "@dqix/wire/stream";
 import type { PartyVitals } from "@dqix/wire/vitals";
 import type { GameFont } from "../render/fonts.ts";
 import type { Rect } from "../render/layout.ts";
+import type { MapImage } from "../render/minimap.ts";
 import { Renderer } from "../render/renderer.ts";
 import { loadFonts } from "../render/typefaces.ts";
 
@@ -34,7 +35,7 @@ export type FromPage =
   | { type: "listen" };
 
 export type ToPage =
-  | { type: "layout"; layout: string; party: PartyVitals | null; windows: Rect[] }
+  | { type: "layout"; layout: string; party: PartyVitals | null; windows: Rect[]; map: MapImage | null }
   | { type: "closed"; code: number; reason: string }
   /** Once a second: milliseconds from an input to the picture that answers it, how long pictures waited, the work each took; and what came in. */
   | { type: "feel"; answer: number; wait: number; work: number; pictures: number; kilobytes: number };
@@ -83,6 +84,7 @@ class Game {
   #inputNumber = 0;
   #layout = "";
   #party: PartyVitals | null = null;
+  #map: MapImage | null = null;
   /** When each input that wasn't answered yet was sent. */
   readonly #unanswered = new Map<number, number>();
   #feel = { answer: 0, work: 0, pictures: 0, bytes: 0, since: 0 };
@@ -171,14 +173,17 @@ class Game {
           : this.#renderer.fieldMenu
             ? "menu"
             : "field";
-      const party =
-        this.#renderer.showParty && (layout === "field" || layout === "menu") ? this.#party : null;
-      const windows = party ? this.#renderer.windows() : [];
+      const hud = this.#renderer.showHud && (layout === "field" || layout === "menu");
+      const party = hud ? this.#party : null;
+      // Dialogue clears the party and place name but keeps the map.
+      const map = hud && !party?.battle ? this.#renderer.minimap() : null;
+      const windows = party || map ? this.#renderer.windows() : [];
       const message = { type: "layout", layout, party, windows } as const;
       const key = JSON.stringify(message);
-      if (this.#layout !== key) {
+      if (this.#layout !== key || this.#map !== map) {
         this.#layout = key;
-        page.postMessage(message);
+        this.#map = map;
+        page.postMessage({ ...message, map });
       }
     }
     this.#feel.work += performance.now() - start;
