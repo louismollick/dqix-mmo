@@ -36,7 +36,7 @@ export function adapter(
   name: string,
   defined: Sig,
   used: Sig,
-  options: { isMissing?: boolean; overlay?: number | undefined } = {},
+  options: { overlay?: number | undefined } = {},
 ): string {
   const [dp = "", dr = ""] = defined.split(":");
   const [up = "", ur = ""] = used.split(":");
@@ -78,25 +78,13 @@ export function adapter(
   }
   const self = adapterName(name, used, options.overlay);
   return `\t.functype NeedOverlay (i32) -> ()
-${options.isMissing ? "" : `\t.functype ${name} ${sigText(defined)}`}
+\t.functype ${name} ${sigText(defined)}
 \t.section .text.${self},"",@
 \t.globl ${self}
 \t.type ${self},@function
 ${self}:
 \t.functype ${self} ${sigText(used)}
 \t${body.join("\n\t")}
-\tend_function
-`;
-}
-
-/** A function nobody has decompiled: calling it is a trap that carries its name. */
-export function missingFunction(name: string, sig: Sig): string {
-  return `\t.section .text.${name},"",@
-\t.globl ${name}
-\t.type ${name},@function
-${name}:
-\t.functype ${name} ${sigText(sig)}
-\tunreachable
 \tend_function
 `;
 }

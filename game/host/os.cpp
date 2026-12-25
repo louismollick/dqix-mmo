@@ -242,3 +242,9 @@ extern "C" void DestroyArrayElements_0200ef44(char* array, unsigned int count, u
 }
 extern "C" void __cxa_pure_virtual() { host_halt(3); }
 extern "C" int __cxa_atexit(void (*)(void*), void*, void*) { return 0; }
+
+// Each instance owns its entire lifetime. Exit must stop only this game.
+extern "C" { void* __dso_handle; }
+extern "C" __attribute__((noreturn)) void ExitProgram_0200159c(int code) {
+    host_halt(0x200 | (code & 255));
+}

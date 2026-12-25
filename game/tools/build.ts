@@ -14,7 +14,7 @@ import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { cpus } from "node:os";
 import { join, relative } from "node:path";
-import { adapter, adapterName, lost, missingFunction } from "./adapters.ts";
+import { adapter, adapterName, lost } from "./adapters.ts";
 import { type ModuleConfig, readConfig } from "./config.ts";
 
 import { overlayCalls } from "./overlays.ts";
@@ -191,12 +191,9 @@ function link(objects: Map<string, string>, config: ModuleConfig[]) {
   const wrong: string[] = [];
   const adapters = new Map<string, string>();
   for (const [name, uses] of used) {
-    // Not decompiled (the DS's wireless and its video player): stops the game if it is ever called.
     const sig = uses[0]?.sig;
     if (!sig || funcs.has(name) || name.startsWith("host_") || name === "__wasm_call_ctors") continue;
     missing.push(`${name}\t${sig}\t${uses.length}\t${uses[0]?.source}`);
-    funcs.set(name, { sig, source: "nothing" });
-    adapters.set(name, missingFunction(name, sig));
   }
   const doubtful = overlayCalls(symbolsOf, config);
   const renames = new Map<string, Map<string, string>>();
@@ -217,8 +214,7 @@ function link(objects: Map<string, string>, config: ModuleConfig[]) {
       const what = lost(def.sig, u.sig);
       if (what) wrong.push(`${what}\t${name}\t${def.sig} in ${def.source}\t${u.sig} in ${u.source}`);
       const to = adapterName(name, u.sig, overlay);
-      if (!adapters.has(to))
-        adapters.set(to, adapter(name, def.sig, u.sig, { isMissing: def.source === "nothing", overlay }));
+      if (!adapters.has(to)) adapters.set(to, adapter(name, def.sig, u.sig, { overlay }));
       const list = renames.get(u.source) ?? new Map<string, string>();
       renames.set(u.source, list.set(name, to));
     }
@@ -316,6 +312,9 @@ function link(objects: Map<string, string>, config: ModuleConfig[]) {
     `${funcs.size} functions, ${symbols.size} original data symbols; ${adapters.size} adapters, ${missing.length} missing functions, ${missingData.length} missing data, ${unknown.size} table entries without code`,
   );
 
+  if (missing.length || missingData.length)
+    throw new Error(`Unresolved game symbols:\n${[...missing, ...missingData].join("\n")}`);
+
   const rsp = join(OUT, "objects.rsp");
   writeFileSync(rsp, [join(OUT, "ds.o"), join(OUT, "adapters.o"), ...objects.values()].join("\n"));
   const linked = join(OUT, "linked.wasm");
@@ -324,7 +323,6 @@ function link(objects: Map<string, string>, config: ModuleConfig[]) {
     join(LLVM, "wasm-ld"),
     [
       "--no-entry",
-      "--allow-undefined",
       "--allow-multiple-definition",
       "--export-table",
       "--growable-table",

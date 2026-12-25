@@ -9,7 +9,6 @@
 #include "Filesystem/FileIO.h"
 
 
-struct Struct_02000c9c_8;
 struct Struct_02000c9c_9;
 struct Struct_02000c9c_11;
 struct GameState_02000c9c_12;
@@ -55,22 +54,6 @@ extern "C" int GetRequestedMovie_020115a8(GameState_02000c9c_12* gameState);
 extern "C" void SetRequestedMovie_020115b4(Struct_02000c9c_13* gameState, unsigned char movie);
 extern "C" void ClearRequestedMovie_020115c0(Struct_02000c9c_14* gameState);
 extern "C" void RunGame_020d6cb4();
-extern "C" void CloseSoundEffectArchive_0205e8d4(void* manager);
-extern "C" void CloseSoundArchive_0203a950(void* manager);
-void InitializeActiveAlarmList();
-extern "C" void func_ov031_02211c50(int arg0);
-extern "C" int func_0200fb08(Struct_02000c9c_8* arg0);
-extern "C" void func_ov031_0222708c(int arg0, int arg1);
-extern "C" int func_020d6c9c();
-extern "C" void InitializeResetCommandHandler_020c983c();
-extern "C" void func_020c98f0(int arg0);
-void SetInterruptHandler(unsigned int mask, const void* handler);
-void EnableSpecificInterrupts(unsigned int mask);
-void EnableIRQInterrupts();
-extern "C" void SetVBlankInterruptEnabled_020c3864(int isEnabled);
-extern "C" void MapVRAMBanksToMainBG(int banks);
-extern "C" void SetMainDisplayAndBGMode_020c391c(int displayMode, int bgMode, int isBG03D);
-extern "C" void WaitForVBlank_020c9820();
 
 extern "C" void func_ov019_0218b5a0(void* arg0);
 extern "C" void RunErrorScreen_ov019_0218b5a8(void* gameResources);
@@ -89,7 +72,6 @@ extern "C" void InitCharaViewer_ov015_02193294(void* scene);
 extern "C" void RunCharaViewer_ov015_021934f8(void* scene);
 extern "C" void func_ov015_021933bc(void* arg0);
 
-extern "C" void HandleVBlankInterrupt_02012bd8();
 
 extern AllocatorUnion gMainHeap_02114e20;
 extern char gMusicManager_02109bf4[];
@@ -102,8 +84,6 @@ extern char data_02114ec4[];
 #define SCENE_SKIP_MEMBER_INDEX (0x7f72 - 0x6fc0)
 #define MOVIE_RETURN_FLAG_OFFSET 0x63d4
 
-#define REG_IME (*(volatile unsigned short*)0x04000208)
-#define REG_POWCNT1 (*(volatile unsigned short*)0x04000304)
 
 #define RUNTITLE() \
     do { \
@@ -299,55 +279,7 @@ extern "C" void GameMain() {
                 }
                 break;
             case 8:
-                CloseSoundEffectArchive_0205e8d4(gSoundEffectManager_02108760);
-                CloseSoundArchive_0203a950(gMusicManager_02109bf4);
-                g_touchInput.Pause();
-                LoadOverlay_020a1940(OVERLAY_ID(27));
-                LoadOverlay_020a1940(OVERLAY_ID(31));
-                REG_IME;
-                REG_IME = 0;
-                InitializeActiveAlarmList();
-                func_ov031_02211c50(2);
-                switch (func_0200fb08((Struct_02000c9c_8*)var0)) {
-                case 1:
-                    func_ov031_0222708c(1, 0);
-                    break;
-                case 2:
-                    func_ov031_0222708c(2, 0);
-                    break;
-                case 3:
-                    func_ov031_0222708c(3, 0);
-                    break;
-                case 4:
-                    func_ov031_0222708c(4, 0);
-                    break;
-                case 5:
-                    func_ov031_0222708c(5, 0);
-                    break;
-                default:
-                    func_ov031_0222708c(1, 0);
-                    break;
-                }
-                func_020d6c9c();
-                InitializeResetCommandHandler_020c983c();
-                func_020c98f0(1);
-                LoadOverlay_020a1940(OVERLAY_ID(32));
-                g_touchInput.Unpause();
-                InitMusicManager_0209c174((MusicManager_02000c9c_16*)gMusicManager_02109bf4);
-                OpenMusicArchive_0209c290(gMusicManager_02109bf4);
-                SetInterruptHandler(1, (const void*)HandleVBlankInterrupt_02012bd8);
-                EnableSpecificInterrupts(1);
-                func_020d6c9c();
-                EnableIRQInterrupts();
-                SetVBlankInterruptEnabled_020c3864(1);
-                MapVRAMBanksToMainBG(0x60);
-                SetMainDisplayAndBGMode_020c391c(1, 0, 0);
-                DISPCNT = (DISPCNT & ~0x1f00) | 0x100;
-                BG0CNT = (BG0CNT & 0x43) | 4;
-                BG0CNT &= ~3;
-                BG0CNT &= ~0x40;
-                REG_POWCNT1 &= ~0x8000;
-                WaitForVBlank_020c9820();
+                // There is no console Wi-Fi setup screen on the server. Return to the title.
                 SetGameMode_0200fb94((char*)var0, 6);
                 SetTitleState_02012010(var0, 1);
                 var7 = false;
