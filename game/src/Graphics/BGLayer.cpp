@@ -1,4 +1,6 @@
 #include "Graphics/BGLayer.h"
+#include "host.h"
+#include "NitroSDK/Memory.h"
 #include "NitroSDK/HWRegisters.h"
 #include "Graphics/VRAMStaging.h"
 #include "NitroSDK/Cache.h"
@@ -335,7 +337,7 @@ int BGLayer::Sprite::LoadFromBNSC(VRAMLoadProc unusedProc, const void* data, Saf
     memcpy(&unknown_6, source + 0xa, 2);
     memcpy(&bufferSize, source + 0xc, 4);
     indexBuffer = (unsigned short*)alloc->Allocate(bufferSize);
-    memcpy(indexBuffer, source + 0x10, bufferSize);
+    VectorizedInvertedMemcpy(source + 0x10, indexBuffer, bufferSize);
     return 0;
 }
 
@@ -660,30 +662,17 @@ void BGLayer::BlitSpriteToBuffer(unsigned short *destIdxBuffer, const Sprite *ob
 
     unsigned short* writePtr = destIdxBuffer + destTileY * 32 + destTileX;
 
-    if (palette != 0xffff)
-    {
-        for (unsigned short y = 0; y < height; y++)
-        {
-            for (unsigned short x = 0; x < width; x++)
-            {
-                writePtr[x] = readPtr[x] & 0xfff;
-                writePtr[x] |= (unsigned short)(palette << 12);
-            }
-            readPtr += sourceW;
-            writePtr += 32;
+    // The source is a rectangular selection from a ROM tile map.
+    // Keep each clipped row's origin even when the palette changes.
+    for (short y = 0; y < height; y++) {
+        if (width > 0) host_copy(readPtr, writePtr, width * sizeof(*readPtr));
+        for (short x = 0; x < width; x++) {
+            unsigned short entry = readPtr[x];
+            if (palette != 0xffff) entry = (entry & 0x0fff) | (palette << 12);
+            writePtr[x] = entry;
         }
-    }
-    else
-    {
-        for (unsigned short y = 0; y < height; y++)
-        {
-            for (unsigned short x = 0; x < width; x++)
-            {
-                writePtr[x] = readPtr[x];
-            }
-            readPtr += sourceW;
-            writePtr += 32;
-        }
+        readPtr += sourceW;
+        writePtr += 32;
     }
 }
 

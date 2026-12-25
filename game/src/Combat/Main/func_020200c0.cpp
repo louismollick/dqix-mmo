@@ -1,3 +1,4 @@
+#include "NitroSDK/Memory.h"
 #include <globaldefs.h>
 #include <GameState/GameState.h>
 #include "Combat/CombatantRecovery.h"
@@ -85,7 +86,7 @@ extern "C" ARM void DrawPartyMemberPanelText_020200c0(int partyMemberIndex, int 
     Struct_020200c0_6* messageWindow = GetMessageWindow_020421a0();
     void* characterData = messageWindow->pWorkBuffer_60_;
     if (characterData == NULL) return;
-    memcpy(characterData, (void*)0x06600000, 0x800);
+    VectorizedInvertedMemcpy((void*)0x06600000, characterData, 0x800);
 
     Struct_020200c0_3 rects;
     func_02020520(&rects);

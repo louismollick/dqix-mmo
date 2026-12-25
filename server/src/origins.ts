@@ -94,7 +94,13 @@ export class Origins {
         const previous = old?.start === at && old.end === at + 32 && old.offset === 0 ? old.tile : undefined;
         const fill = view.getUint8(at);
         const plain = new Uint8Array(view.buffer, view.byteOffset + at, 32).every((b) => b === fill);
-        if (!plain && !previous) continue;
+        // Nameplates and party panels draw on patterned tiles. Retain
+        // their original file positions separately from any later clip.
+        const base =
+          !plain && old && !old.tile && old.start <= at && old.end >= at + 32
+            ? { archive: old.archive, offset: old.offset + at - old.start }
+            : previous?.base;
+        if (!plain && !previous && !base) continue;
         const mark =
           typeof brush === "number"
             ? stamp(brush, left - tx, top - ty)
@@ -104,7 +110,11 @@ export class Origins {
         const stamps = !plain && previous ? previous.stamps.filter((s) => s !== mark) : [];
         if (stamps.length >= MAX_STAMPS) continue;
         stamps.push(mark);
-        const tile = { fill: !plain && previous ? previous.fill : fill, stamps };
+        const tile = {
+          fill: plain ? fill : (previous?.fill ?? 0),
+          ...(!plain && base ? { base } : {}),
+          stamps,
+        };
         this.#replace(at, at + 32, [{ start: at, end: at + 32, archive: 0, offset: 0, tile }]);
       }
   }

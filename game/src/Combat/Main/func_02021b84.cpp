@@ -1,3 +1,4 @@
+#include "NitroSDK/Memory.h"
 #include <globaldefs.h>
 #include "Filesystem/BackgroundLoader.h"
 #include "Memory/SafeAllocator.h"
@@ -150,7 +151,7 @@ extern "C" ARM void LoadTreasureMapDisplay_02021b84(Struct_02020554* subScreenDi
                 0x508
         ) = 0x2000;
         char* subOBJVRAM = (char*)0x06600000;
-        memcpy(subScreenDisplay->mapNameBackgroundTile_bf0_, subOBJVRAM + 0x2c00, 0x40);
+        VectorizedInvertedMemcpy(subOBJVRAM + 0x2c00, subScreenDisplay->mapNameBackgroundTile_bf0_, 0x40);
         func_020233b8(subScreenDisplay, 1);
         func_0203bd08();
         char* subOAMEntries = (char*)func_0203be4c() + 0x2e8;

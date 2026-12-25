@@ -16,6 +16,8 @@ import { MAX_STAMPS, type Tile, Tiles } from "./tiles.ts";
 
 /** The words that are compared at once, and the shortest piece found without an origin. */
 const BLOCK = 8;
+/** A tile starts with a repeated byte (0..255) or 32 bytes from the player's file. */
+const FROM_FILE = 256;
 /** Files with nothing to see in them. */
 const NOT_ART = /^(?:dwc\/|data\/(?:scenario|event|evspt_lv5|prm)\/)|\.(sdat|sadl|mods)$/;
 
@@ -31,7 +33,13 @@ function isAnimation(data: Uint8Array) {
 
 /** Where a span of memory came from. A zero archive uses absolute cartridge
  * offsets. Otherwise the offset is relative to that unpacked archive member. */
-export type Origin = { start: number; end: number; archive: number; offset: number; tile?: Tile };
+export type Origin = {
+  start: number;
+  end: number;
+  archive: number;
+  offset: number;
+  tile?: Tile & { base?: { archive: number; offset: number } };
+};
 
 /** Private source key for a BIOS stream in a file or in a GPC member.
  * Cartridge positions fit in 28 bits and member offsets in 24. */
@@ -175,13 +183,20 @@ export class ArtIndex {
         const length = Math.min(end, o.end) - address - from;
         const offset = o.offset + address + from - o.start;
         if (offset < 0 || offset + length > 32) continue;
-        const rendered = this.#tiles.draw(o.tile);
+        const base = o.tile.base;
+        const sources = base && this.#sources.get(base.archive);
+        const source = base && sources?.[firstEndingAfter(sources, base.offset)];
+        const start = source && base ? base.offset - source.start : 0;
+        if (base && (!source || start < 0 || start + 32 > source.part.size)) continue;
+        const pixels = source ? new Uint8Array(art.buffer, source.part.at * 4 + start, 32) : undefined;
+        const rendered = this.#tiles.draw(o.tile, pixels);
         if (!rendered.subarray(offset, offset + length).every((b, i) => b === bytes[from + i])) continue;
         gap(from);
         out.number(1); // zero-length ROM reference marks a generated tile
         out.number(offset);
         out.number(length);
-        out.number(o.tile.fill);
+        out.number(source ? FROM_FILE : o.tile.fill);
+        if (source) this.#location(out, source.part, start);
         out.number(o.tile.stamps.length);
         for (const mark of o.tile.stamps) out.number(mark);
         sent = from + length;
@@ -218,6 +233,10 @@ export class ArtIndex {
 
   #reference(out: Writer, part: Part, offset: number, length: number) {
     out.number(length * 2 + 1);
+    this.#location(out, part, offset);
+  }
+
+  #location(out: Writer, part: Part, offset: number) {
     out.number(part.file);
     out.number(part.member);
     out.number(part.part);
@@ -328,34 +347,37 @@ export class ArtReader {
       if (head === 1) {
         const start = from.number(),
           length = from.number(),
-          fill = from.number(),
-          count = from.number();
+          fill = from.number();
+        const base = fill === FROM_FILE ? this.#piece(from, 32) : undefined;
+        const count = from.number();
         if (
           !length ||
           at + length > bytes ||
           start + length > 32 ||
-          fill > 255 ||
+          fill > FROM_FILE ||
           !count ||
           count > MAX_STAMPS
         )
           throw new Error("Invalid tile");
         const stamps = Array.from({ length: count }, () => from.number());
-        out.set(this.#tiles.draw({ fill, stamps }).subarray(start, start + length), at);
+        out.set(this.#tiles.draw({ fill, stamps }, base).subarray(start, start + length), at);
         at += length;
         continue;
       }
       const length = head >>> 1;
       if (!length || at + length > bytes) throw new Error("Invalid art length");
-      if (head & 1) {
-        const part = this.#member(from.number(), from.number())[from.number()];
-        const start = from.number();
-        if (!part || isAnimation(part) || start + length > part.length)
-          throw new Error("a piece of art that isn't in the ROM");
-        out.set(part.subarray(start, start + length), at);
-      } else out.set(from.data(length), at);
+      out.set(head & 1 ? this.#piece(from, length) : from.data(length), at);
       at += length;
     }
     return out;
+  }
+
+  #piece(from: Reader, length: number) {
+    const part = this.#member(from.number(), from.number())[from.number()];
+    const start = from.number();
+    if (!part || isAnimation(part) || start + length > part.length)
+      throw new Error("a piece of art that isn't in the ROM");
+    return part.subarray(start, start + length);
   }
 
   #member(file: number, member: number): Uint8Array[] {

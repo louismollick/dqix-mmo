@@ -188,7 +188,7 @@ extern "C" ARM void LoadZoneMapDisplay_02021578(Struct_02020554* subScreenDispla
         if (loader->GetTaskStatus(subScreenDisplay->minimapSpriteLoadTaskId_9cc_) == 0) return;
         LoadMinimapSprites_02020aec(subScreenDisplay, &subScreenDisplay->minimapSpriteLoadTaskId_9cc_, allocator);
         char* subObjVRAM = (char*)0x6600000;
-        memcpy(subScreenDisplay->mapNameBackgroundTile_bf0_, subObjVRAM + 0x2c20, 0x40);
+        VectorizedInvertedMemcpy(subObjVRAM + 0x2c20, subScreenDisplay->mapNameBackgroundTile_bf0_, 0x40);
         UploadMapNamePlate_02023330(subScreenDisplay, 1);
         DrawAllPartyMemberPanelTexts_02020aa0(subScreenDisplay);
         subScreenDisplay->step_9c2_ = subScreenDisplay->step_9c2_ + 1;

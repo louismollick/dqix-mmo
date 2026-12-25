@@ -1,3 +1,4 @@
+#include "NitroSDK/Memory.h"
 #include <globaldefs.h>
 #include "std_library_functions.h"
 #include "NitroSDK/Cache.h"
@@ -17,7 +18,7 @@ extern "C" ARM int UploadMapNamePlate_02023330(void* subScreenDisplay, int isWai
     int tileSize = 0x40;
     while (i < 0x12)
     {
-        memcpy((char*)tileBuffer + tileOffset, (char*)subScreenDisplay + 0xbf0, tileSize);
+        VectorizedInvertedMemcpy((char*)subScreenDisplay + 0xbf0, (char*)tileBuffer + tileOffset, tileSize);
         tileOffset += 0x40;
         i++;
     }

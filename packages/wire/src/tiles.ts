@@ -35,8 +35,10 @@ export class Tiles {
   #borders?: Uint8Array;
   constructor(private readonly rom: Rom) {}
 
-  draw({ fill, stamps }: Tile) {
-    const tile = new Uint8Array(32).fill(fill);
+  draw({ fill, stamps }: Tile, base?: Uint8Array) {
+    const tile = new Uint8Array(32);
+    if (base) tile.set(base);
+    else tile.fill(fill);
     for (const mark of stamps) {
       if (mark >>> 16 === RECT >>> 16) {
         const left = (mark >> 4) & 7,

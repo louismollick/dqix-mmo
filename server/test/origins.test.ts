@@ -411,3 +411,54 @@ test.skipIf(!debug)("partial fills and lines crossing tiles survive copies witho
     expect(() => tiles.draw({ fill: 0, stamps: [mark] })).toThrow();
   }
 });
+
+test("lettering on a patterned panel uses the original file, including after a partial copy", () => {
+  const rom = fixture();
+  rom.paths.set("data/panel", 2);
+  rom.files.push({ id: 2, start: 720, end: 800 });
+  const panel = rom.file(2);
+  for (let i = 0; i < panel.length; i++) panel[i] = i + 1;
+  const art = new ArtIndex(rom),
+    reader = new ArtReader(rom);
+  const marks = new Origins(),
+    pixels = new Uint8Array(512),
+    view = new DataView(pixels.buffer);
+  const pattern = panel.slice(9, 41);
+  pixels.set(pattern, 256);
+  marks.read(256, 32, 729);
+  view.setUint32(8, 256, true);
+  view.setUint16(0xa8, 1, true);
+  view.setUint16(0xaa, 1, true);
+  marks.paint(view, 0, 2, 1, { colour: 4 }, 4, 2, true);
+  pixels.fill(0x44, 261, 263);
+  pixels.fill(0x44, 265, 267);
+  marks.paint(view, 0, 4, 2, { colour: 8 }, 2, 1, true);
+  pixels[266] = 0x88;
+  const out = new Writer();
+  for (const offset of [0, 3]) {
+    const size = offset ? 20 : 32;
+    pixels.copyWithin(320, 256 + offset, 256 + offset + size);
+    marks.copy(256 + offset, 320, size);
+    out.clear();
+    art.upload(out, new Uint32Array(pixels.buffer, 320, size / 4), 320, marks.ranges);
+    const p = new Reader(out.bytes);
+    expect(Array.from({ length: 9 }, () => p.number())).toEqual([1, offset, size, 256, 2, 0, 0, 9, 2]);
+    expect(reader.read(new Reader(out.bytes), size)).toEqual(pixels.slice(320, 320 + size));
+    expect(panel.slice(9, 41)).toEqual(pattern);
+  }
+  // A different byte at the same address invalidates the candidate.
+  pixels[321] = 0x77;
+  out.clear();
+  art.upload(out, new Uint32Array(pixels.buffer, 320, 5), 320, marks.ranges);
+  expect(new Reader(out.bytes).number()).not.toBe(1);
+  expect(reader.read(new Reader(out.bytes), 20)).toEqual(pixels.slice(320, 340));
+  for (const [file, start] of [
+    [2, 49],
+    [0, 0],
+    [12, 0],
+  ]) {
+    out.clear();
+    for (const n of [1, 0, 32, 256, file, 0, 0, start, 1, rectangle(0, 0, 0, 1, 1)]) out.number(n ?? 0);
+    expect(() => reader.read(new Reader(out.bytes), 32)).toThrow();
+  }
+});
