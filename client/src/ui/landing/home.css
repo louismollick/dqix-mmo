@@ -1,0 +1,199 @@
+.landing {
+  position: relative;
+  isolation: isolate;
+  min-height: max(580px, 100dvh);
+  padding: 10px 4% 12px;
+  display: grid;
+  grid-template-rows: auto auto 1fr auto auto;
+  font-size: clamp(14px, 1.4vw, 18px);
+  font-weight: 750;
+}
+.landing nav button,
+.landing-footer a {
+  min-height: 36px;
+  display: grid;
+  align-items: center;
+}
+.landing :is(a, button):hover,
+.landing-footer a:hover {
+  color: var(--color-gold);
+}
+.wordmark {
+  font-size: min(7vw, 11.2vh, 114px);
+  letter-spacing: 1px;
+  text-shadow:
+    2px 0 #3b2412,
+    -2px 0 #3b2412,
+    0 2px #3b2412,
+    0 -2px #3b2412,
+    4px 4px #3b2412;
+}
+.landing .wordmark {
+  margin-top: 1vh;
+}
+/* Keep the party in frame and the captured Menu behind the top fade. */
+.field {
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+  background:
+    radial-gradient(ellipse 25% 19% at 86% 18%, black 40%, transparent),
+    linear-gradient(black 1%, #000e 13%, transparent 29%, transparent 54%, black 76%),
+    url(/landing/party.jpg) 59% top / auto 111% no-repeat;
+}
+.field .status,
+.field .chart {
+  position: absolute;
+  top: 11%;
+  font-weight: 850;
+}
+.field .status {
+  left: 3%;
+  width: clamp(128px, 16.7vw, 230px);
+  padding: 0.5em 0.8em;
+  font-size: clamp(12px, 1.3vw, 17px);
+}
+.field .chart {
+  right: 3%;
+  width: min(13vw, 21vh);
+  border-radius: 50%;
+}
+.launch {
+  text-align: center;
+  margin-bottom: 2vh;
+  align-self: end;
+}
+.launch > p {
+  font:
+    400 min(3.35vw, 5.3vh, 52px) / 1.05 "Bree Serif",
+    serif;
+  margin: 0 auto 16px;
+  text-wrap: balance;
+  text-shadow: 0 2px 6px black;
+}
+.launch label {
+  font-size: clamp(19px, 5.9vw, 25px);
+}
+.landing-footer {
+  font-size: 14px;
+  font-weight: 800;
+}
+.landing-footer span {
+  margin-right: auto;
+}
+@media (min-aspect-ratio: 17 / 9) {
+  .field {
+    background-size: auto, auto, cover;
+    background-position:
+      center,
+      center,
+      59% 31%;
+  }
+}
+@media (max-aspect-ratio: 1 / 1), (max-width: 680px) {
+  .landing {
+    min-height: max(568px, 100dvh);
+    padding: 10px 4.6% 6px;
+  }
+  .wordmark {
+    font-size: min(12.5vw, 7.5vh, 80px);
+  }
+  .landing .wordmark {
+    margin-top: clamp(0px, calc(10vh - 56px), 3.3vh);
+  }
+  .field {
+    background:
+      radial-gradient(ellipse 32% 10% at 96% 27%, black 45%, transparent),
+      linear-gradient(black 19.2%, #000d 23%, transparent 30%, transparent 53%, black 70%),
+      url(/landing/party.jpg) 59% 41% / auto 53.3% no-repeat;
+  }
+  .field .status {
+    top: 18%;
+    padding: 4px 7px;
+    font-size: 12px;
+  }
+  .field .chart {
+    width: min(20vw, 12vh);
+    top: 17.5%;
+  }
+  .launch > p {
+    font-size: min(7.4vw, 4.2vh, 42px);
+    max-width: 15em;
+    margin-bottom: 19px;
+  }
+  .launch {
+    margin-bottom: 4vh;
+  }
+  .landing-footer {
+    font-size: 13px;
+  }
+  .landing-footer span {
+    text-align: center;
+    flex-basis: 100%;
+  }
+}
+
+.launch > div {
+  font-size: clamp(14px, 1.3vw, 15px);
+}
+@media (orientation: landscape) and (max-height: 579px) {
+  .landing {
+    min-height: max(320px, 100dvh);
+    padding: 0 3%;
+    grid-template-rows: auto 1fr auto auto;
+  }
+  .landing nav {
+    font-size: 12px;
+  }
+  .landing .wordmark {
+    position: absolute;
+    top: 0;
+    left: 25%;
+    right: 25%;
+    font-size: min(5.2vw, 9vh);
+  }
+  .field {
+    background:
+      radial-gradient(ellipse 29% 26% at 82% 11%, black 42%, transparent),
+      linear-gradient(black, transparent 30%, transparent 50%, black 78%),
+      url(/landing/party.jpg) 59% 42% / auto 115% no-repeat;
+  }
+  .field .status {
+    top: 14%;
+    font-size: 11px;
+    width: 120px;
+    padding: 2px 6px;
+  }
+  .field .chart {
+    width: 18vh;
+    top: 14%;
+  }
+  .launch {
+    grid-row: 3;
+    margin: 0;
+  }
+  .launch > p {
+    font-size: min(3.9vw, 5.25vh);
+    max-width: 100%;
+    margin-bottom: 5px;
+  }
+  .launch label {
+    min-height: 42px;
+    font-size: 19px;
+  }
+  .launch .error {
+    margin-top: 2px;
+  }
+  .landing-footer a {
+    min-height: 26px;
+  }
+  .landing-footer {
+    grid-row: 4;
+    font-size: 12px;
+    gap: 12px;
+  }
+  .landing-footer span {
+    flex-basis: auto;
+    margin-right: auto;
+  }
+}
