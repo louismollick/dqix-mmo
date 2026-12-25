@@ -1,5 +1,5 @@
 import type { Database } from "bun:sqlite";
-import { BUTTONS, Console, type Input, type Program } from "./console.ts";
+import { BUTTONS, Console, type Input, type Language, type Program } from "./console.ts";
 import { storable } from "./save.ts";
 
 type Record = { version: string; frame: number; checkpoint: number; state: Uint8Array; held: string };
@@ -32,12 +32,17 @@ export class Game {
     readonly program: Program,
     readonly hero: string,
     save: Uint8Array | null,
+    language: Language = 1,
   ) {
     this.#save = save;
     const record = db.query<Record, [string]>("SELECT * FROM games WHERE hero=?").get(hero);
     if (record && record.version !== program.version)
       throw new Error("this Hero needs the previous game build");
-    const game = new Console(program, { bootTime: Math.floor(Date.now() / 1000), ...(save && { save }) });
+    const game = new Console(program, {
+      language,
+      bootTime: Math.floor(Date.now() / 1000),
+      ...(save && { save }),
+    });
     this.console = game;
     if (!record) {
       boot(game);

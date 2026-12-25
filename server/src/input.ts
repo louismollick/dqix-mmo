@@ -16,6 +16,7 @@ export function parseMessage(text: string | Buffer): ClientMessage | undefined {
     return;
   }
   if (!value || typeof value !== "object" || !("type" in value)) return;
+  if (value.type === "heartbeat") return { type: "heartbeat" };
   if (value.type === "listen") return { type: "listen" };
   if (
     value.type !== "input" ||

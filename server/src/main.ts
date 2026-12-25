@@ -1,91 +1,232 @@
-/** The server, for trying the game out: everybody who connects gets a game of their own from a save file. */
-import { readFileSync } from "node:fs";
+import { mkdirSync, readdirSync } from "node:fs";
 import { ArtIndex } from "@dqix/wire/art";
-import { type ClientMessage, FRAME_MS } from "@dqix/wire/messages";
+import { FRAME_MS } from "@dqix/wire/messages";
 import { Encoder } from "@dqix/wire/stream";
 import type { ServerWebSocket } from "bun";
-import { Console, type Input, loadProgram } from "./console.ts";
+import { Accounts, openDatabase, SESSION_SECONDS } from "./accounts.ts";
+import { type Language, loadProgram, type Program } from "./console.ts";
+import { Game } from "./game.ts";
+import { Controls, parseMessage } from "./input.ts";
 import { shownBy } from "./picture.ts";
 
-const {
-  DQIX_ROM = "rom/dqix.nds",
-  DQIX_SAVES = "rom/saves",
-  DQIX_SITE = "client/dist",
-  PORT = "8080",
-} = process.env;
-const program = loadProgram(`${import.meta.dirname}/../../game/build`, DQIX_ROM);
-const art = new ArtIndex(program.rom);
+type Connection = {
+  language: Language;
+  token: string;
+  hero: string;
+  controls: Controls;
+  encoder: Encoder;
+  game?: Game;
+  listen: boolean;
+  lastMessage: number;
+  allowance: number;
+};
+type Socket = ServerWebSocket<Connection>;
 
-/** Pictures wait on our side while this much hasn't left yet, in bytes. */
-const MOST_WAITING = 64 << 10;
-
-class Session {
-  readonly game: Console;
-  readonly #encoder = new Encoder(art);
-  input: Input = { buttons: 0 };
-  inputNumber = 0;
-  frame = 0;
-  #sound: Console["sound"]["messages"] = [];
-
-  constructor(save: string | null) {
-    const bytes = save && /^[\w-]+$/.test(save) ? readFileSync(`${DQIX_SAVES}/${save}.sav`) : undefined;
-    this.game = new Console(program, {
-      bootTime: Math.floor(Date.now() / 1000),
-      ...(bytes && { save: bytes }),
-    });
-  }
-
-  listen() {
-    this.#sound = [{ type: "state", state: this.game.sound.state.driver }];
-  }
-
-  tick(socket: ServerWebSocket<Session>) {
-    this.game.frame(this.input);
-    this.frame++;
-    this.#sound.push(...this.game.sound.messages);
-    if (socket.getBufferedAmount() > MOST_WAITING) return;
-    socket.send(this.#encoder.encode(shownBy(this.game, this.frame), this.#sound, this.inputNumber), true);
-    this.#sound = [];
-  }
-}
-
-const sockets = new Set<ServerWebSocket<Session>>();
-
-Bun.serve<Session>({
-  port: Number(PORT),
-  async fetch(request, server) {
-    const { pathname, searchParams } = new URL(request.url);
-    if (pathname === "/game") {
-      const data = new Session(searchParams.get("save"));
-      return server.upgrade(request, { data }) ? undefined : new Response("not a WebSocket", { status: 400 });
-    }
-    const path = pathname === "/" ? "/index.html" : pathname;
-    const file = Bun.file(`${DQIX_SITE}${path}`);
-    return !path.includes("..") && (await file.exists())
-      ? new Response(file)
-      : new Response("", { status: 404 });
-  },
-  websocket: {
-    perMessageDeflate: { compress: "32KB", decompress: false },
-    open: (socket) => void sockets.add(socket),
-    close: (socket) => void sockets.delete(socket),
-    message(socket, text) {
-      const message: ClientMessage = JSON.parse(String(text));
-      const session = socket.data;
-      if (message.type === "listen") session.listen();
-      else {
-        session.input = { buttons: message.buttons, touch: message.touch };
-        session.inputNumber = message.number;
-      }
+const error = (status: number, message: string) => new Response(message, { status });
+const json = (value: unknown) => Response.json(value, { headers: { "Cache-Control": "no-store" } });
+const cookie = (token: string, maxAge: number, secure: boolean) =>
+  new Response(null, {
+    status: 204,
+    headers: {
+      "Set-Cookie": `session=${token}; Max-Age=${maxAge}; Path=/; HttpOnly; SameSite=Strict${secure ? "; Secure" : ""}`,
     },
-  },
-});
-console.log(`http://localhost:${PORT}`);
+  });
 
-let next = performance.now();
-function tick() {
-  for (const socket of sockets) socket.data.tick(socket);
-  next = Math.max(next + FRAME_MS, performance.now() - 100);
-  setTimeout(tick, Math.max(0, next - performance.now()));
+/** Loopback only. Public access needs the separate preview gate and a reviewed content stream. */
+export function start(
+  program: Program,
+  accounts: Accounts,
+  options: { port: number; site: string; illustration?: string; origin?: string },
+) {
+  const { site } = options;
+  const art = new ArtIndex(program.rom);
+  const sockets = new Map<string, Socket>();
+  const files = new Map([["/", `${site}/index.html`]]);
+  if (options.illustration) files.set("/landing/party.jpg", options.illustration);
+  for (const entry of readdirSync(`${site}/assets`, { withFileTypes: true }))
+    if (entry.isFile() && /\.(?:js|css|woff2|svg)$/.test(entry.name))
+      files.set(`/assets/${entry.name}`, `${site}/assets/${entry.name}`);
+
+  function detach(socket: Socket) {
+    if (sockets.get(socket.data.hero) === socket) sockets.delete(socket.data.hero);
+  }
+
+  const server = Bun.serve<Connection>({
+    hostname: "127.0.0.1",
+    port: options.port,
+    maxRequestBodySize: 512,
+    async fetch(request, server) {
+      const url = new URL(request.url);
+      const path = url.pathname;
+      const origin = options.origin ?? server.url.origin;
+      if (request.headers.get("host") !== new URL(origin).host) return error(403, "Wrong host");
+      if (request.method === "GET") {
+        const file = files.get(path);
+        if (file)
+          return new Response(Bun.file(file), {
+            headers: { "X-Content-Type-Options": "nosniff", "X-Robots-Tag": "noindex" },
+          });
+        if (path === "/api/online") return json({ count: sockets.size });
+      }
+      if ((request.method !== "GET" || path === "/game") && request.headers.get("origin") !== origin)
+        return error(403, "Wrong origin");
+      const token = new Bun.CookieMap(request.headers.get("cookie") ?? "").get("session") ?? "";
+      const secure = origin.startsWith("https:");
+      if (path === "/api/session" && request.method === "POST") {
+        const key = accounts.signIn((await request.text()).trim());
+        return key ? cookie(key, SESSION_SECONDS, secure) : error(401, "Invalid sign-in code");
+      }
+      const account = accounts.authenticate(token);
+      if (!account) return error(401, "Sign in to play");
+      if (path === "/api/session" && request.method === "DELETE") {
+        accounts.signOut(token);
+        for (const socket of sockets.values())
+          if (socket.data.token === token) {
+            detach(socket);
+            socket.close(4001, "Signed out");
+          }
+        return cookie("", 0, secure);
+      }
+      if (path === "/api/heroes") {
+        if (request.method === "GET") return json(accounts.list(account));
+        if (request.method === "POST") {
+          const created = accounts.create(account);
+          return created ? json(created) : error(409, "All four Hero slots are occupied");
+        }
+      }
+      const hero =
+        path === "/game"
+          ? url.searchParams.get("hero")
+          : /^\/api\/heroes\/([a-f0-9-]+)(?:\/save)?$/.exec(path)?.[1];
+      if (!hero) return error(404, "Not found");
+      const row = accounts.hero(account, hero);
+      if (!row) return error(404, "Hero not found");
+      if (path === "/game" && request.method === "GET") {
+        if (!sockets.has(hero) && sockets.size >= 8) return error(503, "Server full");
+        if (request.headers.get("upgrade")?.toLowerCase() !== "websocket")
+          return error(400, "Expected WebSocket");
+        const language = Number(url.searchParams.get("language") ?? 1);
+        if (language !== 1 && language !== 2 && language !== 3 && language !== 4 && language !== 5)
+          return error(400, "Unknown language");
+        const data: Connection = {
+          language,
+          token,
+          hero,
+          controls: new Controls(),
+          encoder: new Encoder(art),
+          listen: true,
+          lastMessage: Date.now(),
+          allowance: 120,
+        };
+        return server.upgrade(request, { data }) ? undefined : error(400, "Invalid upgrade");
+      }
+      if (path === `/api/heroes/${hero}/save` && request.method === "GET")
+        return row.save
+          ? new Response(new Uint8Array(row.save), {
+              headers: {
+                "Cache-Control": "no-store",
+                "Content-Disposition": "attachment; filename=hero.sav",
+              },
+            })
+          : error(404, "No save yet");
+      if (path === `/api/heroes/${hero}` && request.method === "DELETE") {
+        if (sockets.has(hero)) return error(409, "Close the game first");
+        accounts.remove(account, hero);
+        return new Response(null, { status: 204 });
+      }
+      return error(404, "Not found");
+    },
+    websocket: {
+      maxPayloadLength: 256,
+      backpressureLimit: 512 << 10,
+      closeOnBackpressureLimit: true,
+      perMessageDeflate: { compress: "32KB", decompress: false },
+      open(socket) {
+        const { hero, token } = socket.data;
+        const account = accounts.authenticate(token);
+        const row = account && accounts.hero(account, hero);
+        if (!row) return socket.close(4001, "Sign in to play");
+        const old = sockets.get(hero);
+        try {
+          socket.data.game =
+            old?.data.game ?? new Game(accounts.db, program, hero, row.save, socket.data.language);
+          sockets.set(hero, socket);
+          old?.close(4002, "Opened on another device");
+        } catch (e) {
+          console.error(e);
+          socket.close(4003, "Could not resume this Hero");
+        }
+      },
+      close: detach,
+      message(socket, text) {
+        const data = socket.data;
+        if (sockets.get(data.hero) !== socket) return;
+        const message = parseMessage(text);
+        const now = Date.now();
+        data.allowance = Math.min(120, data.allowance + (now - data.lastMessage) * 0.12) - 1;
+        data.lastMessage = now;
+        if (!message || data.allowance < 0 || (message.type === "input" && !data.controls.queue(message))) {
+          detach(socket);
+          socket.close(1008, "Invalid game input");
+        } else if (message.type === "listen") data.listen = true;
+      },
+    },
+  });
+  let next = performance.now();
+  let timer: ReturnType<typeof setTimeout>;
+  function tick() {
+    for (const socket of sockets.values()) {
+      const data = socket.data;
+      const { game, controls } = data;
+      if (!game) continue;
+      try {
+        if (
+          Date.now() - data.lastMessage > 15000 ||
+          (game.frame % 60 === 0 && !accounts.authenticate(data.token))
+        ) {
+          detach(socket);
+          socket.close(4000, "Connection expired");
+          continue;
+        }
+        if (socket.getBufferedAmount() > 65536) continue;
+        game.advance(controls.advance());
+        const sound = game.console.sound;
+        const packet = data.encoder.encode(
+          shownBy(game.console, game.frame),
+          data.listen ? [{ type: "state", state: sound.state.driver }] : sound.messages,
+          controls.number,
+        );
+        data.listen = false;
+        if (socket.send(packet, true) === 0) throw new Error("Dropped frame");
+      } catch (e) {
+        console.error(e);
+        detach(socket);
+        socket.close(4003, "Game stopped");
+      }
+    }
+    next = Math.max(next + FRAME_MS, performance.now() - 100);
+    timer = setTimeout(tick, Math.max(0, next - performance.now()));
+  }
+  tick();
+  return {
+    url: server.url,
+    async stop() {
+      clearTimeout(timer);
+      await server.stop(true);
+    },
+  };
 }
-tick();
+
+if (import.meta.main) {
+  const env = process.env;
+  mkdirSync("local", { recursive: true, mode: 0o700 });
+  const accounts = new Accounts(openDatabase(env.DQIX_DB ?? "local/preview.sqlite"));
+  const program = loadProgram(`${import.meta.dir}/../../game/build`, env.DQIX_ROM ?? "rom/dqix.nds");
+  const server = start(program, accounts, {
+    port: Number(env.PORT ?? 8080),
+    site: env.DQIX_SITE ?? "client/dist",
+    ...(env.DQIX_ILLUSTRATION && { illustration: env.DQIX_ILLUSTRATION }),
+    ...(env.DQIX_ORIGIN && { origin: env.DQIX_ORIGIN }),
+  });
+  console.log(server.url.href);
+}

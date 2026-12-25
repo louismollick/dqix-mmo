@@ -31,7 +31,7 @@ export type FromPage =
   | { type: "listen" };
 
 export type ToPage =
-  | { type: "closed"; reason: string }
+  | { type: "closed"; code: number; reason: string }
   /** Once a second: milliseconds from an input to the picture that answers it, how long pictures waited, the work each took; and what came in. */
   | { type: "feel"; answer: number; wait: number; work: number; pictures: number; kilobytes: number };
 
@@ -81,7 +81,11 @@ class Game {
     this.#socket = new WebSocket(address);
     this.#socket.binaryType = "arraybuffer";
     this.#socket.onmessage = ({ data }: MessageEvent<ArrayBuffer>) => this.#receive(new Uint8Array(data));
-    this.#socket.onclose = ({ reason }) => page.postMessage({ type: "closed", reason });
+    const heartbeat = setInterval(() => this.send({ type: "heartbeat" }), 4000);
+    this.#socket.onclose = ({ code, reason }) => {
+      clearInterval(heartbeat);
+      page.postMessage({ type: "closed", code, reason });
+    };
     requestAnimationFrame(this.#draw);
   }
 
@@ -102,6 +106,10 @@ class Game {
 
   #receive(message: Uint8Array) {
     const start = performance.now();
+    if (this.#waiting.length >= 120) {
+      this.#socket.close(4000, "Display paused");
+      return;
+    }
     const update = this.#decoder.decode(message);
     this.#clock.arrived(update.frame, performance.now());
     this.#waiting.push(update);
