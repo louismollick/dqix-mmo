@@ -193,8 +193,11 @@ export class Encoder {
       const sent = this.#sent[region] as Uint32Array;
       for (let from = next(now, sent, 0); from < now.length; ) {
         let end = Math.min(from + PIECE, now.length);
-        for (let to = next(now, sent, end); to < now.length && to - end <= PIECE; to = next(now, sent, end))
+        let to = next(now, sent, end);
+        while (to < now.length && to - end <= PIECE) {
           end = Math.min(to + PIECE, now.length);
+          to = next(now, sent, end);
+        }
         out.number(region + 1);
         out.number(from);
         out.number(end - from);
@@ -202,7 +205,7 @@ export class Encoder {
         if (isArt(address)) this.#art.upload(out, chunk, address + from * 4, shown.origins ?? []);
         else out.data(new Uint8Array(chunk.buffer, chunk.byteOffset, chunk.byteLength));
         sent.set(now.subarray(from, end), from);
-        from = next(now, sent, end);
+        from = to;
       }
     });
     out.number(0);
@@ -402,6 +405,17 @@ function asWords(bytes: Uint8Array) {
 /** The first piece from `at` on that is different, or the end. */
 function next(now: Uint32Array, sent: Uint32Array, at: number): number {
   let i = at;
+  // Skip large unchanged spans of video memory with a native byte comparison.
+  // Stop on the first changed block and locate the first changed word as usual.
+  const block = 4096;
+  if (typeof Buffer !== "undefined" && now.length - i >= block && now[i] === sent[i]) {
+    while (i + block <= now.length) {
+      const current = new Uint8Array(now.buffer, now.byteOffset + 4 * i, 4 * block);
+      const previous = new Uint8Array(sent.buffer, sent.byteOffset + 4 * i, 4 * block);
+      if (Buffer.compare(current, previous)) break;
+      i += block;
+    }
+  }
   while (i < now.length && now[i] === sent[i]) i++;
   return i < now.length ? Math.max(at, i - (i % PIECE)) : now.length;
 }

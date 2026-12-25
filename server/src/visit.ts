@@ -1,6 +1,6 @@
 import type { Database } from "bun:sqlite";
 import type { Input, Program } from "./console.ts";
-import { Game, type GameRecord } from "./game.ts";
+import { Game, type GameRecord, readSnapshot } from "./game.ts";
 import { Party } from "./party.ts";
 import { SHOP_END, SHOP_ROWS, shopWeek } from "./shop.ts";
 
@@ -145,10 +145,10 @@ export class Visit {
     const party = Party.restore(program, {
       records: visit.records,
       lastGuest: visit.departing,
-      host: Bun.zstdDecompressSync(leader.state),
-      guests: members.slice(1).map(({ slot, state, home }) => {
+      host: readSnapshot(db, leader.hero),
+      guests: members.slice(1).map(({ slot, hero, home }) => {
         if (!home) throw new Error("Missing home");
-        return { slot, state: Bun.zstdDecompressSync(state), home: Bun.zstdDecompressSync(home) };
+        return { slot, state: readSnapshot(db, hero), home: Bun.zstdDecompressSync(home) };
       }),
     });
     const games = members.map((row) => {

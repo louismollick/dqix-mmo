@@ -31,7 +31,10 @@ export function openDatabase(path: string) {
     );
     CREATE TABLE IF NOT EXISTS games (
       hero TEXT PRIMARY KEY REFERENCES heroes, version TEXT NOT NULL, frame INTEGER NOT NULL,
-      checkpoint INTEGER NOT NULL, state BLOB NOT NULL, held TEXT NOT NULL
+      checkpoint INTEGER NOT NULL, held TEXT NOT NULL
+    );
+    CREATE TABLE IF NOT EXISTS snapshots (
+      hero TEXT PRIMARY KEY REFERENCES games ON DELETE CASCADE, state BLOB NOT NULL
     );
     CREATE TABLE IF NOT EXISTS canvassed (
       hero TEXT REFERENCES heroes, player BLOB NOT NULL, PRIMARY KEY(hero,player)
@@ -57,6 +60,13 @@ export function openDatabase(path: string) {
       hero TEXT REFERENCES games, frame INTEGER, pressed TEXT NOT NULL, PRIMARY KEY(hero, frame)
     );
   `);
+  // Updating the frame counter in a row containing a full snapshot made
+  // SQLite process megabytes per player per tick, even on an idle field.
+  if (db.query("SELECT 1 FROM pragma_table_info('games') WHERE name='state'").get()) {
+    db.transaction(() => {
+      db.exec("INSERT INTO snapshots SELECT hero,state FROM games; ALTER TABLE games DROP COLUMN state");
+    })();
+  }
   return db;
 }
 

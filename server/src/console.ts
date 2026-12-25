@@ -395,8 +395,18 @@ export class Console {
     this.#next = "frame";
   }
 
+  // On the ARM Linux host, scanning untouched Wasm pages repeatedly is
+  // expensive. Give each page its own backing once, preserving its bytes.
+  // Scratch consoles never take checkpoints and stay sparse.
+  #sparse = process.platform === "linux" && process.arch === "arm64";
+
   /** Where the pieces of memory are that aren't all zeros. */
   #pieces(): number[] {
+    if (this.#sparse) {
+      for (const [from, to] of USED)
+        for (let i = from; i < to; i += 4096) this.memory[i] = this.memory[i] ?? 0;
+      this.#sparse = false;
+    }
     const pieces: number[] = [];
     for (const [from, to] of USED)
       for (let at = from; at < to; at += PIECE) {

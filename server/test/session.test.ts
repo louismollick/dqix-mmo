@@ -96,6 +96,11 @@ test.skipIf(!DQIX_ROM || !DQIX_BASE_SAVE)(
       const first = await Game.open(db, p, id, save);
       for (let i = 0; i < 803; i++) first.advance({ buttons: i >= 800 ? 32 : i % 80 < 5 ? 1 : 0 });
       const expected = first.console.state();
+      // The first preview stored the large snapshot in the hot frame row.
+      // Reopen that layout with a non-empty input journal.
+      db.exec(`ALTER TABLE games ADD COLUMN state BLOB;
+        UPDATE games SET state=(SELECT state FROM snapshots WHERE snapshots.hero=games.hero);
+        DROP TABLE snapshots`);
       db.close();
       db = openDatabase(path);
       let yielded = false;
@@ -105,6 +110,16 @@ test.skipIf(!DQIX_ROM || !DQIX_BASE_SAVE)(
       const resumed = await Game.open(db, p, id, save);
       expect(yielded).toBe(true);
       expect(resumed.frame).toBe(803);
+      expect(db.query("SELECT name FROM pragma_table_info('games') WHERE name='state'").get()).toBeNull();
+      db.exec(
+        "CREATE TEMP TRIGGER fail BEFORE INSERT ON snapshots BEGIN SELECT RAISE(ABORT,'disk error'); END",
+      );
+      expect(() => resumed.checkpoint()).toThrow("disk error");
+      db.exec("DROP TRIGGER fail");
+      const retry = await Game.open(db, p, id, save);
+      expect(Buffer.compare(retry.console.state(), expected)).toBe(0);
+      resumed.checkpoint();
+      expect(db.query("SELECT 1 FROM inputs").get()).toBeNull();
       expect(Buffer.compare(resumed.console.state(), expected)).toBe(0);
       for (let i = 0; i < 180; i++) {
         const input = { buttons: i % 20 < 4 ? 1 : 0 };
@@ -115,6 +130,8 @@ test.skipIf(!DQIX_ROM || !DQIX_BASE_SAVE)(
       await expect(Game.open(db, { ...p, version: "other" }, id, save)).rejects.toThrow(
         "previous game build",
       );
+      db.query("DELETE FROM snapshots WHERE hero=?").run(id);
+      await expect(Game.open(db, p, id, save)).rejects.toThrow("Missing game snapshot");
       const fresh = new Accounts(db).create(account.id);
       if (!fresh) throw new Error("no slot");
       const next = await Game.open(db, p, fresh.id, null);

@@ -14,9 +14,16 @@ export type GameRecord = {
   version: string;
   frame: number;
   checkpoint: number;
-  state: Uint8Array;
   held: string;
 };
+export function readSnapshot(db: Database, hero: string) {
+  const snapshot = db
+    .query<{ state: Uint8Array }, [string]>("SELECT state FROM snapshots WHERE hero=?")
+    .get(hero);
+  if (!snapshot) throw new Error("Missing game snapshot");
+  return Bun.zstdDecompressSync(snapshot.state);
+}
+
 type Change = { frame: number; pressed: string };
 
 /** Advance the title's first choice. Stop before any input can edit the Hero. */
@@ -116,12 +123,8 @@ export class Game {
     if (!record) {
       await boot(game, pause);
       db.transaction(() => {
-        db.query("INSERT INTO games VALUES (?,?,0,0,?,?)").run(
-          hero,
-          program.version,
-          Bun.zstdCompressSync(game.state(), { level: 1 }),
-          session.#pressed,
-        );
+        db.query("INSERT INTO games VALUES (?,?,0,0,?)").run(hero, program.version, session.#pressed);
+        session.#snapshot(game.state());
         // A carried-over book predates our list of exchanges. Remember
         // its guests before the player can dismiss one at the desk.
         const slot = save && resumeSlot(save);
@@ -134,7 +137,7 @@ export class Game {
       })();
       return session;
     }
-    game.restore(Bun.zstdDecompressSync(record.state));
+    game.restore(readSnapshot(db, hero));
     const replay = session.replay(record);
     for (let i = 0; i < replay.length; i++) {
       game.frame(replay.next());
@@ -171,13 +174,21 @@ export class Game {
     };
   }
 
-  /** Called within the transaction that commits the frame or membership change. */
-  checkpoint(state = this.console.state()) {
-    const result = this.db
-      .query("UPDATE games SET checkpoint=frame,state=?,held=? WHERE hero=? AND frame=?")
-      .run(Bun.zstdCompressSync(state, { level: 1 }), this.#pressed, this.hero, this.frame);
-    if (!result.changes) throw new Error("stale checkpoint");
+  #snapshot(state: Uint8Array) {
+    this.db
+      .query("INSERT OR REPLACE INTO snapshots VALUES(?,?)")
+      .run(this.hero, Bun.zstdCompressSync(state, { level: 1 }));
     this.db.query("DELETE FROM inputs WHERE hero=?").run(this.hero);
+  }
+
+  checkpoint(state = this.console.state()) {
+    this.db.transaction(() => {
+      const result = this.db
+        .query("UPDATE games SET checkpoint=frame,held=? WHERE hero=? AND frame=?")
+        .run(this.#pressed, this.hero, this.frame);
+      if (!result.changes) throw new Error("stale checkpoint");
+      this.#snapshot(state);
+    })();
   }
 
   background() {
@@ -198,10 +209,10 @@ export class Game {
     const held = JSON.stringify({ buttons: 0 });
     this.db.transaction(() => {
       const row = this.db
-        .query("UPDATE games SET frame=frame+1, checkpoint=frame+1, state=?, held=? WHERE hero=? AND frame=?")
-        .run(Bun.zstdCompressSync(state, { level: 1 }), held, this.hero, frame);
+        .query("UPDATE games SET frame=frame+1, checkpoint=frame+1, held=? WHERE hero=? AND frame=?")
+        .run(held, this.hero, frame);
       if (!row.changes) throw new Error("stale scene");
-      this.db.query("DELETE FROM inputs WHERE hero=?").run(this.hero);
+      this.#snapshot(state);
     })();
     this.console.restore(state);
     this.frame++;

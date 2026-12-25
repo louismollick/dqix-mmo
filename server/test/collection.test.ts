@@ -59,7 +59,7 @@ test("a failed frame publishes nothing and retrying the complete save earns both
     const account = accounts.provision(start);
     const hero = accounts.list(account.id)[0]?.id;
     if (!hero) throw new Error("Missing Hero");
-    db.query("INSERT INTO games VALUES (?, 'test', 0, 0, X'', '{}')").run(hero);
+    db.query("INSERT INTO games VALUES (?, 'test', 0, 0, '{}')").run(hero);
     // One copy cleared by Ann with another finder's name, one discovered by Ann.
     const copy = entry(4);
     copy[1] = 19;
