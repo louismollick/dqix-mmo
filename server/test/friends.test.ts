@@ -379,3 +379,20 @@ test("an early preview upgrade keeps the chosen Heroes and account protections",
   b.send({ type: "protect", id: a.id, mode: "allow" });
   expect(b.roster().protections).toEqual([]);
 });
+
+test("eight-character legacy codes stay out of chat and whispers without censoring ordinary words", () => {
+  const w = world(),
+    a = w.connect("A"),
+    b = w.connect("B");
+  w.db.query("UPDATE social_cards SET code='BCDEFGHJ' WHERE hero=?").run(a.id);
+  w.restart();
+  for (const code of ["BCDEFGHJ", "BCDE-FGHJ", "B-CDEFGHJ", "bcdef-ghj", "bcde fghj", "ＢＣＤＥＦＧＨＪ"]) {
+    a.send({ type: "chat", room: "map-1", text: `code ${code}` });
+    a.send({ type: "chat", to: { id: b.id }, text: code });
+  }
+  expect(b.events.some((e) => e.type === "line")).toBe(false);
+  a.send({ type: "chat", room: "map-1", text: "treasure" });
+  expect(b.events.at(-1)).toMatchObject({ type: "line", text: "treasure" });
+  b.send({ type: "request", code: "bcde-fghj" });
+  expect(a.roster().friends[0]?.state).toBe("incoming");
+});

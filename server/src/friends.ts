@@ -77,6 +77,20 @@ export class Friends {
     return code;
   }
 
+  // Old codes can be ordinary eight-letter words. Match only issued codes
+  // so players can still talk about monsters, treasure and equipment.
+  includesCode(text: string) {
+    const line = text
+      .normalize("NFKC")
+      .replace(/\p{Cf}/gu, "")
+      .toUpperCase();
+    const candidates = /\b(?=([A-HJ-NP-Z2-9](?:[ -]?[A-HJ-NP-Z2-9]){7})\b)/g;
+    for (const [, code] of line.matchAll(candidates))
+      if (code && this.db.query("SELECT 1 FROM social_cards WHERE code=?").get(code.replace(/[ -]/g, "")))
+        return true;
+    return false;
+  }
+
   audience(account: string) {
     return (
       this.db

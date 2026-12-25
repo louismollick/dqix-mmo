@@ -9,13 +9,14 @@ type Props = {
 export function FriendCode({ roster, send }: Props) {
   const [code, setCode] = useState("");
   const [replace, setReplace] = useState(false);
+  const half = roster.code.length / 2;
   if (!roster.code) return <p>Choose a Hero name first.</p>;
   return (
     <div className="mt-1 border-t border-white/25 pt-1">
       <div className="flex flex-wrap items-center gap-x-3">
         Your code
         <span className="select-all font-mono text-gold">
-          {roster.code.slice(0, 5)}-{roster.code.slice(5)}
+          {roster.code.slice(0, half)}-{roster.code.slice(half)}
         </span>
         {replace ? (
           <>

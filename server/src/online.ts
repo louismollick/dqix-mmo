@@ -289,7 +289,7 @@ export class Online {
       if (!action.accept) return notice(ask.from, `${from.name} declined.`);
       return ask.kind === "invite" ? this.#join(ask.from, socket) : this.#join(socket, ask.from);
     }
-    if (action.type === "chat" && personalDetails(action.text))
+    if (action.type === "chat" && (personalDetails(action.text) || this.#friends.includesCode(action.text)))
       return notice(socket, "Keep personal and contact details out of chat.");
     if (action.type === "chat" && "room" in action) {
       if (action.room !== room(socket)) return notice(socket, "Chat changed. Your message wasn’t sent.");
