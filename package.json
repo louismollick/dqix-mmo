@@ -6,12 +6,14 @@
     "game",
     "server",
     "client",
-    "packages/*"
+    "packages/*",
+    "e2e"
   ],
   "scripts": {
     "setup": "git config core.hooksPath .githooks",
     "check": "biome check . && bun run --filter '*' typecheck && bun test",
-    "fix": "biome check --write ."
+    "fix": "biome check --write .",
+    "e2e": "bun test --timeout 300000 ./e2e/journeys.ts"
   },
   "devDependencies": {
     "@biomejs/biome": "2.6.9",

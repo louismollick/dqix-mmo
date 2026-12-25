@@ -1,0 +1,12 @@
+{
+  "name": "@dqix/e2e",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "@dqix/server": "workspace:*",
+    "playwright-core": "1.65.1"
+  },
+  "scripts": {
+    "typecheck": "tsc -p ."
+  }
+}

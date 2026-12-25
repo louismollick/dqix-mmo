@@ -28,11 +28,35 @@ bun server/src/provision.ts
 bun server/src/main.ts
 ```
 
-Provisioning prints a private sign-in code. Run it once per test account, optionally passing a local 64 KiB save path as its only argument. Keep the code out of logs. Open http://127.0.0.1:8080, select a matching ROM or zip and enter the code. The browser validates the file locally and keeps it in origin-private storage. Clearing site data removes the local ROM and sign-in cookie. The server keeps the Heroes.
+Provisioning prints a private sign-in code. Run it once per test account, optionally passing a local 64 KiB save path as its only argument. Keep the code out of logs. Open http://127.0.0.1:8080, select a matching ROM or zip and enter the code. The browser validates the file locally and keeps it in origin-private storage when available. If private browsing blocks storage, select the unzipped ROM again after a reload to resume your Hero. Clearing site data removes the local ROM and sign-in cookie. The server keeps the Heroes.
 
 To enable DQVC, set `DQIX_SHOP` to an external JSON file with 52 weekly sales, starting on the Friday of 16 July 2010 at 08:00 UTC. Each sale contains at least six distinct `[item ID, quantity, price]` rows. Keep this numeric schedule outside Git. Changing it changes the checkpoint version. Without a schedule, the preview has no weekly refresh.
 
 For the optional Japanese reader, set `DQIX_DICTIONARIES` to a directory outside the checkout. Place Yomitan-format releases of Jitendex, English KANJIDIC, JPDB v2.2 kana frequency and JPDB Kanji there as `0.zip` through `3.zip`, in that order. The server requires sign-in for these four downloads. Review the dictionary terms before offering them to other people.
+
+## Local browser checks
+
+Build the game and client first. Set `DQIX_ROM` and `DQIX_PARTY_SAVES` to absolute paths outside Git. These checks use the single-Hero church saves from the multiplayer tests. Put `f0.sav` and `f1.sav` together in Western Stornway with different names and access to Visits. Use `t0.sav` for a Hero in Stornway town with room to walk left. The capacity test also uses `f2.sav` and `f3.sav` with three or more players.
+
+```sh
+e2e/node_modules/.bin/playwright-core install chromium webkit
+bun run e2e
+E2E_BROWSER=webkit bun run e2e
+```
+
+Each scenario runs a separate loopback server and temporary database. The six cases cover creation, solo combat, recovery, chat, a two-player Visit and phone controls. Recovery kills the server with a menu open, then tests the downloaded save in a second account. Set `E2E_SHOTS` to a private directory outside the checkout for local inspection. WebKit and phone-sized windows are useful compatibility checks. Test on hardware before drawing conclusions about phone performance.
+
+Run benchmarks separately on an otherwise idle machine.
+
+```sh
+bun e2e/performance.ts 0
+bun e2e/performance.ts 80
+bun e2e/capacity.ts 4 75
+```
+
+The Chromium benchmark samples the game canvas during field play, walking, menus and a battle. The argument adds fixed round-trip delay in milliseconds to game messages. Key timings end at the first animation frame observing a changed minimap or the menu border appearing or disappearing in the captured picture. Capture adds overhead. Network jitter, packet loss and physical display latency are outside this measurement.
+
+The capacity test takes a player count (1 to 8), sample length in seconds and optionally a machine price in USD per hour. It runs separate Heroes on the same server through local WebSockets, with no browser. Compare the slowest player's update rate with the target and check server CPU and peak sampled memory. On Linux, `ps` rounds cumulative CPU time to whole seconds, so use longer samples. The price per player assumes constant occupancy and excludes bandwidth and storage.
 
 ## Play
 

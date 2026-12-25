@@ -38,6 +38,13 @@
         "vite": "^8.4.6",
       },
     },
+    "e2e": {
+      "name": "@dqix/e2e",
+      "dependencies": {
+        "@dqix/server": "workspace:*",
+        "playwright-core": "1.65.1",
+      },
+    },
     "game": {
       "name": "@dqix/game",
       "dependencies": {
@@ -96,6 +103,8 @@
     "@biomejs/cli-win32-x64": ["@biomejs/cli-win32-x64@2.6.9", "", { "os": "win32", "cpu": "x64" }, "sha512-mwarNc4GEg5JknsRaJDyJDFr4kICD7snsGM8yYFOoIHimSU1ekWNbcZ44QDa6/30fUZC9077wbBpXE8fp03aug=="],
 
     "@dqix/client": ["@dqix/client@workspace:client"],
+
+    "@dqix/e2e": ["@dqix/e2e@workspace:e2e"],
 
     "@dqix/game": ["@dqix/game@workspace:game"],
 
