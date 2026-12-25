@@ -12,6 +12,7 @@ import { Controls, parseMessage } from "./input.ts";
 import { Online } from "./online.ts";
 import { shownBy } from "./picture.ts";
 import { summarize } from "./save.ts";
+import { opening } from "./scene.ts";
 import type { Visit } from "./visit.ts";
 
 type Connection = {
@@ -22,6 +23,7 @@ type Connection = {
   encoder: Encoder;
   game?: Game;
   visit?: Visit;
+  skipping?: boolean;
   online?: boolean;
   roster?: string;
   lastSocial: number;
@@ -201,11 +203,32 @@ export function start(
         const now = Date.now();
         data.allowance = Math.min(120, data.allowance + (now - data.lastMessage) * 0.12) - 1;
         data.lastMessage = now;
+        if (message?.type === "input" && data.skipping && data.allowance >= 0) return;
         if (!message || data.allowance < 0 || (message.type === "input" && !data.controls.queue(message))) {
           detach(socket);
           socket.close(1008, "Invalid game input");
         } else if (message.type === "listen") data.listen = true;
-        else if (message.type !== "input" && message.type !== "heartbeat") {
+        else if (message.type === "skip") {
+          const game = data.game;
+          if (!game || data.skipping || data.visit || game.hasLog || opening(game.console) !== message.stage)
+            return;
+          data.skipping = true;
+          data.controls.release();
+          const active = () => sockets.get(data.hero) === socket && data.game === game && !data.visit;
+          void game
+            .skip(message.stage, active)
+            .then((committed) => {
+              if (!active()) return;
+              data.skipping = false;
+              if (committed) {
+                data.encoder.invalidateDrawing();
+                data.listen = true;
+              } else socket.send(JSON.stringify({ type: "notice", text: "Couldn’t skip this scene." }));
+            })
+            .catch((e: unknown) => {
+              if (active()) online.stop([game], e);
+            });
+        } else if (message.type !== "input" && message.type !== "heartbeat") {
           try {
             online.receive(socket, message);
           } catch (e) {
@@ -246,7 +269,7 @@ export function start(
         socket.close(4000, "Session unavailable");
         continue;
       }
-      if (!data.game) continue;
+      if (!data.game || data.skipping) continue;
       if (data.visit) groups.add(data.visit);
       if (socket.getBufferedAmount() <= 65536) ready.add(socket);
       else data.listen = true;
@@ -281,8 +304,11 @@ export function start(
       if (!game || sockets.get(data.hero) !== socket) continue;
       try {
         const sound = game.console.sound;
+        const shown = shownBy(game.console, game.frame);
+        const stage = !data.visit && opening(game.console);
+        if (stage && !game.hasLog) shown.scene.skip = stage;
         const packet = data.encoder.encode(
-          shownBy(game.console, game.frame),
+          shown,
           data.listen ? [{ type: "state", state: sound.state.driver }] : sound.messages,
           controls.number,
           data.online ? ghostsFor(game.console, otherWorlds(socket)) : [],

@@ -1,3 +1,4 @@
+import type { Opening } from "@dqix/wire/messages";
 import type { SocialEvent } from "@dqix/wire/social";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { trackKeys } from "../game/input.ts";
@@ -7,11 +8,22 @@ import { touchMode, touchPad } from "../game/touch.ts";
 import type { ToPage } from "../game/worker.ts";
 import { Chat } from "./Chat.tsx";
 import { Minimap } from "./Minimap.tsx";
+import { SkipAsk } from "./Skip.tsx";
 import { TouchControls } from "./TouchControls.tsx";
 import { Vitals } from "./Vitals.tsx";
 
 type Props = { rom: Blob; hero: string; language: number; exit: (signIn?: boolean) => void };
 export function GameView({ rom, hero, language, exit }: Props) {
+  const [asking, setAsking] = useState<Opening>();
+  const blocked = useRef(false);
+  const question = useRef<HTMLDivElement>(null);
+  const answer = useCallback(
+    (yes: boolean) => {
+      if (yes && asking) current.current?.skip(asking);
+      setAsking(undefined);
+    },
+    [asking],
+  );
   const [expired, setExpired] = useState(false);
   const [attempt, setAttempt] = useState(0);
   const [message, setMessage] = useState("Connecting…");
@@ -45,6 +57,7 @@ export function GameView({ rom, hero, language, exit }: Props) {
       if (m.type === "social") receiver.current?.(m.event);
       if (m.type === "layout") {
         failures.current = 0;
+        setAsking((stage) => (stage === m.skip ? stage : undefined));
         setMessage("");
         const dpr = devicePixelRatio;
         setHud({
@@ -54,6 +67,7 @@ export function GameView({ rom, hero, language, exit }: Props) {
       }
       if (m.type !== "closed") return;
       closed = true;
+      setAsking(undefined);
       game.stop();
       if (m.code === 1006 || m.code === 4000 || m.code === 1001) {
         setMessage("Reconnecting…");
@@ -116,7 +130,10 @@ export function GameView({ rom, hero, language, exit }: Props) {
         if (Math.abs(ly) > Math.abs(lx) * 0.414) buttons |= ly < 0 ? 64 : 128;
       }
       if (Math.abs(rx) > 15000) buttons |= rx < 0 ? 512 : 256;
-      send(document.hidden ? 0 : buttons);
+      if (blocked.current) {
+        release();
+        if (!buttons && !question.current) blocked.current = false;
+      } else send(document.hidden ? 0 : buttons);
       game.flush(performance.now());
       frame = requestAnimationFrame(poll);
     }
@@ -164,6 +181,17 @@ export function GameView({ rom, hero, language, exit }: Props) {
       <div
         className={`absolute right-2 top-1 z-20 flex text-sm max-[760px]:text-xs font-bold text-white [text-shadow:0_1px_3px_black,0_0_3px_black] ${hud?.map ? "mr-[calc(var(--map-size)+8px)]" : ""} ${hud?.map && hud.layout === "menu" ? "flex-col items-end gap-1" : "gap-4 max-[760px]:gap-2"}`}
       >
+        {hud?.skip && !message && !asking && (
+          <button
+            type="button"
+            onClick={() => {
+              blocked.current = true;
+              setAsking(hud.skip);
+            }}
+          >
+            Skip
+          </button>
+        )}
         <button
           type="button"
           onClick={() => {
@@ -189,6 +217,11 @@ export function GameView({ rom, hero, language, exit }: Props) {
           Heroes
         </button>
       </div>
+      {asking && (
+        <div ref={question}>
+          <SkipAsk answer={answer} />
+        </div>
+      )}
       {message && (
         <div className="absolute inset-0 z-30 grid place-items-center bg-black/70">
           <div className="win grid gap-3 p-5 text-center" role="status">

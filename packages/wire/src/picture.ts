@@ -1,3 +1,4 @@
+import type { Opening } from "./messages.ts";
 /**
  * What the game shows at one moment, in the terms the game itself draws in:
  * the memory of the DS's two 2D chips, its textures, and the commands for its
@@ -34,6 +35,7 @@ export const DRAW_FROM_MEMORY = 0xf0;
 
 /** What the game is doing, for the client to lay its two screens out on one. */
 export type Scene = {
+  skip?: Opening;
   /** The parts of the program in memory (overlay numbers), such as BATTLE. */
   overlays: number[];
   /** The map's file name, such as "M01M12". */

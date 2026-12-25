@@ -32,6 +32,7 @@ struct HostInput
     unsigned int isTouched, touchX, touchY; // in pixels of the lower screen
     unsigned int soundPlayers; // those whose sequence hasn't ended, a bit each
     unsigned int language; // firmware language at boot: 1 English, 2 French, 3 German, 4 Italian, 5 Spanish
+    unsigned int advanceDialogue; // server-only, never supplies keys to choices or battles
 };
 extern "C" HostInput gInput;
 void ReadInput();

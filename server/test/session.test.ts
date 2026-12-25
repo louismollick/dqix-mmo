@@ -3,9 +3,11 @@ import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Accounts, openDatabase } from "../src/accounts.ts";
-import { loadProgram } from "../src/console.ts";
+import { type Console, loadProgram } from "../src/console.ts";
 import { Game } from "../src/game.ts";
 import { Controls, parseMessage } from "../src/input.ts";
+import { opening } from "../src/scene.ts";
+import { readVitals } from "../src/vitals.ts";
 
 test("preview codes, sessions and Hero ownership", () => {
   const db = openDatabase(":memory:");
@@ -157,22 +159,7 @@ test.skipIf(!DQIX_ROM)(
       const slot = accounts.create(id);
       if (!slot) throw new Error("Missing Hero");
       const game = await Game.open(db, program, slot.id, null);
-      // Accept each appearance choice, type a name on the lower screen and confirm.
-      const points = [
-        { x: 95, y: 88 },
-        { x: 143, y: 88 },
-        { x: 143, y: 119 },
-        { x: 79, y: 88 },
-        { x: 219, y: 145 },
-      ];
-      for (let i = 0; i < 2000; i++) {
-        const point = points[Math.floor((i - 820) / 40)];
-        const confirm = (i >= 400 && i < 820 && i % 60 < 4) || (i >= 1100 && i < 1105);
-        game.advance({
-          buttons: confirm ? 1 : 0,
-          ...(point && i % 40 >= 20 && i % 40 < 25 ? { touch: point } : {}),
-        });
-      }
+      createHero(game);
       expect(accounts.list(id)[0]).toMatchObject({
         id: slot.id,
         downloadable: false,
@@ -186,4 +173,92 @@ test.skipIf(!DQIX_ROM)(
     }
   },
   20000,
+);
+
+function createHero(game: Game) {
+  // Accept each appearance choice, type a name on the lower screen and confirm.
+  const points = [
+    { x: 95, y: 88 },
+    { x: 143, y: 88 },
+    { x: 143, y: 119 },
+    { x: 79, y: 88 },
+    { x: 219, y: 145 },
+  ];
+  for (let i = 0; i < 2000; i++) {
+    const point = points[Math.floor((i - 820) / 40)];
+    const confirm = (i >= 400 && i < 820 && i % 60 < 4) || (i >= 1100 && i < 1105);
+    game.advance({
+      buttons: confirm ? 1 : 0,
+      ...(point && i % 40 >= 20 && i % 40 < 25 ? { touch: point } : {}),
+    });
+  }
+}
+
+// Compare the value fields written by WriteSaveData, excluding time played,
+// and the Hero's live field position. Do not compare pointers or animation.
+function progress(c: Console) {
+  const state = 0x020f33d8;
+  const party = state + 0x2a04;
+  const word = (at: number) => c.view.getUint32(at, true);
+  const object = word(state + 8 + 4 * word(state + 0x3ac));
+  const bytes = (at: number, length: number) => c.memory.slice(at, at + length);
+  return {
+    place: c.view.getUint16(0x020fb3f0, true),
+    position: bytes(object + 0x44, 12),
+    story: bytes(state + 0x5cb0, 16),
+    flags: bytes(0x02108844, 0x333),
+    stats: bytes(state + 0x474, 0x94),
+    items: bytes(party + 0xc, 0x1c8),
+    gear: bytes(party + 0x1d4, 0xbd0),
+    gold: bytes(party + 0xf68, 8),
+    vitals: readVitals(c),
+  };
+}
+
+test.skipIf(!DQIX_ROM)(
+  "opening skips preserve the battle, field progress and restart in all five languages",
+  async () => {
+    const program = loadProgram(join(import.meta.dir, "../../game/build"), DQIX_ROM);
+    for (const language of [1, 2, 3, 4, 5] as const) {
+      const db = openDatabase(":memory:");
+      try {
+        const accounts = new Accounts(db);
+        const slot = accounts.create(accounts.provision().id);
+        if (!slot) throw new Error("Missing Hero");
+        let game = await Game.open(db, program, slot.id, null, language);
+        expect(await game.skip("before", () => true)).toBe(false);
+        createHero(game);
+        const initial = game.console.state();
+        let probes = 0;
+        expect(await game.skip("before", () => ++probes < 3)).toBe(false);
+        expect(Buffer.compare(game.console.state(), initial)).toBe(0);
+        for (const stage of ["before", "after"] as const) {
+          expect(opening(game.console)).toBe(stage);
+          const watched = game.console.copy();
+          for (let i = 0; i < 12000; i++) {
+            watched.frame({ buttons: i % 8 < 4 ? 1 : 0 });
+            if (stage === "before" ? readVitals(watched)?.battle : watched.game.party_field_ready()) break;
+          }
+          expect(await game.skip(stage, () => true)).toBe(true);
+          expect(progress(game.console)).toEqual(progress(watched));
+          expect(opening(game.console)).toBeUndefined();
+          const restored = await Game.open(db, program, slot.id, null);
+          expect(Buffer.compare(game.console.state(), restored.console.state())).toBe(0);
+          game = restored;
+          if (stage === "before") {
+            expect(readVitals(game.console)?.battle).toBe(true);
+            expect(await game.skip("after", () => true)).toBe(false);
+            for (let i = 0; i < 4000 && !opening(game.console); i++)
+              game.advance({ buttons: i % 8 < 4 ? 1 : 0 });
+          } else {
+            expect(game.console.game.party_field_ready()).toBe(1);
+            expect(progress(game.console).place).toBe(4105);
+          }
+        }
+      } finally {
+        db.close();
+      }
+    }
+  },
+  60000,
 );

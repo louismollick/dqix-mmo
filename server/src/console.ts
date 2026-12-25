@@ -258,13 +258,20 @@ export class Console {
     return pieces;
   }
 
+  copy() {
+    const copy = new Console(this.#program, { bootTime: 0 });
+    copy.restore(this.state());
+    return copy;
+  }
+
   /** Runs the game until it waits for the next frame. */
-  frame(input: Input) {
+  frame(input: Input, advanceDialogue = false) {
     const at = this.game.gInput.value;
     this.view.setUint32(at + 8, input.buttons, true);
     this.view.setUint32(at + 12, input.touch ? 1 : 0, true);
     this.view.setUint32(at + 16, input.touch?.x ?? 0, true);
     this.view.setUint32(at + 20, input.touch?.y ?? 0, true);
+    this.view.setUint32(at + 32, Number(advanceDialogue), true);
     this.sound.frame();
     this.view.setUint32(at + 24, this.sound.playing, true);
     let isNew = false;

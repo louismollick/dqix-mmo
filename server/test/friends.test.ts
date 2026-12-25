@@ -49,7 +49,13 @@ function world() {
       },
       send(action: SocialAction) {
         const message = parseMessage(JSON.stringify(action));
-        if (!message || message.type === "input" || message.type === "heartbeat" || message.type === "listen")
+        if (
+          !message ||
+          message.type === "skip" ||
+          message.type === "input" ||
+          message.type === "heartbeat" ||
+          message.type === "listen"
+        )
           throw new Error("Invalid action");
         socket.data.credit = 6;
         online.receive(socket, message);

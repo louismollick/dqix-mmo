@@ -5,7 +5,7 @@
 import { Rom } from "@dqix/rom/rom";
 import { feed } from "@dqix/sound/feed";
 import { ArtReader } from "@dqix/wire/art";
-import { type ClientMessage, FRAME_MS } from "@dqix/wire/messages";
+import { type ClientMessage, FRAME_MS, type Opening } from "@dqix/wire/messages";
 import type { SocialAction, SocialEvent } from "@dqix/wire/social";
 import { Decoder, type Update } from "@dqix/wire/stream";
 import type { PartyVitals } from "@dqix/wire/vitals";
@@ -34,11 +34,19 @@ export type FromPage =
   | { type: "size"; width: number; height: number }
   | { type: "input"; buttons: number; touch?: { x: number; y: number } }
   | { type: "social"; action: SocialAction }
+  | { type: "skip"; stage: Opening }
   | { type: "listen" };
 
 export type ToPage =
   | { type: "social"; event: SocialEvent }
-  | { type: "layout"; layout: string; party: PartyVitals | null; windows: Rect[]; map: MapImage | null }
+  | {
+      type: "layout";
+      layout: string;
+      skip: Opening | undefined;
+      party: PartyVitals | null;
+      windows: Rect[];
+      map: MapImage | null;
+    }
   | { type: "closed"; code: number; reason: string }
   /** Once a second: milliseconds from an input to the picture that answers it, how long pictures waited, the work each took; and what came in. */
   | { type: "feel"; answer: number; wait: number; work: number; pictures: number; kilobytes: number };
@@ -63,7 +71,7 @@ page.onmessage = async ({ data }: MessageEvent<FromPage>) => {
   else if (data.type === "display") started?.display(data.classic, data.touch);
   else if (data.type === "input") started?.input(data.buttons, data.touch);
   else if (data.type === "social") started?.send(data.action);
-  else started?.send({ type: "listen" });
+  else started?.send(data);
 };
 
 type Start = Extract<FromPage, { type: "start" }>;
@@ -87,6 +95,7 @@ class Game {
   #waiting: Update[] = [];
   #inputNumber = 0;
   #layout = "";
+  #skip: Opening | undefined;
   #party: PartyVitals | null = null;
   #map: MapImage | null = null;
   /** When each input that wasn't answered yet was sent. */
@@ -166,6 +175,7 @@ class Game {
         this.#renderer.draw(false);
         continue;
       }
+      this.#skip = update.scene.skip;
       this.#party = update.scene.vitals ?? null;
       this.#play(update.sound);
       this.#answered(update.input);
@@ -186,7 +196,7 @@ class Game {
       // Dialogue clears the party and place name but keeps the map.
       const map = hud && !party?.battle ? this.#renderer.minimap() : null;
       const windows = party || map ? this.#renderer.windows() : [];
-      const message = { type: "layout", layout, party, windows } as const;
+      const message = { type: "layout", layout, skip: this.#skip, party, windows } as const;
       const key = JSON.stringify(message);
       if (this.#layout !== key || this.#map !== map) {
         this.#layout = key;

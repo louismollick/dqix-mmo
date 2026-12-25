@@ -1,9 +1,11 @@
 import type { Database } from "bun:sqlite";
+import type { Opening } from "@dqix/wire/messages";
 import { packPicture, unpackPicture } from "@dqix/wire/picture";
 import { recordMaps } from "./collection.ts";
 import { BUTTONS, Console, type Input, type Language, type Program } from "./console.ts";
 import { takePicture } from "./picture.ts";
 import { hasAdventureLog, hasQuickSave, SLOT, storable, summarize } from "./save.ts";
+import { finishOpening } from "./scene.ts";
 import { readVitals } from "./vitals.ts";
 
 export type GameRecord = {
@@ -144,6 +146,28 @@ export class Game {
       .query<{ picture: Uint8Array }, [string]>("SELECT picture FROM backgrounds WHERE hero=?")
       .get(this.hero);
     return row && unpackPicture(Bun.zstdDecompressSync(row.picture));
+  }
+
+  async skip(stage: Opening, active: () => boolean) {
+    if (this.hasLog) return false;
+    const frame = this.frame;
+    const next = await finishOpening(this.console, stage, active);
+    if (!next || !active() || frame !== this.frame) return false;
+    // The entire jump is one committed action. A crash before this write
+    // resumes the last visible frame, one afterwards resumes at the boundary.
+    const state = next.state();
+    const held = JSON.stringify({ buttons: 0 });
+    this.db.transaction(() => {
+      const row = this.db
+        .query("UPDATE games SET frame=frame+1, checkpoint=frame+1, state=?, held=? WHERE hero=? AND frame=?")
+        .run(Bun.zstdCompressSync(state), held, this.hero, frame);
+      if (!row.changes) throw new Error("stale scene");
+      this.db.query("DELETE FROM inputs WHERE hero=?").run(this.hero);
+    })();
+    this.console.restore(state);
+    this.frame++;
+    this.#pressed = held;
+    return true;
   }
 
   advance(input: Input) {

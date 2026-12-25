@@ -89,6 +89,8 @@ export function parseMessage(text: string | Buffer): ClientMessage | undefined {
       if (reason) return { type: "report", id, reason };
     }
   }
+  if (value.type === "skip" && "stage" in value && (value.stage === "before" || value.stage === "after"))
+    return { type: "skip", stage: value.stage };
   if (value.type === "heartbeat") return { type: "heartbeat" };
   if (value.type === "listen") return { type: "listen" };
   if (
@@ -130,6 +132,12 @@ export class Controls {
     this.#last = press.number;
     this.#pending.push(press);
     return true;
+  }
+
+  release() {
+    this.#pending.length = 0;
+    this.#holdEdge = false;
+    this.held = { buttons: 0 };
   }
 
   advance() {
