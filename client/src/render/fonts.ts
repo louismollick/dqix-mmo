@@ -2,13 +2,15 @@
  * The game's two fonts, from the player's ROM: letters of one bit a dot, 12 rows high. They are what the
  * letters in a picture are recognised by (letters.ts).
  */
-import type { Rom } from "@dqix/rom/rom";
-
 export const ROWS = 12;
 
 export type Glyph = {
   /** The character it stands for, or "" for one no other font has (the game's own signs). */
   text: string;
+  /** How the game's texts write it: a letter, or a name in brackets. */
+  code: string;
+  /** How many dots the next letter is to the right, less one. */
+  width: number;
   /** Its columns, from the first with ink to the last: bit 0 is the top row. */
   columns: number[];
   /** Where the first of those is, from where the game puts the letter. */
@@ -23,26 +25,6 @@ export type GameFont = {
   weight: number;
   family: string;
 };
-
-/** The game's fonts, and what stands for them. First the small one of menus, then the one people speak in. */
-const FONTS = [
-  { file: "s7", family: "Nunito", weight: 600 },
-  { file: "me", family: "Merriweather", weight: 500 },
-];
-
-/** The fonts for a Renderer. The page's stylesheets must have the families (@fontsource). */
-export async function loadFonts(rom: Rom): Promise<GameFont[]> {
-  const fonts = FONTS.map(({ file, ...style }) => {
-    const [table, sheet] = [
-      rom.file(`data/pack_lv5/fi_${file}.bin`),
-      rom.file(`data/pack_lv5/fd_${file}.bin`),
-    ];
-    return { glyphs: readGlyphs(table, sheet), ...style };
-  });
-  for (const { glyphs, family, weight } of fonts)
-    await document.fonts.load(`${weight} 16px "${family}"`, glyphs.map((glyph) => glyph.text).join(""));
-  return fonts;
-}
 
 /** Reads one font's letters from its two files. */
 export function readGlyphs(table: Uint8Array, sheet: Uint8Array): Glyph[] {
@@ -71,7 +53,7 @@ export function readGlyphs(table: Uint8Array, sheet: Uint8Array): Glyph[] {
     }
     const left = Math.max(0, columns.findIndex(Boolean));
     while (columns.length && !columns[columns.length - 1]) columns.pop();
-    return { text: characterOf(name), columns: columns.slice(left), left, ink };
+    return { text: characterOf(name), code: name, width, columns: columns.slice(left), left, ink };
   });
 }
 

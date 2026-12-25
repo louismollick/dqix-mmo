@@ -1,9 +1,7 @@
-import "@fontsource/merriweather/500.css";
-import "@fontsource/nunito/600.css";
 import { Rom } from "@dqix/rom/rom";
 import { unpackPicture } from "@dqix/wire/picture";
-import { loadFonts } from "../src/render/fonts.ts";
 import { Renderer } from "../src/render/renderer.ts";
+import { loadFonts } from "../src/render/typefaces.ts";
 import { drawScreens } from "./screens.ts";
 
 const canvas = document.querySelector("canvas");
@@ -20,12 +18,14 @@ const readRom = (offset: number, length: number) => {
   return Uint8Array.from(request.responseText, (c) => c.charCodeAt(0));
 };
 
+const rom = new Rom(readRom);
 const options = new URLSearchParams(location.search);
 const renderer = new Renderer(canvas, {
   side: 43,
   mostScale: Math.min(innerWidth, innerHeight) < 500 ? 4 : 12,
   // ?letters=ds shows the game's own
-  ...(options.get("letters") !== "ds" && { fonts: await loadFonts(new Rom(readRom)) }),
+  ...(options.get("letters") !== "ds" && { fonts: await loadFonts(rom, document.fonts) }),
+  rom,
 });
 const fitCanvas = () => {
   canvas.width = Math.round(innerWidth * devicePixelRatio);

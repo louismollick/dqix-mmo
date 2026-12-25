@@ -41,7 +41,8 @@ export type Movie = {
   upper: string;
   lower: string;
   frame: number;
-  subtitle: { text: string; isLower: boolean };
+  /** With how many of its characters are to be seen yet. */
+  subtitle: { text: string; visible: number; isLower: boolean };
 };
 
 export type Picture = {
