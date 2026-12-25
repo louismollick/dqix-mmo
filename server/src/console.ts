@@ -13,6 +13,7 @@ import { type Module, readProgram } from "@dqix/rom/program";
 import { latin1, Rom } from "@dqix/rom/rom";
 import { Loader } from "@dqix/sound/load";
 import { border, letter, WINDOW_TILES } from "@dqix/wire/tiles";
+import { readMap } from "./collection.ts";
 import { Origins } from "./origins.ts";
 import { hasQuickSave, keepsRoster, resumeSlot, SLOT, storable, summarize } from "./save.ts";
 import { readSales, type Sales, SHOP, shopWeek, stock } from "./shop.ts";
@@ -387,6 +388,19 @@ export class Console {
     try {
       const source = other.#scratch();
       const card = source.game.inn_card(1);
+      // Validate the live list with the Registry rules before sharing
+      // anything from an imported save. Skip malformed or unnamed maps.
+      const list = 0x020f33d8 + 0x64f4;
+      const count = Math.min(99, source.view.getUint8(list));
+      for (let i = 0; i < count; i++) {
+        const at = list + 2 + i * 28;
+        const bytes = source.memory.subarray(at, at + 28);
+        const map = readMap(bytes);
+        if (map?.state !== "cleared" || !map.discoveredBy || !map.clearedBy) continue;
+        source.memory[card + 13] = 1;
+        source.memory.set(bytes, card + 0xc4);
+        break;
+      }
       if (!greeting) source.memory.fill(0, card + 0x1c, card + 0x90);
       copy = this.#scratch();
       copy.memory.set(source.memory.subarray(card, card + 224), copy.game.inn_card(0));

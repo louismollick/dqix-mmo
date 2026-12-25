@@ -4,7 +4,7 @@ import { packPicture, unpackPicture } from "@dqix/wire/picture";
 import { recordMaps } from "./collection.ts";
 import { BUTTONS, Console, type Guest, type Input, type Language, type Program } from "./console.ts";
 import { takePicture } from "./picture.ts";
-import { hasAdventureLog, hasQuickSave, SLOT, storable, summarize } from "./save.ts";
+import { hasAdventureLog, hasQuickSave, resumeSlot, SLOT, storable, summarize } from "./save.ts";
 import { finishOpening } from "./scene.ts";
 import { shopWeek } from "./shop.ts";
 import { readVitals } from "./vitals.ts";
@@ -88,12 +88,23 @@ export class Game {
     const session = new Game(db, game, hero, save);
     if (!record) {
       await boot(game, pause);
-      db.query("INSERT INTO games VALUES (?,?,0,0,?,?)").run(
-        hero,
-        program.version,
-        Bun.zstdCompressSync(game.state()),
-        session.#pressed,
-      );
+      db.transaction(() => {
+        db.query("INSERT INTO games VALUES (?,?,0,0,?,?)").run(
+          hero,
+          program.version,
+          Bun.zstdCompressSync(game.state()),
+          session.#pressed,
+        );
+        // A carried-over book predates our list of exchanges. Remember
+        // its guests before the player can dismiss one at the desk.
+        const slot = save && resumeSlot(save);
+        if (!save || slot === null) return;
+        const remember = db.query("INSERT OR IGNORE INTO canvassed VALUES (?,?)");
+        for (let i = 0; i < 30; i++) {
+          const at = slot + 0x3f48 + i * 232;
+          if ((save[at + 16] ?? 0) & 3) remember.run(hero, save.subarray(at + 20, at + 26));
+        }
+      })();
       return session;
     }
     game.restore(Bun.zstdDecompressSync(record.state));

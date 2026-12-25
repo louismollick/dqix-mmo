@@ -1,14 +1,11 @@
 #include "host.h"
 #include "GameState/GameState.h"
-#include "Grotto/Main/TreasureMapMetadata.h"
 
 extern "C" {
     bool party_ready(int);
     unsigned short* GetZone3D_02012fe4();
     int IsQuestersRestZone_020981e4(int, int);
     void BuildGuestRecord(void*);
-    int GetTreasureMaps_020ac760(void*);
-    unsigned char GetTreasureMapCount_02011804(GameState*);
     void ReceiveGuestRecord_ov003_02171fe8(void*, int, void*, unsigned, unsigned);
     void func_ov003_0216fb6c(char*);
     int func_02098630(void*, void*, int, int);
@@ -42,27 +39,22 @@ extern "C" unsigned char* inn_card(bool outgoing)
     int length = 0;
     while (length < 57 && greeting[length]) ++length;
     __builtin_memset(greeting + length, 0, 116 - length);
-    struct {
-        unsigned short count;
-        TreasureMapMetadata list[99];
-    } maps;
-    static_assert(sizeof(maps) == 0xad6);
-    GetTreasureMaps_020ac760(&maps);
-    int count = GetTreasureMapCount_02011804(GameState::GetInstance());
-    for (int i = 0; i < count && i < 99; ++i) {
-        auto& map = maps.list[i];
-        if (map.GetDiscoveryState() != DiscoveryState_Cleared || !map.DiscoveredBy[0] || !map.ClearedBy[0]) continue;
-        card[0xd] = 1;
-        *(TreasureMapMetadata*)(card + 0xc4) = map;
-        break;
-    }
     return card;
 }
 
 extern "C" bool inn_receive()
 {
     auto* book = inn_book();
-    if (!book || *(unsigned*)(book + 0x1b38) >= 30) return false;
+    if (!book) return false;
+    // The slot chooser checks the low two bits, but the count is
+    // rebuilt from guest numbers. Neither can be trusted on its own.
+    unsigned occupied = 0;
+    for (int i = 0; i < 30; ++i) {
+        unsigned entry = *(unsigned*)(book + i * 0xe8 + 0x10);
+        if (bool(entry & 3) != bool(entry >> 2)) return false;
+        if (entry) ++occupied;
+    }
+    if (occupied >= 30 || occupied != *(unsigned*)(book + 0x1b38)) return false;
     ReceiveGuestRecord_ov003_02171fe8(tag, 0, tag + 0x1c0, 0xe0, 0);
     if (tag[0x718] != 1) return false;
     // Keep the normal batch insertion order and defer expansion until entry.

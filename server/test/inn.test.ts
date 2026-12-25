@@ -60,6 +60,18 @@ withInn(
     expect(restored.memory.slice(book, book + 232)).toEqual(a.memory.slice(book, book + 232));
     expect(restored.canvass(card)).toBe(false);
     a.restore(before);
+    b.memory.copyWithin(map, first, first + 28);
+    b.memory[map - 2] = 1;
+    b.memory[map + 21] = 0;
+    expect(a.canvass(card)).toBe(true);
+    expect(a.view.getUint8(book + 11) >>> 7).toBe(0);
+    a.restore(before);
+    b.memory.copyWithin(map + 28, first, first + 28);
+    b.memory[map + 28 + 21] = 42;
+    b.memory[map - 2] = 2;
+    expect(a.canvass(card)).toBe(true);
+    expect(a.view.getUint8(book + 80 + 21)).toBe(42);
+    a.restore(before);
     b.memory[map - 2] = 0;
     a.view.setUint32(book + 0x1b38, 30, true);
     expect(a.canvass(card)).toBe(false);
@@ -153,6 +165,62 @@ withInn(
     } finally {
       db.close();
     }
+  },
+  15000,
+);
+
+withInn(
+  "a carried-over guest cannot return after dismissal, even with no previous server history",
+  async () => {
+    const p = loadProgram(join(import.meta.dir, "../../game/build"), DQIX_ROM);
+    const a = boot(p, save(1)),
+      b = boot(p, save(2));
+    const card = { player: b, greeting: true };
+    expect(a.canvass(card)).toBe(true);
+    const portable = a.portable(save(1));
+    if (!portable) throw new Error("Missing export");
+    const db = openDatabase(":memory:");
+    try {
+      const accounts = new Accounts(db);
+      const { id } = accounts.provision(portable);
+      const hero = accounts.list(id)[0]?.id ?? "";
+      const open = () => Game.open(db, p, hero, portable);
+      let game = await open();
+      for (let i = 0; i < 2000 && !game.console.guestbook; i++) game.advance({ buttons: i % 60 < 4 ? 1 : 0 });
+      expect(stats(game.console)).toEqual([1, 1, 1]);
+      const book = game.console.guestbook;
+      game.console.memory.fill(0, book, book + 232);
+      game.console.view.setUint32(book + 0x1b38, 0, true);
+      game.checkpoint();
+      game = await open();
+      game.advance(idle, [card]);
+      expect(stats(game.console)).toEqual([1, 0, 1]);
+    } finally {
+      db.close();
+    }
+  },
+  15000,
+);
+
+withInn(
+  "occupied slots and guest numbers must agree before the game can choose a bed",
+  () => {
+    const p = loadProgram(join(import.meta.dir, "../../game/build"), DQIX_ROM);
+    const a = boot(p, save(1)),
+      b = boot(p, save(2));
+    for (let i = 1; i <= 30; i++) {
+      b.playerId[0] = i;
+      expect(a.canvass({ player: b, greeting: true })).toBe(true);
+    }
+    expect(stats(a)).toEqual([30, 30, 30]);
+    b.playerId[0] = 31;
+    const book = a.guestbook;
+    a.view.setUint32(book + 0x1b38, 29, true);
+    const inconsistent = a.state();
+    expect(a.canvass({ player: b, greeting: true })).toBe(false);
+    expect(a.state()).toEqual(inconsistent);
+    a.view.setUint32(book + 16, 2, true);
+    expect(a.canvass({ player: b, greeting: true })).toBe(false);
   },
   15000,
 );
