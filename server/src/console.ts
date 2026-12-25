@@ -7,11 +7,12 @@
 import { createHash } from "node:crypto";
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { faces, GLYPH_SIZE, glyphOrigin } from "@dqix/rom/glyph";
+import { faces, GLYPH_SIZE, glyphOrigin, ROWS } from "@dqix/rom/glyph";
 import { PALETTE_ORIGIN, PALETTES } from "@dqix/rom/palettes";
 import { type Module, readProgram } from "@dqix/rom/program";
 import { latin1, Rom } from "@dqix/rom/rom";
 import { Loader } from "@dqix/sound/load";
+import { border, letter, WINDOW_TILES } from "@dqix/wire/tiles";
 import { Origins } from "./origins.ts";
 import { readSales, type Sales, SHOP, shopWeek, stock } from "./shop.ts";
 import { Sound } from "./sound.ts";
@@ -164,6 +165,7 @@ export class Console {
   constructor(program: Program, options: { save?: Uint8Array; bootTime: number; language?: Language }) {
     this.#program = program;
     this.sound = new Sound(program.sounds);
+    const windowTiles = Math.min(256, (program.rom.file(WINDOW_TILES).length - 16) / 32);
     const instance = new WebAssembly.Instance(program.code, {
       env: {
         host_switch: (from: number, to: number, isNew: number) =>
@@ -190,8 +192,21 @@ export class Console {
         host_lz: (src: number, dst: number, length: number) => this.origins.decompress(src, dst, length),
         host_letter: (canvas: number, glyph: number, x: number, y: number, colour: number, font: number) => {
           const index = this.#glyph(glyph, font);
-          if (index !== undefined)
-            this.origins.letter(this.view, canvas, index, this.view.getInt8(glyph + 4), x, y, colour, font);
+          if (index !== undefined && index < 256)
+            this.origins.paint(
+              this.view,
+              canvas,
+              x,
+              y,
+              letter(font, index, colour),
+              this.view.getInt8(glyph + 4),
+              ROWS,
+            );
+        },
+        host_window_tile: (canvas: number, tile: number, x: number, y: number, textWindow: number) => {
+          const index = (tile - this.view.getUint32(0x02107804, true)) / 32;
+          if (Number.isInteger(index) && index >= 0 && index < windowTiles)
+            this.origins.paint(this.view, canvas, x, y, border(index), 8, 8, !!textWindow);
         },
         host_glyph: (dst: number, glyph: number, font: number, style: number) => {
           const index = this.#glyph(glyph, font);

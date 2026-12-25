@@ -10,9 +10,9 @@ import { PALETTE_ORIGIN, PALETTES, palettes } from "@dqix/rom/palettes";
 import type { Rom } from "@dqix/rom/rom";
 import { unfold } from "@dqix/rom/unfold";
 import type { Reader, Writer } from "./bytes.ts";
-import { Letters, type LetterTile, MAX_STAMPS } from "./letters.ts";
 import { MeshIndex, readMesh } from "./meshes.ts";
 import { Movies } from "./movies.ts";
+import { MAX_STAMPS, type Tile, Tiles } from "./tiles.ts";
 
 /** The words that are compared at once, and the shortest piece found without an origin. */
 const BLOCK = 8;
@@ -31,7 +31,7 @@ function isAnimation(data: Uint8Array) {
 
 /** Where a span of memory came from. A zero archive uses absolute cartridge
  * offsets. Otherwise the offset is relative to that unpacked archive member. */
-export type Origin = { start: number; end: number; archive: number; offset: number; tile?: LetterTile };
+export type Origin = { start: number; end: number; archive: number; offset: number; tile?: Tile };
 
 /** Private source key for a BIOS stream in a file or in a GPC member.
  * Cartridge positions fit in 28 bits and member offsets in 24. */
@@ -58,7 +58,7 @@ export function firstEndingAfter(spans: readonly { end: number }[], at: number) 
 export class ArtIndex {
   readonly meshes = new MeshIndex();
   readonly movies: Movies;
-  readonly #letters: Letters;
+  readonly #tiles: Tiles;
   /** The parts' words, each part from the start of a block. */
   readonly #art: Uint32Array;
   readonly #parts: Part[] = [];
@@ -71,7 +71,7 @@ export class ArtIndex {
 
   constructor(rom: Rom) {
     this.movies = new Movies(rom);
-    this.#letters = new Letters(rom);
+    this.#tiles = new Tiles(rom);
     const found: { at: number; data: Uint8Array }[] = [];
     let at = 0;
     for (const [path, file] of rom.paths) {
@@ -175,7 +175,7 @@ export class ArtIndex {
         const length = Math.min(end, o.end) - address - from;
         const offset = o.offset + address + from - o.start;
         if (offset < 0 || offset + length > 32) continue;
-        const rendered = this.#letters.draw(o.tile);
+        const rendered = this.#tiles.draw(o.tile);
         if (!rendered.subarray(offset, offset + length).every((b, i) => b === bytes[from + i])) continue;
         gap(from);
         out.number(1); // zero-length ROM reference marks a generated tile
@@ -297,7 +297,7 @@ export class ArtIndex {
 /** Reads what ArtIndex wrote, with the player's ROM. The client's side. */
 export class ArtReader {
   readonly movies: Movies;
-  readonly #letters: Letters;
+  readonly #tiles: Tiles;
   readonly #rom: Rom;
   readonly #artFiles = new Set<number>();
   /** Files taken apart, and their unfolded members by "file/member". */
@@ -307,7 +307,7 @@ export class ArtReader {
   /** `most` is how many bytes of unfolded art to keep for the next time. */
   constructor(rom: Rom, most = 12 << 20) {
     this.movies = new Movies(rom);
-    this.#letters = new Letters(rom);
+    this.#tiles = new Tiles(rom);
     this.#rom = rom;
     for (const [path, id] of rom.paths) if (!NOT_ART.test(path)) this.#artFiles.add(id);
     this.#members = new Kept(most, (parts) => parts.reduce((sum, part) => sum + part.length, 0));
@@ -336,9 +336,9 @@ export class ArtReader {
           !count ||
           count > MAX_STAMPS
         )
-          throw new Error("Invalid letter tile");
+          throw new Error("Invalid tile");
         const stamps = Array.from({ length: count }, () => from.number());
-        out.set(this.#letters.draw({ fill, stamps }).subarray(start, start + length), at);
+        out.set(this.#tiles.draw({ fill, stamps }).subarray(start, start + length), at);
         at += length;
         continue;
       }

@@ -90,6 +90,7 @@ extern "C"
     /** Open Sellma's cached shop with this server week's stock. */
     __attribute__((import_module("env"), import_name("host_shop"))) void host_shop(void* block);
     /** A text window stamps a glyph over 8x8 tiles. */
+    __attribute__((import_module("env"), import_name("host_window_tile"))) void host_window_tile(const void* canvas, const void* tile, int x, int y, int textWindow);
     __attribute__((import_module("env"), import_name("host_letter"))) void host_letter(const void* canvas, const void* glyph, int x, int y, int colour, int font);
     /** A 16x16 message texture generated from one of the local fonts. */
     __attribute__((import_module("env"), import_name("host_glyph"))) void host_glyph(void* dst, const void* glyph, int font, int style);

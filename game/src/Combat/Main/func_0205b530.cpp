@@ -1,3 +1,4 @@
+#include "host.h"
 #include <globaldefs.h>
 struct CanvasRect_0205b1ac { int characterOffset_0_; short x_4_, y_6_, width_8_, height_a_; };
 struct Struct_0205b530 { unsigned char* pCharacterData_0_; CanvasRect_0205b1ac* pRects_4_; unsigned char rectCount_8_; };
@@ -5,6 +6,7 @@ extern "C" CanvasRect_0205b1ac* FindCanvasRect_0205b1ac(CanvasRect_0205b1ac*, un
 // USA: func_0205b530
 extern "C" ARM void func_0205b530(Struct_0205b530* arg0, unsigned char* arg1, short arg2, short arg3) {
     if (!arg1) return;
+    host_window_tile(arg0, arg1, arg2, arg3, 0);
     unsigned char* var1 = arg0->pCharacterData_0_;
     unsigned char var0 = arg0->rectCount_8_;
     CanvasRect_0205b1ac* var2 = arg0->pRects_4_;

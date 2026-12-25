@@ -261,3 +261,49 @@ test.skipIf(!program)("the initial dialogue palette is a fixed local table even 
     expect(reader.read(new Reader(out.bytes), length)).toEqual(bytes.slice(start, start + length));
   }
 });
+
+test.skipIf(!debug)("window corners and edges cross tiles, overlap and survive a checkpoint", () => {
+  if (!program) throw new Error("Missing debug program");
+  const c = new Console(program, { bootTime: 1760000000 });
+  for (let i = 0; i < 1000; i++) c.frame({ buttons: 0 });
+  const game = c.game as typeof c.game & {
+    DrawTextWindowTile_0204e1c8(
+      window: number,
+      tile: number,
+      x: number,
+      y: number,
+      width: number,
+      height: number,
+      odd: number,
+      even: number,
+    ): void;
+    GetWindowTile_020421b0(id: number): number;
+  };
+  const window = 0x02200000,
+    pixels = window + 256;
+  c.view.setUint32(window + 8, pixels, true);
+  c.view.setUint16(window + 0xa8, 4, true);
+  c.view.setUint16(window + 0xaa, 4, true);
+  c.memory.fill(0x33, pixels, pixels + 512);
+  for (const [id, x, y] of [
+    [0, 3, 5],
+    [1, 11, 5],
+    [3, 3, 13],
+  ] as const)
+    game.DrawTextWindowTile_0204e1c8(window, game.GetWindowTile_020421b0(id), x, y, 8, 8, 240, 15);
+  const resumed = new Console(program, { bootTime: 1760000000 });
+  resumed.restore(c.state());
+  const index = new ArtIndex(program.rom),
+    reader = new ArtReader(program.rom);
+  let checked = 0;
+  for (let at = pixels; at < pixels + 512; at += 32) {
+    const bytes = c.memory.slice(at, at + 32);
+    if (bytes.every((b) => b === 0x33)) continue;
+    const out = new Writer();
+    index.upload(out, new Uint32Array(bytes.buffer), at, resumed.origins.ranges);
+    expect(new Reader(out.bytes).number()).toBe(1);
+    expect(reader.read(new Reader(out.bytes), 32)).toEqual(bytes);
+    checked++;
+  }
+  expect(checked).toBeGreaterThan(2);
+});
