@@ -164,7 +164,8 @@ export function Chat({ hero, send, subscribe, compact, asking, hud, cardRef }: P
         dismiss(event.id);
         break;
       default:
-        if (event.type === "notice") pendingCard.current = null;
+        if (event.type === "notice" && event.inspection === pendingCard.current?.id)
+          pendingCard.current = null;
         if (event.type === "notice" && expanded) setFeedback(event.text);
         setLines((all) => [...all.slice(-99), event]);
         if ((touch || compact) && !open && (event.type !== "line" || event.from.id !== you)) {
@@ -334,7 +335,7 @@ export function Chat({ hero, send, subscribe, compact, asking, hud, cardRef }: P
             <button
               type="button"
               className="absolute -translate-x-1/2 -translate-y-full whitespace-nowrap px-1 pb-1 font-extrabold text-[max(11px,3vmin)] leading-tight hover:text-gold [paint-order:stroke_fill] [-webkit-text-stroke:max(2px,0.5vmin)_black]"
-              style={{ left: `${x * 100}%`, top: `${y * 100}%` }}
+              style={{ left: `${x * 100}%`, top: `max(${title ? 2.6 : 1.5}em, ${y * 100}%)` }}
               key={id}
               onClick={(e) => inspect(id, e)}
               aria-label={`Hero card for ${player.name}`}

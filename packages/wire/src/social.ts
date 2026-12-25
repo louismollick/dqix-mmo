@@ -60,6 +60,6 @@ export type SocialEvent =
       visit: (Player & { connected: boolean })[];
     }
   | { type: "line"; scope: "map" | "visit" | "whisper"; from: Player; to?: Player; text: string }
-  | { type: "notice"; text: string }
+  | { type: "notice"; text: string; inspection?: string }
   | { type: "ask"; kind: AskKind; from: Player; id: string }
   | { type: "dismiss"; id: string };

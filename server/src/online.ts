@@ -13,8 +13,8 @@ type Invitation = { from: Socket; to: Socket; kind: AskKind; expires: number };
 function send(socket: Socket, event: SocialEvent) {
   if (socket.data.online) socket.send(JSON.stringify(event));
 }
-function notice(socket: Socket, text: string) {
-  send(socket, { type: "notice", text });
+function notice(socket: Socket, text: string, inspection?: string) {
+  send(socket, { type: "notice", text, ...(inspection && { inspection }) });
 }
 
 function place(socket: Socket) {
@@ -277,13 +277,13 @@ export class Online {
     data.lastSocial = now;
     if (data.credit < 0) {
       data.credit = 0;
-      return notice(socket, "Please wait a moment.");
+      return notice(socket, "Please wait a moment.", action.type === "inspect" ? action.id : undefined);
     }
     if (action.type === "inspect") {
       const own = action.id === data.hero;
       const target = own ? socket : this.#nearby(socket).find((s) => s.data.hero === action.id);
       const card = target?.data.game?.card(own);
-      if (!card) return notice(socket, "This Hero is unavailable.");
+      if (!card) return notice(socket, "This Hero is unavailable.", action.id);
       return send(socket, { type: "card", id: action.id, ...card });
     }
     if (action.type === "continue") return this.#continue(socket, action.turn);
