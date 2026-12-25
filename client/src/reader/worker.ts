@@ -10,14 +10,30 @@ async function open() {
 }
 
 let engine: ReturnType<typeof open> | undefined;
+let refresh = false;
 self.onmessage = async ({ data, ports }: MessageEvent<Request>) => {
   const port = ports[0];
+  if (data.type === "refresh") {
+    refresh = true;
+    return;
+  }
   if (!port) return;
   try {
-    engine ??= open().catch((error) => {
-      engine = undefined;
-      throw error;
-    });
+    if (!engine || refresh) {
+      // Install a single barrier for all following lookups, including
+      // requests arriving while syncDictionaries is still running.
+      refresh = false;
+      const next = engine
+        ? engine.then(async (run) => {
+            await run({ type: "refresh" }, () => {});
+            return run;
+          })
+        : open();
+      engine = next.catch((error) => {
+        engine = undefined;
+        throw error;
+      });
+    }
     const run = await engine;
     const value = await run(data, (progress) => port.postMessage({ progress }));
     port.postMessage({ value });

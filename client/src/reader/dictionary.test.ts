@@ -89,6 +89,21 @@ test("resumes a failed download, preserves selected spans and removes all local 
   expect(await run({ type: "lookup", text, offset: 4 }, progress)).toBeNull();
 });
 
+test("a second tab can reinstall dictionaries after a removal without a stale lookup", async () => {
+  const storage = createMemoryStorage();
+  const a = await createYomitan({ storage }),
+    b = await createYomitan({ storage });
+  const run = reader(a);
+  await a.dictionaries.import({ source: files[0] });
+  await run({ type: "remove" }, progress);
+  const lookup = () => run({ type: "lookup", text, offset: 4 }, progress);
+  expect(await lookup()).toBeNull();
+  await b.dictionaries.import({ source: files[0] });
+  expect(await lookup()).toBeNull();
+  await run({ type: "refresh" }, progress);
+  expect(await lookup()).toMatchObject({ word: "食べる" });
+});
+
 const field = (value: string) => ({ value, overwriteMode: "overwrite" });
 const anki = {
   server: "https://127.0.0.1:8765/path?private=1",

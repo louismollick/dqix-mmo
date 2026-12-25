@@ -106,6 +106,10 @@ export function reader(client: Yomitan) {
   }
   return async (request: Request, progress: (message: string) => void) => {
     switch (request.type) {
+      case "refresh":
+        lines.clear();
+        await client.profile.syncDictionaries();
+        return;
       case "install":
         lines.clear();
         return install(client, progress);

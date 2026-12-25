@@ -11,6 +11,7 @@ export type Result = {
 };
 
 export type Request =
+  | { type: "refresh" }
   | { type: "install" }
   | { type: "remove" }
   | { type: "importAnki"; json: unknown }
@@ -19,6 +20,12 @@ export type Request =
   | { type: "add"; revision: string; result: Result; screenshot: Blob | null };
 
 let worker: Worker | undefined;
+
+window.addEventListener("storage", (e) => {
+  // A different tab completed an installation. Queue the refresh before
+  // a lookup can reuse this worker's old profile or segmentation cache.
+  if (e.key === "dqix.yomitan" && e.newValue === "ready") worker?.postMessage({ type: "refresh" });
+});
 
 // Each request gets a reply port so simultaneous lookups can't exchange results.
 function call<T>(request: Request, progress?: (message: string) => void): Promise<T> {
