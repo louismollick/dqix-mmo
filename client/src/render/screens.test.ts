@@ -112,3 +112,27 @@ test("resizing an open menu crops its old view evenly within the available scene
     expect(w / h).toBeCloseTo((256 + 2 * side) / 192);
   }
 });
+
+test("the guestbook fading in over the inn cannot replace its own backdrop", () => {
+  const main = new FlatPicture();
+  main.hasWorld = true;
+  const polygons = new Polygons();
+  polygons.count = 1;
+  polygons.vertexCount = 4;
+  polygons.corners.set([0, 1, 2, 3]);
+  polygons.positions.set([-96, 96, 0, 96, 96, 96, 0, 96, 96, -96, 0, 96, -96, -96, 0, 96]);
+  const shown = {
+    main,
+    second: new FlatPicture(),
+    isMainOnTop: false,
+    polygons,
+    scene: { overlays: [3], place: 50101, map: "" },
+    movie: null,
+  };
+  const layout = new Layout(43);
+  main.front.fill(1 << 24);
+  expect(layout.update(shown).keepsWorld).toBe(true);
+  main.front.fill(2 << 24);
+  main.worldWeight = 8;
+  for (let i = 0; i < 20; i++) expect(layout.update(shown).keepsWorld).toBe(false);
+});

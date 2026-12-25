@@ -43,7 +43,7 @@ withInn(
     expect(a.canvass(card)).toBe(true);
     expect(b.state()).toEqual(source);
     expect(stats(a)).toEqual([1, 1, 1]);
-    expect(a.memory.slice(book + 20, book + 26)).toEqual(b.playerId);
+    expect(a.memory.slice(book + 20, book + 26)).toEqual(b.playerId.slice());
     expect(a.view.getUint8(book + 11) >>> 7).toBe(1);
     expect(a.view.getUint8(book + 80) & 0x27).toBe(1);
     expect(a.memory.slice(book + 81, book + 108)).toEqual(b.memory.slice(first + 1, first + 28));
@@ -110,6 +110,46 @@ withInn(
       game = await open();
       game.advance(idle, guests);
       expect(stats(game.console)).toEqual([1, 0, 1]);
+    } finally {
+      db.close();
+    }
+  },
+  15000,
+);
+
+withInn(
+  "Erinn's guestbook can reconnect over the inn and release its background on exit",
+  async () => {
+    const program = loadProgram(join(import.meta.dir, "../../game/build"), DQIX_ROM);
+    const db = openDatabase(":memory:");
+    try {
+      const accounts = new Accounts(db);
+      const s = save(1);
+      const { id } = accounts.provision(s);
+      const hero = accounts.list(id)[0]?.id ?? "";
+      const open = () => Game.open(db, program, hero, s);
+      let game = await open();
+      for (let i = 0; i < 2000 && !game.console.guestbook; i++) game.advance({ buttons: i % 60 < 4 ? 1 : 0 });
+      game.advance(idle, [{ player: boot(program, save(2)), greeting: true }]);
+      for (let f = 0; f < 360; f++) {
+        const buttons =
+          f < 40
+            ? 64
+            : [60, 120, 240].some((x) => f >= x && f < x + 4)
+              ? 1
+              : [180, 210].some((x) => f >= x && f < x + 4)
+                ? 128
+                : 0;
+        game.advance({ buttons });
+      }
+      expect(game.background()?.scene.place).toBe(50101);
+      const before = game.console.state();
+      game = await open();
+      expect(game.console.state()).toEqual(before);
+      expect(game.background()?.scene.place).toBe(50101);
+      for (let i = 0; i < 600 && !game.console.guestbook; i++) game.advance({ buttons: i % 24 < 4 ? 2 : 0 });
+      expect(game.console.guestbook).toBeGreaterThan(0);
+      expect(game.background()).toBeNull();
     } finally {
       db.close();
     }

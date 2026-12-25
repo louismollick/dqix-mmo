@@ -133,7 +133,8 @@ export class Layout {
       wanted?.name === "world" &&
       shown.main.hasWorld &&
       !isFading(shown) &&
-      world.scene >= 384
+      world.scene >= 384 &&
+      visibleWorld(shown.main)
     ) {
       // rather without the game's windows: from before a menu opened. A few times a second is enough
       const { held } = this;
@@ -323,6 +324,18 @@ export class Layout {
 const NO_PARTS: FlatParts = { moved: [], moves: new Uint8Array(768), background: 0, windows: 0 };
 
 const isFading = ({ main, second }: Shown) => main.fade !== 0 || second.fade !== 0;
+
+// A full-screen page can fade over the scene several frames before
+// its polygons disappear. Don't keep the page as its own backdrop.
+function visibleWorld(main: FlatPicture) {
+  for (let y = 16; y < HEIGHT; y += 32) {
+    for (let x = 16; x < WIDTH; x += 32) {
+      const how = (main.front[y * WIDTH + x] ?? 0) >>> 24;
+      if (how & HOW.WORLD || (how & HOW.BLENDED && main.worldWeight === 16)) return true;
+    }
+  }
+  return false;
+}
 
 /** Whether at least a hundredth of a 2D picture isn't black. */
 function isLit(picture: FlatPicture): boolean {

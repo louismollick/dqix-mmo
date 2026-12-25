@@ -239,10 +239,18 @@ export class Game {
     // menu paints. Submenus can replace both screens for arbitrarily long.
     const overlay = this.console.memory[0x01ffd364];
     const writes = this.console.saveWrites;
-    return { overlay, writes };
+    return { overlay, writes, page: this.#innPage() };
   }
 
-  record(input: Input, { overlay, writes }: ReturnType<Game["beforeFrame"]>) {
+  // Erinn opens the guestbook in the field overlay. Unlike the X menu,
+  // it fades in background layer 3 over the inn without loading new code.
+  #innPage() {
+    const { view } = this.console;
+    const place = view.getUint16(0x020fb3f0, true);
+    return place >= 50101 && place <= 50523 && !!(view.getUint16(0x04000000, true) & 0x800);
+  }
+
+  record(input: Input, { overlay, writes, page }: ReturnType<Game["beforeFrame"]>) {
     this.frame++;
     const pressed = JSON.stringify(input);
     const save = this.console.save;
@@ -262,12 +270,18 @@ export class Game {
     if (pressed !== this.#pressed)
       this.db.query("INSERT INTO inputs VALUES (?,?,?)").run(this.hero, this.frame, pressed);
     const next = this.console.memory[0x01ffd364];
-    if (overlay === 3 && next === 2) {
+    const openedBook =
+      overlay === 3 &&
+      next === 3 &&
+      !page &&
+      this.#innPage() &&
+      this.console.view.getUint32(0x04000050, true) === 0x10000158;
+    if ((overlay === 3 && next === 2) || openedBook) {
       const picture = takePicture(this.console);
       this.db
         .query("INSERT OR REPLACE INTO backgrounds VALUES (?,?)")
         .run(this.hero, Bun.zstdCompressSync(packPicture(picture)));
-    } else if (overlay !== 3 && next === 3) {
+    } else if (next === 3 && (overlay !== 3 || (page && !this.#innPage()))) {
       this.db.query("DELETE FROM backgrounds WHERE hero=?").run(this.hero);
     }
     // A new Hero has a name long before the first church save. Show
