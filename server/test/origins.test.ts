@@ -874,3 +874,18 @@ test("the full local image wins over a duplicate prefix even for repeating multi
     }
   }
 });
+
+test("a longer file may match a prefix of the following tile", () => {
+  const rom = fixture();
+  const data = Uint8Array.from({ length: 64 }, (_, i) => i + 1);
+  for (const bytes of [data.slice(0, 32), data.slice(32), data.slice(0, 36)]) {
+    const id = rom.files.length,
+      start = 512 + id * 80;
+    rom.paths.set(`data/tile${id}`, id);
+    rom.files.push({ id, start, end: start + bytes.length });
+    rom.file(id).set(bytes);
+  }
+  const packet = new Writer();
+  new ArtIndex(rom).write(packet, new Uint32Array(data.buffer));
+  expect(new ArtReader(rom).read(new Reader(packet.bytes), 64)).toEqual(data);
+});

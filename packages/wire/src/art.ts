@@ -228,9 +228,12 @@ export class ArtIndex {
     this.#blocks = new Uint32Array(new SharedArrayBuffer(size * 4));
     // Padding between members is not part of either file. Including it
     // can hide a later real match with the same hash and bytes.
-    for (const part of this.#parts) {
-      const end = part.at + Math.floor(part.size / 4);
-      for (let block = part.at; block + BLOCK <= end; block += BLOCK) {
+    // Prepending in reverse order puts the longest possible run of
+    // repeated tiles in a file first.
+    for (let i = this.#parts.length - 1; i >= 0; i--) {
+      const part = this.#parts[i] as Part;
+      const count = Math.floor(part.size / (BLOCK * 4));
+      for (let block = part.at + (count - 1) * BLOCK; block >= part.at; block -= BLOCK) {
         if (isPlain(this.#art, block)) continue;
         const slot = hash(this.#art, block) & this.#mask;
         this.#links[block / BLOCK] = this.#blocks[slot] ?? 0;
@@ -395,9 +398,20 @@ export class ArtIndex {
         i++;
         continue;
       }
-      this.#plain(out, words.subarray(sent, i - match.before));
-      this.#reference(out, match.part, match.offset, (match.before + match.after) * 4);
-      i = sent = i + match.after;
+      const start = i - match.before;
+      if (start > sent) this.#plain(out, words.subarray(sent, start));
+      const overlap = Math.max(0, sent - start);
+      this.#reference(
+        out,
+        match.part,
+        match.offset + overlap * 4,
+        (match.before + match.after - overlap) * 4,
+      );
+      sent = i + match.after;
+      if (sent === words.length) return;
+      // The first file may end partway through the next tile. Search
+      // from its earliest possible start and send only its unsent tail.
+      i = sent - BLOCK + 1;
     }
     this.#plain(out, words.subarray(sent));
   }
@@ -425,12 +439,13 @@ export class ArtIndex {
         before++;
       if (best && before < best.before) continue;
       const end = part.at + Math.floor(part.size / 4);
+      if (best && before === best.before && end - found <= best.after) continue;
       let after = BLOCK;
       while (i + after < words.length && found + after < end && words[i + after] === this.#art[found + after])
         after++;
       if (!best || before > best.before || after > best.after)
         best = { part, offset: (found - before - part.at) * 4, before, after };
-      if (i - before === sent && i + after === words.length) break;
+      if (i - before <= sent && i + after === words.length) break;
     }
     return best;
   }
