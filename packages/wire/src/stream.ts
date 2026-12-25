@@ -13,7 +13,7 @@
 import type { SoundMessage } from "@dqix/sound/messages";
 import type { ArtIndex, ArtReader } from "./art.ts";
 import { Reader, Writer } from "./bytes.ts";
-import type { Ghost, ProjectedGhost } from "./ghost.ts";
+import { type Ghost, PALETTES, type ProjectedGhost } from "./ghost.ts";
 import type { MovieCue } from "./movies.ts";
 import { COMMAND_WORDS, DRAW_FROM_MEMORY, type Movie, type Picture, REGIONS, type Scene } from "./picture.ts";
 
@@ -273,11 +273,18 @@ export class Decoder {
     const frame = from.number();
     const input = from.number();
     const memory: Update["memory"] = [];
+    let previousEnd = 0;
     for (let region = from.number(); region; region = from.number()) {
-      const start = REGIONS[region - 1]?.[0];
-      if (start === undefined) throw new Error("a message about memory that isn't there");
+      const bounds = REGIONS[region - 1];
+      if (!bounds) throw new Error("Invalid display region");
+      const [start, size] = bounds;
       const address = start + from.number() * 4;
-      memory.push({ address, data: this.#art.read(from, from.number() * 4) });
+      const bytes = from.number() * 4;
+      // The encoder visits changed runs once, in ascending address order.
+      if (!bytes || address < previousEnd || address + bytes > start + size)
+        throw new Error("Invalid display span");
+      previousEnd = address + bytes;
+      memory.push({ address, data: this.#art.read(from, bytes) });
     }
     if (from.number()) {
       for (let address = from.number(); address; address = from.number())
@@ -319,6 +326,11 @@ export class Decoder {
     const assets = new Map(old);
     for (; key; key = from.number()) {
       const words = from.number();
+      if (!mesh) {
+        const offset = key - 1;
+        const end = offset < PALETTES ? PALETTES : PALETTES + 6 * 0x4000;
+        if (offset >= end || offset + words * 4 > end) throw new Error("Invalid Ghost texture span");
+      }
       if (words)
         assets.set(key - 1, mesh ? this.#art.mesh(from, words * 4) : this.#art.read(from, words * 4));
       else assets.delete(key - 1);
