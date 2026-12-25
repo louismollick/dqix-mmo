@@ -264,7 +264,7 @@ export function GameView({ rom, hero, files, language, setLanguage, exit }: Prop
       />
       <TouchControls />
       <div
-        className={`absolute z-20 flex text-sm max-[760px]:text-xs font-bold text-white [text-shadow:0_1px_3px_black,0_0_3px_black] ${toolbar} ${hud?.map && hud.layout === "menu" ? "" : "gap-4 max-[760px]:gap-2"}`}
+        className={`absolute z-20 flex text-sm max-[760px]:text-xs font-bold text-white *:[text-shadow:0_1px_2px_#000,0_0_4px_#000,0_0_1px_#000] ${toolbar} ${hud?.map && hud.layout === "menu" ? "" : "gap-4 max-[760px]:gap-2"}`}
       >
         {hud?.skip && !message && !asking && (
           <button type="button" onClick={() => hud.skip && ask(hud.skip)}>
