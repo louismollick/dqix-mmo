@@ -1,0 +1,66 @@
+import { expect, test } from "bun:test";
+import { FlatChip, WIDTH } from "./flat.ts";
+import { LetterFinder } from "./letters.ts";
+import { Memory } from "./memory.ts";
+
+function lettering() {
+  const memory = new Memory();
+  const { registers, backgrounds } = memory.main;
+  const finder = new LetterFinder([
+    {
+      family: "Test",
+      weight: 600,
+      glyphs: [{ text: "H", code: "H", width: 3, columns: [127, 8, 127], left: 0, ink: 15 }],
+    },
+  ]);
+  memory.write(0x04000304, Uint8Array.of(2, 0));
+  memory.palettes.halves[1] = 31;
+  // Same H in two independent tiles on BG1 and BG2, at (8,8).
+  for (const i of [1, 2]) {
+    registers.halves[4 + i] = i << 8;
+    backgrounds.halves[i * 1024 + 33] = i;
+    for (let y = 0; y < 7; y++) backgrounds.halves[i * 16 + y * 2] = y === 3 ? 0x111 : 0x101;
+  }
+  const fresh = () => new FlatChip(memory, memory.main, finder);
+  const render = (chip: FlatChip) => {
+    chip.draw();
+    chip.findLetters();
+    return chip.picture;
+  };
+  return { memory, registers, backgrounds, fresh, render };
+}
+
+test("removing a clipped letter restores the lower letter even on unchanged rows", () => {
+  const { memory, registers, backgrounds, fresh, render } = lettering();
+  registers.words[0] = 0x12600;
+  registers.halves[0x40 / 2] = (8 << 8) | 9;
+  registers.halves[0x44 / 2] = (8 << 8) | 15;
+  registers.halves[0x48 / 2] = 6;
+  registers.halves[0x4a / 2] = 4;
+  const chip = fresh();
+  const at = 9 * WIDTH + 10;
+  expect(render(chip).order[at]).toBe(0);
+  backgrounds.write(32, Uint8Array.of(0, 0), ++memory.now);
+  const updated = render(chip);
+  const expected = render(fresh());
+  expect(expected.order[at]).toBe(3);
+  expect(updated.order[at]).toBe(expected.order[at]);
+  expect(updated.letters).toEqual(expected.letters);
+});
+
+test("letter blending keeps both weights and only uses an enabled backdrop", () => {
+  const { registers, fresh, render } = lettering();
+  registers.words[0] = 0x10308;
+  registers.halves[4] = 1;
+  registers.halves[0x52 / 2] = 0x0608;
+  const chip = fresh();
+  for (const [targets, backdrop] of [
+    [0x2142, 0],
+    [0x0142, null],
+  ] as const) {
+    registers.halves[0x50 / 2] = targets;
+    const picture = render(chip);
+    expect(picture.letters[0]?.shown).toBe(62);
+    expect(picture.letters[0]?.blend).toEqual({ own: 8, other: 6, backdrop });
+  }
+});

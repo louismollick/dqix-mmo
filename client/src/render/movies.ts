@@ -82,7 +82,7 @@ export class Movies {
         if (count++ < visible && glyphs[glyph]?.ink)
           letters.push({
             ...{ font: TEXT.FONT, glyph, x: x + left, y, colour: WHITE },
-            ...{ shown: WHITE, outline: 0, through: 0, place: 0, isSprite: false },
+            ...{ shown: WHITE, outline: 0, place: 0, isSprite: false },
           });
         x += widthOf(glyph);
       }

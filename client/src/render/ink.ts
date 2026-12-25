@@ -133,14 +133,15 @@ export class Ink {
 
 /** The sheet all glyphs of a size are kept in: so many beside each other, and below. */
 const SHEET = { COLUMNS: 24, ROWS: 22 };
-/** Bytes of a letter: x y and cell as shorts, its colour and how much shows through it, its outline's, place, isSprite. */
-const STRIDE = 16;
+/** x, y, cell as shorts, then tint, kind, outline and backdrop with their weights. */
+const STRIDE = 20;
 
 const VERTEX = `#version 300 es
 precision highp usampler2D;
 layout(location = 0) in ivec3 letter; // x, y, cell
 layout(location = 1) in vec4 colour;
 layout(location = 2) in uvec2 kind;   // place in the order, and whether it is on a sprite
+layout(location = 4) in uvec4 under; // backdrop RGB or 255 for world only, and second weight
 layout(location = 3) in vec4 around;  // its outline's colour, and whether it has one
 uniform usampler2D moves;
 uniform bool hasMoves;
@@ -149,6 +150,7 @@ out vec2 cell;      // in the sheet, in dots
 out vec2 at;        // where it is in the DS's picture, before it moves
 flat out vec4 tint;
 flat out vec4 outline;
+flat out uvec4 backdrop;
 flat out uint place;
 flat out float moved;
 void main() {
@@ -160,6 +162,7 @@ void main() {
   moved = (which & (kind.y != 0u ? 2u : 1u)) != 0u ? side : 0.0;
   tint = colour;
   outline = around;
+  backdrop = under;
   place = kind.x;
   vec2 to = vec2(at.x + moved + side, at.y) / vec2(256.0 + 2.0 * side, 192.0);
   gl_Position = vec4(to.x * 2.0 - 1.0, 1.0 - to.y * 2.0, 0.0, 1.0);
@@ -173,6 +176,7 @@ in vec2 cell;
 in vec2 at;
 flat in vec4 tint;
 flat in vec4 outline;
+flat in uvec4 backdrop;
 flat in uint place;
 flat in float moved;
 out vec4 result;
@@ -198,7 +202,11 @@ void main() {
   // tint is 6 bits a channel in bytes
   vec3 own = outline.a > 0.0 ? mix(outline.rgb, tint.rgb, covers.r / max(covers.g, 0.01)) : tint.rgb;
   own *= 255.0 / 63.0;
-  vec3 colour = behind.a > 0.0 ? min(own * (1.0 - tint.a) + behind.rgb * tint.a, 1.0) : own;
+  vec3 colour = own;
+  if (behind.a > 0.0 || backdrop.r != 255u) {
+    vec3 other = behind.a > 0.0 ? behind.rgb : vec3(backdrop.rgb) / 63.0;
+    colour = min((own * (tint.a * 255.0) + other * float(backdrop.a)) / 16.0, 1.0);
+  }
   result = vec4(fade > 0.0 ? mix(colour, vec3(1.0), fade) : colour * (1.0 + fade), cover);
 }`;
 
@@ -226,7 +234,8 @@ export class LetterDrawer {
     gl.vertexAttribPointer(1, 4, gl.UNSIGNED_BYTE, true, STRIDE, 6);
     gl.vertexAttribIPointer(2, 2, gl.UNSIGNED_BYTE, STRIDE, 10);
     gl.vertexAttribPointer(3, 4, gl.UNSIGNED_BYTE, true, STRIDE, 12);
-    for (let i = 0; i < 4; i++) {
+    gl.vertexAttribIPointer(4, 4, gl.UNSIGNED_BYTE, STRIDE, 16);
+    for (let i = 0; i < 5; i++) {
       gl.enableVertexAttribArray(i);
       gl.vertexAttribDivisor(i, 1);
     }
@@ -248,10 +257,11 @@ export class LetterDrawer {
     const shorts = new Int16Array(bytes);
     const all = new Uint8Array(bytes);
     letters.forEach((letter, i) => {
-      shorts.set([letter.x, letter.y, this.cellOf(letter.font, letter.glyph, view.scale)], i * 8);
-      const { shown, outline, through, place, isSprite } = letter;
-      const weight = Math.round((through * 255) / 16);
-      all.set([shown, shown >> 8, shown >> 16, weight, place, isSprite ? 1 : 0], i * STRIDE + 6);
+      shorts.set([letter.x, letter.y, this.cellOf(letter.font, letter.glyph, view.scale)], i * (STRIDE / 2));
+      const { shown, outline, blend, place, isSprite } = letter;
+      const backdrop = blend?.backdrop ?? 255;
+      all.set([backdrop, backdrop >> 8, backdrop >> 16, blend?.other ?? 0], i * STRIDE + 16);
+      all.set([shown, shown >> 8, shown >> 16, blend?.own ?? 16, place, isSprite ? 1 : 0], i * STRIDE + 6);
       if (outline >= 0) all.set([outline, outline >> 8, outline >> 16, 255], i * STRIDE + 12);
     });
     gl.bindFramebuffer(gl.FRAMEBUFFER, screen.framebuffer);

@@ -45,8 +45,8 @@ export type ShownLetter = Letter & {
   shown: number;
   /** The same for its outline; -1 for none. */
   outline: number;
-  /** How much of the 3D behind it shows through: 0 to 16. */
-  through: number;
+  /** Weights out of 16. Null means blend only where the 3D is visible. */
+  blend?: { own: number; other: number; backdrop: number | null } | undefined;
   /** Where it is in `order`: it shows where that is no less. */
   place: number;
   isSprite: boolean;
@@ -158,6 +158,8 @@ export class FlatChip {
   /** On the field map, BG0 is the terrain before sprites and the paper behind it. */
   readonly mapLayer = this.backgrounds[0].pixels;
 
+  // Letter clipping edits picture.order. Keep the uncut order of cached rows.
+  private readonly stackedOrder = new Uint8Array(PIXELS);
   private readonly sprites = newLayer();
   private readonly spriteMarks = new Uint8Array(PIXELS);
   private readonly shownMarks = new Uint8Array(PIXELS);
@@ -263,6 +265,7 @@ export class FlatChip {
     this.unread = undefined;
     const { control, kinds, lines } = unread;
     const { front, back, order } = picture;
+    order.set(this.stackedOrder);
     const letters: ShownLetter[] = [];
     [...this.backgrounds, this.sprites].forEach((layer, i) => {
       const isSprite = i === 4;
@@ -271,7 +274,7 @@ export class FlatChip {
       for (const letter of layer.letters) {
         let shown = -1;
         let outline = -1;
-        let through = 0;
+        let blend: ShownLetter["blend"];
         let place = isSprite ? -1 : placeOf(this.half(8 + i * 2) & 3, i);
         const hidden: number[] = [];
         finder.eachDot(letter, WIDTH, HEIGHT, (o) => {
@@ -279,16 +282,24 @@ export class FlatChip {
           const on = order[o] ?? 0;
           if ((on & 63) > place) hidden.push(o);
           if ((on & 63) !== place || shown >= 0) return;
-          const isBlended = !(on & BEHIND_WORLD) && ((front[o] ?? 0) >>> 24) & HOW.BLENDED;
+          const how = (front[o] ?? 0) >>> 24;
           const from = on & BEHIND_WORLD ? back : front;
           shown = (from[o] ?? 0) & 0xffffff;
           if (letter.outlineAt !== undefined) outline = (from[letter.outlineAt] ?? 0) & 0xffffff;
-          through = isBlended ? 16 - ((back[o] ?? 0) >>> 24) : 0;
+          if (!(on & BEHIND_WORLD) && how & HOW.BLENDED) {
+            const behind = back[o] ?? 0;
+            const own = behind >>> 24;
+            blend = {
+              own,
+              other: how & HOW.OWN_ALPHA ? 16 - own : picture.worldWeight,
+              backdrop: how & HOW.OVER_WORLD_ONLY ? null : behind & 0xffffff,
+            };
+          }
         });
         if (shown < 0) continue;
         // something below shows at one of its dots: the DS's windows cut it off there
         for (const o of hidden) order[o] = (order[o] ?? 0) & BEHIND_WORLD;
-        letters.push({ ...letter, shown, outline, through, place, isSprite });
+        letters.push({ ...letter, shown, outline, blend, place, isSprite });
       }
     });
     picture.letters = letters;
@@ -605,7 +616,8 @@ export class FlatChip {
   /** Puts one line's layers over each other and blends them; `isBare`: once more, without the letters. */
   private stack(y: number, control: number, kinds: readonly Kind[], isBare: boolean) {
     const { memory, chip, picture, spriteMarks, allowed, first, second, third } = this;
-    const { layers, order } = picture;
+    const { layers } = picture;
+    const order = this.stackedOrder;
     const [front, back] = isBare ? [picture.bareFront, picture.bareBack] : [picture.front, picture.back];
     const dotsOf = (layer: Layer) => (isBare ? layer.bare : layer.pixels);
     const sprites = dotsOf(this.sprites);

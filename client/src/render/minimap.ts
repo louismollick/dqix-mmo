@@ -37,14 +37,18 @@ function plateWidth(front: Uint32Array) {
 /** Keep the same result while other sprites (party panels, etc.) change around the map. */
 export class FieldMap {
   private version = -1;
+  private marker: ReturnType<typeof heroMark> = null;
   private image: MapImage | null = null;
 
   read(chip: FlatChip, memory: Memory): MapImage | null {
     const { picture, mapLayer } = chip;
     if (!picture.isMap || picture.fade === -16) return null;
-    if (picture.version === this.version) return this.image;
-    this.version = picture.version;
+    // Another sprite can cover the marker without changing any composed pixels.
     const mark = heroMark(memory);
+    if (picture.version === this.version && mark?.x === this.marker?.x && mark?.y === this.marker?.y)
+      return this.image;
+    this.version = picture.version;
+    this.marker = mark;
     if (!mark) {
       this.image = null;
       return null;

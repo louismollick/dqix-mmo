@@ -16,7 +16,7 @@ function field() {
     chip.picture.version++;
     return map.read(chip, memory);
   };
-  return { chip, dot, read };
+  return { chip, dot, read, memory, map };
 }
 
 test("the crop follows the hero's centre, without sprite ink or wrapping at the map edge", () => {
@@ -53,4 +53,18 @@ test("only changes to the terrain or nameplate update the HUD", () => {
   expect(read()?.plate).toBeNull();
   chip.picture.fade = -16;
   expect(read()).toBeNull();
+});
+
+test("a covered marker can move or disappear without changing the displayed layer", () => {
+  const { chip, dot, read, memory, map } = field();
+  chip.mapLayer[4 * WIDTH + 4] = 0x801f;
+  const first = read();
+  dot[1] = 1;
+  const moved = map.read(chip, memory);
+  expect(moved).not.toBe(first);
+  expect(moved).toEqual(new FieldMap().read(chip, memory));
+  dot[2] = 0;
+  expect(map.read(chip, memory)).toBeNull();
+  dot[2] = 0x4140;
+  expect(map.read(chip, memory)).toEqual(new FieldMap().read(chip, memory));
 });
