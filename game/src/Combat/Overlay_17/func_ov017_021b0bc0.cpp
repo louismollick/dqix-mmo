@@ -224,7 +224,8 @@ extern "C" ARM void FinishLocalWirelessJoin_ov017_021b0bc0(Struct_ov017_021b0bc0
         *(unsigned short*)entry = host.GetField06();
         auto& position = *(Vector3i*)(entry + 0x10);
         position = host.position_;
-        position.x += 0x1000;
+        if (joinTask->joiningPlayerIndex_c_ == 3) position.z += 0x1000;
+        else position.x += joinTask->joiningPlayerIndex_c_ == 2 ? -0x1000 : 0x1000;
         *(short*)(entry + 0x1c) = host.rotation_.y;
         GetQuestManager_02094d6c();
         func_020965f8();

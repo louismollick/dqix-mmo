@@ -20,6 +20,8 @@ extern "C" {
     void RebuildFieldPartyOrder_ov017_02191108(void*, int, int, int, int);
     void RebuildPartyOrders_ov017_02191234(void*);
     int IsQueueEmpty_02046b08(void*);
+    unsigned char* func_02053c6c(GameObject*);
+    int RemoveItemFromBagsOrHeldItems_02086d88(void*, int);
     void SetLocalWirelessPlayerName_0202c360(void*, void*);
 }
 
@@ -82,6 +84,8 @@ extern "C" unsigned char* party_join(int slot, int mask, int joining)
         wireless[0x1038 + i] = wireless[0x1048 + i] = i;
         SetLocalWirelessPlayerJoined_0202c1e8(wireless, i);
     }
+    // Existing guests check the host record before the field updates again.
+    if (!slot) *(unsigned short*)(party_record() + 4) = mask;
     func_0202c04c(wireless);
     auto* task = (unsigned char*)resources->unknown_ptr_array_3afc[13];
     ResetPlayerJoinTask_ov017_021af59c(task);
@@ -93,6 +97,47 @@ extern "C" unsigned char* party_join(int slot, int mask, int joining)
     return task + 0xe;
 }
 
+// Keep only personal progress across the return to a suspended world.
+// These are value fields from InitPartyMemberData and WriteSaveData. Leave
+// bag pointers, object indexes, story flags and the save chip at home.
+struct GuestProgress {
+    unsigned char stats[0x94], vocations[0x5b], itemsAndSkills[0x112], bonusesAndLevels[0x106];
+    unsigned char items[0x1c8], equipment[0xbd0], sort[8], gold[8];
+};
+static GuestProgress progress;
+static bool hasProgress;
+
+template<unsigned int N>
+static void copyField(bool returning, unsigned char (&field)[N], unsigned char* live)
+{
+    if (returning) __builtin_memcpy(live, field, N);
+    else __builtin_memcpy(field, live, N);
+}
+
+static void transferProgress(bool returning)
+{
+    auto* state = GameState::GetInstance();
+    auto* hero = func_02053c6c(state->GetProtagonist());
+    auto* party = (unsigned char*)GetParty_02010828(state);
+    copyField(returning, progress.stats, hero);
+    copyField(returning, progress.vocations, hero + 0x138);
+    copyField(returning, progress.itemsAndSkills, hero + 0x454);
+    copyField(returning, progress.bonusesAndLevels, hero + 0x850);
+    copyField(returning, progress.items, party + 0xc);
+    copyField(returning, progress.equipment, party + 0x1d4);
+    copyField(returning, progress.sort, party + 0x1d4 + 0xc28);
+    copyField(returning, progress.gold, party + 0xf68);
+    if (returning) RemoveItemFromBagsOrHeldItems_02086d88(party, 0x5612); // Watcher's Wings
+}
+
+extern "C" GuestProgress* party_progress() { return hasProgress ? &progress : nullptr; }
+extern "C" int party_progress_size() { return sizeof(progress); }
+extern "C" void party_return()
+{
+    transferProgress(true);
+    __builtin_memset(&progress, 0, sizeof(progress));
+}
+
 // On DS these ran in the scanline callback that uploads textures.
 extern "C" void func_0202b2f0(void*);
 extern "C" void func_0205e57c(void*);
@@ -100,6 +145,13 @@ void UpdateParty()
 {
     auto* wireless = func_0202ae18();
     if (*(int*)wireless == 5 || *(int*)wireless == 6) {
+        // A disappearing guest keeps the last settled field state, never
+        // a partial battle result, transaction, or join.
+        if (*(int*)wireless == 6 && GameState::GetInstance()->protagonistObjectIndex_ > 0
+            && IsQueueEmpty_02046b08(GetGameResources()->unknown_ptr_array_36fc[0])) {
+            transferProgress(false);
+            hasProgress = true;
+        }
         func_0202b2f0(wireless);
         func_0205e57c(func_0202ae24());
     }

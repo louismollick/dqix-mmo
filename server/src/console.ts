@@ -48,6 +48,9 @@ type Exports = {
   party_ready(joining: number): number;
   party_join(slot: number, mask: number, joining: number): number;
   party_record(): number;
+  party_progress(): number;
+  party_progress_size(): number;
+  party_return(): void;
   run_context(context: number): void;
   asyncify_start_unwind(buffer: number): void;
   asyncify_stop_unwind(): void;
