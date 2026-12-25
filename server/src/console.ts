@@ -189,6 +189,10 @@ export class Console {
     this.#next = { slot: this.#slotOf(MAIN_CONTEXT), isNew: true };
   }
 
+  get saveWrites() {
+    return this.view.getUint32(this.game.gHost.value + 796, true);
+  }
+
   /** The save chip's memory. */
   get save(): Uint8Array {
     const at = this.game.gSaveMemory.value;

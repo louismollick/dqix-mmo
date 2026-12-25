@@ -38,6 +38,7 @@ test("press and release survive batching and touch motion is coalesced", () => {
   expect(keys.number).toBe(1);
   expect(keys.advance().buttons).toBe(0);
   for (let i = 3; i < 40; i++) keys.queue({ ...press, number: i, touch: { x: i, y: 0 } });
+  expect(keys.advance().touch?.x).toBe(3);
   expect(keys.advance().touch?.x).toBe(39);
   for (const bad of [
     { buttons: 4096 },
@@ -54,7 +55,7 @@ test("press and release survive batching and touch motion is coalesced", () => {
 const { DQIX_ROM = "", DQIX_BASE_SAVE = "" } = process.env;
 test.skipIf(!DQIX_ROM || !DQIX_BASE_SAVE)(
   "reopen the database with a held input and resume the exact game",
-  () => {
+  async () => {
     const dir = mkdtempSync(join(tmpdir(), "hero-"));
     const path = join(dir, "test.sqlite");
     let db = openDatabase(path);
@@ -64,12 +65,17 @@ test.skipIf(!DQIX_ROM || !DQIX_BASE_SAVE)(
       const accounts = new Accounts(db);
       const account = accounts.provision(save);
       const id = accounts.list(account.id)[0]?.id ?? "";
-      const first = new Game(db, p, id, save);
+      const first = await Game.open(db, p, id, save);
       for (let i = 0; i < 803; i++) first.advance({ buttons: i >= 800 ? 32 : i % 80 < 5 ? 1 : 0 });
       const expected = first.console.state();
       db.close();
       db = openDatabase(path);
-      const resumed = new Game(db, p, id, save);
+      let yielded = false;
+      setImmediate(() => {
+        yielded = true;
+      });
+      const resumed = await Game.open(db, p, id, save);
+      expect(yielded).toBe(true);
       expect(resumed.frame).toBe(803);
       expect(Buffer.compare(resumed.console.state(), expected)).toBe(0);
       for (let i = 0; i < 180; i++) {
@@ -78,10 +84,12 @@ test.skipIf(!DQIX_ROM || !DQIX_BASE_SAVE)(
         first.console.frame(input);
       }
       expect(Buffer.compare(resumed.console.state(), first.console.state())).toBe(0);
-      expect(() => new Game(db, { ...p, version: "other" }, id, save)).toThrow("previous game build");
+      await expect(Game.open(db, { ...p, version: "other" }, id, save)).rejects.toThrow(
+        "previous game build",
+      );
       const fresh = new Accounts(db).create(account.id);
       if (!fresh) throw new Error("no slot");
-      const next = new Game(db, p, fresh.id, null);
+      const next = await Game.open(db, p, fresh.id, null);
       expect(next.console.memory[0x01ffd366]).toBe(21);
     } finally {
       db.close();
@@ -90,3 +98,25 @@ test.skipIf(!DQIX_ROM || !DQIX_BASE_SAVE)(
   },
   20000,
 );
+
+test.skipIf(!DQIX_ROM || !DQIX_BASE_SAVE)("a church save rotates the previous backup once", async () => {
+  const p = loadProgram(join(import.meta.dir, "../../game/build"), DQIX_ROM);
+  const save = readFileSync(DQIX_BASE_SAVE);
+  const db = openDatabase(":memory:");
+  try {
+    const accounts = new Accounts(db);
+    const { id } = accounts.provision(save);
+    const hero = accounts.list(id)[0]?.id ?? "";
+    const session = await Game.open(db, p, hero, save);
+    for (let i = 0; i < 850; i++) session.advance({ buttons: i % 24 < 5 ? 1 : 0 });
+    const row = db
+      .query<{ backup: Uint8Array; save: Uint8Array }, [string]>("SELECT backup,save FROM heroes WHERE id=?")
+      .get(hero);
+    if (!row) throw new Error("missing Hero");
+    expect(Buffer.compare(row.save, save)).not.toBe(0);
+    expect(Buffer.compare(row.backup, save)).toBe(0);
+    expect(Buffer.compare(row.save, session.console.save)).toBe(0);
+  } finally {
+    db.close();
+  }
+});

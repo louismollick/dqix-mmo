@@ -19,6 +19,7 @@ mkdir -p "$temp"/{client/{public,src,node_modules/@dqix},game,server,packages/ro
 cd "$temp/client"
 cp "$root/client/vite.config.ts" .
 ln -s "$root/client/node_modules/vite" node_modules/vite
+ln -s "$root/client/node_modules/@tailwindcss" node_modules/@tailwindcss
 ln -s ../../../packages/rom node_modules/@dqix/rom
 cp "$root/packages/rom/package.json" ../packages/rom/
 echo '<script type="module" src="./src/main.ts"></script>' >index.html

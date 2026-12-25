@@ -141,18 +141,23 @@ export function start(
       backpressureLimit: 512 << 10,
       closeOnBackpressureLimit: true,
       perMessageDeflate: { compress: "32KB", decompress: false },
-      open(socket) {
+      async open(socket) {
         const { hero, token } = socket.data;
         const account = accounts.authenticate(token);
         const row = account && accounts.hero(account, hero);
         if (!row) return socket.close(4001, "Sign in to play");
         const old = sockets.get(hero);
+        if (!old && sockets.size >= 8) return socket.close(4003, "Server full");
+        sockets.set(hero, socket);
+        old?.close(4002, "Opened on another device");
+        const active = () => sockets.get(hero) === socket;
         try {
           socket.data.game =
-            old?.data.game ?? new Game(accounts.db, program, hero, row.save, socket.data.language);
-          sockets.set(hero, socket);
-          old?.close(4002, "Opened on another device");
+            old?.data.game ??
+            (await Game.open(accounts.db, program, hero, row.save, socket.data.language, active));
         } catch (e) {
+          if (!active()) return;
+          detach(socket);
           console.error(e);
           socket.close(4003, "Could not resume this Hero");
         }

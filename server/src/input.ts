@@ -44,7 +44,14 @@ export class Controls {
   queue(press: Press) {
     if (press.number <= this.#last) return false;
     const tail = this.#pending.at(-1);
-    if (tail && tail.buttons === press.buttons && !!tail.touch === !!press.touch) this.#pending.pop();
+    const before = this.#pending.at(-2) ?? this.held;
+    if (
+      tail &&
+      tail.buttons === press.buttons &&
+      !!tail.touch === !!press.touch &&
+      (!tail.touch || (before.touch && before.buttons === tail.buttons))
+    )
+      this.#pending.pop();
     if (this.#pending.length >= 30) return false;
     this.#last = press.number;
     this.#pending.push(press);

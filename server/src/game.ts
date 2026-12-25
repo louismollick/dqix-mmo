@@ -1,15 +1,16 @@
 import type { Database } from "bun:sqlite";
 import { BUTTONS, Console, type Input, type Language, type Program } from "./console.ts";
-import { storable } from "./save.ts";
+import { hasQuickSave, SLOT, storable } from "./save.ts";
 
 type Record = { version: string; frame: number; checkpoint: number; state: Uint8Array; held: string };
 type Change = { frame: number; pressed: string };
 
 /** Advance the title's first choice. Stop before any input can edit the Hero. */
-function boot(game: Console) {
+async function boot(game: Console, pause: () => Promise<void>) {
   let menu = false;
   for (let i = 0; i < 2400; i++) {
     game.frame({ buttons: i % 24 < 4 ? BUTTONS.a : 0 });
+    if (i % 32 === 0) await pause();
     if (i < 120) continue;
     if (game.memory[0x01ffd366] === 21) return; // character creation
     if (game.memory[0x02109da4] === 1) menu = true;
@@ -22,19 +23,32 @@ function boot(game: Console) {
  * Only committed frames may be shown. On a drop there are no more ticks.
  */
 export class Game {
-  readonly console: Console;
   frame = 0;
   #pressed = JSON.stringify({ buttons: 0 });
   #save: Uint8Array | null;
 
-  constructor(
+  private constructor(
     readonly db: Database,
-    readonly program: Program,
+    readonly console: Console,
     readonly hero: string,
     save: Uint8Array | null,
-    language: Language = 1,
   ) {
     this.#save = save;
+  }
+
+  static async open(
+    db: Database,
+    program: Program,
+    hero: string,
+    save: Uint8Array | null,
+    language: Language = 1,
+    active = () => true,
+  ) {
+    // Let other players run during boot and replay. A newer connection owns this Hero immediately.
+    const pause = async () => {
+      await new Promise<void>((resolve) => setImmediate(resolve));
+      if (!active()) throw new Error("cancelled");
+    };
     const record = db.query<Record, [string]>("SELECT * FROM games WHERE hero=?").get(hero);
     if (record && record.version !== program.version)
       throw new Error("this Hero needs the previous game build");
@@ -43,43 +57,53 @@ export class Game {
       bootTime: Math.floor(Date.now() / 1000),
       ...(save && { save }),
     });
-    this.console = game;
+    const session = new Game(db, game, hero, save);
     if (!record) {
-      boot(game);
+      await boot(game, pause);
       db.query("INSERT INTO games VALUES (?,?,0,0,?,?)").run(
         hero,
         program.version,
         Bun.zstdCompressSync(game.state()),
-        this.#pressed,
+        session.#pressed,
       );
-      return;
+      return session;
     }
     game.restore(Bun.zstdDecompressSync(record.state));
-    this.frame = record.checkpoint;
-    this.#pressed = record.held;
+    session.frame = record.checkpoint;
+    session.#pressed = record.held;
     const changes = db
       .query<Change, [string]>("SELECT frame,pressed FROM inputs WHERE hero=? ORDER BY frame")
       .all(hero);
     let next = 0;
-    let input: Input = JSON.parse(this.#pressed);
-    while (this.frame < record.frame) {
+    let input: Input = JSON.parse(session.#pressed);
+    while (session.frame < record.frame) {
       const change = changes[next];
-      if (change && change.frame === this.frame + 1) {
-        this.#pressed = change.pressed;
-        input = JSON.parse(this.#pressed);
+      if (change && change.frame === session.frame + 1) {
+        session.#pressed = change.pressed;
+        input = JSON.parse(session.#pressed);
         next++;
       }
       game.frame(input);
-      this.frame++;
+      session.frame++;
+      if (session.frame % 32 === 0) await pause();
     }
+    return session;
   }
 
   advance(input: Input) {
+    const writes = this.console.saveWrites;
     this.console.frame(input);
     this.frame++;
     const pressed = JSON.stringify(input);
     const save = this.console.save;
-    const newSave = (!this.#save || Buffer.compare(save, this.#save) !== 0) && storable(save, this.#save);
+    // The game writes a church log first and its mirror two frames later.
+    // Both halves can have valid checksums during the gap.
+    const newSave =
+      this.console.saveWrites !== writes &&
+      (!this.#save || Buffer.compare(save, this.#save) !== 0) &&
+      storable(save, this.#save) &&
+      (hasQuickSave(save) ||
+        Buffer.compare(save.subarray(16, 28644), save.subarray(SLOT + 16, SLOT + 28644)) === 0);
     const checkpoint = this.frame % 3600 === 0;
     this.db.transaction(() => {
       const result = this.db
