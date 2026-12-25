@@ -1,6 +1,8 @@
 import type { AskKind, SocialAction, SocialEvent, Target } from "@dqix/wire/social";
 import type { Accounts } from "./accounts.ts";
 import type { Program } from "./console.ts";
+import { personalDetails } from "./disclosure.ts";
+import { Friends } from "./friends.ts";
 import type { Game } from "./game.ts";
 import type { Socket } from "./main.ts";
 import { hostOf, Visit } from "./visit.ts";
@@ -49,10 +51,46 @@ function canJoin(group: Game[], guest: Game) {
 export class Online {
   readonly #asks = new Map<string, Invitation>();
   readonly #restoring = new Map<string, Promise<Visit>>();
+  readonly #friends: Friends;
+  readonly #visibility = new Map<string, boolean>();
+
   constructor(
     private readonly sockets: Map<string, Socket>,
     private readonly accounts: Accounts,
-  ) {}
+  ) {
+    this.#friends = new Friends(accounts.db);
+  }
+
+  // Ghost drawing may check each pair every frame. Invalidate on any social change or disconnect.
+  canSee(viewer: Socket, other: Socket) {
+    return !!(viewer.data.online && other.data.online && this.#visible(viewer.data.hero, other.data.hero));
+  }
+
+  #visible(viewer: string, other: string) {
+    const key = `${viewer}:${other}`;
+    const cached = this.#visibility.get(key);
+    if (cached !== undefined) return cached;
+    const a = this.#friends.owner(viewer);
+    const b = this.#friends.owner(other);
+    const visible = !!(a && b && this.#friends.visible(a, b));
+    this.#visibility.set(key, visible);
+    return visible;
+  }
+
+  #hears(viewer: Socket, sender: Socket) {
+    if (viewer === sender) return true;
+    const a = this.#friends.owner(viewer.data.hero);
+    const b = this.#friends.owner(sender.data.hero);
+    return a && b && this.canSee(viewer, sender) && !this.#friends.muted(a, b);
+  }
+
+  #allowed(from: Socket, to: Socket, kind: AskKind) {
+    const [host, guest] = kind === "invite" ? [from, to] : [to, from];
+    if (!this.canSee(from, to)) return false;
+    for (const seat of host.data.visit?.seats.values() ?? [])
+      if (!this.#visible(seat.hero, guest.data.hero)) return false;
+    return true;
+  }
 
   admits(hero: string) {
     const all = new Set([...this.sockets.keys(), hero]);
@@ -91,27 +129,50 @@ export class Online {
   }
 
   disconnect(socket: Socket) {
+    this.#visibility.clear();
     for (const [id, ask] of this.#asks) if (ask.from === socket || ask.to === socket) this.#dismiss(id, ask);
   }
 
   #nearby(socket: Socket) {
     const here = place(socket);
     if (!here) return [];
-    return [...this.sockets.values()].filter((s) => s !== socket && s.data.online && place(s) === here);
+    return [...this.sockets.values()].filter(
+      (s) => s !== socket && place(s) === here && this.canSee(socket, s),
+    );
   }
 
   refresh() {
-    for (const [id, ask] of this.#asks) if (ask.expires <= Date.now()) this.#dismiss(id, ask);
+    for (const [id, ask] of this.#asks)
+      if (ask.expires <= Date.now() || !this.#allowed(ask.from, ask.to, ask.kind)) this.#dismiss(id, ask);
     for (const { data } of this.sockets.values()) {
       if (!data.online || !data.game) continue;
       const self = this.sockets.get(data.hero);
-      if (!self) continue;
+      const account = this.#friends.owner(data.hero);
+      if (!self || !account) continue;
+      const player = data.game.player;
+      const code = player ? this.#friends.card(player) : "";
+      const settings = this.#friends.list(account, (id) => {
+        const friend = this.sockets.get(id);
+        return !!friend?.data.game?.player && this.canSee(self, friend);
+      });
       const nearby = this.#nearby(self).flatMap((s) => s.data.game?.player ?? []);
-      const visit = Array.from(data.visit?.seats.values() ?? [], (g) => ({
-        ...(g.player ?? { id: g.hero, name: "Hero" }),
-        connected: this.sockets.get(g.hero)?.data.game === g,
-      }));
-      const event: SocialEvent = { type: "roster", room: room(self), you: data.hero, nearby, visit };
+      const visit = Array.from(data.visit?.seats.values() ?? [])
+        .filter((g) => this.#visible(data.hero, g.hero))
+        .map((g) => ({
+          ...(g.player ?? { id: g.hero, name: "Hero" }),
+          connected: this.sockets.get(g.hero)?.data.game === g,
+        }));
+      const host = data.visit?.host.hero;
+      const event: SocialEvent = {
+        type: "roster",
+        room: room(self),
+        you: data.hero,
+        nearby,
+        visit,
+        host: host && this.#visible(data.hero, host) ? host : null,
+        code,
+        ...settings,
+      };
       const next = JSON.stringify(event);
       if (data.roster !== next && self.send(next) !== 0) data.roster = next;
     }
@@ -121,7 +182,7 @@ export class Online {
     const players = [...this.sockets.values()].filter(
       (s) =>
         s !== self &&
-        s.data.online &&
+        this.canSee(self, s) &&
         s.data.game?.player &&
         ("id" in to
           ? s.data.hero === to.id
@@ -132,7 +193,7 @@ export class Online {
       self,
       players.length
         ? "More than one Hero has that name. Pick one from the list."
-        : "That Hero isn’t online.",
+        : "That Hero is unavailable.",
     );
   }
 
@@ -142,7 +203,8 @@ export class Online {
       data.online = true;
       return;
     }
-    if (!data.online || !data.game || !this.accounts.authenticate(data.token)) return;
+    const me = this.accounts.authenticate(data.token);
+    if (!data.online || !data.game || !me || me !== this.#friends.owner(data.hero)) return;
     const now = Date.now();
     data.credit = Math.min(6, data.credit + (now - data.lastSocial) / 1000) - 1;
     data.lastSocial = now;
@@ -152,6 +214,16 @@ export class Online {
     }
     if (action.type === "leave") return this.#leave(socket);
     const from = data.game.player;
+    // A sender may disconnect before the first roster tick. Their line must remain reportable.
+    if (from) this.#friends.card(from);
+    if (action.type !== "answer" && action.type !== "chat" && action.type !== "ask") {
+      if (action.type === "request" && "id" in action && !this.#find(socket, { id: action.id })) return;
+      const message = this.accounts.db.transaction(() => this.#friends.change(me, from, action))();
+      this.#visibility.clear();
+      if (message) notice(socket, message);
+      this.refresh();
+      return;
+    }
     if (!from) return notice(socket, "Choose a Hero name first.");
     if (action.type === "answer") {
       const ask = this.#asks.get(action.id);
@@ -160,23 +232,26 @@ export class Online {
       this.#dismiss(action.id, ask);
       if (
         this.sockets.get(ask.from.data.hero) !== ask.from ||
-        !this.accounts.authenticate(ask.from.data.token)
+        !this.accounts.authenticate(ask.from.data.token) ||
+        !this.#allowed(ask.from, socket, ask.kind)
       )
         return;
       if (!action.accept) return notice(ask.from, `${from.name} declined.`);
       return ask.kind === "invite" ? this.#join(ask.from, socket) : this.#join(socket, ask.from);
     }
+    if (action.type === "chat" && personalDetails(action.text))
+      return notice(socket, "Keep personal and contact details out of chat.");
     if (action.type === "chat" && "room" in action) {
       if (action.room !== room(socket)) return notice(socket, "Chat changed. Your message wasn’t sent.");
       if (data.visit) {
         for (const member of data.visit.seats.values()) {
           const s = this.sockets.get(member.hero);
-          if (s) send(s, { type: "line", scope: "visit", from, text: action.text });
+          if (s && this.#hears(s, socket)) send(s, { type: "line", scope: "visit", from, text: action.text });
         }
       } else {
         if (!place(socket)) return notice(socket, "Enter a map to chat.");
         for (const s of [socket, ...this.#nearby(socket)])
-          send(s, { type: "line", scope: "map", from, text: action.text });
+          if (this.#hears(s, socket)) send(s, { type: "line", scope: "map", from, text: action.text });
       }
       return;
     }
@@ -184,10 +259,12 @@ export class Online {
     const to = other?.data.game?.player;
     if (!other || !to) return;
     if (action.type === "chat") {
+      if (!this.#hears(other, socket)) return notice(socket, "That Hero is unavailable.");
       for (const s of [socket, other])
         send(s, { type: "line", scope: "whisper", from, to, text: action.text });
       return;
     }
+    if (!this.#allowed(socket, other, action.kind)) return notice(socket, "That Visit is unavailable.");
     for (const ask of this.#asks.values()) {
       if (ask.from === socket && ask.to === other) return notice(socket, "Invitation already sent.");
     }

@@ -1,5 +1,5 @@
 import type { ClientMessage } from "@dqix/wire/messages";
-import type { Target } from "@dqix/wire/social";
+import { audiences, reasons, type Target } from "@dqix/wire/social";
 import type { Input } from "./console.ts";
 
 type Press = Extract<ClientMessage, { type: "input" }>;
@@ -56,6 +56,32 @@ export function parseMessage(text: string | Buffer): ClientMessage | undefined {
     typeof value.accept === "boolean"
   )
     return { type: "answer", id: value.id, accept: value.accept };
+  if (value.type === "rotate") return { type: "rotate" };
+  if (value.type === "privacy" && "audience" in value) {
+    const audience = audiences.find((a) => a === value.audience);
+    if (audience) return { type: "privacy", audience };
+  }
+  if (value.type === "request" && "code" in value) {
+    if (typeof value.code !== "string" || "id" in value || value.code.length > 12) return;
+    return { type: "request", code: value.code.trim().replace("-", "").toUpperCase() };
+  }
+  if ("id" in value && typeof value.id === "string" && value.id.length === 36) {
+    const id = value.id;
+    if (value.type === "request") return { type: "request", id };
+    if (value.type === "friend" && "action" in value) {
+      const { action } = value;
+      if (action === "accept" || action === "decline" || action === "cancel" || action === "remove")
+        return { type: "friend", action, id };
+    }
+    if (value.type === "protect" && "mode" in value) {
+      const { mode } = value;
+      if (mode === "mute" || mode === "block" || mode === "allow") return { type: "protect", id, mode };
+    }
+    if (value.type === "report" && "reason" in value) {
+      const reason = reasons.find((r) => r === value.reason);
+      if (reason) return { type: "report", id, reason };
+    }
+  }
   if (value.type === "heartbeat") return { type: "heartbeat" };
   if (value.type === "listen") return { type: "listen" };
   if (
