@@ -8,6 +8,7 @@
 import type { Rom } from "@dqix/rom/rom";
 import { unfold } from "@dqix/rom/unfold";
 import type { Reader, Writer } from "./bytes.ts";
+import { Movies } from "./movies.ts";
 
 /** The words that are compared at once, and the shortest piece worth a reference. */
 const BLOCK = 8;
@@ -18,6 +19,7 @@ type Part = { file: number; member: number; part: number; at: number };
 
 /** Everything in the ROM one after the other, and where each block of it is. The server's side. */
 export class ArtIndex {
+  readonly movies: Movies;
   /** The parts' words, each part from the start of a block. */
   readonly #art: Uint32Array;
   readonly #parts: Part[] = [];
@@ -28,6 +30,7 @@ export class ArtIndex {
   #next = 0;
 
   constructor(rom: Rom) {
+    this.movies = new Movies(rom);
     const found: { at: number; data: Uint8Array }[] = [];
     let at = 0;
     for (const [path, file] of rom.paths) {
@@ -124,6 +127,7 @@ export class ArtIndex {
 
 /** Reads what ArtIndex wrote, with the player's ROM. The client's side. */
 export class ArtReader {
+  readonly movies: Movies;
   readonly #rom: Rom;
   /** Files taken apart, and their unfolded members by "file/member". */
   readonly #files = new Kept<number, ReturnType<typeof unfold>>(8);
@@ -131,6 +135,7 @@ export class ArtReader {
 
   /** `most` is how many bytes of unfolded art to keep for the next time. */
   constructor(rom: Rom, most = 12 << 20) {
+    this.movies = new Movies(rom);
     this.#rom = rom;
     this.#members = new Kept(most, (parts) => parts.reduce((sum, part) => sum + part.length, 0));
   }

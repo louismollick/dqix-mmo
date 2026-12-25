@@ -14,6 +14,7 @@ import type { SoundMessage } from "@dqix/sound/messages";
 import type { ArtIndex, ArtReader } from "./art.ts";
 import { Reader, Writer } from "./bytes.ts";
 import type { Ghost } from "./ghost.ts";
+import type { MovieCue } from "./movies.ts";
 import { DRAW_FROM_MEMORY, type Movie, type Picture, REGIONS, type Scene } from "./picture.ts";
 
 /** Memory is compared in pieces of so many words. */
@@ -21,7 +22,7 @@ const PIECE = 8;
 /** 3D command lists that weren't drawn for this many pictures are forgotten, on both sides. */
 const KEPT = 600;
 
-type Extras = { scene?: Scene; movie?: Movie | null; sound?: SoundMessage[] };
+type Extras = { scene?: Scene; movie?: MovieCue | null; sound?: SoundMessage[] };
 
 /** What the game shows now. The memory is the game's own, whole. */
 export type Shown = {
@@ -161,7 +162,7 @@ export class Encoder {
     const extras: Extras = {};
     const [sceneText, movieText] = [JSON.stringify(scene), JSON.stringify(movie)];
     if (sceneText !== this.#extras) extras.scene = scene;
-    if (movieText !== this.#movie) extras.movie = movie;
+    if (movieText !== this.#movie) extras.movie = movie && this.#art.movies.cue(movie);
     if (sound.length) extras.sound = sound;
     this.#extras = sceneText;
     this.#movie = movieText;
@@ -272,7 +273,7 @@ export class Decoder {
     });
     const extras: Extras = from.isDone ? {} : JSON.parse(from.text());
     if (extras.scene) this.#scene = extras.scene;
-    if (extras.movie !== undefined) this.#movie = extras.movie;
+    if (extras.movie !== undefined) this.#movie = extras.movie && this.#art.movies.resolve(extras.movie);
     return {
       frame,
       input,
