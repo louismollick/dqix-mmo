@@ -17,7 +17,10 @@ const after = new Map([
   [0x545c, 4105],
 ]);
 
-// Only these chains have been checked from Hero creation to the first field.
+const offering = new Map([[0x5406, 4104]]);
+const chains = { before, after, offering };
+
+// Only these chains have been checked against playing through the same events.
 // Events can keep running briefly on the old map while changing locations.
 function event(c: Console) {
   const word = (at: number) => c.view.getUint32(at, true);
@@ -28,11 +31,21 @@ function event(c: Console) {
   return c.view.getUint16(task + 8, true);
 }
 
+function story(c: Console, section: number, step: number) {
+  return (
+    c.view.getUint32(STATE + 0x5cb0, true) === 1 &&
+    c.view.getUint32(STATE + 0x5cb4, true) === section &&
+    c.view.getUint32(STATE + 0x5cb8, true) === step
+  );
+}
+
 export function opening(c: Console): Opening | undefined {
   if (c.memory[OVERLAY] !== 1 || c.receiveParty) return;
-  for (const offset of [0x5cb0, 0x5cb4, 0x5cb8]) if (c.view.getUint32(STATE + offset, true) !== 1) return;
   const place = c.view.getUint16(PLACE, true);
   const id = event(c);
+  // The player's yes/no prompt runs before this event starts.
+  if (offering.get(id) === place && story(c, 1, 2)) return "offering";
+  if (!story(c, 1, 1)) return;
   if (before.get(id) === place) return "before";
   if (after.get(id) === place) return "after";
 }
@@ -43,7 +56,7 @@ export async function finishOpening(source: Console, stage: Opening, active: () 
   if (opening(source) !== stage) return;
   const c = source.copy();
   const writes = c.saveWrites;
-  const chain = stage === "before" ? before : after;
+  const chain = chains[stage];
   for (let i = 0; i < 12000; i++) {
     if (i % 32 === 0) {
       await new Promise<void>((resolve) => setImmediate(resolve));
@@ -56,11 +69,11 @@ export async function finishOpening(source: Console, stage: Opening, active: () 
     const id = event(c);
     if (id && !chain.has(id)) return;
     const place = c.view.getUint16(PLACE, true);
-    if (
-      stage === "before"
-        ? place === 1112 && c.memory[OVERLAY] === 0 && readVitals(c)?.battle
-        : place === 4105 && !id && c.game.party_field_ready()
-    )
-      return c;
+    if (stage === "before") {
+      if (place === 1112 && c.memory[OVERLAY] === 0 && readVitals(c)?.battle) return c;
+    } else if (!id && c.game.party_field_ready()) {
+      if (stage === "after" ? place === 4105 : place === 4104 && story(c, 2, 1)) return c;
+      return;
+    }
   }
 }

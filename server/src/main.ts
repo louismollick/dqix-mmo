@@ -12,7 +12,6 @@ import { Controls, parseMessage } from "./input.ts";
 import { Online } from "./online.ts";
 import { shownBy } from "./picture.ts";
 import { summarize } from "./save.ts";
-import { opening } from "./scene.ts";
 import { restock, shopWeek } from "./shop.ts";
 import type { Visit } from "./visit.ts";
 
@@ -235,8 +234,7 @@ export function start(
         } else if (message.type === "listen") data.listen = true;
         else if (message.type === "skip") {
           const game = data.game;
-          if (!game || data.skipping || data.visit || game.hasLog || opening(game.console) !== message.stage)
-            return;
+          if (!game || data.skipping || data.visit || game.skippable !== message.stage) return;
           data.skipping = true;
           data.controls.release();
           const active = () => sockets.get(data.hero) === socket && data.game === game && !data.visit;
@@ -340,8 +338,8 @@ export function start(
       try {
         const sound = game.console.sound;
         const shown = shownBy(game.console, game.frame);
-        const stage = !data.visit && opening(game.console);
-        if (stage && !game.hasLog) shown.scene.skip = stage;
+        const stage = !data.visit && game.skippable;
+        if (stage) shown.scene.skip = stage;
         const ghosts = data.online ? ghostsFor(game.console, otherWorlds(socket)) : [];
         if (ghosts.length) shown.scene.ghosts = ghosts.map((g) => g.hero);
         const packet = data.encoder.encode(

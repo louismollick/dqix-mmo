@@ -6,7 +6,7 @@ import { readCollection, recordMaps } from "./collection.ts";
 import { BUTTONS, Console, type Guest, type Input, type Language, type Program } from "./console.ts";
 import { takePicture } from "./picture.ts";
 import { hasAdventureLog, hasQuickSave, resumeSlot, SLOT, storable, summarize } from "./save.ts";
-import { finishOpening } from "./scene.ts";
+import { finishOpening, opening } from "./scene.ts";
 import { shopWeek } from "./shop.ts";
 import { readVitals } from "./vitals.ts";
 
@@ -198,8 +198,14 @@ export class Game {
     return row && unpackPicture(Bun.zstdDecompressSync(row.picture));
   }
 
+  get skippable() {
+    const stage = opening(this.console);
+    // A Hero can make a church save before the first offering.
+    return stage && stage !== "offering" && this.hasLog ? undefined : stage;
+  }
+
   async skip(stage: Opening, active: () => boolean) {
-    if (this.hasLog) return false;
+    if (this.skippable !== stage) return false;
     const frame = this.frame;
     const next = await finishOpening(this.console, stage, active);
     if (!next || !active() || frame !== this.frame) return false;

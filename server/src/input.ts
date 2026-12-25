@@ -91,7 +91,11 @@ export function parseMessage(text: string | Buffer): ClientMessage | undefined {
       if (reason) return { type: "report", id, reason };
     }
   }
-  if (value.type === "skip" && "stage" in value && (value.stage === "before" || value.stage === "after"))
+  if (
+    value.type === "skip" &&
+    "stage" in value &&
+    (value.stage === "before" || value.stage === "after" || value.stage === "offering")
+  )
     return { type: "skip", stage: value.stage };
   if (value.type === "heartbeat") return { type: "heartbeat" };
   if (value.type === "listen") return { type: "listen" };

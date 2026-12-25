@@ -1,11 +1,11 @@
-import { expect, test } from "bun:test";
+import { expect, setSystemTime, test } from "bun:test";
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { ArtReader } from "@dqix/wire/art";
 import { Decoder, Encoder } from "@dqix/wire/stream";
 import { Accounts, openDatabase } from "../src/accounts.ts";
-import { type Console, loadProgram } from "../src/console.ts";
+import { BUTTONS, type Console, loadProgram } from "../src/console.ts";
 import { Game } from "../src/game.ts";
 import { Controls, parseMessage } from "../src/input.ts";
 import { shownBy } from "../src/picture.ts";
@@ -444,4 +444,116 @@ test.skipIf(!DQIX_ROM || !DQIX_BASE_SAVE)(
     }
   },
   20000,
+);
+
+test.skipIf(!DQIX_ROM)(
+  "a new Hero chooses the first offering, then can skip the scene and resume at the tree",
+  async () => {
+    const db = openDatabase(":memory:");
+    try {
+      // NPCs can wander across the path. Use the same game clock as the reference run.
+      setSystemTime(new Date(1760000000000));
+      const program = loadProgram(join(import.meta.dir, "../../game/build"), DQIX_ROM);
+      const accounts = new Accounts(db);
+      const slot = accounts.create(accounts.provision().id);
+      if (!slot) throw new Error("Missing Hero");
+      const game = await Game.open(db, program, slot.id, null);
+      createHero(game);
+      expect(await game.skip("before", () => true)).toBe(true);
+      for (let i = 0; i < 4000 && !game.skippable; i++) game.advance({ buttons: i % 8 < 4 ? BUTTONS.a : 0 });
+      expect(await game.skip("after", () => true)).toBe(true);
+
+      const encoder = new Encoder(program.art);
+      const { up, down, left, right, a } = BUTTONS;
+      function hold(buttons: number, frames: number) {
+        for (let i = 0; i < frames; i++) {
+          game.advance({ buttons });
+          encoder.encode(shownBy(game.console, game.frame), [], 0);
+        }
+      }
+      function confirm(times: number) {
+        for (let i = 0; i < times; i++) {
+          hold(a, 4);
+          hold(0, 16);
+        }
+      }
+
+      // Take the south stairs, speak to Apus Major and leave by the balcony.
+      hold(0, 100);
+      hold(left, 78);
+      hold(down, 300);
+      hold(right, 81);
+      hold(up, 240);
+      hold(0, 100);
+      expect(progress(game.console).place).toBe(4107);
+      hold(up, 240);
+      hold(0, 40);
+      confirm(85);
+      hold(down, 120);
+      hold(right, 39);
+      hold(down, 210);
+      hold(0, 20);
+      hold(left, 42);
+      hold(down, 125);
+      hold(0, 100);
+      expect(progress(game.console).place).toBe(4101);
+
+      // Climb the outer stairs and ask the guard to let the Hero through.
+      hold(left, 110);
+      hold(up, 80);
+      hold(right, 124);
+      hold(up, 200);
+      hold(0, 120);
+      hold(left, 168);
+      hold(up, 95);
+      hold(right, 185);
+      hold(0, 30);
+      hold(right, 34);
+      hold(up, 94);
+      hold(0, 60);
+      hold(left, 130);
+      hold(0, 25);
+      hold(a, 5);
+      hold(0, 150);
+      confirm(22);
+      hold(0, 10);
+      hold(left, 300);
+      hold(0, 30);
+      expect(progress(game.console).place).toBe(4103);
+
+      // Follow the spiral ramp to the tree. Leave the yes/no decision to the player.
+      hold(up, 197);
+      hold(right, 180);
+      hold(0, 30);
+      hold(right, 465);
+      hold(0, 70);
+      hold(down, 45);
+      hold(right, 36);
+      hold(up, 350);
+      hold(0, 140);
+      hold(up, 300);
+      hold(0, 40);
+      expect(progress(game.console).place).toBe(4104);
+      hold(a, 4);
+      hold(0, 70);
+      expect(await game.skip("offering", () => true)).toBe(false);
+      hold(a, 4);
+      hold(0, 100);
+      expect(game.skippable).toBe("offering");
+      expect(await game.skip("after", () => true)).toBe(false);
+      const watched = game.console.copy();
+      for (let i = 0; i < 4000 && !watched.game.party_field_ready(); i++)
+        watched.frame({ buttons: i % 20 < 4 ? a : 0 });
+      expect(watched.game.party_field_ready()).toBe(1);
+      expect(await game.skip("offering", () => true)).toBe(true);
+      expect(game.skippable).toBeUndefined();
+      expect(progress(game.console)).toEqual(progress(watched));
+      const restored = await Game.open(db, program, slot.id, null);
+      expect(Buffer.compare(game.console.state(), restored.console.state())).toBe(0);
+    } finally {
+      setSystemTime();
+      db.close();
+    }
+  },
+  30000,
 );
