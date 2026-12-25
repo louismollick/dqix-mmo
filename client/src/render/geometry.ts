@@ -65,10 +65,13 @@ export class Polygons {
   places = new Uint16Array(4096);
   /** left, top, width, height in the DS's 256 x 192. */
   viewports: [number, number, number, number][] = [];
+  /** Counts the pictures. */
+  version = 0;
   /** SWAP_BUFFERS' word: bit 0, see-through polygons keep the order they were sent in; bit 1, depth is w. */
   mode = 0;
 
   clear() {
+    this.version++;
     this.vertexCount = this.count = 0;
     this.viewports = [];
   }

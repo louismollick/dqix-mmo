@@ -211,8 +211,8 @@ export type WorldView = {
   scale: number;
   /** How many of the DS's pixels are added on each side of its 256. */
   side: number;
-  /** For each polygon, how far to move it right, in the DS's pixels (windows; see windows.ts). */
-  moves?: Float32Array;
+  /** For each polygon, 1 to move it right by `side` (WorldParts.moves); nothing moves if left out. */
+  moves?: Float32Array | undefined;
   /** Rounds corners to whole pixels and reads textures at pixels' corners, as the DS does: only to compare with it. */
   isSnapped?: boolean;
 };
@@ -418,7 +418,7 @@ export class World {
       }
       if (reach === Reach.PANEL && Math.abs(x) >= w - w / 64 - 1) x = Math.sign(x) * w;
       else if (reach !== Reach.STRETCHED)
-        x = (x * width + w * (2 * (left + (view.moves?.[i] ?? 0)) + width - 256)) / total;
+        x = (x * width + w * (2 * (left + (view.moves?.[i] ?? 0) * view.side) + width - 256)) / total;
       const f = (n * STRIDE) >> 2;
       floats[f] = x;
       floats[f + 1] = (y * height + w * (192 - height - 2 * top)) / 192;

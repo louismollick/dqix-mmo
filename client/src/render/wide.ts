@@ -17,7 +17,7 @@ export enum Reach {
 export function reachOf(polygons: Polygons, i: number): Reach {
   const { positions, corners, textures } = polygons;
   const viewport = polygons.viewports[polygons.places[i] ?? 0];
-  if (!viewport || viewport[0] !== 0 || viewport[2] !== 256) return Reach.PLAIN;
+  if (viewport?.[0] !== 0 || viewport[2] !== 256) return Reach.PLAIN;
   const image = textures[i] ?? 0;
   const n = corners[i * 4 + 3] === NO_CORNER ? 3 : 4;
   let [left, right] = [0, 0];

@@ -43,6 +43,8 @@ export class FlatPicture {
   readonly layers = new Uint8Array(PIXELS);
   /** Whether the 3D picture is one of the layers. */
   hasWorld = false;
+  /** Whether it is the map the game shows on the top screen, by how that one is set up. */
+  isMap = false;
   /** BLDALPHA's second weight and BLDY, of 16: the 3D's part of the blending. */
   worldWeight = 0;
   brightness = 0;
@@ -123,6 +125,7 @@ export class FlatChip {
     const control = chip.registers.words[0] ?? 0;
     const fade = this.half(0x6c);
     const strength = Math.min(16, fade & 31);
+    picture.isMap = (control & 0x108) === 0x100 && (this.half(8) & 3) === 1;
     picture.fade = fade >> 14 === 1 ? strength : fade >> 14 === 2 ? -strength : 0;
 
     const mode = (control >> 16) & (chip === memory.main ? 3 : 1);

@@ -1,0 +1,176 @@
+/**
+ * Shows a game on a canvas. The server's game leaves what it wants to show in the DS's own terms (see
+ * @dqix/wire/picture); this is where that becomes pixels.
+ *
+ *   const renderer = new Renderer(canvas, { side: 43 });
+ *   renderer.load(picture);                        // a whole picture, or only what changed:
+ *   renderer.memory.now++;
+ *   renderer.memory.write(0x06000800, bytes);
+ *   renderer.show({ drawing, lists, scene, movie });
+ *   renderer.draw();                               // on the canvas, at the size it has now
+ *
+ * `show` once for each of the game's pictures (60 a second), `draw` after it. What didn't change isn't drawn
+ * again. The 3D commands are run when `drawing` is another array than before: pass the same one while the game
+ * has no new 3D picture.
+ */
+import type { Picture } from "@dqix/wire/picture";
+import { Composer, type Screen } from "./compose.ts";
+import { FlatChip } from "./flat.ts";
+import { Geometry } from "./geometry.ts";
+import { Layout, type Plan } from "./layout.ts";
+import { Memory } from "./memory.ts";
+import { type Cut, fit, Presenter } from "./present.ts";
+import { World } from "./world.ts";
+
+export type Options = {
+  /** How many of the DS's pixels the world is wider on each side. The server's game must know the same. */
+  side: number;
+  /** The most pixels to draw for each of the DS's: 4 on phones, whose screens hide the difference. */
+  mostScale?: number;
+};
+
+/** For how many pictures a new size must stay before the 3D is drawn at another scale. */
+const SETTLED = 30;
+
+export class Renderer {
+  readonly memory = new Memory();
+  readonly world: World;
+  readonly geometry = new Geometry();
+  /** The layout now: where the screens are on the canvas. */
+  plan: Plan | undefined;
+  /** How many pixels are drawn for each of the DS's. */
+  scale = 0;
+
+  private readonly gl: WebGL2RenderingContext;
+  private readonly main: FlatChip;
+  private readonly second: FlatChip;
+  private readonly mainScreen: Composer;
+  private readonly secondScreen: Composer;
+  private readonly presenter: Presenter;
+  private readonly layout: Layout;
+  private drawing: Uint32Array | undefined;
+  private held: (Screen & { scale: number }) | undefined;
+  private scaleWanted = { scale: 0, since: 0 };
+  private worldKey = "";
+  private worldAt = 0;
+
+  constructor(
+    private readonly canvas: HTMLCanvasElement | OffscreenCanvas,
+    private readonly options: Options,
+  ) {
+    const gl = canvas.getContext("webgl2", { alpha: false, antialias: false, depth: false, stencil: false });
+    if (!gl) throw new Error("This browser has no WebGL2");
+    this.gl = gl;
+    this.world = new World(gl, this.memory);
+    this.main = new FlatChip(this.memory, this.memory.main);
+    this.second = new FlatChip(this.memory, this.memory.second);
+    this.mainScreen = new Composer(gl);
+    this.secondScreen = new Composer(gl);
+    this.presenter = new Presenter(gl);
+    this.layout = new Layout(options.side);
+  }
+
+  /** Takes over a whole picture. */
+  load(picture: Picture) {
+    this.memory.load(picture.memory);
+    this.show(picture);
+  }
+
+  /** The game's next picture, once `memory` is up to date. */
+  show({ drawing, lists, scene, movie }: Omit<Picture, "memory">) {
+    if (drawing !== this.drawing) {
+      this.drawing = drawing;
+      this.geometry.run(drawing, lists);
+    }
+    this.plan = this.layout.update({
+      main: this.main.draw(),
+      second: this.second.draw(),
+      isMainOnTop: this.memory.mainOnTop,
+      polygons: this.geometry.polygons,
+      scene,
+      movie,
+    });
+  }
+
+  /** Draws the picture on the canvas. */
+  draw() {
+    const { gl, plan, canvas } = this;
+    if (!plan || gl.isContextLost()) return;
+    this.settleScale(fit(plan, canvas.width, canvas.height).zoom);
+    const { scale } = this;
+    const uses = (from: string) => plan.pieces.some((piece) => piece.from === from);
+
+    let main: Screen | undefined;
+    if (uses("main") || plan.keepsWorld) {
+      const { picture } = this.main;
+      if (picture.hasWorld) this.drawWorld(plan);
+      const moves = plan.movesWindows && picture.hasWorld ? plan.flat.moves : undefined;
+      const view = { scale, side: plan.side, isNarrow: plan.isNarrow, moves };
+      main = this.mainScreen.compose(picture, this.world.texture, view);
+      if (plan.keepsWorld) this.keep(main);
+    }
+    const second = uses("second")
+      ? this.secondScreen.compose(this.second.picture, null, { scale, side: 0, isNarrow: false })
+      : undefined;
+
+    this.presenter.present(plan, ({ from }): Cut | undefined => {
+      if (from === "held")
+        return (
+          this.held && { texture: this.held.texture, layers: null, side: plan.side, scale: this.held.scale }
+        );
+      const screen = from === "main" ? main : second;
+      const composer = from === "main" ? this.mainScreen : this.secondScreen;
+      const side = from === "main" ? plan.side : 0;
+      return screen && { texture: screen.texture, layers: composer.layers, side, scale };
+    });
+  }
+
+  /** Draws the 3D, unless nothing it is made of changed. */
+  private drawWorld(plan: Plan) {
+    const { memory, geometry, scale } = this;
+    const { polygons } = geometry;
+    const at = Math.max(memory.banks.changedAt(0, memory.banks.size), memory.tables.changedAt(0, 0x90));
+    const control = memory.main.registers.halves[0x60 >> 1];
+    const key = `${polygons.version} ${scale} ${plan.movesWindows} ${control}`;
+    if (key === this.worldKey && at <= this.worldAt) return;
+    this.worldKey = key;
+    this.worldAt = memory.now;
+    const moves = plan.movesWindows ? plan.world.moves : undefined;
+    this.world.draw(polygons, { scale, side: plan.side, moves });
+  }
+
+  /**
+   * The scale to draw at: half again as fine as the window shows, so that edges come out smooth. While a window
+   * is being resized it waits, or everything would be made anew for each step.
+   */
+  private settleScale(zoom: number) {
+    const most = Math.min(
+      this.options.mostScale ?? 12,
+      Math.floor(this.gl.getParameter(this.gl.MAX_TEXTURE_SIZE) / 400),
+    );
+    const scale = Math.max(2, Math.min(most, Math.ceil(zoom * 1.5 - 0.05)));
+    const wanted = this.scaleWanted;
+    if (scale !== wanted.scale) this.scaleWanted = { scale, since: 0 };
+    else wanted.since++;
+    if (this.scale === 0 || this.scaleWanted.since >= SETTLED) this.scale = scale;
+  }
+
+  /** Keeps the world's picture for later. */
+  private keep({ framebuffer, width, height }: Screen) {
+    const { gl } = this;
+    if (this.held?.width !== width || this.held.height !== height) {
+      gl.deleteTexture(this.held?.texture ?? null);
+      const texture = gl.createTexture();
+      gl.bindTexture(gl.TEXTURE_2D, texture);
+      gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA8, width, height);
+      const target = this.held?.framebuffer ?? gl.createFramebuffer();
+      gl.bindFramebuffer(gl.FRAMEBUFFER, target);
+      gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, texture, 0);
+      this.held = { texture, width, height, framebuffer: target, scale: this.scale };
+    }
+    gl.bindFramebuffer(gl.READ_FRAMEBUFFER, framebuffer);
+    gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, this.held.framebuffer);
+    gl.blitFramebuffer(0, 0, width, height, 0, 0, width, height, gl.COLOR_BUFFER_BIT, gl.NEAREST);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+  }
+}

@@ -11,6 +11,9 @@ out vec4 result;
 uniform usampler2D front;
 uniform usampler2D back;
 uniform sampler2D world;
+uniform usampler2D layers;
+uniform usampler2D moves; // for each 8 x 8 pixels, whether its backgrounds (1) and its sprites (2) move
+uniform bool hasMoves;    // windows move right by as much as side: see windows.ts
 uniform float scale;
 uniform int side;         // how many of the DS's pixels are added left and right
 uniform bool isNarrow;    // a scene made only for the DS's width: black sides
@@ -19,23 +22,39 @@ uniform float brightness;
 uniform float fade;       // -1 black to 1 white
 
 vec3 faded(vec3 c) { return fade > 0.0 ? c + (63.0 - c) * fade : c + c * fade; }
-bool showsWorld(int x, int y) { return (texelFetch(front, ivec2(x, y), 0).a & 3u) != 0u; }
+bool isMoved(ivec2 at) {
+  if (!hasMoves || at.x < 0 || at.x > 255) return false;
+  uint which = texelFetch(moves, at >> 3, 0).r;
+  if (which == 0u || (texelFetch(front, at, 0).a & 3u) == ${HOW.WORLD}u) return false;
+  uint layer = texelFetch(layers, at, 0).r & 15u;
+  return (which & (layer < 4u ? 1u : layer == 4u ? 2u : 0u)) != 0u;
+}
+bool showsWorld(ivec2 at) { return (texelFetch(front, at, 0).a & 3u) != 0u || isMoved(at); }
 
 void main() {
   vec2 at = vec2(gl_FragCoord.x / scale - float(side), 192.0 - gl_FragCoord.y / scale);
   ivec2 here = ivec2(floor(at));
   ivec2 there = here;     // where what is behind the 3D is read
-  if (here.x < 0 || here.x > 255) {
+  bool isBare = false; // what was here moved away: only the 3D is left
+  if (isMoved(here - ivec2(side, 0))) there = here -= ivec2(side, 0);
+  else if (isMoved(here)) isBare = true;
+  else if (here.x < 0 || here.x > 255) {
     // Beyond the DS's picture: the 3D goes on where the edge shows it, and 2D in front or behind is mirrored.
     int mirrored = clamp(here.x < 0 ? -1 - here.x : 511 - here.x, 0, 255);
     int inwards = here.x < 0 ? 1 : -1;
     here.x = here.x < 0 ? 0 : 255;
     int steps = 0;
-    while (steps < 8 && !showsWorld(here.x, here.y)) { here.x += inwards; steps++; }
+    while (steps < 8 && !showsWorld(here)) { here.x += inwards; steps++; }
     if (isNarrow || steps == 8) { result = vec4(faded(vec3(0.0)) / 63.0, 1.0); return; }
+    isBare = isMoved(here);
     there.x = mirrored;
     bool isVeil = (texelFetch(front, here, 0).a & 3u) == ${HOW.BLENDED}u;
     if (isVeil && (texelFetch(front, there, 0).a & 3u) == ${HOW.BLENDED}u) here.x = mirrored;
+  }
+  if (isBare) {
+    vec4 w = texelFetch(world, ivec2(gl_FragCoord.xy), 0);
+    result = vec4(faded(w.a > 0.0 ? w.rgb * 63.0 : vec3(0.0)) / 63.0, 1.0);
+    return;
   }
   uvec4 a = texelFetch(front, here, 0);
   vec3 colour = vec3(a.rgb);
@@ -69,6 +88,8 @@ export type ScreenView = {
   /** How many of the DS's pixels are added on each side. The 3D picture must be as large. */
   side: number;
   isNarrow: boolean;
+  /** Per 8 x 8 pixels, what moves right by `side` (FlatParts.moves); nothing if left out. */
+  moves?: Uint8Array | undefined;
 };
 
 /** Makes the screens of one 2D chip. Keep one for each chip. */
@@ -76,6 +97,9 @@ export class Composer {
   private readonly program;
   private readonly front;
   private readonly back;
+  /** The layer on top at each pixel, and the backgrounds there (FlatPicture.layers). */
+  readonly layers;
+  private readonly moves;
   private version = -1;
   private screen: Screen | undefined;
 
@@ -83,6 +107,8 @@ export class Composer {
     this.program = newProgram(gl, WHOLE, FRAGMENT);
     this.front = newTexture(gl, gl.RGBA8UI, 256, 192);
     this.back = newTexture(gl, gl.RGBA8UI, 256, 192);
+    this.layers = newTexture(gl, gl.R8UI, 256, 192);
+    this.moves = newTexture(gl, gl.R8UI, 32, 24);
   }
 
   compose(picture: FlatPicture, world: WebGLTexture | null, view: ScreenView): Screen {
@@ -101,16 +127,23 @@ export class Composer {
     gl.viewport(0, 0, width, height);
     gl.disable(gl.BLEND);
     gl.useProgram(program.program);
-    [this.front, this.back, world].forEach((texture, i) => {
+    [this.front, this.back, world, this.layers, this.moves].forEach((texture, i) => {
       gl.activeTexture(gl.TEXTURE0 + i);
       gl.bindTexture(gl.TEXTURE_2D, texture);
-      gl.uniform1i(program.at(["front", "back", "world"][i] ?? ""), i);
+      gl.uniform1i(program.at(["front", "back", "world", "layers", "moves"][i] ?? ""), i);
     });
     if (this.version !== picture.version) {
       this.version = picture.version;
       this.upload(gl.TEXTURE0, picture.front);
       this.upload(gl.TEXTURE1, picture.back);
+      gl.activeTexture(gl.TEXTURE3);
+      gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, 256, 192, gl.RED_INTEGER, gl.UNSIGNED_BYTE, picture.layers);
     }
+    if (view.moves) {
+      gl.activeTexture(gl.TEXTURE4);
+      gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, 32, 24, gl.RED_INTEGER, gl.UNSIGNED_BYTE, view.moves);
+    }
+    gl.uniform1i(program.at("hasMoves"), view.moves ? 1 : 0);
     gl.uniform1f(program.at("scale"), view.scale);
     gl.uniform1i(program.at("side"), view.side);
     gl.uniform1i(program.at("isNarrow"), view.isNarrow ? 1 : 0);
