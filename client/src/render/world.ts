@@ -4,6 +4,7 @@
  */
 import { NO_CORNER, POLYGON, type Polygons } from "./geometry.ts";
 import { type Gl, newProgram, newTexture, WHOLE } from "./gl.ts";
+import type { Ink } from "./ink.ts";
 import type { Memory } from "./memory.ts";
 import { formatOf, hasLevels, heightOf, Textures, widthOf } from "./textures.ts";
 import { Reach, reachOf } from "./wide.ts";
@@ -242,8 +243,9 @@ export class World {
   constructor(
     private readonly gl: Gl,
     private readonly memory: Memory,
+    ink?: Ink,
   ) {
-    this.textures = new Textures(gl, memory);
+    this.textures = new Textures(gl, memory, ink);
     this.fill = newProgram(gl, VERTEX, FRAGMENT);
     this.finish = newProgram(gl, WHOLE, FINISH);
     this.plain = newTexture(gl, gl.RGBA8, 1, 1);
@@ -258,10 +260,12 @@ export class World {
     for (let i = 0; i < 4; i++) gl.enableVertexAttribArray(i);
     gl.bindVertexArray(null);
     const wraps = [gl.CLAMP_TO_EDGE, gl.REPEAT, gl.CLAMP_TO_EDGE, gl.MIRRORED_REPEAT];
-    for (let i = 0; i < 16; i++) {
+    // by how a texture repeats; the second 16 are for sharp letters
+    for (let i = 0; i < 32; i++) {
       const sampler = gl.createSampler();
-      gl.samplerParameteri(sampler, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
-      gl.samplerParameteri(sampler, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+      const filter = i < 16 ? gl.NEAREST : gl.LINEAR;
+      gl.samplerParameteri(sampler, gl.TEXTURE_MIN_FILTER, filter);
+      gl.samplerParameteri(sampler, gl.TEXTURE_MAG_FILTER, filter);
       gl.samplerParameteri(sampler, gl.TEXTURE_WRAP_S, wraps[(i & 1) | ((i >> 1) & 2)] ?? gl.REPEAT);
       gl.samplerParameteri(sampler, gl.TEXTURE_WRAP_T, wraps[((i >> 1) & 1) | ((i >> 2) & 2)] ?? gl.REPEAT);
       this.samplers.push(sampler);
@@ -296,7 +300,7 @@ export class World {
   draw(polygons: Polygons, view: WorldView) {
     const { gl, memory, fill, finish } = this;
     this.resize((256 + 2 * view.side) * view.scale, 192 * view.scale);
-    this.textures.begin();
+    this.textures.begin(view.scale);
     const control = memory.main.registers.halves[0x60 >> 1] ?? 0;
     const bits = this.build(polygons, view, (control & 1) !== 0);
 
@@ -439,14 +443,24 @@ export class World {
       n++;
     };
 
-    for (const i of drawingOrder(polygons)) {
+    const isThrough = (i: number) => {
+      const [attribute = 0, image = 0] = [attributes[i], textures[i]];
+      const alpha = (attribute >> 16) & 31;
+      if ((alpha > 0 && alpha < 31) || hasLevels(image)) return true;
+      return hasTextures && this.textures.isLetter(image, palettes[i] ?? 0);
+    };
+    /** Solid polygons first, then the see-through ones, as they were sent. */
+    const [solid, through]: [number[], number[]] = [[], []];
+    for (let i = 0; i < polygons.count; i++) (isThrough(i) ? through : solid).push(i);
+
+    for (const [k, i] of [...solid, ...through].entries()) {
       const attribute = attributes[i] ?? 0;
       const image = textures[i] ?? 0;
       const isTextured = hasTextures && formatOf(image) !== 0;
       const alpha = (attribute >> 16) & 31;
       const how = (attribute >> 4) & 3;
       const id = (attribute >> 24) & 63;
-      const isSeeThrough = isThrough(attribute, image);
+      const isSeeThrough = k >= solid.length;
       const hasFog = (attribute & POLYGON.FOG) !== 0;
       const batch: Batch = {
         first: n,
@@ -509,8 +523,9 @@ export class World {
     let isInVolume = false;
     for (const batch of this.batches) {
       const { image } = batch;
-      gl.bindTexture(gl.TEXTURE_2D, image ? this.textures.get(image, batch.palette) : this.plain);
-      gl.bindSampler(0, this.samplers[(image >> 16) & 15] ?? null);
+      const kept = image ? this.textures.get(image, batch.palette) : undefined;
+      gl.bindTexture(gl.TEXTURE_2D, kept?.texture ?? this.plain);
+      gl.bindSampler(0, this.samplers[((image >> 16) & 15) + (kept?.isLetter ? 16 : 0)] ?? null);
       gl.uniform2f(fill.at("size"), image ? widthOf(image) : 1, image ? heightOf(image) : 1);
       gl.uniform1i(fill.at("isSmooth"), isSharp && hasLevels(image) ? 1 : 0);
       gl.uniform1i(fill.at("part"), 0);
@@ -585,11 +600,6 @@ export class World {
 /** Outlines are half a DS pixel wide when the picture is sharper than the DS's. */
 const outlineWidth = (scale: number) => (scale < 2 ? 0 : Math.max(1, scale / 2));
 
-const isThrough = (attribute: number, image: number) => {
-  const alpha = (attribute >> 16) & 31;
-  return hasLevels(image) || (alpha > 0 && alpha < 31);
-};
-
 const isSame = (a: Batch, b: Batch) =>
   a.image === b.image &&
   a.palette === b.palette &&
@@ -601,12 +611,3 @@ const isSame = (a: Batch, b: Batch) =>
   a.id === b.id &&
   a.hasFog === b.hasFog &&
   a.shadow === b.shadow;
-
-/** Solid polygons first, then the see-through ones, as they were sent. */
-function drawingOrder(polygons: Polygons): number[] {
-  const solid: number[] = [];
-  const through: number[] = [];
-  for (let i = 0; i < polygons.count; i++)
-    (isThrough(polygons.attributes[i] ?? 0, polygons.textures[i] ?? 0) ? through : solid).push(i);
-  return solid.concat(through);
-}

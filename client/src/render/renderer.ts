@@ -13,12 +13,17 @@
  * again. The 3D commands are run when `drawing` is another array than before: pass the same one while the game
  * has no new 3D picture.
  */
+import type { Rom } from "@dqix/rom/rom";
 import type { Picture } from "@dqix/wire/picture";
 import { Composer, type Screen } from "./compose.ts";
-import { FlatChip } from "./flat.ts";
+import { FlatChip, type FlatPicture } from "./flat.ts";
+import type { GameFont } from "./fonts.ts";
 import { Geometry } from "./geometry.ts";
+import { Ink, LetterDrawer } from "./ink.ts";
 import { Layout, type Plan } from "./layout.ts";
+import { LetterFinder } from "./letters.ts";
 import { Memory } from "./memory.ts";
+import { Movies } from "./movies.ts";
 import { type Cut, fit, Presenter } from "./present.ts";
 import { World } from "./world.ts";
 
@@ -27,6 +32,10 @@ export type Options = {
   side: number;
   /** The most pixels to draw for each of the DS's: 4 on phones, whose screens hide the difference. */
   mostScale?: number;
+  /** The game's fonts (typefaces.ts): text is drawn sharp. */
+  fonts?: readonly GameFont[];
+  /** The player's ROM: movies are played from it. */
+  rom?: Rom;
 };
 
 /** For how many pictures a new size must stay before the 3D is drawn at another scale. */
@@ -48,6 +57,9 @@ export class Renderer {
   private readonly secondScreen: Composer;
   private readonly presenter: Presenter;
   private readonly layout: Layout;
+  private readonly movies: Movies | undefined;
+  /** What the two chips show, or the movies in their place. */
+  private shown: { main: FlatPicture; second: FlatPicture };
   private drawing: Uint32Array | undefined;
   private held: (Screen & { scale: number }) | undefined;
   private scaleWanted = { scale: 0, since: 0 };
@@ -61,13 +73,18 @@ export class Renderer {
     const gl = canvas.getContext("webgl2", { alpha: false, antialias: false, depth: false, stencil: false });
     if (!gl) throw new Error("This browser has no WebGL2");
     this.gl = gl;
-    this.world = new World(gl, this.memory);
-    this.main = new FlatChip(this.memory, this.memory.main);
-    this.second = new FlatChip(this.memory, this.memory.second);
-    this.mainScreen = new Composer(gl);
-    this.secondScreen = new Composer(gl);
+    const finder = options.fonts && new LetterFinder(options.fonts);
+    const ink = finder && new Ink(finder);
+    const drawer = ink && new LetterDrawer(gl, ink);
+    this.world = new World(gl, this.memory, ink);
+    this.main = new FlatChip(this.memory, this.memory.main, finder);
+    this.second = new FlatChip(this.memory, this.memory.second, finder);
+    this.mainScreen = new Composer(gl, drawer);
+    this.secondScreen = new Composer(gl, drawer);
     this.presenter = new Presenter(gl);
     this.layout = new Layout(options.side);
+    this.movies = options.rom && new Movies(options.rom, options.fonts ?? []);
+    this.shown = { main: this.main.picture, second: this.second.picture };
   }
 
   /** Takes over a whole picture. */
@@ -82,10 +99,13 @@ export class Renderer {
       this.drawing = drawing;
       this.geometry.run(drawing, lists);
     }
+    const { upper, lower } = this.movies?.show(movie) ?? {};
+    const isMainOnTop = this.memory.mainOnTop;
+    const [main, second] = isMainOnTop ? [upper, lower] : [lower, upper];
+    this.shown = { main: main ?? this.main.draw(), second: second ?? this.second.draw() };
     this.plan = this.layout.update({
-      main: this.main.draw(),
-      second: this.second.draw(),
-      isMainOnTop: this.memory.mainOnTop,
+      ...this.shown,
+      isMainOnTop,
       polygons: this.geometry.polygons,
       scene,
       movie,
@@ -102,7 +122,7 @@ export class Renderer {
 
     let main: Screen | undefined;
     if (uses("main") || plan.keepsWorld) {
-      const { picture } = this.main;
+      const picture = this.shown.main;
       if (picture.hasWorld) this.drawWorld(plan);
       const moves = plan.movesWindows && picture.hasWorld ? plan.flat.moves : undefined;
       const view = { scale, side: plan.side, isNarrow: plan.isNarrow, moves };
@@ -110,7 +130,7 @@ export class Renderer {
       if (plan.keepsWorld) this.keep(main);
     }
     const second = uses("second")
-      ? this.secondScreen.compose(this.second.picture, null, { scale, side: 0, isNarrow: false })
+      ? this.secondScreen.compose(this.shown.second, null, { scale, side: 0, isNarrow: false })
       : undefined;
 
     this.presenter.present(plan, ({ from }): Cut | undefined => {

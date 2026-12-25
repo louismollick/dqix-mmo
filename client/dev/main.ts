@@ -1,13 +1,31 @@
+import { Rom } from "@dqix/rom/rom";
 import { unpackPicture } from "@dqix/wire/picture";
 import { Renderer } from "../src/render/renderer.ts";
+import { loadFonts } from "../src/render/typefaces.ts";
 import { drawScreens } from "./screens.ts";
 
 const canvas = document.querySelector("canvas");
 if (!canvas) throw new Error("no canvas");
 
+/** Reads the ROM the dev server has. It waits for the answer, which only a page like this may do. */
+const readRom = (offset: number, length: number) => {
+  const request = new XMLHttpRequest();
+  request.open("GET", "/rom", false);
+  request.setRequestHeader("range", `bytes=${offset}-${offset + length - 1}`);
+  request.overrideMimeType("text/plain; charset=x-user-defined");
+  request.send();
+  if (request.status !== 206) throw new Error("start the dev server with DQIX_ROM");
+  return Uint8Array.from(request.responseText, (c) => c.charCodeAt(0));
+};
+
+const rom = new Rom(readRom);
+const options = new URLSearchParams(location.search);
 const renderer = new Renderer(canvas, {
   side: 43,
   mostScale: Math.min(innerWidth, innerHeight) < 500 ? 4 : 12,
+  // ?letters=ds shows the game's own
+  ...(options.get("letters") !== "ds" && { fonts: await loadFonts(rom, document.fonts) }),
+  rom,
 });
 const fitCanvas = () => {
   canvas.width = Math.round(innerWidth * devicePixelRatio);
@@ -51,5 +69,5 @@ declare global {
 }
 window.dev = dev;
 
-const file = new URLSearchParams(location.search).get("picture");
+const file = options.get("picture");
 if (file) dev.show([file]);

@@ -43,13 +43,13 @@ function movieOf({ memory, view, game }: Console): Movie | null {
   const at = game.gMovie.value;
   const [upper, lower] = [textAt(memory, at, 0x50), textAt(memory, at + 0x50, 0x50)];
   if (!upper && !lower) return null;
-  const visible = view.getInt32(at + 0xa8, true);
   return {
     upper,
     lower,
     frame: view.getInt32(at + 0xa0, true),
     subtitle: {
-      text: textAt(memory, at + 0xac, 0x200).slice(0, visible),
+      text: textAt(memory, at + 0xac, 0x200),
+      visible: view.getInt32(at + 0xa8, true),
       isLower: view.getInt32(at + 0xa4, true) !== 0,
     },
   };

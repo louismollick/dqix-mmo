@@ -7,12 +7,15 @@ import { feed } from "@dqix/sound/feed";
 import { ArtReader } from "@dqix/wire/art";
 import { type ClientMessage, FRAME_MS } from "@dqix/wire/messages";
 import { Decoder, type Update } from "@dqix/wire/stream";
+import type { GameFont } from "../render/fonts.ts";
 import { Renderer } from "../render/renderer.ts";
+import { loadFonts } from "../render/typefaces.ts";
 
 // (TypeScript only knows it for pages without a DOM)
 declare class FileReaderSync {
   readAsArrayBuffer(blob: Blob): ArrayBuffer;
 }
+declare const self: { fonts: FontFaceSet };
 
 export type FromPage =
   | {
@@ -32,15 +35,29 @@ export type ToPage =
   /** Once a second: milliseconds from an input to the picture that answers it, how long pictures waited, the work each took; and what came in. */
   | { type: "feel"; answer: number; wait: number; work: number; pictures: number; kilobytes: number };
 
-const page = self as unknown as { postMessage(message: ToPage): void; onmessage: unknown };
+const page = globalThis as unknown as { postMessage(message: ToPage): void; onmessage: unknown };
 
-let game: Game | undefined;
-page.onmessage = ({ data }: MessageEvent<FromPage>) => {
-  if (data.type === "start") game = new Game(data);
-  else if (data.type === "size") game?.resize(data.width, data.height);
-  else if (data.type === "input") game?.input(data.buttons, data.touch);
-  else game?.send({ type: "listen" });
+let game: Promise<Game> | undefined;
+page.onmessage = async ({ data }: MessageEvent<FromPage>) => {
+  if (data.type === "start") {
+    game = start(data);
+    return;
+  }
+  const started = await game;
+  if (data.type === "size") started?.resize(data.width, data.height);
+  else if (data.type === "input") started?.input(data.buttons, data.touch);
+  else started?.send({ type: "listen" });
 };
+
+type Start = Extract<FromPage, { type: "start" }>;
+
+async function start(options: Start) {
+  const files = new FileReaderSync();
+  const rom = new Rom(
+    (offset, length) => new Uint8Array(files.readAsArrayBuffer(options.rom.slice(offset, offset + length))),
+  );
+  return new Game(options, rom, await loadFonts(rom, self.fonts));
+}
 
 class Game {
   readonly #canvas: OffscreenCanvas;
@@ -56,13 +73,9 @@ class Game {
   readonly #unanswered = new Map<number, number>();
   #feel = { answer: 0, work: 0, pictures: 0, bytes: 0, since: 0 };
 
-  constructor({ rom: file, canvas, address, sound, isPhone }: Extract<FromPage, { type: "start" }>) {
-    const files = new FileReaderSync();
-    const rom = new Rom(
-      (offset, length) => new Uint8Array(files.readAsArrayBuffer(file.slice(offset, offset + length))),
-    );
+  constructor({ canvas, address, sound, isPhone }: Start, rom: Rom, fonts: GameFont[]) {
     this.#canvas = canvas;
-    this.#renderer = new Renderer(canvas, { side: 43, mostScale: isPhone ? 4 : 12 });
+    this.#renderer = new Renderer(canvas, { side: 43, mostScale: isPhone ? 4 : 12, fonts, rom });
     this.#decoder = new Decoder(new ArtReader(rom));
     this.#play = feed(rom, sound);
     this.#socket = new WebSocket(address);

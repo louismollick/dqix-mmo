@@ -6,6 +6,8 @@
  * the main chip's backgrounds, isn't known here: the result says for each pixel what lies in front of and
  * behind it, and the graphics card fills it in (see compose.ts).
  */
+import { ROWS } from "./fonts.ts";
+import type { Letter, LetterFinder } from "./letters.ts";
 import type { Chip, Memory } from "./memory.ts";
 
 export const WIDTH = 256;
@@ -35,10 +37,29 @@ export const HOW = {
 /** What is on top at a pixel: 0 to 3 a background, then these. */
 export const ON_TOP = { SPRITE: 4, BACKDROP: 5, WORLD: 6 } as const;
 
+/** A letter in the finished picture. */
+export type ShownLetter = Letter & {
+  /** Its colour in the picture, as in `front`. */
+  shown: number;
+  /** The same for its outline; -1 for none. */
+  outline: number;
+  /** How much of the 3D behind it shows through: 0 to 16. */
+  through: number;
+  /** Where it is in `order`: it shows where that is no less. */
+  place: number;
+  isSprite: boolean;
+};
+
 /** One 2D chip's picture. Colours have 6 bits a channel: red, green << 8, blue << 16. */
 export class FlatPicture {
   readonly front = new Uint32Array(PIXELS);
   readonly back = new Uint32Array(PIXELS);
+  /** The letters, if the chip was given a LetterFinder, and `front` and `back` without them. */
+  letters: ShownLetter[] = [];
+  readonly bareFront = new Uint32Array(PIXELS);
+  readonly bareBack = new Uint32Array(PIXELS);
+  /** How far in front the layer on top is (less is nearer), not counting the 3D; and BEHIND_WORLD if that is over it. */
+  readonly order = new Uint8Array(PIXELS);
   /** The layer on top (0 to 6, see ON_TOP), and in bits 4 to 7 the backgrounds that have a pixel here. */
   readonly layers = new Uint8Array(PIXELS);
   /** Whether the 3D picture is one of the layers. */
@@ -54,8 +75,30 @@ export class FlatPicture {
   version = 0;
 }
 
-type Layer = { pixels: Uint16Array; key: string; drawnAt: number };
-const newLayer = (): Layer => ({ pixels: new Uint16Array(PIXELS), key: "", drawnAt: 0 });
+/** In FlatPicture.order: the 3D lies over the layer. */
+export const BEHIND_WORLD = 0x80;
+/** A layer's place in FlatPicture.order: by priority, sprites before backgrounds. */
+const placeOf = (priority: number, background: number) => priority * 8 + 1 + background;
+const SPRITES = -1;
+const LAST = 63;
+
+type Layer = {
+  pixels: Uint16Array;
+  /** The pixels without letters, and the letters; as they were for `read`. */
+  bare: Uint16Array;
+  letters: Letter[];
+  read: Uint16Array;
+  key: string;
+  drawnAt: number;
+};
+const newLayer = (): Layer => ({
+  pixels: new Uint16Array(PIXELS),
+  bare: new Uint16Array(PIXELS),
+  letters: [],
+  read: new Uint16Array(PIXELS),
+  key: "",
+  drawnAt: 0,
+});
 
 const SPRITE_WIDTHS = [
   [8, 16, 32, 64],
@@ -113,6 +156,8 @@ export class FlatChip {
   constructor(
     private readonly memory: Memory,
     private readonly chip: Chip,
+    /** Takes the letters out of the picture, to be drawn sharper; without it they stay as they are. */
+    private readonly finder?: LetterFinder,
   ) {}
 
   private half(offset: number): number {
@@ -132,6 +177,7 @@ export class FlatChip {
     const isOn = memory.isOn(chip);
     if (mode !== 1 || !isOn || control & 0x80) {
       picture.hasWorld = false;
+      picture.letters = [];
       const bank = mode === 2 ? ((control >> 18) & 3) * 0x20000 : -1;
       const key = `${mode} ${isOn} ${bank} ${bank < 0 ? 0 : memory.banks.changedAt(bank, PIXELS * 2)}`;
       if (key === this.key) return picture;
@@ -158,9 +204,66 @@ export class FlatChip {
     if (isNew || key !== this.key) {
       this.key = key;
       picture.version++;
-      this.stack(control, kinds);
+      this.stack(control, kinds, false);
+      this.showLetters(control, kinds);
     }
     return picture;
+  }
+
+  /** Finds the letters of a layer that was drawn again, where it is another picture than before. */
+  private readLetters(layer: Layer) {
+    const { finder } = this;
+    const { pixels, read } = layer;
+    if (!finder) return;
+    let first = 0;
+    while (first < PIXELS && pixels[first] === read[first]) first++;
+    if (first === PIXELS) return;
+    let last = PIXELS - 1;
+    while (pixels[last] === read[last]) last--;
+    read.set(pixels);
+    const from = (first >> 8) - ROWS + 1;
+    const to = (last >> 8) + 1;
+    layer.letters = layer.letters
+      .filter(({ y }) => y < from || y >= to)
+      .concat(finder.find(pixels, WIDTH, HEIGHT, { from, to }));
+    layer.bare.set(pixels);
+    finder.remove(layer.letters, pixels, layer.bare, WIDTH, HEIGHT);
+  }
+
+  /** Works out how each letter shows in the picture, and makes the picture without them. */
+  private showLetters(control: number, kinds: readonly Kind[]) {
+    const { picture, finder, spriteMarks } = this;
+    const { front, back, order } = picture;
+    const letters: ShownLetter[] = [];
+    if (!finder) return;
+    [...this.backgrounds, this.sprites].forEach((layer, i) => {
+      const isSprite = i === 4;
+      if (isSprite ? !(control & 0x1000) : kinds[i] === "off" || kinds[i] === "world") return;
+      for (const letter of layer.letters) {
+        let shown = -1;
+        let outline = -1;
+        let through = 0;
+        let place = isSprite ? -1 : placeOf(this.half(8 + i * 2) & 3, i);
+        const hidden: number[] = [];
+        finder.eachDot(letter, WIDTH, HEIGHT, (o) => {
+          if (place < 0) place = placeOf((spriteMarks[o] ?? 0) & 3, SPRITES);
+          const on = order[o] ?? 0;
+          if ((on & 63) > place) hidden.push(o);
+          if ((on & 63) !== place || shown >= 0) return;
+          const isBlended = !(on & BEHIND_WORLD) && ((front[o] ?? 0) >>> 24) & HOW.BLENDED;
+          const from = on & BEHIND_WORLD ? back : front;
+          shown = (from[o] ?? 0) & 0xffffff;
+          if (letter.outlineAt !== undefined) outline = (from[letter.outlineAt] ?? 0) & 0xffffff;
+          through = isBlended ? 16 - ((back[o] ?? 0) >>> 24) : 0;
+        });
+        if (shown < 0) continue;
+        // something below shows at one of its dots: the DS's windows cut it off there
+        for (const o of hidden) order[o] = (order[o] ?? 0) & BEHIND_WORLD;
+        letters.push({ ...letter, shown, outline, through, place, isSprite });
+      }
+    });
+    picture.letters = letters;
+    if (letters.length) this.stack(control, kinds, true);
   }
 
   /** What each background is, from the chip's mode. */
@@ -210,6 +313,7 @@ export class FlatChip {
       const size = this.half(0x4c);
       mosaic(layer.pixels, (size & 15) + 1, ((size >> 4) & 15) + 1);
     }
+    this.readLetters(layer);
     return true;
   }
 
@@ -344,6 +448,7 @@ export class FlatChip {
     this.spriteMarks.fill(0);
     this.spriteWindow.fill(0);
     for (let i = 0; i < 128; i++) this.drawSprite(half + i * 8, control, extended);
+    this.readLetters(sprites);
     return true;
   }
 
@@ -462,10 +567,13 @@ export class FlatChip {
     }
   }
 
-  /** Puts the layers over each other and works out the blending. */
-  private stack(control: number, kinds: readonly Kind[]) {
-    const { memory, chip, picture, sprites, spriteMarks, allowed, first, second, third } = this;
-    const { front, back, layers } = picture;
+  /** Puts the layers over each other and works out the blending; `isBare`: once more, without the letters. */
+  private stack(control: number, kinds: readonly Kind[], isBare: boolean) {
+    const { memory, chip, picture, spriteMarks, allowed, first, second, third } = this;
+    const { layers, order } = picture;
+    const [front, back] = isBare ? [picture.bareFront, picture.bareBack] : [picture.front, picture.back];
+    const dotsOf = (layer: Layer) => (isBare ? layer.bare : layer.pixels);
+    const sprites = dotsOf(this.sprites);
     const hasWindows = (control & 0xe000) !== 0;
     const blend = this.half(0x50);
     const effect = (blend >> 6) & 3;
@@ -495,32 +603,32 @@ export class FlatChip {
       first.fill(backdrop | BACKDROP);
       second.fill(0);
       third.fill(0);
-      layers.fill(0, line, line + WIDTH);
+      if (!isBare) layers.fill(0, line, line + WIDTH);
       for (let priority = 3; priority >= 0; priority--) {
         for (let i = 3; i >= 0; i--) {
           const kind = kinds[i];
           if (kind === "off" || (this.half(8 + i * 2) & 3) !== priority) continue;
           const mark = 1 << (LAYER_SHIFT + i);
           const isWorld = kind === "world";
-          const pixels = this.backgrounds[i as 0].pixels;
+          const pixels = dotsOf(this.backgrounds[i as 0]);
           for (let x = 0; x < WIDTH; x++) {
             const c = isWorld ? SOLID : (pixels[line + x] ?? 0);
             if (c < SOLID || !(((allowed[x] ?? 0) >> i) & 1)) continue;
             third[x] = second[x] ?? 0;
             second[x] = first[x] ?? 0;
             first[x] = isWorld ? mark | WORLD : (c & 0x7fff) | mark;
-            layers[line + x] = (layers[line + x] ?? 0) | (16 << i);
+            if (!isBare) layers[line + x] = (layers[line + x] ?? 0) | (16 << i);
           }
         }
         if (!(control & 0x1000)) continue;
         for (let x = 0; x < WIDTH; x++) {
-          const marks = spriteMarks[line + x] ?? 0;
+          const marks = sprites[line + x] ? (spriteMarks[line + x] ?? 0) : 0;
           if (marks === 0 || (marks & 3) !== priority || !((allowed[x] ?? 0) & 16)) continue;
           const kind = marks & 12;
           third[x] = second[x] ?? 0;
           second[x] = first[x] ?? 0;
           first[x] =
-            ((sprites.pixels[line + x] ?? 0) & 0x7fff) |
+            ((sprites[line + x] ?? 0) & 0x7fff) |
             SPRITE |
             (kind === TRANSLUCENT ? IS_TRANSLUCENT : 0) |
             (kind === BITMAP ? IS_BITMAP | (((marks >> 4) + 1) << ALPHA_SHIFT) : 0);
@@ -533,7 +641,17 @@ export class FlatChip {
         const o = line + x;
         const effects = ((allowed[x] ?? 0) & 32) !== 0;
         const layer = (a >> LAYER_SHIFT) & 0x3f;
-        layers[o] = (layers[o] ?? 0) | (a & WORLD ? ON_TOP.WORLD : 31 - Math.clz32(layer));
+        if (!isBare) {
+          layers[o] = (layers[o] ?? 0) | (a & WORLD ? ON_TOP.WORLD : 31 - Math.clz32(layer));
+          const top = 31 - Math.clz32(((a & WORLD ? b : a) >> LAYER_SHIFT) & 0x3f);
+          const place =
+            top < 4 && top >= 0
+              ? placeOf(this.half(8 + top * 2) & 3, top)
+              : top === ON_TOP.SPRITE
+                ? placeOf((spriteMarks[o] ?? 0) & 3, SPRITES)
+                : LAST;
+          order[o] = place | (a & WORLD ? BEHIND_WORLD : 0);
+        }
         if (a & WORLD) {
           let how: number = HOW.WORLD;
           if ((blend >> 8) & (b >> LAYER_SHIFT) & 0x3f) how |= HOW.SEE_THROUGH;
