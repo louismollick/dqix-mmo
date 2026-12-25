@@ -42,18 +42,19 @@ void ExchangePartyRecords(unsigned char* wireless)
     *(int*)(wireless + 0xfc0) = 0;
 }
 
-// This spike assigns each console the matching Hero slot. A companion
-// occupying it or another task running on the field blocks the invitation.
+// Existing players need the matching Hero slot free. The incoming guest
+// passes zero because StartPlayerJoin benches their companions first.
 extern "C" bool party_ready(int joining)
 {
     if (gHost.overlays[2] != 17) return false;
     auto* state = GameState::GetInstance();
     auto* resources = GetGameResources();
     auto* leader = state->GetUnknownGameObject();
-    return resources && resources->unknown_ptr_array_36fc[0] && resources->unknown_ptr_array_3afc[13]
-        && leader && IsControllable_02039820(leader)
-        && state->GetProtagonist() && !state->GetPartyMemberByIndex(joining)
-        && IsQueueEmpty_02046b08(resources->unknown_ptr_array_36fc[0]);
+    if (!resources || !resources->unknown_ptr_array_3afc[13] || !state->GetProtagonist()) return false;
+    auto* queue = resources->unknown_ptr_array_36fc[0];
+    if (!queue || !IsQueueEmpty_02046b08(queue) || !leader || !IsControllable_02039820(leader)) return false;
+    if (!joining) return !*(int*)func_0202ae18();
+    return !state->GetPartyMemberByIndex(joining);
 }
 
 // Skip discovery and the inn. All consoles start the same accepted join

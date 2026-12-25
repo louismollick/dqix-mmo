@@ -23,9 +23,10 @@ export class Party {
 
   join(guest: Console) {
     if (guest.receiveParty) throw new Error("already in a party");
+    if (!guest.game.party_ready(0)) throw new Error("guest is not ready");
     const joining = [1, 2, 3].find(
       (slot) =>
-        !this.#players.has(slot) && [...this.#players.values(), guest].every((c) => c.game.party_ready(slot)),
+        !this.#players.has(slot) && [...this.#players.values()].every((c) => c.game.party_ready(slot)),
     );
     if (!joining) throw new Error("need a free field and Hero slot");
     this.#home.set(guest, guest.state());
