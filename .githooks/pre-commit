@@ -1,4 +1,5 @@
 #!/bin/sh
-# Refuse to commit ROMs, saves, or anything built from the ROM (the staged
-# blobs; see the script). Enabled by `bun run setup`.
-exec "$(git rev-parse --show-toplevel)/scripts/check-no-game-files.sh"
+# Check the staged blobs, even when the working tree has changed. Enabled by bun run setup.
+set -eu
+cd "$(git rev-parse --show-toplevel)"
+exec scripts/check-no-game-files.sh
