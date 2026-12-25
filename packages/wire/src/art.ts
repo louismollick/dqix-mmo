@@ -6,6 +6,7 @@ import { faces, glyphOrigin, glyphTextures } from "@dqix/rom/glyph";
  * client reads matching bytes from the player's own copy. Meshes use verified references plus lighting
  * changes. Unmatched texture and tile bytes still require a local connection.
  */
+import { PALETTE_ORIGIN, PALETTES, palettes } from "@dqix/rom/palettes";
 import type { Rom } from "@dqix/rom/rom";
 import { unfold } from "@dqix/rom/unfold";
 import type { Reader, Writer } from "./bytes.ts";
@@ -117,6 +118,18 @@ export class ArtIndex {
         at += data.length / 4;
       });
     });
+    // Reserve the first unused file ID for the fixed palettes.
+    const sources: Source[] = [];
+    palettes(rom).forEach((data, i) => {
+      const row = PALETTES[i];
+      if (!row || row.size !== data.length) throw new Error("Missing UI palette");
+      const part = { file: rom.files.length, member: 0, part: i, at, size: data.length };
+      this.#parts.push(part);
+      found.push({ at, data });
+      sources.push({ start: row.offset, end: row.offset + row.size, part });
+      at += data.length / 4;
+    });
+    this.#sources.set(PALETTE_ORIGIN, sources);
     for (const list of this.#sources.values()) list.sort((a, b) => a.start - b.start);
     this.#art = new Uint32Array(new SharedArrayBuffer(at * 4));
     const bytes = new Uint8Array(this.#art.buffer);
@@ -286,6 +299,7 @@ export class ArtReader {
   readonly movies: Movies;
   readonly #letters: Letters;
   readonly #rom: Rom;
+  readonly #artFiles = new Set<number>();
   /** Files taken apart, and their unfolded members by "file/member". */
   readonly #files = new Kept<number, ReturnType<typeof unfold>>(8);
   readonly #members: Kept<string, Uint8Array[]>;
@@ -295,6 +309,7 @@ export class ArtReader {
     this.movies = new Movies(rom);
     this.#letters = new Letters(rom);
     this.#rom = rom;
+    for (const [path, id] of rom.paths) if (!NOT_ART.test(path)) this.#artFiles.add(id);
     this.#members = new Kept(most, (parts) => parts.reduce((sum, part) => sum + part.length, 0));
   }
 
@@ -342,6 +357,8 @@ export class ArtReader {
 
   #member(file: number, member: number): Uint8Array[] {
     return this.#members.get(`${file}/${member}`, () => {
+      if (file === this.#rom.files.length && member === 0) return palettes(this.#rom);
+      if (!this.#artFiles.has(file)) throw new Error("Not an art file");
       const members = this.#files.get(file, () => unfold(this.#rom.file(file)));
       const parts = members[member]?.() ?? [];
       if (member === 0) {

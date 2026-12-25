@@ -224,3 +224,40 @@ test.skipIf(!debug)(
     expect(encode(dst, 20).number()).not.toBe(1);
   },
 );
+
+test("display references cannot select unnamed overlays or non-art files", () => {
+  const rom = fixture();
+  rom.paths.delete("data/art");
+  rom.paths.delete("data/packed");
+  rom.paths.set("data/scenario/scene", 1);
+  const reader = new ArtReader(rom);
+  for (const id of [0, 1])
+    expect(() => reader.read(new Reader(Uint8Array.of(9, id, 0, 0, 0)), 4)).toThrow("Not an art file");
+});
+
+test.skipIf(!program)("the initial dialogue palette is a fixed local table even for a short fragment", () => {
+  if (!program) throw new Error("Missing program");
+  const c = new Console(program, { bootTime: 1760000000 });
+  for (let i = 0; i < 4; i++) c.frame({ buttons: 0 });
+  const dst = 0x06897c00;
+  const bytes = c.memory.slice(dst, dst + 32);
+  expect(bytes.some(Boolean)).toBe(true);
+  const index = new ArtIndex(program.rom),
+    reader = new ArtReader(program.rom),
+    out = new Writer();
+  for (const start of [0, 12]) {
+    out.clear();
+    const length = start ? 4 : 32;
+    index.upload(out, new Uint32Array(bytes.buffer, start, length / 4), dst + start, c.origins.ranges);
+    const packet = new Reader(out.bytes);
+    expect([packet.number(), packet.number(), packet.number(), packet.number(), packet.number()]).toEqual([
+      length * 2 + 1,
+      program.rom.files.length,
+      0,
+      2,
+      start,
+    ]);
+    expect(packet.isDone).toBe(true);
+    expect(reader.read(new Reader(out.bytes), length)).toEqual(bytes.slice(start, start + length));
+  }
+});

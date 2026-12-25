@@ -8,6 +8,7 @@ import { createHash } from "node:crypto";
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { faces, GLYPH_SIZE, glyphOrigin } from "@dqix/rom/glyph";
+import { PALETTE_ORIGIN, PALETTES } from "@dqix/rom/palettes";
 import { type Module, readProgram } from "@dqix/rom/program";
 import { latin1, Rom } from "@dqix/rom/rom";
 import { Loader } from "@dqix/sound/load";
@@ -225,6 +226,9 @@ export class Console {
       if (!module) throw new Error(`the ROM has no ${name} module`);
       this.memory.set(module.bytes, module.base);
       this.#fixPointers(name);
+      if (name === "main")
+        for (const { offset, size } of PALETTES)
+          this.origins.read(module.base + offset, size, offset, PALETTE_ORIGIN);
     }
     this.#next = { slot: this.#slotOf(MAIN_CONTEXT), isNew: true };
   }
