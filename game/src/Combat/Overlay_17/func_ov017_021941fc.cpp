@@ -188,7 +188,9 @@ extern int data_ov017_021d63d8;
 extern int data_ov017_021d63e4;
 extern int data_ov017_021d63fc;
 // USA: UpdateLocalWirelessPlayers_ov017_021941fc
-extern "C" ARM void UpdateLocalWirelessPlayers_ov017_021941fc(unsigned char* gameResources, unsigned char* eventTask, void** queue) {
+extern "C" ARM void UpdateLocalWirelessPlayers_ov017_021941fc(unsigned char* gameResources) {
+    unsigned char* eventTask;
+    void** queue;
     struct Struct_02061c04_10 eventRequest;
     unsigned char joinRequest[15];
     int position[3];

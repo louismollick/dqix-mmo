@@ -6,7 +6,7 @@
 struct Struct_02245528;
 extern "C" void SetWirelessSessionState_ov031_02245528(struct Struct_02245528* wirelessSession, int sessionState);
 extern "C" int func_ov031_02212cbc(void* arg0);
-extern "C" void func_ov031_022434b4(void);
+extern "C" void func_ov031_022434b4(void*, void*);
 extern "C" void func_ov031_022434e8(void* arg0, void* arg1);
 extern "C" void func_ov031_02211b40(void* arg0, void* arg1);
 

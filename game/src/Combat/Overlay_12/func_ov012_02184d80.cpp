@@ -79,7 +79,7 @@ static inline unsigned int inline_ov009_02189a4c_3(unsigned int arg0, unsigned i
 }
 
 // USA: HasBannedWord_ov012_02184d80
-extern "C" ARM int HasBannedWord_ov012_02184d80(Struct_ov012_02184d80* bannedWordChecker, char* text, char* normalizedDest) {
+extern "C" ARM int HasBannedWord_ov012_02184d80(Struct_ov012_02184d80* bannedWordChecker, char* text) {
     int lastPatternWordIndex;
     int patternWordCount;
     unsigned char dollarGlyphIndex;
@@ -142,7 +142,7 @@ extern "C" ARM int HasBannedWord_ov012_02184d80(Struct_ov012_02184d80* bannedWor
     ampersandGlyphIndex = bannedWordChecker->ampersandGlyphIndex_35_;
     apostropheGlyphIndex = bannedWordChecker->apostropheGlyphIndex_38_;
     crossedCGlyphIndex = bannedWordChecker->crossedCGlyphIndex_37_;
-    normalizedDest = normalizedText;
+    char* normalizedDest = normalizedText;
     for (;;) {
         if (!*text) break;
         Struct_ov009_02186e00* fontGlyph;

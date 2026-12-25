@@ -2,8 +2,8 @@
 
 
 
-extern "C" void func_0202ae18(void);
-extern "C" int IsNotLocalWirelessGuest_0202c508(void);
+extern "C" void* func_0202ae18(void);
+extern "C" int IsNotLocalWirelessGuest_0202c508(void*);
 extern "C" void* func_0202ae24(void);
 extern "C" void QueueOutgoingPacket_0205e330(void* packetQueue, void* packet, int flags);
 extern "C" void* GetBattleJoinTable_0207d78c(void);
@@ -22,8 +22,7 @@ struct Struct_ov017_021c5e28 {
 
 // USA: func_ov017_021c5e28
 extern "C" ARM void func_ov017_021c5e28(int arg0, int arg1) {
-	func_0202ae18();
-	if (IsNotLocalWirelessGuest_0202c508()) {
+	if (IsNotLocalWirelessGuest_0202c508(func_0202ae18())) {
 		void* var0 = func_0202ae24();
 		struct Struct_ov017_021c5e28 var1;
 		var1.unknown_0_ = 0x3e;

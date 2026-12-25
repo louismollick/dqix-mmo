@@ -1,6 +1,6 @@
 #include <globaldefs.h>
 
-extern "C" void func_020ce234();
+extern "C" void func_020ce234(void*, void*);
 extern "C" int func_020ce4e8(int arg0, int arg1, int arg2, void* arg3, int* arg4);
 extern void (*gArm7CommandWaitProc_020f2298)();
 

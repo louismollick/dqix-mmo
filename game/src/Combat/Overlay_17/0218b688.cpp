@@ -304,8 +304,8 @@ extern "C" void func_ov017_021a0470(void* arg0);
 extern "C" void ClearGameObjects_0200fd58(GameState* gameState);
 extern "C" void ClearSubOverlayStack_020a1edc();
 extern "C" void ClearOverlayStack_020a1de4();
-extern "C" void SetupTitleMenu_ov004_0216e9cc();
-extern "C" void func_ov004_0216f854();
+extern "C" void SetupTitleMenu_ov004_0216e9cc(void*, void*);
+extern "C" void func_ov004_0216f854(void*, void*);
 
 struct Struct_02109bf4_9 {
     char unknown_0_[0xc8];

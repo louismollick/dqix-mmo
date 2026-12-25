@@ -2,7 +2,7 @@
 
 extern "C" int func_ov027_021dcef8(int arg0, int arg1, int arg2, int arg3, unsigned short arg4);
 
-extern "C" void func_ov027_021dbdec(void);
+extern "C" void func_ov027_021dbdec(void*);
 
 struct Struct_ov027_021e33e0_15 {
 	unsigned char unknown_0_[8];

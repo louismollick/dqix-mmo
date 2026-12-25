@@ -79,7 +79,7 @@ extern "C" void func_0202ea3c(unsigned char*);
 struct Struct_0202ea20;
 extern "C" void func_0202ea20(Struct_0202ea20*);
 extern "C" void *func_0208a9b4();
-extern "C" void UpdateLocalWirelessPlayerCount_0202c288(void);
+extern "C" void UpdateLocalWirelessPlayerCount_0202c288(void*);
 struct Struct_02061c04_11;
 extern "C" void ResetTalkNPCAndReplies_ov017_021b994c(Struct_02061c04_11*);
 extern "C" void func_ov017_021d079c(unsigned char, unsigned char, unsigned short);
@@ -133,7 +133,7 @@ extern struct Struct_02109bf4 {
     unsigned char unknown_c8_0_ : 2;
     unsigned char unknown_c8_2_ : 1;
 } gMusicManager_02109bf4;
-extern "C" void func_020dac40(void);
+extern "C" void func_020dac40(void*);
 extern "C" void * func_02053c6c(unsigned char*);
 struct PartyMemberData_02061c04_22;
 extern "C" void RemoveHeldItemByIndex_0208386c(PartyMemberData_02061c04_22*, int);
@@ -1092,7 +1092,7 @@ extern "C" ARM int RunTriggerAction_02061c04(void *flagManager, Struct_02061c04_
     }
     case 0xc6: {
         void *var144 = func_0202ae18();
-        UpdateLocalWirelessPlayerCount_0202c288();
+        UpdateLocalWirelessPlayerCount_0202c288(var144);
         int var145 = *((unsigned char *)var144 + 0x100d);
         if (var145 <= 1)
             return 0;
@@ -1216,7 +1216,7 @@ extern "C" ARM int RunTriggerAction_02061c04(void *flagManager, Struct_02061c04_
     case 0xd1: {
         void *var180 = GetGameResources();
         void *var181 = func_0202ae18();
-        UpdateLocalWirelessPlayerCount_0202c288();
+        UpdateLocalWirelessPlayerCount_0202c288(var181);
         int var182 = *((unsigned char *)var181 + 0x100d);
         if (var182 <= 1)
             return 1;
@@ -1344,8 +1344,7 @@ extern "C" ARM int RunTriggerAction_02061c04(void *flagManager, Struct_02061c04_
         return 1;
     case 0xe3: {
         void *var202 = GetGameResources();
-        (void)var202;
-        func_020dac40();
+        func_020dac40(var202);
         return 1;
     }
     case 0xe4: {

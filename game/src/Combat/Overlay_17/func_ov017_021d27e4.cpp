@@ -24,7 +24,7 @@ extern "C" void* FindActionData_02079e2c(char*, int);
 struct PartyMember_02048350_2;
 extern "C" int SpendMP_02048350(struct PartyMember_02048350_2*, int);
 
-extern "C" void func_ov017_021a5a68();
+extern "C" void func_ov017_021a5a68(void*, int);
 typedef void (*Type_ov017_021d27e4)(int tag, int first, int second);
 typedef void (*Type_ov017_021d27e4_2)(void* obj, int arg);
 
@@ -130,12 +130,12 @@ extern "C" ARM void HandleBenedictionPacket_ov017_021d27e4(void* senderIndex, St
                 QueuePartyMemberStatusPacket_ov017_021c9e00(casterIndex, 0, 0, 1);
             }
         }
-        ((Type_ov017_021d27e4_2)func_ov017_021a5a68)(gameResources->unknown_ptr_array_371c[0], 0xb);
+        func_ov017_021a5a68(gameResources->unknown_ptr_array_371c[0], 0xb);
         return;
     }
     case 3:
         if (!isCasterInParty) return;
-        ((Type_ov017_021d27e4_2)func_ov017_021a5a68)(gameResources->unknown_ptr_array_371c[0], 0xc);
+        func_ov017_021a5a68(gameResources->unknown_ptr_array_371c[0], 0xc);
         return;
     }
 }

@@ -1,16 +1,16 @@
 
-void LoadCompanionCreation_ov009_02185634();
-void func_ov009_021863d0();
-void func_ov009_021865dc();
-void func_ov009_021868c4();
-void func_ov009_021869d8();
-void func_ov009_021866f0();
-void func_ov009_02186aec();
-void func_ov009_02186c00();
-void UpdateCompanionCreationNameEntry_ov009_02186e00();
-void UpdateCompanionCreationConfirmation_ov009_0218742c();
-void UpdateHeroCreationReveal_ov009_02187b34();
-void func_ov009_021883cc();
+void LoadCompanionCreation_ov009_02185634(void*);
+void func_ov009_021863d0(void*);
+void func_ov009_021865dc(void*);
+void func_ov009_021868c4(void*);
+void func_ov009_021869d8(void*);
+void func_ov009_021866f0(void*);
+void func_ov009_02186aec(void*);
+void func_ov009_02186c00(void*);
+void UpdateCompanionCreationNameEntry_ov009_02186e00(void*);
+void UpdateCompanionCreationConfirmation_ov009_0218742c(void*);
+void UpdateHeroCreationReveal_ov009_02187b34(void*);
+void func_ov009_021883cc(void*);
 
 // USA: data_ov009_0218ab9c
 void (*const data_ov009_0218ab9c[26])() = {

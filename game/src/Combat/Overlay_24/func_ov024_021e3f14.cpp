@@ -3,7 +3,6 @@
 #include "GameState/GameState.h"
 
 struct ActionResult_ov000_021584e8;
-struct Struct_ov024_021e3f14_3 { int lowBits_0_; int highBits_4_; };
 
 struct Struct_ov024_021e04e0;
 struct Struct_ov024_021da670_6;
@@ -17,9 +16,9 @@ extern "C" void LowerTensionStage_02087704(void* stats);
 extern "C" void AddActionResultMessage_ov000_0215a88c(void* battle, void* result, int messageId);
 extern "C" void AppendTargetResult_ov000_0215ffc4(void* target, void* result, int listIndex);
 extern "C" struct ActionResult_ov000_021584e8* GetNextActionResult_ov000_0215e958(void* battle);
-extern "C" void SetActionResultFlag_ov000_02159eac(void* battle, struct Struct_ov024_021e3f14_3* flags, int flagIndex);
+extern "C" void SetActionResultFlag_ov000_02159eac(void* battle, unsigned long long* flags, int flagIndex);
 extern "C" void SetActionResultFromCombatant_ov000_0215cd44(void* battle, struct ActionResult_ov000_021584e8* result, GameObject* combatant, int amount,
-    struct Struct_ov024_021e3f14_3 flags, int isCriticalHit);
+    unsigned long long flags, int isCriticalHit);
 
 struct Struct_ov024_021e3f14 { char unknown_0_[0x24]; unsigned char unknown_24_; };
 struct Struct_ov024_021e3f14_2 {
@@ -46,9 +45,7 @@ extern "C" ARM unsigned long long func_ov024_021e3f14(struct Struct_ov024_021e3f
         AddActionResultMessage_ov000_0215a88c(arg0->unknown_10_, var1, 0x164);
         var2 = 1;
     }
-    struct Struct_ov024_021e3f14_3 var3;
-    var3.lowBits_0_ = 0;
-    var3.highBits_4_ = 0;
+    unsigned long long var3 = 0;
     if (HasTension_ov024_021da998((struct Struct_ov024_021da670_6*)var0) || HasSuperHighTension_ov024_021dd260((struct Struct_ov024_021dd028_5*)var0)) {
         LowerTensionStage_02087704(var0->currentStats_);
         int var4 = 0;

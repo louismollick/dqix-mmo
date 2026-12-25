@@ -3,7 +3,7 @@
 #include "NitroSDK/ProcessorContext.h"
 
 extern "C" void func_020d19e0(void* arg0);
-extern "C" void func_020d19f4();
+extern "C" void func_020d19f4(void*);
 extern void* gGBASlotWorkerContext_02112328;
 extern int data_0211232c;
 extern int gIsSoundSystemInitialized_02112750;

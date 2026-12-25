@@ -4,7 +4,7 @@ extern char gLocalWirelessLink_021015a0;
 extern char gWirelessSendBuffer_021017a0;
 extern char gWirelessReceiveBuffer_02101f80;
 
-extern "C" void func_0202cb50();
+extern "C" void func_0202cb50(void*);
 extern "C" void SetLocalWirelessLinkError_0202c848(int errorCode);
 extern "C" int func_020d559c(int arg0, unsigned int arg1);
 extern "C" int func_020d5898(int arg0, int arg1, int arg2, int arg3, unsigned short arg4, unsigned short arg5);

@@ -33,7 +33,7 @@ struct Struct_ov005_02153954 {
 
 extern "C" char gSoundEffectManager_02108760[];
 
-extern "C" void UpdateTextWindowManager_0205d0e0(void* windowManager);
+extern "C" void UpdateTextWindowManager_0205d0e0(void* windowManager, int ticks);
 extern "C" void func_ov005_021589f4(Struct_ov005_02153954* arg0);
 extern "C" int BuildEquipMenuMessage_ov005_02158b3c(void* equipMenuUI, void* textBuffer);
 extern "C" Struct_ov005_02158e04* FindTextWindow_0205d81c(TextWindowManager_0205d81c* windowManager, int windowId);
@@ -42,8 +42,8 @@ extern "C" int IsEquipMenuConfirmPressed_ov005_02157190(void* arg0);
 extern "C" void PlaySoundEffect_0205eaa0(SoundEffectManager_02108760* manager, int soundEffectIndex, int handle);
 extern "C" void CloseTextWindows_0205d6a0(TextWindowManager_0205d6a0* windowManager, int isAll);
 // USA: func_ov005_02158878
-extern "C" ARM void func_ov005_02158878(Struct_ov005_02153954* arg0) {
-    UpdateTextWindowManager_0205d0e0(&arg0->unknown_ee4_);
+extern "C" ARM void func_ov005_02158878(Struct_ov005_02153954* arg0, int ticks) {
+    UpdateTextWindowManager_0205d0e0(&arg0->unknown_ee4_, ticks);
     if (arg0->unknown_3dd0_ == 0) {
         func_ov005_021589f4(arg0);
         arg0->unknown_3dd0_++;

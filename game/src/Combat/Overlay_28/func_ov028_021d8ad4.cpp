@@ -1,7 +1,7 @@
 #include <globaldefs.h>
 #include "std_library_functions.h"
 
-extern "C" void func_ov028_021d8a40(void* arg0);
+extern "C" void func_ov028_021d8a40(void* arg0, void* arg1);
 
 // USA: func_ov028_021d8ad4
 extern "C" ARM void func_ov028_021d8ad4(void* arg0, char* arg1) {
@@ -11,7 +11,7 @@ extern "C" ARM void func_ov028_021d8ad4(void* arg0, char* arg1) {
     if ((unsigned int)(var2 >> 12) < 0x20) {
         return;
     }
-    func_ov028_021d8a40(var0);
+    func_ov028_021d8a40(var0, arg1);
     int var3 = *(int*)(var1 + 0x0) - *(int*)(var1 + 0x8);
     var3 = (var3 >> 12) & 0xff;
     var3 = var3 >> 3;

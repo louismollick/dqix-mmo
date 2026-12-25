@@ -4,7 +4,7 @@
 #include "Resource/StringList.h"
 
 extern "C" int GetMessageWindow_020421a0();
-extern "C" void ClearMessageParams_02046380(void);
+extern "C" void ClearMessageParams_02046380(int);
 extern "C" void* __clear(void* arg0, int arg1);
 extern "C" void func_02042764(unsigned char* arg0, char* arg1, int arg2);
 
@@ -31,7 +31,7 @@ struct Struct_ov003_02170960_2 { char unknown_0_[0xd8]; struct Struct_0201099c_3
 // USA: func_ov003_02170960
 extern "C" ARM void func_ov003_02170960(struct Struct_ov003_02170960_2* arg0, int arg1, struct Struct_ov003_02170960* arg2) {
     int var0 = GetMessageWindow_020421a0();
-    ClearMessageParams_02046380();
+    ClearMessageParams_02046380(var0);
 
     Noun_020e4b34 var1;
     Noun_020e4b34 var2;

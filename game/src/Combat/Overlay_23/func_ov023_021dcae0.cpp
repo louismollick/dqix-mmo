@@ -4,7 +4,7 @@ struct ItemData_0201099c_9;
 struct ItemTable_0201099c_10;
 extern "C" ItemData_0201099c_9* FindItemData_020dedd0(ItemTable_0201099c_10*, int);
 
-extern "C" void RequestItemInfoPanelItem_ov023_021dcba4(void*);
+extern "C" void RequestItemInfoPanelItem_ov023_021dcba4(void*, int);
 
 struct ItemInfoPanel_ov003_02178910 {
     char unknown_0_[0x48];
@@ -35,6 +35,6 @@ extern "C" ARM void SetItemInfoPanelItem_ov023_021dcae0(struct ItemInfoPanel_ov0
             if (panel->pItemData_4c_ != itemData) panel->pItemData_4c_ = itemData;
         }
     } else {
-        RequestItemInfoPanelItem_ov023_021dcba4(panel);
+        RequestItemInfoPanelItem_ov023_021dcba4(panel, itemId);
     }
 }

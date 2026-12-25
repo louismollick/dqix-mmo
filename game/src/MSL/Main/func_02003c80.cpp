@@ -1,7 +1,7 @@
 #include <globaldefs.h>
 
 extern "C" unsigned int func_02003418(void* arg0, void* arg1, const char* arg2, void* arg3);
-extern "C" void func_02003c3c(void);
+extern "C" void func_02003c3c(void*, void*, void*);
 
 struct Struct_02003c80 {
     char* pBuffer_0_;

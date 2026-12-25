@@ -3,7 +3,7 @@
 #include "GameState/GameState.h"
 
 
-extern "C" void ClearMessageParams_02046380(void);
+extern "C" void ClearMessageParams_02046380(void*);
 extern "C" int GetMessageWindow_020421a0(void);
 extern "C" void* func_0202ae18(void);
 extern "C" void* GetZone3D_02012fe4(void);
@@ -28,7 +28,7 @@ extern "C" ARM int UpdateBattleEndGoldPhase_ov023_021f2638(unsigned char* battle
     int* phaseState = _ZZ21inline_ov023_021f4c04vE1s;
     int messageWindowAddress = GetMessageWindow_020421a0();
     unsigned char* messageWindow = (unsigned char*)messageWindowAddress;
-    ClearMessageParams_02046380();
+    ClearMessageParams_02046380(messageWindow);
     func_0202ae18();
     void* zone = GetZone3D_02012fe4();
     int state = *phaseState;

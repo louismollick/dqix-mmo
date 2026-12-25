@@ -1,7 +1,7 @@
 #include <globaldefs.h>
 
 extern "C" int CheckWirelessState_020d424c(int, int);
-extern "C" int SendWirelessCommand_020d40bc(int, int);
+extern "C" int SendWirelessCommand_020d40bc(int command, unsigned short paramCount, ...);
 extern "C" void SetWirelessCommandCallback_020d404c(int command, int callback);
 
 // USA: func_020d4efc

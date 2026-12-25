@@ -65,7 +65,7 @@ extern char gGameCode_ov031_0224c938[];
 extern char gGamePassword_ov031_0224c93d[];
 extern char gDownloadCategoryKeywords_ov031_022495b4[4][8];
 extern char gDownloadLanguageCodes_ov031_02249582[][3];
-extern "C" void func_ov031_022433d0();
+extern "C" void func_ov031_022433d0(void*, void*);
 extern "C" void func_ov031_02243404();
 extern "C" int func_ov031_02212ab4(void*, const char*, const char*);
 extern "C" int func_ov031_02212c18(int);

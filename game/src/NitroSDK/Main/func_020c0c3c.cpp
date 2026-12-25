@@ -10,7 +10,7 @@ struct Struct_020c089c;
 extern "C" void func_020c089c(struct Struct_020c089c* arg0);
 struct Struct_020c08ec;
 extern "C" void func_020c08ec(struct Struct_020c08ec* arg0, const unsigned char* arg1, unsigned int arg2);
-extern "C" void func_020c0a40(void);
+extern "C" void func_020c0a40(void*, void*);
 extern "C" void func_020c0cd0(void* arg0, void* arg1, void* arg2, void* arg3, void* arg4, Struct_020e93fc* arg5);
 
 // USA: func_020c0c3c

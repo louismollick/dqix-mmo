@@ -27,8 +27,8 @@ extern "C" void OpenMainMenuWindow_ov002_0215c0f8(void *menu);
 extern "C" void LoadPartyColorContrastColors_ov002_02161a8c(int arg0);
 extern "C" void QueueBattleRecordsTask_ov017_021c05f4(int gameResources, int isOpenedFromField, int listId, int isSelectPressRequired);
 extern "C" void CloseItemInfoPanel_ov023_021dca88(void *panel);
-extern "C" void GetZone3D_02012fe4(void);
-extern "C" void SaveBMDJEntryVisibility_02017c58(void);
+extern "C" void* GetZone3D_02012fe4(void);
+extern "C" void SaveBMDJEntryVisibility_02017c58(void*);
 extern "C" char gSoundEffectManager_02108760[];
 
 static inline int inline_ov002_021622ec(char *arg0) {
@@ -70,8 +70,7 @@ extern "C" ARM void UpdateMainMenuWindow_ov002_021622ec(char *arg0) {
                         OpenEquipMenu_ov017_021a120c((GameResources*)var3, 3, GetProtagonistObjectIndex_020100a8(var2));
                         *(int *) (arg0 + 0x1000 + RG(0xbb8, 0xa80)) = RG(0x2b, 0x2e);
                         *(int *) (arg0 + 0x1000 + RG(0xbc0, 0xa88)) = 0;
-                        GetZone3D_02012fe4();
-                        SaveBMDJEntryVisibility_02017c58();
+                        SaveBMDJEntryVisibility_02017c58(GetZone3D_02012fe4());
                     }
                     break;
                 case 2:

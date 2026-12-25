@@ -3,7 +3,7 @@
 #include "GameState/GameState.h"
 #include "Resource/GameResources.h"
 
-extern "C" int RemoveDepartedPlayer_ov017_02195658(void);
+extern "C" int RemoveDepartedPlayer_ov017_02195658(int);
 extern "C" void* GetBattleJoinTable_0207d78c(void);
 extern "C" void RemovePartyMemberPanel_ov000_02174a50(void* battleUI, int memberIndex);
 extern "C" void RemovePartyMemberFromBattle_020a367c(unsigned char* battleSetup, int partyMemberIndex);
@@ -46,9 +46,9 @@ extern "C" ARM void UpdateBattleEndSequence_ov023_021ed9f8(char* battleScene) {
  enum {Enum_ov023_021ed9f8_672=0x2a0, Enum_ov023_021ed9f8_14176=0x3760, Enum_ov023_021ed9f8_3756=0xeac, Enum_ov023_021ed9f8_30673=0x77d1, Enum_ov023_021ed9f8_21896=0x5588};
     GameState::GetInstance();
     int backgroundLoader = (int)BackgroundLoader::GetInstance();
-    ((int)GetGameResources());
+    int gameResources = ((int)GetGameResources());
     unsigned char* battleSetup = *(unsigned char**)(battleScene + Enum_ov023_021ed9f8_672);
-    int departedPlayerIndex = RemoveDepartedPlayer_ov017_02195658();
+    int departedPlayerIndex = RemoveDepartedPlayer_ov017_02195658(gameResources);
     if (departedPlayerIndex > 0) {
         void* battleJoinTable = GetBattleJoinTable_0207d78c();
         RemovePartyMemberPanel_ov000_02174a50(battleScene + Enum_ov023_021ed9f8_14176, departedPlayerIndex);

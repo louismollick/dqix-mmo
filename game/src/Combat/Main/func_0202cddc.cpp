@@ -20,7 +20,7 @@ extern unsigned char gLocalWirelessLink_021015a0[0xc];
 extern struct WirelessSearchSettings_02101680 gWirelessSearchSettings_02101680;
 extern int gWirelessScanBuffer_02101b80;
 extern unsigned char data_02101694[0x20];
-extern "C" void func_0202cefc(void);
+extern "C" void func_0202cefc(void*);
 
 // USA: func_0202cddc
 extern "C" ARM int func_0202cddc(void) {

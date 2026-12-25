@@ -14,7 +14,7 @@ enum { Enum_ov003_0215c800_948 = 0x3b4 };
 enum { Enum_ov003_0215c800_852 = 0x354 };
 
 extern "C" int GetFontLoader_02094a00(void);
-extern "C" void CancelFontLoad_02094ab0(void);
+extern "C" void CancelFontLoad_02094ab0(int);
 struct BGControlSave_02074bd0;
 extern "C" void RestoreMainBGControl_02074bd0(struct BGControlSave_02074bd0* save);
 struct TextWindowManager_0205d1e0;
@@ -32,8 +32,7 @@ extern "C" void* __clear(void* arg0, int arg1);
 
 // USA: CloseInn_ov003_0215c800
 extern "C" ARM void CloseInn_ov003_0215c800(char* inn) {
-    GetFontLoader_02094a00();
-    CancelFontLoad_02094ab0();
+    CancelFontLoad_02094ab0(GetFontLoader_02094a00());
 
     int* mainDisplayControl = (int*)0x4000000;
     *mainDisplayControl = (*mainDisplayControl & ~0x1f00) | 0x100;

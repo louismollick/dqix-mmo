@@ -8,8 +8,7 @@ extern "C" void SetActionResultFlag_ov000_02159eac(void* battle, void* flags, in
 extern "C" unsigned short SelectPartyOrEnemyMessage_ov024_021da644(int combatantIndex, int partyMessageId, int enemyMessageId);
 extern "C" void* GetNextActionResult_ov000_0215e958(void* battle);
 extern "C" void AddActionResultMessage_ov000_0215a88c(void* battle, void* result, int messageId);
-struct Struct_ov024_021e093c { int lowBits_0_; int highBits_4_; };
-extern "C" void SetActionResultFromCombatant_ov000_0215cd44(void* battle, void* result, void* combatant, int amount, struct Struct_ov024_021e093c flags, int isCriticalHit);
+extern "C" void SetActionResultFromCombatant_ov000_0215cd44(void* battle, void* result, void* combatant, int amount, unsigned long long flags, int isCriticalHit);
 
 struct Struct_ov024_021e093c_2 {
 	unsigned int firstMessageId_0_0_ : 10;
@@ -26,9 +25,7 @@ struct Struct_ov024_021e093c_5 { char unknown_0_[0x20]; struct Struct_ov024_021e
 extern "C" ARM void* ApplyVanishEffect_ov024_021e093c(struct Struct_ov024_021e093c_4* actionRunner, int actorIndex, int targetIndex, struct Struct_ov024_021e093c_5* action, int amount, int arg5, unsigned char isHit) {
 	GameObject* target = GetCombatantByID((int)actionRunner->pBattle_10_, targetIndex);
 	if (!target) return 0;
-	struct Struct_ov024_021e093c resultFlags;
-	resultFlags.lowBits_0_ = 0;
-	resultFlags.highBits_4_ = 0;
+	unsigned long long resultFlags = 0;
 	int isTargetAlive = func_02088980((unsigned char*)target->currentStats_);
 	unsigned short messageId;
 	if (isTargetAlive != 0 && isHit != 0) {

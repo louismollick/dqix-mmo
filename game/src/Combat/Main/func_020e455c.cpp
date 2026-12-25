@@ -4,7 +4,7 @@
 
 
 extern "C" int GetFontLoader_02094a00(void);
-extern "C" void CancelFontLoad_02094ab0(void);
+extern "C" void CancelFontLoad_02094ab0(int);
 extern "C" void EnablePlayerControl_020397c0(void* object);
 extern "C" void* func_020d6c00(void);
 
@@ -30,8 +30,7 @@ struct Struct_020e455c_2 {
 // USA: FinishGrottoBossIntro_020e455c
 extern "C" ARM void FinishGrottoBossIntro_020e455c(struct Struct_020e455c_2* task) {
     GameState* gameState = GameState::GetInstance();
-    GetFontLoader_02094a00();
-    CancelFontLoad_02094ab0();
+    CancelFontLoad_02094ab0(GetFontLoader_02094a00());
     GameObject* currentLeader = gameState->GetUnknownGameObject();
     if (currentLeader != 0) {
         EnablePlayerControl_020397c0(currentLeader);

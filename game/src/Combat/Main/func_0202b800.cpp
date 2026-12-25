@@ -1,8 +1,8 @@
 #include <globaldefs.h>
 
 
-extern "C" int func_0202cd50(int (*arg0)(void), void* arg1, int arg2);
-extern "C" int func_0202ae4c(void);
+extern "C" int func_0202cd50(int (*arg0)(void*), void* arg1, int arg2);
+extern "C" int func_0202ae4c(void*);
 extern char data_020e73b4;
 
 // USA: func_0202b800

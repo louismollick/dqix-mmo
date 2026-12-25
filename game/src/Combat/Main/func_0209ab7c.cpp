@@ -23,8 +23,7 @@ struct Struct_0209ab7c_4 {
 extern "C" int func_02053c6c(unsigned char* arg0);
 
 // USA: CollectVocationSpellIds_0209ab7c
-extern "C" ARM int CollectVocationSpellIds_0209ab7c(struct Struct_0209ab7c_3* table, unsigned char* partyMemberBase, unsigned char* spellIds,
-                                 int arg3) {
+extern "C" ARM int CollectVocationSpellIds_0209ab7c(struct Struct_0209ab7c_3* table, unsigned char* partyMemberBase, unsigned char* spellIds) {
     if (&table->pBlock_0_->unknown_100_[0].listEntries_c_[0] == NULL) return 0;
     if (&table->pBlock_0_->listEntryCounts_51c_[0] == NULL) return 0;
     struct Struct_0209ab7c_4* memberData = (struct Struct_0209ab7c_4*)func_02053c6c(partyMemberBase);

@@ -3,7 +3,6 @@
 #include "GameState/GameState.h"
 
 struct ActionResult_ov000_021584e8;
-struct Struct_ov024_021e2950_4 { int lowBits_0_; int highBits_4_; };
 
 struct Struct_ov024_021da670_7;
 extern "C" int IsParalysed_ov024_021da9b0(struct Struct_ov024_021da670_7* combatant);
@@ -17,10 +16,10 @@ extern "C" void ClearPoison_02088644(struct Struct_02088644* stats);
 extern "C" short HealCombatant_ov000_0215a16c(void* battle, int combatantIndex, int amount, short* healedAmount);
 extern "C" struct ActionResult_ov000_021584e8* GetNextActionResult_ov000_0215e958(void* battle);
 extern "C" void AddActionResultMessage_ov000_0215a88c(void* battle, void* result, int messageId);
-extern "C" void SetActionResultFlag_ov000_02159eac(void* battle, struct Struct_ov024_021e2950_4* flags, int flagIndex);
+extern "C" void SetActionResultFlag_ov000_02159eac(void* battle, unsigned long long* flags, int flagIndex);
 extern "C" void SetActionResult_ov000_0215ccbc(
     int battle, struct ActionResult_ov000_021584e8* result, GameObject* combatant, short amount, short currHP, short currMP,
-    struct Struct_ov024_021e2950_4 flags, unsigned char isCriticalHit);
+    unsigned long long flags, unsigned char isCriticalHit);
 
 struct Struct_ov024_021e2950 { char unknown_0_[0x1c]; unsigned char unknown_1c_0_ : 7; unsigned char isCriticalHit_1c_7_ : 1; };
 struct Struct_ov024_021e2950_2 {
@@ -44,9 +43,7 @@ extern "C" ARM struct ActionResult_ov000_021584e8* ApplyHealAndCureEffect_ov024_
     if (!target) return 0;
     struct ActionResult_ov000_021584e8* result = GetNextActionResult_ov000_0215e958(actionRunner->pBattle_10_);
     if (!result) return 0;
-    struct Struct_ov024_021e2950_4 resultFlags;
-    resultFlags.lowBits_0_ = 0;
-    resultFlags.highBits_4_ = 0;
+    unsigned long long resultFlags = 0;
     short currHP = target->currentStats_->primaryStats.currHP;
     short healedAmount = 0;
     unsigned short maxHP = inline_ov024_021dc700(target);

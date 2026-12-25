@@ -9,7 +9,7 @@ enum { Enum_ov017_021b6f9c_17408 = 0x4400, Enum_ov017_021b6f9c_174 = 0xae, Enum_
 
 
 
-extern "C" void func_ov000_021604f0(void);
+extern "C" void func_ov000_021604f0(void*);
 extern "C" void func_02012da4(AllocatorUnion* arg0, void* arg1);
 extern "C" void func_020a1e54(int arg0);
 extern "C" void PopSubOverlay_020a1f4c(int isPreviousReloaded);
@@ -45,7 +45,7 @@ extern "C" ARM void TearDownBattle_ov017_021b6f9c(char* battleManager) {
     }
 
     if (*(int*)(battleManager + 0x6ac) != 0) {
-        func_ov000_021604f0();
+        func_ov000_021604f0(*(void**)(battleManager + 0x6ac));
     }
 
     SafeAllocator* allocator = (SafeAllocator*)(battleManager + 0x8);

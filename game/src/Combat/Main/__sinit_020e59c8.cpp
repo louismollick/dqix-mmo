@@ -7,7 +7,7 @@ extern float data_020fb3d0[5];
 extern int gZone3D_020fb3f0;
 extern int data_020fb3e4;
 
-extern "C" ARM void func_0201c124(void);
+extern "C" ARM void func_0201c124(void*);
 extern "C" void __register_global_object(void* arg0, void* arg1, void* arg2);
 extern "C" void* ConstructZone3D_0201c014(void* zone);
 

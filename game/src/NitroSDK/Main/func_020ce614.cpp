@@ -1,8 +1,8 @@
 #include <globaldefs.h>
 void StoreValueIfPtrNotNull(int, int*);
 
-extern "C" void func_020ce234(void);
-extern "C" int func_020ce5b0(int, void(*)(void), int*);
+extern "C" void func_020ce234(void*, void*);
+extern "C" int func_020ce5b0(int, void(*)(void*, void*), int*);
 extern void (*gArm7CommandWaitProc_020f2298)(void);
 
 // USA: func_020ce614

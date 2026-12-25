@@ -91,7 +91,7 @@ extern "C" void DisablePlayerControl_020397cc(Struct_02018300_3 *object, int sta
 extern "C" int AppendText_02042058(char *buffer, const char *text);
 extern "C" int IsLocalWirelessOn_0202b7d8(int *wireless);
 extern "C" void *func_0202ae18();
-extern "C" int IsNotLocalWirelessGuest_0202c508();
+extern "C" int IsNotLocalWirelessGuest_0202c508(void*);
 extern "C" int IsLocalWirelessGuest_0202c540(void *wireless);
 extern "C" void ClearMessageParams_02046380(void *window);
 extern "C" void StartMessage_0204500c(void *window, const char *text, int arg2, int arg3);
@@ -122,8 +122,7 @@ extern "C" ARM void UpdateInnReceptionLoad_ov003_0216b07c(Struct_ov003_0216b07c 
     if (reception->step_6_ == 0) {
         DisablePlayerControl_020397cc((Struct_02018300_3 *) gameState->GetUnknownGameObject(), 1);
         ColorEffect_ConfigureAlphaBlend(0x4000050, 0x10, 1, 0x1f, 0);
-        func_0202ae18();
-        if (IsNotLocalWirelessGuest_0202c508() != 0 && *(short *) ((char *) gameState->GetUnknownGameObject() + 4) == 0) {
+        if (IsNotLocalWirelessGuest_0202c508(func_0202ae18()) != 0 && *(short *) ((char *) gameState->GetUnknownGameObject() + 4) == 0) {
             if (reception->entryMode_a_ == 3) {
                 messageWindow->isOpen_998_ = 1;
                 char *buffer      = messageWindow->pTextBuffer_5c_;

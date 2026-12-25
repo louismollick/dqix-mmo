@@ -2,7 +2,7 @@
 #include <globaldefs.h>
 
 extern "C" void* FindMenuObject_ov004_0215e47c(void* menu, int id);
-extern "C" int func_ov023_021f6f10(void);
+extern "C" int func_ov023_021f6f10(void*);
 
 // USA: SetMenuTextLabelStringId_ov004_0215e49c
 extern "C" ARM void SetMenuTextLabelStringId_ov004_0215e49c(void* menu, int id, int stringId) {
@@ -10,7 +10,7 @@ extern "C" ARM void SetMenuTextLabelStringId_ov004_0215e49c(void* menu, int id, 
 	if (label == NULL) {
 		return;
 	}
-	int type = func_ov023_021f6f10();
+	int type = func_ov023_021f6f10(label);
 	if (type == 8) {
 		*(short*)(label + 0x38) = stringId;
 	}

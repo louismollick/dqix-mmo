@@ -1,7 +1,7 @@
 #include <globaldefs.h>
 
 extern "C" int ParseFirstNumber_02068200(signed char* arg0);
-extern "C" int sprintf(int arg0, void* arg1);
+extern "C" int sprintf(int arg0, void* arg1, ...);
 
 struct Struct_020691f8 { unsigned char unknown_0_[0x40]; };
 

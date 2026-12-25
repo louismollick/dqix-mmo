@@ -30,7 +30,7 @@ extern "C" int UnloadOverlay_020a1bb4(unsigned int overlayId);
 void PopulateOv33BackgroundLoader(void* buffer, unsigned int size, int count);
 extern "C" void InitVRAMStaging_020dc034();
 extern "C" Struct_02000c9c_18* func_020daf90();
-extern "C" void func_020dafd4();
+extern "C" void func_020dafd4(void*);
 extern "C" void LoadLoadingIndicatorGraphics_020db0f0(Struct_02000c9c_18* indicator);
 extern "C" void StartLoadingIndicatorAlarm_020db228(void* indicator);
 extern "C" void InitMusicManager_0209c174(MusicManager_02000c9c_16* manager);
@@ -194,7 +194,7 @@ extern "C" void GameMain() {
     LoadOverlay_020a1940(OVERLAY_ID(32));
     InitVRAMStaging_020dc034();
     Struct_02000c9c_18* var2 = func_020daf90();
-    func_020dafd4();
+    func_020dafd4(var2);
     LoadLoadingIndicatorGraphics_020db0f0(var2);
     StartLoadingIndicatorAlarm_020db228(var2);
     InitMusicManager_0209c174((MusicManager_02000c9c_16*)gMusicManager_02109bf4);

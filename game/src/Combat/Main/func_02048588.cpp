@@ -1,7 +1,7 @@
 #include <globaldefs.h>
 #include "World/Object3D.h"
 
-extern "C" void _ZN8Object3D14ShallowCloneToEPS_(void* arg0);
+extern "C" void _ZN8Object3D14ShallowCloneToEPS_(void* source, void* clone);
 
 struct Struct_02048588 {
     unsigned char unknown_0_[0x10];
@@ -12,7 +12,7 @@ struct Struct_02048588 {
 
 // USA: CloneEnemyObject_02048588
 extern "C" ARM void CloneEnemyObject_02048588(unsigned char* sourceObject, unsigned char* clone) {
-    _ZN8Object3D14ShallowCloneToEPS_(sourceObject);
+    _ZN8Object3D14ShallowCloneToEPS_(sourceObject, clone);
     *(int*)(clone + 0x148) = *(int*)(sourceObject + 0xb0);
     *(int*)(clone + 0x144) = *(int*)(sourceObject + 0xac);
     int* battleState = *(int**)(clone + 0x13c);

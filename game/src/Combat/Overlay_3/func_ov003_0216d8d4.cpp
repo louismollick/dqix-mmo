@@ -4,7 +4,7 @@
 enum { Enum_ov003_0216d8d4_4900 = 0x1324 };
 
 extern "C" int GetMessageWindow_020421a0();
-extern "C" void ClearMessageParams_02046380(void);
+extern "C" void ClearMessageParams_02046380(void*);
 struct Struct_0201099c_3;
 struct Struct_02046574_2;
 extern "C" void SetMessageString_02046574(struct Struct_02046574_2* window, int index, char* text);
@@ -14,7 +14,7 @@ extern "C" void SetMessageNumber_020465c0(struct MessageWindow_020465c0* window,
 // USA: func_ov003_0216d8d4
 extern "C" ARM void func_ov003_0216d8d4(char* arg0, int arg1, int arg2, int arg3, int arg4) {
     MessageWindow_02021b84* var0 = (MessageWindow_02021b84*)GetMessageWindow_020421a0();
-    ClearMessageParams_02046380();
+    ClearMessageParams_02046380(var0);
 
     if (arg2 >= 0) {
         struct Struct_0201099c_3* var1 = (struct Struct_0201099c_3*)(arg0 + Enum_ov003_0216d8d4_4900);

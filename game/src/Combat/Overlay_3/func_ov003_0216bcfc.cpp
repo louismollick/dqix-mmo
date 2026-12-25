@@ -54,7 +54,7 @@ extern "C" void *AllocateRoundedSize_02012d88(AllocatorUnion *allocator, unsigne
 extern "C" void func_02012da4(AllocatorUnion *arg0, void *arg1);
 extern "C" void func_ov003_021700bc(Struct_ov003_0216bcfc *arg0);
 extern "C" void *func_0202ae18();
-extern "C" void UpdateLocalWirelessPlayerCount_0202c288();
+extern "C" void UpdateLocalWirelessPlayerCount_0202c288(void*);
 extern "C" void CloseMessageWindow_02043124(void *window);
 extern "C" void func_ov003_0216d8d4(void *arg0, int arg1, int arg2, int arg3, int arg4);
 extern "C" void func_ov003_0216e02c(void *arg0, SafeAllocator *arg1);
@@ -73,7 +73,7 @@ extern "C" ARM void func_ov003_0216bcfc(Struct_ov003_0216bcfc_3 *arg0) {
     void *var2                = func_0202ae18();
 
     if (arg0->step_6_ == 0) {
-        UpdateLocalWirelessPlayerCount_0202c288();
+        UpdateLocalWirelessPlayerCount_0202c288(var2);
         if (IsLocalWirelessOn_0202b7d8((int *) var2) != 0 && (int) *((unsigned char *) var2 + 0x100d) > 1) {
             func_ov003_0216d8d4(arg0, 0x5d, -1, -1, -1);
             arg0->step_6_  = 0;
