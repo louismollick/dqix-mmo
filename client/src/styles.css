@@ -1,0 +1,100 @@
+@import "tailwindcss";
+@import "@fontsource-variable/merriweather";
+@import "@fontsource-variable/nunito";
+/* Pixel letters for our logo (the landing page). */
+@import "@fontsource-variable/pixelify-sans";
+
+@theme {
+  --font-sans: "Nunito Variable", ui-sans-serif, system-ui, sans-serif;
+  --font-serif: "Merriweather Variable", ui-serif, Georgia, serif;
+  --font-pixel: "Pixelify Sans Variable", ui-monospace, monospace;
+
+  /* The game's windows: a see-through dark fill, a light grey rim with a dark edge either side. */
+  --color-fill: rgb(8 9 18 / 0.72);
+  --color-fill-solid: #0d0f1c;
+  --color-rim: #e2e2e6;
+  --color-rim-edge: #3a3a42;
+  /* Text: white; grey for what's unavailable or secondary, as the game's menus. */
+  --color-grey: #9da1ab;
+  --color-gold: #f2c13a;
+  --color-gold-deep: #a8740f;
+  /* A Hero's title (their nameplate's), names in chat. */
+  --color-title: #8fd6ff;
+  /* The game's own numbers: orange when low, red when down. */
+  --color-low: #ffb22e;
+  --color-ko: #ff5a4e;
+  --color-hp: #5aa0ff;
+  --color-mp: #ff9a3a;
+  /* Someone on our Visit; a whisper; a legendary map. */
+  --color-mate: #7d7;
+  --color-whisper: #f0a8f0;
+  --color-legendary: #fc4;
+  /* The page behind our own screens (Hero list, collection without a game): the windows' navy, deepened. */
+  --color-night: #060a1c;
+}
+
+/* DQIX holds the six poses for 6, 8, 6, 8, 6, 8 frames. Step at
+ * frames 6, 14, 20, 28 and 34 of 42. The strip stays on the compositor. */
+@keyframes sword-spin {
+  0% {
+    transform: translateX(0);
+  }
+  14.2857% {
+    transform: translateX(calc(-100% / 6));
+  }
+  33.3333% {
+    transform: translateX(calc(-200% / 6));
+  }
+  47.619% {
+    transform: translateX(-50%);
+  }
+  66.6667% {
+    transform: translateX(calc(-400% / 6));
+  }
+  80.9524%,
+  100% {
+    transform: translateX(calc(-500% / 6));
+  }
+}
+.sword > svg {
+  animation: sword-spin step-end infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+  .sword > svg {
+    animation: none;
+    transform: translateX(-50%);
+  }
+}
+
+/* A DQIX window. Rounded, drawn with a double edge like the game's pixels; `bg-fill-solid` for an opaque one. */
+@utility win {
+  background: var(--color-fill);
+  border: 3px solid var(--color-rim);
+  border-radius: 9px;
+  box-shadow:
+    0 0 0 1.5px var(--color-rim-edge),
+    inset 0 0 0 1.5px var(--color-rim-edge);
+}
+
+@layer base {
+  html,
+  body,
+  #root {
+    height: 100%;
+    background: #000;
+    color: #fff;
+    color-scheme: dark;
+  }
+  /* Whatever can be clicked shows the pointing hand of the mouse (Tailwind's preflight leaves buttons on the arrow). */
+  button:not(:disabled),
+  [role="button"],
+  summary {
+    cursor: pointer;
+  }
+  body {
+    font-family: var(--font-sans);
+    font-size: 14px;
+    line-height: 1.4;
+    font-weight: 600;
+  }
+}
