@@ -119,7 +119,21 @@ function App() {
         }
       />
     );
-  if (hero) return <GameView rom={rom} hero={hero} language={language} exit={() => select(null)} />;
+  if (hero)
+    return (
+      <GameView
+        rom={rom}
+        hero={hero}
+        language={language}
+        exit={(expired) => {
+          select(null);
+          if (expired) {
+            setSigned(false);
+            setLogin(true);
+          }
+        }}
+      />
+    );
   return (
     <>
       <Title file={rom} onTables={setTables} />

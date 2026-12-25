@@ -2,6 +2,7 @@ import type { SocialEvent } from "@dqix/wire/social";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { trackKeys } from "../game/input.ts";
 import { play } from "../game/play.ts";
+import { reconnect } from "../game/reconnect.ts";
 import { touchMode, touchPad } from "../game/touch.ts";
 import type { ToPage } from "../game/worker.ts";
 import { Chat } from "./Chat.tsx";
@@ -9,8 +10,9 @@ import { Minimap } from "./Minimap.tsx";
 import { TouchControls } from "./TouchControls.tsx";
 import { Vitals } from "./Vitals.tsx";
 
-type Props = { rom: Blob; hero: string; language: number; exit: () => void };
+type Props = { rom: Blob; hero: string; language: number; exit: (signIn?: boolean) => void };
 export function GameView({ rom, hero, language, exit }: Props) {
+  const [expired, setExpired] = useState(false);
   const [attempt, setAttempt] = useState(0);
   const [message, setMessage] = useState("Connecting…");
   const [classic, setClassic] = useState(() => localStorage.getItem("display") === "classic");
@@ -32,31 +34,11 @@ export function GameView({ rom, hero, language, exit }: Props) {
     url.protocol = location.protocol === "https:" ? "wss:" : "ws:";
     url.searchParams.set("hero", hero);
     url.searchParams.set("language", String(language));
-    let retry: ReturnType<typeof setTimeout> | undefined;
-    let disposed = false;
-    const schedule = () => {
-      retry = setTimeout(
-        async () => {
-          if (disposed) return;
-          // A replacement worker needs its JS module and the audio worklet. If
-          // the site is still down, keep the current page and try again later.
-          let up = false;
-          try {
-            const response = await fetch("/api/online", {
-              cache: "no-store",
-              signal: AbortSignal.timeout(5000),
-            });
-            up = response.ok && typeof (await response.json()).count === "number";
-          } catch {
-            // A dropped network or a restarting server can outlast the first retries.
-          }
-          if (disposed) return;
-          if (up) setAttempt((a) => a + 1);
-          else schedule();
-        },
-        Math.min(8000, 500 * 2 ** Math.min(failures.current++, 4)),
-      );
-    };
+    let stopRetry: (() => void) | undefined;
+    function signIn() {
+      setExpired(true);
+      setMessage("Your session has ended.");
+    }
     let closed = false;
     const game = play(canvas, rom, url.href, (m) => {
       if (closed) return;
@@ -75,7 +57,17 @@ export function GameView({ rom, hero, language, exit }: Props) {
       game.stop();
       if (m.code === 1006 || m.code === 4000 || m.code === 1001) {
         setMessage("Reconnecting…");
-        schedule();
+        stopRetry = reconnect(
+          hero,
+          () => Math.min(8000, 500 * 2 ** Math.min(failures.current++, 4)),
+          (result) => {
+            if (result === "ready") setAttempt((a) => a + 1);
+            else if (result === "missing") setMessage("This Hero is no longer available.");
+            else signIn();
+          },
+        );
+      } else if (m.code === 4001) {
+        signIn();
       } else setMessage(m.reason || "Connection lost");
     });
     current.current = game;
@@ -137,10 +129,9 @@ export function GameView({ rom, hero, language, exit }: Props) {
       if (!closed) game.stop();
       closed = true;
       canvas.onpointerdown = canvas.onpointermove = canvas.onlostpointercapture = null;
-      disposed = true;
+      stopRetry?.();
       current.current = null;
       touchPad.clear();
-      clearTimeout(retry);
       cancelAnimationFrame(frame);
       keys.dispose();
       removeEventListener("blur", release);
@@ -194,7 +185,7 @@ export function GameView({ rom, hero, language, exit }: Props) {
             Fullscreen
           </button>
         )}
-        <button type="button" onClick={exit}>
+        <button type="button" onClick={() => exit()}>
           Heroes
         </button>
       </div>
@@ -202,8 +193,8 @@ export function GameView({ rom, hero, language, exit }: Props) {
         <div className="absolute inset-0 z-30 grid place-items-center bg-black/70">
           <div className="win grid gap-3 p-5 text-center" role="status">
             {message}
-            <button type="button" className="text-gold" onClick={exit}>
-              Your Heroes
+            <button type="button" className="text-gold" onClick={() => exit(expired)}>
+              {expired ? "Sign in" : "Your Heroes"}
             </button>
           </div>
         </div>
