@@ -244,6 +244,8 @@ struct Struct_ov026_021d8ba0_6 {
     char unknown_0_[0x10];
     signed char unknown_10_[8];
     signed char windowStackTop_18_;
+    char unknown_19_[3];
+    signed char commandType_1c_;
 };
 
 struct Struct_ov026_021d8ba0_7 {
@@ -322,7 +324,7 @@ struct BattleScene_ov000_02160da0 {
     char unknown_e3a_[0x5e];
     char skillTable_e98_[0x8];
     char spellTable_ea0_[0x8];
-    char unknown_ea8_[0x4];
+    int state_ea8_;
     int step_eac_;
     char unknown_eb0_[0x4];
     unsigned char unknown_eb4_;
@@ -398,6 +400,57 @@ struct BattleScene_ov000_02160da0 {
     char unknown_7760_[0x150];
     Struct_0201099c_3* inline_ov026_021d8ba0() { return &unknown_3818_; }
 };
+
+// Each console checkpoints its own copy. A fresh command menu always restores control.
+unsigned int suspendedHeroes;
+extern void* PartyBattleScene();
+extern "C" void* GetBattleJoinTable_0207d78c();
+extern "C" unsigned char* FindBattleJoinRecord_0207d9bc(void*, unsigned short);
+
+static unsigned char* hostRecord(unsigned short id) {
+    return FindBattleJoinRecord_0207d9bc(GetBattleJoinTable_0207d78c(), id);
+}
+
+// All consoles must agree on the turn, encounter, owner and missing commands.
+// Stay out of scripted fights, parties with companions, joins, special menus and flight.
+extern "C" unsigned long long party_pending(unsigned int players) {
+    auto* scene = (BattleScene_ov000_02160da0*)PartyBattleScene();
+    if (!scene || suspendedHeroes || scene->state_ea8_ != 7 || scene->step_eac_ != 4) return 0;
+    auto* setup = scene->unknown_2a0_;
+    auto* battle = scene->pBattle_29c_;
+    if (setup->battleMemberMask_34_ != players || setup->scriptedBattleId_c_ >= 0 || battle->pendingJoinCount_8e47_) return 0;
+    if (GetMessageWindow_020421a0()->unknown_998_ || scene->isOpeningMessagePending_eb5_ ||
+        scene->unknown_7712_ || scene->unknown_7749_ || (scene->unknown_54d2_ & 0x200)) return 0;
+    unsigned int pending = 0;
+    for (int i = 0; i < 4; i++) {
+        if (!(players & (1 << i))) continue;
+        auto* panel = FindPartyMemberPanel_ov026_021dae60((Struct_ov026_021d8ba0_4*)scene->unknown_3760_, i);
+        if (!panel || panel->commandType_1c_ == 6) return 0;
+        if (!scene->isMemberInputDone_54f4_[i]) pending |= 1 << i;
+    }
+    unsigned int owner = setup->unknown_2a_;
+    if (!pending || owner >= 4 || !(players & (1 << owner))) return 0;
+    unsigned int id = setup->fieldMonsterId_8_;
+    if (GameState::GetInstance()->protagonistObjectIndex_ == 0) {
+        auto* record = hostRecord(id);
+        if (!record || record[4] != owner) return 0;
+    }
+    return ((unsigned long long)battle->turnCount_8e20_ << 24) | (id << 8) | (owner << 4) | pending;
+}
+
+// Called between frames after Party checked the entire group. The usual owner
+// departure also removes the Hero and cancels everyone's submitted commands.
+extern "C" void party_suspend(unsigned int pending, unsigned int owner) {
+    auto* scene = (BattleScene_ov000_02160da0*)PartyBattleScene();
+    auto* setup = scene->unknown_2a0_;
+    suspendedHeroes = pending;
+    func_ov000_0217fcc4(scene->unknown_3760_, -1); // lock input on this turn
+    if (owner == setup->unknown_2a_) return;
+    setup->unknown_2a_ = owner;
+    scene->unknown_3760_[0x1b] = owner;
+    if (GameState::GetInstance()->protagonistObjectIndex_ == 0)
+        hostRecord(setup->fieldMonsterId_8_)[4] = owner;
+}
 
 // USA: UpdateBattleCommandState_ov026_021d8ba0
 extern "C" ARM void UpdateBattleCommandState_ov026_021d8ba0(BattleScene_ov000_02160da0* battleScene) {
@@ -695,6 +748,7 @@ state1:
             groups = battle->unknown_81b0_;
             battleScene->aliveEnemyCount_54bc_ = groups->unknown_1_0_;
         }
+        suspendedHeroes = 0;
         battleScene->fleeResult_5950_ = 0;
         ((Object3D*)(battleScene->unknown_5954_))->MakeHidden();
         ((Object3D*)(battleScene->unknown_5a00_))->MakeHidden();
@@ -949,6 +1003,7 @@ state1:
                 if (IsLocalWirelessOn_0202b7d8(ownerWireless)) {
                     for (i = 0; i < 4; i++) {
                         if (IsPartyMemberInBattle_020a35e0((unsigned char*)ownerBattleSetup, i) && IsLocalWirelessPlayerJoined_0202c1c0((LocalWireless_0202b2f0*)ownerWireless, i)) {
+                            if (suspendedHeroes & (1 << i)) continue;
                             isCommandInputDone = (isCommandInputDone & battleScene->isMemberInputDone_54f4_[i]) ? 1 : 0;
                         }
                     }

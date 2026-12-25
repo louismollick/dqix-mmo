@@ -170,3 +170,13 @@ void UpdateParty()
         func_0205e57c(func_0202ae24());
     }
 }
+
+extern "C" int GetCurrentSubOverlay_020a1fa8();
+extern "C" void* func_ov017_021b8468(void*);
+
+void* PartyBattleScene()
+{
+    if (gHost.overlays[2] != 17 || GetCurrentSubOverlay_020a1fa8() != 3) return nullptr;
+    auto* resources = GetGameResources();
+    return resources && resources->unknown_ptr_3718 ? func_ov017_021b8468(resources->unknown_ptr_3718) : nullptr;
+}
