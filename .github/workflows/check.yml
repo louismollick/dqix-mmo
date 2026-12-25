@@ -1,5 +1,5 @@
 name: Check
-# Run on demand. The private development repo uses local checks by default.
+# Run on demand. Checks run locally by default.
 on: workflow_dispatch
 permissions:
   contents: read

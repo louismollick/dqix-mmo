@@ -1,17 +1,17 @@
 # Working on DQIX MMO
 
-Keep the repository private. Use isolated accounts and test databases. Leave the live service and its data alone. Keep ROMs, saves, extracted art or text, generated tables, music, screenshots and working notes outside Git. Store scratch work outside the checkout. Stop test servers, browsers and watchers when finished.
+This repository is public. Treat every push, comment and Actions log as published. Use isolated accounts and test databases. Leave the live service and its data alone. Keep ROMs, saves, extracted art or text, generated tables, music, screenshots and working notes outside Git. Store scratch work outside the checkout. Stop test servers, browsers and watchers when finished.
 
 ## Boundaries
 
-- The private game source is under `game/`. The upstream revision is in `game/UPSTREAM`. Compare future imports against that revision. Review upstream scripts first and run them only in a credential-free container.
-- Game code and executable tables stay on the server. Keep the client, its workers and worklet independent of the private game, server and the older project's GPL engine. Keep source maps off.
+- The decompiled game source is under `game/`. The upstream revision is in `game/UPSTREAM`. Compare future imports against that revision. Review upstream scripts first and run them only in a credential-free container.
+- Game code and executable tables stay on the server. Keep the client, its workers and worklet independent of the game source, server and the older project's GPL engine. Keep source maps off.
 - The server alone changes Heroes. Validate ownership and message fields. Commit each frame before sending it. A Visit advances and recovers as one group, including absent members.
 - Check staged files with the hook installed by `bun run setup`. Review text changes manually for copied game material. The binary guard cannot recognize it all.
 
 ## Checks
 
-From the repository root, install with `bun install --frozen-lockfile`. Rebuild after private C++ changes as described in the README. Run these checks locally.
+From the repository root, install with `bun install --frozen-lockfile`. Rebuild after C++ changes as described in the README. Run these checks locally.
 
 ```sh
 scripts/check-no-game-files.sh --all

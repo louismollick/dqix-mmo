@@ -1,6 +1,8 @@
 # DQIX MMO
 
-Private, local development build of the online game. Bun runs the C++ game on the server. A browser worker draws the game and reads the player's own USA ROM. The player can close the page and return to the same Hero. Solo play also requires a connection.
+A development build of an online DQIX. Bun runs the C++ game on the server. A browser worker draws the game and reads the player's own USA ROM. The player can close the page and return to the same Hero. Solo play also requires a connection.
+
+This is an unofficial fan project with no connection to the game's makers. It contains no ROM, save, artwork or music. You need your own copy of the game.
 
 **Keep this build on loopback.** The client build excludes game code. The browser rebuilds tiles, palettes, textures and meshes from local files and drawing commands. An unrecognized image stops the session. Untested screens can still trigger this, and other display commands and text still need review. The game links with checks for missing calls and unknown table entries. Replaced and unused callbacks are listed in `game/build/cleared-pointers.txt`. Story and postgame compatibility remain unverified. Keep all accounts, saves and databases separate from the live service.
 
@@ -30,7 +32,7 @@ Provisioning prints a private sign-in code. Run it once per test account, option
 
 To enable DQVC, set `DQIX_SHOP` to an external JSON file with 52 weekly sales, starting on the Friday of 16 July 2010 at 08:00 UTC. Each sale contains at least six distinct `[item ID, quantity, price]` rows. Keep this numeric schedule outside Git. Changing it changes the checkpoint version. Without a schedule, the preview has no weekly refresh.
 
-For the optional Japanese reader, set `DQIX_DICTIONARIES` to a directory outside the checkout. Place Yomitan-format releases of Jitendex, English KANJIDIC, JPDB v2.2 kana frequency and JPDB Kanji there as `0.zip` through `3.zip`, in that order. The server requires sign-in for these four downloads. Keep this preview private. The reader worker uses GPL-3.0-or-later Yomitan packages. Review client source distribution and dictionary terms before releasing it.
+For the optional Japanese reader, set `DQIX_DICTIONARIES` to a directory outside the checkout. Place Yomitan-format releases of Jitendex, English KANJIDIC, JPDB v2.2 kana frequency and JPDB Kanji there as `0.zip` through `3.zip`, in that order. The server requires sign-in for these four downloads. Review the dictionary terms before offering them to other people.
 
 ## Play
 
@@ -64,4 +66,10 @@ bun server/tools/upgrade.ts finish local/staged/pending.sqlite local/next
 
 The new build boots every transferred Hero and checks the map, position, party, story flags, equipment, items and gold. On success, use `local/next/preview.sqlite` as `DQIX_DB`. Heroes resume from the field with the language selected at their next boot. On failure keep using the old database and build. Never run both copies as active servers.
 
-See [game terms](CONTEXT.md), [development checks](AGENTS.md) and [decisions](docs/adr). The source import and license are recorded in [game/UPSTREAM](game/UPSTREAM) and [game/LICENSE](game/LICENSE).
+See [game terms](CONTEXT.md), [development checks](AGENTS.md) and [decisions](docs/adr).
+
+## License
+
+The server, client, packages, `game/host` and `game/tools` are [GPL-3.0-or-later](LICENSE), as the Yomitan packages in the reader require. The movie code tables follow the MIT-licensed [mobiclip](packages/movie/LICENSE-MOBICLIP) crate.
+
+`game/src`, `game/include` and `game/config` come from a public decompilation. [game/UPSTREAM](game/UPSTREAM) records the revision and [game/LICENSE](game/LICENSE) is the notice its authors ship. That notice covers their work. It cannot grant rights to the original game, which belong to its owners.
