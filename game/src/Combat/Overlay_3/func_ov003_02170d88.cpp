@@ -149,19 +149,9 @@ extern const char* gLanguageNamesInJapanese_ov003_021805e4[5];
 extern const char* gGuestGreetingsInJapanese_ov003_021805d0[5];
 
 
-// USA: StartTagMode_ov003_02170d88
-// EUR: StartTagMode_ov003_02170d88
-extern "C" ARM void StartTagMode_ov003_02170d88(Struct_ov003_02170d88_4* tagMode) {
+// The server can prepare a guest card without starting a wireless task.
+extern "C" void BuildGuestRecord(Struct_ov003_02170d88_4* tagMode) {
     Struct_ov003_02170d88_10* records;
-    tagMode->state_0_ = 8;
-    tagMode->phaseTimeLeft_4_ = 0;
-    tagMode->isRecordReceived_71c_ = 0;
-    tagMode->isRecordSent_720_ = 0;
-    tagMode->hasReceivedData_724_ = 0;
-    Struct_0202aec0_2* wireless = static_cast<Struct_0202aec0_2*>(func_0202ae18());
-    ResetLocalWireless_0202aec0(wireless);
-    void* packetQueue = func_0202ae24();
-    ResetLocalWirelessPacketQueue_0205e22c(packetQueue);
     GameState* gameState = GameState::GetInstance();
     GameObject* protagonist = gameState->GetProtagonist();
     Struct_ov003_02170d88_9* partyMember = static_cast<Struct_ov003_02170d88_9*>(protagonist);
@@ -210,6 +200,23 @@ extern "C" ARM void StartTagMode_ov003_02170d88(Struct_ov003_02170d88_4* tagMode
     VectorizedMemset(&tagMode->guestRecord_1c0_.canvassMap_c4_, 0, 0x1c);
     Struct_ov003_02170d88_5 playerId = gameStateView->playerId_74fe_;
     tagMode->guestRecord_1c0_.playerId_e_ = playerId;
+}
+
+// USA: StartTagMode_ov003_02170d88
+// EUR: StartTagMode_ov003_02170d88
+extern "C" ARM void StartTagMode_ov003_02170d88(Struct_ov003_02170d88_4* tagMode) {
+    tagMode->state_0_ = 8;
+    tagMode->phaseTimeLeft_4_ = 0;
+    tagMode->isRecordReceived_71c_ = 0;
+    tagMode->isRecordSent_720_ = 0;
+    tagMode->hasReceivedData_724_ = 0;
+    Struct_0202aec0_2* wireless = static_cast<Struct_0202aec0_2*>(func_0202ae18());
+    ResetLocalWireless_0202aec0(wireless);
+    void* packetQueue = func_0202ae24();
+    ResetLocalWirelessPacketQueue_0205e22c(packetQueue);
+    BuildGuestRecord(tagMode);
+    GameState* gameState = GameState::GetInstance();
+    auto* profile = &((Struct_ov003_02170d88_11*)gameState)->profile_569c_;
     unsigned char language = func_0200fb08((Struct_02000c9c_8*)gameState);
     int languageIndex = 0;
     switch (language) {

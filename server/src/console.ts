@@ -7,7 +7,7 @@
 import { createHash } from "node:crypto";
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { faces, GLYPH_SIZE, glyphOrigin, ROWS } from "@dqix/rom/glyph";
+import { faces, GLYPH_SIZE, glyphOrigin, ROWS, readFont } from "@dqix/rom/glyph";
 import { PALETTE_ORIGIN, PALETTES } from "@dqix/rom/palettes";
 import { type Module, readProgram } from "@dqix/rom/program";
 import { latin1, Rom } from "@dqix/rom/rom";
@@ -27,6 +27,7 @@ export type Program = {
   /** Tells builds of the game apart. */
   version: string;
   sales: Sales | null;
+  letters: string[];
   code: WebAssembly.Module;
   build: Build;
   rom: Rom;
@@ -53,6 +54,9 @@ export function loadProgram(buildDir: string, romPath: string, shopPath = proces
   }
   return {
     sales: shop === null ? null : readSales(shop),
+    letters: readFont(rom.file("data/pack_lv5/fi_me.bin"), rom.file("data/pack_lv5/fd_me.bin")).map(
+      (g) => g.code,
+    ),
     version: hash.digest("hex"),
     code: new WebAssembly.Module(code),
     build: JSON.parse(manifest.toString("utf8")),
@@ -61,6 +65,8 @@ export function loadProgram(buildDir: string, romPath: string, shopPath = proces
     sounds: new Loader(rom, false),
   };
 }
+
+export type Guest = { player: Console; greeting: boolean };
 
 type Exports = {
   memory: WebAssembly.Memory;
@@ -75,6 +81,10 @@ type Exports = {
   DrawnHero(): number;
   party_field_ready(): number;
   write_portable(): number;
+  inn_book(): number;
+  inn_card(outgoing: number): number;
+  inn_receive(): number;
+  inn_credit(): void;
   party_ready(joining: number): number;
   party_join(slot: number, mask: number, joining: number): number;
   party_pending(players: number): bigint;
@@ -336,6 +346,63 @@ export class Console {
     return copy;
   }
 
+  // Synchronous helpers use the game's heap and clock on a fresh stack.
+  // Never run the scheduler or render a frame on this partial copy.
+  #scratch() {
+    const copy = new Console(this.#program, { bootTime: 0 });
+    copy.memory.set(this.memory.subarray(...GAME_RAM), GAME_RAM[0]);
+    return copy;
+  }
+
+  get guestbook() {
+    return this.receiveParty ? 0 : this.game.inn_book();
+  }
+
+  get playerId() {
+    const id = 0x020f33d8 + 0x74fe;
+    return this.memory.subarray(id, id + 6);
+  }
+
+  get greeting() {
+    const start = 0x020f33d8 + 0x569c + 8;
+    let text = "";
+    for (const id of this.memory.subarray(start, start + 57)) {
+      if (!id) break;
+      text += id === 255 ? " " : (this.#program.letters[id] ?? " ");
+    }
+    return text;
+  }
+
+  /** Prepare a card on the server. Never automatically evict a guest. */
+  canvass({ player: other, greeting }: Guest) {
+    const book = this.guestbook;
+    if (!book || !other.guestbook || this.view.getUint32(book + 0x1b38, true) >= 30) return false;
+    if (this.view.getUint16(book - 0x840, true) !== other.view.getUint16(book - 0x840, true)) return false;
+    const sender = other.playerId;
+    if (!Buffer.compare(sender, this.playerId) || !sender.some(Boolean)) return false;
+
+    // Preparing the summary updates play time. Isolate that write and
+    // finish insertion on a copy before touching the live book.
+    let copy: Console;
+    try {
+      const source = other.#scratch();
+      const card = source.game.inn_card(1);
+      if (!greeting) source.memory.fill(0, card + 0x1c, card + 0x90);
+      copy = this.#scratch();
+      copy.memory.set(source.memory.subarray(card, card + 224), copy.game.inn_card(0));
+      if (!copy.game.inn_receive()) return false;
+    } catch {
+      console.warn("Could not prepare an inn guest. Keeping the current book.");
+      return false;
+    }
+    this.memory.set(copy.memory.subarray(book, book + 30 * 232), book);
+    // Lifetime guests and current occupancy. The next lobby entry
+    // evaluates expansion normally. Keep the active room untouched.
+    this.memory.set(copy.memory.subarray(book + 0x1b34, book + 0x1b3c), book + 0x1b34);
+    this.game.inn_credit();
+    return true;
+  }
+
   /** Make a Quick Save without changing the running Hero or its save chip.
    * The writer runs synchronously on a fresh stack. It needs the game heap
    * and globals, but no suspended threads, graphics or sound. */
@@ -354,8 +421,7 @@ export class Console {
     // Slot 1 may be the only readable mirror of a damaged church log.
     if (latest && resumeSlot(latest) === SLOT && !hasQuickSave(latest)) return;
 
-    const copy = new Console(this.#program, { bootTime: 0 });
-    copy.memory.set(this.memory.subarray(...GAME_RAM), GAME_RAM[0]);
+    const copy = this.#scratch();
     if (!copy.game.write_portable()) return;
     const save = copy.save;
     if (!hasQuickSave(save) || !storable(save, latest)) return;

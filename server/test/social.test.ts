@@ -25,7 +25,7 @@ test("chat bounds and recipients cannot be forged", () => {
 
 const { DQIX_ROM = "", DQIX_PARTY_SAVES = "" } = process.env;
 test.skipIf(!DQIX_ROM || !DQIX_PARTY_SAVES)(
-  "map and private chat, invitation ownership and a Visit across socket loss and server restart",
+  "chat, invitations, a Visit across socket loss and server restart, and inn privacy",
   async () => {
     const root = mkdtempSync(join(tmpdir(), "social-"));
     mkdirSync(join(root, "assets"));
@@ -181,6 +181,36 @@ test.skipIf(!DQIX_ROM || !DQIX_PARTY_SAVES)(
       expect(hostOf(db, guest.hero)).toBeUndefined();
       expect(hostOf(db, host.hero)).toBeUndefined();
       await Promise.all([a.close(), b.close()]);
+
+      // Meet at the inn with the audience closed before the second
+      // socket connects. A one-way mute also stops both directions.
+      const first = await provision("2"),
+        second = await provision("3");
+      const d = connect(first);
+      await d.wait((e) => e.type === "roster");
+      d.send({ type: "privacy", audience: "nobody" });
+      await d.wait((e) => e.type === "roster" && e.audience === "nobody");
+      const f = connect(second);
+      await f.wait((e) => e.type === "roster");
+      const exchanged = () => db.query("SELECT hero FROM canvassed").all().length;
+      const secondOfPlay = async () => {
+        const goal = (f.frames.at(-1) ?? 0) + 65;
+        for (let i = 0; i < 200 && (f.frames.at(-1) ?? 0) < goal; i++) await Bun.sleep(25);
+        expect(f.frames.at(-1) ?? 0).toBeGreaterThanOrEqual(goal);
+      };
+      await secondOfPlay();
+      expect(exchanged()).toBe(0);
+      d.send({ type: "protect", id: second.hero, mode: "mute" });
+      await d.wait((e) => e.type === "roster" && e.protections.some((x) => x.mode === "mute"));
+      d.send({ type: "privacy", audience: "everyone" });
+      await d.wait((e) => e.type === "roster" && e.nearby.some((x) => x.id === second.hero));
+      await secondOfPlay();
+      expect(exchanged()).toBe(0);
+      d.send({ type: "protect", id: second.hero, mode: "allow" });
+      await d.wait((e) => e.type === "roster" && e.audience === "everyone" && !e.protections.length);
+      await secondOfPlay();
+      expect(exchanged()).toBe(2);
+      await Promise.all([d.close(), f.close()]);
     } finally {
       await server.stop();
       db.close();

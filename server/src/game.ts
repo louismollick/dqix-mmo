@@ -2,7 +2,7 @@ import type { Database } from "bun:sqlite";
 import type { Opening } from "@dqix/wire/messages";
 import { packPicture, unpackPicture } from "@dqix/wire/picture";
 import { recordMaps } from "./collection.ts";
-import { BUTTONS, Console, type Input, type Language, type Program } from "./console.ts";
+import { BUTTONS, Console, type Guest, type Input, type Language, type Program } from "./console.ts";
 import { takePicture } from "./picture.ts";
 import { hasAdventureLog, hasQuickSave, SLOT, storable, summarize } from "./save.ts";
 import { finishOpening } from "./scene.ts";
@@ -171,7 +171,21 @@ export class Game {
     return true;
   }
 
-  advance(input: Input) {
+  advance(input: Input, guests?: Iterable<Guest>) {
+    let added: Uint8Array | undefined;
+    if (guests && this.console.guestbook) {
+      // Dismissing a guest at Erinn's desk must stick, even across a
+      // restart. A second encounter mustn't earn another credit either.
+      const seen = this.db.query("SELECT 1 FROM canvassed WHERE hero=? AND player=?");
+      for (const guest of guests) {
+        const id = guest.player.playerId;
+        if (seen.get(this.hero, id)) continue;
+        if (this.console.canvass(guest)) {
+          added = id;
+          break;
+        }
+      }
+    }
     // Record the server calendar alongside held keys. A replay across Friday's
     // rollover must see the stock that was on offer when Sellma opened.
     input = { ...input, week: shopWeek() };
@@ -179,7 +193,9 @@ export class Game {
     this.console.frame(input);
     return this.db.transaction(() => {
       const firsts = this.record(input, before) ?? this.#autosave();
-      if (this.frame % 3600 === 0) this.checkpoint();
+      if (added) this.db.query("INSERT INTO canvassed VALUES (?,?)").run(this.hero, added);
+      // Guest cards come from other games and cannot be replayed from keys.
+      if (added || this.frame % 3600 === 0) this.checkpoint();
       return firsts;
     })();
   }

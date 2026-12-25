@@ -83,7 +83,8 @@ export function Privacy({ roster, send }: Props) {
       </div>
       <p className="font-normal">
         With Friends selected, others need your code to send requests. Choosing Nobody cancels pending
-        requests. Current Visits continue.
+        requests. Current Visits continue. At the Quester’s Rest, nearby players automatically exchange guest
+        cards. Changing this setting can’t recall cards already saved.
       </p>
       {roster.protections.map(({ id, name, mode }) => (
         <div key={id} className="mt-1 flex justify-between gap-2 border-t border-white/25 pt-1">

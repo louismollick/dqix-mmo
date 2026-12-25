@@ -92,6 +92,19 @@ export class Online {
     return a && b && this.canSee(viewer, sender) && !this.#friends.muted(a, b);
   }
 
+  *guests(viewer: Socket) {
+    if (!viewer.data.online || viewer.data.visit || viewer.data.skipping) return;
+    for (const other of this.sockets.values()) {
+      const { game, visit, skipping, online } = other.data;
+      if (other === viewer || !game || !online || visit || skipping || place(other) !== place(viewer))
+        continue;
+      // The card includes a greeting and lives in the recipient's save.
+      if (!this.#hears(viewer, other) || !this.#hears(other, viewer)) continue;
+      const text = game.console.greeting;
+      yield { player: game.console, greeting: !personalDetails(text) && !this.#friends.includesCode(text) };
+    }
+  }
+
   /** A live notice across maps, subject to the same visibility and mute rules as chat. */
   announce(hero: string, event: TreasureAnnouncement) {
     const sender = this.sockets.get(hero);

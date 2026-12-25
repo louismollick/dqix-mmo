@@ -33,6 +33,9 @@ export function openDatabase(path: string) {
       hero TEXT PRIMARY KEY REFERENCES heroes, version TEXT NOT NULL, frame INTEGER NOT NULL,
       checkpoint INTEGER NOT NULL, state BLOB NOT NULL, held TEXT NOT NULL
     );
+    CREATE TABLE IF NOT EXISTS canvassed (
+      hero TEXT REFERENCES heroes, player BLOB NOT NULL, PRIMARY KEY(hero,player)
+    );
     CREATE TABLE IF NOT EXISTS portable (
       hero TEXT PRIMARY KEY REFERENCES games ON DELETE CASCADE, frame INTEGER NOT NULL
     );

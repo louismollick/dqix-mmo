@@ -304,7 +304,8 @@ export function start(
       const { game, controls, visit } = socket.data;
       if (!game || visit || sockets.get(game.hero) !== socket) continue;
       try {
-        const news = game.advance(controls.advance());
+        const guests = (game.frame + 1) % 60 === 0 ? online.guests(socket) : undefined;
+        const news = game.advance(controls.advance(), guests);
         if (news) firsts.push(...news);
       } catch (e) {
         online.stop([game], e);

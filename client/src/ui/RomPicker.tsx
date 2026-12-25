@@ -195,6 +195,11 @@ export function LandingFooter() {
           The preview server stores your account, Heroes, saves, and the game state and controls needed to
           resume. Deleted Heroes stay in the preview database. A cookie keeps you signed in for seven days.
         </p>
+        <p className="mb-4">
+          At the Quester’s Rest, nearby players who can see and hear each other automatically swap guest
+          cards. Your Hero’s name, appearance, title, greeting, records and first cleared treasure map can
+          stay in another player’s save. Keep personal details out of your greeting.
+        </p>
         <button type="button" className="font-extrabold" onClick={() => privacy.current?.close()}>
           Back
         </button>
