@@ -1,5 +1,5 @@
 import { type Dictionary, dialogue, lookup } from "../language";
-import type { ShownLetter } from "./flat.ts";
+import { LABEL_GAP, type ShownLetter } from "./flat.ts";
 import type { Polygons } from "./geometry.ts";
 import type { Letter, LetterFinder } from "./letters.ts";
 
@@ -77,7 +77,7 @@ export function localize(
         current.y !== first.y ||
         current.place !== first.place ||
         current.isSprite !== first.isSprite ||
-        current.x - end >= 8
+        current.x - end >= LABEL_GAP
       )
         break;
       const shape = finder.glyphOf(current);
@@ -173,7 +173,7 @@ export function captions(
     };
     const row = rows.at(-1),
       prev = row?.at(-1);
-    if (row && prev && prev.index === i - 1 && prev.y === y && x >= prev.x && x - prev.end < 8) {
+    if (row && prev && prev.index === i - 1 && prev.y === y && x >= prev.x && x - prev.end < LABEL_GAP) {
       if (x + letter.x - prev.end > 2) item.text = ` ${item.text}`;
       row.push(item);
     } else rows.push([item]);

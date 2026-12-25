@@ -39,6 +39,8 @@ export const HOW = {
 /** What is on top at a pixel: 0 to 3 a background, then these. */
 export const ON_TOP = { SPRITE: 4, BACKDROP: 5, WORLD: 6 } as const;
 
+export const LABEL_GAP = 8;
+
 /** A letter in the finished picture. */
 export type ShownLetter = Letter & {
   /** Its colour in the picture, as in `front`. */
@@ -58,7 +60,7 @@ export type ShownLetter = Letter & {
 function unmatchedInk(layer: Layer, letter: Letter, finder: LetterFinder) {
   const end = letter.x + finder.glyphOf(letter).columns.length;
   for (let y = Math.max(0, letter.y); y < Math.min(HEIGHT, letter.y + ROWS); y++)
-    for (let x = Math.max(0, letter.x - 4); x < Math.min(WIDTH, end + 4); x++)
+    for (let x = Math.max(0, letter.x - LABEL_GAP); x < Math.min(WIDTH, end + LABEL_GAP); x++)
       if (layer.bare[y * WIDTH + x] === letter.colour) return true;
   return false;
 }

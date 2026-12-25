@@ -39,6 +39,17 @@ test("local labels, pages and speaker substitutions preserve names and unsupport
   for (const key of ["Wait .", "Stop", "Late", "Hi,"]) expect(dialogue(book, key, names)).toBeUndefined();
 });
 
+test("overlapping literal and party templates must agree on the complete page", () => {
+  const names = new Set(["Rose"]);
+  const hero = "Hi <HERO>!\t<HERO>さん！";
+  const actor = "Hi <ACTOR>!\tこんちは<ACTOR>！";
+  for (const extra of [actor, "Hi Rose!\t花！"])
+    expect(dialogue(dictionary([hero, extra].join("\n")), "Hi Rose!", names)).toBeUndefined();
+  expect(dialogue(dictionary([hero, "Hi Rose!\tRoseさん！"].join("\n")), "Hi Rose!", names)).toBe(
+    "Roseさん！",
+  );
+});
+
 const finder = {
   glyphOf({ glyph }: Letter) {
     const text = String.fromCharCode(glyph);

@@ -38,12 +38,14 @@ test("unknown ink adjacent to a label blocks translation of a recognised prefix"
   registers.words[0] = 0x10200;
   backgrounds.halves[1024 + 34] = 3;
   const book = dictionary("HHH\t茶");
-  function row(stroke: boolean) {
+  function row(stroke: number) {
     for (let y = 0; y < 7; y++) {
       const col = y === 3 ? 0x111 : 0x101;
       backgrounds.halves[16 + y * 2 + 1] = col;
       backgrounds.halves[48 + y * 2] = col;
-      backgrounds.halves[48 + y * 2 + 1] = stroke ? 0x10 : 0;
+      backgrounds.halves[48 + y * 2 + 1] = stroke;
+      backgrounds.halves[1024 + 35] = 4;
+      backgrounds.halves[64 + y * 2] = stroke >> 16;
     }
     const chip = fresh();
     chip.draw();
@@ -53,8 +55,9 @@ test("unknown ink adjacent to a label blocks translation of a recognised prefix"
       .map((l) => l.label ?? finder.glyphOf(l).text)
       .join("");
   }
-  expect(row(false)).toBe("茶");
-  expect(row(true)).toBe("HHH");
+  expect(row(0)).toBe("茶");
+  for (const gap of [2, 4, 7]) expect(row(1 << ((gap - 1) * 4))).toBe("HHH");
+  expect(row(1 << 28)).toBe("茶");
 });
 
 test("removing a clipped letter restores the lower letter even on unchanged rows", () => {

@@ -109,25 +109,31 @@ export type Dictionary = ReturnType<typeof dictionary>;
 export function dialogue(book: Dictionary, message: string, names: ReadonlySet<string>) {
   const key = message.replace(/\s/g, "");
   if (message.includes("\0") || names.has(message)) return;
+  // A literal, Hero and actor template can all match the same displayed text.
+  // Choose only if every matching source agrees after substitution.
+  const possible = new Set<string>();
   const plain = book.pages.get(key);
-  if (plain !== undefined) return plain || undefined;
+  if (plain !== undefined) possible.add(plain);
   for (const name of names) {
     const match = name.replace(/\s/g, "");
     if (!match || !key.includes(match)) continue;
     for (const slot of ["\x01", "\x02"]) {
       const line = book.pages.get(key.replaceAll(match, slot));
-      if (line && !line.includes(slot === "\x01" ? "\x02" : "\x01")) return line.replaceAll(slot, () => name);
+      if (line !== undefined && !line.includes(slot === "\x01" ? "\x02" : "\x01"))
+        possible.add(line.replaceAll(slot, () => name));
     }
   }
   // An enemy's English article is separate from its dictionary entry.
   if (/^the/i.test(key)) {
     for (let i = 4; i < Math.min(key.length, 48); i++) {
       const template = book.pages.get(`\x02${key.slice(i)}`);
-      if (!template || template.includes("\x01")) continue;
+      if (template === undefined || template.includes("\x01")) continue;
       const name = lookup(book.pages, key.slice(3, i));
-      if (name && !name.includes("\n")) return template.replaceAll("\x02", () => name);
+      if (name !== undefined && !name.includes("\n"))
+        possible.add(name && template.replaceAll("\x02", () => name));
     }
   }
+  if (possible.size === 1) return possible.values().next().value || undefined;
 }
 
 export function lookup(labels: ReadonlyMap<string, string>, key: string) {
