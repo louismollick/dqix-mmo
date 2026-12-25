@@ -7,6 +7,7 @@ import { BUTTONS, loadProgram, type Program } from "../src/console.ts";
 import { Game } from "../src/game.ts";
 import { canJoin } from "../src/online.ts";
 import { hostOf, Visit } from "../src/visit.ts";
+import { upgrade } from "../tools/upgrade.ts";
 
 const { DQIX_ROM = "", DQIX_PARTY_SAVES = "" } = process.env;
 async function ready(ac: Accounts, p: Program, name: string) {
@@ -36,6 +37,7 @@ test.skipIf(!DQIX_ROM || !DQIX_PARTY_SAVES)(
         guest = b.game.hero;
       let visit = Visit.start(a.game, b.game);
       expect(hostOf(db, guest)).toBe(host);
+      await expect(upgrade("prepare", p, path, join(root, "stage"))).rejects.toThrow("End all Visits");
       expect(a.game.console.portable(a.save)).toBeUndefined();
       expect(b.game.console.portable(b.save)).toBeUndefined();
       expect(ac.remove(b.id, guest)).toBe(0);

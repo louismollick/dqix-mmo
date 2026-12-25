@@ -42,4 +42,22 @@ At the Quester’s Rest, two solo Heroes in the same room automatically exchange
 
 The server checkpoints every session for exact reconnects. **Download** exports a separate game save. Solo play makes a Quick Save in the first controllable field for a new Hero and about once per minute of play thereafter. It keeps the church log intact. Menus, battles, Visits and temporarily separated party members can delay the next export, so the file can predate the online position. Collection and the Adventure log title also use this save. Rare and Legendary first discoveries and clears appear in chat when saved, subject to privacy settings. The Adventure log keeps the last field portrait in the current browser only. Keep both the database and matching server build when preserving a session. An incompatible checkpoint refuses to open.
 
+### Changing server builds
+
+Keep the old build, its configuration and its database together. Stop the preview and keep it stopped while making both copies. Use a new directory for each command. On the old build, with its original ROM and shop settings, run
+
+```sh
+bun server/tools/upgrade.ts prepare "$DQIX_DB" local/staged
+```
+
+Preparation replays each active checkpoint up to its last committed input and writes a fresh Quick Save. If a Hero is in a Visit, a menu, a battle or another unsafe state, return to the original build and let the player finish and reach a controllable field. Restart preparation after stopping the server again. Never serve the staging database.
+
+On the replacement build, with its intended settings, run
+
+```sh
+bun server/tools/upgrade.ts finish local/staged/pending.sqlite local/next
+```
+
+The new build boots every transferred Hero and checks the map, position, party, story flags, equipment, items and gold. On success, use `local/next/preview.sqlite` as `DQIX_DB`. Heroes resume from the field with the language selected at their next boot. On failure keep using the old database and build. Never run both copies as active servers.
+
 See [game terms](CONTEXT.md), [development checks](AGENTS.md) and [decisions](docs/adr). The source import and license are recorded in [game/UPSTREAM](game/UPSTREAM) and [game/LICENSE](game/LICENSE).
