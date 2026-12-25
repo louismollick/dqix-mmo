@@ -1,14 +1,22 @@
-import type { Console, Input } from "./console.ts";
+import { Console, type Input, type Program } from "./console.ts";
 
 const RECORD = 0x74;
 const GAME_STATE = 0x020f33d8;
 const WIRELESS_PLAYERS = 0x020fefec + 0x100d;
 
+export type PartyCheckpoint = {
+  host: Uint8Array;
+  guests: { slot: number; state: Uint8Array; home: Uint8Array }[];
+  records: Uint8Array;
+  /** Zero unless the host is finishing an explicit departure from this slot. */
+  lastGuest: number;
+};
+
 export class Party {
   readonly #players = new Map<number, Console>();
   readonly #home = new Map<Console, Uint8Array>();
   readonly #records = new Uint8Array(4 * RECORD);
-  #mask = 1;
+  #mask = 0;
   #lastGuest = 0;
 
   constructor(host: Console) {
@@ -16,8 +24,44 @@ export class Party {
     this.#connect(0, host);
   }
 
+  get players(): ReadonlyMap<number, Console> {
+    return this.#players;
+  }
+
+  /** Capture the whole Visit between frames, including a host still ending the session. */
+  checkpoint(): PartyCheckpoint {
+    const host = this.#players.get(0);
+    if (!host) throw new Error("party has ended");
+    const guests: PartyCheckpoint["guests"] = [];
+    for (const [slot, player] of this.#players) {
+      const home = this.#home.get(player);
+      if (home) guests.push({ slot, state: player.state(), home: home.slice() });
+    }
+    return { host: host.state(), guests, records: this.#records.slice(), lastGuest: this.#lastGuest };
+  }
+
+  static restore(program: Program, checkpoint: PartyCheckpoint) {
+    function restorePlayer(state: Uint8Array) {
+      const player = new Console(program, { bootTime: 0 });
+      player.restore(state);
+      return player;
+    }
+    const party = new Party(restorePlayer(checkpoint.host));
+    party.#records.set(checkpoint.records);
+    party.#lastGuest = checkpoint.lastGuest;
+    // Console states include the game's link and join tasks. Rebuild the callbacks
+    // and mask from the active slots without starting another join.
+    for (const { slot, state, home } of checkpoint.guests) {
+      const guest = restorePlayer(state);
+      party.#home.set(guest, new Uint8Array(home));
+      party.#connect(slot, guest);
+    }
+    return party;
+  }
+
   #connect(slot: number, player: Console) {
     this.#players.set(slot, player);
+    this.#mask |= 1 << slot;
     player.receiveParty = (to) => {
       player.memory.set(this.#records, to);
       return this.#mask;
@@ -34,10 +78,10 @@ export class Party {
     );
     if (!joining) throw new Error("need a free field and Hero slot");
     this.#home.set(guest, guest.state());
-    this.#mask |= 1 << joining;
-    const name = guest.game.party_join(joining, this.#mask, joining);
+    const mask = this.#mask | (1 << joining);
+    const name = guest.game.party_join(joining, mask, joining);
     for (const [slot, player] of this.#players) {
-      const to = player.game.party_join(slot, this.#mask, joining);
+      const to = player.game.party_join(slot, mask, joining);
       player.memory.set(guest.memory.subarray(name, name + 12), to);
     }
     this.#connect(joining, guest);

@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { BUTTONS, Console, type Language, loadProgram, type Program } from "./console.ts";
+import { BUTTONS, Console, type Input, type Language, loadProgram, type Program } from "./console.ts";
 import { Party } from "./party.ts";
 import { hasQuickSave, SLOT, storable, summarize } from "./save.ts";
 
@@ -41,25 +41,35 @@ function boot(program: Program, save: Uint8Array, language: Language) {
   return player;
 }
 
+function load(program: Program, name: string, slot: number) {
+  const language: Language = ([2, 3, 4, 5] as const)[slot] ?? 1;
+  const save = readFileSync(join(DQIX_PARTY_SAVES, `${name}.sav`));
+  const player = boot(program, save, language);
+  // Stand somewhere different from the saved spot before accepting.
+  if (slot && hero(player).zone === 20002) {
+    for (let f = 0; f < 70; f++) player.frame({ buttons: f < slot * 10 ? left : 0 });
+  }
+  return { player, home: hero(player), save, language };
+}
+
+const path = [left, left | up, right | up, right | down, right, right | up, right, up];
+function walkInput(frame: number) {
+  return { buttons: path[Math.floor(frame / 80) % path.length] ?? 0 };
+}
+
+function fightInput(frame: number, slot: number) {
+  return { buttons: (frame + slot * 7) % 20 < 5 ? a : 0 };
+}
+
 function visit(guests: string[], walk: number) {
   const program = loadProgram(join(import.meta.dir, "../../game/build"), DQIX_ROM);
-  function load(name: string, slot: number) {
-    const language: Language = ([2, 3, 4, 5] as const)[slot] ?? 1;
-    const save = readFileSync(join(DQIX_PARTY_SAVES, `${name}.sav`));
-    const player = boot(program, save, language);
-    // Stand somewhere different from the saved spot before accepting.
-    if (slot && hero(player).zone === 20002) {
-      for (let f = 0; f < 70; f++) player.frame({ buttons: f < slot * 10 ? left : 0 });
-    }
-    return { player, home: hero(player), save, language };
-  }
-  const host = load("f0", 0);
+  const host = load(program, "f0", 0);
   const players = [host];
   const party = new Party(host.player);
   let frame = 0;
   for (const [index, name] of guests.entries()) {
     const i = index + 1;
-    const guest = load(name, i);
+    const guest = load(program, name, i);
     players.push(guest);
     expect(party.join(guest.player)).toBe(i);
     const ready = () =>
@@ -79,16 +89,13 @@ function visit(guests: string[], walk: number) {
     }
   }
 
-  const path = [left, left | up, right | up, right | down, right, right | up, right, up];
   const owner = () => host.player.memory[0x02108ea8 + 4];
   for (; frame < walk + 800 && owner() === 255; frame++) {
-    const buttons = path[Math.floor((frame - walk) / 80) % path.length] ?? 0;
-    party.frame(players.map(() => ({ buttons })));
+    party.frame(players.map(() => walkInput(frame - walk)));
   }
   expect(owner()).toBeLessThan(players.length);
   function fight(frames: number) {
-    for (let f = 0; f < frames; f++, frame++)
-      party.frame(players.map((_, slot) => ({ buttons: (frame + slot * 7) % 20 < 5 ? a : 0 })));
+    for (let f = 0; f < frames; f++, frame++) party.frame(players.map((_, slot) => fightInput(frame, slot)));
   }
   return { program, host, players, party, owner, fight };
 }
@@ -172,3 +179,78 @@ for (const guests of [["p1"], ["f1", "f2"], ["f1", "f2", "f3"]]) {
     20000,
   );
 }
+
+withSaves(
+  "Visit checkpoints replay the join, field, battle rewards and explicit returns byte for byte",
+  () => {
+    const program = loadProgram(join(import.meta.dir, "../../game/build"), DQIX_ROM);
+    const host = load(program, "f0", 0);
+    const first = load(program, "f1", 1);
+    const second = load(program, "f2", 2);
+    const party = new Party(host.player);
+
+    function replay(run: (visit: Party) => void) {
+      const checkpoint = party.checkpoint();
+      const original = new Map(party.players);
+      const restored = Party.restore(program, checkpoint);
+      const fresh = new Map(restored.players);
+      expect([...fresh.keys()]).toEqual([...original.keys()]);
+      run(party);
+      const resumed = restored.checkpoint();
+      expect(resumed.records).toEqual(checkpoint.records);
+      expect(resumed.lastGuest).toBe(checkpoint.lastGuest);
+      for (const [i, guest] of resumed.guests.entries()) {
+        const saved = checkpoint.guests[i];
+        if (!saved) throw new Error("unexpected restored guest");
+        expect(Buffer.compare(guest.home, saved.home)).toBe(0);
+      }
+      run(restored);
+      // Include players that went home or finished hosting during this interval.
+      for (const [slot, player] of original) {
+        const copy = fresh.get(slot);
+        if (!copy) throw new Error("missing restored player");
+        expect(copy).not.toBe(player);
+        expect(Boolean(copy.receiveParty)).toBe(Boolean(player.receiveParty));
+        expect(Buffer.compare(copy.state(), player.state())).toBe(0);
+      }
+    }
+
+    let frame = 0;
+    function advance(to: number, input?: (frame: number, slot: number) => Input) {
+      replay((visit) => {
+        for (let f = frame; f < to; f++) visit.frame(input ? [0, 1, 2].map((slot) => input(f, slot)) : []);
+      });
+      frame = to;
+    }
+
+    party.join(first.player);
+    for (; frame < 148; frame++) party.frame([]);
+    party.join(second.player);
+    for (; frame < 160; frame++) party.frame([]);
+    expect(second.player.memory[0x020f8af9]).toBeLessThan(3);
+    advance(600);
+    expect(hero(second.player).slot).toBe(2);
+    advance(1204, (f) => walkInput(f - 600));
+    expect(host.player.memory[0x02108ea8 + 4]).toBe(1);
+    advance(1400, fightInput);
+    advance(1704, fightInput);
+    // The battle owner gets the award two frames before the other players.
+    expect(hero(first.player).gold).toBeGreaterThan(first.home.gold);
+    expect(hero(second.player).gold).toBe(second.home.gold);
+    advance(2404, fightInput);
+    expect(hero(second.player).xp).toBeGreaterThan(second.home.xp);
+    replay((visit) => visit.leave(1));
+    expect([...party.players.keys()]).toEqual([0, 2]);
+    advance(frame + 20);
+    replay((visit) => {
+      visit.leave(2);
+      visit.frame([]);
+    });
+    expect(host.player.receiveParty).toBeDefined();
+    advance(frame + 100);
+    expect(host.player.receiveParty).toBeUndefined();
+    expect(host.player.game.party_ready(0)).toBe(1);
+    expect(() => party.checkpoint()).toThrow("party has ended");
+  },
+  20000,
+);
