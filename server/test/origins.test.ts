@@ -462,3 +462,87 @@ test("lettering on a patterned panel uses the original file, including after a p
     expect(() => reader.read(new Reader(out.bytes), 32)).toThrow();
   }
 });
+
+test("minimap tiles use a local row plus its first tile, including after clipping", () => {
+  const rom = fixture(),
+    index = new ArtIndex(rom),
+    reader = new ArtReader(rom);
+  const marks = new Origins();
+  marks.read(20, 16, 512);
+  marks.mapRow(0, 100, 24, 64);
+  marks.mapRow(20, 104, 16, 65);
+  const pixels = new Uint8Array(24).fill(64);
+  for (let i = 0; i < 16; i++) pixels[4 + i] = 30 + i + (i % 2 === 0 ? 65 : 0);
+  const encode = (at: number, data: Uint8Array<ArrayBuffer>) => {
+    const out = new Writer();
+    index.upload(out, new Uint32Array(data.buffer, data.byteOffset, data.length / 4), at, marks.ranges);
+    expect(reader.read(new Reader(out.bytes), data.length)).toEqual(data);
+    return new Reader(out.bytes);
+  };
+  const full = encode(100, pixels);
+  expect(Array.from({ length: 13 }, () => full.number())).toEqual([
+    0, 4, 64, 0, 16, 321, 0, 0, 0, 0, 0, 4, 64,
+  ]);
+  expect(full.isDone).toBe(true);
+  marks.copy(106, 200, 12);
+  const clipped = pixels.slice(6, 18);
+  const row = encode(200, clipped);
+  expect(Array.from({ length: 7 }, () => row.number())).toEqual([0, 12, 321, 0, 0, 0, 2]);
+  expect(row.isDone).toBe(true);
+  clipped[3] = 230;
+  expect(encode(200, clipped).number()).toBe(24);
+  marks.mapRow(300, 200, 12, 65);
+  expect([...marks.overlapping(200, 212)]).toEqual([]);
+});
+
+test("reject invalid map sizes, overflows and tile indices", () => {
+  const reader = new ArtReader(fixture());
+  for (const [length, op, bytes] of [
+    [0, 0, 4],
+    [4097, 0, 4097],
+    [8, 0, 4],
+    [3, 256, 3],
+    [66, 256, 66],
+    [4, 1280, 4],
+  ] as const) {
+    const packet = new Writer();
+    for (const n of [0, length, op, 0, 0, 0, 0]) packet.number(n);
+    expect(() => reader.read(new Reader(packet.bytes), bytes)).toThrow(/Invalid map/);
+  }
+});
+
+test.skipIf(!debug)("the game clips the top and left of an image and splits 64-wide maps into blocks", () => {
+  if (!program) throw new Error("Missing debug program");
+  const c = new Console(program, { bootTime: 1760000000 });
+  const game = c.game as typeof c.game & {
+    func_0203b97c(
+      manager: number,
+      screen: number,
+      width: number,
+      height: number,
+      left: number,
+      top: number,
+      image: number,
+      columns: number,
+      rows: number,
+      first: number,
+    ): void;
+  };
+  const src = 0x02200000,
+    dst = src + 0x1000;
+  const screen = new Uint16Array(c.memory.buffer, dst, 2048).fill(0);
+  new Uint16Array(c.memory.buffer, src, 8).set([1, 2, 3, 4, 5, 6, 7, 0xfffe]);
+  c.origins.read(src, 16, 512);
+  game.func_0203b97c(0, dst, 64, 32, -2, -1, src, 4, 2, 3);
+  game.func_0203b97c(0, dst, 64, 32, 31, 31, src, 4, 2, 65);
+  expect([...screen.slice(0, 3)]).toEqual([10, 1, 0]);
+  expect([...screen.slice(1022, 1025)]).toEqual([0, 66, 0]);
+  expect([...screen.slice(2015, 2020)]).toEqual([0, 67, 68, 69, 0]);
+  expect(
+    [...c.origins.overlapping(dst, dst + 4096)].map((o) => [o.start - dst, o.end - o.start, o.offset, o.map]),
+  ).toEqual([
+    [0, 4, 524, { first: 3 }],
+    [2046, 2, 512, { first: 65 }],
+    [4032, 6, 514, { first: 65 }],
+  ]);
+});

@@ -1,3 +1,4 @@
+#include "NitroSDK/Memory.h"
 #include <globaldefs.h>
 #include "NitroSDK/Cache.h"
 #include "Memory/SafeAllocator.h"
@@ -51,5 +52,5 @@ extern "C" ARM void func_0203bb3c(struct Struct_02020fc4_2* arg0, char* arg1, Sa
     }
 
     arg0->unknown_8_ = arg2->Allocate(arg0->unknown_1_ * (arg0->unknown_0_ * 2));
-    memcpy(arg0->unknown_8_, arg1, arg0->unknown_1_ * (arg0->unknown_0_ * 2));
+    VectorizedInvertedMemcpy(arg1, arg0->unknown_8_, arg0->unknown_1_ * (arg0->unknown_0_ * 2));
 }

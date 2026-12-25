@@ -38,6 +38,7 @@ export type Origin = {
   end: number;
   archive: number;
   offset: number;
+  map?: { fill: number } | { first: number };
   tile?: Tile & { base?: { archive: number; offset: number } };
 };
 
@@ -45,6 +46,17 @@ export type Origin = {
  * Cartridge positions fit in 28 bits and member offsets in 24. */
 export function lzOrigin(archive: number, offset: number) {
   return archive ? 2 ** 29 + archive * 2 ** 24 + offset : 2 ** 28 + offset;
+}
+
+// Tiles in a minimap image are relative to its first graphics tile.
+function mapTiles(data: Uint8Array, first: number) {
+  const row = new Uint8Array(data.length);
+  for (let i = 0; i < row.length; i += 2) {
+    const value = (data[i] ?? 0) + ((data[i + 1] ?? 0) << 8) + first;
+    row[i] = value;
+    row[i + 1] = value >>> 8;
+  }
+  return row;
 }
 
 type Part = { file: number; member: number; part: number; at: number; size: number };
@@ -178,6 +190,42 @@ export class ArtIndex {
     for (let i = firstEndingAfter(origins, address); i < origins.length; i++) {
       const o = origins[i];
       if (!o || o.start >= end) break;
+      if (o.map) {
+        const from = Math.max(address, o.start) - address;
+        const length = Math.min(end, o.end) - address - from;
+        const map = o.map;
+        if ("fill" in map) {
+          if (length > 4096 || !bytes.subarray(from, from + length).every((b) => b === map.fill)) continue;
+          gap(from);
+          out.number(0);
+          out.number(length);
+          out.number(map.fill);
+        } else {
+          const offset = o.offset + address + from - o.start;
+          const sources = this.#sources.get(o.archive);
+          const source = sources?.[firstEndingAfter(sources, offset)];
+          if (
+            !source ||
+            offset < source.start ||
+            offset + length > source.end ||
+            length > 64 ||
+            (offset | length) & 1 ||
+            map.first > 1023
+          )
+            continue;
+          const start = offset - source.start;
+          const at = source.part.at * 4 + start;
+          const row = mapTiles(art.subarray(at, at + length), map.first);
+          if (!row.every((b, i) => b === bytes[from + i])) continue;
+          gap(from);
+          out.number(0);
+          out.number(length);
+          out.number(256 + map.first);
+          this.#location(out, source.part, start);
+        }
+        sent = from + length;
+        continue;
+      }
       if (o.tile) {
         const from = Math.max(address, o.start) - address;
         const length = Math.min(end, o.end) - address - from;
@@ -344,6 +392,18 @@ export class ArtReader {
     const out = new Uint8Array(bytes);
     for (let at = 0; at < bytes; ) {
       const head = from.number();
+      if (head === 0) {
+        const length = from.number(),
+          operation = from.number();
+        if (!length || length > 4096 || at + length > bytes) throw new Error("Invalid map length");
+        if (operation < 256) out.fill(operation, at, at + length);
+        else {
+          if (operation > 1279 || length > 64 || length & 1) throw new Error("Invalid map row");
+          out.set(mapTiles(this.#piece(from, length), operation - 256), at);
+        }
+        at += length;
+        continue;
+      }
       if (head === 1) {
         const start = from.number(),
           length = from.number(),

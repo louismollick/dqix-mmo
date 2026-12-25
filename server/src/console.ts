@@ -237,6 +237,8 @@ export class Console {
           if (index !== undefined)
             this.origins.read(dst, GLYPH_SIZE, index * GLYPH_SIZE, glyphOrigin(font, style));
         },
+        host_map_row: (src: number, dst: number, bytes: number, base: number) =>
+          this.origins.mapRow(src, dst, bytes, base),
         host_copy: (src: number, dst: number, length: number) => this.origins.copy(src, dst, length),
         host_module_loaded: (overlay: number) => this.#fixPointers(`ov${String(overlay).padStart(3, "0")}`),
         host_sound: (id: number, values: number) => {

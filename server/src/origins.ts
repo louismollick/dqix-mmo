@@ -97,7 +97,7 @@ export class Origins {
         // Nameplates and party panels draw on patterned tiles. Retain
         // their original file positions separately from any later clip.
         const base =
-          !plain && old && !old.tile && old.start <= at && old.end >= at + 32
+          !plain && old && !old.tile && !old.map && old.start <= at && old.end >= at + 32
             ? { archive: old.archive, offset: old.offset + at - old.start }
             : previous?.base;
         if (!plain && !previous && !base) continue;
@@ -126,6 +126,7 @@ export class Origins {
     for (const span of this.overlapping(src, src + 4)) {
       first ??= span;
       if (
+        span.map ||
         span.tile ||
         span.start > at ||
         span.archive < 0 ||
@@ -139,6 +140,24 @@ export class Origins {
         return this.read(dst, length, 0, lzOrigin(first.archive, first.offset + src - first.start));
     }
     this.copy(0, dst, length);
+  }
+
+  mapRow(src: number, dst: number, length: number, base: number) {
+    if (!length) return;
+    if (!src) {
+      this.#replace(dst, dst + length, [
+        { start: dst, end: dst + length, offset: 0, archive: 0, map: { fill: base } },
+      ]);
+      return;
+    }
+    const original = this.ranges[firstEndingAfter(this.ranges, src)];
+    if (!original || original.tile || original.map || original.start > src || original.end < src + length) {
+      this.copy(0, dst, length);
+      return;
+    }
+    const row = clip(original, src, src + length, dst - src);
+    if (base) row.map = { first: base };
+    this.#replace(dst, dst + length, [row]);
   }
 
   copy(src: number, dst: number, length: number) {
