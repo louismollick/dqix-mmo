@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { Accounts, openDatabase } from "../src/accounts.ts";
 import { BUTTONS, loadProgram, type Program } from "../src/console.ts";
 import { Game } from "../src/game.ts";
+import { canJoin } from "../src/online.ts";
 import { hostOf, Visit } from "../src/visit.ts";
 
 const { DQIX_ROM = "", DQIX_PARTY_SAVES = "" } = process.env;
@@ -135,4 +136,30 @@ test.skipIf(!DQIX_ROM || !DQIX_PARTY_SAVES)(
     }
   },
   20000,
+);
+
+test.skipIf(!DQIX_ROM || !DQIX_PARTY_SAVES)(
+  "a church save and matching regional chapters cannot bypass the main story's inn unlock",
+  async () => {
+    const db = openDatabase(":memory:");
+    try {
+      const p = loadProgram(join(import.meta.dir, "../../game/build"), DQIX_ROM);
+      const ac = new Accounts(db);
+      const { game: host } = await ready(ac, p, "f0");
+      const { game: guest } = await ready(ac, p, "1");
+      expect(canJoin([host], guest)).toBeUndefined();
+      for (const game of [host, guest]) {
+        game.console.memory.set([2, 7, 1], 0x02108844);
+        expect(canJoin([host], guest)).toContain("Pavo");
+        game.console.memory.set([3, 0, 1], 0x02108844);
+        expect(canJoin([host], guest)).toContain("Pavo");
+        game.console.memory.set([3, 1, 1], 0x02108844);
+        expect(canJoin([host], guest)).toBeUndefined();
+      }
+      guest.console.view.setUint32(0x020f33d8 + 0x5cb0, 4, true);
+      expect(canJoin([host], guest)).toContain("different points");
+    } finally {
+      db.close();
+    }
+  },
 );

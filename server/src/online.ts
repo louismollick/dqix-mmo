@@ -30,11 +30,20 @@ function settled(game: Game) {
   return vitals && !vitals.battle && game.console.game.party_field_ready();
 }
 
-function canJoin(group: Game[], guest: Game) {
+// Pavo's inn triggers use main story record zero. The active chapter
+// used for the return check below can be a regional one.
+function canReachPavo({ console: { view } }: Game) {
+  const chapter = view.getUint8(0x02108844);
+  return chapter > 3 || (chapter === 3 && view.getUint8(0x02108845) >= 1);
+}
+
+export function canJoin(group: Game[], guest: Game) {
   if (group.length >= 4) return "This Visit is full.";
   const host = group[0];
   if (!host || ![...group, guest].every(settled)) return "Finish any conversations, menus and battles first.";
   if (!guest.hasLog || !host.hasLog) return "Both Heroes need a church save first.";
+  if (!canReachPavo(host) || !canReachPavo(guest))
+    return "Both Heroes need access to Pavo in Stornway first.";
   // Until cross-chapter returns are verified, require the same chapter.
   const chapter = (game: Game) => game.console.view.getUint32(0x020f33d8 + 0x5cb0, true);
   if (!chapter(host) || chapter(host) !== chapter(guest))
