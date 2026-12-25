@@ -18,7 +18,7 @@ import { adapter, adapterName, lost, missingFunction } from "./adapters.ts";
 import { type ModuleConfig, readConfig } from "./config.ts";
 import { SAFE_DIVISIONS, safeDivisions } from "./divisions.ts";
 import { overlayCalls } from "./overlays.ts";
-import { type FuncSym, readObject, renameImports, type Sig, writeDsObject } from "./wasmobj.ts";
+import { type FuncSym, readObject, changeImports, type Sig, writeDsObject } from "./wasmobj.ts";
 
 const GAME = join(import.meta.dir, "..");
 /** clang, wasm-ld and wasm-opt. */
@@ -26,6 +26,8 @@ const LLVM = process.env.LLVM_BIN ?? "";
 if (!existsSync(join(LLVM, "wasm-ld"))) throw new Error("LLVM_BIN: the folder with clang, wasm-ld and wasm-opt");
 /** Checked: traps on shifts, divisions and misaligned reads the DS and WebAssembly do differently. */
 const CHECKED = process.argv.includes("--checked");
+/** Debug: readable stacks, and every function exported. */
+const DEBUG = process.argv.includes("--debug");
 const OUT = join(GAME, CHECKED ? "build/checked" : "build");
 const OBJ = join(OUT, "obj");
 
@@ -135,7 +137,7 @@ type Defined = { sig: Sig; source: string };
 function link(objects: Map<string, string>, config: ModuleConfig[]) {
   const funcs = new Map<string, Defined>();
   const dataDefs = new Set<string>();
-  const used = new Map<string, { sig: Sig; source: string }[]>();
+  const used = new Map<string, { sig: Sig; source: string; isCalled: boolean; isPointedAt: boolean }[]>();
   const usedData = new Set<string>();
   const symbolsOf = new Map<string, FuncSym[]>();
   const weak = new Set<string>();
@@ -149,7 +151,7 @@ function link(objects: Map<string, string>, config: ModuleConfig[]) {
       if (f.local) continue;
       if (!f.defined) {
         const list = used.get(f.name) ?? [];
-        list.push({ sig: f.sig, source });
+        list.push({ ...f, source });
         used.set(f.name, list);
       } else {
         const other = funcs.get(f.name);
@@ -180,12 +182,20 @@ function link(objects: Map<string, string>, config: ModuleConfig[]) {
   }
   const doubtful = overlayCalls(symbolsOf, config);
   const renames = new Map<string, Map<string, string>>();
+  const retypes = new Map<string, Map<string, Sig>>();
   for (const [name, uses] of used) {
     const def = funcs.get(name);
     if (!def) continue;
     for (const u of uses) {
       const overlay = doubtful.get(`${u.source}:${name}`);
-      if (u.sig === def.sig && overlay === undefined) continue;
+      if (u.isPointedAt && u.sig !== def.sig) {
+        // A pointer is to the function itself, so that calls through it lose nothing.
+        if (u.isCalled) throw new Error(`${u.source}: calls and points at ${name}: declare it as ${def.sig}`);
+        const list = retypes.get(u.source) ?? new Map<string, Sig>();
+        retypes.set(u.source, list.set(name, def.sig));
+        continue;
+      }
+      if (u.isPointedAt || (u.sig === def.sig && overlay === undefined)) continue;
       const what = lost(def.sig, u.sig);
       if (what) wrong.push(`${what}\t${name}\t${def.sig} in ${def.source}\t${u.sig} in ${u.source}`);
       const to = adapterName(name, u.sig, overlay);
@@ -197,10 +207,12 @@ function link(objects: Map<string, string>, config: ModuleConfig[]) {
   }
   writeFileSync(join(OUT, "wrong-calls.txt"), wrong.sort().join("\n"));
   mkdirSync(join(OUT, "renamed"), { recursive: true });
-  for (const [source, list] of renames) {
+  for (const source of new Set([...renames.keys(), ...retypes.keys()])) {
     const from = objects.get(source) ?? "";
-    const to = join(OUT, "renamed", `${hash(from, ...[...list].flat())}.o`);
-    if (!existsSync(to)) writeFileSync(to, renameImports(readFileSync(from), list));
+    const names = renames.get(source) ?? new Map<string, string>();
+    const types = retypes.get(source) ?? new Map<string, Sig>();
+    const to = join(OUT, "renamed", `${hash(from, ...[...names, ...types].flat())}.o`);
+    if (!existsSync(to)) writeFileSync(to, changeImports(readFileSync(from), names, types));
     objects.set(source, to);
   }
   const asm = join(OUT, "adapters.s");
@@ -307,6 +319,7 @@ function link(objects: Map<string, string>, config: ModuleConfig[]) {
       "--export=gHost",
       "--export=gInput",
       "--export=gSaveMemory",
+      ...(DEBUG ? ["--export-all"] : []), // so a test can call any function
       ...SAFE_DIVISIONS.map((f) => `--export=${f}`),
       `@${rsp}`,
       "-o",
@@ -331,11 +344,11 @@ function link(objects: Map<string, string>, config: ModuleConfig[]) {
       "--enable-mutable-globals",
       // Tables call functions through types that differ in what they pass.
       "--fpcast-emu",
-      ...(process.argv.includes("--debug") ? ["--pass-arg=asyncify-asserts"] : []),
+      ...(DEBUG ? ["--pass-arg=asyncify-asserts"] : []),
       // A context stops in these two and carries on later (server/src/console.ts).
       "--asyncify",
       "--pass-arg=asyncify-imports@env.host_switch,env.host_frame",
-      ...(process.argv.includes("--debug") ? [] : ["-O2"]),
+      ...(DEBUG ? [] : ["-O2"]),
       "-o",
       wasm,
     ],

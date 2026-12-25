@@ -5,7 +5,16 @@
  */
 
 export type Sig = string; // e.g. "ii:i"
-export type FuncSym = { name: string; sig: Sig; defined: boolean; weak: boolean; local: boolean };
+export type FuncSym = {
+  name: string;
+  sig: Sig;
+  defined: boolean;
+  weak: boolean;
+  local: boolean;
+  isCalled: boolean;
+  /** Its address is taken. */
+  isPointedAt: boolean;
+};
 export type DataSym = { name: string; defined: boolean; weak: boolean; local: boolean; size: number };
 export type ObjectSymbols = { funcs: FuncSym[]; data: DataSym[]; ctors: string[] };
 
@@ -50,6 +59,7 @@ export function readObject(bytes: Uint8Array): ObjectSymbols {
   const funcSigs: Sig[] = [];
   const importNames: string[] = [];
   const out: ObjectSymbols = { funcs: [], data: [], ctors: [] };
+  const symbols: (FuncSym | undefined)[] = [];
   while (r.at < bytes.length) {
     const id = r.u8();
     const end = r.u() + r.at;
@@ -75,13 +85,38 @@ export function readObject(bytes: Uint8Array): ObjectSymbols {
         else r.at += 2;
       }
     } else if (id === 3) for (let n = r.u(); n > 0; n--) funcSigs.push(types[r.u()] ?? "?");
-    else if (id === 0 && r.str() === "linking") readLinking(r, end, funcSigs, importNames, out);
+    else if (id === 0) {
+      const name = r.str();
+      if (name === "linking") readLinking(r, end, funcSigs, importNames, out, symbols);
+      if (name.startsWith("reloc.")) readUses(r, symbols);
+    }
     r.at = end;
   }
   return out;
 }
 
-function readLinking(r: Reader, end: number, sigs: Sig[], imports: string[], out: ObjectSymbols): void {
+/** Which functions are called and which only pointed at. */
+function readUses(r: Reader, symbols: (FuncSym | undefined)[]): void {
+  r.u();
+  for (let n = r.u(); n > 0; n--) {
+    const type = r.u8();
+    r.u();
+    const symbol = r.u();
+    if ([3, 4, 5, 8, 9, 11].includes(type)) r.u(); // an addend, whose value doesn't matter here
+    const f = symbols[symbol];
+    if (f && type === 0) f.isCalled = true;
+    if (f && (type === 1 || type === 2)) f.isPointedAt = true;
+  }
+}
+
+function readLinking(
+  r: Reader,
+  end: number,
+  sigs: Sig[],
+  imports: string[],
+  out: ObjectSymbols,
+  symbols: (FuncSym | undefined)[],
+): void {
   r.u();
   const names: string[] = [];
   const ctors: number[] = [];
@@ -98,6 +133,7 @@ function readLinking(r: Reader, end: number, sigs: Sig[], imports: string[], out
         const type = r.u8();
         const flags = r.u();
         const defined = !(flags & 0x10);
+        symbols.push(undefined);
         const about = { defined, weak: (flags & 3) === 1, local: (flags & 3) === 2 };
         if (type === 1) {
           const name = r.str();
@@ -116,7 +152,11 @@ function readLinking(r: Reader, end: number, sigs: Sig[], imports: string[], out
           const index = r.u();
           const name = defined || flags & 0x40 ? r.str() : (imports[index] ?? "");
           names.push(name);
-          if (type === 0) out.funcs.push({ name, sig: sigs[index] ?? "?", ...about });
+          if (type === 0) {
+            const f = { name, sig: sigs[index] ?? "?", ...about, isCalled: false, isPointedAt: false };
+            out.funcs.push(f);
+            symbols[symbols.length - 1] = f;
+          }
         }
       }
     r.at = stop;
@@ -161,43 +201,61 @@ class Writer {
   }
 }
 
-/** The same object with some of its imported functions renamed. */
-export function renameImports(bytes: Uint8Array, rename: Map<string, string>): Uint8Array {
+/** The same object with some of its imported functions renamed, or given another signature. */
+export function changeImports(bytes: Uint8Array, rename: Map<string, string>, retype: Map<string, Sig>): Uint8Array {
   const r = new Reader(bytes, 8);
+  const parts: Uint8Array[] = [bytes.subarray(0, 8)];
+  const newTypes = [...new Set(retype.values())];
+  let typeCount = 0;
   while (r.at < bytes.length) {
     const start = r.at;
     const id = r.u8();
     const end = r.u() + r.at;
-    if (id !== 2) {
+    const w = new Writer();
+    if (id === 1 && newTypes.length) {
+      typeCount = r.u();
+      w.u(typeCount + newTypes.length).bytes(bytes.subarray(r.at, end));
+      for (const sig of newTypes) {
+        w.u8(0x60);
+        for (const list of sig.split(":")) w.u(list.length).bytes([...list].map((c) => CODES[c] ?? 0));
+      }
+    } else if (id === 2) {
+      const count = r.u();
+      w.u(count);
+      for (let n = count; n > 0; n--) {
+        w.str(r.str());
+        const name = r.str();
+        const from = r.at;
+        const kind = r.u8();
+        w.str(kind === 0 ? (rename.get(name) ?? name) : name);
+        if (kind === 0) {
+          const type = r.u();
+          const sig = retype.get(name);
+          w.u8(0).u(sig === undefined ? type : typeCount + newTypes.indexOf(sig));
+          continue;
+        }
+        if (kind === 1) {
+          r.u8();
+          r.limits();
+        } else if (kind === 2) r.limits();
+        else r.at += 2;
+        w.bytes(bytes.subarray(from, r.at));
+      }
+    } else {
+      parts.push(bytes.subarray(start, end));
       r.at = end;
       continue;
     }
-    const w = new Writer();
-    const count = r.u();
-    w.u(count);
-    for (let n = count; n > 0; n--) {
-      w.str(r.str());
-      const name = r.str();
-      const from = r.at;
-      const kind = r.u8();
-      w.str(kind === 0 ? (rename.get(name) ?? name) : name);
-      if (kind === 0) r.u();
-      else if (kind === 1) {
-        r.u8();
-        r.limits();
-      } else if (kind === 2) r.limits();
-      else r.at += 2;
-      w.bytes(bytes.subarray(from, r.at));
-    }
-    const head = new Writer().u8(2).u(w.parts.length).parts;
-    const out = new Uint8Array(start + head.length + w.parts.length + bytes.length - end);
-    out.set(bytes.subarray(0, start));
-    out.set(head, start);
-    out.set(w.parts, start + head.length);
-    out.set(bytes.subarray(end), start + head.length + w.parts.length);
-    return out;
+    parts.push(Uint8Array.from(new Writer().u8(id).u(w.parts.length).parts), Uint8Array.from(w.parts));
+    r.at = end;
   }
-  return bytes;
+  const out = new Uint8Array(parts.reduce((n, p) => n + p.length, 0));
+  let at = 0;
+  for (const p of parts) {
+    out.set(p, at);
+    at += p.length;
+  }
+  return out;
 }
 
 export type DsObject = {

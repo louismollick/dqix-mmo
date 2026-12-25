@@ -10,7 +10,7 @@ extern "C" ARM void func_020290e8(int arg0, int arg1, const char* arg2, ...) {
     char var0[0x100];
     __builtin_va_list args;
     __builtin_va_start(args, arg2);
-    FormatArgumentListToBuffer_02003c80(var0, 0x100, arg2, args);
+    FormatArgumentListToBuffer_02003c80(var0, 0x100, arg2, (char*)args);
     var0[0xff] = 0;
     func_02029140(arg0, arg1, var0);
 }

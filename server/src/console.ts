@@ -79,7 +79,7 @@ export class Console {
   readonly memory: Uint8Array;
   readonly view: DataView;
   readonly #program: Program;
-  readonly #game: Exports;
+  readonly game: Exports;
   /** The slot that runs, or ran when the frame ended. */
   #slot = 0;
   #isRewinding = false;
@@ -100,10 +100,10 @@ export class Console {
         },
       },
     });
-    this.#game = instance.exports as Exports;
-    this.memory = new Uint8Array(this.#game.memory.buffer);
-    this.view = new DataView(this.#game.memory.buffer);
-    this.view.setBigUint64(this.#game.gInput.value, BigInt(options.bootTime), true);
+    this.game = instance.exports as Exports;
+    this.memory = new Uint8Array(this.game.memory.buffer);
+    this.view = new DataView(this.game.memory.buffer);
+    this.view.setBigUint64(this.game.gInput.value, BigInt(options.bootTime), true);
     this.save.set(options.save ?? new Uint8Array(SAVE_SIZE).fill(0xff));
     for (const name of ["main", "itcm", "dtcm"]) {
       const module = program.modules.find((m) => m.name === name);
@@ -116,13 +116,13 @@ export class Console {
 
   /** The save chip's memory. */
   get save(): Uint8Array {
-    const at = this.#game.gSaveMemory.value;
+    const at = this.game.gSaveMemory.value;
     return this.memory.subarray(at, at + SAVE_SIZE);
   }
 
   /** Runs the game until it waits for the next frame. */
   frame(input: Input) {
-    const at = this.#game.gInput.value;
+    const at = this.game.gInput.value;
     this.view.setUint32(at + 8, input.buttons, true);
     this.view.setUint32(at + 12, input.touch ? 1 : 0, true);
     this.view.setUint32(at + 16, input.touch?.x ?? 0, true);
@@ -143,19 +143,19 @@ export class Console {
   #enter(isNew: boolean) {
     const slot = this.#slot;
     const calls = slot + SLOT_CALLS;
-    this.#game.__stack_pointer.value = isNew ? slot + SLOT_SIZE : this.view.getUint32(slot + 4, true);
+    this.game.__stack_pointer.value = isNew ? slot + SLOT_SIZE : this.view.getUint32(slot + 4, true);
     if (!isNew) {
       this.#isRewinding = true;
-      this.#game.asyncify_start_rewind(calls);
+      this.game.asyncify_start_rewind(calls);
     }
-    this.#game.run_context(this.view.getUint32(slot, true));
-    this.#game.asyncify_stop_unwind();
+    this.game.run_context(this.view.getUint32(slot, true));
+    this.game.asyncify_stop_unwind();
   }
 
   /** Called from inside the game: writes the running calls down and returns out of them all. */
   #leave(next: Next, from?: number) {
     if (this.#isRewinding) {
-      this.#game.asyncify_stop_rewind();
+      this.game.asyncify_stop_rewind();
       this.#isRewinding = false;
       return;
     }
@@ -163,11 +163,11 @@ export class Console {
     if (from !== undefined && from !== this.view.getUint32(slot, true)) throw new Error("a context left that wasn't running");
     if (process.env.TRACE) console.log("leave", JSON.stringify(next), from?.toString(16));
     this.#next = next;
-    this.view.setUint32(slot + 4, this.#game.__stack_pointer.value, true);
+    this.view.setUint32(slot + 4, this.game.__stack_pointer.value, true);
     const calls = slot + SLOT_CALLS;
     this.view.setUint32(calls, calls + 8, true);
     this.view.setUint32(calls + 4, slot + SLOT_STACK, true);
-    this.#game.asyncify_start_unwind(calls);
+    this.game.asyncify_start_unwind(calls);
   }
 
   /** The slot of a context, or a free one. */
@@ -186,7 +186,7 @@ export class Console {
 
   /** Function pointers in a module's data become table indexes. */
   #fixPointers(module: string) {
-    const functions = this.#game.ds_functions.value;
+    const functions = this.game.ds_functions.value;
     for (const [at, index] of this.#program.build.fixups[module] ?? [])
       this.view.setUint32(at, index < 0 ? 0 : this.view.getUint32(functions + 4 * index, true), true);
   }
