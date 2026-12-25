@@ -142,7 +142,7 @@ export class Archive {
     if (channels) messages.push({ type: "trackChannels", player, tracks: 0xffff, channels });
     messages.push(
       { type: "player", player, parameter: "priority", value: info.priority },
-      { type: "player", player, parameter: "fade", value: DECIBELS[info.volume]! },
+      { type: "player", player, parameter: "fade", value: DECIBELS[info.volume] ?? 0 },
     );
     return messages;
   }
@@ -278,14 +278,14 @@ export function decode(bytes: Uint8Array, format: number): Int8Array<ArrayBuffer
   let value = Math.max(v.getInt16(0, true), -0x7fff);
   let index = Math.min(v.getUint8(2) & 0x7f, 88);
   for (let i = 0; i < samples.length; i++) {
-    const nibble = (bytes[4 + (i >> 1)]! >> ((i & 1) * 4)) & 15;
-    const step = STEPS[index]!;
+    const nibble = ((bytes[4 + (i >> 1)] ?? 0) >> ((i & 1) * 4)) & 15;
+    const step = STEPS[index] ?? 0;
     let change = step >> 3;
     if (nibble & 1) change += step >> 2;
     if (nibble & 2) change += step >> 1;
     if (nibble & 4) change += step;
     value = nibble & 8 ? Math.max(value - change, -0x7fff) : Math.min(value + change, 0x7fff);
-    index = Math.min(Math.max(index + STEP_CHANGES[nibble & 7]!, 0), 88);
+    index = Math.min(Math.max(index + (STEP_CHANGES[nibble & 7] ?? 0), 0), 88);
     samples[i] = value;
   }
   return samples;

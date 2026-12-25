@@ -21,9 +21,9 @@ import {
   CHANNEL_VOLUME,
   decayRate,
   SILENCE,
-  SQUARE_DECIBELS,
   shiftOf,
   sine,
+  squareDecibels,
   timerAt,
 } from "./tables.ts";
 
@@ -316,7 +316,8 @@ export class Driver {
         this.state.locked &= ~message.channels;
         break;
       case "stream": {
-        const channel = channels[message.channel]!;
+        const channel = channels[message.channel];
+        if (!channel) break;
         channel.sound = {
           type: "stream",
           name: assetName(message.archive, message.stream),
@@ -410,6 +411,10 @@ export class Driver {
     return player.tracks.flatMap((index) => this.state.tracks[index] ?? []);
   }
 
+  #notesOf(track: Track): Channel[] {
+    return track.notes.flatMap((n) => this.state.channels[n] ?? []);
+  }
+
   #allocateTrack(at: number): number {
     const index = this.state.tracks.indexOf(null);
     if (index >= 0) this.state.tracks[index] = newTrack(at);
@@ -419,8 +424,10 @@ export class Driver {
   #prepare(message: SoundMessage & { type: "start" | "prepare" }) {
     this.#stopPlayer(message.player);
     const { archive, sequence, offset, bank } = message;
-    const first = this.#allocateTrack(offset);
     const events = this.#assets.sequences.get(assetName(archive, sequence));
+    // A sequence of several tracks first says which.
+    const isSplit = events?.[offset] === 0xfe;
+    const first = this.#allocateTrack(isSplit ? offset + 3 : offset);
     if (first < 0 || !events) return;
     const player: Player = {
       archive,
@@ -437,11 +444,9 @@ export class Driver {
       tracks: Array.from({ length: 16 }, (_, i) => (i === 0 ? first : -1)),
       variables: Array.from({ length: 16 }, () => -1),
     };
-    // A sequence of several tracks first says which.
-    if (events[offset] === 0xfe) {
-      const mask = events[offset + 1]! | (events[offset + 2]! << 8);
+    if (isSplit) {
+      const mask = (events[offset + 1] ?? 0) | ((events[offset + 2] ?? 0) << 8);
       for (let i = 1; i < 16; i++) if (mask & (1 << i)) player.tracks[i] = this.#allocateTrack(-1);
-      this.state.tracks[first]!.at = offset + 3;
     }
     this.state.players[message.player] = player;
   }
@@ -454,7 +459,7 @@ export class Driver {
   }
 
   #stopTrack(player: Player, i: number) {
-    const index = player.tracks[i]!;
+    const index = player.tracks[i] ?? -1;
     const track = this.state.tracks[index];
     if (!track) return;
     this.#releaseNotes(track, player, -1);
@@ -465,8 +470,7 @@ export class Driver {
   /** Lets go of a track's notes: they die away on their own. */
   #releaseNotes(track: Track, player: Player, release: number) {
     this.#updateNotes(track, player, false);
-    for (const n of track.notes) {
-      const channel = this.state.channels[n]!;
+    for (const channel of this.#notesOf(track)) {
       if (channel.isActive) {
         if (release >= 0) channel.release = decayRate(release);
         channel.priority = 1;
@@ -482,7 +486,7 @@ export class Driver {
     for (; player.tempoCounter >= 240; player.tempoCounter -= 240) {
       let isOver = true;
       for (let i = 0; i < 16; i++) {
-        const index = player.tracks[i]!;
+        const index = player.tracks[i] ?? -1;
         const track = this.state.tracks[index];
         if (!track) continue;
         // (a track that was set aside and never opened doesn't keep the sequence going)
@@ -497,8 +501,7 @@ export class Driver {
 
   /** A tick of a track. True: it has ended. */
   #step(track: Track, index: number, player: Player): boolean {
-    for (const n of track.notes) {
-      const channel = this.state.channels[n]!;
+    for (const channel of this.#notesOf(track)) {
       if (channel.length > 0) channel.length--;
       if (!channel.isAutoSweep && channel.sweepCounter < channel.sweepLength) channel.sweepCounter++;
     }
@@ -769,10 +772,10 @@ export class Driver {
       const bank = this.#assets.banks.get(assetName(player.archive, player.bank));
       const instrument = bank && instrumentOf(bank, track.program, key);
       if (!bank || !instrument) return;
-      const allowed = CHANNELS_FOR[instrument.type]! & (track.channelMask || 0xffff);
+      const allowed = (CHANNELS_FOR[instrument.type] ?? 0) & (track.channelMask || 0xffff);
       const number = this.#takeChannel(allowed, player.priority + track.priority);
-      if (number < 0) return;
-      channel = this.state.channels[number]!;
+      channel = this.state.channels[number];
+      if (!channel) return;
       if (!this.#sound(channel, instrument, player.archive, bank)) return;
       channel.key = key;
       channel.velocity = velocity;
@@ -803,8 +806,8 @@ export class Driver {
     const loudness = ({ next }: Channel) => (next.volume << 4) >> next.shift;
     let best = -1;
     for (const n of SEARCH_ORDER) {
-      if (!(allowed & ~locked & (1 << n))) continue;
-      const a = channels[n]!;
+      const a = channels[n];
+      if (!a || !(allowed & ~locked & (1 << n))) continue;
       const b = channels[best];
       if (!b || a.priority < b.priority || (a.priority === b.priority && loudness(a) < loudness(b))) best = n;
     }
@@ -875,13 +878,10 @@ export class Driver {
   #updateNotes(track: Track, player: Player, mayEnd: boolean) {
     const volume = Math.max(
       -32768,
-      SQUARE_DECIBELS[track.volume & 127]! +
-        SQUARE_DECIBELS[track.expression & 127]! +
-        SQUARE_DECIBELS[player.volume & 127]!,
+      squareDecibels(track.volume) + squareDecibels(track.expression) + squareDecibels(player.volume),
     );
     const pitch = track.pitch + ((track.bend * (track.bendRange << 6)) >> 7);
-    for (const n of track.notes) {
-      const channel = this.state.channels[n]!;
+    for (const channel of this.#notesOf(track)) {
       channel.trackFade = player.fade;
       if (channel.phase === RELEASE) continue;
       channel.trackVolume = volume;
@@ -918,7 +918,7 @@ export class Driver {
     } else if (!channel.isPlaying) return this.#silence(channel);
 
     let volume =
-      SQUARE_DECIBELS[channel.velocity]! + this.#envelope(channel) + channel.trackFade + channel.trackVolume;
+      squareDecibels(channel.velocity) + this.#envelope(channel) + channel.trackFade + channel.trackVolume;
     let pitch = (channel.key - channel.rootKey) * 64 + this.#slide(channel) + channel.trackPitch;
     let pan = channel.startPan + channel.trackPan;
     const wave = this.#vibrate(channel);
@@ -931,7 +931,7 @@ export class Driver {
       return this.#silence(channel);
     }
     const decibels = clamp(volume, SILENCE, 0);
-    next.volume = CHANNEL_VOLUME[decibels - SILENCE]!;
+    next.volume = CHANNEL_VOLUME[decibels - SILENCE] ?? 0;
     next.shift = shiftOf(decibels);
     next.timer = timerAt(channel.timer, pitch) & (channel.type === SQUARE ? 0xfffc : 0xffff);
     next.pan = clamp(pan + 64, 0, 127);
@@ -950,7 +950,7 @@ export class Driver {
       channel.level = -((-channel.level * channel.attack) >> 8);
       if (channel.level === 0) channel.phase = DECAY;
     } else if (channel.phase === DECAY) {
-      const sustain = SQUARE_DECIBELS[channel.sustain & 127]! * 128;
+      const sustain = squareDecibels(channel.sustain) * 128;
       channel.level -= channel.decay;
       if (channel.level <= sustain) {
         channel.level = sustain;

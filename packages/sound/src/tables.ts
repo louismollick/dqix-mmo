@@ -1,9 +1,11 @@
 /** The number tables of the DS's sound driver, worked out from what they mean. */
 
-/** Loudness of a volume of 0 to 127 in tenths of a decibel, where volumes are squared (notes, tracks). */
-export const SQUARE_DECIBELS = Int16Array.from({ length: 128 }, (_, volume) =>
+const SQUARE_DECIBELS = Int16Array.from({ length: 128 }, (_, volume) =>
   volume === 0 ? -32768 : Math.max(-722, Math.round(400 * Math.log10(volume / 127))),
 );
+
+/** Loudness of a volume of 0 to 127 in tenths of a decibel, where volumes are squared (notes, tracks). */
+export const squareDecibels = (volume: number) => SQUARE_DECIBELS[volume & 127] ?? 0;
 
 /** The same where they aren't squared: the game's own volume settings. */
 export const DECIBELS = Int16Array.from({ length: 128 }, (_, volume) =>
@@ -32,25 +34,20 @@ const PITCH = Uint16Array.from({ length: 768 }, (_, i) => Math.round((2 ** (i / 
 /** How many of the channel clock's ticks a sample lasts, when a sound with this timer is played `pitch` higher. */
 export function timerAt(timer: number, pitch: number): number {
   const octave = Math.floor(-pitch / 768);
-  const result = Math.floor((PITCH[-pitch - octave * 768]! + 65536) * timer * 2 ** (octave - 16));
+  const result = Math.floor(((PITCH[-pitch - octave * 768] ?? 0) + 65536) * timer * 2 ** (octave - 16));
   return Math.min(Math.max(result, 0x10), 0xffff);
 }
 
-const QUARTER_SINE = Int8Array.from({ length: 33 }, (_, i) => Math.round(127 * Math.sin((i * Math.PI) / 64)));
+const SINE = Int8Array.from({ length: 128 }, (_, i) => Math.round(127 * Math.sin((i * Math.PI) / 64)));
 
 /** A sine of 128 steps, from -127 to 127. */
-export function sine(step: number): number {
-  if (step < 32) return QUARTER_SINE[step]!;
-  if (step < 64) return QUARTER_SINE[64 - step]!;
-  if (step < 96) return -QUARTER_SINE[step - 64]!;
-  return -QUARTER_SINE[128 - step]!;
-}
+export const sine = (step: number) => SINE[step] ?? 0;
 
 const FAST_ATTACKS = [0, 1, 5, 14, 26, 38, 51, 63, 73, 84, 92, 100, 109, 116, 123, 127, 132, 137, 143];
 
 /** What is left of the silence after a step of an attack, in 1/256. */
 export function attackRate(attack: number): number {
-  return attack < 109 ? 255 - attack : FAST_ATTACKS[127 - attack]!;
+  return attack < 109 ? 255 - attack : (FAST_ATTACKS[127 - attack] ?? 0);
 }
 
 /** How much a step of a decay or a release takes away, in 1/128 of a tenth of a decibel. */

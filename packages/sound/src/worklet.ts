@@ -38,8 +38,8 @@ registerProcessor(
     }
 
     process(_: Float32Array[][], [output]: Float32Array[][]) {
-      const [left, right] = output!;
-      this.#mixer.render(left!, right!);
+      const [left, right] = output ?? [];
+      if (left && right) this.#mixer.render(left, right);
       for (const part of this.#mixer.missingParts()) this.#feed?.postMessage(part);
       return true;
     }

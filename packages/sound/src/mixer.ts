@@ -57,7 +57,7 @@ export class Mixer {
       this.#untilUpdate -= count * CLOCKS_PER_SAMPLE;
     }
     for (const side of [left, right])
-      for (let i = 0; i < side.length; i++) side[i] = Math.min(Math.max(side[i]!, -1), 1);
+      for (let i = 0; i < side.length; i++) side[i] = Math.min(Math.max(side[i] ?? 0, -1), 1);
   }
 
   /** The parts of streams that play soon and weren't asked for yet. Forgets those that have played. */
@@ -127,8 +127,8 @@ export class Mixer {
       }
       const sample = samples?.[position - first];
       if (sample !== undefined) {
-        left[i]! += sample * toLeft;
-        right[i]! += sample * toRight;
+        left[i] = (left[i] ?? 0) + sample * toLeft;
+        right[i] = (right[i] ?? 0) + sample * toRight;
       }
       clocks += CLOCKS_PER_SAMPLE;
       if (clocks >= timer) {
@@ -160,8 +160,8 @@ export class Mixer {
         sound.type === "square"
           ? sound.duty < 7 && (channel.position & 7) >= 7 - sound.duty
           : !(this.#noise & 0x8000);
-      left[i]! += isHigh ? toLeft : -toLeft;
-      right[i]! += isHigh ? toRight : -toRight;
+      left[i] = (left[i] ?? 0) + (isHigh ? toLeft : -toLeft);
+      right[i] = (right[i] ?? 0) + (isHigh ? toRight : -toRight);
       channel.clocks += CLOCKS_PER_SAMPLE;
       for (; channel.clocks >= timer; channel.clocks -= timer) {
         channel.position++;
