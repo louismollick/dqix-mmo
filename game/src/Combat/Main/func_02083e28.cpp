@@ -322,8 +322,9 @@ extern "C" ARM void CalculatePartyMemberStats_02083e28(struct PartyMemberData_02
                 var35[20] += var38->unknown_14_[4].unknown_3_0_;
             }
         }
-        struct Struct_02083e28 var39;
-        memset(&var39, 100, 0x16);
+        // Both destinations receive 24 bytes, but only 22 susceptibilities
+        // are calculated. Keep the two trailing bytes independent of the stack.
+        struct Struct_02083e28 var39 = {};
         for (int i = 0; i < 0x16; i++) {
             if (var35[i] < 0) var35[i] = 0;
             var39.unknown_0_[i] = var35[i];
