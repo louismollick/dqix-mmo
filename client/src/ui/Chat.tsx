@@ -8,6 +8,7 @@ import { Sword } from "./Sword.tsx";
 
 type Props = {
   hero: string;
+  compact: boolean;
   send: (action: SocialAction) => void;
   subscribe: (fn: (message: SocialEvent) => void) => () => void;
 };
@@ -81,7 +82,7 @@ function ChatLine({
   );
 }
 
-export function Chat({ hero, send, subscribe }: Props) {
+export function Chat({ hero, send, subscribe, compact }: Props) {
   const [roster, setRoster] = useState<Roster>();
   const [lines, setLines] = useState<Line[]>([]);
   const [asks, setAsks] = useState<Ask[]>([]);
@@ -125,7 +126,7 @@ export function Chat({ hero, send, subscribe }: Props) {
       default:
         if (event.type === "notice" && expanded) setFeedback(event.text);
         setLines((all) => [...all.slice(-99), event]);
-        if (touch && !open && (event.type === "notice" || event.from.id !== you)) {
+        if ((touch || compact) && !open && (event.type === "notice" || event.from.id !== you)) {
           setUnread((n) => n + 1);
           setFresh((all) => [...all.slice(-1), event]);
         }
@@ -151,7 +152,7 @@ export function Chat({ hero, send, subscribe }: Props) {
   function focusChat() {
     flushSync(() => {
       show();
-      if (touch) setOpen(true);
+      setOpen(true);
       setUnread(0);
       setFresh([]);
     });
@@ -168,7 +169,7 @@ export function Chat({ hero, send, subscribe }: Props) {
       e.preventDefault();
       focusChat();
     }
-    if (e.key === "Escape" && (expanded || (touch && open))) {
+    if (e.key === "Escape" && (expanded || open)) {
       e.preventDefault();
       e.stopPropagation();
       if (e.target instanceof HTMLButtonElement) e.target.blur();
@@ -194,8 +195,36 @@ export function Chat({ hero, send, subscribe }: Props) {
   const length = action?.type === "chat" ? chatLength(action.text) : 0;
   const tooLong = length > CHAT_LIMIT;
 
+  const turn = roster?.continueTurn;
+  const proceed = turn && (
+    <button
+      type="button"
+      className="win pointer-events-auto px-3 py-1 text-sm font-bold text-gold"
+      onClick={(e) => {
+        e.currentTarget.blur();
+        send({ type: "continue", turn });
+      }}
+    >
+      Continue this turn without offline Heroes
+    </button>
+  );
+
+  const count = unread + asks.length + incoming;
+  if (!touch && compact && !open && !expanded) {
+    return (
+      <div className="chat absolute bottom-2 left-2 z-10 flex max-w-[38vw] flex-col items-start gap-1">
+        {proceed}
+        <button
+          type="button"
+          className={`text-sm font-bold ${OVER_GAME} ${count ? "text-gold" : "text-white"}`}
+          onClick={focusChat}
+        >
+          Chat{count ? ` (${count})` : ""}
+        </button>
+      </div>
+    );
+  }
   if (touch && !open) {
-    const count = unread + asks.length + incoming;
     return (
       <div className="chat touch-chat pointer-events-none absolute top-2 left-[calc(min(clamp(176px,13vw,260px),var(--hud-side,260px))+16px)] z-[16] flex flex-col gap-1 [[data-touch-layout=menu]_&]:mr-20">
         <div className="flex">
@@ -223,6 +252,7 @@ export function Chat({ hero, send, subscribe }: Props) {
             )}
           </button>
         </div>
+        {proceed}
         <ol
           className={`w-[min(300px,40vw)] wrap-anywhere font-serif text-[12px] leading-[1.35] font-medium [&_li]:line-clamp-2 ${OVER_GAME}`}
         >
@@ -290,7 +320,7 @@ export function Chat({ hero, send, subscribe }: Props) {
           {hosting ? "End visit" : "Leave visit"}
         </button>
       )}
-      {touch && (
+      {(touch || compact) && (
         <button type="button" className="ml-auto text-grey hover:text-white" onClick={close}>
           Close
         </button>
@@ -487,9 +517,14 @@ export function Chat({ hero, send, subscribe }: Props) {
   const panel = (
     <section
       aria-label="Chat"
+      onFocus={() => setOpen(true)}
+      onBlur={(e) => {
+        if (!touch && !e.currentTarget.contains(e.relatedTarget)) setOpen(false);
+      }}
       className={`chat wrap-anywhere ${touch ? PHONE : expanded ? NEARBY : DESKTOP}`}
       onKeyDown={(e) => e.stopPropagation()}
     >
+      {proceed}
       {tabs}
       {request}
       {content}

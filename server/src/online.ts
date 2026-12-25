@@ -49,6 +49,7 @@ function canJoin(group: Game[], guest: Game) {
 /** Invitations belong to the two connections. A Visit belongs to the Heroes,
  * including offline seats, and can be reopened by any member. */
 export class Online {
+  readonly #turns = new WeakMap<Visit, { id: string; slots: number[] }>();
   readonly #asks = new Map<string, Invitation>();
   readonly #restoring = new Map<string, Promise<Visit>>();
   readonly #friends: Friends;
@@ -119,6 +120,7 @@ export class Online {
     }
     const game = [...group.seats.values()].find((g) => g.hero === hero);
     if (!game) throw new Error("Missing seat");
+    this.#turns.delete(group);
     socket.data.visit = group;
     return game;
   }
@@ -129,6 +131,7 @@ export class Online {
   }
 
   disconnect(socket: Socket) {
+    if (socket.data.visit) this.#turns.delete(socket.data.visit);
     this.#visibility.clear();
     for (const [id, ask] of this.#asks) if (ask.from === socket || ask.to === socket) this.#dismiss(id, ask);
   }
@@ -139,6 +142,37 @@ export class Online {
     return [...this.sockets.values()].filter(
       (s) => s !== socket && place(s) === here && this.canSee(socket, s),
     );
+  }
+
+  // Only an authenticated connection can hold a seat. Include a Hero
+  // reconnecting during replay as present, even before their first picture.
+  #turn(group: Visit) {
+    const slots = [...group.seats].filter(([, g]) => !this.sockets.has(g.hero)).map(([slot]) => slot);
+    if (!slots.length || !group.canSuspend(slots)) {
+      this.#turns.delete(group);
+      return;
+    }
+    const current = this.#turns.get(group);
+    if (current && current.slots.length === slots.length && current.slots.every((s, i) => slots[i] === s))
+      return current;
+    const offer = { id: crypto.randomUUID(), slots };
+    this.#turns.set(group, offer);
+    return offer;
+  }
+
+  #continue(socket: Socket, id: string) {
+    const group = socket.data.visit;
+    if (!group) return;
+    const offer = this.#turn(group);
+    if (offer?.id !== id) return notice(socket, "This turn has changed.");
+    this.#turns.delete(group);
+    try {
+      if (!group.suspend(offer.slots)) return notice(socket, "This turn has changed.");
+    } catch (e) {
+      this.stop([...group.seats.values()], e);
+      return;
+    }
+    this.refresh();
   }
 
   refresh() {
@@ -166,6 +200,7 @@ export class Online {
       const event: SocialEvent = {
         type: "roster",
         room: room(self),
+        continueTurn: data.visit ? (this.#turn(data.visit)?.id ?? null) : null,
         you: data.hero,
         nearby,
         visit,
@@ -212,6 +247,7 @@ export class Online {
       data.credit = 0;
       return notice(socket, "Please wait a moment.");
     }
+    if (action.type === "continue") return this.#continue(socket, action.turn);
     if (action.type === "leave") return this.#leave(socket);
     const from = data.game.player;
     // A sender may disconnect before the first roster tick. Their line must remain reportable.

@@ -24,6 +24,7 @@ export type SocialAction =
   | { type: "chat"; text: string; room: string }
   | { type: "ask"; kind: AskKind; to: Target }
   | { type: "answer"; id: string; accept: boolean }
+  | { type: "continue"; turn: string }
   | { type: "leave" };
 export type SocialEvent =
   | {
@@ -32,6 +33,7 @@ export type SocialEvent =
       you: string;
       nearby: Player[];
       host: string | null;
+      continueTurn: string | null;
       audience: Audience;
       code: string;
       friends: Friend[];

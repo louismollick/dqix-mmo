@@ -59,6 +59,18 @@ export class Visit {
     return guest;
   }
 
+  canSuspend(absent: readonly number[]) {
+    return this.party.canSuspend(absent);
+  }
+
+  suspend(absent: readonly number[]) {
+    if (!this.party.suspend(absent)) return false;
+    // This is a one-off decision outside the input journal. Save every
+    // seat before advancing so a crash cannot lose or repeat the turn.
+    this.host.db.transaction(() => this.save())();
+    return true;
+  }
+
   advance(inputs: readonly Input[]) {
     const before = Array.from(this.seats, ([slot, player]) => ({ slot, player, at: player.beforeFrame() }));
     this.party.frame(inputs);

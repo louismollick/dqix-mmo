@@ -33,6 +33,30 @@ export function GameView({ rom, hero, language, exit }: Props) {
     url.searchParams.set("hero", hero);
     url.searchParams.set("language", String(language));
     let retry: ReturnType<typeof setTimeout> | undefined;
+    let disposed = false;
+    const schedule = () => {
+      retry = setTimeout(
+        async () => {
+          if (disposed) return;
+          // A replacement worker needs its JS module and the audio worklet. If
+          // the site is still down, keep the current page and try again later.
+          let up = false;
+          try {
+            const response = await fetch("/api/online", {
+              cache: "no-store",
+              signal: AbortSignal.timeout(5000),
+            });
+            up = response.ok && typeof (await response.json()).count === "number";
+          } catch {
+            // A dropped network or a restarting server can outlast the first retries.
+          }
+          if (disposed) return;
+          if (up) setAttempt((a) => a + 1);
+          else schedule();
+        },
+        Math.min(8000, 500 * 2 ** Math.min(failures.current++, 4)),
+      );
+    };
     let closed = false;
     const game = play(canvas, rom, url.href, (m) => {
       if (closed) return;
@@ -48,9 +72,10 @@ export function GameView({ rom, hero, language, exit }: Props) {
       }
       if (m.type !== "closed") return;
       closed = true;
-      if ((m.code === 1006 || m.code === 4000) && failures.current < 5) {
+      game.stop();
+      if (m.code === 1006 || m.code === 4000 || m.code === 1001) {
         setMessage("Reconnecting…");
-        retry = setTimeout(() => setAttempt((a) => a + 1), Math.min(8000, 500 * 2 ** failures.current++));
+        schedule();
       } else setMessage(m.reason || "Connection lost");
     });
     current.current = game;
@@ -88,6 +113,7 @@ export function GameView({ rom, hero, language, exit }: Props) {
       send(last);
     };
     function poll() {
+      if (closed) return;
       const {
         keys: held,
         sticks: { lx, ly, rx },
@@ -108,8 +134,10 @@ export function GameView({ rom, hero, language, exit }: Props) {
     addEventListener("keydown", game.listen);
     addEventListener("pointerdown", game.listen);
     return () => {
+      if (!closed) game.stop();
       closed = true;
       canvas.onpointerdown = canvas.onpointermove = canvas.onlostpointercapture = null;
+      disposed = true;
       current.current = null;
       touchPad.clear();
       clearTimeout(retry);
@@ -119,7 +147,6 @@ export function GameView({ rom, hero, language, exit }: Props) {
       document.removeEventListener("visibilitychange", release);
       removeEventListener("keydown", game.listen);
       removeEventListener("pointerdown", game.listen);
-      game.stop();
     };
   }, [rom, hero, language, attempt]);
   useEffect(() => {
@@ -132,12 +159,13 @@ export function GameView({ rom, hero, language, exit }: Props) {
       className="game relative h-full overflow-hidden [--map-size:min(clamp(112px,11vw,210px),22vmin)]"
       data-touch-layout={hud?.layout ?? "field"}
     >
-      <canvas key={attempt} ref={surface} className="block h-full w-full" />
+      <canvas key={`surface-${attempt}`} ref={surface} className="block h-full w-full" />
       {hud && !message && <Vitals party={hud.party} windows={hud.windows} />}
       {hud && !message && <Minimap map={hud.map} windows={hud.windows} talking={!hud.party} />}
       <Chat
-        key={attempt}
+        key={`chat-${attempt}`}
         hero={hero}
+        compact={!!hud?.party?.battle || !hud?.party || hud.layout !== "field"}
         subscribe={subscribe}
         send={(action) => current.current?.social(action)}
       />

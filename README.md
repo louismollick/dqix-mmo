@@ -2,7 +2,7 @@
 
 Private, local development build of the online game. Bun runs the C++ game on the server. A browser worker draws the game and reads the player's own USA ROM. The player can close the page and return to the same Hero. Solo play also requires a connection.
 
-**Keep this build on loopback.** The client build excludes game code, but the display stream can still contain unmatched drawing data and text. The game links without missing direct calls. Some original function tables still contain unresolved entries. Story and postgame compatibility remain unverified. Keep all accounts, saves and databases separate from the live service.
+**Keep this build on loopback.** The client build excludes game code, but the display stream can still contain unmatched drawing data and text. The game links with checks for missing calls and unknown table entries. Replaced and unused callbacks are listed in `game/build/cleared-pointers.txt`. Story and postgame compatibility remain unverified. Keep all accounts, saves and databases separate from the live service.
 
 ## Run locally
 
@@ -32,7 +32,7 @@ Provisioning prints a private sign-in code. Run it once per test account, option
 
 Use WASD or the arrows to walk, Enter to confirm, Escape to go back and Tab for the menu. N toggles the minimap. The game also accepts a standard gamepad and has touch controls. Enhanced and Classic are switchable during play. The chosen native language applies when a game first boots.
 
-Press T for chat. Nearby lists other Heroes on the map. Ghosts show them in the field. Friends and Privacy let you exchange codes, restrict visibility, mute, block and report. Reports stay in the local database. Whisper with `/w Name message`. Use `/invite Name` or `/visit Name` to request a Visit. For this build, both Heroes need a church save, the same chapter and control in the field. The host needs a free party slot. Disconnecting keeps the seat. Use Leave visit or End visit in the field to return home. A missing player's turn can still hold up a battle. DS Wi-Fi setup and adventure log uploads are unavailable. Weekly shop downloads are still missing.
+Press T for chat. Nearby lists other Heroes on the map. Ghosts show them in the field. Friends and Privacy let you exchange codes, restrict visibility, mute, block and report. Reports stay in the local database. Whisper with `/w Name message`. Use `/invite Name` or `/visit Name` to request a Visit. For this build, both Heroes need a church save, the same chapter and control in the field. The host needs a free party slot. Disconnecting keeps the seat. Use Leave visit or End visit in the field to return home. In ordinary field battles with all visiting Heroes together and no companions, once everyone online has chosen, you may continue one turn without the offline Heroes. They stay in the fight and see their own results on return. Other battles and prompts can still require everyone to reconnect. DS Wi-Fi setup and adventure log uploads are unavailable. Weekly shop downloads are still missing.
 
 The server checkpoints play between portable saves. **Download** exports the last complete game save. It can predate the current online position. Collection also reads this portable save. Keep both the database and matching server build when preserving a session. An incompatible checkpoint refuses to open.
 

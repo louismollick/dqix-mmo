@@ -180,6 +180,7 @@ test("a block in an active Visit hides the member and prevents contact and new j
     host = w.connect("H");
   const group = {
     room: "visit-1",
+    canSuspend: () => false,
     host: host.game,
     seats: new Map([
       [0, host.game],
@@ -247,4 +248,57 @@ test("common personal disclosures never reach chat or whispers", () => {
   expect(b.events.some((e) => e.type === "line")).toBe(false);
   a.send({ type: "chat", room: "map-1", text: "Meet at level 12?" });
   expect(b.events.at(-1)).toMatchObject({ type: "line", text: "Meet at level 12?" });
+});
+
+test("only Visit members can continue a blocked turn, once and only for the current offline seats", () => {
+  const w = world();
+  const host = w.connect("Host");
+  const guest = w.connect("Guest");
+  const other = w.connect("Other");
+  const spectator = w.connect("Spectator");
+  let blocked = true;
+  const continued: number[][] = [];
+  const group = {
+    room: "battle",
+    host: host.game,
+    seats: new Map([
+      [0, host.game],
+      [1, guest.game],
+      [2, other.game],
+    ]),
+    canSuspend: () => blocked,
+    suspend(slots: number[]) {
+      continued.push(slots);
+      blocked = false;
+      return true;
+    },
+  };
+  for (const p of [host, guest, other]) Object.assign(p.socket.data, { visit: group });
+  w.online.refresh();
+  expect(guest.roster().continueTurn).toBeNull();
+  host.close();
+  const first = guest.roster().continueTurn;
+  if (!first) throw new Error("Missing turn");
+  expect(spectator.roster().continueTurn).toBeNull();
+  spectator.send({ type: "continue", turn: first });
+  guest.send({ type: "continue", turn: crypto.randomUUID() });
+  expect(continued).toEqual([]);
+  other.close();
+  guest.send({ type: "continue", turn: first });
+  expect(continued).toEqual([]);
+  const second = guest.roster().continueTurn;
+  if (!second) throw new Error("Missing replacement");
+  expect(second).not.toBe(first);
+  guest.send({ type: "continue", turn: second });
+  expect(continued).toEqual([[0, 2]]);
+  expect(guest.roster().continueTurn).toBeNull();
+  blocked = true;
+  w.online.refresh();
+  guest.send({ type: "continue", turn: second });
+  expect(continued).toHaveLength(1);
+  const third = guest.roster().continueTurn;
+  if (!third) throw new Error("Missing replacement");
+  blocked = false;
+  guest.send({ type: "continue", turn: third });
+  expect(continued).toHaveLength(1);
 });

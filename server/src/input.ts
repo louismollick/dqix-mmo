@@ -37,6 +37,13 @@ export function parseMessage(text: string | Buffer): ClientMessage | undefined {
     return to ? { type: "chat", text: line, to } : undefined;
   }
   if (text.length > 256) return;
+  if (
+    value.type === "continue" &&
+    "turn" in value &&
+    typeof value.turn === "string" &&
+    value.turn.length === 36
+  )
+    return { type: value.type, turn: value.turn };
   if (value.type === "online" || value.type === "leave") return { type: value.type };
   if (
     value.type === "ask" &&

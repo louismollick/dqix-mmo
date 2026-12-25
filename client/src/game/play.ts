@@ -14,7 +14,8 @@ export function play(
   const worker = new Worker(new URL("./worker.ts", import.meta.url), { type: "module" });
   const tell = (message: FromPage, transfer: Transferable[] = []) => worker.postMessage(message, transfer);
   worker.onmessage = ({ data }: MessageEvent<ToPage>) => onMessage(data);
-  worker.onerror = () => onMessage({ type: "closed", code: 4003, reason: "Couldn’t start the display" });
+  worker.onerror = (error) =>
+    onMessage({ type: "closed", code: error.message ? 4003 : 4000, reason: "Couldn’t start the display" });
   const surface = canvas.transferControlToOffscreen();
   const { port1, port2 } = new MessageChannel();
   const isPhone = Math.min(innerWidth, innerHeight) < 500;
@@ -46,7 +47,7 @@ export function play(
     /** Call it from a click or a key: browsers allow sound only then. */
     listen: () =>
       void sound.then((context) => {
-        if (context.state !== "running") void context.resume();
+        if (context.state === "suspended") void context.resume();
       }),
     stop() {
       resizes.disconnect();
