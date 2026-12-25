@@ -1,7 +1,7 @@
-/** A failed WS upgrade hides its HTTP status. Check ownership before
- * transferring another canvas or taking the seat from another device. */
+/** Check the session at startup or after a failed connection. An outage
+ * must not sign anyone out or take a seat away from another device. */
 export function reconnect(
-  hero: string,
+  hero: string | null,
   delay: () => number,
   finish: (result: "ready" | "signin" | "missing") => void,
   page: Pick<Document, "hidden" | "addEventListener" | "removeEventListener"> = document,
@@ -28,7 +28,8 @@ export function reconnect(
       if (response.status === 401) result = "signin";
       else if (response.ok) {
         const heroes: unknown = await response.json();
-        if (Array.isArray(heroes)) result = heroes.some((row) => row?.id === hero) ? "ready" : "missing";
+        if (Array.isArray(heroes))
+          result = hero === null || heroes.some((row) => row?.id === hero) ? "ready" : "missing";
       }
     } catch {
       // A server restart or network outage can outlast the first retries.

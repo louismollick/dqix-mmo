@@ -2,6 +2,7 @@ import type { Tables } from "@dqix/rom/treasure";
 import { type TitleId, titleName } from "@dqix/wire/collection";
 import { useEffect, useState } from "react";
 import { vocationName } from "../game/vocations";
+import { preference, remember } from "../preferences";
 import { CollectionPage } from "./Collection.tsx";
 import { Menu, type MenuItem, NameTab, TitleWindow } from "./kit";
 
@@ -21,8 +22,10 @@ type HeroRow = {
   title: TitleId | null;
   summary: { name: string; level: number; vocation: number } | null;
 };
+class SessionEnded extends Error {}
 async function request(path = "", method = "GET") {
   const response = await fetch(`/api/heroes${path}`, { method });
+  if (response.status === 401) throw new SessionEnded();
   if (!response.ok) throw new Error(await response.text());
   return response;
 }
@@ -30,7 +33,15 @@ async function createHero(): Promise<{ id: string }> {
   return (await request("", "POST")).json();
 }
 
-export function Heroes({ play, tables }: { play: (id: string) => void; tables: Tables | undefined }) {
+export function Heroes({
+  play,
+  tables,
+  expired,
+}: {
+  expired: () => void;
+  play: (id: string) => void;
+  tables: Tables | undefined;
+}) {
   const [restock, setRestock] = useState("");
   const [collection, showCollection] = useState<string>();
   const [heroes, setHeroes] = useState<HeroRow[] | null>(null);
@@ -61,6 +72,7 @@ export function Heroes({ play, tables }: { play: (id: string) => void; tables: T
         setHeroes(h);
       },
       (e: unknown) => {
+        if (e instanceof SessionEnded) return expired();
         setFailed(true);
         setError(e instanceof Error ? e.message : String(e));
       },
@@ -75,6 +87,7 @@ export function Heroes({ play, tables }: { play: (id: string) => void; tables: T
     try {
       await f();
     } catch (e) {
+      if (e instanceof SessionEnded) return expired();
       setError(e instanceof Error ? e.message : String(e));
     } finally {
       setBusy(false);
@@ -102,7 +115,7 @@ export function Heroes({ play, tables }: { play: (id: string) => void; tables: T
   const remove = (h: HeroRow) =>
     act(async () => {
       await request(`/${h.id}`, "DELETE");
-      localStorage.removeItem(`portrait:${h.id}`);
+      remember(`portrait:${h.id}`, null);
       setDeleting(null);
       setHeroes(await listHeroes());
     });
@@ -157,7 +170,7 @@ export function Heroes({ play, tables }: { play: (id: string) => void; tables: T
                     className={`hero-row flex gap-3 rounded-md p-1.5 ${on ? "on bg-white/6" : ""}`}
                   >
                     <button type="button" tabIndex={-1} aria-hidden className="shrink-0 self-start" {...pick}>
-                      <HeroFigure on={on} portrait={localStorage.getItem(`portrait:${h.id}`)} />
+                      <HeroFigure on={on} portrait={preference(`portrait:${h.id}`)} />
                     </button>
                     <div className="min-w-0 flex-1">
                       <button type="button" className="block w-full text-left" {...pick}>

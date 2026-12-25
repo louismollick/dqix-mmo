@@ -1,6 +1,8 @@
 import type { Tables } from "@dqix/rom/treasure";
 import { useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
+import { reconnect } from "./game/reconnect";
+import { preference, remember } from "./preferences";
 import { languages } from "./ui/Controls.tsx";
 import { GameView } from "./ui/GameView.tsx";
 import { Heroes } from "./ui/Heroes.tsx";
@@ -21,9 +23,14 @@ function SignIn({ done, back }: { done: () => void; back: () => void }) {
           setBusy(true);
           try {
             const body = String(new FormData(e.currentTarget).get("code"));
-            const response = await fetch("/api/session", { method: "POST", body });
+            const response = await fetch("/api/session", {
+              method: "POST",
+              body,
+              signal: AbortSignal.timeout(8000),
+            });
             if (response.ok) done();
-            else setError("Check your sign-in code.");
+            else
+              setError(response.status === 401 ? "Check your sign-in code." : "Couldn’t reach the server.");
           } catch {
             setError("Couldn’t reach the server.");
           } finally {
@@ -48,7 +55,7 @@ function SignIn({ done, back }: { done: () => void; back: () => void }) {
           </p>
         )}
         <div className="flex justify-between">
-          <button type="button" onClick={back}>
+          <button type="button" disabled={busy} onClick={back}>
             Back
           </button>
           <button className="text-gold" type="submit" disabled={busy}>
@@ -66,29 +73,57 @@ function App() {
   const [signed, setSigned] = useState(false);
   const [login, setLogin] = useState(false);
   const [hero, setHero] = useState<string | null>(null);
-  const [language, setLanguage] = useState(() => Number(localStorage.getItem("nativeLanguage")) || 1);
+  const [language, setLanguage] = useState(() => {
+    const saved = Number(preference("nativeLanguage"));
+    return languages[saved - 1] ? saved : 1;
+  });
+  const [outage, setOutage] = useState(false);
+  const [signOutError, setSignOutError] = useState(false);
   useEffect(() => {
-    void Promise.all([
-      storedRom(),
-      fetch("/api/heroes")
-        .then((r) => r.ok)
-        .catch(() => false),
-    ]).then(([file, authenticated]) => {
-      setRom(file);
-      setSigned(authenticated);
-      setLogin(!!file && !authenticated);
-      if (file && authenticated) setHero(new URLSearchParams(location.search).get("hero"));
-    });
+    const requested = new URLSearchParams(location.search).get("hero");
+    const file = storedRom();
+    let tries = 0;
+    const slow = setTimeout(() => setOutage(true), 1500);
+    const stop = reconnect(
+      requested,
+      () => (tries++ === 0 ? 0 : Math.min(8000, 500 * tries)),
+      async (result) => {
+        const rom = await file;
+        clearTimeout(slow);
+        setRom(rom);
+        setSigned(result !== "signin");
+        setLogin(!!rom && result === "signin");
+        if (rom && result === "ready") setHero(requested);
+        else if (requested) history.replaceState(null, "", "/");
+      },
+    );
+    return () => {
+      clearTimeout(slow);
+      stop();
+    };
   }, []);
   function preferLanguage(value: number) {
     setLanguage(value);
-    localStorage.setItem("nativeLanguage", String(value));
+    remember("nativeLanguage", String(value));
   }
   function select(id: string | null) {
     history.replaceState(null, "", id ? `/?hero=${encodeURIComponent(id)}` : "/");
     setHero(id);
   }
-  if (rom === undefined) return null;
+  function expired() {
+    setSigned(false);
+    setSignOutError(false);
+    select(null);
+    setLogin(true);
+  }
+  if (rom === undefined)
+    return outage ? (
+      <TitleWindow turned={false}>
+        <div className="win p-5" role="status">
+          Connecting to the server…
+        </div>
+      </TitleWindow>
+    ) : null;
   const form = (
     <SignIn
       done={() => {
@@ -103,11 +138,11 @@ function App() {
   );
   if (login && !rom) return form;
   const signOut = async () => {
-    const res = await fetch("/api/session", { method: "DELETE" });
-    if (!res.ok && res.status !== 401) return;
-    setSigned(false);
-    select(null);
-    setLogin(true);
+    const res = await fetch("/api/session", { method: "DELETE", signal: AbortSignal.timeout(8000) }).catch(
+      () => null,
+    );
+    if (!res || (!res.ok && res.status !== 401)) return setSignOutError(true);
+    expired();
   };
   if (!rom)
     return (
@@ -118,7 +153,7 @@ function App() {
         }}
         signIn={
           <button type="button" onClick={signed ? signOut : () => setLogin(true)}>
-            {signed ? "Sign out" : "Sign in"}
+            {signed ? (signOutError ? "Retry sign out" : "Sign out") : "Sign in"}
           </button>
         }
       />
@@ -130,13 +165,7 @@ function App() {
         hero={hero}
         language={language}
         setLanguage={preferLanguage}
-        exit={(expired) => {
-          select(null);
-          if (expired) {
-            setSigned(false);
-            setLogin(true);
-          }
-        }}
+        exit={(ended) => (ended ? expired() : select(null))}
       />
     );
   return (
@@ -146,7 +175,7 @@ function App() {
         form
       ) : (
         <>
-          <Heroes play={select} tables={tables} />
+          <Heroes play={select} tables={tables} expired={expired} />
           <div className="fixed top-3 right-4 flex gap-4 [body:has(.collection)_&]:hidden">
             <select
               aria-label="Language for new games"
@@ -160,7 +189,7 @@ function App() {
               ))}
             </select>
             <button type="button" onClick={signOut}>
-              Sign out
+              {signOutError ? "Retry sign out" : "Sign out"}
             </button>
           </div>
         </>

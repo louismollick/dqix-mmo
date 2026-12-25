@@ -63,3 +63,24 @@ test("reconnect only to a Hero still on this account, and never after leaving", 
     stop();
   }
 });
+
+test("startup retries temporary errors and accepts an account without any Heroes", async () => {
+  let probes = 0;
+  const results: string[] = [];
+  const stop = reconnect(
+    null,
+    () => 0,
+    (result) => results.push(result),
+    new Page(),
+    async () => {
+      probes++;
+      if (probes === 1) return new Response(null, { status: 503 });
+      if (probes === 2) throw new Error("offline");
+      return Response.json([]);
+    },
+  );
+  await Bun.sleep(35);
+  stop();
+  expect(probes).toBe(3);
+  expect(results).toEqual(["ready"]);
+});

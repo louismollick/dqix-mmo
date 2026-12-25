@@ -5,6 +5,7 @@ import { play } from "../game/play.ts";
 import { reconnect } from "../game/reconnect.ts";
 import { touchMode, touchPad } from "../game/touch.ts";
 import type { ChatEvent, ToPage } from "../game/worker.ts";
+import { preference, remember } from "../preferences";
 import { Chat } from "./Chat.tsx";
 import { Controls } from "./Controls.tsx";
 import { Minimap } from "./Minimap.tsx";
@@ -41,8 +42,8 @@ export function GameView({ rom, hero, language, setLanguage, exit }: Props) {
   const [controls, setControls] = useState(false);
   const panel = useRef<HTMLDivElement>(null);
   const card = useRef<HTMLDivElement>(null);
-  const [saver, setSaver] = useState(() => localStorage.getItem("dqix.saver") === "on");
-  const [classic, setClassic] = useState(() => localStorage.getItem("display") === "classic");
+  const [saver, setSaver] = useState(() => preference("dqix.saver") === "on");
+  const [classic, setClassic] = useState(() => preference("display") === "classic");
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
       if (card.current || e.altKey || e.ctrlKey || e.metaKey || e.isComposing || asking || message) return;
@@ -85,11 +86,7 @@ export function GameView({ rom, hero, language, setLanguage, exit }: Props) {
     const game = play(canvas, rom, url.href, (m) => {
       if (closed) return;
       if (m.type === "portrait") {
-        try {
-          localStorage.setItem(`portrait:${hero}`, m.url);
-        } catch {
-          /* No space for an optional thumbnail. */
-        }
+        remember(`portrait:${hero}`, m.url);
       }
       if (m.type === "social") receiver.current?.(m.event);
       if (m.type === "layout") {
@@ -274,11 +271,11 @@ export function GameView({ rom, hero, language, setLanguage, exit }: Props) {
             exit={() => exit()}
             setClassic={(value) => {
               setClassic(value);
-              localStorage.setItem("display", value ? "classic" : "enhanced");
+              remember("display", value ? "classic" : "enhanced");
             }}
             setSaver={(value) => {
               setSaver(value);
-              localStorage.setItem("dqix.saver", value ? "on" : "off");
+              remember("dqix.saver", value ? "on" : "off");
             }}
           />
         </div>
