@@ -1,3 +1,4 @@
+import { texturePaletteSlots, textureSlots } from "@dqix/wire/ghost";
 import { REGIONS } from "@dqix/wire/picture";
 
 /** Memory is watched for changes in pieces of 1 KB. */
@@ -123,23 +124,11 @@ export class Memory {
 
   /** Where in `banks` each 128 KB of the texture memory is, or -1. */
   textureSlots(): number[] {
-    const slots = [-1, -1, -1, -1];
-    for (let bank = 0; bank < 4; bank++) {
-      const use = this.use(bank);
-      if (use?.purpose === 3) slots[use.place] = BANK_START[bank] ?? -1;
-    }
-    return slots;
+    return textureSlots(this.bankUse.bytes);
   }
 
-  /** Where in `banks` each 16 KB of the textures' palettes is, or -1. */
   texturePaletteSlots(): number[] {
-    const slots = [-1, -1, -1, -1, -1, -1];
-    if (this.use(4)?.purpose === 3) for (let i = 0; i < 4; i++) slots[i] = BANK_START[4] + i * 0x4000;
-    for (const bank of [5, 6] as const) {
-      const use = this.use(bank);
-      if (use?.purpose === 3) slots[(use.place & 1) + (use.place >> 1) * 4] = BANK_START[bank];
-    }
-    return slots;
+    return texturePaletteSlots(this.bankUse.bytes);
   }
 
   /** Where in `banks` a background's extended palettes are (slot 0 to 3), or -1. */

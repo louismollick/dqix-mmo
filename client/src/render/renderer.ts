@@ -14,11 +14,13 @@
  * has no new 3D picture.
  */
 import type { Rom } from "@dqix/rom/rom";
+import type { Ghost } from "@dqix/wire/ghost";
 import { OVERLAY, type Picture } from "@dqix/wire/picture";
 import { Composer, type Screen } from "./compose.ts";
 import { FlatChip, type FlatPicture } from "./flat.ts";
 import type { GameFont } from "./fonts.ts";
 import { Geometry } from "./geometry.ts";
+import { GhostModel } from "./ghost.ts";
 import { Ink, LetterDrawer } from "./ink.ts";
 import { Layout, type Plan, type Rect } from "./layout.ts";
 import { LetterFinder } from "./letters.ts";
@@ -98,6 +100,7 @@ export class Renderer {
   private readonly movies: Movies | undefined;
   /** What the two chips show, or the movies in their place. */
   private shown: { main: FlatPicture; second: FlatPicture };
+  private readonly ghosts: GhostModel[] = [];
   private drawing: Uint32Array | undefined;
   private held: (Screen & { scale: number }) | undefined;
   private scaleWanted = { scale: 0, since: 0 };
@@ -132,7 +135,21 @@ export class Renderer {
   }
 
   /** The game's next picture, once `memory` is up to date. */
-  show({ drawing, lists, scene, movie }: Omit<Picture, "memory">) {
+  show({
+    drawing,
+    lists,
+    scene,
+    movie,
+    ghosts = [],
+  }: Omit<Picture, "memory"> & { ghosts?: readonly Ghost[] }) {
+    while (this.ghosts.length > ghosts.length) {
+      this.ghosts.pop()?.textures.dispose();
+      this.worldKey = "";
+    }
+    ghosts.forEach((ghost, i) => {
+      this.ghosts[i] ??= new GhostModel(this.gl);
+      if (this.ghosts[i].show(ghost)) this.worldKey = "";
+    });
     if (drawing !== this.drawing) {
       this.drawing = drawing;
       this.geometry.run(drawing, lists);
@@ -209,7 +226,7 @@ export class Renderer {
     this.worldKey = key;
     this.worldAt = memory.now;
     const moves = plan.movesWindows ? plan.world.moves : undefined;
-    this.world.draw(polygons, { scale, side: plan.side, moves });
+    this.world.draw(polygons, { scale, side: plan.side, moves }, this.ghosts);
   }
 
   /**

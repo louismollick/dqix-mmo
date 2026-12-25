@@ -3,6 +3,7 @@
  * the window. The result is a texture (`World.texture`): the colours, and how solid each pixel is.
  */
 import { NO_CORNER, POLYGON, type Polygons } from "./geometry.ts";
+import type { GhostModel } from "./ghost.ts";
 import { type Gl, newProgram, newTexture, WHOLE } from "./gl.ts";
 import type { Ink } from "./ink.ts";
 import type { Memory } from "./memory.ts";
@@ -188,6 +189,7 @@ const MARK = {
 
 /** Polygons that can be drawn in one go. */
 type Batch = {
+  bank: Textures;
   first: number;
   count: number;
   image: number;
@@ -297,12 +299,12 @@ export class World {
   }
 
   /** Draws the polygons into `texture`. */
-  draw(polygons: Polygons, view: WorldView) {
+  draw(polygons: Polygons, view: WorldView, ghosts: readonly GhostModel[] = []) {
     const { gl, memory, fill, finish } = this;
     this.resize((256 + 2 * view.side) * view.scale, 192 * view.scale);
     this.textures.begin(view.scale);
     const control = memory.main.registers.halves[0x60 >> 1] ?? 0;
-    const bits = this.build(polygons, view, (control & 1) !== 0);
+    const bits = this.build(polygons, view, (control & 1) !== 0, ghosts);
 
     const table = (address: number) => address - 0x04000330;
     const clear = memory.tables.words[table(0x04000350) >> 2] ?? 0;
@@ -390,19 +392,36 @@ export class World {
   }
 
   /** Writes the triangles for the graphics card and sorts them into batches. */
-  private build(polygons: Polygons, view: WorldView, hasTextures: boolean): Uint8Array {
-    const { batches } = this;
-    batches.length = 0;
+  private build(
+    polygons: Polygons,
+    view: WorldView,
+    hasTextures: boolean,
+    ghosts: readonly GhostModel[],
+  ): Uint8Array {
+    this.batches.length = 0;
     this.vertices = 0;
-    if (this.data.byteLength < polygons.count * 8 * STRIDE)
-      this.data = new ArrayBuffer(polygons.count * 12 * STRIDE);
+    const count = ghosts.reduce((sum, ghost) => sum + ghost.polygons.count, polygons.count);
+    if (this.data.byteLength < count * 8 * STRIDE) this.data = new ArrayBuffer(count * 12 * STRIDE);
+    const isW = (polygons.mode & 2) !== 0;
+    this.append(polygons, view, hasTextures, isW, this.textures);
+    for (const ghost of ghosts) {
+      ghost.textures.begin(view.scale);
+      this.append(ghost.polygons, view, hasTextures, isW, ghost.textures);
+    }
+    // Every solid surface must write the viewer's depth before blending starts.
+    if (ghosts.length) this.batches.sort((a, b) => Number(a.isSeeThrough) - Number(b.isSeeThrough));
+    return new Uint8Array(this.data, 0, this.vertices * STRIDE);
+  }
+
+  private append(polygons: Polygons, view: WorldView, hasTextures: boolean, isW: boolean, bank: Textures) {
+    const { batches } = this;
     const floats = new Float32Array(this.data);
     const shorts = new Int16Array(this.data);
     const bytes = new Uint8Array(this.data);
+    const moves = bank === this.textures ? view.moves : undefined;
     const { positions, colours, coordinates, corners, attributes, textures, palettes, places } = polygons;
     const total = 256 + 2 * view.side;
-    const isW = (polygons.mode & 2) !== 0;
-    let n = 0;
+    let n = this.vertices;
 
     /** One corner; `edges`: which sides of the triangle are the polygon's own. */
     const put = (
@@ -422,7 +441,7 @@ export class World {
       }
       if (reach === Reach.PANEL && Math.abs(x) >= w - w / 64 - 1) x = Math.sign(x) * w;
       else if (reach !== Reach.STRETCHED)
-        x = (x * width + w * (2 * (left + (view.moves?.[i] ?? 0) * view.side) + width - 256)) / total;
+        x = (x * width + w * (2 * (left + (moves?.[i] ?? 0) * view.side) + width - 256)) / total;
       const f = (n * STRIDE) >> 2;
       floats[f] = x;
       floats[f + 1] = (y * height + w * (192 - height - 2 * top)) / 192;
@@ -447,7 +466,7 @@ export class World {
       const [attribute = 0, image = 0] = [attributes[i], textures[i]];
       const alpha = (attribute >> 16) & 31;
       if ((alpha > 0 && alpha < 31) || hasLevels(image)) return true;
-      return hasTextures && this.textures.isLetter(image, palettes[i] ?? 0);
+      return hasTextures && bank.isLetter(image, palettes[i] ?? 0);
     };
     /** Solid polygons first, then the see-through ones, as they were sent. */
     const [solid, through]: [number[], number[]] = [[], []];
@@ -463,6 +482,7 @@ export class World {
       const isSeeThrough = k >= solid.length;
       const hasFog = (attribute & POLYGON.FOG) !== 0;
       const batch: Batch = {
+        bank,
         first: n,
         count: 0,
         image: isTextured ? image : 0,
@@ -500,7 +520,6 @@ export class World {
       else batches.push(batch);
     }
     this.vertices = n;
-    return bytes.subarray(0, n * STRIDE);
   }
 
   private drawBatches(blends: boolean, isSharp: boolean, isAllFilled: boolean) {
@@ -523,7 +542,7 @@ export class World {
     let isInVolume = false;
     for (const batch of this.batches) {
       const { image } = batch;
-      const kept = image ? this.textures.get(image, batch.palette) : undefined;
+      const kept = image ? batch.bank.get(image, batch.palette) : undefined;
       gl.bindTexture(gl.TEXTURE_2D, kept?.texture ?? this.plain);
       gl.bindSampler(0, this.samplers[((image >> 16) & 15) + (kept?.isLetter ? 16 : 0)] ?? null);
       gl.uniform2f(fill.at("size"), image ? widthOf(image) : 1, image ? heightOf(image) : 1);
@@ -601,6 +620,7 @@ export class World {
 const outlineWidth = (scale: number) => (scale < 2 ? 0 : Math.max(1, scale / 2));
 
 const isSame = (a: Batch, b: Batch) =>
+  a.bank === b.bank &&
   a.image === b.image &&
   a.palette === b.palette &&
   a.isLines === b.isLines &&

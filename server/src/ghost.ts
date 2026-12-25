@@ -1,3 +1,14 @@
+import {
+  BITS,
+  COLOURS,
+  formatOf,
+  type Ghost,
+  heightOf,
+  PALETTES,
+  texturePaletteSlots,
+  textureSlots,
+  widthOf,
+} from "@dqix/wire/ghost";
 import { DRAW_FROM_MEMORY } from "@dqix/wire/picture";
 import type { Console } from "./console.ts";
 import { readVitals } from "./vitals.ts";
@@ -16,7 +27,7 @@ function fieldHero(c: Console) {
   const span = game.DrawnHero();
   const begin = view.getUint32(span, true);
   const end = view.getUint32(span + 4, true);
-  if (end <= begin || end > view.getUint32(at, true)) return;
+  if (end <= begin || end > view.getUint32(at, true) || end > 0x20000) return;
   const words = new Uint32Array(memory.buffer, at + 4 + 4 * begin, end - begin);
   if (
     words[0] !== 0x110 ||
@@ -54,27 +65,71 @@ function moveBone(words: Int32Array, from: Int32Array, to: Int32Array) {
   }
 }
 
-/** A separate drawing for Geometry, with its own mesh IDs. Its texture and
- * palette numbers still refer to the other Hero's video banks. The caller
- * must resolve them there and keep them separate from the viewer's. */
-export function ghostFor(viewer: Console, other: Console) {
-  if (viewer === other) return;
-  const target = fieldHero(viewer),
-    source = fieldHero(other);
-  if (!target || !source || source.place !== target.place) return;
-  const drawing = source.words.slice();
+/** Copy exactly the spans named by the Hero's materials, even across a
+ * bank boundary. Do not send the other console's VRAM or bank registers. */
+function materials(memory: Uint8Array) {
+  const control = memory.subarray(0x04000240, 0x04000247);
+  const dots = textureSlots(control);
+  const colours = texturePaletteSlots(control);
+  const textures: Ghost["textures"] = new Map();
+  function copy(slots: number[], size: number, start: number, length: number, base: number) {
+    for (let at = start; at < start + length; ) {
+      const bank = slots[Math.floor(at / size)];
+      if (bank === undefined || bank < 0) return false;
+      const offset = at % size;
+      const span = Math.min(start + length - at, size - offset);
+      const from = 0x06800000 + bank + offset;
+      if ((textures.get(base + at)?.length ?? 0) < span)
+        textures.set(base + at, memory.slice(from, from + span));
+      at += span;
+    }
+    return true;
+  }
+  function add(image: number, palette: number) {
+    const format = formatOf(image);
+    // Hero materials use fixed palettes. A compressed 4x4 image would need
+    // its block table and individual colour ranges, never a whole palette bank.
+    if (format === 5) return false;
+    const length = (widthOf(image) * heightOf(image) * (BITS[format] ?? 0)) >> 3;
+    return (
+      copy(dots, 0x20000, (image & 0xffff) << 3, length, 0) &&
+      copy(colours, 0x4000, palette << (format === 2 ? 3 : 4), (COLOURS[format] ?? 0) * 2, PALETTES)
+    );
+  }
+  return { textures, add };
+}
+
+/** The caller excludes Heroes already present in the viewer's Visit. */
+export function ghostsFor(viewer: Console, others: Iterable<Console>): Ghost[] {
+  const ghosts: Ghost[] = [];
+  const target = fieldHero(viewer);
+  if (!target) return ghosts;
+  for (const other of others) {
+    if (viewer === other) continue;
+    const source = fieldHero(other);
+    if (!source || source.place !== target.place) continue;
+    const ghost = project(target.words, source.words, other.memory);
+    if (ghost) ghosts.push(ghost);
+  }
+  return ghosts;
+}
+
+function project(target: Uint32Array, source: Uint32Array, memory: Uint8Array): Ghost | undefined {
+  const drawing = source.slice();
   const signed = new Int32Array(drawing.buffer);
   const from = signed.slice(VIEW, VIEW + 12);
-  const to = new Int32Array(target.words.buffer, target.words.byteOffset + VIEW * 4, 12);
+  const to = new Int32Array(target.buffer, target.byteOffset + VIEW * 4, 12);
   const lists = new Map<number, Uint8Array>();
+  const bank = materials(memory);
   let mode = 0;
+  let image = 0;
   for (let i = 0; i < drawing.length; ) {
     const header = drawing[i] ?? 0;
     const at = i + 1;
     i = at + (header >>> 8);
     if (i > drawing.length) return;
     if (header === 0x110) mode = drawing[at] ?? 0;
-    if (header === 0x1016 && mode === 0) drawing.set(target.words.subarray(PROJECTION, PROJECTION + 16), at);
+    if (header === 0x1016 && mode === 0) drawing.set(target.subarray(PROJECTION, PROJECTION + 16), at);
     if (header === 0xc17 && (mode === 1 || mode === 2)) {
       const matrix = signed.subarray(at, i);
       if (matrix.every((v, j) => v === from[j])) matrix.set(to);
@@ -86,14 +141,27 @@ export function ghostFor(viewer: Console, other: Console) {
           matrix.fill(0, 9);
       }
     }
+    // The field model sets the image, then the palette, before drawing its mesh.
+    if (header === 0x12a) {
+      image = drawing[at] ?? 0;
+      if (formatOf(image) === 7 && !bank.add(image, 0)) return;
+    }
+    if (header === 0x12b && !bank.add(image, (drawing[at] ?? 0) & 0x1fff)) return;
     if ((header & 255) === DRAW_FROM_MEMORY) {
       const address = drawing[at] ?? 0,
         length = drawing[at + 1] ?? 0;
-      if (!address || !length || address + length > other.memory.length) return;
+      if (
+        header !== (0x200 | DRAW_FROM_MEMORY) ||
+        address < 0x02000000 ||
+        !length ||
+        length % 4 ||
+        address + length > 0x02400000
+      )
+        return;
       const id = lists.size + 1;
-      lists.set(id, other.memory.slice(address, address + length));
+      lists.set(id, memory.slice(address, address + length));
       drawing[at] = id;
     }
   }
-  return { drawing, lists };
+  return { drawing, lists, textures: bank.textures };
 }
