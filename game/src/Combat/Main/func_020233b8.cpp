@@ -1,3 +1,4 @@
+#include "NitroSDK/Memory.h"
 #include <globaldefs.h>
 #include "std_library_functions.h"
 #include "NitroSDK/Cache.h"
@@ -17,7 +18,7 @@ extern "C" ARM int func_020233b8(void* arg0, int arg1)
     int var4 = 0x40;
     while (var2 < 0x13)
     {
-        memcpy((char*)var3 + var1, (char*)arg0 + 0xbf0, var4);
+        VectorizedInvertedMemcpy((char*)arg0 + 0xbf0, (char*)var3 + var1, var4);
         var1 += 0x40;
         var2++;
     }

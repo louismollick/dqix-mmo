@@ -1,3 +1,4 @@
+#include "host.h"
 #include <globaldefs.h>
 
 struct TextWindow_0204f914 {
@@ -18,6 +19,7 @@ extern "C" ARM void FillTextWindowRect_0204f914(TextWindow_0204f914* textWindow,
     if (right > pixelWidth) return;
     if (pixelHeight < bottom) return;
     if (left == right || top == bottom) return;
+    host_rect(textWindow, colorIndex, left, top, right, bottom, 1);
     unsigned char highNibbleColor;
     unsigned char lowNibbleColor;
     lowNibbleColor = colorIndex & 15;

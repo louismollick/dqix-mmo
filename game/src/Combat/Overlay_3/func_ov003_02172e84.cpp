@@ -137,7 +137,6 @@ extern "C" int IsLocalWirelessOn_0202b7d8(int *wireless);
 extern "C" void StopLocalWireless_0202b0f4(void *wireless);
 extern "C" int func_ov003_021734dc(int arg0, int arg1, int arg2);
 extern "C" int GetMessageChoice_020457e0(Struct_ov003_02172e84_3 *window);
-extern "C" int func_ov003_02172570(unsigned char *arg0, void *arg1);
 
 extern char gStringFormat_ov003_02180a49[];
 extern char gProfileTitlePathFormat_ov003_02180a4c[];
@@ -263,8 +262,6 @@ extern "C" ARM void UpdateCanvassingWait_ov003_02172e84(Struct_ov003_02172e84_7 
             canvassingScreen->state_ec_ = 4;
             canvassingScreen->step_ee_ = 0;
             canvassingScreen->unknown_d0_->state_0_ = 10;
-        } else if (inline_ov003_02172e84_3(canvassingScreen->unknown_d0_)) {
-            func_ov003_02172570((unsigned char *) canvassingScreen->unknown_d0_, 0);
         }
     } else if (canvassingScreen->step_ee_ == 99) {
         if (canvassingScreen->subScreenState_ed_ == 2) {

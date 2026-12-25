@@ -31,6 +31,8 @@ struct HostInput
     unsigned int buttons; // as in 0x04000130, with X and Y as bits 10 and 11, and a 1 for each held one
     unsigned int isTouched, touchX, touchY; // in pixels of the lower screen
     unsigned int soundPlayers; // those whose sequence hasn't ended, a bit each
+    unsigned int language; // firmware language at boot: 1 English, 2 French, 3 German, 4 Italian, 5 Spanish
+    unsigned int advanceDialogue; // server-only, never supplies keys to choices or battles
 };
 extern "C" HostInput gInput;
 void ReadInput();
@@ -80,6 +82,21 @@ extern "C"
     __attribute__((import_module("env"), import_name("host_frame"))) void host_frame();
     /** Copies a piece of the cartridge. */
     __attribute__((import_module("env"), import_name("host_read_rom"))) void host_read_rom(unsigned int offset, void* dst, unsigned int length);
+    /** Keep the source of unpacked assets and bulk transfers up to video memory.
+     * A null source invalidates the destination after a fill. */
+    __attribute__((import_module("env"), import_name("host_unpack"))) void host_unpack(unsigned int offset, void* dst, unsigned int length);
+    __attribute__((import_module("env"), import_name("host_lz"))) void host_lz(const void* src, void* dst, unsigned int length);
+    // A row of background tile IDs, or a repeated byte when src is null.
+    __attribute__((import_module("env"), import_name("host_map_row"))) void host_map_row(const void* src, void* dst, unsigned int bytes, unsigned int firstTileOrFill);
+    __attribute__((import_module("env"), import_name("host_copy"))) void host_copy(const void* src, void* dst, unsigned int length);
+    /** Open Sellma's cached shop with this server week's stock. */
+    __attribute__((import_module("env"), import_name("host_shop"))) void host_shop(void* block);
+    __attribute__((import_module("env"), import_name("host_rect"))) void host_rect(const void* canvas, int colour, int left, int top, int right, int bottom, int textWindow);
+    /** A text window stamps a glyph over 8x8 tiles. */
+    __attribute__((import_module("env"), import_name("host_window_tile"))) void host_window_tile(const void* canvas, const void* tile, int x, int y, int textWindow);
+    __attribute__((import_module("env"), import_name("host_letter"))) void host_letter(const void* canvas, const void* glyph, int x, int y, int colour, int font);
+    /** A 16x16 message texture generated from one of the local fonts. */
+    __attribute__((import_module("env"), import_name("host_glyph"))) void host_glyph(void* dst, const void* glyph, int font, int style);
     /** A module's code and data land in memory: the server puts its function pointers right. */
     __attribute__((import_module("env"), import_name("host_module_loaded"))) void host_module_loaded(int overlayId);
     /** Prints a line on the server, for debugging. */
@@ -90,3 +107,7 @@ extern "C"
     /** The save chip's 64 KB. */
     extern unsigned char gSaveMemory[0x10000];
 }
+
+extern "C" __attribute__((import_module("env"), import_name("host_party"))) int host_party(void* records);
+void ExchangePartyRecords(unsigned char* wireless);
+void UpdateParty();

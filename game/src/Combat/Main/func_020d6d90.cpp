@@ -1,3 +1,4 @@
+#include "NitroSDK/Memory.h"
 #include <globaldefs.h>
 #include "Filesystem/FileIO.h"
 #include "Memory/SafeAllocator.h"
@@ -55,7 +56,7 @@ extern "C" ARM int func_020d6d90(Struct_020d6d90_3* arg0, const void* arg1, Safe
             Struct_020d6d90* var7 = (Struct_020d6d90*)arg2->Allocate(0x1f0);
             void* var8 = arg2->Allocate(var5);
             if (var7 != NULL && var8 != NULL) {
-                memcpy(var8, (void*)var6, var5);
+                VectorizedInvertedMemcpy(var6, var8, var5);
                 ResetEffectResource_020553ac((struct EffectResource_020553ac*)var7);
                 if (LoadEffectResourceArchive_020553ec(var7, *var3, arg2, var8, var5) != 0) {
                     if (var4 != NULL) {

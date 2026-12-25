@@ -92,7 +92,6 @@ export class Layout {
   private menuFor = 0;
   private isMenu = false;
   private fadingFrom = { level: 0, wasBlack: false, isIn: false };
-  private sinceBattle = Infinity;
   private held: { place: number; isBare: boolean; isThere: boolean } = {
     place: 0,
     isBare: false,
@@ -103,11 +102,10 @@ export class Layout {
   private notice: Rect | undefined;
   private parts: { world: WorldParts; flat: FlatParts; polygons: string; picture: number } | undefined;
 
-  /** `side`: how much wider than the DS's screen the server lets the world be seen, on each side. */
-  constructor(private readonly side: number) {}
+  constructor(private readonly defaultSide = 0) {}
 
   /** Call once for each of the game's pictures. */
-  update(shown: Shown): Plan {
+  update(shown: Shown, side = this.defaultSide): Plan {
     const { world, flat } = this.findParts(shown);
     this.pictures++;
     this.findMenu(world, flat, shown);
@@ -116,10 +114,10 @@ export class Layout {
     const isWorld = this.mode.name === "world";
     const isNarrow = NARROW_MAPS.includes(shown.scene.map);
     const plan: Plan = {
-      width: 256 + 2 * this.side,
+      width: 256 + 2 * side,
       height: HEIGHT,
       pieces: [],
-      side: this.side,
+      side,
       isNarrow,
       world,
       flat,
@@ -135,7 +133,8 @@ export class Layout {
       wanted?.name === "world" &&
       shown.main.hasWorld &&
       !isFading(shown) &&
-      world.scene >= 384
+      world.scene >= 384 &&
+      visibleWorld(shown.main)
     ) {
       // rather without the game's windows: from before a menu opened. A few times a second is enough
       const { held } = this;
@@ -224,8 +223,7 @@ export class Layout {
    * On the commands' screen of a battle: finds the windows of whoever chooses, or a notice after the battle.
    * Returns whether the party's panels are there.
    */
-  private findBattle({ main, second, isMainOnTop }: Shown): boolean {
-    this.sinceBattle++;
+  private findBattle({ main, second, isMainOnTop, scene }: Shown): boolean {
     this.commands = this.notice = undefined;
     if (!main.hasWorld || !isMainOnTop) return false;
     const { front, layers } = second;
@@ -238,7 +236,8 @@ export class Layout {
     // the panels lie one below the other, with grey lines between them
     const isLine = Array.from({ length: HEIGHT }, (_, y) => count(y, 100, PANEL_LINE) > 80);
     if (!isLine.includes(true)) {
-      if (this.sinceBattle > 60 * 30) return false;
+      // A fresh client may first see the experience award, long after the last command.
+      if (!scene.overlays.includes(OVERLAY.BATTLE)) return false;
       const box = bounds((i) => ((front[i] ?? 0) & 0xffffff) === WINDOW_FILL);
       if (box && box.w > 100 && box.h > 40 && box.count >= box.w * box.h * 0.7) {
         const [x, y] = [Math.max(0, box.x - 3), Math.max(0, box.y - 3)];
@@ -271,14 +270,14 @@ export class Layout {
       panels++;
     }
     if (panels === 0) return false;
-    this.sinceBattle = 0;
     if (isChoosing) this.commands = bounds((i) => (((layers[i] ?? 0) >> 4) & COMMANDS) !== 0);
     return true;
   }
 
   /** Places the pieces. */
   private place(plan: Plan, shown: Shown) {
-    const { side, mode } = this;
+    const { side } = plan;
+    const { mode } = this;
     const { pieces } = plan;
     const screens = (isTop: boolean): Source => (isTop === shown.isMainOnTop ? "main" : "second");
     const whole = { x: 0, y: 0, w: 256, h: 192 };
@@ -322,9 +321,21 @@ export class Layout {
   }
 }
 
-const NO_PARTS: FlatParts = { moves: new Uint8Array(768), background: 0, windows: 0 };
+const NO_PARTS: FlatParts = { moved: [], moves: new Uint8Array(768), background: 0, windows: 0 };
 
 const isFading = ({ main, second }: Shown) => main.fade !== 0 || second.fade !== 0;
+
+// A full-screen page can fade over the scene several frames before
+// its polygons disappear. Don't keep the page as its own backdrop.
+function visibleWorld(main: FlatPicture) {
+  for (let y = 16; y < HEIGHT; y += 32) {
+    for (let x = 16; x < WIDTH; x += 32) {
+      const how = (main.front[y * WIDTH + x] ?? 0) >>> 24;
+      if (how & HOW.WORLD || (how & HOW.BLENDED && main.worldWeight === 16)) return true;
+    }
+  }
+  return false;
+}
 
 /** Whether at least a hundredth of a 2D picture isn't black. */
 function isLit(picture: FlatPicture): boolean {

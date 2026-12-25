@@ -1,0 +1,184 @@
+import { firstEndingAfter, lzOrigin, type Origin } from "@dqix/wire/art";
+import { MAX_STAMPS, rectangle, stamp } from "@dqix/wire/tiles";
+
+type Brush = number | { colour: number };
+
+function clip(o: Origin, start: number, end: number, delta = 0): Origin {
+  return { ...o, start: start + delta, end: end + delta, offset: o.offset + start - o.start };
+}
+
+/** Sorted non-overlapping spans. These are candidates only. Direct writes to
+ * a texture can change it, so the encoder must still compare the actual bytes. */
+export class Origins {
+  ranges: Origin[] = [];
+
+  *overlapping(start: number, end: number) {
+    for (let i = firstEndingAfter(this.ranges, start); ; i++) {
+      const span = this.ranges[i];
+      if (!span || span.start >= end) return;
+      yield span;
+    }
+  }
+
+  read(start: number, length: number, offset: number, archive = 0) {
+    if (length > 0) this.#replace(start, start + length, [{ start, end: start + length, offset, archive }]);
+  }
+
+  // The game can reuse the same tile, clear it, or draw over a window
+  // edge. Only the encoder can decide whether a recipe still matches.
+  paint(
+    view: DataView,
+    canvas: number,
+    x: number,
+    y: number,
+    brush: Brush,
+    width: number,
+    height: number,
+    textWindow = false,
+  ) {
+    if (width < 1 || height < 1 || (typeof brush === "number" && width > 16)) return;
+    if (textWindow) {
+      this.#paint(
+        view,
+        view.getUint32(canvas + 8, true),
+        view.getInt16(canvas + 0xa8, true) * 8,
+        view.getInt16(canvas + 0xaa, true) * 8,
+        x,
+        y,
+        brush,
+        width,
+        height,
+      );
+      return;
+    }
+    const pixels = view.getUint32(canvas, true);
+    let rect = view.getUint32(canvas + 4, true);
+    for (let i = 0; i < view.getUint8(canvas + 8); i++, rect += 12) {
+      const start = pixels + view.getInt32(rect, true);
+      const left = x - view.getInt16(rect + 4, true),
+        top = y - view.getInt16(rect + 6, true);
+      const w = view.getInt16(rect + 8, true),
+        h = view.getInt16(rect + 10, true);
+      this.#paint(view, start, w, h, left, top, brush, width, height);
+    }
+  }
+
+  #paint(
+    view: DataView,
+    start: number,
+    w: number,
+    h: number,
+    left: number,
+    top: number,
+    brush: Brush,
+    width: number,
+    height: number,
+  ) {
+    if ((w | h) & 7) return;
+    for (let ty = Math.max(0, top & ~7); ty < Math.min(top + height, h); ty += 8)
+      for (let tx = Math.max(0, left & ~7); tx < Math.min(left + width, w); tx += 8) {
+        const at = start + ((ty >> 3) * (w >> 3) + (tx >> 3)) * 32;
+        if (at < 0 || at + 32 > view.byteLength) continue;
+        // An opaque rectangle erases every earlier letter under it.
+        if (
+          typeof brush !== "number" &&
+          left <= tx &&
+          top <= ty &&
+          left + width >= tx + 8 &&
+          top + height >= ty + 8
+        ) {
+          this.#replace(at, at + 32, []);
+          continue;
+        }
+        const old = this.ranges[firstEndingAfter(this.ranges, at)];
+        const previous = old?.start === at && old.end === at + 32 && old.offset === 0 ? old.tile : undefined;
+        const fill = view.getUint8(at);
+        const plain = new Uint8Array(view.buffer, view.byteOffset + at, 32).every((b) => b === fill);
+        // Nameplates and party panels draw on patterned tiles. Retain
+        // their original file positions separately from any later clip.
+        const base =
+          !plain && old && !old.tile && !old.map && old.start <= at && old.end >= at + 32
+            ? { archive: old.archive, offset: old.offset + at - old.start }
+            : previous?.base;
+        if (!plain && !previous && !base) continue;
+        const mark =
+          typeof brush === "number"
+            ? stamp(brush, left - tx, top - ty)
+            : rectangle(brush.colour, left - tx, top - ty, width, height);
+        // Every stamp either overwrites a pixel or leaves it alone. Its last
+        // occurrence supersedes earlier ones, even with other draws between.
+        const stamps = !plain && previous ? previous.stamps.filter((s) => s !== mark) : [];
+        if (stamps.length >= MAX_STAMPS) continue;
+        stamps.push(mark);
+        const tile = {
+          fill: plain ? fill : (previous?.fill ?? 0),
+          ...(!plain && base ? { base } : {}),
+          stamps,
+        };
+        this.#replace(at, at + 32, [{ start: at, end: at + 32, archive: 0, offset: 0, tile }]);
+      }
+  }
+
+  decompress(src: number, dst: number, length: number) {
+    // A loader can assemble one header with several smaller transfers.
+    let at = src;
+    let first: Origin | undefined;
+    for (const span of this.overlapping(src, src + 4)) {
+      first ??= span;
+      if (
+        span.map ||
+        span.tile ||
+        span.start > at ||
+        span.archive < 0 ||
+        span.archive >= 2 ** 28 ||
+        span.archive !== first.archive ||
+        span.offset - span.start !== first.offset - first.start
+      )
+        break;
+      at = span.end;
+      if (at >= src + 4)
+        return this.read(dst, length, 0, lzOrigin(first.archive, first.offset + src - first.start));
+    }
+    this.copy(0, dst, length);
+  }
+
+  mapRow(src: number, dst: number, length: number, base: number) {
+    if (!length) return;
+    if (!src) {
+      this.#replace(dst, dst + length, [
+        { start: dst, end: dst + length, offset: 0, archive: 0, map: { fill: base } },
+      ]);
+      return;
+    }
+    const original = this.ranges[firstEndingAfter(this.ranges, src)];
+    if (!original || original.tile || original.map || original.start > src || original.end < src + length) {
+      this.copy(0, dst, length);
+      return;
+    }
+    const row = clip(original, src, src + length, dst - src);
+    if (base) row.map = { first: base };
+    this.#replace(dst, dst + length, [row]);
+  }
+
+  copy(src: number, dst: number, length: number) {
+    if (src === dst || !length) return;
+    const spans: Origin[] = [];
+    if (src)
+      for (const o of this.overlapping(src, src + length))
+        spans.push(clip(o, Math.max(src, o.start), Math.min(src + length, o.end), dst - src));
+    this.#replace(dst, dst + length, spans);
+  }
+
+  #replace(start: number, end: number, spans: Origin[]) {
+    const first = firstEndingAfter(this.ranges, start);
+    let last = first;
+    while (last < this.ranges.length && (this.ranges[last]?.start ?? end) < end) last++;
+    if (last > first) {
+      const left = this.ranges[first],
+        right = this.ranges[last - 1];
+      if (left && left.start < start) spans.unshift(clip(left, left.start, start));
+      if (right && right.end > end) spans.push(clip(right, end, right.end));
+    } else if (!spans.length) return;
+    this.ranges.splice(first, last - first, ...spans);
+  }
+}

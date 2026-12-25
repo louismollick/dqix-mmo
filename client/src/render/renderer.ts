@@ -14,22 +14,26 @@
  * has no new 3D picture.
  */
 import type { Rom } from "@dqix/rom/rom";
-import type { Picture } from "@dqix/wire/picture";
+import type { Ghost } from "@dqix/wire/ghost";
+import { OVERLAY, type Picture } from "@dqix/wire/picture";
 import { Composer, type Screen } from "./compose.ts";
 import { FlatChip, type FlatPicture } from "./flat.ts";
 import type { GameFont } from "./fonts.ts";
 import { Geometry } from "./geometry.ts";
+import { GhostModel } from "./ghost.ts";
 import { Ink, LetterDrawer } from "./ink.ts";
-import { Layout, type Plan } from "./layout.ts";
+import { Layout, type Plan, type Rect } from "./layout.ts";
 import { LetterFinder } from "./letters.ts";
 import { Memory } from "./memory.ts";
+import { FieldMap } from "./minimap.ts";
 import { Movies } from "./movies.ts";
 import { type Cut, fit, Presenter } from "./present.ts";
+import { backgroundCrop, classic, extraWidth, stylus } from "./screens.ts";
 import { World } from "./world.ts";
 
 export type Options = {
-  /** How many of the DS's pixels the world is wider on each side. The server's game must know the same. */
-  side: number;
+  /** Pin a width for reference captures. Normally the world fills the canvas. */
+  side?: number;
   /** The most pixels to draw for each of the DS's: 4 on phones, whose screens hide the difference. */
   mostScale?: number;
   /** The game's fonts (typefaces.ts): text is drawn sharp. */
@@ -49,6 +53,43 @@ export class Renderer {
   plan: Plan | undefined;
   /** How many pixels are drawn for each of the DS's. */
   scale = 0;
+  classic = false;
+  touch = false;
+  fieldMenu = false;
+  showHud = false;
+
+  private readonly fieldMap = new FieldMap();
+
+  minimap() {
+    if (this.memory.mainOnTop || !this.shown.main.hasWorld) return null;
+    return this.fieldMap.read(this.second, this.memory);
+  }
+
+  /** Bounds in canvas pixels of game windows that can cover the HUD. */
+  windows(): Rect[] {
+    const plan = this.displayed;
+    if (!plan) return [];
+    const { zoom, x, y } = fit(plan, this.canvas.width, this.canvas.height);
+    const rects = plan.pieces.filter((p) => p.from === "second").map((p) => p.to);
+    for (const box of [...plan.world.moved, ...plan.flat.moved])
+      rects.push({
+        x: box.left + plan.side * (plan.movesWindows ? 2 : 1),
+        y: box.top,
+        w: box.right - box.left,
+        h: box.bottom - box.top,
+      });
+    return rects.map((r) => ({ x: x + r.x * zoom, y: y + r.y * zoom, w: r.w * zoom, h: r.h * zoom }));
+  }
+
+  /** The layout actually on the canvas is also the coordinate system for clicks. */
+  /** Actual screen positions after the Classic layout, if selected. */
+  displayed: Plan | undefined;
+  pen(point: { x: number; y: number }) {
+    return (
+      this.displayed &&
+      stylus(this.displayed, this.canvas.width, this.canvas.height, this.memory.mainOnTop, point)
+    );
+  }
 
   private readonly gl: WebGL2RenderingContext;
   private readonly main: FlatChip;
@@ -60,6 +101,7 @@ export class Renderer {
   private readonly movies: Movies | undefined;
   /** What the two chips show, or the movies in their place. */
   private shown: { main: FlatPicture; second: FlatPicture };
+  private readonly ghosts: GhostModel[] = [];
   private drawing: Uint32Array | undefined;
   private held: (Screen & { scale: number }) | undefined;
   private scaleWanted = { scale: 0, since: 0 };
@@ -82,7 +124,7 @@ export class Renderer {
     this.mainScreen = new Composer(gl, drawer);
     this.secondScreen = new Composer(gl, drawer);
     this.presenter = new Presenter(gl);
-    this.layout = new Layout(options.side);
+    this.layout = new Layout();
     this.movies = options.rom && new Movies(options.rom, options.fonts ?? []);
     this.shown = { main: this.main.picture, second: this.second.picture };
   }
@@ -94,7 +136,21 @@ export class Renderer {
   }
 
   /** The game's next picture, once `memory` is up to date. */
-  show({ drawing, lists, scene, movie }: Omit<Picture, "memory">) {
+  show({
+    drawing,
+    lists,
+    scene,
+    movie,
+    ghosts = [],
+  }: Omit<Picture, "memory"> & { ghosts?: readonly Ghost[] }) {
+    while (this.ghosts.length > ghosts.length) {
+      this.ghosts.pop()?.textures.dispose();
+      this.worldKey = "";
+    }
+    ghosts.forEach((ghost, i) => {
+      this.ghosts[i] ??= new GhostModel(this.gl);
+      if (this.ghosts[i].show(ghost)) this.worldKey = "";
+    });
     if (drawing !== this.drawing) {
       this.drawing = drawing;
       this.geometry.run(drawing, lists);
@@ -103,20 +159,37 @@ export class Renderer {
     const isMainOnTop = this.memory.mainOnTop;
     const [main, second] = isMainOnTop ? [upper, lower] : [lower, upper];
     this.shown = { main: main ?? this.main.draw(), second: second ?? this.second.draw() };
-    this.plan = this.layout.update({
-      ...this.shown,
-      isMainOnTop,
-      polygons: this.geometry.polygons,
-      scene,
-      movie,
-    });
+    this.fieldMenu = scene.overlays[0] === 2;
+    this.showHud =
+      !movie &&
+      !scene.overlays.includes(OVERLAY.CUTSCENE) &&
+      (this.shown.second.isMap || !!scene.vitals?.battle);
+    this.plan = this.layout.update(
+      {
+        ...this.shown,
+        isMainOnTop,
+        polygons: this.geometry.polygons,
+        scene,
+        movie,
+      },
+      this.options.side ?? extraWidth(this.canvas.width, this.canvas.height),
+    );
   }
 
   /** Draws the picture on the canvas. */
-  draw() {
-    const { gl, plan, canvas } = this;
-    if (!plan || gl.isContextLost()) return;
-    this.settleScale(fit(plan, canvas.width, canvas.height).zoom);
+  draw(present = true) {
+    const { gl, canvas } = this;
+    if (!this.plan || gl.isContextLost() || !canvas.width || !canvas.height) return;
+    const plan =
+      this.classic && present
+        ? classic(this.plan, canvas.width, canvas.height, this.memory.mainOnTop, this.touch)
+        : this.plan;
+    if (present) this.displayed = plan;
+    this.settleScale(
+      this.classic && present
+        ? Math.min(canvas.width / 256, canvas.height / 192)
+        : fit(plan, canvas.width, canvas.height).zoom,
+    );
     const { scale } = this;
     const uses = (from: string) => plan.pieces.some((piece) => piece.from === from);
 
@@ -130,16 +203,20 @@ export class Renderer {
       main = this.mainScreen.compose(picture, this.world.texture, view);
       if (plan.keepsWorld) this.keep(main);
     }
+    if (!present) return;
     if (uses("second") && this.shown.second === this.second.picture) this.second.findLetters();
     const second = uses("second")
       ? this.secondScreen.compose(this.shown.second, null, { scale, side: 0, isNarrow: false })
       : undefined;
 
-    this.presenter.present(plan, ({ from }): Cut | undefined => {
-      if (from === "held")
-        return (
-          this.held && { texture: this.held.texture, layers: null, side: plan.side, scale: this.held.scale }
-        );
+    this.presenter.present(plan, (piece): Cut | undefined => {
+      const { from } = piece;
+      if (from === "held") {
+        if (!this.held) return;
+        const { texture, width, scale } = this.held;
+        const side = (width / scale - 256) / 2;
+        return { texture, layers: null, side, scale, part: backgroundCrop(plan.side, side) };
+      }
       const screen = from === "main" ? main : second;
       const composer = from === "main" ? this.mainScreen : this.secondScreen;
       const side = from === "main" ? plan.side : 0;
@@ -153,12 +230,12 @@ export class Renderer {
     const { polygons } = geometry;
     const at = Math.max(memory.banks.changedAt(0, memory.banks.size), memory.tables.changedAt(0, 0x90));
     const control = memory.main.registers.halves[0x60 >> 1];
-    const key = `${polygons.version} ${scale} ${plan.movesWindows} ${control}`;
+    const key = `${polygons.version} ${scale} ${plan.side} ${plan.movesWindows} ${control}`;
     if (key === this.worldKey && at <= this.worldAt) return;
     this.worldKey = key;
     this.worldAt = memory.now;
     const moves = plan.movesWindows ? plan.world.moves : undefined;
-    this.world.draw(polygons, { scale, side: plan.side, moves });
+    this.world.draw(polygons, { scale, side: plan.side, moves }, this.ghosts);
   }
 
   /**
@@ -168,7 +245,7 @@ export class Renderer {
   private settleScale(zoom: number) {
     const most = Math.min(
       this.options.mostScale ?? 12,
-      Math.floor(this.gl.getParameter(this.gl.MAX_TEXTURE_SIZE) / 400),
+      Math.floor(this.gl.getParameter(this.gl.MAX_TEXTURE_SIZE) / 512),
     );
     const scale = Math.max(2, Math.min(most, Math.ceil(zoom * 1.5 - 0.05)));
     const wanted = this.scaleWanted;

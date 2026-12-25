@@ -1,3 +1,4 @@
+#include "host.h"
 #include <globaldefs.h>
 #include "std_library_functions.h"
 #include "NitroSDK/Matrix.h"
@@ -659,6 +660,7 @@ extern "C" ARM int OpenDQVCScreen_ov004_02157db8(void* menu) {
     ((Struct_ov004_02157db8_4*)data_ov004_021707e0)->unknown_2f_ = (var18 & 1) ? 1 : 0;
     SetGlobalFlags_020466e4((unsigned int*)func_020d6c00(), 0xf);
 
+    host_shop(dqvcBlock);
     short* entryItemId = (short*)(dqvcBlock + 4);
     for (int i = 0; i < 6; ) {
         if (*entryItemId > 0) {

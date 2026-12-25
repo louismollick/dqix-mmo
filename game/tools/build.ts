@@ -14,10 +14,11 @@ import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { cpus } from "node:os";
 import { join, relative } from "node:path";
-import { adapter, adapterName, lost, missingFunction } from "./adapters.ts";
+import { adapter, adapterName, lost } from "./adapters.ts";
 import { type ModuleConfig, readConfig } from "./config.ts";
 
 import { overlayCalls } from "./overlays.ts";
+import { clearedPointer } from "./pointers.ts";
 import { REWRITE_TARGETS, rewrite } from "./rewrite.ts";
 import { changeImports, type FuncSym, readObject, type Sig, writeDsObject } from "./wasmobj.ts";
 
@@ -72,9 +73,7 @@ const FLAGS = [
   `-I${GAME}/host`,
   "-include",
   `${GAME}/host/compat.h`,
-  ...(CHECKED
-    ? ["-fsanitize=shift-exponent,integer-divide-by-zero,alignment", "-fno-sanitize-recover=none"]
-    : []),
+  ...(CHECKED ? ["-fsanitize=shift-exponent,integer-divide-by-zero,alignment", "-fsanitize-trap=all"] : []),
 ];
 
 function filesUnder(dir: string, ends: RegExp): string[] {
@@ -160,9 +159,11 @@ function link(objects: Map<string, string>, config: ModuleConfig[]) {
   const symbolsOf = new Map<string, FuncSym[]>();
   const weak = new Set<string>();
   const twice: string[] = [];
+  const compiled = new Map<string, ReturnType<typeof readObject>>();
   const inits = new Map<string, string[]>();
   for (const [source, o] of objects) {
     const symbols = readObject(readFileSync(o));
+    compiled.set(source, symbols);
     if (symbols.ctors.length) inits.set(source, symbols.ctors);
     symbolsOf.set(source, symbols.funcs);
     for (const f of symbols.funcs) {
@@ -191,12 +192,9 @@ function link(objects: Map<string, string>, config: ModuleConfig[]) {
   const wrong: string[] = [];
   const adapters = new Map<string, string>();
   for (const [name, uses] of used) {
-    // Not decompiled (the DS's wireless and its video player): stops the game if it is ever called.
     const sig = uses[0]?.sig;
     if (!sig || funcs.has(name) || name.startsWith("host_") || name === "__wasm_call_ctors") continue;
     missing.push(`${name}\t${sig}\t${uses.length}\t${uses[0]?.source}`);
-    funcs.set(name, { sig, source: "nothing" });
-    adapters.set(name, missingFunction(name, sig));
   }
   const doubtful = overlayCalls(symbolsOf, config);
   const renames = new Map<string, Map<string, string>>();
@@ -217,8 +215,7 @@ function link(objects: Map<string, string>, config: ModuleConfig[]) {
       const what = lost(def.sig, u.sig);
       if (what) wrong.push(`${what}\t${name}\t${def.sig} in ${def.source}\t${u.sig} in ${u.source}`);
       const to = adapterName(name, u.sig, overlay);
-      if (!adapters.has(to))
-        adapters.set(to, adapter(name, def.sig, u.sig, { isMissing: def.source === "nothing", overlay }));
+      if (!adapters.has(to)) adapters.set(to, adapter(name, def.sig, u.sig, { overlay }));
       const list = renames.get(u.source) ?? new Map<string, string>();
       renames.set(u.source, list.set(name, to));
     }
@@ -245,15 +242,20 @@ function link(objects: Map<string, string>, config: ModuleConfig[]) {
 
   // Data at its original address; and the functions the original's tables point at.
   const symbols = new Map<string, number>();
+  const modules = new Map(config.map((m) => [m.name, m]));
   const functionAt = new Map<string, string>();
   for (const m of config)
     for (const s of m.symbols) {
-      if (s.kind === "function") functionAt.set(`${m.name}:${s.addr}`, s.name);
-      else if (!symbols.has(s.name) && !s.name.startsWith(".p__sinit")) symbols.set(s.name, s.addr);
+      if (s.kind === "function") {
+        functionAt.set(`${m.name}:${s.addr}`, s.name);
+        // A stored Thumb pointer has its low bit set, unlike the symbol address.
+        if (s.thumb) functionAt.set(`${m.name}:${s.addr + 1}`, s.name);
+      } else if (!symbols.has(s.name) && !s.name.startsWith(".p__sinit")) symbols.set(s.name, s.addr);
     }
   const functions: { name: string; sig: Sig }[] = [];
   const index = new Map<string, number>();
-  const unknown = new Set<string>();
+  const unknown: string[] = [];
+  const cleared: string[] = [];
   const fixups: Record<string, [number, number][]> = {};
   for (const m of config) {
     const list: [number, number][] = [];
@@ -272,14 +274,24 @@ function link(objects: Map<string, string>, config: ModuleConfig[]) {
     for (const p of m.pointers) {
       if (p.isCall || inCode(p.from)) continue;
       const name = functionAt.get(`${p.module}:${p.to}`);
+      const slot = `${m.name}:${p.from.toString(16)} -> ${p.module}:${p.to.toString(16)}`;
       if (name === undefined) {
         if (p.module.includes(",") && p.module.split(",").some((o) => functionAt.has(`${o}:${p.to}`)))
           throw new Error(`${m.name}: which overlay's function does ${p.from.toString(16)} point at?`);
+        // A code section can also contain named data, e.g. in overlay 29.
+        const target = modules.get(p.module);
+        if (
+          target?.sections.some((s) => s.code && p.to >= s.start && p.to < s.end) &&
+          !target.symbols.some((s) => s.addr === p.to && s.kind === "data")
+        )
+          unknown.push(`${slot} (no function symbol)`);
         continue;
       }
       const def = funcs.get(name);
       if (!def) {
-        unknown.add(name);
+        const reason = clearedPointer(m.name, p, name, { compiled, symbols, usedData });
+        if (reason) cleared.push(`${slot} ${name}\t${reason}`);
+        else unknown.push(`${slot} ${name}`);
         list.push([p.from, -1]);
         continue;
       }
@@ -311,10 +323,14 @@ function link(objects: Map<string, string>, config: ModuleConfig[]) {
   const missingData = [...usedData].filter((n) => !dataDefs.has(n) && !symbols.has(n));
   writeFileSync(join(OUT, "missing-data.txt"), missingData.sort().join("\n"));
   writeFileSync(join(OUT, "inits.txt"), [...inits].map(([s, c]) => `${s}\t${c.join(",")}`).join("\n"));
-  writeFileSync(join(OUT, "unknown-pointers.txt"), [...unknown].sort().join("\n"));
+  writeFileSync(join(OUT, "cleared-pointers.txt"), cleared.join("\n"));
+  writeFileSync(join(OUT, "unknown-pointers.txt"), unknown.join("\n"));
   console.log(
-    `${funcs.size} functions, ${symbols.size} original data symbols; ${adapters.size} adapters, ${missing.length} missing functions, ${missingData.length} missing data, ${unknown.size} table entries without code`,
+    `${funcs.size} functions, ${symbols.size} original data symbols; ${adapters.size} adapters, ${missing.length} missing functions, ${missingData.length} missing data, ${cleared.length} cleared table entries, ${unknown.length} unknown pointers`,
   );
+
+  if (missing.length || missingData.length || unknown.length)
+    throw new Error(`Unresolved game symbols:\n${[...missing, ...missingData, ...unknown].join("\n")}`);
 
   const rsp = join(OUT, "objects.rsp");
   writeFileSync(rsp, [join(OUT, "ds.o"), join(OUT, "adapters.o"), ...objects.values()].join("\n"));
@@ -324,7 +340,6 @@ function link(objects: Map<string, string>, config: ModuleConfig[]) {
     join(LLVM, "wasm-ld"),
     [
       "--no-entry",
-      "--allow-undefined",
       "--allow-multiple-definition",
       "--export-table",
       "--growable-table",
@@ -340,7 +355,22 @@ function link(objects: Map<string, string>, config: ModuleConfig[]) {
       "--export=gSaveMemory",
       "--export=gDrawn",
       "--export=gDrawnCount",
+      "--export=DrawnHero",
       "--export=gMovie",
+      "--export=write_portable",
+      "--export=inn_book",
+      "--export=inn_card",
+      "--export=inn_receive",
+      "--export=inn_credit",
+      "--export=party_progress",
+      "--export=party_progress_size",
+      "--export=party_return",
+      "--export=party_field_ready",
+      "--export=party_ready",
+      "--export=party_join",
+      "--export=party_pending",
+      "--export=party_suspend",
+      "--export=party_record",
       ...(DEBUG ? ["--export-all"] : []), // so a test can call any function
       ...REWRITE_TARGETS.map((f) => `--export=${f}`),
       `@${rsp}`,

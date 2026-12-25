@@ -1,8 +1,12 @@
+import type { Origin } from "./art.ts";
+import type { Opening } from "./messages.ts";
 /**
  * What the game shows at one moment, in the terms the game itself draws in:
  * the memory of the DS's two 2D chips, its textures, and the commands for its
  * 3D chip. The server never turns it into pixels; the client does.
  */
+
+import type { PartyVitals } from "./vitals.ts";
 
 /** The pieces of the DS's memory that make a picture: [address, length]. */
 export const REGIONS = [
@@ -20,17 +24,28 @@ export const REGIONS = [
   [0x07000000, 0x800], // sprite lists
 ] as const;
 
+/** How many words follow each command; the others are not commands. */
+export const COMMAND_WORDS: Record<number, number> = {
+  16: 1, 17: 0, 18: 1, 19: 1, 20: 1, 21: 0, 22: 16, 23: 12, 24: 16, 25: 12, 26: 9, 27: 3, 28: 3,
+  32: 1, 33: 1, 34: 1, 35: 2, 36: 1, 37: 1, 38: 1, 39: 1, 40: 1, 41: 1, 42: 1, 43: 1,
+  48: 1, 49: 1, 50: 1, 51: 1, 52: 32, 64: 1, 65: 0, 80: 1, 96: 1, 112: 3, 113: 2, 114: 1,
+}; // biome-ignore format: a table
+
 /** Our own 3D command: draw the list of commands at an address, of so many bytes. */
 export const DRAW_FROM_MEMORY = 0xf0;
 
 /** What the game is doing, for the client to lay its two screens out on one. */
 export type Scene = {
+  skip?: Opening;
+  /** Command range for a field portrait. No image goes back to the server. */
+  hero?: [begin: number, end: number];
   /** The parts of the program in memory (overlay numbers), such as BATTLE. */
   overlays: number[];
   /** The map's file name, such as "M01M12". */
   map: string;
   /** The place's number; 0 before a game is running (the title, a new game). */
   place: number;
+  vitals?: PartyVitals | null;
 };
 
 export const OVERLAY = { BATTLE: 0, CUTSCENE: 1, ALCHEMY: 6, KEYBOARD: 21 } as const;
@@ -54,6 +69,7 @@ export type Picture = {
   lists: Map<number, Uint8Array>;
   scene: Scene;
   movie: Movie | null;
+  origins?: Origin[];
 };
 
 /** What comes before the bytes in a packed picture: all but the memory, whose sizes are known. */
@@ -62,17 +78,19 @@ type Contents = {
   lists: [address: number, length: number][];
   scene: Scene;
   movie: Movie | null;
+  origins?: Origin[];
 };
 
 const padded = (length: number) => (length + 3) & ~3;
 
 /** A picture as bytes: [length of the JSON][JSON][memory][drawing][lists], each a multiple of 4 long. */
-export function packPicture({ memory, drawing, lists, scene, movie }: Picture): Uint8Array {
+export function packPicture({ memory, drawing, lists, scene, movie, origins }: Picture): Uint8Array {
   const contents: Contents = {
     drawing: drawing.length,
     lists: [...lists].map(([address, list]) => [address, list.length]),
     scene,
     movie,
+    ...(origins && { origins }),
   };
   const json = new TextEncoder().encode(JSON.stringify(contents));
   const drawn = new Uint8Array(drawing.buffer, drawing.byteOffset, drawing.byteLength);
@@ -105,5 +123,6 @@ export function unpackPicture(bytes: Uint8Array): Picture {
     lists: new Map(contents.lists.map(([address, size]) => [address, next(size)])),
     scene: contents.scene,
     movie: contents.movie,
+    ...(contents.origins && { origins: contents.origins }),
   };
 }

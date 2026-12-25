@@ -1,3 +1,4 @@
+#include "host.h"
 #include <globaldefs.h>
 
 struct TextWindow_0204e1c8 {
@@ -19,6 +20,8 @@ extern "C" ARM void DrawTextWindowTile_0204e1c8(TextWindow_0204e1c8* textWindow,
     if (tile == NULL) {
         return;
     }
+    if (width == 8 && height == 8 && oddPixelMask == 0xf0 && evenPixelMask == 15)
+        host_window_tile(textWindow, tile, left, y, 1);
     short windowWidth = textWindow->width_a8_;
     short windowHeight = textWindow->height_aa_;
     for (i = 0; i < height; i++) {

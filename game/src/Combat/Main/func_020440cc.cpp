@@ -1,3 +1,4 @@
+#include "host.h"
 #include <globaldefs.h>
 #include "GameState/GameState.h"
 #include "Resource/MessageSystem.h"
@@ -24,7 +25,9 @@ ARM int MessageWindow_02021b84::func_020440cc() {
         if (isShaking_19c0_) return 0;
     }
     unsigned short var0 = 0x403;
-    int var1 = 0;
+    // A verified scene skip dismisses only text. Choice lists (state 6)
+    // and the rest of the game still see no buttons or touches.
+    int var1 = gInput.advanceDialogue && messageState_9a0_ <= 3;
     if (unknown_19bf_) var0 |= 0x200;
     if (unknown_19cf_) var0 |= 0x100;
     if (g_keyManager.TestKeysPressed(var0)) var1 = 1;

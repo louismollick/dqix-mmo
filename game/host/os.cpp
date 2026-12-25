@@ -82,6 +82,41 @@ void DeliverReplies()
         interrupt(HandleCommandReceivedFromArm7);
 }
 
+// The only scanline callbacks are after the picture, in this order.
+// Keep them in the game's memory so a restored game resumes its uploads.
+struct LineAlarm
+{
+    void (*run)(void*);
+    void* userdata;
+};
+static LineAlarm* lineAlarms[3];
+
+extern "C" void func_020c949c(LineAlarm* alarm)
+{
+    for (LineAlarm*& each : lineAlarms)
+        if (each == alarm) each = NULL;
+}
+extern "C" void ZeroInitializeVCounterAlarm_020c93bc(LineAlarm* alarm) { func_020c949c(alarm); }
+
+extern "C" void SetRepeatingVCounterAlarm_020c93d0(LineAlarm* alarm, int line, int, void (*run)(void*), void* userdata)
+{
+    *alarm = { run, userdata };
+    switch (line)
+    {
+        case 192: lineAlarms[0] = alarm; break; // staged textures and dialogue
+        case 215: lineAlarms[1] = alarm; break; // staff roll
+        case 225: lineAlarms[2] = alarm; break; // loading indicator
+        default: host_halt(7);
+    }
+    EnableSpecificInterrupts(IRQ_MASK_LCD_VCOUNTER_MATCH);
+}
+
+static void runLineAlarms()
+{
+    for (LineAlarm* alarm : lineAlarms)
+        if (alarm) alarm->run(alarm->userdata);
+}
+
 /**
  * "Wait for an interrupt": the idle context runs this whenever every other
  * one waits. Time jumps to the next alarm or frame.
@@ -103,7 +138,9 @@ extern "C" void WaitForInterrupt_020c9bf0(void)
         gHost.nextVBlank += CYCLES_PER_FRAME;
         VBLANK_COUNT = VBLANK_COUNT + 1;
         ReadInput();
+        UpdateParty();
         if (takes(IRQ_MASK_LCD_VBLANK)) interrupt(gDTCMData_027e0000.interruptProcTable[0]);
+        if (takes(IRQ_MASK_LCD_VCOUNTER_MATCH)) interrupt(runLineAlarms);
     }
     gHost.interruptState = state;
 }
@@ -205,3 +242,24 @@ extern "C" void DestroyArrayElements_0200ef44(char* array, unsigned int count, u
 }
 extern "C" void __cxa_pure_virtual() { host_halt(3); }
 extern "C" int __cxa_atexit(void (*)(void*), void*, void*) { return 0; }
+
+// Each instance owns its entire lifetime. Exit must stop only this game.
+extern "C" { void* __dso_handle; }
+extern "C" __attribute__((noreturn)) void ExitProgram_0200159c(int code) {
+    host_halt(0x200 | (code & 255));
+}
+
+// The three standard streams use the ARM debugger console. There is no debugger
+// attached here. Report an I/O error with zero bytes transferred. In particular,
+// a buffered FlushStream must be able to call the writer and handle its error.
+extern "C" int func_0200d8cc(int, void*, unsigned int* count)
+{
+    *count = 0;
+    return -1;
+}
+extern "C" int func_0200d91c(int, const void*, unsigned int* count)
+{
+    *count = 0;
+    return -1;
+}
+extern "C" int func_0200d950() { return 0; } // close has no resources to release

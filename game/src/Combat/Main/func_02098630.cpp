@@ -35,18 +35,10 @@ struct Struct_02097cac_2
     int unknown_1b74_;
 };
 
-struct Struct_02098630_2
-{
-    int unknown_0_;
-    int unknown_4_;
-    int unknown_8_;
-    int unknown_c_;
-};
-
 extern "C" int func_02098a84(Struct_02097cac_2*);
 extern "C" Struct_02098630* func_02098834(Struct_02098630*, Struct_02098630*);
 extern "C" void func_020989cc(Struct_02097cac_2*);
-extern "C" int GetCurrentDate_020cf0fc(int);
+unsigned int ReadHostDate(unsigned int date[4]);
 
 // USA: func_02098630
 extern "C" ARM int func_02098630(Struct_02097cac_2* arg0, Struct_02098630* arg1, int arg2, int arg3)
@@ -76,13 +68,11 @@ extern "C" ARM int func_02098630(Struct_02097cac_2* arg0, Struct_02098630* arg1,
     var4->unknown_10_0_ = 2;
     var4->unknown_f_6_ = 1;
     var4->unknown_10_2_ = arg0->unknown_1b34_;
-    Struct_02098630_2 var5;
-    if (GetCurrentDate_020cf0fc((int)&var5) == 0)
-    {
-        arg0->unknown_0_[var1].unknown_b_0_ = (unsigned char)var5.unknown_0_;
-        arg0->unknown_0_[var1].unknown_d_7_ = var5.unknown_4_;
-        arg0->unknown_0_[var1].unknown_e_3_ = var5.unknown_8_;
-    }
+    unsigned int date[4];
+    ReadHostDate(date);
+    var4->unknown_b_0_ = date[0];
+    var4->unknown_d_7_ = date[1];
+    var4->unknown_e_3_ = date[2];
     if (arg3)
         func_020989cc(arg0);
     unsigned int var6 = var4->unknown_10_2_;

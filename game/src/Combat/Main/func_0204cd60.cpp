@@ -1,4 +1,5 @@
 #include <globaldefs.h>
+#include "Resource/MessageGlyphSlot.h"
 #include <std_library_functions.h>
 #include <NitroSDK/BGBases.h>
 
@@ -35,18 +36,10 @@ struct Struct_0204cd60 {
     signed char unknown_db_[4];
 };
 
-struct Struct_0204cd60_2 {
-    int unknown_0_;
-    char unknown_4_;
-    signed char unknown_5_0_ : 6;
-    signed char unknown_5_6_ : 2;
-    char unknown_6_[2];
-};
-
 extern "C" void* __clear(void* arg0, int arg1);
 extern "C" int func_020420e8(char* arg0, int arg1);
 extern "C" int FindFontGlyphIndex_020424e4(int text, int font);
-extern "C" Struct_0204cd60_2* GetFontGlyph_020425b4(int glyphIndex, int font);
+extern "C" FontGlyph_020420e8* GetFontGlyph_020425b4(int glyphIndex, int font);
 extern "C" int GetFontKerning_020425e4(int previousGlyphIndex, int glyphIndex, int font);
 extern "C" void FillTextWindowRect_0204cc68(Struct_0204cd60* textWindow, int colorIndex, short left, short top, short right, short bottom);
 extern "C" void FillTextWindowRect_0204f914(Struct_0204cd60* textWindow, int colorIndex, short left, short top, short right, short bottom);
@@ -54,7 +47,7 @@ extern "C" void DrawTextWindowCorners_0204ea5c(Struct_0204cd60* textWindow);
 extern "C" void DrawTextWindowFrame_0204ecb4(Struct_0204cd60* textWindow, int tileX, int tileY, int width, int height, signed char* margins);
 extern "C" int ParseTextTag_0204fc40(void* textWindow, char** readPosition, char* keyword, short* values, int valueCount);
 extern "C" void DrawTextWindowHorizontalLine_0204f3bc(Struct_0204cd60* textWindow, int y);
-extern "C" void func_0204df9c(Struct_0204cd60* arg0, Struct_0204cd60_2* arg1, int arg2, int arg3, int arg4, int arg5);
+extern "C" void func_0204df9c(Struct_0204cd60* arg0, FontGlyph_020420e8* arg1, short arg2, short arg3, unsigned char arg4, unsigned char arg5);
 extern "C" void func_0204fae8(Struct_0204cd60* arg0);
 extern "C" void DrawTextWindowCursorMark_0204fa0c(Struct_0204cd60* textWindow, short x, short y);
 
@@ -111,7 +104,7 @@ extern "C" ARM void func_0204cd60(Struct_0204cd60* arg0, char* arg1, short arg2,
     short var7;
     unsigned char* var8;
     short var9;
-    Struct_0204cd60_2* var10;
+    FontGlyph_020420e8* var10;
     unsigned char var11;
     int var12;
     int var13;
@@ -416,8 +409,8 @@ extern "C" ARM void func_0204cd60(Struct_0204cd60* arg0, char* arg1, short arg2,
             var4 += GetFontKerning_020425e4(var11, var12, arg3);
             func_0204df9c(arg0, var10, var4, var5, var38, arg3);
             var11 = var12;
-            var50 = (unsigned char)(var10->unknown_4_ + 1);
-            var52 += var10->unknown_5_0_;
+            var50 = (unsigned char)(var10->width_4_ + 1);
+            var52 += var10->codeLength_5_0_;
         } else {
             if (var51 != ' ') {
                 func_0204df9c(arg0, GetFontGlyph_020425b4(0, arg3), var4, var5, var38, arg3);

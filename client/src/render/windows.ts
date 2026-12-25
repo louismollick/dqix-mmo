@@ -169,6 +169,7 @@ export const MOVES = { BACKGROUNDS: 1, SPRITES: 2 } as const;
 
 /** What the 2D over the world is made of. */
 export type FlatParts = {
+  moved: Box[];
   /** Per cell, which of its pixels move (see MOVES). */
   moves: Uint8Array;
   /** Cells outside the scene that aren't dark: a menu's own background. */
@@ -179,7 +180,7 @@ export type FlatParts = {
 
 /** Finds the windows in the 2D picture that has the 3D as one of its layers. */
 export function findFlatParts(picture: FlatPicture, world: WorldParts): FlatParts {
-  const parts: FlatParts = { moves: new Uint8Array(CELLS), background: 0, windows: 0 };
+  const parts: FlatParts = { moved: [], moves: new Uint8Array(CELLS), background: 0, windows: 0 };
   const groups = [new Uint8Array(CELLS), new Uint8Array(CELLS)] as const;
   let isAny = false;
   for (let cell = 0; cell < CELLS; cell++) {
@@ -240,6 +241,7 @@ export function findFlatParts(picture: FlatPicture, world: WorldParts): FlatPart
       const goesAlong = (isSmall && isBeside(pixels, world.moved)) || (g === 1 && beside(isSmall ? 3 : 1));
       if (!isWindow && !goesAlong) continue;
       parts.windows += cells.length;
+      if (isWindow) parts.moved.push(pixels);
       for (const c of cells) parts.moves[c] = (parts.moves[c] ?? 0) | mark;
     }
   });

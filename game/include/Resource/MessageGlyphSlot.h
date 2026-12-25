@@ -8,7 +8,7 @@ struct FontGlyph_020420e8 {
     signed char codeLength_5_0_ : 6;
     signed char unknown_5_6_ : 1;
     signed char unknown_5_7_ : 1;
-    char unknown_6_[2];
+    short sheetX_6_;
 };
 
 

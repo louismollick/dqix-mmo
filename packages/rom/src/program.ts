@@ -3,6 +3,7 @@
  * memories beside the CPU and the overlays, decompressed. Only the server
  * uses it, for the data tables the C++ refers to.
  */
+import { backwards } from "./backwards.ts";
 import { type Rom, view } from "./rom.ts";
 
 export type Module = {
@@ -14,36 +15,6 @@ export type Module = {
   /** The static initializer table (addresses), empty outside overlays. */
   ctors: { start: number; end: number };
 };
-
-/** Nintendo's code compression: LZ from the end of the block to its start. */
-export function unpackCode(packed: Uint8Array): Uint8Array {
-  const v = view(packed);
-  const extra = v.getUint32(packed.length - 4, true);
-  if (extra === 0) return packed;
-  const info = v.getUint32(packed.length - 8, true);
-  const stop = packed.length - (info & 0xffffff);
-  const out = new Uint8Array(packed.length + extra);
-  out.set(packed);
-  let from = packed.length - (info >>> 24);
-  let to = out.length;
-  const next = () => out[--from] ?? 0;
-  while (from > stop) {
-    const flags = next();
-    for (let bit = 0x80; bit && from > stop; bit >>= 1) {
-      if (!(flags & bit)) {
-        out[--to] = next();
-        continue;
-      }
-      const pair = (next() << 8) | next();
-      const distance = (pair & 0xfff) + 3;
-      for (let n = (pair >> 12) + 3; n > 0; n--) {
-        to--;
-        out[to] = out[to + distance] ?? 0;
-      }
-    }
-  }
-  return out;
-}
 
 const MAGIC = [0x21, 0x06, 0xc0, 0xde, 0xde, 0xc0, 0x06, 0x21];
 
@@ -59,7 +30,7 @@ export function readProgram(rom: Rom): Module[] {
   const packedEnd = view(main).getUint32(params + 0x14, true);
   if (packedEnd) {
     const n = packedEnd - base;
-    const head = unpackCode(main.subarray(0, n));
+    const head = backwards(main.subarray(0, n));
     const whole = new Uint8Array(head.length + main.length - n);
     whole.set(head);
     whole.set(main.subarray(n), head.length);
@@ -93,7 +64,7 @@ export function readProgram(rom: Rom): Module[] {
     modules.push({
       name: `ov${String(w(0)).padStart(3, "0")}`,
       base: w(1),
-      bytes: (isPacked ? unpackCode(packed.slice(0, w(7) & 0xffffff)) : packed).slice(0, w(2)),
+      bytes: (isPacked ? backwards(packed.slice(0, w(7) & 0xffffff)) : packed).slice(0, w(2)),
       bssSize: w(3),
       ctors: { start: w(4), end: w(5) },
     });

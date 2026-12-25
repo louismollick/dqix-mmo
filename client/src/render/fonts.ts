@@ -2,7 +2,9 @@
  * The game's two fonts, from the player's ROM: letters of one bit a dot, 12 rows high. They are what the
  * letters in a picture are recognised by (letters.ts).
  */
-export const ROWS = 12;
+import { readFont } from "@dqix/rom/glyph";
+
+export { ROWS } from "@dqix/rom/glyph";
 
 export type Glyph = {
   /** The character it stands for, or "" for one no other font has (the game's own signs). */
@@ -26,35 +28,8 @@ export type GameFont = {
   family: string;
 };
 
-/** Reads one font's letters from its two files. */
 export function readGlyphs(table: Uint8Array, sheet: Uint8Array): Glyph[] {
-  const t = new DataView(table.buffer, table.byteOffset, table.byteLength);
-  const s = new DataView(sheet.buffer, sheet.byteOffset, sheet.byteLength);
-  const count = t.getUint32(4, true);
-  const list = t.getUint32(16, true);
-  const stride = s.getUint16(4, true) >> 3;
-  const dots = s.getUint32(12, true);
-  return Array.from({ length: count }, (_, i): Glyph => {
-    const at = list + i * 8;
-    const nameAt = t.getUint32(at, true);
-    const name = String.fromCharCode(...table.subarray(nameAt, nameAt + (t.getUint8(at + 5) & 0x3f)));
-    const width = t.getInt8(at + 4);
-    const from = t.getInt16(at + 6, true);
-    const columns: number[] = [];
-    let ink = 0;
-    for (let x = from; x < from + width; x++) {
-      let column = 0;
-      for (let y = 0; y < ROWS; y++)
-        if (((sheet[dots + y * stride + (x >> 3)] ?? 0) >> (7 - (x & 7))) & 1) {
-          column |= 1 << y;
-          ink++;
-        }
-      columns.push(column);
-    }
-    const left = Math.max(0, columns.findIndex(Boolean));
-    while (columns.length && !columns[columns.length - 1]) columns.pop();
-    return { text: characterOf(name), code: name, width, columns: columns.slice(left), left, ink };
-  });
+  return readFont(table, sheet).map((glyph) => ({ ...glyph, text: characterOf(glyph.code) }));
 }
 
 /** The game's names for characters that have no letter of their own in it: "<'e>" is é, "<99>" is ”. */

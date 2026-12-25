@@ -1,4 +1,5 @@
 #include <globaldefs.h>
+#include "Resource/MessageGlyphSlot.h"
 #include "std_library_functions.h"
 #include "NitroSDK/Cache.h"
 
@@ -16,20 +17,15 @@ struct Canvas_020200c0_4 {
     unsigned char rectCount_8_;
 };
 
-struct Struct_0203bebc_4 {
-    int unknown_0_;
-    signed char unknown_4_;
-};
-
 extern "C" void InitCanvas_0205b20c(struct Canvas_020200c0_4* canvas);
 extern "C" void SetCanvasCharacterData_0205b220(void* canvas, int characterData);
 extern "C" void SetCanvasRects_0205b228(void* canvas, int rects, unsigned char rectCount);
 extern "C" void* GetMessageWindow_020421a0(void);
-extern "C" void* GetFontGlyph_020425b4(int glyphIndex, int font);
+extern "C" FontGlyph_020420e8* GetFontGlyph_020425b4(int glyphIndex, int font);
 extern "C" int GetFontKerning_020425e4(int previousGlyphIndex, int glyphIndex, int font);
 extern "C" int GetFontDefaultWidth_02042648(int font);
 extern "C" void LoadToSubObjVRAM(const void* data, unsigned int offset, unsigned int length);
-extern "C" void func_0205b36c(void* arg0, void* arg1, short arg2, int arg3, unsigned char arg4, unsigned char arg5);
+extern "C" void func_0205b36c(void* arg0, FontGlyph_020420e8* arg1, short arg2, short arg3, unsigned char arg4, unsigned char arg5);
 
 
 // USA: func_0203bebc
@@ -74,9 +70,9 @@ extern "C" ARM void func_0203bebc(void* arg0, void* arg1, void* arg2)
         var28 = *var30;
         if (var28 == 0) break;
         int var31 = var27;
-        struct Struct_0203bebc_4* var32 = (struct Struct_0203bebc_4*)GetFontGlyph_020425b4(var28, 0);
+        FontGlyph_020420e8* var32 = GetFontGlyph_020425b4(var28, 0);
         if (var32 != 0) {
-            var31 = var32->unknown_4_;
+            var31 = var32->width_4_;
             func_0205b36c(&var24, var32, (short)var25, 0, 0xf, 0);
         }
         int var33 = var25 + GetFontKerning_020425e4(var26, var28, 0);

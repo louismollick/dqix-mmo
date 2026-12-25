@@ -1,3 +1,4 @@
+#include "host.h"
 #include <globaldefs.h>
 #include "GameState/GameState.h"
 #include "std_library_functions.h"
@@ -38,7 +39,6 @@ extern "C" int GetLocalWirelessLinkState_0202d6a8();
 extern "C" int func_0202d8e8();
 extern "C" void func_0202db64(int, int, int);
 extern "C" void func_0202bc00(LocalWireless_0202b2f0*, int);
-extern "C" void func_0202bf40(LocalWireless_0202b2f0*);
 extern "C" void func_0202c04c(LocalWireless_0202b2f0*);
 extern "C" int IsNotLocalWirelessGuest_0202c508(LocalWireless_0202b2f0*);
 extern "C" unsigned short GetConnectedConsoleMask_0202bc8c(LocalWireless_0202b2f0*);
@@ -95,12 +95,8 @@ extern "C" ARM void func_0202b2f0(LocalWireless_0202b2f0* arg0) {
         func_0202c478(arg0);
         break;
     case 5:
-        func_0202bc00(arg0, 1);
-        func_0202bf40(arg0);
-        func_0202c04c(arg0);
-        break;
     case 6:
-        func_0202bf40(arg0);
+        ExchangePartyRecords((unsigned char*)arg0);
         func_0202c04c(arg0);
         break;
     }

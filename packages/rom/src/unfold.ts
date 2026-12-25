@@ -9,32 +9,57 @@ import { view } from "./rom.ts";
  * What is in a file, by members: each unpacks itself when called, and gives its parts with nothing packed any
  * more. The order is always the same. A file that isn't an archive is its own only member.
  */
-export function unfold(file: Uint8Array): (() => Uint8Array[])[] {
-  return (membersOf(file) ?? [file]).map((member) => () => {
+export function unfold(
+  file: Uint8Array,
+  locate?: (
+    member: number,
+    part: number,
+    packedAt: number | null,
+    offset: number,
+    decodedOffset?: number,
+  ) => void,
+): (() => Uint8Array[])[] {
+  return (membersOf(file) ?? [file]).map((member, index) => () => {
     const parts: Uint8Array[] = [];
-    take(typeof member === "function" ? member() : member, parts);
+    const root = member instanceof Uint8Array ? member : member.open();
+    const unpacked = new Map<ArrayBufferLike, Uint8Array>();
+    take(root, parts, locate && ((src, dst) => unpacked.set(dst.buffer, src)));
+    if (locate)
+      parts.forEach((data, part) => {
+        // NARC entries are views. For a BIOS-compressed entry, locate the
+        // header in its parent and the part in the decoded buffer.
+        const packed = unpacked.get(data.buffer);
+        const source = packed ?? data;
+        const lz = packed && data.byteOffset;
+        if (!(member instanceof Uint8Array) && source.buffer === root.buffer)
+          locate(index, part, member.start, source.byteOffset - root.byteOffset, lz);
+        if (source.buffer === file.buffer) locate(index, part, null, source.byteOffset - file.byteOffset, lz);
+      });
     return parts;
   });
 }
 
-type Member = Uint8Array | (() => Uint8Array);
+type Member = Uint8Array | { start: number; open: () => Uint8Array };
 
 function membersOf(data: Uint8Array): Member[] | undefined {
   const tag = data.length < 4 ? 0 : view(data).getUint32(0, true);
   return tag === 0x4352414e ? narc(data) : tag === 0x32435047 ? gpc(data) : undefined;
 }
 
-function take(data: Uint8Array, parts: Uint8Array[]) {
+function take(data: Uint8Array, parts: Uint8Array[], decoded?: (src: Uint8Array, dst: Uint8Array) => void) {
   if (data.length < 4) return;
   const inside = membersOf(data);
   if (inside) {
-    for (const member of inside) take(typeof member === "function" ? member() : member, parts);
+    for (const member of inside) take(member instanceof Uint8Array ? member : member.open(), parts, decoded);
     return;
   }
   const tag = view(data).getUint32(0, true);
-  const unpacked = (tag & 0xff) === 0x10 && unpackBios(data, tag >>> 8);
-  if (unpacked) take(unpacked, parts);
-  else parts.push(data);
+  const unpacked =
+    (tag & 0xff) === 0x10 && tag >>> 8 >= 4 && tag >>> 8 <= 1 << 21 && unpackBios(data, tag >>> 8);
+  if (unpacked) {
+    decoded?.(data, unpacked);
+    take(unpacked, parts, decoded);
+  } else parts.push(data);
 }
 
 /** The usual archive of DS games: sections FATB (where each file is), FNTB (names) and FIMG (the files). */
@@ -63,7 +88,7 @@ function gpc(data: Uint8Array): Member[] {
   return Array.from({ length: count }, (_, i) => {
     const start = files + (l.getUint32(i * 12 + 4, true) & 0xffffff) * 4;
     const file = data.subarray(start, start + (l.getUint32(i * 12 + 8, true) & 0xffffff));
-    return () => (isPlain ? undefined : unpack(file)) ?? file;
+    return isPlain ? file : { start, open: () => unpack(file) ?? file };
   });
 }
 
@@ -71,25 +96,26 @@ function gpc(data: Uint8Array): Member[] {
 function unpack(data: Uint8Array): Uint8Array | undefined {
   if (data.length < 4) return undefined;
   const head = view(data).getUint32(0, true);
-  const out = new Uint8Array(head >>> 3);
+  const length = head >>> 3;
+  if (length > 1 << 24) return;
   const from = data.subarray(4);
   switch (head & 7) {
     case 0:
-      return from.subarray(0, out.length);
+      return from.subarray(0, length);
     case 1:
-      return unpackLong(from, out);
+      return unpackBios(data, length);
     case 2:
     case 3:
-      return unpackHuffman(from, out, 1 << (head & 7));
+      return unpackHuffman(from, new Uint8Array(length), 1 << (head & 7));
     case 4:
-      return unpackRuns(from, out);
+      return unpackRuns(from, new Uint8Array(length));
   }
   return undefined;
 }
 
 /** LZ77 as the DS's own BIOS has it; undefined if it isn't that after all. */
 function unpackBios(data: Uint8Array, length: number): Uint8Array | undefined {
-  if (length < 16 || length > 1 << 21) return undefined;
+  if (length > 1 << 24) return undefined;
   const out = new Uint8Array(length);
   let at = 4;
   let to = 0;
@@ -101,43 +127,12 @@ function unpackBios(data: Uint8Array, length: number): Uint8Array | undefined {
         out[to++] = data[at++] ?? 0;
         continue;
       }
+      if (at + 2 > data.length) return undefined;
       const [a = 0, b = 0] = [data[at], data[at + 1]];
       at += 2;
       const distance = (((a & 15) << 8) | b) + 1;
       if (distance > to) return undefined;
       for (let left = Math.min((a >> 4) + 3, length - to); left > 0; left--, to++)
-        out[to] = out[to - distance] ?? 0;
-    }
-  }
-  return out;
-}
-
-/** LZ77 with copies up to 65,808 bytes long. */
-function unpackLong(data: Uint8Array, out: Uint8Array): Uint8Array {
-  let at = 0;
-  let to = 0;
-  const next = () => data[at++] ?? 0;
-  while (to < out.length && at < data.length) {
-    let flags = next();
-    for (let i = 0; i < 8 && to < out.length; i++, flags <<= 1) {
-      if (!(flags & 0x80)) {
-        out[to++] = next();
-        continue;
-      }
-      const a = next();
-      let length = (a >> 4) + 1;
-      let high = a;
-      if (a >> 4 === 0) {
-        const b = next();
-        length = (((a & 15) << 4) | (b >> 4)) + 0x11;
-        high = b;
-      } else if (a >> 4 === 1) {
-        const [b, c] = [next(), next()];
-        length = (((a & 15) << 12) | (b << 4) | (c >> 4)) + 0x111;
-        high = c;
-      }
-      const distance = (((high & 15) << 8) | next()) + 1;
-      for (let left = Math.min(length, out.length - to); left > 0; left--, to++)
         out[to] = out[to - distance] ?? 0;
     }
   }

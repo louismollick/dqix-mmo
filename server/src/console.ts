@@ -5,12 +5,20 @@
  * frame, 60 times a second.
  */
 import { createHash } from "node:crypto";
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
+import { faces, GLYPH_SIZE, glyphOrigin, ROWS, readFont } from "@dqix/rom/glyph";
+import { PALETTE_ORIGIN, PALETTES } from "@dqix/rom/palettes";
 import { type Module, readProgram } from "@dqix/rom/program";
 import { latin1, Rom } from "@dqix/rom/rom";
 import { Loader } from "@dqix/sound/load";
+import { border, letter, WINDOW_TILES } from "@dqix/wire/tiles";
+import { readMap } from "./collection.ts";
+import { Origins } from "./origins.ts";
+import { hasQuickSave, keepsRoster, resumeSlot, SLOT, storable, summarize } from "./save.ts";
+import { readSales, type Sales, SHOP, shopWeek, stock } from "./shop.ts";
 import { Sound } from "./sound.ts";
+import { readVitals } from "./vitals.ts";
 
 /** The build's list of where the original data points at functions: [address, index in ds_functions]. */
 type Build = { fixups: Record<string, [number, number][]>; functions: string[] };
@@ -18,7 +26,9 @@ type Build = { fixups: Record<string, [number, number][]>; functions: string[] }
 /** What all games share: the compiled code and the ROM. */
 export type Program = {
   /** Tells builds of the game apart. */
-  id: number;
+  version: string;
+  sales: Sales | null;
+  letters: string[];
   code: WebAssembly.Module;
   build: Build;
   rom: Rom;
@@ -27,19 +37,37 @@ export type Program = {
   sounds: Loader;
 };
 
-export function loadProgram(buildDir: string, romPath: string): Program {
+export function loadProgram(buildDir: string, romPath: string, shopPath = process.env.DQIX_SHOP): Program {
   const bytes = readFileSync(romPath);
   const rom = new Rom((offset, length) => bytes.subarray(offset, offset + length));
   const code = readFileSync(join(buildDir, "game.wasm"));
+  const shop = shopPath ? readFileSync(shopPath, "utf8") : null;
+  const manifest = readFileSync(join(buildDir, "game.json"));
+  // A checkpoint also contains suspended calls, pointers and the silent sound driver.
+  const hash = createHash("sha256").update("checkpoint-1").update(bytes).update(code).update(manifest);
+  if (shop !== null) hash.update("shop").update(shop);
+  for (const dir of ["server/src", "packages/sound/src", "packages/rom/src", "packages/wire/src"]) {
+    const source = join(import.meta.dir, "../..", dir);
+    for (const file of readdirSync(source)
+      .filter((f) => f.endsWith(".ts") && !f.endsWith(".test.ts"))
+      .sort())
+      hash.update(file).update(readFileSync(join(source, file)));
+  }
   return {
-    id: createHash("sha256").update(code).digest().readUint32LE(),
+    sales: shop === null ? null : readSales(shop),
+    letters: readFont(rom.file("data/pack_lv5/fi_me.bin"), rom.file("data/pack_lv5/fd_me.bin")).map(
+      (g) => g.code,
+    ),
+    version: hash.digest("hex"),
     code: new WebAssembly.Module(code),
-    build: JSON.parse(readFileSync(join(buildDir, "game.json"), "utf8")),
+    build: JSON.parse(manifest.toString("utf8")),
     rom,
     modules: readProgram(rom),
     sounds: new Loader(rom, false),
   };
 }
+
+export type Guest = { player: Console; greeting: boolean };
 
 type Exports = {
   memory: WebAssembly.Memory;
@@ -51,6 +79,21 @@ type Exports = {
   gDrawn: WebAssembly.Global<"i32">;
   gDrawnCount: WebAssembly.Global<"i32">;
   gMovie: WebAssembly.Global<"i32">;
+  DrawnHero(): number;
+  party_field_ready(): number;
+  write_portable(): number;
+  inn_book(): number;
+  inn_card(outgoing: number): number;
+  inn_receive(): number;
+  inn_credit(): void;
+  party_ready(joining: number): number;
+  party_join(slot: number, mask: number, joining: number): number;
+  party_pending(players: number): bigint;
+  party_suspend(pending: number, owner: number): void;
+  party_record(): number;
+  party_progress(): number;
+  party_progress_size(): number;
+  party_return(): void;
   run_context(context: number): void;
   asyncify_start_unwind(buffer: number): void;
   asyncify_stop_unwind(): void;
@@ -74,9 +117,12 @@ export const BUTTONS = {
 };
 
 /** The buttons held (a sum of BUTTONS) and the pen on the lower screen. */
-export type Input = { buttons: number; touch?: { x: number; y: number } | undefined };
+export type Input = { buttons: number; week?: number; touch?: { x: number; y: number } | undefined };
 
 export const SAVE_SIZE = 0x10000;
+
+/** Firmware order: English, French, German, Italian, Spanish. */
+export type Language = 1 | 2 | 3 | 4 | 5;
 
 /** The game's main thread, as the SDK keeps it. */
 const MAIN_CONTEXT = 0x021113d4;
@@ -92,16 +138,17 @@ const SLOT_STACK = 0x10000;
 // A state is the memory that isn't all zeros, in pieces of this size. Only
 // these ranges are ever used; the system never has to find memory for the rest.
 const PIECE = 0x4000;
+const GAME_RAM = [0x01f00000, 0x02c00000] as const;
 const USED = [
   [0x00000000, 0x00200000], // the program's own stack and tables
-  [0x01f00000, 0x02c00000], // the original's memory, then the program's own variables
+  GAME_RAM, // the original's memory, then the program's own variables
   [SLOTS, SLOTS + SLOT_COUNT * SLOT_SIZE],
   [0x04000000, 0x04004000], // registers
   [0x05000000, 0x05004000], // palettes
   [0x06000000, 0x068a4000], // video memory
   [0x07000000, 0x07004000], // sprite lists
 ] as const;
-const STATE_HEADER = 16;
+const STATE_HEADER = 48;
 
 /** Why the running context stopped: the frame is done, or another context goes on. */
 type Next = "frame" | { slot: number; isNew: boolean };
@@ -116,27 +163,83 @@ export class Halted extends Error {
 }
 
 export class Console {
+  receiveParty?: (to: number) => number;
   readonly memory: Uint8Array;
   readonly view: DataView;
   readonly #program: Program;
   readonly game: Exports;
   /** What the game plays: `sound.messages` are for the client, after every frame. */
   readonly sound: Sound;
+  readonly origins = new Origins();
   /** The slot that runs, or ran when the frame ended. */
   #slot = 0;
+  #week: number | undefined;
   #isRewinding = false;
   #next: Next | undefined;
 
-  constructor(program: Program, options: { save?: Uint8Array; bootTime: number }) {
+  constructor(program: Program, options: { save?: Uint8Array; bootTime: number; language?: Language }) {
     this.#program = program;
     this.sound = new Sound(program.sounds);
+    const windowTiles = Math.min(256, (program.rom.file(WINDOW_TILES).length - 16) / 32);
     const instance = new WebAssembly.Instance(program.code, {
       env: {
         host_switch: (from: number, to: number, isNew: number) =>
           this.#leave({ slot: this.#slotOf(to), isNew: isNew !== 0 }, from),
         host_frame: () => this.#leave("frame"),
-        host_read_rom: (offset: number, to: number, length: number) =>
-          this.memory.set(program.rom.read(offset, length), to),
+        host_shop: (block: number) => {
+          if (!program.sales) return;
+          // During a Visit the host's shop is part of the shared world.
+          if (!this.receiveParty)
+            stock(
+              this.view,
+              block,
+              program.sales,
+              this.#week ?? shopWeek(Number(this.view.getBigUint64(this.game.gInput.value, true)) * 1000),
+            );
+          this.view.setUint8(block + 0x10c, this.view.getUint8(block + 0x10c) | 0x20);
+        },
+        host_party: (to: number) => this.receiveParty?.(to) ?? 0,
+        host_read_rom: (offset: number, to: number, length: number) => {
+          this.memory.set(program.rom.read(offset, length), to);
+          this.origins.read(to, length, offset);
+        },
+        host_unpack: (offset: number, to: number, length: number) => this.origins.read(to, length, 0, offset),
+        host_lz: (src: number, dst: number, length: number) => this.origins.decompress(src, dst, length),
+        host_letter: (canvas: number, glyph: number, x: number, y: number, colour: number, font: number) => {
+          const index = this.#glyph(glyph, font);
+          if (index !== undefined && index < 256)
+            this.origins.paint(
+              this.view,
+              canvas,
+              x,
+              y,
+              letter(font, index, colour),
+              this.view.getInt8(glyph + 4),
+              ROWS,
+            );
+        },
+        host_rect: (
+          canvas: number,
+          colour: number,
+          x: number,
+          y: number,
+          right: number,
+          bottom: number,
+          textWindow: number,
+        ) => this.origins.paint(this.view, canvas, x, y, { colour }, right - x, bottom - y, !!textWindow),
+        host_window_tile: (canvas: number, tile: number, x: number, y: number, textWindow: number) => {
+          const index = (tile - this.view.getUint32(0x02107804, true)) / 32;
+          if (Number.isInteger(index) && index >= 0 && index < windowTiles)
+            this.origins.paint(this.view, canvas, x, y, border(index), 8, 8, !!textWindow);
+        },
+        host_glyph: (dst: number, glyph: number, font: number, style: number) => {
+          const index = this.#glyph(glyph, font);
+          if (index !== undefined)
+            this.origins.read(dst, GLYPH_SIZE, index * GLYPH_SIZE, glyphOrigin(font, style));
+        },
+        host_map_row: (src: number, dst: number, bytes: number, base: number) =>
+          this.origins.mapRow(src, dst, bytes, base),
+        host_copy: (src: number, dst: number, length: number) => this.origins.copy(src, dst, length),
         host_module_loaded: (overlay: number) => this.#fixPointers(`ov${String(overlay).padStart(3, "0")}`),
         host_sound: (id: number, values: number) => {
           if (id >= 0) this.sound.command(id, new Int32Array(this.memory.buffer, values, 8));
@@ -157,14 +260,22 @@ export class Console {
     this.memory = new Uint8Array(this.game.memory.buffer);
     this.view = new DataView(this.game.memory.buffer);
     this.view.setBigUint64(this.game.gInput.value, BigInt(options.bootTime), true);
+    this.view.setUint32(this.game.gInput.value + 28, options.language ?? 1, true);
     this.save.set(options.save ?? new Uint8Array(SAVE_SIZE).fill(0xff));
     for (const name of ["main", "itcm", "dtcm"]) {
       const module = program.modules.find((m) => m.name === name);
       if (!module) throw new Error(`the ROM has no ${name} module`);
       this.memory.set(module.bytes, module.base);
       this.#fixPointers(name);
+      if (name === "main")
+        for (const { offset, size } of PALETTES)
+          this.origins.read(module.base + offset, size, offset, PALETTE_ORIGIN);
     }
     this.#next = { slot: this.#slotOf(MAIN_CONTEXT), isNew: true };
+  }
+
+  get saveWrites() {
+    return this.view.getUint32(this.game.gHost.value + 796, true);
   }
 
   /** The save chip's memory. */
@@ -179,15 +290,17 @@ export class Console {
    */
   state(): Uint8Array {
     const pieces = this.#pieces();
-    const sound = new TextEncoder().encode(JSON.stringify(this.sound.state));
-    const soundAt = STATE_HEADER + pieces.length * (4 + PIECE);
-    const out = new Uint8Array(soundAt + sound.length);
+    const metadata = new TextEncoder().encode(
+      JSON.stringify({ sound: this.sound.state, origins: this.origins.ranges }),
+    );
+    const metadataAt = STATE_HEADER + pieces.length * (4 + PIECE);
+    const out = new Uint8Array(metadataAt + metadata.length);
     const view = new DataView(out.buffer);
-    view.setUint32(0, this.#program.id, true);
+    out.set(Buffer.from(this.#program.version, "hex"), 16);
     view.setUint32(4, this.#slot, true);
     view.setUint32(8, pieces.length, true);
-    view.setUint32(12, sound.length, true);
-    out.set(sound, soundAt);
+    view.setUint32(12, metadata.length, true);
+    out.set(metadata, metadataAt);
     for (const [i, at] of pieces.entries()) {
       const to = STATE_HEADER + i * (4 + PIECE);
       view.setUint32(to, at, true);
@@ -198,13 +311,16 @@ export class Console {
 
   restore(state: Uint8Array) {
     const view = new DataView(state.buffer, state.byteOffset, state.byteLength);
-    if (view.getUint32(0, true) !== this.#program.id) throw new Error("a state of another build of the game");
+    if (Buffer.from(state.subarray(16, 48)).toString("hex") !== this.#program.version)
+      throw new Error("a state of another build of the game");
     for (const at of this.#pieces()) this.memory.fill(0, at, at + PIECE);
     const count = view.getUint32(8, true);
-    const soundAt = STATE_HEADER + count * (4 + PIECE);
-    this.sound.state = JSON.parse(
-      new TextDecoder().decode(state.subarray(soundAt, soundAt + view.getUint32(12, true))),
+    const metadataAt = STATE_HEADER + count * (4 + PIECE);
+    const { sound, origins } = JSON.parse(
+      new TextDecoder().decode(state.subarray(metadataAt, metadataAt + view.getUint32(12, true))),
     );
+    this.sound.state = sound;
+    this.origins.ranges = origins;
     for (let i = 0; i < count; i++) {
       const from = STATE_HEADER + i * (4 + PIECE);
       this.memory.set(state.subarray(from + 4, from + 4 + PIECE), view.getUint32(from, true));
@@ -227,13 +343,131 @@ export class Console {
     return pieces;
   }
 
+  copy() {
+    const copy = new Console(this.#program, { bootTime: 0 });
+    copy.restore(this.state());
+    return copy;
+  }
+
+  // Synchronous helpers use the game's heap and clock on a fresh stack.
+  // Never run the scheduler or render a frame on this partial copy.
+  #scratch() {
+    const copy = new Console(this.#program, { bootTime: 0 });
+    copy.memory.set(this.memory.subarray(...GAME_RAM), GAME_RAM[0]);
+    return copy;
+  }
+
+  get guestbook() {
+    return this.receiveParty ? 0 : this.game.inn_book();
+  }
+
+  get playerId() {
+    const id = 0x020f33d8 + 0x74fe;
+    return this.memory.subarray(id, id + 6);
+  }
+
+  get greeting() {
+    const start = 0x020f33d8 + 0x569c + 8;
+    let text = "";
+    for (const id of this.memory.subarray(start, start + 57)) {
+      if (!id) break;
+      text += id === 255 ? " " : (this.#program.letters[id] ?? " ");
+    }
+    return text;
+  }
+
+  /** Prepare a card on the server. Never automatically evict a guest. */
+  canvass({ player: other, greeting }: Guest) {
+    const book = this.guestbook;
+    if (!book || !other.guestbook || this.view.getUint32(book + 0x1b38, true) >= 30) return false;
+    if (this.view.getUint16(book - 0x840, true) !== other.view.getUint16(book - 0x840, true)) return false;
+    const sender = other.playerId;
+    if (!Buffer.compare(sender, this.playerId) || !sender.some(Boolean)) return false;
+
+    // Preparing the summary updates play time. Isolate that write and
+    // finish insertion on a copy before touching the live book.
+    let copy: Console;
+    try {
+      const source = other.#scratch();
+      const card = source.game.inn_card(1);
+      // Validate the live list with the Registry rules before sharing
+      // anything from an imported save. Skip malformed or unnamed maps.
+      const list = 0x020f33d8 + 0x64f4;
+      const count = Math.min(99, source.view.getUint8(list));
+      for (let i = 0; i < count; i++) {
+        const at = list + 2 + i * 28;
+        const bytes = source.memory.subarray(at, at + 28);
+        const map = readMap(bytes);
+        if (map?.state !== "cleared" || !map.discoveredBy || !map.clearedBy) continue;
+        source.memory[card + 13] = 1;
+        source.memory.set(bytes, card + 0xc4);
+        break;
+      }
+      if (!greeting) source.memory.fill(0, card + 0x1c, card + 0x90);
+      copy = this.#scratch();
+      copy.memory.set(source.memory.subarray(card, card + 224), copy.game.inn_card(0));
+      if (!copy.game.inn_receive()) return false;
+    } catch {
+      console.warn("Could not prepare an inn guest. Keeping the current book.");
+      return false;
+    }
+    this.memory.set(copy.memory.subarray(book, book + 30 * 232), book);
+    // Lifetime guests and current occupancy. The next lobby entry
+    // evaluates expansion normally. Keep the active room untouched.
+    this.memory.set(copy.memory.subarray(book + 0x1b34, book + 0x1b3c), book + 0x1b34);
+    this.game.inn_credit();
+    return true;
+  }
+
+  /** Make a Quick Save without changing the running Hero or its save chip.
+   * The writer runs synchronously on a fresh stack. It needs the game heap
+   * and globals, but no suspended threads, graphics or sound. */
+  portable(latest: Uint8Array | null) {
+    const overlay = this.memory[0x01ffd364];
+    if (this.receiveParty || (overlay !== 0 && overlay !== 3)) return;
+    const vitals = readVitals(this);
+    if (!vitals || vitals.battle || !this.game.party_ready(0)) return;
+
+    // A solo-only map hides companions from the field order and the
+    // save writer. The party still knows everyone who should be present.
+    const party = 0x020f33d8 + 0x2a04;
+    const active = this.view.getUint8(party + 0xf7c);
+    const standby = this.view.getUint8(party + 0x2c8c);
+    if (active !== vitals.members.length || active + standby > 13) return;
+    // Slot 1 may be the only readable mirror of a damaged church log.
+    if (latest && resumeSlot(latest) === SLOT && !hasQuickSave(latest)) return;
+
+    const copy = this.#scratch();
+    if (!copy.game.write_portable()) return;
+    const save = copy.save;
+    if (!hasQuickSave(save) || !storable(save, latest)) return;
+    if (!keepsRoster(save, active, standby)) return;
+    if (summarize(save)?.map !== this.view.getUint16(0x020fb3f0, true)) return;
+    if (latest && Buffer.compare(save.subarray(0, SLOT), latest.subarray(0, SLOT))) return;
+    return save.slice();
+  }
+
+  #glyph(glyph: number, font: number) {
+    if (!faces[font]) return;
+    const table = this.view.getUint32(0x0210782c + font * 4, true);
+    const index = (glyph - this.view.getUint32(table + 16, true)) / 8;
+    if (Number.isInteger(index) && index >= 0 && index < this.view.getUint32(table + 4, true)) return index;
+  }
+
+  /** The initial world exchange includes the host’s shop, even before anyone has visited it. */
+  stockVisit(week: number) {
+    return !!this.#program.sales && stock(this.view, SHOP, this.#program.sales, week);
+  }
+
   /** Runs the game until it waits for the next frame. */
-  frame(input: Input) {
+  frame(input: Input, advanceDialogue = false) {
     const at = this.game.gInput.value;
+    this.#week = input.week;
     this.view.setUint32(at + 8, input.buttons, true);
     this.view.setUint32(at + 12, input.touch ? 1 : 0, true);
     this.view.setUint32(at + 16, input.touch?.x ?? 0, true);
     this.view.setUint32(at + 20, input.touch?.y ?? 0, true);
+    this.view.setUint32(at + 32, Number(advanceDialogue), true);
     this.sound.frame();
     this.view.setUint32(at + 24, this.sound.playing, true);
     let isNew = false;

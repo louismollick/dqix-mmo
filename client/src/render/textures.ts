@@ -1,11 +1,12 @@
 /** The 3D chip's textures: decoded from video memory, kept on the graphics card until their bytes change. */
+import { BITS, COLOURS, formatOf, heightOf, widthOf } from "@dqix/wire/ghost";
 import { type Ink, inkTexture } from "./ink.ts";
 import type { Memory } from "./memory.ts";
 
-/** What a TEXIMAGE_PARAM word says. */
-export const formatOf = (image: number) => (image >> 26) & 7;
-export const widthOf = (image: number) => 8 << ((image >> 20) & 7);
-export const heightOf = (image: number) => 8 << ((image >> 23) & 7);
+export { formatOf, heightOf, widthOf };
+
+type Banks = Pick<Memory, "banks" | "now" | "textureSlots" | "texturePaletteSlots">;
+
 /** Formats 1 and 6 have see-through levels, so anything drawn with them counts as see-through. */
 export const hasLevels = (image: number) => formatOf(image) === 1 || formatOf(image) === 6;
 
@@ -13,10 +14,6 @@ export const hasLevels = (image: number) => formatOf(image) === 1 || formatOf(im
 const mayBeLetter = (image: number) =>
   formatOf(image) === 3 && widthOf(image) === 16 && heightOf(image) === 16;
 
-/** Bits for each dot, by format (0 is no texture). */
-const BITS = [0, 8, 2, 4, 8, 2, 8, 16] as const;
-/** How many colours of 16 bits a palette has. */
-const COLOURS = [0, 32, 4, 16, 256, 0, 8, 0] as const;
 /** The bits of TEXIMAGE_PARAM that say which dots a texture has (the others are how it repeats). */
 const DOTS = 0x3ff0ffff;
 
@@ -40,7 +37,7 @@ class TextureMemory {
   private readonly dots: number[];
   private readonly palettes: number[];
 
-  constructor(private readonly memory: Memory) {
+  constructor(private readonly memory: Banks) {
     this.dots = memory.textureSlots();
     this.palettes = memory.texturePaletteSlots();
   }
@@ -161,7 +158,7 @@ class TextureMemory {
 }
 
 /** The dots of one texture as red, green, blue, alpha bytes. */
-export function decodeTexture(memory: Memory, image: number, palette: number): Uint32Array<ArrayBuffer> {
+export function decodeTexture(memory: Banks, image: number, palette: number): Uint32Array<ArrayBuffer> {
   return new TextureMemory(memory).decode(image, palette);
 }
 
@@ -189,7 +186,7 @@ export class Textures {
 
   constructor(
     private readonly gl: WebGL2RenderingContext,
-    private readonly memory: Memory,
+    private readonly memory: Banks,
     /** Draws the textures that are letters sharper; without it they stay as they are. */
     private readonly ink?: Ink,
   ) {
@@ -237,6 +234,12 @@ export class Textures {
     }
     kept.usedAt = this.frame;
     return kept;
+  }
+
+  dispose() {
+    for (const kept of this.kept.values()) this.gl.deleteTexture(kept.texture);
+    this.kept.clear();
+    this.bytes = 0;
   }
 
   /** Whether a texture is a letter drawn sharp. */

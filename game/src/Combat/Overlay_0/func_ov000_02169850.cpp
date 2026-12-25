@@ -38,10 +38,14 @@ extern "C" int GetEnemyTargetCombatantIndex_ov000_021761ec(char*, int);
 extern "C" void SetCombatantTarget_02049458(unsigned char*, unsigned char);
 static inline int inline_ov000_02169850(int arg0) { return arg0 >= 0 && arg0 <= 3; }
 
+extern unsigned int suspendedHeroes;
+
 // USA: func_ov000_02169850
 extern "C" ARM void func_ov000_02169850(Struct_ov000_02169850_2* arg0) {
     GameState* var0 = GameState::GetInstance();
     for (int var1 = 0; var1 < 4; ++var1) {
+        // An empty menu defaults to Attack. Leave the command and target unset.
+        if (suspendedHeroes & (1 << var1)) continue;
         if (!IsPartyMemberInBattle_020a35e0(arg0->pBattleSetup_2a0_, var1)) continue;
         GameObject* var2 = GetPartyMemberBaseByIndex_0200ff1c(var0, var1);
         if (!var2) continue;

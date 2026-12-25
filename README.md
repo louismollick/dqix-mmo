@@ -1,4 +1,45 @@
-# DQIX MMO (next)
+# DQIX MMO
 
-DQIX as a server-run MMO: the server runs the game, the browser draws it with
-the art from the player's own ROM.
+Private, local development build of the online game. Bun runs the C++ game on the server. A browser worker draws the game and reads the player's own USA ROM. The player can close the page and return to the same Hero. Solo play also requires a connection.
+
+**Keep this build on loopback.** The client build excludes game code, but the display stream can still contain unmatched drawing data and text. The game links with checks for missing calls and unknown table entries. Replaced and unused callbacks are listed in `game/build/cleared-pointers.txt`. Story and postgame compatibility remain unverified. Keep all accounts, saves and databases separate from the live service.
+
+## Run locally
+
+Use Bun 1.4.5, Python 3 and the LLVM and Binaryen tools from Emscripten. Set `LLVM_BIN` to the directory containing `clang`, `wasm-ld` and `wasm-opt`. Run from the repository root.
+
+```sh
+bun install --frozen-lockfile
+bun run setup
+bun game/tools/build.ts --debug
+bun run --cwd client build
+```
+
+The operator supplies a local USA ROM for the server's data tables. Choose a new database for each incompatible build. A local copy of the landing illustration is optional. Set `DQIX_ILLUSTRATION` to its absolute path to serve it at runtime.
+
+```sh
+umask 077
+mkdir -p local
+export DQIX_ROM="$PWD/rom/dqix.nds"
+export DQIX_DB="$PWD/local/preview.sqlite"
+bun server/src/provision.ts
+bun server/src/main.ts
+```
+
+Provisioning prints a private sign-in code. Run it once per test account, optionally passing a local 64 KiB save path as its only argument. Keep the code out of logs. Open http://127.0.0.1:8080, select a matching ROM or zip and enter the code. The browser validates the file locally and keeps it in origin-private storage. Clearing site data removes the local ROM and sign-in cookie. The server keeps the Heroes.
+
+To enable DQVC, set `DQIX_SHOP` to an external JSON file with 52 weekly sales, starting on the Friday of 16 July 2010 at 08:00 UTC. Each sale contains at least six distinct `[item ID, quantity, price]` rows. Keep this numeric schedule outside Git. Changing it changes the checkpoint version. Without a schedule, the preview has no weekly refresh.
+
+## Play
+
+Use WASD or the arrows to walk, Enter to confirm, Escape to go back and Tab for the menu. N toggles the minimap. The game also accepts a standard gamepad and has touch controls. Open Controls with **?** or the on-screen button for the full button list, Enhanced or Classic display and battery saver. The saver limits the browser to 30 presentations per second. Simulation stays at full speed. The chosen native language applies when a game first boots. Changing it leaves running Heroes and reconnects in their original language.
+
+A new Hero can skip the opening dialogue and scenes before and after the first battle. Press Tab, use the menu button or click Skip to bring up the confirmation. The battle itself stays playable. The server runs the story events and commits the jump only when it reaches the battle or returns control in the Observatory.
+
+Press T for chat. Nearby lists other Heroes on the map. Ghosts show them in the field. Friends and Privacy let you exchange codes, restrict visibility, mute, block and report. Reports stay in the local database. Whisper with `/w Name message`. Use `/invite Name` or `/visit Name` to request a Visit. For this build, both Heroes need a church save, access to Pavo in Stornway, the same chapter and control in the field. The host needs a free party slot. Disconnecting keeps the seat. Use Leave visit or End visit in the field to return home. In ordinary field battles with all visiting Heroes together and no companions, once everyone online has chosen, you may continue one turn without the offline Heroes. They stay in the fight and see their own results on return. Other battles and prompts can still require everyone to reconnect. DS Wi-Fi setup and adventure log uploads are unavailable. With a private stock schedule, Sellma opens the shop directly. The server rotates six entries from the weekly sale, so individual items can differ from the old draw. Visits use the host’s shop until everyone goes home.
+
+At the Quester’s Rest, two solo Heroes in the same room automatically exchange guest cards when both can move, see and hear each other. Check the guestbook at Erinn’s desk. A card can include the first cleared treasure map and a greeting. Birth date, age and home region stay private. The server filters greetings like chat, but disguised personal details can still get through. Cards stay in the recipient’s save. A full guestbook keeps all 30 guests until you make room. Sending a guest home stops that Hero from checking back in automatically.
+
+The server checkpoints every session for exact reconnects. **Download** exports a separate game save. Solo play makes a Quick Save in the first controllable field for a new Hero and about once per minute of play thereafter. It keeps the church log intact. Menus, battles, Visits and temporarily separated party members can delay the next export, so the file can predate the online position. Collection and the Adventure log title also use this save. Rare and Legendary first discoveries and clears appear in chat when saved, subject to privacy settings. The Adventure log keeps the last field portrait in the current browser only. Keep both the database and matching server build when preserving a session. An incompatible checkpoint refuses to open.
+
+See [game terms](CONTEXT.md), [development checks](AGENTS.md) and [decisions](docs/adr). The source import and license are recorded in [game/UPSTREAM](game/UPSTREAM) and [game/LICENSE](game/LICENSE).

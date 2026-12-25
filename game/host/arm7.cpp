@@ -60,8 +60,8 @@ void HandleCommandReceivedFromArm7()
 
 static unsigned int decimal(unsigned int n) { return n / 10 * 16 + n % 10; }
 
-/** Date and time in binary coded decimal: year, month, day, weekday, hour (bit 6: afternoon), minute, second. */
-static void writeClock()
+// Synchronous reads between frames must not wait on a simulated interrupt.
+unsigned int ReadHostDate(unsigned int date[4])
 {
     unsigned long long seconds = gInput.bootTime + gHost.clock / 33513982;
     unsigned int days = seconds / 86400, time = seconds % 86400;
@@ -72,13 +72,20 @@ static void writeClock()
     unsigned int monthFromMarch = (5 * dayOfYear + 2) / 153;
     unsigned int month = monthFromMarch < 10 ? monthFromMarch + 3 : monthFromMarch - 9;
     unsigned int year = yearOfEra + era * 400 + (month <= 2);
-    unsigned int hour = time / 3600;
+    date[0] = year % 100;
+    date[1] = month;
+    date[2] = dayOfYear - (153 * monthFromMarch + 2) / 5 + 1;
+    date[3] = (days + 4) % 7;
+    return time;
+}
 
+/** Date and time in binary coded decimal: year, month, day, weekday, hour (bit 6: afternoon), minute, second. */
+static void writeClock()
+{
+    unsigned int date[4];
+    unsigned int time = ReadHostDate(date), hour = time / 3600;
     volatile unsigned char* to = &SHARED(unsigned char, 0x027ffde8);
-    to[0] = decimal(year % 100);
-    to[1] = decimal(month);
-    to[2] = decimal(dayOfYear - (153 * monthFromMarch + 2) / 5 + 1);
-    to[3] = (days + 4) % 7;
+    for (int i = 0; i < 4; ++i) to[i] = decimal(date[i]);
     to[4] = decimal(hour) | (hour >= 12 ? 0x40 : 0);
     to[5] = decimal(time / 60 % 60);
     to[6] = decimal(time % 60);

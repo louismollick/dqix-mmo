@@ -1,6 +1,6 @@
 /** Puts the layout's pieces on the window. */
 import { type Gl, newProgram } from "./gl.ts";
-import type { Piece, Plan } from "./layout.ts";
+import type { Piece, Plan, Rect } from "./layout.ts";
 
 const VERTEX = `#version 300 es
 uniform vec4 target; // left, bottom, width, height, in the window's -1 to 1
@@ -60,7 +60,13 @@ void main() {
 }`;
 
 /** A picture the pieces are cut from. */
-export type Cut = { texture: WebGLTexture; layers: WebGLTexture | null; side: number; scale: number };
+export type Cut = {
+  texture: WebGLTexture;
+  layers: WebGLTexture | null;
+  side: number;
+  scale: number;
+  part?: Rect;
+};
 
 export class Presenter {
   private readonly program;
@@ -98,7 +104,8 @@ export class Presenter {
       gl.bindTexture(gl.TEXTURE_2D, picture.layers);
       gl.activeTexture(gl.TEXTURE0);
       gl.bindTexture(gl.TEXTURE_2D, picture.texture);
-      const { part, to } = piece;
+      const { to } = piece;
+      const part = picture.part ?? piece.part;
       const [left, bottom] = [x + to.x * zoom, height - y - (to.y + to.h) * zoom];
       const across = (v: number) => (v * 2) / width;
       const up = (v: number) => (v * 2) / height;
