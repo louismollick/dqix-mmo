@@ -3,6 +3,7 @@ import { trackKeys } from "../game/input.ts";
 import { play } from "../game/play.ts";
 import { touchMode, touchPad } from "../game/touch.ts";
 import type { ToPage } from "../game/worker.ts";
+import { Minimap } from "./Minimap.tsx";
 import { TouchControls } from "./TouchControls.tsx";
 import { Vitals } from "./Vitals.tsx";
 
@@ -116,11 +117,17 @@ export function GameView({ rom, hero, language, exit }: Props) {
     return touchMode.subscribe(update);
   }, [classic, attempt, rom, hero, language]);
   return (
-    <div className="game relative h-full overflow-hidden" data-touch-layout={hud?.layout ?? "field"}>
+    <div
+      className="game relative h-full overflow-hidden [--map-size:min(clamp(112px,11vw,210px),22vmin)]"
+      data-touch-layout={hud?.layout ?? "field"}
+    >
       <canvas key={attempt} ref={surface} className="block h-full w-full" />
       {hud && !message && <Vitals party={hud.party} windows={hud.windows} />}
+      {hud && !message && <Minimap map={hud.map} windows={hud.windows} talking={!hud.party} />}
       <TouchControls />
-      <div className="absolute right-2 top-1 z-20 flex gap-4 text-sm max-[760px]:gap-2 max-[760px]:text-xs font-bold text-white [text-shadow:0_1px_3px_black,0_0_3px_black]">
+      <div
+        className={`absolute right-2 top-1 z-20 flex text-sm max-[760px]:text-xs font-bold text-white [text-shadow:0_1px_3px_black,0_0_3px_black] ${hud?.map ? "mr-[calc(var(--map-size)+8px)]" : ""} ${hud?.map && hud.layout === "menu" ? "flex-col items-end gap-1" : "gap-4 max-[760px]:gap-2"}`}
+      >
         <button
           type="button"
           onClick={() => {

@@ -23,6 +23,7 @@ import { Ink, LetterDrawer } from "./ink.ts";
 import { Layout, type Plan, type Rect } from "./layout.ts";
 import { LetterFinder } from "./letters.ts";
 import { Memory } from "./memory.ts";
+import { FieldMap } from "./minimap.ts";
 import { Movies } from "./movies.ts";
 import { type Cut, fit, Presenter } from "./present.ts";
 import { classic, stylus } from "./screens.ts";
@@ -53,9 +54,16 @@ export class Renderer {
   classic = false;
   touch = false;
   fieldMenu = false;
-  showParty = false;
+  showHud = false;
 
-  /** Bounds in canvas pixels of game windows that can cover the party. */
+  private readonly fieldMap = new FieldMap();
+
+  minimap() {
+    if (this.memory.mainOnTop || !this.shown.main.hasWorld) return null;
+    return this.fieldMap.read(this.second, this.memory);
+  }
+
+  /** Bounds in canvas pixels of game windows that can cover the HUD. */
   windows(): Rect[] {
     const plan = this.displayed;
     if (!plan) return [];
@@ -134,7 +142,7 @@ export class Renderer {
     const [main, second] = isMainOnTop ? [upper, lower] : [lower, upper];
     this.shown = { main: main ?? this.main.draw(), second: second ?? this.second.draw() };
     this.fieldMenu = scene.overlays[0] === 2;
-    this.showParty =
+    this.showHud =
       !movie &&
       !scene.overlays.includes(OVERLAY.CUTSCENE) &&
       (this.shown.second.isMap || !!scene.vitals?.battle);
