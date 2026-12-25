@@ -11,6 +11,20 @@
 DrawList gDrawLists[2];
 extern "C" { DrawList* gDrawing = &gDrawLists[0]; DrawList* gDrawn = &gDrawLists[1]; unsigned int gDrawnCount; }
 
+// Only the field Hero's commands, including attached equipment and the shadow.
+// A frame may have no Hero at all. Keep the range with its own draw buffer.
+struct HeroSpan { unsigned int begin, end; };
+static HeroSpan heroSpans[2];
+
+extern "C" void MarkHero(bool end)
+{
+    HeroSpan& span = heroSpans[gDrawing - gDrawLists];
+    if (end) span.end = gDrawing->length;
+    else span = {gDrawing->length, 0};
+}
+
+extern "C" const HeroSpan* DrawnHero() { return &heroSpans[gDrawn - gDrawLists]; }
+
 /** How many words each command takes, by its number. */
 static int wordsOf(int command)
 {
@@ -218,6 +232,7 @@ static void finish()
         gDrawing = gDrawn;
         gDrawn = done;
         gDrawing->length = 0;
+        heroSpans[gDrawing - gDrawLists] = {};
         gDrawnCount++;
     }
 }

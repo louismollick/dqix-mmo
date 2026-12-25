@@ -30,6 +30,8 @@ extern "C" Object3D* GetHaloObject_ov017_021bdbcc(void* gameResources);
 extern "C" Object3D* GetWingsObject_ov017_021bdbc0(unsigned char* gameResources);
 extern "C" void DrawPartyMemberShadow_ov017_0218dba0(int memberIndex);
 
+extern "C" void MarkHero(bool end);
+
 // USA: DrawPartyMember_ov017_0218eafc
 extern "C" ARM void DrawPartyMember_ov017_0218eafc(Struct_ov017_0218eafc* gameResources, int memberIndex) {
     GameState* gameState = GameState::GetInstance();
@@ -72,6 +74,8 @@ extern "C" ARM void DrawPartyMember_ov017_0218eafc(Struct_ov017_0218eafc* gameRe
         return;
     }
 
+    bool hero = memberIndex == gameState->protagonistObjectIndex_;
+    if (hero) MarkHero(false);
     member->obj3D_.EnableFlag(0x20000);
     Vector3i drawnPosition;
     if (DrawGameObject_02032fdc(member, isClippingApplied, &drawnPosition)) {
@@ -153,6 +157,7 @@ extern "C" ARM void DrawPartyMember_ov017_0218eafc(Struct_ov017_0218eafc* gameRe
             }
         }
         DrawPartyMemberShadow_ov017_0218dba0(memberIndex);
+        if (hero) MarkHero(true);
         if (!isEffectDrawnFirst) DrawAttachedEffects_02057ab8(effectManager, memberIndex);
     }
 
