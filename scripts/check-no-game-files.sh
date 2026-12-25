@@ -1,38 +1,20 @@
 #!/bin/bash
-# Refuses ROMs, saves and anything built from the ROM (generated C, wasm,
-# extracted binaries, frame dumps: they are under known paths, or large).
-# Checks the blobs git would store, not the working tree.
-#
-#   scripts/check-no-game-files.sh           # what is staged (.githooks/pre-commit)
-#   scripts/check-no-game-files.sh <commit>  # what changed from <commit> to HEAD (CI)
+# No argument checks the index. <base> checks each commit since that base.
+# --all checks all of HEAD's history, including files deleted again in later commits.
 set -euo pipefail
-LIMIT=2000000
-if [ $# -eq 0 ]; then
-  range=(--cached)
-else
-  base=$1
-  # A new branch (all zeros) or an unknown commit: check everything against the empty tree.
-  git cat-file -e "$base^{commit}" 2>/dev/null || base=$(git hash-object -t tree /dev/null)
-  range=("$base" HEAD)
-fi
-
-bad=0
-# --raw -z: ":<old mode> <new mode> <old blob> <new blob> <status>" NUL path NUL
-while IFS= read -r -d '' meta && IFS= read -r -d '' path; do
-  blob=$(echo "$meta" | cut -d' ' -f4)
-  lower=$(echo "$path" | tr '[:upper:]' '[:lower:]')
-  case "$lower" in
-    *.nds | *.sav | *.zip | *.ppm | *.bmp | *.wasm | *.o | *.a | *.png | *.jpg | *.webp | *.wav | \
-      rom/* | */rom.nds | local/* | build/* | */build/* | extract/*)
-      echo "refusing a ROM, save or generated file: $path"
-      bad=1
-      continue
-      ;;
-  esac
-  size=$(git cat-file -s "$blob")
-  if [ "$size" -gt $LIMIT ]; then
-    echo "refusing a large file (${size} bytes, maybe ROM-derived): $path"
-    bad=1
+changes() {
+  local flags=(--raw -z --no-abbrev --no-renames --diff-filter=AMT)
+  if [ "$#" -eq 0 ]; then
+    git diff --cached "${flags[@]}" --
+  else
+    if [ "$(git rev-parse --is-shallow-repository)" != false ]; then
+      echo "Need full history to check game files" >&2
+      return 1
+    fi
+    local range=HEAD
+    # Unknown base (including a new branch's zero SHA) means all history.
+    if [ "$1" != --all ] && git cat-file -e "$1^{commit}" 2>/dev/null; then range="$1..HEAD"; fi
+    git log --format= --root --diff-merges=first-parent "${flags[@]}" "$range" --
   fi
-done < <(git diff "${range[@]}" --raw -z --no-abbrev --no-renames --diff-filter=AM)
-exit $bad
+}
+changes "$@" | python3 "$(dirname "$0")/check-game-blobs.py"
