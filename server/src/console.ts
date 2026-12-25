@@ -83,8 +83,18 @@ const SLOT_COUNT = 60;
 const SLOT_CALLS = 0x20;
 const SLOT_STACK = 0x10000;
 
-// A state is the memory that isn't all zeros, in pieces of this size.
+// A state is the memory that isn't all zeros, in pieces of this size. Only
+// these ranges are ever used; the system never has to find memory for the rest.
 const PIECE = 0x4000;
+const USED = [
+  [0x00000000, 0x00200000], // the program's own stack and tables
+  [0x01f00000, 0x02c00000], // the original's memory, then the program's own variables
+  [SLOTS, SLOTS + SLOT_COUNT * SLOT_SIZE],
+  [0x04000000, 0x04004000], // registers
+  [0x05000000, 0x05004000], // palettes
+  [0x06000000, 0x068a4000], // video memory
+  [0x07000000, 0x07004000], // sprite lists
+] as const;
 const STATE_HEADER = 12;
 
 /** Why the running context stopped: the frame is done, or another context goes on. */
@@ -155,10 +165,7 @@ export class Console {
    * in this process or another, but only with the same build of the game.
    */
   state(): Uint8Array {
-    const words = new BigUint64Array(this.memory.buffer);
-    const pieces: number[] = [];
-    for (let at = 0; at < this.memory.length; at += PIECE)
-      if (words.subarray(at / 8, (at + PIECE) / 8).some((w) => w !== 0n)) pieces.push(at);
+    const pieces = this.#pieces();
     const out = new Uint8Array(STATE_HEADER + pieces.length * (4 + PIECE));
     const view = new DataView(out.buffer);
     view.setUint32(0, this.#program.id, true);
@@ -175,13 +182,27 @@ export class Console {
   restore(state: Uint8Array) {
     const view = new DataView(state.buffer, state.byteOffset, state.byteLength);
     if (view.getUint32(0, true) !== this.#program.id) throw new Error("a state of another build of the game");
-    this.memory.fill(0);
+    for (const at of this.#pieces()) this.memory.fill(0, at, at + PIECE);
     for (let i = 0; i < view.getUint32(8, true); i++) {
       const from = STATE_HEADER + i * (4 + PIECE);
       this.memory.set(state.subarray(from + 4, from + 4 + PIECE), view.getUint32(from, true));
     }
     this.#slot = view.getUint32(4, true);
     this.#next = "frame";
+  }
+
+  /** Where the pieces of memory are that aren't all zeros. */
+  #pieces(): number[] {
+    const words = new BigUint64Array(this.memory.buffer);
+    const pieces: number[] = [];
+    for (const [from, to] of USED)
+      for (let at = from; at < to; at += PIECE) {
+        const end = (at + PIECE) / 8;
+        let i = at / 8;
+        while (i < end && words[i] === 0n) i++;
+        if (i < end) pieces.push(at);
+      }
+    return pieces;
   }
 
   /** Runs the game until it waits for the next frame. */
