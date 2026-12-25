@@ -1,4 +1,5 @@
 @import "tailwindcss";
+/* The game's HD text fonts (engine/fonts/README.txt): Merriweather for messages, Nunito for menus. */
 @import "@fontsource-variable/merriweather";
 @import "@fontsource-variable/nunito";
 /* Pixel letters for our logo (the landing page). */
@@ -31,6 +32,36 @@
   --color-legendary: #fc4;
   /* The page behind our own screens (Hero list, collection without a game): the windows' navy, deepened. */
   --color-night: #060a1c;
+}
+
+/* At 10 DS pixels per em, the sword is 16x9 and the label starts 12
+ * pixels inside the outer edge (1.5px of shadow and 3px of border).
+ * The last column of the SVG strip is clear. It takes no space here. */
+@utility menu-inset {
+  padding-left: calc(1.2em - 4.5px);
+}
+/* Inline choices have no window edge to straddle. Keep the whole sword in the row. */
+@utility sword-space {
+  padding-left: 1.6em;
+}
+@utility choices {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  column-gap: 2.2em;
+}
+/* The space where the sword appears stays clickable on every command. */
+@utility choice {
+  display: flex;
+  align-items: center;
+  margin-left: -1.6em;
+  padding-left: 1.6em;
+}
+.menu-sword {
+  width: 1.7em;
+  height: 0.9em;
+  margin-left: -1.6em;
+  margin-right: -0.1em;
 }
 
 /* DQIX holds the six poses for 6, 8, 6, 8, 6, 8 frames. Step at
@@ -96,5 +127,121 @@
     font-size: 14px;
     line-height: 1.4;
     font-weight: 600;
+  }
+}
+
+/*
+ * The game's page (ui/kit.tsx GAME) is the game's: a finger never scrolls or
+ * zooms it, nor selects or calls up a menu on a touch screen (the touch
+ * controls and the chat take touches themselves, ui/TouchControls.tsx).
+ */
+.game {
+  touch-action: none;
+}
+@media (pointer: coarse) {
+  /* No pull-to-refresh: a swipe down on a panel or the chat would reload the game. */
+  html,
+  body {
+    overscroll-behavior: none;
+  }
+  .game {
+    user-select: none;
+    -webkit-user-select: none;
+    -webkit-touch-callout: none;
+  }
+  .game :is(input, textarea) {
+    user-select: text;
+    -webkit-user-select: text;
+  }
+  /* 16px or more: iOS zooms the page into a text field typed in with smaller letters. */
+  :is(input, textarea) {
+    font-size: max(16px, 1em); /* (unlayered: over the utilities' text sizes) */
+  }
+}
+/*
+ * A phone held upright: the game's page turned a quarter clockwise, landscape
+ * when the phone is turned sideways, rotation lock or not (ui/turn.ts has the
+ * same query, and turns points and boxes into the page's pixels). Our windows
+ * over it outside its page (.turns: the Hero list, the Controls panel) turn
+ * the same way, to read as the game is held; the ones for typing stay
+ * upright, as iOS's keyboard does (the sign-in, the open chat on a phone).
+ */
+@media (orientation: portrait) and (pointer: coarse) and (max-width: 540px) {
+  .game,
+  .turns {
+    position: fixed;
+    top: 0;
+    left: 100vw;
+    width: 100dvh;
+    height: 100vw;
+    transform-origin: 0 0;
+    transform: rotate(90deg);
+  }
+  /* A finger scrolls a turned window across the screen: touch-action's axes are the screen's. */
+  .turns {
+    touch-action: pan-x;
+  }
+}
+
+/* A phone's short side is the game's height, even when .game is turned.
+ * Below a full party (195px), make room for L beside the resting stick.
+ * Keep the whole stick area and the stick under a moving thumb unchanged. */
+@media (max-height: 389px), (max-width: 389px) {
+  :is([data-touch-layout="field"], [data-touch-layout="menu"]) [data-button="l"] {
+    bottom: calc(100% - 232px);
+  }
+  :is([data-touch-layout="field"], [data-touch-layout="menu"]) .stick-rest {
+    left: 70px;
+    bottom: clamp(6px, 100dvmin - 286px, 48px);
+    transform-origin: bottom left;
+    scale: 0.75; /* 84px, starting at least 202px down */
+  }
+}
+
+@media (max-height: 540px), (max-width: 540px) {
+  /* The field menu has its cursor at the top and gold in the bottom eighth.
+   * Put chat and ? beside the minimap and lift the right thumb's buttons together. */
+  [data-touch-layout="menu"] .touch-chat {
+    left: auto;
+    right: calc(22vmin + 16px);
+    align-items: end;
+  }
+  [data-touch-layout="menu"] .touch-chat > div {
+    flex-direction: column;
+  }
+  [data-touch-layout="menu"] [data-button]:not([data-button="l"]) {
+    translate: 0 calc(22px - 15dvmin);
+  }
+
+  [data-touch-layout="menu"] [data-button="r"] {
+    bottom: 148px; /* clear of ? on short screens */
+  }
+
+  /* Two-page menus (Attributes, Equip, ...): use the strip under the pages. */
+  [data-touch-layout="pages"] .touch-controls {
+    display: flex;
+    flex-direction: row-reverse;
+    align-items: end;
+    gap: 12px;
+    padding: 0 16px;
+  }
+  [data-touch-layout="pages"] .touch-controls [data-button] {
+    position: relative; /* above the stick's touch area */
+    inset: auto;
+    width: 46px;
+    height: 46px;
+    margin-bottom: calc(9dvmin - 23px);
+  }
+  [data-touch-layout="pages"] [data-button="r"] {
+    order: 1;
+  }
+  [data-touch-layout="pages"] [data-button="l"] {
+    order: 2;
+    margin-right: auto;
+  }
+  [data-touch-layout="pages"] .stick-rest {
+    left: 48px;
+    bottom: 9dvmin;
+    transform: translateY(50%) scale(0.44);
   }
 }

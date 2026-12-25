@@ -109,11 +109,11 @@ const SWORD_STRIP = SWORD.flatMap((_, i) =>
   )),
 );
 
-export function Sword() {
+export function Sword({ menu = false }: { menu?: boolean }) {
   return (
     <span
       aria-hidden
-      className="sword inline-block h-[0.75em] w-[calc(0.75em*17/9)] shrink-0 overflow-hidden"
+      className={`sword inline-block shrink-0 overflow-hidden ${menu ? "menu-sword" : "h-[0.75em] w-[calc(0.75em*17/9)]"}`}
     >
       <svg
         aria-hidden

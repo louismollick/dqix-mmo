@@ -12,13 +12,14 @@ export function play(
   const worker = new Worker(new URL("./worker.ts", import.meta.url), { type: "module" });
   const tell = (message: FromPage, transfer: Transferable[] = []) => worker.postMessage(message, transfer);
   worker.onmessage = ({ data }: MessageEvent<ToPage>) => onMessage(data);
+  worker.onerror = () => onMessage({ type: "closed", code: 4003, reason: "Couldn’t start the display" });
   const surface = canvas.transferControlToOffscreen();
   const { port1, port2 } = new MessageChannel();
   const isPhone = Math.min(innerWidth, innerHeight) < 500;
   tell({ type: "start", rom, canvas: surface, address, sound: port1, isPhone }, [surface, port1]);
 
   const resizes = new ResizeObserver(() => {
-    const { width, height } = canvas.getBoundingClientRect();
+    const { clientWidth: width, clientHeight: height } = canvas;
     tell({
       type: "size",
       width: Math.round(width * devicePixelRatio),

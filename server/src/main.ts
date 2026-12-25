@@ -44,7 +44,7 @@ export function start(
   const files = new Map([["/", `${site}/index.html`]]);
   if (options.illustration) files.set("/landing/party.jpg", options.illustration);
   for (const entry of readdirSync(`${site}/assets`, { withFileTypes: true }))
-    if (entry.isFile() && /\.(?:js|css|woff2|svg)$/.test(entry.name))
+    if (entry.isFile() && /\.(?:js|css|woff2?|svg)$/.test(entry.name))
       files.set(`/assets/${entry.name}`, `${site}/assets/${entry.name}`);
 
   function detach(socket: Socket) {

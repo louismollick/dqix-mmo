@@ -1,0 +1,106 @@
+import { useEffect, useRef, useState } from "react";
+import { trackKeys } from "../game/input.ts";
+import { play } from "../game/play.ts";
+import { TouchControls } from "./TouchControls.tsx";
+
+type Props = { rom: Blob; hero: string; language: number; exit: () => void };
+export function GameView({ rom, hero, language, exit }: Props) {
+  const [attempt, setAttempt] = useState(0);
+  const [message, setMessage] = useState("");
+  const [layout, setLayout] = useState("field");
+  const surface = useRef<HTMLCanvasElement>(null);
+  useEffect(() => {
+    const canvas = surface.current;
+    if (!canvas) return;
+    const url = new URL("/game", location.href);
+    url.protocol = location.protocol === "https:" ? "wss:" : "ws:";
+    url.searchParams.set("hero", hero);
+    url.searchParams.set("language", String(language));
+    let retry: ReturnType<typeof setTimeout> | undefined;
+    let closed = false;
+    const game = play(canvas, rom, url.href, (m) => {
+      if (m.type === "layout") {
+        setMessage("");
+        setLayout(m.layout);
+      }
+      if (m.type !== "closed" || closed) return;
+      closed = true;
+      if ((m.code === 1006 || m.code === 4000) && attempt < 5) {
+        setMessage("Reconnecting…");
+        retry = setTimeout(() => setAttempt((a) => a + 1), Math.min(8000, 500 * 2 ** attempt));
+      } else setMessage(m.reason || "Connection lost");
+    });
+    const keys = trackKeys();
+    let last = 0;
+    let frame = 0;
+    function send(buttons: number) {
+      if (last === buttons || closed) return;
+      last = buttons;
+      game.input(buttons);
+    }
+    const release = () => send(0);
+    function poll() {
+      const {
+        keys: held,
+        sticks: { lx, ly, rx },
+      } = keys.read();
+      let buttons = held;
+      if (Math.hypot(lx, ly) > 8000) {
+        if (Math.abs(lx) > Math.abs(ly) * 0.414) buttons |= lx < 0 ? 32 : 16;
+        if (Math.abs(ly) > Math.abs(lx) * 0.414) buttons |= ly < 0 ? 64 : 128;
+      }
+      if (Math.abs(rx) > 15000) buttons |= rx < 0 ? 512 : 256;
+      send(document.hidden ? 0 : buttons);
+      frame = requestAnimationFrame(poll);
+    }
+    poll();
+    addEventListener("blur", release);
+    document.addEventListener("visibilitychange", release);
+    addEventListener("keydown", game.listen);
+    addEventListener("pointerdown", game.listen);
+    return () => {
+      closed = true;
+      clearTimeout(retry);
+      cancelAnimationFrame(frame);
+      keys.dispose();
+      removeEventListener("blur", release);
+      document.removeEventListener("visibilitychange", release);
+      removeEventListener("keydown", game.listen);
+      removeEventListener("pointerdown", game.listen);
+      game.stop();
+    };
+  }, [rom, hero, language, attempt]);
+  return (
+    <div className="game relative h-full overflow-hidden" data-touch-layout={layout}>
+      <canvas key={attempt} ref={surface} className="block h-full w-full" />
+      <TouchControls />
+      <div className="absolute right-2 top-1 z-20 flex gap-4 text-sm font-bold text-white [text-shadow:0_1px_3px_black,0_0_3px_black]">
+        {document.fullscreenEnabled && (
+          <button
+            type="button"
+            onClick={() =>
+              document.fullscreenElement
+                ? document.exitFullscreen()
+                : document.documentElement.requestFullscreen()
+            }
+          >
+            Fullscreen
+          </button>
+        )}
+        <button type="button" onClick={exit}>
+          Heroes
+        </button>
+      </div>
+      {message && (
+        <div className="absolute inset-0 z-30 grid place-items-center bg-black/70">
+          <div className="win grid gap-3 p-5 text-center" role="status">
+            {message}
+            <button type="button" className="text-gold" onClick={exit}>
+              Your Heroes
+            </button>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}

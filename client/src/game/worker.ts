@@ -31,6 +31,7 @@ export type FromPage =
   | { type: "listen" };
 
 export type ToPage =
+  | { type: "layout"; layout: string }
   | { type: "closed"; code: number; reason: string }
   /** Once a second: milliseconds from an input to the picture that answers it, how long pictures waited, the work each took; and what came in. */
   | { type: "feel"; answer: number; wait: number; work: number; pictures: number; kilobytes: number };
@@ -69,6 +70,7 @@ class Game {
   /** Pictures that came in and aren't due yet. */
   #waiting: Update[] = [];
   #inputNumber = 0;
+  #layout = "";
   /** When each input that wasn't answered yet was sent. */
   readonly #unanswered = new Map<number, number>();
   #feel = { answer: 0, work: 0, pictures: 0, bytes: 0, since: 0 };
@@ -134,7 +136,17 @@ class Game {
       this.#answered(update.input);
       this.#feel.pictures++;
     }
-    if (isNew) this.#renderer.draw();
+    if (isNew) {
+      this.#renderer.draw();
+      const plan = this.#renderer.plan;
+      const layout = plan?.pieces.some((p) => p.from === "second" && p.part.w === 256 && p.to.w < 256)
+        ? "pages"
+        : "field";
+      if (this.#layout !== layout) {
+        this.#layout = layout;
+        page.postMessage({ type: "layout", layout });
+      }
+    }
     this.#feel.work += performance.now() - start;
     this.#tell(now);
   };
