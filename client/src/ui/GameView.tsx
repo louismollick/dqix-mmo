@@ -210,6 +210,14 @@ export function GameView({ rom, hero, language, setLanguage, exit }: Props) {
     update();
     return touchMode.subscribe(update);
   }, [classic, saver, attempt, rom, hero, bootLanguage]);
+  // The field menu opens immediately to the left of the minimap.
+  const toolbar = hud?.guestCard
+    ? "left-1/2 -translate-x-1/2 top-1"
+    : hud?.map && hud.layout === "menu"
+      ? "right-2 top-[calc(var(--map-size)+36px)] flex-col items-end gap-1"
+      : hud?.map
+        ? "right-[calc(var(--map-size)+16px)] top-1"
+        : "right-2 top-1";
   return (
     <div
       className="game relative h-full overflow-hidden [--map-size:min(clamp(112px,11vw,210px),22vmin)]"
@@ -228,7 +236,7 @@ export function GameView({ rom, hero, language, setLanguage, exit }: Props) {
       />
       <TouchControls />
       <div
-        className={`absolute ${hud?.guestCard ? "left-1/2 -translate-x-1/2" : "right-2"} top-1 z-20 flex text-sm max-[760px]:text-xs font-bold text-white [text-shadow:0_1px_3px_black,0_0_3px_black] ${hud?.map ? "mr-[calc(var(--map-size)+8px)]" : ""} ${hud?.map && hud.layout === "menu" ? "flex-col items-end gap-1" : "gap-4 max-[760px]:gap-2"}`}
+        className={`absolute z-20 flex text-sm max-[760px]:text-xs font-bold text-white [text-shadow:0_1px_3px_black,0_0_3px_black] ${toolbar} ${hud?.map && hud.layout === "menu" ? "" : "gap-4 max-[760px]:gap-2"}`}
       >
         {hud?.skip && !message && !asking && (
           <button type="button" onClick={() => hud.skip && ask(hud.skip)}>
