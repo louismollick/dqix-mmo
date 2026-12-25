@@ -1,9 +1,13 @@
 import { expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
+import { ArtReader } from "@dqix/wire/art";
+import { packPicture, unpackPicture } from "@dqix/wire/picture";
+import { Decoder, Encoder } from "@dqix/wire/stream";
 import { Accounts, openDatabase } from "../src/accounts.ts";
-import { Console, loadProgram, type Program } from "../src/console.ts";
+import { BUTTONS, Console, loadProgram, type Program } from "../src/console.ts";
 import { Game } from "../src/game.ts";
+import { shownBy, takePicture } from "../src/picture.ts";
 
 const { DQIX_ROM = "", DQIX_PARTY_SAVES = "" } = process.env;
 const withInn = test.skipIf(!DQIX_ROM || !DQIX_PARTY_SAVES);
@@ -223,4 +227,55 @@ withInn(
     expect(a.canvass({ player: b, greeting: true })).toBe(false);
   },
   15000,
+);
+
+withInn(
+  "the lounge keeps six guest models across reconnects and frees their slots at every expansion",
+  () => {
+    const program = loadProgram(join(import.meta.dir, "../../game/build"), DQIX_ROM);
+    const c = boot(program, save(1)),
+      other = boot(program, save(2));
+    const book = c.guestbook;
+    for (let i = 0; i < 30; i++) {
+      other.playerId[0] = 50 + i;
+      expect(c.canvass({ player: other, greeting: true })).toBe(true);
+    }
+    expect(stats(c, book)).toEqual([30, 30, 30]);
+    const level = () => c.view.getUint32(book + 0x1b3c, true);
+    expect(level()).toBe(1);
+    const encoder = new Encoder(program.art),
+      decoder = new Decoder(new ArtReader(program.rom));
+    let frame = 0;
+    function walk(buttons: number) {
+      for (let i = 0; i < 590; i++) {
+        c.frame({ buttons: i < 90 ? buttons : 0 });
+        frame++;
+      }
+      return decoder.decode(encoder.encode(shownBy(c, frame), [], 0));
+    }
+    for (let stage = 1; stage <= 6; stage++) {
+      const lounge = walk(BUTTONS.left);
+      expect(lounge.guests.length).toBe(6);
+      expect(
+        lounge.guests.every((m) => m.drawing.length > 0 && m.lists.size > 0 && m.textures.size > 0),
+      ).toBe(true);
+      if (stage === 1) {
+        const same = decoder.decode(encoder.encode(shownBy(c, frame), [], 0));
+        expect(same.guests[0]).toBe(lounge.guests[0]);
+        const resumed = new Console(program, { bootTime: 1760000000 });
+        resumed.restore(c.state());
+        const background = unpackPicture(packPicture(takePicture(resumed)));
+        const rejoined = new Decoder(new ArtReader(program.rom)).decode(
+          new Encoder(program.art).background(background),
+        );
+        expect(rejoined.guests).toEqual(lounge.guests);
+        expect(rejoined.drawing).toEqual(lounge.drawing);
+      }
+      const lobby = walk(BUTTONS.right);
+      expect(lobby.guests.length).toBe(0);
+      expect(level()).toBe(Math.min(6, stage + 1));
+      expect(stats(c, book)).toEqual([30, 30, 30]);
+    }
+  },
+  30000,
 );

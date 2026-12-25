@@ -86,6 +86,8 @@ extern "C"
      * A null source invalidates the destination after a fill. */
     __attribute__((import_module("env"), import_name("host_unpack"))) void host_unpack(unsigned int offset, void* dst, unsigned int length);
     __attribute__((import_module("env"), import_name("host_lz"))) void host_lz(const void* src, void* dst, unsigned int length);
+    // The browser draws all three views of an inn guest into a private atlas.
+    __attribute__((import_module("env"), import_name("host_guest"))) int host_guest(bool reset);
     // A row of background tile IDs, or a repeated byte when src is null.
     __attribute__((import_module("env"), import_name("host_map_row"))) void host_map_row(const void* src, void* dst, unsigned int bytes, unsigned int firstTileOrFill);
     __attribute__((import_module("env"), import_name("host_copy"))) void host_copy(const void* src, void* dst, unsigned int length);

@@ -1,6 +1,5 @@
 import { mkdirSync, readdirSync } from "node:fs";
 import { treasureTables } from "@dqix/rom/treasure";
-import { ArtIndex } from "@dqix/wire/art";
 import { FRAME_MS } from "@dqix/wire/messages";
 import { Encoder } from "@dqix/wire/stream";
 import type { ServerWebSocket } from "bun";
@@ -53,7 +52,7 @@ export function start(
   options: { port: number; site: string; illustration?: string; origin?: string },
 ) {
   const { site } = options;
-  const art = new ArtIndex(program.rom);
+  const art = program.art;
   const tables = treasureTables(program.rom);
   const sockets = new Map<string, Socket>();
   const online = new Online(sockets, accounts);

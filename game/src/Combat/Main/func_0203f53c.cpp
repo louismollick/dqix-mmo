@@ -32,7 +32,7 @@ struct Struct_0203f53c_3 {
 struct Struct_0203f53c_4 {
     unsigned int unknown_0_, unknown_4_;
     int size_8_;
-    unsigned int unknown_c_;
+    const unsigned char* data_c_;
 };
 struct Struct_0203f53c_5 {
     unsigned short width_0_, height_2_, numPieces_4_, unknown_6_;
@@ -155,7 +155,14 @@ extern "C" ARM int DrawNPCSprite_0203f53c(Struct_0203f53c* sprite, void* camera,
     int pieceTextureOffset = sprite->textureVRAMOffset_4c_;
     Struct_0203f53c_4* piece = texture->pPieces_8_;
     for (; i < texture->numPieces_4_;) {
-        func_0203f98c(sprite, piece, pieceTextureOffset, slot->spriteData_10_.paletteVRAMOffset_14_,
+        unsigned palette = slot->spriteData_10_.paletteVRAMOffset_14_;
+        int offset = pieceTextureOffset;
+        if (palette >= 0x1f000) {
+            // Generated guest sprites identify the pose by atlas coordinates.
+            offset = (piece->data_c_[0] | piece->data_c_[1] << 8) << 3;
+            if (slot->spriteData_10_.textureFormat_4_ == 2) palette >>= 1;
+        }
+        func_0203f98c(sprite, piece, offset, palette,
             slot->spriteData_10_.textureFormat_4_, texture->width_0_, texture->height_2_);
         ++i;
         pieceTextureOffset += piece->size_8_;
