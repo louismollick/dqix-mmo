@@ -1,5 +1,5 @@
 import type { Tables } from "@dqix/rom/treasure";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { reconnect } from "./game/reconnect";
 import { preference, remember } from "./preferences";
@@ -84,7 +84,7 @@ function App() {
     return languages[saved - 1] ? saved : 1;
   });
   const [outage, setOutage] = useState(false);
-  const signingOut = useRef<Promise<Response | null> | null>(null);
+  const [signingOut, setSigningOut] = useState(false);
   const [signOutError, setSignOutError] = useState(false);
   useEffect(() => {
     const requested = new URLSearchParams(location.search).get("hero");
@@ -118,17 +118,18 @@ function App() {
     setHero(id);
   }
   function expired() {
-    signingOut.current = null;
     setSigned(false);
     setSignOutError(false);
     select(null);
     setLogin(true);
   }
-  if (rom === undefined)
-    return outage ? (
+  // Signing out clears a cookie. Wait for that response before a new
+  // sign-in can set a fresh cookie with the same name.
+  if (rom === undefined || signingOut)
+    return outage || signingOut ? (
       <TitleWindow turned={false}>
         <div className="win p-5" role="status">
-          Connecting to the server…
+          {signingOut ? "Signing out…" : "Connecting to the server…"}
         </div>
       </TitleWindow>
     ) : null;
@@ -146,12 +147,10 @@ function App() {
   );
   if (login && !rom) return form;
   const signOut = async () => {
-    if (signingOut.current) return;
-    const pending = session("DELETE").catch(() => null);
-    signingOut.current = pending;
-    const res = await pending;
-    if (signingOut.current !== pending) return;
-    signingOut.current = null;
+    if (signingOut) return;
+    setSigningOut(true);
+    const res = await session("DELETE").catch(() => null);
+    setSigningOut(false);
     if (!res || (!res.ok && res.status !== 401)) return setSignOutError(true);
     expired();
   };
