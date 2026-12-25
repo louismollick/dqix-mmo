@@ -7,6 +7,7 @@ import { Accounts, openDatabase, SESSION_SECONDS } from "./accounts.ts";
 import { readCollection, registry } from "./collection.ts";
 import { type Language, loadProgram, type Program } from "./console.ts";
 import { Game } from "./game.ts";
+import { ghostsFor } from "./ghost.ts";
 import { Controls, parseMessage } from "./input.ts";
 import { Online } from "./online.ts";
 import { shownBy } from "./picture.ts";
@@ -219,6 +220,14 @@ export function start(
   let next = performance.now();
   let timer: ReturnType<typeof setTimeout>;
   let refresh = 0;
+  function* otherWorlds(viewer: Socket) {
+    for (const other of sockets.values()) {
+      if (viewer === other || !other.data.game) continue;
+      if (viewer.data.visit && viewer.data.visit === other.data.visit) continue;
+      if (online.canSee(viewer, other)) yield other.data.game.console;
+    }
+  }
+
   function advance() {
     const now = Date.now();
     const groups = new Set<Visit>();
@@ -256,17 +265,27 @@ export function start(
         online.stop(games, e);
       }
     }
+    // Take all pictures after movement so both sides see the same tick.
+    for (const socket of ready) {
+      const { game, controls, visit } = socket.data;
+      if (!game || visit || sockets.get(game.hero) !== socket) continue;
+      try {
+        game.advance(controls.advance());
+      } catch (e) {
+        online.stop([game], e);
+      }
+    }
     for (const socket of ready) {
       const data = socket.data;
       const { game, controls } = data;
       if (!game || sockets.get(data.hero) !== socket) continue;
       try {
-        if (!data.visit) game.advance(controls.advance());
         const sound = game.console.sound;
         const packet = data.encoder.encode(
           shownBy(game.console, game.frame),
           data.listen ? [{ type: "state", state: sound.state.driver }] : sound.messages,
           controls.number,
+          data.online ? ghostsFor(game.console, otherWorlds(socket)) : [],
         );
         data.listen = false;
         if (socket.send(packet, true) === 0) throw new Error("Dropped frame");

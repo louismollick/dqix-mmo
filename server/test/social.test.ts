@@ -2,8 +2,9 @@ import { expect, test } from "bun:test";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { Reader } from "@dqix/wire/bytes";
+import { ArtReader } from "@dqix/wire/art";
 import type { SocialAction, SocialEvent } from "@dqix/wire/social";
+import { Decoder } from "@dqix/wire/stream";
 import { Accounts, openDatabase } from "../src/accounts.ts";
 import { loadProgram } from "../src/console.ts";
 import { Game } from "../src/game.ts";
@@ -56,9 +57,15 @@ test.skipIf(!DQIX_ROM || !DQIX_PARTY_SAVES)(
       const send = (m: SocialAction) => socket.send(JSON.stringify(m));
       socket.onopen = () => send({ type: "online" });
       const frames: number[] = [];
+      const ghosts: number[] = [];
+      const decoder = new Decoder(new ArtReader(p.rom));
       socket.onmessage = ({ data }) => {
         if (typeof data === "string") events.push(JSON.parse(data));
-        else frames.push(new Reader(new Uint8Array(data)).number());
+        else {
+          const picture = decoder.decode(new Uint8Array(data));
+          frames.push(picture.frame);
+          ghosts.push(picture.ghosts.length);
+        }
       };
       const closed = new Promise<void>((resolve) => {
         socket.onclose = () => resolve();
@@ -73,6 +80,15 @@ test.skipIf(!DQIX_ROM || !DQIX_PARTY_SAVES)(
       };
       return {
         frames,
+        ghosts,
+        async expectGhosts(count: number) {
+          const start = ghosts.length;
+          for (let i = 0; i < 120; i++) {
+            if (ghosts.length > start && ghosts.at(-1) === count) return;
+            await Bun.sleep(20);
+          }
+          expect(ghosts.slice(start)).toContain(count);
+        },
         events,
         send,
         wait,
@@ -92,6 +108,12 @@ test.skipIf(!DQIX_ROM || !DQIX_PARTY_SAVES)(
       const local = await a.wait((e) => e.type === "roster" && e.nearby.some((m) => m.id === other.hero));
       await b.wait((e) => e.type === "roster");
       if (local?.type !== "roster") throw new Error("Missing map");
+      await Promise.all([a.expectGhosts(1), c.expectGhosts(1), b.expectGhosts(0)]);
+      c.send({ type: "privacy", audience: "nobody" });
+      await c.wait((e) => e.type === "roster" && e.audience === "nobody");
+      await Promise.all([a.expectGhosts(0), c.expectGhosts(0)]);
+      c.send({ type: "privacy", audience: "everyone" });
+      await Promise.all([a.expectGhosts(1), c.expectGhosts(1)]);
       a.send({ type: "chat", room: local.room, text: "local" });
       await c.wait((e) => e.type === "line" && e.scope === "map" && e.from.id === host.hero);
       b.send({ type: "chat", text: "private", to: { id: host.hero } });
@@ -147,6 +169,9 @@ test.skipIf(!DQIX_ROM || !DQIX_PARTY_SAVES)(
       expect(Math.min((a.frames[0] ?? 0) - startA, (b.frames[0] ?? 0) - startB)).toEqual(1);
       await b.wait((e) => e.type === "roster" && e.nearby.some((m) => m.id === host.hero));
       for (let i = 0; i < 300 && (b.frames.at(-1) ?? 0) < startB + 230; i++) await Bun.sleep(25);
+      // Two Heroes in one Visit already see each other through the game.
+      expect(a.ghosts.every((count) => count === 0)).toBe(true);
+      expect(b.ghosts.every((count) => count === 0)).toBe(true);
       b.send({ type: "leave" });
       b.send({ type: "chat", room: after.room, text: "late private message" });
       await b.wait((e) => e.type === "notice" && e.text.includes("wasn’t sent"));
