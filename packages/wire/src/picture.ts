@@ -1,3 +1,4 @@
+import type { Origin } from "./art.ts";
 import type { Opening } from "./messages.ts";
 /**
  * What the game shows at one moment, in the terms the game itself draws in:
@@ -66,6 +67,7 @@ export type Picture = {
   lists: Map<number, Uint8Array>;
   scene: Scene;
   movie: Movie | null;
+  origins?: Origin[];
 };
 
 /** What comes before the bytes in a packed picture: all but the memory, whose sizes are known. */
@@ -74,17 +76,19 @@ type Contents = {
   lists: [address: number, length: number][];
   scene: Scene;
   movie: Movie | null;
+  origins?: Origin[];
 };
 
 const padded = (length: number) => (length + 3) & ~3;
 
 /** A picture as bytes: [length of the JSON][JSON][memory][drawing][lists], each a multiple of 4 long. */
-export function packPicture({ memory, drawing, lists, scene, movie }: Picture): Uint8Array {
+export function packPicture({ memory, drawing, lists, scene, movie, origins }: Picture): Uint8Array {
   const contents: Contents = {
     drawing: drawing.length,
     lists: [...lists].map(([address, list]) => [address, list.length]),
     scene,
     movie,
+    ...(origins && { origins }),
   };
   const json = new TextEncoder().encode(JSON.stringify(contents));
   const drawn = new Uint8Array(drawing.buffer, drawing.byteOffset, drawing.byteLength);
@@ -117,5 +121,6 @@ export function unpackPicture(bytes: Uint8Array): Picture {
     lists: new Map(contents.lists.map(([address, size]) => [address, next(size)])),
     scene: contents.scene,
     movie: contents.movie,
+    ...(contents.origins && { origins: contents.origins }),
   };
 }

@@ -82,6 +82,10 @@ extern "C"
     __attribute__((import_module("env"), import_name("host_frame"))) void host_frame();
     /** Copies a piece of the cartridge. */
     __attribute__((import_module("env"), import_name("host_read_rom"))) void host_read_rom(unsigned int offset, void* dst, unsigned int length);
+    /** Keep the source of unpacked assets and bulk transfers up to video memory.
+     * A null source invalidates the destination after a fill. */
+    __attribute__((import_module("env"), import_name("host_unpack"))) void host_unpack(unsigned int offset, void* dst, unsigned int length);
+    __attribute__((import_module("env"), import_name("host_copy"))) void host_copy(const void* src, void* dst, unsigned int length);
     /** A module's code and data land in memory: the server puts its function pointers right. */
     __attribute__((import_module("env"), import_name("host_module_loaded"))) void host_module_loaded(int overlayId);
     /** Prints a line on the server, for debugging. */

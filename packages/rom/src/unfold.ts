@@ -9,15 +9,27 @@ import { view } from "./rom.ts";
  * What is in a file, by members: each unpacks itself when called, and gives its parts with nothing packed any
  * more. The order is always the same. A file that isn't an archive is its own only member.
  */
-export function unfold(file: Uint8Array): (() => Uint8Array[])[] {
-  return (membersOf(file) ?? [file]).map((member) => () => {
+export function unfold(
+  file: Uint8Array,
+  locate?: (member: number, part: number, packedAt: number | null, offset: number) => void,
+): (() => Uint8Array[])[] {
+  return (membersOf(file) ?? [file]).map((member, index) => () => {
     const parts: Uint8Array[] = [];
-    take(typeof member === "function" ? member() : member, parts);
+    const root = member instanceof Uint8Array ? member : member.open();
+    take(root, parts);
+    if (locate)
+      parts.forEach((data, part) => {
+        // Entries of a nested NARC are views into the unpacked member.
+        // Independently decompressed children need a different source.
+        if (data.buffer === file.buffer) locate(index, part, null, data.byteOffset - file.byteOffset);
+        if (!(member instanceof Uint8Array) && data.buffer === root.buffer)
+          locate(index, part, member.start, data.byteOffset - root.byteOffset);
+      });
     return parts;
   });
 }
 
-type Member = Uint8Array | (() => Uint8Array);
+type Member = Uint8Array | { start: number; open: () => Uint8Array };
 
 function membersOf(data: Uint8Array): Member[] | undefined {
   const tag = data.length < 4 ? 0 : view(data).getUint32(0, true);
@@ -28,7 +40,7 @@ function take(data: Uint8Array, parts: Uint8Array[]) {
   if (data.length < 4) return;
   const inside = membersOf(data);
   if (inside) {
-    for (const member of inside) take(typeof member === "function" ? member() : member, parts);
+    for (const member of inside) take(member instanceof Uint8Array ? member : member.open(), parts);
     return;
   }
   const tag = view(data).getUint32(0, true);
@@ -64,7 +76,7 @@ function gpc(data: Uint8Array): Member[] {
   return Array.from({ length: count }, (_, i) => {
     const start = files + (l.getUint32(i * 12 + 4, true) & 0xffffff) * 4;
     const file = data.subarray(start, start + (l.getUint32(i * 12 + 8, true) & 0xffffff));
-    return () => (isPlain ? undefined : unpack(file)) ?? file;
+    return isPlain ? file : { start, open: () => unpack(file) ?? file };
   });
 }
 

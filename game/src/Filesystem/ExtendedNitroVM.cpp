@@ -1,3 +1,4 @@
+#include "host.h"
 #include "Filesystem/ExtendedNitroVM.h"
 #include "NitroSDK/Filesystem/FSInnerDefs.h"
 #include "Resource/ResourceMutex.h"
@@ -397,6 +398,7 @@ unsigned int ExtendedNitroVM::DecompressBytes(void* output,
     if (!IsInReadableState())
         return 0;
 
+    unsigned int source = machine.fileInfo.cursorPos;
     unsigned int metadataLength = numBytesToRead;
     unsigned int stack_bytesRemaining = numBytesToRead;
     unsigned int readPos = 0;
@@ -418,6 +420,8 @@ unsigned int ExtendedNitroVM::DecompressBytes(void* output,
     stack_bytesRemaining -= totalReadAmount;
     readPos += totalReadAmount;
     // readPos will be further incremented and the final value returned
-    return DecompressWithScratchSpace(&decompressor, outDecompressedSize,
+    unsigned int consumed = DecompressWithScratchSpace(&decompressor, outDecompressedSize,
         &stack_bytesRemaining, &readPos, output, outputCapacity);
+    if (*outDecompressedSize) host_unpack(source, output, *outDecompressedSize);
+    return consumed;
 }

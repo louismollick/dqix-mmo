@@ -45,7 +45,9 @@ withSaves("a Ghost keeps the moving Hero's gear and projects every vertex into t
     expect(packet.length).toBeLessThan(6000);
     const update = decoder.decode(packet);
     expect(update.memory).toEqual([]);
-    expect(update.ghosts).toEqual(sent);
+    // Physical addresses and source spans are private to the encoder.
+    expect(sent[0]?.source?.addresses.size).toBeGreaterThan(0);
+    expect(update.ghosts).toEqual(sent.map(({ drawing, lists, textures }) => ({ drawing, lists, textures })));
     const [ghost] = update.ghosts;
     if (!ghost) throw new Error("Missing field Hero");
     const polygons = new Geometry().run(ghost.drawing, ghost.lists);

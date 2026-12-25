@@ -13,7 +13,7 @@
 import type { SoundMessage } from "@dqix/sound/messages";
 import type { ArtIndex, ArtReader } from "./art.ts";
 import { Reader, Writer } from "./bytes.ts";
-import type { Ghost } from "./ghost.ts";
+import type { Ghost, ProjectedGhost } from "./ghost.ts";
 import type { MovieCue } from "./movies.ts";
 import { COMMAND_WORDS, DRAW_FROM_MEMORY, type Movie, type Picture, REGIONS, type Scene } from "./picture.ts";
 
@@ -28,6 +28,7 @@ type Extras = { scene?: Scene; movie?: MovieCue | null; sound?: SoundMessage[] }
 export type Shown = {
   /** Counts the game's frames, 60 a second. */
   frame: number;
+  origins?: Picture["origins"];
   memory: Uint8Array;
   /** The 3D commands, and a number that changes with every new 3D picture. */
   drawing: Uint32Array;
@@ -111,7 +112,7 @@ export class Encoder {
     shown: Shown | (Picture & { frame: 0; drawingNumber: -2 }),
     sound: SoundMessage[],
     input: number,
-    ghosts: readonly Ghost[] = [],
+    ghosts: readonly ProjectedGhost[] = [],
   ) {
     const { memory, drawing, drawingNumber, scene, movie } = shown;
     const out = this.#out;
@@ -134,7 +135,10 @@ export class Encoder {
         out.number(region + 1);
         out.number(from);
         out.number(end - from);
-        this.#art.write(out, now.subarray(from, end));
+        const chunk = now.subarray(from, end);
+        if (shown.origins && address >= 0x05000000 && address < 0x07000000)
+          this.#art.upload(out, chunk, address + from * 4, shown.origins);
+        else this.#art.write(out, chunk);
         sent.set(now.subarray(from, end), from);
         from = next(now, sent, end);
       }
@@ -153,7 +157,7 @@ export class Encoder {
     }
 
     out.number(ghosts.length);
-    ghosts.forEach(({ drawing, lists, textures }, i) => {
+    ghosts.forEach(({ drawing, lists, textures, source }, i) => {
       const old = this.#ghosts[i];
       for (const [id, size] of drawn(drawing)) {
         if (!size || lists.get(id)?.length !== size) throw new Error("Invalid Ghost mesh");
@@ -166,7 +170,7 @@ export class Encoder {
         out.data(inPlanes(changes));
       }
       this.#assets(lists, old?.lists, true);
-      this.#assets(textures, old?.textures, false);
+      this.#assets(textures, old?.textures, false, source);
     });
     this.#ghosts = ghosts;
 
@@ -182,7 +186,12 @@ export class Encoder {
   }
 
   /** [key + 1][words][art]. Zero words remove a mesh or texture. Zero key ends the changes. */
-  #assets(now: Map<number, Uint8Array>, old: Map<number, Uint8Array> | undefined, mesh: boolean) {
+  #assets(
+    now: Map<number, Uint8Array>,
+    old: Map<number, Uint8Array> | undefined,
+    mesh: boolean,
+    source?: ProjectedGhost["source"],
+  ) {
     const out = this.#out;
     for (const [id, bytes] of now) {
       const words = asWords(bytes);
@@ -190,7 +199,9 @@ export class Encoder {
       if (before?.length === bytes.length && next(words, asWords(before), 0) === words.length) continue;
       out.number(id + 1);
       out.number(words.length);
+      const address = source?.addresses.get(id);
       if (mesh) this.#art.meshes.write(out, words);
+      else if (source && address !== undefined) this.#art.upload(out, words, address, source.origins);
       else this.#art.write(out, words);
     }
     if (old)

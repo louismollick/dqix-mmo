@@ -5,6 +5,7 @@ import {
   type Ghost,
   heightOf,
   PALETTES,
+  type ProjectedGhost,
   texturePaletteSlots,
   textureSlots,
   widthOf,
@@ -71,6 +72,7 @@ function materials(memory: Uint8Array) {
   const control = memory.subarray(0x04000240, 0x04000247);
   const dots = textureSlots(control);
   const colours = texturePaletteSlots(control);
+  const addresses = new Map<number, number>();
   const textures: Ghost["textures"] = new Map();
   function copy(slots: number[], size: number, start: number, length: number, base: number) {
     for (let at = start; at < start + length; ) {
@@ -79,8 +81,10 @@ function materials(memory: Uint8Array) {
       const offset = at % size;
       const span = Math.min(start + length - at, size - offset);
       const from = 0x06800000 + bank + offset;
-      if ((textures.get(base + at)?.length ?? 0) < span)
+      if ((textures.get(base + at)?.length ?? 0) < span) {
         textures.set(base + at, memory.slice(from, from + span));
+        addresses.set(base + at, from);
+      }
       at += span;
     }
     return true;
@@ -96,25 +100,26 @@ function materials(memory: Uint8Array) {
       copy(colours, 0x4000, palette << (format === 2 ? 3 : 4), (COLOURS[format] ?? 0) * 2, PALETTES)
     );
   }
-  return { textures, add };
+  return { textures, addresses, add };
 }
 
 /** The caller excludes Heroes already present in the viewer's Visit. */
-export function ghostsFor(viewer: Console, others: Iterable<Console>): Ghost[] {
-  const ghosts: Ghost[] = [];
+export function ghostsFor(viewer: Console, others: Iterable<Console>): ProjectedGhost[] {
+  const ghosts: ProjectedGhost[] = [];
   const target = fieldHero(viewer);
   if (!target) return ghosts;
   for (const other of others) {
     if (viewer === other) continue;
     const source = fieldHero(other);
     if (!source || source.place !== target.place) continue;
-    const ghost = project(target.words, source.words, other.memory);
+    const ghost = project(target.words, source.words, other);
     if (ghost) ghosts.push(ghost);
   }
   return ghosts;
 }
 
-function project(target: Uint32Array, source: Uint32Array, memory: Uint8Array): Ghost | undefined {
+function project(target: Uint32Array, source: Uint32Array, other: Console): ProjectedGhost | undefined {
+  const memory = other.memory;
   const drawing = source.slice();
   const signed = new Int32Array(drawing.buffer);
   const from = signed.slice(VIEW, VIEW + 12);
@@ -163,5 +168,10 @@ function project(target: Uint32Array, source: Uint32Array, memory: Uint8Array): 
       drawing[at] = id;
     }
   }
-  return { drawing, lists, textures: bank.textures };
+  return {
+    drawing,
+    lists,
+    textures: bank.textures,
+    source: { addresses: bank.addresses, origins: other.origins.ranges },
+  };
 }

@@ -6,6 +6,11 @@ export type Ghost = Pick<Picture, "drawing" | "lists"> & {
   textures: Map<number, Uint8Array>;
 };
 
+export type ProjectedGhost = Ghost & {
+  /** Encoder only. Physical address for each selected logical texture. */
+  source?: { addresses: Map<number, number>; origins: NonNullable<Picture["origins"]> };
+};
+
 /** The first 512 KB address texels. Six 16 KB palette slots follow. */
 export const PALETTES = 0x80000;
 

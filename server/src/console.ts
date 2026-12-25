@@ -10,6 +10,7 @@ import { join } from "node:path";
 import { type Module, readProgram } from "@dqix/rom/program";
 import { latin1, Rom } from "@dqix/rom/rom";
 import { Loader } from "@dqix/sound/load";
+import { Origins } from "./origins.ts";
 import { Sound } from "./sound.ts";
 
 /** The build's list of where the original data points at functions: [address, index in ds_functions]. */
@@ -146,6 +147,7 @@ export class Console {
   readonly game: Exports;
   /** What the game plays: `sound.messages` are for the client, after every frame. */
   readonly sound: Sound;
+  readonly origins = new Origins();
   /** The slot that runs, or ran when the frame ended. */
   #slot = 0;
   #isRewinding = false;
@@ -160,8 +162,12 @@ export class Console {
           this.#leave({ slot: this.#slotOf(to), isNew: isNew !== 0 }, from),
         host_frame: () => this.#leave("frame"),
         host_party: (to: number) => this.receiveParty?.(to) ?? 0,
-        host_read_rom: (offset: number, to: number, length: number) =>
-          this.memory.set(program.rom.read(offset, length), to),
+        host_read_rom: (offset: number, to: number, length: number) => {
+          this.memory.set(program.rom.read(offset, length), to);
+          this.origins.read(to, length, offset);
+        },
+        host_unpack: (offset: number, to: number, length: number) => this.origins.read(to, length, 0, offset),
+        host_copy: (src: number, dst: number, length: number) => this.origins.copy(src, dst, length),
         host_module_loaded: (overlay: number) => this.#fixPointers(`ov${String(overlay).padStart(3, "0")}`),
         host_sound: (id: number, values: number) => {
           if (id >= 0) this.sound.command(id, new Int32Array(this.memory.buffer, values, 8));
@@ -209,15 +215,17 @@ export class Console {
    */
   state(): Uint8Array {
     const pieces = this.#pieces();
-    const sound = new TextEncoder().encode(JSON.stringify(this.sound.state));
-    const soundAt = STATE_HEADER + pieces.length * (4 + PIECE);
-    const out = new Uint8Array(soundAt + sound.length);
+    const metadata = new TextEncoder().encode(
+      JSON.stringify({ sound: this.sound.state, origins: this.origins.ranges }),
+    );
+    const metadataAt = STATE_HEADER + pieces.length * (4 + PIECE);
+    const out = new Uint8Array(metadataAt + metadata.length);
     const view = new DataView(out.buffer);
     out.set(Buffer.from(this.#program.version, "hex"), 16);
     view.setUint32(4, this.#slot, true);
     view.setUint32(8, pieces.length, true);
-    view.setUint32(12, sound.length, true);
-    out.set(sound, soundAt);
+    view.setUint32(12, metadata.length, true);
+    out.set(metadata, metadataAt);
     for (const [i, at] of pieces.entries()) {
       const to = STATE_HEADER + i * (4 + PIECE);
       view.setUint32(to, at, true);
@@ -232,10 +240,12 @@ export class Console {
       throw new Error("a state of another build of the game");
     for (const at of this.#pieces()) this.memory.fill(0, at, at + PIECE);
     const count = view.getUint32(8, true);
-    const soundAt = STATE_HEADER + count * (4 + PIECE);
-    this.sound.state = JSON.parse(
-      new TextDecoder().decode(state.subarray(soundAt, soundAt + view.getUint32(12, true))),
+    const metadataAt = STATE_HEADER + count * (4 + PIECE);
+    const { sound, origins } = JSON.parse(
+      new TextDecoder().decode(state.subarray(metadataAt, metadataAt + view.getUint32(12, true))),
     );
+    this.sound.state = sound;
+    this.origins.ranges = origins;
     for (let i = 0; i < count; i++) {
       const from = STATE_HEADER + i * (4 + PIECE);
       this.memory.set(state.subarray(from + 4, from + 4 + PIECE), view.getUint32(from, true));
