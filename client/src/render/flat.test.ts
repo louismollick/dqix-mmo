@@ -1,5 +1,6 @@
 import { expect, test } from "bun:test";
 import { FlatChip, WIDTH } from "./flat.ts";
+import { letterTargets } from "./ink.ts";
 import { LetterFinder } from "./letters.ts";
 import { Memory } from "./memory.ts";
 
@@ -63,4 +64,21 @@ test("letter blending keeps both weights and only uses an enabled backdrop", () 
     expect(picture.letters[0]?.shown).toBe(62);
     expect(picture.letters[0]?.blend).toEqual({ own: 8, other: 6, backdrop });
   }
+});
+
+test("two strokes of the same letter can have different blend targets", () => {
+  const { registers, backgrounds, fresh, render } = lettering();
+  registers.words[0] = 0x10708;
+  registers.halves[4] = 1;
+  registers.halves[6] = 0x202;
+  registers.halves[0x50 / 2] = 0x2142;
+  registers.halves[0x52 / 2] = 0x0608;
+  // Only the right stroke has BG2 behind it. BG2 is not a blend target.
+  for (let row = 0; row < 7; row++) backgrounds.halves[32 + row * 2] = 0x100;
+  const picture = render(fresh());
+  const targets = new Uint32Array(picture.order.length);
+  letterTargets(picture, targets);
+  expect(picture.letters[0]?.blend?.backdrop).toBe(0);
+  expect((targets[8 * WIDTH + 8] ?? 0) >>> 8).toBe(0);
+  expect((targets[8 * WIDTH + 10] ?? 0) >>> 8).toBe(255);
 });

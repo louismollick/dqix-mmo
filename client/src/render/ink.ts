@@ -1,7 +1,7 @@
 /** Draws the letters that letters.ts found, smooth and at any size, from fonts of the page. */
 import type { Screen, ScreenView } from "./compose.ts";
 import type { FlatPicture } from "./flat.ts";
-import { BEHIND_WORLD } from "./flat.ts";
+import { BEHIND_WORLD, HOW } from "./flat.ts";
 import { type GameFont, type Glyph, ROWS } from "./fonts.ts";
 import { type Gl, newProgram, newTexture } from "./gl.ts";
 import type { LetterFinder } from "./letters.ts";
@@ -168,6 +168,18 @@ void main() {
   gl_Position = vec4(to.x * 2.0 - 1.0, 1.0 - to.y * 2.0, 0.0, 1.0);
 }`;
 
+/** Store the blend target under each dot with its clipping order. The new
+ * outline can also extend beyond the original ink, where it uses the letter's
+ * default target. Only six bits of each RGB channel hold colour. */
+export function letterTargets(picture: FlatPicture, targets: Uint32Array) {
+  const { front, back, order } = picture;
+  for (let i = 0; i < order.length; i++) {
+    const how = (front[i] ?? 0) >>> 24;
+    const target = !(how & HOW.BLENDED) ? 254 : how & HOW.OVER_WORLD_ONLY ? 255 : (back[i] ?? 0);
+    targets[i] = (target << 8) | (order[i] ?? 0);
+  }
+}
+
 const FRAGMENT = `#version 300 es
 precision highp float;
 precision highp int;
@@ -191,7 +203,8 @@ uniform float fade;
 void main() {
   ivec2 here = ivec2(floor(at));
   if (any(lessThan(here, ivec2(0))) || here.x > 255 || here.y > 191) discard;
-  uint on = texelFetch(order, here, 0).r;
+  uvec4 pixel = texelFetch(order, here, 0);
+  uint on = pixel.r;
   if ((on & 63u) < place) discard;
   // under something that moved here
   if (hasMoves && moved == 0.0 && at.x >= side && texelFetch(moves, (here - ivec2(side, 0)) >> 3, 0).r != 0u) discard;
@@ -203,8 +216,9 @@ void main() {
   vec3 own = outline.a > 0.0 ? mix(outline.rgb, tint.rgb, covers.r / max(covers.g, 0.01)) : tint.rgb;
   own *= 255.0 / 63.0;
   vec3 colour = own;
-  if (behind.a > 0.0 || backdrop.r != 255u) {
-    vec3 other = behind.a > 0.0 ? behind.rgb : vec3(backdrop.rgb) / 63.0;
+  uvec3 fallback = pixel.g == 254u || (on & 63u) != place ? backdrop.rgb : pixel.gba;
+  if (behind.a > 0.0 || fallback.r != 255u) {
+    vec3 other = behind.a > 0.0 ? behind.rgb : vec3(fallback) / 63.0;
     colour = min((own * (tint.a * 255.0) + other * float(backdrop.a)) / 16.0, 1.0);
   }
   result = vec4(fade > 0.0 ? mix(colour, vec3(1.0), fade) : colour * (1.0 + fade), cover);
@@ -216,6 +230,9 @@ export class LetterDrawer {
   private readonly array;
   private readonly buffer;
   private readonly orders;
+  private readonly targets = new Uint32Array(256 * 192);
+  private lastPicture?: FlatPicture;
+  private lastVersion = -1;
   private sheet: WebGLTexture | null = null;
   private scale = 0;
   private readonly cells = new Map<number, number>();
@@ -225,7 +242,7 @@ export class LetterDrawer {
     private readonly ink: Ink,
   ) {
     this.program = newProgram(gl, VERTEX, FRAGMENT);
-    this.orders = newTexture(gl, gl.R8UI, 256, 192);
+    this.orders = newTexture(gl, gl.RGBA8UI, 256, 192);
     this.array = gl.createVertexArray();
     this.buffer = gl.createBuffer();
     gl.bindVertexArray(this.array);
@@ -272,8 +289,23 @@ export class LetterDrawer {
       gl.bindTexture(gl.TEXTURE_2D, texture);
       gl.uniform1i(program.at(["sheet", "world", "order", "moves"][i] ?? ""), i);
     });
-    gl.activeTexture(gl.TEXTURE2);
-    gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, 256, 192, gl.RED_INTEGER, gl.UNSIGNED_BYTE, picture.order);
+    if (this.lastPicture !== picture || this.lastVersion !== picture.version) {
+      this.lastPicture = picture;
+      this.lastVersion = picture.version;
+      gl.activeTexture(gl.TEXTURE2);
+      letterTargets(picture, this.targets);
+      gl.texSubImage2D(
+        gl.TEXTURE_2D,
+        0,
+        0,
+        0,
+        256,
+        192,
+        gl.RGBA_INTEGER,
+        gl.UNSIGNED_BYTE,
+        new Uint8Array(this.targets.buffer),
+      );
+    }
     gl.uniform1i(program.at("hasMoves"), view.moves ? 1 : 0);
     gl.uniform1f(program.at("side"), view.side);
     gl.uniform1f(program.at("scale"), view.scale);
