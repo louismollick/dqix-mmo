@@ -27,7 +27,7 @@ function stats(c: Console, book = c.guestbook) {
 withInn(
   "a real guest, with or without a cleared map, survives a portable save",
   () => {
-    const program = loadProgram(join(import.meta.dir, "../../game/build"), DQIX_ROM);
+    const program = loadProgram(DQIX_ROM);
     const a = boot(program, save(1)),
       b = boot(program, save(2));
     const card = { player: b, greeting: true };
@@ -90,7 +90,7 @@ withInn(
 withInn(
   "an inn exchange commits with the frame, rolls back on failure, and stays dismissed",
   async () => {
-    const program = loadProgram(join(import.meta.dir, "../../game/build"), DQIX_ROM);
+    const program = loadProgram(DQIX_ROM);
     const db = openDatabase(":memory:");
     try {
       const accounts = new Accounts(db);
@@ -136,7 +136,7 @@ withInn(
 withInn(
   "Erinn's guestbook can reconnect over the inn and release its background on exit",
   async () => {
-    const program = loadProgram(join(import.meta.dir, "../../game/build"), DQIX_ROM);
+    const program = loadProgram(DQIX_ROM);
     const db = openDatabase(":memory:");
     try {
       const accounts = new Accounts(db);
@@ -176,7 +176,7 @@ withInn(
 withInn(
   "a carried-over guest cannot return after dismissal, even with no previous server history",
   async () => {
-    const p = loadProgram(join(import.meta.dir, "../../game/build"), DQIX_ROM);
+    const p = loadProgram(DQIX_ROM);
     const a = boot(p, save(1)),
       b = boot(p, save(2));
     const card = { player: b, greeting: true };
@@ -209,7 +209,7 @@ withInn(
 withInn(
   "occupied slots and guest numbers must agree before the game can choose a bed",
   () => {
-    const p = loadProgram(join(import.meta.dir, "../../game/build"), DQIX_ROM);
+    const p = loadProgram(DQIX_ROM);
     const a = boot(p, save(1)),
       b = boot(p, save(2));
     for (let i = 1; i <= 30; i++) {
@@ -232,7 +232,7 @@ withInn(
 withInn(
   "the lounge keeps six guest models across reconnects and frees their slots at every expansion",
   () => {
-    const program = loadProgram(join(import.meta.dir, "../../game/build"), DQIX_ROM);
+    const program = loadProgram(DQIX_ROM);
     const c = boot(program, save(1)),
       other = boot(program, save(2));
     const book = c.guestbook;

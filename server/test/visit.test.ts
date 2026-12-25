@@ -29,7 +29,7 @@ test.skipIf(!DQIX_ROM || !DQIX_PARTY_SAVES)(
     const path = join(root, "visit.sqlite");
     let db = openDatabase(path);
     try {
-      const p = loadProgram(join(import.meta.dir, "../../game/build"), DQIX_ROM);
+      const p = loadProgram(DQIX_ROM);
       const ac = new Accounts(db);
       const a = await ready(ac, p, "f0"),
         b = await ready(ac, p, "1");
@@ -98,7 +98,7 @@ test.skipIf(!DQIX_ROM || !DQIX_PARTY_SAVES)(
   async () => {
     const db = openDatabase(":memory:");
     try {
-      const p = loadProgram(join(import.meta.dir, "../../game/build"), DQIX_ROM);
+      const p = loadProgram(DQIX_ROM);
       const accounts = new Accounts(db);
       setSystemTime(new Date(1760000000000));
       const host = await ready(accounts, p, "f0"),
@@ -147,7 +147,7 @@ test.skipIf(!DQIX_ROM || !DQIX_PARTY_SAVES)(
   async () => {
     const db = openDatabase(":memory:");
     try {
-      const p = loadProgram(join(import.meta.dir, "../../game/build"), DQIX_ROM);
+      const p = loadProgram(DQIX_ROM);
       const ac = new Accounts(db);
       const { game: host } = await ready(ac, p, "f0");
       const { game: guest } = await ready(ac, p, "1");
@@ -175,7 +175,7 @@ test.skipIf(!DQIX_ROM || !DQIX_PARTY_SAVES)(
     try {
       const friday = Date.UTC(2026, 11, 25, 8);
       setSystemTime(new Date(friday - 60000));
-      const p = loadProgram(join(import.meta.dir, "../../game/build"), DQIX_ROM);
+      const p = loadProgram(DQIX_ROM);
       const ac = new Accounts(db);
       const { game: host } = await ready(ac, p, "f0");
       const { game: guest } = await ready(ac, p, "1");

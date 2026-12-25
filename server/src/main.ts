@@ -383,7 +383,7 @@ if (import.meta.main) {
   const env = process.env;
   mkdirSync("local", { recursive: true, mode: 0o700 });
   const accounts = new Accounts(openDatabase(env.DQIX_DB ?? "local/preview.sqlite"));
-  const program = loadProgram(`${import.meta.dir}/../../game/build`, env.DQIX_ROM ?? "rom/dqix.nds");
+  const program = loadProgram(env.DQIX_ROM ?? "rom/dqix.nds");
   const server = start(program, accounts, {
     port: Number(env.PORT ?? 8080),
     site: env.DQIX_SITE ?? "client/dist",

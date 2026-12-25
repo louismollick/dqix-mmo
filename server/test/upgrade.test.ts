@@ -20,7 +20,7 @@ test.skipIf(!DQIX_ROM || !DQIX_BASE_SAVE)(
       ready = join(root, "ready");
     const db = openDatabase(source);
     try {
-      const program = loadProgram(join(import.meta.dir, "../../game/build"), DQIX_ROM);
+      const program = loadProgram(DQIX_ROM);
       const old = program.version;
       const accounts = new Accounts(db);
       const save = readFileSync(DQIX_BASE_SAVE);

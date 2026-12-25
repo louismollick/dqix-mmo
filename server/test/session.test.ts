@@ -91,7 +91,7 @@ test.skipIf(!DQIX_ROM || !DQIX_BASE_SAVE)(
     const path = join(dir, "test.sqlite");
     let db = openDatabase(path);
     try {
-      const p = loadProgram(join(import.meta.dir, "../../game/build"), DQIX_ROM);
+      const p = loadProgram(DQIX_ROM);
       const save = readFileSync(DQIX_BASE_SAVE);
       const accounts = new Accounts(db);
       const account = accounts.provision(save);
@@ -155,7 +155,7 @@ test.skipIf(!DQIX_ROM || !DQIX_BASE_SAVE)(
 );
 
 test.skipIf(!DQIX_ROM || !DQIX_BASE_SAVE)("a church save rotates the previous backup once", async () => {
-  const p = loadProgram(join(import.meta.dir, "../../game/build"), DQIX_ROM);
+  const p = loadProgram(DQIX_ROM);
   const save = readFileSync(DQIX_BASE_SAVE);
   const db = openDatabase(":memory:");
   try {
@@ -181,7 +181,7 @@ test.skipIf(!DQIX_ROM)(
   async () => {
     const db = openDatabase(":memory:");
     try {
-      const program = loadProgram(join(import.meta.dir, "../../game/build"), DQIX_ROM);
+      const program = loadProgram(DQIX_ROM);
       const accounts = new Accounts(db);
       const { id } = accounts.provision();
       const slot = accounts.create(id);
@@ -227,7 +227,7 @@ test.skipIf(!DQIX_ROM)(
   async () => {
     const db = openDatabase(":memory:");
     try {
-      const program = loadProgram(join(import.meta.dir, "../../game/build"), DQIX_ROM);
+      const program = loadProgram(DQIX_ROM);
       const accounts = new Accounts(db);
       const slot = accounts.create(accounts.provision().id);
       if (!slot) throw new Error("Missing Hero");
@@ -282,7 +282,7 @@ function progress(c: Console) {
 test.skipIf(!DQIX_ROM)(
   "opening skips preserve the battle, field progress and restart in all five languages",
   async () => {
-    const program = loadProgram(join(import.meta.dir, "../../game/build"), DQIX_ROM);
+    const program = loadProgram(DQIX_ROM);
     for (const language of [1, 2, 3, 4, 5] as const) {
       const db = openDatabase(":memory:");
       try {
@@ -370,7 +370,7 @@ test.skipIf(!DQIX_ROM || !DQIX_BASE_SAVE)(
   async () => {
     const db = openDatabase(":memory:");
     try {
-      const program = loadProgram(join(import.meta.dir, "../../game/build"), DQIX_ROM);
+      const program = loadProgram(DQIX_ROM);
       const accounts = new Accounts(db);
       const save = readFileSync(DQIX_BASE_SAVE);
       const account = accounts.provision(save);
@@ -422,7 +422,7 @@ test.skipIf(!DQIX_ROM || !DQIX_BASE_SAVE)(
   async () => {
     const db = openDatabase(":memory:");
     try {
-      const program = loadProgram(join(import.meta.dir, "../../game/build"), DQIX_ROM);
+      const program = loadProgram(DQIX_ROM);
       const save = readFileSync(DQIX_BASE_SAVE);
       for (const slot of [0, SLOT]) {
         save.writeUInt16LE(1, slot + 11476);
@@ -453,7 +453,7 @@ test.skipIf(!DQIX_ROM)(
     try {
       // NPCs can wander across the path. Use the same game clock as the reference run.
       setSystemTime(new Date(1760000000000));
-      const program = loadProgram(join(import.meta.dir, "../../game/build"), DQIX_ROM);
+      const program = loadProgram(DQIX_ROM);
       const accounts = new Accounts(db);
       const slot = accounts.create(accounts.provision().id);
       if (!slot) throw new Error("Missing Hero");

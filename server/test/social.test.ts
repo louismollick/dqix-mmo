@@ -30,7 +30,7 @@ test.skipIf(!DQIX_ROM || !DQIX_PARTY_SAVES)(
     const root = mkdtempSync(join(tmpdir(), "social-"));
     mkdirSync(join(root, "assets"));
     const path = join(root, "db");
-    const p = loadProgram(join(import.meta.dir, "../../game/build"), DQIX_ROM);
+    const p = loadProgram(DQIX_ROM);
     let db = openDatabase(path);
     let accounts = new Accounts(db);
     const serve = () => start(p, accounts, { port: 0, site: root, dictionaries: root });

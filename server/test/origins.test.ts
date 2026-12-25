@@ -1,6 +1,5 @@
 import { expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
-import { join } from "node:path";
 import { faces, readFont } from "@dqix/rom/glyph";
 import { Rom } from "@dqix/rom/rom";
 import { ArtIndex, ArtReader } from "@dqix/wire/art";
@@ -136,7 +135,7 @@ test("a short upload from a decoded BIOS stream names its file and offset", () =
 });
 
 const { DQIX_ROM = "" } = process.env;
-const program = DQIX_ROM ? loadProgram(join(import.meta.dir, "../../game/build"), DQIX_ROM) : null;
+const program = DQIX_ROM ? loadProgram(DQIX_ROM) : null;
 const debug = program && WebAssembly.Module.exports(program.code).some((e) => e.name === "CpuSet");
 test.skipIf(!debug)("the host repeats origins along with overlapping halfword and word copies", () => {
   if (!program) throw new Error("Missing debug program");

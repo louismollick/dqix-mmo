@@ -19,7 +19,8 @@ import { type ModuleConfig, readConfig } from "./config.ts";
 
 import { overlayCalls } from "./overlays.ts";
 import { clearedPointer } from "./pointers.ts";
-import { REWRITE_TARGETS, rewrite } from "./rewrite.ts";
+import { rewrite, rewriteTargets } from "./rewrite.ts";
+import { armShifts } from "./shifts.ts";
 import { changeImports, type FuncSym, readObject, type Sig, writeDsObject } from "./wasmobj.ts";
 
 const GAME = join(import.meta.dir, "..");
@@ -27,7 +28,10 @@ const GAME = join(import.meta.dir, "..");
 const LLVM = process.env.LLVM_BIN ?? "";
 if (!existsSync(join(LLVM, "wasm-ld")))
   throw new Error("LLVM_BIN: the folder with clang, wasm-ld and wasm-opt");
-/** Checked: traps on shifts, divisions and misaligned reads the DS and WebAssembly do differently. */
+/**
+ * Checked: traps on misaligned loads and stores, which the DS and WebAssembly do differently. Test it with
+ * DQIX_BUILD=game/build/checked.
+ */
 const CHECKED = process.argv.includes("--checked");
 /** Debug: readable stacks, and every function exported. */
 const DEBUG = process.argv.includes("--debug");
@@ -73,7 +77,14 @@ const FLAGS = [
   `-I${GAME}/host`,
   "-include",
   `${GAME}/host/compat.h`,
-  ...(CHECKED ? ["-fsanitize=shift-exponent,integer-divide-by-zero,alignment", "-fsanitize-trap=all"] : []),
+  ...(CHECKED ? ["-DCHECKED"] : []),
+];
+
+/** For the second half of the compiler, after armShifts. */
+const IR_FLAGS = [
+  ...FLAGS.filter((f) => /^(--target|-O|-c$|-m|-f(no-|wrapv|freestanding))/.test(f)),
+  "-x",
+  "ir",
 ];
 
 function filesUnder(dir: string, ends: RegExp): string[] {
@@ -89,14 +100,20 @@ const hash = (...parts: (string | Uint8Array)[]) => {
   return h.digest("hex");
 };
 
-function run(cmd: string, args: string[]): Promise<{ ok: boolean; err: string }> {
+function run(cmd: string, args: string[], input = ""): Promise<{ ok: boolean; out: string; err: string }> {
   return new Promise((done) => {
-    const p = spawn(cmd, args, { stdio: ["ignore", "ignore", "pipe"] });
+    const p = spawn(cmd, args, { stdio: "pipe" });
+    let out = "";
     let err = "";
+    p.stdout.setEncoding("utf8").on("data", (d) => {
+      out += d;
+    });
     p.stderr.on("data", (d) => {
       err += d;
     });
-    p.on("close", (code) => done({ ok: code === 0, err }));
+    p.stdin.on("error", () => {}); // it stopped reading: its exit code says why
+    p.stdin.end(input);
+    p.on("close", (code) => done({ ok: code === 0, out, err }));
   });
 }
 
@@ -107,6 +124,7 @@ async function compile(): Promise<Map<string, string>> {
   const common = hash(
     LLVM,
     FLAGS.join(" "),
+    text("tools/shifts.ts"),
     text("host/compat.h"),
     ...filesUnder("include", /\.h$/).map(text),
   );
@@ -125,7 +143,10 @@ async function compile(): Promise<Map<string, string>> {
     for (let job = todo.pop(); job; job = todo.pop()) {
       const [s, o] = job;
       const std = s.endsWith(".c") ? "-std=gnu99" : "-std=gnu++11";
-      const r = await run(join(LLVM, "clang"), [...FLAGS, std, join(GAME, s), "-o", `${o}.tmp`]);
+      const clang = join(LLVM, "clang");
+      const unoptimized = ["-Xclang", "-disable-llvm-passes", "-emit-llvm", "-S", "-o", "-"];
+      let r = await run(clang, [...FLAGS, std, join(GAME, s), ...unoptimized]);
+      if (r.ok) r = await run(clang, [...IR_FLAGS, "-", "-o", `${o}.tmp`], armShifts(r.out));
       if (r.ok) renameSync(`${o}.tmp`, o);
       else {
         objects.delete(s);
@@ -372,7 +393,7 @@ function link(objects: Map<string, string>, config: ModuleConfig[]) {
       "--export=party_suspend",
       "--export=party_record",
       ...(DEBUG ? ["--export-all"] : []), // so a test can call any function
-      ...REWRITE_TARGETS.map((f) => `--export=${f}`),
+      ...rewriteTargets(CHECKED).map((f) => `--export=${f}`),
       `@${rsp}`,
       "-o",
       linked,
@@ -390,7 +411,7 @@ function link(objects: Map<string, string>, config: ModuleConfig[]) {
     );
     process.exit(1);
   }
-  writeFileSync(linked, rewrite(readFileSync(linked)));
+  writeFileSync(linked, rewrite(readFileSync(linked), CHECKED));
   const optimized = spawnSync(
     join(LLVM, "wasm-opt"),
     [

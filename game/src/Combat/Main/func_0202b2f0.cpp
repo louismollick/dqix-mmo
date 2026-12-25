@@ -51,6 +51,11 @@ extern "C" void SetLocalWirelessPlayerJoined_0202c1e8(LocalWireless_0202b2f0*, i
 extern "C" void SetLocalWirelessPlayerOutOfParty_0202c660(LocalWireless_0202b2f0*, int);
 extern "C" int func_0202d6b8();
 
+/** Whether a console's bit is set. A console that isn't found is -1: the DS shifts its bit out. */
+static inline int HasConsole(unsigned int mask, int console) {
+    return console >= 0 && (mask & (1 << console));
+}
+
 // USA: func_0202b2f0
 extern "C" ARM void func_0202b2f0(LocalWireless_0202b2f0* arg0) {
     LocalWireless_0202b2f0::Struct_0202b2f0_3* var0;
@@ -143,11 +148,11 @@ selectorFound:
         }
         arg0->unknown_100e_ = 0;
         int var16 = FindConsoleByProtagonistObjectIndex_0202bcbc(arg0, 0);
-        if (!(arg0->unknown_100f_ & (1 << var16))) {
+        if (!HasConsole(arg0->unknown_100f_, var16)) {
             var0 = &arg0->unknown_7c0_;
             for (int var17 = 1; var17 < 4; var17++) {
                 int var18 = FindConsoleByProtagonistObjectIndex_0202bcbc(arg0, var17);
-                if ((arg0->unknown_100f_ & (1 << var18)) && !(var0->unknown_2_1_ & (1 << var17))) {
+                if (HasConsole(arg0->unknown_100f_, var18) && !(var0->unknown_2_1_ & (1 << var17))) {
                     if (!IsLocalWirelessPlayerConnected_0202bd34(arg0, var17)) {
                         RemoveLocalWirelessPlayer_0202c21c(arg0, var17);
                     }

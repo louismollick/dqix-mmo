@@ -48,7 +48,7 @@ test.skipIf(!DQIX_ROM || !DQIX_PARTY_SAVES)(
     const db = openDatabase(":memory:");
     try {
       setSystemTime(new Date(1760000000000));
-      const program = loadProgram(join(import.meta.dir, "../../game/build"), DQIX_ROM);
+      const program = loadProgram(DQIX_ROM);
       const save = readFileSync(join(DQIX_PARTY_SAVES, "1.sav"));
       const accounts = new Accounts(db);
       const hero = accounts.list(accounts.provision(save).id)[0]?.id;
@@ -124,7 +124,7 @@ function walkToShop(press: (buttons: number) => void) {
 }
 
 test.skipIf(!DQIX_ROM || !DQIX_PARTY_SAVES)("only one Hero pays for the last item in the host's shop", () => {
-  const program = loadProgram(join(import.meta.dir, "../../game/build"), DQIX_ROM);
+  const program = loadProgram(DQIX_ROM);
   function open(id: number) {
     const c = new Console(program, {
       bootTime: 1760000000,

@@ -11,7 +11,7 @@ const { DQIX_ROM = "", DQIX_BASE_SAVE = "" } = process.env;
 test.skipIf(!DQIX_ROM || !DQIX_BASE_SAVE)(
   "authenticated sockets preserve taps, resume and reject stale writers",
   async () => {
-    const program = loadProgram(join(import.meta.dir, "../../game/build"), DQIX_ROM);
+    const program = loadProgram(DQIX_ROM);
     const db = openDatabase(":memory:");
     const accounts = new Accounts(db);
     const a = accounts.provision(readFileSync(DQIX_BASE_SAVE));

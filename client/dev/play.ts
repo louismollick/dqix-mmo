@@ -18,7 +18,7 @@ import { takePicture } from "../../server/src/picture.ts";
 const [from = "new", to = "/tmp/play", ...steps] = process.argv.slice(2);
 const root = `${import.meta.dirname}/../..`;
 process.env.DQIX_ROM ??= `${root}/rom/dqix.nds`;
-const program = loadProgram(`${root}/game/build`, process.env.DQIX_ROM);
+const program = loadProgram(process.env.DQIX_ROM);
 const start = from === "new" ? undefined : readFileSync(from);
 const isSave = start?.length === 0x10000;
 const game = new Console(program, { bootTime: 1760000000, ...(isSave && { save: start }) });

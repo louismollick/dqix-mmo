@@ -1,5 +1,4 @@
 import { expect, test } from "bun:test";
-import { join } from "node:path";
 import { Movies } from "@dqix/wire/movies";
 import { Console, type Language, loadProgram } from "../src/console.ts";
 import { shownBy } from "../src/picture.ts";
@@ -9,7 +8,7 @@ const { DQIX_ROM = "" } = process.env;
 test.skipIf(!DQIX_ROM)(
   "both subtitled movies resolve from local numeric cues in every language",
   () => {
-    const p = loadProgram(join(import.meta.dir, "../../game/build"), DQIX_ROM);
+    const p = loadProgram(DQIX_ROM);
     const server = new Movies(p.rom);
     const client = new Movies(p.rom);
     const languages: Language[] = [1, 2, 3, 4, 5];

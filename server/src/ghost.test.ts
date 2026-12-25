@@ -15,7 +15,7 @@ const { DQIX_ROM = "", DQIX_PARTY_SAVES = "" } = process.env;
 const withSaves = test.skipIf(!DQIX_ROM || !DQIX_PARTY_SAVES);
 
 withSaves("a Ghost keeps the moving Hero's gear and projects every vertex into the viewer's camera", () => {
-  const program = loadProgram(join(import.meta.dir, "../../game/build"), DQIX_ROM);
+  const program = loadProgram(DQIX_ROM);
   function open(name: string, changeGear = false) {
     const save = readFileSync(join(DQIX_PARTY_SAVES, name));
     // The two field fixtures wear the same gear. Change only this copy.

@@ -153,10 +153,7 @@ if (import.meta.main) {
   const [step, source, directory] = process.argv.slice(2);
   if ((step !== "prepare" && step !== "finish") || !source || !directory)
     throw new Error("Usage: upgrade.ts prepare|finish SOURCE_DB NEW_DIRECTORY");
-  const program = loadProgram(
-    join(import.meta.dir, "../../game/build"),
-    process.env.DQIX_ROM ?? "rom/dqix.nds",
-  );
+  const program = loadProgram(process.env.DQIX_ROM ?? "rom/dqix.nds");
   const { count, path } = await upgrade(step, program, source, directory);
   console.log(`${count} Heroes, ${path}`);
 }

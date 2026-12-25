@@ -63,7 +63,7 @@ function fightInput(frame: number, slot: number) {
 }
 
 function visit(guests: string[], walk: number) {
-  const program = loadProgram(join(import.meta.dir, "../../game/build"), DQIX_ROM);
+  const program = loadProgram(DQIX_ROM);
   const host = load(program, "f0", 0);
   const players = [host];
   const party = new Party(host.player);
@@ -184,7 +184,7 @@ for (const guests of [["p1"], ["f1", "f2"], ["f1", "f2", "f3"]]) {
 withSaves(
   "Visit checkpoints replay the join, field, battle rewards and explicit returns byte for byte",
   () => {
-    const program = loadProgram(join(import.meta.dir, "../../game/build"), DQIX_ROM);
+    const program = loadProgram(DQIX_ROM);
     const host = load(program, "f0", 0);
     const first = load(program, "f1", 1);
     const second = load(program, "f2", 2);

@@ -1,11 +1,9 @@
 import { expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
-import { join } from "node:path";
 import { Console, loadProgram } from "../src/console.ts";
 
 const { DQIX_ROM = "", DQIX_BASE_SAVE = "" } = process.env;
-const program =
-  DQIX_ROM && DQIX_BASE_SAVE ? loadProgram(join(import.meta.dir, "../../game/build"), DQIX_ROM) : null;
+const program = DQIX_ROM && DQIX_BASE_SAVE ? loadProgram(DQIX_ROM) : null;
 const debug = program && WebAssembly.Module.exports(program.code).some((e) => e.name === "func_020a3720");
 
 test.skipIf(!debug)(

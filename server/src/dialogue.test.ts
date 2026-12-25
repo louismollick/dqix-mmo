@@ -1,6 +1,5 @@
 import { expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
-import { join } from "node:path";
 import { ArtIndex, ArtReader } from "@dqix/wire/art";
 import { Reader, Writer } from "@dqix/wire/bytes";
 import { BUTTONS, Console, type Language, loadProgram } from "./console.ts";
@@ -15,7 +14,7 @@ function expectLanguage(game: Console, language: Language) {
 test.skipIf(!DQIX_ROM || !DQIX_BASE_SAVE)(
   "the priest's dialogue renders in each console's language after a restore",
   () => {
-    const program = loadProgram(join(import.meta.dir, "../../game/build"), DQIX_ROM);
+    const program = loadProgram(DQIX_ROM);
     const save = readFileSync(DQIX_BASE_SAVE);
     const bootTime = 1760000000;
     const index = new ArtIndex(program.rom);

@@ -1,6 +1,5 @@
 import { expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
-import { join } from "node:path";
 import { FlatChip } from "../../client/src/render/flat.ts";
 import { readGlyphs } from "../../client/src/render/fonts.ts";
 import { LetterFinder } from "../../client/src/render/letters.ts";
@@ -12,7 +11,7 @@ import { summarize } from "../src/save.ts";
 const { DQIX_ROM = "", DQIX_BASE_SAVE = "" } = process.env;
 
 test.skipIf(!DQIX_ROM || !DQIX_BASE_SAVE)("X menu and Everyday Items show the saved gold and level", () => {
-  const program = loadProgram(join(import.meta.dir, "../../game/build"), DQIX_ROM);
+  const program = loadProgram(DQIX_ROM);
   const save = readFileSync(DQIX_BASE_SAVE);
   const gold = save.readUInt32LE(11448); // Gold carried in the church save, excluding the bank.
   const level = summarize(save)?.level;

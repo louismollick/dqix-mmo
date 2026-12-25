@@ -42,13 +42,16 @@ export type Program = {
   sounds: Loader;
 };
 
-export function loadProgram(buildDir: string, romPath: string, shopPath = process.env.DQIX_SHOP): Program {
+/** The compiled game (game/tools/build.ts). DQIX_BUILD picks another, such as the checked one. */
+const BUILD = process.env.DQIX_BUILD ?? join(import.meta.dir, "../../game/build");
+
+export function loadProgram(romPath: string, shopPath = process.env.DQIX_SHOP): Program {
   const bytes = readFileSync(romPath);
   const rom = new Rom((offset, length) => bytes.subarray(offset, offset + length));
   let art: ArtIndex | undefined;
-  const code = readFileSync(join(buildDir, "game.wasm"));
+  const code = readFileSync(join(BUILD, "game.wasm"));
   const shop = shopPath ? readFileSync(shopPath, "utf8") : null;
-  const manifest = readFileSync(join(buildDir, "game.json"));
+  const manifest = readFileSync(join(BUILD, "game.json"));
   // A checkpoint also contains suspended calls, pointers and the silent sound driver.
   const hash = createHash("sha256").update("checkpoint-1").update(bytes).update(code).update(manifest);
   if (shop !== null) hash.update("shop").update(shop);

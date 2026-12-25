@@ -1,6 +1,5 @@
 import { expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
-import { join } from "node:path";
 import { ArtReader } from "@dqix/wire/art";
 import { REGIONS } from "@dqix/wire/picture";
 import { Decoder, Encoder } from "@dqix/wire/stream";
@@ -15,7 +14,7 @@ test.skipIf(!DQIX_ROM || !DQIX_BASE_SAVE)(
   async () => {
     const db = openDatabase(":memory:");
     try {
-      const program = loadProgram(join(import.meta.dir, "../../game/build"), DQIX_ROM);
+      const program = loadProgram(DQIX_ROM);
       const save = readFileSync(DQIX_BASE_SAVE);
       const accounts = new Accounts(db);
       const { id } = accounts.provision(save);
@@ -88,7 +87,7 @@ test.skipIf(!DQIX_ROM || !DQIX_BASE_SAVE)(
   async () => {
     const db = openDatabase(":memory:");
     try {
-      const program = loadProgram(join(import.meta.dir, "../../game/build"), DQIX_ROM);
+      const program = loadProgram(DQIX_ROM);
       const save = readFileSync(DQIX_BASE_SAVE);
       const accounts = new Accounts(db);
       const { id } = accounts.provision(save);
