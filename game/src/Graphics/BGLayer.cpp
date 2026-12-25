@@ -391,6 +391,7 @@ void BGLayer::Sprite::SwitchPaletteInRectangle(unsigned short paletteIdx,
     for (short y = top; y < bottom; y++)
     {
         unsigned short* dst = indices + rowStride * y + left;
+        if (w > 0) host_blit(dst, dst, w * sizeof(*dst), paletteIdx & 15);
         for (short x = left; x < right; dst++, x++)
         {
             *dst &= 0xfff;

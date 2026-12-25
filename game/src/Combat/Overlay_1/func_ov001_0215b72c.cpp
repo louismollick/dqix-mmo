@@ -1,3 +1,4 @@
+#include "host.h"
 #include <globaldefs.h>
 #include <GameState/GameState.h>
 #include <Filesystem/BackgroundLoader.h>
@@ -72,6 +73,7 @@ extern "C" ARM int RunLoadObjectModelScriptCommand_ov001_0215b72c(Struct_ov001_0
         object->MaybeSetBCFGAnimation(0, 0);
     } else if (strstr(path, gNSBMDExtension_ov001_02165762)) {
         void* modelFile = allocator->Allocate(fileSize);
+        host_copy(fileData, modelFile, fileSize);
         memcpy(modelFile, fileData, fileSize);
         object->SetModelFromFile(allocator, modelFile, fileSize, Model3D::TextureStagingMode_Normal);
     } else {

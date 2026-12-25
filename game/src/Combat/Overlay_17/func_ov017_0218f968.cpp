@@ -1,3 +1,4 @@
+#include "host.h"
 #include <globaldefs.h>
 #include "GameState/GameState.h"
 #include "Graphics/Model3D.h"
@@ -66,6 +67,7 @@ extern "C" ARM void TintGameObjectPalette_ov017_0218f968(unsigned char* gameReso
                         }
                         tintedPalette[i] = redSum | (greenSum << 5) | (blueSum << 10);
                     }
+                    host_tint(addSourcePalette, tintedPalette, addPaletteSize, color & 0x7fff, false);
                     CleanInvalidateCacheRange((const void*)(tintedPalette), addPaletteSize);
                     StageMemoryToVRAM(VRAMSubregion_TexturePalette, tintedPalette, addVRAMOffset, addPaletteSize, false, true);
                 }
@@ -79,6 +81,7 @@ extern "C" ARM void TintGameObjectPalette_ov017_0218f968(unsigned char* gameReso
                     for (unsigned int i = 0; i < fillPaletteSize / 2; i++) {
                         tintedPalette[i] = color;
                     }
+                    host_tile_run(tintedPalette, fillPaletteSize / 2, color, false);
                     CleanInvalidateCacheRange((const void*)(tintedPalette), fillPaletteSize);
                     StageMemoryToVRAM(VRAMSubregion_TexturePalette, tintedPalette, fillVRAMOffset, fillPaletteSize, false, true);
                 }
@@ -104,6 +107,7 @@ extern "C" ARM void TintGameObjectPalette_ov017_0218f968(unsigned char* gameReso
                         unsigned short scaledBlue = sourceBlue * blueScale;
                         tintedPalette[i] = scaledRed | (scaledGreen << 5) | (scaledBlue << 10);
                     }
+                    host_tint(scaleSourcePalette, tintedPalette, scalePaletteSize, color & 0x7fff, true);
                     CleanInvalidateCacheRange((const void*)(tintedPalette), scalePaletteSize);
                     StageMemoryToVRAM(VRAMSubregion_TexturePalette, tintedPalette, scaleVRAMOffset, scalePaletteSize, false, true);
                 }

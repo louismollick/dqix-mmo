@@ -156,22 +156,27 @@ export class Origins {
       ]);
       return;
     }
-    this.#transform(src, dst, length, base ? { first: base } : undefined);
-  }
-
-  tint(src: number, dst: number, length: number, tint: number) {
-    if (length) this.#transform(src, dst, length, { tint });
-  }
-
-  #transform(src: number, dst: number, length: number, map: Origin["map"]) {
     const original = this.ranges[firstEndingAfter(this.ranges, src)];
     if (!original || original.tile || original.map || original.start > src || original.end < src + length) {
       this.copy(0, dst, length);
       return;
     }
     const row = clip(original, src, src + length, dst - src);
-    if (map) row.map = map;
+    if (base) row.map = { first: base };
     this.#replace(dst, dst + length, [row]);
+  }
+
+  tint(src: number, dst: number, length: number, tint: number, scale = false) {
+    if (!length) return;
+    // A single face palette combines its base with hair, eyes and skin.
+    const spans: Origin[] = [];
+    for (const o of this.overlapping(src, src + length)) {
+      if (o.map || o.tile) continue;
+      const part = clip(o, Math.max(src, o.start), Math.min(src + length, o.end), dst - src);
+      part.map = { tint, scale };
+      spans.push(part);
+    }
+    this.#replace(dst, dst + length, spans);
   }
 
   copy(src: number, dst: number, length: number, palette = 0xffff) {
@@ -180,8 +185,13 @@ export class Origins {
     if (src)
       for (const o of this.overlapping(src, src + length)) {
         const part = clip(o, Math.max(src, o.start), Math.min(src + length, o.end), dst - src);
-        if (palette !== 0xffff && part.map && "run" in part.map)
-          part.map = { ...part.map, run: (part.map.run & 0xfff) | ((palette & 15) << 12) };
+        if (palette !== 0xffff && !part.tile) {
+          const index = palette & 15;
+          if (!part.map || "palette" in part.map) part.map = { palette: index };
+          else if ("run" in part.map) part.map = { ...part.map, run: (part.map.run & 0xfff) | (index << 12) };
+          else if ("fill" in part.map)
+            part.map = { run: ((part.map.fill * 257) & 0xfff) | (index << 12), consecutive: false };
+        }
         spans.push(part);
       }
     this.#replace(dst, dst + length, spans);

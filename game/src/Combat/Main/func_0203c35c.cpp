@@ -1,3 +1,4 @@
+#include "host.h"
 #include <globaldefs.h>
 #include "std_library_functions.h"
 #include "NitroSDK/Cache.h"
@@ -44,6 +45,7 @@ extern "C" ARM void LoadSpriteTextPalettes_0203c35c(SpriteTextManager_0203c35c* 
         palette[15] = gSpriteTextPaletteLastColors_020e78a0[i];
         memcpy(palettes + i * 16, palette, sizeof(palette));
     }
+    host_sprite_text_palette(palettes);
     CleanInvalidateCacheRange((const void*)(palettes), palettesSize);
     if (spriteTextManager->isSubScreen_504_ == 0) LoadToMainObjStandardPalette(palettes, spriteTextManager->paletteOffset_50c_, palettesSize);
     else if (spriteTextManager->isSubScreen_504_ == 1) LoadToSubObjStandardPalette(palettes, spriteTextManager->paletteOffset_50c_, palettesSize);

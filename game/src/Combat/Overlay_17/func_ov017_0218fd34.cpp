@@ -1,3 +1,4 @@
+#include "host.h"
 #include <globaldefs.h>
 #include "GameState/GameState.h"
 #include "Graphics/Model3D.h"
@@ -117,6 +118,7 @@ extern "C" ARM void ApplyPartyMemberTint_ov017_0218fd34(unsigned char* gameResou
                 }
                 tintedPalettes[i][j] = redSum | (greenSum << 5) | (blueSum << 10);
             }
+            host_tint(sourcePalette, tintedPalettes[i], paletteSize, color & 0x7fff, false);
             CleanInvalidateCacheRange((const void*)(tintedPalettes[i]), paletteSize);
             StageMemoryToVRAM(VRAMSubregion_TexturePalette, tintedPalettes[i], vramOffset, paletteSize, false, true);
         } else if (tintMode == 1) {
@@ -127,6 +129,7 @@ extern "C" ARM void ApplyPartyMemberTint_ov017_0218fd34(unsigned char* gameResou
             for (unsigned int j = 0; j < paletteSize / 2; j++) {
                 tintedPalettes[i][j] = color;
             }
+            host_tile_run(tintedPalettes[i], paletteSize / 2, color, false);
             CleanInvalidateCacheRange((const void*)(tintedPalettes[i]), paletteSize);
             StageMemoryToVRAM(VRAMSubregion_TexturePalette, tintedPalettes[i], vramOffset, paletteSize, false, true);
         } else if (tintMode == 2) {
@@ -147,6 +150,7 @@ extern "C" ARM void ApplyPartyMemberTint_ov017_0218fd34(unsigned char* gameResou
                 unsigned short scaledBlue = sourceBlue * blueScale;
                 tintedPalettes[i][j] = scaledRed | (scaledGreen << 5) | (scaledBlue << 10);
             }
+            host_tint(sourcePalette, tintedPalettes[i], paletteSize, color & 0x7fff, true);
             CleanInvalidateCacheRange((const void*)(tintedPalettes[i]), paletteSize);
             StageMemoryToVRAM(VRAMSubregion_TexturePalette, tintedPalettes[i], vramOffset, paletteSize, false, true);
         }

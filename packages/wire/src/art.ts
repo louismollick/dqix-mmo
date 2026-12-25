@@ -38,7 +38,12 @@ export type Origin = {
   end: number;
   archive: number;
   offset: number;
-  map?: { fill: number } | { first: number } | { tint: number } | { run: number; consecutive: boolean };
+  map?:
+    | { fill: number }
+    | { first: number }
+    | { palette: number }
+    | { tint: number; scale: boolean }
+    | { run: number; consecutive: boolean };
   tile?: Tile & { base?: { archive: number; offset: number } };
 };
 
@@ -49,9 +54,11 @@ export function lzOrigin(archive: number, offset: number) {
 }
 
 // Separate from the byte fills (0..255) and ROM map rows (256..1279).
-const REPEAT_TILE = 2048,
+const PAINT_ROW = 1536,
+  REPEAT_TILE = 2048,
   NUMBER_TILES = 2049,
-  TINT = 2050;
+  TINT = 2050,
+  SCALE = 2051;
 function validRun(length: number, first: number, consecutive: boolean) {
   return (
     !(length & 1) &&
@@ -72,13 +79,17 @@ function tileRun(length: number, first: number, consecutive: boolean) {
 }
 
 // A zone can cast a colour over an NPC. Saturate each RGB555 channel separately.
-function tinted(data: Uint8Array, tint: number) {
+function tinted(data: Uint8Array, tint: number, scale: boolean) {
   const out = new Uint8Array(data.length);
   for (let i = 0; i < data.length; i += 2) {
     const colour = (data[i] ?? 0) | ((data[i + 1] ?? 0) << 8);
     let result = 0;
-    for (let shift = 0; shift <= 10; shift += 5)
-      result |= Math.min(31, ((colour >> shift) & 31) + ((tint >> shift) & 31)) << shift;
+    for (let shift = 0; shift <= 10; shift += 5) {
+      const value = (colour >> shift) & 31;
+      const light = (tint >> shift) & 31;
+      // The script's multiplier and product both round to single precision.
+      result |= (scale ? Math.fround(value * Math.fround(light / 31)) : Math.min(31, value + light)) << shift;
+    }
     out[i] = result;
     out[i + 1] = result >> 8;
   }
@@ -86,10 +97,11 @@ function tinted(data: Uint8Array, tint: number) {
 }
 
 // Tiles in a minimap image are relative to its first graphics tile.
-function mapTiles(data: Uint8Array, first: number) {
+function mapTiles(data: Uint8Array, first: number, palette?: number) {
   const row = new Uint8Array(data.length);
   for (let i = 0; i < row.length; i += 2) {
-    const value = (data[i] ?? 0) + ((data[i + 1] ?? 0) << 8) + first;
+    const tile = (data[i] ?? 0) | ((data[i + 1] ?? 0) << 8);
+    const value = palette === undefined ? tile + first : (tile & 0xfff) | (palette << 12);
     row[i] = value;
     row[i + 1] = value >>> 8;
   }
@@ -252,23 +264,27 @@ export class ArtIndex {
           const sources = this.#sources.get(o.archive);
           const source = sources?.[firstEndingAfter(sources, offset)];
           const isTint = "tint" in map;
+          const palette = "palette" in map ? map.palette : undefined;
+          const first = "first" in map ? map.first : 0;
           if (
             !source ||
             offset < source.start ||
             offset + length > source.end ||
             (offset | length) & 1 ||
-            (isTint ? length > 4096 || map.tint > 0x7fff : length > 64 || map.first > 1023)
+            (isTint ? length > 4096 || map.tint > 0x7fff : length > 64 || first > 1023)
           )
             continue;
           const start = offset - source.start;
           const at = source.part.at * 4 + start;
           const data = art.subarray(at, at + length);
-          const row = isTint ? tinted(data, map.tint) : mapTiles(data, map.first);
+          const row = isTint ? tinted(data, map.tint, map.scale) : mapTiles(data, first, palette);
           if (!row.every((b, i) => b === bytes[from + i])) continue;
           gap(from);
           out.number(0);
           out.number(length);
-          out.number(isTint ? TINT : 256 + map.first);
+          out.number(
+            isTint ? (map.scale ? SCALE : TINT) : palette === undefined ? 256 + first : PAINT_ROW + palette,
+          );
           if (isTint) out.number(map.tint);
           this.#location(out, source.part, start);
         }
@@ -446,18 +462,20 @@ export class ArtReader {
           operation = from.number();
         if (!length || length > 4096 || at + length > bytes) throw new Error("Invalid map length");
         if (operation < 256) out.fill(operation, at, at + length);
-        else if (operation === TINT) {
+        else if (operation === TINT || operation === SCALE) {
           const tint = from.number();
           if (length & 1 || tint > 0x7fff) throw new Error("Invalid palette tint");
-          out.set(tinted(this.#piece(from, length), tint), at);
+          out.set(tinted(this.#piece(from, length), tint, operation === SCALE), at);
         } else if (operation === REPEAT_TILE || operation === NUMBER_TILES) {
           const first = from.number();
           const consecutive = operation === NUMBER_TILES;
           if (!validRun(length, first, consecutive)) throw new Error("Invalid window tiles");
           out.set(tileRun(length, first, consecutive), at);
         } else {
-          if (operation > 1279 || length > 64 || length & 1) throw new Error("Invalid map row");
-          out.set(mapTiles(this.#piece(from, length), operation - 256), at);
+          const paint = operation >= PAINT_ROW && operation < PAINT_ROW + 16;
+          if ((!paint && operation > 1279) || length > 64 || length & 1) throw new Error("Invalid map row");
+          const row = this.#piece(from, length);
+          out.set(paint ? mapTiles(row, 0, operation - PAINT_ROW) : mapTiles(row, operation - 256), at);
         }
         at += length;
         continue;

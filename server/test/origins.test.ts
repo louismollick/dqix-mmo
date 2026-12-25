@@ -697,3 +697,36 @@ test.skipIf(!program || !process.env.DQIX_BASE_SAVE)(
     }
   },
 );
+
+test("screen rows retain local tile numbers while switching palettes in place", () => {
+  const rom = fixture(),
+    marks = new Origins();
+  marks.read(16, 16, 512);
+  marks.copy(18, 100, 8, 2);
+  marks.copy(100, 100, 8, 4);
+  const bytes = rom.file(0).slice(2, 10);
+  for (let i = 1; i < 8; i += 2) bytes[i] = ((bytes[i] ?? 0) & 15) | 64;
+  const out = new Writer();
+  new ArtIndex(rom).upload(out, new Uint32Array(bytes.buffer), 100, marks.ranges);
+  const packet = new Reader(out.bytes);
+  expect(Array.from({ length: 7 }, () => packet.number())).toEqual([0, 8, 1540, 0, 0, 0, 2]);
+  expect(packet.isDone).toBe(true);
+  expect(new ArtReader(rom).read(new Reader(out.bytes), 8)).toEqual(bytes);
+});
+
+test("scene lighting scales an assembled palette without losing its parts", () => {
+  const rom = fixture(),
+    marks = new Origins();
+  marks.read(100, 4, 512);
+  marks.read(104, 4, 520);
+  marks.tint(100, 200, 8, 31, true);
+  marks.copy(200, 300, 8);
+  const bytes = Uint8Array.of(30, 0, 0, 0, 6, 0, 8, 0);
+  const out = new Writer();
+  new ArtIndex(rom).upload(out, new Uint32Array(bytes.buffer), 300, marks.ranges);
+  const packet = new Reader(out.bytes);
+  for (const start of [0, 8])
+    expect(Array.from({ length: 8 }, () => packet.number())).toEqual([0, 4, 2051, 31, 0, 0, 0, start]);
+  expect(packet.isDone).toBe(true);
+  expect(new ArtReader(rom).read(new Reader(out.bytes), 8)).toEqual(bytes);
+});

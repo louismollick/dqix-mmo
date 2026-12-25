@@ -8,7 +8,7 @@ import { createHash } from "node:crypto";
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { faces, GLYPH_SIZE, glyphOrigin, ROWS, readFont } from "@dqix/rom/glyph";
-import { PALETTE_ORIGIN, PALETTES } from "@dqix/rom/palettes";
+import { LOADED_PALETTES, PALETTE_ORIGIN, SPRITE_TEXT } from "@dqix/rom/palettes";
 import { type Module, readProgram } from "@dqix/rom/program";
 import { latin1, Rom } from "@dqix/rom/rom";
 import { Loader } from "@dqix/sound/load";
@@ -267,6 +267,8 @@ export class Console {
           this.guestModels = [...this.guestModels, Buffer.from(out.bytes).toString("base64")];
           return this.guestModels.length - 1;
         },
+        host_sprite_text_palette: (src: number) =>
+          this.origins.read(src, SPRITE_TEXT.size, SPRITE_TEXT.offset, PALETTE_ORIGIN),
         host_canvas_palette: (src: number, colour: number) => {
           // The Yes/No cursor and HP panels use inks from the default window palette.
           // The encoder verifies these candidates against the actual upload.
@@ -274,8 +276,8 @@ export class Console {
           const index = Math.max(0, colour);
           this.origins.read(src, colour < 0 ? 32 : 2, canvasPalette.start + 12 + index * 2);
         },
-        host_tint: (src: number, dst: number, length: number, tint: number) =>
-          this.origins.tint(src, dst, length, tint),
+        host_tint: (src: number, dst: number, length: number, tint: number, scale: number) =>
+          this.origins.tint(src, dst, length, tint, !!scale),
         host_tile_run: (dst: number, tiles: number, first: number, step: number) =>
           this.origins.tileRun(dst, tiles, first, !!step),
         host_blit: (src: number, dst: number, length: number, palette: number) =>
@@ -311,7 +313,7 @@ export class Console {
       this.memory.set(module.bytes, module.base);
       this.#fixPointers(name);
       if (name === "main")
-        for (const { offset, size } of PALETTES)
+        for (const { offset, size } of LOADED_PALETTES)
           this.origins.read(module.base + offset, size, offset, PALETTE_ORIGIN);
     }
     this.#next = { slot: this.#slotOf(MAIN_CONTEXT), isNew: true };

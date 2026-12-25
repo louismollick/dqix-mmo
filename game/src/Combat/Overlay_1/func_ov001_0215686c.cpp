@@ -1,3 +1,4 @@
+#include "host.h"
 #include <globaldefs.h>
 #include "Resource/GameResources.h"
 #include "Resource/Brightness.h"
@@ -129,6 +130,7 @@ cont:
 
     unsigned char* paletteFile = ((struct Struct_ov001_0215686c_4*)gameResources)->pPaletteFile_2c_;
     CleanInvalidateCacheRange((const void*)(paletteFile + 0xc), 0x20);
+    host_canvas_palette(paletteFile + 0xc, -1);
     LoadToSubBGStandardPalette(paletteFile + 0xc, 0, 0x20);
     CleanCacheRange(paletteFile + 0xc, 0x20);
 
@@ -141,6 +143,7 @@ cont:
     CleanCacheRange(solidTile, 0x20);
 
     unsigned short* screenEntry = (unsigned short*)GetSubBG3ScreenBase();
+    host_tile_run(screenEntry, 0x300, 0x300, false);
     for (unsigned short i = 0; i < 0x300; i++) {
         *screenEntry++ = 0x300;
     }

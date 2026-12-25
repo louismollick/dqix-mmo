@@ -9,11 +9,36 @@ const UI = [
   { offset: 0xe7390, size: 32 }, // bitmap
   { offset: 0xe7af8, size: 32 }, // dialogue
 ] as const;
-export const PALETTES = [
+export const LOADED_PALETTES = [
   ...UI,
   { offset: 0x109928, size: 296 }, // hair, three skin depths, eyes
   { offset: 0x109dcc, size: 512 }, // party panels
 ] as const;
+
+// This one is generated in a scratch buffer. Its offset is a virtual
+// position after all the loaded tables, never a program address.
+export const SPRITE_TEXT = { offset: 0x110000, size: 7 * 32 };
+export const PALETTES = [...LOADED_PALETTES, SPRITE_TEXT];
+
+function spriteText(table: DataView) {
+  const dst = new DataView(new ArrayBuffer(SPRITE_TEXT.size));
+  for (let i = 0; i < 7; i++) {
+    const row = i * 32;
+    const edge = i === 6 ? 6 : 10;
+    dst.setUint16(row + 2, edge * 0x421, true);
+    for (let j = 0; j < 5; j++) {
+      const level = table.getFloat32(16 + j * 4, true);
+      let value = 0;
+      for (let channel = 0; channel < 3; channel++) {
+        const scale = table.getFloat32(36 + i * 12 + channel * 4, true);
+        value |= (Math.fround(level * scale) >> 3) << (5 * channel);
+      }
+      dst.setUint16(row + 4 + j * 2, value, true);
+    }
+    dst.setUint16(row + 30, table.getUint16(i * 2, true), true);
+  }
+  return new Uint8Array(dst.buffer);
+}
 
 // These tables store one 16-bit colour per 32-bit argument. Skip each
 // record's header, argument types and (for the party) row number.
@@ -46,5 +71,6 @@ export function palettes(rom: Rom) {
       [600, 16],
     ]),
     colours(rom.file("data/bin/percol.bin"), panels),
+    spriteText(view(decoded.subarray(0xe78a0 - start))),
   ];
 }

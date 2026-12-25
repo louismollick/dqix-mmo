@@ -1,3 +1,4 @@
+#include "host.h"
 #include "World/Object3D.h"
 #include "NitroSDK/Graphics3D/Graphics3D.h"
 #include "NitroSDK/Graphics.h"
@@ -1154,12 +1155,10 @@ bool Object3D::LoadFromCCHROrCMOTArchive(ObjectArchiveLoadInfo *loadInfo, int (*
             unsigned int allocSize = (fileLength + 3) & ~3;
             allocation = allocator->Allocate(allocSize);
             if (allocation == NULL)
-                allocation = NULL;
-            else
-                memcpy(allocation, source, allocSize);
-            fileBytes = allocation;
-            if (allocation == NULL)
                 return false;
+            host_copy(source, allocation, fileLength);
+            memcpy(allocation, source, fileLength);
+            fileBytes = allocation;
         }
         if (!SetModelFromFile(allocator, const_cast<void*>(fileBytes), fileLength, Model3D::TextureStagingMode_Normal))
             return false;
