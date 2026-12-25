@@ -1,4 +1,4 @@
-import { type ReactNode, useState } from "react";
+import { type ReactNode, useLayoutEffect, useRef, useState } from "react";
 import { Sword } from "./Sword";
 
 export interface MenuItem {
@@ -107,4 +107,16 @@ export function Gauge({ now, max, tone = "bg-hp" }: { now: number; max: number; 
       />
     </div>
   );
+}
+
+// Native modal focus keeps an open chat draft and the rest of the page
+// inert even when the prompt came from a controller.
+export function useModal() {
+  const panel = useRef<HTMLDialogElement>(null);
+  useLayoutEffect(() => {
+    const dialog = panel.current;
+    dialog?.showModal();
+    return () => dialog?.close();
+  }, []);
+  return panel;
 }

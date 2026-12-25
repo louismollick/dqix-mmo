@@ -139,3 +139,18 @@ export function trackKeys() {
     },
   };
 }
+
+/** The button that opened a skip prompt stays consumed until released,
+ * even when a new field replaces the scene while it is still down. */
+export function openingKeys() {
+  const mask = (1 << DS_BIT.x) | (1 << DS_BIT.start);
+  let held = false;
+  let consumed = false;
+  return (buttons: number, offered: boolean) => {
+    const down = !!(buttons & mask);
+    const ask = offered && down && !held;
+    held = down;
+    consumed = down && (offered || consumed);
+    return { ask, buttons: consumed ? buttons & ~mask : buttons };
+  };
+}

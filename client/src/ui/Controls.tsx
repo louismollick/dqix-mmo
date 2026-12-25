@@ -1,7 +1,7 @@
-import { useLayoutEffect, useRef, useSyncExternalStore } from "react";
+import { useSyncExternalStore } from "react";
 import { BINDINGS, type DsButton } from "../game/input.ts";
 import { touchMode } from "../game/touch.ts";
-import { NameTab } from "./kit.tsx";
+import { NameTab, useModal } from "./kit.tsx";
 import { Sword } from "./Sword.tsx";
 
 /**
@@ -111,13 +111,8 @@ export function Controls({
   exit,
   close,
 }: Props) {
-  const panel = useRef<HTMLDialogElement>(null);
+  const panel = useModal();
   const touch = useSyncExternalStore(touchMode.subscribe, touchMode.get);
-  useLayoutEffect(() => {
-    const dialog = panel.current;
-    dialog?.showModal();
-    return () => dialog?.close();
-  }, []);
   return (
     <dialog
       ref={panel}

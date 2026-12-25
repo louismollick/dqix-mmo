@@ -184,6 +184,9 @@ class Game {
       const update = this.#waiting[0];
       if (!update || (update.frame ? this.#clock.due(update.frame) > now + 1 : this.#waiting.length < 2))
         break;
+      // Layout may select an intermediate frame as the clean background
+      // behind a menu. Capture it before the next update changes the world.
+      if (latest?.frame && this.#renderer.plan?.keepsWorld) this.#renderer.draw(false);
       this.#waiting.shift();
       latest = update;
       memory.now++;
@@ -201,6 +204,8 @@ class Game {
       this.#feel.pictures++;
     }
     if (latest) {
+      // The Classic presentation omits the Enhanced background pass.
+      if (this.#renderer.classic && this.#renderer.plan?.keepsWorld) this.#renderer.draw(false);
       this.#renderer.draw();
       if (this.#free >= 90 && now >= this.#nextPortrait && this.#renderer.displayed) {
         this.#nextPortrait = now + 2000;

@@ -1,6 +1,6 @@
 import type { Opening } from "@dqix/wire/messages";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { DS_BIT, trackKeys } from "../game/input.ts";
+import { openingKeys, trackKeys } from "../game/input.ts";
 import { play } from "../game/play.ts";
 import { reconnect } from "../game/reconnect.ts";
 import { touchMode, touchPad } from "../game/touch.ts";
@@ -81,7 +81,7 @@ export function GameView({ rom, hero, language, setLanguage, exit }: Props) {
     }
     let closed = false;
     let opening: Opening | undefined;
-    let skipHeld = false;
+    const skipKeys = openingKeys();
     const game = play(canvas, rom, url.href, (m) => {
       if (closed) return;
       if (m.type === "portrait") {
@@ -178,13 +178,10 @@ export function GameView({ rom, hero, language, setLanguage, exit }: Props) {
       }
       if (panel.current) inPanel = true;
       if (inPanel && !buttons && !panel.current) inPanel = false;
-      const skipButtons = (1 << DS_BIT.x) | (1 << DS_BIT.start);
-      const skip = !!(buttons & skipButtons);
-      if (skip && !skipHeld && opening && !inPanel && !question.current && !document.hidden) ask(opening);
-      skipHeld = skip;
-      if (opening) buttons &= ~skipButtons;
+      const skip = skipKeys(buttons, !!opening);
+      if (skip.ask && opening && !inPanel && !question.current && !document.hidden) ask(opening);
       if (question.current || inPanel) release();
-      else send(document.hidden ? 0 : buttons);
+      else send(document.hidden ? 0 : skip.buttons);
       game.flush(performance.now());
       frame = requestAnimationFrame(poll);
     }
