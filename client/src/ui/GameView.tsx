@@ -1,20 +1,33 @@
 import type { Opening } from "@dqix/wire/messages";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { trackKeys } from "../game/input.ts";
+import { DS_BIT, trackKeys } from "../game/input.ts";
 import { play } from "../game/play.ts";
 import { reconnect } from "../game/reconnect.ts";
 import { touchMode, touchPad } from "../game/touch.ts";
 import type { ChatEvent, ToPage } from "../game/worker.ts";
 import { Chat } from "./Chat.tsx";
+import { Controls } from "./Controls.tsx";
 import { Minimap } from "./Minimap.tsx";
 import { SkipAsk } from "./Skip.tsx";
 import { TouchControls } from "./TouchControls.tsx";
 import { Vitals } from "./Vitals.tsx";
 
-type Props = { rom: Blob; hero: string; language: number; exit: (signIn?: boolean) => void };
-export function GameView({ rom, hero, language, exit }: Props) {
+type Props = {
+  rom: Blob;
+  hero: string;
+  language: number;
+  setLanguage: (language: number) => void;
+  exit: (signIn?: boolean) => void;
+};
+export function GameView({ rom, hero, language, setLanguage, exit }: Props) {
+  // A language preference change must not restart a running game.
+  const [bootLanguage] = useState(language);
   const [asking, setAsking] = useState<Opening>();
   const blocked = useRef(false);
+  const ask = useCallback((stage: Opening) => {
+    blocked.current = true;
+    setAsking(stage);
+  }, []);
   const question = useRef<HTMLDivElement>(null);
   const answer = useCallback(
     (yes: boolean) => {
@@ -26,7 +39,23 @@ export function GameView({ rom, hero, language, exit }: Props) {
   const [expired, setExpired] = useState(false);
   const [attempt, setAttempt] = useState(0);
   const [message, setMessage] = useState("Connecting…");
+  const [controls, setControls] = useState(false);
+  const panel = useRef<HTMLDivElement>(null);
+  const [saver, setSaver] = useState(() => localStorage.getItem("dqix.saver") === "on");
   const [classic, setClassic] = useState(() => localStorage.getItem("display") === "classic");
+  useEffect(() => {
+    const key = (e: KeyboardEvent) => {
+      if (e.altKey || e.ctrlKey || e.metaKey || e.isComposing || asking || message) return;
+      if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return;
+      if (e.key === "?" || (controls && e.key === "Escape")) {
+        if (!e.repeat) setControls(!controls);
+        e.preventDefault();
+      } else if (!controls) return;
+      e.stopPropagation();
+    };
+    addEventListener("keydown", key, true);
+    return () => removeEventListener("keydown", key, true);
+  }, [asking, controls, message]);
   const current = useRef<ReturnType<typeof play> | null>(null);
   const receiver = useRef<((event: ChatEvent) => void) | null>(null);
   const subscribe = useCallback((receive: (event: ChatEvent) => void) => {
@@ -44,13 +73,15 @@ export function GameView({ rom, hero, language, exit }: Props) {
     const url = new URL("/game", location.href);
     url.protocol = location.protocol === "https:" ? "wss:" : "ws:";
     url.searchParams.set("hero", hero);
-    url.searchParams.set("language", String(language));
+    url.searchParams.set("language", String(bootLanguage));
     let stopRetry: (() => void) | undefined;
     function signIn() {
       setExpired(true);
       setMessage("Your session has ended.");
     }
     let closed = false;
+    let opening: Opening | undefined;
+    let skipHeld = false;
     const game = play(canvas, rom, url.href, (m) => {
       if (closed) return;
       if (m.type === "portrait") {
@@ -63,6 +94,7 @@ export function GameView({ rom, hero, language, exit }: Props) {
       if (m.type === "social") receiver.current?.(m.event);
       if (m.type === "layout") {
         failures.current = 0;
+        opening = m.skip;
         setAsking((stage) => (stage === m.skip ? stage : undefined));
         setMessage("");
         const dpr = devicePixelRatio;
@@ -74,6 +106,7 @@ export function GameView({ rom, hero, language, exit }: Props) {
       if (m.type !== "closed") return;
       closed = true;
       setAsking(undefined);
+      setControls(false);
       game.stop();
       if (m.code === 1006 || m.code === 4000 || m.code === 1001) {
         setMessage("Reconnecting…");
@@ -94,6 +127,7 @@ export function GameView({ rom, hero, language, exit }: Props) {
     const keys = trackKeys();
     let last = 0;
     let frame = 0;
+    let inPanel = false;
     let pointer: { x: number; y: number } | undefined;
     let lastPointer: typeof pointer;
     function send(buttons: number) {
@@ -142,7 +176,14 @@ export function GameView({ rom, hero, language, exit }: Props) {
         if (!(buttons & 3)) blocked.current = false;
         buttons &= ~3;
       }
-      if (question.current) release();
+      if (panel.current) inPanel = true;
+      if (inPanel && !buttons && !panel.current) inPanel = false;
+      const skipButtons = (1 << DS_BIT.x) | (1 << DS_BIT.start);
+      const skip = !!(buttons & skipButtons);
+      if (skip && !skipHeld && opening && !inPanel && !question.current && !document.hidden) ask(opening);
+      skipHeld = skip;
+      if (opening) buttons &= ~skipButtons;
+      if (question.current || inPanel) release();
       else send(document.hidden ? 0 : buttons);
       game.flush(performance.now());
       frame = requestAnimationFrame(poll);
@@ -166,12 +207,12 @@ export function GameView({ rom, hero, language, exit }: Props) {
       removeEventListener("keydown", game.listen);
       removeEventListener("pointerdown", game.listen);
     };
-  }, [rom, hero, language, attempt]);
+  }, [rom, hero, bootLanguage, attempt, ask]);
   useEffect(() => {
-    const update = () => current.current?.display(classic, touchMode.get());
+    const update = () => current.current?.display(classic, touchMode.get(), saver);
     update();
     return touchMode.subscribe(update);
-  }, [classic, attempt, rom, hero, language]);
+  }, [classic, saver, attempt, rom, hero, bootLanguage]);
   return (
     <div
       className="game relative h-full overflow-hidden [--map-size:min(clamp(112px,11vw,210px),22vmin)]"
@@ -183,7 +224,7 @@ export function GameView({ rom, hero, language, exit }: Props) {
       <Chat
         key={`chat-${attempt}`}
         hero={hero}
-        asking={!!asking}
+        asking={!!asking || controls}
         compact={!!hud?.party?.battle || !hud?.party || hud.layout !== "field"}
         subscribe={subscribe}
         send={(action) => current.current?.social(action)}
@@ -193,24 +234,12 @@ export function GameView({ rom, hero, language, exit }: Props) {
         className={`absolute right-2 top-1 z-20 flex text-sm max-[760px]:text-xs font-bold text-white [text-shadow:0_1px_3px_black,0_0_3px_black] ${hud?.map ? "mr-[calc(var(--map-size)+8px)]" : ""} ${hud?.map && hud.layout === "menu" ? "flex-col items-end gap-1" : "gap-4 max-[760px]:gap-2"}`}
       >
         {hud?.skip && !message && !asking && (
-          <button
-            type="button"
-            onClick={() => {
-              blocked.current = true;
-              setAsking(hud.skip);
-            }}
-          >
+          <button type="button" onClick={() => hud.skip && ask(hud.skip)}>
             Skip
           </button>
         )}
-        <button
-          type="button"
-          onClick={() => {
-            localStorage.setItem("display", classic ? "enhanced" : "classic");
-            setClassic(!classic);
-          }}
-        >
-          {classic ? "Enhanced" : "Classic"}
+        <button type="button" onClick={() => setControls(true)}>
+          Controls
         </button>
         {document.fullscreenEnabled && (
           <button
@@ -228,6 +257,26 @@ export function GameView({ rom, hero, language, exit }: Props) {
           Heroes
         </button>
       </div>
+      {controls && (
+        <div ref={panel}>
+          <Controls
+            language={language}
+            setLanguage={setLanguage}
+            classic={classic}
+            saver={saver}
+            close={() => setControls(false)}
+            exit={() => exit()}
+            setClassic={(value) => {
+              setClassic(value);
+              localStorage.setItem("display", value ? "classic" : "enhanced");
+            }}
+            setSaver={(value) => {
+              setSaver(value);
+              localStorage.setItem("dqix.saver", value ? "on" : "off");
+            }}
+          />
+        </div>
+      )}
       {asking && (
         <div ref={question}>
           <SkipAsk answer={answer} />

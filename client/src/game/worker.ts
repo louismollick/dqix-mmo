@@ -16,6 +16,7 @@ import type { MapImage } from "../render/minimap.ts";
 import { portrait } from "../render/portrait.ts";
 import { Renderer } from "../render/renderer.ts";
 import { loadFonts } from "../render/typefaces.ts";
+import { DrawRate } from "./draw-rate.ts";
 import { treasureLine } from "./treasure.ts";
 
 // (TypeScript only knows it for pages without a DOM)
@@ -34,7 +35,7 @@ export type FromPage =
       sound: MessagePort;
       isPhone: boolean;
     }
-  | { type: "display"; classic: boolean; touch: boolean }
+  | { type: "display"; classic: boolean; touch: boolean; saver: boolean }
   | { type: "size"; width: number; height: number }
   | { type: "input"; buttons: number; touch?: { x: number; y: number } }
   | { type: "social"; action: SocialAction }
@@ -75,7 +76,7 @@ page.onmessage = async ({ data }: MessageEvent<FromPage>) => {
   }
   const started = await game;
   if (data.type === "size") started?.resize(data.width, data.height);
-  else if (data.type === "display") started?.display(data.classic, data.touch);
+  else if (data.type === "display") started?.display(data.classic, data.touch, data.saver);
   else if (data.type === "input") started?.input(data.buttons, data.touch);
   else if (data.type === "social") started?.send(data.action);
   else started?.send(data);
@@ -98,6 +99,7 @@ class Game {
   readonly #renderer: Renderer;
   readonly #play: ReturnType<typeof feed>;
   readonly #clock = new Clock();
+  readonly #rate = new DrawRate();
   /** Pictures that came in and aren't due yet. */
   #waiting: Update[] = [];
   #inputNumber = 0;
@@ -142,7 +144,8 @@ class Game {
     this.#renderer.draw();
   }
 
-  display(classic: boolean, touch: boolean) {
+  display(classic: boolean, touch: boolean, saver: boolean) {
+    this.#rate.saver = saver;
     this.#renderer.classic = classic;
     this.#renderer.touch = touch;
   }
@@ -173,6 +176,7 @@ class Game {
 
   #draw = (now: number) => {
     requestAnimationFrame(this.#draw);
+    if (!this.#rate.due(now)) return;
     const start = performance.now();
     let latest: Update | undefined;
     const { memory } = this.#renderer;

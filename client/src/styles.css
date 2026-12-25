@@ -253,3 +253,17 @@
     visibility: hidden;
   }
 }
+
+/* A short window with a keyboard still needs the entire button guide. */
+@media (min-width: 700px) and (max-height: 480px) and (pointer: fine) {
+  .controls {
+    font-size: 12px;
+    line-height: 1.15;
+  }
+  .controls :is(td, th) {
+    padding-block: 1px;
+  }
+  .controls .choice {
+    min-height: 1.4em;
+  }
+}

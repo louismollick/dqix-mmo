@@ -1,6 +1,7 @@
 import type { Tables } from "@dqix/rom/treasure";
 import { useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
+import { languages } from "./ui/Controls.tsx";
 import { GameView } from "./ui/GameView.tsx";
 import { Heroes } from "./ui/Heroes.tsx";
 import { NameTab, TitleWindow } from "./ui/kit.tsx";
@@ -59,7 +60,6 @@ function SignIn({ done, back }: { done: () => void; back: () => void }) {
   );
 }
 
-const languages = ["English", "Français", "Deutsch", "Italiano", "Español"];
 function App() {
   const [rom, setRom] = useState<Blob | null>();
   const [tables, setTables] = useState<Tables>();
@@ -80,6 +80,10 @@ function App() {
       if (file && authenticated) setHero(new URLSearchParams(location.search).get("hero"));
     });
   }, []);
+  function preferLanguage(value: number) {
+    setLanguage(value);
+    localStorage.setItem("nativeLanguage", String(value));
+  }
   function select(id: string | null) {
     history.replaceState(null, "", id ? `/?hero=${encodeURIComponent(id)}` : "/");
     setHero(id);
@@ -125,6 +129,7 @@ function App() {
         rom={rom}
         hero={hero}
         language={language}
+        setLanguage={preferLanguage}
         exit={(expired) => {
           select(null);
           if (expired) {
@@ -146,10 +151,7 @@ function App() {
             <select
               aria-label="Language for new games"
               value={language}
-              onChange={(event) => {
-                localStorage.setItem("nativeLanguage", event.target.value);
-                setLanguage(Number(event.target.value));
-              }}
+              onChange={(event) => preferLanguage(Number(event.target.value))}
             >
               {languages.map((name, i) => (
                 <option key={name} value={i + 1}>

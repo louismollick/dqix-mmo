@@ -44,7 +44,8 @@ export function play(
     skip: (stage: Opening) => tell({ type: "skip", stage }),
     social: (action: SocialAction) => tell({ type: "social", action }),
     flush: pen.flush,
-    display: (classic: boolean, touch: boolean) => tell({ type: "display", classic, touch }),
+    display: (classic: boolean, touch: boolean, saver: boolean) =>
+      tell({ type: "display", classic, touch, saver }),
     input: pen.input,
     /** Call it from a click or a key: browsers allow sound only then. */
     listen: () =>
