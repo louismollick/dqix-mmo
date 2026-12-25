@@ -2,6 +2,8 @@
 #include "Filesystem/GPC.h"
 #include "Resource/ResourceMutex.h"
 
+extern "C" void WaitForInterrupt_020c9bf0();
+
 
 extern "C"
 {
@@ -283,6 +285,8 @@ int Ov33BackgroundLoader::Process()
         }
         if (inFlightTask.pFileData != NULL)
             inFlightTask.status_ = TaskStatus_Complete;
+        else if (inFlightTask.status_ == TaskStatus_Unallocated)
+            WaitForInterrupt_020c9bf0(); // no room until another thread lets go of a file
         
         LockResourceMutex();
         flags_78c_3_ = false;

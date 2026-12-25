@@ -129,15 +129,14 @@ extern char data_02114ec4[];
         UnloadOverlay_020a1bb4(OVERLAY_ID(20)); \
     } while (0)
 
-#define RUNOV16(again16) \
+#define RUNOV16() \
     do { \
-        void* scene = func_02012db0(&gMainHeap_02114e20, 0x98); \
+        void* scene = func_02012db0(&gMainHeap_02114e20, 0x14); \
         InitMovieScene_ov016_0218b5a0(scene); \
         func_02012de4(&gMainHeap_02114e20); \
         RunMovieScene_ov016_0218b5c4(scene); \
-        again16 = *(int*)((char*)scene + 0x94); \
         func_ov016_0218b5c0(scene); \
-        func_02012dbc(&gMainHeap_02114e20, scene, 0x98); \
+        func_02012dbc(&gMainHeap_02114e20, scene, 0x14); \
     } while (0)
 
 #define RUNOV21() \
@@ -234,10 +233,7 @@ extern "C" void GameMain() {
                 if (*(unsigned char*)&var0->unk_6fc0[SCENE_SKIP_MEMBER_INDEX] == 0) {
                     SetRequestedMovie_020115b4((Struct_02000c9c_13*)var0, 1);
                     LoadOverlay_020a1940(OVERLAY_ID(16));
-                    int var6 = 1;
-                    while (var6) {
-                        RUNOV16(var6);
-                    }
+                    RUNOV16();
                     UnloadOverlay_020a1bb4(OVERLAY_ID(16));
                     ClearRequestedMovie_020115c0((Struct_02000c9c_14*)var0);
                 } else {
@@ -295,10 +291,7 @@ extern "C" void GameMain() {
                 break;
             case 3:
                 LoadOverlay_020a1940(OVERLAY_ID(16));
-                int var8; var8 = 1;
-                while (var8) {
-                    RUNOV16(var8);
-                }
+                RUNOV16();
                 UnloadOverlay_020a1bb4(OVERLAY_ID(16));
                 if (GetRequestedMovie_020115a8((GameState_02000c9c_12*)var0)) {
                     SetGameMode_0200fb94((char*)var0, 0);
