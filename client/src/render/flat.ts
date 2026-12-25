@@ -32,6 +32,8 @@ export const HOW = {
   DARKER: 16,
   /** With BLENDED: the 3D's weight is 16 minus front's, not the register's. */
   OWN_ALPHA: 32,
+  /** With BLENDED: where there is no 3D, `front` is solid. */
+  OVER_WORLD_ONLY: 64,
 } as const;
 
 /** What is on top at a pixel: 0 to 3 a background, then these. */
@@ -695,7 +697,9 @@ export class FlatChip {
         const isBlended = a & (IS_BITMAP | IS_TRANSLUCENT) || (effects && effect === 1 && blend & layer);
         if (blend & 0x100 && isBlended) {
           const alpha = a & IS_BITMAP ? (a >> ALPHA_SHIFT) & 31 : weightA;
-          front[o] = six(a) | ((HOW.BLENDED | (a & IS_BITMAP ? HOW.OWN_ALPHA : 0)) << 24);
+          const isOnly = !((blend >> 8) & (c >> LAYER_SHIFT) & 0x3f);
+          const how = HOW.BLENDED | (a & IS_BITMAP ? HOW.OWN_ALPHA : 0) | (isOnly ? HOW.OVER_WORLD_ONLY : 0);
+          front[o] = six(a) | (how << 24);
           back[o] = six(c) | (alpha << 24);
           continue;
         }

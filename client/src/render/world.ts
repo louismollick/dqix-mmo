@@ -394,7 +394,7 @@ export class World {
     const { batches } = this;
     batches.length = 0;
     this.vertices = 0;
-    if (this.data.byteLength < polygons.count * 8 * STRIDE)
+    if (this.data.byteLength < polygons.count * 12 * STRIDE)
       this.data = new ArrayBuffer(polygons.count * 12 * STRIDE);
     const floats = new Float32Array(this.data);
     const shorts = new Int16Array(this.data);
@@ -480,7 +480,8 @@ export class World {
       const [a = 0, b = 0, c = 0, d = 0] = corners.subarray(i * 4, i * 4 + 4);
       const reach = view.side > 0 ? reachOf(polygons, i) : Reach.PLAIN;
       if (batch.isLines) {
-        const round = d === NO_CORNER ? [a, b, c, a] : [a, b, c, d, a];
+        // (two empty lines more for four corners: the shader counts vertices by threes)
+        const round = d === NO_CORNER ? [a, b, c, a] : [a, b, c, d, a, a, a];
         for (let k = 0; k + 1 < round.length; k++)
           for (const v of [round[k] ?? 0, round[k + 1] ?? 0]) put(v, reach, i, marks, 8);
       } else {
