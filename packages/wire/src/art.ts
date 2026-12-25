@@ -1,3 +1,4 @@
+import { faces, glyphOrigin, glyphTextures } from "@dqix/rom/glyph";
 /**
  * Art goes over the wire as places in the ROM: which file, which member of
  * it, which part of that once unfolded, and which bytes. The server follows file loads, decompression
@@ -92,6 +93,19 @@ export class ArtIndex {
         locations.length = 0;
       });
     }
+    // A font table's first part is the table. Parts 1..3 are the
+    // generated plain, shadowed and outlined letter textures.
+    faces.forEach((face, font) => {
+      const file = rom.paths.get(`data/pack_lv5/fi_${face}.bin`);
+      if (file === undefined) return;
+      glyphTextures(rom, face).forEach((data, style) => {
+        const part = { file, member: 0, part: style + 1, at, size: data.length };
+        this.#parts.push(part);
+        found.push({ at, data });
+        this.#sources.set(glyphOrigin(font, style), [{ start: 0, end: data.length, part }]);
+        at += data.length / 4;
+      });
+    });
     for (const list of this.#sources.values()) list.sort((a, b) => a.start - b.start);
     this.#art = new Uint32Array(new SharedArrayBuffer(at * 4));
     const bytes = new Uint8Array(this.#art.buffer);
@@ -280,7 +294,12 @@ export class ArtReader {
   #member(file: number, member: number): Uint8Array[] {
     return this.#members.get(`${file}/${member}`, () => {
       const members = this.#files.get(file, () => unfold(this.#rom.file(file)));
-      return members[member]?.() ?? [];
+      const parts = members[member]?.() ?? [];
+      if (member === 0) {
+        const face = faces.find((name) => this.#rom.paths.get(`data/pack_lv5/fi_${name}.bin`) === file);
+        if (face) parts.push(...glyphTextures(this.#rom, face));
+      }
+      return parts;
     });
   }
 }

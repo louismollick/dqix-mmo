@@ -1,3 +1,4 @@
+#include "host.h"
 #include <globaldefs.h>
 #include <std_library_functions.h>
 #include "Resource/MessageSystem.h"
@@ -60,6 +61,7 @@ extern "C" ARM int AddMessageGlyph_020459b8(MessageWindow_02021b84* arg0, unsign
                     } else {
                         DrawGlyphToBuffer_02045864(1, 1, arg2, var5, 16, 16, 0xf, arg3);
                     }
+                    host_glyph(var5, arg2, arg3, var8 ? 2 : var7 ? 1 : 0);
                 }
                 SetGlyphEntry_020416e0(var6, arg1, (int)arg2, (int)var5, var3,
                                           (var4 << 7) + inline_020459b8(arg0->pTextureArena_1e28_), arg3);

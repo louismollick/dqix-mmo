@@ -7,6 +7,7 @@
 import { createHash } from "node:crypto";
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
+import { faces, GLYPH_SIZE, glyphOrigin } from "@dqix/rom/glyph";
 import { type Module, readProgram } from "@dqix/rom/program";
 import { latin1, Rom } from "@dqix/rom/rom";
 import { Loader } from "@dqix/sound/load";
@@ -167,6 +168,14 @@ export class Console {
           this.origins.read(to, length, offset);
         },
         host_unpack: (offset: number, to: number, length: number) => this.origins.read(to, length, 0, offset),
+        host_glyph: (dst: number, glyph: number, font: number, style: number) => {
+          if (!faces[font]) return;
+          const table = this.view.getUint32(0x0210782c + font * 4, true);
+          const first = this.view.getUint32(table + 16, true);
+          const index = (glyph - first) / 8;
+          if (Number.isInteger(index) && index >= 0 && index < this.view.getUint32(table + 4, true))
+            this.origins.read(dst, GLYPH_SIZE, index * GLYPH_SIZE, glyphOrigin(font, style));
+        },
         host_copy: (src: number, dst: number, length: number) => this.origins.copy(src, dst, length),
         host_module_loaded: (overlay: number) => this.#fixPointers(`ov${String(overlay).padStart(3, "0")}`),
         host_sound: (id: number, values: number) => {
