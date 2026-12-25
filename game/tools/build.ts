@@ -73,9 +73,7 @@ const FLAGS = [
   `-I${GAME}/host`,
   "-include",
   `${GAME}/host/compat.h`,
-  ...(CHECKED
-    ? ["-fsanitize=shift-exponent,integer-divide-by-zero,alignment", "-fno-sanitize-recover=none"]
-    : []),
+  ...(CHECKED ? ["-fsanitize=shift-exponent,integer-divide-by-zero,alignment", "-fsanitize-trap=all"] : []),
 ];
 
 function filesUnder(dir: string, ends: RegExp): string[] {
