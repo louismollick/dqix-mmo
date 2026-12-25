@@ -1,0 +1,40 @@
+import { expect, test } from "bun:test";
+import { clearedPointer } from "./pointers.ts";
+import type { ObjectSymbols } from "./wasmobj.ts";
+
+test("a retired callback is cleared only in its reviewed slot and overlay", () => {
+  const build = { compiled: new Map(), symbols: new Map(), usedData: new Set<string>() };
+  const slot = { module: "ov031", from: 0x0224b07c, to: 0x0221e459, isCall: false };
+  const check = (p: typeof slot) => clearedPointer("ov031", p, "func_ov031_0221e458", build);
+  expect(check(slot)).toBeDefined();
+  expect(check({ ...slot, from: slot.from + 4 })).toBeUndefined();
+  expect(check({ ...slot, to: slot.to + 4 })).toBeUndefined();
+  expect(check({ ...slot, module: "ov030" })).toBeUndefined();
+});
+
+test("clearing a private table requires the Clang table and callback and no import of the original", () => {
+  const local = { local: true, defined: true, weak: false };
+  const target = { ...local, name: "_ZL12SetBG0Offsetii", sig: "ii:", isCalled: false, isPointedAt: true };
+  const obj: ObjectSymbols = {
+    funcs: [target],
+    data: [{ ...local, name: "_ZZL19GetOffsetSetterProciiE15setOffsetLookup", size: 32 }],
+    ctors: [],
+  };
+  const slot = { module: "main", from: 100, to: 200, isCall: false };
+  const table = "setOffsetLookup$838";
+  const build = {
+    compiled: new Map([["src/Graphics/BGLayer.cpp", obj]]),
+    symbols: new Map([[table, slot.from]]),
+    usedData: new Set<string>(),
+  };
+  const check = () => clearedPointer("main", slot, "_Z12SetBG0Offsetii", build);
+  expect(check()).toBeDefined();
+  build.usedData.add(table);
+  expect(check()).toBeUndefined();
+  build.usedData.clear();
+  target.isPointedAt = false;
+  expect(check()).toBeUndefined();
+  target.isPointedAt = true;
+  obj.data = [];
+  expect(check()).toBeUndefined();
+});
