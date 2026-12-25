@@ -24,16 +24,18 @@ export function header(text: string, fileName: string) {
 // Strip only layout and timing controls. Unknown choices and variables
 // must keep the original page instead of silently losing words.
 function literal(text: string) {
-  const value = text.replace(/\\n/g, "\n").replace(/<[^>]*>/g, (tag) => {
+  const value = text.replace(/\\n/g, "\n").replace(/<[^<>]*>/g, (tag) => {
     if (
-      /^<(?:SIZE|H|W|X|Y|TITLE|WH|CHURCH)=[\d,]+>$|^<(?:\/TITLE|ADD|PAD_WAIT|N_TURN|TURN_P|Cap)>$/.test(tag)
+      /^<(?:SIZE|H|W|X|Y|TITLE|WH|CHURCH)=[\d,]+>$|^<(?:\/TITLE|ADD|PAD_WAIT|N_TURN|TURN_P|Cap|CEN)>$/.test(
+        tag,
+      )
     )
       return "";
     if (/^<(?:HERO|LEADER)>$/.test(tag)) return "\x01";
     if (/^<(?:DEF_ART_)?ACTOR>$/.test(tag)) return "\x02";
     return characterOf(tag) || tag;
   });
-  return value.includes("<") ? "" : value.trim().replaceAll("'", "’");
+  return value.includes("<") ? "" : value.normalize("NFC").trim().replaceAll("'", "’").replaceAll("...", "…");
 }
 
 function page(text: string) {
@@ -44,7 +46,14 @@ function page(text: string) {
 
 export function dictionary(text: string) {
   const labels = new Map<string, string>();
+  // The drawing may not retain a speaker or spaces. A conflicting
+  // translation makes that key unusable, even if a later entry repeats.
+  function add(map: Map<string, string>, key: string, value: string) {
+    const previous = map.get(key);
+    map.set(key, previous === undefined || previous === value ? value : "");
+  }
   const pages = new Map<string, string>();
+  const centered = new Map<string, string>();
   for (const line of text.split(/\r?\n/)) {
     if (line === "#pictures") break;
     if (!line || line.startsWith("#")) continue;
@@ -64,7 +73,7 @@ export function dictionary(text: string) {
     original.forEach((value, i) => {
       const a = page(value),
         b = page(translated[i] ?? "");
-      if (a.name && b.name && b.name.length < 80 && !labels.has(a.name)) labels.set(a.name, b.name);
+      if (a.name && b.name && b.name.length < 80) add(labels, a.name, b.name);
       if (
         !a.text ||
         !b.text ||
@@ -74,7 +83,9 @@ export function dictionary(text: string) {
         return;
       const key = a.text.replace(/\s/g, "");
       if (key.length < 2 || !/\p{L}/u.test(key)) return;
-      if (!pages.has(key) && b.text.length <= 256) pages.set(key, b.text);
+      if (value.includes("<CEN>") && !key.includes("\x01") && !key.includes("\x02"))
+        add(centered, key, b.text);
+      if (b.text.length <= 256) add(pages, key, b.text);
       if (
         a.name ||
         a.text.includes("\n") ||
@@ -84,10 +95,10 @@ export function dictionary(text: string) {
         b.text.length >= 80
       )
         return;
-      if (!labels.has(a.text)) labels.set(a.text, b.text);
+      add(labels, a.text, b.text);
     });
   }
-  return { labels, pages };
+  return { labels, pages, centered };
 }
 
 export type Dictionary = ReturnType<typeof dictionary>;
@@ -98,7 +109,7 @@ export function dialogue(book: Dictionary, message: string, names: ReadonlySet<s
   const key = message.replace(/\s/g, "");
   if (names.has(message)) return;
   const plain = book.pages.get(key);
-  if (plain) return plain;
+  if (plain !== undefined) return plain || undefined;
   for (const name of names) {
     const match = name.replace(/\s/g, "");
     if (!match || !key.includes(match)) continue;

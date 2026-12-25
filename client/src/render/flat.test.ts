@@ -82,3 +82,16 @@ test("two strokes of the same letter can have different blend targets", () => {
   expect((targets[8 * WIDTH + 8] ?? 0) >>> 8).toBe(0);
   expect((targets[8 * WIDTH + 10] ?? 0) >>> 8).toBe(255);
 });
+
+test("sharp letters keep their own priority in the gaps between original dots", () => {
+  const { registers, fresh, render } = lettering();
+  registers.words[0] = 0x10308;
+  registers.halves[4] = 3;
+  const chip = fresh();
+  const picture = render(chip);
+  const on = picture.letters[0]?.place ?? 0;
+  expect(on).toBeGreaterThan(0);
+  expect(on).toBeLessThan(picture.worldPlace);
+  registers.halves[4] = 0;
+  expect(render(chip).worldPlace).toBeLessThan(on);
+});

@@ -66,6 +66,8 @@ export class FlatPicture {
   readonly layers = new Uint8Array(PIXELS);
   /** Whether the 3D picture is one of the layers. */
   hasWorld = false;
+  /** Priority of the 3D layer, even at dots where the original glyph was clear. */
+  worldPlace = 0;
   /** Whether it is the map the game shows on the top screen, by how that one is set up. */
   isMap = false;
   /** BLDALPHA's second weight and BLDY, of 16: the 3D's part of the blending. */
@@ -211,6 +213,7 @@ export class FlatChip {
 
     const kinds = this.kindsOfBackgrounds(control);
     picture.hasWorld = kinds[0] === "world";
+    picture.worldPlace = picture.hasWorld ? placeOf(this.half(8) & 3, 0) : 0;
     picture.worldWeight = Math.min(16, this.half(0x52) >> 8);
     picture.brightness = Math.min(16, this.half(0x54) & 31);
     let lines = NO_LINES;

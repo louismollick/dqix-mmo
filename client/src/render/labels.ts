@@ -3,6 +3,13 @@ import type { ShownLetter } from "./flat.ts";
 import type { Polygons } from "./geometry.ts";
 import type { Letter, LetterFinder } from "./letters.ts";
 
+// The tile path positions each glyph individually. Joining scripts and
+// combining sequences need a whole line from the browser's text shaper.
+const separate = (text: string) =>
+  /^[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}\p{Script=Latin}\p{Script=Cyrillic}\p{Script=Greek}\p{P}\p{N}\p{Z}ー]+$/u.test(
+    text,
+  );
+
 export type DisplayLetter = ShownLetter & { label?: string; width?: number };
 
 /** A row can contain several columns. Match whole labels only. The original
@@ -10,11 +17,39 @@ export type DisplayLetter = ShownLetter & { label?: string; width?: number };
 export function localize(
   letters: ShownLetter[],
   finder: Pick<LetterFinder, "glyphOf">,
-  labels: ReadonlyMap<string, string>,
+  book: Dictionary,
   names: ReadonlySet<string>,
 ): DisplayLetter[] {
   const sorted = letters.slice().sort((a, b) => a.place - b.place || a.y - b.y || a.x - b.x);
   const out: DisplayLetter[] = [];
+  // The narration is centred on the whole screen. A translation can
+  // have a different number of rows and still share its original fade.
+  const source = sorted[0];
+  if (
+    source?.font === 1 &&
+    sorted.every((l) => l.font === 1 && l.place === source.place && l.shown === source.shown)
+  ) {
+    const key = sorted.map((l) => finder.glyphOf(l).text).join("");
+    const lines = book.centered.get(key)?.split("\n");
+    if (lines && lines.length <= 3 && lines.every((line) => line.length <= 50 && separate(line))) {
+      lines.forEach((line, i) => {
+        const chars = Array.from(line);
+        const step = Math.min(12, 236 / chars.length);
+        const y = 96 - 10 * (lines.length - 1) + i * 20;
+        chars.forEach((label, j) => {
+          if (label.trim())
+            out.push({
+              ...source,
+              x: Math.round(128 + step * (j - chars.length / 2)),
+              y,
+              label,
+              width: Math.floor(step),
+            });
+        });
+      });
+      return out;
+    }
+  }
   let i = 0;
   while (i < sorted.length) {
     const start = i;
@@ -39,8 +74,8 @@ export function localize(
       end = current.x + shape.columns.length;
       i++;
     }
-    const label = lookup(labels, key);
-    const chars = label && Array.from(label);
+    const label = lookup(book.labels, key);
+    const chars = label && separate(label) && Array.from(label);
     const width = Math.min(256, end + 4) - first.x;
     const step = chars ? Math.min(11, width / chars.length) : 0;
     if (
@@ -78,9 +113,11 @@ export function captions(
 ) {
   const replaced = new Map<number, Caption | null>();
   const rows: Quad[][] = [];
+  const missing = new Set<number>();
   for (let i = 0; i < p.count; i++) {
     const image = p.textures[i] ?? 0;
     if ((image & 0x1ff00000) !== 0x0c900000) continue;
+    missing.add(i);
     const palette = p.palettes[i] ?? 0;
     if (palette >= 0x1f00) continue;
     const letter = glyphAt(image, palette);
@@ -111,6 +148,7 @@ export function captions(
       yOf(d) !== y + 16
     )
       continue;
+    missing.delete(i);
     const shape = finder.glyphOf(letter);
     const item = {
       index: i,
@@ -139,6 +177,7 @@ export function captions(
   function replace(parts: Quad[], text: string, width: number, height = 16) {
     const first = parts[0];
     if (!first || !text || width < 4 || width > 256) return;
+    if (parts.some((part) => missing.has(part.index - 1) || missing.has(part.index + 1))) return;
     for (const part of parts) replaced.set(part.index, null);
     replaced.set(first.index, { text, width, height, colour: first.colour });
   }

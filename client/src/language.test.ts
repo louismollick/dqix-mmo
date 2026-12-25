@@ -61,7 +61,7 @@ function word(text: string, x: number): ShownLetter[] {
 test("a cropped menu label stays in the source language, other columns and party names are independent", () => {
   const book = dictionary("Lake\t湖\nPine\t松\nAsh\t灰");
   const letters = [...word("ake", 10), ...word("Pine", 54), ...word("Ash", 95)];
-  const result = localize(letters, finder, book.labels, new Set(["Ash"]));
+  const result = localize(letters, finder, book, new Set(["Ash"]));
   expect(result.map((l) => l.label ?? finder.glyphOf(l).text).join("")).toBe("ake松Ash");
   expect(result[3]?.x).toBe(54);
   expect(letters).toHaveLength(10);
@@ -91,7 +91,54 @@ test("local captions only replace matching upright quads and preserve the origin
   const run = () => captions(p, glyphAt, finder, dictionary("Tea\tお茶\\n一つ"), new Set());
   expect(run().get(0)).toEqual({ text: "お茶\n一つ", width: 226, height: 36, colour: 55 });
   expect(run().get(2)).toBeNull();
+  p.count = 4;
+  p.textures[3] = 0x6c900003;
+  expect(
+    captions(
+      p,
+      (image) => ((image & 255) === 3 ? undefined : glyphAt(image)),
+      finder,
+      dictionary("Tea\tお茶"),
+      new Set(),
+    ).size,
+  ).toBe(0);
+  p.count = 3;
   p.coordinates[0] = 256;
   expect(run().size).toBe(0);
   expect(p.count).toBe(3);
+});
+
+test("conflicting whitespace and speaker matches, unshaped scripts and malformed tags stay untouched", () => {
+  const book = dictionary(
+    [
+      "Far off\t遠い",
+      "Faroff\t遠方",
+      "Faroff\t遠方",
+      "//Oak// Well?\t//木//どう？",
+      "//Sea// Well?\t//海//なに？",
+      "Rose\tزهرة",
+      "Note\te\u0301",
+      `Sap\t${"<".repeat(8000)}`,
+    ].join("\n"),
+  );
+  expect(dialogue(book, "Faroff", new Set())).toBeUndefined();
+  expect(dialogue(book, "Well?", new Set())).toBeUndefined();
+  expect(book.labels.has("Sap")).toBeFalse();
+  expect(book.labels.get("Note")).toEqual("é");
+  const source = word("Rose", 18);
+  expect(localize(source, finder, book, new Set())).toEqual(source);
+});
+
+test("centred narration can change line count and retains the original fade", () => {
+  const book = dictionary("<CEN>One...\t<CEN>森\\n川");
+  const original = word("One…", 16).map((letter) => ({
+    ...letter,
+    font: 1,
+    blend: { own: 9, other: 7, backdrop: null },
+  }));
+  const result = localize(original, finder, book, new Set());
+  expect(result.map((l) => [l.label, l.x, l.y, l.blend?.own])).toEqual([
+    ["森", 122, 86, 9],
+    ["川", 122, 106, 9],
+  ]);
 });

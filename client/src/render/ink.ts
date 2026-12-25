@@ -256,6 +256,7 @@ uniform bool hasMoves;
 uniform float side;
 uniform float scale;
 uniform float fade;
+uniform uint worldPlace;
 void main() {
   ivec2 here = ivec2(floor(at));
   if (any(lessThan(here, ivec2(0))) || here.x > 255 || here.y > 191) discard;
@@ -267,7 +268,7 @@ void main() {
   vec2 covers = texelFetch(sheet, ivec2(cell * scale), 0).rg;
   float cover = mix(covers.r, covers.g, outline.a);
   vec4 behind = texelFetch(world, ivec2(gl_FragCoord.xy), 0);
-  if ((on & ${BEHIND_WORLD}u) != 0u && moved == 0.0) cover *= 1.0 - behind.a;
+  if ((on & ${BEHIND_WORLD}u) != 0u && place > worldPlace && moved == 0.0) cover *= 1.0 - behind.a;
   // tint is 6 bits a channel in bytes
   vec3 own = outline.a > 0.0 ? mix(outline.rgb, tint.rgb, covers.r / max(covers.g, 0.01)) : tint.rgb;
   own *= 255.0 / 63.0;
@@ -330,7 +331,7 @@ export class LetterDrawer {
     const { gl, program } = this;
     if (picture.letters.length === 0) return;
     let letters = this.ink.book
-      ? localize(picture.letters, this.ink.finder, this.ink.book.labels, this.ink.names)
+      ? localize(picture.letters, this.ink.finder, this.ink.book, this.ink.names)
       : picture.letters;
     // Evict between draws only. Earlier instances in this batch still
     // refer to the current sheet until the draw call below.
@@ -393,6 +394,7 @@ export class LetterDrawer {
     gl.uniform1f(program.at("side"), view.side);
     gl.uniform1f(program.at("scale"), view.scale);
     gl.uniform1f(program.at("fade"), picture.fade / 16);
+    gl.uniform1ui(program.at("worldPlace"), picture.worldPlace);
     gl.bindVertexArray(this.array);
     gl.bindBuffer(gl.ARRAY_BUFFER, this.buffer);
     gl.bufferData(gl.ARRAY_BUFFER, bytes, gl.STREAM_DRAW);
