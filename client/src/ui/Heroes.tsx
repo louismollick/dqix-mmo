@@ -1,6 +1,6 @@
 import type { Tables } from "@dqix/rom/treasure";
 import { type TitleId, titleName } from "@dqix/wire/collection";
-import { useEffect, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { vocationName } from "../game/vocations";
 import { preference, remember } from "../preferences";
 import { CollectionPage } from "./Collection.tsx";
@@ -42,6 +42,14 @@ export function Heroes({
   play: (id: string) => void;
   tables: Tables | undefined;
 }) {
+  // A response from a previous login must never dismiss a new session.
+  const active = useRef(false);
+  useLayoutEffect(() => {
+    active.current = true;
+    return () => {
+      active.current = false;
+    };
+  }, []);
   const [restock, setRestock] = useState("");
   const [collection, showCollection] = useState<string>();
   const [heroes, setHeroes] = useState<HeroRow[] | null>(null);
@@ -72,7 +80,7 @@ export function Heroes({
         setHeroes(h);
       },
       (e: unknown) => {
-        if (e instanceof SessionEnded) return expired();
+        if (e instanceof SessionEnded && active.current) return expired();
         setFailed(true);
         setError(e instanceof Error ? e.message : String(e));
       },
@@ -87,7 +95,7 @@ export function Heroes({
     try {
       await f();
     } catch (e) {
-      if (e instanceof SessionEnded) return expired();
+      if (e instanceof SessionEnded && active.current) return expired();
       setError(e instanceof Error ? e.message : String(e));
     } finally {
       setBusy(false);
@@ -105,6 +113,7 @@ export function Heroes({
   const download = (h: HeroRow) =>
     act(async () => {
       const save = await (await request(`/${h.id}/save`)).arrayBuffer();
+      if (!active.current) return;
       if (!save) throw new Error(`${h.summary?.name ?? "This Hero"} has no save yet`);
       const a = document.createElement("a");
       a.href = URL.createObjectURL(new Blob([save]));
@@ -115,11 +124,16 @@ export function Heroes({
   const remove = (h: HeroRow) =>
     act(async () => {
       await request(`/${h.id}`, "DELETE");
+      if (!active.current) return;
       remember(`portrait:${h.id}`, null);
       setDeleting(null);
       setHeroes(await listHeroes());
     });
-  const newHero = () => act(async () => play((await createHero()).id));
+  const newHero = () =>
+    act(async () => {
+      const hero = await createHero();
+      if (active.current) play(hero.id);
+    });
 
   // Nothing over the title until the list comes, then the window fades in at its size (it once showed
   // empty, then grew when the list came: on a phone the whole window jumped).

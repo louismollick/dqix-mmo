@@ -9,22 +9,24 @@ export function reconnect(
     fetch("/api/heroes", { cache: "no-store", signal }),
 ) {
   let timer: ReturnType<typeof setTimeout> | undefined;
-  let pending = false;
-  const controller = new AbortController();
-  const { signal } = controller;
+  let pending: AbortController | undefined;
+  let stopped = false;
 
   function stop() {
-    controller.abort();
+    stopped = true;
+    pending?.abort();
     clearTimeout(timer);
     page.removeEventListener("visibilitychange", schedule);
   }
   async function check() {
     timer = undefined;
-    if (signal.aborted || page.hidden) return;
-    pending = true;
+    if (stopped || page.hidden) return;
+    const request = new AbortController();
+    pending = request;
+    const timeout = setTimeout(() => request.abort(), 5000);
     let result: Parameters<typeof finish>[0] | undefined;
     try {
-      const response = await probe(AbortSignal.any([signal, AbortSignal.timeout(5000)]));
+      const response = await probe(request.signal);
       if (response.status === 401) result = "signin";
       else if (response.ok) {
         const heroes: unknown = await response.json();
@@ -33,15 +35,17 @@ export function reconnect(
       }
     } catch {
       // A server restart or network outage can outlast the first retries.
+    } finally {
+      clearTimeout(timeout);
+      pending = undefined;
     }
-    pending = false;
-    if (signal.aborted || page.hidden) return;
-    if (!result) return schedule();
+    if (stopped || page.hidden) return;
+    if (request.signal.aborted || !result) return schedule();
     stop();
     finish(result);
   }
   function schedule() {
-    if (signal.aborted || pending || timer !== undefined || page.hidden) return;
+    if (stopped || pending || timer !== undefined || page.hidden) return;
     timer = setTimeout(check, delay());
   }
   page.addEventListener("visibilitychange", schedule);

@@ -1,5 +1,5 @@
 import type { Tables } from "@dqix/rom/treasure";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { reconnect } from "./game/reconnect";
 import { preference, remember } from "./preferences";
@@ -9,6 +9,16 @@ import { Heroes } from "./ui/Heroes.tsx";
 import { NameTab, TitleWindow } from "./ui/kit.tsx";
 import { RomPicker, storedRom } from "./ui/RomPicker.tsx";
 import { Title } from "./ui/Title.tsx";
+
+async function session(method: "POST" | "DELETE", body?: string) {
+  const request = new AbortController();
+  const timeout = setTimeout(() => request.abort(), 8000);
+  try {
+    return await fetch("/api/session", { method, body: body ?? null, signal: request.signal });
+  } finally {
+    clearTimeout(timeout);
+  }
+}
 
 function SignIn({ done, back }: { done: () => void; back: () => void }) {
   const [error, setError] = useState("");
@@ -23,11 +33,7 @@ function SignIn({ done, back }: { done: () => void; back: () => void }) {
           setBusy(true);
           try {
             const body = String(new FormData(e.currentTarget).get("code"));
-            const response = await fetch("/api/session", {
-              method: "POST",
-              body,
-              signal: AbortSignal.timeout(8000),
-            });
+            const response = await session("POST", body);
             if (response.ok) done();
             else
               setError(response.status === 401 ? "Check your sign-in code." : "Couldn’t reach the server.");
@@ -78,6 +84,7 @@ function App() {
     return languages[saved - 1] ? saved : 1;
   });
   const [outage, setOutage] = useState(false);
+  const signingOut = useRef<Promise<Response | null> | null>(null);
   const [signOutError, setSignOutError] = useState(false);
   useEffect(() => {
     const requested = new URLSearchParams(location.search).get("hero");
@@ -111,6 +118,7 @@ function App() {
     setHero(id);
   }
   function expired() {
+    signingOut.current = null;
     setSigned(false);
     setSignOutError(false);
     select(null);
@@ -138,9 +146,12 @@ function App() {
   );
   if (login && !rom) return form;
   const signOut = async () => {
-    const res = await fetch("/api/session", { method: "DELETE", signal: AbortSignal.timeout(8000) }).catch(
-      () => null,
-    );
+    if (signingOut.current) return;
+    const pending = session("DELETE").catch(() => null);
+    signingOut.current = pending;
+    const res = await pending;
+    if (signingOut.current !== pending) return;
+    signingOut.current = null;
     if (!res || (!res.ok && res.status !== 401)) return setSignOutError(true);
     expired();
   };

@@ -84,3 +84,32 @@ test("startup retries temporary errors and accepts an account without any Heroes
   expect(probes).toBe(3);
   expect(results).toEqual(["ready"]);
 });
+
+test("startup without AbortSignal.any still probes, and leaving cancels the request", async () => {
+  const descriptor = Object.getOwnPropertyDescriptor(AbortSignal, "any");
+  Object.defineProperty(AbortSignal, "any", { configurable: true, value: undefined });
+  const results: string[] = [];
+  let pending: AbortSignal | undefined;
+  const stop = reconnect(
+    null,
+    () => 0,
+    (result) => results.push(result),
+    new Page(),
+    (signal) =>
+      new Promise<Response>((resolve) => {
+        pending = signal;
+        signal.addEventListener("abort", () => resolve(new Response(null, { status: 401 })));
+      }),
+  );
+  try {
+    await Bun.sleep(20);
+    expect(pending?.aborted).toBe(false);
+  } finally {
+    stop();
+    if (descriptor) Object.defineProperty(AbortSignal, "any", descriptor);
+    else Reflect.deleteProperty(AbortSignal, "any");
+  }
+  await Bun.sleep(5);
+  expect(pending?.aborted).toBe(true);
+  expect(results).toEqual([]);
+});
