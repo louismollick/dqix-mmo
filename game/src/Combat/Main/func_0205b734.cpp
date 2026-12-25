@@ -1,3 +1,4 @@
+#include "host.h"
 #include <globaldefs.h>
 
 struct CanvasRect_0205b1ac {
@@ -25,6 +26,7 @@ extern "C" ARM void FillCanvasRect_0205b734(Canvas_0205b734* canvas, short left,
     short j;
     CanvasRect_0205b1ac* rects;
     if (!characterData || !(rects = canvas->pRects_4_)) return;
+    host_rect(canvas, pixelValue, left, top, right, bottom, 0);
     lowNibble = pixelValue & 15;
     highNibble = lowNibble << 4;
     rectCount = canvas->rectCount_8_;

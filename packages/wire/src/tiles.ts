@@ -5,6 +5,16 @@ export type Tile = { fill: number; stamps: number[] };
 export const MAX_STAMPS = 12;
 export const WINDOW_TILES = "data/ani/windata3.bncg";
 const BORDER = 1 << 23;
+const RECT = 1 << 24;
+
+// A solid fill clipped to one tile. End coordinates are exclusive.
+export function rectangle(colour: number, x: number, y: number, width: number, height: number) {
+  const left = Math.max(0, x),
+    top = Math.max(0, y);
+  const right = Math.min(8, x + width),
+    bottom = Math.min(8, y + height);
+  return RECT | (colour & 15) | (left << 4) | (top << 7) | ((right - 1) << 10) | ((bottom - 1) << 13);
+}
 
 export function letter(font: number, index: number, colour: number) {
   return index | (font << 8) | ((colour & 15) << 9);
@@ -28,6 +38,15 @@ export class Tiles {
   draw({ fill, stamps }: Tile) {
     const tile = new Uint8Array(32).fill(fill);
     for (const mark of stamps) {
+      if (mark >>> 16 === RECT >>> 16) {
+        const left = (mark >> 4) & 7,
+          top = (mark >> 7) & 7;
+        const right = ((mark >> 10) & 7) + 1,
+          bottom = ((mark >> 13) & 7) + 1;
+        if (left >= right || top >= bottom) throw new Error("Invalid tile rectangle");
+        for (let y = top; y < bottom; y++) for (let x = left; x < right; x++) dot(tile, x, y, mark & 15);
+        continue;
+      }
       if (mark >>> 24) throw new Error("Invalid tile stamp");
       const index = mark & 255;
       const left = ((mark >> 13) & 31) - 16,

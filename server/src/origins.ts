@@ -1,5 +1,7 @@
 import { firstEndingAfter, lzOrigin, type Origin } from "@dqix/wire/art";
-import { MAX_STAMPS, stamp } from "@dqix/wire/tiles";
+import { MAX_STAMPS, rectangle, stamp } from "@dqix/wire/tiles";
+
+type Brush = number | { colour: number };
 
 function clip(o: Origin, start: number, end: number, delta = 0): Origin {
   return { ...o, start: start + delta, end: end + delta, offset: o.offset + start - o.start };
@@ -29,12 +31,12 @@ export class Origins {
     canvas: number,
     x: number,
     y: number,
-    brush: number,
+    brush: Brush,
     width: number,
     height: number,
     textWindow = false,
   ) {
-    if (width < 1 || width > 16) return;
+    if (width < 1 || height < 1 || (typeof brush === "number" && width > 16)) return;
     if (textWindow) {
       this.#paint(
         view,
@@ -68,7 +70,7 @@ export class Origins {
     h: number,
     left: number,
     top: number,
-    brush: number,
+    brush: Brush,
     width: number,
     height: number,
   ) {
@@ -77,12 +79,26 @@ export class Origins {
       for (let tx = Math.max(0, left & ~7); tx < Math.min(left + width, w); tx += 8) {
         const at = start + ((ty >> 3) * (w >> 3) + (tx >> 3)) * 32;
         if (at < 0 || at + 32 > view.byteLength) continue;
+        // An opaque rectangle erases every earlier letter under it.
+        if (
+          typeof brush !== "number" &&
+          left <= tx &&
+          top <= ty &&
+          left + width >= tx + 8 &&
+          top + height >= ty + 8
+        ) {
+          this.#replace(at, at + 32, []);
+          continue;
+        }
         const old = this.ranges[firstEndingAfter(this.ranges, at)];
         const previous = old?.start === at && old.end === at + 32 && old.offset === 0 ? old.tile : undefined;
         const fill = view.getUint8(at);
         const plain = new Uint8Array(view.buffer, view.byteOffset + at, 32).every((b) => b === fill);
         if (!plain && !previous) continue;
-        const mark = stamp(brush, left - tx, top - ty);
+        const mark =
+          typeof brush === "number"
+            ? stamp(brush, left - tx, top - ty)
+            : rectangle(brush.colour, left - tx, top - ty, width, height);
         // Every stamp either overwrites a pixel or leaves it alone. Its last
         // occurrence supersedes earlier ones, even with other draws between.
         const stamps = !plain && previous ? previous.stamps.filter((s) => s !== mark) : [];

@@ -89,6 +89,7 @@ extern "C"
     __attribute__((import_module("env"), import_name("host_copy"))) void host_copy(const void* src, void* dst, unsigned int length);
     /** Open Sellma's cached shop with this server week's stock. */
     __attribute__((import_module("env"), import_name("host_shop"))) void host_shop(void* block);
+    __attribute__((import_module("env"), import_name("host_rect"))) void host_rect(const void* canvas, int colour, int left, int top, int right, int bottom, int textWindow);
     /** A text window stamps a glyph over 8x8 tiles. */
     __attribute__((import_module("env"), import_name("host_window_tile"))) void host_window_tile(const void* canvas, const void* tile, int x, int y, int textWindow);
     __attribute__((import_module("env"), import_name("host_letter"))) void host_letter(const void* canvas, const void* glyph, int x, int y, int colour, int font);

@@ -4,7 +4,7 @@ import { faces, readFont } from "@dqix/rom/glyph";
 import { Rom } from "@dqix/rom/rom";
 import { ArtIndex, ArtReader } from "@dqix/wire/art";
 import { Reader, Writer } from "@dqix/wire/bytes";
-import { border, stamp, Tiles, WINDOW_TILES } from "@dqix/wire/tiles";
+import { border, rectangle, stamp, Tiles, WINDOW_TILES } from "@dqix/wire/tiles";
 import { Console, loadProgram } from "../src/console.ts";
 import { Origins } from "../src/origins.ts";
 
@@ -357,4 +357,57 @@ test("animation curves and virtual palettes cannot masquerade as models", () => 
   const local = new ArtReader(new Rom((offset, length) => bytes.subarray(offset, offset + length)));
   expect(local.read(new Reader(Uint8Array.of(9, 0, 0, 0, 0)), 4)).toEqual(Uint8Array.of(12, 34, 56, 78));
   expect(() => local.mesh(new Reader(Uint8Array.of(0, 0, 0, 0, 0)), 4)).toThrow("palette");
+});
+
+test.skipIf(!debug)("partial fills and lines crossing tiles survive copies without sending pixels", () => {
+  if (!program) throw new Error("Missing debug program");
+  const c = new Console(program, { bootTime: 0 });
+  type Fill = (at: number, colour: number, x: number, y: number, right: number, bottom: number) => void;
+  const calls = c.game as typeof c.game & {
+    FillTextWindowRect_0204f914: Fill;
+    FillTextWindowRect_0204cc68: Fill;
+    FillCanvasRect_0205b734: Fill;
+  };
+  const window = 0x02200000,
+    canvas = window + 256,
+    rect = canvas + 32,
+    pixels = canvas + 64;
+  c.view.setUint32(window + 8, pixels, true);
+  c.view.setUint16(window + 0xa8, 3, true);
+  c.view.setUint16(window + 0xaa, 2, true);
+  c.view.setUint32(canvas, pixels, true);
+  c.view.setUint32(canvas + 4, rect, true);
+  c.view.setUint8(canvas + 8, 1);
+  c.view.setUint16(rect + 4, 2, true);
+  c.view.setUint16(rect + 8, 24, true);
+  c.view.setUint16(rect + 10, 16, true);
+  c.memory.fill(0x33, pixels, pixels + 192);
+  calls.FillTextWindowRect_0204cc68(window, 15, 1, 7, 23, 9);
+  calls.FillTextWindowRect_0204f914(window, 0, 6, 6, 10, 10);
+  calls.FillCanvasRect_0205b734(canvas, 3, 7, 25, 11, 6);
+  const dst = 0x06000000;
+  c.memory.copyWithin(dst, pixels, pixels + 192);
+  c.origins.copy(pixels, dst, 192);
+  const packet = new Writer();
+  const index = new ArtIndex(program.rom),
+    reader = new ArtReader(program.rom);
+  for (let i = 0; i < 6; i++) {
+    const start = dst + i * 32;
+    packet.clear();
+    index.upload(packet, new Uint32Array(c.memory.buffer, start, 8), start, c.origins.ranges);
+    const input = new Reader(packet.bytes);
+    expect(packet.bytes[0]).toBe(1);
+    expect(reader.read(input, 32)).toEqual(c.memory.slice(start, start + 32));
+    expect(input.isDone).toBe(true);
+  }
+  calls.FillTextWindowRect_0204cc68(window, 0, 0, 0, 24, 16);
+  expect([...c.origins.overlapping(pixels, pixels + 192)]).toHaveLength(0);
+  const tiles = new Tiles(program.rom);
+  for (const mark of [
+    rectangle(2, 4, 0, 0, 2),
+    rectangle(1, 0, 4, 2, 0),
+    rectangle(2, 0, 0, 3, 4) | (1 << 20),
+  ]) {
+    expect(() => tiles.draw({ fill: 0, stamps: [mark] })).toThrow();
+  }
 });

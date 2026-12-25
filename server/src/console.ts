@@ -207,6 +207,15 @@ export class Console {
               ROWS,
             );
         },
+        host_rect: (
+          canvas: number,
+          colour: number,
+          x: number,
+          y: number,
+          right: number,
+          bottom: number,
+          textWindow: number,
+        ) => this.origins.paint(this.view, canvas, x, y, { colour }, right - x, bottom - y, !!textWindow),
         host_window_tile: (canvas: number, tile: number, x: number, y: number, textWindow: number) => {
           const index = (tile - this.view.getUint32(0x02107804, true)) / 32;
           if (Number.isInteger(index) && index >= 0 && index < windowTiles)
