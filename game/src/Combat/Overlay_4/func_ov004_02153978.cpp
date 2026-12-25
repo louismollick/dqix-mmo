@@ -2,9 +2,8 @@
 #include <globaldefs.h>
 
 struct MenuObject_ov004_02153978;
-extern "C" void* GetMenuGridCursorObject_ov023_021f6590(void*, void*);
+extern "C" void* GetMenuGridCursorObject_ov023_021f6590(void*, int);
 extern "C" unsigned int GetMenuObjectId_ov023_021f6f08(MenuObject_ov004_02153978*);
-typedef void* (*Type_ov004_02153978)(void*, int);
 
 // USA: GetWardrobeCursorCategory_ov004_02153978
 extern "C" ARM void GetWardrobeCursorCategory_ov004_02153978(void* menu, short* categoryGroup, short* category, short* subcategory) {
@@ -12,7 +11,7 @@ extern "C" ARM void GetWardrobeCursorCategory_ov004_02153978(void* menu, short* 
     short noCategory = *subcategory;
     *category = noCategory;
     *categoryGroup = noCategory;
-    void* cursorObject = ((Type_ov004_02153978)GetMenuGridCursorObject_ov023_021f6590)(menu, 5);
+    void* cursorObject = GetMenuGridCursorObject_ov023_021f6590(menu, 5);
     if (!cursorObject) return;
     switch (GetMenuObjectId_ov023_021f6f08((MenuObject_ov004_02153978*)cursorObject)) {
         case 0x1a:
@@ -20,7 +19,7 @@ extern "C" ARM void GetWardrobeCursorCategory_ov004_02153978(void* menu, short* 
             return;
         case 0x1b:
             *category = 0;
-            cursorObject = ((Type_ov004_02153978)GetMenuGridCursorObject_ov023_021f6590)(menu, 0x2a);
+            cursorObject = GetMenuGridCursorObject_ov023_021f6590(menu, 0x2a);
             if (!cursorObject) return;
             switch (GetMenuObjectId_ov023_021f6f08((MenuObject_ov004_02153978*)cursorObject)) {
                 case 0x1a: *subcategory = 0; return;
@@ -38,7 +37,7 @@ extern "C" ARM void GetWardrobeCursorCategory_ov004_02153978(void* menu, short* 
             }
             break;
         case 0x1c:
-            cursorObject = ((Type_ov004_02153978)GetMenuGridCursorObject_ov023_021f6590)(menu, 0x2b);
+            cursorObject = GetMenuGridCursorObject_ov023_021f6590(menu, 0x2b);
             if (!cursorObject) return;
             switch (GetMenuObjectId_ov023_021f6f08((MenuObject_ov004_02153978*)cursorObject)) {
                 case 0x1a: *category = 1; return;

@@ -45,8 +45,7 @@ extern "C" ARM int UpdateMenuCursors_0205c5b0(void* cursors, void* ticks) {
     }
 
     if (cursorPair->isTouchMenuCursorEnabled_94_ != 0) {
-        typedef int (*Type_0205c5b0)(struct Struct_0205bc2c*, void*);
-        if (((Type_0205c5b0)UpdateTouchMenuCursor_0205bc2c)((struct Struct_0205bc2c*)((char*)cursorPair + 0x4), updateTicks) != 0) {
+        if (UpdateTouchMenuCursor_0205bc2c((struct Struct_0205bc2c*)((char*)cursorPair + 0x4), (int)updateTicks) != 0) {
             int newTouchedIndex = GetTouchedMenuCursorIndex_0205bd04((struct MenuCursor_0205bd04*)((char*)cursorPair + 0x4));
             if (previousTouchedIndex != newTouchedIndex) cursorChange = 2;
             SetMenuCursorIndex_0205bb04((struct MenuCursor_0205bb04*)((char*)cursorPair + 0x54), newTouchedIndex);
