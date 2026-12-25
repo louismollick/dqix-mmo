@@ -86,6 +86,6 @@ let next = performance.now();
 function tick() {
   for (const socket of sockets) socket.data.tick(socket);
   next = Math.max(next + FRAME_MS, performance.now() - 100);
-  setTimeout(tick, next - performance.now());
+  setTimeout(tick, Math.max(0, next - performance.now()));
 }
 tick();
