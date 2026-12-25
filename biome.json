@@ -1,0 +1,9 @@
+{
+  "$schema": "https://biomejs.dev/schemas/2.6.9/schema.json",
+  "files": { "includes": ["**", "!game/src", "!game/include", "!game/config"] },
+  "css": { "parser": { "tailwindDirectives": true } },
+  "formatter": { "indentStyle": "space", "indentWidth": 2, "lineWidth": 110 },
+  "linter": { "rules": { "suspicious": { "noExplicitAny": "error" } } },
+  "assist": { "actions": { "source": { "organizeImports": "on" } } },
+  "vcs": { "enabled": true, "clientKind": "git", "useIgnoreFile": true }
+}

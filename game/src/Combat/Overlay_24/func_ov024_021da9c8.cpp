@@ -1,0 +1,16 @@
+#include <globaldefs.h>
+
+struct Struct_ov024_021da9c8 {
+    char unknown_0_[0x14];
+    int statusFlags_14_;
+};
+
+struct Struct_ov024_021da670_8 {
+    char unknown_0_[0x138];
+    struct Struct_ov024_021da9c8* pCurrentStats_138_;
+};
+
+// USA: IsInactive_ov024_021da9c8
+extern "C" ARM int IsInactive_ov024_021da9c8(struct Struct_ov024_021da670_8* combatant) {
+    return (combatant->pCurrentStats_138_->statusFlags_14_ & 0x80000) != 0;
+}

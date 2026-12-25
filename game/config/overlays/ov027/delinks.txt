@@ -1,0 +1,357 @@
+    .text       start:0x021d8a40 end:0x021dd8b8 kind:code align:32
+    .rodata     start:0x021dd8b8 end:0x021dd8dc kind:rodata align:4
+    .ctor       start:0x021dd8dc end:0x021dd8e0 kind:rodata align:4
+    .data       start:0x021dd8e0 end:0x021dd920 kind:data align:32
+    .bss        start:0x021dd920 end:0x021e3440 kind:bss align:32
+
+src/NitroSDK/Overlay_27/func_ov027_021da61c.cpp:
+    complete
+    .text start:0x021da61c end:0x021da690
+
+src/NitroSDK/Overlay_27/func_ov027_021d989c.cpp:
+    complete
+    .text start:0x021d989c end:0x021d9940
+
+src/NitroSDK/Overlay_27/func_ov027_021dac74.cpp:
+    complete
+    .text start:0x021dac74 end:0x021dad14
+
+src/NitroSDK/Overlay_27/func_ov027_021d9618.cpp:
+    complete
+    .text start:0x021d9618 end:0x021d96c4
+
+src/NitroSDK/Overlay_27/func_ov027_021d96c4.cpp:
+    complete
+    .text start:0x021d96c4 end:0x021d9704
+
+src/NitroSDK/Overlay_27/func_ov027_021d8a40.cpp:
+    complete
+    .text start:0x021d8a40 end:0x021d8a68
+
+src/NitroSDK/Overlay_27/func_ov027_021d8c20.cpp:
+    complete
+    .text start:0x021d8c20 end:0x021d8c6c
+
+src/NitroSDK/Overlay_27/func_ov027_021dad14.cpp:
+    complete
+    .text start:0x021dad14 end:0x021dad84
+
+src/NitroSDK/Overlay_27/func_ov027_021dc864.cpp:
+    complete
+    .text start:0x021dc864 end:0x021dc8d4
+
+src/NitroSDK/Overlay_27/func_ov027_021dae1c.cpp:
+    complete
+    .text start:0x021dae1c end:0x021dae40
+
+src/NitroSDK/Overlay_27/func_ov027_021dad84.cpp:
+    complete
+    .text start:0x021dad84 end:0x021dadac
+
+src/NitroSDK/Overlay_27/func_ov027_021dcef8.cpp:
+    complete
+    .text start:0x021dcef8 end:0x021dcf44
+
+src/NitroSDK/Overlay_27/func_ov027_021dadac.cpp:
+    complete
+    .text start:0x021dadac end:0x021dadf0
+
+src/NitroSDK/Overlay_27/func_ov027_021dae40.cpp:
+    complete
+    .text start:0x021dae40 end:0x021daecc
+
+src/NitroSDK/Overlay_27/func_ov027_021dcc24.cpp:
+    complete
+    .text start:0x021dcc24 end:0x021dcc48
+
+src/NitroSDK/Overlay_27/func_ov027_021dd04c.cpp:
+    complete
+    .text start:0x021dd04c end:0x021dd0ac
+
+src/NitroSDK/Overlay_27/func_ov027_021dd5f4.cpp:
+    complete
+    .text start:0x021dd5f4 end:0x021dd638
+
+src/NitroSDK/Overlay_27/func_ov027_021dd0ac.cpp:
+    complete
+    .text start:0x021dd0ac end:0x021dd0cc
+
+src/NitroSDK/Overlay_27/func_ov027_021dd5a4.cpp:
+    complete
+    .text start:0x021dd5a4 end:0x021dd5d4
+
+src/NitroSDK/Overlay_27/func_ov027_021dd5d4.cpp:
+    complete
+    .text start:0x021dd5d4 end:0x021dd5f4
+
+src/NitroSDK/Overlay_27/func_ov027_021dd55c.cpp:
+    complete
+    .text start:0x021dd55c end:0x021dd5a4
+
+src/NitroSDK/Overlay_27/func_ov027_021dcf44.cpp:
+    complete
+    .text start:0x021dcf44 end:0x021dd024
+
+src/NitroSDK/Overlay_27/func_ov027_021dcc80.cpp:
+    complete
+    .text start:0x021dcc80 end:0x021dcc8c
+
+src/NitroSDK/Overlay_27/func_ov027_021d8aec.cpp:
+    complete
+    .text start:0x021d8aec end:0x021d8b40
+
+src/NitroSDK/Overlay_27/func_ov027_021d9e1c.cpp:
+    complete
+    .text start:0x021d9e1c end:0x021d9e9c
+
+src/NitroSDK/Overlay_27/func_ov027_021dd330.cpp:
+    complete
+    .text start:0x021dd330 end:0x021dd3b0
+
+src/NitroSDK/Overlay_27/func_ov027_021db490.cpp:
+    complete
+    .text start:0x021db490 end:0x021db4e0
+
+src/NitroSDK/Overlay_27/func_ov027_021dadf0.cpp:
+    complete
+    .text start:0x021dadf0 end:0x021dae1c
+
+src/NitroSDK/Overlay_27/func_ov027_021dab00.cpp:
+    complete
+    .text start:0x021dab00 end:0x021dab38
+
+src/NitroSDK/Overlay_27/func_ov027_021dcc8c.cpp:
+    complete
+    .text start:0x021dcc8c end:0x021dcd20
+
+src/NitroSDK/Overlay_27/func_ov027_021dcd20.cpp:
+    complete
+    .text start:0x021dcd20 end:0x021dcd5c
+
+src/NitroSDK/Overlay_27/func_ov027_021dcee8.cpp:
+    complete
+    .text start:0x021dcee8 end:0x021dcef8
+
+src/NitroSDK/Overlay_27/func_ov027_021dd024.cpp:
+    complete
+    .text start:0x021dd024 end:0x021dd038
+
+src/NitroSDK/Overlay_27/func_ov027_021dd038.cpp:
+    complete
+    .text start:0x021dd038 end:0x021dd04c
+
+src/NitroSDK/Overlay_27/func_ov027_021da808.cpp:
+    complete
+    .text start:0x021da808 end:0x021da8d4
+
+src/NitroSDK/Overlay_27/func_ov027_021dd864.cpp:
+    complete
+    .text start:0x021dd864 end:0x021dd8b8
+
+src/NitroSDK/Overlay_27/func_ov027_021daa34.cpp:
+    complete
+    .text start:0x021daa34 end:0x021dab00
+
+src/NitroSDK/Overlay_27/func_ov027_021da988.cpp:
+    complete
+    .text start:0x021da988 end:0x021daa34
+
+src/NitroSDK/Overlay_27/func_ov027_021db430.cpp:
+    complete
+    .text start:0x021db430 end:0x021db490
+
+src/NitroSDK/Overlay_27/func_ov027_021d9bdc.cpp:
+    complete
+    .text start:0x021d9bdc end:0x021d9d5c
+
+src/NitroSDK/Overlay_27/func_ov027_021dd104.cpp:
+    complete
+    .text start:0x021dd104 end:0x021dd118
+
+src/NitroSDK/Overlay_27/func_ov027_021dd3cc.cpp:
+    complete
+    .text start:0x021dd3cc end:0x021dd3e0
+
+src/NitroSDK/Overlay_27/func_ov027_021dab38.cpp:
+    complete
+    .text start:0x021dab38 end:0x021dab84
+
+src/NitroSDK/Overlay_27/func_ov027_021da8d4.cpp:
+    complete
+    .text start:0x021da8d4 end:0x021da988
+
+src/NitroSDK/Overlay_27/func_ov027_021dd218.cpp:
+    complete
+    .text start:0x021dd218 end:0x021dd330
+
+src/NitroSDK/Overlay_27/func_ov027_021d8c6c.cpp:
+    complete
+    .text start:0x021d8c6c end:0x021d8c94
+
+src/NitroSDK/Overlay_27/func_ov027_021d9e04.cpp:
+    complete
+    .text start:0x021d9e04 end:0x021d9e1c
+
+src/NitroSDK/Overlay_27/func_ov027_021db3c0.cpp:
+    complete
+    .text start:0x021db3c0 end:0x021db430
+
+src/NitroSDK/Overlay_27/func_ov027_021dca40.cpp:
+    complete
+    .text start:0x021dca40 end:0x021dcc24
+
+src/NitroSDK/Overlay_27/func_ov027_021dd118.cpp:
+    complete
+    .text start:0x021dd118 end:0x021dd180
+
+src/NitroSDK/Overlay_27/func_ov027_021dd3b0.cpp:
+    complete
+    .text start:0x021dd3b0 end:0x021dd3cc
+
+src/NitroSDK/Overlay_27/func_ov027_021dd3e0.cpp:
+    complete
+    .text start:0x021dd3e0 end:0x021dd3f8
+
+src/NitroSDK/Overlay_27/func_ov027_021d9de8.cpp:
+    complete
+    .text start:0x021d9de8 end:0x021d9e04
+
+src/NitroSDK/Overlay_27/func_ov027_021dcc48.cpp:
+    complete
+    .text start:0x021dcc48 end:0x021dcc80
+
+src/NitroSDK/Overlay_27/func_ov027_021db4e0.cpp:
+    complete
+    .text start:0x021db4e0 end:0x021db524
+
+src/NitroSDK/Overlay_27/func_ov027_021dd0cc.cpp:
+    complete
+    .text start:0x021dd0cc end:0x021dd104
+
+src/NitroSDK/Overlay_27/func_ov027_021db124.cpp:
+    complete
+    .text start:0x021db124 end:0x021db154
+
+src/NitroSDK/Overlay_27/func_ov027_021daf6c.cpp:
+    complete
+    .text start:0x021daf6c end:0x021dafc0
+
+src/NitroSDK/Overlay_27/func_ov027_021dc8d4.cpp:
+    complete
+    .text start:0x021dc8d4 end:0x021dc96c
+
+src/NitroSDK/Overlay_27/func_ov027_021d9dd8.cpp:
+    complete
+    .text start:0x021d9dd8 end:0x021d9de8
+
+src/NitroSDK/Overlay_27/func_ov027_021da690.cpp:
+    complete
+    .text start:0x021da690 end:0x021da808
+
+src/NitroSDK/Overlay_27/func_ov027_021da314.cpp:
+    complete
+    .text start:0x021da314 end:0x021da38c
+
+src/NitroSDK/Overlay_27/func_ov027_021d8c94.cpp:
+    complete
+    .text start:0x021d8c94 end:0x021d9134
+
+src/NitroSDK/Overlay_27/func_ov027_021dcd5c.cpp:
+    complete
+    .text start:0x021dcd5c end:0x021dcee8
+
+src/NitroSDK/Overlay_27/func_ov027_021d9704.cpp:
+    complete
+    .text start:0x021d9704 end:0x021d989c
+
+src/NitroSDK/Overlay_27/func_ov027_021d8a68.cpp:
+    complete
+    .text start:0x021d8a68 end:0x021d8aec
+
+src/NitroSDK/Overlay_27/func_ov027_021d9d5c.cpp:
+    complete
+    .text start:0x021d9d5c end:0x021d9dd8
+
+src/NitroSDK/Overlay_27/func_ov027_021dd3f8.cpp:
+    complete
+    .text start:0x021dd3f8 end:0x021dd55c
+
+src/NitroSDK/Overlay_27/func_ov027_021dd6bc.cpp:
+    complete
+    .text start:0x021dd6bc end:0x021dd7d8
+
+src/NitroSDK/Overlay_27/func_ov027_021daecc.cpp:
+    complete
+    .text start:0x021daecc end:0x021daf6c
+
+src/NitroSDK/Overlay_27/func_ov027_021dd7d8.cpp:
+    complete
+    .text start:0x021dd7d8 end:0x021dd864
+
+src/NitroSDK/Overlay_27/func_ov027_021dc618.cpp:
+    complete
+    .text start:0x021dc618 end:0x021dc680
+
+src/NitroSDK/Overlay_27/func_ov027_021dab84.cpp:
+    complete
+    .text start:0x021dab84 end:0x021dac74
+
+src/NitroSDK/Overlay_27/func_ov027_021dc96c.cpp:
+    complete
+    .text start:0x021dc96c end:0x021dca40
+
+src/NitroSDK/Overlay_27/func_ov027_021dd638.cpp:
+    complete
+    .text start:0x021dd638 end:0x021dd6bc
+
+src/NitroSDK/Overlay_27/func_ov027_021dbd7c.cpp:
+    complete
+    .text start:0x021dbd7c end:0x021dbdec
+
+src/NitroSDK/Overlay_27/func_ov027_021d8b40.cpp:
+    complete
+    .text start:0x021d8b40 end:0x021d8c20
+
+src/Combat/Overlay_27/func_ov027_021d9940.cpp:
+    complete
+    .text start:0x021d9940 end:0x021d9bdc
+
+src/NitroSDK/Overlay_27/func_ov027_021dd180.cpp:
+    complete
+    .text start:0x021dd180 end:0x021dd218
+
+src/NitroSDK/Overlay_27/func_ov027_021dafc0.cpp:
+    complete
+    .text start:0x021dafc0 end:0x021db124
+
+src/NitroSDK/Overlay_27/func_ov027_021db154.cpp:
+    complete
+    .text start:0x021db154 end:0x021db3c0
+
+src/NitroSDK/Overlay_27/func_ov027_021da38c.cpp:
+    complete
+    .text start:0x021da38c end:0x021da61c
+
+src/NitroSDK/Overlay_27/func_ov027_021d9134.cpp:
+    complete
+    .text start:0x021d9134 end:0x021d9618
+
+
+src/Combat/Overlay_27/func_ov027_021db524.cpp:
+    complete
+    .text start:0x021db524 end:0x021dbd7c
+
+
+src/NitroSDK/Overlay_27/func_ov027_021d9e9c.cpp:
+    complete
+    .text start:0x021d9e9c end:0x021da314
+
+
+src/NitroSDK/Overlay_27/func_ov027_021dbdec.cpp:
+    complete
+    .text start:0x021dbdec end:0x021dc618
+
+src/NitroSDK/Overlay_27/func_ov027_021dc680.cpp:
+    complete
+    .text start:0x021dc680 end:0x021dc864
+    .data start:0x021dd8ec end:0x021dd910

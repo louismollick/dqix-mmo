@@ -1,0 +1,8 @@
+{
+  "name": "@dqix/game",
+  "private": true,
+  "type": "module",
+  "exports": { "./*": "./tools/*.ts" },
+  "dependencies": { "@dqix/rom": "workspace:*" },
+  "scripts": { "typecheck": "tsc -p .", "test": "bun test" }
+}

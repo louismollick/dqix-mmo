@@ -1,0 +1,25 @@
+    .text       start:0x0218b5a0 end:0x0218bbc4 kind:code align:32
+    .rodata     start:0x0218bbc4 end:0x0218bbd4 kind:rodata align:4
+    .ctor       start:0x0218bbd4 end:0x0218bbd8 kind:rodata align:4
+    .bss        start:0x0218bbe0 end:0x0218bbe0 kind:bss align:32
+
+src/Combat/Overlay_21/func_ov021_0218b5c4.cpp:
+    complete
+    .text start:0x0218b5c4 end:0x0218b5fc
+
+src/Combat/Overlay_21/func_ov021_0218bb30.cpp:
+    complete
+    .text start:0x0218bb30 end:0x0218bbc4
+
+src/Combat/Overlay_21/func_ov021_0218b5a0.cpp:
+    complete
+    .text start:0x0218b5a0 end:0x0218b5c4
+
+src/Combat/Overlay_21/func_ov021_0218baf8.cpp:
+    complete
+    .text start:0x0218baf8 end:0x0218bb30
+
+
+src/Combat/Overlay_21/func_ov021_0218b5fc.cpp:
+    complete
+    .text start:0x0218b5fc end:0x0218baf8

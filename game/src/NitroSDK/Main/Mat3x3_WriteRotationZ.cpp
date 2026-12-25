@@ -1,0 +1,21 @@
+#include <globaldefs.h>
+
+// KEEP-NAME: the ROM symbol is a curated name, not a func_ tag.
+// USA: func_020c129c
+struct Struct_020c129c_2 { unsigned int unknown_0_[9]; };
+
+extern "C" THUMB asm void Mat3x3_WriteRotationZ(struct Struct_020c129c_2* dst, int s, int c)
+{
+    stmia r0!, {r2}
+    mov r3, #0x0
+    stmia r0!, {r1, r3}
+    neg r1, r1
+    stmia r0!, {r1-r2}
+    mov r1, #0x1
+    lsl r1, r1, #0xc
+    str r3, [r0, #0x0]
+    str r3, [r0, #0x4]
+    str r3, [r0, #0x8]
+    str r1, [r0, #0xc]
+    bx lr
+}

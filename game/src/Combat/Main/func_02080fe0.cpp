@@ -1,0 +1,20 @@
+#include <globaldefs.h>
+
+struct MenuLayoutTextEntryList_0207f524;
+struct StringList_02072a68_2;
+
+struct Struct_02080fe0 {
+    void* value_0_;
+};
+
+extern "C" struct Struct_02080fe0* FindMenuLayoutTextEntry_0207f6ac(struct MenuLayoutTextEntryList_0207f524* textEntries, int textId);
+extern "C" void* FindStringInList_02072a68(struct StringList_02072a68_2* stringList, int stringId);
+
+// USA: SetMenuLayoutTextStringById_02080fe0
+extern "C" ARM void SetMenuLayoutTextStringById_02080fe0(void* menuLayout, int textId, int stringId) {
+    struct Struct_02080fe0* textEntry = FindMenuLayoutTextEntry_0207f6ac((struct MenuLayoutTextEntryList_0207f524*)((char*)menuLayout + 0x4), textId);
+    if (textEntry == NULL) {
+        return;
+    }
+    textEntry->value_0_ = FindStringInList_02072a68(*(struct StringList_02072a68_2**)menuLayout, stringId);
+}

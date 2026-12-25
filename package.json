@@ -1,0 +1,16 @@
+{
+  "name": "dqix-mmo-next",
+  "private": true,
+  "type": "module",
+  "workspaces": ["game", "server", "client", "packages/*"],
+  "scripts": {
+    "setup": "git config core.hooksPath .githooks",
+    "check": "biome check . && bun run --filter '*' typecheck && bun run --filter '*' test",
+    "fix": "biome check --write ."
+  },
+  "devDependencies": {
+    "@biomejs/biome": "2.6.9",
+    "@types/bun": "1.4.5",
+    "typescript": "7.0.2"
+  }
+}

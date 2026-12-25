@@ -1,0 +1,4786 @@
+    .text       start:0x0218b5a0 end:0x021d615c kind:code align:32
+    .rodata     start:0x021d615c end:0x021d6d28 kind:rodata align:4
+    .init       start:0x021d6d28 end:0x021d7310 kind:code align:4
+    .ctor       start:0x021d7310 end:0x021d7340 kind:rodata align:4
+    .data       start:0x021d7340 end:0x021d82e0 kind:data align:32
+    .bss        start:0x021d82e0 end:0x021d8a40 kind:bss align:32
+
+src/Resource/GameResources.cpp:
+    complete
+    .text start:0x0218b5a0 end:0x0218b5c0
+
+src/Combat/Overlay_17/func_ov017_0218b5c0.cpp:
+    complete
+    .text start:0x0218b5c0 end:0x0218b5f8
+
+src/Combat/Overlay_17/func_ov017_0218b5f8.cpp:
+    complete
+    .text start:0x0218b5f8 end:0x0218b628
+
+src/Combat/Overlay_17/func_ov017_0218b628.cpp:
+    complete
+    .text start:0x0218b628 end:0x0218b664
+
+src/Combat/Overlay_17/func_ov017_0218b664.cpp:
+    complete
+    .text start:0x0218b664 end:0x0218b688
+
+src/Combat/Overlay_17/0218b688.cpp:
+    complete
+    .text start:0x0218b688 end:0x0218cbcc
+
+src/Combat/Overlay_17/func_ov017_0218cbcc.cpp:
+    complete
+    .text start:0x0218cbcc end:0x0218cbd4
+
+src/Combat/Overlay_17/func_ov017_0218cbd4.cpp:
+    complete
+    .text start:0x0218cbd4 end:0x0218d06c
+
+src/Combat/Overlay_17/func_ov017_0218d06c.cpp:
+    complete
+    .text start:0x0218d06c end:0x0218d0ec
+
+src/Combat/Overlay_17/func_ov017_0218d0ec.cpp:
+    complete
+    .text start:0x0218d0ec end:0x0218d258
+
+src/Combat/Overlay_17/func_ov017_0218d258.cpp:
+    complete
+    .text start:0x0218d258 end:0x0218d268
+
+src/Combat/Overlay_17/func_ov017_0218d268.cpp:
+    complete
+    .text start:0x0218d268 end:0x0218d274
+
+src/Combat/Overlay_17/func_ov017_0218d274.cpp:
+    complete
+    .text start:0x0218d274 end:0x0218d2c4
+
+src/Combat/Overlay_17/func_ov017_0218d2c4.cpp:
+    complete
+    .text start:0x0218d2c4 end:0x0218d2f0
+
+src/Combat/Overlay_17/func_ov017_0218d2f0.cpp:
+    complete
+    .text start:0x0218d2f0 end:0x0218d4b8
+
+src/Combat/Overlay_17/func_ov017_0218d4b8.cpp:
+    complete
+    .text start:0x0218d4b8 end:0x0218d4d0
+
+src/Combat/Overlay_17/func_ov017_0218d4d0.cpp:
+    complete
+    .text start:0x0218d4d0 end:0x0218d4ec
+
+src/Combat/Overlay_17/func_ov017_0218d4ec.cpp:
+    complete
+    .text start:0x0218d4ec end:0x0218d500
+
+src/Combat/Overlay_17/func_ov017_0218d500.cpp:
+    complete
+    .text start:0x0218d500 end:0x0218d510
+
+src/Combat/Overlay_17/func_ov017_0218d510.cpp:
+    complete
+    .text start:0x0218d510 end:0x0218d5ac
+
+src/Combat/Overlay_17/func_ov017_0218d5ac.cpp:
+    complete
+    .text start:0x0218d5ac end:0x0218d5c8
+
+src/Combat/Overlay_17/func_ov017_0218d5c8.cpp:
+    complete
+    .text start:0x0218d5c8 end:0x0218d618
+
+src/Combat/Overlay_17/func_ov017_0218d618.cpp:
+    complete
+    .text start:0x0218d618 end:0x0218d644
+
+src/Combat/Overlay_17/func_ov017_0218d644.cpp:
+    complete
+    .text start:0x0218d644 end:0x0218d75c
+
+src/Combat/Overlay_17/func_ov017_0218d75c.cpp:
+    complete
+    .text start:0x0218d75c end:0x0218d77c
+
+src/Combat/Overlay_17/func_ov017_0218d77c.cpp:
+    complete
+    .text start:0x0218d77c end:0x0218d7b0
+
+src/Combat/Overlay_17/func_ov017_0218d7b0.cpp:
+    complete
+    .text start:0x0218d7b0 end:0x0218d7fc
+
+src/Combat/Overlay_17/func_ov017_0218d7fc.cpp:
+    complete
+    .text start:0x0218d7fc end:0x0218d818
+
+src/Combat/Overlay_17/func_ov017_0218d818.cpp:
+    complete
+    .text start:0x0218d818 end:0x0218d8cc
+
+src/Combat/Overlay_17/func_ov017_0218d8cc.cpp:
+    complete
+    .text start:0x0218d8cc end:0x0218da48
+
+src/Combat/Overlay_17/func_ov017_0218da48.cpp:
+    complete
+    .text start:0x0218da48 end:0x0218daa8
+
+src/Combat/Overlay_17/func_ov017_0218daa8.cpp:
+    complete
+    .text start:0x0218daa8 end:0x0218db14
+
+src/Combat/Overlay_17/func_ov017_0218db14.cpp:
+    complete
+    .text start:0x0218db14 end:0x0218dba0
+
+src/Combat/Overlay_17/func_ov017_0218dba0.cpp:
+    complete
+    .text start:0x0218dba0 end:0x0218dd18
+
+src/Combat/Overlay_17/func_ov017_0218dd18.cpp:
+    complete
+    .text start:0x0218dd18 end:0x0218df50
+
+src/Combat/Overlay_17/func_ov017_0218df50.cpp:
+    complete
+    .text start:0x0218df50 end:0x0218dfd8
+
+src/Combat/Overlay_17/func_ov017_0218dfd8.cpp:
+    complete
+    .text start:0x0218dfd8 end:0x0218e210
+
+src/Combat/Overlay_17/func_ov017_0218e210.cpp:
+    complete
+    .text start:0x0218e210 end:0x0218e674
+
+src/Combat/Overlay_17/func_ov017_0218e674.cpp:
+    complete
+    .text start:0x0218e674 end:0x0218e8c8
+
+src/Combat/Overlay_17/func_ov017_0218e8c8.cpp:
+    complete
+    .text start:0x0218e8c8 end:0x0218eafc
+
+src/Combat/Overlay_17/func_ov017_0218eafc.cpp:
+    complete
+    .text start:0x0218eafc end:0x0218f064
+
+src/Combat/Overlay_17/func_ov017_0218f064.cpp:
+    complete
+    .text start:0x0218f064 end:0x0218f574
+
+src/Combat/Overlay_17/func_ov017_0218f574.cpp:
+    complete
+    .text start:0x0218f574 end:0x0218f57c
+
+src/Combat/Overlay_17/func_ov017_0218f57c.cpp:
+    complete
+    .text start:0x0218f57c end:0x0218f5a4
+
+src/Combat/Overlay_17/func_ov017_0218f5a4.cpp:
+    complete
+    .text start:0x0218f5a4 end:0x0218f758
+
+src/Combat/Overlay_17/func_ov017_0218f758.cpp:
+    complete
+    .text start:0x0218f758 end:0x0218f79c
+
+src/Combat/Overlay_17/func_ov017_0218f79c.cpp:
+    complete
+    .text start:0x0218f79c end:0x0218f80c
+
+src/Combat/Overlay_17/func_ov017_0218f80c.cpp:
+    complete
+    .text start:0x0218f80c end:0x0218f92c
+
+src/Combat/Overlay_17/func_ov017_0218f92c.cpp:
+    complete
+    .text start:0x0218f92c end:0x0218f968
+
+src/Combat/Overlay_17/func_ov017_0218f968.cpp:
+    complete
+    .text start:0x0218f968 end:0x0218fcf8
+
+
+src/Combat/Overlay_17/func_ov017_0218fcf8.cpp:
+    complete
+    .text start:0x0218fcf8 end:0x0218fd34
+
+src/Combat/Overlay_17/func_ov017_0218fd34.cpp:
+    complete
+    .text start:0x0218fd34 end:0x021901ac
+
+src/Combat/Overlay_17/func_ov017_021901ac.cpp:
+    complete
+    .text start:0x021901ac end:0x02190238
+
+src/Combat/Overlay_17/func_ov017_02190238.cpp:
+    complete
+    .text start:0x02190238 end:0x02190264
+
+src/Combat/Overlay_17/func_ov017_02190264.cpp:
+    complete
+    .text start:0x02190264 end:0x021905b8
+
+src/Combat/Overlay_17/func_ov017_021905b8.cpp:
+    complete
+    .text start:0x021905b8 end:0x021907dc
+
+src/Combat/Overlay_17/func_ov017_021907dc.cpp:
+    complete
+    .text start:0x021907dc end:0x02190818
+
+src/Combat/Overlay_17/func_ov017_02190818.cpp:
+    complete
+    .text start:0x02190818 end:0x02190884
+
+src/Combat/Overlay_17/func_ov017_02190884.cpp:
+    complete
+    .text start:0x02190884 end:0x02191108
+
+src/Combat/Overlay_17/func_ov017_02191108.cpp:
+    complete
+    .text start:0x02191108 end:0x02191234
+
+src/Combat/Overlay_17/func_ov017_02191234.cpp:
+    complete
+    .text start:0x02191234 end:0x021913d0
+
+src/Combat/Overlay_17/func_ov017_021913d0.cpp:
+    complete
+    .text start:0x021913d0 end:0x02191484
+
+src/Combat/Overlay_17/func_ov017_02191484.cpp:
+    complete
+    .text start:0x02191484 end:0x02191508
+
+src/Combat/Overlay_17/func_ov017_02191508.cpp:
+    complete
+    .text start:0x02191508 end:0x02191764
+
+src/Combat/Overlay_17/func_ov017_02191764.cpp:
+    complete
+    .text start:0x02191764 end:0x021917f0
+
+src/Combat/Overlay_17/func_ov017_021917f0.cpp:
+    complete
+    .text start:0x021917f0 end:0x021919c8
+
+src/Combat/Overlay_17/func_ov017_021919c8.cpp:
+    complete
+    .text start:0x021919c8 end:0x02191aac
+
+src/Combat/Overlay_17/func_ov017_02191aac.cpp:
+    complete
+    .text start:0x02191aac end:0x02191b40
+
+src/Combat/Overlay_17/func_ov017_02191b40.cpp:
+    complete
+    .text start:0x02191b40 end:0x02191b58
+
+src/Combat/Overlay_17/func_ov017_02191b58.cpp:
+    complete
+    .text start:0x02191b58 end:0x02191b70
+
+src/Combat/Overlay_17/func_ov017_02191b70.cpp:
+    complete
+    .text start:0x02191b70 end:0x02191ba0
+
+src/Combat/Overlay_17/func_ov017_02191ba0.cpp:
+    complete
+    .text start:0x02191ba0 end:0x02191bdc
+
+src/Combat/Overlay_17/func_ov017_02191bdc.cpp:
+    complete
+    .text start:0x02191bdc end:0x02191cc0
+
+src/Combat/Overlay_17/func_ov017_02191cc0.cpp:
+    complete
+    .text start:0x02191cc0 end:0x02191e5c
+
+src/Combat/Overlay_17/func_ov017_02191e5c.cpp:
+    complete
+    .text start:0x02191e5c end:0x02191f4c
+
+src/Combat/Overlay_17/func_ov017_02191f4c.cpp:
+    complete
+    .text start:0x02191f4c end:0x02191fec
+
+src/Combat/Overlay_17/func_ov017_02191fec.cpp:
+    complete
+    .text start:0x02191fec end:0x021920dc
+
+src/Combat/Overlay_17/func_ov017_021920dc.cpp:
+    complete
+    .text start:0x021920dc end:0x0219219c
+
+src/Combat/Overlay_17/func_ov017_0219219c.cpp:
+    complete
+    .text start:0x0219219c end:0x021921fc
+
+src/Combat/Overlay_17/func_ov017_021921fc.cpp:
+    complete
+    .text start:0x021921fc end:0x021922ac
+
+src/Combat/Overlay_17/func_ov017_021922ac.cpp:
+    complete
+    .text start:0x021922ac end:0x0219230c
+
+src/Combat/Overlay_17/func_ov017_0219230c.cpp:
+    complete
+    .text start:0x0219230c end:0x021923e0
+
+src/Combat/Overlay_17/func_ov017_021923e0.cpp:
+    complete
+    .text start:0x021923e0 end:0x02192400
+
+src/Combat/Overlay_17/func_ov017_02192400.cpp:
+    complete
+    .text start:0x02192400 end:0x02192548
+
+src/Combat/Overlay_17/func_ov017_02192548.cpp:
+    complete
+    .text start:0x02192548 end:0x02192594
+
+src/Combat/Overlay_17/func_ov017_02192594.cpp:
+    complete
+    .text start:0x02192594 end:0x021925e0
+
+src/Combat/Overlay_17/func_ov017_021925e0.cpp:
+    complete
+    .text start:0x021925e0 end:0x02192654
+
+src/Combat/Overlay_17/func_ov017_02192654.cpp:
+    complete
+    .text start:0x02192654 end:0x02192700
+
+src/Combat/Overlay_17/func_ov017_02192700.cpp:
+    complete
+    .text start:0x02192700 end:0x02192b48
+
+src/Combat/Overlay_17/func_ov017_02192b48.cpp:
+    complete
+    .text start:0x02192b48 end:0x02193290
+
+src/Combat/Overlay_17/func_ov017_02193290.cpp:
+    complete
+    .text start:0x02193290 end:0x02193428
+
+src/Combat/Overlay_17/func_ov017_02193428.cpp:
+    complete
+    .text start:0x02193428 end:0x0219344c
+
+src/Combat/Overlay_17/func_ov017_0219344c.cpp:
+    complete
+    .text start:0x0219344c end:0x02193dc4
+
+src/Combat/Overlay_17/func_ov017_02193dc4.cpp:
+    complete
+    .text start:0x02193dc4 end:0x02194140
+
+src/Combat/Overlay_17/func_ov017_02194140.cpp:
+    complete
+    .text start:0x02194140 end:0x021941ec
+
+src/Combat/Overlay_17/func_ov017_021941ec.cpp:
+    complete
+    .text start:0x021941ec end:0x021941fc
+
+src/Combat/Overlay_17/func_ov017_021941fc.cpp:
+    complete
+    .text start:0x021941fc end:0x02195214
+
+src/Combat/Overlay_17/func_ov017_02195214.cpp:
+    complete
+    .text start:0x02195214 end:0x02195250
+
+src/Combat/Overlay_17/func_ov017_02195250.cpp:
+    complete
+    .text start:0x02195250 end:0x0219531c
+
+src/Combat/Overlay_17/func_ov017_0219531c.cpp:
+    complete
+    .text start:0x0219531c end:0x02195398
+
+src/Combat/Overlay_17/func_ov017_02195398.cpp:
+    complete
+    .text start:0x02195398 end:0x0219541c
+
+src/Combat/Overlay_17/func_ov017_0219541c.cpp:
+    complete
+    .text start:0x0219541c end:0x02195494
+
+src/Combat/Overlay_17/func_ov017_02195494.cpp:
+    complete
+    .text start:0x02195494 end:0x021954c4
+
+src/Combat/Overlay_17/func_ov017_021954c4.cpp:
+    complete
+    .text start:0x021954c4 end:0x02195520
+
+src/Combat/Overlay_17/func_ov017_02195520.cpp:
+    complete
+    .text start:0x02195520 end:0x02195530
+
+src/Combat/Overlay_17/func_ov017_02195530.cpp:
+    complete
+    .text start:0x02195530 end:0x02195540
+
+src/Combat/Overlay_17/func_ov017_02195540.cpp:
+    complete
+    .text start:0x02195540 end:0x02195550
+
+src/Combat/Overlay_17/func_ov017_02195550.cpp:
+    complete
+    .text start:0x02195550 end:0x0219558c
+
+src/Combat/Overlay_17/func_ov017_0219558c.cpp:
+    complete
+    .text start:0x0219558c end:0x02195618
+
+src/Combat/Overlay_17/func_ov017_02195618.cpp:
+    complete
+    .text start:0x02195618 end:0x02195658
+
+src/Combat/Overlay_17/func_ov017_02195658.cpp:
+    complete
+    .text start:0x02195658 end:0x02195748
+
+src/Combat/Overlay_17/func_ov017_02195748.cpp:
+    complete
+    .text start:0x02195748 end:0x02195760
+
+src/Combat/Overlay_17/func_ov017_02195760.cpp:
+    complete
+    .text start:0x02195760 end:0x0219577c
+
+src/Combat/Overlay_17/func_ov017_0219577c.cpp:
+    complete
+    .text start:0x0219577c end:0x0219593c
+
+src/Combat/Overlay_17/func_ov017_0219593c.cpp:
+    complete
+    .text start:0x0219593c end:0x021959b4
+
+src/Combat/Overlay_17/func_ov017_021959b4.cpp:
+    complete
+    .text start:0x021959b4 end:0x021959ec
+
+src/Combat/Overlay_17/func_ov017_021959ec.cpp:
+    complete
+    .text start:0x021959ec end:0x02195a20
+
+src/Combat/Overlay_17/func_ov017_02195a20.cpp:
+    complete
+    .text start:0x02195a20 end:0x02195bbc
+
+src/Combat/Overlay_17/func_ov017_02195bbc.cpp:
+    complete
+    .text start:0x02195bbc end:0x02195ecc
+
+
+src/Combat/Overlay_17/func_ov017_02195ecc.cpp:
+    complete
+    .text start:0x02195ecc end:0x02196048
+
+src/Combat/Overlay_17/func_ov017_02196048.cpp:
+    complete
+    .text start:0x02196048 end:0x021960b8
+
+src/Combat/Overlay_17/func_ov017_021960b8.cpp:
+    complete
+    .text start:0x021960b8 end:0x02196398
+
+src/Combat/Overlay_17/func_ov017_02196398.cpp:
+    complete
+    .text start:0x02196398 end:0x02196430
+
+src/Combat/Overlay_17/func_ov017_02196430.cpp:
+    complete
+    .text start:0x02196430 end:0x02196c08
+
+src/Combat/Overlay_17/func_ov017_02196c08.cpp:
+    complete
+    .text start:0x02196c08 end:0x02196c4c
+
+src/Combat/Overlay_17/func_ov017_02196c4c.cpp:
+    complete
+    .text start:0x02196c4c end:0x02196e58
+
+src/Combat/Overlay_17/func_ov017_02196e58.cpp:
+    complete
+    .text start:0x02196e58 end:0x02196fc8
+
+src/Combat/Overlay_17/func_ov017_02196fc8.cpp:
+    complete
+    .text start:0x02196fc8 end:0x021970a0
+
+src/Combat/Overlay_17/func_ov017_021970a0.cpp:
+    complete
+    .text start:0x021970a0 end:0x021971c4
+
+src/Combat/Overlay_17/func_ov017_021971c4.cpp:
+    complete
+    .text start:0x021971c4 end:0x021972cc
+
+src/Combat/Overlay_17/func_ov017_021972cc.cpp:
+    complete
+    .text start:0x021972cc end:0x021972f8
+
+src/Combat/Overlay_17/func_ov017_021972f8.cpp:
+    complete
+    .text start:0x021972f8 end:0x02197324
+
+src/Combat/Overlay_17/func_ov017_02197324.cpp:
+    complete
+    .text start:0x02197324 end:0x0219735c
+
+src/Combat/Overlay_17/func_ov017_0219735c.cpp:
+    complete
+    .text start:0x0219735c end:0x02197394
+
+src/Combat/Overlay_17/func_ov017_02197394.cpp:
+    complete
+    .text start:0x02197394 end:0x021973e8
+
+src/Combat/Overlay_17/func_ov017_021973e8.cpp:
+    complete
+    .text start:0x021973e8 end:0x02197528
+
+src/Combat/Overlay_17/func_ov017_02197528.cpp:
+    complete
+    .text start:0x02197528 end:0x0219755c
+
+src/Combat/Overlay_17/func_ov017_0219755c.cpp:
+    complete
+    .text start:0x0219755c end:0x021975e4
+
+src/Combat/Overlay_17/func_ov017_021975e4.cpp:
+    complete
+    .text start:0x021975e4 end:0x02197a64
+
+src/Combat/Overlay_17/func_ov017_02197a64.cpp:
+    complete
+    .text start:0x02197a64 end:0x02197e2c
+
+src/Combat/Overlay_17/func_ov017_02197e2c.cpp:
+    complete
+    .text start:0x02197e2c end:0x0219814c
+
+src/Combat/Overlay_17/func_ov017_0219814c.cpp:
+    complete
+    .text start:0x0219814c end:0x021982ac
+
+src/Combat/Overlay_17/func_ov017_021982ac.cpp:
+    complete
+    .text start:0x021982ac end:0x021983e0
+
+src/Combat/Overlay_17/func_ov017_021983e0.cpp:
+    complete
+    .text start:0x021983e0 end:0x021984f4
+
+src/Combat/Overlay_17/func_ov017_021984f4.cpp:
+    complete
+    .text start:0x021984f4 end:0x02198618
+
+src/Combat/Overlay_17/func_ov017_02198618.cpp:
+    complete
+    .text start:0x02198618 end:0x021986fc
+
+src/Combat/Overlay_17/func_ov017_021986fc.cpp:
+    complete
+    .text start:0x021986fc end:0x02198aa0
+
+src/Combat/Overlay_17/func_ov017_02198aa0.cpp:
+    complete
+    .text start:0x02198aa0 end:0x02198e30
+
+src/Combat/Overlay_17/func_ov017_02198e30.cpp:
+    complete
+    .text start:0x02198e30 end:0x02198f70
+
+src/Combat/Overlay_17/func_ov017_02198f70.cpp:
+    complete
+    .text start:0x02198f70 end:0x02198f84
+
+src/Combat/Overlay_17/func_ov017_02198f84.cpp:
+    complete
+    .text start:0x02198f84 end:0x02199138
+
+src/Combat/Overlay_17/func_ov017_02199138.cpp:
+    complete
+    .text start:0x02199138 end:0x021991e4
+
+src/Combat/Overlay_17/func_ov017_021991e4.cpp:
+    complete
+    .text start:0x021991e4 end:0x0219922c
+
+src/Combat/Overlay_17/func_ov017_0219922c.cpp:
+    complete
+    .text start:0x0219922c end:0x0219931c
+
+src/Combat/Overlay_17/func_ov017_0219931c.cpp:
+    complete
+    .text start:0x0219931c end:0x02199360
+
+src/Combat/Overlay_17/func_ov017_02199360.cpp:
+    complete
+    .text start:0x02199360 end:0x02199480
+
+src/Combat/Overlay_17/func_ov017_02199480.cpp:
+    complete
+    .text start:0x02199480 end:0x0219949c
+
+src/Combat/Overlay_17/func_ov017_0219949c.cpp:
+    complete
+    .text start:0x0219949c end:0x02199578
+
+src/Combat/Overlay_17/func_ov017_02199578.cpp:
+    complete
+    .text start:0x02199578 end:0x02199684
+
+src/Combat/Overlay_17/func_ov017_02199684.cpp:
+    complete
+    .text start:0x02199684 end:0x021996bc
+
+src/Combat/Overlay_17/func_ov017_021996bc.cpp:
+    complete
+    .text start:0x021996bc end:0x021996fc
+
+src/Combat/Overlay_17/func_ov017_021996fc.cpp:
+    complete
+    .text start:0x021996fc end:0x02199780
+
+src/Combat/Overlay_17/func_ov017_02199780.cpp:
+    complete
+    .text start:0x02199780 end:0x02199964
+
+src/Combat/Overlay_17/func_ov017_02199964.cpp:
+    complete
+    .text start:0x02199964 end:0x02199998
+
+src/Combat/Overlay_17/func_ov017_02199998.cpp:
+    complete
+    .text start:0x02199998 end:0x021999b4
+
+src/Combat/Overlay_17/func_ov017_021999b4.cpp:
+    complete
+    .text start:0x021999b4 end:0x021999e0
+
+src/Combat/Overlay_17/func_ov017_021999e0.cpp:
+    complete
+    .text start:0x021999e0 end:0x021999fc
+
+src/Combat/Overlay_17/func_ov017_021999fc.cpp:
+    complete
+    .text start:0x021999fc end:0x02199e98
+
+src/Combat/Overlay_17/func_ov017_02199e98.cpp:
+    complete
+    .text start:0x02199e98 end:0x02199f08
+
+src/Combat/Overlay_17/func_ov017_02199f08.cpp:
+    complete
+    .text start:0x02199f08 end:0x0219a188
+
+src/Combat/Overlay_17/func_ov017_0219a188.cpp:
+    complete
+    .text start:0x0219a188 end:0x0219a18c
+
+src/Combat/Overlay_17/func_ov017_0219a18c.cpp:
+    complete
+    .text start:0x0219a18c end:0x0219a370
+
+src/Combat/Overlay_17/func_ov017_0219a370.cpp:
+    complete
+    .text start:0x0219a370 end:0x0219a388
+
+src/Combat/Overlay_17/func_ov017_0219a388.cpp:
+    complete
+    .text start:0x0219a388 end:0x0219a544
+
+src/Combat/Overlay_17/func_ov017_0219a544.cpp:
+    complete
+    .text start:0x0219a544 end:0x0219a644
+
+src/Combat/Overlay_17/func_ov017_0219a644.cpp:
+    complete
+    .text start:0x0219a644 end:0x0219a674
+
+src/Combat/Overlay_17/func_ov017_0219a674.cpp:
+    complete
+    .text start:0x0219a674 end:0x0219a6b8
+
+src/Combat/Overlay_17/func_ov017_0219a6b8.cpp:
+    complete
+    .text start:0x0219a6b8 end:0x0219aa5c
+
+src/Combat/Overlay_17/func_ov017_0219aa5c.cpp:
+    complete
+    .text start:0x0219aa5c end:0x0219aa6c
+
+src/Combat/Overlay_17/func_ov017_0219aa6c.cpp:
+    complete
+    .text start:0x0219aa6c end:0x0219aa7c
+
+src/Combat/Overlay_17/func_ov017_0219aa7c.cpp:
+    complete
+    .text start:0x0219aa7c end:0x0219ad84
+
+src/Combat/Overlay_17/func_ov017_0219ad84.cpp:
+    complete
+    .text start:0x0219ad84 end:0x0219b33c
+
+src/Combat/Overlay_17/func_ov017_0219b33c.cpp:
+    complete
+    .text start:0x0219b33c end:0x0219b43c
+
+src/Combat/Overlay_17/func_ov017_0219b43c.cpp:
+    complete
+    .text start:0x0219b43c end:0x0219b578
+
+src/Combat/Overlay_17/func_ov017_0219b578.cpp:
+    complete
+    .text start:0x0219b578 end:0x0219b624
+
+src/Combat/Overlay_17/func_ov017_0219b624.cpp:
+    complete
+    .text start:0x0219b624 end:0x0219b938
+
+src/Combat/Overlay_17/func_ov017_0219b938.cpp:
+    complete
+    .text start:0x0219b938 end:0x0219ba0c
+
+src/Combat/Overlay_17/func_ov017_0219ba0c.cpp:
+    complete
+    .text start:0x0219ba0c end:0x0219bc50
+
+src/Combat/Overlay_17/func_ov017_0219bc50.cpp:
+    complete
+    .text start:0x0219bc50 end:0x0219bc88
+
+src/Combat/Overlay_17/func_ov017_0219bc88.cpp:
+    complete
+    .text start:0x0219bc88 end:0x0219bcac
+
+src/Combat/Overlay_17/func_ov017_0219bcac.cpp:
+    complete
+    .text start:0x0219bcac end:0x0219bd1c
+
+src/Combat/Overlay_17/func_ov017_0219bd1c.cpp:
+    complete
+    .text start:0x0219bd1c end:0x0219bddc
+
+src/Combat/Overlay_17/func_ov017_0219bddc.cpp:
+    complete
+    .text start:0x0219bddc end:0x0219bed0
+
+src/Combat/Overlay_17/func_ov017_0219bed0.cpp:
+    complete
+    .text start:0x0219bed0 end:0x0219bf04
+
+src/Combat/Overlay_17/func_ov017_0219bf04.cpp:
+    complete
+    .text start:0x0219bf04 end:0x0219bf74
+
+src/Combat/Overlay_17/func_ov017_0219bf74.cpp:
+    complete
+    .text start:0x0219bf74 end:0x0219bfb4
+
+src/Combat/Overlay_17/0219bfb4.cpp:
+    complete
+    .text start:0x0219bfb4 end:0x0219c520
+
+src/Combat/Overlay_17/func_ov017_0219c520.cpp:
+    complete
+    .text start:0x0219c520 end:0x0219c598
+
+src/Combat/Overlay_17/func_ov017_0219c598.cpp:
+    complete
+    .text start:0x0219c598 end:0x0219c6f4
+
+src/Combat/Overlay_17/func_ov017_0219c6f4.cpp:
+    complete
+    .text start:0x0219c6f4 end:0x0219c774
+
+src/Combat/Overlay_17/func_ov017_0219c774.cpp:
+    complete
+    .text start:0x0219c774 end:0x0219ca88
+
+src/Combat/Overlay_17/func_ov017_0219ca88.cpp:
+    complete
+    .text start:0x0219ca88 end:0x0219cd98
+
+src/Combat/Overlay_17/func_ov017_0219cd98.cpp:
+    complete
+    .text start:0x0219cd98 end:0x0219cdc0
+
+src/Combat/Overlay_17/func_ov017_0219cdc0.cpp:
+    complete
+    .text start:0x0219cdc0 end:0x0219d250
+
+src/Combat/Overlay_17/func_ov017_0219d250.cpp:
+    complete
+    .text start:0x0219d250 end:0x0219dac4
+
+src/Combat/Overlay_17/func_ov017_0219dac4.cpp:
+    complete
+    .text start:0x0219dac4 end:0x0219dc90
+
+src/Combat/Overlay_17/func_ov017_0219dc90.cpp:
+    complete
+    .text start:0x0219dc90 end:0x0219de70
+
+src/Combat/Overlay_17/func_ov017_0219de70.cpp:
+    complete
+    .text start:0x0219de70 end:0x0219dffc
+
+src/Combat/Overlay_17/func_ov017_0219dffc.cpp:
+    complete
+    .text start:0x0219dffc end:0x0219e008
+
+src/Combat/Overlay_17/func_ov017_0219e008.cpp:
+    complete
+    .text start:0x0219e008 end:0x0219e014
+
+src/Combat/Overlay_17/func_ov017_0219e014.cpp:
+    complete
+    .text start:0x0219e014 end:0x0219e0ec
+
+src/Combat/Overlay_17/func_ov017_0219e0ec.cpp:
+    complete
+    .text start:0x0219e0ec end:0x0219e180
+
+src/Combat/Overlay_17/func_ov017_0219e180.cpp:
+    complete
+    .text start:0x0219e180 end:0x0219e234
+
+src/Combat/Overlay_17/func_ov017_0219e234.cpp:
+    complete
+    .text start:0x0219e234 end:0x0219e290
+
+src/Combat/Overlay_17/func_ov017_0219e290.cpp:
+    complete
+    .text start:0x0219e290 end:0x0219e310
+
+src/Combat/Overlay_17/func_ov017_0219e310.cpp:
+    complete
+    .text start:0x0219e310 end:0x0219e384
+
+src/Combat/Overlay_17/func_ov017_0219e384.cpp:
+    complete
+    .text start:0x0219e384 end:0x0219fc84
+
+src/Combat/Overlay_17/func_ov017_0219fc84.cpp:
+    complete
+    .text start:0x0219fc84 end:0x0219fc88
+
+src/Combat/Overlay_17/func_ov017_0219fc88.cpp:
+    complete
+    .text start:0x0219fc88 end:0x0219fda0
+
+src/Combat/Overlay_17/func_ov017_0219fda0.cpp:
+    complete
+    .text start:0x0219fda0 end:0x0219fec0
+
+src/Combat/Overlay_17/func_ov017_0219fec0.cpp:
+    complete
+    .text start:0x0219fec0 end:0x0219ff58
+
+src/Combat/Overlay_17/func_ov017_0219ff58.cpp:
+    complete
+    .text start:0x0219ff58 end:0x021a01b4
+
+src/Combat/Overlay_17/func_ov017_021a01b4.cpp:
+    complete
+    .text start:0x021a01b4 end:0x021a01bc
+
+src/Combat/Overlay_17/func_ov017_021a01bc.cpp:
+    complete
+    .text start:0x021a01bc end:0x021a01f4
+
+src/Combat/Overlay_17/func_ov017_021a01f4.cpp:
+    complete
+    .text start:0x021a01f4 end:0x021a02f0
+
+src/Combat/Overlay_17/func_ov017_021a02f0.cpp:
+    complete
+    .text start:0x021a02f0 end:0x021a0470
+
+src/Combat/Overlay_17/func_ov017_021a0470.cpp:
+    complete
+    .text start:0x021a0470 end:0x021a050c
+
+src/Combat/Overlay_17/func_ov017_021a050c.cpp:
+    complete
+    .text start:0x021a050c end:0x021a05a8
+
+src/Combat/Overlay_17/func_ov017_021a05a8.cpp:
+    complete
+    .text start:0x021a05a8 end:0x021a0630
+
+src/Combat/Overlay_17/func_ov017_021a0630.cpp:
+    complete
+    .text start:0x021a0630 end:0x021a0790
+
+src/Combat/Overlay_17/func_ov017_021a0790.cpp:
+    complete
+    .text start:0x021a0790 end:0x021a07f4
+
+src/Combat/Overlay_17/func_ov017_021a07f4.cpp:
+    complete
+    .text start:0x021a07f4 end:0x021a0964
+
+src/Combat/Overlay_17/func_ov017_021a0964.cpp:
+    complete
+    .text start:0x021a0964 end:0x021a09c8
+
+src/Combat/Overlay_17/func_ov017_021a09c8.cpp:
+    complete
+    .text start:0x021a09c8 end:0x021a0ba8
+
+src/Combat/Overlay_17/func_ov017_021a0ba8.cpp:
+    complete
+    .text start:0x021a0ba8 end:0x021a0c0c
+
+src/Combat/Overlay_17/func_ov017_021a0c0c.cpp:
+    complete
+    .text start:0x021a0c0c end:0x021a0d6c
+
+src/Combat/Overlay_17/func_ov017_021a0d6c.cpp:
+    complete
+    .text start:0x021a0d6c end:0x021a0dd0
+
+src/Combat/Overlay_17/func_ov017_021a0dd0.cpp:
+    complete
+    .text start:0x021a0dd0 end:0x021a0f40
+
+src/Combat/Overlay_17/func_ov017_021a0f40.cpp:
+    complete
+    .text start:0x021a0f40 end:0x021a0fa4
+
+src/Combat/Overlay_17/func_ov017_021a0fa4.cpp:
+    complete
+    .text start:0x021a0fa4 end:0x021a1114
+
+src/Combat/Overlay_17/func_ov017_021a1114.cpp:
+    complete
+    .text start:0x021a1114 end:0x021a1178
+
+src/Combat/Overlay_17/func_ov017_021a1178.cpp:
+    complete
+    .text start:0x021a1178 end:0x021a11b4
+
+src/Combat/Overlay_17/func_ov017_021a11b4.cpp:
+    complete
+    .text start:0x021a11b4 end:0x021a11f4
+
+src/Combat/Overlay_17/func_ov017_021a11f4.cpp:
+    complete
+    .text start:0x021a11f4 end:0x021a120c
+
+src/Combat/Overlay_17/func_ov017_021a120c.cpp:
+    complete
+    .text start:0x021a120c end:0x021a124c
+
+src/Combat/Overlay_17/func_ov017_021a124c.cpp:
+    complete
+    .text start:0x021a124c end:0x021a1284
+
+src/Combat/Overlay_17/func_ov017_021a1284.cpp:
+    complete
+    .text start:0x021a1284 end:0x021a185c
+
+src/Combat/Overlay_17/func_ov017_021a185c.cpp:
+    complete
+    .text start:0x021a185c end:0x021a1880
+
+src/Combat/Overlay_17/func_ov017_021a1880.cpp:
+    complete
+    .text start:0x021a1880 end:0x021a18a4
+
+src/Combat/Overlay_17/func_ov017_021a18a4.cpp:
+    complete
+    .text start:0x021a18a4 end:0x021a18c8
+
+src/Combat/Overlay_17/func_ov017_021a18c8.cpp:
+    complete
+    .text start:0x021a18c8 end:0x021a1924
+
+src/Combat/Overlay_17/func_ov017_021a1924.cpp:
+    complete
+    .text start:0x021a1924 end:0x021a193c
+
+src/Combat/Overlay_17/func_ov017_021a193c.cpp:
+    complete
+    .text start:0x021a193c end:0x021a1944
+
+src/Combat/Overlay_17/func_ov017_021a1944.cpp:
+    complete
+    .text start:0x021a1944 end:0x021a1a20
+
+src/Combat/Overlay_17/func_ov017_021a1a20.cpp:
+    complete
+    .text start:0x021a1a20 end:0x021a1ad0
+
+src/Combat/Overlay_17/func_ov017_021a1ad0.cpp:
+    complete
+    .text start:0x021a1ad0 end:0x021a1d98
+
+src/Combat/Overlay_17/func_ov017_021a1d98.cpp:
+    complete
+    .text start:0x021a1d98 end:0x021a205c
+
+src/Combat/Overlay_17/func_ov017_021a205c.cpp:
+    complete
+    .text start:0x021a205c end:0x021a20c0
+
+src/Combat/Overlay_17/func_ov017_021a20c0.cpp:
+    complete
+    .text start:0x021a20c0 end:0x021a2128
+
+src/Combat/Overlay_17/func_ov017_021a2128.cpp:
+    complete
+    .text start:0x021a2128 end:0x021a23b0
+
+src/Combat/Overlay_17/func_ov017_021a23b0.cpp:
+    complete
+    .text start:0x021a23b0 end:0x021a23e4
+
+src/Combat/Overlay_17/func_ov017_021a23e4.cpp:
+    complete
+    .text start:0x021a23e4 end:0x021a26e8
+
+src/Combat/Overlay_17/func_ov017_021a26e8.cpp:
+    complete
+    .text start:0x021a26e8 end:0x021a2738
+
+src/Combat/Overlay_17/func_ov017_021a2738.cpp:
+    complete
+    .text start:0x021a2738 end:0x021a278c
+
+src/Combat/Overlay_17/func_ov017_021a278c.cpp:
+    complete
+    .text start:0x021a278c end:0x021a27e8
+
+src/Combat/Overlay_17/func_ov017_021a27e8.cpp:
+    complete
+    .text start:0x021a27e8 end:0x021a2840
+
+src/Combat/Overlay_17/func_ov017_021a2840.cpp:
+    complete
+    .text start:0x021a2840 end:0x021a28a8
+
+src/Combat/Overlay_17/func_ov017_021a28a8.cpp:
+    complete
+    .text start:0x021a28a8 end:0x021a2b1c
+
+src/Combat/Overlay_17/func_ov017_021a2b1c.cpp:
+    complete
+    .text start:0x021a2b1c end:0x021a2c14
+
+src/Combat/Overlay_17/func_ov017_021a2c14.cpp:
+    complete
+    .text start:0x021a2c14 end:0x021a2fa0
+
+src/Combat/Overlay_17/func_ov017_021a2fa0.cpp:
+    complete
+    .text start:0x021a2fa0 end:0x021a316c
+
+src/Combat/Overlay_17/func_ov017_021a316c.cpp:
+    complete
+    .text start:0x021a316c end:0x021a3338
+
+src/Combat/Overlay_17/func_ov017_021a3338.cpp:
+    complete
+    .text start:0x021a3338 end:0x021a33e0
+
+src/Combat/Overlay_17/func_ov017_021a33e0.cpp:
+    complete
+    .text start:0x021a33e0 end:0x021a3498
+
+src/Combat/Overlay_17/func_ov017_021a3498.cpp:
+    complete
+    .text start:0x021a3498 end:0x021a3544
+
+src/Combat/Overlay_17/func_ov017_021a3544.cpp:
+    complete
+    .text start:0x021a3544 end:0x021a3af0
+
+src/Combat/Overlay_17/func_ov017_021a3af0.cpp:
+    complete
+    .text start:0x021a3af0 end:0x021a3b00
+
+src/Combat/Overlay_17/func_ov017_021a3b00.cpp:
+    complete
+    .text start:0x021a3b00 end:0x021a3b30
+
+src/Combat/Overlay_17/func_ov017_021a3b30.cpp:
+    complete
+    .text start:0x021a3b30 end:0x021a3b40
+
+src/Combat/Overlay_17/func_ov017_021a3b40.cpp:
+    complete
+    .text start:0x021a3b40 end:0x021a3dcc
+
+src/Combat/Overlay_17/func_ov017_021a3dcc.cpp:
+    complete
+    .text start:0x021a3dcc end:0x021a3ddc
+
+src/Combat/Overlay_17/func_ov017_021a3ddc.cpp:
+    complete
+    .text start:0x021a3ddc end:0x021a3ef0
+
+src/Combat/Overlay_17/func_ov017_021a3ef0.cpp:
+    complete
+    .text start:0x021a3ef0 end:0x021a4358
+
+src/Combat/Overlay_17/func_ov017_021a4358.cpp:
+    complete
+    .text start:0x021a4358 end:0x021a4368
+
+src/Combat/Overlay_17/func_ov017_021a4368.cpp:
+    complete
+    .text start:0x021a4368 end:0x021a4658
+
+src/Combat/Overlay_17/func_ov017_021a4658.cpp:
+    complete
+    .text start:0x021a4658 end:0x021a4700
+
+src/Combat/Overlay_17/func_ov017_021a4700.cpp:
+    complete
+    .text start:0x021a4700 end:0x021a4754
+
+src/Combat/Overlay_17/func_ov017_021a4754.cpp:
+    complete
+    .text start:0x021a4754 end:0x021a476c
+
+src/Combat/Overlay_17/func_ov017_021a4cf0.cpp:
+    complete
+    .text start:0x021a4cf0 end:0x021a4dd0
+
+src/Combat/Overlay_17/func_ov017_021a4dd0.cpp:
+    complete
+    .text start:0x021a4dd0 end:0x021a4e0c
+
+src/Combat/Overlay_17/func_ov017_021a4e0c.cpp:
+    complete
+    .text start:0x021a4e0c end:0x021a4e48
+
+src/Combat/Overlay_17/func_ov017_021a4e48.cpp:
+    complete
+    .text start:0x021a4e48 end:0x021a4e70
+
+src/Combat/Overlay_17/func_ov017_021a4e70.cpp:
+    complete
+    .text start:0x021a4e70 end:0x021a4e88
+
+src/Combat/Overlay_17/func_ov017_021a4e88.cpp:
+    complete
+    .text start:0x021a4e88 end:0x021a51a4
+
+src/Combat/Overlay_17/func_ov017_021a51a4.cpp:
+    complete
+    .text start:0x021a51a4 end:0x021a5530
+
+src/Combat/Overlay_17/func_ov017_021a5530.cpp:
+    complete
+    .text start:0x021a5530 end:0x021a5568
+
+src/Combat/Overlay_17/func_ov017_021a5568.cpp:
+    complete
+    .text start:0x021a5568 end:0x021a55a4
+
+src/Combat/Overlay_17/func_ov017_021a55a4.cpp:
+    complete
+    .text start:0x021a55a4 end:0x021a55b0
+
+src/Combat/Overlay_17/func_ov017_021a55b0.cpp:
+    complete
+    .text start:0x021a55b0 end:0x021a5600
+
+src/Combat/Overlay_17/func_ov017_021a5600.cpp:
+    complete
+    .text start:0x021a5600 end:0x021a5934
+
+src/Combat/Overlay_17/func_ov017_021a5934.cpp:
+    complete
+    .text start:0x021a5934 end:0x021a5954
+
+src/Combat/Overlay_17/func_ov017_021a5954.cpp:
+    complete
+    .text start:0x021a5954 end:0x021a5974
+
+src/Combat/Overlay_17/func_ov017_021a5974.cpp:
+    complete
+    .text start:0x021a5974 end:0x021a5a28
+
+src/Combat/Overlay_17/func_ov017_021a5a28.cpp:
+    complete
+    .text start:0x021a5a28 end:0x021a5a48
+
+src/Combat/Overlay_17/func_ov017_021a5a48.cpp:
+    complete
+    .text start:0x021a5a48 end:0x021a5a68
+
+src/Combat/Overlay_17/func_ov017_021a5a68.cpp:
+    complete
+    .text start:0x021a5a68 end:0x021a5a88
+
+src/Combat/Overlay_17/func_ov017_021a5a88.cpp:
+    complete
+    .text start:0x021a5a88 end:0x021a5ab0
+
+src/Combat/Overlay_17/func_ov017_021a5ab0.cpp:
+    complete
+    .text start:0x021a5ab0 end:0x021a5ad0
+
+src/Combat/Overlay_17/func_ov017_021a5ad0.cpp:
+    complete
+    .text start:0x021a5ad0 end:0x021a5b08
+
+src/Combat/Overlay_17/func_ov017_021a5b08.cpp:
+    complete
+    .text start:0x021a5b08 end:0x021a5b48
+
+src/Combat/Overlay_17/func_ov017_021a5b48.cpp:
+    complete
+    .text start:0x021a5b48 end:0x021a5bac
+
+src/Combat/Overlay_17/func_ov017_021a5bac.cpp:
+    complete
+    .text start:0x021a5bac end:0x021a5cbc
+
+src/Combat/Overlay_17/func_ov017_021a5cbc.cpp:
+    complete
+    .text start:0x021a5cbc end:0x021a624c
+
+src/Combat/Overlay_17/func_ov017_021a624c.cpp:
+    complete
+    .text start:0x021a624c end:0x021a63cc
+
+
+
+src/Combat/Overlay_17/func_ov017_021a63cc.cpp:
+    complete
+    .text start:0x021a63cc end:0x021a63d0
+
+src/Combat/Overlay_17/func_ov017_021a63d0.cpp:
+    complete
+    .text start:0x021a63d0 end:0x021a65c4
+
+src/Combat/Overlay_17/func_ov017_021a65c4.cpp:
+    complete
+    .text start:0x021a65c4 end:0x021a6608
+
+src/Combat/Overlay_17/func_ov017_021a6608.cpp:
+    complete
+    .text start:0x021a6608 end:0x021a6648
+
+src/Combat/Overlay_17/func_ov017_021a6648.cpp:
+    complete
+    .text start:0x021a6648 end:0x021a6b30
+
+src/Combat/Overlay_17/func_ov017_021a6b30.cpp:
+    complete
+    .text start:0x021a6b30 end:0x021a6b84
+
+src/Combat/Overlay_17/func_ov017_021a6b84.cpp:
+    complete
+    .text start:0x021a6b84 end:0x021a6b9c
+
+src/Combat/Overlay_17/func_ov017_021a6b9c.cpp:
+    complete
+    .text start:0x021a6b9c end:0x021a6be4
+
+src/Combat/Overlay_17/func_ov017_021a6be4.cpp:
+    complete
+    .text start:0x021a6be4 end:0x021a6c2c
+
+src/Combat/Overlay_17/func_ov017_021a6c2c.cpp:
+    complete
+    .text start:0x021a6c2c end:0x021a7280
+
+src/Combat/Overlay_17/func_ov017_021a7280.cpp:
+    complete
+    .text start:0x021a7280 end:0x021a72dc
+
+src/Combat/Overlay_17/func_ov017_021a72dc.cpp:
+    complete
+    .text start:0x021a72dc end:0x021a72f4
+
+src/Combat/Overlay_17/func_ov017_021a72f4.cpp:
+    complete
+    .text start:0x021a72f4 end:0x021a7328
+
+src/Combat/Overlay_17/func_ov017_021a7328.cpp:
+    complete
+    .text start:0x021a7328 end:0x021a7378
+
+src/Combat/Overlay_17/func_ov017_021a7378.cpp:
+    complete
+    .text start:0x021a7378 end:0x021a7998
+
+src/Combat/Overlay_17/func_ov017_021a7998.cpp:
+    complete
+    .text start:0x021a7998 end:0x021a79ac
+
+src/Combat/Overlay_17/func_ov017_021a79ac.cpp:
+    complete
+    .text start:0x021a79ac end:0x021a79f0
+
+src/Combat/Overlay_17/func_ov017_021a79f0.cpp:
+    complete
+    .text start:0x021a79f0 end:0x021a7a5c
+
+src/Combat/Overlay_17/func_ov017_021a7a5c.cpp:
+    complete
+    .text start:0x021a7a5c end:0x021a7a74
+
+src/Combat/Overlay_17/func_ov017_021a7a74.cpp:
+    complete
+    .text start:0x021a7a74 end:0x021a7adc
+
+src/Combat/Overlay_17/func_ov017_021a7adc.cpp:
+    complete
+    .text start:0x021a7adc end:0x021a7b38
+
+src/Combat/Overlay_17/func_ov017_021a7b38.cpp:
+    complete
+    .text start:0x021a7b38 end:0x021a7c1c
+
+src/Combat/Overlay_17/func_ov017_021a7c1c.cpp:
+    complete
+    .text start:0x021a7c1c end:0x021a7c28
+
+src/Combat/Overlay_17/func_ov017_021a7c28.cpp:
+    complete
+    .text start:0x021a7c28 end:0x021a7c8c
+
+src/Combat/Overlay_17/func_ov017_021a7c8c.cpp:
+    complete
+    .text start:0x021a7c8c end:0x021a7c94
+
+src/Combat/Overlay_17/func_ov017_021a7c94.cpp:
+    complete
+    .text start:0x021a7c94 end:0x021a7d78
+
+src/Combat/Overlay_17/func_ov017_021a7d78.cpp:
+    complete
+    .text start:0x021a7d78 end:0x021a7dd8
+
+src/Combat/Overlay_17/func_ov017_021a7dd8.cpp:
+    complete
+    .text start:0x021a7dd8 end:0x021a7e14
+
+src/Combat/Overlay_17/func_ov017_021a7e14.cpp:
+    complete
+    .text start:0x021a7e14 end:0x021a85bc
+
+src/Combat/Overlay_17/func_ov017_021a85bc.cpp:
+    complete
+    .text start:0x021a85bc end:0x021a85d4
+
+src/Combat/Overlay_17/func_ov017_021a85d4.cpp:
+    complete
+    .text start:0x021a85d4 end:0x021a85e8
+
+src/Combat/Overlay_17/func_ov017_021a85e8.cpp:
+    complete
+    .text start:0x021a85e8 end:0x021a8614
+
+src/Combat/Overlay_17/func_ov017_021a8614.cpp:
+    complete
+    .text start:0x021a8614 end:0x021a8670
+
+src/Combat/Overlay_17/func_ov017_021a8670.cpp:
+    complete
+    .text start:0x021a8670 end:0x021a86d0
+
+src/Combat/Overlay_17/func_ov017_021a86d0.cpp:
+    complete
+    .text start:0x021a86d0 end:0x021a9248
+
+src/Combat/Overlay_17/func_ov017_021a9248.cpp:
+    complete
+    .text start:0x021a9248 end:0x021a925c
+
+src/Combat/Overlay_17/func_ov017_021a925c.cpp:
+    complete
+    .text start:0x021a925c end:0x021a92a0
+
+src/Combat/Overlay_17/func_ov017_021a92a0.cpp:
+    complete
+    .text start:0x021a92a0 end:0x021a9314
+
+src/Combat/Overlay_17/func_ov017_021a9314.cpp:
+    complete
+    .text start:0x021a9314 end:0x021a932c
+
+src/Combat/Overlay_17/func_ov017_021a932c.cpp:
+    complete
+    .text start:0x021a932c end:0x021a933c
+
+src/Combat/Overlay_17/func_ov017_021a933c.cpp:
+    complete
+    .text start:0x021a933c end:0x021a93f0
+
+src/Combat/Overlay_17/func_ov017_021a93f0.cpp:
+    complete
+    .text start:0x021a93f0 end:0x021a942c
+
+src/Combat/Overlay_17/func_ov017_021a942c.cpp:
+    complete
+    .text start:0x021a942c end:0x021a9454
+
+src/Combat/Overlay_17/func_ov017_021a9454.cpp:
+    complete
+    .text start:0x021a9454 end:0x021a9638
+
+src/Combat/Overlay_17/func_ov017_021a9638.cpp:
+    complete
+    .text start:0x021a9638 end:0x021a9670
+
+src/Combat/Overlay_17/func_ov017_021a9670.cpp:
+    complete
+    .text start:0x021a9670 end:0x021a967c
+
+src/Combat/Overlay_17/func_ov017_021a967c.cpp:
+    complete
+    .text start:0x021a967c end:0x021a9714
+
+src/Combat/Overlay_17/func_ov017_021a9714.cpp:
+    complete
+    .text start:0x021a9714 end:0x021a9768
+
+src/Combat/Overlay_17/func_ov017_021a9768.cpp:
+    complete
+    .text start:0x021a9768 end:0x021a9998
+
+src/Combat/Overlay_17/func_ov017_021a9998.cpp:
+    complete
+    .text start:0x021a9998 end:0x021a99b0
+
+src/Combat/Overlay_17/func_ov017_021a99b0.cpp:
+    complete
+    .text start:0x021a99b0 end:0x021a99c8
+
+src/Combat/Overlay_17/func_ov017_021a99c8.cpp:
+    complete
+    .text start:0x021a99c8 end:0x021a99dc
+
+src/Combat/Overlay_17/func_ov017_021a99dc.cpp:
+    complete
+    .text start:0x021a99dc end:0x021a9a9c
+
+src/Combat/Overlay_17/func_ov017_021a9a9c.cpp:
+    complete
+    .text start:0x021a9a9c end:0x021a9bc4
+
+src/Combat/Overlay_17/func_ov017_021a9bc4.cpp:
+    complete
+    .text start:0x021a9bc4 end:0x021a9bf8
+
+src/Combat/Overlay_17/func_ov017_021a9bf8.cpp:
+    complete
+    .text start:0x021a9bf8 end:0x021a9f58
+
+src/Combat/Overlay_17/func_ov017_021a9f58.cpp:
+    complete
+    .text start:0x021a9f58 end:0x021a9fa0
+
+src/Combat/Overlay_17/func_ov017_021a9fa0.cpp:
+    complete
+    .text start:0x021a9fa0 end:0x021a9fec
+
+src/Combat/Overlay_17/func_ov017_021a9fec.cpp:
+    complete
+    .text start:0x021a9fec end:0x021a9ff0
+
+src/Combat/Overlay_17/func_ov017_021a9ff0.cpp:
+    complete
+    .text start:0x021a9ff0 end:0x021aa080
+
+src/Combat/Overlay_17/func_ov017_021aa080.cpp:
+    complete
+    .text start:0x021aa080 end:0x021aa16c
+
+src/Combat/Overlay_17/func_ov017_021aa16c.cpp:
+    complete
+    .text start:0x021aa16c end:0x021aa1ac
+
+src/Combat/Overlay_17/func_ov017_021aa1ac.cpp:
+    complete
+    .text start:0x021aa1ac end:0x021aa3f0
+
+src/Combat/Overlay_17/func_ov017_021aa3f0.cpp:
+    complete
+    .text start:0x021aa3f0 end:0x021aa3f4
+
+src/Combat/Overlay_17/func_ov017_021aa3f4.cpp:
+    complete
+    .text start:0x021aa3f4 end:0x021aa41c
+
+src/Combat/Overlay_17/func_ov017_021aa41c.cpp:
+    complete
+    .text start:0x021aa41c end:0x021aa4cc
+
+src/Combat/Overlay_17/func_ov017_021aa4cc.cpp:
+    complete
+    .text start:0x021aa4cc end:0x021aa50c
+
+src/Combat/Overlay_17/func_ov017_021aa50c.cpp:
+    complete
+    .text start:0x021aa50c end:0x021aa59c
+
+src/Combat/Overlay_17/func_ov017_021aa59c.cpp:
+    complete
+    .text start:0x021aa59c end:0x021aad8c
+
+src/Combat/Overlay_17/func_ov017_021aad8c.cpp:
+    complete
+    .text start:0x021aad8c end:0x021aaec8
+
+src/Combat/Overlay_17/func_ov017_021aaec8.cpp:
+    complete
+    .text start:0x021aaec8 end:0x021aaf08
+
+src/Combat/Overlay_17/func_ov017_021aaf08.cpp:
+    complete
+    .text start:0x021aaf08 end:0x021ab010
+
+src/Combat/Overlay_17/func_ov017_021ab010.cpp:
+    complete
+    .text start:0x021ab010 end:0x021ab060
+
+src/Combat/Overlay_17/func_ov017_021ab060.cpp:
+    complete
+    .text start:0x021ab060 end:0x021ab0c0
+
+src/Combat/Overlay_17/func_ov017_021ab0c0.cpp:
+    complete
+    .text start:0x021ab0c0 end:0x021ab1a4
+
+src/Combat/Overlay_17/func_ov017_021ab1a4.cpp:
+    complete
+    .text start:0x021ab1a4 end:0x021ab250
+
+src/Combat/Overlay_17/func_ov017_021ab250.cpp:
+    complete
+    .text start:0x021ab250 end:0x021ab280
+
+src/Combat/Overlay_17/func_ov017_021ab280.cpp:
+    complete
+    .text start:0x021ab280 end:0x021ab67c
+
+src/Combat/Overlay_17/func_ov017_021ab67c.cpp:
+    complete
+    .text start:0x021ab67c end:0x021ab698
+
+src/Combat/Overlay_17/func_ov017_021ab698.cpp:
+    complete
+    .text start:0x021ab698 end:0x021ab6a0
+
+src/Combat/Overlay_17/func_ov017_021ab6a0.cpp:
+    complete
+    .text start:0x021ab6a0 end:0x021ab6a8
+
+src/Combat/Overlay_17/func_ov017_021ab6a8.cpp:
+    complete
+    .text start:0x021ab6a8 end:0x021ab6b0
+
+src/Combat/Overlay_17/func_ov017_021ab6b0.cpp:
+    complete
+    .text start:0x021ab6b0 end:0x021ab860
+
+src/Combat/Overlay_17/func_ov017_021ab860.cpp:
+    complete
+    .text start:0x021ab860 end:0x021abb68
+
+src/Combat/Overlay_17/func_ov017_021abb68.cpp:
+    complete
+    .text start:0x021abb68 end:0x021abba8
+
+src/Combat/Overlay_17/021abba8.cpp:
+    complete
+    .text start:0x021abba8 end:0x021ac294
+
+src/Combat/Overlay_17/func_ov017_021ac294.cpp:
+    complete
+    .text start:0x021ac294 end:0x021ac2a8
+
+src/Combat/Overlay_17/func_ov017_021ac2a8.cpp:
+    complete
+    .text start:0x021ac2a8 end:0x021ac2ec
+
+src/Combat/Overlay_17/func_ov017_021ac2ec.cpp:
+    complete
+    .text start:0x021ac2ec end:0x021ac32c
+
+src/Combat/Overlay_17/func_ov017_021ac32c.cpp:
+    complete
+    .text start:0x021ac32c end:0x021ac3b0
+
+src/Combat/Overlay_17/func_ov017_021ac3b0.cpp:
+    complete
+    .text start:0x021ac3b0 end:0x021aca00
+
+src/Combat/Overlay_17/func_ov017_021aca00.cpp:
+    complete
+    .text start:0x021aca00 end:0x021aca14
+
+src/Combat/Overlay_17/func_ov017_021aca14.cpp:
+    complete
+    .text start:0x021aca14 end:0x021aca1c
+
+src/Combat/Overlay_17/func_ov017_021aca1c.cpp:
+    complete
+    .text start:0x021aca1c end:0x021aca24
+
+src/Combat/Overlay_17/func_ov017_021aca24.cpp:
+    complete
+    .text start:0x021aca24 end:0x021aca2c
+
+src/Combat/Overlay_17/func_ov017_021aca2c.cpp:
+    complete
+    .text start:0x021aca2c end:0x021acc8c
+
+src/Combat/Overlay_17/func_ov017_021acc8c.cpp:
+    complete
+    .text start:0x021acc8c end:0x021acce4
+
+src/Combat/Overlay_17/func_ov017_021acce4.cpp:
+    complete
+    .text start:0x021acce4 end:0x021accfc
+
+src/Combat/Overlay_17/func_ov017_021accfc.cpp:
+    complete
+    .text start:0x021accfc end:0x021acd00
+
+src/Combat/Overlay_17/func_ov017_021acd00.cpp:
+    complete
+    .text start:0x021acd00 end:0x021acd24
+
+src/Combat/Overlay_17/func_ov017_021acd24.cpp:
+    complete
+    .text start:0x021acd24 end:0x021acd30
+
+src/Combat/Overlay_17/func_ov017_021acd30.cpp:
+    complete
+    .text start:0x021acd30 end:0x021acd7c
+
+src/Combat/Overlay_17/func_ov017_021acd7c.cpp:
+    complete
+    .text start:0x021acd7c end:0x021acdf4
+
+src/Combat/Overlay_17/func_ov017_021acdf4.cpp:
+    complete
+    .text start:0x021acdf4 end:0x021adb08
+
+src/Combat/Overlay_17/func_ov017_021adb08.cpp:
+    complete
+    .text start:0x021adb08 end:0x021adb1c
+
+src/Combat/Overlay_17/func_ov017_021adb1c.cpp:
+    complete
+    .text start:0x021adb1c end:0x021adb50
+
+src/Combat/Overlay_17/func_ov017_021adb50.cpp:
+    complete
+    .text start:0x021adb50 end:0x021adc30
+
+src/Combat/Overlay_17/func_ov017_021adc30.cpp:
+    complete
+    .text start:0x021adc30 end:0x021adc44
+
+src/Combat/Overlay_17/func_ov017_021adc44.cpp:
+    complete
+    .text start:0x021adc44 end:0x021adc58
+
+src/Combat/Overlay_17/func_ov017_021adc58.cpp:
+    complete
+    .text start:0x021adc58 end:0x021adcb0
+
+src/Combat/Overlay_17/func_ov017_021adcb0.cpp:
+    complete
+    .text start:0x021adcb0 end:0x021ae760
+
+src/Combat/Overlay_17/func_ov017_021ae760.cpp:
+    complete
+    .text start:0x021ae760 end:0x021ae800
+
+src/Combat/Overlay_17/func_ov017_021ae800.cpp:
+    complete
+    .text start:0x021ae800 end:0x021ae85c
+
+src/Combat/Overlay_17/func_ov017_021ae85c.cpp:
+    complete
+    .text start:0x021ae85c end:0x021aee9c
+
+src/Combat/Overlay_17/func_ov017_021aee9c.cpp:
+    complete
+    .text start:0x021aee9c end:0x021aeea8
+
+src/Combat/Overlay_17/func_ov017_021aeea8.cpp:
+    complete
+    .text start:0x021aeea8 end:0x021aeedc
+
+src/Combat/Overlay_17/func_ov017_021aeedc.cpp:
+    complete
+    .text start:0x021aeedc end:0x021aef0c
+
+src/Combat/Overlay_17/func_ov017_021aef0c.cpp:
+    complete
+    .text start:0x021aef0c end:0x021aef80
+
+src/Combat/Overlay_17/func_ov017_021aef80.cpp:
+    complete
+    .text start:0x021aef80 end:0x021af098
+
+src/Combat/Overlay_17/func_ov017_021af098.cpp:
+    complete
+    .text start:0x021af098 end:0x021af2f8
+
+src/Combat/Overlay_17/func_ov017_021af2f8.cpp:
+    complete
+    .text start:0x021af2f8 end:0x021af4ec
+
+src/Combat/Overlay_17/func_ov017_021af4ec.cpp:
+    complete
+    .text start:0x021af4ec end:0x021af59c
+
+src/Combat/Overlay_17/func_ov017_021af59c.cpp:
+    complete
+    .text start:0x021af59c end:0x021af66c
+
+src/Combat/Overlay_17/func_ov017_021af66c.cpp:
+    complete
+    .text start:0x021af66c end:0x021afa70
+
+src/Combat/Overlay_17/func_ov017_021afa70.cpp:
+    complete
+    .text start:0x021afa70 end:0x021afa9c
+
+src/Combat/Overlay_17/func_ov017_021afa9c.cpp:
+    complete
+    .text start:0x021afa9c end:0x021afabc
+
+src/Combat/Overlay_17/func_ov017_021afabc.cpp:
+    complete
+    .text start:0x021afabc end:0x021afae8
+
+src/Combat/Overlay_17/func_ov017_021afae8.cpp:
+    complete
+    .text start:0x021afae8 end:0x021afafc
+
+src/Combat/Overlay_17/func_ov017_021afafc.cpp:
+    complete
+    .text start:0x021afafc end:0x021afb10
+
+src/Combat/Overlay_17/func_ov017_021afb10.cpp:
+    complete
+    .text start:0x021afb10 end:0x021afb1c
+
+src/Combat/Overlay_17/func_ov017_021afb1c.cpp:
+    complete
+    .text start:0x021afb1c end:0x021afb28
+
+src/Combat/Overlay_17/func_ov017_021afb28.cpp:
+    complete
+    .text start:0x021afb28 end:0x021afb34
+
+src/Combat/Overlay_17/func_ov017_021afb34.cpp:
+    complete
+    .text start:0x021afb34 end:0x021afb84
+
+src/Combat/Overlay_17/func_ov017_021afb84.cpp:
+    complete
+    .text start:0x021afb84 end:0x021afb8c
+
+src/Combat/Overlay_17/func_ov017_021afb8c.cpp:
+    complete
+    .text start:0x021afb8c end:0x021afcec
+
+src/Combat/Overlay_17/func_ov017_021afcec.cpp:
+    complete
+    .text start:0x021afcec end:0x021afe00
+
+src/Combat/Overlay_17/func_ov017_021afe00.cpp:
+    complete
+    .text start:0x021afe00 end:0x021b0224
+
+src/Combat/Overlay_17/func_ov017_021b0224.cpp:
+    complete
+    .text start:0x021b0224 end:0x021b0288
+
+src/Combat/Overlay_17/func_ov017_021b0288.cpp:
+    complete
+    .text start:0x021b0288 end:0x021b042c
+
+src/Combat/Overlay_17/func_ov017_021b042c.cpp:
+    complete
+    .text start:0x021b042c end:0x021b0490
+
+src/Combat/Overlay_17/func_ov017_021b0490.cpp:
+    complete
+    .text start:0x021b0490 end:0x021b04c0
+
+src/Combat/Overlay_17/func_ov017_021b04c0.cpp:
+    complete
+    .text start:0x021b04c0 end:0x021b04e0
+
+src/Combat/Overlay_17/func_ov017_021b04e0.cpp:
+    complete
+    .text start:0x021b04e0 end:0x021b05bc
+
+src/Combat/Overlay_17/func_ov017_021b05bc.cpp:
+    complete
+    .text start:0x021b05bc end:0x021b05c4
+
+src/Combat/Overlay_17/func_ov017_021b05c4.cpp:
+    complete
+    .text start:0x021b05c4 end:0x021b06b0
+
+src/Combat/Overlay_17/func_ov017_021b06b0.cpp:
+    complete
+    .text start:0x021b06b0 end:0x021b08f4
+    .bss start:0x021d83d4 end:0x021d83ec
+
+src/Combat/Overlay_17/func_ov017_021b08f4.cpp:
+    complete
+    .text start:0x021b08f4 end:0x021b0a7c
+
+src/Combat/Overlay_17/func_ov017_021b0a7c.cpp:
+    complete
+    .text start:0x021b0a7c end:0x021b0b4c
+
+src/Combat/Overlay_17/func_ov017_021b0b4c.cpp:
+    complete
+    .text start:0x021b0b4c end:0x021b0bc0
+
+src/Combat/Overlay_17/func_ov017_021b0bc0.cpp:
+    complete
+    .text start:0x021b0bc0 end:0x021b0fe0
+
+src/Combat/Overlay_17/func_ov017_021b0fe0.cpp:
+    complete
+    .text start:0x021b0fe0 end:0x021b11b0
+
+src/Combat/Overlay_17/func_ov017_021b11b0.cpp:
+    complete
+    .text start:0x021b11b0 end:0x021b11d8
+
+src/Combat/Overlay_17/func_ov017_021b11d8.cpp:
+    complete
+    .text start:0x021b11d8 end:0x021b1454
+
+src/Combat/Overlay_17/func_ov017_021b1454.cpp:
+    complete
+    .text start:0x021b1454 end:0x021b146c
+
+src/Combat/Overlay_17/func_ov017_021b146c.cpp:
+    complete
+    .text start:0x021b146c end:0x021b14a0
+
+src/Combat/Overlay_17/func_ov017_021b14a0.cpp:
+    complete
+    .text start:0x021b14a0 end:0x021b14ec
+
+src/Combat/Overlay_17/func_ov017_021b14ec.cpp:
+    complete
+    .text start:0x021b14ec end:0x021b1564
+
+src/Combat/Overlay_17/func_ov017_021b1564.cpp:
+    complete
+    .text start:0x021b1564 end:0x021b1ca8
+
+src/Combat/Overlay_17/func_ov017_021b1ca8.cpp:
+    complete
+    .text start:0x021b1ca8 end:0x021b1cc4
+
+src/Combat/Overlay_17/func_ov017_021b1cc4.cpp:
+    complete
+    .text start:0x021b1cc4 end:0x021b1ce4
+
+src/Combat/Overlay_17/func_ov017_021b1ce4.cpp:
+    complete
+    .text start:0x021b1ce4 end:0x021b1d04
+
+src/Combat/Overlay_17/func_ov017_021b1d04.cpp:
+    complete
+    .text start:0x021b1d04 end:0x021b1d24
+
+src/Combat/Overlay_17/func_ov017_021b1d24.cpp:
+    complete
+    .text start:0x021b1d24 end:0x021b1d3c
+
+src/Combat/Overlay_17/func_ov017_021b1d3c.cpp:
+    complete
+    .text start:0x021b1d3c end:0x021b1d44
+
+src/Combat/Overlay_17/func_ov017_021b1d44.cpp:
+    complete
+    .text start:0x021b1d44 end:0x021b1e24
+
+src/Combat/Overlay_17/func_ov017_021b1e24.cpp:
+    complete
+    .text start:0x021b1e24 end:0x021b1f9c
+
+src/Combat/Overlay_17/func_ov017_021b1f9c.cpp:
+    complete
+    .text start:0x021b1f9c end:0x021b1fa0
+
+src/Combat/Overlay_17/func_ov017_021b1fa0.cpp:
+    complete
+    .text start:0x021b1fa0 end:0x021b1fa4
+
+src/Combat/Overlay_17/func_ov017_021b1fa4.cpp:
+    complete
+    .text start:0x021b1fa4 end:0x021b1fa8
+
+src/Combat/Overlay_17/func_ov017_021b1fa8.cpp:
+    complete
+    .text start:0x021b1fa8 end:0x021b1fb0
+
+src/Combat/Overlay_17/func_ov017_021b1fb0.cpp:
+    complete
+    .text start:0x021b1fb0 end:0x021b1fb8
+
+src/Combat/Overlay_17/func_ov017_021b1fb8.cpp:
+    complete
+    .text start:0x021b1fb8 end:0x021b1fc0
+
+src/Combat/Overlay_17/func_ov017_021b1fc0.cpp:
+    complete
+    .text start:0x021b1fc0 end:0x021b1fd4
+
+src/Combat/Overlay_17/func_ov017_021b1fd4.cpp:
+    complete
+    .text start:0x021b1fd4 end:0x021b1fe8
+
+src/Combat/Overlay_17/func_ov017_021b1fe8.cpp:
+    complete
+    .text start:0x021b1fe8 end:0x021b1ffc
+
+src/Combat/Overlay_17/func_ov017_021b1ffc.cpp:
+    complete
+    .text start:0x021b1ffc end:0x021b2010
+
+src/Combat/Overlay_17/func_ov017_021b2010.cpp:
+    complete
+    .text start:0x021b2010 end:0x021b2024
+
+src/Combat/Overlay_17/func_ov017_021b2024.cpp:
+    complete
+    .text start:0x021b2024 end:0x021b2038
+
+src/Combat/Overlay_17/func_ov017_021b2038.cpp:
+    complete
+    .text start:0x021b2038 end:0x021b204c
+
+src/Combat/Overlay_17/func_ov017_021b204c.cpp:
+    complete
+    .text start:0x021b204c end:0x021b2060
+
+src/Combat/Overlay_17/func_ov017_021b2060.cpp:
+    complete
+    .text start:0x021b2060 end:0x021b2074
+
+src/Combat/Overlay_17/func_ov017_021b2074.cpp:
+    complete
+    .text start:0x021b2074 end:0x021b2090
+
+src/Combat/Overlay_17/func_ov017_021b2090.cpp:
+    complete
+    .text start:0x021b2090 end:0x021b213c
+
+src/Combat/Overlay_17/func_ov017_021b213c.cpp:
+    complete
+    .text start:0x021b213c end:0x021b2164
+
+src/Combat/Overlay_17/func_ov017_021b2164.cpp:
+    complete
+    .text start:0x021b2164 end:0x021b2174
+
+src/Combat/Overlay_17/func_ov017_021b2174.cpp:
+    complete
+    .text start:0x021b2174 end:0x021b2200
+
+src/Combat/Overlay_17/func_ov017_021b2200.cpp:
+    complete
+    .text start:0x021b2200 end:0x021b228c
+
+src/Combat/Overlay_17/func_ov017_021b228c.cpp:
+    complete
+    .text start:0x021b228c end:0x021b2328
+
+src/Combat/Overlay_17/func_ov017_021b2328.cpp:
+    complete
+    .text start:0x021b2328 end:0x021b2348
+
+src/Combat/Overlay_17/func_ov017_021b2348.cpp:
+    complete
+    .text start:0x021b2348 end:0x021b2368
+
+src/Combat/Overlay_17/func_ov017_021b2368.cpp:
+    complete
+    .text start:0x021b2368 end:0x021b2388
+
+src/Combat/Overlay_17/func_ov017_021b2388.cpp:
+    complete
+    .text start:0x021b2388 end:0x021b24d0
+
+src/Combat/Overlay_17/func_ov017_021b24d0.cpp:
+    complete
+    .text start:0x021b24d0 end:0x021b2698
+
+src/Combat/Overlay_17/func_ov017_021b2698.cpp:
+    complete
+    .text start:0x021b2698 end:0x021b2758
+
+src/Combat/Overlay_17/func_ov017_021b2758.cpp:
+    complete
+    .text start:0x021b2758 end:0x021b2968
+
+src/Combat/Overlay_17/func_ov017_021b2968.cpp:
+    complete
+    .text start:0x021b2968 end:0x021b2ad8
+
+src/Combat/Overlay_17/func_ov017_021b2ad8.cpp:
+    complete
+    .text start:0x021b2ad8 end:0x021b2b14
+
+src/Combat/Overlay_17/func_ov017_021b2b14.cpp:
+    complete
+    .text start:0x021b2b14 end:0x021b2b68
+
+src/Combat/Overlay_17/func_ov017_021b2b68.cpp:
+    complete
+    .text start:0x021b2b68 end:0x021b2ba0
+
+src/Combat/Overlay_17/func_ov017_021b2ba0.cpp:
+    complete
+    .text start:0x021b2ba0 end:0x021b2bd0
+
+src/Combat/Overlay_17/func_ov017_021b2bd0.cpp:
+    complete
+    .text start:0x021b2bd0 end:0x021b2bdc
+
+src/Combat/Overlay_17/func_ov017_021b2bdc.cpp:
+    complete
+    .text start:0x021b2bdc end:0x021b2bf4
+
+src/Combat/Overlay_17/func_ov017_021b2bf4.cpp:
+    complete
+    .text start:0x021b2bf4 end:0x021b2c0c
+
+src/Combat/Overlay_17/func_ov017_021b2c0c.cpp:
+    complete
+    .text start:0x021b2c0c end:0x021b2c24
+
+src/Combat/Overlay_17/func_ov017_021b2c24.cpp:
+    complete
+    .text start:0x021b2c24 end:0x021b2c4c
+
+src/Combat/Overlay_17/func_ov017_021b2c4c.cpp:
+    complete
+    .text start:0x021b2c4c end:0x021b2c88
+
+src/Combat/Overlay_17/func_ov017_021b2c88.cpp:
+    complete
+    .text start:0x021b2c88 end:0x021b2ce8
+
+src/Combat/Overlay_17/func_ov017_021b2ce8.cpp:
+    complete
+    .text start:0x021b2ce8 end:0x021b2f0c
+
+src/Combat/Overlay_17/func_ov017_021b2f0c.cpp:
+    complete
+    .text start:0x021b2f0c end:0x021b2f2c
+
+src/Combat/Overlay_17/func_ov017_021b2f2c.cpp:
+    complete
+    .text start:0x021b2f2c end:0x021b2f4c
+
+src/Combat/Overlay_17/func_ov017_021b2f4c.cpp:
+    complete
+    .text start:0x021b2f4c end:0x021b2f64
+
+src/Combat/Overlay_17/func_ov017_021b2f64.cpp:
+    complete
+    .text start:0x021b2f64 end:0x021b2fac
+
+src/Combat/Overlay_17/func_ov017_021b2fac.cpp:
+    complete
+    .text start:0x021b2fac end:0x021b33d8
+
+src/Combat/Overlay_17/func_ov017_021b33d8.cpp:
+    complete
+    .text start:0x021b33d8 end:0x021b3444
+
+src/Combat/Overlay_17/func_ov017_021b3444.cpp:
+    complete
+    .text start:0x021b3444 end:0x021b354c
+
+src/Combat/Overlay_17/func_ov017_021b354c.cpp:
+    complete
+    .text start:0x021b354c end:0x021b3560
+
+src/Combat/Overlay_17/func_ov017_021b3560.cpp:
+    complete
+    .text start:0x021b3560 end:0x021b3678
+
+src/Combat/Overlay_17/func_ov017_021b3678.cpp:
+    complete
+    .text start:0x021b3678 end:0x021b3780
+
+src/Combat/Overlay_17/func_ov017_021b3780.cpp:
+    complete
+    .text start:0x021b3780 end:0x021b38c8
+
+src/Combat/Overlay_17/func_ov017_021b38c8.cpp:
+    complete
+    .text start:0x021b38c8 end:0x021b3e14
+
+src/Combat/Overlay_17/func_ov017_021b3e14.cpp:
+    complete
+    .text start:0x021b3e14 end:0x021b46d8
+
+src/Combat/Overlay_17/func_ov017_021b46d8.cpp:
+    complete
+    .text start:0x021b46d8 end:0x021b4710
+
+src/Combat/Overlay_17/func_ov017_021b4710.cpp:
+    complete
+    .text start:0x021b4710 end:0x021b4760
+
+src/Combat/Overlay_17/func_ov017_021b4760.cpp:
+    complete
+    .text start:0x021b4760 end:0x021b478c
+
+src/Combat/Overlay_17/func_ov017_021b478c.cpp:
+    complete
+    .text start:0x021b478c end:0x021b498c
+
+src/Combat/Overlay_17/func_ov017_021b498c.cpp:
+    complete
+    .text start:0x021b498c end:0x021b4a88
+
+src/Combat/Overlay_17/func_ov017_021b4a88.cpp:
+    complete
+    .text start:0x021b4a88 end:0x021b4dc8
+
+src/Combat/Overlay_17/func_ov017_021b4dc8.cpp:
+    complete
+    .text start:0x021b4dc8 end:0x021b4f48
+
+src/Combat/Overlay_17/func_ov017_021b4f48.cpp:
+    complete
+    .text start:0x021b4f48 end:0x021b5070
+
+src/Combat/Overlay_17/func_ov017_021b5070.cpp:
+    complete
+    .text start:0x021b5070 end:0x021b5250
+
+src/Combat/Overlay_17/func_ov017_021b5250.cpp:
+    complete
+    .text start:0x021b5250 end:0x021b5348
+
+src/Combat/Overlay_17/func_ov017_021b5348.cpp:
+    complete
+    .text start:0x021b5348 end:0x021b5458
+
+src/Combat/Overlay_17/func_ov017_021b5458.cpp:
+    complete
+    .text start:0x021b5458 end:0x021b5648
+
+src/Combat/Overlay_17/func_ov017_021b5648.cpp:
+    complete
+    .text start:0x021b5648 end:0x021b57fc
+
+src/Combat/Overlay_17/func_ov017_021b57fc.cpp:
+    complete
+    .text start:0x021b57fc end:0x021b58b8
+
+src/Combat/Overlay_17/func_ov017_021b58b8.cpp:
+    complete
+    .text start:0x021b58b8 end:0x021b5a24
+
+src/Combat/Overlay_17/func_ov017_021b5a30.cpp:
+    complete
+    .text start:0x021b5a24 end:0x021b5a30
+
+src/Combat/Overlay_17/func_ov017_021b5a30_021b5a30.cpp:
+    complete
+    .text start:0x021b5a30 end:0x021b5aec
+
+src/Combat/Overlay_17/func_ov017_021b5aec.cpp:
+    complete
+    .text start:0x021b5aec end:0x021b5c88
+
+src/Combat/Overlay_17/func_ov017_021b5c88.cpp:
+    complete
+    .text start:0x021b5c88 end:0x021b5cf8
+
+src/Combat/Overlay_17/func_ov017_021b5cf8.cpp:
+    complete
+    .text start:0x021b5cf8 end:0x021b5dc4
+
+src/Combat/Overlay_17/func_ov017_021b5dc4.cpp:
+    complete
+    .text start:0x021b5dc4 end:0x021b5f00
+
+src/Combat/Overlay_17/func_ov017_021b5f00.cpp:
+    complete
+    .text start:0x021b5f00 end:0x021b5fc0
+
+src/Combat/Overlay_17/func_ov017_021b5fc0.cpp:
+    complete
+    .text start:0x021b5fc0 end:0x021b6090
+
+src/Combat/Overlay_17/func_ov017_021b6090.cpp:
+    complete
+    .text start:0x021b6090 end:0x021b6174
+
+src/Combat/Overlay_17/func_ov017_021b6174.cpp:
+    complete
+    .text start:0x021b6174 end:0x021b61e4
+
+src/Combat/Overlay_17/func_ov017_021b61e4.cpp:
+    complete
+    .text start:0x021b61e4 end:0x021b621c
+
+src/Combat/Overlay_17/func_ov017_021b621c.cpp:
+    complete
+    .text start:0x021b621c end:0x021b6290
+
+src/Combat/Overlay_17/func_ov017_021b6290.cpp:
+    complete
+    .text start:0x021b6290 end:0x021b65bc
+
+src/Combat/Overlay_17/func_ov017_021b65bc.cpp:
+    complete
+    .text start:0x021b65bc end:0x021b65d8
+
+src/Combat/Overlay_17/func_ov017_021b65d8.cpp:
+    complete
+    .text start:0x021b65d8 end:0x021b65dc
+
+src/Combat/Overlay_17/func_ov017_021b65dc.cpp:
+    complete
+    .text start:0x021b65dc end:0x021b65e0
+
+src/Combat/Overlay_17/func_ov017_021b65e0.cpp:
+    complete
+    .text start:0x021b65e0 end:0x021b66b8
+
+src/Combat/Overlay_17/func_ov017_021b66b8.cpp:
+    complete
+    .text start:0x021b66b8 end:0x021b66f0
+
+src/Combat/Overlay_17/func_ov017_021b66f0.cpp:
+    complete
+    .text start:0x021b66f0 end:0x021b6728
+
+src/Combat/Overlay_17/func_ov017_021b6728.cpp:
+    complete
+    .text start:0x021b6728 end:0x021b6790
+
+src/Combat/Overlay_17/func_ov017_021b6790.cpp:
+    complete
+    .text start:0x021b6790 end:0x021b67d8
+
+src/Combat/Overlay_17/func_ov017_021b67d8.cpp:
+    complete
+    .text start:0x021b67d8 end:0x021b688c
+
+src/Combat/Overlay_17/func_ov017_021b688c.cpp:
+    complete
+    .text start:0x021b688c end:0x021b6b44
+
+src/Combat/Overlay_17/func_ov017_021b6b44.cpp:
+    complete
+    .text start:0x021b6b44 end:0x021b6b5c
+
+src/Combat/Overlay_17/func_ov017_021b6b5c.cpp:
+    complete
+    .text start:0x021b6b5c end:0x021b6b74
+
+src/Combat/Overlay_17/func_ov017_021b6b74.cpp:
+    complete
+    .text start:0x021b6b74 end:0x021b6b8c
+
+src/Combat/Overlay_17/func_ov017_021b6b8c.cpp:
+    complete
+    .text start:0x021b6b8c end:0x021b6bb8
+
+src/Combat/Overlay_17/func_ov017_021b6bb8.cpp:
+    complete
+    .text start:0x021b6bb8 end:0x021b6c2c
+
+src/Combat/Overlay_17/func_ov017_021b6c2c.cpp:
+    complete
+    .text start:0x021b6c2c end:0x021b6c78
+
+src/Combat/Overlay_17/func_ov017_021b6c78.cpp:
+    complete
+    .text start:0x021b6c78 end:0x021b6d60
+
+src/Combat/Overlay_17/func_ov017_021b6d60.cpp:
+    complete
+    .text start:0x021b6d60 end:0x021b6e70
+
+src/Combat/Overlay_17/func_ov017_021b6e70.cpp:
+    complete
+    .text start:0x021b6e70 end:0x021b6f18
+
+src/Combat/Overlay_17/func_ov017_021b6f18.cpp:
+    complete
+    .text start:0x021b6f18 end:0x021b6f9c
+
+src/Combat/Overlay_17/func_ov017_021b6f9c.cpp:
+    complete
+    .text start:0x021b6f9c end:0x021b7104
+
+src/Combat/Overlay_17/func_ov017_021b7104.cpp:
+    complete
+    .text start:0x021b7104 end:0x021b71d8
+
+src/Combat/Overlay_17/func_ov017_021b71d8.cpp:
+    complete
+    .text start:0x021b71d8 end:0x021b7284
+
+src/Combat/Overlay_17/func_ov017_021b7284.cpp:
+    complete
+    .text start:0x021b7284 end:0x021b790c
+
+src/Combat/Overlay_17/func_ov017_021b790c.cpp:
+    complete
+    .text start:0x021b790c end:0x021b83f0
+
+src/Combat/Overlay_17/func_ov017_021b83f0.cpp:
+    complete
+    .text start:0x021b83f0 end:0x021b8408
+
+src/Combat/Overlay_17/func_ov017_021b8408.cpp:
+    complete
+    .text start:0x021b8408 end:0x021b8420
+
+src/Combat/Overlay_17/func_ov017_021b8420.cpp:
+    complete
+    .text start:0x021b8420 end:0x021b8438
+
+src/Combat/Overlay_17/func_ov017_021b8438.cpp:
+    complete
+    .text start:0x021b8438 end:0x021b8450
+
+src/Combat/Overlay_17/func_ov017_021b8450.cpp:
+    complete
+    .text start:0x021b8450 end:0x021b8468
+
+src/Combat/Overlay_17/func_ov017_021b8468.cpp:
+    complete
+    .text start:0x021b8468 end:0x021b8470
+
+src/Combat/Overlay_17/func_ov017_021b8470.cpp:
+    complete
+    .text start:0x021b8470 end:0x021b8478
+
+src/Combat/Overlay_17/func_ov017_021b8478.cpp:
+    complete
+    .text start:0x021b8478 end:0x021b8480
+
+src/Combat/Overlay_17/func_ov017_021b8480.cpp:
+    complete
+    .text start:0x021b8480 end:0x021b848c
+
+src/Combat/Overlay_17/func_ov017_021b848c.cpp:
+    complete
+    .text start:0x021b848c end:0x021b86e0
+
+src/Combat/Overlay_17/func_ov017_021b86e0.cpp:
+    complete
+    .text start:0x021b86e0 end:0x021b86f8
+
+src/Combat/Overlay_17/func_ov017_021b86f8.cpp:
+    complete
+    .text start:0x021b86f8 end:0x021b88d0
+
+src/Combat/Overlay_17/func_ov017_021b88d0.cpp:
+    complete
+    .text start:0x021b88d0 end:0x021b8a34
+
+src/Combat/Overlay_17/func_ov017_021b8a34.cpp:
+    complete
+    .text start:0x021b8a34 end:0x021b8abc
+
+src/Combat/Overlay_17/func_ov017_021b8abc.cpp:
+    complete
+    .text start:0x021b8abc end:0x021b8b34
+
+src/Combat/Overlay_17/func_ov017_021b8b34.cpp:
+    complete
+    .text start:0x021b8b34 end:0x021b8b54
+
+src/Combat/Overlay_17/func_ov017_021b8b54.cpp:
+    complete
+    .text start:0x021b8b54 end:0x021b8b6c
+
+src/Combat/Overlay_17/func_ov017_021b8b6c.cpp:
+    complete
+    .text start:0x021b8b6c end:0x021b8b94
+
+src/Combat/Overlay_17/func_ov017_021b8b94.cpp:
+    complete
+    .text start:0x021b8b94 end:0x021b8bb0
+
+src/Combat/Overlay_17/func_ov017_021b8bb0.cpp:
+    complete
+    .text start:0x021b8bb0 end:0x021b8c70
+
+src/Combat/Overlay_17/func_ov017_021b8c70.cpp:
+    complete
+    .text start:0x021b8c70 end:0x021b8c84
+
+src/Combat/Overlay_17/func_ov017_021b8c84.cpp:
+    complete
+    .text start:0x021b8c84 end:0x021b8d18
+
+src/Combat/Overlay_17/func_ov017_021b8d18.cpp:
+    complete
+    .text start:0x021b8d18 end:0x021b8d1c
+
+src/Combat/Overlay_17/func_ov017_021b8d1c.cpp:
+    complete
+    .text start:0x021b8d1c end:0x021b8d80
+
+src/Combat/Overlay_17/func_ov017_021b8d80.cpp:
+    complete
+    .text start:0x021b8d80 end:0x021b8e8c
+
+src/Combat/Overlay_17/func_ov017_021b8e8c.cpp:
+    complete
+    .text start:0x021b8e8c end:0x021b98f8
+
+src/Combat/Overlay_17/func_ov017_021b98f8.cpp:
+    complete
+    .text start:0x021b98f8 end:0x021b9904
+
+src/Combat/Overlay_17/func_ov017_021b9904.cpp:
+    complete
+    .text start:0x021b9904 end:0x021b9928
+
+src/Combat/Overlay_17/func_ov017_021b9928.cpp:
+    complete
+    .text start:0x021b9928 end:0x021b994c
+
+src/Combat/Overlay_17/func_ov017_021b994c.cpp:
+    complete
+    .text start:0x021b994c end:0x021b996c
+
+src/Combat/Overlay_17/func_ov017_021b996c.cpp:
+    complete
+    .text start:0x021b996c end:0x021b9a98
+
+src/Combat/Overlay_17/func_ov017_021b9a98.cpp:
+    complete
+    .text start:0x021b9a98 end:0x021b9bcc
+
+src/Combat/Overlay_17/func_ov017_021b9bcc.cpp:
+    complete
+    .text start:0x021b9bcc end:0x021b9d00
+
+src/Combat/Overlay_17/func_ov017_021b9d00.cpp:
+    complete
+    .text start:0x021b9d00 end:0x021b9e30
+
+src/Combat/Overlay_17/func_ov017_021b9e30.cpp:
+    complete
+    .text start:0x021b9e30 end:0x021ba124
+
+src/Combat/Overlay_17/func_ov017_021ba124.cpp:
+    complete
+    .text start:0x021ba124 end:0x021ba280
+
+src/Combat/Overlay_17/func_ov017_021ba280.cpp:
+    complete
+    .text start:0x021ba280 end:0x021ba3dc
+
+src/Combat/Overlay_17/func_ov017_021ba3dc.cpp:
+    complete
+    .text start:0x021ba3dc end:0x021ba524
+
+src/Combat/Overlay_17/func_ov017_021ba524.cpp:
+    complete
+    .text start:0x021ba524 end:0x021ba810
+
+src/Combat/Overlay_17/func_ov017_021ba810.cpp:
+    complete
+    .text start:0x021ba810 end:0x021ba8e0
+
+src/Combat/Overlay_17/func_ov017_021ba8e0.cpp:
+    complete
+    .text start:0x021ba8e0 end:0x021ba90c
+
+src/Combat/Overlay_17/func_ov017_021ba90c.cpp:
+    complete
+    .text start:0x021ba90c end:0x021ba94c
+
+src/Combat/Overlay_17/func_ov017_021ba94c.cpp:
+    complete
+    .text start:0x021ba94c end:0x021ba998
+
+src/Combat/Overlay_17/func_ov017_021ba998.cpp:
+    complete
+    .text start:0x021ba998 end:0x021babc8
+
+src/Combat/Overlay_17/func_ov017_021babc8.cpp:
+    complete
+    .text start:0x021babc8 end:0x021babe0
+
+src/Combat/Overlay_17/func_ov017_021babe0.cpp:
+    complete
+    .text start:0x021babe0 end:0x021babf8
+
+src/Combat/Overlay_17/func_ov017_021babf8.cpp:
+    complete
+    .text start:0x021babf8 end:0x021bac24
+
+src/Combat/Overlay_17/func_ov017_021bac24.cpp:
+    complete
+    .text start:0x021bac24 end:0x021bac58
+
+src/Combat/Overlay_17/func_ov017_021bac58.cpp:
+    complete
+    .text start:0x021bac58 end:0x021bac8c
+
+src/Combat/Overlay_17/func_ov017_021bac8c.cpp:
+    complete
+    .text start:0x021bac8c end:0x021bacd8
+
+src/Combat/Overlay_17/func_ov017_021bacd8.cpp:
+    complete
+    .text start:0x021bacd8 end:0x021bae80
+
+src/Combat/Overlay_17/func_ov017_021bae80.cpp:
+    complete
+    .text start:0x021bae80 end:0x021bae98
+
+src/Combat/Overlay_17/func_ov017_021bae98.cpp:
+    complete
+    .text start:0x021bae98 end:0x021baeb0
+
+src/Combat/Overlay_17/func_ov017_021baeb0.cpp:
+    complete
+    .text start:0x021baeb0 end:0x021baedc
+
+src/Combat/Overlay_17/func_ov017_021baedc.cpp:
+    complete
+    .text start:0x021baedc end:0x021bb088
+
+src/Combat/Overlay_17/func_ov017_021bb088.cpp:
+    complete
+    .text start:0x021bb088 end:0x021bb0c4
+
+src/Combat/Overlay_17/func_ov017_021bb0c4.cpp:
+    complete
+    .text start:0x021bb0c4 end:0x021bb108
+
+src/Combat/Overlay_17/func_ov017_021bb108.cpp:
+    complete
+    .text start:0x021bb108 end:0x021bb1a4
+
+src/Combat/Overlay_17/func_ov017_021bb1a4.cpp:
+    complete
+    .text start:0x021bb1a4 end:0x021bb27c
+
+src/Combat/Overlay_17/func_ov017_021bb27c.cpp:
+    complete
+    .text start:0x021bb27c end:0x021bb8d8
+
+src/Combat/Overlay_17/func_ov017_021bb8d8.cpp:
+    complete
+    .text start:0x021bb8d8 end:0x021bb8f0
+
+src/Combat/Overlay_17/func_ov017_021bb8f0.cpp:
+    complete
+    .text start:0x021bb8f0 end:0x021bb930
+
+src/Combat/Overlay_17/func_ov017_021bb930.cpp:
+    complete
+    .text start:0x021bb930 end:0x021bb9ec
+
+src/Combat/Overlay_17/func_ov017_021bb9ec.cpp:
+    complete
+    .text start:0x021bb9ec end:0x021bb9f4
+
+src/Combat/Overlay_17/func_ov017_021bb9f4.cpp:
+    complete
+    .text start:0x021bb9f4 end:0x021bb9fc
+
+src/Combat/Overlay_17/func_ov017_021bb9fc.cpp:
+    complete
+    .text start:0x021bb9fc end:0x021bba08
+
+src/Combat/Overlay_17/func_ov017_021bba08.cpp:
+    complete
+    .text start:0x021bba08 end:0x021bbae4
+
+src/Combat/Overlay_17/func_ov017_021bbae4.cpp:
+    complete
+    .text start:0x021bbae4 end:0x021bbbe4
+
+src/Combat/Overlay_17/func_ov017_021bbbe4.cpp:
+    complete
+    .text start:0x021bbbe4 end:0x021bbbec
+
+src/Combat/Overlay_17/func_ov017_021bbbec.cpp:
+    complete
+    .text start:0x021bbbec end:0x021bbbf8
+
+src/Combat/Overlay_17/func_ov017_021bbbf8.cpp:
+    complete
+    .text start:0x021bbbf8 end:0x021bbc04
+
+src/Combat/Overlay_17/func_ov017_021bbc04.cpp:
+    complete
+    .text start:0x021bbc04 end:0x021bbc10
+
+src/Combat/Overlay_17/func_ov017_021bbc10.cpp:
+    complete
+    .text start:0x021bbc10 end:0x021bbfc4
+
+src/Combat/Overlay_17/func_ov017_021bbfc4.cpp:
+    complete
+    .text start:0x021bbfc4 end:0x021bc6e0
+
+src/Combat/Overlay_17/func_ov017_021bc6e0.cpp:
+    complete
+    .text start:0x021bc6e0 end:0x021bc77c
+
+src/Combat/Overlay_17/func_ov017_021bc77c.cpp:
+    complete
+    .text start:0x021bc77c end:0x021bd2f0
+
+src/Combat/Overlay_17/func_ov017_021bd2f0.cpp:
+    complete
+    .text start:0x021bd2f0 end:0x021bd35c
+
+src/Combat/Overlay_17/func_ov017_021bd35c.cpp:
+    complete
+    .text start:0x021bd35c end:0x021bd38c
+
+src/Combat/Overlay_17/func_ov017_021bd38c.cpp:
+    complete
+    .text start:0x021bd38c end:0x021bd398
+
+src/Combat/Overlay_17/func_ov017_021bd398.cpp:
+    complete
+    .text start:0x021bd398 end:0x021bd3a4
+
+src/Combat/Overlay_17/func_ov017_021bd3a4.cpp:
+    complete
+    .text start:0x021bd3a4 end:0x021bd3d4
+
+src/Combat/Overlay_17/func_ov017_021bd3d4.cpp:
+    complete
+    .text start:0x021bd3d4 end:0x021bd440
+
+src/Combat/Overlay_17/func_ov017_021bd440.cpp:
+    complete
+    .text start:0x021bd440 end:0x021bd4d0
+
+src/Combat/Overlay_17/func_ov017_021bd4d0.cpp:
+    complete
+    .text start:0x021bd4d0 end:0x021bd5d0
+
+src/Combat/Overlay_17/func_ov017_021bd5d0.cpp:
+    complete
+    .text start:0x021bd5d0 end:0x021bd704
+
+src/Combat/Overlay_17/func_ov017_021bd704.cpp:
+    complete
+    .text start:0x021bd704 end:0x021bdb78
+
+src/Combat/Overlay_17/func_ov017_021bdb78.cpp:
+    complete
+    .text start:0x021bdb78 end:0x021bdbc0
+
+src/Combat/Overlay_17/func_ov017_021bdbc0.cpp:
+    complete
+    .text start:0x021bdbc0 end:0x021bdbcc
+
+src/Combat/Overlay_17/func_ov017_021bdbcc.cpp:
+    complete
+    .text start:0x021bdbcc end:0x021bdbd8
+
+src/Combat/Overlay_17/func_ov017_021bdbd8.cpp:
+    complete
+    .text start:0x021bdbd8 end:0x021bdbe4
+
+src/Combat/Overlay_17/func_ov017_021bdbe4.cpp:
+    complete
+    .text start:0x021bdbe4 end:0x021bdbf0
+
+src/Combat/Overlay_17/func_ov017_021bdbf0.cpp:
+    complete
+    .text start:0x021bdbf0 end:0x021bdc34
+
+src/Combat/Overlay_17/func_ov017_021bdc34.cpp:
+    complete
+    .text start:0x021bdc34 end:0x021be09c
+
+src/Combat/Overlay_17/func_ov017_021be09c.cpp:
+    complete
+    .text start:0x021be09c end:0x021be0a0
+
+src/Combat/Overlay_17/func_ov017_021be0a0.cpp:
+    complete
+    .text start:0x021be0a0 end:0x021be0c4
+
+src/Combat/Overlay_17/func_ov017_021be0c4.cpp:
+    complete
+    .text start:0x021be0c4 end:0x021be3b4
+
+src/Combat/Overlay_17/func_ov017_021be3b4.cpp:
+    complete
+    .text start:0x021be3b4 end:0x021be3ec
+
+src/Combat/Overlay_17/func_ov017_021be3ec.cpp:
+    complete
+    .text start:0x021be3ec end:0x021be40c
+
+src/Combat/Overlay_17/func_ov017_021be40c.cpp:
+    complete
+    .text start:0x021be40c end:0x021be468
+
+src/Combat/Overlay_17/func_ov017_021be468.cpp:
+    complete
+    .text start:0x021be468 end:0x021beb48
+
+src/Combat/Overlay_17/func_ov017_021beb48.cpp:
+    complete
+    .text start:0x021beb48 end:0x021beb8c
+
+src/Combat/Overlay_17/func_ov017_021beb8c.cpp:
+    complete
+    .text start:0x021beb8c end:0x021beba4
+
+src/Combat/Overlay_17/func_ov017_021beba4.cpp:
+    complete
+    .text start:0x021beba4 end:0x021bec00
+
+src/Combat/Overlay_17/func_ov017_021bec00.cpp:
+    complete
+    .text start:0x021bec00 end:0x021bef48
+
+src/Combat/Overlay_17/func_ov017_021bef48.cpp:
+    complete
+    .text start:0x021bef48 end:0x021bef4c
+
+src/Combat/Overlay_17/func_ov017_021bef4c.cpp:
+    complete
+    .text start:0x021bef4c end:0x021bef84
+
+src/Combat/Overlay_17/func_ov017_021bef84.cpp:
+    complete
+    .text start:0x021bef84 end:0x021befcc
+
+src/Combat/Overlay_17/func_ov017_021befcc.cpp:
+    complete
+    .text start:0x021befcc end:0x021befe4
+
+src/Combat/Overlay_17/func_ov017_021befe4.cpp:
+    complete
+    .text start:0x021befe4 end:0x021bf014
+
+src/Combat/Overlay_17/func_ov017_021bf014.cpp:
+    complete
+    .text start:0x021bf014 end:0x021bf360
+
+src/Combat/Overlay_17/func_ov017_021bf360.cpp:
+    complete
+    .text start:0x021bf360 end:0x021bf398
+
+src/Combat/Overlay_17/func_ov017_021bf398.cpp:
+    complete
+    .text start:0x021bf398 end:0x021bf410
+
+src/Combat/Overlay_17/func_ov017_021bf410.cpp:
+    complete
+    .text start:0x021bf410 end:0x021bf490
+
+src/Combat/Overlay_17/func_ov017_021bf490.cpp:
+    complete
+    .text start:0x021bf490 end:0x021bf534
+
+src/Combat/Overlay_17/func_ov017_021bf534.cpp:
+    complete
+    .text start:0x021bf534 end:0x021bf5dc
+
+src/Combat/Overlay_17/func_ov017_021bf5dc.cpp:
+    complete
+    .text start:0x021bf5dc end:0x021bf5f4
+
+src/Combat/Overlay_17/func_ov017_021bf5f4.cpp:
+    complete
+    .text start:0x021bf5f4 end:0x021bf628
+
+src/Combat/Overlay_17/func_ov017_021bf628.cpp:
+    complete
+    .text start:0x021bf628 end:0x021bf6fc
+
+src/Combat/Overlay_17/func_ov017_021bf6fc.cpp:
+    complete
+    .text start:0x021bf6fc end:0x021bf7ac
+
+src/Combat/Overlay_17/func_ov017_021bf7ac.cpp:
+    complete
+    .text start:0x021bf7ac end:0x021bf9a0
+
+src/Combat/Overlay_17/func_ov017_021bf9a0.cpp:
+    complete
+    .text start:0x021bf9a0 end:0x021bfc40
+
+src/Combat/Overlay_17/func_ov017_021bfc40.cpp:
+    complete
+    .text start:0x021bfc40 end:0x021bfe60
+
+src/Combat/Overlay_17/func_ov017_021bfe60.cpp:
+    complete
+    .text start:0x021bfe60 end:0x021bfee8
+
+src/Combat/Overlay_17/func_ov017_021bfee8.cpp:
+    complete
+    .text start:0x021bfee8 end:0x021bff24
+
+src/Combat/Overlay_17/func_ov017_021bff24.cpp:
+    complete
+    .text start:0x021bff24 end:0x021bff2c
+
+src/Combat/Overlay_17/func_ov017_021bff2c.cpp:
+    complete
+    .text start:0x021bff2c end:0x021bff8c
+
+src/Combat/Overlay_17/func_ov017_021bff8c.cpp:
+    complete
+    .text start:0x021bff8c end:0x021c0124
+
+src/Combat/Overlay_17/func_ov017_021c0124.cpp:
+    complete
+    .text start:0x021c0124 end:0x021c0160
+
+src/Combat/Overlay_17/func_ov017_021c0160.cpp:
+    complete
+    .text start:0x021c0160 end:0x021c01a4
+
+src/Combat/Overlay_17/func_ov017_021c01a4.cpp:
+    complete
+    .text start:0x021c01a4 end:0x021c031c
+
+src/Combat/Overlay_17/func_ov017_021c031c.cpp:
+    complete
+    .text start:0x021c031c end:0x021c0334
+
+src/Combat/Overlay_17/func_ov017_021c0334.cpp:
+    complete
+    .text start:0x021c0334 end:0x021c0364
+
+src/Combat/Overlay_17/func_ov017_021c0364.cpp:
+    complete
+    .text start:0x021c0364 end:0x021c03a4
+
+src/Combat/Overlay_17/func_ov017_021c03a4.cpp:
+    complete
+    .text start:0x021c03a4 end:0x021c0520
+
+src/Combat/Overlay_17/func_ov017_021c0520.cpp:
+    complete
+    .text start:0x021c0520 end:0x021c0538
+
+src/Combat/Overlay_17/func_ov017_021c0538.cpp:
+    complete
+    .text start:0x021c0538 end:0x021c0550
+
+src/Combat/Overlay_17/func_ov017_021c0550.cpp:
+    complete
+    .text start:0x021c0550 end:0x021c0568
+
+src/Combat/Overlay_17/func_ov017_021c0568.cpp:
+    complete
+    .text start:0x021c0568 end:0x021c0580
+
+src/Combat/Overlay_17/func_ov017_021c0580.cpp:
+    complete
+    .text start:0x021c0580 end:0x021c05f4
+
+src/Combat/Overlay_17/func_ov017_021c05f4.cpp:
+    complete
+    .text start:0x021c05f4 end:0x021c0760
+
+src/Combat/Overlay_17/func_ov017_021c0760.cpp:
+    complete
+    .text start:0x021c0760 end:0x021c07d0
+
+src/Combat/Overlay_17/func_ov017_021c07d0.cpp:
+    complete
+    .text start:0x021c07d0 end:0x021c0820
+
+src/Combat/Overlay_17/func_ov017_021c0820.cpp:
+    complete
+    .text start:0x021c0820 end:0x021c0850
+
+src/Combat/Overlay_17/021c0850.cpp:
+    complete
+    .text start:0x021c0850 end:0x021c11f0
+
+src/Combat/Overlay_17/func_ov017_021c11f0.cpp:
+    complete
+    .text start:0x021c11f0 end:0x021c1208
+
+src/Combat/Overlay_17/func_ov017_021c1208.cpp:
+    complete
+    .text start:0x021c1208 end:0x021c1220
+
+src/Combat/Overlay_17/func_ov017_021c1220.cpp:
+    complete
+    .text start:0x021c1220 end:0x021c1238
+
+src/Combat/Overlay_17/func_ov017_021c1238.cpp:
+    complete
+    .text start:0x021c1238 end:0x021c1264
+
+src/Combat/Overlay_17/ApplyFlag800StatusToCombatants_021c1264.cpp:
+    complete
+    .text start:0x021c1264 end:0x021c12b0
+
+src/Combat/Overlay_17/func_ov017_021c12b0.cpp:
+    complete
+    .text start:0x021c12b0 end:0x021c12fc
+
+src/Combat/Overlay_17/func_ov017_021c12fc.cpp:
+    complete
+    .text start:0x021c12fc end:0x021c1350
+
+src/Combat/Overlay_17/func_ov017_021c1350.cpp:
+    complete
+    .text start:0x021c1350 end:0x021c1394
+
+src/Combat/Overlay_17/func_ov017_021c1394.cpp:
+    complete
+    .text start:0x021c1394 end:0x021c1404
+
+src/Combat/Overlay_17/func_ov017_021c1264.cpp:
+    complete
+    .text start:0x021c1404 end:0x021c162c
+
+src/Combat/Overlay_17/func_ov017_021c162c.cpp:
+    complete
+    .text start:0x021c162c end:0x021c164c
+
+src/Combat/Overlay_17/func_ov017_021c164c.cpp:
+    complete
+    .text start:0x021c164c end:0x021c166c
+
+src/Combat/Overlay_17/func_ov017_021c166c.cpp:
+    complete
+    .text start:0x021c166c end:0x021c168c
+
+src/Combat/Overlay_17/func_ov017_021c168c.cpp:
+    complete
+    .text start:0x021c168c end:0x021c16a8
+
+src/Combat/Overlay_17/func_ov017_021c16a8.cpp:
+    complete
+    .text start:0x021c16a8 end:0x021c16cc
+
+src/Combat/Overlay_17/func_ov017_021c16cc.cpp:
+    complete
+    .text start:0x021c16cc end:0x021c178c
+
+src/Combat/Overlay_17/func_ov017_021c178c.cpp:
+    complete
+    .text start:0x021c178c end:0x021c1798
+
+src/Combat/Overlay_17/func_ov017_021c1798.cpp:
+    complete
+    .text start:0x021c1798 end:0x021c17cc
+
+src/Combat/Overlay_17/func_ov017_021c17cc.cpp:
+    complete
+    .text start:0x021c17cc end:0x021c17fc
+
+src/Combat/Overlay_17/func_ov017_021c17fc.cpp:
+    complete
+    .text start:0x021c17fc end:0x021c19e0
+
+src/Combat/Overlay_17/func_ov017_021c19e0.cpp:
+    complete
+    .text start:0x021c19e0 end:0x021c19f8
+
+src/Combat/Overlay_17/func_ov017_021c19f8.cpp:
+    complete
+    .text start:0x021c19f8 end:0x021c1a10
+
+src/Combat/Overlay_17/func_ov017_021c1a10.cpp:
+    complete
+    .text start:0x021c1a10 end:0x021c1a24
+
+src/Combat/Overlay_17/func_ov017_021c1a24.cpp:
+    complete
+    .text start:0x021c1a24 end:0x021c1a98
+
+src/Combat/Overlay_17/func_ov017_021c1a98.cpp:
+    complete
+    .text start:0x021c1a98 end:0x021c1acc
+
+src/Combat/Overlay_17/func_ov017_021c1acc.cpp:
+    complete
+    .text start:0x021c1acc end:0x021c1af0
+
+src/Combat/Overlay_17/func_ov017_021c1af0.cpp:
+    complete
+    .text start:0x021c1af0 end:0x021c1dfc
+
+src/Combat/Overlay_17/func_ov017_021c1dfc.cpp:
+    complete
+    .text start:0x021c1dfc end:0x021c1e34
+
+src/Combat/Overlay_17/func_ov017_021c1e34.cpp:
+    complete
+    .text start:0x021c1e34 end:0x021c1e40
+
+src/Combat/Overlay_17/func_ov017_021c1e40.cpp:
+    complete
+    .text start:0x021c1e40 end:0x021c1e6c
+
+src/Combat/Overlay_17/func_ov017_021c1e6c.cpp:
+    complete
+    .text start:0x021c1e6c end:0x021c235c
+
+src/Combat/Overlay_17/func_ov017_021c235c.cpp:
+    complete
+    .text start:0x021c235c end:0x021c2380
+
+src/Combat/Overlay_17/func_ov017_021c2380.cpp:
+    complete
+    .text start:0x021c2380 end:0x021c25ac
+
+src/Combat/Overlay_17/func_ov017_021c25ac.cpp:
+    complete
+    .text start:0x021c25ac end:0x021c2688
+
+src/Combat/Overlay_17/func_ov017_021c2688.cpp:
+    complete
+    .text start:0x021c2688 end:0x021c26ac
+
+src/Combat/Overlay_17/func_ov017_021c26ac.cpp:
+    complete
+    .text start:0x021c26ac end:0x021c2710
+
+src/Combat/Overlay_17/func_ov017_021c2710.cpp:
+    complete
+    .text start:0x021c2710 end:0x021c2744
+
+src/Combat/Overlay_17/func_ov017_021c2744.cpp:
+    complete
+    .text start:0x021c2744 end:0x021c2784
+
+src/Combat/Overlay_17/func_ov017_021c2784.cpp:
+    complete
+    .text start:0x021c2784 end:0x021c2b1c
+
+src/Combat/Overlay_17/func_ov017_021c2b1c.cpp:
+    complete
+    .text start:0x021c2b1c end:0x021c2b28
+
+src/Combat/Overlay_17/func_ov017_021c2b28.cpp:
+    complete
+    .text start:0x021c2b28 end:0x021c2b6c
+
+src/Combat/Overlay_17/func_ov017_021c2b6c.cpp:
+    complete
+    .text start:0x021c2b6c end:0x021c2e50
+
+src/Combat/Overlay_17/func_ov017_021c2e50.cpp:
+    complete
+    .text start:0x021c2e50 end:0x021c2ea4
+
+src/Combat/Overlay_17/func_ov017_021c2ea4.cpp:
+    complete
+    .text start:0x021c2ea4 end:0x021c2f3c
+
+src/Combat/Overlay_17/func_ov017_021c2f3c.cpp:
+    complete
+    .text start:0x021c2f3c end:0x021c30f8
+
+src/Combat/Overlay_17/func_ov017_021c30f8.cpp:
+    complete
+    .text start:0x021c30f8 end:0x021c310c
+
+src/Combat/Overlay_17/func_ov017_021c310c.cpp:
+    complete
+    .text start:0x021c310c end:0x021c316c
+
+src/Combat/Overlay_17/func_ov017_021c316c.cpp:
+    complete
+    .text start:0x021c316c end:0x021c3194
+
+src/Combat/Overlay_17/func_ov017_021c3194.cpp:
+    complete
+    .text start:0x021c3194 end:0x021c32a4
+
+src/Combat/Overlay_17/func_ov017_021c32a4.cpp:
+    complete
+    .text start:0x021c32a4 end:0x021c32b0
+
+src/Combat/Overlay_17/func_ov017_021c32b0.cpp:
+    complete
+    .text start:0x021c32b0 end:0x021c35ac
+
+src/Combat/Overlay_17/func_ov017_021c35ac.cpp:
+    complete
+    .text start:0x021c35ac end:0x021c36a0
+
+src/Combat/Overlay_17/func_ov017_021c36a0.cpp:
+    complete
+    .text start:0x021c36a0 end:0x021c37a4
+
+src/Combat/Overlay_17/func_ov017_021c37a4.cpp:
+    complete
+    .text start:0x021c37a4 end:0x021c3e18
+
+src/Combat/Overlay_17/func_ov017_021c3e18.cpp:
+    complete
+    .text start:0x021c3e18 end:0x021c3f68
+
+src/Combat/Overlay_17/func_ov017_021c3f68.cpp:
+    complete
+    .text start:0x021c3f68 end:0x021c3f70
+
+src/Combat/Overlay_17/func_ov017_021c3f70.cpp:
+    complete
+    .text start:0x021c3f70 end:0x021c3fb4
+
+src/Combat/Overlay_17/func_ov017_021c3fb4.cpp:
+    complete
+    .text start:0x021c3fb4 end:0x021c40ec
+
+src/Combat/Overlay_17/func_ov017_021c40ec.cpp:
+    complete
+    .text start:0x021c40ec end:0x021c41fc
+
+src/Combat/Overlay_17/func_ov017_021c41fc.cpp:
+    complete
+    .text start:0x021c41fc end:0x021c435c
+
+src/Combat/Overlay_17/func_ov017_021c435c.cpp:
+    complete
+    .text start:0x021c435c end:0x021c4418
+
+src/Combat/Overlay_17/EnqueueEntryBitsForCombatant_021c4418.cpp:
+    complete
+    .text start:0x021c4418 end:0x021c44d8
+
+src/Combat/Overlay_17/func_ov017_021c44d8.cpp:
+    complete
+    .text start:0x021c44d8 end:0x021c45b4
+
+src/Combat/Overlay_17/func_ov017_021c45b4.cpp:
+    complete
+    .text start:0x021c45b4 end:0x021c4618
+
+src/Combat/Overlay_17/func_ov017_021c4618.cpp:
+    complete
+    .text start:0x021c4618 end:0x021c4664
+
+src/Combat/Overlay_17/func_ov017_021c4664.cpp:
+    complete
+    .text start:0x021c4664 end:0x021c46ec
+
+src/Combat/Overlay_17/func_ov017_021c46ec.cpp:
+    complete
+    .text start:0x021c46ec end:0x021c4854
+
+src/Combat/Overlay_17/func_ov017_021c4854.cpp:
+    complete
+    .text start:0x021c4854 end:0x021c48f0
+
+src/Combat/Overlay_17/func_ov017_021c48f0.cpp:
+    complete
+    .text start:0x021c48f0 end:0x021c4fa0
+
+src/Combat/Overlay_17/func_ov017_021c4fa0.cpp:
+    complete
+    .text start:0x021c4fa0 end:0x021c51c0
+
+src/Combat/Overlay_17/func_ov017_021c51c0.cpp:
+    complete
+    .text start:0x021c51c0 end:0x021c5284
+
+src/Combat/Overlay_17/func_ov017_021c5284.cpp:
+    complete
+    .text start:0x021c5284 end:0x021c530c
+
+src/Combat/Overlay_17/func_ov017_021c530c.cpp:
+    complete
+    .text start:0x021c530c end:0x021c5a1c
+
+src/Combat/Overlay_17/func_ov017_021c5a1c.cpp:
+    complete
+    .text start:0x021c5a1c end:0x021c5a8c
+
+src/Combat/Overlay_17/func_ov017_021c5a8c.cpp:
+    complete
+    .text start:0x021c5a8c end:0x021c5b44
+
+src/Combat/Overlay_17/func_ov017_021c5b44.cpp:
+    complete
+    .text start:0x021c5b44 end:0x021c5bf8
+
+src/Combat/Overlay_17/func_ov017_021c5bf8.cpp:
+    complete
+    .text start:0x021c5bf8 end:0x021c5c5c
+
+src/Combat/Overlay_17/func_ov017_021c5c5c.cpp:
+    complete
+    .text start:0x021c5c5c end:0x021c5e28
+
+src/Combat/Overlay_17/func_ov017_021c5e28.cpp:
+    complete
+    .text start:0x021c5e28 end:0x021c5e80
+
+src/Combat/Overlay_17/func_ov017_021c5e80.cpp:
+    complete
+    .text start:0x021c5e80 end:0x021c5f00
+
+src/Combat/Overlay_17/func_ov017_021c5f00.cpp:
+    complete
+    .text start:0x021c5f00 end:0x021c5f54
+
+src/Combat/Overlay_17/func_ov017_021c5f54.cpp:
+    complete
+    .text start:0x021c5f54 end:0x021c6034
+
+src/Combat/Overlay_17/func_ov017_021c6034.cpp:
+    complete
+    .text start:0x021c6034 end:0x021c60a4
+
+src/Combat/Overlay_17/func_ov017_021c60a4.cpp:
+    complete
+    .text start:0x021c60a4 end:0x021c616c
+
+src/Combat/Overlay_17/func_ov017_021c616c.cpp:
+    complete
+    .text start:0x021c616c end:0x021c6254
+
+src/Combat/Overlay_17/func_ov017_021c6254.cpp:
+    complete
+    .text start:0x021c6254 end:0x021c62e4
+
+src/Combat/Overlay_17/func_ov017_021c62e4.cpp:
+    complete
+    .text start:0x021c62e4 end:0x021c6378
+
+src/Combat/Overlay_17/func_ov017_021c6378.cpp:
+    complete
+    .text start:0x021c6378 end:0x021c6534
+
+src/Combat/Overlay_17/func_ov017_021c6534.cpp:
+    complete
+    .text start:0x021c6534 end:0x021c66e8
+
+src/Combat/Overlay_17/func_ov017_021c66e8.cpp:
+    complete
+    .text start:0x021c66e8 end:0x021c6784
+
+src/Combat/Overlay_17/func_ov017_021c6784.cpp:
+    complete
+    .text start:0x021c6784 end:0x021c6814
+
+src/Combat/Overlay_17/func_ov017_021c6814.cpp:
+    complete
+    .text start:0x021c6814 end:0x021c68e8
+
+src/Combat/Overlay_17/func_ov017_021c68e8.cpp:
+    complete
+    .text start:0x021c68e8 end:0x021c6a9c
+
+src/Combat/Overlay_17/func_ov017_021c6a9c.cpp:
+    complete
+    .text start:0x021c6a9c end:0x021c6b04
+
+src/Combat/Overlay_17/func_ov017_021c6b04.cpp:
+    complete
+    .text start:0x021c6b04 end:0x021c6b8c
+
+src/Combat/Overlay_17/func_ov017_021c6b8c.cpp:
+    complete
+    .text start:0x021c6b8c end:0x021c6b90
+
+src/Combat/Overlay_17/func_ov017_021c6b90.cpp:
+    complete
+    .text start:0x021c6b90 end:0x021c6b94
+
+src/Combat/Overlay_17/func_ov017_021c6b94.cpp:
+    complete
+    .text start:0x021c6b94 end:0x021c6b98
+
+src/Combat/Overlay_17/func_ov017_021c6b98.cpp:
+    complete
+    .text start:0x021c6b98 end:0x021c6b9c
+
+src/Combat/Overlay_17/func_ov017_021c6b9c.cpp:
+    complete
+    .text start:0x021c6b9c end:0x021c6ba0
+
+src/Combat/Overlay_17/func_ov017_021c6ba0.cpp:
+    complete
+    .text start:0x021c6ba0 end:0x021c6ba4
+
+src/Combat/Overlay_17/func_ov017_021c6ba4.cpp:
+    complete
+    .text start:0x021c6ba4 end:0x021c6ba8
+
+src/Combat/Overlay_17/func_ov017_021c6ba8.cpp:
+    complete
+    .text start:0x021c6ba8 end:0x021c6bac
+
+src/Combat/Overlay_17/func_ov017_021c6bac.cpp:
+    complete
+    .text start:0x021c6bac end:0x021c6bb0
+
+src/Combat/Overlay_17/func_ov017_021c6bb0.cpp:
+    complete
+    .text start:0x021c6bb0 end:0x021c6bb4
+
+src/Combat/Overlay_17/func_ov017_021c6bb4.cpp:
+    complete
+    .text start:0x021c6bb4 end:0x021c6bb8
+
+src/Combat/Overlay_17/func_ov017_021c6bb8.cpp:
+    complete
+    .text start:0x021c6bb8 end:0x021c6bbc
+
+src/Combat/Overlay_17/func_ov017_021c6bbc.cpp:
+    complete
+    .text start:0x021c6bbc end:0x021c6bc0
+
+src/Combat/Overlay_17/func_ov017_021c6bc0.cpp:
+    complete
+    .text start:0x021c6bc0 end:0x021c6bc4
+
+src/Combat/Overlay_17/func_ov017_021c6bc4.cpp:
+    complete
+    .text start:0x021c6bc4 end:0x021c6bc8
+
+src/Combat/Overlay_17/func_ov017_021c6bc8.cpp:
+    complete
+    .text start:0x021c6bc8 end:0x021c6ca0
+
+src/Combat/Overlay_17/func_ov017_021c6ca0.cpp:
+    complete
+    .text start:0x021c6ca0 end:0x021c6d50
+
+src/Combat/Overlay_17/func_ov017_021c6d50.cpp:
+    complete
+    .text start:0x021c6d50 end:0x021c6ebc
+
+src/Combat/Overlay_17/func_ov017_021c6ebc.cpp:
+    complete
+    .text start:0x021c6ebc end:0x021c6ff0
+
+src/Combat/Overlay_17/func_ov017_021c6ff0.cpp:
+    complete
+    .text start:0x021c6ff0 end:0x021c70e0
+
+src/Combat/Overlay_17/func_ov017_021c70e0.cpp:
+    complete
+    .text start:0x021c70e0 end:0x021c71a4
+
+src/Combat/Overlay_17/func_ov017_021c71a4.cpp:
+    complete
+    .text start:0x021c71a4 end:0x021c7334
+
+src/Combat/Overlay_17/func_ov017_021c7334.cpp:
+    complete
+    .text start:0x021c7334 end:0x021c7484
+
+src/Combat/Overlay_17/func_ov017_021c7484.cpp:
+    complete
+    .text start:0x021c7484 end:0x021c787c
+
+src/Combat/Overlay_17/func_ov017_021c787c.cpp:
+    complete
+    .text start:0x021c787c end:0x021c7b8c
+
+src/Combat/Overlay_17/func_ov017_021c7b8c.cpp:
+    complete
+    .text start:0x021c7b8c end:0x021c7ebc
+
+src/Combat/Overlay_17/func_ov017_021c7ebc.cpp:
+    complete
+    .text start:0x021c7ebc end:0x021c812c
+
+src/Combat/Overlay_17/func_ov017_021c812c.cpp:
+    complete
+    .text start:0x021c812c end:0x021c82bc
+
+src/Combat/Overlay_17/func_ov017_021c82bc.cpp:
+    complete
+    .text start:0x021c82bc end:0x021c8398
+
+src/Combat/Overlay_17/func_ov017_021c8398.cpp:
+    complete
+    .text start:0x021c8398 end:0x021c839c
+
+src/Combat/Overlay_17/func_ov017_021c839c.cpp:
+    complete
+    .text start:0x021c839c end:0x021c83a0
+
+src/Combat/Overlay_17/func_ov017_021c83a0.cpp:
+    complete
+    .text start:0x021c83a0 end:0x021c840c
+
+src/Combat/Overlay_17/func_ov017_021c840c.cpp:
+    complete
+    .text start:0x021c840c end:0x021c8478
+
+src/Combat/Overlay_17/func_ov017_021c8478.cpp:
+    complete
+    .text start:0x021c8478 end:0x021c847c
+
+src/Combat/Overlay_17/func_ov017_021c847c.cpp:
+    complete
+    .text start:0x021c847c end:0x021c8588
+
+src/Combat/Overlay_17/func_ov017_021c8588.cpp:
+    complete
+    .text start:0x021c8588 end:0x021c8654
+
+src/Combat/Overlay_17/func_ov017_021c8654.cpp:
+    complete
+    .text start:0x021c8654 end:0x021c86f4
+
+src/Combat/Overlay_17/func_ov017_021c86f4.cpp:
+    complete
+    .text start:0x021c86f4 end:0x021c8758
+
+src/Combat/Overlay_17/func_ov017_021c8758.cpp:
+    complete
+    .text start:0x021c8758 end:0x021c88cc
+
+src/Combat/Overlay_17/func_ov017_021c88cc.cpp:
+    complete
+    .text start:0x021c88cc end:0x021c894c
+
+src/Combat/Overlay_17/func_ov017_021c894c.cpp:
+    complete
+    .text start:0x021c894c end:0x021c8ab0
+
+src/Combat/Overlay_17/func_ov017_021c8ab0.cpp:
+    complete
+    .text start:0x021c8ab0 end:0x021c8b78
+
+src/Combat/Overlay_17/func_ov017_021c8b78.cpp:
+    complete
+    .text start:0x021c8b78 end:0x021c8bac
+
+src/Combat/Overlay_17/func_ov017_021c8bac.cpp:
+    complete
+    .text start:0x021c8bac end:0x021c8c04
+
+src/Combat/Overlay_17/func_ov017_021c8c04.cpp:
+    complete
+    .text start:0x021c8c04 end:0x021c8c44
+
+src/Combat/Overlay_17/func_ov017_021c8c44.cpp:
+    complete
+    .text start:0x021c8c44 end:0x021c8e70
+
+src/Combat/Overlay_17/func_ov017_021c8e70.cpp:
+    complete
+    .text start:0x021c8e70 end:0x021c8f38
+
+src/Combat/Overlay_17/func_ov017_021c8f38.cpp:
+    complete
+    .text start:0x021c8f38 end:0x021c8f3c
+
+src/Combat/Overlay_17/func_ov017_021c8f3c.cpp:
+    complete
+    .text start:0x021c8f3c end:0x021c90b4
+
+src/Combat/Overlay_17/func_ov017_021c90b4.cpp:
+    complete
+    .text start:0x021c90b4 end:0x021c90f8
+
+src/Combat/Overlay_17/func_ov017_021c90f8.cpp:
+    complete
+    .text start:0x021c90f8 end:0x021c912c
+
+src/Combat/Overlay_17/func_ov017_021c912c.cpp:
+    complete
+    .text start:0x021c912c end:0x021c9168
+
+src/Combat/Overlay_17/func_ov017_021c9168.cpp:
+    complete
+    .text start:0x021c9168 end:0x021c91f4
+
+src/Combat/Overlay_17/func_ov017_021c91f4.cpp:
+    complete
+    .text start:0x021c91f4 end:0x021c927c
+
+src/Combat/Overlay_17/func_ov017_021c927c.cpp:
+    complete
+    .text start:0x021c927c end:0x021c9334
+
+src/Combat/Overlay_17/func_ov017_021c9334.cpp:
+    complete
+    .text start:0x021c9334 end:0x021c9400
+
+src/Combat/Overlay_17/func_ov017_021c9400.cpp:
+    complete
+    .text start:0x021c9400 end:0x021c949c
+
+src/Combat/Overlay_17/func_ov017_021c949c.cpp:
+    complete
+    .text start:0x021c949c end:0x021c9544
+
+src/Combat/Overlay_17/func_ov017_021c9544.cpp:
+    complete
+    .text start:0x021c9544 end:0x021c95b4
+
+src/Combat/Overlay_17/func_ov017_021c95b4.cpp:
+    complete
+    .text start:0x021c95b4 end:0x021c95ec
+
+src/Combat/Overlay_17/func_ov017_021c95ec.cpp:
+    complete
+    .text start:0x021c95ec end:0x021c96c0
+
+src/Combat/Overlay_17/func_ov017_021c96c0.cpp:
+    complete
+    .text start:0x021c96c0 end:0x021c98f4
+
+src/Combat/Overlay_17/func_ov017_021c98f4.cpp:
+    complete
+    .text start:0x021c98f4 end:0x021c9954
+
+src/Combat/Overlay_17/func_ov017_021c9954.cpp:
+    complete
+    .text start:0x021c9954 end:0x021c9ad4
+
+src/Combat/Overlay_17/func_ov017_021c9ad4.cpp:
+    complete
+    .text start:0x021c9ad4 end:0x021c9b04
+
+src/Combat/Overlay_17/func_ov017_021c9b04.cpp:
+    complete
+    .text start:0x021c9b04 end:0x021c9b20
+
+src/Combat/Overlay_17/func_ov017_021c9b20.cpp:
+    complete
+    .text start:0x021c9b20 end:0x021c9b58
+
+src/Combat/Overlay_17/func_ov017_021c9b58.cpp:
+    complete
+    .text start:0x021c9b58 end:0x021c9b74
+
+src/Combat/Overlay_17/func_ov017_021c9b74.cpp:
+    complete
+    .text start:0x021c9b74 end:0x021c9b90
+
+src/Combat/Overlay_17/func_ov017_021c9b90.cpp:
+    complete
+    .text start:0x021c9b90 end:0x021c9bc8
+
+src/Combat/Overlay_17/func_ov017_021c9bc8.cpp:
+    complete
+    .text start:0x021c9bc8 end:0x021c9c64
+
+src/Combat/Overlay_17/func_ov017_021c9c64.cpp:
+    complete
+    .text start:0x021c9c64 end:0x021c9cb0
+
+src/Combat/Overlay_17/func_ov017_021c9cb0.cpp:
+    complete
+    .text start:0x021c9cb0 end:0x021c9cd8
+
+src/Combat/Overlay_17/func_ov017_021c9cd8.cpp:
+    complete
+    .text start:0x021c9cd8 end:0x021c9d08
+
+src/Combat/Overlay_17/func_ov017_021c9d08.cpp:
+    complete
+    .text start:0x021c9d08 end:0x021c9d2c
+
+src/Combat/Overlay_17/func_ov017_021c9d2c.cpp:
+    complete
+    .text start:0x021c9d2c end:0x021c9e00
+
+src/Combat/Overlay_17/func_ov017_021c9e00.cpp:
+    complete
+    .text start:0x021c9e00 end:0x021c9f18
+
+src/Combat/Overlay_17/func_ov017_021c9f18.cpp:
+    complete
+    .text start:0x021c9f18 end:0x021ca174
+
+src/Combat/Overlay_17/func_ov017_021ca174.cpp:
+    complete
+    .text start:0x021ca174 end:0x021ca1a4
+
+src/Combat/Overlay_17/func_ov017_021ca1a4.cpp:
+    complete
+    .text start:0x021ca1a4 end:0x021ca2a0
+
+src/Combat/Overlay_17/func_ov017_021ca2a0.cpp:
+    complete
+    .text start:0x021ca2a0 end:0x021ca2d8
+
+src/Combat/Overlay_17/func_ov017_021ca2d8.cpp:
+    complete
+    .text start:0x021ca2d8 end:0x021ca2f8
+
+src/Combat/Overlay_17/func_ov017_021ca2f8.cpp:
+    complete
+    .text start:0x021ca2f8 end:0x021ca358
+
+src/Combat/Overlay_17/func_ov017_021ca358.cpp:
+    complete
+    .text start:0x021ca358 end:0x021ca3c4
+
+src/Combat/Overlay_17/func_ov017_021ca3c4.cpp:
+    complete
+    .text start:0x021ca3c4 end:0x021ca4a8
+
+src/Combat/Overlay_17/func_ov017_021ca4a8.cpp:
+    complete
+    .text start:0x021ca4a8 end:0x021ca534
+
+src/Combat/Overlay_17/func_ov017_021ca534.cpp:
+    complete
+    .text start:0x021ca534 end:0x021ca6dc
+
+src/Combat/Overlay_17/func_ov017_021ca6dc.cpp:
+    complete
+    .text start:0x021ca6dc end:0x021ca81c
+
+src/Combat/Overlay_17/func_ov017_021ca81c.cpp:
+    complete
+    .text start:0x021ca81c end:0x021ca918
+
+src/Combat/Overlay_17/func_ov017_021ca918.cpp:
+    complete
+    .text start:0x021ca918 end:0x021ca9bc
+
+src/Combat/Overlay_17/func_ov017_021ca9bc.cpp:
+    complete
+    .text start:0x021ca9bc end:0x021cac7c
+
+src/Combat/Overlay_17/func_ov017_021cac7c.cpp:
+    complete
+    .text start:0x021cac7c end:0x021caea8
+
+src/Combat/Overlay_17/func_ov017_021caea8.cpp:
+    complete
+    .text start:0x021caea8 end:0x021cb2f4
+
+src/Combat/Overlay_17/func_ov017_021cb2f4.cpp:
+    complete
+    .text start:0x021cb2f4 end:0x021cb5f8
+
+src/Combat/Overlay_17/func_ov017_021cb5f8.cpp:
+    complete
+    .text start:0x021cb5f8 end:0x021cb974
+
+src/Combat/Overlay_17/func_ov017_021cb974.cpp:
+    complete
+    .text start:0x021cb974 end:0x021cbbd0
+
+src/Combat/Overlay_17/func_ov017_021cbbd0.cpp:
+    complete
+    .text start:0x021cbbd0 end:0x021cbc0c
+
+src/Combat/Overlay_17/func_ov017_021cbc0c.cpp:
+    complete
+    .text start:0x021cbc0c end:0x021cbc48
+
+src/Combat/Overlay_17/func_ov017_021cbc48.cpp:
+    complete
+    .text start:0x021cbc48 end:0x021cbcc0
+
+src/Combat/Overlay_17/func_ov017_021cbcc0.cpp:
+    complete
+    .text start:0x021cbcc0 end:0x021cbdcc
+
+src/Combat/Overlay_17/func_ov017_021cbdcc.cpp:
+    complete
+    .text start:0x021cbdcc end:0x021cbe50
+
+src/Combat/Overlay_17/func_ov017_021cbe50.cpp:
+    complete
+    .text start:0x021cbe50 end:0x021cbeb0
+
+src/Combat/Overlay_17/func_ov017_021cbeb0.cpp:
+    complete
+    .text start:0x021cbeb0 end:0x021cbeec
+
+src/Combat/Overlay_17/func_ov017_021cbeec.cpp:
+    complete
+    .text start:0x021cbeec end:0x021cbf18
+
+src/Combat/Overlay_17/func_ov017_021cbf18.cpp:
+    complete
+    .text start:0x021cbf18 end:0x021cbf54
+
+src/Combat/Overlay_17/func_ov017_021cbf54.cpp:
+    complete
+    .text start:0x021cbf54 end:0x021cbfb8
+
+src/Combat/Overlay_17/func_ov017_021cbfb8.cpp:
+    complete
+    .text start:0x021cbfb8 end:0x021cbff4
+
+src/Combat/Overlay_17/func_ov017_021cbff4.cpp:
+    complete
+    .text start:0x021cbff4 end:0x021cc050
+
+src/Combat/Overlay_17/func_ov017_021cc050.cpp:
+    complete
+    .text start:0x021cc050 end:0x021cc080
+
+src/Combat/Overlay_17/func_ov017_021cc080.cpp:
+    complete
+    .text start:0x021cc080 end:0x021cc0cc
+
+src/Combat/Overlay_17/func_ov017_021cc0cc.cpp:
+    complete
+    .text start:0x021cc0cc end:0x021cc148
+
+src/Combat/Overlay_17/func_ov017_021cc148.cpp:
+    complete
+    .text start:0x021cc148 end:0x021cc198
+
+src/Combat/Overlay_17/func_ov017_021cc198.cpp:
+    complete
+    .text start:0x021cc198 end:0x021cc1d8
+
+src/Combat/Overlay_17/func_ov017_021cc1d8.cpp:
+    complete
+    .text start:0x021cc1d8 end:0x021cc1f8
+
+src/Combat/Overlay_17/func_ov017_021cc1f8.cpp:
+    complete
+    .text start:0x021cc1f8 end:0x021cc26c
+
+src/Combat/Overlay_17/func_ov017_021cc26c.cpp:
+    complete
+    .text start:0x021cc26c end:0x021cc2f0
+
+src/Combat/Overlay_17/func_ov017_021cc2f0.cpp:
+    complete
+    .text start:0x021cc2f0 end:0x021cc320
+
+src/Combat/Overlay_17/func_ov017_021cc320.cpp:
+    complete
+    .text start:0x021cc320 end:0x021cc340
+
+src/Combat/Overlay_17/func_ov017_021cc340.cpp:
+    complete
+    .text start:0x021cc340 end:0x021cc388
+
+src/Combat/Overlay_17/func_ov017_021cc388.cpp:
+    complete
+    .text start:0x021cc388 end:0x021cc4b8
+
+src/Combat/Overlay_17/func_ov017_021cc4b8.cpp:
+    complete
+    .text start:0x021cc4b8 end:0x021cc4f8
+
+src/Combat/Overlay_17/func_ov017_021c4418.cpp:
+    complete
+    .text start:0x021cc4f8 end:0x021cc68c
+
+src/Combat/Overlay_17/func_ov017_021cc68c.cpp:
+    complete
+    .text start:0x021cc68c end:0x021cc6c4
+
+src/Combat/Overlay_17/func_ov017_021cc6c4.cpp:
+    complete
+    .text start:0x021cc6c4 end:0x021cc730
+
+src/Combat/Overlay_17/func_ov017_021cc730.cpp:
+    complete
+    .text start:0x021cc730 end:0x021cc830
+
+src/Combat/Overlay_17/func_ov017_021cc830.cpp:
+    complete
+    .text start:0x021cc830 end:0x021cc97c
+
+src/Combat/Overlay_17/func_ov017_021cc97c.cpp:
+    complete
+    .text start:0x021cc97c end:0x021cca00
+
+src/Combat/Overlay_17/func_ov017_021cca00.cpp:
+    complete
+    .text start:0x021cca00 end:0x021cca5c
+
+src/Combat/Overlay_17/func_ov017_021cca5c.cpp:
+    complete
+    .text start:0x021cca5c end:0x021ccaf8
+
+src/Combat/Overlay_17/func_ov017_021ccaf8.cpp:
+    complete
+    .text start:0x021ccaf8 end:0x021ccb58
+
+src/Combat/Overlay_17/func_ov017_021ccb58.cpp:
+    complete
+    .text start:0x021ccb58 end:0x021ccbdc
+
+src/Combat/Overlay_17/func_ov017_021ccbdc.cpp:
+    complete
+    .text start:0x021ccbdc end:0x021ccc34
+
+src/Combat/Overlay_17/func_ov017_021ccc34.cpp:
+    complete
+    .text start:0x021ccc34 end:0x021ccd10
+
+src/Combat/Overlay_17/func_ov017_021ccd10.cpp:
+    complete
+    .text start:0x021ccd10 end:0x021ccdac
+
+src/Combat/Overlay_17/func_ov017_021ccdac.cpp:
+    complete
+    .text start:0x021ccdac end:0x021ccea4
+
+src/Combat/Overlay_17/func_ov017_021ccea4.cpp:
+    complete
+    .text start:0x021ccea4 end:0x021ccf70
+
+src/Combat/Overlay_17/func_ov017_021ccf70.cpp:
+    complete
+    .text start:0x021ccf70 end:0x021ccfd0
+
+src/Combat/Overlay_17/func_ov017_021ccfd0.cpp:
+    complete
+    .text start:0x021ccfd0 end:0x021cd0d8
+
+src/Combat/Overlay_17/func_ov017_021cd0d8.cpp:
+    complete
+    .text start:0x021cd0d8 end:0x021cd1ac
+
+src/Combat/Overlay_17/func_ov017_021cd1ac.cpp:
+    complete
+    .text start:0x021cd1ac end:0x021cd218
+
+src/Combat/Overlay_17/func_ov017_021cd218.cpp:
+    complete
+    .text start:0x021cd218 end:0x021cd2dc
+
+src/Combat/Overlay_17/func_ov017_021cd2dc.cpp:
+    complete
+    .text start:0x021cd2dc end:0x021cd35c
+
+src/Combat/Overlay_17/func_ov017_021cd35c.cpp:
+    complete
+    .text start:0x021cd35c end:0x021cd424
+
+src/Combat/Overlay_17/func_ov017_021cd424.cpp:
+    complete
+    .text start:0x021cd424 end:0x021cd4c8
+
+src/Combat/Overlay_17/func_ov017_021cd4c8.cpp:
+    complete
+    .text start:0x021cd4c8 end:0x021cd510
+
+src/Combat/Overlay_17/func_ov017_021cd510.cpp:
+    complete
+    .text start:0x021cd510 end:0x021cd590
+
+src/Combat/Overlay_17/func_ov017_021cd590.cpp:
+    complete
+    .text start:0x021cd590 end:0x021cd608
+
+src/Combat/Overlay_17/func_ov017_021cd608.cpp:
+    complete
+    .text start:0x021cd608 end:0x021cd6d8
+
+src/Combat/Overlay_17/func_ov017_021cd6d8.cpp:
+    complete
+    .text start:0x021cd6d8 end:0x021cd748
+
+src/Combat/Overlay_17/func_ov017_021cd748.cpp:
+    complete
+    .text start:0x021cd748 end:0x021cd9e8
+
+src/Combat/Overlay_17/func_ov017_021cd9e8.cpp:
+    complete
+    .text start:0x021cd9e8 end:0x021cda9c
+
+src/Combat/Overlay_17/func_ov017_021cda9c.cpp:
+    complete
+    .text start:0x021cda9c end:0x021cdaa0
+
+src/Combat/Overlay_17/func_ov017_021cdaa0.cpp:
+    complete
+    .text start:0x021cdaa0 end:0x021cdae4
+
+src/Combat/Overlay_17/func_ov017_021cdae4.cpp:
+    complete
+    .text start:0x021cdae4 end:0x021cdb00
+
+src/Combat/Overlay_17/func_ov017_021cdb00.cpp:
+    complete
+    .text start:0x021cdb00 end:0x021cdb4c
+
+src/Combat/Overlay_17/func_ov017_021cdb4c.cpp:
+    complete
+    .text start:0x021cdb4c end:0x021cdc24
+
+src/Combat/Overlay_17/func_ov017_021cdc24.cpp:
+    complete
+    .text start:0x021cdc24 end:0x021cdccc
+
+src/Combat/Overlay_17/func_ov017_021cdccc.cpp:
+    complete
+    .text start:0x021cdccc end:0x021cdd30
+
+src/Combat/Overlay_17/func_ov017_021cdd30.cpp:
+    complete
+    .text start:0x021cdd30 end:0x021cdd70
+
+src/Combat/Overlay_17/func_ov017_021cdd70.cpp:
+    complete
+    .text start:0x021cdd70 end:0x021cddd4
+
+src/Combat/Overlay_17/func_ov017_021cddd4.cpp:
+    complete
+    .text start:0x021cddd4 end:0x021cdf80
+
+src/Combat/Overlay_17/func_ov017_021cdf80.cpp:
+    complete
+    .text start:0x021cdf80 end:0x021ce014
+
+src/Combat/Overlay_17/func_ov017_021ce014.cpp:
+    complete
+    .text start:0x021ce014 end:0x021ce054
+
+src/Combat/Overlay_17/func_ov017_021ce054.cpp:
+    complete
+    .text start:0x021ce054 end:0x021ce110
+
+src/Combat/Overlay_17/func_ov017_021ce110.cpp:
+    complete
+    .text start:0x021ce110 end:0x021ce174
+
+src/Combat/Overlay_17/func_ov017_021ce174.cpp:
+    complete
+    .text start:0x021ce174 end:0x021ce298
+
+src/Combat/Overlay_17/func_ov017_021ce298.cpp:
+    complete
+    .text start:0x021ce298 end:0x021ce29c
+
+src/Combat/Overlay_17/func_ov017_021ce29c.cpp:
+    complete
+    .text start:0x021ce29c end:0x021ce2fc
+
+src/Combat/Overlay_17/func_ov017_021ce2fc.cpp:
+    complete
+    .text start:0x021ce2fc end:0x021ce32c
+
+src/Combat/Overlay_17/func_ov017_021ce32c.cpp:
+    complete
+    .text start:0x021ce32c end:0x021ce3ac
+
+src/Combat/Overlay_17/func_ov017_021ce3ac.cpp:
+    complete
+    .text start:0x021ce3ac end:0x021ce400
+
+src/Combat/Overlay_17/func_ov017_021ce400.cpp:
+    complete
+    .text start:0x021ce400 end:0x021ce458
+
+src/Combat/Overlay_17/func_ov017_021ce458.cpp:
+    complete
+    .text start:0x021ce458 end:0x021ce494
+
+src/Combat/Overlay_17/func_ov017_021ce494.cpp:
+    complete
+    .text start:0x021ce494 end:0x021ce4e0
+
+src/Combat/Overlay_17/func_ov017_021ce4e0.cpp:
+    complete
+    .text start:0x021ce4e0 end:0x021ce524
+
+src/Combat/Overlay_17/func_ov017_021ce524.cpp:
+    complete
+    .text start:0x021ce524 end:0x021ce5b4
+
+src/Combat/Overlay_17/func_ov017_021ce5b4.cpp:
+    complete
+    .text start:0x021ce5b4 end:0x021ce614
+
+src/Combat/Overlay_17/func_ov017_021ce614.cpp:
+    complete
+    .text start:0x021ce614 end:0x021ce658
+
+src/Combat/Overlay_17/func_ov017_021ce658.cpp:
+    complete
+    .text start:0x021ce658 end:0x021ce700
+
+src/Combat/Overlay_17/func_ov017_021ce700.cpp:
+    complete
+    .text start:0x021ce700 end:0x021ce704
+
+src/Combat/Overlay_17/func_ov017_021ce704.cpp:
+    complete
+    .text start:0x021ce704 end:0x021ce8ac
+
+src/Combat/Overlay_17/func_ov017_021ce8ac.cpp:
+    complete
+    .text start:0x021ce8ac end:0x021cea2c
+
+src/Combat/Overlay_17/func_ov017_021cea2c.cpp:
+    complete
+    .text start:0x021cea2c end:0x021cea30
+
+src/Combat/Overlay_17/func_ov017_021cea30.cpp:
+    complete
+    .text start:0x021cea30 end:0x021cea34
+
+src/Combat/Overlay_17/func_ov017_021cea34.cpp:
+    complete
+    .text start:0x021cea34 end:0x021cea64
+
+src/Combat/Overlay_17/func_ov017_021cea64.cpp:
+    complete
+    .text start:0x021cea64 end:0x021cea8c
+
+src/Combat/Overlay_17/func_ov017_021cea8c.cpp:
+    complete
+    .text start:0x021cea8c end:0x021ceab4
+
+src/Combat/Overlay_17/func_ov017_021ceab4.cpp:
+    complete
+    .text start:0x021ceab4 end:0x021ceae4
+
+src/Combat/Overlay_17/func_ov017_021ceae4.cpp:
+    complete
+    .text start:0x021ceae4 end:0x021ceb28
+
+src/Combat/Overlay_17/func_ov017_021ceb28.cpp:
+    complete
+    .text start:0x021ceb28 end:0x021cebcc
+
+src/Combat/Overlay_17/func_ov017_021cebcc.cpp:
+    complete
+    .text start:0x021cebcc end:0x021cec70
+
+src/Combat/Overlay_17/func_ov017_021cec70.cpp:
+    complete
+    .text start:0x021cec70 end:0x021ced48
+
+src/Combat/Overlay_17/func_ov017_021ced48.cpp:
+    complete
+    .text start:0x021ced48 end:0x021ced84
+
+src/Combat/Overlay_17/func_ov017_021ced84.cpp:
+    complete
+    .text start:0x021ced84 end:0x021cedf4
+
+src/Combat/Overlay_17/func_ov017_021cedf4.cpp:
+    complete
+    .text start:0x021cedf4 end:0x021cee34
+
+src/Combat/Overlay_17/func_ov017_021cee34.cpp:
+    complete
+    .text start:0x021cee34 end:0x021cee78
+
+src/Combat/Overlay_17/func_ov017_021cee78.cpp:
+    complete
+    .text start:0x021cee78 end:0x021ceee0
+
+src/Combat/Overlay_17/func_ov017_021ceee0.cpp:
+    complete
+    .text start:0x021ceee0 end:0x021cefe0
+
+src/Combat/Overlay_17/func_ov017_021cefe0.cpp:
+    complete
+    .text start:0x021cefe0 end:0x021cf024
+
+src/Combat/Overlay_17/func_ov017_021cf024.cpp:
+    complete
+    .text start:0x021cf024 end:0x021cf078
+
+src/Combat/Overlay_17/func_ov017_021cf078.cpp:
+    complete
+    .text start:0x021cf078 end:0x021cf234
+
+src/Combat/Overlay_17/func_ov017_021cf234.cpp:
+    complete
+    .text start:0x021cf234 end:0x021cf3c0
+
+src/Combat/Overlay_17/func_ov017_021cf3c0.cpp:
+    complete
+    .text start:0x021cf3c0 end:0x021cf448
+
+src/Combat/Overlay_17/func_ov017_021cf448.cpp:
+    complete
+    .text start:0x021cf448 end:0x021cf4b0
+
+src/Combat/Overlay_17/func_ov017_021cf4b0.cpp:
+    complete
+    .text start:0x021cf4b0 end:0x021cf4e8
+
+src/Combat/Overlay_17/func_ov017_021cf4e8.cpp:
+    complete
+    .text start:0x021cf4e8 end:0x021cf594
+
+src/Combat/Overlay_17/func_ov017_021cf594.cpp:
+    complete
+    .text start:0x021cf594 end:0x021cf5d4
+
+src/Combat/Overlay_17/func_ov017_021cf5d4.cpp:
+    complete
+    .text start:0x021cf5d4 end:0x021cf650
+
+src/Combat/Overlay_17/func_ov017_021cf650.cpp:
+    complete
+    .text start:0x021cf650 end:0x021cf694
+
+src/Combat/Overlay_17/func_ov017_021cf694.cpp:
+    complete
+    .text start:0x021cf694 end:0x021cf704
+
+src/Combat/Overlay_17/func_ov017_021cf704.cpp:
+    complete
+    .text start:0x021cf704 end:0x021cf730
+
+src/Combat/Overlay_17/func_ov017_021cf730.cpp:
+    complete
+    .text start:0x021cf730 end:0x021cf86c
+
+src/Combat/Overlay_17/func_ov017_021cf86c.cpp:
+    complete
+    .text start:0x021cf86c end:0x021cfabc
+
+src/Combat/Overlay_17/func_ov017_021cfabc.cpp:
+    complete
+    .text start:0x021cfabc end:0x021cfb0c
+
+src/Combat/Overlay_17/func_ov017_021cfb0c.cpp:
+    complete
+    .text start:0x021cfb0c end:0x021cfc74
+
+src/Combat/Overlay_17/func_ov017_021cfc74.cpp:
+    complete
+    .text start:0x021cfc74 end:0x021cfcb4
+
+src/Combat/Overlay_17/func_ov017_021cfcb4.cpp:
+    complete
+    .text start:0x021cfcb4 end:0x021cfcec
+
+src/Combat/Overlay_17/func_ov017_021cfcec.cpp:
+    complete
+    .text start:0x021cfcec end:0x021cfd2c
+
+src/Combat/Overlay_17/func_ov017_021cfd2c.cpp:
+    complete
+    .text start:0x021cfd2c end:0x021cfd5c
+
+src/Combat/Overlay_17/func_ov017_021cfd5c.cpp:
+    complete
+    .text start:0x021cfd5c end:0x021cfda0
+
+src/Combat/Overlay_17/func_ov017_021cfda0.cpp:
+    complete
+    .text start:0x021cfda0 end:0x021cfde0
+
+src/Combat/Overlay_17/func_ov017_021cfde0.cpp:
+    complete
+    .text start:0x021cfde0 end:0x021cfe24
+
+src/Combat/Overlay_17/func_ov017_021cfe24.cpp:
+    complete
+    .text start:0x021cfe24 end:0x021cfe40
+
+src/Combat/Overlay_17/func_ov017_021cfe40.cpp:
+    complete
+    .text start:0x021cfe40 end:0x021cfe84
+
+src/Combat/Overlay_17/func_ov017_021cfe84.cpp:
+    complete
+    .text start:0x021cfe84 end:0x021cfed0
+
+src/Combat/Overlay_17/func_ov017_021cfed0.cpp:
+    complete
+    .text start:0x021cfed0 end:0x021cff0c
+
+src/Combat/Overlay_17/func_ov017_021cff0c.cpp:
+    complete
+    .text start:0x021cff0c end:0x021cff8c
+
+src/Combat/Overlay_17/func_ov017_021cff8c.cpp:
+    complete
+    .text start:0x021cff8c end:0x021d00c8
+
+src/Combat/Overlay_17/func_ov017_021d00c8.cpp:
+    complete
+    .text start:0x021d00c8 end:0x021d0164
+
+src/Combat/Overlay_17/func_ov017_021d0164.cpp:
+    complete
+    .text start:0x021d0164 end:0x021d0198
+
+src/Combat/Overlay_17/func_ov017_021d0198.cpp:
+    complete
+    .text start:0x021d0198 end:0x021d01e4
+
+src/Combat/Overlay_17/func_ov017_021d01e4.cpp:
+    complete
+    .text start:0x021d01e4 end:0x021d0358
+
+src/Combat/Overlay_17/func_ov017_021d0358.cpp:
+    complete
+    .text start:0x021d0358 end:0x021d035c
+
+src/Combat/Overlay_17/func_ov017_021d035c.cpp:
+    complete
+    .text start:0x021d035c end:0x021d03a0
+
+src/Combat/Overlay_17/func_ov017_021d03a0.cpp:
+    complete
+    .text start:0x021d03a0 end:0x021d0490
+
+src/Combat/Overlay_17/func_ov017_021d0490.cpp:
+    complete
+    .text start:0x021d0490 end:0x021d069c
+
+src/Combat/Overlay_17/func_ov017_021d069c.cpp:
+    complete
+    .text start:0x021d069c end:0x021d0798
+
+src/Combat/Overlay_17/func_ov017_021d0798.cpp:
+    complete
+    .text start:0x021d0798 end:0x021d079c
+
+src/Combat/Overlay_17/func_ov017_021d079c.cpp:
+    complete
+    .text start:0x021d079c end:0x021d0808
+
+src/Combat/Overlay_17/func_ov017_021d0808.cpp:
+    complete
+    .text start:0x021d0808 end:0x021d0860
+
+src/Combat/Overlay_17/func_ov017_021d0860.cpp:
+    complete
+    .text start:0x021d0860 end:0x021d08cc
+
+src/Combat/Overlay_17/func_ov017_021d08cc.cpp:
+    complete
+    .text start:0x021d08cc end:0x021d0924
+
+src/Combat/Overlay_17/func_ov017_021d0924.cpp:
+    complete
+    .text start:0x021d0924 end:0x021d097c
+
+src/Combat/Overlay_17/func_ov017_021d097c.cpp:
+    complete
+    .text start:0x021d097c end:0x021d09c4
+
+src/Combat/Overlay_17/func_ov017_021d09c4.cpp:
+    complete
+    .text start:0x021d09c4 end:0x021d09c8
+
+src/Combat/Overlay_17/func_ov017_021d09c8.cpp:
+    complete
+    .text start:0x021d09c8 end:0x021d09cc
+
+src/Combat/Overlay_17/func_ov017_021d09cc.cpp:
+    complete
+    .text start:0x021d09cc end:0x021d0a18
+
+src/Combat/Overlay_17/func_ov017_021d0a18.cpp:
+    complete
+    .text start:0x021d0a18 end:0x021d0aa8
+
+src/Combat/Overlay_17/func_ov017_021d0aa8.cpp:
+    complete
+    .text start:0x021d0aa8 end:0x021d0ae4
+
+src/Combat/Overlay_17/func_ov017_021d0ae4.cpp:
+    complete
+    .text start:0x021d0ae4 end:0x021d0b30
+
+src/Combat/Overlay_17/func_ov017_021d0b30.cpp:
+    complete
+    .text start:0x021d0b30 end:0x021d0bd4
+
+src/Combat/Overlay_17/func_ov017_021d0bd4.cpp:
+    complete
+    .text start:0x021d0bd4 end:0x021d0d58
+
+src/Combat/Overlay_17/func_ov017_021d0d58.cpp:
+    complete
+    .text start:0x021d0d58 end:0x021d0d9c
+
+src/Combat/Overlay_17/func_ov017_021d0d9c.cpp:
+    complete
+    .text start:0x021d0d9c end:0x021d0dbc
+
+src/Combat/Overlay_17/func_ov017_021d0dbc.cpp:
+    complete
+    .text start:0x021d0dbc end:0x021d0e00
+
+src/Combat/Overlay_17/func_ov017_021d0e00.cpp:
+    complete
+    .text start:0x021d0e00 end:0x021d0e64
+
+src/Combat/Overlay_17/func_ov017_021d0e64.cpp:
+    complete
+    .text start:0x021d0e64 end:0x021d0ef8
+
+src/Combat/Overlay_17/func_ov017_021d0ef8.cpp:
+    complete
+    .text start:0x021d0ef8 end:0x021d0f94
+
+src/Combat/Overlay_17/func_ov017_021d0f94.cpp:
+    complete
+    .text start:0x021d0f94 end:0x021d1010
+
+src/Combat/Overlay_17/func_ov017_021d1010.cpp:
+    complete
+    .text start:0x021d1010 end:0x021d1014
+
+src/Combat/Overlay_17/func_ov017_021d1014.cpp:
+    complete
+    .text start:0x021d1014 end:0x021d1078
+
+src/Combat/Overlay_17/func_ov017_021d1078.cpp:
+    complete
+    .text start:0x021d1078 end:0x021d1118
+
+src/Combat/Overlay_17/func_ov017_021d1118.cpp:
+    complete
+    .text start:0x021d1118 end:0x021d15b0
+
+src/Combat/Overlay_17/func_ov017_021d15b0.cpp:
+    complete
+    .text start:0x021d15b0 end:0x021d1810
+
+src/Combat/Overlay_17/func_ov017_021d1810.cpp:
+    complete
+    .text start:0x021d1810 end:0x021d1854
+
+src/Combat/Overlay_17/func_ov017_021d1854.cpp:
+    complete
+    .text start:0x021d1854 end:0x021d1874
+
+src/Combat/Overlay_17/func_ov017_021d1874.cpp:
+    complete
+    .text start:0x021d1874 end:0x021d18d8
+
+src/Combat/Overlay_17/func_ov017_021d18d8.cpp:
+    complete
+    .text start:0x021d18d8 end:0x021d196c
+
+src/Combat/Overlay_17/func_ov017_021d196c.cpp:
+    complete
+    .text start:0x021d196c end:0x021d19b0
+
+src/Combat/Overlay_17/func_ov017_021d19b0.cpp:
+    complete
+    .text start:0x021d19b0 end:0x021d1a18
+
+src/Combat/Overlay_17/func_ov017_021d1a18.cpp:
+    complete
+    .text start:0x021d1a18 end:0x021d1b10
+
+src/Combat/Overlay_17/func_ov017_021d1b10.cpp:
+    complete
+    .text start:0x021d1b10 end:0x021d1c2c
+
+src/Combat/Overlay_17/func_ov017_021d1c2c.cpp:
+    complete
+    .text start:0x021d1c2c end:0x021d1c84
+
+src/Combat/Overlay_17/func_ov017_021d1c84.cpp:
+    complete
+    .text start:0x021d1c84 end:0x021d1cb8
+
+src/Combat/Overlay_17/func_ov017_021d1cb8.cpp:
+    complete
+    .text start:0x021d1cb8 end:0x021d1d00
+
+src/Combat/Overlay_17/func_ov017_021d1d00.cpp:
+    complete
+    .text start:0x021d1d00 end:0x021d1dc0
+
+src/Combat/Overlay_17/func_ov017_021d1dc0.cpp:
+    complete
+    .text start:0x021d1dc0 end:0x021d1e50
+
+src/Combat/Overlay_17/func_ov017_021d1e50.cpp:
+    complete
+    .text start:0x021d1e50 end:0x021d2184
+
+src/Combat/Overlay_17/func_ov017_021d2184.cpp:
+    complete
+    .text start:0x021d2184 end:0x021d2278
+
+src/Combat/Overlay_17/func_ov017_021d2278.cpp:
+    complete
+    .text start:0x021d2278 end:0x021d22d4
+
+src/Combat/Overlay_17/func_ov017_021d22d4.cpp:
+    complete
+    .text start:0x021d22d4 end:0x021d2368
+
+src/Combat/Overlay_17/func_ov017_021d2368.cpp:
+    complete
+    .text start:0x021d2368 end:0x021d23bc
+
+src/Combat/Overlay_17/func_ov017_021d23bc.cpp:
+    complete
+    .text start:0x021d23bc end:0x021d23ec
+
+src/Combat/Overlay_17/func_ov017_021d23ec.cpp:
+    complete
+    .text start:0x021d23ec end:0x021d2400
+
+src/Combat/Overlay_17/func_ov017_021d2400.cpp:
+    complete
+    .text start:0x021d2400 end:0x021d2428
+
+src/Combat/Overlay_17/func_ov017_021d2428.cpp:
+    complete
+    .text start:0x021d2428 end:0x021d243c
+
+src/Combat/Overlay_17/func_ov017_021d243c.cpp:
+    complete
+    .text start:0x021d243c end:0x021d246c
+
+src/Combat/Overlay_17/func_ov017_021d246c.cpp:
+    complete
+    .text start:0x021d246c end:0x021d24a4
+
+src/Combat/Overlay_17/func_ov017_021d24a4.cpp:
+    complete
+    .text start:0x021d24a4 end:0x021d24a8
+
+src/Combat/Overlay_17/func_ov017_021d24a8.cpp:
+    complete
+    .text start:0x021d24a8 end:0x021d24f0
+
+src/Combat/Overlay_17/func_ov017_021d24f0.cpp:
+    complete
+    .text start:0x021d24f0 end:0x021d257c
+
+src/Combat/Overlay_17/func_ov017_021d257c.cpp:
+    complete
+    .text start:0x021d257c end:0x021d25b8
+
+src/Combat/Overlay_17/func_ov017_021d25b8.cpp:
+    complete
+    .text start:0x021d25b8 end:0x021d25f4
+
+src/Combat/Overlay_17/func_ov017_021d25f4.cpp:
+    complete
+    .text start:0x021d25f4 end:0x021d26a4
+
+src/Combat/Overlay_17/func_ov017_021d26a4.cpp:
+    complete
+    .text start:0x021d26a4 end:0x021d2738
+
+src/Combat/Overlay_17/func_ov017_021d2738.cpp:
+    complete
+    .text start:0x021d2738 end:0x021d2774
+
+src/Combat/Overlay_17/func_ov017_021d2774.cpp:
+    complete
+    .text start:0x021d2774 end:0x021d27a0
+
+src/Combat/Overlay_17/func_ov017_021d27a0.cpp:
+    complete
+    .text start:0x021d27a0 end:0x021d27e4
+
+src/Combat/Overlay_17/func_ov017_021d27e4.cpp:
+    complete
+    .text start:0x021d27e4 end:0x021d2ad0
+
+src/Combat/Overlay_17/func_ov017_021d2ad0.cpp:
+    complete
+    .text start:0x021d2ad0 end:0x021d2b24
+
+src/Combat/Overlay_17/func_ov017_021d2b24.cpp:
+    complete
+    .text start:0x021d2b24 end:0x021d2c34
+
+src/Combat/Overlay_17/func_ov017_021d2c34.cpp:
+    complete
+    .text start:0x021d2c34 end:0x021d2c78
+
+src/Combat/Overlay_17/func_ov017_021d2c78.cpp:
+    complete
+    .text start:0x021d2c78 end:0x021d2cc0
+
+src/Combat/Overlay_17/func_ov017_021d2cc0.cpp:
+    complete
+    .text start:0x021d2cc0 end:0x021d2d00
+
+src/Combat/Overlay_17/func_ov017_021d2d00.cpp:
+    complete
+    .text start:0x021d2d00 end:0x021d2d64
+
+src/Combat/Overlay_17/func_ov017_021d2d64.cpp:
+    complete
+    .text start:0x021d2d64 end:0x021d35f8
+
+src/Combat/Overlay_17/func_ov017_021d35f8.cpp:
+    complete
+    .text start:0x021d35f8 end:0x021d360c
+
+src/Combat/Overlay_17/func_ov017_021d360c.cpp:
+    complete
+    .text start:0x021d360c end:0x021d36b4
+
+src/Combat/Overlay_17/func_ov017_021d36b4.cpp:
+    complete
+    .text start:0x021d36b4 end:0x021d38f8
+
+src/Combat/Overlay_17/func_ov017_021d38f8.cpp:
+    complete
+    .text start:0x021d38f8 end:0x021d3950
+
+src/Combat/Overlay_17/func_ov017_021d3950.cpp:
+    complete
+    .text start:0x021d3950 end:0x021d3aa4
+
+src/Combat/Overlay_17/func_ov017_021d3aa4.cpp:
+    complete
+    .text start:0x021d3aa4 end:0x021d3bbc
+
+src/Combat/Overlay_17/func_ov017_021d3bbc.cpp:
+    complete
+    .text start:0x021d3bbc end:0x021d3c08
+
+src/Combat/Overlay_17/func_ov017_021d3c08.cpp:
+    complete
+    .text start:0x021d3c08 end:0x021d3d40
+
+src/Combat/Overlay_17/func_ov017_021d3d40.cpp:
+    complete
+    .text start:0x021d3d40 end:0x021d3dcc
+
+src/Combat/Overlay_17/func_ov017_021d3dcc.cpp:
+    complete
+    .text start:0x021d3dcc end:0x021d3e3c
+
+src/Combat/Overlay_17/func_ov017_021d3e3c.cpp:
+    complete
+    .text start:0x021d3e3c end:0x021d3e7c
+
+src/Combat/Overlay_17/func_ov017_021d3e7c.cpp:
+    complete
+    .text start:0x021d3e7c end:0x021d3eb4
+
+src/Combat/Overlay_17/func_ov017_021d3eb4.cpp:
+    complete
+    .text start:0x021d3eb4 end:0x021d3ec8
+
+src/Combat/Overlay_17/func_ov017_021d3ec8.cpp:
+    complete
+    .text start:0x021d3ec8 end:0x021d3ef0
+
+src/Combat/Overlay_17/func_ov017_021d3ef0.cpp:
+    complete
+    .text start:0x021d3ef0 end:0x021d3f00
+
+src/Combat/Overlay_17/func_ov017_021d3f00.cpp:
+    complete
+    .text start:0x021d3f00 end:0x021d3fa8
+
+src/Combat/Overlay_17/func_ov017_021d3fa8.cpp:
+    complete
+    .text start:0x021d3fa8 end:0x021d440c
+
+src/Combat/Overlay_17/func_ov017_021d440c.cpp:
+    complete
+    .text start:0x021d440c end:0x021d443c
+
+src/Combat/Overlay_17/func_ov017_021d443c.cpp:
+    complete
+    .text start:0x021d443c end:0x021d446c
+
+src/Combat/Overlay_17/func_ov017_021d446c.cpp:
+    complete
+    .text start:0x021d446c end:0x021d451c
+
+src/Combat/Overlay_17/func_ov017_021d451c.cpp:
+    complete
+    .text start:0x021d451c end:0x021d45e0
+
+src/Combat/Overlay_17/func_ov017_021d45e0.cpp:
+    complete
+    .text start:0x021d45e0 end:0x021d46a4
+
+src/Combat/Overlay_17/func_ov017_021d46a4.cpp:
+    complete
+    .text start:0x021d46a4 end:0x021d48f0
+
+src/Combat/Overlay_17/func_ov017_021d48f0.cpp:
+    complete
+    .text start:0x021d48f0 end:0x021d4980
+
+src/Combat/Overlay_17/func_ov017_021d4980.cpp:
+    complete
+    .text start:0x021d4980 end:0x021d49ac
+
+src/Combat/Overlay_17/func_ov017_021d49ac.cpp:
+    complete
+    .text start:0x021d49ac end:0x021d49d0
+
+src/Combat/Overlay_17/func_ov017_021d49d0.cpp:
+    complete
+    .text start:0x021d49d0 end:0x021d4a24
+
+src/Combat/Overlay_17/func_ov017_021d4a24.cpp:
+    complete
+    .text start:0x021d4a24 end:0x021d4a38
+
+src/Combat/Overlay_17/func_ov017_021d4a38.cpp:
+    complete
+    .text start:0x021d4a38 end:0x021d4a64
+
+src/Combat/Overlay_17/func_ov017_021d4a64.cpp:
+    complete
+    .text start:0x021d4a64 end:0x021d4a78
+
+src/Combat/Overlay_17/func_ov017_021d4a78.cpp:
+    complete
+    .text start:0x021d4a78 end:0x021d4a98
+
+src/Combat/Overlay_17/func_ov017_021d4a98.cpp:
+    complete
+    .text start:0x021d4a98 end:0x021d4ab8
+
+src/Combat/Overlay_17/func_ov017_021d4ab8.cpp:
+    complete
+    .text start:0x021d4ab8 end:0x021d4ad8
+
+src/Combat/Overlay_17/func_ov017_021d4ad8.cpp:
+    complete
+    .text start:0x021d4ad8 end:0x021d4af8
+
+src/Combat/Overlay_17/func_ov017_021d4af8.cpp:
+    complete
+    .text start:0x021d4af8 end:0x021d4b9c
+
+src/Combat/Overlay_17/func_ov017_021d4b9c.cpp:
+    complete
+    .text start:0x021d4b9c end:0x021d4bc8
+
+src/Combat/Overlay_17/func_ov017_021d4bc8.cpp:
+    complete
+    .text start:0x021d4bc8 end:0x021d4c04
+
+src/Combat/Overlay_17/func_ov017_021d4c04.cpp:
+    complete
+    .text start:0x021d4c04 end:0x021d4cc0
+
+src/Combat/Overlay_17/func_ov017_021d4cc0.cpp:
+    complete
+    .text start:0x021d4cc0 end:0x021d4ccc
+
+src/Combat/Overlay_17/func_ov017_021d4ccc.cpp:
+    complete
+    .text start:0x021d4ccc end:0x021d4ce4
+
+src/Combat/Overlay_17/func_ov017_021d4ce4.cpp:
+    complete
+    .text start:0x021d4ce4 end:0x021d4df8
+
+src/Combat/Overlay_17/func_ov017_021d4df8.cpp:
+    complete
+    .text start:0x021d4df8 end:0x021d4e38
+
+src/Combat/Overlay_17/func_ov017_021d4e38.cpp:
+    complete
+    .text start:0x021d4e38 end:0x021d60f4
+
+src/Combat/Overlay_17/func_ov017_021d60f4.cpp:
+    complete
+    .text start:0x021d60f4 end:0x021d6110
+
+src/Combat/Overlay_17/func_ov017_021d6110.cpp:
+    complete
+    .text start:0x021d6110 end:0x021d612c
+
+src/Combat/Overlay_17/func_ov017_021d612c.cpp:
+    complete
+    .text start:0x021d612c end:0x021d6134
+
+src/Combat/Overlay_17/func_ov017_021d6134.cpp:
+    complete
+    .text start:0x021d6134 end:0x021d6148
+
+src/Combat/Overlay_17/func_ov017_021d6148.cpp:
+    complete
+    .text start:0x021d6148 end:0x021d615c
+
+src/Combat/Overlay_17/data_ov017_021d6dc0.cpp:
+    complete
+    .init start:0x021d6dc0 end:0x021d6e48
+
+src/Combat/Overlay_17/data_ov017_021d6e48.cpp:
+    complete
+    .init start:0x021d6e48 end:0x021d6ed0
+
+src/Combat/Overlay_17/data_ov017_021d6ed0.cpp:
+    complete
+    .init start:0x021d6ed0 end:0x021d6f58
+
+src/Combat/Overlay_17/data_ov017_021d6f58.cpp:
+    complete
+    .init start:0x021d6f58 end:0x021d6fe0
+
+src/Combat/Overlay_17/data_ov017_021d6fe0.cpp:
+    complete
+    .init start:0x021d6fe0 end:0x021d7068
+
+src/Combat/Overlay_17/data_ov017_021d7068.cpp:
+    complete
+    .init start:0x021d7068 end:0x021d70f0
+
+src/Combat/Overlay_17/data_ov017_021d70f0.cpp:
+    complete
+    .init start:0x021d70f0 end:0x021d7178
+
+src/Combat/Overlay_17/data_ov017_021d7178.cpp:
+    complete
+    .init start:0x021d7178 end:0x021d7200
+
+src/Combat/Overlay_17/data_ov017_021d7200.cpp:
+    complete
+    .init start:0x021d7200 end:0x021d7288
+
+src/Combat/Overlay_17/data_ov017_021d7288.cpp:
+    complete
+    .init start:0x021d7288 end:0x021d7310
+
+src/Combat/Overlay_17/data_ov017_021d6d28.cpp:
+    complete
+    .init start:0x021d6d28 end:0x021d6dc0
+
+
+src/Combat/Overlay_17/func_ov017_021a476c.cpp:
+    complete
+    .text start:0x021a476c end:0x021a4cf0
+    .data start:0x021d76d8 end:0x021d76dc
+    .bss start:0x021d83a8 end:0x021d83ac

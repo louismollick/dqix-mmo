@@ -1,0 +1,95 @@
+#include <globaldefs.h>
+#include "World/Object3D.h"
+
+struct Struct_02055ed0_3 {
+    char unknown_0_[0x4];
+    int unknown_4_;
+    int unknown_8_;
+    unsigned char unknown_c_;
+    char unknown_d_[3];
+    int unknown_10_;
+    int unknown_14_;
+    int unknown_18_;
+    int unknown_1c_;
+    int unknown_20_;
+    int unknown_24_;
+    int unknown_28_;
+    unsigned char unknown_2c_;
+    unsigned char unknown_2d_;
+    unsigned char unknown_2e_;
+    char unknown_2f_;
+    float unknown_30_;
+    int unknown_34_;
+    int unknown_38_;
+    int unknown_3c_;
+    int unknown_40_;
+    int unknown_44_;
+    int unknown_48_;
+    int unknown_4c_;
+    char unknown_50_[8];
+    int unknown_58_;
+    int unknown_5c_;
+    int unknown_60_;
+    unsigned short unknown_64_;
+    unsigned short unknown_66_;
+    unsigned short unknown_68_;
+    unsigned short unknown_6a_;
+    int unknown_6c_;
+    int unknown_70_;
+    int unknown_74_;
+    int unknown_78_;
+    char unknown_7c_[0x128 - 0x7c];
+    int unknown_128_;
+    int unknown_12c_;
+    int unknown_130_;
+    int unknown_134_;
+    int unknown_138_;
+    int unknown_13c_;
+    int unknown_140_;
+    int unknown_144_;
+};
+
+// USA: func_02058c88
+extern "C" ARM void func_02058c88(struct Struct_02055ed0_3* arg0) {
+    arg0->unknown_28_ = 0;
+    arg0->unknown_c_ = 0;
+    arg0->unknown_4_ = 0;
+    arg0->unknown_8_ = 0;
+    arg0->unknown_10_ = 0;
+    arg0->unknown_14_ = 0;
+    arg0->unknown_18_ = 0;
+    arg0->unknown_1c_ = 0;
+    arg0->unknown_20_ = 0;
+    arg0->unknown_24_ = 0;
+    arg0->unknown_2c_ = 0;
+    arg0->unknown_2d_ = 0;
+    arg0->unknown_2e_ = 0;
+    arg0->unknown_58_ = 0;
+    arg0->unknown_5c_ = 0;
+    arg0->unknown_60_ = 0;
+    arg0->unknown_34_ = 0;
+    arg0->unknown_38_ = 0;
+    arg0->unknown_3c_ = 0;
+    arg0->unknown_40_ = 0;
+    arg0->unknown_44_ = 0;
+    arg0->unknown_48_ = 0;
+    arg0->unknown_4c_ = 0;
+    arg0->unknown_64_ = 0;
+    arg0->unknown_66_ = 0;
+    arg0->unknown_68_ = 0;
+    arg0->unknown_6a_ = 0;
+    arg0->unknown_12c_ = 0;
+    arg0->unknown_130_ = 0;
+    arg0->unknown_134_ = 0;
+    arg0->unknown_138_ = 0;
+    arg0->unknown_13c_ = 0;
+    arg0->unknown_140_ = 0;
+    arg0->unknown_144_ = 0;
+    arg0->unknown_74_ = 0;
+    arg0->unknown_70_ = 0;
+    arg0->unknown_6c_ = 0;
+    arg0->unknown_78_ = 0;
+    arg0->unknown_30_ = 1.0f;
+    arg0->unknown_128_ = 0;
+    ((Object3D*)arg0->unknown_7c_)->Initialize();
+}
