@@ -28,7 +28,11 @@ export function parseMessage(text: string | Buffer): ClientMessage | undefined {
     if (!("text" in value) || typeof value.text !== "string") return;
     const line = value.text.replace(/[\p{Cc}\p{Zl}\p{Zp}\p{Bidi_Control}]/gu, " ").trim();
     if (!line || [...line].length > 160) return;
-    if (!("to" in value)) return { type: "chat", text: line };
+    if ("room" in value) {
+      if ("to" in value || typeof value.room !== "string" || value.room.length > 64) return;
+      return { type: "chat", text: line, room: value.room };
+    }
+    if (!("to" in value)) return;
     const to = target(value.to);
     return to ? { type: "chat", text: line, to } : undefined;
   }

@@ -19,6 +19,10 @@ function place(socket: Socket) {
   return socket.data.game?.console.view.getUint16(0x020fb3f0, true);
 }
 
+function room(socket: Socket) {
+  return socket.data.visit?.room ?? `map-${place(socket)}`;
+}
+
 function settled(game: Game) {
   const vitals = readVitals(game.console);
   return vitals && !vitals.battle && game.console.game.party_field_ready();
@@ -107,7 +111,7 @@ export class Online {
         ...(g.player ?? { id: g.hero, name: "Hero" }),
         connected: this.sockets.get(g.hero)?.data.game === g,
       }));
-      const event: SocialEvent = { type: "roster", you: data.hero, nearby, visit };
+      const event: SocialEvent = { type: "roster", room: room(self), you: data.hero, nearby, visit };
       const next = JSON.stringify(event);
       if (data.roster !== next && self.send(next) !== 0) data.roster = next;
     }
@@ -162,7 +166,8 @@ export class Online {
       if (!action.accept) return notice(ask.from, `${from.name} declined.`);
       return ask.kind === "invite" ? this.#join(ask.from, socket) : this.#join(socket, ask.from);
     }
-    if (action.type === "chat" && !action.to) {
+    if (action.type === "chat" && "room" in action) {
+      if (action.room !== room(socket)) return notice(socket, "Chat changed. Your message wasn’t sent.");
       if (data.visit) {
         for (const member of data.visit.seats.values()) {
           const s = this.sockets.get(member.hero);
@@ -175,7 +180,6 @@ export class Online {
       }
       return;
     }
-    if (!action.to) return;
     const other = this.#find(socket, action.to);
     const to = other?.data.game?.player;
     if (!other || !to) return;

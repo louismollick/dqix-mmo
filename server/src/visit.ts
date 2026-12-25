@@ -13,6 +13,8 @@ export function hostOf(db: Database, hero: string) {
 /** All seats advance together. Disconnect only removes the source of a seat's input.
  * A failed write invalidates the entire in-memory group: reopen from the last commit. */
 export class Visit {
+  // A new audience for chat after each change of membership or server restart.
+  room = crypto.randomUUID();
   readonly seats = new Map<number, Game>();
   private constructor(
     readonly host: Game,
@@ -39,6 +41,7 @@ export class Visit {
     if (guest.db !== this.host.db || hostOf(guest.db, guest.hero)) throw new Error("Hero already visiting");
     const slot = this.party.join(guest.console);
     this.seats.set(slot, guest);
+    this.room = crypto.randomUUID();
     this.host.db.transaction(() => this.save())();
     return slot;
   }
@@ -48,6 +51,7 @@ export class Visit {
     if (!guest || !slot) throw new Error("No guest in this slot");
     this.party.leave(slot);
     this.seats.delete(slot);
+    this.room = crypto.randomUUID();
     this.host.db.transaction(() => {
       guest.checkpoint();
       this.save();

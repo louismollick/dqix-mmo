@@ -12,12 +12,13 @@ import { start } from "../src/main.ts";
 import { hostOf } from "../src/visit.ts";
 
 test("chat bounds and recipients cannot be forged", () => {
+  const room = "map-1";
   const text = "😄".repeat(160);
   const parse = (data: unknown) => parseMessage(JSON.stringify(data));
-  expect(parse({ type: "chat", text, from: "other" })).toEqual({ type: "chat", text });
-  expect(parse({ type: "chat", text: `${text}!` })).toBeUndefined();
+  expect(parse({ type: "chat", room, text, from: "other" })).toEqual({ type: "chat", room, text });
+  expect(parse({ type: "chat", room, text: `${text}!` })).toBeUndefined();
   expect(parse({ type: "chat", text, to: null })).toBeUndefined();
-  expect(parse({ type: "chat", text: "\u202e \n" })).toBeUndefined();
+  expect(parse({ type: "chat", room, text: "\u202e \n" })).toBeUndefined();
   expect(parse({ type: "answer", id: crypto.randomUUID(), accept: 1 })).toBeUndefined();
 });
 
@@ -88,9 +89,10 @@ test.skipIf(!DQIX_ROM || !DQIX_PARTY_SAVES)(
       let a = connect(host),
         b = connect(guest);
       const c = connect(other);
-      await a.wait((e) => e.type === "roster" && e.nearby.some((m) => m.id === other.hero));
+      const local = await a.wait((e) => e.type === "roster" && e.nearby.some((m) => m.id === other.hero));
       await b.wait((e) => e.type === "roster");
-      a.send({ type: "chat", text: "local" });
+      if (local?.type !== "roster") throw new Error("Missing map");
+      a.send({ type: "chat", room: local.room, text: "local" });
       await c.wait((e) => e.type === "line" && e.scope === "map" && e.from.id === host.hero);
       b.send({ type: "chat", text: "private", to: { id: host.hero } });
       await a.wait((e) => e.type === "line" && e.scope === "whisper" && e.from.id === guest.hero);
@@ -104,10 +106,11 @@ test.skipIf(!DQIX_ROM || !DQIX_PARTY_SAVES)(
       b.send({ type: "answer", id: ask.id, accept: true });
       const together = (e: SocialEvent) =>
         e.type === "roster" && e.visit.length === 2 && e.visit.every((m) => m.connected);
-      await b.wait(together);
+      const party = await b.wait(together);
+      if (party?.type !== "roster") throw new Error("No Visit");
       await a.wait(together);
       expect(hostOf(db, guest.hero)).toBe(host.hero);
-      b.send({ type: "chat", text: "visit" });
+      b.send({ type: "chat", room: party.room, text: "visit" });
       await a.wait((e) => e.type === "line" && e.scope === "visit" && e.text === "visit");
       await a.close();
       await b.wait((e) => e.type === "roster" && e.visit[0]?.connected === false);
@@ -138,11 +141,16 @@ test.skipIf(!DQIX_ROM || !DQIX_PARTY_SAVES)(
       server = serve();
       b = connect(guest);
       a = connect(host);
-      await Promise.all([a.wait(together), b.wait(together)]);
+      const [after] = await Promise.all([a.wait(together), b.wait(together)]);
+      if (after?.type !== "roster") throw new Error("No Visit");
+      expect(after.room).not.toBe(party.room);
       expect(Math.min((a.frames[0] ?? 0) - startA, (b.frames[0] ?? 0) - startB)).toEqual(1);
       await b.wait((e) => e.type === "roster" && e.nearby.some((m) => m.id === host.hero));
       for (let i = 0; i < 300 && (b.frames.at(-1) ?? 0) < startB + 230; i++) await Bun.sleep(25);
       b.send({ type: "leave" });
+      b.send({ type: "chat", room: after.room, text: "late private message" });
+      await b.wait((e) => e.type === "notice" && e.text.includes("wasn’t sent"));
+      expect(b.events.some((e) => e.type === "line")).toBe(false);
       await b.wait((e) => e.type === "roster" && e.visit.length === 0);
       await a.wait((e) => e.type === "roster" && e.visit.length === 0);
       expect(hostOf(db, guest.hero)).toBeUndefined();

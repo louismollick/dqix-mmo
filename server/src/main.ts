@@ -196,22 +196,37 @@ export function start(
           detach(socket);
           socket.close(1008, "Invalid game input");
         } else if (message.type === "listen") data.listen = true;
-        else if (message.type !== "input" && message.type !== "heartbeat") online.receive(socket, message);
+        else if (message.type !== "input" && message.type !== "heartbeat") {
+          try {
+            online.receive(socket, message);
+          } catch (e) {
+            console.error(e);
+            detach(socket);
+            socket.close(4000, "Session unavailable");
+          }
+        }
       },
     },
   });
   let next = performance.now();
   let timer: ReturnType<typeof setTimeout>;
   let refresh = 0;
-  function tick() {
+  function advance() {
     const now = Date.now();
     const groups = new Set<Visit>();
     const ready = new Set<Socket>();
     for (const socket of sockets.values()) {
       const data = socket.data;
-      if (now - data.lastMessage > 15000 || (now >= refresh && !accounts.authenticate(data.token))) {
+      try {
+        if (now - data.lastMessage > 15000 || (now >= refresh && !accounts.authenticate(data.token))) {
+          detach(socket);
+          socket.close(4000, "Connection expired");
+          continue;
+        }
+      } catch (e) {
+        console.error(e);
         detach(socket);
-        socket.close(4000, "Connection expired");
+        socket.close(4000, "Session unavailable");
         continue;
       }
       if (!data.game) continue;
@@ -226,7 +241,7 @@ export function start(
         const inputs = [];
         for (const [slot, game] of group.seats) {
           const s = sockets.get(game.hero);
-          if (s && ready.has(s)) inputs[slot] = s.data.controls.advance();
+          if (s?.data.game === game) inputs[slot] = s.data.controls.advance();
         }
         group.advance(inputs);
       } catch (e) {
@@ -253,8 +268,15 @@ export function start(
     }
     for (const s of sockets.values()) if (s.data.visit?.seats.size === 0) delete s.data.visit;
     if (now >= refresh) {
-      online.refresh();
       refresh = now + 250;
+      online.refresh();
+    }
+  }
+  function tick() {
+    try {
+      advance();
+    } catch (e) {
+      console.error(e);
     }
     next = Math.max(next + FRAME_MS, performance.now() - 100);
     timer = setTimeout(tick, Math.max(0, next - performance.now()));

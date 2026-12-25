@@ -10,7 +10,7 @@ export function motion(send: (buttons: number, point?: { x: number; y: number })
   const flush = (now: number) => {
     if (!pending || now - last < FRAME_MS) return;
     send(buttons, pending);
-    last = now;
+    last = now - ((now - last) % FRAME_MS);
     pending = undefined;
   };
   return {
