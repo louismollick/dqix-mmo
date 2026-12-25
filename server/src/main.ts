@@ -203,8 +203,11 @@ export function start(
         const now = Date.now();
         data.allowance = Math.min(120, data.allowance + (now - data.lastMessage) * 0.12) - 1;
         data.lastMessage = now;
-        if (message?.type === "input" && data.skipping && data.allowance >= 0) return;
-        if (!message || data.allowance < 0 || (message.type === "input" && !data.controls.queue(message))) {
+        if (
+          !message ||
+          data.allowance < 0 ||
+          (message.type === "input" && !data.controls.queue(message, data.skipping))
+        ) {
           detach(socket);
           socket.close(1008, "Invalid game input");
         } else if (message.type === "listen") data.listen = true;

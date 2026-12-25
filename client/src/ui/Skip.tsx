@@ -1,5 +1,5 @@
 import { useEffect } from "react";
-import { BINDINGS } from "../game/input";
+import { BINDINGS, controller } from "../game/input";
 import { Menu } from "./kit";
 
 /**
@@ -10,6 +10,13 @@ import { Menu } from "./kit";
 export function SkipAsk({ answer }: { answer: (yes: boolean) => void }) {
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
+      if (
+        e.isComposing ||
+        e.target instanceof HTMLInputElement ||
+        e.target instanceof HTMLTextAreaElement ||
+        (e.target instanceof HTMLElement && e.target.isContentEditable)
+      )
+        return;
       if (e.repeat || e.ctrlKey || e.metaKey || e.altKey) return; // (a held key, or a browser shortcut)
       const yes = BINDINGS.a.keys.includes(e.code);
       if (!yes && !BINDINGS.b.keys.includes(e.code)) return;
@@ -21,7 +28,7 @@ export function SkipAsk({ answer }: { answer: (yes: boolean) => void }) {
     let was = [true, true];
     let raf = 0;
     const pad = () => {
-      const p = navigator.getGamepads?.().find(Boolean);
+      const p = controller();
       const now = [!!p?.buttons[BINDINGS.a.pad]?.pressed, !!p?.buttons[BINDINGS.b.pad]?.pressed];
       if (now[0] && !was[0]) return answer(true);
       if (now[1] && !was[1]) return answer(false);

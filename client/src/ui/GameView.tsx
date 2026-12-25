@@ -130,10 +130,14 @@ export function GameView({ rom, hero, language, exit }: Props) {
         if (Math.abs(ly) > Math.abs(lx) * 0.414) buttons |= ly < 0 ? 64 : 128;
       }
       if (Math.abs(rx) > 15000) buttons |= rx < 0 ? 512 : 256;
-      if (blocked.current) {
-        release();
-        if (!buttons && !question.current) blocked.current = false;
-      } else send(document.hidden ? 0 : buttons);
+      // A controller button used to answer must be released before it
+      // can choose an action. Movement may already be held at the exit.
+      if (blocked.current && !question.current) {
+        if (!(buttons & 3)) blocked.current = false;
+        buttons &= ~3;
+      }
+      if (question.current) release();
+      else send(document.hidden ? 0 : buttons);
       game.flush(performance.now());
       frame = requestAnimationFrame(poll);
     }
@@ -173,6 +177,7 @@ export function GameView({ rom, hero, language, exit }: Props) {
       <Chat
         key={`chat-${attempt}`}
         hero={hero}
+        asking={!!asking}
         compact={!!hud?.party?.battle || !hud?.party || hud.layout !== "field"}
         subscribe={subscribe}
         send={(action) => current.current?.social(action)}

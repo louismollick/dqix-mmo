@@ -50,6 +50,10 @@ const KEY_BIT = new Map(
  */
 const MIN_PRESS_MS = 50;
 
+export function controller() {
+  return navigator.getGamepads?.().find((p) => p?.connected && p.mapping === "standard");
+}
+
 /** A stick axis (-1..1) in the engine's units (-32767..32767, SDL's). */
 const axis = (v: number | undefined) => Math.round((v ?? 0) * 32767);
 /** Whichever of two sticks' axes is pushed further (the controller's or the touch stick). */
@@ -104,7 +108,7 @@ export function trackKeys() {
   return {
     read() {
       const now = performance.now();
-      const pad = navigator.getGamepads?.().find((p) => p?.connected && p.mapping === "standard") ?? null;
+      const pad = controller();
       let padKeys = 0;
       if (pad)
         for (const [b, { pad: i }] of Object.entries(BINDINGS))

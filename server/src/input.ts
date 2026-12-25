@@ -117,8 +117,11 @@ export class Controls {
   number = 0;
   held: Input = { buttons: 0 };
 
-  queue(press: Press) {
+  queue(press: Press, skipping = false) {
     if (press.number <= this.#last) return false;
+    // During a scene jump the only input that matters is what's still held
+    // when the game returns control. Never replay a tap across the jump.
+    if (skipping) this.release();
     const tail = this.#pending.at(-1);
     const before = this.#pending.at(-2) ?? this.held;
     if (

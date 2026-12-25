@@ -262,3 +262,18 @@ test.skipIf(!DQIX_ROM)(
   },
   60000,
 );
+
+test("skips keep the last held direction without replaying taps", () => {
+  const keys = new Controls();
+  const press = { type: "input", number: 1, buttons: 1 } as const;
+  keys.queue(press);
+  keys.release();
+  expect(keys.queue(press, true)).toBe(false);
+  for (let number = 2; number < 60; number++)
+    expect(keys.queue({ ...press, number, buttons: number % 2 }, true)).toBe(true);
+  keys.queue({ ...press, number: 60, buttons: 32 }, true);
+  expect(keys.number).toBe(0);
+  expect(keys.advance().buttons).toBe(32);
+  expect(keys.number).toBe(60);
+  expect(keys.advance().buttons).toBe(32);
+});

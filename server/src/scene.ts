@@ -6,6 +6,17 @@ const STATE = 0x020f33d8;
 const PLACE = 0x020fb3f0;
 const OVERLAY = 0x01ffd364;
 
+const before = new Map([
+  [0x53fc, 1112],
+  [0x5403, 1112],
+]);
+const after = new Map([
+  [0x5410, 20101],
+  [0x5411, 4100],
+  [0x5412, 4101],
+  [0x545c, 4105],
+]);
+
 // Only these chains have been checked from Hero creation to the first field.
 // Events can keep running briefly on the old map while changing locations.
 function event(c: Console) {
@@ -22,14 +33,8 @@ export function opening(c: Console): Opening | undefined {
   for (const offset of [0x5cb0, 0x5cb4, 0x5cb8]) if (c.view.getUint32(STATE + offset, true) !== 1) return;
   const place = c.view.getUint16(PLACE, true);
   const id = event(c);
-  if (place === 1112 && (id === 0x53fc || id === 0x5403)) return "before";
-  if (
-    (place === 20101 && id === 0x5410) ||
-    (place === 4100 && id === 0x5411) ||
-    (place === 4101 && id === 0x5412) ||
-    (place === 4105 && id === 0x545c)
-  )
-    return "after";
+  if (before.get(id) === place) return "before";
+  if (after.get(id) === place) return "after";
 }
 
 /** Run the original event scripts on a private copy. Nothing reaches the
@@ -38,6 +43,7 @@ export async function finishOpening(source: Console, stage: Opening, active: () 
   if (opening(source) !== stage) return;
   const c = source.copy();
   const writes = c.saveWrites;
+  const chain = stage === "before" ? before : after;
   for (let i = 0; i < 12000; i++) {
     if (i % 32 === 0) {
       await new Promise<void>((resolve) => setImmediate(resolve));
@@ -48,8 +54,7 @@ export async function finishOpening(source: Console, stage: Opening, active: () 
     const message = c.view.getUint32(0x0210781c, true);
     if (message && c.view.getUint32(message + 0x9a0, true) === 6) return; // a choice
     const id = event(c);
-    if (id && !(stage === "before" ? [0x53fc, 0x5403] : [0x5410, 0x5411, 0x5412, 0x545c]).includes(id))
-      return;
+    if (id && !chain.has(id)) return;
     const place = c.view.getUint16(PLACE, true);
     if (
       stage === "before"

@@ -9,6 +9,7 @@ import { Sword } from "./Sword.tsx";
 type Props = {
   hero: string;
   compact: boolean;
+  asking: boolean;
   send: (action: SocialAction) => void;
   subscribe: (fn: (message: SocialEvent) => void) => () => void;
 };
@@ -82,7 +83,7 @@ function ChatLine({
   );
 }
 
-export function Chat({ hero, send, subscribe, compact }: Props) {
+export function Chat({ hero, send, subscribe, compact, asking }: Props) {
   const [roster, setRoster] = useState<Roster>();
   const [lines, setLines] = useState<Line[]>([]);
   const [asks, setAsks] = useState<Ask[]>([]);
@@ -164,7 +165,8 @@ export function Chat({ hero, send, subscribe, compact }: Props) {
     setOpen(false);
   }
   const shortcut = useEffectEvent((e: KeyboardEvent) => {
-    if (e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey || e.repeat || e.isComposing) return;
+    if (asking || e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey || e.repeat || e.isComposing)
+      return;
     if (e.code === "KeyT" && (e.target === document.body || e.target instanceof HTMLButtonElement)) {
       e.preventDefault();
       focusChat();
