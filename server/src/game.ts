@@ -6,6 +6,7 @@ import { BUTTONS, Console, type Input, type Language, type Program } from "./con
 import { takePicture } from "./picture.ts";
 import { hasAdventureLog, hasQuickSave, SLOT, storable, summarize } from "./save.ts";
 import { finishOpening } from "./scene.ts";
+import { shopWeek } from "./shop.ts";
 import { readVitals } from "./vitals.ts";
 
 export type GameRecord = {
@@ -171,6 +172,9 @@ export class Game {
   }
 
   advance(input: Input) {
+    // Record the server calendar alongside held keys. A replay across Friday's
+    // rollover must see the stock that was on offer when Sellma opened.
+    input = { ...input, week: shopWeek() };
     const before = this.beforeFrame();
     this.console.frame(input);
     return this.db.transaction(() => {

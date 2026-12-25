@@ -14,6 +14,7 @@ import { Online } from "./online.ts";
 import { shownBy } from "./picture.ts";
 import { summarize } from "./save.ts";
 import { opening } from "./scene.ts";
+import { restock, shopWeek } from "./shop.ts";
 import type { Visit } from "./visit.ts";
 
 type Connection = {
@@ -105,7 +106,11 @@ export function start(
       }
       if (path === "/api/registry" && request.method === "GET") return json(registry(accounts.db));
       if (path === "/api/heroes") {
-        if (request.method === "GET") return json(accounts.list(account));
+        if (request.method === "GET") {
+          const response = json(accounts.list(account));
+          if (program.sales) response.headers.set("X-Dqvc-Restock", String(restock(shopWeek())));
+          return response;
+        }
         if (request.method === "POST") {
           const created = accounts.create(account);
           return created ? json(created) : error(409, "All four Hero slots are occupied");

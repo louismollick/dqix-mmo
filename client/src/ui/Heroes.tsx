@@ -26,14 +26,12 @@ async function request(path = "", method = "GET") {
   if (!response.ok) throw new Error(await response.text());
   return response;
 }
-async function listHeroes(): Promise<HeroRow[]> {
-  return (await request()).json();
-}
 async function createHero(): Promise<{ id: string }> {
   return (await request("", "POST")).json();
 }
 
 export function Heroes({ play, tables }: { play: (id: string) => void; tables: Tables | undefined }) {
+  const [restock, setRestock] = useState("");
   const [collection, showCollection] = useState<string>();
   const [heroes, setHeroes] = useState<HeroRow[] | null>(null);
   const [failed, setFailed] = useState(false);
@@ -43,6 +41,17 @@ export function Heroes({ play, tables }: { play: (id: string) => void; tables: T
   const [selected, setSelected] = useState<string | null>(null);
   /** The Hero being asked about deleting. */
   const [deleting, setDeleting] = useState<string | null>(null);
+
+  async function listHeroes(): Promise<HeroRow[]> {
+    const response = await request();
+    const next = Number(response.headers.get("X-Dqvc-Restock"));
+    setRestock(
+      next
+        ? new Date(next).toLocaleString(undefined, { weekday: "short", hour: "numeric", minute: "2-digit" })
+        : "",
+    );
+    return response.json();
+  }
 
   /** (a retry keeps the error window up until the list comes) */
   const load = () => {
@@ -199,6 +208,9 @@ export function Heroes({ play, tables }: { play: (id: string) => void; tables: T
           )}
           {error && !failed && <p className="error px-1.5 pt-1 text-ko">{error}</p>}
         </div>
+        {restock && (
+          <div className="text-center text-[13px] text-[#d9dbe2] drop-shadow-md">DQVC restocks {restock}</div>
+        )}
       </div>
     </TitleWindow>
   );

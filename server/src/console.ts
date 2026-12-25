@@ -12,6 +12,7 @@ import { type Module, readProgram } from "@dqix/rom/program";
 import { latin1, Rom } from "@dqix/rom/rom";
 import { Loader } from "@dqix/sound/load";
 import { Origins } from "./origins.ts";
+import { readSales, type Sales, shopWeek, stock } from "./shop.ts";
 import { Sound } from "./sound.ts";
 
 /** The build's list of where the original data points at functions: [address, index in ds_functions]. */
@@ -21,6 +22,7 @@ type Build = { fixups: Record<string, [number, number][]>; functions: string[] }
 export type Program = {
   /** Tells builds of the game apart. */
   version: string;
+  sales: Sales | null;
   code: WebAssembly.Module;
   build: Build;
   rom: Rom;
@@ -29,13 +31,15 @@ export type Program = {
   sounds: Loader;
 };
 
-export function loadProgram(buildDir: string, romPath: string): Program {
+export function loadProgram(buildDir: string, romPath: string, shopPath = process.env.DQIX_SHOP): Program {
   const bytes = readFileSync(romPath);
   const rom = new Rom((offset, length) => bytes.subarray(offset, offset + length));
   const code = readFileSync(join(buildDir, "game.wasm"));
+  const shop = shopPath ? readFileSync(shopPath, "utf8") : null;
   const manifest = readFileSync(join(buildDir, "game.json"));
   // A checkpoint also contains suspended calls, pointers and the silent sound driver.
   const hash = createHash("sha256").update("checkpoint-1").update(bytes).update(code).update(manifest);
+  if (shop !== null) hash.update("shop").update(shop);
   for (const dir of ["server/src", "packages/sound/src", "packages/rom/src"]) {
     const source = join(import.meta.dir, "../..", dir);
     for (const file of readdirSync(source)
@@ -44,6 +48,7 @@ export function loadProgram(buildDir: string, romPath: string): Program {
       hash.update(file).update(readFileSync(join(source, file)));
   }
   return {
+    sales: shop === null ? null : readSales(shop),
     version: hash.digest("hex"),
     code: new WebAssembly.Module(code),
     build: JSON.parse(manifest.toString("utf8")),
@@ -96,7 +101,7 @@ export const BUTTONS = {
 };
 
 /** The buttons held (a sum of BUTTONS) and the pen on the lower screen. */
-export type Input = { buttons: number; touch?: { x: number; y: number } | undefined };
+export type Input = { buttons: number; week?: number; touch?: { x: number; y: number } | undefined };
 
 export const SAVE_SIZE = 0x10000;
 
@@ -151,6 +156,7 @@ export class Console {
   readonly origins = new Origins();
   /** The slot that runs, or ran when the frame ended. */
   #slot = 0;
+  #week: number | undefined;
   #isRewinding = false;
   #next: Next | undefined;
 
@@ -162,6 +168,18 @@ export class Console {
         host_switch: (from: number, to: number, isNew: number) =>
           this.#leave({ slot: this.#slotOf(to), isNew: isNew !== 0 }, from),
         host_frame: () => this.#leave("frame"),
+        host_shop: (block: number) => {
+          if (!program.sales) return;
+          // During a Visit the host's shop is part of the shared world.
+          if (!this.receiveParty)
+            stock(
+              this.view,
+              block,
+              program.sales,
+              this.#week ?? shopWeek(Number(this.view.getBigUint64(this.game.gInput.value, true)) * 1000),
+            );
+          this.view.setUint8(block + 0x10c, this.view.getUint8(block + 0x10c) | 0x20);
+        },
         host_party: (to: number) => this.receiveParty?.(to) ?? 0,
         host_read_rom: (offset: number, to: number, length: number) => {
           this.memory.set(program.rom.read(offset, length), to);
@@ -284,9 +302,15 @@ export class Console {
     return copy;
   }
 
+  /** The initial world exchange includes the host’s shop, even before anyone has visited it. */
+  prepareVisit() {
+    if (this.#program.sales) stock(this.view, 0x020f33d8 + 0x5e6c, this.#program.sales, shopWeek());
+  }
+
   /** Runs the game until it waits for the next frame. */
   frame(input: Input, advanceDialogue = false) {
     const at = this.game.gInput.value;
+    this.#week = input.week;
     this.view.setUint32(at + 8, input.buttons, true);
     this.view.setUint32(at + 12, input.touch ? 1 : 0, true);
     this.view.setUint32(at + 16, input.touch?.x ?? 0, true);

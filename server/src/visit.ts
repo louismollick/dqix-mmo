@@ -40,6 +40,7 @@ export class Visit {
   join(guest: Game) {
     if (guest.db !== this.host.db || hostOf(guest.db, guest.hero)) throw new Error("Hero already visiting");
     const slot = this.party.join(guest.console);
+    if (this.seats.size === 1) this.host.console.prepareVisit();
     this.seats.set(slot, guest);
     this.room = crypto.randomUUID();
     this.host.db.transaction(() => this.save())();

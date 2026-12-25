@@ -87,6 +87,8 @@ extern "C"
     __attribute__((import_module("env"), import_name("host_unpack"))) void host_unpack(unsigned int offset, void* dst, unsigned int length);
     __attribute__((import_module("env"), import_name("host_lz"))) void host_lz(const void* src, void* dst, unsigned int length);
     __attribute__((import_module("env"), import_name("host_copy"))) void host_copy(const void* src, void* dst, unsigned int length);
+    /** Open Sellma's cached shop with this server week's stock. */
+    __attribute__((import_module("env"), import_name("host_shop"))) void host_shop(void* block);
     /** A 16x16 message texture generated from one of the local fonts. */
     __attribute__((import_module("env"), import_name("host_glyph"))) void host_glyph(void* dst, const void* glyph, int font, int style);
     /** A module's code and data land in memory: the server puts its function pointers right. */
