@@ -33,6 +33,7 @@ extern "C" ARM void InitMessageBGLayers_02044d0c(void) {
     ((BGLayer*)(&bgLayer))->Reset();
     bgLayer.isSubScreen_1c_0_ = 0;
     bgLayer.bgIndex_1c_4_ = 3;
+    if (fileData) host_canvas_palette(fileData + 12, -2);
     ((BGLayer*)(&bgLayer))->ProcessGraphicsFile((const void*)fileData, (SafeAllocator*)0, 0);
 
     if (screenBuffer != 0) {

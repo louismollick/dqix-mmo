@@ -2,10 +2,13 @@ import { expect, test } from "bun:test";
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { ArtReader } from "@dqix/wire/art";
+import { Decoder, Encoder } from "@dqix/wire/stream";
 import { Accounts, openDatabase } from "../src/accounts.ts";
 import { type Console, loadProgram } from "../src/console.ts";
 import { Game } from "../src/game.ts";
 import { Controls, parseMessage } from "../src/input.ts";
+import { shownBy } from "../src/picture.ts";
 import { crc32, hasQuickSave, SLOT, savedMap, storable } from "../src/save.ts";
 import { opening } from "../src/scene.ts";
 import { readVitals } from "../src/vitals.ts";
@@ -218,6 +221,37 @@ function createHero(game: Game) {
     });
   }
 }
+
+test.skipIf(!DQIX_ROM)(
+  "a fresh connection during the opening conversation recovers both message palettes",
+  async () => {
+    const db = openDatabase(":memory:");
+    try {
+      const program = loadProgram(join(import.meta.dir, "../../game/build"), DQIX_ROM);
+      const accounts = new Accounts(db);
+      const slot = accounts.create(accounts.provision().id);
+      if (!slot) throw new Error("Missing Hero");
+      const game = await Game.open(db, program, slot.id, null, 1);
+      createHero(game);
+      while (game.frame < 7742) game.advance({ buttons: game.frame >= 6470 && game.frame < 6474 ? 1 : 0 });
+      const resumed = await Game.open(db, program, slot.id, null);
+      const picture = shownBy(resumed.console, resumed.frame);
+      const packet = new Encoder(program.art).encode(picture, [], 0);
+      const decoded = new Decoder(new ArtReader(program.rom)).decode(packet);
+      const start = 0x05000000;
+      const colours = new Uint8Array(64);
+      for (const { address, data } of decoded.memory) {
+        if (address >= start && address < start + colours.length)
+          colours.set(data.subarray(0, start + colours.length - address), address - start);
+      }
+      expect(colours.subarray(32).some(Boolean)).toBeTrue();
+      expect(Buffer.compare(colours, game.console.memory.subarray(start, start + colours.length))).toBe(0);
+    } finally {
+      db.close();
+    }
+  },
+  20000,
+);
 
 // Compare the value fields written by WriteSaveData, excluding time played,
 // and the Hero's live field position. Do not compare pointers or animation.
