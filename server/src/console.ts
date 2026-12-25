@@ -14,8 +14,10 @@ import { latin1, Rom } from "@dqix/rom/rom";
 import { Loader } from "@dqix/sound/load";
 import { border, letter, WINDOW_TILES } from "@dqix/wire/tiles";
 import { Origins } from "./origins.ts";
+import { hasQuickSave, keepsRoster, SLOT, storable, summarize } from "./save.ts";
 import { readSales, type Sales, SHOP, shopWeek, stock } from "./shop.ts";
 import { Sound } from "./sound.ts";
+import { readVitals } from "./vitals.ts";
 
 /** The build's list of where the original data points at functions: [address, index in ds_functions]. */
 type Build = { fixups: Record<string, [number, number][]>; functions: string[] };
@@ -72,6 +74,7 @@ type Exports = {
   gMovie: WebAssembly.Global<"i32">;
   DrawnHero(): number;
   party_field_ready(): number;
+  write_portable(): number;
   party_ready(joining: number): number;
   party_join(slot: number, mask: number, joining: number): number;
   party_pending(players: number): bigint;
@@ -124,9 +127,10 @@ const SLOT_STACK = 0x10000;
 // A state is the memory that isn't all zeros, in pieces of this size. Only
 // these ranges are ever used; the system never has to find memory for the rest.
 const PIECE = 0x4000;
+const GAME_RAM = [0x01f00000, 0x02c00000] as const;
 const USED = [
   [0x00000000, 0x00200000], // the program's own stack and tables
-  [0x01f00000, 0x02c00000], // the original's memory, then the program's own variables
+  GAME_RAM, // the original's memory, then the program's own variables
   [SLOTS, SLOTS + SLOT_COUNT * SLOT_SIZE],
   [0x04000000, 0x04004000], // registers
   [0x05000000, 0x05004000], // palettes
@@ -321,6 +325,26 @@ export class Console {
     const copy = new Console(this.#program, { bootTime: 0 });
     copy.restore(this.state());
     return copy;
+  }
+
+  /** Make a Quick Save without changing the running Hero or its save chip.
+   * The writer runs synchronously on a fresh stack. It needs the game heap
+   * and globals, but no suspended threads, graphics or sound. */
+  portable(latest: Uint8Array | null) {
+    const overlay = this.memory[0x01ffd364];
+    if (this.receiveParty || (overlay !== 0 && overlay !== 3)) return;
+    const vitals = readVitals(this);
+    if (!vitals || vitals.battle || !this.game.party_ready(0)) return;
+
+    const copy = new Console(this.#program, { bootTime: 0 });
+    copy.memory.set(this.memory.subarray(...GAME_RAM), GAME_RAM[0]);
+    if (!copy.game.write_portable()) return;
+    const save = copy.save;
+    if (!hasQuickSave(save) || !storable(save, latest)) return;
+    if (!keepsRoster(save, latest, vitals.members.length)) return;
+    if (summarize(save)?.map !== this.view.getUint16(0x020fb3f0, true)) return;
+    if (latest && Buffer.compare(save.subarray(0, SLOT), latest.subarray(0, SLOT))) return;
+    return save.slice();
   }
 
   #glyph(glyph: number, font: number) {

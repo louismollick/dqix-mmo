@@ -6,6 +6,7 @@ import { Accounts, openDatabase } from "../src/accounts.ts";
 import { type Console, loadProgram } from "../src/console.ts";
 import { Game } from "../src/game.ts";
 import { Controls, parseMessage } from "../src/input.ts";
+import { crc32, hasQuickSave, SLOT, savedMap, storable } from "../src/save.ts";
 import { opening } from "../src/scene.ts";
 import { readVitals } from "../src/vitals.ts";
 
@@ -207,7 +208,10 @@ function progress(c: Console) {
     position: bytes(object + 0x44, 12),
     story: bytes(state + 0x5cb0, 16),
     flags: bytes(0x02108844, 0x333),
-    stats: bytes(state + 0x474, 0x94),
+    // The title can move the same Hero to a different physical record.
+    stats: Array.from({ length: 4 }, (_, i) => state + 0x474 + i * 0x964)
+      .filter((at) => c.view.getUint16(at + 0x568, true) === word(state + 0x3ac))
+      .map((at) => bytes(at, 0x94)),
     items: bytes(party + 0xc, 0x1c8),
     gear: bytes(party + 0x1d4, 0xbd0),
     gold: bytes(party + 0xf68, 8),
@@ -247,12 +251,28 @@ test.skipIf(!DQIX_ROM)(
           game = restored;
           if (stage === "before") {
             expect(readVitals(game.console)?.battle).toBe(true);
+            expect(game.console.portable(null)).toBeUndefined();
             expect(await game.skip("after", () => true)).toBe(false);
             for (let i = 0; i < 4000 && !opening(game.console); i++)
               game.advance({ buttons: i % 8 < 4 ? 1 : 0 });
           } else {
             expect(game.console.game.party_field_ready()).toBe(1);
             expect(progress(game.console).place).toBe(4105);
+            for (let i = 0; i < 60; i++) game.advance({ buttons: 0 });
+            const saved = db
+              .query<{ save: Uint8Array | null }, [string]>("SELECT save FROM heroes WHERE id=?")
+              .get(slot.id)?.save;
+            if (!saved) throw new Error("Missing first automatic save");
+            expect(hasQuickSave(saved)).toBe(true);
+            expect(savedMap(saved, SLOT)).toBe(4105);
+            expect(game.hasLog).toBe(false);
+            const account = accounts.provision(saved);
+            const id = accounts.list(account.id)[0]?.id ?? "";
+            const loaded = await Game.open(db, program, id, saved, language);
+            for (let i = 0; i < 2000 && !loaded.console.game.party_ready(0); i++)
+              loaded.advance({ buttons: i % 60 < 4 ? 1 : 0 });
+            expect(loaded.console.game.party_ready(0)).toBe(1);
+            expect(progress(loaded.console)).toEqual(progress(game.console));
           }
         }
       } finally {
@@ -277,3 +297,74 @@ test("skips keep the last held direction without replaying taps", () => {
   expect(keys.number).toBe(60);
   expect(keys.advance().buttons).toBe(32);
 });
+
+test.skipIf(!DQIX_ROM || !DQIX_BASE_SAVE)(
+  "automatic saves defer in menus and preserve the log, backup and exact game",
+  async () => {
+    const db = openDatabase(":memory:");
+    try {
+      const program = loadProgram(join(import.meta.dir, "../../game/build"), DQIX_ROM);
+      const accounts = new Accounts(db);
+      const save = readFileSync(DQIX_BASE_SAVE);
+      const account = accounts.provision(save);
+      const hero = accounts.list(account.id)[0]?.id ?? "";
+      const session = await Game.open(db, program, hero, save);
+      const latest = () => accounts.hero(account.id, hero)?.save;
+      for (let i = 0; i < 3600; i++)
+        session.advance({ buttons: i < 330 && i % 60 < 4 ? 1 : i >= 3450 && i < 3454 ? 1024 : 0 });
+      expect(session.console.memory[0x01ffd364]).toBe(2);
+      expect(latest()).toEqual(new Uint8Array(save));
+      for (let i = 0; i < 240; i++) session.advance({ buttons: i % 60 < 4 ? 2 : 0 });
+      const output = latest();
+      if (!output) throw new Error("Missing save");
+      expect(hasQuickSave(output)).toBe(true);
+      expect(storable(output, save)).toBe(true);
+      expect(Buffer.compare(output.subarray(0, SLOT), save.subarray(0, SLOT))).toBe(0);
+      const exact = session.console.state();
+      const copy = session.console.portable(output);
+      expect(copy).toBeDefined();
+      expect(Buffer.compare(exact, session.console.state())).toBe(0);
+      const reopened = await Game.open(db, program, hero, output);
+      expect(Buffer.compare(exact, reopened.console.state())).toBe(0);
+      for (let i = 0; i < 3600; i++) reopened.advance({ buttons: 0 });
+      const refreshed = latest();
+      if (!refreshed) throw new Error("Missing refreshed save");
+      expect(Buffer.compare(refreshed, output)).not.toBe(0);
+      const row = db
+        .query<{ backup: Uint8Array }, [string]>("SELECT backup FROM heroes WHERE id=?")
+        .get(hero);
+      if (!row) throw new Error("Missing backup");
+      expect(Buffer.compare(row.backup, save)).toBe(0);
+    } finally {
+      db.close();
+    }
+  },
+  20000,
+);
+
+test.skipIf(!DQIX_ROM || !DQIX_BASE_SAVE)(
+  "a solo-only map cannot remove hidden companions from a download",
+  async () => {
+    const db = openDatabase(":memory:");
+    try {
+      const program = loadProgram(join(import.meta.dir, "../../game/build"), DQIX_ROM);
+      const save = readFileSync(DQIX_BASE_SAVE);
+      for (const slot of [0, SLOT]) {
+        save.writeUInt16LE(1, slot + 11476);
+        save.writeUInt32LE(crc32(save.subarray(slot + 136, slot + 28644)), slot + 132);
+      }
+      const accounts = new Accounts(db);
+      const { id } = accounts.provision(save);
+      const hero = accounts.list(id)[0]?.id ?? "";
+      const game = await Game.open(db, program, hero, save);
+      for (let i = 0; i < 3600; i++) game.advance({ buttons: i < 330 && i % 60 < 4 ? 1 : 0 });
+      expect(game.console.game.party_ready(0)).toBe(1);
+      expect(readVitals(game.console)?.members).toHaveLength(1);
+      expect(game.console.portable(save)).toBeUndefined();
+      expect(accounts.hero(id, hero)?.save).toEqual(new Uint8Array(save));
+    } finally {
+      db.close();
+    }
+  },
+  20000,
+);

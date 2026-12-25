@@ -178,10 +178,36 @@ export class Game {
     const before = this.beforeFrame();
     this.console.frame(input);
     return this.db.transaction(() => {
-      const firsts = this.record(input, before);
+      const firsts = this.record(input, before) ?? this.#autosave();
       if (this.frame % 3600 === 0) this.checkpoint();
       return firsts;
     })();
+  }
+
+  // Only solo play comes through advance(). Retry once a second when due,
+  // even if the player closed the tab or spent the last minute in a battle.
+  #autosave() {
+    if (this.frame % 60) return;
+    if (this.#save) {
+      const last = this.db
+        .query<{ frame: number }, [string]>("SELECT frame FROM portable WHERE hero=?")
+        .get(this.hero);
+      if (this.frame - (last?.frame ?? 0) < 3600) return;
+    }
+    const save = this.console.portable(this.#save);
+    if (save) return this.#store(save, true);
+  }
+
+  #store(save: Uint8Array, automatic: boolean) {
+    // Recurring exports must not evict the last backup from a manual save.
+    this.db
+      .query(
+        "UPDATE heroes SET backup=CASE WHEN ? THEN coalesce(backup,save) ELSE save END,save=?,updated=? WHERE id=?",
+      )
+      .run(Number(automatic), save, Date.now(), this.hero);
+    this.db.query("INSERT OR REPLACE INTO portable VALUES (?,?)").run(this.hero, this.frame);
+    this.#save = save.slice();
+    return recordMaps(this.db, this.hero, save);
   }
 
   beforeFrame() {
@@ -235,12 +261,6 @@ export class Game {
       }
     }
     this.#pressed = pressed;
-    if (newSave) {
-      this.db
-        .query("UPDATE heroes SET backup=save,save=?,updated=? WHERE id=?")
-        .run(save, Date.now(), this.hero);
-      this.#save = save.slice();
-      return recordMaps(this.db, this.hero, save);
-    }
+    if (newSave) return this.#store(save, false);
   }
 }

@@ -1,3 +1,4 @@
+#include "host.h"
 #include <globaldefs.h>
 #include "GameState/GameState.h"
 #include "Grotto/Main/GrottoStruct.h"
@@ -362,6 +363,9 @@ static inline int inline_020a9eb8(void* arg0, unsigned int arg1) {
     return ComputeCRC32_01ff85b8((unsigned char*)arg0 + 4, arg1 - 4);
 }
 
+// Nonzero while the save writer targets an in-memory slot.
+extern int data_02108e00;
+
 // USA: WriteSaveData_020a9eb8
 extern "C" ARM int WriteSaveData_020a9eb8(Struct_020a9eb8_15* progress, Struct_020a9eb8_13* scratchBuffer, unsigned int saveOptions, int isQuickSave) {
     GameState* gameState;
@@ -380,6 +384,7 @@ extern "C" ARM int WriteSaveData_020a9eb8(Struct_020a9eb8_15* progress, Struct_0
     Struct_ov031_0224e6e0* wirelessForParty;
     int isGuest;
     int ownPartyCount;
+    const bool portable = data_02108e00 == (int)(gSaveMemory + 0x8000);
     gameState = GameState::GetInstance();
     Struct_020a95a4_2* zone = GetZone3D_02012fe4();
     Struct_ov031_0224e6e0* wireless = func_0202ae18();
@@ -448,6 +453,7 @@ extern "C" ARM int WriteSaveData_020a9eb8(Struct_020a9eb8_15* progress, Struct_0
         questManagerForQuestBits = GetQuestManager_02094d6c();
         ReleaseFileTablesForSpace_020a0cc4(sizeof(Struct_020a95a4_6));
         source = (Struct_020a95a4_6*)AllocateRoundedSize_02012d88(&gMainHeap_02114e20, sizeof(Struct_020a95a4_6));
+        if (!source && portable) return 0;
         if (source != NULL) {
             memset(source, 0, sizeof(Struct_020a95a4_6));
             Struct_020a9eb8_2::Struct_020a9eb8_3 playerId;
@@ -586,6 +592,7 @@ extern "C" ARM int WriteSaveData_020a9eb8(Struct_020a9eb8_15* progress, Struct_0
     if (!isGuest) {
         Struct_020a9eb8_2* gameStateView = reinterpret_cast<Struct_020a9eb8_2*>(GameState::GetInstance());
         Struct_020a9eb8_7* fieldItemSpots = (Struct_020a9eb8_7*)AllocateRoundedSize_02012d88(&gMainHeap_02114e20, sizeof(Struct_020a9eb8_7));
+        if (!fieldItemSpots && portable) return 0;
         if (fieldItemSpots != NULL) {
             fieldItemSpots->spotSetIndex_0_ = gameStateView->spotSetIndex_5cda_;
             memcpy(fieldItemSpots->spots_4_, gameStateView->spots_5cdc_, sizeof(fieldItemSpots->spots_4_));
@@ -597,6 +604,7 @@ extern "C" ARM int WriteSaveData_020a9eb8(Struct_020a9eb8_15* progress, Struct_0
         WriteSaveMemory_02075acc(offset, questersRest->unknown_0_, sizeof(questersRest->unknown_0_), 0);
         ReleaseFileTablesForSpace_020a0cc4(sizeof(Struct_020a9eb8_8));
         Struct_020a9eb8_8* questersRestTail = (Struct_020a9eb8_8*)AllocateRoundedSize_02012d88(&gMainHeap_02114e20, sizeof(Struct_020a9eb8_8));
+        if (!questersRestTail && portable) return 0;
         if (questersRestTail != NULL) {
             VectorizedInvertedMemcpy(questersRest->unknown_d98_, questersRestTail->lastGuestRecords_0_, sizeof(questersRest->unknown_d98_));
             questersRestTail->occupiedSlotCount_d98_ = questersRest->unknown_1b38_;
@@ -723,4 +731,18 @@ extern "C" ARM int WriteSaveData_020a9eb8(Struct_020a9eb8_15* progress, Struct_0
         WriteSaveMemory_02075acc((char*)&scratchBuffer->checksum_0_ - fileOrigin, scratchBuffer, sizeof(scratchBuffer->checksum_0_), 0);
     }
     return 1;
+}
+
+// Called only on a disposable copy at a solo field boundary. Save routines
+// can change the party and heap. Nothing from this instance resumes play.
+extern "C" int write_portable()
+{
+    if (data_02108e00) return 0;
+    Struct_020a9eb8_13 scratch;
+    Struct_020a9eb8_15 progress = {};
+    progress.saveBuffer_4_ = (Struct_020a9eb8_14*)(gSaveMemory + 0x8000);
+    data_02108e00 = (int)progress.saveBuffer_4_;
+    int ok = WriteSaveData_020a9eb8(&progress, &scratch, 0, 1);
+    data_02108e00 = 0;
+    return ok;
 }

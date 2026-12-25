@@ -36,6 +36,8 @@ test.skipIf(!DQIX_ROM || !DQIX_PARTY_SAVES)(
         guest = b.game.hero;
       let visit = Visit.start(a.game, b.game);
       expect(hostOf(db, guest)).toBe(host);
+      expect(a.game.console.portable(a.save)).toBeUndefined();
+      expect(b.game.console.portable(b.save)).toBeUndefined();
       expect(ac.remove(b.id, guest)).toBe(0);
       await expect(Game.open(db, p, guest, b.save)).rejects.toThrow("Visit");
       for (let i = 0; i < 38; i++) visit.advance([]);

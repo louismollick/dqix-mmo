@@ -357,6 +357,7 @@ function link(objects: Map<string, string>, config: ModuleConfig[]) {
       "--export=gDrawnCount",
       "--export=DrawnHero",
       "--export=gMovie",
+      "--export=write_portable",
       "--export=party_progress",
       "--export=party_progress_size",
       "--export=party_return",

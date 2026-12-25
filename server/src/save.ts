@@ -92,6 +92,21 @@ export function resumeSlot(save: Uint8Array): number | null {
   return null;
 }
 
+// The game can temporarily leave companions behind while a Hero explores
+// alone. A Quick Save then contains only the visible party. Refuse to
+// replace a fuller roster, counting companions staying at Patty's too.
+export function keepsRoster(save: Uint8Array, previous: Uint8Array | null, active: number) {
+  const size = (data: Uint8Array, slot: number) =>
+    (data[slot + STANDBY] ?? 0) + (data[slot + STANDBY + 5] ?? 0);
+  const count = size(save, SLOT);
+  if (save[SLOT + STANDBY + 5] !== active || count > CHARACTER_COUNT) return false;
+  const slot = previous && resumeSlot(previous);
+  if (!previous || slot === null) return true;
+  // Slot 1 may be the only readable mirror of a damaged church log.
+  if (slot === SLOT && !hasQuickSave(previous)) return false;
+  return count >= size(previous, slot);
+}
+
 /** The map a slot resumes on: a quick save's spot, else the map it was saved on. */
 export function savedMap(save: Uint8Array, o = 0): number {
   const v = view(save);
