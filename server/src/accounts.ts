@@ -1,0 +1,103 @@
+import { Database } from "bun:sqlite";
+import { createHash, randomBytes } from "node:crypto";
+import { storable, summarize } from "./save.ts";
+
+const digest = (token: string) => createHash("sha256").update(token).digest("hex");
+const secret = () => randomBytes(24).toString("base64url");
+export const SESSION_SECONDS = 7 * 86400;
+
+export function openDatabase(path: string) {
+  const db = new Database(path, { create: true, strict: true });
+  db.exec(`
+    PRAGMA journal_mode = WAL;
+    PRAGMA synchronous = FULL;
+    PRAGMA foreign_keys = ON;
+    CREATE TABLE IF NOT EXISTS accounts (id TEXT PRIMARY KEY, code TEXT UNIQUE NOT NULL);
+    CREATE TABLE IF NOT EXISTS sessions (token TEXT PRIMARY KEY, account TEXT REFERENCES accounts, expires INTEGER NOT NULL);
+    CREATE TABLE IF NOT EXISTS heroes (
+      id TEXT PRIMARY KEY, account TEXT REFERENCES accounts, updated INTEGER NOT NULL,
+      save BLOB, backup BLOB, deleted INTEGER
+    );
+    CREATE TABLE IF NOT EXISTS games (
+      hero TEXT PRIMARY KEY REFERENCES heroes, version TEXT NOT NULL, frame INTEGER NOT NULL,
+      checkpoint INTEGER NOT NULL, state BLOB NOT NULL, held TEXT NOT NULL
+    );
+    CREATE TABLE IF NOT EXISTS inputs (
+      hero TEXT REFERENCES games, frame INTEGER, pressed TEXT NOT NULL, PRIMARY KEY(hero, frame)
+    );
+  `);
+  return db;
+}
+
+export class Accounts {
+  constructor(readonly db: Database) {}
+
+  /** Preview accounts are provisioned locally. Only the operator sees the sign-in code. */
+  provision(save?: Uint8Array) {
+    if (save && (!storable(save, null) || !summarize(save))) throw new Error("invalid save");
+    const id = crypto.randomUUID();
+    const code = secret();
+    this.db.transaction(() => {
+      this.db.query("INSERT INTO accounts VALUES (?, ?)").run(id, digest(code));
+      if (save) this.create(id, save);
+    })();
+    return { id, code };
+  }
+
+  signIn(code: string) {
+    const account = this.db
+      .query<{ id: string }, [string]>("SELECT id FROM accounts WHERE code=?")
+      .get(digest(code));
+    if (!account) return;
+    const token = secret();
+    this.db.query("DELETE FROM sessions WHERE expires <= ?").run(Date.now());
+    this.db
+      .query("INSERT INTO sessions VALUES (?, ?, ?)")
+      .run(digest(token), account.id, Date.now() + SESSION_SECONDS * 1000);
+    return token;
+  }
+
+  authenticate(token: string) {
+    return this.db
+      .query<{ account: string }, [string, number]>(
+        "SELECT account FROM sessions WHERE token=? AND expires>?",
+      )
+      .get(digest(token), Date.now())?.account;
+  }
+
+  signOut(token: string) {
+    this.db.query("DELETE FROM sessions WHERE token=?").run(digest(token));
+  }
+
+  list(account: string) {
+    return this.db
+      .query<{ id: string; updated: number; save: Uint8Array | null }, [string]>(
+        "SELECT id, updated, save FROM heroes WHERE account=? AND deleted IS NULL ORDER BY updated DESC",
+      )
+      .all(account)
+      .map(({ id, updated, save }) => ({ id, updated, summary: save && summarize(save) }));
+  }
+
+  create(account: string, save?: Uint8Array) {
+    const id = crypto.randomUUID();
+    const result = this.db
+      .query(`INSERT INTO heroes (id,account,updated,save)
+      SELECT ?,?,?,? WHERE (SELECT COUNT(*) FROM heroes WHERE account=? AND deleted IS NULL)<4`)
+      .run(id, account, Date.now(), save ?? null, account);
+    return result.changes ? { id } : undefined;
+  }
+
+  hero(account: string, id: string) {
+    return this.db
+      .query<{ save: Uint8Array | null }, [string, string]>(
+        "SELECT save FROM heroes WHERE id=? AND account=? AND deleted IS NULL",
+      )
+      .get(id, account);
+  }
+
+  remove(account: string, id: string) {
+    return this.db
+      .query("UPDATE heroes SET deleted=? WHERE id=? AND account=? AND deleted IS NULL")
+      .run(Date.now(), id, account).changes;
+  }
+}

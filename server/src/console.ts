@@ -5,7 +5,7 @@
  * frame, 60 times a second.
  */
 import { createHash } from "node:crypto";
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { type Module, readProgram } from "@dqix/rom/program";
 import { latin1, Rom } from "@dqix/rom/rom";
@@ -18,7 +18,7 @@ type Build = { fixups: Record<string, [number, number][]>; functions: string[] }
 /** What all games share: the compiled code and the ROM. */
 export type Program = {
   /** Tells builds of the game apart. */
-  id: number;
+  version: string;
   code: WebAssembly.Module;
   build: Build;
   rom: Rom;
@@ -31,10 +31,20 @@ export function loadProgram(buildDir: string, romPath: string): Program {
   const bytes = readFileSync(romPath);
   const rom = new Rom((offset, length) => bytes.subarray(offset, offset + length));
   const code = readFileSync(join(buildDir, "game.wasm"));
+  const manifest = readFileSync(join(buildDir, "game.json"));
+  // A checkpoint also contains suspended calls, pointers and the silent sound driver.
+  const hash = createHash("sha256").update("checkpoint-1").update(bytes).update(code).update(manifest);
+  for (const dir of ["server/src", "packages/sound/src", "packages/rom/src"]) {
+    const source = join(import.meta.dir, "../..", dir);
+    for (const file of readdirSync(source)
+      .filter((f) => f.endsWith(".ts") && !f.endsWith(".test.ts"))
+      .sort())
+      hash.update(file).update(readFileSync(join(source, file)));
+  }
   return {
-    id: createHash("sha256").update(code).digest().readUint32LE(),
+    version: hash.digest("hex"),
     code: new WebAssembly.Module(code),
-    build: JSON.parse(readFileSync(join(buildDir, "game.json"), "utf8")),
+    build: JSON.parse(manifest.toString("utf8")),
     rom,
     modules: readProgram(rom),
     sounds: new Loader(rom, false),
@@ -107,7 +117,7 @@ const USED = [
   [0x06000000, 0x068a4000], // video memory
   [0x07000000, 0x07004000], // sprite lists
 ] as const;
-const STATE_HEADER = 16;
+const STATE_HEADER = 48;
 
 /** Why the running context stopped: the frame is done, or another context goes on. */
 type Next = "frame" | { slot: number; isNew: boolean };
@@ -191,7 +201,7 @@ export class Console {
     const soundAt = STATE_HEADER + pieces.length * (4 + PIECE);
     const out = new Uint8Array(soundAt + sound.length);
     const view = new DataView(out.buffer);
-    view.setUint32(0, this.#program.id, true);
+    out.set(Buffer.from(this.#program.version, "hex"), 16);
     view.setUint32(4, this.#slot, true);
     view.setUint32(8, pieces.length, true);
     view.setUint32(12, sound.length, true);
@@ -206,7 +216,8 @@ export class Console {
 
   restore(state: Uint8Array) {
     const view = new DataView(state.buffer, state.byteOffset, state.byteLength);
-    if (view.getUint32(0, true) !== this.#program.id) throw new Error("a state of another build of the game");
+    if (Buffer.from(state.subarray(16, 48)).toString("hex") !== this.#program.version)
+      throw new Error("a state of another build of the game");
     for (const at of this.#pieces()) this.memory.fill(0, at, at + PIECE);
     const count = view.getUint32(8, true);
     const soundAt = STATE_HEADER + count * (4 + PIECE);
