@@ -360,6 +360,15 @@ test("animation curves and virtual palettes cannot masquerade as models", () => 
   source.paths.set("data/chara/palette.bin", 0);
   source.paths.set("data/bin/percol.bin", 1);
   source.files.push({ id: 0, start: 512, end: 1184 }, { id: 1, start: 1184, end: 2432 });
+  header.setUint32(0x50, 2500, true);
+  for (const [overlay, address] of [
+    [4, 0x02166abc],
+    [23, 0x021dd328],
+  ] as const) {
+    const at = 2500 + overlay * 32;
+    header.setUint32(at + 4, address, true);
+    header.setUint32(at + 8, 2, true);
+  }
   const local = new ArtReader(source);
   const virtual = source.files.length;
   expect(local.read(new Reader(Uint8Array.of(9, virtual, 0, 0, 0)), 4)).toEqual(
@@ -410,7 +419,18 @@ test.skipIf(!debug)("partial fills and lines crossing tiles survive copies witho
     expect(input.isDone).toBe(true);
   }
   calls.FillTextWindowRect_0204cc68(window, 0, 0, 0, 24, 16);
-  expect([...c.origins.overlapping(pixels, pixels + 192)]).toHaveLength(0);
+  const erased = [...c.origins.overlapping(pixels, pixels + 192)];
+  expect(erased).toHaveLength(6);
+  for (const origin of erased) expect(origin.map).toEqual({ fill: 0 });
+  // A reconnect sends adjacent differently coloured tiles together.
+  calls.FillTextWindowRect_0204cc68(window, 5, 8, 0, 16, 8);
+  c.memory.copyWithin(dst, pixels, pixels + 192);
+  c.origins.copy(pixels, dst, 192);
+  packet.clear();
+  index.upload(packet, new Uint32Array(c.memory.buffer, dst, 48), dst, c.origins.ranges);
+  const expected = new Uint8Array(192).fill(0x55, 32, 64);
+  expect(reader.read(new Reader(packet.bytes), 192)).toEqual(expected);
+  expect(c.memory.slice(dst, dst + 192)).toEqual(expected);
   const tiles = new Tiles(program.rom);
   for (const mark of [
     rectangle(2, 4, 0, 0, 2),
@@ -790,3 +810,45 @@ test.skipIf(!debug)(
     }
   },
 );
+
+test("neither the last match nor the block index admits file padding", () => {
+  for (const shortFirst of [true, false]) {
+    const rom = fixture();
+    const prefix = Uint8Array.from({ length: 32 }, (_, i) => i + 10);
+    const tile = new Uint8Array(32);
+    tile.set([6, 7, 8, 9]);
+    for (const short of [shortFirst, !shortFirst]) {
+      const id = rom.files.length,
+        start = id * 80 + 512;
+      rom.paths.set(short ? "data/short" : "data/whole", id);
+      rom.files.push({ id, start, end: start + (short ? 36 : 32) });
+      if (short) {
+        rom.file(id).set(prefix);
+        rom.file(id).set(tile.subarray(0, 4), 32);
+      } else rom.file(id).set(tile);
+    }
+    const index = new ArtIndex(rom),
+      reader = new ArtReader(rom);
+    for (const input of [tile, prefix, tile]) {
+      const packet = new Writer();
+      index.write(packet, new Uint32Array(input.buffer));
+      expect(reader.read(new Reader(packet.bytes), 32)).toEqual(input);
+    }
+  }
+});
+
+test("one tile is valid in a map but cannot introduce a literal palette entry", () => {
+  const rom = fixture(),
+    index = new ArtIndex(rom),
+    reader = new ArtReader(rom);
+  const input = Uint32Array.of(0x1234),
+    bg = 0x06000000,
+    palette = 0x05000000;
+  const marks = new Origins();
+  for (const at of [bg, palette]) marks.tileRun(at, 1, 0x1234, false);
+  const packet = new Writer();
+  index.upload(packet, input, bg, marks.ranges);
+  expect(reader.read(new Reader(packet.bytes), 4, bg)).toEqual(new Uint8Array(input.buffer));
+  expect(() => reader.read(new Reader(packet.bytes), 4, palette)).toThrow("Invalid window tiles");
+  expect(() => index.upload(new Writer(), input, palette, marks.ranges)).toThrow("Unclassified art");
+});

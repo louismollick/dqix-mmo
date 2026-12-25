@@ -87,7 +87,7 @@ export class Origins {
           left + width >= tx + 8 &&
           top + height >= ty + 8
         ) {
-          this.#replace(at, at + 32, []);
+          this.mapRow(0, at, 32, (brush.colour & 15) * 17);
           continue;
         }
         const old = this.ranges[firstEndingAfter(this.ranges, at)];

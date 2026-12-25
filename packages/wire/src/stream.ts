@@ -317,7 +317,7 @@ export class Decoder {
       previousEnd = address + bytes;
       memory.push({
         address,
-        data: isArt(start) ? this.#art.read(from, bytes) : Uint8Array.from(from.data(bytes)),
+        data: isArt(start) ? this.#art.read(from, bytes, address) : Uint8Array.from(from.data(bytes)),
       });
     }
     if (from.number()) {

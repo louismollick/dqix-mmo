@@ -58,7 +58,7 @@ extern "C" ARM int OpenQuestList_ov004_02166844(void* menu) {
     if (paletteColor != 0) {
         *(short*)paletteColor = 0x7de0;
         CleanInvalidateCacheRange((const void*)(paletteColor), 2);
-        host_tile_run(paletteColor, 1, *(unsigned short*)paletteColor, false);
+        host_menu_ink(paletteColor, 0);
         LoadToMainBGStandardPalette(paletteColor, 0x12, 2);
         CleanCacheRange(paletteColor, 2);
     }

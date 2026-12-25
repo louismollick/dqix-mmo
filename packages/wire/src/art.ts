@@ -59,7 +59,10 @@ const PAINT_ROW = 1536,
   NUMBER_TILES = 2049,
   TINT = 2050,
   SCALE = 2051;
-function validRun(length: number, first: number, consecutive: boolean) {
+function validRun(length: number, first: number, consecutive: boolean, address: number) {
+  // A single tile index is meaningful in a background map. Never
+  // interpret an isolated palette colour as a tile instruction.
+  if (length === 2 && !(address >= 0x06000000 && address < 0x06400000)) return false;
   return (
     !(length & 1) &&
     length <= 2048 &&
@@ -136,7 +139,7 @@ export class ArtIndex {
   readonly #blocks: Uint32Array;
   readonly #mask: number;
   /** Where the last piece found ended: more of the same is likely next. */
-  #next = 0;
+  #next = -1;
 
   constructor(rom: Rom) {
     this.movies = new Movies(rom);
@@ -207,7 +210,7 @@ export class ArtIndex {
       this.#parts.push(part);
       found.push({ at, data });
       sources.push({ start: row.offset, end: row.offset + row.size, part });
-      at += data.length / 4;
+      at += Math.ceil(data.length / (BLOCK * 4)) * BLOCK;
     });
     this.#sources.set(PALETTE_ORIGIN, sources);
     for (const list of this.#sources.values()) list.sort((a, b) => a.start - b.start);
@@ -221,14 +224,19 @@ export class ArtIndex {
     const size = 1 << (33 - Math.clz32(at / BLOCK));
     this.#mask = size - 1;
     this.#blocks = new Uint32Array(new SharedArrayBuffer(size * 4));
-    for (let block = 0; block < at; block += BLOCK) {
-      if (isPlain(this.#art, block)) continue;
-      let slot = hash(this.#art, block) & this.#mask;
-      for (let other = this.#blocks[slot]; other; other = this.#blocks[slot]) {
-        if (isSame(this.#art, (other - 1) * BLOCK, this.#art, block)) break;
-        slot = (slot + 1) & this.#mask;
+    // Padding between members is not part of either file. Including it
+    // can hide a later real match with the same hash and bytes.
+    for (const part of this.#parts) {
+      const end = part.at + Math.floor(part.size / 4);
+      for (let block = part.at; block + BLOCK <= end; block += BLOCK) {
+        if (isPlain(this.#art, block)) continue;
+        let slot = hash(this.#art, block) & this.#mask;
+        for (let other = this.#blocks[slot]; other; other = this.#blocks[slot]) {
+          if (isSame(this.#art, (other - 1) * BLOCK, this.#art, block)) break;
+          slot = (slot + 1) & this.#mask;
+        }
+        this.#blocks[slot] ||= block / BLOCK + 1;
       }
-      this.#blocks[slot] ||= block / BLOCK + 1;
     }
   }
 
@@ -263,7 +271,7 @@ export class ArtIndex {
         } else if ("run" in map) {
           const offset = o.offset + address + from - o.start;
           const first = map.run + (map.consecutive ? offset / 2 : 0);
-          if (offset & 1 || !validRun(length, first, map.consecutive)) continue;
+          if (offset & 1 || !validRun(length, first, map.consecutive, address + from)) continue;
           if (!tileRun(length, first, map.consecutive).every((b, i) => b === bytes[from + i])) continue;
           gap(from);
           out.number(0);
@@ -408,7 +416,7 @@ export class ArtIndex {
         after++;
       this.#plain(out, words.subarray(sent, i - before));
       this.#reference(out, part, (found - before - at) * 4, (before + after) * 4);
-      this.#next = found + after;
+      this.#next = found + after + BLOCK <= end ? found + after : -1;
       i = sent = i + after;
     }
     this.#plain(out, words.subarray(sent));
@@ -421,7 +429,7 @@ export class ArtIndex {
   /** Where in the art the block at words[i] is, or -1. */
   #find(words: Uint32Array, i: number): number {
     if (isPlain(words, i)) return -1;
-    if (isSame(this.#art, this.#next, words, i)) return this.#next;
+    if (this.#next >= 0 && isSame(this.#art, this.#next, words, i)) return this.#next;
     let slot = hash(words, i) & this.#mask;
     for (let block = this.#blocks[slot]; block; block = this.#blocks[slot]) {
       if (isSame(this.#art, (block - 1) * BLOCK, words, i)) return (block - 1) * BLOCK;
@@ -470,7 +478,7 @@ export class ArtReader {
     return readMesh(from, part, size);
   }
 
-  read(from: Reader, bytes: number): Uint8Array<ArrayBuffer> {
+  read(from: Reader, bytes: number, address = 0): Uint8Array<ArrayBuffer> {
     const out = new Uint8Array(bytes);
     for (let at = 0; at < bytes; ) {
       const head = from.number();
@@ -486,7 +494,7 @@ export class ArtReader {
         } else if (operation === REPEAT_TILE || operation === NUMBER_TILES) {
           const first = from.number();
           const consecutive = operation === NUMBER_TILES;
-          if (!validRun(length, first, consecutive)) throw new Error("Invalid window tiles");
+          if (!validRun(length, first, consecutive, address + at)) throw new Error("Invalid window tiles");
           out.set(tileRun(length, first, consecutive), at);
         } else {
           const paint = operation >= PAINT_ROW && operation < PAINT_ROW + 16;

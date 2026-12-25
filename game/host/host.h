@@ -91,6 +91,7 @@ extern "C"
     // Window text uses consecutive tile numbers. Its frame repeats tile numbers.
     __attribute__((import_module("env"), import_name("host_tile_run"))) void host_tile_run(void* dst, unsigned int tiles, unsigned int first, bool consecutive);
     __attribute__((import_module("env"), import_name("host_canvas_palette"))) void host_canvas_palette(const void* src, int entry);
+    __attribute__((import_module("env"), import_name("host_menu_ink"))) void host_menu_ink(const void* src, int entry);
     __attribute__((import_module("env"), import_name("host_sprite_text_palette"))) void host_sprite_text_palette(const void* src);
     __attribute__((import_module("env"), import_name("host_tint"))) void host_tint(const void* src, void* dst, unsigned int length, unsigned int tint, bool scale = false);
     __attribute__((import_module("env"), import_name("host_blit"))) void host_blit(const void* src, void* dst, unsigned int length, unsigned int palette);

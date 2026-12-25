@@ -8,7 +8,7 @@ import { createHash } from "node:crypto";
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { faces, GLYPH_SIZE, glyphOrigin, ROWS, readFont, SMALL_GLYPHS } from "@dqix/rom/glyph";
-import { LOADED_PALETTES, PALETTE_ORIGIN, SPRITE_TEXT } from "@dqix/rom/palettes";
+import { LOADED_PALETTES, MENU_INKS, PALETTE_ORIGIN, SPRITE_TEXT } from "@dqix/rom/palettes";
 import { type Module, readProgram } from "@dqix/rom/program";
 import { latin1, Rom } from "@dqix/rom/rom";
 import { Loader } from "@dqix/sound/load";
@@ -278,6 +278,8 @@ export class Console {
         },
         host_sprite_text_palette: (src: number) =>
           this.origins.read(src, SPRITE_TEXT.size, SPRITE_TEXT.offset, PALETTE_ORIGIN),
+        host_menu_ink: (src: number, slot: number) =>
+          this.origins.read(src, 2, MENU_INKS.offset + slot * 2, PALETTE_ORIGIN),
         host_canvas_palette: (src: number, colour: number) => {
           // The Yes/No cursor and HP panels use inks from the default window palette.
           // The encoder verifies these candidates against the actual upload.

@@ -36,8 +36,7 @@ extern "C" ARM void func_0204e038(Struct_0204e038* arg0, unsigned char* arg1, sh
                 int var11 = var10 & 7;
                 var0 = var10 >> 3;
                 bool var12 = var0 >= 0 && var0 < var5;
-                bool var13 = var12 | var9;
-                if (var13) {
+                if (var12) {
                     short var14 = var8 + (var0 + var1) * 32 + (var11 >> 1);
                     unsigned char* var15 = arg0->pCharacterData_8_;
                     if (var10 & 1) {

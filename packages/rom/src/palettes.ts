@@ -18,7 +18,27 @@ export const LOADED_PALETTES = [
 // This one is generated in a scratch buffer. Its offset is a virtual
 // position after all the loaded tables, never a program address.
 export const SPRITE_TEXT = { offset: 0x110000, size: 7 * 32 };
-export const PALETTES = [...LOADED_PALETTES, SPRITE_TEXT];
+export const MENU_INKS = { offset: 0x110100, size: 4 };
+export const PALETTES = [...LOADED_PALETTES, SPRITE_TEXT, MENU_INKS];
+
+// The quest and ingredient menus each replace a single ink. Only the
+// colour halfword is read, at a fixed location in each USA overlay.
+function menuInks(rom: Rom) {
+  const inks = new Uint8Array(MENU_INKS.size);
+  const table = rom.u32(0x50);
+  function ink(slot: number, overlay: number, address: number) {
+    const entry = view(rom.read(table + overlay * 32, 32));
+    const offset = address - entry.getUint32(4, true);
+    const file = rom.file(entry.getUint32(24, true));
+    if (offset < 0 || offset + 2 > entry.getUint32(8, true)) throw new Error("Missing menu ink");
+    const bytes = entry.getUint8(31) & 1 ? backwards(file, offset) : file.subarray(offset);
+    if (bytes.length < 2) throw new Error("Short menu palette");
+    inks.set(bytes.subarray(0, 2), slot * 2);
+  }
+  ink(0, 4, 0x02166abc);
+  ink(1, 23, 0x021dd328);
+  return inks;
+}
 
 function spriteText(table: DataView) {
   const dst = new DataView(new ArrayBuffer(SPRITE_TEXT.size));
@@ -72,5 +92,6 @@ export function palettes(rom: Rom) {
     ]),
     colours(rom.file("data/bin/percol.bin"), panels),
     spriteText(view(decoded.subarray(0xe78a0 - start))),
+    menuInks(rom),
   ];
 }
