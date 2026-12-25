@@ -444,8 +444,7 @@ export class FlatChip {
     const inside = this.half(0x48);
     allowed.fill(outside & 0x3f);
     if (control & 0x8000)
-      for (let x = 0; x < WIDTH; x++)
-        if (spriteWindow[y * WIDTH + x]) allowed[x] = (outside >> 8) & 0x3f;
+      for (let x = 0; x < WIDTH; x++) if (spriteWindow[y * WIDTH + x]) allowed[x] = (outside >> 8) & 0x3f;
     for (const w of [1, 0]) {
       if (!((control >> (13 + w)) & 1)) continue;
       const [across, along] = [this.half(0x40 + w * 2), this.half(0x44 + w * 2)];

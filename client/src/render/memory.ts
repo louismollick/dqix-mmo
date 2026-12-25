@@ -94,7 +94,8 @@ export class Memory {
     this.regions.forEach(({ region }, i) => {
       const data = memory[i];
       if (!data) return;
-      const words = data.byteOffset % 4 ? undefined : new Uint32Array(data.buffer, data.byteOffset, data.length >> 2);
+      const words =
+        data.byteOffset % 4 ? undefined : new Uint32Array(data.buffer, data.byteOffset, data.length >> 2);
       for (let from = 0; from < region.size; from += 1 << PIECE) {
         const end = Math.min(from + (1 << PIECE), region.size);
         let same = words !== undefined;

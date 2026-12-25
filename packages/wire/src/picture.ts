@@ -23,6 +23,27 @@ export const REGIONS = [
 /** Our own 3D command: draw the list of commands at an address, of so many bytes. */
 export const DRAW_FROM_MEMORY = 0xf0;
 
+/** What the game is doing, for the client to lay its two screens out on one. */
+export type Scene = {
+  /** The parts of the program in memory (overlay numbers), such as BATTLE. */
+  overlays: number[];
+  /** The map's file name, such as "M01M12". */
+  map: string;
+  /** The place's number; 0 before a game is running (the title, a new game). */
+  place: number;
+};
+
+export const OVERLAY = { BATTLE: 0, CUTSCENE: 1, ALCHEMY: 6, KEYBOARD: 21 } as const;
+
+/** A movie the client plays from its own ROM instead of the game's pictures. */
+export type Movie = {
+  /** The files of the two screens; "" where a screen goes on showing the game's picture. */
+  upper: string;
+  lower: string;
+  frame: number;
+  subtitle: { text: string; isLower: boolean };
+};
+
 export type Picture = {
   /** By REGIONS' order. */
   memory: Uint8Array[];
@@ -30,4 +51,58 @@ export type Picture = {
   drawing: Uint32Array;
   /** The command lists that DRAW_FROM_MEMORY names, by address. */
   lists: Map<number, Uint8Array>;
+  scene: Scene;
+  movie: Movie | null;
 };
+
+/** What comes before the bytes in a packed picture: all but the memory, whose sizes are known. */
+type Contents = {
+  drawing: number;
+  lists: [address: number, length: number][];
+  scene: Scene;
+  movie: Movie | null;
+};
+
+const padded = (length: number) => (length + 3) & ~3;
+
+/** A picture as bytes: [length of the JSON][JSON][memory][drawing][lists], each a multiple of 4 long. */
+export function packPicture({ memory, drawing, lists, scene, movie }: Picture): Uint8Array {
+  const contents: Contents = {
+    drawing: drawing.length,
+    lists: [...lists].map(([address, list]) => [address, list.length]),
+    scene,
+    movie,
+  };
+  const json = new TextEncoder().encode(JSON.stringify(contents));
+  const drawn = new Uint8Array(drawing.buffer, drawing.byteOffset, drawing.byteLength);
+  const parts = [json, ...memory, drawn, ...lists.values()];
+  const out = new Uint8Array(parts.reduce((sum, part) => sum + padded(part.length), 4));
+  new DataView(out.buffer).setUint32(0, json.length, true);
+  let at = 4;
+  for (const part of parts) {
+    out.set(part, at);
+    at += padded(part.length);
+  }
+  return out;
+}
+
+/** The picture `packPicture` made these bytes of. They must start at a multiple of 4 in their buffer. */
+export function unpackPicture(bytes: Uint8Array): Picture {
+  const length = new DataView(bytes.buffer, bytes.byteOffset).getUint32(0, true);
+  const contents: Contents = JSON.parse(new TextDecoder().decode(bytes.subarray(4, 4 + length)));
+  let at = 4 + padded(length);
+  const next = (size: number) => {
+    const part = bytes.subarray(at, at + size);
+    at += padded(size);
+    return part;
+  };
+  const memory = REGIONS.map(([, size]) => next(size));
+  const drawn = next(contents.drawing * 4);
+  return {
+    memory,
+    drawing: new Uint32Array(drawn.buffer, drawn.byteOffset, contents.drawing),
+    lists: new Map(contents.lists.map(([address, size]) => [address, next(size)])),
+    scene: contents.scene,
+    movie: contents.movie,
+  };
+}
