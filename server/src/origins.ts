@@ -1,4 +1,4 @@
-import { firstEndingAfter, type Origin } from "@dqix/wire/art";
+import { firstEndingAfter, lzOrigin, type Origin } from "@dqix/wire/art";
 
 function clip(o: Origin, start: number, end: number, delta = 0): Origin {
   return { start: start + delta, end: end + delta, archive: o.archive, offset: o.offset + start - o.start };
@@ -19,6 +19,20 @@ export class Origins {
 
   read(start: number, length: number, offset: number, archive = 0) {
     if (length > 0) this.#replace(start, start + length, [{ start, end: start + length, offset, archive }]);
+  }
+
+  decompress(src: number, dst: number, length: number) {
+    const [header] = this.overlapping(src, src + 4);
+    if (
+      !header ||
+      header.start > src ||
+      header.end < src + 4 ||
+      header.archive < 0 ||
+      header.archive >= 2 ** 28
+    )
+      return this.copy(0, dst, length);
+    const offset = header.offset + src - header.start;
+    this.read(dst, length, 0, lzOrigin(header.archive, offset));
   }
 
   copy(src: number, dst: number, length: number) {

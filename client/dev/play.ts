@@ -36,7 +36,8 @@ function shoot() {
   const last: Uint8Array[] = [];
   for (let i = 0; i < 8; i++) {
     run(1, { buttons: 0 });
-    last.push(packPicture(takePicture(game)));
+    const { origins: _, ...picture } = takePicture(game);
+    last.push(packPicture(picture));
   }
   shots.push(last);
 }

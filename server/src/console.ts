@@ -168,6 +168,7 @@ export class Console {
           this.origins.read(to, length, offset);
         },
         host_unpack: (offset: number, to: number, length: number) => this.origins.read(to, length, 0, offset),
+        host_lz: (src: number, dst: number, length: number) => this.origins.decompress(src, dst, length),
         host_glyph: (dst: number, glyph: number, font: number, style: number) => {
           if (!faces[font]) return;
           const table = this.view.getUint32(0x0210782c + font * 4, true);

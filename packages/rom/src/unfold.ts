@@ -11,19 +11,29 @@ import { view } from "./rom.ts";
  */
 export function unfold(
   file: Uint8Array,
-  locate?: (member: number, part: number, packedAt: number | null, offset: number) => void,
+  locate?: (
+    member: number,
+    part: number,
+    packedAt: number | null,
+    offset: number,
+    decodedOffset?: number,
+  ) => void,
 ): (() => Uint8Array[])[] {
   return (membersOf(file) ?? [file]).map((member, index) => () => {
     const parts: Uint8Array[] = [];
     const root = member instanceof Uint8Array ? member : member.open();
-    take(root, parts);
+    const unpacked = new Map<ArrayBufferLike, Uint8Array>();
+    take(root, parts, locate && ((src, dst) => unpacked.set(dst.buffer, src)));
     if (locate)
       parts.forEach((data, part) => {
-        // Entries of a nested NARC are views into the unpacked member.
-        // Independently decompressed children need a different source.
-        if (data.buffer === file.buffer) locate(index, part, null, data.byteOffset - file.byteOffset);
-        if (!(member instanceof Uint8Array) && data.buffer === root.buffer)
-          locate(index, part, member.start, data.byteOffset - root.byteOffset);
+        // NARC entries are views. For a BIOS-compressed entry, locate the
+        // header in its parent and the part in the decoded buffer.
+        const packed = unpacked.get(data.buffer);
+        const source = packed ?? data;
+        const lz = packed && data.byteOffset;
+        if (!(member instanceof Uint8Array) && source.buffer === root.buffer)
+          locate(index, part, member.start, source.byteOffset - root.byteOffset, lz);
+        if (source.buffer === file.buffer) locate(index, part, null, source.byteOffset - file.byteOffset, lz);
       });
     return parts;
   });
@@ -36,18 +46,20 @@ function membersOf(data: Uint8Array): Member[] | undefined {
   return tag === 0x4352414e ? narc(data) : tag === 0x32435047 ? gpc(data) : undefined;
 }
 
-function take(data: Uint8Array, parts: Uint8Array[]) {
+function take(data: Uint8Array, parts: Uint8Array[], decoded?: (src: Uint8Array, dst: Uint8Array) => void) {
   if (data.length < 4) return;
   const inside = membersOf(data);
   if (inside) {
-    for (const member of inside) take(member instanceof Uint8Array ? member : member.open(), parts);
+    for (const member of inside) take(member instanceof Uint8Array ? member : member.open(), parts, decoded);
     return;
   }
   const tag = view(data).getUint32(0, true);
   const unpacked =
-    (tag & 0xff) === 0x10 && tag >>> 8 >= 16 && tag >>> 8 <= 1 << 21 && unpackBios(data, tag >>> 8);
-  if (unpacked) take(unpacked, parts);
-  else parts.push(data);
+    (tag & 0xff) === 0x10 && tag >>> 8 >= 4 && tag >>> 8 <= 1 << 21 && unpackBios(data, tag >>> 8);
+  if (unpacked) {
+    decoded?.(data, unpacked);
+    take(unpacked, parts, decoded);
+  } else parts.push(data);
 }
 
 /** The usual archive of DS games: sections FATB (where each file is), FNTB (names) and FIMG (the files). */

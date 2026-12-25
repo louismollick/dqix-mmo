@@ -1,7 +1,9 @@
 import { expect, test } from "bun:test";
+import { join } from "node:path";
 import { Rom } from "@dqix/rom/rom";
 import { ArtIndex, ArtReader } from "@dqix/wire/art";
 import { Reader, Writer } from "@dqix/wire/bytes";
+import { Console, loadProgram } from "../src/console.ts";
 import { Origins } from "../src/origins.ts";
 
 test("mixed copies, overwrites and overlapping moves retain the correct file offsets", () => {
@@ -94,4 +96,48 @@ test("reject empty pieces and references outside a file even by one byte", () =>
   const reader = new ArtReader(fixture());
   for (const packet of [[0], [1], [9, 0, 0, 0, 13], [10]])
     expect(() => reader.read(new Reader(Uint8Array.from(packet)), 4)).toThrow();
+});
+
+const packed = Uint8Array.of(0x10, 16, 0, 0, 0x08, 3, 5, 7, 9, 0x90, 3);
+test("a short upload from a decoded BIOS stream names its file and offset", () => {
+  const rom = fixture();
+  rom.paths.set("data/lz", 2);
+  rom.files.push({ id: 2, start: 700, end: 700 + packed.length });
+  rom.file(2).set(packed);
+  const marks = new Origins();
+  marks.read(10, packed.length, 700);
+  marks.decompress(10, 40, 16);
+  marks.copy(45, 100, 4);
+  const out = new Writer();
+  new ArtIndex(rom).upload(out, new Uint32Array(Uint8Array.of(5, 7, 9, 3).buffer), 100, marks.ranges);
+  expect([...out.bytes]).toEqual([9, 2, 0, 0, 5]);
+  expect([...new ArtReader(rom).read(new Reader(out.bytes), 4)]).toEqual([5, 7, 9, 3]);
+  marks.decompress(90, 100, 4);
+  expect([...marks.overlapping(100, 104)]).toEqual([]);
+});
+
+const { DQIX_ROM = "" } = process.env;
+test.skipIf(!DQIX_ROM)("the host repeats origins along with overlapping halfword and word copies", () => {
+  const program = loadProgram(join(import.meta.dir, "../../game/build"), DQIX_ROM);
+  const c = new Console(program, { bootTime: 1760000000 });
+  // Only the debug build exports the private memory calls.
+  const calls = c.game as typeof c.game & {
+    CpuSet?(src: number, dst: number, control: number): void;
+    LZ77UnCompReadNormalWrite8bit(src: number, dst: number): void;
+  };
+  if (!calls.CpuSet) return;
+  const src = 0x02200000,
+    dst = 0x06000000;
+  c.memory.set(packed, src);
+  c.origins.read(src, packed.length, 700);
+  for (const width of [2, 4]) {
+    calls.LZ77UnCompReadNormalWrite8bit(src, dst);
+    calls.CpuSet(dst, dst + width, (width === 4 ? 1 << 26 : 0) | 3);
+    const rows = [...c.origins.overlapping(dst, dst + 4 * width)];
+    expect(rows.map((o) => o.offset)).toEqual([0, 0, 0, 0]);
+    for (const o of rows) {
+      expect(o.archive).toBe(2 ** 28 + 700);
+      expect(c.memory.slice(o.start, o.end)).toEqual(Uint8Array.of(3, 5, 7, 9).slice(0, width));
+    }
+  }
 });

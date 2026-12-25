@@ -85,6 +85,7 @@ extern "C"
     /** Keep the source of unpacked assets and bulk transfers up to video memory.
      * A null source invalidates the destination after a fill. */
     __attribute__((import_module("env"), import_name("host_unpack"))) void host_unpack(unsigned int offset, void* dst, unsigned int length);
+    __attribute__((import_module("env"), import_name("host_lz"))) void host_lz(const void* src, void* dst, unsigned int length);
     __attribute__((import_module("env"), import_name("host_copy"))) void host_copy(const void* src, void* dst, unsigned int length);
     /** A 16x16 message texture generated from one of the local fonts. */
     __attribute__((import_module("env"), import_name("host_glyph"))) void host_glyph(void* dst, const void* glyph, int font, int style);

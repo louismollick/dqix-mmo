@@ -31,6 +31,12 @@ function isAnimation(data: Uint8Array) {
  * offsets. Otherwise the offset is relative to that unpacked archive member. */
 export type Origin = { start: number; end: number; archive: number; offset: number };
 
+/** Private source key for a BIOS stream in a file or in a GPC member.
+ * Cartridge positions fit in 28 bits and member offsets in 24. */
+export function lzOrigin(archive: number, offset: number) {
+  return archive ? 2 ** 29 + archive * 2 ** 24 + offset : 2 ** 28 + offset;
+}
+
 type Part = { file: number; member: number; part: number; at: number; size: number };
 type Source = { start: number; end: number; part: Part };
 
@@ -68,11 +74,13 @@ export class ArtIndex {
       if (NOT_ART.test(path)) continue;
       const base = rom.files[file]?.start ?? 0;
       const locations: { part: number; archive: number; start: number }[] = [];
-      unfold(rom.file(file), (_, part, packedAt, offset) => {
+      unfold(rom.file(file), (_, part, packedAt, offset, decodedOffset) => {
+        const archive = packedAt === null ? 0 : base + packedAt;
+        const start = packedAt === null ? base + offset : offset;
         locations.push({
           part,
-          archive: packedAt === null ? 0 : base + packedAt,
-          start: packedAt === null ? base + offset : offset,
+          archive: decodedOffset === undefined ? archive : lzOrigin(archive, start),
+          start: decodedOffset ?? start,
         });
       }).forEach((parts, member) => {
         const refs = parts().map((data, part) => {

@@ -33,11 +33,22 @@ static inline void fill32(unsigned int value, void* dst, unsigned int size)
 }
 
 // These copy forwards, a word at a time, so an overlapping copy repeats.
+static inline void trackForward(const void* src, void* dst, unsigned int size, unsigned int width)
+{
+    const unsigned int distance = (unsigned int)dst - (unsigned int)src;
+    if (!distance) return;
+    // Each aligned run reads the same bytes as the first. For an unaligned
+    // overlap, a word can straddle the previous write, so follow each load.
+    unsigned int step = distance >= size ? size : distance % width ? width : distance;
+    for (unsigned int i = 0; i < size; i += step)
+        track((const char*)src + i, (char*)dst + i, size - i < step ? size - i : step);
+}
+
 static inline void copy32(const void* src, void* dst, unsigned int size)
 {
     if ((int)size <= 0) return;
     size = (size + 3) & ~3;
-    track(src, dst, size);
+    trackForward(src, dst, size, 4);
     if ((unsigned int)dst <= (unsigned int)src || (unsigned int)src + size <= (unsigned int)dst)
     {
         __builtin_memmove(dst, src, size);
@@ -51,7 +62,7 @@ static inline void copy32(const void* src, void* dst, unsigned int size)
 extern "C" void func_020ca390(unsigned short value, void* dst, unsigned int size) { fill16(value, dst, size); }
 extern "C" void Memcpy16Bit_020ca3b8(const void* src, void* dst, unsigned int size)
 {
-    track(src, dst, (size + 1) & ~1);
+    trackForward(src, dst, (size + 1) & ~1, 2);
     const unsigned short* from = (const unsigned short*)src;
     unsigned short* to = (unsigned short*)dst;
     for (size = (size + 1) / 2; size != 0; size--) *to++ = *from++;
@@ -72,7 +83,7 @@ extern "C" void VectorizedInvertedMemcpy(const void* src, void* dst, unsigned in
         return;
     }
     copy32(src, dst, size & ~3);
-    track(nullptr, (char*)dst + (size & ~3), size & 3);
+    trackForward((const char*)src + (size & ~3), (char*)dst + (size & ~3), size & 3, 1);
     for (unsigned int i = size & ~3; i < size; i++) ((char*)dst)[i] = ((const char*)src)[i];
 }
 extern "C" void FillMemory_02001b2c(void* dst, int value, unsigned int size) { track(nullptr, dst, size); __builtin_memset(dst, value, size); }
@@ -147,6 +158,7 @@ extern "C" void CpuSet(const void* src, void* dst, unsigned int control)
 extern "C" void LZ77UnCompReadNormalWrite8bit(const unsigned char* src, unsigned char* dst)
 {
     unsigned int left = *(const unsigned int*)src >> 8;
+    host_lz(src, dst, left);
     src += 4;
     while (left != 0)
     {
