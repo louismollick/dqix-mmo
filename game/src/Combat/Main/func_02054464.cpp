@@ -10,7 +10,7 @@ extern struct Struct_020e7d30 gPartyMemberSlotTextureArenaSizes_020e7d30[];
 extern struct Struct_020e7d30 data_020e7d34[];
 
 // USA: func_02054464
-extern "C" ARM int func_02054464(char* arg0, SafeAllocator* arg1, char* arg2) {
+extern "C" ARM void func_02054464(char* arg0, SafeAllocator* arg1, char* arg2) {
     int var0;
     unsigned int var1;
     void* var2;

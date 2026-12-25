@@ -35,7 +35,7 @@ extern "C" ARM void PlacePartyOnZoneEntry_ov017_0219c598(int* requestedPosition,
     }
 
     int placementPosition[3];
-    int placementFacing;
+    int placementFacing = 0;
     int i;
     if (requestedPosition != 0) {
         *(Vector3i*)placementPosition = *(Vector3i const*)requestedPosition;

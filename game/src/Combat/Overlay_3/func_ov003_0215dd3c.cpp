@@ -19,7 +19,7 @@ extern "C" void SetMenuCursorIndex_0205bb04(void* cursor, int index);
 
 // USA: SetupInnMenuCursors_ov003_0215dd3c
 extern "C" ARM void SetupInnMenuCursors_ov003_0215dd3c(char* inn) {
-    int entryCount, columnCount, cursorIndex;
+    int entryCount = 1, columnCount = 1, cursorIndex = 0;
     if (*(unsigned char*)(inn + Enum_ov003_0215dd3c_328) == 1) {
         entryCount = *(unsigned char*)(inn + Enum_ov003_0215dd3c_960);
         columnCount = 1;

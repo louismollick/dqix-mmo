@@ -29,7 +29,7 @@ struct GPCImplementationData
     GPCSignature gpc2Signature;
 } static s_gpcImplInfo =
 {
-    .pRevisionNumberString = s_gpcImplInfo.pRevisionString + 11,
+    .pRevisionNumberString = g_gpcVersion + 11,
     .pRevisionString = g_gpcVersion,
     .gpc0Signature = VersionedGPCSignature<0>(),
     .gpc1Signature = VersionedGPCSignature<1>(),

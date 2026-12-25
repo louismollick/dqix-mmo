@@ -71,8 +71,8 @@ extern "C" ARM int func_ov017_021bfc40(struct Struct_ov017_021bfc40* arg0) {
 
     var8.unknown_0_[1] += fix32sin(arg0->unknown_18_);
 
-    int var9;
-    int var10;
+    int var9 = 0;
+    int var10 = 0;
     if (var7 != NULL) {
         func_0202ec84(var7, &var8, &var10, &var9);
     }

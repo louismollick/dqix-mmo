@@ -165,7 +165,7 @@ extern "C" ARM void UpdateFieldItemSpotPickupTask_ov017_021ae85c(Struct_ov017_02
         Vector3fix position = task->position_14_;
         if (task->riseAngle_20_ < 0x191e) task->riseAngle_20_ += tickCount * 0x199;
         position.y += fix32sin(task->riseAngle_20_);
-        int screenX, screenY;
+        int screenX = 0, screenY = 0;
         if (camera) {
             func_0202ec84(camera, (Struct_02015ef4*)&position, &screenX, &screenY);
         }
@@ -179,7 +179,7 @@ extern "C" ARM void UpdateFieldItemSpotPickupTask_ov017_021ae85c(Struct_ov017_02
         Vector3fix position = task->position_14_;
         position.y += fix32sin(task->riseAngle_20_);
         if (task->fadeTimer_24_) {
-            int screenX, screenY;
+            int screenX = 0, screenY = 0;
             if (camera) {
                 func_0202ec84(camera, (Struct_02015ef4*)&position, &screenX, &screenY);
             }

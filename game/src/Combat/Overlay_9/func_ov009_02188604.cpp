@@ -32,8 +32,8 @@ extern "C" ARM void func_ov009_02188604(Struct_ov009_021842a0_2* arg0, unsigned 
     {
         int var0 = 0;
         Vector3fix var1 = GetCharacterModelRotation_ov023_021e613c(arg0->pShownModel_7f8_);
-        int var2;
         int var3 = var1.unknown_4_;
+        int var2 = var3;
         int var4 = fix32ReduceAngle0To2Pi(arg0->targetFacing_804_ - var3);
         if (var4 >= 0 && var4 < 0x3244)
         {

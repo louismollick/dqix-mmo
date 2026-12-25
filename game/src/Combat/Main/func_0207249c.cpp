@@ -7,7 +7,7 @@ extern "C" int data_02108da8;
 extern Script::OpcodeLookupEntry gShopScriptOpcodes_020f0ca0[];
 
 // USA: func_0207249c
-extern "C" ARM int func_0207249c(int arg0, int arg1, Struct_02013fb4* arg2, int arg3) {
+extern "C" ARM void func_0207249c(int arg0, int arg1, Struct_02013fb4* arg2, int arg3) {
     *((int*)((char*)&data_02108da8 + 4)) = arg0;
     *((int*)((char*)&data_02108da8 + 0)) = arg1;
     Script var0;

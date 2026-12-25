@@ -106,7 +106,7 @@ static inline int TestBitfieldBit(const unsigned int* bitfield, unsigned int idx
     return bitfield[idx >> 5] & (1 << (idx & 31));
 }
 
-static inline int SetBitfieldBit(unsigned int* bitfield, unsigned int idx)
+static inline void SetBitfieldBit(unsigned int* bitfield, unsigned int idx)
 {
     bitfield[idx >> 5] |= (1 << (idx & 31));
 }

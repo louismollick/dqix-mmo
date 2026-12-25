@@ -200,7 +200,7 @@ extern "C" ARM int func_02086f24(Struct_02086f24_4* arg0, unsigned char arg1, Sa
     Struct_02086f24* var11 = FindPresetEntry_02089fb0((Struct_02086f24_5*)&var3, (short)(arg1 + 7));
     InitPattyMember_02086404(&var0);
     int var12 = 0;
-    int var13;
+    int var13 = 1; // never set in the original: the caller's result pointer is still in the register
     if (var11 != NULL) {
         var0.unknown_0_6_ = 1;
         var0.color_1_0_ = var11->color_3e_;

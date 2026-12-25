@@ -88,7 +88,7 @@ extern "C" ARM void UpdateBattleRecordsModelRotation_ov008_02186e4c(Struct_ov008
     {
         Vector3fix rotation = battleRecords->obj3D_790_.rotation_;
         int isFacingFront = 0;
-        int angle;
+        int angle = rotation.y;
         int angleToFront = fix32ReduceAngle0To2Pi(0x5ccc - rotation.y);
         if (angleToFront >= 0 && angleToFront < 0x3244)
         {
