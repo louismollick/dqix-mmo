@@ -54,7 +54,8 @@ extern "C" ARM int RunLoadObjectAnimationScriptCommand_ov001_0215bb3c(char* args
     if (fileData == NULL) {
         BackgroundLoader::AddLockGlobal();
         isLoaderLocked = 1;
-        if (LoadFileToScratchSpace_ov001_0215a750(path, &fileData) == 0) {
+        fileSize = LoadFileToScratchSpace_ov001_0215a750(path, &fileData);
+        if (!fileSize) {
             BackgroundLoader::RemoveLockGlobal();
             return 0;
         }

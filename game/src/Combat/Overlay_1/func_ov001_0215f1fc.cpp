@@ -32,7 +32,8 @@ extern "C" ARM int RunSwitchScriptFileScriptCommand_ov001_0215f1fc(void* args) {
     if (fileData == 0) {
         BackgroundLoader::AddLockGlobal();
         isLoaderLocked = 1;
-        if (LoadFileToScratchSpace_ov001_0215a750(path, (void**)&fileData) == 0) {
+        fileSize = LoadFileToScratchSpace_ov001_0215a750(path, (void**)&fileData);
+        if (!fileSize) {
             BackgroundLoader::RemoveLockGlobal();
             return 0;
         }

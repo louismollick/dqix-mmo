@@ -121,8 +121,15 @@ extern "C" ARM void func_0203fd5c(Struct_0203fd5c_4* arg0, char* arg1, SafeAlloc
             arg0->unknown_c_ = 0x100;
         arg0->unknown_14_ = (unsigned short)((int)FrameAllocateTexturePaletteVRAM(arg0->unknown_c_ * 2, 0, 0)) << 3;
         arg0->unknown_10_ = (unsigned short*)arg2->Allocate(arg0->unknown_c_ * 2);
-        host_copy(arg3 + var1, arg0->unknown_10_, arg0->unknown_c_ * 2);
-        memcpy(arg0->unknown_10_, arg3 + var1, arg0->unknown_c_ * 2);
+        // The next record follows the declared colours, even when the
+        // graphics bank has to be rounded up to 16 or 256 entries.
+        host_copy(arg3 + var1, arg0->unknown_10_, var8 * 2);
+        memcpy(arg0->unknown_10_, arg3 + var1, var8 * 2);
+        if (var8 < arg0->unknown_c_) {
+            unsigned int padding = (arg0->unknown_c_ - var8) * 2;
+            host_map_row(nullptr, arg0->unknown_10_ + var8, padding, 0);
+            memset(arg0->unknown_10_ + var8, 0, padding);
+        }
         var1 += var8 * 2;
         memcpy(&arg0->unknown_18_, arg3 + (var1 + 0x1e), 4);
         var1 += 0x22;

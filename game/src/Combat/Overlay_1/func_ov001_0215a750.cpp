@@ -11,8 +11,8 @@ extern "C" ARM unsigned int LoadFileToScratchSpace_ov001_0215a750(const char* pa
     BackgroundLoader::AddLockGlobal();
     unsigned int length = 0;
     void* loadedFile = LoadFileIntoMemory(path, g_fileScratchSpace, &length);
-    if (loadedFile == NULL) return 0;
     BackgroundLoader::RemoveLockGlobal();
+    if (loadedFile == NULL) return 0;
     *outFile = g_fileScratchSpace;
     return length;
 }

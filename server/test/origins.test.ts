@@ -731,3 +731,62 @@ test("scene lighting scales an assembled palette without losing its parts", () =
   expect(packet.isDone).toBe(true);
   expect(new ArtReader(rom).read(new Reader(out.bytes), 8)).toEqual(bytes);
 });
+
+test.skipIf(!debug)("NPC palette padding cannot read into the animation record", () => {
+  if (!program) throw new Error("Missing debug program");
+  const c = new Console(program, { bootTime: 1760000000 });
+  for (let frame = 0; frame < 1000; frame++) c.frame({ buttons: 0 });
+  const calls = c.game as typeof c.game & {
+    _ZN13SafeAllocator11CreateTypeAEPvj(allocator: number, buffer: number, bytes: number): void;
+    func_0203fd5c(sprite: number, name: number, allocator: number, source: number): void;
+  };
+  // Scratch bytes below the game's main memory. Empty sprite with no frames,
+  // then the palette, a marked animation header and a count of zero.
+  const allocator = 0x01000000,
+    src = allocator + 0x200,
+    sprite = allocator + 0x900,
+    name = allocator + 0x980;
+  c.memory.fill(0, allocator, allocator + 0x4000);
+  calls._ZN13SafeAllocator11CreateTypeAEPvj(allocator, allocator + 0x1000, 0x3000);
+  c.memory.set([114, 0], name);
+  for (const count of [1, 16, 17, 255, 256]) {
+    const bytes = count * 2,
+      bank = count <= 16 ? 32 : 512;
+    c.memory.fill(0, src, src + 0x500);
+    c.view.setUint32(src + 4, count, true);
+    c.memory.fill(23, src + 8, src + 8 + bytes);
+    c.memory.fill(77, src + 8 + bytes, src + 8 + bytes + 30);
+    c.origins.read(src, 0x500, 700);
+    calls.func_0203fd5c(sprite, name, allocator, src);
+    const at = c.view.getUint32(sprite + 16, true);
+    expect(c.view.getUint32(sprite + 12, true)).toBe(bank / 2);
+    expect(c.memory.slice(at, at + bank)).toEqual(new Uint8Array(bank).fill(23, 0, bytes));
+    const [colours, padding] = c.origins.overlapping(at, at + bank);
+    expect(colours).toMatchObject({ start: at, offset: 708, end: at + bytes });
+    if (bytes < bank) expect(padding).toMatchObject({ start: at + bytes, end: at + bank, map: { fill: 0 } });
+  }
+});
+
+test.skipIf(!debug)(
+  "a scratch read returns its length and preserves the caller's loader lock on a miss",
+  () => {
+    if (!program) throw new Error("Missing debug program");
+    const c = new Console(program, { bootTime: 1760000000 });
+    for (let frame = 0; frame < 1000; frame++) c.frame({ buttons: 0 });
+    const calls = c.game as typeof c.game & {
+      _ZN16BackgroundLoader11GetInstanceEv(): number;
+      LoadFileToScratchSpace_ov001_0215a750(name: number, output: number): number;
+    };
+    const loader = calls._ZN16BackgroundLoader11GetInstanceEv();
+    expect(loader).toBeGreaterThan(0);
+    const name = 0x01000000,
+      out = name + 128;
+    c.view.setUint32(loader + 0x788, 1, true);
+    for (const path of ["data/missing-file", "data/ani/bg_def.bncl"]) {
+      c.memory.set(Buffer.from(`${path}\0`), name);
+      const size = calls.LoadFileToScratchSpace_ov001_0215a750(name, out);
+      expect(c.view.getUint32(loader + 0x788, true)).toBe(1);
+      expect(size).toBe(program.rom.paths.has(path) ? program.rom.file(path).length : 0);
+    }
+  },
+);

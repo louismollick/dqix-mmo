@@ -30,7 +30,8 @@ extern "C" ARM int func_ov001_0215e1cc(void* arg0) {
     if (var1 == 0) {
         BackgroundLoader::AddLockGlobal();
         var3 = 1;
-        if (LoadFileToScratchSpace_ov001_0215a750(var0, (void**)&var1) == 0) {
+        var2 = LoadFileToScratchSpace_ov001_0215a750(var0, (void**)&var1);
+        if (!var2) {
             BackgroundLoader::RemoveLockGlobal();
             return 0;
         }

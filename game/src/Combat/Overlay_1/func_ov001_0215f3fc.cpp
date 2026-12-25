@@ -107,7 +107,8 @@ extern "C" ARM int RunCreateSpriteNPCScriptCommand_ov001_0215f3fc(Struct_ov001_0
     {
         BackgroundLoader::AddLockGlobal();
         isLoaderLocked = 1;
-        if (!LoadFileToScratchSpace_ov001_0215a750(path, &fileData))
+        fileSize = LoadFileToScratchSpace_ov001_0215a750(path, &fileData);
+        if (!fileSize)
         {
             BackgroundLoader::RemoveLockGlobal();
             return 0;

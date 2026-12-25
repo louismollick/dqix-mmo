@@ -49,7 +49,8 @@ extern "C" ARM int RunLoadObjectModelScriptCommand_ov001_0215b72c(Struct_ov001_0
     if (!fileData) {
         BackgroundLoader::AddLockGlobal();
         isLoaderLocked = 1;
-        if (!LoadFileToScratchSpace_ov001_0215a750(path, &fileData)) {
+        fileSize = LoadFileToScratchSpace_ov001_0215a750(path, &fileData);
+        if (!fileSize) {
             BackgroundLoader::RemoveLockGlobal();
             return 0;
         }
