@@ -2,6 +2,7 @@
 import type { FlatPicture } from "./flat.ts";
 import { HOW } from "./flat.ts";
 import { type Gl, newProgram, newTexture, WHOLE } from "./gl.ts";
+import type { LetterDrawer } from "./ink.ts";
 
 const FRAGMENT = `#version 300 es
 precision highp float;
@@ -103,7 +104,11 @@ export class Composer {
   private version = -1;
   private screen: Screen | undefined;
 
-  constructor(private readonly gl: Gl) {
+  constructor(
+    private readonly gl: Gl,
+    /** Needed if the chip's picture has letters. */
+    private readonly letters?: LetterDrawer,
+  ) {
     this.program = newProgram(gl, WHOLE, FRAGMENT);
     this.front = newTexture(gl, gl.RGBA8UI, 256, 192);
     this.back = newTexture(gl, gl.RGBA8UI, 256, 192);
@@ -134,8 +139,9 @@ export class Composer {
     });
     if (this.version !== picture.version) {
       this.version = picture.version;
-      this.upload(gl.TEXTURE0, picture.front);
-      this.upload(gl.TEXTURE1, picture.back);
+      const isBare = picture.letters.length > 0;
+      this.upload(gl.TEXTURE0, isBare ? picture.bareFront : picture.front);
+      this.upload(gl.TEXTURE1, isBare ? picture.bareBack : picture.back);
       gl.activeTexture(gl.TEXTURE3);
       gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, 256, 192, gl.RED_INTEGER, gl.UNSIGNED_BYTE, picture.layers);
     }
@@ -152,6 +158,7 @@ export class Composer {
     gl.uniform1f(program.at("fade"), picture.fade / 16);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
     gl.activeTexture(gl.TEXTURE0);
+    this.letters?.draw(this.screen, picture, world, this.moves, view);
     return this.screen;
   }
 

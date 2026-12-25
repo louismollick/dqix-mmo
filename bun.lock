@@ -13,7 +13,11 @@
     "client": {
       "name": "@dqix/client",
       "dependencies": {
+        "@dqix/movie": "workspace:*",
+        "@dqix/rom": "workspace:*",
         "@dqix/wire": "workspace:*",
+        "@fontsource/merriweather": "^5.3.1",
+        "@fontsource/nunito": "^5.3.1",
       },
       "devDependencies": {
         "playwright-core": "1.65.1",
@@ -77,6 +81,10 @@
     "@dqix/server": ["@dqix/server@workspace:server"],
 
     "@dqix/wire": ["@dqix/wire@workspace:packages/wire"],
+
+    "@fontsource/merriweather": ["@fontsource/merriweather@5.3.1", "", {}, "sha512-pdgsIA85WYDkEGRhnquVIo6xZ8VC0idOmvprCmy6mb1FTDEdsIxelaXG2jSf+EYrtiAr/Me6/Gz3fUFo6nYeTQ=="],
+
+    "@fontsource/nunito": ["@fontsource/nunito@5.3.1", "", {}, "sha512-3/rJbalkzyF1Hj6lXnS15AJc+B8fLWLmSGtseDLYFKaNyamJXz6fMNUMbvpnkAQShRaLiS+su5t7oap4UpvlIA=="],
 
     "@oxc-project/types": ["@oxc-project/types@0.164.0", "", {}, "sha512-1JjEcP70HexWwqyVcprAljkmeuPuX455ayiUrqnbXEt3NeN/N0+qxCkln3Gywccyd625TfmrqY3nwoLyKO6r6g=="],
 

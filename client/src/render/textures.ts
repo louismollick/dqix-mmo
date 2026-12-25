@@ -1,4 +1,5 @@
 /** The 3D chip's textures: decoded from video memory, kept on the graphics card until their bytes change. */
+import { type Ink, inkTexture } from "./ink.ts";
 import type { Memory } from "./memory.ts";
 
 /** What a TEXIMAGE_PARAM word says. */
@@ -7,6 +8,10 @@ export const widthOf = (image: number) => 8 << ((image >> 20) & 7);
 export const heightOf = (image: number) => 8 << ((image >> 23) & 7);
 /** Formats 1 and 6 have see-through levels, so anything drawn with them counts as see-through. */
 export const hasLevels = (image: number) => formatOf(image) === 1 || formatOf(image) === 6;
+
+/** A letter of a text in 3D is a texture of 16 x 16 dots and 16 colours. */
+const mayBeLetter = (image: number) =>
+  formatOf(image) === 3 && widthOf(image) === 16 && heightOf(image) === 16;
 
 /** Bits for each dot, by format (0 is no texture). */
 const BITS = [0, 8, 2, 4, 8, 2, 8, 16] as const;
@@ -160,7 +165,14 @@ export function decodeTexture(memory: Memory, image: number, palette: number): U
   return new TextureMemory(memory).decode(image, palette);
 }
 
-type Kept = { texture: WebGLTexture; drawnAt: number; usedAt: number; bytes: number };
+type Kept = {
+  texture: WebGLTexture;
+  drawnAt: number;
+  usedAt: number;
+  bytes: number;
+  /** It is a letter, drawn sharp: larger than the DS's, and with see-through edges. */
+  isLetter: boolean;
+};
 
 /** A texture not used for this many pictures is thrown away. */
 const KEEP = 600;
@@ -171,17 +183,25 @@ export class Textures {
   private source: TextureMemory;
   private slots = "";
   private frame = 0;
+  private inkScale = 1;
   /** Bytes on the graphics card, for measuring. */
   bytes = 0;
 
   constructor(
     private readonly gl: WebGL2RenderingContext,
     private readonly memory: Memory,
+    /** Draws the textures that are letters sharper; without it they stay as they are. */
+    private readonly ink?: Ink,
   ) {
     this.source = new TextureMemory(memory);
   }
 
-  begin() {
+  /** `scale`: how many times larger letters are to be drawn. */
+  begin(scale: number) {
+    const inkScale = Math.min(scale, 8);
+    if (this.ink && inkScale !== this.inkScale)
+      for (const kept of this.kept.values()) if (kept.isLetter) kept.drawnAt = -1;
+    this.inkScale = inkScale;
     this.frame++;
     this.source = new TextureMemory(this.memory);
     this.slots = `${this.memory.textureSlots()} ${this.memory.texturePaletteSlots()}`;
@@ -194,22 +214,33 @@ export class Textures {
     }
   }
 
-  get(image: number, palette: number): WebGLTexture {
+  get(image: number, palette: number): Kept {
     const { gl } = this;
     const key = `${image & DOTS} ${palette} ${this.slots}`;
     let kept = this.kept.get(key);
-    if (kept?.usedAt === this.frame) return kept.texture;
+    if (kept?.usedAt === this.frame) return kept;
     if (!kept || this.source.changedAt(image, palette) > kept.drawnAt) {
       const [width, height] = [widthOf(image), heightOf(image)];
       const texture = kept?.texture ?? gl.createTexture();
       gl.bindTexture(gl.TEXTURE_2D, texture);
-      const dots = new Uint8Array(this.source.decode(image, palette).buffer);
-      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, width, height, 0, gl.RGBA, gl.UNSIGNED_BYTE, dots);
-      if (!kept) this.bytes += dots.length;
-      kept = { texture, drawnAt: this.memory.now, usedAt: 0, bytes: dots.length };
+      const dots = this.source.decode(image, palette);
+      const by = this.inkScale;
+      const inked =
+        this.ink && mayBeLetter(image) ? inkTexture(this.ink, dots, width, height, by) : undefined;
+      const bytes = new Uint8Array((inked ?? dots).buffer);
+      const [wide, high] = inked ? [width * by, height * by] : [width, height];
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, wide, high, 0, gl.RGBA, gl.UNSIGNED_BYTE, bytes);
+      this.bytes += bytes.length - (kept?.bytes ?? 0);
+      const isLetter = inked !== undefined;
+      kept = { texture, drawnAt: this.memory.now, usedAt: 0, bytes: bytes.length, isLetter };
       this.kept.set(key, kept);
     }
     kept.usedAt = this.frame;
-    return kept.texture;
+    return kept;
+  }
+
+  /** Whether a texture is a letter drawn sharp. */
+  isLetter(image: number, palette: number): boolean {
+    return this.ink !== undefined && mayBeLetter(image) && this.get(image, palette).isLetter;
   }
 }

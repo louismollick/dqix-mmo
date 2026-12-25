@@ -16,8 +16,11 @@
 import type { Picture } from "@dqix/wire/picture";
 import { Composer, type Screen } from "./compose.ts";
 import { FlatChip } from "./flat.ts";
+import type { GameFont } from "./fonts.ts";
 import { Geometry } from "./geometry.ts";
+import { Ink, LetterDrawer } from "./ink.ts";
 import { Layout, type Plan } from "./layout.ts";
+import { LetterFinder } from "./letters.ts";
 import { Memory } from "./memory.ts";
 import { type Cut, fit, Presenter } from "./present.ts";
 import { World } from "./world.ts";
@@ -27,6 +30,8 @@ export type Options = {
   side: number;
   /** The most pixels to draw for each of the DS's: 4 on phones, whose screens hide the difference. */
   mostScale?: number;
+  /** The game's fonts from the player's ROM (fonts.ts), once the page has loaded their families: sharp text. */
+  fonts?: readonly GameFont[];
 };
 
 /** For how many pictures a new size must stay before the 3D is drawn at another scale. */
@@ -61,11 +66,14 @@ export class Renderer {
     const gl = canvas.getContext("webgl2", { alpha: false, antialias: false, depth: false, stencil: false });
     if (!gl) throw new Error("This browser has no WebGL2");
     this.gl = gl;
-    this.world = new World(gl, this.memory);
-    this.main = new FlatChip(this.memory, this.memory.main);
-    this.second = new FlatChip(this.memory, this.memory.second);
-    this.mainScreen = new Composer(gl);
-    this.secondScreen = new Composer(gl);
+    const finder = options.fonts && new LetterFinder(options.fonts);
+    const ink = finder && new Ink(finder);
+    const drawer = ink && new LetterDrawer(gl, ink);
+    this.world = new World(gl, this.memory, ink);
+    this.main = new FlatChip(this.memory, this.memory.main, finder);
+    this.second = new FlatChip(this.memory, this.memory.second, finder);
+    this.mainScreen = new Composer(gl, drawer);
+    this.secondScreen = new Composer(gl, drawer);
     this.presenter = new Presenter(gl);
     this.layout = new Layout(options.side);
   }
