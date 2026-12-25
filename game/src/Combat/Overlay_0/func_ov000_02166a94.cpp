@@ -1,3 +1,4 @@
+#include "NitroSDK/Memory.h"
 #include <globaldefs.h>
 extern unsigned char g_fileScratchSpace[0x30000];
 #include <Filesystem/FileIO.h>
@@ -76,7 +77,7 @@ extern "C" ARM void LoadCommonBattleGraphics_ov000_02166a94(Struct_ov000_02166a9
     if (GetFileInNarc(g_fileScratchSpace, gMonsterDeathEffectFileName_ov000_02183a6f, &fileData, &fileSize, 0)) {
         void* effectFileData = firstAllocator->Allocate(fileSize);
         if (effectFileData) {
-            memcpy(effectFileData, fileData, fileSize);
+            VectorizedInvertedMemcpy(fileData, effectFileData, fileSize);
             LoadEffectResource_02057de0(effectManager, 2, firstAllocator, (int)effectFileData, fileSize);
         }
     }
@@ -92,7 +93,7 @@ extern "C" ARM void LoadCommonBattleGraphics_ov000_02166a94(Struct_ov000_02166a9
         if (GetFileInNarc(g_fileScratchSpace, gBattleHitEffectFileNameTable_ov000_02183910[effectIndex], &fileData, &fileSize, 0)) {
             void* effectFileData = (*fileAllocator)->Allocate(fileSize);
             if (effectFileData) {
-                memcpy(effectFileData, fileData, fileSize);
+                VectorizedInvertedMemcpy(fileData, effectFileData, fileSize);
                 LoadEffectResource_02057de0(effectManager, data_ov000_021838fc[effectIndex], *resourceAllocator, (int)effectFileData, fileSize);
             }
         }

@@ -1,3 +1,4 @@
+#include "NitroSDK/Memory.h"
 #include "Graphics/SPRSprite.h"
 #include "Graphics/VRAMStaging.h"
 #include "NitroSDK/HWRegisters.h"
@@ -488,7 +489,7 @@ void SPRSprite::AllocateTextureImage(TexturePiece* into, const void* data, unsig
         void* stagingSpace = alloc->Allocate(length);
         if (stagingSpace != NULL)
         {
-            memcpy(stagingSpace, data, length);
+            VectorizedInvertedMemcpy(data, stagingSpace, length);
             data = stagingSpace;
             allocStagingSpace = false;
         }
@@ -507,7 +508,7 @@ void SPRSprite::AllocateTexturePalette(const void* data, unsigned int length, Sa
         void* stagingSpace = alloc->Allocate(length);
         if (stagingSpace != NULL)
         {
-            memcpy(stagingSpace, data, length);
+            VectorizedInvertedMemcpy(data, stagingSpace, length);
             data = stagingSpace;
             allocStagingSpace = false;
         }

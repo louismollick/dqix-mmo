@@ -1,3 +1,4 @@
+#include "NitroSDK/Memory.h"
 #include <globaldefs.h>
 #include <NitroSDK/Cache.h>
 #include <NitroSDK/LoadToVRAM.h>
@@ -108,7 +109,7 @@ checkvalid:
             if (GetHaloObject_ov017_021bdbcc(GetGameResources()) != 0) {
                 tileIndex = 0x28;
             }
-            memcpy(characterData, GetWindowTile_020421b0(tileIndex), 0x80);
+            VectorizedInvertedMemcpy(GetWindowTile_020421b0(tileIndex), characterData, 0x80);
 
             unsigned short tileNumber = *(unsigned short*)(vocationOAMEntry + 4) & 0x3ff;
             unsigned int vramOffset = tileNumber << 7;
