@@ -37,13 +37,15 @@ test.skipIf(!DQIX_ROM || !DQIX_BASE_SAVE)("X menu and Everyday Items show the sa
   const memory = new Memory();
   const main = new FlatChip(memory, memory.main, finder);
   const second = new FlatChip(memory, memory.second, finder);
-  const row = (chip: FlatChip, y: number) =>
-    chip
-      .draw()
-      .letters.filter((l) => l.y === y)
+  const row = (chip: FlatChip, y: number) => {
+    chip.draw();
+    chip.findLetters();
+    return chip.picture.letters
+      .filter((l) => l.y === y)
       .sort((a, b) => a.x - b.x)
       .map((l) => finder.glyphOf(l).code)
       .join("");
+  };
 
   // The game measures numbers before writing them into the tiles. A wrong width
   // can push the last digits and the gold symbol past the edge of the window.

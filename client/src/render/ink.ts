@@ -197,7 +197,8 @@ void main() {
   if ((on & ${BEHIND_WORLD}u) != 0u && moved == 0.0) cover *= 1.0 - behind.a;
   // tint is 6 bits a channel in bytes
   vec3 own = outline.a > 0.0 ? mix(outline.rgb, tint.rgb, covers.r / max(covers.g, 0.01)) : tint.rgb;
-  vec3 colour = min(own * 255.0 / 63.0 * (1.0 - tint.a) + behind.rgb * tint.a, 1.0);
+  own *= 255.0 / 63.0;
+  vec3 colour = behind.a > 0.0 ? min(own * (1.0 - tint.a) + behind.rgb * tint.a, 1.0) : own;
   result = vec4(fade > 0.0 ? mix(colour, vec3(1.0), fade) : colour * (1.0 + fade), cover);
 }`;
 

@@ -71,7 +71,7 @@ void main() {
         else if ((how & ${HOW.BRIGHTER}u) != 0u) colour += (63.0 - colour) * brightness;
         else if ((how & ${HOW.DARKER}u) != 0u) colour -= colour * brightness;
       } else if (there.x != here.x) colour = vec3(b.rgb);
-    } else {
+    } else if (w.a > 0.0 || (how & ${HOW.OVER_WORLD_ONLY}u) == 0u) {
       float mine = float(b.a) / 16.0;
       float its = (how & ${HOW.OWN_ALPHA}u) != 0u ? 1.0 - mine : worldWeight;
       colour = min(colour * mine + (w.a > 0.0 ? w.rgb : vec3(b.rgb)) * its, 63.0);

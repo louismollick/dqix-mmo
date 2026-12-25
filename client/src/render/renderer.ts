@@ -203,6 +203,7 @@ export class Renderer {
     let main: Screen | undefined;
     if (uses("main") || plan.keepsWorld) {
       const picture = this.shown.main;
+      if (picture === this.main.picture) this.main.findLetters();
       if (picture.hasWorld) this.drawWorld(plan);
       const moves = plan.movesWindows && picture.hasWorld ? plan.flat.moves : undefined;
       const view = { scale, side: plan.side, isNarrow: plan.isNarrow, moves };
@@ -210,6 +211,7 @@ export class Renderer {
       if (plan.keepsWorld) this.keep(main);
     }
     if (!present) return;
+    if (uses("second") && this.shown.second === this.second.picture) this.second.findLetters();
     const second = uses("second")
       ? this.secondScreen.compose(this.shown.second, null, { scale, side: 0, isNarrow: false })
       : undefined;

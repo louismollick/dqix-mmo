@@ -19,7 +19,7 @@ export type Letter = {
 };
 
 /** A step along the columns of the glyphs that start alike. */
-type Node = { next: Map<number, Node>; font: number; glyph: number; second?: { glyph: number; at: number } };
+type Node = { next: Map<number, Node>; font: number; glyph: number; pair?: { glyph: number; at: number } };
 const newNode = (): Node => ({ next: new Map(), font: -1, glyph: -1 });
 
 /** Letters the game puts so close together that no empty column is between them. */
@@ -66,7 +66,7 @@ export class LetterFinder {
         const [a, b] = [glyphs[glyph], glyphs[then]];
         const node = a && b && add([...a.columns, ...b.columns]);
         if (node && node.glyph < 0)
-          Object.assign(node, { font, glyph, second: { glyph: then, at: a.columns.length } });
+          Object.assign(node, { font, glyph, pair: { glyph: then, at: a.columns.length } });
       }
     });
     for (const [first, node] of roots) {
@@ -109,36 +109,44 @@ export class LetterFinder {
 
   /** Everything shaped like a letter. */
   private shapes(dots: Dots, width: number, height: number, from: number, to: number): Letter[] {
-    const { starts } = this;
-    /** The dots of one colour in a column, 12 rows from `top` down. */
-    const column = (x: number, top: number, colour: number) => {
+    /** The dots of one colour in a column, `rows` from `top` down. */
+    const column = (x: number, top: number, rows: number, colour: number) => {
       if (x < 0 || x >= width) return 0;
       let out = 0;
-      for (let row = Math.max(0, -top); row < ROWS && top + row < height; row++)
-        if (dots[(top + row) * width + x] === colour) out |= 1 << row;
+      const last = Math.min(rows, height - top);
+      for (let row = Math.max(0, -top), i = (top + row) * width + x; row < last; row++, i += width)
+        if (dots[i] === colour) out |= 1 << row;
       return out;
     };
     const found: Letter[] = [];
+    const ALL = (1 << ROWS) - 1;
     for (let y = Math.max(0, from); y < Math.min(height, to + ROWS); y++)
       for (let x = 0, i = y * width; x < width; x++, i++) {
         const colour = dots[i];
         if (!colour || (x > 0 && dots[i - 1] === colour) || (y > 0 && dots[i - width] === colour)) continue;
-        for (const { below, node } of starts[column(x, y, colour)] ?? []) {
+        // The letter's top may be up to 11 rows higher: the columns are read once for all of these.
+        const high = y - ROWS + 1;
+        const own = column(x, high, 2 * ROWS - 1, colour);
+        const starts = this.starts[own >> (ROWS - 1)] ?? [];
+        if (starts.length === 0) continue;
+        const before = column(x - 1, high, 2 * ROWS - 1, colour);
+        const second = column(x + 1, high, 2 * ROWS - 1, colour);
+        for (const { below, node } of starts) {
           const top = y - below;
+          const shift = ROWS - 1 - below;
           if (top < from || top >= to) continue;
-          if (below > 0 && column(x, top, colour) & ((1 << below) - 1)) continue;
-          if (column(x - 1, top, colour)) continue;
+          if ((before >> shift) & ALL || (own >> shift) & ((1 << below) - 1)) continue;
           let best: Node | undefined;
           let at: Node | undefined = node;
-          for (let k = x + 1; at; k++) {
-            const next = column(k, top, colour);
+          for (let k = 1; at; k++) {
+            const next = k === 1 ? (second >> shift) & ALL : column(x + k, top, ROWS, colour);
             if (!next && at.glyph >= 0) best = at;
             at = at.next.get(next);
           }
           if (!best) continue;
-          const { font, second } = best;
-          found.push({ font, glyph: best.glyph, x, y: top, colour });
-          if (second) found.push({ font, glyph: second.glyph, x: x + second.at, y: top, colour });
+          const { font, glyph, pair } = best;
+          found.push({ font, glyph, x, y: top, colour });
+          if (pair) found.push({ font, glyph: pair.glyph, x: x + pair.at, y: top, colour });
         }
       }
     return found;

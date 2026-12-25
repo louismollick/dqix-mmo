@@ -180,7 +180,9 @@ export class Layout {
     else if (level === 0 || level > fading.level) fading.wasBlack = fading.isIn = false;
     else if (level < fading.level && fading.wasBlack) fading.isIn = true;
     fading.level = level;
-    const isFast = fading.isIn && level <= 14;
+    // The field can come back a while before its map does, and with a map it can't be one of two pages.
+    const isField = shown.main.hasWorld && shown.second.isMap && !this.isMenu;
+    const isFast = isField ? fading.wasBlack && Math.min(...levels) <= 14 : fading.isIn && level <= 14;
 
     const wanted = isFading(shown) && !isFast ? undefined : this.want(shown);
     if (!wanted || same(wanted, this.mode)) {

@@ -32,6 +32,8 @@ export const HOW = {
   DARKER: 16,
   /** With BLENDED: the 3D's weight is 16 minus front's, not the register's. */
   OWN_ALPHA: 32,
+  /** With BLENDED: where there is no 3D, `front` is solid. */
+  OVER_WORLD_ONLY: 64,
 } as const;
 
 /** What is on top at a pixel: 0 to 3 a background, then these. */
@@ -82,8 +84,16 @@ const placeOf = (priority: number, background: number) => priority * 8 + 1 + bac
 const SPRITES = -1;
 const LAST = 63;
 
+/** Lines `from` to before `to`. */
+type Lines = { from: number; to: number };
+const NO_LINES: Lines = { from: HEIGHT, to: 0 };
+const ALL_LINES: Lines = { from: 0, to: HEIGHT };
+const both = (a: Lines, b: Lines): Lines => ({ from: Math.min(a.from, b.from), to: Math.max(a.to, b.to) });
+
 type Layer = {
   pixels: Uint16Array;
+  /** The pixels as they are in the picture. */
+  shown: Uint16Array;
   /** The pixels without letters, and the letters; as they were for `read`. */
   bare: Uint16Array;
   letters: Letter[];
@@ -93,6 +103,7 @@ type Layer = {
 };
 const newLayer = (): Layer => ({
   pixels: new Uint16Array(PIXELS),
+  shown: new Uint16Array(PIXELS),
   bare: new Uint16Array(PIXELS),
   letters: [],
   read: new Uint16Array(PIXELS),
@@ -149,12 +160,15 @@ export class FlatChip {
 
   private readonly sprites = newLayer();
   private readonly spriteMarks = new Uint8Array(PIXELS);
+  private readonly shownMarks = new Uint8Array(PIXELS);
   private readonly spriteWindow = new Uint8Array(PIXELS);
   private readonly allowed = new Uint8Array(WIDTH);
   private readonly first = new Uint32Array(WIDTH);
   private readonly second = new Uint32Array(WIDTH);
   private readonly third = new Uint32Array(WIDTH);
   private key = "";
+  /** What the picture was drawn with, until its letters are found. */
+  private unread: { control: number; kinds: Kind[]; lines: Lines } | undefined;
 
   constructor(
     private readonly memory: Memory,
@@ -180,11 +194,12 @@ export class FlatChip {
     const isOn = memory.isOn(chip);
     if (mode !== 1 || !isOn || control & 0x80) {
       picture.hasWorld = false;
-      picture.letters = [];
       const bank = mode === 2 ? ((control >> 18) & 3) * 0x20000 : -1;
       const key = `${mode} ${isOn} ${bank} ${bank < 0 ? 0 : memory.banks.changedAt(bank, PIXELS * 2)}`;
       if (key === this.key) return picture;
       this.key = key;
+      this.unread = undefined;
+      picture.letters = [];
       picture.version++;
       if (bank < 0) picture.front.fill(mode === 1 && !isOn && chip === memory.main ? 0 : 0x3f3f3f);
       else for (let i = 0; i < PIXELS; i++) picture.front[i] = six(memory.banks.halves[(bank >> 1) + i] ?? 0);
@@ -196,28 +211,33 @@ export class FlatChip {
     picture.hasWorld = kinds[0] === "world";
     picture.worldWeight = Math.min(16, this.half(0x52) >> 8);
     picture.brightness = Math.min(16, this.half(0x54) & 31);
-    let isNew = false;
+    let lines = NO_LINES;
     kinds.forEach((kind, i) => {
-      if (kind !== "off" && kind !== "world") isNew = this.updateBackground(i, kind, control) || isNew;
+      if (kind === "off" || kind === "world" || !this.updateBackground(i, kind, control)) return;
+      const { pixels, shown } = this.backgrounds[i as 0];
+      lines = both(lines, takeChanges(pixels, shown));
     });
-    if (control & 0x1000) isNew = this.updateSprites(control) || isNew;
+    if (control & 0x1000 && this.updateSprites(control)) {
+      lines = both(lines, takeChanges(this.sprites.pixels, this.sprites.shown));
+      lines = both(lines, takeChanges(this.spriteMarks, this.shownMarks));
+      if (control & 0x8000) lines = ALL_LINES;
+    }
     let key = `${control} ${memory.palettes.halves[chip.half >> 1]}`;
     for (const at of [0x08, 0x0a, 0x0c, 0x0e]) key += ` ${this.half(at) & 3}`;
     for (let at = 0x40; at < 0x56; at += 2) if (at !== 0x4c && at !== 0x4e) key += ` ${this.half(at)}`;
-    if (isNew || key !== this.key) {
+    if (key !== this.key) lines = ALL_LINES;
+    if (lines.from < lines.to) {
       this.key = key;
       picture.version++;
-      this.stack(control, kinds, false);
-      this.showLetters(control, kinds);
+      for (let y = lines.from; y < lines.to; y++) this.stack(y, control, kinds, false);
+      this.unread = { control, kinds, lines: both(lines, this.unread?.lines ?? NO_LINES) };
     }
     return picture;
   }
 
   /** Finds the letters of a layer that was drawn again, where it is another picture than before. */
-  private readLetters(layer: Layer) {
-    const { finder } = this;
+  private readLetters(layer: Layer, finder: LetterFinder) {
     const { pixels, read } = layer;
-    if (!finder) return;
     let first = 0;
     while (first < PIXELS && pixels[first] === read[first]) first++;
     if (first === PIXELS) return;
@@ -233,15 +253,21 @@ export class FlatChip {
     finder.remove(layer.letters, pixels, layer.bare, WIDTH, HEIGHT);
   }
 
-  /** Works out how each letter shows in the picture, and makes the picture without them. */
-  private showLetters(control: number, kinds: readonly Kind[]) {
-    const { picture, finder, spriteMarks } = this;
+  /**
+   * Finds the letters of the picture `draw` made last, and makes that picture without them. Only needed if the
+   * picture is shown at all: maps that scroll take long to search.
+   */
+  findLetters() {
+    const { picture, finder, spriteMarks, unread } = this;
+    if (!finder || !unread) return;
+    this.unread = undefined;
+    const { control, kinds, lines } = unread;
     const { front, back, order } = picture;
     const letters: ShownLetter[] = [];
-    if (!finder) return;
     [...this.backgrounds, this.sprites].forEach((layer, i) => {
       const isSprite = i === 4;
       if (isSprite ? !(control & 0x1000) : kinds[i] === "off" || kinds[i] === "world") return;
+      this.readLetters(layer, finder);
       for (const letter of layer.letters) {
         let shown = -1;
         let outline = -1;
@@ -266,7 +292,15 @@ export class FlatChip {
       }
     });
     picture.letters = letters;
-    if (letters.length) this.stack(control, kinds, true);
+    const hasLetters = new Uint8Array(HEIGHT);
+    // with a line for their outlines
+    for (const { y } of letters) hasLetters.fill(1, Math.max(0, y - 1), y + ROWS + 1);
+    // a letter that is new or gone is on more lines than what changed of it
+    for (let y = Math.max(0, lines.from - ROWS); y < Math.min(HEIGHT, lines.to + ROWS); y++) {
+      if (hasLetters[y]) this.stack(y, control, kinds, true);
+      else picture.bareFront.set(front.subarray(y * WIDTH, (y + 1) * WIDTH), y * WIDTH);
+      if (!hasLetters[y]) picture.bareBack.set(back.subarray(y * WIDTH, (y + 1) * WIDTH), y * WIDTH);
+    }
   }
 
   /** What each background is, from the chip's mode. */
@@ -316,7 +350,6 @@ export class FlatChip {
       const size = this.half(0x4c);
       mosaic(layer.pixels, (size & 15) + 1, ((size >> 4) & 15) + 1);
     }
-    this.readLetters(layer);
     return true;
   }
 
@@ -451,7 +484,6 @@ export class FlatChip {
     this.spriteMarks.fill(0);
     this.spriteWindow.fill(0);
     for (let i = 0; i < 128; i++) this.drawSprite(half + i * 8, control, extended);
-    this.readLetters(sprites);
     return true;
   }
 
@@ -570,8 +602,8 @@ export class FlatChip {
     }
   }
 
-  /** Puts the layers over each other and works out the blending; `isBare`: once more, without the letters. */
-  private stack(control: number, kinds: readonly Kind[], isBare: boolean) {
+  /** Puts one line's layers over each other and blends them; `isBare`: once more, without the letters. */
+  private stack(y: number, control: number, kinds: readonly Kind[], isBare: boolean) {
     const { memory, chip, picture, spriteMarks, allowed, first, second, third } = this;
     const { layers, order } = picture;
     const [front, back] = isBare ? [picture.bareFront, picture.bareBack] : [picture.front, picture.back];
@@ -584,7 +616,6 @@ export class FlatChip {
     const weightB = picture.worldWeight;
     const by = picture.brightness;
     const backdrop = (memory.palettes.halves[chip.half >> 1] ?? 0) & 0x7fff;
-    allowed.fill(0x3f);
 
     /** The colour of `a` over `b`, with whatever the registers say happens to it. */
     const finish = (a: number, b: number, effects: boolean): number => {
@@ -600,88 +631,101 @@ export class FlatChip {
       return isTarget && effect >= 2 ? brighten(colour, by, effect === 2) : colour;
     };
 
-    for (let y = 0; y < HEIGHT; y++) {
-      if (hasWindows) this.applyWindows(control, y);
-      const line = y * WIDTH;
-      first.fill(backdrop | BACKDROP);
-      second.fill(0);
-      third.fill(0);
-      if (!isBare) layers.fill(0, line, line + WIDTH);
-      for (let priority = 3; priority >= 0; priority--) {
-        for (let i = 3; i >= 0; i--) {
-          const kind = kinds[i];
-          if (kind === "off" || (this.half(8 + i * 2) & 3) !== priority) continue;
-          const mark = 1 << (LAYER_SHIFT + i);
-          const isWorld = kind === "world";
-          const pixels = dotsOf(this.backgrounds[i as 0]);
-          for (let x = 0; x < WIDTH; x++) {
-            const c = isWorld ? SOLID : (pixels[line + x] ?? 0);
-            if (c < SOLID || !(((allowed[x] ?? 0) >> i) & 1)) continue;
-            third[x] = second[x] ?? 0;
-            second[x] = first[x] ?? 0;
-            first[x] = isWorld ? mark | WORLD : (c & 0x7fff) | mark;
-            if (!isBare) layers[line + x] = (layers[line + x] ?? 0) | (16 << i);
-          }
-        }
-        if (!(control & 0x1000)) continue;
+    const places = [0, 1, 2, 3].map((i) => placeOf(this.half(8 + i * 2) & 3, i));
+    if (hasWindows) this.applyWindows(control, y);
+    else allowed.fill(0x3f);
+    const line = y * WIDTH;
+    first.fill(backdrop | BACKDROP);
+    second.fill(0);
+    third.fill(0);
+    if (!isBare) layers.fill(0, line, line + WIDTH);
+    for (let priority = 3; priority >= 0; priority--) {
+      for (let i = 3; i >= 0; i--) {
+        const kind = kinds[i];
+        if (kind === "off" || (this.half(8 + i * 2) & 3) !== priority) continue;
+        const mark = 1 << (LAYER_SHIFT + i);
+        const isWorld = kind === "world";
+        const pixels = dotsOf(this.backgrounds[i as 0]);
         for (let x = 0; x < WIDTH; x++) {
-          const marks = sprites[line + x] ? (spriteMarks[line + x] ?? 0) : 0;
-          if (marks === 0 || (marks & 3) !== priority || !((allowed[x] ?? 0) & 16)) continue;
-          const kind = marks & 12;
+          const c = isWorld ? SOLID : (pixels[line + x] ?? 0);
+          if (c < SOLID || !(((allowed[x] ?? 0) >> i) & 1)) continue;
           third[x] = second[x] ?? 0;
           second[x] = first[x] ?? 0;
-          first[x] =
-            ((sprites[line + x] ?? 0) & 0x7fff) |
-            SPRITE |
-            (kind === TRANSLUCENT ? IS_TRANSLUCENT : 0) |
-            (kind === BITMAP ? IS_BITMAP | (((marks >> 4) + 1) << ALPHA_SHIFT) : 0);
+          first[x] = isWorld ? mark | WORLD : (c & 0x7fff) | mark;
+          if (!isBare) layers[line + x] = (layers[line + x] ?? 0) | (16 << i);
         }
       }
-
+      if (!(control & 0x1000)) continue;
       for (let x = 0; x < WIDTH; x++) {
-        const a = first[x] ?? 0;
-        let b = second[x] ?? 0;
-        const o = line + x;
-        const effects = ((allowed[x] ?? 0) & 32) !== 0;
-        const layer = (a >> LAYER_SHIFT) & 0x3f;
-        if (!isBare) {
-          layers[o] = (layers[o] ?? 0) | (a & WORLD ? ON_TOP.WORLD : 31 - Math.clz32(layer));
-          const top = 31 - Math.clz32(((a & WORLD ? b : a) >> LAYER_SHIFT) & 0x3f);
-          const place =
-            top < 4 && top >= 0
-              ? placeOf(this.half(8 + top * 2) & 3, top)
-              : top === ON_TOP.SPRITE
-                ? placeOf((spriteMarks[o] ?? 0) & 3, SPRITES)
-                : LAST;
-          order[o] = place | (a & WORLD ? BEHIND_WORLD : 0);
-        }
-        if (a & WORLD) {
-          let how: number = HOW.WORLD;
-          if ((blend >> 8) & (b >> LAYER_SHIFT) & 0x3f) how |= HOW.SEE_THROUGH;
-          else if (effects && blend & 1 && effect >= 2) how |= effect === 2 ? HOW.BRIGHTER : HOW.DARKER;
-          front[o] = finish(b, third[x] ?? 0, effects) | (how << 24);
-          back[o] = six(b);
+        const marks = sprites[line + x] ? (spriteMarks[line + x] ?? 0) : 0;
+        if (marks === 0 || (marks & 3) !== priority || !((allowed[x] ?? 0) & 16)) continue;
+        const kind = marks & 12;
+        third[x] = second[x] ?? 0;
+        second[x] = first[x] ?? 0;
+        first[x] =
+          ((sprites[line + x] ?? 0) & 0x7fff) |
+          SPRITE |
+          (kind === TRANSLUCENT ? IS_TRANSLUCENT : 0) |
+          (kind === BITMAP ? IS_BITMAP | (((marks >> 4) + 1) << ALPHA_SHIFT) : 0);
+      }
+    }
+
+    for (let x = 0; x < WIDTH; x++) {
+      const a = first[x] ?? 0;
+      let b = second[x] ?? 0;
+      const o = line + x;
+      const effects = ((allowed[x] ?? 0) & 32) !== 0;
+      const layer = (a >> LAYER_SHIFT) & 0x3f;
+      if (!isBare) {
+        layers[o] = (layers[o] ?? 0) | (a & WORLD ? ON_TOP.WORLD : 31 - Math.clz32(layer));
+        const top = 31 - Math.clz32(((a & WORLD ? b : a) >> LAYER_SHIFT) & 0x3f);
+        const place =
+          top < 4 && top >= 0
+            ? (places[top] ?? LAST)
+            : top === ON_TOP.SPRITE
+              ? placeOf((spriteMarks[o] ?? 0) & 3, SPRITES)
+              : LAST;
+        order[o] = place | (a & WORLD ? BEHIND_WORLD : 0);
+      }
+      if (a & WORLD) {
+        let how: number = HOW.WORLD;
+        if ((blend >> 8) & (b >> LAYER_SHIFT) & 0x3f) how |= HOW.SEE_THROUGH;
+        else if (effects && blend & 1 && effect >= 2) how |= effect === 2 ? HOW.BRIGHTER : HOW.DARKER;
+        front[o] = finish(b, third[x] ?? 0, effects) | (how << 24);
+        back[o] = six(b);
+        continue;
+      }
+      if (b & WORLD) {
+        const c = third[x] ?? 0;
+        const isBlended = a & (IS_BITMAP | IS_TRANSLUCENT) || (effects && effect === 1 && blend & layer);
+        if (blend & 0x100 && isBlended) {
+          const alpha = a & IS_BITMAP ? (a >> ALPHA_SHIFT) & 31 : weightA;
+          const isOnly = !((blend >> 8) & (c >> LAYER_SHIFT) & 0x3f);
+          const how = HOW.BLENDED | (a & IS_BITMAP ? HOW.OWN_ALPHA : 0) | (isOnly ? HOW.OVER_WORLD_ONLY : 0);
+          front[o] = six(a) | (how << 24);
+          back[o] = six(c) | (alpha << 24);
           continue;
         }
-        if (b & WORLD) {
-          const c = third[x] ?? 0;
-          const isBlended = a & (IS_BITMAP | IS_TRANSLUCENT) || (effects && effect === 1 && blend & layer);
-          if (blend & 0x100 && isBlended) {
-            const alpha = a & IS_BITMAP ? (a >> ALPHA_SHIFT) & 31 : weightA;
-            front[o] = six(a) | ((HOW.BLENDED | (a & IS_BITMAP ? HOW.OWN_ALPHA : 0)) << 24);
-            back[o] = six(c) | (alpha << 24);
-            continue;
-          }
-          b = c;
-        }
-        front[o] = finish(a, b, effects);
-        back[o] = 0;
+        b = c;
       }
+      front[o] = finish(a, b, effects);
+      back[o] = 0;
     }
   }
 }
 
 type Kind = "off" | "world" | "text" | "turned" | "extended" | "large";
+
+/** Copies what is new, and returns the lines it is on. */
+function takeChanges(now: Uint16Array | Uint8Array, shown: Uint16Array | Uint8Array): Lines {
+  let first = 0;
+  while (first < PIXELS && now[first] === shown[first]) first++;
+  if (first === PIXELS) return NO_LINES;
+  let last = PIXELS - 1;
+  while (now[last] === shown[last]) last--;
+  shown.set(now);
+  return { from: first >> 8, to: (last >> 8) + 1 };
+}
 
 /** Each block of pixels shows its top left one. */
 function mosaic(pixels: Uint16Array, wide: number, high: number) {
