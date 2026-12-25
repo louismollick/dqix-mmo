@@ -62,14 +62,14 @@ struct Struct_ov023_021f64a8 {
 
 extern "C" void* GetMenuObjectList_ov011_021849c8(void*);
 extern "C" struct Struct_ov023_021f64a8* FindMenuObjectById_ov023_021f6880(void*, int);
-extern "C" int func_ov023_021f6f10(void);
+extern "C" int func_ov023_021f6f10(void*);
 
 // USA: SetMenuNumberLabelValue_ov023_021f64a8
 extern "C" ARM void SetMenuNumberLabelValue_ov023_021f64a8(void* menu, int id, void* value, void* colorIndex) {
     void* objectList = GetMenuObjectList_ov011_021849c8(menu);
     struct Struct_ov023_021f64a8* label = FindMenuObjectById_ov023_021f6880(objectList, id);
     if (!label) return;
-    int type = func_ov023_021f6f10();
+    int type = func_ov023_021f6f10(label);
     if (type != 0xf) return;
     label->inline_ov023_021f64a8_21(value);
     label->inline_ov023_021f64a8_19(colorIndex);

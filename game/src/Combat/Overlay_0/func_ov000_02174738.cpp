@@ -60,7 +60,7 @@ extern "C" void func_ov000_02174a38(void* arg0, int arg1);
 extern "C" void SetPartyMemberPanelMember_ov000_021710ac(struct Struct_ov000_02174738_3* panel, int memberIndex, int isProtagonist);
 extern "C" void RefreshPartyMemberPanel_ov000_02171138(void* panel);
 extern "C" void PositionPartyMemberPanels_ov000_02174b14(struct Struct_ov000_02174738_5* battleUI);
-extern "C" int GetHaloObject_ov017_021bdbcc();
+extern "C" int GetHaloObject_ov017_021bdbcc(void*);
 extern "C" int func_020420e8(char* arg0, int arg1);
 extern "C" void DrawCanvasText_0205b234(struct Struct_ov000_02174738_6* canvas, short x, int y, void* text, unsigned char arg4, unsigned char arg5);
 
@@ -105,8 +105,7 @@ checkvalid:
           if (vocationOAMEntry != NULL) {
             int vocation = *(int*)(*(char**)((char*)partyMember + 0x150) + 0x950);
             unsigned char tileIndex = (unsigned char)(vocation * 4 + 0x28);
-            GetGameResources();
-            if (GetHaloObject_ov017_021bdbcc() != 0) {
+            if (GetHaloObject_ov017_021bdbcc(GetGameResources()) != 0) {
                 tileIndex = 0x28;
             }
             memcpy(characterData, GetWindowTile_020421b0(tileIndex), 0x80);

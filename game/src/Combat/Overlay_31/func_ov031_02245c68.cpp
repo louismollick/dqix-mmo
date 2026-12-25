@@ -9,14 +9,14 @@ int SetIRQInterruptState(int mask);
 void SleepCurrentContext(unsigned int ticks);
 void BlockCurrentContext(struct BlockedContextList* list);
 extern "C" void func_020c9be0(void);
-extern "C" int StartAccessPointWireless_ov031_0220cae0(void* startSettings, void (*callback)(void));
+extern "C" int StartAccessPointWireless_ov031_0220cae0(void* startSettings, void (*callback)(void*));
 extern "C" int StopAccessPointWireless_ov031_0220cce4(void);
 extern "C" int func_ov031_0220cdf4(int arg0, int arg1, int arg2);
 extern "C" int StopAccessPointSearch_ov031_0220cf6c(void);
 extern "C" int ConnectToAccessPoint_ov031_0220d010(void* accessPoint, unsigned char* securitySettings, int optionFlags);
 extern "C" int DisconnectFromAccessPoint_ov031_0220d214(void);
 extern "C" int ShutdownAccessPointWireless_ov031_0220d330(void);
-extern "C" void func_ov031_02245e5c(void);
+extern "C" void func_ov031_02245e5c(void*);
 
 struct Struct_ov031_0224c954 {
 	int unknown_0_;

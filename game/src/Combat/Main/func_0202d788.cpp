@@ -4,7 +4,7 @@ extern char gLocalWirelessLink_021015a0;
 extern "C" unsigned short GetWirelessChannelMask_020d4aa8();
 extern "C" void SetLocalWirelessLinkError_0202c848(int);
 extern "C" int func_020d6b34(int, short, short, unsigned short, unsigned short);
-extern "C" void func_0202d840();
+extern "C" void func_0202d840(void*);
 
 // USA: MeasureNextWirelessChannel_0202d788
 extern "C" ARM int MeasureNextWirelessChannel_0202d788(unsigned short firstChannel) {

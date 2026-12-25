@@ -4,7 +4,7 @@
 #include "GameState/GameState.h"
 
 
-extern "C" void CancelFontLoad_02094ab0(void);
+extern "C" void CancelFontLoad_02094ab0(int);
 extern "C" int GetMessageWindow_020421a0(void);
 extern "C" void ResetMessageWindow_02043204(char* window);
 extern "C" void CloseMessageWindow_02043124(void* window);
@@ -28,8 +28,7 @@ extern "C" ARM void EndBookshelfTask_ov017_021ac32c(struct Struct_ov017_021ac32c
     void* messageWindow = (void*)GetMessageWindow_020421a0();
     ResetMessageWindow_02043204((char*)messageWindow);
     CloseMessageWindow_02043124(messageWindow);
-    GetFontLoader_02094a00();
-    CancelFontLoad_02094ab0();
+    CancelFontLoad_02094ab0(GetFontLoader_02094a00());
     GameState* gameState = GameState::GetInstance();
     EnablePlayerControl_020397c0(gameState->GetUnknownGameObject());
 

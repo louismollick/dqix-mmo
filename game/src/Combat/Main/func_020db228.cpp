@@ -5,7 +5,7 @@ extern "C" void InitializeVCounterAlarmList_020c9288();
 struct Struct_020c93bc;
 extern "C" void ZeroInitializeVCounterAlarm_020c93bc(struct Struct_020c93bc* alarm);
 
-extern "C" void RunLoadingIndicatorAlarm_020dbc0c(void);
+extern "C" void RunLoadingIndicatorAlarm_020dbc0c(void*);
 extern "C" void SetRepeatingVCounterAlarm_020c93d0(void*, int, int, void*, void*);
 
 // USA: StartLoadingIndicatorAlarm_020db228

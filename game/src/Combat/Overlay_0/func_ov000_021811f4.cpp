@@ -16,7 +16,7 @@ struct Struct_ov000_021811f4 {
 };
 
 // USA: func_ov000_021811f4
-extern "C" ARM void func_ov000_021811f4(void* arg0, int arg1, short arg2, int arg3, short, short) {
+extern "C" ARM void func_ov000_021811f4(void* arg0, int arg1, short arg2, int arg3) {
     struct Struct_ov000_021811f4* var0 = *(struct Struct_ov000_021811f4**)((char*)arg0 + 0x170);
     struct Struct_ov000_021811f4* var1 = var0 + (arg1 + 0x24);
     var1->unknown_14_ = arg2 << 0xc;

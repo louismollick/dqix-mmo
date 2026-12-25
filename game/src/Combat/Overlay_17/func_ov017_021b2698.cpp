@@ -7,7 +7,7 @@ struct Struct_ov017_021d83f0_7 { int unknown_0_; int pCurrentMenu_4_; };
 extern Struct_ov017_021d83f0_7 data_ov017_021d83f0;
 extern "C" int UpdateMenu_ov011_02184694(int menu);
 extern "C" int func_0202ae18(void);
-extern "C" int IsLocalWirelessGuest_0202c540(void);
+extern "C" int IsLocalWirelessGuest_0202c540(int);
 extern "C" int IsGuestZoneReloadNeeded_ov017_0219bddc(unsigned char* isQuestersRestLevelApplied);
 extern "C" int* GetNoticeQueue_020936f8(void);
 extern "C" void QueueNotice_02094030(int*, int, int, int);
@@ -34,8 +34,7 @@ extern "C" ARM int func_ov017_021b2698(Struct_ov017_021b2698* arg0) {
     if (((unsigned char*)var1)[2] != 0) {
         goto fail;
     }
-    func_0202ae18();
-    if (IsLocalWirelessGuest_0202c540() == 0) {
+    if (IsLocalWirelessGuest_0202c540(func_0202ae18()) == 0) {
         goto fail;
     }
     unsigned char var2; var2 = 0;

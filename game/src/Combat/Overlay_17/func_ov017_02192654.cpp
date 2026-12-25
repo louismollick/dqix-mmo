@@ -3,8 +3,8 @@
 #include "Resource/GameResources.h"
 
 
-extern "C" void func_0202ae18(void);
-extern "C" int IsNotLocalWirelessGuest_0202c508(void);
+extern "C" void* func_0202ae18(void);
+extern "C" int IsNotLocalWirelessGuest_0202c508(void*);
 extern "C" void DespawnFieldMonster_ov017_021a23b0(void* gameResources, int fieldMonsterId);
 
 extern "C" GameObject* FindFieldMonsterById_0200ffe0(GameState* gameState, int fieldMonsterId);
@@ -18,8 +18,7 @@ extern "C" void func_020797d0(unsigned char* arg0);
 extern "C" ARM void SubmitFieldMonsterDespawnVote_ov017_02192654(int playerIndex, int fieldMonsterId, unsigned char isDespawnAllowed) {
     void* gameResources = GetGameResources();
     GameState* gameState = GameState::GetInstance();
-    func_0202ae18();
-    if (IsNotLocalWirelessGuest_0202c508()) {
+    if (IsNotLocalWirelessGuest_0202c508(func_0202ae18())) {
         GameObject* fieldMonster = FindFieldMonsterById_0200ffe0(gameState, fieldMonsterId);
         if (fieldMonster != 0) {
             func_02079710((unsigned char*)fieldMonster, playerIndex, isDespawnAllowed);

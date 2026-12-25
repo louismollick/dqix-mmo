@@ -25,7 +25,7 @@ extern "C" short func_0206f7f4(Struct_0206f7f4 *, int);
 extern "C" char *strcpy(char *arg0, const char *arg1);
 extern "C" int sprintf(char *arg0, const char *arg1, ...);
 extern "C" void *__clear(void *arg0, int arg1);
-extern "C" int ParseDecimal_02005a94();
+extern "C" int ParseDecimal_02005a94(int);
 extern "C" void CollectInnGuests_ov003_0215e1ec(char *inn);
 extern "C" void SetInnPricePerGuest_ov003_0215ca90(void *inn, int pricePerGuest);
 extern "C" void ColorEffect_ConfigureAlphaBlend(int reg, int a, int b, int c, int d);
@@ -104,8 +104,9 @@ extern "C" ARM void UpdateInnLoad_ov003_0215caf0(char *inn) {
             backgroundLoader->GetLoadedFileByID(((int *) S32(0x3b4))[0], &fileData, &fileSize);
             ((SafeAllocator *) inn)->Reset();
             ((StringList*)(inn + 0x64))->LoadFromMemory((SafeAllocator*)(inn), (const void*)(fileData), fileSize);
-            if (((int)((StringList*)((struct Struct_0201099c_3 *) (inn + 0x64)))->GetString(0x32)) != 0) {
-                U8(0x3ee) = ParseDecimal_02005a94();
+            int entryString = ((int)((StringList*)((struct Struct_0201099c_3 *) (inn + 0x64)))->GetString(0x32));
+            if (entryString != 0) {
+                U8(0x3ee) = ParseDecimal_02005a94(entryString);
             }
             if (U8(0x3ee) == 3) {
                 U8(0x3ee) = 0;
@@ -222,7 +223,7 @@ extern "C" ARM void UpdateInnLoad_ov003_0215caf0(char *inn) {
             int priceString = ((int)((StringList*)((struct Struct_0201099c_3 *) (inn + 0x64)))->GetString(0x2710));
             int pricePerGuest = 1;
             if (priceString != 0) {
-                pricePerGuest = ParseDecimal_02005a94();
+                pricePerGuest = ParseDecimal_02005a94(priceString);
             }
             SetInnPricePerGuest_ov003_0215ca90(inn, pricePerGuest);
             if (pricePerGuest == 0) {

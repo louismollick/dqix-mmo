@@ -1,7 +1,7 @@
 #define R(j,u) (u)
 #include <globaldefs.h>
 
-extern "C" void UpdateTextWindowManager_0205d0e0(void* windowManager);
+extern "C" void UpdateTextWindowManager_0205d0e0(void* windowManager, int ticks);
 extern "C" void UpdateBattleRecordsDialogLoad_ov008_021895a8(void* battleRecordsDialog);
 extern "C" void UpdateBattleRecordsDialog_ov008_02189c70(void* battleRecordsDialog);
 extern "C" void func_ov008_0218af80(void* arg0);
@@ -19,7 +19,7 @@ struct Struct_ov008_0218936c {
 
 // USA: func_ov008_0218936c
 extern "C" ARM unsigned char func_ov008_0218936c(Struct_ov008_0218936c* arg0, unsigned int arg1) {
-    UpdateTextWindowManager_0205d0e0((char*)arg0 + 0x18);
+    UpdateTextWindowManager_0205d0e0((char*)arg0 + 0x18, arg1);
     switch (arg0->unknown_e99_) {
     case 0:
         UpdateBattleRecordsDialogLoad_ov008_021895a8(arg0);

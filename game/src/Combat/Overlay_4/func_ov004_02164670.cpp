@@ -4,7 +4,7 @@
 
 enum { Enum_ov004_02164670_2292 = 0x8f4, Enum_ov004_02164670_2301 = 0x8fd, Enum_ov004_02164670_6144 = 0x1800 };
 
-extern "C" void* GetMenuObjectList_ov011_021849c8(void);
+extern "C" void* GetMenuObjectList_ov011_021849c8(void*);
 extern "C" void* FindMenuObjectById_ov023_021f6880(void*, int);
 extern "C" int func_ov023_021f6f10(void* arg0);
 #define NODE_KIND_CALL func_ov023_021f6f10
@@ -16,7 +16,7 @@ extern "C" void RefreshTreasureMapList_ov004_02164084(void* menu);
 
 // USA: SyncTreasureMapListPage_ov004_02164670
 extern "C" ARM int SyncTreasureMapListPage_ov004_02164670(void* menu) {
-    void* grid = FindMenuObjectById_ov023_021f6880(GetMenuObjectList_ov011_021849c8(), 0xa);
+    void* grid = FindMenuObjectById_ov023_021f6880(GetMenuObjectList_ov011_021849c8(menu), 0xa);
     if (grid == NULL) return 0;
     int objectKind = NODE_KIND_CALL(grid);
     if (objectKind != 7) return 0;

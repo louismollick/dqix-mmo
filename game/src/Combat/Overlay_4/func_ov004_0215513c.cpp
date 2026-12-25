@@ -2,7 +2,7 @@
 #include <globaldefs.h>
 
 struct MenuObject_ov004_02153978;
-extern "C" void* GetMenuGridCursorObject_ov023_021f6590(void*);
+extern "C" void* GetMenuGridCursorObject_ov023_021f6590(void*, void*);
 extern "C" unsigned int GetMenuObjectId_ov023_021f6f08(MenuObject_ov004_02153978*);
 typedef void* (*Type_ov004_0215513c)(void*, int);
 

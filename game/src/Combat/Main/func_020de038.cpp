@@ -1,7 +1,7 @@
 #include <globaldefs.h>
 
-extern "C" int ComputeFixedPointSine_020c3260(int);
-extern "C" float ConvertInt64ToFloat_0200c700(int);
+extern "C" long long ComputeFixedPointSine_020c3260(int);
+extern "C" float ConvertInt64ToFloat_0200c700(long long);
 extern "C" int fix32_Divide(unsigned int, unsigned int);
 
 struct Struct_020de038 {

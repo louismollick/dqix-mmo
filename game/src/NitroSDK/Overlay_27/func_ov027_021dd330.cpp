@@ -3,7 +3,7 @@
 #include "NitroSDK/ProcessorContext.h"
 
 extern "C" void func_ov027_021dd3cc(void *arg0);
-extern "C" void func_ov027_021dd218();
+extern "C" void func_ov027_021dd218(void*);
 
 struct Struct_ov027_021e3420 { void *unknown_0_; };
 extern struct Struct_ov027_021e3420 gMultibootWorkerContext_ov027_021e3420;

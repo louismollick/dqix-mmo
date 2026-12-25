@@ -13,11 +13,11 @@ struct Struct_ov027_021dca40 {
 	unsigned short unknown_500_;
 	unsigned short unknown_502_;
 	unsigned char unknown_504_[4];
-	void (*unknown_508_)(void);
+	void (*unknown_508_)(void*);
 	unsigned char unknown_50c_[0x518 - 0x50c];
 	unsigned short unknown_518_;
 	unsigned short unknown_51a_;
-	void (*unknown_51c_)(void);
+	void (*unknown_51c_)(void*, void*);
 	unsigned char unknown_520_[4];
 	unsigned short unknown_524_;
 };
@@ -55,8 +55,8 @@ extern "C" void func_ov027_021dd5d4(void* arg0);
 extern "C" void func_ov027_021dadf0(void);
 extern "C" void func_020ca390(int arg0, void* arg1, unsigned int arg2);
 extern "C" int func_ov027_021dc96c(void);
-extern "C" void func_ov027_021d8c94(void);
-extern "C" void func_ov027_021db524(void);
+extern "C" void func_ov027_021d8c94(void*, void*);
+extern "C" void func_ov027_021db524(void*);
 extern "C" void VectorizedMemset(void* arg0, int arg1, int arg2);
 
 // USA: func_ov027_021dca40

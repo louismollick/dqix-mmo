@@ -19,7 +19,7 @@ struct Struct_0205e18c {
 extern "C" void AppendPacketNode_0205e18c(struct Struct_0205e18c* list, struct Struct_0205e18c_2* node);
 
 extern "C" void* func_0202ae18(void);
-extern "C" void UpdateLocalWirelessPlayerCount_0202c288(void);
+extern "C" void UpdateLocalWirelessPlayerCount_0202c288(void*);
 extern "C" void* GetOwnLocalWirelessPlayerRecord_0202c19c(void* wireless);
 
 struct LocalWireless_0202b2f0;
@@ -44,7 +44,7 @@ extern "C" ARM void ResetLocalWirelessPacketQueue_0205e22c(void* packetQueue) {
     }
 
     void* wireless = func_0202ae18();
-    UpdateLocalWirelessPlayerCount_0202c288();
+    UpdateLocalWirelessPlayerCount_0202c288(wireless);
 
     struct Struct_0205e22c* ownRecord = (struct Struct_0205e22c*)GetOwnLocalWirelessPlayerRecord_0202c19c(wireless);
     memset(ownRecord, 0, 0x74);

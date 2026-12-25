@@ -1,6 +1,6 @@
 #include <globaldefs.h>
 
-extern "C" void* func_ov027_021db524(void);
+extern "C" void* func_ov027_021db524(void*);
 extern "C" void* SetWirelessNotificationCallback_020d472c(void* callback);
 extern "C" void func_ov027_021dd0cc(int arg0, int arg1);
 extern "C" int func_020d6ad4(int arg0, int arg1, int arg2, int arg3, unsigned short arg4);

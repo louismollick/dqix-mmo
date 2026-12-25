@@ -5,7 +5,7 @@
 
 
 
-extern "C" void func_ov011_02184770(void);
+extern "C" void func_ov011_02184770(int);
 extern "C" void PopSubOverlay_020a1f4c(int isPreviousReloaded);
 extern "C" void func_020a1e54(int arg0);
 extern "C" void func_02012da4(AllocatorUnion* arg0, void* arg1);
@@ -35,7 +35,7 @@ extern "C" ARM void func_ov017_021b2200(struct Struct_ov017_021a3ef0_12* arg0) {
 	}
 
 	if (data_ov017_021d83f0.pCurrentMenu_4_ != 0) {
-		func_ov011_02184770();
+		func_ov011_02184770(data_ov017_021d83f0.pCurrentMenu_4_);
 		data_ov017_021d83f0.pCurrentMenu_4_ = 0;
 		PopSubOverlay_020a1f4c(1);
 		func_020a1e54(1);

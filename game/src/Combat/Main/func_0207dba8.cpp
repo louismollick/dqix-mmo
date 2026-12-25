@@ -7,7 +7,7 @@
 struct LocalWireless_0202b2f0;
 
 extern "C" void* func_0202ae18(void);
-extern "C" int IsNotLocalWirelessGuest_0202c508(void);
+extern "C" int IsNotLocalWirelessGuest_0202c508(void*);
 extern "C" int IsLocalWirelessPlayerDisconnected_0202c578(struct LocalWireless_0202b2f0* wireless, int protagonistObjectIndex);
 extern "C" void StartJoinedBattle_0207dcf0(int battleId);
 extern "C" void EndBattleAndNotifyPlayers_ov017_021c9c64(int battleId, int isFieldMonsterKept);
@@ -50,7 +50,7 @@ extern "C" ARM void func_0207dba8(struct Struct_0207d798* arg0) {
         }
     }
     struct LocalWireless_0202b2f0* var9 = (struct LocalWireless_0202b2f0*)func_0202ae18();
-    if (IsNotLocalWirelessGuest_0202c508() == 0) return;
+    if (IsNotLocalWirelessGuest_0202c508(var9) == 0) return;
     int var10;
     for (var10 = var4; var10 < 4; var10++) {
         if (!IsLocalWirelessPlayerDisconnected_0202c578(var9, var10)) continue;

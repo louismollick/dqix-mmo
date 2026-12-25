@@ -1,6 +1,6 @@
 #include <globaldefs.h>
 
-extern "C" int GetInventoryItemByID(void* arg0);
+extern "C" int GetInventoryItemByID(void* arg0, int arg1, int arg2);
 
 struct ItemTable_0201099c_10;
 struct ItemData_0201099c_9;
@@ -9,8 +9,8 @@ extern "C" struct ItemData_0201099c_9* FindItemData_020dedd0(struct ItemTable_02
 #define CONTAINER_02157500 0x3ec + 0x400
 
 // USA: func_ov002_02157500
-extern "C" ARM int func_ov002_02157500(char* arg0, int, int) {
-    int var0 = GetInventoryItemByID(arg0);
+extern "C" ARM int func_ov002_02157500(char* arg0, int arg1, int arg2) {
+    int var0 = GetInventoryItemByID(arg0, arg1, arg2);
     if (var0 < 0) {
         return 0;
     }

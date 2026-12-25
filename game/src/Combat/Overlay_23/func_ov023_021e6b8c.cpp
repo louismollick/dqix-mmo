@@ -64,7 +64,10 @@ void LoadToMainObjVRAM(const void*, unsigned int, unsigned int);
 }
 
 // USA: DrawSelectedKeyLabel_ov023_021e6b8c
-extern "C" ARM void DrawSelectedKeyLabel_ov023_021e6b8c(Struct_ov023_021e6b8c_7* profileMenu, unsigned short characterOffset, Struct_ov023_021e6b8c_5* selectedKey, int characterDataSize) {
+extern "C" ARM void DrawSelectedKeyLabel_ov023_021e6b8c(Struct_ov023_021e6b8c_7* profileMenu) {
+    unsigned short characterOffset;
+    Struct_ov023_021e6b8c_5* selectedKey;
+    int characterDataSize;
     if (profileMenu->activeWindowId_1371_ != 14 || profileMenu->step_1370_ <= 1 || profileMenu->step_1370_ >= 10) return;
     selectedKey = profileMenu->pKeyboard_0_->pSelectedKey_0_;
     if (selectedKey == 0 || selectedKey->sizeType_e_ == 3) return;

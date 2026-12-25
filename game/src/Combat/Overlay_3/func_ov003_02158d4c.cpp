@@ -4,7 +4,7 @@
 #include "std_library_functions.h"
 
 extern "C" int GetFontLoader_02094a00(void);
-extern "C" void CancelFontLoad_02094ab0(void);
+extern "C" void CancelFontLoad_02094ab0(int);
 struct YesNoWindow_020e28dc;
 extern "C" int IsYesNoWindowOpen_020e28dc(struct YesNoWindow_020e28dc* yesNoWindow);
 struct YesNoWindow_020e25e8;
@@ -41,8 +41,7 @@ struct Struct_ov003_02158d4c {
 
 // USA: CloseChurch_ov003_02158d4c
 extern "C" ARM void CloseChurch_ov003_02158d4c(Struct_ov003_02158d4c* church) {
-    GetFontLoader_02094a00();
-    CancelFontLoad_02094ab0();
+    CancelFontLoad_02094ab0(GetFontLoader_02094a00());
 
     if (church->pYesNoWindow_570_ != NULL && IsYesNoWindowOpen_020e28dc((struct YesNoWindow_020e28dc*)church->pYesNoWindow_570_)) {
         CloseYesNoWindow_020e25e8(church->pYesNoWindow_570_);

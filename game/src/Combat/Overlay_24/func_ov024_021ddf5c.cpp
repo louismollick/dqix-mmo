@@ -3,16 +3,15 @@
 #include "GameState/GameState.h"
 
 struct ActionResult_ov000_021584e8;
-struct Struct_ov024_021ddf5c_4 { int lowBits_0_; int highBits_4_; };
 
 extern "C" short RestoreCombatantMP_ov000_0215a1d4(void* battle, int combatantIndex, int amount, short* restoredAmount);
 extern "C" unsigned short SelectPartyOrEnemyMessage_ov024_021da644(int combatantIndex, int partyMessageId, int enemyMessageId);
 extern "C" struct ActionResult_ov000_021584e8* GetNextActionResult_ov000_0215e958(void* battle);
 extern "C" void AddActionResultMessage_ov000_0215a88c(void* battle, void* result, int messageId);
-extern "C" void SetActionResultFlag_ov000_02159eac(void* battle, struct Struct_ov024_021ddf5c_4* flags, int flagIndex);
+extern "C" void SetActionResultFlag_ov000_02159eac(void* battle, unsigned long long* flags, int flagIndex);
 extern "C" void SetActionResult_ov000_0215ccbc(
     int battle, struct ActionResult_ov000_021584e8* result, GameObject* combatant, short amount, short currHP, short currMP,
-    struct Struct_ov024_021ddf5c_4 flags, unsigned char isCriticalHit);
+    unsigned long long flags, unsigned char isCriticalHit);
 
 struct Struct_ov024_021ddf5c_5 {
     unsigned int unknown_0_0_ : 10;
@@ -60,9 +59,7 @@ extern "C" ARM struct ActionResult_ov000_021584e8* ApplyRestoreMPEffect_ov024_02
     struct ActionResult_ov000_021584e8* var6 = GetNextActionResult_ov000_0215e958(arg0->unknown_10_);
     if (!var6) return 0;
     AddActionResultMessage_ov000_0215a88c(arg0->unknown_10_, var6, var5);
-    struct Struct_ov024_021ddf5c_4 var7;
-    var7.lowBits_0_ = 0;
-    var7.highBits_4_ = 0;
+    unsigned long long var7 = 0;
     SetActionResultFlag_ov000_02159eac(arg0->unknown_10_, &var7, 0x22);
     unsigned short var8 = var0->currentStats_->primaryStats.currHP;
     unsigned char var9;

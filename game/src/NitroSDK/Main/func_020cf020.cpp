@@ -5,7 +5,7 @@
 void InitializeInterProcessorCommunication(void);
 bool IsIPCCommandHandlerRegistered(int command, IPCSide side);
 void SetArm9IPCCommandHandler(int command, IPCCommandHandler handler);
-extern "C" void func_020cf294(void);
+extern "C" void func_020cf294(void*, void*, void*);
 
 extern char gClockState_02111818;
 

@@ -3,7 +3,7 @@ struct Struct_021015a0_3 { unsigned short unknown_0_; char unknown_2_[14]; int u
 struct Struct_0202d2a4 { unsigned short unknown_0_, unknown_2_, unknown_4_, unknown_6_, unknown_8_, unknown_a_; };
 extern Struct_021015a0_3 gLocalWirelessLink_021015a0;
 extern char gWirelessReceiveBuffer_02101f80[], gWirelessSendBuffer_021017a0[];
-extern "C" void func_0202d3e0();
+extern "C" void func_0202d3e0(void*);
 extern "C" void SetLocalWirelessLinkError_0202c848(int);
 extern "C" int func_020d5898(int, int, int, int, unsigned short, unsigned short);
 // USA: func_0202d2a4

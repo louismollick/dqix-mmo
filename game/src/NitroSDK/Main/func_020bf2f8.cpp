@@ -5,7 +5,7 @@
 struct Struct_01ffd34c;
 struct Mutex;
 void ZeroInitializeMutex(Mutex*);
-extern "C" void func_020c015c();
+extern "C" void func_020c015c(void*);
 
 // USA: func_020bf2f8
 extern "C" ARM void func_020bf2f8(void* arg0, unsigned int arg1) {

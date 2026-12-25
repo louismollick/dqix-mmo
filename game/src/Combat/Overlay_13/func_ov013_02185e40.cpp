@@ -7,7 +7,7 @@
 extern "C" void __clear(void* arg0, int arg1);
 extern "C" int func_020420e8(void* arg0, int arg1);
 extern "C" int sprintf(char* arg0, const char* arg1, ...);
-extern "C" void ClearMessageParams_02046380(void);
+extern "C" void ClearMessageParams_02046380(void*);
 
 struct Struct_ov013_021846a0_2 {
     char unknown_0_[0x1e];
@@ -116,7 +116,7 @@ extern "C" ARM void BuildSkillPointAllocationStatusWindowText_ov013_02185e40(Str
     func_02041fac(buffer, (int)&data_ov013_02187e44, 0x10);
 
     void* messageWindow = GetMessageWindow_020421a0();
-    ClearMessageParams_02046380();
+    ClearMessageParams_02046380(messageWindow);
 
     int statValues[7] = {
         allocationWindows->currHP_6be_, allocationWindows->maxHP_6c0_, allocationWindows->currMP_6c2_, allocationWindows->maxMP_6c4_,

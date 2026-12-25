@@ -102,7 +102,7 @@ struct QueueNode_020469f8_2;
 extern "C" void PrependToQueue_020469f8(struct Queue_020469f8* queue, struct QueueNode_020469f8_2* node);
 
 extern "C" void func_ov004_0215e25c(void*, void*);
-extern "C" void func_ov004_02168684();
+extern "C" void func_ov004_02168684(void*, void*);
 extern "C" void func_ov004_021689d8(SafeAllocator*, void*);
 extern char gDQVCMenuFileName_020f0b40[];
 extern char gMedalMenuFileName_020f0b4c[];

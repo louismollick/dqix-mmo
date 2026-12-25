@@ -9,7 +9,7 @@ extern Struct_ov004_0216fc40 data_ov004_0216fc40;
 
 extern "C" void SetMenuCallbacks_ov011_02184a24(void* menu, void* callbacks, int callbackCount);
 extern "C" void SetMenuHostDisconnectedHandler_ov011_02184c28(void* menu, void* handler);
-extern "C" void func_ov004_0215e148(void);
+extern "C" void func_ov004_0215e148(void*);
 
 // USA: func_ov004_0215e25c
 extern "C" ARM void func_ov004_0215e25c(void* arg0, void* arg1) {

@@ -29,8 +29,8 @@ extern "C" void ConfigureMenuCursors_ov002_02161cf0(char *menu);
 extern "C" void OpenAttributesMemberListWindow_ov002_0215e1d0(char *menu);
 extern "C" void ReturnToPreviousMenuWindow_ov002_02156e90(char *menu);
 extern "C" void OpenAttributesMenu_020d79e0(char *menu, int memberIndex);
-extern "C" void GetZone3D_02012fe4(void);
-extern "C" void SaveBMDJEntryVisibility_02017c58(void);
+extern "C" void* GetZone3D_02012fe4(void);
+extern "C" void SaveBMDJEntryVisibility_02017c58(void*);
 extern "C" char gSoundEffectManager_02108760[];
 extern "C" unsigned short gPartyMemberCardPaletteIndices_ov002_0216cca4[];
 extern "C" unsigned short gPartyMemberCardPaletteColor_ov002_0216cc86[];
@@ -125,8 +125,7 @@ extern "C" ARM void UpdateAttributesMemberListWindow_ov002_02164d14(char *menu) 
             OpenAttributesMenu_020d79e0(menu, partyOrder[*(short *) (menu + OFF_SEL_02164d14)]);
             *(int *) (menu + OFF_NEXT_02164d14) = K_2B_02164d14;
             *(int *) (menu + OFF_STATE_02164d14) = 0;
-            GetZone3D_02012fe4();
-            SaveBMDJEntryVisibility_02017c58();
+            SaveBMDJEntryVisibility_02017c58(GetZone3D_02012fe4());
         } else if (IsCancelPressed_ov002_02161b48(menu, 1)) {
             *(short *) (menu + OFF_SEL_02164d14) = -1;
             ReturnToPreviousMenuWindow_ov002_02156e90(menu);

@@ -19,8 +19,8 @@ extern "C" int IsCancelPressed_ov002_02161b48(char *menu, int isTouchCancelAllow
 extern "C" void ConfigureMenuCursors_ov002_02161cf0(void *menu);
 extern "C" void OpenEquipMemberListWindow_ov002_0215c2c8(void *menu);
 extern "C" void ReturnToPreviousMenuWindow_ov002_02156e90(void *menu);
-extern "C" void GetZone3D_02012fe4(void);
-extern "C" void SaveBMDJEntryVisibility_02017c58(void);
+extern "C" void* GetZone3D_02012fe4(void);
+extern "C" void SaveBMDJEntryVisibility_02017c58(void*);
 extern "C" char gSoundEffectManager_02108760[];
 
 static inline int inline_ov002_0216257c(char *arg0, int arg1) {
@@ -56,8 +56,7 @@ extern "C" ARM void UpdateEquipMemberListWindow_ov002_0216257c(char *menu) {
             OpenEquipMenu_ov017_021a120c((GameResources*)GetResources_0200fb8c((int*)GameState::GetInstance()), 3, memberIndex);
             *(int *) (menu + 0x1000 + RG(0xbb8, 0xa80)) = RG(0x2b, 0x2e);
             *(int *) (menu + 0x1000 + RG(0xbc0, 0xa88)) = 0;
-            GetZone3D_02012fe4();
-            SaveBMDJEntryVisibility_02017c58();
+            SaveBMDJEntryVisibility_02017c58(GetZone3D_02012fe4());
         } else if (IsCancelPressed_ov002_02161b48(menu, 1)) {
             *(short *) (menu + RG(0x1b00, 0x1a00) + RG(0xe2, 0xaa)) = -1;
             ReturnToPreviousMenuWindow_ov002_02156e90(menu);

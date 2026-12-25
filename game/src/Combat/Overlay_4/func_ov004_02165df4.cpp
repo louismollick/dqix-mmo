@@ -8,7 +8,7 @@ struct TreasureMapMenuCallbacks_ov004_0216ff00 { unsigned int unknown_0_[Enum_ov
 extern struct TreasureMapMenuCallbacks_ov004_0216ff00 gTreasureMapMenuCallbacks_ov004_0216ff00;
 extern "C" void SetMenuCallbacks_ov011_02184a24(void*, void*, int);
 extern "C" void SetMenuHostDisconnectedHandler_ov011_02184c28(void*, void*);
-extern "C" void func_ov004_02165be4(void);
+extern "C" void func_ov004_02165be4(void*);
 
 // USA: SetupTreasureMapMenu_ov004_02165df4
 extern "C" ARM void SetupTreasureMapMenu_ov004_02165df4(SafeAllocator* allocator, void* menu) {

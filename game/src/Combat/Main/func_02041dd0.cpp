@@ -2,7 +2,7 @@
 
 
 extern "C" int func_020d2ff0(const char* arg0);
-extern "C" int sprintf(void* arg0, const void* arg1);
+extern "C" int sprintf(void* arg0, const void* arg1, ...);
 
 extern char gWhiteColorTag_020eff4d;
 extern char gOrangeColorTag_020eff57;

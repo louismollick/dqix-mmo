@@ -104,7 +104,7 @@ extern "C" void InitMessageGlyphs_020432c4(void*);
 extern "C" void StartMessage_0204500c(void*, const void*, int, int);
 extern "C" void DrawMessageGlyphs_0204359c(void*, int);
 extern "C" void UpdateMessageWindowGraphics_020439b0(void*, int);
-extern "C" void BuildViewerMenu_ov015_02192700(void*);
+extern "C" void BuildViewerMenu_ov015_02192700(void*, int);
 extern "C" void func_02012de4(AllocatorUnion*);
 extern "C" void UpdateInput_02012efc();
 extern "C" void func_020bc028(int);
@@ -254,7 +254,7 @@ extern "C" ARM void RunCharaViewer_ov015_021934f8(Struct_ov015_021934f8_3* scene
     scene->menuMode_194_ = 0;
     scene->otherMenuMode_198_ = 2;
     scene->menuPage_1a4_ = 0;
-    BuildViewerMenu_ov015_02192700(scene);
+    BuildViewerMenu_ov015_02192700(scene, 0);
     func_02012de4(&gMainHeap_02114e20);
     unsigned long long previousTimestamp = GetCurrentTimestamp();
 

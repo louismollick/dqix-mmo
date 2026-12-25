@@ -86,7 +86,7 @@ extern Struct_ov027_021e3400 data_ov027_021e3400 __attribute__((aligned(32)));
 struct Struct_020d5254;
 
 extern "C" ARM void func_ov027_021dbdec(void* arg0);
-extern "C" void func_ov027_021dbd7c(void);
+extern "C" void func_ov027_021dbd7c(void*);
 extern "C" void func_ov027_021db4e0(int arg0);
 extern "C" int func_ov027_021db430(void);
 extern "C" int func_ov027_021db3c0(Struct_ov027_021e3400* arg0);

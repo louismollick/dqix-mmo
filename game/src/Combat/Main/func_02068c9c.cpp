@@ -1,12 +1,12 @@
 #include <globaldefs.h>
 
-extern "C" int StartsWithVowel_02067f9c(void* noun, int text);
+extern "C" int StartsWithVowel_02067f9c(int* noun, int text, int font);
 
 // USA: func_02068c9c
-extern "C" ARM int func_02068c9c(int arg0, unsigned char* arg1) {
+extern "C" ARM int func_02068c9c(int arg0, unsigned char* arg1, int font) {
     int* var0 = *(int**)(arg1 + 0x20);
     if (var0 != NULL) {
-        return StartsWithVowel_02067f9c(var0, *var0) == 0;
+        return StartsWithVowel_02067f9c(var0, *var0, font) == 0;
     }
     return 0;
 }

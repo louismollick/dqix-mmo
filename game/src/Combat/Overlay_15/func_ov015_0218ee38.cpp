@@ -4,7 +4,7 @@
 
 struct Struct_020577cc;
 extern "C" ARM void func_020577cc(struct Struct_020577cc* arg0, unsigned short* arg1, unsigned short* arg2);
-extern "C" void _ZN8Object3D4DrawEb(void* arg0);
+extern "C" void _ZN8Object3D4DrawEb(void* object, bool);
 
 // USA: func_ov015_0218ee38
 extern "C" ARM void func_ov015_0218ee38(void* arg0) {
@@ -23,7 +23,7 @@ extern "C" ARM void func_ov015_0218ee38(void* arg0) {
         return;
     }
     *(volatile unsigned int*)0x04000444 = 0;
-    _ZN8Object3D4DrawEb(*(void**)((char*)arg0 + 0x24));
+    _ZN8Object3D4DrawEb(*(void**)((char*)arg0 + 0x24), false);
     *(volatile unsigned int*)0x04000448 = 1;
     void* var1 = *(void**)((char*)arg0 + 0x24);
     var1 = *(void**)((char*)var1 + 8);

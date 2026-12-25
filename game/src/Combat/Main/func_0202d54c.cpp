@@ -2,7 +2,7 @@
 extern "C" int StopWirelessExchange_020d5aec(int);
 
 extern char gLocalWirelessLink_021015a0;
-extern "C" void func_0202d584(void);
+extern "C" void func_0202d584(void*);
 extern "C" void SetLocalWirelessLinkError_0202c848(int);
 
 // USA: func_0202d54c

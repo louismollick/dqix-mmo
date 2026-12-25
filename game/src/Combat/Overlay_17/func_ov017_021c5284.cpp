@@ -4,8 +4,8 @@
 
 extern "C" void* func_0202ae24(void);
 extern "C" void QueueOutgoingPacket_0205e330(void* packetQueue, void* packet, int flags);
-extern "C" void func_0202ae18(void);
-extern "C" int IsNotLocalWirelessGuest_0202c508(void);
+extern "C" void* func_0202ae18(void);
+extern "C" int IsNotLocalWirelessGuest_0202c508(void*);
 extern "C" void SendDayTimer_ov017_021cdaa0(void);
 
 struct Struct_ov017_021b7284_10 {
@@ -51,8 +51,7 @@ extern "C" ARM void func_ov017_021c5284(Struct_ov017_021b7284_10* arg0) {
     var1.timeOfDayIndex_10_ = arg0->timeOfDayIndex_c_;
     QueueOutgoingPacket_0205e330(var0, &var1, 0);
 
-    func_0202ae18();
-    if (IsNotLocalWirelessGuest_0202c508()) {
+    if (IsNotLocalWirelessGuest_0202c508(func_0202ae18())) {
         SendDayTimer_ov017_021cdaa0();
     }
 }

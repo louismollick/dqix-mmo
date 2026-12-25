@@ -4,7 +4,7 @@
 
 extern "C" int GetSkillAdjustedMPCost_020dd290(void *member, unsigned int mpCost);
 extern "C" void *GetMessageWindow_020421a0();
-extern "C" void ClearMessageParams_02046380();
+extern "C" void ClearMessageParams_02046380(void*);
 struct Struct_ov002_02157d40_2;
 extern "C" void SetMessageNumber_020465c0(Struct_ov002_02157d40_2*, int, int);
 struct Struct_0201099c_3;
@@ -43,7 +43,7 @@ extern "C" ARM void BuildMPRequiredWindowText_ov002_0215f084(void *arg0, int arg
     short var8 = *(short*)((char*)var3 + 4);
     Struct_020fdcb0 *var9 = &gPartyStatsCache_020fdcb0[var8];
     void *var10 = GetMessageWindow_020421a0();
-    ClearMessageParams_02046380();
+    ClearMessageParams_02046380(var10);
     SetMessageNumber_020465c0((Struct_ov002_02157d40_2*)var10, 0, var7);
     SetMessageNumber_020465c0((Struct_ov002_02157d40_2*)var10, 1, var9->currMP_4_);
     int var11 = ((int)((StringList*)((Struct_0201099c_3*)(var0 + RG(0x20, 0x8))))->GetString(0xbb8));

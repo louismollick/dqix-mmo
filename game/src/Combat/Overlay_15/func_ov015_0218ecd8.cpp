@@ -4,7 +4,7 @@
 struct Struct_0208b5b4 { int unknown_0_, unknown_4_, unknown_8_; };
 
 extern "C" void func_0208b5b4(struct Struct_0208b5b4 arg0, struct Struct_0208b5b4 arg1, short arg2, unsigned short arg3);
-extern "C" void _ZN8Object3D4DrawEb(void* arg0);
+extern "C" void _ZN8Object3D4DrawEb(void* object, bool);
 
 // USA: func_ov015_0218ecd8
 extern "C" ARM void func_ov015_0218ecd8(void* arg0) {
@@ -18,7 +18,7 @@ extern "C" ARM void func_ov015_0218ecd8(void* arg0) {
         func_0208b5b4(var0, var1, 0, 0x7fff);
     }
     *(volatile unsigned int*)0x04000444 = 0;
-    _ZN8Object3D4DrawEb(*(void**)((char*)arg0 + 0x24));
+    _ZN8Object3D4DrawEb(*(void**)((char*)arg0 + 0x24), false);
     Nitro3DRenderConfig::SubmitToFifo();
     *(volatile unsigned int*)0x04000448 = 1;
     *(unsigned short*)((char*)arg0 + 0x34) = *(unsigned short*)((char*)arg0 + 0x36) = 0;

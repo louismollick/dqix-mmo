@@ -19,7 +19,7 @@ extern struct Struct_02111654_2 gVCounterAlarmList_02111654;
 
 struct Struct_020c92d0_2;
 extern "C" ARM void AppendVCounterAlarm_020c934c(struct Struct_020c92d0_2* alarm);
-extern "C" void ArmVCounterMatchInterrupt_020c945c(void);
+extern "C" void ArmVCounterMatchInterrupt_020c945c(void*);
 
 // USA: InsertVCounterAlarm_020c92d0
 extern "C" ARM void InsertVCounterAlarm_020c92d0(struct Struct_020c92d0* alarm) {
@@ -42,7 +42,7 @@ insert:
         return;
     }
     gVCounterAlarmList_02111654.pFirstAlarm_c_ = alarm;
-    ArmVCounterMatchInterrupt_020c945c();
+    ArmVCounterMatchInterrupt_020c945c(alarm);
     return;
 advance:
     queuedAlarm = queuedAlarm->pNext_18_;

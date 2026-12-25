@@ -1,7 +1,7 @@
 #include <globaldefs.h>
 extern "C" int PrepareLoadedItemTable_020de5b0(struct Struct_020de5b0*);
 
-extern "C" void ResolveItemNamePointer_020de574(void);
+extern "C" void ResolveItemNamePointer_020de574(void*, void*);
 extern "C" void func_020de714(void* arg0, void* arg1, unsigned char* arg2, void* arg3);
 
 // USA: func_020de6c8

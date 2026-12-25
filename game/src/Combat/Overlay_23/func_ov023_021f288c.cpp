@@ -5,7 +5,7 @@
 
 
 
-extern "C" void ClearMessageParams_02046380(void);
+extern "C" void ClearMessageParams_02046380(void*);
 extern "C" int GetMessageWindow_020421a0(void);
 extern "C" void* func_0205ec34(void);
 extern "C" void StartMessage_0204500c(void* window, char* text, int arg2, int arg3);
@@ -46,7 +46,7 @@ extern "C" ARM int UpdateBattleEndSkillPointPhase_ov023_021f288c(unsigned char* 
     int memberIndex = phaseState->memberIndex_18_;
     int messageWindowAddress = GetMessageWindow_020421a0();
     unsigned char* messageWindow = (unsigned char*)messageWindowAddress;
-    ClearMessageParams_02046380();
+    ClearMessageParams_02046380(messageWindow);
 
     int hasAllocatableSkill;
     if (phaseState->state_0_ == 0) {

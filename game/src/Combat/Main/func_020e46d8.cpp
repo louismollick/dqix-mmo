@@ -1,6 +1,6 @@
 #include <globaldefs.h>
 
-extern "C" int sprintf(int, int);
+extern "C" int sprintf(int, int, ...);
 
 struct Struct_020e46d8 {
     int unknown_0_;

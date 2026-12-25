@@ -2,7 +2,7 @@
 #include "std_library_functions.h"
 
 
-extern "C" void* FindControlCode_0206ac94(void* window);
+extern "C" void* FindControlCode_0206ac94(void* window, unsigned short code, void* text);
 extern "C" void ResetMessageWindow_02043204(char* window);
 extern "C" void CloseMessageWindow_02043124(void* window);
 extern "C" void ReleaseMessageTextGlyphs_0206b104(void* window);
@@ -23,8 +23,8 @@ struct Struct_020678bc {
 };
 
 // USA: func_0206b2c8
-extern "C" ARM void func_0206b2c8(Struct_020678bc* arg0, int, void*) {
-    void* var0 = FindControlCode_0206ac94(arg0);
+extern "C" ARM void func_0206b2c8(Struct_020678bc* arg0, int arg1, void* arg2) {
+    void* var0 = FindControlCode_0206ac94(arg0, arg1, arg2);
     if (var0 == NULL) {
         ResetMessageWindow_02043204((char*)arg0);
         CloseMessageWindow_02043124(arg0);

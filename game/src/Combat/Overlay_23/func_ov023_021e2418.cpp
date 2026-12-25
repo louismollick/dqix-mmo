@@ -1,11 +1,11 @@
 #include <globaldefs.h>
 
-extern "C" void* FindLayoutGroup_ov023_021db4e4(void*);
+extern "C" void* FindLayoutGroup_ov023_021db4e4(void*, short);
 extern "C" void* FindLayoutElement_ov023_021e2450(void* layout, int elementId);
 
 // USA: FindLayoutGroupFirstElement_ov023_021e2418
-extern "C" ARM void* FindLayoutGroupFirstElement_ov023_021e2418(void* layout) {
-    void* group = FindLayoutGroup_ov023_021db4e4(layout);
+extern "C" ARM void* FindLayoutGroupFirstElement_ov023_021e2418(void* layout, short groupId) {
+    void* group = FindLayoutGroup_ov023_021db4e4(layout, groupId);
     if (group != 0) {
         unsigned short elementCount = *(unsigned short*)((char*)group + 0x2);
         if (elementCount != 0) {
