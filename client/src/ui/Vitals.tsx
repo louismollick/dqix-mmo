@@ -1,15 +1,8 @@
 import type { PartyVitals } from "@dqix/wire/vitals";
 import { useLayoutEffect, useRef, useState } from "react";
 import type { Rect } from "../render/layout.ts";
+import { Gauge } from "./kit.tsx";
 import { Sword } from "./Sword.tsx";
-
-function Gauge({ now, max, tone }: { now: number; max: number; tone: string }) {
-  return (
-    <div className="my-px h-1 rounded-sm bg-white/15">
-      <i className={`block h-full rounded-sm ${tone}`} style={{ width: `${max ? (100 * now) / max : 0}%` }} />
-    </div>
-  );
-}
 
 type Props = {
   party: PartyVitals | null;

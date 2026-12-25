@@ -1,5 +1,6 @@
 import { Database } from "bun:sqlite";
 import { createHash, randomBytes } from "node:crypto";
+import { recordMaps } from "./collection.ts";
 import { storable, summarize } from "./save.ts";
 
 const digest = (token: string) => createHash("sha256").update(token).digest("hex");
@@ -17,6 +18,16 @@ export function openDatabase(path: string) {
     CREATE TABLE IF NOT EXISTS heroes (
       id TEXT PRIMARY KEY, account TEXT REFERENCES accounts, updated INTEGER NOT NULL,
       save BLOB, backup BLOB, deleted INTEGER
+    );
+    CREATE TABLE IF NOT EXISTS maps (
+      key TEXT PRIMARY KEY, entry TEXT NOT NULL, seen INTEGER NOT NULL, found TEXT,
+      discoverer TEXT, owner TEXT REFERENCES heroes, discovered INTEGER
+    );
+    CREATE TABLE IF NOT EXISTS fresh (
+      key TEXT REFERENCES maps, hero TEXT REFERENCES heroes, PRIMARY KEY(key,hero)
+    );
+    CREATE TABLE IF NOT EXISTS clears (
+      key TEXT REFERENCES maps, hero TEXT REFERENCES heroes, name TEXT NOT NULL, at INTEGER NOT NULL, PRIMARY KEY(key,hero)
     );
     CREATE TABLE IF NOT EXISTS games (
       hero TEXT PRIMARY KEY REFERENCES heroes, version TEXT NOT NULL, frame INTEGER NOT NULL,
@@ -111,11 +122,15 @@ export class Accounts {
 
   create(account: string, save?: Uint8Array) {
     const id = crypto.randomUUID();
-    const result = this.db
-      .query(`INSERT INTO heroes (id,account,updated,save)
+    return this.db.transaction(() => {
+      const result = this.db
+        .query(`INSERT INTO heroes (id,account,updated,save)
       SELECT ?,?,?,? WHERE (SELECT COUNT(*) FROM heroes WHERE account=? AND deleted IS NULL)<4`)
-      .run(id, account, Date.now(), save ?? null, account);
-    return result.changes ? { id } : undefined;
+        .run(id, account, Date.now(), save ?? null, account);
+      if (!result.changes) return;
+      if (save) recordMaps(this.db, id, save);
+      return { id };
+    })();
   }
 
   hero(account: string, id: string) {

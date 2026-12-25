@@ -4,11 +4,13 @@ import { FRAME_MS } from "@dqix/wire/messages";
 import { Encoder } from "@dqix/wire/stream";
 import type { ServerWebSocket } from "bun";
 import { Accounts, openDatabase, SESSION_SECONDS } from "./accounts.ts";
+import { readCollection, registry } from "./collection.ts";
 import { type Language, loadProgram, type Program } from "./console.ts";
 import { Game } from "./game.ts";
 import { Controls, parseMessage } from "./input.ts";
 import { Online } from "./online.ts";
 import { shownBy } from "./picture.ts";
+import { summarize } from "./save.ts";
 import type { Visit } from "./visit.ts";
 
 type Connection = {
@@ -96,6 +98,7 @@ export function start(
           }
         return cookie("", 0, secure);
       }
+      if (path === "/api/registry" && request.method === "GET") return json(registry(accounts.db));
       if (path === "/api/heroes") {
         if (request.method === "GET") return json(accounts.list(account));
         if (request.method === "POST") {
@@ -106,7 +109,7 @@ export function start(
       const hero =
         path === "/game"
           ? url.searchParams.get("hero")
-          : /^\/api\/heroes\/([a-f0-9-]+)(?:\/save)?$/.exec(path)?.[1];
+          : /^\/api\/heroes\/([a-f0-9-]+)(?:\/(?:save|collection))?$/.exec(path)?.[1];
       if (!hero) return error(404, "Not found");
       const row = accounts.hero(account, hero);
       if (!row) return error(404, "Hero not found");
@@ -130,6 +133,11 @@ export function start(
           credit: 6,
         };
         return server.upgrade(request, { data }) ? undefined : error(400, "Invalid upgrade");
+      }
+      if (path === `/api/heroes/${hero}/collection` && request.method === "GET") {
+        const profile = row.save && summarize(row.save);
+        const collection = row.save && readCollection(row.save);
+        return json(profile && collection ? { hero: profile, collection } : null);
       }
       if (path === `/api/heroes/${hero}/save` && request.method === "GET")
         return row.save

@@ -67,3 +67,44 @@ export function TitleWindow({ turned, children }: { turned: boolean; children: R
     </div>
   );
 }
+
+/** A table of ours: tight rows, headings grey and left-aligned (NUM: numbers right-aligned). */
+export const TABLE =
+  "w-full border-collapse [&_td]:py-0.5 [&_td]:pr-3 [&_th]:pr-3 [&_th]:pb-1 [&_th]:whitespace-nowrap [&_th:not(.text-right)]:text-left";
+export const NUM = "text-right tabular-nums";
+
+/** One command on its own (Close, Your Heroes, Send feedback): no sword, gold while pointed at or focused, as a link. */
+export function Command({
+  children,
+  onClick,
+  className = "",
+  disabled,
+}: {
+  children: ReactNode;
+  onClick: () => void;
+  className?: string;
+  disabled?: boolean;
+}) {
+  return (
+    <button
+      type="button"
+      disabled={disabled}
+      onClick={onClick}
+      className={`whitespace-nowrap hover:text-gold focus:outline-none focus-visible:text-gold disabled:text-grey ${className}`}
+    >
+      {children}
+    </button>
+  );
+}
+
+/** A thin bar: HP or MP, or how much of a list is done. */
+export function Gauge({ now, max, tone = "bg-hp" }: { now: number; max: number; tone?: string }) {
+  return (
+    <div className="my-px h-1 rounded-sm bg-white/15">
+      <i
+        className={`block h-full rounded-sm ${tone}`}
+        style={{ width: `${max ? Math.min(100, (100 * now) / max) : 0}%` }}
+      />
+    </div>
+  );
+}

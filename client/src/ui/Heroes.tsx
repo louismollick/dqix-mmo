@@ -1,5 +1,7 @@
+import type { Tables } from "@dqix/rom/treasure";
 import { useEffect, useState } from "react";
 import { vocationName } from "../game/vocations";
+import { CollectionPage } from "./Collection.tsx";
 import { Menu, type MenuItem, NameTab, TitleWindow } from "./kit";
 
 /** "3 min ago", "2 h ago", "5 d ago". */
@@ -29,7 +31,8 @@ async function createHero(): Promise<{ id: string }> {
   return (await request("", "POST")).json();
 }
 
-export function Heroes({ play }: { play: (id: string) => void }) {
+export function Heroes({ play, tables }: { play: (id: string) => void; tables: Tables | undefined }) {
+  const [collection, showCollection] = useState<string>();
   const [heroes, setHeroes] = useState<HeroRow[] | null>(null);
   const [failed, setFailed] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -95,6 +98,12 @@ export function Heroes({ play }: { play: (id: string) => void }) {
 
   // Nothing over the title until the list comes, then the window fades in at its size (it once showed
   // empty, then grew when the list came: on a phone the whole window jumped).
+  if (collection && tables)
+    return (
+      <div className="fixed inset-0 overflow-y-auto overscroll-contain bg-black/90">
+        <CollectionPage tables={tables} hero={collection} onClose={() => showCollection(undefined)} />
+      </div>
+    );
   if (!heroes && !failed) return <TitleWindow turned>{null}</TitleWindow>;
   return (
     <TitleWindow turned>
@@ -115,6 +124,11 @@ export function Heroes({ play }: { play: (id: string) => void }) {
                 const s = h.summary;
                 const items: MenuItem[] = [
                   { label: "Play", onClick: () => play(h.id), disabled: busy },
+                  {
+                    label: "Collection",
+                    onClick: () => showCollection(h.id),
+                    disabled: busy || !h.downloadable || !tables,
+                  },
                   { label: "Download", onClick: () => void download(h), disabled: busy || !h.downloadable },
                   { label: "Delete", onClick: () => setDeleting(h.id), disabled: busy },
                 ];

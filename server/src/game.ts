@@ -1,5 +1,6 @@
 import type { Database } from "bun:sqlite";
 import { packPicture, unpackPicture } from "@dqix/wire/picture";
+import { recordMaps } from "./collection.ts";
 import { BUTTONS, Console, type Input, type Language, type Program } from "./console.ts";
 import { takePicture } from "./picture.ts";
 import { hasAdventureLog, hasQuickSave, SLOT, storable, summarize } from "./save.ts";
@@ -204,10 +205,12 @@ export class Game {
         }
       }
     }
-    if (newSave)
+    if (newSave) {
       this.db
         .query("UPDATE heroes SET backup=save,save=?,updated=? WHERE id=?")
         .run(save, Date.now(), this.hero);
+      recordMaps(this.db, this.hero, save);
+    }
     this.#pressed = pressed;
     if (newSave) this.#save = save.slice();
   }

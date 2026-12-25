@@ -1,3 +1,4 @@
+import type { Tables } from "@dqix/rom/treasure";
 import { useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { GameView } from "./ui/GameView.tsx";
@@ -61,6 +62,7 @@ function SignIn({ done, back }: { done: () => void; back: () => void }) {
 const languages = ["English", "Français", "Deutsch", "Italiano", "Español"];
 function App() {
   const [rom, setRom] = useState<Blob | null>();
+  const [tables, setTables] = useState<Tables>();
   const [signed, setSigned] = useState(false);
   const [login, setLogin] = useState(false);
   const [hero, setHero] = useState<string | null>(null);
@@ -120,13 +122,13 @@ function App() {
   if (hero) return <GameView rom={rom} hero={hero} language={language} exit={() => select(null)} />;
   return (
     <>
-      <Title file={rom} />
+      <Title file={rom} onTables={setTables} />
       {login ? (
         form
       ) : (
         <>
-          <Heroes play={select} />
-          <div className="fixed top-3 right-4 flex gap-4">
+          <Heroes play={select} tables={tables} />
+          <div className="fixed top-3 right-4 flex gap-4 [body:has(.collection)_&]:hidden">
             <select
               aria-label="Language for new games"
               value={language}
