@@ -1,3 +1,4 @@
+#include "host.h"
 #include <globaldefs.h>
 #include "Resource/MessageGlyphSlot.h"
 
@@ -9,6 +10,7 @@ extern "C" CanvasRect_0205b1ac* FindCanvasRect_0205b1ac(CanvasRect_0205b1ac*, un
 
 // USA: func_0205b36c
 extern "C" ARM void func_0205b36c(Struct_0205b36c_3* arg0, FontGlyph_020420e8* arg1, short arg2, short arg3, unsigned char arg4, unsigned char arg5) {
+    host_letter(arg0, arg1, arg2, arg3, arg4, arg5);
     Struct_0205b36c_2* var24 = (Struct_0205b36c_2*)func_02042638(arg5);
     short var25 = arg1->sheetX_6_;
     unsigned char var26 = arg4 << 4;

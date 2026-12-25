@@ -40,7 +40,7 @@ export function loadProgram(buildDir: string, romPath: string, shopPath = proces
   // A checkpoint also contains suspended calls, pointers and the silent sound driver.
   const hash = createHash("sha256").update("checkpoint-1").update(bytes).update(code).update(manifest);
   if (shop !== null) hash.update("shop").update(shop);
-  for (const dir of ["server/src", "packages/sound/src", "packages/rom/src"]) {
+  for (const dir of ["server/src", "packages/sound/src", "packages/rom/src", "packages/wire/src"]) {
     const source = join(import.meta.dir, "../..", dir);
     for (const file of readdirSync(source)
       .filter((f) => f.endsWith(".ts") && !f.endsWith(".test.ts"))
@@ -187,12 +187,14 @@ export class Console {
         },
         host_unpack: (offset: number, to: number, length: number) => this.origins.read(to, length, 0, offset),
         host_lz: (src: number, dst: number, length: number) => this.origins.decompress(src, dst, length),
+        host_letter: (canvas: number, glyph: number, x: number, y: number, colour: number, font: number) => {
+          const index = this.#glyph(glyph, font);
+          if (index !== undefined)
+            this.origins.letter(this.view, canvas, index, this.view.getInt8(glyph + 4), x, y, colour, font);
+        },
         host_glyph: (dst: number, glyph: number, font: number, style: number) => {
-          if (!faces[font]) return;
-          const table = this.view.getUint32(0x0210782c + font * 4, true);
-          const first = this.view.getUint32(table + 16, true);
-          const index = (glyph - first) / 8;
-          if (Number.isInteger(index) && index >= 0 && index < this.view.getUint32(table + 4, true))
+          const index = this.#glyph(glyph, font);
+          if (index !== undefined)
             this.origins.read(dst, GLYPH_SIZE, index * GLYPH_SIZE, glyphOrigin(font, style));
         },
         host_copy: (src: number, dst: number, length: number) => this.origins.copy(src, dst, length),
@@ -300,6 +302,13 @@ export class Console {
     const copy = new Console(this.#program, { bootTime: 0 });
     copy.restore(this.state());
     return copy;
+  }
+
+  #glyph(glyph: number, font: number) {
+    if (!faces[font]) return;
+    const table = this.view.getUint32(0x0210782c + font * 4, true);
+    const index = (glyph - this.view.getUint32(table + 16, true)) / 8;
+    if (Number.isInteger(index) && index >= 0 && index < this.view.getUint32(table + 4, true)) return index;
   }
 
   /** The initial world exchange includes the host’s shop, even before anyone has visited it. */

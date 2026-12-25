@@ -9,6 +9,7 @@ import { faces, glyphOrigin, glyphTextures } from "@dqix/rom/glyph";
 import type { Rom } from "@dqix/rom/rom";
 import { unfold } from "@dqix/rom/unfold";
 import type { Reader, Writer } from "./bytes.ts";
+import { Letters, type LetterTile, MAX_STAMPS } from "./letters.ts";
 import { MeshIndex, readMesh } from "./meshes.ts";
 import { Movies } from "./movies.ts";
 
@@ -29,7 +30,7 @@ function isAnimation(data: Uint8Array) {
 
 /** Where a span of memory came from. A zero archive uses absolute cartridge
  * offsets. Otherwise the offset is relative to that unpacked archive member. */
-export type Origin = { start: number; end: number; archive: number; offset: number };
+export type Origin = { start: number; end: number; archive: number; offset: number; tile?: LetterTile };
 
 /** Private source key for a BIOS stream in a file or in a GPC member.
  * Cartridge positions fit in 28 bits and member offsets in 24. */
@@ -56,6 +57,7 @@ export function firstEndingAfter(spans: readonly { end: number }[], at: number) 
 export class ArtIndex {
   readonly meshes = new MeshIndex();
   readonly movies: Movies;
+  readonly #letters: Letters;
   /** The parts' words, each part from the start of a block. */
   readonly #art: Uint32Array;
   readonly #parts: Part[] = [];
@@ -68,6 +70,7 @@ export class ArtIndex {
 
   constructor(rom: Rom) {
     this.movies = new Movies(rom);
+    this.#letters = new Letters(rom);
     const found: { at: number; data: Uint8Array }[] = [];
     let at = 0;
     for (const [path, file] of rom.paths) {
@@ -154,6 +157,23 @@ export class ArtIndex {
     for (let i = firstEndingAfter(origins, address); i < origins.length; i++) {
       const o = origins[i];
       if (!o || o.start >= end) break;
+      if (o.tile) {
+        const from = Math.max(address, o.start) - address;
+        const length = Math.min(end, o.end) - address - from;
+        const offset = o.offset + address + from - o.start;
+        if (offset < 0 || offset + length > 32) continue;
+        const rendered = this.#letters.draw(o.tile);
+        if (!rendered.subarray(offset, offset + length).every((b, i) => b === bytes[from + i])) continue;
+        gap(from);
+        out.number(1); // zero-length ROM reference marks a generated tile
+        out.number(offset);
+        out.number(length);
+        out.number(o.tile.fill);
+        out.number(o.tile.stamps.length);
+        for (const mark of o.tile.stamps) out.number(mark);
+        sent = from + length;
+        continue;
+      }
       const sources = this.#sources.get(o.archive);
       if (!sources) continue;
       const base = o.start - o.offset;
@@ -264,6 +284,7 @@ export class ArtIndex {
 /** Reads what ArtIndex wrote, with the player's ROM. The client's side. */
 export class ArtReader {
   readonly movies: Movies;
+  readonly #letters: Letters;
   readonly #rom: Rom;
   /** Files taken apart, and their unfolded members by "file/member". */
   readonly #files = new Kept<number, ReturnType<typeof unfold>>(8);
@@ -272,6 +293,7 @@ export class ArtReader {
   /** `most` is how many bytes of unfolded art to keep for the next time. */
   constructor(rom: Rom, most = 12 << 20) {
     this.movies = new Movies(rom);
+    this.#letters = new Letters(rom);
     this.#rom = rom;
     this.#members = new Kept(most, (parts) => parts.reduce((sum, part) => sum + part.length, 0));
   }
@@ -286,6 +308,25 @@ export class ArtReader {
     const out = new Uint8Array(bytes);
     for (let at = 0; at < bytes; ) {
       const head = from.number();
+      if (head === 1) {
+        const start = from.number(),
+          length = from.number(),
+          fill = from.number(),
+          count = from.number();
+        if (
+          !length ||
+          at + length > bytes ||
+          start + length > 32 ||
+          fill > 255 ||
+          !count ||
+          count > MAX_STAMPS
+        )
+          throw new Error("Invalid letter tile");
+        const stamps = Array.from({ length: count }, () => from.number());
+        out.set(this.#letters.draw({ fill, stamps }).subarray(start, start + length), at);
+        at += length;
+        continue;
+      }
       const length = head >>> 1;
       if (!length || at + length > bytes) throw new Error("Invalid art length");
       if (head & 1) {

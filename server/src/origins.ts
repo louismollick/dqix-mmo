@@ -1,7 +1,8 @@
 import { firstEndingAfter, lzOrigin, type Origin } from "@dqix/wire/art";
+import { MAX_STAMPS, stamp } from "@dqix/wire/letters";
 
 function clip(o: Origin, start: number, end: number, delta = 0): Origin {
-  return { start: start + delta, end: end + delta, archive: o.archive, offset: o.offset + start - o.start };
+  return { ...o, start: start + delta, end: end + delta, offset: o.offset + start - o.start };
 }
 
 /** Sorted non-overlapping spans. These are candidates only. Direct writes to
@@ -21,6 +22,48 @@ export class Origins {
     if (length > 0) this.#replace(start, start + length, [{ start, end: start + length, offset, archive }]);
   }
 
+  // The game can reuse the same tile, clear it, or draw over a window
+  // edge. Only the encoder can decide whether a recipe still matches.
+  letter(
+    view: DataView,
+    canvas: number,
+    index: number,
+    width: number,
+    x: number,
+    y: number,
+    colour: number,
+    font: number,
+  ) {
+    if (width < 1 || width > 16 || index > 255) return;
+    const pixels = view.getUint32(canvas, true);
+    let rect = view.getUint32(canvas + 4, true);
+    for (let i = 0; i < view.getUint8(canvas + 8); i++, rect += 12) {
+      const start = pixels + view.getInt32(rect, true);
+      const left = x - view.getInt16(rect + 4, true),
+        top = y - view.getInt16(rect + 6, true);
+      const w = view.getInt16(rect + 8, true),
+        h = view.getInt16(rect + 10, true);
+      if ((w | h) & 7) continue;
+      for (let ty = Math.max(0, top & ~7); ty < Math.min(top + 12, h); ty += 8)
+        for (let tx = Math.max(0, left & ~7); tx < Math.min(left + width, w); tx += 8) {
+          const at = start + ((ty >> 3) * (w >> 3) + (tx >> 3)) * 32;
+          if (at < 0 || at + 32 > view.byteLength) continue;
+          const old = this.ranges[firstEndingAfter(this.ranges, at)];
+          const previous =
+            old?.start === at && old.end === at + 32 && old.offset === 0 ? old.tile : undefined;
+          const fill = view.getUint8(at);
+          const plain = new Uint8Array(view.buffer, view.byteOffset + at, 32).every((b) => b === fill);
+          if (!plain && (!previous || previous.stamps.length >= MAX_STAMPS)) continue;
+          const mark = stamp(font, index, left - tx, top - ty, colour);
+          const tile =
+            plain || !previous
+              ? { fill, stamps: [mark] }
+              : { fill: previous.fill, stamps: [...previous.stamps, mark] };
+          this.#replace(at, at + 32, [{ start: at, end: at + 32, archive: 0, offset: 0, tile }]);
+        }
+    }
+  }
+
   decompress(src: number, dst: number, length: number) {
     // A loader can assemble one header with several smaller transfers.
     let at = src;
@@ -28,6 +71,7 @@ export class Origins {
     for (const span of this.overlapping(src, src + 4)) {
       first ??= span;
       if (
+        span.tile ||
         span.start > at ||
         span.archive < 0 ||
         span.archive >= 2 ** 28 ||

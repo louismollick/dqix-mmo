@@ -1,5 +1,6 @@
 import { expect, test } from "bun:test";
 import { join } from "node:path";
+import { faces, readFont } from "@dqix/rom/glyph";
 import { Rom } from "@dqix/rom/rom";
 import { ArtIndex, ArtReader } from "@dqix/wire/art";
 import { Reader, Writer } from "@dqix/wire/bytes";
@@ -94,7 +95,16 @@ test("short, unaligned parts of a mixed upload reference the local ROM and exclu
 
 test("reject empty pieces and references outside a file even by one byte", () => {
   const reader = new ArtReader(fixture());
-  for (const packet of [[0], [1], [9, 0, 0, 0, 13], [10]])
+  for (const packet of [
+    [0],
+    [1],
+    [1, 29, 4, 0, 1, 1],
+    [1, 0, 0, 0, 1, 1],
+    [1, 0, 4, 0, 0],
+    [1, 0, 4, 0, 13],
+    [9, 0, 0, 0, 13],
+    [10],
+  ])
     expect(() => reader.read(new Reader(Uint8Array.from(packet)), 4)).toThrow();
 });
 
@@ -148,3 +158,69 @@ test.skipIf(!debug)("the host repeats origins along with overlapping halfword an
     }
   }
 });
+
+test.skipIf(!debug)(
+  "each tiled glyph, overlapped colours and partial copies draw from the player's fonts",
+  () => {
+    if (!program) throw new Error("Missing debug program");
+    const c = new Console(program, { bootTime: 1760000000 });
+    for (let frame = 0; frame < 1000; frame++) c.frame({ buttons: 0 });
+    const game = c.game as typeof c.game & {
+      GetFontGlyph_020425b4(index: number, font: number): number;
+      func_0204df9c(canvas: number, glyph: number, x: number, y: number, colour: number, font: number): void;
+    };
+    const canvas = 0x02200000,
+      pixels = canvas + 256;
+    c.view.setUint32(canvas + 8, pixels, true);
+    c.view.setUint16(canvas + 0xa8, 4, true);
+    c.view.setUint16(canvas + 0xaa, 4, true);
+    const index = new ArtIndex(program.rom),
+      reader = new ArtReader(program.rom),
+      out = new Writer();
+    const encode = (address: number, length: number) => {
+      out.clear();
+      const words = new Uint32Array(c.memory.buffer, address, length / 4);
+      index.upload(out, words, address, c.origins.ranges);
+      const input = new Reader(out.bytes);
+      expect(reader.read(input, length)).toEqual(c.memory.slice(address, address + length));
+      expect(input.isDone).toBe(true);
+      return new Reader(out.bytes);
+    };
+    const paint = (font: number, id: number, colour: number) => {
+      const glyph = game.GetFontGlyph_020425b4(id, font);
+      game.func_0204df9c(canvas, glyph, 5, 7, colour, font);
+    };
+    for (const [font, key] of faces.entries()) {
+      const glyphs = readFont(
+        program.rom.file(`data/pack_lv5/fi_${key}.bin`),
+        program.rom.file(`data/pack_lv5/fd_${key}.bin`),
+      );
+      for (const [id, glyph] of glyphs.entries()) {
+        if (!glyph.ink) continue;
+        c.memory.fill(0x33, pixels, pixels + 512);
+        c.origins.copy(0, pixels, 512);
+        paint(font, id, 6);
+        let ink = 0;
+        for (let at = pixels; at < pixels + 512; at += 32) {
+          const bytes = c.memory.subarray(at, at + 32);
+          if (bytes.every((b) => b === 0x33)) continue;
+          ink++;
+          expect(encode(at, 32).number()).toBe(1);
+        }
+        expect(ink).toBeGreaterThan(0);
+      }
+    }
+    c.memory.fill(0, pixels, pixels + 512);
+    paint(0, 65, 6);
+    paint(1, 66, 8);
+    const both = [...c.origins.overlapping(pixels, pixels + 512)].find((o) => o.tile?.stamps.length === 2);
+    if (!both) throw new Error("No shared tiles");
+    const dst = 0x06000000;
+    c.memory.copyWithin(dst, both.start + 3, both.start + 23);
+    c.origins.copy(both.start + 3, dst, 20);
+    const fragment = encode(dst, 20);
+    expect([fragment.number(), fragment.number(), fragment.number()]).toEqual([1, 3, 20]);
+    c.memory[dst] = 0xff;
+    expect(encode(dst, 20).number()).not.toBe(1);
+  },
+);
