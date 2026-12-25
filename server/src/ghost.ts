@@ -19,11 +19,10 @@ import { readVitals } from "./vitals.ts";
 const PROJECTION = 3;
 const VIEW = 22;
 
-function fieldHero(c: Console) {
+export function fieldHero(c: Console, vitals = readVitals(c)) {
   const { game, view, memory } = c;
   const place = view.getUint16(0x020fb3f0, true);
-  if (!place || memory[0x02109da4] !== 1 || !game.party_field_ready() || readVitals(c)?.battle !== false)
-    return;
+  if (!place || memory[0x02109da4] !== 1 || !game.party_field_ready() || vitals?.battle !== false) return;
   const at = view.getUint32(game.gDrawn.value, true);
   const span = game.DrawnHero();
   const begin = view.getUint32(span, true);
@@ -40,7 +39,7 @@ function fieldHero(c: Console) {
     words.length < VIEW + 12
   )
     return;
-  return { place, words };
+  return { place, words, begin, end };
 }
 
 // A blended bone is loaded in camera space. Undo the old camera's orthogonal

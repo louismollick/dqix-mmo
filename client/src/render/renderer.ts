@@ -82,7 +82,8 @@ export class Renderer {
   }
 
   /** The layout actually on the canvas is also the coordinate system for clicks. */
-  private displayed: Plan | undefined;
+  /** Actual screen positions after the Classic layout, if selected. */
+  displayed: Plan | undefined;
   pen(point: { x: number; y: number }) {
     return (
       this.displayed &&

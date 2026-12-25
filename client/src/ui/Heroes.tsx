@@ -1,4 +1,5 @@
 import type { Tables } from "@dqix/rom/treasure";
+import { type TitleId, titleName } from "@dqix/wire/collection";
 import { useEffect, useState } from "react";
 import { vocationName } from "../game/vocations";
 import { CollectionPage } from "./Collection.tsx";
@@ -17,6 +18,7 @@ type HeroRow = {
   id: string;
   updated: number;
   downloadable: boolean;
+  title: TitleId | null;
   summary: { name: string; level: number; vocation: number } | null;
 };
 async function request(path = "", method = "GET") {
@@ -91,6 +93,7 @@ export function Heroes({ play, tables }: { play: (id: string) => void; tables: T
   const remove = (h: HeroRow) =>
     act(async () => {
       await request(`/${h.id}`, "DELETE");
+      localStorage.removeItem(`portrait:${h.id}`);
       setDeleting(null);
       setHeroes(await listHeroes());
     });
@@ -145,7 +148,7 @@ export function Heroes({ play, tables }: { play: (id: string) => void; tables: T
                     className={`hero-row flex gap-3 rounded-md p-1.5 ${on ? "on bg-white/6" : ""}`}
                   >
                     <button type="button" tabIndex={-1} aria-hidden className="shrink-0 self-start" {...pick}>
-                      <HeroFigure on={on} />
+                      <HeroFigure on={on} portrait={localStorage.getItem(`portrait:${h.id}`)} />
                     </button>
                     <div className="min-w-0 flex-1">
                       <button type="button" className="block w-full text-left" {...pick}>
@@ -153,6 +156,7 @@ export function Heroes({ play, tables }: { play: (id: string) => void; tables: T
                           <span className="font-serif text-[17px] font-bold">
                             {s?.name ?? "New adventure"}
                           </span>
+                          {h.title && <span className="text-[13px] text-title">{titleName(h.title)}</span>}
                         </span>
                         <span className="block text-grey">
                           {s && `Lv ${s.level} ${vocationName(s.vocation)} · `}saved {ago(h.updated ?? 0)}

@@ -1,6 +1,6 @@
 import { Database } from "bun:sqlite";
 import { createHash, randomBytes } from "node:crypto";
-import { recordMaps } from "./collection.ts";
+import { readCollection, recordMaps } from "./collection.ts";
 import { storable, summarize } from "./save.ts";
 
 const digest = (token: string) => createHash("sha256").update(token).digest("hex");
@@ -116,6 +116,7 @@ export class Accounts {
         id,
         updated,
         downloadable: !!save,
+        title: save ? (readCollection(save)?.titles[0] ?? null) : null,
         summary: name ? { name, level, vocation } : save && summarize(save),
       }));
   }

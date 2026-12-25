@@ -37,6 +37,8 @@ export const DRAW_FROM_MEMORY = 0xf0;
 /** What the game is doing, for the client to lay its two screens out on one. */
 export type Scene = {
   skip?: Opening;
+  /** Command range for a field portrait. No image goes back to the server. */
+  hero?: [begin: number, end: number];
   /** The parts of the program in memory (overlay numbers), such as BATTLE. */
   overlays: number[];
   /** The map's file name, such as "M01M12". */

@@ -13,6 +13,7 @@ import type { PartyVitals } from "@dqix/wire/vitals";
 import type { GameFont } from "../render/fonts.ts";
 import type { Rect } from "../render/layout.ts";
 import type { MapImage } from "../render/minimap.ts";
+import { portrait } from "../render/portrait.ts";
 import { Renderer } from "../render/renderer.ts";
 import { loadFonts } from "../render/typefaces.ts";
 import { treasureLine } from "./treasure.ts";
@@ -20,6 +21,7 @@ import { treasureLine } from "./treasure.ts";
 // (TypeScript only knows it for pages without a DOM)
 declare class FileReaderSync {
   readAsArrayBuffer(blob: Blob): ArrayBuffer;
+  readAsDataURL(blob: Blob): string;
 }
 declare const self: { fonts: FontFaceSet };
 
@@ -42,6 +44,7 @@ export type FromPage =
 export type ChatEvent = Exclude<SocialEvent, { type: "treasure" }> | { type: "treasure"; text: string };
 
 export type ToPage =
+  | { type: "portrait"; url: string }
   | { type: "social"; event: ChatEvent }
   | {
       type: "layout";
@@ -99,6 +102,8 @@ class Game {
   #waiting: Update[] = [];
   #inputNumber = 0;
   #layout = "";
+  #free = 0;
+  #nextPortrait = 0;
   #skip: Opening | undefined;
   #party: PartyVitals | null = null;
   #map: MapImage | null = null;
@@ -169,14 +174,14 @@ class Game {
   #draw = (now: number) => {
     requestAnimationFrame(this.#draw);
     const start = performance.now();
-    let isNew = false;
+    let latest: Update | undefined;
     const { memory } = this.#renderer;
     for (;;) {
       const update = this.#waiting[0];
       if (!update || (update.frame ? this.#clock.due(update.frame) > now + 1 : this.#waiting.length < 2))
         break;
       this.#waiting.shift();
-      isNew = true;
+      latest = update;
       memory.now++;
       for (const { address, data } of update.memory) memory.write(address, data);
       this.#renderer.show(update);
@@ -184,14 +189,27 @@ class Game {
         this.#renderer.draw(false);
         continue;
       }
+      this.#free = update.scene.hero ? this.#free + 1 : 0;
       this.#skip = update.scene.skip;
       this.#party = update.scene.vitals ?? null;
       this.#play(update.sound);
       this.#answered(update.input);
       this.#feel.pictures++;
     }
-    if (isNew) {
+    if (latest) {
       this.#renderer.draw();
+      if (this.#free >= 90 && now >= this.#nextPortrait && this.#renderer.displayed) {
+        this.#nextPortrait = now + 2000;
+        // Capture before WebGL releases the back buffer. A thumbnail failure
+        // must never interrupt the game or erase an earlier good portrait.
+        void portrait(this.#canvas, this.#renderer.displayed, latest)
+          .then((blob) => {
+            if (!blob) return;
+            page.postMessage({ type: "portrait", url: new FileReaderSync().readAsDataURL(blob) });
+            this.#nextPortrait = now + 120000;
+          })
+          .catch(() => {});
+      }
       const plan = this.#renderer.plan;
       const layout = this.#renderer.classic
         ? "classic"

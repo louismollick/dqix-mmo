@@ -113,7 +113,17 @@ test.skipIf(!DQIX_ROM || !DQIX_BASE_SAVE)(
   () => {
     const bytes = readFileSync(DQIX_ROM);
     const tables = treasureTables(new Rom((at, n) => bytes.subarray(at, at + n)));
-    const c = readCollection(readFileSync(DQIX_BASE_SAVE));
+    const save = readFileSync(DQIX_BASE_SAVE);
+    const c = readCollection(save);
+    const db = openDatabase(":memory:");
+    try {
+      const accounts = new Accounts(db);
+      const account = accounts.provision(save);
+      expect(c?.titles[0]).toBeTruthy();
+      expect(accounts.list(account.id)[0]?.title).toBe(c?.titles[0]);
+    } finally {
+      db.close();
+    }
     expect(c?.storyCleared).toBe(true);
     expect(c?.maps.length).toBe(71);
     expect(tables.legacy.length).toBe(13);

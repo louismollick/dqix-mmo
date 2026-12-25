@@ -53,6 +53,13 @@ export function GameView({ rom, hero, language, exit }: Props) {
     let closed = false;
     const game = play(canvas, rom, url.href, (m) => {
       if (closed) return;
+      if (m.type === "portrait") {
+        try {
+          localStorage.setItem(`portrait:${hero}`, m.url);
+        } catch {
+          /* No space for an optional thumbnail. */
+        }
+      }
       if (m.type === "social") receiver.current?.(m.event);
       if (m.type === "layout") {
         failures.current = 0;
