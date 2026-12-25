@@ -1,4 +1,5 @@
 import { expect, test } from "bun:test";
+import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { faces, readFont } from "@dqix/rom/glyph";
 import { Rom } from "@dqix/rom/rom";
@@ -546,3 +547,21 @@ test.skipIf(!debug)("the game clips the top and left of an image and splits 64-w
     [4032, 6, 514, { first: 65 }],
   ]);
 });
+
+test.skipIf(!program || !process.env.DQIX_BASE_SAVE)(
+  "dialogue has two complete tile maps and cannot display adjacent game state",
+  () => {
+    if (!program || !process.env.DQIX_BASE_SAVE) throw new Error("Missing game fixture");
+    const c = new Console(program, { save: readFileSync(process.env.DQIX_BASE_SAVE), bootTime: 1760000000 });
+    for (let frame = 1; frame <= 2085; frame++) {
+      c.frame({ buttons: frame % 90 < 5 ? 1 : frame > 1900 && frame < 2030 ? 128 : 0 });
+    }
+    const screen = c.view.getUint32(0x02107800, true);
+    const window = c.view.getUint32(0x0210781c, true);
+    const next = c.view.getUint32(window + 0x34, true);
+    expect(screen).toBeGreaterThan(0);
+    expect(next).toBeGreaterThanOrEqual(screen + 0x1000);
+    // Only 24 rows in the second map contain text. No game state belongs below them.
+    expect(c.memory.subarray(0x0600fe00, 0x06010000).every((b) => b === 0)).toBe(true);
+  },
+);

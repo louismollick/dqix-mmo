@@ -90,7 +90,9 @@ extern "C" ARM void CreateMessageWindow_020421c4(SafeAllocator* allocator) {
     allocation = allocator->Allocate(0x400);
     data_0210783c.CreateTypeA(allocation, 0x400);
     data_02107800.pMessageWindow_1c_ = (struct Struct_020421c4_5*)allocator->Allocate(0x1e2c);
-    data_02107800.unknown_0_ = allocator->Allocate(0xf99);
+    // InitMessageBGLayers clears 4 KiB and UpdateMessageWindowGraphics
+    // uploads both 0x800-byte maps. A shorter buffer aliases the next allocation.
+    data_02107800.unknown_0_ = allocator->Allocate(0x1000);
     data_02107800.pMessageWindow_1c_->unknown_34_ = allocator->Allocate(0xe0);
     data_02107800.pMessageText_14_ = allocator->Allocate(0x960);
     data_02107800.pGlyphCodes_8_ = allocator->Allocate(0x280);
