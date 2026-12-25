@@ -30,6 +30,7 @@ struct HostInput
     unsigned long long bootTime; // local time at clock 0, in seconds since 1970
     unsigned int buttons; // as in 0x04000130, with X and Y as bits 10 and 11, and a 1 for each held one
     unsigned int isTouched, touchX, touchY; // in pixels of the lower screen
+    unsigned int soundPlayers; // those whose sequence hasn't ended, a bit each
 };
 extern "C" HostInput gInput;
 void ReadInput();
@@ -45,6 +46,15 @@ struct DrawList { unsigned int length, words[0x20000]; };
 void DrawFromMemory(const void* list, unsigned int length);
 /** A write to one of the 3D chip's ports. */
 extern "C" void WriteGeometry(unsigned int base, unsigned int value, unsigned int offset);
+
+/** The numbered lines to the ARM7. */
+enum Channel { CLOCK = 5, TOUCH = 6, SOUND = 7, POWER = 8, MICROPHONE = 9, WIRELESS = 10, SAVE = 11, RESET = 12, CARTRIDGE_SLOT = 13, CARD = 14 };
+/** An answer of the ARM7, for when the game next takes interrupts. */
+void Reply(unsigned int channel, unsigned int argument);
+/** A list of sound commands, as the game made it. */
+void RunSoundCommands(const void* list);
+/** Sends the answers of the sound alarms that are due. */
+void PassSoundAlarms();
 
 /** The movie that plays, for the client to draw: its files for the two screens ("" for none), and its frame. */
 struct Movie

@@ -6,3 +6,4 @@ build/
 extract/*
 node_modules/
 .env*
+dist/

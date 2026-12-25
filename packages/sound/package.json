@@ -1,0 +1,14 @@
+{
+  "name": "@dqix/sound",
+  "private": true,
+  "type": "module",
+  "exports": {
+    "./*": "./src/*.ts"
+  },
+  "dependencies": {
+    "@dqix/rom": "workspace:*"
+  },
+  "scripts": {
+    "typecheck": "tsc -p ."
+  }
+}

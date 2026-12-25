@@ -1,0 +1,51 @@
+/** Starts a game on a canvas of the page. */
+import { startSound } from "@dqix/sound/output";
+import worklet from "@dqix/sound/worklet?worker&url";
+import type { FromPage, ToPage } from "./worker.ts";
+
+export function play(
+  canvas: HTMLCanvasElement,
+  rom: Blob,
+  address: string,
+  onMessage: (message: ToPage) => void,
+) {
+  const worker = new Worker(new URL("./worker.ts", import.meta.url), { type: "module" });
+  const tell = (message: FromPage, transfer: Transferable[] = []) => worker.postMessage(message, transfer);
+  worker.onmessage = ({ data }: MessageEvent<ToPage>) => onMessage(data);
+  const surface = canvas.transferControlToOffscreen();
+  const { port1, port2 } = new MessageChannel();
+  const isPhone = Math.min(innerWidth, innerHeight) < 500;
+  tell({ type: "start", rom, canvas: surface, address, sound: port1, isPhone }, [surface, port1]);
+
+  const resizes = new ResizeObserver(() => {
+    const { width, height } = canvas.getBoundingClientRect();
+    tell({
+      type: "size",
+      width: Math.round(width * devicePixelRatio),
+      height: Math.round(height * devicePixelRatio),
+    });
+  });
+  resizes.observe(canvas);
+
+  const sound = startSound(worklet, port2).then((context) => {
+    context.onstatechange = () => {
+      if (context.state === "running") tell({ type: "listen" });
+    };
+    return context;
+  });
+
+  return {
+    input: (buttons: number, touch?: { x: number; y: number }) =>
+      tell({ type: "input", buttons, ...(touch && { touch }) }),
+    /** Call it from a click or a key: browsers allow sound only then. */
+    listen: () =>
+      void sound.then((context) => {
+        if (context.state !== "running") void context.resume();
+      }),
+    stop() {
+      resizes.disconnect();
+      worker.terminate();
+      void sound.then((context) => context.close());
+    },
+  };
+}

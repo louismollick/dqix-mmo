@@ -185,11 +185,18 @@ static void write(unsigned int word)
     gDrawing->words[gDrawing->length++] = word;
 }
 
+/** The chip ignores other numbers; the game never sends any, so it means that words got lost. */
+static bool isCommand(int c)
+{
+    return c >= 0x10 && c <= 0x1c || c >= 0x20 && c <= 0x34 || c == 0x40 || c == 0x41 || c == 0x50 || c == 0x60 || c >= 0x70 && c <= 0x72;
+}
+
 /** The command whose words are coming in, and through the shared port up to three more after it. */
 static struct { unsigned int start, waiting; int left; } input;
 
 static void begin(int command)
 {
+    if (!isCommand(command)) host_halt(6);
     input.start = gDrawing->length;
     input.left = wordsOf(command);
     write(command | input.left << 8);

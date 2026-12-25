@@ -1,5 +1,5 @@
 /**
- * `DQIX_PICTURES=<folder of picture files> DQIX_ROM=<the game> bun run dev`: a page that draws them. Nothing
+ * `DQIX_PICTURES=<folder of picture files> DQIX_ROM=<the game> bun run pictures`: a page that draws them. Nothing
  * here is deployed.
  */
 import { createReadStream, existsSync } from "node:fs";

@@ -7,5 +7,9 @@
   },
   "scripts": {
     "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@dqix/rom": "workspace:*",
+    "@dqix/sound": "workspace:*"
   }
 }

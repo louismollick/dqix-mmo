@@ -1,0 +1,321 @@
+/**
+ * What a game shows, as messages that each say only what changed since the
+ * last one. The encoder (server) and the decoder (client) both remember what
+ * was sent, so a new client starts with a new pair, and pictures can be left
+ * out while a connection is slow.
+ *
+ *   message: number of the frame, number of the last input the game has seen
+ *            pieces of memory: [region + 1][word][words][art], then 0
+ *            1 and the 3D commands and lists that changed, or 0
+ *            the Extras that changed, as JSON; or nothing
+ */
+import type { SoundMessage } from "@dqix/sound/messages";
+import type { ArtIndex, ArtReader } from "./art.ts";
+import { Reader, Writer } from "./bytes.ts";
+import { DRAW_FROM_MEMORY, type Movie, REGIONS, type Scene } from "./picture.ts";
+
+/** Memory is compared in pieces of so many words. */
+const PIECE = 8;
+/** 3D command lists that weren't drawn for this many pictures are forgotten, on both sides. */
+const KEPT = 600;
+
+type Extras = { scene?: Scene; movie?: Movie | null; sound?: SoundMessage[] };
+
+/** What the game shows now. The memory is the game's own, whole. */
+export type Shown = {
+  /** Counts the game's frames, 60 a second. */
+  frame: number;
+  memory: Uint8Array;
+  /** The 3D commands, and a number that changes with every new 3D picture. */
+  drawing: Uint32Array;
+  drawingNumber: number;
+  scene: Scene;
+  movie: Movie | null;
+};
+
+/** The command lists by address, each with the picture that last drew it. */
+class Lists {
+  readonly #lists = new Map<number, { bytes: Uint8Array<ArrayBuffer>; drawn: number }>();
+  #now = 0;
+
+  get(address: number) {
+    return this.#lists.get(address)?.bytes;
+  }
+
+  set(address: number, bytes: Uint8Array<ArrayBuffer>) {
+    this.#lists.set(address, { bytes, drawn: this.#now });
+  }
+
+  /** Call once for each picture, with the addresses that it draws. */
+  use(addresses: Iterable<number>) {
+    this.#now++;
+    for (const address of addresses) {
+      const list = this.#lists.get(address);
+      if (list) list.drawn = this.#now;
+    }
+    for (const [address, { drawn }] of this.#lists) if (drawn < this.#now - KEPT) this.#lists.delete(address);
+  }
+
+  all(): Map<number, Uint8Array> {
+    return new Map([...this.#lists].map(([address, { bytes }]) => [address, bytes]));
+  }
+}
+
+/** The lists that commands draw: [address, length]. */
+function* drawn(drawing: Uint32Array): Generator<[number, number]> {
+  for (let i = 0; i < drawing.length; i += 1 + ((drawing[i] ?? 0) >>> 8))
+    if (((drawing[i] ?? 0) & 0xff) === DRAW_FROM_MEMORY) yield [drawing[i + 1] ?? 0, drawing[i + 2] ?? 0];
+}
+
+/** The server's side: one for each client. */
+export class Encoder {
+  readonly #art: ArtIndex;
+  readonly #out = new Writer();
+  readonly #sent = REGIONS.map(([, size]) => new Uint32Array(size / 4));
+  readonly #lists = new Lists();
+  #drawing = new Uint32Array(0);
+  #drawingNumber = -1;
+  #extras = "";
+  #movie = "";
+
+  constructor(art: ArtIndex) {
+    this.#art = art;
+  }
+
+  /** The next message. It is only valid until the one after it is made. */
+  encode(shown: Shown, sound: SoundMessage[], input: number) {
+    const { memory, drawing, drawingNumber, scene, movie } = shown;
+    const out = this.#out;
+    out.clear();
+    out.number(shown.frame);
+    out.number(input);
+    REGIONS.forEach(([address, size], region) => {
+      const now = new Uint32Array(memory.buffer, address, size / 4);
+      const sent = this.#sent[region] as Uint32Array;
+      for (let from = next(now, sent, 0); from < now.length; ) {
+        let end = Math.min(from + PIECE, now.length);
+        for (let to = next(now, sent, end); to < now.length && to - end <= PIECE; to = next(now, sent, end))
+          end = Math.min(to + PIECE, now.length);
+        out.number(region + 1);
+        out.number(from);
+        out.number(end - from);
+        this.#art.write(out, now.subarray(from, end));
+        sent.set(now.subarray(from, end), from);
+        from = next(now, sent, end);
+      }
+    });
+    out.number(0);
+
+    if (drawingNumber === this.#drawingNumber) out.number(0);
+    else {
+      this.#drawingNumber = drawingNumber;
+      out.number(1);
+      this.#encodeLists(memory, drawing);
+      const changes = compare(this.#drawing, drawing);
+      out.number(changes.length);
+      out.data(inPlanes(changes));
+      this.#drawing = drawing.slice();
+    }
+
+    const extras: Extras = {};
+    const [sceneText, movieText] = [JSON.stringify(scene), JSON.stringify(movie)];
+    if (sceneText !== this.#extras) extras.scene = scene;
+    if (movieText !== this.#movie) extras.movie = movie;
+    if (sound.length) extras.sound = sound;
+    this.#extras = sceneText;
+    this.#movie = movieText;
+    if (Object.keys(extras).length) out.text(JSON.stringify(extras));
+    return out.bytes;
+  }
+
+  /** The lists that are new or not what they were: [address][words][art], then 0. */
+  #encodeLists(memory: Uint8Array, drawing: Uint32Array) {
+    const seen = new Set<number>();
+    for (const [address, length] of drawn(drawing)) {
+      if (seen.has(address)) continue;
+      seen.add(address);
+      // Some lists don't start at a word.
+      const now =
+        address % 4
+          ? new Uint32Array(memory.slice(address, address + length).buffer)
+          : new Uint32Array(memory.buffer, address, length / 4);
+      const sent = this.#lists.get(address);
+      if (sent?.length === length && next(now, new Uint32Array(sent.buffer), 0) === now.length) continue;
+      this.#out.number(address);
+      this.#out.number(now.length);
+      this.#art.write(this.#out, now);
+      this.#lists.set(address, new Uint8Array(now.slice().buffer));
+    }
+    this.#out.number(0);
+    this.#lists.use(seen);
+  }
+}
+
+/** What a client learns from a message. */
+export type Update = {
+  frame: number;
+  /** The number of the last input the game had seen. */
+  input: number;
+  memory: { address: number; data: Uint8Array<ArrayBuffer> }[];
+  /** The same array as before while the game has no new 3D picture. */
+  drawing: Uint32Array;
+  lists: Map<number, Uint8Array>;
+  scene: Scene;
+  movie: Movie | null;
+  sound: SoundMessage[];
+};
+
+/** The client's side: one for each connection. Every message must go through it, in order. */
+export class Decoder {
+  readonly #art: ArtReader;
+  readonly #lists = new Lists();
+  #drawing = new Uint32Array(0);
+  #scene: Scene = { overlays: [], map: "", place: 0 };
+  #movie: Movie | null = null;
+
+  constructor(art: ArtReader) {
+    this.#art = art;
+  }
+
+  decode(message: Uint8Array): Update {
+    const from = new Reader(message);
+    const frame = from.number();
+    const input = from.number();
+    const memory: Update["memory"] = [];
+    for (let region = from.number(); region; region = from.number()) {
+      const start = REGIONS[region - 1]?.[0];
+      if (start === undefined) throw new Error("a message about memory that isn't there");
+      const address = start + from.number() * 4;
+      memory.push({ address, data: this.#art.read(from, from.number() * 4) });
+    }
+    if (from.number()) {
+      for (let address = from.number(); address; address = from.number())
+        this.#lists.set(address, this.#art.read(from, from.number() * 4));
+      const changes = from.data(from.number() * 4);
+      this.#drawing = apply(this.#drawing, fromPlanes(changes));
+      this.#lists.use(new Set([...drawn(this.#drawing)].map(([address]) => address)));
+    }
+    const extras: Extras = from.isDone ? {} : JSON.parse(from.text());
+    if (extras.scene) this.#scene = extras.scene;
+    if (extras.movie !== undefined) this.#movie = extras.movie;
+    return {
+      frame,
+      input,
+      memory,
+      drawing: this.#drawing,
+      lists: this.#lists.all(),
+      scene: this.#scene,
+      movie: this.#movie,
+      sound: extras.sound ?? [],
+    };
+  }
+}
+
+/** The first piece from `at` on that is different, or the end. */
+function next(now: Uint32Array, sent: Uint32Array, at: number): number {
+  let i = at;
+  while (i < now.length && now[i] === sent[i]) i++;
+  return i < now.length ? Math.max(at, i - (i % PIECE)) : now.length;
+}
+
+// Two 3D pictures after another have nearly the same commands. The changes from one to the next are words:
+// commands as they are, but with the arguments minus those of the old command in the same place if that is the
+// same kind; and SAME + n for n commands as before, SKIP + n for n commands that are gone.
+const SAME = 0xffff0000;
+const SKIP = 0xfffe0000;
+/** How many commands ahead one that moved is looked for. */
+const AHEAD = 40;
+
+const lengthAt = (list: Uint32Array, at: number) => 1 + ((list[at] ?? 0) >>> 8);
+
+function compare(old: Uint32Array, now: Uint32Array): Uint32Array {
+  const out = new Uint32Array(now.length * 2 + 2);
+  let length = 0;
+  let at = 0;
+  let same = 0;
+  const endSame = () => {
+    if (same) out[length++] = SAME + same;
+    same = 0;
+  };
+  for (let i = 0; i < now.length; ) {
+    const size = lengthAt(now, i);
+    let skipped = 0;
+    let found = at;
+    for (; skipped < AHEAD && found < old.length; skipped++) {
+      let k = 0;
+      while (k < size && old[found + k] === now[i + k]) k++;
+      if (k === size) break;
+      found += lengthAt(old, found);
+    }
+    if (skipped < AHEAD && found < old.length) {
+      if (skipped) {
+        endSame();
+        out[length++] = SKIP + skipped;
+      }
+      if (++same === 0xffff) endSame();
+      at = found + size;
+    } else {
+      endSame();
+      const isAlike = at < old.length && old[at] === now[i];
+      out[length++] = now[i] ?? 0;
+      for (let k = 1; k < size; k++) out[length++] = (now[i + k] ?? 0) - (isAlike ? (old[at + k] ?? 0) : 0);
+      if (isAlike) at += size;
+    }
+    i += size;
+  }
+  endSame();
+  return out.subarray(0, length);
+}
+
+function apply(old: Uint32Array, changes: Uint32Array): Uint32Array<ArrayBuffer> {
+  let out = new Uint32Array(old.length + changes.length);
+  let length = 0;
+  let at = 0;
+  for (let i = 0; i < changes.length; ) {
+    const head = changes[i] ?? 0;
+    if (head >= SKIP) {
+      const start = at;
+      for (let left = head & 0xffff; left > 0; left--) at += lengthAt(old, at);
+      if (head >= SAME) {
+        out = fit(out, length, at - start);
+        out.set(old.subarray(start, at), length);
+        length += at - start;
+      }
+      i++;
+      continue;
+    }
+    const size = lengthAt(changes, i);
+    const isAlike = at < old.length && old[at] === head;
+    out = fit(out, length, size);
+    out[length++] = head;
+    for (let k = 1; k < size; k++) out[length++] = (changes[i + k] ?? 0) + (isAlike ? (old[at + k] ?? 0) : 0);
+    if (isAlike) at += size;
+    i += size;
+  }
+  return out.slice(0, length);
+}
+
+function fit(list: Uint32Array<ArrayBuffer>, length: number, more: number): Uint32Array<ArrayBuffer> {
+  if (length + more <= list.length) return list;
+  const bigger = new Uint32Array(Math.max(list.length * 2, length + more));
+  bigger.set(list);
+  return bigger;
+}
+
+/** All words' lowest bytes first, then the next: the connection packs that better. */
+function inPlanes(words: Uint32Array): Uint8Array {
+  const out = new Uint8Array(words.length * 4);
+  for (let i = 0; i < words.length; i++) {
+    const word = words[i] ?? 0;
+    for (let plane = 0; plane < 4; plane++) out[plane * words.length + i] = word >>> (plane * 8);
+  }
+  return out;
+}
+
+function fromPlanes(bytes: Uint8Array): Uint32Array {
+  const out = new Uint32Array(bytes.length / 4);
+  for (let i = 0; i < out.length; i++)
+    for (let plane = 0; plane < 4; plane++)
+      out[i] = ((out[i] ?? 0) | ((bytes[plane * out.length + i] ?? 0) << (plane * 8))) >>> 0;
+  return out;
+}

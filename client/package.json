@@ -5,14 +5,16 @@
   "dependencies": {
     "@dqix/movie": "workspace:*",
     "@dqix/rom": "workspace:*",
+    "@dqix/sound": "workspace:*",
     "@dqix/wire": "workspace:*",
     "@fontsource/merriweather": "^5.3.1",
     "@fontsource/nunito": "^5.3.1"
   },
   "scripts": {
-    "dev": "vite --config dev/vite.config.ts",
-    "typecheck": "tsc -p .",
-    "test": "bun test"
+    "dev": "vite",
+    "pictures": "vite --config dev/vite.config.ts",
+    "build": "vite build",
+    "typecheck": "tsc -p ."
   },
   "devDependencies": {
     "playwright-core": "1.65.1",

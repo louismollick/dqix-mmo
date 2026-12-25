@@ -9,7 +9,6 @@
     "@dqix/rom": "workspace:*"
   },
   "scripts": {
-    "typecheck": "tsc -p .",
-    "test": "bun test"
+    "typecheck": "tsc -p ."
   }
 }
