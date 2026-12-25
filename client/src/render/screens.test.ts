@@ -2,7 +2,7 @@ import { expect, test } from "bun:test";
 import { FlatPicture } from "./flat.ts";
 import { Polygons } from "./geometry.ts";
 import { Layout } from "./layout.ts";
-import { portraitBox } from "./portrait.ts";
+import { nameplate, portraitBox } from "./portrait.ts";
 import { backgroundCrop, classic, extraWidth, stylus } from "./screens.ts";
 
 function award(overlays: number[]) {
@@ -64,8 +64,16 @@ test("a portrait stays centred on the Hero through letterboxing and Classic scal
   }
   model.positions[1] = 96;
   expect(portraitBox(model, plan, 1368, 768)).toBeUndefined();
-  model.positions[1] = -19;
-  expect(portraitBox(model, plan, 1368, 768)).toBeUndefined();
+  for (const [head, feet] of [
+    [150, 191],
+    [60, 75],
+  ] as const) {
+    model.positions.set([-10, 96 - head, 0, 96, 10, 96 - feet, 0, 96]);
+    expect(portraitBox(model, plan, 1368, 768)).toBeUndefined();
+    expect(nameplate(model, plan, 1368, 768)).toEqual({ x: 0.5, y: head / 192 });
+  }
+  model.positions[1] = 100;
+  expect(nameplate(model, plan, 1368, 768)).toBeUndefined();
 });
 
 test("Enhanced follows phone rotation and keeps the lower screen touch target centred", () => {

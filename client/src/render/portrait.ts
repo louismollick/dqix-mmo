@@ -3,9 +3,7 @@ import { Geometry, type Polygons } from "./geometry.ts";
 import type { Plan } from "./layout.ts";
 import { fit } from "./present.ts";
 
-/** Project only the player's field model, then crop the same part of
- * the completed picture in Enhanced or Classic, including letterboxing. */
-export function portraitBox({ positions, vertexCount }: Polygons, plan: Plan, width: number, height: number) {
+function project({ positions, vertexCount }: Polygons, plan: Plan, width: number, height: number) {
   const main = plan.pieces.find((p) => p.from === "main");
   if (!main || !vertexCount) return;
   let left = Infinity,
@@ -23,17 +21,33 @@ export function portraitBox({ positions, vertexCount }: Polygons, plan: Plan, wi
     feet = Math.max(feet, y);
   }
   const tall = feet - head;
-  if (tall < 16) return;
-  const h = tall * 1.08,
-    w = h * 0.75;
   const { part, to } = main;
-  const u = (left + right - w) / 2 - part.x,
-    v = head - tall * 0.02 - part.y;
-  if (u < 0 || v < 0 || u + w > part.w || v + h > part.h) return;
   const { x, y, zoom } = fit(plan, width, height);
   const sx = (zoom * to.w) / part.w,
     sy = (zoom * to.h) / part.h;
-  return { x: x + zoom * to.x + u * sx, y: y + zoom * to.y + v * sy, w: w * sx, h: h * sy };
+  const u = (left + right) / 2 - part.x,
+    v = head - part.y;
+  if (tall <= 0 || u < 0 || u >= part.w || v < 0 || v >= part.h) return;
+  return { x: x + zoom * to.x + u * sx, y: y + zoom * to.y + v * sy, tall, part, u, v, sx, sy };
+}
+
+/** A visible head can still have a label when a padded crop would be clipped. */
+export function nameplate(model: Polygons, plan: Plan, width: number, height: number) {
+  const point = project(model, plan, width, height);
+  if (!point) return;
+  return { x: Math.round(point.x) / width, y: Math.round(point.y) / height };
+}
+
+export function portraitBox(model: Polygons, plan: Plan, width: number, height: number) {
+  const box = project(model, plan, width, height);
+  if (!box || box.tall < 16) return;
+  const { tall, part, sx, sy } = box;
+  const h = tall * 1.08,
+    w = h * 0.75;
+  const u = box.u - w / 2,
+    v = box.v - tall * 0.02;
+  if (u < 0 || v < 0 || u + w > part.w || v + h > part.h) return;
+  return { x: box.x - (w * sx) / 2, y: box.y - tall * 0.02 * sy, w: w * sx, h: h * sy };
 }
 
 export async function portrait(canvas: OffscreenCanvas, plan: Plan, { scene, drawing, lists }: Update) {

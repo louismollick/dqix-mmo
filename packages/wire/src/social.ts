@@ -38,9 +38,14 @@ export type TreasureAnnouncement = {
   map: { kind: "regular"; seed: number; quality: number } | { kind: "legacy"; boss: number; level: number };
 };
 
+// An individual map's identifiers can be looked up in the public Registry.
+export type CardCollection = Omit<Collection, "maps"> & {
+  maps: Collection["maps"] | { held: number; cleared: number };
+};
+
 export type SocialEvent =
   | TreasureAnnouncement
-  | { type: "card"; id: string; hero: HeroCollection["hero"]; collection: Collection | null }
+  | { type: "card"; id: string; hero: HeroCollection["hero"]; collection: CardCollection | null }
   | {
       type: "roster";
       room: string;

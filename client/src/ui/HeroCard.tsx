@@ -33,7 +33,10 @@ export function HeroCard({ card, items, close }: { card: Card; items: MenuItem[]
       ref={panel}
       aria-label="Hero card"
       onCancel={close}
-      onKeyDown={(e) => e.stopPropagation()}
+      onKeyDown={(e) => {
+        if (e.repeat && (e.key === "Enter" || e.key === " ")) e.preventDefault();
+        e.stopPropagation();
+      }}
       className="fixed inset-0 h-dvh max-h-none w-screen max-w-none bg-transparent text-white backdrop:bg-transparent"
     >
       <div

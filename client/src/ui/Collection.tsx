@@ -1,13 +1,7 @@
 import type { Tables } from "@dqix/rom/treasure";
 import type { HeroCollection } from "@dqix/wire/collection";
-import {
-  byBest,
-  CATEGORIES,
-  CATEGORY_NAMES,
-  type Collection,
-  TITLES,
-  titleName,
-} from "@dqix/wire/collection";
+import { byBest, CATEGORIES, CATEGORY_NAMES, TITLES, titleName } from "@dqix/wire/collection";
+import type { CardCollection } from "@dqix/wire/social";
 import { useEffect, useRef, useState } from "react";
 import { vocationName } from "../game/vocations";
 import { Command, Gauge, NUM, TABLE } from "./kit";
@@ -36,13 +30,14 @@ export function CollectionPage({
   onClose,
 }: {
   tables: Tables;
-  hero: string | HeroCollection;
+  hero: string | { hero: HeroCollection["hero"]; collection: CardCollection };
   onClose: () => void;
 }) {
   const [loaded, setPage] = useState<HeroCollection | null>();
   const page = typeof hero === "string" ? loaded : hero;
   const [error, setError] = useState<string | null>(null);
   const [tab, setTab] = useState<PageId>("lists");
+  const shared = page && !Array.isArray(page.collection.maps);
   const inRegistry = useRef(false);
   inRegistry.current = tab === "registry";
   useEffect(() => {
@@ -77,7 +72,7 @@ export function CollectionPage({
     <div className="collection mx-auto w-full max-w-[1000px] px-2 pt-10 pb-6 sm:px-6">
       <div className={`win relative py-4 pr-3 sm:pr-6 ${tab === "registry" ? "menu-inset" : "pl-3 sm:pl-6"}`}>
         <div className="absolute -top-[19px] left-2 flex gap-1">
-          {PAGES.map((p) => (
+          {PAGES.filter((p) => !shared || p.id !== "registry").map((p) => (
             <button
               key={p.id}
               type="button"
@@ -111,17 +106,17 @@ export function CollectionPage({
           </Command>
         </div>
         {error && <p className="error text-ko">{error}</p>}
-        {tab === "registry" ? (
+        {tab === "registry" && !shared ? (
           <RegistryPage tables={tables} />
         ) : (
-          page && <Body c={page.collection} tab={tab} tables={tables} />
+          page && tab !== "registry" && <Body c={page.collection} tab={tab} tables={tables} />
         )}
       </div>
     </div>
   );
 }
 
-function Body({ c, tab, tables }: { tables: Tables; c: Collection; tab: Exclude<PageId, "registry"> }) {
+function Body({ c, tab, tables }: { tables: Tables; c: CardCollection; tab: Exclude<PageId, "registry"> }) {
   if (tab === "titles")
     return (
       <ul className="titles columns-[2_240px] gap-6">
@@ -139,6 +134,12 @@ function Body({ c, tab, tables }: { tables: Tables; c: Collection; tab: Exclude<
       </ul>
     );
   if (tab === "maps") {
+    if (!Array.isArray(c.maps))
+      return (
+        <p>
+          {c.maps.held} maps, {c.maps.cleared} cleared
+        </p>
+      );
     const maps = c.maps.map((m) => describe(tables, m)).sort(byBest);
     const credits = maps.some((m) => m.discoveredBy || m.clearedBy);
     const cleared = maps.filter((m) => m.state === "cleared").length;

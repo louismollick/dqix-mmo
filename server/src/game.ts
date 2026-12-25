@@ -76,10 +76,11 @@ export class Game {
     if (!hero) return;
     const collection = this.#save && readCollection(this.#save);
     if (!own && collection) {
-      for (const map of collection.maps) {
-        map.discoveredBy = null;
-        map.clearedBy = null;
-      }
+      const maps = {
+        held: collection.maps.length,
+        cleared: collection.maps.filter((m) => m.state === "cleared").length,
+      };
+      return { hero, collection: { ...collection, maps } };
     }
     return { hero, collection };
   }

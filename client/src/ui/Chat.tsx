@@ -143,7 +143,10 @@ export function Chat({ hero, send, subscribe, compact, asking, hud, cardRef }: P
           pendingCard.current = null;
         }
         break;
-      case "roster":
+      case "roster": {
+        const pending = pendingCard.current;
+        if (pending && pending.id !== hero && !event.nearby.some((p) => p.id === pending.id))
+          pendingCard.current = null;
         setCard((current) =>
           current && current.id !== hero && !event.nearby.some((p) => p.id === current.id)
             ? undefined
@@ -153,6 +156,7 @@ export function Chat({ hero, send, subscribe, compact, asking, hud, cardRef }: P
         if (roster?.room !== event.room && !whisper) setText("");
         setRoster(event);
         break;
+      }
       case "ask":
         setAsks((all) => (all.some((a) => a.id === event.id) ? all : [...all, event]));
         break;
@@ -160,6 +164,7 @@ export function Chat({ hero, send, subscribe, compact, asking, hud, cardRef }: P
         dismiss(event.id);
         break;
       default:
+        if (event.type === "notice") pendingCard.current = null;
         if (event.type === "notice" && expanded) setFeedback(event.text);
         setLines((all) => [...all.slice(-99), event]);
         if ((touch || compact) && !open && (event.type !== "line" || event.from.id !== you)) {
@@ -179,6 +184,7 @@ export function Chat({ hero, send, subscribe, compact, asking, hud, cardRef }: P
   }, [fresh]);
 
   function show(next?: typeof page) {
+    pendingCard.current = null;
     setPage(next);
     setSafety(undefined);
     setFeedback("");
@@ -200,6 +206,7 @@ export function Chat({ hero, send, subscribe, compact, asking, hud, cardRef }: P
     setOpen(false);
   }
   const shortcut = useEffectEvent((e: KeyboardEvent) => {
+    if (pendingCard.current && e.repeat && (e.key === "Enter" || e.key === " ")) e.preventDefault();
     if (
       card ||
       asking ||
@@ -211,6 +218,14 @@ export function Chat({ hero, send, subscribe, compact, asking, hud, cardRef }: P
       e.isComposing
     )
       return;
+    if (pendingCard.current) {
+      pendingCard.current = null;
+      if (e.key === "Escape") {
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        return;
+      }
+    }
     if (e.code === "KeyT" && (e.target === document.body || e.target instanceof HTMLButtonElement)) {
       e.preventDefault();
       focusChat();
@@ -223,8 +238,15 @@ export function Chat({ hero, send, subscribe, compact, asking, hud, cardRef }: P
     }
   });
   useEffect(() => {
+    const cancelInspection = () => {
+      pendingCard.current = null;
+    };
+    addEventListener("pointerdown", cancelInspection, true);
     addEventListener("keydown", shortcut, true);
-    return () => removeEventListener("keydown", shortcut, true);
+    return () => {
+      removeEventListener("pointerdown", cancelInspection, true);
+      removeEventListener("keydown", shortcut, true);
+    };
   }, []);
 
   const last = lines.findLast((l) => l.type === "line" && l.scope === "whisper");
