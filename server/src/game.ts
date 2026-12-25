@@ -2,7 +2,7 @@ import type { Database } from "bun:sqlite";
 import { packPicture, unpackPicture } from "@dqix/wire/picture";
 import { BUTTONS, Console, type Input, type Language, type Program } from "./console.ts";
 import { takePicture } from "./picture.ts";
-import { hasQuickSave, SLOT, storable } from "./save.ts";
+import { hasAdventureLog, hasQuickSave, SLOT, storable, summarize } from "./save.ts";
 import { readVitals } from "./vitals.ts";
 
 export type GameRecord = {
@@ -44,6 +44,18 @@ export class Game {
     save: Uint8Array | null,
   ) {
     this.#save = save;
+  }
+
+  get player() {
+    const name =
+      this.db.query<{ name: string }, [string]>("SELECT name FROM profiles WHERE hero=?").get(this.hero)
+        ?.name ??
+      (this.#save && summarize(this.#save)?.name);
+    return name ? { id: this.hero, name } : undefined;
+  }
+
+  get hasLog() {
+    return !!this.#save && hasAdventureLog(this.#save);
   }
 
   static async open(

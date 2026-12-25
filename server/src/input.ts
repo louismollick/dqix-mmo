@@ -1,4 +1,5 @@
 import type { ClientMessage } from "@dqix/wire/messages";
+import type { Target } from "@dqix/wire/social";
 import type { Input } from "./console.ts";
 
 type Press = Extract<ClientMessage, { type: "input" }>;
@@ -7,8 +8,15 @@ function integer(n: unknown, limit: number): n is number {
   return typeof n === "number" && Number.isInteger(n) && n >= 0 && n < limit;
 }
 
+function target(value: unknown): Target | undefined {
+  if (!value || typeof value !== "object") return;
+  if ("id" in value && typeof value.id === "string" && value.id.length === 36) return { id: value.id };
+  if ("name" in value && typeof value.name === "string" && value.name.trim() && value.name.length <= 24)
+    return { name: value.name.trim() };
+}
+
 export function parseMessage(text: string | Buffer): ClientMessage | undefined {
-  if (typeof text !== "string" || text.length > 256) return;
+  if (typeof text !== "string" || text.length > 1024) return;
   let value: unknown;
   try {
     value = JSON.parse(text);
@@ -16,6 +24,34 @@ export function parseMessage(text: string | Buffer): ClientMessage | undefined {
     return;
   }
   if (!value || typeof value !== "object" || !("type" in value)) return;
+  if (value.type === "chat") {
+    if (!("text" in value) || typeof value.text !== "string") return;
+    const line = value.text.replace(/[\p{Cc}\p{Zl}\p{Zp}\p{Bidi_Control}]/gu, " ").trim();
+    if (!line || [...line].length > 160) return;
+    if (!("to" in value)) return { type: "chat", text: line };
+    const to = target(value.to);
+    return to ? { type: "chat", text: line, to } : undefined;
+  }
+  if (text.length > 256) return;
+  if (value.type === "online" || value.type === "leave") return { type: value.type };
+  if (
+    value.type === "ask" &&
+    "kind" in value &&
+    (value.kind === "invite" || value.kind === "visit") &&
+    "to" in value
+  ) {
+    const to = target(value.to);
+    return to ? { type: "ask", kind: value.kind, to } : undefined;
+  }
+  if (
+    value.type === "answer" &&
+    "id" in value &&
+    typeof value.id === "string" &&
+    value.id.length === 36 &&
+    "accept" in value &&
+    typeof value.accept === "boolean"
+  )
+    return { type: "answer", id: value.id, accept: value.accept };
   if (value.type === "heartbeat") return { type: "heartbeat" };
   if (value.type === "listen") return { type: "listen" };
   if (

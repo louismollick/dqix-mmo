@@ -344,6 +344,7 @@ function link(objects: Map<string, string>, config: ModuleConfig[]) {
       "--export=party_progress",
       "--export=party_progress_size",
       "--export=party_return",
+      "--export=party_field_ready",
       "--export=party_ready",
       "--export=party_join",
       "--export=party_record",

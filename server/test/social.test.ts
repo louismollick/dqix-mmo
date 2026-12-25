@@ -1,0 +1,158 @@
+import { expect, test } from "bun:test";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { Reader } from "@dqix/wire/bytes";
+import type { SocialAction, SocialEvent } from "@dqix/wire/social";
+import { Accounts, openDatabase } from "../src/accounts.ts";
+import { loadProgram } from "../src/console.ts";
+import { Game } from "../src/game.ts";
+import { parseMessage } from "../src/input.ts";
+import { start } from "../src/main.ts";
+import { hostOf } from "../src/visit.ts";
+
+test("chat bounds and recipients cannot be forged", () => {
+  const text = "😄".repeat(160);
+  const parse = (data: unknown) => parseMessage(JSON.stringify(data));
+  expect(parse({ type: "chat", text, from: "other" })).toEqual({ type: "chat", text });
+  expect(parse({ type: "chat", text: `${text}!` })).toBeUndefined();
+  expect(parse({ type: "chat", text, to: null })).toBeUndefined();
+  expect(parse({ type: "chat", text: "\u202e \n" })).toBeUndefined();
+  expect(parse({ type: "answer", id: crypto.randomUUID(), accept: 1 })).toBeUndefined();
+});
+
+const { DQIX_ROM = "", DQIX_PARTY_SAVES = "" } = process.env;
+test.skipIf(!DQIX_ROM || !DQIX_PARTY_SAVES)(
+  "map and private chat, invitation ownership and a Visit across socket loss and server restart",
+  async () => {
+    const root = mkdtempSync(join(tmpdir(), "social-"));
+    mkdirSync(join(root, "assets"));
+    const path = join(root, "db");
+    const p = loadProgram(join(import.meta.dir, "../../game/build"), DQIX_ROM);
+    let db = openDatabase(path);
+    let accounts = new Accounts(db);
+    const serve = () => start(p, accounts, { port: 0, site: root });
+    let server = serve();
+    async function provision(name: string) {
+      const save = readFileSync(join(DQIX_PARTY_SAVES, `${name}.sav`));
+      const { id, code } = accounts.provision(save);
+      const hero = accounts.list(id)[0]?.id;
+      if (!hero) throw new Error("Missing Hero");
+      const game = await Game.open(db, p, hero, save);
+      for (let i = 0; i < 2000 && !game.console.game.party_ready(0); i++)
+        game.advance({ buttons: i % 60 < 4 ? 1 : 0 });
+      expect(game.console.game.party_ready(0)).toBe(1);
+      game.checkpoint();
+      return { hero, cookie: `session=${accounts.signIn(code)}` };
+    }
+    function connect({ hero, cookie }: { hero: string; cookie: string }) {
+      const origin = server.url.origin;
+      const socket = new WebSocket(`${origin.replace("http", "ws")}/game?hero=${hero}`, {
+        headers: { origin, cookie },
+      });
+      socket.binaryType = "arraybuffer";
+      const events: SocialEvent[] = [];
+      const send = (m: SocialAction) => socket.send(JSON.stringify(m));
+      socket.onopen = () => send({ type: "online" });
+      const frames: number[] = [];
+      socket.onmessage = ({ data }) => {
+        if (typeof data === "string") events.push(JSON.parse(data));
+        else frames.push(new Reader(new Uint8Array(data)).number());
+      };
+      const closed = new Promise<void>((resolve) => {
+        socket.onclose = () => resolve();
+      });
+      const wait = async (check: (e: SocialEvent) => boolean) => {
+        for (let i = 0; i < 300; i++) {
+          const match = events.findIndex(check);
+          if (match >= 0) return events.splice(match, 1)[0];
+          await Bun.sleep(20);
+        }
+        throw new Error(`Expected event, got ${JSON.stringify(events)}`);
+      };
+      return {
+        frames,
+        events,
+        send,
+        wait,
+        close: () => {
+          socket.close();
+          return closed;
+        },
+      };
+    }
+    try {
+      const host = await provision("f0"),
+        guest = await provision("1"),
+        other = await provision("f2");
+      let a = connect(host),
+        b = connect(guest);
+      const c = connect(other);
+      await a.wait((e) => e.type === "roster" && e.nearby.some((m) => m.id === other.hero));
+      await b.wait((e) => e.type === "roster");
+      a.send({ type: "chat", text: "local" });
+      await c.wait((e) => e.type === "line" && e.scope === "map" && e.from.id === host.hero);
+      b.send({ type: "chat", text: "private", to: { id: host.hero } });
+      await a.wait((e) => e.type === "line" && e.scope === "whisper" && e.from.id === guest.hero);
+      expect(b.events.some((e) => e.type === "line" && e.scope === "map")).toBe(false);
+      a.send({ type: "ask", kind: "invite", to: { id: guest.hero } });
+      const ask = await b.wait((e) => e.type === "ask");
+      if (ask?.type !== "ask") throw new Error("no invitation");
+      c.send({ type: "answer", id: ask.id, accept: true });
+      await c.wait((e) => e.type === "notice");
+      expect(hostOf(db, guest.hero)).toBeUndefined();
+      b.send({ type: "answer", id: ask.id, accept: true });
+      const together = (e: SocialEvent) =>
+        e.type === "roster" && e.visit.length === 2 && e.visit.every((m) => m.connected);
+      await b.wait(together);
+      await a.wait(together);
+      expect(hostOf(db, guest.hero)).toBe(host.hero);
+      b.send({ type: "chat", text: "visit" });
+      await a.wait((e) => e.type === "line" && e.scope === "visit" && e.text === "visit");
+      await a.close();
+      await b.wait((e) => e.type === "roster" && e.visit[0]?.connected === false);
+      expect(c.events.some((e) => e.type === "line")).toBe(false);
+      const origin = server.url.origin;
+      expect(
+        (
+          await fetch(`${origin}/api/heroes/${host.hero}`, {
+            method: "DELETE",
+            headers: { origin, cookie: host.cookie },
+          })
+        ).status,
+      ).toBe(409);
+      await c.close();
+      const before = b.frames.at(-1) ?? 0;
+      a = connect(host);
+      await b.wait(together);
+      expect(b.frames.at(-1)).toBeGreaterThan(before);
+      await Promise.all([a.close(), b.close()]);
+      await server.stop();
+      db.close();
+      db = openDatabase(path);
+      accounts = new Accounts(db);
+      const frame = (hero: string) =>
+        db.query<{ frame: number }, [string]>("SELECT frame FROM games WHERE hero=?").get(hero)?.frame ?? 0;
+      const startA = frame(host.hero),
+        startB = frame(guest.hero);
+      server = serve();
+      b = connect(guest);
+      a = connect(host);
+      await Promise.all([a.wait(together), b.wait(together)]);
+      expect(Math.min((a.frames[0] ?? 0) - startA, (b.frames[0] ?? 0) - startB)).toEqual(1);
+      await b.wait((e) => e.type === "roster" && e.nearby.some((m) => m.id === host.hero));
+      for (let i = 0; i < 300 && (b.frames.at(-1) ?? 0) < startB + 230; i++) await Bun.sleep(25);
+      b.send({ type: "leave" });
+      await b.wait((e) => e.type === "roster" && e.visit.length === 0);
+      await a.wait((e) => e.type === "roster" && e.visit.length === 0);
+      expect(hostOf(db, guest.hero)).toBeUndefined();
+      expect(hostOf(db, host.hero)).toBeUndefined();
+      await Promise.all([a.close(), b.close()]);
+    } finally {
+      await server.stop();
+      db.close();
+      rmSync(root, { recursive: true });
+    }
+  },
+  35000,
+);

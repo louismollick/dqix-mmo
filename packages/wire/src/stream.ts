@@ -82,6 +82,11 @@ export class Encoder {
     this.#art = art;
   }
 
+  /** A guest returned to an earlier drawing counter. Keep the client's delta history. */
+  invalidateDrawing() {
+    this.#drawingNumber = -1;
+  }
+
   /** A reconnect can start with one silent field view for the menu background.
    * It primes the same delta stream as the live frames, which start at 1. */
   background(picture: Picture) {

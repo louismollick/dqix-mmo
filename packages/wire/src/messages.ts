@@ -1,5 +1,8 @@
-/** What a client says to the server, as JSON. The server answers with pictures (stream.ts), as bytes. */
+import type { SocialAction } from "./social.ts";
+
+/** The server answers with binary pictures and, after "online", social events as JSON. */
 export type ClientMessage =
+  | SocialAction
   /** The buttons held now (as in the server's BUTTONS) and the pen on the lower screen. Numbered from 1. */
   | { type: "input"; number: number; buttons: number; touch?: { x: number; y: number } }
   /** The client can be heard again: it needs to know everything that sounds now. */

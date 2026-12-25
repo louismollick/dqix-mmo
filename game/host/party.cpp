@@ -42,9 +42,8 @@ void ExchangePartyRecords(unsigned char* wireless)
     *(int*)(wireless + 0xfc0) = 0;
 }
 
-// Existing players need the matching Hero slot free. The incoming guest
-// passes zero because StartPlayerJoin benches their companions first.
-extern "C" bool party_ready(int joining)
+// A transition or uncommitted interaction must finish before changing seats.
+extern "C" bool party_field_ready()
 {
     if (gHost.overlays[2] != 17) return false;
     auto* state = GameState::GetInstance();
@@ -53,6 +52,15 @@ extern "C" bool party_ready(int joining)
     if (!resources || !resources->unknown_ptr_array_3afc[13] || !state->GetProtagonist()) return false;
     auto* queue = resources->unknown_ptr_array_36fc[0];
     if (!queue || !IsQueueEmpty_02046b08(queue) || !leader || !IsControllable_02039820(leader)) return false;
+    return true;
+}
+
+// Existing players need the matching Hero slot free. The incoming guest
+// passes zero because StartPlayerJoin benches their companions first.
+extern "C" bool party_ready(int joining)
+{
+    if (!party_field_ready()) return false;
+    auto* state = GameState::GetInstance();
     if (!joining) return !*(int*)func_0202ae18();
     return !state->GetPartyMemberByIndex(joining);
 }

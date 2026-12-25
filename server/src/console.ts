@@ -61,6 +61,7 @@ type Exports = {
   gDrawn: WebAssembly.Global<"i32">;
   gDrawnCount: WebAssembly.Global<"i32">;
   gMovie: WebAssembly.Global<"i32">;
+  party_field_ready(): number;
   party_ready(joining: number): number;
   party_join(slot: number, mask: number, joining: number): number;
   party_record(): number;

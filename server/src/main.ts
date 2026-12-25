@@ -7,7 +7,9 @@ import { Accounts, openDatabase, SESSION_SECONDS } from "./accounts.ts";
 import { type Language, loadProgram, type Program } from "./console.ts";
 import { Game } from "./game.ts";
 import { Controls, parseMessage } from "./input.ts";
+import { Online } from "./online.ts";
 import { shownBy } from "./picture.ts";
+import type { Visit } from "./visit.ts";
 
 type Connection = {
   language: Language;
@@ -16,11 +18,16 @@ type Connection = {
   controls: Controls;
   encoder: Encoder;
   game?: Game;
+  visit?: Visit;
+  online?: boolean;
+  roster?: string;
+  lastSocial: number;
+  credit: number;
   listen: boolean;
   lastMessage: number;
   allowance: number;
 };
-type Socket = ServerWebSocket<Connection>;
+export type Socket = ServerWebSocket<Connection>;
 
 const error = (status: number, message: string) => new Response(message, { status });
 const json = (value: unknown) => Response.json(value, { headers: { "Cache-Control": "no-store" } });
@@ -41,6 +48,7 @@ export function start(
   const { site } = options;
   const art = new ArtIndex(program.rom);
   const sockets = new Map<string, Socket>();
+  const online = new Online(sockets, accounts);
   const files = new Map([["/", `${site}/index.html`]]);
   if (options.illustration) files.set("/landing/party.jpg", options.illustration);
   for (const entry of readdirSync(`${site}/assets`, { withFileTypes: true }))
@@ -48,6 +56,7 @@ export function start(
       files.set(`/assets/${entry.name}`, `${site}/assets/${entry.name}`);
 
   function detach(socket: Socket) {
+    online.disconnect(socket);
     if (sockets.get(socket.data.hero) === socket) sockets.delete(socket.data.hero);
   }
 
@@ -102,7 +111,7 @@ export function start(
       const row = accounts.hero(account, hero);
       if (!row) return error(404, "Hero not found");
       if (path === "/game" && request.method === "GET") {
-        if (!sockets.has(hero) && sockets.size >= 8) return error(503, "Server full");
+        if (!online.admits(hero)) return error(503, "Server full");
         if (request.headers.get("upgrade")?.toLowerCase() !== "websocket")
           return error(400, "Expected WebSocket");
         const language = Number(url.searchParams.get("language") ?? 1);
@@ -117,6 +126,8 @@ export function start(
           listen: true,
           lastMessage: Date.now(),
           allowance: 120,
+          lastSocial: Date.now(),
+          credit: 6,
         };
         return server.upgrade(request, { data }) ? undefined : error(400, "Invalid upgrade");
       }
@@ -131,13 +142,13 @@ export function start(
           : error(404, "No save yet");
       if (path === `/api/heroes/${hero}` && request.method === "DELETE") {
         if (sockets.has(hero)) return error(409, "Close the game first");
-        accounts.remove(account, hero);
+        if (!accounts.remove(account, hero)) return error(409, "Finish the Visit first");
         return new Response(null, { status: 204 });
       }
       return error(404, "Not found");
     },
     websocket: {
-      maxPayloadLength: 256,
+      maxPayloadLength: 1024,
       backpressureLimit: 512 << 10,
       closeOnBackpressureLimit: true,
       perMessageDeflate: { compress: "32KB", decompress: false },
@@ -147,14 +158,21 @@ export function start(
         const row = account && accounts.hero(account, hero);
         if (!row) return socket.close(4001, "Sign in to play");
         const old = sockets.get(hero);
-        if (!old && sockets.size >= 8) return socket.close(4003, "Server full");
+        if (!online.admits(hero)) return socket.close(4003, "Server full");
         sockets.set(hero, socket);
+        if (old) online.disconnect(old);
         old?.close(4002, "Opened on another device");
         const active = () => sockets.get(hero) === socket;
         try {
-          socket.data.game =
-            old?.data.game ??
-            (await Game.open(accounts.db, program, hero, row.save, socket.data.language, active));
+          if (old?.data.game) {
+            socket.data.game = old.data.game;
+            if (old.data.visit) socket.data.visit = old.data.visit;
+          } else {
+            const member = await online.resume(socket, program);
+            if (!active()) return;
+            socket.data.game =
+              member ?? (await Game.open(accounts.db, program, hero, row.save, socket.data.language, active));
+          }
           if (!active()) return;
           const background = socket.data.game.background();
           if (background && socket.send(socket.data.encoder.background(background), true) === 0)
@@ -178,27 +196,49 @@ export function start(
           detach(socket);
           socket.close(1008, "Invalid game input");
         } else if (message.type === "listen") data.listen = true;
+        else if (message.type !== "input" && message.type !== "heartbeat") online.receive(socket, message);
       },
     },
   });
   let next = performance.now();
   let timer: ReturnType<typeof setTimeout>;
+  let refresh = 0;
   function tick() {
+    const now = Date.now();
+    const groups = new Set<Visit>();
+    const ready = new Set<Socket>();
     for (const socket of sockets.values()) {
       const data = socket.data;
-      const { game, controls } = data;
-      if (!game) continue;
+      if (now - data.lastMessage > 15000 || (now >= refresh && !accounts.authenticate(data.token))) {
+        detach(socket);
+        socket.close(4000, "Connection expired");
+        continue;
+      }
+      if (!data.game) continue;
+      if (data.visit) groups.add(data.visit);
+      if (socket.getBufferedAmount() <= 65536) ready.add(socket);
+      else data.listen = true;
+    }
+    // Every seat runs exactly once, even if its owner cannot receive pictures.
+    for (const group of groups) {
+      const games = [...group.seats.values()];
       try {
-        if (
-          Date.now() - data.lastMessage > 15000 ||
-          (game.frame % 60 === 0 && !accounts.authenticate(data.token))
-        ) {
-          detach(socket);
-          socket.close(4000, "Connection expired");
-          continue;
+        const inputs = [];
+        for (const [slot, game] of group.seats) {
+          const s = sockets.get(game.hero);
+          if (s && ready.has(s)) inputs[slot] = s.data.controls.advance();
         }
-        if (socket.getBufferedAmount() > 65536) continue;
-        game.advance(controls.advance());
+        group.advance(inputs);
+      } catch (e) {
+        online.stop(games, e);
+      }
+    }
+    for (const socket of ready) {
+      const data = socket.data;
+      const { game, controls } = data;
+      if (!game || sockets.get(data.hero) !== socket) continue;
+      try {
+        if (!data.visit) game.advance(controls.advance());
         const sound = game.console.sound;
         const packet = data.encoder.encode(
           shownBy(game.console, game.frame),
@@ -208,10 +248,13 @@ export function start(
         data.listen = false;
         if (socket.send(packet, true) === 0) throw new Error("Dropped frame");
       } catch (e) {
-        console.error(e);
-        detach(socket);
-        socket.close(4003, "Game stopped");
+        online.stop([game], e);
       }
+    }
+    for (const s of sockets.values()) if (s.data.visit?.seats.size === 0) delete s.data.visit;
+    if (now >= refresh) {
+      online.refresh();
+      refresh = now + 250;
     }
     next = Math.max(next + FRAME_MS, performance.now() - 100);
     timer = setTimeout(tick, Math.max(0, next - performance.now()));

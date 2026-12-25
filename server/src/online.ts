@@ -1,0 +1,258 @@
+import type { AskKind, SocialAction, SocialEvent, Target } from "@dqix/wire/social";
+import type { Accounts } from "./accounts.ts";
+import type { Program } from "./console.ts";
+import type { Game } from "./game.ts";
+import type { Socket } from "./main.ts";
+import { hostOf, Visit } from "./visit.ts";
+import { readVitals } from "./vitals.ts";
+
+type Invitation = { from: Socket; to: Socket; kind: AskKind; expires: number };
+
+function send(socket: Socket, event: SocialEvent) {
+  if (socket.data.online) socket.send(JSON.stringify(event));
+}
+function notice(socket: Socket, text: string) {
+  send(socket, { type: "notice", text });
+}
+
+function place(socket: Socket) {
+  return socket.data.game?.console.view.getUint16(0x020fb3f0, true);
+}
+
+function settled(game: Game) {
+  const vitals = readVitals(game.console);
+  return vitals && !vitals.battle && game.console.game.party_field_ready();
+}
+
+function canJoin(group: Game[], guest: Game) {
+  if (group.length >= 4) return "This Visit is full.";
+  const host = group[0];
+  if (!host || ![...group, guest].every(settled)) return "Finish any conversations, menus and battles first.";
+  if (!guest.hasLog || !host.hasLog) return "Both Heroes need a church save first.";
+  // Until cross-chapter returns are verified, require the same chapter.
+  const chapter = (game: Game) => game.console.view.getUint32(0x020f33d8 + 0x5cb0, true);
+  if (!chapter(host) || chapter(host) !== chapter(guest))
+    return "These Heroes are at different points in the story.";
+  if (
+    !guest.console.game.party_ready(0) ||
+    ![1, 2, 3].some((slot) => group.every((g) => g.console.game.party_ready(slot)))
+  )
+    return "Leave a free party slot and finish any pending actions first.";
+}
+
+/** Invitations belong to the two connections. A Visit belongs to the Heroes,
+ * including offline seats, and can be reopened by any member. */
+export class Online {
+  readonly #asks = new Map<string, Invitation>();
+  readonly #restoring = new Map<string, Promise<Visit>>();
+  constructor(
+    private readonly sockets: Map<string, Socket>,
+    private readonly accounts: Accounts,
+  ) {}
+
+  admits(hero: string) {
+    const all = new Set([...this.sockets.keys(), hero]);
+    const seats = this.accounts.db.query<{ hero: string }, [string]>(
+      "SELECT hero FROM seats WHERE host=(SELECT host FROM seats WHERE hero=?)",
+    );
+    for (const id of all) for (const row of seats.all(id)) all.add(row.hero);
+    return all.size <= 8;
+  }
+
+  async resume(socket: Socket, program: Program) {
+    const { hero } = socket.data;
+    const host = hostOf(this.accounts.db, hero);
+    if (!host) return;
+    let group: Visit | undefined;
+    for (const other of this.sockets.values()) {
+      if (other.data.visit?.host.hero === host) group = other.data.visit;
+    }
+    if (!group) {
+      let pending = this.#restoring.get(host);
+      if (!pending) {
+        pending = Visit.open(this.accounts.db, program, host).finally(() => this.#restoring.delete(host));
+        this.#restoring.set(host, pending);
+      }
+      group = await pending;
+    }
+    const game = [...group.seats.values()].find((g) => g.hero === hero);
+    if (!game) throw new Error("Missing seat");
+    socket.data.visit = group;
+    return game;
+  }
+
+  #dismiss(id: string, ask: Invitation) {
+    this.#asks.delete(id);
+    send(ask.to, { type: "dismiss", id });
+  }
+
+  disconnect(socket: Socket) {
+    for (const [id, ask] of this.#asks) if (ask.from === socket || ask.to === socket) this.#dismiss(id, ask);
+  }
+
+  #nearby(socket: Socket) {
+    const here = place(socket);
+    if (!here) return [];
+    return [...this.sockets.values()].filter((s) => s !== socket && s.data.online && place(s) === here);
+  }
+
+  refresh() {
+    for (const [id, ask] of this.#asks) if (ask.expires <= Date.now()) this.#dismiss(id, ask);
+    for (const { data } of this.sockets.values()) {
+      if (!data.online || !data.game) continue;
+      const self = this.sockets.get(data.hero);
+      if (!self) continue;
+      const nearby = this.#nearby(self).flatMap((s) => s.data.game?.player ?? []);
+      const visit = Array.from(data.visit?.seats.values() ?? [], (g) => ({
+        ...(g.player ?? { id: g.hero, name: "Hero" }),
+        connected: this.sockets.get(g.hero)?.data.game === g,
+      }));
+      const event: SocialEvent = { type: "roster", you: data.hero, nearby, visit };
+      const next = JSON.stringify(event);
+      if (data.roster !== next && self.send(next) !== 0) data.roster = next;
+    }
+  }
+
+  #find(self: Socket, to: Target) {
+    const players = [...this.sockets.values()].filter(
+      (s) =>
+        s !== self &&
+        s.data.online &&
+        s.data.game?.player &&
+        ("id" in to
+          ? s.data.hero === to.id
+          : s.data.game.player.name.toLowerCase() === to.name.toLowerCase()),
+    );
+    if (players.length === 1) return players[0];
+    notice(
+      self,
+      players.length
+        ? "More than one Hero has that name. Pick one from the list."
+        : "That Hero isn’t online.",
+    );
+  }
+
+  receive(socket: Socket, action: SocialAction) {
+    const data = socket.data;
+    if (action.type === "online") {
+      data.online = true;
+      return;
+    }
+    if (!data.online || !data.game || !this.accounts.authenticate(data.token)) return;
+    const now = Date.now();
+    data.credit = Math.min(6, data.credit + (now - data.lastSocial) / 1000) - 1;
+    data.lastSocial = now;
+    if (data.credit < 0) {
+      data.credit = 0;
+      return notice(socket, "Please wait a moment.");
+    }
+    if (action.type === "leave") return this.#leave(socket);
+    const from = data.game.player;
+    if (!from) return notice(socket, "Choose a Hero name first.");
+    if (action.type === "answer") {
+      const ask = this.#asks.get(action.id);
+      if (!ask || ask.to !== socket || ask.expires <= now)
+        return notice(socket, "This invitation is no longer available.");
+      this.#dismiss(action.id, ask);
+      if (
+        this.sockets.get(ask.from.data.hero) !== ask.from ||
+        !this.accounts.authenticate(ask.from.data.token)
+      )
+        return;
+      if (!action.accept) return notice(ask.from, `${from.name} declined.`);
+      return ask.kind === "invite" ? this.#join(ask.from, socket) : this.#join(socket, ask.from);
+    }
+    if (action.type === "chat" && !action.to) {
+      if (data.visit) {
+        for (const member of data.visit.seats.values()) {
+          const s = this.sockets.get(member.hero);
+          if (s) send(s, { type: "line", scope: "visit", from, text: action.text });
+        }
+      } else {
+        if (!place(socket)) return notice(socket, "Enter a map to chat.");
+        for (const s of [socket, ...this.#nearby(socket)])
+          send(s, { type: "line", scope: "map", from, text: action.text });
+      }
+      return;
+    }
+    if (!action.to) return;
+    const other = this.#find(socket, action.to);
+    const to = other?.data.game?.player;
+    if (!other || !to) return;
+    if (action.type === "chat") {
+      for (const s of [socket, other])
+        send(s, { type: "line", scope: "whisper", from, to, text: action.text });
+      return;
+    }
+    for (const ask of this.#asks.values()) {
+      if (ask.from === socket && ask.to === other) return notice(socket, "Invitation already sent.");
+    }
+    const id = crypto.randomUUID();
+    this.#asks.set(id, { from: socket, to: other, kind: action.kind, expires: now + 60000 });
+    send(other, { type: "ask", from, kind: action.kind, id });
+    notice(socket, `Request sent to ${to.name}.`);
+  }
+
+  #join(host: Socket, guest: Socket) {
+    const group = host.data.visit;
+    const a = host.data.game,
+      b = guest.data.game;
+    if (!a || !b) return;
+    const games = group ? [...group.seats.values()] : [a];
+    const reason =
+      guest.data.visit || (group && (group.host !== a || group.seats.size < 2))
+        ? "Finish the current Visit first."
+        : canJoin(games, b);
+    if (reason) {
+      notice(host, reason);
+      return notice(guest, reason);
+    }
+    try {
+      if (group) group.join(b);
+      host.data.visit = guest.data.visit = group ?? Visit.start(a, b);
+      this.disconnect(guest);
+    } catch (e) {
+      this.stop([...games, b], e);
+    }
+  }
+
+  #leave(socket: Socket) {
+    const group = socket.data.visit;
+    if (!group) return;
+    const games = [...group.seats.values()];
+    const host = group.host === socket.data.game;
+    const leaving = [...group.seats].filter(([slot, g]) => slot && (host || g === socket.data.game));
+    if (!leaving.length) return;
+    if (
+      !leaving.every(([, g]) => settled(g) && g.console.game.party_progress()) ||
+      (host && !settled(group.host))
+    )
+      return notice(socket, "Finish joining, conversations and battles before leaving.");
+    try {
+      this.accounts.db.transaction(() => {
+        for (const [slot] of leaving) group.leave(slot);
+      })();
+      for (const [, game] of leaving) {
+        const s = this.sockets.get(game.hero);
+        if (!s) continue;
+        delete s.data.visit;
+        s.data.listen = true;
+        s.data.encoder.invalidateDrawing();
+        notice(s, "You’re back in your own world.");
+      }
+    } catch (e) {
+      this.stop(games, e);
+    }
+  }
+
+  stop(games: Game[], e: unknown) {
+    console.error(e);
+    for (const game of games) {
+      const s = this.sockets.get(game.hero);
+      if (!s) continue;
+      this.sockets.delete(game.hero);
+      this.disconnect(s);
+      s.close(4003, "Game stopped");
+    }
+  }
+}
