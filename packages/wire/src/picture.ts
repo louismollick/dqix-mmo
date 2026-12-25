@@ -50,6 +50,7 @@ export type Scene = {
   /** The place's number; 0 before a game is running (the title, a new game). */
   place: number;
   vitals?: PartyVitals | null;
+  dialogueNames?: string[];
 };
 
 export const OVERLAY = { BATTLE: 0, CUTSCENE: 1, ALCHEMY: 6, KEYBOARD: 21 } as const;

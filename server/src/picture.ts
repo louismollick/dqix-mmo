@@ -28,14 +28,20 @@ export function takePicture(game: Console): Picture {
     memory: REGIONS.map(([from, size]) => memory.slice(from, from + size)),
     drawing,
     lists,
-    scene: { ...sceneOf(game), vitals: readVitals(game) },
+    scene: sceneOf(game),
     movie: movieOf(game),
   };
 }
 
-function sceneOf({ memory, view, game }: Console): Scene {
+function sceneOf(console: Console): Scene {
+  const { memory, view, game } = console;
+  const vitals = readVitals(console);
+  // A fresh connection inside dialogue has never seen the party panel.
+  const hidden = !vitals && readVitals(console, true);
   const map = view.getUint32(ZONE + 8, true);
   return {
+    vitals,
+    ...(hidden && { dialogueNames: hidden.members.map((m) => m.name) }),
     english: view.getUint32(game.gInput.value + 28, true) === 1,
     overlays: [...memory.subarray(OVERLAYS, OVERLAYS + 6)].filter((id) => id < 0x40),
     map: map ? textAt(memory, map + 5, 7) : "",
@@ -71,8 +77,8 @@ function textAt(memory: Uint8Array, at: number, most: number): string {
 export function shownBy(game: Console, frame: number): Shown {
   const { memory, view } = game;
   const at = view.getUint32(game.game.gDrawn.value, true);
-  const scene = { ...sceneOf(game), vitals: readVitals(game) };
-  const hero = fieldHero(game, scene.vitals);
+  const scene = sceneOf(game);
+  const hero = fieldHero(game, scene.vitals ?? null);
   if (hero) scene.hero = [hero.begin, hero.end];
   return {
     frame,

@@ -27,24 +27,37 @@ export function localize(
   const source = sorted[0];
   if (
     source?.font === 1 &&
-    sorted.every((l) => l.font === 1 && l.place === source.place && l.shown === source.shown)
+    sorted.every(
+      (l) =>
+        !l.unmatchedInk &&
+        l.place === source.place &&
+        l.shown === source.shown &&
+        l.isSprite === source.isSprite,
+    )
   ) {
-    const key = sorted.map((l) => finder.glyphOf(l).text).join("");
-    const lines = book.centered.get(key)?.split("\n");
+    const key = sorted.map((l) => finder.glyphOf(l).text || "\0").join("");
+    const boxed = source.y === 126 && source.x <= 16;
+    const lines = (boxed ? dialogue(book, key, names) : book.centered.get(key))?.split("\n");
     if (lines && lines.length <= 3 && lines.every((line) => line.length <= 50 && separate(line))) {
       lines.forEach((line, i) => {
         const chars = Array.from(line);
-        const step = Math.min(12, 236 / chars.length);
-        const y = 96 - 10 * (lines.length - 1) + i * 20;
+        // A Latin Hero name takes less space than the surrounding full-width text.
+        const widths = chars.map((ch) => (/^[\p{Script=Latin}\d ]$/u.test(ch) ? 7 : 12));
+        const total = widths.reduce((a, b) => a + b, 0);
+        const scale = Math.min(1, (boxed ? 226 : 236) / total);
+        let x = boxed ? source.x : 128 - (total * scale) / 2;
+        const y = (boxed ? source.y : 96 - 10 * (lines.length - 1)) + i * 20;
         chars.forEach((label, j) => {
+          const step = (widths[j] ?? 12) * scale;
           if (label.trim())
             out.push({
               ...source,
-              x: Math.round(128 + step * (j - chars.length / 2)),
+              x: Math.round(x),
               y,
               label,
               width: Math.floor(step),
             });
+          x += step;
         });
       });
       return out;
@@ -63,7 +76,6 @@ export function localize(
         !current ||
         current.y !== first.y ||
         current.place !== first.place ||
-        current.font !== first.font ||
         current.isSprite !== first.isSprite ||
         current.x - end >= 8
       )
@@ -83,7 +95,7 @@ export function localize(
       names.has(key) ||
       step < 3 ||
       first.font !== 0 ||
-      sorted.slice(start, i).some((letter) => letter.shown !== first.shown)
+      sorted.slice(start, i).some((letter) => letter.unmatchedInk || letter.shown !== first.shown)
     ) {
       for (let j = start; j < i; j++) {
         const original = sorted[j];
@@ -161,15 +173,7 @@ export function captions(
     };
     const row = rows.at(-1),
       prev = row?.at(-1);
-    if (
-      row &&
-      prev &&
-      prev.index === i - 1 &&
-      prev.font === item.font &&
-      prev.y === y &&
-      x >= prev.x &&
-      x - prev.end < 8
-    ) {
+    if (row && prev && prev.index === i - 1 && prev.y === y && x >= prev.x && x - prev.end < 8) {
       if (x + letter.x - prev.end > 2) item.text = ` ${item.text}`;
       row.push(item);
     } else rows.push([item]);

@@ -35,10 +35,9 @@ export class Ink {
   language(scene: Scene) {
     if (!this.dictionary) return;
     this.book = scene.english ? this.dictionary : undefined;
-    if (scene.vitals) {
-      this.names.clear();
-      for (const member of scene.vitals.members) this.names.add(member.name);
-    }
+    this.names.clear();
+    if (scene.vitals) for (const member of scene.vitals.members) this.names.add(member.name);
+    else if (scene.dialogueNames) for (const name of scene.dialogueNames) this.names.add(name);
   }
 
   constructor(

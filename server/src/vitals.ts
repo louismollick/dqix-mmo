@@ -8,7 +8,7 @@ const PLACE = 0x020fb3f0;
 const MESSAGE_WINDOW = 0x0210781c;
 
 /** The Enhanced status window. No party before a map loads, during field dialogue or mid-rebuild. */
-export function readVitals({ memory, view }: Console): PartyVitals | null {
+export function readVitals({ memory, view }: Console, includeDialogue = false): PartyVitals | null {
   const byte = (at: number) => view.getUint8(at);
   const half = (at: number) => view.getUint16(at, true);
   const word = (at: number) => view.getUint32(at, true);
@@ -25,7 +25,7 @@ export function readVitals({ memory, view }: Console): PartyVitals | null {
   const battle = manager && pointer(manager + 0x6ac, 0x780c);
   const message = pointer(MESSAGE_WINDOW, 0x9a4);
   const talking = message !== 0 && word(message + 0x9a0) !== 0;
-  if (!battle && talking) return null;
+  if (!battle && talking && !includeDialogue) return null;
 
   // PositionPartyMemberPanels expands the panel taking commands. The selected ID alone
   // would leave the cursor on the last member through the attacks and results.

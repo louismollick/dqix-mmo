@@ -65,12 +65,14 @@ test("a cropped menu label stays in the source language, other columns and party
   expect(result.map((l) => l.label ?? finder.glyphOf(l).text).join("")).toBe("ake松Ash");
   expect(result[3]?.x).toBe(54);
   expect(letters).toHaveLength(10);
+  const punctuated = [...word("Lake", 10), ...word(".", 30).map((l) => ({ ...l, font: 1 }))];
+  expect(localize(punctuated, finder, book, new Set())).toEqual(punctuated);
 });
 test("local captions only replace matching upright quads and preserve the original stream", () => {
   const p = new Polygons();
   p.viewports.push([0, 0, 256, 192]);
   p.count = 3;
-  for (let i = 0; i < 3; i++) {
+  for (let i = 0; i < 4; i++) {
     p.textures[i] = 0x6c900000 + i;
     for (let k = 0; k < 4; k++) {
       const v = i * 4 + k;
@@ -82,10 +84,10 @@ test("local captions only replace matching upright quads and preserve the origin
     }
   }
   const glyphAt = (image: number) => ({
-    glyph: "Tea".charCodeAt(image & 255),
+    glyph: "Tea.".charCodeAt(image & 255),
     x: 1,
     y: 1,
-    font: 1,
+    font: (image & 255) === 3 ? 0 : 1,
     colour: 55,
   });
   const run = () => captions(p, glyphAt, finder, dictionary("Tea\tお茶\\n一つ"), new Set());
@@ -93,6 +95,7 @@ test("local captions only replace matching upright quads and preserve the origin
   expect(run().get(2)).toBeNull();
   p.count = 4;
   p.textures[3] = 0x6c900003;
+  expect(run().size).toBe(0);
   expect(
     captions(
       p,
@@ -136,6 +139,16 @@ test("centred narration can change line count and retains the original fade", ()
     font: 1,
     blend: { own: 9, other: 7, backdrop: null },
   }));
+  const first = original[0];
+  if (!first) throw new Error("Missing first letter");
+  const sign = { ...first, glyph: 0, x: 40 };
+  const unknown = {
+    glyphOf(l: Letter) {
+      return { ...finder.glyphOf(l), text: l.glyph === 0 ? "" : finder.glyphOf(l).text };
+    },
+  };
+  const withSign = [...original, sign];
+  expect(localize(withSign, unknown, book, new Set())).toEqual(withSign);
   const result = localize(original, finder, book, new Set());
   expect(result.map((l) => [l.label, l.x, l.y, l.blend?.own])).toEqual([
     ["森", 122, 86, 9],

@@ -239,6 +239,8 @@ test.skipIf(!DQIX_ROM)(
       const packet = new Encoder(program.art).encode(picture, [], 0);
       const decoded = new Decoder(new ArtReader(program.rom)).decode(packet);
       const start = 0x05000000;
+      expect(decoded.scene.vitals).toBeNull();
+      expect(decoded.scene.dialogueNames).toEqual(["rune"]);
       const colours = new Uint8Array(64);
       for (const { address, data } of decoded.memory) {
         if (address >= start && address < start + colours.length)

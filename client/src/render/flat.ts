@@ -50,7 +50,18 @@ export type ShownLetter = Letter & {
   /** Where it is in `order`: it shows where that is no less. */
   place: number;
   isSprite: boolean;
+  unmatchedInk?: boolean;
 };
+
+// A recognised prefix can be followed by a cropped or unknown glyph.
+// Look on the same layer after removing all recognised glyphs.
+function unmatchedInk(layer: Layer, letter: Letter, finder: LetterFinder) {
+  const end = letter.x + finder.glyphOf(letter).columns.length;
+  for (let y = Math.max(0, letter.y); y < Math.min(HEIGHT, letter.y + ROWS); y++)
+    for (let x = Math.max(0, letter.x - 4); x < Math.min(WIDTH, end + 4); x++)
+      if (layer.bare[y * WIDTH + x] === letter.colour) return true;
+  return false;
+}
 
 /** One 2D chip's picture. Colours have 6 bits a channel: red, green << 8, blue << 16. */
 export class FlatPicture {
@@ -262,7 +273,7 @@ export class FlatChip {
    * Finds the letters of the picture `draw` made last, and makes that picture without them. Only needed if the
    * picture is shown at all: maps that scroll take long to search.
    */
-  findLetters() {
+  findLetters(translating = false) {
     const { picture, finder, spriteMarks, unread } = this;
     if (!finder || !unread) return;
     this.unread = undefined;
@@ -302,7 +313,15 @@ export class FlatChip {
         if (shown < 0) continue;
         // something below shows at one of its dots: the DS's windows cut it off there
         for (const o of hidden) order[o] = (order[o] ?? 0) & BEHIND_WORLD;
-        letters.push({ ...letter, shown, outline, blend, place, isSprite });
+        letters.push({
+          ...letter,
+          shown,
+          outline,
+          blend,
+          place,
+          isSprite,
+          unmatchedInk: translating && unmatchedInk(layer, letter, finder),
+        });
       }
     });
     picture.letters = letters;

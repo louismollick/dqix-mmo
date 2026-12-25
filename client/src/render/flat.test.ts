@@ -1,6 +1,8 @@
 import { expect, test } from "bun:test";
+import { dictionary } from "../language";
 import { FlatChip, WIDTH } from "./flat.ts";
 import { letterTargets } from "./ink.ts";
+import { localize } from "./labels.ts";
 import { LetterFinder } from "./letters.ts";
 import { Memory } from "./memory.ts";
 
@@ -28,8 +30,32 @@ function lettering() {
     chip.findLetters();
     return chip.picture;
   };
-  return { memory, registers, backgrounds, fresh, render };
+  return { memory, registers, backgrounds, finder, fresh, render };
 }
+
+test("unknown ink adjacent to a label blocks translation of a recognised prefix", () => {
+  const { registers, backgrounds, fresh, finder } = lettering();
+  registers.words[0] = 0x10200;
+  backgrounds.halves[1024 + 34] = 3;
+  const book = dictionary("HHH\t茶");
+  function row(stroke: boolean) {
+    for (let y = 0; y < 7; y++) {
+      const col = y === 3 ? 0x111 : 0x101;
+      backgrounds.halves[16 + y * 2 + 1] = col;
+      backgrounds.halves[48 + y * 2] = col;
+      backgrounds.halves[48 + y * 2 + 1] = stroke ? 0x10 : 0;
+    }
+    const chip = fresh();
+    chip.draw();
+    chip.findLetters(true);
+    expect(chip.picture.letters).toHaveLength(3);
+    return localize(chip.picture.letters, finder, book, new Set())
+      .map((l) => l.label ?? finder.glyphOf(l).text)
+      .join("");
+  }
+  expect(row(false)).toBe("茶");
+  expect(row(true)).toBe("HHH");
+});
 
 test("removing a clipped letter restores the lower letter even on unchanged rows", () => {
   const { memory, registers, backgrounds, fresh, render } = lettering();

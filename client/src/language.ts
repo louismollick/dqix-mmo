@@ -63,6 +63,7 @@ export function dictionary(text: string) {
       !target ||
       source.length > 8192 ||
       target.length > 8192 ||
+      line.includes("\0") ||
       line.includes("\x01") ||
       line.includes("\x02")
     )
@@ -107,7 +108,7 @@ export type Dictionary = ReturnType<typeof dictionary>;
  * with the same spelling as an item or monster in the local dictionary. */
 export function dialogue(book: Dictionary, message: string, names: ReadonlySet<string>) {
   const key = message.replace(/\s/g, "");
-  if (names.has(message)) return;
+  if (message.includes("\0") || names.has(message)) return;
   const plain = book.pages.get(key);
   if (plain !== undefined) return plain || undefined;
   for (const name of names) {

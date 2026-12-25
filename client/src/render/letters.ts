@@ -23,7 +23,7 @@ type Node = { next: Map<number, Node>; font: number; glyph: number; pair?: { gly
 const newNode = (): Node => ({ next: new Map(), font: -1, glyph: -1 });
 
 /** Letters the game puts so close together that no empty column is between them. */
-const PAIRS = ["Lv"];
+const PAIRS = ["Lv", "r,"];
 
 /** The dots of a picture, 0 where there is nothing. */
 export type Dots = Uint16Array | Uint32Array;
