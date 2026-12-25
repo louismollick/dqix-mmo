@@ -2,7 +2,12 @@
   "name": "dqix-mmo-next",
   "private": true,
   "type": "module",
-  "workspaces": ["game", "server", "client", "packages/*"],
+  "workspaces": [
+    "game",
+    "server",
+    "client",
+    "packages/*"
+  ],
   "scripts": {
     "setup": "git config core.hooksPath .githooks",
     "check": "biome check . && bun run --filter '*' typecheck && bun run --filter '*' test",

@@ -2,6 +2,11 @@
   "name": "@dqix/rom",
   "private": true,
   "type": "module",
-  "exports": { "./*": "./src/*.ts" },
-  "scripts": { "typecheck": "tsc -p .", "test": "bun test" }
+  "exports": {
+    "./*": "./src/*.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc -p .",
+    "test": "bun test"
+  }
 }

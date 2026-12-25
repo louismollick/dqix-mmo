@@ -16,14 +16,16 @@ import { cpus } from "node:os";
 import { join, relative } from "node:path";
 import { adapter, adapterName, lost, missingFunction } from "./adapters.ts";
 import { type ModuleConfig, readConfig } from "./config.ts";
-import { SAFE_DIVISIONS, safeDivisions } from "./divisions.ts";
+
 import { overlayCalls } from "./overlays.ts";
-import { type FuncSym, readObject, changeImports, type Sig, writeDsObject } from "./wasmobj.ts";
+import { REWRITE_TARGETS, rewrite } from "./rewrite.ts";
+import { changeImports, type FuncSym, readObject, type Sig, writeDsObject } from "./wasmobj.ts";
 
 const GAME = join(import.meta.dir, "..");
 /** clang, wasm-ld and wasm-opt. */
 const LLVM = process.env.LLVM_BIN ?? "";
-if (!existsSync(join(LLVM, "wasm-ld"))) throw new Error("LLVM_BIN: the folder with clang, wasm-ld and wasm-opt");
+if (!existsSync(join(LLVM, "wasm-ld")))
+  throw new Error("LLVM_BIN: the folder with clang, wasm-ld and wasm-opt");
 /** Checked: traps on shifts, divisions and misaligned reads the DS and WebAssembly do differently. */
 const CHECKED = process.argv.includes("--checked");
 /** Debug: readable stacks, and every function exported. */
@@ -67,7 +69,9 @@ const FLAGS = [
   `-I${GAME}/host`,
   "-include",
   `${GAME}/host/compat.h`,
-  ...(CHECKED ? ["-fsanitize=shift-exponent,integer-divide-by-zero,alignment", "-fno-sanitize-recover=none"] : []),
+  ...(CHECKED
+    ? ["-fsanitize=shift-exponent,integer-divide-by-zero,alignment", "-fno-sanitize-recover=none"]
+    : []),
 ];
 
 function filesUnder(dir: string, ends: RegExp): string[] {
@@ -98,7 +102,12 @@ function run(cmd: string, args: string[]): Promise<{ ok: boolean; err: string }>
 async function compile(): Promise<Map<string, string>> {
   mkdirSync(OBJ, { recursive: true });
   const text = (f: string) => readFileSync(join(GAME, f), "utf8");
-  const common = hash(LLVM, FLAGS.join(" "), text("host/compat.h"), ...filesUnder("include", /\.h$/).map(text));
+  const common = hash(
+    LLVM,
+    FLAGS.join(" "),
+    text("host/compat.h"),
+    ...filesUnder("include", /\.h$/).map(text),
+  );
   const sources = filesUnder("src", /\.(cpp|c)$/).concat(filesUnder("host", /\.(cpp|c)$/));
   const objects = new Map<string, string>();
   const todo: [string, string][] = [];
@@ -118,7 +127,13 @@ async function compile(): Promise<Map<string, string>> {
       if (r.ok) renameSync(`${o}.tmp`, o);
       else {
         objects.delete(s);
-        failed.push(`${s}\n${r.err.split("\n").filter((l) => / (fatal )?error: /.test(l)).slice(0, 3).join("\n")}`);
+        failed.push(
+          `${s}\n${r.err
+            .split("\n")
+            .filter((l) => / (fatal )?error: /.test(l))
+            .slice(0, 3)
+            .join("\n")}`,
+        );
       }
     }
   };
@@ -319,8 +334,10 @@ function link(objects: Map<string, string>, config: ModuleConfig[]) {
       "--export=gHost",
       "--export=gInput",
       "--export=gSaveMemory",
+      "--export=gDrawn",
+      "--export=gDrawnCount",
       ...(DEBUG ? ["--export-all"] : []), // so a test can call any function
-      ...SAFE_DIVISIONS.map((f) => `--export=${f}`),
+      ...REWRITE_TARGETS.map((f) => `--export=${f}`),
       `@${rsp}`,
       "-o",
       linked,
@@ -329,10 +346,16 @@ function link(objects: Map<string, string>, config: ModuleConfig[]) {
   );
   writeFileSync(join(OUT, "link.txt"), r.stderr);
   if (r.status !== 0) {
-    console.log(r.stderr.split("\n").filter((l) => l.includes("error")).slice(0, 20).join("\n"));
+    console.log(
+      r.stderr
+        .split("\n")
+        .filter((l) => l.includes("error"))
+        .slice(0, 20)
+        .join("\n"),
+    );
     process.exit(1);
   }
-  writeFileSync(linked, safeDivisions(readFileSync(linked)));
+  writeFileSync(linked, rewrite(readFileSync(linked)));
   const optimized = spawnSync(
     join(LLVM, "wasm-opt"),
     [

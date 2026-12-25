@@ -18,7 +18,7 @@ export type FuncSym = {
 export type DataSym = { name: string; defined: boolean; weak: boolean; local: boolean; size: number };
 export type ObjectSymbols = { funcs: FuncSym[]; data: DataSym[]; ctors: string[] };
 
-const TYPES: Record<number, string> = { 0x7f: "i", 0x7e: "l", 0x7d: "f", 0x7c: "d" };
+const TYPES: Record<number, string> = { 127: "i", 126: "l", 125: "f", 124: "d" };
 const CODES: Record<string, number> = { i: 0x7f, l: 0x7e, f: 0x7d, d: 0x7c };
 const utf8 = new TextDecoder();
 const toUtf8 = new TextEncoder();
@@ -202,7 +202,11 @@ class Writer {
 }
 
 /** The same object with some of its imported functions renamed, or given another signature. */
-export function changeImports(bytes: Uint8Array, rename: Map<string, string>, retype: Map<string, Sig>): Uint8Array {
+export function changeImports(
+  bytes: Uint8Array,
+  rename: Map<string, string>,
+  retype: Map<string, Sig>,
+): Uint8Array {
   const r = new Reader(bytes, 8);
   const parts: Uint8Array[] = [bytes.subarray(0, 8)];
   const newTypes = [...new Set(retype.values())];
@@ -301,19 +305,27 @@ export function writeDsObject(o: DsObject): Uint8Array {
   info.str(".bss.ds").u(Math.log2(o.base)).u(0);
   linking.u8(5).u(info.parts.length).bytes(info.parts);
   const table = new Writer().u(o.functions.length + o.symbols.length + 1);
-  o.functions.forEach((_, i) => table.u8(0).u(0x10).u(i));
+  for (const i of o.functions.keys()) table.u8(0).u(0x10).u(i);
   table.u8(1).u(0).str("ds_functions").u(0).u(0).u(pointerBytes);
-  for (const s of o.symbols) table.u8(1).u(0).str(s.name).u(1).u(s.addr - o.base).u(1);
+  for (const s of o.symbols)
+    table
+      .u8(1)
+      .u(0)
+      .str(s.name)
+      .u(1)
+      .u(s.addr - o.base)
+      .u(1);
   linking.u8(8).u(table.parts.length).bytes(table.parts);
 
   // sections before the data: type, import, datacount
-  const sections = [
-    0x00, 0x61, 0x73, 0x6d, 1, 0, 0, 0,
-    ...[],
-  ];
+  const sections = [0x00, 0x61, 0x73, 0x6d, 1, 0, 0, 0, ...[]];
   const before = [section(1, types), section(2, imports), section(12, new Writer().u(2))];
   const relocs = new Writer().u(before.length).u(o.functions.length);
-  o.functions.forEach((_, i) => relocs.u8(2).u(pointersAt + 4 * i).u(i));
+  for (const i of o.functions.keys())
+    relocs
+      .u8(2)
+      .u(pointersAt + 4 * i)
+      .u(i);
 
   const dataHead = new Writer().u8(11).u(dataSize).bytes(head.parts).parts;
   const after = [custom("linking", linking), custom("reloc.DATA", relocs)];

@@ -1,8 +1,13 @@
 /**
+ * Changes instructions of the linked program that mean something else on a DS.
+ *
  * WebAssembly traps on a division by zero. The game's own division functions
  * gave an answer, and it counts on that, so every division whose divisor
  * isn't a plain number becomes a call to a function that answers the same
  * (host/float.cpp).
+ *
+ * The ports of the 3D chip aren't memory: each write is a command, so a store
+ * to one becomes a call (host/geometry.cpp).
  */
 const SAFE = new Map([
   [0x6d, "SafeDivS"],
@@ -14,7 +19,9 @@ const SAFE = new Map([
   [0x81, "_ll_mod"],
   [0x82, "_ull_mod"],
 ]);
-export const SAFE_DIVISIONS = [...SAFE.values()];
+const PORTS = { from: 0x04000400, to: 0x04000600, writer: "WriteGeometry" };
+/** The functions the changed instructions call: the linker has to export them. */
+export const REWRITE_TARGETS = [...SAFE.values(), PORTS.writer];
 
 class Reader {
   at: number;
@@ -51,6 +58,12 @@ function leb(n: number): number[] {
   return out;
 }
 
+function signedLeb(n: number): number[] {
+  const out = leb(n);
+  if ((out.at(-1) ?? 0) & 0x40) out.push((out.pop() ?? 0) | 0x80, 0);
+  return out;
+}
+
 /** Steps over one instruction's operands. Only what LLVM writes for this target. */
 function skipOperands(r: Reader, op: number) {
   if (op === 0x02 || op === 0x03 || op === 0x04) r.skip();
@@ -71,10 +84,11 @@ function skipOperands(r: Reader, op: number) {
       r.skip();
       r.skip();
     } else if (kind === 9 || kind === 11 || kind === 13 || kind >= 15) r.skip();
-  } else if (op > 0xc4 || (op > 0x11 && op < 0x1a) || op === 0x1c) throw new Error(`unknown opcode ${op.toString(16)}`);
+  } else if (op > 0xc4 || (op > 0x11 && op < 0x1a) || op === 0x1c)
+    throw new Error(`unknown opcode ${op.toString(16)}`);
 }
 
-export function safeDivisions(wasm: Uint8Array): Uint8Array {
+export function rewrite(wasm: Uint8Array): Uint8Array {
   const r = new Reader(wasm, 8);
   const functions = new Map<string, number>();
   let imported = 0;
@@ -117,6 +131,8 @@ export function safeDivisions(wasm: Uint8Array): Uint8Array {
   if (!code) throw new Error("no code");
   const target = new Map([...SAFE].map(([op, name]) => [op, functions.get(name)]));
   const own = new Set(target.values());
+  const portWriter = functions.get(PORTS.writer) ?? 0;
+  own.add(portWriter);
 
   r.at = code.body;
   const count = r.u();
@@ -140,6 +156,22 @@ export function safeDivisions(wasm: Uint8Array): Uint8Array {
         if (to !== undefined && !divisorIsKnown) {
           pieces.push(wasm.subarray(from, at), Uint8Array.from([0x10, ...leb(to)]));
           from = r.at;
+        }
+        if (op >= 0x36 && op <= 0x3e) {
+          r.skip();
+          const offset = r.u();
+          if (offset >= PORTS.from && offset < PORTS.to) {
+            if (op !== 0x36)
+              throw new Error(`a port of the 3D chip written with instruction ${op.toString(16)}`);
+            // the address and the value are on the stack
+            pieces.push(
+              wasm.subarray(from, at),
+              Uint8Array.from([0x41, ...signedLeb(offset), 0x10, ...leb(portWriter)]),
+            );
+            from = r.at;
+          }
+          divisorIsKnown = false;
+          continue;
         }
         skipOperands(r, op);
         // 0 is one byte 0x00, and -1 one byte 0x7f

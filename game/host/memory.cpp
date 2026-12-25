@@ -63,11 +63,14 @@ extern "C" void VectorizedInvertedMemcpy(const void* src, void* dst, unsigned in
 }
 extern "C" void FillMemory_02001b2c(void* dst, int value, unsigned int size) { __builtin_memset(dst, value, size); }
 
-// Writes to one register, the 3D command port: nobody draws here.
-extern "C" void func_020ca430(const void*, void*, unsigned int) {}
-extern "C" void func_020c56dc(void volatile*) {}
-extern "C" void func_020c6914(const void*, void*) {}
-extern "C" void func_020c6938(const void*, void*) {}
+// Writes to one register: always the 3D chip's shared port.
+extern "C" void func_020ca430(const void* words, void*, unsigned int length)
+{
+    for (unsigned int i = 0; i < length / 4; i++) WriteGeometry(0, ((const unsigned int*)words)[i], 0x04000400);
+}
+extern "C" void func_020c56dc(void volatile*) {} // no commands, to make the chip finish the ones before
+extern "C" void func_020c6914(const void* matrix, void* port) { func_020ca430(matrix, port, 12 * 4); }
+extern "C" void func_020c6938(const void* matrix, void* port) { func_020ca430(matrix, port, 16 * 4); }
 
 extern "C" unsigned int func_020ca7e0(unsigned int value, volatile unsigned int* where)
 {

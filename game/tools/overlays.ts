@@ -52,7 +52,8 @@ export function overlayCalls(symbolsOf: Map<string, FuncSym[]>, config: ModuleCo
           const possible = call.module
             .split(",")
             .filter((o) => !shareMemory(o, caller.module.name) && functionAt.has(`${o}:${callee.addr}`));
-          if (!possible.includes(id)) wrong.push(`${source}: calls ${f.name}, the original's is in ${possible}`);
+          if (!possible.includes(id))
+            wrong.push(`${source}: calls ${f.name}, the original's is in ${possible}`);
           else if (possible.length > 1) doubtful.set(`${source}:${f.name}`, Number(id.slice(2)));
         }
       }

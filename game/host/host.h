@@ -39,6 +39,13 @@ void ReadInput();
 /** An overlay's code and data are in memory now. */
 void OverlayLoaded(int overlayId);
 
+/** One picture's 3D: commands of the DS's 3D chip, each a word (its number, and from bit 8 how many words follow). */
+struct DrawList { unsigned int length, words[0x20000]; };
+#define DRAW_FROM_MEMORY 0xf0 // our own command: a list at an address, of so many bytes
+void DrawFromMemory(const void* list, unsigned int length);
+/** A write to one of the 3D chip's ports. */
+extern "C" void WriteGeometry(unsigned int base, unsigned int value, unsigned int offset);
+
 /** Hands the ARM7's waiting answers to the game, when it takes interrupts. */
 void DeliverReplies();
 /** Lets time pass in a busy loop. */

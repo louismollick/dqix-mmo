@@ -38,6 +38,8 @@ type Exports = {
   gInput: WebAssembly.Global<"i32">;
   gHost: WebAssembly.Global<"i32">;
   gSaveMemory: WebAssembly.Global<"i32">;
+  gDrawn: WebAssembly.Global<"i32">;
+  gDrawnCount: WebAssembly.Global<"i32">;
   run_context(context: number): void;
   asyncify_start_unwind(buffer: number): void;
   asyncify_stop_unwind(): void;
@@ -45,7 +47,20 @@ type Exports = {
   asyncify_stop_rewind(): void;
 };
 
-export const BUTTONS = { a: 1, b: 2, select: 4, start: 8, right: 16, left: 32, up: 64, down: 128, r: 256, l: 512, x: 1024, y: 2048 };
+export const BUTTONS = {
+  a: 1,
+  b: 2,
+  select: 4,
+  start: 8,
+  right: 16,
+  left: 32,
+  up: 64,
+  down: 128,
+  r: 256,
+  l: 512,
+  x: 1024,
+  y: 2048,
+};
 
 /** The buttons held (a sum of BUTTONS) and the pen on the lower screen. */
 export type Input = { buttons: number; touch?: { x: number; y: number } | undefined };
@@ -89,12 +104,18 @@ export class Console {
     this.#program = program;
     const instance = new WebAssembly.Instance(program.code, {
       env: {
-        host_switch: (from: number, to: number, isNew: number) => this.#leave({ slot: this.#slotOf(to), isNew: isNew !== 0 }, from),
+        host_switch: (from: number, to: number, isNew: number) =>
+          this.#leave({ slot: this.#slotOf(to), isNew: isNew !== 0 }, from),
         host_frame: () => this.#leave("frame"),
-        host_read_rom: (offset: number, to: number, length: number) => (process.env.TRACE && console.log("read", offset.toString(16), to.toString(16), length.toString(16)), 0) || this.memory.set(program.rom.read(offset, length), to),
-        host_module_loaded: (overlay: number) => (process.env.TRACE && console.log("overlay", overlay), 0) || this.#fixPointers(`ov${String(overlay).padStart(3, "0")}`),
+        host_read_rom: (offset: number, to: number, length: number) =>
+          this.memory.set(program.rom.read(offset, length), to),
+        host_module_loaded: (overlay: number) => this.#fixPointers(`ov${String(overlay).padStart(3, "0")}`),
         host_log: (text: number, a: number, b: number) =>
-          console.log(latin1(this.memory.subarray(text, this.memory.indexOf(0, text))), a.toString(16), b.toString(16)),
+          console.log(
+            latin1(this.memory.subarray(text, this.memory.indexOf(0, text))),
+            a.toString(16),
+            b.toString(16),
+          ),
         host_halt: (reason: number) => {
           throw new Halted(reason);
         },
@@ -160,8 +181,8 @@ export class Console {
       return;
     }
     const slot = this.#slot;
-    if (from !== undefined && from !== this.view.getUint32(slot, true)) throw new Error("a context left that wasn't running");
-    if (process.env.TRACE) console.log("leave", JSON.stringify(next), from?.toString(16));
+    if (from !== undefined && from !== this.view.getUint32(slot, true))
+      throw new Error("a context left that wasn't running");
     this.#next = next;
     this.view.setUint32(slot + 4, this.game.__stack_pointer.value, true);
     const calls = slot + SLOT_CALLS;
