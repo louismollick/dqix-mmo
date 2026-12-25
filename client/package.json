@@ -2,8 +2,11 @@
   "name": "@dqix/client",
   "private": true,
   "type": "module",
+  "dependencies": {
+    "@dqix/wire": "workspace:*"
+  },
   "scripts": {
-    "typecheck": "true",
-    "test": "true"
+    "typecheck": "tsc -p .",
+    "test": "bun test"
   }
 }
