@@ -1,9 +1,12 @@
 /** Draws the letters that letters.ts found, smooth and at any size, from fonts of the page. */
+import type { Scene } from "@dqix/wire/picture";
+import type { Dictionary } from "../language";
 import type { Screen, ScreenView } from "./compose.ts";
 import type { FlatPicture } from "./flat.ts";
 import { BEHIND_WORLD, HOW } from "./flat.ts";
 import { type GameFont, type Glyph, ROWS } from "./fonts.ts";
 import { type Gl, newProgram, newTexture } from "./gl.ts";
+import { type Caption, type DisplayLetter, localize } from "./labels.ts";
 import type { LetterFinder } from "./letters.ts";
 
 /** Room for the widest letter, and a dot on each side for curves that go beyond the game's. */
@@ -27,7 +30,21 @@ export class Ink {
   private readonly canvas = new OffscreenCanvas(1, 1);
   private readonly context;
 
-  constructor(readonly finder: LetterFinder) {
+  book: Dictionary | undefined;
+  readonly names = new Set<string>();
+  language(scene: Scene) {
+    if (!this.dictionary) return;
+    this.book = scene.english ? this.dictionary : undefined;
+    if (scene.vitals) {
+      this.names.clear();
+      for (const member of scene.vitals.members) this.names.add(member.name);
+    }
+  }
+
+  constructor(
+    readonly finder: LetterFinder,
+    private readonly dictionary?: Dictionary,
+  ) {
     const context = this.canvas.getContext("2d", { willReadFrequently: true });
     if (!context) throw new Error("This browser has no 2D canvas");
     this.context = context;
@@ -69,6 +86,45 @@ export class Ink {
         cover[i + 1] = fit ? all / (by * by) : (cover[i] ?? 0);
       }
     return { width, height, cover };
+  }
+
+  caption({ text, width, height, colour }: Caption, by: number) {
+    const { canvas, context } = this;
+    canvas.width = width * by;
+    canvas.height = height * by;
+    context.font = `500 ${12 * by}px sans-serif`;
+    context.textBaseline = "middle";
+    context.fillStyle = `rgb(${colour & 255},${(colour >> 8) & 255},${(colour >> 16) & 255})`;
+    text.split("\n").forEach((line, i) => {
+      context.fillText(line, by, (8 + 20 * i) * by, (width - 2) * by);
+    });
+    return context.getImageData(0, 0, canvas.width, canvas.height).data;
+  }
+
+  /** A local label has to fit the original room, even with a wider script. */
+  label(text: string, width: number, scale: number) {
+    const { canvas, context } = this;
+    canvas.width = CELL.WIDTH * scale;
+    canvas.height = CELL.HEIGHT * scale;
+    context.font = `500 ${11 * scale}px sans-serif`;
+    context.textBaseline = "middle";
+    context.textAlign = "center";
+    context.lineWidth = 2 * scale;
+    context.lineJoin = "round";
+    context.strokeStyle = "#000";
+    context.fillStyle = "#fff";
+    const x = (1 + width / 2) * scale;
+    const w = (width - 0.5) * scale;
+    context.strokeText(text, x, 7 * scale, w);
+    context.fillText(text, x, 7 * scale, w);
+    const rgba = context.getImageData(0, 0, canvas.width, canvas.height).data;
+    const cover = new Uint8Array(rgba.length / 2);
+    for (let i = 0; i < rgba.length; i += 4) {
+      const alpha = rgba[i + 3] ?? 0;
+      cover[i / 2] = ((rgba[i] ?? 0) * alpha) / 255;
+      cover[i / 2 + 1] = alpha;
+    }
+    return { cover };
   }
 
   /** All letters stand on the game's baseline, at one size, in the middle of the game's letter and no wider. */
@@ -224,6 +280,10 @@ void main() {
   result = vec4(fade > 0.0 ? mix(colour, vec3(1.0), fade) : colour * (1.0 + fade), cover);
 }`;
 
+function cellKey(letter: DisplayLetter) {
+  return letter.label ? `${letter.width}:${letter.label}` : letter.font * 0x10000 + letter.glyph;
+}
+
 /** Draws a 2D chip's letters over its screen. One serves both chips. */
 export class LetterDrawer {
   private readonly program;
@@ -235,7 +295,7 @@ export class LetterDrawer {
   private lastVersion = -1;
   private sheet: WebGLTexture | null = null;
   private scale = 0;
-  private readonly cells = new Map<number, number>();
+  private readonly cells = new Map<number | string, number>();
 
   constructor(
     private readonly gl: Gl,
@@ -268,13 +328,36 @@ export class LetterDrawer {
     view: ScreenView,
   ) {
     const { gl, program } = this;
-    const { letters } = picture;
-    if (letters.length === 0) return;
+    if (picture.letters.length === 0) return;
+    let letters = this.ink.book
+      ? localize(picture.letters, this.ink.finder, this.ink.book.labels, this.ink.names)
+      : picture.letters;
+    // Evict between draws only. Earlier instances in this batch still
+    // refer to the current sheet until the draw call below.
+    const count = SHEET.COLUMNS * SHEET.ROWS;
+    let keys = new Set(letters.map(cellKey));
+    if (keys.size > count) {
+      letters = picture.letters;
+      keys = new Set(letters.map(cellKey));
+    }
+    let needed = this.cells.size;
+    for (const key of keys) if (!this.cells.has(key)) needed++;
+    if (this.scale !== view.scale || needed > count) {
+      gl.deleteTexture(this.sheet);
+      this.sheet = newTexture(
+        gl,
+        gl.RG8,
+        CELL.WIDTH * view.scale * SHEET.COLUMNS,
+        CELL.HEIGHT * view.scale * SHEET.ROWS,
+      );
+      this.scale = view.scale;
+      this.cells.clear();
+    }
     const bytes = new ArrayBuffer(letters.length * STRIDE);
     const shorts = new Int16Array(bytes);
     const all = new Uint8Array(bytes);
     letters.forEach((letter, i) => {
-      shorts.set([letter.x, letter.y, this.cellOf(letter.font, letter.glyph, view.scale)], i * (STRIDE / 2));
+      shorts.set([letter.x, letter.y, this.cellOf(letter, view.scale)], i * (STRIDE / 2));
       const { shown, outline, blend, place, isSprite } = letter;
       const backdrop = blend?.backdrop ?? 255;
       all.set([backdrop, backdrop >> 8, backdrop >> 16, blend?.other ?? 0], i * STRIDE + 16);
@@ -323,17 +406,10 @@ export class LetterDrawer {
   }
 
   /** Where a glyph is in the sheet; it is drawn there when first needed. */
-  private cellOf(font: number, glyph: number, scale: number): number {
+  private cellOf(letter: DisplayLetter, scale: number): number {
     const { gl, cells } = this;
     const [width, height] = [CELL.WIDTH * scale, CELL.HEIGHT * scale];
-    const count = SHEET.COLUMNS * SHEET.ROWS;
-    if (scale !== this.scale || cells.size === count) {
-      gl.deleteTexture(this.sheet);
-      this.sheet = newTexture(gl, gl.RG8, width * SHEET.COLUMNS, height * SHEET.ROWS);
-      this.scale = scale;
-      cells.clear();
-    }
-    const key = font * 0x10000 + glyph;
+    const key = cellKey(letter);
     const known = cells.get(key);
     if (known !== undefined) return known;
     const cell = cells.size;
@@ -342,7 +418,9 @@ export class LetterDrawer {
     gl.activeTexture(gl.TEXTURE0);
     gl.bindTexture(gl.TEXTURE_2D, this.sheet);
     gl.pixelStorei(gl.UNPACK_ALIGNMENT, 2);
-    const { cover } = this.ink.draw(font, glyph, scale);
+    const { cover } = letter.label
+      ? this.ink.label(letter.label, letter.width ?? 11, scale)
+      : this.ink.draw(letter.font, letter.glyph, scale);
     gl.texSubImage2D(gl.TEXTURE_2D, 0, x, y, width, height, gl.RG, gl.UNSIGNED_BYTE, cover);
     gl.pixelStorei(gl.UNPACK_ALIGNMENT, 4);
     return cell;
@@ -369,5 +447,5 @@ export function inkTexture(ink: Ink, dots: Uint32Array, width: number, height: n
       const o = (top + y) * width * by + left + x;
       out[o] = (letter.colour & 0xffffff) + (cover[(y * drawn.width + x) * 2] ?? 0) * 0x1000000;
     }
-  return out;
+  return { dots: out, letter };
 }

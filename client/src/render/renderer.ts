@@ -18,6 +18,7 @@ import { ArtReader } from "@dqix/wire/art";
 import type { Ghost } from "@dqix/wire/ghost";
 import { OVERLAY, type Picture } from "@dqix/wire/picture";
 import { Decoder } from "@dqix/wire/stream";
+import type { Dictionary } from "../language";
 import { Composer, type Screen } from "./compose.ts";
 import { FlatChip, type FlatPicture } from "./flat.ts";
 import type { GameFont } from "./fonts.ts";
@@ -41,6 +42,7 @@ export type Options = {
   mostScale?: number;
   /** The game's fonts (typefaces.ts): text is drawn sharp. */
   fonts?: readonly GameFont[];
+  labels?: Dictionary | undefined;
   /** The player's ROM: movies are played from it. */
   rom?: Rom;
 };
@@ -113,6 +115,7 @@ export class Renderer {
   private readonly secondScreen: Composer;
   private readonly presenter: Presenter;
   private readonly layout: Layout;
+  private readonly ink: Ink | undefined;
   private readonly movies: Movies | undefined;
   /** What the two chips show, or the movies in their place. */
   private shown: { main: FlatPicture; second: FlatPicture };
@@ -131,8 +134,9 @@ export class Renderer {
     if (!gl) throw new Error("This browser has no WebGL2");
     this.gl = gl;
     const finder = options.fonts && new LetterFinder(options.fonts);
-    const ink = finder && new Ink(finder);
+    const ink = finder && new Ink(finder, options.labels);
     const drawer = ink && new LetterDrawer(gl, ink);
+    this.ink = ink;
     this.world = new World(gl, this.memory, ink);
     this.main = new FlatChip(this.memory, this.memory.main, finder);
     this.second = new FlatChip(this.memory, this.memory.second, finder);
@@ -162,6 +166,7 @@ export class Renderer {
     ghosts = [],
     guests = [],
   }: Omit<Picture, "memory"> & { ghosts?: readonly Ghost[]; guests?: readonly Ghost[] }) {
+    this.ink?.language(scene);
     if (this.world.showGuests(guests)) this.worldKey = "";
     while (this.ghosts.length > ghosts.length) {
       this.ghosts.pop()?.textures.dispose();

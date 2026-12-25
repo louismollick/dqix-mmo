@@ -2,8 +2,8 @@ import type { Tables } from "@dqix/rom/treasure";
 import { useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { reconnect } from "./game/reconnect";
+import { type Language, languageChoice, languages, savedLanguages } from "./language";
 import { preference, remember } from "./preferences";
-import { languages } from "./ui/Controls.tsx";
 import { GameView } from "./ui/GameView.tsx";
 import { Heroes } from "./ui/Heroes.tsx";
 import { NameTab, TitleWindow } from "./ui/kit.tsx";
@@ -79,10 +79,11 @@ function App() {
   const [signed, setSigned] = useState(false);
   const [login, setLogin] = useState(false);
   const [hero, setHero] = useState<string | null>(null);
-  const [language, setLanguage] = useState(() => {
-    const saved = Number(preference("nativeLanguage"));
-    return languages[saved - 1] ? saved : 1;
-  });
+  const [language, setLanguage] = useState(() => languageChoice(preference("nativeLanguage")));
+  const [files, setFiles] = useState<string[]>([]);
+  useEffect(() => {
+    void savedLanguages().then(setFiles);
+  }, []);
   const [outage, setOutage] = useState(false);
   const [signingOut, setSigningOut] = useState(false);
   const [signOutError, setSignOutError] = useState(false);
@@ -109,7 +110,8 @@ function App() {
       stop();
     };
   }, []);
-  function preferLanguage(value: number) {
+  function preferLanguage(value: Language) {
+    if (typeof value === "string" && !files.includes(value.slice(5))) setFiles([...files, value.slice(5)]);
     setLanguage(value);
     remember("nativeLanguage", String(value));
   }
@@ -173,6 +175,7 @@ function App() {
       <GameView
         rom={rom}
         hero={hero}
+        files={files}
         language={language}
         setLanguage={preferLanguage}
         exit={(ended) => (ended ? expired() : select(null))}
@@ -190,10 +193,15 @@ function App() {
             <select
               aria-label="Language for new games"
               value={language}
-              onChange={(event) => preferLanguage(Number(event.target.value))}
+              onChange={(event) => preferLanguage(languageChoice(event.target.value))}
             >
               {languages.map((name, i) => (
                 <option key={name} value={i + 1}>
+                  {name}
+                </option>
+              ))}
+              {files.map((name) => (
+                <option key={name} value={`file:${name}`}>
                   {name}
                 </option>
               ))}

@@ -10,6 +10,7 @@ import type { ClientMessage, Opening } from "@dqix/wire/messages";
 import type { SocialAction, SocialEvent } from "@dqix/wire/social";
 import { Decoder, type Update } from "@dqix/wire/stream";
 import type { PartyVitals } from "@dqix/wire/vitals";
+import { type Dictionary, loadLanguage } from "../language";
 import type { GameFont } from "../render/fonts.ts";
 import type { Rect } from "../render/layout.ts";
 import type { MapImage } from "../render/minimap.ts";
@@ -32,6 +33,7 @@ export type FromPage =
       rom: Blob;
       canvas: OffscreenCanvas;
       address: string;
+      translation: string | null;
       sound: MessagePort;
       isPhone: boolean;
     }
@@ -94,7 +96,10 @@ async function start(options: Start) {
   const rom = new Rom(
     (offset, length) => new Uint8Array(files.readAsArrayBuffer(options.rom.slice(offset, offset + length))),
   );
-  return new Game(options, rom, await loadFonts(rom, self.fonts));
+  const labels = options.translation
+    ? await loadLanguage(options.translation).catch(() => undefined)
+    : undefined;
+  return new Game(options, rom, await loadFonts(rom, self.fonts), labels);
 }
 
 class Game {
@@ -119,9 +124,9 @@ class Game {
   readonly #unanswered = new Map<number, number>();
   #feel = { answer: 0, work: 0, pictures: 0, bytes: 0, since: 0 };
 
-  constructor({ canvas, address, sound, isPhone }: Start, rom: Rom, fonts: GameFont[]) {
+  constructor({ canvas, address, sound, isPhone }: Start, rom: Rom, fonts: GameFont[], labels?: Dictionary) {
     this.#canvas = canvas;
-    this.#renderer = new Renderer(canvas, { mostScale: isPhone ? 4 : 12, fonts, rom });
+    this.#renderer = new Renderer(canvas, { mostScale: isPhone ? 4 : 12, fonts, rom, labels });
     this.#decoder = new Decoder(new ArtReader(rom));
     this.#play = feed(rom, sound);
     this.#socket = new WebSocket(address);

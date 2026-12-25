@@ -1,6 +1,9 @@
 /** The 3D chip's textures: decoded from video memory, kept on the graphics card until their bytes change. */
 import { BITS, COLOURS, formatOf, heightOf, widthOf } from "@dqix/wire/ghost";
+import type { Polygons } from "./geometry.ts";
 import { type Ink, inkTexture } from "./ink.ts";
+import { type Caption, captions } from "./labels.ts";
+import type { Letter } from "./letters.ts";
 import type { Memory } from "./memory.ts";
 
 export { formatOf, heightOf, widthOf };
@@ -169,6 +172,7 @@ type Kept = {
   bytes: number;
   /** It is a letter, drawn sharp: larger than the DS's, and with see-through edges. */
   isLetter: boolean;
+  glyph?: Letter | undefined;
 };
 
 /** A texture not used for this many pictures is thrown away. */
@@ -211,25 +215,53 @@ export class Textures {
     }
   }
 
-  get(image: number, palette: number): Kept {
+  captions(polygons: Polygons) {
+    if (!this.ink?.book) return;
+    return captions(
+      polygons,
+      (image, palette) => this.get(image, palette).glyph,
+      this.ink.finder,
+      this.ink.book,
+      this.ink.names,
+    );
+  }
+
+  get(image: number, palette: number, caption?: Caption): Kept {
     const { gl } = this;
-    const key = `${image & DOTS} ${palette} ${this.slots}`;
+    const key = caption
+      ? `word ${caption.width} ${caption.height} ${caption.colour} ${caption.text}`
+      : `${image & DOTS} ${palette} ${this.slots}`;
     let kept = this.kept.get(key);
     if (kept?.usedAt === this.frame) return kept;
-    if (!kept || this.source.changedAt(image, palette) > kept.drawnAt) {
+    if (!kept || (caption ? kept.drawnAt < 0 : this.source.changedAt(image, palette) > kept.drawnAt)) {
       const [width, height] = [widthOf(image), heightOf(image)];
       const texture = kept?.texture ?? gl.createTexture();
       gl.bindTexture(gl.TEXTURE_2D, texture);
-      const dots = this.source.decode(image, palette);
       const by = this.inkScale;
-      const inked =
-        this.ink && mayBeLetter(image) ? inkTexture(this.ink, dots, width, height, by) : undefined;
-      const bytes = new Uint8Array((inked ?? dots).buffer);
-      const [wide, high] = inked ? [width * by, height * by] : [width, height];
+      let bytes: Uint8Array<ArrayBuffer> | Uint8ClampedArray<ArrayBuffer>;
+      let glyph: Letter | undefined;
+      if (caption && this.ink) bytes = this.ink.caption(caption, by);
+      else {
+        const dots = this.source.decode(image, palette);
+        const inked =
+          this.ink && mayBeLetter(image) ? inkTexture(this.ink, dots, width, height, by) : undefined;
+        glyph = inked?.letter;
+        bytes = new Uint8Array((inked?.dots ?? dots).buffer);
+      }
+      const isLetter = !!glyph || !!caption;
+      const scale = isLetter ? by : 1;
+      const wide = (caption?.width ?? width) * scale,
+        high = (caption?.height ?? height) * scale;
       gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, wide, high, 0, gl.RGBA, gl.UNSIGNED_BYTE, bytes);
       this.bytes += bytes.length - (kept?.bytes ?? 0);
-      const isLetter = inked !== undefined;
-      kept = { texture, drawnAt: this.memory.now, usedAt: 0, bytes: bytes.length, isLetter };
+      kept = {
+        texture,
+        drawnAt: this.memory.now,
+        usedAt: 0,
+        bytes: bytes.length,
+        isLetter,
+        glyph,
+      };
       this.kept.set(key, kept);
     }
     kept.usedAt = this.frame;

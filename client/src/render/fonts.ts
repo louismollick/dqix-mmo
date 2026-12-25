@@ -45,7 +45,7 @@ const ACCENTS: Record<string, string> = {
   "`": "\u0300", "'": "\u0301", "^": "\u0302", "~": "\u0303", ":": "\u0308", ",": "\u0327",
 }; // biome-ignore format: a table
 
-function characterOf(name: string): string {
+export function characterOf(name: string): string {
   if (name === "'") return "’";
   if (name.length < 3 || !name.startsWith("<") || !name.endsWith(">")) return name.length === 1 ? name : "";
   const inside = name.slice(1, -1);

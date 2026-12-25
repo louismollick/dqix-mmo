@@ -10,6 +10,7 @@ export function play(
   canvas: HTMLCanvasElement,
   rom: Blob,
   address: string,
+  translation: string | null,
   onMessage: (message: ToPage) => void,
 ) {
   const worker = new Worker(new URL("./worker.ts", import.meta.url), { type: "module" });
@@ -20,7 +21,10 @@ export function play(
   const surface = canvas.transferControlToOffscreen();
   const { port1, port2 } = new MessageChannel();
   const isPhone = Math.min(innerWidth, innerHeight) < 500;
-  tell({ type: "start", rom, canvas: surface, address, sound: port1, isPhone }, [surface, port1]);
+  tell({ type: "start", rom, canvas: surface, address, translation, sound: port1, isPhone }, [
+    surface,
+    port1,
+  ]);
 
   const resizes = new ResizeObserver(() => {
     const { clientWidth: width, clientHeight: height } = canvas;

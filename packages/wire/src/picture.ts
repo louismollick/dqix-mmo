@@ -36,6 +36,8 @@ export const DRAW_FROM_MEMORY = 0xf0;
 
 /** What the game is doing, for the client to lay its two screens out on one. */
 export type Scene = {
+  /** Restored games keep their boot language even when the preference changes. */
+  english?: boolean;
   skip?: Opening;
   /** Same order as the visible models, independent of the nearby roster. */
   ghosts?: string[];

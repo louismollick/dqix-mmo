@@ -1,0 +1,97 @@
+import { expect, test } from "bun:test";
+import { dialogue, dictionary, header, languageChoice, lookup } from "./language";
+import type { ShownLetter } from "./render/flat.ts";
+import { Polygons } from "./render/geometry";
+import { captions, localize } from "./render/labels";
+import type { Letter } from "./render/letters";
+
+test("language files are local choices with safe names, distinct from native languages", () => {
+  expect(languageChoice("2")).toBe(2);
+  expect(languageChoice("200")).toBe(1);
+  expect(languageChoice("file:sample")).toBe("file:sample");
+  expect(header("\ufeff#dqix-language 1\r\n#name a/b\n#font sample.ttf", "test.txt")).toBe("a-b");
+  expect(header("#dqix-language 1\n# comment", "test.txt")).toBe("test");
+  expect(() => header("#dqix-language 2", "test.txt")).toThrow();
+  expect(() => header("#dqix-language 1\n#name ..", "test.txt")).toThrow();
+});
+
+test("local labels, pages and speaker substitutions preserve names and unsupported tags fall back", () => {
+  const book = dictionary(
+    [
+      "#dqix-language 1",
+      "b<:a>r\t<WH=7,1>熊\tai",
+      "//Oak// Hi<,> <HERO>!<PAGE>Bye!\t//木//「<HERO>さん！<PAGE>またね！",
+      "<DEF_ART_ACTOR> rolls.\t<ACTOR>が\\n転がる。",
+      "Wait <val_1>.\t待つ。",
+      "Stop<PAGE>Run\t止める",
+      "#pictures",
+      "Late\t遅い",
+    ].join("\r\n"),
+  );
+  expect(lookup(book.labels, "Bär")).toBe("熊");
+  expect(book.labels.get("Oak")).toBe("木");
+  const names = new Set(["Bär", "$&"]);
+  expect(dialogue(book, "Hi, $&!", names)).toBe("「$&さん！");
+  expect(dialogue(book, "Hi, Other!", names)).toBeUndefined();
+  expect(dialogue(book, "Bye!", names)).toBe("またね！");
+  expect(dialogue(book, "The bär rolls.", names)).toBe("熊が\n転がる。");
+  expect(dialogue(book, "Bär rolls.", names)).toBe("Bärが\n転がる。");
+  for (const key of ["Wait .", "Stop", "Late", "Hi,"]) expect(dialogue(book, key, names)).toBeUndefined();
+});
+
+const finder = {
+  glyphOf({ glyph }: Letter) {
+    const text = String.fromCharCode(glyph);
+    return { text, code: text, columns: [1, 1, 1, 1], width: 4, left: 0, ink: 4 };
+  },
+};
+function word(text: string, x: number): ShownLetter[] {
+  return Array.from(text, (ch, i) => ({
+    x: x + i * 5,
+    y: 12,
+    font: 0,
+    glyph: ch.charCodeAt(0),
+    colour: 1,
+    outline: -1,
+    place: 3,
+    isSprite: false,
+    shown: 1,
+  }));
+}
+test("a cropped menu label stays in the source language, other columns and party names are independent", () => {
+  const book = dictionary("Lake\t湖\nPine\t松\nAsh\t灰");
+  const letters = [...word("ake", 10), ...word("Pine", 54), ...word("Ash", 95)];
+  const result = localize(letters, finder, book.labels, new Set(["Ash"]));
+  expect(result.map((l) => l.label ?? finder.glyphOf(l).text).join("")).toBe("ake松Ash");
+  expect(result[3]?.x).toBe(54);
+  expect(letters).toHaveLength(10);
+});
+test("local captions only replace matching upright quads and preserve the original stream", () => {
+  const p = new Polygons();
+  p.viewports.push([0, 0, 256, 192]);
+  p.count = 3;
+  for (let i = 0; i < 3; i++) {
+    p.textures[i] = 0x6c900000 + i;
+    for (let k = 0; k < 4; k++) {
+      const v = i * 4 + k;
+      p.corners[v] = v;
+      const x = k === 1 || k === 2 ? 16 : 0,
+        y = k > 1 ? 16 : 0;
+      p.coordinates.set([x * 16, y * 16], v * 2);
+      p.positions.set([(14 + 5 * i + x - 128) * 3, (96 - 126 - y) * 4, 0, 384], v * 4);
+    }
+  }
+  const glyphAt = (image: number) => ({
+    glyph: "Tea".charCodeAt(image & 255),
+    x: 1,
+    y: 1,
+    font: 1,
+    colour: 55,
+  });
+  const run = () => captions(p, glyphAt, finder, dictionary("Tea\tお茶\\n一つ"), new Set());
+  expect(run().get(0)).toEqual({ text: "お茶\n一つ", width: 226, height: 36, colour: 55 });
+  expect(run().get(2)).toBeNull();
+  p.coordinates[0] = 256;
+  expect(run().size).toBe(0);
+  expect(p.count).toBe(3);
+});

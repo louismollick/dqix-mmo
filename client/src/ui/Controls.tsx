@@ -1,6 +1,7 @@
-import { useSyncExternalStore } from "react";
+import { useState, useSyncExternalStore } from "react";
 import { BINDINGS, type DsButton } from "../game/input.ts";
 import { touchMode } from "../game/touch.ts";
+import { type Language, languages, storeLanguage } from "../language";
 import { NameTab, useModal } from "./kit.tsx";
 import { Sword } from "./Sword.tsx";
 
@@ -54,11 +55,10 @@ function padText({ buttons, stick }: (typeof ROWS)[number]): string {
     .join(", ");
 }
 
-export const languages = ["English", "Français", "Deutsch", "Italiano", "Español"];
-
 type Props = {
-  language: number;
-  setLanguage: (language: number) => void;
+  files: string[];
+  language: Language;
+  setLanguage: (language: Language) => void;
   classic: boolean;
   saver: boolean;
   setClassic: (enabled: boolean) => void;
@@ -86,7 +86,7 @@ function Choices({
           {names.map((name, i) => (
             <button
               type="button"
-              key={name}
+              key={`${i}-${name}`}
               aria-pressed={i === current}
               className={`choice min-h-6 pointer-coarse:min-h-10 ${i === current ? "on" : "text-grey hover:text-white"}`}
               onClick={() => choose(i)}
@@ -102,6 +102,7 @@ function Choices({
 }
 
 export function Controls({
+  files,
   language,
   setLanguage,
   classic,
@@ -111,6 +112,8 @@ export function Controls({
   exit,
   close,
 }: Props) {
+  const [error, setError] = useState("");
+  const [saving, setSaving] = useState(false);
   const panel = useModal();
   const touch = useSyncExternalStore(touchMode.subscribe, touchMode.get);
   return (
@@ -164,10 +167,56 @@ export function Controls({
               />
               <Choices
                 label="New game language"
-                names={languages}
-                current={language - 1}
-                choose={(i) => setLanguage(i + 1)}
+                names={[...languages, ...files]}
+                current={
+                  typeof language === "number"
+                    ? language - 1
+                    : files.indexOf(language.slice(5)) < 0
+                      ? -1
+                      : languages.length + files.indexOf(language.slice(5))
+                }
+                choose={(i) =>
+                  setLanguage(i < languages.length ? i + 1 : `file:${files[i - languages.length]}`)
+                }
               />
+              <tr>
+                <td />
+                <td colSpan={2} className="px-2">
+                  <label className="cursor-pointer hover:text-gold">
+                    {saving ? "Saving…" : "Load a language file"}
+                    <input
+                      type="file"
+                      accept=".txt"
+                      disabled={saving}
+                      className="sr-only"
+                      onChange={async (event) => {
+                        const file = event.target.files?.[0];
+                        event.target.value = "";
+                        if (!file) return;
+                        setError("");
+                        setSaving(true);
+                        try {
+                          setLanguage(`file:${await storeLanguage(file)}`);
+                        } catch (e) {
+                          setError(e instanceof Error ? e.message : "Couldn’t save the language file.");
+                        } finally {
+                          setSaving(false);
+                        }
+                      }}
+                    />
+                  </label>
+                  {typeof language === "string" && (
+                    <div className="text-sm">
+                      For English games on your next visit. Some text stays in English.
+                    </div>
+                  )}
+                  {error && (
+                    <div role="alert" className="text-ko">
+                      {error}
+                    </div>
+                  )}
+                </td>
+              </tr>
             </tfoot>
           </table>
           <div className="mt-2 flex justify-between gap-6 border-t-2 border-white/20 pt-1 text-sm font-bold">

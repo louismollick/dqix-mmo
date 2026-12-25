@@ -33,9 +33,10 @@ export function takePicture(game: Console): Picture {
   };
 }
 
-function sceneOf({ memory, view }: Console): Scene {
+function sceneOf({ memory, view, game }: Console): Scene {
   const map = view.getUint32(ZONE + 8, true);
   return {
+    english: view.getUint32(game.gInput.value + 28, true) === 1,
     overlays: [...memory.subarray(OVERLAYS, OVERLAYS + 6)].filter((id) => id < 0x40),
     map: map ? textAt(memory, map + 5, 7) : "",
     place: view.getUint16(ZONE, true),

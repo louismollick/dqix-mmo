@@ -7,6 +7,7 @@ import { NO_CORNER, POLYGON, type Polygons } from "./geometry.ts";
 import { GhostModel } from "./ghost.ts";
 import { type Gl, newProgram, newTexture, WHOLE } from "./gl.ts";
 import type { Ink } from "./ink.ts";
+import type { Caption } from "./labels.ts";
 import type { Memory } from "./memory.ts";
 import { formatOf, hasLevels, heightOf, Textures, widthOf } from "./textures.ts";
 import { Reach, reachOf } from "./wide.ts";
@@ -198,6 +199,7 @@ const MARK = {
 
 /** Polygons that can be drawn in one go. */
 type Batch = {
+  caption?: Caption | undefined;
   bank: Textures;
   first: number;
   count: number;
@@ -467,6 +469,7 @@ export class World {
     const shorts = new Int16Array(this.data);
     const bytes = new Uint8Array(this.data);
     const moves = bank === this.textures ? view.moves : undefined;
+    const words = hasTextures && bank === this.textures ? bank.captions(polygons) : undefined;
     const { positions, colours, coordinates, corners, attributes, textures, palettes, places } = polygons;
     const total = 256 + 2 * view.side;
     let n = this.vertices;
@@ -483,6 +486,11 @@ export class World {
       let x = positions[v * 4] ?? 0;
       let y = positions[v * 4 + 1] ?? 0;
       const w = positions[v * 4 + 3] ?? 0;
+      const caption = words?.get(i);
+      if (caption) {
+        if (coordinates[v * 2] === 256) x += ((caption.width - 16) * 2 * w) / width;
+        if (coordinates[v * 2 + 1] === 256) y -= ((caption.height - 16) * 2 * w) / height;
+      }
       if (view.isSnapped && w > 0) {
         x = (((Math.floor(((x + w) * width) / (2 * w)) + 0.49) * 2) / width - 1) * w;
         y = (1 - ((Math.floor(((w - y) * height) / (2 * w)) + 0.49) * 2) / height) * w;
@@ -530,7 +538,10 @@ export class World {
       const id = (attribute >> 24) & 63;
       const isSeeThrough = k >= solid.length;
       const hasFog = (attribute & POLYGON.FOG) !== 0;
+      const caption = words?.get(i);
+      if (caption === null) continue;
       const batch: Batch = {
+        caption,
         bank,
         first: n,
         count: 0,
@@ -593,7 +604,7 @@ export class World {
     for (const batch of this.batches) {
       const { image } = batch;
       const atlas = this.guestAtlas(batch.bank, batch.palette);
-      const kept = image && !atlas ? batch.bank.get(image, batch.palette) : undefined;
+      const kept = image && !atlas ? batch.bank.get(image, batch.palette, batch.caption) : undefined;
       gl.bindTexture(gl.TEXTURE_2D, atlas ?? kept?.texture ?? this.plain);
       gl.bindSampler(0, this.samplers[((image >> 16) & 15) + (kept?.isLetter ? 16 : 0)] ?? null);
       gl.uniform4f(
@@ -678,6 +689,7 @@ const outlineWidth = (scale: number) => (scale < 2 ? 0 : Math.max(1, scale / 2))
 
 const isSame = (a: Batch, b: Batch) =>
   a.bank === b.bank &&
+  a.caption === b.caption &&
   a.image === b.image &&
   a.palette === b.palette &&
   a.isLines === b.isLines &&

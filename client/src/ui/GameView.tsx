@@ -5,6 +5,7 @@ import { play } from "../game/play.ts";
 import { reconnect } from "../game/reconnect.ts";
 import { touchMode, touchPad } from "../game/touch.ts";
 import type { ChatEvent, ToPage } from "../game/worker.ts";
+import type { Language } from "../language";
 import { preference, remember } from "../preferences";
 import { Chat } from "./Chat.tsx";
 import { Controls } from "./Controls.tsx";
@@ -15,11 +16,12 @@ import { TouchControls } from "./TouchControls.tsx";
 type Props = {
   rom: Blob;
   hero: string;
-  language: number;
-  setLanguage: (language: number) => void;
+  files: string[];
+  language: Language;
+  setLanguage: (language: Language) => void;
   exit: (signIn?: boolean) => void;
 };
-export function GameView({ rom, hero, language, setLanguage, exit }: Props) {
+export function GameView({ rom, hero, files, language, setLanguage, exit }: Props) {
   // A language preference change must not restart a running game.
   const [bootLanguage] = useState(language);
   const [asking, setAsking] = useState<Opening>();
@@ -74,7 +76,7 @@ export function GameView({ rom, hero, language, setLanguage, exit }: Props) {
     const url = new URL("/game", location.href);
     url.protocol = location.protocol === "https:" ? "wss:" : "ws:";
     url.searchParams.set("hero", hero);
-    url.searchParams.set("language", String(bootLanguage));
+    url.searchParams.set("language", String(typeof bootLanguage === "number" ? bootLanguage : 1));
     let stopRetry: (() => void) | undefined;
     function signIn() {
       setExpired(true);
@@ -83,7 +85,8 @@ export function GameView({ rom, hero, language, setLanguage, exit }: Props) {
     let closed = false;
     let opening: Opening | undefined;
     const skipKeys = openingKeys();
-    const game = play(canvas, rom, url.href, (m) => {
+    const translation = typeof bootLanguage === "string" ? bootLanguage.slice(5) : null;
+    const game = play(canvas, rom, url.href, translation, (m) => {
       if (closed) return;
       if (m.type === "portrait") {
         remember(`portrait:${hero}`, m.url);
@@ -263,6 +266,7 @@ export function GameView({ rom, hero, language, setLanguage, exit }: Props) {
       {controls && (
         <div ref={panel}>
           <Controls
+            files={files}
             language={language}
             setLanguage={setLanguage}
             classic={classic}
