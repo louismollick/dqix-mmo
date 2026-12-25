@@ -4,7 +4,7 @@
 enum { Enum_0209dbac_9196 = 0x23EC };
 
 extern "C" void* GetZone3D_02012fe4(void);
-extern "C" int SetScriptRefInt_ov017_021d6134(void*, int);
+extern "C" void SetScriptRefInt_ov017_021d6134(void*, int);
 
 // USA: func_0209dbac
 extern "C" ARM int func_0209dbac(void* arg0) {

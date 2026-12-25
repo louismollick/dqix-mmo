@@ -13,7 +13,7 @@ extern unsigned char data_ov004_02171034;
 extern "C" void* GetMenuObjectList_ov011_021849c8(void*);
 extern "C" void AddMenuTextLabel_ov004_0216afb0(void* menu, int id, int heapId, int windowId,
     int stringId, int x, int y, int fontSize, unsigned char isEnabled);
-extern "C" int SetMenuGridFirstColumnCell_ov004_0216b2c8(void* menu, int gridId, int objectId, int row);
+extern "C" void SetMenuGridFirstColumnCell_ov004_0216b2c8(void* menu, int gridId, int objectId, int row);
 
 extern "C" void* FindMenuObjectById_ov023_021f6880(void*, int);
 extern "C" int func_ov023_021f6f10(void* arg0);

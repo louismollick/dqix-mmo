@@ -38,7 +38,7 @@ struct StringList_020727d8 {
 };
 extern "C" void DestroyStringList_020727ec(struct StringList_020727d8* stringList);
 void CleanCacheRange(const void* addr, unsigned int size);
-extern "C" int LoadToMainBG1CharacterData(const void* src, unsigned int offset, unsigned int size);
+extern "C" void LoadToMainBG1CharacterData(const void* src, unsigned int offset, unsigned int size);
 extern "C" void* GetMainBG1ScreenBase(void);
 unsigned long long GetCurrentTimestamp(void);
 

@@ -162,7 +162,7 @@ extern "C" void ResetMusic_0209c20c(Struct_02109bf4_3* manager);
 extern "C" void StopMusic_0209c678(MusicManager_02109bf4_4* manager, int fadeDuration);
 extern "C" int IsLocalWirelessGuest_0202c540(void* wireless);
 extern "C" void RevivePartyMember_02048150(GameObject* gameObject, int hp, int isPartyOrderRebuildAllowed);
-extern "C" int SetMotion_02033b88(Struct_02010604* object, int motion);
+extern "C" void SetMotion_02033b88(Struct_02010604* object, int motion);
 extern "C" int GetProtagonistObjectIndex_020100a8(GameState* gameState);
 extern "C" void func_ov017_021cedf4(int arg0, int arg1, int arg2);
 extern "C" void QueuePartyMemberStatusPacket_ov017_021c9e00(int memberIndex, int updateDeathState, int recalculateStats, int redrawPanels);

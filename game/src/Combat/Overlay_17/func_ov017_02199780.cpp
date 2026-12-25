@@ -21,9 +21,9 @@ extern "C" void ResetTextWindowManager_0205d048(void* windowManager);
 
 extern "C" void ResetGestureMenu_ov017_021996fc(unsigned char* gameResources);
 
-extern "C" int LoadToMainBG1CharacterData(int arg0, int arg1, unsigned int arg2);
+extern "C" void LoadToMainBG1CharacterData(int arg0, int arg1, unsigned int arg2);
 
-extern "C" int SetBG1Control_ov017_02199964(int screenSize, int colorMode, int screenBase, int characterBase, int extPaletteSlot);
+extern "C" void SetBG1Control_ov017_02199964(int screenSize, int colorMode, int screenBase, int characterBase, int extPaletteSlot);
 extern "C" int SetBG1Priority_ov017_02199998(int to);
 extern "C" int SetBG2Control_ov017_021999b4(int screenSize, int colorMode, int screenBase, int characterBase);
 extern "C" int SetBG2Priority_ov017_021999e0(int to);

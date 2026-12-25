@@ -22,7 +22,7 @@ extern "C" void SendReturnZone_ov017_021d0d58(void);
 extern "C" int func_02053c6c(unsigned char* arg0);
 extern "C" void* func_0202ae24(void);
 extern "C" int AreAllOutgoingPacketsSent_0205e488(void* packetQueue);
-extern "C" void* SendPartyMemberDetails_ov017_021b0fe0(int memberIndex, int arg1);
+extern "C" void SendPartyMemberDetails_ov017_021b0fe0(int memberIndex, int arg1);
 
 // USA: func_ov017_021b05c4
 extern "C" ARM unsigned char func_ov017_021b05c4(struct Struct_ov017_021b05c4* arg0) {

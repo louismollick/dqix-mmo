@@ -1,7 +1,7 @@
 #include <globaldefs.h>
 
-extern "C" int ShowMenuLayoutText_02080b40(void* menuLayout, int textId);
-extern "C" int HideMenuLayoutText_02080b2c(void* menuLayout, int textId);
+extern "C" void ShowMenuLayoutText_02080b40(void* menuLayout, int textId);
+extern "C" void HideMenuLayoutText_02080b2c(void* menuLayout, int textId);
 extern "C" void SetMenuLayoutTextStringId_0208103c(void* menuLayout, int textId, int stringId);
 extern "C" void SetMenuLayoutTextAlignment_02080798(void* menuLayout, int textId, int alignment);
 struct MenuLayout_02080cc0;

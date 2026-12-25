@@ -6,7 +6,7 @@ extern "C" GameObject* GetPartyMemberBaseByIndex_0200ff1c(GameState* gameState, 
 extern "C" int func_02053c6c(unsigned char* arg0);
 extern "C" void SetCharacterModelFacing_ov023_021e60e0(void* characterModel, unsigned int angle);
 extern "C" void func_ov023_021e616c(char* arg0);
-extern "C" int StartCharacterModelLoad_ov023_021e5974(int characterModel, int memberData, int memberIndex, int arg3, int isReloadForced);
+extern "C" void StartCharacterModelLoad_ov023_021e5974(int characterModel, int memberData, int memberIndex, int arg3, int isReloadForced);
 
 struct Struct_ov023_021fc71c {
     unsigned char unknown_0_0_ : 1;

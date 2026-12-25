@@ -2,7 +2,7 @@
 
 enum { Enum_ov025_021e74d0_12 = 0xc };
 
-extern "C" int func_ov025_021ed11c(void*, int);
+extern "C" void func_ov025_021ed11c(void*, int);
 
 struct Struct_ov025_021ef988_29 {
     char unknown_0_[Enum_ov025_021e74d0_12];

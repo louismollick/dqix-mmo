@@ -25,10 +25,10 @@ void FreeVRAMStagingMemory(const void* allocation)
     g_stagingManagerInstance.FreeStagingSpaceAllocation(allocation);
 }
 
-void StageMemoryToVRAM(VRAMSubregion subregion, const void* data, unsigned int offset,
+int StageMemoryToVRAM(VRAMSubregion subregion, const void* data, unsigned int offset,
     unsigned int length, bool highPriority, bool allocateStagingSpace)
 {
-    g_stagingManagerInstance.Stage(subregion, data, offset, length, highPriority, allocateStagingSpace);
+    return g_stagingManagerInstance.Stage(subregion, data, offset, length, highPriority, allocateStagingSpace);
 }
 
 int StageTexFilePaletteData(volatile Nitro3DTextureSet* texture, bool highPriority)

@@ -2,7 +2,7 @@
 #include <globaldefs.h>
 
 extern "C" void* GetMessageWindow_020421a0();
-extern "C" unsigned int SetScriptRefInt_ov011_02184c68(unsigned int, unsigned int);
+extern "C" void SetScriptRefInt_ov011_02184c68(unsigned int, unsigned int);
 
 // USA: func_ov011_02187480
 extern "C" ARM int func_ov011_02187480(unsigned int arg0) {

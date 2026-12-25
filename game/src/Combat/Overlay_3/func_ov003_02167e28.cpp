@@ -14,8 +14,8 @@ extern "C" char* FindMenuLayoutTextStringIdString_02081010(void* menuLayout, int
 extern "C" int func_020420e8(const char* arg0, int arg1);
 extern "C" void GetMenuLayoutTextOffset_02080828(void* menuLayout, int textId, short* outX, short* outY);
 extern "C" void SetMenuLayoutTextOffset_02080854(void* menuLayout, int textId, int x, int y);
-extern "C" int HideMenuLayoutText_02080b2c(void* menuLayout, int textId);
-extern "C" int ShowMenuLayoutText_02080b40(void* menuLayout, int textId);
+extern "C" void HideMenuLayoutText_02080b2c(void* menuLayout, int textId);
+extern "C" void ShowMenuLayoutText_02080b40(void* menuLayout, int textId);
 extern "C" void SetMenuLayoutTextColor_02080cc0(struct MenuLayout_02080cc0* menuLayout, int textId, int color);
 
 struct Struct_ov003_02167e28 {

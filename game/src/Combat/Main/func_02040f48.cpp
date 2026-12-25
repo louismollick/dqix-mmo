@@ -10,7 +10,7 @@ struct Struct_020409b0 {
     void* pSprite_14_;
     void* pModelObject_18_;
 };
-extern "C" int StartNPCMoveToPosition_020409b0(struct Struct_020409b0* npc, int targetPosition);
+extern "C" void StartNPCMoveToPosition_020409b0(struct Struct_020409b0* npc, int targetPosition);
 
 struct Struct_020e7a20 {
     Vector3i unknown_0_[4];

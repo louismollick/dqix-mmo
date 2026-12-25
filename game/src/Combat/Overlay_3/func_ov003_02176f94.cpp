@@ -36,7 +36,7 @@ struct MenuLayout_02080cc0;
 extern "C" void SetMenuLayoutTextColor_02080cc0(struct MenuLayout_02080cc0 *menuLayout, int textId, int color);
 struct MenuLayout_02080fa8;
 extern "C" void SetMenuLayoutTextValue_02080fa8(struct MenuLayout_02080fa8 *menuLayout, int textId, int value);
-extern "C" int HideMenuLayoutText_02080b2c(void *menuLayout, int textId);
+extern "C" void HideMenuLayoutText_02080b2c(void *menuLayout, int textId);
 extern "C" void HideMenuLayoutWindowTexts_02080b54(void *menuLayout, int windowId);
 extern "C" void HideMenuLayoutWindow_02080c04(struct MenuLayout_0207fdcc_2 *menuLayout, int windowId);
 extern "C" short CountItemInBags_02086bf4(char *party, int itemId);

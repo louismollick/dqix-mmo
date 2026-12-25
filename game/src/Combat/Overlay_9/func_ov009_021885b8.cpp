@@ -3,7 +3,7 @@
 #include <globaldefs.h>
 #include "Resource/CharacterCreationUI.h"
 
-extern "C" int StartCharacterModelLoad_ov023_021e5974(void*, void*, int, int, int);
+extern "C" void StartCharacterModelLoad_ov023_021e5974(void*, void*, int, int, int);
 
 struct Struct_ov009_02184a18;
 struct Struct_ov009_021885b8 {

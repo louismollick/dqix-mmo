@@ -9,7 +9,7 @@ extern "C" void* GetZone3D_02012fe4(void);
 extern "C" void* func_0202ae24(void);
 struct Struct_0205e7d0;
 extern "C" int func_0205e7d0(struct Struct_0205e7d0* arg0);
-extern "C" int func_ov017_021d3d40(void* arg0, int arg1, int arg2, unsigned char arg3, int arg4);
+extern "C" void func_ov017_021d3d40(void* arg0, int arg1, int arg2, unsigned char arg3, int arg4);
 
 struct Struct_020dbcc4 {
     unsigned char unknown_0_[1];

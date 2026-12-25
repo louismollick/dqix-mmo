@@ -1,6 +1,6 @@
 #include <globaldefs.h>
 
-int FreeVRAMStagingMemory(void const*);
+void FreeVRAMStagingMemory(void const*);
 
 struct Struct_ov017_021a5ad0 {
 	unsigned char unknown_0_[0x14];

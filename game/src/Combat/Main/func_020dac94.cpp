@@ -11,7 +11,7 @@ extern "C" void ReleaseFileTablesForSpace_020a0cc4(unsigned int);
 extern "C" void LoadFileTables_020a0c0c(void);
 extern "C" int func_ov003_0217ce3c(void*);
 extern "C" int IsLocalWirelessHostDisconnected_ov017_021959b4(void);
-extern "C" int func_ov003_0217daf0(void*);
+extern "C" void func_ov003_0217daf0(void*);
 extern "C" void func_ov003_0217cd24(void*, void*);
 extern "C" void EndRoomSelectTask_020dae08(void*);
 

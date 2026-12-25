@@ -1,6 +1,6 @@
 #include <globaldefs.h>
 
-extern "C" unsigned int DestroyMessageWindow_02043000(char* window);
+extern "C" void DestroyMessageWindow_02043000(char* window);
 extern "C" char* GetMessageWindow_020421a0();
 
 // USA: DestroyBootSceneMessageWindow_ov020_0218b700

@@ -10,7 +10,7 @@
 
 extern "C" int GetResources_0200fb8c(int* gameState);
 
-extern "C" int SetItemInfoPanelBrightness_ov023_021ddbb8(void* panel, int brightness, int duration);
+extern "C" void SetItemInfoPanelBrightness_ov023_021ddbb8(void* panel, int brightness, int duration);
 struct Struct_ov023_021dd59c;
 extern "C" int IsItemInfoPanelBrightnessTransitionActive_ov023_021ddbf8(struct Struct_ov023_021dd59c* panel);
 extern "C" void SuspendMapDisplay_020dc2bc(void);

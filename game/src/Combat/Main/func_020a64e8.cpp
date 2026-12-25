@@ -3,7 +3,7 @@
 #include "NitroSDK/Cache.h"
 
 void CleanCacheRange(const void* addr, unsigned int size);
-extern "C" int LoadToSubBG1CharacterData(int arg0, int arg1, unsigned int arg2);
+extern "C" void LoadToSubBG1CharacterData(int arg0, int arg1, unsigned int arg2);
 extern "C" unsigned int GetSubBG1ScreenBase(void);
 
 // USA: func_020a64e8

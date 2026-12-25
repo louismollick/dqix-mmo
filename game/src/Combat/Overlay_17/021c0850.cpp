@@ -137,7 +137,7 @@ extern "C" void func_ov008_02184a2c(char*);
 extern "C" int UpdateBattleRecords_ov008_02184754(void* battleRecords);
 extern "C" void RestoreMainBGControl_02074bd0(BGControlSave_02074bd0* save);
 extern "C" void RestoreSubBGControl_02074bf4(BGControlSave_02074bf4* save);
-extern "C" void* DestroyBattleRecords_ov008_021845ac(void* battleRecords);
+extern "C" void DestroyBattleRecords_ov008_021845ac(void* battleRecords);
 extern "C" void StageAllPartyMemberTextures_ov017_0218f79c(void* gameResources);
 extern "C" void LoadFieldIcons_ov017_0219b624(GameResources* gameResources);
 extern "C" int GetMessageWindow_020421a0(void);

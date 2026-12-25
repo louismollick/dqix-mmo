@@ -4,7 +4,7 @@
 extern "C" int GetResources_0200fb8c(int* gameState);
 extern "C" void DrawItemInfoPanelSprites_ov023_021dc520(void* panel);
 extern "C" void DrawItemInfoPanelRecipeFrame_ov023_021dd404(void* panel);
-extern "C" int SetItemInfoPanelBrightness_ov023_021ddbb8(void* panel, int brightness, int duration);
+extern "C" void SetItemInfoPanelBrightness_ov023_021ddbb8(void* panel, int brightness, int duration);
 struct Struct_ov023_021dd59c;
 extern "C" int IsItemInfoPanelBrightnessTransitionActive_ov023_021ddbf8(struct Struct_ov023_021dd59c* panel);
 extern "C" void ReleaseItemInfoPanel_ov023_021dc354(void* panel);

@@ -97,7 +97,7 @@ struct Struct_02048850_2;
 extern "C" void SetEnemyMonsterData_02048850(Struct_02048850*, Struct_02048850_2*);
 extern "C" void CloneEnemyObject_02048588(unsigned char* sourceObject, unsigned char* clone);
 struct Struct_02010604;
-extern "C" int SetMotion_02033b88(Struct_02010604*, int);
+extern "C" void SetMotion_02033b88(Struct_02010604*, int);
 extern "C" void SetCombatantOnBattlefield_02049f28(unsigned char* combatant);
 extern "C" void* GetBattleCamera_ov000_02160f14(void* battleScene);
 extern "C" void ResetBattleCamera_ov000_0216d370(void* camera, int resetRoll, int resetFieldOfView, int resetTurns);

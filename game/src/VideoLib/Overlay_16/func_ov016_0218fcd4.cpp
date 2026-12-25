@@ -2,7 +2,7 @@
 
 
 
-extern "C" int func_020ca4b4(void*, void*, int);
+extern "C" void func_020ca4b4(void*, void*, int);
 
 struct Struct_ov016_0219d1c0_3 {
     unsigned char unknown_0_[0x8];

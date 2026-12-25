@@ -18,7 +18,7 @@ extern "C" void func_ov027_021dcc80(void);
 extern Struct_ov027_021e33e0_12 gMultibootWireless_ov027_021e33e0;
 unsigned int DisableIRQInterrupts();
 unsigned int SetIRQInterruptState(int);
-extern "C" unsigned int func_ov027_021dd55c(int);
+extern "C" void func_ov027_021dd55c(int);
 extern "C" void func_ov027_021db4e0(int arg0);
 extern "C" int func_ov027_021dcc48(void);
 extern "C" int IsMultibootWorkerStarted_ov027_021dd3b0(void);

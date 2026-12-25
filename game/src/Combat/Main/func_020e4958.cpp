@@ -24,7 +24,7 @@ extern Struct_020eea08 gGermanArticleTable_020eea08[];
 extern char data_020f2dcf[];
 
 // USA: func_020e4958
-extern "C" ARM void func_020e4958(char** arg0, int arg1, int arg2, int arg3, int arg4, int arg5) {
+extern "C" ARM char* func_020e4958(char** arg0, int arg1, int arg2, int arg3, int arg4, int arg5) {
     int var0;
     char var1[0x100] = {0};
     var0 = 1 - arg2;
@@ -71,5 +71,5 @@ extern "C" ARM void func_020e4958(char** arg0, int arg1, int arg2, int arg3, int
     ExpandInflectionTags_020e4864(var3, var1, var0, arg3, var2, arg5);
     int var9 = func_020d2ff0(var1);
     memcpy(*arg0, var1, var9);
-    *arg0 += var9;
+    return *arg0 += var9;
 }

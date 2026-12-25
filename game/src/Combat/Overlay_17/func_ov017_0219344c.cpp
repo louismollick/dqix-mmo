@@ -58,7 +58,7 @@ extern "C" int GetCollisionTriangles_02017d90(Struct_ov017_0219344c_3* zone, int
 extern "C" int CollideObjectWithTriangles_ov017_02192b48(Struct_ov017_0219344c_5* packedTriangles, Struct_ov017_0219344c_4* searchBox, int triangleCount, Struct_ov017_0219344c_2* object, int storeWallAttributes, Vector3i* previousPosition, Vector3i* position, int* startHeight, int* highestGroundHeight, int isWallCollisionEnabled, int* isOnGround, int storeAttributes, int blockIndex, int isSnappingToGround);
 extern "C" unsigned char GetOwnPartyLeaderObjectIndex_020100b0(GameState* gameState);
 extern "C" void EnablePlayerControl_020397c0(void* object);
-extern "C" int SetMotion_02033b88(Struct_02010604* object, int motion);
+extern "C" void SetMotion_02033b88(Struct_02010604* object, int motion);
 extern "C" void DisablePlayerControl_020397cc(Struct_02018300_3* object, int standStill);
 extern "C" void StopGesture_020531f0(GameObject* gameObject);
 extern "C" unsigned char* GetChest_020177a8(unsigned char* zone, int index);

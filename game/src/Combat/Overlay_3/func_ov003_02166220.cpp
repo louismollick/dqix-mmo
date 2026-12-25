@@ -13,15 +13,14 @@ struct PattyMember_0201099c_16;
 struct Struct_ov003_0215f56c_3;
 struct Struct_ov003_02165c9c_5;
 
-extern "C" int HideMenuLayoutWindowTexts_02080b54(void* menuLayout, int windowId);
+extern "C" void HideMenuLayoutWindowTexts_02080b54(void* menuLayout, int windowId);
 extern "C" void* GetParty_02010828(GameState*);
 extern "C" void func_ov003_02166164(Struct_ov003_02165c9c_5*, int, int);
 extern "C" void func_02042764(void* arg0, void* arg1, int arg2);
 extern "C" int GetPattyMemberVocation_020865b0(PattyMember_0201099c_16*);
 extern "C" int func_ov003_0215f56c(Struct_ov003_0215f56c_3*);
-extern "C" int ShowMenuLayoutText_02080b40(void* menuLayout, int textId);
+extern "C" void ShowMenuLayoutText_02080b40(void* menuLayout, int textId);
 extern "C" void SetMenuLayoutTextColor_02080cc0(struct MenuLayout_02080cc0* menuLayout, int textId, int color);
-extern "C" int ShowMenuLayoutText_02080b40(void*, int);
 extern "C" void SetMenuLayoutTextString_02080f8c(MenuLayout_02080f8c*, int, int);
 extern "C" void SetMenuLayoutTextStringById_02080fe0(void*, int, int);
 extern "C" void SetMenuLayoutTextValue_02080fa8(struct MenuLayout_02080fa8*, int, int);

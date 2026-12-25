@@ -1,7 +1,7 @@
 #include <globaldefs.h>
 
 struct MenuLayout_02080fa8;
-extern "C" int ShowMenuLayoutText_02080b40(void* menuLayout, int textId);
+extern "C" void ShowMenuLayoutText_02080b40(void* menuLayout, int textId);
 extern "C" void SetMenuLayoutTextValue_02080fa8(struct MenuLayout_02080fa8* menuLayout, int textId, int value);
 
 // USA: ShowPartyPlanningPageNumber_ov003_0215f5e8

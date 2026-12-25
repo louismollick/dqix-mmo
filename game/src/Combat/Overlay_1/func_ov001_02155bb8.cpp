@@ -1,7 +1,7 @@
 #include <globaldefs.h>
 #include "Filesystem/BackgroundLoader.h"
 
-extern "C" int SetupEventActors_ov001_021539d8(void* eventTask);
+extern "C" void SetupEventActors_ov001_021539d8(void* eventTask);
 extern "C" void func_ov001_02154c64(void* arg0);
 extern "C" int StartEventScriptEntry_ov001_02153948(unsigned short entryId);
 

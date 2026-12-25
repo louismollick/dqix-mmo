@@ -11,9 +11,9 @@ struct MenuLayout_02080fa8;
 struct MenuLayout_02081198;
 struct MenuLayout_02081164;
 
-extern "C" int HideMenuLayoutWindowTexts_02080b54(void* menuLayout, int windowId);
-extern "C" int HideMenuLayoutText_02080b2c(void* menuLayout, int textId);
-extern "C" int ShowMenuLayoutText_02080b40(void* menuLayout, int textId);
+extern "C" void HideMenuLayoutWindowTexts_02080b54(void* menuLayout, int windowId);
+extern "C" void HideMenuLayoutText_02080b2c(void* menuLayout, int textId);
+extern "C" void ShowMenuLayoutText_02080b40(void* menuLayout, int textId);
 extern "C" void SetMenuLayoutTextColor_02080cc0(struct MenuLayout_02080cc0* menuLayout, int textId, int color);
 extern "C" int GetPartyMemberHPColor_020dcc98(int partyMemberIndex);
 extern "C" int* func_02053c6c(unsigned char* arg0);

@@ -6,7 +6,7 @@
 
 
 class AllocatorUnion;
-extern "C" int func_02012da4(AllocatorUnion*, void*);
+extern "C" void func_02012da4(AllocatorUnion*, void*);
 extern "C" void* AllocateRoundedSize_02012d88(AllocatorUnion* allocator, unsigned int size);
 
 extern AllocatorUnion gMainHeap_02114e20;

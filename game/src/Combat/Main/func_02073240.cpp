@@ -4,7 +4,7 @@
 #include "Resource/GameResources.h"
 
 extern "C" void ApplyPartyMemberPartColors_020730e0(int memberIndex, int partIndex);
-extern "C" int TintPartyMemberPalettes_ov017_0218fcf8(int gameResources, int memberIndex, int color);
+extern "C" void TintPartyMemberPalettes_ov017_0218fcf8(int gameResources, int memberIndex, int color);
 
 extern short data_020e8846[];
 

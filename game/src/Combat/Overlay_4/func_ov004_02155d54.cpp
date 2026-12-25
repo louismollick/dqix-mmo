@@ -26,7 +26,7 @@ extern "C" int GetMenuTextLabelStringId_ov023_021f6378(void* menu, int id);
 extern "C" void* FindMenuObjectString_ov023_021f63ac(void* menu, int objectId, int stringId);
 extern "C" void SetMenuTextLabelStringId_ov023_021f645c(void* menu, int id, unsigned short stringId, int colorIndex);
 extern "C" void SetMenuNumberLabelValue_ov023_021f64a8(void* menu, int id, unsigned short value, int colorIndex);
-extern "C" int func_ov023_021f6680(void* arg0, int arg1);
+extern "C" void func_ov023_021f6680(void* arg0, int arg1);
 
 // USA: func_ov004_02155d54
 extern "C" ARM int func_ov004_02155d54(void* arg0) {

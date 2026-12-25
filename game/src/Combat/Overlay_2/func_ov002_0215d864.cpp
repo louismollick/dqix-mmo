@@ -5,7 +5,7 @@ extern "C" void GetMenuWindowRect_ov002_02157030(void *menu, int windowId, short
 extern "C" void SetNextTextWindow_ov002_0215be00(void *menu, int windowId, int x, int y);
 extern "C" void BuildImportantItemsWindowText_ov002_0215d950(void *menu, void *buffer, int hasFrame);
 #define RG(u, j) (u)
-extern "C" int OpenTextWindow_0205d304(void *windowManager, void *text, int arg2, int isVerticallyCentered, int hasPageArrows, int isSizedToText, int margins, int font);
+extern "C" void OpenTextWindow_0205d304(void *windowManager, void *text, int arg2, int isVerticallyCentered, int hasPageArrows, int isSizedToText, int margins, int font);
 
 struct Struct_ov002_0215d864 {
     char unknown_0_[RG(0xbd0, 0xa98)];
@@ -21,7 +21,7 @@ struct Struct_ov002_0215d864_3 {
 };
 
 // USA: func_ov002_0215d864
-extern "C" ARM int func_ov002_0215d864(char *arg0) {
+extern "C" ARM void func_ov002_0215d864(char *arg0) {
     struct Struct_ov002_0215d864_3 *var0 = (struct Struct_ov002_0215d864_3 *) (arg0 + RG(0x2c8 + 0xc00, 0xe20)) + 1;
     var0--;
     int var1 = 0;
@@ -36,5 +36,5 @@ extern "C" ARM int func_ov002_0215d864(char *arg0) {
     memset(((struct Struct_ov002_0215d864 *) (arg0 + 0x1000))->unknown_bd0_, 0, RG(0x960, 0x800));
     BuildImportantItemsWindowText_ov002_0215d950(arg0, ((struct Struct_ov002_0215d864 *) (arg0 + 0x1000))->unknown_bd0_, 0);
 
-    return OpenTextWindow_0205d304(arg0 + 0xec8, ((struct Struct_ov002_0215d864 *) (arg0 + 0x1000))->unknown_bd0_, 0, 0, var1, 1, 0, 0);
+    OpenTextWindow_0205d304(arg0 + 0xec8, ((struct Struct_ov002_0215d864 *) (arg0 + 0x1000))->unknown_bd0_, 0, 0, var1, 1, 0, 0);
 }

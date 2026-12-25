@@ -23,7 +23,7 @@ struct Struct_0203d028_2 {
 extern "C" void* func_0202ae18(void);
 extern "C" void* func_0205ec34(void);
 extern "C" void AdvanceStoryRecord_020703c8(int storyRecordIndex, int chapter, int step, int subStep);
-extern "C" void* ResetEventTask_ov017_021baedc(void* node, int isRestart);
+extern "C" void ResetEventTask_ov017_021baedc(void* node, int isRestart);
 
 struct QueueNode_0201bdac;
 struct Queue_0201bdac_2;

@@ -44,7 +44,7 @@ extern "C" int func_0202ec84(void*, Struct_02015ef4*, int*, int*);
 extern "C" void* func_0205ec34();
 extern "C" int IsQueueEmpty_02046b08(void**);
 extern "C" int func_0206dfb0(int, unsigned char*, int);
-extern "C" int SetMotion_02033b88(Struct_02010604*, int);
+extern "C" void SetMotion_02033b88(Struct_02010604*, int);
 extern "C" void func_ov017_021a93f0(GameResources*, int, int);
 
 enum { Enum_020a75ec_10100 = 0x2774, Enum_020a75ec_10112 = 0x2780 };

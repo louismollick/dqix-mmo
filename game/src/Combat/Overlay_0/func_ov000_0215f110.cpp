@@ -2,7 +2,7 @@
 #include "Resource/ActionDataTables.h"
 #include "GameState/GameState.h"
 
-extern "C" int ApplyStanceAction_ov000_021537b8(char* battle, short combatantIndex, void* action);
+extern "C" void ApplyStanceAction_ov000_021537b8(char* battle, short combatantIndex, void* action);
 
 extern "C" int IsConfused_ov000_021543f4(GameObject* combatant);
 extern "C" void* FindActionData_02079e2c(char* actionTables, int actionId);

@@ -4,8 +4,8 @@ enum { Enum_0203bdb0_4 = 4 };
 
 #include "NitroSDK/DMA.h"
 
-extern "C" int LoadToMainOAM(int arg0, int arg1, unsigned int arg2);
-extern "C" int LoadToSubOAM(int arg0, int arg1, unsigned int arg2);
+extern "C" void LoadToMainOAM(int arg0, int arg1, unsigned int arg2);
+extern "C" void LoadToSubOAM(int arg0, int arg1, unsigned int arg2);
 
 extern int gOAMBuffer_021052b4;
 extern int gSubOAMBuffer_021056b4;

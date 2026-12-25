@@ -304,7 +304,7 @@ extern "C" void InitActionTarget_ov000_0215fef0(Struct_ov000_0215fef0*);
 extern "C" short func_ov000_02154c68(void* arg0, int arg1, struct Struct_ov024_021eaa50_2* arg2);
 extern "C" int RedirectToCoveringAlly_ov024_021e9b74(struct Struct_ov024_021ea4d0* actionRunner, int actorIndex, short* targetIndex, struct Struct_ov024_021eaa50_2* action);
 extern "C" int RedirectOrCounterAction_ov024_021e9f68(struct Struct_ov024_021ea4d0* actionRunner, short* actorIndex, short* targetIndex, struct Struct_ov024_021eaa50_2* action, unsigned char* isReflected);
-extern "C" int func_ov024_021ea584(struct Struct_ov024_021ea4d0* arg0, int arg1, int arg2, struct Struct_ov024_021eaa50_2* arg3);
+extern "C" void func_ov024_021ea584(struct Struct_ov024_021ea4d0* arg0, int arg1, int arg2, struct Struct_ov024_021eaa50_2* arg3);
 extern "C" void func_ov000_0215cd80(void* arg0);
 extern "C" int func_ov000_02156f98(void* arg0, int arg1, struct Struct_ov024_021eaa50_2* arg2);
 extern "C" int func_ov000_02156e30(void* arg0, int arg1, int arg2, struct Struct_ov024_021eaa50_2* arg3);

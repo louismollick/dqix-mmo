@@ -2,9 +2,9 @@
 #include "GameState/GameState.h"
 
 extern "C" int GetResources_0200fb8c(int* gameState);
-extern "C" int SetItemInfoPanelBrightness_ov023_021ddbb8(void* panel, int brightness, int duration);
+extern "C" void SetItemInfoPanelBrightness_ov023_021ddbb8(void* panel, int brightness, int duration);
 extern "C" void RemoveLoadTask_ov023_021db2e4(volatile int* loadTaskId);
-extern "C" int ReleaseItemInfoPanel_ov023_021dc354(void* panel);
+extern "C" void ReleaseItemInfoPanel_ov023_021dc354(void* panel);
 extern "C" void InitItemInfoPanel_ov023_021dc134(void* panel, int itemId, int isEmbedded);
 extern "C" void AllocateItemInfoPanelBuffers_ov023_021dbfd0(void* panel, void* allocator);
 

@@ -32,7 +32,7 @@ struct BattleScene_ov000_02160da0 {
 };
 
 extern "C" int IsPartyMemberInBattle_020a35e0(unsigned char*, unsigned char);
-extern "C" int SetMotion_02033b88(Struct_02010604* object, int motion);
+extern "C" void SetMotion_02033b88(Struct_02010604* object, int motion);
 extern "C" void SetCamera_020100c4(GameState* gameState, int camera);
 extern "C" void ClearGameObjectByIndex_0200fd48(GameState* gameState, int index);
 extern "C" void SetCameraOrbitFromArray_0202e694(void* camera, int* orbit);

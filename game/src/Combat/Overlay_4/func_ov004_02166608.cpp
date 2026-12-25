@@ -1,7 +1,7 @@
 #include <globaldefs.h>
 
 extern "C" void SetMenuTextLabelStringId_ov023_021f645c(void* menu, int id, unsigned short stringId, int colorIndex);
-extern "C" int func_ov023_021f6680(void* arg0, int arg1);
+extern "C" void func_ov023_021f6680(void* arg0, int arg1);
 
 struct Struct_ov004_02166608 {
 	char unknown_0_[0x50];

@@ -1049,7 +1049,7 @@ extern "C" void ApplyCompanionCreationPick_ov009_02188944(CompanionCreationMenu_
 extern "C" int func_ov009_02188ee8(CompanionCreationMenu_ov009_021842a0* arg0);
 extern "C" ARM void SetCompanionCreationStep_ov009_021855dc(unsigned char* menu, int step);
 
-extern "C" int EaseCameraEyeTo_0202ee38(char* camera, int destination, int stepDivisor);
+extern "C" void EaseCameraEyeTo_0202ee38(char* camera, int destination, int stepDivisor);
 extern "C" void EaseCameraTargetTo_0202ee58(char* camera, int destination, int stepDivisor);
 
 extern Vector3fix data_ov009_0218a9c8;

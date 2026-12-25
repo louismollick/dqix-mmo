@@ -11,7 +11,7 @@ struct Struct_020bcbe0 {
     unsigned char unknown_4c_[1];
 };
 
-extern "C" int func_020d1ff0(int arg0, int arg1, int arg2);
+extern "C" void func_020d1ff0(int arg0, int arg1, int arg2);
 
 // USA: func_020bcbe0
 extern "C" ARM void func_020bcbe0(struct Struct_020bcbe0* arg0, void* arg1) {

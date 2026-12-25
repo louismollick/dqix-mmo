@@ -3,7 +3,7 @@
 
 extern "C" float GetScriptValueAsFloat_ov017_021d6110(void*);
 extern "C" int GetScriptValueAsInt_ov017_021d60f4(void*);
-extern "C" void* func_ov001_021591d0(void* arg0, Struct_ov001_02158efc arg1, int arg2);
+extern "C" void func_ov001_021591d0(void* arg0, Struct_ov001_02158efc arg1, int arg2);
 
 struct Struct_ov001_02165880_31 { char unknown_0_[0x24]; void* unknown_24_; };
 extern Struct_ov001_02165880_31 data_ov001_02165880;

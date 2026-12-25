@@ -1,12 +1,12 @@
 #include <globaldefs.h>
 
 struct MenuLayout_0207fcb8;
-extern "C" unsigned int ClearMenuLayoutBGScreenData_0207fcb8(MenuLayout_0207fcb8*);
+extern "C" void ClearMenuLayoutBGScreenData_0207fcb8(MenuLayout_0207fcb8*);
 struct MenuLayout_0207fd44_2;
-extern "C" unsigned int FlushMenuLayoutBGScreenData_0207fd44(MenuLayout_0207fd44_2*);
+extern "C" void FlushMenuLayoutBGScreenData_0207fd44(MenuLayout_0207fd44_2*);
 struct MenuLayout_0207fd00;
-extern "C" unsigned int DrawMenuLayoutWindows_0207fd00(MenuLayout_0207fd00*);
-extern "C" unsigned int FillBGUnderMenuLayoutWindows_0207fe80(unsigned int, unsigned int, unsigned int, unsigned int);
+extern "C" void DrawMenuLayoutWindows_0207fd00(MenuLayout_0207fd00*);
+extern "C" void FillBGUnderMenuLayoutWindows_0207fe80(unsigned int, unsigned int, unsigned int, unsigned int);
 extern "C" void func_ov014_02186e2c(unsigned int);
 
 // USA: RedrawDefeatedMonsterList_ov014_02186d7c

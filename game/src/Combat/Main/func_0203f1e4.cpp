@@ -2,7 +2,7 @@
 
 struct Struct_0203f0fc;
 extern "C" ARM int FindNPCSpriteAnimation_0203f0fc(struct Struct_0203f0fc* sprite, const char* animationName);
-extern "C" int SetNPCSpriteAnimation_0203f138(struct Struct_0203f0fc* sprite, int animationIndex);
+extern "C" void SetNPCSpriteAnimation_0203f138(struct Struct_0203f0fc* sprite, int animationIndex);
 
 struct Struct_0203ca24_2 {
     char unknown_0_[0x28];

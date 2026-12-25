@@ -7,7 +7,7 @@ extern "C" void ShowMenuLayoutWindow_02080c20(struct MenuLayout_0207fdcc_2* menu
 extern "C" void SetMenuLayoutWindowPalette_02080c68(void* menuLayout, int windowId, int palette);
 struct MenuLayout_02080fa8;
 extern "C" void SetMenuLayoutTextValue_02080fa8(struct MenuLayout_02080fa8* menuLayout, int textId, int value);
-extern "C" int HideMenuLayoutText_02080b2c(void* menuLayout, int textId);
+extern "C" void HideMenuLayoutText_02080b2c(void* menuLayout, int textId);
 extern "C" void OpenMenuLayoutWindow_020813ec(void* menuLayout, int windowId);
 
 // USA: func_ov003_02177208

@@ -5,7 +5,7 @@
 extern "C" int GetMessageWindow_020421a0(void);
 extern "C" void WaitForVBlank_020c9820(void);
 extern "C" void func_02023218(void* arg0, void* arg1, int arg2);
-extern "C" int LoadToSubObjVRAM(void* buf, int a1, int a2);
+extern "C" void LoadToSubObjVRAM(void* buf, int a1, int a2);
 
 // USA: func_020233b8
 extern "C" ARM int func_020233b8(void* arg0, int arg1)

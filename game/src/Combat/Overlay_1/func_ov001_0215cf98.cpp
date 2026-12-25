@@ -3,8 +3,8 @@
 #include "Resource/GameResources.h"
 
 extern "C" int GetScriptValueAsInt_ov017_021d60f4(void*);
-extern "C" int TintPartyMemberPalettes_ov017_0218fcf8(int gameResources, int memberIndex, int color);
-extern "C" int func_ov017_0218f92c(int arg0, int arg1, int arg2);
+extern "C" void TintPartyMemberPalettes_ov017_0218fcf8(int gameResources, int memberIndex, int color);
+extern "C" void func_ov017_0218f92c(int arg0, int arg1, int arg2);
 
 struct Struct_ov001_02165880_15 { int unknown_0_; unsigned char* unknown_4_; };
 extern Struct_ov001_02165880_15 data_ov001_02165880;

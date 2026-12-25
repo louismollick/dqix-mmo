@@ -30,7 +30,7 @@ extern "C" void SetMenuLayoutWindowTextsUnselectable_02080608(void *menuLayout, 
 extern "C" unsigned char GetEquipmentMenuBagCategory_0207ca94(int categoryIndex);
 extern "C" int CountUsedEquipmentBagSlots_0207c638(void *bag, unsigned int category);
 extern "C" int GetNthEquipmentBagItemId_0207c6b8(unsigned char *bag, unsigned int category, int itemIndex);
-extern "C" int ShowMenuLayoutText_02080b40(void *menuLayout, int textId);
+extern "C" void ShowMenuLayoutText_02080b40(void *menuLayout, int textId);
 extern "C" int FindMenuLayoutTextStringIdString_02081010(void *menuLayout, int textId);
 struct MenuLayout_02080f8c;
 extern "C" void SetMenuLayoutTextString_02080f8c(struct MenuLayout_02080f8c *menuLayout, int textId, int text);

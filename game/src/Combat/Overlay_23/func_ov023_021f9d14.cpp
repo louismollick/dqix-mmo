@@ -11,10 +11,10 @@ struct Struct_ov023_021f9d14 {
 
 struct MenuGrid_ov004_021549e4_5;
 extern "C" void SetMenuGridCursorIndex_ov023_021f9bdc(struct MenuGrid_ov004_021549e4_5* grid, int index);
-extern "C" int MoveMenuCursorToSelection_ov023_021f98e0(void* grid, void* menu);
+extern "C" void MoveMenuCursorToSelection_ov023_021f98e0(void* grid, void* menu);
 
 // USA: MoveMenuGridCursorToFilledCell_ov023_021f9d14
-extern "C" ARM int MoveMenuGridCursorToFilledCell_ov023_021f9d14(struct Struct_ov023_021f9d14* grid, void* menu) {
+extern "C" ARM void MoveMenuGridCursorToFilledCell_ov023_021f9d14(struct Struct_ov023_021f9d14* grid, void* menu) {
     int column = grid->cursorColumn_2a_;
     int row = grid->cursorRow_28_;
     int columnCount = grid->columnCount_26_;
@@ -32,5 +32,5 @@ extern "C" ARM int MoveMenuGridCursorToFilledCell_ov023_021f9d14(struct Struct_o
     index = row * columnCount + column;
     if (grid->pCells_20_[index] == 0) index = 0;
     SetMenuGridCursorIndex_ov023_021f9bdc((struct MenuGrid_ov004_021549e4_5*)grid, (unsigned short)index);
-    return MoveMenuCursorToSelection_ov023_021f98e0(grid, menu);
+    MoveMenuCursorToSelection_ov023_021f98e0(grid, menu);
 }

@@ -121,7 +121,7 @@ extern "C" short GetLatestTargetCombatantIndex_ov000_0215ffa0(void* entry);
 extern "C" int DisplayActionResult_ov025_021d8c30(void* battleScene, void* action, int entryKind, int listOrder, int entryIndex, int resultIndex, int isReplay);
 extern "C" void StopCombatantSidestep_02049ae4(unsigned char* combatant);
 extern "C" int IsCombatantOnBattlefield_02049ee8(unsigned char* combatant);
-extern "C" int SetMotion_02033b88(struct Struct_02010604* object, int motion);
+extern "C" void SetMotion_02033b88(struct Struct_02010604* object, int motion);
 extern "C" void* GetMessageWindow_020421a0(void);
 extern "C" void CloseMessageWindow_02043124(void* window);
 extern "C" struct Struct_0203a588_2* GetBattleNumberPopups_02039e70(void);

@@ -11,7 +11,7 @@ extern "C" void SetMenuNumberLabelValue_ov023_021f64a8(void* menu, int id, int v
 extern "C" void* GetMenuObjectList_ov011_021849c8(void*);
 extern "C" void* FindMenuObjectById_ov023_021f6880(void*, int);
 extern "C" int func_ov023_021f6f10(void* arg0);
-extern "C" int RedrawMenuWindow_ov023_021f809c(void*, void*);
+extern "C" void RedrawMenuWindow_ov023_021f809c(void*, void*);
 
 // USA: func_ov004_02154b7c
 extern "C" ARM int func_ov004_02154b7c(void* arg0) {

@@ -3,7 +3,7 @@
 #include "NitroSDK/Cache.h"
 
 extern "C" void* GetPartyMemberColorPalettes_020a6084(void);
-extern "C" int LoadToMainObjStandardPalette(int arg0, int arg1, unsigned int arg2);
+extern "C" void LoadToMainObjStandardPalette(int arg0, int arg1, unsigned int arg2);
 
 // USA: LoadColorPreviewPalette_ov002_0215af64
 extern "C" ARM void LoadColorPreviewPalette_ov002_0215af64(char* menu) {

@@ -51,7 +51,7 @@ struct TextWindowManager_0205d2bc;
 extern "C" void CopyTextWindowManagerBGScreenDataToVRAM_0205d2bc(struct TextWindowManager_0205d2bc*);
 extern "C" void ResetTextWindowManager_0205d048(void*);
 
-extern "C" int LoadToMainBG1CharacterData(const void*, int, unsigned int);
+extern "C" void LoadToMainBG1CharacterData(const void*, int, unsigned int);
 
 // USA: DestroySkillPointAllocationWindows_ov013_021846a0
 extern "C" ARM void DestroySkillPointAllocationWindows_ov013_021846a0(Struct_ov013_021846a0_2* allocationWindows) {

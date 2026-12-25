@@ -6,7 +6,7 @@ extern char* gWardrobeCompletion_ov004_021707c0; // pointer to struct with field
 extern "C" void* GetMenuObjectList_ov011_021849c8(void*);
 extern "C" void* FindMenuObjectById_ov023_021f6880(void*, int);
 extern "C" void MoveMenuObjectToEmptyTextLabel_ov004_021536e0(void*, int, int);
-extern "C" int RedrawMenuWindow_ov023_021f809c(void*, void*);
+extern "C" void RedrawMenuWindow_ov023_021f809c(void*, void*);
 extern "C" int func_ov023_021f6f10(void* arg0);
 #define NODE_KIND_CALL func_ov023_021f6f10
 

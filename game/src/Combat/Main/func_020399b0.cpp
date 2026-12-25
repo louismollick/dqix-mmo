@@ -13,7 +13,7 @@ extern "C" void SetFacingInstantly_02033874(Struct_02033834*, int);
 extern "C" void* GetZoneEntry_0200fd0c(GameState*);
 extern "C" void* GetZone3D_02012fe4();
 extern "C" void ResetFollowTrail_02039d24(unsigned char*);
-extern "C" int SetMotion_02033b88(Struct_02010604*, int);
+extern "C" void SetMotion_02033b88(Struct_02010604*, int);
 extern "C" void SendStopLadderAction_ov017_021d440c(int);
 int fix32cos(int);
 int fix32sin(int);

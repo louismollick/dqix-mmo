@@ -64,7 +64,7 @@ struct SafeAllocator;
 extern "C" void ResetScriptAllocators_ov001_0215aa14(SafeAllocator*);
 extern "C" void* GetZone3D_02012fe4(void);
 extern "C" void* func_0202ae18(void);
-extern "C" ARM int EndEventTask_ov017_021bb27c(Struct_ov017_021bbc10* eventTask);
+extern "C" ARM void EndEventTask_ov017_021bb27c(Struct_ov017_021bbc10* eventTask);
 
 extern "C" int IsTypeInQueue_02046b60(Queue_02038598_5* queue, int type);
 extern "C" int IsQueueEmpty_02046b08(void** queue);

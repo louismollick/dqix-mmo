@@ -5,7 +5,7 @@
 extern "C" void* GetWirelessDriver_020d41d8(void);
 extern "C" int CheckWirelessDriverStarted_020d41e8(void);
 extern "C" void InvalidateDataCacheRange(const void* addr, unsigned int size);
-extern "C" int func_020ca4b4(void*, void*, int);
+extern "C" void func_020ca4b4(void*, void*, int);
 
 struct Struct_020d4848 {
     unsigned char unknown_0_[4];

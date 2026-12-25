@@ -24,7 +24,7 @@ extern "C" int func_020d2ff0(const char*);
 extern "C" void func_02098f70(int*, void*, int, int);
 extern "C" void func_02046608(int, int, const char*, char*, int, int, unsigned char);
 extern "C" void __clear(void*, int);
-extern "C" int func_02042764(const char*, char*, int);
+extern "C" void func_02042764(const char*, char*, int);
 
 // USA: RunWriteProfileTextCommand_02099004
 extern "C" ARM int RunWriteProfileTextCommand_02099004(Script::Parameter* params, int numParams) {

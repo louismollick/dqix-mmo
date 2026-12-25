@@ -5,7 +5,7 @@ struct BlockedContextList;
 void BlockCurrentContext(struct BlockedContextList* p);
 
 struct Mutex;
-void* LockMutex(Mutex*);
+void LockMutex(Mutex*);
 extern "C" void func_020bf79c(void* arg0);
 
 extern "C" ARM SignedAllocatorHeader* func_020bf3c8(SignedAllocatorList* arg0);

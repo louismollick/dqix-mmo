@@ -2,7 +2,7 @@
 #include "GameState/GameState.h"
 #include "Resource/GameResources.h"
 
-extern "C" int TintPartyMemberPalettes_ov017_0218fcf8(int gameResources, int memberIndex, int color);
+extern "C" void TintPartyMemberPalettes_ov017_0218fcf8(int gameResources, int memberIndex, int color);
 
 // USA: func_ov017_021bdb78
 extern "C" ARM void func_ov017_021bdb78(int arg0) {

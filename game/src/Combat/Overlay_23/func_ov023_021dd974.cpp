@@ -15,7 +15,7 @@ extern "C" void func_ov023_021ddae4(void* arg0);
 extern "C" void DrawItemInfoPanelSprites_ov023_021dc520(void* panel);
 extern "C" void DrawItemInfoPanelRecipeFrame_ov023_021dd404(void* panel);
 extern "C" int GetResources_0200fb8c(int* gameState);
-extern "C" int SetItemInfoPanelBrightness_ov023_021ddbb8(void* panel, int brightness, int duration);
+extern "C" void SetItemInfoPanelBrightness_ov023_021ddbb8(void* panel, int brightness, int duration);
 
 // USA: func_ov023_021dd974
 extern "C" ARM void func_ov023_021dd974(void* arg0) {

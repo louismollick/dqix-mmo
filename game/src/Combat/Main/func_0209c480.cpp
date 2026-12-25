@@ -3,7 +3,7 @@
 extern "C" int func_0209c0f4(int arg0, int arg1);
 extern "C" void RestoreInitialSoundHeapState_0203aa44(void* manager);
 extern "C" int SaveSoundHeapState_0203aa64(void* manager);
-extern "C" void* func_020bc068(void* arg0, int);
+extern "C" void func_020bc068(void* arg0, int);
 extern "C" void RestoreSoundHeapState_0203aa80(void* manager, int heapState);
 extern "C" int LoadSequence_0203aaf8(void* manager, void* sequenceIndex, int* heapState);
 struct MusicManager_0203aba8;

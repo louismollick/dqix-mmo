@@ -22,7 +22,7 @@ extern "C" void CopyTextWindowManagerBGScreenDataToVRAM_0205d2bc(struct TextWind
 
 extern "C" void ResetTextWindowManager_0205d048(void* windowManager);
 
-extern "C" int LoadToMainBG1CharacterData(int arg0, int arg1, unsigned int arg2);
+extern "C" void LoadToMainBG1CharacterData(int arg0, int arg1, unsigned int arg2);
 
 // USA: CloseGuestList_ov003_021700dc
 extern "C" ARM void CloseGuestList_ov003_021700dc(void* guestList) {

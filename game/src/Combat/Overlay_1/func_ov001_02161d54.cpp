@@ -9,7 +9,7 @@ struct Struct_ov001_02161d54 {
     unsigned char unknown_49c_0_ : 1;
 };
 
-extern "C" int SetScriptRefInt_ov017_021d6134(void* value, int number);
+extern "C" void SetScriptRefInt_ov017_021d6134(void* value, int number);
 
 // USA: func_ov001_02161d54
 extern "C" ARM int func_ov001_02161d54(void* arg0) {

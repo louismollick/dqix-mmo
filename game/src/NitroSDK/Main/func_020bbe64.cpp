@@ -1,6 +1,6 @@
 #include <globaldefs.h>
 
-extern "C" int func_020d1fd0(int arg0, int arg1);
+extern "C" void func_020d1fd0(int arg0, int arg1);
 
 struct Struct_0210f3c0 { unsigned int unknown_0_; unsigned int unknown_4_; unsigned int unknown_8_; };
 extern Struct_0210f3c0 gSoundResourceMasks_0210f3c0;

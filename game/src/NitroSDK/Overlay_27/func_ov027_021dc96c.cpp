@@ -1,6 +1,6 @@
 #include <globaldefs.h>
 
-extern "C" unsigned int func_ov027_021dcee8(unsigned int arg0);
+extern "C" void func_ov027_021dcee8(unsigned int arg0);
 extern "C" int StartWirelessDriver_020d4f7c(int wirelessDriver, int callback, int dmaChannel);
 extern "C" void* SetWirelessNotificationCallback_020d472c(void* callback);
 extern "C" void BeginMultibootWirelessSetup_ov027_021db490(void);

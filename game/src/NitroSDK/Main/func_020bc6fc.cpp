@@ -1,7 +1,7 @@
 #include <globaldefs.h>
 
-extern "C" int func_020d1e70(int arg0, int arg1);
-extern "C" int QueueStopSoundSlotCommand_020d1de8(int slotIndex);
+extern "C" void func_020d1e70(int arg0, int arg1);
+extern "C" void QueueStopSoundSlotCommand_020d1de8(int slotIndex);
 extern "C" void ReleaseSoundSlot_020bc79c(void*);
 
 struct Struct_020bc2f0_2 {

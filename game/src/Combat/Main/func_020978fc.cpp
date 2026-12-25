@@ -6,7 +6,7 @@ struct Struct_0201c1c8;
 struct Struct_020978fc;
 extern "C" void DisableAndSaveVRAMBanks_02097bc4(struct Struct_020978fc* bankSwitch, int engineMask);
 
-extern "C" int SwitchVRAMBanks_02097c18(void* bankSwitch, int engineMask, int textureImageBanks, int texturePaletteBanks, int mainBGBanks, int mainOBJBanks, int subBGBanks, int subOBJBanks);
+extern "C" void SwitchVRAMBanks_02097c18(void* bankSwitch, int engineMask, int textureImageBanks, int texturePaletteBanks, int mainBGBanks, int mainOBJBanks, int subBGBanks, int subOBJBanks);
 
 struct Struct_021098e0 {
     unsigned char* pLayoutId_0_;

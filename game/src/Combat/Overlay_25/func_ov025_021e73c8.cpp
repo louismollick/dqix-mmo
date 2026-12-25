@@ -7,7 +7,7 @@ struct Struct_ov001_0215cdf8;
 
 extern "C" int CollectObjectIndicesBySelector_ov000_021820bc(void* battle, int action, int selector, int indices);
 extern "C" struct ActionActor_ov000_02160094* GetActionActor_ov000_02160094(struct BattleAction_ov000_0215440c_2* action, int index);
-extern "C" int AttachPartyMemberWeapon_ov017_021917f0(int memberIndex, int isHeld);
+extern "C" void AttachPartyMemberWeapon_ov017_021917f0(int memberIndex, int isHeld);
 
 struct Struct_ov025_021e73c8 {
     char unknown_0_[8];

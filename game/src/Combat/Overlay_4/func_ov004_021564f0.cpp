@@ -24,7 +24,7 @@ extern "C" int AppendPositionTag_02041a90(char* buffer, int x, int y);
 extern "C" int AppendText_02042058(char* buffer, const char* text);
 
 extern "C" int func_020420e8(void* arg0, int arg1);
-extern "C" int func_02046608(void* arg0, int arg1, unsigned int arg2, void* arg3, int arg4, int arg5, unsigned char arg6);
+extern "C" void func_02046608(void* arg0, int arg1, unsigned int arg2, void* arg3, int arg4, int arg5, unsigned char arg6);
 
 struct Struct_ov004_021707c8 { char unknown_0_[8]; short* pAccoladeIds_8_; struct AccoladeTable_020a15bc* pAccoladeTable_c_; };
 extern Struct_ov004_021707c8 data_ov004_021707c8;

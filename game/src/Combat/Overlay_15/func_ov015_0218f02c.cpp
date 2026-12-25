@@ -9,7 +9,7 @@ struct Struct_ov015_0218f02c {
 };
 
 // USA: func_ov015_0218f02c
-extern "C" ARM void func_ov015_0218f02c(struct Struct_ov015_0218f02c* arg0, int arg1, int arg2) {
+extern "C" ARM int func_ov015_0218f02c(struct Struct_ov015_0218f02c* arg0, int arg1, int arg2) {
     arg0->unknown_0_ = arg1;
     switch (arg2) {
         case 0: arg0->modelType_1c_ = 0; break;
@@ -21,5 +21,5 @@ extern "C" ARM void func_ov015_0218f02c(struct Struct_ov015_0218f02c* arg0, int 
         case 6: arg0->modelType_1c_ = 6; break;
         case 7: arg0->modelType_1c_ = 4; break;
     }
-    AllocateViewerModelBuffers_ov015_0218bcb0(arg0);
+    return AllocateViewerModelBuffers_ov015_0218bcb0(arg0);
 }

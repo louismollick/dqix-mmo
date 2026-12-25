@@ -57,7 +57,7 @@ struct Struct_ov016_0218b5c4_3 {
     int unknown_8_;
 };
 
-extern "C" int WriteBrightnessRegister_020c39a0(short* reg, int brightness);
+extern "C" void WriteBrightnessRegister_020c39a0(short* reg, int brightness);
 extern "C" void MapVRAMBanksToMainBG(int v);
 extern "C" void SetMainDisplayAndBGMode_020c391c(int displayMode, int bgMode, int isBG03D);
 extern "C" void ReleaseFileTablesForSpace_020a0cc4(unsigned int);

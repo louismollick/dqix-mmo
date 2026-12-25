@@ -8,7 +8,7 @@ enum { Enum_ov017_0219cdc0_396 = 0x18c };
 extern "C" void* func_0202ae18();
 extern "C" int GetProtagonistObjectIndex_020100a8(GameState*);
 extern "C" void RevivePartyMember_02048150(GameObject*, int, int);
-extern "C" int SetMotion_02033b88(Struct_02010604*, int);
+extern "C" void SetMotion_02033b88(Struct_02010604*, int);
 extern "C" void func_ov017_021cedf4(int, int, int);
 extern "C" void QueuePartyMemberStatusPacket_ov017_021c9e00(int, int, int, int);
 extern "C" void RebuildFieldPartyOrder_ov017_02191108(void*, int, int, int, int);

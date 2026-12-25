@@ -6,7 +6,7 @@ struct ScriptValue_ov011_02184c30 {
 };
 
 extern "C" int func_ov011_02184c30(struct ScriptValue_ov011_02184c30* arg0);
-extern "C" int ClearMenuOutsideTouchAction_ov023_021f6eb8(void* objectList, int index);
+extern "C" void ClearMenuOutsideTouchAction_ov023_021f6eb8(void* objectList, int index);
 extern "C" void* GetMenuObjectList_ov011_021849c8(void* menu);
 extern "C" void* GetCurrentMenu_ov017_021b2164(void);
 

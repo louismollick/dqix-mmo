@@ -1,7 +1,7 @@
 #include <globaldefs.h>
 
 extern "C" int GetScriptValueAsInt_ov017_021d60f4(void*);
-extern "C" int SetScriptRefInt_ov017_021d6134(void*, int);
+extern "C" void SetScriptRefInt_ov017_021d6134(void*, int);
 extern "C" void* GetQuestBattleScript_0209dccc();
 struct Struct_0209d44c;
 extern "C" int func_0209fccc(struct Struct_0209d44c*, int);

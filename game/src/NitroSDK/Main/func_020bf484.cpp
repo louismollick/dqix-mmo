@@ -1,7 +1,7 @@
 #include <globaldefs.h>
 
 struct Mutex;
-int LockMutex(Mutex*);
+void LockMutex(Mutex*);
 extern "C" void func_020bf1a0(void* arg0);
 
 struct Struct_020bc9a8;

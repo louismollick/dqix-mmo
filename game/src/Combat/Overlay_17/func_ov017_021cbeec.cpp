@@ -2,7 +2,7 @@
 #include "GameState/GameState.h"
 
 struct PartyMember_02053f7c_3;
-extern "C" unsigned int SetPartyMemberBattleId_02053f7c(PartyMember_02053f7c_3*, unsigned short, int);
+extern "C" void SetPartyMemberBattleId_02053f7c(PartyMember_02053f7c_3*, unsigned short, int);
 
 struct Struct_ov017_021cbeec {
     unsigned char unknown_0_[4];

@@ -15,7 +15,7 @@ extern "C" void RestoreVRAMBanks_02097b34(struct Struct_02097b34* bankSwitch);
 struct BGControlSave_02074bd0;
 extern "C" void RestoreMainBGControl_02074bd0(struct BGControlSave_02074bd0* save);
 
-extern "C" int LoadToMainBG1CharacterData(int arg0, int arg1, unsigned int arg2);
+extern "C" void LoadToMainBG1CharacterData(int arg0, int arg1, unsigned int arg2);
 
 extern "C" void func_ov028_021d98d4(void* arg0);
 extern "C" void ResetStaffRollPlayer_ov028_021d8b90(void* staffRollPlayer);

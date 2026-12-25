@@ -2,7 +2,7 @@
 
 
 extern "C" void InitTextWindow_0204c684(void*);
-extern "C" int func_0204f41c(void* arg0, int arg1, int arg2, void* arg3, int arg4, int arg5, void* arg6, void* arg7, int arg8);
+extern "C" void func_0204f41c(void* arg0, int arg1, int arg2, void* arg3, int arg4, int arg5, void* arg6, void* arg7, int arg8);
 
 #include "Graphics/GlyphBitmapContext.h"
 extern unsigned char gScreenBitmapTextColorIndices_020e7380;

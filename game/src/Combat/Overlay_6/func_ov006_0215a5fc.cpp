@@ -29,7 +29,7 @@ extern char data_ov006_02160359[];
 
 extern "C" int GetResources_0200fb8c(int* gameState);
 struct Struct_0209c3b4_2;
-extern "C" int PlayMusic_0209c3b4(Struct_0209c3b4_2*, int);
+extern "C" void PlayMusic_0209c3b4(Struct_0209c3b4_2*, int);
 extern "C" void func_020c54a4(int, unsigned int, unsigned int, unsigned short);
 extern "C" void Set3DClearColorAndDepth_020c5588(int, int, int, int, int);
 struct StringTable_0201099c_14;

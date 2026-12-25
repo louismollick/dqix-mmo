@@ -2,7 +2,7 @@
 #include "GameState/GameState.h"
 
 struct Struct_02039df4;
-extern "C" void* func_020a86b8(int arg0, int arg1, unsigned char arg2, unsigned char arg3, unsigned char arg4, unsigned char arg5, unsigned char arg6, unsigned char arg7);
+extern "C" void func_020a86b8(int arg0, int arg1, unsigned char arg2, unsigned char arg3, unsigned char arg4, unsigned char arg5, unsigned char arg6, unsigned char arg7);
 
 struct Struct_ov017_021d18d8 {
     unsigned char unknown_0_[4];

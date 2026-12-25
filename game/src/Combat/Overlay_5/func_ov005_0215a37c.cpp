@@ -5,7 +5,7 @@
 
 
 extern "C" int GetEquipMenu_ov017_021a193c(int* equipMenuTask);
-extern "C" int func_ov023_021e3258(void* arg0, int arg1, int arg2, int arg3, short arg4);
+extern "C" void func_ov023_021e3258(void* arg0, int arg1, int arg2, int arg3, short arg4);
 
 // USA: func_ov005_0215a37c
 extern "C" ARM void func_ov005_0215a37c(char* arg0) {

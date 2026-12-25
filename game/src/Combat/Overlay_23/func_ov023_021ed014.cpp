@@ -4,7 +4,7 @@
 struct SoundEffectManager_02108760;
 extern struct SoundEffectManager_02108760 gSoundEffectManager_02108760;
 
-extern "C" int PlaySoundEffect_0205eaa0(struct SoundEffectManager_02108760* manager, int soundEffectIndex, int handle);
+extern "C" void PlaySoundEffect_0205eaa0(struct SoundEffectManager_02108760* manager, int soundEffectIndex, int handle);
 
 // USA: IsAccoladeAdvancePressed_ov023_021ed014
 extern "C" ARM int IsAccoladeAdvancePressed_ov023_021ed014(struct Struct_ov023_021ec480* arg0) {

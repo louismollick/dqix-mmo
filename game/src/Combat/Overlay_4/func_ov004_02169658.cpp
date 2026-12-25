@@ -64,7 +64,7 @@ extern "C" Struct_ov004_02169658_3* func_ov004_02168ad4(void* arg0, int arg1);
 extern "C" int SetMenuGridCell_ov023_021f9b30(struct MenuGrid_ov004_02153e20* grid, unsigned short objectId, unsigned int row, unsigned int column);
 extern "C" void func_ov023_021f6600(void* arg0, int arg1, int arg2);
 extern "C" void SetMenuGridCursorRow_ov023_021f9ba8(void* grid, int row);
-extern "C" int func_ov023_021f6680(void* arg0, int arg1);
+extern "C" void func_ov023_021f6680(void* arg0, int arg1);
 extern "C" void ShowPlayerRecords_ov004_02169b4c(void* menu);
 
 extern struct Struct_ov004_021700e0 gPalsCursorPosition_ov004_021700e0;

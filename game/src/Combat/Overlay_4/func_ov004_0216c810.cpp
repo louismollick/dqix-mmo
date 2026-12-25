@@ -68,7 +68,7 @@ extern "C" Struct_ov004_0216c810_3* FindMenuObjectById_ov023_021f6880(void* obje
 extern "C" int func_ov023_021f6f10(void* arg0);
 extern "C" void QueueMenuScriptEntry_ov011_021848a0(void* menu, int entryId);
 extern "C" void AddTitleMenuLabels_ov004_0216b498(void* menu, int layout, int iconYIndex);
-extern "C" int SetMenuGridFirstColumnCell_ov004_0216b2c8(void* menu, int gridId, int objectId, int row);
+extern "C" void SetMenuGridFirstColumnCell_ov004_0216b2c8(void* menu, int gridId, int objectId, int row);
 extern "C" void SetMenuObjectConfirmAndXCallbacks_ov004_0216b20c(void* menu, int objectId, int entryIdOrCallbackIndex, int isCallbackIndex);
 extern "C" void SetMenuGridCursorRow_ov023_021f9ba8(void* grid, unsigned short row);
 extern "C" struct StringList_02072a68_2* GetMenuObjectStringList_ov023_021fa598(void* object);

@@ -33,7 +33,7 @@ extern "C" void func_020d1fd0(int arg0, int arg1);
 extern "C" void SendSoundCommands_020d24c4(int flags);
 extern "C" void func_020c9778(int arg0, int arg1);
 extern "C" void UpdateSound_020bbd9c(void);
-extern "C" int SleepUntilWoken_020ce89c(int wakeCauses, int arg1, int arg2);
+extern "C" void SleepUntilWoken_020ce89c(int wakeCauses, int arg1, int arg2);
 extern "C" unsigned short ComputeCurrentKeys_ov016_0218ca70(void);
 extern "C" int func_020c7dcc(void);
 extern "C" void* memset(void* arg0, int arg1, unsigned int arg2);

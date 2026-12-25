@@ -6,7 +6,7 @@ extern "C" void func_ov015_021933ac(struct Struct_ov015_02193294* arg0);
 
 struct GameResources;
 void InitializeBrightnessState(GameResources*);
-extern "C" unsigned int InitTextMenu_02029568(void* menu);
+extern "C" void InitTextMenu_02029568(void* menu);
 
 // USA: InitCharaViewer_ov015_02193294
 extern "C" ARM void InitCharaViewer_ov015_02193294(void* scene) {

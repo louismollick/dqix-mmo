@@ -14,7 +14,7 @@ struct Struct_ov011_0218563c_3 {
 };
 
 extern "C" void InitMenuObjectBase_ov023_021f6ed8(void*);
-extern "C" int LoadStringListMenuObjectFile_ov023_021fa5a0(void*, int);
+extern "C" void LoadStringListMenuObjectFile_ov023_021fa5a0(void*, int);
 
 // USA: func_ov023_021fa298
 extern "C" ARM int func_ov023_021fa298(struct Struct_ov011_0218563c_3* arg0, int arg1, int arg2, int arg3, int arg4, int arg5, int arg6) {

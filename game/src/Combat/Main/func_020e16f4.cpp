@@ -3,8 +3,8 @@
 #include "NitroSDK/Cache.h"
 
 extern "C" int GetResources_0200fb8c(int* gameState);
-extern "C" extern int LoadToMainObjStandardPalette(int arg0, int arg1, unsigned int arg2);
-extern "C" extern int LoadToSubObjStandardPalette(int arg0, int arg1, unsigned int arg2);
+extern "C" void LoadToMainObjStandardPalette(int arg0, int arg1, unsigned int arg2);
+extern "C" void LoadToSubObjStandardPalette(int arg0, int arg1, unsigned int arg2);
 
 struct CanvasLayout_020e1674 {
     char unknown_0_[0x3e];

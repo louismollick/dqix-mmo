@@ -1,14 +1,14 @@
 #include <globaldefs.h>
 #include "NitroSDK/Cache.h"
 
-extern "C" int LoadToMainBG0CharacterData(int arg0, int arg1, unsigned int arg2);
-extern "C" int LoadToMainBG1CharacterData(int arg0, int arg1, unsigned int arg2);
-extern "C" int LoadToMainBG2CharacterData(int arg0, int arg1, unsigned int arg2);
-extern "C" int LoadToMainBG3CharacterData(int arg0, int arg1, unsigned int arg2);
-extern "C" int LoadToSubBG0CharacterData(int arg0, int arg1, unsigned int arg2);
-extern "C" int LoadToSubBG1CharacterData(int arg0, int arg1, unsigned int arg2);
-extern "C" int LoadToSubBG2CharacterData(int arg0, int arg1, unsigned int arg2);
-extern "C" int LoadToSubBG3CharacterData(int arg0, int arg1, unsigned int arg2);
+extern "C" void LoadToMainBG0CharacterData(int arg0, int arg1, unsigned int arg2);
+extern "C" void LoadToMainBG1CharacterData(int arg0, int arg1, unsigned int arg2);
+extern "C" void LoadToMainBG2CharacterData(int arg0, int arg1, unsigned int arg2);
+extern "C" void LoadToMainBG3CharacterData(int arg0, int arg1, unsigned int arg2);
+extern "C" void LoadToSubBG0CharacterData(int arg0, int arg1, unsigned int arg2);
+extern "C" void LoadToSubBG1CharacterData(int arg0, int arg1, unsigned int arg2);
+extern "C" void LoadToSubBG2CharacterData(int arg0, int arg1, unsigned int arg2);
+extern "C" void LoadToSubBG3CharacterData(int arg0, int arg1, unsigned int arg2);
 
 // USA: AppendBGCharacterData_0203b784
 extern "C" ARM int AppendBGCharacterData_0203b784(int* bgVRAMManager, int isSubScreen, int bgIndex, int characterData, unsigned int size, unsigned int tileCount) {

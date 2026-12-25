@@ -22,7 +22,7 @@ extern "C" struct ItemData_0201099c_9* FindItemData_020dedd0(struct ItemTable_02
 extern "C" unsigned int GetShopItemPrice_ov003_02175898(char* shop, void* item);
 
 extern "C" void func_0208077c(void* arg0, int arg1, short arg2);
-extern "C" int ShowMenuLayoutText_02080b40(void* menuLayout, int textId);
+extern "C" void ShowMenuLayoutText_02080b40(void* menuLayout, int textId);
 
 struct Struct_ov003_021767ec;
 extern "C" void func_ov003_0217818c(char* arg0, struct Struct_ov003_021767ec* arg1, int arg2, int arg3);

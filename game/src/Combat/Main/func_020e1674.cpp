@@ -2,8 +2,8 @@
 #include "NitroSDK/Cache.h"
 
 void CleanCacheRange(const void* addr, unsigned int size);
-extern "C" int LoadToMainObjStandardPalette(int arg0, int arg1, unsigned int arg2);
-extern "C" int LoadToSubObjStandardPalette(int arg0, int arg1, unsigned int arg2);
+extern "C" void LoadToMainObjStandardPalette(int arg0, int arg1, unsigned int arg2);
+extern "C" void LoadToSubObjStandardPalette(int arg0, int arg1, unsigned int arg2);
 
 struct CanvasLayout_020e1674 {
     char unknown_0_[0x3e];

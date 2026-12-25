@@ -1,7 +1,7 @@
 #include <globaldefs.h>
 
-extern "C" void* RestageEffectResourcePalette_02055624(void* effect);
-extern "C" void* RestageEffectResourceImage_0205560c(void* effect);
+extern "C" void RestageEffectResourcePalette_02055624(void* effect);
+extern "C" void RestageEffectResourceImage_0205560c(void* effect);
 
 struct EffectResource_02058564 {
     unsigned char unknown_0_[0x1ec];

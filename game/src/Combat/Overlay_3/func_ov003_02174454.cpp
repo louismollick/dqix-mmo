@@ -14,7 +14,7 @@ extern "C" int GetMessageWindow_020421a0();
 struct BGControlSave_02074bd0;
 extern "C" void RestoreMainBGControl_02074bd0(struct BGControlSave_02074bd0* save);
 
-extern "C" int LoadToMainBG1CharacterData(int arg0, int arg1, unsigned int arg2);
+extern "C" void LoadToMainBG1CharacterData(int arg0, int arg1, unsigned int arg2);
 
 // USA: func_ov003_02174454
 extern "C" ARM void func_ov003_02174454(char* arg0) {

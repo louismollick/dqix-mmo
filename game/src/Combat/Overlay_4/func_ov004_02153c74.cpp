@@ -3,7 +3,7 @@
 extern "C" void* GetMenuObjectList_ov011_021849c8(void*);
 extern "C" void* FindMenuObjectById_ov023_021f6880(void*, int);
 extern "C" int func_ov023_021f6f10(void* arg0);
-extern "C" int GetWardrobeCursorCategory_ov004_02153978(void*, short*, short*, short*);
+extern "C" void GetWardrobeCursorCategory_ov004_02153978(void*, short*, short*, short*);
 extern "C" int GetMenuGridCursorIndex_ov023_021f9bc8(char* grid);
 
 struct Struct_ov004_02153c74 { struct Struct_ov004_02153c74* unknown_0_; int unknown_4_; };

@@ -12,7 +12,7 @@ extern "C" void ResetVocationLevelTask_020e3c34(VocationLevelTask_020e3b8c_2* ta
 extern "C" GameObject* GetPartyMemberBaseByIndex_0200ff1c(GameState* gameState, int index);
 extern "C" int func_02053c6c(unsigned char* arg0);
 extern "C" int GetProtagonistObjectIndex_020100a8(GameState* gameState);
-extern "C" int SetVocationLevel_020897b4(int memberIndex, int level, int vocation, int isSentToOtherConsoles, int isFullRestore, int levelFileData, int levelFileSize, int spellTableFileData, int spellTableFileSize);
+extern "C" void SetVocationLevel_020897b4(int memberIndex, int level, int vocation, int isSentToOtherConsoles, int isFullRestore, int levelFileData, int levelFileSize, int spellTableFileData, int spellTableFileSize);
 extern "C" int QueuePartyMemberModelLoad_ov017_0218f5a4(char* gameResources, int memberIndex, int isForced, int useAlternateAnimationPackage, int isFullReload);
 extern char* data_020ee9cc[];
 extern char gVocationLevelDataPathFormat_020f2cbc;

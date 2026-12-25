@@ -2,7 +2,7 @@
 #include "Resource/GameResources.h"
 
 struct GameResources;
-int SetMainBrightnessWithDurationMs(GameResources*, int, unsigned int);
+void SetMainBrightnessWithDurationMs(GameResources*, int, unsigned int);
 
 struct Struct_ov025_021e58b4 { char unknown_0_[8]; unsigned short unknown_8_; signed char unknown_a_; };
 

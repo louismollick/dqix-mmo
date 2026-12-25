@@ -2,7 +2,7 @@
 #include <globaldefs.h>
 
 extern "C" void func_ov004_02155a3c(void* arg0);
-extern "C" int func_ov023_021f6680(void* arg0, int arg1);
+extern "C" void func_ov023_021f6680(void* arg0, int arg1);
 struct Struct_ov004_0216fae0 { int unknown_0_[3]; };
 extern struct Struct_ov004_0216fae0 data_ov004_0216fae0;
 

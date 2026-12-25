@@ -125,7 +125,7 @@ extern "C" void ClearFadeInOnMove_02039d58(unsigned char* object);
 extern "C" void func_020398a4(unsigned char* arg0);
 struct Struct_02033834;
 extern "C" void SetFacingInstantly_02033874(struct Struct_02033834* object, int angle);
-extern "C" int TintPartyMemberPalettes_ov017_0218fcf8(int gameResources, int memberIndex, int color);
+extern "C" void TintPartyMemberPalettes_ov017_0218fcf8(int gameResources, int memberIndex, int color);
 extern "C" void ResetFollowTrail_02039d24(unsigned char* object);
 extern "C" void func_02039758(void* arg0, int arg1);
 
@@ -137,7 +137,7 @@ extern "C" void func_ov017_021cc4b8(int arg0, int arg1, int arg2);
 extern "C" void SetPartyMemberFieldAbsence_02053ec8(void* member, int fieldAbsence);
 
 struct Struct_02010604;
-extern "C" int SetMotion_02033b88(struct Struct_02010604* object, int motion);
+extern "C" void SetMotion_02033b88(struct Struct_02010604* object, int motion);
 extern "C" GameObject* FindFieldMonsterById_ov017_021a278c(void* gameResources, int fieldMonsterId);
 
 struct TextureVRAMArea_0203d028;

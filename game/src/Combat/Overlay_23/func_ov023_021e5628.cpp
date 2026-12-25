@@ -5,7 +5,7 @@
 
 
 extern "C" unsigned short (*GetCharacterPalettes_02099cac(void))[2];
-extern "C" int func_020c555c(int arg0);
+extern "C" void func_020c555c(int arg0);
 extern "C" void func_02031234(int arg0);
 
 extern char gHeadBoneName_ov023_021fdcef;

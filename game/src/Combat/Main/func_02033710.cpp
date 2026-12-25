@@ -5,7 +5,7 @@
 int fix32ReduceAngle0To2Pi(int angle);
 struct Struct_02033710;
 struct Struct_02010604;
-extern "C" int SetMotion_02033b88(struct Struct_02010604* object, int motion);
+extern "C" void SetMotion_02033b88(struct Struct_02010604* object, int motion);
 int fix32SignedAngleDistance(int a, int b);
 struct Vector3i;
 

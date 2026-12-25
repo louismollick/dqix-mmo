@@ -4,7 +4,7 @@
 
 
 extern "C" void func_020ca390(int arg0, void* arg1, unsigned int arg2);
-extern "C" int Memcpy16Bit_020ca3b8(int src, int dst, int nBytes);
+extern "C" void Memcpy16Bit_020ca3b8(int src, int dst, int nBytes);
 extern "C" unsigned short func_ov027_021dab38(unsigned short* arg0, int arg1);
 extern "C" int SetWirelessHostInfo_020d69cc(int callback, int hostInfo, int hostInfoSize, int gameId, unsigned short sessionId, unsigned char hostFlags);
 

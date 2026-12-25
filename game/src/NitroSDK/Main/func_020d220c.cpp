@@ -1,6 +1,6 @@
 #include <globaldefs.h>
 struct Mutex;
-int UnlockMutex(Mutex*);
+void UnlockMutex(Mutex*);
 
 extern int gSoundDataMutex_02112754;
 

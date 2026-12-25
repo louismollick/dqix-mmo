@@ -212,7 +212,7 @@ extern "C" void SetCombatantOnBattlefield_02049f28(unsigned char* combatant);
 extern "C" void CloneEnemyObject_02048588(unsigned char* sourceObject, unsigned char* clone);
 extern "C" void StageEnemyTexturePalette_ov000_02166784(struct Struct_ov000_02161c0c_3* battleScene, unsigned char* enemyModel, unsigned char* enemy);
 extern "C" void ArrangeEnemyLineup_ov000_021677fc(void* battleScene);
-extern "C" int SetMotion_02033b88(struct Struct_02010604* object, int motion);
+extern "C" void SetMotion_02033b88(struct Struct_02010604* object, int motion);
 extern "C" int IsCombatantOnBattlefield_02049ee8(unsigned char* combatant);
 extern "C" void ClearCombatantEffectSlot_020d7334(unsigned char* combatantSlots, int combatantIndex);
 extern "C" void SetCombatantOffBattlefield_02049f3c(unsigned char* combatant);

@@ -36,7 +36,7 @@ struct Struct_ov015_02193ee8
 };
 
 extern "C" Struct_02099d34* GetCharacterPalettes_02099cac();
-extern "C" int func_020c555c(int arg0);
+extern "C" void func_020c555c(int arg0);
 Nitro3DRenderContext* GetModel3DContext(Model3D* model);
 
 extern const Struct_ov015_02193ee8 data_ov015_02193ee8;

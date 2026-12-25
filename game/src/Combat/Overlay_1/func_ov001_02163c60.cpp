@@ -4,7 +4,7 @@
 
 
 extern "C" unsigned int GetZoneAndSavedCamera_02010768(void*);
-extern "C" unsigned int func_02013750(void*, int);
+extern "C" void func_02013750(void*, int);
 struct TextureVRAMArea_0203d028;
 extern "C" unsigned int GetZone3D_02012fe4();
 

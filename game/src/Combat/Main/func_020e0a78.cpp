@@ -22,7 +22,7 @@ extern "C" void DrawTreasureMapDiscoveredAndClearedBy_020e0cfc(void*, int, int, 
 extern "C" void DrawTreasureMapTreasureList_020e0b4c(void *display, void *characterData, int characterDataOffset, int characterDataSize);
 extern "C" void func_020e0ec4(void *arg0, void *arg1, int arg2, int arg3);
 extern "C" void WaitForVBlank_020c9820();
-extern "C" int LoadToSubObjVRAM(void *dst, int mode, unsigned int size);
+extern "C" void LoadToSubObjVRAM(void *dst, int mode, unsigned int size);
 
 // JPN: func_020e26ac
 // USA: DrawTreasureMapInfo_020e0a78

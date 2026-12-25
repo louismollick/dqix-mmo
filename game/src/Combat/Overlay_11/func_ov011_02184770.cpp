@@ -14,7 +14,7 @@ extern "C" void RestoreMainBGControl_02074bd0(struct BGControlSave_02074bd0* sav
 struct BGControlSave_02074bf4;
 extern "C" void RestoreSubBGControl_02074bf4(struct BGControlSave_02074bf4* save);
 
-extern "C" int LoadToMainBG1CharacterData(int arg0, int arg1, unsigned int arg2);
+extern "C" void LoadToMainBG1CharacterData(int arg0, int arg1, unsigned int arg2);
 extern "C" void LoadToMainBG1ScreenData(void* p, int a, int b);
 extern "C" int GetMenuLoadTaskId_ov023_021f6bb8(void* objectList);
 

@@ -9,10 +9,10 @@
 
 
 
-extern "C" int func_020d1fb0(int arg0, int arg1);
+extern "C" void func_020d1fb0(int arg0, int arg1);
 extern "C" void func_020d2038(int arg0, int arg1, int arg2, int arg3, int arg4, int arg5, int arg6, int arg7, int arg8, int arg9);
-extern "C" int func_020d1f70(int arg0, int arg1, int arg2, int arg3, int arg4);
-extern "C" int func_020d1ee4(int arg0, int arg1, int arg2, int arg3);
+extern "C" void func_020d1f70(int arg0, int arg1, int arg2, int arg3, int arg4);
+extern "C" void func_020d1ee4(int arg0, int arg1, int arg2, int arg3);
 extern "C" void WriteBrightnessRegister_020c39a0(short* reg, int brightness);
 extern "C" void ClearSoundHandle_020bc078(int* handle);
 extern "C" void RestoreInitialSoundHeapState_0203aa44(void* manager);
@@ -54,7 +54,7 @@ extern "C" void func_020d1fd0(int arg0, int arg1);
 extern "C" void SendSoundCommands_020d24c4(int flags);
 extern "C" void func_020c9778(int arg0, int arg1);
 extern "C" void UpdateSound_020bbd9c(void);
-extern "C" int SleepUntilWoken_020ce89c(int wakeCauses, int arg1, int arg2);
+extern "C" void SleepUntilWoken_020ce89c(int wakeCauses, int arg1, int arg2);
 extern "C" int func_020c7dcc(void);
 extern "C" void PlayStream_0203ad14(void*, int, void*, int);
 extern "C" void PlaySequence_0203aba8(void* manager, int sequenceIndex, void* handle);

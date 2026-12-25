@@ -775,7 +775,7 @@ struct Struct_ov004_021583a8_8 {
     int messageState_9a0_;
 };
 
-extern "C" void* UpdateWirelessTask_ov017_021b1e24(void*, int);
+extern "C" void UpdateWirelessTask_ov017_021b1e24(void*, int);
 extern "C" void func_ov004_02157374(void*, int, int, char*, unsigned char);
 extern "C" void func_ov004_021571f4(void*, int);
 extern "C" void StartMessage_0204500c(void*, const char*, int, int);
@@ -1084,7 +1084,7 @@ extern "C" ARM int func_ov004_02158a60(void* arg0) {
 struct Struct_ov004_02158b78 { char unknown_0_[0xf6c]; int unknown_f6c_; };
 extern "C" void* FindMenuNumber_ov004_02156f38(void*, int);
 extern "C" void* FindMenuWindow_ov004_02156f6c(void*, int);
-extern "C" int RedrawMenuWindow_ov023_021f809c(void*, void*);
+extern "C" void RedrawMenuWindow_ov023_021f809c(void*, void*);
 
 class Struct_ov004_02158b78_2 {
 public:

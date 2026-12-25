@@ -16,7 +16,7 @@ struct Struct_ov015_02193d38
 
 extern "C" void ResetGeometryEngine_020c52e8();
 extern "C" void ResetMatrixStacks_020c5414();
-extern "C" int func_020c555c(int arg0);
+extern "C" void func_020c555c(int arg0);
 extern "C" void* func_020100bc(GameState* arg0);
 extern "C" void UpdateCamera_0202e0a4(void* camera);
 extern "C" void WriteAndLoadViewMatrix_020c57d4(int eyePosition, int upDirection, int targetPosition, int isLoadedAsPositionVector, void* outMatrix);

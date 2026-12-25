@@ -29,7 +29,7 @@ extern "C" void* GetFontGlyph_020425b4(int glyphIndex, int font);
 extern "C" int GetFontKerning_020425e4(int previousGlyphIndex, int glyphIndex, int font);
 extern "C" int GetFontDefaultWidth_02042648(int font);
 extern "C" void LoadToSubObjVRAM(const void* data, unsigned int offset, unsigned int length);
-extern "C" int func_0205b36c(void* arg0, void* arg1, short arg2, int arg3, unsigned char arg4, unsigned char arg5);
+extern "C" void func_0205b36c(void* arg0, void* arg1, short arg2, int arg3, unsigned char arg4, unsigned char arg5);
 
 
 // USA: func_0203bebc

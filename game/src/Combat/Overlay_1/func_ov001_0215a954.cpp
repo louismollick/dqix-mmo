@@ -2,7 +2,7 @@
 #include <globaldefs.h>
 
 struct Struct_ov001_021588bc { int pCommands_0_; int commandCount_4_; };
-extern "C" int func_ov001_021588bc(Struct_ov001_021588bc* arg0, int arg1, int arg2);
+extern "C" void func_ov001_021588bc(Struct_ov001_021588bc* arg0, int arg1, int arg2);
 
 struct Struct_ov001_02165880_4 { char unknown_0_[8]; int unknown_8_; char unknown_c_[0x18]; Struct_ov001_021588bc* unknown_24_; };
 extern Struct_ov001_02165880_4 data_ov001_02165880;

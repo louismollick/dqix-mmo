@@ -3,7 +3,7 @@
 
 #define REGION_BASE 0x1d00
 
-extern "C" ARM int func_ov000_02180528(char* arg0);
+extern "C" ARM void func_ov000_02180528(char* arg0);
 
 struct Struct_ov000_02180594 {
     short unknown_0_;

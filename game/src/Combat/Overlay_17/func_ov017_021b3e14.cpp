@@ -32,7 +32,7 @@ extern "C" void func_02053e10(struct Struct_02053e10* arg0);
 extern "C" void AttachPartyMemberWeapon_ov017_021917f0(int memberIndex, int isHeld);
 extern "C" void InvalidatePartyMapIcon_02026bc8(unsigned char* subScreenDisplay, int memberIndex);
 struct Struct_02010604;
-extern "C" int SetMotion_02033b88(struct Struct_02010604* object, int motion);
+extern "C" void SetMotion_02033b88(struct Struct_02010604* object, int motion);
 struct LocalWireless_0202b2f0;
 extern "C" struct LocalWireless_0202b2f0* func_0202ae18(void);
 extern "C" GameObject* GetCompanionByIndex_0200ff58(GameState* gameState, int index);

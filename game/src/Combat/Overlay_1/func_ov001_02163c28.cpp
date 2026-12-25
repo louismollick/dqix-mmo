@@ -2,7 +2,7 @@
 #include "GameState/GameState.h"
 
 extern "C" void* GetZoneAndSavedCamera_02010768(void* gameState);
-extern "C" int SetScriptRefInt_ov017_021d6134(void* value, int number);
+extern "C" void SetScriptRefInt_ov017_021d6134(void* value, int number);
 
 // USA: func_ov001_02163c28
 extern "C" ARM int func_ov001_02163c28(void* arg0) {

@@ -1,7 +1,7 @@
 #include <globaldefs.h>
 #include "GameState/GameState.h"
 
-extern "C" int GetPattyMemberLimit_ov003_02160c58(int pattyMenu, short* outPattyMemberLimit, short* outFreeSlotCount);
+extern "C" void GetPattyMemberLimit_ov003_02160c58(int pattyMenu, short* outPattyMemberLimit, short* outFreeSlotCount);
 
 // USA: func_ov003_021614e8
 extern "C" ARM int func_ov003_021614e8(int arg0) {

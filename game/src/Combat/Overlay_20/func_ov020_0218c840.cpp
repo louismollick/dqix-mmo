@@ -16,7 +16,7 @@ extern "C" int GetChoiceListCursorIndex_0205cb64(void* choiceList);
 extern "C" unsigned char GetGameMode_0200fb9c(char* gameState);
 extern "C" void SetGameMode_0200fb94(char* gameState, unsigned char mode);
 extern "C" int GetSaveHeaderStatus_020ab9c0(int isSecondCopy);
-extern "C" int DrawChoiceList_0205c96c(unsigned char* choiceList, int arg1);
+extern "C" void DrawChoiceList_0205c96c(unsigned char* choiceList, int arg1);
 extern int data_ov020_0218d990[8];
 extern int data_ov020_0218d974[7];
 

@@ -2,7 +2,7 @@
 
 extern "C" void* GetMenuObjectList_ov011_021849c8(void*);
 extern "C" void* FindMenuObjectById_ov023_021f6880(void*, int);
-extern "C" int MoveMenuCursorToSelection_ov023_021f98e0(void*, void*);
+extern "C" void MoveMenuCursorToSelection_ov023_021f98e0(void*, void*);
 extern unsigned char data_ov004_02171034[];
 
 // USA: func_ov004_0216e984

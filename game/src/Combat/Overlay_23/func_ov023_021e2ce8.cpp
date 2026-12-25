@@ -5,7 +5,7 @@
 
 extern "C" int GetHaloObject_ov017_021bdbcc(void* gameResources);
 extern "C" ARM void* GetWindowTile_020421b0(int tileIndex);
-extern "C" int LoadToMainObjVRAM(int, int, unsigned int);
+extern "C" void LoadToMainObjVRAM(int, int, unsigned int);
 
 // USA: func_ov023_021e2ce8
 extern "C" ARM void func_ov023_021e2ce8(int arg0, void* arg1) {

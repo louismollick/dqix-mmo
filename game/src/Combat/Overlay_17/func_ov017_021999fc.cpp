@@ -10,7 +10,7 @@
 
 struct StringTable_0201099c_14;
 struct BGLayer_02020cb8_5;
-extern "C" int SetBG1Control_ov017_02199964(int screenSize, int colorMode, int screenBase, int characterBase, int extPaletteSlot);
+extern "C" void SetBG1Control_ov017_02199964(int screenSize, int colorMode, int screenBase, int characterBase, int extPaletteSlot);
 extern "C" int SetBG2Control_ov017_021999b4(int screenSize, int colorMode, int screenBase, int characterBase);
 struct PacEntry_02020cb8_4;
 struct PacEntry_02020aec;

@@ -1,7 +1,7 @@
 #include <globaldefs.h>
 
 struct Mutex;
-int LockMutex(Mutex*);
+void LockMutex(Mutex*);
 extern int gSoundDataMutex_02112754;
 
 // USA: func_020d21f8

@@ -6,7 +6,7 @@ struct Struct_020bc2f0 { char unknown_0_[8]; int elapsed_8_; int duration_c_; };
 extern "C" ARM void AdvanceVolumeFade_020c0260(struct Struct_020bc180_2* fade);
 extern "C" ARM int IsVolumeFadeFinished_020c0278(struct Struct_020bc2f0* fade);
 extern "C" ARM int GetVolumeFadeValue_020c022c(struct Struct_020bc180_2* fade);
-extern "C" int func_020d1ff0(int arg0, int arg1, int arg2);
+extern "C" void func_020d1ff0(int arg0, int arg1, int arg2);
 
 extern "C" void func_020bcf3c(void);
 

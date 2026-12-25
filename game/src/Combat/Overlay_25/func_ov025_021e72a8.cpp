@@ -7,7 +7,7 @@ enum { Enum_ov025_021e72a8_24576 = 0x6000, Enum_ov025_021e72a8_4053 = 0xfd5 };
 
 
 extern "C" void* GetBattleScene_ov000_02160130(void);
-extern "C" int func_0202ed7c(char* arg0, int arg1, int arg2, int arg3, int arg4);
+extern "C" void func_0202ed7c(char* arg0, int arg1, int arg2, int arg3, int arg4);
 
 struct Struct_ov025_021e72a8 {
     char unknown_0_[0x14];

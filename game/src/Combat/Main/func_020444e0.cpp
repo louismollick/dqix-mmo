@@ -6,7 +6,7 @@ struct MessageWindow_020444e0 { char unknown_0_[Enum_020444e0_56]; void* unknown
 extern "C" int BeginCanvasStaging_020e1f1c(void* canvasWindow);
 extern "C" void DrawMessageWindowContents_02066cf0(void* window, int isTextWindowPass);
 extern "C" void StageCanvasToVRAM_020e23f4(void* canvasWindow);
-extern "C" int FreeCanvasStaging_020e2478(int* canvasWindow);
+extern "C" void FreeCanvasStaging_020e2478(int* canvasWindow);
 
 // USA: DrawMessageWindow_020444e0
 extern "C" ARM void DrawMessageWindow_020444e0(struct MessageWindow_020444e0* window) {

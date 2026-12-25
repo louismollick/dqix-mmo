@@ -1,8 +1,8 @@
 #include <globaldefs.h>
 enum { Enum_ov003_0217818c_2204 = 0x89c };
 
-extern "C" int ShowMenuLayoutText_02080b40(void* menuLayout, int textId);
-extern "C" int HideMenuLayoutText_02080b2c(void* menuLayout, int textId);
+extern "C" void ShowMenuLayoutText_02080b40(void* menuLayout, int textId);
+extern "C" void HideMenuLayoutText_02080b2c(void* menuLayout, int textId);
 extern "C" void SetMenuLayoutTextStringId_0208103c(void* menuLayout, int textId, int stringId);
 extern "C" void SetMenuLayoutTextAlignment_02080798(void* menuLayout, int textId, int alignment);
 

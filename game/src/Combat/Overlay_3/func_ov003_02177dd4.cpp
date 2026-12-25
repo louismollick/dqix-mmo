@@ -42,7 +42,7 @@ extern "C" void ShowMenuLayoutWindowTexts_02080bac(void *menuLayout, int windowI
 extern "C" void SetMenuLayoutWindowTextsSelectable_0208065c(void *layout, int windowId);
 extern "C" void SetMenuLayoutWindowPageArrows_02081130(void *menuLayout, int windowId, int hasPageArrows);
 extern "C" void SetMenuLayoutTextUnselectable_020806b0(void *layout, int textId);
-extern "C" int HideMenuLayoutText_02080b2c(void *menuLayout, int textId);
+extern "C" void HideMenuLayoutText_02080b2c(void *menuLayout, int textId);
 extern "C" int GetNthEquipmentBagItemId_0207c6b8(unsigned char *bag, unsigned int category, int itemIndex);
 struct ItemData_0201099c_9;
 struct ItemTable_0201099c_10 {

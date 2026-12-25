@@ -4,7 +4,7 @@
 
 extern "C" GameObject* GetPartyMemberBaseByIndex_0200ff1c(GameState* gameState, int index);
 extern "C" int GetPartyMemberHPLevel_02027bd0(int memberIndex);
-extern "C" int LoadToSubObjStandardPalette(int arg0, int arg1, unsigned int arg2);
+extern "C" void LoadToSubObjStandardPalette(int arg0, int arg1, unsigned int arg2);
 
 extern unsigned char gPartyHPLevelColorIndices_020e703e[];
 extern unsigned short data_020e7044[] __attribute__((aligned(4)));

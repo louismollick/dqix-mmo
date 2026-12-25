@@ -11,7 +11,7 @@ extern "C" GameObject* FindMonsterModelTemplate_ov017_021a2738(void* gameResourc
 struct Struct_02072adc;
 extern "C" void CloneMonsterModelTemplate_02072adc(struct Struct_02072adc* modelTemplate, struct Struct_02072adc* monster);
 struct Struct_02010604;
-extern "C" int SetMotion_02033b88(struct Struct_02010604* object, int motion);
+extern "C" void SetMotion_02033b88(struct Struct_02010604* object, int motion);
 
 // USA: func_ov017_021a2b1c
 extern "C" ARM void func_ov017_021a2b1c(void* arg0) {

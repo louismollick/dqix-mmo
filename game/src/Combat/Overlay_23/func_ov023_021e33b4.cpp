@@ -154,7 +154,7 @@ void ClearMessageParams_02046380(void* window);
 void func_02046608(void* arg0, int arg1, void* arg2, void* arg3, int arg4, int arg5, int arg6);
 void LoadLayout_ov023_021e20f0(void* layout, void* allocator, void* fileData, unsigned int fileSize);
 void func_ov023_021e3d3c(void* arg0, int arg1, int arg2);
-int StartCharacterModelLoad_ov023_021e5974(void* characterModel, void* memberData, int memberIndex, int arg3, int isReloadForced);
+void StartCharacterModelLoad_ov023_021e5974(void* characterModel, void* memberData, int memberIndex, int arg3, int isReloadForced);
 void ConvertEquipMenuMemberTexts_ov023_021e49a4(Struct_ov023_021e33b4* equipMenu);
 void func_ov023_021e2ce8(int arg0, void* arg1);
 }

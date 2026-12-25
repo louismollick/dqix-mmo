@@ -5,7 +5,7 @@
 
 struct Struct_020545b8;
 extern "C" void DestroyPartyMemberSlotAllocators_020545b8(struct Struct_020545b8* slot);
-extern "C" int func_02012da4(AllocatorUnion*, void*);
+extern "C" void func_02012da4(AllocatorUnion*, void*);
 
 extern AllocatorUnion gMainHeap_02114e20;
 extern int data_ov017_021d68cc[];

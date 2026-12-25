@@ -17,7 +17,7 @@ extern "C" void CapitalizeMenuLayoutText_020805f4(void *menuLayout, int textId);
 extern "C" void SetMenuLayoutTextStringId_0208103c(void *menuLayout, int textId, int stringId);
 struct MenuLayout_02080cc0;
 extern "C" void SetMenuLayoutTextColor_02080cc0(struct MenuLayout_02080cc0 *menuLayout, int textId, int color);
-extern "C" int HideMenuLayoutText_02080b2c(void *menuLayout, int textId);
+extern "C" void HideMenuLayoutText_02080b2c(void *menuLayout, int textId);
 struct Struct_02052df8;
 extern "C" int GetEquippedItem_02052df8(Struct_02052df8 *gameObject, int slot);
 struct MenuLayout_02080fa8;

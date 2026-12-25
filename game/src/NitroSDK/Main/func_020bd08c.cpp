@@ -4,7 +4,7 @@
 
 
 extern "C" void func_020ca3ec(int arg0, void* arg1, int arg2);
-extern "C" int func_020d1ee4(int arg0, int arg1, int arg2, int arg3);
+extern "C" void func_020d1ee4(int arg0, int arg1, int arg2, int arg3);
 
 struct Struct_0210fd74_2 {
     char unknown_0_[0x48];

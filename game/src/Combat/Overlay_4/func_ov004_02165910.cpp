@@ -6,7 +6,7 @@ extern "C" void* FindMenuObjectById_ov023_021f6880(void*, int);
 extern "C" int func_ov023_021f6f10(void* arg0);
 extern "C" void SetMenuGridCursorRow_ov023_021f9ba8(void* grid, unsigned short row);
 extern "C" void RefreshTreasureMapList_ov004_02164084(void* menu);
-extern "C" int MoveMenuCursorToSelection_ov023_021f98e0(void*, void*);
+extern "C" void MoveMenuCursorToSelection_ov023_021f98e0(void*, void*);
 
 extern char* gTreasureMapScreen_ov004_02171010;
 

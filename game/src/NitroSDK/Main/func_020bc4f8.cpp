@@ -1,7 +1,7 @@
 #include <globaldefs.h>
 
-extern "C" int func_020d1e08(int arg0, int arg1, int arg2, int arg3);
-extern "C" int func_020d1ebc(int arg0, int arg1, int arg2);
+extern "C" void func_020d1e08(int arg0, int arg1, int arg2, int arg3);
+extern "C" void func_020d1ebc(int arg0, int arg1, int arg2);
 struct Struct_020bc4f8;
 extern "C" void func_020bc610(Struct_020bc4f8* arg0);
 extern "C" int func_020d26ec(void);

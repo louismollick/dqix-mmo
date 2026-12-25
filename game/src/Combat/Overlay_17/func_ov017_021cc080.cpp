@@ -4,7 +4,7 @@
 
 extern "C" void* func_ov017_021b8478(void* battleManager);
 extern "C" void* func_ov017_021b8468(void* battleManager);
-extern "C" int func_ov000_02163d94(void* arg0);
+extern "C" void func_ov000_02163d94(void* arg0);
 
 struct Struct_ov017_021cc080 { unsigned char unknown_0_[4]; unsigned short unknown_4_; };
 struct Struct_ov017_021cc080_2 { unsigned char unknown_0_[8]; unsigned short unknown_8_; };

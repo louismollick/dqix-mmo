@@ -6,7 +6,7 @@ extern "C" int TestRealmOfTheMightyFlags_02011b50(void* gameState, int flagMask)
 extern "C" void* func_0202ae18(void);
 extern "C" int IsLocalWirelessOn_0202b7d8(int* wireless);
 extern "C" int GetLocalWirelessState_0202ba00(int* wireless);
-extern "C" int SetScriptRefInt_ov017_021d6134(void* value, int number);
+extern "C" void SetScriptRefInt_ov017_021d6134(void* value, int number);
 
 // USA: func_ov011_02187f7c
 extern "C" ARM int func_ov011_02187f7c(void* arg0) {

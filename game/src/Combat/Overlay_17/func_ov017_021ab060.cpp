@@ -1,7 +1,7 @@
 #include <globaldefs.h>
 
 extern "C" void HideMenuLayoutWindowTexts_02080b54(void* menuLayout, int windowId);
-extern "C" int ShowMenuLayoutText_02080b40(void* menuLayout, int textId);
+extern "C" void ShowMenuLayoutText_02080b40(void* menuLayout, int textId);
 extern "C" void OpenMenuLayoutWindow_020813ec(void* menuLayout, int windowId);
 
 struct Struct_ov017_021aa59c_4 {

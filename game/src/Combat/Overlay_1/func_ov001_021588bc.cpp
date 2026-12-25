@@ -7,12 +7,12 @@ struct Struct_ov001_021588bc {
 };
 
 extern "C" void func_ov001_02158880(struct Struct_ov001_021588bc* arg0);
-extern "C" int ResetCameraCommandPlayer_ov001_021588e4(struct Struct_ov001_021588bc* cameraCommandPlayer);
+extern "C" void ResetCameraCommandPlayer_ov001_021588e4(struct Struct_ov001_021588bc* cameraCommandPlayer);
 
 // USA: func_ov001_021588bc
-extern "C" ARM int func_ov001_021588bc(struct Struct_ov001_021588bc* arg0, int arg1, int arg2) {
+extern "C" ARM void func_ov001_021588bc(struct Struct_ov001_021588bc* arg0, int arg1, int arg2) {
     func_ov001_02158880(arg0);
     arg0->pCommands_0_ = arg1;
     arg0->commandCount_4_ = arg2;
-    return ResetCameraCommandPlayer_ov001_021588e4(arg0);
+    ResetCameraCommandPlayer_ov001_021588e4(arg0);
 }

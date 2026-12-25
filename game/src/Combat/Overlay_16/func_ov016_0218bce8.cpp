@@ -2,10 +2,10 @@
 
 extern "C" unsigned int _u32_div_f(unsigned int arg0, unsigned int arg1);
 void CleanCacheRange(const void* addr, unsigned int size);
-extern "C" int func_020d1fb0(int arg0, int arg1);
+extern "C" void func_020d1fb0(int arg0, int arg1);
 extern "C" void func_020d2038(int arg0, int arg1, int arg2, int arg3, int arg4, int arg5, int arg6, int arg7, int arg8, int arg9);
-extern "C" int func_020d1f70(int arg0, int arg1, int arg2, int arg3, int arg4);
-extern "C" int func_020d1ee4(int arg0, int arg1, int arg2, int arg3);
+extern "C" void func_020d1f70(int arg0, int arg1, int arg2, int arg3, int arg4);
+extern "C" void func_020d1ee4(int arg0, int arg1, int arg2, int arg3);
 extern "C" void SendSoundCommands_020d24c4(int);
 extern "C" void func_ov016_0218bcc4(void);
 

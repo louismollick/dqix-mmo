@@ -14,16 +14,15 @@ struct Struct_ov011_02184de4 {
 
 extern "C" int func_ov011_02184c30(struct ScriptValue_ov011_02184c30* arg0);
 extern "C" ARM void* GetCurrentMenu_ov017_021b2164(void);
-extern "C" ARM void* func_ov011_021845f4(void);
+extern "C" ARM void* func_ov011_021845f4(void*);
 extern "C" ARM void* FindHeapById_ov011_021842c8(unsigned char* heap, unsigned int id);
 extern "C" ARM void InitHeapNode_ov011_021842a0(void* heap);
-extern "C" ARM void* AppendHeapSibling_ov011_02184324(void* heap, void* sibling);
+extern "C" ARM void AppendHeapSibling_ov011_02184324(void* heap, void* sibling);
 
 // USA: func_ov011_02184de4
 extern "C" ARM int func_ov011_02184de4(struct Struct_ov011_02184de4* arg0) {
     void* var0 = GetGameResources();
-    void* var1 = GetCurrentMenu_ov017_021b2164();
-    var1 = func_ov011_021845f4();
+    void* var1 = func_ov011_021845f4(GetCurrentMenu_ov017_021b2164());
 
     int var2 = func_ov011_02184c30(&arg0->unknown_0_);
     void* var3;

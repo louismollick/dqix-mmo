@@ -4,7 +4,7 @@
 
 
 extern "C" int func_020d6884(void*, int, int, int);
-extern "C" int Memcpy16Bit_020ca3b8(int, int, int);
+extern "C" void Memcpy16Bit_020ca3b8(int, int, int);
 extern "C" void func_020ca390(int, void*, unsigned int);
 unsigned int DisableIRQInterrupts();
 unsigned int SetIRQInterruptState(int mask);

@@ -23,7 +23,7 @@ extern unsigned int data_ov017_021d845c;
 extern Type_02000c9c_19 gNullMemberFunctionPointer_020e6d5c;
 
 extern "C" void UpdateQuestDisplay_0208bb78(void* display, unsigned int ticks);
-extern "C" int func_020a1e54(int arg0);
+extern "C" void func_020a1e54(int arg0);
 extern "C" void LoadFileTables_020a0c0c(void);
 
 // USA: func_ov017_021bb1a4

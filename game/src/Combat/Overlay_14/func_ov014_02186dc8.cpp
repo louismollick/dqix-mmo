@@ -2,7 +2,7 @@
 #include <globaldefs.h>
 
 struct MenuLayout_0207fd88;
-extern "C" unsigned int CopyMenuLayoutBGScreenDataToVRAM_0207fd88(MenuLayout_0207fd88*);
+extern "C" void CopyMenuLayoutBGScreenDataToVRAM_0207fd88(MenuLayout_0207fd88*);
 extern "C" void DrawDefeatedMonsterPage_ov014_02185c90(char*);
 
 // USA: CopyDefeatedMonsterListToVRAM_ov014_02186dc8

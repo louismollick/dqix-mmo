@@ -14,7 +14,7 @@ struct Struct_ov017_021b04e0 {
 };
 
 extern "C" void SendJoinLeaveProgress_ov017_021d0b30(int progressCode, int joiningPlayerIndex, int joiningPlayerName);
-extern "C" void* SendPartyMemberDetails_ov017_021b0fe0(int memberIndex, int arg1);
+extern "C" void SendPartyMemberDetails_ov017_021b0fe0(int memberIndex, int arg1);
 extern "C" void SendBattleRecords_ov017_021d1118(int recipientIndex, int sectionMask, int isForStoredRecords, int arg3);
 extern "C" void SendBattleRecordsRequest_ov017_021d1014(int recipientIndex, int isForStoredRecords, int isPlayerIdRequested);
 extern "C" int func_02053c6c(unsigned char* arg0);

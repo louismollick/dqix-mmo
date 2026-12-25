@@ -78,7 +78,7 @@ struct MenuLayout_02081164;
 extern "C" void ShowMenuLayoutWindowTexts_02080bac(void* menuLayout, int windowId);
 extern "C" void SetMenuLayoutTextStringId_0208103c(void* menuLayout, int textId, int stringId);
 extern "C" void SetMenuLayoutTextValue_02080fa8(MenuLayout_02080fa8* menuLayout, int textId, int value);
-extern "C" int HideMenuLayoutText_02080b2c(void* menuLayout, int textId);
+extern "C" void HideMenuLayoutText_02080b2c(void* menuLayout, int textId);
 extern "C" void SetMenuLayoutWindowFrameless_02081164(MenuLayout_02081164* menuLayout, int windowId, int isFrameless);
 
 extern "C" {

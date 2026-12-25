@@ -1,6 +1,6 @@
 #include <globaldefs.h>
 
-extern "C" int func_020d1e88(int, int);
+extern "C" void func_020d1e88(int, int);
 
 struct Struct_020bc1ac_2 { unsigned char unknown_0_[0x3c]; unsigned char unknown_3c_; };
 struct Struct_020bc1ac { struct Struct_020bc1ac_2* unknown_0_; };

@@ -83,7 +83,7 @@ extern "C" void* func_020d6c00();
 extern "C" void SetFacing_02033834(Struct_02033834_2*, int);
 extern "C" void SetFacingInstantly_02033874(Struct_02033834*, int);
 extern "C" void DisablePlayerControl_020397cc(Struct_02018300_3*, int);
-extern "C" int SetMotion_02033b88(Struct_02010604*, int);
+extern "C" void SetMotion_02033b88(Struct_02010604*, int);
 extern "C" void SetMotionKeepingAnimation_02033b58(Struct_02033b58*, unsigned char);
 extern "C" int func_02033ec8(Struct_02033ec8*);
 extern "C" void func_02038500(Struct_02038500*, int, int, int);

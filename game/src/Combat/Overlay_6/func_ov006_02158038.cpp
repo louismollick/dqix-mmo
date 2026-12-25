@@ -1,7 +1,7 @@
 #define R(j,u) (u)
 #include <globaldefs.h>
 
-extern "C" unsigned int func_ov006_02154e58(unsigned int, unsigned int);
+extern "C" void func_ov006_02154e58(unsigned int, unsigned int);
 
 // USA: func_ov006_02158038
 extern "C" ARM void func_ov006_02158038(void* arg0) {

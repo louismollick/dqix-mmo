@@ -8,7 +8,7 @@ enum { Enum_ov003_02169430_1260 = 0x4ec };
 #include "std_library_functions.h"
 
 extern "C" int GetMessageWindow_020421a0(void);
-extern "C" int CloseTopTextWindows_0205d6e4(void* windowManager, int count);
+extern "C" void CloseTopTextWindows_0205d6e4(void* windowManager, int count);
 extern "C" void AppendBankBalanceText_ov003_0216abd8(void* bank, void* buffer);
 extern "C" void StartMessage_0204500c(void* window, void* text, int arg2, int arg3);
 

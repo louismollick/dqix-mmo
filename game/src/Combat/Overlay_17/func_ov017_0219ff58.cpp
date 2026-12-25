@@ -37,7 +37,7 @@ extern "C" int GetProtagonistObjectIndex_020100a8(GameState* gameState);
 extern "C" void RevivePartyMember_02048150(void* gameObject, int hp, int isPartyOrderRebuildAllowed);
 extern "C" int RestoreFullHP_02048260(struct Struct_02048260_2* member);
 extern "C" int RestoreFullMP_020482bc(struct Struct_02010604_3* member);
-extern "C" int SetMotion_02033b88(struct Struct_02010604* object, int motion);
+extern "C" void SetMotion_02033b88(struct Struct_02010604* object, int motion);
 extern "C" void SetFollowedObjectIndex_02039858(unsigned char*, int);
 extern "C" void SetFollowLineIndex_0203986c(unsigned char* object, int lineIndex);
 extern "C" void EnablePlayerControl_020397c0(void* object);

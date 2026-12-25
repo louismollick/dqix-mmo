@@ -22,7 +22,7 @@ struct Struct_02010604_3;
 extern "C" int RestoreFullMP_020482bc(struct Struct_02010604_3* member);
 
 struct Struct_02010604;
-extern "C" int SetMotion_02033b88(struct Struct_02010604* object, int motion);
+extern "C" void SetMotion_02033b88(struct Struct_02010604* object, int motion);
 
 extern "C" void SetFlag_0206df6c(void* flagManager, unsigned char* flags, int flagIndex, int isSet);
 

@@ -85,7 +85,7 @@ extern "C" unsigned long func_020ce810(int* arg0, int* arg1);
 extern "C" unsigned long func_020ce6d0(int arg0, int arg1);
 extern "C" unsigned long func_020ce614(int arg0);
 extern "C" unsigned long func_020ce45c(int arg0, int arg1);
-extern "C" unsigned long func_020ce7a4();
+extern "C" void func_020ce7a4();
 
 // USA: SleepUntilWoken_020ce89c
 extern "C" ARM void SleepUntilWoken_020ce89c(int wakeCauses, int arg1, unsigned short arg2)

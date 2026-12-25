@@ -103,7 +103,7 @@ extern "C" void PauseMovementUpdate_02033fcc(Struct_02033fcc*);
 struct Struct_02033fdc;
 extern "C" void ResumeMovementUpdate_02033fdc(Struct_02033fdc*);
 struct Struct_02010604;
-extern "C" int SetMotion_02033b88(Struct_02010604*, int);
+extern "C" void SetMotion_02033b88(Struct_02010604*, int);
 extern "C" struct Struct_ov025_021dcf14_4* FindActionData_02079e2c(char*, int);
 struct BattleAction_ov000_0215440c;
 extern "C" struct Struct_ov025_021dcf14_3* GetActionTarget_ov000_021600f8(BattleAction_ov000_0215440c*, int);

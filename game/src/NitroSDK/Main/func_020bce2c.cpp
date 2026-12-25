@@ -2,7 +2,7 @@
 
 unsigned int DisableIRQInterrupts();
 unsigned int SetIRQInterruptState(int mask);
-extern "C" int func_020d1ee4(int arg0, int arg1, int arg2, int arg3);
+extern "C" void func_020d1ee4(int arg0, int arg1, int arg2, int arg3);
 extern "C" void func_020bcd30(void* arg0, int arg1);
 
 struct Struct_020bce2c {

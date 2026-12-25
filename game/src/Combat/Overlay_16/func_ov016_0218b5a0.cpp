@@ -1,7 +1,7 @@
 #include <globaldefs.h>
 #include "Memory/SafeAllocator.h"
 
-extern "C" unsigned int InitTextMenu_02029568(void*);
+extern "C" void InitTextMenu_02029568(void*);
 
 struct Struct_ov016_0218b5a0
 {

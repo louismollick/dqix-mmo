@@ -11,7 +11,7 @@ extern "C" int ReleaseAccessPointConnection_ov031_0220ca88(void);
 extern "C" int InitAccessPointConnection_ov031_0220c970(void* connectionBuffer, unsigned int bufferSize);
 extern "C" int func_ov031_02245c68(int arg0);
 extern "C" void func_ov031_0220eadc(void);
-extern "C" int SetFoundAccessPointListLocked_ov031_0220eb88(int isLocked);
+extern "C" void SetFoundAccessPointListLocked_ov031_0220eb88(int isLocked);
 extern "C" int GetFoundAccessPointCount_ov031_0220eb30(void);
 extern "C" int DequeueValue_020c7ea0(void* queue, int* value, int flags);
 extern "C" void func_020ca458(unsigned int arg0, void* arg1, int arg2);

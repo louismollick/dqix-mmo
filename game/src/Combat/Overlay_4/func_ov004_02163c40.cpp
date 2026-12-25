@@ -22,7 +22,7 @@ extern SoundEffectManager_02108760 gSoundEffectManager_02108760;
 extern unsigned short data_ov004_0216fef8[3];
 extern "C" void RedrawMenuWindow_ov023_021f809c(void*, void*);
 extern "C" MessageWindow_02021b84* GetMessageWindow_020421a0();
-extern "C" int PlaySoundEffect_0205eaa0(SoundEffectManager_02108760*, int, int);
+extern "C" void PlaySoundEffect_0205eaa0(SoundEffectManager_02108760*, int, int);
 extern "C" void func_ov004_02163478(Struct_ov004_02163c40*);
 extern "C" void* GetMenuObjectList_ov011_021849c8(void*);
 extern "C" Struct_ov004_02163c40_2* FindMenuObjectById_ov023_021f6880(void*, int);

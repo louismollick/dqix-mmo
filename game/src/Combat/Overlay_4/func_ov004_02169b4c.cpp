@@ -29,7 +29,7 @@ extern "C" void SetMessageNumber_020465c0(struct MessageWindow_020465c0* window,
 extern "C" int func_0206dfb0(int arg0, unsigned char* arg1, int arg2);
 extern "C" void SetMessageNumberWidth_020465f0(unsigned char* window, int index, unsigned char width);
 extern "C" void SetMessageNumberAlignment_020465d8(unsigned char* window, int index, unsigned char alignment);
-extern "C" int func_ov023_021f6680(void* arg0, int arg1);
+extern "C" void func_ov023_021f6680(void* arg0, int arg1);
 
 struct Struct_ov004_02169b4c {
     unsigned int playTimeHours_0_0_ : 14;

@@ -1,7 +1,7 @@
 #include <globaldefs.h>
 
-extern "C" int LoadToMainObjVRAM(int, int, unsigned int);
-extern "C" int LoadToSubObjVRAM(int, int, unsigned int);
+extern "C" void LoadToMainObjVRAM(int, int, unsigned int);
+extern "C" void LoadToSubObjVRAM(int, int, unsigned int);
 
 struct Struct_02076994 {
     char unknown_0_[0x50];

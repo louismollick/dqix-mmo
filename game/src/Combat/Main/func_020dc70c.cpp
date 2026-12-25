@@ -7,9 +7,9 @@ enum { Enum_020dc70c_3276 = 0xccc };
 extern "C" int func_02053c6c(unsigned char* arg0);
 extern "C" void* GetPartyMemberColorPalettes_020a6084(void);
 
-extern "C" int LoadToMainObjStandardPalette(int arg0, int arg1, unsigned int arg2);
+extern "C" void LoadToMainObjStandardPalette(int arg0, int arg1, unsigned int arg2);
 extern "C" void LoadToMainBGStandardPalette(int src, int dstOffset, unsigned int size);
-extern "C" int LoadToSubObjStandardPalette(int arg0, int arg1, unsigned int arg2);
+extern "C" void LoadToSubObjStandardPalette(int arg0, int arg1, unsigned int arg2);
 extern "C" void LoadToSubBGStandardPalette(int src, int dstOffset, unsigned int size);
 
 // USA: LoadPartyMemberColor_020dc70c

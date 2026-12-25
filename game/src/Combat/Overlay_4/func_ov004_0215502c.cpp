@@ -10,12 +10,12 @@ struct WardrobeMenuCallbacks_ov004_0216fa8c {
 
 extern WardrobeMenuCallbacks_ov004_0216fa8c gWardrobeMenuCallbacks_ov004_0216fa8c;
 
-extern "C" int SetMenuCallbacks_ov011_02184a24(int, void*, int);
+extern "C" void SetMenuCallbacks_ov011_02184a24(int, void*, int);
 
 // USA: SetupWardrobeMenu_ov004_0215502c
-extern "C" ARM int SetupWardrobeMenu_ov004_0215502c(SafeAllocator* allocator, int menu) {
+extern "C" ARM void SetupWardrobeMenu_ov004_0215502c(SafeAllocator* allocator, int menu) {
 	WardrobeMenuCallbacks_ov004_0216fa8c callbackTemplate = gWardrobeMenuCallbacks_ov004_0216fa8c;
 	void* callbacks = allocator->Allocate(sizeof(WardrobeMenuCallbacks_ov004_0216fa8c));
 	memcpy(callbacks, &callbackTemplate, sizeof(WardrobeMenuCallbacks_ov004_0216fa8c));
-	return SetMenuCallbacks_ov011_02184a24(menu, callbacks, Enum_ov004_0215502c_20);
+	SetMenuCallbacks_ov011_02184a24(menu, callbacks, Enum_ov004_0215502c_20);
 }

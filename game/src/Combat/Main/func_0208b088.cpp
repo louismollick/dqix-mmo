@@ -4,7 +4,7 @@ struct Struct_0208b088_2;
 extern "C" int func_0208b4d4(struct Struct_0208b088_2* arg0);
 
 extern "C" void UpdateWalkingRecovery_0208b0f8(void* walkingEffects);
-extern "C" int func_0208ab34(void* arg0, int arg1);
+extern "C" void func_0208ab34(void* arg0, int arg1);
 
 struct Struct_0208b088 {
     char unknown_0_[0x20];

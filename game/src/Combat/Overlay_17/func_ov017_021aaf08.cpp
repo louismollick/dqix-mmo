@@ -12,10 +12,10 @@
 extern "C" void* func_020d6c00(void);
 extern "C" void ClearGlobalFlags_020466f4(struct GlobalFlags_02038598_4* globalFlags, unsigned int mask);
 extern "C" void func_02012da4(AllocatorUnion* arg0, void* arg1);
-extern "C" int LoadToMainBG1CharacterData(int arg0, int arg1, unsigned int arg2);
-extern "C" int LoadToMainBG2CharacterData(int arg0, int arg1, unsigned int arg2);
+extern "C" void LoadToMainBG1CharacterData(int arg0, int arg1, unsigned int arg2);
+extern "C" void LoadToMainBG2CharacterData(int arg0, int arg1, unsigned int arg2);
 extern "C" void LoadToMainBG1ScreenData(void* p, int a, int b);
-extern "C" int LoadToMainBG2ScreenData(int arg0, int arg1, unsigned int arg2);
+extern "C" void LoadToMainBG2ScreenData(int arg0, int arg1, unsigned int arg2);
 
 extern int gMainHeap_02114e20;
 

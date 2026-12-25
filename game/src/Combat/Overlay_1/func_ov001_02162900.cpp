@@ -1,10 +1,10 @@
 #include <globaldefs.h>
 #include "NitroSDK/Memory.h"
 
-extern "C" int LoadToMainBG3ScreenData(int arg0, int arg1, unsigned int arg2);
-extern "C" int LoadToSubBG3ScreenData(int arg0, int arg1, unsigned int arg2);
-extern "C" int LoadToMainBG3CharacterData(int arg0, int arg1, unsigned int arg2);
-extern "C" int LoadToSubBG3CharacterData(int arg0, int arg1, unsigned int arg2);
+extern "C" void LoadToMainBG3ScreenData(int arg0, int arg1, unsigned int arg2);
+extern "C" void LoadToSubBG3ScreenData(int arg0, int arg1, unsigned int arg2);
+extern "C" void LoadToMainBG3CharacterData(int arg0, int arg1, unsigned int arg2);
+extern "C" void LoadToSubBG3CharacterData(int arg0, int arg1, unsigned int arg2);
 extern "C" int GetScriptValueAsInt_ov017_021d60f4(void* value);
 
 // USA: func_ov001_02162900

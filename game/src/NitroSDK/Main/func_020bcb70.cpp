@@ -1,6 +1,6 @@
 #include <globaldefs.h>
 
-extern "C" int func_020d1ee4(int arg0, int arg1, int arg2, int arg3);
+extern "C" void func_020d1ee4(int arg0, int arg1, int arg2, int arg3);
 struct Struct_0210cfd0;
 struct Struct_0210cfdc;
 extern "C" void func_020cef34(struct Struct_0210cfd0*);

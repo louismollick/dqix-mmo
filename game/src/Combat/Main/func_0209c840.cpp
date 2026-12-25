@@ -4,7 +4,7 @@
 extern "C" int CountPlayingSequences_020bc0a4(int sequenceIndex);
 struct Struct_0209c2e0_2;
 extern "C" void FadeSoundHandleVolume_020bc180(struct Struct_0209c2e0_2* handle, int volume, int fadeDuration);
-extern "C" void* func_020bc068(void* arg0, int arg1);
+extern "C" void func_020bc068(void* arg0, int arg1);
 extern "C" void RestoreSoundHeapState_0203aa80(void* manager, int heapState);
 extern "C" int LoadSequence_0203aaf8(void* manager, void* sequenceIndex, int* heapState);
 struct MusicManager_0203aba8;

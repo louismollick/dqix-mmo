@@ -4,7 +4,7 @@
 
 extern "C" void* func_0205ec34(void*);
 extern "C" int GetScriptValueAsInt_ov017_021d60f4(void*);
-extern "C" int SetScriptRefInt_ov017_021d6134(void*, int);
+extern "C" void SetScriptRefInt_ov017_021d6134(void*, int);
 extern "C" int IsScriptFlagSet_0206eb98(unsigned char*, int);
 
 // USA: func_0209d4d0

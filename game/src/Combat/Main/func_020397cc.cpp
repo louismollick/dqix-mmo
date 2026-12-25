@@ -4,7 +4,7 @@ enum { Enum_020397cc_400 = 0x190 };
 extern "C" int IsOnLadder_02039d7c(char*);
 
 struct Struct_02010604;
-extern "C" int SetMotion_02033b88(struct Struct_02010604* object, int motion);
+extern "C" void SetMotion_02033b88(struct Struct_02010604* object, int motion);
 
 struct Struct_02018300_3 {
     char unknown_0_[0xc1];

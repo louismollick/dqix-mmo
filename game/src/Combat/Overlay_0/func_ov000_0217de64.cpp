@@ -6,7 +6,7 @@
 
 
 extern "C" int UpdateCallToArms_02092bcc(void* callToArms, int ticks);
-extern "C" int ReleaseCallToArms_02092b34(void* callToArms);
+extern "C" void ReleaseCallToArms_02092b34(void* callToArms);
 extern "C" void RebuildBattleMenuWindowText_ov000_02176e3c(void* battleUI, int panel, int windowId, int panelCount, int enemyTargetCount, int hasCursorMark);
 extern "C" void ConfigureBattleMenuCursors_ov000_0217c638(void* battleUI, int panelCount, int enemyTargetCount);
 

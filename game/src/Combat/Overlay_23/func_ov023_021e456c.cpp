@@ -9,7 +9,7 @@ struct Struct_0208f410;
 
 extern "C" int func_02053c6c(unsigned char* arg0);
 
-extern "C" int StartCharacterModelLoad_ov023_021e5974(int characterModel, int memberData, int memberIndex, int arg3, int isReloadForced);
+extern "C" void StartCharacterModelLoad_ov023_021e5974(int characterModel, int memberData, int memberIndex, int arg3, int isReloadForced);
 
 // USA: func_ov023_021e456c
 extern "C" ARM void func_ov023_021e456c(void* arg0) {

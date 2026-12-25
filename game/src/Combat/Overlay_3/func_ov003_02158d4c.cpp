@@ -18,8 +18,8 @@ extern "C" void FlushTextWindowManagerBGScreenData_0205d274(struct TextWindowMan
 struct TextWindowManager_0205d2bc;
 extern "C" void CopyTextWindowManagerBGScreenDataToVRAM_0205d2bc(struct TextWindowManager_0205d2bc* windowManager);
 extern "C" void ResetTextWindowManager_0205d048(void* windowManager);
-extern "C" int LoadToMainBG1CharacterData(int src, int offset, unsigned int size);
-extern "C" int LoadToMainBG1ScreenData(int src, int offset, unsigned int size);
+extern "C" void LoadToMainBG1CharacterData(int src, int offset, unsigned int size);
+extern "C" void LoadToMainBG1ScreenData(int src, int offset, unsigned int size);
 extern "C" int GetMessageWindow_020421a0(void);
 extern "C" void CloseMessageWindow_02043124(void* window);
 extern "C" void ResetMessageWindow_02043204(char* window);

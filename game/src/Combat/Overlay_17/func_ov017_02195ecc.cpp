@@ -10,7 +10,7 @@ struct Struct_02057a6c;
 extern "C" void __clear(void* arg0, int arg1);
 extern "C" void SetRenderConfigView_ov017_02196048(int*, int*, int*);
 extern "C" Struct_02057a6c* GetEffectManager_02057924(void);
-extern "C" int func_020ca4b4(const void* arg0, void* arg1, int arg2);
+extern "C" void func_020ca4b4(const void* arg0, void* arg1, int arg2);
 extern "C" void DrawFixedViewEffects_02057a6c(Struct_02057a6c* effectManager);
 extern "C" void func_ov017_021a3af0(int arg0);
 

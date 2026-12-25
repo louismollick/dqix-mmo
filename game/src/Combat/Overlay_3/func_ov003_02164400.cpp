@@ -70,7 +70,7 @@ extern "C" struct FoundHost_0202bad4* GetFoundHost_0202bad4(struct LocalWireless
 struct Random* GetBTRandom(void);
 int NextRandomMax(struct Random* random, int maximum);
 extern "C" void HideMenuLayoutWindowTexts_02080b54(void* menuLayout, int windowId);
-extern "C" int ShowMenuLayoutText_02080b40(void* menuLayout, int textId);
+extern "C" void ShowMenuLayoutText_02080b40(void* menuLayout, int textId);
 extern "C" struct TextWindow_0207fdcc* FindMenuLayoutWindow_02081da8(struct MenuLayout_0207fdcc_2*, int);
 extern "C" int IsTextWindowReady_0204c7cc(unsigned char* textWindow);
 

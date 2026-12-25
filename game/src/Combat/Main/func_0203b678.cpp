@@ -1,8 +1,8 @@
 #include <globaldefs.h>
 #include "std_library_functions.h"
 
-extern "C" int LoadToSubBG0CharacterData(int arg0, int arg1, unsigned int arg2);
-extern "C" int LoadToSubBG1CharacterData(int arg0, int arg1, unsigned int arg2);
+extern "C" void LoadToSubBG0CharacterData(int arg0, int arg1, unsigned int arg2);
+extern "C" void LoadToSubBG1CharacterData(int arg0, int arg1, unsigned int arg2);
 extern int gSubBG0ScreenBuffer_021065d8;
 extern int gSubBG1ScreenBuffer_02105fd8;
 

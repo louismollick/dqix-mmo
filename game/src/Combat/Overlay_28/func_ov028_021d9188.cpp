@@ -2,7 +2,7 @@
 #include "NitroSDK/Cache.h"
 
 void CleanCacheRange(const void* addr, unsigned int size);
-extern "C" int LoadToSubBG1CharacterData(int arg0, int arg1, unsigned int arg2);
+extern "C" void LoadToSubBG1CharacterData(int arg0, int arg1, unsigned int arg2);
 
 struct Struct_ov028_021d9188 {
     char unknown_0_[0x40];

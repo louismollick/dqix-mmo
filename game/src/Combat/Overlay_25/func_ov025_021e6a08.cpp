@@ -18,7 +18,7 @@ extern "C" void StopCombatantSidestep_02049ae4(unsigned char*);
 extern "C" int IsCombatantFacingFixed_02048c10(unsigned char*);
 extern "C" int IsAsleep_020882f8(unsigned char*);
 extern "C" void FaceGameObject_02033920(GameObject*, int, int);
-extern "C" int SetMotion_02033b88(Struct_02010604*, int);
+extern "C" void SetMotion_02033b88(Struct_02010604*, int);
 extern "C" void ClearCombatantPath_02048c90(Combatant_02048c90*);
 extern Struct_ov025_021ef9a8 data_ov025_021ef9a8;
 extern Struct_ov025_021ef988_24 data_ov025_021ef988;

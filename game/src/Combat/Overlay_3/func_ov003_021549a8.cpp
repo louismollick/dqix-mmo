@@ -25,7 +25,7 @@ struct MenuLayout_0207fd44_2;
 extern "C" void FlushMenuLayoutBGScreenData_0207fd44(struct MenuLayout_0207fd44_2* menuLayout);
 struct MenuLayout_0207fd88;
 extern "C" void CopyMenuLayoutBGScreenDataToVRAM_0207fd88(struct MenuLayout_0207fd88* menuLayout);
-extern "C" int LoadToMainBG1CharacterData(int src, int offset, unsigned int size);
+extern "C" void LoadToMainBG1CharacterData(int src, int offset, unsigned int size);
 extern "C" void ResetMessageWindow_02043204(char* window);
 extern "C" void CloseMessageWindow_02043124(void* window);
 

@@ -4,7 +4,7 @@
 struct Struct_02033b58;
 extern "C" void SetMotionKeepingAnimation_02033b58(struct Struct_02033b58* object, unsigned char motion);
 struct Struct_02010604;
-extern "C" int SetMotion_02033b88(struct Struct_02010604* object, int motion);
+extern "C" void SetMotion_02033b88(struct Struct_02010604* object, int motion);
 
 struct Struct_02076da0 {
     unsigned char unknown_0_[0xb0];

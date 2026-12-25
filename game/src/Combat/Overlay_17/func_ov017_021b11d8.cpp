@@ -37,7 +37,7 @@ extern "C" void SendBattleRecords_ov017_021d1118(int recipientIndex, int section
 extern "C" void SendBattleRecordsRequest_ov017_021d1014(int recipientIndex, int isForStoredRecords, int isPlayerIdRequested);
 extern "C" void SendJoinLeaveProgress_ov017_021d0b30(int progressCode, int joiningPlayerIndex, int joiningPlayerName);
 extern "C" void SendNotice_ov017_021d1810(int, int, signed char);
-extern "C" int SetLocalWirelessPlayerOutOfParty_0202c660(LocalWireless_0202b2f0* wireless, int protagonistObjectIndex);
+extern "C" void SetLocalWirelessPlayerOutOfParty_0202c660(LocalWireless_0202b2f0* wireless, int protagonistObjectIndex);
 extern "C" int IsLocalWirelessPlayerJoined_0202c1c0(LocalWireless_0202b2f0* wireless, int protagonistObjectIndex);
 extern "C" int IsLocalWirelessPlayerConnected_0202bd34(LocalWireless_0202b2f0* wireless, int protagonistObjectIndex);
 extern "C" int func_0202c648(int* arg0);

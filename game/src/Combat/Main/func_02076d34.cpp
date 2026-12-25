@@ -3,7 +3,7 @@
 extern "C" void GetZone3D_02012fe4(void* arg0);
 
 struct Struct_02010604;
-extern "C" int SetMotion_02033b88(struct Struct_02010604* object, int motion);
+extern "C" void SetMotion_02033b88(struct Struct_02010604* object, int motion);
 
 struct Struct_02076d34 {
     char unknown_0_[0xb2];
