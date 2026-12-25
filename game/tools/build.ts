@@ -341,6 +341,9 @@ function link(objects: Map<string, string>, config: ModuleConfig[]) {
       "--export=gDrawn",
       "--export=gDrawnCount",
       "--export=gMovie",
+      "--export=party_ready",
+      "--export=party_join",
+      "--export=party_record",
       ...(DEBUG ? ["--export-all"] : []), // so a test can call any function
       ...REWRITE_TARGETS.map((f) => `--export=${f}`),
       `@${rsp}`,

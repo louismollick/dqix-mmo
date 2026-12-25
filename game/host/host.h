@@ -80,3 +80,7 @@ extern "C"
     /** The save chip's 64 KB. */
     extern unsigned char gSaveMemory[0x10000];
 }
+
+extern "C" __attribute__((import_module("env"), import_name("host_party"))) int host_party(void* records);
+void ExchangePartyRecords(unsigned char* wireless);
+void UpdateParty();
