@@ -24,7 +24,7 @@ void DetailedTreasureMapData::LegacyBossMapData::Populate(
 
     unsigned short numEntries = 0;
 
-    unsigned char readBossID = 0;
+    unsigned short readBossID = 0;
     unsigned short readMonsterID = 0;
     unsigned short readAlternates[3];
     unsigned short readUnknown = 0; // seems to precede every string and always = 8
