@@ -18,7 +18,11 @@ const after = new Map([
 ]);
 
 const offering = new Map([[0x5406, 4104]]);
-const chains = { before, after, offering };
+const descent = new Map([
+  [0x5457, 4105],
+  [0x5458, 1100],
+]);
+const chains = { before, after, offering, descent };
 
 // Only these chains have been checked against playing through the same events.
 // Events can keep running briefly on the old map while changing locations.
@@ -31,11 +35,11 @@ function event(c: Console) {
   return c.view.getUint16(task + 8, true);
 }
 
-function story(c: Console, section: number, step: number) {
+function story(c: Console, step: number, subStep: number) {
   return (
     c.view.getUint32(STATE + 0x5cb0, true) === 1 &&
-    c.view.getUint32(STATE + 0x5cb4, true) === section &&
-    c.view.getUint32(STATE + 0x5cb8, true) === step
+    c.view.getUint32(STATE + 0x5cb4, true) === step &&
+    c.view.getUint32(STATE + 0x5cb8, true) === subStep
   );
 }
 
@@ -45,6 +49,7 @@ export function opening(c: Console): Opening | undefined {
   const id = event(c);
   // The player's yes/no prompt runs before this event starts.
   if (offering.get(id) === place && story(c, 1, 2)) return "offering";
+  if (descent.get(id) === place && story(c, 2, 1)) return "descent";
   if (!story(c, 1, 1)) return;
   if (before.get(id) === place) return "before";
   if (after.get(id) === place) return "after";
@@ -72,7 +77,16 @@ export async function finishOpening(source: Console, stage: Opening, active: () 
     if (stage === "before") {
       if (place === 1112 && c.memory[OVERLAY] === 0 && readVitals(c)?.battle) return c;
     } else if (!id && c.game.party_field_ready()) {
-      if (stage === "after" ? place === 4105 : place === 4104 && story(c, 2, 1)) return c;
+      if (stage === "after" && place === 4105) return c;
+      if (stage === "offering" && place === 4104 && story(c, 2, 1)) return c;
+      // The first landing changes GetStoryProgress, leaving chapter, step and substep alone.
+      if (
+        stage === "descent" &&
+        place === 1100 &&
+        story(c, 2, 1) &&
+        c.view.getUint32(STATE + 0x5cbc, true) === 3
+      )
+        return c;
       return;
     }
   }

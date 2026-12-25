@@ -1,6 +1,6 @@
 import type { SocialAction } from "./social.ts";
 
-export type Opening = "before" | "after" | "offering";
+export type Opening = "before" | "after" | "offering" | "descent";
 
 /** The server answers with binary pictures and, after "online", social events as JSON. */
 export type ClientMessage =

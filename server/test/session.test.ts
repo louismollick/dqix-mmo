@@ -447,7 +447,7 @@ test.skipIf(!DQIX_ROM || !DQIX_BASE_SAVE)(
 );
 
 test.skipIf(!DQIX_ROM)(
-  "a new Hero chooses the first offering, then can skip the scene and resume at the tree",
+  "a new Hero can skip the first offering and the descent to Angel Falls after choosing each",
   async () => {
     const db = openDatabase(":memory:");
     try {
@@ -476,6 +476,12 @@ test.skipIf(!DQIX_ROM)(
           hold(a, 4);
           hold(0, 16);
         }
+      }
+
+      function waitingForChoice() {
+        const view = game.console.view;
+        const message = view.getUint32(0x0210781c, true);
+        return message !== 0 && view.getUint32(message + 0x9a0, true) === 6;
       }
 
       // Take the south stairs, speak to Apus Major and leave by the balcony.
@@ -535,21 +541,90 @@ test.skipIf(!DQIX_ROM)(
       hold(0, 40);
       expect(progress(game.console).place).toBe(4104);
       hold(a, 4);
-      hold(0, 70);
+      hold(0, 90);
+      expect(waitingForChoice()).toBe(true);
       expect(await game.skip("offering", () => true)).toBe(false);
       hold(a, 4);
       hold(0, 100);
       expect(game.skippable).toBe("offering");
       expect(await game.skip("after", () => true)).toBe(false);
-      const watched = game.console.copy();
-      for (let i = 0; i < 4000 && !watched.game.party_field_ready(); i++)
-        watched.frame({ buttons: i % 20 < 4 ? a : 0 });
-      expect(watched.game.party_field_ready()).toBe(1);
-      expect(await game.skip("offering", () => true)).toBe(true);
-      expect(game.skippable).toBeUndefined();
-      expect(progress(game.console)).toEqual(progress(watched));
-      const restored = await Game.open(db, program, slot.id, null);
-      expect(Buffer.compare(game.console.state(), restored.console.state())).toBe(0);
+      async function skipAndResume(stage: "offering" | "descent") {
+        const watched = game.console.copy();
+        for (let i = 0; i < 4000 && !watched.game.party_field_ready(); i++)
+          watched.frame({ buttons: i % 20 < 4 ? a : 0 });
+        expect(watched.game.party_field_ready()).toBe(1);
+        expect(await game.skip(stage, () => true)).toBe(true);
+        expect(game.skippable).toBeUndefined();
+        expect(progress(game.console)).toEqual(progress(watched));
+        const restored = await Game.open(db, program, game.hero, null);
+        expect(Buffer.compare(game.console.state(), restored.console.state())).toBe(0);
+        const save = restored.console.portable(null);
+        if (!save) throw new Error(`Missing Quick Save after ${stage}`);
+        const copy = accounts.provision(save);
+        const id = accounts.list(copy.id)[0]?.id ?? "";
+        const loaded = await Game.open(db, program, id, save);
+        for (let i = 0; i < 2000 && !loaded.console.game.party_ready(0); i++)
+          loaded.advance({ buttons: i % 60 < 4 ? a : 0 });
+        expect(loaded.console.game.party_ready(0)).toBe(1);
+        expect(progress(loaded.console)).toEqual(progress(watched));
+      }
+      await skipAndResume("offering");
+
+      // Return to the throne room. Reporting to Apus Major unlocks the descent.
+      hold(down, 420);
+      hold(0, 120);
+      hold(left, 320);
+      hold(up, 60);
+      hold(left, 55);
+      hold(down, 280);
+      hold(right, 245);
+      hold(0, 110);
+      hold(down, 130);
+      hold(left, 240);
+      hold(down, 156);
+      hold(right, 197);
+      hold(down, 66);
+      hold(left, 140);
+      hold(down, 42);
+      hold(right, 130);
+      hold(up, 173);
+      hold(0, 130);
+      expect(progress(game.console).place).toBe(4107);
+      hold(left, 40);
+      hold(up, 165);
+      hold(right, 33);
+      hold(up, 119);
+      hold(0, 14);
+      hold(up, 16);
+      hold(0, 20);
+      for (let i = 0; i < 1200; i++) {
+        if (i > 30 && game.console.game.party_field_ready()) break;
+        hold(i % 20 < 4 ? a : 0, 1);
+      }
+
+      // Talk to the angel by the pool, then say yes to leaving.
+      hold(0, 40);
+      hold(down, 320);
+      hold(0, 100);
+      hold(down, 101);
+      hold(left, 83);
+      hold(up, 268);
+      hold(0, 40);
+      hold(right, 79);
+      hold(down, 85);
+      hold(0, 40);
+      hold(down, 80);
+      hold(right, 60);
+      hold(up, 22);
+      hold(a, 4);
+      hold(0, 136);
+      expect(waitingForChoice()).toBe(true);
+      expect(await game.skip("descent", () => true)).toBe(false);
+      hold(a, 4);
+      hold(0, 80);
+      expect(game.skippable).toBe("descent");
+      await skipAndResume("descent");
+      expect(progress(game.console).place).toBe(1100);
     } finally {
       setSystemTime();
       db.close();

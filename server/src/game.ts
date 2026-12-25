@@ -200,8 +200,9 @@ export class Game {
 
   get skippable() {
     const stage = opening(this.console);
-    // A Hero can make a church save before the first offering.
-    return stage && stage !== "offering" && this.hasLog ? undefined : stage;
+    // Only the two scenes around the opening battle must precede the first church save.
+    if ((stage === "before" || stage === "after") && this.hasLog) return undefined;
+    return stage;
   }
 
   async skip(stage: Opening, active: () => boolean) {

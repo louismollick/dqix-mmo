@@ -94,7 +94,10 @@ export function parseMessage(text: string | Buffer): ClientMessage | undefined {
   if (
     value.type === "skip" &&
     "stage" in value &&
-    (value.stage === "before" || value.stage === "after" || value.stage === "offering")
+    (value.stage === "before" ||
+      value.stage === "after" ||
+      value.stage === "offering" ||
+      value.stage === "descent")
   )
     return { type: "skip", stage: value.stage };
   if (value.type === "heartbeat") return { type: "heartbeat" };
