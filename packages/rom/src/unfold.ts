@@ -32,7 +32,8 @@ function take(data: Uint8Array, parts: Uint8Array[]) {
     return;
   }
   const tag = view(data).getUint32(0, true);
-  const unpacked = (tag & 0xff) === 0x10 && unpackBios(data, tag >>> 8);
+  const unpacked =
+    (tag & 0xff) === 0x10 && tag >>> 8 >= 16 && tag >>> 8 <= 1 << 21 && unpackBios(data, tag >>> 8);
   if (unpacked) take(unpacked, parts);
   else parts.push(data);
 }
@@ -71,25 +72,26 @@ function gpc(data: Uint8Array): Member[] {
 function unpack(data: Uint8Array): Uint8Array | undefined {
   if (data.length < 4) return undefined;
   const head = view(data).getUint32(0, true);
-  const out = new Uint8Array(head >>> 3);
+  const length = head >>> 3;
+  if (length > 1 << 24) return;
   const from = data.subarray(4);
   switch (head & 7) {
     case 0:
-      return from.subarray(0, out.length);
+      return from.subarray(0, length);
     case 1:
-      return unpackLong(from, out);
+      return unpackBios(data, length);
     case 2:
     case 3:
-      return unpackHuffman(from, out, 1 << (head & 7));
+      return unpackHuffman(from, new Uint8Array(length), 1 << (head & 7));
     case 4:
-      return unpackRuns(from, out);
+      return unpackRuns(from, new Uint8Array(length));
   }
   return undefined;
 }
 
 /** LZ77 as the DS's own BIOS has it; undefined if it isn't that after all. */
 function unpackBios(data: Uint8Array, length: number): Uint8Array | undefined {
-  if (length < 16 || length > 1 << 21) return undefined;
+  if (length > 1 << 24) return undefined;
   const out = new Uint8Array(length);
   let at = 4;
   let to = 0;
@@ -101,43 +103,12 @@ function unpackBios(data: Uint8Array, length: number): Uint8Array | undefined {
         out[to++] = data[at++] ?? 0;
         continue;
       }
+      if (at + 2 > data.length) return undefined;
       const [a = 0, b = 0] = [data[at], data[at + 1]];
       at += 2;
       const distance = (((a & 15) << 8) | b) + 1;
       if (distance > to) return undefined;
       for (let left = Math.min((a >> 4) + 3, length - to); left > 0; left--, to++)
-        out[to] = out[to - distance] ?? 0;
-    }
-  }
-  return out;
-}
-
-/** LZ77 with copies up to 65,808 bytes long. */
-function unpackLong(data: Uint8Array, out: Uint8Array): Uint8Array {
-  let at = 0;
-  let to = 0;
-  const next = () => data[at++] ?? 0;
-  while (to < out.length && at < data.length) {
-    let flags = next();
-    for (let i = 0; i < 8 && to < out.length; i++, flags <<= 1) {
-      if (!(flags & 0x80)) {
-        out[to++] = next();
-        continue;
-      }
-      const a = next();
-      let length = (a >> 4) + 1;
-      let high = a;
-      if (a >> 4 === 0) {
-        const b = next();
-        length = (((a & 15) << 4) | (b >> 4)) + 0x11;
-        high = b;
-      } else if (a >> 4 === 1) {
-        const [b, c] = [next(), next()];
-        length = (((a & 15) << 12) | (b << 4) | (c >> 4)) + 0x111;
-        high = c;
-      }
-      const distance = (((high & 15) << 8) | next()) + 1;
-      for (let left = Math.min(length, out.length - to); left > 0; left--, to++)
         out[to] = out[to - distance] ?? 0;
     }
   }
