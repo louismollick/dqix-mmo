@@ -6,7 +6,8 @@
 #include "GameState/GameState.h"
 
 
-extern "C" void GetUserSettings_020c99c8(void* buffer);
+struct Struct_02000c9c_8;
+extern "C" unsigned char func_0200fb08(Struct_02000c9c_8* gameState);
 extern "C" void InitParty_0208660c(char* party);
 struct Struct_0200f3a4_7;
 extern "C" void InitPartyMemberData_02082828(Struct_0200f3a4_7* memberData);
@@ -96,13 +97,7 @@ struct Struct_0200f3a4_6 {
 extern "C" ARM void func_0200f3a4(void* arg0) {
     GameState* var0 = (GameState*)arg0;
     char* var1 = (char*)arg0;
-    unsigned char var2[0x54];
-    unsigned char var3;
-
-    GetUserSettings_020c99c8(var2);
-    var3 = var2[0];
-    *(unsigned char*)(var1 + 5) = var3;
-    if (var3 != 2 && var3 != 5) *(unsigned char*)(var1 + 5) = 1;
+    func_0200fb08((Struct_02000c9c_8*)arg0);
 
     memset(var0->objects_, 0, sizeof(var0->objects_));
 
