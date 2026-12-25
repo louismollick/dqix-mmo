@@ -1,5 +1,7 @@
 import type { Database } from "bun:sqlite";
+import { packPicture, unpackPicture } from "@dqix/wire/picture";
 import { BUTTONS, Console, type Input, type Language, type Program } from "./console.ts";
+import { takePicture } from "./picture.ts";
 import { hasQuickSave, SLOT, storable } from "./save.ts";
 
 type Record = { version: string; frame: number; checkpoint: number; state: Uint8Array; held: string };
@@ -90,7 +92,17 @@ export class Game {
     return session;
   }
 
+  background() {
+    const row = this.db
+      .query<{ picture: Uint8Array }, [string]>("SELECT picture FROM backgrounds WHERE hero=?")
+      .get(this.hero);
+    return row && unpackPicture(Bun.zstdDecompressSync(row.picture));
+  }
+
   advance(input: Input) {
+    // The field's overlay (3) hands control to the X menu (2) before the
+    // menu paints. Submenus can replace both screens for arbitrarily long.
+    const overlay = this.console.memory[0x01ffd364];
     const writes = this.console.saveWrites;
     this.console.frame(input);
     this.frame++;
@@ -118,6 +130,15 @@ export class Game {
           .query("UPDATE games SET checkpoint=frame,state=?,held=? WHERE hero=?")
           .run(state, pressed, this.hero);
         this.db.query("DELETE FROM inputs WHERE hero=?").run(this.hero);
+      }
+      const next = this.console.memory[0x01ffd364];
+      if (overlay === 3 && next === 2) {
+        const picture = takePicture(this.console);
+        this.db
+          .query("INSERT OR REPLACE INTO backgrounds VALUES (?,?)")
+          .run(this.hero, Bun.zstdCompressSync(packPicture(picture)));
+      } else if (overlay !== 3 && next === 3) {
+        this.db.query("DELETE FROM backgrounds WHERE hero=?").run(this.hero);
       }
       if (newSave)
         this.db

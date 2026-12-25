@@ -113,7 +113,7 @@ export class Renderer {
   }
 
   /** Draws the picture on the canvas. */
-  draw() {
+  draw(present = true) {
     const { gl, plan, canvas } = this;
     if (!plan || gl.isContextLost()) return;
     this.settleScale(fit(plan, canvas.width, canvas.height).zoom);
@@ -129,6 +129,7 @@ export class Renderer {
       main = this.mainScreen.compose(picture, this.world.texture, view);
       if (plan.keepsWorld) this.keep(main);
     }
+    if (!present) return;
     const second = uses("second")
       ? this.secondScreen.compose(this.shown.second, null, { scale, side: 0, isNarrow: false })
       : undefined;

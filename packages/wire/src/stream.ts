@@ -12,7 +12,7 @@
 import type { SoundMessage } from "@dqix/sound/messages";
 import type { ArtIndex, ArtReader } from "./art.ts";
 import { Reader, Writer } from "./bytes.ts";
-import { DRAW_FROM_MEMORY, type Movie, REGIONS, type Scene } from "./picture.ts";
+import { DRAW_FROM_MEMORY, type Movie, type Picture, REGIONS, type Scene } from "./picture.ts";
 
 /** Memory is compared in pieces of so many words. */
 const PIECE = 8;
@@ -82,15 +82,27 @@ export class Encoder {
     this.#art = art;
   }
 
+  /** A reconnect can start with one silent field view for the menu background.
+   * It primes the same delta stream as the live frames, which start at 1. */
+  background(picture: Picture) {
+    return this.encode({ ...picture, frame: 0, drawingNumber: -2 }, [], 0);
+  }
+
   /** The next message. It is only valid until the one after it is made. */
-  encode(shown: Shown, sound: SoundMessage[], input: number) {
+  encode(shown: Shown | (Picture & { frame: 0; drawingNumber: -2 }), sound: SoundMessage[], input: number) {
     const { memory, drawing, drawingNumber, scene, movie } = shown;
     const out = this.#out;
     out.clear();
     out.number(shown.frame);
     out.number(input);
     REGIONS.forEach(([address, size], region) => {
-      const now = new Uint32Array(memory.buffer, address, size / 4);
+      const bytes = Array.isArray(memory) ? memory[region] : memory;
+      if (!bytes) throw new Error("Missing display region");
+      const now = new Uint32Array(
+        bytes.buffer,
+        bytes.byteOffset + (Array.isArray(memory) ? 0 : address),
+        size / 4,
+      );
       const sent = this.#sent[region] as Uint32Array;
       for (let from = next(now, sent, 0); from < now.length; ) {
         let end = Math.min(from + PIECE, now.length);
@@ -110,7 +122,7 @@ export class Encoder {
     else {
       this.#drawingNumber = drawingNumber;
       out.number(1);
-      this.#encodeLists(memory, drawing);
+      this.#encodeLists("lists" in shown ? shown.lists : shown.memory, drawing);
       const changes = compare(this.#drawing, drawing);
       out.number(changes.length);
       out.data(inPlanes(changes));
@@ -129,16 +141,18 @@ export class Encoder {
   }
 
   /** The lists that are new or not what they were: [address][words][art], then 0. */
-  #encodeLists(memory: Uint8Array, drawing: Uint32Array) {
+  #encodeLists(memory: Uint8Array | Picture["lists"], drawing: Uint32Array) {
     const seen = new Set<number>();
     for (const [address, length] of drawn(drawing)) {
       if (seen.has(address)) continue;
       seen.add(address);
       // Some lists don't start at a word.
+      const bytes = memory instanceof Map ? memory.get(address) : memory.subarray(address, address + length);
+      if (!bytes || bytes.byteLength < length || length % 4) throw new Error("Invalid drawing list");
       const now =
-        address % 4
-          ? new Uint32Array(memory.slice(address, address + length).buffer)
-          : new Uint32Array(memory.buffer, address, length / 4);
+        bytes.byteOffset % 4
+          ? new Uint32Array(bytes.slice(0, length).buffer)
+          : new Uint32Array(bytes.buffer, bytes.byteOffset, length / 4);
       const sent = this.#lists.get(address);
       if (sent?.length === length && next(now, new Uint32Array(sent.buffer), 0) === now.length) continue;
       this.#out.number(address);

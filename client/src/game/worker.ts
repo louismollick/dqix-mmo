@@ -113,7 +113,7 @@ class Game {
       return;
     }
     const update = this.#decoder.decode(message);
-    this.#clock.arrived(update.frame, performance.now());
+    if (update.frame) this.#clock.arrived(update.frame, performance.now());
     this.#waiting.push(update);
     this.#feel.bytes += message.length;
     this.#feel.work += performance.now() - start;
@@ -126,12 +126,17 @@ class Game {
     const { memory } = this.#renderer;
     for (;;) {
       const update = this.#waiting[0];
-      if (!update || this.#clock.due(update.frame) > now + 1) break;
+      if (!update || (update.frame ? this.#clock.due(update.frame) > now + 1 : this.#waiting.length < 2))
+        break;
       this.#waiting.shift();
       isNew = true;
       memory.now++;
       for (const { address, data } of update.memory) memory.write(address, data);
       this.#renderer.show(update);
+      if (!update.frame) {
+        this.#renderer.draw(false);
+        continue;
+      }
       this.#play(update.sound);
       this.#answered(update.input);
       this.#feel.pictures++;

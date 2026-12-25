@@ -155,6 +155,10 @@ export function start(
           socket.data.game =
             old?.data.game ??
             (await Game.open(accounts.db, program, hero, row.save, socket.data.language, active));
+          if (!active()) return;
+          const background = socket.data.game.background();
+          if (background && socket.send(socket.data.encoder.background(background), true) === 0)
+            throw new Error("Dropped background");
         } catch (e) {
           if (!active()) return;
           detach(socket);

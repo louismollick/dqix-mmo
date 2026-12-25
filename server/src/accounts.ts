@@ -22,6 +22,9 @@ export function openDatabase(path: string) {
       hero TEXT PRIMARY KEY REFERENCES heroes, version TEXT NOT NULL, frame INTEGER NOT NULL,
       checkpoint INTEGER NOT NULL, state BLOB NOT NULL, held TEXT NOT NULL
     );
+    CREATE TABLE IF NOT EXISTS backgrounds (
+      hero TEXT PRIMARY KEY REFERENCES games, picture BLOB NOT NULL
+    );
     CREATE TABLE IF NOT EXISTS inputs (
       hero TEXT REFERENCES games, frame INTEGER, pressed TEXT NOT NULL, PRIMARY KEY(hero, frame)
     );
