@@ -1,0 +1,159 @@
+/**
+ * The client's own thread: it has the player's ROM and the connection, and
+ * draws. The page only hands over its canvas and says what is pressed.
+ */
+import { Rom } from "@dqix/rom/rom";
+import { feed } from "@dqix/sound/feed";
+import { ArtReader } from "@dqix/wire/art";
+import { type ClientMessage, FRAME_MS } from "@dqix/wire/messages";
+import { Decoder, type Update } from "@dqix/wire/stream";
+import { Renderer } from "../render/renderer.ts";
+
+// (TypeScript only knows it for pages without a DOM)
+declare class FileReaderSync {
+  readAsArrayBuffer(blob: Blob): ArrayBuffer;
+}
+
+export type FromPage =
+  | {
+      type: "start";
+      rom: Blob;
+      canvas: OffscreenCanvas;
+      address: string;
+      sound: MessagePort;
+      isPhone: boolean;
+    }
+  | { type: "size"; width: number; height: number }
+  | { type: "input"; buttons: number; touch?: { x: number; y: number } }
+  | { type: "listen" };
+
+export type ToPage =
+  | { type: "closed"; reason: string }
+  /** Once a second: milliseconds from an input to the picture that answers it, and what came in. */
+  | { type: "feel"; answer: number; late: number; pictures: number; kilobytes: number };
+
+const page = self as unknown as { postMessage(message: ToPage): void; onmessage: unknown };
+
+let game: Game | undefined;
+page.onmessage = ({ data }: MessageEvent<FromPage>) => {
+  if (data.type === "start") game = new Game(data);
+  else if (data.type === "size") game?.resize(data.width, data.height);
+  else if (data.type === "input") game?.input(data.buttons, data.touch);
+  else game?.send({ type: "listen" });
+};
+
+class Game {
+  readonly #canvas: OffscreenCanvas;
+  readonly #socket: WebSocket;
+  readonly #decoder: Decoder;
+  readonly #renderer: Renderer;
+  readonly #play: ReturnType<typeof feed>;
+  readonly #clock = new Clock();
+  /** Pictures that came in and aren't due yet. */
+  #waiting: Update[] = [];
+  #inputNumber = 0;
+  /** When each input that wasn't answered yet was sent. */
+  readonly #unanswered = new Map<number, number>();
+  #feel = { answer: 0, late: 0, pictures: 0, bytes: 0, since: 0 };
+
+  constructor({ rom: file, canvas, address, sound, isPhone }: Extract<FromPage, { type: "start" }>) {
+    const files = new FileReaderSync();
+    const rom = new Rom(
+      (offset, length) => new Uint8Array(files.readAsArrayBuffer(file.slice(offset, offset + length))),
+    );
+    this.#canvas = canvas;
+    this.#renderer = new Renderer(canvas, { side: 43, mostScale: isPhone ? 4 : 12 });
+    this.#decoder = new Decoder(new ArtReader(rom));
+    this.#play = feed(rom, sound);
+    this.#socket = new WebSocket(address);
+    this.#socket.binaryType = "arraybuffer";
+    this.#socket.onmessage = ({ data }: MessageEvent<ArrayBuffer>) => this.#receive(new Uint8Array(data));
+    this.#socket.onclose = ({ reason }) => page.postMessage({ type: "closed", reason });
+    requestAnimationFrame(this.#draw);
+  }
+
+  resize(width: number, height: number) {
+    this.#canvas.width = width;
+    this.#canvas.height = height;
+    this.#renderer.draw();
+  }
+
+  input(buttons: number, touch?: { x: number; y: number }) {
+    this.#unanswered.set(++this.#inputNumber, performance.now());
+    this.send({ type: "input", number: this.#inputNumber, buttons, ...(touch && { touch }) });
+  }
+
+  send(message: ClientMessage) {
+    if (this.#socket.readyState === WebSocket.OPEN) this.#socket.send(JSON.stringify(message));
+  }
+
+  #receive(message: Uint8Array) {
+    const update = this.#decoder.decode(message);
+    this.#clock.arrived(update.frame, performance.now());
+    this.#waiting.push(update);
+    this.#feel.bytes += message.length;
+  }
+
+  #draw = (now: number) => {
+    requestAnimationFrame(this.#draw);
+    let isNew = false;
+    const { memory } = this.#renderer;
+    for (;;) {
+      const update = this.#waiting[0];
+      if (!update || this.#clock.due(update.frame) > now + 1) break;
+      this.#waiting.shift();
+      isNew = true;
+      memory.now++;
+      for (const { address, data } of update.memory) memory.write(address, data);
+      this.#renderer.show(update);
+      this.#play(update.sound);
+      this.#answered(update.input);
+      this.#feel.pictures++;
+    }
+    if (isNew) this.#renderer.draw();
+    this.#tell(now);
+  };
+
+  #answered(input: number) {
+    for (const [number, sent] of this.#unanswered) {
+      if (number > input) break;
+      this.#feel.answer = performance.now() - sent;
+      this.#unanswered.delete(number);
+    }
+  }
+
+  #tell(now: number) {
+    const { answer, pictures, bytes, since } = this.#feel;
+    if (now - since < 1000) return;
+    page.postMessage({
+      type: "feel",
+      answer,
+      late: this.#clock.wait,
+      pictures,
+      kilobytes: bytes / 1024,
+    });
+    this.#feel = { answer, late: 0, pictures: 0, bytes: 0, since: now };
+  }
+}
+
+/**
+ * When to show each picture. They leave the server evenly and arrive
+ * unevenly: they wait just long enough that the latest ones are still in
+ * time. One that is too late moves all after it; when nothing is late the
+ * wait gets shorter again, little by little.
+ */
+class Clock {
+  /** When frame 0 is due. */
+  #start = Number.NEGATIVE_INFINITY;
+  /** How long the last picture had to wait. */
+  wait = 0;
+
+  arrived(frame: number, now: number) {
+    this.#start = Math.max(this.#start - 0.05, now - frame * FRAME_MS);
+    this.wait = this.due(frame) - now;
+  }
+
+  due(frame: number): number {
+    return this.#start + frame * FRAME_MS;
+  }
+}

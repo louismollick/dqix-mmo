@@ -4,7 +4,7 @@
  * was sent, so a new client starts with a new pair, and pictures can be left
  * out while a connection is slow.
  *
- *   message: number of the last input the game has seen
+ *   message: number of the frame, number of the last input the game has seen
  *            pieces of memory: [region + 1][word][words][art], then 0
  *            1 and the 3D commands and lists that changed, or 0
  *            the Extras that changed, as JSON; or nothing
@@ -23,6 +23,8 @@ type Extras = { scene?: Scene; movie?: Movie | null; sound?: SoundMessage[] };
 
 /** What the game shows now. The memory is the game's own, whole. */
 export type Shown = {
+  /** Counts the game's frames, 60 a second. */
+  frame: number;
   memory: Uint8Array;
   /** The 3D commands, and a number that changes with every new 3D picture. */
   drawing: Uint32Array;
@@ -81,9 +83,11 @@ export class Encoder {
   }
 
   /** The next message. It is only valid until the one after it is made. */
-  encode({ memory, drawing, drawingNumber, scene, movie }: Shown, sound: SoundMessage[], input: number) {
+  encode(shown: Shown, sound: SoundMessage[], input: number) {
+    const { memory, drawing, drawingNumber, scene, movie } = shown;
     const out = this.#out;
     out.clear();
+    out.number(shown.frame);
     out.number(input);
     REGIONS.forEach(([address, size], region) => {
       const now = new Uint32Array(memory.buffer, address, size / 4);
@@ -149,6 +153,7 @@ export class Encoder {
 
 /** What a client learns from a message. */
 export type Update = {
+  frame: number;
   /** The number of the last input the game had seen. */
   input: number;
   memory: { address: number; data: Uint8Array<ArrayBuffer> }[];
@@ -174,6 +179,7 @@ export class Decoder {
 
   decode(message: Uint8Array): Update {
     const from = new Reader(message);
+    const frame = from.number();
     const input = from.number();
     const memory: Update["memory"] = [];
     for (let region = from.number(); region; region = from.number()) {
@@ -193,6 +199,7 @@ export class Decoder {
     if (extras.scene) this.#scene = extras.scene;
     if (extras.movie !== undefined) this.#movie = extras.movie;
     return {
+      frame,
       input,
       memory,
       drawing: this.#drawing,

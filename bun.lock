@@ -13,6 +13,9 @@
     "client": {
       "name": "@dqix/client",
       "dependencies": {
+        "@dqix/movie": "workspace:*",
+        "@dqix/rom": "workspace:*",
+        "@dqix/sound": "workspace:*",
         "@dqix/wire": "workspace:*",
       },
       "devDependencies": {

@@ -1,5 +1,6 @@
 import { latin1 } from "@dqix/rom/rom";
 import { DRAW_FROM_MEMORY, type Movie, type Picture, REGIONS, type Scene } from "@dqix/wire/picture";
+import type { Shown } from "@dqix/wire/stream";
 import type { Console } from "./console.ts";
 
 /** Where the game keeps the numbers of the overlays loaded now: a byte for each place, above 0x3f for none. */
@@ -59,4 +60,18 @@ function textAt(memory: Uint8Array, at: number, most: number): string {
   const bytes = memory.subarray(at, at + most);
   const end = bytes.indexOf(0);
   return latin1(end < 0 ? bytes : bytes.subarray(0, end));
+}
+
+/** What the encoder compares with what a client has. `frame` counts the game's frames. */
+export function shownBy(game: Console, frame: number): Shown {
+  const { memory, view } = game;
+  const at = view.getUint32(game.game.gDrawn.value, true);
+  return {
+    frame,
+    memory,
+    drawing: new Uint32Array(memory.buffer, at + 4, view.getUint32(at, true)),
+    drawingNumber: view.getUint32(game.game.gDrawnCount.value, true),
+    scene: sceneOf(game),
+    movie: movieOf(game),
+  };
 }
