@@ -10,15 +10,14 @@ extern "C"
     HostInput gInput;
 }
 
-enum Channel { CLOCK = 5, TOUCH = 6, SOUND = 7, POWER = 8, MICROPHONE = 9, WIRELESS = 10, SAVE = 11, RESET = 12, CARTRIDGE_SLOT = 13, CARD = 14 };
 #define ANSWERED_CHANNELS 0x7be0 // the ones above without WIRELESS: the game then has no wireless
 
 #define SHARED(type, address) (*(volatile type*)(address))
-extern "C" unsigned int* data_021142c0; // what the sound code shares with the ARM7: [0] is the number of finished lists
+extern "C" unsigned int* data_021142c0; // what the sound code shares with the ARM7: see sound.cpp
 static unsigned int* const registeredHandlers = (unsigned int*)0x027fff88; // [0] the game's, [1] the ARM7's
 static IPCCommandHandler handlers[32];
 
-static void reply(unsigned int channel, unsigned int argument)
+void Reply(unsigned int channel, unsigned int argument)
 {
     if (gHost.pendingReplies == 64) host_halt(4);
     gHost.replies[gHost.pendingReplies++] = { channel, argument, 0 };
@@ -94,11 +93,13 @@ void ReadInput()
     // Both registers have a 0 where a button is held.
     SHARED(unsigned short, 0x04000130) = ~gInput.buttons & 0x3ff;
     SHARED(unsigned short, 0x027fffa8) = ~(gInput.buttons >> 10) << 10 & 0x2c00;
+    if (data_021142c0 != NULL) data_021142c0[1] = gInput.soundPlayers;
+    PassSoundAlarms();
     if (!gHost.isTouchSampled) return;
     // The panel's own units; the calibration in StartGame turns them back into pixels.
     unsigned int sample = gInput.isTouched ? (gInput.touchX * 16) | (0x200 + gInput.touchY * 16) << 12 | 1 << 24 : 3 << 25;
     SHARED(unsigned int, 0x027fffaa) = sample;
-    reply(TOUCH, 0x1000);
+    Reply(TOUCH, 0x1000);
 }
 
 // ---- the save chip
@@ -148,22 +149,21 @@ IPCResult SendCommandToArm7(int channel, int argument, bool /*flag*/)
     {
     case CLOCK:
         writeClock();
-        reply(CLOCK, command << 8);
+        Reply(CLOCK, command << 8);
         break;
     case TOUCH:
         if (command == 1) gHost.isTouchSampled = true;
         if (command == 2) gHost.isTouchSampled = false;
-        reply(TOUCH, 0x01000000 | command << 8);
+        Reply(TOUCH, 0x01000000 | command << 8);
         break;
     case SOUND:
-        // A list of sound commands: the client plays the sounds, so all of it is done at once.
-        if (argument != 0) ++data_021142c0[0];
+        if (argument != 0) RunSoundCommands((const void*)argument);
         break;
     case POWER:
-        reply(POWER, command << 8);
+        Reply(POWER, command << 8);
         break;
     case RESET:
-        reply(RESET, 0x1000);
+        Reply(RESET, 0x1000);
         break;
     }
     return IPCResult_Success;

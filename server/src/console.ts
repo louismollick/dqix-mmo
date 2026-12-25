@@ -9,6 +9,8 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { type Module, readProgram } from "@dqix/rom/program";
 import { latin1, Rom } from "@dqix/rom/rom";
+import { Loader } from "@dqix/sound/load";
+import { Sound } from "./sound.ts";
 
 /** The build's list of where the original data points at functions: [address, index in ds_functions]. */
 type Build = { fixups: Record<string, [number, number][]>; functions: string[] };
@@ -21,6 +23,8 @@ export type Program = {
   build: Build;
   rom: Rom;
   modules: Module[];
+  /** The sequences and instruments that games played so far. */
+  sounds: Loader;
 };
 
 export function loadProgram(buildDir: string, romPath: string): Program {
@@ -33,6 +37,7 @@ export function loadProgram(buildDir: string, romPath: string): Program {
     build: JSON.parse(readFileSync(join(buildDir, "game.json"), "utf8")),
     rom,
     modules: readProgram(rom),
+    sounds: new Loader(rom, false),
   };
 }
 
@@ -85,7 +90,7 @@ const SLOT_STACK = 0x10000;
 
 // A state is the memory that isn't all zeros, in pieces of this size.
 const PIECE = 0x4000;
-const STATE_HEADER = 12;
+const STATE_HEADER = 16;
 
 /** Why the running context stopped: the frame is done, or another context goes on. */
 type Next = "frame" | { slot: number; isNew: boolean };
@@ -104,6 +109,8 @@ export class Console {
   readonly view: DataView;
   readonly #program: Program;
   readonly game: Exports;
+  /** What the game plays: `sound.messages` are for the client, after every frame. */
+  readonly sound: Sound;
   /** The slot that runs, or ran when the frame ended. */
   #slot = 0;
   #isRewinding = false;
@@ -111,6 +118,7 @@ export class Console {
 
   constructor(program: Program, options: { save?: Uint8Array; bootTime: number }) {
     this.#program = program;
+    this.sound = new Sound(program.sounds);
     const instance = new WebAssembly.Instance(program.code, {
       env: {
         host_switch: (from: number, to: number, isNew: number) =>
@@ -119,6 +127,10 @@ export class Console {
         host_read_rom: (offset: number, to: number, length: number) =>
           this.memory.set(program.rom.read(offset, length), to),
         host_module_loaded: (overlay: number) => this.#fixPointers(`ov${String(overlay).padStart(3, "0")}`),
+        host_sound: (id: number, values: number) => {
+          if (id >= 0) this.sound.command(id, new Int32Array(this.memory.buffer, values, 8));
+          return this.sound.playing;
+        },
         host_log: (text: number, a: number, b: number) =>
           console.log(
             latin1(this.memory.subarray(text, this.memory.indexOf(0, text))),
@@ -159,11 +171,15 @@ export class Console {
     const pieces: number[] = [];
     for (let at = 0; at < this.memory.length; at += PIECE)
       if (words.subarray(at / 8, (at + PIECE) / 8).some((w) => w !== 0n)) pieces.push(at);
-    const out = new Uint8Array(STATE_HEADER + pieces.length * (4 + PIECE));
+    const sound = new TextEncoder().encode(JSON.stringify(this.sound.state));
+    const soundAt = STATE_HEADER + pieces.length * (4 + PIECE);
+    const out = new Uint8Array(soundAt + sound.length);
     const view = new DataView(out.buffer);
     view.setUint32(0, this.#program.id, true);
     view.setUint32(4, this.#slot, true);
     view.setUint32(8, pieces.length, true);
+    view.setUint32(12, sound.length, true);
+    out.set(sound, soundAt);
     for (const [i, at] of pieces.entries()) {
       const to = STATE_HEADER + i * (4 + PIECE);
       view.setUint32(to, at, true);
@@ -176,7 +192,12 @@ export class Console {
     const view = new DataView(state.buffer, state.byteOffset, state.byteLength);
     if (view.getUint32(0, true) !== this.#program.id) throw new Error("a state of another build of the game");
     this.memory.fill(0);
-    for (let i = 0; i < view.getUint32(8, true); i++) {
+    const count = view.getUint32(8, true);
+    const soundAt = STATE_HEADER + count * (4 + PIECE);
+    this.sound.state = JSON.parse(
+      new TextDecoder().decode(state.subarray(soundAt, soundAt + view.getUint32(12, true))),
+    );
+    for (let i = 0; i < count; i++) {
       const from = STATE_HEADER + i * (4 + PIECE);
       this.memory.set(state.subarray(from + 4, from + 4 + PIECE), view.getUint32(from, true));
     }
@@ -191,6 +212,8 @@ export class Console {
     this.view.setUint32(at + 12, input.touch ? 1 : 0, true);
     this.view.setUint32(at + 16, input.touch?.x ?? 0, true);
     this.view.setUint32(at + 20, input.touch?.y ?? 0, true);
+    this.sound.frame();
+    this.view.setUint32(at + 24, this.sound.playing, true);
     let isNew = false;
     do {
       if (typeof this.#next === "object") {
