@@ -32,16 +32,27 @@ test.skipIf(!DQIX_ROM || !DQIX_PARTY_SAVES)(
       const save = readFileSync(join(DQIX_PARTY_SAVES, `${name}.sav`));
       const player = new Console(program, { save, bootTime: 1760000000 });
       expect(player.game.party_ready(1)).toBe(0);
-      for (let i = 0; i < 1950; i++)
-        player.frame({ buttons: i >= 600 && i <= 1804 && i % 200 < 5 ? BUTTONS.a : 0 });
+      for (let i = 0; i < 2000 && !player.game.party_ready(0); i++)
+        player.frame({ buttons: i >= 600 && i % 200 < 5 ? BUTTONS.a : 0 });
       return { player, home: hero(player), save };
     }
     const players = [load("f0"), load("1"), load("2"), load("3")] as const;
     const party = new Party(players[0].player);
+    let frame = 0;
     for (const i of [1, 2, 3] as const) {
       expect(party.join(players[i].player)).toBe(i);
-      for (let f = 0; f < 300; f++) party.frame([]);
-      for (const [slot, { player }] of players.slice(0, i + 1).entries()) {
+      const joined = players.slice(0, i + 1);
+      const ready = () =>
+        joined.every(
+          ({ player }) =>
+            player.memory[0x020f8af9] === i + 1 && (i === 3 ? frame >= 700 : player.game.party_ready(i + 1)),
+        );
+      while (frame < 700 && !ready()) {
+        party.frame([]);
+        frame++;
+      }
+      expect(ready()).toBe(true);
+      for (const [slot, { player }] of joined.entries()) {
         expect(hero(player)).toMatchObject({ slot, zone: 20002 });
         expect(player.memory[0x020f8af9]).toBe(i + 1);
       }
@@ -49,26 +60,22 @@ test.skipIf(!DQIX_ROM || !DQIX_PARTY_SAVES)(
 
     // Walk together into an encounter. Slot 1 starts it, then leaves
     // while the other consoles are loading their command panels.
-    const { right, left, up, a } = BUTTONS;
-    for (const [frames, buttons] of [
-      [50, 0],
-      [33, left],
-      [70, right],
-      [71, left | up],
-      [83, right],
-      [45, up],
-      [34, right],
-      [76, right | up],
-    ] as const) {
-      for (let f = 0; f < frames; f++) party.frame(players.map(() => ({ buttons })));
+    const { right, left, up, down, a } = BUTTONS;
+    const path = [left, left | up, right | up, right | down, right, right | up, right, up];
+    const owner = () => players[0].player.memory[0x02108ea8 + 4];
+    for (; frame < 1340 && owner() === 255; frame++) {
+      const buttons = path[Math.floor((frame - 700) / 80)] ?? 0;
+      party.frame(players.map(() => ({ buttons })));
     }
-    for (let f = 1362; f < 2600; f++) {
-      if (f === 1610) {
-        expect(players[0].player.memory[0x02108ea8 + 4]).toBe(1);
+    expect(owner()).toBe(1);
+    const battle = frame;
+    for (; frame < battle + 1100; frame++) {
+      if (frame === battle + 195) {
+        expect(owner()).toBe(1);
         party.leave(1);
         expect(hero(players[1].player)).toEqual(players[1].home);
       }
-      party.frame(players.map((_, slot) => ({ buttons: (f + slot * 7) % 20 < 5 ? a : 0 })));
+      party.frame(players.map((_, slot) => ({ buttons: (frame + slot * 7) % 20 < 5 ? a : 0 })));
     }
     for (const slot of [0, 2, 3] as const) {
       const { player, home } = players[slot];
