@@ -82,6 +82,41 @@ void DeliverReplies()
         interrupt(HandleCommandReceivedFromArm7);
 }
 
+// The only scanline callbacks are after the picture, in this order.
+// Keep them in the game's memory so a restored game resumes its uploads.
+struct LineAlarm
+{
+    void (*run)(void*);
+    void* userdata;
+};
+static LineAlarm* lineAlarms[3];
+
+extern "C" void func_020c949c(LineAlarm* alarm)
+{
+    for (LineAlarm*& each : lineAlarms)
+        if (each == alarm) each = NULL;
+}
+extern "C" void ZeroInitializeVCounterAlarm_020c93bc(LineAlarm* alarm) { func_020c949c(alarm); }
+
+extern "C" void SetRepeatingVCounterAlarm_020c93d0(LineAlarm* alarm, int line, int, void (*run)(void*), void* userdata)
+{
+    *alarm = { run, userdata };
+    switch (line)
+    {
+        case 192: lineAlarms[0] = alarm; break; // staged textures and dialogue
+        case 215: lineAlarms[1] = alarm; break; // staff roll
+        case 225: lineAlarms[2] = alarm; break; // loading indicator
+        default: host_halt(7);
+    }
+    EnableSpecificInterrupts(IRQ_MASK_LCD_VCOUNTER_MATCH);
+}
+
+static void runLineAlarms()
+{
+    for (LineAlarm* alarm : lineAlarms)
+        if (alarm) alarm->run(alarm->userdata);
+}
+
 /**
  * "Wait for an interrupt": the idle context runs this whenever every other
  * one waits. Time jumps to the next alarm or frame.
@@ -104,6 +139,7 @@ extern "C" void WaitForInterrupt_020c9bf0(void)
         VBLANK_COUNT = VBLANK_COUNT + 1;
         ReadInput();
         if (takes(IRQ_MASK_LCD_VBLANK)) interrupt(gDTCMData_027e0000.interruptProcTable[0]);
+        if (takes(IRQ_MASK_LCD_VCOUNTER_MATCH)) interrupt(runLineAlarms);
     }
     gHost.interruptState = state;
 }

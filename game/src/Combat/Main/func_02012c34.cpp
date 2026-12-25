@@ -12,7 +12,6 @@ extern "C" {
     void InitializeClock_020cf020(void);
     void _Z20Initialize64BitTimerv(void);
     void _Z25InitializeActiveAlarmListv(void);
-    void InitializeVCounterAlarmList_020c9288(void);
     void _Z23InitializeResourceMutexv(void);
     unsigned int _Z28SetSpecificInterruptsEnabledj(unsigned int arg0);
     void _Z19SetInterruptHandlerjPKv(unsigned int arg0, const void* arg1);
@@ -41,7 +40,6 @@ extern "C" ARM void InitSystem_02012c34(void) {
     InitializeClock_020cf020();
     _Z20Initialize64BitTimerv();
     _Z25InitializeActiveAlarmListv();
-    InitializeVCounterAlarmList_020c9288();
     _Z23InitializeResourceMutexv();
     _Z28SetSpecificInterruptsEnabledj(0);
     _Z19SetInterruptHandlerjPKv(1, (const void*)HandleVBlankInterrupt_02012bd8);
