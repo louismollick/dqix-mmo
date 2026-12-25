@@ -81,12 +81,14 @@ export class Origins {
         const previous = old?.start === at && old.end === at + 32 && old.offset === 0 ? old.tile : undefined;
         const fill = view.getUint8(at);
         const plain = new Uint8Array(view.buffer, view.byteOffset + at, 32).every((b) => b === fill);
-        if (!plain && (!previous || previous.stamps.length >= MAX_STAMPS)) continue;
+        if (!plain && !previous) continue;
         const mark = stamp(brush, left - tx, top - ty);
-        const tile =
-          plain || !previous
-            ? { fill, stamps: [mark] }
-            : { fill: previous.fill, stamps: [...previous.stamps, mark] };
+        // Every stamp either overwrites a pixel or leaves it alone. Its last
+        // occurrence supersedes earlier ones, even with other draws between.
+        const stamps = !plain && previous ? previous.stamps.filter((s) => s !== mark) : [];
+        if (stamps.length >= MAX_STAMPS) continue;
+        stamps.push(mark);
+        const tile = { fill: !plain && previous ? previous.fill : fill, stamps };
         this.#replace(at, at + 32, [{ start: at, end: at + 32, archive: 0, offset: 0, tile }]);
       }
   }

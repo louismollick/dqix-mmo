@@ -4,6 +4,7 @@ import { faces, readFont } from "@dqix/rom/glyph";
 import { Rom } from "@dqix/rom/rom";
 import { ArtIndex, ArtReader } from "@dqix/wire/art";
 import { Reader, Writer } from "@dqix/wire/bytes";
+import { border, stamp, Tiles, WINDOW_TILES } from "@dqix/wire/tiles";
 import { Console, loadProgram } from "../src/console.ts";
 import { Origins } from "../src/origins.ts";
 
@@ -306,4 +307,46 @@ test.skipIf(!debug)("window corners and edges cross tiles, overlap and survive a
     checked++;
   }
   expect(checked).toBeGreaterThan(2);
+});
+
+test("repeat draws reuse one stamp and leave room for an overlapping border", () => {
+  const rom = fixture();
+  rom.files.push({ id: 2, start: 700, end: 780 });
+  rom.paths.set(WINDOW_TILES, 2);
+  rom.file(2)[16] = 0x35;
+  rom.file(2)[48] = 0x70;
+  const marks = new Origins(),
+    pixels = new Uint8Array(512),
+    view = new DataView(pixels.buffer);
+  view.setUint32(8, 256, true);
+  view.setUint16(0xa8, 1, true);
+  view.setUint16(0xaa, 1, true);
+  for (let n = 0; n < 15; n++) {
+    marks.paint(view, 0, 0, 0, border(0), 8, 8, true);
+    pixels[256] = 0x35;
+  }
+  marks.paint(view, 0, 0, 0, border(1), 8, 8, true);
+  pixels[256] = 0x75;
+  expect(marks.ranges[0]?.tile?.stamps).toEqual([stamp(border(0), 0, 0), stamp(border(1), 0, 0)]);
+  const packet = new Writer();
+  new ArtIndex(rom).upload(packet, new Uint32Array(pixels.buffer, 256, 8), 256, marks.ranges);
+  expect(new Reader(packet.bytes).number()).toBe(1);
+  expect(new ArtReader(rom).read(new Reader(packet.bytes), 32)).toEqual(pixels.slice(256, 288));
+  const tiles = new Tiles(rom);
+  for (const mark of [
+    stamp(border(0), 8, 0),
+    stamp(border(0), -8, 0),
+    stamp(border(0), 0, -8),
+    stamp(border(0), 0, 0) | 0x1f00,
+  ])
+    expect(() => tiles.draw({ fill: 0, stamps: [mark] })).toThrow();
+});
+
+test("animation curves and virtual palettes cannot masquerade as models", () => {
+  const rom = fixture();
+  rom.file(0).set(new TextEncoder().encode("BCA0"));
+  const reader = new ArtReader(rom);
+  expect(() => reader.read(new Reader(Uint8Array.of(9, 0, 0, 0, 0)), 4)).toThrow();
+  for (const id of [0, rom.files.length])
+    expect(() => reader.mesh(new Reader(Uint8Array.of(id, 0, 0, 0)), 4)).toThrow();
 });

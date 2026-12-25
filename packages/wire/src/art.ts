@@ -314,8 +314,10 @@ export class ArtReader {
   }
 
   mesh(from: Reader, size: number) {
-    const part = this.#member(from.number(), from.number())[from.number()];
-    if (!part) throw new Error("Missing model");
+    const file = from.number();
+    if (file === this.#rom.files.length) throw new Error("A palette is not a model");
+    const part = this.#member(file, from.number())[from.number()];
+    if (!part || isAnimation(part)) throw new Error("Missing model");
     return readMesh(from, part, size);
   }
 
@@ -347,7 +349,8 @@ export class ArtReader {
       if (head & 1) {
         const part = this.#member(from.number(), from.number())[from.number()];
         const start = from.number();
-        if (!part || start + length > part.length) throw new Error("a piece of art that isn't in the ROM");
+        if (!part || isAnimation(part) || start + length > part.length)
+          throw new Error("a piece of art that isn't in the ROM");
         out.set(part.subarray(start, start + length), at);
       } else out.set(from.data(length), at);
       at += length;

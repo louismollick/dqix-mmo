@@ -32,7 +32,9 @@ export class Tiles {
       const index = mark & 255;
       const left = ((mark >> 13) & 31) - 16,
         top = ((mark >> 18) & 31) - 16;
+      if (left >= 8 || top >= 8) throw new Error("Stamp outside tile");
       if (mark & BORDER) {
+        if (mark & 0x1f00 || left <= -8 || top <= -8) throw new Error("Invalid border stamp");
         this.#borders ??= this.rom.file(WINDOW_TILES).subarray(16);
         if ((index + 1) * 32 > this.#borders.length) throw new Error("Missing border tile");
         for (let y = Math.max(0, top); y < Math.min(8, top + 8); y++)
@@ -52,6 +54,7 @@ export class Tiles {
       );
       const glyph = this.#fonts[font][index];
       if (!glyph) throw new Error("Missing letter");
+      if (left <= -glyph.width || top <= -ROWS) throw new Error("Letter outside tile");
       const colour = (mark >> 9) & 15;
       const x0 = left + glyph.left;
       for (let x = Math.max(0, x0); x < Math.min(8, x0 + glyph.columns.length); x++) {
