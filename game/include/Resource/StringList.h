@@ -37,7 +37,7 @@ public:
         char* stringData_8_;
 
         int GetNumEntries() const { return numEntries_0_0_; }
-        int SetNumEntries(int to) { numEntries_0_0_ = to; }
+        void SetNumEntries(int to) { numEntries_0_0_ = to; }
         int GetTableSize() const;
         int GetStringSectionSize() const { return stringSectionSize_0_c_; }
         CBool IsInitialized() const { return initialized_0_1f_; }

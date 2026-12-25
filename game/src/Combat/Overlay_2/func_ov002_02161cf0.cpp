@@ -23,11 +23,12 @@ extern "C" void GetMiscMenuEntries_ov002_02156080(void *menu, short *outEntryIds
 
 // USA: ConfigureMenuCursors_ov002_02161cf0
 extern "C" ARM void ConfigureMenuCursors_ov002_02161cf0(char *menu) {
-    int columnCount;
-    int rowCount;
-    int itemCount;
-    int pageCount;
-    int cursorIndex;
+    // Window 0x17 sets none of these: the original uses what the registers hold.
+    int columnCount = 1;
+    int rowCount = 1;
+    int itemCount = 1;
+    int pageCount = 1;
+    int cursorIndex = 0;
     char *windowManager = menu + RG(0x2c8 + 0xc00, 0xe20);
     int isRowMajor;
     GameState::GetInstance();

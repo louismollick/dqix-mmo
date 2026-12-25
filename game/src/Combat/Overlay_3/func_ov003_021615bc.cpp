@@ -137,7 +137,7 @@ extern "C" ARM void UpdatePattyPavoMenuLoad_ov003_021615bc(Struct_ov003_021615bc
     BackgroundLoader* backgroundLoader = BackgroundLoader::GetInstance();
     BGLayer_02020cb8* bgLayer;
     int i;
-    int greetingMessageId;
+    int greetingMessageId = 0;
     int bgIndex;
     if (pattyMenu->step_4a4_ == 0) {
         pattyMenu->objectAllocator_228_.Reset();

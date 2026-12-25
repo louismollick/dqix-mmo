@@ -10,7 +10,7 @@ struct Struct_ov001_02160a7c {
 // USA: func_ov001_02160a7c
 extern "C" ARM int func_ov001_02160a7c(char* arg0, int arg1) {
     enum { Enum_ov001_02160a7c_14132 = 0x3734 };
-    int var0;
+    int var0 = 0;
     void* var1 = GetGameResources();
     struct Struct_ov001_02160a7c* var2 = *(struct Struct_ov001_02160a7c**)((char*)var1 + Enum_ov001_02160a7c_14132);
     SetScriptRefInt_ov017_021d6134(arg0, var2->unknown_cd_);

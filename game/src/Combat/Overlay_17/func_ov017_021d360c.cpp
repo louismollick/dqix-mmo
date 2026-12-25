@@ -1,12 +1,11 @@
 #include <globaldefs.h>
 #include "GameState/GameState.h"
+#include "Graphics/Vector.h"
 
 
 extern "C" void* func_0202ae24(void);
 extern "C" void QueueOutgoingPacket_0205e330(void* packetQueue, void* packet, int flags);
 
-struct Struct_020341e0;
-struct Vector3s;
 void Vector3fix16Copy(Vector3s*, Vector3s const*);
 
 struct Struct_ov017_021d360c {
@@ -24,7 +23,7 @@ struct Struct_ov017_021d360c_2 {
 };
 
 // USA: SendPitfallEvent_ov017_021d360c
-extern "C" ARM void SendPitfallEvent_ov017_021d360c(int eventKind, int diggerObjectIndex, int zoneIdOrObjectIndex, int pitPosition) {
+extern "C" ARM void SendPitfallEvent_ov017_021d360c(int eventKind, int diggerObjectIndex, int zoneIdOrObjectIndex, Vector3s pitPosition) {
     void* packetQueue = func_0202ae24();
     struct Struct_ov017_021d360c_2 packet;
     struct Struct_ov017_021d360c* body = &packet.body_4_;
@@ -46,7 +45,7 @@ sendEvent:
     body->eventKind_0_ = (unsigned char)eventKind;
     body->diggerObjectIndex_1_ = (unsigned char)diggerObjectIndex;
     body->zoneIdOrObjectIndex_2_ = (unsigned short)zoneIdOrObjectIndex;
-    Vector3fix16Copy((Vector3s*)body->pitPosition_4_, (Vector3s const*)&pitPosition);
+    Vector3fix16Copy((Vector3s*)body->pitPosition_4_, &pitPosition);
 
     QueueOutgoingPacket_0205e330(packetQueue, &packet, 0);
 }

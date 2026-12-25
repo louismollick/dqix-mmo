@@ -75,17 +75,17 @@ bool StringList::LoadFromFileEXT(SafeAllocator* alloc, const char* filename,
         {
             char replacedInnerName[32];
             CopyAndReplaceFilename(replacedInnerName, innerFilename, fileNumber);
-            LoadFromFile(replacedFilename, replacedInnerName);
+            return LoadFromFile(replacedFilename, replacedInnerName);
         }
         else
-            LoadFromFile(replacedFilename, NULL);
+            return LoadFromFile(replacedFilename, NULL);
     }
     else
     {
         if (innerFilename != NULL)
-            LoadFromFile(filename, innerFilename);
+            return LoadFromFile(filename, innerFilename);
         else
-            LoadFromFile(filename, NULL);
+            return LoadFromFile(filename, NULL);
     }
 }
 

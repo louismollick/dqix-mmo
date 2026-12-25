@@ -8,11 +8,8 @@ struct Struct_0201165c {
     int unknown_0_;
     int unknown_4_;
     int unknown_8_;
-    unsigned char unknown_c_;
-    char unknown_d_[3];
-    unsigned char unknown_10_;
 };
-extern "C" void func_0201165c(char*, const void*, int, Struct_0201165c);
+extern "C" void func_0201165c(char*, const void*, int, Struct_0201165c, unsigned int, unsigned int);
 extern "C" void func_020a3720();
 extern "C" void func_020a395c();
 struct Struct_020a9c14 {
@@ -28,8 +25,6 @@ struct Struct_020a9c14_3 {
     unsigned char unknown1_0_[0xf4];
     Struct_020a9c14_2 unknown_f4_;
 };
-struct Struct_020a9c14_4 { int unknown_0_; int unknown_4_; int unknown_8_; };
-typedef void (*Type_020a9c14)(char*, const void*, int, Struct_020a9c14_4, unsigned int, unsigned int);
 
 // USA: RestoreTreasureMaps_020a9c14
 extern "C" ARM int RestoreTreasureMaps_020a9c14(const void* savedTreasureMaps) {
@@ -49,9 +44,9 @@ extern "C" ARM int RestoreTreasureMaps_020a9c14(const void* savedTreasureMaps) {
     ExportDetailedTreasureMapData(treasureMap, &mapDetails, false, 0);
     func_020a395c();
     if (mapDetails.mapType_ == 1) {
-        reinterpret_cast<Type_020a9c14>(func_0201165c)((char*)gameState, treasureMap, mapDetails.entranceZoneID_, *reinterpret_cast<Struct_020a9c14_4*>(&mapDetails.entranceX_), mapDetails.regular_.environ_, mapDetails.regular_.startingMonsterRank_);
+        func_0201165c((char*)gameState, treasureMap, mapDetails.entranceZoneID_, *reinterpret_cast<Struct_0201165c*>(&mapDetails.entranceX_), mapDetails.regular_.environ_, mapDetails.regular_.startingMonsterRank_);
     } else if (mapDetails.mapType_ == 2) {
-        reinterpret_cast<Type_020a9c14>(func_0201165c)((char*)gameState, treasureMap, mapDetails.entranceZoneID_, *reinterpret_cast<Struct_020a9c14_4*>(&mapDetails.entranceX_), 0, 0);
+        func_0201165c((char*)gameState, treasureMap, mapDetails.entranceZoneID_, *reinterpret_cast<Struct_0201165c*>(&mapDetails.entranceX_), 0, 0);
     }
     GrottoStruct* grotto = gameState->GetGrottoStruct();
     strcpy(grotto->activeMapImageName, mapDetails.mapImageName_);

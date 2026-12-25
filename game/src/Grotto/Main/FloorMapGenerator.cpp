@@ -68,7 +68,7 @@ void FloorMapGenerator::Calculate(int floor, int unused)
 
     RoutineJ();
     if (floor > 2)
-        RoutineK();
+        RoutineK(floor);
     else
         pFloorMap->chestCount = 0;
 }
@@ -641,13 +641,14 @@ bool FloorMapGenerator::RoutineJ()
     int numDownAttempts = 0;
 
     int posX, posY;
+    // After 100 attempts these still hold the tiles of the last one.
+    int tileN = 0, tileS = 0, tileW = 0, tileE = 0;
     while (true)
     {
         upRoomIdx = RandRange(0, roomCount - 1);
         room.CopyFrom(rooms[upRoomIdx]);
         posX = RandRange(room.bounds.left, room.bounds.right);
         posY = RandRange(room.bounds.top, room.bounds.bottom);
-        int tileN, tileS, tileW, tileE;
         if (numUpAttempts < 100)
         {
             tileN = pFloorMap->GetTile(posX, posY - 1);
@@ -820,18 +821,15 @@ ARM FloorMapGenerator::Room& FloorMapGenerator::Room::CopyFrom(const Room& other
 
 // USA: func_02092164
 // JPN: func_02092a84
-ARM bool FloorMapGenerator::RoutineK()
+ARM bool FloorMapGenerator::RoutineK(int floor)
 {
-    // This function technically has UB and reads these values uninitialized
-    // from registers r4, r5, r6, r7 respectively. It looks like they may have
-    // originally been designed to test for neighbouring tiles. In practice,
-    // when this function is called,
-    // - r4 holds the current floor
-    // - r5 is the this pointer
-    // - r6 = 1 and r7 = 0.
+    // The original reads these four without setting them, from the registers
+    // r4 to r7 of its caller. It looks like they may have been designed to test
+    // for neighbouring tiles. Calculate leaves the floor in r4, the this pointer
+    // in r5 (counts as 0 below), 1 in r6 and 0 in r7.
     // In particular, on the third floor we will fail 100 attempts, which has
     // the effect of advancing AT by 300 before generating each chest.
-    int u4, u5, u6, u7;
+    int u4 = floor, u5 = 0, u6 = 1, u7 = 0;
     
     int numChests = RandRange(1, 3);
     

@@ -13,7 +13,7 @@ struct EquipmentBag_0207c484 {
 
 // USA: RemoveEquipmentFromBag_0207c484
 extern "C" ARM int RemoveEquipmentFromBag_0207c484(struct EquipmentBag_0207c484* bag, int itemId, int count, int category) {
-    int categoryIndex;
+    int categoryIndex = 0;
     int i;
     int slot;
     signed char* counts;
