@@ -1,11 +1,10 @@
 #include <globaldefs.h>
-
+#include "std_library_functions.h"
 
 struct Struct_020200c0_2 { int unknown_0_; int unknown_4_; };
 
 extern "C" int func_02042658(void* arg0, int arg1);
 extern "C" void __clear(void* arg0, int arg1);
-extern "C" int sprintf(void* arg0, void* arg1, int arg2);
 extern "C" void DrawCanvasText_0205b234(struct Struct_020200c0_2* canvas, int x, int y, void* text, int arg4, int arg5);
 extern char gDecimalFormat_020f0518;
 
