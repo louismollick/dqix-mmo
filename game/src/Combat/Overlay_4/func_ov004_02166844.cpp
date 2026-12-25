@@ -1,3 +1,4 @@
+#include "host.h"
 #include <globaldefs.h>
 
 enum { Enum_ov004_02166844_0 = 0, Enum_ov004_02166844_1 = 1, Enum_ov004_02166844_2402 = 0x962, Enum_ov004_02166844_6144 = 0x1800, Enum_ov004_02166844_356 = 0x164, Enum_ov004_02166844_392 = 0x188 };
@@ -57,6 +58,7 @@ extern "C" ARM int OpenQuestList_ov004_02166844(void* menu) {
     if (paletteColor != 0) {
         *(short*)paletteColor = 0x7de0;
         CleanInvalidateCacheRange((const void*)(paletteColor), 2);
+        host_tile_run(paletteColor, 1, *(unsigned short*)paletteColor, false);
         LoadToMainBGStandardPalette(paletteColor, 0x12, 2);
         CleanCacheRange(paletteColor, 2);
     }

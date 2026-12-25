@@ -1,3 +1,4 @@
+#include "host.h"
 #include <globaldefs.h>
 
 #include "NitroSDK/Cache.h"
@@ -43,6 +44,7 @@ extern "C" ARM void func_ov023_021dcedc(Struct_ov023_021dcedc* arg0, void* arg1)
         unsigned short var0 = 0x110f;
         unsigned int var1 = data_ov023_021ff9e0.unknown_c_ * 32;
         CleanInvalidateCacheRange((const void*)(&var0), 2);
+        host_tile_run(&var0, 1, var0, false);
         LoadToMainBGStandardPalette(&var0, var1 + 0x12, 2);
     }
     char var2[64] = {};

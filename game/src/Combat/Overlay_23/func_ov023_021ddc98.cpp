@@ -1,3 +1,4 @@
+#include "host.h"
 #include <globaldefs.h>
 #include "NitroSDK/Cache.h"
 
@@ -78,6 +79,7 @@ extern "C" ARM unsigned int LoadTextWindowToItemInfoPanelBG_ov023_021ddc98(Struc
             for (i = 0; i < height; i++)
             {
                 screenEntry = screenBase + (tileY << 5) + tileX;
+                if (width > 0) host_tile_run(screenEntry, width, characterIndex | (paletteIndex << 12), true);
                 for (j = 0; j < width; j++)
                 {
                     entryValue = characterIndex;

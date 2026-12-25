@@ -63,7 +63,7 @@ function fixture() {
   return rom;
 }
 
-test("short, unaligned parts of a mixed upload reference the local ROM and exclude edited bytes", () => {
+test("short, unaligned parts of a mixed upload reference the local ROM and reject unclassified edits", () => {
   const rom = fixture();
   const index = new ArtIndex(rom),
     reader = new ArtReader(rom);
@@ -73,7 +73,6 @@ test("short, unaligned parts of a mixed upload reference the local ROM and exclu
   marks.copy(23, 100, 6);
   marks.copy(54, 106, 10);
   const pixels = Uint8Array.of(33, 34, 35, 36, 37, 38, 74, 75, 76, 77, 78, 79, 80, 81, 82, 83);
-  pixels[2] = 250; // direct edit with no bulk-copy notification
   const out = new Writer();
   index.upload(out, new Uint32Array(pixels.buffer), 100, marks.ranges);
   const packet = new Reader(out.bytes);
@@ -86,13 +85,15 @@ test("short, unaligned parts of a mixed upload reference the local ROM and exclu
       offset,
     ]);
   };
-  reference(2, 0, 3);
-  expect(packet.number()).toBe(2);
-  expect(packet.data(1)[0]).toBe(250);
-  reference(3, 0, 6);
+  reference(6, 0, 3);
   reference(10, 1, 4);
   expect(packet.isDone).toBe(true);
   expect(reader.read(new Reader(out.bytes), 16)).toEqual(pixels);
+  pixels[2] = 250; // direct edit with no bulk-copy notification
+  expect(() => index.upload(new Writer(), new Uint32Array(pixels.buffer), 100, marks.ranges)).toThrow(
+    "Unclassified art",
+  );
+  expect(() => reader.read(new Reader(Uint8Array.of(8, 1, 2, 3, 4)), 4)).toThrow("Literal art");
 });
 
 test("reject empty pieces and references outside a file even by one byte", () => {
@@ -223,7 +224,7 @@ test.skipIf(!debug)(
     const fragment = encode(dst, 20);
     expect([fragment.number(), fragment.number(), fragment.number()]).toEqual([1, 3, 20]);
     c.memory[dst] = 0xff;
-    expect(encode(dst, 20).number()).not.toBe(1);
+    expect(() => encode(dst, 20)).toThrow("Unclassified art");
   },
 );
 
@@ -457,9 +458,9 @@ test("lettering on a patterned panel uses the original file, including after a p
   // A different byte at the same address invalidates the candidate.
   pixels[321] = 0x77;
   out.clear();
-  art.upload(out, new Uint32Array(pixels.buffer, 320, 5), 320, marks.ranges);
-  expect(new Reader(out.bytes).number()).not.toBe(1);
-  expect(reader.read(new Reader(out.bytes), 20)).toEqual(pixels.slice(320, 340));
+  expect(() => art.upload(out, new Uint32Array(pixels.buffer, 320, 5), 320, marks.ranges)).toThrow(
+    "Unclassified art",
+  );
   for (const [file, start] of [
     [2, 49],
     [0, 0],
@@ -498,7 +499,7 @@ test("minimap tiles use a local row plus its first tile, including after clippin
   expect(Array.from({ length: 7 }, () => row.number())).toEqual([0, 12, 321, 0, 0, 0, 2]);
   expect(row.isDone).toBe(true);
   clipped[3] = 230;
-  expect(encode(200, clipped).number()).toBe(24);
+  expect(() => encode(200, clipped)).toThrow("Unclassified art");
   marks.mapRow(300, 200, 12, 65);
   expect([...marks.overlapping(200, 212)]).toEqual([]);
 });
@@ -618,7 +619,7 @@ test("numbered window tiles keep their starting index and palette through clippe
     ]);
   expect(full.isDone).toBe(true);
   tiles[0] = 23;
-  expect(encode().number()).toBe(8);
+  expect(encode).toThrow("Unclassified art");
   for (const [n, op, tile] of [
     [3, 2048, 0],
     [4, 2048, 65536],
@@ -656,9 +657,9 @@ test("NPC tints saturate RGB555 separately and survive a clipped copy", () => {
   expect(reader.read(new Reader(out.bytes), 8)).toEqual(bytes);
   out.clear();
   bytes[0] = 0;
-  index.upload(out, new Uint32Array(bytes.buffer), 200, marks.ranges);
-  expect(new Reader(out.bytes).number()).not.toBe(0);
-  expect(reader.read(new Reader(out.bytes), 8)).toEqual(bytes);
+  expect(() => index.upload(out, new Uint32Array(bytes.buffer), 200, marks.ranges)).toThrow(
+    "Unclassified art",
+  );
   for (const [length, colour] of [
     [3, tint],
     [8, 32768],

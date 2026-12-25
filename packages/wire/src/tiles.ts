@@ -1,10 +1,12 @@
-import { faces, ROWS, readFont } from "@dqix/rom/glyph";
+import { faces, ROWS, readFont, SMALL_FONT, smallTiles } from "@dqix/rom/glyph";
 import type { Rom } from "@dqix/rom/rom";
+import { unfold } from "@dqix/rom/unfold";
 
 export type Tile = { fill: number; stamps: number[] };
 export const MAX_STAMPS = 12;
 export const WINDOW_TILES = "data/ani/windata3.bncg";
 const BORDER = 1 << 23;
+const SMALL = 1 << 8;
 const RECT = 1 << 24;
 
 // A solid fill clipped to one tile. End coordinates are exclusive.
@@ -20,6 +22,11 @@ export function letter(font: number, index: number, colour: number) {
   return index | (font << 8) | ((colour & 15) << 9);
 }
 
+// Page arrows use the small font as transparent, white stamps.
+export function smallLetter(index: number) {
+  return BORDER | SMALL | index;
+}
+
 export function border(index: number) {
   return BORDER | index;
 }
@@ -32,6 +39,7 @@ export function stamp(brush: number, x: number, y: number) {
 
 export class Tiles {
   readonly #fonts: ReturnType<typeof readFont>[] = [];
+  #arrows?: Uint8Array;
   #borders?: Uint8Array;
   constructor(private readonly rom: Rom) {}
 
@@ -55,13 +63,19 @@ export class Tiles {
         top = ((mark >> 18) & 31) - 16;
       if (left >= 8 || top >= 8) throw new Error("Stamp outside tile");
       if (mark & BORDER) {
-        if (mark & 0x1f00 || left <= -8 || top <= -8) throw new Error("Invalid border stamp");
-        this.#borders ??= this.rom.file(WINDOW_TILES).subarray(16);
-        if ((index + 1) * 32 > this.#borders.length) throw new Error("Missing border tile");
+        if (mark & 0x1e00 || left <= -8 || top <= -8) throw new Error("Invalid border stamp");
+        if (mark & SMALL && !this.#arrows) {
+          const font = unfold(this.rom.file(SMALL_FONT))[0]?.()[0];
+          if (!font) throw new Error("Missing small font");
+          this.#arrows = smallTiles(font).map((b) => b * 15);
+        }
+        if (!(mark & SMALL)) this.#borders ??= this.rom.file(WINDOW_TILES).subarray(16);
+        const sheet = mark & SMALL ? this.#arrows : this.#borders;
+        if (!sheet || (index + 1) * 32 > sheet.length) throw new Error("Missing border tile");
         for (let y = Math.max(0, top); y < Math.min(8, top + 8); y++)
           for (let x = Math.max(0, left); x < Math.min(8, left + 8); x++) {
             const src = index * 32 + (y - top) * 4 + ((x - left) >> 1);
-            const colour = ((this.#borders[src] ?? 0) >>> (((x - left) & 1) * 4)) & 15;
+            const colour = ((sheet[src] ?? 0) >>> (((x - left) & 1) * 4)) & 15;
             if (colour) dot(tile, x, y, colour);
           }
         continue;

@@ -2,7 +2,7 @@
 
 Private, local development build of the online game. Bun runs the C++ game on the server. A browser worker draws the game and reads the player's own USA ROM. The player can close the page and return to the same Hero. Solo play also requires a connection.
 
-**Keep this build on loopback.** The client build excludes game code, but the display stream can still contain unmatched drawing data and text. The game links with checks for missing calls and unknown table entries. Replaced and unused callbacks are listed in `game/build/cleared-pointers.txt`. Story and postgame compatibility remain unverified. Keep all accounts, saves and databases separate from the live service.
+**Keep this build on loopback.** The client build excludes game code. The browser rebuilds tiles, palettes, textures and meshes from local files and drawing commands. An unrecognized image stops the session. Untested screens can still trigger this, and other display commands and text still need review. The game links with checks for missing calls and unknown table entries. Replaced and unused callbacks are listed in `game/build/cleared-pointers.txt`. Story and postgame compatibility remain unverified. Keep all accounts, saves and databases separate from the live service.
 
 ## Run locally
 

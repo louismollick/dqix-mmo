@@ -1,10 +1,10 @@
-import { faces, glyphOrigin, glyphTextures } from "@dqix/rom/glyph";
+import { faces, glyphOrigin, glyphTextures, SMALL_FONT, SMALL_GLYPHS, smallTiles } from "@dqix/rom/glyph";
 /**
  * Art goes over the wire as places in the ROM: which file, which member of
  * it, which part of that once unfolded, and which bytes. The server follows file loads, decompression
  * and bulk transfers and checks candidates against the current pixels. The
  * client reads matching bytes from the player's own copy. Meshes use verified references plus lighting
- * changes. Unmatched texture and tile bytes still require a local connection.
+ * changes. An unknown image stops the frame before it reaches a player.
  */
 import { PALETTE_ORIGIN, PALETTES, palettes } from "@dqix/rom/palettes";
 import type { Rom } from "@dqix/rom/rom";
@@ -187,6 +187,17 @@ export class ArtIndex {
         at += data.length / 4;
       });
     });
+    const small = rom.paths.get(SMALL_FONT);
+    if (small !== undefined) {
+      const font = unfold(rom.file(small))[0]?.()[0];
+      if (!font) throw new Error("Missing small font");
+      const data = smallTiles(font);
+      const part = { file: small, member: 0, part: 1, at, size: data.length };
+      this.#parts.push(part);
+      found.push({ at, data });
+      this.#sources.set(SMALL_GLYPHS, [{ start: 0, end: data.length, part }]);
+      at += data.length / 4;
+    }
     // Reserve the first unused file ID for the fixed palettes.
     const sources: Source[] = [];
     palettes(rom).forEach((data, i) => {
@@ -231,10 +242,10 @@ export class ArtIndex {
     const gap = (to: number) => {
       if (to <= sent) return;
       const start = Math.min(to, (sent + 3) & ~3);
-      this.#raw(out, bytes.subarray(sent, start));
+      this.#solid(out, bytes.subarray(sent, start));
       const aligned = Math.max(start, to & ~3);
       if (aligned > start) this.write(out, words.subarray(start / 4, aligned / 4));
-      this.#raw(out, bytes.subarray(aligned, to));
+      this.#solid(out, bytes.subarray(aligned, to));
     };
     for (let i = firstEndingAfter(origins, address); i < origins.length; i++) {
       const o = origins[i];
@@ -356,13 +367,19 @@ export class ArtIndex {
     out.number(offset);
   }
 
-  #raw(out: Writer, bytes: Uint8Array) {
-    if (!bytes.length) return;
-    out.number(bytes.length * 2);
-    out.data(bytes);
+  #solid(out: Writer, bytes: Uint8Array) {
+    const fill = bytes[0];
+    if (fill === undefined) return;
+    if ((fill !== 0 && bytes.length < 2) || !bytes.every((b) => b === fill))
+      throw new Error(`Unclassified art at +${bytes.byteOffset.toString(16)} (${bytes.length} bytes)`);
+    for (let at = 0; at < bytes.length; at += 4096) {
+      out.number(0);
+      out.number(Math.min(4096, bytes.length - at));
+      out.number(fill);
+    }
   }
 
-  /** Writes words of the game's memory as pieces of the ROM and what is between them. */
+  /** A verified span of a local file or a solid fill. No literal pixels. */
   write(out: Writer, words: Uint32Array) {
     let sent = 0;
     for (let i = 0; i + BLOCK <= words.length; ) {
@@ -398,7 +415,7 @@ export class ArtIndex {
   }
 
   #plain(out: Writer, words: Uint32Array) {
-    this.#raw(out, new Uint8Array(words.buffer, words.byteOffset, words.byteLength));
+    this.#solid(out, new Uint8Array(words.buffer, words.byteOffset, words.byteLength));
   }
 
   /** Where in the art the block at words[i] is, or -1. */
@@ -502,7 +519,8 @@ export class ArtReader {
       }
       const length = head >>> 1;
       if (!length || at + length > bytes) throw new Error("Invalid art length");
-      out.set(head & 1 ? this.#piece(from, length) : from.data(length), at);
+      if (!(head & 1)) throw new Error("Literal art is not supported");
+      out.set(this.#piece(from, length), at);
       at += length;
     }
     return out;
@@ -525,6 +543,7 @@ export class ArtReader {
       if (member === 0) {
         const face = faces.find((name) => this.#rom.paths.get(`data/pack_lv5/fi_${name}.bin`) === file);
         if (face) parts.push(...glyphTextures(this.#rom, face));
+        if (this.#rom.paths.get(SMALL_FONT) === file && parts[0]) parts.push(smallTiles(parts[0]));
       }
       return parts;
     });

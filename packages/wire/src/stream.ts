@@ -5,7 +5,7 @@
  * out while a connection is slow.
  *
  *   message: number of the frame, number of the last input the game has seen
- *            pieces of memory: [region + 1][word][words][art], then 0
+ *            [region + 1][word][words][art or register/sprite data], then 0
  *            1 and the 3D commands and lists that changed, or 0
  *            Ghost count, then each Hero’s drawing changes, meshes and textures
  *            the Extras that changed, as JSON; or nothing
@@ -16,6 +16,10 @@ import { Reader, Writer } from "./bytes.ts";
 import { type Ghost, PALETTES, type ProjectedGhost } from "./ghost.ts";
 import type { MovieCue } from "./movies.ts";
 import { COMMAND_WORDS, DRAW_FROM_MEMORY, type Movie, type Picture, REGIONS, type Scene } from "./picture.ts";
+
+// Only the fixed display controls and sprite attributes carry direct words.
+// All palette, tile and texture memory (including Ghosts) needs art references.
+const isArt = (address: number) => address >= 0x05000000 && address < 0x07000000;
 
 /** Memory is compared in pieces of so many words. */
 const PIECE = 8;
@@ -195,9 +199,8 @@ export class Encoder {
         out.number(from);
         out.number(end - from);
         const chunk = now.subarray(from, end);
-        if (shown.origins && address >= 0x05000000 && address < 0x07000000)
-          this.#art.upload(out, chunk, address + from * 4, shown.origins);
-        else this.#art.write(out, chunk);
+        if (isArt(address)) this.#art.upload(out, chunk, address + from * 4, shown.origins ?? []);
+        else out.data(new Uint8Array(chunk.buffer, chunk.byteOffset, chunk.byteLength));
         sent.set(now.subarray(from, end), from);
         from = next(now, sent, end);
       }
@@ -312,7 +315,10 @@ export class Decoder {
       if (!bytes || address < previousEnd || address + bytes > start + size)
         throw new Error("Invalid display span");
       previousEnd = address + bytes;
-      memory.push({ address, data: this.#art.read(from, bytes) });
+      memory.push({
+        address,
+        data: isArt(start) ? this.#art.read(from, bytes) : Uint8Array.from(from.data(bytes)),
+      });
     }
     if (from.number()) {
       for (let address = from.number(); address; address = from.number())

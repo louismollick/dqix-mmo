@@ -1,3 +1,4 @@
+#include "host.h"
 #include <globaldefs.h>
 #include "Combat/MapDisplay.h"
 #include "Filesystem/BackgroundLoader.h"
@@ -55,6 +56,10 @@ extern "C" ARM void UploadTreasureMapBG_02020cb8(void* subScreenDisplay, Type_02
     bgLayer.unknown_0_ = 0x6000;
     bgLayer.palettesInUse_e_ = 0xfffe;
     unsigned short* screenEntries = (unsigned short*)((char*)innerFiles[2] + 0x10);
+    for (int row = 0; row < 24; ++row) {
+        unsigned short* entries = screenEntries + row * 32;
+        host_map_row(entries, entries, 64, 0x300);
+    }
     for (int i = 0; i < 0x300; i++) {
         screenEntries[i] = screenEntries[i] + 0x300;
     }

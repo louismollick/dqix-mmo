@@ -1,3 +1,4 @@
+#include "host.h"
 #include <globaldefs.h>
 #include "NitroSDK/Cache.h"
 #include "Resource/StringList.h"
@@ -184,6 +185,7 @@ extern "C" ARM void DrawItemInfoPanelVocations_ov023_021df218(Struct_ov023_021df
                     for (j = 0; j < 2; j++)
                     {
                         unsigned short* rowEntries = (unsigned short*)((char *)var10 + (tileY << 6));
+                        host_blit(rowEntries + tileX, rowEntries + tileX, 4, 1);
                         column = tileX;
                         for (k = 0; k < 2; k++)
                         {

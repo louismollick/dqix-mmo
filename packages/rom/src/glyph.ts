@@ -76,3 +76,24 @@ export function glyphTextures(rom: Rom, face: (typeof faces)[number]) {
   }
   return [plain, shadow, outline];
 }
+
+export const SMALL_FONT = "data/pack_lv5/font_lv5.gp2";
+export const SMALL_GLYPHS = -257;
+
+/** The menu's eight-dot font has one byte per row, low bit on the left. */
+export function smallTiles(font: Uint8Array) {
+  const header = view(font);
+  const count = header.getUint16(6, true);
+  const start = header.getUint32(12, true);
+  if (header.getUint16(0, true) !== 8 || start + count * 8 > font.length)
+    throw new Error("Invalid small font");
+  const tiles = new Uint8Array(count * 32);
+  for (let i = 0; i < count * 8; i++) {
+    const row = font[start + i] ?? 0;
+    for (let pair = 0; pair < 4; pair++) {
+      const bits = row >> (pair * 2);
+      tiles[i * 4 + pair] = (bits & 1) | ((bits & 2) << 3);
+    }
+  }
+  return tiles;
+}

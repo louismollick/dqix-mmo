@@ -104,6 +104,8 @@ extern "C"
     __attribute__((import_module("env"), import_name("host_window_tile"))) void host_window_tile(const void* canvas, const void* tile, int x, int y, int textWindow);
     __attribute__((import_module("env"), import_name("host_letter"))) void host_letter(const void* canvas, const void* glyph, int x, int y, int colour, int font);
     /** A 16x16 message texture generated from one of the local fonts. */
+    __attribute__((import_module("env"), import_name("host_small_glyph"))) void host_small_glyph(void* dst, const void* src);
+    __attribute__((import_module("env"), import_name("host_small_letter"))) void host_small_letter(void* dst, const void* src, int x, int y);
     __attribute__((import_module("env"), import_name("host_glyph"))) void host_glyph(void* dst, const void* glyph, int font, int style);
     /** A module's code and data land in memory: the server puts its function pointers right. */
     __attribute__((import_module("env"), import_name("host_module_loaded"))) void host_module_loaded(int overlayId);

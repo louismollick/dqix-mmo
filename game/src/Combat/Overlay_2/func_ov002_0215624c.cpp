@@ -1,3 +1,4 @@
+#include "host.h"
 #include "Filesystem/BackgroundLoader.h"
 #include "GameState/GameState.h"
 #include "Memory/SafeAllocator.h"
@@ -163,6 +164,7 @@ extern "C" ARM void UpdateFieldMenuLoad_ov002_0215624c(char *menuBytes) {
         }
 
         void *fileData = *(void **) (gameResources + 0x2c);
+        if (fileData) host_canvas_palette((char*)fileData + 12, -2);
         ((BGLayer*)(menuBytes + REGIONAL_OFFSET(0xefc, 0xfa4)))->ProcessGraphicsFile((const void*)fileData, (SafeAllocator*)((SafeAllocator *) (menuBytes + REGIONAL_OFFSET(0x78c, 0x828))), 0);
         ((BGLayer*)(menuBytes + REGIONAL_OFFSET(0xf1c, 0xfc4)))->ProcessGraphicsFile((const void*)fileData, (SafeAllocator*)((SafeAllocator *) (menuBytes + REGIONAL_OFFSET(0x78c, 0x828))), 0);
 
@@ -184,9 +186,14 @@ extern "C" ARM void UpdateFieldMenuLoad_ov002_0215624c(char *menuBytes) {
         SetTextWindowArray_0205cf78((struct Struct_ov002_0215624c_21 *) (menuBytes + REGIONAL_OFFSET(0xe20, 0xec8)),
                                                                              (struct Struct_ov002_0215624c_22 *) (menuBytes + REGIONAL_OFFSET(0xf3c, 0xfe4)), 12);
 
-        memset((void *) S32(REGIONAL_OFFSET(0x1aa0, 0x1bd8)), 0, 0x60);
-        memset((char *) S32(REGIONAL_OFFSET(0x1aa0, 0x1bd8)) + 0x20, 0x11111111, 0x20);
-        memcpy((char *) S32(REGIONAL_OFFSET(0x1aa0, 0x1bd8)) + 0x40, GetWindowTile_020421b0(REGIONAL_OFFSET(0x1f, 0x15)), 0x20);
+        char* tiles = (char*)S32(REGIONAL_OFFSET(0x1aa0, 0x1bd8));
+        const void* border = GetWindowTile_020421b0(REGIONAL_OFFSET(0x1f, 0x15));
+        host_map_row(nullptr, tiles, 32, 0);
+        host_map_row(nullptr, tiles + 32, 32, 0x11);
+        host_copy(border, tiles + 64, 32);
+        memset(tiles, 0, 32);
+        memset(tiles + 32, 0x11, 32);
+        memcpy(tiles + 64, border, 32);
         CleanInvalidateCacheRange((const void*)((void *) S32(REGIONAL_OFFSET(0x1aa0, 0x1bd8))), 0x60);
         LoadToMainBG1CharacterData((void *) S32(REGIONAL_OFFSET(0x1aa0, 0x1bd8)), 0, 0x60);
         LoadToMainBG3CharacterData((void *) S32(REGIONAL_OFFSET(0x1aa0, 0x1bd8)), 0, 0x60);

@@ -36,14 +36,16 @@ extern "C" ARM void DrawTextWindowTile_0204e1c8(TextWindow_0204e1c8* textWindow,
             short tileColumn = pixelX >> 3;
             bool isColumnInside = tileColumn >= 0 && tileColumn < windowWidth;
             short tileIndex = rowFirstTile + tileColumn;
-            bool isColumnOrRowInside = isColumnInside | isRowInside;
+            // The party cursor starts two pixels left of the window. Still
+            // consume those source pixels, without wrapping to the previous row.
+            bool inside = isColumnInside && isRowInside;
             short byteOffset = tileIndex * 32;
             byteOffset += (short)(pixelX & 7) >> 1;
             byteOffset += rowByteOffset;
-            pixelPair = textWindow->pCharacterData_8_[byteOffset];
+            if (inside) pixelPair = textWindow->pCharacterData_8_[byteOffset];
             if (left & 1) {
                 if (j & 1) {
-                    if (isColumnOrRowInside) {
+                    if (inside) {
                         unsigned char oddPixel = *tile & oddPixelMask;
                         if (oddPixel) {
                             oddPixel >>= 4;
@@ -54,7 +56,7 @@ extern "C" ARM void DrawTextWindowTile_0204e1c8(TextWindow_0204e1c8* textWindow,
                     }
                     tile++;
                 } else {
-                    if (isColumnOrRowInside) {
+                    if (inside) {
                         unsigned char evenPixel = *tile & evenPixelMask;
                         if (evenPixel) {
                             evenPixel <<= 4;
@@ -66,7 +68,7 @@ extern "C" ARM void DrawTextWindowTile_0204e1c8(TextWindow_0204e1c8* textWindow,
                 }
             } else {
                 if (j & 1) {
-                    if (isColumnOrRowInside) {
+                    if (inside) {
                         unsigned char oddPixel = *tile & oddPixelMask;
                         if (oddPixel) {
                             pixelPair &= 0x0f;
@@ -76,7 +78,7 @@ extern "C" ARM void DrawTextWindowTile_0204e1c8(TextWindow_0204e1c8* textWindow,
                     }
                     tile++;
                 } else {
-                    if (isColumnOrRowInside) {
+                    if (inside) {
                         unsigned char evenPixel = *tile & evenPixelMask;
                         if (evenPixel) {
                             pixelPair &= 0xf0;

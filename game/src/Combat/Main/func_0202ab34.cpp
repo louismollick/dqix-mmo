@@ -1,3 +1,4 @@
+#include "host.h"
 #include <globaldefs.h>
 #include <std_library_functions.h>
 #include <NitroSDK/Cache.h>
@@ -14,6 +15,7 @@ extern "C" ARM void func_0202ab34(void* arg0, int arg1, int arg2) {
         unsigned char* var2 = (unsigned char*)FindGlyphForFontSize_02042a50(8, var0);
         if (var2 != NULL) {
             unsigned char* var3 = gGlyphTileBuffer_020fe9ac;
+            host_small_glyph(var3, var2);
             memset(var3, 0, 32);
             int var4 = 0;
             short var5 = 0;

@@ -7,7 +7,7 @@
 import { createHash } from "node:crypto";
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { faces, GLYPH_SIZE, glyphOrigin, ROWS, readFont } from "@dqix/rom/glyph";
+import { faces, GLYPH_SIZE, glyphOrigin, ROWS, readFont, SMALL_GLYPHS } from "@dqix/rom/glyph";
 import { LOADED_PALETTES, PALETTE_ORIGIN, SPRITE_TEXT } from "@dqix/rom/palettes";
 import { type Module, readProgram } from "@dqix/rom/program";
 import { latin1, Rom } from "@dqix/rom/rom";
@@ -15,7 +15,7 @@ import { Loader } from "@dqix/sound/load";
 import { ArtIndex } from "@dqix/wire/art";
 import { Writer } from "@dqix/wire/bytes";
 import { writeModel } from "@dqix/wire/stream";
-import { border, letter, WINDOW_TILES } from "@dqix/wire/tiles";
+import { border, letter, smallLetter, WINDOW_TILES } from "@dqix/wire/tiles";
 import { readMap } from "./collection.ts";
 import { project } from "./ghost.ts";
 import { Origins } from "./origins.ts";
@@ -246,6 +246,15 @@ export class Console {
           if (Number.isInteger(index) && index >= 0 && index < windowTiles)
             this.origins.paint(this.view, canvas, x, y, border(index), 8, 8, !!textWindow);
         },
+        host_small_glyph: (dst: number, src: number) => {
+          const index = this.#smallGlyph(src);
+          if (index !== undefined) this.origins.read(dst, 32, index * 32, SMALL_GLYPHS);
+        },
+        host_small_letter: (canvas: number, src: number, x: number, y: number) => {
+          const index = this.#smallGlyph(src);
+          if (index !== undefined)
+            this.origins.paint(this.view, canvas, x, y, smallLetter(index), 8, 8, true);
+        },
         host_glyph: (dst: number, glyph: number, font: number, style: number) => {
           const index = this.#glyph(glyph, font);
           if (index !== undefined)
@@ -274,7 +283,11 @@ export class Console {
           // The encoder verifies these candidates against the actual upload.
           if (!canvasPalette) return;
           const index = Math.max(0, colour);
-          this.origins.read(src, colour < 0 ? 32 : 2, canvasPalette.start + 12 + index * 2);
+          this.origins.read(
+            src,
+            colour === -2 ? 512 : colour < 0 ? 32 : 2,
+            canvasPalette.start + 12 + index * 2,
+          );
         },
         host_tint: (src: number, dst: number, length: number, tint: number, scale: number) =>
           this.origins.tint(src, dst, length, tint, !!scale),
@@ -495,6 +508,13 @@ export class Console {
     if (summarize(save)?.map !== this.view.getUint16(0x020fb3f0, true)) return;
     if (latest && Buffer.compare(save.subarray(0, SLOT), latest.subarray(0, SLOT))) return;
     return save.slice();
+  }
+
+  #smallGlyph(src: number) {
+    const table = 0x01ff9740;
+    const index = (src - this.view.getUint32(table + 12, true)) / 8;
+    if (Number.isInteger(index) && index >= 0 && index <= 255 && index < this.view.getUint16(table + 6, true))
+      return index;
   }
 
   #glyph(glyph: number, font: number) {

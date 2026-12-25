@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { ArtIndex, ArtReader } from "@dqix/wire/art";
+import { ArtReader } from "@dqix/wire/art";
 import { REGIONS } from "@dqix/wire/picture";
 import { Decoder, Encoder } from "@dqix/wire/stream";
 import { Accounts, openDatabase } from "../src/accounts.ts";
@@ -21,8 +21,14 @@ test.skipIf(!DQIX_ROM || !DQIX_BASE_SAVE)(
       const { id } = accounts.provision(save);
       const hero = accounts.list(id)[0]?.id ?? "";
       let game = await Game.open(db, program, hero, save);
+      // Include the transitional menu graphics that have already disappeared
+      // by the time the player reconnects on the equipment screen.
+      let live = new Encoder(program.art);
       const through = (end: number, buttons = 0) => {
-        while (game.frame < end) game.advance({ buttons });
+        while (game.frame < end) {
+          game.advance({ buttons });
+          if (game.frame >= 795) live.encode(shownBy(game.console, game.frame), [], 0);
+        }
       };
       const tap = (frame: number, buttons: number) => {
         through(frame);
@@ -41,9 +47,9 @@ test.skipIf(!DQIX_ROM || !DQIX_BASE_SAVE)(
       const background = game.background();
       if (!background) throw new Error("Missing field");
       expect(background.scene.place).toBe(100);
-      const encoder = new Encoder(new ArtIndex(program.rom));
+      live = new Encoder(program.art);
       const decoder = new Decoder(new ArtReader(program.rom));
-      const field = decoder.decode(encoder.background(background));
+      const field = decoder.decode(live.background(background));
       expect(field.frame).toBe(0);
       expect(field.input).toBe(0);
       expect(field.sound).toEqual([]);
@@ -51,7 +57,7 @@ test.skipIf(!DQIX_ROM || !DQIX_BASE_SAVE)(
       expect(Buffer.compare(game.console.state(), state)).toBe(0);
       game.advance({ buttons: 0 });
       const shown = shownBy(game.console, game.frame);
-      const menu = decoder.decode(encoder.encode(shown, [], 0));
+      const menu = decoder.decode(live.encode(shown, [], 0));
       expect(menu.scene.overlays[0]).toBe(5);
       expect(menu.frame).toBe(1101);
       expect(
@@ -75,4 +81,67 @@ test.skipIf(!DQIX_ROM || !DQIX_BASE_SAVE)(
     }
   },
   20000,
+);
+
+test.skipIf(!DQIX_ROM || !DQIX_BASE_SAVE)(
+  "field menu transitions and all six Battle Records branches use local artwork",
+  async () => {
+    const db = openDatabase(":memory:");
+    try {
+      const program = loadProgram(join(import.meta.dir, "../../game/build"), DQIX_ROM);
+      const save = readFileSync(DQIX_BASE_SAVE);
+      const accounts = new Accounts(db);
+      const { id } = accounts.provision(save);
+      const hero = accounts.list(id)[0]?.id ?? "";
+      const game = (await Game.open(db, program, hero, save)).console;
+      const { a, b, x, down, right } = BUTTONS;
+      let frame = 0;
+      let encoder = new Encoder(program.art);
+      let decoder = new Decoder(new ArtReader(program.rom));
+      function advance(count: number, buttons = 0) {
+        for (let i = 0; i < count; ++i) {
+          game.frame({ buttons });
+          const shown = shownBy(game, ++frame);
+          const picture = decoder.decode(encoder.encode(shown, [], 0));
+          for (const { address, data } of picture.memory) {
+            if (Buffer.compare(data, shown.memory.subarray(address, address + data.length)) !== 0)
+              throw new Error(`Wrong menu graphics at ${address.toString(16)} in frame ${frame}`);
+          }
+        }
+      }
+      function press(button: number, length: number) {
+        advance(5, button);
+        advance(length - 5);
+      }
+      for (let i = 0; i < 330; i += 60) press(a, 60);
+      advance(90);
+      advance(115, down);
+      advance(235);
+      press(x, 50);
+      const menu = game.state();
+      function check(buttons: number[], overlay: number) {
+        game.restore(menu);
+        encoder = new Encoder(program.art);
+        decoder = new Decoder(new ArtReader(program.rom));
+        advance(2);
+        for (const button of buttons) press(button, button === a ? 138 : 27);
+        expect(shownBy(game, frame).scene.overlays[0]).toBe(overlay);
+      }
+      check([a, a, a, down, down, b, b, down, down, down, down, a, down, down, down], 2);
+      check([a, down, a, down, down], 2);
+      check([a, down, down, a, down, down, a], 4);
+      check([down, a, a, a, down, b, down, a, down], 5);
+      check([down, down, a, a, right, right, a, down, down], 4);
+      check([right, a, a, down, down, a], 2);
+      check([right, down, down, a, down, down], 2);
+      const records = [right, down, a];
+      check(records, 3);
+      for (const [index, overlay] of [3, 4, 4, 6, 4, 4].entries()) {
+        check([...records, ...Array<number>(index).fill(down), a, a, down, down, a, right, right], overlay);
+      }
+    } finally {
+      db.close();
+    }
+  },
+  60000,
 );

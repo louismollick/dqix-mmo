@@ -1,3 +1,4 @@
+#include "host.h"
 #include <globaldefs.h>
 
 struct Struct_0204e038 {
@@ -18,6 +19,8 @@ extern "C" ARM void func_0204e038(Struct_0204e038* arg0, unsigned char* arg1, sh
     if (arg1 == NULL) {
         return;
     }
+    if (arg4 == 8 && arg5 == 8 && arg6 == 0xf0 && arg7 == 15)
+        host_small_letter(arg0, arg1, arg2, arg3);
     short var5 = arg0->width_a8_;
     short var6 = arg0->height_aa_;
     var2 = 0;
