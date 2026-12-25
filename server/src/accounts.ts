@@ -22,6 +22,10 @@ export function openDatabase(path: string) {
       hero TEXT PRIMARY KEY REFERENCES heroes, version TEXT NOT NULL, frame INTEGER NOT NULL,
       checkpoint INTEGER NOT NULL, state BLOB NOT NULL, held TEXT NOT NULL
     );
+    CREATE TABLE IF NOT EXISTS profiles (
+      hero TEXT PRIMARY KEY REFERENCES games, name TEXT NOT NULL, level INTEGER NOT NULL,
+      vocation INTEGER NOT NULL, updated INTEGER NOT NULL
+    );
     CREATE TABLE IF NOT EXISTS backgrounds (
       hero TEXT PRIMARY KEY REFERENCES games, picture BLOB NOT NULL
     );
@@ -74,11 +78,28 @@ export class Accounts {
 
   list(account: string) {
     return this.db
-      .query<{ id: string; updated: number; save: Uint8Array | null }, [string]>(
-        "SELECT id, updated, save FROM heroes WHERE account=? AND deleted IS NULL ORDER BY updated DESC",
+      .query<
+        {
+          id: string;
+          updated: number;
+          save: Uint8Array | null;
+          name: string | null;
+          level: number;
+          vocation: number;
+        },
+        [string]
+      >(
+        `SELECT h.id,coalesce(p.updated,h.updated) AS updated,h.save,p.name,p.level,p.vocation
+          FROM heroes h LEFT JOIN profiles p ON h.id=p.hero
+          WHERE h.account=? AND h.deleted IS NULL ORDER BY updated DESC`,
       )
       .all(account)
-      .map(({ id, updated, save }) => ({ id, updated, summary: save && summarize(save) }));
+      .map(({ id, updated, save, name, level, vocation }) => ({
+        id,
+        updated,
+        downloadable: !!save,
+        summary: name ? { name, level, vocation } : save && summarize(save),
+      }));
   }
 
   create(account: string, save?: Uint8Array) {

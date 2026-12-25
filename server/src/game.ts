@@ -3,6 +3,7 @@ import { packPicture, unpackPicture } from "@dqix/wire/picture";
 import { BUTTONS, Console, type Input, type Language, type Program } from "./console.ts";
 import { takePicture } from "./picture.ts";
 import { hasQuickSave, SLOT, storable } from "./save.ts";
+import { readVitals } from "./vitals.ts";
 
 type Record = { version: string; frame: number; checkpoint: number; state: Uint8Array; held: string };
 type Change = { frame: number; pressed: string };
@@ -26,6 +27,7 @@ async function boot(game: Console, pause: () => Promise<void>) {
  */
 export class Game {
   frame = 0;
+  #profile = "";
   #pressed = JSON.stringify({ buttons: 0 });
   #save: Uint8Array | null;
 
@@ -139,6 +141,20 @@ export class Game {
           .run(this.hero, Bun.zstdCompressSync(packPicture(picture)));
       } else if (overlay !== 3 && next === 3) {
         this.db.query("DELETE FROM backgrounds WHERE hero=?").run(this.hero);
+      }
+      // A new Hero has a name long before the first church save. Show
+      // the most recent level and vocation even between portable saves.
+      if (this.frame % 30 === 1 || newSave) {
+        const member = readVitals(this.console)?.members.find((m) => m.hero);
+        if (member) {
+          const key = JSON.stringify([member.name, member.level, member.vocation]);
+          if (key !== this.#profile || this.frame % 1800 === 1 || newSave) {
+            this.db
+              .query("INSERT OR REPLACE INTO profiles VALUES (?,?,?,?,?)")
+              .run(this.hero, member.name, member.level, member.vocation, Date.now());
+            this.#profile = key;
+          }
+        }
       }
       if (newSave)
         this.db

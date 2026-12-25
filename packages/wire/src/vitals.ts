@@ -10,6 +10,7 @@ export type MemberVitals = {
   id: number;
   hero: boolean;
   name: string;
+  vocation: number;
   level: number;
   hp: number;
   hpMax: number;

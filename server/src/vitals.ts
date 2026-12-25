@@ -71,7 +71,7 @@ export function readVitals({ memory, view }: Console): PartyVitals | null {
     const mpMax = half(maximum + 2);
     if (level < 1 || level > 99 || !hpMax || hpMax > 9999 || mpMax > 9999 || hp > hpMax || mp > mpMax)
       return null;
-    members.push({ id, hero: id === hero, name, level, hp, hpMax, mp, mpMax });
+    members.push({ id, hero: id === hero, name, vocation, level, hp, hpMax, mp, mpMax });
   }
   if (!members.some((m) => m.hero)) return null;
   return { members, battle: !!battle, active: members.findIndex((m) => m.id === choosing) };

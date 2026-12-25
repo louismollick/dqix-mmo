@@ -14,6 +14,7 @@ function ago(ms: number): string {
 type HeroRow = {
   id: string;
   updated: number;
+  downloadable: boolean;
   summary: { name: string; level: number; vocation: number } | null;
 };
 async function request(path = "", method = "GET") {
@@ -114,7 +115,7 @@ export function Heroes({ play }: { play: (id: string) => void }) {
                 const s = h.summary;
                 const items: MenuItem[] = [
                   { label: "Play", onClick: () => play(h.id), disabled: busy },
-                  { label: "Download", onClick: () => void download(h), disabled: busy || !h.summary },
+                  { label: "Download", onClick: () => void download(h), disabled: busy || !h.downloadable },
                   { label: "Delete", onClick: () => setDeleting(h.id), disabled: busy },
                 ];
                 const pick = {

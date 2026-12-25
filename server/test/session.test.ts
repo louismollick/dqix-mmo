@@ -39,6 +39,7 @@ test("press and release survive batching and touch motion is coalesced", () => {
   expect(keys.advance().buttons).toBe(0);
   for (let i = 3; i < 40; i++) keys.queue({ ...press, number: i, touch: { x: i, y: 0 } });
   expect(keys.advance().touch?.x).toBe(3);
+  expect(keys.advance().touch?.x).toBe(3);
   expect(keys.advance().touch?.x).toBe(39);
   for (const bad of [
     { buttons: 4096 },
@@ -62,6 +63,18 @@ test("a mouse click spans both touch sampling phases before release is acknowled
   expect(keys.number).toBe(1);
   expect(keys.advance().touch).toBeUndefined();
   expect(keys.number).toBe(2);
+});
+
+test("both touch sampling phases see the first coordinate and two distinct taps", () => {
+  const keys = new Controls();
+  [10, 90, 0, 40, 0].forEach(
+    (x, i) => void keys.queue({ type: "input", number: i + 1, buttons: 0, ...(x && { touch: { x, y: 1 } }) }),
+  );
+  const taps = Array.from({ length: 10 }, () => keys.advance().touch?.x ?? 0);
+  for (const phase of [0, 1]) {
+    const sampled = taps.filter((_, i) => i % 2 === phase);
+    expect(sampled.filter((x, i) => x && !sampled[i - 1])).toEqual([10, 40]);
+  }
 });
 
 const { DQIX_ROM = "", DQIX_BASE_SAVE = "" } = process.env;
@@ -132,3 +145,45 @@ test.skipIf(!DQIX_ROM || !DQIX_BASE_SAVE)("a church save rotates the previous ba
     db.close();
   }
 });
+
+test.skipIf(!DQIX_ROM)(
+  "a new Hero can be identified and resumed before a first portable save",
+  async () => {
+    const db = openDatabase(":memory:");
+    try {
+      const program = loadProgram(join(import.meta.dir, "../../game/build"), DQIX_ROM);
+      const accounts = new Accounts(db);
+      const { id } = accounts.provision();
+      const slot = accounts.create(id);
+      if (!slot) throw new Error("Missing Hero");
+      const game = await Game.open(db, program, slot.id, null);
+      // Accept each appearance choice, type a name on the lower screen and confirm.
+      const points = [
+        { x: 95, y: 88 },
+        { x: 143, y: 88 },
+        { x: 143, y: 119 },
+        { x: 79, y: 88 },
+        { x: 219, y: 145 },
+      ];
+      for (let i = 0; i < 2000; i++) {
+        const point = points[Math.floor((i - 820) / 40)];
+        const confirm = (i >= 400 && i < 820 && i % 60 < 4) || (i >= 1100 && i < 1105);
+        game.advance({
+          buttons: confirm ? 1 : 0,
+          ...(point && i % 40 >= 20 && i % 40 < 25 ? { touch: point } : {}),
+        });
+      }
+      expect(accounts.list(id)[0]).toMatchObject({
+        id: slot.id,
+        downloadable: false,
+        summary: { name: "rune", level: 1 },
+      });
+      expect(accounts.hero(id, slot.id)?.save).toBeNull();
+      const reopened = await Game.open(db, program, slot.id, null);
+      expect(Buffer.compare(game.console.state(), reopened.console.state())).toBe(0);
+    } finally {
+      db.close();
+    }
+  },
+  20000,
+);
