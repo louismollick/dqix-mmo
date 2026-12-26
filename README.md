@@ -60,6 +60,10 @@ Each solo game or Visit commits before sending pictures or rewards. A failed wri
 
 ### Replay and save checks
 
+Set `DQIX_ROM` and `DQIX_QUESTS` to run `bun test server/test/quests.test.ts`. Each of the 14 quest types has a private directory with a starting save (`start.sav`), controls (`route.json`) and numbered Quick Saves from the original game (`1.sav` onwards). Absent directories show as skipped tests. Keep all of these files outside Git.
+
+Each route starts with an accepted quest and can start partway through a count. The test plays the qualifying action, hands in the quest and starts a fresh game instance from the resulting save. It checks progress and rewards at each save. Travel between objectives can be shortened by moving the Hero, and battles use fixed random seeds. These routes sample each type, leaving individual quests and other ways to complete them untested.
+
 For the opening, set `DQIX_MOVIE_INPUT` to the unzipped English USA DSM from [TASVideos submission 5777S](https://tasvideos.org/5777S) outside the checkout. Run `bun test server/test/replay.test.ts` with `DQIX_ROM` set. This checks power-on, a suspended battle against continuous play and a branch from the first controllable field. Build both variants first to test transferring a portable Quick Save between them. Exact checkpoints are specific to one build.
 
 To collect the story, use Docker with the `node:24` image and set `DESMUME_SOURCE` to the original DeSmuME 0.9.11 source tar.gz. The scripts check the input hashes and build an offline interpreter inside the container. Use absolute paths and fresh private directories outside Git. Keep every output private, including traces and hashes.
