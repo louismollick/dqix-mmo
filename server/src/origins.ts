@@ -108,7 +108,10 @@ export class Origins {
         // Every stamp either overwrites a pixel or leaves it alone. Its last
         // occurrence supersedes earlier ones, even with other draws between.
         const stamps = !plain && previous ? previous.stamps.filter((s) => s !== mark) : [];
-        if (stamps.length >= MAX_STAMPS) continue;
+        // Outlined letters can touch a tile with their bounding box alone.
+        // Allow a bounded surplus here. ArtIndex removes redundant marks
+        // against the ROM glyphs before enforcing the wire limit.
+        if (stamps.length >= 2 * MAX_STAMPS) continue;
         stamps.push(mark);
         const tile = {
           fill: plain ? fill : (previous?.fill ?? 0),

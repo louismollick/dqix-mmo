@@ -6,8 +6,8 @@ import sys
 
 blocked = re.compile(
     rb"^rom/|(?:^|/)(?:build|dist|local|extract|generated|roms|saves?|states?|screenshots?|dumps?)/"
-    rb"|(?:^|/)game\.json$"
-    rb"|\.(?:nds|srl|rom|sav|save|dsv|duc|dst|dss|srm|scr|state\d*|savestate|bin|dump|raw|wasm|wat|o|a|elf|map"
+    rb"|(?:^|/)(?:game\.json|(?:state|library|scenes)\.tsv|[0-9]{7}\.sha256)(?:\.bak)?$"
+    rb"|\.(?:nds|srl|rom|sav|save|dsv|dsm|ram|duc|dst|dss|srm|scr|state\d*|savestate|bin|dump|raw|wasm|wat|o|a|elf|map"
     rb"|zip|gz|7z|rar|tar|zst|ppm|bmp|png|jpe?g|gif|webp|avif|heic|tiff?|wav|mp3|ogg|mp4|mov)(?:\.bak)?$",
     re.I,
 )

@@ -162,7 +162,9 @@ test.skipIf(!DQIX_ROM || !DQIX_BASE_SAVE)(
       symlinkSync(process.env.DQIX_BUILD ?? join(repo, "game/build"), join(root, "game/build"));
       // The pinned release uses its own build and source hash.
       writeFileSync(join(root, "server/src/revision.ts"), "export {};");
-      const previous = await previousReleases(DQIX_ROM, root);
+      // Optionally exercise a real retiring release, including its original
+      // server code and binary, instead of the separately hashed test copy.
+      const previous = await previousReleases(DQIX_ROM, process.env.DQIX_TEST_RELEASE || root);
       const old = [...previous.values()][0];
       if (!old) throw new Error("No previous build");
       const next = loadProgram(DQIX_ROM);

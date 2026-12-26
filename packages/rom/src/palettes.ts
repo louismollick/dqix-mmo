@@ -18,7 +18,7 @@ export const LOADED_PALETTES = [
 
 // Generated palettes use virtual offsets after the loaded tables.
 export const SPRITE_TEXT = { offset: 0x110000, size: 7 * 32 };
-export const MENU_INKS = { offset: 0x110100, size: 4 };
+export const MENU_INKS = { offset: 0x110100, size: 6 };
 const PULSE_STEPS = 63;
 export const COUP_HIGHLIGHTS = { offset: 0x110200, size: (PULSE_STEPS + 2) * 4 };
 export const PALETTES = [...LOADED_PALETTES, SPRITE_TEXT, MENU_INKS, PARTY_HP, COUP_HIGHLIGHTS];
@@ -33,11 +33,12 @@ function overlayColours(rom: Rom, overlay: number, address: number, size: number
   return bytes.subarray(0, size);
 }
 
-// The quest and ingredient menus each replace a single ink.
+// The quest menu, ingredient menu and staff roll each replace a single ink.
 function menuInks(rom: Rom) {
   const inks = new Uint8Array(MENU_INKS.size);
   inks.set(overlayColours(rom, 4, 0x02166abc, 2));
   inks.set(overlayColours(rom, 23, 0x021dd328, 2), 2);
+  inks.set(overlayColours(rom, 28, 0x021d9178, 2), 4);
   return inks;
 }
 

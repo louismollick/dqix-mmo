@@ -40,16 +40,24 @@ export async function chat(s: Preview, a: Player, b: Player) {
 
 async function fight(p: Player) {
   // The sword marks the row choosing a command. Only the local Hero's name is a button.
-  const choosing = p.vitals().locator(".pc.on").getByRole("button");
-  await p.until(
-    "own battle command",
-    () => choosing.isVisible(),
-    60,
-    () => p.press("a"),
+  // Watch throughout each key press. Sampling only between presses can
+  // miss a short turn and leave the test waiting on the field after victory.
+  const outcome = p.page.waitForFunction(
+    () => {
+      if (document.querySelector(".hud-tl .pc.on button")?.checkVisibility({ visibilityProperty: true }))
+        return "command";
+      if (document.querySelector('[aria-label="Minimap"]')) return "field";
+      return false;
+    },
+    undefined,
+    { polling: "raf", timeout: 60_000 },
   );
+  while (!(await Promise.race([outcome, p.page.waitForTimeout(350)]))) await p.hold(80, "a");
+  if ((await (await outcome).jsonValue()) === "field") return false;
   await p.shot("command");
   await p.press("a");
   await p.confirmUntil(() => p.inField(), 90);
+  return true;
 }
 
 export async function visit(s: Preview, a: Player, b: Player) {
@@ -65,8 +73,14 @@ export async function visit(s: Preview, a: Player, b: Player) {
   await onHost.waitFor();
   await onGuest.waitFor();
 
-  await Promise.all([a.findBattle(), b.findBattle()]);
-  await Promise.all([fight(a), fight(b)]);
+  // An encounter can end before both players choose. Require both commands
+  // in the same battle, never one turn from each of two different battles.
+  for (let encounter = 1; ; encounter++) {
+    await a.findBattle(b);
+    const turns = await Promise.all([fight(a), fight(b)]);
+    if (turns.every(Boolean)) break;
+    if (encounter === 3) throw Error("No shared battle with a command for each Hero");
+  }
 
   await leave.click();
   await a.page.getByLabel("Map chat").waitFor();

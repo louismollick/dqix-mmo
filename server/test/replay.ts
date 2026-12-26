@@ -1,5 +1,7 @@
+import { createHash } from "node:crypto";
+import { readFileSync } from "node:fs";
 import { createInterface } from "node:readline";
-import type { Readable } from "node:stream";
+import { Readable } from "node:stream";
 import { BUTTONS, type Input } from "../src/console.ts";
 
 const { right, left, down, up, select, start, b, a, y, x, l, r } = BUTTONS;
@@ -41,4 +43,18 @@ export async function* readMovie(source: Readable): AsyncGenerator<Input> {
     lines.close();
     source.destroy();
   }
+}
+
+// Verify the exact bytes that supply the inputs, including the unused tail.
+export function referenceMovie(path: string) {
+  const data = readFileSync(path);
+  if (
+    createHash("sha256").update(data).digest("hex") !==
+    "43ead6237af124655ba16bfc10a0bf19b3d35f735f6a58fb2e5e79a71bf8a4a7"
+  )
+    throw Error("Expected the unmodified English US DSM (5777S)");
+  function* chunks() {
+    for (let i = 0; i < data.length; i += 65536) yield data.subarray(i, i + 65536);
+  }
+  return readMovie(Readable.from(chunks()));
 }

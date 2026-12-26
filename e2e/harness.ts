@@ -192,13 +192,17 @@ export class Player {
   }
 
   /** Wander until a monster gets in the way. */
-  async findBattle() {
+  async findBattle(partner?: Player) {
     let turns = 0;
     await this.until(
       "battle",
-      () => this.inBattle(),
+      async () => (await this.inBattle()) && (!partner || (await partner.inBattle())),
       120,
-      () => this.hold(1300, ...(WANDER[turns++ % WANDER.length] ?? [])),
+      () => {
+        // Keep both Heroes together. Joining can briefly hide just the guest's map.
+        const keys = WANDER[turns++ % WANDER.length] ?? [];
+        return Promise.all([this.hold(1300, ...keys), partner?.hold(1300, ...keys)]);
+      },
     );
   }
 

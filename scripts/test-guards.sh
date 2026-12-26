@@ -94,7 +94,7 @@ echo '<svg/>' >icon.svg
 git add icon.svg
 "$check"
 git commit -qm clean
-for file in 'shot.JPEG' 'test.sav' 'test.nds' 'test.state' 'game.json' 'build/generated.c'; do
+for file in 'shot.JPEG' 'test.sav' 'test.dsm' 'state.tsv' 'library.tsv' 'scenes.tsv' '0000001.sha256' 'test.ram' 'capture.ram.gz' 'capture.dst' 'test.nds' 'test.state' 'game.json' 'build/generated.c'; do
   mkdir -p "$(dirname "$file")"
   cp icon.svg "$file"
   git add -f "$file"

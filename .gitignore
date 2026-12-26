@@ -10,3 +10,12 @@ dist/
 local/
 *.sqlite*
 *.state
+*.dsm
+*.dsv
+*.dst
+*.ram.gz
+state.tsv
+*.ram
+library.tsv
+scenes.tsv
+???????.sha256

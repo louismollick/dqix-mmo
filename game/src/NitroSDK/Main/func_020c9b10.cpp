@@ -21,7 +21,7 @@ struct Struct_020c9b10
 #define SYSTEM_WORK ((const Struct_020c9b10*)0x027ffc00)
 #define BUTTONS_XY (*(volatile unsigned short*)0x027fffa8)
 #define KEYINPUT (*(volatile unsigned short*)0x04000130)
-#define GXSTAT (*(volatile unsigned long*)0x04000600)
+extern "C" unsigned int GeometrySeedBits();
 #define VCOUNT (*(volatile unsigned short*)0x04000006)
 
 extern volatile unsigned long long data_02111640;
@@ -42,7 +42,7 @@ extern "C" ARM void GatherRandomSeed_020c9b10(unsigned long* seed)
     seed[0] = (unsigned long)((inline_020c94e4() << 16) | GetMain16BitTimerCounter());
     seed[1] = (unsigned long)(*(unsigned short*)(macAddress + 4) << 16) ^ (unsigned long)data_02111640;
     seed[2] = (unsigned long)(data_02111640 >> 32) ^ *(unsigned long*)macAddress ^ systemInfo->unknown_3c_;
-    seed[2] ^= GXSTAT;
+    seed[2] ^= GeometrySeedBits();
     seed[3] = *(unsigned long*)&systemInfo->dateTime_1e8_[0];
     seed[4] = *(unsigned long*)&systemInfo->dateTime_1e8_[4];
     seed[5] = ((unsigned long)systemInfo->unknown_394_ << 16) ^ systemInfo->unknown_390_;

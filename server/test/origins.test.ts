@@ -364,16 +364,21 @@ test("animation curves and virtual palettes cannot masquerade as models", () => 
     [0, 0x02183488, 48],
     [4, 0x02166abc, 2],
     [23, 0x021dd328, 2],
+    [28, 0x021d9178, 2],
   ] as const) {
     const at = 2500 + overlay * 32;
     header.setUint32(at + 4, address, true);
     header.setUint32(at + 8, size, true);
   }
+  bytes.set([42, 63], 512);
   const local = new ArtReader(source);
   const virtual = source.files.length;
   expect(local.read(new Reader(Uint8Array.of(9, virtual, 0, 0, 0)), 4)).toEqual(
     Uint8Array.of(12, 34, 56, 78),
   );
+  // The staff roll uses the last of three local inks. No adjacent data is eligible.
+  expect(local.read(new Reader(Uint8Array.of(5, virtual, 0, 6, 4)), 2)).toEqual(Uint8Array.of(42, 63));
+  expect(() => local.read(new Reader(Uint8Array.of(5, virtual, 0, 6, 6)), 2)).toThrow();
   expect(() => local.mesh(new Reader(Uint8Array.of(virtual, 0, 0, 0, 0)), 4)).toThrow("palette");
 });
 

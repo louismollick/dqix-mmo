@@ -1,0 +1,164 @@
+// Run each field save independently. The suffix of the movie is a source of
+// realistic controls, not a claim that Quick Save preserved the DS scheduler.
+import { createHash } from "node:crypto";
+import { readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { ArtReader } from "@dqix/wire/art";
+import { Decoder, Encoder } from "@dqix/wire/stream";
+import { BUTTONS, Console, type Input, loadProgram, type Program } from "../src/console.ts";
+import { shownBy } from "../src/picture.ts";
+import { hasQuickSave, summarize } from "../src/save.ts";
+import { readVitals } from "../src/vitals.ts";
+import { newDirectory } from "./library.ts";
+import { bootTime, referenceMovie } from "./replay.ts";
+
+const digest = (bytes: Uint8Array) => createHash("sha256").update(bytes).digest("hex");
+const windowSize = 360;
+
+export function comparePictures(program: Program) {
+  let misses = 0;
+  const missing = () => {
+    misses++;
+  };
+  const plain = new Encoder(program.art, missing),
+    compact = new Encoder(program.art, missing, "local");
+  const normal = new Decoder(new ArtReader(program.rom)),
+    browser = new Decoder(new ArtReader(program.rom));
+  return {
+    get misses() {
+      return misses;
+    },
+    restore() {
+      plain.invalidateDrawing();
+      compact.invalidateDrawing();
+    },
+    check(c: Console, frame: number) {
+      try {
+        const shown = shownBy(c, frame, program.art);
+        // Keep the comparison independent of dirty-page tracking.
+        const { video, ...full } = shown;
+        const raw = plain.encode(full, c.sound.messages, frame);
+        const packet = compact.encode(shown, c.sound.messages, frame);
+        const legacy = normal.decode(raw);
+        const current = browser.decode(packet);
+        if (!Bun.deepEquals(legacy, current)) throw Error(`Decoded pictures differ at tick ${frame}`);
+        return legacy;
+      } catch (error) {
+        throw new Error(`Picture at server tick ${frame}`, { cause: error });
+      }
+    },
+  };
+}
+
+function scenario(program: Program, save: Uint8Array, inputs: Input[], expected?: string[]) {
+  const c = new Console(program, { bootTime, save });
+  for (let i = 0; i < 2400 && !c.game.party_ready(0); i++) c.frame({ buttons: i % 24 < 4 ? BUTTONS.a : 0 });
+  if (
+    !hasQuickSave(save) ||
+    !c.game.party_ready(0) ||
+    c.view.getUint16(0x020fb3f0, true) !== summarize(save)?.map
+  )
+    throw Error("Could not resume save");
+  const rows: string[] = [];
+  let frame = 0;
+  function match(row: string) {
+    if (expected && expected[rows.length] !== row)
+      throw Error(`First difference at tick ${frame}: expected ${expected[rows.length]}, received ${row}`);
+    rows.push(row);
+  }
+  match(digest(save));
+  const viewers = comparePictures(program);
+  const start = c.state();
+  function tick(input: Input) {
+    frame++;
+    c.frame(input);
+    const legacy = viewers.check(c, frame);
+    const state = 0x020f33d8;
+    const player = c.view.getUint32(state + 8, true);
+    // The decoders can share a bug. Also compare what they produced with
+    // the previous release, independent of how the stream was compressed.
+    const hash = createHash("sha256")
+      .update(JSON.stringify([legacy.scene, legacy.movie, legacy.sound]))
+      .update(legacy.drawing);
+    for (const { address, data } of legacy.memory) hash.update(`m${address}:${data.length}:`).update(data);
+    for (const [address, data] of legacy.lists) hash.update(`l${address}:${data.length}:`).update(data);
+    hash
+      .update(c.memory.subarray(state + 0x5cb0, state + 0x5cc0))
+      .update(c.memory.subarray(0x02108844, 0x02108b77))
+      .update(c.memory.subarray(state + 0x2a10, state + 0x2a04 + 0xf78))
+      .update(c.memory.subarray(player + 0x44, player + 0x50))
+      .update(JSON.stringify(readVitals(c, true)))
+      .update(String(viewers.misses));
+    match(hash.digest("hex"));
+  }
+  try {
+    for (const input of inputs) tick(input);
+    const portable = c.portable(save);
+    match(portable ? digest(portable) : "busy");
+    // Fresh decoders are not needed. Keep both viewers through the restore
+    // and invalidate their drawing counters, just as on a session change.
+    c.restore(start);
+    viewers.restore();
+    // Field control returns before the game accepts the first menu key.
+    let opened = false;
+    for (let i = 0; i < 120; i++) {
+      tick({ buttons: i >= 24 && i < 28 ? BUTTONS.x : i >= 74 && i < 78 ? BUTTONS.b : 0 });
+      opened ||= c.memory[0x01ffd364] === 2;
+    }
+    if (!opened || !c.game.party_ready(0)) throw Error("Menu did not open and return to the field");
+    match(digest(c.save));
+    if (expected && rows.length !== expected.length) throw Error("Wrong number of ticks");
+  } catch (error) {
+    throw new Error(`Tick ${frame}`, { cause: error });
+  }
+  return { rows, misses: viewers.misses };
+}
+
+if (import.meta.main) {
+  const { DQIX_STORY_SAVES: dir, DQIX_MOVIE_INPUT: movie, DQIX_ROM: rom } = process.env;
+  const [mode, baseline, ...extra] = process.argv.slice(2);
+  if (!dir || !rom || !movie || !baseline || extra.length || (mode !== "record" && mode !== "check"))
+    throw Error(
+      "Usage: set DQIX_STORY_SAVES, DQIX_ROM, DQIX_MOVIE_INPUT and run bun server/test/story.ts record|check BASELINE",
+    );
+  const files = readdirSync(dir)
+    .filter((name) => /^\d{7}\.sav$/.test(name))
+    .sort();
+  if (!files.length) throw Error("No saved scenarios");
+  const names = files.map((name) => name.replace(".sav", ".sha256"));
+  if (mode === "record") newDirectory(baseline);
+  else if (
+    !Bun.deepEquals(
+      names,
+      readdirSync(baseline)
+        .filter((name) => name.endsWith(".sha256"))
+        .sort(),
+    )
+  )
+    throw Error("Save list and baseline differ");
+  const program = loadProgram(rom, "");
+  const inputs: Input[] = [];
+  const end = Number.parseInt(files.at(-1) ?? "", 10) + windowSize;
+  for await (const input of referenceMovie(movie)) {
+    inputs.push(input);
+    if (inputs.length === end) break;
+  }
+  let misses = 0,
+    ticks = 0;
+  for (const [index, name] of files.entries()) {
+    const at = Number.parseInt(name, 10);
+    const path = join(baseline, names[index] ?? "");
+    const expected = mode === "check" ? readFileSync(path, "utf8").trimEnd().split("\n") : undefined;
+    const controls = inputs.slice(at, at + windowSize);
+    if (controls.length !== Math.min(windowSize, 1313897 - at)) throw Error(`Missing controls after ${at}`);
+    try {
+      const result = scenario(program, readFileSync(join(dir, name)), controls, expected);
+      if (!expected) writeFileSync(path, `${result.rows.join("\n")}\n`, { mode: 0o600, flag: "wx" });
+      misses += result.misses;
+      ticks += controls.length + 120;
+    } catch (error) {
+      throw new Error(`Original frame ${at}`, { cause: error });
+    }
+  }
+  console.log({ mode, scenarios: files.length, ticks, misses });
+}

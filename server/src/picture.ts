@@ -1,8 +1,10 @@
 import { latin1 } from "@dqix/rom/rom";
+import type { ArtIndex } from "@dqix/wire/art";
 import { DRAW_FROM_MEMORY, type Movie, type Picture, REGIONS, type Scene } from "@dqix/wire/picture";
 import type { Shown } from "@dqix/wire/stream";
 import type { Console } from "./console.ts";
 import { fieldHero } from "./ghost.ts";
+import { motion } from "./motion.ts";
 import { readVitals } from "./vitals.ts";
 
 /** Where the game keeps the numbers of the overlays loaded now: a byte for each place, above 0x3f for none. */
@@ -74,7 +76,7 @@ function textAt(memory: Uint8Array, at: number, most: number): string {
 }
 
 /** What the encoder compares with what a client has. `frame` counts the game's frames. */
-export function shownBy(game: Console, frame: number): Shown {
+export function shownBy(game: Console, frame: number, art?: ArtIndex): Shown {
   const { memory, view } = game;
   const at = view.getUint32(game.game.gDrawn.value, true);
   const scene = sceneOf(game);
@@ -82,6 +84,9 @@ export function shownBy(game: Console, frame: number): Shown {
   if (hero) scene.hero = [hero.begin, hero.end];
   return {
     frame,
+    // Sample only when the encoder needs a new drawing. The actor clock
+    // often advances while the previous picture is still on display.
+    ...(hero && art && { pose: () => motion(game, art, hero.words) }),
     ...(game.video && { video: game.video }),
     guestModels: game.guestModels,
     origins: game.origins.ranges,

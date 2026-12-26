@@ -164,8 +164,6 @@ void Nitro3D_FinishRender()
 {
     func_020c51dc();
     Nitro3DRenderConfig::Reset();
-    // set IRQ mode to 2: irq when fifo becomes empty
-    GXSTATUS = GXSTATUS & ~0xc0000000 | 0x80000000;
 }
 
 int Nitro3D_WorldToScreen(const Vector3fix *world, int *outX, int *outY)

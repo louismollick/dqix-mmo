@@ -1,5 +1,5 @@
 import { expect, setSystemTime, test } from "bun:test";
-import { createReadStream, existsSync } from "node:fs";
+import { existsSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { Readable } from "node:stream";
 import { Accounts, openDatabase } from "../src/accounts.ts";
@@ -8,7 +8,7 @@ import { Game } from "../src/game.ts";
 import { hasQuickSave } from "../src/save.ts";
 import { opening } from "../src/scene.ts";
 import { readVitals } from "../src/vitals.ts";
-import { bootTime, readMovie } from "./replay.ts";
+import { bootTime, readMovie, referenceMovie } from "./replay.ts";
 
 const header = [
   "version 1",
@@ -59,7 +59,7 @@ async function firstField(program: Program, path: string) {
   const options = { bootTime, language: 1 } as const;
   const c = new Console(program, options);
   const repeat = new Console(program, options);
-  const movie = readMovie(createReadStream(path));
+  const movie = referenceMovie(path);
   let frame = 0;
   const maps: number[] = [];
   async function next() {

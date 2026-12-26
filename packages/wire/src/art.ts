@@ -345,15 +345,32 @@ export class ArtIndex {
         if (base && (!source || start < 0 || start + 32 > source.part.size)) continue;
         const pixels = source ? new Uint8Array(art.buffer, source.part.at * 4 + start, 32) : undefined;
         const rendered = this.#tiles.draw(o.tile, pixels);
-        if (!rendered.subarray(offset, offset + length).every((b, i) => b === bytes[from + i])) continue;
+        let matched = 0;
+        while (matched < length && rendered[offset + matched] === bytes[from + matched]) matched++;
+        if (matched !== length) continue;
         gap(from);
-        out.number(1); // zero-length ROM reference marks a generated tile
-        out.number(offset);
-        out.number(length);
-        out.number(source ? FROM_FILE : o.tile.fill);
-        if (source) this.#location(out, source.part, start);
-        out.number(o.tile.stamps.length);
-        for (const mark of o.tile.stamps) out.number(mark);
+        const writers = o.tile.stamps.length > MAX_STAMPS && this.#lastWriters(o.tile, pixels);
+        for (let at = offset; at < offset + length; ) {
+          const size = writers ? Math.min(MAX_STAMPS / 2, offset + length - at) : length;
+          let stamps = o.tile.stamps;
+          if (writers) {
+            // Each byte holds two pixels, hence at most two contributing
+            // stamps. Keep their drawing order and verify the clipped recipe.
+            const used = writers.subarray(2 * at, 2 * (at + size));
+            stamps = stamps.filter((_, j) => used.includes(j));
+            const part = this.#tiles.draw({ fill: o.tile.fill, stamps }, pixels);
+            for (let j = at; j < at + size; j++)
+              if (part[j] !== rendered[j]) throw new UnclassifiedArt("Invalid clipped tile");
+          }
+          out.number(1); // zero-length ROM reference marks a generated tile
+          out.number(at);
+          out.number(size);
+          out.number(source ? FROM_FILE : o.tile.fill);
+          if (source) this.#location(out, source.part, start);
+          out.number(stamps.length);
+          for (const mark of stamps) out.number(mark);
+          at += size;
+        }
         sent = from + length;
         continue;
       }
@@ -384,6 +401,24 @@ export class ArtIndex {
       }
     }
     gap(bytes.length);
+  }
+
+  // Outlined text may need more than one packet span per tile. A stamp
+  // either overwrites a pixel or leaves it alone. For untouched pixels the
+  // first stamp (index zero) is harmless and keeps the recipe nonempty.
+  #lastWriters(tile: Tile, base?: Uint8Array) {
+    const writers = new Uint8Array(64);
+    let before = base ?? new Uint8Array(32).fill(tile.fill);
+    for (const [i, mark] of tile.stamps.entries()) {
+      const after = this.#tiles.draw({ fill: tile.fill, stamps: [mark] }, before);
+      for (let j = 0; j < 32; j++) {
+        const change = (before[j] ?? 0) ^ (after[j] ?? 0);
+        if (change & 15) writers[2 * j] = i;
+        if (change & 240) writers[2 * j + 1] = i;
+      }
+      before = after;
+    }
+    return writers;
   }
 
   #reference(out: Writer, part: Part, offset: number, length: number) {
