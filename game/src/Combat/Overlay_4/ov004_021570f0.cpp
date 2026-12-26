@@ -231,15 +231,13 @@ extern "C" ARM void func_ov004_02157374(void* arg0, int arg1, int arg2, char* ar
     memcpy(arg3, (void*)var2, strlen(var2));
 }
 
-extern "C" int GetWirelessSignalStrength_020d4ac8(void);
 extern "C" void func_ov023_021f6600(void* arg0, int arg1, int arg2);
 extern "C" void func_ov023_021f65d4(void* arg0, int arg1, int arg2);
 
 // USA: func_ov004_0215781c
 extern "C" ARM void func_ov004_0215781c(void* arg0) {
-    int var0 = GetWirelessSignalStrength_020d4ac8();
     for (int var1 = 0; var1 < 4; var1++) {
-        if (var1 == var0) {
+        if (var1 == 0) {
             func_ov023_021f6600(arg0, var1 + 0x29, 8);
         } else {
             func_ov023_021f65d4(arg0, var1 + 0x29, 8);

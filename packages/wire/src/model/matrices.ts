@@ -92,14 +92,14 @@ export class Matrices {
   }
 
   /** Ordinary placement commands between MODEL records, including equipment
-   * attached to a slot left by the preceding draw. */
+   * attached to a slot left by the preceding draw. The caller applies commands
+   * in projection mode (0) to its own matrix. */
   command(words: Uint32Array, at: number) {
     const op = get(words, at) & 255;
     if (op === 0x10) {
       this.mode = get(words, at + 1);
       return;
     }
-    if (this.mode !== 1 && this.mode !== 2) return;
     const n = (words[at + 1] ?? 0) | 0;
     const { position, normal } = this.current;
     switch (op) {
@@ -119,15 +119,12 @@ export class Matrices {
         position.set(identity);
         if (this.mode === 2) normal.set(identity);
         break;
-      case 0x16:
       case 0x17:
-      case 0x18:
       case 0x19:
       case 0x1a: {
         const a = this.#operand;
-        for (let i = 0; i < (op === 0x1a ? 9 : 12); i++)
-          a[i] = get(words, at + 1 + i + (op === 0x16 || op === 0x18 ? Math.floor(i / 3) : 0));
-        if (op <= 0x17) {
+        for (let i = 0; i < (op === 0x1a ? 9 : 12); i++) a[i] = get(words, at + 1 + i);
+        if (op === 0x17) {
           position.set(a);
           if (this.mode === 2) normal.set(a);
         } else this.multiply(a, op !== 0x1a, true);

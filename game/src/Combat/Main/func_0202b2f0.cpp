@@ -36,9 +36,7 @@ extern "C" unsigned short GetOwnConsoleIndex_0202df58();
 extern "C" void* func_020d6c00();
 extern "C" int func_02046708(GlobalFlags_02012de8*, unsigned int);
 extern "C" int GetLocalWirelessLinkState_0202d6a8();
-extern "C" int func_0202d8e8();
-extern "C" void func_0202db64(int, int, int);
-extern "C" void func_0202bc00(LocalWireless_0202b2f0*, int);
+extern "C" void func_0202bc00(LocalWireless_0202b2f0*);
 extern "C" void func_0202c04c(LocalWireless_0202b2f0*);
 extern "C" int IsNotLocalWirelessGuest_0202c508(LocalWireless_0202b2f0*);
 extern "C" unsigned short GetConnectedConsoleMask_0202bc8c(LocalWireless_0202b2f0*);
@@ -49,7 +47,6 @@ extern "C" int IsLocalWirelessPlayerJoined_0202c1c0(LocalWireless_0202b2f0*, int
 extern "C" void SetLocalWirelessPlayerDisconnected_0202c5bc(LocalWireless_0202b2f0*, int);
 extern "C" void SetLocalWirelessPlayerJoined_0202c1e8(LocalWireless_0202b2f0*, int);
 extern "C" void SetLocalWirelessPlayerOutOfParty_0202c660(LocalWireless_0202b2f0*, int);
-extern "C" int func_0202d6b8();
 
 /** Whether a console's bit is set. A console that isn't found is -1: the DS shifts its bit out. */
 static inline int HasConsole(unsigned int mask, int console) {
@@ -81,20 +78,10 @@ extern "C" ARM void func_0202b2f0(LocalWireless_0202b2f0* arg0) {
         arg0->unknown_0_ = -1;
         return;
     }
-    switch (GetLocalWirelessLinkState_0202d6a8()) {
-    case 7: {
-        int var7 = func_0202d8e8();
-        arg0->unknown_4_++;
-        func_0202db64(4, arg0->unknown_4_, var7);
-        break;
-    }
-    case 9:
-        arg0->unknown_0_ = -1;
-        break;
-    }
+    if (GetLocalWirelessLinkState_0202d6a8() == 9) arg0->unknown_0_ = -1;
     switch (arg0->unknown_0_) {
     case 2:
-        func_0202bc00(arg0, 1);
+        func_0202bc00(arg0);
         break;
     case 3:
         func_0202c478(arg0);
@@ -190,8 +177,5 @@ selectorFound:
         if (var21->unknown_3_1_) {
             arg0->unknown_1048_[3] = var21->unknown_3_1_;
         }
-    }
-    if (arg0->protagonistObjectIndexByConsole_1038_[GetOwnConsoleIndex_0202df58()] != 0 && func_0202d6b8() == 20) {
-        SetLocalWirelessPlayerDisconnected_0202c5bc(arg0, 0);
     }
 }

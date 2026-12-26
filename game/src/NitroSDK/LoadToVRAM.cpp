@@ -54,8 +54,8 @@ extern "C"
     void func_020ca408(const void* src, void* dst, unsigned len);
 }
 
-// CPU copies round up. DMA copies truncate to whole units and leave the
-// transfer in the channel registers. Preserve the SDK's size thresholds.
+// CPU copies round the length up to whole units, DMA copies truncate it.
+// Keep the SDK's size thresholds, since they decide which one applies.
 static void copy16(const void* data, unsigned int dst, unsigned int length)
 {
     if (data_020f2270 != -1 && length > 28)
@@ -73,7 +73,8 @@ static void copy32(const void* data, unsigned int dst, unsigned int length)
 }
 
 // Texture and extended palette transfers used the asynchronous API with
-// no callback. The channel reset before each nonempty transfer still matters.
+// no callback. The wait before each nonempty transfer still matters, since
+// pending interrupts are delivered there.
 static void upload(const void* data, unsigned int dst, unsigned int length)
 {
     int channel = data_020f2270;

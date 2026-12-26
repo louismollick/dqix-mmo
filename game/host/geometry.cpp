@@ -39,7 +39,7 @@ static int wordsOf(int command)
     switch (command)
     {
     case 0x11: case 0x15: return 0;
-    case 0x16: case 0x18: return 16;
+    case 0x16: return 16;
     case 0x17: case 0x19: return 12;
     case 0x1a: return 9;
     case 0x1b: case 0x1c: return 3;
@@ -80,7 +80,7 @@ static void multiply(Matrix& to, const Matrix& by)
 static Matrix matrixOf(int command, const int* words)
 {
     Matrix out = IDENTITY;
-    int columns = command == 0x16 || command == 0x18 ? 4 : 3;
+    int columns = command == 0x16 ? 4 : 3;
     int rows = command == 0x1a ? 3 : 4;
     for (int row = 0; row < rows; row++)
         for (int column = 0; column < columns; column++) out.m[row * 4 + column] = words[row * columns + column];
@@ -138,8 +138,6 @@ static bool isBoxInView(const int* words)
 
 extern "C" void runMatrixCommand(int command, const int* words)
 {
-    // Texture transforms are consumed only by the browser.
-    if (geometry.mode == 3 && command != 0x10) return;
     switch (command)
     {
     case 0x10: geometry.mode = words[0] & 3; break;
@@ -179,7 +177,7 @@ extern "C" void runMatrixCommand(int command, const int* words)
         break;
     case 0x15: load(IDENTITY); break;
     case 0x16: case 0x17: load(matrixOf(command, words)); break;
-    case 0x18: case 0x19: case 0x1a: apply(matrixOf(command, words)); break;
+    case 0x19: case 0x1a: apply(matrixOf(command, words)); break;
     case 0x1b:
     {
         // Scale affects the first three rows and never changes the direction matrix.
@@ -436,8 +434,6 @@ extern "C" int func_020c56b0(int* result)
 
 static void resetStacks(bool identity, int projection, int position)
 {
-    Draw::mode(3);
-    Draw::identity();
     Draw::mode(0);
     if (projection) Draw::pop(1);
     if (identity) Draw::identity();
