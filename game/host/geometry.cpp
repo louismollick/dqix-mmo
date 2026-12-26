@@ -4,10 +4,6 @@
 // (tools/rewrite.ts).
 #include "host.h"
 
-#define STATUS (*(volatile unsigned int*)0x04000600)
-#define CLIP_MATRIX ((int*)0x04000640)
-#define DIRECTION_MATRIX ((int*)0x04000680)
-
 DrawList gDrawLists[2];
 extern "C" { DrawList* gDrawing = &gDrawLists[0]; DrawList* gDrawn = &gDrawLists[1]; unsigned int gDrawnCount; }
 
@@ -49,7 +45,9 @@ static const Matrix IDENTITY = {{ 0x1000, 0, 0, 0, 0, 0x1000, 0, 0, 0, 0, 0x1000
 static struct
 {
     int mode;
-    Matrix projection, position, direction, texture;
+    unsigned int seedFlags;
+    bool visible;
+    Matrix projection, position, direction;
     Matrix savedProjection, savedPosition[32], savedDirection[32];
     int projectionLevel, positionLevel;
 } geometry;
@@ -81,7 +79,6 @@ static Matrix matrixOf(int command, const int* words)
 static void load(const Matrix& matrix)
 {
     if (geometry.mode == 0) geometry.projection = matrix;
-    else if (geometry.mode == 3) geometry.texture = matrix;
     else
     {
         geometry.position = matrix;
@@ -89,14 +86,13 @@ static void load(const Matrix& matrix)
     }
 }
 
-static void apply(const Matrix& matrix, bool isScale = false)
+static void apply(const Matrix& matrix)
 {
     if (geometry.mode == 0) multiply(geometry.projection, matrix);
-    else if (geometry.mode == 3) multiply(geometry.texture, matrix);
     else
     {
         multiply(geometry.position, matrix);
-        if (geometry.mode == 2 && !isScale) multiply(geometry.direction, matrix);
+        if (geometry.mode == 2) multiply(geometry.direction, matrix);
     }
 }
 
@@ -114,7 +110,7 @@ static bool isBoxInView(const int* words)
     int box[6];
     for (int i = 0; i < 6; i++) box[i] = (short)(words[i / 2] >> (i % 2 * 16));
     int outside = 0x3f;
-    for (int corner = 0; corner < 8; corner++)
+    for (int corner = 0; outside && corner < 8; corner++)
     {
         long long at[4];
         for (int i = 0; i < 4; i++)
@@ -131,12 +127,14 @@ static bool isBoxInView(const int* words)
 
 static void runMatrixCommand(int command, const int* words)
 {
+    // Texture transforms are consumed only by the browser.
+    if (geometry.mode == 3 && command != 0x10) return;
     switch (command)
     {
     case 0x10: geometry.mode = words[0] & 3; break;
     case 0x11:
         if (geometry.mode == 0) { geometry.savedProjection = geometry.projection; geometry.projectionLevel = 1; }
-        else if (geometry.mode != 3)
+        else
         {
             geometry.savedPosition[geometry.positionLevel & 31] = geometry.position;
             geometry.savedDirection[geometry.positionLevel & 31] = geometry.direction;
@@ -145,7 +143,7 @@ static void runMatrixCommand(int command, const int* words)
         break;
     case 0x12:
         if (geometry.mode == 0) { geometry.projection = geometry.savedProjection; geometry.projectionLevel = 0; }
-        else if (geometry.mode != 3)
+        else
         {
             geometry.positionLevel = (geometry.positionLevel - (words[0] << 26 >> 26)) & 63;
             geometry.position = geometry.savedPosition[geometry.positionLevel & 31];
@@ -154,7 +152,7 @@ static void runMatrixCommand(int command, const int* words)
         break;
     case 0x13:
         if (geometry.mode == 0) geometry.savedProjection = geometry.projection;
-        else if (geometry.mode != 3)
+        else
         {
             geometry.savedPosition[words[0] & 31] = geometry.position;
             geometry.savedDirection[words[0] & 31] = geometry.direction;
@@ -162,7 +160,7 @@ static void runMatrixCommand(int command, const int* words)
         break;
     case 0x14:
         if (geometry.mode == 0) geometry.projection = geometry.savedProjection;
-        else if (geometry.mode != 3)
+        else
         {
             geometry.position = geometry.savedPosition[words[0] & 31];
             geometry.direction = geometry.savedDirection[words[0] & 31];
@@ -171,24 +169,49 @@ static void runMatrixCommand(int command, const int* words)
     case 0x15: load(IDENTITY); break;
     case 0x16: case 0x17: load(matrixOf(command, words)); break;
     case 0x18: case 0x19: case 0x1a: apply(matrixOf(command, words)); break;
-    case 0x1b: case 0x1c:
+    case 0x1b:
     {
-        Matrix matrix = IDENTITY;
-        for (int i = 0; i < 3; i++) matrix.m[command == 0x1b ? i * 5 : 12 + i] = words[i];
-        apply(matrix, command == 0x1b);
+        // Scale affects the first three rows and never changes the direction matrix.
+        Matrix& m = geometry.mode == 0 ? geometry.projection : geometry.position;
+        for (int i = 0; i < 12; i++) m.m[i] = (long long)m.m[i] * words[i / 4] >> 12;
+        break;
+    }
+    case 0x1c:
+    {
+        // Translation changes only the last row. Keep the original fixed-point rounding.
+        auto translate = [&](Matrix& m) {
+            for (int i = 0; i < 4; i++)
+            {
+                long long sum = (long long)m.m[12 + i] * 4096;
+                for (int j = 0; j < 3; j++) sum += (long long)m.m[4 * j + i] * words[j];
+                m.m[12 + i] = sum >> 12;
+            }
+        };
+        translate(geometry.mode == 0 ? geometry.projection : geometry.position);
+        if (geometry.mode == 2) translate(geometry.direction);
         break;
     }
     }
 }
 
-extern "C" void UpdateClipMatrix()
+// The only matrix results the game asks for. Copy directly to its
+// destination, retaining the usual tracking for writes to model memory.
+extern "C" void func_020ca568(const void*, void*);
+extern "C" void func_020ca528(const void*, void*);
+
+extern "C" int func_020c54fc(void* destination)
 {
     Matrix clip = clipMatrix();
-    __builtin_memcpy(CLIP_MATRIX, clip.m, sizeof clip);
+    func_020ca568(&clip, destination);
+    return 0;
 }
-extern "C" void UpdateDirectionMatrix()
+
+extern "C" int func_020c552c(void* destination)
 {
-    for (int i = 0; i < 9; i++) DIRECTION_MATRIX[i] = geometry.direction.m[i / 3 * 4 + i % 3];
+    int direction[9];
+    for (int i = 0; i < 9; i++) direction[i] = geometry.direction.m[i / 3 * 4 + i % 3];
+    func_020ca528(direction, destination);
+    return 0;
 }
 
 // ---- what the game writes
@@ -221,10 +244,8 @@ static void finish()
 {
     const unsigned int* at = &gDrawing->words[input.start];
     int command = *at & 0xff;
-    bool isInView = STATUS & 2;
     if (command < 0x20) runMatrixCommand(command, (const int*)at + 1);
-    if (command == 0x70) isInView = isBoxInView((const int*)at + 1);
-    STATUS = STATUS & ~0x0f003f03 | 0x06000000 | isInView << 1 | (geometry.positionLevel & 31) << 8 | geometry.projectionLevel << 13;
+    if (command == 0x70) geometry.visible = isBoxInView((const int*)at + 1);
     if (command == 0x50)
     {
         // The picture is complete.
@@ -272,4 +293,49 @@ void DrawFromMemory(const void* list, unsigned int length)
     write(DRAW_FROM_MEMORY | 2 << 8);
     write((unsigned int)list);
     write(length);
+}
+
+// Commands execute synchronously. The game only waits for their results
+// on hardware. One remaining caller mixes the flag bits into the RNG.
+extern "C" unsigned int GeometrySeedBits()
+{
+    return geometry.seedFlags | (geometry.positionLevel & 31) << 8 |
+        geometry.projectionLevel << 13 | geometry.visible << 1;
+}
+
+extern "C" int func_020c56b0(int* result)
+{
+    *result = geometry.visible ? 2 : 0;
+    return 0;
+}
+
+static void resetStacks(bool identity, int projection, int position)
+{
+    WriteGeometry(0x04000440, 3, 0);
+    WriteGeometry(0x04000454, 0, 0);
+    WriteGeometry(0x04000440, 0, 0);
+    if (projection) WriteGeometry(0x04000448, 1, 0);
+    if (identity) WriteGeometry(0x04000454, 0, 0);
+    WriteGeometry(0x04000440, 2, 0);
+    WriteGeometry(0x04000448, position & 31, 0);
+    WriteGeometry(0x04000454, 0, 0);
+}
+
+extern "C" void ResetMatrixStacksToIdentity_020c537c()
+{
+    resetStacks(true, geometry.projectionLevel, geometry.positionLevel);
+}
+
+extern "C" void ResetMatrixStacks_020c5414()
+{
+    resetStacks(false, geometry.projectionLevel, geometry.positionLevel);
+}
+
+extern "C" void StartGeometry()
+{
+    // At initialization the game cleared both reported depths before resetting
+    // the stack. Preserve the seed's FIFO, interrupt and stack flag bits.
+    geometry.seedFlags = 0x86008000;
+    geometry.visible = false;
+    resetStacks(true, 0, 0);
 }

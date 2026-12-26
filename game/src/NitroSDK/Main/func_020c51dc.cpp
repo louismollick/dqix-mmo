@@ -1,19 +1,14 @@
 #include <globaldefs.h>
 
 
-extern "C" void func_020c5354(void);
-extern "C" void ResetMatrixStacksToIdentity_020c537c(void);
+extern "C" void StartGeometry(void);
 extern "C" void Clear3DEngineTables_020c55b0(void);
 
 // USA: func_020c51dc
 extern "C" ARM void func_020c51dc(void) {
-    func_020c5354();
-
     *(volatile unsigned int*)0x4000504 = 0;
-    while (*(volatile unsigned int*)0x4000600 & 0x8000000) {}
 
     *(volatile unsigned short*)0x4000060 = 0;
-    *(volatile unsigned int*)0x4000600 = 0;
     *(volatile unsigned int*)0x4000010 = 0;
 
     *(volatile unsigned short*)0x4000060 |= 0x2000;
@@ -22,10 +17,7 @@ extern "C" ARM void func_020c51dc(void) {
     *(volatile unsigned short*)0x4000060 = (*(volatile unsigned short*)0x4000060 & ~0x3000) | 0x10;
     *(volatile unsigned short*)0x4000060 &= 0xcffb;
 
-    *(volatile unsigned int*)0x4000600 |= 0x8000;
-    *(volatile unsigned int*)0x4000600 = (*(volatile unsigned int*)0x4000600 & ~0xc0000000) | 0x80000000;
-
-    ResetMatrixStacksToIdentity_020c537c();
+    StartGeometry();
 
     *(volatile unsigned int*)0x4000350 = 0;
     *(volatile unsigned short*)0x4000354 = 0x7fff;

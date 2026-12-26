@@ -1,3 +1,4 @@
+#include "host.h"
 #define R(j,u) (u)
 #include <globaldefs.h>
 #include "Resource/FontBankLoader.h"
@@ -74,6 +75,7 @@ extern "C" ARM void UpdateStaffRollLoad_ov028_021d8dd0(unsigned char* staffRollP
 
         unsigned short paletteColor = 0x67f5;
         memcpy(transferBuffer, &paletteColor, 2);
+        host_menu_ink(transferBuffer, 2);
         CleanInvalidateCacheRange((const void*)(transferBuffer), 2);
         LoadToSubBGStandardPalette((const void*)((int)transferBuffer), 0xa, 2);
 
@@ -81,6 +83,7 @@ extern "C" ARM void UpdateStaffRollLoad_ov028_021d8dd0(unsigned char* staffRollP
         for (unsigned short i = 0; i < 0x400; i++) {
             screenData[i] = i;
         }
+        host_tile_run(screenData, 0x400, 0, true);
 
         CleanInvalidateCacheRange((const void*)(transferBuffer), 0x800);
         LoadToSubBG1ScreenData((const void*)((int)transferBuffer), 0, 0x800);

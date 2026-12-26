@@ -93,7 +93,6 @@ extern "C" void func_020ca430(const void* words, void*, unsigned int length)
 {
     for (unsigned int i = 0; i < length / 4; i++) WriteGeometry(0, ((const unsigned int*)words)[i], 0x04000400);
 }
-extern "C" void func_020c56dc(void volatile*) {} // no commands, to make the chip finish the ones before
 extern "C" void func_020c6914(const void* matrix, void* port) { func_020ca430(matrix, port, 12 * 4); }
 extern "C" void func_020c6938(const void* matrix, void* port) { func_020ca430(matrix, port, 16 * 4); }
 

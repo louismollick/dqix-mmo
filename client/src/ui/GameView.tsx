@@ -93,7 +93,10 @@ export function GameView({ rom, hero, files, language, setLanguage, exit }: Prop
     url.protocol = location.protocol === "https:" ? "wss:" : "ws:";
     url.searchParams.set("hero", hero);
     url.searchParams.set("display", DISPLAY_VERSION);
-    if (poses.current) url.searchParams.set("poses", "1");
+    if (poses.current) {
+      url.searchParams.set("poses", "1");
+      url.searchParams.set("local", "1");
+    }
     url.searchParams.set("language", String(typeof bootLanguage === "number" ? bootLanguage : 1));
     let stopRetry: (() => void) | undefined;
     function signIn() {

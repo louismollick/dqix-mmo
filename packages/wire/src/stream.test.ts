@@ -74,3 +74,71 @@ test("literal pixels cannot enter through a texture, a tile, or a Ghost", () => 
   }
   expect(() => decode(0, 0, 1, 0, 0, 1, 1, 8, 1, 2, 3, 4, 0)).toThrow("Literal art");
 });
+
+test("only local streams patch aligned commands, including repeated matrices and bit 31", () => {
+  const rom = new Rom(() => new Uint8Array(512));
+  const art = new ArtIndex(rom);
+  const view: Picture = {
+    drawing: new Uint32Array(),
+    lists: new Map(),
+    memory: REGIONS.map(([, size]) => new Uint8Array(size)),
+    scene: { place: 1, map: "", overlays: [] },
+    movie: null,
+  };
+  for (const mode of [false, true, "local"] as const) {
+    const encoder = new Encoder(art, undefined, mode);
+    const decoder = new Decoder(new ArtReader(rom));
+    const full = mode ? 2 : 1;
+    const send = (format: number) => {
+      encoder.invalidateDrawing();
+      const packet = encoder.background(view);
+      expect(packet[3]).toBe(format);
+      const { drawing } = decoder.decode(packet);
+      expect(drawing).toEqual(view.drawing);
+      return drawing;
+    };
+    const matrix = [0xc19, ...new Uint32Array(12)];
+    view.drawing = Uint32Array.of(...matrix, ...matrix, ...matrix, 0x2034, ...new Uint32Array(32));
+    const first = send(full);
+    // Two exact matches plus a hash collision which must remain distinct.
+    for (const i of [1, 14, 27, 38, 71]) view.drawing[i] = 0x80000000;
+    send(mode === "local" ? 4 : full);
+    expect(first[1]).toBe(0);
+    view.drawing[0] = 0xc17;
+    send(full);
+    view.drawing = view.drawing.slice(13);
+    send(full);
+  }
+});
+
+test("reject malformed sparse offsets, masks, references, runs and local pose spans", () => {
+  const rom = new Rom(() => new Uint8Array(512));
+  const sparse = (...record: number[]) => {
+    const decoder = new Decoder(new ArtReader(rom));
+    const out = new Writer();
+    const matrix = [0xc19, ...new Uint32Array(12)];
+    const commands = [0x110, 0, ...matrix, ...matrix, 0x2f0, 0x02000000, 4];
+    for (const n of [1, 0, 0, 2, 0, commands.length]) out.number(n);
+    for (const n of commands) out.number(n * 2);
+    out.number(64);
+    decoder.decode(out.bytes);
+    out.clear();
+    for (const n of [2, 0, 0, 4, 0, ...record]) out.number(n);
+    return decoder.decode(out.bytes);
+  };
+  expect(() => decode(0, 4, 0, 0)).toThrow("Missing sparse baseline");
+  expect(() => sparse(32)).toThrow("sparse offset");
+  expect(() => sparse(2)).toThrow("sparse command");
+  expect(() => sparse(29)).toThrow("sparse command");
+  expect(() => sparse(1, 2)).toThrow("sparse mask");
+  expect(() => sparse(3, 0, 0)).toThrow("sparse matrix");
+  expect(() => sparse(16, 0, 13)).toThrow("sparse matrix");
+  expect(() => sparse(3, 1, 2, 13, 0, 12)).toThrow("sparse matrix");
+  expect(() => sparse(1, 1)).toThrow("ends too early");
+  expect(() => decode(0, 2, 0, 1, 1)).toThrow("drawing run");
+  expect(() => decode(0, 2, 0, 1, 0x220)).toThrow("Truncated drawing command");
+  expect(() => decode(0, 9)).toThrow("Unknown drawing format");
+  expect(() => decode(0, 10, 0, 0, 0, 0)).toThrow("local pose span");
+  expect(() => decode(0, 10, 0xffffffff, 2, 0, 0)).toThrow("local pose span");
+  expect(() => decode(0, 10, 0, 2, 0, 2, 0x220, 0)).toThrow("pose header");
+});

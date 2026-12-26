@@ -197,7 +197,7 @@ export function start(
             () => {
               missingArt++;
             },
-            url.searchParams.get("poses") === "1",
+            url.searchParams.get("poses") === "1" && (url.searchParams.get("local") === "1" ? "local" : true),
           ),
           innTick: innPhase,
           listen: true,
@@ -408,7 +408,7 @@ export function start(
       if (!game || sockets.get(data.hero) !== socket) continue;
       try {
         const sound = game.console.sound;
-        const shown = shownBy(game.console, game.frame);
+        const shown = shownBy(game.console, game.frame, data.encoder.local ? art : undefined);
         const stage = !data.visit && game.skippable;
         if (stage) shown.scene.skip = stage;
         const models = data.encoder.compact ? animated : basic;

@@ -6,7 +6,7 @@
  *
  *   message: number of the frame, number of the last input the game has seen
  *            [region + 1][word][words][art or register/sprite data], then 0
- *            3D changes (0 unchanged, 1 byte planes, 2 signed variable-length words)
+ *            3D format, optional local pose span, changed meshes, drawing changes
  *            Ghost count, then each Hero’s drawing changes, meshes and textures
  *            the Extras that changed, as JSON; or nothing
  */
@@ -26,6 +26,14 @@ const isArt = (address: number) => address >= 0x05000000 && address < 0x07000000
 const PIECE = 8;
 /** 3D command lists that weren't drawn for this many pictures are forgotten, on both sides. */
 const KEPT = 600;
+const MAX_DRAWING = 0x20000;
+
+// Zero keeps the current picture. Only negotiated local streams may set
+// LOCAL (start and length in compact words) or use sparse argument changes.
+const PLANES = 1,
+  SIGNED = 2,
+  SPARSE = 4,
+  LOCAL = 8;
 
 type Extras = {
   // Guests enter one at a time. Null retains a model at the same slot.
@@ -50,6 +58,7 @@ export type Shown = {
   /** The 3D commands, and a number that changes with every new 3D picture. */
   drawing: Uint32Array;
   drawingNumber: number;
+  pose?: () => Uint32Array | undefined;
   scene: Scene;
   movie: Movie | null;
 };
@@ -83,14 +92,16 @@ class Lists {
 }
 
 /** The lists that commands draw: [address, length]. */
-function* drawn(drawing: Uint32Array): Generator<[number, number]> {
-  if (drawing.length > 0x20000) throw new Error("Oversized drawing");
+function* drawn(drawing: Uint32Array, begin = 0, end = 0): Generator<[number, number]> {
+  if (drawing.length > MAX_DRAWING) throw new Error("Oversized drawing");
   for (let i = 0; i < drawing.length; ) {
     const header = drawing[i++] ?? 0;
     const op = header & 255;
     const count = header >>> 8;
     if (count !== (op === DRAW_FROM_MEMORY ? 2 : COMMAND_WORDS[op]) || i + count > drawing.length)
       throw new Error("Invalid drawing command");
+    if ((i <= begin && begin < i + count) || (i <= end && end < i + count))
+      throw Error("Local pose splits a command");
     if (op === DRAW_FROM_MEMORY) yield [drawing[i] ?? 0, drawing[i + 1] ?? 0];
     i += count;
   }
@@ -130,8 +141,9 @@ function assets(
   source?: ProjectedGhost["source"],
 ) {
   for (const [id, bytes] of now) {
-    const words = asWords(bytes);
     const before = old?.get(id);
+    if (before === bytes) continue;
+    const words = asWords(bytes);
     if (before?.length === bytes.length && next(words, asWords(before), 0) === words.length) continue;
     out.number(id + 1);
     out.number(words.length);
@@ -159,7 +171,11 @@ export class Encoder {
   readonly #out = new Writer();
   readonly #sent = REGIONS.map(([, size]) => new Uint32Array(size / 4));
   readonly #lists = new Lists();
-  #drawing = new Uint32Array(0);
+  readonly #active = new Map<number, number>();
+  readonly #sparse?: Sparse;
+  readonly compact: boolean;
+  readonly local: boolean;
+  #drawing: Uint32Array = new Uint32Array(0);
   #drawingNumber = -1;
   #ghosts: readonly Ghost[] = [];
   #guestModels: readonly string[] | undefined;
@@ -173,9 +189,12 @@ export class Encoder {
   constructor(
     art: ArtIndex,
     private readonly onMissingArt?: () => void,
-    readonly compact = false,
+    mode: boolean | "local" = false,
   ) {
     this.#art = art;
+    this.compact = !!mode;
+    this.local = mode === "local";
+    if (this.local) this.#sparse = new Sparse();
   }
 
   /** A guest returned to an earlier drawing counter. Keep the client's delta history. */
@@ -264,11 +283,20 @@ export class Encoder {
     if (drawingNumber === this.#drawingNumber) out.number(0);
     else {
       this.#drawingNumber = drawingNumber;
-      out.number(this.compact ? 2 : 1);
-      this.#encodeLists("lists" in shown ? shown.lists : shown.memory, drawing);
-      const changes = compare(this.#drawing, drawing);
-      writeChanges(out, changes, this.compact);
-      this.#drawing = drawing.slice();
+      const span = scene.hero;
+      const pose = this.local && span && "pose" in shown ? shown.pose?.() : undefined;
+      const raw = pose && span ? replace(drawing, span[0], span[1], pose) : drawing;
+      const patch = this.#sparse?.encode(this.#drawing, raw);
+      const format = patch ? SPARSE : this.compact ? SIGNED : PLANES;
+      out.number(format | (pose ? LOCAL : 0));
+      if (pose && span) {
+        out.number(span[0]);
+        out.number(pose.length);
+      }
+      this.#encodeLists("lists" in shown ? shown.lists : shown.memory, drawing, !!patch);
+      if (patch) out.data(patch);
+      else writeChanges(out, compare(this.#drawing, raw), this.compact);
+      this.#drawing = raw === drawing ? drawing.slice() : raw;
     }
 
     // Compact clients project source models. Legacy clients receive each
@@ -316,13 +344,18 @@ export class Encoder {
   }
 
   /** The lists that are new or not what they were: [address][words][art], then 0. */
-  #encodeLists(memory: Uint8Array | Picture["lists"], drawing: Uint32Array) {
-    const seen = new Set<number>();
-    for (const [address, length] of drawn(drawing)) {
-      if (address < 0x02000000 || !length || length % 4 || address + length > 0x02400000)
-        throw new Error("Invalid drawing address");
-      if (seen.has(address)) continue;
-      seen.add(address);
+  #encodeLists(memory: Uint8Array | Picture["lists"], drawing: Uint32Array, sparse: boolean) {
+    // Sparse changes preserve every command header and mesh reference.
+    // The bytes behind each address can still change.
+    if (!sparse) {
+      this.#active.clear();
+      for (const [address, length] of drawn(drawing)) {
+        if (address < 0x02000000 || !length || length % 4 || address + length > 0x02400000)
+          throw new Error("Invalid drawing address");
+        if (!this.#active.has(address)) this.#active.set(address, length);
+      }
+    }
+    for (const [address, length] of this.#active) {
       // Some lists don't start at a word.
       const bytes = memory instanceof Map ? memory.get(address) : memory.subarray(address, address + length);
       if (!bytes || bytes.byteLength !== length) throw new Error("Invalid drawing list");
@@ -338,7 +371,7 @@ export class Encoder {
       this.#lists.set(address, new Uint8Array(now.slice().buffer));
     }
     this.#out.number(0);
-    this.#lists.use(seen);
+    this.#lists.use(this.#active.keys());
   }
 }
 
@@ -362,6 +395,9 @@ export type Update = {
 export class Decoder {
   readonly #art: ArtReader;
   readonly #lists = new Lists();
+  // Keep the compact baseline separate from the exact drawing used by
+  // rendering, portraits and Ghost projection.
+  #raw = new Uint32Array(0);
   #drawing = new Uint32Array(0);
   #ghosts: Ghost[] = [];
   #projected: Ghost[] = [];
@@ -396,12 +432,28 @@ export class Decoder {
       });
     }
     const format = from.number();
-    if (format > 2) throw Error("Unknown drawing format");
+    const local = !!(format & LOCAL);
+    let begin = 0,
+      end = 0;
     if (format) {
+      const kind = format & ~LOCAL;
+      if (format !== PLANES && kind !== SIGNED && kind !== SPARSE) throw Error("Unknown drawing format");
+      begin = local ? from.number() : 0;
+      const size = local ? from.number() : 0;
       for (let address = from.number(); address; address = from.number())
         this.#lists.set(address, this.#art.mesh(from, from.number() * 4));
-      this.#drawing = apply(this.#drawing, readChanges(from, from.number(), format === 2));
-      this.#lists.use(new Set([...drawn(this.#drawing)].map(([address]) => address)));
+      const raw =
+        kind === SPARSE
+          ? patch(this.#raw, from)
+          : apply(this.#raw, readChanges(from, from.number(), kind === SIGNED));
+      this.#raw = raw;
+      if (local) {
+        if (!size || begin + size > raw.length) throw Error("Invalid local pose span");
+        const full = expand(this.#art.rom, raw.subarray(begin, begin + size));
+        end = begin + full.length;
+        this.#drawing = replace(raw, begin, begin + size, full);
+      } else this.#drawing = raw;
+      this.#lists.use(new Set([...drawn(this.#drawing, begin, end)].map(([address]) => address)));
     }
     const previous = this.#ghosts;
     const header = from.number();
@@ -418,6 +470,7 @@ export class Decoder {
     // Keep source poses for the next delta. Only the displayed copy uses
     // this viewer's camera, which can move even while a Ghost stands still.
     const hero = this.#scene.hero;
+    if (local && (hero?.[0] !== begin || hero[1] !== end)) throw Error("Local pose outside Hero");
     if (header & 64 && hero && this.#ghosts.length) {
       const camera = this.#drawing.subarray(...hero);
       this.#projected = this.#ghosts.map((model, i) => {
@@ -494,6 +547,108 @@ function asWords(bytes: Uint8Array) {
   return bytes.byteOffset % 4
     ? new Uint32Array(bytes.slice().buffer)
     : new Uint32Array(bytes.buffer, bytes.byteOffset, bytes.length / 4);
+}
+
+function replace(drawing: Uint32Array, begin: number, end: number, part: Uint32Array) {
+  const size = drawing.length - (end - begin) + part.length;
+  if (begin < 0 || begin >= end || end > drawing.length || size > MAX_DRAWING)
+    throw Error("Invalid local pose span");
+  const result = new Uint32Array(size);
+  result.set(drawing.subarray(0, begin));
+  result.set(part, begin);
+  result.set(drawing.subarray(end), begin + part.length);
+  return result;
+}
+
+// When headers and mesh references stay in place, send just the arguments
+// that changed. Each record is a positive gap in words from the last header
+// (initially -1), a bit per argument, then signed deltas. A zero gap ends it.
+// A zero mask copies an earlier changed matrix at the given distance.
+class Sparse {
+  readonly #out = new Writer();
+  readonly #matrices = new Int32Array(512);
+
+  encode(old: Uint32Array, now: Uint32Array) {
+    if (!old.length || old.length !== now.length) return;
+    const out = this.#out;
+    out.clear();
+    this.#matrices.fill(-1);
+    let last = -1;
+    for (let at = 0; at < now.length; ) {
+      const head = now[at] ?? 0;
+      if (head !== old[at]) return;
+      const count = head >>> 8;
+      let mask = 0;
+      for (let j = 0; j < count; j++) if (now[at + 1 + j] !== old[at + 1 + j]) mask |= 1 << j;
+      if (mask) {
+        if ((head & 255) === DRAW_FROM_MEMORY) return;
+        out.number(at - last);
+        last = at;
+        const ref = this.#matrix(now, at, count);
+        if (ref >= 0) {
+          out.number(0);
+          out.number(at - ref);
+        } else {
+          out.number(mask);
+          while (mask) {
+            const i = at + 32 - Math.clz32(mask & -mask);
+            const delta = (now[i] ?? 0) - (old[i] ?? 0);
+            out.number((delta << 1) ^ (delta >> 31));
+            mask &= mask - 1;
+          }
+        }
+      }
+      at += count + 1;
+    }
+    out.number(0);
+    return out.bytes;
+  }
+
+  // Cameras and joints repeat across models. A collision only loses a
+  // compression opportunity. Always compare the entire candidate.
+  #matrix(words: Uint32Array, at: number, count: number) {
+    if (count !== 9 && count !== 12 && count !== 16) return -1;
+    const key = ((words[at + 1] ?? 0) + 7 * (words[at + 3] ?? 0) + 19 * (words[at + 6] ?? 0)) & 511;
+    const ref = this.#matrices[key] ?? -1;
+    this.#matrices[key] = at;
+    if (ref < 0) return -1;
+    for (let i = 0; i <= count; i++) if (words[ref + i] !== words[at + i]) return -1;
+    return ref;
+  }
+}
+
+function patch(previous: Uint32Array, from: Reader) {
+  if (!previous.length) throw Error("Missing sparse baseline");
+  const words = previous.slice();
+  const changed = new Set<number>();
+  let at = -1,
+    cursor = 0;
+  for (let gap = from.number(); gap; gap = from.number()) {
+    at += gap;
+    if (at >= words.length) throw Error("Invalid sparse offset");
+    while (cursor < at) cursor += lengthAt(words, cursor);
+    const head = words[at] ?? 0;
+    const count = head >>> 8;
+    if (cursor !== at || !count || count > 32 || (head & 255) === DRAW_FROM_MEMORY)
+      throw Error("Invalid sparse command");
+    let mask = from.number();
+    if (!mask) {
+      const ref = at - from.number();
+      if (!changed.has(ref) || words[ref] !== head || (count !== 9 && count !== 12 && count !== 16))
+        throw Error("Invalid sparse matrix");
+      words.copyWithin(at + 1, ref + 1, ref + count + 1);
+    } else {
+      if (mask >= 2 ** count) throw Error("Invalid sparse mask");
+      while (mask) {
+        const i = at + 32 - Math.clz32(mask & -mask);
+        const n = from.number();
+        words[i] = (words[i] ?? 0) + ((n >>> 1) ^ -(n & 1));
+        mask &= mask - 1;
+      }
+    }
+    changed.add(at);
+  }
+  return words;
 }
 
 /** The first piece from `at` on that is different, or the end. */
@@ -577,7 +732,10 @@ function apply(old: Uint32Array, changes: Uint32Array): Uint32Array<ArrayBuffer>
     const head = changes[i] ?? 0;
     if (head >= SKIP) {
       const start = at;
-      for (let left = head & 0xffff; left > 0; left--) at += lengthAt(old, at);
+      for (let left = head & 0xffff; left > 0; left--) {
+        if (at >= old.length) throw Error("Invalid drawing run");
+        at += lengthAt(old, at);
+      }
       if (head >= SAME) {
         out = fit(out, length, at - start);
         out.set(old.subarray(start, at), length);
@@ -587,6 +745,7 @@ function apply(old: Uint32Array, changes: Uint32Array): Uint32Array<ArrayBuffer>
       continue;
     }
     const size = lengthAt(changes, i);
+    if (i + size > changes.length) throw Error("Truncated drawing command");
     const isAlike = at < old.length && old[at] === head;
     out = fit(out, length, size);
     out[length++] = head;
@@ -598,6 +757,7 @@ function apply(old: Uint32Array, changes: Uint32Array): Uint32Array<ArrayBuffer>
 }
 
 function fit(list: Uint32Array<ArrayBuffer>, length: number, more: number): Uint32Array<ArrayBuffer> {
+  if (length + more > MAX_DRAWING) throw Error("Oversized drawing");
   if (length + more <= list.length) return list;
   const bigger = new Uint32Array(Math.max(list.length * 2, length + more));
   bigger.set(list);

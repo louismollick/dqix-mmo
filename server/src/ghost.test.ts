@@ -196,3 +196,90 @@ withSaves("verified local poses match ordinary frames across motion, fallback an
   ]);
   expect(compactModels).toBe(eligible - 5);
 });
+
+withSaves(
+  "local Hero poses preserve the full drawing and Ghost camera through skipped frames and fallback",
+  () => {
+    const program = loadProgram(DQIX_ROM);
+    function open(gear: boolean) {
+      const c = new Console(program, { save: fixture("t0.sav", gear), bootTime: 1760000000, language: 1 });
+      for (let i = 0; i < 2000 && !c.game.party_ready(0); i++)
+        c.frame({ buttons: i % 60 < 4 ? BUTTONS.a : 0 });
+      for (let i = 0; i < 120; i++) c.frame({ buttons: 0 });
+      return c;
+    }
+    const viewer = open(true);
+    const peer = open(false);
+    const connection = (mode: boolean | "local") => ({
+      encoder: new Encoder(program.art, undefined, mode),
+      decoder: new Decoder(new ArtReader(program.rom)),
+    });
+    let plain = connection(false);
+    let compact = connection(true);
+    let local = connection("local");
+    let samples = 0,
+      delivered = 0,
+      localBytes = 0,
+      compactBytes = 0;
+    for (let i = 0; i < 180; i++) {
+      viewer.frame({
+        buttons: i < 40 ? BUTTONS.left : i < 80 ? BUTTONS.right | BUTTONS.r : i < 120 ? BUTTONS.l : 0,
+      });
+      peer.frame({ buttons: i < 80 ? BUTTONS.right : 0 });
+      if (i === 35 || i === 36 || i === 96) continue;
+      if (i === 63) {
+        plain = connection(false);
+        compact = connection(true);
+        local = connection("local");
+      }
+      const shown = shownBy(viewer, i + 1, program.art);
+      const others = [{ console: peer, hero: "other" }];
+      const projected = new FieldModels().visible(viewer, others);
+      const models = new FieldModels(program.art).visible(viewer, others);
+      const sample = shown.pose;
+      shown.pose = () => {
+        samples++;
+        return i >= 44 && i < 50 ? undefined : sample?.();
+      };
+      const before = samples;
+      const expected = plain.decoder.decode(plain.encoder.encode(shown, [], 0, projected));
+      const previous = compact.encoder.encode(shown, [], 0, models);
+      const old = compact.decoder.decode(previous);
+      expect(samples).toBe(before);
+      const packet = local.encoder.encode(shown, [], 0, models);
+      const current = local.decoder.decode(packet);
+      expect(current.drawing).toEqual(shown.drawing);
+      expect(current.drawing).toEqual(expected.drawing);
+      expect(current.lists).toEqual(expected.lists);
+      expect(current.ghosts[0]?.drawing).toEqual(expected.ghosts[0]?.drawing);
+      expect(Bun.deepEquals(old, current), `tick ${i}`).toBe(true);
+      if (i === 0 || i === 44 || i === 50) {
+        // Force a second drawing with no display memory changes. Its format
+        // follows the frame number, input and region terminator.
+        local.encoder.invalidateDrawing();
+        const again = local.encoder.encode(shown, [], 0, models);
+        expect(again[3]).toBe(i === 44 ? 4 : 12);
+        expect(local.decoder.decode(again).drawing).toEqual(shown.drawing);
+      }
+      if (i !== 0 && i !== 63) {
+        localBytes += packet.length;
+        compactBytes += previous.length;
+      }
+      delivered++;
+    }
+    expect(samples).toBeGreaterThan(60);
+    expect(samples).toBeLessThan(delivered);
+    expect(localBytes).toBeLessThan(compactBytes);
+
+    // Unchanged mesh addresses do not guarantee unchanged contents. Damage
+    // only a private picture, leaving the game's memory alone.
+    const picture = takePicture(viewer);
+    const mesh = picture.lists.values().next().value;
+    if (!mesh) throw Error("Missing field mesh");
+    const encoder = new Encoder(program.art, undefined, "local");
+    encoder.background(picture);
+    mesh[0] = 0xff;
+    encoder.invalidateDrawing();
+    expect(() => encoder.background(picture)).toThrow("Unknown model command");
+  },
+);

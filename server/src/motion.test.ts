@@ -92,3 +92,37 @@ test.skipIf(!DQIX_ROM || !DQIX_PARTY_SAVES)("shared pose samples still verify th
     matrices.mockRestore();
   }
 });
+
+test.skipIf(!DQIX_ROM || !DQIX_PARTY_SAVES)(
+  "a reused local buffer must still match each verified pose",
+  () => {
+    const program = loadProgram(DQIX_ROM);
+    const c = new Console(program, {
+      save: readFileSync(join(DQIX_PARTY_SAVES, "t0.sav")),
+      bootTime: 1760000000,
+    });
+    for (let i = 0; i < 2000 && !c.game.party_ready(0); i++) c.frame({ buttons: i % 60 < 4 ? BUTTONS.a : 0 });
+    for (let i = 0; i < 121; i++) c.frame({ buttons: 0 });
+    const source = fieldHero(c);
+    if (!source) throw Error("Missing field Hero");
+    const words = source.words.slice();
+    const pose = motion(c, program.art, words);
+    if (!pose) throw Error("Missing pose");
+    pose.fill(0);
+    const verified = motion(c, program.art, words);
+    if (!verified) throw Error("Missing cached pose");
+    expect(expand(program.rom, verified)).toEqual(words);
+    // Perturb the camera without updating its dependent skin transforms.
+    words[31] = (words[31] ?? 0) ^ 4096;
+    expect(motion(c, program.art, words)).toBeUndefined();
+    expect(() => expand(program.rom, verified.subarray(0, 21))).toThrow("Truncated pose command");
+    const invalid = verified.slice();
+    for (let i = 20; i < invalid.length; i += 1 + ((invalid[i] ?? 0) >>> 8)) {
+      if (invalid[i] === 0x82) {
+        invalid[i] = 0x83;
+        break;
+      }
+    }
+    expect(() => expand(program.rom, invalid)).toThrow("Invalid pose joint");
+  },
+);

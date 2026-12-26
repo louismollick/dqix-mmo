@@ -45,9 +45,19 @@ export function fieldHero(c: Console, vitals = readVitals(c)) {
   return { place, words, begin, end };
 }
 
+// Keep at most one set of immutable assets per console. Motion changes
+// frequently but every mesh and texture still has to match its live bytes.
+type Assets = Pick<Ghost, "lists" | "textures">;
+const previous = new WeakMap<Console, Assets>();
+
+function snapshot(memory: Uint8Array, from: number, size: number, old?: Uint8Array) {
+  const bytes = memory.subarray(from, from + size);
+  return old && old.length === size && !Buffer.compare(bytes, old) ? old : bytes.slice();
+}
+
 /** Copy exactly the spans named by the Hero's materials, even across a
  * bank boundary. Do not send the other console's VRAM or bank registers. */
-function materials(memory: Uint8Array) {
+function materials(memory: Uint8Array, old?: Assets) {
   const control = memory.subarray(0x04000240, 0x04000247);
   const dots = textureSlots(control);
   const colours = texturePaletteSlots(control);
@@ -61,7 +71,7 @@ function materials(memory: Uint8Array) {
       const span = Math.min(start + length - at, size - offset);
       const from = 0x06800000 + bank + offset;
       if ((textures.get(base + at)?.length ?? 0) < span) {
-        textures.set(base + at, memory.slice(from, from + span));
+        textures.set(base + at, snapshot(memory, from, span, old?.textures.get(base + at)));
         addresses.set(base + at, from);
       }
       at += span;
@@ -96,15 +106,21 @@ export class FieldModels {
     for (const { console: other, hero } of others) {
       if (viewer === other) continue;
       if (!this.models.has(other)) {
+        if (other.view.getUint16(0x020fb3f0, true) !== target.place) continue;
         const source = fieldHero(other);
-        const model = source && modelOf(source.words, other);
-        if (model && this.art)
-          try {
-            const pose = motion(other, this.art, model.drawing);
-            if (pose) model.pose = pose;
-          } catch {
-            // Unsupported clip, gear or draw phase. Keep the full drawing.
+        const model = source && modelOf(source.words, other, previous.get(other));
+        if (source && model) {
+          previous.set(other, { lists: model.lists, textures: model.textures });
+          // Verify once against the local drawing. Only the Ghost copy
+          // replaces mesh addresses with the sequential IDs from modelOf.
+          const pose = this.art && motion(other, this.art, source.words);
+          if (pose) {
+            let id = 0;
+            for (let i = 0; i < pose.length; i += 1 + ((pose[i] ?? 0) >>> 8))
+              if (pose[i] === (0x200 | DRAW_FROM_MEMORY)) pose[i + 1] = ++id;
+            model.pose = pose;
           }
+        }
         this.models.set(other, source && model && { ...model, hero, place: source.place });
       }
       const model = this.models.get(other);
@@ -115,11 +131,11 @@ export class FieldModels {
   }
 }
 
-export function modelOf(source: Uint32Array, other: Console): ProjectedGhost | undefined {
+export function modelOf(source: Uint32Array, other: Console, old?: Assets): ProjectedGhost | undefined {
   const memory = other.memory;
   const drawing = source.slice();
   const lists = new Map<number, Uint8Array>();
-  const bank = materials(memory);
+  const bank = materials(memory, old);
   let image = 0;
   for (let i = 0; i < drawing.length; ) {
     const header = drawing[i] ?? 0;
@@ -144,7 +160,7 @@ export function modelOf(source: Uint32Array, other: Console): ProjectedGhost | u
       )
         return;
       const id = lists.size + 1;
-      lists.set(id, memory.slice(address, address + length));
+      lists.set(id, snapshot(memory, address, length, old?.lists.get(id)));
       drawing[at] = id;
     }
   }
