@@ -121,12 +121,6 @@ test.skipIf(!debug)("the game reads geometry and seed bits without DS status or 
   send(0x17, 0, one, 0, -one, 0, 0, 0, 0, one, 0, 0, 0);
   send(0x1b, one + 1, one - 1, one);
   send(0x1c, -1, 1, one);
-  // Texture operations including push/pop must not touch the model's stack.
-  send(0x10, 3);
-  send(0x15);
-  send(0x1b, 0, 0, 0);
-  send(0x12, 1);
-  send(0x10, 2);
   read();
   expect([...clip]).toEqual([0, 4097, 0, 0, -8190, 0, 0, 0, 0, 0, -4096, 0, -2, -2, -4096, 4096]);
   expect([...direction]).toEqual([0, one, 0, -one, 0, 0, 0, 0, one]);

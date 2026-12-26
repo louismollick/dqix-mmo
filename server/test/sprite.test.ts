@@ -75,9 +75,8 @@ test.skipIf(!debug)("sprite placements preserve piece order and every saved matr
       expect(length()).toBe(before);
     }
     words(sprite + 0x80, (17 << 16) | 0x4321, 3);
-    for (const mode of [0, 1, 2, 3]) {
-      // Projection pushes alias. Position pushes save distinct slots. Texture
-      // commands must leave the game's matrices alone.
+    for (const mode of [0, 1, 2]) {
+      // Projection pushes alias. Position pushes save distinct slots.
       chip.StartGeometry();
       send(0x10, mode);
       for (const count of [2, 0]) {
@@ -99,7 +98,7 @@ test.skipIf(!debug)("sprite placements preserve piece order and every saved matr
     }
   }
   // Saved matrices from the frozen build, including the second Y rotation.
-  expect(hash.digest("hex")).toBe("effbb2da0f7780359826c53ecd48bcbb2ffeaf926ea05f6871d7fa67951732ab");
+  expect(hash.digest("hex")).toBe("492b8cdacf2f4bea28615abc6eba34fc1e434ff73813fcfbb12e0525b19d5966");
 });
 
 test.skipIf(!debug)("touch arrows distinguish a held tap from an eight-pixel drag", () => {

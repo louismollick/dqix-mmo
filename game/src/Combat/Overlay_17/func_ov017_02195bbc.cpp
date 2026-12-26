@@ -1,4 +1,3 @@
-#include "Graphics/Draw.h"
 #include <globaldefs.h>
 #include "GameState/GameState.h"
 #include "Graphics/LightingManager.h"
@@ -86,9 +85,6 @@ extern "C" ARM void DrawField3D_ov017_02195bbc(Struct_ov017_02195bbc* gameResour
     if (IsBrightnessOutsideValidRange((GameResources*)gameResources, false) != 0) {
         return;
     }
-
-    Draw::mode(3);
-    Draw::identity();
 
     if (GetGameMode_0200fb9c((char*)gameState) != 6 && GetTitleState_0201201c(gameState) != 5 &&
         TestFlags04((GameResources*)(gameResources->unknown_0_), 8) == 0) {
