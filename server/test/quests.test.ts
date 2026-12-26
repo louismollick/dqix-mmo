@@ -42,8 +42,7 @@ function play(save: Buffer, run: Run) {
   if (!program) throw Error("Missing quest fixtures");
   if (run.travel) travel(save.subarray(SLOT), run.travel);
   const c = new Console(program, { save, bootTime });
-  for (let i = 0; i < 2400 && !c.game.party_ready(0); i++)
-    c.frame({ buttons: !c.view.getUint16(0x020fb3f0, true) && i % 24 < 4 ? BUTTONS.a : 0 });
+  for (let i = 0; i < 2400 && !c.game.party_ready(0); i++) c.frame({ buttons: i % 24 < 4 ? BUTTONS.a : 0 });
   expect(c.game.party_ready(0)).toBeTruthy();
   const writes = c.saveWrites;
   for (const [step, value] of run.steps) {
