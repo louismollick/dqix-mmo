@@ -10,7 +10,7 @@ import { Accounts, openDatabase } from "../server/src/accounts.ts";
 import { BUTTONS, loadProgram } from "../server/src/console.ts";
 import { Game } from "../server/src/game.ts";
 import { type Socket as Peer, start } from "../server/src/main.ts";
-import { crc32, SLOT, sealed } from "../server/src/save.ts";
+import { SLOT, sealed } from "../server/src/save.ts";
 import { Visit } from "../server/src/visit.ts";
 import { Commits, probe } from "./load-probe.ts";
 import { direction, localLook, looks, validate } from "./load-validation.ts";
@@ -82,7 +82,7 @@ async function seed(index: number) {
       const source = gear + 572 * variant;
       if (variant === 4) slot.writeUInt32LE(0, gear + 14);
       else slot.copy(slot, gear, source, source + 28);
-      slot.writeUInt32LE(crc32(slot.subarray(136, 28644)), 132);
+      slot.writeUInt32LE(Bun.hash.crc32(slot.subarray(136, 28644)), 132);
     }
   }
   const key = fixture + variant;
@@ -249,7 +249,7 @@ async function measure({ host, origin, port }: URL) {
     keepAlive();
   }
 
-  const baseline = frames();
+  let baseline = frames();
   let seats: { peer: Peer; socket: Socket; held: number; number: number }[] = [];
   let tick = 0;
   let failure: unknown;
@@ -288,6 +288,15 @@ async function measure({ host, origin, port }: URL) {
           if (!socket) throw Error("Missing test socket");
           return { peer, socket, held: 0, number: 0 };
         });
+        // The game does most of its work on every second tick, and all copies of
+        // a save share that rhythm. Real players join at any moment, so hold
+        // every odd seat, or whole odd Visit, back one tick before its first input.
+        const late = ready.filter((_, i) => (mode === "party" ? Math.floor(i / 4) : i) % 2);
+        for (const { data } of late) data.skipping = true;
+        advance();
+        for (const { data } of late) data.skipping = false;
+        baseline = frames();
+        return;
       }
       const start = performance.now();
       const before = probe.checkpoints;

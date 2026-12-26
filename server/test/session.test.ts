@@ -9,7 +9,7 @@ import { BUTTONS, type Console, loadProgram } from "../src/console.ts";
 import { Game, resetIncompatibleGames } from "../src/game.ts";
 import { Controls, parseMessage } from "../src/input.ts";
 import { shownBy } from "../src/picture.ts";
-import { crc32, hasQuickSave, SLOT, savedMap, storable } from "../src/save.ts";
+import { hasQuickSave, SLOT, savedMap, storable } from "../src/save.ts";
 import { finishOpening, opening } from "../src/scene.ts";
 import { readVitals } from "../src/vitals.ts";
 
@@ -448,7 +448,7 @@ test.skipIf(!DQIX_ROM || !DQIX_BASE_SAVE)(
       const save = readFileSync(DQIX_BASE_SAVE);
       for (const slot of [0, SLOT]) {
         save.writeUInt16LE(1, slot + 11476);
-        save.writeUInt32LE(crc32(save.subarray(slot + 136, slot + 28644)), slot + 132);
+        save.writeUInt32LE(Bun.hash.crc32(save.subarray(slot + 136, slot + 28644)), slot + 132);
       }
       const accounts = new Accounts(db);
       const { id } = accounts.provision(save);

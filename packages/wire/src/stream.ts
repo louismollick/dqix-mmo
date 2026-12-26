@@ -2,13 +2,15 @@
  * What a game shows, as messages that each say only what changed since the
  * last one. The encoder (server) and the decoder (client) both remember what
  * was sent, so a new client starts with a new pair, and pictures can be left
- * out while a connection is slow.
+ * out while a connection is slow. A client that joins behind an open menu gets
+ * the field first, as a message of its own (frame 0). The next starts afresh.
  *
  *   message: number of the frame, number of the last input the game has seen
  *            [region + 1][word][words][art or register/sprite data]
  *            optional named texture changes, then 0
  *            drawing change count + 1 (zero retains the last picture), signed changes
  *            Ghost count, then each Hero’s drawing changes and textures
+ *            the same for the inn’s guests
  *            the Extras that changed, as JSON; or nothing
  */
 import type { SoundMessage } from "@dqix/sound/messages";
@@ -26,7 +28,7 @@ import { MODEL_CONFIG, validateDrawing } from "./commands.ts";
 import type { Ghost } from "./ghost.ts";
 import { type Drawing, ModelResources } from "./model/drawing.ts";
 import type { MovieCue } from "./movies.ts";
-import { MAX_DRAWING, type Movie, type Picture, REGIONS, type Scene } from "./picture.ts";
+import { MAX_DRAWING, type Movie, REGIONS, type Scene } from "./picture.ts";
 import { type Binding, TextureReader, type Textures, writeTextures } from "./textures.ts";
 
 // Only the fixed display controls and sprite attributes carry direct words.
@@ -41,8 +43,6 @@ const TEXTURE_SETS = 128;
 const MAX_GHOSTS = 99;
 
 type Extras = {
-  // Guests enter one at a time. Null retains a model at the same slot.
-  guestModels?: (string | null)[];
   scene?: Scene;
   movie?: MovieCue | null;
   sound?: SoundMessage[];
@@ -57,8 +57,9 @@ export type Shown = {
   /** Counts the game's frames, 60 a second. */
   frame: number;
   bindings?: readonly Binding[];
-  origins?: Picture["origins"];
-  guestModels?: Picture["guestModels"];
+  origins?: Origin[];
+  /** Models of the inn's guests, each captured once as they enter the room. */
+  guests?: readonly Ghost[];
   memory: Uint8Array;
   video?: VideoWrites;
   /** The 3D commands, and a number that changes with every new 3D picture. */
@@ -68,9 +69,7 @@ export type Shown = {
   movie: Movie | null;
 };
 
-/** A field Ghost is a delta. An inn guest uses the same model format, captured
- * just once before the temporary NPC model and its textures are released. */
-export function writeModel(out: Writer, { drawing, textures }: Ghost, old?: Ghost) {
+function writeModel(out: Writer, { drawing, textures }: Ghost, old: Ghost | undefined) {
   validateDrawing(drawing);
   const previous = old?.drawing;
   if (previous && drawing.length === previous.length && next(drawing, previous, 0) === drawing.length)
@@ -113,7 +112,7 @@ export class Encoder {
   #drawingNumber = -1;
   #ghosts: readonly Ghost[] = [];
   #bindings = EMPTY_BINDINGS;
-  #guestModels: readonly string[] | undefined;
+  #guests: readonly Ghost[] = [];
   #extras = "";
   #movie = "";
 
@@ -134,29 +133,22 @@ export class Encoder {
     this.#drawingNumber = -1;
   }
 
-  /** A reconnect can start with one silent field view for the menu background.
-   * It primes the same delta stream as the live frames, which start at 1. */
-  background(picture: Picture) {
-    return this.encode({ ...picture, frame: 0, drawingNumber: -2 }, [], 0);
-  }
-
   /** The next message. It is only valid until the one after it is made.
    * Ghosts are immutable snapshots. Keep their order stable for smaller deltas. */
   encode(
-    shown: Shown | (Picture & { frame: 0; drawingNumber: -2 }),
+    shown: Shown,
     sound: SoundMessage[],
     input: number,
     ghosts: readonly Ghost[] = [],
     deltas?: ModelDeltas,
   ) {
-    const { memory, drawing, drawingNumber, scene, movie } = shown;
+    const { memory, video, drawing, drawingNumber, scene, movie } = shown;
     const out = this.#out;
     out.clear();
     out.number(shown.frame);
     out.number(input);
     let missed = false;
-    const video = "video" in shown ? shown.video : undefined;
-    // A restore, a menu background, another reader or a failed upload
+    // A restore, another reader or a failed upload
     // invalidates this shortcut. Compare against our own baseline in full.
     const tracked = video && video === this.#video && video.reader === this.#reader;
     const dirty = tracked ? video.repainted : undefined;
@@ -187,13 +179,7 @@ export class Encoder {
         while (page < stop && video.pages[page] === 0) page++;
         if (page === stop) return;
       }
-      const bytes = Array.isArray(memory) ? memory[region] : memory;
-      if (!bytes) throw new Error("Missing display region");
-      const now = new Uint32Array(
-        bytes.buffer,
-        bytes.byteOffset + (Array.isArray(memory) ? 0 : address),
-        size / 4,
-      );
+      const now = new Uint32Array(memory.buffer, memory.byteOffset + address, size / 4);
       const sent = this.#sent[region] as Uint32Array;
       const write = (from: number, end: number) => {
         const start = out.length;
@@ -264,10 +250,30 @@ export class Encoder {
       this.#drawing = drawing.slice();
     }
 
-    if (ghosts.length > MAX_GHOSTS) throw new Error("Too many field actors");
-    out.number(ghosts.length);
-    ghosts.forEach((ghost, i) => {
-      const previous = this.#ghosts[i];
+    const guests = shown.guests ?? [];
+    this.#actors(ghosts, this.#ghosts, deltas);
+    this.#actors(guests, this.#guests);
+    this.#ghosts = ghosts;
+    this.#guests = guests;
+
+    const extras: Extras = {};
+    const [sceneText, movieText] = [JSON.stringify(scene), JSON.stringify(movie)];
+    if (sceneText !== this.#extras) extras.scene = scene;
+    if (movieText !== this.#movie) extras.movie = movie && this.#art.movies.cue(movie);
+    if (sound.length) extras.sound = sound;
+    this.#extras = sceneText;
+    this.#movie = movieText;
+    if (Object.keys(extras).length) out.text(JSON.stringify(extras));
+    return out.bytes;
+  }
+
+  /** Each model as the changes from the one the client has in the same place. */
+  #actors(actors: readonly Ghost[], before: readonly Ghost[], deltas?: ModelDeltas) {
+    if (actors.length > MAX_GHOSTS) throw new Error("Too many field actors");
+    const out = this.#out;
+    out.number(actors.length);
+    actors.forEach((ghost, i) => {
+      const previous = before[i];
       if (ghost === previous) {
         // This viewer already received this exact immutable snapshot.
         out.number(0); // drawing
@@ -290,24 +296,6 @@ export class Encoder {
         models.set(previous, out.bytes.slice(offset));
       }
     });
-    this.#ghosts = ghosts;
-
-    const extras: Extras = {};
-    if (shown.guestModels !== this.#guestModels) {
-      if (shown.guestModels?.length || this.#guestModels?.length)
-        extras.guestModels = (shown.guestModels ?? []).map((packet, i) =>
-          packet === this.#guestModels?.[i] ? null : packet,
-        );
-      this.#guestModels = shown.guestModels;
-    }
-    const [sceneText, movieText] = [JSON.stringify(scene), JSON.stringify(movie)];
-    if (sceneText !== this.#extras) extras.scene = scene;
-    if (movieText !== this.#movie) extras.movie = movie && this.#art.movies.cue(movie);
-    if (sound.length) extras.sound = sound;
-    this.#extras = sceneText;
-    this.#movie = movieText;
-    if (Object.keys(extras).length) out.text(JSON.stringify(extras));
-    return out.bytes;
   }
 }
 
@@ -359,6 +347,7 @@ export class Decoder {
   #guests: DisplayGhost[] = [];
   #scene: Scene = { overlays: [], map: "", place: 0 };
   #movie: Movie | null = null;
+  #startsAfresh = false;
 
   constructor(art: ArtReader) {
     this.#art = art;
@@ -371,6 +360,12 @@ export class Decoder {
     const frame = from.number();
     const input = from.number();
     const memory: Update["memory"] = [];
+    if (this.#startsAfresh) {
+      this.#drawing = new Uint32Array();
+      this.#textures = this.#ghosts = this.#guests = [];
+      for (const [address, size] of REGIONS) memory.push({ address, data: new Uint8Array(size) });
+    }
+    this.#startsAfresh = !frame;
     let previousEnd = 0;
     for (let region = from.number(); region; region = from.number()) {
       if (region === TEXTURE_SETS) {
@@ -400,11 +395,13 @@ export class Decoder {
       this.#drawing = raw;
     }
     const previous = this.#ghosts;
-    const count = from.number();
-    if (count > MAX_GHOSTS) throw Error("Too many field actors");
-    this.#ghosts = Array.from({ length: count }, (_, i) => this.#model(from, previous[i]));
+    this.#ghosts = this.#actors(from, previous);
+    const known = this.#guests;
+    this.#guests = this.#actors(from, known).map((model, i) => {
+      const old = known[i];
+      return old && model === old ? old : this.#display(model);
+    });
     const extras: Extras = from.isDone ? {} : JSON.parse(from.text());
-    if (extras.guestModels) this.#guests = this.readGuests(extras.guestModels, this.#guests);
     if (extras.scene) this.#scene = extras.scene;
     if (extras.movie !== undefined) this.#movie = extras.movie && this.#art.movies.resolve(extras.movie);
     if (this.#scene.hero) {
@@ -441,18 +438,10 @@ export class Decoder {
     };
   }
 
-  /** A packed picture has all guests. Live changes can retain individual slots. */
-  readGuests(packets: readonly (string | null)[], previous: readonly DisplayGhost[] = []) {
-    if (!Array.isArray(packets) || packets.length > 30) throw new Error("Invalid inn guest list");
-    return packets.map((packet, i) => {
-      const old = previous[i];
-      if (packet === null && old) return old;
-      if (typeof packet !== "string") throw new Error("Missing inn guest model");
-      const reader = new Reader(Uint8Array.from(atob(packet), (c) => c.charCodeAt(0)));
-      const model = this.#model(reader);
-      if (!reader.isDone) throw new Error("Invalid inn guest model");
-      return this.#display(model);
-    });
+  #actors(from: Reader, previous: readonly Actor[]) {
+    const count = from.number();
+    if (count > MAX_GHOSTS) throw Error("Too many field actors");
+    return Array.from({ length: count }, (_, i) => this.#model(from, previous[i]));
   }
 
   #model(from: Reader, old?: Actor): Actor {

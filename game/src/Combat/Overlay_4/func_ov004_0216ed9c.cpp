@@ -63,7 +63,6 @@ struct Struct_ov004_021583a8_2;
 
 extern "C" void* func_ov004_0216ea38(void* arg0, int arg1);
 extern "C" int GetMessageWindow_020421a0(void);
-extern "C" int GetWirelessSignalStrength_020d4ac8(void);
 extern "C" void* GetMenuObjectList_ov011_021849c8(void*);
 extern "C" Struct_ov004_0216ed9c_3* FindMenuObjectById_ov023_021f6880(void*, int);
 extern "C" int func_ov023_021f6f10(void*);
@@ -102,12 +101,11 @@ extern "C" ARM int UpdateAdventureLogUpload_ov004_0216ed9c(void* menu) {
     unsigned char connectionStep = data_ov004_02171048.pScreen_4_->uploadState_2e_[0];
 
     if (connectionStep == 2) {
-        int signalStrength = GetWirelessSignalStrength_020d4ac8();
         signalIcon = FindMenuObjectById_ov023_021f6880(GetMenuObjectList_ov011_021849c8(menu), 0x97);
         if (signalIcon == 0 || func_ov023_021f6f10(signalIcon) != 1) {
             signalIcon = 0;
         }
-        func_ov023_021fb27c(signalIcon, signalStrength + 8);
+        func_ov023_021fb27c(signalIcon, 8);
         UpdateWirelessTask_ov017_021b1e24(wirelessTask, taskQueue);
         {
             int column;

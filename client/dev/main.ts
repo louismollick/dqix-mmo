@@ -1,10 +1,6 @@
 import { Rom } from "@dqix/rom/rom";
 import { ArtReader } from "@dqix/wire/art";
-import { validateDrawing } from "@dqix/wire/commands";
-import { ModelResources } from "@dqix/wire/model/drawing";
-import { unpackPicture } from "@dqix/wire/picture";
 import { Decoder } from "@dqix/wire/stream";
-import { TextureReader } from "@dqix/wire/textures";
 import { Renderer } from "../src/render/renderer.ts";
 import { loadFonts } from "../src/render/typefaces.ts";
 import { drawScreens } from "./screens.ts";
@@ -25,9 +21,7 @@ const readRom = (offset: number, length: number) => {
 
 const rom = new Rom(readRom);
 const art = new ArtReader(rom);
-const models = new ModelResources(art);
 const decoder = new Decoder(art);
-const textures = new TextureReader(art);
 const options = new URLSearchParams(location.search);
 const renderer = new Renderer(canvas, {
   side: 43,
@@ -43,17 +37,7 @@ const fitCanvas = () => {
 fitCanvas();
 addEventListener("resize", fitCanvas);
 
-const load = async (file: string) => {
-  const picture = unpackPicture(new Uint8Array(await (await fetch(`/pictures/${file}`)).arrayBuffer()));
-  const { drawing } = picture;
-  validateDrawing(drawing);
-  return {
-    ...picture,
-    models: models.resolve(drawing),
-    textures: picture.bindings?.map((s) => textures.resolve(s)) ?? [],
-    guests: decoder.readGuests(picture.guestModels ?? []),
-  };
-};
+const load = async (file: string) => new Uint8Array(await (await fetch(`/pictures/${file}`)).arrayBuffer());
 
 const toBase64 = (bytes: Uint8Array) => {
   let text = "";
@@ -65,20 +49,22 @@ const toBase64 = (bytes: Uint8Array) => {
 /** What scripts that drive this page call. */
 const dev = {
   renderer,
-  /** Shows picture files one after the other, as if the game had made them, and returns the last as PNG. */
+  /** Shows the server's messages one after the other and returns the last picture as PNG. */
   async show(files: string[]) {
-    for (const picture of await Promise.all(files.map(load))) {
-      renderer.memory.load(picture.memory, picture.origins, rom);
-      renderer.show(picture);
+    for (const message of await Promise.all(files.map(load))) {
+      const update = decoder.decode(message);
+      renderer.memory.now++;
+      for (const { address, data, paint } of update.memory) renderer.memory.write(address, data, paint);
+      renderer.show(update);
       renderer.draw();
     }
     return canvas.toDataURL("image/png");
   },
-  /** The DS's own screens of a picture file. */
+  /** The DS's own screens of a message that is a whole picture. */
   async screens(file: string) {
     const gl = new OffscreenCanvas(1, 1).getContext("webgl2");
     if (!gl) throw new Error("no WebGL2");
-    return toBase64(drawScreens(gl, await load(file)));
+    return toBase64(drawScreens(gl, new Decoder(art).decode(await load(file))));
   },
 };
 declare global {

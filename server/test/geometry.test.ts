@@ -18,7 +18,7 @@ function drawList(c: Console) {
   };
 }
 
-test.skipIf(!debug)("the game reads geometry and seed bits without DS status or matrix registers", () => {
+test.skipIf(!debug)("the game reads geometry without DS status or matrix registers", () => {
   if (!program) throw Error("Missing debug program");
   const c = new Console(program, { bootTime });
   const send = drawList(c);
@@ -27,7 +27,6 @@ test.skipIf(!debug)("the game reads geometry and seed bits without DS status or 
     _Z32Nitro3D_GetCurrentPosDirMatricesP9Matrix4x3P9Matrix3x3(position: number, direction: number): void;
     DrawWindowFrame_0202f404(frame: number, border: number, pass: number): void;
     StartGeometry(): void;
-    GeometrySeedBits(): number;
     func_020c56b0(out: number): number;
     ResetMatrixStacks_020c5414(): void;
     func_020c54fc(out: number): number;
@@ -45,7 +44,6 @@ test.skipIf(!debug)("the game reads geometry and seed bits without DS status or 
     expect(registers.every((b) => b === 0xab)).toBe(true);
   }
   chip.StartGeometry();
-  expect(chip.GeometrySeedBits() >>> 0).toBe(0x86008000);
   const one = 4096;
   send(0x10, 0);
   send(0x15);
@@ -58,7 +56,6 @@ test.skipIf(!debug)("the game reads geometry and seed bits without DS status or 
   c.view.setInt32(slot + 16, -3, true);
   c.view.setInt16(slot + 20, -9, true);
   chip.DrawGlyphQuad_020417b0(slot, 0x7fff, 0, 31);
-  expect(chip.GeometrySeedBits() >>> 0).toBe(0x86008000);
   read();
   expect([...clip.slice(12)]).toEqual([0, 0, 0, one]);
   send(0x14, 2);
@@ -91,7 +88,6 @@ test.skipIf(!debug)("the game reads geometry and seed bits without DS status or 
   new Uint8Array(c.memory.buffer, texture, 3).set([8, 8, 1]);
   c.view.setUint32(texture + 4, texture + 8, true);
   chip.DrawWindowFrame_0202f404(frame, 1, 0);
-  expect(chip.GeometrySeedBits() >>> 0).toBe(0x86008000);
   for (const [index, y, scale] of [
     [2, 58, -5],
     [1, 18, 5],
@@ -107,7 +103,6 @@ test.skipIf(!debug)("the game reads geometry and seed bits without DS status or 
     send(0x70, x & 0xffff, one << 16, one | (one << 16));
     expect(chip.func_020c56b0(out)).toBe(0);
     const result = c.view.getUint32(out, true);
-    expect(chip.GeometrySeedBits() & 2).toBe(result);
     return result === 2;
   }
   expect(visible(0)).toBe(true);
@@ -121,12 +116,6 @@ test.skipIf(!debug)("the game reads geometry and seed bits without DS status or 
   send(0x17, 0, one, 0, -one, 0, 0, 0, 0, one, 0, 0, 0);
   send(0x1b, one + 1, one - 1, one);
   send(0x1c, -1, 1, one);
-  // Texture operations including push/pop must not touch the model's stack.
-  send(0x10, 3);
-  send(0x15);
-  send(0x1b, 0, 0, 0);
-  send(0x12, 1);
-  send(0x10, 2);
   read();
   expect([...clip]).toEqual([0, 4097, 0, 0, -8190, 0, 0, 0, 0, 0, -4096, 0, -2, -2, -4096, 4096]);
   expect([...direction]).toEqual([0, one, 0, -one, 0, 0, 0, 0, one]);
@@ -137,9 +126,7 @@ test.skipIf(!debug)("the game reads geometry and seed bits without DS status or 
   send(0x11);
   send(0x10, 0);
   send(0x11);
-  expect(chip.GeometrySeedBits() >>> 0).toBe(0x8600a100);
   chip.ResetMatrixStacks_020c5414();
-  expect(chip.GeometrySeedBits() >>> 0).toBe(0x86008000);
   read();
   // The model reads its position without the camera projection. Scaling
   // changes position but leaves the direction from the preceding rotation.

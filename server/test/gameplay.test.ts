@@ -7,7 +7,7 @@ import { readCollection } from "../src/collection.ts";
 import { BUTTONS, loadProgram, type Program } from "../src/console.ts";
 import { Game } from "../src/game.ts";
 import { shownBy } from "../src/picture.ts";
-import { crc32, SLOT, summarize } from "../src/save.ts";
+import { SLOT, summarize } from "../src/save.ts";
 import { readVitals } from "../src/vitals.ts";
 import { atGrotto, atRegularGrotto, skillListOpen } from "./grotto.ts";
 
@@ -219,7 +219,7 @@ postgame(
   (base) => {
     for (const slot of [0, SLOT]) {
       base.writeUInt16LE(50101, slot + 11476);
-      base.writeUInt32LE(crc32(base.subarray(slot + 136, slot + 28644)), slot + 132);
+      base.writeUInt32LE(Bun.hash.crc32(base.subarray(slot + 136, slot + 28644)), slot + 132);
     }
     return base;
   },

@@ -2,13 +2,12 @@ import { expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { ArtReader } from "@dqix/wire/art";
-import { packPicture, unpackPicture } from "@dqix/wire/picture";
 import { Decoder, Encoder } from "@dqix/wire/stream";
 import { Geometry } from "../../client/src/render/geometry.ts";
 import { Accounts, openDatabase } from "../src/accounts.ts";
 import { BUTTONS, Console, loadProgram, type Program } from "../src/console.ts";
 import { Game } from "../src/game.ts";
-import { shownBy, takePicture } from "../src/picture.ts";
+import { shownBy } from "../src/picture.ts";
 
 const { DQIX_ROM = "", DQIX_PARTY_SAVES = "" } = process.env;
 const withInn = test.skipIf(!DQIX_ROM || !DQIX_PARTY_SAVES);
@@ -159,14 +158,14 @@ withInn(
                 : 0;
         game.advance({ buttons });
       }
-      expect(game.background()?.scene.place).toBe(50101);
+      expect(game.background()).toBeDefined();
       const before = game.console.state();
       game = await open();
       expect(game.console.state()).toEqual(before);
-      expect(game.background()?.scene.place).toBe(50101);
+      expect(game.background()).toBeDefined();
       for (let i = 0; i < 600 && !game.console.guestbook; i++) game.advance({ buttons: i % 24 < 4 ? 2 : 0 });
       expect(game.console.guestbook).toBeGreaterThan(0);
-      expect(game.background()).toBeNull();
+      expect(game.background()).toBeUndefined();
     } finally {
       db.close();
     }
@@ -267,12 +266,10 @@ withInn(
         expect(same.guests[0]).toBe(lounge.guests[0]);
         const resumed = new Console(program, { bootTime: 1760000000 });
         resumed.restore(c.state());
-        const background = unpackPicture(packPicture(takePicture(resumed)));
         const rejoined = new Decoder(new ArtReader(program.rom)).decode(
-          new Encoder(program.art).background(background),
+          new Encoder(program.art).encode(shownBy(resumed, frame), [], 0),
         );
         expect(rejoined.guests).toEqual(lounge.guests);
-        expect(decoder.readGuests(background.guestModels ?? [])).toEqual(lounge.guests);
         expect(rejoined.drawing).toEqual(lounge.drawing);
       }
       const lobby = walk(BUTTONS.right);

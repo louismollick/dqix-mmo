@@ -5,7 +5,7 @@
  *   const renderer = new Renderer(canvas, { rom, mostScale: 12 });
  *   renderer.memory.now++;
  *   renderer.memory.write(0x06000800, bytes);
- *   renderer.show({ drawing, models, textures, scene, movie });
+ *   renderer.show(update);                         // of the Decoder that also gave the bytes
  *   renderer.draw();                               // on the canvas, at the size it has now
  *
  * `show` once for each of the game's pictures (60 a second), `draw` after it. What didn't change isn't drawn
@@ -14,9 +14,8 @@
  */
 import type { Rom } from "@dqix/rom/rom";
 import type { Drawing } from "@dqix/wire/model/drawing";
-import { OVERLAY, type Picture } from "@dqix/wire/picture";
-import type { DisplayGhost as Ghost } from "@dqix/wire/stream";
-import type { Textures } from "@dqix/wire/textures";
+import { OVERLAY, type Scene } from "@dqix/wire/picture";
+import type { Update } from "@dqix/wire/stream";
 import { readerLines } from "../game/reader-text";
 import type { Dictionary } from "../language";
 import { Composer, type Screen } from "./compose.ts";
@@ -69,7 +68,7 @@ export class Renderer {
   private mapHero = 0;
   private readonly fieldMap = new FieldMap();
 
-  nameplates(labels: Picture["scene"]["ghosts"]) {
+  nameplates(labels: Scene["ghosts"]) {
     const plan = this.displayed;
     const { width, height } = this.canvas;
     if (!plan || !labels || !width || !height) return [];
@@ -161,16 +160,7 @@ export class Renderer {
   }
 
   /** The game's next picture, once `memory` is up to date. */
-  show({
-    drawing,
-    models,
-    scene,
-    movie,
-    ghosts = [],
-    guests = [],
-    textures,
-  }: Omit<Picture, "memory"> &
-    Drawing & { ghosts?: readonly Ghost[]; guests?: readonly Ghost[]; textures: Textures }) {
+  show({ drawing, models, scene, movie, ghosts, guests, textures }: Update) {
     this.showing = this.geometry;
     this.mapHero = scene.mapHero ?? 0;
     this.ink?.language(scene);

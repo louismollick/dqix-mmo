@@ -1,7 +1,6 @@
 import { expect, test } from "bun:test";
 import { ArtReader } from "@dqix/wire/art";
-import { type Picture, REGIONS } from "@dqix/wire/picture";
-import { Decoder, Encoder } from "@dqix/wire/stream";
+import { Decoder, Encoder, type Shown } from "@dqix/wire/stream";
 import { Accounts, openDatabase } from "../src/accounts.ts";
 import { loadProgram } from "../src/console.ts";
 import type { Socket } from "../src/main.ts";
@@ -11,36 +10,37 @@ const { DQIX_ROM = "" } = process.env;
 
 test.skipIf(!DQIX_ROM)("an unknown palette is omitted, retried and never sent as bytes", () => {
   const program = loadProgram(DQIX_ROM);
-  const memory = REGIONS.map(([, size]) => new Uint8Array(size));
-  const picture: Picture = {
+  const memory = new Uint8Array(0x07000800);
+  const picture: Shown = {
+    frame: 1,
     memory,
     drawing: new Uint32Array(0),
+    drawingNumber: 0,
     scene: { place: 0, map: "", overlays: [] },
     movie: null,
   };
-  const palette = memory[5];
-  if (!palette) throw new Error("Missing palette");
+  const palette = memory.subarray(0x05000000, 0x05000800);
   const decoder = new Decoder(new ArtReader(program.rom));
   let misses = 0;
   const encoder = new Encoder(program.art, () => {
     misses++;
   });
-  const baseline = new Encoder(program.art).background(picture).slice();
+  const baseline = new Encoder(program.art).encode(picture, [], 0).slice();
   const unknown = Uint8Array.from({ length: 64 }, (_, i) => (i * 37 + 7) % 251);
   palette.set(unknown);
-  expect(() => new Encoder(program.art).background(picture)).toThrow("Unclassified art");
-  const packet = encoder.background(picture);
+  expect(() => new Encoder(program.art).encode(picture, [], 0)).toThrow("Unclassified art");
+  const packet = encoder.encode(picture, [], 0);
   expect(Buffer.compare(packet, baseline)).toBe(0);
   expect(decoder.decode(packet).memory).toHaveLength(0);
   expect(misses).toBe(1);
   palette.fill(17);
-  const updated = decoder.decode(encoder.background(picture));
+  const updated = decoder.decode(encoder.encode(picture, [], 0));
   expect(updated.memory[0]?.data).toEqual(palette);
   palette.set(unknown);
-  for (let i = 0; i < 3; i++) expect(decoder.decode(encoder.background(picture)).memory).toHaveLength(0);
+  for (let i = 0; i < 3; i++) expect(decoder.decode(encoder.encode(picture, [], 0)).memory).toHaveLength(0);
   expect(misses).toBe(4);
   palette.fill(23);
-  expect(decoder.decode(encoder.background(picture)).memory[0]?.data).toEqual(palette);
+  expect(decoder.decode(encoder.encode(picture, [], 0)).memory[0]?.data).toEqual(palette);
   expect(misses).toBe(4);
 });
 

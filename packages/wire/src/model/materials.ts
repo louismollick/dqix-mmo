@@ -49,19 +49,18 @@ function product(a: number, b: number) {
 }
 
 function writeTextureMatrix(raw: Uint32Array, out: Int32Array) {
-  const flags = raw[0] ?? 0;
-  const size = raw[1] ?? 0;
+  const size = raw[0] ?? 0;
   const w = size & 65535,
     h = size >>> 16;
-  const u = (raw[2] ?? 0) | 0,
-    v = (raw[3] ?? 0) | 0;
-  const sx = (raw[4] ?? 0) | 0,
-    sy = (raw[5] ?? 0) | 0;
-  const rotation = raw[6] ?? 0;
+  const u = (raw[1] ?? 0) | 0,
+    v = (raw[2] ?? 0) | 0;
+  const sx = (raw[3] ?? 0) | 0,
+    sy = (raw[4] ?? 0) | 0;
+  const rotation = raw[5] ?? 0;
   const sin = (rotation << 16) >> 16,
     cos = rotation >> 16;
-  const x = (raw[7] ?? 0) | 0,
-    y = (raw[8] ?? 0) | 0;
+  const x = (raw[6] ?? 0) | 0,
+    y = (raw[7] ?? 0) | 0;
 
   out[15] = 4096;
   const a = product(sx, cos),
@@ -70,7 +69,7 @@ function writeTextureMatrix(raw: Uint32Array, out: Int32Array) {
     d = product(sy, cos);
   // Lower-left pivot. Round the rotated offset before applying scale.
   const dx = Math.floor((x * cos + y * sin) / 4096);
-  const dy = flags & 2 ? -y | 0 : Math.floor((x * sin - y * cos) / 4096);
+  const dy = Math.floor((x * sin - y * cos) / 4096);
   const tx = Math.imul(w * 16, c - product(sx, dx));
   const ty = Math.imul(h * 16, 4096 - d - product(sy, dy));
 
@@ -91,7 +90,7 @@ export class Material {
   texture = 0;
   palette = 0;
   transform = false;
-  readonly uv = new Uint32Array(9);
+  readonly uv = new Uint32Array(8);
 
   readonly #matrix = new Int32Array(16);
 
@@ -125,7 +124,6 @@ export function material(d: DataView, at: number) {
     return v;
   };
   const uv = Uint32Array.of(
-    0x38 | ((flags >> 1) & 7),
     w(32),
     w(36),
     w(40),
@@ -216,7 +214,7 @@ export function materialClip(data: Uint8Array) {
         if (image !== undefined) {
           const base = ((image.params >>> 26) & 7) === 5 ? set.compressedBase : set.imageBase;
           m.texture = (m.texture & 0xc00f0000) | (image.params + base);
-          m.uv[1] = image.size;
+          m.uv[0] = image.size;
         }
         if (typeof palette === "number")
           m.palette = ((palette & 65535) + set.paletteBase) >>> (((m.texture >>> 26) & 7) === 2 ? 0 : 1);
@@ -237,16 +235,11 @@ export function materialClip(data: Uint8Array) {
     return (m, t) => {
       m.transform = true;
       const uv = m.uv;
-      uv[4] = a(t);
-      uv[5] = b(t);
-      uv[6] = c(t);
-      uv[7] = e(t);
-      uv[8] = f(t);
-      uv[0] =
-        (get(uv, 0) & ~7) |
-        (uv[4] === 4096 && uv[5] === 4096 ? 1 : 0) |
-        (uv[6] === 0x10000000 ? 2 : 0) |
-        (!uv[7] && !uv[8] ? 4 : 0);
+      uv[3] = a(t);
+      uv[4] = b(t);
+      uv[5] = c(t);
+      uv[6] = e(t);
+      uv[7] = f(t);
       m.texture = (m.texture & 0x3fffffff) | 0x40000000;
     };
   });

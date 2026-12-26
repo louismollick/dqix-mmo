@@ -10,7 +10,6 @@ extern "C"
     HostInput gInput;
 }
 
-#define SHARED(type, address) (*(volatile type*)(address))
 static IPCCommandHandler handlers[32];
 
 void Reply(unsigned int channel, unsigned int argument)
@@ -46,8 +45,6 @@ void HandleCommandReceivedFromArm7()
 
 // ---- the clock
 
-static unsigned int decimal(unsigned int n) { return n / 10 * 16 + n % 10; }
-
 // Synchronous reads between frames must not wait on a simulated interrupt.
 unsigned int ReadHostDate(unsigned int date[4])
 {
@@ -69,25 +66,11 @@ unsigned int ReadHostDate(unsigned int date[4])
 
 extern "C" int ComputeWeekday_020cfc00(const unsigned int date[4]);
 
-// Pending replies run before the sample. GatherRandomSeed also reads the last
-// sample in binary coded decimal, with bit 6 of the hour set in the afternoon.
-static unsigned int readClock(unsigned int date[4])
-{
-    DeliverReplies();
-    unsigned int time = ReadHostDate(date), hour = time / 3600;
-    volatile unsigned char* to = &SHARED(unsigned char, 0x027ffde8);
-    for (int i = 0; i < 4; ++i) to[i] = decimal(date[i]);
-    to[4] = decimal(hour) | (hour >= 12 ? 0x40 : 0);
-    to[5] = decimal(time / 60 % 60);
-    to[6] = decimal(time % 60);
-    to[7] = 0;
-    return time;
-}
-
 // The original 100-cycle wait let alarms run after the result was written.
 extern "C" int GetCurrentDate_020cf0fc(unsigned int date[4])
 {
-    readClock(date);
+    DeliverReplies();
+    ReadHostDate(date);
     // The game interprets the two-digit year as 2000..2099, even outside that range.
     date[3] = ComputeWeekday_020cfc00(date);
     PassTime(100);
@@ -97,7 +80,8 @@ extern "C" int GetCurrentDate_020cf0fc(unsigned int date[4])
 extern "C" int GetCurrentTime_020cf1a8(unsigned int time[3])
 {
     unsigned int date[4];
-    unsigned int seconds = readClock(date);
+    DeliverReplies();
+    unsigned int seconds = ReadHostDate(date);
     time[0] = seconds / 3600;
     time[1] = seconds / 60 % 60;
     time[2] = seconds % 60;

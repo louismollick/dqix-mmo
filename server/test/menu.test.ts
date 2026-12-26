@@ -35,10 +35,10 @@ test.skipIf(!DQIX_ROM || !DQIX_PARTY_SAVES)(
       press(BUTTONS.a);
       game = await open();
       expect(shownBy(game.console, game.frame).scene.overlays[0]).toBe(5);
-      expect(game.background()?.scene.place).toBe(20002);
+      expect(game.background()).toBeDefined();
       press(BUTTONS.b);
       expect(game.console.game.party_ready(0)).toBe(1);
-      expect(game.background()).toBeNull();
+      expect(game.background()).toBeUndefined();
     } finally {
       db.close();
     }
@@ -87,10 +87,10 @@ test.skipIf(!DQIX_ROM || !DQIX_BASE_SAVE)(
       game = await Game.open(db, program, hero, save);
       const background = game.background();
       if (!background) throw new Error("Missing field");
-      expect(background.scene.place).toBe(100);
       live = new Encoder(program.art);
       decoder = new Decoder(new ArtReader(program.rom));
-      const field = decoder.decode(live.background(background));
+      const field = decoder.decode(background);
+      expect(field.scene.place).toBe(100);
       expect(field.frame).toBe(0);
       expect(field.input).toBe(0);
       expect(field.sound).toEqual([]);
@@ -129,7 +129,7 @@ test.skipIf(!DQIX_ROM || !DQIX_BASE_SAVE)(
       expect(highlight()).toBe(78);
       tap(1310, BUTTONS.b);
       through(1380);
-      expect(game.background()).toBeNull();
+      expect(game.background()).toBeUndefined();
     } finally {
       db.close();
     }

@@ -8,7 +8,7 @@ import { Accounts, openDatabase } from "../src/accounts.ts";
 import { BUTTONS, loadProgram } from "../src/console.ts";
 import { Game } from "../src/game.ts";
 import { start } from "../src/main.ts";
-import { crc32, resumeSlot } from "../src/save.ts";
+import { resumeSlot } from "../src/save.ts";
 import { hostOf, Visit } from "../src/visit.ts";
 import { readVitals } from "../src/vitals.ts";
 import { approachBoss, atGrotto, bossReady, skillListOpen } from "./grotto.ts";
@@ -514,7 +514,7 @@ function nearLevel(save: Uint8Array) {
   const slot = copy.subarray(offset);
   const hero = 136 + 572 * slot.readUInt8(7572);
   slot.writeUInt32LE(4639408, hero + 0x1c + 4 * slot.readUInt32LE(hero + 0x50));
-  slot.writeUInt32LE(crc32(slot.subarray(136, 28644)), 132);
+  slot.writeUInt32LE(Bun.hash.crc32(slot.subarray(136, 28644)), 132);
   return copy;
 }
 
