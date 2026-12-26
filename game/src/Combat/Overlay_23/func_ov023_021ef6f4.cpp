@@ -69,6 +69,9 @@ int GetMessageChoice_020457e0(MessageWindow_020465c0*);
 void func_02011744(GameState*);
 }
 
+extern bool continuedLegacyBattle;
+extern unsigned int suspendedHeroes;
+
 // USA: UpdateBattleEndLegacyMapBossPhase_ov023_021ef6f4
 extern "C" ARM int UpdateBattleEndLegacyMapBossPhase_ov023_021ef6f4(Struct_ov023_021ef6f4_3* battleScene) {
     GameState* gameState = GameState::GetInstance();
@@ -80,7 +83,21 @@ extern "C" ARM int UpdateBattleEndLegacyMapBossPhase_ov023_021ef6f4(Struct_ov023
     __clear(text, sizeof(text));
     int enemyNoun[3];
     if (phaseState->state_0_ == 0) {
-        if (!IsLocalWirelessOn_0202b7d8((int*)wireless) || battleScene->pBattleSetup_2a0_->ownerObjectIndex_2a_ == GetOwnProtagonistObjectIndex_0202c1a4((LocalWireless_0202c1a4*)wireless)) {
+        // A guest can run the battle after Continue, but the map and the
+        // experience the boss would consume still belong to seat zero.
+        if (continuedLegacyBattle && (suspendedHeroes & 1)) {
+            if (gameState->protagonistObjectIndex_ == 0) {
+                treasureMap->UpdateFollowingCompletion(false, battleScene->turnCount_58cc_);
+                func_020117cc((char*)gameState, treasureMap);
+                func_02011744(gameState);
+            }
+            ResetBattleEndPhaseState_ov023_021eefac(phaseState);
+            return 5;
+        }
+        // Combat ownership may still be with a guest after an earlier skip.
+        // The host commands again on an ordinary winning turn.
+        int rewardOwner = continuedLegacyBattle ? 0 : battleScene->pBattleSetup_2a0_->ownerObjectIndex_2a_;
+        if (!IsLocalWirelessOn_0202b7d8((int*)wireless) || rewardOwner == GetOwnProtagonistObjectIndex_0202c1a4((LocalWireless_0202c1a4*)wireless)) {
             func_ov000_02163b60(battleScene);
             phaseState->state_0_ = 1;
         } else { ResetBattleEndPhaseState_ov023_021eefac(phaseState); return 5; }

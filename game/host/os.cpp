@@ -133,6 +133,7 @@ extern "C" void WaitForInterrupt_020c9bf0(void)
     }
     else
     {
+        CaptureGuestProgress();
         host_frame();
         if (gHost.clock < gHost.nextVBlank) gHost.clock = gHost.nextVBlank;
         gHost.nextVBlank += CYCLES_PER_FRAME;

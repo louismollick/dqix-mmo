@@ -6,16 +6,17 @@
  *
  *   message: number of the frame, number of the last input the game has seen
  *            [region + 1][word][words][art or register/sprite data], then 0
- *            1 and the 3D commands and lists that changed, or 0
+ *            3D changes (0 unchanged, 1 byte planes, 2 signed variable-length words)
  *            Ghost count, then each Hero’s drawing changes, meshes and textures
  *            the Extras that changed, as JSON; or nothing
  */
 import type { SoundMessage } from "@dqix/sound/messages";
-import type { ArtIndex, ArtReader } from "./art.ts";
+import { type ArtIndex, type ArtReader, UnclassifiedArt } from "./art.ts";
 import { Reader, Writer } from "./bytes.ts";
-import { type Ghost, PALETTES, type ProjectedGhost } from "./ghost.ts";
+import { type Ghost, PALETTES, type ProjectedGhost, reproject } from "./ghost.ts";
 import type { MovieCue } from "./movies.ts";
 import { COMMAND_WORDS, DRAW_FROM_MEMORY, type Movie, type Picture, REGIONS, type Scene } from "./picture.ts";
+import { expand, posed } from "./pose.ts";
 
 // Only the fixed display controls and sprite attributes carry direct words.
 // All palette, tile and texture memory (including Ghosts) needs art references.
@@ -34,6 +35,10 @@ type Extras = {
   sound?: SoundMessage[];
 };
 
+/** A console accumulates writes until a picture is encoded. Only the last
+ * reader can rely on a clean page. Older builds have no page table. */
+export type VideoWrites = { pages: Uint8Array; reader?: symbol };
+
 /** What the game shows now. The memory is the game's own, whole. */
 export type Shown = {
   /** Counts the game's frames, 60 a second. */
@@ -41,6 +46,7 @@ export type Shown = {
   origins?: Picture["origins"];
   guestModels?: Picture["guestModels"];
   memory: Uint8Array;
+  video?: VideoWrites;
   /** The 3D commands, and a number that changes with every new 3D picture. */
   drawing: Uint32Array;
   drawingNumber: number;
@@ -95,18 +101,20 @@ function* drawn(drawing: Uint32Array): Generator<[number, number]> {
 export function writeModel(
   out: Writer,
   art: ArtIndex,
-  { drawing, lists, textures, source }: ProjectedGhost,
+  { drawing: full, pose, lists, textures, source }: ProjectedGhost,
   old?: Ghost,
+  compact = false,
 ) {
-  for (const [id, size] of drawn(drawing)) {
+  for (const [id, size] of drawn(full)) {
     if (!size || lists.get(id)?.length !== size) throw new Error("Invalid Ghost mesh");
   }
-  if (old && drawing.length === old.drawing.length && next(drawing, old.drawing, 0) === drawing.length)
+  const previous = old?.pose ?? old?.drawing;
+  const drawing = pose ?? full;
+  if (previous && drawing.length === previous.length && next(drawing, previous, 0) === drawing.length)
     out.number(0);
   else {
-    const changes = compare(old?.drawing ?? new Uint32Array(), drawing);
-    out.number(changes.length);
-    out.data(inPlanes(changes));
+    const changes = compare(previous ?? new Uint32Array(), drawing);
+    writeChanges(out, changes, compact);
   }
   assets(out, art, lists, old?.lists, true);
   assets(out, art, textures, old?.textures, false, source);
@@ -141,6 +149,10 @@ function assets(
   out.number(0);
 }
 
+// Discard after the tick. Two viewers may have different baselines after
+// joining, changing visibility, swapping slots or missing a picture.
+export type ModelDeltas = Map<Ghost, Map<Ghost | undefined, Uint8Array>>;
+
 /** The server's side: one for each client. */
 export class Encoder {
   readonly #art: ArtIndex;
@@ -154,7 +166,15 @@ export class Encoder {
   #extras = "";
   #movie = "";
 
-  constructor(art: ArtIndex) {
+  #misses = 0;
+  readonly #reader = Symbol();
+  #video: VideoWrites | undefined;
+
+  constructor(
+    art: ArtIndex,
+    private readonly onMissingArt?: () => void,
+    readonly compact = false,
+  ) {
     this.#art = art;
   }
 
@@ -176,13 +196,25 @@ export class Encoder {
     sound: SoundMessage[],
     input: number,
     ghosts: readonly ProjectedGhost[] = [],
+    deltas?: ModelDeltas,
   ) {
     const { memory, drawing, drawingNumber, scene, movie } = shown;
     const out = this.#out;
     out.clear();
     out.number(shown.frame);
     out.number(input);
+    let missed = false;
+    const video = "video" in shown ? shown.video : undefined;
+    // A restore, a menu background, another reader or a failed upload
+    // invalidates this shortcut. Compare against our own baseline in full.
+    const tracked = video && video === this.#video && video.reader === this.#reader && !this.#misses;
     REGIONS.forEach(([address, size], region) => {
+      if (tracked && address >= 0x06000000 && address < 0x07000000) {
+        let page = address >>> 16;
+        const stop = (address + size + 65535) >>> 16;
+        while (page < stop && video.pages[page] === 0) page++;
+        if (page === stop) return;
+      }
       const bytes = Array.isArray(memory) ? memory[region] : memory;
       if (!bytes) throw new Error("Missing display region");
       const now = new Uint32Array(
@@ -198,32 +230,70 @@ export class Encoder {
           end = Math.min(to + PIECE, now.length);
           to = next(now, sent, end);
         }
+        const start = out.length;
         out.number(region + 1);
         out.number(from);
         out.number(end - from);
         const chunk = now.subarray(from, end);
-        if (isArt(address)) this.#art.upload(out, chunk, address + from * 4, shown.origins ?? []);
-        else out.data(new Uint8Array(chunk.buffer, chunk.byteOffset, chunk.byteLength));
+        if (isArt(address)) {
+          try {
+            this.#art.upload(out, chunk, address + from * 4, shown.origins ?? []);
+          } catch (error) {
+            // A transient upload can be overwritten next tick. Keep the last
+            // verified pixels on both ends and retry from the unchanged delta.
+            if (!(error instanceof UnclassifiedArt) || !this.onMissingArt || this.#misses >= 2) throw error;
+            out.cut(start);
+            if (!missed) this.onMissingArt();
+            missed = true;
+            from = to;
+            continue;
+          }
+        } else out.data(new Uint8Array(chunk.buffer, chunk.byteOffset, chunk.byteLength));
         sent.set(now.subarray(from, end), from);
         from = to;
       }
     });
     out.number(0);
 
+    this.#video = video;
+    if (video) {
+      video.reader = this.#reader;
+      video.pages.fill(0);
+    }
+    this.#misses = missed ? this.#misses + 1 : 0;
     if (drawingNumber === this.#drawingNumber) out.number(0);
     else {
       this.#drawingNumber = drawingNumber;
-      out.number(1);
+      out.number(this.compact ? 2 : 1);
       this.#encodeLists("lists" in shown ? shown.lists : shown.memory, drawing);
       const changes = compare(this.#drawing, drawing);
-      out.number(changes.length);
-      out.data(inPlanes(changes));
+      writeChanges(out, changes, this.compact);
       this.#drawing = drawing.slice();
     }
 
-    out.number(ghosts.length);
+    // Compact clients project source models. Legacy clients receive each
+    // drawing in their own camera, so their deltas are never shared.
+    if (ghosts.length >= 64) throw new Error("Too many field actors");
+    if (!this.compact) deltas = undefined;
+    out.number(ghosts.length | (this.compact ? 64 : 0));
     ghosts.forEach((ghost, i) => {
-      writeModel(out, this.#art, ghost, this.#ghosts[i]);
+      const previous = this.#ghosts[i];
+      if (this.compact) out.number(previous?.pose ? 2 : previous ? 1 : 0);
+      let models = deltas?.get(ghost);
+      const delta = models?.get(previous);
+      if (delta) {
+        out.data(delta);
+        return;
+      }
+      const offset = out.length;
+      writeModel(out, this.#art, ghost, previous, this.compact);
+      if (deltas) {
+        if (!models) {
+          models = new Map();
+          deltas.set(ghost, models);
+        }
+        models.set(previous, out.bytes.slice(offset));
+      }
     });
     this.#ghosts = ghosts;
 
@@ -294,6 +364,8 @@ export class Decoder {
   readonly #lists = new Lists();
   #drawing = new Uint32Array(0);
   #ghosts: Ghost[] = [];
+  #projected: Ghost[] = [];
+  #camera?: Uint32Array;
   #guests: Ghost[] = [];
   #scene: Scene = { overlays: [], map: "", place: 0 };
   #movie: Movie | null = null;
@@ -323,25 +395,45 @@ export class Decoder {
         data: isArt(start) ? this.#art.read(from, bytes, address) : Uint8Array.from(from.data(bytes)),
       });
     }
-    if (from.number()) {
+    const format = from.number();
+    if (format > 2) throw Error("Unknown drawing format");
+    if (format) {
       for (let address = from.number(); address; address = from.number())
         this.#lists.set(address, this.#art.mesh(from, from.number() * 4));
-      const changes = from.data(from.number() * 4);
-      this.#drawing = apply(this.#drawing, fromPlanes(changes));
+      this.#drawing = apply(this.#drawing, readChanges(from, from.number(), format === 2));
       this.#lists.use(new Set([...drawn(this.#drawing)].map(([address]) => address)));
     }
-    this.#ghosts = Array.from({ length: from.number() }, (_, i) => this.#model(from, this.#ghosts[i]));
+    const previous = this.#ghosts;
+    const header = from.number();
+    if (header >= 128) throw Error("Too many field actors");
+    this.#ghosts = Array.from({ length: header & 63 }, (_, i) => {
+      const old = previous[i];
+      if (header & 64 && from.number() !== (old?.pose ? 2 : old ? 1 : 0)) throw Error("Lost pose history");
+      return this.#model(from, old, !!(header & 64));
+    });
     const extras: Extras = from.isDone ? {} : JSON.parse(from.text());
     if (extras.guestModels) this.#guests = this.readGuests(extras.guestModels, this.#guests);
     if (extras.scene) this.#scene = extras.scene;
     if (extras.movie !== undefined) this.#movie = extras.movie && this.#art.movies.resolve(extras.movie);
+    // Keep source poses for the next delta. Only the displayed copy uses
+    // this viewer's camera, which can move even while a Ghost stands still.
+    const hero = this.#scene.hero;
+    if (header & 64 && hero && this.#ghosts.length) {
+      const camera = this.#drawing.subarray(...hero);
+      this.#projected = this.#ghosts.map((model, i) => {
+        const cached = this.#projected[i];
+        if (cached && previous[i] === model && this.#camera === this.#drawing) return cached;
+        return { ...model, drawing: reproject(camera, model.drawing) };
+      });
+      this.#camera = this.#drawing;
+    } else this.#projected = this.#ghosts;
     return {
       frame,
       input,
       memory,
       drawing: this.#drawing,
       lists: this.#lists.all(),
-      ghosts: this.#ghosts,
+      ghosts: this.#projected,
       guests: this.#guests,
       scene: this.#scene,
       movie: this.#movie,
@@ -363,16 +455,18 @@ export class Decoder {
     });
   }
 
-  #model(from: Reader, old?: Ghost): Ghost {
+  #model(from: Reader, old?: Ghost, allowPose = false): Ghost {
     const size = from.number();
-    const previous = old?.drawing ?? new Uint32Array();
-    const drawing = size ? apply(previous, fromPlanes(from.data(size * 4))) : previous;
+    const previous = old?.pose ?? old?.drawing ?? new Uint32Array();
+    const raw = size ? apply(previous, readChanges(from, size, allowPose)) : previous;
     const lists = this.#assets(from, old?.lists, true);
     const textures = this.#assets(from, old?.textures, false);
     if (old && !size && lists === old.lists && textures === old.textures) return old;
+    const pose = allowPose && posed(raw) ? raw : undefined;
+    const drawing = pose ? expand(this.#art.rom, pose) : raw;
     for (const [id, bytes] of drawn(drawing))
       if (!bytes || lists.get(id)?.length !== bytes) throw new Error("Missing model mesh");
-    return { drawing, lists, textures };
+    return { drawing, lists, textures, ...(pose && { pose }) };
   }
 
   // Older pictures may still be waiting to be drawn. Never edit their maps.
@@ -447,6 +541,12 @@ function compare(old: Uint32Array, now: Uint32Array): Uint32Array {
       let k = 0;
       while (k < size && old[found + k] === now[i + k]) k++;
       if (k === size) break;
+      // Prefer a small delta over resynchronizing on a later copy of
+      // this command and losing alignment for the rest of the model.
+      if (!skipped && old[at] === now[i]) {
+        skipped = AHEAD;
+        break;
+      }
       found += lengthAt(old, found);
     }
     if (skipped < AHEAD && found < old.length) {
@@ -504,7 +604,27 @@ function fit(list: Uint32Array<ArrayBuffer>, length: number, more: number): Uint
   return bigger;
 }
 
-/** All words' lowest bytes first, then the next: the connection packs that better. */
+// Most differences between successive transforms are small signed values.
+// Zigzag encodes these in one or two bytes. Stored inn guests and connections
+// without the opt-in still use the original four byte planes.
+function writeChanges(out: Writer, changes: Uint32Array, compact: boolean) {
+  out.number(changes.length);
+  if (!compact) return out.data(inPlanes(changes));
+  for (const word of changes) out.number((word << 1) ^ (word >> 31));
+}
+
+function readChanges(from: Reader, count: number, compact: boolean) {
+  // compare() reserves at most twice the maximum drawing plus two markers.
+  if (count > 0x40002) throw Error("Oversized drawing changes");
+  if (!compact) return fromPlanes(from.data(count * 4));
+  const result = new Uint32Array(count);
+  for (let i = 0; i < count; i++) {
+    const n = from.number();
+    result[i] = (n >>> 1) ^ -(n & 1);
+  }
+  return result;
+}
+
 function inPlanes(words: Uint32Array): Uint8Array {
   const out = new Uint8Array(words.length * 4);
   for (let i = 0; i < words.length; i++) {

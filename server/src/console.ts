@@ -8,16 +8,24 @@ import { createHash } from "node:crypto";
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { faces, GLYPH_SIZE, glyphOrigin, ROWS, readFont, SMALL_GLYPHS } from "@dqix/rom/glyph";
-import { LOADED_PALETTES, MENU_INKS, PALETTE_ORIGIN, SPRITE_TEXT } from "@dqix/rom/palettes";
+import {
+  COUP_HIGHLIGHTS,
+  coupHighlights,
+  LOADED_PALETTES,
+  MENU_INKS,
+  PALETTE_ORIGIN,
+  PARTY_HP,
+  SPRITE_TEXT,
+} from "@dqix/rom/palettes";
 import { type Module, readProgram } from "@dqix/rom/program";
 import { latin1, Rom } from "@dqix/rom/rom";
 import { Loader } from "@dqix/sound/load";
 import { ArtIndex } from "@dqix/wire/art";
 import { Writer } from "@dqix/wire/bytes";
-import { writeModel } from "@dqix/wire/stream";
+import { type VideoWrites, writeModel } from "@dqix/wire/stream";
 import { border, letter, smallLetter, WINDOW_TILES } from "@dqix/wire/tiles";
 import { readMap } from "./collection.ts";
-import { project } from "./ghost.ts";
+import { modelOf } from "./ghost.ts";
 import { Origins } from "./origins.ts";
 import { hasQuickSave, keepsRoster, resumeSlot, SLOT, storable, summarize } from "./save.ts";
 import { readSales, type Sales, SHOP, shopWeek, stock } from "./shop.ts";
@@ -45,13 +53,13 @@ export type Program = {
 /** The compiled game (game/tools/build.ts). DQIX_BUILD picks another, such as the checked one. */
 const BUILD = process.env.DQIX_BUILD ?? join(import.meta.dir, "../../game/build");
 
-export function loadProgram(romPath: string, shopPath = process.env.DQIX_SHOP): Program {
+export function loadProgram(romPath: string, shopPath = process.env.DQIX_SHOP, build = BUILD): Program {
   const bytes = readFileSync(romPath);
   const rom = new Rom((offset, length) => bytes.subarray(offset, offset + length));
   let art: ArtIndex | undefined;
-  const code = readFileSync(join(BUILD, "game.wasm"));
+  const code = readFileSync(join(build, "game.wasm"));
   const shop = shopPath ? readFileSync(shopPath, "utf8") : null;
-  const manifest = readFileSync(join(BUILD, "game.json"));
+  const manifest = readFileSync(join(build, "game.json"));
   // A checkpoint also contains suspended calls, pointers and the silent sound driver.
   const hash = createHash("sha256").update("checkpoint-1").update(bytes).update(code).update(manifest);
   if (shop !== null) hash.update("shop").update(shop);
@@ -92,6 +100,7 @@ type Exports = {
   gDrawn: WebAssembly.Global<"i32">;
   gDrawnCount: WebAssembly.Global<"i32">;
   gMovie: WebAssembly.Global<"i32">;
+  DisplayPages?(): number;
   DrawnHero(): number;
   party_field_ready(): number;
   write_portable(): number;
@@ -102,9 +111,11 @@ type Exports = {
   party_ready(joining: number): number;
   party_join(slot: number, mask: number, joining: number): number;
   party_pending(players: number): bigint;
+  party_recap?(advance: number): number;
   party_suspend(pending: number, owner: number): void;
   party_record(): number;
   party_progress(): number;
+  party_progress_current?(): number;
   party_progress_size(): number;
   party_return(): void;
   run_context(context: number): void;
@@ -179,6 +190,7 @@ export class Halted extends Error {
 export class Console {
   receiveParty?: (to: number) => number;
   readonly memory: Uint8Array;
+  readonly video?: VideoWrites;
   readonly view: DataView;
   readonly #program: Program;
   readonly game: Exports;
@@ -196,6 +208,7 @@ export class Console {
   constructor(program: Program, options: { save?: Uint8Array; bootTime: number; language?: Language }) {
     this.#program = program;
     this.sound = new Sound(program.sounds);
+    let highlights: Uint32Array | undefined;
     const paletteId = program.rom.paths.get("data/ani/bg_def.bncl");
     const canvasPalette = paletteId === undefined ? undefined : program.rom.files[paletteId];
     const windowTiles = Math.min(256, (program.rom.file(WINDOW_TILES).length - 16) / 32);
@@ -219,6 +232,8 @@ export class Console {
         host_party: (to: number) => this.receiveParty?.(to) ?? 0,
         host_read_rom: (offset: number, to: number, length: number) => {
           this.memory.set(program.rom.read(offset, length), to);
+          // ROM reads bypass the compiled memory instructions.
+          if (length && this.video) this.video.pages.fill(1, to >>> 16, ((to + length - 1) >>> 16) + 1);
           this.origins.read(to, length, offset);
         },
         host_unpack: (offset: number, to: number, length: number) => this.origins.read(to, length, 0, offset),
@@ -273,7 +288,7 @@ export class Console {
           const at = this.view.getUint32(this.game.gDrawn.value, true);
           const size = this.view.getUint32(at, true);
           if (!size || size > 0x20000) return -1;
-          const model = project(undefined, new Uint32Array(this.memory.buffer, at + 4, size), this);
+          const model = modelOf(new Uint32Array(this.memory.buffer, at + 4, size), this);
           if (!model) return -1;
           const out = new Writer();
           writeModel(out, program.art, model);
@@ -301,9 +316,29 @@ export class Console {
           this.origins.tileRun(dst, tiles, first, !!step),
         host_blit: (src: number, dst: number, length: number, palette: number) =>
           this.origins.copy(src, dst, length, palette),
-        host_map_row: (src: number, dst: number, bytes: number, base: number) =>
-          this.origins.mapRow(src, dst, bytes, base),
-        host_copy: (src: number, dst: number, length: number) => this.origins.copy(src, dst, length),
+        host_map_row: (src: number, dst: number, bytes: number, base: number) => {
+          if (!this.#grottoRow(src, dst, bytes, base)) this.origins.mapRow(src, dst, bytes, base);
+        },
+        host_copy: (src: number, dst: number, length: number) => {
+          // The battle command highlight can survive in sprite memory after a wipeout.
+          if (dst === 0x05000742 && length === 4) {
+            highlights ??= coupHighlights(program.rom);
+            const pair = highlights.indexOf(this.view.getUint32(src, true));
+            if (pair >= 0)
+              return this.origins.read(dst, length, COUP_HIGHLIGHTS.offset + pair * 4, PALETTE_ORIGIN);
+          }
+          // The field HUD chooses one of four HP colours through a shared scratch halfword.
+          // Tag only a matching ink. The encoder checks it again against the ROM.
+          if (src === 0x020fdc4c && length === 2) {
+            const ink = this.view.getUint16(src, true);
+            for (let i = 0; i < PARTY_HP.size; i += 2) {
+              const offset = PARTY_HP.offset + i;
+              if (this.view.getUint16(0x02000000 + offset, true) === ink)
+                return this.origins.read(dst, length, offset, PALETTE_ORIGIN);
+            }
+          }
+          this.origins.copy(src, dst, length);
+        },
         host_module_loaded: (overlay: number) => this.#fixPointers(`ov${String(overlay).padStart(3, "0")}`),
         host_sound: (id: number, values: number) => {
           if (id >= 0) this.sound.command(id, new Int32Array(this.memory.buffer, values, 8));
@@ -322,6 +357,10 @@ export class Console {
     });
     this.game = instance.exports as Exports;
     this.memory = new Uint8Array(this.game.memory.buffer);
+    if (this.game.DisplayPages) {
+      const start = this.game.DisplayPages();
+      this.video = { pages: this.memory.subarray(start, start + (this.memory.length >>> 16)) };
+    }
     this.view = new DataView(this.game.memory.buffer);
     this.view.setBigUint64(this.game.gInput.value, BigInt(options.bootTime), true);
     this.view.setUint32(this.game.gInput.value + 28, options.language ?? 1, true);
@@ -381,6 +420,7 @@ export class Console {
     const view = new DataView(state.buffer, state.byteOffset, state.byteLength);
     if (Buffer.from(state.subarray(16, 48)).toString("hex") !== this.#program.version)
       throw new Error("a state of another build of the game");
+    if (this.video) delete this.video.reader;
     for (const at of this.#pieces()) this.memory.fill(0, at, at + PIECE);
     const count = view.getUint32(8, true);
     const metadataAt = STATE_HEADER + count * (4 + PIECE);
@@ -520,6 +560,29 @@ export class Console {
     if (summarize(save)?.map !== this.view.getUint16(0x020fb3f0, true)) return;
     if (latest && Buffer.compare(save.subarray(0, SLOT), latest.subarray(0, SLOT))) return;
     return save.slice();
+  }
+
+  // A generated grotto floor has 16x16 cells. Each names a 2x2 group of
+  // local map tiles. A screen block can clip either end of a cell's row.
+  #grottoRow(src: number, dst: number, bytes: number, base: number) {
+    if (!src || dst < 0x021065d8 || dst + bytes > 0x021075d8) return false;
+    const zone = this.view.getUint16(0x020fb3f0, true);
+    if (zone < 40001 || zone > 40096) return false;
+    const display = this.view.getUint32(0x020fdc5c, true);
+    if (!display || base !== this.view.getUint32(display + 0x70, true)) return false;
+    const floor = this.view.getUint32(display + 0x6c, true);
+    if (!floor || src < floor || src + bytes > floor + 0x800) return false;
+    // In a 32-wide sheet, bits 0 and 5 select the column and row within a cell.
+    const withinCell = 1 | 32;
+    for (let i = 0; i < bytes / 2; ) {
+      const tile = (src - floor) / 2 + i;
+      const first = this.view.getUint16(floor + (tile & ~withinCell) * 2, true);
+      if (first > 1023 || first & withinCell) return false;
+      const count = Math.min(2 - (tile & 1), bytes / 2 - i);
+      this.origins.tileRun(dst + i * 2, count, base + first + (tile & withinCell), true);
+      i += count;
+    }
+    return true;
   }
 
   #smallGlyph(src: number) {

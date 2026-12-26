@@ -1,16 +1,19 @@
-/** bun e2e/capacity.ts [players=2] [seconds=15] [machineUSDPerHour]
+/** bun e2e/capacity.ts [players=2] [seconds=15] [machineUSDPerHour] [--plain]
  * Separate worlds on the same map, with nearby players enabled. No browser or rendering.
  */
 import { execFileSync } from "node:child_process";
-import { readFileSync } from "node:fs";
+import { readFileSync, statSync } from "node:fs";
 import { Rom } from "../packages/rom/src/rom.ts";
 import { ArtReader } from "../packages/wire/src/art.ts";
-import { type ClientMessage, FRAME_MS } from "../packages/wire/src/messages.ts";
+import { type ClientMessage, DISPLAY_VERSION, FRAME_MS } from "../packages/wire/src/messages.ts";
 import { Decoder } from "../packages/wire/src/stream.ts";
 import { BUTTONS } from "../server/src/console.ts";
 import { DQIX_PARTY_SAVES, DQIX_ROM, Preview } from "./harness.ts";
 
-const [players = 2, seconds = 15, hourly] = Bun.argv.slice(2).map(Number);
+const args = Bun.argv.slice(2);
+const plain = args.at(-1) === "--plain";
+if (plain) args.pop();
+const [players = 2, seconds = 15, hourly] = args.map(Number);
 if (
   !Number.isInteger(players) ||
   players < 1 ||
@@ -18,14 +21,13 @@ if (
   !Number.isInteger(seconds) ||
   seconds < 1 ||
   (hourly !== undefined && (!Number.isFinite(hourly) || hourly < 0)) ||
-  Bun.argv.length > 5
+  args.length > 3
 )
-  throw new Error("Usage: bun e2e/capacity.ts [players 1-8] [whole seconds] [machine USD/hour]");
+  throw new Error("Usage: bun e2e/capacity.ts [players 1-8] [whole seconds] [machine USD/hour] [--plain]");
 if (!DQIX_ROM || !DQIX_PARTY_SAVES) throw new Error("Set DQIX_ROM and DQIX_PARTY_SAVES");
 
 const bytes = readFileSync(DQIX_ROM);
 const art = new ArtReader(new Rom((offset, length) => bytes.subarray(offset, offset + length)));
-const preview = new Preview();
 // The browser types in e2e hide Bun's overload for setting request headers.
 const ClientSocket = WebSocket as typeof WebSocket &
   (new (
@@ -39,12 +41,20 @@ function connect(index: number) {
   const token = preview.accounts.signIn(code);
   if (!hero || !token) throw new Error("Could not provision a player");
   const origin = preview.url;
-  const socket = new ClientSocket(`${origin.replace("http", "ws")}/game?hero=${hero}`, {
-    headers: { origin, cookie: `session=${token}` },
-  });
-  const send = (message: ClientMessage) => socket.send(JSON.stringify(message));
+  const socket = new ClientSocket(
+    `${origin.replace("http", "ws")}/game?hero=${hero}&display=${DISPLAY_VERSION}&poses=${plain ? 0 : 1}`,
+    {
+      headers: { origin, cookie: `session=${token}` },
+    },
+  );
+  // Application payload before WebSocket compression and framing, including text events.
+  const stats = { frames: 0, withGhosts: 0, battle: 0, input: 0, sent: 0, received: 0 };
+  const send = (message: ClientMessage) => {
+    const text = JSON.stringify(message);
+    socket.send(text);
+    stats.sent += Buffer.byteLength(text);
+  };
   const decoder = new Decoder(art);
-  const stats = { frames: 0, withGhosts: 0, battle: 0, input: 0 };
   let number = 0;
   let held = 0;
   function play(data: ArrayBuffer) {
@@ -67,7 +77,8 @@ function connect(index: number) {
   let failure: unknown;
   socket.binaryType = "arraybuffer";
   socket.onopen = () => send({ type: "online" });
-  socket.onmessage = ({ data }) => {
+  socket.onmessage = ({ data }: MessageEvent<string | ArrayBuffer>) => {
+    stats.received += Buffer.byteLength(data);
     if (typeof data === "string") return;
     try {
       play(data);
@@ -86,8 +97,34 @@ function connect(index: number) {
   };
 }
 
-// Cumulative CPU time (minutes:seconds on macOS, hours:minutes:seconds on Linux), RSS in KiB.
+// Minimal Linux images may have neither ps nor getconf. Bun runs on 64-bit Linux,
+// where the kernel supplies pairs of 64-bit keys and values in the auxiliary vector.
+function linuxUnits() {
+  const aux = readFileSync("/proc/self/auxv");
+  let pageBytes = 0;
+  let ticksPerSecond = 0;
+  for (let i = 0; i + 16 <= aux.length; i += 16) {
+    const key = aux.readBigUInt64LE(i);
+    if (key === 6n) pageBytes = Number(aux.readBigUInt64LE(i + 8)); // AT_PAGESZ
+    if (key === 17n) ticksPerSecond = Number(aux.readBigUInt64LE(i + 8)); // AT_CLKTCK
+  }
+  if (!pageBytes || !ticksPerSecond) throw new Error("Missing Linux page size or clock rate");
+  return { pageBytes, ticksPerSecond };
+}
+
+const units = process.platform === "linux" ? linuxUnits() : undefined;
 function sample(pid: string) {
+  if (units) {
+    // Skip pid and (name), which can contain spaces. Fields 14, 15 and 24 are
+    // user ticks, system ticks and resident pages for the whole process.
+    const stat = readFileSync(`/proc/${pid}/stat`, "utf8");
+    const fields = stat.slice(stat.lastIndexOf(")") + 2).split(" ");
+    const cpu = (Number(fields[11]) + Number(fields[12])) / units.ticksPerSecond;
+    const mib = (Number(fields[21]) * units.pageBytes) / 2 ** 20;
+    if (!Number.isFinite(cpu + mib)) throw new Error("Missing server statistics");
+    return { cpu, mib, at: performance.now() };
+  }
+  // Cumulative CPU time (minutes:seconds on macOS), RSS in KiB.
   const [time, rss] = execFileSync("ps", ["-p", pid, "-o", "time=,rss="], { encoding: "utf8" })
     .trim()
     .split(/\s+/);
@@ -96,6 +133,8 @@ function sample(pid: string) {
   return { cpu, mib: Number(rss) / 1024, at: performance.now() };
 }
 
+const round = (n: number) => Number(n.toFixed(2));
+const preview = new Preview();
 const clients: ReturnType<typeof connect>[] = [];
 try {
   await preview.start();
@@ -111,14 +150,25 @@ try {
   const before = clients.map((c) => c.read());
   let peak = start.mib;
   let end = start;
+  // SQLite can reuse both files. Track their sizes separately from resident memory.
+  function snapshot() {
+    const path = preview.db.filename;
+    return {
+      seconds: round((end.at - start.at) / 1000),
+      serverRssMiB: round(end.mib),
+      databaseMiB: round(statSync(path).size / 2 ** 20),
+      walMiB: round((statSync(`${path}-wal`, { throwIfNoEntry: false })?.size ?? 0) / 2 ** 20),
+    };
+  }
+  const timeline = [snapshot()];
   for (let second = 1; second <= seconds; second++) {
     await Bun.sleep(Math.max(0, start.at + second * 1000 - performance.now()));
     for (const c of clients) c.read();
     end = sample(pid);
     peak = Math.max(peak, end.mib);
+    if (second % 15 === 0 || second === seconds) timeline.push(snapshot());
   }
   const elapsed = (end.at - start.at) / 1000;
-  const round = (n: number) => Number(n.toFixed(2));
   const results = clients.map((c, i) => {
     const a = before[i];
     const b = c.read();
@@ -126,6 +176,8 @@ try {
     const frames = b.frames - a.frames;
     return {
       fps: round(frames / elapsed),
+      downKiBPerSec: round((b.received - a.received) / 1024 / elapsed),
+      upKiBPerSec: round((b.sent - a.sent) / 1024 / elapsed),
       frames,
       inputs: b.input - a.input,
       framesWithGhosts: b.withGhosts - a.withGhosts,
@@ -136,6 +188,7 @@ try {
     JSON.stringify(
       {
         players,
+        plain,
         seconds: round(elapsed),
         targetFps: round(1000 / FRAME_MS),
         totalFps: round(results.reduce((sum, p) => sum + p.frames, 0) / elapsed),
@@ -143,6 +196,7 @@ try {
         serverPeakSampledRssMiB: round(peak),
         machineUSDPerHour: hourly,
         usdPerActivePlayerHour: hourly === undefined ? undefined : hourly / players,
+        timeline,
         results,
       },
       null,

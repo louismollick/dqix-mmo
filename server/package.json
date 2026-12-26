@@ -5,10 +5,14 @@
   "dependencies": {
     "@dqix/rom": "workspace:*",
     "@dqix/sound": "workspace:*",
-    "@dqix/wire": "workspace:*"
+    "@dqix/wire": "workspace:*",
+    "openid-client": "6.9.1"
   },
   "scripts": {
     "start": "bun src/main.ts",
     "typecheck": "tsc -p ."
+  },
+  "devDependencies": {
+    "jose": "6.3.1"
   }
 }

@@ -153,14 +153,14 @@ export class Controls {
   }
 
   advance() {
-    // The game samples the touch panel every other tick. Hold the first
-    // coordinate and each release for both phases, even between rapid taps.
+    // The game can sample buttons and touch every other tick. Keep each
+    // edge for both phases so a batched tap or release can't disappear.
     const holding = this.#holdEdge;
     this.#holdEdge = false;
     if (holding) return this.held;
     const press = this.#pending.shift();
     if (press) {
-      this.#holdEdge = !!press.touch !== !!this.held.touch;
+      this.#holdEdge = press.buttons !== this.held.buttons || !!press.touch !== !!this.held.touch;
       this.number = press.number;
       this.held = { buttons: press.buttons, touch: press.touch };
     }

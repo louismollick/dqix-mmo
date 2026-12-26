@@ -3,6 +3,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Reader } from "@dqix/wire/bytes";
+import { DISPLAY_VERSION } from "@dqix/wire/messages";
 import { Accounts, openDatabase } from "../src/accounts.ts";
 import { loadProgram } from "../src/console.ts";
 import { start } from "../src/main.ts";
@@ -19,10 +20,10 @@ test.skipIf(!DQIX_ROM || !DQIX_BASE_SAVE)(
     const hero = accounts.list(a.id)[0]?.id;
     const site = mkdtempSync(join(tmpdir(), "preview-"));
     mkdirSync(join(site, "assets"));
-    const server = start(program, accounts, { port: 0, site });
+    const server = start(program, accounts, { port: 0, site, seats: 4 });
     try {
       const origin = server.url.origin;
-      const url = `${origin.replace("http", "ws")}/game?hero=${hero}`;
+      const url = `${origin.replace("http", "ws")}/game?hero=${hero}&display=${DISPLAY_VERSION}`;
       const login = await fetch(`${origin}/api/session`, {
         method: "POST",
         body: a.code,
@@ -76,7 +77,9 @@ test.skipIf(!DQIX_ROM || !DQIX_BASE_SAVE)(
       expect(two.frames[0]?.frame).toBeGreaterThan(one.frames.at(-1)?.frame ?? 0);
       two.socket.close();
       await two.closed;
-      const current = () => db.query<{ frame: number }, []>("SELECT frame FROM games").get()?.frame ?? 0;
+      const current = () =>
+        db.query<{ frame: number }, [string]>("SELECT frame FROM games WHERE hero=?").get(hero ?? "")
+          ?.frame ?? 0;
       const paused = current();
       await Bun.sleep(80);
       expect(current()).toBe(paused);
@@ -85,6 +88,32 @@ test.skipIf(!DQIX_ROM || !DQIX_BASE_SAVE)(
       expect(three.frames[0]).toEqual({ frame: paused + 1, number: 0 });
       three.socket.send("{");
       expect(await three.closed).toBe(1008);
+      const held = current();
+      // The refresh instruction must reach an old tab even when all seats
+      // are occupied. An HTTP refusal looks like a retryable network loss.
+      const active = Array.from({ length: 4 }, () => {
+        const account = accounts.provision(readFileSync(DQIX_BASE_SAVE));
+        const peer = new URL(url);
+        peer.searchParams.set("hero", accounts.list(account.id)[0]?.id ?? "");
+        const socket = new WebSocket(peer, {
+          headers: { origin, cookie: `session=${accounts.signIn(account.code)}` },
+        });
+        return new Promise<WebSocket>((resolve, reject) => {
+          socket.onmessage = () => resolve(socket);
+          socket.onclose = () => reject(new Error("Could not fill all seats"));
+        });
+      });
+      const peers = await Promise.all(active);
+      for (const poses of ["", "&poses=1"]) {
+        const outdated = new WebSocket(url.split("&display=")[0] + poses, { headers: { origin, cookie } });
+        const end = await new Promise<CloseEvent>((resolve) => {
+          outdated.onclose = resolve;
+        });
+        expect(end.code).toBe(4003);
+        expect(end.reason).toContain("Refresh");
+      }
+      expect(current()).toBe(held);
+      for (const peer of peers) peer.close();
     } finally {
       await server.stop();
       db.close();

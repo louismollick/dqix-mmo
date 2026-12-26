@@ -360,7 +360,7 @@ withSaves(
 
 for (const missing of [0, 1]) {
   withSaves(
-    `seat ${missing} returns to its own battle result without confirming it or earning twice`,
+    `seat ${missing} earns once while the guest can go home without waiting for the host`,
     () => {
       const { players, party, owner } = visit(["f1"], 600);
       const present = 1 - missing;
@@ -370,7 +370,9 @@ for (const missing of [0, 1]) {
       confirm(party, 700, present);
       expect(party.suspend([missing])).toBe(false);
       for (const [slot, { player, home }] of players.entries()) {
-        expect(player.game.party_field_ready()).toBe(Number(slot === present));
+        // The host can stay on results. An offline guest must finish the
+        // passive recap for the host to be able to end the Visit.
+        expect(player.game.party_field_ready()).toBe(Number(slot === present || slot === 1));
         expect(hero(player)).toMatchObject({ slot, gold: home.gold + 20, xp: home.xp + 15 });
       }
       confirm(party, 700, missing);

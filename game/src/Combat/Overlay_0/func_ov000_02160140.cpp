@@ -149,9 +149,13 @@ extern "C" void func_ov000_02168230(char*);
 extern "C" void InitEnemy_02048614(unsigned char*);
 extern "C" void func_ov000_02163b60(void*);
 extern "C" void func_ov000_02163454(void*);
+extern unsigned int suspendedHeroes;
+extern bool continuedLegacyBattle;
 
 // USA: InitBattleScene_ov000_02160140
 extern "C" ARM void InitBattleScene_ov000_02160140(Struct_ov000_02160140_2* battleScene) {
+    suspendedHeroes = 0;
+    continuedLegacyBattle = false;
     battleScene->pBattleSetup_2a0_ = 0;
     battleScene->isUILoaded_55f8_ = 0;
     battleScene->unknown_55fc_ = 0;

@@ -17,6 +17,7 @@ export class Visit {
   // A new audience for chat after each change of membership or server restart.
   room = crypto.randomUUID();
   #week = -1;
+  #revision = "";
   readonly seats = new Map<number, Game>();
   private constructor(
     readonly host: Game,
@@ -41,14 +42,15 @@ export class Visit {
 
   join(guest: Game) {
     if (guest.db !== this.host.db || hostOf(guest.db, guest.hero)) throw new Error("Hero already visiting");
+    const starting = this.seats.size === 1;
     const slot = this.party.join(guest.console);
-    if (this.seats.size === 1) {
+    if (starting) {
       this.#week = shopWeek();
       this.host.console.stockVisit(this.#week);
     }
     this.seats.set(slot, guest);
     this.room = crypto.randomUUID();
-    this.host.db.transaction(() => this.save())();
+    this.host.db.transaction(() => this.save(starting))();
     return slot;
   }
 
@@ -59,8 +61,8 @@ export class Visit {
     this.seats.delete(slot);
     this.room = crypto.randomUUID();
     this.host.db.transaction(() => {
-      guest.checkpoint();
       this.save();
+      guest.checkpoint();
     })();
     return guest;
   }
@@ -96,36 +98,58 @@ export class Visit {
     const before = Array.from(this.seats, ([slot, player]) => ({ slot, player, at: player.beforeFrame() }));
     this.party.frame(inputs);
     return this.host.db.transaction(() => {
-      const firsts = before.flatMap(({ slot, player, at }) => player.record(inputs[slot] ?? idle, at) ?? []);
+      this.#checkRevision();
+      const firsts = before.flatMap(
+        ({ slot, player, at }) => player.record(inputs[slot] ?? idle, at, this.host.hero) ?? [],
+      );
       if (!this.host.console.receiveParty) {
-        this.host.checkpoint();
         this.host.db.query("DELETE FROM visits WHERE host=?").run(this.host.hero);
+        this.host.checkpoint();
         this.seats.clear();
       } else if (changed || this.host.frame % 3600 === 0) this.save();
       return firsts;
     })();
   }
 
-  private save() {
+  // A membership edit or one-off decision changes the checkpoint without
+  // advancing the frame. Check inside the same transaction as the write.
+  #checkRevision() {
+    const { db, hero } = this.host;
+    if (!db.query("SELECT 1 FROM visits WHERE host=? AND rowid=?").get(hero, this.#revision))
+      throw new Error("stale Visit");
+  }
+
+  private save(starting = false) {
     const { db, hero } = this.host;
     const snapshot = this.party.checkpoint();
-    db.query("DELETE FROM visits WHERE host=?").run(hero);
-    db.query("INSERT INTO visits VALUES (?,?,?)").run(hero, snapshot.records, snapshot.lastGuest);
+    if (!starting) {
+      this.#checkRevision();
+      db.query("DELETE FROM visits WHERE host=?").run(hero);
+    }
+    // SQLite can otherwise reuse the just-deleted rowid. Read its full
+    // 64 bits as text so the revision survives a round trip through JS.
+    const row = db
+      .query<{ revision: string }, [string, Uint8Array, number]>(
+        "INSERT INTO visits(rowid,host,records,departing) VALUES (random(),?,?,?) RETURNING CAST(rowid AS TEXT) AS revision",
+      )
+      .get(hero, snapshot.records, snapshot.lastGuest);
+    if (!row) throw new Error("Missing Visit revision");
+    this.#revision = row.revision;
     const seat = db.query("INSERT INTO seats VALUES (?,?,?,?)");
     seat.run(hero, hero, 0, null);
-    this.host.checkpoint(snapshot.host);
+    this.host.checkpoint(snapshot.host, hero);
     for (const { slot, state, home } of snapshot.guests) {
       const guest = this.seats.get(slot);
       if (!guest) throw new Error("Missing guest");
       seat.run(guest.hero, hero, slot, Bun.zstdCompressSync(home, { level: 1 }));
-      guest.checkpoint(state);
+      guest.checkpoint(state, hero);
     }
   }
 
   static async open(db: Database, program: Program, host: string) {
     const visit = db
-      .query<{ records: Uint8Array; departing: number }, [string]>(
-        "SELECT records,departing FROM visits WHERE host=?",
+      .query<{ records: Uint8Array; departing: number; revision: string }, [string]>(
+        "SELECT records,departing,CAST(rowid AS TEXT) AS revision FROM visits WHERE host=?",
       )
       .get(host);
     if (!visit) throw new Error("No Visit");
@@ -160,6 +184,7 @@ export class Visit {
     const hostGame = games[0]?.game;
     if (!hostGame) throw new Error("Missing host");
     const group = new Visit(hostGame, party);
+    group.#revision = visit.revision;
     for (const { slot, game } of games) group.seats.set(slot, game);
     for (let f = 0; f < frames; f++) {
       const inputs: Input[] = [];

@@ -121,4 +121,5 @@ extern "C"
 
 extern "C" __attribute__((import_module("env"), import_name("host_party"))) int host_party(void* records);
 void ExchangePartyRecords(unsigned char* wireless);
+void CaptureGuestProgress();
 void UpdateParty();

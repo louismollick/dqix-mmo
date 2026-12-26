@@ -113,6 +113,7 @@ function mapTiles(data: Uint8Array, first: number, palette?: number) {
 
 type Part = { file: number; member: number; part: number; at: number; size: number };
 type Source = { start: number; end: number; part: Part };
+export class UnclassifiedArt extends Error {}
 
 /** Index of the first span intersecting or following a byte position. */
 export function firstEndingAfter(spans: readonly { end: number }[], at: number) {
@@ -142,7 +143,9 @@ export class ArtIndex {
    * imply that the images or even the file lengths are the same. */
   readonly #links: Uint32Array;
 
-  constructor(rom: Rom) {
+  /** ROM archive offset to file and member IDs for field animation. */
+  readonly members = new Map<number, string>();
+  constructor(readonly rom: Rom) {
     this.movies = new Movies(rom);
     this.#tiles = new Tiles(rom);
     const found: { at: number; data: Uint8Array }[] = [];
@@ -169,6 +172,11 @@ export class ArtIndex {
           return ref;
         });
         for (const location of locations) {
+          if (
+            location.archive &&
+            (path === "data/pack_lv5/chara_pc.gp2" || path === "data/pack_lv5/chara_mp.gp2")
+          )
+            this.members.set(location.archive, `${file}.${member}`);
           const part = refs[location.part];
           if (!part) continue;
           const list = this.#sources.get(location.archive) ?? [];
@@ -245,6 +253,19 @@ export class ArtIndex {
   /** Resolve even a short or unaligned upload by its recorded source.
    * Check every byte since the game can edit assets in place after loading. */
   upload(out: Writer, words: Uint32Array, address: number, origins: readonly Origin[]) {
+    const start = out.length;
+    try {
+      this.#upload(out, words, address, origins);
+    } catch (error) {
+      if (!(error instanceof UnclassifiedArt)) throw error;
+      // Reusing a buffer can leave a stale origin whose partial matches split
+      // a known texture. Retry the whole span against the verified ROM index.
+      out.cut(start);
+      this.write(out, words);
+    }
+  }
+
+  #upload(out: Writer, words: Uint32Array, address: number, origins: readonly Origin[]) {
     const bytes = new Uint8Array(words.buffer, words.byteOffset, words.byteLength);
     const art = new Uint8Array(this.#art.buffer);
     const end = address + bytes.length;
@@ -381,7 +402,9 @@ export class ArtIndex {
     const fill = bytes[0];
     if (fill === undefined) return;
     if ((fill !== 0 && bytes.length < 2) || !bytes.every((b) => b === fill))
-      throw new Error(`Unclassified art at +${bytes.byteOffset.toString(16)} (${bytes.length} bytes)`);
+      throw new UnclassifiedArt(
+        `Unclassified art at +${bytes.byteOffset.toString(16)} (${bytes.length} bytes)`,
+      );
     for (let at = 0; at < bytes.length; at += 4096) {
       out.number(0);
       out.number(Math.min(4096, bytes.length - at));
@@ -467,6 +490,9 @@ export class ArtIndex {
 export class ArtReader {
   readonly movies: Movies;
   readonly #tiles: Tiles;
+  get rom() {
+    return this.#rom;
+  }
   readonly #rom: Rom;
   readonly #artFiles = new Set<number>();
   /** Files taken apart, and their unfolded members by "file/member". */

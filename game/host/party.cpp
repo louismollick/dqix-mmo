@@ -1,4 +1,5 @@
 #include "host.h"
+#include "GameState/BattleRecordSnapshot.h"
 #include "GameState/GameState.h"
 #include "Resource/GameResources.h"
 #include "NitroSDK/Timing.h"
@@ -22,6 +23,7 @@ extern "C" {
     unsigned char IsControllable_02039820(void*);
     int IsQueueEmpty_02046b08(void*);
     unsigned char* func_02053c6c(GameObject*);
+    unsigned char* func_0205ec34();
     int RemoveItemFromBagsOrHeldItems_02086d88(void*, int);
     void SetLocalWirelessPlayerName_0202c360(void*, void*);
 }
@@ -116,7 +118,13 @@ extern "C" unsigned char* party_join(int slot, int mask, int joining)
 // bag pointers, object indexes, story flags and the save chip at home.
 struct GuestProgress {
     unsigned char stats[0x94], vocations[0x5b], itemsAndSkills[0x112], bonusesAndLevels[0x106];
+    unsigned char equipped[11][0x16], battleParams[0x160], namesAndParams[0x2e0];
     unsigned char items[0x1c8], equipment[0xbd0], sort[8], gold[8];
+    unsigned char obtained[148];
+    unsigned char monsters[0x4d0], victories[3], grottos[4], species[4], heroDefeatsAndKills[4];
+    unsigned char accolades[0x3c], accoladeCount[4];
+    unsigned char battles[3], wipes[3], killsAndMetalXp[8];
+    unsigned char recentBattlesAndWins[4], recentWipes[2], recentDefeats[4], recentKills[3], recentMetalXp[3];
 };
 static GuestProgress progress;
 static bool hasProgress;
@@ -128,28 +136,115 @@ static void copyField(bool returning, unsigned char (&field)[N], unsigned char* 
     else __builtin_memcpy(field, live, N);
 }
 
-static void transferProgress(bool returning)
+// RecordObtainedItem_0207cc18 sets one flag per discovery. Only count
+// additions to the home collection, skipping the temporary Watcher's Wings.
+static void transferCollection(bool returning, GuestProgress& progress, BattleRecords_02061c04* records)
+{
+    constexpr int base = 0xc76, wardrobe = 944, items = 232, wings = 980;
+    auto* flags = func_0205ec34() + 0x8c + base / 8;
+    if (!returning) {
+        __builtin_memcpy(progress.obtained, flags, sizeof(progress.obtained));
+        progress.obtained[0] &= 0x80; // first flag is 0xc77
+        progress.obtained[sizeof(progress.obtained) - 1] &= 0x7f; // last is 0x110e
+        return;
+    }
+    for (int n = 1; n <= wardrobe + items; n++) {
+        int bit = base % 8 + n;
+        unsigned char mask = 1 << (bit % 8);
+        if (n == wings || !(progress.obtained[bit / 8] & mask) || (flags[bit / 8] & mask)) continue;
+        flags[bit / 8] |= mask;
+        if (n <= wardrobe) records->wardrobeCount_16_2_++;
+        else records->itemListCount_15_1_++;
+    }
+}
+
+static void transferProgress(bool returning, GuestProgress& progress)
 {
     auto* state = GameState::GetInstance();
     auto* hero = func_02053c6c(state->GetProtagonist());
     auto* party = (unsigned char*)GetParty_02010828(state);
     copyField(returning, progress.stats, hero);
     copyField(returning, progress.vocations, hero + 0x138);
+    // SetEquipment_0208358c keeps each slot's first two pointers bound
+    // to this Hero's parameter and name buffers. Transfer only their values.
+    for (int i = 0; i < 11; i++)
+        copyField(returning, progress.equipped[i], hero + 0x194 + i * 0x20 + 8);
+    copyField(returning, progress.battleParams, hero + 0x2f4);
     copyField(returning, progress.itemsAndSkills, hero + 0x454);
+    copyField(returning, progress.namesAndParams, hero + 0x570);
     copyField(returning, progress.bonusesAndLevels, hero + 0x850);
     copyField(returning, progress.items, party + 0xc);
     copyField(returning, progress.equipment, party + 0x1d4);
     copyField(returning, progress.sort, party + 0x1d4 + 0xc28);
     copyField(returning, progress.gold, party + 0xf68);
+
+    // The guest's own battle results include a second set of counters at
+    // +0x68. Some share words with unrelated records.
+    auto* records = (unsigned char*)state + 0x7540; // GetBattleRecords_020ac4c0
+    auto packed = [&](unsigned char (&field)[4], unsigned offset, unsigned mask) {
+        unsigned word;
+        __builtin_memcpy(&word, records + offset, 4);
+        if (returning) {
+            unsigned saved;
+            __builtin_memcpy(&saved, field, 4);
+            word = (word & ~mask) | saved;
+            __builtin_memcpy(records + offset, &word, 4);
+        } else {
+            word &= mask;
+            __builtin_memcpy(field, &word, 4);
+        }
+    };
+    copyField(returning, progress.monsters, (unsigned char*)state + 0x75f0);
+    copyField(returning, progress.victories, records + 8);
+    packed(progress.grottos, 0xc, 0x0fffffff); // highest regular and legacy levels, clears
+    copyField(returning, progress.accolades, (unsigned char*)state + 0x7504);
+    packed(progress.accoladeCount, 0x10, 0x1ff);
+    packed(progress.species, 0x14, 0x1ff);
+    transferCollection(returning, progress, (BattleRecords_02061c04*)records);
+    copyField(returning, progress.heroDefeatsAndKills, records + 0x24);
+    copyField(returning, progress.battles, records + 0x3c);
+    copyField(returning, progress.wipes, records + 0x40);
+    copyField(returning, progress.killsAndMetalXp, records + 0x44);
+    copyField(returning, progress.recentBattlesAndWins, records + 0x78);
+    copyField(returning, progress.recentWipes, records + 0x80);
+    packed(progress.recentDefeats, 0x84, 0xffff << 10);
+    copyField(returning, progress.recentKills, records + 0x88);
+    copyField(returning, progress.recentMetalXp, records + 0x8c);
     if (returning) RemoveItemFromBagsOrHeldItems_02086d88(party, 0x5612); // Watcher's Wings
 }
 
 extern "C" GuestProgress* party_progress() { return hasProgress ? &progress : nullptr; }
+// A disconnected guest can leave a conversation without answering it.
+// Only discard the dialogue when every personal field still matches the
+// last complete snapshot that would go home with this guest.
+extern "C" bool party_progress_current()
+{
+    if (!hasProgress || gHost.overlays[2] != 17 || *(int*)func_0202ae18() != 6
+        || !GameState::GetInstance()->GetProtagonist()) return false;
+    GuestProgress current;
+    transferProgress(false, current);
+    for (unsigned i = 0; i < sizeof(current); i++) {
+        if (((unsigned char*)&current)[i] != ((unsigned char*)&progress)[i]) return false;
+    }
+    return true;
+}
+
 extern "C" int party_progress_size() { return sizeof(progress); }
 extern "C" void party_return()
 {
-    transferProgress(true);
+    transferProgress(true, progress);
     __builtin_memset(&progress, 0, sizeof(progress));
+}
+
+// The server can return a guest home as soon as the field is controllable.
+// Capture the finished frame before yielding, including its battle rewards.
+void CaptureGuestProgress()
+{
+    if (*(int*)func_0202ae18() == 6 && GameState::GetInstance()->protagonistObjectIndex_ > 0
+        && IsQueueEmpty_02046b08(GetGameResources()->unknown_ptr_array_36fc[0])) {
+        transferProgress(false, progress);
+        hasProgress = true;
+    }
 }
 
 // On DS these ran in the scanline callback that uploads textures.
@@ -159,13 +254,6 @@ void UpdateParty()
 {
     auto* wireless = func_0202ae18();
     if (*(int*)wireless == 5 || *(int*)wireless == 6) {
-        // A disappearing guest keeps the last settled field state, never
-        // a partial battle result, transaction, or join.
-        if (*(int*)wireless == 6 && GameState::GetInstance()->protagonistObjectIndex_ > 0
-            && IsQueueEmpty_02046b08(GetGameResources()->unknown_ptr_array_36fc[0])) {
-            transferProgress(false);
-            hasProgress = true;
-        }
         func_0202b2f0(wireless);
         func_0205e57c(func_0202ae24());
     }
@@ -174,9 +262,23 @@ void UpdateParty()
 extern "C" int GetCurrentSubOverlay_020a1fa8();
 extern "C" void* func_ov017_021b8468(void*);
 
-void* PartyBattleScene()
+void* PartyBattleScene(int subOverlay)
 {
-    if (gHost.overlays[2] != 17 || GetCurrentSubOverlay_020a1fa8() != 3) return nullptr;
+    if (gHost.overlays[2] != 17 || GetCurrentSubOverlay_020a1fa8() != subOverlay) return nullptr;
     auto* resources = GetGameResources();
     return resources && resources->unknown_ptr_3718 ? func_ov017_021b8468(resources->unknown_ptr_3718) : nullptr;
+}
+
+// Revival after a wipeout ends with a notice outside the battle scene.
+// Only UpdateChurchBlessing's final message, never a service or save prompt.
+bool PartyRevivalMessage()
+{
+    if (gHost.overlays[2] != 17 || *(int*)func_0202ae18() != 6) return false;
+    auto* resources = GetGameResources();
+    if (!resources) return false;
+    auto** queue = (void**)resources->unknown_ptr_array_36fc[0];
+    auto* task = (unsigned char*)resources->unknown_ptr_array_371c[4];
+    if (!queue || !task || *queue != task || task[0x22] != 1) return false;
+    auto* church = *(unsigned char**)(task + 0x1c);
+    return church && church[0x587] == 2 && church[0x588] == 10 && church[0x580] == 2;
 }

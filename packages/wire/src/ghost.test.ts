@@ -3,7 +3,7 @@ import { Rom } from "@dqix/rom/rom";
 import { ArtIndex, ArtReader } from "./art.ts";
 import { type Ghost, PALETTES } from "./ghost.ts";
 import { type Picture, REGIONS } from "./picture.ts";
-import { Decoder, Encoder } from "./stream.ts";
+import { Decoder, Encoder, type ModelDeltas } from "./stream.ts";
 
 test("Ghost deltas keep queued frames intact as Heroes move, swap slots and leave", () => {
   const rom = new Rom(() => new Uint8Array(512));
@@ -41,4 +41,46 @@ test("Ghost deltas keep queued frames intact as Heroes move, swap slots and leav
   expect(show([]).ghosts).toEqual([]);
   expect(show([a]).ghosts).toEqual([a]);
   expect(first.ghosts).toEqual([a, b]);
+});
+
+test("Shared pose deltas respect each viewer’s last received picture", () => {
+  const rom = new Rom(() => new Uint8Array(512));
+  const art = new ArtIndex(rom);
+  const view: Picture & { frame: 0; drawingNumber: -2 } = {
+    frame: 0,
+    drawingNumber: -2,
+    memory: REGIONS.map(([, size]) => new Uint8Array(size)),
+    drawing: new Uint32Array(),
+    lists: new Map<number, Uint8Array>(),
+    scene: { place: 1, map: "", overlays: [] },
+    movie: null,
+  };
+  const model = (pose: number): Ghost => ({
+    drawing: Uint32Array.of(0x110, pose),
+    lists: new Map(),
+    textures: new Map([[PALETTES, new Uint8Array(32).fill(pose)]]),
+  });
+  const viewer = () => {
+    const encoder = new Encoder(art, undefined, true);
+    const decoder = new Decoder(new ArtReader(rom));
+    return (ghosts: Ghost[], shared: ModelDeltas) =>
+      decoder.decode(encoder.encode(view, [], 0, ghosts, shared)).ghosts;
+  };
+  const a = viewer(),
+    b = viewer(),
+    slow = viewer(),
+    joined = viewer();
+  const first = model(1),
+    next = model(2),
+    last = model(3);
+  for (const send of [a, b, slow]) send([first], new Map());
+  const second = new Map();
+  expect(a([next], second)).toEqual([next]);
+  expect(b([next], second)).toEqual([next]);
+  expect(second.get(next)?.size).toBe(1);
+  const third = new Map();
+  for (const send of [a, b, slow, joined]) expect(send([last], third)).toEqual([last]);
+  expect(third.get(last)?.size).toBe(3);
+  expect(a([], new Map())).toEqual([]);
+  expect(a([first], new Map())).toEqual([first]);
 });

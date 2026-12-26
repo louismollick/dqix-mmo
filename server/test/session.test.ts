@@ -42,6 +42,8 @@ test("press and release survive batching and touch motion is coalesced", () => {
   keys.queue({ ...press, number: 2, buttons: 0 });
   expect(keys.advance().buttons).toBe(1);
   expect(keys.number).toBe(1);
+  expect(keys.advance().buttons).toBe(1);
+  expect(keys.advance().buttons).toBe(0);
   expect(keys.advance().buttons).toBe(0);
   for (let i = 3; i < 40; i++) keys.queue({ ...press, number: i, touch: { x: i, y: 0 } });
   expect(keys.advance().touch?.x).toBe(3);
@@ -57,6 +59,18 @@ test("press and release survive batching and touch motion is coalesced", () => {
     expect(parseMessage(JSON.stringify({ ...press, ...bad }))).toBeUndefined();
   expect(parseMessage("{")).toBeUndefined();
   expect(parseMessage(JSON.stringify(press))).toEqual(press);
+});
+
+test("both button sampling phases see rapid taps and cancellation discards queued input", () => {
+  const keys = new Controls();
+  for (const [i, buttons] of [128, 0, 128, 0, 1].entries())
+    keys.queue({ type: "input", number: i + 1, buttons });
+  const taps = Array.from({ length: 8 }, () => keys.advance().buttons);
+  for (const phase of [0, 1]) expect(taps.filter((_, i) => i % 2 === phase)).toEqual([128, 0, 128, 0]);
+  expect(keys.number).toBe(4);
+  keys.release();
+  expect(keys.advance().buttons).toBe(0);
+  expect(keys.number).toBe(4);
 });
 
 test("a mouse click spans both touch sampling phases before release is acknowledged", () => {
@@ -380,6 +394,10 @@ test.skipIf(!DQIX_ROM || !DQIX_BASE_SAVE)(
       for (let i = 0; i < 3600; i++)
         session.advance({ buttons: i < 330 && i % 60 < 4 ? 1 : i >= 3450 && i < 3454 ? 1024 : 0 });
       expect(session.console.memory[0x01ffd364]).toBe(2);
+      const checkpoint = db
+        .query<{ checkpoint: number }, [string]>("SELECT checkpoint FROM games WHERE hero=?")
+        .get(hero);
+      expect(checkpoint?.checkpoint).toBe(900 + (Number.parseInt(hero.slice(0, 6), 16) % 2400));
       expect(latest()).toEqual(new Uint8Array(save));
       session.console.portable = () => {
         throw new WebAssembly.RuntimeError("test writer failure");

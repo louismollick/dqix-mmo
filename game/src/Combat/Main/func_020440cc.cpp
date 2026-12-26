@@ -17,6 +17,7 @@ extern "C" void func_0208beb4(unsigned char*);
 extern "C" void CloseMessageWindow_02043124(MessageWindow_02021b84*);
 
 extern "C" void func_0206b224(MessageWindow_02021b84*);
+extern bool SuspendedBattleRecap();
 
 // USA: func_020440cc
 ARM int MessageWindow_02021b84::func_020440cc() {
@@ -28,6 +29,7 @@ ARM int MessageWindow_02021b84::func_020440cc() {
     // A verified scene skip dismisses only text. Choice lists (state 6)
     // and the rest of the game still see no buttons or touches.
     int var1 = gInput.advanceDialogue && messageState_9a0_ <= 3;
+    if (messageState_9a0_ <= 1 && SuspendedBattleRecap()) var1 = 1;
     if (unknown_19bf_) var0 |= 0x200;
     if (unknown_19cf_) var0 |= 0x100;
     if (g_keyManager.TestKeysPressed(var0)) var1 = 1;

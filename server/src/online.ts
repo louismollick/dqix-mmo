@@ -67,7 +67,9 @@ export class Online {
   constructor(
     private readonly sockets: Map<string, Socket>,
     private readonly accounts: Accounts,
+    private readonly limit = 8,
   ) {
+    if (!Number.isInteger(limit) || limit < 4 || limit > 8) throw new Error("Choose 4 to 8 seats");
     this.#friends = new Friends(accounts.db);
   }
 
@@ -93,10 +95,18 @@ export class Online {
   }
 
   *guests(viewer: Socket) {
-    if (!viewer.data.online || viewer.data.visit || viewer.data.skipping) return;
+    if (viewer.data.retired || !viewer.data.online || viewer.data.visit || viewer.data.skipping) return;
     for (const other of this.sockets.values()) {
       const { game, visit, skipping, online } = other.data;
-      if (other === viewer || !game || !online || visit || skipping || place(other) !== place(viewer))
+      if (
+        other.data.retired ||
+        other === viewer ||
+        !game ||
+        !online ||
+        visit ||
+        skipping ||
+        place(other) !== place(viewer)
+      )
         continue;
       // The card includes a greeting and lives in the recipient's save.
       if (!this.#hears(viewer, other) || !this.#hears(other, viewer)) continue;
@@ -113,6 +123,7 @@ export class Online {
   }
 
   #allowed(from: Socket, to: Socket, kind: AskKind) {
+    if (from.data.retired || to.data.retired) return false;
     const [host, guest] = kind === "invite" ? [from, to] : [to, from];
     if (!this.canSee(from, to)) return false;
     for (const seat of host.data.visit?.seats.values() ?? [])
@@ -126,10 +137,10 @@ export class Online {
       "SELECT hero FROM seats WHERE host=(SELECT host FROM seats WHERE hero=?)",
     );
     for (const id of all) for (const row of seats.all(id)) all.add(row.hero);
-    return all.size <= 8;
+    return all.size <= this.limit;
   }
 
-  async resume(socket: Socket, program: Program) {
+  async resume(socket: Socket, program: Program, visits = Visit) {
     const { hero } = socket.data;
     const host = hostOf(this.accounts.db, hero);
     if (!host) return;
@@ -140,7 +151,7 @@ export class Online {
     if (!group) {
       let pending = this.#restoring.get(host);
       if (!pending) {
-        pending = Visit.open(this.accounts.db, program, host).finally(() => this.#restoring.delete(host));
+        pending = visits.open(this.accounts.db, program, host).finally(() => this.#restoring.delete(host));
         this.#restoring.set(host, pending);
       }
       group = await pending;
@@ -380,7 +391,18 @@ export class Online {
     const leaving = [...group.seats].filter(([slot, g]) => slot && (host || g === socket.data.game));
     if (!leaving.length) return;
     if (
-      !leaving.every(([, g]) => settled(g) && g.console.game.party_progress()) ||
+      !leaving.every(([, g]) => {
+        if (settled(g)) return g.console.game.party_progress();
+        // Never answer a prompt for the guest. The host can end the Visit
+        // while the offline guest is reading an unchanged field dialogue.
+        return (
+          host &&
+          !this.sockets.has(g.hero) &&
+          !readVitals(g.console) &&
+          readVitals(g.console, true)?.battle === false &&
+          g.console.game.party_progress_current?.()
+        );
+      }) ||
       (host && !settled(group.host))
     )
       return notice(socket, "Finish joining, conversations and battles before leaving.");
