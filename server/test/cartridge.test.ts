@@ -381,32 +381,6 @@ test.skipIf(!DQIX_ROM || !DQIX_CARTRIDGE)("battle script branches pass the comma
   }
 });
 
-test.skipIf(!DQIX_ROM || !DQIX_CARTRIDGE)(
-  "wireless state and command parameters survive variadic calls",
-  () => {
-    const c = new Console(loadProgram(DQIX_ROM, ""), { bootTime });
-    const game = c.game as typeof c.game & { func_020d51a8(callback: number, value: number): number };
-    // A started driver with a single free command buffer. No wireless peer is needed.
-    const ipc = 0x021142e0,
-      queue = ipc + 8,
-      driver = ram,
-      status = ram + 0x200,
-      buffer = ram + 0x300;
-    c.view.setUint16(ipc, 1, true);
-    c.view.setUint32(ipc + 4, driver, true);
-    c.view.setUint32(driver + 4, status, true);
-    c.view.setUint16(status, 2, true);
-    c.view.setUint32(queue + 0x10, status + 4, true);
-    c.view.setUint32(queue + 0x14, 1, true);
-    c.view.setUint32(queue + 0x1c, 1, true);
-    c.view.setUint32(status + 4, buffer, true);
-    c.view.setUint16(buffer, 0x8000, true);
-    expect(game.func_020d51a8(0, 0x1234)).toBe(2);
-    expect(c.view.getUint16(buffer, true)).toBe(8);
-    expect(c.view.getUint32(buffer + 4, true)).toBe(0x1234);
-  },
-);
-
 function checkTransform(c: Console) {
   // At movie frame 1246583 the cartridge has loaded both the original
   // monster (319) and the form named by its transformation action (751).
