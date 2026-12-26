@@ -1,13 +1,20 @@
 #!/bin/bash
-# [--local] solo|crowd|party|field PLAYERS DURATION [--ticks] [--mixed] [--plain]
+# [--local|--large] solo|crowd|split|party|field PLAYERS DURATION [--ticks] [--mixed] [--plain]
+# solo and split support up to 100. split needs t0.sav and 0.sav on different,
+# encounter-free maps. One map supports 64 players (63 remote actors).
 # --ticks interprets the duration as exact ticks per player (7200 includes two
 # periodic checkpoints). --local is an uncapped smoke test, not a capacity run.
+# --large keeps one CPU but gives the container 6 GiB including temporary files.
 set -euo pipefail
 umask 077
 cd "$(git rev-parse --show-toplevel)"
 : "${DQIX_ROM:?Set DQIX_ROM}" "${DQIX_PARTY_SAVES:?Set DQIX_PARTY_SAVES}"
 local_run=false
-if [[ ${1:-} == --local ]]; then local_run=true; shift; fi
+memory=2650
+case ${1:-} in
+  --local) local_run=true; shift ;;
+  --large) memory=6144; shift ;;
+esac
 stage=$(mktemp -d "${TMPDIR:-/tmp}/dqix-load.XXXXXXXX")
 trap 'rm -rf "$stage"' EXIT
 stage=$(cd "$stage" && pwd -P)
@@ -19,6 +26,7 @@ mkdir -p "$stage"/{fixtures,server,game/build,node_modules/@dqix,packages,e2e,tm
 cp "$DQIX_ROM" "$stage/fixtures/game.nds"
 case ${1:-} in
   party|field) cp "$DQIX_PARTY_SAVES"/{f0,f1,f2,f3}.sav "$stage/fixtures/" ;;
+  split) cp "$DQIX_PARTY_SAVES"/{t0,0}.sav "$stage/fixtures/" ;;
   *) cp "$DQIX_PARTY_SAVES/t0.sav" "$stage/fixtures/" ;;
 esac
 cp -R server/src "$stage/server"
@@ -39,10 +47,12 @@ patch_copy() {
   }
   mv "$file.tmp" "$file"
 }
-patch_copy online 'limit > 8)' 'limit > 32)'
+patch_copy online 'limit > 8)' 'limit > 100)'
 patch_copy main '      advance();' '      probe.tick(sockets, advance);'
-patch_copy main 'if (socket.send(packet, true)' 'probe.pictures++; probe.ghosts += ghosts.length; for (const g of ghosts) if (g.pose) probe.animated++; if (socket.send(packet, true)'
+patch_copy main 'if (socket.send(packet, true)' 'probe.picture(ghosts); if (socket.send(packet, true)'
+patch_copy main 'else data.listen = true;' 'else { probe.backpressure++; data.listen = true; }'
 patch_copy main 'missingArt++;' 'missingArt++; probe.missingArt++;'
+patch_copy game 'Number.parseInt(hero.slice(0, 6), 16) || 0' 'probe.phase(hero)'
 patch_copy game 'bootTime: Math.floor(Date.now() / 1000)' 'bootTime: 1760000000'
 patch_copy game 'throw new Error("stale checkpoint");' 'throw new Error("stale checkpoint"); probe.checkpoints++;'
 patch_copy ghost 'drawing: reproject(target.words, model.drawing)' 'drawing: (probe.projections++, reproject(target.words, model.drawing))'
@@ -65,8 +75,9 @@ if $local_run; then
     DQIX_PARTY_SAVES="$stage/fixtures" bun e2e/load.ts "$@"
   exit
 fi
-docker run --rm --cpus=1 --memory=2650m --memory-swap=2650m --network=none --read-only \
-  --tmpfs /tmp:rw,noexec,nosuid,size=256m --cap-drop=ALL --security-opt=no-new-privileges \
+# A hundred distinct snapshots plus saves, WAL and checkpoint writes can fill 256 MiB.
+docker run --rm --cpus=1 --memory="${memory}m" --memory-swap="${memory}m" --network=none --read-only \
+  --tmpfs /tmp:rw,noexec,nosuid,size=512m --cap-drop=ALL --security-opt=no-new-privileges \
   --pids-limit=100 --user "$(id -u):$(id -g)" -v "$stage:/app:ro" -w /app \
-  -e DQIX_ROM=/app/fixtures/game.nds -e DQIX_PARTY_SAVES=/app/fixtures \
+  -e DQIX_LOAD_MIB="$memory" -e DQIX_ROM=/app/fixtures/game.nds -e DQIX_PARTY_SAVES=/app/fixtures \
   oven/bun:1.4.5-slim bun e2e/load.ts "$@"
