@@ -1,11 +1,13 @@
 import { expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
+import { ArtReader } from "@dqix/wire/art";
+import { Decoder, Encoder } from "@dqix/wire/stream";
 import { FlatChip } from "../../client/src/render/flat.ts";
 import { readGlyphs } from "../../client/src/render/fonts.ts";
 import { Fonts } from "../../client/src/render/letters.ts";
 import { Memory } from "../../client/src/render/memory.ts";
 import { BUTTONS, Console, loadProgram } from "../src/console.ts";
-import { takePicture } from "../src/picture.ts";
+import { shownBy } from "../src/picture.ts";
 import { summarize } from "../src/save.ts";
 
 const { DQIX_ROM = "", DQIX_BASE_SAVE = "" } = process.env;
@@ -33,6 +35,8 @@ test.skipIf(!DQIX_ROM || !DQIX_BASE_SAVE)("X menu and Everyday Items show the sa
   const { rom } = program;
   const glyphs = readGlyphs(rom.file("data/pack_lv5/fi_s7.bin"), rom.file("data/pack_lv5/fd_s7.bin"));
   const finder = new Fonts([{ glyphs, family: "Nunito", weight: 600 }]);
+  const encoder = new Encoder(program.art),
+    decoder = new Decoder(new ArtReader(rom));
   const memory = new Memory();
   const main = new FlatChip(memory, memory.main, finder);
   const second = new FlatChip(memory, memory.second, finder);
@@ -49,8 +53,8 @@ test.skipIf(!DQIX_ROM || !DQIX_BASE_SAVE)("X menu and Everyday Items show the sa
   // The game measures numbers before writing them into the tiles. A wrong width
   // can push the last digits and the gold symbol past the edge of the window.
   const checkHud = () => {
-    const picture = takePicture(game);
-    memory.load(picture.memory, picture.origins, program.rom);
+    const update = decoder.decode(encoder.encode(shownBy(game, ++memory.now), [], 0));
+    for (const { address, data, paint } of update.memory) memory.write(address, data, paint);
     expect(row(main, 170)).toBe(`${gold}<G>`);
     expect(row(second, 179).split("Lv.")[1]).toBe(String(level));
   };

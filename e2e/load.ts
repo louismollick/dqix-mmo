@@ -10,7 +10,7 @@ import { Accounts, openDatabase } from "../server/src/accounts.ts";
 import { BUTTONS, loadProgram } from "../server/src/console.ts";
 import { Game } from "../server/src/game.ts";
 import { type Socket as Peer, start } from "../server/src/main.ts";
-import { crc32, SLOT, sealed } from "../server/src/save.ts";
+import { SLOT, sealed } from "../server/src/save.ts";
 import { Visit } from "../server/src/visit.ts";
 import { Commits, probe } from "./load-probe.ts";
 import { direction, localLook, looks, validate } from "./load-validation.ts";
@@ -82,7 +82,7 @@ async function seed(index: number) {
       const source = gear + 572 * variant;
       if (variant === 4) slot.writeUInt32LE(0, gear + 14);
       else slot.copy(slot, gear, source, source + 28);
-      slot.writeUInt32LE(crc32(slot.subarray(136, 28644)), 132);
+      slot.writeUInt32LE(Bun.hash.crc32(slot.subarray(136, 28644)), 132);
     }
   }
   const key = fixture + variant;

@@ -7,7 +7,7 @@ import { mapRecords } from "../src/collection.ts";
 import { BUTTONS, loadProgram, type Program } from "../src/console.ts";
 import { Game, resetIncompatibleGames } from "../src/game.ts";
 import { canJoin } from "../src/online.ts";
-import { crc32, SLOT } from "../src/save.ts";
+import { SLOT } from "../src/save.ts";
 import { hostOf, Visit } from "../src/visit.ts";
 import { readVitals } from "../src/vitals.ts";
 import { backup } from "../tools/backup.ts";
@@ -347,7 +347,7 @@ test.skipIf(!DQIX_ROM || !DQIX_PARTY_SAVES)(
         const first = mapRecords(local)[0];
         if (!first) throw new Error("Missing legacy map");
         first[23] = 1;
-        local.writeUInt32LE(crc32(local.subarray(SLOT + 136, SLOT + 28644)), SLOT + 132);
+        local.writeUInt32LE(Bun.hash.crc32(local.subarray(SLOT + 136, SLOT + 28644)), SLOT + 132);
         return local;
       });
       const guest = await ready(accounts, p, "f1", bossReady);

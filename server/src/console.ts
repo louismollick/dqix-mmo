@@ -13,8 +13,8 @@ import { type Module, readProgram } from "@dqix/rom/program";
 import { Rom } from "@dqix/rom/rom";
 import { Loader } from "@dqix/sound/load";
 import { ArtIndex } from "@dqix/wire/art";
-import { Writer } from "@dqix/wire/bytes";
-import { type VideoWrites, writeModel } from "@dqix/wire/stream";
+import type { Ghost } from "@dqix/wire/ghost";
+import type { VideoWrites } from "@dqix/wire/stream";
 import { border, letter, smallLetter, WINDOW_TILES } from "@dqix/wire/tiles";
 import { readMap } from "./collection.ts";
 import { modelOf } from "./ghost.ts";
@@ -236,8 +236,8 @@ export class Console {
   readonly models: Models;
   readonly origins = new Origins();
   readonly textures = new TextureSets(this);
-  // Immutable snapshots for reconnects, including during a room load.
-  guestModels: readonly string[] = [];
+  /** The inn's guests. Each is captured once, before the game frees its temporary model and textures. */
+  guests: readonly Ghost[] = [];
   /** The slot that runs, or ran when the frame ended. */
   #slot = 0;
   #week: number | undefined;
@@ -326,19 +326,17 @@ export class Console {
         },
         host_guest: (reset: number) => {
           if (reset) {
-            this.guestModels = [];
+            this.guests = [];
             return -1;
           }
-          if (this.guestModels.length >= 30) return -1;
+          if (this.guests.length >= 30) return -1;
           const at = this.view.getUint32(this.game.gDrawn.value, true);
           const size = this.view.getUint32(at, true);
           if (!size || size > 0x20000) return -1;
           const model = modelOf(new Uint32Array(this.memory.buffer, at + 4, size), this);
           if (!model) return -1;
-          const out = new Writer();
-          writeModel(out, model);
-          this.guestModels = [...this.guestModels, Buffer.from(out.bytes).toString("base64")];
-          return this.guestModels.length - 1;
+          this.guests = [...this.guests, model];
+          return this.guests.length - 1;
         },
         host_sprite_text_palette: (src: number) =>
           this.origins.read(src, SPRITE_TEXT.size, SPRITE_TEXT.offset, PALETTE_ORIGIN),
@@ -425,7 +423,7 @@ export class Console {
         origins: this.origins.ranges,
         modelSources: [...this.models.sources],
         textures: this.textures.physical,
-        guestModels: this.guestModels,
+        guests: this.guests.map((guest) => ({ ...guest, drawing: [...guest.drawing] })),
       }),
     );
     const metadataAt = STATE_HEADER + pieces.length * (4 + PIECE);
@@ -452,14 +450,14 @@ export class Console {
     for (const at of this.#pieces()) this.memory.fill(0, at, at + PIECE);
     const count = view.getUint32(8, true);
     const metadataAt = STATE_HEADER + count * (4 + PIECE);
-    const { sound, origins, modelSources, guestModels, textures } = JSON.parse(
+    const { sound, origins, modelSources, guests, textures } = JSON.parse(
       new TextDecoder().decode(state.subarray(metadataAt, metadataAt + view.getUint32(12, true))),
     );
     this.sound.state = sound;
     this.origins.ranges = origins;
     this.textures.restore(textures);
     this.models.sources = new Map(modelSources);
-    this.guestModels = guestModels;
+    this.guests = guests.map((guest: Ghost) => ({ ...guest, drawing: Uint32Array.from(guest.drawing) }));
     for (let i = 0; i < count; i++) {
       const from = STATE_HEADER + i * (4 + PIECE);
       this.memory.set(state.subarray(from + 4, from + 4 + PIECE), view.getUint32(from, true));

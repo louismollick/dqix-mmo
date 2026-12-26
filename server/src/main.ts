@@ -259,8 +259,7 @@ export function start(
           }
           if (!active()) return;
           const background = socket.data.game.background();
-          if (background && socket.send(socket.data.encoder.background(background), true) === 0)
-            throw new Error("Dropped background");
+          if (background && socket.send(background, true) === 0) throw new Error("Dropped background");
         } catch (e) {
           if (!active()) return;
           detach(socket);

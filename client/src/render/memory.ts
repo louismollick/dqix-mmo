@@ -1,8 +1,6 @@
-import type { Rom } from "@dqix/rom/rom";
-import type { Origin, Paint } from "@dqix/wire/art";
+import type { Paint } from "@dqix/wire/art";
 import { REGIONS } from "@dqix/wire/picture";
 import type { Textures } from "@dqix/wire/textures";
-import { Tiles } from "@dqix/wire/tiles";
 
 /** Memory is watched for changes in pieces of 1 KB. */
 const PIECE = 10;
@@ -65,8 +63,6 @@ export type Chip = {
 /**
  * The memory a picture is drawn from: kept from frame to frame, and told what changed. Everything drawn from
  * it (layers, textures) is kept until a piece it was drawn from changes.
- *
- * Give it changes with `write`, or a whole new picture's memory with `load`.
  */
 export class Memory {
   /** Counts the updates; pieces remember the one that last changed them. */
@@ -135,46 +131,6 @@ export class Memory {
       }
       tile[dot & 63] = writers[i] ?? 0;
     }
-  }
-
-  /** Takes over a whole picture's memory (in REGIONS' order), noticing by itself what is different. */
-  load(memory: readonly Uint8Array[], origins?: readonly Origin[], rom?: Rom) {
-    this.now++;
-    const tiles = rom && new Tiles(rom);
-    this.regions.forEach(({ region, address }, i) => {
-      region.art.clear();
-      region.tiles.clear();
-      const data = memory[i];
-      if (!data) return;
-      const words =
-        data.byteOffset % 4 ? undefined : new Uint32Array(data.buffer, data.byteOffset, data.length >> 2);
-      for (let from = 0; from < region.size; from += 1 << PIECE) {
-        const end = Math.min(from + (1 << PIECE), region.size);
-        let same = words !== undefined;
-        for (let w = from >> 2; same && w < end >> 2; w++) same = words?.[w] === region.words[w];
-        if (!same) region.write(from, data.subarray(from, end), this.now);
-      }
-      // Development snapshots already include the pre-encoding recipes.
-      if (!origins) return;
-      for (const { start, end, offset, archive, tile, map } of origins) {
-        if (start < address || start >= address + region.size) continue;
-        if (tile && tiles) {
-          const writers = new Uint32Array(64);
-          tiles.draw(tile, undefined, writers);
-          this.paint(
-            region,
-            { address: start, writers: writers.subarray(2 * offset, 2 * (offset + end - start)) },
-            start - address,
-          );
-        } else if (!map && !tile && archive >= 0 && address >= 0x06000000 && address < 0x06800000) {
-          this.paint(
-            region,
-            { address: start, sheet: String(archive), offset, length: end - start },
-            start - address,
-          );
-        }
-      }
-    });
   }
 
   /** Whether the main chip has the top screen. */

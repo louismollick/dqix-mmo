@@ -7,7 +7,7 @@ import { readGlyphs } from "../../client/src/render/fonts.ts";
 import { Fonts } from "../../client/src/render/letters.ts";
 import { Memory } from "../../client/src/render/memory.ts";
 import { Console, loadProgram } from "../src/console.ts";
-import { shownBy, takePicture } from "../src/picture.ts";
+import { shownBy } from "../src/picture.ts";
 
 const rom = process.env.DQIX_ROM;
 test.skipIf(!rom)("video writes survive skipped frames, changing readers and restoring clean pages", () => {
@@ -86,10 +86,10 @@ test.skipIf(!rom)(
       const chip = new FlatChip(memory, memory.main, fonts);
       const encoder = new Encoder(program.art),
         decoder = new Decoder(new ArtReader(program.rom));
-      return (background = false) => {
-        const update = decoder.decode(
-          background ? encoder.background(takePicture(c)) : encoder.encode(shownBy(c, 1), [], 0),
-        );
+      return (tracked = true) => {
+        const shown = shownBy(c, 1);
+        const { video, ...untracked } = shown;
+        const update = decoder.decode(encoder.encode(tracked ? shown : untracked, [], 0));
         memory.now++;
         for (const { address, data, paint } of update.memory) memory.write(address, data, paint);
         chip.draw();
@@ -119,9 +119,9 @@ test.skipIf(!rom)(
       for (const { start, tile } of c.origins.overlapping(bg + 32, bg + 96))
         if (tile) c.memory.set(tiles.draw(tile), start);
       c.video.pages[bg >>> 16] = 1;
-      const fresh = viewer()(true);
+      const fresh = viewer()(false);
       expect(live()).toEqual(fresh);
-      expect(full(true)).toEqual(fresh);
+      expect(full(false)).toEqual(fresh);
       expect(fresh.letters).toBe(text === "window" || text === " " ? "" : text);
     }
     draw("8");

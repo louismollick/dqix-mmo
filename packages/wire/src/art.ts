@@ -12,7 +12,8 @@ import {
  * it, which part of that once unfolded, and which bytes. The server follows file loads, decompression
  * and bulk transfers and checks candidates against the current pixels. The
  * client reads matching bytes from the player's own copy. Model bindings include any changes to
- * the original words, including vertex colours. An unknown image stops the frame before it reaches a player.
+ * the original words, including vertex colours. Unknown pixels are never sent. The browser keeps the
+ * last named palette or tile and the encoder tries again with the next picture.
  */
 import { PALETTE_ORIGIN, PALETTES, palettes } from "@dqix/rom/palettes";
 import type { Rom } from "@dqix/rom/rom";

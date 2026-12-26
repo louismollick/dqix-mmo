@@ -5,15 +5,14 @@ import { ArtIndex, ArtReader } from "@dqix/wire/art";
 import { BITS, COLOURS, formatOf, heightOf, PALETTES, widthOf } from "@dqix/wire/ghost";
 import { MODEL } from "@dqix/wire/model";
 import { type Drawing, ModelResources } from "@dqix/wire/model/drawing";
-import { REGIONS } from "@dqix/wire/picture";
 import { Decoder, Encoder } from "@dqix/wire/stream";
 import { TextureReader, textureBytes } from "@dqix/wire/textures";
 import { Geometry } from "../../client/src/render/geometry.ts";
 import { JOINT_WORDS } from "../../client/src/render/mesh.ts";
 import { BUTTONS, Console, loadProgram } from "./console.ts";
 import { FieldModels, fieldHero } from "./ghost.ts";
-import { shownBy, takePicture } from "./picture.ts";
-import { crc32, SLOT } from "./save.ts";
+import { shownBy } from "./picture.ts";
+import { SLOT } from "./save.ts";
 import { texturePaletteSlots, textureSlots } from "./textures.ts";
 
 const { DQIX_ROM = "", DQIX_PARTY_SAVES = "" } = process.env;
@@ -28,7 +27,7 @@ function fixture(name: string, changeGear = false) {
       save.writeUInt16LE(15291, at + 496);
       save.writeUInt16LE(0xffff, at + 500);
       save.writeUInt16LE(0xffff, at + 504);
-      save.writeUInt32LE(crc32(save.subarray(at + 136, at + 28644)), at + 132);
+      save.writeUInt32LE(Bun.hash.crc32(save.subarray(at + 136, at + 28644)), at + 132);
     }
   return save;
 }
@@ -131,13 +130,13 @@ withSaves("a Ghost keeps the moving Hero's gear and projects every vertex into t
   }
   const idle = draw();
   for (let i = 0; i < 40; i++) other.frame({ buttons: BUTTONS.left });
-  const source = takePicture(other);
+  const source = shownBy(other, 1).drawing.slice();
   const moving = draw();
   expect(moving.vertexCount).toBeGreaterThan(500);
   // Moving horizontally alone would leave every vertex at the same height.
   const heights = (p: typeof moving) => p.positions.filter((_, i) => i % 4 === 1);
   expect(heights(moving)).not.toEqual(heights(idle));
-  expect(takePicture(other).drawing).toEqual(source.drawing);
+  expect(shownBy(other, 1).drawing).toEqual(source);
 
   // The field camera tracks horizontal movement without turning. Predict
   // the clip-space displacement from the two views, including blended bones.
@@ -147,7 +146,7 @@ withSaves("a Ghost keeps the moving Hero's gear and projects every vertex into t
   function display(drawing: Uint32Array) {
     return { drawing, models: new ModelResources(new ArtReader(program.rom)).resolve(drawing) };
   }
-  const original = display(source.drawing.subarray(begin, end));
+  const original = display(source.subarray(begin, end));
   const native = projected(original);
   const [reverse] = new FieldModels().visible(other, [player(viewer)]);
   if (!reverse) throw new Error("Missing viewer");
@@ -155,7 +154,7 @@ withSaves("a Ghost keeps the moving Hero's gear and projects every vertex into t
   expect(moving.vertexCount).toBe(native.vertexCount);
   expect(moving.coordinates).toEqual(native.coordinates);
   const localStart = viewer.view.getUint32(viewer.game.DrawnHero(), true);
-  const local = display(takePicture(viewer).drawing.subarray(localStart));
+  const local = display(shownBy(viewer, 1).drawing.subarray(localStart));
   const dx =
     ((((local.drawing[26] ?? 0) | 0) - ((original.drawing[26] ?? 0) | 0)) * (original.drawing[1] ?? 0)) /
     4096;
@@ -223,7 +222,7 @@ withSaves("a Hero in armour with a short palette stays visible", () => {
   const save = fixture("f1.sav");
   for (const at of [0, SLOT]) {
     save.writeUInt16LE(13172, at + 488);
-    save.writeUInt32LE(crc32(save.subarray(at + 136, at + 28644)), at + 132);
+    save.writeUInt32LE(Bun.hash.crc32(save.subarray(at + 136, at + 28644)), at + 132);
   }
   const c = new Console(program, { save, bootTime: 1760000000 });
   for (let i = 0; i < 1500; i++) c.frame({ buttons: i >= 600 && i % 200 < 5 ? BUTTONS.a : 0 });
@@ -249,7 +248,7 @@ withSaves("field Heroes use the same commands across movement, camera turns, men
     encoder: new Encoder(program.art),
     decoder: new Decoder(new ArtReader(program.rom)),
   });
-  const memory = REGIONS.map(([, size]) => new Uint8Array(size));
+  const memory = new Uint8Array(0x07000800);
   let live = connection();
   let previous: Uint32Array | undefined;
   let received = 0;
@@ -276,8 +275,8 @@ withSaves("field Heroes use the same commands across movement, camera turns, men
     const fresh = connection();
     const entire = fresh.encoder.encode(
       {
-        frame: 0,
-        drawingNumber: -2,
+        frame: shown.frame,
+        drawingNumber: shown.drawingNumber,
         memory,
         drawing: shown.drawing,
         scene: shown.scene,
