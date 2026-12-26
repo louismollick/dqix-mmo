@@ -165,7 +165,7 @@ withSaves(
       // The guests go with the room.
       for (let i = 0; i < 25; i++) tabs.play(4, right);
       tabs.play(200);
-      expect(game.console.guestModels).toHaveLength(0);
+      expect(game.console.guests).toHaveLength(0);
     } finally {
       accounts.db.close();
     }

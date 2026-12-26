@@ -44,7 +44,7 @@ test("reject oversized, truncated and invalid drawing changes", () => {
 
 test("validate region spans before expanding a fill", () => {
   const last = [6, 511, 1, 0, 4, 77];
-  expect(decode(...last, 0, 0, 0).memory).toEqual([
+  expect(decode(...last, 0, 0, 0, 0).memory).toEqual([
     { address: 0x050007fc, data: Uint8Array.of(77, 77, 77, 77) },
   ]);
   for (const [offset, words] of [
@@ -62,13 +62,14 @@ test("validate region spans before expanding a fill", () => {
 
 test("oversized crowds fail before decoding actors", () => {
   for (const header of [100, 101, 0xffffffff])
-    expect(() => decode(0, 0, header)).toThrow("Too many field actors");
+    for (const before of [[], [0]])
+      expect(() => decode(0, 0, ...before, header)).toThrow("Too many field actors");
 });
 
 test("Ghost uploads stay in their texture or palette area", () => {
   for (const end of [PALETTES, PALETTES + 6 * 0x4000]) {
     const header = [0, 0, 1, 0, end - 4 + 1];
-    expect(decode(...header, 4, 6, 0, 4, 0, 0).ghosts[0]?.textures[0]?.bytes).toEqual(new Uint8Array(4));
+    expect(decode(...header, 4, 6, 0, 4, 0, 0, 0).ghosts[0]?.textures[0]?.bytes).toEqual(new Uint8Array(4));
     expect(() => decode(...header, 8)).toThrow("Invalid texture span");
     expect(() => decode(...header, 0xffffffff)).toThrow("Invalid texture span");
   }
@@ -76,7 +77,7 @@ test("Ghost uploads stay in their texture or palette area", () => {
 
 test("misaligned texture slices fail in the decoder before rendering", () => {
   const read = (start: number, length: number, offset: number, size: number) =>
-    decode(0, 0, 1, 0, PALETTES + start + 1, length, 7, offset, size, 0, size, 0, 0);
+    decode(0, 0, 1, 0, PALETTES + start + 1, length, 7, offset, size, 0, size, 0, 0, 0);
   expect(read(2, 4, 2, 8).ghosts[0]?.textures[0]?.offset).toBe(2);
   expect(() => read(1, 4, 0, 8)).toThrow("Invalid texture range");
   expect(() => read(0, 3, 0, 8)).toThrow("Invalid texture range");

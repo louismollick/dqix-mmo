@@ -109,11 +109,18 @@ test("the live stream after the field behind a menu starts from nothing", () => 
     memory,
     drawing: Uint32Array.of(0x110, 5),
     bindings: [solid(0, 32, 1)],
+    guests: [{ drawing: Uint32Array.of(0x110, 6), textures: [solid(0, 32, 2)] }],
   };
   const behind = decoder.decode(new Encoder(art).encode(field, [], 0));
   expect(behind.memory).toHaveLength(1);
   expect(behind.textures).toHaveLength(1);
-  const message = new Encoder(art).encode(view, [], 0);
+  expect(behind.guests).toHaveLength(1);
+  const menu = {
+    ...view,
+    drawing: Uint32Array.of(0x110, 9),
+    guests: [{ drawing: Uint32Array.of(0x110, 10), textures: [solid(PALETTES, 32, 3)] }],
+  };
+  const message = new Encoder(art).encode(menu, [], 0);
   const { memory: cleared, ...live } = decoder.decode(message);
   const { memory: none, ...fresh } = new Decoder(new ArtReader(rom)).decode(message);
   expect(live).toEqual(fresh);

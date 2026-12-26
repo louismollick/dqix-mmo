@@ -63,7 +63,7 @@ export function shownBy(game: Console, frame: number, fields = new FieldModels()
   return {
     frame,
     video: game.video,
-    guestModels: game.guestModels,
+    guests: game.guests,
     bindings: game.textures.bindings(),
     origins: game.origins.ranges,
     memory,
