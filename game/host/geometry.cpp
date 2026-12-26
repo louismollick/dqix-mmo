@@ -56,7 +56,6 @@ static const Matrix IDENTITY = {{ 0x1000, 0, 0, 0, 0, 0x1000, 0, 0, 0, 0, 0x1000
 static struct
 {
     int mode;
-    unsigned int seedFlags;
     bool visible;
     Matrix projection, position, direction;
     Matrix savedProjection, savedPosition[32], savedDirection[32];
@@ -418,14 +417,6 @@ void DrawMessageGlyph(int x, int y, int z, unsigned int texture, unsigned int pa
     write(top);
 }
 
-// Commands execute synchronously. The game only waits for their results
-// on hardware. One remaining caller mixes the flag bits into the RNG.
-extern "C" unsigned int GeometrySeedBits()
-{
-    return geometry.seedFlags | (geometry.positionLevel & 31) << 8 |
-        geometry.projectionLevel << 13 | geometry.visible << 1;
-}
-
 extern "C" int func_020c56b0(int* result)
 {
     *result = geometry.visible ? 2 : 0;
@@ -454,9 +445,6 @@ extern "C" void ResetMatrixStacks_020c5414()
 
 extern "C" void StartGeometry()
 {
-    // At initialization the game cleared both reported depths before resetting
-    // the stack. Preserve the seed's FIFO, interrupt and stack flag bits.
-    geometry.seedFlags = 0x86008000;
     geometry.visible = false;
     resetStacks(true, 0, 0);
 }

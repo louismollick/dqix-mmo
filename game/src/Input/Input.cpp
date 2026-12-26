@@ -7,7 +7,6 @@
 
 
 static unsigned short heldButtons;
-static unsigned int touchSeed;
 
 extern "C"
 {
@@ -493,11 +492,4 @@ void ReadInput()
     sample.isHeld = gInput.isTouched;
     sample.missingCoordFlags = gInput.isTouched ? 0 : 3;
     touch.isSavedPressPointValid_ = false;
-
-    // The seed uses the last sample, including through a fade. Its two
-    // 16-bit halves appear in the opposite order in the seed.
-    unsigned raw = gInput.isTouched ? (sample.x * 16) | (0x200 + sample.y * 16) << 12 | 1 << 24 : 3 << 25;
-    touchSeed = (raw << 16) | (raw >> 16);
 }
-
-unsigned int TouchSeed() { return touchSeed; }

@@ -13,7 +13,6 @@ test.skipIf(!debug)("sprite placements preserve piece order and every saved matr
   const chip = c.game as typeof c.game & {
     StartGeometry(): void;
     _Z18SubmitModelCommandjPKv(command: number, at: number): void;
-    GeometrySeedBits(): number;
     gDrawing: WebAssembly.Global<"i32">;
     func_020c54fc(out: number): void;
     func_020c552c(out: number): void;
@@ -88,7 +87,6 @@ test.skipIf(!debug)("sprite placements preserve piece order and every saved matr
         for (let i = 0; i < raw.length; i += 1 + ((raw[i] ?? 0) >>> 8))
           if (raw[i] === 0x7f5) images.push(raw[i + 1]);
         expect(images).toEqual(count ? [0x100, 0x280] : []);
-        expect(chip.GeometrySeedBits() >>> 0).toBe(0x86008000);
         read();
         for (const slot of [2, 1, 0]) {
           send(0x14, slot);
