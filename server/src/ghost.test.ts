@@ -13,7 +13,7 @@ import { JOINT_WORDS } from "../../client/src/render/mesh.ts";
 import { BUTTONS, Console, loadProgram } from "./console.ts";
 import { FieldModels, fieldHero } from "./ghost.ts";
 import { shownBy, takePicture } from "./picture.ts";
-import { crc32, SLOT } from "./save.ts";
+import { SLOT } from "./save.ts";
 import { texturePaletteSlots, textureSlots } from "./textures.ts";
 
 const { DQIX_ROM = "", DQIX_PARTY_SAVES = "" } = process.env;
@@ -28,7 +28,7 @@ function fixture(name: string, changeGear = false) {
       save.writeUInt16LE(15291, at + 496);
       save.writeUInt16LE(0xffff, at + 500);
       save.writeUInt16LE(0xffff, at + 504);
-      save.writeUInt32LE(crc32(save.subarray(at + 136, at + 28644)), at + 132);
+      save.writeUInt32LE(Bun.hash.crc32(save.subarray(at + 136, at + 28644)), at + 132);
     }
   return save;
 }
@@ -223,7 +223,7 @@ withSaves("a Hero in armour with a short palette stays visible", () => {
   const save = fixture("f1.sav");
   for (const at of [0, SLOT]) {
     save.writeUInt16LE(13172, at + 488);
-    save.writeUInt32LE(crc32(save.subarray(at + 136, at + 28644)), at + 132);
+    save.writeUInt32LE(Bun.hash.crc32(save.subarray(at + 136, at + 28644)), at + 132);
   }
   const c = new Console(program, { save, bootTime: 1760000000 });
   for (let i = 0; i < 1500; i++) c.frame({ buttons: i >= 600 && i % 200 < 5 ? BUTTONS.a : 0 });

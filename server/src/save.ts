@@ -33,22 +33,6 @@ const MAP = 11476;
 const PLAY_TIME = 16024;
 const WARP = 27104;
 
-let table: Uint32Array | null = null;
-/** CRC-32 (zlib's). */
-export function crc32(bytes: Uint8Array): number {
-  if (!table) {
-    table = new Uint32Array(256);
-    for (let n = 0; n < 256; n++) {
-      let c = n;
-      for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1;
-      table[n] = c >>> 0;
-    }
-  }
-  let c = 0xffffffff;
-  for (const b of bytes) c = (table[(c ^ b) & 0xff] as number) ^ (c >>> 8);
-  return (c ^ 0xffffffff) >>> 0;
-}
-
 const view = (save: Uint8Array) => new DataView(save.buffer, save.byteOffset, save.byteLength);
 
 /** The slot at `o` has all three CRCs right. */
@@ -56,7 +40,7 @@ export function sealed(save: Uint8Array, o: number): boolean {
   if (o + SLOT > save.length) return false;
   const v = view(save);
   return SEALS.every(
-    ([at, from, to]) => v.getUint32(o + at, true) === crc32(save.subarray(o + from, o + to)),
+    ([at, from, to]) => v.getUint32(o + at, true) === Bun.hash.crc32(save.subarray(o + from, o + to)),
   );
 }
 

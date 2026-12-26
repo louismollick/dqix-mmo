@@ -6,7 +6,7 @@ import { Accounts, openDatabase } from "../src/accounts.ts";
 import { announcement, readCollection, recordProgress, registry } from "../src/collection.ts";
 import type { Console } from "../src/console.ts";
 import { Game } from "../src/game.ts";
-import { crc32, SLOT } from "../src/save.ts";
+import { SLOT } from "../src/save.ts";
 
 const ann = [18, 57, 57];
 function entry(state: number, quality = 2, seed = 50, legacyLevel = 0) {
@@ -26,9 +26,9 @@ function save(...maps: Buffer[]) {
   b.set(ann, 136 + 320);
   b[24204] = maps.length;
   for (const [i, map] of maps.entries()) b.set(map, 24206 + i * 28);
-  b.writeUInt32LE(crc32(b.subarray(20, 36)), 16);
-  b.writeUInt32LE(crc32(b.subarray(40, 132)), 36);
-  b.writeUInt32LE(crc32(b.subarray(136, 28644)), 132);
+  b.writeUInt32LE(Bun.hash.crc32(b.subarray(20, 36)), 16);
+  b.writeUInt32LE(Bun.hash.crc32(b.subarray(40, 132)), 36);
+  b.writeUInt32LE(Bun.hash.crc32(b.subarray(136, 28644)), 132);
   b.copy(b, SLOT, 0, SLOT);
   return b;
 }

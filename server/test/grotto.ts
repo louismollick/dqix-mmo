@@ -1,5 +1,5 @@
 import { BUTTONS, type Console } from "../src/console.ts";
-import { crc32, resumeSlot, SLOT } from "../src/save.ts";
+import { resumeSlot, SLOT } from "../src/save.ts";
 import type { Visit } from "../src/visit.ts";
 
 /** The battle recap has opened the skill list and accepts edits. */
@@ -25,14 +25,14 @@ function warp(save: Uint8Array, map: number, x: number, y: number, z: number) {
   const copy = Buffer.from(save);
   const slot = copy.subarray(SLOT);
   slot[20] = 1;
-  slot.writeUInt32LE(crc32(slot.subarray(20, 36)), 16);
+  slot.writeUInt32LE(Bun.hash.crc32(slot.subarray(20, 36)), 16);
   slot.writeUInt16LE(map, 11476);
   slot.writeUInt16LE(map, 27104);
   slot.writeUInt16LE(0, 27106);
   slot.writeInt32LE(x, 27108);
   slot.writeInt32LE(y, 27112);
   slot.writeInt32LE(z, 27116);
-  slot.writeUInt32LE(crc32(slot.subarray(136, 28644)), 132);
+  slot.writeUInt32LE(Bun.hash.crc32(slot.subarray(136, 28644)), 132);
   return copy;
 }
 
@@ -53,7 +53,7 @@ export function bossReady(save: Uint8Array) {
   set(bonuses, 20, 570);
   set(bonuses + 8, 10, 250);
   set(hero + 0x154, 10, 900);
-  slot.writeUInt32LE(crc32(slot.subarray(136, 28644)), 132);
+  slot.writeUInt32LE(Bun.hash.crc32(slot.subarray(136, 28644)), 132);
   return copy;
 }
 
