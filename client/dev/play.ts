@@ -9,11 +9,11 @@
  * moment is always a picture.
  */
 import { readFileSync, writeFileSync } from "node:fs";
-import { packPicture } from "@dqix/wire/picture";
+import { Encoder } from "@dqix/wire/stream";
 import { chromium } from "playwright-core";
 import { createServer } from "vite";
 import { BUTTONS, Console, type Input, loadProgram } from "../../server/src/console.ts";
-import { takePicture } from "../../server/src/picture.ts";
+import { shownBy } from "../../server/src/picture.ts";
 
 const [from = "new", to = "/tmp/play", ...steps] = process.argv.slice(2);
 const root = `${import.meta.dirname}/../..`;
@@ -24,6 +24,7 @@ const isSave = start?.length === 0x10000;
 const game = new Console(program, { bootTime: 1760000000, ...(isSave && { save: start }) });
 if (start && !isSave) game.restore(start);
 
+const encoder = new Encoder(program.art, () => console.log("missing art"));
 /** The last pictures: the client looks at several to decide on a layout. */
 const shots: Uint8Array[][] = [];
 let frames = 0;
@@ -36,8 +37,7 @@ function shoot() {
   const last: Uint8Array[] = [];
   for (let i = 0; i < 8; i++) {
     run(1, { buttons: 0 });
-    const { origins: _, ...picture } = takePicture(game);
-    last.push(packPicture(picture));
+    last.push(encoder.encode(shownBy(game, frames), [], 0).slice());
   }
   shots.push(last);
 }
@@ -63,7 +63,7 @@ for (const step of steps) {
 }
 shoot();
 writeFileSync(to, game.state());
-const { place, map, overlays } = takePicture(game).scene;
+const { place, map, overlays } = shownBy(game, frames).scene;
 console.log(`${frames} frames; place ${place.toString(16)} ${map}, overlays ${overlays}`);
 await paint();
 
