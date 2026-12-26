@@ -1,15 +1,45 @@
 import { expect, test } from "bun:test";
 import { Rom } from "@dqix/rom/rom";
-import { ArtReader } from "./art.ts";
+import { ArtIndex, ArtReader } from "./art.ts";
 import { Writer } from "./bytes.ts";
 import { PALETTES } from "./ghost.ts";
-import { Decoder } from "./stream.ts";
+import { type Picture, REGIONS } from "./picture.ts";
+import { Decoder, Encoder } from "./stream.ts";
 
 function decode(...numbers: number[]) {
   const out = new Writer();
   for (const n of [1, 0, ...numbers]) out.number(n);
   return new Decoder(new ArtReader(new Rom(() => new Uint8Array(512)))).decode(out.bytes);
 }
+
+test("compact drawing changes keep signed limits, repeated commands and fresh backgrounds exact", () => {
+  const rom = new Rom(() => new Uint8Array(512));
+  const art = new ArtIndex(rom);
+  const view: Picture = {
+    drawing: new Uint32Array(),
+    lists: new Map(),
+    memory: REGIONS.map(([, size]) => new Uint8Array(size)),
+    scene: { place: 1, map: "", overlays: [] },
+    movie: null,
+  };
+  for (const compact of [true, false]) {
+    const encoder = new Encoder(art, undefined, compact);
+    const decoder = new Decoder(new ArtReader(rom));
+    for (const x of [0, 0x80000000, 0xffffffff, 0x7fffffff, 1, 0]) {
+      view.drawing = Uint32Array.of(0x110, x, 0x110, 0x80000000, 0x31c, -x, 0, x);
+      encoder.invalidateDrawing();
+      const packet = encoder.background(view);
+      expect(packet[3]).toBe(compact ? 2 : 1);
+      expect(decoder.decode(packet).drawing).toEqual(view.drawing);
+    }
+  }
+});
+
+test("reject unknown, oversized and truncated drawing changes", () => {
+  expect(() => decode(0, 3)).toThrow("Unknown drawing format");
+  expect(() => decode(0, 2, 0, 0xffffffff)).toThrow("Oversized drawing changes");
+  expect(() => decode(0, 2, 0, 2, 1)).toThrow("ends too early");
+});
 
 test("validate region spans before expanding a fill", () => {
   const last = [6, 511, 1, 0, 4, 77];

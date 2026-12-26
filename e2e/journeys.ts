@@ -2,7 +2,7 @@ import { afterEach, beforeEach, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import type { Browser } from "playwright-core";
 import { complete, hasQuickSave, SLOT, summarize } from "../server/src/save.ts";
-import { DQIX_PARTY_SAVES, DQIX_ROM, launch, Player, Preview } from "./harness.ts";
+import { DQIX_PARTY_SAVES, DQIX_ROM, E2E_BROWSER, launch, Player, Preview } from "./harness.ts";
 import { chat, visit } from "./social.ts";
 
 if (!DQIX_ROM || !DQIX_PARTY_SAVES) throw new Error("Set DQIX_ROM and DQIX_PARTY_SAVES");
@@ -142,6 +142,15 @@ test("save, reconnect and recover an open menu after a server crash", async () =
   expect(p.errors).toEqual([]);
 });
 
+function gameSockets(player: Player) {
+  const modes: (string | null)[] = [];
+  player.page.on("websocket", (socket) => {
+    const url = new URL(socket.url());
+    if (url.pathname === "/game") modes.push(url.searchParams.get("poses"));
+  });
+  return modes;
+}
+
 for (const [label, journey] of [
   ["see another Hero and exchange chat messages", chat],
   ["join a Visit, fight together and leave", visit],
@@ -149,9 +158,38 @@ for (const [label, journey] of [
   test(label, async () => {
     const a = await Player.open(browser, `${journey.name}-host`);
     const b = await Player.open(browser, `${journey.name}-guest`);
+    // Chromium reports sockets opened inside the dedicated game worker.
+    const sockets = journey === chat && E2E_BROWSER === "chromium" ? [a, b].map(gameSockets) : [];
     await journey(server, a, b);
+    for (const modes of sockets) expect(modes).toEqual(["1"]);
     expect([...a.errors, ...b.errors]).toEqual([]);
   });
+
+test.skipIf(E2E_BROWSER !== "chromium")(
+  "an unreadable compact frame reconnects once in plain mode",
+  async () => {
+    const p = await Player.open(browser, "fallback");
+    const modes = gameSockets(p);
+    await p.signIn(server.url, server.account("t0").code);
+    await p.play();
+    const worker = p.page.workers().find((w) => w.url().includes("/assets/worker-"));
+    if (!worker) throw new Error("Missing game worker");
+    await worker.evaluate(() => {
+      WebSocket.prototype.send = function () {
+        this.dispatchEvent(new MessageEvent("message", { data: new ArrayBuffer(0) }));
+      };
+    });
+    await p.until("plain reconnect", async () => modes.length > 1 && (await p.inField()), 15);
+    await p.until(
+      "menu after fallback",
+      async () => (await p.layout()) === "menu",
+      10,
+      () => p.press("x"),
+    );
+    expect(modes).toEqual(["1", null]);
+    expect(p.errors).toEqual([]);
+  },
+);
 
 test("use phone controls and rotate with a menu open", async () => {
   const p = await Player.open(browser, "mobile", {
@@ -206,8 +244,34 @@ test("use phone controls and rotate with a menu open", async () => {
       }),
     ).toBe(true);
   }
+
+  // Offline mode can leave a worker socket alive. Close it on the next heartbeat
+  // with the server's retryable code and fail the first reconnect probe.
+  const spot = await p.place();
+  const offline = page.getByText("Reconnecting…");
+  const worker = page.workers().find((w) => w.url().includes("/assets/worker-"));
+  if (!worker) throw new Error("Missing game worker");
+  const probe = `${server.url}/api/heroes`;
+  await page.route(probe, (route) => route.abort("internetdisconnected"), { times: 1 });
+  const failed = page.waitForEvent("requestfailed", (request) => request.url() === probe);
+  await worker.evaluate(() => {
+    WebSocket.prototype.send = function () {
+      this.close(4000);
+    };
+  });
+  await failed;
+  const restored = performance.now();
+  expect(await offline.isVisible()).toBe(true);
+  // The minimap unmounts while disconnected. Wait for the first new menu layout.
+  await page.waitForFunction(() => document.querySelector(".game[data-touch-layout=menu] .minimap"));
+  const menuMs = performance.now() - restored;
   await tap("b");
-  await page.locator("[data-touch-layout=field]").waitFor();
+  await page.waitForFunction(() => document.querySelector(".game[data-touch-layout=field]"));
   await p.until("field after rotation", () => p.inField(), 10);
+  const fieldMs = performance.now() - restored;
+  expect((await p.place()) === spot).toBe(true);
+  console.log(
+    JSON.stringify({ mobileReconnect: { menuMs: Math.round(menuMs), fieldMs: Math.round(fieldMs) } }),
+  );
   expect(p.errors).toEqual([]);
 });

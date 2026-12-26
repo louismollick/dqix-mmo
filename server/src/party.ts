@@ -94,7 +94,15 @@ export class Party {
     const replacement = present[0];
     if (replacement === undefined) return;
     const status = this.#players.get(0)?.game.party_pending(this.#mask);
-    if (!status) return;
+    if (!status) {
+      // The winning action may already have been submitted. A legacy boss
+      // also needs the host to finish the victory message to release rewards.
+      const recaps = [...this.#players].filter(
+        ([slot, player]) => absent.includes(slot) && player.game.party_recap?.(0),
+      );
+      if (recaps.length) return { recaps };
+      return;
+    }
     const pending = Number(status & 15n);
     if (present.some((slot) => pending & (1 << slot))) return;
     for (const [slot, player] of this.#players) {
@@ -109,10 +117,14 @@ export class Party {
     return this.#suspension(absent) !== undefined;
   }
 
-  /** On explicit request, skip just this turn's missing commands. */
+  /** Skip missing commands or let absent players finish their passive results. */
   suspend(absent: readonly number[]) {
     const decision = this.#suspension(absent);
     if (!decision) return false;
+    if (decision.recaps) {
+      for (const [, player] of decision.recaps) player.game.party_recap?.(1);
+      return true;
+    }
     for (const player of this.#players.values()) player.game.party_suspend(decision.pending, decision.owner);
     return true;
   }

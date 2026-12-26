@@ -23,13 +23,29 @@ async function session(method: "POST" | "DELETE", body?: string) {
 function SignIn({ done, back }: { done: () => void; back: () => void }) {
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const [provider, setProvider] = useState<string | null>();
+  useEffect(() => {
+    const request = new AbortController();
+    void fetch("/api/auth", { signal: request.signal })
+      .then(async (response) => {
+        if (!response.ok) throw new Error();
+        const { provider } = await response.json();
+        if (provider !== null && (typeof provider !== "string" || !provider)) throw new Error();
+        setProvider(provider);
+      })
+      .catch(() => {
+        if (!request.signal.aborted) setError("Couldn’t reach the server.");
+      });
+    return () => request.abort();
+  }, []);
   return (
     <TitleWindow turned={false}>
       <form
         className="win relative grid w-[min(360px,100%)] gap-4 bg-fill-solid! p-6"
         onSubmit={async (e) => {
           e.preventDefault();
-          if (busy) return;
+          if (busy || provider === undefined) return;
+          if (provider) return location.assign("/api/sign-in");
           setBusy(true);
           try {
             const body = String(new FormData(e.currentTarget).get("code"));
@@ -45,16 +61,23 @@ function SignIn({ done, back }: { done: () => void; back: () => void }) {
         }}
       >
         <NameTab>Sign in</NameTab>
-        <label>
-          Preview code
-          <input
-            className="mt-1 block w-full rounded border border-rim bg-black px-2 py-2"
-            name="code"
-            type="password"
-            autoComplete="current-password"
-            required
-          />
-        </label>
+        {provider && (
+          <p className="wrap-anywhere">
+            Continue to <b>{provider}</b> to sign in.
+          </p>
+        )}
+        {provider === null && (
+          <label>
+            Preview code
+            <input
+              className="mt-1 block w-full rounded border border-rim bg-black px-2 py-2"
+              name="code"
+              type="password"
+              autoComplete="current-password"
+              required
+            />
+          </label>
+        )}
         {error && (
           <p role="alert" className="text-ko">
             {error}
@@ -64,8 +87,8 @@ function SignIn({ done, back }: { done: () => void; back: () => void }) {
           <button type="button" disabled={busy} onClick={back}>
             Back
           </button>
-          <button className="text-gold" type="submit" disabled={busy}>
-            Sign in
+          <button className="text-gold" type="submit" disabled={busy || provider === undefined}>
+            {provider ? "Continue" : "Sign in"}
           </button>
         </div>
       </form>

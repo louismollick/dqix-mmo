@@ -7,26 +7,31 @@ import { Decoder, Encoder } from "@dqix/wire/stream";
 import { Geometry } from "../../client/src/render/geometry.ts";
 import { Memory } from "../../client/src/render/memory.ts";
 import { BUTTONS, Console, loadProgram } from "./console.ts";
-import { ghostsFor } from "./ghost.ts";
+import { FieldModels } from "./ghost.ts";
 import { shownBy, takePicture } from "./picture.ts";
 import { crc32, SLOT } from "./save.ts";
 
 const { DQIX_ROM = "", DQIX_PARTY_SAVES = "" } = process.env;
 const withSaves = test.skipIf(!DQIX_ROM || !DQIX_PARTY_SAVES);
 
+function fixture(name: string, changeGear = false) {
+  const save = readFileSync(join(DQIX_PARTY_SAVES, name));
+  // Only change the in-memory copy.
+  if (changeGear)
+    for (const at of [0, SLOT]) {
+      save.writeUInt16LE(16256, at + 490);
+      save.writeUInt16LE(15291, at + 496);
+      save.writeUInt16LE(0xffff, at + 500);
+      save.writeUInt16LE(0xffff, at + 504);
+      save.writeUInt32LE(crc32(save.subarray(at + 136, at + 28644)), at + 132);
+    }
+  return save;
+}
+
 withSaves("a Ghost keeps the moving Hero's gear and projects every vertex into the viewer's camera", () => {
   const program = loadProgram(DQIX_ROM);
   function open(name: string, changeGear = false) {
-    const save = readFileSync(join(DQIX_PARTY_SAVES, name));
-    // The two field fixtures wear the same gear. Change only this copy.
-    if (changeGear)
-      for (const at of [0, SLOT]) {
-        save.writeUInt16LE(16256, at + 490);
-        save.writeUInt16LE(15291, at + 496);
-        save.writeUInt16LE(0xffff, at + 500);
-        save.writeUInt16LE(0xffff, at + 504);
-        save.writeUInt32LE(crc32(save.subarray(at + 136, at + 28644)), at + 132);
-      }
+    const save = fixture(name, changeGear);
     const c = new Console(program, { save, bootTime: 1760000000 });
     for (let i = 0; i < 1500; i++) c.frame({ buttons: i >= 600 && i % 200 < 5 ? BUTTONS.a : 0 });
     return c;
@@ -35,13 +40,13 @@ withSaves("a Ghost keeps the moving Hero's gear and projects every vertex into t
     other = open("f1.sav", true);
   const player = (console: Console, hero = "other") => ({ console, hero });
   const openElsewhere = open("1.sav");
-  expect(ghostsFor(viewer, [player(viewer), player(openElsewhere)])).toEqual([]);
+  expect(new FieldModels().visible(viewer, [player(viewer), player(openElsewhere)])).toEqual([]);
   const encoder = new Encoder(new ArtIndex(program.rom));
   const decoder = new Decoder(new ArtReader(program.rom));
   const view = shownBy(viewer, 1);
   decoder.decode(encoder.encode(view, [], 0));
   function draw() {
-    const sent = ghostsFor(viewer, [player(openElsewhere, "elsewhere"), player(other)]);
+    const sent = new FieldModels().visible(viewer, [player(openElsewhere, "elsewhere"), player(other)]);
     expect(sent.map((g) => g.hero)).toEqual(["other"]);
     const packet = encoder.encode(view, [], 0, sent);
     // Includes the full pose on arrival, but no bulk mesh or texture dump.
@@ -50,7 +55,8 @@ withSaves("a Ghost keeps the moving Hero's gear and projects every vertex into t
     expect(update.memory).toEqual([]);
     // Physical addresses and source spans are private to the encoder.
     expect(sent[0]?.source?.addresses.size).toBeGreaterThan(0);
-    expect(update.ghosts).toEqual(sent.map(({ drawing, lists, textures }) => ({ drawing, lists, textures })));
+    expect(update.ghosts[0]?.lists).toEqual(sent[0]?.lists);
+    expect(update.ghosts[0]?.textures).toEqual(sent[0]?.textures);
     const [ghost] = update.ghosts;
     if (!ghost) throw new Error("Missing field Hero");
     const polygons = new Geometry().run(ghost.drawing, ghost.lists);
@@ -93,7 +99,7 @@ withSaves("a Ghost keeps the moving Hero's gear and projects every vertex into t
     end = other.view.getUint32(span + 4, true);
   const original = source.drawing.subarray(begin, end);
   const native = new Geometry().run(original, source.lists);
-  const [reverse] = ghostsFor(other, [player(viewer)]);
+  const [reverse] = new FieldModels().visible(other, [player(viewer)]);
   if (!reverse) throw new Error("Missing viewer");
   expect(native.vertexCount).not.toBe(new Geometry().run(reverse.drawing, reverse.lists).vertexCount);
   expect(moving.vertexCount).toBe(native.vertexCount);
@@ -108,4 +114,85 @@ withSaves("a Ghost keeps the moving Hero's gear and projects every vertex into t
     worst = Math.max(worst, Math.abs((128 * error) / (native.positions[i + 3] ?? 0)));
   }
   expect(worst).toBeLessThan(0.1);
+});
+
+withSaves("verified local poses match ordinary frames across motion, fallback and fresh streams", () => {
+  const program = loadProgram(DQIX_ROM);
+  function open(changeGear = false) {
+    const save = fixture("t0.sav", changeGear);
+    const c = new Console(program, { save, bootTime: 1760000000, language: 1 });
+    for (let i = 0; i < 2000 && !c.game.party_ready(0); i++) c.frame({ buttons: i % 60 < 4 ? BUTTONS.a : 0 });
+    for (let i = 0; i < 120; i++) c.frame({ buttons: 0 });
+    return c;
+  }
+  const viewer = open();
+  const peers = [
+    { hero: "regular", console: open() },
+    { hero: "changed", console: open(true) },
+  ];
+  const connection = (compact = false) => ({
+    encoder: new Encoder(program.art, undefined, compact),
+    decoder: new Decoder(new ArtReader(program.rom)),
+  });
+  let compact = connection(true),
+    plain = connection();
+  const missing = connection();
+  let eligible = 0,
+    compactModels = 0;
+  let previous: Uint32Array | undefined;
+  const fallbacks: [number, number][] = [];
+  for (let i = 0; i < 145; i++) {
+    if (i === 51) {
+      compact = connection(true);
+      plain = connection();
+    }
+    for (const peer of peers)
+      peer.console.frame({ buttons: i < 35 ? BUTTONS.left : i < 72 ? BUTTONS.right : 0 });
+    viewer.frame({ buttons: i < 20 ? BUTTONS.r : i === 93 ? BUTTONS.x : i === 125 ? BUTTONS.b : 0 });
+    const shown = shownBy(viewer, i + 1);
+    const active = i === 36 ? [] : peers;
+    if (i === 110) expect(shown.scene.overlays).toContain(2);
+    if (i === 140) expect(shown.scene.overlays).not.toContain(2);
+    const models = new FieldModels(program.art).visible(viewer, active);
+    const vanilla = new FieldModels().visible(viewer, active);
+    // Force a conventional model between two successful poses.
+    if (i === 28 && models[0]) delete models[0].pose;
+    const count = i >= 93 && i < 133 ? 0 : active.length;
+    expect(models.map((m) => m.hero)).toEqual(peers.slice(0, count).map((m) => m.hero));
+    eligible += count;
+    const shared = new Map();
+    const message = compact.encoder.encode(shown, [], i, models, shared);
+    const expected = plain.decoder.decode(plain.encoder.encode(shown, [], i, vanilla, shared));
+    if (i < 28) missing.decoder.decode(missing.encoder.encode(shown, [], i));
+    if (i === 28) expect(() => missing.decoder.decode(message)).toThrow("Lost pose history");
+    const actual = compact.decoder.decode(message);
+    expect(actual.frame).toBe(i + 1);
+    expect(actual.drawing).toEqual(expected.drawing);
+    expect(actual.ghosts).toHaveLength(count);
+    expect(expected.ghosts).toHaveLength(count);
+    for (const [slot, { pose, ...ghost }] of actual.ghosts.entries()) {
+      if (pose) compactModels++;
+      else fallbacks.push([i, slot]);
+      expect(Bun.deepEquals(ghost, expected.ghosts[slot]), `tick ${i}, slot ${slot}`).toBe(true);
+    }
+    const [regular, changed] = actual.ghosts;
+    if (i === 0) expect(regular?.lists).not.toEqual(changed?.lists);
+    if (i === 20) {
+      // The viewer turned, the source camera did not.
+      expect(regular?.drawing[22]).not.toBe(models[0]?.drawing[22]);
+      expect(regular?.drawing[22]).toBe(shown.drawing[(shown.scene.hero?.[0] ?? 0) + 22]);
+    }
+    // A one-tick delay must fail even after the viewer stops turning.
+    if (i === 30) expect(previous).not.toEqual(expected.ghosts[0]?.drawing);
+    previous = regular?.drawing;
+  }
+  // Both actors briefly need full commands when we resume sampling after hiding or a menu.
+  expect(fallbacks).toEqual([
+    [28, 0],
+    [37, 0],
+    [37, 1],
+    [133, 0],
+    [133, 1],
+  ]);
+  expect(compactModels).toBe(eligible - 5);
 });

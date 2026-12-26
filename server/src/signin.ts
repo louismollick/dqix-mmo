@@ -1,0 +1,97 @@
+import * as oidc from "openid-client";
+import { type Accounts, SESSION_SECONDS } from "./accounts.ts";
+
+const lifetime = 300;
+const binding = "__Host-login";
+const cookie = (value: string, seconds: number) =>
+  `${binding}=${value}; Path=/; Max-Age=${seconds}; Secure; HttpOnly; SameSite=Lax`;
+
+export function sessionCookie(token: string, seconds: number, secure: boolean) {
+  return `${secure ? "__Host-" : ""}session=${token}; Max-Age=${seconds}; Path=/; HttpOnly; SameSite=Strict${secure ? "; Secure" : ""}`;
+}
+
+export async function identityProvider(env: NodeJS.ProcessEnv) {
+  const { DQIX_ORIGIN: origin, OIDC_ISSUER: issuer, OIDC_CLIENT_ID: id, OIDC_CLIENT_SECRET: secret } = env;
+  if (!origin && !issuer && !id && !secret) return;
+  if (
+    !origin?.startsWith("https://") ||
+    new URL(origin).origin !== origin ||
+    !issuer?.startsWith("https://") ||
+    !id ||
+    !secret
+  )
+    throw new Error("Set a canonical HTTPS DQIX_ORIGIN and all three OIDC settings");
+  const config = await oidc.discovery(new URL(issuer), id, secret);
+  return new SignIn(origin, config);
+}
+
+type Attempt = { expires: number; expectedState: string; expectedNonce: string; pkceCodeVerifier: string };
+
+export class SignIn {
+  readonly #pending = new Map<string, Attempt>();
+  constructor(
+    readonly origin: string,
+    private readonly config: oidc.Configuration,
+  ) {
+    oidc.enableNonRepudiationChecks(config);
+  }
+
+  get provider() {
+    return new URL(this.config.serverMetadata().issuer).host;
+  }
+
+  async respond(url: URL, cookies: Bun.CookieMap, accounts: Accounts) {
+    const headers = new Headers({ "Cache-Control": "no-store", "Referrer-Policy": "no-referrer" });
+    const callback = new URL("/api/callback", this.origin);
+    const key = cookies.get(binding);
+    const attempt = key && this.#pending.get(key);
+    if (key) this.#pending.delete(key);
+    if (url.pathname === "/api/sign-in") {
+      const now = Date.now();
+      for (const [k, item] of this.#pending) if (item.expires <= now) this.#pending.delete(k);
+      if (this.#pending.size >= 1024) return new Response("Try again later", { status: 429, headers });
+      const handle = oidc.randomState();
+      const state = oidc.randomState();
+      const nonce = oidc.randomNonce();
+      const verifier = oidc.randomPKCECodeVerifier();
+      const location = oidc.buildAuthorizationUrl(this.config, {
+        scope: "openid",
+        redirect_uri: callback.href,
+        response_type: "code",
+        state,
+        nonce,
+        code_challenge_method: "S256",
+        code_challenge: await oidc.calculatePKCECodeChallenge(verifier),
+      });
+      this.#pending.set(handle, {
+        expectedState: state,
+        expectedNonce: nonce,
+        pkceCodeVerifier: verifier,
+        expires: now + lifetime * 1000,
+      });
+      headers.set("Location", location.href);
+      headers.set("Set-Cookie", cookie(handle, lifetime));
+      return new Response(null, { status: 303, headers });
+    }
+    headers.set("Set-Cookie", cookie("", 0));
+    if (attempt && attempt.expires > Date.now()) {
+      callback.search = url.search;
+      try {
+        const tokens = await oidc.authorizationCodeGrant(this.config, callback, attempt);
+        const identity = tokens.claims();
+        if (identity?.sub) {
+          const token = accounts.identify(identity.iss, identity.sub);
+          headers.append("Set-Cookie", sessionCookie(token, SESSION_SECONDS, true));
+          headers.set("Location", "/");
+          return new Response(null, { status: 303, headers });
+        }
+      } catch {
+        // Provider errors can contain authorization codes. Keep them out of logs.
+      }
+    }
+    return new Response('Sign-in failed. <a href="/">Return to the game</a>', {
+      status: 400,
+      headers: new Headers([...headers, ["Content-Type", "text/html; charset=utf-8"]]),
+    });
+  }
+}

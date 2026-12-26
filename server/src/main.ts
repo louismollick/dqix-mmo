@@ -1,21 +1,24 @@
-import { mkdirSync, readdirSync } from "node:fs";
+import { mkdirSync, readdirSync, statSync } from "node:fs";
 import { treasureTables } from "@dqix/rom/treasure";
-import { FRAME_MS } from "@dqix/wire/messages";
-import { Encoder } from "@dqix/wire/stream";
+import { DISPLAY_VERSION, FRAME_MS } from "@dqix/wire/messages";
+import { Encoder, type ModelDeltas } from "@dqix/wire/stream";
 import type { ServerWebSocket } from "bun";
-import { Accounts, openDatabase, SESSION_SECONDS } from "./accounts.ts";
+import { Accounts, externalDatabase, openDatabase, SESSION_SECONDS } from "./accounts.ts";
 import { announcement, type MapFirst, readCollection, registry } from "./collection.ts";
 import { type Language, loadProgram, type Program } from "./console.ts";
-import { Game } from "./game.ts";
-import { ghostsFor } from "./ghost.ts";
+import type { Game } from "./game.ts";
+import { FieldModels } from "./ghost.ts";
 import { Controls, parseMessage } from "./input.ts";
 import { Online } from "./online.ts";
 import { shownBy } from "./picture.ts";
+import { previousReleases, type Release, releaseFor } from "./releases.ts";
 import { summarize } from "./save.ts";
 import { restock, shopWeek } from "./shop.ts";
+import { identityProvider, type SignIn, sessionCookie } from "./signin.ts";
 import type { Visit } from "./visit.ts";
 
 type Connection = {
+  compatible: boolean;
   language: Language;
   token: string;
   hero: string;
@@ -26,6 +29,7 @@ type Connection = {
   visit?: Visit;
   skipping?: boolean;
   online?: boolean;
+  retired?: boolean;
   roster?: string;
   lastSocial: number;
   credit: number;
@@ -41,7 +45,7 @@ const cookie = (token: string, maxAge: number, secure: boolean) =>
   new Response(null, {
     status: 204,
     headers: {
-      "Set-Cookie": `session=${token}; Max-Age=${maxAge}; Path=/; HttpOnly; SameSite=Strict${secure ? "; Secure" : ""}`,
+      "Set-Cookie": sessionCookie(token, maxAge, secure),
     },
   });
 
@@ -49,14 +53,40 @@ const cookie = (token: string, maxAge: number, secure: boolean) =>
 export function start(
   program: Program,
   accounts: Accounts,
-  options: { port: number; site: string; dictionaries?: string; illustration?: string; origin?: string },
+  options: {
+    port: number;
+    site: string;
+    dictionaries?: string;
+    illustration?: string;
+    origin?: string;
+    previous?: ReadonlyMap<string, Release>;
+    login?: SignIn;
+    seats?: number;
+    metrics?: boolean;
+  },
 ) {
-  const { site } = options;
+  const { site, login } = options;
+  if (options.origin !== login?.origin) throw new Error("Authentication origin mismatch");
+  if (externalDatabase(accounts.db) !== !!login) throw new Error("Wrong sign-in mode for database");
+  const versions = accounts.db
+    .query<{ version: string }, []>(
+      "SELECT DISTINCT version FROM games JOIN heroes ON hero=id WHERE deleted IS NULL",
+    )
+    .all();
+  for (const { version } of versions) {
+    if (version !== program.version && options.previous?.get(version)?.program.version !== version)
+      throw new Error(`Missing previous game build ${version}`);
+  }
   const art = program.art;
   const tables = treasureTables(program.rom);
   const sockets = new Map<string, Socket>();
   let innPhase = 0;
-  const online = new Online(sockets, accounts);
+  const online = new Online(sockets, accounts, options.seats);
+  let ticks = 0,
+    missingArt = 0,
+    stopped = 0;
+  let lastReport = performance.now();
+  let lastTick = lastReport;
   const files = new Map([["/", `${site}/index.html`]]);
   if (options.illustration) files.set("/landing/party.jpg", options.illustration);
   for (const entry of readdirSync(`${site}/assets`, { withFileTypes: true }))
@@ -83,13 +113,28 @@ export function start(
           return new Response(Bun.file(file), {
             headers: { "X-Content-Type-Options": "nosniff", "X-Robots-Tag": "noindex" },
           });
+        if (path === "/healthz") {
+          if (performance.now() - lastTick > 2000) return error(503, "Game loop stalled");
+          try {
+            accounts.db.query("SELECT 1 FROM games LIMIT 1").get();
+            return new Response(null, { status: 204 });
+          } catch {
+            return error(503, "Storage unavailable");
+          }
+        }
+        if (path === "/api/auth") return json({ provider: login?.provider ?? null });
+        if (login && (path === "/api/sign-in" || path === "/api/callback"))
+          return login.respond(url, new Bun.CookieMap(request.headers.get("cookie") ?? ""), accounts);
         if (path === "/api/online") return json({ count: sockets.size });
       }
       if ((request.method !== "GET" || path === "/game") && request.headers.get("origin") !== origin)
         return error(403, "Wrong origin");
-      const token = new Bun.CookieMap(request.headers.get("cookie") ?? "").get("session") ?? "";
       const secure = origin.startsWith("https:");
+      const token =
+        new Bun.CookieMap(request.headers.get("cookie") ?? "").get(secure ? "__Host-session" : "session") ??
+        "";
       if (path === "/api/session" && request.method === "POST") {
+        if (login) return error(403, "Preview codes are disabled");
         const key = accounts.signIn((await request.text()).trim());
         return key ? cookie(key, SESSION_SECONDS, secure) : error(401, "Invalid sign-in code");
       }
@@ -134,18 +179,26 @@ export function start(
       const row = accounts.hero(account, hero);
       if (!row) return error(404, "Hero not found");
       if (path === "/game" && request.method === "GET") {
-        if (!online.admits(hero)) return error(503, "Server full");
+        const compatible = url.searchParams.get("display") === DISPLAY_VERSION;
+        if (compatible && !online.admits(hero)) return error(503, "Server full");
         if (request.headers.get("upgrade")?.toLowerCase() !== "websocket")
           return error(400, "Expected WebSocket");
         const language = Number(url.searchParams.get("language") ?? 1);
         if (language !== 1 && language !== 2 && language !== 3 && language !== 4 && language !== 5)
           return error(400, "Unknown language");
         const data: Connection = {
+          compatible,
           language,
           token,
           hero,
           controls: new Controls(),
-          encoder: new Encoder(art),
+          encoder: new Encoder(
+            art,
+            () => {
+              missingArt++;
+            },
+            url.searchParams.get("poses") === "1",
+          ),
           innTick: innPhase,
           listen: true,
           lastMessage: Date.now(),
@@ -189,6 +242,9 @@ export function start(
         const account = accounts.authenticate(token);
         const row = account && accounts.hero(account, hero);
         if (!row) return socket.close(4001, "Sign in to play");
+        // A failed HTTP upgrade looks like a dropped connection to the old
+        // page. Give it a terminal close reason before it takes over a Hero.
+        if (!socket.data.compatible) return socket.close(4003, "Refresh the page to update the game");
         const old = sockets.get(hero);
         if (!online.admits(hero)) return socket.close(4003, "Server full");
         sockets.set(hero, socket);
@@ -196,14 +252,24 @@ export function start(
         old?.close(4002, "Opened on another device");
         const active = () => sockets.get(hero) === socket;
         try {
+          const release = releaseFor(accounts.db, hero, program, options.previous);
+          socket.data.retired = release.program !== program;
           if (old?.data.game) {
             socket.data.game = old.data.game;
             if (old.data.visit) socket.data.visit = old.data.visit;
           } else {
-            const member = await online.resume(socket, program);
+            const member = await online.resume(socket, release.program, release.Visit);
             if (!active()) return;
             socket.data.game =
-              member ?? (await Game.open(accounts.db, program, hero, row.save, socket.data.language, active));
+              member ??
+              (await release.Game.open(
+                accounts.db,
+                release.program,
+                hero,
+                row.save,
+                socket.data.language,
+                active,
+              ));
           }
           if (!active()) return;
           const background = socket.data.game.background();
@@ -309,6 +375,7 @@ export function start(
         }
         firsts.push(...group.advance(inputs));
       } catch (e) {
+        stopped += games.length;
         online.stop(games, e);
       }
     }
@@ -322,6 +389,7 @@ export function start(
         const news = game.advance(controls.advance(), guests);
         if (news) firsts.push(...news);
       } catch (e) {
+        stopped++;
         online.stop([game], e);
       }
     }
@@ -331,6 +399,9 @@ export function start(
       if (event) online.announce(first.hero, event);
     }
     // Take all pictures after movement so both sides see the same tick.
+    const basic = new FieldModels();
+    const animated = new FieldModels(art);
+    const deltas: ModelDeltas = new Map();
     for (const socket of ready) {
       const data = socket.data;
       const { game, controls } = data;
@@ -340,17 +411,20 @@ export function start(
         const shown = shownBy(game.console, game.frame);
         const stage = !data.visit && game.skippable;
         if (stage) shown.scene.skip = stage;
-        const ghosts = data.online ? ghostsFor(game.console, otherWorlds(socket)) : [];
+        const models = data.encoder.compact ? animated : basic;
+        const ghosts = data.online ? models.visible(game.console, otherWorlds(socket)) : [];
         if (ghosts.length) shown.scene.ghosts = ghosts.map((g) => g.hero);
         const packet = data.encoder.encode(
           shown,
           data.listen ? [{ type: "state", state: sound.state.driver }] : sound.messages,
           controls.number,
           ghosts,
+          deltas,
         );
         data.listen = false;
         if (socket.send(packet, true) === 0) throw new Error("Dropped frame");
       } catch (e) {
+        stopped++;
         online.stop([game], e);
       }
     }
@@ -363,6 +437,25 @@ export function start(
   function tick() {
     try {
       advance();
+      ticks++;
+      lastTick = performance.now();
+      if (options.metrics && lastTick - lastReport >= 30000) {
+        const path = accounts.db.filename;
+        const size = (name: string) => statSync(name, { throwIfNoEntry: false })?.size ?? 0;
+        console.log(
+          JSON.stringify({
+            online: sockets.size,
+            ticksPerSecond: Math.round((ticks * 10000) / (lastTick - lastReport)) / 10,
+            rss: process.memoryUsage.rss(),
+            database: size(path),
+            wal: size(`${path}-wal`),
+            missingArt,
+            stopped,
+          }),
+        );
+        lastReport = lastTick;
+        ticks = missingArt = stopped = 0;
+      }
     } catch (e) {
       console.error(e);
     }
@@ -382,14 +475,21 @@ export function start(
 if (import.meta.main) {
   const env = process.env;
   mkdirSync("local", { recursive: true, mode: 0o700 });
-  const accounts = new Accounts(openDatabase(env.DQIX_DB ?? "local/preview.sqlite"));
+  if (env.DQIX_ORIGIN && !env.DQIX_DB) throw new Error("Set DQIX_DB to a dedicated external database");
+  const login = await identityProvider(env);
+  const accounts = new Accounts(
+    openDatabase(env.DQIX_DB ?? "local/preview.sqlite", login ? "external" : "live"),
+  );
   const program = loadProgram(env.DQIX_ROM ?? "rom/dqix.nds");
   const server = start(program, accounts, {
+    previous: await previousReleases(env.DQIX_ROM ?? "rom/dqix.nds"),
     port: Number(env.PORT ?? 8080),
+    seats: Number(env.DQIX_SEATS ?? 8),
+    metrics: env.DQIX_METRICS === "1",
     site: env.DQIX_SITE ?? "client/dist",
     ...(env.DQIX_DICTIONARIES && { dictionaries: env.DQIX_DICTIONARIES }),
     ...(env.DQIX_ILLUSTRATION && { illustration: env.DQIX_ILLUSTRATION }),
-    ...(env.DQIX_ORIGIN && { origin: env.DQIX_ORIGIN }),
+    ...(login && { origin: login.origin, login }),
   });
   console.log(server.url.href);
 }

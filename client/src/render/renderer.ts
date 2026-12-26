@@ -34,6 +34,7 @@ import { Movies } from "./movies.ts";
 import { nameplate } from "./portrait.ts";
 import { type Cut, fit, Presenter } from "./present.ts";
 import { backgroundCrop, classic, extraWidth, stylus } from "./screens.ts";
+import { findFlatParts } from "./windows.ts";
 import { World } from "./world.ts";
 
 export type Options = {
@@ -55,6 +56,8 @@ export class Renderer {
   readonly memory = new Memory();
   readonly world: World;
   readonly geometry = new Geometry();
+  private turnGeometry?: Geometry;
+  private showing = this.geometry;
   /** The layout now: where the screens are on the canvas. */
   plan: Plan | undefined;
   /** How many pixels are drawn for each of the DS's. */
@@ -175,6 +178,7 @@ export class Renderer {
     ghosts = [],
     guests = [],
   }: Omit<Picture, "memory"> & { ghosts?: readonly Ghost[]; guests?: readonly Ghost[] }) {
+    this.showing = this.geometry;
     this.ink?.language(scene);
     if (this.world.showGuests(guests)) this.worldKey = "";
     while (this.ghosts.length > ghosts.length) {
@@ -210,8 +214,20 @@ export class Renderer {
     );
   }
 
-  /** Draws the picture on the canvas. */
-  draw(present = true) {
+  /** Keep replayed field commands out of the game's persistent matrix state. */
+  previewTurn({ drawing, lists }: Pick<Picture, "drawing" | "lists">) {
+    this.turnGeometry ??= new Geometry();
+    this.turnGeometry.run(drawing, lists);
+    this.showing = this.turnGeometry;
+  }
+
+  get fieldPicture() {
+    if (this.fieldMenu && this.shown.main === this.main.picture) this.main.findLetters(!!this.ink?.book);
+    return this.shown.main;
+  }
+
+  /** Draws the picture on the canvas. A local menu never becomes a held background. */
+  draw(present = true, preview?: FlatPicture) {
     const { gl, canvas } = this;
     if (!this.plan || gl.isContextLost() || !canvas.width || !canvas.height) return;
     const plan =
@@ -229,13 +245,17 @@ export class Renderer {
 
     let main: Screen | undefined;
     if (uses("main") || plan.keepsWorld) {
-      const picture = this.shown.main;
+      const picture = preview ?? this.shown.main;
       if (picture === this.main.picture) this.main.findLetters(!!this.ink?.book);
-      if (picture.hasWorld) this.drawWorld(plan);
-      const moves = plan.movesWindows && picture.hasWorld ? plan.flat.moves : undefined;
+      if (picture.hasWorld)
+        this.drawWorld(plan, preview && !this.fieldMenu ? plan.world.menuButton : undefined);
+      const moves =
+        plan.movesWindows && picture.hasWorld
+          ? (preview ? findFlatParts(preview, plan.world) : plan.flat).moves
+          : undefined;
       const view = { scale, side: plan.side, isNarrow: plan.isNarrow, moves };
       main = this.mainScreen.compose(picture, this.world.texture, view);
-      if (plan.keepsWorld) this.keep(main);
+      if (plan.keepsWorld && !preview) this.keep(main);
     }
     if (!present) return;
     if (uses("second") && this.shown.second === this.second.picture)
@@ -260,17 +280,17 @@ export class Renderer {
   }
 
   /** Draws the 3D, unless nothing it is made of changed. */
-  private drawWorld(plan: Plan) {
-    const { memory, geometry, scale } = this;
-    const { polygons } = geometry;
+  private drawWorld(plan: Plan, hiddenButton?: number) {
+    const { memory, showing, scale } = this;
+    const { polygons } = showing;
     const at = Math.max(memory.banks.changedAt(0, memory.banks.size), memory.tables.changedAt(0, 0x90));
     const control = memory.main.registers.halves[0x60 >> 1];
-    const key = `${polygons.version} ${scale} ${plan.side} ${plan.movesWindows} ${control}`;
+    const key = `${showing === this.geometry} ${polygons.version} ${scale} ${plan.side} ${plan.movesWindows} ${control} ${hiddenButton}`;
     if (key === this.worldKey && at <= this.worldAt) return;
     this.worldKey = key;
     this.worldAt = memory.now;
     const moves = plan.movesWindows ? plan.world.moves : undefined;
-    this.world.draw(polygons, { scale, side: plan.side, moves }, this.ghosts);
+    this.world.draw(polygons, { scale, side: plan.side, moves, hiddenButton }, this.ghosts);
   }
 
   /**

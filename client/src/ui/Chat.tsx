@@ -274,7 +274,7 @@ export function Chat({ hero, send, subscribe, compact, asking, hud, cardRef }: P
         send({ type: "continue", turn });
       }}
     >
-      Continue this turn without offline Heroes
+      Continue without offline Heroes
     </button>
   );
 

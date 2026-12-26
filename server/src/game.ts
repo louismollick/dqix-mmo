@@ -24,6 +24,10 @@ export function readSnapshot(db: Database, hero: string) {
   return Bun.zstdDecompressSync(snapshot.state);
 }
 
+// A solo session may have been opened before this Hero joined a Visit.
+// Frame alone cannot detect that change. Match the seat in the write itself.
+const ownership = "hero=? AND frame=? AND (SELECT host FROM seats WHERE hero=games.hero) IS ?";
+
 type Change = { frame: number; pressed: string };
 
 /** Advance the title's first choice. Stop before any input can edit the Hero. */
@@ -46,6 +50,7 @@ async function boot(game: Console, pause: () => Promise<void>) {
 export class Game {
   frame = 0;
   #profile = "";
+  readonly #phase: number;
   title: TitleId | null;
   #pressed = JSON.stringify({ buttons: 0 });
   #save: Uint8Array | null;
@@ -56,6 +61,10 @@ export class Game {
     readonly hero: string,
     save: Uint8Array | null,
   ) {
+    // Heroes started together would otherwise all compress their snapshots
+    // and export their Quick Saves during the same tick. The ID is stable
+    // across reconnects and independent of the game's random state.
+    this.#phase = Number.parseInt(hero.slice(0, 6), 16) || 0;
     this.#save = save;
     this.title = (save && readCollection(save)?.titles[0]) ?? null;
   }
@@ -181,11 +190,11 @@ export class Game {
     this.db.query("DELETE FROM inputs WHERE hero=?").run(this.hero);
   }
 
-  checkpoint(state = this.console.state()) {
+  checkpoint(state = this.console.state(), host: string | null = null) {
     this.db.transaction(() => {
       const result = this.db
-        .query("UPDATE games SET checkpoint=frame,held=? WHERE hero=? AND frame=?")
-        .run(this.#pressed, this.hero, this.frame);
+        .query(`UPDATE games SET checkpoint=frame,held=? WHERE ${ownership}`)
+        .run(this.#pressed, this.hero, this.frame, host);
       if (!result.changes) throw new Error("stale checkpoint");
       this.#snapshot(state);
     })();
@@ -216,8 +225,8 @@ export class Game {
     const held = JSON.stringify({ buttons: 0 });
     this.db.transaction(() => {
       const row = this.db
-        .query("UPDATE games SET frame=frame+1, checkpoint=frame+1, held=? WHERE hero=? AND frame=?")
-        .run(held, this.hero, frame);
+        .query(`UPDATE games SET frame=frame+1, checkpoint=frame+1, held=? WHERE ${ownership}`)
+        .run(held, this.hero, frame, null);
       if (!row.changes) throw new Error("stale scene");
       this.#snapshot(state);
     })();
@@ -251,7 +260,9 @@ export class Game {
       const firsts = this.record(input, before) ?? this.#autosave();
       if (added) this.db.query("INSERT INTO canvassed VALUES (?,?)").run(this.hero, added);
       // Guest cards come from other games and cannot be replayed from keys.
-      if (added || this.frame % 3600 === 0) this.checkpoint();
+      // Take the first periodic snapshot 15–55 seconds into play, away
+      // from boot and the first minute's export. Keep the 3600-tick period.
+      if (added || this.frame % 3600 === 900 + (this.#phase % 2400)) this.checkpoint();
       return firsts;
     })();
   }
@@ -259,7 +270,7 @@ export class Game {
   // Only solo play comes through advance(). Retry once a second when due,
   // even if the player closed the tab or spent the last minute in a battle.
   #autosave() {
-    if (this.frame % 60) return;
+    if (this.frame < 60 || this.frame % 60 !== this.#phase % 60) return;
     if (this.#save) {
       const last = this.db
         .query<{ frame: number }, [string]>("SELECT frame FROM portable WHERE hero=?")
@@ -307,7 +318,11 @@ export class Game {
     return place >= 50101 && place <= 50523 && !!(view.getUint16(0x04000000, true) & 0x800);
   }
 
-  record(input: Input, { overlay, writes, page }: ReturnType<Game["beforeFrame"]>) {
+  record(
+    input: Input,
+    { overlay, writes, page }: ReturnType<Game["beforeFrame"]>,
+    host: string | null = null,
+  ) {
     this.frame++;
     const pressed = JSON.stringify(input);
     const save = this.console.save;
@@ -321,8 +336,8 @@ export class Game {
         Buffer.compare(save.subarray(16, 28644), save.subarray(SLOT + 16, SLOT + 28644)) === 0);
 
     const result = this.db
-      .query("UPDATE games SET frame=? WHERE hero=? AND frame=?")
-      .run(this.frame, this.hero, this.frame - 1);
+      .query(`UPDATE games SET frame=? WHERE ${ownership}`)
+      .run(this.frame, this.hero, this.frame - 1, host);
     if (!result.changes) throw new Error("stale game");
     if (pressed !== this.#pressed)
       this.db.query("INSERT INTO inputs VALUES (?,?,?)").run(this.hero, this.frame, pressed);

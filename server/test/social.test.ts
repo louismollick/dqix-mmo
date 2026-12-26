@@ -3,10 +3,11 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { ArtReader } from "@dqix/wire/art";
+import { DISPLAY_VERSION } from "@dqix/wire/messages";
 import type { SocialAction, SocialEvent } from "@dqix/wire/social";
 import { Decoder } from "@dqix/wire/stream";
 import { Accounts, openDatabase } from "../src/accounts.ts";
-import { loadProgram } from "../src/console.ts";
+import { loadProgram, type Program } from "../src/console.ts";
 import { Game } from "../src/game.ts";
 import { parseMessage } from "../src/input.ts";
 import { start } from "../src/main.ts";
@@ -24,6 +25,178 @@ test("chat bounds and recipients cannot be forged", () => {
 });
 
 const { DQIX_ROM = "", DQIX_PARTY_SAVES = "" } = process.env;
+function clients(p: Program, accounts: Accounts, origin: string) {
+  async function provision(name: string) {
+    const save = readFileSync(join(DQIX_PARTY_SAVES, `${name}.sav`));
+    const { id, code } = accounts.provision(save);
+    const hero = accounts.list(id)[0]?.id;
+    if (!hero) throw new Error("Missing Hero");
+    const game = await Game.open(accounts.db, p, hero, save);
+    for (let i = 0; i < 2000 && !game.console.game.party_ready(0); i++)
+      game.advance({ buttons: i % 60 < 4 ? 1 : 0 });
+    expect(game.console.game.party_ready(0)).toBe(1);
+    game.checkpoint();
+    return { hero, cookie: `session=${accounts.signIn(code)}` };
+  }
+  function connect({ hero, cookie }: { hero: string; cookie: string }, compact = false) {
+    const socket = new WebSocket(
+      `${origin.replace("http", "ws")}/game?hero=${hero}&display=${DISPLAY_VERSION}${compact ? "&poses=1" : ""}`,
+      {
+        headers: { origin, cookie },
+      },
+    );
+    socket.binaryType = "arraybuffer";
+    const events: SocialEvent[] = [];
+    const send = (m: SocialAction) => socket.send(JSON.stringify(m));
+    socket.onopen = () => send({ type: "online" });
+    const views: { frame: number; models: number; ids: string[]; pose: boolean }[] = [];
+    const decoder = new Decoder(new ArtReader(p.rom));
+    socket.onmessage = ({ data }) => {
+      if (typeof data === "string") events.push(JSON.parse(data));
+      else {
+        const picture = decoder.decode(new Uint8Array(data));
+        views.push({
+          frame: picture.frame,
+          models: picture.ghosts.length,
+          ids: picture.scene.ghosts ?? [],
+          pose: !!picture.ghosts[0]?.pose,
+        });
+      }
+    };
+    const closed = new Promise<void>((resolve) => {
+      socket.onclose = () => resolve();
+    });
+    const wait = async (check: (e: SocialEvent) => boolean) => {
+      for (let i = 0; i < 300; i++) {
+        const match = events.findIndex(check);
+        if (match >= 0) return events.splice(match, 1)[0];
+        await Bun.sleep(20);
+      }
+      throw new Error(`Expected event, got ${JSON.stringify(events)}`);
+    };
+    return {
+      views,
+      closed,
+      get frame() {
+        return views.at(-1)?.frame ?? 0;
+      },
+      async expectGhosts(count: number) {
+        const start = views.length;
+        for (let i = 0; i < 120; i++) {
+          if (views.length > start && views.at(-1)?.models === count) return;
+          await Bun.sleep(20);
+        }
+        expect(views.slice(start).map((v) => v.models)).toContain(count);
+      },
+      events,
+      send,
+      wait,
+      close: () => {
+        socket.close();
+        return closed;
+      },
+    };
+  }
+  return { connect, provision };
+}
+
+test.skipIf(!DQIX_ROM || !DQIX_PARTY_SAVES)(
+  "privacy and blocking remove both Heroes from every plain and compact view through reconnect",
+  async () => {
+    const site = mkdtempSync(join(tmpdir(), "visibility-"));
+    mkdirSync(join(site, "assets"));
+    const p = loadProgram(DQIX_ROM);
+    const db = openDatabase(join(site, "db"));
+    const accounts = new Accounts(db);
+    const server = start(p, accounts, { port: 0, site });
+    const { connect, provision } = clients(p, accounts, server.url.origin);
+    try {
+      const first = await provision("f0"),
+        second = await provision("f2");
+      // Tag committed ticks, not delivery time. An old picture can still be queued
+      // when the setting changes. Only these two accounts exist in this database.
+      db.exec(`CREATE TEMP TABLE hidden(hero, frame, PRIMARY KEY(hero,frame));
+        CREATE TEMP TRIGGER mark_hidden AFTER UPDATE OF frame ON games
+        WHEN EXISTS (SELECT 1 FROM privacy WHERE audience='nobody')
+          OR EXISTS (SELECT 1 FROM protections WHERE mode='block')
+        BEGIN INSERT INTO hidden VALUES (NEW.hero, NEW.frame); END;`);
+      const hidden = db.query<{ frame: number }, [string]>(
+        "SELECT frame FROM hidden WHERE hero=? ORDER BY frame",
+      );
+      for (const [left, right] of [
+        [false, false],
+        [true, true],
+        [true, false],
+      ] as const) {
+        const pair = () => [connect(first, left), connect(second, right)] as const;
+        const visible = async (sockets: ReturnType<typeof pair>) => {
+          await Promise.all(
+            sockets.map(async (s, i) => {
+              const peer = i ? first : second;
+              await s.wait((e) => e.type === "roster" && e.nearby.some((x) => x.id === peer.hero));
+              await s.expectGhosts(1);
+              expect(s.views.at(-1)?.ids).toEqual([peer.hero]);
+              expect(s.views.at(-1)?.pose).toBe(i ? right : left);
+            }),
+          );
+        };
+        let playing = pair();
+        await visible(playing);
+        for (const block of [false, true]) {
+          const change = (hide: boolean): SocialAction =>
+            block
+              ? { type: "protect", id: second.hero, mode: hide ? "block" : "allow" }
+              : { type: "privacy", audience: hide ? "nobody" : "everyone" };
+          db.exec("DELETE FROM hidden");
+          for (const s of playing) s.events.length = 0;
+          playing[0].send(change(true));
+          const disappeared = async (sockets: ReturnType<typeof pair>) => {
+            await Promise.all(
+              sockets.map(async (s, i) => {
+                const roster = await s.wait((e) => e.type === "roster");
+                if (roster?.type !== "roster") throw new Error("Missing roster");
+                // The person who blocked must still have their own unblock control.
+                const { protections, ...publicRoster } = roster;
+                expect(protections.map((x) => x.id)).toEqual(block && !i ? [second.hero] : []);
+                expect(roster.nearby).toEqual([]);
+                expect(JSON.stringify(publicRoster)).not.toContain(i ? first.hero : second.hero);
+                await s.expectGhosts(0);
+              }),
+            );
+          };
+          await disappeared(playing);
+          // Let the server close the old sockets so queued frames drain before the close.
+          const fresh = pair();
+          await Promise.all(playing.map((s) => s.closed));
+          await disappeared(fresh);
+          fresh[0].send(change(false));
+          await visible(fresh);
+          for (const i of [0, 1] as const) {
+            const ticks = new Set(hidden.all(i ? second.hero : first.hero).map((row) => row.frame));
+            const received: number[] = [];
+            for (const s of [playing[i], fresh[i]]) {
+              const restricted = s.views.filter((v) => !v.frame || ticks.has(v.frame));
+              expect(restricted.some((v) => v.frame > 0)).toBe(true);
+              expect(restricted.filter((v) => v.models || v.ids.length)).toEqual([]);
+              received.push(...restricted.map((v) => v.frame).filter(Boolean));
+              // Only the removal and restoration rosters consumed above are expected.
+              expect(s.events.filter((e) => e.type === "roster")).toEqual([]);
+            }
+            expect(received).toEqual([...ticks]);
+          }
+          playing = fresh;
+        }
+        await Promise.all(playing.map((s) => s.close()));
+      }
+    } finally {
+      await server.stop();
+      db.close();
+      rmSync(site, { recursive: true });
+    }
+  },
+  35000,
+);
+
 test.skipIf(!DQIX_ROM || !DQIX_PARTY_SAVES)(
   "chat, invitations, a Visit across socket loss and server restart, and inn privacy",
   async () => {
@@ -35,69 +208,7 @@ test.skipIf(!DQIX_ROM || !DQIX_PARTY_SAVES)(
     let accounts = new Accounts(db);
     const serve = () => start(p, accounts, { port: 0, site: root, dictionaries: root });
     let server = serve();
-    async function provision(name: string) {
-      const save = readFileSync(join(DQIX_PARTY_SAVES, `${name}.sav`));
-      const { id, code } = accounts.provision(save);
-      const hero = accounts.list(id)[0]?.id;
-      if (!hero) throw new Error("Missing Hero");
-      const game = await Game.open(db, p, hero, save);
-      for (let i = 0; i < 2000 && !game.console.game.party_ready(0); i++)
-        game.advance({ buttons: i % 60 < 4 ? 1 : 0 });
-      expect(game.console.game.party_ready(0)).toBe(1);
-      game.checkpoint();
-      return { hero, cookie: `session=${accounts.signIn(code)}` };
-    }
-    function connect({ hero, cookie }: { hero: string; cookie: string }) {
-      const origin = server.url.origin;
-      const socket = new WebSocket(`${origin.replace("http", "ws")}/game?hero=${hero}`, {
-        headers: { origin, cookie },
-      });
-      socket.binaryType = "arraybuffer";
-      const events: SocialEvent[] = [];
-      const send = (m: SocialAction) => socket.send(JSON.stringify(m));
-      socket.onopen = () => send({ type: "online" });
-      const frames: number[] = [];
-      const ghosts: number[] = [];
-      const decoder = new Decoder(new ArtReader(p.rom));
-      socket.onmessage = ({ data }) => {
-        if (typeof data === "string") events.push(JSON.parse(data));
-        else {
-          const picture = decoder.decode(new Uint8Array(data));
-          frames.push(picture.frame);
-          ghosts.push(picture.ghosts.length);
-        }
-      };
-      const closed = new Promise<void>((resolve) => {
-        socket.onclose = () => resolve();
-      });
-      const wait = async (check: (e: SocialEvent) => boolean) => {
-        for (let i = 0; i < 300; i++) {
-          const match = events.findIndex(check);
-          if (match >= 0) return events.splice(match, 1)[0];
-          await Bun.sleep(20);
-        }
-        throw new Error(`Expected event, got ${JSON.stringify(events)}`);
-      };
-      return {
-        frames,
-        ghosts,
-        async expectGhosts(count: number) {
-          const start = ghosts.length;
-          for (let i = 0; i < 120; i++) {
-            if (ghosts.length > start && ghosts.at(-1) === count) return;
-            await Bun.sleep(20);
-          }
-          expect(ghosts.slice(start)).toContain(count);
-        },
-        events,
-        send,
-        wait,
-        close: () => {
-          socket.close();
-          return closed;
-        },
-      };
-    }
+    let { connect, provision } = clients(p, accounts, server.url.origin);
     try {
       const host = await provision("f0"),
         guest = await provision("1"),
@@ -172,10 +283,10 @@ test.skipIf(!DQIX_ROM || !DQIX_PARTY_SAVES)(
         ).status,
       ).toBe(409);
       await c.close();
-      const before = b.frames.at(-1) ?? 0;
+      const before = b.frame;
       a = connect(host);
       await b.wait(together);
-      expect(b.frames.at(-1)).toBeGreaterThan(before);
+      expect(b.frame).toBeGreaterThan(before);
       await Promise.all([a.close(), b.close()]);
       await server.stop();
       db.close();
@@ -186,17 +297,18 @@ test.skipIf(!DQIX_ROM || !DQIX_PARTY_SAVES)(
       const startA = frame(host.hero),
         startB = frame(guest.hero);
       server = serve();
+      ({ connect, provision } = clients(p, accounts, server.url.origin));
       b = connect(guest);
       a = connect(host);
       const [after] = await Promise.all([a.wait(together), b.wait(together)]);
       if (after?.type !== "roster") throw new Error("No Visit");
       expect(after.room).not.toBe(party.room);
-      expect(Math.min((a.frames[0] ?? 0) - startA, (b.frames[0] ?? 0) - startB)).toEqual(1);
+      expect(Math.min((a.views[0]?.frame ?? 0) - startA, (b.views[0]?.frame ?? 0) - startB)).toEqual(1);
       await b.wait((e) => e.type === "roster" && e.nearby.some((m) => m.id === host.hero));
-      for (let i = 0; i < 300 && (b.frames.at(-1) ?? 0) < startB + 230; i++) await Bun.sleep(25);
+      for (let i = 0; i < 300 && b.frame < startB + 230; i++) await Bun.sleep(25);
       // Two Heroes in one Visit already see each other through the game.
-      expect(a.ghosts.every((count) => count === 0)).toBe(true);
-      expect(b.ghosts.every((count) => count === 0)).toBe(true);
+      expect(a.views.every((v) => v.models === 0)).toBe(true);
+      expect(b.views.every((v) => v.models === 0)).toBe(true);
       b.send({ type: "leave" });
       b.send({ type: "chat", room: after.room, text: "late private message" });
       await b.wait((e) => e.type === "notice" && e.text.includes("wasn’t sent"));
@@ -219,9 +331,9 @@ test.skipIf(!DQIX_ROM || !DQIX_PARTY_SAVES)(
       await f.wait((e) => e.type === "roster");
       const exchanged = () => db.query("SELECT hero FROM canvassed").all().length;
       const secondOfPlay = async () => {
-        const goal = (f.frames.at(-1) ?? 0) + 65;
-        for (let i = 0; i < 200 && (f.frames.at(-1) ?? 0) < goal; i++) await Bun.sleep(25);
-        expect(f.frames.at(-1) ?? 0).toBeGreaterThanOrEqual(goal);
+        const goal = f.frame + 65;
+        for (let i = 0; i < 200 && f.frame < goal; i++) await Bun.sleep(25);
+        expect(f.frame).toBeGreaterThanOrEqual(goal);
       };
       await secondOfPlay();
       expect(exchanged()).toBe(0);

@@ -35,9 +35,15 @@ struct Struct_ov023_021f1234_5 {
     char unknown_0_[0x18];
     void* pSpriteSet_18_;
     short spriteID_1c_;
-    char unknown1_1e_[0x65c - 0x1e];
+    char unknown1_1e_[0x63c - 0x1e];
+    unsigned char state_63c_;
+    char unknown_63d_[0x65c - 0x63d];
 
     int cursorIndex_65c_;
+    char unknown_660_[4];
+    unsigned char confirmed_664_;
+    char unknown_665_[3];
+    int totalPoints_668_, remainingPoints_66c_;
 };
 
 struct Struct_ov023_021f1234 {
@@ -125,6 +131,18 @@ void QueuePartyMemberStatusPacket_ov017_021c9e00(int memberIndex, int updateDeat
 void QueueLearnedSkillEntriesPacket_ov017_021cd0d8(int memberIndex, unsigned short* learnedSkillEntryIds, int learnedSkillEntryCount);
 }
 
+extern bool SuspendedBattleRecap();
+
+bool CanDeferSkillPoints(void* scene) {
+    auto* windows = ((Struct_ov023_021f1234_3*)scene)->pAllocationWindows_5574_;
+    if (!windows) return true;
+    // Only close an untouched list. Preserve edits and confirmation prompts.
+    int state = _ZZ21inline_ov023_021f4c04vE1s->state_0_;
+    if (state == 100) return true; // First-time explanation, before any input
+    return state == 5 && windows->state_63c_ == 1 &&
+        !windows->confirmed_664_ && windows->totalPoints_668_ == windows->remainingPoints_66c_;
+}
+
 // USA: UpdateBattleEndSkillPointAllocationPhase_ov023_021f1234
 extern "C" ARM int UpdateBattleEndSkillPointAllocationPhase_ov023_021f1234(Struct_ov023_021f1234_3* battleScene)
 {
@@ -138,6 +156,8 @@ extern "C" ARM int UpdateBattleEndSkillPointAllocationPhase_ov023_021f1234(Struc
     int isInParty = IsInParty_02086ef0((Party_02048150*)GetParty_02010828(gameState), memberIndex);
     if (battleScene->pAllocationWindows_5574_ == NULL)
     {
+        // The game already awarded these points. Leave them unallocated.
+        if (SuspendedBattleRecap()) return 7;
         if (battleScene->pResultPanel_5588_ != NULL)
         {
             func_ov023_021f1818(battleScene->battleUI_3760_, 1);
@@ -230,6 +250,7 @@ extern "C" ARM int UpdateBattleEndSkillPointAllocationPhase_ov023_021f1234(Struc
         }
         else if (phaseState->state_0_ == 5)
         {
+            if (SuspendedBattleRecap()) battleScene->pAllocationWindows_5574_->state_63c_ = 5;
             GameObject* partyMember = GetPartyMemberBaseByIndex_0200ff1c(gameState, memberIndex);
             if (UpdateSkillPointAllocationWindows_ov013_021847c4(battleScene->pAllocationWindows_5574_, gameState->GetTickCount()) == 6)
             {

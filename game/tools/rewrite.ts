@@ -9,6 +9,7 @@
  * The ports of the 3D chip aren't memory: each write is a command, so a store
  * to one becomes a call (host/geometry.cpp).
  *
+ * Writes mark the pages of video memory touched since the last picture.
  * The checked build also stops at a load or store that isn't aligned as its
  * instruction says (host/checked.cpp). LLVM lowers the stated alignment where
  * the source copies bytes, so a pointer that is only cast or offset is fine.
@@ -25,20 +26,25 @@ const SAFE = new Map([
 ]);
 const PORTS = { from: 0x04000400, to: 0x04000600, writer: "WriteGeometry" };
 const CHECKED_LOAD = "CheckedLoad";
-const CHECKED_STORES = new Map([
-  [0x36, "CheckedStore32"],
-  [0x37, "CheckedStore64"],
-  [0x38, "CheckedStoreF32"],
-  [0x39, "CheckedStoreF64"],
-  [0x3b, "CheckedStore16"],
-  [0x3d, "CheckedStore64Low16"],
-  [0x3e, "CheckedStore64Low32"],
+const STORES = new Map([
+  [0x36, "Store32"],
+  [0x37, "Store64"],
+  [0x38, "StoreF32"],
+  [0x39, "StoreF64"],
+  [0x3a, "Store8"],
+  [0x3b, "Store16"],
+  [0x3c, "Store64Low8"],
+  [0x3d, "Store64Low16"],
+  [0x3e, "Store64Low32"],
 ]);
 /** The functions the changed instructions call: the linker has to export them. */
 export const rewriteTargets = (isChecked: boolean) => [
   ...SAFE.values(),
   PORTS.writer,
-  ...(isChecked ? [CHECKED_LOAD, ...CHECKED_STORES.values()] : []),
+  ...STORES.values(),
+  "MoveBytes",
+  "FillBytes",
+  ...(isChecked ? [CHECKED_LOAD] : []),
 ];
 
 class Reader {
@@ -152,11 +158,19 @@ export function rewrite(wasm: Uint8Array, isChecked = false): Uint8Array {
   const portWriter = functions.get(PORTS.writer) ?? 0;
   own.add(portWriter);
   const checkedLoad = functions.get(CHECKED_LOAD) ?? 0;
-  const checkedStores = new Map([...CHECKED_STORES].map(([op, name]) => [op, functions.get(name) ?? 0]));
-  if (isChecked) for (const f of [checkedLoad, ...checkedStores.values()]) own.add(f);
+  function required(name: string) {
+    const index = functions.get(name);
+    if (index === undefined) throw new Error(`Missing memory helper ${name}`);
+    own.add(index);
+    return index;
+  }
+  const stores = new Map([...STORES].map(([op, name]) => [op, required(name)]));
+  const move = required("MoveBytes");
+  const fill = required("FillBytes");
+  if (isChecked) own.add(checkedLoad);
   /** Pushes an access's offset and the address bits that have to be 0, for the function that checks it. */
   const checks = (align: number, offset: number, check: number) =>
-    Uint8Array.from([0x41, ...signedLeb(offset), 0x41, align > 1 ? 3 : 1, 0x10, ...leb(check)]);
+    Uint8Array.from([0x41, ...signedLeb(offset), 0x41, align > 1 ? 3 : align ? 1 : 0, 0x10, ...leb(check)]);
 
   r.at = code.body;
   const count = r.u();
@@ -184,7 +198,7 @@ export function rewrite(wasm: Uint8Array, isChecked = false): Uint8Array {
         if (op >= 0x36 && op <= 0x3e) {
           const align = r.u();
           const offset = r.u();
-          const check = checkedStores.get(op);
+          const check = stores.get(op);
           if (offset >= PORTS.from && offset < PORTS.to) {
             if (op !== 0x36)
               throw new Error(`a port of the 3D chip written with instruction ${op.toString(16)}`);
@@ -194,7 +208,8 @@ export function rewrite(wasm: Uint8Array, isChecked = false): Uint8Array {
               Uint8Array.from([0x41, ...signedLeb(offset), 0x10, ...leb(portWriter)]),
             );
             from = r.at;
-          } else if (isChecked && align && check !== undefined) {
+          } else {
+            if (check === undefined) throw Error("Untracked store");
             pieces.push(wasm.subarray(from, at), checks(align, offset, check));
             from = r.at;
           }
@@ -211,6 +226,19 @@ export function rewrite(wasm: Uint8Array, isChecked = false): Uint8Array {
           }
           divisorIsKnown = false;
           continue;
+        }
+        if (op === 0xfc) {
+          const kind = r.u();
+          r.at = at + 1;
+          if (kind === 8) throw Error("Unsupported memory.init");
+          if (kind === 10 || kind === 11) {
+            skipOperands(r, op);
+            const f = kind === 10 ? move : fill;
+            pieces.push(wasm.subarray(from, at), Uint8Array.from([0x10, ...leb(f)]));
+            from = r.at;
+            divisorIsKnown = false;
+            continue;
+          }
         }
         skipOperands(r, op);
         // 0 is one byte 0x00, and -1 one byte 0x7f

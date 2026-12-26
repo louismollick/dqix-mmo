@@ -221,6 +221,8 @@ type Batch = {
 const NEAREST = 0.05;
 
 export type WorldView = {
+  /** Omit the field button beneath a locally opened menu. */
+  hiddenButton?: number | undefined;
   /** Pixels for each of the DS's. */
   scale: number;
   /** How many of the DS's pixels are added on each side of its 256. */
@@ -530,6 +532,7 @@ export class World {
     for (let i = 0; i < polygons.count; i++) (isThrough(i) ? through : solid).push(i);
 
     for (const [k, i] of [...solid, ...through].entries()) {
+      if (bank === this.textures && i === view.hiddenButton) continue;
       const attribute = attributes[i] ?? 0;
       const image = textures[i] ?? 0;
       const isTextured = hasTextures && formatOf(image) !== 0;

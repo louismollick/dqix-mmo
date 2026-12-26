@@ -1,15 +1,16 @@
-// Run prepare on the retiring build and finish on its replacement. Both
+// Run both steps with the replacement tool and keep retiring builds available. Both
 // commands work on new copies. Never load a suspended call on another build.
-import { Database } from "bun:sqlite";
+import type { Database } from "bun:sqlite";
 import { createHash } from "node:crypto";
-import { mkdirSync, renameSync, rmSync } from "node:fs";
-import { join } from "node:path";
 import { openDatabase } from "../src/accounts.ts";
 import { recordMaps } from "../src/collection.ts";
 import { type Console, loadProgram, type Program } from "../src/console.ts";
 import { Game } from "../src/game.ts";
+import { previousReleases, type Release, releaseFor } from "../src/releases.ts";
 import { hasQuickSave, SLOT } from "../src/save.ts";
+import { hostOf } from "../src/visit.ts";
 import { readVitals } from "../src/vitals.ts";
+import { copyDatabase } from "./backup.ts";
 
 function progress(c: Console, save: Uint8Array) {
   const state = 0x020f33d8;
@@ -48,16 +49,38 @@ function saved(db: Database, hero: string) {
   if (!row) throw new Error("Missing Hero");
   return row.save;
 }
-async function prepare(db: Database, program: Program) {
+type Previous = ReadonlyMap<string, Release>;
+async function prepare(db: Database, program: Program, previous?: Previous) {
   db.exec("CREATE TABLE transfer(hero TEXT PRIMARY KEY REFERENCES heroes, expected TEXT NOT NULL)");
   const rows = db
     .query<{ hero: string }, []>("SELECT hero FROM games JOIN heroes ON hero=id WHERE deleted IS NULL")
     .all();
+  let deferred = 0;
   for (const { hero } of rows) {
+    const release = releaseFor(db, hero, program, previous);
+    const hold = () => {
+      db.query("INSERT INTO transfer VALUES(?,?)").run(hero, `hold:${release.program.version}`);
+      deferred++;
+    };
+    const host = hostOf(db, hero);
+    if (host) {
+      if (host === hero) await release.Visit.open(db, release.program, host);
+      hold();
+      continue;
+    }
     const save = saved(db, hero);
-    const game = await Game.open(db, program, hero, save);
-    const fresh = game.console.portable(save);
-    if (!fresh) throw new Error("Return every Hero to a controllable field on the old build first");
+    const game = await release.Game.open(db, release.program, hero, save);
+    let fresh: Uint8Array | undefined;
+    try {
+      fresh = game.console.portable(save);
+    } catch {
+      // Only the isolated export failed. Preserve the replayable game.
+      console.warn("Quick Save export failed. Keeping the original checkpoint.");
+    }
+    if (!fresh) {
+      hold();
+      continue;
+    }
     const expected = progress(game.console, fresh);
     db.transaction(() => {
       db.query("INSERT INTO transfer VALUES(?,?)").run(hero, expected);
@@ -69,13 +92,41 @@ async function prepare(db: Database, program: Program) {
       db.query("UPDATE games SET version='pending' WHERE hero=?").run(hero);
     })();
   }
-  return rows.length;
+  return { count: rows.length - deferred, deferred };
 }
 
-async function finish(db: Database, program: Program) {
+async function finish(db: Database, program: Program, previous?: Previous) {
   const rows = db.query<{ hero: string; expected: string }, []>("SELECT hero,expected FROM transfer").all();
+  let deferred = 0;
   for (const { hero, expected } of rows) {
     const save = saved(db, hero);
+    if (expected.startsWith("hold:")) {
+      const release = releaseFor(db, hero, program, previous);
+      if (
+        expected !== `hold:${release.program.version}` ||
+        !db.query("SELECT 1 FROM games WHERE hero=?").get(hero)
+      )
+        throw new Error("Deferred version changed");
+      const host = hostOf(db, hero);
+      if (!host) await release.Game.open(db, release.program, hero, save);
+      else if (host === hero) {
+        const visit = await release.Visit.open(db, release.program, host);
+        // Opening a Visit replays the group but doesn't load a guest's
+        // solo checkpoint until departure. Test it on the disposable seat.
+        const homes = db
+          .query<{ slot: number; home: Uint8Array }, [string]>(
+            "SELECT slot,home FROM seats WHERE host=? AND slot<>0",
+          )
+          .all(host);
+        for (const { slot, home } of homes) {
+          const guest = visit.seats.get(slot);
+          if (!guest || !home) throw new Error("Missing guest home");
+          guest.console.restore(Bun.zstdDecompressSync(home));
+        }
+      }
+      deferred++;
+      continue;
+    }
     if (!save || !hasQuickSave(save)) throw new Error("Missing Quick Save");
     db.transaction(() => {
       for (const table of ["inputs", "backgrounds", "profiles"])
@@ -100,10 +151,16 @@ async function finish(db: Database, program: Program) {
       throw new Error("Progress changed on the new build");
     db.query("DELETE FROM games WHERE hero=?").run(hero);
   }
-  if (db.query("SELECT 1 FROM games JOIN heroes ON hero=id WHERE deleted IS NULL").get())
+  if (
+    db
+      .query(`SELECT 1 FROM games g JOIN heroes h ON g.hero=h.id
+    WHERE h.deleted IS NULL AND NOT EXISTS (
+      SELECT 1 FROM transfer t WHERE t.hero=g.hero AND t.expected='hold:' || g.version)`)
+      .get()
+  )
     throw new Error("Unprepared checkpoint");
   db.exec("DROP TABLE transfer");
-  return rows.length;
+  return { count: rows.length - deferred, deferred };
 }
 
 /** The server must be stopped throughout. Publish only a closed, checked copy. */
@@ -112,48 +169,32 @@ export async function upgrade(
   program: Program,
   source: string,
   directory: string,
+  previous?: Previous,
 ) {
-  const original = new Database(source, { readonly: true, strict: true });
-  const revision = () =>
-    original.query<{ data_version: number }, []>("PRAGMA data_version").get()?.data_version;
-  try {
-    const before = revision();
-    if (original.query("SELECT 1 FROM seats").get()) throw new Error("End all Visits first");
-    mkdirSync(directory, { mode: 0o700 });
+  const name = step === "prepare" ? "pending.sqlite" : "preview.sqlite";
+  const { path, result } = await copyDatabase(source, directory, name, async (file) => {
+    const db = openDatabase(file, step === "finish" ? "upgrade-copy" : "prepare-copy");
     try {
-      const file = join(directory, "working.sqlite");
-      original.query("VACUUM INTO ?").run(file);
-      const db = openDatabase(file, step === "finish" ? "upgrade-copy" : "live");
-      let count: number;
-      try {
-        count = await (step === "prepare" ? prepare : finish)(db, program);
-        if (
-          db.query("PRAGMA foreign_key_check").get() ||
-          db.query<{ integrity_check: string }, []>("PRAGMA integrity_check").get()?.integrity_check !== "ok"
-        )
-          throw new Error("Invalid copy");
-        db.exec("PRAGMA wal_checkpoint(TRUNCATE); PRAGMA journal_mode=DELETE");
-      } finally {
-        db.close();
-      }
-      if (revision() !== before) throw new Error("Source changed during upgrade");
-      const path = join(directory, step === "prepare" ? "pending.sqlite" : "preview.sqlite");
-      renameSync(file, path);
-      return { path, count };
-    } catch (error) {
-      rmSync(directory, { recursive: true, force: true });
-      throw error;
+      return await (step === "prepare" ? prepare : finish)(db, program, previous);
+    } finally {
+      db.close();
     }
-  } finally {
-    original.close();
-  }
+  });
+  if (!result) throw new Error("Upgrade failed");
+  return { path, ...result };
 }
 
 if (import.meta.main) {
   const [step, source, directory] = process.argv.slice(2);
   if ((step !== "prepare" && step !== "finish") || !source || !directory)
     throw new Error("Usage: upgrade.ts prepare|finish SOURCE_DB NEW_DIRECTORY");
-  const program = loadProgram(process.env.DQIX_ROM ?? "rom/dqix.nds");
-  const { count, path } = await upgrade(step, program, source, directory);
-  console.log(`${count} Heroes, ${path}`);
+  const rom = process.env.DQIX_ROM ?? "rom/dqix.nds";
+  const { count, deferred, path } = await upgrade(
+    step,
+    loadProgram(rom),
+    source,
+    directory,
+    await previousReleases(rom),
+  );
+  console.log(`${count} transferred, ${deferred} retained on their original build, ${path}`);
 }

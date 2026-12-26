@@ -272,7 +272,9 @@ struct Struct_ov023_021f4c04 {
     int unknown_998_;
     char unknown_99c_[0x1013];
     unsigned char unknown_19af_;
-    char unknown_19b0_[0x1a];
+    char unknown_19b0_[0xa];
+    unsigned char hasChoiceList_19ba_;
+    char unknown_19bb_[0xf];
     unsigned char unknown_19ca_;
 };
 
@@ -287,7 +289,9 @@ struct Struct_ov000_0217e870_2 {
     unsigned short fieldMonsterId_8_;
     char unknown_a_[0x2];
     int scriptedBattleId_c_;
-    char unknown_10_[0x1a];
+    char unknown_10_[0x15];
+    unsigned char isLegacyMapBoss_25_;
+    char unknown_26_[0x4];
     unsigned char unknown_2a_;
     char unknown_2b_[0x1];
     int unknown_2c_;
@@ -403,7 +407,9 @@ struct BattleScene_ov000_02160da0 {
 
 // Each console checkpoints its own copy. A fresh command menu always restores control.
 unsigned int suspendedHeroes;
-extern void* PartyBattleScene();
+// Ownership can outlast the skipped turn. Reset at InitBattleScene.
+bool continuedLegacyBattle;
+extern void* PartyBattleScene(int subOverlay);
 extern "C" void* GetBattleJoinTable_0207d78c();
 extern "C" unsigned char* FindBattleJoinRecord_0207d9bc(void*, unsigned short);
 
@@ -411,14 +417,80 @@ static unsigned char* hostRecord(unsigned short id) {
     return FindBattleJoinRecord_0207d9bc(GetBattleJoinTable_0207d78c(), id);
 }
 
+// func_ov004_0216f990 numbers 13 legacy bosses in each of three forms.
+// The setup flag separates them from unrelated scripted encounters.
+static bool legacyBoss(const Struct_ov000_0217e870_2* setup) {
+    return setup->isLegacyMapBoss_25_ && setup->scriptedBattleId_c_ >= 46
+        && setup->scriptedBattleId_c_ < 46 + 3 * 13;
+}
+
+extern bool CanDeferSkillPoints(void* scene);
+extern bool PartyRevivalMessage();
+extern "C" int* _ZZ21inline_ov023_021f4c04vE1s;
+
+static bool battleRecap(BattleScene_ov000_02160da0* scene, unsigned int slot, bool starting) {
+    if (!scene) return slot && PartyRevivalMessage();
+    if (scene->state_ea8_ != 9 && scene->state_ea8_ != 10) return false;
+    auto* setup = scene->unknown_2a0_;
+    if (slot >= 4 || !(setup->battleMemberMask_34_ & (1u << slot))) return false;
+    int step = scene->step_eac_;
+    if (!slot && (starting || step == 4)) {
+        if (scene->state_ea8_ != 9 || !legacyBoss(setup) || !(setup->battleMemberMask_34_ & 14)) return false;
+        if (step != 3 && step != 4) return false;
+        if (!_ZZ21inline_ov023_021f4c04vE1s) return false;
+        int phase = *_ZZ21inline_ov023_021f4c04vE1s;
+        if (step == 3) return phase == 1; // Victory message, before the host dismisses it.
+        // UpdateBattleEndLegacyMapBossPhase reads the host's answer in phase 6.
+        // Only the confirmed Yes, level-up and final text wait for dismissal.
+        return phase == 7 || phase == 9 || phase == 11;
+    }
+    if (setup->scriptedBattleId_c_ >= 0 && !legacyBoss(setup)) return false;
+    if (scene->state_ea8_ == 10) return slot && step == 2; // Guest wipeout notice
+    // Result, XP, level, learned skills and spells, gold, skill points
+    // and drops. Never a quest or donation prompt.
+    if (step == 8) return CanDeferSkillPoints(scene);
+    return step == 3 || step == 6 || step == 7 || (step >= 9 && step <= 13);
+}
+
+// A player may disappear after submitting the winning command. The Visit
+// checkpoints this flag separately from any action or ownership transfer.
+extern "C" bool party_recap(bool advance) {
+    unsigned int slot = GameState::GetInstance()->protagonistObjectIndex_;
+    if (slot >= 4 || (suspendedHeroes & (1u << slot))) return false;
+    auto* scene = (BattleScene_ov000_02160da0*)PartyBattleScene(1);
+    if (!battleRecap(scene, slot, true)) return false;
+    if (advance) {
+        suspendedHeroes |= 1u << slot;
+        if (!slot) {
+            continuedLegacyBattle = true;
+            // The answered prompt keeps this flag until the next message.
+            // Let IsMessageDismissed advance without changing the saved choice.
+            if (scene->step_eac_ == 4) GetMessageWindow_020421a0()->hasChoiceList_19ba_ = 0;
+        }
+    }
+    return true;
+}
+
+bool SuspendedBattleRecap() {
+    if (!suspendedHeroes) return false;
+    unsigned int slot = GameState::GetInstance()->protagonistObjectIndex_;
+    // A guest can leave an ordinary fight while the host reads the recap.
+    // The legacy boss still needs both consoles to process map rewards.
+    if (!slot && !continuedLegacyBattle) return false;
+    if (slot >= 4 || !(suspendedHeroes & (1u << slot))) return false;
+    return battleRecap((BattleScene_ov000_02160da0*)PartyBattleScene(1), slot, false);
+}
+
 // All consoles must agree on the turn, encounter, owner and missing commands.
-// Stay out of scripted fights, parties with companions, joins, special menus and flight.
+// Stay out of story fights, parties with companions, joins, special menus and flight.
 extern "C" unsigned long long party_pending(unsigned int players) {
-    auto* scene = (BattleScene_ov000_02160da0*)PartyBattleScene();
+    auto* scene = (BattleScene_ov000_02160da0*)PartyBattleScene(3);
     if (!scene || suspendedHeroes || scene->state_ea8_ != 7 || scene->step_eac_ != 4) return 0;
     auto* setup = scene->unknown_2a0_;
     auto* battle = scene->pBattle_29c_;
-    if (setup->battleMemberMask_34_ != players || setup->scriptedBattleId_c_ >= 0 || battle->pendingJoinCount_8e47_) return 0;
+    if (setup->battleMemberMask_34_ != players || battle->pendingJoinCount_8e47_) return 0;
+    bool legacy = legacyBoss(setup) && (players & 1) && (players & 14);
+    if (setup->scriptedBattleId_c_ >= 0 && !legacy) return 0;
     if (GetMessageWindow_020421a0()->unknown_998_ || scene->isOpeningMessagePending_eb5_ ||
         scene->unknown_7712_ || scene->unknown_7749_ || (scene->unknown_54d2_ & 0x200)) return 0;
     unsigned int pending = 0;
@@ -435,15 +507,17 @@ extern "C" unsigned long long party_pending(unsigned int players) {
         auto* record = hostRecord(id);
         if (!record || record[4] != owner) return 0;
     }
-    return ((unsigned long long)battle->turnCount_8e20_ << 24) | (id << 8) | (owner << 4) | pending;
+    return ((unsigned long long)(legacy ? setup->scriptedBattleId_c_ : 0) << 56) | ((unsigned long long)battle->turnCount_8e20_ << 24)
+        | (id << 8) | (owner << 4) | pending;
 }
 
 // Called between frames after Party checked the entire group. The usual owner
 // departure also removes the Hero and cancels everyone's submitted commands.
 extern "C" void party_suspend(unsigned int pending, unsigned int owner) {
-    auto* scene = (BattleScene_ov000_02160da0*)PartyBattleScene();
+    auto* scene = (BattleScene_ov000_02160da0*)PartyBattleScene(3);
     auto* setup = scene->unknown_2a0_;
     suspendedHeroes = pending;
+    if (legacyBoss(setup)) continuedLegacyBattle = true;
     func_ov000_0217fcc4(scene->unknown_3760_, -1); // lock input on this turn
     if (owner == setup->unknown_2a_) return;
     setup->unknown_2a_ = owner;

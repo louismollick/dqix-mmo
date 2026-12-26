@@ -36,6 +36,8 @@ const isAtWindowDepth = (w: number) => w === 0x4000 || w === 0x40000 || w === 0x
 
 /** What the 3D picture is made of, as far as the layout cares. */
 export type WorldParts = {
+  /** The normal field's X button, drawn as a single 3D square. */
+  menuButton?: number;
   /** For each polygon, 1 if it is part of a window that moves. */
   moves: Float32Array;
   /** The windows that move, where the game put them. */
@@ -70,6 +72,8 @@ export function findWorldParts(polygons: Polygons): WorldParts {
     } else if (wide(box) >= 250 && high(box) >= 150) {
       if (formatOf(polygons.textures[i] ?? 0) !== 0) parts.isMenu = true;
     } else if (wide(box) <= 270 && !(wide(box) >= 250 && reachOf(polygons, i) === Reach.STRETCHED)) {
+      if (box.left === 212 && box.right === 244 && Math.round(box.top) === 8 && Math.round(box.bottom) === 40)
+        parts.menuButton = i;
       // (a stretched one is a strip of a fade or a sky, not a window)
       pieces.push({ polygon: i, box, group: { ...box } });
     }

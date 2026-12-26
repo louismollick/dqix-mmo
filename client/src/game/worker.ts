@@ -18,7 +18,9 @@ import { portrait } from "../render/portrait.ts";
 import { Renderer } from "../render/renderer.ts";
 import { loadFonts } from "../render/typefaces.ts";
 import { Clock, DrawRate } from "./draw-rate.ts";
+import { FieldMenu, panelTap } from "./menu.ts";
 import { treasureLine } from "./treasure.ts";
+import { FieldTurn } from "./turn.ts";
 
 // (TypeScript only knows it for pages without a DOM)
 declare class FileReaderSync {
@@ -114,10 +116,14 @@ class Game {
   readonly #renderer: Renderer;
   readonly #play: ReturnType<typeof feed>;
   readonly #clock = new Clock();
+  readonly #turn = new FieldTurn();
+  readonly #menu = new FieldMenu();
+  #showingMenuPreview = false;
   readonly #rate = new DrawRate();
   /** Pictures that came in and aren't due yet. */
   #waiting: Update[] = [];
   #inputNumber = 0;
+  #pressed = false;
   #reader = "[]";
   #layout = "";
   #plates = "[]";
@@ -138,9 +144,22 @@ class Game {
     this.#socket = new WebSocket(address);
     this.#socket.binaryType = "arraybuffer";
     this.#socket.onopen = () => this.send({ type: "online" });
+    let resetDisplay = false;
     let tables: Tables | undefined;
     this.#socket.onmessage = ({ data }: MessageEvent<ArrayBuffer | string>) => {
-      if (typeof data !== "string") return this.#receive(new Uint8Array(data));
+      if (typeof data !== "string") {
+        if (this.#socket.readyState !== WebSocket.OPEN) return;
+        try {
+          return this.#receive(new Uint8Array(data));
+        } catch (error) {
+          if (new URL(address).searchParams.get("poses") !== "1") throw error;
+          // A fresh worker and plain stream discard both sides of the
+          // delta history. Don't retry a failing local decoder forever.
+          resetDisplay = true;
+          this.#socket.close(4010, "Reset display");
+          return;
+        }
+      }
       const event: SocialEvent = JSON.parse(data);
       if (event.type === "treasure") {
         tables ??= treasureTables(rom);
@@ -153,7 +172,7 @@ class Game {
     const heartbeat = setInterval(() => this.send({ type: "heartbeat" }), 4000);
     this.#socket.onclose = ({ code, reason }) => {
       clearInterval(heartbeat);
-      page.postMessage({ type: "closed", code, reason });
+      page.postMessage({ type: "closed", code: resetDisplay ? 4010 : code, reason });
     };
     requestAnimationFrame(this.#draw);
   }
@@ -168,22 +187,44 @@ class Game {
   }
 
   resize(width: number, height: number) {
+    if (this.#menu.pending) this.#menu.reset();
     this.#canvas.width = width;
     this.#canvas.height = height;
     this.#renderer.draw();
   }
 
   display(classic: boolean, touch: boolean, saver: boolean) {
+    if (classic || (this.#menu.pending && touch !== this.#renderer.touch)) this.#menu.reset();
     this.#rate.saver = saver;
     this.#renderer.classic = classic;
     this.#renderer.touch = touch;
   }
 
   input(buttons: number, point?: { x: number; y: number }) {
+    if (this.#menu.defer(buttons, point)) {
+      if (this.#pressed) this.#submit(0);
+      return;
+    }
+    this.#submit(buttons, point);
+  }
+
+  #submit(buttons: number, point?: { x: number; y: number }) {
     if (this.#socket.readyState !== WebSocket.OPEN) return;
     const touch = point && this.#renderer.pen(point);
+    this.#pressed = !!(buttons || touch);
     this.#unanswered.set(++this.#inputNumber, performance.now());
     this.send({ type: "input", number: this.#inputNumber, buttons, ...(touch && { touch }) });
+    const now = performance.now();
+    const menu = this.#menu.input(buttons, this.#inputNumber, now, !!point);
+    if (menu) {
+      this.#showingMenuPreview = true;
+      this.#renderer.draw(true, menu);
+    }
+    const preview = !this.#menu.pending && !point && this.#turn.input(buttons, this.#inputNumber, now);
+    if (preview) {
+      this.#renderer.previewTurn(preview);
+      this.#renderer.draw();
+    }
   }
 
   send(message: ClientMessage) {
@@ -221,6 +262,17 @@ class Game {
       memory.now++;
       for (const { address, data } of update.memory) memory.write(address, data);
       this.#renderer.show(update);
+      const turn = this.#turn.show(update, now);
+      if (turn) this.#renderer.previewTurn(turn);
+      const plan = this.#renderer.plan;
+      if (plan && this.#renderer.showHud && !this.#renderer.classic && !plan.world.moved.length)
+        this.#menu.show(
+          update,
+          this.#renderer.fieldPicture,
+          plan.flat.moved,
+          plan.world.menuButton !== undefined,
+        );
+      else this.#menu.reset();
       if (!update.frame) {
         this.#renderer.draw(false);
         continue;
@@ -232,11 +284,21 @@ class Game {
       this.#answered(update.input);
       this.#feel.pictures++;
     }
+    const menu = this.#menu.preview(now);
+    if (!latest && !menu && this.#showingMenuPreview) this.#renderer.draw();
+    this.#showingMenuPreview = !!menu;
     if (latest) {
       // The Classic presentation omits the Enhanced background pass.
       if (this.#renderer.classic && this.#renderer.plan?.keepsWorld) this.#renderer.draw(false);
-      this.#renderer.draw();
-      if (this.#free >= 90 && now >= this.#nextPortrait && this.#renderer.displayed) {
+      this.#renderer.draw(true, menu);
+      const next = this.#menu.take(now);
+      const hit = next?.point && this.#renderer.pen(next.point);
+      if (next && (!next.point || panelTap(next.point, hit, this.#renderer.displayed, this.#canvas))) {
+        this.#submit(next.buttons, next.point);
+        // The server holds both edges through the game's input sampling.
+        if (next.released) this.#submit(0);
+      }
+      if (!menu && this.#free >= 90 && now >= this.#nextPortrait && this.#renderer.displayed) {
         this.#nextPortrait = now + 2000;
         // Capture before WebGL releases the back buffer. A thumbnail failure
         // must never interrupt the game or erase an earlier good portrait.
@@ -253,7 +315,7 @@ class Game {
         ? "classic"
         : plan?.pieces.some((p) => p.from === "second" && p.part.w === 256 && p.to.w < 256)
           ? "pages"
-          : this.#renderer.fieldMenu
+          : this.#renderer.fieldMenu || menu
             ? "menu"
             : "field";
       const hud = this.#renderer.showHud && (layout === "field" || layout === "menu");

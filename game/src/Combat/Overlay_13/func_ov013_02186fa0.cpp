@@ -9,8 +9,6 @@
 
 struct BGLayer_0204af14;
 
-struct BGLayer_02020cb8_2;
-
 struct BGControlSave_02074bd0;
 extern "C" void RestoreMainBGControl_02074bd0(struct BGControlSave_02074bd0* save);
 
@@ -30,7 +28,11 @@ extern "C" ARM void DestroySkillEntriesPanel_ov013_02186fa0(unsigned char* panel
             memset(indexBuffer, 0, 0x600);
             CleanInvalidateCacheRange((const void*)(indexBuffer), 0x20);
             LoadToMainBG1CharacterData((const void*)((int)indexBuffer), 0, 0x20);
-            ((BGLayer*)((struct BGLayer_02020cb8_2*)(panel + 0x28)))->CleanCacheAndUploadIndexBuffer((const void*)(indexBuffer));
+            // The sprite has 24 rows. Upload the layer's own cleared 32-row
+            // map so the last eight rows never read past the sprite.
+            BGLayer* layer = (BGLayer*)(panel + 0x28);
+            layer->PrepareIndexBuffer(nullptr);
+            layer->CleanCacheAndUploadIndexBuffer(nullptr);
         }
 
         RestoreMainBGControl_02074bd0((struct BGControlSave_02074bd0*)(panel + 0x14));

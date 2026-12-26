@@ -1,4 +1,4 @@
-import type { Opening } from "@dqix/wire/messages";
+import { DISPLAY_VERSION, type Opening } from "@dqix/wire/messages";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { openingKeys, trackKeys } from "../game/input.ts";
 import { play } from "../game/play.ts";
@@ -83,6 +83,7 @@ export function GameView({ rom, hero, files, language, setLanguage, exit }: Prop
     };
   }, []);
   const failures = useRef(0);
+  const poses = useRef(true);
   const [hud, setHud] = useState<Extract<ToPage, { type: "layout" }>>();
   const surface = useRef<HTMLCanvasElement>(null);
   useEffect(() => {
@@ -91,6 +92,8 @@ export function GameView({ rom, hero, files, language, setLanguage, exit }: Prop
     const url = new URL("/game", location.href);
     url.protocol = location.protocol === "https:" ? "wss:" : "ws:";
     url.searchParams.set("hero", hero);
+    url.searchParams.set("display", DISPLAY_VERSION);
+    if (poses.current) url.searchParams.set("poses", "1");
     url.searchParams.set("language", String(typeof bootLanguage === "number" ? bootLanguage : 1));
     let stopRetry: (() => void) | undefined;
     function signIn() {
@@ -126,7 +129,8 @@ export function GameView({ rom, hero, files, language, setLanguage, exit }: Prop
       setAsking(undefined);
       setControls(false);
       game.stop();
-      if (m.code === 1006 || m.code === 4000 || m.code === 1001) {
+      if (m.code === 4010) poses.current = false;
+      if (m.code === 4010 || m.code === 1006 || m.code === 4000 || m.code === 1001) {
         setMessage("Reconnecting…");
         stopRetry = reconnect(
           hero,
@@ -177,7 +181,7 @@ export function GameView({ rom, hero, files, language, setLanguage, exit }: Prop
       pointer = undefined;
       send(last);
     };
-    function poll() {
+    function sample() {
       if (closed) return;
       const {
         keys: held,
@@ -201,10 +205,18 @@ export function GameView({ rom, hero, files, language, setLanguage, exit }: Prop
       if (skip.ask && opening && !inPanel && !question.current && !document.hidden) ask(opening);
       if (question.current || inPanel) release();
       else send(document.hidden ? 0 : skip.buttons);
+    }
+    // Send button edges as soon as the keyboard or touch controls see them.
+    // Keep polling for gamepads, stick motion and the end of short taps.
+    function poll() {
+      if (closed) return;
+      sample();
       game.flush(performance.now());
       frame = requestAnimationFrame(poll);
     }
     poll();
+    const edges = ["keydown", "keyup", "pointerdown", "pointerup", "pointercancel"];
+    for (const edge of edges) addEventListener(edge, sample);
     addEventListener("blur", release);
     document.addEventListener("visibilitychange", release);
     addEventListener("keydown", game.listen);
@@ -217,6 +229,7 @@ export function GameView({ rom, hero, files, language, setLanguage, exit }: Prop
       current.current = null;
       touchPad.clear();
       cancelAnimationFrame(frame);
+      for (const edge of edges) removeEventListener(edge, sample);
       keys.dispose();
       removeEventListener("blur", release);
       document.removeEventListener("visibilitychange", release);

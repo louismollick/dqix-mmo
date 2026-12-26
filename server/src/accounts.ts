@@ -7,14 +7,40 @@ const digest = (token: string) => createHash("sha256").update(token).digest("hex
 const secret = () => randomBytes(24).toString("base64url");
 export const SESSION_SECONDS = 7 * 86400;
 
-export function openDatabase(path: string, mode: "live" | "upgrade-copy" = "live") {
+export function externalDatabase(db: Database) {
+  return !!db.query("SELECT 1 FROM sqlite_schema WHERE type='table' AND name='external_login'").get();
+}
+
+export function openDatabase(
+  path: string,
+  mode: "live" | "external" | "prepare-copy" | "upgrade-copy" = "live",
+) {
   const db = new Database(path, { create: true, strict: true });
   const legacy = db.query("SELECT 1 FROM pragma_table_info('games') WHERE name='state'").get();
   // Dropping the old column in place would break rollback even if the new
   // server then refused to resume a checkpoint from the previous build.
-  if (legacy && mode === "live") {
+  if (legacy && mode !== "upgrade-copy") {
     db.close();
     throw new Error("Old checkpoint layout. Run upgrade prepare on the previous build first.");
+  }
+  if (mode !== "upgrade-copy" && db.query("SELECT 1 FROM sqlite_schema WHERE name='transfer'").get()) {
+    db.close();
+    throw new Error("Unfinished upgrade. Never serve a staging database.");
+  }
+  if (mode === "external" || mode === "live") {
+    try {
+      // Unmarked existing databases belong to the local preview. Only a
+      // new, empty database may be initialized for an external provider.
+      db.transaction(() => {
+        if (mode === "external" && !db.query("SELECT 1 FROM sqlite_schema").get())
+          db.exec("CREATE TABLE external_login (enabled INTEGER PRIMARY KEY)");
+        if (externalDatabase(db) !== (mode === "external"))
+          throw new Error("Wrong sign-in mode for database");
+      }).immediate();
+    } catch (error) {
+      db.close();
+      throw error;
+    }
   }
   db.exec(`
     PRAGMA journal_mode = WAL;
@@ -97,11 +123,31 @@ export class Accounts {
       .query<{ id: string }, [string]>("SELECT id FROM accounts WHERE code=?")
       .get(digest(code));
     if (!account) return;
+    return this.#session(account.id);
+  }
+
+  // Never link accounts by display name or email. The prefix also puts
+  // identities outside the namespace of local preview code digests.
+  identify(issuer: string, subject: string) {
+    const identity = `oidc:${digest(JSON.stringify([issuer, subject]))}`;
+    return this.db.transaction(() => {
+      this.db
+        .query("INSERT INTO accounts VALUES (?,?) ON CONFLICT(code) DO NOTHING")
+        .run(crypto.randomUUID(), identity);
+      const account = this.db
+        .query<{ id: string }, [string]>("SELECT id FROM accounts WHERE code=?")
+        .get(identity);
+      if (!account) throw new Error("Account unavailable");
+      return this.#session(account.id);
+    })();
+  }
+
+  #session(id: string) {
     const token = secret();
     this.db.query("DELETE FROM sessions WHERE expires <= ?").run(Date.now());
     this.db
       .query("INSERT INTO sessions VALUES (?, ?, ?)")
-      .run(digest(token), account.id, Date.now() + SESSION_SECONDS * 1000);
+      .run(digest(token), id, Date.now() + SESSION_SECONDS * 1000);
     return token;
   }
 
