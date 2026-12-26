@@ -4,8 +4,16 @@ import { ArtIndex, ArtReader } from "./art.ts";
 import { Writer } from "./bytes.ts";
 import { validateDrawing } from "./commands.ts";
 import { PALETTES } from "./ghost.ts";
-import { type Picture, REGIONS } from "./picture.ts";
-import { Decoder, Encoder } from "./stream.ts";
+import { Decoder, Encoder, type Shown } from "./stream.ts";
+
+const blank = (): Shown => ({
+  frame: 1,
+  memory: new Uint8Array(0x07000800),
+  drawing: new Uint32Array(),
+  drawingNumber: 0,
+  scene: { place: 1, map: "", overlays: [] },
+  movie: null,
+});
 
 function decode(...numbers: number[]) {
   const out = new Writer();
@@ -13,21 +21,16 @@ function decode(...numbers: number[]) {
   return new Decoder(new ArtReader(new Rom(() => new Uint8Array(512)))).decode(out.bytes);
 }
 
-test("drawing deltas keep signed limits, repeated commands and fresh backgrounds exact", () => {
+test("drawing deltas keep signed limits, repeated commands and fresh pictures exact", () => {
   const rom = new Rom(() => new Uint8Array(512));
   const art = new ArtIndex(rom);
-  const view: Picture = {
-    drawing: new Uint32Array(),
-    memory: REGIONS.map(([, size]) => new Uint8Array(size)),
-    scene: { place: 1, map: "", overlays: [] },
-    movie: null,
-  };
+  const view = blank();
   const encoder = new Encoder(art);
   const decoder = new Decoder(new ArtReader(rom));
   for (const x of [0, 0x80000000, 0xffffffff, 0x7fffffff, 1, 0]) {
     view.drawing = Uint32Array.of(0x110, x, 0x110, 0x80000000, 0x31c, -x, 0, x);
-    encoder.invalidateDrawing();
-    const packet = encoder.background(view);
+    view.drawingNumber++;
+    const packet = encoder.encode(view, [], 0);
     expect(decoder.decode(packet).drawing).toEqual(view.drawing);
   }
 });
@@ -91,17 +94,12 @@ test("literal pixels cannot enter through a texture, a tile, or a Ghost", () => 
 test("deltas preserve repeated matrices, bit 31 and earlier pictures", () => {
   const rom = new Rom(() => new Uint8Array(512));
   const art = new ArtIndex(rom);
-  const view: Picture = {
-    drawing: new Uint32Array(),
-    memory: REGIONS.map(([, size]) => new Uint8Array(size)),
-    scene: { place: 1, map: "", overlays: [] },
-    movie: null,
-  };
+  const view = blank();
   const encoder = new Encoder(art);
   const decoder = new Decoder(new ArtReader(rom));
   const send = () => {
-    encoder.invalidateDrawing();
-    const packet = encoder.background(view);
+    view.drawingNumber++;
+    const packet = encoder.encode(view, [], 0);
     const { drawing } = decoder.decode(packet);
     expect(drawing).toEqual(view.drawing);
     return drawing;
@@ -119,7 +117,7 @@ test("deltas preserve repeated matrices, bit 31 and earlier pictures", () => {
   // A new empty drawing is different from retaining the previous drawing.
   view.drawing = new Uint32Array();
   const empty = send();
-  expect(decoder.decode(encoder.background(view)).drawing).toBe(empty);
+  expect(decoder.decode(encoder.encode(view, [], 0)).drawing).toBe(empty);
 });
 
 test("the scene accepts complete entries only", () => {
@@ -135,22 +133,15 @@ test("the scene accepts complete entries only", () => {
 
 test("an unknown tile holds only that tile through repeated frames and catches up when named", () => {
   const rom = new Rom(() => new Uint8Array(512));
-  const memory = REGIONS.map(([, size]) => new Uint8Array(size));
-  const picture: Picture = {
-    memory,
-    drawing: new Uint32Array(),
-    scene: { place: 1, map: "", overlays: [] },
-    movie: null,
-  };
+  const picture = blank();
   const address = 0x06000000;
-  const tiles = memory[REGIONS.findIndex(([start]) => start === address)];
-  if (!tiles) throw Error("No background");
+  const tiles = picture.memory.subarray(address);
   let missed = 0;
   const encoder = new Encoder(new ArtIndex(rom), () => missed++);
   const decoder = new Decoder(new ArtReader(rom));
   const shown = new Uint8Array(96);
   const draw = () => {
-    for (const change of decoder.decode(encoder.background(picture)).memory)
+    for (const change of decoder.decode(encoder.encode(picture, [], 0)).memory)
       shown.set(change.data, change.address - address);
   };
   tiles.fill(1, 0, 96);

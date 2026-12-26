@@ -2,8 +2,17 @@ import { expect, test } from "bun:test";
 import { Rom } from "@dqix/rom/rom";
 import { ArtIndex, ArtReader } from "./art.ts";
 import { PALETTES } from "./ghost.ts";
-import { type Picture, REGIONS } from "./picture.ts";
-import { Decoder, Encoder, type DisplayGhost as Ghost, type ModelDeltas } from "./stream.ts";
+import { REGIONS } from "./picture.ts";
+import { Decoder, Encoder, type DisplayGhost as Ghost, type ModelDeltas, type Shown } from "./stream.ts";
+
+const view: Shown = {
+  frame: 1,
+  memory: new Uint8Array(0x07000800),
+  drawing: new Uint32Array(),
+  drawingNumber: 0,
+  scene: { place: 1, map: "", overlays: [] },
+  movie: null,
+};
 
 function solid(start: number, size: number, colour: number) {
   return {
@@ -21,14 +30,6 @@ test("Ghost deltas keep queued frames intact as Heroes move, swap slots and leav
   const rom = new Rom(() => new Uint8Array(512));
   const encode = new Encoder(new ArtIndex(rom));
   const decode = new Decoder(new ArtReader(rom));
-  const view: Picture & { frame: 0; drawingNumber: -2 } = {
-    frame: 0,
-    drawingNumber: -2,
-    memory: REGIONS.map(([, size]) => new Uint8Array(size)),
-    drawing: new Uint32Array(),
-    scene: { place: 1, map: "", overlays: [] },
-    movie: null,
-  };
   const show = (ghosts: Ghost[]) => decode.decode(encode.encode(view, [], 0, ghosts));
   const hero = (pose: number, colour: number): Ghost => ({
     drawing: Uint32Array.of(0x110, pose),
@@ -54,14 +55,6 @@ test("Ghost deltas keep queued frames intact as Heroes move, swap slots and leav
 test("Shared pose deltas respect each viewer’s last received picture", () => {
   const rom = new Rom(() => new Uint8Array(512));
   const art = new ArtIndex(rom);
-  const view: Picture & { frame: 0; drawingNumber: -2 } = {
-    frame: 0,
-    drawingNumber: -2,
-    memory: REGIONS.map(([, size]) => new Uint8Array(size)),
-    drawing: new Uint32Array(),
-    scene: { place: 1, map: "", overlays: [] },
-    movie: null,
-  };
   const model = (pose: number): Ghost => ({
     drawing: Uint32Array.of(0x110, pose),
     models: new Map(),
@@ -102,4 +95,29 @@ test("Shared pose deltas respect each viewer’s last received picture", () => {
     expect(send(visible, new Map())).toEqual(visible);
   }
   expect(() => send([...crowd, last], new Map())).toThrow("Too many field actors");
+});
+
+test("the live stream after the field behind a menu starts from nothing", () => {
+  const rom = new Rom(() => new Uint8Array(512));
+  const art = new ArtIndex(rom);
+  const decoder = new Decoder(new ArtReader(rom));
+  const memory = new Uint8Array(view.memory.length);
+  memory.fill(17, 0x06000000, 0x06000040);
+  const field = {
+    ...view,
+    frame: 0,
+    memory,
+    drawing: Uint32Array.of(0x110, 5),
+    bindings: [solid(0, 32, 1)],
+  };
+  const behind = decoder.decode(new Encoder(art).encode(field, [], 0));
+  expect(behind.memory).toHaveLength(1);
+  expect(behind.textures).toHaveLength(1);
+  const message = new Encoder(art).encode(view, [], 0);
+  const { memory: cleared, ...live } = decoder.decode(message);
+  const { memory: none, ...fresh } = new Decoder(new ArtReader(rom)).decode(message);
+  expect(live).toEqual(fresh);
+  expect(none).toEqual([]);
+  expect(cleared).toEqual(REGIONS.map(([address, size]) => ({ address, data: new Uint8Array(size) })));
+  expect(decoder.decode(message).memory).toEqual([]);
 });

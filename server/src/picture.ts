@@ -1,6 +1,7 @@
 import { latin1 } from "@dqix/rom/rom";
-import { type Movie, type Picture, REGIONS, type Scene } from "@dqix/wire/picture";
+import type { Movie, Scene } from "@dqix/wire/picture";
 import type { Shown } from "@dqix/wire/stream";
+import type { PartyVitals } from "@dqix/wire/vitals";
 import type { Console } from "./console.ts";
 import { FieldModels } from "./ghost.ts";
 import { heroSlot, readVitals } from "./vitals.ts";
@@ -10,24 +11,7 @@ const OVERLAYS = 0x01ffd364;
 /** The game's Zone3D: the place's number, and at 8 a pointer to its map, whose name starts at 5. */
 const ZONE = 0x020fb3f0;
 
-/** Copies what a game shows now, whole. */
-export function takePicture(game: Console): Picture {
-  const { memory, view } = game;
-  const at = view.getUint32(game.game.gDrawn.value, true);
-  const length = view.getUint32(at, true);
-  const drawing = new Uint32Array(memory.slice(at + 4, at + 4 + length * 4).buffer);
-  return {
-    guestModels: game.guestModels,
-    bindings: game.textures.bindings(),
-    origins: [...game.origins.overlapping(0x05000000, 0x07000000)],
-    memory: REGIONS.map(([from, size]) => memory.slice(from, from + size)),
-    drawing,
-    scene: sceneOf(game),
-    movie: movieOf(game),
-  };
-}
-
-function sceneOf(console: Console, vitals = readVitals(console)): Scene {
+function sceneOf(console: Console, vitals: PartyVitals | null): Scene {
   const { memory, view, game } = console;
   // A fresh connection inside dialogue has never seen the party panel.
   const hidden = !vitals && readVitals(console, true);

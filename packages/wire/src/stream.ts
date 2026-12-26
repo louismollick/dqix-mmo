@@ -2,7 +2,8 @@
  * What a game shows, as messages that each say only what changed since the
  * last one. The encoder (server) and the decoder (client) both remember what
  * was sent, so a new client starts with a new pair, and pictures can be left
- * out while a connection is slow.
+ * out while a connection is slow. A client that joins behind an open menu gets
+ * the field first, as a message of its own (frame 0). The next starts afresh.
  *
  *   message: number of the frame, number of the last input the game has seen
  *            [region + 1][word][words][art or register/sprite data]
@@ -26,7 +27,7 @@ import { MODEL_CONFIG, validateDrawing } from "./commands.ts";
 import type { Ghost } from "./ghost.ts";
 import { type Drawing, ModelResources } from "./model/drawing.ts";
 import type { MovieCue } from "./movies.ts";
-import { MAX_DRAWING, type Movie, type Picture, REGIONS, type Scene } from "./picture.ts";
+import { MAX_DRAWING, type Movie, REGIONS, type Scene } from "./picture.ts";
 import { type Binding, TextureReader, type Textures, writeTextures } from "./textures.ts";
 
 // Only the fixed display controls and sprite attributes carry direct words.
@@ -57,8 +58,8 @@ export type Shown = {
   /** Counts the game's frames, 60 a second. */
   frame: number;
   bindings?: readonly Binding[];
-  origins?: Picture["origins"];
-  guestModels?: Picture["guestModels"];
+  origins?: Origin[];
+  guestModels?: readonly string[];
   memory: Uint8Array;
   video?: VideoWrites;
   /** The 3D commands, and a number that changes with every new 3D picture. */
@@ -134,29 +135,22 @@ export class Encoder {
     this.#drawingNumber = -1;
   }
 
-  /** A reconnect can start with one silent field view for the menu background.
-   * It primes the same delta stream as the live frames, which start at 1. */
-  background(picture: Picture) {
-    return this.encode({ ...picture, frame: 0, drawingNumber: -2 }, [], 0);
-  }
-
   /** The next message. It is only valid until the one after it is made.
    * Ghosts are immutable snapshots. Keep their order stable for smaller deltas. */
   encode(
-    shown: Shown | (Picture & { frame: 0; drawingNumber: -2 }),
+    shown: Shown,
     sound: SoundMessage[],
     input: number,
     ghosts: readonly Ghost[] = [],
     deltas?: ModelDeltas,
   ) {
-    const { memory, drawing, drawingNumber, scene, movie } = shown;
+    const { memory, video, drawing, drawingNumber, scene, movie } = shown;
     const out = this.#out;
     out.clear();
     out.number(shown.frame);
     out.number(input);
     let missed = false;
-    const video = "video" in shown ? shown.video : undefined;
-    // A restore, a menu background, another reader or a failed upload
+    // A restore, another reader or a failed upload
     // invalidates this shortcut. Compare against our own baseline in full.
     const tracked = video && video === this.#video && video.reader === this.#reader;
     const dirty = tracked ? video.repainted : undefined;
@@ -187,13 +181,7 @@ export class Encoder {
         while (page < stop && video.pages[page] === 0) page++;
         if (page === stop) return;
       }
-      const bytes = Array.isArray(memory) ? memory[region] : memory;
-      if (!bytes) throw new Error("Missing display region");
-      const now = new Uint32Array(
-        bytes.buffer,
-        bytes.byteOffset + (Array.isArray(memory) ? 0 : address),
-        size / 4,
-      );
+      const now = new Uint32Array(memory.buffer, memory.byteOffset + address, size / 4);
       const sent = this.#sent[region] as Uint32Array;
       const write = (from: number, end: number) => {
         const start = out.length;
@@ -359,6 +347,7 @@ export class Decoder {
   #guests: DisplayGhost[] = [];
   #scene: Scene = { overlays: [], map: "", place: 0 };
   #movie: Movie | null = null;
+  #startsAfresh = false;
 
   constructor(art: ArtReader) {
     this.#art = art;
@@ -371,6 +360,12 @@ export class Decoder {
     const frame = from.number();
     const input = from.number();
     const memory: Update["memory"] = [];
+    if (this.#startsAfresh) {
+      this.#drawing = new Uint32Array();
+      this.#textures = this.#ghosts = this.#guests = [];
+      for (const [address, size] of REGIONS) memory.push({ address, data: new Uint8Array(size) });
+    }
+    this.#startsAfresh = !frame;
     let previousEnd = 0;
     for (let region = from.number(); region; region = from.number()) {
       if (region === TEXTURE_SETS) {

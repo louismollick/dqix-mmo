@@ -1,6 +1,4 @@
-import type { Origin } from "./art.ts";
 import type { Opening } from "./messages.ts";
-import type { Binding } from "./textures.ts";
 /**
  * What the game shows at one moment, in the terms the game itself draws in:
  * the memory of the DS's two 2D chips, its textures, and an ordered list of 3D draws. The server never turns it into pixels; the client does.
@@ -59,81 +57,3 @@ export type Movie = {
   /** With how many of its characters are to be seen yet. */
   subtitle: { text: string; visible: number; isLower: boolean };
 };
-
-export type Picture = {
-  /** By REGIONS' order. */
-  memory: Uint8Array[];
-  /** 3D entries: each a word (its number, from bit 8 how many words follow), then those. */
-  drawing: Uint32Array;
-  scene: Scene;
-  movie: Movie | null;
-  bindings?: readonly Binding[];
-  origins?: Origin[];
-  guestModels?: readonly string[];
-};
-
-/** What comes before the bytes in a packed picture: all but the memory, whose sizes are known. */
-type Contents = {
-  drawing: number;
-  scene: Scene;
-  movie: Movie | null;
-  bindings?: readonly Binding[];
-  origins?: Origin[];
-  guestModels?: readonly string[];
-};
-
-const padded = (length: number) => (length + 3) & ~3;
-
-/** A picture as bytes: [length of the JSON][JSON][memory][drawing], each a multiple of 4 long. */
-export function packPicture({
-  memory,
-  drawing,
-  scene,
-  movie,
-  bindings,
-  origins,
-  guestModels,
-}: Picture): Uint8Array {
-  const contents: Contents = {
-    drawing: drawing.length,
-    scene,
-    movie,
-    ...(bindings && { bindings }),
-    ...(origins && { origins }),
-    ...(guestModels?.length && { guestModels }),
-  };
-  const json = new TextEncoder().encode(JSON.stringify(contents));
-  const drawn = new Uint8Array(drawing.buffer, drawing.byteOffset, drawing.byteLength);
-  const parts = [json, ...memory, drawn];
-  const out = new Uint8Array(parts.reduce((sum, part) => sum + padded(part.length), 4));
-  new DataView(out.buffer).setUint32(0, json.length, true);
-  let at = 4;
-  for (const part of parts) {
-    out.set(part, at);
-    at += padded(part.length);
-  }
-  return out;
-}
-
-/** The picture `packPicture` made these bytes of. They must start at a multiple of 4 in their buffer. */
-export function unpackPicture(bytes: Uint8Array): Picture {
-  const length = new DataView(bytes.buffer, bytes.byteOffset).getUint32(0, true);
-  const contents: Contents = JSON.parse(new TextDecoder().decode(bytes.subarray(4, 4 + length)));
-  let at = 4 + padded(length);
-  const next = (size: number) => {
-    const part = bytes.subarray(at, at + size);
-    at += padded(size);
-    return part;
-  };
-  const memory = REGIONS.map(([, size]) => next(size));
-  const drawn = next(contents.drawing * 4);
-  return {
-    memory,
-    drawing: new Uint32Array(drawn.buffer, drawn.byteOffset, contents.drawing),
-    scene: contents.scene,
-    movie: contents.movie,
-    ...(contents.bindings && { bindings: contents.bindings }),
-    ...(contents.origins && { origins: contents.origins }),
-    ...(contents.guestModels && { guestModels: contents.guestModels }),
-  };
-}

@@ -1,8 +1,8 @@
-import type { Picture } from "./picture.ts";
 import type { Binding } from "./textures.ts";
 
 /** Each actor keeps just the named images and colours selected by its materials. */
-export type Ghost = Pick<Picture, "drawing"> & {
+export type Ghost = {
+  drawing: Uint32Array;
   textures: readonly Binding[];
 };
 

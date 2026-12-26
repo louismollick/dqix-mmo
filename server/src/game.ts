@@ -1,11 +1,11 @@
 import type { Database } from "bun:sqlite";
 import type { HeroCollection, TitleId } from "@dqix/wire/collection";
 import type { Opening } from "@dqix/wire/messages";
-import { packPicture, unpackPicture } from "@dqix/wire/picture";
+import { Encoder } from "@dqix/wire/stream";
 import { readSnapshot, writeSnapshot } from "./checkpoint.ts";
 import { readCollection, recordProgress } from "./collection.ts";
 import { BUTTONS, Console, type Guest, type Input, type Language, type Program } from "./console.ts";
-import { takePicture } from "./picture.ts";
+import { shownBy } from "./picture.ts";
 import { hasAdventureLog, hasQuickSave, resumeSlot, SLOT, storable, summarize } from "./save.ts";
 import { finishOpening, opening } from "./scene.ts";
 import { shopWeek } from "./shop.ts";
@@ -215,11 +215,11 @@ export class Game {
     else this.db.transaction(write)();
   }
 
+  /** The field behind an open menu, as the first message of a new connection. */
   background() {
-    const row = this.db
+    return this.db
       .query<{ picture: Uint8Array }, [string]>("SELECT picture FROM backgrounds WHERE hero=?")
-      .get(this.hero);
-    return row && unpackPicture(Bun.zstdDecompressSync(row.picture));
+      .get(this.hero)?.picture;
   }
 
   get skippable() {
@@ -367,10 +367,13 @@ export class Game {
     const openedMenu = (overlay === 0 || overlay === 3) && next === 2;
     const returned = (next === 0 || next === 3) && overlay !== next;
     if (openedMenu || openedBook) {
-      const picture = takePicture(this.console);
+      const { program } = this.console.models;
+      const encoder = new Encoder(program.art, () => {
+        program.missingArt++;
+      });
       this.db
         .query("INSERT OR REPLACE INTO backgrounds VALUES (?,?)")
-        .run(this.hero, Bun.zstdCompressSync(packPicture(picture)));
+        .run(this.hero, encoder.encode(shownBy(this.console, 0), [], 0));
     } else if (returned || (next === 3 && page && !this.#innPage())) {
       this.db.query("DELETE FROM backgrounds WHERE hero=?").run(this.hero);
     }
