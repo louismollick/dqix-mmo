@@ -12,6 +12,39 @@ export function heroSlot(view: DataView) {
   return view.getUint32(STATE + 0x3ac, true);
 }
 
+function pointer(view: DataView, at: number, size: number) {
+  const p = view.getUint32(at, true);
+  return p >= 0x02000000 && p + size <= 0x02400000 ? p : 0;
+}
+
+function battleScene(view: DataView) {
+  // The battle overlay also stays loaded outdoors. Only a running encounter has a BattleScene.
+  const resources = pointer(view, STATE, 0x371c);
+  const manager = resources && pointer(view, resources + 0x3718, 0x6b0);
+  return manager && pointer(view, manager + 0x6ac, 0x780c);
+}
+
+// The joint choice (23) and its target (25) use native buttons after Fight.
+// A finished seat waits in window 100 until the other votes arrive.
+export function jointVoteState({ view }: Console) {
+  const scene = battleScene(view);
+  if (
+    !scene ||
+    view.getUint32(scene + 0xea8, true) !== 7 ||
+    view.getUint32(scene + 0xeac, true) !== 4 ||
+    view.getInt8(scene + 0x7712) !== -1
+  )
+    return;
+  const ui = scene + 0x3760;
+  const top = view.getUint8(ui + 0x1d68);
+  const slot = heroSlot(view);
+  if (top >= 8 || slot >= 4) return;
+  const window = view.getUint8(ui + 0x1d60 + top);
+  const done = view.getUint32(scene + 0x54f4 + 4 * slot, true);
+  if (window === 100 && done) return "voted";
+  if (!done && (window === 23 || window === 25)) return "pending";
+}
+
 /** The party status window. No party before a map loads, during field dialogue or mid-rebuild. */
 export function readVitals(
   { memory, view, receiveParty, game }: Console,
@@ -20,18 +53,11 @@ export function readVitals(
   const byte = (at: number) => view.getUint8(at);
   const half = (at: number) => view.getUint16(at, true);
   const word = (at: number) => view.getUint32(at, true);
-  const pointer = (at: number, size: number) => {
-    const p = word(at);
-    return p >= 0x02000000 && p + size <= 0x02400000 ? p : 0;
-  };
   const count = byte(ORDER + 4);
   if (!half(PLACE) || count < 1 || count > 4) return null;
 
-  // The battle overlay also stays loaded outdoors. Only a running encounter has a BattleScene.
-  const resources = pointer(STATE, 0x371c);
-  const manager = resources && pointer(resources + 0x3718, 0x6b0);
-  const battle = manager && pointer(manager + 0x6ac, 0x780c);
-  const message = pointer(MESSAGE_WINDOW, 0x9a4);
+  const battle = battleScene(view);
+  const message = pointer(view, MESSAGE_WINDOW, 0x9a4);
   const talking = message !== 0 && word(message + 0x9a0) !== 0;
   if (!battle && talking && !includeDialogue) return null;
 
@@ -53,7 +79,7 @@ export function readVitals(
       word(battle + 0xeac) === 4 &&
       hero < 4 &&
       done(hero) &&
-      pointer(battle + 0x2a0, 0x35);
+      pointer(view, battle + 0x2a0, 0x35);
     const participants = setup ? byte(setup + 0x34) : 0;
     for (let i = 0; i < 4; i++) {
       const panel = battle + 0x3760 + 0x958 + i * 0x448;

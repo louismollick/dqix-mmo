@@ -1,10 +1,11 @@
 import type { Database } from "bun:sqlite";
 import { readSnapshot } from "./checkpoint.ts";
-import type { Input, Program } from "./console.ts";
+import { BUTTONS, type Input, type Program } from "./console.ts";
 import { Game, type GameRecord } from "./game.ts";
 import { closeMenu } from "./menu.ts";
 import { Party } from "./party.ts";
 import { SHOP_END, SHOP_ROWS, shopWeek } from "./shop.ts";
+import { jointVoteState } from "./vitals.ts";
 
 type Seat = GameRecord & { hero: string; slot: number; home: Uint8Array | null; save: Uint8Array | null };
 const idle = { buttons: 0 };
@@ -72,11 +73,38 @@ export class Visit {
     return guest;
   }
 
+  // Only the actual button presses are journaled. A restart can offer
+  // continuation again if the last vote hasn't been recorded yet.
+  #voting = new Set<Game>();
+
+  reconnect(game: Game) {
+    this.#voting.delete(game);
+  }
+
+  #missingVotes(absent: readonly number[]) {
+    if (this.#voting.size || !absent.length || absent.length >= this.seats.size) return;
+    const pending: Game[] = [];
+    for (const [slot, game] of this.seats) {
+      const state = jointVoteState(game.console);
+      if (!state) return;
+      if (state === "pending") {
+        if (!absent.includes(slot)) return;
+        pending.push(game);
+      }
+    }
+    return pending.length ? pending : undefined;
+  }
+
   canSuspend(absent: readonly number[]) {
-    return this.party.canSuspend(absent);
+    return this.party.canSuspend(absent) || !!this.#missingVotes(absent);
   }
 
   suspend(absent: readonly number[]) {
+    const votes = this.#missingVotes(absent);
+    if (votes) {
+      this.#voting = new Set(votes);
+      return true;
+    }
     if (!this.party.suspend(absent)) return false;
     // This is a one-off decision outside the input journal. Save every
     // seat before advancing so a crash cannot lose or repeat the turn.
@@ -104,8 +132,12 @@ export class Visit {
     // An absent seat still advances. Journal its cancellation on the
     // group clock so recovery cannot complete a disconnected cast.
     const frame: Input[] = [];
-    for (const { slot, player } of before)
+    for (const { slot, player } of before) {
       frame[slot] = inputs[slot] ?? (player.console.fieldMenu ? closeMenu : idle);
+      if (!this.#voting.has(player)) continue;
+      if (inputs[slot] || jointVoteState(player.console) !== "pending") this.#voting.delete(player);
+      else if (player.frame % 8 < 4) frame[slot] = { buttons: BUTTONS.a };
+    }
     this.party.frame(frame);
     return this.host.db.transaction(() => {
       this.#checkRevision();
