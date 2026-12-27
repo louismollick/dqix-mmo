@@ -63,5 +63,3 @@ globalThis.addEventListener?.(
   (e) => e instanceof PointerEvent && e.pointerType === "touch" && touchMode.set(true),
   true,
 );
-for (const lost of ["blur", "visibilitychange", "orientationchange"])
-  globalThis.addEventListener?.(lost, () => touchPad.clear());

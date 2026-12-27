@@ -20,6 +20,23 @@ const DEAD = 6;
 export function TouchControls() {
   const on = useSyncExternalStore(touchMode.subscribe, touchMode.get);
   const [typing, setTyping] = useState(false);
+  const [pad, setPad] = useState(0);
+  useEffect(() => {
+    // Switching apps can swallow pointerup. Drop the captured pointers,
+    // the stick's origin and the highlighted buttons along with the input.
+    const reset = () => {
+      touchPad.clear();
+      setPad((n) => n + 1);
+    };
+    addEventListener("blur", reset);
+    addEventListener("orientationchange", reset);
+    document.addEventListener("visibilitychange", reset);
+    return () => {
+      removeEventListener("blur", reset);
+      removeEventListener("orientationchange", reset);
+      document.removeEventListener("visibilitychange", reset);
+    };
+  }, []);
   useEffect(() => {
     const focus = () =>
       setTyping(
@@ -39,7 +56,7 @@ export function TouchControls() {
   }, [shown]);
   if (!shown) return null;
   return (
-    <div className="touch-controls pointer-events-none absolute inset-0 z-[15] select-none">
+    <div key={pad} className="touch-controls pointer-events-none absolute inset-0 z-[15] select-none">
       <Stick />
       <Button b="l" className="bottom-[164px] left-4 h-[30px] w-11 rounded-[9px] text-[13px]">
         L

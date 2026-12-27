@@ -451,6 +451,17 @@ test("use phone controls and rotate with a menu open", async () => {
   await page.mouse.down();
   await page.mouse.move(55, 300, { steps: 5 });
   await page.waitForTimeout(700);
+  // A phone can leave without pointerup or pointercancel. The old finger
+  // must not move the stick again after the page becomes visible.
+  await page.evaluate(() => {
+    for (const hidden of [true, false]) {
+      Object.defineProperty(document, "hidden", { configurable: true, value: hidden });
+      document.dispatchEvent(new Event("visibilitychange", { bubbles: true }));
+    }
+    Reflect.deleteProperty(document, "hidden");
+  });
+  await page.mouse.move(150, 300);
+  await page.locator(".stick-rest").waitFor({ timeout: 2000 });
   await page.mouse.up();
   await p.until("movement from the stick", async () => (await p.place()) !== start, 5);
   await p.shot("field");
