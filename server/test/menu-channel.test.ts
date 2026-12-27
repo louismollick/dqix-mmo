@@ -405,6 +405,12 @@ test.skipIf(!shopFixture || !DQIX_ROM)(
       expect(result.state?.menu.gold).toBe(gold - row.price * 2);
       expect(result.state?.menu.shop?.stock[0]?.count).toBe(row.count + 2);
       expect(other.act(next)).toEqual(result);
+      // An upgrade before leaving the shop rolls both sides back to the portable save.
+      db.exec("SAVEPOINT in_shop");
+      resetIncompatibleGames(db, "another build");
+      expect(resumed.receipts.find(next.id)).toBeUndefined();
+      expect(accounts.hero(account.id, hero)?.save).toEqual(readFileSync(join(dir, "input.sav")));
+      db.exec("ROLLBACK TO in_shop; RELEASE in_shop");
       expect(other.act(request(other.state(), { kind: "leaveShop" })).reason).toBeUndefined();
       for (let i = 0; i < 360 && (resumed.receipts.dirty() || !mayOpen(resumed.console)); i++)
         resumed.advance({ buttons: i % 60 < 3 ? BUTTONS.b : 0 });

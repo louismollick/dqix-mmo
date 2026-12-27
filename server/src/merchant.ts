@@ -101,11 +101,11 @@ export function trade(c: Console, menu: Menu | null, action: Trade): MenuRefusal
   if (recipient !== "bag" && !members.some((m) => m.id === recipient)) return "member";
   if (equip.length > count || equip.length > 4 || new Set(equip).size !== equip.length) return "choice";
   let wear = 0;
-  for (const member of equip) {
+  for (const [i, member] of equip.entries()) {
     const choice = row.choices.find((v) => v.member === member);
     if (!choice) return "member";
     if (choice.refusal) return choice.refusal;
-    wear = wear * 16 + member + 1;
+    wear |= (member + 1) << (4 * i);
   }
   return c.game.shop_buy(item, count, recipient === "bag" ? -1 : recipient, wear) ? null : "choice";
 }

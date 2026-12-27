@@ -1034,11 +1034,39 @@ test.skipIf(!cartridge || !DQIX_ROM)(
       save: readFileSync(join(dir, "input.sav")),
     });
     for (let i = 0; i < 2400 && !start.game.party_ready(0); i++) start.frame({ buttons: i % 24 < 4 ? a : 0 });
-    for (const line of readFileSync(join(dir, "controls"), "utf8").split("\n")) {
-      start.frame({ buttons: Number.parseInt(line, 10) || 0 });
-      if (start.game.shop_root()) break;
+    // Swap only the facility tag, before the game loads the shop record.
+    // This exercises all stock lists with the same party, including mixed
+    // vendors and the two special-price merchants that keep native controls.
+    const tag = 0x02108d20;
+    const keys = readFileSync(join(dir, "controls"), "utf8")
+      .split("\n")
+      .map((line) => Number.parseInt(line, 10) || 0);
+    for (const buttons of keys) {
+      start.frame({ buttons });
+      if (start.view.getInt32(tag - 4, true) > 0 && start.view.getInt16(tag, true) === 32) break;
     }
-    for (let i = 0; i < 18; i++) start.frame(idle);
+    const records = Buffer.from(start.models.program.rom.file("data/bin/menu/shopdata1.bin"));
+    const enter = (c: Console) => {
+      for (let i = 0; i < 130; i++) c.frame(idle);
+    };
+    for (let i = 0; i < records.readUInt32LE(36); i++) {
+      const offset = 52 + 100 * i;
+      const c = start.copy();
+      const id = records.readInt32LE(offset);
+      c.view.setInt16(tag, id, true);
+      enter(c);
+      if (records.readInt32LE(offset + 80) !== 100) {
+        expect(c.game.shop_root()).toBe(0);
+        continue;
+      }
+      const merchant = menu(c).shop;
+      expect(merchant?.id).toBe(id);
+      const stock = Array.from({ length: 18 }, (_, j) => records.readInt32LE(offset + 8 + 4 * j)).filter(
+        (item) => item > 0,
+      );
+      expect(merchant?.stock.map((r) => r.item)).toEqual(stock);
+    }
+    enter(start);
     const shop = menu(start).shop;
     const herb = shop?.stock[0],
       weapon = shop?.stock[4],
@@ -1048,7 +1076,7 @@ test.skipIf(!cartridge || !DQIX_ROM)(
     if (!shop || !herb || !weapon || !owner || !held || !bag) throw Error("Missing test merchant");
     const weaponBefore = owner.equipment.find((e) => e.slot === weapon.slot)?.item;
     if (!weaponBefore) throw Error("Missing weapon");
-    const buy = { kind: "buy", item: herb.item, count: 1, recipient: "bag", equip: [] } as const;
+    const buy: MenuAction = { kind: "buy", item: herb.item, count: 1, recipient: "bag", equip: [] };
     const equip = { ...buy, item: weapon.item, equip: [owner.id] };
     const run = (steps: [MenuAction, string, MenuRefusal?][], gold = 2000) => {
       const actual = start.copy(),
@@ -1091,6 +1119,20 @@ test.skipIf(!cartridge || !DQIX_ROM)(
         "daaaaaabbb",
       ],
     ]);
+    // Put a protected item and a last-copy warning in the same hand.
+    const actor = start.view.getUint32(state + 8 + owner.id * 4, true);
+    const handSlot = start.view.getUint32(actor + 0x150, true) + 0x454 + held.index * 2;
+    const sellHeld = (item: number): MenuAction => ({
+      kind: "sell",
+      from: { member: owner.id, item, index: held.index },
+      count: 1,
+    });
+    start.view.setInt16(handSlot, 22034, true);
+    run([[sellHeld(22034), "daaaaaaabbb", "protected"]]);
+    start.view.setInt16(handSlot, 22035, true);
+    expect(menu(start).shop?.sales[22035]?.warning).toBeTrue();
+    run([[sellHeld(22035), "daaaaaaaabbb"]]);
+    start.view.setInt16(handSlot, held.item, true);
     run([[{ kind: "sell", from: { member: "bag", item: bag.item }, count: 2 }, "daaadadauaabbb"]]);
     run([[equip, "aaddddaa", "gold"]], 0);
     run(
@@ -1116,8 +1158,13 @@ test.skipIf(!cartridge || !DQIX_ROM)(
       run([
         [
           { ...buy, count, recipient: hand ? owner.id : "bag", equip: [] },
-          `aaa${"u".repeat(count - 1)}aa${hand ? "" : "d"}aabbb`,
+          `aaa${"u".repeat(count - 1)}aa${hand ? "" : "d"}aabb`,
         ],
+        [
+          { kind: "sell", from: { member: "bag", item: bag.item }, count: 1 + ((seed >>> 8) % 3) },
+          `daaadada${"u".repeat((seed >>> 8) % 3)}aabbb`,
+        ],
+        [{ ...buy, count: 1, recipient: "bag", equip: [] }, "uaaaaadaabb"],
       ]);
     }
     const { rom } = start.models.program;
@@ -1137,8 +1184,8 @@ test.skipIf(!cartridge || !DQIX_ROM)(
         });
       const press = (keys: number[]) => {
         for (const key of keys) {
-          ui.input(key);
-          ui.input(0);
+          input(ui, key);
+          input(ui, 0);
         }
       };
       show();

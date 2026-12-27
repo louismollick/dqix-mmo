@@ -25,7 +25,7 @@ extern "C" unsigned char* shop_root()
     auto* s = gShopMenu_ov017_021d840c;
     if (!s || s[0x103e] != 1 || s[0x103f] != 1 || *(short*)(s + 0x1036) != -1
         || *(void**)(s + 0xff8) != s + 0x1004 || *(short*)(s + 0x86c) != 100
-        || s[0x870] > 3 || !s[0x835] || s[0x835] > 18 || *(short*)(s + 0x86e) < 1
+        || s[0x870] > 5 || !s[0x835] || s[0x835] > 18 || *(short*)(s + 0x86e) < 1
         || *(short*)(s + 0x86e) > 5) return nullptr;
     return s;
 }
