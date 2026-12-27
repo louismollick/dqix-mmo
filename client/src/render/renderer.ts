@@ -26,6 +26,7 @@ import { FlatChip, type FlatPicture } from "./flat.ts";
 import type { GameFont } from "./fonts.ts";
 import { Geometry, type Polygons } from "./geometry.ts";
 import { GhostModel } from "./ghost.ts";
+import { newTexture } from "./gl.ts";
 import { Ink, LetterDrawer } from "./ink.ts";
 import { battleWindow, Layout, type Plan, placePages, type Rect, type Shown } from "./layout.ts";
 import { Fonts } from "./letters.ts";
@@ -54,6 +55,7 @@ export type Options = {
   side?: number;
   /** The most pixels to draw for each of the DS's: 4 on phones, whose screens hide the difference. */
   mostScale: number;
+  oldPasses?: boolean;
   /** The game's fonts (typefaces.ts): text is drawn sharp. */
   fonts?: readonly GameFont[];
   labels?: Dictionary | undefined;
@@ -176,7 +178,7 @@ export class Renderer {
     const ink = fonts && new Ink(fonts, options.labels);
     const drawer = ink && new LetterDrawer(gl, ink);
     this.ink = ink;
-    this.world = new World(gl, this.memory, ink);
+    this.world = new World(gl, this.memory, ink, options.oldPasses);
     this.main = new FlatChip(this.memory, this.memory.main, fonts);
     this.second = new FlatChip(this.memory, this.memory.second, fonts);
     this.mainScreen = new Composer(gl, drawer);
@@ -514,17 +516,24 @@ export class Renderer {
   }
 
   /** Keeps the world's picture for later. */
-  private keep({ framebuffer, width, height }: Screen) {
+  private keep(screen: Screen) {
+    const { framebuffer, width, height } = screen;
     const { gl } = this;
     if (this.held?.width !== width || this.held.height !== height) {
       gl.deleteTexture(this.held?.texture ?? null);
-      const texture = gl.createTexture();
-      gl.bindTexture(gl.TEXTURE_2D, texture);
-      gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA8, width, height);
+      const texture = newTexture(gl, gl.RGBA8, width, height);
       const target = this.held?.framebuffer ?? gl.createFramebuffer();
       gl.bindFramebuffer(gl.FRAMEBUFFER, target);
       gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, texture, 0);
       this.held = { texture, width, height, framebuffer: target, scale: this.scale };
+    }
+    if (!this.options.oldPasses) {
+      if (screen.texture === this.world.texture) {
+        this.world.replaceOutput(this.held);
+        this.worldKey = "";
+      } else this.mainScreen.replaceOutput(this.held);
+      this.held = { ...screen, scale: this.scale };
+      return;
     }
     gl.bindFramebuffer(gl.READ_FRAMEBUFFER, framebuffer);
     gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, this.held.framebuffer);

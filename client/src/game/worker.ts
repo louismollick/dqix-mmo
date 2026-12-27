@@ -52,6 +52,7 @@ export type FromPage =
       sound: MessagePort;
       isPhone: boolean;
       perf?: number;
+      oldPasses?: boolean;
       pending: CreateHero | undefined;
       answers: MenuAnswer[];
     }
@@ -195,13 +196,13 @@ class Game {
   #feel = { answer: 0, work: 0, pictures: 0, bytes: 0, since: 0 };
 
   constructor(
-    { canvas, address, sound, isPhone, perf, pending, answers }: Start,
+    { canvas, address, sound, isPhone, perf, oldPasses = false, pending, answers }: Start,
     rom: Rom,
     fonts: GameFont[],
     labels?: Dictionary,
   ) {
     this.#canvas = canvas;
-    this.#renderer = new Renderer(canvas, { mostScale: isPhone ? 4 : 12, fonts, rom, labels });
+    this.#renderer = new Renderer(canvas, { mostScale: isPhone ? 4 : 12, fonts, rom, labels, oldPasses });
     if (perf) this.#renderer.measure(perf);
     const art = new ArtReader(rom);
     this.#decoder = new Decoder(art);

@@ -95,6 +95,10 @@ export class Composer {
     this.layers = newTexture(gl, gl.R8UI, 256, 192);
   }
 
+  replaceOutput(screen: Screen) {
+    this.screen = screen;
+  }
+
   compose(picture: FlatPicture, world: WebGLTexture | null, view: ScreenView): Screen {
     const { gl, program } = this;
     const width = (256 + 2 * view.side) * view.scale;
