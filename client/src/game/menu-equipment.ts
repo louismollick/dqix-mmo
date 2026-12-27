@@ -51,6 +51,7 @@ export class Equipment {
       index <= 0 || ui.page === "slots" ? equipped.vocations : (stack?.vocations ?? 0),
     );
     p.background("data/ani/bg_eq.gp2", d.equipmentBackground);
+    // Try on the highlighted piece here. The original waits for confirmation.
     ui.portrait(m, stack && !choice?.refusal ? { slot, item: stack.item } : null);
     if (ui.page === "slots") this.#start = 0;
     else if (index > 0) this.#start = Math.floor((index - 1) / 16) * 16;

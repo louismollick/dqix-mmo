@@ -16,7 +16,7 @@ import type { Decoder, DisplayGhost } from "@dqix/wire/stream";
 import type { PartyVitals } from "@dqix/wire/vitals";
 import type { FlatPicture } from "../render/flat.ts";
 import type { GameFont } from "../render/fonts.ts";
-import { Panel } from "../render/panel.ts";
+import { type ListLabel, Panel } from "../render/panel.ts";
 import { HeldButtons } from "./dialogue.ts";
 import { MenuRepeat, predict, stepRow, wrap } from "./menu-choice.ts";
 import { type MenuData, menuData } from "./menu-data.ts";
@@ -400,7 +400,12 @@ export class BrowserMenu {
     const page = this.page;
     const { standard: s, text: t } = d;
     const own = menu.members.filter((m) => m.selectable);
-    const names = own.map((m) => m.name);
+    // GetPartyMemberTextColor uses inclusive thresholds at 8% and 25%.
+    const names = own.map(({ name, hp, hpMax }) => {
+      const ratio = hp / hpMax;
+      const ink = !hp ? 0x00003e : ratio <= 0.08 ? 0x0c1c3e : ratio <= 0.25 ? 0x00303e : undefined;
+      return { text: name, ink };
+    });
     const row = (name: Page) => this.#index(name);
     const has = (name: Page) => this.#stack.includes(name);
     const push = (
@@ -470,7 +475,7 @@ export class BrowserMenu {
       y: number,
       w: number,
       title: string,
-      labels: string[],
+      labels: ListLabel[],
       go: (i: number) => void,
       step = 13,
     ) => {
@@ -622,7 +627,7 @@ export class BrowserMenu {
       p.rect(10, 23, 236, 1, 0x3e3e3e);
       own.forEach((member, i) => {
         const y = 29 + 13 * i;
-        p.text(12, y, member.name, 52);
+        p.text(12, y, member.name, 52, names[i]?.ink);
         p.text(82, y, t(4252 + (member.tactic ?? -1)), 88);
         p.obj(
           "data/ani/obj_tm.gp2",
@@ -700,7 +705,7 @@ export class BrowserMenu {
     if (has("spells")) {
       list("spells", 8, 8, 88, s(20), names, (i) => {
         if (own[i]?.actions.length) push("list");
-        else this.#message = t(9006).replace("<DEF_ART_ACTOR>", names[i] ?? "");
+        else this.#message = t(9006).replace("<DEF_ART_ACTOR>", own[i]?.name ?? "");
       });
       const m = own[row("spells")];
       if (!m) return;

@@ -642,3 +642,21 @@ test.skipIf(!path)("transfer opens on the empty slot and allows a swap", () => {
     });
   }
 });
+
+test.skipIf(!path)("member lists use the original HP warning colours at both thresholds", () => {
+  for (const [hp, ink] of [
+    [0, 0x00003e],
+    [8, 0x0c1c3e],
+    [25, 0x00303e],
+    [26, 0x3e3e3e],
+  ] as const) {
+    const { contents, press, sent, ui, state } = fieldControls();
+    const hero = contents.members[0];
+    if (!hero) throw Error("Missing Hero");
+    hero.hpMax = 100;
+    hero.hp = hp;
+    ui.receive({ type: "actionReply", id: sent[0]?.id ?? "", state: { ...state, open: true } });
+    press(down, a);
+    expect(ui.picture?.letters.find((letter) => letter.y === 36)?.shown).toBe(ink);
+  }
+});
