@@ -246,6 +246,16 @@ test.skipIf(!DQIX_ROM || !DQIX_PARTY_SAVES)(
       if (!("input" in result)) throw Error(result.reason);
       group.advance([{ buttons: 0 }, result.input]);
       for (let i = 0; i < 100 && !group.canSuspend([0]); i++) group.advance([]);
+      expect(group.canSuspend([0])).toBe(true);
+      for (let i = 0; i < 16; i++) group.advance([{ buttons: 0 }, { buttons: i < 3 ? BUTTONS.b : 0 }]);
+      const retry = battlePrompt(guest.game.console);
+      if (!retry) throw Error("Missing guest prompt after cancel");
+      expect(retry.revision).not.toBe(prompt.revision);
+      expect(submitTurn(guest.game.console, turn)).toEqual({ reason: "stale" });
+      const again = submitTurn(guest.game.console, { ...turn, revision: retry.revision });
+      if (!("input" in again)) throw Error(again.reason);
+      group.advance([{ buttons: 0 }, again.input]);
+      for (let i = 0; i < 100 && !group.canSuspend([0]); i++) group.advance([]);
       const hostState = group.host.console.state();
       const guestState = guest.game.console.state();
       expect(group.canSuspend([0])).toBe(true);

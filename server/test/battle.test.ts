@@ -142,6 +142,23 @@ withBattle(
 );
 
 withBattle(
+  "cancel immediately after submitting a plan returns to a fresh party prompt",
+  () => {
+    const { c } = encounter(loadProgram(DQIX_ROM, ""));
+    const p = prompt(c);
+    const commands = p.order.map((member): Command => ({ member, kind: "defend" }));
+    const result = submitTurn(c, { revision: p.revision, commands });
+    if (!("input" in result)) throw Error(result.reason);
+    c.frame(result.input);
+    hold(c, 3, b);
+    hold(c, 12);
+    expect(prompt(c).revision).not.toBe(p.revision);
+    expect(submitTurn(c, { revision: p.revision, commands })).toEqual({ reason: "stale" });
+  },
+  60000,
+);
+
+withBattle(
   "enemy names are inflected and a changed target invalidates the plan",
   () => {
     const { c } = encounter(loadProgram(DQIX_ROM, ""), undefined, 2, 3);

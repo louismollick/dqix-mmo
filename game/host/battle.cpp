@@ -18,6 +18,7 @@ extern "C" {
     void* CopyPartyCommandMenuOrder_ov000_02174da4(int, void*);
     Byte* GetEnemyByIndex_0200fea4(GameState*, int);
     void ExpandInflectionTags_020e4864(const char*, char*, int, int, int, int);
+    void FinishPartyCommands(void*);
     void ChoosePartyCommand(void*, int, int, int);
     int ChoosePanelCommand(void*, int);
     bool PanelNeedsCommand(void*);
@@ -334,6 +335,7 @@ extern "C" bool battle_submit(unsigned generation, int flee, int a, int b, int c
                 picks[member] = -1;
             }
         }
+        FinishPartyCommands(offer.ui);
     }
     votingMenu = offer.ui;
     vote = flee ? -1 : joint;

@@ -55,6 +55,23 @@ void RebuildBattleMenuWindowText_ov000_02176e3c(void*, int, int, int, int, int);
 void func_ov000_02180394(void*);
 }
 
+// End both input paths in the same state. Back must reopen the party
+// command, even when AI members have no individual command to enter.
+extern "C" void FinishPartyCommands(Struct_ov000_0215767c_2* battleUI)
+{
+    battleUI->flags_1d72_ &= ~4;
+    battleUI->selectedMemberIndex_17c_ = -1;
+    GameState* gameState = GameState::GetInstance();
+    Struct_ov000_02182a74* party = (Struct_ov000_02182a74*)GetParty_02010828(gameState);
+    unsigned char memberCount = party->memberCount_f7c_;
+    for (unsigned char i = 0; i < memberCount; i++) {
+        Struct_ov000_0215ab88* panel = FindPartyMemberPanel_ov000_02161318(battleUI, battleUI->partyOrder_70_[i]);
+        if (panel) {
+            panel->windowStack_10_[panel->windowStackTop_18_] = 100;
+        }
+    }
+}
+
 extern "C" void ChoosePartyCommand(Struct_ov000_0215767c_2* battleUI, int panelCount, int enemyTargetCount, int selected)
 {
     GetZone3D_02012fe4();
@@ -78,18 +95,8 @@ extern "C" void ChoosePartyCommand(Struct_ov000_0215767c_2* battleUI, int panelC
             // A complete plan already supplies all panels. Opening the first
             // cursor on the next tick would clear its selected command.
             if (selected < 0) battleUI->flags_1d72_ |= 4;
-            if (func_ov000_0217f990(battleUI) == 0) {
-                battleUI->flags_1d72_ &= ~4;
-                battleUI->selectedMemberIndex_17c_ = -1;
-                GameState* gameState = GameState::GetInstance();
-                Struct_ov000_02182a74* party = (Struct_ov000_02182a74*)GetParty_02010828(gameState);
-                unsigned char memberCount = party->memberCount_f7c_;
-                for (unsigned char i = 0; i < memberCount; i++) {
-                    Struct_ov000_0215ab88* panel = FindPartyMemberPanel_ov000_02161318(battleUI, battleUI->partyOrder_70_[i]);
-                    if (panel) {
-                        panel->windowStack_10_[panel->windowStackTop_18_] = 100;
-                    }
-                }
+            if (selected < 0 && func_ov000_0217f990(battleUI) == 0) {
+                FinishPartyCommands(battleUI);
             }
             break;
         case 1:
