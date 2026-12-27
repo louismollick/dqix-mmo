@@ -258,6 +258,10 @@ export class ArtIndex {
     for (const list of this.#sources.values()) list.sort((a, b) => a.start - b.start);
   }
 
+  mapPart(file: number, archive: number, offset: number) {
+    return this.#sources.get(archive)?.find((s) => s.start === offset && s.part.file === file)?.part;
+  }
+
   /** Resolve even a short or unaligned upload by its recorded source.
    * Check every byte since the game can edit assets in place after loading. */
   upload(out: Writer, words: Uint32Array, address: number, origins: readonly Origin[]) {

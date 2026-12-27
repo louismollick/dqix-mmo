@@ -13,6 +13,7 @@
  *            the same for the inn’s guests
  *            the Extras that changed, as JSON; or nothing
  */
+import type { Piece } from "@dqix/rom/walk";
 import type { SoundMessage } from "@dqix/sound/messages";
 import {
   type ArtIndex,
@@ -39,10 +40,29 @@ const isArt = (address: number) => address >= 0x05000000 && address < 0x07000000
 const PIECE = 8;
 const EMPTY_BINDINGS: readonly Binding[] = [];
 const TEXTURE_SETS = 128;
+const WALK = 129;
 
 const MAX_GHOSTS = 99;
 
+export type Walk = {
+  pieces: Piece[];
+  blockers: [x: number, y: number, z: number, radius: number][];
+  pose: [
+    x: number,
+    y: number,
+    z: number,
+    yaw: number,
+    target: number,
+    speed: number,
+    moving: number,
+    fieldStep: number,
+    accepted: number,
+  ];
+};
+
 type Extras = {
+  pieces?: Piece[];
+
   scene?: Scene;
   movie?: MovieCue | null;
   sound?: SoundMessage[];
@@ -54,6 +74,7 @@ export type VideoWrites = { pages: Uint8Array; repainted?: Set<number>; reader?:
 
 /** What the game shows now. The memory is the game's own, whole. */
 export type Shown = {
+  walk?: Walk | undefined;
   /** Counts the game's frames, 60 a second. */
   frame: number;
   bindings?: readonly Binding[];
@@ -115,6 +136,7 @@ export class Encoder {
   #guests: readonly Ghost[] = [];
   #extras = "";
   #movie = "";
+  #pieces = "";
 
   readonly #reader = Symbol();
   #video: VideoWrites | undefined;
@@ -147,6 +169,18 @@ export class Encoder {
     out.clear();
     out.number(shown.frame);
     out.number(input);
+    if (shown.walk) {
+      const {
+        pose: [x, y, z, yaw, target, speed, moving, phase, accepted],
+        blockers,
+      } = shown.walk;
+      out.number(WALK);
+      out.number((blockers.length << 2) | (moving << 1) | phase);
+      out.number(accepted);
+      for (const value of [x, y, z, yaw, target, speed]) out.number((value << 1) ^ (value >> 31));
+      for (const [a, b, c, r] of blockers)
+        for (const value of [a - x, b - y, c - z, r]) out.number((value << 1) ^ (value >> 31));
+    }
     let missed = false;
     // A restore, another reader or a failed upload
     // invalidates this shortcut. Compare against our own baseline in full.
@@ -257,6 +291,11 @@ export class Encoder {
     this.#guests = guests;
 
     const extras: Extras = {};
+    const pieces = shown.walk ? JSON.stringify(shown.walk.pieces) : "";
+    if (shown.walk) {
+      if (pieces !== this.#pieces) extras.pieces = shown.walk.pieces;
+    }
+    this.#pieces = pieces;
     const [sceneText, movieText] = [JSON.stringify(scene), JSON.stringify(movie)];
     if (sceneText !== this.#extras) extras.scene = scene;
     if (movieText !== this.#movie) extras.movie = movie && this.#art.movies.cue(movie);
@@ -303,6 +342,7 @@ export class Encoder {
 type Actor = Pick<Ghost, "drawing"> & { textures: Textures };
 export type DisplayGhost = Actor & Drawing;
 export type Update = {
+  walk?: Walk | undefined;
   frame: number;
   /** The number of the last input the game had seen. */
   input: number;
@@ -348,6 +388,7 @@ export class Decoder {
   #scene: Scene = { overlays: [], map: "", place: 0 };
   #movie: Movie | null = null;
   #startsAfresh = false;
+  #pieces: Piece[] = [];
 
   constructor(art: ArtReader) {
     this.#art = art;
@@ -366,8 +407,26 @@ export class Decoder {
       for (const [address, size] of REGIONS) memory.push({ address, data: new Uint8Array(size) });
     }
     this.#startsAfresh = !frame;
+    let pose: Walk["pose"] | undefined;
+    const blockers: Walk["blockers"] = [];
     let previousEnd = 0;
     for (let region = from.number(); region; region = from.number()) {
+      if (region === WALK) {
+        const flags = from.number(),
+          accepted = from.number();
+        if (pose || flags >= 132 || accepted > frame) throw Error("Invalid walk");
+        const signed = () => {
+          const v = from.number();
+          return (v >>> 1) ^ -(v & 1);
+        };
+        const x = signed(),
+          y = signed(),
+          z = signed();
+        pose = [x, y, z, signed(), signed(), signed(), (flags >> 1) & 1, flags & 1, accepted];
+        for (let i = 0; i < flags >>> 2; i++)
+          blockers.push([x + signed(), y + signed(), z + signed(), signed()]);
+        continue;
+      }
       if (region === TEXTURE_SETS) {
         this.#textures = this.#reader.read(from, this.#textures, true);
         continue;
@@ -402,6 +461,7 @@ export class Decoder {
       return old && model === old ? old : this.#display(model);
     });
     const extras: Extras = from.isDone ? {} : JSON.parse(from.text());
+    if (extras.pieces) this.#pieces = extras.pieces;
     if (extras.scene) this.#scene = extras.scene;
     if (extras.movie !== undefined) this.#movie = extras.movie && this.#art.movies.resolve(extras.movie);
     if (this.#scene.hero) {
@@ -434,6 +494,7 @@ export class Decoder {
       guests: this.#guests,
       scene,
       movie: this.#movie,
+      ...(pose && { walk: { pose, pieces: this.#pieces, blockers } }),
       sound: extras.sound ?? [],
     };
   }

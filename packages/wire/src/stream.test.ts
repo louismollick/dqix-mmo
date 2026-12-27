@@ -160,3 +160,25 @@ test("an unknown tile holds only that tile through repeated frames and catches u
   expect(shown).toEqual(tiles.slice(0, 96));
   expect(missed).toBe(5);
 });
+
+test("field receipts keep their phase, signed pose and local blockers until a cut", () => {
+  const rom = new Rom(() => new Uint8Array(512));
+  const encoder = new Encoder(new ArtIndex(rom)),
+    decoder = new Decoder(new ArtReader(rom));
+  const shown = blank();
+  shown.walk = {
+    pieces: [[1, 0, 0, -12, 50, 6434, 4]],
+    pose: [-300000, 12, 123456, 19302, 0, -7, 0, 1, 1],
+    blockers: [[-299777, 14, 123456, 4096]],
+  };
+  const first = decoder.decode(encoder.encode(shown, [], 1));
+  expect(first.walk).toEqual(shown.walk);
+  shown.frame++;
+  shown.walk.blockers = [];
+  const next = decoder.decode(encoder.encode(shown, [], 1));
+  expect(next.walk?.pieces).toBe(first.walk?.pieces);
+  expect(next.walk?.blockers).toEqual([]);
+  expect(first.walk?.blockers.length).toBe(1);
+  shown.walk = undefined;
+  expect(decoder.decode(encoder.encode(shown, [], 1)).walk).toBeUndefined();
+});

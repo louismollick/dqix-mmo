@@ -19,6 +19,7 @@ import { summarize } from "./save.ts";
 import { restock, shopWeek } from "./shop.ts";
 import { identityProvider, type SignIn, sessionCookie } from "./signin.ts";
 import type { Visit } from "./visit.ts";
+import { walking } from "./walk.ts";
 
 type Connection = {
   stale: boolean;
@@ -499,6 +500,13 @@ export function start(
         if (reply) socket.send(JSON.stringify(reply));
         const stage = !data.visit && game.skippable;
         if (stage) shown.scene.skip = stage;
+        else if (shown.scene.hero && !shown.movie && shown.scene.overlays[0] !== 2)
+          shown.walk = walking(
+            game.console,
+            shown.scene.map,
+            controls.number ? game.frame - controls.age : 0,
+            shown.drawing,
+          );
         const ghosts = data.online ? models.visible(game.console, otherWorlds(socket)) : [];
         if (ghosts.length) shown.scene.ghosts = ghosts.map((g) => g.hero);
         const packet = data.encoder.encode(

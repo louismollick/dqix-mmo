@@ -651,7 +651,11 @@ export class Console {
   }
 
   /** Runs the game until it waits for the next frame. */
+  // Field simulation and publishing the resulting drawing alternate.
+  fieldStep = false;
+
   frame(input: Input, advanceDialogue = false) {
+    const drawing = this.view.getUint32(this.game.gDrawnCount.value, true);
     const at = this.game.gInput.value;
     this.#week = input.week;
     this.view.setUint32(at + 8, input.buttons, true);
@@ -673,6 +677,7 @@ export class Console {
       isNew = false;
     } while (this.#next !== "frame");
     if (input.dialogue && !this.view.getUint32(at + 32, true)) this.answer = input.dialogue.action;
+    this.fieldStep = drawing === this.view.getUint32(this.game.gDrawnCount.value, true);
     this.models.prune();
   }
 

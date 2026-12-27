@@ -176,6 +176,7 @@ export class Controls {
   #last = 0;
   #holdEdge = false;
   number = 0;
+  age = 0;
   held: Input = { buttons: 0 };
 
   queue(press: Press, skipping = false) {
@@ -205,6 +206,7 @@ export class Controls {
   }
 
   advance() {
+    this.age++;
     // The game can sample buttons and touch every other tick. Keep each
     // edge for both phases so a batched tap or release can't disappear.
     const holding = this.#holdEdge;
@@ -214,6 +216,7 @@ export class Controls {
     if (press) {
       this.#holdEdge = press.buttons !== this.held.buttons || !!press.touch !== !!this.held.touch;
       this.number = press.number;
+      this.age = 0;
       this.held = { buttons: press.buttons, touch: press.touch };
     }
     return this.held;
