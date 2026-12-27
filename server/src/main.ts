@@ -46,6 +46,7 @@ type Connection = {
   drawingLook?: boolean;
   nextLook?: () => Promise<void>;
   online?: boolean;
+  ghosts?: string[];
   roster?: string;
   lastSocial: number;
   credit: number;
@@ -98,6 +99,7 @@ export function start(
   const tables = treasureTables(program.rom);
   const sockets = new Map<string, Socket>();
   let innPhase = 0;
+  let nextOpen: number | undefined;
   const online = new Online(sockets, accounts, options.seats);
   let ticks = 0,
     stopped = 0;
@@ -293,6 +295,17 @@ export function start(
           } else {
             const member = await online.resume(socket, program);
             if (!active()) return;
+            // A burst of synchronous restores can freeze everyone already playing.
+            // Space solo opens by 100 ms, with at most a second of added wait.
+            if (!member && nextOpen !== undefined) {
+              const now = performance.now();
+              const delay = Math.min(1000, Math.max(0, nextOpen - now));
+              nextOpen = now + delay + 100;
+              if (delay) {
+                await Bun.sleep(delay);
+                if (!active()) return;
+              }
+            }
             socket.data.game =
               member ?? (await Game.open(accounts.db, program, hero, row.save, socket.data.language, active));
           }
@@ -562,6 +575,9 @@ export function start(
       if (socket.getBufferedAmount() <= 65536) ready.add(socket);
       else data.listen = true;
     }
+    // After a restart there is no running game to protect yet.
+    if (ready.size) nextOpen ??= 0;
+    else nextOpen = undefined;
     if (!sockets.size) return;
     const firsts = commitFrame(groups, ready);
     // Only successful commits return news. Boot and replay never publish it.
@@ -596,8 +612,9 @@ export function start(
         const stage = !data.visit && game.skippable;
         if (stage) shown.scene.skip = stage;
         addWalking(game.console, shown, controls.number ? game.frame - controls.age : 0, controls.stance);
-        const ghosts = data.online ? models.visible(game.console, otherWorlds(socket)) : [];
-        if (ghosts.length) shown.scene.ghosts = ghosts.map((g) => g.hero);
+        const ghosts = data.online ? models.visible(game.console, otherWorlds(socket), data.ghosts) : [];
+        data.ghosts = ghosts.map((g) => g.hero);
+        if (ghosts.length) shown.scene.ghosts = data.ghosts;
         const packet = data.encoder.encode(
           shown,
           data.listen ? [{ type: "state", state: sound.state.driver }] : sound.messages,

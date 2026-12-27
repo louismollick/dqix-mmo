@@ -199,7 +199,9 @@ const SLOT_STACK = 0x10000;
 // A state is the memory that isn't all zeros, in pieces of this size. Only
 // these ranges are ever used; the system never has to find memory for the rest.
 const PIECE = 0x4000;
-const EMPTY_PIECE = new Uint8Array(PIECE);
+// On ARM Linux comparing two untouched zero pages can stall a checkpoint.
+// Back the one shared comparison buffer instead of every console's empty pages.
+const EMPTY_PIECE = new Uint8Array(PIECE).fill(0);
 const GAME_RAM = [0x01f00000, 0x02c00000] as const;
 const REGISTERS = [0x04000000, 0x04004000] as const;
 const USED = [
@@ -552,18 +554,8 @@ export class Console {
     this.#next = this.#slot ? "frame" : { slot: this.#slotOf(MAIN_CONTEXT), isNew: true };
   }
 
-  // On the ARM Linux host, scanning untouched Wasm pages repeatedly is
-  // expensive. Give each page its own backing once, preserving its bytes.
-  // Scratch consoles never take checkpoints and stay sparse.
-  #sparse = process.platform === "linux" && process.arch === "arm64";
-
   /** Where the pieces of memory are that aren't all zeros. */
   #pieces(): number[] {
-    if (this.#sparse) {
-      for (const [from, to] of USED)
-        for (let i = from; i < to; i += 4096) this.memory[i] = this.memory[i] ?? 0;
-      this.#sparse = false;
-    }
     const pieces: number[] = [];
     for (const [from, to] of USED)
       for (let at = from; at < to; at += PIECE) {

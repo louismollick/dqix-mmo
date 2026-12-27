@@ -1,6 +1,7 @@
 import { expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
+import { STEP } from "@dqix/rom/walk";
 import { ArtIndex, ArtReader } from "@dqix/wire/art";
 import { BITS, COLOURS, formatOf, heightOf, PALETTES, widthOf } from "@dqix/wire/ghost";
 import { MODEL } from "@dqix/wire/model";
@@ -10,13 +11,42 @@ import { TextureReader, textureBytes } from "@dqix/wire/textures";
 import { Geometry } from "../../client/src/render/geometry.ts";
 import { JOINT_WORDS } from "../../client/src/render/mesh.ts";
 import { BUTTONS, Console, loadProgram } from "./console.ts";
-import { FieldModels, fieldHero } from "./ghost.ts";
+import { FieldModels, fieldHero, GHOST_LIMIT, nearest } from "./ghost.ts";
 import { shownBy } from "./picture.ts";
 import { SLOT } from "./save.ts";
 import { texturePaletteSlots, textureSlots } from "./textures.ts";
 
 const { DQIX_ROM = "", DQIX_PARTY_SAVES = "" } = process.env;
 const withSaves = test.skipIf(!DQIX_ROM || !DQIX_PARTY_SAVES);
+
+test("nearby Heroes keep their slots as the hundredth peer approaches and a neighbour hides", () => {
+  function actor(hero: string, x: number, y = 0, z = 0) {
+    const drawing = new Uint32Array(51);
+    drawing.set([x, y, z], 48);
+    return { hero, drawing, textures: [] };
+  }
+  const viewer = actor("self", -1).drawing;
+  const peers = Array.from({ length: 100 }, (_, i) => actor(String(i), -1, 0, (i + 1) * STEP));
+  const ids = (models: { hero: string }[]) => models.map((model) => model.hero);
+  const first = nearest(viewer, peers.toReversed());
+  expect(ids(first)).toEqual(ids(peers.slice(0, GHOST_LIMIT)));
+  const edge = GHOST_LIMIT * STEP;
+  const entering = actor("new", 1, edge - 1);
+  const crowd = [entering, ...peers];
+  expect(ids(nearest(viewer, crowd, ids(first)))).toEqual(ids(first));
+  // A fresh viewer has no preference. The previous viewer switches only
+  // once the new Hero is about a body width closer.
+  expect(ids(nearest(viewer, crowd))).toContain("new");
+  entering.drawing[49] = edge - 5 * STEP;
+  expect(ids(nearest(viewer, crowd, ids(first)))).toEqual(ids(first));
+  entering.drawing[49] = edge - 6 * STEP - 1;
+  const next = nearest(viewer, crowd, ids(first));
+  expect(ids(next)).toEqual([...ids(first).slice(0, -1), "new"]);
+  const hidden = peers.filter((peer) => peer.hero !== "1");
+  const after = nearest(viewer, [entering, ...hidden], ids(next));
+  expect(ids(after)).toEqual(ids(next).with(1, String(GHOST_LIMIT - 1)));
+  expect(nearest(viewer, [], ids(after))).toEqual([]);
+});
 
 function fixture(name: string, changeGear = false) {
   const save = readFileSync(join(DQIX_PARTY_SAVES, name));
@@ -128,6 +158,18 @@ withSaves("a Ghost keeps the moving Hero's gear and projects every vertex into t
     expect(seen.size).toBe(8);
     return result;
   }
+  // The wire rejects 100 actors. A crowded field must still encode a
+  // complete, decodable picture, including the IDs for those exact slots.
+  const visitor = new FieldModels().get(other).ghost("visitor");
+  const target = fieldHero(viewer);
+  if (!visitor || !target) throw Error("No field Hero");
+  const crowd = Array.from({ length: 100 }, (_, i) => ({ ...visitor, hero: String(i) }));
+  const limited = nearest(target.words, crowd);
+  const scene = { ...view.scene, ghosts: limited.map((model) => model.hero) };
+  const full = decoder.decode(encoder.encode({ ...view, scene }, [], 0, limited));
+  expect(full.ghosts).toHaveLength(GHOST_LIMIT);
+  expect(full.scene.ghosts).toEqual(scene.ghosts);
+
   const idle = draw();
   for (let i = 0; i < 40; i++) other.frame({ buttons: BUTTONS.left });
   const source = shownBy(other, 1).drawing.slice();
