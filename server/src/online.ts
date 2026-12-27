@@ -412,7 +412,7 @@ export class Online {
     if (host && !settled(group.host)) return notice(socket, busy);
     for (const [, guest] of leaving) {
       const c = guest.console;
-      if (settled(guest) && c.game.party_progress()) continue;
+      if (settled(guest) && c.game.party_progress(false)) continue;
       if (c.fieldMenu || c.game.field_root()) {
         if (host && idleGuestMenu(guest)) continue;
         return notice(

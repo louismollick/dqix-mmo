@@ -594,10 +594,10 @@ export class BrowserMenu {
           "profile",
           "volume",
           null,
-          "save",
+          null,
           "call",
         ] as const;
-        const ids = [0, 1, ...(menu.skills ? [2] : []), 3, 4, 5, 7, ...(menu.callToArms ? [8] : [])];
+        const ids = [0, 1, ...(menu.skills ? [2] : []), 3, 4, 5, ...(menu.callToArms ? [8] : [])];
         list(
           "misc",
           8,

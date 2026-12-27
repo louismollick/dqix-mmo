@@ -62,6 +62,7 @@ export type FromPage =
   | { type: "social"; action: SocialAction }
   | { type: "skip"; stage: Opening }
   | { type: "capture"; report: boolean; reply: MessagePort }
+  | { type: "heartbeat" }
   | { type: "listen" };
 
 export type ChatEvent =
@@ -265,6 +266,7 @@ class Game {
       () => cue(0, true),
     );
     this.#socket.onopen = () => {
+      this.send({ type: "heartbeat" });
       this.send({ type: "online" });
       this.send({ type: "menus" });
     };
@@ -276,7 +278,7 @@ class Game {
       });
     // Creation can stay quiet indefinitely. Once play starts the server
     // sends a picture every tick, even during menus, movies and Visits.
-    let lastPicture: number | undefined;
+    let lastPicture: number | undefined = performance.now();
     this.#socket.onmessage = ({ data }: MessageEvent<ArrayBuffer | string>) => {
       if (typeof data !== "string") {
         lastPicture = performance.now();
@@ -291,8 +293,18 @@ class Game {
         }
         return this.#receive(new Uint8Array(data));
       }
-      const event: SocialEvent | CreationScreen | ActionReply | MenuUpdate | LookReply | BattleUpdate =
-        JSON.parse(data);
+      const event:
+        | SocialEvent
+        | CreationScreen
+        | ActionReply
+        | MenuUpdate
+        | LookReply
+        | BattleUpdate
+        | { type: "restoring" } = JSON.parse(data);
+      if (event.type === "restoring") {
+        lastPicture = performance.now();
+        return;
+      }
       if (event.type === "battlePrompt") {
         this.#nextBattle = event;
         return;
@@ -310,6 +322,7 @@ class Game {
         return;
       }
       if (event.type === "creation") {
+        lastPicture = undefined;
         const font = fonts[0];
         if (!font) throw Error("Missing character font");
         this.#creator = new Creator(
@@ -581,6 +594,9 @@ class Game {
       this.#answered(update.input);
       this.#feel.pictures++;
     }
+    // A menu update can arrive before the first picture. Keep the connecting
+    // message until there is a scene to draw behind it.
+    if (!this.#renderer.plan) return;
     if (!latest && this.#dialogue.tick(now, this.#menu.buttons.held)) {
       this.#renderer.speech = this.#dialogue.speech;
       this.#present();

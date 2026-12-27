@@ -7,6 +7,7 @@ import { Game } from "../src/game.ts";
 import { hasQuickSave, SLOT } from "../src/save.ts";
 import { readVitals } from "../src/vitals.ts";
 import { checkActions } from "./action-replay.ts";
+import { extraIds, grantExtras } from "./extras.ts";
 import { bootTime } from "./replay.ts";
 
 const { DQIX_ROM, DQIX_QUESTS } = process.env;
@@ -67,7 +68,7 @@ function play(save: Buffer, run: Run, observe?: (c: Console, buttons: number) =>
   }
   expect(c.saveWrites).toBeGreaterThan(writes);
   expect(hasQuickSave(c.save)).toBe(true);
-  return Buffer.from(c.save);
+  return c;
 }
 
 const types = [
@@ -101,11 +102,28 @@ for (const type of types) {
       expect(runs.length).toBeGreaterThanOrEqual(2);
       for (const [i, run] of runs.entries()) {
         if (i === runs.length - 1) expect(run.travel).toBeUndefined();
-        save = play(save, run);
+        const played = play(save, run);
+        save = Buffer.from(played.save);
         const actual = save.subarray(SLOT);
         const reference = readFileSync(join(dir, `${i + 1}.sav`));
         expect(hasQuickSave(reference)).toBe(true);
         const original = reference.subarray(SLOT);
+        grantExtras(played, original);
+        // These routes visit extra quest givers. The game marks offers (including
+        // a repeat offer after hand-in) without touching the completion record.
+        function offered(number: number) {
+          const id = Buffer.from(extraIds(played)).readUInt8(number - 121);
+          const at = 0x300c + (id >> 1);
+          const shift = (id & 1) * 4;
+          original[at] = (original.readUInt8(at) & ~(7 << shift)) | (1 << shift);
+        }
+        if (type === "craft") {
+          offered(123);
+          if (i >= 1) offered(124);
+        }
+        if (type === "equipment") offered(122);
+        if (type === "other-quests" && i === 3) offered(142);
+        if (type === "grotto" && i === 2) offered(125);
         // Compare characters, inventory, gold, unlocks, active quests and rewards.
         // Skip transient party bytes, dates, clocks and the position after a battle.
         for (const [from, to] of [
@@ -147,7 +165,7 @@ test.skipIf(!program)(
         const selected = all ? runs : runs.slice(0, type === "item" ? 2 : 1);
         for (const [i, run] of selected.entries()) {
           try {
-            save = play(save, run, replay.frame);
+            save = Buffer.from(play(save, run, replay.frame).save);
             replay.finish();
           } catch (cause) {
             throw Error(`Quest ${type}, leg ${i + 1}`, { cause });
@@ -172,3 +190,51 @@ test.skipIf(!program)(
   },
   120000,
 );
+
+test.skipIf(!program)("extra quests preserve a hand-in and accept its follow-up from the giver", () => {
+  if (!program || !DQIX_QUESTS) throw Error("Missing fixtures");
+  const dir = join(DQIX_QUESTS, "grotto");
+  const { runs }: { runs: Run[] } = JSON.parse(readFileSync(join(dir, "route.json"), "utf8"));
+  const save = readFileSync(join(dir, "2.sav"));
+  const slot = save.subarray(SLOT);
+  const inn = runs[1]?.travel;
+  if (!inn) throw Error("Missing inn position");
+  travel(slot, inn);
+  function resume(save: Uint8Array) {
+    if (!program) throw Error("Missing program");
+    const c = new Console(program, { save, bootTime });
+    for (let i = 0; i < 2400 && !c.game.party_ready(0); i++) c.frame({ buttons: i % 24 < 4 ? BUTTONS.a : 0 });
+    expect(c.game.party_ready(0)).toBeTruthy();
+    return c;
+  }
+  const c = resume(save);
+  const ids = Buffer.from(extraIds(c));
+  expect(new Set(ids).size).toBe(64);
+  const state = (c: Console, id: number) => (c.view.getUint8(0x02108b10 + (id >> 1)) >> ((id & 1) * 4)) & 15;
+  for (const id of ids) {
+    const before = (slot.readUInt8(0x300c + (id >> 1)) >> ((id & 1) * 4)) & 15;
+    expect(before & 8).toBe(0);
+    expect(state(c, id) & 8).toBe(8);
+  }
+  const previous = ids.readUInt8(123 - 121);
+  const next = ids.readUInt8(125 - 121);
+  expect(state(c, previous)).toBe(11);
+  expect(state(c, next) & 7).toBeLessThan(2);
+  function hold(buttons: number, frames: number) {
+    for (let i = 0; i < frames; i++) c.frame({ buttons });
+  }
+  hold(0, 48);
+  hold(BUTTONS.down, 18);
+  for (let i = 0; i < 40 && (state(c, next) !== 10 || !c.game.party_ready(0)); i++) {
+    hold(BUTTONS.a, 4);
+    hold(0, 86);
+  }
+  expect(state(c, next)).toBe(10);
+  expect(c.memory[0x0210941c]).toBe(next);
+  const packed = c.portable(save);
+  if (!packed) throw Error("Could not export active quest");
+  const loaded = resume(packed);
+  expect(state(loaded, previous)).toBe(11);
+  expect(state(loaded, next)).toBe(10);
+  expect(loaded.memory[0x0210941c]).toBe(next);
+});

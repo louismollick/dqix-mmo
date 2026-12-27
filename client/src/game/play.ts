@@ -80,8 +80,9 @@ export function play(
     return output;
   });
 
-  const pen = motion((buttons, touch, angle) =>
-    tell({ type: "input", buttons, angle, ...(touch && { touch }) }),
+  const pen = motion(
+    (buttons, touch, angle) => tell({ type: "input", buttons, angle, ...(touch && { touch }) }),
+    () => tell({ type: "heartbeat" }),
   );
   return {
     capture: (report = false) =>

@@ -180,7 +180,7 @@ export function checkActions(game: Game) {
     let closing = false;
     let handover = 0;
     const page = (branch: Console) => branch.view.getUint32(handover + 0x1bb8, true);
-    return (buttons: number) => {
+    return (buttons: number, edge: number) => {
       if (closing && game.frame === start + ticks - 1 && raw.game.party_ready(0) && c.game.party_ready(0)) {
         compareProgress(raw, c);
         return true;
@@ -191,6 +191,20 @@ export function checkActions(game: Game) {
         if (page(raw) !== page(c)) return false;
         compareProgress(raw, c);
         return true;
+      }
+      // The recording ends each leg by choosing Quick Save in Misc. Only
+      // the original has that row, one below Volume and before Call to Arms.
+      if (!closing && ui.page === "misc" && edge & BUTTONS.a) {
+        const root = c.game.field_root();
+        const saveRow = client.state?.menu.skills ? 6 : 5;
+        if (
+          root > 0 &&
+          raw.view.getUint32(root + 0x1bb8, true) === 21 &&
+          raw.view.getInt16(root + 0x1bfe, true) === saveRow
+        ) {
+          compareProgress(raw, c);
+          return true;
+        }
       }
       ui.buttons.change(buttons);
       ui.input();

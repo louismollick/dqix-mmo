@@ -114,6 +114,43 @@ function world(disk = false) {
 }
 
 withParty(
+  "a heartbeat after a stall resumes walking without pressing A again, solo and in both Visit seats",
+  async () => {
+    const w = world();
+    try {
+      const solo = await w.ready("t0");
+      const host = await w.ready("f0");
+      const guest = await w.ready("f1");
+      const group = Visit.start(host.game, guest.game);
+      for (let i = 0; i < 600; i++) group.advance([]);
+      group.checkpoint();
+      const seats = [solo, host, guest].map((player) => ({ ...w.connect(player), hero: player.hero }));
+      await Promise.all(seats.map((s) => s.wait((e) => e.type === "roster")));
+      const held = w.db.query<{ buttons: number }, [string]>(`
+        SELECT json_extract(coalesce((SELECT pressed FROM inputs WHERE hero=games.hero
+          ORDER BY frame DESC LIMIT 1), held), '$.buttons') AS buttons FROM games WHERE hero=?`);
+      const check = async (buttons: number) => {
+        const sample = () => seats.map((s) => held.get(s.hero)?.buttons);
+        for (let i = 0; i < 50 && !sample().every((n) => n === buttons); i++) await Bun.sleep(10);
+        expect(sample()).toEqual([buttons, buttons, buttons]);
+      };
+      for (const seat of seats) seat.send({ type: "input", number: 1, buttons: left | a });
+      await check(left | a);
+      await Bun.sleep(1000);
+      await check(0);
+      for (const seat of seats) seat.send({ type: "heartbeat" });
+      await check(left);
+      for (const seat of seats) seat.send({ type: "input", number: 2, buttons: 0 });
+      await check(0);
+      await Promise.all(seats.map((s) => s.close()));
+    } finally {
+      await w.stop();
+    }
+  },
+  15000,
+);
+
+withParty(
   "a second copy of the host cannot replace a Visit on the same frame",
   async () => {
     const w = world();
@@ -423,6 +460,12 @@ withParty(
   15000,
 );
 
+function multiplayer(game: Game) {
+  const at = 0x020f33d8 + 0x7544;
+  const { view } = game.console;
+  return view.getUint16(at, true) * 3600 + view.getUint8(at + 2) * 60 + view.getUint8(at + 3);
+}
+
 for (const missing of [0, 1] as const) {
   const role = missing ? "guest" : "host";
   withParty(
@@ -435,6 +478,7 @@ for (const missing of [0, 1] as const) {
           guest = await w.ready("f1");
         const players = [host, guest] as const;
         const present = missing ? 0 : 1;
+        const joined = players.map((p) => multiplayer(p.game));
         const before = players.map((p) => rewards(p.game));
         let group = Visit.start(host.game, guest.game);
         enterBattle(group);
@@ -482,10 +526,14 @@ for (const missing of [0, 1] as const) {
           for (let i = 0; i < 900 && group.seats.size; i++) confirm(missing, i);
           expect(group.seats.size).toBe(0);
         }
+        const elapsed: number[] = [];
         for (const [slot, player] of players.entries()) {
           const solo = await Game.open(w.db, w.program, player.hero, player.save);
+          elapsed.push(multiplayer(solo) - (joined[slot] ?? 0));
           expect(earned[slot]).toEqual(rewards(solo));
         }
+        expect(elapsed[1]).toBeGreaterThan(0);
+        expect(Math.max(...elapsed) - Math.min(...elapsed)).toBeLessThanOrEqual(1);
       } finally {
         setSystemTime();
         await w.stop();
@@ -502,10 +550,11 @@ for (const missing of [0, 1] as const) {
         try {
           const host = await w.ready("2"),
             guest = await w.ready("1");
+          const before = multiplayer(guest.game);
           const group = Visit.start(host.game, guest.game);
           for (let i = 0; i < 600; i++) group.advance([]);
-          // The guest gets one more page at the desk before the menu opens.
-          const pages = prompt ? 2 + missing : 1;
+          // The host hears the special guest announcement before the menu opens.
+          const pages = prompt ? 3 : 1;
           for (let i = 0; i < 150 * pages + 250; i++) {
             const buttons = i < 40 ? up : i <= 150 * pages + 4 && i % 150 < 5 ? a : 0;
             group.advance([{ buttons: missing ? 0 : buttons }, { buttons: missing ? buttons : 0 }]);
@@ -531,6 +580,10 @@ for (const missing of [0, 1] as const) {
             // transaction in that conversation should have been taken.
             expect(hostOf(w.db, guest.hero)).toBeUndefined();
             const home = await Game.open(w.db, w.program, guest.hero, guest.save);
+            // Count the offline conversation too, beyond the last safe field snapshot.
+            const elapsed = multiplayer(home) - before;
+            expect(elapsed).toBeGreaterThanOrEqual(Math.floor((850 + 150 * pages) / 60));
+            expect(elapsed).toBeLessThanOrEqual(Math.ceil((850 + 150 * pages) / 60) + 1);
             expect(home.console.game.party_ready(0)).toBe(1);
             expect(readVitals(home.console)?.members[0]?.level).toBe(
               readVitals(guest.game.console, true)?.members[0]?.level,

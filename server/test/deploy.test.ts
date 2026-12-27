@@ -1,16 +1,37 @@
 import { expect, test } from "bun:test";
 import { appendFileSync, cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
+import { join, relative, resolve } from "node:path";
 import { lzOrigin } from "@dqix/wire/art";
 import { Accounts, openDatabase } from "../src/accounts.ts";
 import { readSnapshot } from "../src/checkpoint.ts";
-import { CHECKPOINT_FORMAT, Console, loadProgram } from "../src/console.ts";
+import { CHECKPOINT_FORMAT, Console, checkpointPackages, loadProgram } from "../src/console.ts";
 import { Game } from "../src/game.ts";
 import { Party } from "../src/party.ts";
 
 const { DQIX_ROM = "", DQIX_BASE_SAVE = "", DQIX_BUILD } = process.env;
 const repo = resolve(import.meta.dir, "../..");
+
+test("checkpoint packages cover the server's transitive sound and ROM imports only", async () => {
+  // Include worker entry points as well as main. Bun does not follow new Worker URLs.
+  const entries = new Bun.Glob("server/src/**/*.ts").scanSync({ cwd: repo, absolute: true });
+  const { metafile } = await Bun.build({
+    target: "bun",
+    entrypoints: [...entries].filter((file) => !file.endsWith(".test.ts")),
+    metafile: true,
+  });
+  if (!metafile) throw Error("Missing server dependency graph");
+  const imported = Object.keys(metafile.inputs)
+    .map((file) => relative(repo, resolve(file)))
+    .filter((file) => /^packages\/(sound|rom)\/src\//.test(file));
+  // Bun erases this type-only import, which describes the driver's state messages.
+  const expected = new Set([...imported, "packages/sound/src/messages.ts"]);
+  expect(
+    checkpointPackages()
+      .map(({ path }) => relative(repo, path))
+      .sort(),
+  ).toEqual([...expected].sort());
+});
 
 test.skipIf(!DQIX_ROM)("checkpoint format 2 pins the header, page stride and serialized fields", () => {
   const program = loadProgram(DQIX_ROM);
@@ -110,7 +131,11 @@ test.skipIf(!DQIX_ROM || !DQIX_BASE_SAVE)(
     try {
       mkdirSync(join(root, "assets"));
       cpSync(join(repo, "server/src"), src, { recursive: true });
-      symlinkSync(join(repo, "packages"), join(root, "packages"));
+      mkdirSync(join(root, "packages"));
+      for (const name of ["rom", "wire"])
+        symlinkSync(join(repo, "packages", name), join(root, "packages", name));
+      const sound = join(root, "packages/sound/src");
+      cpSync(join(repo, "packages/sound/src"), sound, { recursive: true });
       symlinkSync(join(repo, "server/node_modules"), join(root, "server/node_modules"));
       mkdirSync(build);
       for (const name of ["game.json", "game.wasm"])
@@ -125,6 +150,10 @@ test.skipIf(!DQIX_ROM || !DQIX_BASE_SAVE)(
       expect(before?.checkpoint).toBe(before?.frame);
       const solo = readSnapshot(db, hero);
       const creation = readSnapshot(db, fresh);
+      appendFileSync(join(sound, "output.ts"), "\n// browser playback change\n");
+      await start();
+      expect(game(hero)).toEqual(before);
+      await stop();
       appendFileSync(main, "\n// server change\n");
       const second = await start();
       const after = game(hero);

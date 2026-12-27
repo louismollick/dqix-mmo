@@ -347,7 +347,7 @@ function route(menu: Menu, action: NativeChoice): Step[] | undefined {
         "tricks",
         "profile",
         "volume",
-        "save",
+        null, // The native menu still counts Quick Save before Call to Arms.
         ...(menu.callToArms ? ["call"] : []),
       ];
       const index = rows.indexOf(action.page);

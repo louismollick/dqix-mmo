@@ -41,6 +41,24 @@ async function quietCreation() {
 }
 
 export async function network() {
+  // A phone can lose the connection before even the first picture or creation sheet.
+  const opening = await connect(
+    () => {},
+    () => 56,
+    [],
+  );
+  // A busy server can still answer heartbeats during a long restore.
+  for (let i = 0; i < 15; i++) {
+    opening.send(JSON.stringify({ type: "restoring" }));
+    opening.tick(4000);
+  }
+  assert.deepEqual(opening.closed, []);
+  // The menu state can arrive a display tick before the field it belongs to.
+  opening.send(JSON.stringify({ type: "menuState", state: null }));
+  opening.tick(56);
+  assert.equal(opening.layout, undefined);
+  for (let i = 0; i < 4; i++) opening.advance(4000);
+  assert.deepEqual(opening.closed, [4000]);
   await quietCreation();
   let ticks = 0;
   for (const test of ["silent", "sleep", "delay", "receipt", "purchase", "order"]) {

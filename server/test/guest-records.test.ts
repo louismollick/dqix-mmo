@@ -85,6 +85,79 @@ function guestTest(
   );
 }
 
+function seconds(game: Game, offset: number) {
+  const { view } = game.console;
+  const at = records + offset;
+  return view.getUint16(at, true) * 3600 + view.getUint8(at + 2) * 60 + view.getUint8(at + 3);
+}
+
+guestTest(
+  "a guest keeps both clocks exactly once across reconnect, Visit recovery and a solo save",
+  false,
+  async ({ host, guest, program, ready, save }) => {
+    const { view } = guest.console;
+    const before = seconds(guest, 0);
+    const multiplayer = seconds(guest, 4);
+    // The recent timer has its own cap, independent of lifetime play.
+    view.setUint16(records + 0x6c, 9999, true);
+    view.setUint8(records + 0x6e, 59);
+    view.setUint8(records + 0x6f, 57);
+    const group = Visit.start(host, guest);
+    for (let i = 0; i < 450; i++) group.advance([]);
+    group.reconnect(guest);
+    group.checkpoint();
+    for (let i = 0; i < 120; i++) group.advance([]);
+    const recovered = await Visit.open(host.db, program, host.hero);
+    for (let i = 0; i < 330; i++) recovered.advance([]);
+    const home = recovered.leave(1);
+    expect(seconds(home, 4)).toBe(multiplayer + 15);
+    expect(seconds(home, 0x6c)).toBe(10000 * 3600 - 1);
+    expect(seconds(home, 0)).toBeGreaterThanOrEqual(before + 15);
+    const reopened = await Game.open(host.db, program, guest.hero, save);
+    const quick = reopened.console.portable(save);
+    if (!quick || !hasQuickSave(quick)) throw new Error("Missing Quick Save");
+    const loaded = await ready(quick);
+    for (const offset of [0, 4, 0x68, 0x6c]) expect(seconds(loaded, offset)).toBe(seconds(home, offset));
+  },
+);
+
+guestTest(
+  "guest completion history and action counters return without the host's quest state",
+  false,
+  async ({ host, guest, program, save }) => {
+    const { view } = guest.console;
+    const quest = 174;
+    const manager = 0x02109418;
+    const completed = manager + 0x84 + (quest >> 3);
+    const date = manager + 0x178 + quest * 4;
+    const status = flags - 0x8c + 0x2cc + (quest >> 1);
+    const homeStatus = view.getUint8(status);
+    const count = view.getUint8(records + 11);
+    const group = Visit.start(host, guest);
+    for (let i = 0; i < 450; i++) group.advance([]);
+    // Simulate the writes of quest action 0x7f and a gesture between frames.
+    const bit = 1 << (quest & 7);
+    expect(view.getUint8(completed) & bit).toBe(0);
+    view.setUint8(completed, view.getUint8(completed) | bit);
+    view.setUint32(date, 12345, true);
+    view.setUint8(records + 11, count + 1);
+    view.setUint8(status, homeStatus ^ 3);
+    const gestures = view.getUint32(records + 0x28, true) + (1 << 12);
+    const recent = view.getUint32(records + 0x7c, true) + 1;
+    view.setUint32(records + 0x28, gestures, true);
+    view.setUint32(records + 0x7c, recent, true);
+    for (let i = 0; i < 30; i++) group.advance([]);
+    group.leave(1);
+    const returned = (await Game.open(host.db, program, guest.hero, save)).console.view;
+    expect(returned.getUint8(completed) & bit).toBe(bit);
+    expect(returned.getUint32(date, true)).toBe(12345);
+    expect(returned.getUint8(records + 11)).toBe(count + 1);
+    expect(returned.getUint8(status)).toBe(homeStatus);
+    expect(returned.getUint32(records + 0x28, true)).toBe(gestures);
+    expect(returned.getUint32(records + 0x7c, true)).toBe(recent);
+  },
+);
+
 for (const encounter of ["field battle", "legacy boss", "legacy boss with both attacking"]) {
   const boss = encounter !== "field battle";
   const both = encounter === "legacy boss with both attacking";

@@ -31,6 +31,7 @@ journey(
     confirmUntil("Zoom to the overworld", ready);
     await fight(game, "Hootingham-Gore", {
       frame: 1114638,
+      delay: 44, // Let a roaming monster cross the route before the palace.
       walk: 1264,
       approach({ hold, confirmUntil, ready, progress }) {
         hold(32, up | left);

@@ -134,8 +134,8 @@ test.skipIf(!DQIX_ROM || !DQIX_PARTY_SAVES)(
         locked = false,
         arrived = false;
       for (let f = 1; f <= 350; f++) {
-        const talk = buttons === 64 && f > 118;
-        c.frame({ buttons: f < 7 ? 0 : talk ? (f < 125 ? 65 : 0) : buttons });
+        const talk = buttons === 64 && f > 90;
+        c.frame({ buttons: f < 7 ? 0 : talk ? (f < 97 ? 65 : 0) : buttons });
         const shown = shownBy(c, f);
         const before = shown.drawing.slice();
         addWalking(c, shown, f < 7 ? 0 : 7);
