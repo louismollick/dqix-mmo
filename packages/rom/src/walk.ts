@@ -424,7 +424,10 @@ const wrap = (a: number) => (a < 0 ? a + turn : a > turn ? a - turn : a);
 export function step(s: Pose, buttons: number, geom: Terrain, actors: Blocker[], camera = 0): Pose {
   if (s.stopped) return s;
   const turnBy = signed(s.target - s.yaw);
-  const yaw = Math.abs(turnBy) < 1608 ? s.target : wrap(s.yaw + Math.sign(turnBy) * 1608);
+  // Zero and a full turn are the same heading. Keep the recorded
+  // representation while aligned, including on an idle update.
+  const yaw =
+    turnBy === 0 ? s.yaw : Math.abs(turnBy) < 1608 ? s.target : wrap(s.yaw + Math.sign(turnBy) * 1608);
   const moving = !!(buttons & 240);
   let target = moving
     ? wrap(

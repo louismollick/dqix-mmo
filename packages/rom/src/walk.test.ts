@@ -41,3 +41,8 @@ test("facing a closed chest slows the next step on contact", () => {
   expect(step(pose, 128, room, [chest]).speed).toBe(314);
   expect(step(pose, 128, room, [{ ...chest, closed: false }]).speed).toBe(393);
 });
+
+test("an aligned Hero keeps the full-turn representation of zero", () => {
+  const pose = { x: 0, y: 0, z: 0, speed: 0, yaw: 25736, target: 0, moving: false };
+  expect(step(pose, 0, { blocks: [], exits: [], prompts: [] }, [])).toEqual(pose);
+});
