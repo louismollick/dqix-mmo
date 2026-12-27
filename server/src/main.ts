@@ -16,6 +16,7 @@ import { Game, resetIncompatibleGames } from "./game.ts";
 import { FieldModels } from "./ghost.ts";
 import { Controls, parseMessage } from "./input.ts";
 import { MenuChannel } from "./menu-channel.ts";
+import { MAX_IMAGE, Moments } from "./moments.ts";
 import { Online } from "./online.ts";
 import { Outfits } from "./outfits.ts";
 import {
@@ -33,6 +34,7 @@ import { identityProvider, type SignIn, sessionCookie } from "./signin.ts";
 import type { Visit } from "./visit.ts";
 
 type Connection = Player & {
+  map?: string;
   stale: boolean;
   language: Language;
   token: string;
@@ -109,6 +111,7 @@ export function start(
   let lastTick = lastReport;
   const index = `${site}/index.html`;
   const build = existsSync(index) && clientEntry(readFileSync(index, "utf8"));
+  const moments = new Moments(program.version, build || undefined);
   const files = new Map([["/", index]]);
   if (options.illustration) files.set("/landing/party.jpg", options.illustration);
   for (const entry of readdirSync(`${site}/assets`, { withFileTypes: true }))
@@ -131,10 +134,16 @@ export function start(
   const server = Bun.serve<Connection>({
     hostname: proxySecret ? "0.0.0.0" : "127.0.0.1",
     port: options.port,
-    maxRequestBodySize: 512,
+    maxRequestBodySize: MAX_IMAGE,
     async fetch(request, server) {
       const url = new URL(request.url);
       const path = url.pathname;
+      const report = request.method === "POST" && /^\/api\/heroes\/[a-f0-9-]+\/moment$/.test(path);
+      if (
+        !report &&
+        (Number(request.headers.get("content-length")) > 512 || request.headers.has("transfer-encoding"))
+      )
+        return error(413, "Request too large");
       const origin = options.origin ?? server.url.origin;
       if (
         proxySecret
@@ -226,10 +235,17 @@ export function start(
       const hero =
         path === "/game"
           ? url.searchParams.get("hero")
-          : /^\/api\/heroes\/([a-f0-9-]+)(?:\/(?:save|collection))?$/.exec(path)?.[1];
+          : /^\/api\/heroes\/([a-f0-9-]+)(?:\/(?:save|collection|moment))?$/.exec(path)?.[1];
       if (!hero) return error(404, "Not found");
       const row = accounts.hero(account, hero);
       if (!row) return error(404, "Hero not found");
+      if (report) {
+        const status = await moments.save(request, account, () => {
+          const data = sockets.get(hero)?.data;
+          return data?.token === token && accounts.authenticate(token) === account ? data : undefined;
+        });
+        return new Response(null, { status });
+      }
       if (path === "/game" && request.method === "GET") {
         const stale = !!build && build !== url.searchParams.get("build");
         if (!stale && !online.admits(hero)) return error(503, "Server full");
@@ -596,6 +612,7 @@ export function start(
       try {
         const shown = publishPlayer(game, data, (reply) => socket.send(JSON.stringify(reply)), models)?.shown;
         if (!shown) continue;
+        data.map = shown.scene.map;
         const sound = game.console.sound;
         const ghosts = data.online ? models.visible(game.console, otherWorlds(socket), data.ghosts) : [];
         data.ghosts = ghosts.map((g) => g.hero);

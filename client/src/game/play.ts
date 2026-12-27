@@ -82,7 +82,7 @@ export function play(
     tell({ type: "input", buttons, angle, ...(touch && { touch }) }),
   );
   return {
-    capture: () =>
+    capture: (report = false) =>
       new Promise<Blob | null>((resolve) => {
         const { port1, port2 } = new MessageChannel();
         const finish = (blob: Blob | null) => {
@@ -92,7 +92,7 @@ export function play(
         };
         const timer = setTimeout(() => finish(null), 3000);
         port1.onmessage = ({ data }: MessageEvent<Blob | null>) => finish(data);
-        tell({ type: "capture", reply: port2 }, [port2]);
+        tell({ type: "capture", report, reply: port2 }, [port2]);
       }),
     skip: (stage: Opening) => tell({ type: "skip", stage }),
     social: (action: SocialAction) => tell({ type: "social", action }),

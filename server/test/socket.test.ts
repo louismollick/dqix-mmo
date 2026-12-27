@@ -50,6 +50,19 @@ test.skipIf(!DQIX_ROM || !DQIX_BASE_SAVE)(
           })
         ).status,
       ).toBe(404);
+      const moment = `${origin}/api/heroes/${hero}/moment`;
+      const post = (url: string, size: number, session = cookie) =>
+        fetch(url, {
+          method: "POST",
+          headers: { cookie: session, origin },
+          body: new Uint8Array(size),
+        }).then((r) => r.status);
+      expect(await post(moment, 1, "")).toBe(401);
+      expect(await post(moment, 1, `session=${accounts.signIn(other.code)}`)).toBe(404);
+      expect(await post(`${origin}/api/session`, 513)).toBe(413);
+      expect(await post(moment, 513)).toBe(400);
+      expect(await post(moment, (2 << 20) + 1)).toBe(413);
+      expect((await fetch(moment, { headers: { cookie } })).status).toBe(404);
       function connect(address = url) {
         const socket = new WebSocket(address, { headers: { origin, cookie } });
         socket.binaryType = "arraybuffer";

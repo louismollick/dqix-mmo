@@ -194,6 +194,12 @@ At the Quester’s Rest, two solo Heroes in the same room automatically exchange
 
 The server checkpoints every session for exact reconnects. **Download** exports a separate game save. Solo play makes a Quick Save in the first controllable field for a new Hero and about once per minute of play thereafter. After a menu action, it tries again within 60 ticks and retries while the game cannot save. It keeps the church log intact. Menus, battles, Visits and temporarily separated party members can delay the next export, so the file can predate the online position. Collection and the Adventure log title also use this save. Rare and Legendary first discoveries and clears appear in chat when saved, subject to privacy settings. The Adventure log keeps the last field portrait in the current browser only.
 
+### Something looks wrong
+
+Tap the flag beside Heroes to send the game canvas and device details to this server. Each report freezes the latest committed checkpoint and inputs for the Hero or entire Visit. The server keeps the newest 100 in `$DQIX_DB.moments/` beside the database. Keep that directory private and persistent. Uploads are limited to one JPEG per account per minute, 2 MiB and 1,600 pixels per side.
+
+On an isolated local copy with the matching build, ROM and Playwright Chromium, set `DQIX_DB` and `DQIX_ROM`. Run `bun e2e/moments.ts` to list reports and `bun e2e/moments.ts TIME` with a listed millisecond timestamp. It writes the captured JPEG, replay packet and rendered PNG alongside the copy. The server frame can be later than the tap. Browser-only choices and overlays may appear only in the capture.
+
 ### Backups and rollback
 
 Use a private directory on reliable storage. A backup can run while the server is online. Each command requires a new destination directory.

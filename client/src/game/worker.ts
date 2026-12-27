@@ -61,7 +61,7 @@ export type FromPage =
   | { type: "input"; buttons: number; angle?: number | undefined; touch?: { x: number; y: number } }
   | { type: "social"; action: SocialAction }
   | { type: "skip"; stage: Opening }
-  | { type: "capture"; reply: MessagePort }
+  | { type: "capture"; report: boolean; reply: MessagePort }
   | { type: "listen" };
 
 export type ChatEvent =
@@ -122,7 +122,7 @@ page.onmessage = async ({ data }: MessageEvent<FromPage>) => {
     page.postMessage({ type: "tick" });
     started?.tick(data.time - performance.timeOrigin);
   } else if (data.type === "capture") {
-    data.reply.postMessage((await started?.capture()) ?? null);
+    data.reply.postMessage((await started?.capture(data.report)) ?? null);
     data.reply.close();
   } else if (data.type === "size") started?.resize(data.width, data.height);
   else if (data.type === "saver") started?.setSaver(data.enabled);
@@ -377,10 +377,17 @@ class Game {
     requestAnimationFrame(this.#fallback);
   }
 
-  async capture() {
+  async capture(report: boolean) {
     try {
       this.#present();
-      return await this.#canvas.convertToBlob();
+      if (!report) return await this.#canvas.convertToBlob();
+      const { width, height } = this.#canvas;
+      const scale = Math.min(1, 1600 / Math.max(width, height));
+      const small = new OffscreenCanvas(Math.round(width * scale), Math.round(height * scale));
+      const context = small.getContext("2d");
+      if (!context) return null;
+      context.drawImage(this.#canvas, 0, 0, small.width, small.height);
+      return await small.convertToBlob({ type: "image/jpeg", quality: 0.88 });
     } catch {
       return null;
     }
