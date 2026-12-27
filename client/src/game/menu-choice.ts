@@ -72,6 +72,10 @@ export function predict(menu: Menu, action: MenuAction) {
   const to = action.kind === "transfer" ? action.to : undefined;
   const dest = to && to !== "bag" ? members.find((m) => m.id === to.member) : undefined;
   const replaced = to && to !== "bag" ? dest?.held[to.index] : undefined;
+  if (to === "bag" && from.member !== "bag" && stack?.count === 99) return;
+  if (from.member === "bag" && replaced && replaced.item !== from.item) {
+    if (menu.bag.some((s) => s.item === replaced.item && s.count === 99)) return;
+  }
   function add(value: typeof item) {
     if (!value) return;
     const existing = menu.bag.find((s) => s.item === value.item);

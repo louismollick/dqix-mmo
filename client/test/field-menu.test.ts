@@ -736,3 +736,17 @@ test.skipIf(!path)("the last Tactics row stays at the bottom with a smaller part
   tap(86);
   expect(ui.page).toBe("misc");
 });
+
+test("a transfer cannot preview a hundredth copy in the bag", () => {
+  const saved = menu();
+  const item = { item: 22000, places: [], drops: [], use: null, discardable: true, confirmTwice: false };
+  saved.members[0]?.held.push({ ...item, index: 0 });
+  saved.bag.push({ ...item, count: 99 }, { ...item, item: 22001, count: 1 });
+  const hand = { member: 0, index: 0, item: item.item };
+  const shown = structuredClone(saved);
+  predict(shown, { kind: "transfer", from: hand, to: "bag" });
+  expect(shown.bag[0]?.count).toBe(99);
+  expect(shown.members[0]?.held).toEqual(saved.members[0]?.held);
+  predict(shown, { kind: "transfer", from: { member: "bag", item: 22001 }, to: hand });
+  expect(shown).toEqual(saved);
+});
