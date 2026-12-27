@@ -72,6 +72,7 @@ export class Renderer {
   showHud = false;
 
   private localText = false;
+  private waiting: { opener: string; windows: BattleWindows } | undefined;
   speech: Speech | undefined;
   listCursor: { second: boolean; x: number; y: number; to: number; toX: number } | undefined;
   private mapHero = 0;
@@ -267,6 +268,14 @@ export class Renderer {
         placePages(plan, mainFirst);
       }
     }
+    // The game can leave its opener on screen after accepting a round.
+    // Keep it covered until the window changes, even if its cursor blinks.
+    if (present && !this.classic && (battle?.mode === "waiting" || this.waiting)) {
+      const opener = JSON.stringify(plan.pieces.find((piece) => piece.from === "second")?.part);
+      if (opener && battle?.mode === "waiting") this.waiting = { opener, windows: battle };
+      else if (!battle && opener && this.waiting?.opener === opener) battle = this.waiting.windows;
+      else this.waiting = undefined;
+    }
     if (battle && !this.classic) {
       info = battle.picture;
       const pieces = plan.pieces.filter((piece) => piece.from !== "second");
@@ -288,7 +297,7 @@ export class Renderer {
           only: 4,
         });
       }
-      pieces.push(battleWindow(plan.width, battle.bounds, battle.notice));
+      pieces.push(battleWindow(plan.width, battle.bounds, battle.mode === "joint"));
       plan = { ...plan, pieces };
     }
     if (present) this.displayed = plan;

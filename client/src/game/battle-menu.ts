@@ -13,7 +13,12 @@ const opener = { fight: 30000, flee: 30001, examine: 30002, misc: 30003 };
 const white = 0x3e3e3e,
   dim = 0x242424;
 type Arrow = { x: number; y: number; tile: number; active: boolean };
-export type BattleWindows = { picture: FlatPicture; bounds: Rect; arrows: Arrow[]; notice: boolean };
+export type BattleWindows = {
+  picture: FlatPicture;
+  bounds: Rect;
+  arrows: Arrow[];
+  mode: "command" | "joint" | "waiting";
+};
 function shade(rgb: number, colour: number) {
   let result = 0;
   for (let shift = 0; shift < 24; shift += 8)
@@ -97,9 +102,9 @@ export class BattleMenu {
     if (member === p.chosen.length && before === p.position && page === p.page && error === p.error) return;
     // The native selector plays its own confirm when it accepts the round.
     if (!request && keys & confirm) this.sound();
-    this.draw();
+    this.draw(request?.type === "submitTurn" || request?.type === "flee");
   }
-  private draw() {
+  private draw(waiting = false) {
     const p = this.plan,
       d = this.data,
       w = this.panel;
@@ -310,6 +315,11 @@ export class BattleMenu {
     for (let i = 0; i < picture.layers.length; i++)
       if (picture.order[i] !== 191) picture.layers[i] = (picture.layers[i] ?? 0) | 64;
     const bounds = { x: left, y: top, w: right - left, h: bottom - top };
-    this.windows = { picture, bounds, arrows, notice: p.page === "joint" };
+    this.windows = {
+      picture,
+      bounds,
+      arrows,
+      mode: waiting ? "waiting" : p.page === "joint" ? "joint" : "command",
+    };
   }
 }
