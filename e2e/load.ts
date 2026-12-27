@@ -9,6 +9,7 @@ import { type ClientMessage, FRAME_MS } from "../packages/wire/src/messages.ts";
 import { Accounts, openDatabase } from "../server/src/accounts.ts";
 import { BUTTONS, loadProgram } from "../server/src/console.ts";
 import { Game } from "../server/src/game.ts";
+import { GHOST_LIMIT } from "../server/src/ghost.ts";
 import { type Socket as Peer, start } from "../server/src/main.ts";
 import { SLOT, sealed } from "../server/src/save.ts";
 import { Visit } from "../server/src/visit.ts";
@@ -386,7 +387,7 @@ async function measure({ host, origin, port }: URL) {
     );
   if (mode === "solo" && probe.ghosts) throw Error("Unexpected remote actors in solo");
   if (fixed && town) {
-    const expected = groupSize - 1;
+    const expected = Math.min(GHOST_LIMIT, groupSize - 1);
     if (probe.minGhosts !== expected || probe.maxGhosts !== expected)
       throw Error(
         `Expected ${expected} remote actors per picture, saw ${probe.minGhosts} to ${probe.maxGhosts}`,

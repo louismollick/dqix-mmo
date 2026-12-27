@@ -1,3 +1,4 @@
+import { STEP } from "@dqix/rom/walk";
 import { ArtReader } from "@dqix/wire/art";
 import { MODEL_CONFIG } from "@dqix/wire/commands";
 import { BITS, COLOURS, formatOf, type Ghost, heightOf, PALETTES, widthOf } from "@dqix/wire/ghost";
@@ -29,6 +30,36 @@ export function localHero(c: Console, vitals = readVitals(c), stance = false) {
 }
 
 type VisibleGhost = Ghost & { hero: string };
+// A Visit and the viewer's companions are part of the local drawing.
+// Only Heroes from other worlds compete for these slots.
+export const GHOST_LIMIT = 19;
+
+export function nearest(viewer: Uint32Array, ghosts: VisibleGhost[], previous: readonly string[] = []) {
+  if (ghosts.length <= GHOST_LIMIT) return ghosts;
+  // The first body matrix holds the feet, in signed world coordinates.
+  const slots = new Map(previous.map((hero, slot) => [hero, slot]));
+  const ranked = ghosts.map((model) => {
+    const delta = (i: number) => ((model.drawing[i] ?? 0) | 0) - ((viewer[i] ?? 0) | 0);
+    const slot = slots.get(model.hero);
+    const distance = Math.hypot(delta(48), delta(49), delta(50));
+    return { model, slot, score: distance - (slot === undefined ? 0 : STEP) };
+  });
+  ranked.sort((a, b) => a.score - b.score);
+  // Deltas and interpolation both use the slot. Replace only departing Heroes.
+  const result: VisibleGhost[] = [];
+  const arrivals: VisibleGhost[] = [];
+  for (const { model, slot } of ranked.slice(0, GHOST_LIMIT)) {
+    if (slot === undefined) arrivals.push(model);
+    else result[slot] = model;
+  }
+  let next = 0;
+  for (const model of arrivals) {
+    while (result[next]) next++;
+    result[next++] = model;
+  }
+  return result;
+}
+
 type Capture = {
   bindings: readonly Binding[];
   model: VisibleGhost;
@@ -89,7 +120,7 @@ export class FieldModels {
     return field;
   }
 
-  visible(viewer: Console, others: Iterable<Pick<Game, "console" | "hero">>) {
+  visible(viewer: Console, others: Iterable<Pick<Game, "console" | "hero">>, previous?: readonly string[]) {
     const target = this.get(viewer).hero;
     const ghosts: VisibleGhost[] = [];
     if (!target) return ghosts;
@@ -98,7 +129,7 @@ export class FieldModels {
       const model = this.get(other).ghost(hero);
       if (model) ghosts.push(model);
     }
-    return ghosts;
+    return nearest(target.words, ghosts, previous);
   }
 }
 

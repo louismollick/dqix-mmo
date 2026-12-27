@@ -7,6 +7,7 @@ import { Decoder, type DisplayGhost } from "../packages/wire/src/stream.ts";
 import { TextureReader, textureBytes } from "../packages/wire/src/textures.ts";
 import { BUTTONS, type Program } from "../server/src/console.ts";
 import type { Game } from "../server/src/game.ts";
+import { GHOST_LIMIT } from "../server/src/ghost.ts";
 import type { Socket } from "../server/src/main.ts";
 import { shownBy } from "../server/src/picture.ts";
 import { probe } from "./load-probe.ts";
@@ -56,7 +57,8 @@ export function checkActors(
   ids: readonly string[],
   ghosts: readonly DisplayGhost[],
 ) {
-  if (ids.length !== expected.size || ghosts.length !== ids.length) throw Error("Missing or extra actor");
+  if (ids.length !== Math.min(GHOST_LIMIT, expected.size) || ghosts.length !== ids.length)
+    throw Error("Missing or extra actor");
   const seen = new Set<string>();
   for (const [i, id] of ids.entries()) {
     const model = ghosts[i];
@@ -273,7 +275,8 @@ export async function validate({
     );
     const { checkpoints, quickSaves } = probe;
     const sampled = probe.sampled.size * size;
-    if (decoded !== sampled || actors !== sampled * (groupSize - 1)) throw Error("Incomplete validation");
+    if (decoded !== sampled || actors !== sampled * Math.min(GHOST_LIMIT, groupSize - 1))
+      throw Error("Incomplete validation");
     const first = players[0];
     if (!first) throw Error("Missing viewer");
     first.send({ type: "privacy", audience: "nobody" });

@@ -36,6 +36,7 @@ type Connection = {
   creating?: boolean;
   action?: { id: string; result: Promise<ActionReply> };
   online?: boolean;
+  ghosts?: string[];
   roster?: string;
   lastSocial: number;
   credit: number;
@@ -509,8 +510,9 @@ export function start(
         const stage = !data.visit && game.skippable;
         if (stage) shown.scene.skip = stage;
         addWalking(game.console, shown, controls.number ? game.frame - controls.age : 0, controls.stance);
-        const ghosts = data.online ? models.visible(game.console, otherWorlds(socket)) : [];
-        if (ghosts.length) shown.scene.ghosts = ghosts.map((g) => g.hero);
+        const ghosts = data.online ? models.visible(game.console, otherWorlds(socket), data.ghosts) : [];
+        data.ghosts = ghosts.map((g) => g.hero);
+        if (ghosts.length) shown.scene.ghosts = data.ghosts;
         const packet = data.encoder.encode(
           shown,
           data.listen ? [{ type: "state", state: sound.state.driver }] : sound.messages,
