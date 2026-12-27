@@ -16,7 +16,6 @@ export class MenuChannel {
   #room: string | undefined;
   #request: MenuRequest | BattleRequest | undefined;
   #offer: ReturnType<typeof battlePrompt>;
-  #classic = false;
   #idleTicks = 0;
   #revision = "";
   #started = false;
@@ -26,13 +25,6 @@ export class MenuChannel {
     private send: Send,
   ) {}
 
-  set classic(value: boolean) {
-    // Even a switch back within this tick has discarded the browser plan.
-    if (this.#classic === value) return;
-    this.#classic = value;
-    this.#revision = "";
-    this.#idleTicks = 0;
-  }
   openState(revision: string) {
     if (
       this.#state?.open &&
@@ -84,9 +76,9 @@ export class MenuChannel {
   input(keys: Input, room?: string): Input {
     const request = this.#request;
     // A confirm sent during playback can reach the very first command
-    // tick, before publish has even seen the offer. Classic still uses it.
+    // tick, before publish has even seen the offer.
     if (!request || this.#answer) {
-      if (this.#classic || !this.game.console.game.battle_choosing()) this.#idleTicks = 0;
+      if (!this.game.console.game.battle_choosing()) this.#idleTicks = 0;
       else if (this.#idleTicks < 60) {
         // Local plans send no raw presses. After a second of neutral input,
         // let a client that never took over continue with native controls.
@@ -98,7 +90,7 @@ export class MenuChannel {
     this.#idleTicks = 0;
     if (request.type !== "menu") {
       const result =
-        !this.#classic && this.#offer && request.revision === this.#revision && room === this.#room
+        this.#offer && request.revision === this.#revision && room === this.#room
           ? battleInput(this.game.console, this.#offer, request)
           : { reason: "stale" as const };
       return {
@@ -175,7 +167,7 @@ export class MenuChannel {
       this.#request = undefined;
       this.#started = false;
     }
-    const offer = this.#classic ? undefined : battlePrompt(this.game.console);
+    const offer = battlePrompt(this.game.console);
     if (offer !== this.#offer || (offer && (!this.#revision || room !== this.#room))) {
       this.#offer = offer;
       this.#revision = crypto.randomUUID();

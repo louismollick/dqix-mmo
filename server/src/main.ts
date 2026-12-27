@@ -40,6 +40,7 @@ type Connection = {
   creating?: boolean;
   action?: { id: string; result: Promise<ActionReply> };
   closeMenuOnResume?: boolean;
+  wantsMenus?: boolean;
   menus?: MenuChannel;
   lookCount?: number;
   drawingLook?: boolean;
@@ -336,10 +337,8 @@ export function start(
           detach(socket);
           socket.close(1008, "Invalid game input");
         } else if (message.type === "listen") data.listen = true;
-        else if (message.type === "menus") {
-          data.conversation.classic = message.classic;
-          if (data.menus) data.menus.classic = message.classic;
-        } else if (message.type === "menuLook") {
+        else if (message.type === "menus") data.wantsMenus = true;
+        else if (message.type === "menuLook") {
           const { game, menus } = data;
           const state = menus?.openState(message.revision);
           if (!game || !state) return;
@@ -566,11 +565,10 @@ export function start(
         continue;
       }
       if (!data.game || data.skipping || data.creating) continue;
-      if (data.conversation.classic !== undefined && !data.menus) {
+      if (data.wantsMenus && !data.menus) {
         data.menus = new MenuChannel(data.game, (message) => {
           if (socket.send(JSON.stringify(message), true) === 0) throw Error("Dropped menu state");
         });
-        data.menus.classic = data.conversation.classic;
       }
       if (data.visit) groups.add(data.visit);
       if (socket.getBufferedAmount() <= 65536) ready.add(socket);

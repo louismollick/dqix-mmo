@@ -119,7 +119,7 @@ export class BattleMenu {
     this.dirty = true;
     this.hits = [];
     w.clear(false);
-    // Keep the native window coordinates. Enhanced crops them to the
+    // Keep the native window coordinates. The renderer crops them to the
     // command area and inverts that transform for the pen.
     let left = 256,
       top = 192,

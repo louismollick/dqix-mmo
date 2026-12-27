@@ -34,7 +34,7 @@ import { FieldMap } from "./minimap.ts";
 import { Movies } from "./movies.ts";
 import { nameplate } from "./portrait.ts";
 import { type Cut, fit, Presenter } from "./present.ts";
-import { backgroundCrop, classic, extraWidth, stylus } from "./screens.ts";
+import { backgroundCrop, extraWidth, stylus } from "./screens.ts";
 import { findFlatParts } from "./windows.ts";
 import { World } from "./world.ts";
 
@@ -66,8 +66,6 @@ export class Renderer {
   plan: Plan | undefined;
   /** How many pixels are drawn for each of the DS's. */
   scale = 0;
-  classic = false;
-  touch = false;
   fieldMenu = false;
   showHud = false;
 
@@ -92,7 +90,7 @@ export class Renderer {
   }
 
   readerText() {
-    if (!this.displayed || !this.ink?.book || this.classic) return [];
+    if (!this.displayed || !this.ink?.book) return [];
     const main = this.shown.main.hasWorld
       ? [...this.mainScreen.text, ...this.world.textures.text]
       : this.mainScreen.text;
@@ -121,7 +119,6 @@ export class Renderer {
   }
 
   /** The layout actually on the canvas is also the coordinate system for clicks. */
-  /** Actual screen positions after the Classic layout, if selected. */
   displayed: Plan | undefined;
   pen(point: { x: number; y: number }) {
     return (
@@ -254,10 +251,7 @@ export class Renderer {
   ) {
     const { gl, canvas } = this;
     if (!this.plan || gl.isContextLost() || !canvas.width || !canvas.height) return;
-    let plan =
-      this.classic && present
-        ? classic(this.plan, canvas.width, canvas.height, this.memory.mainOnTop, this.touch)
-        : this.plan;
+    let plan = this.plan;
     if (preview) {
       plan = { ...plan, flat: findFlatParts(preview, plan.world) };
       if (info) {
@@ -270,13 +264,13 @@ export class Renderer {
     }
     // The game can leave its opener on screen after accepting a round.
     // Keep it covered until the window changes, even if its cursor blinks.
-    if (present && !this.classic && (battle?.mode === "waiting" || this.waiting)) {
+    if (present && (battle?.mode === "waiting" || this.waiting)) {
       const opener = JSON.stringify(plan.pieces.find((piece) => piece.from === "second")?.part);
       if (opener && battle?.mode === "waiting") this.waiting = { opener, windows: battle };
       else if (!battle && opener && this.waiting?.opener === opener) battle = this.waiting.windows;
       else this.waiting = undefined;
     }
-    if (battle && !this.classic) {
+    if (battle) {
       info = battle.picture;
       const pieces = plan.pieces.filter((piece) => piece.from !== "second");
       const bob = Math.round(3 * Math.sin(performance.now() * 0.003));
@@ -301,11 +295,7 @@ export class Renderer {
       plan = { ...plan, pieces };
     }
     if (present) this.displayed = plan;
-    this.settleScale(
-      this.classic && present
-        ? Math.min(canvas.width / 256, canvas.height / 192)
-        : fit(plan, canvas.width, canvas.height).zoom,
-    );
+    this.settleScale(fit(plan, canvas.width, canvas.height).zoom);
     const { scale } = this;
     const uses = (from: string) => plan.pieces.some((piece) => piece.from === from);
 

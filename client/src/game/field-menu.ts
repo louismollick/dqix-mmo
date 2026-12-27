@@ -135,14 +135,6 @@ export class BrowserMenu {
     this.#stack.pop();
     if (!this.active) this.#submit({ kind: "closeMenu" });
   }
-  close() {
-    this.#deferred = this.#closingUntil = 0;
-    if (!this.active || this.#shop) return;
-    this.#message = "";
-    this.#stack = [];
-    this.#submit({ kind: "closeMenu" });
-    this.#render();
-  }
   #submit(action: Choice) {
     if (action.kind === "closeMenu" && this.#queue.at(-1)?.kind === "openMenu") {
       this.#queue.pop();

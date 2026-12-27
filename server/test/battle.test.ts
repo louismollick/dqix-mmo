@@ -158,7 +158,7 @@ withBattle(
 );
 
 withBattle(
-  "an Enhanced party prompt owns input from its first tick while Classic keeps the buttons",
+  "the party prompt owns input from its first tick and falls back if the browser never responds",
   async () => {
     const program = loadProgram(DQIX_ROM, "");
     let start: Uint8Array | undefined;
@@ -186,14 +186,7 @@ withBattle(
         }
         expect(offers).toHaveLength(1);
         expect(offers[0]?.commands).toContain("fight");
-        if (delay === 8) {
-          // A client that never started the local plan can still use buttons.
-          for (let i = 0; i < 60; i++) game.console.frame(channel.input({ buttons: 0 }));
-        } else {
-          channel.classic = true;
-          channel.publish();
-          expect(offers.at(-1)).toBeNull();
-        }
+        for (let i = 0; i < 60; i++) game.console.frame(channel.input({ buttons: 0 }));
         for (let i = 0; i < 4; i++) game.console.frame(channel.input({ buttons: a }));
         expect(battlePrompt(game.console)).toBeUndefined();
       }
@@ -205,32 +198,18 @@ withBattle(
 );
 
 withBattle(
-  "only Classic can pick a native party row, including while a submenu is in flight",
+  "the native party row stays hidden while a submenu is in flight",
   () => {
     const { c } = encounter(loadProgram(DQIX_ROM, ""));
     const menu = new Conversation("hero");
     const keys = new HeldButtons();
     const cursor = new ListCursor(keys);
-    function show(frame: number) {
-      menu.show(c, frame);
-      cursor.show(menu.list, 0, frame);
-    }
     function input(buttons: number) {
       return cursor.input(keys.change(buttons).buttons, 1);
     }
-    menu.classic = true;
-    show(1);
-    const fight = input(a);
-    if (typeof fight !== "object") throw Error("Classic must have a party pick");
-    expect(menu.submit(c, fight)).toBeUndefined();
-    // Change modes before the accepted pick gets its turn.
-    menu.classic = false;
-    expect(menu.input(c, { buttons: 0 }).pick).toBeUndefined();
-    expect(menu.committed(c)?.reason).toBe("stale");
-    expect(menu.submit(c, fight)?.reason).toBe("stale");
-    cursor.reply({ type: "actionReply", id: fight.id, reason: "stale" });
-    show(2);
-    input(0);
+    menu.show(c, 1);
+    cursor.show(menu.list, 0, 1);
+    expect(cursor.active).toBeFalse();
     // Misc was submitted locally, but the next picture is still the party window.
     expect(input(down)).toBeUndefined();
     input(0);
@@ -533,11 +512,6 @@ withBattle(
       }
       const first = await open();
       const tab = connect(first);
-      const original = tab.current();
-      tab.channel.classic = true;
-      tab.channel.classic = false;
-      tab.channel.publish();
-      expect(tab.current().revision).not.toBe(original.revision);
       const other = connect(first);
       const stale = other.defend();
       expect(tab.submit(stale)?.reason).toBe("stale");

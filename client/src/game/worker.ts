@@ -54,7 +54,7 @@ export type FromPage =
       pending: CreateHero | undefined;
       answers: MenuAnswer[];
     }
-  | { type: "display"; classic: boolean; touch: boolean; saver: boolean }
+  | { type: "saver"; enabled: boolean }
   | { type: "size"; width: number; height: number }
   | { type: "input"; buttons: number; touch?: { x: number; y: number } }
   | { type: "social"; action: SocialAction }
@@ -75,7 +75,7 @@ export type ToPage =
   | { type: "social"; event: ChatEvent }
   | {
       type: "layout";
-      layout: string;
+      layout: "field" | "menu" | "pages";
       creating?: boolean;
       dialogue?: boolean;
       guestCard: boolean;
@@ -116,7 +116,7 @@ page.onmessage = async ({ data }: MessageEvent<FromPage>) => {
     data.reply.postMessage((await started?.capture()) ?? null);
     data.reply.close();
   } else if (data.type === "size") started?.resize(data.width, data.height);
-  else if (data.type === "display") started?.display(data.classic, data.touch, data.saver);
+  else if (data.type === "saver") started?.setSaver(data.enabled);
   else if (data.type === "input") started?.input(data.buttons, data.touch);
   else if (data.type === "social") started?.send(data.action);
   else started?.send(data);
@@ -227,7 +227,7 @@ class Game {
     );
     this.#socket.onopen = () => {
       this.send({ type: "online" });
-      this.send({ type: "menus", classic: this.#renderer.classic });
+      this.send({ type: "menus" });
     };
     let tables: Tables | undefined;
     const creationNotice = (name = false) =>
@@ -344,17 +344,8 @@ class Game {
     this.#present();
   }
 
-  display(classic: boolean, touch: boolean, saver: boolean) {
-    if (classic !== this.#renderer.classic) {
-      this.send({ type: "menus", classic });
-      if (classic) {
-        this.#menu.close();
-        this.#battle.show(null);
-      }
-    }
-    this.#rate.saver = saver;
-    this.#renderer.classic = classic;
-    this.#renderer.touch = touch;
+  setSaver(enabled: boolean) {
+    this.#rate.saver = enabled;
   }
 
   input(buttons: number, point?: { x: number; y: number }) {
@@ -364,7 +355,7 @@ class Game {
     const touch = point && this.#renderer.pen(point);
     const closing = this.#dialogue.closing;
     if (this.#dialogue.input(buttons, touch, now)) {
-      if (!this.#renderer.classic && this.#dialogue.closing) {
+      if (this.#dialogue.closing) {
         this.#menu.closingDialogue(now);
         if (closing && this.#menu.buttons.edges & 1024) this.#menu.input();
       }
@@ -376,12 +367,12 @@ class Game {
       }
       return;
     }
-    if (!this.#renderer.classic && this.#battle.input(touch, !!point)) {
+    if (this.#battle.input(touch, !!point)) {
       if (this.#menu.buttons.pressed) this.#submit(0);
       if (this.#battle.dirty) this.#present();
       return;
     }
-    if (!this.#renderer.classic && this.#menu.input(touch)) {
+    if (this.#menu.input(touch)) {
       if (this.#menu.buttons.pressed) this.#submit(0);
       if (this.#menu.dirty) this.#present();
       return;
@@ -409,7 +400,7 @@ class Game {
     this.send(input);
     const now = performance.now();
     this.#walk.input(previous, now);
-    if (point || this.#renderer.classic) this.#walk.reset();
+    if (point) this.#walk.reset();
   }
 
   send(message: ClientMessage) {
@@ -442,10 +433,6 @@ class Game {
   }
 
   #present() {
-    if (this.#renderer.classic) {
-      this.#renderer.draw();
-      return;
-    }
     this.#renderer.draw(
       true,
       this.#menu.picture,
@@ -473,12 +460,12 @@ class Game {
       // behind a menu. Capture it before the next update changes the world.
       if (latest?.frame && this.#renderer.plan?.keepsWorld) this.#renderer.draw(false);
       this.#waiting.shift();
-      if (update.battle && !this.#renderer.classic) this.#battle.show(update.battle.prompt);
+      if (update.battle) this.#battle.show(update.battle.prompt);
       latest = update;
       memory.now++;
       for (const { address, data, paint } of update.memory) memory.write(address, data, paint);
       this.#dialogue.show(update.scene.dialogue, update.frame, now);
-      if (!this.#renderer.classic && update.scene.dialogue?.shopGreeting)
+      if (update.scene.dialogue?.shopGreeting)
         this.#menu.closingDialogue(now, update.scene.dialogue.page.revision);
       this.#dialogue.tick(now);
       this.#renderer.speech = this.#dialogue.speech;
@@ -488,7 +475,7 @@ class Game {
         update.frame,
       );
       this.#renderer.listCursor = this.#list.cursor;
-      if (this.#renderer.classic || this.#dialogue.ownsInput) this.#walk.reset();
+      if (this.#dialogue.ownsInput) this.#walk.reset();
       else {
         const correction = this.#walk.show(update, now, this.#menu.ownsInput);
         if (correction) this.#renderer.previewWalk(correction);
@@ -512,16 +499,13 @@ class Game {
     }
     // A close request releases server controls. Resume physical directions only after its reply.
     const resume = this.#menu.buttons.capture(
-      this.#dialogue.ownsInput ||
-        (!this.#renderer.classic && (this.#menu.ownsInput || this.#battle.ownsInput)),
+      this.#dialogue.ownsInput || this.#menu.ownsInput || this.#battle.ownsInput,
     );
     if (resume !== undefined && (resume || this.#menu.buttons.pressed)) this.#submit(resume);
-    if (!this.#renderer.classic) {
-      this.#menu.frame(now, this.#renderer.fieldMenu);
-      this.#battle.frame(now);
-    }
+    this.#menu.frame(now, this.#renderer.fieldMenu);
+    this.#battle.frame(now);
     const menu = this.#menu.picture;
-    const walk = !this.#menu.ownsInput && !this.#renderer.classic && this.#walk.draw(now);
+    const walk = !this.#menu.ownsInput && this.#walk.draw(now);
     if (walk) {
       this.#renderer.previewWalk(walk);
       if (!latest && !this.#menu.dirty) this.#renderer.draw();
@@ -529,7 +513,6 @@ class Game {
     if (latest || this.#menu.dirty || this.#battle.dirty) {
       this.#battle.dirty = false;
       this.#menu.dirty = false;
-      if (this.#renderer.classic && this.#renderer.plan?.keepsWorld) this.#renderer.draw(false);
       this.#present();
       if (latest && !menu && this.#free >= 90 && now >= this.#nextPortrait && this.#renderer.displayed) {
         this.#nextPortrait = now + 2000;
@@ -544,17 +527,15 @@ class Game {
           .catch(() => {});
       }
       const plan = this.#renderer.displayed;
-      const layout = this.#renderer.classic
-        ? "classic"
-        : plan?.pieces.some((p) => p.from === "second" && p.part.w === 256 && p.to.w < 256)
-          ? "pages"
-          : this.#renderer.fieldMenu || menu
-            ? "menu"
-            : "field";
-      const hud = this.#renderer.showHud && (layout === "field" || layout === "menu");
+      const layout = plan?.pieces.some((p) => p.from === "second" && p.part.w === 256 && p.to.w < 256)
+        ? "pages"
+        : this.#renderer.fieldMenu || menu
+          ? "menu"
+          : "field";
+      const hud = this.#renderer.showHud && layout !== "pages";
       let party = hud ? (this.#menu.party ?? this.#party) : null;
       const member = this.#battle.member;
-      if (!this.#renderer.classic && party?.battle && member !== undefined)
+      if (party?.battle && member !== undefined)
         party = { ...party, active: party.members.findIndex((m) => m.id === member) };
       // Dialogue clears the party and place name but keeps the map.
       const map = hud && !party?.battle ? this.#renderer.minimap() : null;

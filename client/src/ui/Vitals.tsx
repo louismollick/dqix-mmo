@@ -12,7 +12,7 @@ type Props = {
   windows?: readonly Rect[];
 };
 
-/** Enhanced party status, above the canvas and clear of the game's own windows. */
+/** Party status, above the canvas and clear of the game's own windows. */
 export function Vitals({ party, hidden, windows, onHero }: Props) {
   const box = useRef<HTMLDivElement>(null);
   const [covered, setCovered] = useState(false);
