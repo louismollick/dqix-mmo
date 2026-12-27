@@ -98,3 +98,15 @@ test("a fallen visitor keeps their map and remains visible to the host", () => {
   expect(map.read(chip, memory, 1)).toBeNull();
   expect(map.read(chip, memory)?.others).toEqual([]);
 });
+
+test("the Express uses the moving world-map marker instead of a landmark", () => {
+  const { chip, memory, dot, read } = field();
+  dot.set([0x443, 25, 0x815e]);
+  const train = memory.spriteLists.halves.subarray((memory.second.half + 68 * 8) >> 1);
+  train.set([66, 64, 0x4140]);
+  chip.mapLayer[70 * WIDTH + 68] = 0x801f;
+  const centre = ((DIAMETER + 1) * DIAMETER) / 2;
+  expect(read()?.terrain[centre]).toBe(0xff0000ff);
+  train[1] = 65;
+  expect(read()?.terrain[centre - 1]).toBe(0xff0000ff);
+});

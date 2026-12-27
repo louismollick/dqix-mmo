@@ -86,6 +86,7 @@ export class BrowserMenu {
   #message = "";
   #native = false;
   #nativeKeys: number[] = [];
+  #retryOpen = false;
   #closingUntil = 0;
   #greeting = "";
   #deferred = 0;
@@ -155,14 +156,32 @@ export class BrowserMenu {
     event: MenuUpdate | ActionReply,
     unanswered?: ReadonlyMap<number, { pressed: number; touch?: Point | undefined }>,
   ) {
+    // A previous field frame can withdraw the offer while X is in flight.
+    // The reply carries a newer snapshot. Keep the local page and queued B.
+    if (event.type === "menuState" && !event.state && this.#pending?.action.kind === "openMenu") return;
     const old = this.#state;
     const state = event.state ?? null;
     if (event.type === "actionReply") {
       if (this.#pending?.id !== event.id) return;
       const { action } = this.#pending;
       this.#pending = undefined;
+      if (action.kind === "openMenu" && !event.reason) this.#retryOpen = false;
       if (this.#shop) this.#shop.result(event.reason);
-      else if (event.reason) {
+      else if (
+        action.kind === "openMenu" &&
+        event.reason === "stale" &&
+        this.active &&
+        !state?.open &&
+        !this.#retryOpen
+      ) {
+        // A released B can leave a brief gap before the next field offer.
+        this.#retryOpen = true;
+        if (state) this.#queue.unshift(action);
+        else {
+          this.closingDialogue(performance.now());
+          this.#deferred = xButton;
+        }
+      } else if (event.reason) {
         this.#nativeKeys.length = 0;
         this.#queue = [];
         if (this.active) this.#message = this.#data?.text(event.reason === "mp" ? 9007 : 9003) ?? "";
@@ -238,7 +257,7 @@ export class BrowserMenu {
     }
     const key = state && performance.now() < this.#closingUntil ? this.#deferred : 0;
     if (state) this.#deferred = this.#closingUntil = 0;
-    if (key === xButton && !state?.open && !this.#greeting) this.#open();
+    if (key === xButton && !state?.open && !this.#greeting) this.#open(this.#retryOpen);
     this.#flush();
     this.#render();
     if (afterInput !== undefined && unanswered) {
@@ -267,7 +286,8 @@ export class BrowserMenu {
   get ownsInput() {
     return !this.#native && (this.active || !!this.#pending || this.#waitingForShop);
   }
-  #open() {
+  #open(retry = false) {
+    this.#retryOpen = retry;
     this.buttons.beginMenu();
     this.#rows = {};
     this.#bagSort = 0;
@@ -722,7 +742,7 @@ export class BrowserMenu {
       8,
       88,
       t(1000),
-      entries(3, (i) => t(1002 + i)),
+      entries(menu.maps ? 3 : 2, (i) => t(1002 + i)),
       (i) => {
         if (!i) push("holders");
         else native({ kind: "nativePage", page: i === 1 ? "important" : "maps" });

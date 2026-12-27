@@ -262,6 +262,9 @@ export function GameView({ rom, hero, files, language, setLanguage, exit }: Prop
     current.current?.setSaver(saver);
   }, [saver, attempt, rom, hero, bootLanguage]);
   const menu = hud?.layout === "menu" || (hud?.layout === "pages" && !hud.creating && !hud.skip);
+  // The field can return while the merchant’s final windows are still visible.
+  const covered =
+    menu || (hud?.layout === "field" && !!hud.party && !hud.party.battle && hud.windows.length > 0);
   const toolbar =
     hud?.guestCard || (hud?.layout === "field" && !hud.party && !hud.skip)
       ? "left-1/2 -translate-x-1/2 top-1"
@@ -288,7 +291,7 @@ export function GameView({ rom, hero, files, language, setLanguage, exit }: Prop
         key={`chat-${attempt}`}
         hero={hero}
         asking={!!asking || controls || reading || !!message}
-        hidden={menu}
+        hidden={covered}
         hud={message ? undefined : hud}
         cardRef={card}
         compact={!!hud?.guestCard || !!hud?.party?.battle || !hud?.party || hud.layout !== "field"}
@@ -297,7 +300,7 @@ export function GameView({ rom, hero, files, language, setLanguage, exit }: Prop
       />
       <TouchControls />
       <div
-        className={`absolute z-20 gap-4 max-[760px]:gap-2 text-sm max-[760px]:text-xs font-bold text-white *:[text-shadow:0_1px_2px_#000,0_0_4px_#000,0_0_1px_#000] ${toolbar} ${menu ? "hidden" : "flex"}`}
+        className={`absolute z-20 gap-4 max-[760px]:gap-2 text-sm max-[760px]:text-xs font-bold text-white *:[text-shadow:0_1px_2px_#000,0_0_4px_#000,0_0_1px_#000] ${toolbar} ${covered ? "hidden" : "flex"}`}
       >
         {hud?.skip && !message && !asking && (
           <button type="button" onClick={() => hud.skip && ask(hud.skip)}>

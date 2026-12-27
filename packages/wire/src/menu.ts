@@ -103,6 +103,7 @@ export type Menu = {
   }[];
   tactics: { id: Tactic; gameString: number }[];
   rows: readonly Row[];
+  maps: boolean;
   records: boolean;
   skills: boolean;
   callToArms: boolean;
