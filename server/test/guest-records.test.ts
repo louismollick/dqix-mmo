@@ -34,6 +34,11 @@ function progress({ console: { view, memory } }: Game) {
       const bit = 0xc76 + n;
       return view.getUint8(flags + (bit >> 3)) & (1 << (bit & 7));
     }),
+    hasWings: new Uint16Array(
+      memory.buffer,
+      memory.byteOffset + view.getUint32(state + 0x2a04, true),
+      view.getUint16(state + 0x2a0c, true),
+    ).includes(0x5612),
     hasBossDrop: new Uint16Array(memory.buffer, memory.byteOffset + equipment, 0xbd0 / 2).includes(0x42c7),
     heroKills: word(0x24) >>> 16,
     battles: word(0x3c) & 0xffffff,
@@ -224,14 +229,14 @@ for (const encounter of ["field battle", "legacy boss", "legacy boss with both a
         expect(won.heroKills).toBe(home.heroKills + 1);
         expect(won.heroKills).not.toBe(progress(host).heroKills);
       }
-      // Watcher's Wings count as a new item while visiting only.
+      // The discovery comes home, but the temporary return item does not.
+      expect(won.hasWings).toBe(true);
       expect(home.obtained).not.toContain(wings);
       expect(won.obtained).toContain(wings);
       expect(won.besideAccolades).not.toBe(home.besideAccolades);
       const expected = {
         ...won,
-        items: won.items - 1,
-        obtained: won.obtained.filter((n) => n !== wings),
+        hasWings: false,
         besideAccolades: home.besideAccolades,
       };
       group.leave(1);
