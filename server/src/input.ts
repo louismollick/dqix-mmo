@@ -1,3 +1,4 @@
+import type { BattleRequest } from "@dqix/wire/battle";
 import { type MenuRequest, nativePages, slots } from "@dqix/wire/menu";
 import { type ClientMessage, type CreateHero, choices } from "@dqix/wire/messages";
 import { audiences, reasons, type Target } from "@dqix/wire/social";
@@ -33,6 +34,40 @@ export function validCreation(value: unknown, stored = false): value is CreateHe
     name.length <= 8 &&
     name.every((glyph) => integer(glyph, 256))
   );
+}
+
+function validBattle(value: object): value is BattleRequest {
+  const { id, revision, type, commands, coOp }: Record<string, unknown> = { ...value };
+  if (
+    typeof id !== "string" ||
+    !/^[a-zA-Z0-9_-]{1,64}$/.test(id) ||
+    typeof revision !== "string" ||
+    revision.length !== 36
+  )
+    return false;
+  const count = Object.keys(value).length;
+  if (type === "flee") return count === 3;
+  if (type === "battleMenu")
+    return count === 4 && "page" in value && (value.page === "misc" || value.page === "examine");
+  if (
+    type !== "submitTurn" ||
+    count !== 4 + Number(coOp !== undefined) ||
+    !Array.isArray(commands) ||
+    commands.length > 4
+  )
+    return false;
+  function valid(row: unknown, joint = false) {
+    if (!row || typeof row !== "object") return false;
+    const { kind, id, member, slot, target }: Record<string, unknown> = { ...row };
+    if (target !== undefined && !integer(target, 256)) return false;
+    const n = Object.keys(row).length - Number(target !== undefined);
+    if (joint) return n === 1 && integer(id, 4096);
+    if (!integer(member, 4)) return false;
+    if (kind === "attack" || kind === "defend" || kind === "coup") return n === 2;
+    if (kind === "spell" || kind === "ability") return n === 3 && integer(id, 4096);
+    return kind === "item" && n === 4 && integer(id, 32768) && integer(slot, 16);
+  }
+  return commands.every((row: unknown) => valid(row)) && (coOp === undefined || valid(coOp, true));
 }
 
 function validMenu(value: object): value is MenuRequest {
@@ -222,8 +257,21 @@ export function parseMessage(
     if (!category || !integer(item, 32768)) return;
     return { type: "menuLook", revision, id, member, piece: { slot: category, item } };
   }
-  if (value.type === "menus") return { type: "menus" };
-  if (value.type === "createHero" || value.type === "menu") {
+  if (
+    value.type === "menus" &&
+    Object.keys(value).length === 2 &&
+    "classic" in value &&
+    typeof value.classic === "boolean"
+  )
+    return { type: "menus", classic: value.classic };
+  if (
+    value.type === "createHero" ||
+    value.type === "menu" ||
+    value.type === "submitTurn" ||
+    value.type === "flee" ||
+    value.type === "battleMenu"
+  ) {
+    if (validBattle(value)) return value;
     if (value.type === "menu" && validMenu(value)) return value;
     if (value.type === "createHero" && validCreation(value)) return value;
     if ("id" in value && typeof value.id === "string" && value.id.length <= 64)
@@ -359,10 +407,10 @@ export class Controls {
     return true;
   }
 
-  release() {
+  release(reserveTick = false) {
     this.#stanceTail = 0;
     this.#pending.length = 0;
-    this.#holdEdge = false;
+    this.#holdEdge = reserveTick;
     this.held = { buttons: 0 };
   }
 

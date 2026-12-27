@@ -3,6 +3,7 @@ import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Accounts, openDatabase } from "../src/accounts.ts";
+import { battlePrompt, submitTurn } from "../src/battle.ts";
 import { mapRecords } from "../src/collection.ts";
 import { BUTTONS, loadProgram, type Program } from "../src/console.ts";
 import { Game, resetIncompatibleGames } from "../src/game.ts";
@@ -230,7 +231,35 @@ test.skipIf(!DQIX_ROM || !DQIX_PARTY_SAVES)(
         group.advance([{ buttons }, { buttons }]);
       }
       const confirmGuest = (i: number) => group.advance([{ buttons: 0 }, { buttons: i % 20 < 5 ? a : 0 }]);
-      for (let i = 0; i < 700 && !group.canSuspend([0]); i++) confirmGuest(i);
+      for (let i = 0; i < 700 && !battlePrompt(guest.game.console); i++) group.advance([]);
+      const prompt = battlePrompt(guest.game.console);
+      if (!prompt) throw Error("No guest prompt");
+      expect(prompt.order).toEqual([1]);
+      const target = prompt.members.find((m) => m.id === 1)?.attack?.targets?.[0];
+      const attack = { member: 1, kind: "attack", ...(target !== undefined && { target }) } as const;
+      const turn = { commands: [attack] };
+      expect(submitTurn(group.host.console, prompt, turn)).toEqual({ reason: "stale" });
+      expect(
+        submitTurn(guest.game.console, prompt, { ...turn, commands: [{ ...attack, member: 0 }] }),
+      ).toEqual({
+        reason: "invalid",
+      });
+      const result = submitTurn(guest.game.console, prompt, turn);
+      if (!("input" in result)) throw Error(result.reason);
+      group.advance([{ buttons: 0 }, result.input]);
+      for (let i = 0; i < 100 && !group.canSuspend([0]); i++) group.advance([]);
+      expect(group.canSuspend([0])).toBe(true);
+      for (let i = 0; i < 16; i++) group.advance([{ buttons: 0 }, { buttons: i < 3 ? BUTTONS.b : 0 }]);
+      const retry = battlePrompt(guest.game.console);
+      if (!retry) throw Error("Missing guest prompt after cancel");
+      expect(retry).not.toBe(prompt);
+      expect(submitTurn(guest.game.console, prompt, turn)).toEqual({ reason: "stale" });
+      const again = submitTurn(guest.game.console, retry, turn);
+      if (!("input" in again)) throw Error(again.reason);
+      group.advance([{ buttons: 0 }, again.input]);
+      for (let i = 0; i < 100 && !group.canSuspend([0]); i++) group.advance([]);
+      const hostState = group.host.console.state();
+      const guestState = guest.game.console.state();
       expect(group.canSuspend([0])).toBe(true);
       const resume = () => Visit.open(db, p, host.game.hero);
       db.exec(`CREATE TEMP TRIGGER fail BEFORE UPDATE OF checkpoint ON games WHEN OLD.hero='${guest.game.hero}'
@@ -238,7 +267,10 @@ test.skipIf(!DQIX_ROM || !DQIX_PARTY_SAVES)(
       expect(() => group.suspend([0])).toThrow("disk error");
       db.exec("DROP TRIGGER fail");
       group = await resume();
+      expect(Buffer.compare(group.host.console.state(), hostState)).toBe(0);
+      expect(Buffer.compare(group.seats.get(1)?.console.state() ?? Buffer.alloc(0), guestState)).toBe(0);
       expect(group.suspend([0])).toBe(true);
+      expect(battlePrompt(group.host.console)).toBeUndefined();
       group = await resume();
       expect(group.canSuspend([0])).toBe(false);
       for (let i = 0; i < 1200 && !group.seats.get(1)?.console.game.party_field_ready(); i++) confirmGuest(i);

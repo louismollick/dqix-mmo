@@ -70,6 +70,26 @@ struct Struct_ov000_0217bb2c_2 {
 extern Struct_ov000_02184294_7 data_ov000_02184294;
 extern char gSoundEffectManager_02108760;
 
+extern "C" int PanelAllyAllowed(Struct_ov000_0217bb2c_2* panel, int target) {
+    GameObject* targetMember = GetPartyMemberBaseByIndex_0200ff1c(GameState::GetInstance(), target);
+    if (targetMember == NULL) {
+        return 0;
+    }
+    int isTargetValid = !IsDead_02010088((struct Struct_02010088*)targetMember);
+    Struct_ov000_0217bb2c_3* action = FindPanelActionData_ov000_02170cf8(panel, panel->actionId_26_);
+    if (action != NULL) {
+        if (action->effectType_18_5_ == 0x12) {
+            isTargetValid = IsDead_02010088((struct Struct_02010088*)targetMember);
+        }
+        if (action->id_4_0_ == 0x26 || action->id_4_0_ == 0x27 || action->id_4_0_ == 0x54) {
+            isTargetValid = 1;
+        }
+    } else {
+        isTargetValid = 1;
+    }
+    return isTargetValid;
+}
+
 // USA: UpdatePanelAllyTargetMenu_ov000_0217bb2c
 extern "C" ARM int UpdatePanelAllyTargetMenu_ov000_0217bb2c(Struct_ov000_0217bb2c_2* panel, int panelCount, int enemyTargetCount) {
     data_ov000_02184294.pBattleUI_8_->flags_1d72_ |= 0x100;
@@ -102,22 +122,7 @@ extern "C" ARM int UpdatePanelAllyTargetMenu_ov000_0217bb2c(Struct_ov000_0217bb2
     int isConfirmKeyPressed = g_keyManager.TestKeysPressed(0x601);
     int isConfirmed = (isConfirmKeyPressed | IsEntryTouchedAgain_0205da38((struct TextWindowManager_0205da38*)panel->pWindowManager_38_, 0x14)) != 0;
     if (isConfirmed) {
-        GameObject* targetMember = GetPartyMemberBaseByIndex_0200ff1c(GameState::GetInstance(), panel->pAllyTargetIndices_30_[panel->allyTargetRow_21_]);
-        if (targetMember == NULL) {
-            return -1;
-        }
-        int isTargetValid = !IsDead_02010088((struct Struct_02010088*)targetMember);
-        Struct_ov000_0217bb2c_3* action = FindPanelActionData_ov000_02170cf8(panel, panel->actionId_26_);
-        if (action != NULL) {
-            if (action->effectType_18_5_ == 0x12) {
-                isTargetValid = IsDead_02010088((struct Struct_02010088*)targetMember);
-            }
-            if (action->id_4_0_ == 0x26 || action->id_4_0_ == 0x27 || action->id_4_0_ == 0x54) {
-                isTargetValid = 1;
-            }
-        } else {
-            isTargetValid = 1;
-        }
+        int isTargetValid = PanelAllyAllowed(panel, panel->pAllyTargetIndices_30_[panel->allyTargetRow_21_]);
         if (isTargetValid) {
             panel->cursorMarkRebuildWindowId_43d_ = panel->windowStack_10_[panel->windowStackTop_18_];
             panel->targetMemberIndex_2e_ = panel->pAllyTargetIndices_30_[panel->allyTargetRow_21_];

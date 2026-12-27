@@ -56,18 +56,7 @@ extern "C" void __clear(void* arg0, int arg1);
 extern "C" void ExpandInflectionTags_020e4864(int text, char* buffer, int isIndefinite, int arg3, int arg4, int grammaticalCase);
 extern "C" void CopyCapitalizedText_0206819c(const char* text, char* outText, int font);
 
-// USA: ChoosePanelAbility_ov000_021716d0
-extern "C" ARM void ChoosePanelAbility_ov000_021716d0(Struct_ov000_021716d0_4* panel) {
-    Struct_ov000_021716d0_2* commandState = &panel->commandState_8_;
-    int abilityIndex = commandState->abilityIndex_16_;
-    if (panel->abilities_1a4_[abilityIndex] == NULL) {
-        commandState->windowStackTop_10_++;
-        commandState->windowStack_8_[panel->commandState_8_.windowStackTop_10_] = 0xe;
-        commandState->enemyTargetSlot_15_ = 0;
-        SetSpriteText_0203c108((struct Struct_0203c108_3*)panel->unknown_50_, (char*)((int)((StringList*)(panel->pStringList_4_))->GetString(5)));
-        return;
-    }
-
+extern "C" int PanelAbilityCost(Struct_ov000_021716d0_4* panel, int abilityIndex, int* balance) {
     GameState* gameState = GameState::GetInstance();
     GameObject* member = GetPartyMemberBaseByIndex_0200ff1c(gameState, panel->memberIndex_4c_);
     int cost = panel->abilities_1a4_[abilityIndex]->mpCost_8_0_;
@@ -84,6 +73,24 @@ extern "C" ARM void ChoosePanelAbility_ov000_021716d0(Struct_ov000_021716d0_4* p
         available = party->gold_f6c_;
         cost = panel->abilities_1a4_[abilityIndex]->goldCost_32_;
     }
+    *balance = available;
+    return cost;
+}
+
+// USA: ChoosePanelAbility_ov000_021716d0
+extern "C" ARM void ChoosePanelAbility_ov000_021716d0(Struct_ov000_021716d0_4* panel) {
+    Struct_ov000_021716d0_2* commandState = &panel->commandState_8_;
+    int abilityIndex = commandState->abilityIndex_16_;
+    if (panel->abilities_1a4_[abilityIndex] == NULL) {
+        commandState->windowStackTop_10_++;
+        commandState->windowStack_8_[panel->commandState_8_.windowStackTop_10_] = 0xe;
+        commandState->enemyTargetSlot_15_ = 0;
+        SetSpriteText_0203c108((struct Struct_0203c108_3*)panel->unknown_50_, (char*)((int)((StringList*)(panel->pStringList_4_))->GetString(5)));
+        return;
+    }
+
+    int available;
+    int cost = PanelAbilityCost(panel, abilityIndex, &available);
     if (available < cost) {
         commandState->windowStackTop_10_++;
         commandState->windowStack_8_[panel->commandState_8_.windowStackTop_10_] = 0x1a;

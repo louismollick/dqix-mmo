@@ -55,15 +55,34 @@ void RebuildBattleMenuWindowText_ov000_02176e3c(void*, int, int, int, int, int);
 void func_ov000_02180394(void*);
 }
 
-// USA: UpdatePartyCommandMenu_ov000_0217cb5c
-extern "C" ARM void UpdatePartyCommandMenu_ov000_0217cb5c(Struct_ov000_0215767c_2* battleUI, int panelCount, int enemyTargetCount)
+// End both input paths in the same state. Back must reopen the party
+// command, even when AI members have no individual command to enter.
+extern "C" void FinishPartyCommands(Struct_ov000_0215767c_2* battleUI)
+{
+    battleUI->flags_1d72_ &= ~4;
+    battleUI->selectedMemberIndex_17c_ = -1;
+    GameState* gameState = GameState::GetInstance();
+    Struct_ov000_02182a74* party = (Struct_ov000_02182a74*)GetParty_02010828(gameState);
+    unsigned char memberCount = party->memberCount_f7c_;
+    for (unsigned char i = 0; i < memberCount; i++) {
+        Struct_ov000_0215ab88* panel = FindPartyMemberPanel_ov000_02161318(battleUI, battleUI->partyOrder_70_[i]);
+        if (panel) {
+            panel->windowStack_10_[panel->windowStackTop_18_] = 100;
+        }
+    }
+}
+
+extern "C" void ChoosePartyCommand(Struct_ov000_0215767c_2* battleUI, int panelCount, int enemyTargetCount, int selected)
 {
     GetZone3D_02012fe4();
     battleUI->flags_1d72_ |= 0x100;
-    int row = GetCursorIndex_0205d794((Struct_0205c570*)battleUI->windowManager_188_);
+    int row = selected >= 0 ? selected : GetCursorIndex_0205d794((Struct_0205c570*)battleUI->windowManager_188_);
     if (row < 0) row = 0;
     battleUI->partyCommandRow_1d69_ = row;
-    if (IsBattleMenuConfirmPressed_ov000_0217c594(battleUI, 0)) {
+    if (selected >= 0 || IsBattleMenuConfirmPressed_ov000_0217c594(battleUI, 0)) {
+        // A button can take a different path and return to the same window.
+        extern void ResetBattleOffer();
+        if (selected < 0) ResetBattleOffer();
         PlaySoundEffect_0205eaa0(&gSoundEffectManager_02108760, 1, 0);
         int commandOrder[4];
         CopyPartyCommandMenuOrder_ov000_02174da4(battleUI, commandOrder);
@@ -73,19 +92,11 @@ extern "C" ARM void UpdatePartyCommandMenu_ov000_0217cb5c(Struct_ov000_0215767c_
             battleUI->windowStackTop_1d68_++;
             battleUI->windowStack_1d60_[battleUI->windowStackTop_1d68_] = 13;
             CloseTextWindows_0205d6a0((TextWindowManager_0205d6a0*)battleUI->windowManager_188_, 1);
-            battleUI->flags_1d72_ |= 4;
-            if (func_ov000_0217f990(battleUI) == 0) {
-                battleUI->flags_1d72_ &= ~4;
-                battleUI->selectedMemberIndex_17c_ = -1;
-                GameState* gameState = GameState::GetInstance();
-                Struct_ov000_02182a74* party = (Struct_ov000_02182a74*)GetParty_02010828(gameState);
-                unsigned char memberCount = party->memberCount_f7c_;
-                for (unsigned char i = 0; i < memberCount; i++) {
-                    Struct_ov000_0215ab88* panel = FindPartyMemberPanel_ov000_02161318(battleUI, battleUI->partyOrder_70_[i]);
-                    if (panel) {
-                        panel->windowStack_10_[panel->windowStackTop_18_] = 100;
-                    }
-                }
+            // A complete plan already supplies all panels. Opening the first
+            // cursor on the next tick would clear its selected command.
+            if (selected < 0) battleUI->flags_1d72_ |= 4;
+            if (selected < 0 && func_ov000_0217f990(battleUI) == 0) {
+                FinishPartyCommands(battleUI);
             }
             break;
         case 1:
@@ -111,4 +122,12 @@ extern "C" ARM void UpdatePartyCommandMenu_ov000_0217cb5c(Struct_ov000_0215767c_
             break;
         }
     }
+}
+
+extern void OfferBattleCommands(void*, int, int);
+
+// USA: UpdatePartyCommandMenu_ov000_0217cb5c
+extern "C" ARM void UpdatePartyCommandMenu_ov000_0217cb5c(Struct_ov000_0215767c_2* battleUI, int panelCount, int enemyTargetCount) {
+    OfferBattleCommands(battleUI, panelCount, enemyTargetCount);
+    ChoosePartyCommand(battleUI, panelCount, enemyTargetCount, -1);
 }

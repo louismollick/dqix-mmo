@@ -1,10 +1,12 @@
+import type { BattleRequest, BattleUpdate } from "@dqix/wire/battle";
 import { isTrade, type MenuRequest, type MenuState, type MenuUpdate } from "@dqix/wire/menu";
 import type { ActionReply } from "@dqix/wire/messages";
+import { battleInput, battlePrompt } from "./battle.ts";
 import type { Input } from "./console.ts";
 import type { Game } from "./game.ts";
 import { closeMenu, menuRevision, openMenu, readMenu, submitMenu } from "./menu.ts";
 
-type Send = (message: MenuUpdate | ActionReply) => void;
+type Send = (message: MenuUpdate | ActionReply | BattleUpdate) => void;
 
 // Each attachment gets its own revisions. A tab that lost ownership can
 // replay a receipt, but cannot spend a choice on a different game or Visit.
@@ -12,7 +14,11 @@ export class MenuChannel {
   #state: MenuState | null = null;
   #hash: bigint | null = null;
   #room: string | undefined;
-  #request: MenuRequest | undefined;
+  #request: MenuRequest | BattleRequest | undefined;
+  #offer: ReturnType<typeof battlePrompt>;
+  #classic = false;
+  #idleTicks = 0;
+  #revision = "";
   #started = false;
   #answer: ActionReply | undefined;
   constructor(
@@ -20,6 +26,13 @@ export class MenuChannel {
     private send: Send,
   ) {}
 
+  set classic(value: boolean) {
+    // Even a switch back within this tick has discarded the browser plan.
+    if (this.#classic === value) return;
+    this.#classic = value;
+    this.#revision = "";
+    this.#idleTicks = 0;
+  }
   openState(revision: string) {
     if (
       this.#state?.open &&
@@ -30,7 +43,7 @@ export class MenuChannel {
     )
       return this.#state;
   }
-  receive(request: MenuRequest) {
+  receive(request: MenuRequest | BattleRequest) {
     const previous = this.game.receipts.find(request.id);
     if (previous) {
       this.send({ ...previous, state: this.#state });
@@ -70,7 +83,39 @@ export class MenuChannel {
   // result, once the native task (and any wireless lock) has settled.
   input(keys: Input, room?: string): Input {
     const request = this.#request;
-    if (!request || this.#answer) return keys;
+    // A confirm sent during playback can reach the very first command
+    // tick, before publish has even seen the offer. Classic still uses it.
+    if (!request || this.#answer) {
+      if (this.#classic || !this.game.console.game.battle_choosing()) this.#idleTicks = 0;
+      else if (this.#idleTicks < 60) {
+        // Local plans send no raw presses. After a second of neutral input,
+        // let a client that never took over continue with native controls.
+        if (keys.buttons || keys.touch) return { buttons: 0 };
+        this.#idleTicks++;
+      }
+      return keys;
+    }
+    this.#idleTicks = 0;
+    if (request.type !== "menu") {
+      const result =
+        !this.#classic && this.#offer && request.revision === this.#revision && room === this.#room
+          ? battleInput(this.game.console, this.#offer, request)
+          : { reason: "stale" as const };
+      return {
+        ...("input" in result ? result.input : { buttons: 0 }),
+        commit: () => {
+          const answer: ActionReply = {
+            type: "actionReply",
+            id: request.id,
+            ...("reason" in result && { reason: result.reason }),
+          };
+          this.game.receipts.write(answer);
+          this.#answer = answer;
+          this.#revision = "";
+          return true;
+        },
+      };
+    }
     const { id, action, revision } = request;
     const c = this.game.console;
     const opening = action.kind === "openMenu";
@@ -129,6 +174,12 @@ export class MenuChannel {
       this.#answer = undefined;
       this.#request = undefined;
       this.#started = false;
+    }
+    const offer = this.#classic ? undefined : battlePrompt(this.game.console);
+    if (offer !== this.#offer || (offer && (!this.#revision || room !== this.#room))) {
+      this.#offer = offer;
+      this.#revision = crypto.randomUUID();
+      this.send({ type: "battlePrompt", prompt: offer ? { ...offer, revision: this.#revision } : null });
     }
     if (this.#started || !this.changed(room)) return;
     const before = this.#state;

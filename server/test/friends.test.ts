@@ -59,6 +59,9 @@ function world() {
           !message ||
           message.type === "menuLook" ||
           message.type === "menu" ||
+          message.type === "submitTurn" ||
+          message.type === "flee" ||
+          message.type === "battleMenu" ||
           message.type === "menus" ||
           message.type === "skip" ||
           message.type === "createHero" ||

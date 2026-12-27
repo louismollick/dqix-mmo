@@ -6,6 +6,7 @@ import { Rom } from "@dqix/rom/rom";
 import { type Tables, treasureTables } from "@dqix/rom/treasure";
 import { feed } from "@dqix/sound/feed";
 import { ArtReader } from "@dqix/wire/art";
+import type { BattleUpdate } from "@dqix/wire/battle";
 import type { LookReply, MenuUpdate } from "@dqix/wire/menu";
 import type {
   ActionReply,
@@ -25,6 +26,7 @@ import type { MapImage } from "../render/minimap.ts";
 import { portrait } from "../render/portrait.ts";
 import { Renderer } from "../render/renderer.ts";
 import { loadFonts } from "../render/typefaces.ts";
+import { BattleMenu } from "./battle-menu.ts";
 import { Creator } from "./creation.ts";
 import { DialoguePlayer } from "./dialogue.ts";
 import { Clock, DrawRate } from "./draw-rate.ts";
@@ -144,10 +146,12 @@ class Game {
   readonly #walk: FieldWalk;
   readonly #menu: BrowserMenu;
   readonly #list: ListCursor;
+  readonly #battle: BattleMenu;
+  #nextBattle: BattleUpdate | undefined;
   #creator: Creator | undefined;
   readonly #rate = new DrawRate();
   /** Pictures that came in and aren't due yet. */
-  #waiting: Update[] = [];
+  #waiting: (Update & { battle?: BattleUpdate })[] = [];
   #reader = "[]";
   #layout = "";
   #badStart = false;
@@ -186,29 +190,44 @@ class Game {
     this.#socket.binaryType = "arraybuffer";
     const font = fonts[0];
     if (!font) throw Error("Missing field font");
+    const cue = (offset: number, battle = false) => {
+      // A Yes/No window can open on the same press as the confirm.
+      const player = offset === 355 ? 8 : 9;
+      this.#play([
+        {
+          type: "prepare",
+          player,
+          archive: battle ? "se_btl" : "se_norm",
+          sequence: 0,
+          offset,
+          bank: battle ? 481 : 279,
+        },
+        { type: "trackChannels", player, tracks: 65535, channels: 15 },
+        { type: "player", player, parameter: "priority", value: 96 },
+        { type: "player", player, parameter: "fade", value: -99 },
+        { type: "startPrepared", player },
+      ]);
+    };
     this.#menu = new BrowserMenu(
       rom,
       font,
       (action) => this.send(action),
-      (offset) => {
-        // A Yes/No window can open on the same press as the confirm.
-        const player = offset === 355 ? 8 : 9;
-        this.#play([
-          { type: "prepare", player, archive: "se_norm", sequence: 0, offset, bank: 279 },
-          { type: "trackChannels", player, tracks: 65535, channels: 15 },
-          { type: "player", player, parameter: "priority", value: 96 },
-          { type: "player", player, parameter: "fade", value: -99 },
-          { type: "startPrepared", player },
-        ]);
-      },
+      cue,
       (look) => this.send(look),
       fonts[1],
     );
     this.#list = new ListCursor(this.#menu.buttons);
     this.#walk = new FieldWalk(rom, this.#menu.buttons);
+    this.#battle = new BattleMenu(
+      rom,
+      font,
+      this.#menu.buttons,
+      (request) => this.send(request),
+      () => cue(0, true),
+    );
     this.#socket.onopen = () => {
       this.send({ type: "online" });
-      this.send({ type: "menus" });
+      this.send({ type: "menus", classic: this.#renderer.classic });
     };
     let tables: Tables | undefined;
     const creationNotice = (name = false) =>
@@ -229,7 +248,12 @@ class Game {
         }
         return this.#receive(new Uint8Array(data));
       }
-      const event: SocialEvent | CreationScreen | ActionReply | MenuUpdate | LookReply = JSON.parse(data);
+      const event: SocialEvent | CreationScreen | ActionReply | MenuUpdate | LookReply | BattleUpdate =
+        JSON.parse(data);
+      if (event.type === "battlePrompt") {
+        this.#nextBattle = event;
+        return;
+      }
       if (event.type === "look") {
         this.#menu.look(event, this.#decoder);
         return;
@@ -321,7 +345,13 @@ class Game {
   }
 
   display(classic: boolean, touch: boolean, saver: boolean) {
-    if (classic) this.#menu.close();
+    if (classic !== this.#renderer.classic) {
+      this.send({ type: "menus", classic });
+      if (classic) {
+        this.#menu.close();
+        this.#battle.show(null);
+      }
+    }
     this.#rate.saver = saver;
     this.#renderer.classic = classic;
     this.#renderer.touch = touch;
@@ -346,6 +376,11 @@ class Game {
       }
       return;
     }
+    if (!this.#renderer.classic && this.#battle.input(touch, !!point)) {
+      if (this.#menu.buttons.pressed) this.#submit(0);
+      if (this.#battle.dirty) this.#present();
+      return;
+    }
     if (!this.#renderer.classic && this.#menu.input(touch)) {
       if (this.#menu.buttons.pressed) this.#submit(0);
       if (this.#menu.dirty) this.#present();
@@ -362,7 +397,7 @@ class Game {
       this.#renderer.listCursor = this.#list.cursor;
       this.#renderer.draw();
     }
-    this.#submit(buttons, point);
+    if (buttons || point || this.#menu.buttons.pressed) this.#submit(buttons, point);
   }
 
   #submit(buttons: number, point?: { x: number; y: number }) {
@@ -398,7 +433,10 @@ class Game {
     }
     this.#walk.received(update, start);
     if (update.frame) this.#clock.arrived(update.frame, start);
-    this.#waiting.push(update);
+    // Pair each prompt with its committed picture. Never put a new round
+    // over the last frames of the previous action.
+    this.#waiting.push(this.#nextBattle ? Object.assign(update, { battle: this.#nextBattle }) : update);
+    this.#nextBattle = undefined;
     this.#feel.bytes += message.length;
     this.#feel.work += performance.now() - start;
   }
@@ -416,6 +454,7 @@ class Game {
       this.#menu.memberDetails,
       this.#menu.looks.angle,
       this.#menu.hideMessage,
+      this.#battle.windows,
     );
   }
 
@@ -434,6 +473,7 @@ class Game {
       // behind a menu. Capture it before the next update changes the world.
       if (latest?.frame && this.#renderer.plan?.keepsWorld) this.#renderer.draw(false);
       this.#waiting.shift();
+      if (update.battle && !this.#renderer.classic) this.#battle.show(update.battle.prompt);
       latest = update;
       memory.now++;
       for (const { address, data, paint } of update.memory) memory.write(address, data, paint);
@@ -442,7 +482,11 @@ class Game {
         this.#menu.closingDialogue(now, update.scene.dialogue.page.revision);
       this.#dialogue.tick(now);
       this.#renderer.speech = this.#dialogue.speech;
-      this.#list.show(this.#menu.ownsInput ? undefined : update.scene.list, update.input, update.frame);
+      this.#list.show(
+        this.#menu.ownsInput || this.#battle.windows ? undefined : update.scene.list,
+        update.input,
+        update.frame,
+      );
       this.#renderer.listCursor = this.#list.cursor;
       if (this.#renderer.classic || this.#dialogue.ownsInput) this.#walk.reset();
       else {
@@ -468,17 +512,22 @@ class Game {
     }
     // A close request releases server controls. Resume physical directions only after its reply.
     const resume = this.#menu.buttons.capture(
-      this.#dialogue.ownsInput || (!this.#renderer.classic && this.#menu.ownsInput),
+      this.#dialogue.ownsInput ||
+        (!this.#renderer.classic && (this.#menu.ownsInput || this.#battle.ownsInput)),
     );
     if (resume !== undefined && (resume || this.#menu.buttons.pressed)) this.#submit(resume);
-    if (!this.#renderer.classic) this.#menu.frame(now, this.#renderer.fieldMenu);
+    if (!this.#renderer.classic) {
+      this.#menu.frame(now, this.#renderer.fieldMenu);
+      this.#battle.frame(now);
+    }
     const menu = this.#menu.picture;
     const walk = !this.#menu.ownsInput && !this.#renderer.classic && this.#walk.draw(now);
     if (walk) {
       this.#renderer.previewWalk(walk);
       if (!latest && !this.#menu.dirty) this.#renderer.draw();
     }
-    if (latest || this.#menu.dirty) {
+    if (latest || this.#menu.dirty || this.#battle.dirty) {
+      this.#battle.dirty = false;
       this.#menu.dirty = false;
       if (this.#renderer.classic && this.#renderer.plan?.keepsWorld) this.#renderer.draw(false);
       this.#present();
@@ -503,7 +552,10 @@ class Game {
             ? "menu"
             : "field";
       const hud = this.#renderer.showHud && (layout === "field" || layout === "menu");
-      const party = hud ? (this.#menu.party ?? this.#party) : null;
+      let party = hud ? (this.#menu.party ?? this.#party) : null;
+      const member = this.#battle.member;
+      if (!this.#renderer.classic && party?.battle && member !== undefined)
+        party = { ...party, active: party.members.findIndex((m) => m.id === member) };
       // Dialogue clears the party and place name but keeps the map.
       const map = hud && !party?.battle ? this.#renderer.minimap() : null;
       const windows = party || map ? this.#renderer.windows() : [];

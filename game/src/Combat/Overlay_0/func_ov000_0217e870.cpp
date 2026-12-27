@@ -54,7 +54,10 @@ extern "C" ARM void UpdateCoOpDeGraceTargetMenu_ov000_0217e870(Struct_ov004_0217
     GameState* gameState = GameState::GetInstance();
     Struct_ov000_0217e870_2* party = (Struct_ov000_0217e870_2*)GetParty_02010828(gameState);
     Struct_ov000_0217e870* protagonistPanel = FindPartyMemberPanel_ov000_02161318(battleUI, GetProtagonistObjectIndex_020100a8(gameState));
-    if (IsBattleMenuConfirmPressed_ov000_0217c594(battleUI, 0)) {
+    extern int PlannedCoOp(void*, bool);
+    int target = PlannedCoOp(battleUI, true);
+    if (target >= 0) battleUI->selectedEnemyIndex_1c_ = target;
+    if (target >= 0 || IsBattleMenuConfirmPressed_ov000_0217c594(battleUI, 0)) {
         PlaySoundEffect_0205eaa0(&gSoundEffectManager_02108760, 1, 0);
         if (!protagonistPanel) return;
         RebuildBattleMenuWindowText_ov000_02176e3c(battleUI, protagonistPanel, battleUI->windowStack_1d60_[battleUI->windowStackTop_1d68_], G02184294(1), G02184294(0), 1);

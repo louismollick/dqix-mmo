@@ -18,6 +18,7 @@ import type { Ghost } from "@dqix/wire/ghost";
 import type { DialogueAction, MenuAnswer, PickRow } from "@dqix/wire/messages";
 import type { VideoWrites } from "@dqix/wire/stream";
 import { border, letter, smallLetter, WINDOW_TILES } from "@dqix/wire/tiles";
+import { type BattleInput, forgetBattle } from "./battle.ts";
 import { readMap } from "./collection.ts";
 import { modelOf } from "./ghost.ts";
 import { advanceMenu, type MenuCommand, type MenuRefusal, type MenuSession } from "./menu.ts";
@@ -113,6 +114,18 @@ type Exports = {
   inn_card(outgoing: number): number;
   inn_receive(): number;
   inn_credit(): void;
+  battle_choosing(): number;
+  battle_prompt(): number;
+  battle_open(generation: number, command: number): number;
+  battle_submit(
+    generation: number,
+    flee: number,
+    a: number,
+    b: number,
+    c: number,
+    d: number,
+    joint: number,
+  ): number;
   party_ready(joining: number): number;
   party_join(slot: number, mask: number, joining: number): number;
   party_pending(players: number): bigint;
@@ -169,7 +182,7 @@ export const BUTTONS = {
   y: 2048,
 };
 
-/** The buttons held (a sum of BUTTONS) and the pen on the lower screen. */
+/** One journaled tick. A turn is a one-shot server selection, never a held button. */
 export type Input = {
   buttons: number;
   pick?: { action: PickRow; revision: number; index: number };
@@ -178,6 +191,8 @@ export type Input = {
   menuId?: string;
   /** Runs inside Game.record. JSON omits functions from the replay journal. */
   commit?: () => boolean | undefined;
+  turn?: BattleInput;
+  battleMenu?: { generation: number; page: "misc" | "examine" };
   week?: number;
   touch?: { x: number; y: number } | undefined;
 };
@@ -526,6 +541,7 @@ export class Console {
   }
 
   restore(state: Uint8Array) {
+    forgetBattle(this);
     const view = new DataView(state.buffer, state.byteOffset, state.byteLength);
     if (Buffer.from(state.subarray(16, 48)).toString("hex") !== this.#program.version)
       throw new Error("a state of another build of the game");
@@ -741,6 +757,16 @@ export class Console {
     this.view.setInt32(list + 36, input.pick?.index ?? 0, true);
     this.sound.frame();
     this.view.setUint32(at + 24, this.sound.playing, true);
+    if (
+      input.battleMenu &&
+      !this.game.battle_open(input.battleMenu.generation, input.battleMenu.page === "misc" ? 1 : 2)
+    )
+      throw Error("Stale battle window");
+    if (input.turn) {
+      const { generation, flee, picks, joint } = input.turn;
+      if (!this.game.battle_submit(generation, Number(flee), ...picks, joint))
+        throw Error("Stale battle input");
+    }
     let isNew = false;
     do {
       if (typeof this.#next === "object") {

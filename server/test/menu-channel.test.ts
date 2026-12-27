@@ -39,7 +39,9 @@ function request(state: MenuState, action: MenuRequest["action"]): MenuRequest {
 }
 function connect(game: Game) {
   const events: (ActionReply | MenuUpdate)[] = [];
-  const channel = new MenuChannel(game, (m) => events.push(m));
+  const channel = new MenuChannel(game, (m) => {
+    if (m.type !== "battlePrompt") events.push(m);
+  });
   channel.publish();
   function state() {
     const value = events.at(-1)?.state;
@@ -63,6 +65,12 @@ function connect(game: Game) {
 }
 
 test("menu requests accept only typed selections", () => {
+  for (const classic of [true, false]) {
+    const subscription = { type: "menus", classic } as const;
+    expect(parseMessage(JSON.stringify(subscription))).toEqual(subscription);
+  }
+  expect(parseMessage(JSON.stringify({ type: "menus", classic: 1 }))).toBeUndefined();
+  expect(parseMessage(JSON.stringify({ type: "menus", classic: true, buttons: 1 }))).toBeUndefined();
   const message = { type: "menu", id: "id", revision: crypto.randomUUID() };
   const parse = (action: unknown) => parseMessage(JSON.stringify({ ...message, action }))?.type;
   const from = { member: "bag", item: 3 };
@@ -246,7 +254,7 @@ test.skipIf(!DQIX_ROM || !DQIX_BASE_SAVE)(
         headers: { origin, cookie },
       });
       socket.binaryType = "arraybuffer";
-      socket.onopen = () => socket.send(JSON.stringify({ type: "menus" }));
+      socket.onopen = () => socket.send(JSON.stringify({ type: "menus", classic: false }));
       const closed = new Promise<number>((resolve) => {
         socket.onclose = (e) => resolve(e.code);
       });

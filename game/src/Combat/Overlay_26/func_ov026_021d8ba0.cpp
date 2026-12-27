@@ -481,18 +481,25 @@ bool SuspendedBattleRecap() {
     return battleRecap((BattleScene_ov000_02160da0*)PartyBattleScene(1), slot, false);
 }
 
+extern "C" BattleScene_ov000_02160da0* BattleCommandScene() {
+    auto* scene = (BattleScene_ov000_02160da0*)PartyBattleScene(3);
+    if (!scene || suspendedHeroes || scene->state_ea8_ != 7 || scene->step_eac_ != 4 ||
+        scene->pBattle_29c_->pendingJoinCount_8e47_) return nullptr;
+    if (GetMessageWindow_020421a0()->unknown_998_ || scene->isOpeningMessagePending_eb5_ ||
+        scene->unknown_7712_ || scene->unknown_7749_ || (scene->unknown_54d2_ & 0x200)) return 0;
+    return scene;
+}
+
 // All consoles must agree on the turn, encounter, owner and missing commands.
 // Stay out of story fights, parties with companions, joins, special menus and flight.
 extern "C" unsigned long long party_pending(unsigned int players) {
-    auto* scene = (BattleScene_ov000_02160da0*)PartyBattleScene(3);
-    if (!scene || suspendedHeroes || scene->state_ea8_ != 7 || scene->step_eac_ != 4) return 0;
+    auto* scene = BattleCommandScene();
+    if (!scene) return 0;
     auto* setup = scene->unknown_2a0_;
     auto* battle = scene->pBattle_29c_;
-    if (setup->battleMemberMask_34_ != players || battle->pendingJoinCount_8e47_) return 0;
+    if (setup->battleMemberMask_34_ != players) return 0;
     bool legacy = legacyBoss(setup) && (players & 1) && (players & 14);
     if (setup->scriptedBattleId_c_ >= 0 && !legacy) return 0;
-    if (GetMessageWindow_020421a0()->unknown_998_ || scene->isOpeningMessagePending_eb5_ ||
-        scene->unknown_7712_ || scene->unknown_7749_ || (scene->unknown_54d2_ & 0x200)) return 0;
     unsigned int pending = 0;
     for (int i = 0; i < 4; i++) {
         if (!(players & (1 << i))) continue;
