@@ -114,12 +114,13 @@ static Matrix clipMatrix()
 }
 
 /** Whether any of a box is in view. The client's picture is wider than the DS's, so left and right count for more. */
-static bool isBoxInView(const int* words)
+enum Visibility { Outside, InView, Margin };
+static Visibility boxVisibility(const int* words)
 {
     Matrix clip = clipMatrix();
     int box[6];
     for (int i = 0; i < 6; i++) box[i] = (short)(words[i / 2] >> (i % 2 * 16));
-    int outside = 0x3f;
+    int outside = 0x3f, vertical = 3;
     for (int corner = 0; outside && corner < 8; corner++)
     {
         long long at[4];
@@ -130,9 +131,12 @@ static bool isBoxInView(const int* words)
                 at[i] += (long long)(box[axis] + (corner >> axis & 1 ? box[3 + axis] : 0)) * clip.m[axis * 4 + i] >> 12;
         }
         long long side = at[3] * 2;
+        long long height = at[3] * 3 / 2;
+        vertical &= (at[1] < -height) | (at[1] > height) << 1;
         outside &= (at[0] < -side) | (at[0] > side) << 1 | (at[1] < -at[3]) << 2 | (at[1] > at[3]) << 3 | (at[2] < -at[3]) << 4 | (at[2] > at[3]) << 5;
     }
-    return outside == 0;
+    if (!outside) return InView;
+    return !(outside & ~12) && !vertical ? Margin : Outside;
 }
 
 extern "C" void runMatrixCommand(int command, const int* words)
@@ -250,7 +254,7 @@ void SubmitModelCommand(unsigned command, const void* parameters)
 {
     if (command == 0x70)
     {
-        geometry.visible = isBoxInView((const int*)parameters);
+        geometry.visible = boxVisibility((const int*)parameters) == InView;
         return;
     }
     transform(command, (const int*)parameters);
@@ -356,6 +360,10 @@ extern "C" void SubmitModelConfig(const Nitro3DRenderConfig* config)
     runMatrixCommand(0x1b, (const int*)&config->objectScale);
 }
 
+extern "C" __attribute__((import_module("env"), import_name("host_model")))
+unsigned host_model(const Nitro3DModel*, const Nitro3DRenderContext*, int, int,
+    const Nitro3DRenderConfig*, const Vector3fix*, int, unsigned*, unsigned);
+
 // A model's box is tested after placement, before any material or mesh.
 // The saved stack slot and the visibility bit remain readable by the game.
 int Model3D::TestVisible()
@@ -367,12 +375,18 @@ int Model3D::TestVisible()
     const int one = 1;
     runMatrixCommand(0x11, nullptr);
     runMatrixCommand(0x1b, factors);
-    geometry.visible = isBoxInView(box);
+    const Visibility visibility = boxVisibility(box);
+    geometry.visible = visibility == InView;
     runMatrixCommand(0x12, &one);
 
     // A later restore can read the slot even when the model was culled.
     write(0x113);
     write(geometry.positionLevel & 31);
+    // A zero-capacity submission gives the host a chance to keep static
+    // scenery outside the game drawing. Never run the model or alter visibility.
+    if (visibility == Margin && !hero && gDrawing->length >= 57)
+        host_model(rawInternalModel_, &renderContext_, 0, 0, &g_nitro3DRenderConfig,
+                   nullptr, gDrawnCount + 1, gDrawing->words + gDrawing->length - 57, 0);
     return geometry.visible ? 2 : 0;
 }
 
@@ -692,10 +706,6 @@ extern "C" void func_020e2fc0(Nitro3DRenderCommandHandler*)
 
 // The free billboard hook identifies the mode. Its transform runs in the browser.
 extern "C" void func_020e2fdc(Nitro3DRenderCommandHandler*) {}
-
-extern "C" __attribute__((import_module("env"), import_name("host_model")))
-unsigned host_model(const Nitro3DModel*, const Nitro3DRenderContext*, int, int,
-    const Nitro3DRenderConfig*, const Vector3fix*, int, unsigned*, unsigned);
 
 extern "C" void BeginModel(Nitro3DModel* model, Nitro3DRenderContext* context, int material, int mesh, int bind)
 {

@@ -51,7 +51,7 @@ export class ListCursor {
     number: number,
     touch?: { x: number; y: number },
   ): PickRow | "move" | "block" | undefined {
-    const pressed = buttons & this.keys.pressed;
+    const pressed = buttons & this.keys.edges;
     const list = this.list;
     if (!list || (!touch && !buttons)) return;
     if (this.blocked === list.revision) return "block";

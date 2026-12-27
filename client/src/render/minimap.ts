@@ -46,13 +46,21 @@ export class FieldMap {
   private rawPlate: Uint32Array<ArrayBuffer> | null = null;
   private image: MapImage | null = null;
 
-  read(chip: FlatChip, memory: Memory, hero = 0, ink?: Ink): MapImage | null {
+  read(
+    chip: FlatChip,
+    memory: Memory,
+    hero = 0,
+    ink?: Ink,
+    offset?: { x: number; y: number },
+  ): MapImage | null {
     const { picture, mapLayer } = chip;
     if (!picture.isMap || picture.fade === -16) return null;
     const control = memory.second.registers.words[0] ?? 0;
     if (!memory.isOn(memory.second) || !(control & 0x1000) || control & 0x80) return null;
     const mark = playerMark(memory, hero);
     if (!mark) return null;
+    mark.x += offset?.x ?? 0;
+    mark.y += offset?.y ?? 0;
     // A covered dot can move without changing any composed pixels.
     const others = [];
     let markers = `${mark.x},${mark.y}`;

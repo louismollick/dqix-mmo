@@ -3,6 +3,7 @@ import type { SoundMessage } from "@dqix/sound/messages";
 import { BREAK, type Dialogue, type Page, SPACE } from "@dqix/wire/dialogue";
 import {
   type ActionReply,
+  type ClientMessage,
   type DialogueAction,
   FRAME_MS,
   type MenuAnswer,
@@ -20,17 +21,32 @@ const USED = PEN | 0xc0f; // everything but directions and shoulders
  * windows, but don't carry a confirm, cancel or tap back into the field. */
 export class HeldButtons {
   private raw = 0;
-  pressed = 0;
+  // Buttons (and the pen) that went down in the latest change.
+  edges = 0;
   get tapped() {
-    return !!(this.pressed & PEN);
+    return !!(this.edges & PEN);
   }
   private blocked = 0;
   private captured = false;
 
+  // Menus and speech can submit a release while a direction is still
+  // physically held. A new field must resume from the actual wire input.
+  private last: Extract<ClientMessage, { type: "input" }> = { type: "input", number: 0, buttons: 0 };
+  get sent() {
+    return this.last;
+  }
+  get pressed() {
+    return !!(this.last.buttons || this.last.touch);
+  }
+  submit(buttons: number, touch?: Point) {
+    this.last = { type: "input", number: this.last.number + 1, buttons, ...(touch && { touch }) };
+    return this.last;
+  }
+
   change(buttons: number, point?: Point) {
     const mask = buttons | (point ? PEN : 0);
     const pressed = mask & ~this.raw;
-    this.pressed = pressed;
+    this.edges = pressed;
     this.raw = mask;
     this.blocked &= mask;
     if (this.captured) {

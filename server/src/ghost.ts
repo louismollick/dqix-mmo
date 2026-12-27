@@ -10,9 +10,14 @@ import type { Game } from "./game.ts";
 import { readVitals } from "./vitals.ts";
 
 export function fieldHero(c: Console, vitals = readVitals(c)) {
+  if (c.memory[0x02109da4] === 1) return localHero(c, vitals);
+}
+
+// Private floors still draw the owner. Never use this for another viewer.
+export function localHero(c: Console, vitals = readVitals(c), stance = false) {
   const { game, view, memory } = c;
   const place = view.getUint16(0x020fb3f0, true);
-  if (!place || memory[0x02109da4] !== 1 || !game.party_field_ready() || vitals?.battle !== false) return;
+  if (!place || (!stance && !game.party_field_ready()) || vitals?.battle !== false) return;
   const at = view.getUint32(game.gDrawn.value, true);
   const span = game.DrawnHero();
   const begin = view.getUint32(span, true);

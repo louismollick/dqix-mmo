@@ -6,6 +6,7 @@
  * the field first, as a message of its own (frame 0). The next starts afresh.
  *
  *   message: number of the frame, number of the last input the game has seen
+ *            optional field movement receipt, pose and visible contacts
  *            [region + 1][word][words][art or register/sprite data]
  *            optional named texture changes, then 0
  *            drawing change count + 1 (zero retains the last picture), signed changes
@@ -13,6 +14,7 @@
  *            the same for the inn’s guests
  *            the Extras that changed, as JSON; or nothing
  */
+import type { Blocker, Piece } from "@dqix/rom/walk";
 import type { SoundMessage } from "@dqix/sound/messages";
 import {
   type ArtIndex,
@@ -39,10 +41,33 @@ const isArt = (address: number) => address >= 0x05000000 && address < 0x07000000
 const PIECE = 8;
 const EMPTY_BINDINGS: readonly Binding[] = [];
 const TEXTURE_SETS = 128;
+const WALK = 129;
 
 const MAX_GHOSTS = 99;
 
+export type Walk = {
+  paused?: true;
+  camera: number;
+  scale: number;
+  companions: number[];
+  pieces: Piece[];
+  blockers: Blocker[];
+  pose: [
+    x: number,
+    y: number,
+    z: number,
+    yaw: number,
+    target: number,
+    speed: number,
+    moving: number,
+    fieldStep: number,
+    accepted: number,
+  ];
+};
+
 type Extras = {
+  pieces?: Piece[];
+
   scene?: Scene;
   movie?: MovieCue | null;
   sound?: SoundMessage[];
@@ -54,6 +79,7 @@ export type VideoWrites = { pages: Uint8Array; repainted?: Set<number>; reader?:
 
 /** What the game shows now. The memory is the game's own, whole. */
 export type Shown = {
+  walk?: Walk | undefined;
   /** Counts the game's frames, 60 a second. */
   frame: number;
   bindings?: readonly Binding[];
@@ -115,6 +141,7 @@ export class Encoder {
   #guests: readonly Ghost[] = [];
   #extras = "";
   #movie = "";
+  #pieces: Piece[] = [];
 
   readonly #reader = Symbol();
   #video: VideoWrites | undefined;
@@ -147,6 +174,34 @@ export class Encoder {
     out.clear();
     out.number(shown.frame);
     out.number(input);
+    if (shown.walk) {
+      const {
+        pose: [x, y, z, yaw, target, speed, moving, phase, accepted],
+        blockers,
+      } = shown.walk;
+      out.number(WALK);
+      out.number((blockers.length << 3) | (shown.walk.paused ? 4 : 0) | (moving << 1) | phase);
+      out.number(accepted);
+      out.number(shown.walk.scale);
+      out.number(shown.walk.camera >>> 0);
+      out.number(shown.walk.companions.length);
+      for (const at of shown.walk.companions) out.number(at);
+      for (const value of [x, y, z, yaw, target, speed]) out.number((value << 1) ^ (value >> 31));
+      // Positive radius for NPCs, zero for pots and negative angles for chests.
+      // Bit 16 of the chest value means the lid is closed. Below
+      // the chest range, a boss pushes before the stride.
+      for (const p of blockers) {
+        const shape =
+          "radius" in p
+            ? p.radius
+            : "boss" in p
+              ? -131072 - p.boss
+              : "pot" in p
+                ? 0
+                : -1 - (p.chest & 65535) - (p.closed ? 65536 : 0);
+        for (const value of [p.x - x, p.y - y, p.z - z, shape]) out.number((value << 1) ^ (value >> 31));
+      }
+    }
     let missed = false;
     // A restore, another reader or a failed upload
     // invalidates this shortcut. Compare against our own baseline in full.
@@ -257,6 +312,20 @@ export class Encoder {
     this.#guests = guests;
 
     const extras: Extras = {};
+    const pieces = shown.walk?.pieces;
+    if (
+      pieces &&
+      (pieces.length !== this.#pieces.length ||
+        pieces.some((piece, i) => {
+          const old = this.#pieces[i];
+          if (!old || old.length !== piece.length) return true;
+          for (let j = 0; j < piece.length; j++) if (old[j] !== piece[j]) return true;
+          return false;
+        }))
+    ) {
+      extras.pieces = pieces;
+      this.#pieces = pieces.map((p) => [...p]);
+    }
     const [sceneText, movieText] = [JSON.stringify(scene), JSON.stringify(movie)];
     if (sceneText !== this.#extras) extras.scene = scene;
     if (movieText !== this.#movie) extras.movie = movie && this.#art.movies.cue(movie);
@@ -303,6 +372,7 @@ export class Encoder {
 type Actor = Pick<Ghost, "drawing"> & { textures: Textures };
 export type DisplayGhost = Actor & Drawing;
 export type Update = {
+  walk?: Walk | undefined;
   frame: number;
   /** The number of the last input the game had seen. */
   input: number;
@@ -348,6 +418,7 @@ export class Decoder {
   #scene: Scene = { overlays: [], map: "", place: 0 };
   #movie: Movie | null = null;
   #startsAfresh = false;
+  #pieces: Piece[] = [];
 
   constructor(art: ArtReader) {
     this.#art = art;
@@ -366,8 +437,47 @@ export class Decoder {
       for (const [address, size] of REGIONS) memory.push({ address, data: new Uint8Array(size) });
     }
     this.#startsAfresh = !frame;
+    let scale = 0,
+      heading = 0;
+    const companions: number[] = [];
+    let paused = false;
+    let pose: Walk["pose"] | undefined;
+    const blockers: Walk["blockers"] = [];
     let previousEnd = 0;
     for (let region = from.number(); region; region = from.number()) {
+      if (region === WALK) {
+        const flags = from.number(),
+          accepted = from.number();
+        paused = !!(flags & 4);
+        if (pose || flags >= 520 || accepted > frame) throw Error("Invalid walk");
+        scale = from.number();
+        heading = from.number() | 0;
+        const n = from.number();
+        if (n > 3) throw Error("Invalid companions");
+        for (let i = 0; i < n; i++) companions.push(from.number());
+        const signed = () => {
+          const v = from.number();
+          return (v >>> 1) ^ -(v & 1);
+        };
+        const x = signed(),
+          y = signed(),
+          z = signed();
+        pose = [x, y, z, signed(), signed(), signed(), (flags >> 1) & 1, flags & 1, accepted];
+        for (let i = 0; i < flags >>> 3; i++) {
+          const p = { x: x + signed(), y: y + signed(), z: z + signed() },
+            shape = signed();
+          blockers.push(
+            shape > 0
+              ? { ...p, radius: shape }
+              : shape === 0
+                ? { ...p, pot: true }
+                : shape < -131072
+                  ? { ...p, boss: -131072 - shape }
+                  : { ...p, chest: ((-1 - shape) << 16) >> 16, closed: shape < -65536 },
+          );
+        }
+        continue;
+      }
       if (region === TEXTURE_SETS) {
         this.#textures = this.#reader.read(from, this.#textures, true);
         continue;
@@ -394,6 +504,9 @@ export class Decoder {
       this.#models = this.#resources.resolve(raw);
       this.#drawing = raw;
     }
+    for (const at of companions)
+      if (this.#drawing[at] !== MODEL_CONFIG || this.#drawing[at + 38] !== 0xc19)
+        throw Error("Invalid companion drawing");
     const previous = this.#ghosts;
     this.#ghosts = this.#actors(from, previous);
     const known = this.#guests;
@@ -402,6 +515,7 @@ export class Decoder {
       return old && model === old ? old : this.#display(model);
     });
     const extras: Extras = from.isDone ? {} : JSON.parse(from.text());
+    if (extras.pieces) this.#pieces = extras.pieces;
     if (extras.scene) this.#scene = extras.scene;
     if (extras.movie !== undefined) this.#movie = extras.movie && this.#art.movies.resolve(extras.movie);
     if (this.#scene.hero) {
@@ -434,6 +548,17 @@ export class Decoder {
       guests: this.#guests,
       scene,
       movie: this.#movie,
+      ...(pose && {
+        walk: {
+          pose,
+          scale,
+          camera: heading,
+          companions,
+          pieces: this.#pieces,
+          blockers,
+          ...(paused && { paused: true as const }),
+        },
+      }),
       sound: extras.sound ?? [],
     };
   }
