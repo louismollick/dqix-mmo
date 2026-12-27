@@ -18,6 +18,7 @@ import type { Ghost } from "@dqix/wire/ghost";
 import type { DialogueAction, MenuAnswer, PickRow } from "@dqix/wire/messages";
 import type { VideoWrites } from "@dqix/wire/stream";
 import { border, letter, smallLetter, WINDOW_TILES } from "@dqix/wire/tiles";
+import { type BattleInput, forgetBattle } from "./battle.ts";
 import { readMap } from "./collection.ts";
 import { modelOf } from "./ghost.ts";
 import { advanceMenu, type MenuCommand, type MenuRefusal, type MenuSession } from "./menu.ts";
@@ -113,6 +114,8 @@ type Exports = {
   inn_card(outgoing: number): number;
   inn_receive(): number;
   inn_credit(): void;
+  battle_prompt(): number;
+  battle_submit(generation: number, flee: number, a: number, b: number, c: number, d: number): number;
   party_ready(joining: number): number;
   party_join(slot: number, mask: number, joining: number): number;
   party_pending(players: number): bigint;
@@ -178,6 +181,7 @@ export type Input = {
   menuId?: string;
   /** Runs inside Game.record. JSON omits functions from the replay journal. */
   commit?: () => boolean | undefined;
+  turn?: BattleInput;
   week?: number;
   touch?: { x: number; y: number } | undefined;
 };
@@ -524,6 +528,7 @@ export class Console {
   }
 
   restore(state: Uint8Array) {
+    forgetBattle(this);
     const view = new DataView(state.buffer, state.byteOffset, state.byteLength);
     if (Buffer.from(state.subarray(16, 48)).toString("hex") !== this.#program.version)
       throw new Error("a state of another build of the game");
@@ -747,6 +752,10 @@ export class Console {
     const list = this.game.gList.value;
     this.view.setUint32(list + 32, input.pick?.revision ?? 0, true);
     this.view.setInt32(list + 36, input.pick?.index ?? 0, true);
+    if (input.turn) {
+      const { generation, flee, picks } = input.turn;
+      if (!this.game.battle_submit(generation, Number(flee), ...picks)) throw Error("Stale battle input");
+    }
     this.sound.frame();
     this.view.setUint32(at + 24, this.sound.playing, true);
     let isNew = false;

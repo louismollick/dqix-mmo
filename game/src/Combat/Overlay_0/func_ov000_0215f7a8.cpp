@@ -12,10 +12,17 @@ struct Struct_ov000_0215767c_2 {char unknown_0_[0x8e18];Struct_ov000_021540fc* u
 struct Struct_ov000_02182ae4 {short combatantIndices_0_[8];};
 extern "C" {extern const Struct_ov000_02182ae4 gInitialSideCombatantIndices_ov000_02182b94;extern const int gFleeChanceTable_ov000_02182c04[];int func_ov000_0215ed34(void*,short*,int);int CollectEnemyCombatantIndices_ov000_0215eb1c(void*,short*,int,int);int CollectPartyCombatantIndices_ov000_0215e9fc(void*,short*,int,int);int IsCombatantIncapacitated_ov000_02155f9c(void*,int,int);}
 inline GameObject* inline_ov000_021537b8_2(int arg0){GameState* var0=GameState::GetInstance();return var0->GetCombatantByIndex(arg0);}
+extern "C" bool BattleAllowsEscape(Struct_ov000_0215767c_2* battle) {
+    if (battle->unknown_8e18_->scriptedBattleId_c_ >= 0) return false;
+    short ids[3];
+    int count = func_ov000_0215ed34(battle, ids, 3);
+    for (int i = 0; i < count; ++i) if ((unsigned)(ids[i] - 0x26) <= 2) return false;
+    return true;
+}
+
 // USA: RollFleeSuccess_ov000_0215f7a8
 extern "C" ARM int RollFleeSuccess_ov000_0215f7a8(Struct_ov000_0215767c_2* battle,short* memberIndices,int memberCount){
- Random* random=GetBTRandom();if(battle->unknown_8e18_->scriptedBattleId_c_>=0)return 0;
- short monsterIds[3];int monsterCount=func_ov000_0215ed34(battle,monsterIds,3);short* checkedMonsterId=monsterIds;for(int j=0;j<monsterCount;j++,checkedMonsterId++)if((unsigned int)(*checkedMonsterId-0x26)<=2)return 0;
+ Random* random=GetBTRandom();if(!BattleAllowsEscape(battle))return 0;
  if(battle->turnCount_8e20_==0&&battle->surpriseSide_8e49_==1)return 1;
  int partyPower=0;int enemyPower=0;Struct_ov000_02182ae4 sideIndices(gInitialSideCombatantIndices_ov000_02182b94);short* combatantIndices=sideIndices.combatantIndices_0_;short combatantCount=CollectEnemyCombatantIndices_ov000_0215eb1c(battle,combatantIndices,8,1);short i=0;
  for(;i<combatantCount;i++,combatantIndices++){if(!IsCombatantIncapacitated_ov000_02155f9c(battle,*combatantIndices,0))break;}

@@ -41,19 +41,18 @@ int func_ov000_0217c2a0(void*);int FindSavedActionIndex_ov000_0217aa78(void*,int
 void UpdatePanelUsableAbilities_ov000_0217c32c(void*);void func_ov000_02171c04(void*);
 }
 
-// USA: UpdatePanelCommandMenu_ov000_0217ae90
-extern "C" ARM int UpdatePanelCommandMenu_ov000_0217ae90(Struct_ov000_021682ec_5* panel)
+static int panelCommand(Struct_ov000_021682ec_5* panel, int selected)
 {
     Struct_ov000_0215ed8c_4* partyMember=(Struct_ov000_0215ed8c_4*)GetPartyMemberBaseByIndex_0200ff1c(GameState::GetInstance(),panel->memberIndex_4c_);
     int memberData=0;
     if(partyMember)memberData=func_02053c6c((unsigned char*)partyMember);
     GetZone3D_02012fe4();
     Struct_ov000_0217ae90_2* commandState=&panel->commandState_8_;
-    commandState->commandType_14_=GetCursorIndex_0205d794(panel->pWindowManager_38_);
+    commandState->commandType_14_=selected >= 0 ? selected : GetCursorIndex_0205d794(panel->pWindowManager_38_);
     commandState->actionId_1e_=0;
     data_ov000_02184294.pBattleUI_8_->flags_1d72_|=0x100;
-    bool isConfirmKeyPressed=g_keyManager.TestKeysPressed(0x601);
-    bool isConfirmed=isConfirmKeyPressed | IsEntryTouchedAgain_0205da38((TextWindowManager_0205da38*)panel->pWindowManager_38_,20);
+    bool isConfirmKeyPressed=selected < 0 && g_keyManager.TestKeysPressed(0x601);
+    bool isConfirmed=selected >= 0 || (isConfirmKeyPressed | IsEntryTouchedAgain_0205da38((TextWindowManager_0205da38*)panel->pWindowManager_38_,20));
     if(isConfirmed){
         panel->isTargetListReopening_444_=0;
         data_ov000_02184294.unknown_0_=GetListedEnemyCount_ov000_02174504(data_ov000_02184294.pBattleUI_8_);
@@ -126,4 +125,13 @@ extern "C" ARM int UpdatePanelCommandMenu_ov000_0217ae90(Struct_ov000_021682ec_5
         return -2;
     }
     return -1;
+}
+
+extern "C" int ChoosePanelCommand(Struct_ov000_021682ec_5* panel, int selected) {
+    return panelCommand(panel, selected);
+}
+
+// USA: UpdatePanelCommandMenu_ov000_0217ae90
+extern "C" ARM int UpdatePanelCommandMenu_ov000_0217ae90(Struct_ov000_021682ec_5* panel) {
+    return panelCommand(panel, -1);
 }
