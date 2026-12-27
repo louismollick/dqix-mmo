@@ -327,6 +327,12 @@ function link(objects: Map<string, string>, config: ModuleConfig[]) {
     }
     fixups[m.name] = list;
   }
+  // Named fields inside a larger data symbol must alias the original block.
+  // Overlay 4 writes these fields separately and reads them through the block.
+  for (const name of [...usedData, ...dataDefs]) {
+    const addr = /^data_(?:ov\d+_)?([0-9a-f]{8})$/.exec(name)?.[1];
+    if (addr && !symbols.has(name)) symbols.set(name, Number.parseInt(addr, 16));
+  }
   writeFileSync(
     join(OUT, "ds.o"),
     writeDsObject({
@@ -337,11 +343,6 @@ function link(objects: Map<string, string>, config: ModuleConfig[]) {
     }),
   );
   writeFileSync(join(OUT, "missing-functions.txt"), missing.sort().join("\n"));
-  // Some files name data by its address where the original's own name is another.
-  for (const name of usedData) {
-    const addr = /^data_(?:ov\d+_)?([0-9a-f]{8})$/.exec(name)?.[1];
-    if (addr && !symbols.has(name) && !dataDefs.has(name)) symbols.set(name, Number.parseInt(addr, 16));
-  }
   const missingData = [...usedData].filter((n) => !dataDefs.has(n) && !symbols.has(n));
   writeFileSync(join(OUT, "missing-data.txt"), missingData.sort().join("\n"));
   writeFileSync(join(OUT, "inits.txt"), [...inits].map(([s, c]) => `${s}\t${c.join(",")}`).join("\n"));
