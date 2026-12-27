@@ -90,8 +90,9 @@ export function fieldPicture(
   yaw: number,
   trail: Point[],
   weight = 0.5,
+  focus = shown,
 ) {
-  const offset = delta(shown, camera);
+  const offset = delta(focus, camera);
   const drawing = update.drawing.slice();
   const feet = position(drawing, hero + 48);
   const companions = update.walk?.companions ?? [];

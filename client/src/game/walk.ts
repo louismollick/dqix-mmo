@@ -84,7 +84,9 @@ export class FieldWalk {
     }
     // When changing directions quickly reserve a sample for the
     // following press. Otherwise use the nearest movement update.
-    const round = !(buttons & 2) && (buttons || now - this.#reversedAt > 400) ? 1 : 0;
+    // A B press may land one movement sample before the estimate.
+    // Once planted there is no braking distance to absorb an overshoot.
+    const round = buttons & 2 ? -2 : buttons || now - this.#reversedAt > 400 ? 1 : 0;
     const sinceAnchor = (now - this.#start) / FRAME_MS - a.tick;
     const tick = Math.max(
       a.tick + 2,
@@ -263,6 +265,7 @@ export class FieldWalk {
         const t = (until - tick + 2) / 2;
         return { ...blend(pose, next, t), yaw: pose.yaw + signed(next.yaw - pose.yaw) * t };
       }
+      if (next.paused) return next;
       trail?.push(pose);
       pose = next;
     }
@@ -293,11 +296,21 @@ export class FieldWalk {
         ? (Math.hypot(shown.x - last.point.x, shown.z - last.point.z) * FRAME_MS) / ((now - last.at) * STEP)
         : (last?.rate ?? 0);
     this.#last = { at: now, point: shown, rate };
-    return fieldPicture(a.update, previous, a.hero, a.camera, shown, yaw, trail, weight);
+    return fieldPicture(
+      a.update,
+      previous,
+      a.hero,
+      a.camera,
+      a.walk.paused ? want : shown,
+      yaw,
+      trail,
+      weight,
+      shown,
+    );
   }
 
   #present(a: Anchor, want: Point, now: number): Point {
-    if (!this.#last || a.walk.paused) return want;
+    if (!this.#last) return want;
     const { at, point } = this.#last;
     const edge = this.#pending.at(-1);
     // When the server stops short, finish the correction in a bounded
@@ -305,6 +318,15 @@ export class FieldWalk {
     if (edge || this.#held || a.walk.pose[5] || a.walk.pose[6]) this.#settleBy = 0;
     else if (!this.#settleBy) this.#settleBy = now + 80;
     const elapsed = (now - at) / FRAME_MS;
+    if (a.walk.paused || this.#held & 2 || this.#pending.some((e) => e.buttons & 2)) {
+      // Only the camera catches up once the server plants the feet.
+      // Never undo a stride to correct the sampling phase.
+      const d = delta(want, point);
+      const heading = a.walk.pose[4] / 4096;
+      if (d.x * Math.sin(heading) + d.z * Math.cos(heading) < 0) return point;
+      const length = Math.hypot(d.x, d.z);
+      return length > 0 ? blend(point, want, Math.min(1, (STEP * elapsed) / (2 * length))) : want;
+    }
     if (this.#brake) {
       // Replay to rest. A receipt can move the endpoint, but it may
       // never make the next braking step faster than the preceding one.

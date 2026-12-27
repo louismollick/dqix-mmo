@@ -7,6 +7,7 @@ import { FRAME_MS } from "@dqix/wire/messages";
 import { Decoder, Encoder } from "@dqix/wire/stream";
 import { FieldWalk } from "../../client/src/game/walk.ts";
 import { Console, loadProgram } from "./console.ts";
+import { Controls } from "./input.ts";
 import { shownBy } from "./picture.ts";
 import { addWalking, walking } from "./walk.ts";
 
@@ -45,20 +46,18 @@ test.skipIf(!DQIX_ROM || !DQIX_PARTY_SAVES)(
         if (!startPose) throw Error("Missing stride");
         const [x, y, z, yaw, target, speed, moving] = startPose.pose;
         let pose: Pose = { x, y, z, yaw, target, speed, moving: !!moving };
+        const controls = new Controls();
         for (let i = 0; i < 10; i++) {
           const buttons = i < 4 ? 34 : 32;
           pose = step(pose, buttons, geom, []);
-          c.frame({ buttons });
-          c.frame({ buttons });
+          if (i === 0 || i === 4) controls.queue({ type: "input", number: i === 0 ? 1 : 2, buttons });
+          c.frame(controls.advance());
+          c.frame(controls.advance());
           const shown = shownBy(c, 2 * i + 2);
           if (i < 4) expect(shown.scene.hero).toBeUndefined();
-          addWalking(c, shown, i < 4 ? 1 : 9, buttons);
+          addWalking(c, shown, shown.frame - controls.age, controls.stance);
           const update = decoder.decode(encoder.encode(shown, [], i < 4 ? 1 : 2));
-          if (i === 4) {
-            expect(update.walk).toBeUndefined();
-            continue;
-          }
-          expect(!!update.walk?.paused).toBe(i < 4);
+          expect(!!update.walk?.paused).toBe(i <= 4);
           expect(update.walk?.pose.slice(0, 7)).toEqual([
             pose.x,
             pose.y,
