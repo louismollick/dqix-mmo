@@ -8,6 +8,7 @@ import type { FromPage, ToPage } from "./worker.ts";
 
 // Only a submitted action survives replacement of the connection worker.
 // A fresh game picture proves the server already advanced past creation.
+const perf = new URLSearchParams(globalThis.location?.search).get("perf");
 const answers = new Map<string, MenuAnswer[]>();
 const pending = new Map<string, CreateHero>();
 
@@ -49,6 +50,7 @@ export function play(
       pending: pending.get(address),
       answers: answers.get(address) ?? [],
       isPhone,
+      perf: perf === null ? 0 : perf === "0.5" ? 0.5 : 1,
     },
     [surface, port1],
   );

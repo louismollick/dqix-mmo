@@ -1,7 +1,7 @@
 import type { Point } from "@dqix/rom/walk";
 import { MODEL_CONFIG, NPC_PIECE } from "@dqix/wire/commands";
 import { MODEL } from "@dqix/wire/model";
-import type { Update } from "@dqix/wire/stream";
+import type { Update, Walk } from "@dqix/wire/stream";
 
 export const delta = (a: Point, b: Point) => ({ x: a.x - b.x, y: a.y - b.y, z: a.z - b.z });
 export const position = (d: Uint32Array, i: number) => ({
@@ -58,6 +58,23 @@ function pan(d: Uint32Array, hero: number, offset: Point) {
     }
     i += 1 + (header >>> 8);
   }
+}
+
+// The game's sprite used an earlier camera and whole screen pixels.
+// Project the displayed head again, retaining subpixel movement.
+function anchor(d: Uint32Array, hero: number, { body, height, sprite }: NonNullable<Walk["prompt"]>) {
+  const { x, y, z } = position(d, body + 48);
+  const view = (column: number) => {
+    const at = hero + 17 + column;
+    return (
+      (((d[at] ?? 0) | 0) * x + ((d[at + 3] ?? 0) | 0) * (y + height) + ((d[at + 6] ?? 0) | 0) * z) / 4096 +
+      ((d[at + 9] ?? 0) | 0)
+    );
+  };
+  const depth = -view(2);
+  if (depth <= 0) return;
+  d[sprite + 1] = Math.round(116 * 4096 + (128 * view(0) * ((d[hero + 1] ?? 0) | 0)) / depth);
+  d[sprite + 2] = Math.round(96 * 4096 - (96 * view(1) * ((d[hero + 6] ?? 0) | 0)) / depth);
 }
 
 // A different instance, cut or teleport must never interpolate. Use the
@@ -153,6 +170,7 @@ export function fieldPicture(
   }
   move(drawing, hero, update.scene.hero?.[1] ?? hero, delta(shown, feet), yaw);
   pan(drawing, hero, offset);
+  if (update.walk?.prompt) anchor(drawing, hero, update.walk.prompt);
   const ghostOffsets = update.ghosts.map((g, i) => {
     const id = update.scene.ghosts?.[i],
       before = previous?.ghosts[i];

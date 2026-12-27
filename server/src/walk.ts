@@ -1,6 +1,6 @@
 import { OPENING, type Piece, STEP } from "@dqix/rom/walk";
 import { firstEndingAfter } from "@dqix/wire/art";
-import { MODEL_CONFIG, NPC_PIECE } from "@dqix/wire/commands";
+import { MODEL_CONFIG, NPC_PIECE, SPRITE } from "@dqix/wire/commands";
 import { MODEL } from "@dqix/wire/model";
 import type { Shown, Walk } from "@dqix/wire/stream";
 import type { Console } from "./console.ts";
@@ -142,9 +142,11 @@ export function walking(c: Console, map: string, accepted: number, drawing: Uint
   // and body handles only on the first visibility check, in one pass.
   const roots: number[] = [];
   const bodies: { at: number; handle: number }[] = [];
+  let sprite = -1;
   function indexDrawing() {
     if (roots.length) return;
-    let at = -1;
+    let at = -1,
+      button = false;
     for (let i = 0; i < drawing.length; ) {
       const cmd = drawing[i] ?? 0;
       if (cmd === MODEL_CONFIG) {
@@ -152,6 +154,11 @@ export function walking(c: Console, map: string, accepted: number, drawing: Uint
         at = i;
       } else if (at >= 0 && (cmd === NPC_PIECE || (cmd & 255) === MODEL))
         bodies.push({ at, handle: cmd === NPC_PIECE ? -1 : (drawing[i + 1] ?? 0) });
+      // The field submits the interaction icon just after the X button.
+      if (cmd === 0x31c && drawing[i + 4] === 0x31b && drawing[i + 8] === SPRITE) {
+        if (button && drawing[i + 3] === 0) sprite = i;
+        button = drawing[i + 1] === 212 * 4096 && drawing[i + 2] === 40 * 4096;
+      }
       i += 1 + (cmd >>> 8);
     }
   }
@@ -174,16 +181,39 @@ export function walking(c: Console, map: string, accepted: number, drawing: Uint
   const drawn = (x: number, z: number, sprite: boolean, model: number) => {
     // Sprites and models can stand on top of each other. A model's
     // shadow or a nearby Hero cannot make a missing sprite visible.
-    if (!sprite && (!model || !valid(w(model + 8), 8))) return false;
+    if (!sprite && (!valid(model, 12) || !valid(w(model + 8), 8))) return;
     const handle = sprite ? -1 : w(w(model + 8) + 4);
     indexDrawing();
-    return bodies.some(
+    return bodies.find(
       ({ at, handle: id }) =>
         id === handle &&
         Math.abs(((drawing[at + 48] ?? 0) | 0) - x) < 512 &&
         Math.abs(((drawing[at + 50] ?? 0) | 0) - z) < 512,
     );
   };
+  // UpdateInteractionPrompt attaches most icons (doors, treasure, etc.)
+  // to the leader. Other targets need their own visible root and height.
+  const kind = memory[resources + 0x36b4],
+    target = h(resources + 0x36b6);
+  let prompt: Walk["prompt"];
+  function attach(body: { at: number } | undefined, top: number) {
+    if (body && sprite >= 0)
+      prompt = { body: body.at, height: top - ((drawing[body.at + 49] ?? 0) | 0), sprite };
+  }
+  const visible = memory[resources + 0x36b5] !== 18;
+  if (visible && kind !== 0) {
+    const member = kind === 10 || kind === 13;
+    const slot = member || kind === 9 ? target : id;
+    const p = slot >= 0 && slot < 0xe9 ? w(state + 8 + 4 * slot) : 0;
+    if (valid(p, 108)) {
+      indexDrawing();
+      const model = valid(w(p + 8), 8) && w(w(p + 8) + 4);
+      attach(
+        bodies.find((b) => b.handle === model),
+        w(p + 72) + (member ? 0x1800 : w(p + 104)),
+      );
+    }
+  }
   // Only the local NPC list. Never inspect another seat or the online roster.
   for (let i = 0; i < 32; i++) {
     const p = w(0x021075f4 + 12 + i * 4);
@@ -195,6 +225,8 @@ export function walking(c: Console, map: string, accepted: number, drawing: Uint
       image = w(p + 20);
     const pos = image ? image + 4 : (model || w(p + 28)) + 68;
     if (!valid(pos, 12) || (model && !valid(model, 104))) continue;
+    if (visible && kind === 0 && target === i && valid(placement, 100))
+      attach(drawn(w(pos), w(pos + 8), !!image, model || w(p + 28)), w(pos + 4) + 0x1800 + w(placement + 96));
     const circle = w(placement + 92);
     if (circle && !valid(circle, 16)) continue;
     const a = w(pos) + (circle ? w(circle) : 0),
@@ -258,6 +290,7 @@ export function walking(c: Console, map: string, accepted: number, drawing: Uint
     }
   }
   return {
+    ...(prompt && { prompt }),
     camera: w(camera + 112),
     pieces,
     companions,

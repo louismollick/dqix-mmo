@@ -46,6 +46,7 @@ export function GameView({ rom, hero, files, language, setLanguage, exit }: Prop
   const [expired, setExpired] = useState(false);
   const [attempt, setAttempt] = useState(0);
   const [message, setMessage] = useState("Connecting…");
+  const [stats, setStats] = useState("");
   const [controls, setControls] = useState(false);
   const panel = useRef<HTMLDivElement>(null);
   const card = useRef<HTMLDivElement>(null);
@@ -117,9 +118,15 @@ export function GameView({ rom, hero, files, language, setLanguage, exit }: Prop
     let opening: Opening | undefined;
     const skipKeys = openingKeys();
     const translation = typeof bootLanguage === "string" ? bootLanguage.slice(5) : null;
+    let refreshes = 0;
     const game = play(canvas, rom, url.href, translation, (m) => {
       if (closed) return;
       if (m.type === "leaveCreation") return exit();
+      if (m.type === "stats") {
+        const missed = Math.max(0, 1 - m.draws / Math.max(1, refreshes));
+        setStats(`~${Math.round(missed * 100)}% missed · ${m.line}`);
+        refreshes = 0;
+      }
       if (m.type === "reader") reader.update(m.lines);
       if (m.type === "portrait") {
         remember(`portrait:${hero}`, m.url);
@@ -232,6 +239,7 @@ export function GameView({ rom, hero, files, language, setLanguage, exit }: Prop
     function poll() {
       if (closed) return;
       sample();
+      refreshes++;
       game.flush(performance.now());
       frame = requestAnimationFrame(poll);
     }
@@ -303,6 +311,11 @@ export function GameView({ rom, hero, files, language, setLanguage, exit }: Prop
         send={(action) => current.current?.social(action)}
       />
       <TouchControls />
+      {stats && (
+        <pre className="pointer-events-none absolute top-1 left-1/2 -translate-x-1/2 z-30 bg-black text-white text-xs">
+          {stats}
+        </pre>
+      )}
       <div
         className={`absolute z-20 gap-4 max-[760px]:gap-2 text-sm max-[760px]:text-xs font-bold text-white *:[text-shadow:0_1px_2px_#000,0_0_4px_#000,0_0_1px_#000] ${toolbar} ${covered ? "hidden" : "flex"}`}
       >

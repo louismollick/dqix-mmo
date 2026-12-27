@@ -273,7 +273,9 @@ test("field receipts keep their phase, signed pose and local blockers until a cu
   shown.drawing = new Uint32Array(51);
   shown.drawing[0] = MODEL_CONFIG;
   shown.drawing[38] = 0xc19;
+  shown.drawing = Uint32Array.of(...shown.drawing, 0x31c, 0, 0, 0);
   shown.walk = {
+    prompt: { body: 0, height: -300, sprite: 51 },
     scale: 4096,
     companions: [0],
     camera: -6434,
@@ -290,10 +292,12 @@ test("field receipts keep their phase, signed pose and local blockers until a cu
   const first = decoder.decode(encoder.encode(shown, [], 1));
   expect(first.walk).toEqual(shown.walk);
   shown.frame++;
+  delete shown.walk.prompt;
   shown.walk.blockers = [];
   const next = decoder.decode(encoder.encode(shown, [], 1));
   expect(next.walk?.pieces).toBe(first.walk?.pieces);
   expect(next.walk?.blockers).toEqual([]);
+  expect(next.walk?.prompt).toBeUndefined();
   expect(first.walk?.blockers.length).toBe(5);
   // A door can open in place without replacing its mesh list.
   const door = shown.walk.pieces[0];

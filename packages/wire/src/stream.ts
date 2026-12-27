@@ -54,6 +54,7 @@ export type Walk = {
   camera: number;
   scale: number;
   companions: number[];
+  prompt?: { body: number; height: number; sprite: number };
   pieces: Piece[];
   blockers: Blocker[];
   pose: [
@@ -209,8 +210,14 @@ export class Encoder {
       out.number(accepted);
       out.number(shown.walk.scale);
       out.number(shown.walk.camera >>> 0);
-      out.number(shown.walk.companions.length);
+      const { prompt } = shown.walk;
+      out.number(shown.walk.companions.length | (prompt ? 4 : 0));
       for (const at of shown.walk.companions) out.number(at);
+      if (prompt) {
+        out.number(prompt.body);
+        out.number(prompt.height >>> 0);
+        out.number(prompt.sprite);
+      }
       for (const value of [x, y, z, yaw, target, speed]) out.number((value << 1) ^ (value >> 31));
       // Positive radius for NPCs, zero for pots and negative angles for chests.
       // Bit 16 of the chest value means the lid is closed. Below
@@ -472,6 +479,7 @@ export class Decoder {
     let scale = 0,
       heading = 0;
     const companions: number[] = [];
+    let prompt: Walk["prompt"];
     let paused = false;
     let pose: Walk["pose"] | undefined;
     const blockers: Walk["blockers"] = [];
@@ -485,8 +493,9 @@ export class Decoder {
         scale = from.number();
         heading = from.number() | 0;
         const n = from.number();
-        if (n > 3) throw Error("Invalid companions");
-        for (let i = 0; i < n; i++) companions.push(from.number());
+        if (n > 7) throw Error("Invalid companions");
+        for (let i = 0; i < (n & 3); i++) companions.push(from.number());
+        if (n & 4) prompt = { body: from.number(), height: from.number() | 0, sprite: from.number() };
         const signed = () => {
           const v = from.number();
           return (v >>> 1) ^ -(v & 1);
@@ -539,6 +548,13 @@ export class Decoder {
     for (const at of companions)
       if (this.#drawing[at] !== MODEL_CONFIG || this.#drawing[at + 38] !== 0xc19)
         throw Error("Invalid companion drawing");
+    if (
+      prompt &&
+      (this.#drawing[prompt.body] !== MODEL_CONFIG ||
+        this.#drawing[prompt.body + 38] !== 0xc19 ||
+        this.#drawing[prompt.sprite] !== 0x31c)
+    )
+      throw Error("Invalid prompt drawing");
     const previous = this.#ghosts;
     this.#ghosts = this.#actors(from, previous);
     const known = this.#guests;
@@ -586,6 +602,7 @@ export class Decoder {
           scale,
           camera: heading,
           companions,
+          ...(prompt && { prompt }),
           pieces: this.#pieces,
           blockers,
           ...(paused && { paused: true as const }),
