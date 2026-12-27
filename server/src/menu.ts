@@ -10,7 +10,7 @@ import type {
   Source,
   Use,
 } from "@dqix/wire/menu";
-import { isTrade } from "@dqix/wire/menu";
+import { slots as categories, isTrade, lineupRows as rows, tactics } from "@dqix/wire/menu";
 import { discoveries } from "./item-sources.ts";
 import { attributes } from "./menu-attributes.ts";
 import { merchant, trade } from "./merchant.ts";
@@ -42,13 +42,17 @@ function stacks(view: DataView, ids: number, counts: number, capacity: number) {
   return entries;
 }
 
-export const slots = { weapon: 7, shield: 8, torso: 0, legs: 1, head: 6, arms: 4, feet: 5, accessory: 9 };
-
-const categories = Object.keys(slots) as Slot[];
-
-const tactics = [0, 1, 2, 3, 4, 5] as const;
-
-const rows = ["front", "back"] as const;
+// Appearance offsets by slot. Category order comes from the wire menu.
+export const slots: Record<Slot, number> = {
+  weapon: 7,
+  shield: 8,
+  torso: 0,
+  legs: 1,
+  head: 6,
+  arms: 4,
+  feet: 5,
+  accessory: 9,
+};
 
 function restriction(mask: number) {
   if (mask & 0x100) return "heroOnly";
@@ -276,7 +280,7 @@ function snapshot(c: Console): Menu | null {
     callToArms: !!(access & 8),
   };
   if (access === 32) {
-    const shop = merchant(c, menu, categories, preview);
+    const shop = merchant(c, menu, preview);
     if (!shop) return null;
     menu.shop = shop;
   }

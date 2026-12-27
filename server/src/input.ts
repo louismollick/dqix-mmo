@@ -1,5 +1,5 @@
 import type { BattleRequest } from "@dqix/wire/battle";
-import { type MenuRequest, nativePages, slots } from "@dqix/wire/menu";
+import { lineupRows, type MenuRequest, nativePages, slots, tactics } from "@dqix/wire/menu";
 import { type ClientMessage, type CreateHero, choices, stickButtons } from "@dqix/wire/messages";
 import { audiences, reasons, type Target } from "@dqix/wire/social";
 import type { Input } from "./console.ts";
@@ -183,9 +183,9 @@ function validMenu(value: object): value is MenuRequest {
         (kind === "equip" ? fields === 4 && integer(item, 32768) : fields === 3)
       );
     case "setLineup":
-      return fields === 3 && integer(member, 4) && (row === "front" || row === "back");
+      return fields === 3 && integer(member, 4) && lineupRows.some((r) => r === row);
     case "setTactics":
-      return fields === 3 && integer(member, 4) && integer(tactic, 6);
+      return fields === 3 && integer(member, 4) && tactics.some((t) => t === tactic);
     default:
       return false;
   }
