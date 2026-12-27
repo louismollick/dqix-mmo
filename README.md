@@ -86,7 +86,7 @@ With `DQIX_STORY_SAVES` and `DQIX_MOVIE_INPUT` set, `--story` tries X and two se
 
 - `talk` means dialogue after A, which may include checking an object. `trigger` means dialogue while walking. `interact` is an A attempt when no dialogue was found.
 - `exit` means a map change, including stairs. `walk` is a fallback walk. Field routes finish by checking X, or the cursor if the story led into battle (`/battle`).
-- `scene-…` and `battle` mark separate sessions started inside an event or at a battle prompt. The recorded controls can diverge after a Quick Save. Only events and battles actually reached count.
+- `scene-…` and `battle` mark separate sessions started inside an event or at a battle prompt. Each segment follows the recorded controls up to the next Quick Save. It samples each event ID once and the first battle prompt, with the approach probes as a fallback. Only events and battles actually reached count. Use `--frame 0` for the opening before the first save.
 
 ### Replay and save checks
 

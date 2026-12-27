@@ -2,15 +2,15 @@ import assert from "node:assert/strict";
 import { readdirSync } from "node:fs";
 import { join } from "node:path";
 import { FRAME_MS } from "../../packages/wire/src/messages.ts";
-import { BUTTONS, type Console, type Input } from "../../server/src/console.ts";
+import { BUTTONS, Console, type Input } from "../../server/src/console.ts";
 import { Conversation } from "../../server/src/dialogue.ts";
 import { event } from "../../server/src/scene.ts";
 import { readVitals } from "../../server/src/vitals.ts";
 import { compareProgress } from "../../server/test/action-replay.ts";
-import { referenceMovie } from "../../server/test/replay.ts";
+import { bootTime, referenceMovie } from "../../server/test/replay.ts";
 import { checkBattle, checkField, mash } from "./mash.ts";
 import { decision } from "./pace.ts";
-import { field, Session } from "./session.ts";
+import { field, program, Session } from "./session.ts";
 
 const { a, b, x, up, down, left, right } = BUTTONS;
 const directions = [up, down, left, right, up | left, up | right, down | left, down | right];
@@ -89,6 +89,8 @@ function find(c: Console, movie: Input[]) {
     for (const key of directions)
       tryPath(Array.from({ length: 72 }, (_, i) => key | (i % 12 >= 2 && i % 12 < 5 ? a : 0)));
   }
+  // In a crowded room, interacting can interrupt every probe.
+  if (!routes.exit && !routes.walk) for (const key of directions) tryPath(Array(144).fill(key));
   return routes;
 }
 
@@ -162,15 +164,15 @@ async function play(c: Console, rtt: number, route?: Route, name?: Approach) {
 // input can miss after a Quick Save, so never infer coverage from its index.
 function* encounters(c: Console, movie: Input[], starts: { scene?: Start; battle?: Start }) {
   const seen = new Set<number>();
-  wait(c, 24); // Quick Save restores the field before it accepts movement.
+  let battle = false;
   for (const input of movie) {
     c.frame(input);
-    if (c.game.battle_prompt()) {
+    if (!battle && c.game.battle_prompt()) {
       starts.battle = { state: c.state(), id: place(c) };
-      break;
+      battle = true;
     }
     const id = sceneId(c);
-    if (id && !seen.has(id)) {
+    if (id && place(c) && !seen.has(id)) {
       seen.add(id);
       yield { state: c.state(), id };
     }
@@ -232,18 +234,26 @@ export async function story(
   const all = readdirSync(dir)
     .filter((f) => /^\d{7}\.sav$/.test(f))
     .sort();
-  const files = all.filter((f, i) => i % count === index && (!only || parseInt(f, 10) === Number(only)));
-  if (!files.length) throw Error("No matching story saves");
+  if (!all.length) throw Error("No story saves");
+  const events = routeName === "events" || routeName === "battle" || routeName?.startsWith("scene-");
+  // Include the recording before the first Quick Save on the first shard.
+  const ranges = all.map((file, i) => ({
+    file,
+    frame: parseInt(file, 10),
+    end: parseInt(all[i + 1] ?? "", 10) || Infinity,
+    part: i % count,
+  }));
+  if (!routeName || events) ranges.unshift({ file: "", frame: 0, end: ranges[0]?.frame ?? 0, part: 0 });
+  const selected = ranges.filter(({ frame, part }) => part === index && (!only || frame === Number(only)));
+  if (!selected.length) throw Error("No matching story saves");
   const movie: Input[] = [];
   for await (const input of referenceMovie(process.env.DQIX_MOVIE_INPUT ?? "")) {
     movie.push(input);
-    if (movie.length >= parseInt(files.at(-1) ?? "", 10) + 6000) break;
+    if (movie.length === selected.at(-1)?.end) break;
   }
-  const events = routeName === "events" || routeName === "battle" || routeName?.startsWith("scene-");
   let failures = 0,
     attempts = 0;
-  for (const file of files) {
-    const frame = parseInt(file, 10);
+  for (const { file, frame, end } of selected) {
     const report: string[] = [];
     async function run(label: string, task: () => Promise<number | string>) {
       if (routeName && routeName !== "events" && routeName !== "field" && routeName !== label) return;
@@ -256,12 +266,15 @@ export async function story(
       }
     }
     try {
-      const c = field(join(dir, file));
-      report.push(`map=${place(c)}`);
+      const c = file ? field(join(dir, file)) : new Console(program, { bootTime, language: 1 });
       const raw = c.copy();
-      wait(raw, 24 + arrival(rtt));
-      const routes = find(raw, movie.slice(frame, frame + 360));
-      if (!events) {
+      let routes: ReturnType<typeof find> = {};
+      if (file) {
+        report.push(`map=${place(c)}`);
+        wait(raw, 24 + arrival(rtt));
+        routes = find(raw, movie.slice(frame, frame + 360));
+      }
+      if (file && !events) {
         await run("menu", () => play(c, rtt));
         for (const seed of [frame * 4, frame * 4 + 1])
           await run(String(seed), async () => (await mash(c, seed, rtt, jitter)).ticks);
@@ -272,8 +285,9 @@ export async function story(
         }
       }
       if (!routeName || events) {
-        const next = Number.parseInt(all[all.indexOf(file) + 1] ?? "", 10) || movie.length;
-        const walk = movie.slice(frame, Math.min(next, frame + 6000));
+        // Quick Save restores the field before it accepts movement.
+        if (file) wait(c, 24);
+        const walk = movie.slice(frame, end);
         for (const start of encounters(c, walk, routes)) {
           await run(`scene-${start.id.toString(16)}`, async () => {
             raw.restore(start.state);
@@ -294,10 +308,17 @@ export async function story(
       failures++;
       console.error("FAIL", frame, "start", String(error).split("\n")[0]);
     }
-    console.log(frame, report.join(" "));
+    console.log(file ? frame : "opening", report.join(" "));
     Bun.gc(true);
   }
   if (!attempts && !failures && routeName !== "events") throw Error("No matching story route");
-  console.log("saves", files.length, "attempts", attempts, "failures", failures);
+  console.log(
+    "saves",
+    selected.filter(({ file }) => file).length,
+    "attempts",
+    attempts,
+    "failures",
+    failures,
+  );
   process.exitCode = Number(failures > 0);
 }
