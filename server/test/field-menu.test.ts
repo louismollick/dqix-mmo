@@ -1281,6 +1281,21 @@ test.skipIf(!DQIX_ROM || !DQIX_PARTY_SAVES)(
       });
       const restored = await Game.open(db, program, hero, save);
       expect(restored.console.fieldMenu).toEqual(c.fieldMenu);
+      // The Items list accepts A while the upper screen is still fading.
+      const revision = events.at(-1)?.state?.revision;
+      if (!revision) throw Error("missing returned menu");
+      channel.receive({
+        type: "menu",
+        revision,
+        id: "reopen",
+        action: { kind: "nativePage", page: "important" },
+      });
+      const fading = () => c.view.getUint16(0x0400106c, true) & 31;
+      for (let i = 0; i < 60 && c.fieldMenu && fading(); i++) tick();
+      expect(fading()).toBeGreaterThan(0);
+      expect(c.fieldMenu).toBeNull();
+      expect(events.at(-1)).toMatchObject({ type: "actionReply", id: "reopen", state: null });
+      expect(c.game.field_root()).toBe(-2);
     } finally {
       db.close();
     }
@@ -1317,9 +1332,13 @@ test.skipIf(!DQIX_ROM || !DQIX_PARTY_SAVES)(
     c.frame({ buttons: 0, menu: "resume" });
     expect(c.fieldMenu?.ready).toBeTrue();
     c.frame(closeMenu);
-    for (let i = 0; i < 90 && c.fieldMenu; i++) c.frame(idle);
+    for (let i = 0; i < 90 && !(c.game.field_menu() & 1); i++) c.frame(idle);
+    c.frame(idle);
     expect(mayOpen(c)).toBeTrue();
+    expect(c.view.getUint16(0x0400106c, true) & 31).toBeGreaterThan(0);
     c.frame(openMenu);
+    expect(shownBy(c, 1).hold).toBeUndefined();
+    for (let i = 0; i < 90 && c.fieldMenu?.returning; i++) c.frame(idle);
     expect(shownBy(c, 1).hold).toBeTrue();
     expect(c.view.getUint16(0x0400106c, true) & 31).toBe(0);
   },

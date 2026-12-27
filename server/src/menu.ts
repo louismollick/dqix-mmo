@@ -651,6 +651,7 @@ export function advanceMenu(c: Console, command?: MenuCommand, id?: string) {
     );
     return 0;
   }
+  const fade = c.view.getUint16(0x0400106c, true) & 31;
   if (!c.fieldMenu) {
     if (command === "resume" && c.game.field_root() > 0) {
       // The graphics can trail the prompt. Publish the root before holding it.
@@ -661,14 +662,13 @@ export function advanceMenu(c: Console, command?: MenuCommand, id?: string) {
       answer(id, "closed");
       return 0;
     }
-    c.fieldMenu = { ticks: 0, ready: false, closing: false };
+    // X is usable before the map has finished fading back in. Keep
+    // sending pictures on an immediate reopen until the map is bright.
+    c.fieldMenu = { ticks: 0, ready: false, closing: false, ...(fade && { returning: 6 }) };
     return BUTTONS.x;
   }
   const session = c.fieldMenu;
-  // The secondary screen may still be fading from the item details back
-  // to the map. Finish that transition even on close, or an immediate
-  // reopen can freeze both screens before the map has returned.
-  if (session.returning && !(c.view.getUint16(0x0400106c, true) & 31)) session.returning--;
+  if (session.returning && !fade) session.returning--;
   const root = c.game.field_root();
   if (command === "close" || (session.ready && root <= 0 && !session.route)) session.closing = true;
   if (typeof command === "object") {
@@ -693,8 +693,9 @@ export function advanceMenu(c: Console, command?: MenuCommand, id?: string) {
       c.fieldMenu = null;
       return 0;
     }
-    // The original list ignores confirms during the return fade.
-    if (session.returning) return 0;
+    // Loading the map can skip an input sample at full black. Once the
+    // fade-in starts the list accepts input, even while the map is dim.
+    if (session.returning && fade === 16) return 0;
     // Moving the selection by index skips the grey cursor drawn on the
     // Items window behind Important Items. Let the window handle Down.
     const move = step[0] === 3 && step[1] === 1 && route.ticks < 2;
@@ -732,9 +733,7 @@ export function advanceMenu(c: Console, command?: MenuCommand, id?: string) {
   }
   if (
     root === -2 ||
-    (root === 0 &&
-      !session.returning &&
-      ((session.closing && c.game.field_menu() & 1) || session.ticks >= 30)) ||
+    (root === 0 && ((session.closing && c.game.field_menu() & 1) || session.ticks >= 30)) ||
     session.ticks >= 120
   ) {
     finish("closed");
