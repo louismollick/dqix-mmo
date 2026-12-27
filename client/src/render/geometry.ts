@@ -124,7 +124,7 @@ export class Geometry {
     this.polygons.clear();
     this.hasPageMarker = false;
     this.isViewportNew = true;
-    let dialogueWindow = true;
+    let choice: { left: number; top: number; right: number; bottom: number } | undefined;
     for (let i = 0; i < drawing.length; ) {
       const word = drawing[i] ?? 0;
       if ((word & 0xff) === MODEL) {
@@ -133,10 +133,23 @@ export class Geometry {
         this.resources = model.resources;
         this.player.draw(model.record, this.drawPart);
       } else {
-        // Each window precedes its own glyphs. A choice box can sit inside
-        // the dialogue area, but only the wide message gets local text.
-        if (word === WINDOW) dialogueWindow = (drawing[i + 3] ?? 0) >= 224 * 4096;
-        const line = localText && dialogueWindow && word === GLYPH && (drawing[i + 2] ?? 0) >= 126;
+        // A choice window can precede both sets of letters. Keep only
+        // glyphs inside it, even when it overlaps the message area.
+        if (localText && word === WINDOW) {
+          const left = ((drawing[i + 1] ?? 0) | 0) / 4096;
+          const top = ((drawing[i + 2] ?? 0) | 0) / 4096;
+          const width = (drawing[i + 3] ?? 0) / 4096;
+          const height = (drawing[i + 4] ?? 0) / 4096;
+          choice = width < 224 ? { left, top, right: left + width, bottom: top + height } : undefined;
+        }
+        let line = false;
+        if (localText && word === GLYPH) {
+          const x = (drawing[i + 1] ?? 0) | 0;
+          const y = (drawing[i + 2] ?? 0) | 0;
+          line =
+            y >= 126 &&
+            !(choice && x >= choice.left && x < choice.right && y >= choice.top && y < choice.bottom);
+        }
         // The only non-text part of the window replaced on advance is
         // its blinking, white "next page" triangle.
         const marker =
