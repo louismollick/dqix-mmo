@@ -284,15 +284,12 @@ function read(c: Console, frame: number, revision: (page: number) => string): Di
     else if (code === 0xff19) glyphs.push(SPACE);
     else if (code >= 0xff14 && code <= 0xff17) glyphs.push(SILENT);
     else if (
-      code === 0xff1a ||
-      code === 0xff1b || // Heal the party before revealing the next letter.
+      (code >= 0xff1a && code <= 0xff1c) || // Timed pause, healing and party status.
       code === 0xff1e ||
       (code >= 0xff35 && code <= 0xff48) ||
-      code === 0xff0f ||
-      code === 0xff10 ||
-      code === 0xff11 ||
-      code === 0xff12 ||
-      code === 0xff13 ||
+      code === 0xff4b || // Play a sound effect.
+      (code >= 0xff4d && code <= 0xff50) || // Set its volume.
+      (code >= 0xff0f && code <= 0xff13) ||
       code === 0xff2a ||
       code === 0xff2c ||
       code === 0xff2d
