@@ -123,6 +123,7 @@ postgame(
     expect(readVitals(game.console)?.battle).toBe(true);
     for (let i = 0; i < 320 && !skillListOpen(game.console); i++) confirm(1);
     expect(skillListOpen(game.console)).toBe(true);
+    expect(shownBy(game.console, game.frame).scene.screen).toBe("pages");
     expect(party()?.[1]?.hp).toBe(0);
     expect(party()?.[2]?.level).toBe((before?.[2]?.level ?? 0) + 1);
     // Close the skill allocation screen, collect the rewards and re-enter.
@@ -230,8 +231,11 @@ postgame(
   ({ game, press, hold, portable }) => {
     const initial = portable();
     const mp = readVitals(game.console)?.members[0]?.mp;
-    press(x, right, down, a, down, down, down, down, down, a);
+    press(x, right, down, a);
+    expect(shownBy(game.console, game.frame).scene.screen).toBe("pages");
+    press(down, down, down, down, down, a);
     expect(shownBy(game.console, game.frame).scene.overlays[0]).toBe(4);
+    expect(shownBy(game.console, game.frame).scene.screen).toBe("pages");
     press(right, right, right, right, right, right);
     for (let i = 0; i < 3; i++) {
       press(b);

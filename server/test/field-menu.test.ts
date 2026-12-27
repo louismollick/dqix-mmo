@@ -610,6 +610,7 @@ test.skipIf(!DQIX_ROM || !DQIX_BASE_SAVE)(
     const decoder = new Decoder(new ArtReader(program.rom));
     const picture = (frame: number) => decoder.decode(encoder.encode(shownBy(c, frame), [], frame));
     const last = picture(1);
+    expect(last.scene.screen).toBe("field");
     c.frame(openMenu);
     for (let i = 2; i <= 46; i++) {
       const next = picture(i);
@@ -1268,11 +1269,13 @@ test.skipIf(!DQIX_ROM || !DQIX_PARTY_SAVES)(
         for (let i = 0; i < 60; i++) tick();
       }
       expect(c.fieldMenu).toBeNull();
+      expect(shownBy(c, game.frame).scene.screen).toBe("pages");
       // One B returns to Items. The game waits at the root while the
       // browser shows the Items list and handles the next press.
       for (let i = 0; i < 20; i++) tick(i < 4 ? b : 0, i < 4 ? 1 : 2);
       expect(c.game.field_root()).toBeGreaterThan(0);
       expect(c.fieldMenu?.ready).toBeTrue();
+      expect(shownBy(c, game.frame).scene.screen).toBe("menu");
       expect(events.at(-1)).toMatchObject({
         type: "menuState",
         afterInput: 1,

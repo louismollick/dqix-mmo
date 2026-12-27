@@ -543,12 +543,13 @@ class Game {
           })
           .catch(() => {});
       }
-      const plan = this.#renderer.displayed;
-      const layout = plan?.pieces.some((p) => p.from === "second" && p.part.w === 256 && p.to.w < 256)
-        ? "pages"
-        : this.#renderer.fieldMenu || menu
-          ? "menu"
-          : "field";
+      const { screen } = this.#renderer;
+      const layout =
+        this.#menu.info || screen === "pages"
+          ? "pages"
+          : menu || screen === "menu" || screen === "shop"
+            ? "menu"
+            : "field";
       const hud = this.#renderer.showHud && layout !== "pages";
       let party = hud ? (this.#menu.party ?? this.#party) : null;
       const member = this.#battle.member;

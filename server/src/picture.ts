@@ -1,6 +1,6 @@
 import { latin1 } from "@dqix/rom/rom";
 import type { Dialogue } from "@dqix/wire/dialogue";
-import type { Movie, Scene } from "@dqix/wire/picture";
+import { type Movie, OVERLAY, type Scene } from "@dqix/wire/picture";
 import type { Shown } from "@dqix/wire/stream";
 import type { PartyVitals } from "@dqix/wire/vitals";
 import type { Console } from "./console.ts";
@@ -38,7 +38,53 @@ export function dialogueGlyphs(view: DataView) {
   return glyphs.length ? glyphs : undefined;
 }
 
-function sceneOf(console: Console, vitals: PartyVitals | null, dialogue?: Dialogue): Scene {
+// Use the display the game has set up for this frame. Overlay 0 can stay
+// loaded for an entire walk outside, long before there is a BattleScene.
+function screen(
+  c: Console,
+  movie: Movie | null,
+  vitals: PartyVitals | null,
+  menu: boolean,
+  talking: boolean,
+): Scene["screen"] {
+  if (movie) {
+    // The title movie alternates pictures on the top screen only.
+    if (!movie.upper) return "lower";
+    const title = "TD_nouhin_DS_form.mods";
+    if (!movie.lower || movie.upper.endsWith(title) || movie.lower.endsWith(title)) return "upper";
+    return "stacked";
+  }
+  const { memory, view } = c;
+  if (memory[OVERLAYS + 2] !== 17 || !view.getUint16(ZONE, true)) return "pages";
+  // Post-battle skill allocation keeps BattleScene alive but turns off 3D BG0.
+  if (vitals?.battle) return view.getUint16(0x04000000, true) & 0x100 ? "battle" : "pages";
+  if (memory[OVERLAYS] === OVERLAY.CUTSCENE) return "cutscene";
+
+  // The field map sets BG0 and BG1 priorities to 1 and 2 (func_02020838).
+  // Battle Records keeps BG0 at 1 but replaces BG1 with the statistics page.
+  const sub = view.getUint16(0x04001000, true);
+  const map =
+    (sub & 0x108) === 0x100 && (view.getUint8(0x04001008) & 3) === 1 && (view.getUint8(0x0400100a) & 3) === 2;
+  // BG3 alone is the blank display between scenes.
+  if (!map && (sub & 0x700) !== 0) {
+    // DrawSubScreenDisplay checks these flags before choosing between
+    // treasure map details and the regular party/map display.
+    const resources = view.getUint32(0x020f33d8, true);
+    const display =
+      resources >= 0x02000000 && resources <= 0x023fc000 && view.getUint32(resources + 0x36d0, true);
+    if (view.getUint8(0x02114e04) & 0x41 || (display && memory[display + 0x764])) return "pages";
+  }
+  if (menu) return "menu";
+  if (c.game.shop_root()) return "shop";
+  return talking ? "dialogue" : "field";
+}
+
+function sceneOf(
+  console: Console,
+  vitals: PartyVitals | null,
+  movie: Movie | null,
+  dialogue?: Dialogue,
+): Scene {
   const { memory, view, game } = console;
   // A fresh connection inside dialogue has never seen the party panel.
   const hidden = !vitals && readVitals(console, true);
@@ -46,9 +92,11 @@ function sceneOf(console: Console, vitals: PartyVitals | null, dialogue?: Dialog
   const glyphs = !dialogue && english && dialogueGlyphs(view);
   const mapHero = heroSlot(view);
   const map = view.getUint32(ZONE + 8, true);
+  const menu = game.field_root() !== 0;
   return {
+    screen: screen(console, movie, vitals, menu, !!(dialogue || hidden)),
     vitals,
-    ...(game.field_root() !== 0 && { fieldMenu: true }),
+    ...(menu && { fieldMenu: true }),
     ...(mapHero > 0 && mapHero < 4 && { mapHero }),
     ...(hidden && { dialogueNames: hidden.members.map((m) => m.name) }),
     english,
@@ -94,7 +142,8 @@ export function shownBy(
   const { memory, view } = game;
   const at = view.getUint32(game.game.gDrawn.value, true);
   const field = fields.get(game);
-  const scene = sceneOf(game, field.vitals, dialogue);
+  const movie = movieOf(game);
+  const scene = sceneOf(game, field.vitals, movie, dialogue);
   const hero = field.hero;
   if (hero) scene.hero = [hero.begin, hero.end];
   return {
@@ -108,6 +157,6 @@ export function shownBy(
     drawing: new Uint32Array(memory.buffer, at + 4, view.getUint32(at, true)),
     drawingNumber: view.getUint32(game.game.gDrawnCount.value, true),
     scene,
-    movie: movieOf(game),
+    movie,
   };
 }
