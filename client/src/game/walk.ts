@@ -1,5 +1,14 @@
 import type { Rom } from "@dqix/rom/rom";
-import { type Point, type Pose, STEP, signed, step, type Terrain, terrain } from "@dqix/rom/walk";
+import {
+  type Point,
+  type Pose,
+  SPEED_CHANGE,
+  STEP,
+  signed,
+  step,
+  type Terrain,
+  terrain,
+} from "@dqix/rom/walk";
 import { MODEL_CONFIG } from "@dqix/wire/commands";
 import { FRAME_MS } from "@dqix/wire/messages";
 import type { Update, Walk } from "@dqix/wire/stream";
@@ -312,15 +321,19 @@ export class FieldWalk {
       // Rates are steps per display tick. Reserve a little coast until
       // the receipt, then use v² = 2ad for the remaining distance.
       const age = (now - brake.at) / FRAME_MS;
-      // Leave enough speed to cover a longer coast (for example
-      // sequential releases of the two axes) in about 13 ticks.
-      const rate =
-        edge && !brake.end ? Math.max(0.235, 0.36 - age * 0.02, remaining / Math.max(1, 13 - age)) : 0.39;
+      // Until receipt the nearest 30 Hz sample can be half a stride
+      // late. Budget that uncertainty before committing to a slower
+      // coast, since a longer stop must not restart acceleration.
+      const waiting = edge && !brake.end;
+      const rate = waiting ? Math.max(0.36 - age * 0.02, (remaining + 0.5) / Math.max(1, 13 - age)) : 0.39;
+      // The game sheds SPEED_CHANGE over two display ticks. While
+      // waiting leave the same half-stride in hand for an early stop.
+      const travel = waiting ? Math.max(0, remaining - 0.5) : remaining;
       brake.rate = Math.min(
         brake.rate,
         rate,
         this.#pending[0]?.at === this.#pressedAt && now - this.#pressedAt > 250 ? 0.08 : Infinity,
-        Math.max(0.15, Math.sqrt(0.075 * remaining)),
+        Math.max(0.15, Math.sqrt((SPEED_CHANGE / STEP) * travel)),
       );
       return distance ? blend(point, end, Math.min(1, (STEP * brake.rate * elapsed) / distance)) : end;
     }

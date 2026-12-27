@@ -216,11 +216,13 @@ async function observeCurves() {
           const i = (768 * y + x) * 4;
           head += Math.abs((previous[i] ?? 0) - (p[i] ?? 0));
         }
+      // Complete ties before preferring zero displacement. An equal
+      // partial sum can still lose on a later row.
       for (let v = -12; v <= 12; v++)
         for (let u = -24; u <= 24; u++) {
           const offset = (v * 768 + u) * 4;
           let error = 0;
-          for (let y = 16; y < 60 && error < best; y += 6)
+          for (let y = 16; y < 60 && error <= best; y += 6)
             for (let x = 192; x < 576; x += 8) {
               const i = (768 * y + x) * 4 + 1;
               error += Math.abs((previous[i] ?? 0) - (p[i - offset] ?? 0));
@@ -241,7 +243,7 @@ async function observeCurves() {
         for (let u = -24; u <= 24; u++) {
           const offset = (v * 768 + u) * 4;
           let error = 0;
-          for (let y = 16; y < 104 && error < best; y += 8)
+          for (let y = 16; y < 104 && error <= best; y += 8)
             for (let x = 32; x < 736; x += 10) {
               const i = (768 * y + x) * 4 + 1;
               error += Math.min(16, Math.abs((previous[i] ?? 0) - (p[i - offset] ?? 0)));

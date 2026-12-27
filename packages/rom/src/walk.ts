@@ -37,6 +37,7 @@ export type Piece = [
 
 type Box = Point & { dx: number; dy: number; dz: number; cos: number; sin: number };
 export const STEP = 786;
+export const SPEED_CHANGE = 80;
 
 // Map feature records have packed two-bit argument types followed by aligned words.
 function features(rom: Rom, map: string) {
@@ -504,10 +505,10 @@ export function step(s: Pose, buttons: number, geom: Terrain, actors: Blocker[],
       out.drag,
       s.moving
         ? current < limit
-          ? current + 80
-          : Math.max(current - 80, limit)
+          ? current + SPEED_CHANGE
+          : Math.max(current - SPEED_CHANGE, limit)
         : current > 0
-          ? current - 80
+          ? current - SPEED_CHANGE
           : 0,
     ),
   };
