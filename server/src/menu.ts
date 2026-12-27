@@ -59,8 +59,10 @@ function restriction(mask: number) {
   return mask & 0x3ff ? "choice" : null;
 }
 
-function preview(c: Console, member: number, item: number) {
-  const at = c.game.field_preview(member, item);
+// Equip calls GetEquipStatValues with shield skill enabled. The merchant
+// uses the other mode, which includes wand skill MP instead.
+function preview(c: Console, member: number, item: number, equip = false) {
+  const at = c.game.field_preview(member, item, Number(equip));
   if (!at) return null;
   const half = (offset: number) => c.view.getInt16(at + offset, true);
   const rate = (offset: number) => c.view.getFloat32(at + offset, true);
@@ -144,7 +146,7 @@ function snapshot(c: Console): Menu | null {
         scope: actionScope(id),
       } as const);
     }
-    const current = preview(c, member.id, -1);
+    const current = preview(c, member.id, -1, access !== 32);
     if (!current) return null;
     // Only these three packed stats are absent from the equipment preview.
     const stat = (n: number) => (word(at + 4 * Math.floor(n / 3)) >>> ((n % 3) * 10)) & 1023;
@@ -161,7 +163,6 @@ function snapshot(c: Console): Menu | null {
         charm: stat(4),
         ...current,
         hp: member.hpMax,
-        mp: member.mpMax,
         attack: half(at + 0x70),
         defence: half(at + 0x72),
       },
@@ -255,7 +256,7 @@ function snapshot(c: Console): Menu | null {
           const current = equipment[category];
           const refusal: MenuRefusal | null =
             restriction(mask) ?? (current?.cursed ? "cursed" : current?.item === item ? "unchanged" : null);
-          return { member: id, refusal, preview: refusal ? null : preview(c, id, item) };
+          return { member: id, refusal, preview: refusal ? null : preview(c, id, item, access !== 32) };
         });
         return {
           item,

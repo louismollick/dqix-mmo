@@ -94,6 +94,8 @@ function backdrop(
   return out;
 }
 
+export type ListLabel = string | { text: string; ink: number | undefined };
+
 export class Panel {
   readonly picture = new FlatPicture();
   readonly #glyphs = new Map<string, number>();
@@ -393,7 +395,7 @@ export class Panel {
     x: number,
     y: number,
     w: number,
-    labels: string[],
+    labels: ListLabel[],
     selected: number,
     title?: string,
     step = 14,
@@ -406,8 +408,10 @@ export class Panel {
       this.rect(x + 2, y + 22, w - 4, 1, WHITE);
       y += 23;
     }
-    labels.forEach((text, i) => {
-      this.text(x + 12, y + 5 + i * step, text, w - 16, ink);
+    labels.forEach((label, i) => {
+      const text = typeof label === "string" ? label : label.text;
+      const colour = inactive || typeof label === "string" ? ink : label.ink;
+      this.text(x + 12, y + 5 + i * step, text, w - 16, colour);
     });
     if (selected >= 0) this.cursor(x - 4, y + 5 + step * selected, inactive);
   }

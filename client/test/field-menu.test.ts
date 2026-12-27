@@ -622,3 +622,41 @@ test.skipIf(!path)("equipment footer taps change member, sort and go back", () =
   tap(16);
   expect(ui.page).toBe("slots");
 });
+
+test.skipIf(!path)("transfer opens on the empty slot and allows a swap", () => {
+  for (const swap of [false, true]) {
+    const { contents, press, sent, ui, state } = fieldControls();
+    const held = { index: 0, places: [], drops: [], use: null, discardable: true, confirmTwice: false };
+    contents.members[0]?.held.push({ ...held, item: 22000 });
+    contents.members[1]?.held.push({ ...held, item: 22001 });
+    ui.receive({ type: "actionReply", id: sent[0]?.id ?? "", state: { ...state, open: true } });
+    press(a, a, a, a, down, a, down, a);
+    expect(ui.page).toBe("replace");
+    expect(sent).toHaveLength(1);
+    if (swap) press(up);
+    press(a);
+    expect(sent[1]?.action).toEqual({
+      kind: "transfer",
+      from: { member: 0, index: 0, item: 22000 },
+      to: { member: 1, index: swap ? 0 : 1, item: swap ? 22001 : null },
+    });
+  }
+});
+
+test.skipIf(!path)("member lists use the original HP warning colours at both thresholds", () => {
+  for (const [hp, ink] of [
+    [0, 0x00003e],
+    [8, 0x0c1c3e],
+    [25, 0x00303e],
+    [26, 0x3e3e3e],
+  ] as const) {
+    const { contents, press, sent, ui, state } = fieldControls();
+    const hero = contents.members[0];
+    if (!hero) throw Error("Missing Hero");
+    hero.hpMax = 100;
+    hero.hp = hp;
+    ui.receive({ type: "actionReply", id: sent[0]?.id ?? "", state: { ...state, open: true } });
+    press(down, a);
+    expect(ui.picture?.letters.find((letter) => letter.y === 36)?.shown).toBe(ink);
+  }
+});

@@ -6,7 +6,10 @@ import type { MenuRefusal, MenuRequest, MenuUpdate } from "@dqix/wire/menu";
 import type { ActionReply } from "@dqix/wire/messages";
 import { Decoder, Encoder } from "@dqix/wire/stream";
 import { BrowserMenu } from "../../client/src/game/field-menu.ts";
+import { menuData } from "../../client/src/game/menu-data.ts";
+import { description } from "../../client/src/game/menu-details.ts";
 import { readGlyphs } from "../../client/src/render/fonts.ts";
+import { Panel } from "../../client/src/render/panel.ts";
 import { Accounts, openDatabase } from "../src/accounts.ts";
 import { BUTTONS, Console, type Input, loadProgram, type Program } from "../src/console.ts";
 import { Game } from "../src/game.ts";
@@ -304,6 +307,35 @@ test.skipIf(!DQIX_ROM || !DQIX_PARTY_SAVES)(
     }
     expect(menu(guest).members.find((m) => m.hero)?.row).toBe(action.row);
     compareDeparture(group, native, slot);
+  },
+);
+
+test.skipIf(!DQIX_ROM || !DQIX_BASE_SAVE)(
+  "Equip includes shield skill and shows equal values alongside gains and losses",
+  () => {
+    const program = loadProgram(DQIX_ROM, "");
+    const snapshot = menu(field(program, DQIX_BASE_SAVE));
+    const leader = snapshot.members[0];
+    if (!leader) throw Error("Missing leader");
+    const { rom } = program;
+    const glyphs = readGlyphs(rom.file("data/pack_lv5/fi_s7.bin"), rom.file("data/pack_lv5/fd_s7.bin"));
+    const panel = new Panel(rom, { family: "Test", weight: 600, glyphs });
+    const data = menuData(rom, 1);
+    // Compare the same grid cells as the original game's Equip window on this save.
+    const rows = (slot: string, cell: number) => {
+      const item = snapshot.wardrobe.find((g) => g.slot === slot)?.stacks.find((s) => s.cell === cell);
+      const choice = item?.choices.find((c) => c.member === leader.id);
+      if (!item || !choice?.preview) throw Error("Missing equipment choice");
+      panel.clear();
+      const info = description(panel, data, item.item, leader, choice);
+      return [109, 122].map((y) => {
+        const row = info.letters.filter((l) => l.y === y);
+        return [row.map((l) => glyphs[l.glyph]?.code).join(""), row.at(-1)?.shown];
+      });
+    };
+    expect(rows("shield", 0)[1]).toEqual([expect.stringContaining("14.5%<r_arrow>6.0%"), 0x00003e]);
+    expect(rows("head", 23)[0]).toEqual([expect.stringContaining("514<r_arrow>514"), 0x3e3e3e]);
+    expect(rows("feet", 3)[0]).toEqual([expect.stringContaining("514<r_arrow>528"), 0x003800]);
   },
 );
 
