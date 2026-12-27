@@ -2,11 +2,14 @@ import { afterEach, beforeEach, expect, test } from "bun:test";
 import { cpSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { Browser } from "playwright-core";
+import { battlePrompt, submitTurn } from "../server/src/battle.ts";
 import { BUTTONS, loadProgram } from "../server/src/console.ts";
 import { Conversation } from "../server/src/dialogue.ts";
 import { Game } from "../server/src/game.ts";
 import { clientEntry } from "../server/src/main.ts";
 import { complete, hasQuickSave, SLOT, summarize } from "../server/src/save.ts";
+import { readVitals } from "../server/src/vitals.ts";
+import { encounter, field, hold } from "../server/test/encounter.ts";
 import { DQIX_PARTY_SAVES, DQIX_ROM, E2E_BROWSER, launch, Player, Preview } from "./harness.ts";
 import { chat, meet, visit } from "./social.ts";
 
@@ -373,17 +376,21 @@ function breakPicture() {
   };
 }
 
+async function inWorker(page: Player["page"], setup: () => void) {
+  // The WebKit worker can send its first message before Playwright reports it.
+  if (E2E_BROWSER === "webkit") {
+    await page.route("**/assets/worker-*.js", async (route) => {
+      const response = await route.fetch();
+      await route.fulfill({ response, body: `(${setup})();\n${await response.text()}` });
+    });
+  } else page.on("worker", (worker) => worker.evaluate(setup));
+}
+
 test("two broken first pictures stop automatic retries", async () => {
   const p = await Player.open(browser, "unreadable");
   await p.signIn(server.url, server.account("f0").code);
   const sockets = gameSockets(p);
-  // The WebKit worker can send its first message before Playwright reports it.
-  if (E2E_BROWSER === "webkit") {
-    await p.page.route("**/assets/worker-*.js", async (route) => {
-      const response = await route.fetch();
-      await route.fulfill({ response, body: `(${breakPicture})();\n${await response.text()}` });
-    });
-  } else p.page.on("worker", (worker) => worker.evaluate(breakPicture));
+  await inWorker(p.page, breakPicture);
   await p.page.getByRole("button", { name: "Play", exact: true }).click();
   await p.page.getByText("Couldn’t read the game picture. Refresh the page to retry.").waitFor();
   expect(sockets).toHaveLength(2);
@@ -665,27 +672,7 @@ test.skipIf(!quests)(
     await confirm.waitFor();
     // Watch the third line of the actual canvas. Server dialogue state alone
     // misses a local clear followed by the game's last draw of the old text.
-    const monitor = await page.evaluateHandle(() => {
-      const canvas = document.querySelector<HTMLCanvasElement>(".game canvas");
-      const strip = document.createElement("canvas");
-      strip.width = 250;
-      strip.height = 28;
-      const ctx = strip.getContext("2d", { willReadFrequently: true });
-      if (!canvas || !ctx) throw Error("Missing game canvas");
-      const changes: boolean[] = [];
-      const frame = () => {
-        ctx.drawImage(canvas, 0, 0, canvas.width, canvas.height, -182, -334, 844, 390);
-        const data = ctx.getImageData(0, 0, 250, 28).data;
-        let letters = 0;
-        for (let i = 0; i < data.length; i += 4)
-          if ((data[i] ?? 0) > 185 && (data[i + 1] ?? 0) > 185 && (data[i + 2] ?? 0) > 185) letters++;
-        const visible = letters > 150;
-        if (changes.at(-1) !== visible) changes.push(visible);
-        requestAnimationFrame(frame);
-      };
-      frame();
-      return changes;
-    });
+    const monitor = await watchLine(p);
     await page.waitForTimeout(500);
     await confirm.tap();
     await page.waitForTimeout(300);
@@ -698,7 +685,166 @@ test.skipIf(!quests)(
     await p.until("field after last line", () => p.inField(), 10);
     expect(new Set(advances).size).toBe(2);
     expect(advances).toHaveLength(2);
+    // The field HUD can return before the canvas monitor samples the close.
+    await page.waitForFunction((changes) => !changes.at(-1), monitor);
     expect(await monitor.jsonValue()).toEqual([false, true, false]);
+    expect(p.errors).toEqual([]);
+  },
+);
+
+function watchLine({ page }: Player, y = 334, x = 182) {
+  return page.evaluateHandle(
+    ([x, y]: [number, number]) => {
+      const canvas = document.querySelector<HTMLCanvasElement>(".game canvas");
+      const strip = document.createElement("canvas");
+      strip.width = 250;
+      strip.height = 28;
+      const ctx = strip.getContext("2d", { willReadFrequently: true });
+      if (!canvas || !ctx) throw Error("Missing game canvas");
+      const changes: boolean[] = [];
+      const frame = () => {
+        ctx.drawImage(canvas, 0, 0, canvas.width, canvas.height, -x, -y, innerWidth, 390);
+        const data = ctx.getImageData(0, 0, 250, 28).data;
+        let letters = 0;
+        for (let i = 0; i < data.length; i += 4)
+          if ((data[i] ?? 0) > 185 && (data[i + 1] ?? 0) > 185 && (data[i + 2] ?? 0) > 185) letters++;
+        const visible = letters > 150;
+        if (changes.at(-1) !== visible) changes.push(visible);
+        requestAnimationFrame(frame);
+      };
+      frame();
+      return changes;
+    },
+    [x, y] as [number, number],
+  );
+}
+
+async function resume(
+  name: string,
+  program: ReturnType<typeof loadProgram>,
+  save: Buffer,
+  state: Uint8Array,
+  width = 844,
+) {
+  const account = server.accounts.provision(save);
+  const hero = server.accounts.list(account.id)[0]?.id;
+  if (!hero) throw Error("Missing Hero");
+  (await Game.open(server.db, program, hero, save)).checkpoint(state);
+  const p = await Player.open(browser, name, {
+    hasTouch: true,
+    isMobile: true,
+    viewport: { width, height: 390 },
+  });
+  await p.signIn(server.url, account.code);
+  return p;
+}
+
+const story = process.env.DQIX_STORY_SAVES;
+test.skipIf(!story)(
+  "healer greeting with healing, status and sound cues finishes locally and closes once",
+  async () => {
+    const program = loadProgram(DQIX_ROM, "");
+    const save = readFileSync(join(story ?? "", "0018548.sav"));
+    const c = field(program, save);
+    hold(c, 60);
+    const word = (at: number) => c.view.getUint32(at, true);
+    const hero = word(0x020f33d8 + 8) + 68;
+    const healer = word(word(0x021075f4 + 12 + 15 * 4) + 20) + 4;
+    for (const axis of [0, 4, 8])
+      c.view.setUint32(hero + axis, word(healer + axis) + (axis === 8 ? 6000 : 0), true);
+    hold(c, 8, BUTTONS.up);
+    hold(c, 4);
+    hold(c, 4, BUTTONS.a);
+    // The healer has run the healing cue. Put status and sound cues in the
+    // already processed prefix so the game need not play a synthetic sound.
+    hold(c, 45);
+    const window = word(0x0210781c);
+    expect(word(window + 0x78)).toBeGreaterThanOrEqual(3);
+    const text = word(window + 0x4c);
+    c.view.setUint16(text + 2, 0xff1c, true);
+    c.view.setUint16(text + 4, 0xff4b, true);
+    const p = await resume("healer", program, save, c.state());
+    const { page } = p;
+    // Keep the first few pictures until the player advances. Only the local
+    // reveal can finish the greeting, even when later pictures are delayed.
+    function delayPictures() {
+      const send = WebSocket.prototype.send;
+      WebSocket.prototype.send = function (data) {
+        WebSocket.prototype.send = send;
+        const receive = this.onmessage;
+        let pictures = 0;
+        const pending: MessageEvent[] = [];
+        this.onmessage = (event) => {
+          if (typeof event.data === "string" || ++pictures <= 3) receive?.call(this, event);
+          else pending.push(event);
+        };
+        this.send = (data) => {
+          if (typeof data === "string" && JSON.parse(data).type === "advance") {
+            this.onmessage = receive;
+            for (const event of pending.splice(0)) receive?.call(this, event);
+          }
+          send.call(this, data);
+        };
+        send.call(this, data);
+      };
+    }
+    await inWorker(page, delayPictures);
+    await page.getByRole("button", { name: "Play", exact: true }).tap();
+    const confirm = page.locator("[data-button=a]");
+    await confirm.waitFor();
+    const end = await watchLine(p, 255, 355);
+    await page.waitForFunction((changes) => changes.at(-1), end, { timeout: 4000 });
+    await confirm.tap();
+    await page.waitForFunction((changes) => !changes.at(-1), end, { timeout: 4000 });
+    expect(await end.jsonValue()).toEqual([false, true, false]);
+    expect(p.errors).toEqual([]);
+  },
+);
+
+test.skipIf(!quests || !process.env.DQIX_BASE_SAVE)(
+  "battle blows change visible HP one hit at a time after the spell costs MP",
+  async () => {
+    const program = loadProgram(DQIX_ROM, "");
+    const { c, save } = encounter(program, undefined, 84);
+    const prompt = battlePrompt(c);
+    const spell = prompt?.members[0]?.spells[0];
+    if (!prompt || !spell) throw Error("Missing spell");
+    const turn = submitTurn(c, prompt, {
+      commands: prompt.order.map((member) =>
+        member === 0 ? { member, kind: "spell", id: spell.id, target: 3 } : { member, kind: "defend" },
+      ),
+    });
+    if (!("input" in turn)) throw Error(turn.reason);
+    const [caster, target] = readVitals(c)?.members ?? [];
+    if (!caster || !target) throw Error("Missing party");
+    c.frame(turn.input);
+    const p = await resume("blows", program, save, c.state(), 1044);
+    const { page } = p;
+    await page.getByRole("button", { name: "Play", exact: true }).tap();
+    await p.vitals().waitFor();
+    // biome-ignore lint/performance/useDomNodeTextContent: read only rendered values.
+    const bars = async () => (await p.vitals().innerText()).match(/(?:HP|MP) \d+/g)?.slice(0, 3);
+    // Only the two damage messages reach the right end of this strip.
+    const hits = await watchLine(p, 315, 585);
+    const message = await watchLine(p, 315, 282);
+    const healed = await watchLine(p, 315, 510);
+    await page.waitForFunction((changes) => changes.at(-1), message);
+    expect(await bars()).toEqual([`HP ${caster.hp}`, `MP ${caster.mp}`, `HP ${target.hp}`]);
+    await page.waitForFunction((changes) => changes.at(-1), healed);
+    // Healing and its MP cost can land in adjacent pictures. Both must be
+    // visible before the first attack and the next blow must wait its turn.
+    await page.waitForFunction((changes) => !changes.at(-1), healed);
+    const after = (hits: number) => [
+      `HP ${caster.hp - hits}`,
+      `MP ${caster.mp - 2}`,
+      `HP ${target.hp + 104}`,
+    ];
+    expect(await bars()).toEqual(after(0));
+    for (const n of [2, 3, 4]) {
+      await page.waitForFunction(([changes, n]) => changes.length >= n, [hits, n] as const);
+      expect(await p.vitals().isVisible()).toBeTrue();
+      expect(await bars()).toEqual(after(Math.floor(n / 2)));
+    }
     expect(p.errors).toEqual([]);
   },
 );
