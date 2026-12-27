@@ -26,7 +26,6 @@ import { FlatChip, type FlatPicture } from "./flat.ts";
 import type { GameFont } from "./fonts.ts";
 import { Geometry, type Polygons } from "./geometry.ts";
 import { GhostModel } from "./ghost.ts";
-import { newTexture } from "./gl.ts";
 import { Ink, LetterDrawer } from "./ink.ts";
 import { battleWindow, Layout, type Plan, placePages, type Rect, type Shown } from "./layout.ts";
 import { Fonts } from "./letters.ts";
@@ -55,7 +54,6 @@ export type Options = {
   side?: number;
   /** The most pixels to draw for each of the DS's: 4 on phones, whose screens hide the difference. */
   mostScale: number;
-  oldPasses?: boolean;
   smallField?: boolean;
   alwaysDraw?: boolean;
   /** The game's fonts (typefaces.ts): text is drawn sharp. */
@@ -103,18 +101,9 @@ export class Renderer {
   private mapOffset: { x: number; y: number } | undefined;
   private readonly fieldMap = new FieldMap();
 
-  // Layout, touch, HUD and captures all use the landscape viewport.
-  turned = false;
-  get width() {
-    return this.turned ? this.canvas.height : this.canvas.width;
-  }
-  get height() {
-    return this.turned ? this.canvas.width : this.canvas.height;
-  }
-
   nameplates(labels: Scene["ghosts"]) {
     const plan = this.displayed;
-    const { width, height } = this;
+    const { width, height } = this.canvas;
     if (!plan || !labels || !width || !height) return [];
     return this.ghosts.flatMap((model, i) => {
       const id = labels[i];
@@ -129,7 +118,7 @@ export class Renderer {
     const main = this.shown.main.hasWorld
       ? [...this.mainScreen.text, ...this.world.textures.text]
       : this.mainScreen.text;
-    return readerLines(this.displayed, this.width, this.height, main, this.secondScreen.text);
+    return readerLines(this.displayed, this.canvas.width, this.canvas.height, main, this.secondScreen.text);
   }
 
   minimap() {
@@ -141,7 +130,7 @@ export class Renderer {
   windows(): Rect[] {
     const plan = this.displayed;
     if (!plan) return [];
-    const { zoom, x, y } = fit(plan, this.width, this.height);
+    const { zoom, x, y } = fit(plan, this.canvas.width, this.canvas.height);
     const rects = plan.pieces.filter((p) => p.from === "second").map((p) => p.to);
     for (const box of [...plan.world.boxes, ...plan.flat.boxes])
       rects.push({
@@ -156,7 +145,10 @@ export class Renderer {
   /** The layout actually on the canvas is also the coordinate system for clicks. */
   displayed: Plan | undefined;
   pen(point: { x: number; y: number }) {
-    return this.displayed && stylus(this.displayed, this.width, this.height, this.memory.mainOnTop, point);
+    return (
+      this.displayed &&
+      stylus(this.displayed, this.canvas.width, this.canvas.height, this.memory.mainOnTop, point)
+    );
   }
 
   private readonly gl: WebGL2RenderingContext;
@@ -189,7 +181,7 @@ export class Renderer {
     const ink = fonts && new Ink(fonts, options.labels);
     const drawer = ink && new LetterDrawer(gl, ink);
     this.ink = ink;
-    this.world = new World(gl, this.memory, ink, options.oldPasses);
+    this.world = new World(gl, this.memory, ink);
     this.main = new FlatChip(this.memory, this.memory.main, fonts);
     this.second = new FlatChip(this.memory, this.memory.second, fonts);
     this.mainScreen = new Composer(gl, drawer);
@@ -253,7 +245,7 @@ export class Renderer {
         polygons: this.geometry.polygons,
         scene,
       },
-      this.options.side ?? extraWidth(this.width, this.height),
+      this.options.side ?? extraWidth(this.canvas.width, this.canvas.height),
       this.showing !== this.geometry ? this.showing.polygons : undefined,
     );
   }
@@ -356,7 +348,7 @@ export class Renderer {
       plan = { ...plan, pieces };
     }
     if (present) this.displayed = plan;
-    this.settleScale(fit(plan, this.width, this.height).zoom);
+    this.settleScale(fit(plan, this.canvas.width, this.canvas.height).zoom);
     // Only the bare field may use fewer pixels. Restore full resolution
     // on the first frame with a window, including text drawn by the 3D chip.
     const bareField =
@@ -421,7 +413,7 @@ export class Renderer {
           !picture.fade &&
           !plan.isNarrow
         ) {
-          const key = `${worldKey} ${picture.version} ${this.width} ${this.height} ${this.turned}`;
+          const key = `${worldKey} ${picture.version} ${canvas.width} ${canvas.height}`;
           const same = previous?.key === key;
           if (present !== "force" && same && (!plan.keepsWorld || previous.held)) {
             this.fieldOnScreen = previous;
@@ -488,23 +480,19 @@ export class Renderer {
       ? this.secondScreen.compose(info ?? this.shown.second, null, { scale, side: 0, isNarrow: false })
       : undefined;
 
-    this.presenter.present(
-      plan,
-      (piece): Cut | undefined => {
-        const { from } = piece;
-        if (from === "held") {
-          if (!this.held) return;
-          const { texture, width, scale } = this.held;
-          const side = (width / scale - 256) / 2;
-          return { texture, layers: null, side, scale, part: backgroundCrop(plan.side, side) };
-        }
-        const screen = from === "main" ? main : second;
-        const composer = from === "main" ? this.mainScreen : this.secondScreen;
-        const side = from === "main" ? plan.side : 0;
-        return screen && { texture: screen.texture, layers: composer.layers, side, scale };
-      },
-      this.turned,
-    );
+    this.presenter.present(plan, (piece): Cut | undefined => {
+      const { from } = piece;
+      if (from === "held") {
+        if (!this.held) return;
+        const { texture, width, scale } = this.held;
+        const side = (width / scale - 256) / 2;
+        return { texture, layers: null, side, scale, part: backgroundCrop(plan.side, side) };
+      }
+      const screen = from === "main" ? main : second;
+      const composer = from === "main" ? this.mainScreen : this.secondScreen;
+      const side = from === "main" ? plan.side : 0;
+      return screen && { texture: screen.texture, layers: composer.layers, side, scale };
+    });
     if (stats) {
       stats.cpu.push(performance.now() - start);
       if (!stats.fence) {
@@ -566,24 +554,17 @@ export class Renderer {
   }
 
   /** Keeps the world's picture for later. */
-  private keep(screen: Screen) {
-    const { framebuffer, width, height } = screen;
+  private keep({ framebuffer, width, height }: Screen) {
     const { gl } = this;
     if (this.held?.width !== width || this.held.height !== height) {
       gl.deleteTexture(this.held?.texture ?? null);
-      const texture = newTexture(gl, gl.RGBA8, width, height);
+      const texture = gl.createTexture();
+      gl.bindTexture(gl.TEXTURE_2D, texture);
+      gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA8, width, height);
       const target = this.held?.framebuffer ?? gl.createFramebuffer();
       gl.bindFramebuffer(gl.FRAMEBUFFER, target);
       gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, texture, 0);
       this.held = { texture, width, height, framebuffer: target, scale: height / 192 };
-    }
-    if (!this.options.oldPasses) {
-      if (screen.texture === this.world.texture) {
-        this.world.replaceOutput(this.held);
-        this.worldKey = "";
-      } else this.mainScreen.replaceOutput(this.held);
-      this.held = { ...screen, scale: height / 192 };
-      return;
     }
     gl.bindFramebuffer(gl.READ_FRAMEBUFFER, framebuffer);
     gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, this.held.framebuffer);

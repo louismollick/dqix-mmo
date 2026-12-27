@@ -1,7 +1,7 @@
 import { type Opening, STALE_CLIENT, stickButtons } from "@dqix/wire/messages";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { openingKeys, stick, trackKeys } from "../game/input.ts";
-import { canvasDensity, play, turnCanvas } from "../game/play.ts";
+import { play } from "../game/play.ts";
 import { reconnect } from "../game/reconnect.ts";
 import { touchPad } from "../game/touch.ts";
 import type { ChatEvent, ToPage } from "../game/worker.ts";
@@ -137,7 +137,7 @@ export function GameView({ rom, hero, files, language, setLanguage, exit }: Prop
         opening = m.skip;
         setAsking((stage) => (stage === m.skip ? stage : undefined));
         setMessage("");
-        const dpr = canvasDensity();
+        const dpr = devicePixelRatio;
         setHud({
           ...m,
           windows: m.windows.map((r) => ({ x: r.x / dpr, y: r.y / dpr, w: r.w / dpr, h: r.h / dpr })),
@@ -289,7 +289,6 @@ export function GameView({ rom, hero, files, language, setLanguage, exit }: Prop
     <div
       className="game relative h-full overflow-hidden [--map-size:min(clamp(112px,11vw,210px),22vmin)]"
       data-menu={menu || undefined}
-      data-css-turn={turnCanvas || undefined}
       data-party-command={hud?.partyCommand}
     >
       <canvas
@@ -298,91 +297,89 @@ export function GameView({ rom, hero, files, language, setLanguage, exit }: Prop
         aria-label={hud?.creating ? "Character creation" : "Game"}
         className="block h-full w-full"
       />
-      <div className="game-ui contents">
-        {typeof bootLanguage === "string" && !message && !asking && !controls && (
-          <Reader
-            reader={reader}
-            onChange={setReading}
-            capture={() => current.current?.capture() ?? Promise.resolve(null)}
-          />
-        )}
-        {hud && !message && <Minimap map={hud.map} windows={hud.windows} talking={!hud.party} />}
-        <Chat
-          key={`chat-${attempt}`}
-          hero={hero}
-          asking={!!asking || controls || reading || !!message}
-          hidden={covered}
-          hud={message ? undefined : hud}
-          cardRef={card}
-          compact={!!hud?.guestCard || !!hud?.party?.battle || !hud?.party || hud.layout !== "field"}
-          subscribe={subscribe}
-          send={(action) => current.current?.social(action)}
+      {typeof bootLanguage === "string" && !message && !asking && !controls && (
+        <Reader
+          reader={reader}
+          onChange={setReading}
+          capture={() => current.current?.capture() ?? Promise.resolve(null)}
         />
-        <TouchControls />
-        {stats && (
-          <pre className="pointer-events-none absolute top-1 left-1/2 -translate-x-1/2 z-30 bg-black text-white text-xs">
-            {stats}
-          </pre>
-        )}
-        <div
-          className={`absolute z-20 gap-4 max-[760px]:gap-2 text-sm max-[760px]:text-xs font-bold text-white *:[text-shadow:0_1px_2px_#000,0_0_4px_#000,0_0_1px_#000] ${toolbar} ${covered ? "hidden" : "flex"}`}
-        >
-          {hud?.skip && !message && !asking && (
-            <button type="button" onClick={() => hud.skip && ask(hud.skip)}>
-              Skip
-            </button>
-          )}
-          <button type="button" onClick={() => setControls(true)}>
-            Controls
+      )}
+      {hud && !message && <Minimap map={hud.map} windows={hud.windows} talking={!hud.party} />}
+      <Chat
+        key={`chat-${attempt}`}
+        hero={hero}
+        asking={!!asking || controls || reading || !!message}
+        hidden={covered}
+        hud={message ? undefined : hud}
+        cardRef={card}
+        compact={!!hud?.guestCard || !!hud?.party?.battle || !hud?.party || hud.layout !== "field"}
+        subscribe={subscribe}
+        send={(action) => current.current?.social(action)}
+      />
+      <TouchControls />
+      {stats && (
+        <pre className="pointer-events-none absolute top-1 left-1/2 -translate-x-1/2 z-30 bg-black text-white text-xs">
+          {stats}
+        </pre>
+      )}
+      <div
+        className={`absolute z-20 gap-4 max-[760px]:gap-2 text-sm max-[760px]:text-xs font-bold text-white *:[text-shadow:0_1px_2px_#000,0_0_4px_#000,0_0_1px_#000] ${toolbar} ${covered ? "hidden" : "flex"}`}
+      >
+        {hud?.skip && !message && !asking && (
+          <button type="button" onClick={() => hud.skip && ask(hud.skip)}>
+            Skip
           </button>
-          {document.fullscreenEnabled && (
-            <button
-              type="button"
-              onClick={() =>
-                document.fullscreenElement
-                  ? document.exitFullscreen()
-                  : document.documentElement.requestFullscreen()
-              }
-            >
-              Fullscreen
-            </button>
-          )}
-          <button type="button" onClick={() => exit()}>
-            Heroes
+        )}
+        <button type="button" onClick={() => setControls(true)}>
+          Controls
+        </button>
+        {document.fullscreenEnabled && (
+          <button
+            type="button"
+            onClick={() =>
+              document.fullscreenElement
+                ? document.exitFullscreen()
+                : document.documentElement.requestFullscreen()
+            }
+          >
+            Fullscreen
           </button>
-        </div>
-        {controls && (
-          <div ref={panel}>
-            <Controls
-              files={files}
-              language={language}
-              setLanguage={setLanguage}
-              saver={saver}
-              close={() => setControls(false)}
-              exit={() => exit()}
-              setSaver={(value) => {
-                setSaver(value);
-                remember("dqix.saver", value ? "on" : "off");
-              }}
-            />
-          </div>
         )}
-        {asking && (
-          <div ref={question}>
-            <SkipAsk answer={answer} />
-          </div>
-        )}
-        {message && (
-          <div className="absolute inset-0 z-30 grid place-items-center bg-black/70">
-            <div className="win grid gap-3 p-5 text-center" role="status">
-              {message}
-              <button type="button" className="text-gold" onClick={() => exit(expired)}>
-                {expired ? "Sign in" : "Your Heroes"}
-              </button>
-            </div>
-          </div>
-        )}
+        <button type="button" onClick={() => exit()}>
+          Heroes
+        </button>
       </div>
+      {controls && (
+        <div ref={panel}>
+          <Controls
+            files={files}
+            language={language}
+            setLanguage={setLanguage}
+            saver={saver}
+            close={() => setControls(false)}
+            exit={() => exit()}
+            setSaver={(value) => {
+              setSaver(value);
+              remember("dqix.saver", value ? "on" : "off");
+            }}
+          />
+        </div>
+      )}
+      {asking && (
+        <div ref={question}>
+          <SkipAsk answer={answer} />
+        </div>
+      )}
+      {message && (
+        <div className="absolute inset-0 z-30 grid place-items-center bg-black/70">
+          <div className="win grid gap-3 p-5 text-center" role="status">
+            {message}
+            <button type="button" className="text-gold" onClick={() => exit(expired)}>
+              {expired ? "Sign in" : "Your Heroes"}
+            </button>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

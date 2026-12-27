@@ -3,7 +3,6 @@
  * the window. The result is a texture (`World.texture`): the colours, and how solid each pixel is.
  */
 import type { DisplayGhost as Ghost } from "@dqix/wire/stream";
-import type { Screen } from "./compose.ts";
 import { NO_CORNER, POLYGON, type Polygons } from "./geometry.ts";
 import { GhostModel } from "./ghost.ts";
 import { type Gl, newProgram, newTexture, WHOLE } from "./gl.ts";
@@ -130,7 +129,6 @@ out vec4 result;
 uniform sampler2D colours;
 uniform sampler2D marks;
 uniform sampler2D depths;
-uniform bool oldPasses;
 uniform bool hasOutlines;
 uniform float outline;      // how many pixels wide; 0: the DS's own, one pixel
 uniform bool isOutlineSoft; // the DS's outlines mix with what is behind them
@@ -155,15 +153,13 @@ void main() {
     ivec2 last = textureSize(colours, 0) - 1;
     vec3 line = five(outlineColours[int(mark.r * 63.0 + 0.49) >> 3]);
     // a line belongs to the thing in front, where another one (another id) lies behind it
-    // A pixel beyond the half-pixel fringe contributes zero. At scale
-    // four only a 5 by 5 neighbourhood can affect the result.
-    int reach = outline > 0.0 ? (oldPasses ? int(ceil(outline)) + 1 : int(outline)) : 1;
-    float closest = oldPasses || outline == 0.0 ? 1e9 : outline + 0.5;
+    int reach = outline > 0.0 ? int(ceil(outline)) + 1 : 1;
+    float closest = 1e9;
     ivec2 behind = here;
     for (int y = -reach; y <= reach; y++)
       for (int x = -reach; x <= reach; x++) {
         float far = outline > 0.0 ? length(vec2(x, y)) : float(abs(x) + abs(y));
-        if (far == 0.0 || far >= closest || ((oldPasses || outline == 0.0) && far > float(reach))) continue;
+        if (far == 0.0 || far >= closest || far > float(reach)) continue;
         ivec2 there = here + ivec2(x, y);
         if (any(lessThan(there, ivec2(0))) || any(greaterThan(there, last))) continue;
         if (abs(texelFetch(marks, there, 0).r - mark.r) < 0.004) continue;
@@ -256,13 +252,6 @@ export class World {
     return this.covered && texture && framebuffer ? { texture, width, height, framebuffer } : undefined;
   }
 
-  // The current output can become the held background without copying.
-  // The next render overwrites the previous background instead.
-  replaceOutput(screen: Screen) {
-    this.texture = screen.texture;
-    this.finished = screen.framebuffer;
-  }
-
   private readonly fill;
   private readonly finish;
   private readonly meshFill;
@@ -283,7 +272,6 @@ export class World {
     private readonly gl: Gl,
     private readonly memory: Memory,
     ink?: Ink,
-    private readonly oldPasses = false,
   ) {
     this.textures = new Textures(gl, ink);
     this.fill = newProgram(gl, VERTEX, FRAGMENT);
@@ -444,12 +432,8 @@ export class World {
       gl.bindSampler(0, null);
     }
 
-    // The outline and fog pass still samples depth, colours and marks.
-    if (!this.oldPasses) gl.invalidateFramebuffer(gl.FRAMEBUFFER, [gl.STENCIL_ATTACHMENT]);
     gl.bindFramebuffer(gl.FRAMEBUFFER, this.finished);
-    if (!this.oldPasses) gl.invalidateFramebuffer(gl.FRAMEBUFFER, [gl.COLOR_ATTACHMENT0]);
     gl.useProgram(finish.program);
-    gl.uniform1i(finish.at("oldPasses"), Number(this.oldPasses));
     ["colours", "marks", "depths"].forEach((name, i) => {
       gl.activeTexture(gl.TEXTURE0 + i);
       gl.bindTexture(gl.TEXTURE_2D, this.targets[i] ?? null);

@@ -56,7 +56,7 @@ const dev = {
       renderer.memory.now++;
       for (const { address, data, paint } of update.memory) renderer.memory.write(address, data, paint);
       renderer.show(update);
-      renderer.draw();
+      renderer.draw("force");
     }
     return canvas.toDataURL("image/png");
   },

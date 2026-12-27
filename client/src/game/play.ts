@@ -3,7 +3,6 @@ import { startSound } from "@dqix/sound/output";
 import worklet from "@dqix/sound/worklet?worker&url";
 import type { CreateHero, MenuAnswer, Opening } from "@dqix/wire/messages";
 import type { SocialAction } from "@dqix/wire/social";
-import { turned } from "../ui/turn";
 import { motion } from "./motion.ts";
 import type { FromPage, ToPage } from "./worker.ts";
 
@@ -11,9 +10,6 @@ import type { FromPage, ToPage } from "./worker.ts";
 // A fresh game picture proves the server already advanced past creation.
 const query = new URLSearchParams(globalThis.location?.search);
 const perf = query.get("perf");
-export const canvasDensity = () =>
-  perf !== null && query.get("density") === "2" ? Math.min(2, devicePixelRatio) : devicePixelRatio;
-export const turnCanvas = perf !== null && query.get("turn") === "css";
 const answers = new Map<string, MenuAnswer[]>();
 const pending = new Map<string, CreateHero>();
 
@@ -63,20 +59,17 @@ export function play(
       isPhone,
       alwaysDraw: perf !== null && query.get("idle") === "draw",
       fullField: perf !== null && query.get("world") === "4",
-      oldPasses: perf !== null && query.get("passes") === "old",
       perf: perf === null ? 0 : perf === "0.5" ? 0.5 : 1,
     },
     [surface, port1],
   );
 
   const resizes = new ResizeObserver(() => {
-    const density = canvasDensity();
     const { clientWidth: width, clientHeight: height } = canvas;
     tell({
       type: "size",
-      turned: !turnCanvas && turned(),
-      width: Math.round(width * density),
-      height: Math.round(height * density),
+      width: Math.round(width * devicePixelRatio),
+      height: Math.round(height * devicePixelRatio),
     });
   });
   resizes.observe(canvas);

@@ -23,7 +23,7 @@ import { type Dictionary, loadLanguage } from "../language";
 import type { GameFont } from "../render/fonts.ts";
 import type { Rect } from "../render/layout.ts";
 import type { MapImage } from "../render/minimap.ts";
-import { landscape, portrait } from "../render/portrait.ts";
+import { portrait } from "../render/portrait.ts";
 import { Renderer } from "../render/renderer.ts";
 import { loadFonts } from "../render/typefaces.ts";
 import { BattleMenu } from "./battle-menu.ts";
@@ -54,13 +54,12 @@ export type FromPage =
       perf?: number;
       alwaysDraw?: boolean;
       fullField?: boolean;
-      oldPasses?: boolean;
       pending: CreateHero | undefined;
       answers: MenuAnswer[];
     }
   | { type: "tick"; time: number }
   | { type: "saver"; enabled: boolean }
-  | { type: "size"; width: number; height: number; turned: boolean }
+  | { type: "size"; width: number; height: number }
   | { type: "input"; buttons: number; angle?: number | undefined; touch?: { x: number; y: number } }
   | { type: "social"; action: SocialAction }
   | { type: "skip"; stage: Opening }
@@ -127,7 +126,7 @@ page.onmessage = async ({ data }: MessageEvent<FromPage>) => {
   } else if (data.type === "capture") {
     data.reply.postMessage((await started?.capture()) ?? null);
     data.reply.close();
-  } else if (data.type === "size") started?.resize(data.width, data.height, data.turned);
+  } else if (data.type === "size") started?.resize(data.width, data.height);
   else if (data.type === "saver") started?.setSaver(data.enabled);
   else if (data.type === "input") started?.input(data.buttons, data.touch, data.angle);
   else if (data.type === "social") started?.send(data.action);
@@ -198,18 +197,7 @@ class Game {
   #feel = { answer: 0, work: 0, pictures: 0, bytes: 0, since: 0 };
 
   constructor(
-    {
-      canvas,
-      address,
-      sound,
-      isPhone,
-      perf,
-      alwaysDraw = false,
-      fullField,
-      oldPasses = false,
-      pending,
-      answers,
-    }: Start,
+    { canvas, address, sound, isPhone, perf, alwaysDraw = false, fullField, pending, answers }: Start,
     rom: Rom,
     fonts: GameFont[],
     labels?: Dictionary,
@@ -222,7 +210,6 @@ class Game {
       fonts,
       rom,
       labels,
-      oldPasses,
     });
     if (perf) this.#renderer.measure(perf);
     const art = new ArtReader(rom);
@@ -402,14 +389,13 @@ class Game {
   async capture() {
     try {
       this.#present(true);
-      return await landscape(this.#canvas, this.#renderer.turned).convertToBlob();
+      return await this.#canvas.convertToBlob();
     } catch {
       return null;
     }
   }
 
-  resize(width: number, height: number, turned: boolean) {
-    this.#renderer.turned = turned;
+  resize(width: number, height: number) {
     this.#canvas.width = width;
     this.#canvas.height = height;
     this.#present(true);
@@ -624,7 +610,7 @@ class Game {
         this.#nextPortrait = now + 2000;
         // Capture before WebGL releases the back buffer. A thumbnail failure
         // must never interrupt the game or erase an earlier good portrait.
-        void portrait(this.#canvas, this.#renderer.displayed, latest, this.#renderer.turned)
+        void portrait(this.#canvas, this.#renderer.displayed, latest)
           .then((blob) => {
             if (!blob) return;
             page.postMessage({ type: "portrait", url: new FileReaderSync().readAsDataURL(blob) });

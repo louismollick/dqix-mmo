@@ -576,12 +576,7 @@ test("use phone controls and rotate with a menu open", async () => {
   expect(await boxes()).toEqual(fieldBoxes);
   await p.shot("menu");
   await page.setViewportSize({ width: 390, height: 844 });
-  await page.waitForFunction(
-    () =>
-      document.querySelector(".game-ui")?.clientWidth === 844 &&
-      document.querySelector<HTMLCanvasElement>(".game > canvas")?.width ===
-        Math.round(390 * devicePixelRatio),
-  );
+  await page.waitForFunction(() => document.querySelector(".game")?.clientWidth === 844);
   await checkMenu();
   await p.shot("portrait");
   for (const key of ["a", "b", "x", "y", "l", "r"]) {
