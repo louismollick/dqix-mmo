@@ -1,3 +1,4 @@
+@layer theme, base, clerk, components, utilities;
 @import "tailwindcss";
 /* Use Merriweather for messages and Nunito for menus. */
 @import "@fontsource-variable/merriweather";

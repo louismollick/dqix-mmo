@@ -3,6 +3,7 @@
   "private": true,
   "type": "module",
   "dependencies": {
+    "@clerk/react": "6.19.7",
     "@dqix/movie": "workspace:*",
     "@dqix/rom": "workspace:*",
     "@dqix/sound": "workspace:*",

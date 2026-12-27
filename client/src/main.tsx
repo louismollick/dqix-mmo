@@ -8,7 +8,10 @@ import { GameView } from "./ui/GameView.tsx";
 import { Heroes } from "./ui/Heroes.tsx";
 import { NameTab, TitleWindow } from "./ui/kit.tsx";
 import { RomPicker, storedRom } from "./ui/RomPicker.tsx";
+import { SignInWindow } from "./ui/SignInWindow.tsx";
 import { Title } from "./ui/Title.tsx";
+
+const clerkKey = import.meta.env.VITE_CLERK_PUBLISHABLE_KEY;
 
 async function session(method: "POST" | "DELETE", body?: string) {
   const request = new AbortController();
@@ -112,14 +115,24 @@ function App() {
   const [signOutError, setSignOutError] = useState(false);
   useEffect(() => {
     const requested = new URLSearchParams(location.search).get("hero");
-    const file = storedRom();
+    // Resolve the session and ROM while the preloaded fonts become usable.
+    // A stalled font request must never prevent access to the game.
+    const fonts = Promise.allSettled(
+      ["Nunito Variable", "Merriweather Variable", "Pixelify Sans Variable", "Bree Serif"].map((name) =>
+        document.fonts.load(`16px "${name}"`),
+      ),
+    );
+    const file = Promise.all([
+      storedRom(),
+      Promise.race([fonts, new Promise((resolve) => setTimeout(resolve, 1200))]),
+    ]);
     let tries = 0;
     const slow = setTimeout(() => setOutage(true), 1500);
     const stop = reconnect(
       requested,
       () => (tries++ === 0 ? 0 : Math.min(8000, 500 * tries)),
       async (result) => {
-        const rom = await file;
+        const [rom] = await file;
         clearTimeout(slow);
         setRom(rom);
         setSigned(result !== "signin");
@@ -159,19 +172,22 @@ function App() {
         </div>
       </TitleWindow>
     ) : null;
-  const form = (
+  function signedIn() {
+    setLogin(false);
+    setSigned(true);
+  }
+  const form = clerkKey ? (
+    <SignInWindow publishableKey={clerkKey} landing={!rom} done={signedIn} />
+  ) : (
     <SignIn
-      done={() => {
-        setLogin(false);
-        setSigned(true);
-      }}
+      done={signedIn}
       back={() => {
         setLogin(false);
         setRom(null);
       }}
     />
   );
-  if (login && !rom) return form;
+  if (login && !rom && !clerkKey) return form;
   const signOut = async () => {
     if (signingOut) return;
     setSigningOut(true);
@@ -189,9 +205,13 @@ function App() {
           setLogin(!signed);
         }}
         signIn={
-          <button type="button" onClick={signed ? signOut : () => setLogin(true)}>
-            {signed ? (signOutError ? "Retry sign out" : "Sign out") : "Sign in"}
-          </button>
+          clerkKey && !signed ? (
+            form
+          ) : (
+            <button type="button" onClick={signed ? signOut : () => setLogin(true)}>
+              {signed ? (signOutError ? "Retry sign out" : "Sign out") : "Sign in"}
+            </button>
+          )
         }
       />
     );
