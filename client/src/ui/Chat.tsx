@@ -180,7 +180,7 @@ export function Chat({ hero, send, subscribe, compact, hidden, asking, hud, over
   useEffect(() => subscribe(receive), [subscribe]);
   useEffect(() => {
     if (list.current) list.current.scrollTop = list.current.scrollHeight;
-  }, [lines, expanded, open, touch]);
+  }, [lines, expanded, open, touch, compact, hidden]);
   // Returning to the field reveals the desktop log without a tap on Chat.
   useEffect(() => {
     if (unread && !touch && !compact && !hidden && !expanded) {
