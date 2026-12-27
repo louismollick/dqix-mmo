@@ -57,7 +57,7 @@ export class FieldWalk {
   #latency = 6;
   #start = 0;
   #settleBy = 0;
-  #menuStop: { point: Point; drawing: Uint32Array } | undefined;
+  #menuStop: { point: Point; field: Update } | undefined;
   #pressedAt = -Infinity;
   #brake: { at: number; start: Point; rate: number; end?: Point } | undefined;
   #reversedAt = -Infinity;
@@ -71,6 +71,12 @@ export class FieldWalk {
 
   get holding() {
     return !!this.#menuStop;
+  }
+
+  // Movement is sampled every other tick, including the first press
+  // still in flight when the field resumes.
+  #arrival(tick: number) {
+    return tick + 2 * Math.max(1, Math.round(this.#latency / 2));
   }
 
   input(previous: number, now: number) {
@@ -95,8 +101,7 @@ export class FieldWalk {
       this.#pressedAt = now;
       this.#last ??= { at: now, point: a.feet, rate: 0 };
       this.#reversedAt = -Infinity;
-      const arrival = a.tick + 2 * Math.max(1, Math.round(this.#latency / 2));
-      this.#start = now - arrival * FRAME_MS;
+      this.#start = now - this.#arrival(a.tick) * FRAME_MS;
     }
     // When changing directions quickly reserve a sample for the
     // following press. Otherwise use the nearest movement update.
@@ -166,10 +171,23 @@ export class FieldWalk {
       !scene.skip &&
       !update.movie &&
       this.#last &&
-      (menu || (!walk && this.#menuStop?.drawing === drawing))
+      (menu || (!walk && this.#menuStop?.field.drawing === drawing))
     ) {
-      this.#menuStop = { point: this.#last.easing ?? this.#last.point, drawing };
-      return;
+      if (walk || this.#menuStop?.field.drawing !== drawing) {
+        this.#menuStop = { point: this.#last.easing ?? this.#last.point, field: update };
+        return;
+      }
+      // Once the field freezes, the last movement sample knows the stop
+      // even if the drawing trails by a stride. Settle under the menu
+      // only if the player let go, keeping held travel uninterrupted.
+      const { field, point } = this.#menuStop;
+      if (!menu || this.controls.directionHeld || !field.walk) return;
+      const end = poseOf(field.walk);
+      const distance = Math.hypot(end.x - point.x, end.y - point.y, end.z - point.z);
+      if (!distance || distance >= 8192) return;
+      const shown = distance < 2 ? end : blend(point, end, 0.25);
+      this.#menuStop.point = shown;
+      return fieldPicture(field, undefined, hero, position(drawing, hero + 48), shown, end.yaw, []);
     }
     const resume = this.#menuStop?.point;
     if (resume) this.reset();
@@ -218,7 +236,7 @@ export class FieldWalk {
       const { number, buttons: raw } = this.controls.sent;
       const buttons = movement(raw);
       if (number <= update.input) this.#accepted = buttons;
-      else this.#pending.push({ number, buttons, at: now, tick: tick + 2 });
+      else this.#pending.push({ number, buttons, at: now, tick: this.#arrival(tick) });
     } else if (
       !walk.paused &&
       !old.walk.paused &&

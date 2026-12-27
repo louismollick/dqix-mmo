@@ -190,21 +190,24 @@ class Game {
     this.#socket.binaryType = "arraybuffer";
     const font = fonts[0];
     if (!font) throw Error("Missing field font");
-    const cue = (offset: number, battle = false) =>
+    const cue = (offset: number, battle = false) => {
+      // A Yes/No window can open on the same press as the confirm.
+      const player = offset === 355 ? 8 : 9;
       this.#play([
         {
           type: "prepare",
-          player: 9,
+          player,
           archive: battle ? "se_btl" : "se_norm",
           sequence: 0,
           offset,
           bank: battle ? 481 : 279,
         },
-        { type: "trackChannels", player: 9, tracks: 65535, channels: 15 },
-        { type: "player", player: 9, parameter: "priority", value: 96 },
-        { type: "player", player: 9, parameter: "fade", value: -99 },
-        { type: "startPrepared", player: 9 },
+        { type: "trackChannels", player, tracks: 65535, channels: 15 },
+        { type: "player", player, parameter: "priority", value: 96 },
+        { type: "player", player, parameter: "fade", value: -99 },
+        { type: "startPrepared", player },
       ]);
+    };
     this.#menu = new BrowserMenu(
       rom,
       font,
@@ -486,7 +489,10 @@ class Game {
       );
       this.#renderer.listCursor = this.#list.cursor;
       if (this.#renderer.classic || this.#dialogue.ownsInput) this.#walk.reset();
-      else this.#walk.show(update, now, this.#menu.ownsInput);
+      else {
+        const correction = this.#walk.show(update, now, this.#menu.ownsInput);
+        if (correction) this.#renderer.previewWalk(correction);
+      }
       this.#renderer.show(update, this.#walk.holding);
       if (!update.frame) {
         this.#renderer.draw(false);
@@ -510,8 +516,10 @@ class Game {
         (!this.#renderer.classic && (this.#menu.ownsInput || this.#battle.ownsInput)),
     );
     if (resume !== undefined && (resume || this.#menu.buttons.pressed)) this.#submit(resume);
-    this.#menu.frame(now, this.#renderer.fieldMenu);
-    if (!this.#renderer.classic) this.#battle.frame(now);
+    if (!this.#renderer.classic) {
+      this.#menu.frame(now, this.#renderer.fieldMenu);
+      this.#battle.frame(now);
+    }
     const menu = this.#menu.picture;
     const walk = !this.#menu.ownsInput && !this.#renderer.classic && this.#walk.draw(now);
     if (walk) {
