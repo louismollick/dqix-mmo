@@ -45,7 +45,7 @@ export class ListCursor {
   reply(reply: ActionReply) {
     if (reply.id !== this.id) return;
     this.id = "";
-    if (reply.reason) {
+    if (reply.reason && this.blocked !== undefined) {
       this.move = undefined;
       this.blocked = undefined;
     }
