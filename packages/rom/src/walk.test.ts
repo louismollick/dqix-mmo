@@ -26,3 +26,10 @@ test("a wall cannot slide the Hero back inside a blocking actor", () => {
   expect(step(pose, 128, room(false), actors).x).toBeLessThan(pose.x);
   expect(step(pose, 128, ground, actors)).toEqual(pose);
 });
+
+test("the corner of a chest blocks a nearly square approach", () => {
+  const pose = { x: -3848, y: -1, z: 1378, speed: 393, yaw: 6434, target: 6434, moving: true };
+  const room = { blocks: [], exits: [], prompts: [] };
+  const chest = { x: 0, y: 0, z: 0, chest: 0 };
+  expect(step(pose, 80, room, [chest])).toMatchObject({ x: pose.x, z: pose.z });
+});

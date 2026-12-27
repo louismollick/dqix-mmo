@@ -254,7 +254,8 @@ function chestFaces() {
       const c = { ...a, y: Q },
         d = { ...b, y: Q };
       const n = { x: side ? sign * Q : 0, y: 0, z: side ? 0 : sign * Q };
-      faces.push({ a, b, c, n }, { a: d, b: c, c: b, n });
+      // Order matters at corners. Test the upper triangle first.
+      faces.push({ a: d, b: c, c: b, n }, { a, b, c, n });
     }
   }
   return faces;
