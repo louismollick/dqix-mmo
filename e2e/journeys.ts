@@ -481,13 +481,15 @@ test("use phone controls and rotate with a menu open", async () => {
   await failed;
   const restored = performance.now();
   expect(await offline.isVisible()).toBe(true);
-  // The minimap unmounts while disconnected. Wait for the first new menu layout.
+  // Reconnection restores the field. The rotated controls must still open and close X.
+  await page.waitForFunction(() => document.querySelector(".game[data-touch-layout=field] .minimap"));
+  const fieldMs = performance.now() - restored;
+  await tap("x");
   await page.waitForFunction(() => document.querySelector(".game[data-touch-layout=menu] .minimap"));
   const menuMs = performance.now() - restored;
   await tap("b");
   await page.waitForFunction(() => document.querySelector(".game[data-touch-layout=field]"));
   await p.until("field after rotation", () => p.inField(), 10);
-  const fieldMs = performance.now() - restored;
   expect((await p.place()) === spot).toBe(true);
   console.log(
     JSON.stringify({ mobileReconnect: { menuMs: Math.round(menuMs), fieldMs: Math.round(fieldMs) } }),
