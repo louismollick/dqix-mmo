@@ -88,7 +88,11 @@ export function walking(c: Console, map: string, accepted: number, drawing: Uint
   const blockers: Walk["blockers"] = [];
   // A placement can remain active when its sprite has disappeared.
   // Only describe a body already submitted in this viewer's drawing.
-  const drawn = (x: number, z: number) => {
+  const drawn = (x: number, z: number, sprite: boolean, model: number) => {
+    // Sprites and models can stand on top of each other. A model's
+    // shadow or a nearby Hero cannot make a missing sprite visible.
+    if (!sprite && (!model || !valid(w(model + 8), 8))) return false;
+    const handle = sprite ? 0 : w(w(model + 8) + 4);
     let match = false;
     for (let j = 0; j < drawing.length; ) {
       const cmd = drawing[j] ?? 0;
@@ -96,7 +100,8 @@ export function walking(c: Console, map: string, accepted: number, drawing: Uint
         match =
           Math.abs(((drawing[j + 48] ?? 0) | 0) - x) < 512 &&
           Math.abs(((drawing[j + 50] ?? 0) | 0) - z) < 512;
-      if (match && (cmd === NPC_PIECE || (cmd & 255) === MODEL)) return true;
+      if (match && (sprite ? cmd === NPC_PIECE : (cmd & 255) === MODEL && drawing[j + 1] === handle))
+        return true;
       j += 1 + (cmd >>> 8);
     }
     return false;
@@ -118,7 +123,11 @@ export function walking(c: Console, map: string, accepted: number, drawing: Uint
       b = w(pos + 4) + (circle ? w(circle + 4) : 0),
       d = w(pos + 8) + (circle ? w(circle + 8) : 0);
     const radius = (circle ? w(circle + 12) : model ? w(model + 100) >> 1 : 2048) + (w(hero + 100) >> 1);
-    if (Math.hypot(x - a, z - d) <= radius + 10 * STEP && Math.abs(y - b) < 8192 && drawn(w(pos), w(pos + 8)))
+    if (
+      Math.hypot(x - a, z - d) <= radius + 10 * STEP &&
+      Math.abs(y - b) < 8192 &&
+      drawn(w(pos), w(pos + 8), !!image, model)
+    )
       blockers.push([a, b, d, radius]);
   }
   return {
