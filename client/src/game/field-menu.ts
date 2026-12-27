@@ -791,7 +791,10 @@ export class BrowserMenu {
     pages(
       "held",
       (previewOwner?.held ?? menu.bag).map((h) => d.item(h.item)),
-      () => push("item", row("item")),
+      () => {
+        // A transfer can replace the selected item before a second A reaches this list.
+        if (this.#pending?.action.kind !== "transfer") push("item", row("item"));
+      },
     );
     if (!previewOwner) {
       const offset = has("transfer") ? 0 : row("held") - (row("held") % 8);
