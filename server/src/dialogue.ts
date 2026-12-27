@@ -266,10 +266,7 @@ function read(c: Console, frame: number, revision: (page: number) => string): Di
         position: pos - first,
         limit: Math.min(limit, glyphs.length),
         waiting: state !== 5,
-        ...(state !== 5 &&
-          page.end === "script" &&
-          !c.receiveParty &&
-          c.game.shop_greeting() && { shopGreeting: true }),
+        ...(state !== 5 && page.end === "script" && c.game.shop_greeting() && { shopGreeting: true }),
         ahead: stop === "next" ? following(c, w, revision, speaker) : [],
         ...(prompt && { prompt }),
       };
@@ -314,7 +311,7 @@ function same(a: MenuAnswer, b: MenuAnswer) {
 
 // A native list behind the browser must neither offer nor accept picks.
 function browserMenu(c: Console) {
-  return c.fieldMenu || (!c.receiveParty && c.game.shop_greeting()) || c.game.battle_choosing();
+  return c.fieldMenu || c.game.shop_greeting() || c.game.battle_choosing();
 }
 
 /** The socket owns a single unacknowledged answer. Recheck it before

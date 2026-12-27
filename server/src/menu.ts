@@ -18,7 +18,7 @@ import { merchant, trade } from "./merchant.ts";
 export type { Menu, MenuAction, MenuRefusal, Slot } from "@dqix/wire/menu";
 
 import { BUTTONS, type Console } from "./console.ts";
-import { readVitals } from "./vitals.ts";
+import { heroSlot, readVitals } from "./vitals.ts";
 
 const state = 0x020f33d8;
 const party = state + 0x2a04;
@@ -97,7 +97,7 @@ export function readMenu(c: Console): Menu | null {
 }
 
 function menuAccess(c: Console) {
-  if (!c.receiveParty && !c.fieldMenu && c.game.shop_root()) return 32;
+  if (!c.fieldMenu && c.game.shop_root()) return 32;
   const access = c.game.field_menu();
   return (c.fieldMenu ? access & 16 && !c.fieldMenu.closing : access & 1) ? access : 0;
 }
@@ -740,13 +740,22 @@ export function advanceMenu(c: Console, command?: MenuCommand, id?: string) {
 }
 
 // A hint for reusing a snapshot, never proof that a submitted choice is valid.
-// Hash the four member records and inventory in place, without encoding a menu.
+// Hash member records and inventory in place, without encoding a menu.
 export function menuRevision(c: Console) {
   const access = menuAccess(c);
   if (!access) return null;
   const hash = (at: number, size: number, seed: bigint) =>
     Bun.hash.wyhash(c.memory.subarray(at, at + size), seed);
-  let value = hash(state + 0x474, 4 * 0x964, BigInt((access & 14) | (c.receiveParty ? 32 : 0)));
+  let value = BigInt((access & 14) | (c.receiveParty ? 32 : 0));
+  if (access === 32 && c.receiveParty) {
+    // A Visit merchant serves only this Hero. Remote equipment updates
+    // must not replace the offer while the player is browsing.
+    const hero = heroSlot(c.view);
+    for (let i = 0; i < 4; i++) {
+      const at = state + 0x474 + i * 0x964;
+      if (c.view.getUint16(at + 0x568, true) === hero) value = hash(at, 0x964, value);
+    }
+  } else value = hash(state + 0x474, 4 * 0x964, value);
   value = hash(maps, 1, value);
   value = hash(party, 0xf80, value);
   value = hash(state + 0x5718, 5, value);
