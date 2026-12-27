@@ -52,6 +52,7 @@ export type FromPage =
       sound: MessagePort;
       isPhone: boolean;
       perf?: number;
+      alwaysDraw?: boolean;
       fullField?: boolean;
       oldPasses?: boolean;
       pending: CreateHero | undefined;
@@ -197,7 +198,18 @@ class Game {
   #feel = { answer: 0, work: 0, pictures: 0, bytes: 0, since: 0 };
 
   constructor(
-    { canvas, address, sound, isPhone, perf, fullField, oldPasses = false, pending, answers }: Start,
+    {
+      canvas,
+      address,
+      sound,
+      isPhone,
+      perf,
+      alwaysDraw = false,
+      fullField,
+      oldPasses = false,
+      pending,
+      answers,
+    }: Start,
     rom: Rom,
     fonts: GameFont[],
     labels?: Dictionary,
@@ -205,6 +217,7 @@ class Game {
     this.#canvas = canvas;
     this.#renderer = new Renderer(canvas, {
       mostScale: isPhone ? 4 : 12,
+      alwaysDraw,
       smallField: isPhone && !fullField,
       fonts,
       rom,
@@ -388,7 +401,7 @@ class Game {
 
   async capture() {
     try {
-      this.#present();
+      this.#present(true);
       return await landscape(this.#canvas, this.#renderer.turned).convertToBlob();
     } catch {
       return null;
@@ -399,7 +412,7 @@ class Game {
     this.#renderer.turned = turned;
     this.#canvas.width = width;
     this.#canvas.height = height;
-    this.#present();
+    this.#present(true);
   }
 
   setSaver(enabled: boolean) {
@@ -503,9 +516,9 @@ class Game {
     this.#feel.work += performance.now() - start;
   }
 
-  #present() {
+  #present(force = false) {
     this.#renderer.draw(
-      true,
+      force ? "force" : true,
       this.#menu.picture,
       this.#menu.info,
       this.#menu.actor,
@@ -605,8 +618,9 @@ class Game {
     if (redraw) {
       this.#battle.dirty = false;
       this.#menu.dirty = false;
-      this.#present();
-      if (latest && !menu && this.#free >= 90 && now >= this.#nextPortrait && this.#renderer.displayed) {
+      const photo = latest && !menu && this.#free >= 90 && now >= this.#nextPortrait;
+      this.#present(!!photo);
+      if (photo && latest && this.#renderer.displayed) {
         this.#nextPortrait = now + 2000;
         // Capture before WebGL releases the back buffer. A thumbnail failure
         // must never interrupt the game or erase an earlier good portrait.

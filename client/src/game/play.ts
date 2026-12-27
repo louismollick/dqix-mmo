@@ -61,6 +61,7 @@ export function play(
       pending: pending.get(address),
       answers: answers.get(address) ?? [],
       isPhone,
+      alwaysDraw: perf !== null && query.get("idle") === "draw",
       fullField: perf !== null && query.get("world") === "4",
       oldPasses: perf !== null && query.get("passes") === "old",
       perf: perf === null ? 0 : perf === "0.5" ? 0.5 : 1,

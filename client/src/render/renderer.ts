@@ -57,6 +57,7 @@ export type Options = {
   mostScale: number;
   oldPasses?: boolean;
   smallField?: boolean;
+  alwaysDraw?: boolean;
   /** The game's fonts (typefaces.ts): text is drawn sharp. */
   fonts?: readonly GameFont[];
   labels?: Dictionary | undefined;
@@ -67,11 +68,21 @@ export type Options = {
 /** For how many pictures a new size must stay before the 3D is drawn at another scale. */
 const SETTLED = 30;
 
+// A walk is a fresh array even on refreshes between two identical poses.
+// Model resources are resolved from the commands in this same array.
+function sameCommands(a: Uint32Array, b?: Uint32Array) {
+  if (a.length !== b?.length) return false;
+  for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return false;
+  return true;
+}
+
 export class Renderer {
   readonly memory = new Memory();
   readonly world: World;
   readonly geometry = new Geometry();
   private walkGeometry?: Geometry;
+  private walkCommands?: Uint32Array;
+  private fieldOnScreen: { key: string; held: boolean } | undefined;
   private actor?: GhostModel;
   private outfit?: DisplayGhost;
   private angle = 0;
@@ -166,7 +177,6 @@ export class Renderer {
   private heldHint = false;
   private scaleWanted = { scale: 0, since: 0 };
   private worldKey = "";
-  private worldAt = 0;
 
   constructor(
     private readonly canvas: HTMLCanvasElement | OffscreenCanvas,
@@ -201,9 +211,13 @@ export class Renderer {
     if (textures !== this.memory.textures) {
       this.memory.textures = textures;
       this.world.textures.bind(textures);
+      this.fieldOnScreen = undefined;
       this.worldKey = "";
     }
-    if (this.world.showGuests(guests)) this.worldKey = "";
+    if (this.world.showGuests(guests)) {
+      this.worldKey = "";
+      this.fieldOnScreen = undefined;
+    }
     while (this.ghosts.length > ghosts.length) {
       this.ghosts.pop()?.textures.dispose();
       this.worldKey = "";
@@ -251,7 +265,10 @@ export class Renderer {
       this.ghosts[i]?.move(offset);
     });
     this.walkGeometry ??= new Geometry();
-    this.walkGeometry.run(picture);
+    if (this.options.alwaysDraw || this.ghosts.length || !sameCommands(picture.drawing, this.walkCommands)) {
+      this.walkGeometry.run(picture);
+      this.walkCommands = picture.drawing;
+    }
     this.showing = this.walkGeometry;
   }
 
@@ -274,9 +291,9 @@ export class Renderer {
     this.stats = { ratio, input: 0, rtt: 0, cpu: [], gpu: [], at: 0 };
   }
 
-  /** Draws the picture on the canvas. A local menu never becomes a held background. */
+  /** Force a fresh back buffer on resize or capture, even if the same picture is on screen. */
   draw(
-    present = true,
+    present: boolean | "force" = true,
     preview?: FlatPicture,
     info?: FlatPicture,
     actor?: DisplayGhost,
@@ -355,6 +372,8 @@ export class Renderer {
       plan.pieces.length === 1 &&
       plan.pieces[0]?.from === "main";
     const scale = this.options.smallField && bareField ? Math.min(3, this.scale) : this.scale;
+    const previous = this.fieldOnScreen;
+    this.fieldOnScreen = undefined;
     const uses = (from: string) => plan.pieces.some((piece) => piece.from === from);
 
     let main: Screen | undefined;
@@ -391,13 +410,34 @@ export class Renderer {
         };
       }
       if (actor) this.drawActor(plan, actor, angle);
-      else if (picture.hasWorld)
-        this.drawWorld(
-          plan,
-          scale,
-          preview && !this.fieldMenu ? plan.world.menuButton : undefined,
-          hideMessage,
-        );
+      else if (picture.hasWorld) {
+        const hiddenButton = preview && !this.fieldMenu ? plan.world.menuButton : undefined;
+        const worldKey = this.worldStamp(plan, scale, hiddenButton, hideMessage);
+        if (
+          bareField &&
+          !this.options.alwaysDraw &&
+          !this.ghosts.length &&
+          picture === this.main.picture &&
+          !picture.fade &&
+          !plan.isNarrow
+        ) {
+          const key = `${worldKey} ${picture.version} ${this.width} ${this.height} ${this.turned}`;
+          const same = previous?.key === key;
+          if (present !== "force" && same && (!plan.keepsWorld || previous.held)) {
+            this.fieldOnScreen = previous;
+            return;
+          }
+          if (present) this.fieldOnScreen = { key, held: plan.keepsWorld || (same && previous.held) };
+        }
+        if (worldKey !== this.worldKey) {
+          this.worldKey = worldKey;
+          this.world.draw(
+            this.showing.polygons,
+            { scale, side: plan.side, hiddenButton, hideMessage, menuButton: plan.world.menuButton },
+            this.ghosts,
+          );
+        }
+      }
       const view = { scale, side: plan.side, isNarrow: plan.isNarrow };
       // When X first hides the hint, keep that clean field for two-page
       // menus too, before composing any of the browser windows.
@@ -501,21 +541,11 @@ export class Renderer {
     this.world.drawPortrait(model, { side: plan.side, scale: this.scale });
   }
 
-  /** Draws the 3D, unless nothing it is made of changed. */
-  private drawWorld(plan: Plan, scale: number, hiddenButton?: number, hideMessage = false) {
+  private worldStamp(plan: Plan, scale: number, hiddenButton?: number, hideMessage = false) {
     const { memory, showing } = this;
-    const { polygons } = showing;
     const at = memory.tables.changedAt(0, 0x90);
     const control = memory.main.registers.halves[0x60 >> 1];
-    const key = `${showing === this.geometry} ${polygons.version} ${scale} ${plan.side} ${control} ${hiddenButton} ${hideMessage}`;
-    if (key === this.worldKey && at <= this.worldAt) return;
-    this.worldKey = key;
-    this.worldAt = memory.now;
-    this.world.draw(
-      polygons,
-      { scale, side: plan.side, hiddenButton, hideMessage, menuButton: plan.world.menuButton },
-      this.ghosts,
-    );
+    return `${showing === this.geometry} ${showing.polygons.version} ${scale} ${plan.side} ${control} ${hiddenButton} ${hideMessage} ${at}`;
   }
 
   /**
