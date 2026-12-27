@@ -4,11 +4,14 @@ import { join } from "node:path";
 import type { BattlePrompt, BattleRequest } from "@dqix/wire/battle";
 import type { ActionReply } from "@dqix/wire/messages";
 import { BattlePlan } from "../../client/src/game/battle-plan.ts";
+import { HeldButtons } from "../../client/src/game/dialogue.ts";
+import { ListCursor } from "../../client/src/game/list.ts";
 import { Accounts, openDatabase } from "../src/accounts.ts";
-import { battlePrompt, type Command, flee, submitTurn } from "../src/battle.ts";
+import { battleInput, battlePrompt, type Command, flee, submitTurn } from "../src/battle.ts";
 import { BUTTONS, Console, type Language, loadProgram, type Program } from "../src/console.ts";
+import { Conversation } from "../src/dialogue.ts";
 import { Game } from "../src/game.ts";
-import { parseMessage } from "../src/input.ts";
+import { Controls, parseMessage } from "../src/input.ts";
 import { MenuChannel } from "../src/menu-channel.ts";
 import { SLOT } from "../src/save.ts";
 import { bootTime, referenceMovie } from "./replay.ts";
@@ -197,6 +200,65 @@ withBattle(
     } finally {
       db.close();
     }
+  },
+  60000,
+);
+
+withBattle(
+  "only Classic can pick a native party row, including while a submenu is in flight",
+  () => {
+    const { c } = encounter(loadProgram(DQIX_ROM, ""));
+    const menu = new Conversation("hero");
+    const keys = new HeldButtons();
+    const cursor = new ListCursor(keys);
+    function show(frame: number) {
+      menu.show(c, frame);
+      cursor.show(menu.list, 0, frame);
+    }
+    function input(buttons: number) {
+      return cursor.input(keys.change(buttons).buttons, 1);
+    }
+    menu.classic = true;
+    show(1);
+    const fight = input(a);
+    if (typeof fight !== "object") throw Error("Classic must have a party pick");
+    expect(menu.submit(c, fight)).toBeUndefined();
+    // Change modes before the accepted pick gets its turn.
+    menu.classic = false;
+    expect(menu.input(c, { buttons: 0 }).pick).toBeUndefined();
+    expect(menu.committed(c)?.reason).toBe("stale");
+    expect(menu.submit(c, fight)?.reason).toBe("stale");
+    cursor.reply({ type: "actionReply", id: fight.id, reason: "stale" });
+    show(2);
+    input(0);
+    // Misc was submitted locally, but the next picture is still the party window.
+    expect(input(down)).toBeUndefined();
+    input(0);
+    expect(input(a)).toBeUndefined();
+    input(0);
+    // The following direction may arrive with Misc on either sampling phase.
+    for (const phase of [0, 1]) {
+      const copy = c.copy();
+      hold(copy, phase);
+      const controls = new Controls();
+      controls.release(true);
+      controls.queue({ type: "input", number: 1, buttons: down });
+      controls.queue({ type: "input", number: 2, buttons: 0 });
+      const result = battleInput(copy, prompt(copy), {
+        type: "battleMenu",
+        page: "misc",
+        id: "open",
+        revision: "start",
+      });
+      if (!("input" in result)) throw Error(result.reason);
+      expect(controls.advance().buttons).toBe(0);
+      copy.frame(result.input);
+      for (let i = 0; i < 20; i++) copy.frame(controls.advance());
+      menu.show(copy, 3);
+      expect(menu.list?.cursor).toBe(1);
+    }
+    cursor.show(menu.list, 2, 3);
+    expect(input(a)).toMatchObject({ type: "pick", row: 1 });
   },
   60000,
 );
@@ -471,6 +533,11 @@ withBattle(
       }
       const first = await open();
       const tab = connect(first);
+      const original = tab.current();
+      tab.channel.classic = true;
+      tab.channel.classic = false;
+      tab.channel.publish();
+      expect(tab.current().revision).not.toBe(original.revision);
       const other = connect(first);
       const stale = other.defend();
       expect(tab.submit(stale)?.reason).toBe("stale");

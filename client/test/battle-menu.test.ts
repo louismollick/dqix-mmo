@@ -21,12 +21,13 @@ test.skipIf(!DQIX_ROM)(
     const glyphs = readGlyphs(rom.file("data/pack_lv5/fi_s7.bin"), rom.file("data/pack_lv5/fd_s7.bin"));
     const keys = new HeldButtons(),
       sent: BattleRequest[] = [];
+    let sounds = 0;
     const ui = new BattleMenu(
       rom,
       { family: "Test", weight: 600, glyphs },
       keys,
       (r) => sent.push(r),
-      () => {},
+      () => sounds++,
     );
     const offer: BattlePrompt = {
       revision: "start",
@@ -74,6 +75,11 @@ test.skipIf(!DQIX_ROM)(
     input(0, { x: 20, y: 150 });
     input(0);
     expect(ui.member).toBe(0);
+    tap(down);
+    tap(a); // No spells available.
+    expect(sounds).toBe(2);
+    tap(a);
+    expect(sounds).toBe(2);
     tap(b);
     tap(up);
     tap(a);

@@ -108,7 +108,7 @@ export class BattleMenu {
     }
     if (member === p.chosen.length && before === p.position && page === p.page && error === p.error) return;
     // The native selector plays its own confirm when it accepts the round.
-    if (!request && keys & confirm) this.sound();
+    if (!request && !error && keys & confirm) this.sound();
     this.draw();
   }
   private draw() {

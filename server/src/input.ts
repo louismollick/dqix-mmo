@@ -407,10 +407,10 @@ export class Controls {
     return true;
   }
 
-  release() {
+  release(reserveTick = false) {
     this.#stanceTail = 0;
     this.#pending.length = 0;
-    this.#holdEdge = false;
+    this.#holdEdge = reserveTick;
     this.held = { buttons: 0 };
   }
 
