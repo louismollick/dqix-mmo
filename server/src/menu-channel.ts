@@ -91,9 +91,15 @@ export class MenuChannel {
   input(keys: Input, room?: string, number = 0): Input {
     const request = this.#request;
     if (!request || this.#answer) {
-      if (this.#nativeInput !== undefined && !this.game.console.fieldMenu) {
-        if (this.game.console.game.field_root() > 0) return { buttons: 0, menu: "resume" };
-        this.#nativeInput = number;
+      // X can reach the game as raw input before the browser sees its
+      // first field offer. Adopt that root just like a returning native page.
+      const c = this.game.console;
+      if (!c.fieldMenu) {
+        if (c.game.field_root() > 0) {
+          this.#nativeInput ??= number;
+          return { buttons: 0, menu: "resume" };
+        }
+        if (this.#nativeInput !== undefined) this.#nativeInput = number;
       }
       // A confirm sent during playback can reach the very first command
       // tick, before publish has even seen the offer.
