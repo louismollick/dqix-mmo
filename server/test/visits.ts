@@ -16,11 +16,12 @@ import { canJoin, Online } from "../src/online.ts";
 import { nextInput, type Player, publishPlayer, receiveAction } from "../src/player.ts";
 import { hostOf, Visit } from "../src/visit.ts";
 import { heroSlot, readVitals } from "../src/vitals.ts";
-import { skillListOpen } from "./grotto.ts";
+import { skillListOpen, warp } from "./grotto.ts";
 
 const { a, b, left, right, up, down } = BUTTONS;
 const directions = [left, left | up, up, right | up, right, right | down, down, left | down];
-const [count = 4, seed = 1, length = 7200] = process.argv.slice(2).map(Number);
+const [count = 4, seed = 1, length = 7200] = process.argv.slice(2, 5).map(Number);
+const shop = process.argv[5] === "shop";
 assert([count, seed, length].every(Number.isSafeInteger) && count >= 2 && count <= 4 && length > 0);
 const { DQIX_ROM = "", DQIX_PARTY_SAVES = "" } = process.env;
 const program = loadProgram(DQIX_ROM, "");
@@ -37,7 +38,8 @@ function random(n: number) {
   };
 }
 async function boot(slot: number) {
-  const save = readFileSync(join(DQIX_PARTY_SAVES, `f${slot}.sav`));
+  const original = readFileSync(join(DQIX_PARTY_SAVES, `f${slot}.sav`));
+  const save = shop && !slot ? warp(original, 1103, -13598, 1802, 0) : original;
   const account = ac.provision(save);
   const hero = ac.list(account.id)[0]?.id;
   const token = ac.signIn(account.code);
@@ -61,16 +63,19 @@ function wallet({ console: c }: Game) {
   const word = (at: number) => c.view.getUint32(at, true);
   const party = 0x020f33d8 + 0x2a04;
   const hero = word(word(0x020f33d8 + 8 + 4 * heroSlot(c.view)) + 0x150);
-  const items = [];
+  const items: number[] = [];
   for (let i = 0; i < c.view.getUint16(party + 8, true); i++) {
     const id = c.view.getInt16(word(party) + 2 * i, true);
-    if (id > 0 && id !== 0x5612) items.push([id, c.memory[word(party + 4) + i]]);
+    if (id > 0 && id !== 0x5612) for (let n = c.view.getUint8(word(party + 4) + i); n; n--) items.push(id);
+  }
+  for (let i = 0; i < 8; i++) {
+    const id = c.view.getInt16(hero + 0x454 + 2 * i, true);
+    if (id > 0 && id !== 0x5612) items.push(id);
   }
   return {
     gold: word(party + 0xf6c),
     xp: word(hero + 0x138 + 4 * word(hero + 0x950)),
     items: items.sort(),
-    held: c.memory.slice(hero + 0x454, hero + 0x464),
   };
 }
 
@@ -80,6 +85,8 @@ class Seat {
   menu: MenuState | null = null;
   battle: BattlePrompt | null = null;
   speech: Dialogue | undefined;
+  // In a Visit the merchant still uses the original controls.
+  purchase: { item: number; price: number; gold: number } | undefined;
   offline = 0;
   next = 0;
   queue: { at: number; input: number | Action }[] = [];
@@ -133,15 +140,38 @@ class Seat {
     if (menu?.open) return send({ type: "menu", id, revision: menu.revision, action: { kind: "closeMenu" } });
     if (d?.waiting) {
       const revision = d.page.revision;
-      const option = d.prompt?.cancel ? "cancel" : d.prompt?.options[0]?.id;
+      const option =
+        d.prompt?.cancel && !(this.purchase && this.purchase.gold === wallet(game).gold)
+          ? "cancel"
+          : d.prompt?.options[0]?.id;
       if (option) return send({ type: "choose", id, revision, option });
       if (d.page.end === "next" || d.page.end === "close") return send({ type: "advance", id, revision });
+    }
+    if (shop && this.slot === 0) {
+      const c = game.console;
+      if (tick === 24) return tap(right | down, 21);
+      if (tick < 85) {
+        tap(right, 19);
+        this.next = at + 85;
+        return;
+      }
+      const root = c.game.shop_root();
+      if (root && !this.purchase) {
+        const item = c.view.getUint16(root + 0x848, true);
+        this.purchase = { item, price: c.game.shop_price(c.game.shop_item(item)), gold: wallet(game).gold };
+      }
+      if (this.purchase && wallet(game).gold < this.purchase.gold) {
+        if (!ready(game)) tap(b);
+        return;
+      }
+      return tap(a);
     }
     if (!ready(game)) return tap(skillListOpen(game.console) || !rand(5) ? b : a);
     if (rest) return;
     const roll = rand(16);
     if (roll === 0 && menu)
       return send({ type: "menu", id, revision: menu.revision, action: { kind: "openMenu" } });
+    if (shop) return;
     if (roll === 1) return tap(a);
     if (roll < 4) return;
     const [x, z] = position(game);
@@ -158,7 +188,7 @@ class Seat {
       this.connect(visit);
     }
     if (tick >= this.next) {
-      if (!rest && !this.rand(60)) {
+      if (!rest && (!shop || tick > 120) && !this.rand(60)) {
         this.offline = tick + 30 + this.rand(180);
         stats.drops++;
         return;
@@ -184,7 +214,7 @@ async function run() {
     for (let i = 0; i < 600 && canJoin([...visit.seats.values()], guest); i++) visit.advance([]);
     assert.equal(visit.join(guest), slot);
   }
-  for (let i = 0; i < 300; i++) visit.advance([]);
+  for (let i = 0; i < (shop ? 600 : 300); i++) visit.advance([]);
   const seats = Array.from(visit.seats, ([slot, game]) => new Seat(game, slot, visit));
   const frames = seats.map((s) => s.game.frame);
   const balances = seats.map((s) => wallet(s.game));
@@ -246,7 +276,15 @@ async function run() {
         const previous = balances[slot];
         assert(previous);
         const after = wallet(game);
-        if (!(participants & (1 << slot))) assert.deepEqual(after, previous);
+        const buy = seats[slot]?.purchase;
+        if (buy && after.gold !== previous.gold) {
+          assert.equal(previous.gold, buy.gold);
+          assert.deepEqual(after, {
+            ...previous,
+            gold: previous.gold - buy.price,
+            items: [...previous.items, buy.item].sort(),
+          });
+        } else if (!(participants & (1 << slot))) assert.deepEqual(after, previous);
         else assert(after.gold >= previous.gold && after.xp >= previous.xp);
         balances[slot] = after;
       }
@@ -255,7 +293,10 @@ async function run() {
         if (participants === (1 << count) - 1) stats.shared++;
         participants = 0;
       }
-      if (tick >= length) break;
+      if (tick >= length) {
+        if (shop) assert(seats[0]?.purchase && balances[0]?.gold !== seats[0].purchase.gold, "No purchase");
+        break;
+      }
     }
     assert(tick - lastReady < 9000, "No return to field");
     max = Math.max(max, performance.now() - now);

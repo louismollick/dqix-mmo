@@ -21,7 +21,7 @@ export function atRegularGrotto(save: Uint8Array): Buffer {
   return warp(save, 20023, -400179, 12861, 121569);
 }
 
-function warp(save: Uint8Array, map: number, x: number, y: number, z: number) {
+export function warp(save: Uint8Array, map: number, x: number, y: number, z: number) {
   const copy = Buffer.from(save);
   const slot = copy.subarray(SLOT);
   slot[20] = 1;
