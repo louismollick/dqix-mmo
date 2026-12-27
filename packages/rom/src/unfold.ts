@@ -5,6 +5,8 @@
  */
 import { view } from "./rom.ts";
 
+const GPC1 = 0x31435047;
+
 /**
  * What is in a file, by members: each unpacks itself when called, and gives its parts with nothing packed any
  * more. The order is always the same. A file that isn't an archive is its own only member.
@@ -19,7 +21,12 @@ export function unfold(
     decodedOffset?: number,
   ) => void,
 ): (() => Uint8Array[])[] {
-  return (membersOf(file) ?? [file]).map((member, index) => () => {
+  // GP1 packs the whole archive. Its magic follows the length and first
+  // literal flags byte. All nested parts share that one compressed origin.
+  const gp1 =
+    file.length >= 9 && ((file[0] ?? 0) & 7) === 1 && view(file).getUint32(5, true) === GPC1 && unpack(file);
+  const members: Member[] = gp1 ? [{ start: 0, open: () => gp1 }] : (membersOf(file) ?? [file]);
+  return members.map((member, index) => () => {
     const parts: Uint8Array[] = [];
     const root = member instanceof Uint8Array ? member : member.open();
     const unpacked = new Map<ArrayBufferLike, Uint8Array>();
@@ -43,7 +50,8 @@ type Member = Uint8Array | { start: number; open: () => Uint8Array };
 
 function membersOf(data: Uint8Array): Member[] | undefined {
   const tag = data.length < 4 ? 0 : view(data).getUint32(0, true);
-  return tag === 0x4352414e ? narc(data) : tag === 0x32435047 ? gpc(data) : undefined;
+  if (tag === 0x4352414e) return narc(data);
+  if (tag === GPC1 || tag === 0x32435047) return gpc(data, tag === GPC1);
 }
 
 function take(data: Uint8Array, parts: Uint8Array[], decoded?: (src: Uint8Array, dst: Uint8Array) => void) {
@@ -76,14 +84,15 @@ function narc(data: Uint8Array): Uint8Array[] {
   );
 }
 
-/** DQIX's own archive: a packed list of files (hash of the name, place, size), each file packed by itself. */
-function gpc(data: Uint8Array): Member[] {
+/** GP1 stores the directory and files plain. GP2 packs the directory and optionally each file. */
+function gpc(data: Uint8Array, plain: boolean): Member[] {
   const v = view(data);
   const count = v.getUint16(4, true) & 0xfff;
   const files = v.getUint16(10, true) * 4;
-  const list = unpack(data.subarray(20, v.getUint16(8, true) * 4));
+  const table = data.subarray(20, v.getUint16(8, true) * 4);
+  const list = plain ? table : unpack(table);
   if (!list) return [];
-  const isPlain = (v.getUint32(16, true) & (1 << 28)) !== 0;
+  const isPlain = plain || (v.getUint32(16, true) & (1 << 28)) !== 0;
   const l = view(list);
   return Array.from({ length: count }, (_, i) => {
     const start = files + (l.getUint32(i * 12 + 4, true) & 0xffffff) * 4;
