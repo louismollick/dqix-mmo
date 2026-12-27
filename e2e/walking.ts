@@ -133,14 +133,17 @@ export function walkStats({ frames, keys }: Awaited<ReturnType<typeof walking>>,
       forward.findLast((p) => p.at < up[0] && p.dx >= stride * 0.9) ??
       forward.find((p) => p.dx >= stride * 0.9);
     const brake = cruise && forward.find((p) => p.at > Math.max(cruise.at, up[0]) && p.dx < stride * 0.83);
-    if (!brake) throw Error("No visible braking after cruise");
-    releases.push(brake.at - up[0]);
+    // A jitter burst can compress the entire walk into a short tap.
+    // Count missing responses as failures, including in the percentile.
+    releases.push(brake ? brake.at - up[0] : Infinity);
   }
   function stats(a: number[]) {
     if (!a.length) return undefined;
     a.sort((a, b) => a - b);
+    const missed = a.filter((v) => !Number.isFinite(v)).length;
     return {
       n: a.length,
+      ...(missed ? { missed } : {}),
       p95: Number(a[Math.ceil(a.length * 0.95) - 1]?.toFixed(2)),
       max: Number(a.at(-1)?.toFixed(2)),
     };
@@ -244,7 +247,7 @@ export async function curves(player: Player) {
   const { page } = player;
   const meter = await page.evaluateHandle(observeCurves);
   await page.waitForTimeout(300);
-  for (let i = 0; i < 10; i++) {
+  for (let i = 0; i < 20; i++) {
     await player.hold(430, i % 2 ? "right" : "left");
     await page.waitForTimeout(600);
   }
