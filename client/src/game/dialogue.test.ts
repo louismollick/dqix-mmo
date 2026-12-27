@@ -123,6 +123,35 @@ test("a local prompt uses its default, wrap and cancel policy, and a second tap 
   expect(actions).toMatchObject([{ type: "choose", option: "right" }]);
 });
 
+test("the left shoulder confirms a service choice once while the reply is pending", () => {
+  const { player, actions, tap } = setup();
+  player.show(
+    {
+      ...first,
+      waiting: true,
+      page: { ...first.page, end: "script" },
+      prompt: {
+        x: 150,
+        y: 50,
+        width: 80,
+        step: 16,
+        cursor: 0,
+        wrap: true,
+        cancel: true,
+        service: true,
+        options: [{ id: "yes" }, { id: "no" }],
+      },
+    },
+    6,
+    0,
+  );
+  player.tick(0);
+  tap(128);
+  tap(512);
+  tap(512);
+  expect(actions).toMatchObject([{ type: "choose", option: "no" }]);
+});
+
 test("held dialogue choices wrap once, stop at the edge and leave service prompts alone", () => {
   for (const service of [false, true]) {
     const { player, actions } = setup();
@@ -140,7 +169,7 @@ test("held dialogue choices wrap once, stop at the edge and leave service prompt
           wrap: true,
           cancel: true,
           options: Array.from({ length: service ? 2 : 5 }, (_, i) => ({ id: String(i) })),
-          ...(service && { repeat: false }),
+          ...(service && { service: true }),
         },
       },
       6,

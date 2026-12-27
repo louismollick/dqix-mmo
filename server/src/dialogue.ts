@@ -183,7 +183,7 @@ function service(c: Console): Prompt | undefined {
     cancel: !!v.getUint32(host + 52, true),
     cursor,
     wrap: true,
-    repeat: false,
+    service: true,
     x: v.getUint8(layout + 0x38),
     y: v.getUint8(layout + 0x39),
     width: v.getUint8(layout + 0x3a),

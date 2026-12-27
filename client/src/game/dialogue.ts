@@ -320,8 +320,9 @@ export class DialoguePlayer {
   input(buttons: number, point: Point | undefined, now: number) {
     const page = this.page;
     if (!page || !this.source || !this.ownsInput) return false;
-    if (!point && !(buttons & 0x4f3)) return true;
     const prompt = this.source.page.revision === page.revision ? this.source.prompt : undefined;
+    const confirm = prompt?.service ? 0x601 : 0x401; // Service windows also accept L.
+    if (!point && !(buttons & (confirm | 0xf2))) return true;
     if (
       this.answered === page.revision ||
       this.removed === page.revision ||
@@ -346,14 +347,14 @@ export class DialoguePlayer {
         }
       } else if (buttons & 192) {
         this.cursor = stepRow(this.cursor, buttons & 64 ? -1 : 1, options.length, !wrap);
-        if (prompt.repeat !== false) {
+        if (!prompt.service) {
           this.repeat = new MenuRepeat();
           this.repeat.start(now);
         }
         this.touched = -1;
         this.visible = -1;
         return true;
-      } else if (!(buttons & 0x403)) return true;
+      } else if (!(buttons & (confirm | 2))) return true;
       const option = options[this.cursor];
       if (!option || (buttons & 2 && !prompt.cancel)) return true;
       answer = { ...base, type: "choose", option: buttons & 2 ? "cancel" : option.id };
