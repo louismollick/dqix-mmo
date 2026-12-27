@@ -90,7 +90,7 @@ export function start(
     throw new Error("The proxy requires external sign-in and a private key");
   if (options.origin !== login?.origin) throw new Error("Authentication origin mismatch");
   if (externalDatabase(accounts.db) !== !!login) throw new Error("Wrong sign-in mode for database");
-  resetIncompatibleGames(accounts.db, program.version);
+  resetIncompatibleGames(accounts.db, program);
   const screens = creationScreens(program);
   const outfits = new Outfits();
   const art = program.art;
@@ -113,7 +113,15 @@ export function start(
 
   function detach(socket: Socket) {
     online.disconnect(socket);
-    if (sockets.get(socket.data.hero) === socket) sockets.delete(socket.data.hero);
+    const { hero, game, visit } = socket.data;
+    if (sockets.get(hero) !== socket) return;
+    sockets.delete(hero);
+    if (visit && [...sockets.values()].some((s) => s.data.visit === visit)) return;
+    try {
+      (visit ?? game)?.checkpoint();
+    } catch (error) {
+      console.error("Could not checkpoint disconnected game", error);
+    }
   }
 
   const server = Bun.serve<Connection>({
@@ -648,7 +656,9 @@ export function start(
     async stop() {
       screens.stop();
       clearTimeout(timer);
-      await server.stop(true);
+      const closing = server.stop(true);
+      for (const socket of sockets.values()) detach(socket);
+      await closing;
       wal?.postMessage("stop");
       await stoppedWal;
     },
@@ -673,6 +683,16 @@ if (import.meta.main) {
     ...(env.DQIX_DICTIONARIES && { dictionaries: env.DQIX_DICTIONARIES }),
     ...(env.DQIX_ILLUSTRATION && { illustration: env.DQIX_ILLUSTRATION }),
     ...(login && { origin: login.origin, login }),
+  });
+  let stopping = false;
+  process.on("SIGTERM", async () => {
+    if (stopping) process.exit(1);
+    stopping = true;
+    // A timer on the main thread cannot interrupt a blocked SQLite write.
+    new Worker(new URL("./deadline.ts", import.meta.url));
+    await server.stop();
+    accounts.db.close();
+    process.exit(0);
   });
   console.log(server.url.href);
 }

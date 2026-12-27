@@ -2,7 +2,7 @@ import type { Database } from "bun:sqlite";
 import type { ActionReply } from "@dqix/wire/messages";
 
 // A receipt and its journal entry share a transaction. Until a portable
-// save includes the action, both belong to the exact running build.
+// save includes the action, the receipt belongs to the recoverable game.
 export class Receipts {
   constructor(
     private db: Database,

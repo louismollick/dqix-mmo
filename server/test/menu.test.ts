@@ -7,7 +7,7 @@ import { REGIONS } from "@dqix/wire/picture";
 import { Decoder, Encoder } from "@dqix/wire/stream";
 import { Accounts, openDatabase } from "../src/accounts.ts";
 import { BUTTONS, loadProgram } from "../src/console.ts";
-import { Game } from "../src/game.ts";
+import { Game, resetIncompatibleGames } from "../src/game.ts";
 import { shownBy } from "../src/picture.ts";
 
 const { DQIX_ROM = "", DQIX_BASE_SAVE = "", DQIX_PARTY_SAVES = "" } = process.env;
@@ -35,7 +35,14 @@ test.skipIf(!DQIX_ROM || !DQIX_PARTY_SAVES)(
       press(BUTTONS.a);
       game = await open();
       expect(game.console.memory[0x01ffd364]).toBe(5);
-      expect(game.background()).toBeDefined();
+      const background = game.background();
+      expect(background).toBeDefined();
+      game.checkpoint();
+      db.query("UPDATE games SET version=?").run(`${program.checkpointVersion}:${"d".repeat(64)}`);
+      resetIncompatibleGames(db, program);
+      game = await open();
+      expect(game.console.memory[0x01ffd364]).toBe(5);
+      expect(game.background()).toEqual(background);
       press(BUTTONS.b);
       expect(game.console.game.party_ready(0)).toBe(1);
       expect(game.background()).toBeUndefined();

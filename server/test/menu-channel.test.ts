@@ -185,12 +185,22 @@ test.skipIf(!DQIX_ROM || !DQIX_BASE_SAVE)(
       const next = request(fresh.state(), change.action);
       fresh.channel.receive(next);
       recovered.advance(fresh.channel.input(idle)); // crash after the commit, before publish
+      const replayed = await open();
+      expect(Buffer.compare(replayed.console.state(), recovered.console.state())).toBe(0);
+      replayed.checkpoint();
+      db.query("UPDATE games SET version=?").run(`${program.checkpointVersion}:${"c".repeat(64)}`);
+      resetIncompatibleGames(db, program);
       const resumed = await open();
+      expect(resumed.frame).toBe(recovered.frame);
+      expect(resumed.console.fieldMenu?.ready).toBeTrue();
+      expect(Buffer.compare(resumed.console.state(), recovered.console.state())).toBe(0);
+      expect(resumed.receipts.dirty()).toBeTrue();
       const other = connect(resumed);
       const answer = other.act(next);
       expect(answer.reason).toBeUndefined();
       expect(answer.state?.menu.members[0]?.row).not.toBe(owner.row);
       expect(other.act(next)).toEqual(answer);
+      expect(resumed.frame).toBe(recovered.frame);
       expect(readMenu(resumed.console)?.members[0]?.row).not.toBe(owner.row);
       const active = connect(resumed);
       const old = request(active.state(), change.action);
@@ -209,7 +219,7 @@ test.skipIf(!DQIX_ROM || !DQIX_BASE_SAVE)(
       const another = connect(resumed);
       const lost = request(another.state(), { kind: "openMenu" });
       expect(another.act(lost).reason).toBeUndefined();
-      resetIncompatibleGames(db, "new");
+      resetIncompatibleGames(db, { ...program, version: "new" });
       expect(resumed.receipts.find(lost.id)).toBeUndefined();
       expect(resumed.receipts.find(next.id)).toEqual({ type: "actionReply", id: next.id });
       expect(another.act(next).state?.revision).toBe(another.state().revision);
@@ -418,7 +428,7 @@ test.skipIf(!shopFixture || !DQIX_ROM)(
       expect(other.act(next)).toEqual(result);
       // An upgrade before leaving the shop rolls both sides back to the portable save.
       db.exec("SAVEPOINT in_shop");
-      resetIncompatibleGames(db, "another build");
+      resetIncompatibleGames(db, { ...program, version: "another build" });
       expect(resumed.receipts.find(next.id)).toBeUndefined();
       expect(accounts.hero(account.id, hero)?.save).toEqual(readFileSync(join(dir, "input.sav")));
       db.exec("ROLLBACK TO in_shop; RELEASE in_shop");
@@ -428,7 +438,7 @@ test.skipIf(!shopFixture || !DQIX_ROM)(
       expect(mayOpen(resumed.console)).toBeTrue();
       for (let i = 0; i < 360 && resumed.receipts.dirty(); i++) resumed.advance(idle);
       expect(resumed.receipts.dirty()).toBeFalse();
-      resetIncompatibleGames(db, "another build");
+      resetIncompatibleGames(db, { ...program, version: "another build" });
       const upgraded = await open();
       for (let i = 0; i < 2400 && !upgraded.console.game.party_ready(0); i++)
         upgraded.advance({ buttons: i % 24 < 4 ? BUTTONS.a : 0 });

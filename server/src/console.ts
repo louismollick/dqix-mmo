@@ -35,7 +35,8 @@ type Build = { fixups: Record<string, [number, number][]> };
 
 /** What all games share: the compiled code and the ROM. */
 export type Program = {
-  /** Tells builds of the game apart. */
+  checkpointVersion: string;
+  /** Checkpoint plus the exact build required to replay later frames. */
   version: string;
   sales: Sales | null;
   letters: string[];
@@ -51,6 +52,10 @@ export type Program = {
   sounds: Loader;
 };
 
+// Bump for incompatible changes to the checkpoint or its meaning, including
+// the field menu, dialogue, guest drawings and the saved background picture.
+export const CHECKPOINT_FORMAT = 2;
+
 /** The compiled game (game/tools/build.ts). DQIX_BUILD picks another, such as the checked one. */
 const BUILD = process.env.DQIX_BUILD ?? join(import.meta.dir, "../../game/build");
 
@@ -62,15 +67,27 @@ export function loadProgram(romPath: string, shopPath = process.env.DQIX_SHOP, b
   const shop = shopPath ? readFileSync(shopPath, "utf8") : null;
   const manifest = readFileSync(join(build, "game.json"));
   // A checkpoint also contains suspended calls, pointers and the silent sound driver.
-  const hash = createHash("sha256").update("checkpoint-1").update(bytes).update(code).update(manifest);
+  const hash = createHash("sha256")
+    .update(`checkpoint-${CHECKPOINT_FORMAT}`)
+    .update(bytes)
+    .update(code)
+    .update(manifest);
   if (shop !== null) hash.update("shop").update(shop);
-  for (const dir of ["server/src", "packages/sound/src", "packages/rom/src", "packages/wire/src"]) {
+  function sources(dir: string) {
     const source = join(import.meta.dir, "../..", dir);
     for (const file of readdirSync(source, { recursive: true, encoding: "utf8" })
       .filter((f) => f.endsWith(".ts") && !f.endsWith(".test.ts"))
       .sort())
       hash.update(file).update(readFileSync(join(source, file)));
   }
+  sources("packages/sound/src");
+  sources("packages/rom/src");
+  // These files interpret the saved ROM offsets, bindings and sound state.
+  for (const file of ["origins.ts", "models.ts", "textures.ts", "sound.ts"])
+    hash.update(file).update(readFileSync(join(import.meta.dir, file)));
+  const checkpointVersion = hash.copy().digest("hex");
+  sources("server/src");
+  sources("packages/wire/src");
   const module = new WebAssembly.Module(code);
   return {
     missingArt: 0,
@@ -83,7 +100,8 @@ export function loadProgram(romPath: string, shopPath = process.env.DQIX_SHOP, b
     letters: readFont(rom.file("data/pack_lv5/fi_me.bin"), rom.file("data/pack_lv5/fd_me.bin")).map(
       (g) => g.code,
     ),
-    version: hash.digest("hex"),
+    checkpointVersion,
+    version: `${checkpointVersion}:${hash.digest("hex")}`,
     code: module,
     writeQuickSave: quickSaveWriter(module),
     build: JSON.parse(manifest.toString("utf8")),
@@ -527,7 +545,7 @@ export class Console {
     const metadataAt = STATE_HEADER + pieces.length * (4 + PIECE);
     const out = new Uint8Array(metadataAt + metadata.length);
     const view = new DataView(out.buffer);
-    out.set(Buffer.from(this.#program.version, "hex"), 16);
+    out.set(Buffer.from(this.#program.checkpointVersion, "hex"), 16);
     view.setUint32(4, this.#slot, true);
     view.setUint32(8, pieces.length, true);
     view.setUint32(12, metadata.length, true);
@@ -543,7 +561,7 @@ export class Console {
   restore(state: Uint8Array) {
     forgetBattle(this);
     const view = new DataView(state.buffer, state.byteOffset, state.byteLength);
-    if (Buffer.from(state.subarray(16, 48)).toString("hex") !== this.#program.version)
+    if (Buffer.from(state.subarray(16, 48)).toString("hex") !== this.#program.checkpointVersion)
       throw new Error("a state of another build of the game");
     delete this.video.reader;
     for (const at of this.#pieces()) this.memory.fill(0, at, at + PIECE);
