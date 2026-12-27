@@ -40,3 +40,14 @@ test("a stick held across a menu resumes at its latest heading without extra cur
   keys.change(64);
   expect(keys.submit(64).angle).toBeUndefined();
 });
+
+test("a queued native menu direction cannot borrow a later stick heading", () => {
+  const keys = new HeldButtons();
+  keys.beginMenu();
+  keys.change(16, undefined, 32);
+  const queued = keys.edges;
+  keys.change(64, undefined, 64);
+  keys.capture(false);
+  expect(keys.submit(queued)).toEqual({ type: "input", buttons: 16, number: 1 });
+  expect(keys.submit(64).angle).toBe(64);
+});

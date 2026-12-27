@@ -8,6 +8,7 @@ import {
   FRAME_MS,
   type MenuAnswer,
   type PickRow,
+  stickButtons,
 } from "@dqix/wire/messages";
 import type { ShownLetter } from "../render/flat.ts";
 import type { GameFont } from "../render/fonts.ts";
@@ -70,7 +71,8 @@ export class HeldButtons {
       number: this.last.number + 1,
       buttons,
       ...(touch && { touch }),
-      ...(buttons & 240 && this.angle !== undefined && { angle: this.angle }),
+      // Native menus can replay a queued direction after the stick has turned.
+      ...(this.angle !== undefined && (buttons & 240) === stickButtons(this.angle) && { angle: this.angle }),
     };
     return this.last;
   }
