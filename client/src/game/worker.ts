@@ -110,6 +110,10 @@ const page = globalThis as unknown as {
 let game: Promise<Game | undefined> | undefined;
 page.onmessage = async ({ data }: MessageEvent<FromPage>) => {
   if (data.type === "start") {
+    // A replacement worker gets a fresh canvas and rebuilds all GPU resources.
+    data.canvas.addEventListener("webglcontextlost", () => {
+      page.postMessage({ type: "closed", code: 4000, reason: "Graphics context lost" });
+    });
     game = start(data).catch((e: unknown) => {
       page.postMessage({
         type: "closed",
