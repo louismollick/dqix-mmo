@@ -21,6 +21,17 @@ const USED = PEN | 0xc0f; // everything but directions and shoulders
 /** The worker receives changes only. Keep the physical buttons across
  * windows, but don't carry a confirm, cancel or tap back into the field. */
 export class HeldButtons {
+  private nativeTyping = false;
+  private lastTyping = -Infinity;
+
+  nativeText(typing: boolean | undefined, frame: number) {
+    // The game can finish typing four ticks before it draws the
+    // final glyph. Leaving the window clears the guard immediately.
+    if (typing === undefined) this.lastTyping = -Infinity;
+    else if (typing) this.lastTyping = frame;
+    this.nativeTyping = frame - this.lastTyping <= 4;
+  }
+
   private raw = 0;
   // Buttons (and the pen) that went down in the latest change.
   edges = 0;
@@ -68,6 +79,9 @@ export class HeldButtons {
       this.blocked |= mask & USED;
       return { buttons: pressed & buttons, point: pressed & PEN ? point : undefined };
     }
+    // A raw press could reach the game after it finished typing. Keep
+    // that press blocked until release, even if another button changes.
+    if (this.nativeTyping) this.blocked |= mask & (3 | PEN);
     return { buttons: buttons & ~this.blocked, point: this.blocked & PEN ? undefined : point };
   }
 

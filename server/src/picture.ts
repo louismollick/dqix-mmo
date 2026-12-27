@@ -100,7 +100,7 @@ function sceneOf(
   // Keep the field HUD hidden through the last line without delaying game controls.
   if (window && !vitals?.battle) vitals = null;
   // A fresh connection inside dialogue has never seen the party panel.
-  const hidden = !vitals && readVitals(console, true);
+  const hidden = vitals ? null : readVitals(console, true);
   const english = view.getUint32(game.gInput.value + 28, true) === 1;
   const glyphs = !dialogue && english && dialogueGlyphs(view, window);
   const mapHero = heroSlot(view);
@@ -114,6 +114,10 @@ function sceneOf(
     ...(hidden && { dialogueNames: hidden.members.map((m) => m.name) }),
     english,
     ...(glyphs && { dialogueGlyphs: glyphs }),
+    ...(window &&
+      !dialogue &&
+      !vitals?.battle &&
+      !hidden?.battle && { nativeTyping: view.getUint32(window + 0x9a0, true) === 5 }),
     ...(dialogue && { dialogue }),
     map: map ? textAt(memory, map + 5, 7) : "",
     place: view.getUint16(ZONE, true),
