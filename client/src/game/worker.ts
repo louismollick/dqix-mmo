@@ -29,7 +29,7 @@ import { DialoguePlayer, HeldButtons } from "./dialogue.ts";
 import { Clock, DrawRate } from "./draw-rate.ts";
 import { FieldMenu, panelTap } from "./menu.ts";
 import { treasureLine } from "./treasure.ts";
-import { FieldTurn } from "./turn.ts";
+import { FieldWalk } from "./walk.ts";
 
 // (TypeScript only knows it for pages without a DOM)
 declare class FileReaderSync {
@@ -138,9 +138,9 @@ class Game {
   readonly #renderer: Renderer;
   readonly #play: ReturnType<typeof feed>;
   readonly #clock = new Clock();
-  readonly #turn: FieldTurn;
   readonly #dialogue: DialoguePlayer;
   readonly #buttons = new HeldButtons();
+  readonly #walk: FieldWalk;
   readonly #menu = new FieldMenu();
   #creator: Creator | undefined;
   #showingMenuPreview = false;
@@ -172,7 +172,7 @@ class Game {
     this.#renderer = new Renderer(canvas, { mostScale: isPhone ? 4 : 12, fonts, rom, labels });
     const art = new ArtReader(rom);
     this.#decoder = new Decoder(art);
-    this.#turn = new FieldTurn();
+    this.#walk = new FieldWalk(rom);
     this.#play = feed(rom, sound);
     const font = fonts[1];
     if (!font) throw Error("Missing message font");
@@ -325,10 +325,14 @@ class Game {
       this.#showingMenuPreview = true;
       this.#renderer.draw(true, menu);
     }
-    const preview = !this.#menu.pending && !point && this.#turn.input(buttons, this.#inputNumber, now);
-    if (preview) {
-      this.#renderer.previewTurn(preview);
-      this.#renderer.draw();
+    if (this.#menu.pending || point || this.#renderer.classic) this.#walk.reset();
+    else {
+      this.#walk.input(buttons, this.#inputNumber, now);
+      const walk = this.#walk.draw(now);
+      if (walk) {
+        this.#renderer.previewWalk(walk);
+        this.#renderer.draw();
+      }
     }
   }
 
@@ -351,7 +355,8 @@ class Game {
       this.#socket.close(4000, "Display out of sync");
       return;
     }
-    if (update.frame) this.#clock.arrived(update.frame, performance.now());
+    this.#walk.received(update, start);
+    if (update.frame) this.#clock.arrived(update.frame, start);
     this.#waiting.push(update);
     this.#feel.bytes += message.length;
     this.#feel.work += performance.now() - start;
@@ -379,8 +384,8 @@ class Game {
       this.#dialogue.tick(now);
       this.#renderer.speech = this.#dialogue.speech;
       this.#renderer.show(update);
-      const turn = this.#turn.show(update, now);
-      if (turn) this.#renderer.previewTurn(turn);
+      if (this.#renderer.classic) this.#walk.reset();
+      else this.#walk.show(update, now);
       const plan = this.#renderer.plan;
       if (plan && this.#renderer.showHud && !this.#renderer.classic && !plan.world.moved.length)
         this.#menu.show(
@@ -409,6 +414,11 @@ class Game {
     const resume = this.#buttons.capture(this.#dialogue.ownsInput);
     if (resume !== undefined && (resume || this.#pressed)) this.#submit(resume);
     const menu = this.#menu.preview(now);
+    const walk = !menu && !this.#renderer.classic && this.#walk.draw(now);
+    if (walk) {
+      this.#renderer.previewWalk(walk);
+      if (!latest) this.#renderer.draw();
+    }
     if (!latest && !menu && this.#showingMenuPreview) this.#renderer.draw();
     this.#showingMenuPreview = !!menu;
     if (latest) {

@@ -58,7 +58,7 @@ export class Models {
     } catch (error) {
       // Only a successful return advances the drawing cursor. A missing
       // source cannot unwind the game or prevent the next bone read.
-      if (!args[8]) return 0; // A culled model may have no named resources.
+      if (!args[5] && !args[8]) return 0; // A culled model may have no named resources.
       const model = args[0];
       this.program.missingArt++;
       if (!this.program.missingModels.has(model)) {
@@ -86,7 +86,7 @@ export class Models {
     const field = (off: number) => (context ? word(context + off) : 0);
     if (field(0x28) || field(0x30)) throw Error("Custom model program");
     if (field(24)) throw Error("Unsupported visibility animation");
-    const margin = left === 0;
+    const margin = !axis && left === 0;
     if (margin && (word(at) !== MODEL_CONFIG || word(at + 55 * 4) !== 0x113 || field(16) || field(8)))
       return 0;
     const flags = field(0);

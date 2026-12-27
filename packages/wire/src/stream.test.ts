@@ -2,7 +2,7 @@ import { expect, test } from "bun:test";
 import { Rom } from "@dqix/rom/rom";
 import { ArtIndex, ArtReader } from "./art.ts";
 import { Writer } from "./bytes.ts";
-import { validateDrawing } from "./commands.ts";
+import { MODEL_CONFIG, validateDrawing } from "./commands.ts";
 import { PALETTES } from "./ghost.ts";
 import { Decoder, Encoder, type Shown } from "./stream.ts";
 
@@ -166,7 +166,12 @@ test("field receipts keep their phase, signed pose and local blockers until a cu
   const encoder = new Encoder(new ArtIndex(rom)),
     decoder = new Decoder(new ArtReader(rom));
   const shown = blank();
+  shown.drawing = new Uint32Array(51);
+  shown.drawing[0] = MODEL_CONFIG;
+  shown.drawing[38] = 0xc19;
   shown.walk = {
+    scale: 4096,
+    companions: [0],
     pieces: [[1, 0, 0, -12, 50, 6434, 4]],
     pose: [-300000, 12, 123456, 19302, 0, -7, 0, 1, 1],
     blockers: [[-299777, 14, 123456, 4096]],
@@ -179,6 +184,8 @@ test("field receipts keep their phase, signed pose and local blockers until a cu
   expect(next.walk?.pieces).toBe(first.walk?.pieces);
   expect(next.walk?.blockers).toEqual([]);
   expect(first.walk?.blockers.length).toBe(1);
+  const invalid = { ...shown, walk: { ...shown.walk, companions: [51] } };
+  expect(() => decoder.decode(encoder.encode(invalid, [], 1))).toThrow("Invalid companion drawing");
   shown.walk = undefined;
   expect(decoder.decode(encoder.encode(shown, [], 1)).walk).toBeUndefined();
 });

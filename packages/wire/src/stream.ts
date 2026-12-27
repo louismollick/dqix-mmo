@@ -6,6 +6,7 @@
  * the field first, as a message of its own (frame 0). The next starts afresh.
  *
  *   message: number of the frame, number of the last input the game has seen
+ *            optional field movement receipt, pose and visible contacts
  *            [region + 1][word][words][art or register/sprite data]
  *            optional named texture changes, then 0
  *            drawing change count + 1 (zero retains the last picture), signed changes
@@ -45,6 +46,8 @@ const WALK = 129;
 const MAX_GHOSTS = 99;
 
 export type Walk = {
+  scale: number;
+  companions: number[];
   pieces: Piece[];
   blockers: [x: number, y: number, z: number, radius: number][];
   pose: [
@@ -177,6 +180,9 @@ export class Encoder {
       out.number(WALK);
       out.number((blockers.length << 2) | (moving << 1) | phase);
       out.number(accepted);
+      out.number(shown.walk.scale);
+      out.number(shown.walk.companions.length);
+      for (const at of shown.walk.companions) out.number(at);
       for (const value of [x, y, z, yaw, target, speed]) out.number((value << 1) ^ (value >> 31));
       for (const [a, b, c, r] of blockers)
         for (const value of [a - x, b - y, c - z, r]) out.number((value << 1) ^ (value >> 31));
@@ -292,9 +298,7 @@ export class Encoder {
 
     const extras: Extras = {};
     const pieces = shown.walk ? JSON.stringify(shown.walk.pieces) : "";
-    if (shown.walk) {
-      if (pieces !== this.#pieces) extras.pieces = shown.walk.pieces;
-    }
+    if (shown.walk && pieces !== this.#pieces) extras.pieces = shown.walk.pieces;
     this.#pieces = pieces;
     const [sceneText, movieText] = [JSON.stringify(scene), JSON.stringify(movie)];
     if (sceneText !== this.#extras) extras.scene = scene;
@@ -407,6 +411,8 @@ export class Decoder {
       for (const [address, size] of REGIONS) memory.push({ address, data: new Uint8Array(size) });
     }
     this.#startsAfresh = !frame;
+    let scale = 0;
+    const companions: number[] = [];
     let pose: Walk["pose"] | undefined;
     const blockers: Walk["blockers"] = [];
     let previousEnd = 0;
@@ -415,6 +421,10 @@ export class Decoder {
         const flags = from.number(),
           accepted = from.number();
         if (pose || flags >= 132 || accepted > frame) throw Error("Invalid walk");
+        scale = from.number();
+        const n = from.number();
+        if (n > 3) throw Error("Invalid companions");
+        for (let i = 0; i < n; i++) companions.push(from.number());
         const signed = () => {
           const v = from.number();
           return (v >>> 1) ^ -(v & 1);
@@ -453,6 +463,9 @@ export class Decoder {
       this.#models = this.#resources.resolve(raw);
       this.#drawing = raw;
     }
+    for (const at of companions)
+      if (this.#drawing[at] !== MODEL_CONFIG || this.#drawing[at + 38] !== 0xc19)
+        throw Error("Invalid companion drawing");
     const previous = this.#ghosts;
     this.#ghosts = this.#actors(from, previous);
     const known = this.#guests;
@@ -494,7 +507,7 @@ export class Decoder {
       guests: this.#guests,
       scene,
       movie: this.#movie,
-      ...(pose && { walk: { pose, pieces: this.#pieces, blockers } }),
+      ...(pose && { walk: { pose, scale, companions, pieces: this.#pieces, blockers } }),
       sound: extras.sound ?? [],
     };
   }

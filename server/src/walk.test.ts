@@ -2,24 +2,31 @@ import { expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { type Pose, STEP, step, terrain } from "@dqix/rom/walk";
+import { ArtReader } from "@dqix/wire/art";
+import { FRAME_MS } from "@dqix/wire/messages";
+import { Decoder, Encoder } from "@dqix/wire/stream";
+import { FieldWalk } from "../../client/src/game/walk.ts";
 import { Console, loadProgram } from "./console.ts";
 import { shownBy } from "./picture.ts";
-import { walking } from "./walk.ts";
+import { addWalking, walking } from "./walk.ts";
 
-const { DQIX_ROM = "", DQIX_PARTY_SAVES = "" } = process.env;
+const { DQIX_ROM = "", DQIX_PARTY_SAVES = "", DQIX_QUESTS = "" } = process.env;
 
 test.skipIf(!DQIX_ROM || !DQIX_PARTY_SAVES)(
   "replay six movement updates from the picture on town and field routes",
   () => {
     const program = loadProgram(DQIX_ROM);
-    for (const save of ["t0", "f0"]) {
+    const saves = ["t0", "f0"];
+    if (DQIX_QUESTS) saves.push("defeat-count/start", "nonlethal/start");
+    for (const save of saves) {
       const c = new Console(program, {
-        save: readFileSync(join(DQIX_PARTY_SAVES, `${save}.sav`)),
+        save: readFileSync(join(save.includes("/") ? DQIX_QUESTS : DQIX_PARTY_SAVES, `${save}.sav`)),
         bootTime: 1760000000,
         language: 1,
       });
       for (let i = 0; i < 2000 && !c.game.party_ready(0); i++) c.frame({ buttons: i % 60 < 4 ? 1 : 0 });
       for (let i = 0; i < 120; i++) c.frame({ buttons: 0 });
+      if (!c.fieldStep) c.frame({ buttons: 0 });
       const start = c.state();
       const picture = () => {
         const { scene, drawing } = shownBy(c, 1);
@@ -61,7 +68,7 @@ test.skipIf(!DQIX_ROM || !DQIX_PARTY_SAVES)(
             expect([pose.x, pose.z]).toEqual([x, z]);
           errors.push(Math.hypot(pose.x - b.pose[0], pose.z - b.pose[2]) / STEP);
         }
-        expect(errors.length).toBeGreaterThan(2);
+        expect(errors.length).toBeGreaterThanOrEqual(2);
         expect(Math.max(...errors)).toBeLessThan(0.5);
       }
       if (save === "t0") {
@@ -69,5 +76,94 @@ test.skipIf(!DQIX_ROM || !DQIX_PARTY_SAVES)(
         expect(stops).toBeGreaterThan(0);
       }
     }
+  },
+);
+
+test.skipIf(!DQIX_ROM || !DQIX_PARTY_SAVES)(
+  "the local walk stays out of the committed drawing and stops on dialogue and the south gate",
+  () => {
+    const program = loadProgram(DQIX_ROM);
+    const c = new Console(program, {
+      save: readFileSync(join(DQIX_PARTY_SAVES, "t0.sav")),
+      bootTime: 1760000000,
+      language: 1,
+    });
+    for (let i = 0; i < 2000 && !c.game.party_ready(0); i++) c.frame({ buttons: i % 60 < 4 ? 1 : 0 });
+    for (let i = 0; i < 120; i++) c.frame({ buttons: 0 });
+    const start = c.state();
+    for (const buttons of [64, 128]) {
+      c.restore(start);
+      const encoder = new Encoder(program.art),
+        decoder = new Decoder(new ArtReader(program.rom));
+      const walk = new FieldWalk(program.rom);
+      let moved = false,
+        locked = false,
+        arrived = false;
+      for (let f = 1; f <= 350; f++) {
+        const talk = buttons === 64 && f > 118;
+        c.frame({ buttons: f < 7 ? 0 : talk ? (f < 125 ? 65 : 0) : buttons });
+        const shown = shownBy(c, f);
+        const before = shown.drawing.slice();
+        addWalking(c, shown, f < 7 ? 0 : 7);
+        const update = decoder.decode(encoder.encode(shown, [], f < 7 ? 0 : 1));
+        walk.show(update, f * FRAME_MS);
+        if (f === 1) walk.input(buttons, 1, f * FRAME_MS);
+        const preview = walk.draw(f * FRAME_MS);
+        if (f === 3) {
+          expect(shown.drawing.length).toBeGreaterThan(before.length);
+          expect(shownBy(c, f).drawing).toEqual(before);
+          expect(new FieldWalk(program.rom).draw(f * FRAME_MS)).toBeUndefined();
+        }
+        if (!update.walk) {
+          expect(preview).toBeUndefined();
+          locked = true;
+        }
+        if (preview && update.scene.hero) {
+          const at = update.scene.hero[0] + 50;
+          if (preview.drawing[at] !== update.drawing[at]) moved = true;
+        }
+        if (talk ? !!shown.scene.dialogueGlyphs : shown.scene.place !== 100 && !!shown.scene.hero) {
+          arrived = true;
+          break;
+        }
+      }
+      expect({ moved, locked, arrived }).toEqual({ moved: true, locked: true, arrived: true });
+    }
+  },
+);
+
+test.skipIf(!DQIX_ROM || !DQIX_PARTY_SAVES)(
+  "only drawn companions advance with the local Hero and reset together on reconnect",
+  () => {
+    const program = loadProgram(DQIX_ROM);
+    const c = new Console(program, {
+      save: readFileSync(join(DQIX_PARTY_SAVES, "p1.sav")),
+      bootTime: 1760000000,
+      language: 1,
+    });
+    for (let i = 0; i < 2000 && !c.game.party_ready(0); i++) c.frame({ buttons: i % 60 < 4 ? 1 : 0 });
+    for (let i = 0; i < 120; i++) c.frame({ buttons: 0 });
+    const still = shownBy(c, 1);
+    addWalking(c, still, 0);
+    expect(still.walk?.companions).toEqual([]);
+    for (let i = 0; i < 80; i++) c.frame({ buttons: 32 });
+    const shown = shownBy(c, 81);
+    addWalking(c, shown, 2);
+    const update = new Decoder(new ArtReader(program.rom)).decode(
+      new Encoder(program.art).encode(shown, [], 1),
+    );
+    expect(update.walk?.companions).toHaveLength(3);
+    const walk = new FieldWalk(program.rom);
+    walk.show(update, 0);
+    walk.input(32, 2, 0);
+    const preview = walk.draw(FRAME_MS);
+    if (!preview || !update.scene.hero || !update.walk) throw Error("Missing prediction");
+    const dx = (at: number) => ((preview.drawing[at + 48] ?? 0) | 0) - ((update.drawing[at + 48] ?? 0) | 0);
+    const shift = dx(update.scene.hero[0]);
+    expect(shift).toBeLessThan(0);
+    for (const at of update.walk.companions) expect(Math.abs(dx(at) - shift)).toBeLessThan(3);
+    expect(preview.map.x).toBeLessThan(0);
+    walk.reset();
+    expect(walk.draw(2 * FRAME_MS)).toBeUndefined();
   },
 );

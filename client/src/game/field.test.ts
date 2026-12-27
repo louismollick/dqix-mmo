@@ -1,0 +1,46 @@
+import { expect, test } from "bun:test";
+import { MODEL_CONFIG, NPC_PIECE } from "@dqix/wire/commands";
+import type { Update } from "@dqix/wire/stream";
+import { fieldPicture } from "./field.ts";
+
+function body(x: number) {
+  const d = new Uint32Array(51);
+  d[0] = MODEL_CONFIG;
+  d[17] = d[21] = d[25] = 4096;
+  d[38] = 0xc19;
+  d[48] = x;
+  return d;
+}
+
+function picture(x: number, name: string): Update {
+  const models = new Map<number, never>();
+  return {
+    frame: 1,
+    input: 0,
+    models,
+    textures: [],
+    ghosts: [{ drawing: body(x), models, textures: [] }],
+    guests: [],
+    memory: [],
+    drawing: Uint32Array.of(...body(0), ...body(x), NPC_PIECE, 1, 0, 0, 0, 0, 0, 0),
+    scene: { place: 1, map: "", overlays: [], hero: [0, 51], ghosts: [name] },
+    movie: null,
+    sound: [],
+  };
+}
+
+test("only matching moving actors blend, in the same camera as the predicted Hero", () => {
+  const current = picture(4000, "visitor");
+  const point = { x: 0, y: 0, z: 0 };
+  const draw = (previous?: Update) => fieldPicture(current, previous, 0, point, { ...point, x: 300 }, 0, []);
+  const middle = draw(picture(3600, "visitor"));
+  expect(middle.drawing[48]).toBe(300);
+  expect(middle.drawing[51 + 48]).toBe(3800);
+  expect(middle.ghosts[0]?.drawing[48]).toBe(3800);
+  expect(middle.ghosts[0]?.drawing[26]).toBe(-300 >>> 0);
+  expect(draw().drawing[51 + 48]).toBe(4000);
+  expect(draw(picture(3600, "new")).ghosts[0]?.drawing[48]).toBe(4000);
+  expect(draw(picture(0, "visitor")).drawing[51 + 48]).toBe(4000);
+  expect(current.drawing[48]).toBe(0);
+  expect(current.ghosts[0]?.drawing[48]).toBe(4000);
+});

@@ -651,10 +651,10 @@ export class Console {
     this.view.setUint32(this.game.gInput.value + 36, value, true);
   }
 
-  /** Runs the game until it waits for the next frame. */
   // Field simulation and publishing the resulting drawing alternate.
   fieldStep = false;
 
+  /** Runs the game until it waits for the next frame. */
   frame(input: Input, advanceDialogue = false) {
     const drawing = this.view.getUint32(this.game.gDrawnCount.value, true);
     const at = this.game.gInput.value;
