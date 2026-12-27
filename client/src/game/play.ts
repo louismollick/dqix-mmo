@@ -1,13 +1,14 @@
 /** Starts a game on a canvas of the page. */
 import { startSound } from "@dqix/sound/output";
 import worklet from "@dqix/sound/worklet?worker&url";
-import type { CreateHero, Opening } from "@dqix/wire/messages";
+import type { CreateHero, DialogueAction, Opening } from "@dqix/wire/messages";
 import type { SocialAction } from "@dqix/wire/social";
 import { motion } from "./motion.ts";
 import type { FromPage, ToPage } from "./worker.ts";
 
 // Only a submitted action survives replacement of the connection worker.
 // A fresh game picture proves the server already advanced past creation.
+const answers = new Map<string, DialogueAction[]>();
 const pending = new Map<string, CreateHero>();
 
 export function play(
@@ -19,8 +20,15 @@ export function play(
 ) {
   const worker = new Worker(new URL("./worker.ts", import.meta.url), { type: "module" });
   const tell = (message: FromPage, transfer: Transferable[] = []) => worker.postMessage(message, transfer);
-  worker.onmessage = ({ data }: MessageEvent<ToPage | { type: "pending"; action: CreateHero | null }>) => {
-    if (data.type === "pending") {
+  worker.onmessage = ({
+    data,
+  }: MessageEvent<
+    ToPage | { type: "pending"; action: CreateHero | null } | { type: "answers"; actions: DialogueAction[] }
+  >) => {
+    if (data.type === "answers") {
+      if (data.actions.length) answers.set(address, data.actions);
+      else answers.delete(address);
+    } else if (data.type === "pending") {
       if (data.action) pending.set(address, data.action);
       else pending.delete(address);
     } else onMessage(data);
@@ -39,6 +47,7 @@ export function play(
       translation,
       sound: port1,
       pending: pending.get(address),
+      answers: answers.get(address) ?? [],
       isPhone,
     },
     [surface, port1],

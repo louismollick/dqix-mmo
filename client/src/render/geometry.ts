@@ -117,8 +117,10 @@ export class Geometry {
   private depth = 0;
   private viewport: [number, number, number, number] = [0, 0, 256, 192];
   private isViewportNew = true;
-  run({ drawing, models }: Drawing): Polygons {
+  hasPageMarker = false;
+  run({ drawing, models }: Drawing, localText = false, turning = false): Polygons {
     this.polygons.clear();
+    this.hasPageMarker = false;
     this.isViewportNew = true;
     for (let i = 0; i < drawing.length; ) {
       const word = drawing[i] ?? 0;
@@ -127,7 +129,20 @@ export class Geometry {
         if (!model) throw Error("Missing MODEL resources");
         this.resources = model.resources;
         this.player.draw(model.record, this.drawPart);
-      } else this.entry(word, drawing, i);
+      } else {
+        const line = localText && word === GLYPH && (drawing[i + 2] ?? 0) >= 126;
+        // The only non-text part of the window replaced on advance is
+        // its blinking, white "next page" triangle.
+        const marker =
+          localText &&
+          word === TRIANGLE &&
+          drawing[i + 1] === 0x3e1f00c0 &&
+          drawing[i + 2] === 0x7fff &&
+          drawing[i + 6] === 0xfffff000 &&
+          drawing[i + 9] === 4096;
+        if (marker) this.hasPageMarker = true;
+        if (!line && !(marker && turning)) this.entry(word, drawing, i);
+      }
       i += 1 + (word >>> 8);
     }
     this.resources = undefined;

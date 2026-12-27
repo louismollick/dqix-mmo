@@ -6,7 +6,14 @@ import { Rom } from "@dqix/rom/rom";
 import { type Tables, treasureTables } from "@dqix/rom/treasure";
 import { feed } from "@dqix/sound/feed";
 import { ArtReader } from "@dqix/wire/art";
-import type { ActionReply, ClientMessage, CreateHero, CreationScreen, Opening } from "@dqix/wire/messages";
+import type {
+  ActionReply,
+  ClientMessage,
+  CreateHero,
+  CreationScreen,
+  DialogueAction,
+  Opening,
+} from "@dqix/wire/messages";
 import type { SocialAction, SocialEvent } from "@dqix/wire/social";
 import { Decoder, type Update } from "@dqix/wire/stream";
 import type { PartyVitals } from "@dqix/wire/vitals";
@@ -18,6 +25,7 @@ import { portrait } from "../render/portrait.ts";
 import { Renderer } from "../render/renderer.ts";
 import { loadFonts } from "../render/typefaces.ts";
 import { Creator } from "./creation.ts";
+import { DialoguePlayer } from "./dialogue.ts";
 import { Clock, DrawRate } from "./draw-rate.ts";
 import { FieldMenu, panelTap } from "./menu.ts";
 import { treasureLine } from "./treasure.ts";
@@ -40,6 +48,7 @@ export type FromPage =
       sound: MessagePort;
       isPhone: boolean;
       pending: CreateHero | undefined;
+      answers: DialogueAction[];
     }
   | { type: "display"; classic: boolean; touch: boolean; saver: boolean }
   | { type: "size"; width: number; height: number }
@@ -64,6 +73,7 @@ export type ToPage =
       type: "layout";
       layout: string;
       creating?: boolean;
+      dialogue?: boolean;
       guestCard: boolean;
       skip: Opening | undefined;
       party: PartyVitals | null;
@@ -75,7 +85,12 @@ export type ToPage =
   | { type: "feel"; answer: number; wait: number; work: number; pictures: number; kilobytes: number };
 
 const page = globalThis as unknown as {
-  postMessage(message: ToPage | { type: "pending"; action: CreateHero | null }): void;
+  postMessage(
+    message:
+      | ToPage
+      | { type: "pending"; action: CreateHero | null }
+      | { type: "answers"; actions: DialogueAction[] },
+  ): void;
   onmessage: unknown;
 };
 
@@ -124,6 +139,7 @@ class Game {
   readonly #play: ReturnType<typeof feed>;
   readonly #clock = new Clock();
   readonly #turn: FieldTurn;
+  readonly #dialogue: DialoguePlayer;
   readonly #menu = new FieldMenu();
   #creator: Creator | undefined;
   #showingMenuPreview = false;
@@ -146,7 +162,7 @@ class Game {
   #feel = { answer: 0, work: 0, pictures: 0, bytes: 0, since: 0 };
 
   constructor(
-    { canvas, address, sound, isPhone, pending }: Start,
+    { canvas, address, sound, isPhone, pending, answers }: Start,
     rom: Rom,
     fonts: GameFont[],
     labels?: Dictionary,
@@ -157,6 +173,16 @@ class Game {
     this.#decoder = new Decoder(art);
     this.#turn = new FieldTurn();
     this.#play = feed(rom, sound);
+    const font = fonts[1];
+    if (!font) throw Error("Missing message font");
+    this.#dialogue = new DialoguePlayer(
+      rom.file("data/pack_lv5/fi_me.bin"),
+      font,
+      answers,
+      (actions) => page.postMessage({ type: "answers", actions }),
+      (action) => this.send(action),
+      this.#play,
+    );
     this.#socket = new WebSocket(address);
     this.#socket.binaryType = "arraybuffer";
     this.#socket.onopen = () => this.send({ type: "online" });
@@ -217,7 +243,7 @@ class Game {
         return;
       }
       if (event.type === "actionReply") {
-        if (pending?.id !== event.id) return;
+        if (this.#dialogue.reply(event) || pending?.id !== event.id) return;
         page.postMessage({ type: "pending", action: null });
         pending = undefined;
         if (event.reason === "stale") this.#socket.close(4000, "Creation state changed");
@@ -268,6 +294,16 @@ class Game {
 
   input(buttons: number, point?: { x: number; y: number }) {
     if (this.#creator) return this.#creator.input(buttons, point && this.#renderer.pen(point));
+    const now = performance.now();
+    if (this.#dialogue.input(buttons, point && this.#renderer.pen(point), now)) {
+      if (this.#pressed) this.#submit(0);
+      if (this.#dialogue.tick(now)) {
+        this.#renderer.speech = this.#dialogue.speech;
+        this.#renderer.draw();
+        this.#read();
+      }
+      return;
+    }
     if (this.#menu.defer(buttons, point)) {
       if (this.#pressed) this.#submit(0);
       return;
@@ -337,6 +373,9 @@ class Game {
       latest = update;
       memory.now++;
       for (const { address, data, paint } of update.memory) memory.write(address, data, paint);
+      this.#dialogue.show(update.scene.dialogue, update.frame, now);
+      this.#dialogue.tick(now);
+      this.#renderer.speech = this.#dialogue.speech;
       this.#renderer.show(update);
       const turn = this.#turn.show(update, now);
       if (turn) this.#renderer.previewTurn(turn);
@@ -356,9 +395,14 @@ class Game {
       this.#free = update.scene.hero ? this.#free + 1 : 0;
       this.#skip = update.scene.skip;
       this.#party = update.scene.vitals ?? null;
-      this.#play(update.sound);
+      this.#play(this.#dialogue.sound(update.sound));
       this.#answered(update.input);
       this.#feel.pictures++;
+    }
+    if (!latest && this.#dialogue.tick(now)) {
+      this.#renderer.speech = this.#dialogue.speech;
+      this.#renderer.draw();
+      this.#read();
     }
     const menu = this.#menu.preview(now);
     if (!latest && !menu && this.#showingMenuPreview) this.#renderer.draw();
@@ -408,15 +452,16 @@ class Game {
         this.#plates = positions;
         page.postMessage({ type: "social", event: { type: "plates", plates } });
       }
-      const lines = this.#renderer.readerText();
-      if (lines.length || this.#reader !== "[]") {
-        const key = JSON.stringify(lines);
-        if (key !== this.#reader) {
-          this.#reader = key;
-          page.postMessage({ type: "reader", lines });
-        }
-      }
-      const message = { type: "layout", layout, guestCard, skip: this.#skip, party, windows } as const;
+      this.#read();
+      const message = {
+        type: "layout",
+        layout,
+        guestCard,
+        dialogue: !!this.#dialogue.speech,
+        skip: this.#skip,
+        party,
+        windows,
+      } as const;
       const key = JSON.stringify(message);
       if (this.#layout !== key || this.#map !== map) {
         this.#layout = key;
@@ -427,6 +472,17 @@ class Game {
     this.#feel.work += performance.now() - start;
     this.#tell(now);
   };
+
+  #read() {
+    const lines = this.#renderer.readerText();
+    if (lines.length || this.#reader !== "[]") {
+      const key = JSON.stringify(lines);
+      if (key !== this.#reader) {
+        this.#reader = key;
+        page.postMessage({ type: "reader", lines });
+      }
+    }
+  }
 
   #answered(input: number) {
     for (const [number, sent] of this.#unanswered) {

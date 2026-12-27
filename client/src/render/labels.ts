@@ -48,7 +48,7 @@ export function localize(
   // have a different number of rows and still share its original fade.
   // The prompt shares its layer with the choice list and sometimes a nameplate.
   const speech = sorted.filter((l) => l.font === 1 && l.y >= 126);
-  const boxed = speech[0]?.y === 126 && speech[0].x <= 16;
+  const boxed = !!speech[0] && speech[0].y <= 127 && speech[0].x <= 17;
   const body = boxed ? speech : sorted;
   const source = body[0];
   if (
