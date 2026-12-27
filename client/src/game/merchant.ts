@@ -386,15 +386,16 @@ export class Shop {
         drawText(linesOf(say(this.#return, 0, 1, 0, members)[0] ?? "", this.#speech));
     } else if (listPage === "stock" || page === "recipient" || page === "wear") {
       const rowItem = this.#offer?.row && this.#prompt ? this.#offer.row : selection;
+      const wearer = page === "wear" && !this.#prompt ? members[row("wear")] : undefined;
       if (rowItem && hero) {
         info = description(
           other,
           d,
           rowItem.item,
-          rowItem.slot ? hero : undefined,
-          undefined,
+          rowItem.slot ? (wearer ?? hero) : undefined,
+          rowItem.choices.find((c) => c.member === wearer?.id),
           rowItem.vocations,
-          "shop",
+          wearer ? undefined : "shop",
         );
         if (!this.#prompt && listPage === "stock") {
           const { index, start } = chooseRow("stock", shop.stock.length, 6, 8, 19, 240, 14, (i) => {
@@ -437,7 +438,19 @@ export class Shop {
           label(17),
         );
         if (page === "recipient") drawText(linesOf(say(21, 0, 1, 0, members)[0] ?? "", this.#speech));
-        else if (selection) this.comparison(p, members, selection);
+        else if (selection && wearer) {
+          p.window(8, 16, 136, 160);
+          slots.forEach((slot, i) => {
+            const item =
+              slot === selection.slot && this.#equip.includes(wearer.id)
+                ? selection.item
+                : wearer.equipment.find((e) => e.slot === slot)?.item;
+            const y = 28 + i * 18;
+            p.icon("data/ani/spr_eq.pac", 22, y + 4, 0.8, 7 + i);
+            p.text(32, y, item ? d.item(item) : label(18), 106);
+          });
+          this.gearComparison(p, [wearer], selection);
+        }
       }
     } else {
       const isGear = listPage === "gear" || page === "categories";
@@ -594,35 +607,39 @@ export class Shop {
     const index = [0, 0, 3, 1, 6, 4, 7, 8, 9, 10, 11][comparison] ?? 1;
     const stat = (n: number) => (index === 3 || index === 4 ? n.toFixed(1) + label(46) : String(n));
     const key = gearStats[index] ?? "defence";
-    p.window(8, 120, 152, Math.max(40, 20 + members.length * 12));
-    p.text(
-      55,
-      123,
-      label(comparison === 1 ? 10 : comparison === 3 ? 11 : comparison === 2 ? 35 : 32 + comparison),
-      99,
+    const heading = label(
+      comparison === 1 ? 10 : comparison === 3 ? 11 : comparison === 2 ? 35 : 32 + comparison,
     );
-    p.rect(10, 136, 148, 1, 0x353535);
+    const wear = this.#page === "wear";
+    if (wear) {
+      p.window(144, 105, 112, 54);
+      p.text(151, 109, this.data.item(stock.item), 98);
+      p.rect(146, 122, 108, 1, 0x353535);
+      p.text(161, 125, heading, 90);
+    } else {
+      p.window(8, 120, 152, Math.max(40, 20 + members.length * 12));
+      p.text(55, 123, heading, 99);
+      p.rect(10, 136, 148, 1, 0x353535);
+    }
+    const x = wear ? 171 : 75;
     members.forEach((m, i) => {
       const y = 139 + 12 * i,
         choice = stock.choices.find((c) => c.member === m.id);
-      p.text(16, y, m.name, 50);
-      if (
-        (this.#page === "wear" && this.#equip.includes(m.id)) ||
-        m.equipment.some((e) => e.item === stock.item)
-      )
-        p.text(75, y, label(32), 79);
+      if (!wear) p.text(16, y, m.name, 50);
+      if ((wear && this.#equip.includes(m.id)) || m.equipment.some((e) => e.item === stock.item))
+        p.text(x, y, label(32), 79);
       else if (choice?.preview) {
-        p.number(95, y, stat(m.total[key]));
-        p.text(99, y, label(13));
+        p.number(x + 20, y, stat(m.total[key]));
+        p.text(x + 24, y, label(13));
         const value = choice.preview[key];
         p.text(
-          119,
+          x + 44,
           y,
           stat(value),
           32,
           value > m.total[key] ? 0x143e1d : value < m.total[key] ? 0x10143e : undefined,
         );
-      } else p.text(75, y, label(12), 79);
+      } else p.text(x, y, label(12), 79);
     });
   }
 }
