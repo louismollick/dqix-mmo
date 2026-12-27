@@ -186,7 +186,7 @@ test("walk, open and close the menu, fight and return to the field", async () =>
   expect(p.errors).toEqual([]);
 });
 
-test("save, reconnect and recover an open menu after a server crash", async () => {
+test("save and return to the field after a reload and a crash with a menu open", async () => {
   const p = await Player.open(browser, "recover");
   const { page } = p;
   const { id, code } = server.account("t0");
@@ -214,35 +214,54 @@ test("save, reconnect and recover an open menu after a server crash", async () =
   expect(Buffer.from(saved.subarray(0, SLOT)).equals(initial.subarray(0, SLOT))).toBe(true);
   expect(Buffer.from(saved).equals(initial)).toBe(false);
 
-  // The download can only resume in a field. The online checkpoint must reopen the menu.
-  await p.press("x");
+  // The browser drops its selection on disconnect. The server closes
+  // the hidden menu on resume, including when restoring from the journal.
   const menu = page.locator("[data-touch-layout=menu]");
-  await menu.waitFor();
+  const field = page.locator("[data-touch-layout=field]");
+  const openMenu = async () => {
+    await p.press("x");
+    await menu.waitFor();
+    await p.until(
+      "committed open",
+      async () =>
+        !!server.db.query("SELECT 1 FROM receipts WHERE hero=? AND portable=0 AND reason IS NULL").get(hero),
+      10,
+    );
+  };
+  await openMenu();
   await page.reload();
   const pick = page.locator("input[type=file]");
-  await menu.or(pick).waitFor({ state: "attached" });
+  await field.or(pick).waitFor({ state: "attached" });
   if (await pick.count()) await pick.setInputFiles(DQIX_ROM);
-  await menu.waitFor();
+  await field.waitFor();
+  await p.until("restored position", async () => (await p.inField()) && (await p.place()) === spot, 15);
   await p.shot("reload");
+  await p.until(
+    "saved after closing",
+    async () => !!server.db.query("SELECT 1 FROM receipts WHERE hero=? AND portable=1").get(hero),
+    10,
+  );
+  await openMenu();
   await server.crash();
   const offline = page.getByText("Reconnecting…");
   await offline.waitFor();
   await server.start();
   await offline.waitFor({ state: "hidden" });
-  await menu.waitFor();
-  await p.shot("restart");
-  await p.press("b");
   await p.until(
     "control after restart",
     async () => (await p.layout()) === "field" && (await p.inField()),
     15,
   );
+  await p.shot("restart");
   expect((await p.place()) === spot).toBe(true);
   await page.getByRole("button", { name: "Heroes", exact: true }).click();
   const download = page.waitForEvent("download");
   await page.getByRole("button", { name: "Download", exact: true }).click();
   const file = readFileSync(await (await download).path());
-  expect(file.equals(saved)).toBe(true);
+  const latest = save();
+  if (!latest) throw new Error("Missing resumed save");
+  expect(file.equals(latest)).toBe(true);
+  expect(summarize(file)).toEqual(summarize(saved));
   // A separate account has no online snapshot. It must reach the same spot from the file alone.
   const copy = await Player.open(browser, "download");
   await copy.signIn(server.url, server.accounts.provision(file).code);
