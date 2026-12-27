@@ -91,7 +91,7 @@ test("create a named Hero and win the first battle with a story companion", asyn
   }
   await skipScene();
   await p.until("first battle", () => p.inBattle(), 30);
-  if (E2E_BROWSER === "chromium") await p.confirmUntil(async () => submitted, 30);
+  await p.confirmUntil(async () => submitted, 30);
   await p.shot("first-battle");
   await p.confirmUntil(() => skip.isVisible(), 90);
   await skipScene();
@@ -101,89 +101,83 @@ test("create a named Hero and win the first battle with a story companion", asyn
 });
 
 for (const crash of ["before", "after"] as const)
-  test.skipIf(E2E_BROWSER !== "chromium")(
-    `reconnect after a crash ${crash} committing creation`,
-    async () => {
-      const account = server.account();
-      const p = await Player.open(browser, "create-reconnect", { hasTouch: true });
-      const { page } = p;
-      await p.signIn(server.url, account.code);
-      const sent: string[] = [];
-      page.on("websocket", (socket) =>
-        socket.on("framesent", ({ payload }) => {
-          if (typeof payload === "string") {
-            const message = JSON.parse(payload);
-            if (message.type === "createHero") sent.push(message.id);
-          }
-        }),
-      );
-      const worker = page.waitForEvent("worker");
-      await page.getByRole("button", { name: "New Hero" }).click();
-      await p.until("character creation", async () => (await p.layout()) === "pages", 30);
-      for (let i = 0; i < 8; i++) await p.press("a", 50);
-      await page.touchscreen.tap(1178, 475);
-      await page.waitForTimeout(100);
-      // Drop the request or suppress its reply. The next worker has a clean socket.
-      await (await worker).evaluate((when) => {
-        const send = WebSocket.prototype.send;
-        WebSocket.prototype.send = function (data) {
-          if (typeof data === "string" && JSON.parse(data).type === "createHero") {
-            this.onmessage = null;
-            if (when === "before") return;
-          }
-          send.call(this, data);
-        };
-      }, crash);
-      await p.press("a", 100);
-      const committed = async () => !!server.accounts.list(account.id)[0]?.summary;
-      if (crash === "after") await p.until("creation commit", committed, 10);
-      await server.crash();
-      await page.getByText("Reconnecting…").waitFor();
-      expect(await committed()).toBe(crash === "after");
-      await server.start();
-      await p.until("recovered Hero", committed, 20);
-      await p.until(
-        "resumed story",
-        async () => !!server.db.query("SELECT 1 FROM games WHERE frame>60").get(),
-        20,
-      );
-      expect(sent).toHaveLength(1);
-      expect(server.db.query("SELECT id FROM creations").all()).toEqual([{ id: sent[0] }]);
-      expect(p.errors).toEqual([]);
-    },
-  );
-
-test.skipIf(E2E_BROWSER !== "chromium")(
-  "stale creation reloads the scene and Back leaves the first page",
-  async () => {
+  test(`reconnect after a crash ${crash} committing creation`, async () => {
     const account = server.account();
-    const p = await Player.open(browser, "stale-creation");
+    const p = await Player.open(browser, "create-reconnect", { hasTouch: true });
     const { page } = p;
     await p.signIn(server.url, account.code);
-    const sockets = gameSockets(p);
+    const sent: string[] = [];
+    page.on("websocket", (socket) =>
+      socket.on("framesent", ({ payload }) => {
+        if (typeof payload === "string") {
+          const message = JSON.parse(payload);
+          if (message.type === "createHero") sent.push(message.id);
+        }
+      }),
+    );
     const worker = page.waitForEvent("worker");
     await page.getByRole("button", { name: "New Hero" }).click();
     await p.until("character creation", async () => (await p.layout()) === "pages", 30);
     for (let i = 0; i < 8; i++) await p.press("a", 50);
-    await page.mouse.click(1178, 475);
-    await (await worker).evaluate(() => {
+    await page.touchscreen.tap(1178, 475);
+    await page.waitForTimeout(100);
+    // Drop the request or suppress its reply. The next worker has a clean socket.
+    await (await worker).evaluate((when) => {
       const send = WebSocket.prototype.send;
       WebSocket.prototype.send = function (data) {
-        if (typeof data === "string" && JSON.parse(data).type === "createHero")
-          data = JSON.stringify({ ...JSON.parse(data), revision: "0".repeat(36) });
+        if (typeof data === "string" && JSON.parse(data).type === "createHero") {
+          this.onmessage = null;
+          if (when === "before") return;
+        }
         send.call(this, data);
       };
-    });
+    }, crash);
     await p.press("a", 100);
+    const committed = async () => !!server.accounts.list(account.id)[0]?.summary;
+    if (crash === "after") await p.until("creation commit", committed, 10);
+    await server.crash();
     await page.getByText("Reconnecting…").waitFor();
-    await page.getByText("Reconnecting…").waitFor({ state: "hidden" });
-    expect(sockets).toHaveLength(2);
-    await p.press("b");
-    await page.getByText("Adventure log").waitFor();
-    expect(server.db.query("SELECT * FROM creations").get()).toBeNull();
+    expect(await committed()).toBe(crash === "after");
+    await server.start();
+    await p.until("recovered Hero", committed, 20);
+    await p.until(
+      "resumed story",
+      async () => !!server.db.query("SELECT 1 FROM games WHERE frame>60").get(),
+      20,
+    );
+    expect(sent).toHaveLength(1);
+    expect(server.db.query("SELECT id FROM creations").all()).toEqual([{ id: sent[0] }]);
     expect(p.errors).toEqual([]);
-  },
-);
+  });
+
+test("stale creation reloads the scene and Back leaves the first page", async () => {
+  const account = server.account();
+  const p = await Player.open(browser, "stale-creation");
+  const { page } = p;
+  await p.signIn(server.url, account.code);
+  const sockets = gameSockets(p);
+  const worker = page.waitForEvent("worker");
+  await page.getByRole("button", { name: "New Hero" }).click();
+  await p.until("character creation", async () => (await p.layout()) === "pages", 30);
+  for (let i = 0; i < 8; i++) await p.press("a", 50);
+  await page.mouse.click(1178, 475);
+  await (await worker).evaluate(() => {
+    const send = WebSocket.prototype.send;
+    WebSocket.prototype.send = function (data) {
+      if (typeof data === "string" && JSON.parse(data).type === "createHero")
+        data = JSON.stringify({ ...JSON.parse(data), revision: "0".repeat(36) });
+      send.call(this, data);
+    };
+  });
+  await p.press("a", 100);
+  await page.getByText("Reconnecting…").waitFor();
+  await page.getByText("Reconnecting…").waitFor({ state: "hidden" });
+  expect(sockets).toHaveLength(2);
+  await p.press("b");
+  await page.getByText("Adventure log").waitFor();
+  expect(server.db.query("SELECT * FROM creations").get()).toBeNull();
+  expect(p.errors).toEqual([]);
+});
 
 test("walk, open and close the menu, fight and return to the field", async () => {
   const p = await Player.open(browser, "solo");
@@ -352,11 +346,17 @@ function breakPicture() {
   };
 }
 
-test.skipIf(E2E_BROWSER !== "chromium")("two broken first pictures stop automatic retries", async () => {
+test("two broken first pictures stop automatic retries", async () => {
   const p = await Player.open(browser, "unreadable");
   await p.signIn(server.url, server.account("f0").code);
   const sockets = gameSockets(p);
-  p.page.on("worker", (worker) => worker.evaluate(breakPicture));
+  // The WebKit worker can send its first message before Playwright reports it.
+  if (E2E_BROWSER === "webkit") {
+    await p.page.route("**/assets/worker-*.js", async (route) => {
+      const response = await route.fetch();
+      await route.fulfill({ response, body: `(${breakPicture})();\n${await response.text()}` });
+    });
+  } else p.page.on("worker", (worker) => worker.evaluate(breakPicture));
   await p.page.getByRole("button", { name: "Play", exact: true }).click();
   await p.page.getByText("Couldn’t read the game picture. Refresh the page to retry.").waitFor();
   expect(sockets).toHaveLength(2);
@@ -379,57 +379,53 @@ for (const [label, journey] of [
   test(label, async () => {
     const a = await Player.open(browser, `${journey.name}-host`);
     const b = await Player.open(browser, `${journey.name}-guest`);
-    // Chromium reports sockets opened inside the dedicated game worker.
-    const sockets = journey === chat && E2E_BROWSER === "chromium" ? [a, b].map(gameSockets) : [];
+    const sockets = journey === chat ? [a, b].map(gameSockets) : [];
     await journey(server, a, b);
     for (const connections of sockets) expect(connections).toHaveLength(1);
     expect([...a.errors, ...b.errors]).toEqual([]);
   });
 
-test.skipIf(E2E_BROWSER !== "chromium")(
-  "a broken display packet reconnects only the affected player with a full picture",
-  async () => {
-    const p = await Player.open(browser, "reconnect");
-    const other = await Player.open(browser, "reconnect-peer", {
-      hasTouch: true,
-      isMobile: true,
-      viewport: { width: 844, height: 390 },
-    });
-    const connections = gameSockets(p);
-    const peerConnections = gameSockets(other);
-    const { guestCard, hostCard } = await meet(server, p, other);
-    const together = async () => (await guestCard.isVisible()) && (await hostCard.isVisible());
-    await Promise.all(
-      [p, other].map((player) =>
-        player.page.waitForFunction(() =>
-          Object.keys(localStorage).some(
-            (key) => key.startsWith("portrait:") && localStorage.getItem(key)?.startsWith("data:image/jpeg"),
-          ),
+test("a broken display packet reconnects only the affected player with a full picture", async () => {
+  const p = await Player.open(browser, "reconnect");
+  const other = await Player.open(browser, "reconnect-peer", {
+    hasTouch: true,
+    isMobile: true,
+    viewport: { width: 844, height: 390 },
+  });
+  const connections = gameSockets(p);
+  const peerConnections = gameSockets(other);
+  const { guestCard, hostCard } = await meet(server, p, other);
+  const together = async () => (await guestCard.isVisible()) && (await hostCard.isVisible());
+  await Promise.all(
+    [p, other].map((player) =>
+      player.page.waitForFunction(() =>
+        Object.keys(localStorage).some(
+          (key) => key.startsWith("portrait:") && localStorage.getItem(key)?.startsWith("data:image/jpeg"),
         ),
       ),
-    );
-    await p.hold(360, "r");
-    const worker = p.page.workers().find((w) => w.url().includes("/assets/worker-"));
-    if (!worker) throw new Error("Missing game worker");
-    await worker.evaluate(breakPicture);
-    await p.until(
-      "fresh picture",
-      async () => connections.length > 1 && (await p.inField()) && (await together()),
-      20,
-    );
-    await p.until(
-      "menu after reconnect",
-      async () => (await p.layout()) === "menu",
-      10,
-      () => p.press("x"),
-    );
-    await p.press("b");
-    await p.until("both nameplates after return", together, 15);
-    expect(connections).toHaveLength(2);
-    expect(peerConnections).toHaveLength(1);
-    expect([...p.errors, ...other.errors]).toEqual([]);
-  },
-);
+    ),
+  );
+  await p.hold(360, "r");
+  const worker = p.page.workers().find((w) => w.url().includes("/assets/worker-"));
+  if (!worker) throw new Error("Missing game worker");
+  await worker.evaluate(breakPicture);
+  await p.until(
+    "fresh picture",
+    async () => connections.length > 1 && (await p.inField()) && (await together()),
+    20,
+  );
+  await p.until(
+    "menu after reconnect",
+    async () => (await p.layout()) === "menu",
+    10,
+    () => p.press("x"),
+  );
+  await p.press("b");
+  await p.until("both nameplates after return", together, 15);
+  expect(connections).toHaveLength(2);
+  expect(peerConnections).toHaveLength(1);
+  expect([...p.errors, ...other.errors]).toEqual([]);
+});
 
 test("use phone controls and rotate with a menu open", async () => {
   const p = await Player.open(browser, "mobile", {
@@ -438,7 +434,23 @@ test("use phone controls and rotate with a menu open", async () => {
     viewport: { width: 844, height: 390 },
   });
   const { page } = p;
+  await page.addInitScript(() => {
+    window.AudioContext = class extends AudioContext {
+      constructor(options?: AudioContextOptions) {
+        super(options);
+        Object.assign(window, { gameAudio: this });
+      }
+    };
+  });
   await p.signIn(server.url, server.account("f0").code);
+  let right = false;
+  page.on("websocket", (socket) =>
+    socket.on("framesent", ({ payload }) => {
+      if (typeof payload !== "string") return;
+      const m = JSON.parse(payload);
+      if (m.type === "input" && m.buttons & 16) right = true;
+    }),
+  );
   await page.getByRole("button", { name: "Play", exact: true }).tap();
   const tap = (key: string) => page.locator(`[data-button=${key}]`).tap({ timeout: 5000 });
   await p.until(
@@ -455,8 +467,41 @@ test("use phone controls and rotate with a menu open", async () => {
   await page.mouse.down();
   await page.mouse.move(55, 300, { steps: 5 });
   await page.waitForTimeout(700);
+  // A phone can leave without pointerup or pointercancel. The old finger
+  // must not move the stick again after the page becomes visible.
+  // Headless browsers do not suspend sound on a simulated app switch.
+  const playing = () => (window as Window & { gameAudio?: AudioContext }).gameAudio?.state === "running";
+  await page.waitForFunction(playing);
+  await page.evaluate(async () => {
+    const audio = (window as Window & { gameAudio?: AudioContext }).gameAudio;
+    for (const hidden of [true, false]) {
+      if (hidden) await audio?.suspend();
+      Object.defineProperty(document, "hidden", { configurable: true, value: hidden });
+      document.dispatchEvent(new Event("visibilitychange", { bubbles: true }));
+    }
+    Reflect.deleteProperty(document, "hidden");
+  });
+  await page.waitForFunction(playing, undefined, { timeout: 3000 });
+  await page.mouse.move(150, 300);
+  await page.locator(".stick-rest").waitFor({ timeout: 2000 });
   await page.mouse.up();
   await p.until("movement from the stick", async () => (await p.place()) !== start, 5);
+  expect(right).toBe(false);
+  // A short flick can move and release between two animation frames.
+  await page.mouse.move(105, 300);
+  await page.mouse.down();
+  await page.evaluate(() => {
+    window.addEventListener(
+      "pointermove",
+      (e) => {
+        e.target?.dispatchEvent(new PointerEvent("pointerup", { bubbles: true, pointerId: e.pointerId }));
+      },
+      { once: true },
+    );
+  });
+  await page.mouse.move(145, 300);
+  await page.mouse.up();
+  await p.until("short stick flick", async () => right, 2);
   await p.shot("field");
   await tap("x");
   await page.locator("[data-touch-layout=menu]").waitFor();
