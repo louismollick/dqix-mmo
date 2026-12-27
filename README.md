@@ -101,7 +101,7 @@ The driver uses the server's action handlers and Visit transaction with an in-me
 
 ### Replay and save checks
 
-Set `DQIX_ORIGINAL_RULES` to the private recording directory (locally `~/.cache/dqix-mmo-next/original-rules`). With the debug build, `DQIX_ROM` and `DQIX_BASE_SAVE`, run `bun test server/test/rules.test.ts` to compare combat turns, action runners and field calls with saved results. The recordings contain trusted inputs, RAM snapshots and expected changes. Keep them outside Git. No emulator is needed.
+Set `DQIX_ORIGINAL_RULES` to the private recording directory (locally `~/.cache/dqix-mmo-next/original-rules`). With the debug build, `DQIX_ROM` and `DQIX_BASE_SAVE`, run `bun test server/test/rules.test.ts` to compare enemy setup, combat turns, action runners and field calls with saved results. The recordings contain trusted inputs, RAM snapshots and expected changes. Keep them outside Git. No emulator is needed.
 
 Set `DQIX_ROM` and `DQIX_QUESTS` to run `bun test server/test/quests.test.ts`. Each of the 14 quest types has a private directory with a starting save (`start.sav`), controls (`route.json`) and numbered Quick Saves from the original game (`1.sav` onwards). Absent directories show as skipped tests. Keep all of these files outside Git.
 

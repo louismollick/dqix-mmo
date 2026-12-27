@@ -1,7 +1,8 @@
 import { expect, test } from "bun:test";
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { Console, loadProgram, type Program } from "../src/console.ts";
+import { gunzipSync } from "node:zlib";
+import { BUTTONS, Console, loadProgram, type Program } from "../src/console.ts";
 import { readDump } from "./harvest.ts";
 import { ram, relocate, restoreCall } from "./ram.ts";
 
@@ -206,6 +207,97 @@ test.skipIf(!dir || !DQIX_ROM || !DQIX_BASE_SAVE)(
       c.restore(state);
       field(program, c, name, count, overlays);
     }
+  },
+  120000,
+);
+
+type Setup = {
+  ids: number[];
+  overrides: string;
+  rows: string;
+  tests: { input: string; fixed: boolean; stats: string; encounter: string; rng: string }[];
+};
+
+rules(
+  "recorded enemy tables and starting combat stats",
+  () => {
+    const cases: Setup[] = JSON.parse(gunzipSync(readFileSync(join(dir, "setup.json.gz"))).toString());
+    const c = new Console(loadProgram(DQIX_ROM, ""), {
+      save: readFileSync(join(dir, "setup.sav")),
+      bootTime: 1230768000,
+    });
+    const game = c.game as typeof c.game & {
+      GetActiveZones_02027ca4(): number;
+      FindActiveZone_02028bd0(zones: number, id: number): number;
+      LoadBattleMonsters_ov000_02165490(scene: number): void;
+      func_ov000_0215ed8c(battle: number): void;
+    };
+    // Enter the same field battle as susceptibility.test.ts for a live file
+    // loader and enemy allocator. Restore it before replacing each lineup.
+    for (let i = 0; i < 2400 && !game.party_ready(0); i++) c.frame({ buttons: i % 24 < 4 ? BUTTONS.a : 0 });
+    expect(game.party_ready(0)).toBeTruthy();
+    const rng = 0x02108ddc;
+    c.view.setBigUint64(rng, 2n, true);
+    for (let i = 0; i < 1200; i++) c.frame({ buttons: i >= 50 && i < 600 ? BUTTONS.right : 0 });
+    const word = (a: number) => c.view.getUint32(a, true);
+    const scene = 0x02391a50;
+    const battle = word(scene + 0x29c),
+      setup = word(scene + 0x2a0);
+    const encounter = battle + 0x81b0,
+      table = setup + 0x684,
+      stats = setup + 0x158;
+    const zone = game.FindActiveZone_02028bd0(
+      game.GetActiveZones_02027ca4(),
+      c.view.getUint16(0x020fb3f0, true),
+    );
+    expect(zone).toBeTruthy();
+    const state = c.state();
+    const decode = (s: string) => Buffer.from(s, "base64");
+    const check = (at: number, expected: Buffer, label: string) => {
+      const diff = expected.findIndex((byte, i) => byte !== c.memory[at + i]);
+      if (diff !== -1)
+        throw Error(`${label} +${diff} expected ${expected[diff]}, got ${c.memory[at + diff]}`);
+    };
+    const ids = new Set<number>(),
+      modified = new Set<number>();
+    let total = 0;
+    for (const entry of cases) {
+      c.restore(state);
+      const first = entry.tests[0];
+      if (!first) throw Error("Empty setup");
+      const overrides = decode(entry.overrides);
+      const label = `IDs ${entry.ids} override ${Boolean(overrides.length)}`;
+      if (entry.ids.length === 1) for (const id of entry.ids) (overrides.length ? modified : ids).add(id);
+      c.memory.set(decode(first.input), encounter);
+      c.view.setUint32(zone + 0x30c, overrides.length / 64, true);
+      c.memory.set(overrides, word(zone + 0x310));
+      game.LoadBattleMonsters_ov000_02165490(scene);
+      const rows = decode(entry.rows);
+      expect((word(table) & 4095) * 132, label).toBe(rows.length);
+      // The reference stopped before model loading. That later step writes
+      // localized names into bytes 0x2c..0x3f of each battle record.
+      for (let i = 0; i < rows.length; i += 132) {
+        const at = word(table + 4) + i;
+        check(at, rows.subarray(i, i + 0x2c), label);
+        check(at + 0x40, rows.subarray(i + 0x40, i + 132), `${label} attributes`);
+      }
+      // The table is shared by all group sizes. Re-run the slot assignment
+      // and stat initialization with the recording's seed and battle type.
+      for (const test of entry.tests) {
+        c.memory.set(decode(test.input), encounter);
+        c.view.setInt32(setup + 12, test.fixed ? 0 : -1, true);
+        c.memory.fill(0, stats, stats + 8 * 0xa4);
+        c.view.setBigUint64(rng, 12345n, true);
+        game.func_ov000_0215ed8c(battle);
+        check(stats, decode(test.stats), `${label} stats`);
+        check(encounter, decode(test.encounter), `${label} groups`);
+        check(rng, decode(test.rng), `${label} RNG`);
+        total++;
+      }
+    }
+    expect(ids.size).toBe(438);
+    expect(modified).toEqual(ids);
+    expect(total).toBe(8052);
   },
   120000,
 );
