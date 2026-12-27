@@ -46,7 +46,7 @@ export function field(file = base) {
 export class Session {
   game!: Game;
   player!: Player;
-  private wire!: Awaited<ReturnType<typeof connect>>;
+  wire!: Awaited<ReturnType<typeof connect>>;
   private encoder!: Encoder;
   private listen = true;
   readonly answers: MenuAnswer[] = [];

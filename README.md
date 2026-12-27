@@ -78,7 +78,7 @@ bun e2e/online/run.ts --seed 13778 --jitter 0
 
 The default compares scripted routes against a copy playing with buttons, then tries three random sequences. `--wide` adds longer routes including bank transfers, alchemy, Zoom and grotto battles through level-up and defeat. `--seeds` runs only random sequences. With `--wide` they cycle through 16 decisions in the longer routes. Otherwise in each ten, six start on the field and one each in a shop, in dialogue, in a solo battle and in a battle with a companion. Round trip and jitter are milliseconds, with jitter applied independently each way. A failure prints the seed and a reduced sequence. Each pair of numbers gives the ticks held and ticks released before the next press.
 
-`--network` checks a five-second delay spike, two reconnects with a lost receipt, a restart between purchase and publication and a lost battle order at 112 ms round trip. The socket tests cover takeover in a second tab.
+`--network` checks a five-second delay spike, silent sockets, waking from sleep, two reconnects with a lost receipt, a restart between purchase and publication and a lost battle order at 112 ms round trip. It also checks that a minute of silence during character creation preserves the draft. The socket tests cover takeover in a second tab.
 
 ### Replay and save checks
 

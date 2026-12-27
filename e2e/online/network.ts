@@ -1,16 +1,49 @@
 import assert from "node:assert/strict";
 import { FRAME_MS } from "../../packages/wire/src/messages.ts";
 import { BUTTONS } from "../../server/src/console.ts";
+import { creationScreens } from "../../server/src/creation-screen.ts";
 import { Conversation } from "../../server/src/dialogue.ts";
+import { parseMessage } from "../../server/src/input.ts";
 import { battleState, compareProgress, progress } from "../../server/test/action-replay.ts";
 import { start } from "./pace.ts";
-import { Session } from "./session.ts";
+import { program, Session } from "./session.ts";
+import { connect } from "./worker.ts";
 
 const { a, b } = BUTTONS;
 
+async function quietCreation() {
+  const sheets = creationScreens(program);
+  try {
+    const sheet = await sheets.get(await start("field"));
+    const sent: string[] = [];
+    const wire = await connect(
+      (data) => sent.push(data),
+      () => 0,
+      [],
+    );
+    wire.send(JSON.stringify({ type: "creation", revision: crypto.randomUUID(), ...sheet }));
+    wire.tick(16);
+    async function press(key: number) {
+      await wire.input(key);
+      await wire.input(0);
+      wire.tick(16);
+    }
+    for (let i = 0; i < 8; i++) await press(a);
+    for (let i = 0; i < 15; i++) wire.tick(4000);
+    await press(BUTTONS.start);
+    await press(a);
+    const action = sent.map((s) => parseMessage(s)).find((m) => m?.type === "createHero");
+    assert.equal(action?.name.length, 1);
+    console.log("quiet creation", "60s");
+  } finally {
+    sheets.stop();
+  }
+}
+
 export async function network() {
+  await quietCreation();
   let ticks = 0;
-  for (const test of ["delay", "receipt", "purchase", "order"]) {
+  for (const test of ["silent", "sleep", "delay", "receipt", "purchase", "order"]) {
     const s = new Session();
     let spike = 0;
     try {
@@ -22,6 +55,11 @@ export async function network() {
       });
       await s.run(80);
       const c = s.c.copy();
+      if (test === "sleep") {
+        // Wake a live tab. Queued packets must get a chance to arrive.
+        s.wire.advance(60000);
+        await s.run(260);
+      }
       if (test === "order") {
         // Disconnect before the final choice gets to the server.
         for (const key of [a, a]) await s.tap(key);
@@ -58,7 +96,21 @@ export async function network() {
         await s.tap(a, 1, 0);
         const id = s.answers[0]?.id;
         assert(id);
-        if (test === "delay") {
+        if (test === "silent" || test === "sleep") {
+          // No packets or close event. The answer has not reached the server.
+          if (test === "sleep") s.wire.advance(60000);
+          else {
+            s.wire.advance(4000);
+            s.wire.advance(4000);
+          }
+          assert.deepEqual(s.wire.closed, []);
+          s.wire.advance(4000);
+          assert.deepEqual(s.wire.closed, [4000]);
+          s.wire.advance(4000);
+          assert.deepEqual(s.wire.closed, [4000]);
+          assert.deepEqual(s.actions, []);
+          await s.attach();
+        } else if (test === "delay") {
           await s.run(Math.floor(5000 / FRAME_MS) - 1);
           assert.deepEqual(s.actions, []);
         } else {
