@@ -1,4 +1,4 @@
-import type { ClientMessage } from "@dqix/wire/messages";
+import { type ClientMessage, type CreateHero, choices } from "@dqix/wire/messages";
 import { audiences, reasons, type Target } from "@dqix/wire/social";
 import type { Input } from "./console.ts";
 
@@ -15,7 +15,27 @@ function target(value: unknown): Target | undefined {
     return { name: value.name.trim() };
 }
 
-export function parseMessage(text: string | Buffer): ClientMessage | undefined {
+export function validCreation(value: object): value is CreateHero {
+  const fields: Record<string, unknown> = { ...value };
+  const { name, revision, id } = fields;
+  return (
+    fields.type === "createHero" &&
+    typeof id === "string" &&
+    /^[a-zA-Z0-9_-]{1,64}$/.test(id) &&
+    typeof revision === "string" &&
+    revision.length === 36 &&
+    Object.keys(fields).length === Object.keys(choices).length + 4 &&
+    Object.entries(choices).every(([key, count]) => integer(fields[key], count)) &&
+    Array.isArray(name) &&
+    name.length > 0 &&
+    name.length <= 8 &&
+    name.every((glyph) => integer(glyph, 256))
+  );
+}
+
+export function parseMessage(
+  text: string | Buffer,
+): ClientMessage | { type: "invalidAction"; id: string } | undefined {
   if (typeof text !== "string" || text.length > 1024) return;
   let value: unknown;
   try {
@@ -24,6 +44,12 @@ export function parseMessage(text: string | Buffer): ClientMessage | undefined {
     return;
   }
   if (!value || typeof value !== "object" || !("type" in value)) return;
+  if (value.type === "createHero") {
+    if (validCreation(value)) return value;
+    if ("id" in value && typeof value.id === "string" && value.id.length <= 64)
+      return { type: "invalidAction", id: value.id } as const;
+    return;
+  }
   if (value.type === "chat") {
     if (!("text" in value) || typeof value.text !== "string") return;
     const line = value.text.replace(/[\p{Cc}\p{Zl}\p{Zp}\p{Bidi_Control}]/gu, " ").trim();

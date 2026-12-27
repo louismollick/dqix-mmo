@@ -3,9 +3,12 @@ import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { ArtReader } from "@dqix/wire/art";
+import { type CreateHero, choices } from "@dqix/wire/messages";
 import { Decoder, Encoder } from "@dqix/wire/stream";
 import { Accounts, openDatabase } from "../src/accounts.ts";
 import { BUTTONS, type Console, loadProgram } from "../src/console.ts";
+import { Creation, fields, finishCreation } from "../src/creation.ts";
+import { creationScreen } from "../src/creation-screen.ts";
 import { Game, resetIncompatibleGames } from "../src/game.ts";
 import { Controls, parseMessage } from "../src/input.ts";
 import { shownBy } from "../src/picture.ts";
@@ -201,7 +204,52 @@ test.skipIf(!DQIX_ROM)(
       const slot = accounts.create(id);
       if (!slot) throw new Error("Missing Hero");
       const game = await Game.open(db, program, slot.id, null);
-      createHero(game);
+      const action: CreateHero = {
+        type: "createHero",
+        id: crypto.randomUUID(),
+        revision: game.creationRevision ?? "",
+        gender: 0,
+        body: 2,
+        face: 0,
+        hair: 0,
+        hairColour: 0,
+        eyes: 0,
+        skin: 3,
+        name: [58, 61, 54, 45],
+      };
+      const active = () => true;
+      const initial = game.console.state();
+      const other = await Game.open(db, program, slot.id, null);
+      for (const field of fields) {
+        for (const value of [-1, 0.5, choices[field], null, "0"]) {
+          const message = parseMessage(JSON.stringify({ ...action, [field]: value }));
+          expect(message?.type).toBe("invalidAction");
+        }
+      }
+      for (const name of [[], [0], [255], Array(9).fill(6), Array(8).fill(112)]) {
+        expect((await game.createHero({ ...action, name }, active)).reason).toBeDefined();
+      }
+      expect((await game.createHero({ ...action, revision: crypto.randomUUID() }, active)).reason).toBe(
+        "stale",
+      );
+      db.exec(
+        "CREATE TEMP TRIGGER fail AFTER INSERT ON creations BEGIN SELECT RAISE(ABORT,'disk error'); END",
+      );
+      await expect(game.createHero(action, active)).rejects.toThrow("disk error");
+      db.exec("DROP TRIGGER fail");
+      expect(db.query("SELECT * FROM creations").get()).toBeNull();
+      expect(Buffer.compare(game.console.state(), initial)).toBe(0);
+      const restarted = await Game.open(db, program, slot.id, null);
+      expect(Buffer.compare(restarted.console.state(), initial)).toBe(0);
+      const accepted = { type: "actionReply", id: action.id } as const;
+      const [first, second] = await Promise.all([
+        game.createHero(action, active),
+        other.createHero({ ...action, id: "second" }, active),
+      ]);
+      expect(first).toEqual(accepted);
+      expect(second.reason).toBe("stale");
+      expect(game.frame).toBe(1);
+
       expect(accounts.list(id)[0]).toMatchObject({
         id: slot.id,
         downloadable: false,
@@ -210,10 +258,26 @@ test.skipIf(!DQIX_ROM)(
       expect(accounts.hero(id, slot.id)?.save).toBeNull();
       const reopened = await Game.open(db, program, slot.id, null);
       expect(Buffer.compare(game.console.state(), reopened.console.state())).toBe(0);
-      resetIncompatibleGames(db, "next");
-      expect(accounts.list(id)[0]?.summary).toBeNull();
-      const fresh = await Game.open(db, { ...program, version: "next" }, slot.id, null);
-      expect(fresh.console.memory[0x01ffd366]).toBe(21);
+      expect(await reopened.createHero(action, active)).toEqual(accepted);
+      expect(reopened.frame).toBe(1);
+      const version = "ab".repeat(32);
+      resetIncompatibleGames(db, version);
+      expect(accounts.list(id)[0]?.summary?.name).toBe("rune");
+      const fresh = await Game.open(db, { ...program, version }, slot.id, null);
+      expect(fresh.creationRevision).toBeUndefined();
+      expect(await fresh.createHero(action, active)).toEqual(accepted);
+      expect(fresh.profile?.name).toBe("rune");
+      for (let i = 0; i < 1200 && !opening(fresh.console); i++) fresh.advance({ buttons: 0 });
+      expect(opening(fresh.console)).toBe("before");
+      expect(readVitals(fresh.console, true)?.members[0]?.name).toBe("rune");
+      expect(await fresh.skip("before", active)).toBe(true);
+      for (let i = 0; i < 4000 && !fresh.skippable; i++)
+        fresh.advance({ buttons: i % 8 < 4 ? BUTTONS.a : 0 });
+      expect(await fresh.skip("after", active)).toBe(true);
+      for (let i = 0; i < 120; i++) fresh.advance({ buttons: 0 });
+      expect(accounts.hero(id, slot.id)?.save).toBeTruthy();
+      expect(db.query("SELECT id, request FROM creations").get()).toEqual({ id: action.id, request: null });
+      expect(await fresh.createHero(action, active)).toEqual(accepted);
     } finally {
       db.close();
     }
@@ -678,7 +742,7 @@ test.skipIf(!DQIX_ROM)(
 test("storage uses WAL NORMAL and refuses unversioned or different schemas", () => {
   const root = mkdtempSync(join(tmpdir(), "schema-"));
   try {
-    for (const version of [0, 2]) {
+    for (const version of [0, 3]) {
       const file = join(root, String(version));
       const db = openDatabase(file);
       expect(db.query("PRAGMA journal_mode").get()).toEqual({ journal_mode: "wal" });
@@ -709,3 +773,114 @@ test.skipIf(!DQIX_BASE_SAVE)("a build change keeps the stored save and leaves ma
     db.close();
   }
 });
+
+test("upgrade a populated version 1 database in place", () => {
+  const dir = mkdtempSync(join(tmpdir(), "creation-"));
+  const file = join(dir, "test.db");
+  try {
+    const db = openDatabase(file);
+    const accounts = new Accounts(db);
+    const { id } = accounts.provision();
+    const slot = accounts.create(id);
+    db.exec("DROP TABLE creations; PRAGMA user_version=1");
+    db.close();
+    const migrated = openDatabase(file);
+    try {
+      expect(migrated.query("PRAGMA user_version").get()).toEqual({ user_version: 2 });
+      expect(new Accounts(migrated).list(id)[0]?.id).toBe(slot?.id);
+      expect(migrated.query("SELECT * FROM creations").all()).toEqual([]);
+    } finally {
+      migrated.close();
+    }
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test.skipIf(!DQIX_ROM)(
+  "every creation option matches D-pad play in each language",
+  async () => {
+    const program = loadProgram(DQIX_ROM);
+    const db = openDatabase(":memory:");
+    try {
+      const accounts = new Accounts(db);
+      const id = accounts.provision().id;
+      for (const language of [1, 2, 3, 4, 5] as const) {
+        const hero = accounts.create(id)?.id;
+        if (!hero) throw Error("Missing Hero");
+        const game = await Game.open(db, program, hero, null, language);
+        const source = game.console;
+        const initial = source.state(),
+          reference = source.copy(),
+          created = source.copy();
+        // Prove the browser's keyboard can drive every advertised glyph
+        // through the original keyboard, including layout changes.
+        const sheet = await creationScreen(source);
+        const keyboard = new Creation(reference);
+        keyboard.press(0, 70);
+        for (const _ of fields) keyboard.press(BUTTONS.a, 60);
+        const font = keyboard.font;
+        const glyphs = new Set(sheet.keys.flatMap((k) => [k.glyph, k.upper]).filter((id) => id >= 0));
+        expect(glyphs.size).toBe(154);
+        for (const glyph of glyphs) {
+          expect(keyboard.type([glyph])).toBe(true);
+          const at = keyboard.word(keyboard.keyboard + 8);
+          const end = reference.memory.indexOf(0, at);
+          expect(font[glyph]?.code).toBe(Buffer.from(reference.memory.subarray(at, end)).toString("latin1"));
+          keyboard.press(BUTTONS.b, 8);
+        }
+        // Vary the combinations too. Both genders cover every option on every page.
+        for (const gender of [0, 1])
+          for (let n = 0; n < 10; n++) {
+            const action: CreateHero = {
+              type: "createHero",
+              id: "test",
+              revision: game.creationRevision ?? "",
+              gender,
+              body: n % 5,
+              hair: n,
+              face: (n * 3 + language) % 10,
+              hairColour: (n * 7 + gender) % 10,
+              skin: n % 8,
+              eyes: (n + language) % 8,
+              name: [6],
+            };
+            const result = await finishCreation(source, action, () => true);
+            if (!result) throw Error("Refused creation");
+            created.restore(result.state);
+            reference.restore(initial);
+            const menu = new Creation(reference);
+            menu.press(0, 100);
+            for (const field of fields) {
+              const from = menu.appearance[field],
+                to = action[field],
+                { cols } = menu.grid;
+              if (Math.floor(from / cols) !== Math.floor(to / cols)) menu.press(to >= cols ? 128 : 64, 10);
+              for (let i = 0; i < ((to % cols) - (from % cols) + cols) % cols; i++) menu.press(16, 10);
+              expect(menu.appearance[field]).toBe(to);
+              menu.press(1, 60);
+            }
+            menu.press(1, 20);
+            menu.press(8, 20);
+            menu.press(1, 4);
+            // Align by story event, not time spent choosing. Compare all 572 bytes
+            // of the save writer's Hero record without publishing an early save.
+            function record(c: Console) {
+              for (let i = 0; i < 1200 && !opening(c); i++) c.frame({ buttons: 0 });
+              expect(opening(c)).toBe("before");
+              const save = program.writeQuickSave(c.memory);
+              if (!save || !hasQuickSave(save)) throw Error("No test save");
+              const at = SLOT + 136 + 572 * (save[SLOT + 7572] ?? 0);
+              return save.slice(at, at + 572);
+            }
+            expect(record(created)).toEqual(record(reference));
+            expect(progress(created)).toEqual(progress(reference));
+          }
+        accounts.remove(id, hero);
+      }
+    } finally {
+      db.close();
+    }
+  },
+  120000,
+);

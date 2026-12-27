@@ -96,9 +96,17 @@ export function openDatabase(path: string, mode: "live" | "external" = "live") {
       if (version === 0 && !db.query("SELECT 1 FROM sqlite_schema").get()) {
         if (mode === "external") db.exec("CREATE TABLE external_login (enabled INTEGER PRIMARY KEY)");
         db.exec(schema);
-      } else if (version !== 1) {
+      } else if (version !== 1 && version !== 2) {
         throw new Error("Unsupported database schema. Set DQIX_DB to a fresh database.");
       }
+      if (version !== 2)
+        db.exec(`
+        CREATE TABLE creations (
+          hero TEXT PRIMARY KEY REFERENCES heroes ON DELETE CASCADE,
+          id TEXT NOT NULL, request TEXT, language INTEGER NOT NULL, name TEXT NOT NULL
+        );
+        PRAGMA user_version=2;
+      `);
       if (externalDatabase(db) !== (mode === "external")) throw new Error("Wrong sign-in mode for database");
     }).immediate();
     db.exec("PRAGMA journal_mode=WAL; PRAGMA synchronous=NORMAL; PRAGMA foreign_keys=ON");
@@ -182,8 +190,10 @@ export class Accounts {
         },
         [string]
       >(
-        `SELECT h.id,coalesce(p.updated,h.updated) AS updated,h.save,p.name,p.level,p.vocation
+        `SELECT h.id,coalesce(p.updated,h.updated) AS updated,h.save,
+           coalesce(p.name,c.name) AS name,coalesce(p.level,1) AS level,coalesce(p.vocation,6) AS vocation
           FROM heroes h LEFT JOIN profiles p ON h.id=p.hero
+          LEFT JOIN creations c ON h.id=c.hero AND c.request IS NOT NULL
           WHERE h.account=? AND h.deleted IS NULL ORDER BY updated DESC`,
       )
       .all(account)

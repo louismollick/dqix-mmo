@@ -17,7 +17,7 @@ bun game/tools/build.ts --debug
 bun run --cwd client build
 ```
 
-The operator supplies a local USA ROM for the server's data tables. Use a fresh database. The server refuses other schema versions. A local copy of the landing illustration is optional. Set `DQIX_ILLUSTRATION` to its absolute path to serve it at runtime.
+The operator supplies a local USA ROM for the server's data tables. Use a fresh database for testing. The server upgrades version 1 databases to version 2 on open. A local copy of the landing illustration is optional. Set `DQIX_ILLUSTRATION` to its absolute path to serve it at runtime.
 
 ```sh
 umask 077
@@ -151,7 +151,7 @@ The backup includes committed WAL changes. Both commands check database integrit
 
 ### Changing server builds
 
-Stop the server and take a backup first. Startup discards incompatible checkpoints and journals. If one seat is incompatible, the whole Visit ends, including absent members. Each affected Hero resumes from the latest valid Quick Save or church log. Unsaved progress is lost, which can include a long battle or Visit. Heroes without a save return to creation.
+Stop the server and take a backup first. Startup discards incompatible checkpoints and journals. If one seat is incompatible, the whole Visit ends, including absent members. Each affected Hero resumes from the latest valid Quick Save or church log. Unsaved progress is lost, which can include a long battle or Visit. Until a new Hero has a portable save, the server replays its accepted creation choices in the original language. A Hero still choosing starts over.
 
 See [game terms](CONTEXT.md), [development checks](AGENTS.md) and [decisions](docs/adr).
 
